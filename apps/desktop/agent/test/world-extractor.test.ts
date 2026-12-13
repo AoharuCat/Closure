@@ -3,13 +3,19 @@ import {
   createWorldExtractorNode,
   createWorldMergeNode,
   parseAxisExtraction,
+  runWorldExtractorsBounded,
+  worldExtractionPromptVariables,
   type WorldWriter,
   type WorldStateEventsArtifact,
 } from '../src/nodes/world-extractor-node';
-import { mergeWorldEvents, type AxisExtraction, type PerAxisEvents } from '../src/nodes/world-state-merge';
+import {
+  mergeWorldEvents,
+  type AxisExtraction,
+  type PerAxisEvents,
+} from '../src/nodes/world-state-merge';
 import type { GenerateFn } from '../src/nodes/llm-node';
 import type { RunSnapshot } from '../src/contracts/run';
-import type { WriteWorldStateRequest } from '@orison/shared-contracts';
+import type { WriteWorldStateRequest } from '@closure/shared-contracts';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Story 6.6 Phase C1：world-extractor 节点 + merge 纯函数 + merge 节点测试。
@@ -85,11 +91,84 @@ describe('parseAxisExtraction', () => {
     // 坏主体（缺 type）丢；好主体 2 个。id 已走 #91 单源规范化：有卡主体 id=卡 id（char_erina）、
     // 无卡主体 canonical `<type>:<slug>`（item:sword-01）。
     expect(ext.subjects).toHaveLength(2);
-    expect(ext.subjects.map((s) => s.id)).toEqual(['char_erina', 'item:sword-01']);
+    expect(ext.subjects.map((s) => s.id)).toEqual(['erina', 'sword-01']);
     // 坏 patch（缺 path / 非法 op）丢；好 patch 2 个
     expect(ext.patches).toHaveLength(2);
     // patch.subjectId 同步改写到规范化 id
-    expect(ext.patches.map((p) => p.subjectId)).toEqual(['char_erina', 'char_erina']);
+    expect(ext.patches.map((p) => p.subjectId)).toEqual(['erina', 'erina']);
+  });
+
+  it('rejects timed target indices when malformed patches would be dropped', () => {
+    const source = { quote: 'Beat 2', bodyStart: 0, bodyEnd: 6 };
+    const sourceAnnotations = [
+      {
+        id: 'time',
+        source,
+        worldPatchTime: {
+          patchIndex: 0,
+          time: {
+            domain: { workId: 'book', domainId: 'beats', revision: '1' },
+            source,
+            basisRefs: [],
+            original: { text: 'Beat 2', unit: 'beat', precision: 'ordinal' },
+            value: { kind: 'exact', tick: '2', quantum: '1' },
+          },
+        },
+      },
+    ];
+    expect(() =>
+      parseAxisExtraction(
+        JSON.stringify({ ...PHYSICAL_LLM_OUTPUT, sourceAnnotations }),
+        'relational',
+      ),
+    ).toThrow('source-annotation-patch-array-unqualified');
+    const valid = {
+      ...PHYSICAL_LLM_OUTPUT,
+      patches: PHYSICAL_LLM_OUTPUT.patches.slice(0, 2),
+      sourceAnnotations,
+    };
+    const parsed = parseAxisExtraction(JSON.stringify(valid), 'relational');
+    expect(parsed.patches.map((patch) => patch.subjectId)).toEqual(['erina', 'erina']);
+    expect(parsed.sourceAnnotations?.[0].worldPatchTime?.patchIndex).toBe(0);
+  });
+
+  it('rejects timed target indices when the ordinary patch cap would truncate the array', () => {
+    const source = { quote: 'Beat 2', bodyStart: 0, bodyEnd: 6 };
+    const patches = Array.from({ length: 150 }, (_, index) => ({
+      subjectId: 'erina',
+      path: `/p${index}`,
+      op: 'replace',
+      value: index,
+    }));
+    const output = {
+      storyTime: 1,
+      title: 'Timed cap',
+      subjects: [],
+      patches,
+      sourceAnnotations: [
+        {
+          id: 'time',
+          source,
+          worldPatchTime: {
+            patchIndex: 0,
+            time: {
+              domain: { workId: 'book', domainId: 'beats', revision: '1' },
+              source,
+              basisRefs: [],
+              original: { text: 'Beat 2', unit: 'beat', precision: 'ordinal' },
+              value: { kind: 'exact', tick: '2', quantum: '1' },
+            },
+          },
+        },
+      ],
+    };
+    expect(() => parseAxisExtraction(JSON.stringify(output), 'cognitive')).toThrow(
+      'source-annotation-patch-array-unqualified',
+    );
+    expect(
+      parseAxisExtraction(JSON.stringify({ ...output, sourceAnnotations: undefined }), 'cognitive')
+        .patches,
+    ).toHaveLength(100);
   });
 
   it('axis 强制注入（不信 LLM 标注——LLM 写 emotional 被覆盖为 physical）', () => {
@@ -127,7 +206,10 @@ describe('parseAxisExtraction', () => {
     const ext = parseAxisExtraction(JSON.stringify(emotionalOutput), 'emotional');
     expect(ext.patches).toHaveLength(1);
     expect(ext.patches[0].axis).toBe('emotional'); // axis 强制注入 emotional
-    const value = ext.patches[0].value as { objective: string; vad: { v: number; a: number; d: number } };
+    const value = ext.patches[0].value as {
+      objective: string;
+      vad: { v: number; a: number; d: number };
+    };
     expect(value.objective).toBe('恐惧'); // 语义 /mood 一等
     expect(value.vad).toEqual({ v: -0.7, a: 0.8, d: -0.3 }); // 可选 vad 投影透传
   });
@@ -187,7 +269,14 @@ describe('mergeWorldEvents', () => {
         storyTime: 5,
         title: '城北遭遇战',
         patches: [
-          { subjectId: 'erina', path: '/hp', op: 'increment', value: -30, axis: 'physical', summary: '受伤' },
+          {
+            subjectId: 'erina',
+            path: '/hp',
+            op: 'increment',
+            value: -30,
+            axis: 'physical',
+            summary: '受伤',
+          },
         ],
         subjects: [{ id: 'erina', type: 'character', name: '艾莉娜', sourceCardId: 'char_erina' }],
       },
@@ -223,7 +312,12 @@ describe('mergeWorldEvents', () => {
     };
     const writes = mergeWorldEvents(perAxis, 'ep1');
     expect(writes[0].patches[0]).not.toHaveProperty('grounding');
-    expect(writes[0].patches[0]).toMatchObject({ subjectId: 'erina', path: '/hp', op: 'increment', value: -30 });
+    expect(writes[0].patches[0]).toMatchObject({
+      subjectId: 'erina',
+      path: '/hp',
+      op: 'increment',
+      value: -30,
+    });
   });
 
   it('多轴同 storyTime → 归同 slice（patches 合并 + subjects 跨轴去重 COALESCE）', () => {
@@ -232,7 +326,14 @@ describe('mergeWorldEvents', () => {
         storyTime: 5,
         title: '遭遇战',
         patches: [
-          { subjectId: 'erina', path: '/hp', op: 'increment', value: -30, axis: 'physical', summary: '受伤' },
+          {
+            subjectId: 'erina',
+            path: '/hp',
+            op: 'increment',
+            value: -30,
+            axis: 'physical',
+            summary: '受伤',
+          },
         ],
         subjects: [{ id: 'erina', type: 'character', name: '艾莉娜' }],
       },
@@ -240,7 +341,14 @@ describe('mergeWorldEvents', () => {
         storyTime: 5,
         title: '情绪波动',
         patches: [
-          { subjectId: 'erina', path: '/mood', op: 'replace', value: '恐惧', axis: 'emotional', summary: '害怕' },
+          {
+            subjectId: 'erina',
+            path: '/mood',
+            op: 'replace',
+            value: '恐惧',
+            axis: 'emotional',
+            summary: '害怕',
+          },
         ],
         // 同 id 主体，sourceCardId 补（COALESCE：physical 的 name 不被空值 clobber）
         subjects: [{ id: 'erina', type: 'character', sourceCardId: 'char_erina' }],
@@ -426,7 +534,10 @@ describe('createWorldExtractorNode', () => {
   });
 
   it('CR-E3: generate 返畸形 JSON 两次 → 不产 error artifact，改产空 AxisExtraction（graceful，链段不破）', async () => {
-    const generate = vi.fn<GenerateFn>(async () => ({ content: 'totally not json', finishReason: 'stop' }));
+    const generate = vi.fn<GenerateFn>(async () => ({
+      content: 'totally not json',
+      finishReason: 'stop',
+    }));
     const node = createWorldExtractorNode('physical', { generate });
     const result = await node.run({
       run: makeRun({
@@ -473,7 +584,14 @@ describe('createWorldMergeNode', () => {
       storyTime: 5,
       title: '城北遭遇战',
       patches: [
-        { subjectId: 'erina', path: '/hp', op: 'increment', value: -30, axis: 'physical', summary: '受伤' },
+        {
+          subjectId: 'erina',
+          path: '/hp',
+          op: 'increment',
+          value: -30,
+          axis: 'physical',
+          summary: '受伤',
+        },
       ],
       subjects: [{ id: 'erina', type: 'character', name: '艾莉娜' }],
     };
@@ -508,7 +626,9 @@ describe('createWorldMergeNode', () => {
         'world_events.physical': {
           storyTime: 5,
           title: 't',
-          patches: [{ subjectId: 'erina', path: '/hp', op: 'increment', value: -30, axis: 'physical' }],
+          patches: [
+            { subjectId: 'erina', path: '/hp', op: 'increment', value: -30, axis: 'physical' },
+          ],
           subjects: [{ id: 'erina', type: 'character' }],
         },
         chapter_brief_input: { episodeId: 'ep1', brief: {} },
@@ -530,7 +650,9 @@ describe('createWorldMergeNode', () => {
         'world_events.physical': {
           storyTime: 5,
           title: 't',
-          patches: [{ subjectId: 'erina', path: '/hp', op: 'increment', value: -30, axis: 'physical' }],
+          patches: [
+            { subjectId: 'erina', path: '/hp', op: 'increment', value: -30, axis: 'physical' },
+          ],
           subjects: [{ id: 'erina', type: 'character' }],
         },
         chapter_brief_input: { episodeId: 'ep1', brief: {} },
@@ -590,9 +712,7 @@ describe('createWorldExtractorNode — 4 新轴（C2）', () => {
         title: `${axis} 切面`,
         subjects: [{ id: 'subj-1', type: 'character', name: '某主体' }],
         // axis 故意写错（LLM 误标 'physical'）—— parseAxisExtraction 应强制覆盖为本轴
-        patches: [
-          { subjectId: 'subj-1', path: '/x', op: 'replace', value: 'v', axis: 'physical' },
-        ],
+        patches: [{ subjectId: 'subj-1', path: '/x', op: 'replace', value: 'v', axis: 'physical' }],
       };
       const ext = parseAxisExtraction(JSON.stringify(llmOutput), axis);
       expect(ext.patches).toHaveLength(1);
@@ -628,16 +748,33 @@ describe('createWorldExtractorNode — 4 新轴（C2）', () => {
     const factional = {
       storyTime: 7,
       title: '凤凰王国扩充',
-      subjects: [{ id: 'faction:phoenix', type: 'organization', name: '凤凰王国', sourceCardId: 'org_phoenix' }],
+      subjects: [
+        {
+          id: 'faction:phoenix',
+          type: 'organization',
+          name: '凤凰王国',
+          sourceCardId: 'org_phoenix',
+        },
+      ],
       patches: [
-        { subjectId: 'faction:phoenix', path: '/treasury', op: 'increment', value: 1000, summary: '国库增收' },
+        {
+          subjectId: 'faction:phoenix',
+          path: '/treasury',
+          op: 'increment',
+          value: 1000,
+          summary: '国库增收',
+        },
       ],
     };
     const ext = parseAxisExtraction(JSON.stringify(factional), 'factional');
     expect(ext.patches[0]).toMatchObject({ op: 'increment', value: 1000, axis: 'factional' });
     // #91：有卡主体 id = 卡 id 原样（对齐目标轨，优先于 LLM 产 id）；patch.subjectId 同步改写。
-    expect(ext.subjects[0]).toMatchObject({ id: 'org_phoenix', type: 'organization', sourceCardId: 'org_phoenix' });
-    expect(ext.patches[0].subjectId).toBe('org_phoenix');
+    expect(ext.subjects[0]).toMatchObject({
+      id: 'faction:phoenix',
+      type: 'organization',
+      sourceCardId: 'org_phoenix',
+    });
+    expect(ext.patches[0].subjectId).toBe('faction:phoenix');
   });
 });
 
@@ -645,8 +782,8 @@ describe('createWorldExtractorNode — 4 新轴（C2）', () => {
 // dogfood R2 #91：subject ID 单源规范化（五提取器共用 parseAxisExtraction 单点）
 // ════════════════════════════════════════════════════════════════════════════
 
-describe('parseAxisExtraction — subject ID 单源规范化（#91）', () => {
-  it('三形态并存收敛：裸 slug / type 前缀 / 连字符变体 → canonical `<type>:<slug>`', () => {
+describe('parseAxisExtraction — stable opaque subject identity', () => {
+  it('spelling variants remain separate without identity evidence', () => {
     // mirror project 00004 实证形态（shen-yan 三分身）；本轴内两变体登记 + 引用都收敛。
     const llmOutput = {
       storyTime: 1,
@@ -657,18 +794,24 @@ describe('parseAxisExtraction — subject ID 单源规范化（#91）', () => {
       ],
       patches: [
         { subjectId: 'shen-yan', path: '/mood', op: 'replace', value: '警惕', summary: '苏醒警惕' },
-        { subjectId: 'character:shenyan', path: '/presence_scene', op: 'replace', value: 'scene-1', summary: '在场' },
+        {
+          subjectId: 'character:shenyan',
+          path: '/presence_scene',
+          op: 'replace',
+          value: 'scene-1',
+          summary: '在场',
+        },
       ],
     };
     const ext = parseAxisExtraction(JSON.stringify(llmOutput), 'emotional');
     // shen-yan → character:shen-yan（canonical）；character:shenyan slug 段 'shenyan' 无连字符——
     // canonical 化不增删连字符（位置不可机械推断），两登记 id 不同：agent 层保形态规范，
     // 连字符变体的跨轴/跨章归并由 shell 写入门 matchKey 兜底（resolveWorldSubjectIdentity）。
-    expect(ext.subjects.map((s) => s.id)).toEqual(['character:shen-yan', 'character:shenyan']);
-    expect(ext.patches.map((p) => p.subjectId)).toEqual(['character:shen-yan', 'character:shenyan']);
+    expect(ext.subjects.map((s) => s.id)).toEqual(['shen-yan', 'character:shenyan']);
+    expect(ext.patches.map((p) => p.subjectId)).toEqual(['shen-yan', 'character:shenyan']);
   });
 
-  it('同轴撞 canonical id（`shen-yan` + `character:shen-yan` 双登记）→ 登记合并（name COALESCE）', () => {
+  it('prefix similarity cannot merge two independent subjects', () => {
     const llmOutput = {
       storyTime: 2,
       title: '双重登记',
@@ -679,26 +822,31 @@ describe('parseAxisExtraction — subject ID 单源规范化（#91）', () => {
       patches: [{ subjectId: 'character:shen-yan', path: '/hp', op: 'replace', value: 100 }],
     };
     const ext = parseAxisExtraction(JSON.stringify(llmOutput), 'physical');
-    expect(ext.subjects).toHaveLength(1);
-    expect(ext.subjects[0]).toMatchObject({ id: 'character:shen-yan', name: '沈砚' });
+    expect(ext.subjects).toHaveLength(2);
+    expect(ext.subjects[0]).toMatchObject({ id: 'shen-yan', name: '沈砚' });
     expect(ext.patches[0].subjectId).toBe('character:shen-yan');
   });
 
-  it('大小写 / 空白 / 前缀叠折形态收敛', () => {
+  it('opaque IDs preserve case, spaces and existing prefixes', () => {
     const llmOutput = {
       storyTime: 3,
       title: '形态噪声',
       subjects: [
-        { id: 'Xiao Guan', type: 'character', name: '小关' },   // 空白 + 大写
+        { id: 'Xiao Guan', type: 'character', name: '小关' }, // 空白 + 大写
         { id: 'group:archaeology-team', type: 'group', name: '考古队' }, // 已规范（幂等）
       ],
       patches: [
-        { subjectId: 'Xiao Guan', path: '/location', op: 'replace', value: 'subject://group:archaeology-team' },
+        {
+          subjectId: 'Xiao Guan',
+          path: '/location',
+          op: 'replace',
+          value: 'subject://group:archaeology-team',
+        },
       ],
     };
     const ext = parseAxisExtraction(JSON.stringify(llmOutput), 'physical');
-    expect(ext.subjects.map((s) => s.id)).toEqual(['character:xiao-guan', 'group:archaeology-team']);
-    expect(ext.patches[0].subjectId).toBe('character:xiao-guan');
+    expect(ext.subjects.map((s) => s.id)).toEqual(['Xiao Guan', 'group:archaeology-team']);
+    expect(ext.patches[0].subjectId).toBe('Xiao Guan');
     // ⚠️ patch.value 内 subject:// ref 不在 agent 层改写（无 type 语境 + 属 shell 写入门职责）——原样透传。
     expect(ext.patches[0].value).toBe('subject://group:archaeology-team');
   });
@@ -713,7 +861,7 @@ describe('parseAxisExtraction — subject ID 单源规范化（#91）', () => {
     const ext = parseAxisExtraction(JSON.stringify(llmOutput), 'relational');
     // kael 不在本轴 subjects 表内——agent 层无 type 语境不可判，留 shell 写入门归一（belt）
     expect(ext.patches[0].subjectId).toBe('kael');
-    expect(ext.subjects[0].id).toBe('character:erina');
+    expect(ext.subjects[0].id).toBe('erina');
   });
 });
 
@@ -727,38 +875,76 @@ describe('mergeWorldEvents — 5 轴合并（C2）', () => {
       physical: {
         storyTime: 5,
         title: '物理',
-        patches: [{ subjectId: 'erina', path: '/hp', op: 'increment', value: -10, axis: 'physical', summary: '受伤' }],
+        patches: [
+          {
+            subjectId: 'erina',
+            path: '/hp',
+            op: 'increment',
+            value: -10,
+            axis: 'physical',
+            summary: '受伤',
+          },
+        ],
         subjects: [{ id: 'erina', type: 'character', name: '艾莉娜' }],
       },
       cognitive: {
         storyTime: 5,
         title: '认知',
-        patches: [{ subjectId: 'erina', path: '/suspects/kael', op: 'replace', value: '叛徒', axis: 'cognitive', summary: '起疑' }],
+        patches: [
+          {
+            subjectId: 'erina',
+            path: '/suspects/kael',
+            op: 'replace',
+            value: '叛徒',
+            axis: 'cognitive',
+            summary: '起疑',
+          },
+        ],
         subjects: [{ id: 'erina', type: 'character' }],
       },
       emotional: {
         storyTime: 5,
         title: '情绪',
-        patches: [{ subjectId: 'erina', path: '/mood', op: 'replace', value: '愤怒', axis: 'emotional', summary: '怒' }],
+        patches: [
+          {
+            subjectId: 'erina',
+            path: '/mood',
+            op: 'replace',
+            value: '愤怒',
+            axis: 'emotional',
+            summary: '怒',
+          },
+        ],
         subjects: [],
       },
       relational: {
         storyTime: 5,
         title: '关系',
-        patches: [{
-          subjectId: 'erina',
-          path: '/relationship/kael',
-          op: 'replace',
-          value: { objective: '盟友', reader_perceived: '敌人' },
-          axis: 'relational',
-          summary: '暗中结盟',
-        }],
+        patches: [
+          {
+            subjectId: 'erina',
+            path: '/relationship/kael',
+            op: 'replace',
+            value: { objective: '盟友', reader_perceived: '敌人' },
+            axis: 'relational',
+            summary: '暗中结盟',
+          },
+        ],
         subjects: [{ id: 'kael', type: 'character', name: '凯尔' }],
       },
       factional: {
         storyTime: 5,
         title: '势力',
-        patches: [{ subjectId: 'faction:phoenix', path: '/treasury', op: 'increment', value: 500, axis: 'factional', summary: '国库增' }],
+        patches: [
+          {
+            subjectId: 'faction:phoenix',
+            path: '/treasury',
+            op: 'increment',
+            value: 500,
+            axis: 'factional',
+            summary: '国库增',
+          },
+        ],
         subjects: [{ id: 'faction:phoenix', type: 'organization', name: '凤凰王国' }],
       },
     };
@@ -770,7 +956,9 @@ describe('mergeWorldEvents — 5 轴合并（C2）', () => {
     expect(writes[0].patches).toHaveLength(5);
     // patches 的 axis 覆盖 5 轴
     const axes = writes[0].patches.map((p) => p.axis);
-    expect(new Set(axes)).toEqual(new Set(['physical', 'cognitive', 'emotional', 'relational', 'factional']));
+    expect(new Set(axes)).toEqual(
+      new Set(['physical', 'cognitive', 'emotional', 'relational', 'factional']),
+    );
     // subjects 跨轴去重（erina 出现在 physical+cognitive → 合一；kael + faction:phoenix 独立）
     const subjectIds = writes[0].subjects.map((s) => s.id);
     expect(subjectIds).toEqual(['erina', 'kael', 'faction:phoenix']);
@@ -799,9 +987,24 @@ describe('mergeWorldEvents — 5 轴合并（C2）', () => {
         patches: mkAxisPatches('cognitive'),
         subjects: [{ id: 'a', type: 'character' }],
       },
-      emotional: { storyTime: 7, title: '中情绪', patches: mkAxisPatches('emotional'), subjects: [] },
-      relational: { storyTime: 7, title: '中关系', patches: mkAxisPatches('relational'), subjects: [] },
-      factional: { storyTime: 1, title: '最早势力', patches: mkAxisPatches('factional'), subjects: [] },
+      emotional: {
+        storyTime: 7,
+        title: '中情绪',
+        patches: mkAxisPatches('emotional'),
+        subjects: [],
+      },
+      relational: {
+        storyTime: 7,
+        title: '中关系',
+        patches: mkAxisPatches('relational'),
+        subjects: [],
+      },
+      factional: {
+        storyTime: 1,
+        title: '最早势力',
+        patches: mkAxisPatches('factional'),
+        subjects: [],
+      },
     };
     const writes = mergeWorldEvents(perAxis, 'ep1');
     // 不同 storyTime: 1, 3, 7, 10 → 4 个 write（emotional+relational 同 7 合并）。每轴有 patches 故不跳过（CR-E8）。
@@ -818,7 +1021,16 @@ describe('mergeWorldEvents — 5 轴合并（C2）', () => {
     const mkAxis = (axis: string, storyTime: number): AxisExtraction => ({
       storyTime,
       title: `${axis} 切面`,
-      patches: [{ subjectId: 'erina', path: `/${axis}`, op: 'replace', value: 'v', axis, summary: `${axis} 变化` }],
+      patches: [
+        {
+          subjectId: 'erina',
+          path: `/${axis}`,
+          op: 'replace',
+          value: 'v',
+          axis,
+          summary: `${axis} 变化`,
+        },
+      ],
       subjects: [{ id: 'erina', type: 'character', name: '艾莉娜' }],
     });
     const result = await node.run({
@@ -839,5 +1051,239 @@ describe('mergeWorldEvents — 5 轴合并（C2）', () => {
     expect(art.totalPatches).toBe(5);
     expect(art.writes[0].sliceId).toBe('ep1:5');
     expect(art.writes[0].patchCount).toBe(5);
+  });
+});
+
+describe('P2-1 E1 五轴安全提速与原生串行门控', () => {
+  it('worldExtractionPromptVariables 跨轴复用共享前缀与上下文对象（返回独立浅拷贝）', () => {
+    const graph = {
+      nodes: [
+        {
+          id: 's1',
+          episodeId: 'ep1',
+          storyTime: 2,
+          storyTimeLabel: '黄昏',
+          presentationOrder: { chapter: 0, pos: 0 },
+        },
+      ],
+      edges: [],
+      lines: [],
+    };
+    const v1 = worldExtractionPromptVariables('第一章正文', 'ep1', graph);
+    const v2 = worldExtractionPromptVariables('第一章正文', 'ep1', graph);
+    expect(v2).toEqual(v1);
+    expect(v2).not.toBe(v1); // 防下游污染共享缓存对象
+  });
+
+  it('非原生模式下 runWorldExtractorsBounded 按 maxConcurrency=2 有界并发并保持 5 轴结果序与独立 contract nodeId', async () => {
+    const axes = ['physical', 'cognitive', 'emotional', 'relational', 'factional'] as const;
+    let inFlight = 0;
+    let peakInFlight = 0;
+
+    const nodes = axes.map((axis) => {
+      const node = createWorldExtractorNode(axis, {
+        generate: vi.fn<GenerateFn>(async () => {
+          inFlight++;
+          peakInFlight = Math.max(peakInFlight, inFlight);
+          await new Promise((r) => setTimeout(r, 15));
+          inFlight--;
+          return {
+            content: JSON.stringify({ storyTime: 1, title: axis, patches: [], subjects: [] }),
+            finishReason: 'stop',
+          };
+        }),
+      });
+      expect(node.contract.nodeId).toBe(`world-extractor-${axis}`);
+      return { axis, node };
+    });
+
+    const res = await runWorldExtractorsBounded(
+      nodes,
+      {
+        run: makeRun({
+          'draft.initial': { text: '正文' },
+          scene_graph: {
+            nodes: [{ id: 's1', episodeId: 'ep1', storyTime: 1 }],
+            edges: [],
+            lines: [],
+          },
+          chapter_brief_input: { episodeId: 'ep1' },
+        }),
+        requirement: '',
+      },
+      { maxConcurrency: 2 },
+    );
+
+    expect(peakInFlight).toBe(2);
+    expect(res.map((r) => r.axis)).toEqual([...axes]);
+    expect(res.every((r) => r.effectiveConcurrency === 2)).toBe(true);
+  });
+
+  it('原生 chapter-operation 活跃时强制门控为严格串行（concurrency=1），保留逐轴 invocationKey/时序契约', async () => {
+    vi.resetModules();
+    vi.doMock('../src/nodes/native-chapter-operation', () => ({
+      currentNativeChapterOperation: () => ({
+        invocationKey: 'native-op-1',
+        operation: { ref: 'r' },
+      }),
+    }));
+    const {
+      createWorldExtractorNode: createNodeFresh,
+      runWorldExtractorsBounded: runBoundedFresh,
+    } = await import('../src/nodes/world-extractor-node');
+
+    const axes = ['physical', 'cognitive', 'emotional', 'relational', 'factional'] as const;
+    let inFlight = 0;
+    let peakInFlight = 0;
+    const order: string[] = [];
+
+    const nodes = axes.map((axis) => ({
+      axis,
+      node: createNodeFresh(axis, {
+        generate: vi.fn<GenerateFn>(async () => {
+          inFlight++;
+          peakInFlight = Math.max(peakInFlight, inFlight);
+          order.push(axis);
+          await new Promise((r) => setTimeout(r, 10));
+          inFlight--;
+          return {
+            content: JSON.stringify({ storyTime: 1, title: axis, patches: [], subjects: [] }),
+            finishReason: 'stop',
+          };
+        }),
+      }),
+    }));
+
+    const res = await runBoundedFresh(
+      nodes,
+      {
+        run: makeRun({
+          'draft.initial': { text: '正文' },
+          scene_graph: {
+            nodes: [{ id: 's1', episodeId: 'ep1', storyTime: 1 }],
+            edges: [],
+            lines: [],
+          },
+          chapter_brief_input: { episodeId: 'ep1' },
+        }),
+        requirement: '',
+      },
+      { maxConcurrency: 2 },
+    );
+
+    vi.doUnmock('../src/nodes/native-chapter-operation');
+    expect(peakInFlight).toBe(1);
+    expect(order).toEqual([...axes]);
+    expect(res.every((r) => r.effectiveConcurrency === 1)).toBe(true);
+  });
+});
+
+describe('epistemic admission gate & evidenceSceneId propagation', () => {
+  it('parseAxisExtraction and mergeWorldEvents preserve evidenceSceneId and epistemicMeta while stripping grounding', () => {
+    const rawJson = JSON.stringify({
+      storyTime: 8,
+      title: '目击现场',
+      subjects: [{ id: 'char_a', type: 'character', name: '林疏' }],
+      patches: [
+        {
+          subjectId: 'char_a',
+          path: '/knows/密室钥匙去向',
+          op: 'replace',
+          value: '藏在花瓶下',
+          summary: '亲眼看到藏钥匙',
+          grounding: '林疏隔着门缝看见管事把钥匙塞进了青瓷花瓶底部。',
+          evidenceSceneId: 'scene-08-a',
+          epistemicMeta: {
+            acquisitionTier: 'WITNESS',
+            noticedCue: '青瓷花瓶底部反光',
+          },
+        },
+      ],
+    });
+    const parsed = parseAxisExtraction(rawJson, 'cognitive');
+    expect(parsed.patches).toHaveLength(1);
+    expect(parsed.patches[0]!.evidenceSceneId).toBe('scene-08-a');
+    expect(parsed.patches[0]!.epistemicMeta).toEqual({
+      acquisitionTier: 'WITNESS',
+      noticedCue: '青瓷花瓶底部反光',
+    });
+
+    const writes = mergeWorldEvents({ cognitive: parsed }, 'ep-8');
+    expect(writes).toHaveLength(1);
+    expect(writes[0]!.patches[0]).toEqual({
+      subjectId: 'char_a',
+      path: '/knows/密室钥匙去向',
+      op: 'replace',
+      value: '藏在花瓶下',
+      axis: 'cognitive',
+      summary: '亲眼看到藏钥匙',
+      evidenceSceneId: 'scene-08-a',
+      epistemicMeta: {
+        acquisitionTier: 'WITNESS',
+        noticedCue: '青瓷花瓶底部反光',
+      },
+    });
+    expect('grounding' in writes[0]!.patches[0]!).toBe(false);
+  });
+
+  it('createWorldMergeNode filters rejected cognitive patches before writeWorldEvents and records epistemicGateAudit', async () => {
+    const writer = vi.fn<WorldWriter>(async () => {});
+    const node = createWorldMergeNode({ writeWorldEvents: writer });
+    const res = await node.run({
+      run: makeRun({
+        chapter_brief_input: { episodeId: 'ep-8' },
+        'world_events.physical': {
+          storyTime: 8,
+          title: '现场',
+          subjects: [{ id: 'char_a', type: 'character' }],
+          patches: [
+            {
+              subjectId: 'char_a',
+              path: '/location',
+              op: 'replace',
+              value: '正厅',
+              axis: 'physical',
+            },
+          ],
+          outcome: 'succeeded',
+        },
+        'world_events.cognitive': {
+          storyTime: 8,
+          title: '推理',
+          subjects: [{ id: 'char_a', type: 'character' }],
+          patches: [
+            {
+              subjectId: 'char_a',
+              path: '/knows/循环甲',
+              op: 'replace',
+              value: true,
+              axis: 'cognitive',
+              epistemicMeta: { acquisitionTier: 'INFERRED', basisFactIds: ['循环乙'] },
+            },
+            {
+              subjectId: 'char_a',
+              path: '/knows/循环乙',
+              op: 'replace',
+              value: true,
+              axis: 'cognitive',
+              epistemicMeta: { acquisitionTier: 'INFERRED', basisFactIds: ['循环甲'] },
+            },
+          ],
+          outcome: 'succeeded',
+        },
+      }),
+      requirement: '',
+    });
+
+    expect(writer).toHaveBeenCalledTimes(1);
+    expect(writer.mock.calls[0]![0].patches).toHaveLength(1);
+    expect(writer.mock.calls[0]![0].patches[0]!.axis).toBe('physical');
+    const art = res.artifact as WorldStateEventsArtifact;
+    expect(art.totalPatches).toBe(1);
+    expect(art.epistemicGateAudit?.evaluatedCount).toBe(2);
+    expect(art.epistemicGateAudit?.rejectedCount).toBe(2);
+    expect(art.epistemicGateAudit?.rejections.every((r) => r.reason === 'inference_cycle')).toBe(
+      true,
+    );
   });
 });

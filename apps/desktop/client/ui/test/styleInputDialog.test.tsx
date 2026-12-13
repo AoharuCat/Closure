@@ -13,15 +13,18 @@
  * 链路测的是 renderer 半段（tool:event → useToolEvents → styleInputSlice → dialog）；
  * shell 半段（handler → notifyUI）在 shell 包，agent 半段（builtin 注册）在 agent 包。
  */
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   STYLE_INPUT_FRAGMENT_MARKER,
   STYLE_INPUT_NOTES_MARKER,
   parseStyleInputMessage,
-} from '@orison/shared-contracts';
+} from '@closure/shared-contracts';
 import { useToolEvents } from '../src/shared/hooks/useToolEvents';
-import { StyleInputDialog, STYLE_INPUT_MIN_CHARS } from '../src/features/agent-panel/StyleInputDialog';
+import {
+  StyleInputDialog,
+  STYLE_INPUT_MIN_CHARS,
+} from '../src/features/agent-panel/StyleInputDialog';
 import { useAppStore } from '../src/shared/store/appStore';
 
 const PROJECT_PATH = 'C:\\proj\\style-mvp';
@@ -43,11 +46,29 @@ function fire(event: Record<string, unknown>): void {
 }
 
 function styleEvent(projectPath: string, prompt?: string): Record<string, unknown> {
-  return { type: 'style_input_requested', projectPath, ...(prompt !== undefined ? { prompt } : {}) };
+  return {
+    type: 'style_input_requested',
+    projectPath,
+    ...(prompt !== undefined ? { prompt } : {}),
+  };
 }
 
 beforeEach(() => {
   emit = undefined;
+  // F5（迁 Fluent Dialog）：Fluent 运行时需要这两个浏览器 API（mirror deleteConfirmDialogFluent 谱）。
+  vi.stubGlobal('matchMedia', () => ({
+    matches: false,
+    addEventListener() {},
+    removeEventListener() {},
+  }));
+  vi.stubGlobal(
+    'ResizeObserver',
+    class {
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    },
+  );
   // sendAgentMessage 契约（CR-012 后）返 boolean——mock 缺省「已派发」。
   sendSpy = vi.fn().mockResolvedValue(true);
   useAppStore.setState({
@@ -58,10 +79,14 @@ beforeEach(() => {
     currentProject: { path: PROJECT_PATH },
     sendAgentMessage: sendSpy,
   } as any);
-  (window as any).orisonDesktop = {
-    onToolEvent: (cb: (event: Record<string, unknown>) => void) => {
-      emit = cb;
-      return () => { emit = undefined; };
+  (window as any).closureDesktop = {
+    agent: {
+      onToolEvent: (cb: (event: Record<string, unknown>) => void) => {
+        emit = cb;
+        return () => {
+          emit = undefined;
+        };
+      },
     },
   };
 });
@@ -69,7 +94,8 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   vi.restoreAllMocks();
-  delete (window as any).orisonDesktop;
+  vi.unstubAllGlobals();
+  delete (window as any).closureDesktop;
 });
 
 function fillFragment(text: string): void {
@@ -112,7 +138,7 @@ describe('request_style_input 事件链 → 风格片段对话框', () => {
     expect(screen.queryByText('第二个提示')).toBeNull();
   });
 
-  it('取消（按钮 / overlay 点击）→ 清 pending（对话框卸载），草稿保留（CR-012）；内容区点击不误触', () => {
+  it('取消（按钮 / Escape）→ 清 pending（对话框卸载），草稿保留（CR-012）；表面点击不误触', async () => {
     render(<Harness />);
     fire(styleEvent(PROJECT_PATH));
     // 打了半截的草稿（fragment + notes）——cancel 后必须还在。
@@ -129,17 +155,23 @@ describe('request_style_input 事件链 → 风格片段对话框', () => {
     });
 
     // overlay（role=dialog 元素自身）点击 → 取消（mirror ImageEditDialog 关闭语义）。
+    // F5（迁 Fluent Dialog）：遮罩轻关闭由 Fluent 承载——jsdom 里以 Escape 驱动同一
+    // onOpenChange(false) 路径（对话框 keydown → Fluent 收口 → handleCancel）。
     fire(styleEvent(PROJECT_PATH));
     // CR-012：重开对话框 → 草稿还原（textarea 值来自 slice 非组件态）。
-    expect((screen.getByLabelText('小说原文') as HTMLTextAreaElement).value).toBe('打到一半的片段——cancel 不该丢');
-    expect((screen.getByLabelText('备注（可选）') as HTMLTextAreaElement).value).toBe('想学对话节奏');
-    fireEvent.click(screen.getByRole('dialog'));
-    expect(useAppStore.getState().pendingStyleInput).toBeNull();
+    expect((screen.getByLabelText('小说原文') as HTMLTextAreaElement).value).toBe(
+      '打到一半的片段——cancel 不该丢',
+    );
+    expect((screen.getByLabelText('备注（可选）') as HTMLTextAreaElement).value).toBe(
+      '想学对话节奏',
+    );
+    fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' });
+    await waitFor(() => expect(useAppStore.getState().pendingStyleInput).toBeNull());
     expect(useAppStore.getState().styleInputDraft.fragment).toBe('打到一半的片段——cancel 不该丢');
 
-    // 内容区（overlay 的内层容器）点击不误触取消（stopPropagation）。
+    // 表面（dialog 内容区）点击不误触取消（Fluent 只有遮罩/Escape 关，表面点击透传不关）。
     fire(styleEvent(PROJECT_PATH));
-    fireEvent.click(screen.getByRole('dialog').firstElementChild!);
+    fireEvent.click(screen.getByRole('dialog'));
     expect(useAppStore.getState().pendingStyleInput).not.toBeNull();
   });
 
@@ -148,9 +180,12 @@ describe('request_style_input 事件链 → 风格片段对话框', () => {
     fire(styleEvent(PROJECT_PATH));
     // 多行 fragment（含空行/行尾空格）——逐字节往返是 D4 直传的红线（长度过 300 门）。
     // 约定：对话框构造前 trim 外围空白（粘贴误伤），内部结构（空行/行内空格）逐字节保留。
-    const fragment = `${'夜色压下来，他数着窗外的灯。'.repeat(24)}\n\n他数着窗外的灯，一盏、两盏——第三盏灭了。\n行尾空格   `.trim();
+    const fragment =
+      `${'夜色压下来，他数着窗外的灯。'.repeat(24)}\n\n他数着窗外的灯，一盏、两盏——第三盏灭了。\n行尾空格   `.trim();
     fillFragment(`${fragment}  `);
-    fireEvent.change(screen.getByLabelText('备注（可选）'), { target: { value: '想学它的对话节奏' } });
+    fireEvent.change(screen.getByLabelText('备注（可选）'), {
+      target: { value: '想学它的对话节奏' },
+    });
     fireEvent.click(screen.getByRole('button', { name: '提交' }));
     // 提交改为「发送确认成功才关」（CR-012）——清 pending/草稿在 await 之后，flush 微任务再断言。
     await act(async () => {});
@@ -189,7 +224,9 @@ describe('request_style_input 事件链 → 风格片段对话框', () => {
     expect(screen.getByText(/3 \/ 300 字/)).toBeTruthy();
 
     fillFragment('b'.repeat(STYLE_INPUT_MIN_CHARS));
-    expect((screen.getByRole('button', { name: '提交' }) as HTMLButtonElement).disabled).toBe(false);
+    expect((screen.getByRole('button', { name: '提交' }) as HTMLButtonElement).disabled).toBe(
+      false,
+    );
     expect(screen.queryByText(/片段太短/)).toBeNull();
   });
 
@@ -266,6 +303,8 @@ describe('request_style_input 事件链 → 风格片段对话框', () => {
     // 码点恰达 300 的 emoji 片段 → 解禁（旧 UTF-16 口径会显示 600——同样过门但数字错位）。
     fillFragment('😀'.repeat(STYLE_INPUT_MIN_CHARS));
     expect(screen.getByText(/300 \/ 300 字/)).toBeTruthy();
-    expect((screen.getByRole('button', { name: '提交' }) as HTMLButtonElement).disabled).toBe(false);
+    expect((screen.getByRole('button', { name: '提交' }) as HTMLButtonElement).disabled).toBe(
+      false,
+    );
   });
 });

@@ -1,10 +1,17 @@
+import { useId, useState } from 'react';
 import { useAppStore } from '../../shared/store/appStore';
 import { isProjectRunActive } from '../../shared/store/agentSessionSlice';
 import { useI18n } from '../../shared/i18n/useI18n';
+import { CollapseMotion } from '../../shared/components/motion';
 import type { AgentMessage } from '../../shared/store/agentSlice';
 import { insightDismissKey } from '../../shared/store/insightInteractionSlice';
+import { AUTHENTICITY_FLAG_VALUES, FINDING_BASIS_VALUES } from '@closure/shared-contracts';
 import { InsightCard, toInsightSeverity } from './InsightCard';
 import { toolPresentation, toolLabel } from './toolMeta';
+import { CardFluentIcon } from './fluentCardIcons';
+import { ChapterResultStatus, chapterResultState } from './ChapterResultStatus';
+import { ChapterManuscriptLink } from './ChapterManuscriptLink';
+import type { ManuscriptCardContext } from '../writing/manuscriptInspection';
 
 /**
  * Story 3.7 #2（design D5/D5b）：Reader-Audit findings 结构化卡组。
@@ -33,6 +40,14 @@ export interface ReaderAuditFindingView {
   quote: string;
   location: string;
   explanation: string;
+  /**
+   * E9.6 W3（真实性 flag 两级）：implausible（不可信）——卡组只渲染这一态（needs-verification 被节点
+   * 钳恒 info + extractEscalateFindings drop info，结构性不进本卡；其视觉挂 write_chapter 输出
+   * 「本章 N 处建议查证」清单段，两态定谳）。缺省容缺（旧数据/其他维 finding 无 flag）。
+   */
+  flag?: string;
+  /** E9.6 W3（判定依据）：model-knowledge（凭印象）/ source-grounded（有出处）。缺省容缺。 */
+  basis?: string;
 }
 
 export interface ReaderAuditFindingsMeta {
@@ -54,22 +69,40 @@ export function extractReaderAuditFindings(metadata: unknown): ReaderAuditFindin
   if (!metadata || typeof metadata !== 'object') return null;
   const findings = (metadata as { findings?: unknown }).findings;
   if (!findings || typeof findings !== 'object') return null;
-  const raw = findings as { source?: unknown; route?: unknown; chapterId?: unknown; items?: unknown };
+  const raw = findings as {
+    source?: unknown;
+    route?: unknown;
+    chapterId?: unknown;
+    items?: unknown;
+  };
   if (raw.source !== 'reader-audit' || !Array.isArray(raw.items)) return null;
   const items: ReaderAuditFindingView[] = [];
   for (const item of raw.items) {
     if (!item || typeof item !== 'object' || Array.isArray(item)) continue;
     const f = item as {
-      subClass?: unknown; severity?: unknown; quote?: unknown; location?: unknown; explanation?: unknown;
+      subClass?: unknown;
+      severity?: unknown;
+      quote?: unknown;
+      location?: unknown;
+      explanation?: unknown;
+      flag?: unknown;
+      basis?: unknown;
     };
     // CR-005：空串 explanation 同样丢弃（空标题卡 + 空 title 的 dismiss 键互相碰撞——忽略一条隐掉全部）。
     if (typeof f.explanation !== 'string' || f.explanation.length === 0) continue;
+    // E9.6 W3 + 09-25 CR 批 CR-9：flag/basis **值级白名单**（单源 import shared 枚举，非 typeof
+    // string 透传）——未知值不进 view：渲染层 `f.basis` 真值门才不会为未知串产空 badges 行
+    // （视觉 gap），且未来扩枚举零 UI 改动（词表单源）。
+    const flag = (AUTHENTICITY_FLAG_VALUES as readonly string[]).find((v) => v === f.flag);
+    const basis = (FINDING_BASIS_VALUES as readonly string[]).find((v) => v === f.basis);
     items.push({
       ...(typeof f.subClass === 'string' ? { subClass: f.subClass } : {}),
       ...(typeof f.severity === 'string' ? { severity: f.severity } : {}),
       quote: typeof f.quote === 'string' ? f.quote : '',
       location: typeof f.location === 'string' ? f.location : '',
       explanation: f.explanation,
+      ...(flag !== undefined ? { flag } : {}),
+      ...(basis !== undefined ? { basis } : {}),
     });
   }
   return {
@@ -109,9 +142,18 @@ type Props = {
   /** 所属 tool 消息 id（D5b 新鲜度判定定位自身在消息列表中的位置）。 */
   messageId: string;
   result: ToolResultLike;
+  manuscriptContext?: ManuscriptCardContext;
+  defaultOpen?: boolean;
 };
 
-export function ReviewFindingsCard({ messageId, result }: Props) {
+export function ReviewFindingsCard({
+  messageId,
+  result,
+  manuscriptContext,
+  defaultOpen = true,
+}: Props) {
+  const [open, setOpen] = useState(defaultOpen);
+  const bodyId = useId();
   const meta = extractReaderAuditFindings(result.metadata);
 
   const resolvedLocale = useAppStore((s) => s.resolvedLocale);
@@ -125,7 +167,9 @@ export function ReviewFindingsCard({ messageId, result }: Props) {
   const presetDraft = useAppStore((s) => s.presetDraft);
   // D5b：selector 产出 boolean——只在 staleness 翻转时重渲染（不随无关消息 append 重渲）。
   const stale = useAppStore((s) =>
-    meta?.chapterId ? !isLatestFindingsForChapter(s.agentMessages, messageId, meta.chapterId) : false,
+    meta?.chapterId
+      ? !isLatestFindingsForChapter(s.agentMessages, messageId, meta.chapterId)
+      : false,
   );
 
   // items 空 → 不渲染卡组（leader 文字已传达）——锚点作用在 extract/isLatest 层已履行。
@@ -141,69 +185,131 @@ export function ReviewFindingsCard({ messageId, result }: Props) {
   const toolId = result.toolName ?? result.toolId ?? '';
   const { icon } = toolPresentation(toolId);
   const toolLabelText = toolLabel(toolId, t);
-  const routeLabel = meta.route === 'auto_revise'
-    ? t('agent.insight.routeAutoRevise')
-    : meta.route === 'escalate_user'
-      ? t('agent.insight.routeEscalate')
-      : meta.route;
+  const routeLabel =
+    meta.route === 'auto_revise'
+      ? t('agent.insight.routeAutoRevise')
+      : meta.route === 'escalate_user'
+        ? t('agent.insight.routeEscalate')
+        : meta.route;
 
   return (
-    <div className={`review-findings-card${stale ? ' review-findings-card--stale' : ''}`}>
-      <div className="review-findings-card-header">
-        <span className="material-symbols-outlined" aria-hidden="true">{icon}</span>
+    <div
+      className={`review-findings-card${stale ? ' review-findings-card--stale' : ''}${open ? ' is-open' : ' is-collapsed'}`}
+    >
+      <div
+        className="review-findings-card-header"
+        role="button"
+        tabIndex={0}
+        aria-expanded={open}
+        aria-controls={open ? bodyId : undefined}
+        onClick={() => setOpen((v) => !v)}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            setOpen((v) => !v);
+          }
+        }}
+      >
+        <span className="agent-trace-dot" aria-hidden="true" />
+        <CardFluentIcon name={icon} />
         <span className="review-findings-card-tool">{toolLabelText}</span>
+        <span className="review-findings-card-count">{`· ${visibleFindings.length}`}</span>
+        <ChapterResultStatus state={chapterResultState(result)} t={t} />
+        <span onClick={(e) => e.stopPropagation()}>
+          <ChapterManuscriptLink result={result} context={manuscriptContext} />
+        </span>
         {/* CR-006：route 非法/空串归一为 '' 时不渲染空胶囊 badge。 */}
         {routeLabel ? <span className="review-findings-card-route">{routeLabel}</span> : null}
         {stale ? (
           <span className="review-findings-card-stale">{t('agent.insight.staleBadge')}</span>
         ) : null}
       </div>
-      <ul className="review-findings-card-list">
-        {visibleFindings.map(({ f, idx }) => (
-          <li key={`${insightDismissKey(SOURCE_KEY, f.explanation, f.quote)}#${idx}`}>
-            <InsightCard
-              title={f.explanation}
-              severity={toInsightSeverity(f.severity)}
-              source={SOURCE_KEY}
-              dimension={f.subClass}
-              grounding={f.quote || f.location
-                ? { ...(f.quote ? { quote: f.quote } : {}), ...(f.location ? { location: f.location } : {}) }
-                : undefined}
-              onApply={() => {
-                void sendAgentMessage(
-                  t('agent.insight.applyFindingPrompt', { quote: f.quote, explanation: f.explanation }),
-                );
-              }}
-              onIgnore={() => dismissInsight(insightDismissKey(SOURCE_KEY, f.explanation, f.quote))}
-              applyDisabled={agentLoading || stale}
-              ignoreDisabled={stale}
-            >
-              <div className="insight-card-child-actions">
-                {/* D3「应用并补充」：预填输入框不直发；stale 时随全组禁用，agentLoading 不限（D11）。 */}
-                <button
-                  type="button"
-                  className="insight-card-btn insight-card-btn--apply"
-                  disabled={stale}
-                  onClick={() => {
-                    presetDraft(
-                      t('agent.insight.applyFindingPreset', { quote: f.quote, explanation: f.explanation }),
-                    );
-                  }}
-                >
-                  {t('agent.insight.applyAndSupplement')}
-                </button>
-              </div>
-            </InsightCard>
-          </li>
-        ))}
-      </ul>
-      {/* CR-001（HIGH）：完整审核原文保留确定性呈现位——裁决器分析/倾向/选项、BLOCK 硬违规警示、
-          放手采信失败告知、「可告知我如何修改」指引只在 result.output 里（不在 metadata.findings），
-          卡片化替换 DiffCard 呈现位时不可吞掉。mirror DiffCard 卡体（agent-diff-card-body 的
-          pre-wrap 先例）：卡 = 结构化摘要（metadata.findings），本块 = 逐字原文保底，非双源。 */}
-      {result.output ? (
-        <div className="review-findings-card-output">{result.output}</div>
-      ) : null}
+      <CollapseMotion visible={open}>
+        <div id={bodyId} className="agent-collapse-host">
+          <div className="review-findings-card-body">
+            <ul className="review-findings-card-list">
+              {visibleFindings.map(({ f, idx }) => (
+                <li key={`${insightDismissKey(SOURCE_KEY, f.explanation, f.quote)}#${idx}`}>
+                  {/* E9.6 W3：真实性徽章（两态）——implausible 红（不可信=大概率错的硬信号，复用 badge 基座
+                      + error 色）+ basis 小徽（model-knowledge 灰「凭印象」= 纯内知识判 / source-grounded
+                      蓝「有出处」= 对照材料支持）。needs-verification 不进卡组（info 被 extractEscalateFindings
+                      硬滤），其视觉挂 write_chapter 输出「本章 N 处建议查证」清单段——不在此渲染第三态。 */}
+                  {f.flag === 'implausible' || f.basis ? (
+                    <div className="review-findings-card-badges">
+                      {f.flag === 'implausible' ? (
+                        <span className="insight-card-badge insight-card-badge--hard">
+                          {t('agent.insight.flagImplausible')}
+                        </span>
+                      ) : null}
+                      {f.basis === 'model-knowledge' || f.basis === 'source-grounded' ? (
+                        <span
+                          className={`insight-card-badge review-findings-card-basis--${f.basis}`}
+                        >
+                          {f.basis === 'model-knowledge'
+                            ? t('agent.insight.basisModelKnowledge')
+                            : t('agent.insight.basisSourceGrounded')}
+                        </span>
+                      ) : null}
+                    </div>
+                  ) : null}
+                  <InsightCard
+                    title={f.explanation}
+                    severity={toInsightSeverity(f.severity)}
+                    source={SOURCE_KEY}
+                    dimension={f.subClass}
+                    grounding={
+                      f.quote || f.location
+                        ? {
+                            ...(f.quote ? { quote: f.quote } : {}),
+                            ...(f.location ? { location: f.location } : {}),
+                          }
+                        : undefined
+                    }
+                    onApply={() => {
+                      void sendAgentMessage(
+                        t('agent.insight.applyFindingPrompt', {
+                          quote: f.quote,
+                          explanation: f.explanation,
+                        }),
+                      );
+                    }}
+                    onIgnore={() =>
+                      dismissInsight(insightDismissKey(SOURCE_KEY, f.explanation, f.quote))
+                    }
+                    applyDisabled={agentLoading || stale}
+                    ignoreDisabled={stale}
+                  >
+                    <div className="insight-card-child-actions">
+                      {/* D3「应用并补充」：预填输入框不直发；stale 时随全组禁用，agentLoading 不限（D11）。 */}
+                      <button
+                        type="button"
+                        className="insight-card-btn insight-card-btn--apply"
+                        disabled={stale}
+                        onClick={() => {
+                          presetDraft(
+                            t('agent.insight.applyFindingPreset', {
+                              quote: f.quote,
+                              explanation: f.explanation,
+                            }),
+                          );
+                        }}
+                      >
+                        {t('agent.insight.applyAndSupplement')}
+                      </button>
+                    </div>
+                  </InsightCard>
+                </li>
+              ))}
+            </ul>
+            {/* CR-001（HIGH）：完整审核原文保留确定性呈现位——裁决器分析/倾向/选项、BLOCK 硬违规警示、
+                放手采信失败告知、「可告知我如何修改」指引只在 result.output 里（不在 metadata.findings），
+                不可吞掉。卡 = 结构化摘要（metadata.findings），本块 = 逐字原文保底，非双源。 */}
+            {result.output ? (
+              <div className="review-findings-card-output">{result.output}</div>
+            ) : null}
+          </div>
+        </div>
+      </CollapseMotion>
     </div>
   );
 }

@@ -1,0 +1,87 @@
+/* Shared Collapsible primitive: padding-free motion container + rotating chevron + standard disclosure trigger. */
+
+.closure-collapsible__motion {
+  padding: 0;
+}
+
+.closure-collapsible__chevron {
+  flex-shrink: 0;
+  transition: transform var(--duration-faster) var(--curve-decelerate-max);
+}
+
+.closure-collapsible__chevron--rot-90.is-open {
+  transform: rotate(90deg);
+}
+.closure-collapsible__chevron--rot-180.is-open {
+  transform: rotate(180deg);
+}
+.closure-collapsible__chevron--rot-neg90.is-open {
+  transform: rotate(-90deg);
+}
+
+.closure-disclosure {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3xs);
+  min-width: 0;
+}
+
+.closure-disclosure__trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2xs);
+  padding: var(--space-3xs) var(--space-2xs);
+  margin: 0;
+  border: 1px solid transparent;
+  border-radius: var(--radius-xs);
+  background: transparent;
+  color: var(--on-surface-variant);
+  font: inherit;
+  font-size: var(--text-xs);
+  font-weight: 500;
+  text-align: start;
+  cursor: pointer;
+  transition:
+    background-color var(--duration-faster) var(--curve-easy-ease),
+    color var(--duration-faster) var(--curve-easy-ease);
+}
+
+.closure-disclosure__trigger--full {
+  display: flex;
+  width: 100%;
+  justify-content: space-between;
+}
+.closure-disclosure__trigger:hover {
+  background: var(--hover-overlay);
+  color: var(--on-surface);
+}
+.closure-disclosure__trigger:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.closure-disclosure__label {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-xs);
+  min-width: 0;
+}
+
+.closure-disclosure__body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xs);
+  padding: var(--space-2xs) 0 var(--space-2xs) var(--space-sm);
+  min-width: 0;
+}
+
+.closure-disclosure__zoom-img {
+  transition: max-height var(--duration-normal) var(--curve-easy-ease);
+}
+
+html[data-motion="reduced"] .closure-collapsible__chevron,
+html[data-motion="reduced"] .closure-disclosure__trigger,
+html[data-motion="reduced"] .closure-disclosure__zoom-img {
+  transition: none;
+}

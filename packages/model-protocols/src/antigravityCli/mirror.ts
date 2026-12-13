@@ -32,7 +32,10 @@ export type MirrorDecision =
  * 且新序列更长 → 追加（prefixLength = 已在场段数）；完全相等 → 零尾段（分歧处理）；
  * 其余（前缀不一致 / 新序列更短）→ 分歧。
  */
-export function diffMirror(mirror: readonly string[] | undefined, incoming: readonly string[]): MirrorDecision {
+export function diffMirror(
+  mirror: readonly string[] | undefined,
+  incoming: readonly string[],
+): MirrorDecision {
   if (mirror === undefined || mirror.length === 0) return { kind: 'cold-start' };
   if (incoming.length < mirror.length) return { kind: 'diverge', reason: 'shrunk' };
   for (let i = 0; i < mirror.length; i++) {

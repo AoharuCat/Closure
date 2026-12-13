@@ -16,8 +16,8 @@
  * 删除（删不留档，grep 守门）。x 向几何改「**列宽查表**」——与批 2 行高查表同一
  * 两级方案：
  *   ① 布局期 DOM 实测（useGridGeometry 'width' 模式，ResizeObserver rAF 去抖）；
- *   ② jsdom / 首帧回退名义常量表（`uniformChapterWidths`：章列 = chapterMinWidth、
- *      待编排列 = pendingColumnWidth——真实模板的逐列宽度镜像）。
+ *   ② jsdom / 首帧回退名义常量表（`nominalChapterWidths`：章列 = chapterMinWidth、
+ *      待编排列 = 当前待编排宽——真实模板的逐列宽度镜像）。
  *
  * 常量法精神保留在可测性上：所有坐标数学是 offsets 查表的纯函数（输入数组 → 输出
  * 坐标），测试喂手写 fixture 数组即可精确断言，无 DOM 测量依赖。
@@ -27,11 +27,7 @@
  * 与 workbenchLayout.measuredPendingOverflow 同款「可注入测量 + jsdom 固定口径回
  * 退」；纯函数性不变（测量结果作为数据入参）。
  */
-import {
-  MAX_CHAPTER_TRACKS,
-  PENDING_COLUMN_SENTINEL,
-  WORKBENCH_GEOMETRY,
-} from './workbenchLayout';
+import { MAX_CHAPTER_TRACKS, PENDING_COLUMN_SENTINEL, WORKBENCH_GEOMETRY } from './workbenchLayout';
 import type { SharedEdgeEndpoint } from './workbenchLayout';
 
 /** UI pixel constants for the shared-track grids + chrome (single source of truth).
@@ -74,7 +70,9 @@ export type PixelPoint = { x: number; y: number };
 
 /**
  * 共享列模板（两区锁步的单源字符串）：
- *   `[泳道标签 px] repeat(N, minmax(108px, max-content)) [待编排定宽 px]`
+ *   `[泳道标签 px] repeat(N, minmax(108px, max-content)) [待编排宽 px]`
+ * W10（design §15.5）：待编排宽由调用方经 pendingColumnWidthFor 取值——全书零待
+ * 编排收窄为 56，否则 220（缺省 220，旧调用点语义不变）。
  * StructurePage 以 inline style 注入 `.structure-canvas`（display:grid 宿主）一次；
  * 两个内网格 subgrid 接轨。零章时跳过 repeat(0,…)（非法构造——批 3 注），两区同步
  * 退化「仅待编排列」（§11 定案 5）。
@@ -82,15 +80,28 @@ export type PixelPoint = { x: number; y: number };
  * **勿写 min() 嵌 minmax()**（整条模板失效坑——mockup 踩坑钉住，chapterWorkbench.test
  * 字符串守门沿用）。
  */
-export function sharedColumnTracks(chapterTrackCount: number): string {
+export function sharedColumnTracks(
+  chapterTrackCount: number,
+  pendingWidth: number = WORKBENCH_GEOMETRY.pendingColumnWidth,
+): string {
   // CR 组1 #125 配套：轨道数封顶（离群 episode index 防线之二——派生层已钳，
   // 模板生成侧再钉一道，防其它调用点绕过单源喂巨数）。
   const t = Math.min(MAX_CHAPTER_TRACKS, Math.max(0, Math.floor(chapterTrackCount)));
   const { laneLabelWidth } = TIMELINE_GEOMETRY;
-  const { chapterMinWidth, pendingColumnWidth } = WORKBENCH_GEOMETRY;
-  const chapters =
-    t > 0 ? ` repeat(${t}, minmax(${chapterMinWidth}px, max-content))` : '';
-  return `${laneLabelWidth}px${chapters} ${pendingColumnWidth}px`;
+  const { chapterMinWidth } = WORKBENCH_GEOMETRY;
+  const chapters = t > 0 ? ` repeat(${t}, minmax(${chapterMinWidth}px, max-content))` : '';
+  return `${laneLabelWidth}px${chapters} ${safePendingWidth(pendingWidth)}px`;
+}
+
+/**
+ * W10（design §15.5）：待编排列宽入参归一——非有限/非正值回落定宽（模板字符串里
+ * 出现 NaN/负值会让整条 grid-template 静默失效）。调用方经 pendingColumnWidthFor
+ * 取值；本函数只是模板侧的最后一道防线。
+ */
+function safePendingWidth(pendingWidth: number): number {
+  return Number.isFinite(pendingWidth) && pendingWidth > 0
+    ? pendingWidth
+    : WORKBENCH_GEOMETRY.pendingColumnWidth;
 }
 
 /** 共享模板的轨道总数 = 章轨道数 + 待编排虚拟列（minimap/minimap 轨道基数等消费）。 */
@@ -137,12 +148,15 @@ export function computeColOffsets(widths: number[]): number[] {
  * （真实模板的下限——max-content 只会上浮）、待编排虚拟列 = pendingColumnWidth
  * （定宽即真值）。与 sharedColumnTracks 的逐列镜像一一对应。
  */
-export function nominalChapterWidths(chapterTrackCount: number): number[] {
+export function nominalChapterWidths(
+  chapterTrackCount: number,
+  pendingWidth: number = WORKBENCH_GEOMETRY.pendingColumnWidth,
+): number[] {
   // #125 配套封顶（与 sharedColumnTracks 同界——名义表是真实模板的逐列镜像）。
   const t = Math.min(MAX_CHAPTER_TRACKS, Math.max(0, Math.floor(chapterTrackCount)));
   return [
     ...new Array<number>(t).fill(WORKBENCH_GEOMETRY.chapterMinWidth),
-    WORKBENCH_GEOMETRY.pendingColumnWidth,
+    safePendingWidth(pendingWidth),
   ];
 }
 
@@ -152,14 +166,13 @@ export function nominalChapterWidths(chapterTrackCount: number): number[] {
  * canvas 盒被钳在视口宽，量内容载具；示意精度取舍注记见其文件头）。纯函数
  * （= 名义常量表求和），单测锁定。
  */
-export function nominalTimelineRegionWidth(chapterTrackCount: number): number {
-  const widths = nominalChapterWidths(chapterTrackCount);
+export function nominalTimelineRegionWidth(
+  chapterTrackCount: number,
+  pendingWidth: number = WORKBENCH_GEOMETRY.pendingColumnWidth,
+): number {
+  const widths = nominalChapterWidths(chapterTrackCount, pendingWidth);
   const sum = widths.reduce((acc, w) => acc + w, 0);
-  return (
-    2 * TIMELINE_GEOMETRY.timelineScrollPadding
-    + TIMELINE_GEOMETRY.laneLabelWidth
-    + sum
-  );
+  return 2 * TIMELINE_GEOMETRY.timelineScrollPadding + TIMELINE_GEOMETRY.laneLabelWidth + sum;
 }
 
 // ── cell-stack 实测纵带（CR 组1 #119 / 裁决 1A：边锚点·节奏细条贴真实卡缘）──
@@ -196,10 +209,10 @@ export function stackBucketKey(lineId: string, colValue: number): string {
 /** 纵带有效性：有限数字 + 非负高（负高/NaN 带=测量噪声，不采信、回退查表）。 */
 function isUsableBand(band: MeasuredCardBand | undefined): band is MeasuredCardBand {
   return (
-    band !== undefined
-    && Number.isFinite(band.top)
-    && Number.isFinite(band.height)
-    && band.height >= 0
+    band !== undefined &&
+    Number.isFinite(band.top) &&
+    Number.isFinite(band.height) &&
+    band.height >= 0
   );
 }
 
@@ -216,7 +229,7 @@ function isUsableBand(band: MeasuredCardBand | undefined): band is MeasuredCardB
  */
 export function collectStackBands(
   gridEl: Element | null | undefined,
-  canvasZoom: number
+  canvasZoom: number,
 ): StackBandTable {
   const out = new Map<string, MeasuredCardBand[]>();
   if (!gridEl || typeof gridEl.querySelectorAll !== 'function') return out;
@@ -231,9 +244,7 @@ export function collectStackBands(
     if (!laneId || chapterRaw === '') continue;
     // 'pending' 是待编排虚拟列标记 → 哨兵 colValue（与派生层镜像一致）；其余须是
     // 章号数字串，畸形标记跳过该卡（宁可少一条带，不可错键污染邻桶）。
-    const colValue = chapterRaw === 'pending'
-      ? PENDING_COLUMN_SENTINEL
-      : Number(chapterRaw);
+    const colValue = chapterRaw === 'pending' ? PENDING_COLUMN_SENTINEL : Number(chapterRaw);
     if (!Number.isInteger(colValue)) continue;
     const r = card.getBoundingClientRect();
     const band: MeasuredCardBand = {
@@ -297,7 +308,7 @@ export function resolveEndpointPixel(
     rowOffsets: readonly number[];
     colOffsets: readonly number[];
   },
-  measured?: StackBandTable
+  measured?: StackBandTable,
 ): PixelPoint | null {
   const { laneLabelWidth, headerHeight } = TIMELINE_GEOMETRY;
   // 越界判定（#123）：左缘必在表内且右缘（rowIndex+1 / colIndex+1）有定义——缺
@@ -306,10 +317,7 @@ export function resolveEndpointPixel(
   const bottom = ctx.rowOffsets[ctx.rowIndex + 1];
   const left = ctx.colOffsets[ctx.colIndex];
   const right = ctx.colOffsets[ctx.colIndex + 1];
-  if (
-    top === undefined || bottom === undefined
-    || left === undefined || right === undefined
-  ) {
+  if (top === undefined || bottom === undefined || left === undefined || right === undefined) {
     return null;
   }
   const colWidthPx = Math.max(0, right - left);
@@ -318,7 +326,7 @@ export function resolveEndpointPixel(
   const rawSub = ep.subIndex;
   const subIndex = Math.min(
     stack - 1,
-    Math.max(0, Math.floor(Number.isFinite(rawSub) ? rawSub : 0))
+    Math.max(0, Math.floor(Number.isFinite(rawSub) ? rawSub : 0)),
   );
   // #119：实测带优先——该卡真实位置已知时弃用均匀分位近似。
   const band = measured?.get(stackBucketKey(ep.lineId, ep.colValue))?.[subIndex];
@@ -358,7 +366,7 @@ export function overlayCardBox(
   },
   rowOffsets: readonly number[],
   colOffsets: readonly number[],
-  measured?: StackBandTable
+  measured?: StackBandTable,
 ): { left: number; top: number; width: number; height: number } {
   const { laneLabelWidth, headerHeight, cellStackPadding } = TIMELINE_GEOMETRY;
   const top0 = rowOffsets[ctx.rowIndex];
@@ -366,15 +374,13 @@ export function overlayCardBox(
   const left = colOffsets[ctx.colIndex];
   const right = colOffsets[ctx.colIndex + 1];
   // 缺右缘时盒无真立足点：行高/列宽按未解出落 0（装饰性叠层静默缺席优于错锚出画）。
-  const rowHeightPx =
-    top0 !== undefined && bottom !== undefined ? Math.max(0, bottom - top0) : 0;
-  const colWidthPx =
-    left !== undefined && right !== undefined ? Math.max(0, right - left) : 0;
+  const rowHeightPx = top0 !== undefined && bottom !== undefined ? Math.max(0, bottom - top0) : 0;
+  const colWidthPx = left !== undefined && right !== undefined ? Math.max(0, right - left) : 0;
   const stack = Math.max(1, Math.floor(Number.isFinite(ctx.stackSize) ? ctx.stackSize : 1));
   const rawSub = ctx.subIndex;
   const subIndex = Math.min(
     stack - 1,
-    Math.max(0, Math.floor(Number.isFinite(rawSub) ? rawSub : 0))
+    Math.max(0, Math.floor(Number.isFinite(rawSub) ? rawSub : 0)),
   );
   const band =
     ctx.lineId !== undefined && Number.isInteger(ctx.colValue)

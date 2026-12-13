@@ -3,20 +3,20 @@
  *
  * 用 `translate` 通道（真实装配 i18n/<locale>/*.yaml，非 mock t）断言 zh/en 双语
  * 全键在位——键缺失时 translate 回落键名本身，断言「≠ 键名」即装配守门（ui/testing
- * 纪律：i18n 键必须有穷尽断言，漏一侧 = 红）；另断言关键文案要素（行为披露四件套、
- * 四态、冲突/遮蔽指引、降级 toast）如实。
+ * 纪律：i18n 键必须有穷尽断言，漏一侧 = 红）；另断言披露三条要素（车道适用范围 / 工作
+ * 区通道形态 / 与桥独立——用户质询定谳的披露面义务）与降级 toast 双键如实。
  *
  * 键清单 = AgyTextAgentSection.tsx 实际消费集（组件消费面清单守卫——死键/漏键都红），
- * 与 settings.yaml `agyTextAgent.*` 键族 1:1；降级 toast 键在 workspace.yaml
- * `notifications.cliTextAgentFallback`（useToolEvents 消费）。
+ * 与 settings.yaml `agyTextAgent.*` 键族 1:1；toast 键在 workspace.yaml
+ * `notifications.cliTextAgentFallback` / `notifications.cliTextAgentWorkspaceWriteFailed`
+ *（useToolEvents 消费）。
  */
 import { describe, expect, it } from 'vitest';
 
 import { translate } from '../src/shared/i18n/useI18n';
 
-/** 文本 Agent 卡片全键清单（settings.yaml 顶层组 agyTextAgent* 键族，34 键 = 组件消费集）。
- *  CR-9③：noKeyNote 随死分支修剪删除（gate 已保证有 key 才渲染）；CR-9① 增 writeNow/
- *  writeNowDone（「立即写入」次级钮）。 */
+/** 简化卡全键清单（09-25 工作区通道切换后 = 开关 + 披露三条；旧四态/冲突/遮蔽/writeNow
+ *  键族已随通道退役删除）。 */
 const TEXT_AGENT_KEYS = [
   'sectionTitle',
   'sectionSubtitle',
@@ -25,10 +25,23 @@ const TEXT_AGENT_KEYS = [
   'recheck',
   'stateEnabled',
   'stateDisabled',
+  'disclosureScope',
+  'disclosureWorkspace',
+  'disclosureIndependent',
+  'disabledNote',
+  'enable',
+  'disable',
+  'enableDone',
+  'enableFailed',
+  'disableDone',
+  'disableFailed',
+] as const;
+
+/** 旧全局通道死键（09-25 通道切换退役）——translate 回落键名本身 = 已不在词表（复活即红）。 */
+const RETIRED_KEYS = [
   'disclosureFile',
   'disclosureReconcile',
   'disclosureDisable',
-  'disclosureIndependent',
   'filePathLabel',
   'fileStateLabel',
   'stateCurrent',
@@ -38,20 +51,13 @@ const TEXT_AGENT_KEYS = [
   'noteCurrent',
   'noteStale',
   'noteMissing',
-  'disabledNote',
   'writeNow',
   'writeNowDone',
   'foreignTitle',
   'foreignHint',
   'shadowTitle',
   'shadowHint',
-  'enable',
-  'disable',
-  'enableDone',
   'enableForeignConflict',
-  'enableFailed',
-  'disableDone',
-  'disableFailed',
 ] as const;
 
 describe('AgyTextAgentSection i18n 装配（真实 yaml，translate 通道）', () => {
@@ -66,41 +72,42 @@ describe('AgyTextAgentSection i18n 装配（真实 yaml，translate 通道）', 
     expect(translate('en-US', fullKey), `en-US 缺键 ${fullKey}`).not.toBe(fullKey);
   });
 
-  it('行为披露四件套要素如实：写文件 / 启动对账 / 关闭即删 / 与桥独立（zh/en）', () => {
-    expect(translate('zh-CN', 'agyTextAgent.disclosureFile')).toContain('agent');
-    expect(translate('zh-CN', 'agyTextAgent.disclosureReconcile')).toContain('启动');
-    expect(translate('zh-CN', 'agyTextAgent.disclosureDisable')).toContain('删除');
+  it('披露三条要素如实：车道适用范围（网关不经此）/ 工作区通道形态（零全局写·临时注入）/ 与桥独立（zh/en）', () => {
+    // ① 车道适用范围——披露面义务（prd R5）：必须显式说明网关 HTTP 调用不经此机制。
+    expect(translate('zh-CN', 'agyTextAgent.disclosureScope')).toContain('Antigravity CLI');
+    expect(translate('zh-CN', 'agyTextAgent.disclosureScope')).toContain('网关');
+    expect(translate('en-US', 'agyTextAgent.disclosureScope')).toContain('gateway');
+    // ② 工作区通道形态——零全局写入 + 每进程临时注入 + 遗留清理限定（CR P6：外来
+    // 占用不删、日志呈报——无条件断言过强会成假披露）。
+    expect(translate('zh-CN', 'agyTextAgent.disclosureWorkspace')).toContain('~/.gemini');
+    expect(translate('zh-CN', 'agyTextAgent.disclosureWorkspace')).toContain('临时工作区');
+    expect(translate('zh-CN', 'agyTextAgent.disclosureWorkspace')).toContain('外来');
+    expect(translate('en-US', 'agyTextAgent.disclosureWorkspace')).toContain('~/.gemini');
+    expect(translate('en-US', 'agyTextAgent.disclosureWorkspace')).toContain('temporary workspace');
+    expect(translate('en-US', 'agyTextAgent.disclosureWorkspace')).toContain('foreign');
+    // ③ 与桥授权相互独立。
     expect(translate('zh-CN', 'agyTextAgent.disclosureIndependent')).toContain('独立');
-    expect(translate('en-US', 'agyTextAgent.disclosureReconcile')).toContain('startup');
-    expect(translate('en-US', 'agyTextAgent.disclosureDisable')).toContain('deletes');
     expect(translate('en-US', 'agyTextAgent.disclosureIndependent')).toContain('Independent');
   });
 
-  it('冲突/遮蔽指引语义如实：外来不覆盖不代删、同名静默竞速且加载结果未定义（zh/en）', () => {
-    expect(translate('zh-CN', 'agyTextAgent.foreignHint')).toContain('不覆盖、不代删');
-    // CR-11 文案校准：不再用「零警告静默覆盖」这种确定性表述（探针 n=1 未定谳胜者）
-    // ——改为「静默竞速 + 加载结果未定义」。
-    expect(translate('zh-CN', 'agyTextAgent.shadowHint')).toContain('静默竞速');
-    expect(translate('zh-CN', 'agyTextAgent.shadowHint')).toContain('未定义');
-    expect(translate('zh-CN', 'agyTextAgent.shadowHint')).not.toContain('覆盖');
-    expect(translate('en-US', 'agyTextAgent.shadowHint')).toContain('race silently');
-    expect(translate('en-US', 'agyTextAgent.shadowHint')).toContain('undefined');
+  it('旧全局通道死键已删（translate 回落键名本身 = 已不在词表）', () => {
+    for (const key of RETIRED_KEYS) {
+      const fullKey = `agyTextAgent.${key}`;
+      expect(translate('zh-CN', fullKey), `zh-CN 残留死键 ${fullKey}`).toBe(fullKey);
+      expect(translate('en-US', fullKey), `en-US 残留死键 ${fullKey}`).toBe(fullKey);
+    }
   });
 
-  it('CR-9「立即写入」键在位：noteMissing/noteStale 指向该钮；noKeyNote 死键已删（zh/en）', () => {
-    expect(translate('zh-CN', 'agyTextAgent.writeNow')).toBe('立即写入');
-    expect(translate('en-US', 'agyTextAgent.writeNow')).toBe('Write now');
-    expect(translate('zh-CN', 'agyTextAgent.noteMissing')).toContain('立即写入');
-    expect(translate('en-US', 'agyTextAgent.noteMissing')).toContain('Write now');
-    // 死键删除：translate 回落键名本身（现值应恒为键名 = 已不在词表）。
-    expect(translate('zh-CN', 'agyTextAgent.noKeyNote')).toBe('agyTextAgent.noKeyNote');
-    expect(translate('en-US', 'agyTextAgent.noKeyNote')).toBe('agyTextAgent.noKeyNote');
-  });
-
-  it('降级 toast 键双语在位（workspace.notifications 键族，useToolEvents 消费）', () => {
-    const fullKey = 'notifications.cliTextAgentFallback';
-    expect(translate('zh-CN', fullKey)).not.toBe(fullKey);
-    expect(translate('en-US', fullKey)).not.toBe(fullKey);
-    expect(translate('zh-CN', fullKey)).toContain('文本 Agent');
+  it('降级 toast 双键双语在位（workspace.notifications 键族，useToolEvents 消费）', () => {
+    const fallbackKey = 'notifications.cliTextAgentFallback';
+    expect(translate('zh-CN', fallbackKey)).not.toBe(fallbackKey);
+    expect(translate('en-US', fallbackKey)).not.toBe(fallbackKey);
+    expect(translate('zh-CN', fallbackKey)).toContain('文本 Agent');
+    // 09-25 通道切换第二键：工作区注入写失败 toast。
+    const workspaceKey = 'notifications.cliTextAgentWorkspaceWriteFailed';
+    expect(translate('zh-CN', workspaceKey)).not.toBe(workspaceKey);
+    expect(translate('en-US', workspaceKey)).not.toBe(workspaceKey);
+    expect(translate('zh-CN', workspaceKey)).toContain('文本 Agent');
+    expect(translate('zh-CN', workspaceKey)).toContain('写入失败');
   });
 });

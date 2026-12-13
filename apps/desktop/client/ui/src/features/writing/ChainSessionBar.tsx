@@ -2,6 +2,7 @@ import { useShallow } from 'zustand/react/shallow';
 import { useAppStore } from '../../shared/store/appStore';
 import { getSessionProject } from '../../shared/store/agentEvents';
 import { useI18n } from '../../shared/i18n/useI18n';
+import { StatusIndicator } from '../../shared/components/feedback';
 import { projectChainChips } from './chainTimelineView';
 
 /**
@@ -25,14 +26,16 @@ export function ChainSessionBar({ observedChainId }: { observedChainId: string |
     novelChapters,
     setSelectedChainSessionId,
     resolvedLocale,
-  } = useAppStore(useShallow((s) => ({
-    chainRunBySession: s.chainRunBySession,
-    projectPath: s.currentProject?.path,
-    pausedReviewBySession: s.pausedReviewBySession,
-    novelChapters: s.novelChapters,
-    setSelectedChainSessionId: s.setSelectedChainSessionId,
-    resolvedLocale: s.resolvedLocale,
-  })));
+  } = useAppStore(
+    useShallow((s) => ({
+      chainRunBySession: s.chainRunBySession,
+      projectPath: s.currentProject?.path,
+      pausedReviewBySession: s.pausedReviewBySession,
+      novelChapters: s.novelChapters,
+      setSelectedChainSessionId: s.setSelectedChainSessionId,
+      resolvedLocale: s.resolvedLocale,
+    })),
+  );
   const { t } = useI18n(resolvedLocale);
 
   const chips = projectChainChips({
@@ -53,9 +56,10 @@ export function ChainSessionBar({ observedChainId }: { observedChainId: string |
       <div className="writing-chainbar-chips" role="group" aria-label={t('writing.chains.label')}>
         {chips.map((chip) => {
           const active = chip.sessionId === observedChainId;
-          const label = chip.chapterNumber !== null
-            ? t('writing.chip.chapter', { n: chip.chapterNumber })
-            : t('writing.run.fallbackTitle');
+          const label =
+            chip.chapterNumber !== null
+              ? t('writing.chip.chapter', { n: chip.chapterNumber })
+              : t('writing.run.fallbackTitle');
           return (
             <button
               key={chip.sessionId}
@@ -65,14 +69,33 @@ export function ChainSessionBar({ observedChainId }: { observedChainId: string |
               data-chain-active={active ? 'true' : 'false'}
               aria-pressed={active}
               title={t(`writing.run.status.${chip.status}`)}
-              onClick={() => { setSelectedChainSessionId(chip.sessionId); }}
+              onClick={() => {
+                setSelectedChainSessionId(chip.sessionId);
+              }}
             >
-              <span className="writing-chain-chip-st" aria-hidden="true" />
+              <StatusIndicator
+                status={
+                  chip.status === 'running'
+                    ? 'running'
+                    : chip.status === 'paused'
+                      ? 'warning'
+                      : chip.status === 'completed'
+                        ? 'success'
+                        : chip.status === 'error'
+                          ? 'error'
+                          : 'idle'
+                }
+                static
+                className="writing-chain-chip-st"
+                aria-hidden="true"
+              />
               <span className="writing-chain-chip-label">{label}</span>
               {chip.awaitingReview ? (
                 <span className="writing-chain-chip-badge">{t('writing.chip.badge')}</span>
               ) : chip.status !== 'running' ? (
-                <span className="writing-chain-chip-state">{t(`writing.run.status.${chip.status}`)}</span>
+                <span className="writing-chain-chip-state">
+                  {t(`writing.run.status.${chip.status}`)}
+                </span>
               ) : null}
             </button>
           );

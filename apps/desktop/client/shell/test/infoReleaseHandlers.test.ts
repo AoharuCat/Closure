@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 /**
  * Story 6.1 InfoReleaseMap shell handler tests (mirror sceneGraphHandlers.test.ts).
  *
@@ -6,16 +7,48 @@
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+// This is the existing in-memory business fixture, not physical writer proof.
+vi.mock('../main/runtime/nativeChapterSourceReceipt', async (importOriginal) => {
+  const actual =
+    await importOriginal<typeof import('../main/runtime/nativeChapterSourceReceipt')>();
+  const bff = await import('../main/sync');
+  const { readMockChapterProjectSource } = await import('./nativeChapterRawSourceMock');
+  return {
+    ...actual,
+    readNativeChapterProjectDocument: (projectDir: string) =>
+      readMockChapterProjectSource(bff, projectDir),
+    readNativeChapterProjectDocumentWithSha: (projectDir: string) => {
+      const doc = readMockChapterProjectSource(bff, projectDir);
+      const text = JSON.stringify(doc);
+      const sha256 = createHash('sha256').update(text).digest('hex');
+      return {
+        doc,
+        sha256,
+        source: {
+          sha256,
+          fingerprint: {
+            dev: '0',
+            ino: '0',
+            size: String(Buffer.byteLength(text)),
+            mtimeNs: '0',
+            ctimeNs: '0',
+          },
+        },
+      };
+    },
+  };
+});
+
 // loadProject / onFieldEdited are imported dynamically inside the handler; mock at top level and
 // control per-test via vi.mocked. Default loadProject = a valid project doc with NO info_release_map
 // field (absent -> fresh empty map is the correct base). Default onFieldEdited = no-op spy
 // （autoApply 路径用，验证落盘调用；非 autoApply 路径不调 onFieldEdited 走 field_patch envelope）。
-vi.mock('@orison/desktop-local-bff', () => ({
+vi.mock('../main/sync', () => ({
   loadProject: vi.fn(() => ({ meta: { name: 'P' }, storyboard: { shots: [] } })),
   onFieldEdited: vi.fn(() => ({ syncEvent: { id: 'evt' }, staleFields: [] })),
 }));
 
-import { loadProject, onFieldEdited } from '@orison/desktop-local-bff';
+import { loadProject, onFieldEdited } from '../main/sync';
 import {
   infoReleaseMapReadHandler,
   infoReleaseMapUpdateHandler,
@@ -41,7 +74,9 @@ const FULL_ENTRY = {
 describe('infoReleaseMapUpdateHandler (Story 6.1)', () => {
   it('合法 add_entry → 投影 schema-valid → 产 field_patch metadata', async () => {
     vi.mocked(loadProject).mockReturnValue(ABSENT_DOC as any);
-    const res = await infoReleaseMapUpdateHandler(ctx({ actions: [{ op: 'add_entry', entry: FULL_ENTRY }] }));
+    const res = await infoReleaseMapUpdateHandler(
+      ctx({ actions: [{ op: 'add_entry', entry: FULL_ENTRY }] }),
+    );
 
     expect(res.metadata).toBeDefined();
     expect(res.metadata?.type).toBe('field_patch');
@@ -54,7 +89,9 @@ describe('infoReleaseMapUpdateHandler (Story 6.1)', () => {
 
   it('absent info_release_map（项目无该字段）→ 当空 map 投影，产 field_patch', async () => {
     vi.mocked(loadProject).mockReturnValue(ABSENT_DOC as any);
-    const res = await infoReleaseMapUpdateHandler(ctx({ actions: [{ op: 'add_entry', entry: FULL_ENTRY }] }));
+    const res = await infoReleaseMapUpdateHandler(
+      ctx({ actions: [{ op: 'add_entry', entry: FULL_ENTRY }] }),
+    );
     // absent = legit empty (new project); fresh map is the correct base.
     expect(res.metadata).toBeDefined();
     expect(res.metadata?.type).toBe('field_patch');
@@ -67,7 +104,9 @@ describe('infoReleaseMapUpdateHandler (Story 6.1)', () => {
       info_release_map: { entries: 'not-an-array', version: 0 },
     } as any);
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
-    const res = await infoReleaseMapUpdateHandler(ctx({ actions: [{ op: 'add_entry', entry: FULL_ENTRY }] }));
+    const res = await infoReleaseMapUpdateHandler(
+      ctx({ actions: [{ op: 'add_entry', entry: FULL_ENTRY }] }),
+    );
     expect(res.metadata).toBeUndefined();
     expect(res.output).toContain('被拒');
     expect(res.output).toContain('校验失败');
@@ -77,7 +116,9 @@ describe('infoReleaseMapUpdateHandler (Story 6.1)', () => {
 
   it('loadProject 返 null（整文档 corrupt/missing）→ 拒绝 update（跨字段污染防护）', async () => {
     vi.mocked(loadProject).mockReturnValue(null);
-    const res = await infoReleaseMapUpdateHandler(ctx({ actions: [{ op: 'add_entry', entry: FULL_ENTRY }] }));
+    const res = await infoReleaseMapUpdateHandler(
+      ctx({ actions: [{ op: 'add_entry', entry: FULL_ENTRY }] }),
+    );
     expect(res.metadata).toBeUndefined();
     expect(res.output).toContain('被拒');
     expect(res.output).toContain('无法读取');
@@ -93,9 +134,11 @@ describe('infoReleaseMapUpdateHandler (Story 6.1)', () => {
 
   it('拒绝缺 sceneRef 的 partial entry（infoReleaseEntrySchema 层拦截）', async () => {
     vi.mocked(loadProject).mockReturnValue(ABSENT_DOC as any);
-    const res = await infoReleaseMapUpdateHandler(ctx({
-      actions: [{ op: 'add_entry', entry: { id: 'x' } }], // 缺 sceneRef
-    }));
+    const res = await infoReleaseMapUpdateHandler(
+      ctx({
+        actions: [{ op: 'add_entry', entry: { id: 'x' } }], // 缺 sceneRef
+      }),
+    );
     expect(res.metadata).toBeUndefined();
     expect(res.output).toContain('被拒');
   });
@@ -113,13 +156,15 @@ describe('infoReleaseMapUpdateHandler (Story 6.1)', () => {
       },
     };
     vi.mocked(loadProject).mockReturnValue(existing as any);
-    const res = await infoReleaseMapUpdateHandler(ctx({
-      actions: [
-        { op: 'update_entry', entry: { id: 'e1', sceneRef: 's1', reveal: ['新'] } },
-        { op: 'remove_entry', entryId: 'e2' },
-        { op: 'add_entry', entry: { id: 'e3', sceneRef: 's3' } },
-      ],
-    }));
+    const res = await infoReleaseMapUpdateHandler(
+      ctx({
+        actions: [
+          { op: 'update_entry', entry: { id: 'e1', sceneRef: 's1', reveal: ['新'] } },
+          { op: 'remove_entry', entryId: 'e2' },
+          { op: 'add_entry', entry: { id: 'e3', sceneRef: 's3' } },
+        ],
+      }),
+    );
     expect(res.metadata?.type).toBe('field_patch');
     const data = res.metadata?.data as any;
     const ids = data.entries.map((e: any) => e.id);
@@ -246,7 +291,10 @@ describe('infoReleaseMapUpdateHandler autoApply (Story 6.3 R3 Step 7a — Direct
     expect(pDir).toBe('/proj');
     expect(field).toBe('info_release_map');
     expect((data as any).entries).toHaveLength(1);
-    expect((data as any).entries[0]).toMatchObject({ id: 'irm-scene5-reveal', sceneRef: 's_court' });
+    expect((data as any).entries[0]).toMatchObject({
+      id: 'irm-scene5-reveal',
+      sceneRef: 's_court',
+    });
     expect((options as { source?: string }).source).toBe('agent');
     expect(typeof (options as { reason?: string }).reason).toBe('string');
 

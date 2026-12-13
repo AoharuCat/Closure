@@ -1,9 +1,15 @@
+import { createHash } from 'node:crypto';
 import { describe, expect, it, vi, beforeEach } from 'vitest';
-import type {
-  ClosureMentionRow,
-  MentionSignal,
-  WorldPatch,
-} from '@orison/shared-contracts';
+import {
+  nativeReadContextSchema,
+  type ClosureMentionRow,
+  type MentionSignal,
+  type WorldPatch,
+} from '@closure/shared-contracts';
+import {
+  runWithNativeChapterOperation,
+  type NativeChapterOperation,
+} from '../src/nodes/native-chapter-operation';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Story 8.7 S9：mention-query 取数面测试（design §2.4 弹药/编译面共用的取数腿）。
@@ -32,8 +38,8 @@ import {
   fetchMentionLedgerRowsViaTool,
   fetchRecentMentionSignalsViaTool,
 } from '../src/nodes/mention-query';
-import { fetchAmmoViaTools } from '../src/nodes/research-verifier';
-import type { WriterVerifyInput } from '../src/nodes/writer-node';
+import { fetchAmmoViaTools } from './nativeVerifierFixture';
+import type { WriterVerifyInput } from './nativeWriterFixture';
 
 // ── fake 工具（metadata 形态 mirror catalogHandlers / worldStateHandlers 实产）──
 
@@ -102,7 +108,12 @@ function registerAll(opts: {
       return fakeTool(id, () => ({
         title: id,
         output: '',
-        metadata: { ok: true, view: 'ledger', count: opts.mentionRows?.length ?? 0, rows: opts.mentionRows ?? [] },
+        metadata: {
+          ok: true,
+          view: 'ledger',
+          count: opts.mentionRows?.length ?? 0,
+          rows: opts.mentionRows ?? [],
+        },
       }));
     }
     if (id === 'query_chapter_summary') {
@@ -131,7 +142,12 @@ describe('fetchMentionLedgerRowsViaTool — 出场账行取数', () => {
   });
 
   it('正常读：逐条 safeParse（坏行丢好行留）；工具缺/ok:false → undefined', async () => {
-    registerAll({ mentionRows: [row('ep-1', 'char-a') as unknown as Record<string, unknown>, { episodeId: 'bad' }] });
+    registerAll({
+      mentionRows: [
+        row('ep-1', 'char-a') as unknown as Record<string, unknown>,
+        { episodeId: 'bad' },
+      ],
+    });
     const rows = await fetchMentionLedgerRowsViaTool('/test');
     expect(rows).toHaveLength(1);
     expect(rows![0].entryId).toBe('char-a');
@@ -141,7 +157,11 @@ describe('fetchMentionLedgerRowsViaTool — 出场账行取数', () => {
 
     mockGet = (id) =>
       id === 'query_mentions'
-        ? fakeTool(id, () => ({ title: id, output: '', metadata: { ok: false, reason: 'project_not_registered' } }))
+        ? fakeTool(id, () => ({
+            title: id,
+            output: '',
+            metadata: { ok: false, reason: 'project_not_registered' },
+          }))
         : undefined;
     expect(await fetchMentionLedgerRowsViaTool('/test')).toBeUndefined();
   });
@@ -197,7 +217,11 @@ describe('fetchEpisodeStoryTimeWindowsViaTool — 章摘要窗取数（分批 + 
             return {
               title: id,
               output: '',
-              metadata: { ok: true, count: ids.length, summaries: ids.map((ep) => summaryRecord(ep, 5)) },
+              metadata: {
+                ok: true,
+                count: ids.length,
+                summaries: ids.map((ep) => summaryRecord(ep, 5)),
+              },
             };
           })
         : undefined;
@@ -207,6 +231,65 @@ describe('fetchEpisodeStoryTimeWindowsViaTool — 章摘要窗取数（分批 + 
 });
 
 // ── fetchAppearanceGapStatsViaTools（组合面：双源单源纯函数）──
+
+function withUnitReadScope<T>(fn: () => Promise<T>): Promise<T> {
+  const orderedEpisodeIds = ['ep-1', 'ep-2', 'ep-9', 'ep-12'];
+  const rc = nativeReadContextSchema.parse({
+    version: 1,
+    workId: 'MENTION-query-work',
+    projectPath: '/test',
+    sessionId: 'unit-mention-query',
+    originalRequestId: 'MENTION-query-original',
+    target: { episodeId: 'ep-12', targetOrdinal: 3 },
+    presentationOrder: {
+      orderedEpisodeIds,
+      witnessSha256: createHash('sha256').update(JSON.stringify(orderedEpisodeIds)).digest('hex'),
+    },
+    h: { kind: 'chapter-bounded', targetOrdinal: 3, includeTargetPreEdit: true },
+    t: { kind: 'ordinal-bound', ceiling: 100 },
+    pov: { kind: 'author' },
+    provenance: { source: 'native-question', questionEntryId: 'MQ-q', answerEntryId: 'MQ-a' },
+    contextSha256: createHash('sha256')
+      .update(JSON.stringify({ projectPath: '/test', orderedEpisodeIds }))
+      .digest('hex'),
+  });
+  const op = {
+    projectPath: '/test',
+    readToolContext: () => ({
+      sessionId: 'unit-mention-query',
+      projectPath: '/test',
+      abort: new AbortController().signal,
+      readContext: rc,
+      nativeTurnReference: {
+        sessionId: 'unit-mention-query',
+        originalRequestId: 'MENTION-query-original',
+      },
+    }),
+    runTool: <T>(_req: { toolId: string; params: unknown }, exec: (occ: unknown) => Promise<T>) =>
+      exec({
+        operation: {
+          projectPath: '/test',
+          sessionId: 'unit-mention-query',
+          originalRequestId: 'MENTION-query-original',
+        },
+        occurrenceKey: `unit:${_req.toolId}`,
+        toolId: _req.toolId,
+        paramsHash: 'unit',
+        manifestRevision: 'v1',
+        conversationId: 'unit-mention-query',
+        requestId: 'MENTION-query-original',
+        assertCurrent: async () => {},
+      }),
+    runResearchArchivePreparedRead: <T>(
+      _toolId: string,
+      _params: unknown,
+      exec: () => Promise<T>,
+    ) => exec(),
+    recordUnqualifiedResearchArchiveInput: () => {},
+    prepareResearchArchiveAmmo: <T>(_input: unknown, prepare: () => Promise<T>) => prepare(),
+  } as unknown as NativeChapterOperation;
+  return runWithNativeChapterOperation(op, fn);
+}
 
 describe('fetchAppearanceGapStatsViaTools — 间隔统计组合面（S9 双源）', () => {
   beforeEach(() => {
@@ -219,11 +302,16 @@ describe('fetchAppearanceGapStatsViaTools — 间隔统计组合面（S9 双源�
       summaries: [summaryRecord('ep-2', 50)],
       patches: [worldPatch('char-mentioned', 50), worldPatch('subject-no-row', 30)],
     });
-    const face = await fetchAppearanceGapStatsViaTools('/test', 100);
+    const face = await withUnitReadScope(() => fetchAppearanceGapStatsViaTools('/test', 100));
     expect(face.degradedReasons).toEqual([]);
     const mentioned = face.stats.find((s) => s.entryId === 'char-mentioned')!;
     // mention 口径：窗 end=50（storyTimeEnd 优先），gap = 100-50。
-    expect(mentioned).toMatchObject({ basis: 'mention', lastEpisodeId: 'ep-2', lastStoryTime: 50, storyTimeGap: 50 });
+    expect(mentioned).toMatchObject({
+      basis: 'mention',
+      lastEpisodeId: 'ep-2',
+      lastStoryTime: 50,
+      storyTimeGap: 50,
+    });
     // patches-only subject（无 mention 行）：世界状态口径回退（backfill 前兼容）。
     const noRow = face.stats.find((s) => s.entryId === 'subject-no-row')!;
     expect(noRow).toMatchObject({ basis: 'patches', lastStoryTime: 30, storyTimeGap: 70 });
@@ -232,9 +320,13 @@ describe('fetchAppearanceGapStatsViaTools — 间隔统计组合面（S9 双源�
   it('出场账工具缺 → 全体退 patches 口径（8.4 前行为等价）+ degradedReasons 注记', async () => {
     mockGet = (id) =>
       id === 'query_world_slice'
-        ? fakeTool(id, () => ({ title: id, output: '', metadata: { ok: true, count: 1, slices: [{ patches: [worldPatch('char-a', 20)] }] } }))
+        ? fakeTool(id, () => ({
+            title: id,
+            output: '',
+            metadata: { ok: true, count: 1, slices: [{ patches: [worldPatch('char-a', 20)] }] },
+          }))
         : undefined;
-    const face = await fetchAppearanceGapStatsViaTools('/test', 100);
+    const face = await withUnitReadScope(() => fetchAppearanceGapStatsViaTools('/test', 100));
     expect(face.degradedReasons).toContain('出场账查询不可用（退世界状态口径）');
     expect(face.stats).toHaveLength(1);
     expect(face.stats[0]).toMatchObject({ entryId: 'char-a', basis: 'patches', storyTimeGap: 80 });
@@ -246,7 +338,7 @@ describe('fetchAppearanceGapStatsViaTools — 间隔统计组合面（S9 双源�
       summaries: [], // ep-9 无摘要行 → 窗缺
       patches: [worldPatch('char-far', 40)],
     });
-    const face = await fetchAppearanceGapStatsViaTools('/test', 100);
+    const face = await withUnitReadScope(() => fetchAppearanceGapStatsViaTools('/test', 100));
     const far = face.stats.find((s) => s.entryId === 'char-far')!;
     expect(far.basis).toBe('patches');
     expect(far.lastStoryTime).toBe(40);
@@ -275,7 +367,9 @@ describe('fetchAmmoViaTools — 资料员弹药接缝（S9 双源接线）', () 
     registerAll({ patches: [worldPatch('char-a', 10)] });
     const ammo = await fetchAmmoViaTools('/test', verifyInput({ sceneGraph: undefined }));
     expect(ammo.intervals).toEqual([]);
-    expect(ammo.degradedReasons).toContain('本章开场 storyTime 无法解析（scene_graph 缺或本章无场）');
+    expect(ammo.degradedReasons).toContain(
+      '本章开场 storyTime 无法解析（scene_graph 缺或本章无场）',
+    );
   });
 
   it('anchor 在 + 出场账在 → 间隔走 mention 口径（弹药面消费组合面，不重写口径）', async () => {
@@ -292,11 +386,28 @@ describe('fetchAmmoViaTools — 资料员弹药接缝（S9 双源接线）', () 
         : base?.(id);
     const sceneGraph = {
       lines: [],
-      nodes: [{ id: 's1', lineTags: [], storyTime: 100, presentationOrder: { chapter: 9, pos: 0 }, episodeId: 'ep-12' }],
+      nodes: [
+        {
+          id: 's1',
+          lineTags: [],
+          storyTime: 100,
+          presentationOrder: { chapter: 9, pos: 0 },
+          episodeId: 'ep-12',
+        },
+      ],
     };
-    const ammo = await fetchAmmoViaTools('/test', verifyInput({ sceneGraph, episodeOutlines: [{ id: 'ep-12', index: 9 }] }));
+    const ammo = await withUnitReadScope(() =>
+      fetchAmmoViaTools(
+        '/test',
+        verifyInput({ sceneGraph, episodeOutlines: [{ id: 'ep-12', index: 9 }] }),
+      ),
+    );
     expect(ammo.intervals).toHaveLength(1);
-    expect(ammo.intervals[0]).toMatchObject({ entryId: 'char-mei', basis: 'mention', storyTimeGap: 80 });
+    expect(ammo.intervals[0]).toMatchObject({
+      entryId: 'char-mei',
+      basis: 'mention',
+      storyTimeGap: 80,
+    });
     expect(ammo.degradedReasons).toEqual([]);
   });
 });
@@ -334,7 +445,9 @@ describe('fetchRecentMentionSignalsViaTool — 落表信号读取（三态）', 
     if (out.kind !== 'ok') throw new Error('unreachable');
     expect(out.episodes).toHaveLength(1);
     expect(out.episodes[0].episodeId).toBe('ep-5');
-    expect(out.episodes[0].signals).toEqual([{ kind: 'hard_miss', episodeId: 'ep-5', entryId: 'char-a' }]);
+    expect(out.episodes[0].signals).toEqual([
+      { kind: 'hard_miss', episodeId: 'ep-5', entryId: 'char-a' },
+    ]);
 
     // 工具缺 → unavailable（真降级——leader 段出「暂不可用」行）。
     mockGet = undefined;
@@ -343,7 +456,11 @@ describe('fetchRecentMentionSignalsViaTool — 落表信号读取（三态）', 
     // ok:false 无 project_not_registered reason（查询失败族）→ unavailable。
     mockGet = (id) =>
       id === 'query_mentions'
-        ? fakeTool(id, () => ({ title: id, output: '', metadata: { ok: false, reason: 'query_failed' } }))
+        ? fakeTool(id, () => ({
+            title: id,
+            output: '',
+            metadata: { ok: false, reason: 'query_failed' },
+          }))
         : undefined;
     expect(await fetchRecentMentionSignalsViaTool('/test')).toEqual({ kind: 'unavailable' });
   });

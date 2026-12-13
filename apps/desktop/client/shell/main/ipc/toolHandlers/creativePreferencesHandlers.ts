@@ -1,34 +1,21 @@
 /**
- * creative_preferences_update tool handler (Story 8.6 R3, design D3/D4 / §3.1).
- *
- * 创作深度偏好（分项目的作者工作方式，四轴 + note）写通道——冷启动问偏好（R3）的落盘端。
- * 逐字段 mirror creativeBriefHandlers（partial merge bounded 字段级 set + autoApply 双档）：
- *
- *   1. fresh read：creative_preferences 缺省 = 合法空（absent = 未问 = 标准档，fresh 项目
- *      不产假偏好）；corrupt（loadProject null / 字段非对象）拒；
- *   2. updates 逐字段覆盖（allowlist：outline_depth / arc_timing / world_depth /
- *      character_depth / note；undefined 不覆盖——只改问到的轴）；
- *   3. creativePreferencesSchema.safeParse 全量校验（四轴 enum 拦非法档位值 + 盘上坏数据）；
- *   4. autoApply 双档（mirror assetCardsHandlers DW-4）：true → withProjectLock +
- *      onFieldEdited('creative_preferences', source:'agent') 直接落盘；locked 拒 → 降级
- *      envelope + 说明。缺省 → `{type:'field_patch', field:'creative_preferences',
- *      action:'set', data: merged}` envelope——creative_preferences 已进 creativeFieldKeys
- *      （Step 1），走既有 generic PatchReview 链零 UI 改动。
- *
- * autoApply 自审闸门在 agent runLoop（toolPolicy），本 handler 不校验 selfReviewConfirmed
- * （mirror 既有家族）。Handlers NEVER throw。
+ * Bounded creative-field projection. Formal landing uses the native occurrence,
+ * immutable source basis, actual author grant and held project lock. Model flags
+ * select no authority; post-write failures remain possible partial effects.
  */
 import type { ToolHandler } from './types';
-import { creativePreferencesSchema } from '@orison/shared-contracts';
-import { withProjectLock } from '../../fs/projectWriteLock';
+import { creativePreferencesSchema } from '@closure/shared-contracts';
+import { applyNativeCreativeField } from './nativeCreativeFieldApply';
+import { checkCreativeFieldWriteAllowedForTrack } from './creativeFieldDualTrackGuard';
 import { getLogger } from '../../logger';
 
-/** updates allowlist（四轴 + 自由备注；字段级 set，undefined 不覆盖）。 */
+/** updates allowlist（五轴 + 自由备注；字段级 set，undefined 不覆盖）。 */
 const PREFERENCES_UPDATE_FIELDS = [
   'outline_depth',
   'arc_timing',
   'world_depth',
   'character_depth',
+  'post_write_depth',
   'note',
 ] as const;
 
@@ -43,7 +30,7 @@ type PreferencesReadResult =
 async function readCreativePreferencesBase(projectDir: string): Promise<PreferencesReadResult> {
   let doc: Record<string, unknown> | null;
   try {
-    const { loadProject } = await import('@orison/desktop-local-bff');
+    const { loadProject } = await import('../../sync');
     doc = loadProject(projectDir) as Record<string, unknown> | null;
   } catch (err) {
     const reason = err instanceof Error ? err.message : String(err);
@@ -64,7 +51,8 @@ async function readCreativePreferencesBase(projectDir: string): Promise<Preferen
     getLogger().warn({ projectDir }, '[creative_preferences] field is malformed (non-object)');
     return {
       status: 'corrupt',
-      reason: 'creative_preferences 字段形态坏（非对象）；请先在项目设定文件中修复，再提交创作偏好编辑',
+      reason:
+        'creative_preferences 字段形态坏（非对象）；请先在项目设定文件中修复，再提交创作偏好编辑',
     };
   }
   return { status: 'ok', prefs: raw as Record<string, unknown> };
@@ -108,23 +96,21 @@ async function computeMergedPreferences(
     const where = issue?.path?.[0];
     const origin =
       typeof where === 'string' && updatedFields.includes(where)
-        ? '本次更新传入的值（四轴取值须为各自档位枚举之一）'
+        ? '本次更新传入的值（五轴取值须为各自档位枚举之一，其中 post_write_depth 仅支持 full 或 adaptive）'
         : '盘上既有的创作偏好数据（非本次更新）——请先修复项目设定文件';
     return {
       ok: false,
       message:
-        `创作偏好更新被拒：合并后的偏好数据校验失败（${where ?? '?'}：${issue?.message ?? '未知'}）。` +
+        `创作偏好更新被拒：合并后的偏好数据校验失败（${where === undefined ? '?' : String(where)}：${issue?.message ?? '未知'}）。` +
         `出问题的部分是${origin}。`,
     };
   }
   return { ok: true, prefs: validated.data as Record<string, unknown>, updatedFields };
 }
 
-/**
- * creative_preferences_update：partial merge bounded 字段级 set → autoApply 双档（见文件头）。
- * suggest 档输出说人话：默认修改先呈现给作者，由作者决定是否采纳。
- */
-export const creativePreferencesUpdateHandler: ToolHandler = async ({ params, projectDir }) => {
+/** Current projections are retained; the native adapter owns formal persistence. */
+export const creativePreferencesUpdateHandler: ToolHandler = async (ctx) => {
+  const { params, projectDir } = ctx;
   // CR-008 mirror：params null/undefined 头部归一守卫（never-throws 契约）。
   const p = (params ?? {}) as { updates?: unknown; autoApply?: unknown };
   const autoApply = p.autoApply === true;
@@ -145,57 +131,43 @@ export const creativePreferencesUpdateHandler: ToolHandler = async ({ params, pr
     };
   }
 
-  // ── autoApply 路径：直接落盘（mirror creativeBriefUpdateHandler）──
+  const trackGuard = checkCreativeFieldWriteAllowedForTrack({
+    projectDir,
+    doc: null,
+    payload: updates,
+    readContext: ctx.readContext,
+    checkPayloadReferencedIds: false,
+    fieldLabel: 'creative_preferences_update',
+  });
+  if (!trackGuard.allowed) {
+    return {
+      title: 'creative_preferences_update',
+      output: trackGuard.message!,
+      isError: true,
+      metadata: {
+        ok: false,
+        applied: false,
+        reason: trackGuard.reason,
+        ...(autoApply ? { nativeLeafDisposition: { status: 'failed-no-effect' } } : {}),
+      },
+    };
+  }
+
+  // Native formal landing; the central shell path selects this branch after authorization.
   if (autoApply) {
-    let mergedForDegrade: Record<string, unknown> | null = null;
-    try {
-      return await withProjectLock(projectDir, async () => {
-        const result = await computeMergedPreferences(projectDir, updates);
-        if (!result.ok) {
-          return { title: 'creative_preferences_update', output: result.message };
-        }
-        const merged = result.prefs;
-        mergedForDegrade = merged;
-        const { onFieldEdited } = await import('@orison/desktop-local-bff');
-        onFieldEdited(projectDir, 'creative_preferences', merged, {
-          source: 'agent',
-          reason: '创作偏好更新（auto 档）',
-        });
-        return {
-          title: 'creative_preferences_update',
-          output:
-            `创作偏好已直接生效（本次更新：${result.updatedFields.join(', ')}；版本号随之更新）。`,
-          metadata: {
-            ok: true,
-            applied: true,
-            updatedFields: result.updatedFields,
-            summary: `creative_preferences · ${result.updatedFields.join(', ')} 已更新（自动应用）`,
-          },
-        };
-      });
-    } catch (err) {
-      // locked 拒 / save 失败 → graceful；提议不丢——降级 envelope 人审（mirror assetCardsHandlers:243-271）。
-      const reason = err instanceof Error ? err.message : String(err);
-      getLogger().warn({ err: reason, projectDir }, '[creative_preferences] autoApply landing failed');
-      if (mergedForDegrade !== null) {
-        return {
-          title: 'creative_preferences_update',
-          output:
-            `自动生效被拒（${reason}）。提议没有丢失——已转为呈给作者审阅，由作者决定是否采纳` +
-            '（被锁定的字段拒绝自动生效是设计行为）。',
-          metadata: {
-            type: 'field_patch',
-            field: 'creative_preferences',
-            action: 'set',
-            data: mergedForDegrade,
-          },
-        };
-      }
+    return applyNativeCreativeField(ctx, 'creative_preferences_update', async () => {
+      const result = await computeMergedPreferences(projectDir, updates);
+      if (!result.ok) return { ok: false, output: result.message };
       return {
-        title: 'creative_preferences_update',
-        output: `创作偏好自动生效失败：${reason}。更新已通过校验，但未做任何改动。`,
+        ok: true,
+        data: result.prefs,
+        output: `创作偏好已生效（本次更新：${result.updatedFields.join(', ')}）。`,
+        metadata: {
+          updatedFields: result.updatedFields,
+          summary: `创作偏好 · ${result.updatedFields.join(', ')} 已更新`,
+        },
       };
-    }
+    });
   }
 
   // ── suggest 路径（默认）：只投影不落盘，返 field_patch envelope 人审（generic PatchReview 链）──
@@ -206,8 +178,7 @@ export const creativePreferencesUpdateHandler: ToolHandler = async ({ params, pr
 
   return {
     title: 'creative_preferences_update',
-    output:
-      `创作偏好更新已备好（本次更新：${result.updatedFields.join(', ')}）——默认会先呈现给作者，由作者决定是否采纳。`,
+    output: `创作偏好更新已备好（本次更新：${result.updatedFields.join(', ')}）——默认会先呈现给作者，由作者决定是否采纳。`,
     metadata: {
       type: 'field_patch',
       field: 'creative_preferences',

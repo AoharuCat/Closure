@@ -6,7 +6,7 @@ import { loadProjectSession, persistProjectSession } from '../src/shared/store/w
 
 declare global {
   interface Window {
-    orisonDesktop: any;
+    closureDesktop: any;
   }
 }
 
@@ -24,7 +24,12 @@ const useSessionStore = create<SessionTestState>()((...a) => ({
 }));
 
 function reset() {
-  useTestStore.setState({ openFiles: [], activeFilePath: null, recentlyClosed: [], pinnedPaths: new Set() });
+  useTestStore.setState({
+    openFiles: [],
+    activeFilePath: null,
+    recentlyClosed: [],
+    pinnedPaths: new Set(),
+  });
   useSessionStore.setState({
     currentProject: { name: 'Session Project', path: '/p', type: 'novel' },
     mainView: 'page',
@@ -52,10 +57,12 @@ describe('fileTabsSlice', () => {
     localStorage.clear();
     reset();
     (globalThis.window as any) = globalThis.window ?? {};
-    (window as any).orisonDesktop = {
-      writeFile: vi.fn(async () => true),
-      readFile: vi.fn(async (path: string) => `loaded:${path}`),
-      docxToHtml: vi.fn(async (path: string) => `<p>preview:${path}</p>`),
+    (window as any).closureDesktop = {
+      fs: {
+        writeFile: vi.fn(async () => true),
+        readFile: vi.fn(async (path: string) => `loaded:${path}`),
+        docxToHtml: vi.fn(async (path: string) => `<p>preview:${path}</p>`),
+      },
     };
   });
 
@@ -78,13 +85,51 @@ describe('fileTabsSlice', () => {
     expect(s.openFiles[0].content).toBe('hello'); // not overwritten
   });
 
+  // W11a（design §16.2）：页内列表打开文档——放进 openFiles（照常进会话快照）但不切视图、
+  // 不换激活标签；缺省（activate 省略）行为不变。
+  it('activate:false adds the tab without touching mainView / activeFilePath, and still persists', () => {
+    useSessionStore.getState().openFile('/p/a.md', 'a.md', 'hello');
+    useSessionStore.setState({ mainView: 'page' });
+    useSessionStore.getState().openFile('/p/chapters/1.md', '1.md', 'body', { activate: false });
+    let s = useSessionStore.getState();
+    expect(s.openFiles.map((f) => f.path)).toEqual(['/p/a.md', '/p/chapters/1.md']);
+    expect(s.activeFilePath).toBe('/p/a.md');
+    expect(s.mainView).toBe('page');
+    expect(loadProjectSession('/p')?.openFiles.map((f) => f.path)).toEqual([
+      '/p/a.md',
+      '/p/chapters/1.md',
+    ]);
+
+    // 已开标签再以 activate:false 打开：不切视图、不换激活、不覆盖内容，并移出最近关闭栈。
+    useSessionStore.setState({
+      recentlyClosed: [{ path: '/p/chapters/1.md', name: '1.md', kind: 'text' }],
+    });
+    useSessionStore.getState().openFile('/p/chapters/1.md', '1.md', 'IGNORED', { activate: false });
+    s = useSessionStore.getState();
+    expect(s.openFiles).toHaveLength(2);
+    expect(s.openFiles[1].content).toBe('body');
+    expect(s.activeFilePath).toBe('/p/a.md');
+    expect(s.mainView).toBe('page');
+    expect(s.recentlyClosed).toEqual([]);
+
+    // 缺省（activate 省略）= 既有行为：激活并切文件视图。
+    useSessionStore.getState().openFile('/p/chapters/1.md', '1.md', 'IGNORED');
+    s = useSessionStore.getState();
+    expect(s.activeFilePath).toBe('/p/chapters/1.md');
+    expect(s.mainView).toBe('files');
+  });
+
   // ── C1.2 CR-004：openFile 带 reveal（一次性定位请求——lint issue 点击跳转编辑器行列）──
 
   it('openFile 带 reveal：新 tab 携带定位请求；重开已存在 tab 更新 reveal 且不覆盖内容', () => {
     useTestStore.getState().openFile('/p/a.md', 'a.md', 'hello', {
       reveal: { line: 3, column: 5, text: '填充词' },
     });
-    expect(useTestStore.getState().openFiles[0]!.reveal).toEqual({ line: 3, column: 5, text: '填充词' });
+    expect(useTestStore.getState().openFiles[0]!.reveal).toEqual({
+      line: 3,
+      column: 5,
+      text: '填充词',
+    });
 
     // 重开（tab 已存在）——reveal 更新（重复点击同一 issue 再定位），content 不覆盖。
     useTestStore.getState().openFile('/p/a.md', 'a.md', 'IGNORED', { reveal: { line: 9 } });
@@ -113,13 +158,17 @@ describe('fileTabsSlice', () => {
     useTestStore.getState().updateFileContent('/p/a.md', 'hello edited');
     const ok = await useTestStore.getState().saveFile('/p/a.md');
     expect(ok).toBe(true);
-    expect(window.orisonDesktop.writeFile).toHaveBeenCalledWith('/p/a.md', 'hello edited');
+    expect(window.closureDesktop.fs.writeFile).toHaveBeenCalledWith(
+      '/p/a.md',
+      'hello edited',
+      'hello',
+    );
     const s = useTestStore.getState();
     expect(s.openFiles[0].savedContent).toBe('hello edited');
   });
 
   it('saveFile keeps dirty on failure', async () => {
-    (window as any).orisonDesktop.writeFile = vi.fn(async () => false);
+    (window as any).closureDesktop.fs.writeFile = vi.fn(async () => false);
     useTestStore.getState().openFile('/p/a.md', 'a.md', 'hello');
     useTestStore.getState().updateFileContent('/p/a.md', 'hello edited');
     const ok = await useTestStore.getState().saveFile('/p/a.md');
@@ -127,9 +176,72 @@ describe('fileTabsSlice', () => {
     expect(useTestStore.getState().openFiles[0].savedContent).toBe('hello');
   });
 
+  it('does not confirm a save when the desktop write capability is missing', async () => {
+    useTestStore.getState().openFile('/p/a.md', 'a.md', 'hello');
+    useTestStore.getState().updateFileContent('/p/a.md', 'my edit');
+    delete window.closureDesktop.fs.writeFile;
+    expect(await useTestStore.getState().saveFile('/p/a.md')).toBe(false);
+    expect(useTestStore.getState().openFiles[0].savedContent).toBe('hello');
+    expect(useTestStore.getState().hasDirtyFiles()).toBe(true);
+  });
+
+  it('consumes Keep mine only after the accepted disk version is actually written', async () => {
+    useTestStore.getState().openFile('/p/a.md', 'a.md', 'hello');
+    useTestStore.getState().updateFileContent('/p/a.md', 'my edit');
+    useTestStore.getState().markExternalChange('/p/a.md', 'changed');
+    useTestStore.getState().keepLocalVersion('/p/a.md');
+    window.closureDesktop.fs.readFile.mockResolvedValue('external edit');
+    window.closureDesktop.fs.writeFile.mockResolvedValueOnce(false).mockResolvedValue(true);
+    expect(await useTestStore.getState().saveFile('/p/a.md')).toBe(false);
+    expect(useTestStore.getState().openFiles[0].externalOverwriteId).toBeDefined();
+    expect(await useTestStore.getState().saveFile('/p/a.md')).toBe(true);
+    expect(window.closureDesktop.fs.writeFile).toHaveBeenLastCalledWith(
+      '/p/a.md',
+      'my edit',
+      'external edit',
+    );
+    expect(useTestStore.getState().openFiles[0].externalOverwriteId).toBeUndefined();
+    useTestStore.getState().updateFileContent('/p/a.md', 'next edit');
+    expect(await useTestStore.getState().saveFile('/p/a.md')).toBe(true);
+    expect(window.closureDesktop.fs.writeFile).toHaveBeenLastCalledWith(
+      '/p/a.md',
+      'next edit',
+      'my edit',
+    );
+    expect(window.closureDesktop.fs.readFile).toHaveBeenCalledTimes(2);
+  });
+
+  it('requires the observed absence for an explicit Save anyway after external deletion', async () => {
+    useTestStore.getState().openFile('/p/a.md', 'a.md', 'hello');
+    useTestStore.getState().updateFileContent('/p/a.md', 'restore this');
+    useTestStore.getState().markExternalChange('/p/a.md', 'deleted');
+    window.closureDesktop.fs.readFile.mockResolvedValue(null);
+    expect(await useTestStore.getState().saveFile('/p/a.md', { acceptExternalChange: true })).toBe(
+      true,
+    );
+    expect(window.closureDesktop.fs.writeFile).toHaveBeenCalledWith(
+      '/p/a.md',
+      'restore this',
+      null,
+    );
+    useTestStore.getState().keepLocalVersion('/p/a.md', true);
+    expect(useTestStore.getState().openFiles[0].externalState).toBeUndefined();
+    expect(useTestStore.getState().openFiles[0].externalOverwriteId).toBeUndefined();
+  });
+
+  it('revokes a pending Keep mine acceptance when another external change arrives', async () => {
+    useTestStore.getState().openFile('/p/a.md', 'a.md', 'hello');
+    useTestStore.getState().updateFileContent('/p/a.md', 'my edit');
+    useTestStore.getState().keepLocalVersion('/p/a.md');
+    useTestStore.getState().markExternalChange('/p/a.md', 'changed');
+    expect(await useTestStore.getState().saveFile('/p/a.md')).toBe(true);
+    expect(window.closureDesktop.fs.writeFile).toHaveBeenCalledWith('/p/a.md', 'my edit', 'hello');
+    expect(window.closureDesktop.fs.readFile).not.toHaveBeenCalled();
+  });
+
   it('saveFile only confirms the content snapshot that reached disk', async () => {
     const write = deferred<boolean>();
-    (window as any).orisonDesktop.writeFile = vi.fn(() => write.promise);
+    (window as any).closureDesktop.fs.writeFile = vi.fn(() => write.promise);
     useTestStore.getState().openFile('/p/a.md', 'a.md', 'hello');
     useTestStore.getState().updateFileContent('/p/a.md', 'snapshot A');
 
@@ -138,7 +250,11 @@ describe('fileTabsSlice', () => {
     write.resolve(true);
 
     expect(await saving).toBe(false);
-    expect(window.orisonDesktop.writeFile).toHaveBeenCalledWith('/p/a.md', 'snapshot A');
+    expect(window.closureDesktop.fs.writeFile).toHaveBeenCalledWith(
+      '/p/a.md',
+      'snapshot A',
+      'hello',
+    );
     expect(useTestStore.getState().openFiles[0]).toMatchObject({
       content: 'snapshot B',
       savedContent: 'snapshot A',
@@ -151,8 +267,8 @@ describe('fileTabsSlice', () => {
     useTestStore.getState().openFile('/p/b.md', 'b.md', 'world');
     useTestStore.getState().updateFileContent('/p/a.md', 'edited');
     await useTestStore.getState().saveAllOpenFiles();
-    expect(window.orisonDesktop.writeFile).toHaveBeenCalledTimes(1);
-    expect(window.orisonDesktop.writeFile).toHaveBeenCalledWith('/p/a.md', 'edited');
+    expect(window.closureDesktop.fs.writeFile).toHaveBeenCalledTimes(1);
+    expect(window.closureDesktop.fs.writeFile).toHaveBeenCalledWith('/p/a.md', 'edited', 'hello');
   });
 
   it('saveFile flushes pending editor content before writing', async () => {
@@ -163,7 +279,11 @@ describe('fileTabsSlice', () => {
     try {
       const ok = await useTestStore.getState().saveFile('/p/a.md');
       expect(ok).toBe(true);
-      expect(window.orisonDesktop.writeFile).toHaveBeenCalledWith('/p/a.md', 'from-editor-buffer');
+      expect(window.closureDesktop.fs.writeFile).toHaveBeenCalledWith(
+        '/p/a.md',
+        'from-editor-buffer',
+        'hello',
+      );
       expect(useTestStore.getState().openFiles[0].savedContent).toBe('from-editor-buffer');
     } finally {
       unregister();
@@ -185,17 +305,19 @@ describe('fileTabsSlice', () => {
   });
 
   it('saveAllOpenFiles reports every failed path', async () => {
-    (window as any).orisonDesktop.writeFile = vi.fn(async (path: string) => path !== '/p/b.md');
+    (window as any).closureDesktop.fs.writeFile = vi.fn(async (path: string) => path !== '/p/b.md');
     useTestStore.getState().openFile('/p/a.md', 'a.md', 'a');
     useTestStore.getState().openFile('/p/b.md', 'b.md', 'b');
     useTestStore.getState().updateFileContent('/p/a.md', 'edited a');
     useTestStore.getState().updateFileContent('/p/b.md', 'edited b');
 
-    await expect(useTestStore.getState().saveAllOpenFiles()).resolves.toEqual({ failed: ['/p/b.md'] });
+    await expect(useTestStore.getState().saveAllOpenFiles()).resolves.toEqual({
+      failed: ['/p/b.md'],
+    });
   });
 
   it('confirmBulkClose keeps tabs open when saving any file fails', async () => {
-    (window as any).orisonDesktop.writeFile = vi.fn(async () => false);
+    (window as any).closureDesktop.fs.writeFile = vi.fn(async () => false);
     useTestStore.getState().openFile('/p/a.md', 'a.md', 'a');
     useTestStore.getState().updateFileContent('/p/a.md', 'edited');
     useTestStore.getState().closeAllFiles();
@@ -208,7 +330,7 @@ describe('fileTabsSlice', () => {
 
   it('confirmBulkClose 保存期间标签被重置时不会关闭新项目标签', async () => {
     const write = deferred<boolean>();
-    (window as any).orisonDesktop.writeFile = vi.fn(() => write.promise);
+    (window as any).closureDesktop.fs.writeFile = vi.fn(() => write.promise);
     useTestStore.getState().openFile('/p/a.md', 'a.md', 'a');
     useTestStore.getState().updateFileContent('/p/a.md', 'edited');
     useTestStore.getState().closeAllFiles();
@@ -247,11 +369,14 @@ describe('fileTabsSlice', () => {
     expect(s.openFiles).toHaveLength(1);
     expect(s.openFiles[0].content).toBe('loaded:/p/a.md');
     expect(s.recentlyClosed).toHaveLength(0);
-    expect(window.orisonDesktop.readFile).toHaveBeenCalledWith('/p/a.md');
+    expect(window.closureDesktop.fs.readFile).toHaveBeenCalledWith('/p/a.md');
   });
 
   it('image tabs are excluded from recentlyClosed', () => {
-    useTestStore.getState().openFile('/p/img.png', 'img.png', '', { kind: 'image', dataUrl: 'data:image/png;base64,xxx' });
+    useTestStore.getState().openFile('/p/img.png', 'img.png', '', {
+      kind: 'image',
+      dataUrl: 'data:image/png;base64,xxx',
+    });
     useTestStore.getState().closeFile('/p/img.png');
     expect(useTestStore.getState().recentlyClosed).toHaveLength(0);
   });
@@ -368,13 +493,20 @@ describe('fileTabsSlice', () => {
     expect(JSON.stringify(snapshot)).not.toContain('manuscript');
   });
 
-  it('restores project tabs by reading current file content from disk', async () => {
+  it('restores project tabs by eagerly reading only the active file and lazy-loading inactive tabs on activation', async () => {
     persistProjectSession('/p', {
       version: 1,
       activeFilePath: '/p/b.md',
       pinnedPaths: ['/p/b.md'],
       openFiles: [
-        { path: '/p/a.md', name: 'a.md', kind: 'text', selectionStart: 1, selectionEnd: 3, scrollTop: 44 },
+        {
+          path: '/p/a.md',
+          name: 'a.md',
+          kind: 'text',
+          selectionStart: 1,
+          selectionEnd: 3,
+          scrollTop: 44,
+        },
         { path: '/p/b.md', name: 'b.md', kind: 'text' },
       ],
     });
@@ -382,11 +514,13 @@ describe('fileTabsSlice', () => {
     await useSessionStore.getState().restoreProjectTabs('/p');
 
     const s = useSessionStore.getState();
-    expect(window.orisonDesktop.readFile).toHaveBeenCalledWith('/p/a.md');
-    expect(window.orisonDesktop.readFile).toHaveBeenCalledWith('/p/b.md');
-    expect(s.openFiles.map((f) => ({ path: f.path, content: f.content }))).toEqual([
-      { path: '/p/a.md', content: 'loaded:/p/a.md' },
-      { path: '/p/b.md', content: 'loaded:/p/b.md' },
+    expect(window.closureDesktop.fs.readFile).not.toHaveBeenCalledWith('/p/a.md');
+    expect(window.closureDesktop.fs.readFile).toHaveBeenCalledWith('/p/b.md');
+    expect(
+      s.openFiles.map((f) => ({ path: f.path, content: f.content, unloaded: f.unloaded })),
+    ).toEqual([
+      { path: '/p/a.md', content: '', unloaded: true },
+      { path: '/p/b.md', content: 'loaded:/p/b.md', unloaded: undefined },
     ]);
     expect(s.activeFilePath).toBe('/p/b.md');
     expect(s.pinnedPaths.has('/p/b.md')).toBe(true);
@@ -394,6 +528,32 @@ describe('fileTabsSlice', () => {
     expect(s.openFiles[0].selectionEnd).toBe(3);
     expect(s.openFiles[0].scrollTop).toBe(44);
     expect(s.mainView).toBe('files');
+
+    // Activating the lazy tab loads its content on demand
+    useSessionStore.getState().cycleActiveFile(-1);
+    await Promise.resolve();
+    await Promise.resolve();
+    const afterActivate = useSessionStore.getState();
+    expect(window.closureDesktop.fs.readFile).toHaveBeenCalledWith('/p/a.md');
+    expect(afterActivate.openFiles[0]).toMatchObject({
+      path: '/p/a.md',
+      content: 'loaded:/p/a.md',
+      unloaded: undefined,
+    });
+  });
+
+  // W11a：只有页内打开的文件（无激活标签）→ 快照记 null，恢复时留在页面视图。
+  it('in-page-only tabs persist activeFilePath null and restore without leaving the page view', async () => {
+    useSessionStore.setState({ mainView: 'page' });
+    useSessionStore.getState().openFile('/p/chapters/1.md', '1.md', 'body', { activate: false });
+    expect(loadProjectSession('/p')?.activeFilePath).toBeNull();
+
+    useSessionStore.setState({ openFiles: [], activeFilePath: null, mainView: 'page' });
+    await useSessionStore.getState().restoreProjectTabs('/p');
+    const s = useSessionStore.getState();
+    expect(s.openFiles.map((f) => f.path)).toEqual(['/p/chapters/1.md']);
+    expect(s.activeFilePath).toBe('/p/chapters/1.md');
+    expect(s.mainView).toBe('page');
   });
 
   it('does not publish restored tabs after the active project changes', async () => {
@@ -404,7 +564,7 @@ describe('fileTabsSlice', () => {
       openFiles: [{ path: '/p/a.md', name: 'a.md', kind: 'text' }],
     });
     const read = deferred<string>();
-    (window as any).orisonDesktop.readFile = vi.fn(() => read.promise);
+    (window as any).closureDesktop.fs.readFile = vi.fn(() => read.promise);
 
     const restoring = useSessionStore.getState().restoreProjectTabs('/p');
     useSessionStore.setState({
@@ -426,15 +586,13 @@ describe('fileTabsSlice', () => {
       version: 1,
       activeFilePath: '/p/source.docx',
       pinnedPaths: [],
-      openFiles: [
-        { path: '/p/source.docx', name: 'source.docx', kind: 'docx' },
-      ],
+      openFiles: [{ path: '/p/source.docx', name: 'source.docx', kind: 'docx' }],
     });
 
     await useSessionStore.getState().restoreProjectTabs('/p');
 
     const tab = useSessionStore.getState().openFiles[0];
-    expect(window.orisonDesktop.docxToHtml).toHaveBeenCalledWith('/p/source.docx');
+    expect(window.closureDesktop.fs.docxToHtml).toHaveBeenCalledWith('/p/source.docx');
     expect(tab).toMatchObject({
       path: '/p/source.docx',
       name: 'source.docx',

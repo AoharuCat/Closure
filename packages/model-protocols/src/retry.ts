@@ -1,58 +1,54 @@
-import { ProtocolHttpError } from './errors';
+import {
+  DEFAULT_TRANSIENT_MAX_ATTEMPTS,
+  DEFAULT_TRANSIENT_RETRY_DELAYS_MS,
+  isPolicyRetryableError,
+  withPolicyRetry,
+  type RetryAttemptInfo,
+  type RetrySleepFn,
+} from './withPolicyRetry';
 
 export type RetryOptions = {
   maxAttempts?: number;
   baseDelayMs?: number;
+  delaysMs?: readonly number[];
   signal?: AbortSignal;
+  sleep?: RetrySleepFn;
+  onRetry?: (info: RetryAttemptInfo) => void;
 };
 
-const RETRYABLE_STATUS_CODES = new Set([429, 500, 502, 503, 504]);
-
 /**
- * Shared retryability predicate (dogfood T1 D2): exposed so streaming paths
- * that self-manage a narrow "connection window" retry loop (see
- * `generateTextStream`) classify failures identically to `withRetry`.
+ * Shared retryability predicate (unified 7-step transient retry + Cloudflare 520–524):
+ * delegates to `isPolicyRetryableError` so all retry paths share one single source.
  */
 export function isRetryableProtocolError(err: unknown): boolean {
-  if (err instanceof ProtocolHttpError) {
-    return RETRYABLE_STATUS_CODES.has(err.status);
-  }
-  if (err instanceof TypeError && err.message.includes('fetch')) return true;
-  if (err instanceof Error && err.name === 'ConnectTimeoutError') return true;
-  return false;
+  return isPolicyRetryableError(err);
 }
 
-export async function withRetry<T>(
-  fn: () => Promise<T>,
-  opts: RetryOptions = {},
-): Promise<T> {
-  // Dogfood T1 D2 (#50): fail fast — 2 attempts with sub-second base backoff.
-  // These defaults are shared by the Anthropic text / image / embedding /
-  // rerank paths alike (all quick-fail semantics), so they all shift together.
-  const maxAttempts = opts.maxAttempts ?? 2;
-  const baseDelay = opts.baseDelayMs ?? 800;
-
-  let lastError: unknown;
-  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
-    try {
-      return await fn();
-    } catch (err) {
-      lastError = err;
-      if (attempt === maxAttempts) break;
-      if (opts.signal?.aborted) break;
-      if (!isRetryableProtocolError(err)) break;
-
-      const delay = baseDelay * Math.pow(2, attempt - 1);
-      await sleep(delay, opts.signal);
-    }
-  }
-  throw lastError;
-}
-
-function sleep(ms: number, signal?: AbortSignal): Promise<void> {
-  return new Promise((resolve) => {
-    if (signal?.aborted) { resolve(); return; }
-    const timer = setTimeout(resolve, ms);
-    signal?.addEventListener('abort', () => { clearTimeout(timer); resolve(); }, { once: true });
+export async function withRetry<T>(fn: () => Promise<T>, opts: RetryOptions = {}): Promise<T> {
+  // Unified 7-step transient backoff by default (unless caller explicitly overrides delays/attempts).
+  // Non-idempotent paid media operations (image/video/audio generation) are
+  // permanently locked at compile time via `withPolicyRetry({ idempotent: false, maxAttempts: 1 })`.
+  const useDefaultSchedule =
+    opts.delaysMs === undefined && opts.baseDelayMs === undefined && opts.maxAttempts === undefined;
+  return withPolicyRetry(() => fn(), {
+    idempotent: true,
+    ...(useDefaultSchedule
+      ? {
+          delaysMs: DEFAULT_TRANSIENT_RETRY_DELAYS_MS,
+          maxAttempts: DEFAULT_TRANSIENT_MAX_ATTEMPTS,
+        }
+      : {
+          ...(opts.delaysMs !== undefined ? { delaysMs: opts.delaysMs } : {}),
+          maxAttempts:
+            opts.maxAttempts ??
+            (opts.delaysMs !== undefined
+              ? opts.delaysMs.length + 1
+              : DEFAULT_TRANSIENT_MAX_ATTEMPTS),
+          ...(opts.baseDelayMs !== undefined ? { baseDelayMs: opts.baseDelayMs } : {}),
+        }),
+    signal: opts.signal,
+    ...(opts.sleep !== undefined ? { sleep: opts.sleep } : {}),
+    ...(opts.onRetry !== undefined ? { onRetry: opts.onRetry } : {}),
+    shouldRetry: isRetryableProtocolError,
   });
 }

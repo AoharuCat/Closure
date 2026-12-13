@@ -39,7 +39,11 @@ export const PARTICIPATION_GEAR_DEFAULT: ParticipationGear = 'smart';
  * 类别是**机械匹配标签**——「某事是否属该类别」是语义判断归 leader LLM（本枚举只划定问的
  * 触发域，不做内容判定）。
  */
-export const balancedAskCategorySchema = z.enum(['protagonist_safety', 'information_gap', 'direction_turn']);
+export const balancedAskCategorySchema = z.enum([
+  'protagonist_safety',
+  'information_gap',
+  'direction_turn',
+]);
 export type BalancedAskCategory = z.infer<typeof balancedAskCategorySchema>;
 
 /** balanced 档缺省圈类别（全三项；session 未设时消费端用此默认）。 */
@@ -126,11 +130,15 @@ export type ScenePromiseBeat = z.infer<typeof scenePromiseBeatSchema>;
 export const sceneEmotionSignalSchema = z.object({
   sceneMood: z.string().optional(),
   sceneVad: vadTripleSchema.nullish(),
-  characters: z.array(z.object({
-    characterId: z.string().min(1),
-    emotion: z.string().min(1),
-    emotionEnd: z.string().optional(),
-  })).default([]),
+  characters: z
+    .array(
+      z.object({
+        characterId: z.string().min(1),
+        emotion: z.string().min(1),
+        emotionEnd: z.string().optional(),
+      }),
+    )
+    .default([]),
 });
 export type SceneEmotionSignal = z.infer<typeof sceneEmotionSignalSchema>;
 

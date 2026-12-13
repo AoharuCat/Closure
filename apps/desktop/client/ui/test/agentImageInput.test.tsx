@@ -38,24 +38,34 @@ const DATA_URL = `data:image/png;base64,${B64}`;
 const HASH = createHash('sha256').update(Buffer.from(BYTES)).digest('hex');
 
 function compressOk() {
-  return { ok: true as const, bytes: BYTES, b64: B64, mimeType: 'image/png', dataUrl: DATA_URL, width: 8, height: 8 };
+  return {
+    ok: true as const,
+    bytes: BYTES,
+    b64: B64,
+    mimeType: 'image/png',
+    dataUrl: DATA_URL,
+    width: 8,
+    height: 8,
+  };
 }
 
 function installBridge() {
   const bridge = {
-    saveBase64Image: vi.fn(async () => ({
-      relativePath: 'inbox/images/shot.png',
-      fullPath: `${PROJECT_PATH}/inbox/images/shot.png`,
-      fileName: 'shot.png',
-    })),
-    abortAgentRun: vi.fn(),
-    pathForFile: vi.fn(),
-    importFiles: vi.fn(async () => ({ imported: [], rejected: [] })),
-    resolveInboxAttachment: vi.fn(async () => ({ ok: false, error: 'x' })),
-    readDirectory: vi.fn(async () => []),
-    readFile: vi.fn(async () => null),
+    fs: {
+      saveBase64Image: vi.fn(async () => ({
+        relativePath: 'inbox/images/shot.png',
+        fullPath: `${PROJECT_PATH}/inbox/images/shot.png`,
+        fileName: 'shot.png',
+      })),
+      pathForFile: vi.fn(),
+      importFiles: vi.fn(async () => ({ imported: [], rejected: [] })),
+      resolveInboxAttachment: vi.fn(async () => ({ ok: false, error: 'x' })),
+      readDirectory: vi.fn(async () => []),
+      readFile: vi.fn(async () => null),
+    },
+    agent: { abortAgentRun: vi.fn() },
   };
-  (window as any).orisonDesktop = bridge;
+  (window as any).closureDesktop = bridge;
   return bridge;
 }
 
@@ -84,7 +94,7 @@ function seedStore(overrides: Record<string, unknown> = {}) {
 }
 
 function textarea(): HTMLTextAreaElement {
-  return screen.getByPlaceholderText(/Ask the agent/) as HTMLTextAreaElement;
+  return screen.getByPlaceholderText(/Ask Closure/) as HTMLTextAreaElement;
 }
 
 /** 隐藏图片 input（DOM 顺序第二个 file input——第一个是 A3 文档上传）。 */
@@ -96,7 +106,9 @@ function imageInput(): HTMLInputElement {
 
 async function flushAsync(times = 6) {
   for (let i = 0; i < times; i += 1) {
-    await new Promise((r) => { setTimeout(r, 0); });
+    await new Promise((r) => {
+      setTimeout(r, 0);
+    });
   }
 }
 
@@ -136,7 +148,7 @@ describe('attach 菜单「上传图片…」入口（R2.1 按钮）', () => {
     await waitFor(() => {
       expect(useAppStore.getState().pendingAttachments).toHaveLength(1);
     });
-    expect(bridge.saveBase64Image).toHaveBeenCalledWith(PROJECT_PATH, {
+    expect(bridge.fs.saveBase64Image).toHaveBeenCalledWith(PROJECT_PATH, {
       b64Json: B64,
       mimeType: 'image/png',
       directory: 'inbox/images',
@@ -150,7 +162,9 @@ describe('attach 菜单「上传图片…」入口（R2.1 按钮）', () => {
     });
     // ready chip 缩略图直显（img src = 压缩后 dataUrl）。
     await waitFor(() => {
-      expect(document.querySelector('.agent-attachment-chip-image img')?.getAttribute('src')).toBe(DATA_URL);
+      expect(document.querySelector('.agent-attachment-chip-image img')?.getAttribute('src')).toBe(
+        DATA_URL,
+      );
     });
   });
 });
@@ -167,7 +181,9 @@ describe('粘贴入口（R2.1 截图流 / AC7「纯文本粘贴行为与现状�
 
     const png = new File(['x'], 'image.png', { type: 'image/png' });
     let defaultPrevented = false;
-    const observer = (e: Event) => { defaultPrevented = e.defaultPrevented; };
+    const observer = (e: Event) => {
+      defaultPrevented = e.defaultPrevented;
+    };
     document.addEventListener('paste', observer);
     fireEvent.paste(textarea(), {
       clipboardData: {
@@ -183,7 +199,7 @@ describe('粘贴入口（R2.1 截图流 / AC7「纯文本粘贴行为与现状�
     await waitFor(() => {
       expect(useAppStore.getState().pendingAttachments).toHaveLength(1);
     });
-    expect(bridge.saveBase64Image).toHaveBeenCalledTimes(1);
+    expect(bridge.fs.saveBase64Image).toHaveBeenCalledTimes(1);
   });
 
   it('图文混排粘贴 → 不 preventDefault（默认文本粘贴放行）+ 附件有图 + 已有草稿不被清（CR-021）', async () => {
@@ -195,7 +211,9 @@ describe('粘贴入口（R2.1 截图流 / AC7「纯文本粘贴行为与现状�
 
     const png = new File(['x'], 'image.png', { type: 'image/png' });
     let defaultPrevented = true; // 初始假设被拦——断言它没被
-    const observer = (e: Event) => { defaultPrevented = e.defaultPrevented; };
+    const observer = (e: Event) => {
+      defaultPrevented = e.defaultPrevented;
+    };
     document.addEventListener('paste', observer);
     fireEvent.paste(textarea(), {
       clipboardData: {
@@ -215,7 +233,7 @@ describe('粘贴入口（R2.1 截图流 / AC7「纯文本粘贴行为与现状�
     await waitFor(() => {
       expect(useAppStore.getState().pendingAttachments).toHaveLength(1);
     });
-    expect(bridge.saveBase64Image).toHaveBeenCalledTimes(1);
+    expect(bridge.fs.saveBase64Image).toHaveBeenCalledTimes(1);
   });
 
   it('纯文本粘贴零影响：不 preventDefault、零进件、输入照常', async () => {
@@ -224,7 +242,9 @@ describe('粘贴入口（R2.1 截图流 / AC7「纯文本粘贴行为与现状�
     render(<AgentInput />);
 
     let defaultPrevented = 'unset';
-    const observer = (e: Event) => { defaultPrevented = e.defaultPrevented; };
+    const observer = (e: Event) => {
+      defaultPrevented = e.defaultPrevented;
+    };
     document.addEventListener('paste', observer);
     fireEvent.paste(textarea(), {
       clipboardData: {
@@ -236,7 +256,7 @@ describe('粘贴入口（R2.1 截图流 / AC7「纯文本粘贴行为与现状�
 
     // 未被 preventDefault（false = 原生文本粘贴路径原样放行）+ 零进件调用。
     expect(defaultPrevented).toBe(false);
-    expect(bridge.saveBase64Image).not.toHaveBeenCalled();
+    expect(bridge.fs.saveBase64Image).not.toHaveBeenCalled();
     expect(compressMock).not.toHaveBeenCalled();
     // 输入未受影响（typing 照常工作）。
     await userEvent.type(textarea(), 'hello');
@@ -263,7 +283,7 @@ describe('粘贴入口（R2.1 截图流 / AC7「纯文本粘贴行为与现状�
     await waitFor(() => {
       expect(useAppStore.getState().pendingAttachments).toHaveLength(1);
     });
-    expect(bridge.saveBase64Image).toHaveBeenCalledTimes(1);
+    expect(bridge.fs.saveBase64Image).toHaveBeenCalledTimes(1);
   });
 });
 
@@ -279,7 +299,7 @@ describe('image chip 两态 + 拒收文案', () => {
 
     const chip = document.querySelector('.agent-attachment-chip-image') as HTMLElement;
     expect(chip).not.toBeNull();
-    expect(chip.querySelector('.agent-upload-spin')).not.toBeNull();
+    expect(chip.querySelector('.closure-status-indicator--running')).not.toBeNull();
     expect(chip.textContent).toContain('shot.png');
     expect(chip.textContent).toContain('Processing…');
     expect(chip.querySelector('img')).toBeNull();
@@ -288,7 +308,12 @@ describe('image chip 两态 + 拒收文案', () => {
   it('uploading 态已出缩略图（压缩完、落盘在途）直显；压缩后 dataUrl 不丢状态文案', () => {
     seedStore({
       attachmentUploadStates: {
-        'upload-1': { state: 'uploading', label: 'shot.png', variant: 'image', thumbDataUrl: DATA_URL },
+        'upload-1': {
+          state: 'uploading',
+          label: 'shot.png',
+          variant: 'image',
+          thumbDataUrl: DATA_URL,
+        },
       },
     });
     installBridge();
@@ -328,7 +353,9 @@ describe('图片在途 Send 门控（A3 同门——uploading 即拦）', () => 
     expect((screen.getByTitle('Send') as HTMLButtonElement).disabled).toBe(true);
 
     useAppStore.setState({
-      attachmentUploadStates: { 'upload-1': { state: 'error', label: 'shot.png', variant: 'image', errorKind: 'too-large' } },
+      attachmentUploadStates: {
+        'upload-1': { state: 'error', label: 'shot.png', variant: 'image', errorKind: 'too-large' },
+      },
     });
     await waitFor(() => {
       expect((screen.getByTitle('Send') as HTMLButtonElement).disabled).toBe(false);

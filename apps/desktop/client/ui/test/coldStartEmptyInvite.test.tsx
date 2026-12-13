@@ -24,8 +24,13 @@ beforeEach(() => {
   useAppStore.setState({
     resolvedLocale: 'zh-CN',
     activeSessionRunning: false,
-      agentRunStates: {},
+    agentRunStates: {},
     sendAgentMessage: sendSpy,
+    // F4 / U-503：空态按项目阶段分支（§7.6）——未水合走 loading 中性文案；
+    // 本测试锁的是 brief（无内容）构思引导，须声明文档已水合且无大纲/章节。
+    projectDocumentHydrated: true,
+    novelChapters: [],
+    creativeFields: {},
   } as any);
 });
 
@@ -40,7 +45,9 @@ describe('AgentMessages 空态邀请卡（Story 8.6 D13）', () => {
     const empty = container.querySelector('.agent-messages-empty');
     expect(empty).toBeTruthy();
     expect(screen.getByText('想写点什么？')).toBeTruthy();
-    expect(screen.getByText('一句话、一个人物、一个画面都可以——跟我聊聊你想写的故事。')).toBeTruthy();
+    expect(
+      screen.getByText('一句话、一个人物、一个画面都可以——跟我聊聊你想写的故事。'),
+    ).toBeTruthy();
     expect(screen.getByText('我想到一个人物')).toBeTruthy();
     expect(screen.getByText('我有一个世界观')).toBeTruthy();
     expect(screen.getByText('我想到一个爆点')).toBeTruthy();

@@ -1,46 +1,79 @@
 import type { StateCreator } from 'zustand';
-import { storage } from './storage';
+import type { AuthorProposalDetailView } from '@closure/shared-contracts';
+import { fetchAuthorProposalDetail } from '../api/researchAuthorApplication';
+import { registerProjectReset } from './resetRegistry';
+import type { ProjectMeta } from './types';
 
-/**
- * Story 8.6 R4 (design D6 / §3.1): resolved-state registry for
- * author_profile_patch cards — mirror settingMdPatchSlice.
- *
- * The cards themselves are STATELESS renderers over tool-message metadata
- * (mirror SettingMdPatchCard — data lives in the message; the card is a
- * projection, not a copy). Only "this card was accepted / rejected" needs
- * store state, so accept/reject buttons disappear and the header shows the
- * resolved badge. Keyed by the card's stable identity (toolCallId, falling
- * back to a content identity — see AuthorProfilePatchCard.authorProfilePatchCardKey).
- *
- * Resolved value is TWO-VALUED ('applied' | 'rejected', CR-08-16-007 mirror):
- * accept (appended to ~/.orison/author_profile.md via the author-profile:apply
- * IPC) and reject (local discard, never written) share the resolved flag but
- * must NOT share the badge — a rejected note showing "✓ Applied" states the
- * opposite of what happened.
- *
- * No registerProjectReset (deliberate difference from settingMdPatchSlice):
- * the author profile is a machine-level global file — an accept after a
- * project switch appends to the SAME global file, so the "write into the old
- * project" hazard that motivates the setting-md reset does not exist.
- *
- * dogfood R2 #27：**持久化到 localStorage（写穿，mirror imageGenSlice）**。原「不持久化
- * （session-scoped）」的放宽在 #25 钉底后不再成立：重启后 resolved map 清空 → 已应用过的
- * 卡重新钉底待决 → 再点一次接受 = 往全局档案**重复追加同一条**（用户 08-26 实录：14:03
- * 应用 + 14:45 重启后重 accepting，档案双条，已手工去重）。key = toolCallId 全局唯一，
- * map 只增不改写，机器级体积可忽略。
- */
+export const nativeProfileCardKey = (project: string, proposal: string, version: number) =>
+  `native-author-profile:${project}:${proposal}:${version}`;
+export const nativeProfileDetailKey = (project: string, proposal: string) =>
+  `${project}:${proposal}`;
 export type AuthorProfilePatchSlice = {
   resolvedAuthorProfilePatches: Record<string, 'applied' | 'rejected'>;
-  /** Mark an author-profile note card as handled ('applied' = appended via the accept IPC / 'rejected' = locally discarded). */
-  resolveAuthorProfilePatch: (key: string, outcome: 'applied' | 'rejected') => void;
+  nativeAuthorProfileDetails: Record<string, AuthorProposalDetailView>;
+  refreshAuthorProfileProposal: (
+    project: string,
+    proposal: string,
+  ) => Promise<AuthorProposalDetailView>;
 };
 
-export const createAuthorProfilePatchSlice: StateCreator<AuthorProfilePatchSlice, [], [], AuthorProfilePatchSlice> = (set) => ({
-  resolvedAuthorProfilePatches: storage.get<Record<string, 'applied' | 'rejected'>>('resolvedAuthorProfilePatches', {}),
-  resolveAuthorProfilePatch: (key, outcome) =>
-    set((s) => {
-      const next = { ...s.resolvedAuthorProfilePatches, [key]: outcome };
-      storage.set('resolvedAuthorProfilePatches', next);
-      return { resolvedAuthorProfilePatches: next };
-    }),
-});
+/** The shared physical file does not make proposals transferable between projects. */
+export const createAuthorProfilePatchSlice: StateCreator<
+  AuthorProfilePatchSlice & { currentProject: ProjectMeta | null },
+  [],
+  [],
+  AuthorProfilePatchSlice
+> = (set, get) => {
+  const reads = new Map<string, symbol>();
+  registerProjectReset(() => {
+    reads.clear();
+    set({ resolvedAuthorProfilePatches: {}, nativeAuthorProfileDetails: {} });
+  });
+  return {
+    resolvedAuthorProfilePatches: {},
+    nativeAuthorProfileDetails: {},
+    refreshAuthorProfileProposal: async (project, proposal) => {
+      const key = nativeProfileDetailKey(project, proposal);
+      const token = Symbol();
+      reads.set(key, token);
+      const result = await fetchAuthorProposalDetail(project, proposal);
+      if (get().currentProject?.path !== project || reads.get(key) !== token)
+        throw new Error('native-author-project-changed');
+      if (!result || result.status !== 'accepted')
+        throw new Error(result?.reason ?? 'native-author-detail-unavailable');
+      const resolved = { ...get().resolvedAuthorProfilePatches };
+      for (const version of result.view.versions) {
+        if (!version.targets.some((target) => target.targetKind === 'author-profile-note'))
+          continue;
+        const card = nativeProfileCardKey(project, proposal, version.version);
+        delete resolved[card];
+        if (
+          result.view.receipts.some(
+            (receipt) =>
+              receipt.targetId === 'author_profile' && receipt.status === 'reconciliation-waiting',
+          )
+        )
+          continue;
+        if (
+          result.view.receipts.some(
+            (receipt) => receipt.targetId === 'author_profile' && receipt.status === 'applied',
+          )
+        )
+          resolved[card] = 'applied';
+        else if (
+          result.view.decisions.some(
+            (decision) =>
+              decision.decision === 'rejected' &&
+              decision.selectedTargetIds.includes('author_profile'),
+          )
+        )
+          resolved[card] = 'rejected';
+      }
+      set({
+        nativeAuthorProfileDetails: { ...get().nativeAuthorProfileDetails, [key]: result.view },
+        resolvedAuthorProfilePatches: resolved,
+      });
+      return result.view;
+    },
+  };
+};

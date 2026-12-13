@@ -1,0 +1,1460 @@
+# ── workbench ──
+workbench:
+  continuation:
+    loading: Lecture du point de contrôle…
+    interrupted: Écriture interrompue ; texte partiel conservé
+    paused: Écriture en pause
+    outputLimit: Écriture mise en pause à la limite de sortie
+    partialSaved: Le texte inachevé est conservé à ce point de contrôle, prêt à reprendre.
+    partialDraft: Texte partiel conservé
+    previousComplete: Version complète précédente
+    noProse: La sortie conservée ne contient pas encore de texte narratif.
+    unavailable: Le point de contrôle actuel est indisponible. Actualisez la discussion pour vérifier cette exécution.
+    resume: Reprendre l'écriture
+    resuming: Reprise…
+    notConfirmed: Reprise non confirmée. Le texte en pause est conservé.
+    sessionAbortedTitle: "Session initiale interrompue"
+    sessionAborted: "Cette session a été interrompue et l’exécution initiale ne peut plus reprendre. Démarrez une nouvelle session ou relancez la rédaction."
+    briefPaused: "La fiche de plan du chapitre est prête et en attente de confirmation. Poursuivez la rédaction ou révisez le plan."
+    briefRevisePlaceholder: "Remarques facultatives pour modifier le plan…"
+    revisePlan: "Modifier le plan"
+  discussionPlanTitle: Plan de discussion
+  discussionPlanChoice: Choisissez si vous souhaitez lancer ce plan de discussion. Tout changement de participants ou de tâche nécessitera un nouvel accord.
+  discussionPlanUnavailable: Impossible de vérifier ce plan de discussion. Actualisez la session avant de répondre.
+  stateMenu: État de travail
+  stateUnknown: Chargement de l'état
+  stateNew: Prêt à discuter
+  stateUnavailable: État indisponible
+  stateHelp: L'assistant demande d'abord l'objectif et le périmètre avant de modifier votre œuvre.
+  discussion: Discussion
+  execution: Exécution
+  executionQuestion: Confirmation avant action
+  scopeDetails: "Périmètre · {count} cibles"
+  untilTaskDone: L'autorisation prend fin une fois cette tâche terminée.
+  allow: Autoriser et lancer
+  decline: Continuer à discuter
+  allowAnswer: "D'accord, commencez dans ce périmètre : {goal}"
+  declineAnswer: Ne modifiez rien pour l'instant. Poursuivons la discussion.
+  requestInChat: Indiquez dans le fil ce que l'assistant doit écrire (par ex. « Appliquer le brouillon »). Dès qu'il demande confirmation, cliquez sur « Autoriser et lancer » pour passer en exécution.
+  confirmPendingQuestion: "Une carte « Confirmer avant de démarrer » attend déjà ci-dessous. Cliquez sur « Autoriser et démarrer » pour passer en exécution."
+  dismissHint: "Fermer l'avis"
+  readFailed: État de travail indisponible. Veuillez réessayer.
+  actionFailed: Transition non confirmée. Actualisez pour vérifier l'autorisation en cours et l'avancement.
+  retry: Réessayer
+  historyPayload: Lire le contenu historique brut
+  historyPayloadHint: Affiche uniquement l'enregistrement d'origine sans approuver, appliquer ni reprendre d'anciennes modifications.
+  otherRunning: "Autres sessions en cours · {count}"
+  otherQuestions: "Autres sessions en attente · {count}"
+  runningChildren: "Sous-agents en cours · {count}"
+  legacyApprovalStopped: L'ancienne validation de correctifs est retirée. Reformulez l'objectif et le périmètre dans la discussion ; les archives d'origine restent accessibles.
+  storySyncDraftSaved: Mises à jour du récit enregistrées comme brouillon non vérifié et exclu du rappel.
+  storySyncDraftUnavailable: Mises à jour du récit reçues sans accusé d'archivage natif. Elles restent en mémoire uniquement ; gardez cette fenêtre ouverte.
+  childrenNeedSession: Créez un brouillon ou envoyez un message pour démarrer une session avant de consulter les sous-agents.
+  drafts:
+    title: Brouillons
+    openConversation: Voir la discussion d'origine
+    openSaved: Voir le brouillon de mise à jour
+    preparing: Préparation du brouillon…
+    prepareFailed: Échec de préparation du brouillon. Veuillez réessayer.
+    new: Nouveau brouillon
+    untitled: Brouillon sans titre
+    objectTitle: Titre du brouillon
+    body: Contenu du brouillon
+    sources: Sources et rappel
+    refreshSources: Revérifier les sources
+    qualificationFailed: Vérification des sources indisponible. Vos éditions restent conservées.
+    lastChecked: "Vérifié · {time}"
+    qualification:
+      current: Source à jour
+      stale: Source obsolète
+      unverified: Source non vérifiée
+      unavailable: Source indisponible
+      checking: Vérification de la source…
+    sourceReason:
+      source-changed: Le contenu de la source a changé.
+      source-deleted: La source d'origine a été supprimée.
+      source-restored-older: La source a été restaurée à une version antérieure.
+      source-renamed: La source a été renommée.
+      source-reordered: L'ordre de la source a changé.
+      recipe-changed: Les réglages d'extraction ont changé.
+      dependency-not-current: Une source ayant servi à produire cette fiche a changé.
+      dependency-unverified: Une source ayant servi à produire cette fiche n'a pas été vérifiée.
+      generation-superseded: Une extraction plus récente a remplacé cette fiche.
+      generation-cancelled: Cette extraction a été annulée.
+      observation-failed: Impossible de lire la source pour le moment.
+      no-qualified-observation: Cette source n'a pas encore été vérifiée.
+    boundary: Les brouillons sont distincts du manuscrit et du Codex. Confirmer un brouillon ne modifie pas le contenu publié.
+    search: Rechercher dans les brouillons de cette œuvre
+    searchPlaceholder: "Rechercher un brouillon…"
+    searchAction: Rechercher
+    newShort: Nouveau
+    switch: Changer de brouillon
+    more: Charger plus de brouillons
+    otherSession: Ce brouillon provient d'une autre session de cette œuvre. Copiez-le ici pour le modifier.
+    expandOriginal: Déplier la discussion d'origine avant compression
+    readDiscussion: Lire la discussion d'origine
+    readCheckpoint: "Lire l'ancien relevé de chapitre · Version {version}"
+    historyRemaining: D'autres archives restent à classer dans cette session. Les éléments déjà archivés sont consultables.
+    continueHistory: Poursuivre l'archivage
+    sourceFailed: Discussion d'origine indisponible. Réessayez plus tard.
+    empty: Notez ici les idées issues de vos échanges.
+    emptyCanvasTitle: Sélectionnez ou créez un brouillon
+    emptyPreviewMarkdown: "*Aucun contenu de brouillon*"
+    bodyPlaceholder: "Notez ici idées d'ébauche, détails d'univers ou fragments de plan… ({shortcut} pour enregistrer)"
+    currentSessionEmpty: Aucun brouillon dans cette session
+    listFailed: Liste des brouillons indisponible.
+    readFailed: Cette version de brouillon est indisponible. Votre saisie reste conservée.
+    saveFailed: Enregistrement non confirmé ; vos modifications sont conservées. Vérifiez la dernière version avant de réessayer.
+    unsaved: Non enregistré
+    version: "Version {version}"
+    markStatus: Statut du brouillon
+    exclude: Exclure des rappels ultérieurs
+    excluded: Exclu du rappel
+    save: Enregistrer le brouillon
+    delete: Supprimer le brouillon
+    deleteShort: Suppr.
+    deleteConfirmTitle: Supprimer le brouillon
+    deleteConfirmMessage: "Supprimer le brouillon « {title} » ? Il sera retiré de la liste des brouillons de cette œuvre."
+    cancel: Annuler
+    deleteFailed: Suppression non confirmée. Veuillez réessayer.
+    currentSessionGroup: Session actuelle
+    otherSessionGroup: Autres sessions
+    copyHere: Copier dans cette session
+    today: Aujourd'hui
+    sessionPrefix: "Session {id}"
+    ownerOwn: "Session actuelle · Modifiable"
+    ownerShared: "De « {session} » · Lecture seule"
+    ownerSharedWithTime: "De « {session} » · {time} · Lecture seule"
+    viewModeGroup: Mode d'affichage du brouillon
+    editMode: Éditer
+    previewMode: Aperçu
+    quoteMention: Brouillon
+    quoteToChat: Citer dans le chat
+    quoteToChatHint: "Insérer une référence @Brouillon dans la zone de saisie"
+    recallSettingTitle: Réglage de rappel IA
+    recallSettingHint: Si coché, l'IA ne rappellera pas automatiquement ce brouillon lors des tours suivants.
+    linkedSourcesTitle: Sources et historique liés
+    noBoundSources: Aucun instantané de chapitre ni discussion liée.
+    status:
+      candidate: Candidat
+      confirmed: Confirmé
+      unverified: Non vérifié
+      abandoned: Abandonné
+    typeLabel: Type de brouillon
+    types:
+      chapter_prose: Texte de chapitre
+      episode_outline: Plan d'épisode
+      setting_card: Fiche d'univers
+      general: Note libre
+    apply:
+      btnChapter: Appliquer au chapitre
+      btnOutline: Appliquer au plan
+      btnSetting: Appliquer à l'univers
+      btnGeneral: Appliquer au projet…
+      dialogTitle: Confirmer l'application du brouillon
+      dialogSubtitle: "Vérifiez la destination et l'aperçu avant écriture : aucun texte ni fiche existante n'est écrasé silencieusement."
+      targetKindLabel: Destination cible
+      kindChapter: Manuscrit du chapitre
+      kindOutline: Résumé d'épisode du plan
+      kindSettingCard: Fiche d'univers
+      kindSettingNote: Note d'univers Markdown (.md)
+      targetItemLabel: Élément cible
+      createNewChapter: "+ Nouveau chapitre et ouvrir l'écriture"
+      createNewEpisode: "+ Nouvel épisode au plan"
+      createNewCard: "+ Nouvelle fiche d'univers"
+      cardCategoryLabel: Catégorie de la nouvelle fiche
+      categoryLore: Monde et savoir
+      categoryCharacter: Personnage
+      categoryProp: Objet et artefact
+      categoryOrganization: Faction et organisation
+      categoryRule: Loi et règle du monde
+      previewCurrentLabel: Contenu actuel de la cible
+      previewCurrentEmpty: (Nouvelle cible, ou aucun contenu existant)
+      previewIncomingLabel: Contenu du brouillon à appliquer
+      confirmBtn: Confirmer et appliquer
+      applyingBtn: Application…
+      cancelBtn: Annuler
+      appliedToast: "Brouillon appliqué à « {target} »"
+      emptyBodyError: Le brouillon est vide et ne peut pas être appliqué.
+      noProjectError: Ouvrez un projet avant d'appliquer un brouillon.
+      fieldLockedError: Le plan ou le recueil de fiches cible est verrouillé. Déverrouillez-le d'abord.
+      targetMissingError: Cible sélectionnée introuvable. Actualisez et réessayez.
+      writeFailedError: Échec d'écriture dans le projet. Votre brouillon reste intact.
+      settingNoteExistsError: "La note d'univers « {path} » existe déjà. Confirmez avant d'écraser."
+      settingNoteOverwriteConfirmTitle: Écraser la note d'univers existante ?
+      settingNoteOverwriteConfirmMsg: "Le document d'univers « {path} » existe déjà. Poursuivre écrasera son contenu. Continuer ?"
+      settingNoteOverwriteConfirmBtn: Écraser la note
+  messages:
+    placeholder: Ajouter une consigne pour le prochain palier d'action…
+    send: Envoyer le complément
+    boundaryHint: Votre complément arrive une fois l'action en cours terminée, sans couper l'appel actif.
+    attachmentsWaiting: Les compléments n'envoient que du texte. Retirez les pièces jointes ou gardez-les pour le prochain message normal.
+    receipts: "Compléments envoyés · {count}"
+    queueSummary: "File d'attente · {count}"
+    queued: En file jusqu'à la fin de l'action en cours
+    admitted: Reçu par le modèle, en attente de réponse
+    responded: Répondu
+    recovery: Reprise nécessaire. Vérifiez l'état de la tâche avant de continuer.
+    parentRecovery: Message enregistré ; la synchronisation avec l'assistant principal nécessite une reprise.
+    unconfirmed: Remise non confirmée. Le message d'origine est conservé.
+    sendFailed: Remise non confirmée. Votre saisie est conservée. Actualisez d'abord l'accusé.
+    targetUnavailable: "Le tour actif est déjà terminé. Votre saisie est conservée : synchronisez l’état pour l’envoyer comme nouveau message."
+    syncSessionState: "Synchroniser l’état"
+    refreshReceipt: Actualiser l'accusé
+    reedit: Modifier
+    cancelInsert: Annuler l'envoi
+    withdrawing: Annulation en cours…
+    withdrawAlreadyConsumed: Ce complément a déjà été pris en compte dans le tour en cours et ne peut plus être annulé ; les accusés ont été actualisés.
+    reeditAlreadyConsumed: Ce message a déjà été reçu par le modèle et ne peut plus être retiré pour modification.
+    withdrawFailed: Impossible d'annuler ce complément pour le moment. Actualisez l'accusé puis réessayez.
+    dismissNotice: Effacer l'avis
+    more: Compléments précédents
+    historyFailed: Historique des compléments indisponible. Réessayez.
+    childPanelHint: Consulter les journaux réels, compléter la consigne ou arrêter ce sous-agent.
+    childHint: Les consignes arrivent après l'action en cours. L'envoi est aussi tracé pour l'assistant principal.
+    roundHint: Ouvrir un tour distinct en lecture seule depuis cette tâche terminée. L'originale reste achevée ; l'assistant principal reçoit votre demande.
+    startRound: Nouveau tour
+    viewRound: Voir la tâche
+    roundInput: Demande d'origine de ce tour
+    roundNoChild: La session principale s'est terminée sans sous-tâche vérifiée. Consultez sa réponse.
+    roundFailed: Nouveau tour non confirmé. Votre saisie est conservée. Revenez à la session principale et actualisez l'accusé.
+    roundStates:
+      unknown: Prise en compte non confirmée. Actualisez cet accusé ; ne renvoyez pas la demande.
+      recorded: Demande enregistrée. L'assistant principal traite ce tour.
+      completed: L'assistant principal a terminé cette demande. Ouvrez la nouvelle tâche pour voir le résultat.
+      recovery: Ce tour exige une reprise. Consultez la session principale ; aucune relance automatique n'aura lieu.
+    childInput: Consigne pour ce sous-agent
+    stopChild: Arrêter ce sous-agent
+    stopFailed: Demande d'arrêt non confirmée. Actualisez l'état de la tâche avant de réessayer.
+    stop:
+      requested: Arrêt demandé. Attente de la fin de l'appel en cours.
+      cancelled: Exécution de ce sous-agent annulée.
+      refused: L'exécution a évolué. L'arrêt n'a pas pris effet. Actualisez l'état de la tâche.
+  retained:
+    title: "Éléments conservés dans cette fenêtre · {count}"
+    boundary: Ces originaux restent localement dans cette fenêtre ; ils ne valent ni archivage ni autorisation d'appliquer.
+    needsSession: Démarrez une session dans l'établi avant de copier vers un brouillon natif.
+    session: Cette session
+    project: Cette œuvre, sans session associée
+    unreadable: Impossible d'afficher cette fiche pour l'instant. Son contenu d'origine est conservé.
+    copy: Copier en brouillon non vérifié
+    kinds:
+      pending-patch: Ancien correctif en attente
+      pending-diffs: Ancien comparatif de modifications
+      paused-chapter-review: Ancienne pause d'écriture
+      escalation-findings: Anciens signalements
+      pending-tool-confirmation: Ancienne confirmation d'outil
+      pending-passage-resolution: Repères de passage
+      compiled-revision-intent: Ancienne intention de révision
+      review-selection: Ancienne sélection de relecture
+      review-unavailable: État de lecture de relecture
+      native-author-read-error: Erreur de lecture d'origine
+      unarchived-story-sync: Mises à jour du récit non archivées
+  child:
+    details: Tâche et exécution
+    loading: Lecture de la sous-tâche…
+    unavailable: Détails de la tâche indisponibles. La sortie d'origine reste ci-dessous.
+    goal: Entrée d'origine de la tâche
+    goalUnavailable: Entrée d'origine indisponible.
+    boundary: Permissions et limites
+    ancestorBoundary: Contrainte parente
+    selectedBoundary: Contrainte de cette tâche
+    boundaryUnavailable: Informations de permission indisponibles.
+    nativeConstraints: "Contraintes natives enregistrées · {value}"
+    sourceConstraints: Contraintes héritées de la tâche source
+    sourceConstraintsHint: Ce tour hérite aussi des limites et du quota restant de la tâche source. Les anciens droits n'autorisent pas de nouvelles écritures.
+    sourceBoundary: Contrainte de la tâche source
+    sourceTask: "Tâche source · {id} · réponse {entry}"
+    budgetOrigin: "Origine du quota partagé · {id}"
+    sourceConstraintsUnavailable: Impossible de vérifier les contraintes sources. Cette vue n'accorde aucun droit.
+    boundaryHint: Un sous-agent doit respecter toutes les permissions parentes. Cette vue n'élargit pas son périmètre.
+    historicalGrant: Ancien enregistrement de permission ; il n'ouvre plus aucun droit d'exécution.
+    revoked: Permission révoquée
+    usage: Appels modèle et consommation
+    tokens: "Jetons connus · {count}"
+    calls: "Appels modèle enregistrés · {count}"
+    unknownUsage: Une partie ou la totalité de la consommation est inconnue et n'est pas comptée à zéro.
+    heldTokens: "Jetons encore réservés · {count}"
+    budgetViolation: Une infraction de quota native a été enregistrée.
+    usageScope: Comptabilise uniquement les tentatives natives du sous-agent sélectionné, hors parent et pairs.
+    costUnknown: Coût réel indisponible
+    physicalRoute: "Route réelle enregistrée · {model} · repli n° {index}"
+    physicalUnknown: Route réelle du modèle indisponible
+    outcomes: Résultats enregistrés
+    taskOutcome: "Tâche {id} · {state}"
+    knownAttemptTokens: "Jetons de cette tentative · {count}"
+    unknown: Inconnu
+    cancellation:
+      requested: Arrêt demandé ; annulation non encore confirmée.
+      confirmed: Annulation confirmée
+      unavailable: Statut d'annulation indisponible
+    states:
+      ready: Prêt
+      running: En cours
+      waiting: En attente
+      completed: Terminé
+      failed: Échec
+      cancelled: Annulé
+      unknown: État inconnu
+      observed: Exécution native active
+      history: Exécution passée
+    executionInfo: Détails d'exécution
+    nativeEntry: "Entrée native · {id}"
+    route: "Modèle admis · {model}"
+    reportedModel: "Signalé par le fournisseur · {model}"
+    recordedModel: "Fournisseur et modèle enregistrés · {model}"
+    fallback: "Repli depuis {model} · {reason}"
+  chapterResult:
+    saved: Manuscrit enregistré
+    draft: Manuscrit non écrit
+    unverified: Écriture à vérifier
+    refused: Écriture bloquée
+    history: Historique
+    open: Voir le manuscrit
+    openUnavailable: Impossible de vérifier ce manuscrit. Actualisez la liste des chapitres et réessayez. Votre discussion et vos modifications sont conservées.
+  targets:
+    chapter: Chapitre
+    field: Contenu créatif
+    setting: Univers
+    profile: Préférences d'écriture
+    file: Fichier
+    derived: Fiche dérivée
+    git: Historique des versions
+
+  recall:
+    sendUnknown: "Statut de remise impossible à rapprocher. Vérifiez la discussion avant de renvoyer ce message."
+    title: "Sources de cette réponse"
+    queryTitle: "Rechercher des liens"
+    context: "Contexte de cette requête"
+    chooseContext: "Choisir une réponse"
+    reply: "Réponse de l'assistant"
+    noContext: "Sélectionnez d'abord une réponse de référence"
+    noContextHint: "Ouvrez les sources à côté d'une réponse terminée ou choisissez une réponse native ci-dessus. Une nouvelle session n'a pas encore de contexte qualifié."
+    evidence: "Référence de preuve"
+    undisclosed: "Source non divulguée"
+    preparing: "Préparation des sources…"
+    readFailed: "Échec de lecture des sources. Veuillez réessayer."
+    unavailable: "Impossible de qualifier les sources de cette réponse. Choisissez-en une autre ou réessayez."
+    deliveryUnknown: "Envoi à confirmer"
+    sentCount: "Envoyés au modèle · {count}"
+    gapsCount: "{count} points à vérifier"
+    h: "Limite du manuscrit"
+    t: "Temps du récit"
+    pov: "Perspective"
+    question: "Que souhaitez-vous vérifier ?"
+    narrow: "Restreindre cette requête"
+    narrowHint: "Laissez vide pour conserver le contexte choisi. Les bornes ne peuvent que resserrer le manuscrit et le temps ; la perspective reste fixe et un temps inconnu demeure inconnu."
+    beforeChapter: "Avant l'indice de chapitre"
+    timeCeiling: "Plafond temporel du récit"
+    search: "Rechercher"
+    stop: "Arrêter"
+    searching: "Recherche des sources associées…"
+    queryFailed: "Échec de la recherche. Votre question et vos bornes sont conservées."
+    queryRefused: "Requête impossible à qualifier. Votre question et vos bornes sont conservées."
+    cancelled: "Recherche annulée. Aucun résultat ajouté."
+    cancel-unconfirmed: "Résultat écarté. Annulation en attente de confirmation."
+    unknownTime: "Inconnu — sans supposition de temps le plus récent"
+    boundedTime: "Au plus tard à {time}"
+    counterevidenceUnknown: "Les contre-preuves n'ont pas été évaluées ; ces résultats ne suffisent pas à établir un fait."
+    back: "Retour aux sources"
+    revision: "Révision {revision}"
+    lines: "Lignes {start}–{end}"
+    historical: "Extrait historique conservé"
+    current: "Vérification de la source actuelle"
+    detailFailed: "Impossible de lire l'extrait. Réessayez sans modifier votre brouillon."
+    authorReadOnly: "Consulter cet extrait ne modifie pas ce que le modèle a reçu ou vérifié précédemment."
+    historicalUnavailable: "Extrait historique exact indisponible. L'aperçu ci-dessus reste une piste, sans reconstitution de l'original."
+    currentUnavailable: "Impossible de déplier la référence sur la source actuelle. Lancez une nouvelle requête."
+    viewCurrent: "Vérifier la version actuelle"
+    addNext: "Joindre au prochain envoi"
+    stageFailed: "Impossible d'ajouter cette référence. Votre message non envoyé et vos pièces jointes sont conservés."
+    staged: "Joint au prochain envoi · non envoyé"
+    noHandle: "Aucune référence qualifiée disponible pour déplier ou joindre au prochain envoi."
+    categories: "Catégories de sources"
+    empty: "Aucune entrée dans cette catégorie"
+    emptyHint: "L'absence de résultat ne prouve pas que l'événement n'a pas eu lieu."
+    notes: "Lacunes et notes de requête"
+    sendRejected: "La référence de preuve a été refusée avant l'envoi. Message et pièces jointes restaurés."
+    state:
+      sent: "Extrait envoyé"
+      lead: "Piste de recherche"
+      prepared: "Préparé · envoi non confirmé"
+      omitted: "Non inclus"
+      gap: "Lacune"
+      unknown: "Envoi inconnu"
+    category:
+      inputs: "Sources d'entrée"
+      lead: "Pistes"
+      omitted: "Non inclus"
+      gap: "Lacunes"
+    queryStatus:
+      ok: "Résultats qualifiés"
+      empty: "Aucune correspondance qualifiée"
+      ambiguous: "Le sujet doit être précisé"
+      partial: "Résultats partiels ou dégradés"
+    hKind:
+      chapter-bounded: "Avant l'indice de chapitre {ordinal}"
+      whole-book-author-plan: "Plan global d'auteur"
+      unavailable: "Limite du manuscrit indisponible"
+    povKind:
+      author: "Point de vue auteur"
+      reader: "Point de vue lecteur"
+      character: "Personnage · {subject}"
+      unavailable: "Perspective indisponible"
+    worldQuery: "Champs d'univers (optionnel)"
+    worldQueryHint: "Indiquez les identifiants exacts de sujet et de champ du projet ; ils ne sont pas déduits de la question."
+    worldSubject: "Identifiant exact du sujet"
+    worldAttrs: "Champs exacts, séparés par des virgules"
+    worldEvidence: "Preuves sur les champs d'univers"
+    worldUnverified: "Les assertions dérivées restent non vérifiées et sans évaluation de contre-preuve. Des valeurs distinctes peuvent refléter l'évolution temporelle ou des candidats concurrents."
+    worldUnavailable: "Preuves structurées indisponibles ou non demandées ; l'état du champ reste inconnu."
+    worldTruncated: "Certaines preuves ont été omises pour respecter le budget de requête."
+    worldPatch: "Assertion"
+    worldGeneration: "Génération historique"
+    worldSource: "Témoin source versionné"
+    worldBasis: "Base de génération historique"
+    worldIncrement: "À cette assertion : {base} + ({delta}) = {result}"
+    worldReset: "Cette affectation absolue ouvre une nouvelle chaîne de dérivation numérique."
+    worldNumericReset: "Cette affectation absolue fixe la valeur à {value} et ouvre une nouvelle chaîne de dérivation."
+    worldDerivation: "Base de dérivation numérique"
+    worldStatus:
+      supported: "Étayé par des assertions dérivées"
+      absent: "Explicitement retiré"
+      unknown: "Inconnu"
+    worldOutcome:
+      applied: "Assertion appliquée"
+      removed: "Assertion de retrait"
+      unresolved: "Assertion non résolue"
+    worldRelation:
+      initial: "Assertion initiale"
+      temporal-successor: "Successeur temporel"
+      same-time-candidate: "Candidat concurrent au même instant"
+
+  manuscript:
+    openSaved: Ouvrir le manuscrit actuel
+    readonly: Manuscrit en lecture seule
+    back: Revenir à la discussion
+    reread: Relire
+    reading: Lecture…
+    retained: "Manuscrit conservé de l'exécution {run}"
+    paused: "Manuscrit en pause de l'exécution {run}"
+    boundary: "Lecture seule : n'atteste ni la validité actuelle des sources, ni la sauvegarde du chapitre, ni l'achèvement ou le droit de reprise."
+    provenance: Provenance du manuscrit
+    session: Session
+    chapter: Chapitre
+    entry: Entrée de résultat native
+    call: Appel d'outil
+    operation: Tâche d'origine
+    revision: Révision du point de contrôle
+    snapshot: Résumé du point de contrôle
+    unavailable: Ce résultat ne fournit aucun manuscrit vérifiable. La sortie active reste consultable dans le journal d'exécution.
+    failure:
+      unavailable: Manuscrit introuvable dans l'historique chargé ; aucune substitution par une autre exécution ou le fichier actuel.
+      no-text: Cette pause ou ce résultat ne contient pas de texte lisible, ce qui n'exclut pas l'existence d'un brouillon durable.
+      paused-unavailable: Une exécution en pause est enregistrée, mais sa projection de manuscrit est indisponible.
+      no-current-projection: Aucune projection en pause correspondante n'est disponible. Cela ne prouve pas l'absence de brouillon.
+      identity: Le manuscrit ne correspond pas au projet, à la session, à l'exécution ou à la révision sélectionnée.
+      malformed: Format de l'enregistrement natif invalide ; manuscrit non ouvert.
+      history-window: Limite de lecture historique atteinte avant cette entrée ; aucun repli sur la dernière exécution.
+      history-unavailable: Historique natif indisponible. Discussion et saisie conservées.
+      read-failed: Échec de lecture du manuscrit. Discussion et saisie conservées ; vous pouvez réessayer.
+      superseded: Un autre manuscrit a été sélectionné ; l'ancienne lecture a été écartée.
+      origin-unavailable: La session d'origine a changé ou est indisponible. Vérifiez-la via l'historique ; la saisie actuelle reste intacte.
+
+  tasks:
+    title: Tâches d'arrière-plan
+    capsuleRunning: "{count} en cours"
+    capsuleRunningWithAlert: "{count} en cours · erreurs partielles"
+    capsuleRunningRetrying: "{count} en cours · nouvel essai {attempt}/{max}"
+    capsuleRunningRetryingGeneric: "{count} en cours · nouvel essai"
+    capsuleWaiting: "{count} vous attendent"
+    capsuleDone: "{count} terminée(s)"
+    capsuleInterrupted: "{count} interrompue(s)"
+    capsuleRecentFailures: "{count} échecs récents"
+    capsuleAria: "Tâches d'arrière-plan : {running} en cours, {waiting} vous attendent, {done} terminées"
+    waitingDot: "{count} en attente"
+    runningBadge: "{count} en cours"
+    minimize: Réduire
+    minimizeTitle: Réduire en pastille
+    restore: "Déplier les tâches ({count})"
+    groupWaiting: Action requise
+    groupRunning: En cours
+    groupDone: Terminées
+    groupInterrupted: Interrompues
+    groupRecentFailures: "Échecs récents"
+    dismissFailure: "Fermer"
+    clearRecentFailures: "Effacer"
+    kindChild: Sous-agent
+    kindChain: Chaîne d'écriture
+    kindDecon: Analyse de livre
+    kindCraft: Extraction d'artisanat
+    kindDeepInquiry: Exploration profonde
+    kindDeepRead: Lecture profonde
+    kindSession: Autre session
+    kindCurrentSession: Discussion actuelle
+    view: Voir
+    answer: Répondre
+    stop: Arrêter
+    resume: Reprendre
+    resuming: "Reprise…"
+    autoResumedByLeader: "Reprise auto par l'IA"
+    showAll: Tout afficher
+    doneHint: Les tâches terminées disparaissent après 10 min
+    chainStep: "Étape {current}/{total}"
+    chainPaused: En attente de relecture
+    sessionWaiting: Attend votre réponse
+    sessionRunning: En cours
+    untitledSession: Session sans titre
+    kindBrowser: Navigateur dédié
+    browserWaiting: Action requise
+    browserRunning: Navigation assistée
+    browserPaused: Fenêtre reprise en main
+    browserFailed: Session en erreur
+    browserTakeover: Prendre la main
+    browserResume: Rendre à l'IA
+    browserClose: Fermer
+    browserControlFailed: "Échec du contrôle navigateur : {message}"
+    browserErrorCapsule: Erreur navigateur
+  turnRail:
+    label: Aller à un tour précédent
+    turn: "Tour {index}"
+    turnOf: "Tour {index} : {text}"
+    reasoning: "Réflexion ({count} car.)"
+  council:
+    title: "Mode Création · Conseil multi-modèles"
+    roundSummaryActive: "Tour en cours · {active}/{count} actifs"
+    roundSummarySettled: "Tour en cours · {count} sièges"
+    seatFallback: "Siège {index} (vue générale)"
+    defaultModel: "Modèle par défaut"
+    seatsAriaLabel: "État des membres du conseil"
+    reasonLabel: "Motif : {reason}"
+    poolSummary: "Pool : {name} ({count} modèles)"
+    defaultDispatchSlot: "Modèle par défaut"
+    hideLineup: "Masquer la liste"
+    showLineup: "Voir la liste"
+    viewDrafts: "Voir les brouillons"
+    exitCreationMode: "Quitter le mode création"
+    offShort: "Arrêt"
+    activePoolLineupTitle: "Composition du pool actif"
+    emptyPoolGuide: "Configurez un pool dans Paramètres → Pools de modèles pour répartir plusieurs modèles dans les débats."
+    sessionSeatsTitle: "Sièges du conseil (Rôle × Modèle)"
+    emptySeatsGuide: "Proposez un sujet à {name} dans le chat : l’hôte planifiera des points de vue contrastés et répartira les modèles du pool."
+    status:
+      queued: "En file d'attente"
+      running: "En cours…"
+      completed: "A répondu"
+      partial: "Partiel"
+      failed: "Échec"
+      aborted: "Abandonné"
+      unknown: "État non enregistré"
+  targetLabels:
+    creative_brief: "Brief créatif"
+    creative_preferences: "Préférences créatives"
+    outline: "Plan de l’histoire"
+    episode_outlines: "Plans d’épisodes"
+    scene_graph: "Graphe des scènes"
+    asset_cards: "Fiches d’univers"
+    relationship_graph: "Graphe de relations"
+    promise_registry: "Registre des présages et promesses"
+    world_setting: "Cadre du monde"
+    world_sim: "État de simulation du monde"
+    info_release_map: "Carte de révélation d’informations"
+    emotion_curve: "Courbe émotionnelle"
+    pacing_curve: "Courbe de rythme"
+    growth_curve: "Courbe d’évolution"
+    arc_registry: "Registre des arcs narratifs"
+    story_decisions: "Décisions narratives"
+    feedback_ledger: "Journal des retours"
+    overview: "Vue d’ensemble du projet"
+    atlas: "Atlas du monde"
+  targetPaths:
+    writingRules: "Règles d’écriture et de style"
+    writingStyle: "Guide de style du projet"
+    chapterRuleOverrides: "Dérogations de règles par chapitre"
+    cardSchema: "Schéma des fiches d’univers"
+    projectConfig: "Configuration du projet"
+
+# ── creative ──
+overview:
+  phase_loading: "Chargement du projet"
+  phase_outline: "Plan prêt"
+  phase_manuscript: "Manuscrit en cours"
+  phase_brief: "Commencer à façonner l'histoire"
+  phase_setting: "Univers amorcé — prêt pour le plan"
+  phaseHint_loading: "Vérification du plan et des chapitres…"
+  phaseHint_outline: "Le plan est posé ; vous pouvez organiser les chapitres."
+  phaseHint_manuscript: "Sélectionnez un chapitre existant pour continuer."
+  phaseHint_brief: "Commencez par définir la direction du récit dans le plan."
+  phaseHint_setting: "Les bases du synopsis ou de l’univers sont posées. Structurez le plan ou continuez d’enrichir vos fiches."
+  resumeKnown: "Reprendre le chapitre ouvert."
+  openFirstChapter: "Ouvrir le premier chapitre"
+  outlineReady: "Plan structuré ; aucun chapitre encore rédigé"
+  projectName: "Nom du projet"
+  logline: "Logline"
+  loglinePlaceholder: "Résumez l'histoire en une phrase"
+  synopsis: "Synopsis"
+  synopsisPlaceholder: "Rédigez le synopsis de l'histoire..."
+  chapters: "Chapitres"
+  words: "Mots au total"
+  wordsTooltip: "Nombre total de mots du projet (manuscrit, fiches et plan compris)"
+  synopsisExpand: "Tout afficher"
+  synopsisCollapse: "Réduire"
+  typeNovel: "Roman"
+  typeScript: "Scénario"
+  characters: "Personnages"
+  locations: "Lieux"
+  phaseProgress: "Phase {current}/{total} · Actuelle : {name}"
+  worldSummary: "Résumé d'univers"
+  noWorldSetting: "Aucun univers défini"
+  era: "Époque"
+  rules: "Règles"
+  coreLocations: "Lieux clés"
+  continueWriting: "Continuer à écrire"
+  openOutline: "Ouvrir le plan"
+  openTimeline: "Ouvrir l'historique des versions"
+  saveSnapshot: "Enregistrer une version"
+  snapshotSaving: "Enregistrement..."
+  snapshotSuccess: "Instantané enregistré"
+  snapshotFailed: "Échec de l'instantané : {reason}"
+  healthOk: "Projet sain"
+  healthNoRepo: "Aucun historique — initialisez la chronologie"
+  healthUnsaved: "{count} modification(s) non validée(s)"
+  healthError: "Échec du contrôle"
+  setCover: "Définir la couverture"
+  changeCover: "Changer la couverture"
+  activity: "Versions et chapitres"
+  noActivity: "Aucune activité"
+  contractSection: "Pacte de genre"
+  contractGenreTags: "Tags de genre"
+  contractGenreTagsHint: "ex. : Xianxia / Urbain / Suspense / Rythmé / HE…"
+  contractGenreTagsAdd: "Ajouter"
+  contractGenreTagsTaxonomy: "Choisir dans la taxonomie"
+  contractGenreTagsRemove: "Retirer"
+  contractCommitments: "Promesses clés"
+  contractCommitmentsEmpty: "Aucune promesse clé — approfondissez dans l'établi avec l'IA"
+  contractWorldConstitution: "Lois du monde (Jamais)"
+  contractWorldConstitutionHint: "ex. : pas de tech moderne / pas de trahison du couple…"
+  contractWorldConstitutionAdd: "Ajouter une règle"
+  contractWorldConstitutionRemove: "Retirer"
+  workingStyleSection: "Méthode de travail"
+  workingStyleUnset: "Non définie (guidage standard)"
+  workingStyleOutlineDepth: "Finesse du plan"
+  workingStyleOutlineDepth_skeleton: "Squelette"
+  workingStyleOutlineDepth_skeleton_desc: "Fil directeur et phases uniquement ; détails écrits au fil de l'eau"
+  workingStyleOutlineDepth_volume: "Par volume"
+  workingStyleOutlineDepth_volume_desc: "Objectifs par volume ; chapitres non figés"
+  workingStyleOutlineDepth_chapter: "Chapitre par chapitre"
+  workingStyleOutlineDepth_chapter_desc: "Chapitres détaillés avant la rédaction"
+  workingStyleArcTiming: "Calendrier des arcs"
+  workingStyleArcTiming_upfront: "Avant d'écrire"
+  workingStyleArcTiming_upfront_desc: "Concevoir les arcs d'évolution avant le premier jet"
+  workingStyleArcTiming_as_you_go: "Au fil du récit"
+  workingStyleArcTiming_as_you_go_desc: "Tracer les arcs une fois les personnages vivants"
+  workingStyleWorldDepth: "Profondeur d'univers"
+  workingStyleWorldDepth_shell: "Coquille évolutive"
+  workingStyleWorldDepth_shell_desc: "Monde minimal au départ, étoffé selon les besoins"
+  workingStyleWorldDepth_upfront: "Posé d'emblée"
+  workingStyleWorldDepth_upfront_desc: "Construire assez d'univers pour porter le récit dès le départ"
+  workingStyleCharacterDepth: "Profondeur des personnages"
+  workingStyleCharacterDepth_framework: "Ossature"
+  workingStyleCharacterDepth_framework_desc: "Désir central et statut ; détails enrichis en écrivant"
+  workingStyleCharacterDepth_full: "Fiche complète"
+  workingStyleCharacterDepth_full_desc: "Remplir les fiches de personnages avant d'écrire"
+  workingStylePostWriteDepth: Sync mémoire post-chapitre
+  workingStylePostWriteDepth_full: 5 axes complets
+  workingStylePostWriteDepth_full_desc: Exécute systématiquement l'extraction complète sur 5 axes après chaque chapitre
+  workingStylePostWriteDepth_adaptive: Adaptatif
+  workingStylePostWriteDepth_adaptive_desc: 5 axes par défaut ; mode compact sur les transitions calmes avec les mêmes cibles enregistrées
+  workingStyleNote: "Notes"
+  workingStyleNotePlaceholder: "Autres exigences de méthode (notes libres relevées lors des questions de l'IA)"
+  genreAxisDomain: "Domaine"
+  genreAxisOrientation: "Orientation"
+  genreAxisCreation: "Origine de l'œuvre"
+  genreAxisTrope: "Courant"
+  genreAxisStyle: "Accent stylistique"
+  contractCommitmentTypePlaceholder: "Type (ex. Rythme, Ton, Émotion)"
+  contractCommitmentContentPlaceholder: "Contenu de l’engagement"
+  contractCommitmentAdd: "Ajouter un engagement"
+  contractCommitmentRemove: "Supprimer l’engagement"
+  untitledBook: Œuvre actuelle
+  deepInquiryLeaderBtn: Combler les lacunes avec Closure
+  livingGapTreeBtn: "Aperçu des lacunes"
+  deepInquiryLeaderPrompt: Examine le plan, les fiches et l’univers de « {book} », puis guide-moi pas à pas pour combler les lacunes clés et boucles ouvertes de l’arbre des lacunes.
+  philosophy:
+    title: Philosophie narrative & ancre d'ouverture
+    subtitle: Fixez vos archétypes moteurs, la cadence d'ouverture, l'idée directrice, le climax cible et les lignes rouges émotionnelles pour aligner planification et rédaction.
+    expand: Déplier
+    collapse: Replier
+    clearSelection: Effacer
+    archetypesLabel: Archétypes directeurs (combinables)
+    archetypesCount: "{count}/{max} sel."
+    nonExclusiveHint: Ces 6 philosophies créatives ne sont pas exclusives (combinez-en jusqu'à 3) et se distinguent des étiquettes de genre ; outre la ligne de base du livre, chaque tome, épisode ou scène peut basculer localement de prisme.
+    operationalHintsLabel: Repères pratiques des philosophies actives
+    archetype_plot_drive: Moteur d'intrigue
+    archetype_plot_drive_desc: Entraîner l'intérêt par une chaîne causale logique mêlant asymétrie d'information, avantage tactique et gain par l'action.
+    archetype_plot_drive_ops: "Moteur d'intrigue : Honorer l'attente par l'écart d'information, l'échange d'atouts et le renversement de situation, sans mélodrame creux ni monologues forcés."
+    archetype_emotion_drive: Moteur émotionnel
+    archetype_emotion_drive_desc: Fixer d'abord la courbe émotionnelle de la retenue à la catharsis et les lignes rouges, puis déduire conflits et avantages.
+    archetype_emotion_drive_ops: "Moteur émotionnel : Accumuler la pression avant de relâcher et tenir les lignes rouges ; décor et écarts d'information servent les pics d'émotion."
+    archetype_target_climax: Climax cible
+    archetype_target_climax_desc: Verrouiller d'abord la grande scène culminante marquante, puis remonter par proximité l'instant d'avant, celui d'après et l'amorce.
+    archetype_target_climax_ops: "Climax cible : Rayonner cercle par cercle depuis les instants collés au climax ; doter décors, objets et personnages de fonctions multiples."
+    archetype_setting_collision: Choc de règles
+    archetype_setting_collision_desc: Plonger les personnages dans des règles extrêmes ou un milieu étranger pour faire naître le drame du choc entre pôles d'univers.
+    archetype_setting_collision_ops: "Choc de règles : Laisser les pôles s'entrechoquer au début sans forcer une cohérence hâtive ; élaguer le superflu au rasoir d'Ockham à la révision et ne traiter qu'une question par scène."
+    archetype_character_study: Parcours d'humanité
+    archetype_character_study_desc: Révéler l'évolution de l'état humain du protagoniste à travers son arc, ses choix sous contrainte et sa courbe de ressacs.
+    archetype_character_study_ops: "Parcours d'humanité : Privilégier 1 ou 3 inflexions par vague (éviter la symétrie à 2 temps ou la fatigue à 4+) ; en long format, imbriquer plusieurs vagues par tome ou intrigue secondaire."
+    archetype_theme_academy: Thème / Académie
+    archetype_theme_academy_desc: Fédérer les fils choraux autour d'une formule thématique minimaliste et nette, incarnée par une écriture ciselée et juste.
+    archetype_theme_academy_ops: "Thème / Académie : Garder le thème bref (un mot à une phrase) et en porter le poids par un drame solide et du goût, sans jamais prêcher ni réciter une formule."
+    archetype_immersion_exp: Immersion / Tranche de vie
+    archetype_immersion_exp_desc: Ancrer l'engagement dans la texture du monde, le détail du métier et la progression vécue.
+    archetype_idea_theme: Concept / Thèse
+    archetype_idea_theme_desc: Bâtir l'ampleur du récit autour d'une prémisse centrale, de règles singulières ou d'une expérience de pensée.
+    openingModeLabel: Stratégie de rythme initial
+    openingMode_newbie_contract: Accroche forte
+    openingMode_newbie_contract_desc: Poser conflit, atout et suspense dès les trois premiers chapitres pour fidéliser le lectorat.
+    openingMode_commercial_general: Équilibre feuilleton
+    openingMode_commercial_general_desc: Concilier ancrage dans l'univers et montée du conflit selon un rythme de parution régulier.
+    openingMode_literary_freeform: Libre / Montée lente
+    openingMode_literary_freeform_desc: S'affranchir des chutes forcées pour privilégier l'atmosphère, la voix et l'accumulation organique.
+    themePhraseLabel: Formule thématique centrale (concise)
+    themePhrasePlaceholder: "De 1 mot à 1 phrase nette (ex. : Dignité, Prix à payer, Rédemption décalée), distincte de la thèse causale ci-dessous…"
+    controllingIdeaLabel: Idée directrice du livre
+    controllingIdeaPlaceholder: La proposition causale en une phrase que tout le récit met à l'épreuve ou interroge…
+    targetClimaxAnchorLabel: Cible de climax
+    targetClimaxAnchorPlaceholder: La grande scène ultime, révélation d'identité ou confrontation fatidique vers laquelle tout converge…
+    emotionalRedlineLabel: Ligne rouge émotionnelle
+    emotionalRedlinePlaceholder: Limites de confiance envers le lecteur à ne jamais franchir (trahison gratuite, incohérence forcée…)…
+    expressionLightSourceLabel: Source lumineuse d'expression
+    volumeMixNotesLabel: Notes de dosage par tome
+    volumeMixNotesPlaceholder: "Comment l'accent évolue d'un tome à l'autre (ex. : Tome 1 sur l'accroche, Tome 2 sur l'immersion chorale)…"
+    seedTriageTitle: Étincelle orale brute & tri en 3 questions
+    seedTriageFilledBadge: "{count} renseigné(s)"
+    seedTriageHint: Notez d'abord votre élan brut en 3 à 5 phrases parlées sans fioritures, puis passez au crible des trois questions l'origine, le plaisir moteur et l'aisance d'écriture avant que les modèles ne figent l'idée.
+    rawColloquialSeedLabel: Brouillon d'étincelle orale
+    rawColloquialSeedPlaceholder: Écrivez en 3 à 5 phrases naturelles la première étincelle surgie en tête, sans moule de plan…
+    triageOriginLabel: D'où ça vient (origine immuable)
+    triageOriginPlaceholder: "Le point de départ intouchable : le changer transformerait l'œuvre en une autre histoire…"
+    triageEnjoysLabel: Ce qui me passionne (cœur d'attrait)
+    triageEnjoysPlaceholder: Les scènes, saveurs ou ressorts qui vous enthousiasment le plus dès la conception…
+    triageExcelsLabel: Ce que je maîtrise (aisance de plume)
+    triageExcelsPlaceholder: Le registre narratif ou type de scène qui coule le plus naturellement sous votre plume…
+    coreProseRubricsLabel: Critères clés d'auto-contrôle
+    proseScaleSummaryTitle: "Source lumineuse et critères clés de prose (liés aux Règles)"
+    proseScaleSummaryHint: "Modifiable uniquement dans le calibrage d'échelle de prose des Règles d'écriture ; affiché ici en lecture seule."
+    proseScaleOpenBtn: "Modifier dans Règles d'écriture"
+    proseScaleUnset: "Non encore configuré dans les Règles d'écriture"
+    proseScaleLegacyBadge: "Résumé hérité"
+    proseScaleGuardrailPrefix: "Garde-fou : {ruler}"
+outline:
+  characters: "Portraits des personnages"
+  charactersPlaceholder: "Décrivez l'histoire, le caractère et les motivations des rôles principaux..."
+  arcDesignNotes: "Notes d'arcs d'évolution"
+  arcDesignNotesPlaceholder: "Notes libres : point de départ, bascules et aboutissement des personnages..."
+  centralConflict: "Conflit central"
+  centralConflictPlaceholder: "Décrivez le conflit central du récit..."
+  endingDirection: "Direction finale"
+  endingDirectionPlaceholder: "Décrivez vers quoi tend le dénouement..."
+  pacingDesignNotes: "Notes de rythme"
+  pacingDesignNotesPlaceholder: "Notes libres : premières idées sur la tension et la cadence..."
+  turningPoints: "Pivots majeurs (Ancres)"
+  turningPointPlaceholder: "Nom de l'ancre, ex. : Duel au temple"
+  turningPointType: "Type"
+  turningPointTypeCore: "Pivot central (convergence globale)"
+  turningPointTypeSecondary: "Pivot secondaire (2-3 fils)"
+  turningPointTypeFork: "Bifurcation (branche IF)"
+  turningPointDescriptionPlaceholder: "Ajouter une précision (optionnel)..."
+  constraints: "Contraintes"
+  constraintPlaceholder: "Ajouter une contrainte..."
+  storyType: "Type d'histoire"
+  storyTypePlaceholder: "ex. : fantastique urbain, science-fiction, thriller..."
+  writingStyle: "Style d'écriture"
+  writingStylePlaceholder: "ex. : vif et spirituel, réalisme noir..."
+  mainGoal: "Objectif principal"
+  mainGoalPlaceholder: "L'objectif ultime du protagoniste..."
+  storyCore: "Cœur du récit"
+  phases: "Phases"
+  newPhase: "Nouvelle phase"
+  addPhase: "Ajouter une phase"
+  removePhase: "Supprimer la phase"
+  phaseTitle: "Titre de phase"
+  phaseGoal: "Objectif de phase"
+  phaseAntagonist: "Antagoniste / adversaire"
+  phaseClimax: "Climax de phase"
+  phaseHook: "Hameçon de phase"
+  estimatedChapters: "Chapitres estimés"
+  auxiliaryHint: "Notes rapides liées au plan : ni indexées ni transmises au rédacteur IA. Créez des fiches d'univers officielles pour les personnages et lieux afin de les injecter dans la base de connaissances."
+  aiPolish: "Peaufiner avec l'IA"
+  polishFieldMessage: "Veuillez peaufiner le champ « {field} » du plan : sa valeur actuelle est « {value} ». Proposez une formulation plus juste et percutante et enregistrez-la via outline_update."
+  actualScenes: "{count} scènes"
+  phaseEpisodes: "Épisodes de ce volume"
+  episodeCount: "{count} ép."
+  episodesEmpty: "Aucun plan d'épisode dans ce volume : demandez au planificateur de le détailler."
+  refineEpisodes: "Détailler les épisodes avec l'IA"
+  refineEpisodesMessage: "Veuillez charger le planificateur d'épisodes d'affiner les plans d'épisodes du volume « {phase} », en gardant intacts les événements déjà validés des épisodes existants."
+  editEpisode: "Éditer"
+  episodeFormClose: "Fermer"
+  episodePurpose: "But"
+  episodeSummary: "Résumé"
+  episodeCoreEvent: "Événement clé"
+  episodeHook: "Hameçon"
+  episodeTitle: "Titre"
+  addEpisode: "Ajouter un épisode"
+  newEpisodeTitle: "Nouvel épisode"
+  removeEpisode: "Supprimer cet épisode"
+  lockedAiHint: "Champ de plan verrouillé : les sorties de l'IA seraient ignorées. Déverrouillez-le d'abord dans la barre d'état."
+  episodesLockedHint: "Les plans d'épisodes sont verrouillés : édition, ajout/suppression et affinage IA sont désactivés. Déverrouillez d'abord."
+  tpAnchorChip: "⟶ {id}"
+  tpAnchorChipTitle: "Ancré sur la scène {id} — cliquer pour localiser sur la chronologie"
+  tpUnanchored: "Sans scène ancre"
+  tpGoTimeline: "Ancrer sur la chronologie"
+  tpGoTimelineTitle: "Aucune scène ancrée : marquez une scène avec ce type d'ancre sur la chronologie (clic droit sur une case → Marquer comme ancre)"
+  moveAbove: "Monter avant « {target} »"
+  moveBelow: "Descendre après « {target} »"
+  moveUpOne: "Monter d'un cran"
+  moveDownOne: "Descendre d'un cran"
+  moveAtTop: "Déjà en premier"
+  moveAtEnd: "Déjà en dernier"
+  moveItemAria: "Déplacer « {title} »"
+  addItemAria: "Ajouter"
+  emptyPhasesTitle: "Aucune phase planifiée"
+  emptyPhasesBody: "Les phases forment l'ossature par volume de votre plan : ajoutez la première, puis renseignez objectifs et épisodes."
+  episodeStatusPlanned: "Planifié"
+  episodeStatusDrafted: "Rédigé"
+  episodeStatusRevised: "Révisé"
+  episodeStatusLocked: "Verrouillé"
+  epContextAria: "Actions pour « {title} »"
+  epViewStructure: "Voir dans la structure"
+  epViewStructureUnavailable: "Aucune scène dans ce chapitre — rien à localiser"
+  epDiscuss: "Discuter dans l'établi"
+  discussEpisodeMessage: "Discutons du plan d'épisode du chapitre {index}, « {title} » : analysez son rôle dans la structure globale et proposez des améliorations."
+creative:
+  coverSaveFailed: "Échec d'enregistrement de la couverture"
+  tabs:
+    overview: "Vue globale"
+    creative_brief: "Brief"
+    world_setting: "Univers"
+    asset_cards: "Fiches"
+    relationship_graph: "Relations"
+    outline: "Plan"
+    episode_outlines: "Épisodes"
+    growth_curve: "Croissance"
+    pacing_curve: "Rythme"
+    emotion_curve: "Émotion"
+    promise_registry: "Promesses"
+    info_release_map: "Révélations"
+    scene_graph: "Scènes"
+    story_decisions: "Décisions"
+    chapter_candidate: "Jet de chapitre"
+    arc_registry: "Temps d'arc"
+    creative_preferences: "Méthode"
+  field:
+    version: "v{v}"
+    stale: "À régénérer"
+    locked: "Verrouillé"
+    unlocked: "Déverrouillé"
+    lock: "Verrouiller le champ"
+    unlock: "Déverrouiller le champ"
+    lastModified: "Dernière modif : {source}"
+    sourceUser: "Édition manuelle"
+    sourceAgent: "Appliqué par l'IA"
+    sourceImported: "Importé"
+    sourceSync: "Synchronisé"
+    syncFailed: "Échec d'enregistrement de « {field} » : {reason}"
+  patch:
+    nativeActionFailed: "Action requise sur la proposition : {reason}"
+    newValue: "Nouveau"
+    outlineDiff:
+      statsPhases: "+{count} vol."
+      statsTurningPoints: "+{count} pivots"
+      statsRewrites: "{count} réécritures"
+      statsEpisodesAdded: "+{count} ép."
+      statsEpisodesChanged: "{count} modifiés"
+      statsEpisodesRemoved: "-{count} ép."
+      addedTag: "Nouveau"
+      rewriteTag: "Réécrit"
+      removedTag: "Supprimé"
+novelChapter:
+  acceptFailed: "Échec d'acceptation"
+  unnamed: "(Sans titre {id})"
+  createFirstChapter: "Créer le premier chapitre"
+  createFirstFailed: "Échec de création du chapitre"
+editor:
+  startWriting: "Commencez à écrire..."
+  bold: "Gras"
+  italic: "Italique"
+  strikethrough: "Barré"
+  codeBlock: "Bloc de code"
+  quote: "Citation"
+  bulletList: "Liste à puces"
+  orderedList: "Liste numérotée"
+  heading: "Titre {level}"
+  cut: "Couper"
+  copy: "Copier"
+  paste: "Coller"
+  selectAll: "Tout sélectionner"
+  findReplace: "Rechercher et remplacer"
+  aiContinue: "Continuer (IA)"
+  aiContinueTooltip: "Poursuivre avec l'IA au curseur ou en fin de chapitre (sans sélection requise)"
+  nextBeatsBtn: Pistes suivantes
+  nextBeatsTooltip: Propose 3 à 5 pistes narratives pour le temps suivant selon le contexte
+  nextBeatsTitle: Cartes de piste suivante
+  nextBeatsLoading: Génération des pistes suivantes…
+  nextBeatsEmpty: Aucune piste disponible pour le moment. Utilisez Continuer par IA ou réessayez.
+  nextBeatsNeedProject: Ouvrez d'abord un projet de roman valide pour générer des pistes suivantes.
+  nextBeatsUnavailable: La génération de pistes suivantes est indisponible ici ; utilisez Continuer par IA.
+  nextBeatsBasePrompt: Proposez 3 à 5 directions narratives naturelles et tendues pour la suite immédiate selon le contexte, les personnages et les accroches ouvertes.
+  nextBeatsHookBadge: "Accroche : {hook}"
+  nextBeatsHookLinked: "Accroche narrative"
+  nextBeatsUnknownCharsWarn: "Nouveau figurant possible : {chars}"
+  nextBeatsPacingWarn: "Rythme : avancée rapide de l'intrigue"
+  nextBeatsContinueAction: Continuer ainsi
+  nextBeatsScenarioPivotAction: Comparer 3 scènes
+  nextBeatsContinueInstruction: "Poursuivez le récit en suivant fidèlement cette piste choisie — « {title} » : {summary} (Inflexion émotionnelle : {emotion})"
+  aiRewrite: "Réécrire (IA)"
+  aiExpand: "Développer (IA)"
+  aiPolish: "Peaufiner (IA)"
+  aiCustom: "Consigne libre"
+  aiCustomPlaceholder: "Décrivez la retouche souhaitée, ex. : resserrer le rythme…"
+  aiCustomApply: "Exécuter"
+  aiReview: "Relire (IA)"
+  addToAgent: "Ajouter au contexte Agent"
+  aiReviewPrompt: "Évaluez le passage suivant"
+  aiPreviewRewriteTitle: "Aperçu réécriture IA"
+  aiPreviewExpandTitle: "Aperçu développement IA"
+  aiPreviewPolishTitle: "Aperçu peaufinage IA"
+  aiPreviewContinueTitle: "Aperçu suite IA"
+  aiPreviewCustomTitle: "Aperçu retouche IA"
+  aiGenerating: "Génération de l'aperçu IA…"
+  aiAccept: "Accepter et appliquer"
+  aiReject: "Refuser"
+  aiCancel: "Annuler"
+  aiSendToChat: "Envoyer au chat"
+  aiErrorUnavailable: "Aucun modèle disponible configuré. Configurez un modèle ou passez par le chat."
+  aiErrorFailed: "Échec de génération IA : {reason}"
+  aiErrorEmpty: "Le modèle n'a renvoyé aucun texte ; le manuscrit reste inchangé."
+  aiAnchorDrift: "Le texte sélectionné a changé avant application ; aperçu annulé pour éviter un décalage."
+  unsaved: "Modifications non enregistrées"
+  closeTab: "Fermer {name}"
+  openFiles: "Fichiers ouverts"
+
+# ── deepCreative ──
+deepCreative:
+  entry:
+    label: "Création profonde"
+    waitingAuthorBadge: "{count} en attente"
+    activeCountBadge: "{count} en cours ou nécessitant attention"
+  cardStatus:
+    pending: "En attente"
+    running: "En cours"
+    retrying: "Nouvel essai"
+    completed: "Terminée"
+    interrupted: "Interrompue"
+    aborted: "Interrompue"
+    failed: "Échec"
+    error: "Erreur"
+    stopped: "Arrêtée"
+    cancelled: "Annulée"
+    quarantined: "En quarantaine"
+    superseded: "Remplacée"
+  view:
+    refresh: "Actualiser"
+    loading: "Chargement…"
+    noProject: "Ouvrez un projet pour lancer une création profonde."
+    loadFailed: "Échec du chargement des activités"
+  controls:
+    cancel: "Annuler"
+  author:
+    title: "Application des propositions"
+    producerNote: "Tour de production : le rapport publié pilote un tour de coordination rédigeant des corps candidats substantiellement distincts (artefacts hôtes immuables vérifiés par sha). Préparez-les en propositions puis chargez-les ci-dessous ; approbation et application sont de vraies décisions scellées côté hôte."
+    unavailable: "Le canal de recherche hôte n'est pas assemblé (porte native fermée) ; impossible de lire les propositions."
+    loadRejected: "Chargement de proposition refusé : {reason}"
+    load: "Charger"
+    loading: "Chargement…"
+    versionNote: "Proposition {id} · version v{version} · {kind} · manifeste {hash}…"
+    staleNote: "Sources modifiées par rapport à cette proposition : {findings} — nouvelle proposition et nouvelle approbation requises avant d'appliquer (refus loyal à l'application)."
+    selectHint: "Cochez les cibles à appliquer (exécutées sur la base exacte figée ; changer de version ou de sélection exige une nouvelle approbation)."
+    reject: "Refuser"
+    approveSelected: "Approuver la sélection ({count})"
+    apply: "Appliquer à l'œuvre"
+    staleApprovalNote: "Une approbation existe pour une ancienne version : elle n'est pas transférée ; approuvez de nouveau la version actuelle."
+    decideRejected: "Décision refusée : {reason}"
+    decisionVersion: "v{version}"
+    decision:
+      approved: "approuvée"
+      rejected: "refusée"
+    decisionsTitle: "Historique des décisions"
+    receiptsTitle: "Accusés d'application"
+    noReceipts: "Aucun accusé d'application (approuvez, puis cliquez sur « Appliquer à l'œuvre »)."
+    outcome:
+      applied: "appliquée"
+      "rejected-conflict": "refus pour conflit"
+      waiting: "attente de rapprochement"
+    applyResultTitle: "Dernier résultat d'application"
+    applyAgg:
+      applied: "Toutes les cibles ont été appliquées (accusés détaillés ci-dessous)."
+      partially_applied: "Application partielle : les cibles réussies sont actées ; seules les cibles en suspens nécessitent une nouvelle proposition/approbation."
+      waiting: "Occurrence(s) en suspens : {reason}"
+      rejected: "Refus global : {reason}"
+    replayedNote: "(rejeu idempotent du résultat validé — zéro nouvel effet)"
+    waitingNote: "Les occurrences en suspens restent en attente de rapprochement : pas de ré-exécution d'ajout/insertion/fusion, pas d'effacement d'assertion inconnue."
+    repairIndex: "Reconstruire l'index seul"
+    repairDone: "Index dérivé reconstruit pour {targetId} (distinct de l'écriture sur disque)."
+    repairRejected: "Réparation d'index refusée : {reason}"
+    targetKind:
+      "creative-field": "champ créatif"
+      "asset-cards": "fiches d'actifs"
+      "setting-md": "MD d'univers"
+      "chapter-candidate": "candidat de chapitre"
+      "story-decision": "décision narrative"
+      "overview": "vue globale"
+    baseline:
+      field: "base v{version} · {hash}{locked}"
+      locked: " · verrouillé"
+      absent: "base : fichier absent (création)"
+      fileHash: "base {hash}…"
+      yamlMeta: "méta YAML v{version}"
+      mdAbsent: "MD absent (création)"
+    outputVersion: "sortie v{version}"
+    toggleDetail: "Afficher/masquer le détail de l'opération"
+    chapterContent: "Contenu du chapitre"
+    storyDecisions: "Décisions narratives ajoutées"
+    existingProposals: "Propositions existantes pour cette activité"
+    noProposals: "Aucune proposition pour cette activité : produisez un tour depuis le rapport publié."
+    overviewLabel: "Vue globale du projet"
+    overviewSubset: "Sous-ensemble déclaré de la vue globale (six clés exactes)"
+  v2:
+    modeInquiry: "Exploration profonde"
+    modeRead: "Lecture profonde"
+    modeLegacyArchive: "Archives d'activités"
+    tabsStrip:
+      ariaLabel: "Sessions de création approfondie ouvertes"
+      closeTabAria: "Fermer l'onglet « {title} »"
+      newTabBtn: "Nouveau"
+      shadowSlots: "Branches {used}/{max}"
+      shadowSlotsTooltip: "Emplacements de branches fantômes actifs : {used}/{max}. Une fois plein, fusionnez ou abandonnez les branches terminées, ou passez en mode recherche lecture seule."
+    lampAwaitingAuthor: "Décision requise"
+    lampRunning: "Experts en collaboration"
+    lampRunningPartialError: "En cours · {failed}/{total} en erreur"
+    lampRetrying: "Nouvel essai auto ({count})"
+    lampRetryingWithAttempt: "Nouvel essai auto ({attempt}/{max} · {seconds}s)"
+    lampRetryingImmediate: "Nouvel essai auto ({attempt}/{max} · en cours)"
+    lampInterrupted: "Connexion interrompue / sans réponse"
+    lampUnread: "Nouveaux constats non lus"
+    lampSettled: "Finalisé"
+    lampPaused: "En pause"
+    lampStopped: "Arrêté"
+    lampError: "Erreur d'exécution"
+    partialErrorBanner: "{failed}/{total} flux d'experts ont rencontré une erreur : {reason}"
+    jumpToErrorCardBtn: "Voir l'expert en erreur"
+    leaseUnhealthyBanner: "La connexion d'exploration a été interrompue ou ne répond plus. Cliquez sur Reprendre pour récupérer les experts inachevés."
+    awaitingBanner:
+      disposeBody: "Enquête en pause à l'étape ⑤ : {count} point(s) clé(s) attendent votre arbitrage avant de générer les pistes et le rapport final."
+      disposeAction: "Arbitrer"
+      disposeLocateAction: "Voir en attente"
+      divergenceBody: "Enquête en pause à l'étape ⑥ : {count} piste(s) prête(s). Choisissez une direction pour produire le rapport final."
+      divergenceAction: "Choisir la piste"
+      planBody: "Le plan d'enquête est prêt. Validez-le pour lancer les experts en parallèle."
+      planAction: "Valider le plan"
+      planApprovingAction: "Validation du plan…"
+      genericBody: "Enquête en pause : {count} point(s) requièrent votre validation pour continuer."
+    newInquiryBtn: "Nouvelle exploration"
+    runListTitle: "Sessions d'exploration"
+    backToLauncher: "Retour aux scénarios"
+    backToRunList: "Retour aux sessions"
+    refreshBtn: "Actualiser"
+    runActions:
+      open: "Ouvrir l'exploration"
+      archive: "Archiver"
+      unarchive: "Restaurer de l'archive"
+      delete: "Supprimer"
+      deleteConfirmTitle: "Supprimer la session d'exploration"
+      deleteConfirmMessage: "Supprimer l’exploration « {title} » ? Ses documents de travail et journaux seront nettoyés (les fichiers d’artefacts seront déplacés vers la corbeille du système). Le contenu déjà adopté dans les paramètres de l’œuvre reste intact."
+      deleteConfirmBtn: "Supprimer définitivement"
+      deleting: "Suppression…"
+    archive:
+      runsSectionTitle: "Explorations archivées ({count})"
+      emptyTitle: "Aucune exploration archivée"
+      emptyDescription: "Archivez les explorations terminées ou inactives depuis la liste Exploration profonde pour les consulter ou les restaurer ici."
+    tabs:
+      dag: "Graphe d'exploration"
+      sisters: "Flux des expertes"
+      contradictions: "Arbitrage des conflits"
+      divergence: "Choix de voie"
+      report: "Rapport double style et application"
+      pendingRulingBadge: "À arbitrer {count}"
+      pendingRouteBadge: "Piste requise"
+    scenarios:
+      sectionTitle: "Choisissez un scénario pour réunir votre brigade d'experts"
+      sectionSubtitle: "Sélectionnez un scénario adapté pour préconfigurer experts, questions guides et garde-fous de bail dynamique"
+      worldbuildingTitle: "Bâtir / étendre le worldbuilding"
+      worldbuildingDesc: "Déduire coûts des règles, enjeux des factions et textures du quotidien à partir d'un germe d'univers"
+      psychologyTitle: "Psychologie et sous-texte des personnages"
+      psychologyDesc: "Analyse à double niveau des mécanismes de défense et non-dits sans fausse alerte d'OOC"
+      nicheLoreTitle: "Recherche pointue d'IP ou de lore spécialisé"
+      nicheLoreDesc: "Collecte sans clé sur plusieurs wikis pour ACGN, histoire ou hard SF avec archivage vérifié"
+      nicheLoreKeylessChip: "Archivage multi-wiki sans clé + classement auto dans matériaux activés"
+      plotForkTitle: "Bifurcations d'intrigue et effet papillon"
+      plotForkDesc: "Comparer tension dramatique, coût des jalons et réactions en chaîne entre plusieurs branches"
+      branchALabel: "Hypothèse Branche A"
+      branchAPlaceholder: "ex. : Lin Xue dévoile l'imposture sur-le-champ, déclenchant la scission de la secte…"
+      branchBLabel: "Hypothèse Branche B"
+      branchBPlaceholder: "ex. : Lin Xue rassemble des preuves en secret pour renverser le tournoi…"
+      deepReadTitle: "Lecture analytique et étude de style"
+      deepReadDesc: "Lecture approfondie en 8 étapes ancrée à la page d'œuvres de référence et bibles d'univers"
+      deepReadPickerHint: "Sélectionnez des documents du projet pour entrer dans l'atelier de lecture en 8 gestes"
+      mineruReadyBadge: "Index de pages prêt"
+      continuityTitle: "Audit de continuité et anti-trous de scénario"
+      continuityDesc: "Détecte les vraies incohérences par chapitre et point de vue tout en préservant la tension dramatique"
+      worldSandboxTitle: "Wargame multi-factions en bac à sable"
+      worldSandboxDesc: "3 à 5 acteurs agissent sur plusieurs tours sous stricte isolation cognitive pour générer des plans sous-jacents adoptables"
+      continuityWholeBook: "Audit livre entier"
+      continuityScoped: "Jusqu'au chapitre · garde anti-spoiler POV"
+      asOfEpisodeLabel: "Jusqu'à l'ID d'épisode"
+      asOfEpisodePlaceholder: "ex. : ep-12"
+      povCharacterLabel: "Personnage POV"
+      povCharacterPlaceholder: "ex. : Lin Xue (vérifie uniquement ce que sait ce personnage)"
+      charALabel: "Personnage principal A"
+      charAPlaceholder: "Sélectionnez ou saisissez le personnage A…"
+      charBLabel: "Personnage opposé B"
+      charBPlaceholder: "Sélectionnez ou saisissez le personnage B…"
+      radarRulesAndCost: "Lois clés et coûts"
+      radarFactionsAndStakes: "Factions et enjeux"
+      radarDailyTexture: "Géographie et vie courante"
+      radarHistoryAndTaboos: "Histoire et tabous"
+      radarNarrativeHooks: "Densité d'accroches"
+    launcher:
+      titleLabel: "Titre de l'exploration (optionnel)"
+      titlePlaceholder: "Synthétisé automatiquement depuis votre question si laissé vide…"
+      questionLabel: "Problème créatif à résoudre"
+      questionPlaceholder: "Décrivez en langage naturel les règles, la psychologie ou la bifurcation à explorer…"
+      materialsLabel: "Chapitres ou matériaux de référence liés"
+      materialsScopeProject: "Matériaux du projet"
+      materialsScopeGlobal: "Bibliothèque globale"
+      materialsEmptyHint: "Aucun document dans materials/ (vous pouvez quand même explorer à partir du plan et des fiches)"
+      scaleLabel: "Ampleur de l'exploration"
+      scaleLightDesc: "Profondeur 1 · 2 experts parallèles · bail dynamique sans blocage dur"
+      scaleStandardDesc: "Profondeur 2 · 3 experts parallèles + revue indépendante · bail dynamique"
+      scaleDeepDesc: "Profondeur 3 · 4 experts parallèles + double vérification · validation auteur du plan"
+      advancedTitle: "Orchestration avancée et garde-fous de bail"
+      depthLabel: "Profondeur du graphe (1–3)"
+      sisterParallelLabel: "Plafond d'experts parallèles (1–6)"
+      planApprovalLabel: "Faire une pause pour mon accord après planification avant d'envoyer les fiches"
+      unlimitedLeaseLabel: "Bail dynamique à la demande (aucun plafond dur, évite les blocages à 240k)"
+      unlimitedLeaseHint: "Décompte les requêtes réellement achevées sans échec anticipé sur réservation statique"
+      softCeilingTokensLabel: "Seuil souple de garde-fou (jetons)"
+      roleModelsTitle: "Modèles par rôle et alliés CLI externes (vide = routage global)"
+      roleCoordinator: "Coordinateur principal"
+      roleResearch: "Expert recherche"
+      roleSynthesis: "Expert synthèse"
+      roleReview: "Relecteur indépendant"
+      allyCliLabel: "Protocole d'allié CLI externe"
+      allyCliNone: "Aucun allié CLI externe"
+      startBtn: "Lancer l'exploration"
+      startingBtn: "Constitution de l'équipe…"
+      needQuestionError: "Saisissez d'abord la question centrale à explorer."
+    scaleLight: "Éclairage rapide"
+    scaleStandard: "Exploration standard (Recommandée)"
+    scaleDeep: "Audit long cours"
+    leaseBarUsage: "{tokens} jetons réglés · Boucle {round} · {sisters} expertes actives"
+    leaseHotTuneBtn: "Ajuster le bail / Passer en illimité"
+    leaseHealthy: "Progression fluide"
+    leaseDeepReading: "Lecture analytique approfondie en cours"
+    leaseNearCeiling: "Proche du plafond souple"
+    leasePopoverTitle: "Ajustement à chaud du bail (préserve tout travail en cours)"
+    leaseAdd200k: "+200K plafond souple"
+    leaseSwitchUnlimited: "Passer en illimité jusqu'à clôture"
+    leaseSettleAfterRound: "Pause sûre après ce tour (brouillon partiel)"
+    leaseCurrentUnlimited: "Actuel : bail dynamique illimité"
+    leaseCurrentSoftCap: "Plafond souple actuel : {tokens} jetons"
+    controls:
+      pause: "Pause"
+      resume: "Reprendre"
+      stop: "Arrêter et clôturer"
+      retryNode: "Relancer ce nœud"
+    viewDag: "Graphe topologique"
+    viewList: "Liste structurée"
+    dag:
+      phasePlan: "① Plan"
+      phaseCards: "② Analyse parallèle"
+      phaseConclusion: "③ Vérification de synthèse"
+      phaseRedTeam: "④ Revue indépendante"
+      phaseDispose: "⑤ Traitement des écarts"
+      phaseDivergence: "⑥ Choix de voie"
+      phaseDecision: "⑥ Décision de l'auteur"
+      phaseReport: "⑦ Rapport final"
+      edgeDependsOn: "Dépend de"
+      edgeFork: "Bifurcation"
+      edgeJoin: "Convergence"
+      edgeRefutes: "Suivi de revue"
+      coverageVerified: "✓ Étayé par {count} fiche(s) vérifiée(s)"
+      coverageSupplementing: "↻ Complément en cours ({count})"
+      coverageGap: "⚠ Lacune de preuve à combler"
+      emptyNodes: "Construction du graphe d'exploration…"
+      nodeDepthBadge: "L{depth}"
+      nodeBlockedBadge: "À arbitrer · Ouvrir"
+      nodeClickJumpHint: "Cliquer pour ouvrir : {target}"
+      nodeErrorBadge: "Erreur · {reason}"
+      nodePartialErrorBadge: "{failed} en erreur · {reason}"
+      nodeTitleJoinMerge: "Synthèse des experts"
+      nodeTitleCoverageAudit: "Contrôle de couverture"
+      nodeQuestionCoverageAudit: "Vérifier que chaque sous-question repose sur des preuves d'experts complètes et fiables"
+    splitSingle: "Vue focalisée"
+    splitTwoUp: "Comparaison 2 experts"
+    sisters:
+      emptyCards: "Aucune fiche d'expert encore lancée sur ce nœud."
+      nodeNoCardsFallback: "Aucune fiche dédiée sur ce nœud ; affichage de tous les résultats experts."
+      selectSecondCard: "Comparer une fiche"
+      sealBadge: "Scellé · {sha}"
+      sealTooltip: "SHA-256 : {sha} · Chemin : {path}"
+      locateInTree: "Localiser le fichier"
+      toolTraceTitle: "Trace de recherche et vérification"
+      readonlyBanner: "Instantané finalisé protégé (lecture seule)"
+      steerLabel: "Intervention en direct"
+      steerPlaceholder: "Transmettez un secret d'univers ou réorientez cet expert (appliqué automatiquement à l'étape suivante)…"
+      steerSend: "Envoyer l'orientation"
+      steerDisabledStopped: "Cet expert s'est arrêté et n'accepte plus d'intervention en cours de route."
+      intentFollowUp: "+ Approfondir"
+      intentHiddenLore: "+ Ajouter un secret d'univers"
+      intentCourseCorrect: "↺ Réorienter l'analyse"
+      intentUpdatePremise: "Mettre à jour la prémisse globale"
+      receiptQueued: "En file (appliqué à l'étape suivante)"
+      receiptInjected: "Expert lu dans le contexte"
+      receiptAcknowledged: "✓ Pris en compte dans le dernier raisonnement"
+      receiptUndeliveredStopped: "Expert arrêté · non remis"
+      consultPlaceholder: "Interroger en lecture seule à partir du cache de lecture de cette experte…"
+      consultSend: "Consulter"
+      consultSending: "Consultation…"
+      consultPromotedBadge: "Promu en bifurcation #{nodeId}"
+    toolTrace:
+      novelContext: "Contexte du récit"
+      novelContextWithCount: "Contexte du récit · {count}"
+      searchCraft: "Guide d'artisanat"
+      searchCraftWithCount: "Guide d'artisanat · {count}"
+      webSearch: "Recherche web"
+      webSearchWithCount: "Recherche web · {count}"
+      wikiSearch: "Consultation wiki"
+      wikiSearchWithCount: "Consultation wiki · {count}"
+      worldState: "Canon du monde"
+      worldStateWithCount: "Canon du monde · {count}"
+      recallStory: "Rappel du récit"
+      recallStoryWithCount: "Rappel du récit · {count}"
+      readChapters: "Lecture de chapitres"
+      readChaptersWithCount: "Lecture de chapitres · {count}"
+      inspectPlot: "Contrôle d'intrigue"
+      inspectPlotWithCount: "Contrôle d'intrigue · {count}"
+      inspectAtlas: "Contrôle d'atlas"
+      inspectAtlasWithCount: "Contrôle d'atlas · {count}"
+      materials: "Consultation de matériaux"
+      materialsWithCount: "Consultation de matériaux · {count}"
+      docFind: "Recherche locale"
+      docFindWithCount: "Recherche locale · {count}"
+      visualCheck: "Vérification visuelle"
+      visualCheckWithCount: "Vérification visuelle · {count}"
+      cardSchema: "Lecture des fiches"
+      cardSchemaWithCount: "Lecture des fiches · {count}"
+      worldTables: "Tables de l'univers"
+      worldTablesWithCount: "Tables de l'univers · {count}"
+      webWikiDeepResearch: "Recherche web et wiki"
+      webWikiDeepResearchWithCount: "Recherche web et wiki · {hits}"
+      webWikiDeepResearchWithDeepRead: "Recherche web et wiki · {hits} ({deepRead} lus)"
+      requestHelp: "Aide collaborative"
+      requestHelpWithCount: "Aide collaborative · {count}"
+      genericWithCount: "{label} · {count}"
+    consultTitle: "Poursuivre l'échange en lecture seule (branche R40 immuable — fiche d'origine intacte)"
+    consultPromoteFork: "Promouvoir en nœud de bifurcation (Fork)"
+    contradiction:
+      sectionTitle: "Tri en 4 catégories des contradictions (Équipe rouge)"
+      emptyHint: "Aucune contradiction nécessitant un arbitrage n'a été relevée ce tour-ci."
+      filterAll: "Tout ({count})"
+      claimALabel: "Canon / Passage antérieur A"
+      claimBLabel: "Nouveau constat / Passage B"
+      rulingRecorded: "Arbitré : {disposition}"
+      rulingNotePlaceholder: "Note d'arbitrage (optionnelle)…"
+      factError: "Erreur factuelle de continuité · À corriger"
+      dramaticTension: "Tension dramatique structurelle · À protéger"
+      subjectiveCognition: "Croyance subjective / Sous-texte trompeur"
+      poeticAmbiguity: "Zone d'ombre poétique / Mystère ouvert"
+      actionRevise: "Corriger selon la nouvelle piste"
+      actionReviseDesc: "Traiter comme incohérence, aligner le rapport final et produire une proposition de révision"
+      actionSupplement: "Envoyer un expert revérifier"
+      actionSupplementDesc: "Lancer une vérification ciblée (notée au rapport si la limite de tours est atteinte)"
+      actionProtectTension: "Garder le conflit en tension"
+      actionProtectTensionDesc: "Inscrire à la liste de tension protégée pour qu'aucun chapitre ni rapport ne l'aplatisse"
+      actionPartitionPov: "Noter comme méprise / sous-texte"
+      actionPartitionPovDesc: "Conserver le canon objectif tout en séparant croyance du personnage et vérité cachée"
+      actionKeepBlank: "Laisser en suspens"
+      actionKeepBlankDesc: "Garder volontairement ouvert pour les indices futurs et lectures multiples"
+      actionEscalate: "Différer et poursuivre"
+      actionEscalateDesc: "Débloquer la suite et reporter la décision finale à la révision du volume"
+      blockingGroupTitle: "À arbitrer par vous ({count})"
+      blockingGroupGuide: "L'enquête est en pause sur {count} arbitrage(s) clé(s). Choisissez chaque traitement puis confirmez pour reprendre."
+      blockingBadge: "Bloquant · À arbitrer"
+      autoGroupHeader: "Traités par défaut ({count}) · Ignorable ou déplier pour modifier"
+      autoProposedBadge: "Défaut IA : {disposition}"
+      stagedOverrideBadge: "Modifié : {disposition}"
+      expandOrOverrideBtn: "Détails / Modifier"
+      collapseDetailBtn: "Réduire"
+      cancelOverrideBtn: "Réinitialiser"
+      ruledGroupHeader: "Déjà arbitrés ({count})"
+      editRulingBtn: "Modifier"
+      commonChoiceTag: "Choix courant"
+      aiProposedTag: "Défaut IA"
+      secondaryActionsLabel: "Autres options"
+      confirmBarProgress: "{resolved}/{total} point(s) bloquant(s) choisi(s)"
+      confirmBarProgressWithOverrides: "{resolved}/{total} choisi(s) · {overrides} ajustement(s)"
+      confirmBarStagedOverrides: "{count} modification(s) en attente"
+      confirmAndContinueBtn: "Confirmer et poursuivre"
+      confirmingAndContinuingBtn: "Envoi et reprise…"
+      saveAndRefreshReportBtn: "Enregistrer et actualiser"
+      saveRulingChangesBtn: "Enregistrer les décisions"
+      savingRulingsBtn: "Enregistrement…"
+      submitFailedError: "Échec de l'envoi des décisions : {reason}"
+      domainPublicCanon: "Canon objectif public"
+      domainCharacterBelief: "Croyance du personnage"
+      domainUnspokenSubtext: "Sous-texte non dit"
+      domainAuthorHiddenTruth: "Vérité cachée de l'auteur"
+    divergence:
+      sectionTitle: "Arbitrage des bifurcations d'intrigue et d'univers"
+      emptyTitle: "Aucune piste à choisir"
+      emptyHint: "La piste actuelle est nette : aucune bifurcation à trancher."
+      blockedByContradictionsTitle: "Arbitrez d'abord les contradictions"
+      blockedByContradictionsDesc: "Terminez les {count} arbitrage(s) de l'étape ⑤ pour générer automatiquement les pistes."
+      goToContradictionsBtn: "Aller aux contradictions"
+      runningEmptyTitle: "Pistes non encore générées"
+      runningEmptyDesc: "L'enquête est en cours. Les pistes apparaîtront après l'analyse et la vérification."
+      recommendedBadge: "Recommandée"
+      affectedChapters: "Portée estimée : {hint}"
+      notePlaceholder: "Ajoutez vos consignes de synthèse ou notes (optionnel)…"
+      submitDecisionBtn: "Valider les voies choisies ({count})"
+      submittingDecisionBtn: "Enregistrement…"
+    report:
+      styleStoryBible: "Bible du récit (prête à écrire)"
+      styleAuditDossier: "Dossier d'audit (registre de preuves)"
+      emptyReport: "Le rapport double style sera généré une fois la double vérification terminée."
+      sourcesTableTitle: "Registre anti-hallucination SOURCES.md (PageIndex mécanique)"
+      stageApplyBtn: "Extraire les candidats et préparer l'application"
+      stagingApplyBtn: "Extraction des modifications candidates…"
+      stagedSuccessToast: "{count} candidat(s) de modification extraits — vérifiez les diffs ci-dessous avant signature."
+      casSafeHint: "Double sécurité CAS : compare la base des fichiers avant écriture et n'écrase jamais vos éditions manuelles en silence."
+      verifyOnPage: "✓ Vérifié sur page (phys. p.{phys} / impr. p.{printed})"
+      verifyElsewhere: "↪ Trouvé ailleurs · Corrigé vers phys. p.{phys}"
+      verifyNotFound: "✗ Citation absente du texte source (hallucination probable)"
+      verifyNoDoc: "○ Source locale en attente d'import"
+      openSourcePage: "Ouvrir la page en Lecture profonde"
+      dualPageMeta: "PDF phys. p.{phys} · Impr. p.{printed}"
+      notFoundWarning: "Texte intégral scanné sans retrouver cette citation : ne pas l'adopter sans vérification manuelle."
+      noDocHint: "Citation issue d'un résumé externe ou d'un ouvrage non encore importé dans materials/."
+      applicationBridgeTitle: "Pont d'application CAS Diff sur 6 cibles"
+      stageOutcomeSuccess: "{applied} appliqué(s) directement et {staged} candidat(s) préparé(s) pour revue."
+      stageOutcomePartial: "Exécution avec {errorCount} erreur(s) ({applied} appliqué(s), {staged} préparé(s)). Vérifiez ci-dessous."
+      stageOutcomeFailed: "Échec de l'extraction ou de l'application. Consultez les erreurs réelles ci-dessous."
+      stageAppliedHeading: "Cibles appliquées ({count})"
+      stageStagedHeading: "Candidats préparés ({count})"
+      stageErrorsHeading: "Erreurs et blocages ({count})"
+      stageEmptyOutcome: "Aucune cible ni candidat applicable retourné (0 écriture)."
+      stageUnknownFailure: "Aucun accusé d'exécution valide reçu du backend."
+      approvedAppliedBadge: "Approuvé et écrit · Rapport d'exécution"
+      landingReportToggleShow: "Afficher le rapport d'exécution"
+      landingReportToggleHide: "Masquer le rapport d'exécution"
+      landingReportSnapshotLabel: "ID d'instantané"
+      landingReportAppliedAtLabel: "Horodatage d'écriture"
+      landingReportLockPolicyLabel: "Politique de verrou"
+      landingReportFilePathLabel: "Chemin de fiche archivé"
+      landingReportDecisionIdLabel: "ID de décision narrative"
+      landingReportDomainsHeading: "Domaines autoritatifs appliqués ({count})"
+      landingReportDiffHeading: "Résumé des changements"
+      landingReportSkippedHeading: "Éléments verrouillés ignorés ({count})"
+      landingReportErrorsHeading: "Erreurs d'exécution ({count})"
+    trackScopeLabel: "Piste d’exécution"
+    trackScopePublic: "Piste trame publique"
+    trackScopeAdult: "Piste bonus déverrouillé"
+    readActions:
+      overview: "Vue globale"
+      reconstruct: "Reconstruire"
+      presuppose: "Présupposés"
+      transform: "Transposer"
+      compare: "Comparer"
+      translate: "Traduire les termes"
+      reread: "Relecture lente"
+      generate: "Distiller en fiches"
+      promoteToInquiry: "Transférer en exploration profonde"
+    readWorkspace:
+      sessionListTitle: "Sessions de lecture"
+      newSessionTitle: "Nouvelle lecture profonde"
+      selectDocsLabel: "Choisir les documents à étudier"
+      noMaterialsHint: "Aucun fichier dans materials/ ; vous pouvez aussi saisir directement un ID de document."
+      focusPromptPlaceholder: "Axe d'étude optionnel : technique narrative, rythme ou question d'univers…"
+      startReadingBtn: "Démarrer la lecture double volet"
+      startingReadingBtn: "Chargement du texte source et de l'index…"
+      deleteSessionTitle: "Supprimer la session de lecture approfondie"
+      deleteSessionMessage: "Supprimer la session de lecture « {title} » et ses notes générées ? Elles seront déplacées dans la corbeille sans toucher aux documents sources."
+      deleteSessionAria: "Supprimer la session de lecture « {title} »"
+      tabSource: "Page source"
+      tabNotes: "Notes de lecture"
+      outlinePlaceholder: "Aller au chapitre…"
+      physicalPageLabel: "Phys. p.{page}"
+      printedPageLabel: "Impr. p.{page}"
+      jumpBtn: "Aller"
+      compareDocPlaceholder: "Deuxième document à comparer (optionnel)…"
+      emptyPageText: "Sélectionnez une session ou sautez à une page pour lire le passage source."
+      emptyTurnsHint: "Cliquez sur l'un des 8 gestes de lecture ci-dessus pour générer des notes ancrées à la page."
+      runningActionHint: "Lecture et vérification des citations par page…"
+      promotedBadge: "Transféré en exploration #{runId}"
+    spatial:
+      header: "🗺️ Joindre carte tactique et axes d'étranglement"
+      attachToggle: "Inclure topologie et points d'étranglement de l'Atlas dans cette exploration"
+      handoffBanner: "Contexte d'itinéraire chargé depuis l'Atlas du monde ; ajustez-le avant de lancer."
+      mapLabel: "Carte / région ciblée"
+      mapAll: "Toutes les cartes"
+      fromLabel: "Point de départ (optionnel)"
+      toLabel: "Destination (optionnel)"
+      locationNone: "Indifférent"
+      templatesLabel: "Modèles tactiques spatiaux"
+      templateSiege: "⚔️ Siège et encerclement"
+      templateChase: "🏃 Fuite et poursuite"
+      templateLockedRoom: "🔍 Vérification de huis clos"
+      selectedNodesSummary: "Lieux choisis : {names}"
+      contextBlockTitle: "[Carte tactique et axes d'étranglement joints]"
+      contextTemplateLine: "Modèle : {template}"
+      contextMapLine: "Zone ciblée : {mapName}"
+      contextRouteLine: "Trajet : {from} → {to}"
+      contextNodesLine: "Points clés : {names}"
+      reportRouteLabel: "Trajet cartographique cité : {route}"
+      reportPreviewBtn: "🗺️ Prévisualiser sur l'Atlas"
+      reportIncomingHandoff: "Nouvelle demande d'itinéraire reçue de l'Atlas : revenez aux scénarios pour l'appliquer."
+      reportReturnToLauncher: "Retour au lanceur"
+    sandbox:
+      sectionTitle: "⚔️ Acteurs actifs et contraintes dures"
+      actorPickerLabel: "Choisir 3–5 acteurs S/A ({count}/5 sélectionnés)"
+      quickPickBtn: "Sélection rapide S/A"
+      includeBTierToggle: "Autoriser les seconds rôles B"
+      noActorsHint: "Aucun acteur S/A trouvé : promouvez des personnages clés dans Codex ou activez les rôles B ci-dessus."
+      needMoreActorsHint: "Sélectionnez de 3 à 5 acteurs pour créer de véritables jeux de pouvoir et angles morts."
+      needThreeActorsError: "Choisissez 3 à 5 acteurs pour lancer le wargame multi-factions."
+      constraintsLabel: "Contraintes dures d'univers"
+      cognitiveIsolationToggle: "Imposer le cloisonnement cognitif strict (chacun agit selon son seul savoir)"
+      atlasTopologyToggle: "Joindre relief, distances et goulets de l'Atlas du monde"
+      customTablesToggle: "Joindre tables système et lois chiffrées de l'univers"
+      customTablesPickerLabel: "Tables système à appliquer (vide = toutes)"
+      customTablesEmptyHint: "Aucune table système personnalisée configurée."
+      roundsLabel: "Nombre de tours (2–4)"
+      roundOption: "{rounds} tours"
+      roundOptionDefault: "{rounds} tours (recommandé)"
+      questionPlaceholder: "ex. : Après que le protagoniste fait éclater la vente noire, comment réagiront l'ancien de secte, le maître du marché et l'espion rival sur trois semaines ?"
+      startBtn: "Lancer le wargame multi-factions"
+      reportTitle: "⚔️ Pistes de percée du wargame multi-factions"
+      reportSubtitle: "Issues de délibérations isolées multi-acteurs. L'adoption inscrit directement le résultat dans vos courants sous-jacents de la phase suivante sans toucher aux chapitres écrits."
+      recommendedBadge: "Recommandée"
+      branchProsLabel: "Gains narratifs et levier"
+      branchConsLabel: "Coût sous-jacent et effets en chaîne"
+      branchScopeHint: "Portée prévue : {scope}"
+      branchStats: "{actors} coups d'acteurs · {factions} horloges de factions · {ripples} ondes différées"
+      adoptBtn: "Adopter comme plan de courants suivants"
+      adoptingBtn: "Inscription au plan sous-jacent…"
+      adoptedBadge: "Adopté en plan sous-jacent suivant (0 modif manuscrit)"
+      adoptedToast: "« {title} » adopté dans le plan sous-jacent suivant (0 modification de texte)."
+      adoptFailedToast: "Échec d'adoption du plan sous-jacent : {reason}"
+      openUndercurrentBtn: "Voir dans l'horloge des courants"

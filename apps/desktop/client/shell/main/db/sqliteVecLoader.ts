@@ -19,9 +19,9 @@ let vecAvailable = false;
  * Why a loadable extension, not a native addon: sqlite-vec ships as a SQLite
  * loadable extension (.dll/.dylib/.so) whose ABI contract is SQLite's, not
  * Node/Electron's. better-sqlite3 statically bundles a compatible SQLite, so
- * this adds ZERO electron-rebuild burden (it never enters pnpm
- * `onlyBuiltDependencies` / `rebuild:native`) and is loaded at runtime via
- * `db.loadExtension()`.
+ * this adds ZERO rebuild burden (better-sqlite3 13 ships N-API prebuilds with
+ * no install script; sqlite-vec never enters any build pipeline) and is
+ * loaded at runtime via `db.loadExtension()`.
  *
  * Path resolution (the Electron packaging crux — research
  * `vector-engine-selection-2026-07-23.md` §1 + design §5):
@@ -47,7 +47,7 @@ let vecAvailable = false;
 export function loadSqliteVec(db: Database.Database): boolean {
   if (vecAvailable) return true;
 
-  const candidate = resolveExtensionPath();
+  const candidate = resolveSqliteVecExtensionPath();
   if (!candidate) {
     getLogger().warn(
       { platform: process.platform, arch: process.arch },
@@ -85,7 +85,11 @@ export function resetSqliteVecState(): void {
   vecAvailable = false;
 }
 
-function resolveExtensionPath(): string | null {
+/**
+ * Single source of truth for locating the loadable `sqlite-vec` binary
+ * (`@photostructure/sqlite-vec`) in dev and packaged Electron layouts.
+ */
+export function resolveSqliteVecExtensionPath(): string | null {
   // Primary: fork's resolver handles dev + packaged-asar-unpacked.
   try {
     const primary = getLoadablePath();

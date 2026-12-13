@@ -9,16 +9,16 @@
  *   - ok:false + 同项目占用机器串（`project_run_active|heldBy=…`）→ projectRunBusy 单源
  *     busy toast（链租约 id → chainRunBusy 文案）；普通 reason → error toast 透传。
  *   - ok:true 无补丁 → success toast + 衍生状态重查（stale 徽标摘除）。
- *   - ok:true + storySyncReview 人审 envelope → setPendingPatch（视图会话键——重提取无自然
- *     链会话，对话栏 PatchReview 承载）+ toast；storySyncLanded → 直落 toast。
+ *   - Native storySyncDraft receipts remain navigable; legacy unarchived output stays in memory without staging approvals.
  *   - await 期间切项目 → 零 toast 零状态写（隔离纪律）。
  * - 项目切换 reset：两 Record 清空（章 id 是项目内命名空间）。
  */
 import { beforeEach, afterEach, describe, expect, it, vi } from 'vitest';
 import { create } from 'zustand';
-import type { ChapterDerivationStatusEntry } from '@orison/shared-contracts';
+import type { ChapterDerivationStatusEntry } from '@closure/shared-contracts';
 import { useToastStore } from '../src/shared/store/toastStore';
 import { runProjectResets } from '../src/shared/store/resetRegistry';
+import { translate } from '../src/shared/i18n/useI18n';
 
 // Mock the agent api module（slice 经 shared/api 分层约束不直连 window——照 chapterReviewSlice.test
 // 同款 vi.mock hoisted 谱；const api = window.orisonDesktop 在模块加载期捕获，beforeEach 挂桥无效）。
@@ -63,7 +63,13 @@ function deferred<T>() {
 
 const STATUS_ROWS: ChapterDerivationStatusEntry[] = [
   { chapterId: 'ch-1', episodeId: 'ep-1', summaryPresent: true, synopsisStale: true, stale: true },
-  { chapterId: 'ch-2', episodeId: 'ep-2', summaryPresent: true, synopsisStale: false, stale: false },
+  {
+    chapterId: 'ch-2',
+    episodeId: 'ep-2',
+    summaryPresent: true,
+    synopsisStale: false,
+    stale: false,
+  },
   { chapterId: 'ch-3', summaryPresent: false, synopsisStale: false, stale: true },
 ];
 
@@ -94,20 +100,29 @@ describe('loadChapterDerivationStatus（查询面）', () => {
     store.setState({ currentProject: { path: '/proj-1' } });
     await store.getState().loadChapterDerivationStatus();
     expect(apiMocks.chapterDerivationStatus).toHaveBeenCalledWith({ projectPath: '/proj-1' });
-    expect(Object.keys(store.getState().chapterDerivationByChapter)).toEqual(['ch-1', 'ch-2', 'ch-3']);
+    expect(Object.keys(store.getState().chapterDerivationByChapter)).toEqual([
+      'ch-1',
+      'ch-2',
+      'ch-3',
+    ]);
     expect(store.getState().chapterDerivationByChapter['ch-1']?.stale).toBe(true);
     expect(store.getState().chapterDerivationByChapter['ch-2']?.stale).toBe(false);
   });
 
   it('stale resolve 丢弃：await 期间切项目 → 旧项目结果不灌新项目', async () => {
     const store = makeStore();
-    store.setState({ currentProject: { path: '/proj-1' }, chapterDerivationByChapter: { keep: STATUS_ROWS[0] } });
+    store.setState({
+      currentProject: { path: '/proj-1' },
+      chapterDerivationByChapter: { keep: STATUS_ROWS[0] },
+    });
     const gate = deferred<{ chapters: ChapterDerivationStatusEntry[] }>();
     apiMocks.chapterDerivationStatus.mockImplementation(() => gate.promise);
 
     const pending = store.getState().loadChapterDerivationStatus();
     store.setState({ currentProject: { path: '/proj-2' } }); // 切项目
-    gate.resolve({ chapters: [{ chapterId: 'x', summaryPresent: true, synopsisStale: false, stale: false }] });
+    gate.resolve({
+      chapters: [{ chapterId: 'x', summaryPresent: true, synopsisStale: false, stale: false }],
+    });
     await pending;
 
     // 旧项目 resolve 被丢弃：既有表不被覆盖（新项目查询由下一轮挂载触发）。
@@ -134,35 +149,47 @@ describe('reExtractChapterDerivation（重提取动作面）', () => {
 
   it('ok:true 无补丁 → success toast + 衍生状态重查（徽标数据刷新）', async () => {
     const store = makeStore();
-    store.setState({ currentProject: { path: '/proj-1' }, chapterDerivationByChapter: { 'ch-1': STATUS_ROWS[0] } });
+    store.setState({
+      currentProject: { path: '/proj-1' },
+      chapterDerivationByChapter: { 'ch-1': STATUS_ROWS[0] },
+    });
     apiMocks.reExtractChapter.mockResolvedValue({ ok: true });
     apiMocks.chapterDerivationStatus.mockResolvedValue({
-      chapters: [{ chapterId: 'ch-1', episodeId: 'ep-1', summaryPresent: true, synopsisStale: false, stale: false }],
+      chapters: [
+        {
+          chapterId: 'ch-1',
+          episodeId: 'ep-1',
+          summaryPresent: true,
+          synopsisStale: false,
+          stale: false,
+        },
+      ],
     });
 
     await store.getState().reExtractChapterDerivation('ch-1');
-    expect(apiMocks.reExtractChapter).toHaveBeenCalledWith({ projectPath: '/proj-1', chapterId: 'ch-1' });
+    expect(apiMocks.reExtractChapter).toHaveBeenCalledWith({
+      projectPath: '/proj-1',
+      chapterId: 'ch-1',
+    });
     expect(store.getState().chapterDerivationByChapter['ch-1']?.stale).toBe(false); // 重查后摘标
     expect(toastMessages().some((m) => m.includes('重提取完成'))).toBe(true);
   });
 
-  it('ok:true + storySyncReview → setPendingPatch（视图会话键）+ 待审 toast；landed → 直落 toast', async () => {
+  it('stores only the actual native draft receipt and keeps direct landed results truthful', async () => {
     const store = makeStore();
     store.setState({ currentProject: { path: '/proj-1' } });
+    const draft = { sessionId: 'archive-conversation', draftId: 'actual-native-draft', version: 1 };
     apiMocks.reExtractChapter.mockResolvedValue({
       ok: true,
       chapterId: 'ch-1',
-      storySyncReview: { note: 'ch-1 story-sync 提取', patches: [{ field: 'world_setting', action: 'set', data: {}, fieldVersion: 1, generatedBy: 'story-sync-agent' }] },
+      storySyncDraft: draft,
     });
     await store.getState().reExtractChapterDerivation('ch-1');
-    expect(store.getState().setPendingPatch).toHaveBeenCalledTimes(1);
-    const [sid, envelope] = store.getState().setPendingPatch.mock.calls[0] as [string, { patches: unknown[] }];
-    expect(sid).toBe('leader-1'); // 重提取无自然链会话——envelope 落视图会话（对话栏 PatchReview）
-    expect(envelope.patches).toHaveLength(1);
-    expect(toastMessages().some((m) => m.includes('待审阅'))).toBe(true);
+    expect(store.getState().setPendingPatch).not.toHaveBeenCalled();
+    expect(store.getState().chapterStorySyncDraftByChapter['ch-1']).toBe(draft);
+    expect(toastMessages()).toContain(translate('zh-CN', 'workbench.storySyncDraftSaved'));
+    expect(store.getState().chapterUnarchivedStorySyncByProject).toEqual({});
 
-    // landed 直落档：无 setPendingPatch，toast 告知非静默。
-    store.getState().setPendingPatch.mockClear();
     apiMocks.reExtractChapter.mockResolvedValue({
       ok: true,
       chapterId: 'ch-1',
@@ -173,59 +200,112 @@ describe('reExtractChapterDerivation（重提取动作面）', () => {
     expect(toastMessages().some((m) => m.includes('已自动落盘'))).toBe(true);
   });
 
-  it('CR-6①：已有异 runId 待审批批 → 不覆写 + 冲突警示 toast（不静默丢反哺补丁）；空键/同 runId → 照常 stage', async () => {
+  it('retains a legacy unarchived result verbatim without replacing existing memory drafts or claiming archive success', async () => {
     const store = makeStore();
-    store.setState({ currentProject: { path: '/proj-1' } });
-    apiMocks.reExtractChapter.mockResolvedValue({
+    const existing = {
+      'leader-1': { patch: { runId: 'other-run', patches: [{ data: 'Keep existing' }] } },
+    };
+    store.setState({
+      currentProject: { path: '/proj-1' },
+      pendingPatchBySession: existing,
+    } as never);
+    const raw = {
       ok: true,
       chapterId: 'ch-1',
-      storySyncReview: { note: 'n', patches: [{ field: 'world_setting', action: 'set', data: {}, fieldVersion: 1, generatedBy: 'story-sync-agent' }] },
-    });
-
-    // 异 runId 待审批批在位（他会话/他链落的批）——setPendingPatch 跨 run replace 会静默丢它。
-    store.setState({
-      pendingPatchBySession: {
-        'leader-1': { patch: { runId: 'other-run', createdAt: 't0', patches: [{ field: 'outline', action: 'set', data: {}, fieldVersion: 1, generatedBy: 'x' }] } },
+      storySyncReview: {
+        note: 'Original legacy result',
+        patches: [
+          {
+            field: 'world_setting',
+            action: 'set',
+            data: { raw: true },
+            fieldVersion: 1,
+            generatedBy: 'story-sync-agent',
+          },
+        ],
       },
-    } as never);
-    await store.getState().reExtractChapterDerivation('ch-1');
-    expect(store.getState().setPendingPatch).not.toHaveBeenCalled(); // 不覆写
-    expect(toastMessages().some((m) => m.includes('已有待审批补丁'))).toBe(true);
-
-    // 空键 → 照常 stage + 待审 toast。
-    useToastStore.setState({ toasts: [] });
-    store.getState().setPendingPatch.mockClear();
-    store.setState({ pendingPatchBySession: {} } as never);
-    await store.getState().reExtractChapterDerivation('ch-1');
-    expect(store.getState().setPendingPatch).toHaveBeenCalledTimes(1);
-    expect(toastMessages().some((m) => m.includes('待审阅'))).toBe(true);
-
-    // 同 runId（本会话此前的 envelope）→ setPendingPatch 同 run 合并语义照常走。
-    useToastStore.setState({ toasts: [] });
-    store.getState().setPendingPatch.mockClear();
-    store.setState({
-      pendingPatchBySession: {
-        'leader-1': { patch: { runId: 'leader-1', createdAt: 't0', patches: [] } },
-      },
-    } as never);
-    await store.getState().reExtractChapterDerivation('ch-1');
-    expect(store.getState().setPendingPatch).toHaveBeenCalledTimes(1);
-    expect(toastMessages().some((m) => m.includes('待审阅'))).toBe(true);
-  });
-
-  it('CR-6②：agentSessionId null → 补丁不 stage + 警示「无活跃会话承载审阅」（不假「待审」成功态）', async () => {
-    const store = makeStore();
-    store.setState({ currentProject: { path: '/proj-1' }, agentSessionId: null });
-    apiMocks.reExtractChapter.mockResolvedValue({
-      ok: true,
-      chapterId: 'ch-1',
-      storySyncReview: { note: 'n', patches: [{ field: 'world_setting', action: 'set', data: {}, fieldVersion: 1, generatedBy: 'story-sync-agent' }] },
-    });
-
+    };
+    const original = JSON.stringify(raw);
+    apiMocks.reExtractChapter.mockResolvedValue(raw);
     await store.getState().reExtractChapterDerivation('ch-1');
     expect(store.getState().setPendingPatch).not.toHaveBeenCalled();
-    expect(toastMessages().some((m) => m.includes('无活跃会话承载审阅'))).toBe(true);
-    expect(toastMessages().some((m) => m.includes('待审阅'))).toBe(false);
+    expect((store.getState() as any).pendingPatchBySession).toBe(existing);
+    expect(store.getState().chapterStorySyncDraftByChapter).toEqual({});
+    expect(store.getState().chapterUnarchivedStorySyncByProject['/proj-1']?.[0]?.result).toBe(raw);
+    expect(JSON.stringify(raw)).toBe(original);
+    expect(toastMessages()).toContain(translate('zh-CN', 'workbench.storySyncDraftUnavailable'));
+    expect(toastMessages()).not.toContain(translate('zh-CN', 'workbench.storySyncDraftSaved'));
+    runProjectResets();
+    expect(store.getState().chapterUnarchivedStorySyncByProject['/proj-1']?.[0]?.result).toBe(raw);
+  });
+
+  it('keeps unarchived legacy results when no chat is active and across an in-flight project switch', async () => {
+    const store = makeStore();
+    store.setState({ currentProject: { path: '/proj-1' }, agentSessionId: null });
+    const gate = deferred<any>();
+    apiMocks.reExtractChapter.mockImplementation(() => gate.promise);
+    const pending = store.getState().reExtractChapterDerivation('ch-1');
+    store.setState({ currentProject: { path: '/proj-2' } });
+    const raw = {
+      ok: true,
+      storySyncReview: { note: 'keep', patches: [{ data: 'Never discard this' }] },
+    };
+    gate.resolve(raw);
+    await pending;
+    expect(store.getState().chapterUnarchivedStorySyncByProject['/proj-1']?.[0]?.result).toBe(raw);
+    expect(store.getState().chapterUnarchivedStorySyncByProject['/proj-2']).toBeUndefined();
+    expect(store.getState().setPendingPatch).not.toHaveBeenCalled();
+    expect(store.getState().chapterStorySyncDraftByChapter).toEqual({});
+    expect(toastMessages()).toEqual([]);
+  });
+
+  it('captures the original view association before awaits without relabeling a stale result', async () => {
+    const store = makeStore();
+    store.setState({ currentProject: { path: '/proj-1' }, agentSessionId: 'original-chat' });
+    const gate = deferred<any>();
+    apiMocks.reExtractChapter.mockImplementationOnce(() => gate.promise);
+    const pending = store.getState().reExtractChapterDerivation('ch-1');
+    store.setState({ currentProject: { path: '/proj-2' }, agentSessionId: 'other-chat' });
+    const raw = {
+      ok: false,
+      reason: 'archive failed',
+      archiveRecovery: { sessionId: 'real-host-stub', reason: 'write failed' },
+      storySync: { patches: [] },
+    };
+    gate.resolve(raw);
+    await pending;
+    expect(store.getState().chapterUnarchivedStorySyncByProject['/proj-1']?.[0]).toEqual({
+      chapterId: 'ch-1',
+      originSessionId: 'original-chat',
+      result: raw,
+    });
+    expect(store.getState().chapterUnarchivedStorySyncByProject['/proj-2']).toBeUndefined();
+    expect(toastMessages()).toEqual([]);
+  });
+
+  it('retains failed native archive content and its actual recovery session before returning the failure', async () => {
+    const store = makeStore();
+    store.setState({ currentProject: { path: '/proj-1' } });
+    const raw = {
+      ok: false,
+      reason: 'Native archive failed',
+      storySync: {
+        note: 'Original extraction',
+        patches: [{ field: 'world_setting', data: { preserve: true } }],
+      },
+      archiveRecovery: { sessionId: 'actual-recovery-session', reason: 'native-write-failed' },
+    };
+    apiMocks.reExtractChapter.mockResolvedValue(raw);
+    await store.getState().reExtractChapterDerivation('ch-1');
+    expect(store.getState().chapterUnarchivedStorySyncByProject['/proj-1']?.[0]?.result).toBe(raw);
+    expect(
+      store.getState().chapterUnarchivedStorySyncByProject['/proj-1']?.[0]?.result.archiveRecovery
+        ?.sessionId,
+    ).toBe('actual-recovery-session');
+    expect(store.getState().chapterStorySyncDraftByChapter).toEqual({});
+    expect(store.getState().setPendingPatch).not.toHaveBeenCalled();
+    expect(toastMessages().some((message) => message.includes('Native archive failed'))).toBe(true);
+    expect(toastMessages()).not.toContain(translate('zh-CN', 'workbench.storySyncDraftSaved'));
   });
 
   it('ok:false + project_run_active 机器串（链租约 id）→ chainRunBusy 文案；普通 reason → error toast 透传', async () => {
@@ -258,6 +338,7 @@ describe('reExtractChapterDerivation（重提取动作面）', () => {
     apiMocks.reExtractChapter.mockImplementation(() => gate.promise);
 
     const pending = store.getState().reExtractChapterDerivation('ch-1');
+    runProjectResets();
     store.setState({ currentProject: { path: '/proj-2' } });
     gate.resolve({ ok: true });
     await pending;

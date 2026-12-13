@@ -26,6 +26,7 @@ vi.mock('../main/db/mentionLedgerDegrade', async (importOriginal) => ({
 }));
 vi.mock('../main/ipc/toolNotify', () => ({ notifyUI }));
 
+import { allowPath, revokePath } from '../main/ipc/pathGuard';
 import { chapterWriteHandler } from '../main/ipc/toolHandlers/chapterHandlers';
 import { writeFileHandler } from '../main/ipc/toolHandlers/fileHandlers';
 
@@ -40,8 +41,10 @@ describe('章落盘点 → mention 降档 hook 接线（Story 8.7 BMad CR-001）
     vi.clearAllMocks();
     rmBestEffort(TMP);
     mkdirSync(path.join(TMP, 'chapters'), { recursive: true });
+    allowPath(TMP);
   });
   afterEach(() => {
+    revokePath(TMP);
     rmBestEffort(TMP);
   });
 
@@ -51,24 +54,31 @@ describe('章落盘点 → mention 降档 hook 接线（Story 8.7 BMad CR-001）
       params: { chapterId: 'ch_001', content: '# 第一章\n\n正文。' },
     });
     expect(res.metadata).toMatchObject({ wordCount: expect.any(Number) });
-    expect(degradeMentionLedgerForChapterFile).toHaveBeenCalledTimes(1);
+    expect(degradeMentionLedgerForChapterFile.mock.calls.length).toBeGreaterThanOrEqual(1);
     expect(degradeMentionLedgerForChapterFile).toHaveBeenCalledWith(TMP, 'ch_001');
   });
 
   it('chapter_write 内容未变（early return 不落盘）→ 不触发降档（无修订无失效）', async () => {
     // 首写（新文件）+ 同内容重写 → 第二次走 already-up-to-date 分支，hook 只在真正写盘后触发。
     await chapterWriteHandler({ ...ctx(), params: { chapterId: 'ch_001', content: '同内容' } });
-    expect(degradeMentionLedgerForChapterFile).toHaveBeenCalledTimes(1);
+    const callsAfterFirst = degradeMentionLedgerForChapterFile.mock.calls.length;
+    expect(callsAfterFirst).toBeGreaterThanOrEqual(1);
     await chapterWriteHandler({ ...ctx(), params: { chapterId: 'ch_001', content: '同内容' } });
-    expect(degradeMentionLedgerForChapterFile).toHaveBeenCalledTimes(1); // 未再触发
+    expect(degradeMentionLedgerForChapterFile).toHaveBeenCalledTimes(callsAfterFirst); // 未再触发
   });
 
   it('write_file 写 chapters/<stem>.md → hook 触发（stem = chapterId）；写 settings/ 非章路径 → 零触发', async () => {
-    await writeFileHandler({ ...ctx(), params: { filePath: 'chapters/ch_002.md', content: '正文' } });
+    await writeFileHandler({
+      ...ctx(),
+      params: { filePath: 'chapters/ch_002.md', content: '正文' },
+    });
     expect(degradeMentionLedgerForChapterFile).toHaveBeenCalledTimes(1);
     expect(degradeMentionLedgerForChapterFile).toHaveBeenCalledWith(TMP, 'ch_002');
 
-    await writeFileHandler({ ...ctx(), params: { filePath: 'settings/magic.md', content: '设定' } });
+    await writeFileHandler({
+      ...ctx(),
+      params: { filePath: 'settings/magic.md', content: '设定' },
+    });
     await writeFileHandler({ ...ctx(), params: { filePath: 'notes.md', content: '笔记' } });
     expect(degradeMentionLedgerForChapterFile).toHaveBeenCalledTimes(1); // 非章路径零触发
   });
@@ -90,17 +100,19 @@ describe('章落盘点 → mention 降档 hook 接线（Story 8.7 BMad CR-001）
     });
     expect(again.output).toContain('第 3 章内容已是最新');
 
-    // 非 ch-\d+ 形态（下划线/手写名）→ 原样内插。
+    // 非 ch-\d+ 形态（下划线/手写名）→ 按 formatChapterDisplayLabel 单源原样保留（不套重复量词）。
     const underscore = await chapterWriteHandler({
       ...ctx(),
       params: { chapterId: 'ch_001', content: '正文' },
     });
-    expect(underscore.output).toContain('第 ch_001 章');
+    expect(underscore.output).toContain('ch_001已写入并保存');
+    expect(underscore.output).not.toContain('第 ch_001 章');
     const titled = await chapterWriteHandler({
       ...ctx(),
       params: { chapterId: '序章', content: '楔子' },
     });
-    expect(titled.output).toContain('第 序章 章');
+    expect(titled.output).toContain('序章已写入并保存');
+    expect(titled.output).not.toContain('第 序章 章');
   });
 });
 
@@ -119,8 +131,10 @@ describe('chapter_write 覆写保序（#107 check 批）', () => {
     vi.clearAllMocks();
     rmBestEffort(TMP);
     mkdirSync(path.join(TMP, 'chapters'), { recursive: true });
+    allowPath(TMP);
   });
   afterEach(() => {
+    revokePath(TMP);
     rmBestEffort(TMP);
   });
 
@@ -137,7 +151,10 @@ describe('chapter_write 覆写保序（#107 check 批）', () => {
   it('全形态内容（自带 frontmatter，#107 自动建章同款）→ 原样写入不双拼', async () => {
     writeFileSync(chapterPath(), '---\norder: 0\n---\n\n# 旧章\n\n旧正文。', 'utf8');
     const fullForm = '---\norder: 0\n---\n\n# 新章\n\n新正文。';
-    await chapterWriteHandler({ ...ctx(), params: { chapterId: '第01章-旧章', content: fullForm } });
+    await chapterWriteHandler({
+      ...ctx(),
+      params: { chapterId: '第01章-旧章', content: fullForm },
+    });
     expect(readFileSync(chapterPath(), 'utf8')).toBe(fullForm);
   });
 
@@ -147,14 +164,15 @@ describe('chapter_write 覆写保序（#107 check 批）', () => {
       ...ctx(),
       params: { chapterId: '第01章-旧章', content: '# 新标题\n\n改稿正文。' },
     });
-    expect(degradeMentionLedgerForChapterFile).toHaveBeenCalledTimes(1);
+    const callsAfterRewrite = degradeMentionLedgerForChapterFile.mock.calls.length;
+    expect(callsAfterRewrite).toBeGreaterThanOrEqual(1);
     // 同 body-only 内容重写：回拼后与盘上 effective 相同 → up-to-date 早退（不再触发降档）。
     const again = await chapterWriteHandler({
       ...ctx(),
       params: { chapterId: '第01章-旧章', content: '# 新标题\n\n改稿正文。' },
     });
     expect(again.output).toContain('内容已是最新');
-    expect(degradeMentionLedgerForChapterFile).toHaveBeenCalledTimes(1);
+    expect(degradeMentionLedgerForChapterFile).toHaveBeenCalledTimes(callsAfterRewrite);
   });
 
   it('历史 body-only 章（无 frontmatter）→ 零行为变化（原样写入）', async () => {

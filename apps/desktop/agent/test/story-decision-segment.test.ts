@@ -1,5 +1,4 @@
 import { mkdtempSync, writeFileSync } from 'node:fs';
-import { rmBestEffort } from './rmBestEffort';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -55,7 +54,7 @@ describe('Story 2.6 — 创作决策登记引导段 + open 三态注入', { time
   afterEach(async () => {
     const { closeDb } = await import('../src/agent/persistence');
     closeDb(projectPath);
-    rmBestEffort(projectPath);
+    // Retain the owned synthetic profile fixture; no directory deletion.
     vi.resetModules();
   });
 
@@ -66,10 +65,15 @@ describe('Story 2.6 — 创作决策登记引导段 + open 三态注入', { time
   /** runLoop generate 捕获投影：1 参 messages（取注记）+ 2 参 system（取能力段隔离段）。 */
   type TurnMessage = { kind?: string; content: string };
 
-  async function runTurn(expectTurn: (system: string, note: TurnMessage | undefined) => void): Promise<void> {
-    const { createWorkflowRuntime } = await import('../src/runtime/workflow');
+  async function runTurn(
+    expectTurn: (system: string, note: TurnMessage | undefined) => void,
+  ): Promise<void> {
+    const { createWorkflowRuntime } = await import('./nativeWorkflowFixture');
     const generate = vi.fn(async (messages: TurnMessage[], system: string) => {
-      expectTurn(system, messages.find((m) => m.kind === 'session_state_note'));
+      expectTurn(
+        system,
+        messages.find((m) => m.content.includes('<session_state readonly=\"true\">')),
+      );
       return { content: 'ok', finishReason: 'stop' };
     });
     const runtime = createWorkflowRuntime({ generate });
@@ -84,7 +88,7 @@ describe('Story 2.6 — 创作决策登记引导段 + open 三态注入', { time
 
   // ── 登记引导段（system 恒定区常驻）──
 
-  it('引导段常驻注入（system 恒定区）：登记时机 + 三语义 + user-source 保护 + 档位映射', async () => {
+  it('引导段常驻注入：原生决策登记另需当前精确作者授权，讨论与候选不能授权', async () => {
     writeProjectYaml({ name: 'Test' });
     await runTurn((system) => {
       const seg = capabilityOnly(system);
@@ -94,7 +98,65 @@ describe('Story 2.6 — 创作决策登记引导段 + open 三态注入', { time
       expect(seg).toContain('supersede');
       expect(seg).toContain('受保护');
       expect(seg).toContain('不双登记'); // ⑦ 边界：设定卡/承诺不重复登记
+      expect(seg).toContain('讨论态不能写正式作品');
+      expect(seg).toContain('普通主助手必须先重新向作者请求执行');
+      expect(seg).toContain(
+        '宿主记录当前任务、story_decisions 目标和 story_decisions_update 工具的精确作者授权',
+      );
+      expect(seg).toContain('当前来源与原生调用校验');
+      expect(seg).toContain('执行模式、议会许可、方案候选选择和历史决定均不能替代这份授权');
+      expect(seg).not.toContain('正式来源适配器尚未闭合');
     });
+  });
+
+  it('模型决策参数及 JSON schema 排除 source:user 与 force:true，保留非作者动作', async () => {
+    const { registerBuiltinTools } = await import('../src/tool/builtin');
+    const { registry } = await import('../src/tool/registry');
+    const { toolInputJsonSchema } = await import('../src/tool/jsonSchema');
+    const { filterToolsForPolicy } = await import('../src/runtime/toolPolicy');
+    registerBuiltinTools();
+    const tool = registry.get('story_decisions_update');
+    if (!tool) throw new Error('Missing actual builtin');
+    const decision = {
+      id: 'd1',
+      summary: 'Decision',
+      reason: 'Reason',
+      risk: 'Risk',
+      status: 'open',
+    };
+    for (const action of [
+      { op: 'register', decision },
+      { op: 'supersede', oldId: 'd0', decision },
+    ]) {
+      expect(tool.parameters.safeParse({ actions: [action] }).success).toBe(true);
+      expect(
+        tool.parameters.safeParse({
+          actions: [{ ...action, decision: { ...decision, source: 'user' } }],
+        }).success,
+      ).toBe(false);
+      expect(
+        tool.parameters.safeParse({
+          actions: [{ ...action, decision: { ...decision, source: 'director' } }],
+          force: false,
+        }).success,
+      ).toBe(true);
+    }
+    expect(
+      tool.parameters.safeParse({ actions: [{ op: 'drop', id: 'd1', reason: 'Abandoned' }] })
+        .success,
+    ).toBe(true);
+    expect(
+      tool.parameters.safeParse({ actions: [{ op: 'register', decision }], force: true }).success,
+    ).toBe(false);
+    expect(tool.parameters.safeParse({ actions: [] }).success).toBe(false);
+    const projected = toolInputJsonSchema(tool.parameters) as {
+      properties: { actions: unknown; force: unknown };
+    };
+    expect(JSON.stringify(projected.properties.actions)).not.toContain('"user"');
+    expect(projected.properties.force).toMatchObject({ const: false });
+    expect(filterToolsForPolicy({ tools: [tool], sessionMode: 'discussion' })).toEqual([]);
+    expect(tool.description).toContain('host-recorded');
+    expect(tool.description).not.toContain('AI 改写须 force');
   });
 
   // ── open 三态注入 ──
@@ -151,7 +213,9 @@ describe('Story 2.6 — 创作决策登记引导段 + open 三态注入', { time
     await runTurn((_system, note) => {
       expect(note).toBeDefined(); // 注记在轮（防 not.toContain 空过）
       expect(note?.content).not.toContain('未决创作决策');
-      expect(note?.content).not.toContain('未决创作决策（novel.story_decisions open）：检查暂不可用');
+      expect(note?.content).not.toContain(
+        '未决创作决策（novel.story_decisions open）：检查暂不可用',
+      );
     });
   });
 
@@ -188,14 +252,21 @@ describe('Story 2.6 — 创作决策登记引导段 + open 三态注入', { time
       novel: {
         chapters: [],
         story_decisions: [
-          { id: 'bad', summary: '缺 risk 的坏条目', reason: 'r', status: 'open', createdAt: '2026-08-01T00:00:00Z' },
+          {
+            id: 'bad',
+            summary: '缺 risk 的坏条目',
+            reason: 'r',
+            status: 'open',
+            createdAt: '2026-08-01T00:00:00Z',
+          },
           decision({ id: 'good-1', summary: '好决策' }),
         ],
       },
     });
     await runTurn((_system, note) => {
-      expect(note?.content).toContain('[good-1]');
-      expect(note?.content).not.toContain('[bad]');
+      const segmentBody = (note?.content ?? '').split('<live_story_radar')[0];
+      expect(segmentBody).toContain('[good-1]');
+      expect(segmentBody).not.toContain('[bad]');
     });
   });
 
@@ -213,10 +284,11 @@ describe('Story 2.6 — 创作决策登记引导段 + open 三态注入', { time
       },
     });
     await runTurn((_system, note) => {
-      expect(note?.content).toContain('前 3 条 / 共 4 条');
-      expect(note?.content).toContain('[newest]');
-      expect(note?.content).toContain('[d3]');
-      expect(note?.content).not.toContain('[old]');
+      const segmentBody = (note?.content ?? '').split('<live_story_radar')[0];
+      expect(segmentBody).toContain('前 3 条 / 共 4 条');
+      expect(segmentBody).toContain('[newest]');
+      expect(segmentBody).toContain('[d3]');
+      expect(segmentBody).not.toContain('[old]');
     });
   });
 });

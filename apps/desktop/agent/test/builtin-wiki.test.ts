@@ -47,12 +47,12 @@ describe('registerBuiltinTools — Story 3.6 WP3 wiki builtins', () => {
 
   it('descriptions carry the site semantics + full-width-bracket guidance (LLM-facing)', () => {
     const search = registry.get('wiki_search')!;
-    expect(search.description).toContain('前缀');
-    expect(search.description).toContain('全文');
-    expect(search.description).toContain('全角括号');
+    expect(search.description).toContain('prefix');
+    expect(search.description).toContain('full-text');
+    expect(search.description).toContain('full-width parentheses');
 
     const read = registry.get('wiki_read')!;
-    expect(read.description).toContain('降级');
-    expect(read.description).toContain('全角括号');
+    expect(read.description).toContain('falls back');
+    expect(read.description).toContain('full-width parentheses');
   });
 });

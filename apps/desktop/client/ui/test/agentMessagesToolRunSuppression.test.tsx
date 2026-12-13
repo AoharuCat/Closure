@@ -1,0 +1,112 @@
+/**
+ * R5-D D1 必改④（task 09-27-r5-d-dialogue-presentation）：心跳行抑制收窄——
+ * 底部心跳行（R5-C R4，agent.toolPhaseProgress）仅在「流尾组 = 活跃 leader tool-run」时
+ * 被组头取代（同帧让位防闪跳）；child 长阶段（toolPhase 计数含 child 事件——两数据源
+ * 语义差由此隔离）心跳照旧。run 已停（历史检视）两者皆不显。
+ *
+ * 布景 mirror agentMessagesForceScroll.test.tsx：真实 AgentMessages + useAppStore.setState
+ * 局部态；jsdom 无布局，只断言文本面（心跳行 / 组头「进行中」）。
+ */
+import { cleanup, render, screen } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { AgentMessages } from '../src/features/agent-panel/AgentMessages';
+import { useAppStore } from '../src/shared/store/appStore';
+import type { AgentMessage } from '../src/shared/store/agentSlice';
+
+function msg(
+  partial: Partial<AgentMessage> & { id: string; role: AgentMessage['role'] },
+): AgentMessage {
+  return { content: '', createdAt: 1700000000, ...partial } as AgentMessage;
+}
+
+/** 空内容 toolCalls 帧（成员帧——组头取代其说话者芯片）。 */
+const frame = (id: string): AgentMessage =>
+  msg({ id, role: 'assistant', toolCalls: [{ id: `${id}-c`, name: 'search', arguments: '{}' }] });
+
+const toolMsg = (id: string): AgentMessage =>
+  msg({
+    id,
+    role: 'tool',
+    toolResults: [{ toolCallId: `${id}-c`, toolName: 'search', output: 'ok' }],
+  });
+
+beforeEach(() => {
+  useAppStore.setState({
+    resolvedLocale: 'zh-CN',
+    activeSessionRunning: true,
+    agentRunStates: {},
+    agentSessionId: 'session-1',
+    // 12 项 ≥ 10 阈值：无抑制时心跳行必显。
+    toolPhase: { sid: 'session-1', count: 12, firstAt: 1700000000000, lastAt: 1700000005000 },
+    sendAgentMessage: () => {},
+    truncateAgentMessages: () => {},
+    pendingQuestionsBySession: {},
+  } as any);
+});
+
+afterEach(() => cleanup());
+
+describe('R5-D D1 必改④ — 心跳行抑制（仅流尾 leader 工具轮组让位）', () => {
+  it('流尾 = 活跃 leader 工具轮组 → 心跳行被组头取代（无「仍在处理」），组头显「进行中」', () => {
+    render(
+      <AgentMessages
+        messages={[
+          msg({ id: 'u1', role: 'user', content: '查一下' }),
+          frame('f1'),
+          toolMsg('t1'),
+          frame('f2'),
+          toolMsg('t2'),
+        ]}
+        loading={false}
+        error={null}
+      />,
+    );
+    expect(screen.queryByText(/仍在处理/)).toBeNull();
+    expect(screen.getByRole('status').textContent).toBe('进行中');
+  });
+
+  it('child 事件垫尾（流尾组非工具轮）→ 心跳行照旧可见（child 长阶段不被吞）', () => {
+    render(
+      <AgentMessages
+        messages={[
+          msg({ id: 'u1', role: 'user', content: '写' }),
+          frame('f1'),
+          toolMsg('t1'),
+          frame('f2'),
+          toolMsg('t2'),
+          // child 前缀 tool 消息非成员 → 打断工具轮，流尾组变 child/single——心跳照旧。
+          msg({
+            id: 'c9',
+            role: 'tool',
+            content: '[subagent:researcher-agent]',
+            toolResults: [{ toolCallId: 'c9-c', toolName: 'search', output: 'x' }],
+          }),
+        ]}
+        loading={false}
+        error={null}
+      />,
+    );
+    expect(screen.getByText(/仍在处理/)).toBeTruthy();
+    // 工具轮组仍在流中部渲染，但非流尾 → 无「进行中」微标（活跃指示唯一 = 心跳行）。
+    expect(screen.queryByText('进行中')).toBeNull();
+  });
+
+  it('run 已停（历史检视工具轮组）→ 心跳行与「进行中」均不显', () => {
+    useAppStore.setState({ activeSessionRunning: false } as any);
+    render(
+      <AgentMessages
+        messages={[
+          msg({ id: 'u1', role: 'user', content: '查一下' }),
+          frame('f1'),
+          toolMsg('t1'),
+          frame('f2'),
+          toolMsg('t2'),
+        ]}
+        loading={false}
+        error={null}
+      />,
+    );
+    expect(screen.queryByText(/仍在处理/)).toBeNull();
+    expect(screen.queryByText('进行中')).toBeNull();
+  });
+});

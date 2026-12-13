@@ -1,0 +1,1335 @@
+# ── writing ──
+writing:
+  chapters:
+    title: "Capítulos"
+    hint: "Pulsa un capítulo para editar su manuscrito; un punto marca cadenas activas o pausadas"
+    staleBadge: "Derivados pendientes"
+  chains:
+    label: "Cadenas"
+  view:
+    label: "Vista de escritura"
+    manuscript: "Manuscrito"
+    run: "Ejecución"
+  manuscript:
+    selectHint: "Elige un capítulo a la izquierda para editar aquí su manuscrito"
+    loading: "Abriendo manuscrito…"
+    placeholder: "Empieza a escribir…"
+  header:
+    find: "Buscar"
+    findTooltip: "Buscar y reemplazar en manuscrito ({shortcut})"
+    outline: "Índice"
+    outlineTooltip: "Índice de encabezados del capítulo"
+    outlineEmpty: "Sin subencabezados en este capítulo"
+    drawerReference: "Referencia"
+    drawerRescue: "Rescate"
+    drawerReview: "Revisión integral"
+    drawerTabsAria: "Selector de panel auxiliar derecho"
+    resizeAuxDrawer: "Arrastra para ajustar ancho del panel auxiliar"
+    reExtractNeeded: "Memoria desfasada · Reextraer"
+    reExtractBusy: "Sincronizando memoria…"
+    reExtractTooltip: "El texto cambió o falta resumen; pulsa para resincronizar personajes, presagios y trama"
+    reExtractSummaryMissing: "Generar resumen"
+    reExtractSummaryMissingTooltip: "El texto del capítulo está sincronizado, pero aún falta el resumen; pulsa para generarlo"
+    batchSyncTooltip: "Algunos capítulos tienen actualizaciones derivadas pendientes — haz clic para revisar y sincronizar"
+  findReplace:
+    toggleReplace: "Mostrar u ocultar reemplazo"
+    findPlaceholder: "Buscar…"
+    replacePlaceholder: "Reemplazar con…"
+    caseSensitive: "Coincidir mayús."
+    previous: "Coincidencia anterior (Shift+Enter)"
+    next: "Siguiente coincidencia (Enter)"
+    close: "Cerrar búsqueda (Esc)"
+    replace: "Reemplazar"
+    replaceAll: "Reemplazar todo"
+    matchCount: "{current}/{total}"
+    noMatches: "0/0"
+  fileTab:
+    pin: "Fijar pestaña"
+    unpin: "Soltar pestaña"
+    splitRight: "Dividir derecha"
+    splitDown: "Dividir abajo"
+    splitOutline: "Dividir con esquema"
+    closeOutlineSplit: "Cerrar esquema dividido"
+    closeSplit: "Cerrar división"
+  editorStatus:
+    toggleDetails: "Alternar detalles de conteo"
+    wordsWithGoal: "{chars} / {goal} pal."
+    words: "{chars} pal."
+    totalChars: "{totalChars} car."
+    lines: "{lines} líneas"
+    paragraphs: "{paragraphs} párr."
+    readingTime: "~{min} min lectura"
+  docOutline:
+    toggleExpand: "Mostrar índice del documento"
+    toggleCollapse: "Ocultar índice del documento"
+    navAria: "Índice de encabezados del documento"
+  chip:
+    chapter: "Capítulo {n}"
+    badge: "Revisar"
+  run:
+    fallbackTitle: "Cadena de capítulo"
+    chapter: "Cap. {n} · {title}"
+    status:
+      running: "Ejecutando"
+      paused: "Pendiente de revisión"
+      completed: "Completada"
+      error: "Fallida"
+      aborted: "Interrumpida"
+      interrupted: "Interrumpida"
+    modelFallback: "↻ respaldo desde {from}"
+    modelUnknown: "Modelo desconocido"
+    requestedModel: "Modelo solicitado:"
+    enterReview: "Abrir revisión"
+    lapsDone: "Autorrevisión: {n} vueltas"
+    syncModeCompact: Compacto · 11 pasos
+    syncModeFull: 5 ejes · 23 pasos
+  timeline:
+    idleRunning: "Generando…"
+    idlePaused: "En pausa — esperando revisión"
+    idleEmpty: "Sin datos de línea temporal"
+  empty:
+    title: "Sin cadena de escritura activa"
+    body: "La redacción de capítulos empieza desde el panel de chat — indica a la IA qué capítulo escribir y con qué enfoque. Al iniciar una cadena, aquí verás toda su línea temporal."
+    idleTitle: "Tus capítulos están listos — sigue cuando quieras"
+    idleBody: "Los manuscritos siguen editables. Para escribir otro capítulo, indica el rumbo en el chat; al correr la cadena verás aquí su línea temporal."
+    openRecent: "Abrir último manuscrito"
+    discussNext: "Debatir siguiente cap."
+    discussNextDraft: "Comentemos qué debería cubrir el próximo capítulo y cómo enfocarlo."
+    plannedTitle: "{n} volúmenes planeados, sin capítulos aún"
+    plannedBody: "La estructura del esquema está lista — crea capítulos en el esquema o comenta con la IA cómo abrir el capítulo uno."
+    viewOutline: "Ver esquema"
+    discussFirst: "Debatir cap. 1"
+    discussFirstDraft: "Comentemos cómo abrir el capítulo uno."
+  noProject:
+    title: "Sin proyecto abierto"
+    body: "Abre o crea un proyecto — esta vista muestra la ejecución de las cadenas de escritura."
+  review:
+    pauseKind:
+      final: "Revisión final"
+      escalate: "Arbitraje"
+      brief: "Revisión de plan"
+      suspension: "Pausa preventiva"
+      guard: "Guardarraíl"
+      draft: "Revisión borrador"
+      stub: "Pausada"
+      pending: "Preparando revisión"
+    final:
+      title: "Revisión final"
+      docSub: "Borrador final — edítalo libremente o selecciona texto para que la IA lo pula"
+      summaryTitle: "Resumen de autorrevisión IA"
+      summaryVerdictLabel: "Veredicto"
+      summaryReasonsLabel: "Motivos"
+      summaryReasons: "{n} motivos"
+      summaryLint: "Informe anti-slop"
+      loops: "Autorrevisión convergió en {n} vuelta(s) · bajo el límite"
+      loopsCapped: "Autorrevisión alcanzó el tope en {n} vuelta(s)"
+      summaryMissing: "(sin resumen de autorrevisión en esta carga — ausente, no oculto)"
+      dirty: "Ediciones manuales pendientes"
+      accept: "Aceptar y seguir"
+      acceptWithEdits: "Aceptar y seguir · ed. manuales: {n}"
+      invalidEdit: "El texto editado está vacío — usa «Abortar» si quieres descartar el capítulo"
+      redo: "Devolver para reescribir…"
+      abort: "Abortar capítulo"
+      redoPanelTitle: "Devolver · notas de revisión"
+      required: "Obligatorio"
+      redoHint: "Tus notas entran como directriz de revisión en la siguiente vuelta"
+      redoRequiredHint: "No se puede devolver vacío — indica el rumbo (sin suposiciones a ciegas)"
+      redoPlaceholder: "Explica por qué se devuelve y qué dirección deseas; la IA revisará según ello…"
+      redoSubmit: "Devolver (capítulo entero)"
+      reason1: "Falta desarrollar motivación"
+      reason2: "Segunda mitad precipitada"
+      reason3: "Diálogo muy libresco"
+      reason4: "Más detalle de escena"
+      abandonTitle: "¿Abortar este capítulo?"
+      abandonBody: "Abortar interrumpe esta cadena; el borrador no se guarda y la línea temporal queda para revisar."
+      abandonConfirm: "Confirmar aborto"
+      selectionBar: "Acciones de selección"
+      selectionRefine: "Pulir por orden"
+      intentCardTitle: "Pulir selección"
+      escHint: "Esc para cancelar"
+      intentPlaceholder: "Da instrucciones para el pasaje elegido, p. ej.: haz más contenida la duda, quita el símil «como»…"
+      compileIntent: "Compilar intención → confirmar"
+    escalate:
+      title: "Arbitraje · en bucle"
+      hint: "El enrutador duda — decide el autor. Elige disposición por hallazgo (genera feedback estructurado por punto sin tener que aceptar o rechazar todo):"
+      route: "Ruta: {route}"
+      itemsTitle: "Hallazgos por decidir"
+      itemsCount: "{n} puntos"
+      pick:
+        accept: "Aceptar como canon"
+        revise: "Revisar"
+        ignore: "Ignorar"
+      supplementPlaceholder: "Nota extra (opcional — conviene indicar el cambio si marcas «Revisar»)"
+      submit: "Enviar decisiones"
+      submitCounts: " ({accept} aceptados · {revise} a revisar)"
+      submitDisabledHint: "No se puede enviar sin marcas o todo ignorado — decide cada punto"
+      abort: "Abortar capítulo"
+    planEscalate:
+      title: "Revisión de ficha de tarea"
+      hint: "Revisa estos hallazgos frente a la ficha de tarea. Mantenerla continúa la escritura; pedir cambios recompila la ficha sin aprobar aún prosa."
+      itemsTitle: "Hallazgos de planificación"
+      grounding: "Ref. ficha de tarea: {grounding}"
+      pick:
+        accept: "Mantener ficha actual"
+        revise: "Revisar ficha"
+        ignore: "Ignorar"
+      supplementPlaceholder: "Instrucciones extra de ficha (opcional; al escribir se solicita recompilación)"
+      continue: "Seguir con esta ficha"
+      revise: "Recompilar ficha"
+  outcome:
+    completedTitle: "Cadena completada"
+    completedSub: "La extracción se ejecutó una vez sobre la versión final — estado derivado coherente."
+    duration: "total {d}"
+    noRows: "(sin marcos de extracción en esta corrida — estado derivado según fichas de capítulo y códice)"
+    openProse: "Abrir manuscrito →"
+    openWorld: "Panel del mundo →"
+    openChat: "Revisar parches de códice →"
+    worldEvents: "Eventos del mundo"
+    promises: "Registros de presagio"
+    unitEvents: "entradas"
+    unitItems: "elementos"
+    compactExtract: Extracción compacta
+    compactSettle: Cierre compacto
+    errorTitle: "Cadena fallida"
+    errorAt: "Fallo en {node} — se conservan la línea temporal y artefactos previos para inspeccionar."
+    errorAtUnknown: "Nodo fallido desconocido (sin marco terminal) — se conservan línea temporal y artefactos previos."
+    noErrorDetail: "(sin detalle de error — copia diagnósticos y revisa el log del proceso principal)"
+    retryHint: "Recuperación: los capítulos ya en disco pueden reextraerse desde la lista izquierda, o relánzalo en el chat. No se garantiza reanudación tras fallo."
+    copyDiagnostics: "⧉ Copiar diagnóstico"
+    copied: "Diagnóstico copiado al portapapeles"
+    copyFailed: "Error al copiar (portapapeles no disponible)"
+    backToChat: "Volver al panel de chat"
+    abortedTitle: "Cadena interrumpida"
+    abortedBody: "La cadena fue interrumpida — por cancelación manual o corte pasivo (corte de flujo o fin de turno)."
+    abortedKept: "El razonamiento, investigación y capturas previas permanecen arriba en la línea temporal."
+    continueFromStep: "Seguir cap. (desde paso {step})"
+    continueChapter: "Continuar capítulo"
+    abortChapter: "Abandonar capítulo"
+    resumableHint: "Los pasos completados están guardados en disco — reanuda desde el punto o abandona el capítulo."
+    errAuthorityRevoked: "La conversación padre se detuvo o perdió autoridad de ejecución — relanza la escritura desde el chat"
+    errHarnessClosed: "El canal de conexión del modelo se cerró — revisa la conexión o reintenta en breve"
+    errChapterUnresolved: "No se pudo resolver el archivo de capítulo destino — verifica la sincronización de la lista y reintenta"
+  derivation:
+    done: "Reextracción completa: estado derivado actualizado"
+    failed: "Fallo en reextracción: {reason}"
+    landed: "Reextracción lista: {fields} guardado(s) automáticamente"
+  consultationMode:
+    label: "Modo consejo"
+    ariaLabel: "Modo de investigación profunda y consejo de trama"
+    auto: "Auto"
+    forceOn: "Forzar"
+    "off": "Desactivado"
+    tooltipAuto: "Activa consulta pre/post automáticamente en capítulos clave o difíciles (sin coste extra en capítulos normales)"
+    tooltipForceOn: "Activa siempre investigación profunda y consejo de trama pre y post escritura en este capítulo"
+    tooltipOff: "Desactiva consulta automática en este capítulo (el escritor aún puede consultar manualmente)"
+  atlasLocation:
+    hintsToggleLabel: "Pistas de lugar"
+    hintsToggleTooltipOn: "Pistas de lugar activas: pasa el cursor o {mod}+clic en topónimos para previsualizar su ficha (clic para desactivar)"
+    hintsToggleTooltipOff: "La prosa se muestra limpia por defecto; actívalo para previsualizar fichas de lugar al pasar el cursor o {mod}+clic"
+    contextMenuViewCard: "Ver ficha de lugar: «{name}»"
+    cardCloseAria: "Cerrar ficha de lugar"
+    cardMappedBadge: "En mapa"
+    cardUnmappedBadge: "Sin mapa"
+    cardMapPrefix: "Mapa: {map}"
+    cardStatusIntact: "Estado: Intacto"
+    cardStatusDamaged: "Estado: Dañado / Alterado"
+    cardStatusSecret: "Estado: Secreto (oculto)"
+    cardNeighborsSummary: "{count} lugar(es) adyacente(s)"
+    cardNoDesc: "Sin descripción aún. Añade detalles en la ficha o en Atlas Mundial."
+    cardFocusAtlasBtn: "Ubicar en Atlas"
+  characterLore:
+    cardAriaLabel: "Ficha onomástica del personaje: {name}"
+    closeAria: "Cerrar ficha onomástica"
+    deprecatedLabel: "Nombres previos / descartados"
+    addressMatrixLabel: "Formas de trato"
+    addressMoreCount: "+{count} más en la ficha del personaje"
+    aliasesLabel: "Alias y epítetos"
+    fallbackEmptyDesc: "Sin datos onomásticos ni resumen aún. Añádelos en la ficha del personaje."
+    authorHiddenIdentityBadge: "Vista de autor · Identidad oculta"
+    matchedHiddenAliasNote: "Alias oculto detectado («{alias}»): cuida los límites de conocimiento del PDV"
+    openCardBtn: "Abrir ficha PJ"
+  staleLeave:
+    title: "Cambios del capítulo sin sincronizar"
+    message: "Se modificó «{title}» y la memoria derivada (estados, presagios y resúmenes) aún no se ha sincronizado. ¿Sincronizar ahora?"
+    syncAndLeave: "Sincronizar y salir"
+    syncing: "Sincronizando…"
+    leaveLater: "Más tarde (salir ahora)"
+    retrySync: "Reintentar sincronización y salir"
+    syncFailed: "Error al sincronizar el estado derivado. Reintenta o elige «Salir más tarde»."
+  staleToast:
+    singleMessage: "«{title}» tiene cambios sin sincronizar. Sincroniza ahora para mantener la coherencia."
+    multiMessage: "Hay {count} capítulos (incluido «{title}») con cambios sin sincronizar. Sincroniza la memoria de la historia."
+    syncNow: "Sincronizar"
+    viewChapter: "Ver capítulo"
+  chapterReview:
+    drawerAriaLabel: "Panel de revisión integral del capítulo"
+    subtitle: "Ejecuta una revisión completa del capítulo actual sobre continuidad narrativa, coherencia de personajes y calidad de prosa en el banco de trabajo."
+    closeBtn: "Cerrar panel de revisión"
+    focusLabel: "Enfoque de revisión (opcional)"
+    focusPlaceholder: "p. ej., Comprobar si el ritmo central decae, si la motivación está bien sembrada y si el diálogo encaja con la voz…"
+    startBtn: "Iniciar revisión del capítulo"
+    prefillBtn: "Prellenar en el chat"
+    promptTemplate: "Por favor, realiza una revisión completa del capítulo «{title}» (ID: {chapterId}) evaluando continuidad de trama, coherencia de personajes, ritmo y prosa con sugerencias accionables."
+
+# ── writingReferenceDrawer ──
+writingReferenceDrawer:
+  toggleButton: "Ref. cap."
+  toggleTooltip: "Alternar cajón de referencia sin spoilers ({shortcut})"
+  drawerAriaLabel: "Cajón de referencia de capítulo sin spoilers"
+  resizeHandleAria: "Arrastrar para ajustar ancho del cajón de referencia"
+  collapseDrawer: "Contraer cajón"
+  headerTitle: "Referencia de capítulo"
+  noActiveChapterTitle: "Ningún capítulo abierto"
+  noActiveChapterHint: "Elige un capítulo a la izquierda para alinear el estado previo y filtrar spoilers futuros."
+  horizonGroupAria: "Selector de horizonte sin spoilers"
+  alignedBannerBaseline: "Alineado al fin del cap. {ordinal} · Spoilers desde cap. {chapter}+ filtrados"
+  alignedBannerZero: "Línea base inicial Cap. 1 · Solo estado inicial del códice"
+  alignedBannerCurrent: "Incluye estado del borrador cap. {ordinal} · Capítulos siguientes aislados"
+  dualTrackSanitizedBadge: "Doble vía · Extra desbloqueado sincroniza solo hechos depurados"
+  nativeFullMergeBadge: "Canon completo · Detalles desbloqueados integrados"
+  askClosureBtn: "Preguntar con contexto"
+  askClosureDraft: "Estoy redactando «{chapterTitle}» (principal #{ordinal}). Responde usando estrictamente hechos conocidos hasta el fin del cap. {maxOrdinal} sin spoilers posteriores: "
+  pinToBriefBtn: "Fijar al brief"
+  unpinFromBriefBtn: "Desfijar"
+  pinnedToBriefBadge: "Fijado al brief"
+  cardCharacters:
+    title: "Personajes en escena y matriz de alias"
+    empty: "Aún no se detectaron personajes; escribe un nombre o alias para mostrarlos."
+    inTextBadge: "En texto"
+    inOutlineBadge: "En esquema"
+    lockFull: "Bloqueo total"
+    lockCore: "Bloqueo núcleo"
+    baselineStateLabel: "Estado actual"
+    baselineFallback: "En la base inicial de ficha"
+    speechBottomlineLabel: "Voz / Límite"
+    masqueradeTitle: "Alias: {codename}"
+    masqueradeExposed: "Descubierto en cap. {ordinal}"
+    masqueradeActive: "Disfraz activo en cap. {ordinal}"
+    knownByLabel: "Lo saben"
+    unknownToLabel: "En ascuas"
+    noneList: "Ninguno"
+    sanitizedFactTag: "Hecho extra desbloqueado"
+    subtextToggleAria: "Alternar subtexto de escena de {name}"
+    subtextHeader: "Subtexto de escena"
+    subtextPublicLabel: "Fachada"
+    subtextPrivateLabel: "Privado"
+    subtextBlindSpotsBadge: "{count} punto(s) ciego(s)"
+    subtextMisalignmentBadge: "Asimetría"
+    subtextMisalignmentLabel: "Ironía dramática"
+    subtextSuperiorityLabel: "Ventaja local"
+    subtextUnset: "Sin definir"
+    subtextBlindSpotsDetail: "Aún desconoce: {items}"
+  cardRelations:
+    title: "Relaciones de personajes en escena"
+    empty: "Sin relaciones registradas entre los personajes presentes hasta este capítulo."
+    chapterSource: "Cap. {ordinal}"
+    jumpEvidence: "Ir a fuente"
+    sanitizedNote: "De hito extra desbloqueado (detalles sensoriales omitidos)"
+  cardPropsAndPromises:
+    title: "Objetos y lugares · Supresión y presagios"
+    suppressionAlertTitle: "Supresión de poder activa: {name}"
+    suppressionReason: "Motivo: {reason}"
+    suppressionRecovery: "Condición de desbloqueo: {condition}"
+    suppressionRange: "Rango: {range}"
+    propsSubheading: "Lugares y objetos clave"
+    propsEmpty: "Sin objetos ni lugares destacados"
+    promisesSubheading: "Presagios y promesas activos"
+    promisesEmpty: "Sin presagios ni promesas pendientes en este capítulo"
+    promisePlanted: "Sembrado"
+    promisePayoff: "Cobra aquí"
+  cardGuardrailsAndStyle:
+    title: "Reglas férreas y estilo en 5 etapas"
+    expand: "Expandir"
+    collapse: "Contraer"
+    guardrailsSubheading: "Reglas del mundo activas ({count})"
+    guardrailsEmpty: "Sin reglas férreas configuradas"
+    severityHard: "Bloqueo estricto"
+    severityWarn: "Aviso"
+    styleSubheading: "Disciplina vigente y estilo en 5 etapas"
+    profilePublic: "Serialización pública"
+    profileDualTrack: "Híbrido doble vía"
+    profileNativeR18: "R18 nativo"
+    stageOpening: "Apertura"
+    stageArcTree: "Árbol de arcos"
+    stageChapterTitle: "Título de cap."
+    stageProse: "Prosa"
+    stagePolish: "Pulido"
+    styleUnset: "Por defecto"
+    craftCardsSubheading: "Fichas de oficio activas ({count})"
+    craftCardsEmpty: "Sin fichas de oficio verificadas activas; verifica o fija fichas en Oficio."
+    playbooksSubheading: "Guías integradas coincidentes ({count})"
+    wave7TheorySubheading: "Teoría de oficio y deseo Wave 7"
+    wave7SellingPointLine: "Gancho clave: {point} · Prioriza satisfacción del lector e impulso por brecha informativa."
+    wave7TheoryDefaultHint: "Abre con ganchos concretos y acción sensorial; mantén tenso el ciclo compresión → recompensa → nuevo gancho."
+  spatialRadar:
+    sectionTitle: "Radar táctico espacial del cap."
+    collapsedSummary: "Cap. {chapter} · {location} · {neighbors} ady."
+    collapsedSummaryNoLoc: "Cap. {chapter} · Escenario aún sin fijar"
+    emptyGuide: "Sin Atlas Mundial aún — haz crecer el mapa mientras escribes"
+    emptyGuideAction: "Abrir Atlas"
+    expandAria: "Expandir minirradar espacial"
+    collapseAria: "Contraer minirradar espacial"
+    statusAlertDamaged: "Dañado"
+    statusAlertSealed: "Bloqueado"
+    statusAlertSecret: "Oculto"
+    retreatRoutesTitle: "Rutas a 1 salto y salidas"
+    retreatRoutesEmpty: "Sin rutas adyacentes aún"
+    routeOpen: "Abierta"
+    routeBlocked: "Bloqueada"
+    routeSecret: "Secreta"
+    routeConditional: "Condicional"
+    nearbyCharactersTitle: "Radar de PJs a 1 salto"
+    nearbyCharactersEmpty: "Sin personajes cercanos detectados"
+    roleProtagonist: "Prota"
+    roleAlly: "Aliado"
+    roleRival: "Rival"
+    roleNeutral: "Presente"
+    hereBadge: "Aquí"
+    oneHopBadge: "A 1 salto"
+    collisionAlertPrefix: "Alerta de cercanía: "
+    openInAtlasBtn: "Ver en Atlas Mundial"
+    svgAriaLabel: "Minirradar topológico local para {location}"
+  horizonPriorState: Estado previo (sin spoilers)
+  horizonIncludeCurrentDraft: Incluir borrador actual
+  visualAnchors:
+    ariaLabel: Anclajes visuales
+    title: Anclajes visuales de la escena
+    studioBtn: Estudio
+    presentCharacters: Personajes en escena
+    locationConceptArt: Arte conceptual del lugar
+    maskTooltip: "{name} (Alias actual: {codename})"
+    opusFreeShort: 0 Anlas
+    boardBtn: Tablero
+    dismissBtn: Descartar
+chapterRuleCapsule:
+  barAriaLabel: "Cápsula de reglas del capítulo y doble vía"
+  trackInterludeSanitized: "🔓 {displayNumber} Extra desbloqueado · Hechos depurados"
+  trackInterludeIsolated: "🔓 {displayNumber} Extra desbloqueado · IF aislado"
+  trackNativeUnlocked: "🔥 {displayNumber} Canon completo nativo"
+  titleCandidatesBtn: "Títulos gancho ({count})"
+  titleCandidatesMenuAria: "Menú de título principal y ganchos candidatos"
+  primaryTitleTag: "Título activo"
+  candidateHookTag: "Opción #{index}"
+  swapTitleAction: "Usar título"
+  editCandidatesPlaceholder: "Añadir título gancho candidato..."
+  addCandidateBtn: "Añadir"
+  noAiCandidatesHint: "Sin títulos gancho sugeridos por IA aún. Ejecuta la cadena o añade uno abajo."
+  titleSyncedToOutlineToast: "Título «{title}» sincronizado con su episodio en esquema"
+  overridesBtn: "Reglas cap."
+  overridesActiveBtn: "Reglas cap. ({count})"
+  overridesPopoverTitle: "Reglas por capítulo (solo este capítulo)"
+  overrideInherit: "Heredar del libro"
+  fieldPov: "Disciplina POV"
+  povFirst: "1.ª persona limitada"
+  povThirdLimited: "3.ª persona limitada"
+  povMulti: "Rotación multi-POV"
+  povOmniscient: "Omnisciente controlado"
+  fieldCamera: "Distancia de cámara"
+  cameraClose: "Visceral cercana"
+  cameraMedium: "Media contenida"
+  cameraWide: "Amplia cinematográfica"
+  fieldSpeed: "Ritmo de avance"
+  speedFast: "Rápido implacable"
+  speedBalanced: "Equilibrado"
+  speedSlow: "Fuego lento"
+  fieldExpansion: "Modo de expansión"
+  expansionRestrained: "Sobrio escueto"
+  expansionBalanced: "Equilibrado"
+  expansionLavish: "Sensorial pródigo"
+  fieldEnding: "Disciplina de cierre"
+  endingHook: "Cliffhanger fuerte"
+  endingLanding: "Cierre neto de golpe"
+  endingAfterglow: "Eco atmosférico"
+  fieldDistributionMode: "Pista del capítulo"
+  distributionModePublic: "Trama pública"
+  distributionModeUnlocked: "Extra liberado"
+  fieldCanonMemoryPolicy: "Sincronización de canon"
+  canonPolicyFullMerge: "Fusión completa al canon"
+  canonPolicyFactsSanitized: "Solo hechos depurados"
+  canonPolicyIsolatedBranch: "Rama totalmente aislada"
+  resetOverridesBtn: "Restaurar valores del libro"
+  insertInterludeBtn: "+ Insertar {nextNumber} Extra desbloq."
+  forkSelectionBtn: "Bifurcar selección a {nextNumber}"
+  copySafeBtn: "Copiar texto"
+  copyInternalGuardNotice: "Copiado extra desbloqueado cap. {displayNumber} — no pegues directo en plataformas públicas (excluido por defecto de exportación pública)."
+  copySuccessNotice: "Manuscrito de «{title}» copiado al portapapeles."
+  interludeCreatedNotice: "Creado borrador extra desbloqueado {displayNumber} (numeración principal conservada)."
+  dismissNotice: "Cerrar"
+  spatialConflictPill: "Nota espacial"
+  spatialConflictPillCount: "Notas espaciales ({count})"
+  spatialConflictPopoverTitle: "Nota de recorrido y continuidad espacial"
+  spatialConflictKindTravel: "Nota de trayecto"
+  spatialConflictKindSecret: "Nota de lugar oculto"
+  spatialConflictDismissBtn: "Aclarado en texto / Corte intencional"
+  spatialConflictDismissedToast: "Marcado como corte intencional; esta nota queda silenciada en este capítulo"
+  spatialConflictViewAtlasBtn: "Ver en Atlas"
+  moreChapterTools: Más herramientas del capítulo
+auditRescue:
+  drawerAriaLabel: "Cajón de microrrevisión de rescate preservando intensidad"
+  headerTitle: "Rescate de filtro · Microrrevisión"
+  headerSubtitle: "Solo reemplaza tramos señalados; las zonas seguras quedan bloqueadas byte a byte conservando extensión y tensión"
+  closeBtn: "Cerrar rescate"
+  rejectionLabel: "Pega nota de rechazo / aviso de filtro (opcional)"
+  rejectionPlaceholder: "p. ej., El párrafo 3 fue marcado por fraseo explícito o términos sensibles..."
+  keywordsLabel: "Términos extra objetivo (por coma, opcional)"
+  keywordsPlaceholder: "p. ej., ardiente, jadeo"
+  strictnessLabel: "Rigor de la plataforma"
+  strictnessStandard: "Plataforma estándar"
+  strictnessStrict: "Filtro estricto"
+  preserveWordCountLabel: "Exigir razón de extensión VIP [0.85, 1.15]"
+  scanBtn: "Ubicar tramos y generar opciones"
+  rescanBtn: "Reescanear manuscrito"
+  cleanStateTitle: "Sin tramos de alto riesgo detectados"
+  cleanStateHint: "El texto pasa la simulación local; pega arriba un rechazo o palabra clave para atacar un tramo concreto."
+  lockedContextTitle: "Vista bloqueada del capítulo (zonas grises con 0 bytes de cambio)"
+  lockedZoneBadge: "Zonas seguras bloqueadas · 0 diff"
+  anchorCountBadge: "{count} tramo(s) de riesgo hallado(s)"
+  anchorItemTitle: "Tramo #{index} (car. {start}–{end})"
+  hitKeywordsTag: "Marcado: {keywords}"
+  originalSpanLabel: "Tramo original"
+  strategyImageryTitle: "Opción A · Metáfora e imaginería"
+  strategyImageryDesc: "Traduce términos literales a luz, aliento, calor e imaginería sinestésica manteniendo la tensión"
+  strategyDisplacementTitle: "Opción B · Microacción en zona segura"
+  strategyDisplacementDesc: "Desplaza el foco a yemas, muñecas, cuello o mechones para mantener la intimidad"
+  strategyCurtainTitle: "Opción C · Montaje con elipsis"
+  strategyViolenceSoftTitle: "Opción D · Suavizar violencia"
+  selectCandidateBtn: "Elegir opción"
+  selectedCandidateBadge: "Elegida"
+  diffPreviewLabel: "Diff de caracteres (LCS)"
+  ratioBadgePass: "Razón {ratio} · Dentro [0.85, 1.15]"
+  ratioBadgeWarn: "Razón {ratio} · Fuera de [0.85, 1.15]"
+  redlineRemainingBadge: "Reescaneo: {count} aviso(s)"
+  outsideByteZeroBadge: "Fuera del tramo: 0 B diff"
+  outsideByteFailBadge: "Modificado fuera del tramo: {bytes} B"
+  saveToBonusBtn: "Guardar original íntegro en {displayNumber} Extra"
+  applyRescueBtn: "Instantánea y aplicar microrrevisión"
+  snapshotSavedBanner: "Guardada instantánea íntegra ({snapshotRef}) y aplicada microrrevisión."
+  bonusSavedBanner: "Tramo(s) íntegro(s) guardado(s) en «{title}» (borrador extra {displayNumber})."
+  guardBlockedBanner: "Bloqueo de guardia: razón de extensión fuera de límite o texto externo modificado."
+  applySingleAnchorBtn: "Aplicar este tramo"
+  applySingleSuccessBanner: "Tramo reemplazado y desplazamientos reajustados; instantánea íntegra guardada ({snapshotRef})."
+  uncutSnapshotAvailableBadge: "Instantánea íntegra disponible: {snapshotRef}"
+  jumpToBonusBtn: "Abrir {displayNumber} Extra"
+  transferSnapshotToBonusBtn: "Mover a {displayNumber} Extra"
+  snapshotMissingBanner: "No hay instantánea íntegra ni tramos de riesgo para transferir."
+  anchorNotFoundBanner: "El desplazamiento cambió; manuscrito reescaneado con el búfer actual."
+  headerSubtitleGeneral: "Localiza solo los fragmentos con riesgo de revisión automática sin alterar ni un byte fuera de ellos, conservando tu estilo y contexto."
+  advisoryOnlyBadge: "Solo guía · Texto sin cambios"
+  advisoryOnlyTitle: "Solo sugerencias objetivas (sin reescritura contextual en vivo)"
+  advisoryOnlyBody: "No se obtuvo una reescritura contextual en vivo con IA. Se bloquearon las plantillas estáticas para evitar sobrescribir tu capítulo con texto ajeno. Localiza el pasaje para editarlo manualmente o pide a la IA que lo reescriba según el contexto."
+  advisoryTipContext: "Conserva tus personajes, escena y ritmo narrativo sustituyendo solo el término sensible detectado."
+  advisoryTipAction: "Apóyate en detalles de acción, ambiente o contención; los párrafos seguros no requieren cambios."
+  locateInEditorBtn: "Localizar y editar"
+  locateInEditorSuccess: "Pasaje localizado en el editor."
+  locateInEditorFallback: "Se abrió la búsqueda para ir directamente al pasaje y editarlo."
+  askAiRewriteBtn: "Pedir reescritura contextual a la IA"
+  askAiRewriteDraftPrompt: "Realiza una revisión mínima y contextual solo para el fragmento señalado del capítulo «{title}» (términos detectados: {keywords}), conservando los personajes, el género y el ritmo actuales sin tocar otros párrafos:
+
+
+    «{excerpt}»"
+  templateBlockedBanner: "Se bloqueó una plantilla estática sin conexión para evitar sobrescribir el manuscrito. Usa Localizar y editar o pide reescritura contextual a la IA."
+  manualInterventionTitle: "Requiere ajuste manual o reintento"
+  dualTrackIsolatedError: "Aislamiento de doble pista: este capítulo está en una pista aislada y se detuvo el rescate de auditoría para evitar fugas entre pistas."
+  scanFailedBanner: "No se pudo completar el escaneo de auditoría. Revisa los permisos del capítulo e inténtalo de nuevo."
+  manualInterventionNotice: "No se generó ninguna propuesta válida (el modelo no está disponible o no superó los controles). Se conservaron los anclajes y la copia original; revisa la configuración del modelo o edita manualmente."
+  projectBannedWordsLabel: "Palabras prohibidas sincronizadas ({count})"
+
+# ── writingRulesStudio ──
+writingRulesStudio:
+  navTitle: "Estilo y reglas"
+  page:
+    title: "Estudio de estilo y reglas de escritura"
+    noProjectTitle: "Abre o crea primero una obra"
+    noProjectDesc: "El estilo y las reglas de escritura se guardan automáticamente con tu proyecto, y puedes guardar preajustes personales para reutilizarlos entre libros."
+    wakeAiBtn: "Definir estilo con IA"
+    wakeAiPrompt: "Ayúdame a establecer un estilo de escritura y un conjunto de reglas coherentes para este libro. Recomiéndame 2–3 estilos de género según mi premisa y preferencias, y cuando elija uno, configura las tarjetas de 5 etapas, la narrativa y enfoque, y las reglas de títulos."
+    wakeAiToast: "Taller IA abierto para configurar estilo de forma interactiva"
+    saveNowBtn: "Guardar ahora"
+    saveRetryBtn: "Reintentar guardado"
+    saving: "Guardando…"
+    savedToast: "Estilo y reglas de escritura guardados"
+    saveFailedToast: "No se pudieron guardar las reglas; pulsa Reintentar guardado"
+    modeSwitchFailedToast: "No se pudo cambiar la vía de publicación del libro: {reason}"
+    resetDefaultBtn: "Restaurar"
+    saveCrossBookPackBtn: "Guardar pack global"
+    crossBookPackSuffix: "Pack de estilo y reglas"
+    crossBookPackDesc: "Paquete exportado de plantillas en 5 etapas, narrativa y política de títulos"
+    crossBookPackSavedToast: "Guardado en Centro de preajustes: {name}"
+    crossBookPackFailedToast: "Error al guardar pack global: {reason}"
+    distributionLabel: "Vía de publicación del libro"
+    distribution:
+      public_serialized: "Serialización pública (apta para plataformas)"
+      dual_track_hybrid: "Híbrida doble vía (Principal público + Extra desbloqueado)"
+      adult_native_r18: "Libro R18 nativo (sin restricciones)"
+    styleMd:
+      detected: "Perfil macro de estilo activo · Funciona junto con tus reglas de abajo"
+      openBtn: "Ver perfil de estilo"
+    tavernBoundBadge: "Preset Tavern: {preset}"
+    tavernBoundTooltip: "El preset compatible con Tavern «{preset}» está activo en este proyecto. Haz clic para verlo o ajustarlo en Ajustes."
+    tabs:
+      all: "Todo"
+      fiveStage: "Estilo en 5 etapas"
+      camera: "Narrativa y enfoque"
+      titles: "Títulos de capítulo"
+      intimacy: "Tensión y escenas profundas"
+      intimacyPublic: "Tensión romántica y contención"
+      hindsight: Memoria creativa
+    sandboxReadonlyBanner: "Modo demo de solo lectura: explora libremente las plantillas de género y reglas de escritura; cambiar de conjunto, vía, editar reglas o guardar preajustes está bloqueado."
+  fiveStage:
+    sectionTitle: "Biblioteca de estilo combinable en 5 etapas"
+    sectionDesc: "Aplica cualquiera de los {count} conjuntos de género en un clic o combina plantillas de etapa libremente; cada pauta es editable directamente."
+    suiteBarTitle: "Conjuntos de estilo por género ({count} disponibles · 1 clic)"
+    applyFullSuite: "Aplicar conjunto"
+    activeSuiteBadge: "Conjunto activo"
+    mixedSuiteBadge: "Mezcla propia"
+    unestablishedBadge: "Sin definir"
+    unestablishedTitle: "El estilo del libro aún no está definido"
+    unestablishedDesc: "Antes de redactar el capítulo 1, elige un conjunto de estilo por género abajo o pide a la IA que recomiende y configure una voz adaptada a tu historia."
+    unestablishedWakeAiBtn: "Pedir estilo a la IA"
+    unestablishedCustomBtn: "Personalizar etapas directamente"
+    unestablishedCardsHint: "Elige un conjunto de estilo arriba para desplegar y ajustar cada una de las cinco etapas de escritura abajo."
+    r18SuiteTag: "R18"
+    generalSuiteTag: "General"
+    recommendedSuiteBadge: "Afín al género"
+    slots:
+      opening: "Gancho inicial"
+      arcTree: "Progresión de arco"
+      chapterTitle: "Títulos de capítulo"
+      proseNarrative: "Prosa narrativa"
+      polishRevision: "Pulido y revisión"
+    slotSwapLabel: "Cambiar plantilla de etapa"
+    customizedBadge: "Personalizada"
+    directivesLabel: "Pautas positivas (3–5 instrucciones concretas)"
+    antiPatternsLabel: "Errores a evitar"
+    addDirective: "+ Añadir pauta"
+    addAntiPattern: "+ Añadir error a evitar"
+    removeLine: "Quitar"
+    cardTitleAria: "Título de tarjeta {slot}"
+    directiveItemAria: "Pauta {index} de {slot}"
+    antiPatternItemAria: "Error a evitar {index} de {slot}"
+    defaultNewDirective: "Añadir una pauta de escritura concreta"
+    defaultNewAntiPattern: "Evitar fraseo trillado y vacío"
+    presetsTitle: "Preajustes personales entre libros"
+    presetNamePlaceholder: "Nombre del preajuste (p. ej., Mezcla Suspense Noir)"
+    savePresetBtn: "Guardar preajuste"
+    applyPresetBtn: "Aplicar preajuste"
+    deletePresetBtn: "Eliminar"
+    presetSavedToast: "Preajuste personal guardado: {name}"
+    presetAppliedToast: "Preajuste personal aplicado: {name}"
+    presetSaveFailedToast: "No se pudo guardar el preajuste personal: {reason}"
+    presetDeleteFailedToast: "No se pudo eliminar el preajuste personal: {reason}"
+    r18PresetBlockedToast: "La vía para todo público está activa; no se puede aplicar un preajuste personal solo para adultos"
+    noPresetsYet: "Sin preajustes personales aún. Guarda tu mezcla o reglas editadas para reutilizarlas entre libros."
+  camera:
+    sectionTitle: "Oficio narrativo y disciplina de enfoque"
+    budgetLabel: "Carga de reglas por capítulo"
+    budgetTokens: "{used} / {limit}"
+    budgetHealthy: "Ligero y enfocado"
+    budgetWarning: "Carga alta de reglas — se priorizarán automáticamente las pautas clave"
+    conflictBannerTitle: "Avisos de equilibrio de reglas (los ajustes incompatibles se resuelven automáticamente)"
+    conflictLevelBadge: "Autoequilibrado"
+    d1Title: "Punto de vista y distancia narrativa"
+    d1ModeLabel: "Modo de POV narrativo"
+    d1Modes:
+      third_person_single: "3.ª persona cercana única"
+      first_person_limited: "1.ª persona limitada"
+      third_person_rotating: "3.ª cercana rotatoria por escena"
+      omniscient_observer: "Observador omnisciente"
+      second_person_immersive: "2.ª persona inmersiva"
+    d1DistanceLabel: "Distancia de cámara"
+    d1Distances:
+      close_somatic: "Encuadre sensorial cercano"
+      medium_natural: "Seguimiento medio natural"
+      wide_dispatch: "Encuadre general objetivo"
+    d1HardLock: "Mantener el POV estrictamente fijo durante la revisión automática"
+    d2Title: "Pensamiento interior y límites de información"
+    d2IntrospectionLabel: "Profundidad de introspección"
+    d2Introspections:
+      strict_behavior_blackbox: "Solo comportamiento externo (mostrar emoción con actos y subtexto)"
+      anchor_introspection_only: "Pensamiento interior solo del personaje POV"
+      marked_inner_monologue: "Monólogo interior explícito"
+    d2EpistemicLock: "Mantener estrictos los límites de conocimiento (sin filtrar hechos no presenciados)"
+    d2MilestoneLock: "Respetar hitos de relación (sin saltos prematuros de intimidad)"
+    d3Title: "Ritmo y finales de capítulo"
+    d3SpeedLabel: "Velocidad de avance"
+    d3Speeds:
+      rapid_dense: "Avance rápido y denso"
+      steady_advance: "Avance medido y firme"
+      slow_linger: "Cadencia lenta inmersiva"
+    d3ExpansionLabel: "Detalle descriptivo de párrafo"
+    d3Expansions:
+      lean_whitespace: "Escueto con aire limpio"
+      standard_unfold: "Desarrollo estándar equilibrado"
+      rich_elaboration: "Textura sensorial detallada"
+    d3EndingLabel: "Estilo de cierre de capítulo"
+    d3Endings:
+      concrete_image_freeze: "Congelar imagen concreta (sin resumen)"
+      cliffhanger_cut: "Corte en cliffhanger"
+      natural_cadence: "Cierre con cadencia natural"
+    d4Title: "Equilibrio de diálogo y voz propia"
+    d4RatioLabel: "Proporción de diálogo"
+    d4Ratios:
+      sparse: "Predominio narrativo (poco diálogo)"
+      balanced: "Narración y diálogo equilibrados"
+      dialogue_driven: "Impulsado por diálogo"
+      pure_dialogue_stage: "Teatro puro de alto diálogo"
+    d4DistinctVoice: "Prueba de voz distintiva (reconocible sin etiquetas de nombre)"
+    d4BanEmDash: "Limitar rayas alargadas narrativas"
+    d4RestraintParticles: "Moderar partículas o muletillas finales repetitivas"
+    d5Title: "Detalles realistas y microacciones"
+    d5Mundane: "Anclar escenas en texturas cotidianas concretas"
+    d5BanStatReciting: "Evitar recitar cifras de ficha (mostrar impacto físico en su lugar)"
+    d5MicroAction: "Transmitir emoción con gestos sutiles en vez de adjetivos vagos"
+    d5RigidBody: "Continuidad espacial y postural (evitar movimientos imposibles o teletransporte)"
+    d6Title: "Prosa limpia y anticlichés"
+    d6StructuralRewrite: "Priorizar reestructuración de frases sobre cambio mecánico de sinónimos"
+    d6BanFinanceMetaphor: "Evitar tono de informe corporativo y metáforas mecánicas"
+    d6ModifierAusterity: "Recortar modificadores redundantes y adverbios en serie"
+    d6MetaphorQuotaLabel: "Límite de metáforas por escena (0–10)"
+    d6RegisterLabel: "Pureza de registro y voz"
+    d6Registers:
+      modern_clean: "Contemporáneo limpio"
+      ancient_vernacular: "Clásico / De época (sin argot actual)"
+      light_acg: "Cadencia ágil de novela ligera"
+      unconstrained: "Registro libre"
+    d6WindowLabel: "Ventana de revisión de repeticiones entre capítulos (caps.)"
+    d7Title: "Tono base y matices de escena"
+    d7BasePackLabel: "Tono de estilo base"
+    d7BasePacks:
+      cold_sketch: "Boceto minimalista frío"
+      web_momentum: "Empuje de novela serial"
+      cinematic_tension: "Tensión cinematográfica"
+      light_ensemble: "Coral ligero y ágil"
+      classical_vernacular: "Vernáculo clásico"
+    d7Combat: "Coreografía de acción y combate (peso físico y ritmo de intercambio)"
+    d7Suspense: "Suspense y detalle sensorial inquietante (sonidos extraños y desajuste perceptivo)"
+    d7Mundane: "Calidez cotidiana y textura (objetos, comida, ambiente vivido)"
+    d7IntimacyLabel: "Matiz de escena íntima"
+    d7IntimacyOptions:
+      platform_safe_edge: "Tensión al límite apta para plataformas"
+      natural_plain: "Calidez natural y sobria"
+      sensory_literary: "Inmersión literaria sensorial"
+      raw_direct: "Primer plano intenso y directo"
+    d8Title: "Autocomprobación previa y variedad"
+    d8PairedCheck: "Comprobar POV y frases vetadas antes de redactar"
+    d8CadenceAntiClone: "Variar el ritmo de apertura y cierre entre capítulos"
+    d8ForbidFullDraftInThink: "Mantener concisa la planificación y reservar la prosa para el manuscrito"
+  titles:
+    sectionTitle: "Reglas de títulos de capítulo"
+    generalTitle: "Interruptores base generales (todo el libro)"
+    minChars: "Car. mín."
+    maxChars: "Car. máx."
+    banEmDash: "Prohibir raya larga (——)"
+    banColon: "Prohibir dos puntos (：/:)"
+    banSubtitles: "Prohibir subtítulos compuestos raya + dos puntos"
+    requireConcrete: "Exigir imagen concreta (Objeto/Acción/Hora/Lugar)"
+    antiSpoiler: "Antispoiler (sin revelar giros en el título)"
+    antiCloneModeLabel: "Modo de variedad entre capítulos"
+    antiCloneModes:
+      diverse_hooks: "Ganchos diversos (rotar patrones de oración)"
+      fixed_pattern_vary_core: "Patrón fijo · variar imagen central"
+    presetStyleLabel: "Preajuste global de estilo de título"
+    blacklistTitle: "Frases cliché vetadas en títulos"
+    blacklistPlaceholder: "Introduce frase prohibida, p. ej., Sinfonía del destino"
+    addPatternBtn: "Añadir frase"
+    volumesTitle: "Reglas por volumen y títulos de muestra"
+    noVolumesHint: "Aún no hay volúmenes en el esquema; añádelos en Esquema o crea una regla propia abajo."
+    addCustomVolumeBtn: "+ Añadir regla de volumen"
+    volumeEnabled: "Activar regla propia para este volumen"
+    volumePatternLabel: "Descripción del patrón del volumen"
+    volumeExamplesLabel: "Títulos de muestra (detecta exenciones de puntuación y longitud)"
+    volumeExamplePlaceholder: "Ejemplo de título, p. ej., Caída — The Revolution"
+    addExampleBtn: "Añadir muestra"
+    smartExemptionTitle: "Exenciones inteligentes activas"
+    exemptions:
+      banEmDash: "Muestra con raya larga · Exención auto."
+      banColon: "Muestra con dos puntos · Exención auto."
+      banEmDashAndColonSubtitles: "Muestra con subtítulo · Exención auto."
+      lengthRangeWidened: "La muestra amplía el rango a {min}–{max} car."
+      requireConcreteAnchor: "Muestra abstracta · Regla de imagen concreta exenta"
+    defaultVolumeTitle: Volumen {index}
+    presetOptionFormat: "{label} ({examples})"
+    presets:
+      reversalSlap: Gancho urbano de giro rápido
+      ruleTaboo: Cláusula de regla insólita
+      ancientFate: Destino poético clásico
+      folkloreEerie: Reliquia inquietante de folclore
+      suspenseParadox: Paradoja noir de evidencia
+      lightNovelQuip: Réplica ágil de novela ligera
+      bittersweetHalfline: Media frase de resonancia sutil
+      r18Undercurrent: Tensión privada y corriente oculta
+  intimacy:
+    welfareTitle: "Tensión emocional y contención apta para plataformas"
+    welfareDesc: "Pensado para capítulos públicos y química gradual: maximiza la tensión con detalle sensorial, atmósfera y contención oportuna."
+    welfareEnabled: "Activar guía de tensión y contención"
+    ceilingLabel: "Límite de romance público"
+    ceilingOptions:
+      S0: "Limpio (sin romance ni sugerencias)"
+      S1: "Romance suave (afecto sutil y momentos ligeros)"
+      S2: "Alta tensión (fuerte química y subtexto, apto para plataformas)"
+    sandwichRelay: "Arco emocional en tres tiempos (Atmósfera → Cercanía → Eco)"
+    autoAuditPrecheck: "Precomprobación de palabras sensibles de plataforma"
+    methods:
+      safeZoneDisplacement: "Foco sensorial en zona segura (muñeca, garganta, nuca, nudillos)"
+      objectiveCorrelativeImagery: "Reflejo atmosférico (lluvia, velas y entorno acompañan la emoción)"
+      draperyTensionFraming: "Encuadre semivelado (pliegues tensos, broches, aliento cambiante)"
+      composureCrack: "Desliz en la compostura (dedos trémulos, voz ronca, contención quebrada)"
+      curtainFallMorningAfter: "Elipsis de telón y huellas de la mañana siguiente"
+    r18Title: "Controles de intimidad profunda y escenas adultas"
+    r18Desc: "Para capítulos extra desbloqueados y libros adultos nativos: ajusta el ritmo de activación, estilo léxico, tono de interacción y continuidad espacial."
+    arousalGateLabel: "Ritmo de activación de escena"
+    arousalGateResolved: "Seleccionado automáticamente según género: {resolved}"
+    arousalGateOptions:
+      auto: "Ajuste automático por género"
+      strict_narrative: "Umbral narrativo (detonado por gran conflicto o punto de giro)"
+      flexible_romance: "Escalada orgánica (fluye de forma natural desde la química cotidiana)"
+      unrestricted_erotica: "Entrada directa abierta (sin umbral narrativo previo)"
+    dictionTierLabel: "Estilo de dicción"
+    dictionOptions:
+      direct_candid: "Directo y vívido (detalle sensorial y físico nítido)"
+      literary_implicit: "Literario e implícito (profundidad atmosférica y psicológica)"
+    banCringeLock: "Evitar clichés cursis y listas clínicas (prosa natural y viva)"
+    multiBeatLock: "Ritmo por capas (no avanzar rápido saltando momentos emocionales clave)"
+    subtoneLabel: "Preferencia de tono de interacción"
+    subtoneOptions:
+      gentle_mutual: "Resonancia mutua tierna (aliento acompasado y ternura)"
+      power_tension_yielding: "Dominio y tira y afloja de tensión (presencia firme, tensión psicológica y entrega)"
+      lush_sensory_gaze: "Mirada sensorial densa (luz, textura, calor y primeros planos)"
+      unbridled_passion: "Pasión intensa desbordada (ritmo veloz e impulso crudo)"
+    earsideAsmr: "Microdetalle vocal y de aliento (susurros, jadeos, pausas)"
+    kinematicsTitle: "Continuidad física y espacial"
+    kinematicsEnabled: "Activar comprobación de continuidad física y espacial"
+    kinematics:
+      heightAndBuildDiff: "Calibración de estatura, complexión y línea de mirada"
+      weightBearingSupport: "Comprobación de apoyo y carga (sin flotaciones imposibles)"
+      fourHandsOccupationLock: "Continuidad de posición de manos (sin manos fantasma extra)"
+      clothingStateContinuity: "Memoria de prendas (cierres y capas coherentes)"
+    whiteBoxPromptLabel: "Preferencias personalizadas de escena (notas directas de ritmo y detalle)"
+    whiteBoxPromptPlaceholder: "Escribe tu atmósfera preferida, detalles de interacción, objetos o guía de ritmo para escenas profundas…"
+  lint:
+    viewStatic: "Anti-slop estático"
+    viewRadar: "Radar de repetición"
+    familyFoldTip: "Plegar o desplegar familia léxica"
+    candidateCycleTip: "Clic para rotar alternativas mezcladas sin repetir"
+    candidateCycleLabel: "Alternativa ({index}/{total}): {word}"
+    applyCandidateBtn: "Usar «{word}»…"
+    radarWindowLabel: "Últimos {n} cap."
+    radarRescanBtn: "Actualizar radar"
+    radarScanning: "Analizando frecuencias en voz narrativa…"
+    radarEmpty: "Sin picos en un capítulo ni palabras pegajosas entre capítulos en esta ventana."
+    radarNoChapters: "Sin capítulos de manuscrito disponibles para analizar."
+    spikeTitle: "Picos de un capítulo"
+    spikeDesc: "Palabras con contenido disparado en la voz narrativa del capítulo activo (diálogo y nombres ocultos)"
+    stickyTitle: "Palabras pegajosas entre capítulos"
+    stickyDesc: "Palabras habituales del narrador repetidas durante los últimos {n} capítulos"
+    perKiloBadge: "{rate}/1k car. · {count}x"
+    chapterSpreadBadge: "{spread} caps. · {total}x total"
+    jumpToFirstHit: "Ubicar"
+  export:
+    dualTrackTitle: "Protección de exportación doble vía"
+    scopePublicOnly: "Publicación pública (Por defecto · Excluye extras desbloqueados)"
+    scopeFullArchive: "Archivo completo (Incluye línea principal y extras desbloqueados)"
+    excludedBadge: "{count} capítulo(s) extra desbloqueado(s) excluidos auto. ({chapters})"
+    excludedNoneBadge: "No hay capítulos extra desbloqueados; todos los capítulos existentes son públicos"
+    r18NativeBadge: "Libro R18 nativo · Exportación libre ({count} capítulos)"
+    allExcludedError: "Todos los capítulos están marcados como extras desbloqueados en modo Público; cambia a Archivo completo para exportarlos."
+  wordbank:
+    title: "Léxico anticliché y prosa natural"
+    desc: "Ajusta los clichés a evitar una vez para guiar tanto la redacción de la IA como las comprobaciones posteriores."
+    savePackBtn: "Guardar pack léxico"
+    packSuffix: "Banco léxico anticliché"
+    packDesc: "Configuración reutilizable entre libros de léxico anticliché y categorías a evitar"
+    packSavedToast: "Pack léxico guardado: {name}"
+    clicheCount: "{count} clichés"
+    crutchCount: "{count} adverbios de relleno"
+    filterCount: "{count} palabras de distancia"
+    preWriteCount: "{count} lista previa a evitar"
+    familiesLabel: "Categorías de clichés a evitar"
+    families:
+      pie_chart_expression: "Expresiones emocionales divididas con fórmula"
+      industrial_cologne: "Clichés genéricos de fragancias y aromas"
+      somatic_cliche: "Clichés de reacción física repetidos"
+      cheap_voice_eyes: "Frases desgastadas de voz y mirada"
+      predator_territory: "Metáforas de depredador y territorio"
+      pseudo_medical_finance: "Jerga médica y corporativa rígida"
+    customLexiconLabel: "Frases del proyecto a evitar (sincronizadas con redacción y revisiones)"
+    customLexiconPlaceholder: "Introduce clichés o muletillas del proyecto que quieras evitar"
+    addTermBtn: "Añadir frase"
+  arbitration:
+    l1NativeR18RedlineBypassed: La vía de libro completo adulto está activa, por lo que las comprobaciones previas de palabras sensibles de plataformas públicas funcionan sin bloquear.
+    l1PublicTrackOverridesUnrestricted: La vía de serialización pública está activa, por lo que los capítulos principales siguen la guía de tensión y contención apta para plataformas.
+    l2OmniscientVsAnchorIntrospection: El Observador omnisciente no tiene un único personaje POV cercano, por lo que los pensamientos internos solo del POV ceden automáticamente a la observación objetiva.
+    l2CoolCameraVsUnrestrictedMind: El Encuadre general objetivo prevalece sobre el Monólogo interior explícito, reduciendo los monólogos extensos en favor de la acción y el subtexto.
+    l3PureDialogueVsRichElaboration: El Teatro puro de alto diálogo prevalece sobre la Textura sensorial detallada, manteniendo la narración centrada en acotaciones breves.
+    l4ZeroMetaphorAusterityVsElaboration: Cero metáforas + Recortar modificadores está activo, por lo que el desarrollo detallado se despliega mediante acciones concretas y detalles físicos sin relleno figurado.
+    l5VolumeExemption: Los títulos de muestra del volumen «{label}» activaron exenciones inteligentes ({exemptions}), prevaleciendo en este volumen sobre las reglas globales de título.
+  suites:
+    suite01:
+      name: Giro urbano de alto ritmo
+      tagline: Fricción inmediata · Apuestas visibles · Desenlace contundente
+    suite02:
+      name: Reglas anómalas y folclore inquietante
+      tagline: Grietas cotidianas · Paradojas de reglas · Terror folclórico contenido
+    suite03:
+      name: Xuanhuan puro y Xianxia clásico
+      tagline: Grandeza épica · Ley kármica · Combate sobrio con espacio
+    suite04:
+      name: Policiaco duro y noir psicológico
+      tagline: Cámara fría · Subtexto afilado · Cadena probatoria cerrada
+    suite05:
+      name: Elenco de novela ligera y fantasía ágil
+      tagline: Voces distintivas · Réplicas ágiles · Química viva
+    suite06:
+      name: Tensión romántica sutil y cortejo
+      tagline: Tira y afloja medido · Subtexto contenido · Afecto creíble
+    suite07:
+      name: Costumbrismo, gestión y tono literario
+      tagline: Textura cotidiana · Cuentas realistas · Contención literaria
+    suite08:
+      name: Juegos mentales y arena táctica
+      tagline: Faroles de cartas ocultas · Coreografía táctica realista · Remontadas límite
+    suite09:
+      name: Ciencia ficción dura, ciberpáramo y fantasía épica
+      tagline: Mundo tangible · Coste equivalente · Montaje coral cinematográfico
+    suite10:
+      name: Intriga histórica, corte y crónica militar
+      tagline: Logística real · Esgrima cortesana · Rigor de época
+    suite11:
+      name: R18 Tensión de poder, control y entrega
+      tagline: Pulso de control · Ruptura de contención · Precisión sensorial
+    suite12:
+      name: R18 Inmersión sensorial y fantasía erótica
+      tagline: Inmersión sensorial plena · Sinergia fantástica · Intensidad sin trabas
+  proseScale:
+    sectionTitle: Calibración de escala de prosa
+    sectionDesc: Ajusta luz expresiva, 1–2 reglas rectoras y ejes objetivo para calibrar espesor, sentido espacial y velocidad narrativa en generación y pulido.
+    openStyleLearningBtn: Abrir análisis y aprendizaje de estilo
+    expressionLightLabel: Luz expresiva
+    light_popular_clarity: Claridad popular
+    light_popular_clarity_desc: Lectura inmediata, fraseo ágil e impulso emocional sin fricciones.
+    light_dramatic_immersion: Inmersión dramática
+    light_dramatic_immersion_desc: Puesta física, anclas sensoriales y subtexto que sumergen al lector dentro de la escena.
+    light_literary_resonance: Resonancia literaria
+    light_literary_resonance_desc: Espacio en blanco medido, cadencia respiratoria e imágenes que perduran tras leer la línea.
+    light_custom: Luz personalizada
+    light_custom_desc: Define el registro expresivo y el enfoque estilístico propios de tu libro.
+    customLightNoteLabel: Nota de luz expresiva personalizada
+    customLightNotePlaceholder: p. ej., Realismo sobrio y frío que solo estalla en sinestesia intensa en los puntos de quiebre.
+    primaryRulersLabel: Reglas rectoras principales (máx. 2)
+    primaryRulersCount: "{count} / {max} sel."
+    ruler_thickness: Espesor textual
+    ruler_space_camera: Espacio y cámara
+    ruler_speed_pacing: Velocidad y ritmo
+    ruler_performability_distance: Escenicidad y distancia
+    ruler_paragraph_clarity: Claridad de párrafo
+    ruler_voice_restraint: Contención de voz
+    guardrailRulerLabel: Regla de contrapeso (opcional)
+    guardrailNone: Sin contrapeso
+    guardrailHint: Debe ser distinta a las reglas principales; evita que la prosa se desequilibre por exceso.
+    targetProjectionLabel: Ejes de proyección objetivo
+    projectionCadence: Cadencia
+    cadence_steady_cool: Firme y serena
+    cadence_dynamic_surge: Oleaje dinámico
+    projectionDistance: Distancia narrativa
+    distance_close_subjective: Subjetiva cercana
+    distance_panoramic_detached: Panorámica distante
+    projectionThickness: Capas textuales
+    thickness_single_direct: Directa en una capa
+    thickness_layered_subtext: Subtexto polifónico
+    specimensTitle: Referencia estática de especímenes (sin coste LLM)
+    specimenTab_thickness: 4 niveles de espesor
+    specimenTab_space: Espacio y cámara
+    specimenTab_speed: Ritmo narrativo
+    specimenTab_typographic: Orden tipográfico
+    specimenTab_diagnosis: 5 diagnósticos de manuscrito
+    typographicOrderToggle: Orden tipográfico (texto enmascarado)
+    typographicOrderGuide: "Se oculta el sentido literal dejando solo puntuación, saltos de línea y esqueleto sintáctico para observar de un vistazo: (1) concentración de diálogo frente a descripción, (2) asimetría de turnos entre interlocutores, (3) ondas de ritmo por incisos y primeros planos sin oxígeno, y (4) densidad de puntuación emotiva."
+    specimenBeforeLabel: Antes
+    specimenAfterLabel: Calibrado
+    specThickness_t1_label: T1 · Minimalismo nítido
+    specThickness_t1_sample: "La puerta se abrió. Mateo apoyó el paraguas empapado en la entrada sin alzar la vista y preguntó: «¿Dónde está?»"
+    specThickness_t2_label: T2 · Presencia activa
+    specThickness_t2_sample: El pestillo cedió dejando pasar olor a lluvia. Mateo sacudió el paraguas dos veces sobre las baldosas y clavó la vista en el par de zapatos extra junto al felpudo. «¿Dónde está?»
+    specThickness_t3_label: T3 · Subtexto sensorial
+    specThickness_t3_sample: "El agua escurrió desde la punta del paraguas hasta formar un charco frío donde brillaban unos zapatos lustrados que no pertenecían a la casa. La mano de Mateo se detuvo medio segundo en el pomo de latón; su voz salió plana: «¿Dónde está?»"
+    specThickness_t4_label: T4 · Resonancia polifónica
+    specThickness_t4_sample: "La humedad de todo el pasillo se coló por la rendija como una deuda atrasada diez años. Aquel par ajeno reposaba alineado con una pulcritud insultante; Mateo cerró el paraguas de golpe y dejó que el chasquido seco preguntara antes que su boca: «¿Dónde está?»"
+    spec_space_before: Entró en la taberna. Había muchísimo ruido y mucha gente bebiendo y hablando. Vio a su objetivo en un rincón, se acercó y se sentó.
+    spec_space_after: Al empujar el portón de roble, lo recibió un golpe de malta agria y humo de pino. Sorteó tres mesas bajas entre jarras chocando hasta la sombra del hogar, al fondo, donde una mano con anillo de hierro giraba despacio el borde de una copa de peltre. Esquivó a un camarero cargado y tiró de la silla opuesta.
+    spec_speed_before: Ella cogió la carta de la mesa, abrió el sobre despacio, sacó el pliego de dentro, lo desplegó con cuidado y empezó a leer desde la primera línea hasta el final; al terminar se puso pálida de golpe y le temblaron las manos.
+    spec_speed_after: El sello de lacre saltó con un crujido. Antes de llegar a la tercera línea, sus dedos apretaron el papel marcando un pliegue hondo y toda la sangre huyó de sus labios.
+    spec_typographic_before: |
+      Empujó la puerta y entró en la casa de té, que estaba muy silenciosa.
+      «Has venido», dijo el dueño.
+      Se acercó, tomó asiento y sirvió una taza de té.
+      «¿Y el libro de cuentas?», preguntó.
+      El dueño bajó la cabeza y no respondió.
+    spec_typographic_after: |
+      Al abrir de golpe la puerta, las brasas saltaron, la tetera contuvo un hervor sordo y media mesa quedó hundida en la sombra del farol.
+      «¿El libro de cuentas?»
+      «Aquí no está.»
+      «Tres sellos de lacre y siete pagarés, sellados por tu propia mano anteanoche y aún ocultos bajo la losa de la trastienda: ¿de verdad quieres que lo arranque delante de todos tus mozos?!»
+      Los nudillos del dueño se quedaron rígidos; la tapa de porcelana cayó al suelo partida en dos, y en la sala solo quedó el chisporroteo del carbón.
+    specDiag_d1_title: Diagnóstico 1 · Contar la emoción en lugar de escenificarla
+    specDiag_d1_before: Marcos estaba furioso; se sentía completamente traicionado y lo invadía un deseo asesino.
+    specDiag_d1_after: Marcos miró fijamente el sello personal en la última página del libro mayor. Su nuez subió y bajó una vez; entre los dedos, la taza de porcelana crujió con finas grietas.
+    specDiag_d2_title: Diagnóstico 2 · Sobrecarga de adjetivos
+    specDiag_d2_before: Al final del pasillo interminable, negro como boca de lobo, helado y sepulcral, parpadeaba una luz pálida, siniestra, macabra y escalofriante.
+    specDiag_d2_after: El tubo fluorescente del fondo parpadeaba cada tres segundos, convirtiendo el charco del terrazo en un espejo roto.
+    specDiag_d3_title: Diagnóstico 3 · Salto de punto de vista
+    specDiag_d3_before: Clara observaba atenta a Serrano, sin sospechar que él calculaba en silencio cómo silenciarla media hora después.
+    specDiag_d3_after: Clara no apartaba la vista de Serrano; su mano derecha no había subido de debajo de la mesa y, en treinta segundos, el pulgar presionó dos veces la corona del reloj bajo el puño.
+    specDiag_d4_title: Diagnóstico 4 · Acotaciones mecánicas sin aporte
+    specDiag_d4_before: Se levantó, apartó la silla, caminó hasta la puerta, alargó la mano para girar el pomo, salió fuera y cerró la puerta detrás de sí.
+    specDiag_d4_after: La silla raspó con estridencia las tablas. Cerró la puerta de golpe sin volverse atrás, desprendiendo un velo de polvo del marco.
+    specDiag_d5_title: Diagnóstico 5 · Diálogo sermoneador
+    specDiag_d5_before: «Debes entender que el poder nunca es gratis; todo lo que ganas lo pagas con otra pérdida, es la ley de hierro de la naturaleza humana.»
+    specDiag_d5_after: «Antes de sentarte en ese sillón, tacha el nombre de tu hermano de la lista del Ministerio. Aquí arriba no caben dos reputaciones limpias.»
+  hindsight:
+    sectionTitle: Memoria creativa y directrices de autor (Hindsight)
+    sectionDesc: Consolida directrices permanentes nacidas de tus revisiones y charlas, observaciones reforzadas y cartas mentales; fija reglas, promueve alcance o retira evitando reaprendizaje.
+    addDirectiveBtn: Añadir directriz
+    reflectNowBtn: Destilar ahora
+    reflecting: Destilando…
+    refreshBtn: Actualizar memoria
+    bridgeUnavailable: El puente local de memoria Hindsight no está disponible en esta vista previa; se muestra el estado vacío de solo lectura.
+    sandboxReadonlyNotice: El modo demo o solo lectura está activo; la memoria creativa es de consulta y las modificaciones están bloqueadas.
+    retryBtn: Reintentar
+    tombstoneNotice: Se retiró «{label}» y se registraron {count} lápidas antirreaprendizaje para que no vuelva a inferirse automáticamente.
+    dismissNotice: Cerrar aviso
+    directiveContentLabel: Contenido de la directriz
+    directiveContentPlaceholder: p. ej., Evitar muletillas genéricas al abrir frase; mantener los combates en párrafos cortos y tercera persona cercana.
+    positiveReplacementLabel: Alternativa positiva (opcional)
+    positiveReplacementPlaceholder: p. ej., Anclar la emoción mediante gestos concretos y verbos táctiles.
+    domainLabel: Dominio
+    scopeLabel: Alcance
+    ratingScopeLabel: Aislamiento por clasificación
+    ratingGeneral: Público general
+    ratingAdult: Solo vía adulta (no promocionable a global)
+    lockOnCreateLabel: Bloquear al crear (evitar sobrescritura automática)
+    contentRequired: Introduce el contenido de la directriz antes de guardar.
+    saveDirectiveBtn: Guardar directriz
+    cancelBtn: Cancelar
+    filterDomainLabel: Filtrar por dominio
+    domainAll: Todos los dominios
+    includeGlobalLabel: Incluir memoria global entre obras
+    domain_prose_style: Prosa y estilo
+    domain_narrative_craft: Oficio narrativo
+    domain_character_voice: Voz de personajes
+    domain_world_canon: Canon del mundo
+    domain_opening_hook: Gancho inicial
+    domain_global_habit: Hábito global
+    scope_chapter: Capítulo
+    scope_project: Obra
+    scope_global: Global
+    lockedLabel: Bloqueada
+    lockBtn: Bloquear
+    unlockBtn: Desbloquear
+    promoteTo_project: Promover a obra
+    promoteTo_global: Promover a global
+    retractBtn: Retirar
+    replacementPrefix: "Usar en su lugar: {text}"
+    reinforceCount: ×{count}
+    subtabDirectives: Directrices ({count})
+    subtabObservations: Observaciones ({count})
+    subtabModels: Cartas mentales ({count})
+    subtabSelfEvolved: Autoaprendizaje IA ({count})
+    subtabHistory: Historial y retiros ({count})
+    loading: Cargando memoria creativa…
+    emptyDirectivesTitle: Sin directrices de autor todavía
+    emptyDirectivesDesc: Pulsa «Añadir directriz» arriba o indica una preferencia duradera en el taller para fijarla de forma permanente.
+    emptyObservationsTitle: Sin observaciones reforzadas aún
+    emptyObservationsDesc: A medida que corrijas el borrador o des notas de revisión, las preferencias repetidas cristalizarán aquí.
+    emptyModelsTitle: Sin cartas mentales destiladas aún
+    emptyModelsDesc: Cuando se acumulen suficientes unidades de memoria, pulsa «Destilar ahora» para sintetizar cartas estables de estilo.
+    emptySelfEvolvedTitle: Sin aprendizajes propios de la IA aún
+    emptySelfEvolvedDesc: Las lecciones que la IA destile durante su autorevisión aparecerán aquí para que puedas revisarlas o retirarlas en un clic.
+    emptyHistoryTitle: Sin historial de reemplazos o retiros
+    emptyHistoryDesc: Las preferencias sustituidas y los elementos retirados se conservan aquí para poder consultarlos o restaurarlos.
+    model_prose_charter: Carta de prosa
+    model_narrative_craft_charter: Carta de oficio narrativo
+    model_character_voice_charter: Carta de voz de personajes
+    model_craft_evolution_ledger: Registro de evolución IA
+    modelVersion: v{version}
+    modelDirtyBadge: Requiere recálculo
+    selfEvolvedSubordinateNotice: Estas entradas fueron destiladas de forma autónoma durante la autorevisión de la IA y están estrictamente subordinadas a tus directrices. Retira cualquiera en un clic para impedir su reaprendizaje.
+    subordinateBadge: Subordinada a directrices
+    status_active: Activa
+    status_superseded: Sustituida
+    status_retracted: Retirada
+    restoreSupersededBtn: Restaurar esta versión
+
+# ── chain ──
+chain:
+  segment:
+    plan: "Planificación"
+    loop: "Bucle de revisión"
+    extract: "Extracción"
+    planInfo: "Compilar ficha + revisión indep."
+    loopInfo: "Converge en bucle · sin ida al chat"
+    extractInfo: "Una vez en versión final · auto al aceptar"
+  lap:
+    label: "Vuelta {n}"
+    historyHint: "Vueltas pasadas plegadas · clic para revisar"
+    summary: "{count} nodos · {decision}"
+    summaryWithReason: "{count} nodos · {decision} ({reason})"
+  phase:
+    research: "Investigando"
+    writing: "Redactando"
+    declaration: "Declarando"
+    other: "Pensando"
+    live: "en vivo"
+    doneReview: "hecho · revisable"
+  node:
+    brief-compiler-node: "Compilador de ficha"
+    brief-reviewer-node: "Revisor de plan"
+    revision-optimizer-node: "Intención de revisión"
+    draft-writer-agent: "Redactor"
+    revision-guard-agent: "Guarda de sentido"
+    lint-node: "Detector de estilo IA"
+    multi-review-agent: "Revisión 14 dim."
+    completeness-verify-node: "Integridad entre arcos"
+    route-agent: "Decisión de ruta"
+    world-extractor-physical: "Extracción mundo · físico"
+    world-extractor-cognitive: "Extracción mundo · cognitivo"
+    world-extractor-emotional: "Extracción mundo · emocional"
+    world-extractor-relational: "Extracción mundo · relacional"
+    world-extractor-factional: "Extracción mundo · facciones"
+    world-merge-node: "Fusión en tablas de mundo"
+    emotion-verify-node: "Verificación emocional"
+    promise-emergence-node: "Emergencia de presagios"
+    arc-emergence-node: "Hitos de arco"
+    chapter-summary-node: "Resumen de cap."
+    storytime-drift-node: "Desvío cronológico"
+    mention-ledger-node: "Registro de apariciones"
+    story-sync-agent: "Sincronía de historia"
+    feedback-ledger-node: "Registro de aprendizaje"
+    post-write-extract: Extracción poscapítulo compacta
+    post-write-settle: Cierre poscapítulo compacto
+  sev:
+    hard: "Estricto"
+    soft: "Suave"
+    block: "Estricto"
+    warn: "Suave"
+    info: "Aviso"
+    missing: "Falta"
+    under-developed: "Poco desarrollado"
+  thinking:
+    summary: "Razonamiento · {n} car."
+    empty: "Razonamiento"
+  tools:
+    summary: "{n} consultas"
+  prose:
+    label: "Flujo de prosa"
+    generating: "Generando…"
+    words: "{n} car."
+  artifact:
+    briefTitle: "Ficha del capítulo"
+    findingsTitle: "Hallazgos"
+    routeTitle: "Decisión de ruta"
+    lineTitle: "Salida"
+    count: "{n}"
+    truncated: "truncado · {total} en total"
+    briefSummary: "Artefacto"
+    findingsSummary: "hallazgos · {n}"
+    itemsSummary: "{label} · {n}"
+    routeSummary: "ruta · {decision}"
+    empty: "(vacío)"
+  chip:
+    pass: "apto"
+    findings: "{hard} estricto {soft} suave"
+    findingsHard: "{hard} estricto"
+    findingsSoft: "{soft} suave"
+
+# ── lint ──
+lint:
+  scan: "Escanear obra"
+  scanning: "Escaneando…"
+  classify: "Juicio contextual"
+  classifying: "Evaluando…"
+  classifyDisabledNoModel: "Sin modelo configurado — habilita uno en Modelos primero (si review-judge está libre se elige auto)"
+  classifyDisabledNoReport: "Escanea la obra primero"
+  degraded: "Juicio contextual degradado (sin modelo o fallo de llamada) — resultados estáticos disponibles"
+  reportAt: "Informe del {time}"
+  severityAll: "Todo"
+  severityHigh: "Alto"
+  severityMedium: "Medio"
+  severityLow: "Bajo"
+  severityEmpty: "Sin hallazgos en este nivel"
+  issuesTitle: "Incidencias ({n})"
+  densityTitle: "Huella de densidad ({n})"
+  densityRow: "{hits} veces ({perKilo} cada 1k car.)"
+  emptyReport: "Sin escaneo aún — pulsa «Escanear obra» para empezar."
+  noProject: "Abre un proyecto primero."
+  skippedSummary: "{n} cap. omitido(s): {reasons}"
+  degradedChapters: "{n} cap. en modo degradado (fallo de motor; puede estar incompleto): {chapters}"
+  classifyPartial: "Cobertura parcial del juicio contextual (grupos sin evaluar)"
+  locate: "{chapter} lín. {line}"
+  verdictBadge: "Acierto {ratio}%"
+  groupCount: "×{n}"
+  suggestReplace: "Sugerencia: cambiar a «{text}»"
+  suggestDelete: "Sugerencia: eliminar"
+  truncated: "Truncado — {n} hallazgos en total, mostrando los 300 primeros; consulta el informe completo para filtrar o exportar."
+  openFailed: "No se pudo abrir el capítulo"
+  fixesTitle: "Correcciones mecánicas (fixability:auto)"
+  fixPatchCount: "{n} parches ({del} borrados)"
+  fixDelete: "Eliminar"
+  fixReplace: "Sustituir"
+  noFixes: "No hay correcciones automáticas en este escaneo."
+  applyFix: "Aplicar mejoras"
+  applying: "Aplicando…"
+  noFixSelection: "Selecciona al menos un capítulo."
+  applySuccess: "{n} capítulo(s) corregido(s)."
+  confirmTitle: "Aplicar correcciones mecánicas"
+  confirmBody: "Se modificará la prosa de estos capítulos (reemplazos deterministas sin LLM):"
+  confirmChapter: "{chapter}: {n} parche(s)"
+  confirmDeletions: " ({n} borrados — el texto coincidente se elimina directamente)"
+  confirm: "Aplicar"
+  cancel: "Cancelar"
+  errorNoProject: "Falta la ruta del proyecto."
+  errorProjectNotFound: "Archivo del proyecto ilegible (dañado o ausente); vuelve a abrir el proyecto."
+  errorEngine: "Error al cargar las reglas de lint; reintenta o reinstala la aplicación."
+  errorInvalidPatches: "Carga de parches no válida; vuelve a escanear e inténtalo de nuevo."
+  errorOperation: "Operación fallida: {reason}"
+  flushFailed: "No se pudieron guardar ediciones pendientes antes de corregir (cancelado para proteger tu borrador): {reason}"
+
+# ── authorCalendar ──
+authorCalendar:
+  title: "Reglas de calendario"
+  description: "Conserva las reglas históricas; previsualiza la nueva versión y decide cómo migrar cada fecha existente."
+  notReady: "Carga la fuente actual del proyecto antes de editar calendarios."
+  create: "Nuevo calendario desde gregoriano"
+  existing: "Versión existente"
+  choose: "Elige…"
+  name: "Nombre del calendario"
+  domain: "Mundo / dominio temporal"
+  weekLength: "Días por semana"
+  weekStart: "Día semanal del día cero (desde 0)"
+  months: "Meses y festivales"
+  segmentName: "Nombre"
+  days: "Días"
+  segmentKind: "Tipo"
+  month: "Mes"
+  festival: "Festival"
+  outsideWeek: "Fuera del ciclo semanal"
+  leapRules: "Días bisiestos y meses periódicos"
+  occurrencePeriod: "Mostrar cada N años (opcional)"
+  period: "Período de repetición (años)"
+  residues: "Años del ciclo separados por comas (desde 0)"
+  addLeap: "Añadir regla bisiesta"
+  removeLeap: "Quitar regla bisiesta"
+  addSegment: "Añadir mes o festival"
+  removeSegment: "Quitar mes o festival"
+  unitsAndEras: "Ciclo, unidades y eras"
+  cycleYears: "Duración del ciclo completo (años)"
+  ticksPerDay: "Unidades mínimas por día"
+  unitName: "Nombre de unidad"
+  unitSize: "Unidades mínimas en esta unidad"
+  addUnit: "Añadir unidad"
+  removeUnit: "Quitar unidad"
+  label: "Nombre de era"
+  startYear: "Primer año astronómico"
+  endYear: "Último año astronómico"
+  firstLabel: "Etiqueta del primer año"
+  direction: "Sentido anual"
+  forward: "Hacia delante"
+  backward: "Cuenta atrás"
+  addEra: "Añadir era"
+  removeEra: "Quitar era"
+  newRevision: "Editar como nueva revisión"
+  affected: "{count} anclas de fecha usan esta versión"
+  applyAll: "Regla de migración para todas las anclas"
+  perAnchor: "Ajustar cada ancla por separado"
+  mode:
+    keep-old: "Mantener lectura del calendario anterior"
+    preserve-date: "Conservar fecha escrita"
+    preserve-coordinate: "Conservar coordenada temporal"
+  year: "Año"
+  day: "Día"
+  checkDate: "Comprobar fecha con estas reglas"
+  firstSegment: "Comprueba un día del primer mes o festival del borrador."
+  validDate: "Fecha válida según el borrador."
+  invalidDate: "Fecha no válida según estas reglas."
+  previewRequired: "Se requiere una vista previa completa antes de guardar."
+  previewSummary: "Vista previa: se conservan {calendars} versiones de calendario, {anchors} anclas y {plans} planes de autor; el proyecto aún no cambia."
+  preview: "Previsualizar"
+  apply: "Guardar cambios"
+  saved: "Cambio de calendario guardado en el proyecto."
+  saveFailed: "No se guardó el cambio. Tu borrador sigue intacto."
+  stale: "La fuente del proyecto cambió. Conserva el borrador o descártalo y recarga antes de volver a previsualizar."
+  discard: "Descartar formulario"
+  close: "Cerrar"
+
+chapterSwipes:
+  pillLabel: "Borrador {current}/{total}"
+  triggerAria: "Ver todos los borradores del capítulo (actual {current} de {total})"
+  prevTooltip: "Borrador anterior"
+  nextTooltip: "Siguiente borrador"
+  popoverTitle: "Borradores del capítulo"
+  countLabel: "{count} borradores"
+  currentBadge: "Actual"
+  charCount: "{count} caracteres"
+  compareBtn: "Comparar"
+  hideCompareBtn: "Ocultar cambios"
+  switchBtn: "Cambiar a este borrador"
+  diffHeader: "Vista previa frente al borrador actual"
+  diffIdentical: "Idéntico al borrador actual"
+  switchedToast: "Cambiado al borrador {current} de {total}"
+  switchFailedToast: "No se pudo cambiar de borrador"
+  source:
+    pre_revision: "Antes de revisar"
+    revised: "Revisado"
+    draw_adopt: "Variante adoptada"
+    partial_aborted: "Borrador parcial guardado"
+    manual_snapshot: "Instantánea manual"
+
+conditionalFeedback:
+  sectionTitle: "Notas de revisión dirigidas"
+  sectionDesc: "Añade una nota puntual para la próxima revisión o reglas condicionales activadas por personajes, etiquetas o tipo de capítulo."
+  enabledBadge: "{count} activas"
+  ephemeralActiveBadge: "Nota puntual lista"
+  ephemeralTitle: "Nota inmediata de un solo uso"
+  ephemeralDesc: "Se aplica automáticamente una sola vez en la próxima revisión o corrección de capítulo y luego se limpia; no se gasta en edición en línea."
+  ephemeralPlaceholder: "Ej.: En la próxima pasada recorta a la mitad el diálogo bajo la lluvia y muestra el temblor de manos…"
+  clearBtn: "Vaciar"
+  rulesTitle: "Reglas de revisión condicionales"
+  rulesDesc: "Las reglas coincidentes se inyectan automáticamente en las fases de escritura y revisión seleccionadas."
+  addRuleBtn: "Añadir regla"
+  emptyHint: "Aún no hay reglas condicionales. Pulsa «Añadir regla» para crear indicaciones por personaje, etiqueta o tipo de capítulo."
+  formTitleLabel: "Título de la regla"
+  formTitlePlaceholder: "Ej.: Diálogo de suspense contenido"
+  formInstructionLabel: "Instrucción"
+  formInstructionPlaceholder: "Escribe una indicación clara y accionable de escritura o revisión…"
+  formScopesLabel: "Aplicar en fases"
+  scope:
+    write: "Redacción"
+    review: "Revisión"
+    revise: "Corrección"
+    inline_edit: "Edición en línea"
+  formConditionLabel: "Condición de activación"
+  conditionAlways: "Aplicar siempre a todos los capítulos"
+  conditionCharactersLabel: "IDs de personajes (separados por comas)"
+  conditionCharactersPlaceholder: "Ej.: char-lin, char-shen"
+  conditionTagsLabel: "Etiquetas de escena (separadas por comas)"
+  conditionTagsPlaceholder: "Ej.: confrontación, misterio, noche"
+  conditionChapterKindsLabel: "Tipos de capítulo"
+  chapterKind:
+    normal: "Trama principal"
+    interlude: "Interludio"
+    prologue: "Prólogo"
+    epilogue: "Epílogo"
+  formRatingScopeLabel: "Alcance de clasificación"
+  ratingScope:
+    general: "General"
+    adult_only: "Solo pista adulta"
+  saveRuleBtn: "Guardar regla"
+  cancelBtn: "Cancelar"
+  validationRequired: "Completa el título y la instrucción, y elige al menos una fase y condición válida."
+  conditionAlwaysTag: "Siempre"
+  conditionFilteredTag: "Condicional"
+  metaCharacters: "Personajes: {value}"
+  metaTags: "Etiquetas: {value}"
+  metaKinds: "Capítulos: {value}"
+  toggleRuleAria: "Activar o desactivar «{title}»"
+  editRuleAria: "Editar «{title}»"
+  deleteRuleAria: "Eliminar «{title}»"

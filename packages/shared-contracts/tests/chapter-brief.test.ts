@@ -1,20 +1,24 @@
 import { describe, expect, it } from 'vitest';
 import {
-  chapterBriefSchema,
-  briefPlotPointSchema,
-  briefEmotionTargetSchema,
-  briefCharacterProgressionSchema,
-  briefReadinessSchema,
-  computeReadiness,
-  assertBriefReady,
-  BriefNotReadyError,
-  BRIEF_READINESS_GAP,
   sceneNodeSchema,
   type ChapterBrief,
   type BriefReadiness,
   type SceneGraph,
   type SceneNode,
 } from '../src';
+import {
+  chapterBriefSchema,
+  briefPlotPointSchema,
+  briefEmotionTargetSchema,
+  briefCharacterProgressionSchema,
+  briefClimaxAndTwistPlanSchema,
+  briefPayoffSettlementSchema,
+  briefReadinessSchema,
+  computeReadiness,
+  assertBriefReady,
+  BriefNotReadyError,
+  BRIEF_READINESS_GAP,
+} from '../src/agent-tools';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Story 4.0 §3 / design §3：ChapterBrief 10 段 schema（全 optional）。
@@ -111,21 +115,25 @@ describe('chapterBriefSchema（4.0 有源 7 段部分填充——design §3 决�
 describe('chapterBriefSchema（#7 typed 6.5 / #8 已收紧 4.1 Step 3）', () => {
   it('#7 promiseTasks typed shape（6.5 briefPromiseTaskSchema：promiseId/title/summary/beatKind/sceneRef 必填）', () => {
     const r = chapterBriefSchema.parse({
-      promiseTasks: [{
+      promiseTasks: [
+        {
+          promiseId: 'p1',
+          title: '剑挂墙上',
+          summary: '契诃夫之枪：墙上古剑应在后续被取下使用',
+          beatKind: 'plant',
+          sceneRef: 'sc_1',
+        },
+      ],
+    });
+    expect(r.promiseTasks).toEqual([
+      {
         promiseId: 'p1',
         title: '剑挂墙上',
         summary: '契诃夫之枪：墙上古剑应在后续被取下使用',
         beatKind: 'plant',
         sceneRef: 'sc_1',
-      }],
-    });
-    expect(r.promiseTasks).toEqual([{
-      promiseId: 'p1',
-      title: '剑挂墙上',
-      summary: '契诃夫之枪：墙上古剑应在后续被取下使用',
-      beatKind: 'plant',
-      sceneRef: 'sc_1',
-    }]);
+      },
+    ]);
   });
 
   it('#7 promiseTasks 缺必填（promiseId/beatKind/sceneRef）→ reject（typed 后不再接任意结构）', () => {
@@ -139,11 +147,19 @@ describe('chapterBriefSchema（#7 typed 6.5 / #8 已收紧 4.1 Step 3）', () =>
   it('#8 openDecisions 收紧 shape（4.1 Step 3：storyDecisionSchema.pick {id,summary,risk}）', () => {
     const r = chapterBriefSchema.parse({
       openDecisions: [
-        { id: 'd1', summary: '角色 A 此处偏离设定——OOC 还是目标转折？', risk: '若非目标转折则 OOC 出戏' },
+        {
+          id: 'd1',
+          summary: '角色 A 此处偏离设定——OOC 还是目标转折？',
+          risk: '若非目标转折则 OOC 出戏',
+        },
       ],
     });
     expect(r.openDecisions).toEqual([
-      { id: 'd1', summary: '角色 A 此处偏离设定——OOC 还是目标转折？', risk: '若非目标转折则 OOC 出戏' },
+      {
+        id: 'd1',
+        summary: '角色 A 此处偏离设定——OOC 还是目标转折？',
+        risk: '若非目标转折则 OOC 出戏',
+      },
     ]);
   });
 
@@ -208,7 +224,12 @@ describe('briefEmotionTargetSchema（#10 情绪目标，charter #2，语义为�
 
   it('chapterBriefSchema 注入 emotionTarget（语义为主形态）', () => {
     const r = chapterBriefSchema.parse({
-      emotionTarget: { emotion: '愤怒', emotionEnd: '释然', vad: { v: -0.5, a: 0.6, d: 0.2 }, steer: '短句加速' },
+      emotionTarget: {
+        emotion: '愤怒',
+        emotionEnd: '释然',
+        vad: { v: -0.5, a: 0.6, d: 0.2 },
+        steer: '短句加速',
+      },
     });
     expect(r.emotionTarget?.emotion).toBe('愤怒');
     expect(r.emotionTarget?.vad?.a).toBe(0.6);
@@ -346,7 +367,13 @@ function makeGraph(nodes: SceneNode[]): SceneGraph {
 
 describe('briefReadinessSchema（5 档 enum）', () => {
   it('5 档全合法', () => {
-    const stages: BriefReadiness[] = ['needs_plot', 'needs_world_anchor', 'needs_world_context', 'needs_chapter_brief', 'ready'];
+    const stages: BriefReadiness[] = [
+      'needs_plot',
+      'needs_world_anchor',
+      'needs_world_context',
+      'needs_chapter_brief',
+      'ready',
+    ];
     for (const s of stages) {
       expect(briefReadinessSchema.parse(s)).toBe(s);
     }
@@ -398,7 +425,9 @@ describe('computeReadiness（5 档判定序，纯代码）', () => {
   });
 
   it('needs_chapter_brief：presentationSpans M:N 也参与匹配（spans 含 ep2 → 命中）', () => {
-    const graph = makeGraph([scene({ id: 's1', episodeId: 'ep1', presentationSpans: [{ episodeId: 'ep2', pos: 0 }] })]);
+    const graph = makeGraph([
+      scene({ id: 's1', episodeId: 'ep1', presentationSpans: [{ episodeId: 'ep2', pos: 0 }] }),
+    ]);
     expect(computeReadiness(READY_BRIEF, graph, 'ep2', true)).toBe('ready');
   });
 
@@ -490,14 +519,20 @@ describe('Story 8.5 briefCharacterProgressionSchema（本章角色弧走向 shap
     expect(p.characterName).toBe('林昭');
     expect(p.turningPoint).toBe('信任崩塌后的重建');
 
-    const minimal = briefCharacterProgressionSchema.parse({ characterId: 'c1', from: 'A', to: 'B' });
+    const minimal = briefCharacterProgressionSchema.parse({
+      characterId: 'c1',
+      from: 'A',
+      to: 'B',
+    });
     expect(minimal.characterName).toBeUndefined();
     expect(minimal.turningPoint).toBeUndefined();
   });
 
   it('缺 characterId / from / to / 空 characterId → 拒', () => {
     expect(() => briefCharacterProgressionSchema.parse({ from: 'A', to: 'B' })).toThrow(); // 缺 characterId
-    expect(() => briefCharacterProgressionSchema.parse({ characterId: '', from: 'A', to: 'B' })).toThrow(); // 空 id
+    expect(() =>
+      briefCharacterProgressionSchema.parse({ characterId: '', from: 'A', to: 'B' }),
+    ).toThrow(); // 空 id
     expect(() => briefCharacterProgressionSchema.parse({ characterId: 'c1', to: 'B' })).toThrow(); // 缺 from
     expect(() => briefCharacterProgressionSchema.parse({ characterId: 'c1', from: 'A' })).toThrow(); // 缺 to
   });
@@ -508,7 +543,13 @@ describe('Story 8.5 chapterBriefSchema.characterProgressions（非段 structured
     const brief = chapterBriefSchema.parse({
       goal: '本章主角迈出联结第一步',
       characterProgressions: [
-        { characterId: 'char-lin', characterName: '林昭', from: '封闭自守', to: '试探性信任', turningPoint: '初见同伴示弱' },
+        {
+          characterId: 'char-lin',
+          characterName: '林昭',
+          from: '封闭自守',
+          to: '试探性信任',
+          turningPoint: '初见同伴示弱',
+        },
         { characterId: 'char-ye', from: '多疑', to: '多疑松动' },
       ],
     });
@@ -519,7 +560,9 @@ describe('Story 8.5 chapterBriefSchema.characterProgressions（非段 structured
 
   it('二态：缺失 = 无弧走向（默认，主笔照写）；空 [] 合法（过场章），不加 .min(1)', () => {
     expect(chapterBriefSchema.parse({}).characterProgressions).toBeUndefined();
-    expect(chapterBriefSchema.parse({ characterProgressions: [] }).characterProgressions).toEqual([]);
+    expect(chapterBriefSchema.parse({ characterProgressions: [] }).characterProgressions).toEqual(
+      [],
+    );
   });
 
   it('与既有十段字段并存（additive，零 migration：既有 brief 不受影响）', () => {
@@ -530,5 +573,50 @@ describe('Story 8.5 chapterBriefSchema.characterProgressions（非段 structured
     });
     expect(brief.plotPoints).toHaveLength(1);
     expect(brief.characterProgressions).toHaveLength(1);
+  });
+});
+
+describe('Wave 7 M10 briefClimaxAndTwistPlanSchema（climaxAndTwistPlan 向后兼容）', () => {
+  it('可选挂载 climaxAndTwistPlan 与 payoffSettlement 四重奏 round-trip 且不破坏旧 brief 校验', () => {
+    const settlement = briefPayoffSettlementSchema.parse({
+      directGain: '夺回上古灵脉玉简',
+      spiritualFeedback: '当众洗刷废柴传言',
+      reactionTiers: ['长老震动', '同门敬畏', '敌对世子脸色铁青'],
+      residualThread: '玉简背面的半枚魔印指向下一卷北境',
+    });
+    const plan = briefClimaxAndTwistPlanSchema.parse({
+      buildMode: 'contrast_suppression',
+      accumulatedChips: ['第3章伏笔：古剑裂痕', '第7章筹码：暗阁密令'],
+      twistMechanism: 'identity_mask_reveal',
+      solutionForeshadowRef: 'promise-ancient-seal',
+      payoffSettlement: settlement,
+    });
+    const brief = chapterBriefSchema.parse({
+      goal: '秘境大比决赛破局反转',
+      climaxAndTwistPlan: plan,
+    });
+    expect(brief.climaxAndTwistPlan?.buildMode).toBe('contrast_suppression');
+    expect(brief.climaxAndTwistPlan?.accumulatedChips).toHaveLength(2);
+    expect(brief.climaxAndTwistPlan?.payoffSettlement?.reactionTiers).toHaveLength(3);
+
+    // Omission keeps existing computeReadiness / assertBriefReady 100% compatible
+    const sg: SceneGraph = {
+      nodes: [
+        sceneNodeSchema.parse({
+          id: 'sc-1',
+          episodeId: 'ep-1',
+          storyTime: 1,
+          presentationOrder: { chapter: 1, pos: 0 },
+        }),
+      ],
+      edges: [],
+      lines: [],
+      art_overrides: [],
+      version: 0,
+      updatedBy: 'agent',
+    };
+    const readiness = computeReadiness(brief, sg, 'ep-1', true);
+    expect(readiness).toBe('ready');
+    expect(() => assertBriefReady({ ...brief, readiness })).not.toThrow();
   });
 });

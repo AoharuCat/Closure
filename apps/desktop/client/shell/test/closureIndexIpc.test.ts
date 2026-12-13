@@ -1,7 +1,9 @@
 import { rmBestEffort } from './rmBestEffort';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-const TEST_HOME = vi.hoisted(() => process.cwd() + (process.platform === 'win32' ? '\\' : '/') + 'test-tmp-closure-index-ipc');
+const TEST_HOME = vi.hoisted(
+  () => process.cwd() + (process.platform === 'win32' ? '\\' : '/') + 'test-tmp-closure-index-ipc',
+);
 
 const {
   handle,
@@ -14,6 +16,10 @@ const {
   getProjectById,
   resolveEmbeddingModel,
   isEmbeddingSweepInflight,
+  startBackgroundEmbeddingSweep,
+  resetAutoBackfillCooldown,
+  schedulePendingIndexAutoBackfill,
+  rebuildProjectVectorSources,
   warn,
   info,
 } = vi.hoisted(() => ({
@@ -25,20 +31,16 @@ const {
   reindexChapterSummaryEntry: vi.fn(),
   listChapterSummaries: vi.fn(),
   getProjectById: vi.fn(),
-  // dogfood #39 (T2 C2): the index-status handler now resolves the configured
-  // embedding model (degraded 判定的配置面输入)。Mocked so the DB-counting suite
-  // is deterministic regardless of the dev machine's real ~/.orison/model config.
   resolveEmbeddingModel: vi.fn(),
-  // CR-T2-005: 手动重建与在途扫互斥（闸查询面）。
   isEmbeddingSweepInflight: vi.fn(),
+  startBackgroundEmbeddingSweep: vi.fn(),
+  resetAutoBackfillCooldown: vi.fn(),
+  schedulePendingIndexAutoBackfill: vi.fn(),
+  rebuildProjectVectorSources: vi.fn(),
   warn: vi.fn(),
   info: vi.fn(),
 }));
 
-// CR-T2-004：status handler 的 sqlite-vec 可用性短路需要可控注入（真模块状态由
-// loadSqliteVec 副作用维护，测试无法直接翻转）。partial mock：默认透传真实现，测试可
-// 经 vecOverride 强制 true/false（loadSqliteVec/resetSqliteVecState 保真——db/index 的
-// initSchema 还依赖它们管理真状态）。
 const { vecOverride } = vi.hoisted(() => ({ vecOverride: { value: null as boolean | null } }));
 vi.mock('../main/db/sqliteVecLoader', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../main/db/sqliteVecLoader')>();
@@ -48,7 +50,29 @@ vi.mock('../main/db/sqliteVecLoader', async (importOriginal) => {
       vecOverride.value !== null ? vecOverride.value : actual.isSqliteVecAvailable(),
   };
 });
-vi.mock('../main/db/embeddingSweepGate', () => ({ isEmbeddingSweepInflight }));
+vi.mock('../main/db/vectorIntegration', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../main/db/vectorIntegration')>();
+  return {
+    ...actual,
+    qualifyWriterEntries: async (_lane: 'entry' | 'craft', ids: readonly string[]) => [...ids],
+    hasCurrentVectorProjection: async () => true,
+    vectorIntegrationAvailable: () => (vecOverride.value !== null ? vecOverride.value : true),
+    vectorIntegrationDescriptor: () => {
+      const m = resolveEmbeddingModel() as { modelId?: string } | null | undefined;
+      return m ? { model: m.modelId ?? null } : null;
+    },
+  };
+});
+vi.mock('../main/db/vectorRebuild', () => ({ rebuildProjectVectorSources }));
+vi.mock('../main/db/embeddingSweepGate', () => ({
+  isEmbeddingSweepInflight,
+  runWithEmbeddingSweepGate: async <T>(work: () => Promise<T>) => work(),
+  startBackgroundEmbeddingSweep,
+}));
+vi.mock('../main/db/embeddingAutoBackfill', () => ({
+  resetAutoBackfillCooldown,
+  schedulePendingIndexAutoBackfill,
+}));
 
 // home 单源 = os.homedir()：与 electron getPath mock 同一 TEST_HOME——真 ~/.orison 零触碰。
 vi.mock('node:os', async (importOriginal) => {
@@ -74,7 +98,10 @@ vi.mock('../main/db/assetCardsIndexer', () => ({
   reindexAssetCards,
   ASSET_CARD_SOURCE_KIND: 'setting_card',
 }));
-vi.mock('../main/db/settingMdIndexer', () => ({ reindexAllSettingMd, SETTING_MD_SOURCE_KIND: 'setting_md' }));
+vi.mock('../main/db/settingMdIndexer', () => ({
+  reindexAllSettingMd,
+  SETTING_MD_SOURCE_KIND: 'setting_md',
+}));
 vi.mock('../main/db/chapterChunkIndexer', () => ({
   rebuildChapterChunks,
   CHAPTER_SOURCE_KIND: 'chapter',
@@ -84,7 +111,15 @@ vi.mock('../main/db/chapterSummaryIndexer', () => ({
   CHAPTER_SUMMARY_SOURCE_KIND: 'chapter_summary',
 }));
 vi.mock('../main/db/worldStateRepository', () => ({ listChapterSummaries }));
-vi.mock('../main/db/projectRepository', () => ({ getProjectById }));
+vi.mock('../main/db/projectRepository', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../main/db/projectRepository')>();
+  return {
+    ...actual,
+    getProjectById,
+    SHOWCASE_SANDBOX_PROJECT_ID: '00000',
+    getEphemeralShowcaseProject: () => undefined,
+  };
+});
 vi.mock('../main/ipc/modelGatewayIpc', () => ({ resolveEmbeddingModel }));
 vi.mock('../main/logger', () => ({ getLogger: () => ({ warn, info }) }));
 
@@ -118,17 +153,44 @@ describe('closure:rebuild-story-index handler (模式 A error mapping)', () => {
     listChapterSummaries.mockReset();
     getProjectById.mockReset();
     resolveEmbeddingModel.mockReset();
+    rebuildProjectVectorSources.mockReset();
     isEmbeddingSweepInflight.mockReset();
     isEmbeddingSweepInflight.mockReturnValue(false);
+    startBackgroundEmbeddingSweep.mockReset();
+    startBackgroundEmbeddingSweep.mockImplementation(
+      (fn: () => Promise<void>, onError?: (err: unknown) => void) => {
+        if (isEmbeddingSweepInflight()) return false;
+        setImmediate(() => {
+          void Promise.resolve()
+            .then(fn)
+            .catch((err) => onError?.(err));
+        });
+        return true;
+      },
+    );
+    resetAutoBackfillCooldown.mockReset();
+    schedulePendingIndexAutoBackfill.mockReset();
+    schedulePendingIndexAutoBackfill.mockReturnValue(false);
+    vecOverride.value = true;
     warn.mockReset();
     info.mockReset();
   });
+
+  function makeMainFrameEvent() {
+    const mainFrame = { isDestroyed: () => false };
+    return { sender: { id: 1, mainFrame, isDestroyed: () => false }, senderFrame: mainFrame };
+  }
 
   function rebuildHandler() {
     registerClosureIndexIpc();
     const call = handle.mock.calls.find(([channel]) => channel === 'closure:rebuild-story-index');
     expect(call).toBeTruthy();
-    return call![1] as (e: unknown, input: { projectId: string }) => Promise<unknown>;
+    const raw = call![1] as (e: unknown, input: { projectId: string }) => Promise<unknown>;
+    return (e: unknown, input: { projectId: string }) =>
+      raw(
+        e && typeof e === 'object' && Object.keys(e).length === 0 ? makeMainFrameEvent() : e,
+        input,
+      );
   }
 
   it('returns no-project-path when the project is not registered', async () => {
@@ -136,77 +198,83 @@ describe('closure:rebuild-story-index handler (模式 A error mapping)', () => {
     const h = rebuildHandler();
     const result = await h({}, { projectId: '00001' });
     expect(result).toEqual({ ok: false, error: 'no-project-path' });
-    expect(reindexAll).not.toHaveBeenCalled();
+    expect(rebuildProjectVectorSources).not.toHaveBeenCalled();
   });
 
-  it('maps a missing embedding model to no-embedding-model', async () => {
+  it('maps unavailable vector integration to no-embedding-model', async () => {
+    vecOverride.value = false;
     getProjectById.mockReturnValue({ projectId: '00001', path: '/proj' });
-    reindexAll.mockRejectedValue(new Error('reindexAll: no embedding model configured - cannot rebuild'));
     const h = rebuildHandler();
     const result = await h({}, { projectId: '00001' });
     expect(result).toEqual({ ok: false, error: 'no-embedding-model' });
   });
 
-  it('sums project_assets + asset_cards + setting_md + chapters on success + force-reindexes cards', async () => {
+  it('returns immediately non-blocking and schedules rebuildProjectVectorSources with force:true on next macrotask', async () => {
     getProjectById.mockReturnValue({ projectId: '00001', path: '/proj' });
-    reindexAll.mockResolvedValue({ reindexed: 3, dimChanged: true, newDim: 1024 });
-    reindexAssetCards.mockResolvedValue({ reindexed: 5, orphaned: 1 });
-    reindexAllSettingMd.mockResolvedValue({ reindexed: 2, orphaned: 0 });
-    // Story 8.3 E1：章源恢复面——chunk 全量重建（force）+ 逐 live summary episode 重索引。
-    rebuildChapterChunks.mockResolvedValue({ reindexed: 4, orphaned: 0 });
-    listChapterSummaries.mockReturnValue([{ episodeId: 'ep-1' }, { episodeId: 'ep-2' }]);
-    reindexChapterSummaryEntry.mockResolvedValue(undefined);
-    const h = rebuildHandler();
-    const result = (await h({}, { projectId: '00001' })) as {
-      ok: boolean; reindexed: number; dimChanged: boolean; newDim: number | null;
-    };
-    expect(result.ok).toBe(true);
-    expect(result.reindexed).toBe(16); // 3 project_assets + 5 asset_cards + 2 setting_md + 4 chunks + 2 summaries
-    expect(result.dimChanged).toBe(true);
-    expect(result.newDim).toBe(1024);
-    expect(reindexAll).toHaveBeenCalledWith('00001');
-    expect(reindexAssetCards).toHaveBeenCalledWith('/proj', { force: true });
-    expect(reindexAllSettingMd).toHaveBeenCalledWith('/proj', { force: true });
-    expect(rebuildChapterChunks).toHaveBeenCalledWith('00001', '/proj', { force: true });
-    expect(reindexChapterSummaryEntry).toHaveBeenCalledTimes(2);
-    expect(reindexChapterSummaryEntry).toHaveBeenCalledWith('00001', '/proj', 'ep-1');
-  });
-
-  it('chapter_summary per-episode 失败只 warn 继续（单章失败不中断整批）', async () => {
-    getProjectById.mockReturnValue({ projectId: '00001', path: '/proj' });
-    reindexAll.mockResolvedValue({ reindexed: 1, dimChanged: false, newDim: 1024 });
-    reindexAssetCards.mockResolvedValue({ reindexed: 0, orphaned: 0 });
-    reindexAllSettingMd.mockResolvedValue({ reindexed: 0, orphaned: 0 });
-    rebuildChapterChunks.mockResolvedValue({ reindexed: 0, orphaned: 0 });
-    listChapterSummaries.mockReturnValue([{ episodeId: 'ep-1' }, { episodeId: 'ep-2' }]);
-    reindexChapterSummaryEntry
-      .mockRejectedValueOnce(new Error('ep1 boom'))
-      .mockResolvedValueOnce(undefined);
-    const h = rebuildHandler();
-    const result = (await h({}, { projectId: '00001' })) as { ok: boolean; reindexed: number };
-    expect(result.ok).toBe(true);
-    expect(result.reindexed).toBe(2); // 1 project_assets + 1 summary（ep-1 失败不计）
-    expect(reindexChapterSummaryEntry).toHaveBeenCalledTimes(2);
-    expect(warn).toHaveBeenCalled();
-  });
-
-  it('maps any other throw to operation-failed', async () => {
-    getProjectById.mockReturnValue({ projectId: '00001', path: '/proj' });
-    reindexAll.mockRejectedValue(new Error('embedding probe failed'));
+    let finishRebuild!: (report: {
+      gaps: unknown[];
+      payloads: Record<string, number>;
+      originalUnits: number;
+    }) => void;
+    rebuildProjectVectorSources.mockReturnValue(
+      new Promise((resolve) => {
+        finishRebuild = resolve;
+      }),
+    );
     const h = rebuildHandler();
     const result = await h({}, { projectId: '00001' });
-    expect(result).toEqual({ ok: false, error: 'operation-failed' });
+    // Must return immediately before the slow background rebuild resolves!
+    expect(result).toEqual({ ok: false, error: 'verification-pending' });
+    expect(resetAutoBackfillCooldown).toHaveBeenCalledTimes(1);
+    expect(startBackgroundEmbeddingSweep).toHaveBeenCalledTimes(1);
+    expect(rebuildProjectVectorSources).not.toHaveBeenCalled();
+    await new Promise<void>((resolve) => setImmediate(resolve));
+    expect(rebuildProjectVectorSources).toHaveBeenCalledWith('00001', {
+      force: true,
+      signal: undefined,
+    });
+    finishRebuild({
+      gaps: [],
+      payloads: { current: 1, unpublished: 0, retired: 0, errors: 0 },
+      originalUnits: 1,
+    });
+    await new Promise<void>((resolve) => setImmediate(resolve));
+    expect(info).toHaveBeenCalled();
   });
 
-  // CR-T2-005：启动/换模型迁移扫在途时，手动重建拒绝（并发重嵌竞争 entry_vec DROP/重建）。
-  it('CR-T2-005: sweep 在途 → sweep-in-progress 拒绝（不碰任何 reindexer）', async () => {
+  it('logs warnings in background when rebuild reports gaps or rejects without blocking IPC return', async () => {
+    getProjectById.mockReturnValue({ projectId: '00001', path: '/proj' });
+    rebuildProjectVectorSources.mockResolvedValueOnce({ gaps: ['chapter-1'] });
+    const h = rebuildHandler();
+    const res1 = await h({}, { projectId: '00001' });
+    expect(res1).toEqual({ ok: false, error: 'verification-pending' });
+    await new Promise<void>((resolve) => setImmediate(resolve));
+    await new Promise<void>((resolve) => setImmediate(resolve));
+    expect(warn).toHaveBeenCalledWith(
+      { projectId: '00001', gaps: ['chapter-1'] },
+      'closure rebuild-story-index: background rebuild finished with gaps',
+    );
+
+    warn.mockClear();
+    rebuildProjectVectorSources.mockRejectedValueOnce(new Error('embedding probe failed'));
+    const res2 = await h({}, { projectId: '00001' });
+    expect(res2).toEqual({ ok: false, error: 'verification-pending' });
+    await new Promise<void>((resolve) => setImmediate(resolve));
+    await new Promise<void>((resolve) => setImmediate(resolve));
+    expect(warn).toHaveBeenCalledWith(
+      { err: 'embedding probe failed', projectId: '00001' },
+      'closure rebuild-story-index: background rebuild failed',
+    );
+  });
+
+  // CR-T2-005：启动/换模型迁移扫在途时，手动重建拒绝（并发重嵌竞争）。
+  it('CR-T2-005: sweep 在途 → sweep-in-progress 拒绝（不碰 rebuildProjectVectorSources）', async () => {
     isEmbeddingSweepInflight.mockReturnValue(true);
     getProjectById.mockReturnValue({ projectId: '00001', path: '/proj' });
     const h = rebuildHandler();
     const result = await h({}, { projectId: '00001' });
     expect(result).toEqual({ ok: false, error: 'sweep-in-progress' });
-    expect(reindexAll).not.toHaveBeenCalled();
-    expect(reindexAssetCards).not.toHaveBeenCalled();
+    expect(rebuildProjectVectorSources).not.toHaveBeenCalled();
   });
 });
 
@@ -239,11 +307,21 @@ describe.skipIf(!sqliteUsable)('closure:index-status DB counting', () => {
     clean();
   });
 
+  function makeMainFrameEvent() {
+    const mainFrame = { isDestroyed: () => false };
+    return { sender: { id: 1, mainFrame, isDestroyed: () => false }, senderFrame: mainFrame };
+  }
+
   function statusHandler() {
     registerClosureIndexIpc();
     const call = handle.mock.calls.find(([channel]) => channel === 'closure:index-status');
     expect(call).toBeTruthy();
-    return call![1] as (e: unknown, input: { projectId?: string }) => Promise<unknown>;
+    const raw = call![1] as (e: unknown, input: { projectId?: string }) => Promise<unknown>;
+    return (e: unknown, input: { projectId?: string }) =>
+      raw(
+        e && typeof e === 'object' && Object.keys(e).length === 0 ? makeMainFrameEvent() : e,
+        input,
+      );
   }
 
   function insertEntry(row: Record<string, unknown>) {
@@ -258,8 +336,8 @@ describe.skipIf(!sqliteUsable)('closure:index-status DB counting', () => {
   function insertCraft(row: Record<string, unknown>) {
     getDb()
       .prepare(
-        `INSERT INTO closure_craft_entry (craft_id, craft_type, name, body_text, content_hash, model)
-         VALUES (@craft_id, @craft_type, @name, @body_text, @content_hash, @model)`,
+        `INSERT INTO closure_craft_entry (craft_id, craft_type, source_kind, name, body_text, content_hash, model)
+         VALUES (@craft_id, @craft_type, 'user', @name, @body_text, @content_hash, @model)`,
       )
       .run(row);
   }
@@ -288,45 +366,99 @@ describe.skipIf(!sqliteUsable)('closure:index-status DB counting', () => {
 
   it('splits project_assets vs asset_cards vs setting_md counts + pending + model (no cross-project leak)', async () => {
     insertEntry({
-      entry_id: 'a1', project_id: '00001', entry_type: 'character',
-      source_kind: 'asset_card', name: 'A1', body_text: 'b', content_hash: 'h', model: 'embed-m',
+      entry_id: 'a1',
+      project_id: '00001',
+      entry_type: 'character',
+      source_kind: 'asset_card',
+      name: 'A1',
+      body_text: 'b',
+      content_hash: 'h',
+      model: 'embed-m',
     });
     insertEntry({
-      entry_id: 'a2', project_id: '00001', entry_type: 'character',
-      source_kind: 'asset_card', name: 'A2', body_text: 'b', content_hash: null, model: null,
+      entry_id: 'a2',
+      project_id: '00001',
+      entry_type: 'character',
+      source_kind: 'asset_card',
+      name: 'A2',
+      body_text: 'b',
+      content_hash: null,
+      model: null,
     });
     insertEntry({
-      entry_id: 'c1', project_id: '00001', entry_type: 'location',
-      source_kind: 'setting_card', name: 'C1', body_text: 'b', content_hash: 'h', model: 'embed-m',
+      entry_id: 'c1',
+      project_id: '00001',
+      entry_type: 'location',
+      source_kind: 'setting_card',
+      name: 'C1',
+      body_text: 'b',
+      content_hash: 'h',
+      model: 'embed-m',
     });
     insertEntry({
-      entry_id: 'c2', project_id: '00001', entry_type: 'location',
-      source_kind: 'setting_card', name: 'C2', body_text: 'b', content_hash: null, model: null,
+      entry_id: 'c2',
+      project_id: '00001',
+      entry_type: 'location',
+      source_kind: 'setting_card',
+      name: 'C2',
+      body_text: 'b',
+      content_hash: null,
+      model: null,
     });
     // Story 2.3: setting_md rows (long-form prose, namespaced entry_id `${projectId}:${id}`).
     insertEntry({
-      entry_id: '00001:magic-system', project_id: '00001', entry_type: 'magic_system',
-      source_kind: 'setting_md', name: 'Magic System', body_text: 'b', content_hash: 'h', model: 'embed-m',
+      entry_id: '00001:magic-system',
+      project_id: '00001',
+      entry_type: 'magic_system',
+      source_kind: 'setting_md',
+      name: 'Magic System',
+      body_text: 'b',
+      content_hash: 'h',
+      model: 'embed-m',
     });
     insertEntry({
-      entry_id: '00001:faction-a', project_id: '00001', entry_type: 'faction',
-      source_kind: 'setting_md', name: 'Faction A', body_text: 'b', content_hash: null, model: null,
+      entry_id: '00001:faction-a',
+      project_id: '00001',
+      entry_type: 'faction',
+      source_kind: 'setting_md',
+      name: 'Faction A',
+      body_text: 'b',
+      content_hash: null,
+      model: null,
     });
     // Story 8.3: chapter chunk rows (one per chunk) + chapter_summary rows (one per chapter).
     for (let i = 0; i < 3; i += 1) {
       insertEntry({
-        entry_id: `00001:ch_001#c${i}`, project_id: '00001', entry_type: 'chapter',
-        source_kind: 'chapter', name: `第1章·段${i + 1}`, body_text: 'b', content_hash: 'h', model: 'embed-m',
+        entry_id: `00001:ch_001#c${i}`,
+        project_id: '00001',
+        entry_type: 'chapter',
+        source_kind: 'chapter',
+        name: `第1章·段${i + 1}`,
+        body_text: 'b',
+        content_hash: 'h',
+        model: 'embed-m',
       });
     }
     insertEntry({
-      entry_id: '00001:ch_001#summary', project_id: '00001', entry_type: 'chapter_summary',
-      source_kind: 'chapter_summary', name: '第1章摘要', body_text: 'b', content_hash: null, model: null,
+      entry_id: '00001:ch_001#summary',
+      project_id: '00001',
+      entry_type: 'chapter_summary',
+      source_kind: 'chapter_summary',
+      name: '第1章摘要',
+      body_text: 'b',
+      content_hash: null,
+      model: null,
     });
     // A different project's row must NOT leak into this project's counts.
     insertEntry({
-      entry_id: 'x1', project_id: '99999', entry_type: 'character',
-      source_kind: 'asset_card', name: 'X', body_text: 'b', content_hash: 'h', model: 'embed-m',
+      entry_id: 'x1',
+      project_id: '99999',
+      entry_type: 'character',
+      source_kind: 'asset_card',
+      name: 'X',
+      body_text: 'b',
+      content_hash: 'h',
+      model: 'embed-m',
     });
 
     const h = statusHandler();
@@ -355,12 +487,20 @@ describe.skipIf(!sqliteUsable)('closure:index-status DB counting', () => {
 
   it('reports craft counts + pending + model', async () => {
     insertCraft({
-      craft_id: 'k1', craft_type: 'shuangdian', name: 'K1', body_text: 'b',
-      content_hash: 'h', model: 'craft-m',
+      craft_id: 'k1',
+      craft_type: 'shuangdian',
+      name: 'K1',
+      body_text: 'b',
+      content_hash: 'h',
+      model: 'craft-m',
     });
     insertCraft({
-      craft_id: 'k2', craft_type: 'shuangdian', name: 'K2', body_text: 'b',
-      content_hash: null, model: null,
+      craft_id: 'k2',
+      craft_type: 'shuangdian',
+      name: 'K2',
+      body_text: 'b',
+      content_hash: null,
+      model: null,
     });
 
     const h = statusHandler();
@@ -378,8 +518,14 @@ describe.skipIf(!sqliteUsable)('closure:index-status DB counting', () => {
     resolveEmbeddingModel.mockReturnValue({ modelId: 'embed-m' });
     // #39 实录形态：重建失败后行被改写为 pending（hash NULL、provenance NULL）。
     insertEntry({
-      entry_id: 'a1', project_id: '00001', entry_type: 'character',
-      source_kind: 'asset_card', name: 'A1', body_text: 'b', content_hash: null, model: null,
+      entry_id: 'a1',
+      project_id: '00001',
+      entry_type: 'character',
+      source_kind: 'asset_card',
+      name: 'A1',
+      body_text: 'b',
+      content_hash: null,
+      model: null,
     });
 
     const h = statusHandler();
@@ -396,8 +542,14 @@ describe.skipIf(!sqliteUsable)('closure:index-status DB counting', () => {
   it('存量模型与配置不符（零 pending）→ degraded（几何空间失效）', async () => {
     resolveEmbeddingModel.mockReturnValue({ modelId: 'embed-new' });
     insertEntry({
-      entry_id: 'a1', project_id: '00001', entry_type: 'character',
-      source_kind: 'asset_card', name: 'A1', body_text: 'b', content_hash: 'h', model: 'embed-old',
+      entry_id: 'a1',
+      project_id: '00001',
+      entry_type: 'character',
+      source_kind: 'asset_card',
+      name: 'A1',
+      body_text: 'b',
+      content_hash: 'h',
+      model: 'embed-old',
     });
 
     const h = statusHandler();
@@ -407,8 +559,14 @@ describe.skipIf(!sqliteUsable)('closure:index-status DB counting', () => {
 
   it('未配置模型 → pending 也不算 degraded（FTS-only 预期态）+ configuredModelId null', async () => {
     insertEntry({
-      entry_id: 'a1', project_id: '00001', entry_type: 'character',
-      source_kind: 'asset_card', name: 'A1', body_text: 'b', content_hash: null, model: null,
+      entry_id: 'a1',
+      project_id: '00001',
+      entry_type: 'character',
+      source_kind: 'asset_card',
+      name: 'A1',
+      body_text: 'b',
+      content_hash: null,
+      model: null,
     });
 
     const h = statusHandler();
@@ -423,12 +581,24 @@ describe.skipIf(!sqliteUsable)('closure:index-status DB counting', () => {
   it('混合存量（部分已迁新模型、部分仍旧模型）→ degraded（DISTINCT 全量比对，非 LIMIT 1 首个）', async () => {
     resolveEmbeddingModel.mockReturnValue({ modelId: 'embed-new' });
     insertEntry({
-      entry_id: 'a1', project_id: '00001', entry_type: 'character',
-      source_kind: 'asset_card', name: 'A1', body_text: 'b', content_hash: 'h', model: 'embed-new',
+      entry_id: 'a1',
+      project_id: '00001',
+      entry_type: 'character',
+      source_kind: 'asset_card',
+      name: 'A1',
+      body_text: 'b',
+      content_hash: 'h',
+      model: 'embed-new',
     });
     insertEntry({
-      entry_id: 'a2', project_id: '00001', entry_type: 'character',
-      source_kind: 'setting_card', name: 'A2', body_text: 'b', content_hash: 'h', model: 'embed-old',
+      entry_id: 'a2',
+      project_id: '00001',
+      entry_type: 'character',
+      source_kind: 'setting_card',
+      name: 'A2',
+      body_text: 'b',
+      content_hash: 'h',
+      model: 'embed-old',
     });
 
     const h = statusHandler();
@@ -443,8 +613,12 @@ describe.skipIf(!sqliteUsable)('closure:index-status DB counting', () => {
   it('craft 侧存量模型不符 → craft.degraded（独立于 story scope）', async () => {
     resolveEmbeddingModel.mockReturnValue({ modelId: 'embed-new' });
     insertCraft({
-      craft_id: 'k1', craft_type: 'shuangdian', name: 'K1', body_text: 'b',
-      content_hash: 'h', model: 'embed-old',
+      craft_id: 'k1',
+      craft_type: 'shuangdian',
+      name: 'K1',
+      body_text: 'b',
+      content_hash: 'h',
+      model: 'embed-old',
     });
 
     const h = statusHandler();
@@ -462,8 +636,14 @@ describe.skipIf(!sqliteUsable)('closure:index-status DB counting', () => {
     vecOverride.value = false;
     resolveEmbeddingModel.mockReturnValue({ modelId: 'embed-m' });
     insertEntry({
-      entry_id: 'a1', project_id: '00001', entry_type: 'character',
-      source_kind: 'asset_card', name: 'A1', body_text: 'b', content_hash: null, model: null,
+      entry_id: 'a1',
+      project_id: '00001',
+      entry_type: 'character',
+      source_kind: 'asset_card',
+      name: 'A1',
+      body_text: 'b',
+      content_hash: null,
+      model: null,
     });
 
     const h = statusHandler();
@@ -480,8 +660,14 @@ describe.skipIf(!sqliteUsable)('closure:index-status DB counting', () => {
       throw new Error('EACCES: permission denied');
     });
     insertEntry({
-      entry_id: 'a1', project_id: '00001', entry_type: 'character',
-      source_kind: 'asset_card', name: 'A1', body_text: 'b', content_hash: null, model: null,
+      entry_id: 'a1',
+      project_id: '00001',
+      entry_type: 'character',
+      source_kind: 'asset_card',
+      name: 'A1',
+      body_text: 'b',
+      content_hash: null,
+      model: null,
     });
 
     const h = statusHandler();
@@ -498,12 +684,24 @@ describe.skipIf(!sqliteUsable)('closure:index-status DB counting', () => {
     resolveEmbeddingModel.mockReturnValue({ modelId: 'embed-new' });
     isEmbeddingSweepInflight.mockReturnValue(true);
     insertEntry({
-      entry_id: 'a1', project_id: '00001', entry_type: 'character',
-      source_kind: 'asset_card', name: 'A1', body_text: 'b', content_hash: 'h', model: 'embed-new',
+      entry_id: 'a1',
+      project_id: '00001',
+      entry_type: 'character',
+      source_kind: 'asset_card',
+      name: 'A1',
+      body_text: 'b',
+      content_hash: 'h',
+      model: 'embed-new',
     });
     insertEntry({
-      entry_id: 'a2', project_id: '00001', entry_type: 'character',
-      source_kind: 'setting_card', name: 'A2', body_text: 'b', content_hash: 'h', model: 'embed-old',
+      entry_id: 'a2',
+      project_id: '00001',
+      entry_type: 'character',
+      source_kind: 'setting_card',
+      name: 'A2',
+      body_text: 'b',
+      content_hash: 'h',
+      model: 'embed-old',
     });
 
     const h = statusHandler();
@@ -516,5 +714,73 @@ describe.skipIf(!sqliteUsable)('closure:index-status DB counting', () => {
     expect(Array.isArray(status.craft.storedModels)).toBe(true);
     // CR-T2-014：扫在途并入状态面（UI 并进「重建中」防横幅闪）。
     expect(status.sweepInflight).toBe(true);
+  });
+
+  it('autoBackfillOnStatus: pending > 0 且向量模型就绪时自动唤醒后台补建并立即透出 sweepInflight', async () => {
+    resolveEmbeddingModel.mockReturnValue({ modelId: 'embed-m' });
+    getProjectById.mockReturnValue({ projectId: '00001', path: '/proj' });
+    let inflight = false;
+    isEmbeddingSweepInflight.mockImplementation(() => inflight);
+    schedulePendingIndexAutoBackfill.mockImplementation(() => {
+      inflight = true;
+      return true;
+    });
+    insertCraft({
+      craft_id: 'k-pending',
+      craft_type: 'shuangdian',
+      name: 'K',
+      body_text: 'b',
+      content_hash: null,
+      model: null,
+    });
+    insertEntry({
+      entry_id: 'a-pending',
+      project_id: '00001',
+      entry_type: 'character',
+      source_kind: 'asset_card',
+      name: 'A',
+      body_text: 'b',
+      content_hash: null,
+      model: null,
+    });
+
+    registerClosureIndexIpc({ autoBackfillOnStatus: true });
+    const call = handle.mock.calls.find(([channel]) => channel === 'closure:index-status');
+    const raw = call![1] as (e: unknown, input: { projectId?: string }) => Promise<unknown>;
+    const status = (await raw(makeMainFrameEvent(), { projectId: '00001' })) as {
+      sweepInflight?: boolean;
+      craft: { pending: number };
+      story: { pending: number };
+    };
+    expect(schedulePendingIndexAutoBackfill).toHaveBeenCalledWith(
+      expect.objectContaining({
+        reason: 'index-status',
+        configuredModelId: 'embed-m',
+        craftPending: 1,
+        storyPending: 1,
+        projectId: '00001',
+      }),
+    );
+    expect(status.sweepInflight).toBe(true);
+  });
+
+  it('autoBackfillOnStatus: 未配置向量模型时不触发后台补建（零空转）', async () => {
+    resolveEmbeddingModel.mockReturnValue(null);
+    schedulePendingIndexAutoBackfill.mockClear();
+    insertCraft({
+      craft_id: 'k-pending',
+      craft_type: 'shuangdian',
+      name: 'K',
+      body_text: 'b',
+      content_hash: null,
+      model: null,
+    });
+
+    registerClosureIndexIpc({ autoBackfillOnStatus: true });
+    const call = handle.mock.calls.find(([channel]) => channel === 'closure:index-status');
+    const raw = call![1] as (e: unknown, input: { projectId?: string }) => Promise<unknown>;
+    const status = (await raw(makeMainFrameEvent(), {})) as { sweepInflight?: boolean };
+    expect(schedulePendingIndexAutoBackfill).not.toHaveBeenCalled();
+    expect(status.sweepInflight).toBe(false);
   });
 });

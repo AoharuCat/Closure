@@ -1,47 +1,249 @@
+import { initVectorProjection } from './vectorProjectionSchema';
 import Database from 'better-sqlite3';
 import { existsSync, mkdirSync } from 'node:fs';
 import path from 'node:path';
-import { homedir } from 'node:os';
-import {
-  isSqliteVecAvailable,
-  loadSqliteVec,
-  resetSqliteVecState,
-} from './sqliteVecLoader';
-import { migrateWorldSubjectIds } from './worldSubjectIdMigration';
+import { resolveRegistryStateRoot } from './registryStateRoot';
+import { loadSqliteVec, resetSqliteVecState } from './sqliteVecLoader';
+import { migrateWorldSliceCompositeIdentity } from './worldSliceIdentityMigration';
+import { migrateMaterialProjectIdentity } from './materialIdentityMigration';
 import { getLogger } from '../logger';
+import { initSdkNwmGenerationSchema } from './sdkNwmSchema';
+import { reconcileLegacyCaseDuplicateProjectsOnDb as reconcileLegacyCaseDuplicateProjects } from './legacyCaseReconcile';
+import {
+  PRE_FK_ORPHAN_CLEANUP_MIGRATION_ID,
+  runPreFkOrphanCleanupMigration,
+  type PreFkOrphanCleanupResult,
+} from './preFkOrphanCleanup';
+import {
+  applyBoundedSqliteMemoryPragmas,
+  registerSqliteMemoryShrinker,
+  shrinkSqliteConnectionMemory,
+} from './sqliteConnectionMemory';
+
+export {
+  PRE_FK_ORPHAN_CLEANUP_MIGRATION_ID,
+  runPreFkOrphanCleanupMigration,
+  type PreFkOrphanCleanupResult,
+};
 
 let db: Database.Database;
+let initializationFailure: { connection: Database.Database; error: AggregateError } | undefined;
+
+export const DEFAULT_SQLITE_BUSY_TIMEOUT_MS = 5000;
+
+export interface ManagedSqliteOptions {
+  readonly?: boolean;
+  fileMustExist?: boolean;
+  timeout?: number;
+  busyTimeoutMs?: number;
+  journalMode?: 'WAL' | 'DELETE' | 'MEMORY' | 'OFF' | 'KEEP';
+  synchronous?: 'OFF' | 'NORMAL' | 'FULL' | 'EXTRA';
+  queryOnly?: boolean;
+  enforceForeignKeys?: boolean;
+  /** Track this handle for graceful checkpoint + close in `closeAllDbs()`. Default: true. */
+  trackForShutdown?: boolean;
+  /**
+   * Optional hook invoked AFTER WAL/busy_timeout are configured and BEFORE
+   * `PRAGMA foreign_keys = ON` is enabled (for schema creation, legacy table
+   * rebuilds, and idempotent pre-FK orphan cleanup).
+   */
+  beforeEnableForeignKeys?: (db: Database.Database) => void;
+}
+
+const managedSqliteConnections = new Set<WeakRef<Database.Database>>();
+const managedDbClosers = new Set<() => void>();
+
+function pruneClosedManagedConnections(): void {
+  for (const ref of managedSqliteConnections) {
+    const conn = ref.deref();
+    if (!conn || !conn.open) {
+      managedSqliteConnections.delete(ref);
+    }
+  }
+}
+
+export function registerManagedDbCloser(closer: () => void): () => void {
+  managedDbClosers.add(closer);
+  return () => {
+    managedDbClosers.delete(closer);
+  };
+}
+
+function safeCheckpointAndClose(conn: Database.Database): void {
+  if (!conn.open) return;
+  try {
+    if (!conn.readonly) {
+      conn.pragma('wal_checkpoint(TRUNCATE)');
+    }
+  } catch {
+    // Best-effort WAL truncate before close — never block closing the handle.
+  }
+  try {
+    conn.close();
+  } catch {
+    // Ignore close errors during shutdown fan-out.
+  }
+}
+
+/**
+ * 统一受管 SQLite 打开工厂（M-P0-07 + W2A 单源）：
+ * - 统一配置 `busy_timeout = 5000` 与 `journal_mode = WAL`；
+ * - 支持只读打开（`readonly` / `fileMustExist` / `queryOnly`）、序列化 Buffer 与托管关闭登记；
+ * - 强制开启 `PRAGMA foreign_keys = ON` 并断言返回值 === 1（除非显式 `enforceForeignKeys: false`）。
+ */
+export function openManagedSqliteDatabase(
+  dbPath: string | Buffer,
+  options: ManagedSqliteOptions = {},
+): Database.Database {
+  const readonly = options.readonly === true;
+  const busyTimeoutMs =
+    typeof options.busyTimeoutMs === 'number' &&
+    Number.isFinite(options.busyTimeoutMs) &&
+    options.busyTimeoutMs >= 0
+      ? Math.floor(options.busyTimeoutMs)
+      : DEFAULT_SQLITE_BUSY_TIMEOUT_MS;
+  const journalMode = options.journalMode ?? 'WAL';
+  const enforceForeignKeys = options.enforceForeignKeys !== false;
+  const isBuffer = Buffer.isBuffer(dbPath);
+  const ctorOpts: Database.Options = {};
+  if (readonly) ctorOpts.readonly = true;
+  if (options.fileMustExist === true) ctorOpts.fileMustExist = true;
+  if (
+    typeof options.timeout === 'number' &&
+    Number.isFinite(options.timeout) &&
+    options.timeout >= 0
+  ) {
+    ctorOpts.timeout = Math.floor(options.timeout);
+  }
+  const hasCtorOpts = Object.keys(ctorOpts).length > 0;
+
+  const owned = hasCtorOpts ? new Database(dbPath, ctorOpts) : new Database(dbPath);
+  try {
+    owned.pragma(`busy_timeout = ${busyTimeoutMs}`);
+    if (options.queryOnly === true) {
+      owned.pragma('query_only = ON');
+    }
+    if (!readonly) {
+      if (!isBuffer && dbPath !== ':memory:' && journalMode !== 'KEEP') {
+        owned.pragma(`journal_mode = ${journalMode}`);
+      }
+      if (options.synchronous) {
+        owned.pragma(`synchronous = ${options.synchronous}`);
+      }
+    }
+    applyBoundedSqliteMemoryPragmas(owned, {
+      readonly,
+      isMemoryOrBuffer: isBuffer || dbPath === ':memory:',
+    });
+    if (!readonly && options.beforeEnableForeignKeys) {
+      options.beforeEnableForeignKeys(owned);
+    }
+    if (enforceForeignKeys) {
+      owned.pragma('foreign_keys = ON');
+      const fkActive = owned.pragma('foreign_keys', { simple: true });
+      if (Number(fkActive) !== 1) {
+        throw new Error(
+          `SQLite PRAGMA foreign_keys = ON assertion failed (got ${String(fkActive)})`,
+        );
+      }
+    }
+    if (options.trackForShutdown !== false) {
+      pruneClosedManagedConnections();
+      managedSqliteConnections.add(new WeakRef(owned));
+    }
+    return owned;
+  } catch (error) {
+    try {
+      owned.close();
+    } catch (closeError) {
+      throw new AggregateError(
+        [error, closeError],
+        'Managed SQLite database initialization and close both failed.',
+        { cause: error },
+      );
+    }
+    throw error;
+  }
+}
 
 // Home 单源 = os.homedir()（与 agent / local-bff 侧及 craftKbPaths / materialIndexer /
 // authorProfileHandlers 一致；tests mock node:os 的 homedir 到 throwaway home）。
 function getDbPath(): string {
-  const dataDir = path.join(homedir(), '.orison', 'data');
+  const dataDir = resolveRegistryStateRoot();
   if (!existsSync(dataDir)) mkdirSync(dataDir, { recursive: true });
   return path.join(dataDir, 'projects.db');
 }
 
+export function isDbOpen(): boolean {
+  return Boolean(db || initializationFailure);
+}
+
 export function getDb(): Database.Database {
+  if (initializationFailure) throw initializationFailure.error;
   if (!db) {
-    db = new Database(getDbPath());
-    db.pragma('journal_mode = WAL');
-    // Load sqlite-vec BEFORE initSchema: initSchema now creates a vec0 virtual
-    // table (entry_vec), and `CREATE VIRTUAL TABLE ... USING vec0` throws
-    // "no such module: vec0" if the extension is not yet registered on the
-    // connection. The WAL pragma stays first. Best-effort: if the binary cannot
-    // load, isSqliteVecAvailable() stays false and initSchema simply skips
-    // entry_vec — the registry tables and entry_fts (FTS5 is built-in, needs no
-    // extension) remain usable (ADR-3 / VS1).
-    loadSqliteVec(db);
-    initSchema(db);
-    // dogfood R2 #91：存量 world subject 分身归一迁移（幂等数据迁移）。与上方 schema 迁移不同——数据
-    // 迁移失败 warn 不阻断启动（分身未合并不影响既有读写，下次启动重试）。详 worldSubjectIdMigration.ts。
+    const dbPath = getDbPath();
+    const existedBeforeOpen = existsSync(dbPath);
+    const owned = new Database(dbPath);
+    db = owned;
     try {
-      migrateWorldSubjectIds(db);
-    } catch (err) {
-      getLogger().warn(
-        { err: err instanceof Error ? err.message : String(err) },
-        'closure_world_subject id migration threw at startup (skipped, retried next startup)',
-      );
+      owned.pragma(`busy_timeout = ${DEFAULT_SQLITE_BUSY_TIMEOUT_MS}`);
+      owned.pragma('journal_mode = WAL');
+      applyBoundedSqliteMemoryPragmas(owned, { readonly: false });
+      // Load sqlite-vec before initSchema when vec0 tables exist; best-effort fallback to FTS5.
+      if (
+        owned
+          .prepare(
+            "SELECT 1 FROM sqlite_schema WHERE name IN ('entry_vec','closure_craft_vec') LIMIT 1",
+          )
+          .get()
+      )
+        loadSqliteVec(owned);
+      runPreFkOrphanCleanupMigration(owned, {
+        dbFilePath: dbPath,
+        existedBeforeOpen,
+        finalizeLedger: false,
+      });
+      initSchema(owned);
+      runPreFkOrphanCleanupMigration(owned, {
+        dbFilePath: dbPath,
+        existedBeforeOpen: false,
+        finalizeLedger: true,
+      });
+      owned.pragma('foreign_keys = ON');
+      const fkActive = owned.pragma('foreign_keys', { simple: true });
+      if (Number(fkActive) !== 1) {
+        throw new Error(
+          `projects.db PRAGMA foreign_keys = ON assertion failed (got ${String(fkActive)})`,
+        );
+      }
+      const caseReconcile = reconcileLegacyCaseDuplicateProjects(owned);
+      if (caseReconcile.mergedGroups > 0 || caseReconcile.normalizedProjectIds.length > 0) {
+        try {
+          getLogger().info(
+            caseReconcile,
+            'projects.db legacy Windows drive-case duplicate rows reconciled',
+          );
+        } catch {
+          // Logger may be uninitialized in isolated unit tests.
+        }
+      }
+    } catch (error) {
+      try {
+        owned.close();
+      } catch (closeError) {
+        const refused = new AggregateError(
+          [error, closeError],
+          'Database initialization and owned connection close both failed; this connection is refused until explicitly closed.',
+          { cause: error },
+        );
+        initializationFailure = { connection: owned, error: refused };
+        throw refused;
+      }
+      if (db === owned) {
+        db = undefined as unknown as Database.Database;
+        resetSqliteVecState();
+      }
+      throw error;
     }
   }
   return db;
@@ -50,33 +252,74 @@ export function getDb(): Database.Database {
 // 关闭并释放 SQLite 句柄。WAL 模式下句柄不关，Windows 无法删除底层文件
 // （进程持有文件锁），测试清理与应用退出都依赖此方法显式释放。
 export function closeDb(): void {
-  if (db) {
-    db.close();
-    db = undefined as unknown as Database.Database;
-    // The next getDb() opens a fresh connection that must re-load the extension.
-    resetSqliteVecState();
+  for (const closer of [...managedDbClosers]) {
+    try {
+      closer();
+    } catch {
+      // Best-effort closer fan-out; never block closing the registry handle.
+    }
+  }
+  const owned = initializationFailure?.connection ?? db;
+  if (owned) {
+    try {
+      if (owned.open && !owned.readonly) {
+        owned.pragma('wal_checkpoint(TRUNCATE)');
+      }
+    } catch {
+      // Best-effort WAL truncate before close — never block closing the handle.
+    }
+    owned.close();
+    if (db === owned) {
+      db = undefined as unknown as Database.Database;
+      // Reset only after this exact connection has actually closed.
+      resetSqliteVecState();
+    }
+    if (initializationFailure?.connection === owned) initializationFailure = undefined;
   }
 }
 
-// ─── Story 8.3：entry_fts DDL 单源（external-content 表 + 3 个同步 trigger）──────────
-// FTS5 external-content table over closure_entry. The trigram tokenizer gives
-// language-agnostic substring + BM25 matching (good for CJK per research
-// 'hybrid-retrieval-sqlite-vec-research.md' §5). closure_entry has a TEXT PRIMARY
-// KEY (not an INTEGER PK rowid alias), so its implicit rowid is the content
-// linkage key (content_rowid='rowid'); the triggers pass new.rowid / old.rowid.
-// entry_id is UNINDEXED — retrieved from the content table, never tokenized.
-//
-// FTS5 virtual tables have no ALTER path, so adding the index_text column is a
-// STRUCTURE change: fresh dbs create it here, and old dbs go through the
-// DROP+reCREATE+rebuild migration inside initSchema (which re-runs THIS exact
-// DDL — 单源，两条路径永不漂移；implement.md S1「trigger 生成源单源化」，design §10 风险首条）。
-//
-// index_text semantics (design §2.2): chunk 行（source_kind='chapter'）的 FTS 组料 =
-// 章梗概 prefix + 正文（contextual prefix 进 FTS 臂，mirror「embed/BM25 看 context+chunk」）；
-// 非章源行 index_text 为 NULL —— FTS5 对 NULL 列值零 token 化（实测探针：NULL 在 trigger
-// insert / MATCH / rebuild / integrity-check 全路径安全，且不进匹配面），非章行照旧只经
-// name + body_text 匹配，既有行为零变化。trigger 直接镜像 new.index_text / old.index_text
-// （insert 与 delete 两侧同源，external-content 'delete' 命令的值必须与索引时逐字一致）。
+/**
+ * 进程退出/测试清理统一关闭所有受管 SQLite 连接（项目单库、托管打开连接与全局注册库）。
+ * 绝不懒开任何新连接。
+ */
+export function closeAllDbs(): void {
+  for (const closer of [...managedDbClosers]) {
+    try {
+      closer();
+    } catch {
+      // Best-effort closer fan-out.
+    }
+  }
+  for (const ref of [...managedSqliteConnections]) {
+    managedSqliteConnections.delete(ref);
+    const conn = ref.deref();
+    if (conn) {
+      safeCheckpointAndClose(conn);
+    }
+  }
+  closeDb();
+}
+
+export function shrinkAllManagedSqliteMemory(): number {
+  let shrunk = 0;
+  for (const ref of managedSqliteConnections) {
+    const conn = ref.deref();
+    if (!conn || !conn.open) {
+      managedSqliteConnections.delete(ref);
+      continue;
+    }
+    if (shrinkSqliteConnectionMemory(conn)) shrunk += 1;
+  }
+  if (db?.open && shrinkSqliteConnectionMemory(db)) shrunk += 1;
+  return shrunk;
+}
+
+registerSqliteMemoryShrinker(shrinkAllManagedSqliteMemory);
+
+(globalThis as { __closureCloseDbForTest?: () => void }).__closureCloseDbForTest = closeAllDbs;
+
+// External-content FTS5 table over `closure_entry` using trigram tokenization for CJK + BM25.
+// `index_text` carries chapter-chunk contextual prefixes (NULL on non-chapter rows so FTS5 skips it).
 const ENTRY_FTS_DDL = `
     CREATE VIRTUAL TABLE IF NOT EXISTS entry_fts USING fts5(
       entry_id UNINDEXED,
@@ -108,6 +351,7 @@ const ENTRY_FTS_DDL = `
 `;
 
 function initSchema(db: Database.Database): void {
+  initSdkNwmGenerationSchema(db);
   db.exec(`
     CREATE TABLE IF NOT EXISTS projects (
       project_id        TEXT PRIMARY KEY,
@@ -181,21 +425,24 @@ function initSchema(db: Database.Database): void {
 
   // Migration: add columns if missing (non-destructive)
   const cols = db.pragma('table_info(projects)') as { name: string }[];
-  const colNames = new Set(cols.map(c => c.name));
+  const colNames = new Set(cols.map((c) => c.name));
   if (!colNames.has('logline')) db.exec('ALTER TABLE projects ADD COLUMN logline TEXT');
   if (!colNames.has('genre')) db.exec('ALTER TABLE projects ADD COLUMN genre TEXT');
   if (!colNames.has('writing_style')) db.exec('ALTER TABLE projects ADD COLUMN writing_style TEXT');
   // Registry columns: durable project list surviving app version changes.
   if (!colNames.has('project_path')) db.exec('ALTER TABLE projects ADD COLUMN project_path TEXT');
   if (!colNames.has('cover_image')) db.exec('ALTER TABLE projects ADD COLUMN cover_image TEXT');
-  if (!colNames.has('last_opened_at')) db.exec('ALTER TABLE projects ADD COLUMN last_opened_at TEXT');
+  if (!colNames.has('last_opened_at'))
+    db.exec('ALTER TABLE projects ADD COLUMN last_opened_at TEXT');
   if (!colNames.has('deleted_at')) db.exec('ALTER TABLE projects ADD COLUMN deleted_at TEXT');
   // 旧版本只在 SQLite 中保存项目编号，project.yaml 尚无 meta.project_id。
   // 新增一次性标记后，仅允许这些迁移前已存在的活动记录补写编号；新记录默认不允许，
   // 避免同一路径被新目录占用时错误继承旧项目身份。
   if (!colNames.has('identity_backfill_pending')) {
     db.transaction(() => {
-      db.exec('ALTER TABLE projects ADD COLUMN identity_backfill_pending INTEGER NOT NULL DEFAULT 0');
+      db.exec(
+        'ALTER TABLE projects ADD COLUMN identity_backfill_pending INTEGER NOT NULL DEFAULT 0',
+      );
       db.exec('UPDATE projects SET identity_backfill_pending = 1 WHERE deleted_at IS NULL');
     })();
   }
@@ -206,9 +453,11 @@ function initSchema(db: Database.Database): void {
 
   // Migration: project_assets new columns
   const assetCols = db.pragma('table_info(project_assets)') as { name: string }[];
-  const assetColNames = new Set(assetCols.map(c => c.name));
-  if (!assetColNames.has('asset_group')) db.exec("ALTER TABLE project_assets ADD COLUMN asset_group TEXT NOT NULL DEFAULT ''");
-  if (!assetColNames.has('relative_path')) db.exec("ALTER TABLE project_assets ADD COLUMN relative_path TEXT NOT NULL DEFAULT ''");
+  const assetColNames = new Set(assetCols.map((c) => c.name));
+  if (!assetColNames.has('asset_group'))
+    db.exec("ALTER TABLE project_assets ADD COLUMN asset_group TEXT NOT NULL DEFAULT ''");
+  if (!assetColNames.has('relative_path'))
+    db.exec("ALTER TABLE project_assets ADD COLUMN relative_path TEXT NOT NULL DEFAULT ''");
 
   // ─── Closure KB derived retrieval index (ADR-3 / VS1 R1) ─────────────────
   // closure-* tables are a DERIVED query/retrieval index materialized from
@@ -312,6 +561,9 @@ function initSchema(db: Database.Database): void {
     if (!entryColNames.has('index_text')) {
       db.exec('ALTER TABLE closure_entry ADD COLUMN index_text TEXT');
     }
+    if (!entryColNames.has('rating_scope')) {
+      db.exec("ALTER TABLE closure_entry ADD COLUMN rating_scope TEXT NOT NULL DEFAULT 'general'");
+    }
   })();
 
   // Story 8.3: chapter access index。⚠️ 必须在上方内省 ALTER **之后**建——旧库的
@@ -322,6 +574,8 @@ function initSchema(db: Database.Database): void {
   db.exec(`
     CREATE INDEX IF NOT EXISTS idx_closure_entry_chapter
       ON closure_entry (project_id, chapter_id);
+    CREATE INDEX IF NOT EXISTS idx_closure_entry_rating_scope
+      ON closure_entry (project_id, rating_scope, source_kind);
   `);
 
   // ── Story 8.3：entry_fts external-content 扩 index_text——旧结构迁移（design §10 风险首条）──
@@ -391,57 +645,23 @@ function initSchema(db: Database.Database): void {
   // craft_type 预筛），加一对恒空列只会强制一次无谓的全量 craft 向量重建；其两处 CREATE 维持 8.7
   // 形态互一致。entry_vec 两处必须逐字段同步（下方探测按 status/visibility 列存在性判旧结构——
   // 任一处漂移即启动期 DROP 循环丢向量）。
-  if (isSqliteVecAvailable()) {
-    const ENTRY_VEC_DDL = `
-      CREATE VIRTUAL TABLE IF NOT EXISTS entry_vec USING vec0(
-        vector_id TEXT PRIMARY KEY,
-        project_id TEXT partition key,
-        entry_id TEXT,
-        entry_type TEXT,
-        source_kind TEXT,
-        vector_kind TEXT,
-        status TEXT,
-        visibility TEXT,
-        embedding float[1024] distance_metric=cosine
-      );
-    `;
-    const entryVecSql = (
-      db.prepare("SELECT sql FROM sqlite_master WHERE type='table' AND name='entry_vec'").get() as
-        | { sql: string | null }
-        | undefined
-    )?.sql;
-    // 旧结构 = pre-8.7 单向量（无 vector_id）或 pre-8.3 无 metadata 列（无 status/visibility）。
-    // 探测按列定义子串（'status TEXT' 在 8.7 DDL 的列集里唯一，无其他子串误配面）。
-    const entryVecOldStructure =
-      !!entryVecSql &&
-      (!entryVecSql.includes('vector_id') ||
-        !entryVecSql.includes('status TEXT') ||
-        !entryVecSql.includes('visibility TEXT'));
-    if (entryVecSql && entryVecOldStructure) {
-      db.transaction(() => {
-        db.exec('DROP TABLE entry_vec');
-        db.exec(ENTRY_VEC_DDL);
-        // E1（CR 2026-08-20）：结构 DROP 重建 = 全部既有向量丢失（vec0 无导出/导入路径）。同步把
-        // 「有向量记账」的行（model IS NOT NULL）content_hash 清 NULL——pending_embed 语义，下次
-        // reindex NULL !== hash 即触发重嵌补回。不清则 hash-skip 永久阻断重嵌：全部既有向量静默
-        // 丢失（FTS-only 降质无提示）。无 model 的行本就 pending（hash NULL），无需触碰。
-        // craft 表（closure_craft_vec）结构未动，不涉及。⚠️ 与 closureIndexer.ensureEntryVecDim
-        // 的重建点同款 UPDATE——两处同步纪律（mirror 三处 DDL 同步）。
-        db.exec('UPDATE closure_entry SET content_hash = NULL WHERE model IS NOT NULL');
-      })();
-      getLogger().info(
-        'closure entry_vec: pre-8.7/pre-8.3 structure dropped and recreated (multi-vector + status/visibility metadata; vectors re-embed on next reindex)',
-      );
-    } else {
-      db.exec(ENTRY_VEC_DDL);
-    }
-  }
+  // Existing old-vec tables are retained unchanged for identity migration/rollback only.
 
   // ── Story 6.4 D2：relation 图遍历召回臂派生索引（物化 relationship_graph.edges）──
   // 结构索引（不 embed/FTS，design §3.1「不经 closure_* 语义面」）——经 entry_id JOIN closure_entry
   // 取 name/body。可 drop 重建（派生索引，source of truth = project.yaml relationship_graph）。
   // 递归 CTE 图遍历召回「结构关联但语义不相似」条目（补 searchClosure 语义盲区，ADR-3 纯代码）。
   db.exec(`
+    -- DERIVED per-document output witness, including exact zero setting links.
+    CREATE TABLE IF NOT EXISTS closure_setting_link_document (
+      project_id TEXT NOT NULL,
+      entry_id TEXT NOT NULL,
+      basis_json TEXT NOT NULL,
+      updated_at TEXT NOT NULL DEFAULT (datetime('now')),
+      PRIMARY KEY (project_id, entry_id),
+      FOREIGN KEY (entry_id) REFERENCES closure_entry(entry_id) ON DELETE CASCADE
+    );
+    CREATE INDEX IF NOT EXISTS idx_setting_link_document_entry ON closure_setting_link_document(entry_id);
     CREATE TABLE IF NOT EXISTS closure_relation (
       relation_id   TEXT PRIMARY KEY,
       project_id    TEXT NOT NULL,
@@ -452,8 +672,9 @@ function initSchema(db: Database.Database): void {
       visibility    TEXT,
       strength      REAL,
       source_refs   TEXT,
-      -- Story 8.7 两写者来源列（design §1.4；旧库内省 ALTER 见下）。
       source        TEXT NOT NULL DEFAULT 'graph',
+      rating_scope  TEXT NOT NULL DEFAULT 'general',
+      basis_json    TEXT,
       updated_at    TEXT NOT NULL DEFAULT (datetime('now'))
     );
     CREATE INDEX IF NOT EXISTS idx_closure_relation_src
@@ -471,16 +692,16 @@ function initSchema(db: Database.Database): void {
     );
   `);
 
-  // ── Story 8.7：closure_relation 加 source 列（两写者共存，design §1.4）──
-  // 'graph'（DEFAULT——存量行零影响）= relationship_graph 索引器 | 'setting_link' = setting_md 索引器
-  // （frontmatter linked_entities 物化成边）。两写者的全量替换 scope 与 orphan 清理各自按 source 隔离
-  // （S4：relationIndexer 替换 scope 收窄 WHERE source='graph'、settingMdIndexer orphan 清理
-  // source='setting_link'——scope 隔离错=互相清边，implement.md 风险注记）；query_relations BFS 读全边
-  // 零改动（seed 可为 setting entry，closure_entry JOIN 已覆盖）。单语句迁移无需事务（mirror craft
-  // tags/source 先例）。
+  // closure_relation 增量列迁移（source / basis_json / rating_scope）
   const relationCols = db.pragma('table_info(closure_relation)') as { name: string }[];
   if (!relationCols.some((c) => c.name === 'source')) {
     db.exec("ALTER TABLE closure_relation ADD COLUMN source TEXT NOT NULL DEFAULT 'graph'");
+  }
+  if (!relationCols.some((c) => c.name === 'basis_json')) {
+    db.exec('ALTER TABLE closure_relation ADD COLUMN basis_json TEXT');
+  }
+  if (!relationCols.some((c) => c.name === 'rating_scope')) {
+    db.exec("ALTER TABLE closure_relation ADD COLUMN rating_scope TEXT NOT NULL DEFAULT 'general'");
   }
 
   // ── Story 6.4 D3：foreshadow lifecycle 派生索引（物化 promise_registry）──
@@ -499,11 +720,19 @@ function initSchema(db: Database.Database): void {
       plant_ref           TEXT,
       resolve_ref         TEXT,
       deadline_episode_id TEXT,
+      rating_scope        TEXT NOT NULL DEFAULT 'general',
       updated_at          TEXT NOT NULL DEFAULT (datetime('now'))
     );
     CREATE INDEX IF NOT EXISTS idx_closure_foreshadow_status
       ON closure_foreshadow (project_id, status);
   `);
+
+  const foreshadowCols = db.pragma('table_info(closure_foreshadow)') as { name: string }[];
+  if (!foreshadowCols.some((c) => c.name === 'rating_scope')) {
+    db.exec(
+      "ALTER TABLE closure_foreshadow ADD COLUMN rating_scope TEXT NOT NULL DEFAULT 'general'",
+    );
+  }
 
   // ─── Global craft KB derived retrieval index (ADR-3 / Story 2.1) ──────────
   // closure_craft_* mirrors closure_entry/entry_fts/entry_vec for the GLOBAL
@@ -523,6 +752,7 @@ function initSchema(db: Database.Database): void {
       body_text     TEXT NOT NULL,
       tags          TEXT,
       source        TEXT,
+      rating_scope  TEXT NOT NULL DEFAULT 'general',
       content_hash  TEXT,
       model         TEXT,
       dim           INTEGER,
@@ -575,7 +805,8 @@ function initSchema(db: Database.Database): void {
   const craftCols = db.pragma('table_info(closure_craft_entry)') as { name: string }[];
   const craftColNames = new Set(craftCols.map((c) => c.name));
   if (!craftColNames.has('tags')) db.exec('ALTER TABLE closure_craft_entry ADD COLUMN tags TEXT');
-  if (!craftColNames.has('source')) db.exec('ALTER TABLE closure_craft_entry ADD COLUMN source TEXT');
+  if (!craftColNames.has('source'))
+    db.exec('ALTER TABLE closure_craft_entry ADD COLUMN source TEXT');
 
   // ── Story 8.7：closure_craft_entry 简述层加列（design §1.2；无 status——craft 无状态概念）──
   // 语义同 closure_entry 侧（'curated' | 'generated' | NULL + body 指纹缓存，design §3.1）。⚠️ craft
@@ -592,7 +823,17 @@ function initSchema(db: Database.Database): void {
     if (!craftColNames.has('summary_hash')) {
       db.exec('ALTER TABLE closure_craft_entry ADD COLUMN summary_hash TEXT');
     }
+    // Wave 10：closure_craft_entry 原生 rating_scope 列幂等补列（UPDATE 归一排在下方 FTS5 自愈之后，防旧库 FTS 漂移触发 trigger 异常）。
+    if (!craftColNames.has('rating_scope')) {
+      db.exec(
+        "ALTER TABLE closure_craft_entry ADD COLUMN rating_scope TEXT NOT NULL DEFAULT 'general'",
+      );
+    }
   })();
+  db.exec(`
+    CREATE INDEX IF NOT EXISTS idx_closure_craft_entry_rating_type
+      ON closure_craft_entry (rating_scope, craft_type);
+  `);
 
   // closure_craft_vec (vec0) mirrors entry_vec: created only when the sqlite-vec
   // extension actually loaded (best-effort). NO project_id partition key (global
@@ -603,34 +844,7 @@ function initSchema(db: Database.Database): void {
   // vector_id = `${craft_id}#body` | `${craft_id}#identity`（长文档双向量，craft 全是长文档）。
   // 旧结构（PK craft_id）启动期 DROP+CREATE——DERIVED 可重 embed，无数据窗口免费，mirror 上方
   // entry_vec 迁移（检测 = sqlite_master sql 无 `vector_id`；成对事务包裹）。
-  if (isSqliteVecAvailable()) {
-    const CRAFT_VEC_DDL = `
-      CREATE VIRTUAL TABLE IF NOT EXISTS closure_craft_vec USING vec0(
-        vector_id TEXT PRIMARY KEY,
-        craft_id TEXT,
-        craft_type TEXT,
-        source_kind TEXT,
-        vector_kind TEXT,
-        embedding float[1024] distance_metric=cosine
-      );
-    `;
-    const craftVecSql = (
-      db.prepare("SELECT sql FROM sqlite_master WHERE type='table' AND name='closure_craft_vec'").get() as
-        | { sql: string | null }
-        | undefined
-    )?.sql;
-    if (craftVecSql && !craftVecSql.includes('vector_id')) {
-      db.transaction(() => {
-        db.exec('DROP TABLE closure_craft_vec');
-        db.exec(CRAFT_VEC_DDL);
-      })();
-      getLogger().info(
-        'closure closure_craft_vec: pre-8.7 single-vector structure dropped and recreated as multi-vector (vectors re-embed on next reindex)',
-      );
-    } else {
-      db.exec(CRAFT_VEC_DDL);
-    }
-  }
+  // No live craft vec0 DDL; immutable Lance bindings are opened by the actual writer.
 
   // FTS5 external-content integrity probe. External-content tables can degrade
   // to "database disk image is malformed" when their rowids drift from the
@@ -676,6 +890,41 @@ function initSchema(db: Database.Database): void {
     }
   }
 
+  // Wave 10：closure_craft_entry 旧值 rating_scope 幂等归一（置于 FTS5 自愈之后；若外部内容表与
+  // FTS5 仍存在漂移，自动触发一次 rebuild 后重试，避免 legacy 迁移撞 AFTER UPDATE trigger 异常）。
+  const needsCraftEntryRatingNorm = Boolean(
+    db
+      .prepare(
+        `SELECT 1 FROM closure_craft_entry
+         WHERE rating_scope IS NULL
+            OR trim(rating_scope) = ''
+            OR lower(trim(rating_scope)) = 'all'
+            OR (lower(trim(rating_scope)) = 'adult_only' AND rating_scope != 'adult_only')
+         LIMIT 1`,
+      )
+      .get(),
+  );
+  if (needsCraftEntryRatingNorm) {
+    const normalizeCraftEntryRatingScope = db.transaction(() => {
+      db.exec(
+        "UPDATE closure_craft_entry SET rating_scope = 'adult_only' WHERE lower(trim(rating_scope)) = 'adult_only' AND rating_scope != 'adult_only'",
+      );
+      db.exec(
+        "UPDATE closure_craft_entry SET rating_scope = 'general' WHERE rating_scope IS NULL OR trim(rating_scope) = '' OR lower(trim(rating_scope)) = 'all'",
+      );
+    });
+    try {
+      normalizeCraftEntryRatingScope();
+    } catch (err) {
+      getLogger().warn(
+        { err: err instanceof Error ? err.message : String(err) },
+        'closure_craft_entry rating_scope normalization hit FTS5 drift - rebuilding closure_craft_fts and retrying',
+      );
+      db.exec(`INSERT INTO closure_craft_fts(closure_craft_fts) VALUES('rebuild')`);
+      normalizeCraftEntryRatingScope();
+    }
+  }
+
   // ─── Story 6.6 world-state derived index (ADR-14 / ADR-3) ─────────────────
   // closure_world_state 3 tables are a DERIVED event-sourced state index
   // materialized from chapter prose (source of truth = the prose, ADR-1).
@@ -692,11 +941,16 @@ function initSchema(db: Database.Database): void {
   // (e.g. `erina`, `sword-01`) and would collide across projects in this
   // machine-wide registry db — same lesson as setting_md entry_id cross-project
   // namespacing (db-repository.md Story 2.3). project_assets sets the precedent
-  // (`PRIMARY KEY (project_id, asset_id)`). slice/patch keep single-column `id
-  // PK` (system-generated UUIDs, no collision class); the slice→patch FK stays
-  // single-column with ON DELETE CASCADE (resetWorldState deletes slices by
-  // project_id → cascades their patches; orphan-patch cleanup also runs explicit
-  // by project_id as belt-and-suspenders).
+  // (`PRIMARY KEY (project_id, asset_id)`).
+  //
+  // task2 source lifecycle (S1/S2, 2026-10-21): slice ids are ALSO project-local
+  // (stable `${episodeId}:${storyTime}` since Story 8.1 — episode ids are
+  // per-work local ids, every work starts at ep-00001), so slice/patch moved to
+  // the same composite-PK discipline (slice PRIMARY KEY (project_id, id); patch
+  // composite FK with per-project ON DELETE CASCADE). Legacy single-column-PK
+  // dbs are rebuilt by migrateWorldSliceCompositeIdentity below, preserving
+  // rowids (patch_rowid_high watermark semantics) and explicitly repairing
+  // cross-project collision casualties — never silently.
   db.exec(`
     CREATE TABLE IF NOT EXISTS closure_world_subject (
       id                     TEXT NOT NULL,
@@ -708,19 +962,25 @@ function initSchema(db: Database.Database): void {
       PRIMARY KEY (project_id, id)
     );
 
+    -- task2 source lifecycle（S1/S2，2026-10-21）：slice.id = '<episodeId>:<storyTime>' 是**项目内
+    -- 局部身份**（episode id 每作品独立从 ep-00001 起编）——PK 必须含 project_id，否则两注册作品同名
+    -- episode 的稳定 slice id 互撞（B 的 ON CONFLICT 覆盖 A 的行 + B 的 patches 挂到 A 行上，复现见
+    -- test/worldSliceProjectIsolation.test.ts）。mirror closure_world_subject 复合 PK 惯例；patch 的
+    -- FK 同步复合（per-project CASCADE——旧单列 FK 下删 slice 会跨作品级联删 patch）。
     CREATE TABLE IF NOT EXISTS closure_world_slice (
-      id          TEXT PRIMARY KEY,
+      id          TEXT NOT NULL,
       project_id  TEXT NOT NULL,
       story_time  INTEGER NOT NULL,
       kind        TEXT,
       title       TEXT NOT NULL,
       summary     TEXT,
-      episode_id  TEXT
+      episode_id  TEXT,
+      PRIMARY KEY (project_id, id)
     );
 
     CREATE TABLE IF NOT EXISTS closure_world_patch (
       id          TEXT PRIMARY KEY,
-      slice_id    TEXT NOT NULL REFERENCES closure_world_slice(id) ON DELETE CASCADE,
+      slice_id    TEXT NOT NULL,
       project_id  TEXT NOT NULL,
       subject_id  TEXT NOT NULL,
       path        TEXT NOT NULL,
@@ -729,7 +989,9 @@ function initSchema(db: Database.Database): void {
       axis        TEXT NOT NULL,
       source      TEXT NOT NULL CHECK(source IN ('derived','amendment')),
       summary     TEXT,
-      evidence_scene_id TEXT
+      evidence_scene_id TEXT,
+      epistemic_meta_json TEXT,
+      FOREIGN KEY (project_id, slice_id) REFERENCES closure_world_slice(project_id, id) ON DELETE CASCADE
     );
 
     -- reduce query main path: by (project_id, subject_id) → ordered by story_time
@@ -744,24 +1006,15 @@ function initSchema(db: Database.Database): void {
       ON closure_world_subject (project_id, type);
   `);
 
-  // Story 6.4 D1（#1 CR fix）：closure_world_patch.evidence_scene_id 列——认知 patch 的 transmit 场。
-  // 旧 db（6.6 建表时无此列）ALTER 补；新 db CREATE TABLE 已含。mirror craft tags/source ALTER 模式。
-  const worldPatchCols = db.pragma('table_info(closure_world_patch)') as { name: string }[];
-  if (!worldPatchCols.some((c) => c.name === 'evidence_scene_id')) {
+  const patchColNames = new Set(
+    (db.pragma('table_info(closure_world_patch)') as { name: string }[]).map((c) => c.name),
+  );
+  if (!patchColNames.has('evidence_scene_id'))
     db.exec('ALTER TABLE closure_world_patch ADD COLUMN evidence_scene_id TEXT');
-  }
+  if (!patchColNames.has('epistemic_meta_json'))
+    db.exec('ALTER TABLE closure_world_patch ADD COLUMN epistemic_meta_json TEXT');
 
-  // ─── Story 8.1：checkpoint 缓存 + ChapterStateSummary（百万字长程有界化，design §4）──────────
-  // 两者都是 6.6 派生索引之上的二级派生缓存（DERIVED，可 drop 重建，prose 仍是唯一文件真相源 ADR-1/14）：
-  // - closure_world_checkpoint：per-subject 折叠态缓存（reduce 从最近 checkpoint 起算免全量重放，
-  //   conclusions §3.1）。有效性双保险（design §7）：insertWorldSlice/resetWorldState 事务内显式失效 DELETE
-  //   （覆盖删除路径——重写 slice 产零 patch / 清 amendment 不留 rowid 痕迹）+ patch_rowid_high 水印 belt
-  //   （getLatestWorldCheckpoint 校验，覆盖手动改库等漏网路径）。
-  // - closure_chapter_summary：per-episode 六字段结构化摘要（~500 token 预算，供审核/检索消费免重读原文）。
-  //   episode = chapter 维度 PK；episode_index 冗余列保排序（源 episode_outlines 缺 index 则 NULL，查询侧
-  //   graceful，design §4）。
-  // ⚠️ 命名空间：「世界状态 checkpoint」（reduce 折叠态缓存）≠ agent runLoop 的 RunCheckpoint（runState.ts，
-  // pause/resume 编排语义）——不同概念不同命名空间，world-state.ts 注释互指防混。
+  // Derived per-subject fold checkpoints and per-episode summaries (rebuildable from prose).
   db.exec(`
     CREATE TABLE IF NOT EXISTS closure_world_checkpoint (
       project_id         TEXT NOT NULL,
@@ -786,12 +1039,34 @@ function initSchema(db: Database.Database): void {
       token_estimate   INTEGER NOT NULL DEFAULT 0,
       truncated        INTEGER NOT NULL DEFAULT 0,
       patch_rowid_high INTEGER NOT NULL,
+      generation       INTEGER,
+      basis_json       TEXT,
+      materialized_at_ms INTEGER,
       updated_at       TEXT NOT NULL DEFAULT (datetime('now')),
       PRIMARY KEY (project_id, episode_id)
     );
     CREATE INDEX IF NOT EXISTS idx_chapter_summary_order
       ON closure_chapter_summary (project_id, episode_index);
   `);
+
+  // ─── task2 S5（2026-10-21）：closure_chapter_summary 生成账列（窄扩，不建第二账本）──────────
+  // chapter-summary 域资格判定的真实 persisted 事实（root source-update 裁定："summary 阶段在其实际
+  // producer/版本资格存在前保持 unavailable"）。generation = 本次物化的代序（summary+basis 内容变更才
+  // bump；幂等重物化同代稳定）；basis_json = 发布时锁定的依赖闭包（project-document ref + world-
+  // projection ref，与 closure_world_generation.basis_json 同语义：qualifyDerived 回放逐依赖活读复验）。
+  // 存量行三列 NULL = legacy 未证明代——资格层如实 unverified（'dependency-unverified'），不 vacuous
+  // current，也不伪装成新代（root：legacy 未证明 basis 可被显式选中恢复而不变 current）。additive
+  // 零风险（mirror closure_world_slice.episode_id 内省 ALTER 先例）。
+  const chapterSummaryCols = db.pragma('table_info(closure_chapter_summary)') as { name: string }[];
+  if (!chapterSummaryCols.some((c) => c.name === 'generation')) {
+    db.exec('ALTER TABLE closure_chapter_summary ADD COLUMN generation INTEGER');
+  }
+  if (!chapterSummaryCols.some((c) => c.name === 'basis_json')) {
+    db.exec('ALTER TABLE closure_chapter_summary ADD COLUMN basis_json TEXT');
+  }
+  if (!chapterSummaryCols.some((c) => c.name === 'materialized_at_ms')) {
+    db.exec('ALTER TABLE closure_chapter_summary ADD COLUMN materialized_at_ms INTEGER');
+  }
 
   // Story 8.1：closure_world_slice.episode_id 列（chapter = episode 维度锚）。稳定 slice.id =
   // `${episodeId}:${storyTime}` 已隐含归属，但解析 id 是 magic string 契约——显式列 + listWorldSlices
@@ -899,10 +1174,13 @@ function initSchema(db: Database.Database): void {
       project_id TEXT NOT NULL,
       episode_id TEXT NOT NULL,
       signals    TEXT NOT NULL,
+      basis_json TEXT,
       updated_at TEXT NOT NULL DEFAULT (datetime('now')),
       PRIMARY KEY (project_id, episode_id)
     );
   `);
+
+  ensureMentionSignalsBasisColumn(db);
 
   // ─── Story 10.1 Wave C：closure_material 材料登记层（design §3.1，双车道同表）──────────
   // 「材料」= 任何原料进系统的统一形态（ADR-15 四件套：干净文本 + 分章 + 出处 + 质量元数据）。
@@ -921,8 +1199,14 @@ function initSchema(db: Database.Database): void {
   // - chunk_spans_json：materialChunkSpanSchema[]（🔑 F-02 索引时回填，与 chunk 行写入 +
   //   本表更新同一 WAL 事务——全局车道 span 唯一落点：closure_craft_entry 无 span 列〔零
   //   ALTER〕，命中行经 craft_id 解码回查本列取段落号+字符区间）。
-  // UNIQUE(scope, source_path)：路径身份防重复登记（materialId = sha12(scope+sourcePath) 派生
-  // 自同源，双保险）。
+  // UNIQUE(scope, COALESCE(project_id,''), source_path)：车道内路径身份防重复登记。task2 S1/S2
+  // （2026-10-21）project 维度入键——旧形态 UNIQUE(scope, source_path) 对 project 车道不含项目身份，
+  // 两作品同相对路径（source_path = `materials/<rel>` 项目内局部）二登被 UNIQUE 拒插（backfill 报
+  // 错）或（更早）material_id 撞车 ON CONFLICT 翻 project_id 列（登记行 ping-pong——test/
+  // materialProjectIsolation.test.ts 复现）。materialId 派生（materialIngest.materialIdFor）同批
+  // 纳入 projectId，双保险同源。表达式索引（COALESCE 归一 NULL=global 车道单 '' 槽）要求
+  // SQLite ≥3.9——better-sqlite3 13 内嵌版本满足。旧名 idx_closure_material_scope_path 显式
+  // DROP（同语句块内 IF NOT EXISTS 新名绕不开旧名占位——不留第二索引）。
   db.exec(`
     CREATE TABLE IF NOT EXISTS closure_material (
       material_id      TEXT PRIMARY KEY,
@@ -937,12 +1221,109 @@ function initSchema(db: Database.Database): void {
       chapters_json    TEXT NOT NULL,
       chunk_spans_json TEXT NOT NULL DEFAULT '[]',
       content_hash     TEXT NOT NULL,
+      source_byte_hash TEXT,
+      delete_proof_json TEXT,
+      native_publication_request_id TEXT,
       char_count       INTEGER NOT NULL,
       status           TEXT NOT NULL DEFAULT 'pending',
       updated_at       TEXT NOT NULL DEFAULT (datetime('now'))
     );
-    CREATE UNIQUE INDEX IF NOT EXISTS idx_closure_material_scope_path
-      ON closure_material (scope, source_path);
+    DROP INDEX IF EXISTS idx_closure_material_scope_path;
+    CREATE UNIQUE INDEX IF NOT EXISTS idx_closure_material_lane_path
+      ON closure_material (scope, COALESCE(project_id, ''), source_path);
+  `);
+
+  // task2 source lifecycle（S7/ACS6，2026-10-21）：source_byte_hash 列（原始源字节指纹，materialSchema
+  // 同名字段的持久面）——backfill mtime 快路径的同mtime换内容核验 + failed 行源变化重新发现。存量
+  // DB（S7 前建表）无此列 → 就地 ALTER（mirror 上方 closure_entry summary_text 列迁移先例）；NULL =
+  // legacy 行（mtime 单轴旧信任语义，不强制重扫）。
+  {
+    const materialCols = db.pragma('table_info(closure_material)') as { name: string }[];
+    const materialColNames = new Set(materialCols.map((c) => c.name));
+    if (!materialColNames.has('source_byte_hash')) {
+      db.exec('ALTER TABLE closure_material ADD COLUMN source_byte_hash TEXT');
+    }
+    // task2 producer-proof 轮（2026-10-21）：delete_proof_json 列（受理删除边界捕获的接受文件
+    // 证明——两侧字节指纹 + 车道根 realpath；materialIndexer MaterialDeleteProof 的持久面）。
+    // S7 删除补偿的 unlink 资格凭据；不进 materialSchema（登记层 Zod 面不承载删除生命周期
+    // 证据），materialIndexer 直读直写。NULL = legacy 挂起行（诚实未决，两侧存活）。同一
+    // guarded-ALTER 先例就地迁移存量 DB。
+    if (!materialColNames.has('delete_proof_json')) {
+      db.exec('ALTER TABLE closure_material ADD COLUMN delete_proof_json TEXT');
+    }
+    // Link a completed projection to its actual committed parser original. Set
+    // only with the guarded row publication transaction; NULL asserts no history.
+    if (!materialColNames.has('native_publication_request_id')) {
+      db.exec('ALTER TABLE closure_material ADD COLUMN native_publication_request_id TEXT');
+    }
+    if (!materialColNames.has('rating_scope')) {
+      db.exec(
+        "ALTER TABLE closure_material ADD COLUMN rating_scope TEXT NOT NULL DEFAULT 'general' CHECK (rating_scope IN ('general', 'adult_only'))",
+      );
+    }
+    db.exec(`
+      CREATE INDEX IF NOT EXISTS idx_closure_material_rating_scope
+        ON closure_material (scope, rating_scope);
+    `);
+  }
+
+  // ─── task2 source lifecycle（S3，2026-10-21）：来源观察日志（append-only 审计 + 最新观察查询）──
+  // main/fs/sourceObserver.ts 的持久面。每次 reportSourceObservation 追加一行；资格判定读
+  // 「同身份最新一条」（idx 表达式覆盖 project/global 两车道 COALESCE 归一）。观察是审计事实，
+  // 不是第二权威——删除观察 present=0（schema 层 delete 渠道强制），revision 记消失前最后已知值。
+  // 身份两列分离存（work_id = project.yaml meta.id UUID；registry_id = 5 位注册号），查询按
+  // namespace+registry 归一——global 车道两列皆 NULL。
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS closure_source_observation (
+      observation_id  TEXT PRIMARY KEY,
+      namespace       TEXT NOT NULL CHECK (namespace IN ('project','global')),
+      work_id         TEXT,
+      registry_id     TEXT,
+      domain          TEXT NOT NULL,
+      source_id       TEXT NOT NULL,
+      channel         TEXT NOT NULL,
+      present         INTEGER NOT NULL CHECK (present IN (0,1)),
+      clock_family    TEXT NOT NULL,
+      revision        TEXT NOT NULL,
+      content_hash    TEXT,
+      locator_kind    TEXT,
+      locator_key     TEXT,
+      note            TEXT,
+      observed_at_ms  INTEGER NOT NULL,
+      recorded_at_ms  INTEGER NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_closure_source_observation_latest
+      ON closure_source_observation (namespace, COALESCE(registry_id, ''), domain, source_id, observed_at_ms DESC);
+  `);
+
+  // ─── task2 source lifecycle（S4/F3，2026-10-21）：整章世界生成代（whole-chapter generation ledger）──
+  // worldStateRepository publishWorldGeneration 的持久面。每行 = 一次整章生成尝试的显式结局：
+  //   - status='published'：5 轴全 succeeded 的成功代（writes 可为空 = 合法零事件发布）——同章旧行
+  //     翻 'superseded'，membership 以最新 published 为准（S5 资格 / S6 补建游标消费）。
+  //   - status='failed'：任一轴非 succeeded（extraction-failed/not-run/cancelled/unknown）——不动
+  //     membership，只落 durable 轴事实（S6 按缺口重提，不重复调已完成章）。
+  //   - status='rejected'：basis sourceRefs 与当前盘上源漂移（晚到结果不得覆盖新源，PRD S3）。
+  // axis_outcomes_json = worldGenerationAxisOutcomesSchema 产物原样；basis_json/recipe_json 同
+  // （资格回放所需发布时观察，见 world-state.ts envelope 注释）。generation 单调 = 同 project+episode
+  // MAX+1（PK 约束下事务内取号）。
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS closure_world_generation (
+      project_id             TEXT NOT NULL,
+      episode_id             TEXT NOT NULL,
+      generation             INTEGER NOT NULL,
+      status                 TEXT NOT NULL CHECK (status IN ('published','superseded','failed','rejected')),
+      zero_event             INTEGER NOT NULL DEFAULT 0,
+      axis_outcomes_json     TEXT NOT NULL,
+      basis_json             TEXT,
+      recipe_json            TEXT,
+      withdrawn_slice_count  INTEGER,
+      amendments_preserved   INTEGER,
+      detail                 TEXT,
+      created_at_ms          INTEGER NOT NULL,
+      PRIMARY KEY (project_id, episode_id, generation)
+    );
+    CREATE INDEX IF NOT EXISTS idx_world_generation_current
+      ON closure_world_generation (project_id, episode_id, status, generation DESC);
   `);
 
   // ─── E10.2b（task 09-05）Wave 2：手艺卡四表（design §1.1-1.3 + W1 裁决 merge_review 独立表）──────────
@@ -974,6 +1355,7 @@ function initSchema(db: Database.Database): void {
       -- 记账只能落卡行。entry 行（verified）的 model/dim 恒镜像此两列（sweep/verify 双向同步）。
       claim_model    TEXT,
       claim_dim      INTEGER,
+      rating_scope   TEXT NOT NULL DEFAULT 'general',
       created_at     TEXT NOT NULL,
       updated_at     TEXT NOT NULL
     );
@@ -985,24 +1367,27 @@ function initSchema(db: Database.Database): void {
       ON closure_craft_card (term_id);
 
     CREATE TABLE IF NOT EXISTS closure_craft_term (
-      term_id     TEXT PRIMARY KEY,           -- term-<8hex>
-      category    TEXT NOT NULL,              -- 所属大类 slug（受控；卡 category 的单源）
-      name        TEXT NOT NULL,              -- 词目名（中文，如「先抑后扬」）
-      status      TEXT NOT NULL CHECK (status IN ('active','pending','merged')),
-      merged_into TEXT,                       -- status='merged' 时并入的目标 termId（留痕不删）
-      note        TEXT,
+      term_id      TEXT PRIMARY KEY,          -- term-<8hex>
+      category     TEXT NOT NULL,             -- 所属大类 slug（受控；卡 category 的单源）
+      name         TEXT NOT NULL,             -- 词目名（中文，如「先抑后扬」）
+      status       TEXT NOT NULL CHECK (status IN ('active','pending','merged')),
+      merged_into  TEXT,                      -- status='merged' 时并入的目标 termId（留痕不删）
+      note         TEXT,
+      rating_scope TEXT NOT NULL DEFAULT 'general',
       UNIQUE(category, name)                  -- 业务唯一（词目业务键；同词目换大类 = 两行）
     );
 
     CREATE TABLE IF NOT EXISTS closure_craft_distill (
-      material_id  TEXT PRIMARY KEY,          -- FK closure_material（材料级一行）
-      content_hash TEXT NOT NULL,             -- 蒸馏时材料原件 hash（全量重蒸门控）
-      derived_hash TEXT NOT NULL,             -- 蒸馏时派生 .md hash（F-07：变更→讲法 stale 复核不自动重蒸）
-      status       TEXT NOT NULL CHECK (status IN ('pending','running','done','failed','material-deleted')),
-      stats_json   TEXT NOT NULL,             -- craftDistillStatsSchema（snake_case 键，W1 契约注记）
-      phase        TEXT,                      -- 运行相位（running 时非 null——进度可见性）
-      error        TEXT,                      -- 失败/挂起原因（never-throws 失败态落台账）
-      distilled_at TEXT                       -- 最近蒸馏完成时刻（从未完成过 null）
+      material_id      TEXT PRIMARY KEY,          -- FK closure_material（材料级一行）
+      content_hash     TEXT NOT NULL,             -- 蒸馏时材料原件 hash（全量重蒸门控）
+      derived_hash     TEXT NOT NULL,             -- 蒸馏时派生 .md hash（F-07：变更→讲法 stale 复核不自动重蒸）
+      status           TEXT NOT NULL CHECK (status IN ('pending','running','done','failed','material-deleted')),
+      stats_json       TEXT NOT NULL,             -- craftDistillStatsSchema（snake_case 键，W1 契约注记）
+      phase            TEXT,                      -- 运行相位（running 时非 null——进度可见性）
+      error            TEXT,                      -- 失败/挂起原因（never-throws 失败态落账）
+      distilled_at     TEXT,                      -- 最近蒸馏完成时刻（从未完成过 null）
+      active_action_id TEXT,                      -- 崩溃续跑锚点（关联 global-material pi-durable invocationKey）
+      updated_at_ms    INTEGER                    -- 最近台账变更毫秒戳（异常中断列表排序用）
     );
 
     -- merge review = 中档去重（0.85-0.98）的人审并排对比任务（W1 裁决：独立表而非卡行 JSON 列——
@@ -1027,9 +1412,40 @@ function initSchema(db: Database.Database): void {
   // ── E10.2b CR-2b-D1：closure_craft_merge_review 加 dispute_hint_json 列（内省式 ALTER——
   //    本 task W2 建表后又拍的 additive 列，旧测试库升级补列，mirror craft tags/source 先例）──
   const mergeReviewCols = db.pragma('table_info(closure_craft_merge_review)') as { name: string }[];
-  if (!(mergeReviewCols.some((c) => c.name === 'dispute_hint_json'))) {
+  if (!mergeReviewCols.some((c) => c.name === 'dispute_hint_json')) {
     db.exec('ALTER TABLE closure_craft_merge_review ADD COLUMN dispute_hint_json TEXT');
   }
+
+  // Wave 10：closure_craft_card / closure_craft_term 原生 rating_scope 列幂等迁移与旧值归一（'all'/NULL/'' → 'general'）。
+  const craftCardCols = db.pragma('table_info(closure_craft_card)') as { name: string }[];
+  const craftCardColNames = new Set(craftCardCols.map((c) => c.name));
+  const craftTermCols = db.pragma('table_info(closure_craft_term)') as { name: string }[];
+  const craftTermColNames = new Set(craftTermCols.map((c) => c.name));
+  db.transaction(() => {
+    if (!craftCardColNames.has('rating_scope')) {
+      db.exec(
+        "ALTER TABLE closure_craft_card ADD COLUMN rating_scope TEXT NOT NULL DEFAULT 'general'",
+      );
+    }
+    db.exec(
+      "UPDATE closure_craft_card SET rating_scope = 'adult_only' WHERE lower(trim(rating_scope)) = 'adult_only' AND rating_scope != 'adult_only'",
+    );
+    db.exec(
+      "UPDATE closure_craft_card SET rating_scope = 'general' WHERE rating_scope IS NULL OR trim(rating_scope) = '' OR lower(trim(rating_scope)) = 'all'",
+    );
+
+    if (!craftTermColNames.has('rating_scope')) {
+      db.exec(
+        "ALTER TABLE closure_craft_term ADD COLUMN rating_scope TEXT NOT NULL DEFAULT 'general'",
+      );
+    }
+    db.exec(
+      "UPDATE closure_craft_term SET rating_scope = 'adult_only' WHERE lower(trim(rating_scope)) = 'adult_only' AND rating_scope != 'adult_only'",
+    );
+    db.exec(
+      "UPDATE closure_craft_term SET rating_scope = 'general' WHERE rating_scope IS NULL OR trim(rating_scope) = '' OR lower(trim(rating_scope)) = 'all'",
+    );
+  })();
 
   // ─── E10.3a（task 09-05）W1：拆解管线表族（parent design §2.1-2.2——job/断点 + 材料级事实层三表 + canon）──────────
   // 拆解 = 多 pass 倒推一本经 10.1 摄取的小说（P1 事实层→P2 canon→P3 计量→P4 手艺→P5 输出→P6 落卡）。
@@ -1234,7 +1650,343 @@ function initSchema(db: Database.Database): void {
   // C3.5 per-chapter 面到时按 demonstrated query 再议——design §3.2）。
   const llmLogCols = db.pragma('table_info(closure_llm_log)') as { name: string }[];
   const llmLogColNames = new Set(llmLogCols.map((c) => c.name));
-  if (!llmLogColNames.has('call_id')) db.exec('ALTER TABLE closure_llm_log ADD COLUMN call_id TEXT');
-  if (!llmLogColNames.has('session_id')) db.exec('ALTER TABLE closure_llm_log ADD COLUMN session_id TEXT');
-  if (!llmLogColNames.has('image_count')) db.exec('ALTER TABLE closure_llm_log ADD COLUMN image_count INTEGER');
+  if (!llmLogColNames.has('call_id'))
+    db.exec('ALTER TABLE closure_llm_log ADD COLUMN call_id TEXT');
+  if (!llmLogColNames.has('session_id'))
+    db.exec('ALTER TABLE closure_llm_log ADD COLUMN session_id TEXT');
+  if (!llmLogColNames.has('image_count'))
+    db.exec('ALTER TABLE closure_llm_log ADD COLUMN image_count INTEGER');
+
+  // Observational billing only; old rows remain NULL/unknown. Never rebuild this
+  // table or migrate the native budget ledger. Disjoint counters retain their
+  // own measurement, independently of the historical inclusive token columns.
+  const billingColumns = [
+    ['budget_attempt_id', 'TEXT'],
+    ['billable_measurement', "TEXT CHECK(billable_measurement IN ('actual','estimated'))"],
+    ['billable_input_tokens', 'INTEGER'],
+    ['billable_output_tokens', 'INTEGER'],
+    ['billable_thinking_tokens', 'INTEGER'],
+    ['billable_cache_read_tokens', 'INTEGER'],
+    ['billable_requests', 'INTEGER'],
+    ['billable_decisions', 'INTEGER'],
+  ] as const;
+  for (const [column, type] of billingColumns) {
+    if (!llmLogColNames.has(column))
+      db.exec(`ALTER TABLE closure_llm_log ADD COLUMN ${column} ${type}`);
+  }
+  db.exec(`CREATE UNIQUE INDEX IF NOT EXISTS idx_closure_llm_log_budget_attempt
+    ON closure_llm_log(budget_attempt_id) WHERE budget_attempt_id IS NOT NULL`);
+
+  const craftDistillCols = db.pragma('table_info(closure_craft_distill)') as { name: string }[];
+  const craftDistillColNames = new Set(craftDistillCols.map((c) => c.name));
+  if (!craftDistillColNames.has('active_action_id')) {
+    db.exec('ALTER TABLE closure_craft_distill ADD COLUMN active_action_id TEXT');
+  }
+  if (!craftDistillColNames.has('updated_at_ms')) {
+    db.exec('ALTER TABLE closure_craft_distill ADD COLUMN updated_at_ms INTEGER');
+  }
+
+  // task2 source lifecycle（S1/S2，2026-10-21）：closure_world_slice/patch 复合身份迁移。末位调用
+  // ——此时两表全部内省 ALTER 已完成，拷贝列清单为最终形态。schema 迁移失败即抛（经 getDb 阻断
+  // 启动，半迁移库比不启动更危险）；幂等（已是复合 PK 零写入）。详 worldSliceIdentityMigration.ts。
+  migrateWorldSliceCompositeIdentity(db);
+
+  // task2 source lifecycle（S1/S2，2026-10-21）：closure_material 项目车道 materialId 迁移（哈希
+  // 输入加 projectId 后存量行改名收敛 + 全部持久引用面改写 + 撞车残骸孤儿清扫）。schema-coupled
+  // 迁移失败即抛（同上哲学——半改名库 + 新派生写入面 = 撞车更烈）；幂等（派生相等零写入）。
+  // 必须在 migrateWorldSliceCompositeIdentity 之后（行级 UPDATE，无表重建依赖）。详
+  // materialIdentityMigration.ts。
+  migrateMaterialProjectIdentity(db);
+
+  // Wave 7 M6: World custom system tables (per-project tables, ordered rows, causal-time deltas).
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS closure_world_custom_table (
+      project_id  TEXT NOT NULL,
+      table_id    TEXT NOT NULL,
+      schema_json TEXT NOT NULL,
+      updated_at  TEXT NOT NULL,
+      PRIMARY KEY (project_id, table_id)
+    );
+    CREATE INDEX IF NOT EXISTS idx_world_custom_table_project
+      ON closure_world_custom_table (project_id, updated_at);
+
+    CREATE TABLE IF NOT EXISTS closure_world_custom_row (
+      project_id  TEXT NOT NULL,
+      table_id    TEXT NOT NULL,
+      row_id      TEXT NOT NULL,
+      data_json   TEXT NOT NULL,
+      sort_order  INTEGER NOT NULL DEFAULT 0,
+      updated_at  TEXT NOT NULL,
+      PRIMARY KEY (project_id, table_id, row_id),
+      FOREIGN KEY (project_id, table_id) REFERENCES closure_world_custom_table(project_id, table_id) ON DELETE CASCADE
+    );
+    CREATE INDEX IF NOT EXISTS idx_world_custom_row_order
+      ON closure_world_custom_row (project_id, table_id, sort_order, row_id);
+
+    CREATE TABLE IF NOT EXISTS closure_world_custom_delta (
+      id          TEXT PRIMARY KEY,
+      project_id  TEXT NOT NULL,
+      table_id    TEXT NOT NULL,
+      row_id      TEXT NOT NULL,
+      story_time  INTEGER NOT NULL,
+      chapter_id  TEXT,
+      episode_id  TEXT,
+      op_json     TEXT NOT NULL,
+      before_json TEXT,
+      after_json  TEXT,
+      source      TEXT NOT NULL,
+      created_at  TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_world_custom_delta_timeline
+      ON closure_world_custom_delta (project_id, table_id, story_time, created_at, id);
+    CREATE INDEX IF NOT EXISTS idx_world_custom_delta_episode
+      ON closure_world_custom_delta (project_id, episode_id, story_time);
+  `);
+
+  // ─── Wave 9A：世界模拟系统 V2 独立暗流表（CR49 三轨隔离，严禁触碰 closure_world_patch / closure_world_custom_delta）───
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS closure_world_sim_tick (
+      tick_id               TEXT NOT NULL,
+      project_id            TEXT NOT NULL,
+      trigger_kind          TEXT NOT NULL,
+      autonomy_mode         TEXT NOT NULL,
+      as_of_episode_id      TEXT,
+      story_time_delta_days REAL NOT NULL DEFAULT 0,
+      git_anchor_sha        TEXT,
+      prev_snapshot_json    TEXT,
+      custom_delta_ids_json TEXT NOT NULL DEFAULT '[]',
+      audit_summary_json    TEXT NOT NULL,
+      status                TEXT NOT NULL CHECK(status IN ('committed','rolled_back')) DEFAULT 'committed',
+      created_at            TEXT NOT NULL,
+      PRIMARY KEY (project_id, tick_id)
+    );
+    CREATE INDEX IF NOT EXISTS idx_world_sim_tick_proj_status
+      ON closure_world_sim_tick (project_id, status, created_at DESC);
+
+    CREATE TABLE IF NOT EXISTS closure_world_sim_clock (
+      clock_id                  TEXT NOT NULL,
+      project_id                TEXT NOT NULL,
+      clock_kind                TEXT NOT NULL CHECK(clock_kind IN ('actor','faction')),
+      actor_id                  TEXT,
+      owner_faction_id          TEXT,
+      tier                      TEXT,
+      category                  TEXT,
+      title                     TEXT NOT NULL,
+      status                    TEXT NOT NULL DEFAULT 'active',
+      author_override           TEXT NOT NULL DEFAULT 'none',
+      deferred_until_episode_id TEXT,
+      origin                    TEXT,
+      last_sim_tick_id          TEXT,
+      payload_json              TEXT NOT NULL,
+      updated_at                TEXT NOT NULL,
+      PRIMARY KEY (project_id, clock_id)
+    );
+    CREATE INDEX IF NOT EXISTS idx_world_sim_clock_proj_kind
+      ON closure_world_sim_clock (project_id, clock_kind, status);
+    CREATE INDEX IF NOT EXISTS idx_world_sim_clock_proj_actor
+      ON closure_world_sim_clock (project_id, actor_id);
+
+    CREATE TABLE IF NOT EXISTS closure_world_sim_patch (
+      sim_patch_id           TEXT NOT NULL,
+      project_id             TEXT NOT NULL,
+      sim_tick_id            TEXT NOT NULL,
+      subject_id             TEXT NOT NULL,
+      axis                   TEXT NOT NULL,
+      field_key              TEXT NOT NULL,
+      value_json             TEXT,
+      summary                TEXT,
+      story_time_days        REAL,
+      story_time             INTEGER,
+      as_of_episode_id       TEXT,
+      status                 TEXT NOT NULL CHECK(status IN ('active','manifested_in_prose','superseded_by_amendment','rolled_back')) DEFAULT 'active',
+      manifested_patch_id    TEXT,
+      manifested_episode_id  TEXT,
+      superseded_by_patch_id TEXT,
+      created_at             TEXT NOT NULL,
+      PRIMARY KEY (project_id, sim_patch_id)
+    );
+    CREATE INDEX IF NOT EXISTS idx_world_sim_patch_proj_status
+      ON closure_world_sim_patch (project_id, status, subject_id, axis);
+    CREATE INDEX IF NOT EXISTS idx_world_sim_patch_proj_tick
+      ON closure_world_sim_patch (project_id, sim_tick_id);
+    CREATE INDEX IF NOT EXISTS idx_world_sim_patch_proj_time
+      ON closure_world_sim_patch (project_id, status, story_time);
+
+    CREATE TABLE IF NOT EXISTS closure_world_sim_ripple (
+      ripple_id                    TEXT NOT NULL,
+      project_id                   TEXT NOT NULL,
+      sim_tick_id                  TEXT NOT NULL,
+      origin_node_id               TEXT,
+      target_node_id               TEXT,
+      origin_event_summary         TEXT NOT NULL,
+      magnitude                    TEXT,
+      channel_kind                 TEXT NOT NULL,
+      depart_story_time_days       REAL NOT NULL,
+      eta_story_time_days          REAL NOT NULL,
+      estimated_arrival_episode_id TEXT,
+      target_actor_ids_json        TEXT,
+      expected_consequence_kind    TEXT NOT NULL,
+      consequence_summary          TEXT,
+      deferred_until_episode_id    TEXT,
+      manifested_episode_id        TEXT,
+      manifested_patch_id          TEXT,
+      status                       TEXT NOT NULL CHECK(status IN ('in_transit','arrived','manifested_in_prose','deferred_by_author','ignored_by_author','rolled_back')) DEFAULT 'in_transit',
+      created_at                   TEXT NOT NULL,
+      PRIMARY KEY (project_id, ripple_id)
+    );
+    CREATE INDEX IF NOT EXISTS idx_world_sim_ripple_proj_status
+      ON closure_world_sim_ripple (project_id, status, eta_story_time_days);
+    CREATE INDEX IF NOT EXISTS idx_world_sim_ripple_proj_tick
+      ON closure_world_sim_ripple (project_id, sim_tick_id);
+
+    CREATE TABLE IF NOT EXISTS closure_world_sim_edge (
+      sim_edge_id      TEXT NOT NULL,
+      project_id       TEXT NOT NULL,
+      sim_tick_id      TEXT NOT NULL,
+      track            TEXT NOT NULL CHECK(track IN ('history','belief')),
+      observer_id      TEXT,
+      from_actor_id    TEXT NOT NULL,
+      to_actor_id      TEXT NOT NULL,
+      relation_type    TEXT NOT NULL,
+      sentiment        TEXT,
+      summary          TEXT NOT NULL,
+      as_of_episode_id TEXT,
+      status           TEXT NOT NULL CHECK(status IN ('active','manifested_in_prose','superseded_by_amendment','rolled_back')) DEFAULT 'active',
+      created_at       TEXT NOT NULL,
+      PRIMARY KEY (project_id, sim_edge_id)
+    );
+    CREATE INDEX IF NOT EXISTS idx_world_sim_edge_proj_track
+      ON closure_world_sim_edge (project_id, status, track, observer_id);
+    CREATE INDEX IF NOT EXISTS idx_world_sim_edge_proj_tick
+      ON closure_world_sim_edge (project_id, sim_tick_id);
+
+    CREATE TABLE IF NOT EXISTS closure_world_sim_atlas_overlay (
+      overlay_id          TEXT NOT NULL,
+      project_id          TEXT NOT NULL,
+      sim_tick_id         TEXT NOT NULL,
+      kind                TEXT NOT NULL CHECK(kind IN ('actor_presence','faction_control','route_blockade','ripple_front')),
+      atlas_node_id       TEXT,
+      atlas_connection_id TEXT,
+      actor_id            TEXT,
+      control_faction_id  TEXT,
+      route_condition     TEXT,
+      duration_multiplier REAL,
+      pressure_level      REAL,
+      label               TEXT,
+      status              TEXT NOT NULL CHECK(status IN ('active','rolled_back','archived')) DEFAULT 'active',
+      updated_at          TEXT NOT NULL,
+      PRIMARY KEY (project_id, overlay_id)
+    );
+    CREATE INDEX IF NOT EXISTS idx_world_sim_atlas_proj_status
+      ON closure_world_sim_atlas_overlay (project_id, status, kind);
+    CREATE INDEX IF NOT EXISTS idx_world_sim_atlas_proj_tick
+      ON closure_world_sim_atlas_overlay (project_id, sim_tick_id);
+
+    CREATE TABLE IF NOT EXISTS closure_world_sim_audit_log (
+      audit_log_id TEXT NOT NULL,
+      project_id   TEXT NOT NULL,
+      sim_tick_id  TEXT NOT NULL,
+      item_kind    TEXT NOT NULL,
+      item_ref_id  TEXT NOT NULL,
+      verdict      TEXT NOT NULL,
+      rule_code    TEXT NOT NULL,
+      message      TEXT NOT NULL,
+      created_at   TEXT NOT NULL,
+      PRIMARY KEY (project_id, audit_log_id)
+    );
+    CREATE INDEX IF NOT EXISTS idx_world_sim_audit_proj_tick
+      ON closure_world_sim_audit_log (project_id, sim_tick_id, created_at DESC);
+  `);
+
+  // ─── Wave 9B：统一视觉资产数据库（3 张增量表：资产注册表 + 派生树 + 反向使用关联 Backlinks）───
+  // 严禁触碰任何 CR49 原表 DDL；支持 SHA-256 去重、派生树、SafeDelete 第 7 桶双向引用盘点与 rating_scope 分轨。
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS closure_visual_assets (
+      asset_id           TEXT NOT NULL,
+      project_id         TEXT NOT NULL,
+      sha256             TEXT NOT NULL,
+      relative_path      TEXT NOT NULL,
+      mime_type          TEXT NOT NULL CHECK(mime_type IN ('image/png','image/jpeg','image/webp')),
+      byte_length        INTEGER NOT NULL DEFAULT 0,
+      width              INTEGER NOT NULL DEFAULT 1,
+      height             INTEGER NOT NULL DEFAULT 1,
+      origin_kind        TEXT NOT NULL DEFAULT 'imported',
+      parent_asset_id    TEXT,
+      derivation_kind    TEXT NOT NULL DEFAULT 'root',
+      recipe_id          TEXT,
+      style_pack_id      TEXT,
+      source_hash        TEXT,
+      prompt_fingerprint TEXT,
+      rating_scope       TEXT NOT NULL CHECK(rating_scope IN ('general','adult_only')) DEFAULT 'general',
+      blur_override      TEXT NOT NULL CHECK(blur_override IN ('auto','force_blur','force_clear')) DEFAULT 'auto',
+      metadata_source    TEXT NOT NULL DEFAULT 'none',
+      seed               INTEGER,
+      metadata_json      TEXT,
+      deleted_at         TEXT,
+      created_at         TEXT NOT NULL DEFAULT (datetime('now')),
+      updated_at         TEXT NOT NULL DEFAULT (datetime('now')),
+      PRIMARY KEY (project_id, asset_id)
+    );
+    CREATE INDEX IF NOT EXISTS idx_visual_assets_proj_sha
+      ON closure_visual_assets (project_id, sha256);
+    CREATE INDEX IF NOT EXISTS idx_visual_assets_proj_parent
+      ON closure_visual_assets (project_id, parent_asset_id);
+    CREATE INDEX IF NOT EXISTS idx_visual_assets_proj_rating
+      ON closure_visual_assets (project_id, rating_scope, deleted_at);
+    CREATE INDEX IF NOT EXISTS idx_visual_assets_proj_path
+      ON closure_visual_assets (project_id, relative_path);
+
+    CREATE TABLE IF NOT EXISTS closure_visual_derivations (
+      derivation_id   TEXT NOT NULL,
+      project_id      TEXT NOT NULL,
+      parent_asset_id TEXT NOT NULL,
+      child_asset_id  TEXT NOT NULL,
+      derivation_kind TEXT NOT NULL,
+      operation_id    TEXT,
+      params_json     TEXT,
+      created_at      TEXT NOT NULL DEFAULT (datetime('now')),
+      PRIMARY KEY (project_id, derivation_id),
+      UNIQUE (project_id, parent_asset_id, child_asset_id, derivation_kind)
+    );
+    CREATE INDEX IF NOT EXISTS idx_visual_derivations_parent
+      ON closure_visual_derivations (project_id, parent_asset_id);
+    CREATE INDEX IF NOT EXISTS idx_visual_derivations_child
+      ON closure_visual_derivations (project_id, child_asset_id);
+
+    CREATE TABLE IF NOT EXISTS closure_visual_asset_uses (
+      use_id              TEXT NOT NULL,
+      project_id          TEXT NOT NULL,
+      asset_id            TEXT NOT NULL,
+      target_kind         TEXT NOT NULL,
+      subject_id          TEXT NOT NULL,
+      slot                TEXT NOT NULL,
+      stage_id            TEXT,
+      persona_id          TEXT,
+      passage_anchor_hash TEXT,
+      revision            INTEGER NOT NULL DEFAULT 1,
+      created_at          TEXT NOT NULL DEFAULT (datetime('now')),
+      updated_at          TEXT NOT NULL DEFAULT (datetime('now')),
+      PRIMARY KEY (project_id, use_id),
+      UNIQUE (project_id, target_kind, subject_id, slot)
+    );
+    CREATE INDEX IF NOT EXISTS idx_visual_uses_asset
+      ON closure_visual_asset_uses (project_id, asset_id);
+    CREATE INDEX IF NOT EXISTS idx_visual_uses_subject
+      ON closure_visual_asset_uses (project_id, subject_id, target_kind);
+  `);
+
+  // Legacy identity/reference migration must finish before the derived Lance address projection exists.
+  initVectorProjection(db);
+}
+
+/** Only this additive nullable column: serialize inspection and ALTER together. */
+export function ensureMentionSignalsBasisColumn(db: Database.Database): void {
+  db.transaction(() => {
+    const mentionSignalColumns = db.pragma('table_info(closure_mention_signals)') as {
+      name: string;
+    }[];
+    if (!mentionSignalColumns.some((column) => column.name === 'basis_json')) {
+      db.exec('ALTER TABLE closure_mention_signals ADD COLUMN basis_json TEXT');
+    }
+  }).immediate();
 }

@@ -8,10 +8,11 @@
  *   不开——AC6 不再征询）+ agentError 落人话键（前缀串不直出）；非前缀错误行为零变化。
  * - agentEvents `bridge-notice` case：三信号 per-session 写入（cap）/ 最小测试 store
  *   缺省字段不写不炸；R5 增 builtin-tool-started（携工具名，其余信号不带键）；R6 增
- *   builtin-tool-denied（F13——携名/无名两形态）。
+ *   builtin-tool-denied（F13——携名/无名两形态）；W6/U-502 增相邻同 kind+toolName
+ *   折叠（末元素 count+1 原地替换——同 kind 连发不再吃 cap 槽位）。
  * - AgentPanel 渲染面：soft-denied 通知条可见（运行阶段可见性纪律：不静默）；R5 内置
  *   工具步通知条与人话文案（与桥工具相位「正在调用 X」措辞可区分）；R6 内置工具被拒
- *   通知条（与 soft-denied 的 MCP 预授权语义分开）。
+ *   通知条（与 soft-denied 的 MCP 预授权语义分开）；W6 count>1 出 ×N 计数后缀。
  */
 import { cleanup, render } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -27,13 +28,16 @@ const apiMocks = vi.hoisted(() => ({
   setAgentSessionMode: vi.fn(async () => ({ ok: true })),
   setAgentSessionBehaviorMode: vi.fn(async () => ({ ok: true })),
   setAgentSessionParticipationGear: vi.fn(async () => ({ ok: true })),
-  deleteAgentSession: vi.fn(async () => true),
+  deleteAgentSession: vi.fn(async (id: string) => ({ ok: true, deleted: [id] })),
   listAgentSessions: vi.fn(async () => []),
   streamAgentMessage: vi.fn(async () => ({ status: 'completed' })),
   resumeChapterChain: vi.fn(async () => ({ status: 'completed' })),
 }));
 
-vi.mock('../src/shared/api/agent', () => apiMocks);
+vi.mock('../src/shared/api/agent', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../src/shared/api/agent')>()),
+  ...apiMocks,
+}));
 
 import {
   handleAgentStreamEvent,
@@ -85,7 +89,12 @@ function dispatchError(message: string, sessionId = 's1'): void {
 }
 
 function dispatchNotice(
-  notice: 'sendback' | 'sendback-missed' | 'soft-denied' | 'builtin-tool-started' | 'builtin-tool-denied',
+  notice:
+    | 'sendback'
+    | 'sendback-missed'
+    | 'soft-denied'
+    | 'builtin-tool-started'
+    | 'builtin-tool-denied',
   sessionId = 's1',
   toolName?: string,
 ): void {
@@ -100,8 +109,15 @@ function dispatchNotice(
 beforeEach(() => {
   __clearAgentEventTracks();
   __resetAgyBridgeStoreForTest();
-  (window as unknown as { orisonDesktop: unknown }).orisonDesktop = { abortAgentRun: vi.fn() };
-  useBridgeStore.setState({ agentSessionId: 's1', agentError: null, bridgeNoticesBySession: {}, runOutcomeBySession: {} });
+  (window as unknown as { closureDesktop: unknown }).closureDesktop = {
+    agent: { abortAgentRun: vi.fn() },
+  };
+  useBridgeStore.setState({
+    agentSessionId: 's1',
+    agentError: null,
+    bridgeNoticesBySession: {},
+    runOutcomeBySession: {},
+  });
 });
 
 afterEach(() => cleanup());
@@ -116,7 +132,9 @@ describe('parseAgyBridgeConsentError（前缀解析）', () => {
 
   it('conflict 形态带 rules 原文', () => {
     expect(
-      parseAgyBridgeConsentError('agy_bridge_consent|state=conflict|rules=mcp(novel-writing/*);mcp(*)'),
+      parseAgyBridgeConsentError(
+        'agy_bridge_consent|state=conflict|rules=mcp(novel-writing/*);mcp(*)',
+      ),
     ).toEqual({
       state: 'conflict',
       conflicts: ['mcp(novel-writing/*)', 'mcp(*)'],
@@ -131,9 +149,10 @@ describe('parseAgyBridgeConsentError（前缀解析）', () => {
       parseAgyBridgeConsentError(`agy_bridge_consent|state=conflict|rules=${encoded}`),
     ).toEqual({ state: 'conflict', conflicts: nasty });
     // 坏转义序列（畸形前缀串）按原文回退——分发面不炸。
-    expect(
-      parseAgyBridgeConsentError('agy_bridge_consent|state=conflict|rules=mcp(%ZZ)'),
-    ).toEqual({ state: 'conflict', conflicts: ['mcp(%ZZ)'] });
+    expect(parseAgyBridgeConsentError('agy_bridge_consent|state=conflict|rules=mcp(%ZZ)')).toEqual({
+      state: 'conflict',
+      conflicts: ['mcp(%ZZ)'],
+    });
   });
 
   it('declined 形态（turn 硬门 CR-27 三态全发）', () => {
@@ -207,9 +226,58 @@ describe('agentEvents bridge-notice case（三信号运行期可见性）', () =
     expect('toolName' in notices[1]!).toBe(false);
   });
 
-  it('cap 截断（BRIDGE_NOTICE_CAP）', () => {
+  it('W6/U-502：连发同 kind（toolName 均缺席）→ 折叠为 1 条 count=N（不再吃 cap 槽位）', () => {
+    // 改锚自旧 cap 用例（连发 8 条同 kind 断言 5 条）——折叠后同族连发只占 1 槽。
     for (let i = 0; i < BRIDGE_NOTICE_CAP + 3; i++) dispatchNotice('soft-denied');
-    expect(useBridgeStore.getState().bridgeNoticesBySession!['s1']).toHaveLength(BRIDGE_NOTICE_CAP);
+    const notices = useBridgeStore.getState().bridgeNoticesBySession!['s1']!;
+    expect(notices).toHaveLength(1);
+    expect(notices[0]!.count).toBe(BRIDGE_NOTICE_CAP + 3);
+  });
+
+  it('cap 截断在非折叠序列下仍生效（交替 kind 互不相邻，最旧条目被 slice 驱逐）', () => {
+    for (let i = 0; i < BRIDGE_NOTICE_CAP + 3; i++) {
+      dispatchNotice(i % 2 === 0 ? 'soft-denied' : 'sendback');
+    }
+    const notices = useBridgeStore.getState().bridgeNoticesBySession!['s1']!;
+    expect(notices).toHaveLength(BRIDGE_NOTICE_CAP);
+    expect(notices.map((n) => n.notice)).toEqual([
+      'sendback',
+      'soft-denied',
+      'sendback',
+      'soft-denied',
+      'sendback',
+    ]);
+    expect(notices.every((n) => n.count === undefined)).toBe(true);
+  });
+
+  it('W6/U-502：相邻同 kind+toolName 折叠（×2 → 1 条 count=2，id 稳定 at 刷新）', () => {
+    dispatchNotice('builtin-tool-started', 's1', 'view_file');
+    const first = useBridgeStore.getState().bridgeNoticesBySession!['s1']![0]!;
+    dispatchNotice('builtin-tool-started', 's1', 'view_file');
+    const notices = useBridgeStore.getState().bridgeNoticesBySession!['s1']!;
+    expect(notices).toHaveLength(1);
+    expect(notices[0]!.count).toBe(2);
+    // 原地替换：id 不变（React key 不换脸）；at 刷新为最新时间戳（同毫秒也 ≥ 首条）。
+    expect(notices[0]!.id).toBe(first.id);
+    expect(notices[0]!.at).toBeGreaterThanOrEqual(first.at);
+  });
+
+  it('W6/U-502：相邻同 kind 但 toolName 不同 → 不折叠（各占一条）', () => {
+    dispatchNotice('builtin-tool-started', 's1', 'view_file');
+    dispatchNotice('builtin-tool-started', 's1', 'list_dir');
+    const notices = useBridgeStore.getState().bridgeNoticesBySession!['s1']!;
+    expect(notices).toHaveLength(2);
+    expect(notices.map((n) => n.toolName)).toEqual(['view_file', 'list_dir']);
+    expect(notices.every((n) => n.count === undefined)).toBe(true);
+  });
+
+  it('W6/U-502：同 kind 同 toolName 但中间隔不同 kind → 不折叠（相邻性判定）', () => {
+    dispatchNotice('builtin-tool-started', 's1', 'view_file');
+    dispatchNotice('soft-denied');
+    dispatchNotice('builtin-tool-started', 's1', 'view_file');
+    const notices = useBridgeStore.getState().bridgeNoticesBySession!['s1']!;
+    expect(notices).toHaveLength(3);
+    expect(notices.every((n) => n.count === undefined)).toBe(true);
   });
 
   it('最小测试 store 缺省字段 → 不写不炸', () => {
@@ -229,11 +297,14 @@ describe('agentEvents bridge-notice case（三信号运行期可见性）', () =
       set,
     }));
     expect(() =>
-      handleAgentStreamEvent(bare as unknown as Parameters<typeof handleAgentStreamEvent>[0], {
-        type: 'bridge-notice',
-        data: { notice: 'sendback' },
-        sessionId: 's1',
-      } as AgentStreamWireEvent),
+      handleAgentStreamEvent(
+        bare as unknown as Parameters<typeof handleAgentStreamEvent>[0],
+        {
+          type: 'bridge-notice',
+          data: { notice: 'sendback' },
+          sessionId: 's1',
+        } as AgentStreamWireEvent,
+      ),
     ).not.toThrow();
   });
 });
@@ -296,12 +367,15 @@ describe('run 终态 outcome 追踪（CR-09-20-dogfood-1）', () => {
       set,
     }));
     expect(() =>
-      handleAgentStreamEvent(bare as unknown as Parameters<typeof handleAgentStreamEvent>[0], {
-        type: 'done',
-        data: { status: 'completed' },
-        sessionId: 's1',
-        projectPath: 'I:/p',
-      } as AgentStreamWireEvent),
+      handleAgentStreamEvent(
+        bare as unknown as Parameters<typeof handleAgentStreamEvent>[0],
+        {
+          type: 'done',
+          data: { status: 'completed' },
+          sessionId: 's1',
+          projectPath: 'I:/p',
+        } as AgentStreamWireEvent,
+      ),
     ).not.toThrow();
   });
 });
@@ -309,7 +383,10 @@ describe('run 终态 outcome 追踪（CR-09-20-dogfood-1）', () => {
 // ── Part 2：AgentPanel 通知条渲染（真 appStore，mirror agentContextUsageBar seed 模式）──
 
 function seedPanelStore(
-  notices: Record<string, { id: string; notice: string; toolName?: string; at: number }[]>,
+  notices: Record<
+    string,
+    { id: string; notice: string; toolName?: string; count?: number; at: number }[]
+  >,
 ): void {
   useAppStore.setState({
     currentProject: { projectId: 'p1', name: 'Cold City', path: 'I:/echo/project' },
@@ -385,6 +462,29 @@ describe('AgentPanel 桥通知条渲染（W6 可见性）', () => {
     expect(translate('zh-CN', 'agent.bridgeNoticeUnknown')).toContain('未能识别');
     expect(translate('en-US', 'agent.bridgeNoticeUnknown')).toContain('unrecognized');
   });
+
+  it('W6/U-502：count>1 → 通知条出 ×N 计数后缀；count 缺席不渲染后缀', () => {
+    seedPanelStore({
+      'session-1': [
+        { id: 'n1', notice: 'builtin-tool-started', toolName: 'view_file', at: 1, count: 4 },
+        { id: 'n2', notice: 'soft-denied', at: 2 },
+      ],
+    });
+    render(<AgentPanel />);
+    const strips = document.querySelectorAll('.agent-bridge-notice');
+    expect(strips.length).toBe(2);
+    // 折叠条：主句 + 工具名后缀 + ×4 计数后缀（真实键插值，非 mock）。
+    expect(strips[0]!.textContent).toContain('写作工具族');
+    expect(strips[0]!.textContent).toContain('view_file');
+    expect(strips[0]!.textContent).toContain('×4');
+    // 单发条：无 ×N 后缀。
+    expect(strips[1]!.textContent).not.toContain('×');
+  });
+
+  it('W6/U-502：×N 后缀键 zh/en 双语插值在位（translate 通道，回落键名 = 缺键）', () => {
+    expect(translate('zh-CN', 'agent.bridgeNoticeRepeatSuffix', { n: 4 })).toContain('×4');
+    expect(translate('en-US', 'agent.bridgeNoticeRepeatSuffix', { n: 4 })).toContain('×4');
+  });
 });
 
 // ── Part 3：R5 内置工具步呈报（模型离开了桥工具族）──
@@ -458,10 +558,34 @@ describe('R6：内置工具被拒通知（与 MCP 软拒语义分开）', () => 
   });
 });
 
+// ── Part 3c：W4 停摆轻推呈报（F-505：合规确认收场 → 单次轻推；CR-5 补口）──
+
+describe('W4：停摆轻推通知（stall-nudged 呈现条目 + i18n 键在场性）', () => {
+  it('通知条可见：BRIDGE_NOTICE_PRESENTATION 有 stall-nudged 条目（中性救援语义，非兜底）', () => {
+    seedPanelStore({
+      'session-1': [{ id: 'n1', notice: 'stall-nudged', at: 1 }],
+    });
+    render(<AgentPanel />);
+    const strip = document.querySelector('.agent-bridge-notice');
+    expect(strip).not.toBeNull();
+    // 呈现表命中 stall-nudged 条目：落到未知兜底会出「未能识别」，落到 warn 档会带 --warn。
+    expect(strip!.textContent).toContain('继续执行');
+    expect(strip!.textContent).not.toContain('未能识别');
+    expect(strip!.className).toContain('agent-bridge-notice--neutral');
+  });
+
+  it('zh/en 双语文案在位（translate 通道，回落键名 = 缺键）', () => {
+    expect(translate('zh-CN', 'agent.bridgeNoticeStallNudged')).toContain('继续执行');
+    expect(translate('en-US', 'agent.bridgeNoticeStallNudged')).toContain('nudged');
+  });
+});
+
 // ── Part 4：小残留 b（dogfood R4）——警示条结局收敛（成功标注 + 失败/运行中维持）──
 // 真机观测：一个成功回合（纠正续跑救回）仍挂 4 条「模型离开了写作工具族」警示条——
 // 事件时点为真，但呈现不随结局收敛。修法 = 成功收场后整组降淡 + 尾部结局标注行（不删
 // 历史）；失败结局/运行中维持警示强度。
+// （W6/U-502 后：该现场的 4 条相邻同 kind+toolName 通知已在 dispatcher 折叠为 1 条 ×4；
+// 本组 seed 直灌 store，多条形态的收敛语义照验——非折叠形态在跨 kind 序列下仍会出现。）
 // CR-09-20-dogfood-1（二次修）：结局判定改 per-session run 终态正向观测（done→ok /
 // abort→aborted / error→error / send→null）——四态测试：成功收敛 / 失败维持 / abort 不
 // 误标（done 不翻已置 aborted）/ 切走切回不误标（switch 清 error 而 outcome 留存）。
@@ -559,6 +683,8 @@ describe('桥警示条结局收敛（dogfood R4 小残留 b）', () => {
 
   it('zh/en 结局标注文案在位（translate 通道，回落键名 = 缺键）', () => {
     expect(translate('zh-CN', 'agent.bridgeNoticeTurnSettledOk')).toContain('成功收场');
-    expect(translate('en-US', 'agent.bridgeNoticeTurnSettledOk')).toContain('completed successfully');
+    expect(translate('en-US', 'agent.bridgeNoticeTurnSettledOk')).toContain(
+      'completed successfully',
+    );
   });
 });

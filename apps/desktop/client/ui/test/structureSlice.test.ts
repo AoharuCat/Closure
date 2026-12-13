@@ -4,6 +4,7 @@ import {
   CANVAS_ZOOM_DEFAULT,
   CANVAS_ZOOM_MAX,
   CANVAS_ZOOM_MIN,
+  DEFAULT_BAND_TOGGLES,
   createStructureSlice,
   type StructureSlice,
 } from '../src/shared/store/structureSlice';
@@ -18,33 +19,44 @@ const useTestStore = create<TestState>()((...args) => ({
 describe('structureSlice', () => {
   beforeEach(() => {
     // Restore canonical defaults (also what project-switch reset must converge to).
-    // 08-26 结构页重构 批 1：emotion 默认 true（R4 拍板——红条非异常是信息轨）；
-    // canvasZoom 默认 1（会话级镜头，见下方专测）。
+    // F6（09-27-fluent2-outline-structure，获批方案 §7.4「常规首次进入不要全部铺开」）：
+    // 三视觉叠层 validation/emotion/pacing 首入默认关（取代 08-26 批 1 的 emotion-on）；
+    // displacement/visibility 为线级编码门控维持默认开；canvasZoom 默认 1（会话级镜头）。
     useTestStore.setState({
       selectedNodeId: null,
       focusedLineId: null,
       drillLevel: 'overview',
-      overlayToggles: { validation: true, displacement: true, visibility: true, emotion: true, pacing: false },
+      overlayToggles: {
+        validation: false,
+        displacement: true,
+        visibility: true,
+        emotion: false,
+        pacing: false,
+      },
       // dogfood R2 批次 A/D2：新增 UI-local 态回默认。
       highlightNodeIds: [],
       editingLineId: null,
       drawerTitleFocus: false,
       canvasZoom: CANVAS_ZOOM_DEFAULT,
-      // 08-26 批 5（#43）：图例折叠态回默认（折叠）。
-      legendExpanded: false,
+      // W10（design §15.4）：两区收起态回默认（都展开）。
+      structureZonesCollapsed: { causal: false, workbench: false },
+      // Wave 8A V3：五族分组 / 横带开关 / 章列聚焦回默认。
+      lineGroupingMode: 'topology',
+      bandToggles: { ...DEFAULT_BAND_TOGGLES },
+      structureChapterFocus: null,
     });
   });
 
-  it('exposes the documented defaults (legacy overlays on, emotion on (08-26 批 1), pacing off, drill overview, no selection)', () => {
+  it('exposes the documented defaults (quiet first entry per F6 §7.4: visual overlays off, encoding gates on, drill overview, no selection)', () => {
     const s = useTestStore.getState();
     expect(s.selectedNodeId).toBeNull();
     expect(s.focusedLineId).toBeNull();
     expect(s.drillLevel).toBe('overview');
     expect(s.overlayToggles).toEqual({
-      validation: true,
+      validation: false,
       displacement: true,
       visibility: true,
-      emotion: true,
+      emotion: false,
       pacing: false,
     });
     expect(s.canvasZoom).toBe(1);
@@ -91,46 +103,47 @@ describe('structureSlice', () => {
   it('toggleOverlay flips a single overlay without touching the others', () => {
     useTestStore.getState().toggleOverlay('validation');
     expect(useTestStore.getState().overlayToggles).toEqual({
-      validation: false,
-      displacement: true,
-      visibility: true,
-      emotion: true,
-      pacing: false,
-    });
-
-    useTestStore.getState().toggleOverlay('visibility');
-    expect(useTestStore.getState().overlayToggles).toEqual({
-      validation: false,
-      displacement: true,
-      visibility: false,
-      emotion: true,
-      pacing: false,
-    });
-  });
-
-  it('dogfood R2: emotion/pacing toggles flip independently of the legacy trio (emotion now defaults on)', () => {
-    useTestStore.getState().toggleOverlay('emotion');
-    expect(useTestStore.getState().overlayToggles).toEqual({
       validation: true,
       displacement: true,
       visibility: true,
       emotion: false,
       pacing: false,
     });
+
+    useTestStore.getState().toggleOverlay('visibility');
+    expect(useTestStore.getState().overlayToggles).toEqual({
+      validation: true,
+      displacement: true,
+      visibility: false,
+      emotion: false,
+      pacing: false,
+    });
+  });
+
+  it('F6 §7.4: visual overlays (validation/emotion/pacing) default off and flip independently of the encoding gates', () => {
+    useTestStore.getState().toggleOverlay('emotion');
+    expect(useTestStore.getState().overlayToggles).toEqual({
+      validation: false,
+      displacement: true,
+      visibility: true,
+      emotion: true,
+      pacing: false,
+    });
     useTestStore.getState().toggleOverlay('pacing');
-    expect(useTestStore.getState().overlayToggles.emotion).toBe(false);
+    expect(useTestStore.getState().overlayToggles.emotion).toBe(true);
     expect(useTestStore.getState().overlayToggles.pacing).toBe(true);
-    // 三老开关不动。
-    expect(useTestStore.getState().overlayToggles.validation).toBe(true);
+    // 编码门控不动。
+    expect(useTestStore.getState().overlayToggles.displacement).toBe(true);
+    expect(useTestStore.getState().overlayToggles.visibility).toBe(true);
   });
 
   it('setOverlayToggles merges a partial without dropping untouched keys', () => {
     useTestStore.getState().setOverlayToggles({ displacement: false });
     expect(useTestStore.getState().overlayToggles).toEqual({
-      validation: true,
+      validation: false,
       displacement: false,
       visibility: true,
-      emotion: true,
+      emotion: false,
       pacing: false,
     });
   });
@@ -156,21 +169,48 @@ describe('structureSlice', () => {
     expect(useTestStore.getState().canvasZoom).toBe(0.6);
   });
 
-  // ── 08-26 批 5（#43）：图例折叠态（会话级——同 canvasZoom 语义，不随项目切换重置）──
+  // ── W10（design §15.4）：两区收起态（会话级——同 canvasZoom 语义，不随项目切换重置）──
+  // 图例折叠态 legendExpanded 随图例改 Popover 退役（W10 design §15.2）。
 
-  it('08-26 批 5: legendExpanded 默认 false（折叠一行摘要）；toggle 翻转', () => {
-    expect(useTestStore.getState().legendExpanded).toBe(false);
-    useTestStore.getState().toggleLegendExpanded();
-    expect(useTestStore.getState().legendExpanded).toBe(true);
-    useTestStore.getState().toggleLegendExpanded();
-    expect(useTestStore.getState().legendExpanded).toBe(false);
+  it('W10: 两区默认展开；toggle 翻转单区、互不影响', () => {
+    expect(useTestStore.getState().structureZonesCollapsed).toEqual({
+      causal: false,
+      workbench: false,
+    });
+    useTestStore.getState().toggleStructureZone('causal');
+    expect(useTestStore.getState().structureZonesCollapsed).toEqual({
+      causal: true,
+      workbench: false,
+    });
+    useTestStore.getState().toggleStructureZone('workbench');
+    expect(useTestStore.getState().structureZonesCollapsed).toEqual({
+      causal: true,
+      workbench: true,
+    });
+    useTestStore.getState().toggleStructureZone('causal');
+    expect(useTestStore.getState().structureZonesCollapsed).toEqual({
+      causal: false,
+      workbench: true,
+    });
   });
 
-  it('08-26 批 5: legendExpanded 不随项目切换重置（会话内开合记忆）', () => {
-    useTestStore.getState().toggleLegendExpanded();
-    expect(useTestStore.getState().legendExpanded).toBe(true);
+  it('W10: setStructureZoneCollapsed 幂等（同值不产新状态对象）', () => {
+    const before = useTestStore.getState().structureZonesCollapsed;
+    useTestStore.getState().setStructureZoneCollapsed('workbench', false);
+    expect(useTestStore.getState().structureZonesCollapsed).toBe(before);
+    useTestStore.getState().setStructureZoneCollapsed('workbench', true);
+    expect(useTestStore.getState().structureZonesCollapsed.workbench).toBe(true);
+  });
+
+  it('W10: 两区收起态不随项目切换重置（会话内记忆）', () => {
+    useTestStore.getState().setStructureZoneCollapsed('causal', true);
     runProjectResets();
-    expect(useTestStore.getState().legendExpanded).toBe(true); // 会话级，非项目级
+    expect(useTestStore.getState().structureZonesCollapsed.causal).toBe(true); // 会话级，非项目级
+  });
+
+  it('W10: legendExpanded 折叠态已退役（slice 不再暴露）', () => {
+    expect('legendExpanded' in useTestStore.getState()).toBe(false);
+    expect('toggleLegendExpanded' in useTestStore.getState()).toBe(false);
   });
 
   it('clears selection, focus, drill, and overlays on project-switch reset', () => {
@@ -179,7 +219,13 @@ describe('structureSlice', () => {
       selectedNodeId: 'scene-9',
       focusedLineId: 'line-side',
       drillLevel: 'scene',
-      overlayToggles: { validation: false, displacement: false, visibility: false, emotion: false, pacing: true },
+      overlayToggles: {
+        validation: false,
+        displacement: false,
+        visibility: false,
+        emotion: false,
+        pacing: true,
+      },
       highlightNodeIds: ['S-9'],
       editingLineId: 'L-2',
       drawerTitleFocus: true,
@@ -191,17 +237,91 @@ describe('structureSlice', () => {
     expect(s.selectedNodeId).toBeNull();
     expect(s.focusedLineId).toBeNull();
     expect(s.drillLevel).toBe('overview');
-    // 曲线叠层随项目切换回落默认（emotion 开 / pacing 关——08-26 批 1 起的标准态）。
+    // 叠层随项目切换回落 F6 §7.4 默认（首入安静：视觉叠层关、编码门控开）。
     expect(s.overlayToggles).toEqual({
-      validation: true,
+      validation: false,
       displacement: true,
       visibility: true,
-      emotion: true,
+      emotion: false,
       pacing: false,
     });
     // 批次 A/D2 新增态同样随项目切换清（脉冲/改名/聚焦旗标跨项目无意义）。
     expect(s.highlightNodeIds).toEqual([]);
     expect(s.editingLineId).toBeNull();
     expect(s.drawerTitleFocus).toBe(false);
+  });
+
+  // ── Wave 8A V3：五族分组 / 可折叠横带开关 / 大纲→结构章列聚焦 ──
+
+  it('Wave 8A: lineGroupingMode / bandToggles / structureChapterFocus default quiet and mutate independently', () => {
+    const s0 = useTestStore.getState();
+    expect(s0.lineGroupingMode).toBe('topology');
+    expect(s0.bandToggles).toEqual({
+      storyUnits: false,
+      reservoir: false,
+      foreshadowRadar: false,
+      supplyEdges: false,
+    });
+    expect(s0.structureChapterFocus).toBeNull();
+
+    useTestStore.getState().setLineGroupingMode('five-families');
+    expect(useTestStore.getState().lineGroupingMode).toBe('five-families');
+
+    useTestStore.getState().toggleBand('reservoir');
+    expect(useTestStore.getState().bandToggles).toEqual({
+      storyUnits: false,
+      reservoir: true,
+      foreshadowRadar: false,
+      supplyEdges: false,
+    });
+
+    useTestStore.getState().setBandToggles({ storyUnits: true, supplyEdges: true });
+    expect(useTestStore.getState().bandToggles).toEqual({
+      storyUnits: true,
+      reservoir: true,
+      foreshadowRadar: false,
+      supplyEdges: true,
+    });
+
+    useTestStore.getState().setStructureChapterFocus({
+      phaseId: 'ph-1',
+      unitId: 'u-1',
+      chapterFrom: 2,
+      chapterTo: 4,
+      label: '宗门试炼',
+    });
+    expect(useTestStore.getState().structureChapterFocus).toEqual({
+      phaseId: 'ph-1',
+      unitId: 'u-1',
+      chapterFrom: 2,
+      chapterTo: 4,
+      label: '宗门试炼',
+    });
+
+    useTestStore.getState().clearStructureChapterFocus();
+    expect(useTestStore.getState().structureChapterFocus).toBeNull();
+  });
+
+  it('Wave 8A: lineGroupingMode, bandToggles, and structureChapterFocus reset via registerProjectReset', () => {
+    useTestStore.getState().setLineGroupingMode('five-families');
+    useTestStore.getState().setBandToggles({
+      storyUnits: true,
+      reservoir: true,
+      foreshadowRadar: true,
+      supplyEdges: true,
+    });
+    useTestStore.getState().setStructureChapterFocus({
+      phaseId: 'ph-1',
+      chapterFrom: 1,
+      chapterTo: 3,
+      episodeId: 'ep-1',
+    });
+
+    runProjectResets();
+
+    const s = useTestStore.getState();
+    expect(s.lineGroupingMode).toBe('topology');
+    expect(s.bandToggles).toEqual(DEFAULT_BAND_TOGGLES);
+    expect(s.structureChapterFocus).toBeNull();
   });
 });

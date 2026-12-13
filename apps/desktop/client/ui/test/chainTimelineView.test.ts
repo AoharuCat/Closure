@@ -51,10 +51,15 @@ function routeDone(decision: string, reason = ''): TimelineNodeEntry {
 }
 
 /** 环体七节点一圈（optimizer→writer→guard→lint→multi→completeness→route）。 */
-function fullLap(over: Partial<{ route: TimelineNodeEntry; writerStatus: TimelineNodeEntry['status'] }> = {}): TimelineNodeEntry[] {
+function fullLap(
+  over: Partial<{ route: TimelineNodeEntry; writerStatus: TimelineNodeEntry['status'] }> = {},
+): TimelineNodeEntry[] {
   return [
     entry('revision-optimizer-node', { summary: { kind: 'line', line: '首圈 no-op 直通' } }),
-    entry('draft-writer-agent', { status: over.writerStatus ?? 'done', summary: { kind: 'line', line: '整章交付：3,012 字' } }),
+    entry('draft-writer-agent', {
+      status: over.writerStatus ?? 'done',
+      summary: { kind: 'line', line: '整章交付：3,012 字' },
+    }),
     entry('revision-guard-agent'),
     entry('lint-node', { summary: { kind: 'line', line: '去味扫描：2 命中' } }),
     entry('multi-review-agent'),
@@ -69,7 +74,9 @@ describe('projectTimelineFeed — 圈分组（route-decision 帧为圈边界）'
       entry('brief-compiler-node', { summary: { kind: 'brief-card', brief: {} } }),
       entry('brief-reviewer-node'),
       ...fullLap(),
-      entry('revision-optimizer-node', { summary: { kind: 'line', line: '3 findings → 定向修订' } }),
+      entry('revision-optimizer-node', {
+        summary: { kind: 'line', line: '3 findings → 定向修订' },
+      }),
       entry('draft-writer-agent', { status: 'running' }),
     ];
     const blocks = projectTimelineFeed(entries);
@@ -90,7 +97,11 @@ describe('projectTimelineFeed — 圈分组（route-decision 帧为圈边界）'
     expect(loop.laps[1].entries).toHaveLength(2);
     // 灰预览 = catalog 序中活跃圈（第 2 圈）未跑节点。
     expect(loop.pendingNodeIds).toEqual([
-      'revision-guard-agent', 'lint-node', 'multi-review-agent', 'completeness-verify-node', 'route-agent',
+      'revision-guard-agent',
+      'lint-node',
+      'multi-review-agent',
+      'completeness-verify-node',
+      'route-agent',
     ]);
   });
 
@@ -98,7 +109,9 @@ describe('projectTimelineFeed — 圈分组（route-decision 帧为圈边界）'
     const entries = [...fullLap(), entry('revision-optimizer-node'), entry('draft-writer-agent')];
     const loop = projectTimelineFeed(entries)[1];
     if (loop?.kind !== 'loop') throw new Error('unreachable');
-    const writerEntries = loop.laps.flatMap((l) => l.entries.filter((e) => e.nodeId === 'draft-writer-agent'));
+    const writerEntries = loop.laps.flatMap((l) =>
+      l.entries.filter((e) => e.nodeId === 'draft-writer-agent'),
+    );
     expect(writerEntries).toHaveLength(2); // 两圈各一条
     expect(loop.laps[0].entries.some((e) => e.nodeId === 'draft-writer-agent')).toBe(true);
     expect(loop.laps[1].entries.some((e) => e.nodeId === 'draft-writer-agent')).toBe(true);
@@ -106,7 +119,12 @@ describe('projectTimelineFeed — 圈分组（route-decision 帧为圈边界）'
 
   it('route-agent error 降级帧（line kind）不闭圈；route-decision 才闭', () => {
     const entries = [
-      ...fullLap({ route: entry('route-agent', { status: 'error', summary: { kind: 'line', line: '节点失败：429' } }) }),
+      ...fullLap({
+        route: entry('route-agent', {
+          status: 'error',
+          summary: { kind: 'line', line: '节点失败：429' },
+        }),
+      }),
     ];
     const loop = projectTimelineFeed(entries)[1];
     if (loop?.kind !== 'loop') throw new Error('unreachable');
@@ -120,10 +138,16 @@ describe('projectTimelineFeed — 圈分组（route-decision 帧为圈边界）'
       entry('brief-reviewer-node'),
       ...fullLap(),
       ...fullLap({ route: routeDone('accept', '质量达标') }),
-      entry('world-extractor-physical', { summary: { kind: 'items', label: '物理事件', items: ['雨停'], total: 1 } }),
+      entry('world-extractor-physical', {
+        summary: { kind: 'items', label: '物理事件', items: ['雨停'], total: 1 },
+      }),
     ];
     const blocks = projectTimelineFeed(entries);
-    expect(blocks.map((b) => (b.kind === 'loop' ? 'loop' : b.segment))).toEqual(['plan', 'loop', 'extract']);
+    expect(blocks.map((b) => (b.kind === 'loop' ? 'loop' : b.segment))).toEqual([
+      'plan',
+      'loop',
+      'extract',
+    ]);
     const loop = blocks[1];
     if (loop?.kind !== 'loop') throw new Error('unreachable');
     expect(loop.laps).toHaveLength(2);
@@ -155,24 +179,36 @@ describe('projectTimelineFeed — 灰预览与段游标', () => {
     ]);
     const plan = blocks[0];
     if (plan?.kind !== 'plain') throw new Error('unreachable');
-    expect(plan.entries.map((e) => e.nodeId)).toEqual(['brief-compiler-node', 'future-unknown-node']);
+    expect(plan.entries.map((e) => e.nodeId)).toEqual([
+      'brief-compiler-node',
+      'future-unknown-node',
+    ]);
     // 未知节点不进灰预览差集（表外无目录序）。
     expect(plan.pendingNodeIds).toEqual(['brief-reviewer-node']);
   });
 
   it('空时间线：三段恒出块 + 全目录 pending（2/7/14）——全貌灰预览', () => {
     const blocks = projectTimelineFeed([]);
-    expect(blocks.map((b) => (b.kind === 'loop' ? 'loop' : b.segment))).toEqual(['plan', 'loop', 'extract']);
+    expect(blocks.map((b) => (b.kind === 'loop' ? 'loop' : b.segment))).toEqual([
+      'plan',
+      'loop',
+      'extract',
+    ]);
     const counts = blocks.map((b) => b.pendingNodeIds.length);
     expect(counts).toEqual([2, 7, 14]);
-    expect(blocks[1].pendingNodeIds).toEqual(CHAIN_NODE_ORDER.filter((id) => CHAIN_NODE_CATALOG[id].segment === 'loop'));
+    expect(blocks[1].pendingNodeIds).toEqual(
+      CHAIN_NODE_ORDER.filter((id) => CHAIN_NODE_CATALOG[id].segment === 'loop'),
+    );
   });
 });
 
 describe('projectTimelineFeedMeta — runmeta 派生', () => {
   it('空时间线：全 null/0', () => {
     expect(projectTimelineFeedMeta([])).toEqual({
-      startedAt: null, activeSegment: null, currentLap: null, completedLaps: 0,
+      startedAt: null,
+      activeSegment: null,
+      currentLap: null,
+      completedLaps: 0,
     });
   });
 
@@ -207,24 +243,33 @@ describe('projectTimelineFeedMeta — runmeta 派生', () => {
 
 describe('resolveObservedChainSession — 观察链解析', () => {
   const base = {
-    chainRunBySession: { 'chain-1': { status: 'running' }, 'chain-2': { status: 'paused' } } as Record<string, unknown>,
+    chainRunBySession: {
+      'chain-1': { status: 'running' },
+      'chain-2': { status: 'paused' },
+    } as Record<string, unknown>,
     chainRunAnchorByProject: { '/proj-1': 'chain-1' },
     projectPath: '/proj-1',
   };
 
   it('显式选择（存在）胜项目锚；失效选择回落锚；无链 null', () => {
-    expect(resolveObservedChainSession({ ...base, selectedChainSessionId: 'chain-2' })).toBe('chain-2');
-    expect(resolveObservedChainSession({ ...base, selectedChainSessionId: 'chain-gone' })).toBe('chain-1');
+    expect(resolveObservedChainSession({ ...base, selectedChainSessionId: 'chain-2' })).toBe(
+      'chain-2',
+    );
+    expect(resolveObservedChainSession({ ...base, selectedChainSessionId: 'chain-gone' })).toBe(
+      'chain-1',
+    );
     expect(resolveObservedChainSession({ ...base, chainRunBySession: {} })).toBeNull();
   });
 
   it('锚键归一匹配：盘符大小写/反斜杠漂移仍命中', () => {
-    expect(resolveObservedChainSession({
-      selectedChainSessionId: null,
-      chainRunBySession: base.chainRunBySession,
-      chainRunAnchorByProject: { 'c:/proj/a': 'chain-1' },
-      projectPath: 'C:\\PROJ\\A',
-    })).toBe('chain-1');
+    expect(
+      resolveObservedChainSession({
+        selectedChainSessionId: null,
+        chainRunBySession: base.chainRunBySession,
+        chainRunAnchorByProject: { 'c:/proj/a': 'chain-1' },
+        projectPath: 'C:\\PROJ\\A',
+      }),
+    ).toBe('chain-1');
   });
 
   it('无 projectPath / 无锚表 → null（不误取他项目链）', () => {
@@ -235,33 +280,55 @@ describe('resolveObservedChainSession — 观察链解析', () => {
 
 describe('呈现投影 — chip / severity / phase / 模型', () => {
   it('findings chip：硬软计数 + 色调；零 findings → verdict/pass + ok', () => {
-    const both = artifactChipView({
-      kind: 'findings', verdict: 'needs_revision', summary: '',
-      findings: [
-        { label: 'a', severity: 'hard', quote: 'q', note: 'n' },
-        { label: 'b', severity: 'block', quote: 'q', note: 'n' },
-        { label: 'c', severity: 'soft', quote: 'q', note: 'n' },
-        { label: 'd', severity: 'warn', quote: 'q', note: 'n' },
-        { label: 'e', severity: 'info', quote: 'q', note: 'n' },
-      ], total: 5,
-    }, identityT);
+    const both = artifactChipView(
+      {
+        kind: 'findings',
+        verdict: 'needs_revision',
+        summary: '',
+        findings: [
+          { label: 'a', severity: 'hard', quote: 'q', note: 'n' },
+          { label: 'b', severity: 'block', quote: 'q', note: 'n' },
+          { label: 'c', severity: 'soft', quote: 'q', note: 'n' },
+          { label: 'd', severity: 'warn', quote: 'q', note: 'n' },
+          { label: 'e', severity: 'info', quote: 'q', note: 'n' },
+        ],
+        total: 5,
+      },
+      identityT,
+    );
     expect(both).toEqual({ text: 'chain.chip.findings', tone: 'err' }); // 2 硬 2 软（info 中性不计）
 
-    const hardOnly = artifactChipView({
-      kind: 'findings', summary: '', total: 1,
-      findings: [{ label: 'a', severity: 'missing', quote: 'q', note: 'n' }],
-    }, identityT);
+    const hardOnly = artifactChipView(
+      {
+        kind: 'findings',
+        summary: '',
+        total: 1,
+        findings: [{ label: 'a', severity: 'missing', quote: 'q', note: 'n' }],
+      },
+      identityT,
+    );
     expect(hardOnly).toEqual({ text: 'chain.chip.findingsHard', tone: 'err' });
 
-    const softOnly = artifactChipView({
-      kind: 'findings', summary: '', total: 1,
-      findings: [{ label: 'a', severity: 'soft', quote: 'q', note: 'n' }],
-    }, identityT);
+    const softOnly = artifactChipView(
+      {
+        kind: 'findings',
+        summary: '',
+        total: 1,
+        findings: [{ label: 'a', severity: 'soft', quote: 'q', note: 'n' }],
+      },
+      identityT,
+    );
     expect(softOnly).toEqual({ text: 'chain.chip.findingsSoft', tone: 'warn' });
 
-    const none = artifactChipView({ kind: 'findings', verdict: 'accept', summary: '', findings: [], total: 0 }, identityT);
+    const none = artifactChipView(
+      { kind: 'findings', verdict: 'accept', summary: '', findings: [], total: 0 },
+      identityT,
+    );
     expect(none).toEqual({ text: 'accept', tone: 'ok' });
-    const noneNoVerdict = artifactChipView({ kind: 'findings', summary: '', findings: [], total: 0 }, identityT);
+    const noneNoVerdict = artifactChipView(
+      { kind: 'findings', summary: '', findings: [], total: 0 },
+      identityT,
+    );
     expect(noneNoVerdict).toEqual({ text: 'chain.chip.pass', tone: 'ok' });
   });
 
@@ -269,10 +336,13 @@ describe('呈现投影 — chip / severity / phase / 模型', () => {
     expect(routeDecisionTone('accept_as_truth')).toBe('ok');
     expect(routeDecisionTone('escalate_user')).toBe('warn');
     expect(routeDecisionTone('auto_revise')).toBe('loop');
-    expect(artifactChipView({ kind: 'route-decision', decision: 'auto_revise', reason: 'r' }, identityT))
-      .toEqual({ text: 'auto_revise', tone: 'loop' });
+    expect(
+      artifactChipView({ kind: 'route-decision', decision: 'auto_revise', reason: 'r' }, identityT),
+    ).toEqual({ text: 'auto_revise', tone: 'loop' });
     expect(artifactChipView({ kind: 'brief-card', brief: {} }, identityT)).toBeNull();
-    expect(artifactChipView({ kind: 'items', label: 'l', items: [], total: 0 }, identityT)).toBeNull();
+    expect(
+      artifactChipView({ kind: 'items', label: 'l', items: [], total: 0 }, identityT),
+    ).toBeNull();
     expect(artifactChipView({ kind: 'line', line: 'x' }, identityT)).toBeNull();
     expect(artifactChipView(undefined, identityT)).toBeNull();
   });
@@ -316,31 +386,182 @@ describe('呈现投影 — chip / severity / phase / 模型', () => {
 describe('模型 chip 投影', () => {
   function runOf(over: Partial<ChainRunState> = {}): ChainRunState {
     return {
-      sessionId: 's', status: 'running', completedNodes: [], currentNodeId: null, errorNodeId: null,
-      streamNodeId: null, streamRole: null, streamPhase: null, streamText: '', streaming: false,
-      updatedAt: 1, ...over,
+      sessionId: 's',
+      status: 'running',
+      completedNodes: [],
+      currentNodeId: null,
+      errorNodeId: null,
+      streamNodeId: null,
+      streamRole: null,
+      streamPhase: null,
+      streamText: '',
+      streaming: false,
+      updatedAt: 1,
+      ...over,
     };
   }
 
-  const modelConfig = {
-    keys: [{
-      id: 'k1', name: '主键', protocol: 'openai', baseUrl: '', apiKeyRef: '',
-      models: [{ id: 'm1', alias: '日常模型' }, { id: 'm2' }],
-    }],
-    taskModels: { 'writer-draft': { keyId: 'k1', modelId: 'm1' } },
-  } as any;
+  it('does not infer a historical model from current roles or an unqualified legacy fallback', () => {
+    const sw = modelChipView(
+      runOf({
+        modelSwitch: {
+          from: { keyId: 'k1', modelId: 'm2' },
+          to: { keyId: 'k1', modelId: 'm1' },
+          reason: 'timeout',
+          nodeLabel: '写手',
+          at: 1,
+        },
+      }),
+    );
+    expect(sw).toEqual({ name: null, fallbackFrom: null, reason: null });
 
-  it('modelSwitch 优先（回退 to + from 标注）；主指派走 writer-draft 槽；ABSENT → null', () => {
-    const sw = modelChipView(runOf({
-      modelSwitch: { from: { keyId: 'k1', modelId: 'm2' }, to: { keyId: 'k1', modelId: 'm1' }, reason: 'timeout', nodeLabel: '写手', at: 1 },
-    }), modelConfig);
-    expect(sw).toEqual({ name: '日常模型', fallbackFrom: '主键 / m2', reason: 'timeout' });
+    const slot = modelChipView(runOf());
+    expect(slot).toEqual({ name: null, fallbackFrom: null, reason: null });
 
-    const slot = modelChipView(runOf(), modelConfig);
-    expect(slot).toEqual({ name: '日常模型', fallbackFrom: null, reason: null });
+    expect(modelChipView(runOf())).toEqual({ name: null, fallbackFrom: null, reason: null });
+    expect(modelChipView(undefined)).toBeNull();
+  });
 
-    expect(modelChipView(runOf(), { keys: [] } as any)).toBeNull(); // 槽未配置（ABSENT ≠ 0——不造数）
-    expect(modelChipView(undefined, modelConfig)).toEqual({ name: '日常模型', fallbackFrom: null, reason: null });
+  it('with live fallback context, resolves same-run selection, session active model, or configured writing/dialogue model', () => {
+    const modelConfig = {
+      keys: [
+        {
+          id: 'agy',
+          name: 'Antigravity CLI',
+          protocol: 'antigravity-cli',
+          models: [
+            { id: 'gemini-4-hydrogen-high', alias: 'Gemini 4 Hydrogen (High)', enabled: true },
+            { id: 'gemini-4-neon-high', alias: 'Gemini 4 Neon (High)', enabled: true },
+          ],
+        },
+      ],
+      taskModels: {
+        'writer-draft': { keyId: 'agy', modelId: 'gemini-4-neon-high' },
+        dialogue: { keyId: 'agy', modelId: 'gemini-4-hydrogen-high' },
+      },
+    } as any;
+
+    // 1. Run failed at brief-reviewer-node (no draft-writer-agent selection yet) with same-run selection carrying only keyId/modelId
+    expect(
+      modelChipView(
+        runOf({
+          runId: 'r-plan-fail',
+          status: 'error',
+          modelSelections: [
+            {
+              runId: 'r-plan-fail',
+              nodeId: 'brief-reviewer-node',
+              role: 'plan-review',
+              phase: 'planning',
+              modelRef: { keyId: 'agy', modelId: 'gemini-4-hydrogen-high' },
+              source: 'native-frozen-selection',
+            },
+          ],
+        }),
+        { modelConfig },
+      ),
+    ).toEqual({ name: 'Gemini 4 Hydrogen (High)', fallbackFrom: null, reason: null });
+
+    // 2. Run has no modelSelections at all → prefers sessionActiveModel when present
+    expect(
+      modelChipView(runOf({ status: 'error' }), {
+        sessionActiveModel: { keyId: 'agy', modelId: 'gemini-4-hydrogen-high' },
+        modelConfig,
+      }),
+    ).toEqual({ name: 'Gemini 4 Hydrogen (High)', fallbackFrom: null, reason: null });
+
+    // 3. No sessionActiveModel → falls back to taskModels['writer-draft']
+    expect(modelChipView(runOf({ status: 'error' }), { modelConfig })).toEqual({
+      name: 'Gemini 4 Neon (High)',
+      fallbackFrom: null,
+      reason: null,
+    });
+
+    // 4. No writer-draft slot → falls back to dialogue slot
+    expect(
+      modelChipView(runOf({ status: 'error' }), {
+        modelConfig: {
+          ...modelConfig,
+          taskModels: { dialogue: { keyId: 'agy', modelId: 'gemini-4-hydrogen-high' } },
+        },
+      }),
+    ).toEqual({ name: 'Gemini 4 Hydrogen (High)', fallbackFrom: null, reason: null });
+
+    // 5. No taskModels → falls back to first enabled text model in keys
+    expect(
+      modelChipView(runOf({ status: 'error' }), {
+        modelConfig: { ...modelConfig, taskModels: {} },
+      }),
+    ).toEqual({ name: 'Gemini 4 Hydrogen (High)', fallbackFrom: null, reason: null });
+
+    // 6. Empty config and no run metadata → keeps null (Model unknown)
+    expect(modelChipView(runOf({ status: 'error' }), { modelConfig: { keys: [] } as any })).toEqual(
+      {
+        name: null,
+        fallbackFrom: null,
+        reason: null,
+      },
+    );
+
+    // 7. Historical completed chain without modelSelections/modelSwitch MUST NOT relabel from current Settings or sessionActiveModel
+    expect(
+      modelChipView(runOf({ status: 'completed' }), {
+        sessionActiveModel: { keyId: 'agy', modelId: 'gemini-4-hydrogen-high' },
+        modelConfig,
+      }),
+    ).toEqual({
+      name: null,
+      fallbackFrom: null,
+      reason: null,
+    });
+
+    // 8. Historical completed chain with its own sameRunSelection or modelSwitch still displays its own route
+    expect(
+      modelChipView(
+        runOf({
+          runId: 'r-hist-done',
+          status: 'completed',
+          modelSelections: [
+            {
+              runId: 'r-hist-done',
+              nodeId: 'brief-reviewer-node',
+              role: 'plan-review',
+              phase: 'planning',
+              modelRef: { keyId: 'agy', modelId: 'gemini-4-hydrogen-high' },
+              source: 'native-frozen-selection',
+            },
+          ],
+        }),
+        { modelConfig },
+      ),
+    ).toEqual({ name: 'Gemini 4 Hydrogen (High)', fallbackFrom: null, reason: null });
+
+    // 9. Malformed persisted modelConfig / sessionActiveModel MUST NOT throw TypeError
+    expect(() =>
+      modelChipView(runOf({ status: 'error' }), {
+        sessionActiveModel: { keyId: null, modelId: 123 } as any,
+        modelConfig: {
+          taskModels: {
+            'writer-draft': { keyId: undefined, modelId: 'x' },
+            dialogue: { keyId: 42, modelId: null },
+          },
+          keys: [
+            null,
+            { id: 99, models: [{ id: 'bad-key', enabled: true }] },
+            { id: 'agy', models: [null, { id: null, enabled: true }, { id: 123, enabled: true }] },
+          ],
+        } as any,
+      }),
+    ).not.toThrow();
+    expect(
+      modelChipView(runOf({ status: 'error' }), {
+        sessionActiveModel: { keyId: null, modelId: 123 } as any,
+        modelConfig: {
+          taskModels: { 'writer-draft': { keyId: undefined, modelId: 'x' } },
+          keys: [{ id: 'agy', models: [{ id: null, enabled: true }] }],
+        } as any,
+      }),
+    ).toEqual({ name: null, fallbackFrom: null, reason: null });
   });
 });
 
@@ -368,13 +589,19 @@ describe('projectChapterCandidateEnvelopes — 项目过滤 + 观察链关联优
     patch: {
       runId,
       createdAt: '2026-09-18T00:00:00.000Z',
-      patches: [{
-        field: 'chapter_candidate',
-        action: 'set',
-        data: { chapterId, runId: 'run-9', candidate: { chapterId, title: 't', content: 'c', wordCount: 1 } },
-        fieldVersion: 1,
-        generatedBy: 'write_chapter',
-      }],
+      patches: [
+        {
+          field: 'chapter_candidate',
+          action: 'set',
+          data: {
+            chapterId,
+            runId: 'run-9',
+            candidate: { chapterId, title: 't', content: 'c', wordCount: 1 },
+          },
+          fieldVersion: 1,
+          generatedBy: 'write_chapter',
+        },
+      ],
     },
     selections: {},
   });
@@ -384,12 +611,20 @@ describe('projectChapterCandidateEnvelopes — 项目过滤 + 观察链关联优
       's-here': candidatePatch('ch-1', 's-here'),
       's-other': candidatePatch('ch-2', 's-other'),
       's-unknown': candidatePatch('ch-3', 's-unknown'),
-      's-noncandidate': { patch: { runId: 's-nc', createdAt: '', patches: [{ field: 'outline_v2', action: 'set', data: {}, fieldVersion: 1 }] }, selections: {} },
+      's-noncandidate': {
+        patch: {
+          runId: 's-nc',
+          createdAt: '',
+          patches: [{ field: 'outline_v2', action: 'set', data: {}, fieldVersion: 1 }],
+        },
+        selections: {},
+      },
       's-empty': undefined,
     } as any;
     const out = projectChapterCandidateEnvelopes({
       pendingPatchBySession,
-      sessionProjects: (sid) => (sid === 's-here' ? '/proj-1' : sid === 's-other' ? '/other' : undefined),
+      sessionProjects: (sid) =>
+        sid === 's-here' ? '/proj-1' : sid === 's-other' ? '/other' : undefined,
       projectPath: '/proj-1',
       observedSessionId: null,
     });
@@ -420,8 +655,16 @@ describe('projectChapterCandidateEnvelopes — 项目过滤 + 观察链关联优
       pendingPatchBySession: {
         's-bad': {
           patch: {
-            runId: 's-bad', createdAt: '',
-            patches: [{ field: 'chapter_candidate', action: 'set', data: { chapterId: 42 }, fieldVersion: 1 }],
+            runId: 's-bad',
+            createdAt: '',
+            patches: [
+              {
+                field: 'chapter_candidate',
+                action: 'set',
+                data: { chapterId: 42 },
+                fieldVersion: 1,
+              },
+            ],
           },
           selections: {},
         },
@@ -435,12 +678,14 @@ describe('projectChapterCandidateEnvelopes — 项目过滤 + 观察链关联优
   });
 
   it('无项目路径 / 全键排除 → 空数组', () => {
-    expect(projectChapterCandidateEnvelopes({
-      pendingPatchBySession: { 's-1': candidatePatch('ch-1', 's-1') } as any,
-      sessionProjects: () => '/proj-1',
-      projectPath: undefined,
-      observedSessionId: null,
-    })).toEqual([]);
+    expect(
+      projectChapterCandidateEnvelopes({
+        pendingPatchBySession: { 's-1': candidatePatch('ch-1', 's-1') } as any,
+        sessionProjects: () => '/proj-1',
+        projectPath: undefined,
+        observedSessionId: null,
+      }),
+    ).toEqual([]);
   });
 });
 

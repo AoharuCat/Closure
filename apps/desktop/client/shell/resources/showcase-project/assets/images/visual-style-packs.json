@@ -1,0 +1,67 @@
+[
+  {
+    "packId": "vpack-showcase-rice-shower-v1",
+    "formatVersion": 1,
+    "name": "圣翠特雨夜微光 · 轻小说奇幻视觉套件",
+    "description": "锁定《魔法少女米浴》日系微治愈学园奇幻统一画风：雾银雨夜冷光与琥珀风灯/洋甘菊暖光对照，清透赛璐珞水彩质感。",
+    "scope": "project",
+    "projectId": "00000",
+    "targetPrimaryEngine": "hybrid",
+    "genreTags": ["轻小说", "奇幻", "规则怪谈", "幕后马甲", "治愈", "群像"],
+    "novelAiConfig": {
+      "defaultModel": "nai-diffusion-4-5-full",
+      "artistString": "light novel illustration, cinematic lighting, delicate watercolor wash, crisp cel shading",
+      "artistWeights": [
+        {
+          "artistId": "light_novel_painterly_base",
+          "weight": 1,
+          "role": "primary"
+        },
+        {
+          "artistId": "rainy_glass_atmosphere",
+          "weight": 0.55,
+          "role": "companion"
+        }
+      ],
+      "eraAndMediumTags": [
+        "anime coloring",
+        "light novel cover style",
+        "clean lineart",
+        "soft atmospheric glow"
+      ],
+      "qualityPrefix": "masterpiece, best quality, very aesthetic, absurdres",
+      "negativeGuardUc": "lowres, bad anatomy, bad hands, text, watermark, overbaked saturation, muddy shadows, plastic skin",
+      "antiSplitMode": "anti_split",
+      "sampler": "k_euler_ancestral",
+      "steps": 28,
+      "cfgScale": 5.5,
+      "cfgRescale": 0.35,
+      "decrisper": false,
+      "vibeEncodings": []
+    },
+    "naturalLanguageStyleGuide": {
+      "medium": "日系轻小说彩插质感，清透赛璐珞线条叠加柔和水彩晕染",
+      "lighting": "冷雾银蓝雨夜环境光与琥珀提灯、温室暖黄高光形成双色温对照",
+      "palette": "深蓝蔷薇、雾银灰、雨夜靛青、淡紫缎带与暖杏琥珀光",
+      "brushworkAndTexture": "轻盈细线条、玻璃雨珠折射高光与克制留白的空气透视",
+      "cameraLanguage": "中近景叙事镜头配器物前景虚化（折耳缎带、旧怀表、玻璃雨痕）",
+      "avoidances": [
+        "过度饱和霓虹光污染",
+        "油腻塑料感高光",
+        "廉价网络表情包画风",
+        "画面内堆砌杂乱文字水印"
+      ]
+    },
+    "motifCardIds": ["motif-blue-rose-rain", "prop-folded-ribbon"],
+    "previewAssetIds": [
+      "visual-cover-work-showcase-rice-shower",
+      "visual-avatar-char-rice-shower",
+      "visual-avatar-char-mihono-bourbon",
+      "visual-avatar-char-hoshino-aoi",
+      "visual-avatar-char-stardust-remnant"
+    ],
+    "lockedForBook": true,
+    "createdAt": "2026-11-15T12:00:00.000Z",
+    "updatedAt": "2026-11-21T00:00:00.000Z"
+  }
+]

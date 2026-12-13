@@ -8,11 +8,11 @@
  *   派生初值 / model-fallback 翻转）。
  * - AgentMessageItem：generatedBy 徽标新旧消息两态（有字段渲染「实际模型」/ 无字段零渲染）。
  */
-import { cleanup, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useState } from 'react';
-import type { ApiKeyEntry, ModelConfig, SlotAssignment } from '@orison/shared-contracts';
+import type { ApiKeyEntry, ModelConfig, SlotAssignment } from '@closure/shared-contracts';
 import { AgentSettingsPage } from '../src/shared/components/settings/AgentSettingsPage';
 import { AgentMessages } from '../src/features/agent-panel/AgentMessages';
 import { AgentMessageItem } from '../src/features/agent-panel/AgentMessageItem';
@@ -66,18 +66,41 @@ describe('回退链 i18n 键位守卫（CR-1）', () => {
     'fallbackEntryModel',
   ] as const;
 
-  it.each(['zh-CN', 'en-US'])('%s：七键必须挂在 settings 根级可解析（误挂子块 → 渲染原始键串）', (locale) => {
-    for (const key of FALLBACK_CHAIN_KEYS) {
-      expect(translate(locale, `settings.${key}`), `${locale} settings.${key}`).not.toBe(`settings.${key}`);
-    }
-  });
+  it.each(['zh-CN', 'en-US'])(
+    '%s：七键必须挂在 settings 根级可解析（误挂子块 → 渲染原始键串）',
+    (locale) => {
+      for (const key of FALLBACK_CHAIN_KEYS) {
+        expect(translate(locale, `settings.${key}`), `${locale} settings.${key}`).not.toBe(
+          `settings.${key}`,
+        );
+      }
+    },
+  );
 });
+
+/**
+ * W9：每个环节是默认收起的 SettingsExpander（细审核档另收在「细分审核档」里）——展开全部后
+ * 回退链 / 思考控件才进入 DOM。
+ */
+function renderPage(ui: Parameters<typeof render>[0]) {
+  const result = render(ui);
+  for (let pass = 0; pass < 5; pass += 1) {
+    const closed = Array.from(
+      document.querySelectorAll<HTMLButtonElement>(
+        'button.closure-settings-expander__toggle[aria-expanded="false"]',
+      ),
+    );
+    if (closed.length === 0) break;
+    closed.forEach((button) => fireEvent.click(button));
+  }
+  return result;
+}
 
 // ═══ 1. 链编辑 round-trip（AgentSettingsPage → ModelAssignmentSections）═══
 
 describe('回退链编辑器（settings §8①）', () => {
   it('auto 档（无显式指派）不渲染链子区；显式指派档渲染（结构性无链保证）', () => {
-    render(
+    renderPage(
       <AgentSettingsPage
         t={tZh}
         modelConfig={buildConfig({
@@ -93,7 +116,7 @@ describe('回退链编辑器（settings §8①）', () => {
 
   it('添加回退模型：取首个未选模型追加（主指派已选不重复）', async () => {
     const setModelConfig = vi.fn().mockResolvedValue(undefined);
-    render(
+    renderPage(
       <AgentSettingsPage
         t={tZh}
         modelConfig={buildConfig({
@@ -114,7 +137,7 @@ describe('回退链编辑器（settings §8①）', () => {
   });
 
   it('已选禁用去重：主指派与前序条目在后续条目 select 中 disabled（本条目自身可回显）', () => {
-    render(
+    renderPage(
       <AgentSettingsPage
         t={tZh}
         modelConfig={buildConfig({
@@ -136,8 +159,7 @@ describe('回退链编辑器（settings §8①）', () => {
     const entrySelects = screen.getAllByLabelText('模型') as HTMLSelectElement[];
     expect(entrySelects).toHaveLength(2);
     const second = entrySelects[1]!;
-    const optionByValue = (value: string) =>
-      [...second.options].find((o) => o.value === value)!;
+    const optionByValue = (value: string) => [...second.options].find((o) => o.value === value)!;
     expect(optionByValue('key_001::gpt-4o').disabled).toBe(true);
     expect(optionByValue('key_001::glm-5.3').disabled).toBe(true);
     expect(optionByValue('key_001::qwen-max').disabled).toBe(false);
@@ -148,7 +170,7 @@ describe('回退链编辑器（settings §8①）', () => {
 
   it('删除末条 → 空链不落 fallbacks 键（写侧两态）', async () => {
     const setModelConfig = vi.fn().mockResolvedValue(undefined);
-    render(
+    renderPage(
       <AgentSettingsPage
         t={tZh}
         modelConfig={buildConfig({
@@ -172,7 +194,7 @@ describe('回退链编辑器（settings §8①）', () => {
 
   it('上移重排序（序即回退优先级）', async () => {
     const setModelConfig = vi.fn().mockResolvedValue(undefined);
-    render(
+    renderPage(
       <AgentSettingsPage
         t={tZh}
         modelConfig={buildConfig({
@@ -193,10 +215,9 @@ describe('回退链编辑器（settings §8①）', () => {
     // 条目 2 上移 → qwen-max 进链首。
     await userEvent.click(screen.getAllByRole('button', { name: '上移' })[1]!);
     const arg = setModelConfig.mock.calls[0][0] as ModelConfig;
-    expect((arg.taskModels?.['writer-draft'] as SlotAssignment).fallbacks?.map((e) => e.modelId)).toEqual([
-      'qwen-max',
-      'glm-5.3',
-    ]);
+    expect(
+      (arg.taskModels?.['writer-draft'] as SlotAssignment).fallbacks?.map((e) => e.modelId),
+    ).toEqual(['qwen-max', 'glm-5.3']);
   });
 
   // CR-23：旧版此测试自称验证「换模型 → thinking 重置」但 setModelConfig 是 mock，
@@ -214,7 +235,7 @@ describe('回退链编辑器（settings §8①）', () => {
       return <AgentSettingsPage t={tZh} modelConfig={config} setModelConfig={write} />;
     }
 
-    render(
+    renderPage(
       <FeedbackSettingsPage
         initial={buildConfig({
           taskModels: {
@@ -346,7 +367,9 @@ describe('AgentMessages 运行期模型可见性（§8②⑤）', () => {
     render(<AgentMessages messages={[]} loading error={null} />);
     // en-US 模板 "{from} failed ({reason}) → switched to {to}"；reason kind → 短标签。
     const strip = document.querySelector('.agent-fallback-notice');
-    expect(strip?.textContent).toContain('GPT 4o failed (quota or rate limit) → switched to Qwen Max');
+    expect(strip?.textContent).toContain(
+      'GPT 4o failed (quota or rate limit) → switched to Qwen Max',
+    );
     expect(strip?.textContent).toContain('draft-writer');
   });
 });

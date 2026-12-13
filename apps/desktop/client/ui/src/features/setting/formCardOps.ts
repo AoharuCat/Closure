@@ -7,7 +7,7 @@
  * 同形）。返回 `null` = 无变化（调用方跳过 onSave，防无谓落盘/undo 栈噪音）。
  */
 
-import type { AssetCard } from '@orison/shared-contracts';
+import type { AssetCard } from '@closure/shared-contracts';
 
 /** 点路径取值（'personality.coreTraits'）。中途 null/非对象 → undefined（不抛）。 */
 export function getPathValue(obj: unknown, path: string): unknown {
@@ -24,7 +24,7 @@ export function setPathValue(card: AssetCard, path: string, value: unknown): Ass
   return setAt(card, path.split('.'), value) as AssetCard;
 }
 
-function setAt(current: unknown, segments: readonly string[], value: unknown): unknown {
+function setAt(current: unknown, segments: readonly string[], value: unknown, depth = 0): unknown {
   const [head, ...rest] = segments;
   const base: Record<string, unknown> =
     current !== null && typeof current === 'object' && !Array.isArray(current)
@@ -34,9 +34,12 @@ function setAt(current: unknown, segments: readonly string[], value: unknown): u
     if (value === undefined) delete base[head];
     else base[head] = value;
   } else {
-    const child = setAt(base[head], rest, value);
+    const child = setAt(base[head], rest, value, depth + 1);
     if (child === undefined) delete base[head];
     else base[head] = child;
+  }
+  if (depth > 0 && value === undefined && Object.keys(base).length === 0) {
+    return undefined;
   }
   return base;
 }
@@ -79,8 +82,73 @@ export function removeChipValue(card: AssetCard, path: string, item: string): As
   return setPathValue(card, path, next);
 }
 
+/**
+ * S2 作者档案域（authorProfile.domain: 'initial' | 'planned' | 'unspecified'）离散落盘：
+ * - 未显式设 authorProfile 时视为 'unspecified'，再点 'unspecified' 返回 null（零噪音）；
+ * - 切换域时仅更新 authorProfile.domain，保留 authorProfile 下可能存在的其他未知属性与整卡
+ *   identity / legacyFields / locked / details。
+ */
+export function commitAuthorProfileDomain(
+  card: AssetCard,
+  domain: 'initial' | 'planned' | 'unspecified',
+): AssetCard | null {
+  const existing = getPathValue(card, 'authorProfile.domain');
+  const currentDomain =
+    existing === 'initial' || existing === 'planned' || existing === 'unspecified'
+      ? existing
+      : 'unspecified';
+  if (domain === currentDomain && existing !== undefined) return null;
+  if (domain === 'unspecified' && existing === undefined) return null;
+  return setPathValue(card, 'authorProfile.domain', domain);
+}
+
+export interface LegacyFieldEntry {
+  path: string;
+  value: unknown;
+}
+
+/**
+ * S2 迁移保留原始字段（legacyFields: { path, value }[]）只读提取：
+ * 元素级守卫——非对象或缺少非空字符串 path 的项过滤不炸渲染，原卡数组在保存时原样保留。
+ */
+export function asLegacyFields(raw: unknown): LegacyFieldEntry[] {
+  const list = Array.isArray(raw)
+    ? raw
+    : raw !== null &&
+        typeof raw === 'object' &&
+        Array.isArray((raw as Record<string, unknown>).legacyFields)
+      ? ((raw as Record<string, unknown>).legacyFields as unknown[])
+      : null;
+  if (!list) return [];
+  const out: LegacyFieldEntry[] = [];
+  for (const item of list) {
+    if (item === null || typeof item !== 'object' || Array.isArray(item)) continue;
+    const rec = item as Record<string, unknown>;
+    if (typeof rec.path !== 'string' || rec.path.trim().length === 0) continue;
+    out.push({ path: rec.path, value: rec.value });
+  }
+  return out;
+}
+
+/** 将 legacyFields.value 格式化为可读只读文本（对象/数组走 JSON，空串显 ""）。 */
+export function formatLegacyFieldValue(value: unknown): string {
+  if (value === undefined) return 'undefined';
+  if (value === null) return 'null';
+  if (typeof value === 'string') return value === '' ? '""' : value;
+  if (typeof value === 'number' || typeof value === 'boolean') return String(value);
+  try {
+    return JSON.stringify(value);
+  } catch {
+    return String(value);
+  }
+}
+
 /** number 落盘（调用方已钳制）；undefined → 删键；与现值同 → null。 */
-export function commitNumberField(card: AssetCard, path: string, value: number | undefined): AssetCard | null {
+export function commitNumberField(
+  card: AssetCard,
+  path: string,
+  value: number | undefined,
+): AssetCard | null {
   const existing = getPathValue(card, path);
   const existingNum = typeof existing === 'number' ? existing : undefined;
   if (value === existingNum) return null;
@@ -92,7 +160,11 @@ export function setCardDetails(
   card: AssetCard,
   details: Record<string, unknown> | undefined,
 ): AssetCard {
-  return setPathValue(card, 'details', details && Object.keys(details).length > 0 ? details : undefined);
+  return setPathValue(
+    card,
+    'details',
+    details && Object.keys(details).length > 0 ? details : undefined,
+  );
 }
 
 /** details 防御性读：非普通对象 → undefined。 */
@@ -186,7 +258,11 @@ export function createCardSkeleton(
 }
 
 /** 钳制 number（min/max 缺失侧不钳）。 */
-export function clampNumber(value: number, min: number | undefined, max: number | undefined): number {
+export function clampNumber(
+  value: number,
+  min: number | undefined,
+  max: number | undefined,
+): number {
   let out = value;
   if (min !== undefined && out < min) out = min;
   if (max !== undefined && out > max) out = max;

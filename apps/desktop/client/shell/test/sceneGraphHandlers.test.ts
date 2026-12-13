@@ -20,13 +20,49 @@ import { describe, expect, it, vi } from 'vitest';
 // control per-test via vi.mocked. Default loadProject = a valid project doc with NO scene_graph
 // field (absent -> fresh empty graph is the correct base). Default onFieldEdited = no-op spy
 // （7.4 autoApply 路径用，验证落盘调用；非 autoApply 路径不调 onFieldEdited 走 field_patch envelope）。
-vi.mock('@orison/desktop-local-bff', () => ({
+import { createHash } from 'node:crypto';
+vi.mock('../main/runtime/nativeChapterSourceReceipt', async (importOriginal) => {
+  const actual =
+    await importOriginal<typeof import('../main/runtime/nativeChapterSourceReceipt')>();
+  const bff = await import('../main/sync');
+  const { readMockChapterProjectSource } = await import('./nativeChapterRawSourceMock');
+  return {
+    ...actual,
+    readNativeChapterProjectDocument: (projectDir: string) =>
+      readMockChapterProjectSource(bff, projectDir),
+    readNativeChapterProjectDocumentWithSha: (projectDir: string) => {
+      const doc = readMockChapterProjectSource(bff, projectDir);
+      const text = JSON.stringify(doc);
+      const sha256 = createHash('sha256').update(text).digest('hex');
+      return {
+        doc,
+        sha256,
+        source: {
+          sha256,
+          fingerprint: {
+            dev: '0',
+            ino: '0',
+            size: String(Buffer.byteLength(text)),
+            mtimeNs: '0',
+            ctimeNs: '0',
+          },
+        },
+      };
+    },
+  };
+});
+
+vi.mock('../main/sync', () => ({
   loadProject: vi.fn(() => ({ meta: { name: 'P' }, storyboard: { shots: [] } })),
   onFieldEdited: vi.fn(() => ({ syncEvent: { id: 'evt' }, staleFields: [] })),
+  applyFieldPatchesWithSkipped: vi.fn(() => ({ applied: [], skipped: [] })),
 }));
 
-import { loadProject, onFieldEdited } from '@orison/desktop-local-bff';
-import { sceneGraphUpdateHandler, sceneGraphReadHandler } from '../main/ipc/toolHandlers/sceneGraphHandlers';
+import { loadProject, onFieldEdited } from '../main/sync';
+import {
+  sceneGraphUpdateHandler,
+  sceneGraphReadHandler,
+} from '../main/ipc/toolHandlers/sceneGraphHandlers';
 
 const ctx = (actions: unknown, extra: Record<string, unknown> = {}) => ({
   params: { actions, ...extra },
@@ -40,30 +76,36 @@ const ABSENT_DOC = { meta: { name: 'P' }, storyboard: { shots: [] } };
 describe('sceneGraphUpdateHandler trust-boundary (Story 1.3)', () => {
   it('拒绝会投影出非法 graph 的 partial edge（缺 type）-- 不产 field_patch', async () => {
     vi.mocked(loadProject).mockReturnValue(ABSENT_DOC as any);
-    const res = await sceneGraphUpdateHandler(ctx([
-      { op: 'add_edge', edge: { id: 'e1', from: 's1', to: 's2' } } // 缺 type
-    ]));
+    const res = await sceneGraphUpdateHandler(
+      ctx([
+        { op: 'add_edge', edge: { id: 'e1', from: 's1', to: 's2' } }, // 缺 type
+      ]),
+    );
     expect(res.metadata).toBeUndefined();
     expect(res.output).toContain('被拒');
   });
 
   it('拒绝缺 name 的 partial line -- 不产 field_patch', async () => {
     vi.mocked(loadProject).mockReturnValue(ABSENT_DOC as any);
-    const res = await sceneGraphUpdateHandler(ctx([
-      { op: 'add_line', line: { id: 'l1' } } // 缺 name
-    ]));
+    const res = await sceneGraphUpdateHandler(
+      ctx([
+        { op: 'add_line', line: { id: 'l1' } }, // 缺 name
+      ]),
+    );
     expect(res.metadata).toBeUndefined();
     expect(res.output).toContain('被拒');
   });
 
   it('合法全量 add -> 投影 schema-valid -> 产 field_patch metadata', async () => {
     vi.mocked(loadProject).mockReturnValue(ABSENT_DOC as any);
-    const res = await sceneGraphUpdateHandler(ctx([
-      { op: 'add_scene', scene: { id: 's1', lineTags: ['l1'] } },
-      { op: 'add_scene', scene: { id: 's2', lineTags: ['l1'] } },
-      { op: 'add_line', line: { id: 'l1', name: '主线', convergence_target: 's2' } },
-      { op: 'add_edge', edge: { id: 'e1', from: 's1', to: 's2', type: 'CAUSAL' } }
-    ]));
+    const res = await sceneGraphUpdateHandler(
+      ctx([
+        { op: 'add_scene', scene: { id: 's1', lineTags: ['l1'] } },
+        { op: 'add_scene', scene: { id: 's2', lineTags: ['l1'] } },
+        { op: 'add_line', line: { id: 'l1', name: '主线', convergence_target: 's2' } },
+        { op: 'add_edge', edge: { id: 'e1', from: 's1', to: 's2', type: 'CAUSAL' } },
+      ]),
+    );
     expect(res.metadata).toBeDefined();
     expect(res.metadata?.type).toBe('field_patch');
     expect(res.metadata?.field).toBe('scene_graph');
@@ -76,9 +118,7 @@ describe('sceneGraphUpdateHandler trust-boundary (Story 1.3)', () => {
 
   it('拒绝非法 op 名（schema 层拦截，非投影层）', async () => {
     vi.mocked(loadProject).mockReturnValue(ABSENT_DOC as any);
-    const res = await sceneGraphUpdateHandler(ctx([
-      { op: 'bogus_op', id: 'x' }
-    ]));
+    const res = await sceneGraphUpdateHandler(ctx([{ op: 'bogus_op', id: 'x' }]));
     expect(res.metadata).toBeUndefined();
     expect(res.output).toContain('被拒');
   });
@@ -87,10 +127,12 @@ describe('sceneGraphUpdateHandler trust-boundary (Story 1.3)', () => {
 describe('sceneGraphUpdateHandler corrupt vs absent (CR-008/CR-001)', () => {
   it('absent scene_graph（项目无 scene_graph 字段）-> 当空图投影，产 field_patch', async () => {
     vi.mocked(loadProject).mockReturnValue(ABSENT_DOC as any);
-    const res = await sceneGraphUpdateHandler(ctx([
-      { op: 'add_scene', scene: { id: 's1', lineTags: ['l1'] } },
-      { op: 'add_line', line: { id: 'l1', name: '主线', convergence_target: 's1' } },
-    ]));
+    const res = await sceneGraphUpdateHandler(
+      ctx([
+        { op: 'add_scene', scene: { id: 's1', lineTags: ['l1'] } },
+        { op: 'add_line', line: { id: 'l1', name: '主线', convergence_target: 's1' } },
+      ]),
+    );
     // absent = legit empty (new project); fresh graph is the correct base.
     expect(res.metadata).toBeDefined();
     expect(res.metadata?.type).toBe('field_patch');
@@ -103,9 +145,9 @@ describe('sceneGraphUpdateHandler corrupt vs absent (CR-008/CR-001)', () => {
       scene_graph: { nodes: [], edges: [{ id: 'e1', to: 's2', type: 'CAUSAL' }], lines: [] },
     } as any);
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
-    const res = await sceneGraphUpdateHandler(ctx([
-      { op: 'add_scene', scene: { id: 's1', lineTags: ['l1'] } },
-    ]));
+    const res = await sceneGraphUpdateHandler(
+      ctx([{ op: 'add_scene', scene: { id: 's1', lineTags: ['l1'] } }]),
+    );
     expect(res.metadata).toBeUndefined();
     expect(res.output).toContain('被拒');
     expect(res.output).toContain('校验失败');
@@ -116,9 +158,9 @@ describe('sceneGraphUpdateHandler corrupt vs absent (CR-008/CR-001)', () => {
 
   it('loadProject 返 null（整文档 corrupt/missing）-> 拒绝 update（跨字段污染防护）', async () => {
     vi.mocked(loadProject).mockReturnValue(null);
-    const res = await sceneGraphUpdateHandler(ctx([
-      { op: 'add_scene', scene: { id: 's1', lineTags: ['l1'] } },
-    ]));
+    const res = await sceneGraphUpdateHandler(
+      ctx([{ op: 'add_scene', scene: { id: 's1', lineTags: ['l1'] } }]),
+    );
     // Must NOT treat as absent-empty: projecting onto a fresh graph would
     // `action:'set'`-overwrite real unreadable data on the next save.
     expect(res.metadata).toBeUndefined();
@@ -128,7 +170,12 @@ describe('sceneGraphUpdateHandler corrupt vs absent (CR-008/CR-001)', () => {
 
   it('sceneGraphReadHandler: absent -> 提示空；corrupt -> 提示不可读', async () => {
     vi.mocked(loadProject).mockReturnValue(ABSENT_DOC as any);
-    const absentRes = await sceneGraphReadHandler({ projectDir: '/proj', params: {}, sessionId: 's1', abort: new AbortController().signal });
+    const absentRes = await sceneGraphReadHandler({
+      projectDir: '/proj',
+      params: {},
+      sessionId: 's1',
+      abort: new AbortController().signal,
+    });
     expect(absentRes.output).toContain('项目尚未建立场景结构');
 
     vi.mocked(loadProject).mockReturnValue({
@@ -136,7 +183,12 @@ describe('sceneGraphUpdateHandler corrupt vs absent (CR-008/CR-001)', () => {
       scene_graph: { nodes: 'not-an-array', edges: [], lines: [] },
     } as any);
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
-    const corruptRes = await sceneGraphReadHandler({ projectDir: '/proj', params: {}, sessionId: 's1', abort: new AbortController().signal });
+    const corruptRes = await sceneGraphReadHandler({
+      projectDir: '/proj',
+      params: {},
+      sessionId: 's1',
+      abort: new AbortController().signal,
+    });
     expect(corruptRes.output).toContain('无法读取');
     expect(warn).toHaveBeenCalled();
     warn.mockRestore();
@@ -149,9 +201,27 @@ describe('sceneGraphUpdateHandler fork_branch wiring (Story 1.7)', () => {
     ...ABSENT_DOC,
     scene_graph: {
       nodes: [
-        { id: 'p', lineTags: ['main'], storyTime: 0, presentationOrder: { chapter: 0, pos: 0 }, role: 'fork-point' },
-        { id: 'a', lineTags: ['main'], storyTime: 1, presentationOrder: { chapter: 0, pos: 1 }, role: 'normal' },
-        { id: 'b', lineTags: ['main'], storyTime: 2, presentationOrder: { chapter: 0, pos: 2 }, role: 'normal' },
+        {
+          id: 'p',
+          lineTags: ['main'],
+          storyTime: 0,
+          presentationOrder: { chapter: 0, pos: 0 },
+          role: 'fork-point',
+        },
+        {
+          id: 'a',
+          lineTags: ['main'],
+          storyTime: 1,
+          presentationOrder: { chapter: 0, pos: 1 },
+          role: 'normal',
+        },
+        {
+          id: 'b',
+          lineTags: ['main'],
+          storyTime: 2,
+          presentationOrder: { chapter: 0, pos: 2 },
+          role: 'normal',
+        },
       ],
       edges: [
         { id: 'e1', from: 'p', to: 'a', type: 'CAUSAL' },
@@ -163,9 +233,16 @@ describe('sceneGraphUpdateHandler fork_branch wiring (Story 1.7)', () => {
 
   it('fork_branch 经 expander→projector 展开成 if-branch 拷贝（origin_ref + lineTag），canon 原节点不动', async () => {
     vi.mocked(loadProject).mockReturnValue(CANON as any);
-    const res = await sceneGraphUpdateHandler(ctx([
-      { op: 'fork_branch', fork_from_scene_id: 'p', branch_line_id: 'if1', branch_line_name: 'IF 分支' },
-    ]));
+    const res = await sceneGraphUpdateHandler(
+      ctx([
+        {
+          op: 'fork_branch',
+          fork_from_scene_id: 'p',
+          branch_line_id: 'if1',
+          branch_line_name: 'IF 分支',
+        },
+      ]),
+    );
     expect(res.metadata).toBeDefined();
     expect(res.metadata?.type).toBe('field_patch');
     const data = res.metadata?.data as any;
@@ -187,10 +264,17 @@ describe('sceneGraphUpdateHandler fork_branch wiring (Story 1.7)', () => {
 
   it('混合 fork_branch + 既有 op：fork 展开 + add 同批投影', async () => {
     vi.mocked(loadProject).mockReturnValue(CANON as any);
-    const res = await sceneGraphUpdateHandler(ctx([
-      { op: 'fork_branch', fork_from_scene_id: 'p', branch_line_id: 'if1', branch_line_name: 'IF' },
-      { op: 'add_scene', scene: { id: 'extra', lineTags: ['if1'] } },
-    ]));
+    const res = await sceneGraphUpdateHandler(
+      ctx([
+        {
+          op: 'fork_branch',
+          fork_from_scene_id: 'p',
+          branch_line_id: 'if1',
+          branch_line_name: 'IF',
+        },
+        { op: 'add_scene', scene: { id: 'extra', lineTags: ['if1'] } },
+      ]),
+    );
     const data = res.metadata?.data as any;
     expect(data.nodes.find((n: any) => n.id === 'extra')).toBeDefined();
     expect(data.nodes.find((n: any) => n.origin_ref === 'a')).toBeDefined();
@@ -203,20 +287,35 @@ describe('sceneGraphUpdateHandler presentationSpans transparency (Story 1.8)', (
     ...ABSENT_DOC,
     scene_graph: {
       nodes: [
-        { id: 's1', lineTags: ['l1'], storyTime: 0, presentationOrder: { chapter: 0, pos: 0 }, role: 'normal' }
+        {
+          id: 's1',
+          lineTags: ['l1'],
+          storyTime: 0,
+          presentationOrder: { chapter: 0, pos: 0 },
+          role: 'normal',
+        },
       ],
       edges: [],
-      lines: [{ id: 'l1', name: '主线', topology_role: 'converging' }]
+      lines: [{ id: 'l1', name: '主线', topology_role: 'converging' }],
     },
   };
 
   it('update_scene 携带 presentationSpans → 投影 schema-valid + metadata.data 含 spans（透传，§R4）', async () => {
     vi.mocked(loadProject).mockReturnValue(DOC_WITH_SCENE as any);
-    const res = await sceneGraphUpdateHandler(ctx([
-      { op: 'update_scene', scene: { id: 's1', presentationSpans: [
-        { episodeId: 'ep_1', pos: 0 }, { episodeId: 'ep_2', pos: 1 }
-      ] } }
-    ]));
+    const res = await sceneGraphUpdateHandler(
+      ctx([
+        {
+          op: 'update_scene',
+          scene: {
+            id: 's1',
+            presentationSpans: [
+              { episodeId: 'ep_1', pos: 0 },
+              { episodeId: 'ep_2', pos: 1 },
+            ],
+          },
+        },
+      ]),
+    );
     // metadata 存在 = handler 内 sceneGraphSchema.safeParse(projected) 通过（投影 schema-valid）
     expect(res.metadata).toBeDefined();
     expect(res.metadata?.type).toBe('field_patch');
@@ -224,18 +323,28 @@ describe('sceneGraphUpdateHandler presentationSpans transparency (Story 1.8)', (
     const node = data.nodes.find((n: any) => n.id === 's1');
     expect(node.presentationSpans).toEqual([
       { episodeId: 'ep_1', pos: 0 },
-      { episodeId: 'ep_2', pos: 1 }
+      { episodeId: 'ep_2', pos: 1 },
     ]);
   });
 
   it('add_scene 携带 presentationSpans → 透传到投影 graph', async () => {
     vi.mocked(loadProject).mockReturnValue(ABSENT_DOC as any);
-    const res = await sceneGraphUpdateHandler(ctx([
-      { op: 'add_scene', scene: { id: 's_court', lineTags: ['l1'], presentationSpans: [
-        { episodeId: 'ep_1', pos: 0 }, { episodeId: 'ep_2', pos: 0 }
-      ] } },
-      { op: 'add_line', line: { id: 'l1', name: '主线' } }
-    ]));
+    const res = await sceneGraphUpdateHandler(
+      ctx([
+        {
+          op: 'add_scene',
+          scene: {
+            id: 's_court',
+            lineTags: ['l1'],
+            presentationSpans: [
+              { episodeId: 'ep_1', pos: 0 },
+              { episodeId: 'ep_2', pos: 0 },
+            ],
+          },
+        },
+        { op: 'add_line', line: { id: 'l1', name: '主线' } },
+      ]),
+    );
     expect(res.metadata).toBeDefined();
     const data = res.metadata?.data as any;
     const node = data.nodes.find((n: any) => n.id === 's_court');
@@ -261,10 +370,13 @@ describe('sceneGraphUpdateHandler autoApply (Story 7.4 — Director atomic-edit 
 
   it('autoApply=true → 调 onFieldEdited（source=agent，projected graph）→ 返 applied metadata（非 field_patch）+ data 供刷新', async () => {
     const res = await sceneGraphUpdateHandler(
-      ctx([
-        { op: 'add_scene', scene: { id: 's1', lineTags: ['l1'] } },
-        { op: 'add_line', line: { id: 'l1', name: '主线' } },
-      ], { autoApply: true }),
+      ctx(
+        [
+          { op: 'add_scene', scene: { id: 's1', lineTags: ['l1'] } },
+          { op: 'add_line', line: { id: 'l1', name: '主线' } },
+        ],
+        { autoApply: true },
+      ),
     );
 
     // onFieldEdited 被调一次，第一参 projectDir，第二参 'scene_graph'，第三参 projected full graph，
@@ -307,10 +419,13 @@ describe('sceneGraphUpdateHandler autoApply (Story 7.4 — Director atomic-edit 
 
   it('autoApply 显式 false → 同缺省（field_patch envelope，零回归）', async () => {
     const res = await sceneGraphUpdateHandler(
-      ctx([
-        { op: 'add_scene', scene: { id: 's1', lineTags: ['l1'] } },
-        { op: 'add_line', line: { id: 'l1', name: '主线' } },
-      ], { autoApply: false }),
+      ctx(
+        [
+          { op: 'add_scene', scene: { id: 's1', lineTags: ['l1'] } },
+          { op: 'add_line', line: { id: 'l1', name: '主线' } },
+        ],
+        { autoApply: false },
+      ),
     );
     expect(onFieldEdited).not.toHaveBeenCalled();
     expect(res.metadata?.type).toBe('field_patch');
@@ -358,10 +473,13 @@ describe('sceneGraphUpdateHandler autoApply (Story 7.4 — Director atomic-edit 
     });
 
     const res = await sceneGraphUpdateHandler(
-      ctx([
-        { op: 'add_scene', scene: { id: 's1', lineTags: ['l1'] } },
-        { op: 'add_line', line: { id: 'l1', name: '主线' } },
-      ], { autoApply: true }),
+      ctx(
+        [
+          { op: 'add_scene', scene: { id: 's1', lineTags: ['l1'] } },
+          { op: 'add_line', line: { id: 'l1', name: '主线' } },
+        ],
+        { autoApply: true },
+      ),
     );
 
     expect(onFieldEdited).toHaveBeenCalledTimes(1); // 被调（但抛错）

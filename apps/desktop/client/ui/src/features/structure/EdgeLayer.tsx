@@ -1,9 +1,11 @@
 import { Fragment } from 'react';
-import type { SceneGraphIssue } from '@orison/shared-contracts';
+import type { SceneGraphIssue } from '@closure/shared-contracts';
+import { FluentIcon } from '../../shared/components/fluent';
 import type { PixelPoint } from './timelineGeometry';
 import { summarizeIssues } from './ValidationOverlay';
 import { resolveAssocPaint } from './AssocLayer';
 import { LINE_PALETTE_SIZE } from './linePalette';
+import type { ResolvedSupplyEdge } from './fiveFamilyModel';
 
 /**
  * Story 1.5 Phase D (design §1.1 / D3 / §2.1): SVG overlay drawing the
@@ -65,6 +67,12 @@ type EdgeLayerProps = {
    * show on the SVG; the underlying issue still fires (just not visually anchored).
    */
   edgeIssues?: Map<string, SceneGraphIssue[]>;
+  /**
+   * Wave 8A V3: prerequisite supply directed edges (`supplies_prerequisite_for`).
+   * Rendered in `--plot-reservoir-supply-edge` amber-gold dash-dot Bézier + `🔑` midpoint
+   * ONLY when gated visible by `bandToggles.supplyEdges` or hover/selection.
+   */
+  supplyEdges?: ResolvedSupplyEdge[];
 };
 
 /**
@@ -115,10 +123,75 @@ export function buildEdgeArrowhead(to: PixelPoint): string {
  */
 function resolveToHue(edge: ResolvedEdge): number {
   const t = edge.toHueIndex;
-  return t !== undefined && Number.isInteger(t) && t >= 0 && t < LINE_PALETTE_SIZE ? t : edge.hueIndex;
+  return t !== undefined && Number.isInteger(t) && t >= 0 && t < LINE_PALETTE_SIZE
+    ? t
+    : edge.hueIndex;
 }
 
-export function EdgeLayer({ edges, width, height, edgeIssues }: EdgeLayerProps) {
+/**
+ * Directional supply-edge Bézier path (`supplies_prerequisite_for`).
+ * Handles forward (`dx >= 8`), backward (`dx <= -8`, without boomerang overshoots),
+ * and near-vertical same-chapter cross-lane edges (`|dx| < 8`).
+ */
+export function buildSupplyEdgePath(from: PixelPoint, to: PixelPoint): string {
+  const dx = to.x - from.x;
+  const dy = to.y - from.y;
+  if (Math.abs(dx) < 1 && Math.abs(dy) < 1) {
+    const r = 8;
+    return `M ${from.x - r} ${from.y} A ${r} ${r} 0 1 1 ${from.x + r} ${from.y}`;
+  }
+  if (Math.abs(dx) < 8) {
+    const bow = Math.min(34, Math.max(22, Math.abs(dy) * 0.25));
+    const midX = (from.x + to.x) / 2 + bow;
+    return `M ${from.x} ${from.y} C ${midX} ${from.y}, ${midX} ${to.y}, ${to.x} ${to.y}`;
+  }
+  const dir = dx >= 0 ? 1 : -1;
+  const ctrlOffset = Math.max(Math.abs(dx) * 0.42, 24);
+  const c1x = from.x + dir * ctrlOffset;
+  const c2x = to.x - dir * ctrlOffset;
+  return `M ${from.x} ${from.y} C ${c1x} ${from.y}, ${c2x} ${to.y}, ${to.x} ${to.y}`;
+}
+
+export function buildSupplyArrowhead(from: PixelPoint, to: PixelPoint): string {
+  const dx = to.x - from.x;
+  const dy = to.y - from.y;
+  const len = 8;
+  const half = 3.5;
+  if (Math.abs(dx) < 8) {
+    // Vertical arrival: curve arrives from the right (+bow), so point slightly left-into target
+    return `M ${to.x + len} ${to.y - half} L ${to.x} ${to.y} L ${to.x + len} ${to.y + half} Z`;
+  }
+  if (dx < 0) {
+    // Right-to-left arrival: arrowhead points -x
+    return `M ${to.x + len} ${to.y - half} L ${to.x} ${to.y} L ${to.x + len} ${to.y + half} Z`;
+  }
+  // Standard left-to-right arrival: arrowhead points +x
+  return `M ${to.x - len} ${to.y - half} L ${to.x} ${to.y} L ${to.x - len} ${to.y + half} Z`;
+}
+
+function supplyEdgeMidpoint(from: PixelPoint, to: PixelPoint): PixelPoint {
+  const dx = to.x - from.x;
+  const dy = to.y - from.y;
+  if (Math.abs(dx) < 8) {
+    const bow = Math.min(34, Math.max(22, Math.abs(dy) * 0.25));
+    // Cubic Bézier with P0.x≈P3.x and P1.x=P2.x=midX+bow evaluates at t=0.5 to base + 0.75*bow
+    return {
+      x: (from.x + to.x) / 2 + bow * 0.75,
+      y: (from.y + to.y) / 2,
+    };
+  }
+  return { x: (from.x + to.x) / 2, y: (from.y + to.y) / 2 };
+}
+
+function isValidPoint(pt: PixelPoint): boolean {
+  return Number.isFinite(pt.x) && Number.isFinite(pt.y) && pt.x >= 0 && pt.y >= 0;
+}
+
+export function EdgeLayer({ edges, width, height, edgeIssues, supplyEdges }: EdgeLayerProps) {
+  const validEdges = edges.filter((e) => isValidPoint(e.from) && isValidPoint(e.to));
+  const validSupplyEdges = (supplyEdges ?? []).filter(
+    (se) => isValidPoint(se.from) && isValidPoint(se.to),
+  );
   return (
     <svg
       className="narrative-edge-layer"
@@ -132,8 +205,14 @@ export function EdgeLayer({ edges, width, height, edgeIssues }: EdgeLayerProps) 
           id = owner 域 'edge' + 单射转义 + 渲染序（AssocLayer.assocGradientId 三层
           防撞——nodeId="edge-*" 与本层种子不再跨层撞名）。 */}
       <defs>
-        {edges.flatMap((edge, i) => {
-          const paint = resolveAssocPaint(edge.hueIndex, resolveToHue(edge), 'edge', edge.edgeId, i);
+        {validEdges.flatMap((edge, i) => {
+          const paint = resolveAssocPaint(
+            edge.hueIndex,
+            resolveToHue(edge),
+            'edge',
+            edge.edgeId,
+            i,
+          );
           if (paint.mode !== 'gradient') return [];
           return [
             <linearGradient
@@ -151,13 +230,15 @@ export function EdgeLayer({ edges, width, height, edgeIssues }: EdgeLayerProps) 
           ];
         })}
       </defs>
-      {edges.map((edge, i) => {
+      {validEdges.map((edge, i) => {
         const paint = resolveAssocPaint(edge.hueIndex, resolveToHue(edge), 'edge', edge.edgeId, i);
         return (
           <Fragment key={edge.edgeId}>
             <path
               className={`narrative-edge narrative-edge--${edge.type.toLowerCase()} lane-hue--c${edge.hueIndex}`}
-              style={paint.mode === 'gradient' ? { stroke: `url(#${paint.gradientId})` } : undefined}
+              style={
+                paint.mode === 'gradient' ? { stroke: `url(#${paint.gradientId})` } : undefined
+              }
               d={buildEdgePath(edge.from, edge.to)}
               data-edge-id={edge.edgeId}
               data-edge-type={edge.type}
@@ -175,7 +256,9 @@ export function EdgeLayer({ edges, width, height, edgeIssues }: EdgeLayerProps) 
             {edge.type === 'CAUSAL' && !isSelfLoop(edge.from, edge.to) && (
               <path
                 className={`narrative-edge-arrowhead lane-hue--c${edge.hueIndex}`}
-                style={paint.mode === 'gradient' ? { fill: `url(#${paint.gradientId})` } : undefined}
+                style={
+                  paint.mode === 'gradient' ? { fill: `url(#${paint.gradientId})` } : undefined
+                }
                 d={buildEdgeArrowhead(edge.to)}
                 data-arrow-edge-id={edge.edgeId}
               />
@@ -183,7 +266,7 @@ export function EdgeLayer({ edges, width, height, edgeIssues }: EdgeLayerProps) 
           </Fragment>
         );
       })}
-      {edges.map((edge) => {
+      {validEdges.map((edge) => {
         const issues = edgeIssues?.get(edge.edgeId);
         if (!issues || issues.length === 0) return null;
         return (
@@ -193,6 +276,39 @@ export function EdgeLayer({ edges, width, height, edgeIssues }: EdgeLayerProps) 
             issues={issues}
             edgeId={edge.edgeId}
           />
+        );
+      })}
+      {validSupplyEdges.map((se) => {
+        const mid = supplyEdgeMidpoint(se.from, se.to);
+        return (
+          <g
+            key={`supply-${se.id}`}
+            className="narrative-supply-edge-group"
+            data-supply-edge-id={se.id}
+            data-supply-source={se.sourceLineId}
+            data-supply-target={se.targetId}
+          >
+            <title>{`${se.sourceLineName} → ${se.targetLabel}`}</title>
+            <path
+              className="narrative-supply-edge"
+              d={buildSupplyEdgePath(se.from, se.to)}
+              fill="none"
+            />
+            {!isSelfLoop(se.from, se.to) && (
+              <path
+                className="narrative-supply-edge-arrowhead"
+                d={buildSupplyArrowhead(se.from, se.to)}
+              />
+            )}
+            <circle className="narrative-supply-edge-midpoint-bg" cx={mid.x} cy={mid.y} r={10} />
+            <g
+              className="narrative-supply-edge-midpoint-glyph"
+              transform={`translate(${mid.x - 6}, ${mid.y - 6})`}
+              data-supply-midpoint="key"
+            >
+              <FluentIcon name="key" width={12} height={12} />
+            </g>
+          </g>
         );
       })}
     </svg>
@@ -237,7 +353,9 @@ function EdgeBadge({ point, issues, edgeId }: EdgeBadgeProps) {
     >
       {title && <title>{title}</title>}
       <circle cx={point.x} cy={point.y} r={9} />
-      <text x={point.x} y={point.y}>{count}</text>
+      <text x={point.x} y={point.y}>
+        {count}
+      </text>
     </g>
   );
 }

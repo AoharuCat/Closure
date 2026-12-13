@@ -104,7 +104,9 @@ describe('readGrowthCurves：三形态归一（单源，行为等价上提）', 
   it('单源双消费等价：computeCompletenessCandidates 单条形态 raw → arc 候选仍产出（4.4 零回归）', () => {
     // readGrowthCurve 上提为 readGrowthCurves 后，4.4 消费路径行为等价（逻辑等价搬家证明）。
     const report = computeCompletenessCandidates({
-      growthCurveRaw: curve('c1', { turning_points: [{ turning_point: '觉醒', linked_episode_ids: ['ep1'] }] }),
+      growthCurveRaw: curve('c1', {
+        turning_points: [{ turning_point: '觉醒', linked_episode_ids: ['ep1'] }],
+      }),
       writtenEpisodeIds: ['ep1'],
     });
     expect(report.arc).toHaveLength(1);
@@ -219,16 +221,18 @@ describe('findArcCoverageGaps：悬空 progression（dangling 同构真缺口）
 
 describe('findArcCoverageGaps：坏数据 graceful（不抛，坏元素跳过）', () => {
   it('episodeOutlines 元素非对象 / id 坏 / character_progressions 非数组 → 跳过不抛', () => {
-    const report = findArcCoverageGaps(
-      undefined,
-      [
-        null,
-        'not-an-episode',
-        { id: 42, index: 0, title: 't', character_progressions: [{ characterId: 'c1', from: 'a', to: 'b' }] },
-        { id: 'ep-prog-not-array', index: 0, title: 't', character_progressions: 'not-an-array' },
-        episodeOutlineSchema.parse({ id: 'ep-no-prog', index: 0, title: 't' }),
-      ] as unknown as ReturnType<typeof episode>[],
-    );
+    const report = findArcCoverageGaps(undefined, [
+      null,
+      'not-an-episode',
+      {
+        id: 42,
+        index: 0,
+        title: 't',
+        character_progressions: [{ characterId: 'c1', from: 'a', to: 'b' }],
+      },
+      { id: 'ep-prog-not-array', index: 0, title: 't', character_progressions: 'not-an-array' },
+      episodeOutlineSchema.parse({ id: 'ep-no-prog', index: 0, title: 't' }),
+    ] as unknown as ReturnType<typeof episode>[]);
     // id 坏（number）的 episode 被跳过 → c1 引用不入缺口；character_progressions 非数组 → 跳过。
     expect(report.progressionsWithoutCurve).toEqual([]);
   });
@@ -262,15 +266,19 @@ describe('arc-coverage schema 契约（输出可被 schema parse）', () => {
 
   it('arcProgressionGapSchema 拒绝空 episodeIds 与空 characterId（契约下界）', () => {
     expect(
-      arcProgressionGapSchema.safeParse({ characterId: '', episodeIds: ['ep1'], message: 'x' }).success,
+      arcProgressionGapSchema.safeParse({ characterId: '', episodeIds: ['ep1'], message: 'x' })
+        .success,
     ).toBe(false);
     expect(
-      arcProgressionGapSchema.safeParse({ characterId: 'c1', episodeIds: [], message: 'x' }).success,
+      arcProgressionGapSchema.safeParse({ characterId: 'c1', episodeIds: [], message: 'x' })
+        .success,
     ).toBe(false);
   });
 
   it('message 超 5 集折叠「等 N 集」，episodeIds 数据保全（mirror setting-coverage）', () => {
-    const episodes = ['ep1', 'ep2', 'ep3', 'ep4', 'ep5', 'ep6', 'ep7'].map((id) => episode(id, ['c2']));
+    const episodes = ['ep1', 'ep2', 'ep3', 'ep4', 'ep5', 'ep6', 'ep7'].map((id) =>
+      episode(id, ['c2']),
+    );
     const report = findArcCoverageGaps(undefined, episodes);
     expect(report.progressionsWithoutCurve[0].episodeIds).toHaveLength(7);
     expect(report.progressionsWithoutCurve[0].message).toContain('等 7 集');

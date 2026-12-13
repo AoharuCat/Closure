@@ -19,8 +19,18 @@ describe('skill workflow executor', () => {
         steps: [
           { id: 'intro', type: 'prompt', content: 'Collect story context.' },
           { id: 'pause', type: 'checkpoint', label: 'context-collected' },
-          { id: 'confirm', type: 'confirm', toolName: 'write_file', input: { filePath: 'story.md' } },
-          { id: 'nested', type: 'skill', skill: 'scene-expander', input: 'Expand the first scene.' },
+          {
+            id: 'confirm',
+            type: 'confirm',
+            toolName: 'write_file',
+            input: { filePath: 'story.md' },
+          },
+          {
+            id: 'nested',
+            type: 'skill',
+            skill: 'scene-expander',
+            input: 'Expand the first scene.',
+          },
         ],
       },
     });
@@ -103,7 +113,12 @@ describe('skill workflow executor', () => {
         nodes: [
           { id: 'instruction', type: 'instruction', content: 'Ask for story setup first.' },
           { id: 'clarify', type: 'ask_user', question: '你想写什么类型？' },
-          { id: 'chapter-write', type: 'spawn_agent', agentType: 'build', prompt: 'Write chapter 1.' },
+          {
+            id: 'chapter-write',
+            type: 'spawn_agent',
+            agentType: 'build',
+            prompt: 'Write chapter 1.',
+          },
           { id: 'finish', type: 'finish' },
         ],
         edges: [],

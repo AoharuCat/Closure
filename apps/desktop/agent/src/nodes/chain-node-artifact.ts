@@ -1,7 +1,7 @@
 import type { ChainNodeArtifactFindingRow, ChainNodeArtifactSummary } from '../types';
 import type { ChainNodeDef, NodeResult, NodeRunInput, RunSnapshot } from '../contracts/run';
 import { recountDraftWordCount } from './chapter-nodes';
-import { FEEDBACK_LEDGER_ARTIFACT_KEYS } from '@orison/shared-contracts';
+import { FEEDBACK_LEDGER_ARTIFACT_KEYS } from '@closure/shared-contracts';
 import { logger } from '../logger';
 
 // ── 09-13 子2 W3（design §2）：节点产出快照（chain-node-artifact）投影装配 ──
@@ -73,7 +73,10 @@ function truncate(text: string, cap: number = CHAIN_ARTIFACT_TEXT_CAP): string {
   return text.length > cap ? `${text.slice(0, cap)}…` : text;
 }
 
-function rowsCapped(rows: ChainNodeArtifactFindingRow[]): { findings: ChainNodeArtifactFindingRow[]; total: number } {
+function rowsCapped(rows: ChainNodeArtifactFindingRow[]): {
+  findings: ChainNodeArtifactFindingRow[];
+  total: number;
+} {
   return { findings: rows.slice(0, CHAIN_ARTIFACT_ITEMS_CAP), total: rows.length };
 }
 
@@ -82,7 +85,9 @@ const MISSING_SUMMARY: ChainNodeArtifactSummary = { kind: 'line', line: '（快�
 
 /** error artifact 判定（mirror chainRunner isErrorArtifact——M4 前置守卫同判据）。 */
 function isErrorArtifactShape(artifact: unknown): boolean {
-  return Boolean(artifact && typeof artifact === 'object' && (artifact as { error?: unknown }).error === true);
+  return Boolean(
+    artifact && typeof artifact === 'object' && (artifact as { error?: unknown }).error === true,
+  );
 }
 
 /**
@@ -102,13 +107,9 @@ export function blockedChainNodeArtifactLine(message: string): ChainNodeArtifact
   return { kind: 'line', line: `节点受阻：${truncate(message)}` };
 }
 
-// ── 逐节点投影（design §2 发射形态表 18 行 → 23 节点全覆盖）──
-
 const briefCompilerProjector: NodeArtifactProjector = (_run, result) => {
   const brief = recordOf(result.artifact);
   if (!brief) return MISSING_SUMMARY;
-  // CR 批 CR-1：brief-card 尺寸守卫——唯一整对象下发的 kind 此前豁免量控；超限降级 line
-  //（N 字符注明），时间线保「任务卡过大」痕迹而非载荷无界。
   const size = JSON.stringify(brief).length;
   if (size > CHAIN_ARTIFACT_BRIEF_CARD_CHAR_CAP) {
     return { kind: 'line', line: `任务卡过大（${size} 字符）已省略展示` };
@@ -143,15 +144,16 @@ const revisionOptimizerProjector: NodeArtifactProjector = (_run, result) => {
   const rec = recordOf(result.artifact);
   if (!rec) return MISSING_SUMMARY;
   if (rec.optimizer_failed === true) {
-    return { kind: 'line', line: `意图编译失败：${truncate(strOf(rec.message) || 'unknown error')}` };
+    return {
+      kind: 'line',
+      line: `意图编译失败：${truncate(strOf(rec.message) || 'unknown error')}`,
+    };
   }
   if (rec.optimizerNoOp === true) {
     return { kind: 'line', line: `直通（${truncate(strOf(rec.reason) || 'no-op')}）` };
   }
   const changeSummary = strOf(recordOf(rec.change)?.summary);
   if (!changeSummary) return MISSING_SUMMARY;
-  // CR-4 后形态：scope.anchor 由机械定位构造——anchored（选区改稿）/ anchorless（引文不可定位
-  // 降级整章，guard skip 语义）两档附注。
   const anchored = recordOf(recordOf(rec.scope)?.anchor) !== undefined;
   return {
     kind: 'line',
@@ -162,8 +164,6 @@ const revisionOptimizerProjector: NodeArtifactProjector = (_run, result) => {
 };
 
 const draftWriterProjector: NodeArtifactProjector = (_run, result) => {
-  // 挂起形态（Story 8.4 Step 4）：stateKey='research_brief'（pause 型——出发核查矛盾/耗尽，
-  // draft.initial 未产）。两阶段完成/降级直写均返 draft.initial。
   if (result.stateKey === 'research_brief') {
     const suspended = recordOf(recordOf(result.artifact)?.suspended);
     if (!suspended) return MISSING_SUMMARY;
@@ -176,14 +176,16 @@ const draftWriterProjector: NodeArtifactProjector = (_run, result) => {
   if (!draft) return MISSING_SUMMARY;
   const passage = strOf(draft.passageText);
   if (passage.trim().length > 0) {
-    return { kind: 'line', line: `段落级修订产出：${recountDraftWordCount(passage)} 字（待保义护栏 splice）` };
+    return {
+      kind: 'line',
+      line: `段落级修订产出：${recountDraftWordCount(passage)} 字（待保义护栏 splice）`,
+    };
   }
   const words =
     typeof draft.wordCount === 'number' && draft.wordCount > 0
       ? draft.wordCount
       : recountDraftWordCount(strOf(draft.text));
   const title = strOf(draft.title);
-  // CR 批 CR-1：title 插值截断（LLM 产物无界——超长章名不进事件载荷）。
   return { kind: 'line', line: `整章交付${title ? `《${truncate(title)}》` : ''}：${words} 字` };
 };
 
@@ -214,7 +216,9 @@ const lintProjector: NodeArtifactProjector = (_run, result) => {
   }
   const total = numCount(summaryRec.total);
   if (total === 0) return { kind: 'line', line: '去味扫描：0 命中' };
-  const top = (Array.isArray(rec.issues) ? rec.issues : []).map(recordOf).find((i) => i !== undefined);
+  const top = (Array.isArray(rec.issues) ? rec.issues : [])
+    .map(recordOf)
+    .find((i) => i !== undefined);
   const topStr = top ? ` · 首项：[${strOf(top.level) || '?'}] ${strOf(top.title)}` : '';
   return {
     kind: 'line',
@@ -277,29 +281,36 @@ const routeProjector: NodeArtifactProjector = (_run, result) => {
   const rec = recordOf(result.artifact);
   const decision = strOf(rec?.decision);
   if (!rec || !decision) return MISSING_SUMMARY;
-  // CR 批 CR-1：decision/reason 双截断（decision 虽是词表值，链外/mock 形态无界——统一守卫）。
-  return { kind: 'route-decision', decision: truncate(decision), reason: truncate(strOf(rec.reason)) };
+  const rescueRec = recordOf(rec.auditRescueSuggestion);
+  const baseReason = strOf(rec.reason);
+  const fullReason =
+    rescueRec?.tool === 'run_audit_rescue'
+      ? `${baseReason ? `${baseReason} · ` : ''}建议一键调用 run_audit_rescue 过审急救`
+      : baseReason;
+  return { kind: 'route-decision', decision: truncate(decision), reason: truncate(fullReason) };
 };
 
-const worldExtractorProjector = (axis: string): NodeArtifactProjector => (_run, result) => {
-  const rec = recordOf(result.artifact);
-  if (!rec) return MISSING_SUMMARY;
-  const patches = Array.isArray(rec.patches) ? rec.patches : [];
-  const subjects = Array.isArray(rec.subjects) ? rec.subjects.length : 0;
-  const items = patches.flatMap((p) => {
-    const pr = recordOf(p);
-    if (!pr) return [];
-    const base = `${strOf(pr.subjectId)} ${strOf(pr.path)} ${strOf(pr.op)}`.trim();
-    const summary = strOf(pr.summary);
-    return [summary ? `${truncate(base)}——${truncate(summary)}` : truncate(base)];
-  });
-  return {
-    kind: 'items',
-    label: `${axis} 轴提取：${patches.length} 条状态变化 · ${subjects} 主体`,
-    items: items.slice(0, CHAIN_ARTIFACT_ITEMS_CAP),
-    total: patches.length,
+const worldExtractorProjector =
+  (axis: string): NodeArtifactProjector =>
+  (_run, result) => {
+    const rec = recordOf(result.artifact);
+    if (!rec) return MISSING_SUMMARY;
+    const patches = Array.isArray(rec.patches) ? rec.patches : [];
+    const subjects = Array.isArray(rec.subjects) ? rec.subjects.length : 0;
+    const items = patches.flatMap((p) => {
+      const pr = recordOf(p);
+      if (!pr) return [];
+      const base = `${strOf(pr.subjectId)} ${strOf(pr.path)} ${strOf(pr.op)}`.trim();
+      const summary = strOf(pr.summary);
+      return [summary ? `${truncate(base)}——${truncate(summary)}` : truncate(base)];
+    });
+    return {
+      kind: 'items',
+      label: `${axis} 轴提取：${patches.length} 条状态变化 · ${subjects} 主体`,
+      items: items.slice(0, CHAIN_ARTIFACT_ITEMS_CAP),
+      total: patches.length,
+    };
   };
-};
 
 const worldMergeProjector: NodeArtifactProjector = (_run, result) => {
   const rec = recordOf(result.artifact);
@@ -316,11 +327,12 @@ const emotionVerifyProjector: NodeArtifactProjector = (_run, result) => {
   const rec = recordOf(result.artifact);
   if (!rec) return MISSING_SUMMARY;
   if (rec.degraded === true) {
-    return { kind: 'line', line: `情绪轨迹校验：降级（${truncate(strOf(rec.degradationNote) || '数据源缺失')}）` };
+    return {
+      kind: 'line',
+      line: `情绪轨迹校验：降级（${truncate(strOf(rec.degradationNote) || '数据源缺失')}）`,
+    };
   }
   const flags = (Array.isArray(rec.flags) ? rec.flags : []).map((f) => String(f));
-  // CR 批 CR-1：flags join 封顶（与 items 同常数）——超限计数注明；DTW 有限数守卫
-  //（NaN/Infinity 不渲染——Number.isFinite，typeof 'number' 拦不住）。
   const flagsText =
     flags.length > CHAIN_ARTIFACT_ITEMS_CAP
       ? `${flags.slice(0, CHAIN_ARTIFACT_ITEMS_CAP).join('、')}……等 ${flags.length} 项`
@@ -359,10 +371,9 @@ const promiseEmergenceProjector: NodeArtifactProjector = (_run, result) => {
       strOf(beat?.id);
     return [`${strOf(ar.type)}${name ? ` · ${truncate(name)}` : ''}`];
   });
-  // CR 批 CR-4：artifact 侧 actions 已封顶（节点 slice 同常数）——全量计数读 actionsProduced
-  //（节点保全量），截断时 UI 可示「N/total」。
   const total = numCount(rec.actionsProduced) > 0 ? numCount(rec.actionsProduced) : actions.length;
-  const stateNote = rec.writeError !== undefined ? '（写盘失败）' : rec.applied === true ? '（已落盘）' : '';
+  const stateNote =
+    rec.writeError !== undefined ? '（写盘失败）' : rec.applied === true ? '（已落盘）' : '';
   return {
     kind: 'items',
     label: `Promise 涌现登记：${total} 项${stateNote}`,
@@ -389,8 +400,6 @@ const chapterSummaryProjector: NodeArtifactProjector = (_run, result) => {
   const rec = recordOf(result.artifact);
   if (!rec) return MISSING_SUMMARY;
   if (rec.ok === true) {
-    // CR 批 CR-10：design §2 表定「摘要首行」——ok 路径补 summary 首行（首个非空行，截断 200），
-    // 只发 tokens 行会让时间线产出卡丢掉「本章摘要写了什么」。degraded 形态维持（reason 摘要）。
     const firstLine = truncate(
       strOf(rec.summary)
         .split('\n')
@@ -402,14 +411,20 @@ const chapterSummaryProjector: NodeArtifactProjector = (_run, result) => {
       line: `章摘要已物化：~${numCount(rec.tokenEstimate)} tokens${rec.truncated === true ? '（截断）' : ''}${firstLine ? `——${firstLine}` : ''}`,
     };
   }
-  return { kind: 'line', line: `章摘要降级：${truncate(strOf(rec.reason) || strOf(rec.summary) || 'unknown')}` };
+  return {
+    kind: 'line',
+    line: `章摘要降级：${truncate(strOf(rec.reason) || strOf(rec.summary) || 'unknown')}`,
+  };
 };
 
 const storytimeDriftProjector: NodeArtifactProjector = (_run, result) => {
   const rec = recordOf(result.artifact);
   if (!rec) return MISSING_SUMMARY;
   if (rec.checked !== true) {
-    return { kind: 'line', line: `storyTime 漂移守卫：跳过（${truncate(strOf(rec.skipped) || 'unknown')}）` };
+    return {
+      kind: 'line',
+      line: `storyTime 漂移守卫：跳过（${truncate(strOf(rec.skipped) || 'unknown')}）`,
+    };
   }
   const warnings = Array.isArray(rec.warnings) ? rec.warnings.length : 0;
   return {
@@ -425,17 +440,26 @@ const mentionLedgerProjector: NodeArtifactProjector = (_run, result) => {
   const rec = recordOf(result.artifact);
   if (!rec) return MISSING_SUMMARY;
   if (rec.ok !== true) {
-    return { kind: 'line', line: `mention 台账：跳过（${truncate(strOf(rec.reason) || 'unknown')}）` };
+    return {
+      kind: 'line',
+      line: `mention 台账：跳过（${truncate(strOf(rec.reason) || 'unknown')}）`,
+    };
   }
   const signals = Array.isArray(rec.signals) ? rec.signals.length : 0;
-  return { kind: 'line', line: `mention 台账：${numCount(rec.rowCount)} 行 · ${signals} 条共现信号` };
+  return {
+    kind: 'line',
+    line: `mention 台账：${numCount(rec.rowCount)} 行 · ${signals} 条共现信号`,
+  };
 };
 
 const storySyncProjector: NodeArtifactProjector = (_run, result) => {
   const rec = recordOf(result.artifact);
   if (!rec) return MISSING_SUMMARY;
   const patches = Array.isArray(rec.patches) ? rec.patches.length : 0;
-  return { kind: 'line', line: `story-sync：${patches} 条设定补丁——${truncate(strOf(rec.summary))}` };
+  return {
+    kind: 'line',
+    line: `story-sync：${patches} 条设定补丁——${truncate(strOf(rec.summary))}`,
+  };
 };
 
 const feedbackLedgerProjector: NodeArtifactProjector = (_run, result) => {
@@ -443,7 +467,10 @@ const feedbackLedgerProjector: NodeArtifactProjector = (_run, result) => {
   if (!rec) return MISSING_SUMMARY;
   const written = (Array.isArray(rec.written) ? rec.written : []).map((w) => String(w));
   if (written.length === 0) {
-    return { kind: 'line', line: `反馈台账：未写入（${truncate(strOf(rec.summary) || 'unknown')}）` };
+    return {
+      kind: 'line',
+      line: `反馈台账：未写入（${truncate(strOf(rec.summary) || 'unknown')}）`,
+    };
   }
   return {
     kind: 'line',
@@ -451,7 +478,36 @@ const feedbackLedgerProjector: NodeArtifactProjector = (_run, result) => {
   };
 };
 
-// ── 发射形态表（design §2 权威——CHAPTER_CHAIN_NODE_IDS 23 节点全覆盖，测试守门）──
+const compactPostWriteExtractProjector: NodeArtifactProjector = (_run, result) => {
+  const rec = recordOf(result.artifact);
+  if (!rec) return MISSING_SUMMARY;
+  const ok = rec.ok === true;
+  const calls = numCount(rec.llmCallsUsed);
+  const budget = recordOf(rec.budgetDecision);
+  const mode = strOf(budget?.mode) || 'auto-with-budget';
+  const degraded = rec.entityChannelDegraded === true ? ' · 实体通道降级' : '';
+  return {
+    kind: 'line',
+    line: ok
+      ? `精简写后提取：${calls} 次模型调用（${mode}）${degraded}`
+      : `精简写后提取失败：${truncate(strOf(rec.primaryError) || 'unknown')}`,
+  };
+};
+
+const compactPostWriteSettleProjector: NodeArtifactProjector = (_run, result) => {
+  const rec = recordOf(result.artifact);
+  if (!rec) return MISSING_SUMMARY;
+  const ok = rec.ok === true;
+  const mode = strOf(rec.mode) || 'auto-with-budget';
+  const storyTime = typeof rec.effectiveStoryTime === 'number' ? rec.effectiveStoryTime : undefined;
+  const writeErrors = Array.isArray(rec.worldWriteErrors) ? rec.worldWriteErrors.length : 0;
+  return {
+    kind: 'line',
+    line: ok
+      ? `精简写后结算：完成（${mode}${storyTime !== undefined ? ` · t=${storyTime}` : ''}${writeErrors > 0 ? ` · ${writeErrors} 条世界落表告警` : ''}）`
+      : `精简写后结算降级：${truncate(strOf(rec.error) || strOf(rec.primaryError) || 'unknown')}`,
+  };
+};
 
 interface ChainNodeArtifactSpec {
   /** 事件 role（mirror withNodeStreaming 接线的 yaml 角色名；纯代码节点 = nodeId 本身）。 */
@@ -462,18 +518,36 @@ interface ChainNodeArtifactSpec {
 const CHAIN_NODE_ARTIFACT_SPECS: Record<string, ChainNodeArtifactSpec> = {
   'brief-compiler-node': { role: 'brief-compiler-node', project: briefCompilerProjector },
   'brief-reviewer-node': { role: 'brief-reviewer-agent', project: briefReviewerProjector },
-  'revision-optimizer-node': { role: 'revision-optimizer-agent', project: revisionOptimizerProjector },
+  'revision-optimizer-node': {
+    role: 'revision-optimizer-agent',
+    project: revisionOptimizerProjector,
+  },
   'draft-writer-agent': { role: 'draft-writer-agent', project: draftWriterProjector },
   'revision-guard-agent': { role: 'revision-guard-agent', project: revisionGuardProjector },
   'lint-node': { role: 'lint-node', project: lintProjector },
   'multi-review-agent': { role: 'multi-review-agent', project: multiReviewProjector },
   'completeness-verify-node': { role: 'completeness-verify-agent', project: completenessProjector },
   'route-agent': { role: 'route-agent', project: routeProjector },
-  'world-extractor-physical': { role: 'event-extractor-physical', project: worldExtractorProjector('physical') },
-  'world-extractor-cognitive': { role: 'event-extractor-cognitive', project: worldExtractorProjector('cognitive') },
-  'world-extractor-emotional': { role: 'event-extractor-emotional', project: worldExtractorProjector('emotional') },
-  'world-extractor-relational': { role: 'event-extractor-relational', project: worldExtractorProjector('relational') },
-  'world-extractor-factional': { role: 'event-extractor-factional', project: worldExtractorProjector('factional') },
+  'world-extractor-physical': {
+    role: 'event-extractor-physical',
+    project: worldExtractorProjector('physical'),
+  },
+  'world-extractor-cognitive': {
+    role: 'event-extractor-cognitive',
+    project: worldExtractorProjector('cognitive'),
+  },
+  'world-extractor-emotional': {
+    role: 'event-extractor-emotional',
+    project: worldExtractorProjector('emotional'),
+  },
+  'world-extractor-relational': {
+    role: 'event-extractor-relational',
+    project: worldExtractorProjector('relational'),
+  },
+  'world-extractor-factional': {
+    role: 'event-extractor-factional',
+    project: worldExtractorProjector('factional'),
+  },
   'world-merge-node': { role: 'world-merge-node', project: worldMergeProjector },
   'emotion-verify-node': { role: 'emotion-verify-node', project: emotionVerifyProjector },
   'promise-emergence-node': { role: 'promise-emergence-agent', project: promiseEmergenceProjector },
@@ -483,6 +557,15 @@ const CHAIN_NODE_ARTIFACT_SPECS: Record<string, ChainNodeArtifactSpec> = {
   'mention-ledger-node': { role: 'mention-ledger-node', project: mentionLedgerProjector },
   'story-sync-agent': { role: 'story-sync-agent', project: storySyncProjector },
   'feedback-ledger-node': { role: 'feedback-ledger-node', project: feedbackLedgerProjector },
+  // 8-step compact chapter chain (`COMPACT_CHAPTER_CHAIN_STEP_IDS`)
+  'brief-plan': { role: 'brief-compiler-node', project: briefCompilerProjector },
+  'draft-write': { role: 'draft-writer-agent', project: draftWriterProjector },
+  'revision-guard': { role: 'revision-guard-agent', project: revisionGuardProjector },
+  'deterministic-lint': { role: 'lint-node', project: lintProjector },
+  'quality-review': { role: 'multi-review-agent', project: multiReviewProjector },
+  'route-decide': { role: 'route-agent', project: routeProjector },
+  'post-write-extract': { role: 'post-write-extract', project: compactPostWriteExtractProjector },
+  'post-write-settle': { role: 'post-write-settle', project: compactPostWriteSettleProjector },
 };
 
 /**
@@ -592,7 +675,6 @@ export function withNodeArtifact(
             safeEmit(spec.project(input.run, result));
           }
         } catch (err) {
-          // CR-5：投影降级低噪留痕（此前纯静默——死通道与安静系统不可区分）。
           logger.debug(
             { nodeId: def.id, err: err instanceof Error ? err.message : String(err) },
             'chain-node-artifact: projector degraded → （快照缺失）行',

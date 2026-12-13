@@ -2,7 +2,7 @@ import {
   batchRunStateSchema,
   type BatchRunState,
   type ParticipationGear,
-} from '@orison/shared-contracts';
+} from '@closure/shared-contracts';
 import type { AgentMessage } from '../../shared/store/agentSlice';
 import { toolSummary } from './toolMeta';
 
@@ -28,7 +28,8 @@ export type ParsedBatchMeta = { kind: BatchMetaKind; batch: BatchRunState };
 export function parseBatchToolMetadata(metadata: unknown): ParsedBatchMeta | null {
   if (!metadata || typeof metadata !== 'object') return null;
   const type = (metadata as { type?: unknown }).type;
-  if (typeof type !== 'string' || !(BATCH_META_TYPES as readonly string[]).includes(type)) return null;
+  if (typeof type !== 'string' || !(BATCH_META_TYPES as readonly string[]).includes(type))
+    return null;
   const parsed = batchRunStateSchema.safeParse((metadata as { batch?: unknown }).batch);
   if (!parsed.success) return null;
   return { kind: type as BatchMetaKind, batch: parsed.data };

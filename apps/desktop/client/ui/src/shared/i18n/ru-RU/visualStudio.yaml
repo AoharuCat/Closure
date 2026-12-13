@@ -1,0 +1,1262 @@
+# ── imageStudio ──
+imageStudio:
+  title: 'Image Studio'
+  dualTrackScope:
+    label: "Контур генерации"
+    publicOption: "Публичный текст"
+    adultOption: "Свободный бонус"
+    chapterLabel: "Связанная глава"
+    chapterNone: "Без привязки к главе (по умолчанию)"
+  noProject: 'Откройте проект, чтобы использовать Image Studio.'
+  unavailable: 'Хост студии недоступен. Запрос не отправлен.'
+  import: 'Импорт картинки'
+  legacy: 'Прежние изображения'
+  tooLarge: 'Размер изображения превышает 25 MiB.'
+  media: 'Управляемые изображения'
+  useCover: 'Сделать обложкой проекта'
+  used: 'Выбрано обложкой'
+  save: 'Сохранить черновик Studio'
+  retained: 'Черновик Studio не удалось сохранить. Он сохранён в этой сессии для исходного проекта.'
+  retryDraft: 'Повторить сохранение черновика'
+  discardDraft: 'Отбросить черновик'
+  discardConfirm: 'Отбросить только этот несохранённый буфер правки? Сохранённая работа не изменится.'
+  repairNeeded: 'Локальный импорт требует восстановления'
+  managedReady: 'Управляемое изображение'
+  useReference: 'В референсы текущей работы'
+  selectWork: 'Сначала откройте работу и явно выберите в Studio черновую модель с поддержкой референсов.'
+  contextPrepared: 'Контекст источника подготовлен'
+  contextStale: 'Источник изменился; черновик сохраняет прежний контекст'
+  source: 'Источник / ревизия'
+  horizonTimePov: 'Г / В / POV'
+  unknown: 'Неизвестно'
+  returnTarget: 'Вернуть контекст'
+  notSent: 'Подготовлено локально; данные не отправлялись, квалификация выполнения источника не заявляется.'
+  operation:
+    mode: 'Рабочая область графики'
+    title: 'Генерация изображений'
+    manual: 'Manual Studio'
+    connections: 'Подключение'
+    savedWorkHint: 'Генерация на основе реальной сохранённой версии Studio. Ваш ручной рецепт и прежние картинки сохраняются.'
+    noTarget: 'Не настроена поддерживаемая модель изображений. Выберите её в настройках моделей.'
+    target: 'Подключение и модель графики'
+    chooseTarget: 'Выберите сохранённую модель'
+    prepare: 'Проверить источник и настройки'
+    configuredUnverified: 'Настройки доступны; удалённый доступ к модели и права аккаунта ещё не проверены.'
+    sampleLimit: 'Эта цель допускает не более {count} изобр. за один запрос.'
+    workVersion: 'Сохранённая версия работы'
+    chooseWork: 'Выберите сохранённую версию'
+    loadWorks: 'Загрузить версии'
+    purpose: 'Назначение картинки'
+    samples: 'Изображений за запрос'
+    generate: 'Сгенерировать кандидатов'
+    unconfirmed: 'У этого запроса ещё нет подтверждённого нативного результата. Сверьте соответствующую сохранённую операцию перед новым запросом.'
+    refresh: 'Обновить сохранённые итоги'
+    stop: 'Остановить операцию'
+    activeTarget: 'В операции используется'
+    costUnknown: 'Точная стоимость неизвестна.'
+    counts: 'Запрошено {requested} · получено {received} · сохранено {imported}'
+    unknown: 'Ответ провайдера неизвестен. Сверьте эту операцию; не отправляйте генерацию повторно ради починки сохранения.'
+    partial: 'Частичные результаты'
+    reviewInstruction: 'Что проверить при пиксельной рецензии?'
+    reviewDefault: 'Опишите фактическое изображение. Проверьте нужные объекты, композицию и видимые дефекты. Чётко укажите сомнительные места.'
+    noCandidates: 'Сгенерированных кандидатов пока нет'
+    noCandidatesHint: 'Выберите сохранённую работу и допустимое подключение или вернитесь к существующей операции.'
+    select: 'Сделать мастером доработки'
+    selected: 'Выбран мастер'
+    review: 'Проверить пиксели'
+    notReviewed: 'Завершённого пиксельного осмотра ещё нет.'
+    refineTitle: 'Доработать выбранный мастер'
+    selectionSeparate: 'Выбор мастера не применяет и не заменяет его использование в романе.'
+    keep: 'Оставить без изменений'
+    keepHint: 'По одному ограничению на строке.'
+    change: 'Что изменить?'
+    referenceUnverified: 'Правка по референсу для этой цели ещё не подтверждена. Выбранный мастер и инструкции сохранены.'
+    refine: 'Создать варианты доработки'
+    phase:
+      exploring: 'Генерация кандидатов'
+      awaiting-selection: 'Ожидание выбора'
+      selected: 'Мастер выбран'
+      refining: 'Доработка выбранного мастера'
+      stopped: 'Остановлено'
+      planning: 'Планирование'
+      queued: 'В очереди'
+    attempt:
+      pending: 'В очереди'
+      running: 'Генерация'
+      received: 'Изображения получены'
+      unknown: 'Результат неизвестен'
+      failed: 'Попытка не удалась'
+      stopped: 'Попытка остановлена'
+    candidate:
+      received: 'Получено; импорт в очереди'
+      imported: 'Кандидат сохранён'
+      missing: 'Изображение отсутствует'
+      invalid: 'Изображение недоступно'
+    purposeLabel:
+      portrait: 'Портрет персонажа'
+      avatar: 'Аватар'
+      costume: 'Вариант костюма'
+      era: 'Вариант эпохи'
+      reference-edit: 'Правка по референсу'
+      location: 'Локация'
+      prop: 'Предмет'
+      emblem: 'Эмблема'
+      scene: 'Иллюстрация сцены'
+      cover: 'Обложка'
+      passage: 'Иллюстрация отрывка'
+    sourceContext: 'Контекст источника'
+    chooseSource: 'Выберите источник из романа'
+    projectSource: 'Проект'
+    openSource: 'Открыть контекст'
+    history: 'Сохранённые операции графики'
+    chooseOperation: 'Выберите сохранённую операцию'
+    restore: 'Восстановить операцию'
+    historyUnavailable: 'История операций недоступна для этого документа.'
+    historyEmpty: 'Сохранённые операции графики не найдены.'
+    historyWindow: 'Показаны только последние 50 операций. Более старые не входят в это окно.'
+    restoreHint: 'Восстановление читает исходную операцию. Изменения источника или настроек могут помешать восстановлению.'
+    method: 'Способ генерации'
+    savedMethod: 'По сохранённому рецепту'
+    intentMethod: 'Спланировать по замыслу'
+    intent: 'Что должна передать картинка?'
+    intentHint: 'ИИ-планирование использует этот замысел и допустимый источник для создания кандидатов. Базовый рецепт не меняется.'
+    directionCount: 'Визуальные направления'
+    variantsPerDirection: 'Картинок на направление'
+    maxImages: 'Лимит всего изображений'
+    maxImagesHint: 'Лимит для новой операции, включая разведку и доработку. По умолчанию резервирует один пакет доработки; это не квота аккаунта.'
+    limitInvalid: 'Используйте целые числа в указанных пределах. Лимит должен покрывать все запрошенные разведочные изображения.'
+    planGenerate: 'Спланировать и сгенерировать'
+    acceptedLimit: 'Принятый лимит: {maximum} · осталось: {remaining}'
+    planTitle: 'Визуальный план по источнику'
+    directionsTitle: 'Сохранённые визуальные направления'
+    readRecipes: 'Загрузить сохранённые рецепты'
+    savedRecipe: 'Сохранённый рецепт'
+    prompt: 'Промпт'
+    negativePrompt: 'Избегать при генерации'
+    requestedDirection: 'Запрошено картинок: {count}'
+    claimSources: 'Источники'
+    identity: 'Образ'
+    outfit: 'Одежда'
+    style: 'Стиль'
+    era: 'Эпоха'
+    sceneState: 'Состояние сцены'
+    planKeep: 'Сохранить'
+    planAvoid: 'Избегать'
+    planChecks: 'Проверки'
+    directionChange: 'Изменение'
+    recipeSource:
+      agent: 'Версия ИИ'
+      user: 'Версия автора'
+    claimKind:
+      fact: 'Факт'
+      inference: 'Вывод'
+      proposal: 'Предложение'
+      temporary: 'Временно'
+    planningStatus:
+      planning: 'Планирование по источнику'
+      ready: 'Визуальный план сохранён'
+      unknown: 'Результат планирования неизвестен; восстановите или сверьте перед повторной отправкой.'
+      failed: 'Ошибка планирования'
+    sceneSource: 'Сцена'
+    usageTarget: 'Другое назначение картинки'
+    chooseUsageTarget: 'Выберите назначение'
+    useTarget: 'Назначить выбранной цели'
+    targetUsed: 'Назначено выбранной цели'
+    usesUnavailable: 'Цели назначения недоступны для этого документа.'
+    usageKind:
+      project-cover: 'Обложка проекта'
+      character-avatar: 'Аватар персонажа'
+      scene-illustration: 'Иллюстрация сцены'
+      atlas-base-image: 'Подложка атласа'
+      atlas-landmark-visual: 'Концепт-арт ориентира'
+    applyCompiledToIntent: 'Подставить в задачу'
+    deriveSourceAsset: 'Исходный ресурс: {assetId}'
+    exportedMaskAttached: 'Прикреплена 1-бит маска перерисовки с холста'
+    proposePipelineWithHandoff: 'В очередь одобрения'
+    loadDirectionToTab: 'Открыть во вкладке холста'
+  atlas:
+    handoffLandmarkBanner: 'Атмосфера локации и текущее состояние сюжета для «{name}» загружены из Атласа мира. Только предзаполнение — без автогенерации и списаний.'
+    handoffBaseImageBanner: 'Черновое направление подложки карты для «{name}» загружено из Атласа мира. Проверьте параметры и нажмите «Сгенерировать» вручную.'
+    handoffPromptLandmark: 'Концепт-арт ориентира: {name}.'
+    handoffPromptBaseMap: 'Черновик подложки карты мира: {name}, картографическая иллюстрация сверху с чётким рельефом и местом для подписей.'
+    handoffPromptState: 'Текущее сюжетное состояние: {state}.'
+    handoffPromptStoryTime: 'Момент сюжета: {time}.'
+    handoffPromptAtmosphere: 'Атмосфера и детали места: {atmosphere}.'
+    returnToAtlas: 'В Атлас мира'
+    dismissBanner: 'Понятно'
+    setAsBaseImage: '🗺️ Подложка карты'
+    bindAsLandmark: '📍 Концепт-арт ориентира'
+    selectMapTitle: 'Выберите целевую карту'
+    selectMapLabel: 'На какую карту поставить это изображение подложкой?'
+    selectMapConfirm: 'Задать и выровнять углы'
+    bindLandmarkTitle: 'Привязать как визуал ориентира'
+    bindLandmarkLabel: 'Выберите целевую локацию или ориентир атласа'
+    bindLandmarkPlaceholder: 'Выберите локацию'
+    bindLandmarkConfirm: 'Подтвердить привязку'
+    cancel: 'Отмена'
+    noAtlasMap: 'В проекте ещё нет карты мира. Сначала создайте её в Атласе мира.'
+    noAtlasLocation: 'Нет ориентиров атласа или карточек локаций для привязки.'
+    baseImageAdopted: 'Назначено подложкой карты. Открытие Атласа мира в режиме выравнивания углов.'
+    baseImageFailed: 'Не удалось задать подложку карты: {reason}'
+    landmarkBound: 'Изображение привязано как визуал ориентира для «{name}».'
+    landmarkBindFailed: 'Не удалось привязать визуал ориентира: {reason}'
+  managed:
+    references: 'Управляемые референсы'
+    savedRecipeHint: 'Использует импортированные картинки проекта. Сохранение создаёт версию работы и перезагружает Manual Studio; загрузите и выберите её перед генерацией.'
+    prepareFirst: 'Сначала подготовьте выбранную модель графики для проверки локальных референсов.'
+    referenceImage: 'Управляемый референс'
+    chooseImage: 'Выберите импортированную картинку'
+    baseStrength: 'Сила базового фото'
+    baseNoise: 'Шум базового фото'
+    saveBase: 'Сохранить как основу'
+    saveVibe: 'Сохранить как Vibe-референс'
+    savePrecise: 'Сохранить как точный референс'
+    removeBase: 'Удалить основу'
+    removeReference: 'Удалить референс'
+    editMode: 'Метод доработки'
+    wholeImage: 'Всё изображение (img2img)'
+    inpaint: 'Маскированная область (inpaint)'
+    configuredRemoteUnknown: 'Режим правки настроен локально. Доступность удалённой модели и аккаунта не проверена.'
+    maskHint: 'Импортируйте маску по размеру кадрирования в Manual Studio. Её холст должен совпадать по ширине и высоте. Координаты задаются в пикселях исходника; Main проверит маску и соберёт итоговый кадр.'
+    mask: 'Маска кадрированной области'
+    rect:
+      x: 'Обрезка X'
+      'y': 'Обрезка Y'
+      width: 'Ширина обрезки'
+      height: 'Высота обрезки'
+    inpaintStrength: 'Сила перерисовки (Inpaint)'
+    fullSize: 'Генерировать в размере обрезки'
+    customSize: 'Задать размеры области'
+    size:
+      width: 'Ширина области генерации'
+      height: 'Высота области генерации'
+    invalidMask: 'Выберите подходящую маску и область исходника от 64 × 64 пикселей. Свои размеры кратны 64 (от 64 до 2048), площадь не более 1536 × 2048 пикс.'
+    localDerivative: 'Локальная сборка полного исходника · 1 сэмпл провайдера'
+    draftReferenceRestriction: 'Текущая черновая модель не может добавлять Vibe или точные референсы. Выберите другую модель в Manual Studio; сохранённые рецепты сохраняют свои режимы.'
+  workbench:
+    tabsLabel: 'Режимы Visual Studio'
+    submode:
+      compose: 'Сборка и генерация'
+      director: 'Режиссёр и обложка'
+      evolution: 'Лаборатория стиля'
+      batch: 'Пакетная очередь'
+      publish: 'Публикация и экспорт'
+    bossBlur:
+      'on': 'Размытие вкл.'
+      'off': 'Размытие выкл.'
+      shieldTitle: 'Предпросмотр скрыт'
+      shieldHint: 'Защита приватности активна. Наведение никогда не раскрывает картинку.'
+      revealOnce: 'Показать один раз'
+      hideAgain: 'Скрыть снова'
+    detail:
+      title: 'Детали и рецепт арта'
+      openButton: 'Рецепт и детали'
+      close: 'Закрыть детали'
+      resize: 'Изменить ширину панели'
+      tabOverview: 'Рецепт и канон'
+      tabStealth: 'Stealth PNG'
+      tabSpoiler: 'Антиспойлер'
+      noAsset: 'Выберите картинку или перетащите готовый PNG, чтобы посмотреть рецепт.'
+      promptPositive: 'Позитивный промпт'
+      promptNegative: 'Негативный промпт'
+      params: 'Параметры генерации'
+      derivationChain: 'Цепочка происхождения'
+      backlinks: 'Канонические ссылки'
+      noBacklinks: 'Пока не привязано ни к одной карте лора или главе.'
+      adoptCanon: 'Принять как канон'
+      adoptTarget: 'Целевой слот канона'
+      deriveVariant: 'Создать вариант'
+      deriveInpaint: 'Локальный Inpaint'
+      deriveLighting: 'Вариант света'
+      deriveOutpaint: 'Расширение (Outpaint)'
+      stealthDropTitle: 'Перетащите или выберите PNG из NovelAI (поддерживаются Stealth PNG и текстовые чанки)'
+      stealthChooseFile: 'Выбрать PNG-файл'
+      stealthFound: 'Метаданные рецепта извлечены без потерь'
+      stealthNotFound: 'Скрытые метаданные NovelAI Stealth PNG или текстовые чанки не найдены.'
+      stealthRestore: 'Восстановить в конструктор'
+      spoilerStageLabel: 'Стадия / сюжетное время антиспойлера'
+      spoilerStagePlaceholder: 'Напр.: Гл. 12 Пробуждение, Том 3 В бою'
+      spoilerPublicMask: 'Открытая маскировка видна (скрывает истинный облик)'
+      spoilerBlurOverride: 'Приватность для этого файла'
+      blurAuto: 'Как глобальный щит приватности'
+      blurForceBlur: 'Всегда скрывать'
+      blurForceClear: 'Всегда показывать'
+      saveAnnotation: 'Сохранить антиспойлер-метку'
+      spoilerSaveFailed: 'Не удалось сохранить метку спойлера'
+      originKind:
+        generated: Сгенерировано
+        imported: Импортировано
+        derived: Производное
+        cover: Композиция обложки
+      derivationKind:
+        root: Оригинал
+        variant: Вариант
+        inpaint: Частичная перерисовка
+        outpaint: Расширение границ
+        lighting_variant: Вариант освещения
+        upscale: Увеличено
+        enhance: HD-улучшение
+        director_op: Инструмент правки
+        cover_composite: Композиция обложки
+      metadataSource:
+        stealth_png: Скрытый рецепт
+        png_text: Встроенный рецепт
+        sidecar: Рецепт студии
+        none: Нет метаданных рецепта
+      targetKind:
+        project: Проект
+        volume: Том
+        character: Персонаж
+        location: Локация
+        item: Предмет
+        organization: Организация
+        scene: Сцена
+        chapter: Глава
+        atlas_map: Карта мира
+        atlas_object: Метка на карте
+      paramSeed: Сид {value}
+      paramSteps: Шаги {value}
+      paramCfg: Следование {value}
+      savedRecipeTitle: 'Сохранённый рецепт генерации'
+      loadToTabBtn: 'Загрузить во вкладку'
+      forkToTabBtn: 'Ответвить отсюда'
+      reverseDnaBtn: 'Извлечь ДНК персонажа'
+      reverseDnaApplyBtn: 'Заполнить слот ДНК'
+      reverseDnaEmpty: 'В метаданных этого изображения не найдено подходящих тегов внешности персонажа.'
+      reverseDnaFailed: 'Не удалось извлечь ДНК персонажа; убедитесь, что изображение содержит читаемый рецепт.'
+    canvas:
+      title: 'Холст наброска и маски доработки'
+      toolColorBlock: 'Мягкая цветовая кисть'
+      toolLine: 'Тонкая линия'
+      toolMask: 'Кисть маски'
+      toolEraser: 'Ластик'
+      toolPin: 'Референс-метка'
+      brushSize: 'Размер кисти'
+      undo: 'Отменить'
+      redo: 'Повторить'
+      clear: 'Очистить слой'
+      toggleGrid: 'Сетка третей'
+      exportMask: 'Экспорт маски'
+      exportSketch: 'Экспорт наброска'
+      seamWarning: 'Штрих маски ближе 32px к краю — возможен шов. Сузьте штрих или расширьте область.'
+      colorBlockGuide: 'Используйте 6 семантических цветовых блоков для размещения фигур и света (выше успех, чем у неровного лайна; реком. сила 0.62–0.72).'
+      semanticPalette: 'Семантическая палитра'
+      paletteSky: 'Небо и настроение'
+      paletteCharacter: 'Герой на переднем плане'
+      paletteTerrain: 'Рельеф'
+      paletteWater: 'Вода и аура'
+      paletteArchitecture: 'Архитектура и предметы'
+      paletteLight: 'Ключевой свет'
+      pinsCount: 'Установлено меток-референсов: {count}'
+      maskReady: 'Экспортирована 1-bit маска локального inpaint'
+    compare:
+      curtainMode: 'Шторка'
+      sideBySideMode: 'Рядом'
+      backdropChecker: 'Шахматка'
+      backdropLight: 'Светлый'
+      backdropDark: 'Тёмный'
+      sliderLabel: 'Тяните для сравнения «до и после»'
+      beforeLabel: 'До'
+      afterLabel: 'После'
+    compose:
+      viewStage: 'Один вид'
+      viewCompare: 'Сравнение A/B'
+      viewSketch: 'Набросок и маска'
+      capsuleDna: 'ДНК персонажа'
+      capsuleOutfit: 'Текущий наряд'
+      capsuleAtmosphere: 'Атмосфера сцены'
+      intentPlaceholder: 'Напр.: Под дождливой беседкой ночью протагонист держит тёплый фонарь, а серебристый лунный свет падает на мокрый камень.'
+      assembleButton: 'Собрать и проверить промпт'
+      assembling: 'Сборка и проверка…'
+      verifiedBadge: Промпт проверен · Антиспойлер активен
+      opusFreeBadge: Стандартный бесплатный размер
+      estimatedAnlas: "Оц. расход: {count} ед."
+      stopAnlasLabel: Защитный порог баланса
+      stopAnlasHint: Автоматически ставит генерацию на паузу, пока баланс не опустился ниже этого порога.
+      stopAnlasPill: "Порог баланса: {count} ед."
+      textGuardTitle: Текст на изображении
+      dictSearchPlaceholder: Поиск тегов (ZH/EN), рецептов или советов по версии…
+      dictTabTags: 'Словарь'
+      dictTabRecipes: 'Рецепты'
+      dictTabGuides: 'Гайды'
+      dictTabCodex: 'Личный кодекс'
+      dictCodexEmpty: 'Личный кодекс пуст. Импортируйте заметки или файлы промптов в разделе Настройки → Визуальный словарь и кодекс.'
+      coordsTitle: 'Пространственная сетка 5×5 для героев'
+      coordsBleedWarning: 'Два героя ближе 0.18 — риск смешивания цветов и одежды. Разведите их позиции.'
+      coordsAutoSeparate: 'Развести на безопасную дистанцию'
+      addCharacterSlot: 'Добавить слот героя'
+      engineLabel: 'Целевой движок'
+      sizePresetLabel: 'Размер холста'
+      antiSplitLabel: 'Защита от деления кадра'
+      compiledPreview: 'Предпросмотр скомпилированного запроса'
+      droppedSlopNotice: 'Очищено малоинформативных slop-токенов ({count}) с заменой на точные визуальные якоря.'
+      stealthQuickDrop: 'Восстановить рецепт из PNG'
+      capsuleAtmospherePlaceholder: 'напр. окно на закате, тёплый контровой свет (необяз.)'
+      capsuleDnaPlaceholder: 'напр. короткие волосы, янтарные глаза (необяз.)'
+      capsuleOutfitPlaceholder: 'напр. повседневная куртка, важный предмет (необяз.)'
+      chapterPrefix: 'Глава'
+      directProposalTitle: 'Одиночная генерация студии'
+      directProposeFailed: 'Ошибка отправки предложения: {reason}'
+      directProposeSuccess: Проверенный промпт в очереди одобрения (оц. {estimated} ед. · порог {stopAnlas} ед.)
+      genderFemale: Женский
+      genderMale: Мужской
+      genderNeutral: Любой субъект
+      genderTagLabel: Пол субъекта
+      locationPrefix: 'Локация'
+      pickCharacterCard: 'Выбрать карточку персонажа (слот)'
+      pickSceneOrChapter: 'Выбрать локацию или главу'
+      styleUnlockedShort: Нет стиля · Настроить
+      emptyStageTitle: 'Пока нет изображения для предпросмотра'
+      emptyStageDesc: 'Опишите сцену справа и запустите генерацию или импортируйте изображение из верхней панели.'
+      sizeLandscape: '1216 × 832 (Горизонт. арт)'
+      sizePortrait: 832 × 1216 (Портрет / Обложка 3:4)
+      sizeVertical916: 768 × 1344 (Вертикальная обложка 9:16)
+      sizeSquare: '1024 × 1024 (Квадратный аватар)'
+      sizeWide: 1408 × 960 (Широкий пейзаж)
+      slotPrefix: 'П'
+      textGuardPlaceholderShort: 'Текст на изображении (необяз.)'
+      fallbackGuideTextTitle: Защита текста на изображении
+      fallbackGuideArtistTitle: Подсказка по весам художников
+      engineCustomCompatible: Пользовательский совместимый движок
+      managedOpsDrawerTitle: 'Многонаправленное ИИ-планирование и история'
+      managedOpsDrawerSubtitle: 'Планирование по источникам по запросу, выбор направлений, проверка пикселей и восстановление операций'
+    tabs:
+      barLabel: 'Вкладки холста изображений'
+      defaultTabTitle: 'Холст {index}'
+      renameLabel: 'Переименовать вкладку холста'
+      tabActions: 'Действия со вкладкой'
+      rename: 'Переименовать'
+      duplicate: 'Дублировать вкладку'
+      close: 'Закрыть вкладку'
+      newCanvas: 'Новый холст'
+    tagEditor:
+      tagCount: '{active}/{total} тегов'
+      modeLabel: 'Режим правки промпта'
+      modeBlocks: 'Блоки'
+      modeText: 'Текст'
+      editTagLabel: 'Редактировать блок тега'
+      chipHint: 'Клик: вкл/выкл · Двойной клик: правка · Перетащите или Alt+←/→: порядок'
+      decreaseWeight: 'Уменьшить вес'
+      increaseWeight: 'Увеличить вес'
+      removeTag: 'Удалить тег'
+      addTagInputLabel: 'Добавить новый тег'
+      emptyPlaceholder: 'Введите теги через запятую/Enter или опишите сцену обычным языком…'
+      appendPlaceholder: '+ Добавить тег (запятая или Enter)'
+    aiDraft:
+      bannerPrefix: 'ИИ обновил промпт: {summary}'
+      undoBtn: 'Отменить'
+    cabin:
+      tabsLabel: 'Вкладки панели промпта'
+      tabPrompt: 'Промпт'
+      tabParams: 'Парам.'
+      tabRefs: 'Рефы'
+      paramsModified: 'Параметры изменены'
+      styleLockChipActive: 'Стиль книги: {name}'
+      sceneChipDefault: 'Место / Глава'
+      dictBtn: 'Словарь'
+      v5ControlsBtn: 'Контроль'
+      ctrlVeryAesthetic: 'Высокая эстетика'
+      ctrlMasterpiece: 'Шедевр'
+      ctrlHighComplexity: 'Высокая детальность'
+      ctrlCinematicLight: 'Киношный свет'
+      ctrlDepthOfField: 'Глубина резкости'
+      ctrlRimLight: 'Контровой свет'
+      ctrlDynamicAngle: 'Динамичный ракурс'
+      ctrlDetailedBg: 'Детальный фон'
+      negativeDefaultHint: 'Стандартные исключения качества активны (нажмите для правки)'
+      negativePlaceholder: 'Укажите нежелательные элементы через запятую…'
+      charactersLabel: 'Персонажи'
+      addCharShort: 'Персонаж'
+      spatialGridBtn: 'Сетка 5×5'
+      samplerLabel: 'Сэмплер'
+      stepsFreeHint: 'До 28 шагов входит в стандартный бесплатный диапазон'
+      stepsPaidHint: 'Более 28 шагов расходует дополнительные единицы'
+      cfgLabel: 'Следование ({value})'
+      managedOpsEntryHint: 'Нужно многонаправленное планирование ИИ, проверка пикселей или история?'
+      managedOpsEntryBtn: 'Многонаправленное ИИ-планирование и история…'
+      managedOpsShort: 'План ИИ'
+      baseImageTitle: 'Базовое изображение (img2img)'
+      useCurrentStage: 'Взять с холста'
+      baseImageNone: 'Без базового изображения (текст в картинку)'
+      editMaskBtn: 'Изменить маску'
+      noMaskHint: 'Маска перерисовки пока не задана. Переключите холст в «Набросок и маска», чтобы нарисовать её.'
+      drawMaskBtn: 'Нарисовать маску'
+      aiAssistBtn: 'Порядок ИИ'
+      aiAssistNoTextModelHint: 'Сортировка тегов работает локально; улучшение и перевод требуют текстовую модель'
+      aiAssistTidy: 'Локально упорядочить и нормализовать теги'
+      aiAssistRewrite: 'Улучшить и расширить сцену через ИИ'
+      aiAssistTranslate: 'Перевести в визуальные теги через ИИ'
+      aiAssistEmpty: 'Сначала введите позитивный промпт перед упорядочиванием или улучшением.'
+      aiAssistUnavailable: 'Нет настроенной текстовой модели или сервиса студии для улучшения и перевода.'
+      aiAssistTidyDone: 'Теги промпта упорядочены и нормализованы.'
+      aiAssistRewriteDone: 'Промпт доработан с помощью ИИ.'
+      aiAssistTranslateDone: 'Промпт переведён в визуальные теги.'
+    genBar:
+      seedLabel: 'Сид'
+      seedRandomPlaceholder: 'Случайный сид'
+      randomizeSeed: 'Случайный сид'
+      configureConnectionBtn: 'Настроить подключение'
+      generateBtn: 'Сгенерировать'
+      moreGenerateActions: 'Другие действия генерации'
+    stageBar:
+      collapseCanvas: 'Скрыть холст'
+      expandCanvas: 'Показать холст'
+      adoptBtn: 'Принять'
+      inpaintBtn: 'Inpaint'
+      outpaintBtn: 'Outpaint'
+      inspectBtn: 'Детали'
+      managedMediaFoldTitle: 'Управляемые медиа и быстрая привязка ({count})'
+    director:
+      boardTitle: 'Пульт умного визуального режиссёра'
+      coverTitle: 'Студия безопасных зон и шрифта обложки'
+      policyLabel: 'Политика режиссёра'
+      policyAutoPropose: Автоподбор списка сцен
+      policyMilestoneOnly: Только ключевые моменты
+      policyManualOnly: 'Только ручной список'
+      cadenceLabel: 'Пресет визуального ритма'
+      cadenceBalanced: 'Сбалансированный веб-сериал'
+      cadenceLightNovel: 'Иллюстрированное ранобэ'
+      cadenceMilestone: Только ключевые кульминации
+      cadenceMinimal: Минимум (Обложки и аватары)
+      rescanButton: 'Пересканировать книгу'
+      estimatedPointsShort: Оц. {count} ед.
+      filterAll: 'Все классы'
+      filterTierAll: Все роли
+      tier:
+        S: Главный герой
+        A: Основной состав
+        B: Постоянный
+        C: Эпизодический
+      dagTitle: Рекомендуемый порядок отрисовки
+      scoreLabel: 'Оценка'
+      dependsOn: 'Зависит от'
+      enqueueDraft: В очередь подтверждения
+      loadToTabBtn: 'Правка во вкладке'
+      enqueuedNotice: Добавлено в очередь подтверждения (ждёт одобрения)
+      dismiss: 'Отложить'
+      emptyPlan: Запустите сканирование, чтобы собрать рекомендуемые визуальные материалы по вашему канону.
+      classLabel:
+        character_sheet_multi_view: 'Лист персонажа (ракурсы)'
+        character_portrait: 'Портрет / аватар героя'
+        master_background: 'Базовый фон локации'
+        lighting_variant: 'Повтор варианта освещения'
+        event_cg: 'Сюжетный ивент-арт главы'
+        book_cover: 'Главная обложка книги'
+        volume_cover: 'Обложка тома'
+      defaultChapterTitle: 'Глава {index}'
+      defaultLightingLabel: 'Фонарь в дождливую ночь'
+      defaultVolumeTitle: 'Том {index}'
+      unnamedCharacter: 'Безымянный персонаж'
+      unnamedLocation: 'Безымянная локация'
+      listSeparator: ", "
+      signalTag:
+        opening_hook_ch1_3: Сильная сцена завязки
+        emotional_reservoir_extreme: Сильный эмоциональный поворот
+        emotional_reservoir_moderate: Заметный эмоциональный сдвиг
+        story_unit_or_volume_climax: Кульминация главы или тома
+        major_twist_or_unmask: Крупный поворот / разоблачение
+        relationship_shift: Перелом в отношениях
+        visual_imagery_density: Яркая визуальная образность
+        cast_faction_tension: Напряжение ключевых героев
+      rationale:
+        tierSMasterAnchor: Сначала создайте лист с разных ракурсов ({width}×{height}) для этого главного героя, чтобы сохранить единое лицо и костюм во всей книге.
+        appearanceDrift: Внешность изменилась с прошлого рендера; обновите основной портрет для единства образа.
+        tierSPortrait: Создайте вертикальный портрет ({width}×{height}) для этого главного героя на основе его опорного листа.
+        activeEvolutionStage: Персонаж перешёл на новый этап сюжета; создайте портрет этой стадии (проверено от спойлеров).
+        tierAPortrait: Создайте отдельный поясной портрет ({width}×{height}) для этого ключевого союзника или соперника.
+        tierBThresholdMet: У этого постоянного персонажа достаточно сцен; добавьте аватар ({width}×{height}) в пакетную очередь, не занимая слоты крупных иллюстраций.
+        tierBBelowThreshold: Этот постоянный персонаж пока появлялся редко; отложено.
+        tierCSkip: Второстепенному или эпизодическому персонажу не нужен отдельный портрет; показывайте его в групповых сценах по мере надобности.
+        masqueradePublicMask: Создайте публичный портрет маскировки, чтобы не раскрывать истинный облик до сюжетного поворота.
+        masqueradeTrueForm: Сюжет уже прошёл точку раскрытия; можно безопасно создать истинный портрет.
+        newVolumeHubLocation: Ключевая сцена нового тома; создайте базовый фон без персонажей ({width}×{height}) для иллюстраций и вариантов освещения.
+        coreHubLocation: Частая ключевая локация; создайте базовый фон без персонажей ({width}×{height}) для нескольких глав и смен освещения.
+        oneOffLocationSkip: Разовая локация пропущена для отдельного фона; унаследует фон родительского региона.
+        lightingReuseExisting: Найден подходящий базовый фон; используйте его для смены освещения, сохраняя архитектуру единой.
+        lightingReuseAfterMaster: Когда базовый фон будет готов, создайте варианты погоды и времени суток для визуального единства между главами.
+        coverMilestoneA: Название и завязка готовы; предлагается стартовая концепт-обложка ({width}×{height}, с безопасными зонами мобильных миниатюр и слоем заголовка).
+        coverMilestoneB: Первые 3 главы готовы и стиль книги закреплён; предлагается финальная обложка к выходу ({width}×{height}).
+        volumeCoverRelay: У этого тома ещё нет обложки; объедините ключевых героев и новый антураж в серийную обложку ({width}×{height}).
+        eventCgColor: Визуальный приоритет сцены {score}/100; рекомендуется полноцветная ключевая иллюстрация ({width}×{height}).
+        eventCgColorWithSignals: Визуальный приоритет сцены {score}/100 ({signals}); рекомендуется полноцветная ключевая иллюстрация ({width}×{height}).
+        eventCgMono: Визуальный приоритет сцены {score}/100; рекомендуется монохромная эскизная иллюстрация ({width}×{height}).
+        eventCgMonoWithSignals: Визуальный приоритет сцены {score}/100 ({signals}); рекомендуется монохромная эскизная иллюстрация ({width}×{height}).
+        eventCgCooldown: Рядом с недавней иллюстрацией (приоритет {score}/100); отложено во избежание перегрузки.
+        eventCgVolumeCap: Достигнут лимит иллюстраций для этого тома (приоритет {score}/100); темп отрегулирован автоматически.
+        eventCgCadenceDisabled: Текущий визуальный ритм нацелен только на обложки и аватары.
+        eventCgLowScore: Визуальный приоритет сцены {score}/100; ниже порога для отдельной иллюстрации.
+    cover:
+      milestoneLabel: 'Этап обложки'
+      milestoneA: Концепт-обложка
+      milestoneB: Финальная обложка
+      milestoneVolume: 'Серия обложек томов'
+      aspectRatioLabel: Формат обложки
+      aspectRatioOption:
+        3:4: 3:4 Стандарт веб-новеллы (832×1216)
+        2:3: 2:3 Ранобэ (832×1216)
+        9:16: 9:16 Вертикаль / Мини-формат (768×1344)
+        1:1: 1:1 Квадратная обложка (1024×1024)
+        16:9: 16:9 Широкий баннер (1344×768)
+      titlePositionLabel: Положение названия
+      titlePositionTop: Сверху
+      titlePositionBottom: Снизу
+      schemeTitle: Направление композиции (выберите 1 из 3)
+      schemeSingle: Единый фокус · Броская миниатюра
+      schemeWorld: 'Силуэт настроения мира'
+      schemeDual: 'Напряжение двух судеб'
+      renderModeLabel: 'Способ вывода названия'
+      renderModeKonva: Чистый фон + настраиваемый макет названия (Реком.)
+      renderModeNative: Рисовать название прямо на картинке
+      safeAreaTitle: Предпросмотр безопасной зоны на 100px мобильных миниатюрах
+      safeAreaOverlayToggle: 'Показать направляющие зон'
+      bookTitleLabel: 'Название книги'
+      authorNameLabel: 'Автор'
+      volumeNameLabel: 'Том / подзаголовок'
+      fontStyleLabel: 'Характер шрифта'
+      fontXianxia: 'Каллиграфическая антиква'
+      fontModern: 'Жирный современный гротеск'
+      fontRomance: 'Изящная журнальная антиква'
+      exportComposite: Экспортировать готовую обложку
+      enqueueCoverDraft: Добавить обложку в очередь
+      loadToTabBtn: 'Доработать основу во вкладке'
+      authorPlaceholder: 'Автор (необяз.)'
+      backgroundAssetLabel: 'Фоновый ресурс обложки'
+      backgroundAssetNone: 'Однотонный фон / Обложка по умолчанию'
+      bookTitlePlaceholder: 'Название книги'
+      exportCompositeFailed: 'Ошибка экспорта обложки: {reason}'
+      exportCompositeSuccess: 'Обложка PNG экспортирована ({width}×{height})'
+      exportCompositeSuccessWithPath: 'Обложка PNG экспортирована ({width}×{height}): {path}'
+      exportCompositeUnknownError: 'Композиция обложки не вернула файл'
+      legendOcclusion: 'Зона значков'
+      legendSafeZone: 'Зона заголовка'
+      legendSpine: 'Ось корешка B6'
+      platform:
+        jjwxc_romance: 'Обложка JJWXC с полями'
+        light_novel_b6: 'Обложка ранобэ B6'
+        qidian_tomato_3_4: 'Веб-обложка 3:4 (Qidian / Tomato)'
+        vertical_webnovel_9_16: Вертикальная обложка 9:16 (Веб-новелла / Мини-формат)
+      volumePlaceholder: 'Подзаголовок тома (необяз.)'
+      setAsProjectCover: Сделать обложкой книги
+      setAsProjectCoverSandboxDisabled: Изменение обложки недоступно в демо-режиме только для чтения
+      exportCompositeCoverUpdated: "Обложка PNG экспортирована ({width}×{height}) и установлена для книги: {path}"
+      dualOutputsSavedBadge: Сохранено 2 файла
+      dualOutputsSavedTitle: Сохранены чистая основа и обложка с текстом
+      dualCleanBaseLabel: Чистая основа (без текста)
+      dualTitledLabel: Обложка с названием
+      dualPreviewBtn: Просмотр
+      dualPreviewHideBtn: Скрыть
+    evolution:
+      title: 'Лаборатория эволюции стиля'
+      subtitle: Подстраивайте веса художников и быстро отбирайте удачные варианты для единого стиля книги.
+      modeLabel: Базовый вес
+      leftDispersion: Отклонение вниз
+      rightDispersion: Отклонение вверх
+      softBalance: Баланс весов
+      curveTitle: Предпросмотр выборки весов
+      runExplore: 'Запустить раунд поиска'
+      runBackcross: Ответвиться от исходного стиля
+      triageHint: 'Клавиши отбора: ← Оставить родителем · ↓ В избранное · → Отбросить'
+      keepBtn: '← Оставить'
+      favoriteBtn: '↓ В избранное'
+      discardBtn: '→ Отбросить'
+      generationBadge: Раунд {count}
+      decisionKeep: Оставлено как основа
+      decisionFavorite: В избранном
+      decisionDiscard: Отброшено
+      macroTitle: Карточки промптов и быстрые шаблоны
+      macroPlaceholder: 'Напр.: <Style:InkWash>, <Lighting:Random>, <Camera:Sequential>'
+      importPack: 'Импорт .xlsx / JSON'
+      exportJson: 'Экспорт JSON'
+      exportXlsx: 'Экспорт .xlsx'
+      lockBookStyle: 'Закрепить как стиль книги'
+      stylePackName: 'Название набора Book Style Kit'
+      lockedSuccess: 'Закреплено как BookStyleKit проекта'
+      cardsListTitle: 'Сохранённые карточки промптов ({count})'
+      cardsResetSuccess: Карточки промптов и история исходного стиля сброшены.
+      defaultCardCamCategory: 'Камера'
+      defaultCardCamName: 'Киноглубина'
+      defaultCardLightCategory: 'Свет'
+      defaultCardLightName: 'Луна и фонарь'
+      defaultCardStyleCategory: 'Стиль'
+      defaultCardStyleName: 'Тушь и акварель'
+      defaultStylePackNamed: '{name} · Стиль-пак книги'
+      defaultStylePackUnnamed: 'Единый стиль-пак книги'
+      deleteCard: 'Удалить карточку'
+      exportFailed: 'Ошибка экспорта {format}'
+      exportJsonEmpty: 'Экспорт JSON вернул пустой результат'
+      exportJsonSuccess: 'Скачано {file} ({count} карт.)'
+      exportXlsxInvalid: 'Пустые или повреждённые данные Base64 XLSX'
+      exportXlsxSuccess: 'Скачано {file} ({bytes} байт)'
+      gen1Backcross: Смешано с исходным стилем
+      importPackFailed: 'Ошибка импорта пакета карточек'
+      importSuccess: 'Импортировано и сохранено {file} ({count} шт.)'
+      importXlsxFailed: 'Ошибка импорта XLSX-пакета'
+      noSeedArtistsError: Укажите исходных художников, выберите набор стиля или отберите кандидатов перед поиском.
+      resetCards: 'Сбросить пакет'
+      seedArtistsHint: Художники или веса через запятую; объединяются с оставленными и избранными вариантами при поиске.
+      seedArtistsLabel: Исходные художники и базовый стиль
+      seedArtistsPlaceholder: 'напр. artist_a:0.6, artist_b:0.5'
+      testPaintBtn: 'Проба во вкладке холста'
+      testPaintTabTitle: 'Тест стиля #{index}'
+    batch:
+      title: 'Пакетная очередь и пул кандидатов'
+      tabMatrix: Пакет комбинаций
+      tabMissingCards: 'Дополнить карты без арта'
+      tabQueue: 'Живая очередь и кандидаты'
+      totalCombinations: 'Всего комбинаций: {count}'
+      proposeBatch: Подготовить пакет и подтвердить
+      confirmDialogTitle: Подтвердить пакет и защитный порог
+      confirmDialogWarning: Выполняется по очереди и автоматически ставится на паузу до падения баланса ниже порога.
+      confirmTotalImages: 'Всего запланировано картинок'
+      confirmEstimatedAnlas: Оценка в единицах
+      confirmStopAnlas: Защитный порог баланса
+      confirmApproveRun: Подтвердить и запустить очередь
+      pauseJob: 'Пауза'
+      stopJob: 'Стоп'
+      cancelJob: 'Отмена'
+      reconcileJob: 'Сверить'
+      noMissingCards: 'У всех загруженных карт кодекса уже есть арт (или сначала добавьте новые карты).'
+      approveFailed: 'Ошибка запуска пакета: {reason}'
+      candidatePoolEmpty: 'Нет визуальных ресурсов по текущему фильтру.'
+      candidatePoolTitle: 'Пул визуальных кандидатов'
+      compiledPromptSample: Предпросмотр проверенного промпта (1-й)
+      defaultActionCloseup: 'Крупный план ключевой сцены'
+      defaultActionPortrait: 'Повседневный портрет'
+      defaultStyleWatercolor: 'Чистая акварель'
+      defaultSubjectCompanion: 'Спутник'
+      defaultSubjectProtagonist: 'Главный герой'
+      deleteAsset: 'Удалить'
+      deleteDialogBody: 'Удалить визуальный ресурс «{assetId}»? Он исчезнет из пула и экспортов.'
+      deleteDialogConfirm: 'Подтвердить удаление'
+      deleteDialogTitle: 'Удаление визуального ресурса'
+      deleteFailed: 'Ошибка удаления ресурса: {reason}'
+      deleteSuccess: 'Визуальный ресурс удалён: {assetId}'
+      dimActions: 'Ось B · Одежда / Позы (по строке)'
+      dimStyles: 'Ось C · Стили / Художники (по строке)'
+      dimSubjects: 'Ось A · Персонажи / Объекты (по строке)'
+      favorite: 'В избранное'
+      favoriteFailed: 'Ошибка обновления избранного: {reason}'
+      favorited: 'В избранном'
+      favoritesOnly: 'Только избранное'
+      imageCountValue: '{count} изобр.'
+      jobProgressSummary: "{completed}/{total} · порог {stopAnlas} ед."
+      liveJobsTitle: 'Активные пакетные задачи'
+      matrixProposalTitle: Пакетная генерация комбинаций ({count} изобр.)
+      missingCardsProposalTitle: 'Пакет для карточек без арта ({count} изобр.)'
+      nextPage: 'Далее'
+      pageIndicator: 'Стр. {current} / {total}'
+      pendingProposalsTitle: Очередь на подтверждение
+      prevPage: 'Назад'
+      proposalSummary: "{count} шт. · оц. {estimated} ед. · порог {stopAnlas} ед."
+      proposeFailed: 'Ошибка создания черновика пакета: {reason}'
+      repeatFactor: Повторы на элемент
+      resumeFailed: 'Ошибка возобновления задачи: {reason}'
+      resumeJob: 'Продолжить'
+      runException: 'Сбой выполнения пакета: {reason}'
+      showAll: 'Показать все ({count})'
+      showPaged: 'По страницам'
+      statusCompleted: "Пакет завершён ({completed}/{total}, защитный порог: {stopAnlas} ед.)"
+      statusFailed: 'Пакет не выполнен (ошибок {failed}/{total})'
+      statusFailedWithReason: 'Пакет не выполнен ({completed}/{total}): {reason}'
+      statusPartial: Пакет частично завершён ({completed}/{total} ок, ошибок {failed}, неясно {unknown})
+      statusPartialWithReason: "Пакет частично завершён ({completed}/{total} ок, ошибок {failed}, неясно {unknown}): {reason}"
+      statusResuming: 'Возобновление задачи {jobId}…'
+      statusRunningInQueue: "Подтверждено ({total} шт., защитный порог: {stopAnlas} ед.); выполняется по очереди…"
+      statusStopAnlas: Баланс ниже защитного порога ({stopAnlas} ед.); безопасно приостановлено.
+      statusStopAnlasWithReason: "Сработала защитная пауза баланса (порог {stopAnlas} ед.): {reason}"
+      statusStoppedOrPaused: 'Пакет остановлен или на паузе ({status}, готово {completed}/{total})'
+      statusSubmitted: "Подтверждено и добавлено в очередь (защитный порог: {stopAnlas} ед.)"
+      statusUnknown: 'Удалённый итог неясен ({unknown} для сверки); автоповтор запрещён.'
+      statusUnknownWithReason: 'Удалённый итог неясен; автоповтор остановлен для ручной сверки: {reason}'
+      stepsLabel: Шаги генерации
+      legacyEngineReadonlyBadge: Устаревшая модель (только чтение 0.5.0)
+    publish:
+      title: 'Публикация и сборка производных пакетов'
+      hardlinkNotice: "Защита оригиналов включена: при экспорте создаются изолированные копии до изменения или очистки данных, исходная библиотека остаётся нетронутой."
+      metadataPolicyTitle: Политика приватности данных изображения (взаимоисключающая)
+      policyWipe: 'Публичный релиз · Стереть все метаданные (рекомендуется для площадок и публикаций)'
+      policyRestore: Внутренний архив · Сохранить исходный рецепт после увеличения
+      preflightTitle: 'Предэкспортная проверка арта рукописи'
+      runPreflight: 'Проверить арт к экспорту'
+      bundleTitle: 'Пакеты публикации и производных в один клик'
+      exportEpubBundle: 'Собрать EPUB 3 с иллюстрациями'
+      exportPdfBundle: 'Собрать PDF с иллюстрациями'
+      exportPoster: 'Экспорт постера персонажей'
+      runPublishPipeline: 'Подготовить к публикации и переименовать'
+      renamePreview: 'Предпросмотр первого имени файла'
+      bundleExportFailed: 'Ошибка сборки иллюстрированного {format}'
+      downloadUnsupported: 'Скачивание файлов браузером недоступно в этой среде'
+      downloadedBinary: 'Скачано {file} ({bytes} байт, вложено {count} изобр.)'
+      downloadedPrintableHtml: 'Скачан HTML для печати: {file} (вложено {count} изобр.)'
+      downloadedText: 'Скачано {file} (вложено {count} изобр.)'
+      emptyChaptersError: 'Текст глав не найден; сначала напишите и сохраните главы.'
+      exportedToPath: 'Экспортировано в {path} (вложено {count} изобр.)'
+      flushDirtyFailed: 'Не удалось сохранить несохранённые правки'
+      includeDate: 'Добавить дату в имя файла'
+      includeSequence: 'Добавить порядковый номер'
+      noActiveAssetsError: 'Нет активных визуальных ресурсов для публикации (сначала создайте или импортируйте изображения).'
+      noExportPayloadError: 'Главный процесс не вернул данные, HTML или путь файла'
+      outputDir: 'Папка вывода'
+      pdfWriteFailed: 'Ошибка рендера и сохранения PDF'
+      posterExportFailed: 'Ошибка экспорта постера связей'
+      posterExportedPath: 'Постер экспортирован в {path} (скрыто секретов: {redacted})'
+      posterGeneratedPack: 'Пакет постера {packId} создан (скрыто секретов: {redacted})'
+      preflightIllustrationsCount: 'Иллюстрации: {count}'
+      preflightIssuesCount: 'Замечания: {count}'
+      preflightNeedsAttention: 'Нужны визуальные элементы'
+      preflightPass: 'Визуальная проверка пройдена'
+      previewCoverLabel: 'cover_final'
+      publishRunFailed: 'Ошибка конвейера публикации'
+      publishRunSuccess: "Обработано {count} файлов (оригиналов защищено: {detached}, папка: {dir})"
+      toolDownloadable: 'Доступно в Настройках'
+      toolPendingCalibration: Ожидается калибровка хэша (загрузка недоступна)
+      toolReinstallRequired: Нет исполняемого файла (нужна переустановка)
+      toolReady: Готово (Локально бесплатно)
+      upscalerPendingCalibrationGuidance: Официальная калибровка локального увеличителя ожидается, загрузка в один клик недоступна в этой версии; вы можете выполнить экспорт напрямую без увеличения.
+      upscalerReinstallGuidance: В устаревшем архиве увеличителя отсутствует рабочий исполняемый файл; откройте «Настройки → Визуальный словарь и локальные инструменты» для очистки папки.
+      upscalerInstallGuidance: Локальный увеличитель ещё не готов; проверьте статус для бесплатного локального увеличения в разделе «Настройки → Визуальный словарь и локальные инструменты».
+      upscalerNotReadyError: Выбранный локальный увеличитель не установлен или его исполняемый файл не готов; запрос отменён. Выберите «Нет» или проверьте состояние в Настройках.
+      untitledBook: 'Без названия'
+      writeNullComment: 'Записать пустой комментарий после очистки метаданных'
+      toolReadyCustom: Готово (Локальная программа · Бесплатно)
+      toolCustomBoundBadge: 'Локальная программа привязана'
+      toolCustomAvailableBadge: 'Доступна локальная программа'
+      toolCustomPathLabel: 'Привязанная локальная программа'
+      toolCustomPathInvalid: 'Локальная программа недоступна'
+      toolCustomPathInvalidNotice: 'Привязанный локальный исполняемый файл отсутствует, перемещён или не имеет прав на выполнение. Выберите другую программу или сбросьте путь.'
+      toolPendingCalibrationWithCustomHint: 'Онлайн-пакет с проверенным хэшем ещё не откалиброван, но вы можете выбрать уже установленную локальную программу и включить инструмент сейчас.'
+      toolPickLocalBtn: 'Выбрать локальную программу'
+      toolChangeLocalBtn: 'Сменить программу'
+      toolClearLocalBtn: 'Очистить путь'
+      toolPickSuccess: 'Для «{name}» привязана локальная программа ({path}).'
+      toolClearSuccess: 'Пользовательский путь для «{name}» очищен.'
+      toolPickFailed: 'Не удалось привязать локальную программу для «{name}»: {reason}'
+      toolClearFailed: 'Не удалось очистить путь для «{name}»: {reason}'
+      toolVulkanUnavailable: 'Vulkan недоступен'
+      vulkanPrecheckTitle: 'Неполная среда Linux Vulkan — запуск {name} невозможен'
+      vulkanReason_missing_icd: 'Не найден читаемый манифест драйвера GPU Vulkan (ICD JSON) в /usr/share/vulkan/icd.d или /etc/vulkan/icd.d. Установите драйвер Vulkan для вашей видеокарты (например, mesa-vulkan-drivers или драйвер NVIDIA Vulkan) и обновите.'
+      vulkanReason_missing_libvulkan: 'В системе не найдена библиотека загрузчика Vulkan libvulkan.so.1. Установите пакет загрузчика (например, libvulkan1 или vulkan-icd-loader) и обновите.'
+      vulkanReason_missing_both: 'Отсутствуют и загрузчик Vulkan (libvulkan.so.1), и манифест драйвера GPU (ICD JSON). Установите libvulkan1 / vulkan-icd-loader и драйвер Vulkan для видеокарты перед запуском локального апскейлинга.'
+      vulkanReason_unknown: 'Предпроверка Vulkan в Linux не пройдена. Убедитесь, что загрузчик Vulkan и драйвер видеокарты установлены корректно.'
+      upscalerVulkanBlockedGuidance: 'Среда Linux Vulkan неполна, поэтому локальный апскейлинг приостановлен для предотвращения сбоев. Вы всё равно можете выполнить экспорт без апскейлинга.'
+    topbar:
+      dictionarySettings: 'Визуальный словарь и кодекс'
+      moreActions: 'Ещё действия'
+    workspaceTab:
+      create: Создание и режиссура
+    evolutionStrip:
+      title: Эволюция изображения
+      empty: Создайте или импортируйте изображения, чтобы отслеживать здесь каждую правку и ветку.
+      expandCanvas: Открыть холст веток
+      branchSelect: Сменить ветку
+      allBranches: Все ветки
+      stats: "{branches} вет. · {versions} верс. · {images} изобр."
+      forkFromHere: Ответвить отсюда
+      diffNone: Исходная версия
+      compareBtn: Сравнить
+      pickBtn: Выбор ({count})
+      collapse: Свернуть ленту
+      expand: Развернуть ленту
+      currentNode: В фокусе
+      adoptedCover: Обложка
+      adoptedPortrait: Портрет
+      adoptedScene: Сцена
+    branchCanvas:
+      title: Холст ветвления изображений
+      subtitle: Все ветки на одном холсте · Ctrl/⌘-клик по двум версиям для сравнения
+      searchPlaceholder: Фильтр по тегам, названию ветки или метке…
+      zoomIn: Приблизить
+      zoomOut: Отдалить
+      fitView: По размеру окна
+      minimapTitle: Мини-карта
+      collapseSubtree: Свернуть ({count})
+      expandSubtree: Развернуть ({count})
+      compareHint: "Выбрана A: {label} — нажмите Ctrl/⌘-клик по другой версии для сравнения"
+      clearCompare: Снять выбор
+      forkAction: Ответвить здесь
+      adoptAsCover: Принять как обложку
+      adoptAsPortrait: Принять как портрет
+      adoptAsScene: Принять как сцену
+      renameBranch: Переименовать ветку
+      deleteBranch: Удалить ветку
+      renamePlaceholder: Новое название ветки
+      saveRename: Сохранить имя
+      diffHeader: Отличия от родителя
+      noNodes: Версий эволюции пока нет. Сгенерируйте или импортируйте изображение, чтобы начать ветвление.
+      noMatch: Нет версий, подходящих под «{query}».
+      mainBranch: Основная
+      imageCountBadge: "{count} шт."
+      forkCreated: Создана ветка «{name}» от этой версии, параметры загружены.
+      adoptedSuccess: Версия принята как «{badge}».
+      branchRenamed: Ветка переименована в «{name}».
+      branchDeleted: Ветка «{name}» удалена.
+    branchCompare:
+      title: Сравнение между ветками
+      sideBySide: Рядом
+      curtain: Шторка
+      swapSides: Поменять местами
+      leftVersion: Левая версия (A)
+      rightVersion: Правая версия (B)
+      candidateNav: "{index}/{total} (← / →)"
+      diffTitle: Различия рецепта
+      diffEmpty: Промпты и параметры этих двух версий полностью совпадают.
+      diffPositive: Прямой промпт
+      diffNegative: Обратный промпт
+      diffParams: Параметры
+      diffOrderOnly: Изменился только порядок тегов.
+      pickLeft: Выбрать левую версию
+      pickRight: Выбрать правую версию
+    pickModal:
+      title: Выбор кандидатов версии
+      subtitle: Отметьте избранное, задайте фокус или сразу примите как Обложку / Портрет / Сцену
+      setFocus: В фокус
+      star: Избранное
+      starred: В избранном
+      adoptCover: На обложку
+      adoptPortrait: Как портрет
+      adoptScene: Как сцену
+      empty: В этой версии пока нет вариантов изображений.
+      countLabel: "Вариантов: {count}"
+    directorTools:
+      triggerBtn: Инструменты
+      title: Быстрая обработка изображения
+      noSource: Сначала выберите изображение перед запуском инструмента.
+      running: Обработка изображения…
+      success: Готово — создано {count} новых изобр., добавлены в дерево эволюции.
+      failed: "Сбой инструмента: {reason}"
+      bgRemoval: Удалить фон (3 варианта)
+      emotion: Изменить эмоцию (24 эмоции)
+      lineart: Извлечь лайнарт
+      sketch: Преобразовать в набросок
+      colorize: Автопокрас
+      declutter: Убрать лишние детали
+      outpaint: Бесшовное расширение
+      enhance: HD-улучшение
+      upscale: Увеличить
+      emotionLabel: Целевая эмоция
+      defryLabel: Интенсивность (0 мягко — 5 сильно)
+      promptHintLabel: Доп. подсказка (необяз.)
+      promptHintPlaceholder: "напр.: тёплый свет, мягкая акварель"
+      outpaintDirection: Расширить края
+      outpaintTop: Сверху
+      outpaintBottom: Снизу
+      outpaintLeft: Слева
+      outpaintRight: Справа
+      enhanceLevel: Сила улучшения
+      runTool: Запустить инструмент
+      emotionNames:
+        neutral: Спокойствие
+        happy: Радость
+        sad: Грусть
+        angry: Злость
+        scared: Испуг
+        surprised: Удивление
+        tired: Усталость
+        excited: Воодушевление
+        nervous: Волнение
+        thinking: Задумчивость
+        confused: Растерянность
+        shy: Смущение
+        disgusted: Отвращение
+        smug: Самодовольство
+        bored: Скука
+        laughing: Смех
+        irritated: Раздражение
+        aroused: Возбуждение
+        embarrassed: Неловкость
+        worried: Тревога
+        love: Влюблённость
+        determined: Решимость
+        hurt: Обида / боль
+        playful: Игривость
+    preciseRef:
+      toggleTitle: Точные референсы ({count}/{max})
+      hint: Прикрепите до 16 референсов персонажа, стиля или костюма (дополняет ДНК персонажа; +5 ед./шт. каждый).
+      addFromAsset: Добавить из галереи
+      pickAssetPlaceholder: Выберите изображение проекта как референс…
+      empty: Точные референсы ещё не добавлены.
+      kindCharacter: Персонаж
+      kindStyle: Стиль
+      kindCharacterStyle: Персонаж и стиль
+      kindOutfit: Костюм
+      keepOriginalOutfit: Сохранить исходный костюм
+      strengthLabel: Сила ({value})
+      fidelityLabel: Точность ({value})
+      remove: Удалить
+      extraPoints: "Референсы: +{count} ед./шт."
+    dedup:
+      summary: "Найдено повторов тегов: {removable}"
+      summaryWithConflict: "Повторов: {removable}, с разным весом: {conflicts} (оставлены)"
+      conflictsOnly: "Одноимённых тегов с разным весом: {conflicts} (оставлены)"
+      cleanBtn: Убрать повторы
+      cleanedNotice: "Удалено повторяющихся тегов: {count}."
+      redundantTag: Повтор
+      conflictTag: Разн. вес
+    presets:
+      triggerBtn: Фрагменты / Шаблоны
+      title: Фрагменты и полные шаблоны промптов
+      tabPositive: Прямые фрагменты
+      tabNegative: Обратные фрагменты
+      tabFull: Полные шаблоны
+      saveCurrentBlock: Сохранить как фрагмент
+      saveCurrentPreset: Сохранить текущий шаблон
+      namePlaceholder: Введите название, напр. Дождливая лунная ночь
+      contentPlaceholder: Введите текст промпта…
+      scopeProject: Этот проект
+      scopeGlobal: Глобально
+      insert: Вставить
+      apply: Загрузить шаблон
+      delete: Удалить
+      emptyBlocks: Сохранённых фрагментов пока нет. Сохраняйте частые связки тегов ниже.
+      emptyPresets: Сохранённых полных шаблонов пока нет. Сохраните текущие настройки в один клик.
+      savedNotice: "Сохранено: «{name}»."
+      appliedNotice: Загружен шаблон «{name}».
+    pausedQueue:
+      enqueuePausedBtn: В очередь на паузе (начать позже)
+      enqueuedPausedNotice: Добавлено в отложенную очередь. Запустите все элементы сразу во вкладке Очередь.
+      pausedQueueBanner: "Очередь на паузе · ожидает запуска элементов: {count}"
+      resumeAllBtn: Запустить всю очередь
+      pauseAllBtn: Поставить на паузу
+      resumedNotice: Отложенные пакетные задачи запущены.
+      pausedNotice: Очередь на паузе; новые задачи будут ждать запуска.
+  sandbox:
+    readonlyBanner: 'Демо-режим только для чтения без расхода средств: свободно просматривайте все 5 разделов Визуальной студии, наборы стилей и примеры; импорт, сохранение черновиков, привязка и запуск генерации или пакетной очереди отключены.'
+    readonlyBannerCompact: 'Демо-режим только для чтения без расхода средств: просмотр студии доступен, а генерация, пакетный запуск и сохранение черновиков отключены.'
+    readonlyBlockedError: 'Демо-песочница работает в режиме только для чтения; генерация изображений и сохранение черновиков отключены.'
+
+# ── assets ──
+assets:
+  empty: "Ресурсов пока нет"
+  import: "Импорт"
+  importTooltip: "Импортировать изображения с диска"
+  dropHint: "Перетащите изображения сюда или импортируйте из файлов. Картинки от агента тоже попадают сюда."
+  refresh: "Обновить"
+  refreshTooltip: "Пересканировать папку ресурсов"
+  search: "Поиск..."
+  filterByGroup: "Фильтр по группе"
+  name: "Название"
+  showInFolder: "Показать в папке"
+  showInFolderTooltip: "Открыть в проводнике системы"
+  showInFinder: Показать в Finder
+  showInFinderTooltip: Показать в Finder на macOS
+  save: "Сохранить"
+  group: "Группа"
+  groupPlaceholder: "Выберите или введите группу"
+  groupCharacter: "Персонаж"
+  groupScene: "Сцена"
+  groupProp: "Предмет"
+  description: "Описание"
+  descriptionPlaceholder: "Добавьте описание..."
+  ungrouped: "Без группы"
+  detailsTooltip: "Просмотр и правка метаданных ресурса"
+  retryTooltip: "Повторно загрузить миниатюру"
+  noProject: "Сначала откройте проект."
+  loadFailed: "Не удалось прочитать папку ресурсов"
+  retry: "Повторить"
+  gridView: "Сетка"
+  listView: "Список"
+  sortBy: "Сортировка"
+  sortName: "По имени"
+  sortTime: "По времени"
+  noMatchTitle: "Подходящих ресурсов нет"
+  noMatchBody: "Попробуйте другой запрос или сбросьте фильтры."
+  clearFilters: "Сбросить поиск и фильтры"
+  importFailed: "Сбой импорта — повторите попытку."
+  saveFailed: "Сбой сохранения — правки остались, можно повторить."
+  deleteFailed: "Сбой удаления — повторите попытку."
+  dropSaveFailed: "Не удалось сохранить часть перетащенных картинок"
+  thumbnailFailed: "Ошибка загрузки миниатюры"
+  loading: "Чтение библиотеки ресурсов…"
+  viewMode: "Вид"
+  details: "Детали"
+  close: "Закрыть"
+  discardTitle: "Отменить несохранённые правки?"
+  discardBody: "Изменения имени, группы или описания этого ресурса не сохранены."
+  discardConfirm: "Отменить правки"
+  noProjectRecord: "У проекта нет ID — метаданные не сохраняются."
+  dropDuplicates: "Пропущено файлов: {count} — файл с таким именем уже есть."
+  dropAborted: "Проект переключён — остальные файлы не импортированы."
+  atlasSectionTitle: "Действия с Атласом мира"
+  setAsAtlasBase: "🗺️ Сделать подложкой карты"
+  bindAsLandmark: "📍 Привязать к ориентиру"
+  atlasSelectMapTitle: "Выберите карту"
+  atlasSelectMapLabel: "Для какой карты задать это изображение подложкой?"
+  atlasSelectMapConfirm: "Задать и выровнять углы"
+  atlasBindLandmarkTitle: "Привязать к ориентиру на карте"
+  atlasBindLandmarkLabel: "Выберите место или ориентир атласа"
+  atlasBindLandmarkPlaceholder: "Выберите место"
+  atlasBindLandmarkConfirm: "Привязать"
+  atlasCancel: "Отмена"
+  atlasNoMap: "В проекте ещё нет карты мира. Сначала создайте её в Атласе мира."
+  atlasNoLocation: "Пока нет ориентиров атласа или карточек мест для привязки."
+  atlasBaseAdopted: "Принято как подложка карты. Открытие Атласа мира для выравнивания углов."
+  atlasBaseFailed: "Не удалось задать подложку карты: {reason}"
+  atlasLandmarkBound: "Изображение привязано к ориентиру «{name}»."
+  atlasLandmarkBindFailed: "Не удалось привязать к ориентиру: {reason}"
+  atlasLandmarkLinkedBadge: "Привязан ориентир: {name}"
+  centerTitle: "Единый центр визуальных ресурсов"
+  legacyFallbackBadge: "Просмотр каталога"
+  scopeSwitchLabel: "Область ресурсов"
+  scopeProject: "Текущий проект"
+  scopeGlobal: "Общие наборы стилей"
+  globalPacksEmpty: "Сохранённых межнаборных стилевых пакетов пока нет."
+  globalPackLocked: "Закреплено за книгой"
+  globalPackEngine: "Движок: {engine}"
+  globalPackArtists: "Весов художников: {count}"
+  groupingModeLabel: "Группировка"
+  groupingFolder: "По папкам"
+  groupingSimilar: "Кластеры похожих"
+  groupingOrigin: "По источнику"
+  groupingStyle: "По пакету стиля"
+  groupingFlat: "Сплошной список"
+  similarityLabel: "Порог взвешенного сходства"
+  similarityValue: "{percent}%"
+  clusteringComputing: "Асинхронная кластеризация…"
+  clusterSimilarPrefix: "Кластер похожих #{index}"
+  clusterAvgSimilarity: "Ср. {percent}%"
+  originFilterLabel: "Источник"
+  originAll: "Все источники"
+  originGenerated: "Генерация ИИ"
+  originImported: "Импорт"
+  originInpaint: "Перерисовка"
+  originOutpaint: "Дорисовка"
+  originDirectorOp: "Режиссёр"
+  originUpscaled: "Апскейл"
+  originSketchToMap: "Эскиз в карту"
+  originPosterExport: "Постер"
+  sortBacklinks: "По ссылкам"
+  zipImport: "Импорт ZIP"
+  zipImportTooltip: "Пакетный импорт изображений из ZIP с дедупликацией SHA-256"
+  zipExport: "Экспорт ZIP"
+  zipExportTooltip: "Экспорт отфильтрованных ресурсов с manifest.json в ZIP"
+  zipImportEmpty: "В выбранном ZIP-архиве нет поддерживаемых изображений."
+  zipImportSuccess: "Импортировано изображений из ZIP: {count} (пропущено: {skipped})."
+  zipImportFailed: "Ошибка импорта ZIP: {reason}"
+  zipExportEmpty: "Нет отфильтрованных изображений для экспорта."
+  zipExportSuccess: "Экспортировано изображений с манифестом в ZIP: {count}."
+  zipExportFailed: "Ошибка экспорта ZIP: {reason}"
+  detailPaneLabel: "Панель сведений о ресурсе"
+  detailPaneResize: "Изменить ширину панели сведений"
+  detailDimensions: "{width} × {height} · {size}"
+  blurShieldNotice: "Включена защита размытием"
+  blurRevealBtn: "Показать временно"
+  blurHideBtn: "Вернуть размытие"
+  dedupSectionTitle: "Дедупликация SHA-256 и метаданные"
+  dedupUnique: "Уникальный ресурс"
+  dedupShared: "Дубликат · общих копий: {count}"
+  dedupShaLabel: "Хеш SHA-256"
+  dedupCopySha: "Копировать полный SHA-256"
+  dedupShaCopied: "Полный хеш SHA-256 скопирован."
+  dedupUnindexed: "Ещё не проиндексирован в SQLite"
+  dedupMetadataSource: "Источник метаданных"
+  dedupMetaNone: "Нет встроенных метаданных генерации"
+  dedupMetaPngText: "PNG tEXt"
+  dedupMetaPngItxt: "PNG iTXt"
+  dedupMetaStealthInfo: "NovelAI Stealth Alpha"
+  dedupMetaStealthComp: "NovelAI Stealth Compressed"
+  dedupMetaExif: "EXIF / XMP"
+  dedupMetaRecipe: "Снимок рецепта Closure"
+  dedupSeedLabel: "Сид (Seed)"
+  dedupExtractBtn: "Извлечь промпт и стеганографию"
+  dedupExtractDone: "Извлечены встроенные метаданные PNG/стеганографии."
+  dedupExtractNone: "Встроенные промпты и стегано-параметры не найдены."
+  dedupExtractFailed: "Ошибка извлечения метаданных: {reason}"
+  lineageSectionTitle: "Древо происхождения"
+  lineageEmpty: "Корневой ресурс без предков и производных версий."
+  lineageAncestors: "Предки ({count})"
+  lineageDescendants: "Производные ({count})"
+  lineageKindRoot: "Исходник"
+  lineageKindVariant: "Вариант"
+  lineageKindInpaint: "Перерисовка"
+  lineageKindOutpaint: "Дорисовка"
+  lineageKindUpscale: "Апскейл"
+  lineageKindEnhance: "Улучшение"
+  lineageKindLightingVariant: "Вариант света"
+  lineageKindDirectorOp: "Операция режиссёра"
+  lineageKindSketchToMap: "Эскиз в карту"
+  lineageKindMetadataWipe: "Очищенный экспорт"
+  backlinksSectionTitle: "Обратные ссылки (Backlinks)"
+  backlinksCountBadge: "Ссылок: {count}"
+  backlinksLoading: "Загрузка связей и обратных ссылок…"
+  backlinksEmpty: "Не используется обложками, карточками, сценами или картами."
+  backlinkJumpBtn: "Перейти"
+  backlinkUnbindBtn: "Отвязать безопасно"
+  backlinkJumpedToast: "Переход к источнику ссылки: {target}"
+  backlinkKindProjectCover: "Обложка книги"
+  backlinkKindVolumeCover: "Обложка тома"
+  backlinkKindCharacterAvatar: "Аватар персонажа"
+  backlinkKindCharacterIdentitySheet: "Лист внешности"
+  backlinkKindCharacterPortrait: "Портрет персонажа"
+  backlinkKindCharacterStagePortrait: "Портрет этапа"
+  backlinkKindCharacterDisguisePortrait: "Портрет маскировки"
+  backlinkKindSceneIllustration: "Иллюстрация сцены"
+  backlinkKindChapterPassage: "Иллюстрация главы"
+  backlinkKindCardVisual: "Иллюстрация карточки"
+  backlinkKindAtlasBase: "Подложка атласа"
+  backlinkKindAtlasLandmark: "Ориентир атласа"
+  backlinkKindWorldSimEvent: "Событие мира"
+  safeDeleteBtn: "Безопасное удаление (Корзина)"
+  safeDeleteUnavailable: "Откройте проект перед использованием безопасного удаления."
+  sandboxReadonlyBanner: "Демо-режим только для чтения: просматривайте, ищите, группируйте, проверяйте метаданные и экспортируйте ассеты свободно; импорт, редактирование, привязка и удаление заблокированы."
+projectTree:
+  title: "Файлы проекта"
+  chapters: "Главы"
+  scenes: "Сцены"
+  assetsDir: "Ресурсы"
+  projectConfig: "Конфиг проекта"
+  ariaLabel: "Файлы проекта"
+  unsaved: "Не сохранено"
+  empty: "(пусто)"
+  refresh: "Обновить"
+  deleteFailed: "Ошибка удаления"
+  renameFailed: "Ошибка переименования"
+  createFailed: "Ошибка создания"
+  nameExists: "«{name}» уже существует здесь"
+  invalidName: "Имя не может содержать / \\ или .."
+  deleteFileTitle: "Удалить файл"
+  deleteDirTitle: "Удалить папку"
+  deleteConfirmFile: "Удалить «{name}»? Это действие необратимо."
+  deleteConfirmDir: "Удалить папку «{name}» и всё её содержимое? Это действие необратимо."
+  noProjectPath: "Проект не открыт."
+  importFailed: "Ошибка импорта файла"
+  pdfNoPreview: "PDF сохранён в inbox/ — перетащите его в чат агента для разбора и чтения."
+  mapsDir: Атлас мира
+  settingsDir: Стиль и правила
+
+# ── inspector ──
+inspector:
+  script:
+    format: "Формат"
+fileEditor:
+  readOnly: "Этот тип файла нельзя редактировать"
+  convertToMd: "Преобразовать в Markdown"
+  docxConverted: "Преобразовано в {name}"
+  docxConvertFailed: "Ошибка преобразования"
+  confirmCloseTitle: "Несохранённые изменения"
+  confirmCloseDesc: "В файле {name} есть несохранённые изменения. Сохранить перед закрытием?"
+  cancel: "Отмена"
+  dontSave: "Не сохранять"
+  save: "Сохранить"
+  close: "Закрыть"
+  closeOthers: "Закрыть другие"
+  closeToRight: "Закрыть справа"
+  reopenClosed: "Открыть закрытую вкладку"
+  copyPath: "Копировать путь"
+  showInExplorer: "Показать в проводнике"
+  showInFinder: Показать в Finder
+  externalChangedTitle: "Файл изменён на диске"
+  externalChangedDesc: "Этот файл был изменён вне редактора, при этом у вас есть несохранённые правки."
+  externalDeletedTitle: "Файл удалён с диска"
+  externalDeletedDesc: "Этот файл был удалён вне редактора, при этом у вас есть несохранённые правки."
+  sourceModeTitle: "Открыто в режиме исходника"
+  sourceModeDesc: "В файле есть элементы, которые визуальный редактор не сохраняет (таблицы, картинки, сырой HTML…). Прямая правка исходника сохранит их в целости."
+  splitNeedsSecondFile: "Откройте другой файл для разделённого вида — один и тот же файл нельзя открыть в обеих панелях."
+  reloadFromDisk: "Перезагрузить"
+  keepMine: "Оставить мои правки"
+  saveAnyway: "Всё равно сохранить"
+  saveFailedOnClose: "Не удалось сохранить: {names}. Всё равно закрыть и потерять эти изменения?"
+  saveFailedToast: "Ошибка сохранения: {names}"
+  projectUnsavedOnClose: "Изменения проекта не сохранены. Всё равно закрыть и потерять их?"
+  projectUnsavedToast: "Изменения проекта не сохранены"
+  openInTab: "Открыть во вкладке"
+  unsavedDot: "Есть несохранённые изменения"

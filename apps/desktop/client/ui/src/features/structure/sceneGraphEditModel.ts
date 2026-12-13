@@ -25,13 +25,11 @@ import type {
   SceneEdge,
   SceneGraph,
   SceneGraphAction,
+  SceneNode,
   SceneNodeRole,
-} from '@orison/shared-contracts';
-import { episodeOutlineSchema } from '@orison/shared-contracts';
-import {
-  PENDING_CHAPTER_SENTINEL,
-  resolveSceneChapterRange,
-} from './workbenchLayout';
+} from '@closure/shared-contracts';
+import { episodeOutlineSchema } from '@closure/shared-contracts';
+import { PENDING_CHAPTER_SENTINEL, resolveSceneChapterRange } from './workbenchLayout';
 
 type EpisodeOutline = z.infer<typeof episodeOutlineSchema>;
 
@@ -57,17 +55,26 @@ export function nextIdWithPrefix(ids: string[], prefix: string): string {
 
 /** 下一个场景 id（`S-1` 起步，跳过既有 `S-n`）。 */
 export function nextSceneId(graph: SceneGraph): string {
-  return nextIdWithPrefix(graph.nodes.map((n) => n.id), 'S');
+  return nextIdWithPrefix(
+    graph.nodes.map((n) => n.id),
+    'S',
+  );
 }
 
 /** 下一条线 id（`L-1` 起步）。 */
 export function nextLineId(graph: SceneGraph): string {
-  return nextIdWithPrefix(graph.lines.map((l) => l.id), 'L');
+  return nextIdWithPrefix(
+    graph.lines.map((l) => l.id),
+    'L',
+  );
 }
 
 /** 下一条边 id（`E-1` 起步）。 */
 export function nextEdgeId(graph: SceneGraph): string {
-  return nextIdWithPrefix(graph.edges.map((e) => e.id), 'E');
+  return nextIdWithPrefix(
+    graph.edges.map((e) => e.id),
+    'E',
+  );
 }
 
 // ── SP-1 新建场景 ──
@@ -83,43 +90,94 @@ export type AddSceneInput = {
   lineTags: string[];
   /** 空标题省略（schema title.min(1)——空串无意义，缺省回退显示 id）。 */
   title?: string;
+  /** 可选场景简要说明（空串省略）。 */
+  summary?: string;
   role?: SceneNodeRole;
   /**
    * 呈现序显式指定（批 7 章轴：因果列头「＋」建场景时传 {chapter, pos}——章归属
    * 即所见即所得）。缺省时 schema 默认 {0,0} 兜底。
    */
   presentationOrder?: { chapter: number; pos: number };
+  /** 显式保留/指定单章归属 episodeId（P0-1：不再在构建 action 时丢失）。 */
+  episodeId?: string;
+  /** 显式保留/指定多章跨集 spans（P0-1：不再在构建 action 时丢失）。 */
+  presentationSpans?: SceneNode['presentationSpans'];
+  /** 可选分集大纲：当未显式传 episodeId 时，按 presentationOrder.chapter 确定性匹配填充。 */
+  episodes?: readonly EpisodeOutline[];
 };
 
 /**
- * 构造 add_scene action（id 自动 `S-{max+1}`）。storyTime 钳为非负整数（schema 约束）；
- * chapter 同钳。纯函数；返回单个 action（调用方包成数组喂投影器）。
+ * 按章号 `chapter` 从 `episodes` 中确定性查找对应的 `episode.id`。
+ * 若 `episodes` 缺失或未找到匹配 `index === chapter` 的集，返回 `undefined`。
  */
+export function resolveEpisodeIdForChapter(
+  episodes: readonly EpisodeOutline[] | undefined,
+  chapter: number,
+): string | undefined {
+  if (!Array.isArray(episodes) || !Number.isFinite(chapter)) return undefined;
+  const normalized = Math.floor(chapter);
+  return episodes.find((ep) => ep.index === normalized)?.id;
+}
+
 /**
  * 构造 add_scene action（id 自动 `S-{max+1}`）。storyTime/chapter/pos 全走
  * `clampStoryTime` 单一钳制（NaN/负/小数 → 非负整数；schema 契约）；**省略分支具化
  * 默认 `{ chapter: 0, pos: 0 }`**（CR 组 3c：创建流程不再生产缺 presentationOrder 的
  * 形态——drop 处理器对无章数据拒写，schema 默认兜底改为显式产出，读写两路同形）。
+ * P0-1：保留显式传入的 `episodeId` / `presentationSpans`；若缺 `episodeId` 但传入了
+ * `episodes`，确定性按 `presentationOrder.chapter` 匹配填充 `episodeId`。
  * 纯函数；返回单个 action（调用方包成数组喂投影器）。
  */
 export function buildAddSceneAction(graph: SceneGraph, input: AddSceneInput): SceneGraphAction {
+  const presentationOrder = input.presentationOrder
+    ? {
+        chapter: clampStoryTime(input.presentationOrder.chapter),
+        pos: clampStoryTime(input.presentationOrder.pos),
+      }
+    : { chapter: 0, pos: 0 };
+  const resolvedEpisodeId =
+    input.episodeId ?? resolveEpisodeIdForChapter(input.episodes, presentationOrder.chapter);
+  const trimmedSummary = input.summary?.trim();
   const base = {
     id: nextSceneId(graph),
     storyTime: clampStoryTime(input.storyTime),
-    role: input.role ?? 'normal' as const,
+    role: input.role ?? ('normal' as const),
     lineTags: [...input.lineTags],
     ...(input.title ? { title: input.title } : {}),
-    presentationOrder: input.presentationOrder
-      ? {
-          chapter: clampStoryTime(input.presentationOrder.chapter),
-          pos: clampStoryTime(input.presentationOrder.pos),
-        }
-      : { chapter: 0, pos: 0 },
+    ...(trimmedSummary ? { summary: trimmedSummary } : {}),
+    presentationOrder,
+    ...(resolvedEpisodeId ? { episodeId: resolvedEpisodeId } : {}),
+    ...(input.presentationSpans && input.presentationSpans.length > 0
+      ? { presentationSpans: input.presentationSpans.map((span) => ({ ...span })) }
+      : {}),
   };
   return {
     op: 'add_scene',
     scene: base,
   };
+}
+
+/**
+ * 为缺乏 `episodeId`（或章号与 `episodes` 脱节）的单章场景确定性同步 `episodeId`，
+ * 同时完整保留多章 `presentationSpans` 与所有无法匹配 `episodes` 的既定字段。
+ * 无变更时返回原图引用。Pure。
+ */
+export function syncSceneGraphEpisodes(
+  graph: SceneGraph,
+  episodes: readonly EpisodeOutline[] | undefined,
+): SceneGraph {
+  if (!Array.isArray(episodes) || episodes.length === 0) return graph;
+  let changed = false;
+  const nodes = graph.nodes.map((node) => {
+    if (node.presentationSpans && node.presentationSpans.length > 0) return node;
+    const chapter = node.presentationOrder?.chapter;
+    if (chapter === undefined) return node;
+    const matched = resolveEpisodeIdForChapter(episodes, chapter);
+    if (!matched || node.episodeId === matched) return node;
+    changed = true;
+    return { ...node, episodeId: matched };
+  });
+  return changed ? { ...graph, nodes } : graph;
 }
 
 /** 全图最大 storyTime 的下一档（新建场景的中性机械默认；空图 → 0）。 */
@@ -144,7 +202,7 @@ export function nextStoryTime(graph: SceneGraph): number {
 export function countScenesInChapter(
   graph: SceneGraph,
   chapter: number,
-  episodes?: EpisodeOutline[]
+  episodes?: EpisodeOutline[],
 ): number {
   const ch = Number.isFinite(chapter) ? Math.max(0, Math.floor(chapter)) : -1;
   if (ch < 0) return 0;
@@ -178,7 +236,7 @@ export function countScenesInChapter(
 /** 解析新建场景的默认归属线：当前聚焦线优先，缺省回退第一条主线，再回退首线。 */
 export function resolveDefaultLineId(
   graph: SceneGraph,
-  focusedLineId: string | null
+  focusedLineId: string | null,
 ): string | undefined {
   if (focusedLineId && graph.lines.some((l) => l.id === focusedLineId)) return focusedLineId;
   return (graph.lines.find((l) => l.is_main_thread) ?? graph.lines[0])?.id;
@@ -212,10 +270,19 @@ export function countScenesOnLine(graph: SceneGraph, lineId: string): number {
 }
 
 /** 构造 add_line action（id 自动 `L-{max+1}`、topology_role 默认 converging）。 */
-export function buildAddLineAction(graph: SceneGraph, name: string): SceneGraphAction {
+export function buildAddLineAction(
+  graph: SceneGraph,
+  name: string,
+  options?: { isMainThread?: boolean },
+): SceneGraphAction {
   return {
     op: 'add_line',
-    line: { id: nextLineId(graph), name, topology_role: 'converging' },
+    line: {
+      id: nextLineId(graph),
+      name,
+      topology_role: 'converging',
+      ...(options?.isMainThread ? { is_main_thread: true } : {}),
+    },
   };
 }
 
@@ -228,10 +295,13 @@ export function buildRemoveLineActions(graph: SceneGraph, lineId: string): Scene
   if (!graph.lines.some((l) => l.id === lineId)) return [];
   const stripActions = graph.nodes
     .filter((n) => n.lineTags.includes(lineId))
-    .map((n) => ({
-      op: 'update_scene',
-      scene: { id: n.id, lineTags: n.lineTags.filter((t) => t !== lineId) },
-    }) as const);
+    .map(
+      (n) =>
+        ({
+          op: 'update_scene',
+          scene: { id: n.id, lineTags: n.lineTags.filter((t) => t !== lineId) },
+        }) as const,
+    );
   return [...stripActions, { op: 'remove_line', id: lineId } as const];
 }
 
@@ -248,7 +318,7 @@ export function hasEdgeBetween(graph: SceneGraph, from: string, to: string): boo
  */
 export function buildAddEdgeAction(
   graph: SceneGraph,
-  input: { from: string; to: string; type: SceneEdge['type'] }
+  input: { from: string; to: string; type: SceneEdge['type'] },
 ): SceneGraphAction | null {
   if (input.from === input.to) return null;
   if (hasEdgeBetween(graph, input.from, input.to)) return null;
@@ -271,7 +341,7 @@ export function clampStoryTime(value: number): number {
  */
 export function diffAddedNodeIds(
   prev: SceneGraph | undefined,
-  next: SceneGraph | undefined
+  next: SceneGraph | undefined,
 ): string[] {
   if (!prev || !next) return [];
   const prevIds = new Set(prev.nodes.map((n) => n.id));
@@ -288,7 +358,7 @@ export function diffAddedNodeIds(
 // ——后续若增补 op 类型，两 hook 的 updateField 调用点切换为 applyActions 即收口。
 
 /** 场景拖拽的 MIME 类型（HTML5 dataTransfer；因果骨架/工作台共享同一常量——单源）。 */
-export const SCENE_DRAG_MIME = 'application/x-orison-scene-drag';
+export const SCENE_DRAG_MIME = 'application/x-closure-scene-drag';
 
 export type SceneDragPayload = { nodeId: string };
 
@@ -308,9 +378,9 @@ export function decodeDragPayload(raw: string | null | undefined): SceneDragPayl
   try {
     const v: unknown = JSON.parse(raw);
     if (
-      typeof v === 'object'
-      && v !== null
-      && typeof (v as { nodeId?: unknown }).nodeId === 'string'
+      typeof v === 'object' &&
+      v !== null &&
+      typeof (v as { nodeId?: unknown }).nodeId === 'string'
     ) {
       return v as SceneDragPayload;
     }
@@ -349,13 +419,32 @@ function hasChapterShadows(node: SceneGraph['nodes'][number]): boolean {
 export function applyChapterDrop(
   graph: SceneGraph,
   nodeId: string,
-  targetChapter: number
+  targetChapter: number,
+  episodes?: readonly EpisodeOutline[],
 ): SceneGraph {
   if (!Number.isFinite(targetChapter)) return graph;
   const clamped = Math.max(0, Math.floor(targetChapter));
+  const hasEpisodes = Array.isArray(episodes);
+  const matchedEpisodeId = hasEpisodes ? resolveEpisodeIdForChapter(episodes, clamped) : undefined;
   let changed = false;
   const nodes = graph.nodes.map((node) => {
     if (node.id !== nodeId || !node.presentationOrder) return node;
+    if (hasEpisodes) {
+      if (
+        node.presentationOrder.chapter === clamped &&
+        !(node.presentationSpans && node.presentationSpans.length > 0) &&
+        node.episodeId === matchedEpisodeId
+      ) {
+        return node;
+      }
+      changed = true;
+      const { presentationSpans: _stripSpans, episodeId: _stripEpisodeId, ...rest } = node;
+      return {
+        ...rest,
+        ...(matchedEpisodeId ? { episodeId: matchedEpisodeId } : {}),
+        presentationOrder: { ...node.presentationOrder, chapter: clamped },
+      };
+    }
     if (node.presentationOrder.chapter === clamped && !hasChapterShadows(node)) return node;
     changed = true;
     const { presentationSpans: _stripSpans, episodeId: _stripEpisodeId, ...rest } = node;
@@ -374,9 +463,9 @@ export function applyPendingDrop(graph: SceneGraph, nodeId: string): SceneGraph 
   let changed = false;
   const nodes = graph.nodes.map((node) => {
     if (
-      node.id !== nodeId
-      || !node.presentationOrder
-      || (node.presentationOrder.chapter === PENDING_CHAPTER_SENTINEL && !hasChapterShadows(node))
+      node.id !== nodeId ||
+      !node.presentationOrder ||
+      (node.presentationOrder.chapter === PENDING_CHAPTER_SENTINEL && !hasChapterShadows(node))
     ) {
       return node;
     }
@@ -417,7 +506,7 @@ export function applyResizeSpanRange(
   nodeId: string,
   newStartCol: number,
   newEndCol: number,
-  episodes: EpisodeOutline[]
+  episodes: EpisodeOutline[],
 ): SceneGraph {
   if (!Array.isArray(episodes)) return graph;
   if (!Number.isFinite(newStartCol) || !Number.isFinite(newEndCol)) return graph;
@@ -491,15 +580,16 @@ export type ColumnRectEntry = { index: number; left: number; width: number };
 
 export function columnIndexFromRects(
   entries: readonly ColumnRectEntry[],
-  clientX: number
+  clientX: number,
 ): number | null {
   if (!Number.isFinite(clientX)) return null;
   const clean = entries
-    .filter((e) =>
-      Number.isInteger(e.index)
-      && Number.isFinite(e.left)
-      && Number.isFinite(e.width)
-      && e.width > 0
+    .filter(
+      (e) =>
+        Number.isInteger(e.index) &&
+        Number.isFinite(e.left) &&
+        Number.isFinite(e.width) &&
+        e.width > 0,
     )
     .sort((a, b) => a.left - b.left);
   if (clean.length === 0 || clientX < clean[0]!.left) return null;
@@ -523,12 +613,13 @@ export function buildNewSceneAtChapterAction(
     episodes?: EpisodeOutline[];
     /** 默认归属线候选（当前聚焦线）。 */
     focusedLineId?: string | null;
-  } = {}
+  } = {},
 ): Extract<SceneGraphAction, { op: 'add_scene' }> {
   const lineId = resolveDefaultLineId(graph, opts.focusedLineId ?? null);
   const action = buildAddSceneAction(graph, {
     storyTime: nextStoryTime(graph),
     lineTags: lineId ? [lineId] : [],
+    episodes: opts.episodes,
     presentationOrder: {
       chapter: clampStoryTime(chapterIdx),
       pos: countScenesInChapter(graph, chapterIdx, opts.episodes),
@@ -539,7 +630,7 @@ export function buildNewSceneAtChapterAction(
     // （字面 op），此分支按构造不可达；若未来 op 面扩出变种，在此早失败（两面板的
     // action.scene.id 取值不再下游炸 undefined）。
     throw new Error(
-      `buildNewSceneAtChapterAction: buildAddSceneAction produced unexpected op '${String(action.op)}'`
+      `buildNewSceneAtChapterAction: buildAddSceneAction produced unexpected op '${String(action.op)}'`,
     );
   }
   return action;
@@ -585,12 +676,15 @@ export function buildInsertChapterActions(
   graph: SceneGraph,
   episodes: EpisodeOutline[],
   insertAt: number,
-  newEpisodeTitle: string
+  newEpisodeTitle: string,
 ): InsertChapterPlan | null {
   if (!Array.isArray(episodes)) return null;
   if (!Number.isFinite(insertAt)) return null;
   const k = Math.max(0, Math.floor(insertAt));
-  const episodeId = nextIdWithPrefix(episodes.map((e) => e.id), 'ep');
+  const episodeId = nextIdWithPrefix(
+    episodes.map((e) => e.id),
+    'ep',
+  );
   // 机械默认显式补齐（mirror applyEpisodeActions add 分支契约「episode 已过
   // episodeOutlineSchema，defaults 已填」——UI 侧不经 schema parse，由构造层保证
   // 写出的章即刻 schema-shaped）。

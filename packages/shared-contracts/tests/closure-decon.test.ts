@@ -131,7 +131,17 @@ describe('deconPassStateSchema — 断点状态行', () => {
   }
 
   it('child A 四 pass + child B 预留（p3a/p3b/p4:<dim>/p5:<kind>/p6）全合法', () => {
-    for (const pass of ['p1a', 'p1b', 'p1c', 'p2', 'p3a', 'p3b', 'p6', 'p4:huoke', 'p5:scene_annotation']) {
+    for (const pass of [
+      'p1a',
+      'p1b',
+      'p1c',
+      'p2',
+      'p3a',
+      'p3b',
+      'p6',
+      'p4:huoke',
+      'p5:scene_annotation',
+    ]) {
       expect(deconPassStateSchema.safeParse(samplePass({ pass })).success).toBe(true);
     }
   });
@@ -155,18 +165,31 @@ describe('deconFactsSchema — P1b 逐章事实（无锚即丢 schema 半边）'
   });
 
   it('无锚即丢：entities/events/relationshipEdges/foreshadowPlanted/infoGap 任一项缺 span 拒', () => {
-    expect(() => deconFactsSchema.parse(sampleFacts({ entities: [{ name: '李三', type: 'person' }] }))).toThrow();
-    expect(() => deconFactsSchema.parse(sampleFacts({ events: [{ what: '挖出旧物', kernel: true }] }))).toThrow();
-    expect(() => deconFactsSchema.parse(sampleFacts({ foreshadowPlanted: [{ hint: '旧物' }] }))).toThrow();
-    expect(() => deconFactsSchema.parse(sampleFacts({ infoGap: [{ type: '悬疑未知' }] }))).toThrow();
+    expect(() =>
+      deconFactsSchema.parse(sampleFacts({ entities: [{ name: '李三', type: 'person' }] })),
+    ).toThrow();
+    expect(() =>
+      deconFactsSchema.parse(sampleFacts({ events: [{ what: '挖出旧物', kernel: true }] })),
+    ).toThrow();
+    expect(() =>
+      deconFactsSchema.parse(sampleFacts({ foreshadowPlanted: [{ hint: '旧物' }] })),
+    ).toThrow();
+    expect(() =>
+      deconFactsSchema.parse(sampleFacts({ infoGap: [{ type: '悬疑未知' }] })),
+    ).toThrow();
   });
 
   it('信息差 6 型正典枚举（中文词形）；越界值拒', () => {
     expect(DECON_INFO_GAP_TYPES).toHaveLength(6);
     for (const type of DECON_INFO_GAP_TYPES) {
-      expect(deconFactsSchema.safeParse(sampleFacts({ infoGap: [{ type, span: SPAN }] })).success).toBe(true);
+      expect(
+        deconFactsSchema.safeParse(sampleFacts({ infoGap: [{ type, span: SPAN }] })).success,
+      ).toBe(true);
     }
-    expect(deconFactsSchema.safeParse(sampleFacts({ infoGap: [{ type: '未知型', span: SPAN }] })).success).toBe(false);
+    expect(
+      deconFactsSchema.safeParse(sampleFacts({ infoGap: [{ type: '未知型', span: SPAN }] }))
+        .success,
+    ).toBe(false);
   });
 
   it('kernel 可选（缺省非 unknown——不写暗示已判的标记）；synopsis 非空', () => {
@@ -176,7 +199,9 @@ describe('deconFactsSchema — P1b 逐章事实（无锚即丢 schema 半边）'
   });
 
   it('实体五类封闭枚举', () => {
-    expect(() => deconFactsSchema.parse(sampleFacts({ entities: [{ name: 'x', type: 'idea', span: SPAN }] }))).toThrow();
+    expect(() =>
+      deconFactsSchema.parse(sampleFacts({ entities: [{ name: 'x', type: 'idea', span: SPAN }] })),
+    ).toThrow();
   });
 
   it('deconChapterFactsSchema 材料级键控行（ref+hash+章号）', () => {
@@ -188,7 +213,12 @@ describe('deconFactsSchema — P1b 逐章事实（无锚即丢 schema 半边）'
     });
     expect(row.chapterIndex).toBe(2);
     expect(() =>
-      deconChapterFactsSchema.parse({ materialRef: MAT_REF, derivedHash: 'nothash', chapterIndex: 2, facts: sampleFacts() }),
+      deconChapterFactsSchema.parse({
+        materialRef: MAT_REF,
+        derivedHash: 'nothash',
+        chapterIndex: 2,
+        facts: sampleFacts(),
+      }),
     ).toThrow();
   });
 });
@@ -202,7 +232,11 @@ describe('deconEntitySchema / deconDictionarySchema — P1c/P1a 行', () => {
       type: 'person',
       aliases: ['三哥'],
       mentions: [{ chapterIndex: 0, count: 3 }],
-      audit: { hallucinationFiltered: false, mergedFrom: ['李三', '三哥'], typeVotes: { person: 3 } },
+      audit: {
+        hallucinationFiltered: false,
+        mergedFrom: ['李三', '三哥'],
+        typeVotes: { person: 3 },
+      },
     });
     expect(entity.audit.mergedFrom).toHaveLength(2);
     expect(() =>
@@ -252,13 +286,23 @@ describe('deconCanonEntrySchema — canon 六域（无锚不立行）', () => {
   }
 
   it('六域封闭枚举 + 时间线容错三档', () => {
-    expect(DECON_CANON_DOMAINS).toEqual(['world', 'rule', 'character', 'tone', 'timeline', 'relationship']);
+    expect(DECON_CANON_DOMAINS).toEqual([
+      'world',
+      'rule',
+      'character',
+      'tone',
+      'timeline',
+      'relationship',
+    ]);
     expect(DECON_TIMELINE_CONSISTENCY).toEqual(['exact', 'intentional_loose', 'conflict']);
   });
 
   it('合法条目 parse 通过；payload 域内自由形状（passthrough）+ evidence 硬字段', () => {
     const entry = deconCanonEntrySchema.parse(
-      sampleCanon({ domain: 'character', payload: { evidence: 'exact', traits: [{ name: '重情', mutability: 'immutable' }] } }),
+      sampleCanon({
+        domain: 'character',
+        payload: { evidence: 'exact', traits: [{ name: '重情', mutability: 'immutable' }] },
+      }),
     );
     expect(entry.payload).toMatchObject({ evidence: 'exact' });
   });
@@ -268,15 +312,27 @@ describe('deconCanonEntrySchema — canon 六域（无锚不立行）', () => {
   });
 
   it('payload 缺 evidence 拒（F-13 证据分级硬字段）', () => {
-    expect(() => deconCanonEntrySchema.parse(sampleCanon({ payload: { summary: '无证据字段' } }))).toThrow();
-    expect(() => deconCanonEntrySchema.parse(sampleCanon({ payload: { evidence: 'maybe', summary: 'x' } }))).toThrow();
+    expect(() =>
+      deconCanonEntrySchema.parse(sampleCanon({ payload: { summary: '无证据字段' } })),
+    ).toThrow();
+    expect(() =>
+      deconCanonEntrySchema.parse(sampleCanon({ payload: { evidence: 'maybe', summary: 'x' } })),
+    ).toThrow();
   });
 
   it("provenance：source 恒 'decon'（C8 原作出处）；异源拒", () => {
     expect(() =>
-      deconCanonEntrySchema.parse(sampleCanon({ provenance: { source: 'community', materialId: 'mat-000000000001', bookTitle: null } })),
+      deconCanonEntrySchema.parse(
+        sampleCanon({
+          provenance: { source: 'community', materialId: 'mat-000000000001', bookTitle: null },
+        }),
+      ),
     ).toThrow();
-    expect(() => deconCanonEntrySchema.parse(sampleCanon({ provenance: { source: 'decon', materialId: 'bad', bookTitle: null } }))).toThrow();
+    expect(() =>
+      deconCanonEntrySchema.parse(
+        sampleCanon({ provenance: { source: 'decon', materialId: 'bad', bookTitle: null } }),
+      ),
+    ).toThrow();
   });
 
   it('timeline 域 payload 预期形状（consistency 三档——契约注释预留的硬半边经 passthrough 可携带）', () => {
@@ -367,28 +423,47 @@ describe('deconChapterLabelsSchema — P3a 逐章打标', () => {
 
   it('钩子/转折带 other 兜底（集外命中可观测计数，不静默编造型号）', () => {
     const labels = deconChapterLabelsSchema.parse(
-      sampleLabels({ hooks: [{ type: 'other', span: SPAN }], transitions: [{ type: 'other', span: SPAN }] }),
+      sampleLabels({
+        hooks: [{ type: 'other', span: SPAN }],
+        transitions: [{ type: 'other', span: SPAN }],
+      }),
     );
     expect(labels.hooks[0]?.type).toBe('other');
     expect(labels.transitions[0]?.type).toBe('other');
   });
 
   it('情绪拍/四相位封闭枚举：越界值拒（无 other——情绪轴正典 7 拍全闭）', () => {
-    expect(() => deconChapterLabelsSchema.parse(sampleLabels({ emotionalBeats: [{ beat: 'other', span: SPAN }] }))).toThrow();
+    expect(() =>
+      deconChapterLabelsSchema.parse(
+        sampleLabels({ emotionalBeats: [{ beat: 'other', span: SPAN }] }),
+      ),
+    ).toThrow();
     expect(() => deconChapterLabelsSchema.parse(sampleLabels({ plotPhase: '蓄力' }))).toThrow();
     // 四相位词形与情绪拍不通用（落袋为安 ∈ 四相位 / ∉ 7 拍）。
-    expect(() => deconChapterLabelsSchema.parse(sampleLabels({ emotionalBeats: [{ beat: '落袋为安', span: SPAN }] }))).toThrow();
+    expect(() =>
+      deconChapterLabelsSchema.parse(
+        sampleLabels({ emotionalBeats: [{ beat: '落袋为安', span: SPAN }] }),
+      ),
+    ).toThrow();
   });
 
   it('plotPhase / arcBoundary 可 null（无主导相位 / 无弧界候选的章）；confidence 越界拒', () => {
-    const labels = deconChapterLabelsSchema.parse(sampleLabels({ plotPhase: null, arcBoundary: null }));
+    const labels = deconChapterLabelsSchema.parse(
+      sampleLabels({ plotPhase: null, arcBoundary: null }),
+    );
     expect(labels.plotPhase).toBeNull();
     expect(labels.arcBoundary).toBeNull();
-    expect(() => deconChapterLabelsSchema.parse(sampleLabels({ arcBoundary: { isCandidate: true, confidence: 1.5 } }))).toThrow();
+    expect(() =>
+      deconChapterLabelsSchema.parse(
+        sampleLabels({ arcBoundary: { isCandidate: true, confidence: 1.5 } }),
+      ),
+    ).toThrow();
   });
 
   it('打标条目缺 span 拒（存的是已核验 span 形态——无锚即丢红线）', () => {
-    expect(() => deconChapterLabelsSchema.parse(sampleLabels({ hooks: [{ type: 'other' }] }))).toThrow();
+    expect(() =>
+      deconChapterLabelsSchema.parse(sampleLabels({ hooks: [{ type: 'other' }] })),
+    ).toThrow();
     expect(() => deconChapterLabelsSchema.parse(sampleLabels({ highlightSpans: [{}] }))).toThrow();
   });
 });
@@ -397,8 +472,24 @@ describe('deconArcsPayloadSchema — P3b 弧切分（unit=arcs）', () => {
   function sampleArcs(over: Record<string, unknown> = {}) {
     return {
       arcs: [
-        { index: 0, title: '第一卷 风起', fromChapter: 0, toChapter: 41, chapterCount: 42, charCount: 58_000, origin: 'volume' },
-        { index: 1, title: null, fromChapter: 42, toChapter: 80, chapterCount: 39, charCount: 61_000, origin: 'volume' },
+        {
+          index: 0,
+          title: '第一卷 风起',
+          fromChapter: 0,
+          toChapter: 41,
+          chapterCount: 42,
+          charCount: 58_000,
+          origin: 'volume',
+        },
+        {
+          index: 1,
+          title: null,
+          fromChapter: 42,
+          toChapter: 80,
+          chapterCount: 39,
+          charCount: 61_000,
+          origin: 'volume',
+        },
       ],
       audit: {
         source: 'volume',
@@ -421,8 +512,16 @@ describe('deconArcsPayloadSchema — P3b 弧切分（unit=arcs）', () => {
 
   it('形状违约拒：缺审计段 / origin 越界 / chapterCount 零', () => {
     expect(() => deconArcsPayloadSchema.parse({ arcs: sampleArcs().arcs })).toThrow();
-    expect(() => deconArcsPayloadSchema.parse(sampleArcs({ arcs: [{ ...sampleArcs().arcs[0], origin: 'guess' }] }))).toThrow();
-    expect(() => deconArcsPayloadSchema.parse(sampleArcs({ arcs: [{ ...sampleArcs().arcs[0], chapterCount: 0 }] }))).toThrow();
+    expect(() =>
+      deconArcsPayloadSchema.parse(
+        sampleArcs({ arcs: [{ ...sampleArcs().arcs[0], origin: 'guess' }] }),
+      ),
+    ).toThrow();
+    expect(() =>
+      deconArcsPayloadSchema.parse(
+        sampleArcs({ arcs: [{ ...sampleArcs().arcs[0], chapterCount: 0 }] }),
+      ),
+    ).toThrow();
   });
 });
 
@@ -483,15 +582,27 @@ describe('deconStatsPayloadSchema — P3b 统计族（unit=stats）', () => {
   });
 
   it('形状违约拒：分布负值 / 对话占比越界 / 缺 book 段', () => {
-    expect(() => deconStatsPayloadSchema.parse(sampleStats({ book: { ...sampleStats().book, chapterChars: dist({ min: -1 }) } }))).toThrow();
-    expect(() => deconStatsPayloadSchema.parse(sampleStats({ styleStats: { ...sampleStats().styleStats, dialogueLineRatio: 1.5 } }))).toThrow();
-    expect(() => deconStatsPayloadSchema.parse({ arcs: [], styleStats: sampleStats().styleStats })).toThrow();
+    expect(() =>
+      deconStatsPayloadSchema.parse(
+        sampleStats({ book: { ...sampleStats().book, chapterChars: dist({ min: -1 }) } }),
+      ),
+    ).toThrow();
+    expect(() =>
+      deconStatsPayloadSchema.parse(
+        sampleStats({ styleStats: { ...sampleStats().styleStats, dialogueLineRatio: 1.5 } }),
+      ),
+    ).toThrow();
+    expect(() =>
+      deconStatsPayloadSchema.parse({ arcs: [], styleStats: sampleStats().styleStats }),
+    ).toThrow();
   });
 
   it('deconDistributionSchema 空集约定（count=0 全 0——调用方免 null 分支）', () => {
     const empty = deconDistributionSchema.parse({ count: 0, min: 0, avg: 0, max: 0, sigma: 0 });
     expect(empty.count).toBe(0);
-    expect(() => deconDistributionSchema.parse({ count: -1, min: 0, avg: 0, max: 0, sigma: 0 })).toThrow();
+    expect(() =>
+      deconDistributionSchema.parse({ count: -1, min: 0, avg: 0, max: 0, sigma: 0 }),
+    ).toThrow();
   });
 });
 
@@ -507,24 +618,39 @@ describe('deconFindingsSchema — P4 问题单应答产物', () => {
   }
 
   it('合法 findings 往返（含 craftHint 落卡路由提示）', () => {
-    const parsed = deconFindingsSchema.parse({ findings: [sampleFinding()], synthesis: '期待感调度稳定。' });
+    const parsed = deconFindingsSchema.parse({
+      findings: [sampleFinding()],
+      synthesis: '期待感调度稳定。',
+    });
     expect(parsed.findings[0]?.craftHint?.category).toBe('qidaigan');
   });
 
   it('无锚即丢：evidence 空数组拒（min(1) 硬约束——R7/R8 红线）', () => {
-    expect(() => deconFindingsSchema.parse({ findings: [sampleFinding({ evidence: [] })], synthesis: 'x' })).toThrow();
+    expect(() =>
+      deconFindingsSchema.parse({ findings: [sampleFinding({ evidence: [] })], synthesis: 'x' }),
+    ).toThrow();
   });
 
   it('craftHint 可 null（不落卡发现）；category 越出 13 大类受控词表拒', () => {
-    expect(deconFindingsSchema.parse({ findings: [sampleFinding({ craftHint: null })], synthesis: '' }).findings[0]?.craftHint).toBeNull();
+    expect(
+      deconFindingsSchema.parse({ findings: [sampleFinding({ craftHint: null })], synthesis: '' })
+        .findings[0]?.craftHint,
+    ).toBeNull();
     expect(() =>
-      deconFindingsSchema.parse({ findings: [sampleFinding({ craftHint: { category: 'made-up' } })], synthesis: 'x' }),
+      deconFindingsSchema.parse({
+        findings: [sampleFinding({ craftHint: { category: 'made-up' } })],
+        synthesis: 'x',
+      }),
     ).toThrow();
   });
 
   it('insight/elaboration 非空（孤句不立说——空结论拒）', () => {
-    expect(() => deconFindingsSchema.parse({ findings: [sampleFinding({ insight: '' })], synthesis: 'x' })).toThrow();
-    expect(() => deconFindingsSchema.parse({ findings: [sampleFinding({ elaboration: '' })], synthesis: 'x' })).toThrow();
+    expect(() =>
+      deconFindingsSchema.parse({ findings: [sampleFinding({ insight: '' })], synthesis: 'x' }),
+    ).toThrow();
+    expect(() =>
+      deconFindingsSchema.parse({ findings: [sampleFinding({ elaboration: '' })], synthesis: 'x' }),
+    ).toThrow();
   });
 });
 
@@ -558,7 +684,11 @@ describe('deconStylePayloadSchema — P4 风格维 14 节 payload（E10.3b W3b�
     const parsed = deconStylePayloadSchema.parse(sampleStyle());
     expect(parsed.sections.voice).toContain('有限视角');
     // 仅 LLM 节 + 纯代码三节的合法最小形。
-    expect(deconStylePayloadSchema.safeParse(sampleStyle({ sections: { voice: 'v', stats: 's', excerpt: 'e', appendix: 'a' } })).success).toBe(true);
+    expect(
+      deconStylePayloadSchema.safeParse(
+        sampleStyle({ sections: { voice: 'v', stats: 's', excerpt: 'e', appendix: 'a' } }),
+      ).success,
+    ).toBe(true);
   });
 
   it('refine：缺纯代码三节任一拒（确定性产物不缺省）', () => {
@@ -570,15 +700,28 @@ describe('deconStylePayloadSchema — P4 风格维 14 节 payload（E10.3b W3b�
   });
 
   it('形状违约拒：键集外 section 键 / 空 excerptAnchors / 坏 materialId', () => {
-    expect(deconStylePayloadSchema.safeParse(sampleStyle({ sections: { bogus: 'x', stats: 's', excerpt: 'e', appendix: 'a' } })).success).toBe(false);
-    expect(deconStylePayloadSchema.safeParse(sampleStyle({ excerptAnchors: [] })).success).toBe(false);
-    expect(deconStylePayloadSchema.safeParse(sampleStyle({ materialId: 'mat-xyz' })).success).toBe(false);
+    expect(
+      deconStylePayloadSchema.safeParse(
+        sampleStyle({ sections: { bogus: 'x', stats: 's', excerpt: 'e', appendix: 'a' } }),
+      ).success,
+    ).toBe(false);
+    expect(deconStylePayloadSchema.safeParse(sampleStyle({ excerptAnchors: [] })).success).toBe(
+      false,
+    );
+    expect(deconStylePayloadSchema.safeParse(sampleStyle({ materialId: 'mat-xyz' })).success).toBe(
+      false,
+    );
   });
 });
 
 describe('child B 三表行 schema（product / report / review）', () => {
   it('DECON_REPORT_KINDS 四 kind（P5 三层 + 风格报告）；review 三 checkpoint / 三状态', () => {
-    expect(DECON_REPORT_KINDS).toEqual(['book_reading', 'chapter_review', 'scene_annotation', 'style_report']);
+    expect(DECON_REPORT_KINDS).toEqual([
+      'book_reading',
+      'chapter_review',
+      'scene_annotation',
+      'style_report',
+    ]);
     expect(DECON_REVIEW_CHECKPOINTS).toEqual(['dictionary', 'canon', 'craft']);
     expect(DECON_REVIEW_STATUSES).toEqual(['pending', 'approved', 'off']);
   });

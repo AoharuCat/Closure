@@ -6,14 +6,21 @@
  */
 import { readFileSync } from 'node:fs';
 import { chromium } from '@playwright/test';
+import { resolveCdpEndpoint } from './ports.js';
 
 async function main(): Promise<void> {
   const file = process.argv[2];
   if (!file) throw new Error('usage: tsx src/probe-run.ts <probe.js>');
   const js = readFileSync(file, 'utf8');
-  const browser = await chromium.connectOverCDP('http://127.0.0.1:9222', { timeout: 8000 });
-  const pages = browser.contexts().flatMap((c) => c.pages()).filter((p) => !p.url().startsWith('devtools://'));
-  if (pages.length !== 1) throw new Error(`expected 1 page, got ${pages.length}: ${pages.map((p) => p.url()).join(', ')}`);
+  const browser = await chromium.connectOverCDP(resolveCdpEndpoint(), { timeout: 8000 });
+  const pages = browser
+    .contexts()
+    .flatMap((c) => c.pages())
+    .filter((p) => !p.url().startsWith('devtools://'));
+  if (pages.length !== 1)
+    throw new Error(
+      `expected 1 page, got ${pages.length}: ${pages.map((p) => p.url()).join(', ')}`,
+    );
   const value = await pages[0]!.evaluate(js);
   console.log(JSON.stringify(value));
   browser.close();

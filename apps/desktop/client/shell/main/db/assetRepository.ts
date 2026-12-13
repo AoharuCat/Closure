@@ -28,11 +28,13 @@ export type UpsertAssetInput = {
 
 export function listAssets(projectId: string): AssetRecord[] {
   const db = getDb();
-  const rows = db.prepare(
-    `SELECT asset_id, project_id, asset_type, asset_name, asset_group, asset_status,
+  const rows = db
+    .prepare(
+      `SELECT asset_id, project_id, asset_type, asset_name, asset_group, asset_status,
             relative_path, source_task_id, summary, version, updated_at
-     FROM project_assets WHERE project_id = ? ORDER BY asset_group, asset_name`
-  ).all(projectId) as any[];
+     FROM project_assets WHERE project_id = ? ORDER BY asset_group, asset_name`,
+    )
+    .all(projectId) as any[];
   return rows.map(toRecord);
 }
 
@@ -64,23 +66,44 @@ export function upsertAsset(input: UpsertAssetInput): void {
   );
 }
 
-export function updateAsset(projectId: string, assetId: string, fields: Partial<Pick<AssetRecord, 'assetName' | 'assetGroup' | 'summary' | 'assetStatus'>>): void {
+export function updateAsset(
+  projectId: string,
+  assetId: string,
+  fields: Partial<Pick<AssetRecord, 'assetName' | 'assetGroup' | 'summary' | 'assetStatus'>>,
+): void {
   const db = getDb();
   const sets: string[] = [];
   const values: unknown[] = [];
-  if (fields.assetName !== undefined) { sets.push('asset_name = ?'); values.push(fields.assetName); }
-  if (fields.assetGroup !== undefined) { sets.push('asset_group = ?'); values.push(fields.assetGroup); }
-  if (fields.summary !== undefined) { sets.push('summary = ?'); values.push(fields.summary); }
-  if (fields.assetStatus !== undefined) { sets.push('asset_status = ?'); values.push(fields.assetStatus); }
+  if (fields.assetName !== undefined) {
+    sets.push('asset_name = ?');
+    values.push(fields.assetName);
+  }
+  if (fields.assetGroup !== undefined) {
+    sets.push('asset_group = ?');
+    values.push(fields.assetGroup);
+  }
+  if (fields.summary !== undefined) {
+    sets.push('summary = ?');
+    values.push(fields.summary);
+  }
+  if (fields.assetStatus !== undefined) {
+    sets.push('asset_status = ?');
+    values.push(fields.assetStatus);
+  }
   if (sets.length === 0) return;
   sets.push("updated_at = datetime('now')");
   values.push(projectId, assetId);
-  db.prepare(`UPDATE project_assets SET ${sets.join(', ')} WHERE project_id = ? AND asset_id = ?`).run(...values);
+  db.prepare(
+    `UPDATE project_assets SET ${sets.join(', ')} WHERE project_id = ? AND asset_id = ?`,
+  ).run(...values);
 }
 
 export function deleteAsset(projectId: string, assetId: string): void {
   const db = getDb();
-  db.prepare('DELETE FROM project_assets WHERE project_id = ? AND asset_id = ?').run(projectId, assetId);
+  db.prepare('DELETE FROM project_assets WHERE project_id = ? AND asset_id = ?').run(
+    projectId,
+    assetId,
+  );
 }
 
 function toRecord(row: any): AssetRecord {

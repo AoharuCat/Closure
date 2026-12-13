@@ -26,7 +26,13 @@ describe('OutlinePatchDiff 三主场景（D1）', () => {
   it('纯新增卷：+2 卷 chip + 两张「新」卷卡（字段行渲染）+ 绿描边，无裸 JSON', () => {
     const after = {
       phases: [
-        { id: 'p1', title: 'Volume One', goal: 'find the source', climax: 'festival scene', hook: 'the mama appears' },
+        {
+          id: 'p1',
+          title: 'Volume One',
+          goal: 'find the source',
+          climax: 'festival scene',
+          hook: 'the mama appears',
+        },
         { id: 'p2', title: 'Volume Two', hook: 'next world?' },
       ],
     };
@@ -50,14 +56,27 @@ describe('OutlinePatchDiff 三主场景（D1）', () => {
   });
 
   it('核心字改写：旧值删除线 → 新值 +「改写」徽章；未变字段不出现；chip 1 field rewrites', () => {
-    const before = { central_conflict: 'old conflict text', main_goal: 'unchanged goal', phases: [] };
-    const after = { central_conflict: 'new conflict text', main_goal: 'unchanged goal', phases: [] };
+    const before = {
+      central_conflict: 'old conflict text',
+      main_goal: 'unchanged goal',
+      phases: [],
+    };
+    const after = {
+      central_conflict: 'new conflict text',
+      main_goal: 'unchanged goal',
+      phases: [],
+    };
     const { container } = outlineCard(before, after);
 
     // 旧值（删除线）+ 新值（带 Rewritten 徽章）。
     expect(container.querySelector('.outline-diff-old')?.textContent).toBe('old conflict text');
     const newVals = [...container.querySelectorAll('.outline-diff-new')];
-    expect(newVals.some((el) => el.textContent?.includes('Rewritten') && el.textContent.includes('new conflict text'))).toBe(true);
+    expect(
+      newVals.some(
+        (el) =>
+          el.textContent?.includes('Rewritten') && el.textContent.includes('new conflict text'),
+      ),
+    ).toBe(true);
     // 未变字段不出现（main_goal 同值 → 无行）。
     expect(container.textContent).not.toContain('unchanged goal');
     // chip：1 field rewrites；无卷/转折点 chip。
@@ -65,11 +84,16 @@ describe('OutlinePatchDiff 三主场景（D1）', () => {
     expect(chips).toContain('1 field rewrites');
     expect(chips.some((c) => c?.includes('vols'))).toBe(false);
     // 行 label 用既有 outline.centralConflict（单源标签）。
-    expect(container.querySelector('.outline-diff-row-label')?.textContent).toBe('Central Conflict');
+    expect(container.querySelector('.outline-diff-row-label')?.textContent).toBe(
+      'Central Conflict',
+    );
   });
 
   it('转折点增删改：同位 label 改写（旧删除线→新）+ 尾部新增（type 徽章 + 新）+ 尾部删除', () => {
-    const base = (tps: Array<{ type: string; label: string }>) => ({ phases: [], major_turning_points: tps });
+    const base = (tps: Array<{ type: string; label: string }>) => ({
+      phases: [],
+      major_turning_points: tps,
+    });
     const before = base([
       { type: 'core-anchor', label: 'Awakening' },
       { type: 'secondary-anchor', label: 'Stable point' },
@@ -88,11 +112,16 @@ describe('OutlinePatchDiff 三主场景（D1）', () => {
     expect(container.textContent).not.toContain('Stable point');
     expect(newVals.some((el) => el.textContent?.includes('Fresh fork'))).toBe(true);
     // type 徽章：changed 位取 after 类型（Fork (IF branch)）。
-    expect(container.querySelector('.outline-diff-tp-type--fork')?.textContent).toBe('Fork (IF branch)');
+    expect(container.querySelector('.outline-diff-tp-type--fork')?.textContent).toBe(
+      'Fork (IF branch)',
+    );
 
     // 尾部删除：before 多一项 → 删除线（removed 行无「新/改写」徽章，type 徽章取 before 类型）。
     const { container: removedContainer } = outlineCard(
-      base([{ type: 'core-anchor', label: 'Keep' }, { type: 'core-anchor', label: 'Doomed' }]),
+      base([
+        { type: 'core-anchor', label: 'Keep' },
+        { type: 'core-anchor', label: 'Doomed' },
+      ]),
       base([{ type: 'core-anchor', label: 'Keep' }]),
     );
     expect(removedContainer.querySelector('.outline-diff-old')?.textContent).toBe('Doomed');
@@ -101,9 +130,14 @@ describe('OutlinePatchDiff 三主场景（D1）', () => {
     // 尾部新增：chip +1 turning points。
     const { container: addedContainer } = outlineCard(
       base([{ type: 'core-anchor', label: 'Keep' }]),
-      base([{ type: 'core-anchor', label: 'Keep' }, { type: 'secondary-anchor', label: 'Fresh' }]),
+      base([
+        { type: 'core-anchor', label: 'Keep' },
+        { type: 'secondary-anchor', label: 'Fresh' },
+      ]),
     );
-    const chips = [...addedContainer.querySelectorAll('.outline-diff-chip')].map((c) => c.textContent);
+    const chips = [...addedContainer.querySelectorAll('.outline-diff-chip')].map(
+      (c) => c.textContent,
+    );
     expect(chips).toContain('+1 turning points');
   });
 
@@ -147,9 +181,31 @@ describe('OutlinePatchDiff 三主场景（D1）', () => {
 
 describe('outlinePatchDiffModel 纯模型（D1）', () => {
   it('firstAddedPhaseId：首个新增卷 id；无新增 / 残缺形态 → null', () => {
-    expect(firstAddedPhaseId(undefined, { phases: [{ id: 'p1', title: 'a' }, { id: 'p2', title: 'b' }] })).toBe('p1');
-    expect(firstAddedPhaseId({ phases: [{ id: 'p1', title: 'a' }] }, { phases: [{ id: 'p1', title: 'a' }] })).toBeNull();
-    expect(firstAddedPhaseId({ phases: [{ id: 'p1', title: 'a' }] }, { phases: [{ id: 'p1', title: 'a' }, { id: 'p9', title: 'c' }] })).toBe('p9');
+    expect(
+      firstAddedPhaseId(undefined, {
+        phases: [
+          { id: 'p1', title: 'a' },
+          { id: 'p2', title: 'b' },
+        ],
+      }),
+    ).toBe('p1');
+    expect(
+      firstAddedPhaseId(
+        { phases: [{ id: 'p1', title: 'a' }] },
+        { phases: [{ id: 'p1', title: 'a' }] },
+      ),
+    ).toBeNull();
+    expect(
+      firstAddedPhaseId(
+        { phases: [{ id: 'p1', title: 'a' }] },
+        {
+          phases: [
+            { id: 'p1', title: 'a' },
+            { id: 'p9', title: 'c' },
+          ],
+        },
+      ),
+    ).toBe('p9');
     expect(firstAddedPhaseId(undefined, 'garbage')).toBeNull();
     expect(firstAddedPhaseId(undefined, { phases: [{ title: 'no-id' }] })).toBeNull();
   });
@@ -157,17 +213,27 @@ describe('outlinePatchDiffModel 纯模型（D1）', () => {
   it('diffOutline：残缺卷（缺 id/title）跳过不炸；约束增删按位配对', () => {
     const diff = diffOutline(
       { phases: [{ id: 'p1', title: 'a' }, { noId: true }], constraints: ['keep', 'old'] },
-      { phases: [{ id: 'p1', title: 'a renamed' }, { title: 'still no id' }], constraints: ['keep', 'rewritten'] },
+      {
+        phases: [{ id: 'p1', title: 'a renamed' }, { title: 'still no id' }],
+        constraints: ['keep', 'rewritten'],
+      },
     );
     // p1 changed（title）；残缺项两侧都被 guard 跳过，不产生假 diff。
     expect(diff.phases).toHaveLength(1);
     expect(diff.phases[0].kind).toBe('changed');
     expect(diff.constraints).toHaveLength(1);
-    expect(diff.constraints[0]).toMatchObject({ kind: 'changed', before: 'old', after: 'rewritten' });
+    expect(diff.constraints[0]).toMatchObject({
+      kind: 'changed',
+      before: 'old',
+      after: 'rewritten',
+    });
   });
 
   it('diffEpisodes：非数组输入 → 空结果（防御）', () => {
-    expect(diffEpisodes('nope', undefined)).toEqual({ entries: [], stats: { added: 0, removed: 0, changed: 0 } });
+    expect(diffEpisodes('nope', undefined)).toEqual({
+      entries: [],
+      stats: { added: 0, removed: 0, changed: 0 },
+    });
   });
 
   it('isStructuredDiffable：outline 需对象 / episode 需数组 / 其他字段 false', () => {

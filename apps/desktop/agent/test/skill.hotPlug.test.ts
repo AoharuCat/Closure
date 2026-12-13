@@ -1,3 +1,4 @@
+import { WORKSPACE_DIRECTORY_NAME } from '@closure/shared-contracts';
 import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { rmBestEffort } from './rmBestEffort';
 import os from 'node:os';
@@ -39,7 +40,7 @@ describe('skill hot plugging', () => {
   it('reloads changed SKILL.md content after the skill was already loaded', async () => {
     const skillDir = writeProjectSkill(projectPath, 'mutable-skill', 'Version one instructions.');
 
-    const { createWorkflowRuntime } = await import('../src/runtime/workflow');
+    const { createWorkflowRuntime } = await import('./nativeWorkflowFixture');
     const runtime = createWorkflowRuntime();
     const session = runtime.createSession({ agentName: 'writer', projectPath });
 
@@ -56,7 +57,7 @@ describe('skill hot plugging', () => {
   it('removes deleted skills from session loading and direct lookup', async () => {
     const skillDir = writeProjectSkill(projectPath, 'deleted-skill', 'Temporary instructions.');
 
-    const { createWorkflowRuntime } = await import('../src/runtime/workflow');
+    const { createWorkflowRuntime } = await import('./nativeWorkflowFixture');
     const runtime = createWorkflowRuntime();
     const session = runtime.createSession({ agentName: 'writer', projectPath });
 
@@ -70,9 +71,14 @@ describe('skill hot plugging', () => {
 
   it('removes disabled skills and disabled packages from direct lookup', async () => {
     writePackagedSkill(projectPath, 'story-pack', 'toggle-skill', 'Toggle skill instructions.');
-    writePackagedSkill(projectPath, 'disabled-pack', 'package-skill', 'Package skill instructions.');
+    writePackagedSkill(
+      projectPath,
+      'disabled-pack',
+      'package-skill',
+      'Package skill instructions.',
+    );
 
-    const { createWorkflowRuntime } = await import('../src/runtime/workflow');
+    const { createWorkflowRuntime } = await import('./nativeWorkflowFixture');
     const { setPackageEnabled, setSkillEnabled } = await import('../src/runtime/config');
     const runtime = createWorkflowRuntime();
     const session = runtime.createSession({ agentName: 'writer', projectPath });
@@ -94,17 +100,23 @@ describe('skill hot plugging', () => {
     writeProjectSkill(projectPath, 'shared-skill', 'Project A instructions.');
     writeProjectSkill(otherProjectPath, 'shared-skill', 'Project B instructions.');
 
-    const { createWorkflowRuntime } = await import('../src/runtime/workflow');
+    const { createWorkflowRuntime } = await import('./nativeWorkflowFixture');
     const runtime = createWorkflowRuntime();
     const sessionA = runtime.createSession({ agentName: 'writer', projectPath });
     const sessionB = runtime.createSession({ agentName: 'writer', projectPath: otherProjectPath });
 
-    expect((await runtime.loadSkill(sessionA.id, 'shared-skill'))?.prompt).toContain('Project A instructions.');
-    expect((await runtime.loadSkill(sessionB.id, 'shared-skill'))?.prompt).toContain('Project B instructions.');
-    expect((await runtime.loadSkill(sessionA.id, 'shared-skill'))?.prompt).toContain('Project A instructions.');
+    expect((await runtime.loadSkill(sessionA.id, 'shared-skill'))?.prompt).toContain(
+      'Project A instructions.',
+    );
+    expect((await runtime.loadSkill(sessionB.id, 'shared-skill'))?.prompt).toContain(
+      'Project B instructions.',
+    );
+    expect((await runtime.loadSkill(sessionA.id, 'shared-skill'))?.prompt).toContain(
+      'Project A instructions.',
+    );
   });
 
-  it('ignores stale active skill restrictions after that skill is disabled', async () => {
+  it('does not widen recorded restrictions or reload instructions after that skill is disabled', async () => {
     writePackagedSkill(projectPath, 'story-pack', 'read-only-skill', 'Only inspect files.', [
       'allowed-tools:',
       '  - read_file',
@@ -117,17 +129,19 @@ describe('skill hot plugging', () => {
         return {
           content: '',
           finishReason: 'tool-calls',
-          toolCalls: [{
-            id: 'call-load-skill',
-            name: 'skill',
-            arguments: JSON.stringify({ name: 'read-only-skill' }),
-          }],
+          toolCalls: [
+            {
+              id: 'call-load-skill',
+              name: 'skill',
+              arguments: JSON.stringify({ name: 'read-only-skill' }),
+            },
+          ],
         };
       }
       return { content: 'done', finishReason: 'stop' };
     });
 
-    const { createWorkflowRuntime } = await import('../src/runtime/workflow');
+    const { createWorkflowRuntime } = await import('./nativeWorkflowFixture');
     const { setSkillEnabled } = await import('../src/runtime/config');
     const { registerBuiltinTools } = await import('../src/tool/builtin');
     registerBuiltinTools();
@@ -145,6 +159,7 @@ describe('skill hot plugging', () => {
     expect(visibleToolsByCall[1]).not.toContain('write_file');
 
     await setSkillEnabled('story-pack', 'read-only-skill', false);
+    expect(await runtime.loadSkill(session.id, 'read-only-skill')).toBeUndefined();
 
     await runtime.sendMessage({
       sessionId: session.id,
@@ -152,32 +167,59 @@ describe('skill hot plugging', () => {
       abortSignal: new AbortController().signal,
     });
 
-    expect(visibleToolsByCall[2]).toContain('write_file');
+    expect(visibleToolsByCall[2]).toContain('read_file');
+    expect(visibleToolsByCall[2]).not.toContain('write_file');
   });
 });
 
-function writeProjectSkill(projectPath: string, skillName: string, body: string, extraFrontmatter: string[] = []): string {
-  const skillDir = path.join(projectPath, '.orison', 'skills', skillName);
+function writeProjectSkill(
+  projectPath: string,
+  skillName: string,
+  body: string,
+  extraFrontmatter: string[] = [],
+): string {
+  const skillDir = path.join(projectPath, WORKSPACE_DIRECTORY_NAME, 'skills', skillName);
   mkdirSync(skillDir, { recursive: true });
   writeSkillFile(skillDir, skillName, body, extraFrontmatter);
   return skillDir;
 }
 
-function writePackagedSkill(projectPath: string, packageName: string, skillName: string, body: string, extraFrontmatter: string[] = []): string {
-  const skillDir = path.join(projectPath, '.orison', packageName, 'skills', skillName);
+function writePackagedSkill(
+  projectPath: string,
+  packageName: string,
+  skillName: string,
+  body: string,
+  extraFrontmatter: string[] = [],
+): string {
+  const skillDir = path.join(
+    projectPath,
+    WORKSPACE_DIRECTORY_NAME,
+    packageName,
+    'skills',
+    skillName,
+  );
   mkdirSync(skillDir, { recursive: true });
   writeSkillFile(skillDir, skillName, body, extraFrontmatter);
   return skillDir;
 }
 
-function writeSkillFile(skillDir: string, skillName: string, body: string, extraFrontmatter: string[] = []): void {
-  writeFileSync(path.join(skillDir, 'SKILL.md'), [
-    '---',
-    `name: ${skillName}`,
-    `description: ${skillName} description`,
-    ...extraFrontmatter,
-    '---',
-    '',
-    body,
-  ].join('\n'), 'utf-8');
+function writeSkillFile(
+  skillDir: string,
+  skillName: string,
+  body: string,
+  extraFrontmatter: string[] = [],
+): void {
+  writeFileSync(
+    path.join(skillDir, 'SKILL.md'),
+    [
+      '---',
+      `name: ${skillName}`,
+      `description: ${skillName} description`,
+      ...extraFrontmatter,
+      '---',
+      '',
+      body,
+    ].join('\n'),
+    'utf-8',
+  );
 }

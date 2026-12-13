@@ -7,7 +7,7 @@
  * 或让未分卷灰带混入卷带断言。legacy `episodeId` 字段一并计入（兼容仅走 legacy
  * 单章字段的节点，不再漏轨）。
  */
-import type { SceneGraph } from '@orison/shared-contracts';
+import type { SceneGraph } from '@closure/shared-contracts';
 
 export function poolFor(graph: SceneGraph) {
   const indices = new Set<number>();
@@ -26,9 +26,11 @@ export function poolFor(graph: SceneGraph) {
       if (m) indices.add(Number(m[1]));
     }
   }
-  return [...indices].sort((a, b) => a - b).map((index) => ({
-    id: `e${index}`,
-    index,
-    title: `第${index + 1}章`,
-  }));
+  return [...indices]
+    .sort((a, b) => a - b)
+    .map((index) => ({
+      id: `e${index}`,
+      index,
+      title: `第${index + 1}章`,
+    }));
 }

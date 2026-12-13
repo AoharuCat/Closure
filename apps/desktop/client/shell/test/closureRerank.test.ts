@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import type { ResolvedModel } from '@orison/shared-contracts';
+import type { ResolvedModel } from '@closure/shared-contracts';
 
 // closureRerank imports resolveRerankModel from modelGatewayIpc (default). Mock
 // electron + modelGatewayIpc so the import chain loads under plain vitest with
@@ -18,7 +18,9 @@ vi.mock('../main/ipc/modelGatewayIpc', () => ({
     throw new Error('should not be called');
   },
 }));
-vi.mock('../main/logger', () => ({ getLogger: () => ({ warn: () => undefined, info: () => undefined }) }));
+vi.mock('../main/logger', () => ({
+  getLogger: () => ({ warn: () => undefined, info: () => undefined }),
+}));
 
 import { rerankCandidates } from '../main/db/closureRerank';
 

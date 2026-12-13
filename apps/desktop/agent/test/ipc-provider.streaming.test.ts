@@ -31,7 +31,10 @@ function installSeam(impl: GenerateTextFn) {
 
 describe('ipc-provider 流式缝（dogfood T1 Stage 1）', () => {
   it('无 onDelta → seam 恰以两参被调（升级前逐字节一致，零回归）', async () => {
-    const seam = installSeam(async (_body: GenerateTextRequest) => ({ text: 'ok', finishReason: 'stop' }));
+    const seam = installSeam(async (_body: GenerateTextRequest) => ({
+      text: 'ok',
+      finishReason: 'stop',
+    }));
 
     const result = await generate(MESSAGES, 'SYS', [], SIGNAL);
 
@@ -107,13 +110,21 @@ describe('ipc-provider 流式缝（dogfood T1 Stage 1）', () => {
     const seam = installSeam(async () => ({ text: 'ok', finishReason: 'stop' }));
     const history: SessionMessage[] = [
       { id: 'm1', role: 'user', content: 'hi', createdAt: 1 },
-      { id: 'm2', role: 'assistant', content: '带思考的回答', reasoning: '深度思考全文', createdAt: 2 },
+      {
+        id: 'm2',
+        role: 'assistant',
+        content: '带思考的回答',
+        reasoning: '深度思考全文',
+        createdAt: 2,
+      },
       { id: 'm3', role: 'user', content: '继续', createdAt: 3 },
     ];
 
     await generate(history, 'SYS', [], SIGNAL);
 
-    const payloadMessages = seam.mock.calls[0][0].request.messages as Array<Record<string, unknown>>;
+    const payloadMessages = seam.mock.calls[0][0].request.messages as Array<
+      Record<string, unknown>
+    >;
     const assistantPayload = payloadMessages.find((m) => m.role === 'assistant');
     expect(assistantPayload).toBeDefined();
     expect(assistantPayload?.content).toBe('带思考的回答');
@@ -135,26 +146,37 @@ describe('ipc-provider user images parts（B2 R2.3）', () => {
       {
         id: 'u1',
         role: 'user',
-        content: '[图片引用 · 截图1.png] (path: inbox/images/2026-09-01-a1.png)\n---\n这张图里是什么',
-        images: [{ path: 'inbox/images/2026-09-01-a1.png', b64hash: 'sha256-abc', name: '截图1.png' }],
+        content:
+          '[图片引用 · 截图1.png] (path: inbox/images/2026-09-01-a1.png)\n---\n这张图里是什么',
+        images: [
+          { path: 'inbox/images/2026-09-01-a1.png', b64hash: 'sha256-abc', name: '截图1.png' },
+        ],
         createdAt: 1,
       },
     ];
 
     await generate(messages, 'SYS', [], SIGNAL);
 
-    const payloadMessages = seam.mock.calls[0][0].request.messages as Array<Record<string, unknown>>;
+    const payloadMessages = seam.mock.calls[0][0].request.messages as Array<
+      Record<string, unknown>
+    >;
     // payload[0] 是 system 前言；user 消息在 [1]。
     const userPayload = payloadMessages[1];
     expect(userPayload).toBeDefined();
     expect(userPayload.role).toBe('user');
     expect(userPayload.content).toEqual([
-      { type: 'text', text: '[图片引用 · 截图1.png] (path: inbox/images/2026-09-01-a1.png)\n---\n这张图里是什么' },
+      {
+        type: 'text',
+        text: '[图片引用 · 截图1.png] (path: inbox/images/2026-09-01-a1.png)\n---\n这张图里是什么',
+      },
       { type: 'image', image: { path: 'inbox/images/2026-09-01-a1.png', b64hash: 'sha256-abc' } },
     ]);
     // CR-001b：无 projectPath 的指针（旧消息/缺省）→ part 键**缺席**（ABSENT 非 undefined，
     // 与既有 wire 形态逐字节一致——shell agentImageParts 老消息回落 fallback 面不扩）。
-    const firstParts = userPayload.content as Array<{ type: string; image?: Record<string, unknown> }>;
+    const firstParts = userPayload.content as Array<{
+      type: string;
+      image?: Record<string, unknown>;
+    }>;
     expect('projectPath' in firstParts[1]!.image!).toBe(false);
   });
 
@@ -168,17 +190,24 @@ describe('ipc-provider user images parts（B2 R2.3）', () => {
         id: 'u1',
         role: 'user',
         content: '看图',
-        images: [{ path: 'inbox/images/a.png', b64hash: 'h1', name: 'a', projectPath: 'C:/proj/alpha' }],
+        images: [
+          { path: 'inbox/images/a.png', b64hash: 'h1', name: 'a', projectPath: 'C:/proj/alpha' },
+        ],
         createdAt: 1,
       },
     ];
 
     await generate(messages, 'SYS', [], SIGNAL);
 
-    const userPayload = (seam.mock.calls[0][0].request.messages as Array<Record<string, unknown>>)[1];
+    const userPayload = (
+      seam.mock.calls[0][0].request.messages as Array<Record<string, unknown>>
+    )[1];
     expect(userPayload.content).toEqual([
       { type: 'text', text: '看图' },
-      { type: 'image', image: { path: 'inbox/images/a.png', b64hash: 'h1', projectPath: 'C:/proj/alpha' } },
+      {
+        type: 'image',
+        image: { path: 'inbox/images/a.png', b64hash: 'h1', projectPath: 'C:/proj/alpha' },
+      },
     ]);
   });
 
@@ -199,9 +228,15 @@ describe('ipc-provider user images parts（B2 R2.3）', () => {
 
     await generate(messages, 'SYS', [], SIGNAL);
 
-    const userPayload = (seam.mock.calls[0][0].request.messages as Array<Record<string, unknown>>)[1];
+    const userPayload = (
+      seam.mock.calls[0][0].request.messages as Array<Record<string, unknown>>
+    )[1];
     const parts = userPayload.content as Array<{ type: string; image?: Record<string, unknown> }>;
-    expect(parts[1]!.image).toEqual({ path: 'inbox/images/a.png', b64hash: 'h1', projectPath: 'C:/proj/alpha' });
+    expect(parts[1]!.image).toEqual({
+      path: 'inbox/images/a.png',
+      b64hash: 'h1',
+      projectPath: 'C:/proj/alpha',
+    });
     expect(parts[2]!.image).toEqual({ path: 'inbox/images/b.png', b64hash: 'h2' });
     expect('projectPath' in parts[2]!.image!).toBe(false); // 键缺席非 undefined
   });
@@ -223,7 +258,9 @@ describe('ipc-provider user images parts（B2 R2.3）', () => {
 
     await generate(messages, 'SYS', [], SIGNAL);
 
-    const userPayload = (seam.mock.calls[0][0].request.messages as Array<Record<string, unknown>>)[1];
+    const userPayload = (
+      seam.mock.calls[0][0].request.messages as Array<Record<string, unknown>>
+    )[1];
     expect(userPayload.content).toEqual([
       { type: 'text', text: '这两张对比一下' },
       { type: 'image', image: { path: 'inbox/images/a.png', b64hash: 'h1' } },
@@ -239,7 +276,9 @@ describe('ipc-provider user images parts（B2 R2.3）', () => {
 
     await generate(messages, 'SYS', [], SIGNAL);
 
-    const userPayload = (seam.mock.calls[0][0].request.messages as Array<Record<string, unknown>>)[1];
+    const userPayload = (
+      seam.mock.calls[0][0].request.messages as Array<Record<string, unknown>>
+    )[1];
     expect(userPayload.content).toBe('纯文本');
   });
 
@@ -251,12 +290,21 @@ describe('ipc-provider user images parts（B2 R2.3）', () => {
       { id: 'u2', role: 'user', content: '继续', createdAt: 3 },
     ];
 
-    await generate(messages, 'SYS', [], SIGNAL, {}, {
-      pinnedContent: 'pinned',
-      compactedSummary: 'summary',
-    });
+    await generate(
+      messages,
+      'SYS',
+      [],
+      SIGNAL,
+      {},
+      {
+        pinnedContent: 'pinned',
+        compactedSummary: 'summary',
+      },
+    );
 
-    const payloadMessages = seam.mock.calls[0][0].request.messages as Array<Record<string, unknown>>;
+    const payloadMessages = seam.mock.calls[0][0].request.messages as Array<
+      Record<string, unknown>
+    >;
     // system + pinned(user/assistant) + summary(user/assistant) + u1 + a1 + u2 = 8 条。
     expect(payloadMessages).toHaveLength(8);
     for (const entry of payloadMessages) {
@@ -282,7 +330,9 @@ describe('ipc-provider user images parts（B2 R2.3）', () => {
 
     await generate(messages, 'SYS', [], SIGNAL);
 
-    const payloadMessages = seam.mock.calls[0][0].request.messages as Array<Record<string, unknown>>;
+    const payloadMessages = seam.mock.calls[0][0].request.messages as Array<
+      Record<string, unknown>
+    >;
     expect(Array.isArray(payloadMessages[1].content)).toBe(true); // 带图 → parts
     expect(payloadMessages[3].content).toBe('再问一句'); // 无图 → 原路径
   });
@@ -295,11 +345,16 @@ describe('ipc-provider user images parts（B2 R2.3）', () => {
     ]);
     expect(parts).toEqual([
       { type: 'text', text: '正文' },
-      { type: 'image', image: { path: 'inbox/images/1.png', b64hash: 'b1', projectPath: 'C:/proj/alpha' } },
+      {
+        type: 'image',
+        image: { path: 'inbox/images/1.png', b64hash: 'b1', projectPath: 'C:/proj/alpha' },
+      },
       { type: 'image', image: { path: 'inbox/images/2.png', b64hash: 'b2' } },
     ]);
     // 无字段指针：键缺席（ABSENT 非 undefined——jsonl/wire 均不产字段）。
-    const imageParts = parts.filter((p): p is Extract<typeof p, { type: 'image' }> => p.type === 'image');
+    const imageParts = parts.filter(
+      (p): p is Extract<typeof p, { type: 'image' }> => p.type === 'image',
+    );
     expect('projectPath' in imageParts[1]!.image).toBe(false);
     expect(imageParts[1]!.image.projectPath).toBeUndefined();
   });

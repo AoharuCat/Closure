@@ -1,11 +1,11 @@
 #!/usr/bin/env node
 // CI 启动冒烟（W5 R8 / design D4）：spawn 真 Electron 二进制跑 shell 主进程
-//（ORISON_SMOKE=1 通道——正常全量 init 到 ready-to-show 打 ORISON_SMOKE_READY
+//（CLOSURE_SMOKE=1 通道——正常全量 init 到 ready-to-show 打 CLOSURE_SMOKE_READY
 // marker 后 app.exit(0)），判定 = marker 出现 + 退出码 0。
 //
 // 用法（cwd = apps/desktop/client/shell，ci.yml verify job 尾部三平台各跑一次；
 // linux 由 xvfb-run -a 包裹后仍落到本脚本）：
-//   pnpm --filter @orison/desktop-shell build
+//   pnpm --filter @closure/desktop-shell build
 //   node scripts/ci-smoke.mjs
 //
 // 为什么是真主进程：ELECTRON_RUN_AS_NODE 走不到 BrowserWindow/ready-to-show，
@@ -18,7 +18,7 @@ import { createRequire } from 'node:module';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const MARKER = 'ORISON_SMOKE_READY';
+const MARKER = 'CLOSURE_SMOKE_READY';
 const TIMEOUT_MS = 120_000;
 const STDERR_TAIL_BYTES = 8000;
 
@@ -29,7 +29,9 @@ const mainEntry = path.join(shellDir, 'dist', 'main', 'index.cjs');
 function fail(message, stderrTail = '') {
   process.stderr.write(`[ci-smoke] FAIL: ${message}\n`);
   if (stderrTail.trim() !== '') {
-    process.stderr.write(`[ci-smoke] --- stderr tail ---\n${stderrTail}\n--- end stderr tail ---\n`);
+    process.stderr.write(
+      `[ci-smoke] --- stderr tail ---\n${stderrTail}\n--- end stderr tail ---\n`,
+    );
   }
   process.exit(1);
 }
@@ -47,12 +49,14 @@ if (typeof electronBin !== 'string' || !existsSync(electronBin)) {
   fail(`'electron' did not resolve to a binary path (got: ${typeof electronBin})`);
 }
 if (!existsSync(mainEntry)) {
-  fail(`built main entry not found at ${mainEntry} — run \`pnpm --filter @orison/desktop-shell build\` first`);
+  fail(
+    `built main entry not found at ${mainEntry} — run \`pnpm --filter @closure/desktop-shell build\` first`,
+  );
 }
 
 // 防御：若宿主环境带 ELECTRON_RUN_AS_NODE，二进制会退化成纯 node 跑 main.cjs，
 // 冒烟面（窗口/协议）整体失真——显式剔除。
-const childEnv = { ...process.env, ORISON_SMOKE: '1' };
+const childEnv = { ...process.env, CLOSURE_SMOKE: '1' };
 delete childEnv.ELECTRON_RUN_AS_NODE;
 
 // linux CI（xvfb）启动护栏：runner 上 Electron 的 chrome-sandbox 无 root SUID 配置
@@ -67,6 +71,7 @@ const child = spawn(electronBin, [mainEntry, ...platformArgs], {
   env: childEnv,
   stdio: ['ignore', 'pipe', 'pipe'],
   windowsHide: true,
+  detached: process.platform !== 'win32',
 });
 
 let sawMarker = false;
@@ -97,9 +102,11 @@ child.on('error', (err) => {
  *（mirror antigravityCli/driver.ts 范式——同步 throw 在异步失败下永不触发）。
  */
 function killTree() {
-  if (child.pid == null || child.exitCode !== null || child.signalCode !== null) return;
+  const pid = child.pid;
+  if (typeof pid !== 'number' || !Number.isSafeInteger(pid) || pid <= 0) return;
+  if (child.exitCode !== null || child.signalCode !== null) return;
   if (process.platform === 'win32') {
-    execFile('taskkill', ['/PID', String(child.pid), '/T', '/F'], () => {
+    execFile('taskkill', ['/PID', String(pid), '/T', '/F'], () => {
       if (child.exitCode === null && child.signalCode === null) {
         try {
           child.kill();
@@ -110,9 +117,13 @@ function killTree() {
     });
   } else {
     try {
-      child.kill('SIGKILL');
+      process.kill(-pid, 'SIGKILL');
     } catch {
-      // 已退出——零害
+      try {
+        child.kill('SIGKILL');
+      } catch {
+        // 已退出——零害
+      }
     }
   }
 }
@@ -121,7 +132,10 @@ const timeout = setTimeout(() => {
   killTree();
   // 给 kill 一拍收尾再退，防进程列表残留误导后续 CI 步
   setTimeout(() => {
-    fail(`timeout after ${TIMEOUT_MS / 1000}s waiting for ${MARKER} + exit 0 (process tree killed)`, stderrTail);
+    fail(
+      `timeout after ${TIMEOUT_MS / 1000}s waiting for ${MARKER} + exit 0 (process tree killed)`,
+      stderrTail,
+    );
   }, 500);
 }, TIMEOUT_MS);
 

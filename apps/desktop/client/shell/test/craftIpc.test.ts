@@ -1,15 +1,16 @@
 import { mkdirSync } from 'node:fs';
 import path from 'node:path';
 import { rmBestEffort } from './rmBestEffort';
+import { requireTextClaim, requireTextTeaching } from './craftEvidenceAssertions';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import type {
   CraftCard,
   CraftDistillLedger,
   CraftMergeReview,
   CraftTerm,
-  CraftTeaching,
+  CraftTextTeaching,
   Material,
-} from '@orison/shared-contracts';
+} from '@closure/shared-contracts';
 
 // E10.2b W5（task 09-05）：craftIpc 手艺卡人审面九通道测试。
 //
@@ -29,7 +30,9 @@ import type {
 // mock 形态 mirror closureCraftCardRepository.test.ts：electron app.getPath → TEST_HOME、
 // modelGatewayIpc resolveEmbeddingModel → null（claim 向量 pending——零网络）、真跑 db（ABI 门控）。
 
-const TEST_HOME = vi.hoisted(() => process.cwd() + (process.platform === 'win32' ? '\\' : '/') + 'test-tmp-craft-ipc');
+const TEST_HOME = vi.hoisted(
+  () => process.cwd() + (process.platform === 'win32' ? '\\' : '/') + 'test-tmp-craft-ipc',
+);
 
 const registeredChannels: string[] = [];
 
@@ -64,9 +67,8 @@ vi.mock('../main/ipc/modelGatewayIpc', () => ({
 // db 坏行中断 claim 循环），其余导出透传真身——同文件其它用例零影响（只对该 id 生效）。
 const { GATE_THROW_ID } = vi.hoisted(() => ({ GATE_THROW_ID: 'mat-999badf00d11' }));
 vi.mock('../main/ipc/toolHandlers/craftDistillPipeline', async (importOriginal) => {
-  const actual = await importOriginal<
-    typeof import('../main/ipc/toolHandlers/craftDistillPipeline')
-  >();
+  const actual =
+    await importOriginal<typeof import('../main/ipc/toolHandlers/craftDistillPipeline')>();
   return {
     ...actual,
     evaluateCraftDistillGateSync: (materialId: string) => {
@@ -93,7 +95,8 @@ import {
   markCraftMergeReviewResolved,
 } from '../main/db/closureCraftMergeReviewRepository';
 import { upsertCraftDistillLedger } from '../main/db/closureCraftDistillRepository';
-import { upsertMaterialRow } from '../main/db/materialIndexer';
+import { bindGlobalMaterialOwner, upsertMaterialRow } from '../main/db/materialIndexer';
+import { boot } from './piDurable/globalMaterialOwnerFixture';
 import { closeDb, getDb } from '../main/db/index';
 import { resetSqliteVecState } from '../main/db/sqliteVecLoader';
 
@@ -107,7 +110,10 @@ try {
   sqliteUsable = false;
 }
 
-function clean() {
+let fixtureOwner: Awaited<ReturnType<typeof boot>> | undefined;
+async function clean() {
+  await fixtureOwner?.closeForMaintenance();
+  fixtureOwner = undefined;
   closeDb();
   resetSqliteVecState();
   rmBestEffort(TEST_HOME);
@@ -126,7 +132,7 @@ const CARD_C = 'card-0000000000c3';
 const CARD_D = 'card-0000000000d4';
 const CARD_E = 'card-0000000000e5';
 
-function mkTeaching(over: Partial<CraftTeaching> = {}): CraftTeaching {
+function mkTeaching(over: Partial<CraftTextTeaching> = {}): CraftTextTeaching {
   return {
     teachingId: 'tea-000000000001',
     materialId: 'mat-000000000001',
@@ -244,8 +250,13 @@ describe.skipIf(!sqliteUsable)('craftIpc W5 九通道（真跑 db——ABI 门�
   const handlers = createCraftIpcHandlers();
 
   beforeAll(async () => {
-    clean();
+    await clean();
     mkdirSync(path.join(TEST_HOME, '.orison', 'data'), { recursive: true });
+    fixtureOwner = await boot({
+      registryStateRoot: path.join(TEST_HOME, '.orison', 'data'),
+      materialsRoot: path.join(TEST_HOME, '.orison', 'materials'),
+    });
+    bindGlobalMaterialOwner(fixtureOwner);
     // 词目：T1/T2 active、T3 pending、T4 直落 merged 墓碑（mergeInto T1——resolve 墓碑跟随用例）。
     for (const t of [
       { termId: T1, category: 'qingxu', name: '先抑后扬', status: 'active' },
@@ -357,8 +368,14 @@ describe.skipIf(!sqliteUsable)('craftIpc W5 九通道（真跑 db——ABI 门�
       CARD_E,
       CARD_A,
     ]);
-    expect((await handlers.cardList({ category: 'qiaoduan' })).map((r) => r.cardId)).toEqual([CARD_B]);
-    expect((await handlers.cardList({ termId: T1 })).map((r) => r.cardId)).toEqual([CARD_C, CARD_D, CARD_A]);
+    expect((await handlers.cardList({ category: 'qiaoduan' })).map((r) => r.cardId)).toEqual([
+      CARD_B,
+    ]);
+    expect((await handlers.cardList({ termId: T1 })).map((r) => r.cardId)).toEqual([
+      CARD_C,
+      CARD_D,
+      CARD_A,
+    ]);
     // tags OR：单标签与多标签任一命中（D/E 用默认 tags 含「开篇」）。
     expect((await handlers.cardList({ tags: ['开篇'] })).map((r) => r.cardId)).toEqual([
       CARD_C,
@@ -366,7 +383,9 @@ describe.skipIf(!sqliteUsable)('craftIpc W5 九通道（真跑 db——ABI 门�
       CARD_E,
       CARD_A,
     ]);
-    expect((await handlers.cardList({ tags: ['转场', '不存在标签'] })).map((r) => r.cardId)).toEqual([CARD_B]);
+    expect(
+      (await handlers.cardList({ tags: ['转场', '不存在标签'] })).map((r) => r.cardId),
+    ).toEqual([CARD_B]);
     // materialId：讲法来源过滤（B 的讲法挂 MAT2）。
     expect((await handlers.cardList({ materialId: MAT2 })).map((r) => r.cardId)).toEqual([CARD_B]);
     const updatedDesc = await handlers.cardList({ sort: 'updated-desc' });
@@ -378,7 +397,9 @@ describe.skipIf(!sqliteUsable)('craftIpc W5 九通道（真跑 db——ABI 门�
     await expect(handlers.cardList({ category: 'bogus' })).rejects.toThrow(/category 须为/);
     await expect(handlers.cardList({ sort: 'bogus' })).rejects.toThrow(/sort 须为/);
     await expect(handlers.cardList({ termId: 'not-a-term' })).rejects.toThrow(/termId 形态非法/);
-    await expect(handlers.cardList({ materialId: 'mat-xx' })).rejects.toThrow(/materialId 形态非法/);
+    await expect(handlers.cardList({ materialId: 'mat-xx' })).rejects.toThrow(
+      /materialId 形态非法/,
+    );
     await expect(handlers.cardList({ tags: '开篇' })).rejects.toThrow(/tags 须为/);
     await expect(handlers.cardList('not-an-object')).rejects.toThrow(/入参须为对象/);
   });
@@ -392,9 +413,9 @@ describe.skipIf(!sqliteUsable)('craftIpc W5 九通道（真跑 db——ABI 门�
     await expect(handlers.cardGet({})).rejects.toThrow(/需要 cardId/);
   });
 
-  // ── craft:card-patch（编辑即降级——状态 + entry 检索行双断言）──
+  // ── craft:card-patch（P1-09：编辑已 verified 卡保留 verified 并同步检索行）──
 
-  it('card-patch：verified 卡编辑 → 降级 pending_review + entry 检索行删（F-06 双断言）', async () => {
+  it('card-patch（P1-09）：verified 卡编辑 → 保留 verified + 同步更新 entry 检索行', async () => {
     expect(cardEntryRow(CARD_B)).toBeDefined(); // 前置：verified 卡 entry 行在
     const res = await handlers.cardPatch({
       cardId: CARD_B,
@@ -402,11 +423,29 @@ describe.skipIf(!sqliteUsable)('craftIpc W5 九通道（真跑 db——ABI 门�
     });
     expect(res.ok).toBe(true);
     if (res.ok) {
-      expect(res.card.status).toBe('pending_review'); // 降级
+      expect(res.card.status).toBe('verified');
       expect(res.card.title).toBe('桥段转场·修订');
     }
-    expect(getCraftCard(CARD_B)?.status).toBe('pending_review');
-    expect(cardEntryRow(CARD_B)).toBeUndefined(); // 检索可见性收回
+    expect(getCraftCard(CARD_B)?.status).toBe('verified');
+    const synced = cardEntryRow(CARD_B);
+    expect(synced).toBeDefined();
+    expect(synced?.body_text).toContain('桥段转场·修订');
+  });
+
+  it('card-delete（P1-09）：硬删手艺卡与关联检索行，并对非法/缺失 ID 返回准确错误', async () => {
+    expect(cardEntryRow(CARD_B)).toBeDefined();
+    expect(await handlers.cardDelete({ cardId: 'bad-id' })).toMatchObject({
+      ok: false,
+      error: 'invalid-input',
+    });
+    expect(await handlers.cardDelete({ cardId: 'card-ffffffffffff' })).toMatchObject({
+      ok: false,
+      error: 'not-found',
+    });
+    const delRes = await handlers.cardDelete({ cardId: CARD_B });
+    expect(delRes).toEqual({ ok: true, cardId: CARD_B, deleted: true });
+    expect(getCraftCard(CARD_B)).toBeNull();
+    expect(cardEntryRow(CARD_B)).toBeUndefined();
   });
 
   it('card-patch：termId 改挂 → category 跟随新词目单源（F-15）', async () => {
@@ -421,9 +460,15 @@ describe.skipIf(!sqliteUsable)('craftIpc W5 九通道（真跑 db——ABI 门�
   it('card-patch：rejected-card / not-found / invalid-input 校验态', async () => {
     const rejected = await handlers.cardPatch({ cardId: CARD_C, patch: { title: 'x' } });
     expect(rejected).toMatchObject({ ok: false, error: 'rejected-card' });
-    const missing = await handlers.cardPatch({ cardId: 'card-ffffffffffff', patch: { title: 'x' } });
+    const missing = await handlers.cardPatch({
+      cardId: 'card-ffffffffffff',
+      patch: { title: 'x' },
+    });
     expect(missing).toMatchObject({ ok: false, error: 'not-found' });
-    const badTerm = await handlers.cardPatch({ cardId: CARD_A, patch: { termId: 'term-ffffffff' } });
+    const badTerm = await handlers.cardPatch({
+      cardId: CARD_A,
+      patch: { termId: 'term-ffffffff' },
+    });
     expect(badTerm).toMatchObject({ ok: false, error: 'invalid-input' }); // 词目不存在（形态合法——repo 档）
     expect(await handlers.cardPatch({ cardId: 'bad', patch: { title: 'x' } })).toMatchObject({
       ok: false,
@@ -470,7 +515,11 @@ describe.skipIf(!sqliteUsable)('craftIpc W5 九通道（真跑 db——ABI 门�
   });
 
   it('card-review reject：verified → rejected + entry 行删 + 理由落库；recover 救回清理由', async () => {
-    const res = await handlers.cardReview({ cardId: CARD_A, action: 'reject', rejectReason: '讲法不可靠' });
+    const res = await handlers.cardReview({
+      cardId: CARD_A,
+      action: 'reject',
+      rejectReason: '讲法不可靠',
+    });
     expect(res.ok).toBe(true);
     if (res.ok) {
       expect(res.card.status).toBe('rejected');
@@ -508,7 +557,10 @@ describe.skipIf(!sqliteUsable)('craftIpc W5 九通道（真跑 db——ABI 门�
   });
 
   it('card-review 校验态：双缺省 / 坏 action / 坏 rank / 坏 cardId / 未知卡', async () => {
-    expect(await handlers.cardReview({ cardId: CARD_A })).toMatchObject({ ok: false, error: 'invalid-input' });
+    expect(await handlers.cardReview({ cardId: CARD_A })).toMatchObject({
+      ok: false,
+      error: 'invalid-input',
+    });
     expect(await handlers.cardReview({ cardId: CARD_A, action: 'bogus' })).toMatchObject({
       ok: false,
       error: 'invalid-input',
@@ -523,7 +575,9 @@ describe.skipIf(!sqliteUsable)('craftIpc W5 九通道（真跑 db——ABI 门�
       ok: false,
       error: 'invalid-input',
     });
-    expect(await handlers.cardReview({ cardId: 'card-ffffffffffff', action: 'verify' })).toMatchObject({
+    expect(
+      await handlers.cardReview({ cardId: 'card-ffffffffffff', action: 'verify' }),
+    ).toMatchObject({
       ok: false,
       error: 'not-found',
     });
@@ -543,7 +597,9 @@ describe.skipIf(!sqliteUsable)('craftIpc W5 九通道（真跑 db——ABI 门�
     const all = await handlers.mergeReviewList({ includeResolved: true });
     expect(all.length).toBe(6); // + mrev-000000000000（已裁决）
     expect(all.find((r) => r.reviewId === 'mrev-000000000000')?.resolution?.action).toBe('dismiss');
-    await expect(handlers.mergeReviewList({ includeResolved: 'yes' })).rejects.toThrow(/须为 boolean/);
+    await expect(handlers.mergeReviewList({ includeResolved: 'yes' })).rejects.toThrow(
+      /须为 boolean/,
+    );
   });
 
   it('merge-review-resolve merge：讲法挂既有卡（幂等键派生 + 卡降级 + entry 删）+ review 落账', async () => {
@@ -565,19 +621,27 @@ describe.skipIf(!sqliteUsable)('craftIpc W5 九通道（真跑 db——ABI 门�
     expect(card?.status).toBe('pending_review'); // 挂讲法 = 内容编辑 → 降级
     expect(card?.teachings.length).toBe(2);
     // teachingId = teachingIdFor(materialId + contentHash + quote 归一) 幂等键派生（W1 契约）。
-    expect(card?.teachings[1]?.teachingId).toBe(teachingIdFor(MAT2, HASH_B, '回报要压住再给，落差即爽点'));
+    expect(card?.teachings[1]?.teachingId).toBe(
+      teachingIdFor(MAT2, HASH_B, '回报要压住再给，落差即爽点'),
+    );
     expect(card?.teachings[1]?.note).toBe('同一招式两个来源');
     expect(cardEntryRow(CARD_A)).toBeUndefined(); // 降级 → 检索可见性收回
   });
 
   it('merge-review-resolve：重复 resolve 拒绝（invalid-state 幂等闸）', async () => {
-    const again = await handlers.mergeReviewResolve({ reviewId: 'mrev-000000000001', action: 'dismiss' });
+    const again = await handlers.mergeReviewResolve({
+      reviewId: 'mrev-000000000001',
+      action: 'dismiss',
+    });
     expect(again).toMatchObject({ ok: false, error: 'invalid-state' });
   });
 
   it('merge-review-resolve independent：新建卡 pending_review + 讲法/词目/标签落位 + 幂等键', async () => {
     const before = (await handlers.cardList({})).length;
-    const res = await handlers.mergeReviewResolve({ reviewId: 'mrev-000000000002', action: 'independent' });
+    const res = await handlers.mergeReviewResolve({
+      reviewId: 'mrev-000000000002',
+      action: 'independent',
+    });
     expect(res.ok).toBe(true);
     if (!res.ok) return;
     expect(res.createdCardId).toBeDefined();
@@ -588,12 +652,17 @@ describe.skipIf(!sqliteUsable)('craftIpc W5 九通道（真跑 db——ABI 门�
     expect(card?.tags).toEqual(['回报']);
     expect(card?.termId).toBe(T1);
     expect(card?.teachings[0]?.materialId).toBe(MAT2);
-    expect(card?.teachings[0]?.teachingId).toBe(teachingIdFor(MAT2, HASH_B, '回报要压住再给，落差即爽点'));
+    expect(card?.teachings[0]?.teachingId).toBe(
+      teachingIdFor(MAT2, HASH_B, '回报要压住再给，落差即爽点'),
+    );
     expect((await handlers.cardList({})).length).toBe(before + 1);
   });
 
   it('merge-review-resolve independent：newClaim.termId 墓碑跟随 mergedInto（词目归并后裁决）', async () => {
-    const res = await handlers.mergeReviewResolve({ reviewId: 'mrev-0000000000ab', action: 'independent' });
+    const res = await handlers.mergeReviewResolve({
+      reviewId: 'mrev-0000000000ab',
+      action: 'independent',
+    });
     expect(res.ok).toBe(true);
     if (!res.ok) return;
     const card = getCraftCard(res.createdCardId!);
@@ -603,7 +672,10 @@ describe.skipIf(!sqliteUsable)('craftIpc W5 九通道（真跑 db——ABI 门�
 
   it('merge-review-resolve dismiss：零卡面动作 + review 落账留痕', async () => {
     const before = (await handlers.cardList({})).length;
-    const res = await handlers.mergeReviewResolve({ reviewId: 'mrev-000000000003', action: 'dismiss' });
+    const res = await handlers.mergeReviewResolve({
+      reviewId: 'mrev-000000000003',
+      action: 'dismiss',
+    });
     expect(res.ok).toBe(true);
     if (res.ok) expect(res.review.resolution?.action).toBe('dismiss');
     expect((await handlers.cardList({})).length).toBe(before); // 无新建/无挂载
@@ -611,7 +683,10 @@ describe.skipIf(!sqliteUsable)('craftIpc W5 九通道（真跑 db——ABI 门�
 
   it('merge-review-resolve merge：既有卡已删 → not-found（裁决无落点）', async () => {
     deleteCraftCardRow(CARD_B);
-    const res = await handlers.mergeReviewResolve({ reviewId: 'mrev-000000000004', action: 'merge' });
+    const res = await handlers.mergeReviewResolve({
+      reviewId: 'mrev-000000000004',
+      action: 'merge',
+    });
     expect(res).toMatchObject({ ok: false, error: 'not-found' });
   });
 
@@ -639,7 +714,7 @@ describe.skipIf(!sqliteUsable)('craftIpc W5 九通道（真跑 db——ABI 门�
     return {
       ...base,
       newClaim: {
-        ...base.newClaim,
+        ...requireTextClaim(base.newClaim),
         quote: '拆书实例引文：开篇早埋人物情感钩',
         originKind: 'decon_instance',
         bookTitle: '拆书来源小说',
@@ -654,13 +729,16 @@ describe.skipIf(!sqliteUsable)('craftIpc W5 九通道（真跑 db——ABI 门�
 
   it('merge-review-resolve independent：decon 实例独立成卡——讲法保留 originKind/bookTitle/evidence', async () => {
     insertCraftMergeReview(mkDeconInstanceReview('mrev-0000000000c1'));
-    const res = await handlers.mergeReviewResolve({ reviewId: 'mrev-0000000000c1', action: 'independent' });
+    const res = await handlers.mergeReviewResolve({
+      reviewId: 'mrev-0000000000c1',
+      action: 'independent',
+    });
     expect(res.ok).toBe(true);
     if (!res.ok) return;
     expect(res.createdCardId).toBeDefined();
     const card = getCraftCard(res.createdCardId!);
     expect(card?.status).toBe('pending_review');
-    const teaching = card?.teachings[0];
+    const teaching = requireTextTeaching(card?.teachings[0]);
     expect(teaching?.originKind).toBe('decon_instance'); // 身份不丢（人审页来源徽章消费）
     expect(teaching?.bookTitle).toBe('拆书来源小说');
     expect(teaching?.evidence?.level).toBe('strong');
@@ -669,12 +747,15 @@ describe.skipIf(!sqliteUsable)('craftIpc W5 九通道（真跑 db——ABI 门�
 
   it('merge-review-resolve merge：decon 实例挂既有教程卡——讲法并排且保留 originKind（词目下双来源）', async () => {
     insertCraftMergeReview(mkDeconInstanceReview('mrev-0000000000c2'));
-    const res = await handlers.mergeReviewResolve({ reviewId: 'mrev-0000000000c2', action: 'merge' });
+    const res = await handlers.mergeReviewResolve({
+      reviewId: 'mrev-0000000000c2',
+      action: 'merge',
+    });
     expect(res.ok).toBe(true);
     if (!res.ok) return;
     expect(res.mergedIntoCardId).toBe(CARD_A);
     const card = getCraftCard(CARD_A);
-    const appended = card?.teachings.at(-1);
+    const appended = requireTextTeaching(card?.teachings.at(-1));
     expect(appended?.originKind).toBe('decon_instance'); // 10.2 教程卡上并排拆书讲法（溯源可见）
     expect(appended?.bookTitle).toBe('拆书来源小说');
     expect(appended?.evidence?.anchors).toHaveLength(1);
@@ -686,9 +767,16 @@ describe.skipIf(!sqliteUsable)('craftIpc W5 九通道（真跑 db——ABI 门�
     const base = mkReview('mrev-0000000000d1');
     insertCraftMergeReview({
       ...base,
-      newClaim: { ...base.newClaim, quote: '批评来源引文：回报节奏的批评视角', originTier: 'criticism' },
+      newClaim: {
+        ...requireTextClaim(base.newClaim),
+        quote: '批评来源引文：回报节奏的批评视角',
+        originTier: 'criticism',
+      },
     });
-    const res = await handlers.mergeReviewResolve({ reviewId: 'mrev-0000000000d1', action: 'independent' });
+    const res = await handlers.mergeReviewResolve({
+      reviewId: 'mrev-0000000000d1',
+      action: 'independent',
+    });
     expect(res.ok).toBe(true);
     if (!res.ok) return;
     expect(res.createdCardId).toBeDefined();
@@ -700,9 +788,16 @@ describe.skipIf(!sqliteUsable)('craftIpc W5 九通道（真跑 db——ABI 门�
     const base = mkReview('mrev-0000000000d2');
     insertCraftMergeReview({
       ...base,
-      newClaim: { ...base.newClaim, quote: '社区来源引文：先抑后扬的社区共识表述', originTier: 'community' },
+      newClaim: {
+        ...requireTextClaim(base.newClaim),
+        quote: '社区来源引文：先抑后扬的社区共识表述',
+        originTier: 'community',
+      },
     });
-    const res = await handlers.mergeReviewResolve({ reviewId: 'mrev-0000000000d2', action: 'merge' });
+    const res = await handlers.mergeReviewResolve({
+      reviewId: 'mrev-0000000000d2',
+      action: 'merge',
+    });
     expect(res.ok).toBe(true);
     if (!res.ok) return;
     const appended = getCraftCard(CARD_A)!.teachings.at(-1)!;
@@ -713,9 +808,12 @@ describe.skipIf(!sqliteUsable)('craftIpc W5 九通道（真跑 db——ABI 门�
     const legacy = mkReview('mrev-0000000000d3');
     insertCraftMergeReview({
       ...legacy,
-      newClaim: { ...legacy.newClaim, quote: '旧行引文：无来源三级的并排候选' },
+      newClaim: { ...requireTextClaim(legacy.newClaim), quote: '旧行引文：无来源三级的并排候选' },
     });
-    const res3 = await handlers.mergeReviewResolve({ reviewId: 'mrev-0000000000d3', action: 'merge' });
+    const res3 = await handlers.mergeReviewResolve({
+      reviewId: 'mrev-0000000000d3',
+      action: 'merge',
+    });
     expect(res3.ok).toBe(true);
     const appended3 = getCraftCard(CARD_A)!.teachings.at(-1)!;
     expect(appended3.originTier).toBeUndefined();
@@ -746,13 +844,22 @@ describe.skipIf(!sqliteUsable)('craftIpc W5 九通道（真跑 db——ABI 门�
     const res = await handlers.termApprove({ termId: T3 });
     expect(res.ok).toBe(true);
     if (res.ok) expect(res.term.status).toBe('active');
-    expect(await handlers.termApprove({ termId: T1 })).toMatchObject({ ok: false, error: 'invalid-state' });
-    expect(await handlers.termApprove({ termId: T4 })).toMatchObject({ ok: false, error: 'invalid-state' });
+    expect(await handlers.termApprove({ termId: T1 })).toMatchObject({
+      ok: false,
+      error: 'invalid-state',
+    });
+    expect(await handlers.termApprove({ termId: T4 })).toMatchObject({
+      ok: false,
+      error: 'invalid-state',
+    });
     expect(await handlers.termApprove({ termId: 'term-ffffffff' })).toMatchObject({
       ok: false,
       error: 'not-found',
     });
-    expect(await handlers.termApprove({ termId: 'bad' })).toMatchObject({ ok: false, error: 'invalid-input' });
+    expect(await handlers.termApprove({ termId: 'bad' })).toMatchObject({
+      ok: false,
+      error: 'invalid-input',
+    });
     expect(await handlers.termApprove({})).toMatchObject({ ok: false, error: 'invalid-input' });
   });
 
@@ -782,7 +889,9 @@ describe.skipIf(!sqliteUsable)('craftIpc W5 九通道（真跑 db——ABI 门�
       ok: false,
       error: 'invalid-state',
     });
-    expect(await handlers.termMerge({ termId: T1, mergeIntoTermId: 'term-ffffffff' })).toMatchObject({
+    expect(
+      await handlers.termMerge({ termId: T1, mergeIntoTermId: 'term-ffffffff' }),
+    ).toMatchObject({
       ok: false,
       error: 'not-found',
     });
@@ -840,7 +949,9 @@ describe.skipIf(!sqliteUsable)('craftIpc W5 九通道（真跑 db——ABI 门�
     upsertCraftDistillLedger(mkLedger('mat-0000000000d2', 'failed'));
     // 键在场但非数组 → 忽略该过滤键 = 全部行（无过滤=全部是保留语义；warn 留痕）。
     expect(
-      (await handlers.distillStatus({ materialIds: 'not-an-array' })).map((r) => r.materialId).sort(),
+      (await handlers.distillStatus({ materialIds: 'not-an-array' }))
+        .map((r) => r.materialId)
+        .sort(),
     ).toEqual(['mat-0000000000d1', 'mat-0000000000d2']);
     // 数组内混非字符串：有效 id 照用、垃圾项过滤。
     expect(
@@ -867,10 +978,11 @@ describe.skipIf(!sqliteUsable)('craftIpc W5 九通道（真跑 db——ABI 门�
 
   // ── 注册面（11 通道恰好各一次——registerAllIpc 单点接线）──
 
-  it('registerCraftIpc：11 通道各注册恰好一次', () => {
+  it('registerCraftIpc：11 通道各注册恰好一次且拦截 subframe 与 00000 示范书蒸馏计费 (CR-waves-acd-2/3)', async () => {
     registeredChannels.length = 0;
     registerCraftIpc();
     expect(registeredChannels.sort()).toEqual([
+      'craft:card-delete',
       'craft:card-get',
       'craft:card-list',
       'craft:card-patch',
@@ -883,5 +995,15 @@ describe.skipIf(!sqliteUsable)('craftIpc W5 九通道（真跑 db——ABI 门�
       'craft:term-list',
       'craft:term-merge',
     ]);
+    // 00000 示范书材料经 craft:distill-run 直接被 showcase-sandbox-readonly 拦截，不入队不计费
+    upsertMaterialRow(
+      mkMaterialRow({ materialId: 'mat-0000000000f0', scope: 'project', projectId: '00000' }),
+    );
+    const runBatch = vi.fn(async () => []);
+    const guardedHandlers = createCraftIpcHandlers({ runBatch });
+    await expect(guardedHandlers.distillRun({ materialIds: ['mat-0000000000f0'] })).rejects.toThrow(
+      'showcase-sandbox-readonly',
+    );
+    expect(runBatch).not.toHaveBeenCalled();
   });
 });

@@ -1,0 +1,480 @@
+guide:
+  contentVersion: '2026-11-06.1'
+  appVersion: '0.5.0'
+  title: 开始使用 Closure
+  reopen: 重新打开首启配置向导
+  introduction: 按任意顺序了解。所有配置均可跳过；不下载模型也能写作。
+  welcomeNew: 选择适合你的界面，了解首次写作的入口。
+  welcomeExisting: 看看新版功能导览，保留你已有的设置。
+  welcomeUnknown: 随时打开引导，了解需要的功能。
+  open: 打开
+  settings: 前往设置
+  defer: 稍后再说
+  seen: 标记已阅读
+  skip: 暂时跳过
+  complete: 完成入门
+  completed: 已完成入门；可选资源可随时在设置中补充。
+  close: 关闭引导
+  dismiss: 关闭导览提示
+  refresh: 刷新状态
+  progressLabel: 阅读进度
+  readinessLabel: 当前能力状态
+  read: 已阅读
+  deferred: 已暂缓
+  unread: 未阅读
+  versionChanged: 入门说明已更新，可重新查看本版内容。
+  version: '帮助 {version} · Closure {appVersion}'
+  saved: 阅读进度已保存
+  saving: 正在保存阅读进度
+  preferencesUnavailable: 暂时无法读取偏好，可先浏览引导，读取恢复后再保存进度。
+  saveFailed: 进度保存失败，请重试；已有设置和能力状态未受影响。
+  independent: 阅读引导不会验证账户、下载资源，也不会授予 AI 改稿权限。
+  optional: 这些资源支持特定功能，不是基础编辑的前置条件。
+  resourceHelp: 在现有资源设置中查看当前清单、硬件建议、许可、磁盘需求，以及下载、取消和恢复操作。返回引导会复用原任务和缓存。
+  configuredNotice: 已配置表示存在保存的连接，不代表请求成功或账户权益已经验证。
+  googleNotice: Antigravity 与 Studio 网页订阅、Developer API 计费和所选 Vertex Cloud 项目是独立渠道。服务未提供时，赠金适用范围、余额和到期时间保持未知；API Key 不代表网页订阅权益。
+  mineruNotice: MinerU 首次默认本地模式。任何设备都可配置在线 API；仅保存 Key 不会切换模式或上传文档。硬件提示仅作建议。
+  imageNotice: "本地图文向量仅用于检索，不是生图模型。生成与参考编辑使用视觉工坊所选目标与实际账户；可选 Codex 生图专用通道独立于历史 Codex 写作，保存配置不代表已验证产图。"
+  codexNotice: "仅影响历史遗留的 Codex 写作配置：通用 Codex 写作已退役，既有连接与原生历史均保留，请在「模型分工」中手动指定替代模型；生图专用通道独立运行，新用户无需配置。"
+  migrationNotice: 当前未接通正式迁移状态读取接口，因此迁移状态不可用。引导不会扫描或重命名作品目录，请使用现有打开作品与恢复流程。
+  projectRequired: 创建或打开作品后即可访问写作功能，所有可选资源均可跳过。
+  newProject: 新建作品
+  openProject: 打开作品
+  bytes: '{received} / {total} 字节'
+  totalBytes: '清单体积：{total} 字节'
+  sizeUnknown: 服务尚未提供清单体积，请在资源设置中查看硬件建议。
+  platformSupport: '本地平台支持：{state}'
+  runtimeSupport: '运行时可用性：{state}'
+  supported: 可用
+  unsupported: 不可用
+  model: '资源型号或模式：{model}'
+  reason: '服务状态：{reason}'
+  capability: '生成：{generation} · 参考编辑：{reference} · 账户验证：{verification}'
+  status:
+    loading: 加载中
+    unavailable: 不可用
+    unknown: 未知
+    unconfigured: 未配置
+    configured: 已配置，尚未验证
+    retired: 已退役
+    downloading: 下载中
+    verifying: 校验中
+    verified: 文件已校验
+    ready: 服务报告就绪
+    failed: 需要处理
+    cancelled: 已取消
+    missing: 未下载
+    unloaded: 未加载
+    unverified: 未验证
+  sections:
+    preferences: 界面偏好
+    connections: 写作模型连接
+    resources: 可选资源
+    images: 生图
+    features: 功能导览
+  entries:
+    preferences:
+      sectionId: preferences
+      title: 调整你的工作空间
+      body: 在外观设置中调整主题、色板、阅读字体、字号、界面缩放与视觉效果。复用现有控件即时预览，保存到当前偏好。
+      route: 'settings:appearance'
+    language:
+      sectionId: preferences
+      title: 语言与常规偏好
+      body: 在常规设置中选择界面语言。保留已有选择，引导不会自动套用推荐预设。
+      route: 'settings:general'
+    privacy:
+      sectionId: preferences
+      title: 隐私与诊断说明
+      body: 匿名基础运行统计默认开启（仅含版本、平台与粗粒度操作计数，不含稿件、提示词或路径，确认前不发送）；错误诊断与报告上传默认关闭。可在此直接调整或前往隐私与诊断设置。
+      route: 'settings:privacy'
+    chatGPT:
+      sectionId: connections
+      title: 原生 ChatGPT 套餐
+      body: 在模型设置中使用现有 ChatGPT 连接完成登录、显式套餐授权、模型选择与错误处理。它与 API Key 计费及生图分开；保存连接不代表请求已经成功。
+      route: 'settings:model'
+    api:
+      sectionId: connections
+      title: API Key 连接
+      body: 在模型设置中配置服务商与受支持的协议，按该服务商计费。Closure 不内置外部中转，也不会静默更换账户。
+      route: 'settings:model'
+    antigravity:
+      sectionId: connections
+      title: Antigravity 高级 CLI
+      body: 使用现有高级 CLI 设置及其认证、同意与真实能力状态。Antigravity 订阅或可选 AI 积分不代表 Vertex 或 Developer API 赠金可抵扣。
+      route: 'settings:model'
+    claude:
+      sectionId: connections
+      title: Claude 高级 CLI
+      body: 使用现有 Claude CLI 连接及服务商拥有的登录和权限操作。阅读引导不会登录或探测可执行文件。
+      route: 'settings:model'
+    googleStudio:
+      sectionId: connections
+      title: Google Studio 网页渠道
+      body: Studio 网页访问使用已配置且有资格证明的外部部署。Google API Key 或 Ultra 套餐名称不代表该部署的资格或网页额度。
+      route: 'settings:model'
+    googleDeveloper:
+      sectionId: connections
+      title: Google Developer API
+      body: Developer API 使用 API Key 与 API 计费。网页订阅和 Cloud 赠金分别处理；余额、到期与适用范围保持未知。
+      route: 'settings:model'
+    googleVertex:
+      sectionId: connections
+      title: Google Vertex Cloud 项目
+      body: Vertex 使用明确选择的身份、Cloud 项目与区域。不能推断或相加赠金和自付余额，请查看实际渠道的计费信息。
+      route: 'settings:model'
+    codex:
+      sectionId: connections
+      title: "历史 Codex 写作迁移说明（仅影响旧配置）"
+      body: "仅影响升级前保存过 Codex 写作连接的用户：通用 Codex 写作已退役，请在「模型分工」手动指定替代模型；新用户无需配置，生图通道独立运行。"
+      route: 'settings:model'
+    sqliteGraph:
+      sectionId: resources
+      title: 内置 SQLite 故事世界图谱
+      body: 随应用内置的故事世界状态图谱与按章演化存储，默认自动开启，零外部数据库依赖，用于追踪伏笔、设定演化与认知边界。
+      route: 'settings:kb-index'
+    embedding:
+      sectionId: resources
+      title: 图文检索向量
+      body: 向量模型支持文字、图片与扫描页的语义检索。模型设置拥有模型选择、实际资源清单、下载、校验和加载；知识库索引页单独报告索引就绪状态。
+      route: 'settings:model'
+    reranker:
+      sectionId: resources
+      title: 检索重排
+      body: 重排模型对检索到的文字候选重新排序，不是聊天或生图模型。现有模型设置拥有资源状态、下载、取消、加载与恢复；不可用时检索沿原有降级方式工作。
+      route: 'settings:model'
+    localLlama:
+      sectionId: resources
+      title: H2O-Lightning-4B 本地决策小模型
+      body: 运行在本机 llama.cpp 上的轻量路由与分类模型，可将高频检索分流、意图判别留在本地零费用执行；支持随包权重一键绑定或按需导入 GGUF。
+      route: 'settings:model'
+    mineru:
+      sectionId: resources
+      title: MinerU 文档解析
+      body: MinerU 解析 PDF 与扫描件。研究设置拥有本地或显式选择的在线模式，首次默认本地。在线 API 配置不受硬件限制；仅保存 Key 不会切换模式或上传文件。
+      route: 'settings:research:doc-parser'
+    images:
+      sectionId: images
+      title: 原生视觉工坊与视觉资产
+      body: "在三页签生图工作台（创作与导演 / 队列与批量 / 交付与发布，支持多图并行标签页）搭配双语词典与智能视觉导演生成封面或插画；本地图文向量仅用于检索，不负责产图。"
+      route: 'page:image_gen'
+    overview:
+      sectionId: features
+      title: 作品总览、流派联动与创作护栏
+      body: 在总览页配置立项信息、题材流派一键联动、公开主线与独立番外双轨连载规范及世界观防写崩护栏，统一管理全书基调与章节边界。
+      route: 'page:overview'
+    editing:
+      sectionId: features
+      title: 写作、14 维审校与导出
+      body: "在写作页创建并编辑章节，体验 14 维审校、0 费用本地去 AI 味（保护角色台词与口癖）、保义改稿与写本章只看前文基线（防剧透掉马）；支持 EPUB 3/DOCX/PDF/Markdown 含图导出与版本历史回溯。"
+      route: 'page:writing'
+    discussion:
+      sectionId: features
+      title: AI 工作台、多模型议会与深度研创
+      body: "在右侧工作台多轮协作推进写章，或开启多模型议会与真多开深度推演与共读工作台（多标签并行、独立影子分支合并、断点恢复）；所有落盘修改均保持清晰作者审批边界。"
+      route: 'workbench'
+    retrieval:
+      sectionId: features
+      title: 参考材料、手艺卡与拆书蒸馏
+      body: "在材料页与拆书页导入文献或拆解样章提炼手艺卡，配合手艺页全局知识与预设中心（39 篇官方手艺指南（10 语 390 篇）与 19 项自动调用技能、跨书预设包）随时引用。"
+      route: 'page:craft'
+    timeline:
+      sectionId: features
+      title: 情节结构 V3 与伏笔雷达
+      body: 结构页融合同构因果骨架、情绪蓄水池、伏笔埋收雷达与反转公平性检视，帮你在长篇连载中把控每卷节奏。
+      route: 'page:structure'
+    subagents:
+      sectionId: features
+      title: 子代理与模型分工
+      body: "通过工作台查看子代理协同状态，或在「设置 › 模型分工」按需配置主力模型、议会池与酒馆预设兼容与分轨生成。"
+      route: 'settings:agent'
+    characters:
+      sectionId: features
+      title: 设定卡梯级、写定锁与人物关系图谱
+      body: 设定页支持 S/A/B/C 角色梯级、字段级 AuthorLock 防篡改与自定义系统表；人物关系页按章追踪认知张力，配合写后五轴世界状态自动提取。
+      route: 'page:character_graph'
+    atlas:
+      sectionId: features
+      title: 世界图册 Atlas 与世界模拟 V2
+      body: 在世界图册维护空间锚点、移动路线与阵营迷雾，配合世界模拟 V2 的活棋手日程与势力时钟推演长篇暗流。
+      route: 'page:world_map'
+    migration:
+      sectionId: features
+      title: 安全删除、版本历史与已有作品恢复
+      body: "删除前全关联引用扫描与回收站保护；可随时通过版本历史回溯，或从正常入口打开与恢复已有本地明文作品。"
+      route: 'settings:about'
+  v2:
+    reopenWizard: 重新打开首启配置向导
+    openShowcaseTour: 打开《魔法少女米浴》实景导览
+    defaultBadge: 默认
+    sandbox:
+      bannerTitle: '✨ 虚拟示范工程 ·《魔法少女米浴》'
+      bannerSubtitle: 沙盒体验不会混入你的真实书架，也不会消耗任何模型额度
+      restartTour: '🎯 重新开始 6 站导览'
+      resetSandbox: '↺ 重置示范沙盒'
+      exitAndCreate: '🚀 退出并创建我的作品'
+      readOnlyPromptNotice: 当前为只读零计费示范沙盒，创建你的作品后即可自由连接模型对话。
+    tour:
+      stepCounter: '第 {current} / {total} 站'
+      prev: 上一站
+      next: 下一站
+      skip: 跳过导览
+      finishCreate: '🚀 退出示范，创建我的第一部作品'
+      finishStay: 留在示范书中自由翻阅
+      switchCharacterGraph: 顺便看看角色关系网
+      stop1Title: 立项与防写崩护栏
+      stop1Body: 查看《魔法少女米浴》已开启的「公开主线 + 独立番外双轨制」与六大世界观防写崩护栏，从源头杜绝人设崩坏与设定吃书。
+      stop2Title: 同构结构驾驶舱
+      stop2Body: 试着点击或悬停第 4 章交汇节点与彩色故事线泳道，体验分集细纲与因果骨架同构锁步高亮及伏笔连线。
+      stop3Title: 设定集与马甲防改锁
+      stop3Body: 查看米浴的「守夜人·蓝蔷薇」双马甲知情白名单、按章演化时态弧，以及防止 AI 擅改核心设定的「保护核心人设」锁。
+      stop4Title: 世界图册与角色关系网
+      stop4Body: 在「圣翠特学园都市」地图上查看空间锚点与移动路径，配合按章认知关系网严防角色瞬移与跨章超前剧透。
+      stop5Title: "执笔台与写本章只看前文基线（防剧透掉马）"
+      stop5Body: "写第 3 章时自动物理锁定第 2 章末世界基线，SP 番外采用单向脱敏摘要绝不倒灌主线，并以 0 费用本地去 AI 味（保护角色台词与口癖）守护人物声线。"
+      stop6Title: 双层净水导演工作台与起航
+      stop6Body: 切换体验「可露希尔」与「琉璃幻梦」陪聊语气——无论聊天多有活人感，生成的细纲体检、带引证审校与词级润色正文始终 100% 纯净零串味！
+  v3:
+    openWhatsNew: 打开全功能速览（新版导览）
+    helpMenuOnboarding: 新手引导
+    helpMenuWhatsNew: 全功能速览
+    helpMenuShowcase: 体验示范书《魔法少女米浴》
+    header:
+      fullBadge: '新手引导 · {current}/{total}'
+      whatsNewBadge: 'Closure 0.5.0 · 全功能速览'
+      localeSwitchAria: 切换界面语言
+      localeZh: 中
+      localeEn: EN
+      closeAria: 关闭引导窗口
+      refreshStatus: 刷新检测状态
+      steps:
+        step1: 外观与搭档
+        step2: 连接模型
+        step3: 全功能速览
+        step4: 起航体验
+    footer:
+      skipGuide: 跳过引导
+      prevStep: 上一步
+      nextStep: 下一步
+      skipModelConnect: 暂不配置，先去体验
+      browseShelf: 先逛书架
+      whatsNewDismiss: 知道了，不再提示
+      whatsNewShowcase: '体验《魔法少女米浴》示范书'
+      whatsNewReopenFull: 重走完整新手引导
+    step1:
+      title: 外观与陪伴搭档
+      subtitle: 点选即刻生效并透视背后工作区，随时可在设置中调整。
+      appearanceLabel: 光影与主题色板
+      themeLight: 浅色
+      themeDark: 深色
+      themeSystem: 跟随系统
+      paletteLabel: 主题色板
+      paletteSakura: 樱霞
+      paletteSerene: 素雅
+      paletteSkyline: 晴空
+      personaLabel: 工作台陪伴搭档
+      purifierBadge: 仅限右侧聊天 · 正文 0 串味
+      defaultBadge: 默认
+      personaClosureName: 可露希尔工程师
+      personaClosureDesc: 机灵架构师，擅长排线查漏与节奏诊断
+      personaLiuliName: 猫娘琉璃幻梦
+      personaLiuliDesc: 灵动脑洞搭档，擅长五感画面与张力对话
+      personaEditorName: 沉稳责编
+      personaEditorDesc: 冷静理性审稿，专注卷纲承重与期待感
+      personaGentleName: 温柔共创
+      personaGentleDesc: 耐心倾听鼓励，陪你梳理卡文与情感细节
+      privacyTitle: 稿件 100% 本地明文存储
+      privacyBasicSwitch: 匿名基础统计
+      privacyBasicAria: 匿名基础运行统计（不含任何稿件、提示词或路径）
+      privacyDetailsBtn: 详情
+    step2:
+      title: 连接首个 AI 文本模型
+      subtitle: 接入任意一种文本模型即可开启 AI 创作，不配置也能离线码字与体验示范书。
+      statusReady: '已就绪：{channels}（主力写作槽位已自动配好）'
+      statusOffline: 离线编辑与示范书可直接用；接入任一文本模型即可开启 AI 创作
+      statusLoading: 正在检测本机 CLI 与已保存的模型通道…
+      rowCliTitle: 免 Key 本机 CLI
+      rowCliDesc: 复用本机 Antigravity CLI 或 Claude Code CLI 登录态，无需粘贴 API Key
+      rowCliReady: 已就绪
+      rowCliUnconfigured: 未接入
+      rowCliAgyBtn: Antigravity
+      rowCliClaudeBtn: Claude CLI
+      rowSubTitle: 官方订阅账号（OAuth）
+      rowSubDesc: 直连 ChatGPT 套餐登录或 Google Gemini / Vertex 官方通道
+      rowSubReady: 已接入
+      rowSubAttention: 需检查授权
+      rowSubUnconfigured: 未配置
+      rowSubChatGptBtn: ChatGPT
+      rowSubGoogleBtn: Google
+      rowApiTitle: API Key 与本地模型服务
+      rowApiDesc: DeepSeek、OpenRouter、OpenAI、Anthropic 及本机 Ollama 兼容服务
+      rowApiReady: 已配置
+      rowApiUnconfigured: 未配置
+      rowApiAction: 去配置
+      codexRetiredTitle: 检测到历史保留的 Codex 写作配置（已退役）
+      codexRetiredDesc: 原连接与历史完好保留，请前往「模型分工」指定替代模型。
+      codexRetiredAction: 模型分工
+      budgetFootnote: 想查看模型调用次数与费用统计？随时可前往
+      budgetSettingsLink: 设置 › 用量
+      localDecisionNotice: "已检测到内置本地辅助决策模型（仅用于路由/评估）；仍需配置至少一个写作模型 API 或 CLI 才能开始 AI 写作。"
+    step3:
+      title: Closure 全功能速览与入口指引
+      subtitle: 覆盖创作全链路能力与设置位置，全部开箱即用或按需开启，无需现在填写。
+      whatsNewTitle: Closure 0.5.0 全功能速览
+      whatsNewPreservedBanner: 已完整保留你的全部设置与模型配置，以下是软件完整能力与常用入口。
+      optionalHint: 以上能力均在各自页面或设置页按需启用，不会改动你当前的偏好。
+      tabs:
+        writing: 工作台与写作
+        world: 设定与推演
+        research: 研创与增强
+        studio: 视觉与保障
+      cards:
+        writing_1:
+          title: 开书立项、大纲与章节写作
+          entry: 总览 / 大纲 / 写作页
+          desc: 从立项护栏、分卷大纲到正文编辑一站打通，配合前文防剧透参考栏随时核对前文状态。
+        writing_2:
+          title: AI 工作台多轮协作与写章主链
+          entry: 右侧 AI 工作台
+          desc: 与搭档先聊思路再按章推进生成，聊天语气与落盘正文严格隔离，所有改稿由你拍板。
+        writing_3:
+          title: 14 维审校、去 AI 味与保义改稿
+          entry: 写作页 / 审校面板
+          desc: "覆盖 14 项叙事与文风维度体检，支持保原意润色与 0 费用本地去 AI 味（保护角色台词与口癖）。"
+        writing_4:
+          title: 全局知识与预设中心 · 流派一键联动
+          entry: 手艺页 / 总览页
+          desc: "内置 39 篇官方手艺指南（10 语 390 篇）与 19 项自动调用技能，选定题材即可一键联动文风、护栏、标尺与设定模板。"
+        world_1:
+          title: 设定卡（S/A/B/C 梯级 · 写定锁 · 系统表）
+          entry: 设定页
+          desc: 按角色重要度分层建卡，支持字段级 AuthorLock 防篡改与自定义境界、经济、势力系统表。
+        world_2:
+          title: 人物关系图谱与五轴世界状态提取
+          entry: 关系网 / 侧栏·世界
+          desc: 按章过滤人物关系与主观认知差，写后自动提取物理、关系、认知、情绪与势力五轴演化。
+        world_3:
+          title: 情节结构 V3（因果骨架与伏笔雷达）
+          entry: 结构页
+          desc: 因果骨架与分集大纲同构联动，一屏检视情绪蓄水池、伏笔埋收雷达与反转公平性。
+        world_4:
+          title: 世界图册 Atlas 与世界模拟 V2
+          entry: 世界图册 / 时间线
+          desc: 锚定地点路线与阵营迷雾杜绝空间穿帮，通过活棋手暗流与势力时钟推演长篇走向。
+        research_1:
+          title: 参考材料、手艺卡与拆书蒸馏
+          entry: 材料页 / 拆书页 / 手艺页
+          desc: 导入资料或拆解样章提炼手艺卡与跨书配方包，写作参考抽屉与聊天输入随时 @ 引用。
+        research_2:
+          title: "多模型议会与真多开深度推演（DeepInquiry）"
+          entry: 工作台顶栏 / 研创入口
+          desc: "一键召开多模型议会碰撞剧情分歧，或在真多开深度推演与共读工作台中多标签并行、独立影子分支合并并支持断点恢复。"
+        research_3:
+          title: 联网考据检索与文档解析
+          entry: 设置 › 研究
+          desc: 写作前按需联网检索史实百科，并支持 MinerU 本地或在线解析 PDF 与扫描件。
+        research_4:
+          title: "酒馆预设兼容与分轨生成"
+          entry: 设置 › 模型分工
+          desc: "全年龄轨默认遇拒答自动切换无审查模型直出兜底；R18 轨默认自备酒馆（SillyTavern）预设与脚本隔离运行（零内置资产）；TVD 可选作严格裁判模式。"
+        studio_1:
+          title: 原生视觉工坊与智能视觉导演
+          entry: 生图页 / 设置 › 词典
+          desc: "提供三页签生图工作台（创作与导演 / 队列与批量 / 交付与发布，支持多图并行标签页）、双语提示词词典与封面安全区，跨页同步角色与场景锚点。"
+        studio_2:
+          title: EPUB 3 / DOCX / PDF / Markdown 含图导出
+          entry: 菜单 › 文件 › 导出
+          desc: 一键排版导出电子书与交付文档并保留插图，本地工程始终以 UTF-8 明文保存。
+        studio_3:
+          title: "安全删除（删除前全关联引用扫描）与版本历史"
+          entry: 侧栏·时间线 / 回收站
+          desc: "删除前全关联引用扫描并提供回收站保护，随时从版本历史一键回溯。"
+        studio_4:
+          title: "轻量本地 AI 栈与透明用量账本"
+          entry: "设置 › 用量 / 模型"
+          desc: "统一内置 sqlite-vec，本地辅助模型空闲自动卸载省内存；用量页纯只读透明统计，NovelAI 支持真实 Anlas 余额硬止损。"
+    step4:
+      title: 起航：进入实景示范书
+      subtitle: 先用 0 消耗示范书直观逛一圈，或直接开启属于你的第一部作品。
+      pillAppearance: '界面已就绪：{theme} · {palette}'
+      pillModelReady: 'AI 模型已就绪'
+      pillModelOffline: '纯离线模式（随时可在设置接入）'
+      showcaseBadge: '推荐体验 · 0 模型消耗 · 独立沙盒'
+      showcaseTitle: '《魔法少女米浴》实景示范书'
+      showcaseDesc: 打开内置只读轻小说示范工程，6 站轻巧聚光灯带你体验因果骨架、写定锁、世界图册与零计费导演回放，不混入真实书架。
+      showcaseCta: '进入《魔法少女米浴》实景示范书'
+      showcaseLaunching: '正在打开示范书…'
+      launchFailed: 示范书未能打开，你可以重试，或直接创建第一部作品 / 先逛书架。
+      createTitle: 直接创建第一部作品
+      createDesc: 跳过示范书，立刻在本地新建空白小说或剧本工程。
+      createCta: 创建作品
+  tour:
+    stepCounter: "第 {current} 站 / 共 {total} 站"
+    prev: "上一站"
+    next: "下一站"
+    skip: "跳过导览"
+    switchToCharacterGraph: "切换查看「角色关系网」"
+    switchToWorldAtlas: "切回「世界图册 World Atlas」"
+    finishPrimaryCta: "退出示范，创建我的第一部作品"
+    finishSecondaryCta: "留在示范书中自由翻阅"
+    dialogAriaLabel: "《魔法少女米浴》实景聚光灯导览"
+    bannerTitle: "虚拟示范工程 ·《魔法少女米浴》"
+    bannerSubtitle: "沙盒体验不会混入你的真实书架，也不会消耗任何模型额度"
+    bannerRestartTour: "重新开始 6 站导览"
+    bannerResetSandbox: "重置示范沙盒"
+    bannerExitCreate: "退出并创建我的作品"
+    welcomeOpenShowcase: "体验《魔法少女米浴》实景示范"
+    welcomeOpenWizard: "首启配置向导"
+    welcomeResumeWizard: "继续新手引导（第 {step}/{total} 步）"
+    welcomeOpenWhatsNew: "全功能速览"
+    aboutReopenWizard: "重新打开首启配置向导"
+    aboutOpenWhatsNew: "查看全功能速览"
+    aboutOpenShowcaseTour: "打开《魔法少女米浴》实景导览"
+    topBarHelpOnboarding: "新手引导"
+    topBarHelpWhatsNew: "全功能速览"
+    topBarHelpShowcase: "体验示范书《魔法少女米浴》"
+    paletteReopenWizard: "重新打开首启配置向导"
+    paletteOpenWhatsNew: "打开全功能速览（新版导览）"
+    paletteOpenShowcaseTour: "打开《魔法少女米浴》实景导览"
+    sandboxReadonlyIntercept: "当前为只读零计费示范沙盒，创建你的作品后即可自由连接模型对话"
+    sandboxReadonlyToast: "当前为《魔法少女米浴》只读示范沙盒，已限制修改以保护演示数据；点击顶栏「退出并创建我的作品」即可自由创作。"
+    preparingView: 正在加载当前页面视图，请稍候…
+    bridgeUnavailable: 当前环境暂未挂载示范沙盒桥接接口。
+    openSandboxFailed: 打开示范沙盒失败：{detail}
+    resetSandboxSuccess: 已将示范沙盒还原为初始状态。
+    resetSandboxFailed: 重置示范沙盒失败：{detail}
+    steps:
+      overviewGuardrails:
+        title: 立项总览、流派联动与防写崩护栏
+        body: 查看《魔法少女米浴》的双轨连载配置与六大防写崩护栏（战力/经济上限、世界铁律、禁词表与分卷规划）；开新书时还可在此一键联动流派模板，并搭配左侧「手艺」全局知识与预设中心统一全书文风标尺。
+        hint: 点击下方高亮区即可查看定位卡、流派联动与分卷规划。
+      structureCockpit:
+        title: 情节结构 V3 与同构驾驶舱
+        body: 上方因果骨架与下方章节工作台共享同一条时间轨道，内置情节结构 V3 的情绪蓄水池、伏笔雷达与反转公平性检视——多条暗线如何在第 4 章《钟楼交汇》收束、伏笔何处埋设与回收，一屏锁步对照。
+        hint: 悬停第 4 章《钟楼交汇》节点或左侧故事线泳道，体验上下两区同构锁步高亮。
+      settingLocks:
+        title: 设定集、S/A/B/C 梯级与写定锁
+        body: 设定卡支持 S/A/B/C 角色梯级、字段级写定锁（AuthorLock）与自定义境界/经济/势力系统表。这里聚焦米浴「守夜人·蓝蔷薇」双马甲知情白名单与按章演化轨迹，严防未揭秘章节说漏嘴或 AI 擅改核心人设。
+        hint: 可直接在列表中点击切换角色或地点设定卡，查看知情边界与核心保护锁。
+      worldAtlas:
+        title: 世界图册 Atlas、关系网与世界模拟
+        body: 圣翠特学园都市图册锚定钟楼、宿舍与阵营迷雾路线，杜绝跨区“瞬移”穿帮；切换按章过滤的角色关系网可追踪认知张力，长篇连载中还可配合左侧「世界」与「时间线」推进世界模拟暗流推演与平行分支对比。
+        hint: 点击下方快捷切换钮，可即时对比「世界图册」与「角色关系网」。
+      writingK1Drawer:
+        title: 执笔台、前文防剧透参考栏与视觉联动
+        body: "执笔第 3 章《旧钟楼的停摆指针》时，系统自动锁定第 2 章末前文基线（防剧透掉马），隔离番外剧透并以 0 费用本地去 AI 味保护角色台词与口癖；完稿后自动回写五轴世界状态，左侧「生图」原生视觉工坊亦可随时同步角色与场景视觉锚点。"
+        hint: 可在稿件顶栏展开「参考抽屉」查看当前章事实边界，或在左侧导航探索「生图」视觉工坊。
+      workbenchDirector:
+        title: 导演工作台、多维审校与起航收官
+        body: "在右侧导演工作台可自由切换陪伴搭档语气，检阅 11 维细纲体检、多维带引证审校与词级润色 Diff——聊天鲜活而落盘正文零串味；真实创作中还可随时召开多模型议会、运行真多开深度推演与共读工作台（多标签并行、独立影子分支合并、断点恢复）及拆书蒸馏，或从顶栏「帮助」随时重开全功能速览。"
+        hint: 体验完毕后可一键退出沙盒创建你的第一部作品，或留在示范书中自由翻阅。
+    replay:
+      panelTitle: 零计费导演预录回放
+      personaTabsAria: 切换陪伴搭档语气
+      purifierPill: 双层净水隔离 · 正文 0 串味
+      chatToneOnly: 仅限右侧聊天口吻
+      zeroPersonaBleed: 正文 100% 纯净零串味
+      createMyWorkBtn: 创建我的作品
+      composerPlaceholder: 只读零计费示范模式 · 输入或点击发送体验防误触护栏…
+      composerAria: 示范沙盒消息输入
+      sendBtn: 发送

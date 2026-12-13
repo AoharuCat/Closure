@@ -1,15 +1,20 @@
 import {
-  buildCoarseScan,
   computeMentionSignals,
   mergeMentionChannels,
   type CastDeclaration,
   type MentionCardIndexEntry,
   type MentionChannelFacts,
   type MentionSignal,
-} from '@orison/shared-contracts';
+  type NativeMentionByteAssemblyReceipt,
+} from '@closure/shared-contracts';
 import { getLogger } from '../logger';
 import { getDb } from './index';
-import { upsertEpisodeMentions } from './mentionLedgerRepository';
+import { readMentionBasisJson, upsertEpisodeMentions } from './mentionLedgerRepository';
+import {
+  buildBoundedMentionCoarseScan,
+  recordNativeMentionScan,
+} from './mentionSourceQualification';
+import { assertNativeChapterSourceCurrent } from '../runtime/nativeChapterSourceReceipt';
 import { listWorldSlices, listWorldSubjects } from './worldStateRepository';
 import { worldSliceEpisodeId } from './worldStateMaterialize';
 
@@ -50,7 +55,7 @@ import { worldSliceEpisodeId } from './worldStateMaterialize';
 async function readCardIndex(projectDir: string): Promise<MentionCardIndexEntry[] | null> {
   let doc: Record<string, unknown> | null = null;
   try {
-    const { loadProject } = await import('@orison/desktop-local-bff');
+    const { loadProject } = await import('../sync');
     doc = loadProject(projectDir) as Record<string, unknown> | null;
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);
@@ -74,7 +79,11 @@ async function readCardIndex(projectDir: string): Promise<MentionCardIndexEntry[
     const aliases = Array.isArray(aliasesRaw)
       ? aliasesRaw.filter((a): a is string => typeof a === 'string' && a.length > 0)
       : undefined;
-    out.push({ entryId: c.id, name: c.name, ...(aliases !== undefined && aliases.length > 0 ? { aliases } : {}) });
+    out.push({
+      entryId: c.id,
+      name: c.name,
+      ...(aliases !== undefined && aliases.length > 0 ? { aliases } : {}),
+    });
   }
   return out;
 }
@@ -98,6 +107,9 @@ export interface RecordEpisodeMentionsResult {
   synopsis: MentionSynopsisOutcome;
   /** 输入面降级注记（summary 行缺 / synopsis 回填失败等；空 = 无）。 */
   degradedReasons: string[];
+  byteAssembly?: 'current';
+  nativeMentionByteAssembly?: NativeMentionByteAssemblyReceipt;
+  generation?: string;
 }
 
 /**
@@ -116,7 +128,18 @@ export async function recordEpisodeMentionsCore(
   projectDir: string,
   episodeId: string,
   input: RecordEpisodeMentionsInput,
+  signal?: AbortSignal,
 ): Promise<RecordEpisodeMentionsResult> {
+  // Only a live main-owned native invocation may mint a fresh assembly witness.
+  // Historical caller-artifact assembly below remains explicitly unverified.
+  if (signal !== undefined) {
+    signal.throwIfAborted();
+    if (await assertNativeChapterSourceCurrent(projectDir))
+      return recordNativeMentionScan(projectId, projectDir, episodeId, signal);
+    throw new Error('mention-native-producer-unavailable');
+  }
+  if (readMentionBasisJson(projectId, episodeId) !== null)
+    throw new Error('mention-native-generation-replacement-required');
   // ── 卡索引（名字解析 + 粗筛词表）──
   const cardIndex = await readCardIndex(projectDir);
   if (cardIndex === null) {
@@ -124,7 +147,12 @@ export async function recordEpisodeMentionsCore(
       { projectId, episodeId },
       'record_episode_mentions: asset_cards unavailable → skip ledger write this episode (DERIVED, re-collectable)',
     );
-    return { rowCount: 0, signals: [], synopsis: 'no_declaration', degradedReasons: ['asset_cards_unavailable'] };
+    return {
+      rowCount: 0,
+      signals: [],
+      synopsis: 'no_declaration',
+      degradedReasons: ['asset_cards_unavailable'],
+    };
   }
   const cardIdSet = new Set(cardIndex.map((c) => c.entryId));
 
@@ -142,7 +170,7 @@ export async function recordEpisodeMentionsCore(
   }
 
   // ── 步骤 2 粗筛：卡名+别名不重叠子串计数（纯函数单源）──
-  const coarse = buildCoarseScan(input.draftText, cardIndex);
+  const coarse = buildBoundedMentionCoarseScan(input.draftText, cardIndex, signal);
 
   // ── 步骤 3 在场升格 + 状态对拍：本章 /presence_scene patches 的 subject 升格；全部 patches 触及
   //    subject 记 state_changed（恒 present；经卡桥，无桥跳过）──
@@ -194,6 +222,9 @@ export async function recordEpisodeMentionsCore(
 
   // ── 步骤 7 写表（单 WAL 事务 per-episode 全量替换，S3 repository；S9 起携 signals 同事务写
   //    closure_mention_signals——信号重算输入〔申报〕不持久，落表是 leader 注入段/查询面唯一持久面）──
+  // A legacy callback must never replace a newer, proved byte scan.
+  if (readMentionBasisJson(projectId, episodeId) !== null)
+    throw new Error('mention-native-generation-replacement-required');
   upsertEpisodeMentions(projectId, episodeId, rows, signals);
 
   // ── synopsis 回填（declaration 存在 + synopsis 非空——castDeclarationSchema 已钉 trim.min(1)）──
@@ -202,43 +233,58 @@ export async function recordEpisodeMentionsCore(
   // NULL 守卫（`row.summary == null → 跳过标注`）对称：先 SELECT 预检——行不存在 → no_summary_row；
   // 行在但 summary NULL → 'skipped' 如实报告（不 UPDATE 白跑）。⚠️ 当前 schema `summary TEXT NOT NULL`
   // （db/index.ts）使 NULL 行不可达——本预检是防御 belt（约束将来放宽/异构库时诚实），测试经宽松克隆表
-  // 构造 NULL 行真跑守卫分支。WAL 单进程下 SELECT→UPDATE 无竞态窗口。
+  // 构造 NULL 行真跑守卫分支。SELECT 与 UPDATE 必须占有同一个 immediate 写事务。
   const degradedReasons: string[] = [];
   let synopsis: MentionSynopsisOutcome = 'no_declaration';
   if (input.declaration !== undefined) {
+    const synopsisText = input.declaration.synopsis;
     synopsis = 'applied';
     try {
       const db = getDb();
-      const row = db
-        .prepare('SELECT summary FROM closure_chapter_summary WHERE project_id = ? AND episode_id = ?')
-        .get(projectId, episodeId) as { summary?: string | null } | undefined;
-      if (row === undefined) {
-        // 无 summary 行（bypass/直调/物化失败章）——mention 账照常，梗概缺位记降级不报错。
-        synopsis = 'no_summary_row';
-        degradedReasons.push('summary_row_missing');
-      } else if (row.summary == null) {
-        // 行在但列为 NULL（手改库/半写入态）——json_set 写不进，如实 skipped（非假 applied）。
-        synopsis = 'skipped';
-        degradedReasons.push('summary_row_null');
-      } else {
-        const updated = db
+      // Reserve the writer before inspecting this generation. Another SQLite
+      // connection cannot install its proved summary between this guard and UPDATE.
+      db.transaction(() => {
+        const row = db
           .prepare(
-            "UPDATE closure_chapter_summary SET summary = json_set(summary, '$.synopsis', ?) " +
-              'WHERE project_id = ? AND episode_id = ?',
+            `SELECT summary, ${(db.pragma('table_info(closure_chapter_summary)') as { name: string }[]).some((column) => column.name === 'basis_json') ? 'basis_json' : 'NULL AS basis_json'} FROM closure_chapter_summary WHERE project_id = ? AND episode_id = ?`,
           )
-          .run(input.declaration.synopsis, projectId, episodeId);
-        if (updated.changes === 0) {
-          // 防御分支：预检命中与 UPDATE 之间行被并发删除（理论上不可达，belt）。
+          .get(projectId, episodeId) as
+          | { summary?: string | null; basis_json?: string | null }
+          | undefined;
+        if (row === undefined) {
+          // 无 summary 行（bypass/直调/物化失败章）——mention 账照常，梗概缺位记降级不报错。
           synopsis = 'no_summary_row';
           degradedReasons.push('summary_row_missing');
+        } else if (row.summary == null) {
+          // 行在但列为 NULL（手改库/半写入态）——json_set 写不进，如实 skipped（非假 applied）。
+          synopsis = 'skipped';
+          degradedReasons.push('summary_row_null');
+        } else if (row.basis_json) {
+          synopsis = 'skipped';
+          degradedReasons.push('summary_generation_replacement_required');
+        } else {
+          const updated = db
+            .prepare(
+              "UPDATE closure_chapter_summary SET summary = json_set(summary, '$.synopsis', ?) " +
+                'WHERE project_id = ? AND episode_id = ?',
+            )
+            .run(synopsisText, projectId, episodeId);
+          if (updated.changes === 0) {
+            // 防御分支：预检命中与 UPDATE 之间行被并发删除（理论上不可达，belt）。
+            synopsis = 'no_summary_row';
+            degradedReasons.push('summary_row_missing');
+          }
         }
-      }
+      }).immediate();
     } catch (err) {
       // 坏 summary JSON（手动改库等）→ json_set 抛；mention 账已落（独立关注点），梗概缺位记降级。
       const msg = err instanceof Error ? err.message : String(err);
       synopsis = 'no_summary_row';
       degradedReasons.push(`synopsis_backfill_failed: ${msg}`);
-      getLogger().warn({ projectId, episodeId, err: msg }, 'record_episode_mentions: synopsis backfill failed');
+      getLogger().warn(
+        { projectId, episodeId, err: msg },
+        'record_episode_mentions: synopsis backfill failed',
+      );
     }
   }
 

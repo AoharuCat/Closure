@@ -101,7 +101,11 @@ describe('queryMentionsRequestSchema', () => {
       episode_id: 'ep-12',
     });
     expect(
-      queryMentionsRequestSchema.parse({ entry_id: 'e', episode_id: 'ep-1', presence: 'mentioned' }),
+      queryMentionsRequestSchema.parse({
+        entry_id: 'e',
+        episode_id: 'ep-1',
+        presence: 'mentioned',
+      }),
     ).toEqual({ entry_id: 'e', episode_id: 'ep-1', presence: 'mentioned' });
     expect(queryMentionsRequestSchema.parse({ view: 'gap_stats' })).toEqual({ view: 'gap_stats' });
   });
@@ -244,8 +248,16 @@ describe('mergeMentionChannels（S3：四通道合并取最高态 + source 档�
       ],
     });
     const by = new Map(rows.map((r) => [r.entryId, r]));
-    expect(by.get('card-lixuan')).toMatchObject({ presence: 'present', declared: 1, source: 'full' });
-    expect(by.get('card-wangwu')).toMatchObject({ presence: 'mentioned', declared: 1, source: 'full' });
+    expect(by.get('card-lixuan')).toMatchObject({
+      presence: 'present',
+      declared: 1,
+      source: 'full',
+    });
+    expect(by.get('card-wangwu')).toMatchObject({
+      presence: 'mentioned',
+      declared: 1,
+      source: 'full',
+    });
     expect(by.get('card-erina')).toMatchObject({
       presence: 'mentioned',
       declared: 0,
@@ -253,7 +265,11 @@ describe('mergeMentionChannels（S3：四通道合并取最高态 + source 档�
       coarseCount: 3,
       source: 'full',
     });
-    expect(by.get('card-zhaosi')).toMatchObject({ presence: 'present', presenceShot: 1, source: 'full' });
+    expect(by.get('card-zhaosi')).toMatchObject({
+      presence: 'present',
+      presenceShot: 1,
+      source: 'full',
+    });
     expect(rows.map((r) => r.entryId)).toEqual([...rows.map((r) => r.entryId)].sort());
   });
 
@@ -364,11 +380,15 @@ describe('computeMentionSignals（S3：对拍差异五类信号）', () => {
         fact('card-zhaosi', { planLinked: true }),
       ],
     });
-    expect(signals).toEqual([{ kind: 'plan_deviation', episodeId: 'ep-3', entryId: 'card-zhaosi' }]);
+    expect(signals).toEqual([
+      { kind: 'plan_deviation', episodeId: 'ep-3', entryId: 'card-zhaosi' },
+    ]);
   });
 
   it('边界：空申报 + 空通道 → 零信号', () => {
-    expect(computeMentionSignals({ episodeId: 'ep-4', cardIndex: CARDS, channelFacts: [] })).toEqual([]);
+    expect(
+      computeMentionSignals({ episodeId: 'ep-4', cardIndex: CARDS, channelFacts: [] }),
+    ).toEqual([]);
   });
 });
 
@@ -486,7 +506,14 @@ describe('buildAppearanceGapStats（S3：出场间隔统计单源纯函数）', 
 
   it('边界：空输入 → 空结果；未来/同点数据（gap<=0）被 minGap 滤除', () => {
     expect(buildAppearanceGapStats([], [], [], 100)).toEqual([]);
-    expect(buildAppearanceGapStats([mentionRow({ episodeId: 'ep-3', entryId: 'card-a' })], [], WINDOWS, 210)).toEqual([]);
+    expect(
+      buildAppearanceGapStats(
+        [mentionRow({ episodeId: 'ep-3', entryId: 'card-a' })],
+        [],
+        WINDOWS,
+        210,
+      ),
+    ).toEqual([]);
   });
 });
 
@@ -499,21 +526,39 @@ describe('describeMentionSignal — 五类信号人话单行（S9 单源双消�
   it('queryMentionsRequestSchema view 收 signals（枚举扩展）；五类各成行含关键事实', () => {
     expect(queryMentionsRequestSchema.safeParse({ view: 'signals' }).success).toBe(true);
 
+    expect(describeMentionSignal({ kind: 'hard_miss', episodeId: 'ep-5', entryId: 'card-a' })).toBe(
+      '[ep-5] card-a：世界状态显示他动了戏（状态变了），但写手没把他报进本章人物表',
+    );
     expect(
-      describeMentionSignal({ kind: 'hard_miss', episodeId: 'ep-5', entryId: 'card-a' }),
-    ).toBe('[ep-5] card-a：世界状态显示他动了戏（状态变了），但写手没把他报进本章人物表');
-    expect(
-      describeMentionSignal({ kind: 'soft_miss', episodeId: 'ep-5', entryId: 'card-a', coarseCount: 3 }),
+      describeMentionSignal({
+        kind: 'soft_miss',
+        episodeId: 'ep-5',
+        entryId: 'card-a',
+        coarseCount: 3,
+      }),
     ).toBe('[ep-5] card-a：名字在正文出现了 3 次，但写手没报（登场或被提及都没报）');
     expect(
       describeMentionSignal({ kind: 'plan_deviation', episodeId: 'ep-4', entryId: 'card-b' }),
     ).toBe('[ep-4] card-b：计划里本章该登场，但正文、人物表、状态记录里都没有——计划没写成');
     expect(
-      describeMentionSignal({ kind: 'new_face', episodeId: 'ep-4', name: '三师叔', declaredAs: 'present', belongsTo: '李玄' }),
+      describeMentionSignal({
+        kind: 'new_face',
+        episodeId: 'ep-4',
+        name: '三师叔',
+        declaredAs: 'present',
+        belongsTo: '李玄',
+      }),
     ).toBe('[ep-4] 新面孔「三师叔」：写手申报他登场（写手标注归属：李玄），但项目没有对应的卡');
     expect(
-      describeMentionSignal({ kind: 'alias_suggestion', episodeId: 'ep-3', name: '老三', entryId: 'card-c' }),
-    ).toBe('[ep-3] 称呼「老三」：写手用它指 card-c，但这张卡的别名清单里没有——补录后记账与检索才都认得这个称呼');
+      describeMentionSignal({
+        kind: 'alias_suggestion',
+        episodeId: 'ep-3',
+        name: '老三',
+        entryId: 'card-c',
+      }),
+    ).toBe(
+      '[ep-3] 称呼「老三」：写手用它指 card-c，但这张卡的别名清单里没有——补录后记账与检索才都认得这个称呼',
+    );
   });
 
   it('BMad CR-004：未知 kind（版本 skew/手改库行）→ default 降级文案，不产 "undefined" 字面', () => {

@@ -1,0 +1,327 @@
+/* Co-located styles for SettingsPageHeader / SettingsGroup / SettingsCard / SettingsExpander.
+ * Imported directly by SettingsCard.tsx so non-SettingsDialog consumers (e.g. WritingRulesPage
+ * cold-start, Tavern compat, DesignSystemSamples) render complete Win11 card chrome without
+ * depending on lazy-loaded SettingsDialog / settings.css. */
+
+:where(.closure-settings-group, .closure-settings-card) {
+  --settings-card-fill: var(--colorNeutralBackground1, var(--surface));
+  --settings-card-stroke: var(--colorNeutralStroke2, var(--border-subtle));
+  --settings-card-fill-hover: color-mix(in srgb, var(--settings-card-fill) 95%, var(--on-surface));
+  --settings-card-pad-x: 16px;
+  --settings-card-pad-y: 12px;
+  --settings-card-indent: calc(20px + 16px);
+}
+
+:where(html[data-theme="dark"]) :where(.closure-settings-group, .closure-settings-card) {
+  --settings-card-fill: var(--colorNeutralBackground2, var(--surface-container-low));
+}
+
+.closure-settings-page-header.settings-page-header {
+  display: flex;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--space-xl);
+  min-height: 0;
+  padding: var(--space-md) 0 var(--space-2xs);
+}
+
+.closure-settings-page-header .closure-settings-page-header__text {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2xs);
+  flex: 1 1 14rem;
+  min-width: 0;
+}
+
+.closure-settings-page-header .closure-settings-page-header__title {
+  margin: 0;
+  font-size: 28px;
+  line-height: 36px;
+  font-weight: 600;
+  color: var(--on-surface);
+}
+
+.closure-settings-page-header .closure-settings-page-header__description {
+  margin: 0;
+  max-width: 60rem;
+  font-size: var(--fontSizeBase300, 14px);
+  line-height: var(--lineHeightBase300, 20px);
+  color: var(--on-surface-variant);
+}
+
+.closure-settings-page-header > .closure-settings-page-header__actions {
+  display: flex;
+  flex: 0 0 auto;
+  flex-direction: row;
+  flex-wrap: wrap;
+  max-width: 100%;
+  align-items: center;
+  gap: var(--space-md);
+}
+
+.closure-settings-group {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-md);
+  min-width: 0;
+}
+
+.closure-settings-group__header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: var(--space-xl);
+  padding: 0 2px;
+}
+
+.closure-settings-group__text,
+.closure-settings-card__text {
+  display: flex;
+  flex: 1 1 12rem;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.closure-settings-group__title {
+  margin: 0;
+  font-size: var(--fontSizeBase300, 14px);
+  line-height: var(--lineHeightBase300, 20px);
+  font-weight: 600;
+  color: var(--on-surface);
+}
+
+.closure-settings-group__description {
+  margin: 0;
+  color: var(--on-surface-variant);
+  font-size: var(--fontSizeBase200, 12px);
+  line-height: var(--lineHeightBase200, 16px);
+}
+
+.closure-settings-group__actions {
+  display: flex;
+  flex-wrap: wrap;
+  max-width: 100%;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: var(--space-md);
+}
+
+.closure-settings-group__items {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2xs);
+  min-width: 0;
+}
+
+.closure-settings-card {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  border: 1px solid var(--settings-card-stroke);
+  border-radius: var(--radius-2xs);
+  background: var(--settings-card-fill);
+  color: var(--on-surface);
+}
+
+.closure-settings-card__main {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: var(--settings-card-pad-x);
+  row-gap: var(--space-md);
+  min-height: 64px;
+  padding: var(--settings-card-pad-y) var(--settings-card-pad-x);
+}
+
+.closure-settings-card__icon {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  font-size: 20px;
+  color: var(--on-surface);
+}
+
+.closure-settings-card__header {
+  font-size: var(--fontSizeBase300, 14px);
+  line-height: var(--lineHeightBase300, 20px);
+  color: var(--on-surface);
+}
+
+.closure-settings-card__description {
+  font-size: var(--fontSizeBase200, 12px);
+  line-height: var(--lineHeightBase200, 16px);
+  color: var(--on-surface-variant);
+}
+
+.closure-settings-card__description .form-field-hint {
+  display: inline;
+  margin: 0;
+  font-size: inherit;
+}
+
+.closure-settings-card__action {
+  display: flex;
+  flex: 0 1 auto;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-md);
+  min-width: 0;
+  margin-left: auto;
+  max-width: 100%;
+}
+
+.closure-settings-card__action .form-field-range-row {
+  width: min(280px, 100%);
+  margin-top: 0;
+}
+
+.closure-settings-card--stacked .closure-settings-card__action {
+  flex-basis: 100%;
+  justify-content: flex-start;
+  margin-left: 0;
+}
+
+.closure-settings-card--stacked.closure-settings-card--has-icon .closure-settings-card__action {
+  padding-left: var(--settings-card-indent);
+}
+
+.closure-settings-card__content {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-md);
+  min-width: 0;
+  padding: 0 var(--settings-card-pad-x) var(--settings-card-pad-y);
+}
+
+.closure-settings-card--has-icon > .closure-settings-card__content {
+  padding-left: calc(var(--settings-card-pad-x) + var(--settings-card-indent));
+}
+
+.closure-settings-card--content > .closure-settings-card__content {
+  padding: var(--settings-card-pad-y) var(--settings-card-pad-x);
+}
+
+.closure-settings-card.is-disabled
+  > .closure-settings-card__main
+  > :is(.closure-settings-card__icon, .closure-settings-card__text) {
+  opacity: 0.5;
+}
+
+.closure-settings-expander__header {
+  cursor: pointer;
+  border-radius: inherit;
+  transition: background-color var(--duration-faster) var(--curve-easy-ease);
+}
+
+.closure-settings-expander__header:hover {
+  background: var(--settings-card-fill-hover);
+}
+
+.closure-settings-expander[data-expanded="true"] > .closure-settings-expander__header {
+  border-bottom-left-radius: 0;
+  border-bottom-right-radius: 0;
+}
+
+.closure-settings-expander__toggle {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-2xs);
+  background: transparent;
+  color: var(--on-surface-variant);
+  font-size: 16px;
+  cursor: pointer;
+}
+
+.closure-settings-expander__toggle:hover {
+  background: var(--hover-overlay);
+}
+
+.closure-settings-expander__chevron {
+  transition: transform var(--duration-normal) var(--curve-easy-ease);
+}
+
+.closure-settings-expander[data-expanded="true"] .closure-settings-expander__chevron {
+  transform: rotate(180deg);
+}
+
+.closure-settings-expander__body {
+  border-top: 1px solid var(--settings-card-stroke);
+}
+
+.closure-settings-expander__content {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.closure-settings-expander__content > .closure-settings-card {
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+}
+
+.closure-settings-expander__content > .closure-settings-card + .closure-settings-card {
+  border-top: 1px solid var(--settings-card-stroke);
+}
+
+.closure-settings-expander__content > .closure-settings-card > .closure-settings-card__main {
+  min-height: 52px;
+  padding-left: calc(var(--settings-card-pad-x) + var(--settings-card-indent));
+}
+
+.closure-settings-expander__content > :not(.closure-settings-card) {
+  padding: var(--settings-card-pad-y) var(--settings-card-pad-x) var(--settings-card-pad-y)
+    calc(var(--settings-card-pad-x) + var(--settings-card-indent));
+}
+
+@media (forced-colors: active) {
+  .closure-settings-card {
+    border-color: CanvasText;
+  }
+}
+
+.closure-settings-page-header__title,
+.closure-settings-page-header__description,
+.closure-settings-group__title,
+.closure-settings-group__description,
+.closure-settings-card__header,
+.closure-settings-card__description {
+  overflow-wrap: anywhere;
+}
+
+.closure-settings-card__description,
+.closure-settings-group__description,
+.closure-settings-page-header__description {
+  text-wrap: pretty;
+}
+
+@container settings-page (max-width: 560px) {
+  .closure-settings-page-header.settings-page-header,
+  .closure-settings-group__header {
+    gap: var(--space-md);
+  }
+
+  .closure-settings-card--stacked.closure-settings-card--has-icon
+    > .closure-settings-card__main
+    > .closure-settings-card__action {
+    padding-left: 0;
+  }
+
+  .closure-settings-card--has-icon > .closure-settings-card__content,
+  .closure-settings-expander__content > :not(.closure-settings-card),
+  .closure-settings-expander__content > .closure-settings-card > .closure-settings-card__main {
+    padding-left: var(--settings-card-pad-x);
+  }
+}

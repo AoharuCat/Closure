@@ -21,7 +21,12 @@ describe('buildChapterHeadings + 标签族（真实章标行解析）', () => {
     const ch3 = '第３章 全角数字\n\n正文内容。';
     const ch4 = '序章 黑夜的访客\n\n正文内容。';
     const parts = [intro, ch1, ch2, ch3, ch4];
-    const chapters: Array<{ index: number; title: string | null; charStart: number; charEnd: number }> = [];
+    const chapters: Array<{
+      index: number;
+      title: string | null;
+      charStart: number;
+      charEnd: number;
+    }> = [];
     let off = 0;
     for (let i = 0; i < parts.length; i++) {
       chapters.push({ index: i, title: null, charStart: off, charEnd: off + parts[i]!.length });
@@ -85,16 +90,22 @@ describe('buildChapterHeadings + 标签族（真实章标行解析）', () => {
     const derived = '他上山的路很陡。\n\n次日清晨天未亮就出发了。';
     // 无守卫时：首行 prose 含「上」→ includes belt 命中 → 整行 prose 被抬升为章标行。
     // 有守卫：单字 belt 跳过；「上」自身是分章库上/中/下族合法章标 → 经 title 兜底充当。
-    const h = buildChapterHeadings(derived, [{ index: 0, title: '上', charStart: 0, charEnd: derived.length }]);
+    const h = buildChapterHeadings(derived, [
+      { index: 0, title: '上', charStart: 0, charEnd: derived.length },
+    ]);
     expect(h.get(0)?.headingLine).toBe('上');
     expect(h.get(0)?.label).toBe('上');
     // 任意单字（非章标形态）：belt 跳过后无 title 兜底 → 《title》回落，prose 行不被抬升。
     const rainDerived = '他雨夜上山，路很陡。';
-    const rain = buildChapterHeadings(rainDerived, [{ index: 0, title: '雨', charStart: 0, charEnd: rainDerived.length }]);
+    const rain = buildChapterHeadings(rainDerived, [
+      { index: 0, title: '雨', charStart: 0, charEnd: rainDerived.length },
+    ]);
     expect(rain.get(0)?.headingLine).toBeNull();
     expect(rain.get(0)?.label).toBe('《雨》');
     // 对照：双字 title 的 belt 照常（首行确实含 title → 章标行判定成立）。
-    const paired = buildChapterHeadings(derived, [{ index: 0, title: '上山', charStart: 0, charEnd: derived.length }]);
+    const paired = buildChapterHeadings(derived, [
+      { index: 0, title: '上山', charStart: 0, charEnd: derived.length },
+    ]);
     expect(paired.get(0)?.headingLine).toBe('他上山的路很陡。');
   });
 

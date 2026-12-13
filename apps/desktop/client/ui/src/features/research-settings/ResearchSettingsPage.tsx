@@ -1,800 +1,1505 @@
-/**
- *「研究与视觉」settings page (Story 3.6 WP10, design D14). Mirrors the
- * settings-page shell (settings-page / settings-page-header / form-field-*
- * classes) used by the other SettingsDialog pages. Five sections:
- *
- * - 搜索（search）: engine chain order as TEXT (v1 — no drag; spec'd as
- *   text order + a restore-default button), SearXNG instance URLs, three
- *   upgrade-layer API keys (password inputs; placeholders show「已配置」via the
- *   `*Set` flags — the renderer NEVER receives key material, mirror of
- *   ModelSettings' redact convention; '' on save = keep the stored key).
- * - 代理（proxy）: three tiers (system default / custom + bypass / off) with the
- *   known-limitation note (session proxy AUTH is unsupported, Electron #21269).
- * - 文档解析（doc parser）: endpoint type + baseUrl +「测试连接」health lamp
- *   (green = reachable / red = not) + MinerU ≥3.1 license note.
- * - 视觉模型（vision）: modelRef picker over the existing key/model library
- *   (same data source + save path as the embedding picker — `setModelConfig`,
- *   redacted apiKey '' = keep) +「测试视觉探针」canary button (green = model
- *   read the embedded character; red = silent-strip warning) + the manual-mode
- *   explanation shown when no vision model is designated (R9b: never blind-try
- *   the main text model).
- * - wiki 站点: the two presets read-only + a custom-site list (add/remove rows).
- *
- * The research aggregate (net + search + docParser) loads on mount and saves
- * through ONE「保存」button (`research:save-config`); the vision designation
- * persists immediately via setModelConfig (mirror of the embedding picker).
- */
-import { useEffect, useMemo, useState } from 'react';
-import { useShallow } from 'zustand/react/shallow';
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import type {
-  DocParserKind,
-  ModelRef,
-  ResearchConfigView,
   ResearchConfigSave,
+  ResearchConfigView,
   WikiSiteOverride,
-} from '@orison/shared-contracts';
-import { DEFAULT_SEARCH_ENGINE_ORDER } from '@orison/shared-contracts';
-import { useAppStore } from '../../shared/store/appStore';
-import { useToastStore } from '../../shared/store/toastStore';
+} from '@closure/shared-contracts';
+import { DEFAULT_SEARCH_ENGINE_ORDER } from '@closure/shared-contracts';
 import {
-  canaryProbeVisionModel,
+  Button,
+  FluentIcon,
+  Input,
+  Select,
+  Switch,
+  makeStyles,
+} from '../../shared/components/fluent';
+import { StatusIndicator } from '../../shared/components/feedback';
+import {
+  SettingsCard,
+  SettingsExpander,
+  SettingsGroup,
+  SettingsPageHeader,
+} from '../../shared/components/settings/SettingsCard';
+import { SecretVaultWarningBanner } from '../../shared/components/settings/SecretVaultWarningBanner';
+import { ExternalMcpDiscoverySection } from '../../shared/components/settings/ExternalMcpDiscoverySection';
+import { SegmentedControl } from '../../shared/components/SegmentedControl';
+import {
+  resolveSecretVaultErrorKey,
+  resolveSecretVaultErrorMessage,
+} from '../../shared/utils/secretVaultError';
+import { openExternalLink } from '../../shared/api/usagePanel';
+import {
   fetchResearchConfig,
-  probeDocParserEndpoint,
+  ResearchConfigNotDispatchedError,
   saveResearchConfig,
 } from '../../shared/api/researchConfig';
+import { useToastStore } from '../../shared/store/toastStore';
+import { KeyInputRow } from './KeyInputRow';
+import { ManagedToolsSection } from './ManagedToolsSection';
+import { useManagedToolsController } from './managedToolsClient';
+import {
+  buildMineruSave,
+  clearSubmittedMineruSecrets,
+  MineruConfigSection,
+  seedMineruDraft,
+  type MineruDraft,
+} from './MineruConfigSection';
+import {
+  buildProxyNetPayload,
+  clearSubmittedProxySecrets,
+  NetworkProxySection,
+  seedProxyDraft,
+  validateProxyDraft,
+  type ProxyDraft,
+} from './NetworkProxySection';
+import { SearchEngineOrderSettings, type SearchSelectionMode } from './SearchEngineOrderSettings';
+import {
+  clearCachedResearchConfigView,
+  DEFAULT_ENABLED_WIKI_PRESET_IDS,
+  getCachedResearchConfigView,
+  parseEngineOrder,
+  serializeWikiToggleTokens,
+  setCachedResearchConfigView,
+  splitDisabledFreeAndWikiTokens,
+  type WikiSearchKind,
+  type WikiSiteDraft,
+} from './researchSettingsUtils';
+import './research-settings.css';
 
-type Props = { t: (key: string, vars?: Record<string, string | number>) => string };
-
-type KeyInputRowProps = {
-  label: string;
-  value: string;
-  onChange: (v: string) => void;
-  configured: boolean;
-  clearPending: boolean;
-  onToggleClear: () => void;
+type Props = {
   t: (key: string, vars?: Record<string, string | number>) => string;
+  parserFocusRequest?: number;
 };
 
-/**
- * API-key input row with the P6 explicit-CLEAR affordance: a configured key
- * (or a pending clear) shows a toggle button — clicking it marks the key for
- * deletion (`null` rides the save payload); typing a new value un-marks it.
- */
-function KeyInputRow({ label, value, onChange, configured, clearPending, onToggleClear, t }: KeyInputRowProps) {
-  const placeholder = clearPending
-    ? t('researchSettings.keyClearPending')
-    : configured
-      ? t('researchSettings.keyConfigured')
-      : t('researchSettings.keyPlaceholder');
-  return (
-    <label className="form-field-input-row">
-      <span className="form-field-input-label">{label}</span>
-      <input
-        type="password"
-        className="form-field-input"
-        value={value}
-        onChange={(e) => onChange(e.target.value)}
-        placeholder={placeholder}
-        autoComplete="off"
-        aria-label={label}
-      />
-      {configured || clearPending ? (
-        <button
-          type="button"
-          className={`settings-danger-button${clearPending ? ' is-active' : ''}`}
-          onClick={onToggleClear}
-          aria-label={clearPending ? t('researchSettings.keyClearUndo') : t('researchSettings.keyClear')}
-          title={clearPending ? t('researchSettings.keyClearUndo') : t('researchSettings.keyClearHint')}
-        >
-          <span className="material-symbols-outlined" aria-hidden="true">
-            {clearPending ? 'undo' : 'delete'}
-          </span>
-        </button>
-      ) : null}
-    </label>
-  );
-}
+type XAuthMode = 'anonymous' | 'xai' | 'grok';
+type PaidEngineId = 'tavily' | 'bocha' | 'brave' | 'exa' | 'anysearch';
 
+const PAID_API_ENGINES: readonly PaidEngineId[] = ['tavily', 'bocha', 'brave', 'exa', 'anysearch'];
 
-type ProxyMode = 'system' | 'custom' | 'off';
-type WikiSearchKind = 'opensearch' | 'fulltext';
+const X_MODEL_PRESETS = ['grok-3', 'grok-3-mini'] as const;
+const DEFAULT_GROK_CLIENT_VERSION = '0.1.0';
 
-/** Editable custom-site row (strings while editing; validated at save time). */
-interface WikiSiteDraft {
-  id: string;
-  name: string;
-  apiBaseUrl: string;
-  searchKind: WikiSearchKind;
-}
-
-type DocProbeState =
-  | { status: 'idle' }
-  | { status: 'probing' }
-  | { status: 'ok' }
-  | { status: 'fail'; detail?: string };
-
-type CanaryState =
-  | { status: 'idle' }
-  | { status: 'probing' }
-  | { status: 'ok'; answer: string }
-  | { status: 'strip'; message: string }
-  | { status: 'fail'; message: string };
-
-/** Comma/、/space-separated engine ids → ordered list (undefined = default). */
-function parseEngineOrder(text: string): string[] | undefined {
-  const parts = text.split(/[,，;；\s]+/).map((s) => s.trim()).filter(Boolean);
-  return parts.length > 0 ? parts : undefined;
-}
-
-/** One-URL-per-line textarea → list (undefined = none configured). */
-function parseUrlLines(text: string): string[] | undefined {
-  const lines = text.split(/\r?\n/).map((s) => s.trim()).filter(Boolean);
-  return lines.length > 0 ? lines : undefined;
+function paidEngineKeyLabel(
+  engine: PaidEngineId,
+  t: (key: string, vars?: Record<string, string | number>) => string,
+): string {
+  switch (engine) {
+    case 'tavily':
+      return t('researchSettings.tavilyKey');
+    case 'bocha':
+      return t('researchSettings.bochaKey');
+    case 'brave':
+      return t('searchBoostSettings.braveKey');
+    case 'exa':
+      return t('searchBoostSettings.exaKey');
+    case 'anysearch':
+      return t('researchSettings.anysearchKey');
+  }
 }
 
 function seedDraft(view: ResearchConfigView) {
+  const { disabledFreeEngines, wikiPresetToggles } = splitDisabledFreeAndWikiTokens(
+    view.search.disabledFreeEngines,
+  );
   return {
+    searchSelectionMode: view.search.engineOrder ? ('manual' as const) : ('automatic' as const),
     engineOrderText: (view.search.engineOrder ?? DEFAULT_SEARCH_ENGINE_ORDER).join(', '),
-    searxngUrlsText: view.search.searxngUrls?.join('\n') ?? '',
-    localhostProbe: view.search.searxngLocalhostProbe,
+    disabledFreeEngines,
+    wikiPresetToggles,
+    jinaFallbackEnabled: view.search.jinaFallbackEnabled ?? false,
+    redditArchiveEnabled: view.search.redditArchiveEnabled ?? false,
+    xAuthMode: view.search.xAuthMode ?? 'anonymous',
+    xModel: view.search.xModel ?? '',
+    grokClientVersion: view.search.grokClientVersion ?? '',
+    xKeySet: {
+      xai: view.search.xaiApiKeySet ?? false,
+      grok: view.search.grokSessionSet ?? false,
+    },
+    enabledApiEngines: [...(view.search.enabledApiEngines ?? [])],
     keySet: {
       tavily: view.search.tavilyApiKeySet,
       bocha: view.search.bochaApiKeySet,
       anysearch: view.search.anysearchApiKeySet,
+      brave: view.search.braveApiKeySet,
+      exa: view.search.exaApiKeySet,
     },
     wikiSites: (view.search.wikiSitesOverrides ?? []).map((s) => ({ ...s })),
-    proxyMode: view.net.proxyMode,
-    proxyUrl: view.net.proxyUrl ?? '',
-    proxyBypass: view.net.proxyBypass ?? '',
-    docType: view.docParser.type ?? '',
-    docBaseUrl: view.docParser.baseUrl ?? '',
+    proxyDraft: seedProxyDraft(view.net),
   };
 }
 
-export function ResearchSettingsPage({ t }: Props) {
-  const showToast = useToastStore((s) => s.showToast);
-  const { modelConfig, setModelConfig } = useAppStore(
-    useShallow((s) => ({
-      modelConfig: s.modelConfig,
-      setModelConfig: s.setModelConfig,
-    })),
-  );
+const useExternalMcpDedupStyles = makeStyles({
+  body: {
+    '& .ext-mcp-discovery__desc': {
+      display: 'none',
+    },
+  },
+});
 
-  const [loaded, setLoaded] = useState<ResearchConfigView | null>(null);
+export function ResearchSettingsPage({ t, parserFocusRequest }: Props) {
+  const externalMcpDedupStyles = useExternalMcpDedupStyles();
+  const externalMcpBodyT = useCallback(
+    (key: string, vars?: Record<string, string | number>) =>
+      key === 'agent.externalMcp.description' ? '' : t(key, vars),
+    [t],
+  );
+  const showToast = useToastStore((s) => s.showToast);
+  const jinaHintId = useId();
+  const redditHintId = useId();
+  const xModeHintId = useId();
+  const xModelHintId = useId();
+  const xSessionHintId = useId();
+  const xSessionErrorId = useId();
+  const xVersionHintId = useId();
+  const grokSessionInput = useRef<HTMLInputElement>(null);
+
+  const managed = useManagedToolsController();
+
+  const initialCachedView = getCachedResearchConfigView();
+  const initialSeed = initialCachedView ? seedDraft(initialCachedView) : null;
+
+  const [loaded, setLoaded] = useState<ResearchConfigView | null>(initialCachedView);
+  const parserGroup = useRef<HTMLDivElement>(null);
+  const focusedParserRequest = useRef<number | undefined>(undefined);
+
+  useLayoutEffect(() => {
+    if (
+      !loaded ||
+      !parserGroup.current ||
+      parserFocusRequest === undefined ||
+      focusedParserRequest.current === parserFocusRequest
+    ) {
+      return;
+    }
+    focusedParserRequest.current = parserFocusRequest;
+    parserGroup.current.focus({ preventScroll: true });
+    parserGroup.current.scrollIntoView({ block: 'start' });
+  }, [loaded, parserFocusRequest]);
+
   const [loadFailed, setLoadFailed] = useState(false);
 
-  // Search draft
-  const [engineOrderText, setEngineOrderText] = useState('');
-  const [searxngUrlsText, setSearxngUrlsText] = useState('');
-  const [localhostProbe, setLocalhostProbe] = useState(true);
-  const [tavilyKey, setTavilyKey] = useState('');
-  const [bochaKey, setBochaKey] = useState('');
-  const [anysearchKey, setAnysearchKey] = useState('');
-  const [keySet, setKeySet] = useState({ tavily: false, bocha: false, anysearch: false });
-  // P6 (CR 2026-08-15): per-key explicit-CLEAR marks — a checked key submits
-  // `null` (delete) instead of the keep-sentinel. Typing a new key un-marks.
-  const [clearKeys, setClearKeys] = useState({ tavily: false, bocha: false, anysearch: false });
-  const [wikiSites, setWikiSites] = useState<WikiSiteDraft[]>([]);
+  // Search & Wiki draft
+  const [searchSelectionMode, setSearchSelectionMode] = useState<SearchSelectionMode>(
+    initialSeed?.searchSelectionMode ?? 'automatic',
+  );
+  const [engineOrderText, setEngineOrderText] = useState(
+    initialSeed?.engineOrderText ?? DEFAULT_SEARCH_ENGINE_ORDER.join(', '),
+  );
+  const [disabledFreeEngines, setDisabledFreeEngines] = useState<string[]>(
+    initialSeed?.disabledFreeEngines ?? [],
+  );
+  const [wikiPresetToggles, setWikiPresetToggles] = useState<Record<string, boolean>>(
+    initialSeed?.wikiPresetToggles ?? {},
+  );
+  const [manualOrderInvalid, setManualOrderInvalid] = useState(false);
+  const [manualValidationAttempt, setManualValidationAttempt] = useState(0);
+  const [jinaFallbackEnabled, setJinaFallbackEnabled] = useState(
+    initialSeed?.jinaFallbackEnabled ?? false,
+  );
+  const [redditArchiveEnabled, setRedditArchiveEnabled] = useState(
+    initialSeed?.redditArchiveEnabled ?? false,
+  );
+  const [xAuthMode, setXAuthMode] = useState<XAuthMode>(initialSeed?.xAuthMode ?? 'anonymous');
+  const [xModel, setXModel] = useState(initialSeed?.xModel ?? '');
+  const [grokClientVersion, setGrokClientVersion] = useState(initialSeed?.grokClientVersion ?? '');
+  const [xaiKey, setXaiKey] = useState('');
+  const [grokSessionJson, setGrokSessionJson] = useState('');
+  const [xKeySet, setXKeySet] = useState(initialSeed?.xKeySet ?? { xai: false, grok: false });
+  const [clearXKeys, setClearXKeys] = useState({ xai: false, grok: false });
+  const [grokJsonInvalid, setGrokJsonInvalid] = useState(false);
 
-  // Net draft
-  const [proxyMode, setProxyMode] = useState<ProxyMode>('system');
-  const [proxyUrl, setProxyUrl] = useState('');
-  const [proxyBypass, setProxyBypass] = useState('');
+  const [paidKeyDrafts, setPaidKeyDrafts] = useState<Record<PaidEngineId, string>>({
+    tavily: '',
+    bocha: '',
+    anysearch: '',
+    brave: '',
+    exa: '',
+  });
+  const [enabledApiEngines, setEnabledApiEngines] = useState<string[]>(
+    initialSeed?.enabledApiEngines ?? [],
+  );
+  const [keySet, setKeySet] = useState<Record<PaidEngineId, boolean>>(
+    initialSeed?.keySet ?? {
+      tavily: false,
+      bocha: false,
+      anysearch: false,
+      brave: false,
+      exa: false,
+    },
+  );
+  const [clearKeys, setClearKeys] = useState<Record<PaidEngineId, boolean>>({
+    tavily: false,
+    bocha: false,
+    anysearch: false,
+    brave: false,
+    exa: false,
+  });
+  const [wikiSites, setWikiSites] = useState<WikiSiteDraft[]>(initialSeed?.wikiSites ?? []);
+  const [customWikiExpanded, setCustomWikiExpanded] = useState(
+    (initialSeed?.wikiSites.length ?? 0) > 0,
+  );
 
-  // Doc-parser draft
-  const [docType, setDocType] = useState('');
-  const [docBaseUrl, setDocBaseUrl] = useState('');
+  // Proxy draft
+  const [proxyDraft, setProxyDraft] = useState<ProxyDraft>(
+    () => initialSeed?.proxyDraft ?? seedProxyDraft(undefined),
+  );
 
+  // MinerU draft
+  const [mineru, setMineru] = useState<MineruDraft | null>(() =>
+    initialCachedView ? seedMineruDraft(initialCachedView.docParserV2) : null,
+  );
+
+  const [reading, setReading] = useState(false);
+  const [needsReadback, setNeedsReadback] = useState(false);
+  const [notice, setNotice] = useState('');
+  const [dirty, setDirty] = useState(false);
   const [saving, setSaving] = useState(false);
-  const [docProbe, setDocProbe] = useState<DocProbeState>({ status: 'idle' });
-  const [canary, setCanary] = useState<CanaryState>({ status: 'idle' });
 
-  useEffect(() => {
-    let cancelled = false;
-    void (async () => {
-      const view = await fetchResearchConfig();
-      if (cancelled) return;
-      if (!view) {
-        setLoadFailed(true);
-        return;
-      }
-      setLoaded(view);
-      const draft = seedDraft(view);
-      setEngineOrderText(draft.engineOrderText);
-      setSearxngUrlsText(draft.searxngUrlsText);
-      setLocalhostProbe(draft.localhostProbe);
-      setKeySet(draft.keySet);
-      setWikiSites(draft.wikiSites);
-      setProxyMode(draft.proxyMode);
-      setProxyUrl(draft.proxyUrl);
-      setProxyBypass(draft.proxyBypass);
-      setDocType(draft.docType);
-      setDocBaseUrl(draft.docBaseUrl);
-    })();
-    return () => {
-      cancelled = true;
-    };
+  const mounted = useRef(true);
+  const readRequest = useRef(0);
+  const editEpoch = useRef(0);
+  const markEdited = () => {
+    editEpoch.current++;
+    setDirty(true);
+  };
+
+  const hydrate = useCallback((view: ResearchConfigView) => {
+    setCachedResearchConfigView(view);
+    setLoaded(view);
+    const draft = seedDraft(view);
+    setSearchSelectionMode(draft.searchSelectionMode);
+    setEngineOrderText(draft.engineOrderText);
+    setDisabledFreeEngines(draft.disabledFreeEngines);
+    setWikiPresetToggles(draft.wikiPresetToggles);
+    setJinaFallbackEnabled(draft.jinaFallbackEnabled);
+    setRedditArchiveEnabled(draft.redditArchiveEnabled);
+    setXAuthMode(draft.xAuthMode);
+    setXModel(draft.xModel);
+    setGrokClientVersion(draft.grokClientVersion);
+    setXKeySet(draft.xKeySet);
+    setEnabledApiEngines(draft.enabledApiEngines);
+    setKeySet(draft.keySet);
+    setWikiSites(draft.wikiSites);
+    setCustomWikiExpanded(draft.wikiSites.length > 0);
+    setProxyDraft(draft.proxyDraft);
+    setMineru(seedMineruDraft(view.docParserV2));
+    setDirty(false);
   }, []);
 
-  // ── Vision picker (mirror of the ModelSettingsPage embedding picker) ──
-
-  const enabledModelOptions = useMemo(
-    () =>
-      modelConfig.keys.flatMap((key) =>
-        key.models
-          .filter((m) => m.enabled !== false)
-          .map((m) => ({ keyId: key.id, keyName: key.name, modelId: m.id, alias: m.alias })),
-      ),
-    [modelConfig],
-  );
-  const currentVisionValue = modelConfig.visionModel
-    ? `${modelConfig.visionModel.keyId}::${modelConfig.visionModel.modelId}`
-    : '';
-
-  /**
-   * One canary run (P23): updates the inline verdict lamp AND toasts the
-   * outcome — shared by the manual「测试视觉探针」button and the AUTO run that
-   * fires when the designation changes (D4「保存时发」: a freshly designated
-   * model is probed immediately so a silent-stripping middleman surfaces at
-   * designation time, not at the first hallucinated analysis).
-   */
-  async function runCanaryProbe(ref: ModelRef): Promise<void> {
-    setCanary({ status: 'probing' });
-    const result = await canaryProbeVisionModel(ref);
-    if (!result) {
-      setCanary({ status: 'fail', message: t('researchSettings.visionProbeUnavailable') });
-      showToast(t('researchSettings.visionProbeUnavailable'), 'error');
-      return;
-    }
-    if (result.ok) {
-      setCanary({ status: 'ok', answer: result.answer });
-      showToast(t('researchSettings.visionProbeAutoOk', { answer: result.answer }), 'success');
-    } else if (result.reason === 'silent-strip') {
-      setCanary({ status: 'strip', message: result.message });
-      showToast(result.message, 'error');
-    } else {
-      setCanary({ status: 'fail', message: result.message });
-      showToast(result.message, 'error');
-    }
+  function clearSubmittedSecretDrafts(
+    submittedPaid: Record<PaidEngineId, string>,
+    submittedXai: string,
+    submittedGrok: string,
+  ) {
+    setPaidKeyDrafts((curr) => ({
+      tavily: curr.tavily === submittedPaid.tavily ? '' : curr.tavily,
+      bocha: curr.bocha === submittedPaid.bocha ? '' : curr.bocha,
+      anysearch: curr.anysearch === submittedPaid.anysearch ? '' : curr.anysearch,
+      brave: curr.brave === submittedPaid.brave ? '' : curr.brave,
+      exa: curr.exa === submittedPaid.exa ? '' : curr.exa,
+    }));
+    setXaiKey((curr) => (curr === submittedXai ? '' : curr));
+    setGrokSessionJson((curr) => (curr === submittedGrok ? '' : curr));
+    setClearXKeys({ xai: false, grok: false });
+    setClearKeys({
+      tavily: false,
+      bocha: false,
+      anysearch: false,
+      brave: false,
+      exa: false,
+    });
+    setGrokJsonInvalid(false);
   }
 
-  function onVisionModelChange(event: React.ChangeEvent<HTMLSelectElement>) {
-    const next = event.target.value;
-    if (!next || !next.includes('::')) {
-      void setModelConfig({ ...modelConfig, visionModel: undefined });
-      setCanary({ status: 'idle' });
+  function resetAllSecretDrafts() {
+    setPaidKeyDrafts({ tavily: '', bocha: '', anysearch: '', brave: '', exa: '' });
+    setXaiKey('');
+    setGrokSessionJson('');
+    setClearXKeys({ xai: false, grok: false });
+    setClearKeys({
+      tavily: false,
+      bocha: false,
+      anysearch: false,
+      brave: false,
+      exa: false,
+    });
+    setGrokJsonInvalid(false);
+  }
+
+  async function reloadSaved() {
+    const ticket = ++readRequest.current;
+    const epoch = editEpoch.current;
+    setReading(true);
+    const view = await fetchResearchConfig();
+    if (!mounted.current || ticket !== readRequest.current) return;
+    setReading(false);
+    if (epoch !== editEpoch.current) {
+      setNotice('researchSettings.reloadStale');
       return;
     }
-    const sepIdx = next.indexOf('::');
-    const ref = { keyId: next.slice(0, sepIdx), modelId: next.slice(sepIdx + 2) };
-    void setModelConfig({ ...modelConfig, visionModel: ref }).then(() => {
-      // P23 (CR 2026-08-15): designation change → canary fires automatically.
-      void runCanaryProbe(ref);
+    if (!view) {
+      setNotice('researchSettings.readUnavailable');
+      setLoadFailed(!loaded);
+      return;
+    }
+    hydrate(view);
+    resetAllSecretDrafts();
+    setNeedsReadback(false);
+    setNotice('');
+    setLoadFailed(false);
+  }
+
+  useEffect(() => {
+    mounted.current = true;
+    const ticket = ++readRequest.current;
+    const epochAtStart = editEpoch.current;
+    void fetchResearchConfig().then((view) => {
+      if (!mounted.current || ticket !== readRequest.current) return;
+      if (!view) {
+        if (!loaded) setLoadFailed(true);
+        return;
+      }
+      if (epochAtStart !== editEpoch.current) return;
+      hydrate(view);
+    });
+    return () => {
+      mounted.current = false;
+    };
+  }, [hydrate]);
+
+  // ── Free search capsules, Wiki preset capsules & paid API helpers ──
+
+  function isWikiPresetEnabled(presetId: string): boolean {
+    if (Object.prototype.hasOwnProperty.call(wikiPresetToggles, presetId)) {
+      return Boolean(wikiPresetToggles[presetId]);
+    }
+    if (wikiSites.some((row) => row.id.trim() === presetId)) {
+      return true;
+    }
+    return DEFAULT_ENABLED_WIKI_PRESET_IDS.has(presetId);
+  }
+
+  function toggleWikiPresetCapsule(presetId: string) {
+    markEdited();
+    const nextEnabled = !isWikiPresetEnabled(presetId);
+    const defaultEnabled = DEFAULT_ENABLED_WIKI_PRESET_IDS.has(presetId);
+    setWikiPresetToggles((curr) => {
+      const next = { ...curr };
+      if (nextEnabled === defaultEnabled) {
+        delete next[presetId];
+      } else {
+        next[presetId] = nextEnabled;
+      }
+      return next;
     });
   }
 
-  async function onCanaryTest() {
-    const ref = modelConfig.visionModel;
-    if (!ref) return;
-    await runCanaryProbe(ref);
+  function toggleFreeEngineCapsule(engineId: string) {
+    markEdited();
+    setDisabledFreeEngines((curr) =>
+      curr.includes(engineId) ? curr.filter((id) => id !== engineId) : [...curr, engineId],
+    );
   }
 
-  // ── Doc-parser probe ──
-
-  async function onDocProbe() {
-    setDocProbe({ status: 'probing' });
-    const result = await probeDocParserEndpoint();
-    if (!result) {
-      setDocProbe({ status: 'fail', detail: t('researchSettings.docProbeUnavailable') });
-      return;
+  function restoreFreeEngineDefaults() {
+    if (
+      searchSelectionMode !== 'automatic' ||
+      engineOrderText !== DEFAULT_SEARCH_ENGINE_ORDER.join(', ') ||
+      disabledFreeEngines.length > 0 ||
+      enabledApiEngines.length > 0
+    ) {
+      markEdited();
     }
-    if (result.ok) setDocProbe({ status: 'ok' });
-    else setDocProbe({ status: 'fail', detail: result.detail });
+    setSearchSelectionMode('automatic');
+    setManualOrderInvalid(false);
+    setEngineOrderText(DEFAULT_SEARCH_ENGINE_ORDER.join(', '));
+    setDisabledFreeEngines([]);
+    setEnabledApiEngines([]);
+  }
+
+  function togglePaidApiSwitch(engine: PaidEngineId, checked: boolean) {
+    const alreadyEnabled = enabledApiEngines.includes(engine);
+    if (checked === alreadyEnabled) return;
+    markEdited();
+    setEnabledApiEngines((curr) =>
+      checked
+        ? [...curr.filter((id) => id !== engine), engine]
+        : curr.filter((id) => id !== engine),
+    );
+  }
+
+  function handlePaidKeyChange(engine: PaidEngineId, value: string) {
+    if (value === paidKeyDrafts[engine]) return;
+    markEdited();
+    setPaidKeyDrafts((curr) => ({ ...curr, [engine]: value }));
+    if (value.trim()) {
+      setClearKeys((curr) => ({ ...curr, [engine]: false }));
+      setEnabledApiEngines((curr) => (curr.includes(engine) ? curr : [...curr, engine]));
+    }
+  }
+
+  function handlePaidKeyToggleClear(engine: PaidEngineId) {
+    markEdited();
+    setPaidKeyDrafts((curr) => ({ ...curr, [engine]: '' }));
+    setClearKeys((curr) => ({ ...curr, [engine]: !curr[engine] }));
   }
 
   // ── Wiki custom-site rows ──
 
   function updateWikiSite(index: number, patch: Partial<WikiSiteDraft>) {
+    const current = wikiSites[index];
+    if (
+      !current ||
+      Object.entries(patch).every(([key, value]) => current[key as keyof WikiSiteDraft] === value)
+    ) {
+      return;
+    }
+    markEdited();
     setWikiSites((rows) => rows.map((row, i) => (i === index ? { ...row, ...patch } : row)));
   }
+
   function addWikiSite() {
-    setWikiSites((rows) => [...rows, { id: '', name: '', apiBaseUrl: '', searchKind: 'opensearch' }]);
+    markEdited();
+    setCustomWikiExpanded(true);
+    setWikiSites((rows) => [
+      ...rows,
+      { id: '', name: '', apiBaseUrl: '', searchKind: 'opensearch' },
+    ]);
   }
+
   function removeWikiSite(index: number) {
+    if (!wikiSites[index]) return;
+    markEdited();
     setWikiSites((rows) => rows.filter((_, i) => i !== index));
   }
 
   // ── Save ──
 
   async function onSave() {
-    // Client-side guards for the schema refines — toast the friendly message
-    // instead of surfacing a raw Zod rejection (same semantics either way).
-    if (proxyMode === 'custom' && !proxyUrl.trim()) {
-      showToast(t('researchSettings.validationProxyUrl'), 'error');
+    if (!loaded || saving || reading || needsReadback) return;
+    let parserSave: ResearchConfigSave['docParserV2'];
+    try {
+      parserSave = mineru ? buildMineruSave(mineru) : undefined;
+    } catch {
+      setNotice('researchSettings.mineruInvalid');
       return;
     }
-    if (docType && !docBaseUrl.trim()) {
-      showToast(t('researchSettings.validationDocBaseUrl'), 'error');
+
+    const engineOrder =
+      searchSelectionMode === 'manual' ? parseEngineOrder(engineOrderText) : undefined;
+    if (searchSelectionMode === 'manual' && !engineOrder) {
+      setManualOrderInvalid(true);
+      setManualValidationAttempt((attempt) => attempt + 1);
+      showToast(t('searchBoostSettings.manualRequired'), 'error');
       return;
     }
-    // Wiki rows: silently drop fully-empty rows, but a PARTIALLY filled row is
-    // user input about to be lost — block the save (never silent data loss).
+
+    const proxyValidationKey = validateProxyDraft(proxyDraft);
+    if (proxyValidationKey) {
+      showToast(t(proxyValidationKey), 'error');
+      return;
+    }
+
     const wikiRows = wikiSites.map((row) => ({
       id: row.id.trim(),
       name: row.name.trim(),
       apiBaseUrl: row.apiBaseUrl.trim(),
       searchKind: row.searchKind,
     }));
-    const hasPartialRow = wikiRows.some((row) => [row.id, row.name, row.apiBaseUrl].some(Boolean)
-      && !(row.id && row.name && row.apiBaseUrl));
+    const hasPartialRow = wikiRows.some(
+      (row) =>
+        [row.id, row.name, row.apiBaseUrl].some(Boolean) && !(row.id && row.name && row.apiBaseUrl),
+    );
     if (hasPartialRow) {
       showToast(t('researchSettings.validationWikiRow'), 'error');
       return;
     }
+
+    if (!clearXKeys.grok && grokSessionJson.trim()) {
+      try {
+        const session: unknown = JSON.parse(grokSessionJson);
+        if (!session || typeof session !== 'object' || Array.isArray(session)) {
+          throw new Error('not an object');
+        }
+      } catch {
+        setGrokJsonInvalid(true);
+        grokSessionInput.current?.focus();
+        showToast(t('searchBoostXSettings.invalidSessionJson'), 'error');
+        return;
+      }
+    }
+
     const wikiOverrides: WikiSiteOverride[] | undefined = wikiRows
       .filter((row) => row.id && row.name && row.apiBaseUrl)
       .map((row) => ({ ...row }));
 
+    const submittedPaid = { ...paidKeyDrafts };
+    const submittedXai = xaiKey;
+    const submittedGrok = grokSessionJson;
+    const submittedProxy = { ...proxyDraft };
+
+    const combinedDisabledTokens = [
+      ...disabledFreeEngines,
+      ...serializeWikiToggleTokens(wikiPresetToggles),
+    ];
+
     const payload: ResearchConfigSave = {
-      net: {
-        proxyMode,
-        ...(proxyMode === 'custom' && proxyUrl.trim()
-          ? {
-              proxyUrl: proxyUrl.trim(),
-              ...(proxyBypass.trim() ? { proxyBypass: proxyBypass.trim() } : {}),
-            }
-          : {}),
-      },
+      net: buildProxyNetPayload(submittedProxy),
       search: {
-        engineOrder: parseEngineOrder(engineOrderText),
-        searxngUrls: parseUrlLines(searxngUrlsText),
-        searxngLocalhostProbe: localhostProbe,
+        ...(engineOrder ? { engineOrder } : {}),
+        ...(combinedDisabledTokens.length > 0
+          ? { disabledFreeEngines: combinedDisabledTokens }
+          : {}),
+        jinaFallbackEnabled,
+        redditArchiveEnabled,
+        xAuthMode,
+        xModel: xModel.trim(),
+        grokClientVersion: grokClientVersion.trim(),
+        xaiApiKey: clearXKeys.xai ? null : submittedXai.trim() || undefined,
+        grokSessionJson: clearXKeys.grok ? null : submittedGrok.trim() || undefined,
         wikiSitesOverrides: wikiOverrides && wikiOverrides.length > 0 ? wikiOverrides : undefined,
-        // Three-state key sentinel (P6): null = explicit CLEAR, '' / undefined
-        // = keep the persisted key (writeModelConfig redact sentinel).
-        tavilyApiKey: clearKeys.tavily ? null : tavilyKey.trim() || undefined,
-        bochaApiKey: clearKeys.bocha ? null : bochaKey.trim() || undefined,
-        anysearchApiKey: clearKeys.anysearch ? null : anysearchKey.trim() || undefined,
+        tavilyApiKey: clearKeys.tavily ? null : submittedPaid.tavily.trim() || undefined,
+        bochaApiKey: clearKeys.bocha ? null : submittedPaid.bocha.trim() || undefined,
+        anysearchApiKey: clearKeys.anysearch ? null : submittedPaid.anysearch.trim() || undefined,
+        braveApiKey: clearKeys.brave ? null : submittedPaid.brave.trim() || undefined,
+        exaApiKey: clearKeys.exa ? null : submittedPaid.exa.trim() || undefined,
+        enabledApiEngines: enabledApiEngines.length > 0 ? enabledApiEngines : undefined,
       },
-      docParser: docType && docBaseUrl.trim()
-        ? { type: docType as DocParserKind, baseUrl: docBaseUrl.trim() }
-        : {},
+      docParser: loaded.docParser,
+      ...(parserSave ? { docParserV2: parserSave } : {}),
     };
 
+    const epoch = editEpoch.current;
     setSaving(true);
+    setNotice('');
     try {
       await saveResearchConfig(payload);
-      // Clear the typed key drafts (never echoed back) + refresh the「已配置」
-      // placeholders from the just-persisted state.
-      setTavilyKey('');
-      setBochaKey('');
-      setAnysearchKey('');
-      setClearKeys({ tavily: false, bocha: false, anysearch: false });
-      const fresh = await fetchResearchConfig();
-      if (fresh) {
-        setLoaded(fresh);
-        setKeySet({
-          tavily: fresh.search.tavilyApiKeySet,
-          bocha: fresh.search.bochaApiKeySet,
-          anysearch: fresh.search.anysearchApiKeySet,
-        });
+    } catch (error) {
+      if (!mounted.current) {
+        if (!(error instanceof ResearchConfigNotDispatchedError)) {
+          clearCachedResearchConfigView();
+        }
+        return;
       }
-      setDocProbe({ status: 'idle' });
-      showToast(t('researchSettings.saved'), 'success');
-    } catch (err) {
+      if (error instanceof ResearchConfigNotDispatchedError) {
+        setSaving(false);
+        setNotice(
+          error.reason === 'invalid'
+            ? 'researchSettings.saveNotDispatchedInvalid'
+            : 'researchSettings.saveNotDispatchedUnavailable',
+        );
+        return;
+      }
+      const vaultKey = resolveSecretVaultErrorKey(error);
+      const vaultMessage = resolveSecretVaultErrorMessage(error, t);
+      clearCachedResearchConfigView();
+      setSaving(false);
+      if (vaultKey && vaultMessage) {
+        setNotice(vaultKey);
+        showToast(vaultMessage, 'error');
+        return;
+      }
+      setNeedsReadback(true);
+      setNotice('researchSettings.saveUncertain');
       showToast(
-        t('researchSettings.saveFailed', { reason: err instanceof Error ? err.message : String(err) }),
+        t('researchSettings.saveFailed', { reason: t('researchSettings.saveUnknownReason') }),
         'error',
       );
-    } finally {
-      setSaving(false);
+      return;
     }
+    clearCachedResearchConfigView();
+    if (!mounted.current) return;
+
+    setXKeySet((current) => ({
+      xai: clearXKeys.xai ? false : submittedXai.trim() ? true : current.xai,
+      grok: clearXKeys.grok ? false : submittedGrok.trim() ? true : current.grok,
+    }));
+    setKeySet((current) => ({
+      tavily: clearKeys.tavily ? false : submittedPaid.tavily.trim() ? true : current.tavily,
+      bocha: clearKeys.bocha ? false : submittedPaid.bocha.trim() ? true : current.bocha,
+      anysearch: clearKeys.anysearch
+        ? false
+        : submittedPaid.anysearch.trim()
+          ? true
+          : current.anysearch,
+      brave: clearKeys.brave ? false : submittedPaid.brave.trim() ? true : current.brave,
+      exa: clearKeys.exa ? false : submittedPaid.exa.trim() ? true : current.exa,
+    }));
+    clearSubmittedSecretDrafts(submittedPaid, submittedXai, submittedGrok);
+    setMineru((current) => clearSubmittedMineruSecrets(current, mineru));
+    setProxyDraft((current) => clearSubmittedProxySecrets(current, submittedProxy));
+
+    setSaving(false);
+    setNeedsReadback(true);
+    setReading(true);
+    const ticket = ++readRequest.current;
+    const fresh = await fetchResearchConfig();
+    if (ticket === readRequest.current && fresh && !(parserSave && !fresh.docParserV2)) {
+      setCachedResearchConfigView(fresh);
+    }
+    if (!mounted.current || ticket !== readRequest.current) return;
+    setReading(false);
+    if (!fresh || (parserSave && !fresh.docParserV2)) {
+      setNotice('researchSettings.savedReadbackUnavailable');
+      return;
+    }
+    if (epoch !== editEpoch.current) {
+      setNotice('researchSettings.savedNewerDraft');
+      return;
+    }
+    setLoaded(fresh);
+    setProxyDraft(seedProxyDraft(fresh.net));
+    setMineru(seedMineruDraft(fresh.docParserV2));
+    setXKeySet({
+      xai: fresh.search.xaiApiKeySet ?? false,
+      grok: fresh.search.grokSessionSet ?? false,
+    });
+    setKeySet({
+      tavily: fresh.search.tavilyApiKeySet,
+      bocha: fresh.search.bochaApiKeySet,
+      anysearch: fresh.search.anysearchApiKeySet,
+      brave: fresh.search.braveApiKeySet,
+      exa: fresh.search.exaApiKeySet,
+    });
+    setNeedsReadback(false);
+    setDirty(false);
+    showToast(t('researchSettings.saved'), 'success');
   }
 
   if (loadFailed) {
     return (
       <div className="settings-page research-settings-page">
-        <p className="research-hint">{t('researchSettings.loadFailed')}</p>
+        <p className="research-hint" role="alert">
+          {t('researchSettings.loadFailed')}
+        </p>
+        <Button disabled={reading} onClick={() => void reloadSaved()}>
+          {t('researchSettings.reloadSaved')}
+        </Button>
       </div>
     );
   }
 
+  const browserStatus = managed.snapshot.tools.browser;
+  const browserBusy =
+    managed.busyKey === 'pick-path:browser' || managed.busyKey === 'clear-path:browser';
+
   if (!loaded) {
     return (
-      <div className="settings-page research-settings-page">
-        <p className="research-hint">{t('researchSettings.loading')}</p>
+      <div
+        className="settings-page research-settings-page"
+        data-testid="research-settings-skeleton-shell"
+      >
+        <SettingsPageHeader
+          title={t('settings.research')}
+          description={t('researchSettings.pageSubtitle')}
+          actions={
+            <div className="research-header-actions">
+              <Button type="button" appearance="primary" icon={<FluentIcon name="save" />} disabled>
+                {t('researchSettings.save')}
+              </Button>
+            </div>
+          }
+        />
+
+        <SettingsGroup
+          className="research-section"
+          title={t('researchSettings.searchTitle')}
+          description={t('researchSettings.searchSubtitle')}
+          data-testid="research-card-search-wiki-skeleton"
+        >
+          <SettingsCard className="research-field-card">
+            <div className="research-skeleton-stack" aria-busy="true">
+              <div className="research-skeleton-bar research-skeleton-bar--title" />
+              <div className="research-skeleton-pills">
+                <span className="research-skeleton-pill" />
+                <span className="research-skeleton-pill" />
+                <span className="research-skeleton-pill" />
+                <span className="research-skeleton-pill" />
+              </div>
+            </div>
+          </SettingsCard>
+        </SettingsGroup>
+
+        <SettingsGroup
+          className="research-section"
+          title={t('researchSettings.readingGroupTitle')}
+          description={t('researchSettings.readingGroupSubtitle')}
+          data-testid="research-card-reading-social-skeleton"
+        >
+          <SettingsCard className="research-field-card">
+            <div className="research-tool-title-line">
+              <span className="research-block-title">
+                {t('researchSettings.builtinReaderTitle')}
+              </span>
+            </div>
+            <p className="research-block-desc">{t('researchSettings.builtinReaderDesc')}</p>
+          </SettingsCard>
+        </SettingsGroup>
+
+        <SettingsGroup
+          className="research-section"
+          title={t('researchSettings.docTitle')}
+          description={t('researchSettings.docSubtitle')}
+          data-testid="research-card-doc-parsing-skeleton"
+        >
+          <SettingsCard className="research-field-card">
+            <div className="research-skeleton-stack" aria-busy="true">
+              <div className="research-skeleton-bar research-skeleton-bar--title" />
+              <div className="research-skeleton-bar" />
+            </div>
+          </SettingsCard>
+        </SettingsGroup>
+
+        <div data-testid="research-card-managed-tools-skeleton">
+          <ManagedToolsSection
+            t={t}
+            snapshot={managed.snapshot}
+            busyKey={managed.busyKey}
+            onAction={managed.runAction}
+            testId="research-managed-tools-section-skeleton"
+          />
+        </div>
+
+        <SettingsGroup
+          className="research-section"
+          title={t('researchSettings.proxyTitle')}
+          description={t('researchSettings.proxySubtitle')}
+          data-testid="research-card-network-proxy-skeleton"
+        >
+          <SettingsCard className="research-field-card">
+            <div className="research-block-head">
+              <span className="research-block-title">{t('researchSettings.proxyMode')}</span>
+            </div>
+          </SettingsCard>
+        </SettingsGroup>
       </div>
     );
   }
 
   return (
     <div className="settings-page research-settings-page">
-      <header className="settings-page-header">
-        <div>
-          <h3 className="settings-page-title">{t('settings.research')}</h3>
-          <p className="settings-page-subtitle">{t('researchSettings.pageSubtitle')}</p>
-        </div>
-        <button type="button" className="settings-save-button" onClick={() => void onSave()} disabled={saving}>
-          <span className="material-symbols-outlined" aria-hidden="true">save</span>
-          {saving ? t('researchSettings.saving') : t('researchSettings.save')}
-        </button>
-      </header>
-
-      {/* ── 搜索 ── */}
-      <section className="research-section" aria-label={t('researchSettings.searchTitle')}>
-        <header className="settings-page-header">
-          <div>
-            <h3 className="settings-page-title">{t('researchSettings.searchTitle')}</h3>
-            <p className="settings-page-subtitle">{t('researchSettings.searchSubtitle')}</p>
-          </div>
-          <button
-            type="button"
-            className="settings-save-button"
-            onClick={() => setEngineOrderText(DEFAULT_SEARCH_ENGINE_ORDER.join(', '))}
-          >
-            <span className="material-symbols-outlined" aria-hidden="true">restart_alt</span>
-            {t('researchSettings.engineOrderRestore')}
-          </button>
-        </header>
-
-        <div className="form-field-row">
-          <span className="form-field-label">{t('researchSettings.engineOrder')}</span>
-          <input
-            className="form-field-input"
-            value={engineOrderText}
-            onChange={(e) => setEngineOrderText(e.target.value)}
-            aria-label={t('researchSettings.engineOrder')}
-          />
-          <span className="form-field-hint">{t('researchSettings.engineOrderHint')}</span>
-          <span className="form-field-hint">{t('researchSettings.engineOrderDefaultChain')}</span>
-        </div>
-
-        <div className="form-field-row">
-          <label className="form-field-toggle-row">
-            <input
-              type="checkbox"
-              className="form-field-checkbox"
-              checked={localhostProbe}
-              onChange={(e) => setLocalhostProbe(e.target.checked)}
-            />
-            <span className="form-field-label">{t('researchSettings.localhostProbe')}</span>
-          </label>
-          <span className="form-field-hint">{t('researchSettings.localhostProbeHint')}</span>
-        </div>
-
-        <div className="form-field-row">
-          <span className="form-field-label">{t('researchSettings.searxngUrls')}</span>
-          <textarea
-            className="form-field-input research-textarea"
-            rows={2}
-            value={searxngUrlsText}
-            onChange={(e) => setSearxngUrlsText(e.target.value)}
-            placeholder="http://127.0.0.1:8888"
-            aria-label={t('researchSettings.searxngUrls')}
-          />
-          <span className="form-field-hint">{t('researchSettings.searxngUrlsHint')}</span>
-        </div>
-
-        <div className="form-field-row">
-          <KeyInputRow
-            label={t('researchSettings.tavilyKey')}
-            value={tavilyKey}
-            onChange={(v) => {
-              setTavilyKey(v);
-              if (v) setClearKeys((s) => ({ ...s, tavily: false }));
-            }}
-            configured={keySet.tavily}
-            clearPending={clearKeys.tavily}
-            onToggleClear={() => {
-              setTavilyKey('');
-              setClearKeys((s) => ({ ...s, tavily: !s.tavily }));
-            }}
-            t={t}
-          />
-          <KeyInputRow
-            label={t('researchSettings.bochaKey')}
-            value={bochaKey}
-            onChange={(v) => {
-              setBochaKey(v);
-              if (v) setClearKeys((s) => ({ ...s, bocha: false }));
-            }}
-            configured={keySet.bocha}
-            clearPending={clearKeys.bocha}
-            onToggleClear={() => {
-              setBochaKey('');
-              setClearKeys((s) => ({ ...s, bocha: !s.bocha }));
-            }}
-            t={t}
-          />
-          <KeyInputRow
-            label={t('researchSettings.anysearchKey')}
-            value={anysearchKey}
-            onChange={(v) => {
-              setAnysearchKey(v);
-              if (v) setClearKeys((s) => ({ ...s, anysearch: false }));
-            }}
-            configured={keySet.anysearch}
-            clearPending={clearKeys.anysearch}
-            onToggleClear={() => {
-              setAnysearchKey('');
-              setClearKeys((s) => ({ ...s, anysearch: !s.anysearch }));
-            }}
-            t={t}
-          />
-          <span className="form-field-hint">{t('researchSettings.keyHint')}</span>
-          <span className="form-field-hint">{t('researchSettings.anysearchCloudNote')}</span>
-        </div>
-      </section>
-
-      {/* ── 代理 ── */}
-      <section className="research-section" aria-label={t('researchSettings.proxyTitle')}>
-        <header className="settings-page-header">
-          <div>
-            <h3 className="settings-page-title">{t('researchSettings.proxyTitle')}</h3>
-            <p className="settings-page-subtitle">{t('researchSettings.proxySubtitle')}</p>
-          </div>
-        </header>
-
-        <div className="form-field-row">
-          <span className="form-field-label">{t('researchSettings.proxyMode')}</span>
-          <div className="form-field-options">
-            {(['system', 'custom', 'off'] as const).map((mode) => (
-              <button
-                key={mode}
-                type="button"
-                className={`form-field-option${proxyMode === mode ? ' is-active' : ''}`}
-                onClick={() => setProxyMode(mode)}
-              >
-                {t(`researchSettings.proxy_${mode}`)}
-              </button>
-            ))}
-          </div>
-          {proxyMode === 'custom' ? (
-            <>
-              <label className="form-field-input-row">
-                <span className="form-field-input-label">{t('researchSettings.proxyUrlLabel')}</span>
-                <input
-                  className="form-field-input"
-                  value={proxyUrl}
-                  onChange={(e) => setProxyUrl(e.target.value)}
-                  placeholder="http://127.0.0.1:7890"
-                  aria-label={t('researchSettings.proxyUrlLabel')}
-                />
-              </label>
-              <label className="form-field-input-row">
-                <span className="form-field-input-label">{t('researchSettings.proxyBypassLabel')}</span>
-                <input
-                  className="form-field-input"
-                  value={proxyBypass}
-                  onChange={(e) => setProxyBypass(e.target.value)}
-                  placeholder="*.internal.example.com"
-                  aria-label={t('researchSettings.proxyBypassLabel')}
-                />
-              </label>
-            </>
-          ) : null}
-          <span className="form-field-hint">{t('researchSettings.proxyAuthNote')}</span>
-        </div>
-      </section>
-
-      {/* ── 文档解析 ── */}
-      <section className="research-section" aria-label={t('researchSettings.docTitle')}>
-        <header className="settings-page-header">
-          <div>
-            <h3 className="settings-page-title">{t('researchSettings.docTitle')}</h3>
-            <p className="settings-page-subtitle">{t('researchSettings.docSubtitle')}</p>
-          </div>
-          <button
-            type="button"
-            className="settings-save-button"
-            onClick={() => void onDocProbe()}
-            disabled={!docType || docProbe.status === 'probing'}
-            title={docType ? undefined : t('researchSettings.docProbeNeedsSaveHint')}
-          >
-            <span className="material-symbols-outlined" aria-hidden="true">link</span>
-            {docProbe.status === 'probing' ? t('researchSettings.docTesting') : t('researchSettings.docTest')}
-          </button>
-        </header>
-
-        <div className="form-field-row">
-          <label className="form-field-input-row">
-            <span className="form-field-input-label">{t('researchSettings.docType')}</span>
-            <select
-              className="form-field-input"
-              value={docType}
-              onChange={(e) => {
-                setDocType(e.target.value);
-                setDocProbe({ status: 'idle' });
-              }}
-              aria-label={t('researchSettings.docType')}
+      {/* ── Page Header ── */}
+      <SettingsPageHeader
+        title={t('settings.research')}
+        description={t('researchSettings.pageSubtitle')}
+        actions={
+          <div className="research-header-actions">
+            {dirty ? (
+              <span className="research-unsaved-pill" data-testid="research-unsaved-indicator">
+                {t('researchSettings.unsavedChanges')}
+              </span>
+            ) : null}
+            <Button
+              type="button"
+              appearance="primary"
+              icon={<FluentIcon name="save" />}
+              onClick={() => void onSave()}
+              disabled={saving || reading || needsReadback}
             >
-              <option value="">{t('researchSettings.docTypeNone')}</option>
-              <option value="mineru">{t('researchSettings.docTypeMineru')}</option>
-              <option value="docling">{t('researchSettings.docTypeDocling')}</option>
-              <option value="custom">{t('researchSettings.docTypeCustom')}</option>
-            </select>
-          </label>
-          {docType ? (
-            <label className="form-field-input-row">
-              <span className="form-field-input-label">{t('researchSettings.docBaseUrlLabel')}</span>
-              <input
-                className="form-field-input"
-                value={docBaseUrl}
-                onChange={(e) => {
-                  setDocBaseUrl(e.target.value);
-                  setDocProbe({ status: 'idle' });
-                }}
-                placeholder="http://127.0.0.1:8000"
-                aria-label={t('researchSettings.docBaseUrlLabel')}
-              />
-            </label>
-          ) : null}
-          {docProbe.status === 'ok' ? (
-            <span className="research-status is-ok" role="status">
-              <span className="research-status-dot is-ok" aria-hidden="true" />
-              {t('researchSettings.docProbeOk')}
-            </span>
-          ) : null}
-          {docProbe.status === 'fail' ? (
-            <span className="research-status is-fail" role="alert">
-              <span className="research-status-dot is-fail" aria-hidden="true" />
-              {docProbe.detail ? t('researchSettings.docProbeFailWith', { reason: docProbe.detail }) : t('researchSettings.docProbeFail')}
-            </span>
-          ) : null}
-          <span className="form-field-hint">{t('researchSettings.docMineruNote')}</span>
-        </div>
-      </section>
-
-      {/* ── 视觉模型 ── */}
-      <section className="research-section" aria-label={t('researchSettings.visionTitle')}>
-        <header className="settings-page-header">
-          <div>
-            <h3 className="settings-page-title">{t('researchSettings.visionTitle')}</h3>
-            <p className="settings-page-subtitle">{t('researchSettings.visionSubtitle')}</p>
+              {saving ? t('researchSettings.saving') : t('researchSettings.save')}
+            </Button>
           </div>
-          <button
-            type="button"
-            className="settings-save-button"
-            onClick={() => void onCanaryTest()}
-            disabled={!modelConfig.visionModel || canary.status === 'probing'}
-          >
-            <span className="material-symbols-outlined" aria-hidden="true">visibility</span>
-            {canary.status === 'probing' ? t('researchSettings.visionTesting') : t('researchSettings.visionTest')}
-          </button>
-        </header>
+        }
+      />
 
-        <div className="form-field-row">
-          <label className="form-field-input-row">
-            <span className="form-field-input-label">{t('researchSettings.visionModel')}</span>
-            {enabledModelOptions.length > 0 ? (
-              <select
-                className="form-field-input"
-                value={currentVisionValue}
-                onChange={onVisionModelChange}
-                aria-label={t('researchSettings.visionModel')}
+      <SecretVaultWarningBanner t={t} />
+
+      {notice || !loaded.docParserV2 ? (
+        <div className="research-banner-row">
+          {notice ? (
+            <p className="research-block-desc" role="alert">
+              {t(notice)}
+            </p>
+          ) : (
+            <span />
+          )}
+          <Button
+            type="button"
+            size="small"
+            appearance="secondary"
+            disabled={saving || reading}
+            onClick={() => void reloadSaved()}
+          >
+            {t('researchSettings.reloadSaved')}
+          </Button>
+        </div>
+      ) : null}
+
+      {/* ── Card Group 1: Web & Wiki Search ── */}
+      <SettingsGroup
+        className="research-section"
+        title={t('researchSettings.searchTitle')}
+        description={t('researchSettings.searchSubtitle')}
+        data-testid="research-card-search-wiki"
+      >
+        <SearchEngineOrderSettings
+          mode={searchSelectionMode}
+          engineOrderText={engineOrderText}
+          disabledFreeEngines={disabledFreeEngines}
+          onModeChange={(mode) => {
+            if (mode !== searchSelectionMode) markEdited();
+            setSearchSelectionMode(mode);
+            setManualOrderInvalid(false);
+          }}
+          onEngineOrderChange={(value) => {
+            if (value !== engineOrderText) markEdited();
+            setEngineOrderText(value);
+            setManualOrderInvalid(false);
+          }}
+          onToggleFreeEngine={toggleFreeEngineCapsule}
+          onRestoreDefaults={restoreFreeEngineDefaults}
+          validationError={manualOrderInvalid ? t('searchBoostSettings.manualRequired') : undefined}
+          validationAttempt={manualValidationAttempt}
+          disabled={saving}
+          t={t}
+        />
+
+        <SettingsCard className="research-field-card">
+          <div className="research-block-head">
+            <div className="research-block-title-col">
+              <span className="research-block-title">{t('researchSettings.wikiPresetsTitle')}</span>
+              <p className="research-block-desc">{t('researchSettings.wikiSubtitle')}</p>
+            </div>
+
+            <Button
+              type="button"
+              appearance="secondary"
+              size="small"
+              icon={<FluentIcon name="add" />}
+              disabled={saving}
+              onClick={addWikiSite}
+            >
+              {t('researchSettings.wikiAdd')}
+            </Button>
+          </div>
+
+          {loaded.wikiPresets.length > 0 ? (
+            <>
+              <div
+                className="research-capsule-bar"
+                role="group"
+                aria-label={t('researchSettings.wikiPresetsTitle')}
               >
-                <option value="">{t('researchSettings.visionNone')}</option>
-                {modelConfig.keys.map((key) => {
-                  const enabled = key.models.filter((m) => m.enabled !== false);
-                  if (enabled.length === 0) return null;
+                {loaded.wikiPresets.map((preset) => {
+                  const enabled = isWikiPresetEnabled(preset.id);
                   return (
-                    <optgroup key={key.id} label={key.name}>
-                      {enabled.map((m) => (
-                        <option key={`${key.id}::${m.id}`} value={`${key.id}::${m.id}`}>
-                          {m.alias}
-                        </option>
-                      ))}
-                    </optgroup>
+                    <button
+                      key={preset.id}
+                      type="button"
+                      disabled={saving}
+                      aria-pressed={enabled}
+                      data-testid={`wiki-preset-capsule-${preset.id}`}
+                      className={`research-engine-capsule${enabled ? ' research-engine-capsule--active' : ''}`}
+                      onClick={() => toggleWikiPresetCapsule(preset.id)}
+                    >
+                      <StatusIndicator status={enabled ? 'success' : 'idle'} />
+                      <span>{preset.name}</span>
+                    </button>
                   );
                 })}
-              </select>
-            ) : (
-              <span className="form-field-hint">{t('researchSettings.visionHint')}</span>
-            )}
-          </label>
-          {canary.status === 'ok' ? (
-            <span className="research-status is-ok" role="status">
-              <span className="research-status-dot is-ok" aria-hidden="true" />
-              {t('researchSettings.visionProbeOk', { answer: canary.answer })}
-            </span>
-          ) : null}
-          {canary.status === 'strip' ? (
-            <span className="research-status is-fail" role="alert">
-              <span className="research-status-dot is-fail" aria-hidden="true" />
-              {canary.message}
-            </span>
-          ) : null}
-          {canary.status === 'fail' ? (
-            <span className="research-status is-fail" role="alert">
-              <span className="research-status-dot is-fail" aria-hidden="true" />
-              {canary.message}
-            </span>
-          ) : null}
-          <span className="form-field-hint">
-            {modelConfig.visionModel
-              ? t('researchSettings.visionProbeNote')
-              : t('researchSettings.visionManualNote')}
-          </span>
-        </div>
-      </section>
-
-      {/* ── wiki 站点 ── */}
-      <section className="research-section" aria-label={t('researchSettings.wikiTitle')}>
-        <header className="settings-page-header">
-          <div>
-            <h3 className="settings-page-title">{t('researchSettings.wikiTitle')}</h3>
-            <p className="settings-page-subtitle">{t('researchSettings.wikiSubtitle')}</p>
-          </div>
-          <button type="button" className="settings-save-button" onClick={addWikiSite}>
-            <span className="material-symbols-outlined" aria-hidden="true">add</span>
-            {t('researchSettings.wikiAdd')}
-          </button>
-        </header>
-
-        <div className="form-field-row">
-          <span className="form-field-label">{t('researchSettings.wikiPresetsTitle')}</span>
-          <ul className="research-wiki-presets">
-            {loaded.wikiPresets.map((preset) => (
-              <li key={preset.id}>
-                <span className="research-wiki-presets-name">{preset.name}</span>
-                <span className="research-wiki-presets-url">{preset.apiBaseUrl}</span>
-                <span className="research-wiki-presets-kind">{t(`researchSettings.wikiKind_${preset.searchKind}`)}</span>
-              </li>
-            ))}
-          </ul>
-        </div>
-
-        <div className="form-field-row">
-          <span className="form-field-label">{t('researchSettings.wikiCustomTitle')}</span>
-          {wikiSites.length === 0 ? (
-            <span className="form-field-hint">{t('researchSettings.wikiEmpty')}</span>
-          ) : (
-            wikiSites.map((row, index) => (
-              <div className="research-wiki-row" key={index}>
-                <input
-                  className="form-field-input"
-                  value={row.id}
-                  onChange={(e) => updateWikiSite(index, { id: e.target.value })}
-                  placeholder={t('researchSettings.wikiId')}
-                  aria-label={t('researchSettings.wikiId')}
-                />
-                <input
-                  className="form-field-input"
-                  value={row.name}
-                  onChange={(e) => updateWikiSite(index, { name: e.target.value })}
-                  placeholder={t('researchSettings.wikiName')}
-                  aria-label={t('researchSettings.wikiName')}
-                />
-                <input
-                  className="form-field-input"
-                  value={row.apiBaseUrl}
-                  onChange={(e) => updateWikiSite(index, { apiBaseUrl: e.target.value })}
-                  placeholder="https://prts.wiki"
-                  aria-label={t('researchSettings.wikiUrl')}
-                />
-                <select
-                  className="form-field-input"
-                  value={row.searchKind}
-                  onChange={(e) => updateWikiSite(index, { searchKind: e.target.value as WikiSearchKind })}
-                  aria-label={t('researchSettings.wikiSearchKind')}
-                >
-                  <option value="opensearch">{t('researchSettings.wikiKind_opensearch')}</option>
-                  <option value="fulltext">{t('researchSettings.wikiKind_fulltext')}</option>
-                </select>
-                <button
-                  type="button"
-                  className="research-wiki-remove"
-                  onClick={() => removeWikiSite(index)}
-                  aria-label={t('researchSettings.wikiDelete')}
-                >
-                  <span className="material-symbols-outlined" aria-hidden="true">delete</span>
-                </button>
               </div>
-            ))
+              <p className="form-field-hint">{t('researchFast.wikiPresetToggleHint')}</p>
+            </>
+          ) : (
+            <p className="research-block-desc">{t('researchSettings.wikiPresetsEmpty')}</p>
           )}
-          <span className="form-field-hint">{t('researchSettings.wikiHint')}</span>
-        </div>
-      </section>
+
+          {customWikiExpanded || wikiSites.length > 0 ? (
+            <div className="research-wiki-section">
+              <div className="research-block-head">
+                <span className="form-field-label">{t('researchSettings.wikiCustomTitle')}</span>
+                {wikiSites.length === 0 ? (
+                  <Button
+                    type="button"
+                    appearance="subtle"
+                    size="small"
+                    onClick={() => setCustomWikiExpanded(false)}
+                  >
+                    {t('researchSettings.wikiCustomCollapse')}
+                  </Button>
+                ) : null}
+              </div>
+
+              {wikiSites.length === 0 ? (
+                <span className="form-field-hint">{t('researchSettings.wikiEmpty')}</span>
+              ) : (
+                wikiSites.map((row, index) => (
+                  <div className="research-wiki-row" key={index}>
+                    <Input
+                      className="form-field-input"
+                      value={row.id}
+                      disabled={saving}
+                      onChange={(e) => updateWikiSite(index, { id: e.target.value })}
+                      placeholder={t('researchSettings.wikiId')}
+                      aria-label={t('researchSettings.wikiId')}
+                    />
+                    <Input
+                      className="form-field-input"
+                      value={row.name}
+                      disabled={saving}
+                      onChange={(e) => updateWikiSite(index, { name: e.target.value })}
+                      placeholder={t('researchSettings.wikiName')}
+                      aria-label={t('researchSettings.wikiName')}
+                    />
+                    <Input
+                      className="form-field-input"
+                      value={row.apiBaseUrl}
+                      disabled={saving}
+                      onChange={(e) => updateWikiSite(index, { apiBaseUrl: e.target.value })}
+                      placeholder="https://prts.wiki"
+                      aria-label={t('researchSettings.wikiUrl')}
+                    />
+                    <Select
+                      className="form-field-input"
+                      value={row.searchKind}
+                      disabled={saving}
+                      onChange={(e) =>
+                        updateWikiSite(index, {
+                          searchKind: e.target.value as WikiSearchKind,
+                        })
+                      }
+                      aria-label={t('researchSettings.wikiSearchKind')}
+                    >
+                      <option value="opensearch">
+                        {t('researchSettings.wikiKind_opensearch')}
+                      </option>
+                      <option value="fulltext">{t('researchSettings.wikiKind_fulltext')}</option>
+                    </Select>
+                    <Button
+                      type="button"
+                      appearance="subtle"
+                      className="research-wiki-remove"
+                      disabled={saving}
+                      onClick={() => removeWikiSite(index)}
+                      aria-label={t('researchSettings.wikiDelete')}
+                    >
+                      <FluentIcon name="delete" />
+                    </Button>
+                  </div>
+                ))
+              )}
+              <span className="form-field-hint">{t('researchSettings.wikiHint')}</span>
+            </div>
+          ) : null}
+        </SettingsCard>
+
+        <SettingsExpander
+          header={t('researchSettings.paidApiExpanderTitle')}
+          description={t('researchSettings.paidApiExpanderDesc')}
+          data-testid="expander-paid-search"
+        >
+          <div className="research-expander-stack">
+            <div
+              className="research-paid-api-list"
+              role="group"
+              aria-label={t('searchBoostSettings.apiEnginesTitle')}
+            >
+              {PAID_API_ENGINES.map((engine) => {
+                const enabled = enabledApiEngines.includes(engine);
+                const configured = keySet[engine];
+                const clearPending = clearKeys[engine];
+                const keyValue = paidKeyDrafts[engine];
+                const keyLabel = paidEngineKeyLabel(engine, t);
+                const placeholder = clearPending
+                  ? t('researchSettings.keyClearPending')
+                  : configured
+                    ? t('researchSettings.keyConfigured')
+                    : t('researchSettings.keyPlaceholder');
+
+                return (
+                  <div
+                    key={engine}
+                    className="research-paid-api-row"
+                    data-testid={`paid-api-row-${engine}`}
+                  >
+                    <Switch
+                      checked={enabled}
+                      disabled={saving}
+                      label={t(`researchSettings.paidEngine_${engine}`)}
+                      aria-label={t('searchBoostSettings.enableApiEngine', { engine })}
+                      data-testid={`paid-api-switch-${engine}`}
+                      onChange={(_, data) => togglePaidApiSwitch(engine, !!data.checked)}
+                    />
+
+                    <label className="research-paid-api-key">
+                      <Input
+                        type="password"
+                        className="form-field-input"
+                        value={keyValue}
+                        disabled={saving}
+                        placeholder={placeholder}
+                        autoComplete="off"
+                        aria-label={keyLabel}
+                        onChange={(e) => handlePaidKeyChange(engine, e.target.value)}
+                      />
+                      {configured || clearPending ? (
+                        <Button
+                          type="button"
+                          size="small"
+                          disabled={saving}
+                          className={`settings-danger-button${clearPending ? ' is-active' : ''}`}
+                          onClick={() => handlePaidKeyToggleClear(engine)}
+                          aria-label={
+                            clearPending
+                              ? t('researchSettings.keyClearUndo')
+                              : t('researchSettings.keyClear')
+                          }
+                          title={
+                            clearPending
+                              ? t('researchSettings.keyClearUndo')
+                              : t('researchSettings.keyClearHint')
+                          }
+                        >
+                          <FluentIcon name={clearPending ? 'undo' : 'delete'} />
+                        </Button>
+                      ) : null}
+                    </label>
+                  </div>
+                );
+              })}
+            </div>
+
+            <p className="form-field-hint" data-testid="research-builtin-metasearch-note">
+              {t('researchSettings.builtinMetasearchNote')}
+            </p>
+          </div>
+        </SettingsExpander>
+      </SettingsGroup>
+
+      {/* ── Card Group 2: Web Reading & Controlled Browser ── */}
+      <SettingsGroup
+        className="research-section"
+        title={t('researchSettings.readingGroupTitle')}
+        description={t('researchSettings.readingGroupSubtitle')}
+        data-testid="research-card-reading-browser"
+      >
+        <SettingsCard className="research-field-card">
+          <div className="research-tool-title-line">
+            <span className="research-block-title">{t('researchSettings.builtinReaderTitle')}</span>
+          </div>
+          <p className="research-block-desc">{t('researchSettings.builtinReaderDesc')}</p>
+        </SettingsCard>
+
+        <SettingsCard className="research-field-card">
+          <div className="research-tool-row" data-testid="controlled-browser-row">
+            <div className="research-tool-top">
+              <div className="research-tool-info">
+                <div className="research-tool-title-line">
+                  <span className="research-block-title">
+                    {t('researchSettings.browserRowTitle')}
+                  </span>
+                  {browserStatus.state === 'ready' ? (
+                    <span className="research-status-badge research-status-badge--ready">
+                      {browserStatus.source === 'custom'
+                        ? t('researchSettings.browserReadyCustom')
+                        : t('researchSettings.browserReadyAuto')}
+                    </span>
+                  ) : (
+                    <span className="research-status-badge research-status-badge--neutral">
+                      {t('researchSettings.browserMissingBadge')}
+                    </span>
+                  )}
+                </div>
+
+                {browserStatus.state === 'ready' ? (
+                  <>
+                    <p className="research-block-desc">
+                      {browserStatus.label
+                        ? `${browserStatus.label} — ${t('researchSettings.browserRowDesc')}`
+                        : t('researchSettings.browserRowDesc')}
+                    </p>
+                    {browserStatus.executablePath ? (
+                      <span className="research-tool-path">{browserStatus.executablePath}</span>
+                    ) : null}
+                  </>
+                ) : (
+                  <>
+                    <p className="research-block-desc">
+                      {t('researchSettings.browserMissingHint')}
+                    </p>
+                    <p className="research-block-desc">
+                      {t('researchSettings.browserInstallGuide')}
+                    </p>
+                  </>
+                )}
+
+                {browserStatus.errorMessage ? (
+                  <span className="research-inline-warn" role="alert">
+                    {browserStatus.errorMessage}
+                  </span>
+                ) : null}
+              </div>
+
+              <div className="research-tool-actions">
+                <Button
+                  type="button"
+                  appearance="secondary"
+                  size="small"
+                  icon={<FluentIcon name="openFolder" />}
+                  disabled={browserBusy}
+                  data-testid="browser-pick-path"
+                  onClick={() => void managed.runAction({ action: 'pick-path', toolId: 'browser' })}
+                >
+                  {browserStatus.state === 'ready'
+                    ? t('researchSettings.browserChangePath')
+                    : t('researchSettings.browserPickPath')}
+                </Button>
+
+                {browserStatus.source === 'custom' ? (
+                  <Button
+                    type="button"
+                    appearance="subtle"
+                    size="small"
+                    icon={<FluentIcon name="undo" />}
+                    disabled={browserBusy}
+                    data-testid="browser-reset-auto"
+                    onClick={() =>
+                      void managed.runAction({ action: 'clear-path', toolId: 'browser' })
+                    }
+                  >
+                    {t('researchSettings.browserResetAuto')}
+                  </Button>
+                ) : null}
+
+                {browserStatus.state !== 'ready' ? (
+                  <Button
+                    type="button"
+                    appearance="subtle"
+                    size="small"
+                    icon={<FluentIcon name="openInNew" />}
+                    onClick={() =>
+                      openExternalLink(
+                        browserStatus.installGuideUrl || 'https://www.microsoft.com/edge',
+                      )
+                    }
+                  >
+                    {t('researchSettings.browserInstallLink')}
+                  </Button>
+                ) : null}
+              </div>
+            </div>
+          </div>
+        </SettingsCard>
+
+        <SettingsExpander
+          header={t('researchSettings.communityExpanderTitle')}
+          description={t('researchSettings.communityExpanderDesc')}
+          data-testid="expander-community-routes"
+        >
+          <div className="research-expander-stack">
+            <div className="research-subblock">
+              <div className="research-switch-row">
+                <span className="research-block-title">
+                  {t('searchBoostFetchSettings.enableJina')}
+                </span>
+                <Switch
+                  checked={jinaFallbackEnabled}
+                  aria-label={t('searchBoostFetchSettings.enableJina')}
+                  aria-describedby={jinaHintId}
+                  disabled={saving}
+                  onChange={(_, data) => {
+                    if (!!data.checked !== jinaFallbackEnabled) markEdited();
+                    setJinaFallbackEnabled(!!data.checked);
+                  }}
+                />
+              </div>
+              <span id={jinaHintId} className="form-field-hint">
+                {t('searchBoostFetchSettings.jinaHint')}
+              </span>
+            </div>
+
+            <div className="research-subblock">
+              <div className="research-switch-row">
+                <span className="research-block-title">
+                  {t('searchBoostRedditSettings.enableArchive')}
+                </span>
+                <Switch
+                  checked={redditArchiveEnabled}
+                  aria-label={t('searchBoostRedditSettings.enableArchive')}
+                  aria-describedby={redditHintId}
+                  disabled={saving}
+                  onChange={(_, data) => {
+                    if (!!data.checked !== redditArchiveEnabled) markEdited();
+                    setRedditArchiveEnabled(!!data.checked);
+                  }}
+                />
+              </div>
+              <span id={redditHintId} className="form-field-hint">
+                {t('searchBoostRedditSettings.archiveHint')}
+              </span>
+            </div>
+
+            <div className="research-subblock">
+              <div className="research-block-head">
+                <div className="research-block-title-col">
+                  <span className="research-block-title">{t('searchBoostXSettings.title')}</span>
+                  <span id={xModeHintId} className="research-block-desc">
+                    {t(`searchBoostXSettings.${xAuthMode}Hint`)}
+                  </span>
+                </div>
+
+                <SegmentedControl<'anonymous' | 'xai' | 'grok'>
+                  variant="unstyled"
+                  className="research-segmented"
+                  optionClassName="research-segmented-btn"
+                  activeOptionClassName="research-segmented-btn--active"
+                  aria-label={t('searchBoostXSettings.mode')}
+                  aria-describedby={xModeHintId}
+                  disabled={saving}
+                  value={xAuthMode}
+                  onChange={(modeVal) => {
+                    if (modeVal !== xAuthMode) markEdited();
+                    setXAuthMode(modeVal);
+                    if (modeVal === 'grok' && !grokClientVersion.trim()) {
+                      setGrokClientVersion(DEFAULT_GROK_CLIENT_VERSION);
+                    }
+                  }}
+                  options={(['anonymous', 'xai', 'grok'] as const).map((modeVal) => ({
+                    value: modeVal,
+                    label: t(`searchBoostXSettings.${modeVal}`),
+                  }))}
+                />
+              </div>
+
+              {clearXKeys.xai || xaiKey.trim() || clearXKeys.grok || grokSessionJson.trim() ? (
+                <div className="research-chip-row">
+                  {clearXKeys.xai || xaiKey.trim() ? (
+                    <>
+                      <span role="status" className="form-field-hint">
+                        {t(
+                          `searchBoostXSettings.${clearXKeys.xai ? 'xaiClearPending' : 'xaiReplacePending'}`,
+                        )}
+                      </span>
+                      <Button
+                        type="button"
+                        size="small"
+                        appearance="subtle"
+                        disabled={saving}
+                        onClick={() => {
+                          markEdited();
+                          setXaiKey('');
+                          setClearXKeys((current) => ({ ...current, xai: false }));
+                        }}
+                      >
+                        {t('searchBoostXSettings.cancelXaiChange')}
+                      </Button>
+                    </>
+                  ) : null}
+
+                  {clearXKeys.grok || grokSessionJson.trim() ? (
+                    <>
+                      <span role="status" className="form-field-hint">
+                        {t(
+                          `searchBoostXSettings.${clearXKeys.grok ? 'grokClearPending' : 'grokReplacePending'}`,
+                        )}
+                      </span>
+                      <Button
+                        type="button"
+                        size="small"
+                        appearance="subtle"
+                        disabled={saving}
+                        onClick={() => {
+                          markEdited();
+                          setGrokSessionJson('');
+                          setGrokJsonInvalid(false);
+                          setClearXKeys((current) => ({ ...current, grok: false }));
+                        }}
+                      >
+                        {t('searchBoostXSettings.cancelGrokChange')}
+                      </Button>
+                    </>
+                  ) : null}
+                </div>
+              ) : null}
+
+              {xAuthMode !== 'anonymous' ? (
+                <div className="research-mineru-pane">
+                  <div
+                    className="research-chip-row"
+                    aria-label={t('searchBoostXSettings.presetModelsLabel')}
+                  >
+                    <span className="form-field-hint">
+                      {t('searchBoostXSettings.presetModelsLabel')}:
+                    </span>
+                    {X_MODEL_PRESETS.map((presetId) => {
+                      const active = xModel.trim() === presetId;
+                      return (
+                        <button
+                          key={presetId}
+                          type="button"
+                          disabled={saving}
+                          aria-pressed={active}
+                          data-testid={`x-model-preset-${presetId}`}
+                          className={`research-engine-capsule${active ? ' research-engine-capsule--active' : ''}`}
+                          onClick={() => {
+                            if (xModel !== presetId) markEdited();
+                            setXModel(presetId);
+                          }}
+                        >
+                          {presetId}
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  <label className="form-field-input-row">
+                    <span className="form-field-input-label">
+                      {t('searchBoostXSettings.model')}
+                    </span>
+                    <Input
+                      className="form-field-input"
+                      value={xModel}
+                      disabled={saving}
+                      onChange={(event) => {
+                        if (event.target.value !== xModel) markEdited();
+                        setXModel(event.target.value);
+                      }}
+                      aria-label={t('searchBoostXSettings.model')}
+                      aria-describedby={xModelHintId}
+                      placeholder={t('searchBoostXSettings.modelPlaceholder')}
+                    />
+                  </label>
+                  <span id={xModelHintId} className="form-field-hint">
+                    {t('searchBoostXSettings.modelHint')}
+                  </span>
+
+                  {xAuthMode === 'xai' ? (
+                    <KeyInputRow
+                      label={t('searchBoostXSettings.xaiKey')}
+                      value={xaiKey}
+                      configured={xKeySet.xai}
+                      clearPending={clearXKeys.xai}
+                      disabled={saving}
+                      t={t}
+                      onChange={(value) => {
+                        if (value !== xaiKey) markEdited();
+                        setXaiKey(value);
+                        if (value.trim()) {
+                          setClearXKeys((current) => ({ ...current, xai: false }));
+                        }
+                      }}
+                      onToggleClear={() => {
+                        markEdited();
+                        setXaiKey('');
+                        setClearXKeys((current) => ({ ...current, xai: !current.xai }));
+                      }}
+                    />
+                  ) : (
+                    <>
+                      <label className="form-field-input-row">
+                        <span className="form-field-input-label">
+                          {t('searchBoostXSettings.clientVersion')}
+                        </span>
+                        <Input
+                          className="form-field-input"
+                          value={grokClientVersion}
+                          disabled={saving}
+                          onChange={(event) => {
+                            if (event.target.value !== grokClientVersion) markEdited();
+                            setGrokClientVersion(event.target.value);
+                          }}
+                          aria-label={t('searchBoostXSettings.clientVersion')}
+                          aria-describedby={xVersionHintId}
+                        />
+                      </label>
+                      <span id={xVersionHintId} className="form-field-hint">
+                        {t('searchBoostXSettings.clientVersionHint')}
+                      </span>
+
+                      <KeyInputRow
+                        label={t('searchBoostXSettings.sessionJson')}
+                        value={grokSessionJson}
+                        configured={xKeySet.grok}
+                        clearPending={clearXKeys.grok}
+                        disabled={saving}
+                        t={t}
+                        inputRef={grokSessionInput}
+                        invalid={grokJsonInvalid}
+                        describedBy={`${xSessionHintId}${grokJsonInvalid ? ` ${xSessionErrorId}` : ''}`}
+                        onChange={(value) => {
+                          if (value !== grokSessionJson) markEdited();
+                          setGrokSessionJson(value);
+                          setGrokJsonInvalid(false);
+                          if (value.trim()) {
+                            setClearXKeys((current) => ({ ...current, grok: false }));
+                          }
+                        }}
+                        onToggleClear={() => {
+                          markEdited();
+                          setGrokSessionJson('');
+                          setGrokJsonInvalid(false);
+                          setClearXKeys((current) => ({ ...current, grok: !current.grok }));
+                        }}
+                      />
+                      <span id={xSessionHintId} className="form-field-hint">
+                        {t('searchBoostXSettings.importHint')}
+                      </span>
+                      {grokJsonInvalid ? (
+                        <span id={xSessionErrorId} role="alert" className="research-inline-warn">
+                          {t('searchBoostXSettings.invalidSessionJson')}
+                        </span>
+                      ) : null}
+                    </>
+                  )}
+                </div>
+              ) : null}
+            </div>
+          </div>
+        </SettingsExpander>
+      </SettingsGroup>
+
+      {/* ── Card Group 3: Document & Multi-format Parsing ── */}
+      <div
+        ref={parserGroup}
+        tabIndex={-1}
+        role="group"
+        aria-label={t('researchSettings.docTitle')}
+        data-testid="research-card-doc-parsing"
+      >
+        <MineruConfigSection
+          draft={mineru}
+          onChange={(next) => {
+            markEdited();
+            setMineru(next);
+          }}
+          disabled={saving}
+          t={t}
+        />
+      </div>
+
+      {/* ── Card Group 4: Local Media & Extensions Hub ── */}
+      <ManagedToolsSection
+        t={t}
+        snapshot={managed.snapshot}
+        busyKey={managed.busyKey}
+        onAction={managed.runAction}
+      />
+
+      {/* ── Card Group 5: Network Proxy ── */}
+      <NetworkProxySection
+        draft={proxyDraft}
+        onChange={(next) => {
+          markEdited();
+          setProxyDraft(next);
+        }}
+        disabled={saving}
+        t={t}
+      />
+
+      {/* ── Card Group 6: External MCP Discovery ── */}
+      <SettingsGroup data-testid="research-card-external-mcp">
+        <SettingsExpander
+          icon={<FluentIcon name="code" />}
+          header={t('agent.mcp')}
+          description={t('agent.externalMcp.description')}
+          defaultExpanded={false}
+          data-testid="expander-external-mcp"
+        >
+          <div className={externalMcpDedupStyles.body}>
+            <ExternalMcpDiscoverySection t={externalMcpBodyT} />
+          </div>
+        </SettingsExpander>
+      </SettingsGroup>
     </div>
   );
 }

@@ -41,13 +41,24 @@
  */
 import { existsSync, mkdirSync } from 'node:fs';
 import path from 'node:path';
-import yaml from 'js-yaml';
-import { atomicWriteFileSync } from '@orison/shared-contracts/fs/atomicWrite';
+import * as yaml from 'yaml';
+import {
+  detectConservativeRatingScope,
+  normalizeCraftDocType,
+  type CraftKbRatingScope,
+} from '@closure/shared-contracts';
+import { atomicWriteFileSync } from '@closure/shared-contracts/fs/atomicWrite';
 import { isSafePath } from '../pathGuard';
+import { isShowcaseSandboxTarget } from '../showcaseExecutionPolicy';
 import { getLogger } from '../../logger';
 import { getCraftKbUserDir, listCraftMdFiles } from '../../db/craftKbPaths';
+import { normalizeCraftRatingScope } from '../../db/craftMd';
+import { resolveProjectAllowAdult } from '../../db/craftRatingScope';
+import { isNativeSummaryControlError } from '../../db/docSummary';
 import { reindexCraftDoc } from '../../db/closureCraftIndexer';
+import { hasAdultRestrictedTextContent } from './restrictedBlockSanitizer';
 import type { ToolHandler } from './types';
+import { effectApplied } from './effectEvidence';
 
 /** Research curation subdir (recursively indexed, CR-craft-kb-003). */
 const RESEARCH_SUBDIR = 'research';
@@ -60,9 +71,28 @@ const MAX_CONFLICT_ATTEMPTS = 100;
 
 /** Windows reserved device names — a bare reserved slug would fail/unlink weirdly on win32. */
 const WINDOWS_RESERVED = new Set([
-  'con', 'prn', 'aux', 'nul',
-  'com1', 'com2', 'com3', 'com4', 'com5', 'com6', 'com7', 'com8', 'com9',
-  'lpt1', 'lpt2', 'lpt3', 'lpt4', 'lpt5', 'lpt6', 'lpt7', 'lpt8', 'lpt9',
+  'con',
+  'prn',
+  'aux',
+  'nul',
+  'com1',
+  'com2',
+  'com3',
+  'com4',
+  'com5',
+  'com6',
+  'com7',
+  'com8',
+  'com9',
+  'lpt1',
+  'lpt2',
+  'lpt3',
+  'lpt4',
+  'lpt5',
+  'lpt6',
+  'lpt7',
+  'lpt8',
+  'lpt9',
 ]);
 
 export type SaveCraftDocParams = {
@@ -73,6 +103,8 @@ export type SaveCraftDocParams = {
   sourceUrl?: string;
   sourceNote?: string;
   filename?: string;
+  rating_scope?: CraftKbRatingScope;
+  summary?: string;
 };
 
 /** Hand-coerce raw params (mirror wikiHandlers): strings trimmed + non-empty; tags filtered to non-empty strings. */
@@ -80,16 +112,23 @@ export function coerceSaveCraftDocParams(params: Record<string, unknown>): SaveC
   const str = (v: unknown): string | undefined =>
     typeof v === 'string' && v.trim() ? v.trim() : undefined;
   const tags = Array.isArray(params.tags)
-    ? params.tags.filter((t): t is string => typeof t === 'string' && t.trim() !== '').map((t) => t.trim())
+    ? params.tags
+        .filter((t): t is string => typeof t === 'string' && t.trim() !== '')
+        .map((t) => t.trim())
     : undefined;
+  const rawCraftType = str(params.craft_type);
+  const rawRatingScope = str(params.rating_scope ?? params.ratingScope);
   return {
-    craft_type: str(params.craft_type),
+    craft_type: rawCraftType ? normalizeCraftDocType(rawCraftType) : undefined,
     title: str(params.title),
-    content: typeof params.content === 'string' && params.content.trim() ? params.content : undefined,
+    content:
+      typeof params.content === 'string' && params.content.trim() ? params.content : undefined,
     tags: tags && tags.length > 0 ? tags : undefined,
     sourceUrl: str(params.sourceUrl),
     sourceNote: str(params.sourceNote),
     filename: str(params.filename),
+    rating_scope: rawRatingScope ? normalizeCraftRatingScope(rawRatingScope) : undefined,
+    summary: str(params.summary),
   };
 }
 
@@ -131,16 +170,23 @@ export function ensureTitleHeading(title: string, content: string): string {
 }
 
 /** Render the full doc (frontmatter fence + body). Exported for unit testing. */
-export function renderCraftDoc(fm: {
-  id: string;
-  craft_type: string;
-  tags?: string[];
-  source: string;
-  source_note?: string;
-}, body: string): string {
+export function renderCraftDoc(
+  fm: {
+    id: string;
+    craft_type: string;
+    rating_scope?: CraftKbRatingScope;
+    summary?: string;
+    tags?: string[];
+    source: string;
+    source_note?: string;
+  },
+  body: string,
+): string {
   const fmPayload: Record<string, unknown> = {
     id: fm.id,
-    craft_type: fm.craft_type,
+    craft_type: normalizeCraftDocType(fm.craft_type),
+    rating_scope: normalizeCraftRatingScope(fm.rating_scope),
+    ...(fm.summary ? { summary: fm.summary } : {}),
     ...(fm.tags ? { tags: fm.tags } : {}),
     source: fm.source,
     ...(fm.source_note ? { source_note: fm.source_note } : {}),
@@ -148,7 +194,7 @@ export function renderCraftDoc(fm: {
   // lineWidth: -1 disables line wrapping — a wrapped plain scalar (e.g. a long
   // source URL) folds back with altered spacing on yaml.load; no-wrap keeps the
   // round-trip exact.
-  return `---\n${yaml.dump(fmPayload, { lineWidth: -1 }).trimEnd()}\n---\n${body}`;
+  return `---\n${yaml.stringify(fmPayload, { lineWidth: 0 }).trimEnd()}\n---\n${body}`;
 }
 
 /**
@@ -187,12 +233,15 @@ export function pickConflictFreeSlug(baseSlug: string): string {
  * save_craft_doc handler：写 `~/.orison/craft-kb/research/<slug>.md` + 直接 reindex（FTS/vec
  * 即刻可查）→ 返回确认 + 绝对路径。never-throws（R8）。classifyTool='write'（readonly/suggest 不可用）。
  */
-export const saveCraftDocHandler: ToolHandler = async ({ params }) => {
+export const saveCraftDocHandler: ToolHandler = async (ctx) => {
+  const { params } = ctx;
+  let appliedFile: string | undefined;
   const p = coerceSaveCraftDocParams(params);
   if (!p.craft_type || !p.title || !p.content) {
     return {
       title: 'save_craft_doc',
-      output: '策展保存被拒：craft_type / title / content 均为必填（content 为 markdown 正文）。请补全后重试。',
+      output:
+        '策展保存被拒：craft_type / title / content 均为必填（content 为 markdown 正文）。请补全后重试。',
     };
   }
 
@@ -207,7 +256,10 @@ export const saveCraftDocHandler: ToolHandler = async ({ params }) => {
     // Belt-and-suspenders (whitelist slug makes separators unreachable, but the
     // final target must provably sit inside the craft-kb root — 防 ../ 逃逸).
     if (!isSafePath(userDir, filePath)) {
-      getLogger().warn({ filePath }, '[save_craft_doc] resolved path escaped craft-kb root — refusing');
+      getLogger().warn(
+        { filePath },
+        '[save_craft_doc] resolved path escaped craft-kb root — refusing',
+      );
       return {
         title: 'save_craft_doc',
         output: `策展保存被拒：目标路径越出 craft KB 根目录（${filePath}）。请简化 title/filename 后重试。`,
@@ -215,10 +267,66 @@ export const saveCraftDocHandler: ToolHandler = async ({ params }) => {
     }
 
     const body = ensureTitleHeading(p.title, p.content);
+    const rawRatingScope =
+      typeof params.rating_scope === 'string' && params.rating_scope.trim()
+        ? params.rating_scope.trim()
+        : typeof params.ratingScope === 'string' && params.ratingScope.trim()
+          ? params.ratingScope.trim()
+          : undefined;
+    const allowAdult =
+      !isShowcaseSandboxTarget({ projectDir: ctx.projectDir }) &&
+      resolveProjectAllowAdult(ctx.projectDir, ctx.readContext);
+    // Dual-track hard lock: adult rail ALWAYS writes `adult_only` (never downgrades to `general`);
+    // all-ages rail Fail-Closed rejects explicit `adult_only` requests and conservative adult content.
+    let effectiveRatingScope: CraftKbRatingScope;
+    if (allowAdult) {
+      effectiveRatingScope = 'adult_only';
+    } else {
+      const conservativeScope = detectConservativeRatingScope({
+        explicitScope: rawRatingScope ?? p.rating_scope,
+        title: p.title,
+        filePath: p.filename,
+        tags: p.tags,
+        text: [body, p.summary, p.sourceNote].filter(Boolean).join('\n'),
+      });
+      const hasAdultContent =
+        p.rating_scope === 'adult_only' ||
+        conservativeScope === 'adult_only' ||
+        hasAdultRestrictedTextContent(p.content) ||
+        hasAdultRestrictedTextContent(body) ||
+        hasAdultRestrictedTextContent(p.title) ||
+        Boolean(p.summary && hasAdultRestrictedTextContent(p.summary)) ||
+        Boolean(p.sourceNote && hasAdultRestrictedTextContent(p.sourceNote));
+      if (hasAdultContent) {
+        return {
+          title: 'save_craft_doc',
+          output:
+            '策展保存被拒 [dual-track-adult-write-denied]：当前全龄/公开轨道禁止向全局 craft KB 写入 adult_only 或含限制级内容的文档。',
+          isError: true,
+          metadata: {
+            ok: false,
+            applied: false,
+            reason: 'dual-track-adult-write-denied',
+          },
+        };
+      }
+      effectiveRatingScope = 'general';
+    }
+    const { prepareNativeDocSummaryContextForProject } = await import(
+      '../../runtime/piDurable/dialogueHostRegistry'
+    );
+    const nativeSummaryContext = await prepareNativeDocSummaryContextForProject({
+      context: ctx,
+      toolId: 'save_craft_doc',
+      filePath,
+    });
+    const normalizedCraftType = normalizeCraftDocType(p.craft_type);
     const doc = renderCraftDoc(
       {
         id: slug,
-        craft_type: p.craft_type,
+        craft_type: normalizedCraftType,
+        rating_scope: effectiveRatingScope,
+        summary: p.summary,
         tags: p.tags,
         source: buildCraftSource(p.sourceUrl, new Date()),
         source_note: p.sourceNote,
@@ -228,6 +336,7 @@ export const saveCraftDocHandler: ToolHandler = async ({ params }) => {
 
     mkdirSync(researchDir, { recursive: true });
     atomicWriteFileSync(filePath, doc, 'utf-8');
+    appliedFile = filePath;
 
     // Direct reindex (deterministic 即刻可检回；production watcher is a 500ms
     // debounce backup). Failure NEVER un-saves the doc — watcher / manual
@@ -235,22 +344,41 @@ export const saveCraftDocHandler: ToolHandler = async ({ params }) => {
     let indexed = true;
     let indexNote = 'craft KB 已重建索引，query_craft 即刻可检回。';
     try {
-      await reindexCraftDoc(filePath, 'user');
+      await reindexCraftDoc(filePath, 'user', { nativeSummaryContext });
     } catch (err) {
+      if (
+        nativeSummaryContext?.enhancedArmed ||
+        ctx.abort.aborted ||
+        isNativeSummaryControlError(err)
+      )
+        throw err;
       indexed = false;
       const reason = err instanceof Error ? err.message : String(err);
       indexNote = `索引重建失败（${reason}）——文档已保存，craft KB watcher 会自动补索引（或设置页手动重建）。`;
-      getLogger().warn({ err: reason, filePath }, '[save_craft_doc] direct reindex failed — file saved');
+      getLogger().warn(
+        { err: reason, filePath },
+        '[save_craft_doc] direct reindex failed — file saved',
+      );
     }
 
     return {
       title: `save_craft_doc: ${slug}`,
       output: [
         `已策展入全局 craft KB：${filePath}`,
-        `（craft_type: ${p.craft_type}${p.tags ? `，tags: ${p.tags.join(' / ')}` : ''}，id: ${slug}）`,
+        `（craft_type: ${normalizedCraftType}，rating_scope: ${effectiveRatingScope}${p.tags ? `，tags: ${p.tags.join(' / ')}` : ''}，id: ${slug}）`,
         indexNote,
       ].join('\n'),
-      metadata: { ok: true, filePath, craftId: slug, craftType: p.craft_type, indexed },
+      metadata: {
+        ok: true,
+        filePath,
+        craftId: slug,
+        craftType: normalizedCraftType,
+        ratingScope: effectiveRatingScope,
+        ...(p.summary ? { summary: p.summary } : {}),
+        indexed,
+      },
+      // A2：文档已原子写盘（L230 后）——索引失败不回滚保存（watcher 兜底），写效果已真实发生。
+      ...effectApplied('save_craft_doc'),
     };
   } catch (err) {
     // Never-throws contract (R8): fs failure / unexpected errors degrade to a
@@ -259,8 +387,15 @@ export const saveCraftDocHandler: ToolHandler = async ({ params }) => {
     getLogger().warn({ err: reason }, '[save_craft_doc] save failed');
     return {
       title: 'save_craft_doc',
-      output: `策展保存失败：${reason}。文档未写入（或写入不完整），请重试或检查磁盘权限。`,
-      metadata: { ok: false, error: reason },
+      output: appliedFile
+        ? `文档已保存：${appliedFile}。派生索引尚未完成：${reason}。请续接原任务，不要重复保存文档。`
+        : `策展保存失败：${reason}。文档未写入（或写入不完整），请重试或检查磁盘权限。`,
+      metadata: {
+        ok: false,
+        error: reason,
+        ...(appliedFile ? { filePath: appliedFile, indexed: false, applied: true } : {}),
+      },
+      ...(appliedFile ? effectApplied('save_craft_doc') : {}),
     };
   }
 };

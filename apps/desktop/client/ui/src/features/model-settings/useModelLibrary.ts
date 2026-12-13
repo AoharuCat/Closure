@@ -1,13 +1,24 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type {
   ApiKeyEntry,
+  CliDiscoveryResult,
   ModelConfig,
+  ModelProtocol,
   RemoteModel,
-} from '@orison/shared-contracts';
-import { discoverCliModels, loadRemoteModels } from '../../shared/api/generation';
+} from '@closure/shared-contracts';
+import { isCliProtocol, isGoogleProtocol, resolveModelInfo } from '@closure/shared-contracts';
+import { loadRemoteModels } from '../../shared/api/generation';
+import { chatGPTApi } from '../../shared/api/chatgpt';
+import { discoverCliProvider } from '../../shared/api/cliBridge';
+import { invalidateCliDiscoverySnapshotCache } from './useCliModelDiscovery';
+import { discoverCodexImageModels } from '../../shared/api/codexLogin';
+import { managedCodexErrorMessage } from '../../shared/model/managedCodexError';
+import { resolveSecretVaultErrorMessage } from '../../shared/utils/secretVaultError';
+import { antigravityAcpDiagnosticMessage } from './antigravityAcpError';
 import { useAppStore } from '../../shared/store/appStore';
 import { useToastStore } from '../../shared/store/toastStore';
 import {
+  cliModelOutputLimitSupported,
   draftCustomHeadersRecord,
   draftToKey,
   emptyKeyDraft,
@@ -15,11 +26,28 @@ import {
   emptyModelPricing,
   findKeyDraftIssue,
   isKeyDirty,
+  isLocalLoopbackBaseUrl,
   keyToDraft,
   nextKeyId,
+  updateDecisionDraft,
   type KeyDraft,
   type KeyDraftModel,
 } from './utils';
+import { localizeIssueVars, PROTOCOL_LABEL_KEYS } from './providerLabels';
+import { shouldAutoEnableAntigravityModel } from './antigravityModelFilter';
+import {
+  clearAntigravityAutoProvisionDismissed,
+  clearAntigravityKeyAutoProvisioned,
+  isAntigravityAutoProvisionDismissed,
+  markAntigravityAutoProvisionDismissed,
+  useAntigravityAutoProvision,
+} from './useAntigravityAutoProvision';
+import {
+  autoFillBlankPrimaryTaskSlots,
+  formatEnhancedGenerationRejection,
+  validateDecisionRoutingDraft,
+  validateEnhancedGenerationDraft,
+} from './rolesModel';
 
 export type ModelLibraryState = {
   draft: KeyDraft;
@@ -30,24 +58,34 @@ export type ModelLibraryState = {
   refreshing: boolean;
   refreshError: string | null;
   notice: string | null;
+  saveError: string | null;
+  justSaved: boolean;
   pendingDeleteId: string | null;
   pendingDeleteKey: ApiKeyEntry | null;
-  /** CLI 发现撞未登录态（agy 凭据缺失）——编辑器行内引导旗（09-12 W4）。 */
   cliLoginHint: boolean;
+  cliDiscovery: CliDiscoveryResult | null;
 };
 
 export type ModelLibraryActions = {
   updateDraft: (values: Partial<KeyDraft>) => void;
   updateModelEntry: (index: number, values: Partial<KeyDraftModel>) => void;
   removeModelEntry: (index: number) => void;
-  startNewKey: () => void;
+  startNewKey: (
+    initialProtocol?: ModelProtocol,
+    options?: { initialName?: string; startClean?: boolean },
+  ) => void;
   selectKey: (key: ApiKeyEntry) => void;
-  applyDraft: () => Promise<void>;
+  backToList: () => void;
+  discardDraft: () => void;
+  applyDraft: () => Promise<boolean>;
   requestDelete: (id: string) => void;
   cancelDelete: () => void;
   confirmDelete: () => Promise<void>;
   refreshModels: () => Promise<void>;
+  syncChatGPTCatalogModels: (models: readonly { slug: string; displayName: string }[]) => void;
+  completeCodexLogin: (providerId: string) => Promise<void>;
   dismissNotice: () => void;
+  dismissSaveError: () => void;
 };
 
 type Args = {
@@ -57,107 +95,419 @@ type Args = {
   t: (key: string, vars?: Record<string, string | number>) => string;
 };
 
-export function useModelLibrary({ modelConfig, setModelConfig, t }: Args): ModelLibraryState & ModelLibraryActions {
+function cliConnectionKey(draft: KeyDraft): string {
+  return JSON.stringify([
+    draft.id,
+    draft.protocol,
+    draft.cliExecutable.trim(),
+    draft.cliConfigRef.trim(),
+  ]);
+}
+
+function mergeModelsIntoDraft(
+  prev: KeyDraft,
+  models: RemoteModel[],
+  options?: { autoEnableAntigravity?: boolean },
+): KeyDraft {
+  if (prev.decision) return prev;
+  const freshById = new Map(models.map((m) => [m.id, m]));
+  const merged: KeyDraftModel[] = prev.models.map((existing) => {
+    const fresh = freshById.get(existing.id);
+    if (!fresh || (prev.protocol === 'codex-cli' && existing.capability !== 'image'))
+      return existing;
+    return {
+      ...existing,
+      alias: fresh.alias.trim() || existing.id,
+      capability: fresh.capability,
+      imageApi:
+        prev.protocol === 'openai-compatible' && fresh.capability === 'image'
+          ? existing.imageApi
+          : undefined,
+    };
+  });
+  const existingIds = new Set(prev.models.map((m) => m.id));
+  const shouldAutoEnableNew = Boolean(
+    options?.autoEnableAntigravity &&
+      prev.protocol === 'antigravity-cli' &&
+      !prev.id &&
+      prev.models.length === 0,
+  );
+  for (const m of models) {
+    const trimmedId = m.id.trim();
+    if (trimmedId && !existingIds.has(trimmedId)) {
+      existingIds.add(trimmedId);
+      const alias = m.alias.trim() || trimmedId;
+      merged.push({
+        id: trimmedId,
+        alias,
+        capability: m.capability,
+        enabled: shouldAutoEnableNew && shouldAutoEnableAntigravityModel({ id: trimmedId, alias }),
+        defaults: emptyModelDefaults(),
+        extraBody: '',
+        pricing: emptyModelPricing(),
+      });
+    }
+  }
+  return { ...prev, models: merged };
+}
+
+export function useModelLibrary({
+  modelConfig,
+  setModelConfig,
+  t,
+}: Args): ModelLibraryState & ModelLibraryActions {
   const appendOutputEntry = useAppStore((s) => s.appendOutputEntry);
-  const showToast = useToastStore((s) => s.showToast);
+  const loadModelConfig = useAppStore((s) => s.loadModelConfig);
   const [draft, setDraft] = useState<KeyDraft>(emptyKeyDraft());
+  const [cleanBaseline, setCleanBaseline] = useState<ApiKeyEntry | undefined>(undefined);
+  const cleanBaselineRef = useRef<ApiKeyEntry | undefined>(undefined);
+  cleanBaselineRef.current = cleanBaseline;
+  const [cleanCreateSnapshot, setCleanCreateSnapshot] = useState<string | null>(null);
+  const cleanCreateSnapshotRef = useRef<string | null>(null);
+  cleanCreateSnapshotRef.current = cleanCreateSnapshot;
   const [remoteModels, setRemoteModels] = useState<RemoteModel[]>([]);
   const [refreshing, setRefreshing] = useState(false);
   const [refreshError, setRefreshError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [saveError, setSaveError] = useState<string | null>(null);
+  const [justSaved, setJustSaved] = useState(false);
   const [pendingDeleteId, setPendingDeleteId] = useState<string | null>(null);
   const [editorMode, setEditorMode] = useState<'idle' | 'creating' | 'editing'>('idle');
   const [cliLoginHint, setCliLoginHint] = useState(false);
+  const [cliDiscovery, setCliDiscovery] = useState<CliDiscoveryResult | null>(null);
+  const discoveryVersion = useRef(0);
+  const discoveryMounted = useRef(true);
+  const lastDiscoveryKey = useRef<string | null>(null);
+  const initialCreateProtocolRef = useRef<ModelProtocol>('openai-compatible');
+  const initialCreateNameRef = useRef('');
+  const confirmedCodexImageSelection = useRef<string | null>(null);
+  const currentDraft = useRef(draft);
+  currentDraft.current = draft;
+  const cliRefresh = useRef(refreshCliModels);
+  cliRefresh.current = refreshCliModels;
+  const connectionKey = cliConnectionKey(draft);
+  const canDiscoverCodexImages =
+    draft.protocol !== 'codex-cli' ||
+    confirmedCodexImageSelection.current === connectionKey ||
+    modelConfig.keys.some(
+      (key) =>
+        key.id === draft.id &&
+        cliConnectionKey(keyToDraft(key)) === connectionKey &&
+        (key.models.length === 0 || key.models.some((model) => model.capability === 'image')),
+    );
+
+  useEffect(() => {
+    if (
+      editorMode === 'idle' ||
+      !isCliProtocol(draft.protocol) ||
+      lastDiscoveryKey.current === connectionKey ||
+      !canDiscoverCodexImages
+    )
+      return;
+    // A path being typed is a single connection edit; defer its process probe until input settles.
+    const timer = setTimeout(() => {
+      if (lastDiscoveryKey.current !== connectionKey) void cliRefresh.current(true);
+    }, 250);
+    return () => clearTimeout(timer);
+  }, [connectionKey, draft.protocol, editorMode, canDiscoverCodexImages]);
+  useEffect(() => {
+    discoveryMounted.current = true;
+    return () => {
+      discoveryMounted.current = false;
+      discoveryVersion.current += 1;
+    };
+  }, []);
+
+  const localizedAgyName = t(PROTOCOL_LABEL_KEYS['antigravity-cli']);
+  const antigravityProviderName =
+    localizedAgyName && localizedAgyName !== PROTOCOL_LABEL_KEYS['antigravity-cli']
+      ? localizedAgyName
+      : 'Antigravity CLI';
+  useAntigravityAutoProvision({
+    enabled: editorMode === 'idle',
+    modelConfig,
+    setModelConfig,
+    providerName: antigravityProviderName,
+    delayMs: 250,
+  });
 
   const keys = modelConfig.keys;
 
   const selectedKey = useMemo(
-    () => (draft.id ? keys.find((k) => k.id === draft.id) ?? null : null),
+    () => (draft.id ? (keys.find((k) => k.id === draft.id) ?? null) : null),
     [keys, draft.id],
   );
-  const dirty = isKeyDirty(draft, selectedKey ?? undefined);
+  const effectiveBaseline =
+    editorMode === 'editing' ? (cleanBaseline ?? selectedKey ?? undefined) : undefined;
+  const dirty =
+    editorMode === 'creating' && cleanCreateSnapshot !== null
+      ? JSON.stringify(draft) !== cleanCreateSnapshot
+      : isKeyDirty(draft, effectiveBaseline);
   const pendingDeleteKey = useMemo(
-    () => (pendingDeleteId ? keys.find((k) => k.id === pendingDeleteId) ?? null : null),
+    () => (pendingDeleteId ? (keys.find((k) => k.id === pendingDeleteId) ?? null) : null),
     [pendingDeleteId, keys],
   );
 
+  /** 任何草稿编辑：上一次的保存结果（已保存 / 被拒提示）不再代表当前内容。 */
+  function touch() {
+    setJustSaved(false);
+    setSaveError(null);
+  }
+
   function updateDraft(values: Partial<KeyDraft>) {
-    setDraft((prev) => ({ ...prev, ...values }));
+    touch();
+    if (
+      values.protocol !== undefined ||
+      values.cliExecutable !== undefined ||
+      values.cliConfigRef !== undefined ||
+      Object.hasOwn(values, 'decision') ||
+      values.baseUrl !== undefined ||
+      values.apiKey !== undefined
+    ) {
+      discoveryVersion.current += 1;
+      lastDiscoveryKey.current = null;
+      setCliDiscovery(null);
+      setCliLoginHint(false);
+      setRefreshError(null);
+      setRefreshing(false);
+      setNotice(null);
+      setRemoteModels([]);
+    }
+    setDraft((prev) => {
+      const next = updateDecisionDraft(prev, values);
+      if (prev.decision || next.decision) return next;
+      if (values.protocol !== undefined && values.protocol !== 'openai-compatible') {
+        next.models = next.models.map((model) => ({ ...model, imageApi: undefined }));
+      }
+      if (
+        values.protocol !== undefined &&
+        values.protocol !== prev.protocol &&
+        (values.protocol === 'openai-chatgpt' || prev.protocol === 'openai-chatgpt')
+      ) {
+        return {
+          ...next,
+          id: values.protocol === 'openai-chatgpt' ? next.id : selectedKey ? selectedKey.id : null,
+          apiKey: '',
+          baseUrl: '',
+          google: undefined,
+          googleQualification: undefined,
+          cliExecutable: '',
+          cliConfigRef: '',
+          customHeaders: [],
+          timeoutSeconds: '',
+          streamingDisabled: false,
+          verifySsl: false,
+          models: [],
+        };
+      }
+      if (
+        values.protocol !== undefined &&
+        values.protocol !== prev.protocol &&
+        (isGoogleProtocol(values.protocol) || isGoogleProtocol(prev.protocol))
+      ) {
+        return {
+          ...next,
+          google: undefined,
+          googleQualification: undefined,
+          apiKey: '',
+          baseUrl: '',
+          models: [],
+        };
+      }
+      // A CLI transition must not relabel another provider's roster; preserve existing HTTP editing.
+      return values.protocol !== undefined &&
+        values.protocol !== prev.protocol &&
+        (isCliProtocol(values.protocol) || isCliProtocol(prev.protocol))
+        ? { ...next, models: [] }
+        : next;
+    });
   }
 
   function updateModelEntry(index: number, values: Partial<KeyDraftModel>) {
+    if (
+      isCliProtocol(draft.protocol) &&
+      values.defaults &&
+      values.defaults.maxOutputTokens !== draft.models[index]?.defaults.maxOutputTokens &&
+      values.defaults.maxOutputTokens.trim() &&
+      (refreshing ||
+        !cliModelOutputLimitSupported(draft, draft.models[index]?.id ?? '', cliDiscovery))
+    )
+      return;
+    if (
+      values.enabled === true &&
+      isCliProtocol(draft.protocol) &&
+      (refreshing ||
+        !cliDiscovery?.models.some(
+          (model) =>
+            model.id === draft.models[index]?.id &&
+            (model.availability === 'catalog' ||
+              (cliDiscovery.status === 'ready' && model.availability === 'available')),
+        ))
+    )
+      return;
+    touch();
     setDraft((prev) => {
       const models = [...prev.models];
-      models[index] = { ...models[index]!, ...values };
+      const model = { ...models[index]!, ...values };
+      if (prev.decision) {
+        model.capability = 'decision';
+        model.extraBody = '';
+      } else if (model.capability === 'decision') return prev;
+      if (prev.protocol !== 'openai-compatible' || model.capability !== 'image') {
+        model.imageApi = undefined;
+      }
+      models[index] = model;
       return { ...prev, models };
     });
   }
 
   function removeModelEntry(index: number) {
+    touch();
     setDraft((prev) => ({
       ...prev,
       models: prev.models.filter((_, i) => i !== index),
     }));
   }
 
-  function startNewKey() {
-    setDraft(emptyKeyDraft());
-    setEditorMode('creating');
+  function resetTransient() {
+    discoveryVersion.current += 1;
+    lastDiscoveryKey.current = null;
+    setCliDiscovery(null);
+    setRefreshing(false);
     setRemoteModels([]);
     setRefreshError(null);
     setNotice(null);
+    setSaveError(null);
+    setJustSaved(false);
     setCliLoginHint(false);
+  }
+
+  function startNewKey(
+    initialProtocol?: ModelProtocol,
+    options?: { initialName?: string; startClean?: boolean },
+  ) {
+    const proto = initialProtocol ?? 'openai-compatible';
+    const initialName = options?.initialName ?? '';
+    initialCreateProtocolRef.current = proto;
+    initialCreateNameRef.current = initialName;
+    const nextDraft =
+      initialProtocol || initialName
+        ? { ...emptyKeyDraft(), protocol: proto, name: initialName }
+        : emptyKeyDraft();
+    setDraft(nextDraft);
+    setCleanBaseline(undefined);
+    cleanBaselineRef.current = undefined;
+    const snap = options?.startClean ? JSON.stringify(nextDraft) : null;
+    setCleanCreateSnapshot(snap);
+    cleanCreateSnapshotRef.current = snap;
+    setEditorMode('creating');
+    resetTransient();
   }
 
   function selectKey(key: ApiKeyEntry) {
     setDraft(keyToDraft(key));
+    setCleanBaseline(key);
+    cleanBaselineRef.current = key;
+    setCleanCreateSnapshot(null);
+    cleanCreateSnapshotRef.current = null;
     setEditorMode('editing');
-    setRemoteModels([]);
-    setRefreshError(null);
-    setNotice(null);
-    setCliLoginHint(false);
+    resetTransient();
   }
 
-  async function applyDraft() {
+  function backToList() {
+    initialCreateProtocolRef.current = 'openai-compatible';
+    initialCreateNameRef.current = '';
+    setDraft(emptyKeyDraft());
+    setCleanBaseline(undefined);
+    cleanBaselineRef.current = undefined;
+    setCleanCreateSnapshot(null);
+    cleanCreateSnapshotRef.current = null;
+    setEditorMode('idle');
+    resetTransient();
+  }
+
+  function discardDraft() {
+    if (selectedKey) {
+      setDraft(keyToDraft(selectedKey));
+      setCleanBaseline(selectedKey);
+      cleanBaselineRef.current = selectedKey;
+    } else {
+      const fresh = {
+        ...emptyKeyDraft(),
+        protocol: initialCreateProtocolRef.current,
+        name: initialCreateNameRef.current,
+      };
+      setDraft(fresh);
+      if (cleanCreateSnapshotRef.current !== null) {
+        const snap = JSON.stringify(fresh);
+        setCleanCreateSnapshot(snap);
+        cleanCreateSnapshotRef.current = snap;
+      }
+    }
+    resetTransient();
+  }
+
+  async function applyDraft(): Promise<boolean> {
     const id = draft.id ?? nextKeyId(keys);
 
-    // CLI 形态的判别载荷守卫（schema min(1) 的 UI 前置——空路径的键保存必被拒）。
-    if (draft.protocol === 'antigravity-cli' && !draft.cliExecutable.trim()) {
-      rejectApply(t('settings.cliExecutableMissing'));
-      return;
+    const issue = findKeyDraftIssue(draft, selectedKey ?? undefined);
+    if (issue) {
+      rejectApply(t(issue.key, localizeIssueVars(issue.vars, t)));
+      return false;
     }
 
-    // 09-12 子3 W4：保存前本地化前置校验——NaN 数值/坏 JSON 会被投影函数静默丢弃
-    //（silent no-op），必须响亮拦截（本地化文案带字段/模型名）。
-    const issue = findKeyDraftIssue(draft);
-    if (issue) {
-      rejectApply(t(issue.key, issue.vars));
-      return;
+    if (isCliProtocol(draft.protocol)) {
+      const unsupported = draft.models.find(
+        (model) =>
+          model.defaults.maxOutputTokens.trim() &&
+          (refreshing || !cliModelOutputLimitSupported(draft, model.id, cliDiscovery)),
+      );
+      if (unsupported) {
+        rejectApply(t('settings.cliOutputLimitNeedsSupport', { model: unsupported.id }));
+        return false;
+      }
     }
 
     const newKey = draftToKey(draft, id);
 
-    if (newKey.models.length === 0) {
+    // Official device-code login binds a saved, clean connection. Persist its
+    // unconfigured target first; only later catalog discovery can add models.
+    const codexLoginTarget = newKey.protocol === 'codex-cli' && !newKey.cliConfigRef;
+    if (newKey.models.length === 0 && !codexLoginTarget) {
       rejectApply(t('settings.noModelsWarning'));
-      return;
+      return false;
     }
 
-    const updatedKeys = draft.id
-      ? keys.map((k) => (k.id === draft.id ? newKey : k))
+    const updatedKeys = keys.some((k) => k.id === id)
+      ? keys.map((k) => (k.id === id ? newKey : k))
       : [...keys, newKey];
+    const cliReady =
+      !isCliProtocol(newKey.protocol) ||
+      cliDiscovery?.status === 'ready' ||
+      cliDiscovery?.status === 'catalog';
+    const nextConfig = autoFillBlankPrimaryTaskSlots(
+      { ...modelConfig, keys: updatedKeys },
+      newKey,
+      { cliReady, previousKeys: keys },
+    );
+    const enhancedCheck = validateEnhancedGenerationDraft(
+      nextConfig,
+      nextConfig.enhancedGeneration,
+    );
+    if (!enhancedCheck.ok) {
+      rejectApply(formatEnhancedGenerationRejection(enhancedCheck.issues, t));
+      return false;
+    }
+    if (!validateDecisionRoutingDraft(nextConfig, nextConfig.decisionRouting).ok) {
+      rejectApply(t('modelRoles.decisionRoutingInvalid'));
+      return false;
+    }
 
-    // Spread modelConfig to preserve the top-level embeddingModel preset
-    // (VS1 KB indexing) across key edits — constructing `{ keys }` literally
-    // would otherwise clear the embedding designation on every apply.
-    //
-    // 09-12 子3 W4（实修）：catch schema rejection——此前 setModelConfig 的 rejection
-    //（config:save-model 面 modelConfigSaveSchema.parse：header 名域/blocklist/数值域/
-    // CLI 形态互斥）未处理 = unhandled promise rejection，用户看不到任何反馈。现在落
-    // notice（本地化兜底文案）+ 输出日志（原始 zod detail 可诊断）。
-    // R10：同走 rejectApply——壳侧 schema 拒收与本地前置校验同属「应用被拒」，都要可见。
+    // Preserve top-level designations across key edits; roll back optimistic modelConfig on IPC failure.
     try {
-      await setModelConfig({ ...modelConfig, keys: updatedKeys });
+      await setModelConfig(nextConfig);
     } catch (error) {
+      if (useAppStore.getState().modelConfig === nextConfig) useAppStore.setState({ modelConfig });
       const message = error instanceof Error ? error.message : String(error);
       appendOutputEntry({
         scope: 'model',
@@ -165,12 +515,39 @@ export function useModelLibrary({ modelConfig, setModelConfig, t }: Args): Model
         message: 'Model config save rejected',
         detail: message,
       });
-      rejectApply(t('settings.modelSaveRejected'));
-      return;
+      const vaultMessage = resolveSecretVaultErrorMessage(error, t);
+      rejectApply(
+        vaultMessage ??
+          (/\bcodex-(?:login-publication-(?:uncertain|unavailable)|dedicated-publication-[a-z0-9-]+)\b/.test(
+            message,
+          )
+            ? (managedCodexErrorMessage(message, t) ?? t('settings.modelSaveRejected'))
+            : t('settings.modelSaveRejected')),
+      );
+      return false;
     }
+    if (newKey.protocol === 'antigravity-cli') {
+      clearAntigravityAutoProvisionDismissed();
+      clearAntigravityKeyAutoProvisioned(newKey.id);
+    }
+    if (isCliProtocol(newKey.protocol)) {
+      invalidateCliDiscoverySnapshotCache(newKey.id, { forceRefresh: false });
+      invalidateCliDiscoverySnapshotCache(newKey.protocol, { forceRefresh: false });
+    }
+    // A confirmed older save must not restore an existing provider's old
+    // reference or overwrite edits made while its persistence was awaiting.
+    if (currentDraft.current !== draft) return true;
     setDraft(keyToDraft(newKey));
+    setCleanBaseline(newKey);
+    cleanBaselineRef.current = newKey;
+    setCleanCreateSnapshot(null);
+    cleanCreateSnapshotRef.current = null;
+    if (isCliProtocol(newKey.protocol) && cliDiscovery)
+      lastDiscoveryKey.current = cliConnectionKey(keyToDraft(newKey));
     setEditorMode('editing');
-    setNotice(null);
+    setSaveError(null);
+    setJustSaved(true);
+    return true;
   }
 
   function requestDelete(id: string) {
@@ -183,88 +560,240 @@ export function useModelLibrary({ modelConfig, setModelConfig, t }: Args): Model
 
   async function confirmDelete() {
     if (!pendingDeleteId) return;
+    const deletedKey = keys.find((k) => k.id === pendingDeleteId);
     const updatedKeys = keys.filter((k) => k.id !== pendingDeleteId);
-    // Preserve embeddingModel (top-level preset) when deleting a key. If the
-    // deleted key was the embedding model's host, the resolver will gracefully
-    // fall back to auto-detect (resolveEmbeddingModel path 1 stale → path 2).
-    await setModelConfig({ ...modelConfig, keys: updatedKeys });
+    const nextConfig = { ...modelConfig, keys: updatedKeys };
+    const enhancedCheck = validateEnhancedGenerationDraft(
+      nextConfig,
+      nextConfig.enhancedGeneration,
+    );
+    if (!enhancedCheck.ok) {
+      rejectApply(formatEnhancedGenerationRejection(enhancedCheck.issues, t));
+      return;
+    }
+    if (!validateDecisionRoutingDraft(nextConfig, nextConfig.decisionRouting).ok) {
+      rejectApply(t('modelRoles.decisionRoutingInvalid'));
+      return;
+    }
+    const isDeletingLastAntigravity =
+      deletedKey?.protocol === 'antigravity-cli' &&
+      !updatedKeys.some((k) => k.protocol === 'antigravity-cli');
+    const wasAntigravityDismissed = isDeletingLastAntigravity
+      ? isAntigravityAutoProvisionDismissed()
+      : false;
+    // 在同步乐观更新 Zustand 前先落 dismissed 标记，阻断 App 0ms useAntigravityAutoProvision 回弹竞态；
+    // 若落盘失败且原先未 dismissed，则在 catch 中精确回滚。
+    if (isDeletingLastAntigravity) {
+      markAntigravityAutoProvisionDismissed();
+    }
+    // 删除即落盘；其余指派保留（失效引用由用户重选），落盘失败时回滚 modelConfig。
+    try {
+      await setModelConfig(nextConfig);
+      if (deletedKey?.protocol === 'antigravity-cli') {
+        clearAntigravityKeyAutoProvisioned(deletedKey.id);
+      }
+      if (deletedKey && isCliProtocol(deletedKey.protocol)) {
+        invalidateCliDiscoverySnapshotCache(deletedKey.id, { forceRefresh: false });
+      }
+    } catch (error) {
+      if (useAppStore.getState().modelConfig === nextConfig) useAppStore.setState({ modelConfig });
+      if (isDeletingLastAntigravity && !wasAntigravityDismissed) {
+        clearAntigravityAutoProvisionDismissed();
+      }
+      const message = error instanceof Error ? error.message : String(error);
+      appendOutputEntry({
+        scope: 'model',
+        level: 'error',
+        message: 'Model config save rejected',
+        detail: message,
+      });
+      if (
+        /\bcodex-(?:login-publication-(?:uncertain|unavailable)|dedicated-publication-[a-z0-9-]+)\b/.test(
+          message,
+        )
+      ) {
+        setSaveError(managedCodexErrorMessage(message, t) ?? t('settings.modelSaveRejected'));
+      }
+      return;
+    }
     setPendingDeleteId(null);
     if (draft.id === pendingDeleteId) {
-      setDraft(emptyKeyDraft());
-      setEditorMode('idle');
+      backToList();
     }
   }
 
-  // dogfood 2026-08-21（#41）改：合并时刷新既有条目的**派生字段**（alias/capability——
-  // registry 输出，存量脏数据如截断 alias "Embedding Qwen/Qwen3-Embedd"、旧 registry
-  // 时代错标 text 的 Qwen3-Reranker-8B 靠重新拉取自愈），保留用户 authored 的
-  // enabled；新 id 追加默认不勾选（#22 拍板）。已从供应商消失的条目原样保留
-  // （用户可能仍要用）。旧逻辑只加新 id、既有条目永不刷新——派生字段坏了就永久坏。
-  // CR-10（09-12 agy provider CR 批）：合并基线取 setDraft updater 的 prev——发现
-  // 请求在途期间用户对草稿的并发输入（勾选启用/删行）不再被渲染闭包里的旧 models
-  // 静默回滚。
-  function mergeDiscoveredModels(models: RemoteModel[]) {
-    setDraft((prev) => {
-      const freshById = new Map(models.map((m) => [m.id, m]));
-      const merged: KeyDraftModel[] = prev.models.map((existing) => {
-        const fresh = freshById.get(existing.id);
-        if (!fresh) return existing;
-        // 09-12 子3：合并只刷新派生字段（alias/capability）——用户 authored 的
-        // defaults/extraBody/pricing 随 `...existing` 原样保留。
-        return {
-          ...existing,
-          alias: fresh.alias,
-          capability: fresh.capability,
+  function mergeDiscoveredModels(
+    models: RemoteModel[],
+    options?: { preserveCleanState?: boolean; autoEnableAntigravity?: boolean },
+  ) {
+    if (!options?.preserveCleanState) {
+      touch();
+    }
+    const mergeOpts = { autoEnableAntigravity: options?.autoEnableAntigravity };
+    if (options?.preserveCleanState) {
+      const latestBefore = currentDraft.current;
+      const wasCleanCreate =
+        cleanCreateSnapshotRef.current !== null &&
+        JSON.stringify(latestBefore) === cleanCreateSnapshotRef.current;
+      const baseKey =
+        cleanBaselineRef.current ??
+        (latestBefore.id ? keys.find((k) => k.id === latestBefore.id) : undefined);
+      const wasCleanEdit =
+        cleanCreateSnapshotRef.current === null &&
+        baseKey !== undefined &&
+        !isKeyDirty(latestBefore, baseKey);
+      const nextCleanDraft = mergeModelsIntoDraft(latestBefore, models, mergeOpts);
+      if (wasCleanCreate) {
+        const snap = JSON.stringify(nextCleanDraft);
+        setCleanCreateSnapshot(snap);
+        cleanCreateSnapshotRef.current = snap;
+      } else if (wasCleanEdit && baseKey) {
+        const nextBaseline: ApiKeyEntry = {
+          ...baseKey,
+          models: draftToKey(nextCleanDraft, baseKey.id).models,
         };
-      });
-      const existingIds = new Set(prev.models.map((m) => m.id));
-      for (const m of models) {
-        if (!existingIds.has(m.id)) {
-          merged.push({
-            id: m.id,
-            alias: m.alias,
-            capability: m.capability,
-            enabled: false,
-            defaults: emptyModelDefaults(),
-            extraBody: '',
-            pricing: emptyModelPricing(),
-          });
-        }
+        setCleanBaseline(nextBaseline);
+        cleanBaselineRef.current = nextBaseline;
       }
-      return { ...prev, models: merged };
-    });
+    }
+    setDraft((prev) => mergeModelsIntoDraft(prev, models, mergeOpts));
     // CR-25：t() 原生 {count} 插值（弃手拼 replace）。
     setNotice(t('settings.modelsRefreshed', { count: models.length }));
   }
 
+  function syncChatGPTCatalogModels(
+    catalogModels: readonly { slug: string; displayName: string }[],
+  ) {
+    if (currentDraft.current.decision) return;
+    const models: RemoteModel[] = catalogModels.map((m) => ({
+      id: m.slug,
+      alias: m.displayName,
+      capability: 'text',
+    }));
+    setRemoteModels(models);
+    mergeDiscoveredModels(models);
+  }
+
   async function refreshModels() {
-    if (draft.protocol === 'antigravity-cli') {
+    if (draft.decision) {
+      setRefreshing(false);
+      setRefreshError(t('settings.decisionManualModelsOnly'));
+      return;
+    }
+    if (draft.protocol === 'openai-chatgpt') {
+      const version = ++discoveryVersion.current;
+      setRefreshing(true);
+      setRefreshError(null);
+      setNotice(null);
+      try {
+        const res = await chatGPTApi.refreshChatGPTModels();
+        if (
+          !discoveryMounted.current ||
+          version !== discoveryVersion.current ||
+          currentDraft.current.decision ||
+          currentDraft.current.protocol !== 'openai-chatgpt'
+        )
+          return;
+        if (!res.ok || res.snapshot.catalog.status === 'error') {
+          const errKey = res.ok ? (res.snapshot.catalog.error ?? 'operation-failed') : res.error;
+          setRefreshError(t(`settings.chatgpt.errors.${errKey}`));
+          return;
+        }
+        const selectedConn = res.snapshot.connections.find(
+          (c) => c.connectionId === res.snapshot.selectedConnectionId,
+        );
+        if (selectedConn) {
+          setDraft((prev) => ({
+            ...prev,
+            id: selectedConn.connectionId,
+            name: prev.name.trim() || `ChatGPT (${selectedConn.email ?? selectedConn.label})`,
+          }));
+        }
+        const models: RemoteModel[] = res.snapshot.catalog.models.map((m) => ({
+          id: m.slug,
+          alias: m.displayName,
+          capability: 'text',
+        }));
+        setRemoteModels(models);
+        mergeDiscoveredModels(models);
+      } catch (error) {
+        if (
+          !discoveryMounted.current ||
+          version !== discoveryVersion.current ||
+          currentDraft.current.decision ||
+          currentDraft.current.protocol !== 'openai-chatgpt'
+        )
+          return;
+        const message = error instanceof Error ? error.message : String(error);
+        appendOutputEntry({
+          scope: 'model',
+          level: 'error',
+          message: 'ChatGPT model list request failed',
+          detail: message,
+        });
+        setRefreshError(t('settings.chatgpt.errors.operation-failed'));
+      } finally {
+        if (discoveryMounted.current && version === discoveryVersion.current) setRefreshing(false);
+      }
+      return;
+    }
+    if (isCliProtocol(draft.protocol)) {
       await refreshCliModels();
       return;
     }
-    if (!draft.baseUrl || (!draft.apiKey && !draft.id)) {
+    if (isGoogleProtocol(draft.protocol)) {
+      // This is an explicit local catalog, not an account entitlement probe.
+      mergeDiscoveredModels(
+        ['gemini-3.1-pro-preview', 'gemini-2.5-pro', 'gemini-2.5-flash'].map((id) => ({
+          id,
+          ...resolveModelInfo(id),
+        })),
+      );
+      setNotice(t('settings.googleLocalCatalog'));
+      return;
+    }
+    if (!draft.baseUrl || (!draft.apiKey && !draft.id && !isLocalLoopbackBaseUrl(draft.baseUrl))) {
       setRefreshError(t('settings.missingUrlOrKey'));
       return;
     }
     setRefreshing(true);
     setRefreshError(null);
+    setNotice(null);
+    const version = ++discoveryVersion.current;
     try {
-      // 09-12 子3 W4：ad-hoc 路径（首设 key 未保存无 keyId）携带草稿的 headers/verifySsl
-      // ——网关以自定义头鉴权时，发现请求不带头 = key 永远建不起来（keyId 路径 shell 侧
-      // CR-25 已代读盘上键合并）。
       const draftHeaders = draftCustomHeadersRecord(draft);
-      const models = await loadRemoteModels(draft.id && !draft.apiKey
-        ? { keyId: draft.id }
-        : {
-            protocol: draft.protocol,
-            apiKey: draft.apiKey,
-            baseUrl: draft.baseUrl,
-            ...(draftHeaders ? { customHeaders: draftHeaders } : {}),
-            ...(draft.verifySsl ? { verifySsl: true } : {}),
-          });
+      const models = await loadRemoteModels(
+        draft.id && !draft.apiKey
+          ? {
+              keyId: draft.id,
+              protocol: draft.protocol,
+              baseUrl: draft.baseUrl,
+              customHeaders: draftHeaders ?? {},
+              verifySsl: Boolean(draft.verifySsl),
+            }
+          : {
+              protocol: draft.protocol,
+              apiKey: draft.apiKey,
+              baseUrl: draft.baseUrl,
+              ...(draftHeaders ? { customHeaders: draftHeaders } : {}),
+              ...(draft.verifySsl ? { verifySsl: true } : {}),
+            },
+      );
+      if (
+        !discoveryMounted.current ||
+        version !== discoveryVersion.current ||
+        currentDraft.current.decision
+      )
+        return;
       setRemoteModels(models);
       mergeDiscoveredModels(models);
     } catch (error) {
+      if (
+        !discoveryMounted.current ||
+        version !== discoveryVersion.current ||
+        currentDraft.current.decision
+      )
+        return;
       const message = error instanceof Error ? error.message : String(error);
       appendOutputEntry({
         scope: 'model',
@@ -272,53 +801,125 @@ export function useModelLibrary({ modelConfig, setModelConfig, t }: Args): Model
         message: 'Model list request failed',
         detail: message,
       });
-      setRefreshError(message);
+      if (message.includes('BASE_URL_CHANGED_REQUIRES_SAVE_OR_KEY')) {
+        const display = `${t('settings.unsavedHint')} — ${t('settings.missingUrlOrKey')}`;
+        setRefreshError(display);
+        useToastStore
+          .getState()
+          .showToast(`${t('settings.refreshFailed')} — ${display}`, 'error', 6000);
+      } else {
+        setRefreshError(message);
+      }
     } finally {
-      setRefreshing(false);
+      if (discoveryMounted.current && version === discoveryVersion.current) setRefreshing(false);
     }
   }
 
-  // 09-12 agy provider W4：CLI 形态发现（`agy models`）。类型化失败三态各有引导文案
-  //（未登录走行内提示旗，不占错误 banner）；成功回填 resolvedExecutable——空路径
-  // 自动探测后，草稿落具体路径（key schema 要求非空）。
-  async function refreshCliModels() {
+  function refreshCliModels(isAutoProbe = false): Promise<void> {
+    const source = currentDraft.current;
+    if (!discoveryMounted.current || !isCliProtocol(source.protocol)) return Promise.resolve();
+    const sourceKey = cliConnectionKey(source);
+    const version = ++discoveryVersion.current;
+    lastDiscoveryKey.current = sourceKey;
     setRefreshing(true);
     setRefreshError(null);
+    setNotice(null);
     setCliLoginHint(false);
+    // The renderer cannot cancel an issued metadata read. Dispatch the current
+    // intent independently; version/source guards reject obsolete completions.
+    return runCliDiscovery(source, sourceKey, version, isAutoProbe);
+  }
+
+  async function runCliDiscovery(
+    source: KeyDraft,
+    sourceKey: string,
+    version: number,
+    isAutoProbe = false,
+  ) {
+    if (!isCliProtocol(source.protocol)) return;
     try {
-      const result = await discoverCliModels({ cliExecutable: draft.cliExecutable.trim() });
-      if (!result.ok) {
-        if (result.error === 'not-logged-in') {
-          setCliLoginHint(true);
-          return;
-        }
-        if (result.error === 'executable-not-found') {
-          setRefreshError(t('settings.cliExecutableNotFound'));
-          return;
-        }
-        // CR-25：类型化失败之外的兜底——原始英文 detail 不进本地化界面横幅（落输出日志
-        // 可诊断），横幅只出本地化文案（key 维度兜底）。
-        if (result.detail) {
-          appendOutputEntry({
-            scope: 'model',
-            level: 'error',
-            message: 'CLI model list request failed',
-            detail: result.detail,
-          });
-        }
-        setRefreshError(t('settings.cliDiscoveryFailed'));
-        return;
+      if (
+        source.protocol === 'codex-cli' &&
+        confirmedCodexImageSelection.current !== sourceKey &&
+        !modelConfig.keys.some(
+          (key) =>
+            key.id === source.id &&
+            cliConnectionKey(keyToDraft(key)) === sourceKey &&
+            (key.models.length === 0 || key.models.some((model) => model.capability === 'image')),
+        )
+      ) {
+        throw new Error('codex-image-save-selection-first');
       }
-      setRemoteModels(result.models);
-      // CR-10：回填守护移进 updater（比较 prev 而非渲染闭包 draft）——比较与写入原子
-      // 化，发现请求在途期间用户的并发输入不被闭包旧值误判/覆盖时序撕裂。
-      setDraft((prev) =>
-        prev.cliExecutable.trim() === result.resolvedExecutable
-          ? prev
-          : { ...prev, cliExecutable: result.resolvedExecutable },
-      );
-      mergeDiscoveredModels(result.models);
+      if (!isAutoProbe) {
+        invalidateCliDiscoverySnapshotCache(source.id ?? source.protocol, { forceRefresh: true });
+      }
+      const result =
+        source.protocol === 'codex-cli' && source.id
+          ? await discoverCodexImageModels({ providerId: source.id })
+          : await discoverCliProvider({
+              protocol: source.protocol,
+              ...(source.cliExecutable.trim() ? { executable: source.cliExecutable.trim() } : {}),
+              ...(source.cliConfigRef.trim() ? { configRef: source.cliConfigRef.trim() } : {}),
+              ...(!isAutoProbe ? { forceRefresh: true } : {}),
+            });
+      if (
+        !discoveryMounted.current ||
+        version !== discoveryVersion.current ||
+        cliConnectionKey(currentDraft.current) !== sourceKey
+      )
+        return;
+      setCliDiscovery(result);
+      setCliLoginHint(result.status === 'not-authenticated');
+      // Catalog entries can be configured while login and execution readiness remain independent.
+      const models: RemoteModel[] = result.models.map((model) => ({
+        id: model.id,
+        alias: model.name,
+        capability: source.protocol === 'codex-cli' ? 'image' : 'text',
+      }));
+      setRemoteModels(models);
+      if (result.detail) {
+        appendOutputEntry({
+          scope: 'model',
+          level: 'error',
+          message: 'CLI discovery detail',
+          detail: result.detail,
+        });
+      }
+      // Discovery is status, not an authored path override. Empty input keeps
+      // automatic installation selection; ProviderDetail shows the resolved path.
+      const autoEnableAntigravity =
+        source.protocol === 'antigravity-cli' &&
+        (result.status === 'ready' || result.status === 'catalog');
+      mergeDiscoveredModels(models, { preserveCleanState: isAutoProbe, autoEnableAntigravity });
+      setNotice(t('settings.cliCatalogRefreshed', { count: models.length }));
+      if (result.status === 'not-installed') setRefreshError(t('settings.cliExecutableNotFound'));
+      if (result.status === 'unsupported-version') {
+        setRefreshError(
+          (result.protocol === 'antigravity-cli'
+            ? antigravityAcpDiagnosticMessage(result.detail, t)
+            : undefined) ?? t('settings.cliUnsupportedVersion'),
+        );
+      }
+      if (result.status === 'unavailable')
+        setRefreshError(
+          (result.protocol === 'codex-cli'
+            ? managedCodexErrorMessage(result.detail, t)
+            : result.protocol === 'antigravity-cli'
+              ? antigravityAcpDiagnosticMessage(result.detail, t)
+              : undefined) ?? t('settings.cliUnavailable'),
+        );
+      if (result.protocol === 'codex-cli' && result.status === 'not-authenticated') {
+        setRefreshError(managedCodexErrorMessage(result.detail, t) ?? null);
+      }
     } catch (error) {
+      if (
+        !discoveryMounted.current ||
+        version !== discoveryVersion.current ||
+        cliConnectionKey(currentDraft.current) !== sourceKey
+      )
+        return;
+      // Failed refresh cannot leave a previous ready snapshot presented as current availability.
+      setCliDiscovery(null);
       const message = error instanceof Error ? error.message : String(error);
       appendOutputEntry({
         scope: 'model',
@@ -326,11 +927,9 @@ export function useModelLibrary({ modelConfig, setModelConfig, t }: Args): Model
         message: 'CLI model list request failed',
         detail: message,
       });
-      // CR-25：原始英文错误不透进本地化界面横幅——key 维度兜底（本地化文案），诊断
-      // 面走上方输出日志。
       setRefreshError(t('settings.cliDiscoveryFailed'));
     } finally {
-      setRefreshing(false);
+      if (discoveryMounted.current && version === discoveryVersion.current) setRefreshing(false);
     }
   }
 
@@ -338,16 +937,41 @@ export function useModelLibrary({ modelConfig, setModelConfig, t }: Args): Model
     setNotice(null);
   }
 
+  async function completeCodexLogin(providerId: string) {
+    const source = currentDraft.current;
+    if (source.id !== providerId || source.protocol !== 'codex-cli') return;
+    const sourceKey = cliConnectionKey(source);
+    const config = await loadModelConfig();
+    if (cliConnectionKey(currentDraft.current) !== sourceKey) return;
+    const saved = config?.keys.find((key) => key.id === providerId && key.protocol === 'codex-cli');
+    if (!saved?.cliConfigRef?.startsWith('codex-dedicated:v1:'))
+      throw new Error('codex-login-stale-selection');
+    confirmedCodexImageSelection.current = cliConnectionKey(keyToDraft(saved));
+    discoveryVersion.current += 1;
+    lastDiscoveryKey.current = null;
+    setCliDiscovery(null);
+    // Login owns only the opaque connection reference. Keep name/model edits
+    // made during readback, while a deliberate connection edit remains final.
+    setDraft((latest) =>
+      cliConnectionKey(latest) === sourceKey
+        ? { ...latest, cliConfigRef: saved.cliConfigRef! }
+        : latest,
+    );
+    setJustSaved(currentDraft.current === source);
+  }
+
+  function dismissSaveError() {
+    setSaveError(null);
+  }
+
   /**
-   * R10（dogfood F14）：保存被拒必须「看得见」。既有通道只有 notice 条——它渲染在编辑器
-   * 顶部，而「应用」钮在编辑器底部：编辑器比视口长时，提示条落在视口外，用户看到的就是
-   * 「点了应用什么也没发生」（真机：温度越界被拦下、文件未变、零提示），无法区分「值非法」
-   * 与「保存坏了」。notice 保留（持久、可关闭、可回看），另经 toast 通道（本页
-   * AgyBridgeSection 的失败提示同款）给即时可见反馈——两处同文案，同一拒绝事实。
+   * 保存被拒必须「看得见」（R10）。W9 起提示显示在详情页底部固定操作条正上方——就在
+   * 「保存」按钮旁、始终在视口内，因此不再另发 toast（旧版提示条在长编辑器顶部，才需要
+   * toast 兜底）。原始诊断信息仍由调用点写入输出日志。
    */
   function rejectApply(message: string): void {
-    setNotice(message);
-    showToast(message, 'error');
+    setJustSaved(false);
+    setSaveError(message);
   }
 
   return {
@@ -359,19 +983,27 @@ export function useModelLibrary({ modelConfig, setModelConfig, t }: Args): Model
     refreshing,
     refreshError,
     notice,
+    saveError,
+    justSaved,
     pendingDeleteId,
     pendingDeleteKey,
     cliLoginHint,
+    cliDiscovery,
     updateDraft,
     updateModelEntry,
     removeModelEntry,
     startNewKey,
     selectKey,
+    backToList,
+    discardDraft,
     applyDraft,
     requestDelete,
     cancelDelete,
     confirmDelete,
     refreshModels,
+    syncChatGPTCatalogModels,
+    completeCodexLogin,
     dismissNotice,
+    dismissSaveError,
   };
 }

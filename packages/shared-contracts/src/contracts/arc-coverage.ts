@@ -105,8 +105,10 @@ export function readGrowthCurveSkipCount(raw: unknown): number {
 function asGrowthCurve(v: unknown, keyFallback?: string): GrowthCurve | null {
   if (!v || typeof v !== 'object' || Array.isArray(v)) return null;
   const c = v as { character_id?: unknown; start_state?: unknown };
-  const inValueId = typeof c.character_id === 'string' && c.character_id.length > 0 ? c.character_id : undefined;
-  const characterId = inValueId ?? (keyFallback !== undefined && keyFallback.length > 0 ? keyFallback : undefined);
+  const inValueId =
+    typeof c.character_id === 'string' && c.character_id.length > 0 ? c.character_id : undefined;
+  const characterId =
+    inValueId ?? (keyFallback !== undefined && keyFallback.length > 0 ? keyFallback : undefined);
   if (characterId === undefined) return null;
   if (typeof c.start_state !== 'string') return null;
   // key 兜底时注入 character_id 再 parse（值内自带则原样）；优先 schema safeParse（应用 defaults + 校验

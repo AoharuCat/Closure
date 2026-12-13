@@ -10,65 +10,232 @@ directories:
 files:
   - dist/**
   - resources/**
+  - build/icons/256x256.png
+  - build/icons/512x512.png
+  # Target-specific runtime, model and notices remain ordinary files outside asar.
+  - "!resources/local-embedding/**"
+  - "!resources/local-llama/**"
+  - "!resources/research-engine/**"
+  - "!resources/agy-bridge/native/**"
+  - "!dist/agy-bridge/native/**"
+  - "!resources/agy-bridge/mcpServer.mjs"
+  - "!dist/agy-bridge/mcpServer.mjs"
   # craft KB 种子走下方 extraResources（asar 外）——watcher 的 fs.watch 与
   # getCraftKbBundledDir 的 existsSync 探测都认 process.resourcesPath/craft-kb，
   # asar 内副本无消费者反增包体。
   - "!resources/craft-kb/**"
+  # bundled 方法论 skill 库同通道（asar 外）——wireBundledSkillsDir 探测
+  # process.resourcesPath/skills，asar 内副本无消费者。
+  - "!resources/skills/**"
+  # 内置示范工程《魔法少女米浴》走下方 extraResources（asar 外），供首启沙盒拷贝。
+  - "!resources/showcase-project/**"
+  # Wave 9B 内置通用生图知识库 SQLite 走下方 extraResources（asar 外；SQLite 不能在 asar 内直接打开）。
+  - "!resources/visual-kb/**"
   - package.json
   - node_modules/**
-  # Trim packaging bloat. These are either non-runtime build artifacts or
-  # renderer-only libs that Vite already bundles into dist/renderer.
+  # SDK controls the user-selected installed CLI; no SDK CLI binaries are redistributed.
+  - "!**/node_modules/@anthropic-ai/claude-agent-sdk/cli.js"
+  - "!**/node_modules/@anthropic-ai/claude-agent-sdk/cli.exe"
+  - "!**/node_modules/@anthropic-ai/claude-agent-sdk/cli/**"
+  - "!**/node_modules/@anthropic-ai/claude-agent-sdk-{linux,darwin,win32}-*/**"
+  # Trim packaging bloat. These are either non-runtime build artifacts, retired packages,
+  # or pure-JS libs that electron-vite already bundles into dist/main and dist/renderer.
+  - "!dist/main/lancedb.*.node"
+  - "!node_modules/@lancedb/**"
+  - "!node_modules/apache-arrow/**"
+  - "!node_modules/onnxruntime-web/**"
+  - "!node_modules/@huggingface/transformers/**"
   - "!node_modules/better-sqlite3/deps/**"
   - "!node_modules/better-sqlite3/src/**"
   - "!node_modules/better-sqlite3/build/Release/obj/**"
-  - "!node_modules/material-symbols/**"
   - "!node_modules/react/**"
   - "!node_modules/react-dom/**"
+  - "!node_modules/@closure/shared-contracts/**"
+  - "!node_modules/@closure/desktop-agent/**"
+  - "!node_modules/@closure/model-protocols/**"
+  - "!node_modules/@closure/novelai-core/**"
+  - "!node_modules/@closure/story-sync/**"
+  - "!node_modules/@earendil-works/chord/**"
+  - "!node_modules/@earendil-works/pi-durable/**"
+  - "!node_modules/@earendil-works/pi-schema/**"
+  - "!node_modules/@earendil-works/pi-ai/node_modules/**"
+  - "!node_modules/@earendil-works/pi-ai/dist/providers/**"
+  - "!node_modules/@earendil-works/pi-ai/dist/utils/**"
+  - "!node_modules/openai/**"
+  - "!node_modules/@google/genai/**"
+  - "!node_modules/web-streams-polyfill/**"
+  - "!node_modules/@modelcontextprotocol/server/**"
+  - "!node_modules/@modelcontextprotocol/client/**"
+  - "!node_modules/@modelcontextprotocol/node/**"
+  - "!node_modules/@modelcontextprotocol/core/**"
+  - "!node_modules/@agentclientprotocol/sdk/**"
+  - "!node_modules/opencc-js/**"
+  - "!node_modules/isomorphic-git/**"
+  - "!node_modules/mammoth/**"
+  - "!node_modules/jszip/**"
+  - "!node_modules/node-html-parser/**"
+  - "!node_modules/turndown/**"
+  - "!node_modules/@mixmark-io/domino/**"
+  - "!node_modules/google-auth-library/**"
+  - "!node_modules/jose/**"
+  - "!node_modules/undici/**"
+  - "!node_modules/typebox/**"
+  - "!node_modules/protobufjs/**"
+  - "!node_modules/@silvia-odwyer/photon/**"
+  - "!node_modules/@smithy/**"
+  - "!node_modules/pdfjs-dist/build/**"
+  - "!node_modules/pdfjs-dist/web/**"
+  - "!node_modules/pdfjs-dist/legacy/web/**"
+  - "!node_modules/pdfjs-dist/image_decoders/**"
+  - "!node_modules/pdfjs-dist/legacy/image_decoders/**"
+  - "!node_modules/pdfjs-dist/types/**"
+  - "!node_modules/pdfjs-dist/**/*.min.mjs"
+  - "!node_modules/playwright-core/lib/vite/**"
+  - "!node_modules/@anthropic-ai/sdk/src/**"
+  - "!node_modules/@napi-rs/canvas-*/icudtl.dat"
+  - "!node_modules/**/*.map"
+  - "!node_modules/**/*.d.ts"
+  - "!node_modules/**/*.d.mts"
+  - "!node_modules/**/*.d.cts"
+  - "!node_modules/**/*.tsbuildinfo"
+  - "!node_modules/**/{test,tests,__tests__,example,examples,docs}/**"
+
+# 2026-11-21 全球 10 大主流 LTR 语言包（从 55 国 48.3 MB 压至 ~8 MB）
+electronLanguages:
+  - zh-CN
+  - zh-TW
+  - en-US
+  - ja
+  - ko
+  - es
+  - fr
+  - de
+  - pt-BR
+  - ru
 
 # asar 外运行时静态资源（shell spec bundled-resources 同族债，08-28 release prep 补）：
 # - craft-kb：getCraftKbBundledDir() 只认 process.resourcesPath/craft-kb（dev 返回
 #   null 走 user 目录，打包版不补 = 手艺库读空）。
 # - prompts：wireAgentPromptsDir() 的打包候选 process.resourcesPath/prompts——
 #   agent 契约 yaml（dogfood #48 注入缝），不补 = 全部 agent degrade to empty。
+# - skills：wireBundledSkillsDir() 的打包候选 process.resourcesPath/skills——bundled
+#   方法论库（E9.2），不补 = 新项目零官方方法论可发现。
 extraResources:
+  # Plan A1: cross-platform catalog metadata stays in shared extraResources;
+  # Win-only PE binaries (local-llama/runtime & win32-x64 local-embedding) live under win.extraResources.
+  - from: resources
+    to: .
+    filter:
+      - "local-llama/catalog.json"
+  - from: resources/agy-bridge/mcpServer.mjs
+    to: agy-bridge/mcpServer.mjs
   - from: resources/craft-kb
     to: craft-kb
   - from: ../../agent/prompts
     to: prompts
+  - from: resources/skills
+    to: skills
+  - from: resources/showcase-project
+    to: showcase-project
+  - from: resources/visual-kb
+    to: visual-kb
+  - from: ../../../../LICENSE
+    to: LICENSE
+  - from: ../../../../NOTICE
+    to: NOTICE
+  - from: ../../../../LICENSES
+    to: LICENSES
+  - from: ../../agent/src/lint/vendor/llmlint/LICENSE
+    to: LICENSES/llmlint-LICENSE.txt
+
+beforePack: build/beforePackOriginalLicenses.mjs
+afterPack: build/afterPackSlim.mjs
 
 asar: true
 asarUnpack:
+  # Catalog identity checks require ordinary application-owned file metadata.
+  - "resources/mineru-manifest.json"
+  # Worker ESM metadata, sibling JS and the complete QuickJS runtime/extension
+  # closure must share a real node_modules tree outside asar.
+  - "node_modules/@earendil-works/pi-codemode/**"
+  - "node_modules/quickjs-wasi/**"
+  - "node_modules/@node-rs/**"
   - "**/*.node"
+  - "**/*.dylib"
+  - "**/*.metallib"
   - "node_modules/better-sqlite3/**"
   # sqlite-vec loadable extension binaries (.dll/.dylib/.so). SQLite cannot read
   # inside an asar, so they must be unpacked; the @photostructure/sqlite-vec
   # fork's getLoadablePath() rewrites app.asar -> app.asar.unpacked to find them.
   - "**/@photostructure/sqlite-vec/**/*.{so,dylib,dll}"
+  # Video research subprocess (ELECTRON_RUN_AS_NODE=1) executes ESM outside asar
+  # and resolves dsh-video-storyboard from the sibling unpacked node_modules tree.
+  - "dist/research-media/mediaWorker.mjs"
+  - "node_modules/dsh-video-storyboard/**"
 
-npmRebuild: true
+# 2026-10-20 依赖现代化（better-sqlite3 13 N-API prebuild）：全树无 V8-ABI 原生模块
+# ——better-sqlite3 预编译（prebuilds/，Node 与 Electron 同制品）、sqlite-vec 为
+# loadable extension、jieba 为 NAPI-RS、quickjs 为 WASM。npmRebuild 无对象可重建，
+# 置 false 阻止 electron-builder 触发 @electron/rebuild 对 binding.gyp 的无谓源码
+# 重编（缺工具链时 pack 直接失败）。
+npmRebuild: false
 buildDependenciesFromSource: false
 
 win:
   icon: resources/icon.ico
-  # arch 单源在 config：release.yml 用裸 `--win`（CLI 显式 target/arch 列表会整体
-  # 覆盖 config per-target arch——targetFactory.computeArchToTargetNamesMap 对带
-  # targetNames 的 raw 原样返回）。arm64 产物为理论级（无真机验证，README 已知
-  # 限制明示；better-sqlite3 electron-v136 / sqlite-vec / jieba 的 arm64 预编译均在位）。
+  # App-owned Windows native token/Job helper (.exe) and win32-x64 local runtimes/weights stay
+  # isolated to Windows builds so macOS .app / Linux AppImage never bundle foreign PE binaries.
+  extraResources:
+    - from: resources/agy-bridge/native
+      to: agy-bridge/native
+    - from: resources
+      to: .
+      filter:
+        - "local-llama/runtime/**/*"
+        - "research-engine/**/*"
+    - from: resources/local-embedding/runtime/node_modules
+      to: local-embedding/runtime/node_modules
+    - from: resources/local-embedding/model
+      to: local-embedding/model
+    - from: resources/local-embedding/reranker
+      to: local-embedding/reranker
+    - from: resources/local-embedding/notices
+      to: local-embedding/notices
+    - from: resources/local-embedding/mineru
+      to: local-embedding/mineru
+    # Windows-only MinerU owned-job helper kept out of macOS/Linux bundles.
+    - from: main/runtime/mineruOwnedJob.py
+      to: mineruOwnedJob.py
+  # 本地全量版内置 local-embedding / mineru 离线权重目前仅限 win32-x64，默认收敛为 x64。
   target:
     - target: nsis
       arch:
         - x64
-        - arm64
-  artifactName: "${productName}-Setup-${version}.${ext}"
+  # 离线全量版（自带全套本地模型权重）产生物理区分的 Closure-Full-Setup-${version}.exe，
+  # 可与标准版 Closure-Setup-${version}.exe 同时挂载于同一 GitHub Release 互不覆盖。
+  artifactName: "${productName}-Full-Setup-${version}.${ext}"
 
 nsis:
   oneClick: false
   perMachine: false
   allowElevation: true
   allowToChangeInstallationDirectory: true
+  deleteAppDataOnUninstall: false
   createDesktopShortcut: true
   createStartMenuShortcut: true
+  runAfterFinish: true
   shortcutName: Closure
+  language: "2052"
+  installerLanguages:
+    - zh_CN
+    - en_US
+  unicode: true
+  installerIcon: resources/icon.ico
+  uninstallerIcon: resources/icon.ico
+  installerSidebar: build/installerSidebar.bmp
+  uninstallerSidebar: build/uninstallerSidebar.bmp
+  installerHeader: build/installerHeader.bmp
+  include: build/installer.nsh
 
 # 禁用 blockmap（增量更新）的多发产物，减少 Release 页附件数量。
 # （electron-builder 26 已移除 electronDifferentialDownload 根级开关。）
@@ -83,8 +250,37 @@ mac:
   # 单张高分辨率 PNG 即可，electron-builder 在 macOS 构建机上自动转 .icns。
   icon: resources/icon.png
   category: public.app-category.productivity
-  # Alpha 阶段无 Apple 开发者证书，显式关闭签名，避免打包失败。
-  identity: null
+  hardenedRuntime: true
+  gatekeeperAssess: false
+  entitlements: build/entitlements.mac.plist
+  entitlementsInherit: build/entitlements.mac.inherit.plist
+  extendInfo:
+    LSMinimumSystemVersion: "12.0"
+    NSHighResolutionCapable: true
+    NSSupportsAutomaticGraphicsSwitching: true
+    NSAppTransportSecurity:
+      NSAllowsLocalNetworking: true
+    NSDesktopFolderUsageDescription: "Closure needs access to your Desktop folder when you open or export novel projects stored there."
+    NSDocumentsFolderUsageDescription: "Closure needs access to your Documents folder to read and save your novel projects and reference materials."
+    NSDownloadsFolderUsageDescription: "Closure needs access to your Downloads folder when importing documents, images, or dictionaries from it."
+    CFBundleDocumentTypes:
+      - CFBundleTypeName: Closure Visual Style Pack
+        CFBundleTypeRole: Editor
+        LSHandlerRank: Owner
+        CFBundleTypeExtensions:
+          - vpack
+      - CFBundleTypeName: Closure Atlas Map Archive
+        CFBundleTypeRole: Editor
+        LSHandlerRank: Alternate
+        CFBundleTypeExtensions:
+          - closure-map.zip
+    CFBundleURLTypes:
+      - CFBundleURLName: com.aoharucat.closure
+        CFBundleURLSchemes:
+          - closure
+  # 不在此处硬编码 identity: null，以便提供 MAC_CSC_LINK 时自动启用签名；
+  # 无证书构建统一通过 CSC_IDENTITY_AUTO_DISCOVERY=false 与 -c.mac.identity=null 显式关闭签名。
+  artifactName: "${productName}-Full-${version}-mac-${arch}.${ext}"
   target:
     - target: dmg
       arch:
@@ -95,15 +291,57 @@ mac:
         - arm64
         - x64
 
+dmg:
+  sign: false
+
 linux:
-  icon: resources/icon.png
-  category: Office
+  executableName: closure
+  syncDesktopName: true
+  icon: build/icons
+  maintainer: "AoharuCat <aoharucat@users.noreply.github.com>"
+  vendor: AoharuCat
+  description: Local-first long-form AI novel-writing IDE
+  category: "Office;Utility;TextEditor"
+  desktop:
+    entry:
+      Name: Closure
+      GenericName: AI Novel-Writing IDE
+      GenericName[zh_CN]: AI 长篇小说创作工作台
+      Comment: Local-first long-form AI novel-writing IDE
+      Comment[zh_CN]: 本地优先的长篇 AI 小说创作 IDE
+      Categories: Office;Utility;TextEditor;
+      StartupWMClass: Closure
+      Terminal: "false"
+      StartupNotify: "true"
+  artifactName: "${productName}-Full-${version}-linux-${arch}.${ext}"
   target:
     - target: AppImage # 跨发行版的免安装可执行格式
       # arm64 为理论级（预编译原料在位，无真机验证）；x64 为主分发面。
       arch:
         - x64
         - arm64
+    - target: deb
+      arch:
+        - x64
+        - arm64
+
+appImage:
+  artifactName: "${productName}-Full-${version}-linux-${arch}.${ext}"
+
+deb:
+  artifactName: "${productName}-Full-${version}-linux-${arch}.${ext}"
+  depends:
+    - "libgtk-3-0 | libgtk-3-0t64"
+    - libnotify4
+    - libnss3
+    - libxss1
+    - libxtst6
+    - xdg-utils
+    - "libatspi2.0-0 | libatspi2.0-0t64"
+    - libuuid1
+    - libsecret-1-0
+  recommends:
+    - "gnome-keyring | kwalletmanager"
 
 # GitHub Releases 直传（本地构建 --publish always 走 GH_TOKEN；CI release.yml 同源）。
 # releaseType: release = 上传到既有正式 release（默认 draft 在「同 tag 已有 published

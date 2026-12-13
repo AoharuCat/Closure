@@ -31,7 +31,10 @@ const ctx = (params: Record<string, unknown>) => ({
 /** notifyUI 推送出的 tool:event 载荷（BrowserWindow.getAllWindows → webContents.send）。 */
 function pushedEvent(): { type: string; projectPath: string; prompt?: string } {
   expect(send).toHaveBeenCalledTimes(1);
-  const [channel, payload] = send.mock.calls[0] as [string, { type: string; projectPath: string; prompt?: string }];
+  const [channel, payload] = send.mock.calls[0] as [
+    string,
+    { type: string; projectPath: string; prompt?: string },
+  ];
   expect(channel).toBe('tool:event');
   return payload;
 }

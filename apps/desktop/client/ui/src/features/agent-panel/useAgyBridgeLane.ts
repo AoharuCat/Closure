@@ -1,4 +1,5 @@
-import type { ModelConfig } from '@orison/shared-contracts';
+import { useEffect } from 'react';
+import { isCliProtocol, type ModelConfig } from '@closure/shared-contracts';
 import { useAppStore } from '../../shared/store/appStore';
 import { deriveBridgeLaneActive, useAgyBridgeStore } from '../../shared/store/agyBridgeStore';
 
@@ -16,6 +17,19 @@ export function useAgyBridgeLaneActive(): boolean {
     sessionId !== null ? s.activeModelBySession[sessionId] : undefined,
   );
   const consentState = useAgyBridgeStore((s) => s.status?.state);
+  const cliStatusByProtocol = useAgyBridgeStore((s) => s.cliStatusByProtocol);
+  const refreshCliStatus = useAgyBridgeStore((s) => s.refreshCliStatus);
   const taskDialogue = modelConfig?.taskModels?.dialogue;
-  return deriveBridgeLaneActive({ modelConfig, taskDialogue, activeModel, consentState });
+  const ref = activeModel ?? taskDialogue;
+  const protocol = modelConfig?.keys.find((key) => key.id === ref?.keyId)?.protocol;
+  useEffect(() => {
+    if (protocol !== undefined && isCliProtocol(protocol)) void refreshCliStatus(protocol);
+  }, [protocol, refreshCliStatus]);
+  return deriveBridgeLaneActive({
+    modelConfig,
+    taskDialogue,
+    activeModel,
+    consentState,
+    cliStatusByProtocol,
+  });
 }

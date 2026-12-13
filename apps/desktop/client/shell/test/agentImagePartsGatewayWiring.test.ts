@@ -10,15 +10,16 @@
  */
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { ModelConfig } from '@orison/shared-contracts';
+import type { ModelConfig } from '@closure/shared-contracts';
 import { rmBestEffort } from './rmBestEffort';
 
 const { handle, safeStorage, resolveImagePartsMock } = vi.hoisted(() => ({
   handle: vi.fn(),
   safeStorage: {
-    isEncryptionAvailable: vi.fn(() => false),
-    encryptString: vi.fn(),
-    decryptString: vi.fn(),
+    isEncryptionAvailable: vi.fn(() => true),
+    getSelectedStorageBackend: vi.fn(() => 'dpapi'),
+    encryptString: vi.fn((value: string) => Buffer.from(value, 'utf8')),
+    decryptString: vi.fn((buf: Buffer) => buf.toString('utf8')),
   },
   resolveImagePartsMock: vi.fn(),
 }));
@@ -65,16 +66,26 @@ const ANTHROPIC_CONFIG: ModelConfig = {
       protocol: 'anthropic-compatible',
       apiKey: 'sk-ant',
       baseUrl: 'https://anthropic.example.com',
-      models: [{ id: 'claude-3-5-sonnet-latest', alias: 'Claude', capability: 'text', enabled: true }],
+      models: [
+        { id: 'claude-3-5-sonnet-latest', alias: 'Claude', capability: 'text', enabled: true },
+      ],
     },
   ],
 };
+
+function makeMainFrameEvent(senderId = 1) {
+  const mainFrame = { isDestroyed: () => false };
+  return {
+    sender: { id: senderId, mainFrame, isDestroyed: () => false },
+    senderFrame: mainFrame,
+  };
+}
 
 async function seedConfig(config: ModelConfig) {
   registerConfigIpc();
   const saveCall = handle.mock.calls.find(([channel]) => channel === 'config:save-model');
   if (!saveCall) throw new Error('config:save-model handler not registered');
-  await saveCall[1]({}, config);
+  await saveCall[1](makeMainFrameEvent(), config);
 }
 
 /** spy 默认实现：指针 part → 文本 part（模拟转述/降级替换），可断言改写穿透到出站。 */
@@ -100,7 +111,13 @@ function installRewriteImpl() {
 // 对契约类型（GenerationMessage 只认 b64 image part）以 as 过缝，语义即「线上指针」。
 const IMAGE_MESSAGES: unknown[] = [
   { role: 'user', content: '开场' },
-  { role: 'user', content: [{ type: 'text', text: '这是什么' }, { type: 'image', image: { path: 'inbox/images/cat.png', b64hash: 'deadbeef' } }] },
+  {
+    role: 'user',
+    content: [
+      { type: 'text', text: '这是什么' },
+      { type: 'image', image: { path: 'inbox/images/cat.png', b64hash: 'deadbeef' } },
+    ],
+  },
 ];
 
 type GatewayMessages = Parameters<typeof handleGenerateText>[0]['request']['messages'];
@@ -114,16 +131,6 @@ function openAiCompletionBody(): string {
     choices: [{ index: 0, message: { role: 'assistant', content: 'ok' }, finish_reason: 'stop' }],
     usage: { prompt_tokens: 1, completion_tokens: 1, total_tokens: 2 },
   });
-}
-
-function textResponse(body: string): Response {
-  return {
-    ok: true,
-    status: 200,
-    headers: new Headers(),
-    json: async () => JSON.parse(body),
-    text: async () => body,
-  } as unknown as Response;
 }
 
 /** Anthropic SSE wire event → framed chunk。 */
@@ -165,7 +172,11 @@ afterEach(() => {
 describe('B3 generate 缝 wiring（双 handler 同罩）', () => {
   it('handleGenerateText：resolveModel 之后先调 resolveImageParts，改写流到出站 body', async () => {
     await seedConfig(OPENAI_CONFIG);
-    const fetchMock = vi.fn(async () => textResponse(openAiCompletionBody()));
+    const fetchMock = vi.fn(async () => {
+      return new Response(openAiCompletionBody(), {
+        headers: { 'content-type': 'application/json' },
+      });
+    });
     globalThis.fetch = fetchMock as unknown as typeof globalThis.fetch;
     const signal = new AbortController().signal;
 
@@ -202,7 +213,10 @@ describe('B3 generate 缝 wiring（双 handler 同罩）', () => {
       anthEvent('content_block_start', { index: 0, content_block: { type: 'text', text: '' } }),
       anthEvent('content_block_delta', { index: 0, delta: { type: 'text_delta', text: '好' } }),
       anthEvent('content_block_stop', { index: 0 }),
-      anthEvent('message_delta', { delta: { stop_reason: 'end_turn' }, usage: { output_tokens: 1 } }),
+      anthEvent('message_delta', {
+        delta: { stop_reason: 'end_turn' },
+        usage: { output_tokens: 1 },
+      }),
       anthEvent('message_stop'),
     ];
     const fetchMock = vi.fn(async () => sseResponse(chunks));

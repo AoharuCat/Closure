@@ -49,7 +49,9 @@ export function agySessionKeyId(key: AgySessionKey): string {
 /** 假宿归属撞段（CR-10）：两逻辑会话（如两个 sessionId）sanitize 到同一 homeDir 段——typed error 即抛。 */
 export class AgyFakeHomeCollisionError extends Error {
   constructor(homeDir: string, owner: string, attempted: string) {
-    super(`agy fake home dir collision: ${homeDir} is owned by session ${owner}, refusing ${attempted}`);
+    super(
+      `agy fake home dir collision: ${homeDir} is owned by session ${owner}, refusing ${attempted}`,
+    );
     this.name = 'AgyFakeHomeCollisionError';
   }
 }
@@ -84,7 +86,7 @@ export interface CliChild {
 export type SpawnCliFn = (
   executable: string,
   args: string[],
-  opts: { cwd: string; env?: Record<string, string> },
+  opts: { cwd: string; env?: Record<string, string>; replaceEnv?: boolean },
 ) => CliChild;
 
 export interface CliSpawnSpec {
@@ -95,6 +97,7 @@ export interface CliSpawnSpec {
    * 双设生效）。缺省 = 不改 env（纯文本路径逐字节现行为）。
    */
   env?: Record<string, string>;
+  replaceEnv?: boolean;
   /**
    * 假宿目录（子4 E1）。提供即表示池接管该目录生命周期：首个占用进程 spawn 前经
    * `prepareHome` 准备（若给），**最后一个关联进程退出后 best-effort 删除**（与临时 cwd
@@ -113,6 +116,15 @@ export interface CliSpawnSpec {
    * 闭包注入（bridgeTurn → shell installShellAgyBridgeCore 四件套写入）——本模块零 fs。
    */
   prepareHome?(homeDir: string): Promise<void>;
+  /**
+   * 工作区注入闭包（09-25 通道切换，纯文本车道）：mkdtemp 后、homeDir 块之后、spawn 前
+   * 调用——spec 提供即调（cwd per-proc 必新：初生 / restart 冷重启 / 空 SUCCESS 重试触发
+   * 的冷重启都重写，无 homeDir 那样的引用计数跳过语义）。失败 = mirror prepareHome：先
+   * 清新鲜 cwd 再原样上抛（本 spawn 作废，不留半启动进程；文本车道消费方经 driver 对
+   * typed 包装（TextAgentWorkspaceWriteError）判型走软降级）。实现经调用方闭包注入
+   * （shell agyTextAgentIpc 写 `<cwd>/.agents/agents/<布局段>/agent.md`）——本模块零 fs。
+   */
+  prepareCwd?(cwd: string): Promise<void>;
 }
 
 export interface AgyPoolDeps {
@@ -201,7 +213,10 @@ export class AgySessionPool {
    * prepareHome（若给）；归零时 best-effort removeDir。restart 新旧交接期保持 ≥1，
    * 假宿不误删。owner 不符（sanitize 撞段）= typed 拒绝。
    */
-  private readonly homeClaims = new Map<string, { refs: number; owner?: string }>();
+  private readonly homeClaims = new Map<
+    string,
+    { refs: number; owner?: string; preparing?: Promise<void> }
+  >();
   private readonly waiters = new Set<PoolWaiter>();
   private readonly cap: number;
   private readonly idleTtlMs: number;
@@ -264,7 +279,8 @@ export class AgySessionPool {
       return await fn(this.makeSession(entry, spec));
     } catch (err) {
       // abort 或进程已死 → 作废会话（kill + 清表项）——会话态不可信，下次冷启动。
-      const abortLike = (err instanceof Error && err.name === 'AbortError') || signal?.aborted === true;
+      const abortLike =
+        (err instanceof Error && err.name === 'AbortError') || signal?.aborted === true;
       if (abortLike || entry.handle.exited) {
         this.invalidateEntry(entry, abortLike ? 'abort' : 'process-exited');
       }
@@ -272,7 +288,7 @@ export class AgySessionPool {
     } finally {
       if (mode.oneshot) {
         this.entries.delete(entry.id);
-        void this.gracefulStop(entry.handle);
+        await this.gracefulStop(entry.handle);
       } else if (this.entries.get(entry.id) === entry && !entry.handle.exited) {
         entry.busy = false;
         entry.lastUsedAt = this.deps.now();
@@ -281,7 +297,11 @@ export class AgySessionPool {
     }
   }
 
-  private async acquire(id: string, spec: CliSpawnSpec, signal: AbortSignal | undefined): Promise<SessionEntry> {
+  private async acquire(
+    id: string,
+    spec: CliSpawnSpec,
+    signal: AbortSignal | undefined,
+  ): Promise<SessionEntry> {
     for (;;) {
       throwIfAborted(signal);
       // CR-15：dispose 后拒绝一切新占用（quit 竞态孤儿 spawn 防线——会话侧半；
@@ -330,19 +350,21 @@ export class AgySessionPool {
   private spawnEntryOnce(id: string, spec: CliSpawnSpec): Promise<SessionEntry> {
     const inFlight = this.pendingSpawns.get(id);
     if (inFlight !== undefined) return inFlight;
-    const guarded: Promise<SessionEntry> = this.spawnEntry(id, spec).then((entry) => {
-      if (this.disposed) {
-        // CR-15：spawn 在途时 dispose——新柄即刻优雅关停（不留孤儿），调用方收 disposed 错。
-        this.entries.delete(entry.id);
-        void this.gracefulStop(entry.handle);
-        throw new Error(AGY_POOL_DISPOSED_MESSAGE);
-      }
-      return entry;
-    }).finally(() => {
-      if (this.pendingSpawns.get(id) === guarded) this.pendingSpawns.delete(id);
-      // spawn 落定必唤醒：失败时帽压力解除（在途计数归零、无新表项），帽等待者须重查。
-      this.wakeAll();
-    });
+    const guarded: Promise<SessionEntry> = this.spawnEntry(id, spec)
+      .then((entry) => {
+        if (this.disposed) {
+          // CR-15：spawn 在途时 dispose——新柄即刻优雅关停（不留孤儿），调用方收 disposed 错。
+          this.entries.delete(entry.id);
+          void this.gracefulStop(entry.handle);
+          throw new Error(AGY_POOL_DISPOSED_MESSAGE);
+        }
+        return entry;
+      })
+      .finally(() => {
+        if (this.pendingSpawns.get(id) === guarded) this.pendingSpawns.delete(id);
+        // spawn 落定必唤醒：失败时帽压力解除（在途计数归零、无新表项），帽等待者须重查。
+        this.wakeAll();
+      });
     this.pendingSpawns.set(id, guarded);
     return guarded;
   }
@@ -380,32 +402,76 @@ export class AgySessionPool {
 
   private async spawnProc(spec: CliSpawnSpec): Promise<ProcHandle> {
     const cwd = await this.deps.mkdtemp('agy-');
-    if (spec.homeDir !== undefined) {
-      // 子4 E1 + CR-10：假宿占用登记——首占（0→1）先准备（失败 = spawn 失败，计数不加）；
-      // 不同 owner 落同 homeDir（sanitize 撞段）= typed 拒绝（绝不静默共用）；此后引用
-      // 归零才删（restart 交接期 / 同假宿多进程期不误删）。
-      const claim = this.homeClaims.get(spec.homeDir);
-      if (
-        claim !== undefined && claim.owner !== undefined
-        && spec.homeOwner !== undefined && claim.owner !== spec.homeOwner
-      ) {
-        throw new AgyFakeHomeCollisionError(spec.homeDir, claim.owner, spec.homeOwner);
+    // homeClaimed：本调用是否已登记假宿引用（撞段拒收时未登记——catch 里无归还义务；
+    // 其余在 await prepareHome 前即同步占位登记，prepareHome / prepareCwd / spawn 失败
+    // 均经 releaseHome 安全减一，仅计数归零才清理 homeDir）。
+    let homeClaimed = false;
+    try {
+      if (spec.homeDir !== undefined) {
+        // 子4 E1 + CR-10 + Micro P2-3：假宿占用登记必须在 await prepareHome 前同步自增/占位，
+        // 防止同 sessionId 两并发冷启动跨 await 互相把 refs 覆写为 1 导致先退进程删掉仍在使用
+        // 中的共享假宿目录；首占（0→1）挂在途 preparing promise 供并发同 owner 复用等待，失败
+        // 时按引用计数安全回滚（仅归零才清理 homeDir）。
+        const existing = this.homeClaims.get(spec.homeDir);
+        if (
+          existing !== undefined &&
+          existing.owner !== undefined &&
+          spec.homeOwner !== undefined &&
+          existing.owner !== spec.homeOwner
+        ) {
+          throw new AgyFakeHomeCollisionError(spec.homeDir, existing.owner, spec.homeOwner);
+        }
+        let claim = existing;
+        if (claim === undefined) {
+          claim = { refs: 1, owner: spec.homeOwner };
+          this.homeClaims.set(spec.homeDir, claim);
+          homeClaimed = true;
+          if (spec.prepareHome !== undefined) {
+            const homeDir = spec.homeDir;
+            const prepareHome = spec.prepareHome;
+            const activeClaim = claim;
+            activeClaim.preparing = (async () => {
+              await prepareHome(homeDir);
+              activeClaim.preparing = undefined;
+            })();
+          }
+        } else {
+          claim.refs += 1;
+          if (claim.owner === undefined && spec.homeOwner !== undefined) {
+            claim.owner = spec.homeOwner;
+          }
+          homeClaimed = true;
+        }
+        if (claim.preparing !== undefined) {
+          await claim.preparing;
+        }
       }
-      const refs = claim?.refs ?? 0;
-      if (refs === 0 && spec.prepareHome !== undefined) {
-        await spec.prepareHome(spec.homeDir);
+      // 工作区注入（09-25 通道切换）：插入位钉死 = homeDir 块之后、spawn 之前（复审
+      // F-14）——spec 提供即调，cwd per-proc 必新无跳过语义。
+      if (spec.prepareCwd !== undefined) {
+        await spec.prepareCwd(cwd);
       }
-      this.homeClaims.set(spec.homeDir, { refs: refs + 1, owner: spec.homeOwner ?? claim?.owner });
+    } catch (err) {
+      // mkdtemp 后、spawn 前的失败（撞段 typed 拒绝 / prepareHome / prepareCwd——前两条
+      // 既有泄漏路径复审 F-11 同批补齐）：新鲜 cwd 先 best-effort 清掉再原样上抛（原路径
+      // 不删目录——空目录/半准备目录堆积只能等 24h sweep 兜底）。
+      if (homeClaimed && spec.homeDir !== undefined) this.releaseHome(spec.homeDir);
+      await this.deps.removeDir(cwd).catch(() => {});
+      throw err;
     }
     let proc: CliChild;
     try {
       proc = this.deps.spawn(spec.executable, spec.args, {
         cwd,
         ...(spec.env !== undefined ? { env: spec.env } : {}),
+        ...(spec.replaceEnv ? { replaceEnv: true } : {}),
       });
     } catch (err) {
-      // 同步 spawn 抛出（罕见——真实适配以 'error' 事件归一）：立即归还假宿引用。
+      // 同步 spawn 抛出（罕见——真实适配以 'error' 事件归一）：立即归还假宿引用 + 清掉
+      // 新鲜 cwd（F-11 同族第三路径——同步抛出无进程在世，onExit 清理永不触发，不补即
+      // 空目录堆积等 24h sweep）。
       if (spec.homeDir !== undefined) this.releaseHome(spec.homeDir);
+      await this.deps.removeDir(cwd).catch(() => {});
       throw err;
     }
     const homeDir = spec.homeDir;
@@ -446,9 +512,9 @@ export class AgySessionPool {
   /** 假宿引用归还：归零 → best-effort 删除（lazy——不阻塞退出路径，失败静默由启动清扫守卫兜底）。 */
   private releaseHome(homeDir: string): void {
     const claim = this.homeClaims.get(homeDir);
-    const refs = (claim?.refs ?? 0) - 1;
-    if (refs > 0) {
-      this.homeClaims.set(homeDir, { refs, owner: claim?.owner });
+    if (claim === undefined) return;
+    claim.refs -= 1;
+    if (claim.refs > 0) {
       return;
     }
     this.homeClaims.delete(homeDir);
@@ -484,7 +550,9 @@ export class AgySessionPool {
         const handle = entry.handle;
         await handle.proc.writeLine(line);
         if (entry.handle !== handle) {
-          throw new Error('antigravity-cli session handle swapped during writeLine (restart raced the write)');
+          throw new Error(
+            'antigravity-cli session handle swapped during writeLine (restart raced the write)',
+          );
         }
       },
       setLineTap: (cb) => {
@@ -599,7 +667,9 @@ export class AgySessionPool {
       if (now - entry.lastUsedAt <= this.idleTtlMs) continue;
       this.entries.delete(entry.id);
       void this.gracefulStop(entry.handle);
-      this.deps.warn?.(`[antigravity-cli] idle session swept after ${this.idleTtlMs}ms key=${entry.id}`);
+      this.deps.warn?.(
+        `[antigravity-cli] idle session swept after ${this.idleTtlMs}ms key=${entry.id}`,
+      );
     }
   }
 }

@@ -9,7 +9,32 @@
 // placement, Thread-role semantics, issue detection that needs semantic judgement
 // remain LLM-side. No LLM calls, no subjective thresholds.
 
-import type { LineTopologyRole, SceneArtOverride, SceneGraph, SceneGraphAction, SceneNode, SceneEdge, SceneLine } from './creative-fields';
+import {
+  collectAllStoryUnits,
+  normalizeUnitPhase,
+  resolveEpisodeUnitRef,
+  type EpisodeOutline,
+  type LineTopologyRole,
+  type LineWeavingMode,
+  type OutlineStoryUnitContainer,
+  type OutlineV2,
+  type PlotLineFamily,
+  type SceneArtOverride,
+  type SceneEdge,
+  type SceneGraph,
+  type SceneGraphAction,
+  type SceneLine,
+  type SceneNode,
+  type SpatialTransition,
+  type StructureStrictness,
+} from './creative-fields';
+import {
+  mergeSceneCraftBlueprint,
+  type SceneAuthoredBy,
+  type SceneCraftBlueprint,
+} from './screenwritingBlueprint';
+import { PLOT_LINE_FUNCTION_VOCAB } from './narrative-enums';
+import { resolveSceneTimePlan, type ResolvedSceneTimePlan } from './narrative-time/scene-plan';
 
 // ── lineTags reference integrity (Story 1.2 D5) ──
 // 1.2 唯一落地的纯代码校验（字段 1.1 已落、确定性 ref 检查、即时消费者）。
@@ -33,7 +58,7 @@ export function findDanglingLineTags(graph: SceneGraph): DanglingLineTag[] {
     .filter((n) => n.lineTags.some((t) => !lineIds.has(t)))
     .map((n) => ({
       node: n.id,
-      danglingTags: n.lineTags.filter((t) => !lineIds.has(t))
+      danglingTags: n.lineTags.filter((t) => !lineIds.has(t)),
     }));
 }
 
@@ -71,10 +96,25 @@ const LINE_DEFAULTS = {
  *
  * 不做 schema re-parse（输入 graph 已 parsed；默认与 schema 一致；actions 已独立 parse）。
  */
-export function applySceneGraphActions(
-  graph: SceneGraph,
-  actions: SceneGraphAction[]
-): SceneGraph {
+function normalizeSceneActionPayload(
+  payload: Record<string, unknown>,
+  existingLineTags?: readonly string[],
+): Partial<SceneNode> {
+  const { lineId, ...rest } = payload as Partial<SceneNode> & { lineId?: string };
+  const normalized: Partial<SceneNode> = { ...rest };
+  if (typeof lineId === 'string' && lineId.trim().length > 0) {
+    const trimmed = lineId.trim();
+    const baseTags = Array.isArray(normalized.lineTags)
+      ? normalized.lineTags
+      : Array.isArray(existingLineTags)
+        ? existingLineTags
+        : [];
+    normalized.lineTags = Array.from(new Set([...baseTags, trimmed]));
+  }
+  return normalized;
+}
+
+export function applySceneGraphActions(graph: SceneGraph, actions: SceneGraphAction[]): SceneGraph {
   let nodes = [...graph.nodes];
   let edges = [...graph.edges];
   let lines = [...graph.lines];
@@ -83,16 +123,50 @@ export function applySceneGraphActions(
     switch (action.op) {
       case 'add_scene': {
         const idx = nodes.findIndex((n) => n.id === action.scene.id);
+        const normalizedScene = normalizeSceneActionPayload(
+          action.scene as Record<string, unknown>,
+          idx === -1 ? undefined : nodes[idx]?.lineTags,
+        );
         if (idx === -1) {
-          nodes.push({ ...SCENE_DEFAULTS, ...action.scene } as SceneNode);
+          nodes.push({ ...SCENE_DEFAULTS, ...normalizedScene } as SceneNode);
         } else {
-          nodes[idx] = { ...nodes[idx], ...action.scene };
+          const mergedBp = mergeSceneCraftBlueprint(
+            nodes[idx]?.craftBlueprint,
+            normalizedScene.craftBlueprint,
+          );
+          nodes[idx] = {
+            ...nodes[idx],
+            ...normalizedScene,
+            ...(mergedBp !== undefined ? { craftBlueprint: mergedBp } : {}),
+          };
         }
         break;
       }
       case 'update_scene': {
         const idx = nodes.findIndex((n) => n.id === action.scene.id);
-        if (idx !== -1) nodes[idx] = { ...nodes[idx], ...action.scene };
+        if (idx !== -1) {
+          const normalizedScene = normalizeSceneActionPayload(
+            action.scene as Record<string, unknown>,
+            nodes[idx]?.lineTags,
+          );
+          const mergedPatch = action.patch
+            ? normalizeSceneActionPayload(
+                action.patch as Record<string, unknown>,
+                normalizedScene.lineTags ?? nodes[idx]?.lineTags,
+              )
+            : undefined;
+          const mergedBp = mergeSceneCraftBlueprint(
+            mergeSceneCraftBlueprint(nodes[idx]?.craftBlueprint, normalizedScene.craftBlueprint),
+            mergedPatch?.craftBlueprint,
+          );
+          nodes[idx] = {
+            ...nodes[idx],
+            ...normalizedScene,
+            ...(mergedPatch ?? {}),
+            ...(mergedBp !== undefined ? { craftBlueprint: mergedBp } : {}),
+            id: nodes[idx]!.id,
+          };
+        }
         break;
       }
       case 'remove_scene': {
@@ -133,7 +207,15 @@ export function applySceneGraphActions(
     }
   }
 
-  return { ...graph, nodes, edges, lines };
+  return {
+    ...graph,
+    nodes: nodes.map((node) =>
+      node.timePlanRef ? { ...node, timePlanRef: { ...node.timePlanRef } } : node,
+    ),
+    edges,
+    lines,
+    ...(graph.narrativeTime ? { narrativeTime: structuredClone(graph.narrativeTime) } : {}),
+  };
 }
 
 // ── topology_role → validation profile routing (Story 1.2 D4) ──
@@ -163,11 +245,11 @@ export interface ValidationProfile {
  * checkReachability / checkMeshMapping / validateSceneGraph 经 getValidationProfile 消费。
  */
 export const LINE_VALIDATION_PROFILE = {
-  'converging':          { mainlineReachability: true,  meshMapping: false, exempt: false },
-  'parallel-worldview':  { mainlineReachability: false, meshMapping: true,  exempt: false },
-  'offline':             { mainlineReachability: false, meshMapping: false, exempt: true  },
-  'if-branch':           { mainlineReachability: false, meshMapping: false, exempt: true  }, // 1.7 self-validation
-  'side':                { mainlineReachability: false, meshMapping: false, exempt: true  }
+  converging: { mainlineReachability: true, meshMapping: false, exempt: false },
+  'parallel-worldview': { mainlineReachability: false, meshMapping: true, exempt: false },
+  offline: { mainlineReachability: false, meshMapping: false, exempt: true },
+  'if-branch': { mainlineReachability: false, meshMapping: false, exempt: true }, // 1.7 self-validation
+  side: { mainlineReachability: false, meshMapping: false, exempt: true },
 } as const satisfies Readonly<Record<LineTopologyRole, ValidationProfile>>;
 
 /**
@@ -232,7 +314,7 @@ function buildForwardAdjacency(graph: SceneGraph): Map<string, string[]> {
  */
 function findBranchLineId(graph: SceneGraph, branchNode: SceneNode): string {
   const branchLine = graph.lines.find(
-    (l) => l.topology_role === 'if-branch' && branchNode.lineTags.includes(l.id)
+    (l) => l.topology_role === 'if-branch' && branchNode.lineTags.includes(l.id),
   );
   return branchLine?.id ?? branchNode.lineTags[0] ?? '__unknown_branch';
 }
@@ -247,7 +329,7 @@ function findBranchLineId(graph: SceneGraph, branchNode: SceneNode): string {
 function edgeBranchKey(
   graph: SceneGraph,
   edge: SceneEdge,
-  nodeById: Map<string, SceneNode>
+  nodeById: Map<string, SceneNode>,
 ): string | null {
   const toNode = nodeById.get(edge.to);
   const fromNode = nodeById.get(edge.from);
@@ -264,7 +346,9 @@ function edgeBranchKey(
  * 路径从 v 到 top.node 这一段。
  */
 function detectCyclesInAdjacency(adjacency: Map<string, string[]>): string[][] {
-  const WHITE = 0, GRAY = 1, BLACK = 2;
+  const WHITE = 0,
+    GRAY = 1,
+    BLACK = 2;
   const color = new Map<string, number>();
   for (const id of adjacency.keys()) color.set(id, WHITE);
   const cycles: string[][] = [];
@@ -347,7 +431,7 @@ export function detectCausalCycle(graph: SceneGraph): SceneGraphIssue[] {
       severity: 'error',
       message: '因果链形成闭环：读者会看到一个没有来源的结果，情节出现可见的洞。',
       targets: cycle.map((id) => ({ kind: 'node' as const, id })),
-      suggestion: '打断环中某条因果边，或把它改为非因果的关联。'
+      suggestion: '打断环中某条因果边，或把它改为非因果的关联。',
     });
   }
 
@@ -359,7 +443,7 @@ export function detectCausalCycle(graph: SceneGraph): SceneGraphIssue[] {
         severity: 'warning',
         message: '这条 IF 分支的因果链绕回了它自己：分支里会出现一个没有来源的结果。',
         targets: cycle.map((id) => ({ kind: 'node' as const, id })),
-        suggestion: '打断这条分支里的某个环，或把它改为非因果的关联。'
+        suggestion: '打断这条分支里的某个环，或把它改为非因果的关联。',
       });
     }
   }
@@ -418,7 +502,7 @@ export function checkReachability(graph: SceneGraph): SceneGraphIssue[] {
         severity: 'warning',
         message: `线「${line.name}」是收束线但没有指定收束锚点，不知道这条线要汇向哪个场景。`,
         targets: [{ kind: 'line' as const, id: line.id }],
-        suggestion: '为这条线指定 convergence_target（通常是 core-anchor 场景的 id）。'
+        suggestion: '为这条线指定 convergence_target（通常是 core-anchor 场景的 id）。',
       });
       continue; // 无 target 无法做可达性 BFS
     }
@@ -431,13 +515,11 @@ export function checkReachability(graph: SceneGraph): SceneGraphIssue[] {
         severity: 'warning',
         message: `线「${line.name}」的收束锚点「${line.convergence_target}」不存在，这条线不知道汇向哪。`,
         targets: [{ kind: 'line' as const, id: line.id }],
-        suggestion: '把 convergence_target 改成已存在的 core-anchor 场景 id，或补上该锚点场景。'
+        suggestion: '把 convergence_target 改成已存在的 core-anchor 场景 id，或补上该锚点场景。',
       });
       continue; // target 悬空无法做可达性 BFS
     }
-    const lineNodeIds = graph.nodes
-      .filter((n) => n.lineTags.includes(line.id))
-      .map((n) => n.id);
+    const lineNodeIds = graph.nodes.filter((n) => n.lineTags.includes(line.id)).map((n) => n.id);
     if (lineNodeIds.length === 0) continue;
     const canReach = computeCanReach(line.convergence_target);
     const unreachable = lineNodeIds.filter((id) => !canReach.has(id));
@@ -447,7 +529,7 @@ export function checkReachability(graph: SceneGraph): SceneGraphIssue[] {
         severity: 'warning',
         message: `线「${line.name}」有场景接不上收束锚点，这条线可能悬空或断链。`,
         targets: unreachable.map((id) => ({ kind: 'node' as const, id })),
-        suggestion: '补上因果链让它通向锚点，或把这条线改为 offline / side 类型。'
+        suggestion: '补上因果链让它通向锚点，或把这条线改为 offline / side 类型。',
       });
     }
   }
@@ -474,7 +556,7 @@ export function checkMeshMapping(graph: SceneGraph): SceneGraphIssue[] {
         severity: 'warning',
         message: `网状线「${line.name}」没有锚定任何世界事件或主题，可能与主线脱节。`,
         targets: [{ kind: 'line' as const, id: line.id }],
-        suggestion: '为这条线指定 worldEventRef 或 themeRef，或改为 converging 类型。'
+        suggestion: '为这条线指定 worldEventRef 或 themeRef，或改为 converging 类型。',
       });
     }
   }
@@ -505,6 +587,123 @@ export function findDanglingEdgeEndpoints(graph: SceneGraph): DanglingEdgeEndpoi
     if (!nodeIds.has(edge.from)) missing.push(edge.from);
     if (!nodeIds.has(edge.to)) missing.push(edge.to);
     if (missing.length > 0) result.push({ edge: edge.id, missing });
+  }
+  return result;
+}
+
+// ── cross-field sceneRef integrity（task 09-23-e9-followup-fixes W2 战线 C）──
+// info_release_map entries.sceneRef 与 promise_registry beats.sceneRef 都指向 SceneNode.id
+// （sibling *_ref 约定）。方法论期场景未建时允许语义占位 id 悬空（9.2b-d skill 明文指引
+// 「场景还没建时用语义短名占位」），建场者（story-planner / leader 直改 scene_graph_update）
+// 落地时对账收敛。唯一机械判据 = 引用值 ∉ sceneGraph.nodes[].id——「待场景落地对齐」是
+// 汇报文字非数据标记（notes 无占位惯例），无法从数据面区分「故意占位」与「拼错 id」，
+// 语义分野归 LLM/人审（ADR-3 范式判据：本函数只做存在性检查，不判意图）。
+// CR-4 可判定性归一（仍纯机械、零语义）：空/空白 sceneRef 不是引用（'' ∉ nodes 恒真会产
+// refId='' 的假悬空行）——跳过不判；条目缺 id / id 非字符串 / 空串 id 时 ownerHint 回退
+// '未命名条目'（防下游渲染「条目「」」空锚文案）。
+// growth_curve.linked_episode_ids **不在**检测范围（episode 侧责任分界归 episode-planner
+// 家族；可空数组 default [] = 合法留空，与必填 sceneRef 的悬空形态不同类——task prd R3 /
+// research C §1.3）。
+
+/**
+ * 悬空所在的意图轨 field 标签。命名分叉注记：数据 field 键是 `promise_registry`（creativeFieldKeys，
+ * yaml from_state / agentContracts reads 用它），本标签取**写工具家族**名 `promise_ledger`
+ * （promise_ledger_update——对账改写路由目标；mirror agentContracts owns 注释「promise_registry 的
+ * 实际写入 = promise_ledger_update 工具」既有双名惯例）。读通道输入键 promiseLedger ↔ 读工具 query_promise。
+ */
+export type DanglingSceneRefField = 'info_release_map' | 'promise_ledger';
+
+export interface DanglingSceneRef {
+  /** 悬空引用所在的意图轨 field（对账改写按 field 路由：info_release_map_update / promise_ledger_update）。 */
+  field: DanglingSceneRefField;
+  /** 悬空的占位场景 id（sceneRef 值，∉ sceneGraph.nodes[].id）。 */
+  refId: string;
+  /** 待改写条目定位锚：info_release = entry.id；promise beat = beat.id（含 projector 自然键 `${promiseId}::${sceneRef}` 形态）。缺 id / 非字符串 / 空串 id → '未命名条目'（CR-4）。 */
+  ownerHint: string;
+  /** 语义短摘（info_release = notes；promise = note）——占位与真场景的语义对上靠它读。 */
+  note?: string;
+}
+
+export interface DanglingSceneRefsInput {
+  /** info_release_map 现值（`{entries:[…]}` 读形态或完整 map；null/undefined = 该 field 读失败，跳过不判）。 */
+  infoRelease?: unknown;
+  /** promise_registry 现值（`{beats:[…]}` 读形态或完整 registry；null/undefined = 该 field 读失败，跳过不判）。 */
+  promiseLedger?: unknown;
+  /**
+   * scene_graph 现值（`{nodes:[…]}` 读形态或完整 graph）。
+   * **缺失 / nodes 非数组（读失败/损坏）→ 返 []**：无从判定 id 集 ≠ 全部悬空，静默产全量
+   * 假阳性会训练消费者无视提示（mirror 读失败不阻断主路径哲学；空数组 nodes 是合法判定
+   * 基线——fresh 项目还没建场，entries/beats 确实全悬空）。
+   */
+  sceneGraph?: unknown;
+}
+
+/** 宽容取 object 属性里的对象数组（unknown → Array 过滤非 object 元素；形态不对 → 空）。 */
+function objectArrayOf(
+  source: unknown,
+  key: 'nodes' | 'entries' | 'beats',
+): Record<string, unknown>[] {
+  if (source === null || typeof source !== 'object' || Array.isArray(source)) return [];
+  const arr = (source as Record<string, unknown>)[key];
+  if (!Array.isArray(arr)) return [];
+  return arr.filter(
+    (x): x is Record<string, unknown> => x !== null && typeof x === 'object' && !Array.isArray(x),
+  );
+}
+
+/** 非空 string 归一（undefined/null/空白串 → undefined）。 */
+function optionalRefNote(v: unknown): string | undefined {
+  return typeof v === 'string' && v.trim().length > 0 ? v : undefined;
+}
+
+/**
+ * ownerHint 回退（CR-4）：缺 id / id 非字符串 / 空串 id → '未命名条目'
+ * （空锚会让下游渲染「条目「」引用…」假条目文案）。非空 id 原样透传（不 trim）。
+ */
+function ownerHintOf(v: unknown): string {
+  return optionalRefNote(v) ?? '未命名条目';
+}
+
+/**
+ * 找出 info_release_map entries 与 promise beats 里引用了不存在 SceneNode.id 的 sceneRef
+ * （cross-field 悬空引用检测，findDangling* 家族——确定性存在性检查，非语义）。
+ * 可判定性归一（CR-4）：sceneRef 空/纯空白不是引用（无对账意义），跳过不判。
+ * 返回空数组 = 全部引用都解析到现存场景（或 scene_graph 不可读无从判定——见输入契约）。
+ */
+export function findDanglingSceneRefs(input: DanglingSceneRefsInput): DanglingSceneRef[] {
+  const rawNodes =
+    input.sceneGraph !== null && typeof input.sceneGraph === 'object'
+      ? (input.sceneGraph as Record<string, unknown>).nodes
+      : undefined;
+  if (!Array.isArray(rawNodes)) return []; // scene_graph 不可读 → 无从判定，不产议题（防假阳性）
+  const nodeIds = new Set(
+    objectArrayOf(input.sceneGraph, 'nodes')
+      .map((n) => n.id)
+      .filter((id): id is string => typeof id === 'string'),
+  );
+
+  const result: DanglingSceneRef[] = [];
+  for (const entry of objectArrayOf(input.infoRelease, 'entries')) {
+    const sceneRef = optionalRefNote(entry.sceneRef); // 空/空白 sceneRef → undefined = 非引用，跳过
+    if (sceneRef === undefined || nodeIds.has(sceneRef)) continue;
+    const note = optionalRefNote(entry.notes);
+    result.push({
+      field: 'info_release_map',
+      refId: sceneRef,
+      ownerHint: ownerHintOf(entry.id),
+      ...(note !== undefined ? { note } : {}),
+    });
+  }
+  for (const beat of objectArrayOf(input.promiseLedger, 'beats')) {
+    const sceneRef = optionalRefNote(beat.sceneRef); // 空/空白 sceneRef → undefined = 非引用，跳过
+    if (sceneRef === undefined || nodeIds.has(sceneRef)) continue;
+    const note = optionalRefNote(beat.note);
+    result.push({
+      field: 'promise_ledger',
+      refId: sceneRef,
+      ownerHint: ownerHintOf(beat.id),
+      ...(note !== undefined ? { note } : {}),
+    });
   }
   return result;
 }
@@ -541,7 +740,7 @@ export function findIsolatedNodes(graph: SceneGraph): SceneNode[] {
  */
 function applyArtOverrides(
   issues: SceneGraphIssue[],
-  overrides: SceneArtOverride[]
+  overrides: SceneArtOverride[],
 ): SceneGraphIssue[] {
   if (overrides.length === 0) return issues;
   return issues.map((issue) => {
@@ -580,12 +779,11 @@ function computeCanonDownstream(graph: SceneGraph, forkId: string): Set<string> 
   const forkNode = graph.nodes.find((n) => n.id === forkId);
   if (!forkNode) return new Set();
 
-  const mainLine = graph.lines.find((l) => l.is_main_thread)
-    ?? graph.lines.find((l) => forkNode.lineTags.includes(l.id))
-    ?? null;
-  const mainLineIds: Set<string> = mainLine
-    ? new Set([mainLine.id])
-    : new Set(forkNode.lineTags);
+  const mainLine =
+    graph.lines.find((l) => l.is_main_thread) ??
+    graph.lines.find((l) => forkNode.lineTags.includes(l.id)) ??
+    null;
+  const mainLineIds: Set<string> = mainLine ? new Set([mainLine.id]) : new Set(forkNode.lineTags);
 
   const forwardAdj = buildForwardAdjacency(graph);
   const downstream = new Set<string>();
@@ -668,7 +866,7 @@ function checkIfBranches(graph: SceneGraph): SceneGraphIssue[] {
           severity: 'warning',
           message: `IF 分支「${line.name}」的场景「${bn.id}」指向了已被删除的主线场景（${bn.origin_ref}），追溯不上它的分叉来源。`,
           targets: [{ kind: 'node', id: bn.id }],
-          suggestion: '补回被删的主线场景，或把这个分支场景的 origin_ref 清掉让它独立。'
+          suggestion: '补回被删的主线场景，或把这个分支场景的 origin_ref 清掉让它独立。',
         });
       }
     }
@@ -681,7 +879,7 @@ function checkIfBranches(graph: SceneGraph): SceneGraphIssue[] {
         severity: 'warning',
         message: `IF 分支「${line.name}」没有明确的分叉起点，看不出它是从主线的哪个抉择点分出来的。`,
         targets: [{ kind: 'line', id: line.id }],
-        suggestion: '从主线某个抉择场景连一条因果边到这条分支的第一场。'
+        suggestion: '从主线某个抉择场景连一条因果边到这条分支的第一场。',
       });
       continue; // 无 fork-point 无法做可达性 BFS
     }
@@ -693,7 +891,7 @@ function checkIfBranches(graph: SceneGraph): SceneGraphIssue[] {
         severity: 'warning',
         message: `IF 分支「${line.name}」的分叉起点（场景「${forkPoint.id}」）没标成分叉点角色，分叉关系不够清晰。`,
         targets: [{ kind: 'node', id: forkPoint.id }],
-        suggestion: `把场景「${forkPoint.id}」的角色标为 fork-point。`
+        suggestion: `把场景「${forkPoint.id}」的角色标为 fork-point。`,
       });
     }
 
@@ -716,7 +914,7 @@ function checkIfBranches(graph: SceneGraph): SceneGraphIssue[] {
         severity: 'warning',
         message: `IF 分支「${line.name}」有场够不到分叉点，像悬在半空，接不上这条分支的因果。`,
         targets: orphans.map((id) => ({ kind: 'node' as const, id })),
-        suggestion: '补上因果链让它从分叉点连下来，或把它拆成单独的线。'
+        suggestion: '补上因果链让它从分叉点连下来，或把它拆成单独的线。',
       });
     }
     // Q4 松：不强制到达结局（what-if 可开放未结）—— 可选 ending 可达性 warning 推 Epic 4。
@@ -750,7 +948,7 @@ export function validateSceneGraph(graph: SceneGraph): SceneGraphIssue[] {
       severity: 'warning',
       message: `场景「${d.node}」标记了不存在的叙事线（${d.danglingTags.join(', ')}）。`,
       targets: [{ kind: 'node', id: d.node }],
-      suggestion: '检查 lineTags 拼写，或先创建对应的叙事线。'
+      suggestion: '检查 lineTags 拼写，或先创建对应的叙事线。',
     });
   }
 
@@ -762,7 +960,7 @@ export function validateSceneGraph(graph: SceneGraph): SceneGraphIssue[] {
       severity: 'warning',
       message: `场景连线「${d.edge}」指向了不存在的场景（${d.missing.join(', ')}），这条因果链是断的。`,
       targets: [{ kind: 'edge', id: d.edge }],
-      suggestion: '补上缺失的场景节点，或删掉这条悬空边。'
+      suggestion: '补上缺失的场景节点，或删掉这条悬空边。',
     });
   }
 
@@ -781,7 +979,7 @@ export function validateSceneGraph(graph: SceneGraph): SceneGraphIssue[] {
       severity: 'info',
       message: `场景「${n.title ?? n.id}」没有任何连边，孤立地悬在结构之外（草稿期合法）。`,
       targets: [{ kind: 'node', id: n.id }],
-      suggestion: '若它该推动剧情，从相邻场景连一条因果边过来；若只是草稿占位，可忽略。'
+      suggestion: '若它该推动剧情，从相邻场景连一条因果边过来；若只是草稿占位，可忽略。',
     });
   }
 
@@ -819,9 +1017,13 @@ export function validateSceneGraph(graph: SceneGraph): SceneGraphIssue[] {
  */
 export function expandForkBranch(
   graph: SceneGraph,
-  action: Extract<SceneGraphAction, { op: 'fork_branch' }>
+  action: Extract<SceneGraphAction, { op: 'fork_branch' }>,
 ): SceneGraphAction[] {
-  const { fork_from_scene_id: forkId, branch_line_id: branchLineId, branch_line_name: branchLineName } = action;
+  const {
+    fork_from_scene_id: forkId,
+    branch_line_id: branchLineId,
+    branch_line_name: branchLineName,
+  } = action;
 
   // CR-04 碰撞 guard：branch_line_id 已存在且非 if-branch → 跳过 add_line（不静默改写既有线身份）。
   // 仍发 scene/edge 拷贝（branch 节点 lineTags 指 branchLineId，让既有线事实上承载 branch 节点；
@@ -838,8 +1040,8 @@ export function expandForkBranch(
       line: {
         id: branchLineId,
         name: branchLineName ?? branchLineId,
-        topology_role: 'if-branch'
-      }
+        topology_role: 'if-branch',
+      },
     });
   }
 
@@ -867,6 +1069,7 @@ export function expandForkBranch(
         lineTags: [branchLineId],
         storyTime: n.storyTime,
         storyTimeLabel: n.storyTimeLabel,
+        ...(n.timePlanRef ? { timePlanRef: { ...n.timePlanRef } } : {}),
         presentationOrder: n.presentationOrder,
         role: 'normal', // 降级：branch 拷贝不继承 fork-point/core-anchor 角色
         actRef: n.actRef,
@@ -881,8 +1084,8 @@ export function expandForkBranch(
         // deep-copy（CR-002/006）：按值拷贝数组 + 每 span，免 branch 原地改（push/splice）静默 corrupt
         // canon + canonDiff 漏报（对齐 pattern-seeds CR-007 spread-copy 先例）。handler 路径经 Zod 重 parse
         // 已断别名；此 deep-copy 保护 action list 的直消费者（同人-1 IF / Epic 4.5 retrieval）。
-        presentationSpans: n.presentationSpans?.map((s) => ({ ...s }))
-      }
+        presentationSpans: n.presentationSpans?.map((s) => ({ ...s })),
+      },
     });
   }
 
@@ -898,8 +1101,8 @@ export function expandForkBranch(
           id: `${e.id}__${branchLineId}`,
           from: idMap.get(e.from)!,
           to: idMap.get(e.to)!,
-          type: e.type
-        }
+          type: e.type,
+        },
       });
       hasBranchInternalInput.add(e.to);
     }
@@ -911,7 +1114,7 @@ export function expandForkBranch(
   for (const n of downstream) {
     if (hasBranchInternalInput.has(n.id)) continue; // 已有 branch-internal 入边，不需桥接
     const directEdge = graph.edges.find(
-      (e) => FORWARD_EDGE_TYPES.has(e.type) && e.from === forkId && e.to === n.id
+      (e) => FORWARD_EDGE_TYPES.has(e.type) && e.from === forkId && e.to === n.id,
     );
     actions.push({
       op: 'add_edge',
@@ -919,8 +1122,8 @@ export function expandForkBranch(
         id: `fork__${n.id}__${branchLineId}`,
         from: forkId,
         to: idMap.get(n.id)!,
-        type: directEdge?.type ?? 'CAUSAL' // 直边必存在（BFS 不经非 downstream 前驱到达 N → 必 P 直连）；fallback 防御
-      }
+        type: directEdge?.type ?? 'CAUSAL', // 直边必存在（BFS 不经非 downstream 前驱到达 N → 必 P 直连）；fallback 防御
+      },
     });
   }
 
@@ -966,8 +1169,11 @@ export interface CanonDiff {
 
 export function canonDiff(graph: SceneGraph, branchLineId: string): CanonDiff {
   const result: CanonDiff = {
-    added: [], removed: [], changed: [], same: [],
-    edges: { added: [], removed: [], changed: [] }
+    added: [],
+    removed: [],
+    changed: [],
+    same: [],
+    edges: { added: [], removed: [], changed: [] },
   };
 
   const branchNodes = graph.nodes.filter((n) => n.lineTags.includes(branchLineId));
@@ -1018,7 +1224,7 @@ export function canonDiff(graph: SceneGraph, branchLineId: string): CanonDiff {
 
   // 边分类（仅 branch 内部边 vs canon post-fork 边；fork in-edge 一端 canon 一端 branch，排除）
   const branchInternalEdges = graph.edges.filter(
-    (e) => branchNodeIds.has(e.from) && branchNodeIds.has(e.to)
+    (e) => branchNodeIds.has(e.from) && branchNodeIds.has(e.to),
   );
   const matchedCanonEdgeIds = new Set<string>();
   for (const be of branchInternalEdges) {
@@ -1030,8 +1236,11 @@ export function canonDiff(graph: SceneGraph, branchLineId: string): CanonDiff {
       continue;
     }
     const matchingCanon = graph.edges.find(
-      (ce) => ce.from === canonFrom && ce.to === canonTo
-        && canonDownstreamIds.has(canonFrom) && canonDownstreamIds.has(canonTo)
+      (ce) =>
+        ce.from === canonFrom &&
+        ce.to === canonTo &&
+        canonDownstreamIds.has(canonFrom) &&
+        canonDownstreamIds.has(canonTo),
     );
     if (!matchingCanon) {
       result.edges.added.push(be);
@@ -1073,18 +1282,21 @@ export function canonDiff(graph: SceneGraph, branchLineId: string): CanonDiff {
  * 标题/摘要是「分叉后变了什么」的合法 changed 信号；schema .min(1) + `?? ''` 归一致 '' 不入数据。
  */
 function shallowNodeEqual(a: SceneNode, b: SceneNode): boolean {
-  return a.role === b.role
-    && a.storyTime === b.storyTime
-    && a.storyTimeLabel === b.storyTimeLabel
-    && a.presentationOrder.chapter === b.presentationOrder.chapter
-    && a.presentationOrder.pos === b.presentationOrder.pos
-    && a.actRef === b.actRef
-    && a.episodeId === b.episodeId
-    && (a.outcomeType ?? '') === (b.outcomeType ?? '')
-    && (a.pacingRole ?? '') === (b.pacingRole ?? '')
-    && (a.title ?? '') === (b.title ?? '')
-    && (a.summary ?? '') === (b.summary ?? '')
-    && JSON.stringify(a.presentationSpans ?? []) === JSON.stringify(b.presentationSpans ?? []);
+  return (
+    a.role === b.role &&
+    a.storyTime === b.storyTime &&
+    a.storyTimeLabel === b.storyTimeLabel &&
+    JSON.stringify(a.timePlanRef ?? null) === JSON.stringify(b.timePlanRef ?? null) &&
+    a.presentationOrder.chapter === b.presentationOrder.chapter &&
+    a.presentationOrder.pos === b.presentationOrder.pos &&
+    a.actRef === b.actRef &&
+    a.episodeId === b.episodeId &&
+    (a.outcomeType ?? '') === (b.outcomeType ?? '') &&
+    (a.pacingRole ?? '') === (b.pacingRole ?? '') &&
+    (a.title ?? '') === (b.title ?? '') &&
+    (a.summary ?? '') === (b.summary ?? '') &&
+    JSON.stringify(a.presentationSpans ?? []) === JSON.stringify(b.presentationSpans ?? [])
+  );
 }
 
 // ── Story 4.1 scene 精选：按 episode 取本章相关 scene 结构摘要（design §3.1）──
@@ -1117,9 +1329,51 @@ function shallowNodeEqual(a: SceneNode, b: SceneNode): boolean {
  *
  * 范式判据（ADR-3）：纯结构 ref 比较，非语义。不进 closure_*（1.6 决议）。
  */
-export function isSceneInEpisode(node: SceneNode, episodeId: string): boolean {
+export interface EpisodeMatchContext {
+  /** 可选集纲列表，用于兼容仅有 presentationOrder.chapter 的历史/拖拽场景。 */
+  episodes?: ReadonlyArray<{ id: string; index: number }>;
+  /** 已知目标 episodeId 对应的 chapter index，优先于 episodes 线性查找。 */
+  episodeIndex?: number;
+  /** 已知 episodeId → chapter index 映射表。 */
+  episodeIndexById?: ReadonlyMap<string, number> | Readonly<Record<string, number>>;
+}
+
+function resolveEpisodeIndexFromContext(
+  episodeId: string,
+  context?: EpisodeMatchContext,
+): number | undefined {
+  if (!context) return undefined;
+  if (typeof context.episodeIndex === 'number' && Number.isFinite(context.episodeIndex)) {
+    return context.episodeIndex;
+  }
+  if (context.episodeIndexById) {
+    const mapped =
+      context.episodeIndexById instanceof Map
+        ? context.episodeIndexById.get(episodeId)
+        : (context.episodeIndexById as Readonly<Record<string, number>>)[episodeId];
+    if (typeof mapped === 'number' && Number.isFinite(mapped)) return mapped;
+  }
+  if (context.episodes) {
+    const matched = context.episodes.find((ep) => ep.id === episodeId);
+    if (matched && Number.isFinite(matched.index)) return matched.index;
+  }
+  return undefined;
+}
+
+export function isSceneInEpisode(
+  node: SceneNode,
+  episodeId: string,
+  context?: EpisodeMatchContext,
+): boolean {
   if (node.episodeId === episodeId) return true;
-  return Boolean(node.presentationSpans?.some((s) => s.episodeId === episodeId));
+  if (node.presentationSpans?.some((s) => s.episodeId === episodeId)) return true;
+  if (!context || node.episodeId !== undefined || (node.presentationSpans?.length ?? 0) > 0) {
+    return false;
+  }
+  const targetIndex = resolveEpisodeIndexFromContext(episodeId, context);
+  if (targetIndex === undefined) return false;
+  const chapter = node.presentationOrder?.chapter;
+  return typeof chapter === 'number' && Number.isFinite(chapter) && chapter === targetIndex;
 }
 
 /**
@@ -1130,13 +1384,199 @@ export function isSceneInEpisode(node: SceneNode, episodeId: string): boolean {
  * / pacingRole（张弛角色）/ actRef。**不含 `origin_ref`**（IF branch 拷贝指针 = 分叉机制，非写作结构面）；
  * **不含正文**（SceneNode 无 prose 字段——D3 轻量壳）；**不含全量 dump**（edges/lines/art_overrides/version
  * 等写作无关字段）。结构坐标面，非 embed 语义条目（范式判据：纯代码结构查询，不进 closure_*，1.6 决议）。
+ *
+ * 计划门（root 2026-10-23 无资格数据泄漏修复）：`timePlanRef` / `authorTimePlan` 是作者计划载体字段，
+ * **默认不在摘要输出中**——当前每个模型可见消费者都把本摘要 JSON 直注 prompt（chapter-nodes storyPlan /
+ * brief-compiler story_plan / research-verifier / world-extractor / promise-emergence），无条件携带即
+ * 无 host 作者计划闸门地改变模型上下文。两字段仅在 trusted-library 显式 opt-in
+ * （`SceneDigestOptions.includeAuthorTimePlan`，默认 false）时出现；该参数不是模型工具开关、不授予任何
+ * 资格——调用方必须已持 host 作者计划资格（如 `scene_graph_read {authorPlans}` 闸门）才可传 true。
+ * 落盘载体（graph.narrativeTime / node.timePlanRef）与纯读工具 `resolveSceneTimePlan` 不受影响；
+ * 真正的源资格计划→写作注入集成仍属 Task5/7 后续工作（本修复不假装其完成）。
  */
 export type SceneStructureDigest = Pick<
   SceneNode,
-  | 'id' | 'role' | 'lineTags' | 'storyTime' | 'storyTimeLabel'
-  | 'presentationOrder' | 'presentationSpans' | 'episodeId'
-  | 'outcomeType' | 'pacingRole' | 'actRef'
->;
+  | 'id'
+  | 'role'
+  | 'lineTags'
+  | 'storyTime'
+  | 'storyTimeLabel'
+  | 'timePlanRef'
+  | 'presentationOrder'
+  | 'presentationSpans'
+  | 'episodeId'
+  | 'outcomeType'
+  | 'pacingRole'
+  | 'actRef'
+> & { authorTimePlan?: ResolvedSceneTimePlan };
+
+/**
+ * 摘要选择器选项（root 2026-10-23 计划门）。`includeAuthorTimePlan` 是 **trusted-library** 显式
+ * opt-in，默认 false：不是模型可见工具参数、不构成资格授予——仅 host 侧已通过作者计划闸门
+ * （如 `scene_graph_read {authorPlans}`）的代码可传 true。现状无任何模型可见消费者 opt-in。
+ */
+export interface SceneDigestOptions {
+  includeAuthorTimePlan?: boolean;
+  /**
+   * 可选集序号对照上下文（P0-1）：供无法直接携带 `episodeId` 的历史/拖拽纯章序号场景
+   * (`!node.episodeId && !node.presentationSpans?.length`) 回落匹配 `presentationOrder.chapter === episode.index`。
+   */
+  episodeContext?: EpisodeMatchContext;
+}
+
+/**
+ * 摘要投影单源（三个 selector 共用，防三处漂移）。默认 structure-only：不投 `timePlanRef` /
+ * `authorTimePlan`（计划门，见 SceneStructureDigest 文档）。opt-in 时投两者：`authorTimePlan` 由
+ * `resolveSceneTimePlan` 解析（内部 structuredClone，深隔离）；`timePlanRef` 为一层展开拷贝——
+ * 隔离完整性依赖 ref 类型保持 schema-flat `{planId}`（scene-plan.ts sceneTimePlanRefSchema），
+ * 若该类型未来新增嵌套可变字段须改为深拷贝（CR-51 测试同时变更两个投影字段锁住隔离性）。
+ * 纯投影：不改动 graph。
+ */
+export function projectSceneDigest(
+  graph: SceneGraph,
+  n: SceneNode,
+  includePlans: boolean,
+): SceneStructureDigest {
+  const digest: SceneStructureDigest = {
+    id: n.id,
+    role: n.role,
+    lineTags: n.lineTags,
+    storyTime: n.storyTime,
+    storyTimeLabel: n.storyTimeLabel,
+    presentationOrder: n.presentationOrder,
+    presentationSpans: n.presentationSpans,
+    episodeId: n.episodeId,
+    outcomeType: n.outcomeType,
+    pacingRole: n.pacingRole,
+    actRef: n.actRef,
+  };
+  if (!includePlans || !n.timePlanRef) return digest;
+  const authorTimePlan = resolveSceneTimePlan(graph, n.timePlanRef);
+  return {
+    ...digest,
+    timePlanRef: { ...n.timePlanRef },
+    ...(authorTimePlan ? { authorTimePlan } : {}),
+  };
+}
+
+export type WriterSceneSpanRole = 'start' | 'continue' | 'close';
+
+export interface WriterScenePlanDigest extends SceneStructureDigest {
+  title?: string;
+  summary?: string;
+  spanRole?: WriterSceneSpanRole;
+  assetRefs?: string[];
+  location_refs?: string[];
+  spatialTransition?: SpatialTransition;
+  craftBlueprint?: SceneCraftBlueprint;
+  authoredBy?: SceneAuthoredBy;
+}
+
+export interface WriterScenePlanOptions {
+  includeAuthorTimePlan?: boolean;
+  episodeContext?: { episodes: ReadonlyArray<{ id: string; index: number }> };
+  episodeId?: string;
+  episodeIds?: readonly string[];
+  sceneSpanBindings?: ReadonlyArray<{
+    sceneId: string;
+    spanPos?: number;
+    spanRole?: WriterSceneSpanRole;
+  }>;
+}
+
+function resolveWriterSceneSpanRole(
+  n: SceneNode,
+  options?: WriterScenePlanOptions,
+): WriterSceneSpanRole | undefined {
+  const explicitBinding = options?.sceneSpanBindings?.find((b) => b.sceneId === n.id);
+  if (explicitBinding?.spanRole) return explicitBinding.spanRole;
+
+  const spans = n.presentationSpans;
+  if (!spans || spans.length <= 1) return undefined;
+
+  const targetIds = new Set<string>([
+    ...(options?.episodeId ? [options.episodeId] : []),
+    ...(options?.episodeIds ?? []),
+  ]);
+  if (targetIds.size === 0) return undefined;
+
+  const epIndexById = new Map<string, number>();
+  for (const ep of options?.episodeContext?.episodes ?? []) {
+    epIndexById.set(ep.id, ep.index);
+  }
+  const orderedSpans = spans
+    .map((span, originalIndex) => ({
+      episodeId: span.episodeId,
+      order: epIndexById.get(span.episodeId) ?? originalIndex,
+      pos: span.pos,
+    }))
+    .sort((a, b) => (a.order !== b.order ? a.order - b.order : a.pos - b.pos));
+
+  const hitIndices: number[] = [];
+  for (let i = 0; i < orderedSpans.length; i += 1) {
+    if (targetIds.has(orderedSpans[i]!.episodeId)) hitIndices.push(i);
+  }
+  if (hitIndices.length === 0) return undefined;
+  const firstHit = hitIndices[0]!;
+  const lastHit = hitIndices[hitIndices.length - 1]!;
+  if (firstHit === 0 && lastHit === orderedSpans.length - 1) return undefined;
+  if (firstHit === 0) return 'start';
+  if (lastHit === orderedSpans.length - 1) return 'close';
+  return 'continue';
+}
+
+/**
+ * 面向 Write/Brief 消费的场景摘要投影：保留 `projectSceneDigest` 全部结构字段，
+ * 并附带写手真正需要的人类读名/概要及跨章段承载角色（`title`、`summary`、`lineTags`、
+ * `presentationSpans`、`spanRole`）。
+ */
+export function projectWriterScenePlanDigest(
+  graph: SceneGraph,
+  n: SceneNode,
+  options?: WriterScenePlanOptions,
+): WriterScenePlanDigest {
+  const base = projectSceneDigest(graph, n, options?.includeAuthorTimePlan === true);
+  const spanRole = resolveWriterSceneSpanRole(n, options);
+  const authoredBy = n.craftBlueprint?.authoredBy;
+  return {
+    ...base,
+    ...(n.title !== undefined ? { title: n.title } : {}),
+    ...(n.summary !== undefined ? { summary: n.summary } : {}),
+    ...(spanRole !== undefined ? { spanRole } : {}),
+    ...(n.assetRefs !== undefined ? { assetRefs: [...n.assetRefs] } : {}),
+    ...(n.location_refs !== undefined ? { location_refs: [...n.location_refs] } : {}),
+    ...(n.spatialTransition !== undefined ? { spatialTransition: n.spatialTransition } : {}),
+    ...(n.craftBlueprint !== undefined ? { craftBlueprint: n.craftBlueprint } : {}),
+    ...(authoredBy !== undefined ? { authoredBy } : {}),
+  };
+}
+
+/**
+ * M:N 写手场景计划精选：支持一章对应多个细纲（`episodeIds: 1..M`）与显式 `sceneSpanBindings`，
+ * 去重并保留 `graph.nodes` 序输出 `WriterScenePlanDigest[]`。
+ */
+export function selectWriterScenePlanForChapter(
+  graph: SceneGraph | undefined,
+  options: WriterScenePlanOptions,
+): WriterScenePlanDigest[] {
+  if (!graph) return [];
+  const episodeIds = Array.from(
+    new Set([...(options.episodeId ? [options.episodeId] : []), ...(options.episodeIds ?? [])]),
+  ).filter((id) => id.length > 0);
+  const boundSceneIds = new Set(
+    (options.sceneSpanBindings ?? []).map((b) => b.sceneId).filter((id) => id.length > 0),
+  );
+  if (episodeIds.length === 0 && boundSceneIds.size === 0) return [];
+
+  const episodeContext = options.episodeContext;
+  return graph.nodes
+    .filter(
+      (n) =>
+        boundSceneIds.has(n.id) ||
+        episodeIds.some((epId) => isSceneInEpisode(n, epId, episodeContext)),
+    )
+    .map((n) => projectWriterScenePlanDigest(graph, n, options));
+}
 
 /**
  * 选取本章（episodeId）相关的 scene 结构摘要（design §3.1 scene 精选）。
@@ -1145,32 +1585,27 @@ export type SceneStructureDigest = Pick<
  * 无正文/无全量 dump）。供 draft-writer `{{storyPlan}}` 注入（替代 4.0 全量 dump）+ 4.5 retrieval 复用
  * （承接 1.6 deferred：scene 召回消费点 = Writer compiled context）。
  *
+ * 计划门（root 2026-10-23）：默认 structure-only，不投计划载体字段（见 SceneStructureDigest 文档）；
+ * trusted-library opt-in 见 `SceneDigestOptions`。
+ *
  * 范式判据（ADR-3）：纯代码 filter + 字段投影，非语义判断。scene_graph 走结构查询，不进 closure_*。
  *
  * @param graph     SceneGraph（结构查询源；缺 → []）
  * @param episodeId 本章目标 episode id（缺 → []，无匹配——graceful）
+ * @param options   trusted-library opt-in（默认 false；非模型工具开关、非资格授予）
  * @returns         命中场结构摘要数组（按 `graph.nodes` 原序）；无匹配 → []。
  */
 export function selectScenesForEpisode(
   graph: SceneGraph | undefined,
   episodeId: string | undefined,
+  options?: SceneDigestOptions,
 ): SceneStructureDigest[] {
   if (!graph || !episodeId) return [];
+  const includePlans = options?.includeAuthorTimePlan === true;
+  const episodeContext = options?.episodeContext;
   return graph.nodes
-    .filter((n) => isSceneInEpisode(n, episodeId))
-    .map((n) => ({
-      id: n.id,
-      role: n.role,
-      lineTags: n.lineTags,
-      storyTime: n.storyTime,
-      storyTimeLabel: n.storyTimeLabel,
-      presentationOrder: n.presentationOrder,
-      presentationSpans: n.presentationSpans,
-      episodeId: n.episodeId,
-      outcomeType: n.outcomeType,
-      pacingRole: n.pacingRole,
-      actRef: n.actRef,
-    }));
+    .filter((n) => isSceneInEpisode(n, episodeId, episodeContext))
+    .map((n) => projectSceneDigest(graph, n, includePlans));
 }
 
 // ── Story 3.4 涟漪诊断 reverse-ref 原语（C-A7/D2，纯代码，ADR-3）──
@@ -1199,62 +1634,46 @@ export type SceneLineDigest = Pick<
  * 改一张设定卡 → 这些场的结构/世界状态可能受影响（候选集）。范式判据（ADR-3）：纯结构 ref 过滤
  * （assetRefs 含 assetId 否），非语义。assetRefs 填充归 LLM（story-planner/scene_graph_update）；
  * 缺失场（旧项目未填 assetRefs）→ 不在候选集（涟漪诊断 graceful 标 degraded，design §2.3）。
+ * 计划门（root 2026-10-23）：默认 structure-only，不投计划载体字段（见 SceneStructureDigest 文档）。
  *
  * @param graph   SceneGraph（结构查询源；缺 → []）
  * @param assetId asset_card id（与 WorldSubject.sourceCardId 同 id 空间）
+ * @param options trusted-library opt-in（默认 false；非模型工具开关、非资格授予）
  * @returns       命中场结构摘要数组（按 graph.nodes 原序）；无匹配 → []。
  */
 export function scenesByAssetRef(
   graph: SceneGraph | undefined,
   assetId: string | undefined,
+  options?: SceneDigestOptions,
 ): SceneStructureDigest[] {
   if (!graph || !assetId) return [];
+  const includePlans = options?.includeAuthorTimePlan === true;
   return graph.nodes
     .filter((n) => (n.assetRefs ?? []).includes(assetId))
-    .map((n) => ({
-      id: n.id,
-      role: n.role,
-      lineTags: n.lineTags,
-      storyTime: n.storyTime,
-      storyTimeLabel: n.storyTimeLabel,
-      presentationOrder: n.presentationOrder,
-      presentationSpans: n.presentationSpans,
-      episodeId: n.episodeId,
-      outcomeType: n.outcomeType,
-      pacingRole: n.pacingRole,
-      actRef: n.actRef,
-    }));
+    .map((n) => projectSceneDigest(graph, n, includePlans));
 }
 
 /**
  * 反查某条线（Line）上的所有场（经 `scene.lineTags`，既有 ref）。
  *
  * 改一条线（收束契约 / 线叙事单元）→ 这些场可能受影响。纯结构 ref 过滤，非语义。
+ * 计划门（root 2026-10-23）：默认 structure-only，不投计划载体字段（见 SceneStructureDigest 文档）。
  *
  * @param graph  SceneGraph（缺 → []）
  * @param lineId Line.id（缺 → []）
+ * @param options trusted-library opt-in（默认 false；非模型工具开关、非资格授予）
  * @returns      命中场结构摘要数组（按 graph.nodes 原序）；无匹配 → []。
  */
 export function scenesByLine(
   graph: SceneGraph | undefined,
   lineId: string | undefined,
+  options?: SceneDigestOptions,
 ): SceneStructureDigest[] {
   if (!graph || !lineId) return [];
+  const includePlans = options?.includeAuthorTimePlan === true;
   return graph.nodes
     .filter((n) => n.lineTags.includes(lineId))
-    .map((n) => ({
-      id: n.id,
-      role: n.role,
-      lineTags: n.lineTags,
-      storyTime: n.storyTime,
-      storyTimeLabel: n.storyTimeLabel,
-      presentationOrder: n.presentationOrder,
-      presentationSpans: n.presentationSpans,
-      episodeId: n.episodeId,
-      outcomeType: n.outcomeType,
-      pacingRole: n.pacingRole,
-      actRef: n.actRef,
-    }));
+    .map((n) => projectSceneDigest(graph, n, includePlans));
 }
 
 /**
@@ -1282,4 +1701,2368 @@ export function linesByAssetRef(
       convergence_target: l.convergence_target,
       mice_type: l.mice_type,
     }));
+}
+
+// ── Wave 8 V3：五族 22 子型正交剧情线分析（与 MICE / topology_role 100% 正交共存，ADR-3 纯代码）──
+
+const VALID_PLOT_LINE_FAMILIES: ReadonlySet<PlotLineFamily> = new Set<PlotLineFamily>([
+  'continuous',
+  'prerequisite',
+  'delayed',
+  'foreshadowing',
+  'pacing_side',
+]);
+
+function mapLineFunctionPrefixToFamily(raw: string): PlotLineFamily | undefined {
+  const trimmed = raw.trim();
+  if (!trimmed) return undefined;
+  const lower = trimmed.toLowerCase();
+  if (trimmed.startsWith('持续线') || lower.startsWith('continuous')) return 'continuous';
+  if (trimmed.startsWith('前提线') || lower.startsWith('prerequisite')) return 'prerequisite';
+  if (trimmed.startsWith('延时线') || lower.startsWith('delayed')) return 'delayed';
+  if (trimmed.startsWith('伏笔线') || lower.startsWith('foreshadowing')) return 'foreshadowing';
+  if (
+    trimmed.startsWith('支线') ||
+    trimmed.startsWith('节奏支线') ||
+    lower.startsWith('pacing_side') ||
+    lower.startsWith('pacing-side')
+  ) {
+    return 'pacing_side';
+  }
+  return undefined;
+}
+
+const CANONICAL_LINE_FUNCTION_TO_FAMILY: ReadonlyMap<string, PlotLineFamily> = new Map(
+  PLOT_LINE_FUNCTION_VOCAB.flatMap((entry) => {
+    const family = mapLineFunctionPrefixToFamily(entry.value);
+    return family ? [[entry.value, family] as const] : [];
+  }),
+);
+
+export type PlotLineFamilyInferenceInput =
+  | Pick<Partial<SceneLine>, 'line_family' | 'line_function'>
+  | null
+  | undefined;
+
+/**
+ * 纯代码确定性推导剧情线的网文五族归属（Wave 8 V3）：
+ * 1. 若显式声明合法 `line_family`，优先直接采用；
+ * 2. 否则从 `line_function`（覆盖 `PLOT_LINE_FUNCTION_VOCAB` 全部 22 子型及标准前缀自定义值）确定性映射；
+ * 3. 与 `mice_type` / `topology_role` 100% 正交共存，绝不从西方 MICE 或拓扑角色猜测五族；未分类返回 `undefined`。
+ */
+export function inferPlotLineFamily(
+  line: PlotLineFamilyInferenceInput,
+): PlotLineFamily | undefined {
+  if (!line || typeof line !== 'object') return undefined;
+  if (line.line_family && VALID_PLOT_LINE_FAMILIES.has(line.line_family)) {
+    return line.line_family;
+  }
+  if (typeof line.line_function !== 'string') return undefined;
+  const trimmed = line.line_function.trim();
+  if (!trimmed) return undefined;
+  const canonical = CANONICAL_LINE_FUNCTION_TO_FAMILY.get(trimmed);
+  if (canonical) return canonical;
+  return mapLineFunctionPrefixToFamily(trimmed);
+}
+
+export type FiveFamilyLineBucket = PlotLineFamily | 'unclassified';
+
+export type FiveFamilyPlotLineIssueCode =
+  | 'prerequisite_dangling_target'
+  | 'prerequisite_cycle'
+  | 'orphan_prerequisite_line'
+  | 'prerequisite_delivered_too_late'
+  | 'line_cadence_silent';
+
+export interface FiveFamilyPlotLineIssue extends SceneGraphIssue {
+  code: FiveFamilyPlotLineIssueCode;
+  lineId?: string;
+  targetId?: string;
+  chaptersSinceLastTouch?: number;
+  cadenceLimit?: number;
+}
+
+export type PrerequisiteSupplyStatus =
+  | 'not_applicable'
+  | 'supplied'
+  | 'pending'
+  | 'dangling'
+  | 'cycle'
+  | 'orphan'
+  | 'too_late';
+
+export interface FiveFamilyLineReport {
+  lineId: string;
+  name: string;
+  family: FiveFamilyLineBucket;
+  lineFunction?: string;
+  weavingMode?: LineWeavingMode;
+  miceType?: string;
+  topologyRole: LineTopologyRole;
+  sceneCount: number;
+  firstChapter?: number;
+  lastChapter?: number;
+  chaptersSinceLastTouch?: number;
+  cadenceLimit?: number;
+  cadenceExceeded: boolean;
+  freeformExempted: boolean;
+  suppliesPrerequisiteFor: string[];
+  payoffPrerequisiteForUnits: string[];
+  prerequisiteSupplyStatus: PrerequisiteSupplyStatus;
+}
+
+export interface FiveFamilyDistributionStats {
+  totalLines: number;
+  totalScenes: number;
+  lineCountByFamily: Record<FiveFamilyLineBucket, number>;
+  sceneCountByFamily: Record<FiveFamilyLineBucket, number>;
+  sceneRatioByFamily: Record<FiveFamilyLineBucket, number>;
+  consecutivePacingSideOnlyChapters: number;
+  pacingSideOvertakeCandidate: boolean;
+}
+
+export interface FiveFamilyEpisodeLike {
+  id: string;
+  index: number;
+  unit_ref?: string;
+  story_unit_id?: string;
+  unit_phase?: EpisodeOutline['unit_phase'] | string;
+  phase_ref?: string;
+  freeform_override?: boolean;
+  intentional_variance_reason?: string;
+}
+
+export interface FiveFamilyPlotLineAnalysisInput {
+  graph: SceneGraph;
+  /** 可选集纲列表：用于解析场景真实章序号、目标单元章跨度与 freeform_override 豁免。 */
+  episodes?: ReadonlyArray<FiveFamilyEpisodeLike>;
+  /** 可选大纲：用于校验 StoryUnit / Phase 目标引用及单元/分卷级 freeform_override。 */
+  outline?: OutlineV2 | OutlineStoryUnitContainer | null;
+  /** 当前最新章序号（用于检测 continuous/delayed 线沉默章数；缺省时自动取图与集纲中的最大章序号）。 */
+  currentEpisodeIndex?: number;
+  /** 全书结构松紧度：`literary_freeform` 下静音沉默提醒与节奏支线超窗候选。 */
+  structureStrictness?: StructureStrictness;
+  /** 线未显式声明 `cadence_chapters` 时的默认沉默上限（continuous 默认 6 章，delayed 默认 10 章）。 */
+  defaultCadenceChapters?: Partial<Record<'continuous' | 'delayed', number>>;
+  /** 节奏支线连续占满全部场景的滑窗阈值（默认 3 章，纯计数候选，绝非硬门禁）。 */
+  pacingSideOvertakeWindowChapters?: number;
+}
+
+export interface FiveFamilyPlotLineAnalysis {
+  issues: FiveFamilyPlotLineIssue[];
+  lines: FiveFamilyLineReport[];
+  stats: FiveFamilyDistributionStats;
+  currentEpisodeIndex?: number;
+}
+
+const DEFAULT_CONTINUOUS_CADENCE = 6;
+const DEFAULT_DELAYED_CADENCE = 10;
+const DEFAULT_PACING_SIDE_OVERTAKE_WINDOW = 3;
+
+function normalizeStringTargetList(raw: string | readonly string[] | undefined): string[] {
+  if (!raw) return [];
+  const items = typeof raw === 'string' ? [raw] : raw;
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const item of items) {
+    const trimmed = item.trim();
+    if (trimmed && !seen.has(trimmed)) {
+      seen.add(trimmed);
+      out.push(trimmed);
+    }
+  }
+  return out;
+}
+
+interface NodeTiming {
+  minChapter?: number;
+  maxChapter?: number;
+  storyTime: number;
+}
+
+function resolveNodeTiming(
+  node: SceneNode,
+  episodeIndexById: ReadonlyMap<string, number>,
+): NodeTiming {
+  const chapters: number[] = [];
+  if (node.episodeId) {
+    const mapped = episodeIndexById.get(node.episodeId);
+    if (mapped !== undefined) chapters.push(mapped);
+  }
+  if (node.presentationSpans && node.presentationSpans.length > 0) {
+    for (const span of node.presentationSpans) {
+      const mapped = episodeIndexById.get(span.episodeId);
+      if (mapped !== undefined) chapters.push(mapped);
+    }
+  }
+  if (chapters.length === 0 && node.presentationOrder && node.presentationOrder.chapter > 0) {
+    chapters.push(node.presentationOrder.chapter);
+  }
+  if (chapters.length === 0) {
+    return { storyTime: node.storyTime };
+  }
+  return {
+    minChapter: Math.min(...chapters),
+    maxChapter: Math.max(...chapters),
+    storyTime: node.storyTime,
+  };
+}
+
+function createEmptyFamilyBuckets(): Record<FiveFamilyLineBucket, number> {
+  return {
+    continuous: 0,
+    prerequisite: 0,
+    delayed: 0,
+    foreshadowing: 0,
+    pacing_side: 0,
+    unclassified: 0,
+  };
+}
+
+/**
+ * 纯代码五族 22 子型正交图分析（Wave 8 V3，严格遵守 ADR-3：零 LLM、零关键词伪信心分）：
+ * 1. 前提线供能有向图 4 项确定性检验：
+ *    - `prerequisite_dangling_target`（悬空目标）
+ *    - `prerequisite_cycle`（前提死锁环）
+ *    - `orphan_prerequisite_line`（孤立无消费前提线）
+ *    - `prerequisite_delivered_too_late`（时序倒置：前提交付晚于目标线/目标单元/目标节点）
+ * 2. `continuous` / `delayed` 线沉默步频检验（`line_cadence_silent`，完整遵守 `freeform_override` 与 `literary_freeform` 豁免）；
+ * 3. 输出五族线/场分布统计与 `pacingSideOvertakeCandidate` 供 `completeness-candidates` 与 `StructurePage` 消费。
+ */
+export function analyzeFiveFamilyPlotLines(
+  input: FiveFamilyPlotLineAnalysisInput,
+): FiveFamilyPlotLineAnalysis {
+  const { graph, episodes = [], outline, structureStrictness } = input;
+  const lineById = new Map<string, SceneLine>(graph.lines.map((l) => [l.id, l]));
+  const nodeById = new Map<string, SceneNode>(graph.nodes.map((n) => [n.id, n]));
+
+  // 解析 outline 中的 StoryUnit 与 Phase（含 freeform_override 标记）
+  const hasOutline = outline !== undefined && outline !== null;
+  const resolvedUnits = hasOutline ? collectAllStoryUnits(outline) : [];
+  const unitIds = new Set<string>(resolvedUnits.map((u) => u.id));
+  const freeformUnitIds = new Set<string>(
+    resolvedUnits.filter((u) => u.freeform_override === true).map((u) => u.id),
+  );
+  const phaseIds = new Set<string>();
+  const freeformPhaseIds = new Set<string>();
+  if (hasOutline && Array.isArray(outline.phases)) {
+    for (const rawPhase of outline.phases) {
+      if (!rawPhase || typeof rawPhase !== 'object') continue;
+      const phaseRecord = rawPhase as Record<string, unknown>;
+      if (typeof phaseRecord.id === 'string' && phaseRecord.id.trim().length > 0) {
+        const pid = phaseRecord.id.trim();
+        phaseIds.add(pid);
+        if (phaseRecord.freeform_override === true) freeformPhaseIds.add(pid);
+      }
+    }
+  }
+
+  // 解析集纲索引与单元截止章（climax 优先，否则单元末章）
+  const episodeIndexById = new Map<string, number>();
+  const episodeByIndex = new Map<number, FiveFamilyEpisodeLike[]>();
+  const unitAllEpisodeIndices = new Map<string, number[]>();
+  const unitClimaxEpisodeIndices = new Map<string, number[]>();
+
+  for (const ep of episodes) {
+    if (!Number.isFinite(ep.index)) continue;
+    episodeIndexById.set(ep.id, ep.index);
+    const atIndex = episodeByIndex.get(ep.index) ?? [];
+    atIndex.push(ep);
+    episodeByIndex.set(ep.index, atIndex);
+
+    const unitId = resolveEpisodeUnitRef(ep);
+    if (unitId) {
+      const list = unitAllEpisodeIndices.get(unitId) ?? [];
+      list.push(ep.index);
+      unitAllEpisodeIndices.set(unitId, list);
+      if (normalizeUnitPhase(ep.unit_phase) === 'climax') {
+        const climaxList = unitClimaxEpisodeIndices.get(unitId) ?? [];
+        climaxList.push(ep.index);
+        unitClimaxEpisodeIndices.set(unitId, climaxList);
+      }
+    }
+  }
+
+  const isEpisodeFreeform = (ep: FiveFamilyEpisodeLike): boolean => {
+    if (ep.freeform_override === true) return true;
+    const unitId = resolveEpisodeUnitRef(ep);
+    if (unitId && freeformUnitIds.has(unitId)) return true;
+    if (ep.phase_ref && freeformPhaseIds.has(ep.phase_ref)) return true;
+    return false;
+  };
+
+  // 预计算每个节点的时序坐标与每条线的场景列表
+  const nodeTimingById = new Map<string, NodeTiming>();
+  const nodesByLineId = new Map<string, SceneNode[]>();
+  for (const line of graph.lines) nodesByLineId.set(line.id, []);
+
+  let maxObservedChapter: number | undefined;
+  for (const ep of episodes) {
+    if (Number.isFinite(ep.index)) {
+      maxObservedChapter =
+        maxObservedChapter === undefined ? ep.index : Math.max(maxObservedChapter, ep.index);
+    }
+  }
+  for (const node of graph.nodes) {
+    const timing = resolveNodeTiming(node, episodeIndexById);
+    nodeTimingById.set(node.id, timing);
+    if (timing.maxChapter !== undefined) {
+      maxObservedChapter =
+        maxObservedChapter === undefined
+          ? timing.maxChapter
+          : Math.max(maxObservedChapter, timing.maxChapter);
+    }
+    for (const tag of node.lineTags) {
+      const list = nodesByLineId.get(tag);
+      if (list) list.push(node);
+    }
+  }
+
+  const effectiveCurrentEpisodeIndex =
+    typeof input.currentEpisodeIndex === 'number' && Number.isFinite(input.currentEpisodeIndex)
+      ? input.currentEpisodeIndex
+      : maxObservedChapter;
+
+  // 推导每条线的五族归属与供能边
+  const familyByLineId = new Map<string, FiveFamilyLineBucket>();
+  const suppliesByLineId = new Map<string, string[]>();
+  const unitTargetsByLineId = new Map<string, string[]>();
+  const lineStatusById = new Map<string, PrerequisiteSupplyStatus>();
+
+  for (const line of graph.lines) {
+    const family = inferPlotLineFamily(line) ?? 'unclassified';
+    familyByLineId.set(line.id, family);
+    suppliesByLineId.set(line.id, normalizeStringTargetList(line.supplies_prerequisite_for));
+    unitTargetsByLineId.set(line.id, normalizeStringTargetList(line.payoff_prerequisite_for_units));
+    lineStatusById.set(line.id, family === 'prerequisite' ? 'pending' : 'not_applicable');
+  }
+
+  const issues: FiveFamilyPlotLineIssue[] = [];
+
+  // ── 检验 1：prerequisite_cycle（前提线供能有向环，三色迭代 DFS）──
+  const prereqAdj = new Map<string, string[]>();
+  for (const line of graph.lines) prereqAdj.set(line.id, []);
+  for (const line of graph.lines) {
+    const targets = suppliesByLineId.get(line.id) ?? [];
+    for (const targetId of targets) {
+      if (lineById.has(targetId)) {
+        prereqAdj.get(line.id)!.push(targetId);
+      }
+    }
+  }
+  const cycleLineIds = new Set<string>();
+  for (const cycle of detectCyclesInAdjacency(prereqAdj)) {
+    for (const id of cycle) {
+      cycleLineIds.add(id);
+      lineStatusById.set(id, 'cycle');
+    }
+    const labels = cycle.map((id) => lineById.get(id)?.name ?? id).join(' → ');
+    issues.push({
+      code: 'prerequisite_cycle',
+      severity: 'error',
+      lineId: cycle[0],
+      message: `前提线供能形成死锁环（${labels}），互为前置条件会导致剧情无法推进而卡文。`,
+      targets: cycle.map((id) => ({ kind: 'line' as const, id })),
+      suggestion: '打破循环供能链，让其中一条前提线先落地交付筹码，或拆出独立起始前提。',
+    });
+  }
+
+  // ── 检验 2：prerequisite_dangling_target（悬空供能目标）──
+  const danglingLineIds = new Set<string>();
+  for (const line of graph.lines) {
+    const supplies = suppliesByLineId.get(line.id) ?? [];
+    for (const targetId of supplies) {
+      const exists =
+        lineById.has(targetId) ||
+        nodeById.has(targetId) ||
+        unitIds.has(targetId) ||
+        phaseIds.has(targetId) ||
+        unitAllEpisodeIndices.has(targetId);
+      if (!exists) {
+        danglingLineIds.add(line.id);
+        if (!cycleLineIds.has(line.id)) lineStatusById.set(line.id, 'dangling');
+        issues.push({
+          code: 'prerequisite_dangling_target',
+          severity: 'warning',
+          lineId: line.id,
+          targetId,
+          message: `线「${line.name}」声明向前提供能「${targetId}」，但该目标在当前剧情线、场景或故事单元中不存在。`,
+          targets: [{ kind: 'line', id: line.id }],
+          suggestion: '修正 supplies_prerequisite_for 指向现存剧情线/单元 ID，或先补建目标线。',
+        });
+      }
+    }
+
+    if (hasOutline) {
+      const unitTargets = unitTargetsByLineId.get(line.id) ?? [];
+      for (const unitId of unitTargets) {
+        if (!unitIds.has(unitId)) {
+          danglingLineIds.add(line.id);
+          if (!cycleLineIds.has(line.id)) lineStatusById.set(line.id, 'dangling');
+          issues.push({
+            code: 'prerequisite_dangling_target',
+            severity: 'warning',
+            lineId: line.id,
+            targetId: unitId,
+            message: `线「${line.name}」声明服务中观故事单元「${unitId}」，但大纲中未找到该单元。`,
+            targets: [{ kind: 'line', id: line.id }],
+            suggestion: '检查 payoff_prerequisite_for_units 拼写，或在大纲中补建对应 StoryUnit。',
+          });
+        }
+      }
+    }
+  }
+
+  // ── 检验 3：orphan_prerequisite_line（孤立无消费前提线）──
+  for (const line of graph.lines) {
+    if (familyByLineId.get(line.id) !== 'prerequisite') continue;
+    const supplies = suppliesByLineId.get(line.id) ?? [];
+    const unitTargets = unitTargetsByLineId.get(line.id) ?? [];
+    if (supplies.length === 0 && unitTargets.length === 0 && !line.convergence_target) {
+      lineStatusById.set(line.id, 'orphan');
+      if (line.freeform_override !== true) {
+        issues.push({
+          code: 'orphan_prerequisite_line',
+          severity: 'warning',
+          lineId: line.id,
+          message: `前提线「${line.name}」未绑定任何供能目标（主线、故事单元或收束锚点），可能写完副本却不知反哺谁。`,
+          targets: [{ kind: 'line', id: line.id }],
+          suggestion:
+            '为其补充 supplies_prerequisite_for、payoff_prerequisite_for_units 或 convergence_target，或改归节奏支线。',
+        });
+      }
+    }
+  }
+
+  // ── 检验 4：prerequisite_delivered_too_late（时序倒置：前提交付晚于目标线/目标单元/目标节点）──
+  const forwardEdges = graph.edges.filter((e) => FORWARD_EDGE_TYPES.has(e.type));
+  const getDeliveryTiming = (
+    lineNodes: readonly SceneNode[],
+    excludeNodeId?: string,
+  ): { maxChapter?: number; maxStoryTime: number } | undefined => {
+    if (lineNodes.length === 0) return undefined;
+    const filtered =
+      excludeNodeId && lineNodes.length > 1
+        ? lineNodes.filter((n) => n.id !== excludeNodeId)
+        : lineNodes;
+    const candidates = filtered.length > 0 ? filtered : lineNodes;
+    let maxChapter: number | undefined;
+    let maxStoryTime = -Infinity;
+    for (const n of candidates) {
+      const t = nodeTimingById.get(n.id)!;
+      if (t.maxChapter !== undefined) {
+        maxChapter = maxChapter === undefined ? t.maxChapter : Math.max(maxChapter, t.maxChapter);
+      }
+      if (t.storyTime > maxStoryTime) maxStoryTime = t.storyTime;
+    }
+    return { maxChapter, maxStoryTime };
+  };
+
+  const tooLateLineIds = new Set<string>();
+  for (const line of graph.lines) {
+    const lineNodes = nodesByLineId.get(line.id) ?? [];
+    if (lineNodes.length === 0) continue;
+    const lineNodeIdSet = new Set(lineNodes.map((n) => n.id));
+    const supplies = suppliesByLineId.get(line.id) ?? [];
+    const unitTargets = unitTargetsByLineId.get(line.id) ?? [];
+    const checkedUnitTargets = new Set<string>();
+    const checkedTargetKeys = new Set<string>();
+
+    const checkUnitDeadline = (unitId: string): void => {
+      if (checkedUnitTargets.has(unitId)) return;
+      checkedUnitTargets.add(unitId);
+      const climaxIndices = unitClimaxEpisodeIndices.get(unitId);
+      const allIndices = unitAllEpisodeIndices.get(unitId);
+      const deadlineIndices =
+        climaxIndices && climaxIndices.length > 0 ? climaxIndices : allIndices;
+      if (!deadlineIndices || deadlineIndices.length === 0) return;
+      const unitDeadlineChapter = Math.max(...deadlineIndices);
+      const delivery = getDeliveryTiming(lineNodes);
+      if (!delivery || delivery.maxChapter === undefined) return;
+      if (delivery.maxChapter > unitDeadlineChapter) {
+        tooLateLineIds.add(line.id);
+        if (!cycleLineIds.has(line.id) && !danglingLineIds.has(line.id)) {
+          lineStatusById.set(line.id, 'too_late');
+        }
+        issues.push({
+          code: 'prerequisite_delivered_too_late',
+          severity: 'warning',
+          lineId: line.id,
+          targetId: unitId,
+          message: `前提线「${line.name}」最晚交付在第 ${delivery.maxChapter} 章，晚于目标单元「${unitId}」的关键兑现章（第 ${unitDeadlineChapter} 章），存在时序倒置。`,
+          targets: [{ kind: 'line', id: line.id }],
+          suggestion: '将前提线的收获交付场次提前到目标单元高潮之前，或调整目标单元排期。',
+        });
+      }
+    };
+
+    for (const unitId of unitTargets) {
+      checkUnitDeadline(unitId);
+    }
+
+    for (const targetId of supplies) {
+      if (targetId === line.id) continue; // 自环已由 prerequisite_cycle 报
+      if (checkedTargetKeys.has(targetId)) continue;
+      checkedTargetKeys.add(targetId);
+
+      // 目标是另一条 SceneLine
+      const targetLine = lineById.get(targetId);
+      if (targetLine) {
+        const targetNodes = nodesByLineId.get(targetLine.id) ?? [];
+        const targetNodeIds = new Set(targetNodes.map((n) => n.id));
+
+        // 优先定位两线之间真实连边的最早消费节点；其次收敛锚点；最后目标线末节点
+        let anchorNode: SceneNode | undefined;
+        const crossEdges = forwardEdges.filter(
+          (e) => lineNodeIdSet.has(e.from) && targetNodeIds.has(e.to),
+        );
+        if (crossEdges.length > 0) {
+          const consumerNodes = crossEdges
+            .map((e) => nodeById.get(e.to))
+            .filter((n): n is SceneNode => n !== undefined);
+          consumerNodes.sort((a, b) => {
+            const ta = nodeTimingById.get(a.id)!;
+            const tb = nodeTimingById.get(b.id)!;
+            if (
+              ta.minChapter !== undefined &&
+              tb.minChapter !== undefined &&
+              ta.minChapter !== tb.minChapter
+            ) {
+              return ta.minChapter - tb.minChapter;
+            }
+            return ta.storyTime - tb.storyTime;
+          });
+          anchorNode = consumerNodes[0];
+        } else if (line.convergence_target && nodeById.has(line.convergence_target)) {
+          const conv = nodeById.get(line.convergence_target)!;
+          if (conv.lineTags.includes(targetLine.id)) anchorNode = conv;
+        }
+        if (
+          !anchorNode &&
+          targetLine.convergence_target &&
+          nodeById.has(targetLine.convergence_target)
+        ) {
+          anchorNode = nodeById.get(targetLine.convergence_target);
+        }
+        if (!anchorNode && targetNodes.length > 0) {
+          const sortedTarget = [...targetNodes].sort((a, b) => {
+            const ta = nodeTimingById.get(a.id)!;
+            const tb = nodeTimingById.get(b.id)!;
+            if (
+              ta.maxChapter !== undefined &&
+              tb.maxChapter !== undefined &&
+              ta.maxChapter !== tb.maxChapter
+            ) {
+              return tb.maxChapter - ta.maxChapter;
+            }
+            return tb.storyTime - ta.storyTime;
+          });
+          anchorNode = sortedTarget[0];
+        }
+
+        if (anchorNode) {
+          const delivery = getDeliveryTiming(lineNodes, anchorNode.id);
+          const targetTiming = nodeTimingById.get(anchorNode.id)!;
+          if (delivery) {
+            const isLateByChapter =
+              delivery.maxChapter !== undefined && targetTiming.maxChapter !== undefined
+                ? delivery.maxChapter > targetTiming.maxChapter
+                : false;
+            const isLateByStoryTime =
+              delivery.maxChapter === undefined || targetTiming.maxChapter === undefined
+                ? delivery.maxStoryTime > targetTiming.storyTime
+                : false;
+            if (isLateByChapter || isLateByStoryTime) {
+              tooLateLineIds.add(line.id);
+              if (!cycleLineIds.has(line.id) && !danglingLineIds.has(line.id)) {
+                lineStatusById.set(line.id, 'too_late');
+              }
+              const detail = isLateByChapter
+                ? `最晚交付在第 ${delivery.maxChapter} 章，晚于目标线「${targetLine.name}」依赖节点所在第 ${targetTiming.maxChapter} 章`
+                : `最晚交付故事时序(${delivery.maxStoryTime})晚于目标线「${targetLine.name}」依赖节点(${targetTiming.storyTime})`;
+              issues.push({
+                code: 'prerequisite_delivered_too_late',
+                severity: 'warning',
+                lineId: line.id,
+                targetId: targetLine.id,
+                message: `前提线「${line.name}」${detail}，存在时序倒置。`,
+                targets: [
+                  { kind: 'line', id: line.id },
+                  { kind: 'line', id: targetLine.id },
+                ],
+                suggestion: '将前提线的关键交付场次前移至目标线消费节点之前，或后移目标线节点。',
+              });
+            }
+          }
+        }
+        continue;
+      }
+
+      // 目标是具体 SceneNode
+      const targetNode = nodeById.get(targetId);
+      if (targetNode) {
+        const delivery = getDeliveryTiming(lineNodes, targetNode.id);
+        const targetTiming = nodeTimingById.get(targetNode.id)!;
+        if (delivery) {
+          const isLateByChapter =
+            delivery.maxChapter !== undefined && targetTiming.maxChapter !== undefined
+              ? delivery.maxChapter > targetTiming.maxChapter
+              : false;
+          const isLateByStoryTime =
+            delivery.maxChapter === undefined || targetTiming.maxChapter === undefined
+              ? delivery.maxStoryTime > targetTiming.storyTime
+              : false;
+          if (isLateByChapter || isLateByStoryTime) {
+            tooLateLineIds.add(line.id);
+            if (!cycleLineIds.has(line.id) && !danglingLineIds.has(line.id)) {
+              lineStatusById.set(line.id, 'too_late');
+            }
+            issues.push({
+              code: 'prerequisite_delivered_too_late',
+              severity: 'warning',
+              lineId: line.id,
+              targetId: targetNode.id,
+              message: `前提线「${line.name}」的交付时序晚于目标场景「${targetNode.title ?? targetNode.id}」，存在时序倒置。`,
+              targets: [
+                { kind: 'line', id: line.id },
+                { kind: 'node', id: targetNode.id },
+              ],
+              suggestion: '将前提线交付场景排在目标场景之前。',
+            });
+          }
+        }
+        continue;
+      }
+
+      // 目标是 StoryUnit
+      if (unitIds.has(targetId) || unitAllEpisodeIndices.has(targetId)) {
+        checkUnitDeadline(targetId);
+      }
+    }
+
+    // 健康前提线状态归一：有有效目标、有落地场景且无环/无悬空/无倒置 → supplied
+    if (
+      familyByLineId.get(line.id) === 'prerequisite' &&
+      lineStatusById.get(line.id) === 'pending' &&
+      (supplies.length > 0 || unitTargets.length > 0 || Boolean(line.convergence_target)) &&
+      !cycleLineIds.has(line.id) &&
+      !danglingLineIds.has(line.id) &&
+      !tooLateLineIds.has(line.id)
+    ) {
+      lineStatusById.set(line.id, 'supplied');
+    }
+  }
+
+  // ── 检验 5：持续线 / 延时线沉默步频检测（遵守 freeform_override & literary_freeform 豁免）──
+  const lineReports: FiveFamilyLineReport[] = [];
+  const lineCountByFamily = createEmptyFamilyBuckets();
+  const sceneCountByFamily = createEmptyFamilyBuckets();
+
+  const continuousDefaultCadence =
+    input.defaultCadenceChapters?.continuous ?? DEFAULT_CONTINUOUS_CADENCE;
+  const delayedDefaultCadence = input.defaultCadenceChapters?.delayed ?? DEFAULT_DELAYED_CADENCE;
+
+  for (const line of graph.lines) {
+    const family = familyByLineId.get(line.id) ?? 'unclassified';
+    lineCountByFamily[family] += 1;
+    const lineNodes = nodesByLineId.get(line.id) ?? [];
+    sceneCountByFamily[family] += lineNodes.length;
+
+    const chapters = lineNodes
+      .map((n) => nodeTimingById.get(n.id))
+      .filter((t): t is NodeTiming => t !== undefined);
+    const minChapters = chapters
+      .map((t) => t.minChapter)
+      .filter((v): v is number => v !== undefined);
+    const maxChapters = chapters
+      .map((t) => t.maxChapter)
+      .filter((v): v is number => v !== undefined);
+    const firstChapter = minChapters.length > 0 ? Math.min(...minChapters) : undefined;
+    const lastChapter = maxChapters.length > 0 ? Math.max(...maxChapters) : undefined;
+
+    const chaptersSinceLastTouch =
+      lastChapter !== undefined && effectiveCurrentEpisodeIndex !== undefined
+        ? Math.max(0, effectiveCurrentEpisodeIndex - lastChapter)
+        : undefined;
+
+    const isCadenceTracked =
+      (family === 'continuous' || family === 'delayed') &&
+      line.topology_role !== 'offline' &&
+      line.topology_role !== 'if-branch';
+
+    const cadenceLimit = isCadenceTracked
+      ? (line.cadence_chapters ??
+        (family === 'continuous' ? continuousDefaultCadence : delayedDefaultCadence))
+      : line.cadence_chapters;
+
+    const cadenceExceeded =
+      isCadenceTracked &&
+      chaptersSinceLastTouch !== undefined &&
+      cadenceLimit !== undefined &&
+      chaptersSinceLastTouch > cadenceLimit;
+
+    let freeformExempted = line.freeform_override === true;
+    if (cadenceExceeded) {
+      if (structureStrictness === 'literary_freeform') {
+        freeformExempted = true;
+      } else if (
+        !freeformExempted &&
+        episodes.length > 0 &&
+        lastChapter !== undefined &&
+        effectiveCurrentEpisodeIndex !== undefined
+      ) {
+        const silentWindowEpisodes = episodes.filter(
+          (ep) =>
+            Number.isFinite(ep.index) &&
+            ep.index > lastChapter &&
+            ep.index <= effectiveCurrentEpisodeIndex,
+        );
+        if (silentWindowEpisodes.length > 0 && silentWindowEpisodes.every(isEpisodeFreeform)) {
+          freeformExempted = true;
+        }
+      }
+
+      if (!freeformExempted) {
+        const familyLabel = family === 'continuous' ? '持续线' : '延时线';
+        issues.push({
+          code: 'line_cadence_silent',
+          severity: 'warning',
+          lineId: line.id,
+          chaptersSinceLastTouch,
+          cadenceLimit,
+          message: `${familyLabel}「${line.name}」已连续 ${chaptersSinceLastTouch} 章未推进（超过步频上限 ${cadenceLimit} 章），可能导致核心拉力断档。`,
+          targets: [{ kind: 'line', id: line.id }],
+          suggestion: '在近期章节安排一次轻量回响/推进，或如为刻意留白可勾选刻意破格豁免。',
+        });
+      }
+    }
+
+    lineReports.push({
+      lineId: line.id,
+      name: line.name,
+      family,
+      ...(line.line_function !== undefined ? { lineFunction: line.line_function } : {}),
+      ...(line.weaving_mode !== undefined ? { weavingMode: line.weaving_mode } : {}),
+      ...(line.mice_type !== undefined ? { miceType: line.mice_type } : {}),
+      topologyRole: line.topology_role,
+      sceneCount: lineNodes.length,
+      ...(firstChapter !== undefined ? { firstChapter } : {}),
+      ...(lastChapter !== undefined ? { lastChapter } : {}),
+      ...(chaptersSinceLastTouch !== undefined ? { chaptersSinceLastTouch } : {}),
+      ...(cadenceLimit !== undefined ? { cadenceLimit } : {}),
+      cadenceExceeded,
+      freeformExempted,
+      suppliesPrerequisiteFor: suppliesByLineId.get(line.id) ?? [],
+      payoffPrerequisiteForUnits: unitTargetsByLineId.get(line.id) ?? [],
+      prerequisiteSupplyStatus: lineStatusById.get(line.id) ?? 'not_applicable',
+    });
+  }
+
+  // ── 统计分布与节奏支线连续占窗检测（ADR-3 纯计数）──
+  const totalFamilySceneTouches = Object.values(sceneCountByFamily).reduce((acc, n) => acc + n, 0);
+  const sceneRatioByFamily = createEmptyFamilyBuckets();
+  if (totalFamilySceneTouches > 0) {
+    for (const key of Object.keys(sceneCountByFamily) as FiveFamilyLineBucket[]) {
+      sceneRatioByFamily[key] = Number(
+        (sceneCountByFamily[key] / totalFamilySceneTouches).toFixed(4),
+      );
+    }
+  }
+
+  const chapterFamilies = new Map<number, Set<FiveFamilyLineBucket>>();
+  for (const node of graph.nodes) {
+    const timing = nodeTimingById.get(node.id);
+    if (!timing || timing.maxChapter === undefined) continue;
+    const chapSet = chapterFamilies.get(timing.maxChapter) ?? new Set<FiveFamilyLineBucket>();
+    if (node.lineTags.length === 0) {
+      chapSet.add('unclassified');
+    } else {
+      for (const tag of node.lineTags) {
+        chapSet.add(familyByLineId.get(tag) ?? 'unclassified');
+      }
+    }
+    chapterFamilies.set(timing.maxChapter, chapSet);
+  }
+
+  const sortedChapters = [...chapterFamilies.keys()].sort((a, b) => a - b);
+  let consecutivePacingSideOnlyChapters = 0;
+  for (let i = sortedChapters.length - 1; i >= 0; i -= 1) {
+    const chap = sortedChapters[i]!;
+    const epsAtChap = episodeByIndex.get(chap) ?? [];
+    if (epsAtChap.length > 0 && epsAtChap.every(isEpisodeFreeform)) {
+      break;
+    }
+    const families = chapterFamilies.get(chap)!;
+    if (families.size === 1 && families.has('pacing_side')) {
+      consecutivePacingSideOnlyChapters += 1;
+    } else {
+      break;
+    }
+  }
+
+  const overtakeWindow =
+    input.pacingSideOvertakeWindowChapters ?? DEFAULT_PACING_SIDE_OVERTAKE_WINDOW;
+  const pacingSideOvertakeCandidate =
+    structureStrictness !== 'literary_freeform' &&
+    consecutivePacingSideOnlyChapters >= overtakeWindow;
+
+  const finalIssues = applyArtOverrides(
+    issues,
+    graph.art_overrides ?? [],
+  ) as FiveFamilyPlotLineIssue[];
+
+  return {
+    issues: finalIssues,
+    lines: lineReports,
+    stats: {
+      totalLines: graph.lines.length,
+      totalScenes: graph.nodes.length,
+      lineCountByFamily,
+      sceneCountByFamily,
+      sceneRatioByFamily,
+      consecutivePacingSideOnlyChapters,
+      pacingSideOvertakeCandidate,
+    },
+    ...(effectiveCurrentEpisodeIndex !== undefined
+      ? { currentEpisodeIndex: effectiveCurrentEpisodeIndex }
+      : {}),
+  };
+}
+
+// ── P0-08：删集 / 删场 / 删设定卡引用扫描与级联清理纯函数（Shell & UI 单源复用）──
+
+export type DeleteImpactBucketKey =
+  | 'scene_graph'
+  | 'narrative_time_plans'
+  | 'promise_registry'
+  | 'emotion_curve'
+  | 'growth_curve'
+  | 'relationship_graph'
+  | 'chapters'
+  | 'episode_outlines'
+  | 'info_release_map'
+  | 'pacing_curve'
+  | 'arc_registry'
+  | 'asset_cards';
+
+export interface DeleteImpactDetail {
+  bucket: DeleteImpactBucketKey;
+  id: string;
+  label?: string;
+  reason: string;
+}
+
+export interface DeleteImpactScanCounts {
+  scene_graph: number;
+  narrativeTimePlans: number;
+  promiseArrangements: number;
+  promiseBeats: number;
+  emotionCurvePoints: number;
+  growthCurve: number;
+  relationshipGraph: number;
+  chapters: number;
+  episodeOutlines: number;
+  infoReleaseEntries: number;
+  pacingCurvePoints: number;
+  arcBeats: number;
+  assetCards: number;
+}
+
+export interface DeleteImpactScanSummary {
+  targetKind: 'episode' | 'scene' | 'card';
+  targetId: string;
+  totalCount: number;
+  counts: DeleteImpactScanCounts;
+  details: DeleteImpactDetail[];
+}
+
+export interface DeleteImpactProjectSnapshot {
+  episode_outlines?: ReadonlyArray<Record<string, unknown>>;
+  scene_graph?: SceneGraph | Record<string, unknown> | null;
+  promise_registry?: Record<string, unknown> | null;
+  info_release_map?: Record<string, unknown> | null;
+  emotion_curve?: Record<string, unknown> | null;
+  pacing_curve?: Record<string, unknown> | null;
+  growth_curve?: unknown;
+  relationship_graph?: Record<string, unknown> | null;
+  asset_cards?: ReadonlyArray<Record<string, unknown>>;
+  arc_registry?: Record<string, unknown> | null;
+  chapters?: ReadonlyArray<Record<string, unknown>>;
+  novel?: { chapters?: ReadonlyArray<Record<string, unknown>>; [k: string]: unknown } | null;
+}
+
+export interface CascadeDeleteCleanupResult {
+  impact: DeleteImpactScanSummary;
+  changedFields: Partial<DeleteImpactProjectSnapshot>;
+  removedIds: {
+    sceneIds: string[];
+    edgeIds: string[];
+    planIds: string[];
+    arrangementIds: string[];
+    beatIds: string[];
+    emotionPointRefs: string[];
+    relationshipNodeIds: string[];
+    relationshipEdgeIds: string[];
+    growthCurveCharacterIds: string[];
+  };
+}
+
+function emptyDeleteImpactCounts(): DeleteImpactScanCounts {
+  return {
+    scene_graph: 0,
+    narrativeTimePlans: 0,
+    promiseArrangements: 0,
+    promiseBeats: 0,
+    emotionCurvePoints: 0,
+    growthCurve: 0,
+    relationshipGraph: 0,
+    chapters: 0,
+    episodeOutlines: 0,
+    infoReleaseEntries: 0,
+    pacingCurvePoints: 0,
+    arcBeats: 0,
+    assetCards: 0,
+  };
+}
+
+function asPlainObj(v: unknown): Record<string, unknown> | null {
+  return v !== null && typeof v === 'object' && !Array.isArray(v)
+    ? (v as Record<string, unknown>)
+    : null;
+}
+
+function asObjArray(v: unknown): Record<string, unknown>[] {
+  if (!Array.isArray(v)) return [];
+  return v.filter((item): item is Record<string, unknown> => asPlainObj(item) !== null);
+}
+
+function readStr(v: unknown): string | undefined {
+  return typeof v === 'string' && v.trim().length > 0 ? v.trim() : undefined;
+}
+
+function readChaptersList(project: DeleteImpactProjectSnapshot): Record<string, unknown>[] {
+  if (Array.isArray(project.chapters)) return asObjArray(project.chapters);
+  if (project.novel && Array.isArray(project.novel.chapters))
+    return asObjArray(project.novel.chapters);
+  return [];
+}
+
+function readSceneGraphNodes(project: DeleteImpactProjectSnapshot): Record<string, unknown>[] {
+  const sg = asPlainObj(project.scene_graph);
+  return sg ? asObjArray(sg.nodes) : [];
+}
+
+function readSceneGraphEdges(project: DeleteImpactProjectSnapshot): Record<string, unknown>[] {
+  const sg = asPlainObj(project.scene_graph);
+  return sg ? asObjArray(sg.edges) : [];
+}
+
+function readSceneGraphLines(project: DeleteImpactProjectSnapshot): Record<string, unknown>[] {
+  const sg = asPlainObj(project.scene_graph);
+  return sg ? asObjArray(sg.lines) : [];
+}
+
+function readNarrativeTimePlans(project: DeleteImpactProjectSnapshot): Record<string, unknown>[] {
+  const sg = asPlainObj(project.scene_graph);
+  const nt = sg ? asPlainObj(sg.narrativeTime) : null;
+  return nt ? asObjArray(nt.plans) : [];
+}
+
+function nodeMatchesEpisode(node: Record<string, unknown>, episodeId: string): boolean {
+  if (node.episodeId === episodeId) return true;
+  const spans = asObjArray(node.presentationSpans);
+  return spans.some((s) => s.episodeId === episodeId);
+}
+
+function nodeWouldBeRemovedByEpisode(node: Record<string, unknown>, episodeId: string): boolean {
+  const spans = asObjArray(node.presentationSpans);
+  if (spans.length > 0) {
+    const remaining = spans.filter((s) => s.episodeId !== episodeId);
+    return remaining.length === 0;
+  }
+  return node.episodeId === episodeId;
+}
+
+function collectOrphanedPlanIds(
+  nodes: readonly Record<string, unknown>[],
+  plans: readonly Record<string, unknown>[],
+  removedNodeIds: ReadonlySet<string>,
+): Set<string> {
+  const candidatePlanIds = new Set<string>();
+  const survivingPlanIds = new Set<string>();
+
+  for (const node of nodes) {
+    const nodeId = readStr(node.id);
+    const planRef = asPlainObj(node.timePlanRef);
+    const planId = planRef ? readStr(planRef.planId) : undefined;
+    if (!planId) continue;
+    if (nodeId && removedNodeIds.has(nodeId)) {
+      candidatePlanIds.add(planId);
+    } else {
+      survivingPlanIds.add(planId);
+    }
+  }
+
+  // Only consider plans that are no longer referenced by any surviving scene
+  const toRemove = new Set<string>();
+  for (const pid of candidatePlanIds) {
+    if (!survivingPlanIds.has(pid)) toRemove.add(pid);
+  }
+  if (toRemove.size === 0) return toRemove;
+
+  // Protect any plan referenced by a surviving plan's provenance.derivedFromPlanId (fixed-point)
+  let changed = true;
+  while (changed) {
+    changed = false;
+    for (const plan of plans) {
+      const pid = readStr(plan.planId);
+      if (!pid || toRemove.has(pid)) continue;
+      const prov = asPlainObj(plan.provenance);
+      const derivedFrom = prov ? readStr(prov.derivedFromPlanId) : undefined;
+      if (derivedFrom && toRemove.has(derivedFrom)) {
+        toRemove.delete(derivedFrom);
+        changed = true;
+      }
+    }
+  }
+  return toRemove;
+}
+
+function collectGrowthCurveItems(
+  raw: unknown,
+): Array<{ key: string; curve: Record<string, unknown> }> {
+  if (!raw) return [];
+  if (Array.isArray(raw)) {
+    return raw
+      .map((item, idx) => ({ key: String(idx), curve: asPlainObj(item) }))
+      .filter(
+        (entry): entry is { key: string; curve: Record<string, unknown> } => entry.curve !== null,
+      );
+  }
+  const obj = asPlainObj(raw);
+  if (!obj) return [];
+  if (typeof obj.character_id === 'string') {
+    return [{ key: obj.character_id, curve: obj }];
+  }
+  return Object.entries(obj)
+    .map(([k, v]) => ({ key: k, curve: asPlainObj(v) }))
+    .filter(
+      (entry): entry is { key: string; curve: Record<string, unknown> } => entry.curve !== null,
+    );
+}
+
+/**
+ * 扫描删除指定集（episodeId）将波及的全部跨模块引用（纯函数，零副作用）。
+ */
+export function scanDeleteImpactForEpisode(
+  project: DeleteImpactProjectSnapshot,
+  episodeId: string,
+): DeleteImpactScanSummary {
+  const counts = emptyDeleteImpactCounts();
+  const details: DeleteImpactDetail[] = [];
+
+  const nodes = readSceneGraphNodes(project);
+  const edges = readSceneGraphEdges(project);
+  const lines = readSceneGraphLines(project);
+  const plans = readNarrativeTimePlans(project);
+
+  const affectedSceneIds = new Set<string>();
+  const removedSceneIds = new Set<string>();
+  for (const node of nodes) {
+    const id = readStr(node.id);
+    if (!id || !nodeMatchesEpisode(node, episodeId)) continue;
+    affectedSceneIds.add(id);
+    if (nodeWouldBeRemovedByEpisode(node, episodeId)) {
+      removedSceneIds.add(id);
+    }
+    counts.scene_graph += 1;
+    details.push({
+      bucket: 'scene_graph',
+      id,
+      label: readStr(node.title) ?? id,
+      reason: removedSceneIds.has(id) ? '绑定至本集的场景节点将被移除' : '跨集场景将解除本集挂载',
+    });
+  }
+
+  for (const edge of edges) {
+    const eid = readStr(edge.id) ?? `${String(edge.from)}->${String(edge.to)}`;
+    const from = readStr(edge.from);
+    const to = readStr(edge.to);
+    if ((from && removedSceneIds.has(from)) || (to && removedSceneIds.has(to))) {
+      counts.scene_graph += 1;
+      details.push({
+        bucket: 'scene_graph',
+        id: eid,
+        reason: '连接至被删场景的因果/关系边将被移除',
+      });
+    }
+  }
+
+  for (const line of lines) {
+    const target = readStr(line.convergence_target);
+    if (target && removedSceneIds.has(target)) {
+      const lid = readStr(line.id) ?? target;
+      counts.scene_graph += 1;
+      details.push({
+        bucket: 'scene_graph',
+        id: lid,
+        label: readStr(line.name) ?? lid,
+        reason: '剧情线收束锚点指向本集被删场景',
+      });
+    }
+  }
+
+  const orphanPlans = collectOrphanedPlanIds(nodes, plans, removedSceneIds);
+  for (const plan of plans) {
+    const pid = readStr(plan.planId);
+    if (!pid) continue;
+    const prov = asPlainObj(plan.provenance);
+    const sourceRefs = prov ? asObjArray(prov.sourceRefs) : [];
+    const hitsEpisodeSource = sourceRefs.some((ref) => ref.sourceId === episodeId);
+    if (orphanPlans.has(pid) || hitsEpisodeSource) {
+      counts.narrativeTimePlans += 1;
+      details.push({
+        bucket: 'narrative_time_plans',
+        id: pid,
+        reason: orphanPlans.has(pid)
+          ? '随本集场景失效的叙事时间计划将被清理'
+          : '引用本集来源的叙事时间计划',
+      });
+    }
+  }
+
+  const pr = asPlainObj(project.promise_registry);
+  if (pr) {
+    for (const arr of asObjArray(pr.arrangements)) {
+      const sceneRef = readStr(arr.sceneRef);
+      if (arr.episodeId === episodeId || (sceneRef && removedSceneIds.has(sceneRef))) {
+        counts.promiseArrangements += 1;
+        details.push({
+          bucket: 'promise_registry',
+          id: readStr(arr.id) ?? episodeId,
+          label: readStr(arr.promiseId),
+          reason: '伏笔工作台安排指向本集或本集场景',
+        });
+      }
+    }
+    for (const beat of asObjArray(pr.beats)) {
+      const sceneRef = readStr(beat.sceneRef);
+      if (beat.episodeId === episodeId || (sceneRef && removedSceneIds.has(sceneRef))) {
+        counts.promiseBeats += 1;
+        details.push({
+          bucket: 'promise_registry',
+          id: readStr(beat.id) ?? episodeId,
+          label: readStr(beat.promiseId),
+          reason: '伏笔节拍指向本集或本集场景',
+        });
+      }
+    }
+    for (const occ of asObjArray(pr.occurrences)) {
+      const sceneRef = readStr(occ.sceneRef);
+      if (occ.episodeId === episodeId || (sceneRef && removedSceneIds.has(sceneRef))) {
+        counts.promiseBeats += 1;
+        details.push({
+          bucket: 'promise_registry',
+          id: readStr(occ.id) ?? episodeId,
+          label: readStr(occ.promiseId),
+          reason: '伏笔兑现记录指向本集或本集场景',
+        });
+      }
+    }
+    for (const p of asObjArray(pr.promises)) {
+      if (p.deadlineEpisodeId === episodeId) {
+        counts.promiseArrangements += 1;
+        details.push({
+          bucket: 'promise_registry',
+          id: readStr(p.id) ?? episodeId,
+          label: readStr(p.title),
+          reason: '伏笔截止集锚点指向本集',
+        });
+      }
+    }
+  }
+
+  const ir = asPlainObj(project.info_release_map);
+  if (ir) {
+    for (const entry of asObjArray(ir.entries)) {
+      const sceneRef = readStr(entry.sceneRef);
+      if (entry.episodeId === episodeId || (sceneRef && removedSceneIds.has(sceneRef))) {
+        counts.infoReleaseEntries += 1;
+        details.push({
+          bucket: 'info_release_map',
+          id: readStr(entry.id) ?? episodeId,
+          reason: '信息释放条目指向本集或本集场景',
+        });
+      }
+    }
+  }
+
+  const ec = asPlainObj(project.emotion_curve);
+  if (ec) {
+    for (const pt of asObjArray(ec.points)) {
+      const refId = readStr(pt.refId);
+      if (refId && (refId === episodeId || removedSceneIds.has(refId))) {
+        counts.emotionCurvePoints += 1;
+        details.push({
+          bucket: 'emotion_curve',
+          id: refId,
+          reason: '情绪曲线节点锚定本集或本集场景',
+        });
+      }
+    }
+  }
+
+  const pc = asPlainObj(project.pacing_curve);
+  if (pc) {
+    for (const pt of asObjArray(pc.points)) {
+      const refId = readStr(pt.refId);
+      if (refId && (refId === episodeId || removedSceneIds.has(refId))) {
+        counts.pacingCurvePoints += 1;
+        details.push({
+          bucket: 'pacing_curve',
+          id: refId,
+          reason: '节奏曲线节点锚定本集或本集场景',
+        });
+      }
+    }
+  }
+
+  for (const { curve } of collectGrowthCurveItems(project.growth_curve)) {
+    const linked = Array.isArray(curve.linked_episode_ids) ? curve.linked_episode_ids : [];
+    const tps = asObjArray(curve.turning_points);
+    const hasLinked = linked.includes(episodeId);
+    const hasTp = tps.some((tp) => tp.episodeId === episodeId || tp.episode_id === episodeId);
+    if (hasLinked || hasTp) {
+      counts.growthCurve += 1;
+      details.push({
+        bucket: 'growth_curve',
+        id: readStr(curve.character_id) ?? episodeId,
+        reason: '人物成长曲线关联本集',
+      });
+    }
+  }
+
+  const rg = asPlainObj(project.relationship_graph);
+  if (rg) {
+    for (const edge of asObjArray(rg.edges)) {
+      const refs = Array.isArray(edge.sourceRefs) ? edge.sourceRefs : [];
+      if (refs.includes(episodeId)) {
+        counts.relationshipGraph += 1;
+        details.push({
+          bucket: 'relationship_graph',
+          id: readStr(edge.id) ?? episodeId,
+          label: readStr(edge.label),
+          reason: '人物关系边来源引用本集',
+        });
+      }
+    }
+  }
+
+  for (const ch of readChaptersList(project)) {
+    const epRefs = Array.isArray(ch.episodeRefs) ? ch.episodeRefs : [];
+    const spans = asObjArray(ch.sceneSpanBindings);
+    const hitsEp = epRefs.includes(episodeId);
+    const hitsScene = spans.some((s) => {
+      const sid = readStr(s.sceneId);
+      return sid ? removedSceneIds.has(sid) : false;
+    });
+    if (hitsEp || hitsScene) {
+      counts.chapters += 1;
+      details.push({
+        bucket: 'chapters',
+        id: readStr(ch.id) ?? episodeId,
+        label: readStr(ch.title),
+        reason: '正文卷章元数据引用本集或本集场景',
+      });
+    }
+  }
+
+  for (const ep of asObjArray(project.episode_outlines)) {
+    if (ep.id === episodeId) continue;
+    const deps = Array.isArray(ep.dependsOn) ? ep.dependsOn : [];
+    if (deps.includes(episodeId)) {
+      counts.episodeOutlines += 1;
+      details.push({
+        bucket: 'episode_outlines',
+        id: readStr(ep.id) ?? episodeId,
+        label: readStr(ep.title),
+        reason: '其他集大纲前置依赖本集',
+      });
+    }
+  }
+
+  const ar = asPlainObj(project.arc_registry);
+  if (ar) {
+    for (const beat of asObjArray(ar.beats)) {
+      if (beat.episodeId === episodeId) {
+        counts.arcBeats += 1;
+        details.push({
+          bucket: 'arc_registry',
+          id: readStr(beat.id) ?? episodeId,
+          reason: '弧光推进节拍绑定本集',
+        });
+      }
+    }
+  }
+
+  for (const card of asObjArray(project.asset_cards)) {
+    const cid = readStr(card.id) ?? episodeId;
+    const masks = asObjArray(card.masqueradeIdentities);
+    const arcs = asObjArray(card.suppressionArcs);
+    const hitMask = masks.some((m) => m.plannedRevealEpisodeRef === episodeId);
+    const hitArc = arcs.some((a) => a.fromEpisodeId === episodeId || a.toEpisodeId === episodeId);
+    if (hitMask || hitArc) {
+      counts.assetCards += 1;
+      details.push({
+        bucket: 'asset_cards',
+        id: cid,
+        label: readStr(card.name),
+        reason: '设定卡马甲/压制弧线引用本集',
+      });
+    }
+  }
+
+  return {
+    targetKind: 'episode',
+    targetId: episodeId,
+    totalCount: details.length,
+    counts,
+    details,
+  };
+}
+
+/**
+ * 扫描删除指定场景（sceneId）将波及的全部跨模块引用（纯函数，零副作用）。
+ */
+export function scanDeleteImpactForScene(
+  project: DeleteImpactProjectSnapshot,
+  sceneId: string,
+): DeleteImpactScanSummary {
+  const counts = emptyDeleteImpactCounts();
+  const details: DeleteImpactDetail[] = [];
+
+  const nodes = readSceneGraphNodes(project);
+  const edges = readSceneGraphEdges(project);
+  const lines = readSceneGraphLines(project);
+  const plans = readNarrativeTimePlans(project);
+  const removedSceneIds = new Set<string>([sceneId]);
+
+  for (const edge of edges) {
+    if (edge.from === sceneId || edge.to === sceneId) {
+      counts.scene_graph += 1;
+      details.push({
+        bucket: 'scene_graph',
+        id: readStr(edge.id) ?? `${String(edge.from)}->${String(edge.to)}`,
+        reason: '关联该场景的因果/时序边将被移除',
+      });
+    }
+  }
+
+  for (const node of nodes) {
+    if (node.id !== sceneId && node.origin_ref === sceneId) {
+      counts.scene_graph += 1;
+      details.push({
+        bucket: 'scene_graph',
+        id: readStr(node.id) ?? sceneId,
+        label: readStr(node.title),
+        reason: '分支场景 origin_ref 指向该场景',
+      });
+    }
+  }
+
+  for (const line of lines) {
+    if (line.convergence_target === sceneId) {
+      counts.scene_graph += 1;
+      details.push({
+        bucket: 'scene_graph',
+        id: readStr(line.id) ?? sceneId,
+        label: readStr(line.name),
+        reason: '剧情线收束锚点指向该场景',
+      });
+    }
+  }
+
+  const orphanPlans = collectOrphanedPlanIds(nodes, plans, removedSceneIds);
+  for (const pid of orphanPlans) {
+    counts.narrativeTimePlans += 1;
+    details.push({
+      bucket: 'narrative_time_plans',
+      id: pid,
+      reason: '仅由该场景引用的叙事时间计划将被清理',
+    });
+  }
+
+  const pr = asPlainObj(project.promise_registry);
+  if (pr) {
+    for (const arr of asObjArray(pr.arrangements)) {
+      if (arr.sceneRef === sceneId) {
+        counts.promiseArrangements += 1;
+        details.push({
+          bucket: 'promise_registry',
+          id: readStr(arr.id) ?? sceneId,
+          label: readStr(arr.promiseId),
+          reason: '伏笔工作台安排绑定该场景',
+        });
+      }
+    }
+    for (const beat of asObjArray(pr.beats)) {
+      if (beat.sceneRef === sceneId) {
+        counts.promiseBeats += 1;
+        details.push({
+          bucket: 'promise_registry',
+          id: readStr(beat.id) ?? sceneId,
+          label: readStr(beat.promiseId),
+          reason: '伏笔节拍绑定该场景',
+        });
+      }
+    }
+    for (const occ of asObjArray(pr.occurrences)) {
+      if (occ.sceneRef === sceneId) {
+        counts.promiseBeats += 1;
+        details.push({
+          bucket: 'promise_registry',
+          id: readStr(occ.id) ?? sceneId,
+          label: readStr(occ.promiseId),
+          reason: '伏笔兑现记录绑定该场景',
+        });
+      }
+    }
+  }
+
+  const ir = asPlainObj(project.info_release_map);
+  if (ir) {
+    for (const entry of asObjArray(ir.entries)) {
+      if (entry.sceneRef === sceneId) {
+        counts.infoReleaseEntries += 1;
+        details.push({
+          bucket: 'info_release_map',
+          id: readStr(entry.id) ?? sceneId,
+          reason: '信息释放条目绑定该场景',
+        });
+      }
+    }
+  }
+
+  const ec = asPlainObj(project.emotion_curve);
+  if (ec) {
+    for (const pt of asObjArray(ec.points)) {
+      if (pt.refId === sceneId) {
+        counts.emotionCurvePoints += 1;
+        details.push({
+          bucket: 'emotion_curve',
+          id: sceneId,
+          reason: '情绪曲线节点锚定该场景',
+        });
+      }
+    }
+  }
+
+  const pc = asPlainObj(project.pacing_curve);
+  if (pc) {
+    for (const pt of asObjArray(pc.points)) {
+      if (pt.refId === sceneId) {
+        counts.pacingCurvePoints += 1;
+        details.push({
+          bucket: 'pacing_curve',
+          id: sceneId,
+          reason: '节奏曲线节点锚定该场景',
+        });
+      }
+    }
+  }
+
+  for (const ch of readChaptersList(project)) {
+    const spans = asObjArray(ch.sceneSpanBindings);
+    if (spans.some((s) => s.sceneId === sceneId)) {
+      counts.chapters += 1;
+      details.push({
+        bucket: 'chapters',
+        id: readStr(ch.id) ?? sceneId,
+        label: readStr(ch.title),
+        reason: '章正文分段挂载绑定该场景',
+      });
+    }
+  }
+
+  return {
+    targetKind: 'scene',
+    targetId: sceneId,
+    totalCount: details.length,
+    counts,
+    details,
+  };
+}
+
+/**
+ * 扫描删除指定设定卡（cardId）将波及的全部跨模块引用（纯函数，零副作用）。
+ */
+export function scanDeleteImpactForCard(
+  project: DeleteImpactProjectSnapshot,
+  cardId: string,
+): DeleteImpactScanSummary {
+  const counts = emptyDeleteImpactCounts();
+  const details: DeleteImpactDetail[] = [];
+
+  for (const node of readSceneGraphNodes(project)) {
+    const assetRefs = Array.isArray(node.assetRefs) ? node.assetRefs : [];
+    const hitAsset = assetRefs.includes(cardId);
+    const hitPov = node.pov === cardId;
+    if (hitAsset || hitPov) {
+      counts.scene_graph += 1;
+      details.push({
+        bucket: 'scene_graph',
+        id: readStr(node.id) ?? cardId,
+        label: readStr(node.title),
+        reason: hitPov ? '场景视点或出场设定引用该卡片' : '场景出场设定引用该卡片',
+      });
+    }
+  }
+
+  const rg = asPlainObj(project.relationship_graph);
+  if (rg) {
+    const matchedNodeIds = new Set<string>([cardId]);
+    for (const n of asObjArray(rg.nodes)) {
+      const nid = readStr(n.id);
+      if (n.assetCardId === cardId || nid === cardId) {
+        if (nid) matchedNodeIds.add(nid);
+        counts.relationshipGraph += 1;
+        details.push({
+          bucket: 'relationship_graph',
+          id: nid ?? cardId,
+          label: readStr(n.label),
+          reason: '人物关系图节点绑定该设定卡',
+        });
+      }
+    }
+    for (const edge of asObjArray(rg.edges)) {
+      const from = readStr(edge.from);
+      const to = readStr(edge.to);
+      const persp = readStr(edge.perspectiveCardId);
+      if (
+        (from && matchedNodeIds.has(from)) ||
+        (to && matchedNodeIds.has(to)) ||
+        persp === cardId
+      ) {
+        counts.relationshipGraph += 1;
+        details.push({
+          bucket: 'relationship_graph',
+          id: readStr(edge.id) ?? cardId,
+          label: readStr(edge.label),
+          reason: '人物关系边关联该设定卡',
+        });
+      }
+    }
+  }
+
+  const ec = asPlainObj(project.emotion_curve);
+  if (ec) {
+    for (const pt of asObjArray(ec.points)) {
+      const chars = asObjArray(pt.characters);
+      if (chars.some((c) => c.characterId === cardId)) {
+        counts.emotionCurvePoints += 1;
+        details.push({
+          bucket: 'emotion_curve',
+          id: readStr(pt.refId) ?? cardId,
+          reason: '情绪曲线角色轨道引用该设定卡',
+        });
+      }
+    }
+  }
+
+  for (const { curve } of collectGrowthCurveItems(project.growth_curve)) {
+    if (curve.character_id === cardId) {
+      counts.growthCurve += 1;
+      details.push({
+        bucket: 'growth_curve',
+        id: cardId,
+        reason: '存在该角色的专属成长曲线',
+      });
+    }
+  }
+
+  const pr = asPlainObj(project.promise_registry);
+  if (pr) {
+    for (const p of asObjArray(pr.promises)) {
+      const rel = Array.isArray(p.related_asset_ids) ? p.related_asset_ids : [];
+      if (rel.includes(cardId)) {
+        counts.promiseArrangements += 1;
+        details.push({
+          bucket: 'promise_registry',
+          id: readStr(p.id) ?? cardId,
+          label: readStr(p.title),
+          reason: '伏笔关联资产列表引用该设定卡',
+        });
+      }
+    }
+  }
+
+  for (const ep of asObjArray(project.episode_outlines)) {
+    const progs = asObjArray(ep.character_progressions);
+    if (progs.some((p) => p.characterId === cardId)) {
+      counts.episodeOutlines += 1;
+      details.push({
+        bucket: 'episode_outlines',
+        id: readStr(ep.id) ?? cardId,
+        label: readStr(ep.title),
+        reason: '集大纲人物成长节点引用该设定卡',
+      });
+    }
+  }
+
+  for (const card of asObjArray(project.asset_cards)) {
+    if (card.id === cardId) continue;
+    const rels = asObjArray(card.relationships);
+    const basics = asPlainObj(card.basics);
+    const masks = asObjArray(card.masqueradeIdentities);
+    const hitRel = rels.some((r) => r.targetId === cardId);
+    const hitHq = basics?.headquarters === cardId;
+    const hitMask = masks.some(
+      (m) => Array.isArray(m.knownByCharacterIds) && m.knownByCharacterIds.includes(cardId),
+    );
+    if (hitRel || hitHq || hitMask) {
+      counts.assetCards += 1;
+      details.push({
+        bucket: 'asset_cards',
+        id: readStr(card.id) ?? cardId,
+        label: readStr(card.name),
+        reason: '其他设定卡关系/据点/知情人引用该卡片',
+      });
+    }
+  }
+
+  return {
+    targetKind: 'card',
+    targetId: cardId,
+    totalCount: details.length,
+    counts,
+    details,
+  };
+}
+
+function cleanSceneGraphByRemovedNodes(
+  rawGraph: Record<string, unknown>,
+  removedSceneIds: ReadonlySet<string>,
+  episodeIdToDetach?: string,
+): {
+  nextGraph: Record<string, unknown>;
+  changed: boolean;
+  removedEdgeIds: string[];
+  removedPlanIds: string[];
+} {
+  const cloned = structuredClone(rawGraph);
+  const origNodes = asObjArray(cloned.nodes);
+  const origEdges = asObjArray(cloned.edges);
+  const origLines = asObjArray(cloned.lines);
+  const nt = asPlainObj(cloned.narrativeTime);
+  const origPlans = nt ? asObjArray(nt.plans) : [];
+
+  let changed = false;
+  const removedEdgeIds: string[] = [];
+
+  const nextNodes: Record<string, unknown>[] = [];
+  for (const node of origNodes) {
+    const nid = readStr(node.id);
+    if (nid && removedSceneIds.has(nid)) {
+      changed = true;
+      continue;
+    }
+    const nextNode = { ...node };
+    if (episodeIdToDetach && nodeMatchesEpisode(nextNode, episodeIdToDetach)) {
+      const spans = asObjArray(nextNode.presentationSpans);
+      if (spans.length > 0) {
+        const filteredSpans = spans.filter((s) => s.episodeId !== episodeIdToDetach);
+        if (filteredSpans.length !== spans.length) {
+          nextNode.presentationSpans = filteredSpans;
+          changed = true;
+        }
+        if (nextNode.episodeId === episodeIdToDetach) {
+          const fallbackEp = readStr(filteredSpans[0]?.episodeId);
+          if (fallbackEp) nextNode.episodeId = fallbackEp;
+          else delete nextNode.episodeId;
+          changed = true;
+        }
+      } else if (nextNode.episodeId === episodeIdToDetach) {
+        delete nextNode.episodeId;
+        changed = true;
+      }
+    }
+    if (typeof nextNode.origin_ref === 'string' && removedSceneIds.has(nextNode.origin_ref)) {
+      delete nextNode.origin_ref;
+      changed = true;
+    }
+    nextNodes.push(nextNode);
+  }
+
+  const nextEdges = origEdges.filter((edge) => {
+    const from = readStr(edge.from);
+    const to = readStr(edge.to);
+    const drop = (from && removedSceneIds.has(from)) || (to && removedSceneIds.has(to));
+    if (drop) {
+      changed = true;
+      const eid = readStr(edge.id);
+      if (eid) removedEdgeIds.push(eid);
+    }
+    return !drop;
+  });
+
+  const nextLines = origLines.map((line) => {
+    if (
+      typeof line.convergence_target === 'string' &&
+      removedSceneIds.has(line.convergence_target)
+    ) {
+      changed = true;
+      const copy = { ...line };
+      delete copy.convergence_target;
+      return copy;
+    }
+    return line;
+  });
+
+  const orphanPlans = collectOrphanedPlanIds(origNodes, origPlans, removedSceneIds);
+  const removedPlanIds = [...orphanPlans];
+  if (nt && removedPlanIds.length > 0) {
+    nt.plans = origPlans.filter((p) => {
+      const pid = readStr(p.planId);
+      return !(pid && orphanPlans.has(pid));
+    });
+    changed = true;
+  }
+
+  if (Array.isArray(cloned.art_overrides)) {
+    const origOverrides = asObjArray(cloned.art_overrides);
+    const nextOverrides = origOverrides.filter((ov) => {
+      const scope = readStr(ov.scope);
+      if (!scope) return true;
+      const ids = scope
+        .split(',')
+        .map((s) => s.trim())
+        .filter(Boolean);
+      const hits = ids.some((id) => removedSceneIds.has(id));
+      if (hits) changed = true;
+      return !hits;
+    });
+    if (nextOverrides.length !== origOverrides.length) {
+      cloned.art_overrides = nextOverrides;
+    }
+  }
+
+  cloned.nodes = nextNodes;
+  cloned.edges = nextEdges;
+  cloned.lines = nextLines;
+
+  return { nextGraph: cloned, changed, removedEdgeIds, removedPlanIds };
+}
+
+/**
+ * 纯函数级联清理：删除指定集（episodeId）后同步清理所有悬空引用，仅返回发生变更的字段补丁。
+ */
+export function buildCascadeCleanupForEpisode(
+  project: DeleteImpactProjectSnapshot,
+  episodeId: string,
+): CascadeDeleteCleanupResult {
+  const impact = scanDeleteImpactForEpisode(project, episodeId);
+  const changedFields: Partial<DeleteImpactProjectSnapshot> = {};
+  const removedIds: CascadeDeleteCleanupResult['removedIds'] = {
+    sceneIds: [],
+    edgeIds: [],
+    planIds: [],
+    arrangementIds: [],
+    beatIds: [],
+    emotionPointRefs: [],
+    relationshipNodeIds: [],
+    relationshipEdgeIds: [],
+    growthCurveCharacterIds: [],
+  };
+
+  if (Array.isArray(project.episode_outlines)) {
+    let epChanged = false;
+    const nextEpisodes: Record<string, unknown>[] = [];
+    for (const ep of asObjArray(project.episode_outlines)) {
+      if (ep.id === episodeId) {
+        epChanged = true;
+        continue;
+      }
+      const copy = structuredClone(ep);
+      if (Array.isArray(copy.dependsOn) && copy.dependsOn.includes(episodeId)) {
+        copy.dependsOn = copy.dependsOn.filter((d) => d !== episodeId);
+        epChanged = true;
+      }
+      nextEpisodes.push(copy);
+    }
+    if (epChanged) changedFields.episode_outlines = nextEpisodes;
+  }
+
+  const removedSceneSet = new Set<string>();
+  const rawSg = asPlainObj(project.scene_graph);
+  if (rawSg) {
+    for (const node of asObjArray(rawSg.nodes)) {
+      const nid = readStr(node.id);
+      if (nid && nodeWouldBeRemovedByEpisode(node, episodeId)) {
+        removedSceneSet.add(nid);
+      }
+    }
+    removedIds.sceneIds = [...removedSceneSet];
+    const sgClean = cleanSceneGraphByRemovedNodes(rawSg, removedSceneSet, episodeId);
+    if (sgClean.changed) {
+      changedFields.scene_graph = sgClean.nextGraph;
+      removedIds.edgeIds = sgClean.removedEdgeIds;
+      removedIds.planIds = sgClean.removedPlanIds;
+    }
+  }
+
+  const rawPr = asPlainObj(project.promise_registry);
+  if (rawPr) {
+    const nextPr = structuredClone(rawPr);
+    let prChanged = false;
+    if (Array.isArray(nextPr.arrangements)) {
+      const orig = asObjArray(nextPr.arrangements);
+      nextPr.arrangements = orig.filter((arr) => {
+        const sr = readStr(arr.sceneRef);
+        const drop = arr.episodeId === episodeId || (sr !== undefined && removedSceneSet.has(sr));
+        if (drop) {
+          prChanged = true;
+          const aid = readStr(arr.id);
+          if (aid) removedIds.arrangementIds.push(aid);
+        }
+        return !drop;
+      });
+    }
+    if (Array.isArray(nextPr.beats)) {
+      const orig = asObjArray(nextPr.beats);
+      nextPr.beats = orig.filter((b) => {
+        const sr = readStr(b.sceneRef);
+        const drop = b.episodeId === episodeId || (sr !== undefined && removedSceneSet.has(sr));
+        if (drop) {
+          prChanged = true;
+          const bid = readStr(b.id);
+          if (bid) removedIds.beatIds.push(bid);
+        }
+        return !drop;
+      });
+    }
+    if (Array.isArray(nextPr.occurrences)) {
+      const orig = asObjArray(nextPr.occurrences);
+      nextPr.occurrences = orig.filter((o) => {
+        const sr = readStr(o.sceneRef);
+        const drop = o.episodeId === episodeId || (sr !== undefined && removedSceneSet.has(sr));
+        if (drop) prChanged = true;
+        return !drop;
+      });
+    }
+    if (Array.isArray(nextPr.promises)) {
+      for (const p of asObjArray(nextPr.promises)) {
+        if (p.deadlineEpisodeId === episodeId) {
+          delete p.deadlineEpisodeId;
+          prChanged = true;
+        }
+      }
+    }
+    if (prChanged) changedFields.promise_registry = nextPr;
+  }
+
+  const rawIr = asPlainObj(project.info_release_map);
+  if (rawIr && Array.isArray(rawIr.entries)) {
+    const nextIr = structuredClone(rawIr);
+    const orig = asObjArray(nextIr.entries);
+    const kept = orig.filter((e) => {
+      const sr = readStr(e.sceneRef);
+      return !(e.episodeId === episodeId || (sr !== undefined && removedSceneSet.has(sr)));
+    });
+    if (kept.length !== orig.length) {
+      nextIr.entries = kept;
+      changedFields.info_release_map = nextIr;
+    }
+  }
+
+  const rawEc = asPlainObj(project.emotion_curve);
+  if (rawEc && Array.isArray(rawEc.points)) {
+    const nextEc = structuredClone(rawEc);
+    const orig = asObjArray(nextEc.points);
+    const kept = orig.filter((pt) => {
+      const refId = readStr(pt.refId);
+      const drop = refId !== undefined && (refId === episodeId || removedSceneSet.has(refId));
+      if (drop && refId) removedIds.emotionPointRefs.push(refId);
+      return !drop;
+    });
+    if (kept.length !== orig.length) {
+      nextEc.points = kept;
+      changedFields.emotion_curve = nextEc;
+    }
+  }
+
+  const rawPc = asPlainObj(project.pacing_curve);
+  if (rawPc && Array.isArray(rawPc.points)) {
+    const nextPc = structuredClone(rawPc);
+    const orig = asObjArray(nextPc.points);
+    const kept = orig.filter((pt) => {
+      const refId = readStr(pt.refId);
+      return !(refId !== undefined && (refId === episodeId || removedSceneSet.has(refId)));
+    });
+    if (kept.length !== orig.length) {
+      nextPc.points = kept;
+      changedFields.pacing_curve = nextPc;
+    }
+  }
+
+  if (project.growth_curve !== undefined && project.growth_curve !== null) {
+    let gcChanged = false;
+    const cleanCurve = (curve: Record<string, unknown>): Record<string, unknown> => {
+      const copy = structuredClone(curve);
+      if (Array.isArray(copy.linked_episode_ids) && copy.linked_episode_ids.includes(episodeId)) {
+        copy.linked_episode_ids = copy.linked_episode_ids.filter((id) => id !== episodeId);
+        gcChanged = true;
+      }
+      if (Array.isArray(copy.turning_points)) {
+        const origTps = asObjArray(copy.turning_points);
+        const keptTps = origTps.filter(
+          (tp) => tp.episodeId !== episodeId && tp.episode_id !== episodeId,
+        );
+        if (keptTps.length !== origTps.length) {
+          copy.turning_points = keptTps;
+          gcChanged = true;
+        }
+      }
+      return copy;
+    };
+    if (Array.isArray(project.growth_curve)) {
+      const nextArr = asObjArray(project.growth_curve).map(cleanCurve);
+      if (gcChanged) changedFields.growth_curve = nextArr;
+    } else {
+      const gcObj = asPlainObj(project.growth_curve);
+      if (gcObj && typeof gcObj.character_id === 'string') {
+        const nextSingle = cleanCurve(gcObj);
+        if (gcChanged) changedFields.growth_curve = nextSingle;
+      } else if (gcObj) {
+        const nextRec: Record<string, unknown> = {};
+        for (const [k, v] of Object.entries(gcObj)) {
+          const vo = asPlainObj(v);
+          nextRec[k] = vo ? cleanCurve(vo) : v;
+        }
+        if (gcChanged) changedFields.growth_curve = nextRec;
+      }
+    }
+  }
+
+  const rawRg = asPlainObj(project.relationship_graph);
+  if (rawRg && Array.isArray(rawRg.edges)) {
+    const nextRg = structuredClone(rawRg);
+    let rgChanged = false;
+    for (const edge of asObjArray(nextRg.edges)) {
+      if (Array.isArray(edge.sourceRefs) && edge.sourceRefs.includes(episodeId)) {
+        edge.sourceRefs = edge.sourceRefs.filter((r) => r !== episodeId);
+        rgChanged = true;
+      }
+    }
+    if (rgChanged) changedFields.relationship_graph = nextRg;
+  }
+
+  const rawAr = asPlainObj(project.arc_registry);
+  if (rawAr && Array.isArray(rawAr.beats)) {
+    const nextAr = structuredClone(rawAr);
+    const orig = asObjArray(nextAr.beats);
+    const kept = orig.filter((b) => b.episodeId !== episodeId);
+    if (kept.length !== orig.length) {
+      nextAr.beats = kept;
+      changedFields.arc_registry = nextAr;
+    }
+  }
+
+  if (Array.isArray(project.asset_cards)) {
+    let cardsChanged = false;
+    const nextCards = asObjArray(project.asset_cards).map((card) => {
+      const copy = structuredClone(card);
+      if (Array.isArray(copy.masqueradeIdentities)) {
+        for (const m of asObjArray(copy.masqueradeIdentities)) {
+          if (m.plannedRevealEpisodeRef === episodeId) {
+            delete m.plannedRevealEpisodeRef;
+            cardsChanged = true;
+          }
+        }
+      }
+      if (Array.isArray(copy.suppressionArcs)) {
+        for (const a of asObjArray(copy.suppressionArcs)) {
+          if (a.fromEpisodeId === episodeId) {
+            delete a.fromEpisodeId;
+            cardsChanged = true;
+          }
+          if (a.toEpisodeId === episodeId) {
+            delete a.toEpisodeId;
+            cardsChanged = true;
+          }
+        }
+      }
+      return copy;
+    });
+    if (cardsChanged) changedFields.asset_cards = nextCards;
+  }
+
+  const chapters = readChaptersList(project);
+  if (chapters.length > 0) {
+    let chChanged = false;
+    const nextChapters = chapters.map((ch) => {
+      const copy = structuredClone(ch);
+      if (Array.isArray(copy.episodeRefs) && copy.episodeRefs.includes(episodeId)) {
+        copy.episodeRefs = copy.episodeRefs.filter((e) => e !== episodeId);
+        chChanged = true;
+      }
+      if (Array.isArray(copy.sceneSpanBindings)) {
+        const origSpans = asObjArray(copy.sceneSpanBindings);
+        const keptSpans = origSpans.filter((s) => {
+          const sid = readStr(s.sceneId);
+          return !(sid && removedSceneSet.has(sid));
+        });
+        if (keptSpans.length !== origSpans.length) {
+          copy.sceneSpanBindings = keptSpans;
+          chChanged = true;
+        }
+      }
+      return copy;
+    });
+    if (chChanged) {
+      if (Array.isArray(project.chapters)) {
+        changedFields.chapters = nextChapters;
+      } else if (project.novel) {
+        changedFields.novel = { ...structuredClone(project.novel), chapters: nextChapters };
+      }
+    }
+  }
+
+  return { impact, changedFields, removedIds };
+}
+
+/**
+ * 纯函数级联清理：删除指定场景（sceneId）后同步清理所有悬空引用，仅返回发生变更的字段补丁。
+ */
+export function buildCascadeCleanupForScene(
+  project: DeleteImpactProjectSnapshot,
+  sceneId: string,
+): CascadeDeleteCleanupResult {
+  const impact = scanDeleteImpactForScene(project, sceneId);
+  const changedFields: Partial<DeleteImpactProjectSnapshot> = {};
+  const removedSceneSet = new Set<string>([sceneId]);
+  const removedIds: CascadeDeleteCleanupResult['removedIds'] = {
+    sceneIds: [sceneId],
+    edgeIds: [],
+    planIds: [],
+    arrangementIds: [],
+    beatIds: [],
+    emotionPointRefs: [],
+    relationshipNodeIds: [],
+    relationshipEdgeIds: [],
+    growthCurveCharacterIds: [],
+  };
+
+  const rawSg = asPlainObj(project.scene_graph);
+  if (rawSg) {
+    const sgClean = cleanSceneGraphByRemovedNodes(rawSg, removedSceneSet);
+    if (sgClean.changed) {
+      changedFields.scene_graph = sgClean.nextGraph;
+      removedIds.edgeIds = sgClean.removedEdgeIds;
+      removedIds.planIds = sgClean.removedPlanIds;
+    }
+  }
+
+  const rawPr = asPlainObj(project.promise_registry);
+  if (rawPr) {
+    const nextPr = structuredClone(rawPr);
+    let prChanged = false;
+    if (Array.isArray(nextPr.arrangements)) {
+      const orig = asObjArray(nextPr.arrangements);
+      nextPr.arrangements = orig.filter((arr) => {
+        if (arr.sceneRef === sceneId) {
+          prChanged = true;
+          const aid = readStr(arr.id);
+          if (aid) removedIds.arrangementIds.push(aid);
+          return false;
+        }
+        return true;
+      });
+    }
+    if (Array.isArray(nextPr.beats)) {
+      const orig = asObjArray(nextPr.beats);
+      nextPr.beats = orig.filter((b) => {
+        if (b.sceneRef === sceneId) {
+          prChanged = true;
+          const bid = readStr(b.id);
+          if (bid) removedIds.beatIds.push(bid);
+          return false;
+        }
+        return true;
+      });
+    }
+    if (Array.isArray(nextPr.occurrences)) {
+      const orig = asObjArray(nextPr.occurrences);
+      nextPr.occurrences = orig.filter((o) => {
+        if (o.sceneRef === sceneId) {
+          prChanged = true;
+          return false;
+        }
+        return true;
+      });
+    }
+    if (prChanged) changedFields.promise_registry = nextPr;
+  }
+
+  const rawIr = asPlainObj(project.info_release_map);
+  if (rawIr && Array.isArray(rawIr.entries)) {
+    const nextIr = structuredClone(rawIr);
+    const orig = asObjArray(nextIr.entries);
+    const kept = orig.filter((e) => e.sceneRef !== sceneId);
+    if (kept.length !== orig.length) {
+      nextIr.entries = kept;
+      changedFields.info_release_map = nextIr;
+    }
+  }
+
+  const rawEc = asPlainObj(project.emotion_curve);
+  if (rawEc && Array.isArray(rawEc.points)) {
+    const nextEc = structuredClone(rawEc);
+    const orig = asObjArray(nextEc.points);
+    const kept = orig.filter((pt) => {
+      if (pt.refId === sceneId) {
+        removedIds.emotionPointRefs.push(sceneId);
+        return false;
+      }
+      return true;
+    });
+    if (kept.length !== orig.length) {
+      nextEc.points = kept;
+      changedFields.emotion_curve = nextEc;
+    }
+  }
+
+  const rawPc = asPlainObj(project.pacing_curve);
+  if (rawPc && Array.isArray(rawPc.points)) {
+    const nextPc = structuredClone(rawPc);
+    const orig = asObjArray(nextPc.points);
+    const kept = orig.filter((pt) => pt.refId !== sceneId);
+    if (kept.length !== orig.length) {
+      nextPc.points = kept;
+      changedFields.pacing_curve = nextPc;
+    }
+  }
+
+  const chapters = readChaptersList(project);
+  if (chapters.length > 0) {
+    let chChanged = false;
+    const nextChapters = chapters.map((ch) => {
+      const copy = structuredClone(ch);
+      if (Array.isArray(copy.sceneSpanBindings)) {
+        const origSpans = asObjArray(copy.sceneSpanBindings);
+        const keptSpans = origSpans.filter((s) => s.sceneId !== sceneId);
+        if (keptSpans.length !== origSpans.length) {
+          copy.sceneSpanBindings = keptSpans;
+          chChanged = true;
+        }
+      }
+      return copy;
+    });
+    if (chChanged) {
+      if (Array.isArray(project.chapters)) {
+        changedFields.chapters = nextChapters;
+      } else if (project.novel) {
+        changedFields.novel = { ...structuredClone(project.novel), chapters: nextChapters };
+      }
+    }
+  }
+
+  return { impact, changedFields, removedIds };
+}
+
+/**
+ * 纯函数级联清理：删除指定设定卡（cardId）后同步清理所有悬空引用，仅返回发生变更的字段补丁。
+ */
+export function buildCascadeCleanupForCard(
+  project: DeleteImpactProjectSnapshot,
+  cardId: string,
+): CascadeDeleteCleanupResult {
+  const impact = scanDeleteImpactForCard(project, cardId);
+  const changedFields: Partial<DeleteImpactProjectSnapshot> = {};
+  const removedIds: CascadeDeleteCleanupResult['removedIds'] = {
+    sceneIds: [],
+    edgeIds: [],
+    planIds: [],
+    arrangementIds: [],
+    beatIds: [],
+    emotionPointRefs: [],
+    relationshipNodeIds: [],
+    relationshipEdgeIds: [],
+    growthCurveCharacterIds: [],
+  };
+
+  if (Array.isArray(project.asset_cards)) {
+    let cardsChanged = false;
+    const nextCards: Record<string, unknown>[] = [];
+    for (const card of asObjArray(project.asset_cards)) {
+      if (card.id === cardId) {
+        cardsChanged = true;
+        continue;
+      }
+      const copy = structuredClone(card);
+      if (Array.isArray(copy.relationships)) {
+        const origRels = asObjArray(copy.relationships);
+        const keptRels = origRels.filter((r) => r.targetId !== cardId);
+        if (keptRels.length !== origRels.length) {
+          copy.relationships = keptRels;
+          cardsChanged = true;
+        }
+      }
+      const basics = asPlainObj(copy.basics);
+      if (basics && basics.headquarters === cardId) {
+        delete basics.headquarters;
+        cardsChanged = true;
+      }
+      if (Array.isArray(copy.masqueradeIdentities)) {
+        for (const m of asObjArray(copy.masqueradeIdentities)) {
+          if (Array.isArray(m.knownByCharacterIds) && m.knownByCharacterIds.includes(cardId)) {
+            m.knownByCharacterIds = m.knownByCharacterIds.filter((id) => id !== cardId);
+            cardsChanged = true;
+          }
+        }
+      }
+      nextCards.push(copy);
+    }
+    if (cardsChanged) changedFields.asset_cards = nextCards;
+  }
+
+  const rawSg = asPlainObj(project.scene_graph);
+  if (rawSg && Array.isArray(rawSg.nodes)) {
+    const nextSg = structuredClone(rawSg);
+    let sgChanged = false;
+    for (const node of asObjArray(nextSg.nodes)) {
+      if (Array.isArray(node.assetRefs) && node.assetRefs.includes(cardId)) {
+        node.assetRefs = node.assetRefs.filter((r) => r !== cardId);
+        sgChanged = true;
+      }
+      if (node.pov === cardId) {
+        delete node.pov;
+        sgChanged = true;
+      }
+    }
+    if (sgChanged) changedFields.scene_graph = nextSg;
+  }
+
+  const rawRg = asPlainObj(project.relationship_graph);
+  if (rawRg) {
+    const nextRg = structuredClone(rawRg);
+    let rgChanged = false;
+    const removedNodeSet = new Set<string>([cardId]);
+    if (Array.isArray(nextRg.nodes)) {
+      const origNodes = asObjArray(nextRg.nodes);
+      nextRg.nodes = origNodes.filter((n) => {
+        const nid = readStr(n.id);
+        if (n.assetCardId === cardId || nid === cardId) {
+          if (nid) {
+            removedNodeSet.add(nid);
+            removedIds.relationshipNodeIds.push(nid);
+          }
+          rgChanged = true;
+          return false;
+        }
+        return true;
+      });
+    }
+    if (Array.isArray(nextRg.edges)) {
+      const origEdges = asObjArray(nextRg.edges);
+      const nextEdges: Record<string, unknown>[] = [];
+      for (const edge of origEdges) {
+        const from = readStr(edge.from);
+        const to = readStr(edge.to);
+        if ((from && removedNodeSet.has(from)) || (to && removedNodeSet.has(to))) {
+          const eid = readStr(edge.id);
+          if (eid) removedIds.relationshipEdgeIds.push(eid);
+          rgChanged = true;
+          continue;
+        }
+        if (edge.perspectiveCardId === cardId) {
+          delete edge.perspectiveCardId;
+          rgChanged = true;
+        }
+        nextEdges.push(edge);
+      }
+      nextRg.edges = nextEdges;
+    }
+    if (rgChanged) changedFields.relationship_graph = nextRg;
+  }
+
+  const rawEc = asPlainObj(project.emotion_curve);
+  if (rawEc && Array.isArray(rawEc.points)) {
+    const nextEc = structuredClone(rawEc);
+    let ecChanged = false;
+    for (const pt of asObjArray(nextEc.points)) {
+      if (Array.isArray(pt.characters)) {
+        const origChars = asObjArray(pt.characters);
+        const keptChars = origChars.filter((c) => c.characterId !== cardId);
+        if (keptChars.length !== origChars.length) {
+          pt.characters = keptChars;
+          const refId = readStr(pt.refId);
+          if (refId) removedIds.emotionPointRefs.push(refId);
+          ecChanged = true;
+        }
+      }
+    }
+    if (ecChanged) changedFields.emotion_curve = nextEc;
+  }
+
+  if (project.growth_curve !== undefined && project.growth_curve !== null) {
+    if (Array.isArray(project.growth_curve)) {
+      const orig = asObjArray(project.growth_curve);
+      const kept = orig.filter((c) => c.character_id !== cardId);
+      if (kept.length !== orig.length) {
+        removedIds.growthCurveCharacterIds.push(cardId);
+        changedFields.growth_curve = kept.map((c) => structuredClone(c));
+      }
+    } else {
+      const gcObj = asPlainObj(project.growth_curve);
+      if (gcObj && gcObj.character_id === cardId) {
+        removedIds.growthCurveCharacterIds.push(cardId);
+        changedFields.growth_curve = [];
+      } else if (gcObj) {
+        let gcChanged = false;
+        const nextRec: Record<string, unknown> = {};
+        for (const [k, v] of Object.entries(gcObj)) {
+          const vo = asPlainObj(v);
+          if (k === cardId || vo?.character_id === cardId) {
+            removedIds.growthCurveCharacterIds.push(cardId);
+            gcChanged = true;
+            continue;
+          }
+          nextRec[k] = structuredClone(v);
+        }
+        if (gcChanged) changedFields.growth_curve = nextRec;
+      }
+    }
+  }
+
+  const rawPr = asPlainObj(project.promise_registry);
+  if (rawPr && Array.isArray(rawPr.promises)) {
+    const nextPr = structuredClone(rawPr);
+    let prChanged = false;
+    for (const p of asObjArray(nextPr.promises)) {
+      if (Array.isArray(p.related_asset_ids) && p.related_asset_ids.includes(cardId)) {
+        p.related_asset_ids = p.related_asset_ids.filter((id) => id !== cardId);
+        prChanged = true;
+      }
+    }
+    if (prChanged) changedFields.promise_registry = nextPr;
+  }
+
+  if (Array.isArray(project.episode_outlines)) {
+    let epChanged = false;
+    const nextEpisodes = asObjArray(project.episode_outlines).map((ep) => {
+      const copy = structuredClone(ep);
+      if (Array.isArray(copy.character_progressions)) {
+        const origProgs = asObjArray(copy.character_progressions);
+        const keptProgs = origProgs.filter((p) => p.characterId !== cardId);
+        if (keptProgs.length !== origProgs.length) {
+          copy.character_progressions = keptProgs;
+          epChanged = true;
+        }
+      }
+      return copy;
+    });
+    if (epChanged) changedFields.episode_outlines = nextEpisodes;
+  }
+
+  return { impact, changedFields, removedIds };
 }

@@ -1,36 +1,25 @@
-/* ── File Editor Area ── */
-.editor-area-file {
-  display: flex;
-  flex-direction: column;
-  height: 100%;
-}
-
-.editor-area-file-content {
-  flex: 1;
-  overflow: auto;
-}
-
-/* ── File Tab Bar ── */
 .file-tab-bar-wrapper {
   display: flex;
   align-items: stretch;
-  border-bottom: 1px solid var(--border-default);
-  background: var(--surface-container-low);
+  border-bottom: 1px solid var(--border-subtle);
+  background: transparent;
   flex-shrink: 0;
 }
 
 .file-tab-bar {
+  position: relative;
   display: flex;
-  gap: 0;
+  align-items: flex-end;
+  gap: var(--space-3xs);
   overflow-x: auto;
   flex: 1;
   min-width: 0;
+  padding: var(--space-2xs) var(--space-2xs) 0;
 }
 
 .file-tab-bar::-webkit-scrollbar {
   height: 2px;
 }
-
 .file-tab-bar::-webkit-scrollbar-thumb {
   background: var(--outline-variant);
   border-radius: 1px;
@@ -41,50 +30,24 @@
   align-items: center;
   gap: var(--space-3xs);
   padding: 0 0.5rem;
-  background: var(--surface-container-low);
   flex-shrink: 0;
-}
-
-.file-tab-bar-action-btn {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 1.6rem;
-  height: 1.6rem;
-  border: none;
-  background: transparent;
-  border-radius: 0.3rem;
-  color: var(--on-surface-variant);
-  cursor: pointer;
-  transition: background 0.12s, color 0.12s;
-}
-
-.file-tab-bar-action-btn:hover {
-  background: var(--hover-overlay);
-  color: var(--on-surface);
-}
-
-.file-tab-bar-action-btn.is-active {
-  background: var(--active-indicator);
-  color: var(--accent);
-}
-
-.file-tab-bar-action-btn .material-symbols-outlined {
-  font-size: var(--text-lg);
 }
 
 .file-tab {
   display: inline-flex;
   align-items: center;
   gap: var(--space-xs);
-  padding: var(--space-sm) var(--space-md) var(--space-sm) var(--space-lg);
-  border-right: 1px solid var(--border-subtle);
+  height: 32px;
+  padding: 0 var(--space-md) 0 var(--space-lg);
+  border-radius: var(--radius-2xs) var(--radius-2xs) 0 0;
   background: transparent;
   color: var(--on-surface-variant);
   font-size: var(--text-sm);
   cursor: pointer;
   white-space: nowrap;
-  transition: background 0.12s, color 0.12s;
+  transition:
+    background-color var(--duration-faster) var(--curve-easy-ease),
+    color var(--duration-faster) var(--curve-easy-ease);
   user-select: none;
 }
 
@@ -93,27 +56,29 @@
   color: var(--on-surface);
 }
 
-.file-tab-active {
-  background: var(--surface);
+.file-tab-active,
+.file-tab-active:hover {
+  background: var(--surface-container-lowest);
   color: var(--on-surface);
-  border-bottom: 2px solid var(--accent);
-  margin-bottom: -1px;
+}
+
+.file-tab.file-tab:focus-visible {
+  outline: var(--focus-ring-width) solid var(--accent);
+  outline-offset: calc(-1 * var(--focus-ring-width));
 }
 
 .file-tab-icon {
   font-size: 15px;
   opacity: 0.7;
 }
-
 .file-tab-name {
   max-width: 140px;
   overflow: hidden;
   text-overflow: ellipsis;
 }
-
 .file-tab-dirty {
   color: var(--accent);
-  font-size: 0.45rem;
+  font-size: 0.75rem;
   line-height: 1;
 }
 
@@ -124,16 +89,19 @@
   width: 18px;
   height: 18px;
   border: 0;
-  border-radius: 0.2rem;
+  border-radius: var(--radius-2xs);
   background: transparent;
   color: var(--on-surface-variant);
   cursor: pointer;
   padding: 0;
   opacity: 0;
-  transition: opacity 0.12s, background 0.12s;
+  transition:
+    opacity var(--duration-faster) var(--curve-easy-ease),
+    background-color var(--duration-faster) var(--curve-easy-ease);
 }
 
 .file-tab:hover .file-tab-close,
+.file-tab:focus-within .file-tab-close,
 .file-tab-active .file-tab-close {
   opacity: 1;
 }
@@ -142,13 +110,12 @@
   background: var(--hover-overlay);
   color: var(--on-surface);
 }
-
-.file-tab-close .material-symbols-outlined {
+.file-tab-close svg {
   font-size: 14px;
 }
 
-/* ── File Editor: external-change conflict banner ── */
-.file-editor-shell {
+.file-editor-shell,
+.file-editor-md {
   flex: 1;
   min-height: 0;
   display: flex;
@@ -209,38 +176,119 @@
 .file-conflict-btn--primary:hover {
   filter: brightness(1.08);
 }
-
-/* Info variant: source-mode fallback notice (a heads-up, not a conflict). */
 .file-conflict-banner--info {
   background: var(--info-bg);
 }
-
 .file-conflict-banner--info .file-conflict-icon {
   color: var(--info);
 }
 
+.confirm-close-desc {
+  margin: 0;
+  color: var(--on-surface-variant);
+  font-size: var(--text-sm);
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+
 /* Inside the shell a banner may sit above the editor: let the code editor
    flex instead of overflowing at height:100%. */
+
 .file-editor-shell > .file-editor-code {
   height: auto;
   flex: 1;
   min-height: 0;
 }
 
-/* ── File Editor: Markdown ── */
-.file-editor-md {
-  flex: 1;
-  min-height: 0;
+.closure-embedded-editor {
+  container: embedded-editor / inline-size;
   display: flex;
   flex-direction: column;
-  position: relative;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  background: var(--surface-container-lowest);
+  border: 1px solid var(--layer-stroke);
+  border-radius: var(--radius-layer);
+}
+
+.closure-embedded-editor__head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+  flex-shrink: 0;
+  min-height: var(--panel-header-height, 40px);
+  padding: var(--space-2xs) var(--space-sm) var(--space-2xs) var(--space-lg);
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.closure-embedded-editor__titles {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-width: 0;
+}
+
+.closure-embedded-editor__title {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2xs);
+  min-width: 0;
+  font-size: var(--fontSizeBase400, 1rem);
+  line-height: var(--lineHeightBase400, 1.375rem);
+  font-weight: 600;
+  color: var(--on-surface);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.closure-embedded-editor__subtitle {
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--on-surface-variant);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.closure-embedded-editor__dirty {
+  width: 7px;
+  height: 7px;
+  flex-shrink: 0;
+  border-radius: var(--radius-circle);
+  background: var(--accent);
+}
+
+.closure-embedded-editor__actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3xs);
+  flex-shrink: 0;
+}
+
+.closure-embedded-editor__body {
+  min-width: 0;
+}
+
+@container embedded-editor (max-width: 560px) {
+  .closure-embedded-editor__open-label {
+    display: none;
+  }
+  .closure-embedded-editor__title {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  .closure-embedded-editor__head {
+    padding-block: var(--space-sm);
+  }
 }
 
 .file-editor-md .tiptap-content .tiptap {
   min-height: 300px;
 }
 
-/* ── File Editor: Code (YAML etc.) ── */
 .file-editor-code {
   height: 100%;
   display: flex;
@@ -277,7 +325,7 @@
   resize: none;
   padding: var(--space-xl);
   border: 0;
-  background: var(--surface);
+  background: transparent;
   color: var(--on-surface);
   font-family: var(--font-mono);
   font-size: var(--text-md);
@@ -291,8 +339,6 @@
   background: var(--active-indicator);
 }
 
-
-/* ── Editor Status Bar ── */
 .editor-status-bar {
   display: flex;
   align-items: center;
@@ -302,6 +348,7 @@
   background: var(--surface-container-low);
   flex-shrink: 0;
   font-size: var(--text-xs);
+  font-variant-numeric: tabular-nums;
   color: var(--on-surface-variant);
 }
 
@@ -309,7 +356,6 @@
   font-weight: 500;
   opacity: 0.8;
 }
-
 .editor-status-right {
   position: relative;
   display: flex;
@@ -331,7 +377,6 @@
   background: var(--hover-overlay);
 }
 
-/* Goal progress badge shown inside the word-count button when a target is set. */
 .editor-status-goal-pct {
   margin-left: var(--space-xs);
   padding: 0.05rem var(--space-2xs);
@@ -339,7 +384,8 @@
   background: var(--accent-soft);
   color: var(--accent-strong);
   font-size: var(--text-3xs);
-  font-weight: 500;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
 }
 
 .editor-status-detail {
@@ -358,7 +404,6 @@
   z-index: var(--z-panel-overlay);
 }
 
-/* ── Bubble Toolbar ── */
 .bubble-toolbar {
   display: flex;
   align-items: center;
@@ -387,17 +432,14 @@
   background: var(--hover-overlay);
   color: var(--on-surface);
 }
-
 .bubble-toolbar-btn.is-active {
   background: var(--active-indicator);
   color: var(--accent-strong);
 }
-
-.bubble-toolbar-btn .material-symbols-outlined {
+.bubble-toolbar-btn svg {
   font-size: 16px;
 }
 
-/* ── File Editor: Read-only ── */
 .file-editor-readonly {
   display: flex;
   flex-direction: column;
@@ -410,11 +452,10 @@
   padding: var(--space-3xl);
 }
 
-.file-editor-readonly .material-symbols-outlined {
+.file-editor-readonly svg {
   font-size: 32px;
   opacity: 0.5;
 }
-
 .file-editor-readonly p {
   margin: 0;
 }
@@ -426,7 +467,7 @@
   padding: var(--space-xl);
   border-radius: var(--radius-sm);
   background: var(--surface-container-low);
-  font-family: monospace;
+  font-family: var(--font-mono);
   font-size: var(--text-base);
   line-height: 1.6;
   color: var(--on-surface-variant);
@@ -435,7 +476,6 @@
   max-height: 400px;
 }
 
-/* ── File Editor: Image preview ── */
 .file-editor-image {
   display: flex;
   align-items: center;
@@ -449,7 +489,7 @@
     linear-gradient(45deg, transparent 75%, var(--surface-container-low) 75%),
     linear-gradient(-45deg, transparent 75%, var(--surface-container-low) 75%);
   background-size: 16px 16px;
-  background-color: var(--surface);
+  background-color: transparent;
   overflow: auto;
 }
 
@@ -462,17 +502,17 @@
   background: var(--surface-container-lowest);
 }
 
-/* ── File Editor: docx preview ── */
 .file-editor-docx {
   display: flex;
   flex-direction: column;
   height: 100%;
   min-height: 0;
-  background: var(--surface);
+  background: transparent;
 }
 
 /* Toolbar row mirrors the MarkdownEditor heading toolbar (same height /
    surface / divider) so the convert action lines up with H1/H2. */
+
 .docx-preview-toolbar {
   display: flex;
   align-items: center;
@@ -505,20 +545,20 @@
   font: inherit;
   font-size: var(--text-sm);
   font-weight: 600;
-  transition: background 0.12s, color 0.12s;
+  transition:
+    background var(--duration-faster) var(--curve-decelerate-max),
+    color var(--duration-faster) var(--curve-decelerate-max);
 }
 
 .docx-preview-convert:hover:not(:disabled) {
   background: var(--hover-overlay);
   color: var(--on-surface);
 }
-
 .docx-preview-convert:disabled {
   opacity: 0.5;
   cursor: default;
 }
-
-.docx-preview-convert .material-symbols-outlined {
+.docx-preview-convert svg {
   font-size: 18px;
 }
 
@@ -542,7 +582,6 @@
   max-width: 100%;
   height: auto;
 }
-
 .docx-preview-content table {
   border-collapse: collapse;
 }
@@ -553,7 +592,6 @@
   padding: 0.3rem 0.6rem;
 }
 
-/* ── Find / Replace Bar ── */
 .find-replace-bar {
   position: absolute;
   top: 0.5rem;
@@ -571,29 +609,6 @@
   max-width: 460px;
 }
 
-.find-replace-expand {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 22px;
-  height: 26px;
-  border: none;
-  border-radius: 0.3rem;
-  background: transparent;
-  color: var(--on-surface-variant);
-  cursor: pointer;
-  flex-shrink: 0;
-  margin-top: 1px;
-}
-
-.find-replace-expand:hover {
-  background: var(--hover-overlay);
-}
-
-.find-replace-expand .material-symbols-outlined {
-  font-size: 1.1rem;
-}
-
 .find-replace-rows {
   display: flex;
   flex-direction: column;
@@ -608,23 +623,6 @@
   gap: var(--space-xs);
 }
 
-.find-replace-input {
-  flex: 1;
-  min-width: 0;
-  padding: 0.3rem 0.5rem;
-  border: 1px solid var(--outline-variant);
-  border-radius: var(--radius-sm);
-  background: var(--surface-container-lowest);
-  color: var(--on-surface);
-  font: inherit;
-  font-size: var(--text-base);
-}
-
-.find-replace-input:focus {
-  outline: none;
-  border-color: var(--accent);
-}
-
 .find-replace-count {
   font-size: 0.75rem;
   color: var(--on-surface-variant);
@@ -633,75 +631,20 @@
   text-align: center;
 }
 
-.find-replace-toggle,
-.find-replace-btn {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 26px;
-  height: 26px;
-  border: none;
-  border-radius: 0.3rem;
-  background: transparent;
-  color: var(--on-surface-variant);
-  cursor: pointer;
-  font-size: var(--text-sm);
-  font-weight: 600;
-}
-
-.find-replace-toggle:hover,
-.find-replace-btn:hover {
-  background: var(--hover-overlay);
-}
-
-.find-replace-toggle.is-active {
-  background: var(--accent);
-  color: var(--surface-container-lowest);
-}
-
-.find-replace-btn .material-symbols-outlined {
-  font-size: 1.1rem;
-}
-
-.find-replace-action {
-  padding: 0.25rem 0.6rem;
-  border: 1px solid var(--outline-variant);
-  border-radius: var(--radius-sm);
-  background: transparent;
-  color: var(--on-surface);
-  font: inherit;
-  font-size: var(--text-sm);
-  cursor: pointer;
-  white-space: nowrap;
-}
-
-.find-replace-action:hover:not(:disabled) {
-  background: var(--hover-overlay);
-}
-
-.find-replace-action:disabled {
-  opacity: 0.4;
-  cursor: default;
-}
-
-/* ── Tab Pin & Drag ── */
 .file-tab-pinned {
-  border-right: 1px solid var(--accent);
+  box-shadow: inset -1px 0 0 var(--accent);
 }
-
 .file-tab-pin-icon {
   font-size: 12px;
   opacity: 0.6;
 }
-
 .file-tab-drop-target {
   box-shadow: inset 2px 0 0 var(--accent);
 }
 
-/* ── Document Outline ── */
 .doc-outline {
   position: absolute;
-  top: 3rem;
+  top: 3.5rem;
   right: 0.5rem;
   z-index: var(--z-panel-overlay);
   display: flex;
@@ -718,6 +661,15 @@
   background: transparent;
   border: none;
   box-shadow: none;
+  pointer-events: none;
+}
+
+.doc-outline--collapsed .doc-outline-toggle {
+  pointer-events: auto;
+  opacity: 0.78;
+}
+.doc-outline--collapsed .doc-outline-toggle:hover {
+  opacity: 1;
 }
 
 .doc-outline-toggle {
@@ -739,8 +691,7 @@
 .doc-outline-toggle:hover {
   background: var(--surface-container-highest);
 }
-
-.doc-outline-toggle .material-symbols-outlined {
+.doc-outline-toggle svg {
   font-size: 16px;
 }
 
@@ -770,93 +721,3 @@
   background: var(--file-item-hover);
   color: var(--on-surface);
 }
-
-/* ── Split Editor ── */
-.editor-split {
-  display: flex;
-}
-
-.editor-split--horizontal {
-  flex-direction: row;
-}
-
-.editor-split--vertical {
-  flex-direction: column;
-}
-
-.editor-split > * {
-  flex: 1;
-  min-width: 0;
-  min-height: 0;
-}
-
-.editor-split--horizontal > *:first-child {
-  border-right: 1px solid var(--border-default);
-}
-
-.editor-split--vertical > *:first-child {
-  border-bottom: 1px solid var(--border-default);
-}
-
-.editor-split--outline {
-  flex-direction: row;
-}
-
-.editor-split--outline > *:first-child {
-  flex: 1;
-  border-right: 1px solid var(--border-default);
-}
-
-.editor-split--outline > .doc-outline {
-  flex: 0 0 200px;
-  max-width: 240px;
-  overflow-y: auto;
-}
-
-.split-editor-pane {
-  display: flex;
-  flex-direction: column;
-  overflow: hidden;
-}
-
-.split-editor-pane-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: var(--space-2xs) var(--space-md);
-  background: var(--surface-container-low);
-  border-bottom: 1px solid var(--border-default);
-  flex-shrink: 0;
-}
-
-.split-editor-pane-name {
-  font-size: var(--text-xs);
-  color: var(--on-surface-variant);
-}
-
-.split-editor-close {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 20px;
-  height: 20px;
-  border: none;
-  border-radius: 4px;
-  background: transparent;
-  color: var(--on-surface-variant);
-  cursor: pointer;
-}
-
-.split-editor-close:hover {
-  background: var(--hover-overlay);
-}
-
-.split-editor-close .material-symbols-outlined {
-  font-size: 14px;
-}
-
-.split-editor-pane-content {
-  flex: 1;
-  overflow: auto;
-}
-

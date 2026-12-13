@@ -6,13 +6,13 @@ import { useAppStore } from '../store/appStore';
 const AUTOSAVE_DEBOUNCE_FALLBACK_MS = 1500;
 
 /** Dispatched by the status bar "retry" affordance to force an immediate save. */
-export const AUTOSAVE_RETRY_EVENT = 'orison:autosave-retry';
+export const AUTOSAVE_RETRY_EVENT = 'closure:autosave-retry';
 
 /**
  * Background autosave for the workspace.
  *
  * Triggers:
- *  - debounced (1500ms) whenever a dirty file tab appears
+ *  - debounced whenever a text, chapter-index, or project-meta edit appears
  *  - immediately on window blur (don't lose work when switching apps)
  *  - immediately on an explicit retry request from the status bar
  *
@@ -23,6 +23,9 @@ export function useAutoSave(): void {
   useEffect(() => {
     let timer: ReturnType<typeof setTimeout> | null = null;
     let saving = false;
+    let rerun = false;
+    let rerunForce = false;
+    let disposed = false;
 
     const clearTimer = () => {
       if (timer !== null) {
@@ -31,44 +34,30 @@ export function useAutoSave(): void {
       }
     };
 
-    const runSave = async () => {
-      if (saving) return;
+    const runSave = async (force = false) => {
+      if (saving) {
+        rerun = true;
+        rerunForce ||= force;
+        return;
+      }
       const state = useAppStore.getState();
       const projectPath = state.currentProject?.path;
-      if (!state.autoSaveEnabled || !projectPath) return;
+      if ((!state.autoSaveEnabled && !force) || !projectPath) return;
 
-      // Snapshot the paths that are dirty now; we verify these specific paths
-      // got their savedContent updated, so concurrent edits during the await
-      // don't get misread as a failure.
+      // Remember whether text changed so a successful flush can refresh the
+      // overview word count. flushDirty owns the shared success/failure state.
       const dirtyPaths = state.openFiles
         .filter((f) => f.kind === 'text' && f.content !== f.savedContent)
         .map((f) => f.path);
 
-      if (dirtyPaths.length === 0) return;
-
       saving = true;
-      state.setSaveStatus('saving');
       try {
-        const result = await state.saveAllOpenFiles();
+        const result = await state.flushDirty();
         const currentState = useAppStore.getState();
         if (currentState.currentProject?.path !== projectPath) return;
-        if (result.failed.length > 0) {
-          currentState.setSaveStatus('error');
-          return;
-        }
-
-        // Verify the files we set out to save actually landed on disk.
-        const after = currentState.openFiles;
-        const stillDirty = dirtyPaths.some((path) => {
-          const file = after.find((f) => f.path === path);
-          return file != null && file.content !== file.savedContent;
-        });
-
-        if (stillDirty) {
-          currentState.setSaveStatus('error');
-        } else {
-          currentState.setLastSavedAt(Date.now());
-          currentState.setSaveStatus('saved');
+        const onlyPendingEdits = result.failed.length === 0 && result.error === 'new edits pending';
+        if (result.failed.length > 0 || (result.error && !onlyPendingEdits)) return;
+        if (dirtyPaths.length > 0 && (onlyPendingEdits || !currentState.hasDirtyFiles())) {
           // Content landed on disk; keep the overview word count in sync.
           void currentState.refreshWordCount();
         }
@@ -79,6 +68,12 @@ export function useAutoSave(): void {
         }
       } finally {
         saving = false;
+        if (rerun && !disposed) {
+          const forceNext = rerunForce;
+          rerun = false;
+          rerunForce = false;
+          void runSave(forceNext);
+        }
       }
     };
 
@@ -91,12 +86,19 @@ export function useAutoSave(): void {
       }, interval);
     };
 
-    // Cheap trigger source: only react when the openFiles array changes identity
-    // (zustand replaces it immutably on edit).
+    // Schedule text, chapter-index and project-meta edits through one flush.
     let prevFiles = useAppStore.getState().openFiles;
+    let prevProject = useAppStore.getState().currentProject;
+    let prevChaptersPending = useAppStore.getState().chaptersMetaPending;
     const unsubscribe = useAppStore.subscribe((s) => {
-      if (s.openFiles !== prevFiles) {
+      if (
+        s.openFiles !== prevFiles ||
+        s.currentProject !== prevProject ||
+        s.chaptersMetaPending !== prevChaptersPending
+      ) {
         prevFiles = s.openFiles;
+        prevProject = s.currentProject;
+        prevChaptersPending = s.chaptersMetaPending;
         schedule();
       }
     });
@@ -106,14 +108,20 @@ export function useAutoSave(): void {
       void runSave();
     };
 
+    const retryNow = () => {
+      clearTimer();
+      void runSave(true);
+    };
+
     window.addEventListener('blur', flushNow);
-    window.addEventListener(AUTOSAVE_RETRY_EVENT, flushNow);
+    window.addEventListener(AUTOSAVE_RETRY_EVENT, retryNow);
 
     return () => {
+      disposed = true;
       clearTimer();
       unsubscribe();
       window.removeEventListener('blur', flushNow);
-      window.removeEventListener(AUTOSAVE_RETRY_EVENT, flushNow);
+      window.removeEventListener(AUTOSAVE_RETRY_EVENT, retryNow);
     };
   }, []);
 }

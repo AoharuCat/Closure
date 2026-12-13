@@ -1,0 +1,1040 @@
+# ── craft ──
+craft:
+  title: "Savoir-faire"
+  tabs:
+    guides: "Guides & genres officiels"
+    skills: "Méthodes d'écriture"
+    packs: "Préréglages inter-livres"
+    queue: "File de revue"
+    all: "Toutes les fiches"
+    rejected: "Écartées"
+    terms: "Vocabulaire"
+  status:
+    pending_review: "À relire"
+    verified: "Vérifiée"
+    rejected: "Rejetée"
+  badge:
+    stale: "Leçons à revoir"
+    staleHint: "Source à revérifier ou modifiée/supprimée — {count} leçons à relire (statut de fiche inchangé)"
+    dispute: "Divergence"
+    disputeHint: "Des sources divergent — conservées côte à côte, filtrables par rang"
+    mergeCandidate: "Doublon possible"
+  confidence:
+    low: "Conf. faible"
+    mid: "Conf. moy."
+    high: "Conf. haute"
+    tooltip: "Confiance IA {value}"
+  category:
+    qingxu: "Émotion"
+    xinxicha: "Asymétrie d'info"
+    fubi: "Jalonnement"
+    qiaoduan: "Scènes types"
+    jiegou: "Structure"
+    huoke: "Rétention lecteur"
+    qidaigan: "Gestion d'attente"
+    jiegoudafa: "Coups structurels"
+    zaogeng: "Accroches & buzz"
+    shijieguan: "Capacité d'univers"
+    manzu: "Gratification"
+    renshe: "Personnages"
+    sucai: "Matériaux"
+  rank:
+    approved: "Approuvée"
+    normal: "Normale"
+    rejected: "Écartée"
+  phase:
+    extracting: "Extraction"
+    categorizing: "Classement"
+    dedup: "Dédup."
+    landing: "Mise en fiche"
+  stats:
+    pending: "À relire {count}"
+    verified: "Vérifiées {count}"
+    rejected: "Rejetées {count}"
+    pendingTerms: "Termes en attente {count}"
+    dispute: "Divergences {count}"
+  list:
+    loading: "Chargement…"
+    error: "Échec du chargement : {message}"
+    empty: "Aucune fiche savoir-faire — lancez une distillation depuis Matériaux ou cliquez sur « Nouvelle fiche »"
+    searchPlaceholder: "Rechercher par titre, étiquette, thèse ou terme…"
+    clearSearch: "Effacer"
+    searchEmpty: "Aucune fiche ni terme ne correspond à cette recherche"
+  queue:
+    unlinkedMaterial: "Matériau non lié"
+    groupCount: "{count} fiches"
+    emptyWithTargets: "{count} matériaux distillables — Matériau → Distiller → Relire : lancez le lot ci-dessus ou par matériau dans Matériaux"
+    emptyRunning: "Distillation en cours — les fiches à relire apparaîtront ici dès la fin"
+    emptyDone: "Tout est à jour — aucune fiche à relire, aucune fusion en attente et aucun matériau non distillé"
+    importMaterialsCta: "Importer des documents de référence"
+    emptyUnknown: "Le pool de matériaux n'est pas encore prêt (non chargé ou erreur) — actualisez pour réessayer"
+  rejected:
+    empty: "La corbeille des fiches rejetées est vide — les fiches rejetées restent récupérables ici"
+  card:
+    back: "Retour à la liste"
+    verify: "Marquer vérifiée"
+    reject: "Rejeter"
+    rejectConfirm: "Confirmer le rejet"
+    rejectReasonLabel: "Motif du rejet (optionnel, visible dans Écartées)"
+    rejectReasonShown: "Motif du rejet : {reason}"
+    recover: "Récupérer"
+    title: "Nom du procédé"
+    term: "Terme (la catégorie suit le terme)"
+    disputeToggle: "Marqueur de divergence"
+    disputeOn: "Divergente (cliquer pour retirer)"
+    disputeOff: "Sans divergence (cliquer pour marquer)"
+    tags: "Étiquettes"
+    tagPlaceholder: "Ajouter une étiquette…"
+    tagAdd: "Ajouter"
+    tagRemove: "Retirer l'étiquette {tag}"
+    condensed: "Thèse (condensée)"
+    sourceMaterials: "Sources : {names}"
+    points: "Points clés (un par ligne)"
+    scenarios: "Scènes d'application (une par ligne)"
+    counterexamples: "Contre-exemples (un par ligne)"
+    listFieldPlaceholder: "Un par ligne ; vide = aucun"
+    teachingCount: "{count} leçons"
+    teachings: "Leçons ({count})"
+    unknownAuthor: "Auteur inconnu"
+    originDecon: "Étude de livre : {book}"
+    originDeconNoTitle: "Étude de livre"
+    tierOriginal: "Original"
+    tierCommunity: "Communauté"
+    tierCriticism: "Critique"
+    staleHint: "Source à revérifier ou modifiée/supprimée — l'extrait reste valide, l'ancre peut avoir glissé"
+    mediaStaleBadge: "Source à revérifier"
+    mediaStaleHint: "Le média source n'a pas été revérifié ou a bougé — observations et ancres conservées ; vérifiez le média avant de vous y fier"
+    anchorJump: "Ouvrir la source à l'ancre"
+    anchorHint: "Paragraphe {para} · car. {chars} (.md dérivé)"
+    anchorOpened: "Matériau source ouvert (paragraphe {para})"
+    anchorMissing: "Matériau ou .md dérivé introuvable (supprimé ?) — l'extrait reste sur la fiche"
+    anchorOpenFailed: "Impossible d'ouvrir la source"
+    anchorPathCopied: "Chemin global copié — ouvrez-le avec votre éditeur système : {path}"
+    originMediaWeb: "Analyse capture web"
+    originMediaVideo: "Analyse vidéo locale"
+    mediaSourceJump: "Afficher le média source"
+    mediaSourceJumpHint: "Afficher le média dans le dossier ou copier le chemin (source : {sourceId})"
+    mediaSourceMissing: "Fichier média introuvable (déplacé ou supprimé ?) — l'observation reste sur la fiche"
+    mediaSourceRevealed: "Média source affiché dans le dossier"
+    observationLabel: "Observation média du chercheur"
+    observationNotQuote: "Observation visuelle/média (non citation verbatim)"
+    consumedModalitiesLabel: "Modalités exploitées"
+    modality_screenshots: "Captures web"
+    modality_frames: "Images vidéo décodées"
+    modality_subtitles: "Repères de sous-titres"
+    modalityNoAudio: "Piste audio non exploitée"
+    anchorWebScreenshot: "Capture web #{id}"
+    anchorVideoFrame: "Image vidéo {time} (PTS {pts} s)"
+    anchorBasisExact: "Ancre d'image exacte"
+    anchorSubtitleCues: "Sous-titres {range} ({count} répliques)"
+    anchorCueCalibrated: "Chronologie calibrée"
+    anchorCueApproximate: "Chronologie approchée (décalage {offset} ms)"
+    mediaExpandImage: "Agrandir l'image"
+    mediaCollapseImage: "Réduire l'image"
+    mediaPreviewUnavailable: "Image d'ancre indisponible : {path}"
+    mediaPreviewLoading: "Chargement de l'image d'ancre…"
+    mediaLimitationsLabel: "Limites de la preuve"
+    delete: "Supprimer"
+    deleteTitle: "Supprimer la fiche de savoir-faire"
+    deleteConfirm: "Supprimer définitivement la fiche « {title} » ? Cette action est irréversible."
+  tagFilterHint: "Cliquer pour filtrer par cette étiquette"
+  merge:
+    title: "Comparaison côte à côte"
+    pendingTitle: "Fusions à arbitrer ({count})"
+    rowTitle: "Thèse en double"
+    newClaim: "Nouvelle thèse"
+    existing: "Fiche existante"
+    similarity: "Similarité {value}"
+    similarityHint: "Similarité cosinus des vecteurs (mesure pure) — ≥0,98 déjà fusionnée auto ; voici la tranche de revue 0,85–0,98"
+    disputePredicted: "Le LLM prévoit un conflit sémantique : {reason}"
+    noDispute: "Le LLM n'a vu aucune divergence"
+    disputeUnavailable: "Verdict de divergence indisponible (échec LLM lors de la distillation)"
+    existingGone: "La fiche existante a été supprimée — fusion impossible. Examinez la nouvelle thèse à gauche puis choisissez « Garder séparée » ou « Rejeter »."
+    merge: "Fusionner"
+    independent: "Garder séparée"
+    dismiss: "Rejeter"
+    reviewGone: "Cette revue de fusion est déjà résolue ou absente"
+  terms:
+    pendingTitle: "Termes en attente ({count})"
+    pendingEmpty: "Aucun terme en attente — les propositions hors lexique apparaissent ici"
+    approve: "Approuver"
+    merge: "Fusionner dans"
+    mergeTargetPlaceholder: "Fusionner dans…"
+    allTitle: "Tous les termes ({count})"
+    mergedInto: "Fusionné → {target}"
+    pendingSuffix: " (en attente)"
+  distill:
+    run: "Distiller"
+    jump: "Voir les fiches"
+    idleBadge: "Non distillé"
+    pendingBadge: "En file"
+    runningBadge: "{phase}·{elapsed}"
+    runningTooltip: "{phase}·écoulé {elapsed}"
+    doneBadge: "Distillé·{count} sorties"
+    doneTooltip: "{newCards} nouvelles fiches · {mergedAuto} leçons fusionnées auto"
+    doneTooltipStats: "Registre : thèses {claims} · ancrées {anchored} · rejet sans ancre {droppedNoAnchor} · malformées {droppedMalformed} · sans catégorie {droppedNoCategory}"
+    doneErrorNote: "Note : {note}"
+    failedBadge: "Échec·réessayer"
+    deletedBadge: "Matériau supprimé"
+    notDistillable: "Matériau non prêt (pending/failed non distillables)"
+    queuedToast: "Mis en file pour distillation"
+    failedToast: "Échec de mise en file : {message}"
+    batchHead: "Distillation par lot"
+    batchCount: "{count} à distiller"
+    batchRun: "Distiller tout le lot"
+    batchRunHint: "Met en file {count} matériaux non distillés ou en échec (phases visibles ci-dessus)"
+    batchEmpty: "Aucun matériau distillable (non prêt, ou déjà distillé / en cours)"
+    batchQueuedToast: "{count} matériaux mis en file pour distillation"
+    batchCountUnknown: "Nombre distillable inconnu"
+    batchPoolUnknown: "Le pool de matériaux n'est pas encore prêt — actualisez"
+    skip:
+      not-found: "Matériau introuvable"
+      not-ready: "Matériau non prêt (pending/failed)"
+      already-running: "Distillation déjà en cours"
+      hash-unchanged: "Déjà distillé et source inchangée — ignoré"
+  action:
+    refresh: "Actualiser"
+    newCard: "Nouvelle fiche"
+  detail:
+    label: "Détails de savoir-faire"
+    close: "Fermer"
+    resize: "Redimensionner le volet"
+  hub:
+    docType:
+      shuangdian: "Gratifications"
+      jinshouzhi: "Atouts majeurs"
+      playbook: "Manuels de genre"
+      qiaoduan: "Temps forts"
+      jiezou: "Rythme"
+      liliang: "Systèmes de puissance"
+      pattern: "Schémas structurels"
+      character: "Art du personnage"
+      kaogu: "Documentation"
+      uncategorized: "Non classé"
+    source:
+      bundled: "Officiel"
+      user_overlay: "Ma surcharge"
+      user_research: "Recherche IA"
+      decon: "Étude de livre"
+    guides:
+      detailLabel: "Détails du guide officiel"
+      searchPlaceholder: "Rechercher par titre, résumé, étiquette ou genre…"
+      filterType: "Filtrer par catégorie"
+      filterSource: "Filtrer par source"
+      allTypes: "Toutes catégories"
+      allSources: "Toutes sources"
+      pinnedOnly: "Épinglés au livre ({count})"
+      summaryCount: "{shown} / {total} affichés ({overlays} personnalisés)"
+      empty: "Aucun guide disponible dans la base de connaissances"
+      filterEmpty: "Aucun document ne correspond aux filtres"
+      overlayBadge: "Personnalisé"
+      adultBadge: "Adulte (R18)"
+      recommendedBadge: "Recommandé pour ce genre"
+      pinnedBadge: "Épinglé au livre"
+      pinAction: "Épingler à ce livre"
+      unpinAction: "Désépingler du livre"
+      pinNeedsProject: "Ouvrez d'abord un projet pour y épingler des guides"
+      pinLimitReached: Vous pouvez épingler jusqu’à {max} guides par livre. Désépinglez-en un pour en ajouter un autre.
+      pinnedToast: "Épinglé au livre courant pour accès rapide"
+      unpinnedToast: "Retiré des épingles de ce livre"
+      quoteInChatAction: Citer dans le chat
+      quoteInChatPrompt: "Appuie-toi sur le guide de métier « {title} » (ID : {id}) pour la tâche d’écriture actuelle : {summary}"
+      quotedInChatToast: « {title} » cité dans le chat Closure
+      editOverlay: "Éditer la surcharge globale"
+      cancelEdit: "Annuler"
+      saveOverlay: "Enregistrer la surcharge"
+      savingOverlay: "Enregistrement…"
+      resetDefault: "Rétablir défaut officiel"
+      deleteCustom: "Supprimer doc perso."
+      overlayEmptyError: "Le corps du document ne peut pas être vide"
+      overlaySavedToast: "Enregistré comme surcharge globale"
+      overlaySaveFailed: "Échec d'enregistrement : {message}"
+      overlayResetToast: "Rétabli à la version officielle"
+      customDeletedToast: "Document personnalisé supprimé"
+      overlayResetFailed: "Échec de réinitialisation : {message}"
+      fieldTitle: "Titre du document"
+      fieldType: "Catégorie"
+      fieldSummary: "Résumé"
+      fieldTags: "Étiquettes (séparées par virgules)"
+      fieldBody: "Corps (Markdown)"
+      sourceUrlLabel: "Source de référence : {url}"
+    skills:
+      detailLabel: "Détails de méthodologie"
+      searchPlaceholder: "Rechercher par nom, usage ou annexe…"
+      summaryCount: "{count} méthodologies"
+      empty: "Aucune méthode d'écriture intégrée trouvée"
+      filterEmpty: "Aucune méthode ne correspond à votre recherche"
+      refsCount: "{count} annexes"
+      mainDocTab: "Guide principal (SKILL.md)"
+      copyAction: "Copier le Markdown"
+      copiedToast: "Texte de méthodologie copié"
+      copyFailedToast: "Copie impossible — sélectionnez et copiez manuellement"
+      launchInChatAction: Lancer en chat (@{skillId})
+      launchInChatPrompt: "@{skillId} Applique la méthode « {title} » pour analyser et faire avancer mon projet actuel :"
+      launchedInChatToast: « {title} » chargé dans le chat Closure
+      categories:
+        screenwriting: Atelier scénario & révision d’ouverture
+        methodology: Méthodologies narratives & structure
+        craftOverlay: Renforts d’écriture par tour
+        coldStart: Guides de démarrage à froid
+        custom: Compétences du projet & perso
+      displayNames:
+        screenwritingCraft: Art du scénario & pivot en 3 scènes
+        openingThreeChaptersOptimizer: Optimiseur des 3 premiers chapitres
+        writersRoomRevisionCoach: Coach de révision en salle d’auteurs
+        antiCollapseGuardrailsMethod: Garde-fous anti-effondrement long format
+        characterArchitect: Architecture des personnages
+        desireEmotionMethod: Tension désir et émotion
+        fourCausesMethod: Causalité narrative aux quatre causes
+        informationGapMethod: Asymétrie d'information et suspense
+        pacingRhythmMethod: Conception du rythme et de la cadence
+        sceneDramaMethod: Construction dramatique de scène
+        sixStepMethod: Méthode d’arc long en 6 étapes
+        storyPremiseMethod: Prémisse narrative et concept fort
+        worldBuildingMethod: Systèmes de construction d'univers
+        worldSystemArchitect: Architecte des règles & tables système
+        characterNaming: Spécialiste d’onomastique & noms
+        narrativeDepthArchitect: Profondeur narrative & sous-texte
+        sceneStorycraftDirector: Mise en scène & blocage dramatique
+        characterCraftArchitect: Voix et cohérence d’arc du personnage
+        coldStartThorough: "Démarrage à froid : univers & casting complets"
+        coldStartBackbone: "Démarrage à froid : ossature rapide"
+        coldStartLightweight: "Démarrage à froid : premier jet léger"
+      descriptions:
+        screenwritingCraft: Concevez des scènes à haute tension par inversion de polarité, sous-texte et tests en trois variantes.
+        openingThreeChaptersOptimizer: "Auditez les chapitres 1 à 3 selon les critères éditoriaux : accroches, paiements narratifs et transitions de décor."
+        writersRoomRevisionCoach: Simulez une table ronde d’auteurs pour diagnostiquer les passages plats et cibler des réécritures précises.
+        antiCollapseGuardrailsMethod: "Fixez des garde-fous anti-effondrement pour le long format : rationalité antagoniste, plafonds de puissance et limites."
+        characterArchitect: Bâtissez héros et distribution avec chaînes de désir, failles internes, objectifs propres et tensions relationnelles.
+        desireEmotionMethod: Décomposez objectifs externes, besoins profonds et courbes d’escalade émotionnelle scène par scène.
+        fourCausesMethod: Testez l’inévitabilité de l’intrigue selon les causes matérielle, formelle, efficiente et finale.
+        informationGapMethod: Orchestrez l’asymétrie d’information entre lecteur et personnages pour un suspense et des retournements nets.
+        sixStepMethod: Pilotez la progression au long cours à travers six phases d’escalade, de crises et de résolutions gratifiantes.
+        worldSystemArchitect: Structurez des règles d’univers cohérentes, les jeux de factions et des tables chiffrées suivables.
+        characterNaming: Générez des noms distinctifs adaptés à l’époque, au rang social et à la musicalité des syllabes.
+        narrativeDepthArchitect: Rehaussez la densité du sous-texte, les échos de motifs et la résonance dramatique des scènes clés.
+        sceneStorycraftDirector: Dirigez concrètement le placement scénique, les ancrages sensoriels et le rythme battement par battement.
+        characterCraftArchitect: Maintenez la stricte cohérence de la voix dans les dialogues, des motivations et de l’arc d’évolution.
+        coldStartThorough: "Pour bâtir un roman long en profondeur : note d’intention, univers, distribution et plans par tome."
+        coldStartBackbone: "Pour poser vite la charpente : verrouillez l’accroche, l’objectif du héros et les trois premiers chapitres."
+        coldStartLightweight: "Pour écrire d’instinct : fixez l’essentiel minimal et passez aussitôt au brouillon du chapitre 1."
+      producesLabels:
+        worldGuardrails: Garde-fous d'univers
+        characterEnsemble: Distribution chorale
+        characterDesign: Conception de personnage
+        storyPremise: Prémisse narrative
+        informationGap: Asymétrie d'info
+        pacingRhythm: Rythme et cadence
+        sceneDrama: Conflit de scène
+        outlineArchitecture: Architecture de plan
+        writingRules: Règles de style
+    packs:
+      detailLabel: "Détails du pack inter-livres"
+      searchPlaceholder: "Rechercher par nom, description ou projet…"
+      filterKind: "Filtrer par type de pack"
+      allKinds: "Tous types"
+      summaryCount: "{count} packs"
+      empty: "Aucun pack inter-livres — enregistrez-en un depuis Règles de style, Rythme ou Analyse"
+      filterEmpty: "Aucun pack ne correspond aux filtres"
+      fromProject: "Issu de « {project} »"
+      payloadLabel: "Aperçu du contenu (JSON)"
+      copyAction: "Copier le JSON"
+      exportAction: "Exporter JSON"
+      deleteAction: "Supprimer le pack"
+      copiedToast: "JSON du pack copié"
+      copyFailedToast: "Échec de copie"
+      exportedToast: "Pack « {name} » exporté"
+      deleteConfirmTitle: "Supprimer le pack inter-livres"
+      deleteConfirmMessage: "Supprimer définitivement le pack « {name} » ? Les projets qui l'ont déjà appliqué restent inchangés."
+      deletedToast: "Pack « {name} » supprimé"
+      deleteFailedToast: "Échec de suppression : {message}"
+      kind:
+        writing_rules: "Style et règles"
+        guardrails: "Garde-fous"
+        plot_ruler: "Règle de rythme"
+        card_schema: "Modèle de fiches"
+        custom_table: "Table système perso."
+        world_sim: "Simulation du monde"
+        atlas: "Préréglage d'atlas"
+        genre_bundle: "Panoplie de genre"
+        anti_cliche_wordbank: "Lexique anti-clichés"
+        decon_bundle: "Recette d'étude"
+      reuseHint:
+        writing_rules: "Appliquez ce pack dans Règles de style d'un projet pour réutiliser son style et ses contraintes."
+        guardrails: "Appliquez-le dans les garde-fous d'un projet pour synchroniser interdits et limites."
+        plot_ruler: "Utilisez cette règle dans Plan & Structure pour calibrer le rythme des tomes et chapitres."
+        card_schema: "Réutilisez ces modèles de champs lors de la création de fiches dans un nouveau projet."
+        custom_table: "Initialisez des tables système sur ce modèle dans tout nouveau livre."
+        world_sim: "Réutilisez ces factions et paramètres lors de la création d'un bac à sable Monde."
+        atlas: "Réutilisez cette légende et ces calques dans l'Atlas mondial."
+        genre_bundle: "Appliquez comme modèle de départ pour un nouveau livre du même genre."
+        anti_cliche_wordbank: "Activez dans Règles de style et lint pour filtrer les clichés récurrents."
+        decon_bundle: "Regroupe axes d'étude, aperçu canon et stats de style pour calibrer de nouveaux livres."
+      openWritingRules: Ouvrir les règles de style
+      openDecon: Ouvrir l'analyse d'œuvre
+    manualCard:
+      dialogTitle: "Créer une fiche savoir-faire"
+      titlePlaceholder: "ex. : Renversement en 3 paliers"
+      summaryPlaceholder: "Résumé en une ligne du problème résolu…"
+      condensedPlaceholder: "Expliquez le principe central et la méthode concrète…"
+      tagsPlaceholder: "ex. : gratification, amorce, suspense (séparés par virgules)"
+      ratingScopeLabel: "Portée de contenu"
+      scopeGeneral: "Tout public"
+      scopeAdult: "Adulte uniquement (R18)"
+      sectionClaim: "Thèse centrale"
+      sectionPoints: "Points clés"
+      sectionScenarios: "Scènes d'application"
+      sectionCounterexamples: "Contre-exemples"
+      cancel: "Annuler"
+      submit: "Enregistrer en base globale"
+      saving: "Enregistrement…"
+      createdToast: "Fiche « {title} » créée dans la base globale"
+      createFailedToast: "Échec de création de fiche : {message}"
+    terms:
+      preWriteReadiness: contrôle de préparation avant écriture
+      cognitionGraph: point de vue cognitif du personnage
+      independentAgenda: agenda indépendant
+      syncIntoStoryFiles: et se synchronise dans les fichiers du récit
+      storyUnits: unités narratives
+      settingArchive: archive de codex associée
+    experts:
+      sectionTitle: Profils d’experts (intégrés et projet)
+      countSummary: "{builtin} intégrés · {project} du projet"
+      loadError: "Échec du chargement des profils d’experts : {message}"
+      layerBuiltin: Intégré
+      layerProject: Projet
+      securityWarn: Alerte sécurité
+      securityWarnHint: Ce profil a déclenché une alerte de sécurité ; vérifiez ses consignes.
+      securityBlocked: Bloqué (sécurité)
+      securityBlockedHint: Bloqué par les règles de sécurité ; ne sera pas chargé lors de l’exploration.
+    learn:
+      openBtn: Cristalliser un savoir-faire (/learn)
+      dialogTitle: Cristalliser un savoir-faire projet (/learn)
+      dialogSubtitle: Transformez vos enseignements d’écriture en savoir-faire projet réutilisable par Closure après contrôle de sécurité.
+      needsProject: Ouvrez d’abord un projet pour y enregistrer un savoir-faire cristallisé.
+      requiredFieldsError: Veuillez renseigner le nom, la description courte et le contenu de la méthode.
+      bridgeUnavailable: L’interface locale de cristallisation est indisponible. Redémarrez l’application ou réessayez plus tard.
+      savedToast: Savoir-faire projet « {slug} » cristallisé
+      saveFailedGeneric: Impossible de cristalliser le savoir-faire. Vérifiez votre saisie et réessayez.
+      successTitle: "Savoir-faire projet enregistré : {slug}"
+      savedPathLabel: "Emplacement :"
+      descriptionTruncatedHint: "Note : La description courte dépassait la limite et a été tronquée automatiquement."
+      securityWarningsTitle: Enregistré avec alertes de sécurité
+      securityBlockedTitle: Bloqué par le contrôle de sécurité (non enregistré)
+      alreadyExistsHint: Un savoir-faire nommé « {slug} » existe déjà. Cochez l’option de remplacement ci-dessous pour le mettre à jour.
+      reasonInvalidSlug: Le nom ne permet pas de générer un identifiant valide. Essayez un intitulé plus clair.
+      reasonEmptyBody: Le contenu de la méthode ne peut pas être vide.
+      reasonSecurityBlocked: Le contenu a déclenché une règle de blocage de sécurité (injection ou exfiltration). Retirez les passages signalés et réessayez.
+      reasonAlreadyExists: Ce savoir-faire projet existe déjà
+      reasonSandboxReadonly: Le projet bac à sable de démonstration est en lecture seule.
+      reasonPathEscape: Le chemin cible sort du dossier sécurisé du projet et a été refusé.
+      reasonRatingTrackBlocked: La classification actuelle du projet n’autorise pas l’enregistrement de ce contenu.
+      reasonInvalidInput: Format des champs invalide. Vérifiez votre saisie et réessayez.
+      fieldName: Nom du savoir-faire
+      fieldNamePlaceholder: ex. gestion-asymetrie-factions
+      fieldPermission: Mode d’autorisation
+      permission_discussion: Discussion
+      permission_execution: Exécution
+      permission_readonly: Lecture seule
+      permission_suggest: Suggestion
+      permission_auto: Automatique
+      fieldDescription: Brève description de déclenchement
+      fieldDescriptionHint: Une phrase précisant quand Closure doit mobiliser ce savoir-faire.
+      fieldDescriptionPlaceholder: ex. À utiliser quand un chapitre gère 3 factions ou plus à information asymétrique
+      fieldBody: Contenu de la méthode (Markdown)
+      fieldBodyPlaceholder: Décrivez les étapes réutilisables, contre-exemples à éviter et règles d’application…
+      fieldAppliesTo: S’applique à (facultatif)
+      fieldAppliesToPlaceholder: ex. intrigue politique, avant un retournement
+      fieldProduces: Produit (facultatif)
+      fieldProducesPlaceholder: ex. scene-drama, information-gap
+      fieldSourceSummary: Origine de l’expérience (facultatif)
+      fieldSourceSummaryPlaceholder: ex. Révision du chap. 12 et passe 3 de l’arbre des lacunes
+      fieldOverwrite: Remplacer le savoir-faire projet s’il existe déjà
+      createAnother: En créer un autre
+      cancelBtn: Annuler
+      doneBtn: Terminer
+      submitBtn: Vérifier et enregistrer
+      submittingBtn: Vérification et enregistrement…
+  toast:
+    saved: "Enregistré"
+    savedDowngraded: "Enregistré — fiche vérifiée repassée à relire"
+    saveFailed: "Échec d'enregistrement : {message}"
+    reviewFailed: "Échec de l'action : {message}"
+    verified: "Vérifiée — fiche désormais consultable"
+    rejected: "Rejetée — conservée dans Écartées, récupérable"
+    recovered: "Récupérée — repassée à relire"
+    rankSaved: "Rang de leçon mis à jour (statut de fiche inchangé)"
+    mergeMerged: "Fusionnée — leçon rattachée à la fiche existante (à relire)"
+    mergeIndependent: "Séparée — nouvelle fiche créée (à relire)"
+    mergeDismissed: "Thèse rejetée (consignée)"
+    mergeFailed: "Échec de résolution : {message}"
+    termApproved: "Terme « {name} » approuvé"
+    termMerged: "Terme « {name} » fusionné — {count} fiches réorientées"
+    termFailed: "Échec sur le vocabulaire : {message}"
+    deleted: "Fiche supprimée"
+    deleteFailed: "Échec de la suppression de la fiche : {message}"
+
+# ── materials ──
+materials:
+  parser:
+    jobSummary: "{status} · {mode}"
+    historyEntry: "{status} · {mode} · {created}"
+    stoppedLocalNotice: "Attente locale arrêtée. Vérifiez la tâche d'origine pour connaître l'état d'exécution ; l'annulation n'est pas confirmée."
+    taskRevision: "Révision des réglages capturée par cette tâche : {revision}"
+    settings: "Réglages d'analyse"
+    title: "Analyse documentaire · {name}"
+    refresh: "Actualiser la progression"
+    loading: "Lecture des journaux d'analyse…"
+    readFailed: "Impossible de lire les journaux d'analyse : {message}"
+    unavailable: "Analyse indisponible : {message}"
+    notStarted: "Ce PDF n'a encore aucun journal d'analyse."
+    startLocal: "Lancer l'analyse locale"
+    startOnline: "Téléverser et analyser en ligne"
+    uploadNotice: "Ce PDF sera envoyé au service officiel MinerU. Consultez ses quotas et limites."
+    localNotice: "Analyse sur cet ordinateur. Un échec n'enverra jamais le fichier automatiquement."
+    frozenSettings: "Cette tâche conserve l'emplacement et les réglages capturés au départ. Toute modification s'applique aux tâches suivantes."
+    stages: "Progression d'analyse et d'import"
+    working: "Traitement du document"
+    retrySuffix: "Poursuivre les étapes inachevées"
+    stopWaiting: "Arrêter d'attendre"
+    stoppedNotice: "Attente locale arrêtée. La tâche en ligne continue peut-être. Vérifier ou reprendre utilise la tâche d'origine."
+    source: "Voir la page source"
+    sourcePage: "Page {page}"
+    noPageText: "Aucun texte extrait disponible pour cette page."
+    region: "Zone source en points PDF : {bounds}"
+    normalizedRegion: "Zone source en coordonnées normalisées : {bounds}"
+    pageOnly: "Aucune zone fiable fournie. Seule la page source est identifiée."
+    confidence: "Confiance fournie par l'analyseur : {value}"
+    viewFigure: "Voir la figure ou le tableau"
+    viewPageImage: "Voir l'image de la page"
+    noPageImage: "Aucune image de page complète vérifiée fournie ; une image de figure ne représente pas toute la page."
+    loadingImage: "Lecture de l'image enregistrée"
+    imageFailed: "Impossible de lire l'image. Resélectionnez la ressource pour réessayer."
+    sourceImage: "Image complète de la page source {page}"
+    figureImage: "Ressource figure ou tableau de la page {page}"
+    detailsTruncated: "Certaines pages ou contenus sont omis de cette vue ; cela n'indique pas une extraction incomplète."
+    history: "Historique d'analyse"
+    mode:
+      local: "MinerU local"
+      online: "MinerU en ligne officiel"
+    status:
+      pending: "En attente"
+      running: "En cours"
+      completed: "Analyse et import terminés"
+      failed: "Inachevé"
+      partial: "Partiellement terminé"
+      unknown: "Résultat amont à rapprocher"
+      stopped: "Attente arrêtée"
+      stale: "Source ou réglages modifiés ; ancien résultat non publié"
+    stage:
+      execution: "Analyser"
+      fetch: "Récupérer les résultats"
+      persist: "Enregistrer structure et ressources"
+      import: "Importer le matériau"
+      index: "Préparer l'index de recherche"
+      notify: "Mettre à jour la notification"
+    stageState:
+      pending: "Non commencé"
+      running: "En cours"
+      done: "Terminé"
+      failed: "Échec ; voir les options de reprise"
+      unknown: "À rapprocher"
+    coverage:
+      partial: "Seule une partie des pages demandées a été récupérée. Extraction incomplète."
+      unknown: "Couverture des pages non confirmée. Extraction incomplète."
+  library:
+    metadataUnavailable: "La bibliothèque globale est indisponible. Vos saisies restent ici ; vérifiez son statut avant d'enregistrer."
+    importUnavailable: "La bibliothèque globale est indisponible. Vos saisies et résultats sont conservés ; vérifiez avant d'importer ou choisissez Ce projet."
+    title: "Activer la bibliothèque globale"
+    loading: "Vérification de la bibliothèque globale…"
+    unavailable: "Vos matériaux existants restent lisibles. Activez la bibliothèque globale pour poursuivre leur traitement."
+    enable: "Activer la bibliothèque globale"
+    busy: "Activation…"
+    ready: "Bibliothèque globale prête"
+    confirm: "Cette bibliothèque contient {count} matériaux. Contenus, corrections et provenances actuels seront préservés. L'historique de traitement démarre à l'activation ; l'historique antérieur ne peut être récupéré. Aucun matériau n'est retraité à cette étape."
+    failed: "Impossible d'activer ou vérifier la bibliothèque globale : {message}. Actualisez pour voir son état."
+    recovery: "La bibliothèque globale requiert une récupération : {message}"
+  title: "Matériaux"
+  scope:
+    project: "Ce projet"
+    global: "Bibliothèque globale"
+    projectDisabledHint: "Aucun projet ouvert — passez en bibliothèque globale ou ouvrez un projet"
+  list:
+    name: "Nom"
+    medium: "Origine"
+    quality: "Qualité"
+    chapters: "Chapitres"
+    chars: "Car."
+    time: "Ingéré"
+    empty: "Aucun matériau — déposez ou sélectionnez des fichiers à ingérer"
+    searchPlaceholder: "Rechercher par nom, auteur, format ou origine…"
+    clearSearch: "Effacer"
+    searchEmpty: "Aucun matériau ne correspond à cette recherche"
+    loading: "Chargement…"
+    error: "Échec du chargement : {message}"
+    retry: "Réessayer"
+    emptyGuide: Déposez romans de référence, notes d'univers, recherches ou chapitres modèles (Markdown, TXT, PDF, DOCX, EPUB) pour la recherche IA, l'analyse et l'extraction de fiches de métier.
+    emptyBrowse: Choisir des fichiers locaux
+  preview:
+    paneLabel: "Aperçu texte du matériau global"
+    readOnlyBadge: "Aperçu global lecture seule"
+    charsInfo: "{shown} / {total} car. affichés"
+    copyPath: "Copier le chemin"
+    loading: "Lecture du texte du matériau global…"
+    error: "Échec du chargement de l'aperçu : {message}"
+    truncatedHint: "Premiers {shown} car. chargés sur {total}"
+    loadMore: "Charger la suite"
+    loadingMore: "Chargement…"
+    loadMoreFailed: "Échec du chargement supplémentaire : {message}"
+  format:
+    txt: "TXT"
+    md: "MD"
+    docx: "DOCX"
+    pdf: "PDF"
+    epub: "EPUB"
+    srt: "SRT"
+    ass: "ASS"
+    vtt: "VTT"
+    mp4: "MP4"
+    mkv: "MKV"
+    webm: "WEBM"
+    mov: "MOV"
+    m4v: "M4V"
+  medium:
+    novel_text: "Texte de roman"
+    lecture: "Cours / conférence"
+    interview: "Entretien"
+    criticism: "Critique"
+    wiki: "Wiki / communauté"
+    other: "Autre"
+    game_files: "Fichiers de jeu"
+    community_data: "Transcription communauté"
+    runtime_hook: "Hook d'exécution"
+    screen_capture: "Capture d'écran"
+    video: "Vidéo"
+  tier:
+    original: "Original"
+    community: "Communauté"
+    criticism: "Critique"
+    unspecified: "Non classé"
+  quality:
+    scanned: "Numérisé"
+    nonUtf8: "Encodage douteux"
+    ok: "Qualité OK"
+    failed: "Échec d'ingestion"
+  chapter:
+    separator: "·"
+    count: "{count} chapitres"
+    method:
+      regex: "Découpage regex"
+      llm-fallback: "Découpage IA"
+      manual: "Tri manuel"
+      none: "Sans chapitres"
+    confidence:
+      high: "Haute confiance"
+      medium: "Confiance moyenne"
+      low: "Faible confiance"
+      manual: "Manuel"
+    lowConfidenceBadge: "Chapitres à vérifier"
+    lowConfidenceHint: "Limites de chapitres peu fiables (vérification manuelle en attente) ; la recherche reste intacte. Éditez les repères de chapitre dans le .md dérivé et réingérez."
+  action:
+    delete: "Supprimer"
+    deletePending: "Suppression en attente"
+    deletePendingHint: "Suppression inachevée. Les fichiers restants et la demande initiale sont conservés pour vérification. Actualisez pour vérifier."
+    deleteConfirmTitle: "Supprimer le matériau"
+    deleteConfirmMessage: "Supprimer « {name} » ? Le fichier source, le .md dérivé et l'index de recherche seront retirés."
+    deleteConfirmLabel: "Supprimer"
+    deleteAgain: "Reconfirmer la suppression"
+    deleteAgainTitle: "Reconfirmer la suppression du matériau"
+    deleteAgainMessage: "La suppression précédente de « {name} » ne s'est pas terminée. Les fichiers actuels ont peut-être changé.
+
+      Chemin source : {path}
+
+      Confirmer lance une nouvelle demande pour supprimer la source, le .md dérivé et l'index."
+    reingest: "Réingérer"
+    openDerived: "Ouvrir le .md dérivé"
+    revealDerived: "Afficher dans le dossier"
+    revealInFinder: Afficher dans le Finder
+    editProvenance: "Provenance"
+    refresh: "Actualiser"
+    import: "Importer des fichiers"
+    importHint: "Choisir des fichiers locaux à ingérer"
+    decon: "Étude"
+    deconHint: "Démarrer une nouvelle étude depuis ce matériau — réglez palier et axes sur la page Analyse"
+    deconNotEligible: "Non analysable : matériau non prêt, zéro chapitre ou découpage peu fiable (réingérez ou corrigez d'abord)"
+    deepRead: Lecture approfondie (DAG)
+    deepReadHint: Ouvrir cette ressource dans l’espace DAG pour une lecture approfondie avec Closure
+    deepReadNotReady: La ressource n’est pas prête ; attendez la fin de l’import pour l’ouvrir dans le DAG
+  detail:
+    label: "Détails et provenance du matériau"
+    close: "Fermer le volet"
+    resize: "Redimensionner le volet"
+  import:
+    entrySeparator: " — "
+    dropzone: "Déposez ou choisissez des fichiers — documents & sous-titres TXT / MD / DOCX / PDF / EPUB / SRT / ASS / VTT jusqu'à 50 Mo ; vidéos locales MP4 / MKV / WEBM / MOV / M4V jusqu'à {videoMaxMb} Mo (max 250 par lot)"
+    dropzoneGlobal: "Déposez ou choisissez des fichiers pour la bibliothèque globale — TXT / MD / DOCX / PDF / EPUB / SRT / ASS / VTT (max 250 par lot, 50 Mo chacun ; vidéo locale réservée à Ce projet)"
+    dropzoneActive: "Relâcher pour importer"
+    browse: "Parcourir…"
+    progress: "Importation {done}/{total}…"
+    summary: "{count} importé(s)"
+    rejectedSummary: "{count} refusé(s)"
+    failedSummary: "{count} échec(s) d'ingestion (fichiers copiés ; vérifiez et réessayez)"
+    rejectedKind:
+      unsupported-format: "Format non pris en charge"
+      video-project-only: "La vidéo locale est réservée à « Ce projet »"
+      too-large: "Dépasse 50 Mo"
+      too-large-video: "Dépasse la limite vidéo de {maxMb} Mo"
+      batch-overflow: "Dépasse 250 par lot"
+      stem-conflict: "Même nom avec extension différente (écraserait le .md dérivé)"
+      sensitive: "Source dans un dossier sensible"
+      missing: "Fichier source inaccessible"
+    failedTitle: "Échec de l'import : {message}"
+    source:
+      title: "Étiqueter la source (optionnel — alimente badges, recherche et étude)"
+      skipMedium: "Passer (défaut : Autre)"
+      skipTier: "Passer (défaut : Non classé)"
+      saved: "Enregistré"
+    sourceSaveFailed: "Échec d'enregistrement de l'étiquette : {message}"
+  provenance:
+    title: "Provenance"
+    nameLabel: "Titre"
+    medium: "Catégorie"
+    tier: "Niveau source"
+    author: "Auteur"
+    lang: "Langue"
+    originDate: "Époque"
+    description: "Description"
+    mediumPlaceholder: "Choisir une catégorie"
+    tierPlaceholder: "Choisir un niveau"
+    saved: "Provenance mise à jour"
+    nameSaved: "Titre mis à jour"
+    saveFailed: "Échec d'enregistrement : {message}"
+    loading: "Chargement…"
+    loadFailed: "Échec du chargement : {message}"
+  online:
+    open: "Import en ligne"
+    title: "Import en ligne"
+    tabUrl: "Coller une URL"
+    tabSearch: "Recherche par mots-clés"
+    scopeLabel: "Importer vers"
+    urlLabel: "Adresse web"
+    urlPlaceholder: "https://…"
+    categoryLabel: "Catégorie"
+    categoryHint: "Provenance préremplie : {medium} · {tier} (modifiable ensuite)"
+    category:
+      community-wiki: "Wiki / communauté"
+      criticism: "Critique"
+      author-interview: "Entretien d'auteur"
+      other: "Autre"
+    import: "Importer"
+    importing: "Importation…"
+    close: "Fermer"
+    queryPlaceholder: "Rechercher sur le web et les wikis"
+    search: "Rechercher"
+    searching: "Recherche…"
+    searchFailed: "Échec de la recherche : {message}"
+    searchEmpty: "Aucun résultat — essayez d'autres mots-clés"
+    importChecked: "Importer ({count})"
+    batchOverflow: "Maximum {max} par lot"
+    needProject: "La voie projet nécessite un projet ouvert — basculez sur la bibliothèque globale"
+    sourceWeb: "Web"
+    sourceWiki: "Wiki"
+    resultTitle: "Résultats d'import"
+    outcome:
+      registered: "Importé"
+      reused: "Déjà présent (inchangé ; ignoré)"
+      orphaned: "Source disparue en cours de traitement ; non conservée"
+    resultTruncated: "Tronqué"
+    resultFailed: "Échec"
+    failureKind:
+      bad-url: "URL invalide — doit commencer par http/https"
+      fetch-failed: "Récupération échouée — erreur réseau ou bloquée par sécurité"
+      empty-content: "Aucun contenu lisible — page modèle ou rendue par script"
+      oversize: "Page trop volumineuse pour l'import"
+      stem-conflict: "Conflit avec un nom de matériau existant"
+      ingest-failed: "Échec d'ingestion"
+      invalid-input: "Entrée invalide"
+      unregistered: "Projet non enregistré — rouvrez le projet et réessayez"
+  toast:
+    deletePending: "Suppression de « {name} » en attente. Les fichiers conservés n'ont pas été déclarés supprimés."
+    deleted: "« {name} » supprimé"
+    deleteFailed: "Échec de suppression : {message}"
+    reingested: "« {name} » réingéré"
+    reingestFailed: "Échec de réingestion : {message}"
+    openDerivedFailed: "Impossible d'ouvrir le fichier dérivé"
+    derivedMissing: ".md dérivé pas encore généré — réingérez d'abord"
+    pathCopied: "Chemin copié — ouvrez-le avec votre éditeur système : {path}"
+    pathUnavailable: "Chemin de fichier introuvable — utilisez plutôt « Parcourir… »"
+  media:
+    sectionTitle: "Média & preuves temporelles"
+    anchorStatus_exact: "Ancre temporelle exacte"
+    anchorStatus_approximate: "Ancre temporelle approchée"
+    anchorStatus_unanchored: "Non ancré"
+    anchorDesc_exact: "Appuyé sur horodatages d'images décodées ou sous-titres calibrés pour vérification exacte."
+    anchorDesc_approximate: "Appuyé uniquement sur repères bruts de sous-titres ou planche-contacts ; horodatages approchés."
+    anchorDesc_unanchored: "Seul le texte dérivé est présent sans média géré ni correspondance ; les sauts fictifs sont masqués."
+    kindLocalVideo: "Vidéo locale"
+    kindSubtitle: "Piste de sous-titres"
+    audioUnanalyzedBadge: "Piste audio non analysée"
+    revealSource: "Afficher le média source"
+    openDerivedText: "Ouvrir le .md dérivé"
+    reingestForAnchor: "Réingérer pour actualiser les ancres"
+    sourcePathLabel: "Chemin source enregistré"
+    videoEvidenceLabel: "Preuves vidéo gérées"
+    manifestPath: "Manifeste média : {path}"
+    viewPath: "Vue d'ensemble : {path}"
+    sourceDigest: "Empreinte source : {hash}"
+    transcriptEvidenceLabel: "Preuves sous-titres gérées"
+    rawCuesPath: "Repères bruts : {path}"
+    mappingPath: "Correspondance temporelle : {path}"
+    mappingAbsent: "Aucune correspondance paragraphe-temps calibrée"
+    transcriptDigest: "Empreinte sous-titres : {hash}"
+    modalityBoundaryNote: "Les planches donnent un aperçu grossier et l'inspection d'images ne couvre que des extraits ; musique, ambiance et ton vocal ne sont pas analysés sans ASR."
+
+# ── kbIndex ──
+kbIndex:
+  pageSubtitle: "Consultez l'état des index de recherche dérivés et relancez-les manuellement. Données dérivées toujours reconstructibles depuis les fichiers sources."
+  loading: "Lecture de l'état d'index…"
+  craftTitle: "Base de connaissances et préréglages"
+  craftSubtitle: "Guides officiels multi-projets, notes de recherche IA, surcharges personnelles et packs de préréglages stockés dans le dossier global."
+  openPresetHub: "Ouvrir le hub global de connaissances"
+  overviewBundled: "Guides intégrés"
+  overviewResearch: "Notes de recherche IA"
+  overviewOverlays: "Mes surcharges"
+  overviewPacks: "Packs inter-livres"
+  storyTitle: "Index Codex du projet courant"
+  storySubtitle: "Index dérivé des actifs (images, etc.) et fiches codex (personnages/lieux/…/atouts) du projet ouvert."
+  noProjectHint: "Ouvrez d'abord un projet pour inspecter ou reconstruire son index codex."
+  count: "Entrées"
+  projectAssets: "Actifs (images)"
+  assetCards: "Fiches codex"
+  settingMd: "Textes d'univers (settings/*.md)"
+  chapterChunks: "Segments de chapitre"
+  chapterSummaries: "Résumés de chapitre"
+  pending: "Vecteurs en attente"
+  pendingHint: "en attente {n}"
+  model: "Modèle vectoriel"
+  modelNone: "Aucun modèle vectoriel indexé"
+  modelPending: "Vecteurs en attente ({n})"
+  degradedTitle: "Recherche vectorielle dégradée"
+  degradedPending: "{n} entrées sans vecteurs — recherche limitée au texte brut pour l'instant."
+  degradedModel: "Les vecteurs existants proviennent de « {stored} », différent du modèle configuré « {configured} ». Reconstruisez pour appliquer."
+  degradedMixed: "Les vecteurs existants proviennent de {n} versions de modèle différentes — espace vectoriel mixte. Reconstruction complète requise."
+  degradedAction: "Vérifiez le moteur de recherche actif puis reconstruisez cet index. Chargez le modèle ou connectez-vous d'abord si nécessaire."
+  rebuildCraft: "Reconstruire Craft KB"
+  rebuildStory: "Reconstruire l'index Codex"
+  rebuilding: "Reconstruction…"
+  rebuildCraftSuccess: "Base Craft reconstruite — {n} entrées."
+  rebuildStorySuccess: "Index Codex reconstruit — {n} entrées."
+  indexedSuccess: "Index des fiches prêt — {n} fiches."
+  indexedError: "Échec d'indexation des fiches : {reason}"
+  statusLoadFailed: "Échec de lecture de l'index : {reason}"
+  errorNoEmbeddingModel: "Aucun modèle vectoriel configuré. Choisissez-en un dans « Rôles des modèles » (activez d'abord un modèle compatible dans « Modèles »)."
+  errorNoProjectPath: "Impossible de résoudre le chemin du projet. Rouvrez le projet et réessayez."
+  errorSweepInProgress: "Une reconstruction en arrière-plan (rapprochement au démarrage) est en cours. Réessayez dès qu'elle se termine."
+  errorOperationFailed: "Erreur durant la reconstruction. Consultez les journaux."
+  rebuildStoryVerificationPending: "Vérification d'index en attente. Consultez l'état actuel ; l'achèvement n'est pas encore confirmé."
+  maintenanceTitle: "Maintenance globale des index et budget"
+  maintenanceSubtitle: "Configurez la limite de jetons par reconstruction globale des matériaux."
+
+# ── sourceUpdates ──
+sourceUpdates:
+  title: "Sources du projet"
+  details: "Détails de la source"
+  source: "Source"
+  task: "Tâche de mise à jour"
+  detailTabs: "Source et tâche"
+  close: "Fermer les détails"
+  resize: "Redimensionner les détails"
+  refresh: "Actualiser"
+  back: "Retour à l'écriture"
+  loading: "Vérification"
+  scanning: "Vérification des sources dans la plage filtrée, page par page…"
+  preparing: "Enregistrement et vérification des sources…"
+  awaitingReceipt: "En attente de l'accusé réel de la requête…"
+  search: "Rechercher un chapitre"
+  statusFilter: "État"
+  from: "Du chapitre"
+  to: "Au chapitre"
+  selected: "{n} sélectionnés"
+  clear: "Effacer"
+  viewScope: "Périmètre"
+  selectedScope: "Sources sélectionnées"
+  updateSelected: "Mettre à jour · {n}"
+  updateOne: "Mettre à jour ce chapitre"
+  viewAll: "Toutes les sources"
+  selectionCleared: "Filtres ou étapes modifiés. La sélection précédente a été effacée."
+  selectPage: "Sélectionner les sources éligibles de la page"
+  selectChapter: "Sélectionner le chapitre {n}"
+  chapter: "Chapitre {n}"
+  remaining: "Étapes restantes"
+  none: "Aucune"
+  page: "Page {page} / {total}"
+  previous: "Précédent"
+  next: "Suivant"
+  noSources: "Aucune source de chapitre"
+  noMatches: "Aucune source correspondante"
+  selectSource: "Sélectionner une source pour l'inspecter"
+  sourceUnavailable: "Le texte actuel ne peut pas être vérifié. Aucune mise à jour ne démarrera."
+  diagnosticsReadOnly: "Les diagnostics s'affichent à part et ne sont pas reconstruits par cette action."
+  actionIdentity: "Opération d'origine : {id}"
+  scopeCount: "{n} sources"
+  scopeLabelsNote: "Les numéros et titres actuels servent au repérage. Les sources d'origine de la tâche restent inchangées."
+  unmappedChapter: "Chapitre d'origine (non rattaché)"
+  actualStatus: "Seuls les faits enregistrés par l'hôte sont affichés. Les résultats en cours exigent vérification après arrêt."
+  continue: "Démarrer la mise à jour"
+  resume: "Poursuivre les étapes inachevées"
+  resend: "Renvoyer la requête initiale"
+  stop: "Arrêter la suite"
+  check: "Vérifier le résultat"
+  pendingNotice: "Cette requête n'est pas entièrement vérifiée. Contrôlez l'opération d'origine avant d'en lancer une autre."
+  noSelectedTask: "Sélectionnez une tâche de mise à jour"
+  recent: "Historique des mises à jour"
+  lastReceipt: "Dernier accusé d'étape"
+  receiptIdentity: "Requête de l'accusé : {id}"
+  previousReceipt: "Requête inachevée. Le dernier accusé reçu est conservé ci-dessous."
+  historicalQualification: "Qualification enregistrée lors de l'exécution. Actualisez les détails pour l'état actuel."
+  absentReceipt: "Seules les étapes enregistrées figurent ici. Une étape absente ne prouve pas qu'elle n'a pas tourné."
+  noStageReceipt: "Aucun accusé d'étape disponible ; résultat d'exécution non confirmé."
+  resultDetail: "Détails de l'étape"
+  axisUsage:
+    title: "Qualification des axes et usage historique"
+    readOnly: "La qualification actuelle et la comptabilité d'origine sont affichées séparément. Les usages réglés sont conservés après modification des sources. L'actualisation ne fait que lire les registres."
+    chapterScope: "Diagnostics d'axes limités au chapitre d'origine : {id}"
+    rows: "Diagnostics par axe"
+    qualification: "Qualification actuelle"
+    accounting: "Comptabilité historique"
+    gaps: "Lacunes diagnostiques : "
+    noGaps: "Aucune lacune signalée"
+    unavailable: "Diagnostics ou usage à vérifier. Des registres absents ne prouvent ni usage nul ni source à jour."
+    pending: "À vérifier"
+    callsDetail: "Détails des appels natifs ({n} groupes)"
+    step: "Étape d'origine : {id}"
+    callKey: "Groupe d'appels : {id}"
+    callUsage: "Ce groupe · {tokens} jetons consignés · {calls} appels · {held} jetons retenus · Usage inconnu : {unknown}"
+    attempt: "Tentative : {id} · Fil : {conversation} · Tâche : {task} · État natif : {status}"
+    attemptUsage: "Cette tentative · {tokens} jetons consignés · {held} jetons retenus"
+    operationTotal: "Usage total de l'opération d'origine"
+    operationScope: "Couvre tous les chapitres et appels de l'opération d'origine. Les détails par axe sont déjà inclus dans ce total ; ne pas additionner ni facturer en double."
+    tokens: "Jetons consignés"
+    calls: "Appels"
+    held: "Jetons retenus"
+    hasUnknown: "Inclut un usage inconnu"
+    reported: "L'usage natif consigné n'est ni une facture réelle ni une tokenisation mesurée. L'usage inconnu n'est pas compté comme nul."
+    estimated: "L'usage natif inclut des estimations ; ce n'est ni une facture réelle ni une mesure exacte. L'usage inconnu n'est pas compté comme nul."
+    violation: "L'usage natif signale un dépassement de budget. Vérifiez l'opération d'origine."
+    unattributed: "Groupes d'appels non attribués aux axes de ce chapitre"
+    unknown:
+      'yes': "Oui, à vérifier"
+      'no': "Non"
+    coverage:
+      qualified: "Diagnostics d'axes et qualification des sources complets pour ce chapitre."
+      incomplete: "Les axes de ce chapitre ne sont pas tous qualifiés. Examinez chaque axe et ses lacunes."
+      no-axis-steps: "L'opération d'origine n'a aucune étape d'axe pour ce chapitre. Cela ne prouve ni source à jour ni usage nul."
+    qualifications:
+      current: "À jour"
+      stale: "Source ou recette modifiée (obsolète)"
+      unverified: "Non vérifié"
+      cancelled: "Annulé"
+      partial: "Partiellement qualifié"
+      missing: "Manquant"
+    accountings:
+      settled: "Réglé"
+      unknown: "Inconnu, à vérifier"
+      not-recorded: "Non consigné"
+      unavailable: "Indisponible, à vérifier"
+    gapLabels:
+      native-read-unavailable: "Faits natifs illisibles"
+      native-usage-unavailable: "Usage natif illisible"
+      native-usage-owner-mismatch: "Usage natif discordant avec l'opération d'origine"
+      native-completed-axis-proof-unavailable: "Preuve d'achèvement d'axe indisponible"
+      native-completed-axis-proof-rejected: "Preuve d'achèvement d'axe rejetée"
+      native-completed-axis-proof-mismatch: "Preuve d'achèvement d'axe discordante"
+      native-facts-changed: "Faits natifs modifiés pendant la vérification"
+      operation-not-completed: "Opération d'origine inachevée"
+      operation-cancelled: "Opération d'origine annulée"
+      source-not-current: "Source modifiée"
+      recipe-not-current: "Recette modifiée"
+      recipe-unavailable: "Recette invérifiable"
+      axis-usage-not-recorded: "Usage d'axe non consigné"
+      axis-usage-unsettled: "Usage d'axe non réglé"
+      unattributed-native-calls: "Certains appels natifs sont non attribués"
+  outcomes:
+    current-reused: "Résultat existant réutilisé"
+    rebuilt: "Reconstruction exécutée"
+    host-required: "Configuration ou prise en charge hôte requise"
+    cancelled: "Signal d'arrêt reçu"
+    failed: "L'exécution a échoué"
+  moreTasks: "Page suivante"
+  previousTasks: "Page précédente"
+  stages:
+    world: "Événements du monde"
+    summary: "Résumé de chapitre"
+    index: "Index de recherche"
+    promise: "Indices"
+    arc: "Arcs"
+    mention: "Mentions"
+    story-sync: "Synchro récit"
+    atlas: "Atlas"
+    world-sim: "Sim. monde"
+  states:
+    current: "À jour"
+    stale: "À mettre à jour"
+    partial: "Partiel"
+    missing: "Non généré"
+    unverified: "À vérifier"
+    unavailable: "Indisponible"
+    not-applicable: "Non applicable"
+  filters:
+    all: "Tous les états"
+    needs: "À mettre à jour"
+    current: "À jour"
+    blocked: "À vérifier"
+  taskStates:
+    prepared: "Préparée"
+    running: "Mise à jour"
+    completed: "Terminée"
+    stopped: "Suite arrêtée"
+    recovery: "Résultat à vérifier"
+    blocked: "Partielle ou attention requise"
+  errors:
+    historyReadFailed: "Impossible de lire l'historique des mises à jour. Réessayez."
+    readFailed: "Impossible de vérifier les sources. Actualisez pour réessayer."
+    saveFailed: "Sources sélectionnées partiellement non enregistrées. Vos choix restent conservés ; aucune tâche créée."
+    sourceChanged: "Contenu source ou liaison de chapitre modifié. Vérifiez l'opération d'origine avant de continuer."
+    existingAction: "Ces sources ont déjà une tâche de mise à jour ; elle vient d'être ouverte."
+    unknown: "Résultat de la requête non vérifié. Inspectez d'abord l'opération d'origine."
+    scopeChanged: "Identité du projet modifiée. Anciennes sources et sélection effacées ; rouvrez cette vue."
+    selectionLimit: "Sélectionnez au plus 128 sources à la fois, ou resserrez la plage."
+  focusedRepair:
+    title: "Ajuster finement l'état du chapitre"
+    subtitle: "Corrige ponctuellement l'état du monde déjà extrait à partir d'une consigne d'une ligne, sans réextraire tout le chapitre. Aperçu des écarts avant enregistrement et annulation en un clic ensuite."
+    instructionLabel: "Consigne de correction"
+    instructionPlaceholder: "Ex. : Le protagoniste est arrivé à la taverne dans ce chapitre ; sa blessure légère au bras gauche n'est pas guérie…"
+    sandboxReadonly: "Projet bac à sable en lecture seule : impossible d'exécuter ou d'enregistrer une correction."
+    previewButton: "Tester l'aperçu"
+    previewing: "Aperçu en cours…"
+    commitButton: "Confirmer l'écriture"
+    committing: "Enregistrement…"
+    cancelButton: "Abandonner l'aperçu"
+    undoButton: "Annuler la correction"
+    undoing: "Annulation…"
+    repreviewButton: "Retester"
+    previewTitle: "Modifications en attente"
+    diffCount: "{n} modifications"
+    selectedCount: "{n} sélectionnées"
+    beforeLabel: "Avant"
+    afterLabel: "Après"
+    emptyValue: "(vide)"
+    attemptsNote: "Vérifié et relancé automatiquement (essai {n} validé)"
+    committedNotice: "{n} corrections d'état enregistrées."
+    undoneNotice: "Dernière correction annulée et état antérieur rétabli."
+    errors:
+      zero_effective_change: "L'essai n'a produit aucun changement effectif ; aucune modification apportée."
+      dry_run_rejected: "L'essai n'a pas passé le contrôle de cohérence. Précisez votre consigne et réessayez."
+      cas_conflict: "L'état du monde a changé entre-temps ou l'aperçu a expiré. Relancez un aperçu."
+      undo_cas_conflict: "L'état du monde a évolué après l'enregistrement ; annulation directe impossible sans écraser la suite."
+      rating_track_blocked: "La classification actuelle de l'œuvre n'autorise pas la correction d'état pour ce chapitre."
+      sandbox_blocked: "Les projets bac à sable interdisent l'exécution ou la sauvegarde de corrections d'état."
+      model_unavailable: "Aucun modèle d'extraction disponible. Configurez et activez-en un d'abord dans « Modèles »."
+      unknown: "La correction d'état a échoué. Veuillez réessayer plus tard."

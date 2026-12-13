@@ -1,0 +1,63 @@
+Atlas source adaptations and third-party notices
+
+geography-dijkstra.ts adapts the relaxation/predecessor loop from dagrejs/graphlib
+commit d649cb32a827619da09959c89d8973aaf2370b4e, lib/alg/dijkstra.ts.
+https://github.com/dagrejs/graphlib/blob/d649cb32a827619da09959c89d8973aaf2370b4e/lib/alg/dijkstra.ts
+
+generator.ts adapts the descending-neighbor river drainage approach from
+Azgaar/Fantasy-Map-Generator commit 4305a1ab74515872db28b00f2f4f9c0c09f2a98c,
+src/generators/river-generator.ts. Its bounded grid, PRNG and road adapter are local.
+https://github.com/Azgaar/Fantasy-Map-Generator/blob/4305a1ab74515872db28b00f2f4f9c0c09f2a98c/src/generators/river-generator.ts
+
+The following notices are copied verbatim from the retained implementation packet.
+Root app credits/license packaging must also include these notices on promotion.
+
+--- dagrejs/graphlib ---
+
+Copyright (c) 2012-2014 Chris Pettitt
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in
+all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+THE SOFTWARE.
+
+--- Azgaar/Fantasy-Map-Generator ---
+
+MIT License
+
+Copyright 2017-2024 Max Haniyeu (Azgaar), azgaar.fmg@yandex.com
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+You can produce, without restrictions, any derivative works from the original
+software and even reap commercial benefits from the sale of the secondary product.
+The derivates include created maps, map images, screenshots, videos, and other materials.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.

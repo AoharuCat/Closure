@@ -1,17 +1,19 @@
 import { describe, expect, it } from 'vitest';
 import {
-  compileSettingContext,
-  formatRetrievedSettings,
-  SETTING_CONTEXT_LAYOUT,
-  SUFFIX_BODY_EXCERPT_LIMIT,
   type SettingContextAssembly,
   type SettingPrefixInput,
   type EntryHit,
   type CraftHit,
   entryHitSchema,
-  craftHitSchema,
   assetCardsSchema,
 } from '../src';
+import {
+  compileSettingContext,
+  formatRetrievedSettings,
+  SETTING_CONTEXT_LAYOUT,
+  SUFFIX_BODY_EXCERPT_LIMIT,
+} from '../src/agent-tools';
+import { craftHitSchema } from '../src/server';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Story 2.3：动态后缀格式化器 + 顶层 compileSettingContext（design §3.3 / §3.4）单测。
@@ -79,7 +81,10 @@ describe('formatRetrievedSettings（Story 2.3 动态后缀格式化器）', () =
 
   it('多条 hit 以空行分隔（blocks join \\n\\n）', () => {
     const result = formatRetrievedSettings(
-      [storyHit({ name: '甲' }), storyHit({ entryId: '00001:loc_1', name: '乙', entryType: 'location' })],
+      [
+        storyHit({ name: '甲' }),
+        storyHit({ entryId: '00001:loc_1', name: '乙', entryType: 'location' }),
+      ],
       'story',
     );
     expect(result).toContain('### 甲 [character/setting_card]');
@@ -131,7 +136,14 @@ describe('formatRetrievedSettings（Story 2.3 动态后缀格式化器）', () =
 
   it('bracket 标注 sourceKind 区分来源（setting_card / setting_md / asset_card）', () => {
     const result = formatRetrievedSettings(
-      [storyHit({ entryId: '00001:md_1', entryType: 'magic_system', sourceKind: 'setting_md', name: '魔法体系' })],
+      [
+        storyHit({
+          entryId: '00001:md_1',
+          entryType: 'magic_system',
+          sourceKind: 'setting_md',
+          name: '魔法体系',
+        }),
+      ],
       'story',
     );
     expect(result).toContain('### 魔法体系 [magic_system/setting_md]');
@@ -155,11 +167,7 @@ describe('compileSettingContext（Story 2.3 顶层设定上下文汇编）', () 
   });
 
   it('story + craft 检索结果拼接进 dynamicSuffix', () => {
-    const assembly = compileSettingContext(
-      buildMinimalDoc(),
-      [storyHit()],
-      [craftHit()],
-    );
+    const assembly = compileSettingContext(buildMinimalDoc(), [storyHit()], [craftHit()]);
     expect(assembly.dynamicSuffix).toContain('### 林动 [character/setting_card]');
     expect(assembly.dynamicSuffix).toContain('### 爽点目录 [shuangdian/user]');
     // story 块在前，craft 块在后，以空行分隔。

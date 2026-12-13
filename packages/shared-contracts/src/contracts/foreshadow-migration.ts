@@ -132,7 +132,9 @@ export interface ForeshadowMigrationInput {
  *
  * 返回值经 promiseRegistrySchema.parse 校验 + 应用 defaults（输出恒为合法 PromiseRegistry）。
  */
-export function transformForeshadowToPromise(registry: ForeshadowMigrationInput): PromiseRegistry {
+export function transformForeshadowToPromise(
+  registry: ForeshadowMigrationInput,
+): ReturnType<typeof promiseRegistrySchema.parse> {
   const promises: PromiseRegistry['promises'] = [];
   const beats: PromiseRegistry['beats'] = [];
 
@@ -194,6 +196,8 @@ export function transformForeshadowToPromise(registry: ForeshadowMigrationInput)
       title: item.title,
       summary: item.content,
       status,
+      statusOrigin: 'legacy-unknown',
+      paused: false,
       importance: item.importance,
       category: 'setup_payoff',
       tags,
@@ -244,5 +248,166 @@ export function transformForeshadowToPromise(registry: ForeshadowMigrationInput)
     beats,
     version,
     updatedBy,
+    legacyForeshadowRegistry: structuredClone(registry),
   });
+}
+
+export interface PromiseMigrationDiagnostic {
+  readonly path: readonly (string | number)[];
+  readonly message: string;
+}
+
+/** Refuses this incremental load/write without renaming or reconstructing the project. */
+export class PromiseMigrationError extends Error {
+  readonly original: unknown;
+  constructor(
+    readonly diagnostics: readonly PromiseMigrationDiagnostic[],
+    original: unknown,
+  ) {
+    super(
+      `promise-migration/refused: ${diagnostics.map((row) => `${row.path.join('.')}: ${row.message}`).join('; ')}`,
+    );
+    this.name = 'PromiseMigrationError';
+    this.original = structuredClone(original);
+  }
+}
+
+function objectRecord(value: unknown): value is Record<string, unknown> {
+  return value !== null && typeof value === 'object' && !Array.isArray(value);
+}
+
+/** Structural equality for an inert YAML payload; key order is not domain identity. */
+function equalPayload(
+  a: unknown,
+  b: unknown,
+  visited = new WeakMap<object, WeakSet<object>>(),
+): boolean {
+  if (Object.is(a, b)) return true;
+  if (!a || !b || typeof a !== 'object' || typeof b !== 'object') return false;
+  if (Array.isArray(a) !== Array.isArray(b)) return false;
+  if (visited.get(a)?.has(b)) return true;
+  const partners = visited.get(a) ?? new WeakSet<object>();
+  partners.add(b);
+  visited.set(a, partners);
+  if (Array.isArray(a) && Array.isArray(b)) {
+    return a.length === b.length && a.every((row, index) => equalPayload(row, b[index], visited));
+  }
+  if (!objectRecord(a) || !objectRecord(b)) return false;
+  const keys = Object.keys(a);
+  return (
+    keys.length === Object.keys(b).length &&
+    keys.every((key) => Object.hasOwn(b, key) && equalPayload(a[key], b[key], visited))
+  );
+}
+
+/** Defaults only absent fields. Explicit malformed/partial new values survive until validation refuses them. */
+export function normalizePromiseRegistryInput(input: unknown): PromiseRegistry {
+  const original = structuredClone(input);
+  if (!objectRecord(input))
+    throw new PromiseMigrationError(
+      [{ path: ['promise_registry'], message: 'Expected a registry object' }],
+      original,
+    );
+  const next = structuredClone(input);
+  for (const key of ['arrangements', 'occurrences'] as const) {
+    if (Object.hasOwn(next, key) && next[key] === undefined)
+      throw new PromiseMigrationError(
+        [{ path: ['promise_registry', key], message: 'Supplied value must be an array' }],
+        original,
+      );
+  }
+  if (Array.isArray(next.promises))
+    next.promises = next.promises.map((row) => {
+      if (!objectRecord(row)) return row;
+      const subject = { ...row };
+      for (const key of ['statusOrigin', 'paused'] as const) {
+        if (Object.hasOwn(subject, key) && subject[key] === undefined)
+          throw new PromiseMigrationError(
+            [
+              {
+                path: ['promise_registry', 'promises', key],
+                message: 'Supplied control must have a value',
+              },
+            ],
+            original,
+          );
+      }
+      if (!Object.hasOwn(subject, 'statusOrigin')) subject.statusOrigin = 'legacy-unknown';
+      if (!Object.hasOwn(subject, 'paused')) subject.paused = false;
+      return subject;
+    });
+  if (!Object.hasOwn(next, 'arrangements')) next.arrangements = [];
+  if (!Object.hasOwn(next, 'occurrences')) next.occurrences = [];
+  const parsed = promiseRegistrySchema.safeParse(next);
+  if (!parsed.success)
+    throw new PromiseMigrationError(
+      parsed.error.issues.map((issue) => ({
+        path: [
+          'promise_registry',
+          ...issue.path.map((part) => (typeof part === 'symbol' ? String(part) : part)),
+        ],
+        message: issue.message,
+      })),
+      original,
+    );
+  return parsed.data;
+}
+
+/** Real project-load pre-parse adapter. No semantic inference, ID allocation, status sync or disk side effect. */
+export function normalizePromiseProjectInput(
+  input: Record<string, unknown>,
+): Record<string, unknown> {
+  const original = structuredClone(input);
+  const next = structuredClone(input);
+  try {
+    if (Object.hasOwn(next, 'foreshadow_registry')) {
+      const raw = next.foreshadow_registry;
+      if (!Object.hasOwn(next, 'promise_registry')) {
+        next.promise_registry = transformForeshadowToPromise(objectRecord(raw) ? raw : {});
+        // The retired key's original value (including null/scalars/invalid rows) wins over transform envelope defaults.
+        (next.promise_registry as Record<string, unknown>).legacyForeshadowRegistry =
+          structuredClone(raw);
+      } else {
+        if (!objectRecord(next.promise_registry))
+          throw new PromiseMigrationError(
+            [{ path: ['promise_registry'], message: 'Expected a registry object' }],
+            original,
+          );
+        if (
+          Object.hasOwn(next.promise_registry, 'legacyForeshadowRegistry') &&
+          !equalPayload(next.promise_registry.legacyForeshadowRegistry, raw)
+        ) {
+          throw new PromiseMigrationError(
+            [
+              {
+                path: ['promise_registry', 'legacyForeshadowRegistry'],
+                message: 'Retired raw registry collision; explicit recovery decision required',
+              },
+            ],
+            original,
+          );
+        }
+        next.promise_registry.legacyForeshadowRegistry = structuredClone(raw);
+      }
+      delete next.foreshadow_registry;
+    }
+    if (Object.hasOwn(next, 'promise_registry'))
+      next.promise_registry = normalizePromiseRegistryInput(next.promise_registry);
+    return next;
+  } catch (error) {
+    if (error instanceof PromiseMigrationError)
+      throw new PromiseMigrationError(error.diagnostics, original);
+    if (error instanceof z.ZodError)
+      throw new PromiseMigrationError(
+        error.issues.map((issue) => ({
+          path: [
+            'promise_registry',
+            ...issue.path.map((part) => (typeof part === 'symbol' ? String(part) : part)),
+          ],
+          message: issue.message,
+        })),
+        original,
+      );
+    throw error;
+  }
 }

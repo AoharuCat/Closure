@@ -54,8 +54,16 @@ describe('W3 git_commit 工具锁串行（bg 车道跨 run 并发提交不孤儿
     // 同 tick 并发派发（mirror bg 子 agent 与 leader run 的跨 run 并发窗口）。
     const ctx = { sessionId: 'test-sess', abort: new AbortController().signal };
     const [r1, r2] = await Promise.all([
-      gitCommitHandler({ params: { message: 'commit-one' }, projectDir: repoDir, ...ctx }) as unknown as Promise<{ metadata: { oid: string } }>,
-      gitCommitHandler({ params: { message: 'commit-two' }, projectDir: repoDir, ...ctx }) as unknown as Promise<{ metadata: { oid: string } }>,
+      gitCommitHandler({
+        params: { message: 'commit-one' },
+        projectDir: repoDir,
+        ...ctx,
+      }) as unknown as Promise<{ metadata: { oid: string } }>,
+      gitCommitHandler({
+        params: { message: 'commit-two' },
+        projectDir: repoDir,
+        ...ctx,
+      }) as unknown as Promise<{ metadata: { oid: string } }>,
     ]);
 
     const oids = [r1.metadata.oid, r2.metadata.oid];
@@ -70,7 +78,8 @@ describe('W3 git_commit 工具锁串行（bg 车道跨 run 并发提交不孤儿
     expect(log.length).toBe(3);
     // 父子链：HEAD 的 parent 恰是先完成的那条 commit（串行结果）。
     const oidByMessage = new Map(log.map((e) => [e.commit.message.trim(), e.oid]));
-    const firstCommitOid = messages[1] === 'init' ? oidByMessage.get(messages[0])! : oidByMessage.get(messages[1])!;
+    const firstCommitOid =
+      messages[1] === 'init' ? oidByMessage.get(messages[0])! : oidByMessage.get(messages[1])!;
     expect(log[1].oid).toBe(firstCommitOid);
     expect(log[1].oid).not.toBe(log[0].oid);
   });

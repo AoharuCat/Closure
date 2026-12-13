@@ -3,7 +3,7 @@ import os from 'node:os';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { rmBestEffort } from './rmBestEffort';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { UserPreferencesConfig } from '@orison/shared-contracts';
+import { WORKSPACE_DIRECTORY_NAME, type UserPreferencesConfig } from '@closure/shared-contracts';
 
 const { handle, safeStorage } = vi.hoisted(() => ({
   handle: vi.fn(),
@@ -28,16 +28,26 @@ vi.spyOn(os, 'homedir').mockReturnValue(TEST_HOME);
 
 import { registerConfigIpc } from '../main/ipc/configIpc';
 
+// Load the real cleanup module during collection, after this file's mock and home isolation.
+await import('../main/db/index');
+
+function makeMainFrameEvent() {
+  const mainFrame = { isDestroyed: () => false };
+  return { sender: { id: 1, mainFrame, isDestroyed: () => false }, senderFrame: mainFrame };
+}
+
 function getHandlers() {
   handle.mockReset();
   registerConfigIpc();
-  const save = handle.mock.calls.find(([c]) => c === 'config:save-user-preferences')![1];
-  const load = handle.mock.calls.find(([c]) => c === 'config:load-user-preferences')![1];
+  const rawSave = handle.mock.calls.find(([c]) => c === 'config:save-user-preferences')![1];
+  const rawLoad = handle.mock.calls.find(([c]) => c === 'config:load-user-preferences')![1];
+  const save = (_ev: unknown, ...args: unknown[]) => rawSave(makeMainFrameEvent(), ...args);
+  const load = (_ev?: unknown, ...args: unknown[]) => rawLoad(makeMainFrameEvent(), ...args);
   return { save, load };
 }
 
 function preferencesPath(): string {
-  return path.join(TEST_HOME, '.orison', 'user', 'preferences.yaml');
+  return path.join(TEST_HOME, WORKSPACE_DIRECTORY_NAME, 'user', 'preferences.yaml');
 }
 
 /** Hand-write a preferences.yaml (the dir only exists after a first save). */
@@ -96,7 +106,11 @@ describe('user preferences contextCompaction.redlinePercent (08-25 S3)', () => {
 
   it('illegal values (string / NaN / null) fall back to 95', async () => {
     for (const illegal of ['ninety', '.nan', 'null', '']) {
-      writePreferencesFile(['theme: dark', 'locale: en', `contextCompaction.redlinePercent: ${illegal}`]);
+      writePreferencesFile([
+        'theme: dark',
+        'locale: en',
+        `contextCompaction.redlinePercent: ${illegal}`,
+      ]);
       const { load } = getHandlers();
       const read = (await load({})) as UserPreferencesConfig;
       expect(read.contextCompaction).toEqual({ redlinePercent: 95 });

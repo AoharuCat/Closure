@@ -1,6 +1,12 @@
 import { z } from 'zod';
 import { worldPatchAxisSchema, worldPatchSchema, worldSubjectSchema } from './world-state';
 import type { WorldPatchAxis } from './world-state';
+import {
+  qualifiedEffectiveWorldEntrySchema,
+  worldDisplayOriginSchema,
+  worldSimAutonomyModeSchema,
+  worldSimPatchSchema,
+} from './world-sim-v2';
 
 // ── dogfood R2 #92：世界状态面板读面契约（design v2「三级缩放 + 实时交互」）──
 //
@@ -46,6 +52,10 @@ export const worldSubjectRowSchema = worldSubjectSchema.extend({
   /** 该主体涉足的轴（按固定轴序 physical→cognitive→emotional→relational→factional 去重——
    *  worldPatchAxisSchema enum 序，非字母序，BMad CR #11；缺轴是常态——轴随章内容有无，非恒全五轴）。 */
   axes: z.array(worldPatchAxisSchema),
+  /** Wave 9A：只读展示投影溯源标签（不改动 CR49 `patch.source` 枚举）。 */
+  displayOrigin: worldDisplayOriginSchema.optional(),
+  /** Wave 9A：该主体是否存在活跃的 V2 暗流覆盖层（用于列表温和微标提示）。 */
+  hasActiveUndercurrent: z.boolean().optional(),
 });
 export type WorldSubjectRow = z.infer<typeof worldSubjectRowSchema>;
 
@@ -78,6 +88,8 @@ export const worldAnchorRowSchema = z.object({
   patchCount: z.number().int().nonnegative(),
   /** 轴→patch 数（**全键 total record，缺轴计 0**——灰显由数据承载；缺任一键 reject）。 */
   axisCounts: z.object(worldAxisCountShape),
+  /** Wave 9A：该时点并行存在的活跃暗流模拟补丁数（可选只读投影，不计入 CR49 `patchCount`）。 */
+  undercurrentPatchCount: z.number().int().nonnegative().optional(),
 });
 export type WorldAnchorRow = z.infer<typeof worldAnchorRowSchema>;
 
@@ -94,6 +106,12 @@ export const worldOverviewSchema = z.object({
   latestT: z.number().int().nullable(),
   /** 写章链世界提取运行中（面板顶部「世界提取中…」细条，#82 相位可见性）；非运行缺省。 */
   extracting: z.boolean().optional(),
+  /** Wave 9A：当前项目生效的世界模拟自主度（只读展示投影）。 */
+  autonomyMode: worldSimAutonomyModeSchema.optional(),
+  /** Wave 9A：当前活跃暗流条目计数（用于「暗流时钟」分段柔和徽点）。 */
+  activeUndercurrentCount: z.number().int().nonnegative().optional(),
+  /** Wave 9A：最近一次提交的暗流推演 tickId。 */
+  latestSimTickId: z.string().min(1).optional(),
 });
 export type WorldOverview = z.infer<typeof worldOverviewSchema>;
 
@@ -104,6 +122,10 @@ export const worldSliceDetailSchema = z.object({
     z.object({
       subject: worldSubjectRowSchema,
       patches: z.array(worldPatchSchema),
+      /** Wave 9A：该主体在此锚点下的只读暗流覆盖补丁（不混入 CR49 `patches` 数组）。 */
+      undercurrentPatches: z.array(worldSimPatchSchema).min(1).optional(),
+      /** Wave 9A：三轨只读合并后的有效字段投影（附 `displayOrigin` 微标）。 */
+      effectiveEntries: z.array(qualifiedEffectiveWorldEntrySchema).min(1).optional(),
     }),
   ),
 });
@@ -117,6 +139,10 @@ export type WorldSliceDetail = z.infer<typeof worldSliceDetailSchema>;
 export const worldSubjectDetailSchema = z.object({
   /** 该主体全史 patches（轴过滤/path 钻取/as-of 折叠/issues 全部 UI 本地做——数据已在手零 IPC）。 */
   patches: z.array(worldPatchSchema),
+  /** Wave 9A：该主体的独立暗流层模拟补丁（只读投影，严禁混入 CR49 `patches`）。 */
+  undercurrentPatches: z.array(worldSimPatchSchema).min(1).optional(),
+  /** Wave 9A：该主体的三轨只读合并有效视图（带 `displayOrigin` 标签）。 */
+  effectiveEntries: z.array(qualifiedEffectiveWorldEntrySchema).min(1).optional(),
 });
 export type WorldSubjectDetail = z.infer<typeof worldSubjectDetailSchema>;
 

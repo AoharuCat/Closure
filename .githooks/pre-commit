@@ -1,0 +1,46 @@
+#!/usr/bin/env sh
+# Lightweight diff-scoped pre-commit gate (< 3s typical).
+# Installed via: node scripts/setup-git-hooks.mjs (or `pnpm hooks:install`).
+set -eu
+
+STAGED_ALL=$(git diff --cached --name-only --diff-filter=ACMR)
+if [ -z "$STAGED_ALL" ]; then
+  exit 0
+fi
+
+HAS_CODE=0
+HAS_MD=0
+
+OLD_IFS=$IFS
+IFS='
+'
+for file in $STAGED_ALL; do
+  case "$file" in
+    *.js|*.jsx|*.mjs|*.cjs|*.ts|*.tsx|*.css)
+      HAS_CODE=1
+      ;;
+    *.md)
+      HAS_MD=1
+      ;;
+  esac
+done
+IFS=$OLD_IFS
+
+if [ "$HAS_CODE" -eq 1 ]; then
+  node scripts/clean-stale-comments.mjs --check-diff --staged
+
+  if [ -x "./node_modules/.bin/biome" ] || [ -f "./node_modules/.bin/biome" ]; then
+    # Blocking Biome check for all staged JS/TS/TSX/CSS files (chunked to stay well under Windows 32KB cmdline limit)
+    if ! git diff --cached --name-only --diff-filter=ACMR \
+      | grep -E '\.(js|jsx|mjs|cjs|ts|tsx|css)$' \
+      | tr '\n' '\0' \
+      | xargs -0 -r -n 80 ./node_modules/.bin/biome format --no-errors-on-unmatched; then
+      echo "[pre-commit] Staged file(s) need Biome formatting. Fix with: pnpm exec biome format --write <files>" >&2
+      exit 1
+    fi
+  fi
+fi
+
+if [ "$HAS_MD" -eq 1 ]; then
+  node scripts/check-docs-hygiene.mjs
+fi

@@ -8,4 +8,4 @@
  * shell import surface (`main/fs/decodeText`) stable for existing callers and
  * the decodeText test suite.
  */
-export { decodeFileToUtf8 } from '@orison/shared-contracts/fs/decodeText';
+export { decodeFileToUtf8 } from '@closure/shared-contracts/fs/decodeText';

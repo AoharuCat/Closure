@@ -68,14 +68,38 @@ export function extractChainDraftView(accumulated: string): ChainDraftView {
     const next = accumulated[i + 1];
     if (next === undefined) return { kind: 'pending', text: out };
     switch (next) {
-      case 'n': out += '\n'; i += 2; break;
-      case 't': out += '\t'; i += 2; break;
-      case 'r': out += '\r'; i += 2; break;
-      case 'b': out += '\b'; i += 2; break;
-      case 'f': out += '\f'; i += 2; break;
-      case '"': out += '"'; i += 2; break;
-      case '\\': out += '\\'; i += 2; break;
-      case '/': out += '/'; i += 2; break;
+      case 'n':
+        out += '\n';
+        i += 2;
+        break;
+      case 't':
+        out += '\t';
+        i += 2;
+        break;
+      case 'r':
+        out += '\r';
+        i += 2;
+        break;
+      case 'b':
+        out += '\b';
+        i += 2;
+        break;
+      case 'f':
+        out += '\f';
+        i += 2;
+        break;
+      case '"':
+        out += '"';
+        i += 2;
+        break;
+      case '\\':
+        out += '\\';
+        i += 2;
+        break;
+      case '/':
+        out += '/';
+        i += 2;
+        break;
       case 'u': {
         if (i + 6 > accumulated.length) return { kind: 'pending', text: out }; // \u 截半——等增量
         const hex = accumulated.slice(i + 2, i + 6);

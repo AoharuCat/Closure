@@ -1,13 +1,19 @@
 import { createHash } from 'node:crypto';
 import { rmBestEffort } from './rmBestEffort';
+import {
+  bindTestGlobalMaterialOwner,
+  type BoundTestGlobalMaterialOwner,
+} from './helpers/bindTestGlobalMaterialOwner';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { Material } from '@orison/shared-contracts';
+import type { Material } from '@closure/shared-contracts';
 
 // E10.3a W3：P1a 实体词典预扫描测试——纯函数面（三通道候选召回 / 约束式解析）+ db 编排面
 // （落库/重入 skip 零重调/capped 不烧 token/拒收重试/stale/跨 job 继承）。
 // ABI 门控 + throwaway home（mirror closureDeconRepository.test.ts）。
 
-const TEST_HOME = vi.hoisted(() => process.cwd() + (process.platform === 'win32' ? '\\' : '/') + 'test-tmp-decon-p1a');
+const TEST_HOME = vi.hoisted(
+  () => process.cwd() + (process.platform === 'win32' ? '\\' : '/') + 'test-tmp-decon-p1a',
+);
 
 // home 单源 = os.homedir()：与 electron getPath mock 同一 TEST_HOME——真 ~/.orison 零触碰。
 vi.mock('node:os', async (importOriginal) => {
@@ -32,8 +38,15 @@ vi.mock('../main/ipc/modelGatewayIpc', () => ({
 }));
 // deconLlmCore 生产装配链的四个静态依赖全 mock（本文件恒注入 deps.generateText，生产内核零执行；
 // mirror deconLlmWiring.test.ts 面——防 desktop-agent barrel 重量级加载）。
-vi.mock('@orison/desktop-agent', () => ({ resolveTaskModel: vi.fn(), assignmentThinkingControl: vi.fn() }));
-vi.mock('@orison/model-protocols', () => ({ generateText: vi.fn(), generateEmbeddings: vi.fn() }));
+vi.mock('@closure/desktop-agent', () => ({
+  resolveTaskModel: vi.fn(),
+  assignmentThinkingControl: vi.fn(),
+}));
+vi.mock('@closure/model-protocols', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@closure/model-protocols')>()),
+  generateText: vi.fn(),
+  generateEmbeddings: vi.fn(),
+}));
 
 import { closeDb, getDb } from '../main/db/index';
 import { resetSqliteVecState } from '../main/db/sqliteVecLoader';
@@ -44,7 +57,12 @@ import {
   getDeconPassState,
 } from '../main/db/closure-decon';
 import { upsertMaterialRow } from '../main/db/materialIndexer';
-import { createDeconJob, hashDeconDictionaryOutput, startDeconJob, transitionDeconJob } from '../main/decon/deconJob';
+import {
+  createDeconJob,
+  hashDeconDictionaryOutput,
+  startDeconJob,
+  transitionDeconJob,
+} from '../main/decon/deconJob';
 import type { DeconGenerateText } from '../main/decon/deconLlmCore';
 import {
   DECON_P1A_CLASSIFY_MAX_TOKENS,
@@ -62,7 +80,10 @@ try {
   sqliteUsable = false;
 }
 
-function clean() {
+let globalOwner: BoundTestGlobalMaterialOwner | undefined;
+async function clean() {
+  await globalOwner?.close();
+  globalOwner = undefined;
   closeDb();
   resetSqliteVecState();
   rmBestEffort(TEST_HOME);
@@ -143,15 +164,16 @@ function mkMaterial(derivedText: string): Material {
   };
 }
 
-beforeAll(() => {
+beforeAll(async () => {
   if (sqliteUsable) {
     rmBestEffort(TEST_HOME);
     getDb();
+    globalOwner = await bindTestGlobalMaterialOwner(TEST_HOME);
   }
 });
 
-afterAll(() => {
-  clean();
+afterAll(async () => {
+  await clean();
 });
 
 const maybe = sqliteUsable ? describe : describe.skip;
@@ -210,8 +232,18 @@ describe('parseDeconDictionaryClassifyResponse（约束式校验——spec Patte
   });
 
   it('坏形状（枚举外 type / confidence 越界）→ null', () => {
-    expect(parseDeconDictionaryClassifyResponse('[{"name":"李逍遥","type":"god","confidence":0.9}]', names)).toBeNull();
-    expect(parseDeconDictionaryClassifyResponse('[{"name":"李逍遥","type":"person","confidence":1.5}]', names)).toBeNull();
+    expect(
+      parseDeconDictionaryClassifyResponse(
+        '[{"name":"李逍遥","type":"god","confidence":0.9}]',
+        names,
+      ),
+    ).toBeNull();
+    expect(
+      parseDeconDictionaryClassifyResponse(
+        '[{"name":"李逍遥","type":"person","confidence":1.5}]',
+        names,
+      ),
+    ).toBeNull();
   });
 
   it('空数组 = 诚实零实体负判（合法）', () => {
@@ -245,8 +277,14 @@ maybe('runDeconP1a（db 编排）', () => {
       { name: '李逍遥', type: 'person', confidence: 0.97 },
       { name: '青云观', type: 'place', confidence: 0.9 },
     ];
-    const gen = vi.fn(async (_input: { slot: string; user: string }) => ({ text: JSON.stringify(entries) }));
-    const result = await runDeconP1a(jobId, { generateText: gen, readDerivedText: () => P1A_TEXT, now: () => NOW });
+    const gen = vi.fn(async (_input: { slot: string; user: string }) => ({
+      text: JSON.stringify(entries),
+    }));
+    const result = await runDeconP1a(jobId, {
+      generateText: gen,
+      readDerivedText: () => P1A_TEXT,
+      now: () => NOW,
+    });
 
     expect(result.status).toBe('done');
     if (result.status !== 'done') return;
@@ -267,14 +305,21 @@ maybe('runDeconP1a（db 编排）', () => {
 
     // 重入：done + 词典 hash 一致 → skip（零重调 LLM）。
     const gen2 = vi.fn(async () => ({ text: '[]' }));
-    const again = await runDeconP1a(jobId, { generateText: gen2, readDerivedText: () => P1A_TEXT, now: () => NOW });
+    const again = await runDeconP1a(jobId, {
+      generateText: gen2,
+      readDerivedText: () => P1A_TEXT,
+      now: () => NOW,
+    });
     expect(again.status).toBe('done');
     if (again.status === 'done') expect(again.skipped).toBe(true);
     expect(gen2).toHaveBeenCalledTimes(0);
 
     // 跨 job 继承（F-07）：job1 收官后新 job 同指纹继承词典 → P1a 零重算。
     expect(transitionDeconJob(jobId, 'finish', undefined, jobDeps(DERIVED_HASH)).ok).toBe(true);
-    const second = createDeconJob({ materialId: MAT_ID, tier: 'fine', dimensions: ['qidaigan'] }, jobDeps(DERIVED_HASH));
+    const second = createDeconJob(
+      { materialId: MAT_ID, tier: 'fine', dimensions: ['qidaigan'] },
+      jobDeps(DERIVED_HASH),
+    );
     expect(second.ok).toBe(true);
     if (!second.ok) return;
     expect(second.inheritedP1).toEqual({ p1a: true, p1b: false, p1c: false }); // CR-17 per-pass：仅词典在
@@ -306,7 +351,11 @@ maybe('runDeconP1a（db 编排）', () => {
         ? { text: JSON.stringify(entries), finishReason: 'length' }
         : { text: JSON.stringify(entries), finishReason: 'stop' };
     };
-    const result = await runDeconP1a(jobId, { generateText: gen, readDerivedText: () => P1A_TEXT, now: () => NOW });
+    const result = await runDeconP1a(jobId, {
+      generateText: gen,
+      readDerivedText: () => P1A_TEXT,
+      now: () => NOW,
+    });
     expect(result.status).toBe('done');
     expect(caps).toEqual([DECON_P1A_CLASSIFY_MAX_TOKENS, DECON_P1A_CLASSIFY_MAX_TOKENS * 2]); // attempt>0 升帽 ×2
     expect(getDeconJob(jobId)?.cost.byPass.p1a?.calls).toBe(2); // 两笔 actual 各记各的
@@ -324,7 +373,11 @@ maybe('runDeconP1a（db 编排）', () => {
     expect(startDeconJob(jobId, jobDeps(DERIVED_HASH)).ok).toBe(true);
 
     const gen = vi.fn(async () => ({ text: '[]' }));
-    const result = await runDeconP1a(jobId, { generateText: gen, readDerivedText: () => P1A_TEXT, now: () => NOW });
+    const result = await runDeconP1a(jobId, {
+      generateText: gen,
+      readDerivedText: () => P1A_TEXT,
+      now: () => NOW,
+    });
     expect(result.status).toBe('capped');
     expect(gen).toHaveBeenCalledTimes(0); // 不烧 token
     expect(getDeconJob(jobId)?.status).toBe('capped');
@@ -341,7 +394,9 @@ maybe('runDeconP1a（db 编排）', () => {
     expect(startDeconJob(first.job.jobId, jobDeps(DERIVED_HASH)).ok).toBe(true);
     const genRetry = vi
       .fn()
-      .mockImplementationOnce(async () => ({ text: '[{"name":"凭空捏造的人","type":"person","confidence":0.9}]' }))
+      .mockImplementationOnce(async () => ({
+        text: '[{"name":"凭空捏造的人","type":"person","confidence":0.9}]',
+      }))
       .mockImplementation(async () => ({ text: JSON.stringify(entries) }));
     const retryResult = await runDeconP1a(first.job.jobId, {
       generateText: genRetry,
@@ -351,15 +406,22 @@ maybe('runDeconP1a（db 编排）', () => {
     expect(retryResult.status).toBe('done');
     if (retryResult.status === 'done') expect(retryResult.stats.classifyAttempts).toBe(2);
     expect(getDeconDictionary(MAT_REF, DERIVED_HASH)?.entries).toEqual(entries);
-    expect(transitionDeconJob(first.job.jobId, 'finish', undefined, jobDeps(DERIVED_HASH)).ok).toBe(true);
+    expect(transitionDeconJob(first.job.jobId, 'finish', undefined, jobDeps(DERIVED_HASH)).ok).toBe(
+      true,
+    );
 
-    const second = createDeconJob({ materialId: MAT_ID, tier: 'coarse' }, jobDeps(sha(P1A_TEXT + '变体')));
+    const second = createDeconJob(
+      { materialId: MAT_ID, tier: 'coarse' },
+      jobDeps(sha(P1A_TEXT + '变体')),
+    );
     expect(second.ok).toBe(true);
     if (!second.ok) return;
     // 变体 hash 隔离词典行（F-07 键控）——上一 job 的词典不可见。
     expect(getDeconDictionary(MAT_REF, sha(P1A_TEXT + '变体'))).toBeNull();
     expect(startDeconJob(second.job.jobId, jobDeps(sha(P1A_TEXT + '变体'))).ok).toBe(true);
-    const genBad = vi.fn(async () => ({ text: '[{"name":"又一个凭空捏造的人","type":"person","confidence":0.9}]' }));
+    const genBad = vi.fn(async () => ({
+      text: '[{"name":"又一个凭空捏造的人","type":"person","confidence":0.9}]',
+    }));
     const failResult = await runDeconP1a(second.job.jobId, {
       generateText: genBad,
       readDerivedText: () => P1A_TEXT + '变体',
@@ -380,7 +442,11 @@ maybe('runDeconP1a（db 编排）', () => {
     expect(startDeconJob(jobId, jobDeps(OTHER_HASH)).ok).toBe(true);
 
     const gen = vi.fn(async () => ({ text: '[]' }));
-    const result = await runDeconP1a(jobId, { generateText: gen, readDerivedText: () => P1A_TEXT, now: () => NOW });
+    const result = await runDeconP1a(jobId, {
+      generateText: gen,
+      readDerivedText: () => P1A_TEXT,
+      now: () => NOW,
+    });
     expect(result.status).toBe('stale');
     expect(gen).toHaveBeenCalledTimes(0);
     expect(getDeconJob(jobId)?.status).toBe('stale');
@@ -410,7 +476,11 @@ maybe('runDeconP1a（db 编排）', () => {
     expect(startDeconJob(jobId, jobDeps(QUIET_HASH)).ok).toBe(true);
 
     const gen = vi.fn(async () => ({ text: '[]' }));
-    const result = await runDeconP1a(jobId, { generateText: gen, readDerivedText: () => quietText, now: () => NOW });
+    const result = await runDeconP1a(jobId, {
+      generateText: gen,
+      readDerivedText: () => quietText,
+      now: () => NOW,
+    });
     expect(result.status).toBe('done');
     if (result.status !== 'done') return;
     expect(result.dictionary.entries).toEqual([]);

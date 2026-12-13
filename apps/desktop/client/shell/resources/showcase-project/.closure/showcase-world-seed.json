@@ -1,0 +1,407 @@
+{
+  "schemaVersion": 1,
+  "projectId": "00000",
+  "asOfEpisodeId": "ep-03",
+  "seededAt": "2026-11-21T00:00:00.000Z",
+  "customTables": [
+    {
+      "def": {
+        "tableId": "tbl-st-trecent-mist-sync",
+        "schemaVersion": 1,
+        "name": "圣翠特夜雾结界同步率表",
+        "category": "rule_tracker",
+        "mode": "multi_row",
+        "ownerSubjectId": "org-night-watch",
+        "primaryKeyColumn": "location_id",
+        "promptTier": "scene_brief",
+        "description": "风纪观测课实测记录的圣翠特学园五处核心结界节点夜雾读数、湿度阈值与同步状态（只读示范种子）。",
+        "spatialBinding": {
+          "enabled": true,
+          "locationColumnKey": "location_id",
+          "overlayColumnKeys": ["mist_reading", "sync_rate", "alert_level"],
+          "primaryMetricKey": "mist_reading"
+        },
+        "columns": [
+          {
+            "key": "location_id",
+            "label": "节点 ID",
+            "type": "text",
+            "required": true,
+            "locked": true
+          },
+          {
+            "key": "node_name",
+            "label": "结界地标",
+            "type": "text",
+            "required": true
+          },
+          {
+            "key": "mist_reading",
+            "label": "残响读数",
+            "type": "number",
+            "min": 0,
+            "max": 1,
+            "precision": 2,
+            "unit": "μR"
+          },
+          {
+            "key": "sync_rate",
+            "label": "结界同步率",
+            "type": "bounded_meter",
+            "min": 0,
+            "max": 100,
+            "unit": "%"
+          },
+          {
+            "key": "stability_margin",
+            "label": "安全冗余",
+            "type": "computed_formula",
+            "formula": "100 - mist_reading * 100",
+            "precision": 0,
+            "unit": "%"
+          },
+          {
+            "key": "alert_level",
+            "label": "警戒状态",
+            "type": "enum",
+            "enumValues": ["安全", "观测预警", "霜凝警戒", "双层临界"],
+            "defaultValue": "安全"
+          }
+        ],
+        "invariants": [
+          {
+            "id": "inv-mist-nonneg",
+            "kind": "min",
+            "column": "mist_reading",
+            "min": 0,
+            "message": "残响读数不得低于 0"
+          },
+          {
+            "id": "inv-sync-cap",
+            "kind": "max",
+            "column": "sync_rate",
+            "max": 100,
+            "message": "结界同步率不得超过 100%"
+          }
+        ],
+        "inlineRender": {
+          "titleTemplate": "【圣翠特夜雾结界观测总表】",
+          "fullTemplate": "{{node_name}}：读数 {{mist_reading}}μR｜同步 {{sync_rate}}%｜安全冗余 {{stability_margin}}%｜{{alert_level}}",
+          "compactDeltaTemplate": "{{node_name}} 残响 {{mist_reading}}μR（{{alert_level}}）",
+          "omitZeroOrEmpty": false
+        },
+        "updatedAt": "2026-11-21T00:00:00.000Z"
+      },
+      "rows": [
+        {
+          "rowKey": "loc-belltower",
+          "values": {
+            "location_id": "loc-belltower",
+            "node_name": "旧钟楼（停摆震中）",
+            "mist_reading": 0.34,
+            "sync_rate": 42,
+            "alert_level": "双层临界"
+          }
+        },
+        {
+          "rowKey": "loc-greenhouse",
+          "values": {
+            "location_id": "loc-greenhouse",
+            "node_name": "第三中央玻璃温室",
+            "mist_reading": 0.08,
+            "sync_rate": 86,
+            "alert_level": "观测预警"
+          }
+        },
+        {
+          "rowKey": "loc-dorm3",
+          "values": {
+            "location_id": "loc-dorm3",
+            "node_name": "第三学生宿舍（白三叶馆）",
+            "mist_reading": 0.02,
+            "sync_rate": 95,
+            "alert_level": "安全"
+          }
+        },
+        {
+          "rowKey": "loc-library",
+          "values": {
+            "location_id": "loc-library",
+            "node_name": "星辉纪念图书馆 · 风纪室",
+            "mist_reading": 0.03,
+            "sync_rate": 94,
+            "alert_level": "安全"
+          }
+        },
+        {
+          "rowKey": "loc-breakwater-tower",
+          "values": {
+            "location_id": "loc-breakwater-tower",
+            "node_name": "北防波堤第七结界观测塔",
+            "mist_reading": 0.19,
+            "sync_rate": 61,
+            "alert_level": "霜凝警戒"
+          }
+        }
+      ]
+    }
+  ],
+  "worldSim": {
+    "tickId": "tick-showcase-seed-ep03",
+    "asOfEpisodeId": "ep-03",
+    "storyTimeDeltaDays": 1,
+    "auditSummary": {
+      "passedCount": 6,
+      "blockedCount": 0,
+      "warningCount": 0,
+      "safetyAnchorSaved": true,
+      "note": "《魔法少女米浴》第 3 章末只读世界暗流示范快照（含 2 势力时钟 + 2 角色日程时钟 + 2 因果涟漪）。"
+    },
+    "factionClocks": [
+      {
+        "clockId": "fclock-belltower-pressure",
+        "projectId": "00000",
+        "category": "secret_realm_countdown",
+        "title": "旧钟楼擒纵轮双层时隙蓄压",
+        "ownerFactionId": "org-night-watch",
+        "segmentsTotal": 6,
+        "segmentsFilled": 3,
+        "stageLabel": "3/6 · 分针凝霜与回音水道回流蓄压",
+        "customTableBindings": [
+          {
+            "tableId": "tbl-st-trecent-mist-sync",
+            "rowKey": "loc-belltower",
+            "columnKey": "mist_reading",
+            "triggerAssertionExpr": "mist_reading >= 0.3"
+          }
+        ],
+        "affectedAtlasNodeIds": ["obj-belltower", "obj-greenhouse"],
+        "nextStageEffectSummary": "23:50 前若未启动钟楼三层备用青铜音叉泄压，停摆薄雾将漫出石板长坡逼近白三叶馆。",
+        "estimatedImpactEpisodeId": "ep-04",
+        "authorOverride": "none",
+        "status": "active",
+        "lastSimTickId": "tick-showcase-seed-ep03",
+        "updatedAt": "2026-11-21T00:00:00.000Z"
+      },
+      {
+        "clockId": "fclock-festival-prep",
+        "projectId": "00000",
+        "category": "faction_politics",
+        "title": "圣翠特百日守夜祭零点校准筹备",
+        "ownerFactionId": "org-night-watch",
+        "segmentsTotal": 4,
+        "segmentsFilled": 2,
+        "stageLabel": "2/4 · 风纪观测课完成地下管网复核与音叉检修",
+        "affectedAtlasNodeIds": ["obj-library", "obj-dorm3"],
+        "nextStageEffectSummary": "祭典夜间巡灯排班即将锁定，宿舍后廊灯火覆盖率提升，同时校董会督查组开始追问旧钟楼停摆原因。",
+        "estimatedImpactEpisodeId": "ep-06",
+        "authorOverride": "none",
+        "status": "active",
+        "lastSimTickId": "tick-showcase-seed-ep03",
+        "updatedAt": "2026-11-21T00:00:00.000Z"
+      }
+    ],
+    "actorClocks": [
+      {
+        "clockId": "aclock-mihono-bourbon",
+        "projectId": "00000",
+        "actorId": "char-mihono-bourbon",
+        "actorName": "美浦波旁",
+        "tier": "S",
+        "agendaTitle": "验证“蓝蔷薇”协防默契并锁定十九年前封存水道",
+        "publicStance": "风纪观测课首席例行复核古建筑修缮与夜间门禁异常读数。",
+        "privateScheme": "凭切口数据、创可贴与蓝蔷薇丝带确认米浴身份却严守秘密，提前备妥三层备用音叉替她分担双层时隙压力。",
+        "activeSuperiorityChips": [
+          "全校结界残响读数总台权限",
+          "旧钟楼三层备用青铜音叉启动密钥",
+          "十九年前封存回音水道原版图纸"
+        ],
+        "flipThreshold": {
+          "ruleSummary": "若未登记守夜人无视普通学生安全或校董会强行介入，才重新评估保密立场。",
+          "currentPressure": 20,
+          "triggered": false
+        },
+        "steps": [
+          {
+            "stepId": "step-bourbon-1",
+            "order": 1,
+            "title": "调阅十九年前封存管网图并核对温室切口读数",
+            "defaultUnmannedAction": "独自封锁旧钟楼坡道并向观测课提交单人试启音叉报告。",
+            "triggerCondition": {
+              "targetEpisodeId": "ep-02",
+              "requiredLocationId": "obj-library"
+            },
+            "status": "manifested_in_prose",
+            "manifestedEpisodeId": "ep-02"
+          },
+          {
+            "stepId": "step-bourbon-2",
+            "order": 2,
+            "title": "23:50 在旧钟楼三层开启备用音叉等待“蓝蔷薇”汇合",
+            "defaultUnmannedAction": "在钟楼三层独立维持音叉稳频，记录双层时隙临界曲线。",
+            "triggerCondition": {
+              "targetEpisodeId": "ep-04",
+              "requiredLocationId": "obj-belltower"
+            },
+            "detectableSlipCue": "银壳秒表提前十三分钟发出金属轻响，三层拱窗透出冷银校准灯。",
+            "status": "in_progress"
+          }
+        ],
+        "unmannedOutcome": "波旁被迫单人启动三层音叉强行压制停摆震中，导致读数仪过载并惊动校董会彻查旧钟楼。",
+        "nextCollisionEpisodeId": "ep-04",
+        "nextCollisionHint": "当晚 23:50 旧钟楼三层音叉台与“蓝蔷薇”正面并肩协防。",
+        "authorOverride": "none",
+        "origin": "seed_from_card",
+        "lastSimTickId": "tick-showcase-seed-ep03",
+        "updatedAt": "2026-11-21T00:00:00.000Z"
+      },
+      {
+        "clockId": "aclock-stardust-remnant",
+        "projectId": "00000",
+        "actorId": "char-stardust-remnant",
+        "actorName": "星屑魔女残响",
+        "tier": "A",
+        "agendaTitle": "沿封存回音水道回拢雾压，维持十一点五十七分停摆壁垒",
+        "publicStance": "在学生口耳相传中令雨滴悬停、钟盘凝霜的“第十三声夜钟”校园怪谈。",
+        "privateScheme": "按十九年前星屑潮汐时的最后执念本能加固钟摆室结界，等待迟迟未至的换班解除曲。",
+        "activeSuperiorityChips": ["旧钟楼双层时隙主场压制", "封存回音水道能量守恒回流"],
+        "flipThreshold": {
+          "ruleSummary": "唯有同时满足回音水道泄压、三层音叉校准与第十三声换班钟鸣方可安然解脱。",
+          "currentPressure": 35,
+          "triggered": false
+        },
+        "steps": [
+          {
+            "stepId": "step-remnant-1",
+            "order": 1,
+            "title": "温室东渠外溢残响顺地下水道回缩至擒纵轮核心",
+            "defaultUnmannedAction": "在旧钟楼分针尖端析出高纯度零磨损夜雾结晶。",
+            "triggerCondition": {
+              "targetEpisodeId": "ep-03",
+              "requiredLocationId": "obj-belltower"
+            },
+            "detectableSlipCue": "钟盘周边气温偏低两度，分针尖端凝结异样冷光白霜。",
+            "status": "completed_offstage",
+            "manifestedEpisodeId": "ep-03"
+          },
+          {
+            "stepId": "step-remnant-2",
+            "order": 2,
+            "title": "午夜 23:57 展开双层停摆钟摆屏障",
+            "defaultUnmannedAction": "将旧钟楼外围石板长坡纳入静止雨幕，压制一切强闯共鸣器。",
+            "triggerCondition": {
+              "targetEpisodeId": "ep-04",
+              "requiredLocationId": "obj-belltower"
+            },
+            "status": "pending"
+          }
+        ],
+        "unmannedOutcome": "秋分雨夜湿度越界后双层时隙向白三叶馆蔓延，整片校区短暂停格在 23:57。",
+        "nextCollisionEpisodeId": "ep-04",
+        "nextCollisionHint": "第 4 章午夜旧钟楼三层四线交汇，触发祈愿短剑过载失声弧。",
+        "authorOverride": "none",
+        "origin": "seed_from_card",
+        "lastSimTickId": "tick-showcase-seed-ep03",
+        "updatedAt": "2026-11-21T00:00:00.000Z"
+      }
+    ],
+    "ripples": [
+      {
+        "rippleId": "ripple-ch01-drain-backflow",
+        "projectId": "00000",
+        "simTickId": "tick-showcase-seed-ep03",
+        "originNodeId": "obj-greenhouse",
+        "targetNodeId": "obj-belltower",
+        "originEventSummary": "第 1 章午夜“蓝蔷薇”在第三温室东侧截断外溢时隙，守恒残响沿地下回音水道回流蓄压。",
+        "magnitude": "regional",
+        "channelKind": "instant_magical",
+        "departStoryTimeDays": 1,
+        "etaStoryTimeDays": 1.5,
+        "estimatedArrivalEpisodeId": "ep-03",
+        "targetActorIds": ["char-stardust-remnant", "char-mihono-bourbon"],
+        "expectedConsequenceKind": "lagged_antagonist_reaction",
+        "consequenceSummary": "旧钟楼分针在次日午休前凝出 0.34μR 零磨损白霜，促使波旁向未登记守夜人发出 23:50 协防之约。",
+        "status": "arrived",
+        "createdAt": "2026-11-21T00:00:00.000Z"
+      },
+      {
+        "rippleId": "ripple-ch03-bookmark-rumor",
+        "projectId": "00000",
+        "simTickId": "tick-showcase-seed-ep03",
+        "originNodeId": "obj-belltower",
+        "targetNodeId": "obj-library",
+        "originEventSummary": "午休钟楼坡道警戒封锁与“第十三声夜钟”传闻在寄宿生间扩散，引发风纪档案室值班员复核十九年前记录。",
+        "magnitude": "regional",
+        "channelKind": "merchant_rumor",
+        "departStoryTimeDays": 2,
+        "etaStoryTimeDays": 3,
+        "estimatedArrivalEpisodeId": "ep-04",
+        "targetActorIds": ["char-hoshino-aoi", "char-mihono-bourbon"],
+        "expectedConsequenceKind": "rumor_distortion",
+        "consequenceSummary": "星野葵因听闻旧钟楼怪谈且发现诗集遗落长椅，在当晚提灯折返坡道触发第 4 章四线交汇。",
+        "status": "in_transit",
+        "createdAt": "2026-11-21T00:00:00.000Z"
+      }
+    ],
+    "edges": [
+      {
+        "simEdgeId": "sim-edge-showcase-bourbon-rice-actual",
+        "projectId": "00000",
+        "simTickId": "tick-showcase-seed-ep03",
+        "track": "history",
+        "fromActorId": "char-mihono-bourbon",
+        "toActorId": "char-rice-shower",
+        "relationType": "secret_pact",
+        "sentiment": "secret_pact",
+        "summary": "暗中锁定「蓝蔷薇」身份并开启旧钟楼三层备用音叉，以 23:50 协防暗号默契护短",
+        "asOfEpisodeId": "ep-03",
+        "status": "active",
+        "createdAt": "2026-11-21T00:00:00.000Z"
+      },
+      {
+        "simEdgeId": "sim-edge-showcase-remnant-aoi-undercurrent",
+        "projectId": "00000",
+        "simTickId": "tick-showcase-seed-ep03",
+        "track": "history",
+        "fromActorId": "char-stardust-remnant",
+        "toActorId": "char-hoshino-aoi",
+        "relationType": "tense",
+        "sentiment": "tense",
+        "summary": "第十三声夜钟流言与遗落诗集牵引星野葵夜返坡道，已卷入旧钟楼双层时隙暗流",
+        "asOfEpisodeId": "ep-03",
+        "status": "active",
+        "createdAt": "2026-11-21T00:00:00.000Z"
+      },
+      {
+        "simEdgeId": "sim-edge-showcase-rice-belief-bourbon",
+        "projectId": "00000",
+        "simTickId": "tick-showcase-seed-ep03",
+        "track": "belief",
+        "observerId": "char-rice-shower",
+        "fromActorId": "char-mihono-bourbon",
+        "toActorId": "char-rice-shower",
+        "relationType": "surveillance",
+        "sentiment": "tense",
+        "summary": "米浴以为波旁只是严苛追查温室读数的风纪观测官，正怀疑自己随时会被揭穿马甲",
+        "asOfEpisodeId": "ep-03",
+        "status": "active",
+        "createdAt": "2026-11-21T00:00:00.000Z"
+      },
+      {
+        "simEdgeId": "sim-edge-showcase-aoi-belief-remnant",
+        "projectId": "00000",
+        "simTickId": "tick-showcase-seed-ep03",
+        "track": "belief",
+        "observerId": "char-hoshino-aoi",
+        "fromActorId": "char-stardust-remnant",
+        "toActorId": "char-hoshino-aoi",
+        "relationType": "rumor_curiosity",
+        "sentiment": "neutral",
+        "summary": "星野葵以为旧钟楼只是浪漫怪谈与遗落诗集之地，浑然不知停摆时隙暗流已逼近",
+        "asOfEpisodeId": "ep-03",
+        "status": "active",
+        "createdAt": "2026-11-21T00:00:00.000Z"
+      }
+    ]
+  }
+}

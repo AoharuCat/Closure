@@ -42,11 +42,11 @@ export type FeedbackArtifactKey = (typeof FEEDBACK_LEDGER_ARTIFACT_KEYS)[number]
 /**
  * feedback ledger payload schema（宽松容错，design §2.2）。
  *
- * `z.record(z.unknown())` 收任意 JSON 对象——ledger 存全量 artifact 非校验门（artifact 内部 schema 演进不应破
+ * `z.record(z.string(), z.unknown())` 收任意 JSON 对象——ledger 存全量 artifact 非校验门（artifact 内部 schema 演进不应破
  * 读旧数据）。坏 JSON（非对象如裸字符串/数字）理论不应出现（写入端 serialize JSON.stringify object），但
  * `z.unknown()` 宽松收（deserialize try/catch 先拦，schema 再兜底）。
  */
-export const feedbackLedgerPayloadSchema = z.record(z.unknown());
+export const feedbackLedgerPayloadSchema = z.record(z.string(), z.unknown());
 
 /**
  * feedback_ledger_write 工具入参 schema（agent → toolExecution → handler → repository）。

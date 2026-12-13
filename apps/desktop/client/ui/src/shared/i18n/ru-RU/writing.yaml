@@ -1,0 +1,1335 @@
+# ── writing ──
+writing:
+  chapters:
+    title: "Главы"
+    hint: "Нажмите на главу для правки рукописи; точка означает активную или приостановленную цепь"
+    staleBadge: "Производные устарели"
+  chains:
+    label: "Цепи"
+  view:
+    label: "Режим страницы письма"
+    manuscript: "Рукопись"
+    run: "Запуск письма"
+  manuscript:
+    selectHint: "Выберите главу слева, чтобы редактировать её рукопись здесь"
+    loading: "Открытие рукописи…"
+    placeholder: "Начните писать…"
+  header:
+    find: "Найти"
+    findTooltip: "Найти и заменить в рукописи ({shortcut})"
+    outline: "Оглавление"
+    outlineTooltip: "Оглавление заголовков главы"
+    outlineEmpty: "В этой главе нет заголовков разделов"
+    drawerReference: "Справка"
+    drawerRescue: "Спасение правки"
+    drawerReview: "Обзор главы"
+    drawerTabsAria: "Переключатель правой вспомогательной панели"
+    resizeAuxDrawer: "Потяните для изменения ширины правой панели"
+    reExtractNeeded: "Память рассинхронизирована · Переизвлечь"
+    reExtractBusy: "Синхронизация памяти…"
+    reExtractTooltip: "Текст главы изменился или нет сводки; нажмите для синхронизации персонажей, ружей и памяти сюжета"
+    reExtractSummaryMissing: "Создать сводку"
+    reExtractSummaryMissingTooltip: "Текст главы синхронизирован, но сводка главы ещё не создана; нажмите для создания"
+    batchSyncTooltip: "Для некоторых глав ожидается обновление производных данных — нажмите для проверки и синхронизации"
+  findReplace:
+    toggleReplace: "Показать или скрыть строку замены"
+    findPlaceholder: "Найти…"
+    replacePlaceholder: "Заменить на…"
+    caseSensitive: "Учитывать регистр"
+    previous: "Предыдущее совпадение (Shift+Enter)"
+    next: "Следующее совпадение (Enter)"
+    close: "Закрыть панель поиска (Esc)"
+    replace: "Заменить"
+    replaceAll: "Заменить всё"
+    matchCount: "{current}/{total}"
+    noMatches: "0/0"
+  fileTab:
+    pin: "Закрепить вкладку"
+    unpin: "Открепить вкладку"
+    splitRight: "Разделить вправо"
+    splitDown: "Разделить вниз"
+    splitOutline: "Разделить с планом"
+    closeOutlineSplit: "Закрыть панель плана"
+    closeSplit: "Закрыть разделение редактора"
+  editorStatus:
+    toggleDetails: "Показать/скрыть детали объёма"
+    wordsWithGoal: "{chars} / {goal} сл."
+    words: "{chars} сл."
+    totalChars: "{totalChars} симв."
+    lines: "{lines} стр."
+    paragraphs: "{paragraphs} абз."
+    readingTime: "~{min} мин чтения"
+  docOutline:
+    toggleExpand: "Показать оглавление документа"
+    toggleCollapse: "Скрыть оглавление документа"
+    navAria: "Оглавление заголовков документа"
+  chip:
+    chapter: "Глава {n}"
+    badge: "Проверка"
+  run:
+    fallbackTitle: "Цепь главы"
+    chapter: "Глава {n} · {title}"
+    status:
+      running: "Выполняется"
+      paused: "Ждёт проверки"
+      completed: "Завершено"
+      error: "Ошибка"
+      aborted: "Прервано"
+      interrupted: "Прервано"
+    modelFallback: "↻ откат от {from}"
+    modelUnknown: "Модель неизвестна"
+    requestedModel: "Запрошенная модель:"
+    enterReview: "Открыть проверку"
+    lapsDone: "Самопроверка: кругов {n}"
+    syncModeCompact: Компакт · 11 шагов
+    syncModeFull: 5 осей · 23 шага
+  timeline:
+    idleRunning: "Генерация…"
+    idlePaused: "Пауза — ждёт проверки"
+    idleEmpty: "Нет данных таймлайна"
+  empty:
+    title: "Нет активной цепи главы"
+    body: "Написание главы по-прежнему запускается из чата — скажите ИИ, какую главу и в каком ключе писать. Здесь отобразится полный таймлайн цепи (мысли / инструменты / артефакты / поток текста)."
+    idleTitle: "Ваши главы готовы — продолжайте в любой момент"
+    idleBody: "Рукописи остаются открытыми для правки. Чтобы написать новую главу, задайте направление в чате — здесь появится полный таймлайн цепи."
+    openRecent: "Открыть последнюю рукопись"
+    discussNext: "Обсудить следующую главу"
+    discussNextDraft: "Давай обсудим, что должно быть в следующей главе и как её подать."
+    plannedTitle: "Запланировано томов: {n}, глав пока нет"
+    plannedBody: "Каркас плана готов — создайте главы в плане или обсудите с ИИ, как открыть первую главу."
+    viewOutline: "Открыть план"
+    discussFirst: "Обсудить 1-ю главу"
+    discussFirstDraft: "Давай обсудим, как открыть первую главу."
+  noProject:
+    title: "Проект не открыт"
+    body: "Откройте или создайте проект — эта страница станет панелью наблюдения за цепями написания глав."
+  review:
+    pauseKind:
+      final: "Финальная проверка"
+      escalate: "Эскалация"
+      brief: "Проверка плана"
+      suspension: "Проверка паузы"
+      guard: "Страж смысла"
+      draft: "Проверка черновика"
+      stub: "На паузе"
+      pending: "Подготовка проверки"
+    final:
+      title: "Финальная проверка"
+      docSub: "Чистовой черновик — правьте свободно или выделите фрагмент для доработки ИИ"
+      summaryTitle: "Сводка самопроверки ИИ"
+      summaryVerdictLabel: "Вердикт"
+      summaryReasonsLabel: "Причины"
+      summaryReasons: "Причин: {n}"
+      summaryLint: "Отчёт о чистоте от штампов ИИ"
+      loops: "Самопроверка сошлась за {n} кр. · в пределах лимита"
+      loopsCapped: "Самопроверка упёрлась в лимит ({n} кр.)"
+      summaryMissing: "(в этих данных нет сводки самопроверки — отсутствует честно, не скрыта)"
+      dirty: "Непринятые ручные правки"
+      accept: "Принять и продолжить"
+      acceptWithEdits: "Принять и продолжить · ручных правок: {n}"
+      invalidEdit: "Отредактированный текст пуст — для сброса главы нажмите «Отменить главу»"
+      redo: "Отправить на перепись…"
+      abort: "Отменить главу"
+      redoPanelTitle: "На перепись · заметки по правке"
+      required: "Обязательно"
+      redoHint: "Ваши заметки передаются как директива правки на следующий круг письма"
+      redoRequiredHint: "Пустые заметки нельзя отправить — укажите направление (без слепого угадывания ИИ)"
+      redoPlaceholder: "Опишите причину возврата и желаемое направление; ИИ перепишет по нему…"
+      redoSubmit: "Отправить на перепись (вся глава)"
+      reason1: "Мотивация раскрыта слабо"
+      reason2: "Вторая половина слишком спешит"
+      reason3: "Диалоги слишком книжные"
+      reason4: "Мало описаний обстановки"
+      abandonTitle: "Отменить эту главу?"
+      abandonBody: "Отмена прервёт этот запуск цепи; созданный черновик не запишется на диск, а таймлайн останется для просмотра."
+      abandonConfirm: "Подтвердить отмену"
+      selectionBar: "Действия с выделением"
+      selectionRefine: "Доработать по команде"
+      intentCardTitle: "Уточнить выделение"
+      escHint: "Esc — отмена"
+      intentPlaceholder: "Дайте указание к фрагменту, напр.: сделай сомнение сдержаннее, убери лишние сравнения…"
+      compileIntent: "Собрать замысел → подтверждение"
+    escalate:
+      title: "Эскалация · в цикле"
+      hint: "Маршрутизатор не уверен — решает автор. Выберите решение по каждому замечанию (пункты собираются в структурированный отклик для ИИ — не нужно принимать или отклонять всё целиком):"
+      route: "Маршрут: {route}"
+      itemsTitle: "Спорные замечания"
+      itemsCount: "Пунктов: {n}"
+      pick:
+        accept: "Принять как истину"
+        revise: "Исправить"
+        ignore: "Игнорировать"
+      supplementPlaceholder: "Дополнение (необяз. — для пунктов «Исправить» лучше уточнить направление правки)"
+      submit: "Отправить выбор"
+      submitCounts: " (принято: {accept} · правок: {revise})"
+      submitDisabledHint: "Нельзя отправить, если ничего не выбрано или всё проигнорировано — задайте решение"
+      abort: "Отменить главу"
+    planEscalate:
+      title: "Проверка карточки задачи"
+      hint: "Сверьте эти замечания с карточкой задачи. Оставление продолжает письмо; правки или инструкции пересобирают карточку (не утверждает текст главы)."
+      itemsTitle: "Замечания по планированию"
+      grounding: "Опора карточки задачи: {grounding}"
+      pick:
+        accept: "Оставить текущую карточку"
+        revise: "Изменить карточку"
+        ignore: "Игнорировать"
+      supplementPlaceholder: "Доп. инструкции к карточке задачи (необяз.; ввод запрашивает пересборку)"
+      continue: "Продолжить с карточкой"
+      revise: "Пересобрать карточку"
+  outcome:
+    completedTitle: "Цепь завершена"
+    completedSub: "Этап извлечения выполнен один раз по чистовому черновику — производное состояние согласовано."
+    duration: "всего {d}"
+    noRows: "(в этом запуске нет кадров артефактов извлечения — производное состояние смотрите на карточках глав и сеттинга)"
+    openProse: "Открыть рукопись →"
+    openWorld: "Панель мира →"
+    openChat: "Патчи сеттинга →"
+    worldEvents: "События мира"
+    promises: "Регистрация ружей"
+    unitEvents: "запис."
+    unitItems: "шт."
+    compactExtract: Компакт. извлечение
+    compactSettle: Компакт. фиксация
+    errorTitle: "Сбой цепи"
+    errorAt: "Сбой на {node} — таймлайн и артефакты предыдущих узлов сохранены для проверки."
+    errorAtUnknown: "Сбойный узел неизвестен (финальный кадр не получен) — таймлайн и артефакты предыдущих узлов сохранены."
+    noErrorDetail: "(нет кадров с деталями ошибки — скопируйте диагностику и проверьте журнал главного процесса)"
+    retryHint: "Восстановление: сохранённые на диск главы можно переизвлечь в списке слева или перезапустить из чата. Живучесть снимка цепи после сбоя не проверялась."
+    copyDiagnostics: "⧉ Копировать диагностику"
+    copied: "Диагностика скопирована в буфер"
+    copyFailed: "Не удалось скопировать (буфер недоступен)"
+    backToChat: "В чат"
+    abortedTitle: "Цепь прервана"
+    abortedBody: "Выполнение цепи прервано — либо вы отменили его на проверке, либо оборвался поток/ход."
+    abortedKept: "Полученные размышления, исследования и снимки артефактов сохранены в таймлайне выше для обзора."
+    continueFromStep: "Продолжить главу (с шага {step})"
+    continueChapter: "Продолжить главу"
+    abortChapter: "Бросить главу"
+    resumableHint: "Выполненные шаги сохранены на диске — продолжите с контрольной точки или откажитесь от главы."
+    errAuthorityRevoked: "Родительский диалог остановлен или полномочия отозваны — перезапустите главу из чата"
+    errHarnessClosed: "Канал подключения к модели закрыт — проверьте подключение или повторите позже"
+    errChapterUnresolved: "Не удалось определить целевой файл главы — синхронизируйте список глав и повторите"
+  derivation:
+    done: "Переизвлечение завершено: производное состояние обновлено"
+    failed: "Ошибка переизвлечения: {reason}"
+    landed: "Переизвлечение завершено: {fields} записано автоматически"
+  consultationMode:
+    label: "Режим консилиума"
+    ariaLabel: "Режим углублённого анализа и сюжетного консилиума главы"
+    auto: "Авто"
+    forceOn: "Всегда вкл."
+    "off": "Выкл"
+    tooltipAuto: "Автоматически запускает консилиум до и после письма в ключевых/сложных главах (ноль лишних трат на обычных)"
+    tooltipForceOn: "Всегда запускать глубокое исследование и сюжетный консилиум до и после написания этой главы"
+    tooltipOff: "Отключить автозапуск консилиума для этой главы (писатель всё ещё может обратиться при нужде)"
+  atlasLocation:
+    hintsToggleLabel: "Подсказки мест"
+    hintsToggleTooltipOn: "Подсказки названий мест включены: наведите или {mod}+клик по месту для просмотра карточки (нажмите, чтобы выключить)"
+    hintsToggleTooltipOff: "Текст остаётся без лишних украшений; включите для показа карточек локаций при наведении или {mod}+клике"
+    contextMenuViewCard: "Открыть карточку локации: «{name}»"
+    cardCloseAria: "Закрыть карточку локации"
+    cardMappedBadge: "На карте"
+    cardUnmappedBadge: "Не на карте"
+    cardMapPrefix: "Карта: {map}"
+    cardStatusIntact: "Статус: Цела"
+    cardStatusDamaged: "Статус: Повреждена / изменена"
+    cardStatusSecret: "Статус: Секрет (не раскрыт)"
+    cardNeighborsSummary: "Соседних локаций: {count}"
+    cardNoDesc: "Описания пока нет. Добавьте детали в карточку локации или Атлас мира."
+    cardFocusAtlasBtn: "Показать в Атласе мира"
+  characterLore:
+    cardAriaLabel: "Карточка лора персонажа: {name}"
+    closeAria: "Закрыть карточку лора"
+    deprecatedLabel: "Прежние / отброшенные имена"
+    addressMatrixLabel: "Частые обращения"
+    addressMoreCount: "Ещё {count} в карточке персонажа"
+    aliasesLabel: "Псевдонимы и прозвища"
+    fallbackEmptyDesc: "Лор имени и описание пока не заполнены. Добавьте детали в карточке персонажа."
+    authorHiddenIdentityBadge: "Взгляд автора · Скрытая личина"
+    matchedHiddenAliasNote: "В тексте встречена скрытая личина «{alias}» — берегите границы знания POV"
+    openCardBtn: "Открыть карточку"
+  staleLeave:
+    title: "Изменения главы не синхронизированы"
+    message: "Текст «{title}» изменён, но производная память (состояния, зацепки и резюме) ещё не синхронизирована. Синхронизировать сейчас?"
+    syncAndLeave: "Синхронизировать и выйти"
+    syncing: "Синхронизация…"
+    leaveLater: "Позже (выйти сейчас)"
+    retrySync: "Повторить синхронизацию и выйти"
+    syncFailed: "Ошибка синхронизации производного состояния. Повторите попытку или выберите «Выйти позже»."
+  staleToast:
+    singleMessage: "В главе «{title}» есть несинхронизированные правки. Синхронизируйте память для связности сюжета."
+    multiMessage: "Обнаружено {count} глав (включая «{title}») с несинхронизированными правками. Рекомендуется синхронизировать память."
+    syncNow: "Синхронизировать"
+    viewChapter: "Открыть"
+  chapterReview:
+    drawerAriaLabel: "Панель полной проверки главы"
+    subtitle: "Запускает комплексную проверку текущей главы на связность сюжета, верность образам персонажей и качество слога с выводом в рабочую область."
+    closeBtn: "Закрыть панель обзора"
+    focusLabel: "Фокус проверки (необязательно)"
+    focusPlaceholder: "Напр.: проверить, не провисает ли темп в середине, хватает ли подготовки мотивации и живы ли диалоги…"
+    startBtn: "Запустить обзор главы"
+    prefillBtn: "Подставить в чат"
+    promptTemplate: "Пожалуйста, проведите полную проверку существующей главы «{title}» (ID: {chapterId}): оцените связность сюжета, последовательность персонажей, темп и стиль с конкретными рекомендациями."
+
+# ── writingReferenceDrawer ──
+writingReferenceDrawer:
+  toggleButton: "Справка к главе"
+  toggleTooltip: "Переключить антиспойлерную панель справки к главе ({shortcut})"
+  drawerAriaLabel: "Антиспойлерная панель справки к главе"
+  resizeHandleAria: "Потяните для изменения ширины панели справки"
+  collapseDrawer: "Свернуть панель"
+  headerTitle: "Справка к главе"
+  noActiveChapterTitle: "Глава не открыта"
+  noActiveChapterHint: "Выберите главу слева, чтобы выровнять предглавовое состояние и отсечь будущие спойлеры."
+  horizonGroupAria: "Переключатель антиспойлерного горизонта"
+  alignedBannerBaseline: "Выровнено по конец гл. {ordinal} · Спойлеры с гл. {chapter}+ скрыты"
+  alignedBannerZero: "Базовый срез перед гл. 1 · Только начальное состояние сеттинга"
+  alignedBannerCurrent: "Включён черновик гл. {ordinal} · Поздние главы изолированы"
+  dualTrackSanitizedBadge: "Два трека · Доп. главы передают лишь очищенные факты"
+  nativeFullMergeBadge: "Полный канон · Детали без купюр объединены"
+  askClosureBtn: "Спросить Closure с контекстом"
+  askClosureDraft: "Пишу «{chapterTitle}» (основная №{ordinal}). Отвечай строго по фактам, известным на конец гл. {maxOrdinal}, не спойлеря следующие главы: "
+  pinToBriefBtn: "В бриф главы"
+  unpinFromBriefBtn: "Открепить"
+  pinnedToBriefBadge: "В брифе"
+  cardCharacters:
+    title: "Персонажи в кадре и матрица личин"
+    empty: "Действующие персонажи пока не обнаружены; введите имя или псевдоним персонажа."
+    inTextBadge: "В тексте"
+    inOutlineBadge: "В плане"
+    lockFull: "Полная блок."
+    lockCore: "Блок ядра"
+    baselineStateLabel: "Текущее состояние"
+    baselineFallback: "На исходной базе карточки"
+    speechBottomlineLabel: "Голос / Граница"
+    masqueradeTitle: "Личина: {codename}"
+    masqueradeExposed: "Раскрыта к гл. {ordinal}"
+    masqueradeActive: "Маскировка активна в гл. {ordinal}"
+    knownByLabel: "Знают"
+    unknownToLabel: "В неведении"
+    noneList: "Нет"
+    sanitizedFactTag: "Очищенный факт доп. главы"
+    subtextToggleAria: "Показать или скрыть подтекст сцены для «{name}»"
+    subtextHeader: "Подтекст сцены"
+    subtextPublicLabel: "Снаружи"
+    subtextPrivateLabel: "Внутри"
+    subtextBlindSpotsBadge: "Слепых зон: {count}"
+    subtextMisalignmentBadge: "Контраст"
+    subtextMisalignmentLabel: "Драматическая ирония"
+    subtextSuperiorityLabel: "Локальное преимущество"
+    subtextUnset: "Не задано"
+    subtextBlindSpotsDetail: "Не знает о: {items}"
+  cardRelations:
+    title: "Актуальные связи персонажей в кадре"
+    empty: "Нет записанных связей между персонажами в кадре вплоть до этой главы."
+    chapterSource: "Гл. {ordinal}"
+    jumpEvidence: "К источнику"
+    sanitizedNote: "Из вехи откровенной доп. главы (чувственные детали убраны)"
+  cardPropsAndPromises:
+    title: "Предметы и места · Печати и ружья"
+    suppressionAlertTitle: "Активна печать силы: {name}"
+    suppressionReason: "Причина: {reason}"
+    suppressionRecovery: "Условие снятия: {condition}"
+    suppressionRange: "Диапазон: {range}"
+    propsSubheading: "Локации и ключевые предметы"
+    propsEmpty: "Нет выделенных предметов или локаций"
+    promisesSubheading: "Активные ружья и обещания"
+    promisesEmpty: "Для этой главы нет ожидающих ружей или обещаний"
+    promisePlanted: "Заложено"
+    promisePayoff: "Выстрел в гл."
+  cardGuardrailsAndStyle:
+    title: "Законы мира и стиль (5 этапов)"
+    expand: "Развернуть"
+    collapse: "Свернуть"
+    guardrailsSubheading: "Активные законы мира ({count})"
+    guardrailsEmpty: "Жёсткие законы мира не настроены"
+    severityHard: "Жёсткий блок"
+    severityWarn: "Предупреждение"
+    styleSubheading: "Действующая дисциплина и 5-этапный стиль"
+    profilePublic: "Публичный сериал"
+    profileDualTrack: "Двухтрековый гибрид"
+    profileNativeR18: "Нативный R18"
+    stageOpening: "Зачин"
+    stageArcTree: "Дерево дуги"
+    stageChapterTitle: "Заголовок"
+    stageProse: "Проза"
+    stagePolish: "Шлифовка"
+    styleUnset: "По умолч."
+    craftCardsSubheading: "Активные карточки мастерства ({count})"
+    craftCardsEmpty: "Нет проверенных карточек мастерства; проверьте или закрепите их во вкладке «Мастерство»."
+    playbooksSubheading: "Подходящие встроенные гайды ({count})"
+    wave7TheorySubheading: "Подсказки мастерства и тяги Wave 7"
+    wave7SellingPointLine: "Ключевой крючок притяжения: {point} · Приоритет отдаче желания читателя и тяге разрыва знаний."
+    wave7TheoryDefaultHint: "Начинайте с чётких крючков и ощутимых действий; держите плотный цикл «сжатие → разрядка → новый крючок»."
+  spatialRadar:
+    sectionTitle: "Тактический пространственный радар главы"
+    collapsedSummary: "Гл. {chapter} · {location} · рядом {neighbors}"
+    collapsedSummaryNoLoc: "Гл. {chapter} · Сцена ещё не привязана"
+    emptyGuide: "Атласа мира пока нет — растите карту по мере написания глав"
+    emptyGuideAction: "Открыть Атлас мира"
+    expandAria: "Развернуть мини-радар пространства"
+    collapseAria: "Свернуть мини-радар пространства"
+    statusAlertDamaged: "Повреждена"
+    statusAlertSealed: "Перекрыта"
+    statusAlertSecret: "Скрыта"
+    retreatRoutesTitle: "Пути и выходы в 1 переходе"
+    retreatRoutesEmpty: "Соседние маршруты ещё не связаны"
+    routeOpen: "Открыт"
+    routeBlocked: "Перекрыт"
+    routeSecret: "Тайный"
+    routeConditional: "С условием"
+    nearbyCharactersTitle: "Радар персонажей в 1 переходе"
+    nearbyCharactersEmpty: "Поблизости другие персонажи не обнаружены"
+    roleProtagonist: "Герой"
+    roleAlly: "Союзник"
+    roleRival: "Соперник"
+    roleNeutral: "Рядом"
+    hereBadge: "Здесь"
+    oneHopBadge: "В 1 шаге"
+    collisionAlertPrefix: "Сближение: "
+    openInAtlasBtn: "Открыть в Атласе мира"
+    svgAriaLabel: "Локальный пространственный мини-радар для «{location}»"
+  horizonPriorState: Прошлое состояние (без спойлеров)
+  horizonIncludeCurrentDraft: Включить текущий черновик
+  visualAnchors:
+    ariaLabel: Визуальные якоря
+    title: Визуальные якоря сцены
+    studioBtn: Студия
+    presentCharacters: Персонажи в сцене
+    locationConceptArt: Концепт-арт локации
+    maskTooltip: "{name} (Текущая маска: {codename})"
+    opusFreeShort: 0 Anlas
+    boardBtn: Доска
+    dismissBtn: Скрыть
+chapterRuleCapsule:
+  barAriaLabel: "Капсула правил главы и панель двух треков"
+  trackInterludeSanitized: "🔓 {displayNumber} Бонус без купюр · Очищенные факты"
+  trackInterludeIsolated: "🔓 {displayNumber} Бонус без купюр · Изолированный IF"
+  trackNativeUnlocked: "🔥 {displayNumber} Полный канон без купюр"
+  titleCandidatesBtn: "Варианты заголовка ({count})"
+  titleCandidatesMenuAria: "Меню основного и запасных заголовков-крючков"
+  primaryTitleTag: "Активный заголовок"
+  candidateHookTag: "Вариант #{index}"
+  swapTitleAction: "Выбрать"
+  editCandidatesPlaceholder: "Добавить вариант заголовка..."
+  addCandidateBtn: "Добавить"
+  noAiCandidatesHint: "Вариантов от ИИ пока нет. Запустите цепь главы или добавьте ниже."
+  titleSyncedToOutlineToast: "Заголовок «{title}» синхронизирован с планом серии"
+  overridesBtn: "Правила главы"
+  overridesActiveBtn: "Правила главы ({count})"
+  overridesPopoverTitle: "Временные правила только для этой главы"
+  overrideInherit: "По умолчанию для книги"
+  fieldPov: "Дисциплина POV"
+  povFirst: "Ограниченное 1-е лицо"
+  povThirdLimited: "Ограниченное 3-е лицо"
+  povMulti: "Смена нескольких POV"
+  povOmniscient: "Управляемый всеведущий"
+  fieldCamera: "Дистанция камеры"
+  cameraClose: "Близкий телесный план"
+  cameraMedium: "Сдержанный средний"
+  cameraWide: "Широкий киноплан"
+  fieldSpeed: "Скорость темпа"
+  speedFast: "Быстрый безостановочный"
+  speedBalanced: "Сбалансированный"
+  speedSlow: "Медленное погружение"
+  fieldExpansion: "Режим развёртывания"
+  expansionRestrained: "Сдержанно и сухо"
+  expansionBalanced: "Сбалансированно"
+  expansionLavish: "Насыщенно и чувственно"
+  fieldEnding: "Концовка главы"
+  endingHook: "Жёсткий клиффхэнгер"
+  endingLanding: "Чёткое завершение бита"
+  endingAfterglow: "Атмосферное послевкусие"
+  fieldDistributionMode: "Контур публикации главы"
+  distributionModePublic: "Публичный текст"
+  distributionModeUnlocked: "Свободный бонус"
+  fieldCanonMemoryPolicy: "Синхронизация канона"
+  canonPolicyFullMerge: "Полная синхронизация канона"
+  canonPolicyFactsSanitized: "Только очищенные факты"
+  canonPolicyIsolatedBranch: "Полностью изолированная ветка"
+  resetOverridesBtn: "Сбросить к книжным"
+  insertInterludeBtn: "+ Вставить {nextNumber} без купюр"
+  forkSelectionBtn: "Ответвить выделение в {nextNumber}"
+  copySafeBtn: "Копировать текст"
+  copyInternalGuardNotice: "Скопирован бонус без купюр гл. {displayNumber} — не вставляйте напрямую на открытые платформы (исключён из публичного экспорта по умолчанию)."
+  copySuccessNotice: "Рукопись «{title}» скопирована в буфер обмена."
+  interludeCreatedNotice: "Создан черновик бонуса без купюр {displayNumber} (нумерация основной линии сохранена)."
+  dismissNotice: "Понятно"
+  spatialConflictPill: "Дистанция"
+  spatialConflictPillCount: "Дистанция ({count})"
+  spatialConflictPopoverTitle: "Напоминание о дистанции и связности пространства"
+  spatialConflictKindTravel: "Напоминание о пути"
+  spatialConflictKindSecret: "Нераскрытое место"
+  spatialConflictDismissBtn: "Объяснено в тексте / Намеренный срез"
+  spatialConflictDismissedToast: "Отмечено как намеренный срез; это уведомление скрыто для данной главы"
+  spatialConflictViewAtlasBtn: "Открыть в Атласе мира"
+  moreChapterTools: Другие инструменты главы
+auditRescue:
+  drawerAriaLabel: "Панель микроправок для прохождения цензуры с сохранением накала"
+  headerTitle: "Спасение правки · Микроредактура с сохранением накала"
+  headerSubtitle: "Меняет только помеченные фрагменты; безопасные зоны защищены с точностью до байта, сохраняя объём и накал"
+  closeBtn: "Закрыть панель спасения"
+  rejectionLabel: "Вставьте причину отклонения платформой / подсказку (необяз.)"
+  rejectionPlaceholder: "напр.: Абзац 3 отклонён за прямое описание или стоп-слово..."
+  keywordsLabel: "Доп. целевые слова (через запятую, необяз.)"
+  keywordsPlaceholder: "напр.: обжигающий, всхлип"
+  strictnessLabel: "Строгость платформы"
+  strictnessStandard: "Стандартный сериал"
+  strictnessStrict: "Строгий платформенный фильтр"
+  preserveWordCountLabel: "Контроль коэффициента VIP-длины [0.85, 1.15]"
+  scanBtn: "Найти риски и создать два варианта"
+  rescanBtn: "Пересканировать рукопись"
+  cleanStateTitle: "Высокорисковых фрагментов для фильтра не найдено"
+  cleanStateHint: "Текущий текст проходит локальную симуляцию фильтра; вставьте конкретную причину отказа или слово выше для точечной замены."
+  lockedContextTitle: "Предпросмотр блокировки всей главы (серые зоны 0B diff)"
+  lockedZoneBadge: "Нерисковые зоны заблокированы · 0 diff"
+  anchorCountBadge: "Найдено рисковых фрагментов: {count}"
+  anchorItemTitle: "Рисковый фрагмент #{index} (символы {start}–{end})"
+  hitKeywordsTag: "Сработало: {keywords}"
+  originalSpanLabel: "Исходный фрагмент"
+  strategyImageryTitle: "Вариант A · Образность и метафора"
+  strategyImageryDesc: "Переводит прямые термины в образы света, дыхания, тепла и синестезии, сохраняя напряжение"
+  strategyDisplacementTitle: "Вариант B · Микродействия в безопасной зоне"
+  strategyDisplacementDesc: "Смещает фокус на кончики пальцев, запястья, воротник и пряди волос, сохраняя близость"
+  strategyCurtainTitle: "Вариант C · Монтажная вуаль"
+  strategyViolenceSoftTitle: "Вариант D · Смягчение конфликта"
+  selectCandidateBtn: "Выбрать вариант"
+  selectedCandidateBadge: "Выбрано"
+  diffPreviewLabel: "Посимвольный LCS Diff"
+  ratioBadgePass: "Коэффициент длины {ratio} · В пределах [0.85, 1.15]"
+  ratioBadgeWarn: "Коэффициент длины {ratio} · Вне [0.85, 1.15]"
+  redlineRemainingBadge: "Повторный скан: совпадений — {count}"
+  outsideByteZeroBadge: "Вне фрагмента: 0B diff"
+  outsideByteFailBadge: "Вне фрагмента изменено: {bytes}B"
+  saveToBonusBtn: "Сохранить исходные фрагменты без купюр в черновик {displayNumber}"
+  applyRescueBtn: "Снимок и применить микроправку"
+  snapshotSavedBanner: "Сохранён снимок без купюр ({snapshotRef}) и применена микроправка."
+  bonusSavedBanner: "Исходные фрагменты без купюр сохранены в «{title}» (бонус-черновик {displayNumber})."
+  guardBlockedBanner: "Ограничитель сработал: длина вне границ или задет текст вне якоря."
+  applySingleAnchorBtn: "Применить этот фрагмент"
+  applySingleSuccessBanner: "Замена применена, смещения пересчитаны; снимок без купюр сохранён ({snapshotRef})."
+  uncutSnapshotAvailableBadge: "Найден снимок без купюр: {snapshotRef}"
+  jumpToBonusBtn: "Открыть бонус {displayNumber}"
+  transferSnapshotToBonusBtn: "Перенести в бонус {displayNumber}"
+  snapshotMissingBanner: "Нет снимка без купюр или рисковых фрагментов для переноса."
+  anchorNotFoundBanner: "Смещения фрагмента изменились; рукопись пересканирована по актуальному буферу."
+  headerSubtitleGeneral: "Находит только рисковые фрагменты для автопроверки с 0 байт изменений вне их границ, сохраняя стиль и контекст главы."
+  advisoryOnlyBadge: "Только подсказка · Текст не изменён"
+  advisoryOnlyTitle: "Только объективные рекомендации (живой контекстный рерайт недоступен)"
+  advisoryOnlyBody: "Сейчас нет живого контекстного ИИ-рерайта. Статические офлайн-шаблоны заблокированы, чтобы посторонний текст не перезаписал главу. Перейдите к фрагменту для ручной правки или попросите ИИ переписать его по контексту."
+  advisoryTipContext: "Сохраните текущих персонажей, сцену и ритм, заменив лишь отмеченное чувствительное слово."
+  advisoryTipAction: "Используйте детали действия, окружения или сдержанную подачу; безопасные абзацы трогать не нужно."
+  locateInEditorBtn: "Перейти к тексту"
+  locateInEditorSuccess: "Фрагмент найден в редакторе."
+  locateInEditorFallback: "Открыта панель поиска — перейдите к фрагменту и отредактируйте его вручную."
+  askAiRewriteBtn: "Попросить ИИ переписать по контексту"
+  askAiRewriteDraftPrompt: "Выполни точечную контекстную правку только для отмеченного фрагмента главы «{title}» (найденные слова: {keywords}), сохранив текущих персонажей, жанр и темп и не меняя остальные абзацы:
+
+
+    «{excerpt}»"
+  templateBlockedBanner: "Статический офлайн-шаблон заблокирован для защиты рукописи. Используйте переход к тексту или контекстный рерайт ИИ."
+  manualInterventionTitle: "Требуется ручная правка или повтор"
+  dualTrackIsolatedError: "Изоляция двойного контура: эта глава находится в изолированном контуре, проверка остановлена во избежание утечки между контурами."
+  scanFailedBanner: "Не удалось завершить проверку. Проверьте права главы или повторите попытку."
+  manualInterventionNotice: "Не удалось получить подходящий вариант переписывания (модель недоступна или не пройдены проверки). Метки риска и исходный снимок сохранены — проверьте модель или отредактируйте вручную."
+  projectBannedWordsLabel: "Синхронизированные запретные слова ({count})"
+
+# ── writingRulesStudio ──
+writingRulesStudio:
+  navTitle: "Стиль и правила"
+  page:
+    title: "Студия стиля и правил"
+    noProjectTitle: "Сначала откройте или создайте проект"
+    noProjectDesc: "Стиль и правила письма сохраняются автоматически вместе с проектом, а личные пресеты можно переиспользовать в других книгах."
+    wakeAiBtn: "Настроить стиль с ИИ"
+    wakeAiPrompt: "Помоги выстроить цельный стиль письма и набор правил для этой книги. Порекомендуй 2–3 подходящих жанровых стиля с учётом замысла и моих предпочтений, а после выбора настрой карточки 5 этапов, приёмы повествования и правила заголовков глав."
+    wakeAiToast: "Открыта ИИ-мастерская для интерактивной настройки стиля"
+    saveNowBtn: "Сохранить"
+    saveRetryBtn: "Повторить"
+    saving: "Сохранение…"
+    savedToast: "Стиль и правила письма сохранены"
+    saveFailedToast: "Не удалось сохранить правила письма; нажмите «Повторить»"
+    modeSwitchFailedToast: "Не удалось переключить профиль публикации книги: {reason}"
+    resetDefaultBtn: "По умолчанию"
+    saveCrossBookPackBtn: "В межкнижный пакет"
+    crossBookPackSuffix: "Пакет стиля и правил"
+    crossBookPackDesc: "Экспортированный пакет шаблонов стиля (5 этапов), приёмов повествования и правил заголовков глав"
+    crossBookPackSavedToast: "Сохранено в центр межкнижных пресетов: {name}"
+    crossBookPackFailedToast: "Не удалось сохранить межкнижный пакет: {reason}"
+    distributionLabel: "Трек публикации книги"
+    distribution:
+      public_serialized: "Публичная публикация (безопасно для платформ)"
+      dual_track_hybrid: "Двухтрековый гибрид (основа открыта + бонус без купюр)"
+      adult_native_r18: "Нативная книга R18 (без ограничений)"
+    styleMd:
+      detected: "Макропрофиль стиля активен · Работает вместе с правилами ниже"
+      openBtn: "Открыть профиль стиля"
+    tavernBoundBadge: "Пресет Tavern: {preset}"
+    tavernBoundTooltip: "Для этого проекта включён пресет совместимости Tavern «{preset}». Нажмите, чтобы просмотреть или настроить его в Настройках."
+    tabs:
+      all: "Все"
+      fiveStage: "Стиль 5 этапов"
+      camera: "Повествование и фокус"
+      titles: "Заголовки глав"
+      intimacy: "Напряжение и глубокие сцены"
+      intimacyPublic: "Романтическое напряжение и сдержанность"
+      hindsight: Творческая память
+    sandboxReadonlyBanner: "Демо-режим только для чтения: изучайте жанровые шаблоны стиля и правила письма свободно; переключение наборов, треков, правка и сохранение пресетов заблокированы."
+  fiveStage:
+    sectionTitle: "Модульная библиотека стиля (5 этапов)"
+    sectionDesc: "Применяйте любой из {count} жанровых наборов стиля в 1 клик или свободно комбинируйте шаблоны этапов; все ориентиры редактируются напрямую."
+    suiteBarTitle: "Жанровые наборы стиля (доступно {count} · в 1 клик)"
+    applyFullSuite: "Применить набор"
+    activeSuiteBadge: "Активный набор"
+    mixedSuiteBadge: "Своя сборка"
+    unestablishedBadge: "Не задан"
+    unestablishedTitle: "Стиль письма книги ещё не задан"
+    unestablishedDesc: "Перед написанием главы 1 выберите жанровый набор стиля ниже или попросите ИИ подобрать и настроить манеру под вашу историю."
+    unestablishedWakeAiBtn: "Попросить ИИ настроить стиль"
+    unestablishedCustomBtn: "Настроить этапы вручную"
+    unestablishedCardsHint: "Выберите жанровый набор стиля выше, чтобы раскрыть и точно настроить каждый из пяти этапов ниже."
+    r18SuiteTag: "Набор R18"
+    generalSuiteTag: "Общий"
+    recommendedSuiteBadge: "Подходит жанру"
+    slots:
+      opening: "Крючок зачина"
+      arcTree: "Движение дуги"
+      chapterTitle: "Именование глав"
+      proseNarrative: "Слог и нарратив"
+      polishRevision: "Шлифовка и правка"
+    slotSwapLabel: "Сменить шаблон этапа"
+    customizedBadge: "Настроено"
+    directivesLabel: "Позитивные ориентиры (3–5 чётких указаний)"
+    antiPatternsLabel: "Чего избегать"
+    addDirective: "+ Добавить ориентир"
+    addAntiPattern: "+ Добавить ограничение"
+    removeLine: "Удалить"
+    cardTitleAria: "Заголовок карточки: {slot}"
+    directiveItemAria: "{slot} ориентир {index}"
+    antiPatternItemAria: "{slot} ограничение {index}"
+    defaultNewDirective: "Добавьте конкретный ориентир для письма"
+    defaultNewAntiPattern: "Избегайте пустых клишированных оборотов"
+    presetsTitle: "Межкнижные личные пресеты"
+    presetNamePlaceholder: "Имя пресета (напр. Нуарный саспенс)"
+    savePresetBtn: "Сохранить пресет"
+    applyPresetBtn: "Применить"
+    deletePresetBtn: "Удалить"
+    presetSavedToast: "Личный пресет сохранён: {name}"
+    presetAppliedToast: "Применён личный пресет: {name}"
+    presetSaveFailedToast: "Не удалось сохранить личный пресет: {reason}"
+    presetDeleteFailedToast: "Не удалось удалить личный пресет: {reason}"
+    r18PresetBlockedToast: "Активен публичный режим для всех возрастов; нельзя применить личный пресет только для взрослых"
+    noPresetsYet: "Личных пресетов пока нет. Сохраните текущую сборку или правки для переноса между книгами."
+  camera:
+    sectionTitle: "Мастерство нарратива и дисциплина фокуса"
+    budgetLabel: "Нагрузка правил на главу"
+    budgetTokens: "{used} / {limit}"
+    budgetHealthy: "Ёмко и сфокусированно"
+    budgetWarning: "Высокая нагрузка правил — ключевые ориентиры будут приоритезированы автоматически"
+    conflictBannerTitle: "Подсказки баланса правил (конфликтующие настройки согласуются автоматически)"
+    conflictLevelBadge: "Автобаланс"
+    d1Title: "Точка зрения и дистанция камеры"
+    d1ModeLabel: "Режим POV повествования"
+    d1Modes:
+      third_person_single: "Единое близкое 3-е лицо"
+      first_person_limited: "Ограниченное 1-е лицо"
+      third_person_rotating: "Сменное близкое 3-е лицо по сценам"
+      omniscient_observer: "Всеведущий наблюдатель"
+      second_person_immersive: "Иммерсивное 2-е лицо"
+    d1DistanceLabel: "Дистанция камеры"
+    d1Distances:
+      close_somatic: "Близкий сенсорный план"
+      medium_natural: "Естественное среднее ведение"
+      wide_dispatch: "Широкая отстранённая подача"
+    d1HardLock: "Жёстко сохранять выбранный POV при автоправках"
+    d2Title: "Внутренние мысли и границы знаний"
+    d2IntrospectionLabel: "Глубина показа мыслей"
+    d2Introspections:
+      strict_behavior_blackbox: "Только внешнее поведение (передавать эмоции строго через поступки и подтекст)"
+      anchor_introspection_only: "Внутренние мысли только у POV-персонажа"
+      marked_inner_monologue: "Явный внутренний монолог"
+    d2EpistemicLock: "Строго соблюдать границы знаний (без утечки невиденной информации)"
+    d2MilestoneLock: "Соблюдать вехи отношений (без преждевременных скачков близости)"
+    d3Title: "Темп и концовки глав"
+    d3SpeedLabel: "Скорость событий"
+    d3Speeds:
+      rapid_dense: "Быстрый плотный натиск"
+      steady_advance: "Ровное пошаговое движение"
+      slow_linger: "Медленное погружение"
+    d3ExpansionLabel: "Глубина детализации абзацев"
+    d3Expansions:
+      lean_whitespace: "Лаконичность и воздух"
+      standard_unfold: "Стандартное сбалансированное раскрытие"
+      rich_elaboration: "Богатая сенсорная проработка"
+    d3EndingLabel: "Стиль финала главы"
+    d3Endings:
+      concrete_image_freeze: "Стоп-кадр на живом образе (без итоговых моралей)"
+      cliffhanger_cut: "Резкий клиффхэнгер"
+      natural_cadence: "Естественное плавное завершение"
+    d4Title: "Баланс диалогов и голоса героев"
+    d4RatioLabel: "Доля диалогов"
+    d4Ratios:
+      sparse: "Перевес нарратива (мало диалогов)"
+      balanced: "Равновесие нарратива и диалога"
+      dialogue_driven: "Движение через диалог"
+      pure_dialogue_stage: "Сценический перевес диалога"
+    d4DistinctVoice: "Тест различимости голосов (узнаваемы без имён)"
+    d4BanEmDash: "Ограничить растяжку интонации длинным тире в нарративе"
+    d4RestraintParticles: "Умерить повторяющиеся финальные частицы и междометия"
+    d5Title: "Живые детали и микродвижения"
+    d5Mundane: "Опирать сцены на предметные бытовые детали"
+    d5BanStatReciting: "Избегать пересказа цифр характеристик (показывать через ощущения)"
+    d5MicroAction: "Передавать эмоции тонкими действиями вместо общих прилагательных"
+    d5RigidBody: "Пространственная и позная связность (без невозможных движений и телепортации)"
+    d6Title: "Чистый слог и защита от штампов"
+    d6StructuralRewrite: "Перестраивать синтаксис вместо механической замены синонимами"
+    d6BanFinanceMetaphor: "Избегать канцелярита отчётов и сухих механических метафор"
+    d6ModifierAusterity: "Сокращать лишние определения и нагромождение наречий"
+    d6MetaphorQuotaLabel: "Лимит метафор на сцену (0–10)"
+    d6RegisterLabel: "Чистота голоса и регистра"
+    d6Registers:
+      modern_clean: "Чистая современная речь"
+      ancient_vernacular: "Исторический / архаичный слог (без современного сленга)"
+      light_acg: "Живой ритм ранобэ"
+      unconstrained: "Свободный регистр без ограничений"
+    d6WindowLabel: "Окно проверки повторов между главами (глав)"
+    d7Title: "Базовый тон и оттенки сцен"
+    d7BasePackLabel: "Базовый тон стиля"
+    d7BasePacks:
+      cold_sketch: "Холодный минималистичный набросок"
+      web_momentum: "Темп веб-сериала"
+      cinematic_tension: "Кинематографическое напряжение"
+      light_ensemble: "Лёгкий ансамблевый диалог"
+      classical_vernacular: "Классический образный слог"
+    d7Combat: "Хореография экшена и боёв (вес ударов и ритм схватки)"
+    d7Suspense: "Саспенс и тревожные детали восприятия (странные звуки и сдвиги)"
+    d7Mundane: "Повседневный уют и фактура (вещи, еда, обжитая атмосфера)"
+    d7IntimacyLabel: "Оттенок сцен близости"
+    d7IntimacyOptions:
+      platform_safe_edge: "Платформенно безопасное напряжение на грани"
+      natural_plain: "Естественная тёплая близость"
+      sensory_literary: "Чувственное литературное погружение"
+      raw_direct: "Насыщенный прямой крупный план"
+    d8Title: "Самопроверка перед черновиком и разнообразие"
+    d8PairedCheck: "Проверять POV и нежелательные фразы перед написанием"
+    d8CadenceAntiClone: "Разнообразить ритм начала и финала между главами"
+    d8ForbidFullDraftInThink: "Держать набросок плана кратким, оставляя проработку текста для рукописи"
+  titles:
+    sectionTitle: "Правила заголовков глав"
+    generalTitle: "Общие базовые переключатели (для всей книги)"
+    minChars: "Мин. символов"
+    maxChars: "Макс. символов"
+    banEmDash: "Запретить тире (——)"
+    banColon: "Запретить двоеточие (：/:)"
+    banSubtitles: "Запретить составные подзаголовки с тире + двоеточием"
+    requireConcrete: "Требовать конкретный образ (вещь/действие/время/место)"
+    antiSpoiler: "Антиспойлер (без выдачи твиста в заголовке)"
+    antiCloneModeLabel: "Режим разнообразия между главами"
+    antiCloneModes:
+      diverse_hooks: "Разные крючки (чередование синтаксических моделей)"
+      fixed_pattern_vary_core: "Фиксированная формула · смена ядра образов"
+    presetStyleLabel: "Общий пресет стиля заголовков"
+    blacklistTitle: "Запрещённые шаблонные фразы в заголовках"
+    blacklistPlaceholder: "Введите нежелательную фразу, напр. Симфония судьбы"
+    addPatternBtn: "Добавить фразу"
+    volumesTitle: "Правила и примеры по томам"
+    noVolumesHint: "Томов в плане пока нет; добавьте тома в Плане или создайте своё правило тома ниже."
+    addCustomVolumeBtn: "+ Добавить правило тома"
+    volumeEnabled: "Включить своё правило для этого тома"
+    volumePatternLabel: "Описание шаблона тома"
+    volumeExamplesLabel: "Примеры заголовков (автоматические исключения пунктуации и длины)"
+    volumeExamplePlaceholder: "Введите пример, напр. Падение — The Revolution"
+    addExampleBtn: "Добавить пример"
+    smartExemptionTitle: "Активны умные исключения по образцам"
+    exemptions:
+      banEmDash: "В примере есть тире · запрет тире снят автоматически"
+      banColon: "В примере есть двоеточие · запрет двоеточия снят автоматически"
+      banEmDashAndColonSubtitles: "В примере есть подзаголовок · запрет подзаголовков снят"
+      lengthRangeWidened: "Образец расширяет диапазон длины до {min}–{max} симв."
+      requireConcreteAnchor: "Абстрактный образец · правило конкретного образа снято"
+    defaultVolumeTitle: Том {index}
+    presetOptionFormat: "{label} ({examples})"
+    presets:
+      reversalSlap: Городской крючок-переворот
+      ruleTaboo: Пункт жуткого правила
+      ancientFate: Классическая поэтика судьбы
+      folkloreEerie: Зловещий артефакт фольклора
+      suspenseParadox: Нуарный парадокс улик
+      lightNovelQuip: Живая реплика ранобэ
+      bittersweetHalfline: Тонкая недосказанность
+      r18Undercurrent: Личное напряжение и скрытое течение
+  intimacy:
+    welfareTitle: "Эмоциональное напряжение и сдержанность (для открытых публикаций)"
+    welfareDesc: "Создано для публичных глав и постепенного притяжения — усиливайте накал через сенсорные детали, атмосферу и уместную сдержанность."
+    welfareEnabled: "Включить руководство по напряжению и сдержанности"
+    ceilingLabel: "Потолок публичной романтики"
+    ceilingOptions:
+      S0: "Чисто (без романтики и намёков)"
+      S1: "Лёгкая романтика (мягкая симпатия и лёгкие моменты)"
+      S2: "Высокое напряжение (сильная химия и подтекст, безопасно для площадок)"
+    sandwichRelay: "Трёхтактная дуга чувств (атмосфера → близость → послевкусие)"
+    autoAuditPrecheck: "Предпроверка чувствительных слов для площадок"
+    methods:
+      safeZoneDisplacement: "Сенсорный фокус на безопасных зонах (запястье, горло, затылок, костяшки)"
+      objectiveCorrelativeImagery: "Отражение в атмосфере (дождь, свечи и обстановка вторят нарастающему чувству)"
+      draperyTensionFraming: "Полускрытый кадр (натянутая ткань, застёжки, сбивчивое дыхание)"
+      composureCrack: "Трещина самообладания (дрожь пальцев, осипший голос, срыв выдержки)"
+      curtainFallMorningAfter: "Срез занавеса и следы наутро"
+    r18Title: "Настройки глубокой близости и взрослых сцен"
+    r18Desc: "Для открытых бонусных глав и взрослых книг — настройте триггеры входа, стиль лексики, тон взаимодействия и пространственную связность."
+    arousalGateLabel: "Темп включения сцены"
+    arousalGateResolved: "Подобрано по жанру: {resolved}"
+    arousalGateOptions:
+      auto: "Автоподбор по жанру"
+      strict_narrative: "Сюжетный порог (запускается крупным конфликтом или поворотным моментом)"
+      flexible_romance: "Органичное нарастание (вытекает естественно из повседневной химии)"
+      unrestricted_erotica: "Свободный прямой вход (без обязательного сюжетного порога)"
+    dictionTierLabel: "Стиль лексики"
+    dictionOptions:
+      direct_candid: "Прямой и яркий (ясные телесные и сенсорные детали)"
+      literary_implicit: "Литературный и образный (атмосфера и психология)"
+    banCringeLock: "Избегать неловких штампов и клинических списков (живая естественная проза)"
+    multiBeatLock: "Послойный темп (не перескакивать ключевые эмоциональные такты)"
+    subtoneLabel: "Предпочтение тона взаимодействия"
+    subtoneOptions:
+      gentle_mutual: "Нежный взаимный резонанс (синхрон дыхания и ласка)"
+      power_tension_yielding: "Доминирование и напряжённое притяжение (властное присутствие, психологический накал и уступка)"
+      lush_sensory_gaze: "Насыщенный чувственный взгляд (свет, фактура, жар и крупный план)"
+      unbridled_passion: "Безудержная страсть (высокий темп и порыв)"
+    earsideAsmr: "Микродетали голоса и дыхания (шёпот, вздохи, паузы)"
+    kinematicsTitle: "Физическая и пространственная связность"
+    kinematicsEnabled: "Включить проверку физической и пространственной связности"
+    kinematics:
+      heightAndBuildDiff: "Калибровка роста, комплекции и линии взгляда"
+      weightBearingSupport: "Проверка опоры и распределения веса (без невозможного парения)"
+      fourHandsOccupationLock: "Связность положения рук (без лишних призрачных рук)"
+      clothingStateContinuity: "Память состояния одежды (последовательность застёжек и слоёв)"
+    whiteBoxPromptLabel: "Свои предпочтения сцены (прямые заметки по темпу и деталям)"
+    whiteBoxPromptPlaceholder: "Опишите желаемую атмосферу, детали взаимодействия, реквизит или темп для глубоких сцен…"
+  lint:
+    viewStatic: "Статичный анти-штамп"
+    viewRadar: "Радар повторов"
+    familyFoldTip: "Свернуть или развернуть семейство слов"
+    candidateCycleTip: "Нажмите для перебора перемешанных вариантов без повтора"
+    candidateCycleLabel: "Вариант ({index}/{total}): {word}"
+    applyCandidateBtn: "Заменить на «{word}»…"
+    radarWindowLabel: "Последние {n} гл."
+    radarRescanBtn: "Обновить радар"
+    radarScanning: "Сканирование частотности слов в нарративе…"
+    radarEmpty: "В этом окне не выявлено ни всплесков за главу, ни сквозных слов-липучек."
+    radarNoChapters: "Нет глав рукописи для сканирования."
+    spikeTitle: "Слова-всплески в главе"
+    spikeDesc: "Значимые слова, резко участившиеся в нарративном слое текущей главы (диалоги и имена исключены)"
+    stickyTitle: "Сквозные слова-липучки между главами"
+    stickyDesc: "Привычные слова рассказчика, повторяющиеся на протяжении последних {n} гл."
+    perKiloBadge: "{rate}/1000 зн. · {count}×"
+    chapterSpreadBadge: "{spread} гл. · всего {total}×"
+    jumpToFirstHit: "Найти"
+  export:
+    dualTrackTitle: "Защита двухтрекового экспорта"
+    scopePublicOnly: "Публичный релиз (по умолч. · автоисключение бонусов без купюр)"
+    scopeFullArchive: "Полный архив (включая основную линию и бонусы без купюр)"
+    excludedBadge: "Автоисключено глав без купюр: {count} ({chapters})"
+    excludedNoneBadge: "Глав без купюр не найдено; все существующие главы публичны"
+    r18NativeBadge: "Нативная книга R18 · Экспорт без ограничений ({count} гл.)"
+    allExcludedError: "В режиме публичного релиза все главы помечены как бонус без купюр; переключитесь на Полный архив."
+  wordbank:
+    title: "Словарь анти-клише и естественной прозы"
+    desc: "Настройте нежелательные штампы один раз, чтобы они учитывались при написании ИИ и при последующей проверке текста."
+    savePackBtn: "Сохранить словарь"
+    packSuffix: "Словарь анти-клише"
+    packDesc: "Переносимая между книгами настройка своего словаря анти-клише и категорий"
+    packSavedToast: "Пакет словаря сохранён: {name}"
+    clicheCount: "Клише: {count}"
+    crutchCount: "Наречия-паразиты: {count}"
+    filterCount: "Слова дистанции: {count}"
+    preWriteCount: "Избегать до письма: {count}"
+    familiesLabel: "Категории штампов, которых стоит избегать"
+    families:
+      pie_chart_expression: "Шаблонные формулы эмоций «в долях»"
+      industrial_cologne: "Клише банального парфюма и запахов"
+      somatic_cliche: "Шаблонные телесные реакции"
+      cheap_voice_eyes: "Заезженные фразы голоса и взгляда"
+      predator_territory: "Метафоры хищника и территории"
+      pseudo_medical_finance: "Сухой медицинский и корпоративный жаргон"
+    customLexiconLabel: "Фразы проекта, которых следует избегать (при написании и проверке)"
+    customLexiconPlaceholder: "Введите штамп или слово-паразит проекта, которого хотите избегать"
+    addTermBtn: "Добавить фразу"
+  arbitration:
+    l1NativeR18RedlineBypassed: Включён трек взрослой книги целиком, поэтому предпроверка чувствительных слов для публичных площадок не блокирует текст.
+    l1PublicTrackOverridesUnrestricted: Включён трек публичной сериализации, поэтому основные главы следуют рекомендациям по безопасному для площадок напряжению и сдержанности.
+    l2OmniscientVsAnchorIntrospection: У режима «Всеведущий наблюдатель» нет единого близкого POV-героя, поэтому показ мыслей только POV-героя автоматически уступает объективному наблюдению.
+    l2CoolCameraVsUnrestrictedMind: «Широкая отстранённая подача» важнее «Явного внутреннего монолога», поэтому длинные внутренние монологи сокращаются в пользу действий и подтекста.
+    l3PureDialogueVsRichElaboration: «Сценический перевес диалога» важнее «Богатой сенсорной проработки», оставляя в повествовании лаконичные ремарки.
+    l4ZeroMetaphorAusterityVsElaboration: Включён режим «Ноль метафор + сокращение определений», поэтому подробное раскрытие строится только на конкретных действиях и деталях без образных украшений.
+    l5VolumeExemption: Примеры заголовков тома «{label}» активировали умные исключения ({exemptions}), перекрывая общие правила заголовков в этом томе.
+  suites:
+    suite01:
+      name: Городской драйв и резкий поворот
+      tagline: Мгновенный конфликт · Наглядные ставки · Точная развязка
+    suite02:
+      name: Аномальные правила и холодный фольклор
+      tagline: Трещины быта · Парадоксы правил · Сдержанная жуть
+    suite03:
+      name: Классическое Сюаньхуань и Сянься
+      tagline: Эпический масштаб · Кармическая цена · Выверенные бои
+    suite04:
+      name: Крутой детектив и психологический нуар
+      tagline: Холодная камера · Острый подтекст · Замкнутая цепь улик
+    suite05:
+      name: Ансамбль ранобэ и живое фэнтези
+      tagline: Узнаваемые голоса · Живые перепалки · Химия героев
+    suite06:
+      name: Тонкое романтическое напряжение и интрига
+      tagline: Выверенная дистанция · Недосказанность · Искренность деталей
+    suite07:
+      name: Быт, хозяйствование и литературная глубина
+      tagline: Фактура вещей · Реалистичные расчёты · Сдержанный слог
+    suite08:
+      name: Интеллектуальные игры и тактическая арена
+      tagline: Блеф скрытых карт · Реалистичная тактика · Перелом на грани
+    suite09:
+      name: Твёрдая НФ, киберпустошь и эпическое фэнтези
+      tagline: Осязаемый мир · Закон равной цены · Киношный монтаж
+    suite10:
+      name: Историческая интрига, двор и военная хроника
+      tagline: Реальная логистика · Придворные пикировки · Достоверность эпохи
+    suite11:
+      name: R18 Напряжение власти, контроль и уступка
+      tagline: Борьба за контроль · Слом самообладания · Предельная чувственность
+    suite12:
+      name: R18 Чувственное погружение и эротическое фэнтези
+      tagline: Полное погружение чувств · Фантастическая синергия · Свободный жар
+  proseScale:
+    sectionTitle: Калибровка масштаба прозы
+    sectionDesc: Настройте свет подачи, 1–2 опорные шкалы и целевые оси, чтобы генерация глав и правка текста точно попадали в нужный регистр.
+    openStyleLearningBtn: Открыть разбор и обучение стилю
+    expressionLightLabel: Свет подачи
+    light_popular_clarity: Массовая ясность
+    light_popular_clarity_desc: Мгновенная читабельность, отточенная фраза и лёгкая эмоциональная тяга.
+    light_dramatic_immersion: Драматическое погружение
+    light_dramatic_immersion_desc: Телесная мизансцена, сенсорные якоря и подтекст, переносящие читателя внутрь сцены.
+    light_literary_resonance: Литературное послезвучие
+    light_literary_resonance_desc: Выверенные паузы, дыхание фразы и перекликающиеся образы, звучащие дольше строки.
+    light_custom: Свой свет
+    light_custom_desc: Задайте собственный авторский регистр и акцент стиля книги.
+    customLightNoteLabel: Описание своего света подачи
+    customLightNotePlaceholder: "Напр.: Скупой холодный реализм, переходящий в яркую синестезию лишь в точках эмоционального слома."
+    primaryRulersLabel: Основные шкалы мастерства (макс. 2)
+    primaryRulersCount: Выбрано {count} / {max}
+    ruler_thickness: Плотность фактуры
+    ruler_space_camera: Пространство и камера
+    ruler_speed_pacing: Скорость и ритм
+    ruler_performability_distance: Сценичность и дистанция
+    ruler_paragraph_clarity: Ясность абзаца
+    ruler_voice_restraint: Сдержанность голоса
+    guardrailRulerLabel: Шкала-ограничитель (опционально)
+    guardrailNone: Без ограничителя
+    guardrailHint: Не должна совпадать с основными шкалами; удерживает текст от перекоса в одну крайность.
+    targetProjectionLabel: Целевые оси проекции
+    projectionCadence: Каденция
+    cadence_steady_cool: Ровная и сдержанная
+    cadence_dynamic_surge: Динамичный накат
+    projectionDistance: Дистанция нарратива
+    distance_close_subjective: Близкая субъективная
+    distance_panoramic_detached: Панорамная отстранённая
+    projectionThickness: Многослойность
+    thickness_single_direct: Прямая однослойная
+    thickness_layered_subtext: Многослойный подтекст
+    specimensTitle: Статическая витрина эталонов (без затрат LLM)
+    specimenTab_thickness: 4 уровня плотности
+    specimenTab_space: Пространство и камера
+    specimenTab_speed: Скорость и ритм
+    specimenTab_typographic: Строй набора
+    specimenTab_diagnosis: 5 диагнозов рукописи
+    typographicOrderToggle: Строй набора (скрытие слов)
+    typographicOrderGuide: "Смысл слов скрыт, оставлены лишь знаки препинания, переносы строк и синтаксический каркас — наглядно видны: (1) плотность диалогов и описаний, (2) контраст длины реплик в дуэте, (3) ритмические волны придаточных и бескислородные крупные планы, (4) плотность эмоциональной пунктуации."
+    specimenBeforeLabel: До
+    specimenAfterLabel: После настройки
+    specThickness_t1_label: T1 · Чёткий минимализм
+    specThickness_t1_sample: "Дверь открылась. Кирилл прислонил мокрый зонт в прихожей и, не поднимая глаз, спросил: «Где он?»"
+    specThickness_t2_label: T2 · Живое действие
+    specThickness_t2_sample: "Щёлкнул замок, впустив запах дождя. Кирилл дважды стряхнул зонт на плитку, косясь на лишнюю пару кожаных ботинок у коврика: «Где он?»"
+    specThickness_t3_label: T3 · Сенсорный подтекст
+    specThickness_t3_sample: "С кончика зонта стекла вода в холодную лужицу, отразившую чужие начищенные туфли. Пальцы Кирилла на полсекунды замерли на латунной ручке; голос прозвучал ровно: «Где он?»"
+    specThickness_t4_label: T4 · Полифонический образ
+    specThickness_t4_sample: "Вся сырость подъезда просочилась в щель, как просроченный на десять лет долг. Чужие ботинки стояли вызывающе ровно; Кирилл резко захлопнул спицы зонта, позволив сухому щелчку спросить раньше языка: «Где он?»"
+    spec_space_before: Он вошёл в таверну. Там было очень шумно, много людей пили и разговаривали. Он увидел свою цель в углу, подошёл и сел.
+    spec_space_after: Тяжёлая дубовая дверь поддалась, обдав кислым солодом и сосновым дымом. Мимо трёх низких столов со звоном кружек, в дальней тени у очага, рука с железным перстнем медленно водила по краю оловянного кубка. Он обогнул разносчика с подносом и отодвинул стул напротив.
+    spec_speed_before: Она взяла письмо со стола, медленно вскрыла конверт, достала листок, аккуратно развернула его, прочитала с первой строки до конца, а дочитав, сразу побледнела и её руки задрожали.
+    spec_speed_after: Сургучная печать хрустнула. Не дойдя до третьей строки, она сжала край листа в глубокий залом, и краска разом отхлынула от губ.
+    spec_typographic_before: |
+      Он толкнул дверь и вошёл в чайную; в чайной было тихо.
+      «Ты пришёл», — сказал хозяин.
+      Он подошёл, сел и налил себе чашку чая.
+      «Где гроссбух?» — спросил он.
+      Хозяин опустил голову и ничего не ответил.
+    spec_typographic_after: |
+      Стоило распахнуть створку — угли в жаровне дёрнулись, чайник придушенно булькнул, и половина тёмного стола утонула в тени лампы.
+      «Гроссбух?»
+      «Не здесь».
+      «Три сургучных печати и семь долговых расписок, скреплённых твоим же перстнем позапрошлой ночью и всё ещё запрятанных под плиткой в задней комнате — ты всерьёз хочешь, чтобы я выворотил её на глазах у всех приказчиков?!»
+      Костяшки хозяина мгновенно побелели; фарфоровая крышка упала на каменные плиты и раскололась надвое, и в наступившей тишине остался лишь треск углей.
+    specDiag_d1_title: Диагноз 1 · Пересказ эмоции вместо показа
+    specDiag_d1_before: Максим был в ярости; он чувствовал себя окончательно преданным и жаждал убийства.
+    specDiag_d1_after: Максим уставился на личную печать в конце последней страницы гроссбуха. Кадык дёрнулся раз; фарфоровая чашка в сжатых пальцах тонко треснула.
+    specDiag_d2_title: Диагноз 2 · Перегрузка прилагательными
+    specDiag_d2_before: В конце бесконечного, кромешно-чёрного, ледяного и мертвенно-тихого коридора мерцал зловещий, жуткий, леденящий душу бледный свет.
+    specDiag_d2_after: Лампа дневного света в торце мигала каждые три секунды, превращая лужу на тераццо в треснувшее зеркало.
+    specDiag_d3_title: Диагноз 3 · Прыжок точки зрения
+    specDiag_d3_before: Анна пристально следила за Вороновым, не подозревая, что тот уже просчитывает, как заставить её замолчать через полчаса.
+    specDiag_d3_after: Анна не сводила глаз с Воронова; правая его рука не поднималась из-под стола, а большой палец под манжетой за полминуты дважды нажал на заводную головку часов.
+    specDiag_d4_title: Диагноз 4 · Механический перечень движений
+    specDiag_d4_before: Он встал, отодвинул стул, подошёл к двери, протянул руку, повернул ручку, вышел наружу и закрыл за собой дверь.
+    specDiag_d4_after: Стул резко проскрежетал по доскам. Не оглядываясь, он захлопнул дверь так, что с косяка посыпалась пыль.
+    specDiag_d5_title: Диагноз 5 · Лобовая нравоучительная реплика
+    specDiag_d5_before: "«Ты должен понять: власть никогда не даётся даром; за всё приобретённое платишь утратой — таков железный закон человеческой природы»."
+    specDiag_d5_after: «Прежде чем сесть в это кресло, вычеркни имя брата из министерского списка. Здесь наверху не уместятся две чистые репутации».
+  hindsight:
+    sectionTitle: Творческая память и авторские заветы (Hindsight)
+    sectionDesc: Храните постоянные авторские установки из правок и бесед, закреплённые наблюдения и ментальные хартии; блокируйте правила, повышайте охват или отзывайте с защитой от повторного заучивания.
+    addDirectiveBtn: Добавить установку
+    reflectNowBtn: Обобщить сейчас
+    reflecting: Обобщение…
+    refreshBtn: Обновить память
+    bridgeUnavailable: Локальный движок памяти Hindsight недоступен в этом режиме предпросмотра; показан пустой режим только для чтения.
+    sandboxReadonlyNotice: Активен демо-режим или режим только для чтения; творческая память доступна только для просмотра, изменения заблокированы.
+    retryBtn: Повторить
+    tombstoneNotice: "Правило «{label}» отозвано; записано меток защиты от повторного обучения: {count}. Автоматически оно больше не усвоится."
+    dismissNotice: Скрыть уведомление
+    directiveContentLabel: Текст установки
+    directiveContentPlaceholder: "Напр.: Не начинать фразы со штампов; боевые абзацы держать короткими в плотном третьем лице."
+    positiveReplacementLabel: Позитивная замена (опционально)
+    positiveReplacementPlaceholder: "Напр.: Закреплять эмоцию через конкретные телесные ощущения и глаголы действия."
+    domainLabel: Домен
+    scopeLabel: Охват
+    ratingScopeLabel: Разделение по рейтингу
+    ratingGeneral: Общая аудитория
+    ratingAdult: Только взрослый трек (нельзя повысить до глобального)
+    lockOnCreateLabel: Заблокировать сразу (запретить автоперезапись)
+    contentRequired: Перед сохранением введите текст установки.
+    saveDirectiveBtn: Сохранить установку
+    cancelBtn: Отмена
+    filterDomainLabel: Фильтр по домену
+    domainAll: Все домены
+    includeGlobalLabel: Включать глобальную память между книгами
+    domain_prose_style: Проза и стиль
+    domain_narrative_craft: Нарративное мастерство
+    domain_character_voice: Голос персонажей
+    domain_world_canon: Канон мира
+    domain_opening_hook: Стартовый крючок
+    domain_global_habit: Общая привычка
+    scope_chapter: Глава
+    scope_project: Проект
+    scope_global: Глобальный
+    lockedLabel: Закреплено
+    lockBtn: Закрепить
+    unlockBtn: Открепить
+    promoteTo_project: Повысить до книги
+    promoteTo_global: Повысить до глобального
+    retractBtn: Отозвать
+    replacementPrefix: "Использовать взамен: {text}"
+    reinforceCount: ×{count}
+    subtabDirectives: Установки ({count})
+    subtabObservations: Наблюдения ({count})
+    subtabModels: Ментальные хартии ({count})
+    subtabSelfEvolved: Выводы ИИ ({count})
+    subtabHistory: Замены и отзывы ({count})
+    loading: Загрузка творческой памяти…
+    emptyDirectivesTitle: Авторских установок пока нет
+    emptyDirectivesDesc: Нажмите «Добавить установку» выше или закрепите постоянное требование в соавторстве, чтобы зафиксировать его наверху.
+    emptyObservationsTitle: Подтверждённых наблюдений пока нет
+    emptyObservationsDesc: По мере правок текста и отзывов повторяющиеся стилевые предпочтения будут автоматически собираться здесь.
+    emptyModelsTitle: Ментальных хартий пока нет
+    emptyModelsDesc: Когда накопится достаточно единиц памяти, нажмите «Обобщить сейчас», чтобы синтезировать компактные хартии стиля.
+    emptySelfEvolvedTitle: Автоматических выводов ИИ пока нет
+    emptySelfEvolvedDesc: Уроки, обобщённые ИИ в ходе самопроверки, появятся здесь для просмотра или отзыва в один клик.
+    emptyHistoryTitle: Истории замен и отзывов пока нет
+    emptyHistoryDesc: Заменённые предпочтения и отозванные записи сохраняются здесь для просмотра или восстановления.
+    model_prose_charter: Хартия прозы
+    model_narrative_craft_charter: Хартия нарративного мастерства
+    model_character_voice_charter: Хартия голосов персонажей
+    model_craft_evolution_ledger: Журнал эволюции ИИ
+    modelVersion: v{version}
+    modelDirtyBadge: Требует пересборки
+    selfEvolvedSubordinateNotice: Записи ниже сформулированы ИИ самостоятельно при самопроверке и строго подчиняются вашим авторским установкам. Любую можно отозвать в один клик с запретом повторного обучения.
+    subordinateBadge: Ниже авторских правил
+    status_active: Активно
+    status_superseded: Заменено
+    status_retracted: Отозвано
+    restoreSupersededBtn: Восстановить старую версию
+
+# ── chain ──
+chain:
+  segment:
+    plan: "Планирование"
+    loop: "Самопроверка"
+    extract: "Извлечение"
+    planInfo: "сборка брифа + независимая проверка"
+    loopInfo: "сходится в цикле · без лишних кругов в чате"
+    extractInfo: "один проход по финалу · авто после принятия"
+  lap:
+    label: "Круг {n}"
+    historyHint: "Прошлые круги свёрнуты · нажмите для просмотра"
+    summary: "узлов: {count} · {decision}"
+    summaryWithReason: "узлов: {count} · {decision} ({reason})"
+  phase:
+    research: "Исследование"
+    writing: "Написание"
+    declaration: "Декларация"
+    other: "Размышление"
+    live: "эфир"
+    doneReview: "готово · к просмотру"
+  node:
+    brief-compiler-node: "Сборщик брифа"
+    brief-reviewer-node: "Рецензент брифа"
+    revision-optimizer-node: "Компилятор правки"
+    draft-writer-agent: "Автор"
+    revision-guard-agent: "Страж смысла"
+    lint-node: "Анти-штамп фильтр"
+    multi-review-agent: "14-мерн. аудит"
+    completeness-verify-node: "Полнота арок"
+    route-agent: "Решение маршрута"
+    world-extractor-physical: "Мир · физика"
+    world-extractor-cognitive: "Мир · знания"
+    world-extractor-emotional: "Мир · эмоции"
+    world-extractor-relational: "Мир · связи"
+    world-extractor-factional: "Мир · фракции"
+    world-merge-node: "Слияние мира"
+    emotion-verify-node: "Проверка эмоций"
+    promise-emergence-node: "Детектор ружей"
+    arc-emergence-node: "Биты арок"
+    chapter-summary-node: "Сводка главы"
+    storytime-drift-node: "Дрейф времени"
+    mention-ledger-node: "Учёт упоминаний"
+    story-sync-agent: "Обратная связь"
+    feedback-ledger-node: "Журнал опыта"
+    post-write-extract: Компактное извлечение
+    post-write-settle: Компактная фиксация
+  sev:
+    hard: "Жёстк."
+    soft: "Мягк."
+    block: "Жёстк."
+    warn: "Мягк."
+    info: "Инфо"
+    missing: "Нет"
+    under-developed: "Слабо раскрыто"
+  thinking:
+    summary: "Мысль · {n} симв."
+    empty: "Поток мыслей"
+  tools:
+    summary: "вызовов: {n}"
+  prose:
+    label: "Поток текста"
+    generating: "Генерация…"
+    words: "{n} симв."
+  artifact:
+    briefTitle: "Бриф главы"
+    findingsTitle: "Замечания"
+    routeTitle: "Решение маршрута"
+    lineTitle: "Выход"
+    count: "{n} шт."
+    truncated: "обрезано · всего {total}"
+    briefSummary: "Артефакт"
+    findingsSummary: "находок · {n}"
+    itemsSummary: "{label} · {n}"
+    routeSummary: "маршрут · {decision}"
+    empty: "(пусто)"
+  chip:
+    pass: "пройдено"
+    findings: "{hard} жёстк. {soft} мягк."
+    findingsHard: "{hard} жёстк."
+    findingsSoft: "{soft} мягк."
+
+# ── lint ──
+lint:
+  scan: "Сканировать рукопись"
+  scanning: "Сканирование…"
+  classify: "Контекстная оценка"
+  classifying: "Оценка…"
+  classifyDisabledNoModel: "Модель не настроена — сначала включите модель в «Моделях» (выбирается автоматически, если слот review-judge пуст)"
+  classifyDisabledNoReport: "Сначала запустите полное сканирование"
+  degraded: "Контекстная оценка в упрощённом режиме (нет модели / сбой вызова) — статические результаты полностью пригодны"
+  reportAt: "Отчёт от {time}"
+  severityAll: "Все"
+  severityHigh: "Выс."
+  severityMedium: "Сред."
+  severityLow: "Низк."
+  severityEmpty: "Нет находок на этом уровне"
+  issuesTitle: "Замечания ({n})"
+  densityTitle: "Отпечатки плотности ({n})"
+  densityRow: "совпадений: {hits} ({perKilo}/1000 симв.)"
+  emptyReport: "Сканирования ещё не было — нажмите «Сканировать рукопись»."
+  noProject: "Сначала откройте проект."
+  skippedSummary: "Пропущено глав: {n} (не сканировались): {reasons}"
+  degradedChapters: "Глав в упрощённом режиме: {n} (сбой движка; данные могут быть неполными): {chapters}"
+  classifyPartial: "Контекстная оценка частична (некоторые группы правил не оценены)"
+  locate: "{chapter}, стр. {line}"
+  verdictBadge: "Точность {ratio}%"
+  groupCount: "×{n}"
+  suggestReplace: "Предложение: заменить на «{text}»"
+  suggestDelete: "Предложение: удалить"
+  truncated: "Усечено — всего находок: {n}, показаны первые 300; фильтрация и экспорт в полном отчёте диагностики."
+  openFailed: "Не удалось открыть файл главы"
+  fixesTitle: "Механические правки (fixability:auto)"
+  fixPatchCount: "патчей: {n} (удалений: {del})"
+  fixDelete: "Удалить"
+  fixReplace: "Заменить"
+  noFixes: "В этом сканировании нет находок для автоисправления."
+  applyFix: "Применить правки"
+  applying: "Применение…"
+  noFixSelection: "Выберите хотя бы одну главу для исправления."
+  applySuccess: "Исправлено глав: {n}."
+  confirmTitle: "Применить механические правки"
+  confirmBody: "Текст следующих глав будет изменён (детерминированные замены без LLM):"
+  confirmChapter: "{chapter}: патчей — {n}"
+  confirmDeletions: " (удалений: {n} — совпавший текст убирается полностью)"
+  confirm: "Применить"
+  cancel: "Отмена"
+  errorNoProject: "Отсутствует путь проекта."
+  errorProjectNotFound: "Файл проекта нечитаем (повреждён или отсутствует) — откройте проект заново."
+  errorEngine: "Не удалось загрузить наборы правил lint — повторите или переустановите приложение."
+  errorInvalidPatches: "Некорректные данные патча исправления — пересканируйте и повторите."
+  errorOperation: "Ошибка операции: {reason}"
+  flushFailed: "Не удалось сохранить несохранённые правки редактора перед применением патчей (отменено для защиты черновика): {reason}"
+
+# ── authorCalendar ──
+authorCalendar:
+  title: "Правила календаря"
+  description: "Сохраняйте исторические правила. Просмотрите новую версию и выберите миграцию для каждой существующей даты."
+  notReady: "Сначала загрузите источник текущего проекта перед правкой календарей."
+  create: "Новый календарь по правилам григорианского"
+  existing: "Существующая версия календаря"
+  choose: "Выберите…"
+  name: "Название календаря"
+  domain: "Мир истории / временной домен"
+  weekLength: "Дней в неделе"
+  weekStart: "День недели на нулевой день (с 0)"
+  months: "Месяцы и праздники"
+  segmentName: "Название"
+  days: "Дней"
+  segmentKind: "Тип"
+  month: "Месяц"
+  festival: "Праздник"
+  outsideWeek: "Вне недельного цикла"
+  leapRules: "Високосные дни и периодические месяцы"
+  occurrencePeriod: "Показывать месяц каждые N лет (необяз.)"
+  period: "Период повторения (лет)"
+  residues: "Номера лет в цикле через запятую (с 0)"
+  addLeap: "Добавить високосное правило"
+  removeLeap: "Удалить високосное правило"
+  addSegment: "Добавить месяц или праздник"
+  removeSegment: "Удалить месяц или праздник"
+  unitsAndEras: "Цикл, единицы и эры"
+  cycleYears: "Полный цикл повторения (лет)"
+  ticksPerDay: "Наименьших единиц в одном дне"
+  unitName: "Название единицы"
+  unitSize: "Наименьших единиц в этой единице"
+  addUnit: "Добавить единицу"
+  removeUnit: "Удалить единицу"
+  label: "Название эры"
+  startYear: "Первый астрономический год"
+  endYear: "Последний астрономический год"
+  firstLabel: "Номер первого года"
+  direction: "Направление счёта лет"
+  forward: "Прямой счёт"
+  backward: "Обратный отсчёт"
+  addEra: "Добавить эру"
+  removeEra: "Удалить эру"
+  newRevision: "Править как новую версию календаря"
+  affected: "Эту версию используют датированных якорей: {count}"
+  applyAll: "Правило миграции для всех затронутых якорей"
+  perAnchor: "Настроить каждый якорь отдельно"
+  mode:
+    keep-old: "Сохранить старую трактовку календаря"
+    preserve-date: "Сохранить записанную дату"
+    preserve-coordinate: "Сохранить временную координату"
+  year: "Год"
+  day: "День"
+  checkDate: "Проверить дату по этим правилам"
+  firstSegment: "Проверьте день в первом месяце или празднике черновика календаря."
+  validDate: "Эта дата корректна по правилам черновика."
+  invalidDate: "Эта дата недопустима по текущим правилам."
+  previewRequired: "Перед сохранением требуется полный предпросмотр календаря."
+  previewSummary: "Предпросмотр: сохранено версий календаря: {calendars}, якорей: {anchors}, авторских планов: {plans}. Проект не изменён."
+  preview: "Предпросмотр"
+  apply: "Сохранить проверенное изменение"
+  saved: "Изменение календаря сохранено в проекте."
+  saveFailed: "Изменение календаря не сохранилось. Ваш черновик сохранён."
+  stale: "Источник проекта изменился. Оставьте черновик или сбросьте и перезагрузите перед новым предпросмотром."
+  discard: "Сбросить эту форму"
+  close: "Закрыть"
+
+chapterSwipes:
+  pillLabel: "Вариант {current}/{total}"
+  triggerAria: "Показать все варианты главы (текущий {current} из {total})"
+  prevTooltip: "Предыдущий вариант"
+  nextTooltip: "Следующий вариант"
+  popoverTitle: "Варианты черновика главы"
+  countLabel: "Вариантов: {count}"
+  currentBadge: "Текущий"
+  charCount: "{count} симв."
+  compareBtn: "Сравнить"
+  hideCompareBtn: "Скрыть отличия"
+  switchBtn: "Переключиться на вариант"
+  diffHeader: "Отличия от текущего варианта"
+  diffIdentical: "Совпадает с текущим вариантом"
+  switchedToast: "Переключено на вариант {current} из {total}"
+  switchFailedToast: "Не удалось переключить вариант"
+  source:
+    pre_revision: "До правки"
+    revised: "После правки"
+    draw_adopt: "Принятый вариант"
+    partial_aborted: "Сохранённый фрагмент"
+    manual_snapshot: "Ручной снимок"
+
+conditionalFeedback:
+  sectionTitle: "Адресные правки и разовая заметка"
+  sectionDesc: "Задайте разовую заметку на следующий прогон или постоянные правила по персонажам, тегам сцены и типу главы."
+  enabledBadge: "Активно: {count}"
+  ephemeralActiveBadge: "Разовая заметка готова"
+  ephemeralTitle: "Разовая немедленная заметка"
+  ephemeralDesc: "Автоматически применяется один раз при следующей проверке или правке главы и сразу очищается; не расходуется при строчной правке."
+  ephemeralPlaceholder: "Напр.: на следующем прогоне ужать диалог под дождём вдвое и показать дрожь в руках героя…"
+  clearBtn: "Очистить"
+  rulesTitle: "Условные правила правки"
+  rulesDesc: "Подходящие правила автоматически подставляются на выбранных этапах написания и редактуры."
+  addRuleBtn: "Добавить правило"
+  emptyHint: "Условных правил пока нет. Нажмите «Добавить правило», чтобы настроить указания по персонажам, тегам или типу главы."
+  formTitleLabel: "Название правила"
+  formTitlePlaceholder: "Напр.: Сдержанный саспенс-диалог"
+  formInstructionLabel: "Текст указания"
+  formInstructionPlaceholder: "Сформулируйте чёткое и выполнимое требование к тексту или правке…"
+  formScopesLabel: "Этапы применения"
+  scope:
+    write: "Написание"
+    review: "Проверка"
+    revise: "Правка"
+    inline_edit: "Строчная правка"
+  formConditionLabel: "Условие срабатывания"
+  conditionAlways: "Всегда применять ко всем главам"
+  conditionCharactersLabel: "ID персонажей (через запятую)"
+  conditionCharactersPlaceholder: "Напр.: char-lin, char-shen"
+  conditionTagsLabel: "Теги сцены (через запятую)"
+  conditionTagsPlaceholder: "Напр.: противостояние, тайна, ночь"
+  conditionChapterKindsLabel: "Типы глав"
+  chapterKind:
+    normal: "Основная глава"
+    interlude: "Интерлюдия"
+    prologue: "Пролог"
+    epilogue: "Эпилог"
+  formRatingScopeLabel: "Возрастной контур"
+  ratingScope:
+    general: "Общий доступ"
+    adult_only: "Только взрослый трек"
+  saveRuleBtn: "Сохранить"
+  cancelBtn: "Отмена"
+  validationRequired: "Укажите название и указание, а также выберите хотя бы один этап и условие."
+  conditionAlwaysTag: "Всегда"
+  conditionFilteredTag: "По условию"
+  metaCharacters: "Персонажи: {value}"
+  metaTags: "Теги: {value}"
+  metaKinds: "Главы: {value}"
+  toggleRuleAria: "Переключить правило «{title}»"
+  editRuleAria: "Редактировать правило «{title}»"
+  deleteRuleAria: "Удалить правило «{title}»"

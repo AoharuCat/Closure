@@ -1,6 +1,20 @@
+import {
+  captureVectorSource,
+  captureVectorIntegrationWitness,
+  vectorIntegrationAvailable,
+  prepareWriterVectors,
+  publishCraftEntrySourceProof,
+  embedVectorDocument,
+  vectorIntegrationDescriptor,
+  VECTOR_POLICIES,
+  type PreparedVectors,
+} from './vectorIntegration';
+import { vectorDigest } from './vectorStore';
 import { createHash } from 'node:crypto';
+import { setImmediate as yieldToEventLoop } from 'node:timers/promises';
+import path from 'node:path';
 import type Database from 'better-sqlite3';
-import type { ResolvedModel } from '@orison/shared-contracts';
+import type { ResolvedModel } from '@closure/shared-contracts';
 import {
   CRAFT_CARD_CATEGORIES,
   CRAFT_CARD_CATEGORY_VALUES,
@@ -16,15 +30,31 @@ import {
   type CraftMergeReviewResolution,
   type CraftTeaching,
   type CraftTeachingRank,
-} from '@orison/shared-contracts';
-import { generateEmbeddings } from '@orison/model-protocols';
-import { getDb } from './index';
-import { isSqliteVecAvailable } from './sqliteVecLoader';
-import { getCurrentCraftVecDim } from './craftVecDim';
-import { floatArrayToBuffer, shouldSkipForModelMismatch } from './closureIndexer';
+} from '@closure/shared-contracts';
+
+import { vectorWriterDb as getDb } from './vectorIntegration';
+
 import { markCraftMergeReviewResolved } from './closureCraftMergeReviewRepository';
-import { resolveEmbeddingModel } from '../ipc/modelGatewayIpc';
+
 import { getLogger } from '../logger';
+import { normalizeCraftRatingScope } from './craftMd';
+import {
+  CRAFT_CARD_COLS,
+  getCraftCard,
+  getCraftCardRow,
+  rowToCraftCardRow,
+  type CraftCardRow,
+  type CraftCardSqlRow,
+} from './craftCardRead';
+
+export { getCraftCard, getCraftCardRow, type CraftCardRow };
+import {
+  assertCraftMediaEvidenceCurrent,
+  captureCraftMediaSourceGuard,
+  type CraftMediaSourceGuard,
+} from '../ipc/toolHandlers/craftMediaEvidence';
+import { getGlobalMaterialsRoot, getMaterialRow } from './materialIndexer';
+import { getProjectById } from './projectRepository';
 
 // ── E10.2b（task 09-05）Wave 2：closure_craft_card 表 repository + 卡派生面（entry/vec）索引器 ──
 //
@@ -97,16 +127,8 @@ export interface CraftCardIndexDeps {
   resolveModel?: () => ResolvedModel | null;
   /** 单文本 embed；缺省 generateEmbeddings 包装（30s 超时，mirror CR-06）。 */
   embed?: (model: ResolvedModel, text: string) => Promise<number[]>;
-}
-
-async function defaultEmbed(model: ResolvedModel, text: string): Promise<number[]> {
-  // C3.1 计量台账：craft claim 向量（craft KB 空间内索引侧）标签。
-  const res = await generateEmbeddings(
-    model,
-    { input: [text] },
-    { signal: AbortSignal.timeout(30_000), taskType: 'craft-index-embed' },
-  );
-  return res.embeddings[0] ?? [];
+  /** Cooperative cancellation signal for background sweeps. */
+  signal?: AbortSignal;
 }
 
 // ── #claim 向量 embed 核心（prevailing 门 + dim 预检 + never-throws）──
@@ -133,6 +155,10 @@ export function resolvePrevailingCraftVectorModel(db: Database.Database): string
 export interface ClaimEmbedOutcome {
   vector: number[] | null;
   modelId: string | null;
+  /** Internal native consumers require staging; author truth writes may remain pending. */
+  requiresCurrentProvider?: boolean;
+  assertCurrent?(): void;
+  dispose?(): void;
 }
 
 /**
@@ -143,116 +169,113 @@ export interface ClaimEmbedOutcome {
  */
 export async function embedClaimCondensed(
   condensed: string,
-  deps: CraftCardIndexDeps,
-  opts: { force: boolean },
+  _deps: CraftCardIndexDeps,
+  _opts: { force: boolean },
 ): Promise<ClaimEmbedOutcome> {
-  const db = getDb();
-  const resolveModel = deps.resolveModel ?? resolveEmbeddingModel;
-  const embed = deps.embed ?? defaultEmbed;
-  const model = resolveModel();
-  if (!model || !condensed.trim()) return { vector: null, modelId: null };
-  if (!isSqliteVecAvailable()) return { vector: null, modelId: null };
-  const vecDim = getCurrentCraftVecDim(db);
-  if (vecDim === null) return { vector: null, modelId: null };
-  if (!opts.force) {
-    const prevailing = resolvePrevailingCraftVectorModel(db);
-    if (shouldSkipForModelMismatch(prevailing, model.modelId)) {
-      getLogger().warn(
-        { prevailingModel: prevailing, resolvedModel: model.modelId },
-        'craft card: model mismatch (prevailing vs resolved) - claim vector pending; run rebuild to migrate',
-      );
-      return { vector: null, modelId: null };
-    }
-  }
   try {
-    const arr = await embed(model, condensed);
-    if (arr.length === vecDim) return { vector: arr, modelId: model.modelId };
-    getLogger().warn(
-      { expected: vecDim, got: arr.length, model: model.modelId },
-      'craft card: claim embedding dim mismatch - vector pending',
-    );
-  } catch (err) {
-    getLogger().warn(
-      { err: err instanceof Error ? err.message : String(err) },
-      'craft card: claim embed failed - vector pending',
-    );
-  }
-  return { vector: null, modelId: null };
-}
-
-// ── 行映射（tolerant——坏 JSON/坏行跳过不崩调用方，mirror rowToMaterial CR-E6）──
-
-interface CraftCardSqlRow {
-  card_id: string;
-  category: string;
-  term_id: string;
-  title: string;
-  claim_json: string;
-  tags_json: string;
-  teachings_json: string;
-  dispute: number;
-  status: string;
-  reject_reason: string | null;
-  confidence: number;
-  claim_model: string | null;
-  claim_dim: number | null;
-  created_at: string;
-  updated_at: string;
-}
-
-/** 卡行（真相源字段 + claim 向量记账两列——派生面同步要用）。 */
-export interface CraftCardRow {
-  card: CraftCard;
-  claimModel: string | null;
-  claimDim: number | null;
-}
-
-const CRAFT_CARD_COLS =
-  'card_id, category, term_id, title, claim_json, tags_json, teachings_json, dispute, status, reject_reason, confidence, claim_model, claim_dim, created_at, updated_at';
-
-function rowToCraftCardRow(r: CraftCardSqlRow): CraftCardRow | null {
-  try {
-    const card = craftCardSchema.parse({
-      cardId: r.card_id,
-      category: r.category,
-      termId: r.term_id,
-      title: r.title,
-      claim: JSON.parse(r.claim_json),
-      tags: JSON.parse(r.tags_json),
-      teachings: JSON.parse(r.teachings_json),
-      dispute: r.dispute === 1,
-      status: r.status,
-      rejectReason: r.reject_reason,
-      confidence: r.confidence,
-      createdAt: r.created_at,
-      updatedAt: r.updated_at,
+    const vector = await embedVectorDocument(condensed, {
+      projectId: 'global',
+      generation: vectorDigest(condensed),
     });
-    return { card, claimModel: r.claim_model, claimDim: r.claim_dim };
-  } catch {
-    return null;
+    return { vector, modelId: vector ? (vectorIntegrationDescriptor()?.model ?? null) : null };
+  } catch (error) {
+    getLogger().warn({ err: String(error) }, 'claim embedding pending');
+    return { vector: null, modelId: null };
+  }
+}
+const preparedClaimVectors = new WeakMap<number[], PreparedVectors>();
+/** Prepare outside the caller's synchronous publication transaction. Numeric input alone is never an acknowledgement. */
+export async function prepareCraftCardClaim(
+  card: CraftCard,
+  previousCondensed?: string,
+  options: { requireCurrentProvider?: boolean } = {},
+): Promise<ClaimEmbedOutcome> {
+  const strict = options.requireCurrentProvider === true;
+  const assertProvider = strict ? captureVectorIntegrationWitness() : undefined;
+  const checkProvider = () => {
+    if (assertProvider) assertProvider();
+    else if (vectorIntegrationAvailable())
+      throw new Error('craft-claim/provider-selection-changed');
+  };
+  if (strict) checkProvider();
+  const source = await captureVectorSource(null, [], {
+    kind: 'claim',
+    id: card.cardId,
+    condensed: card.claim.condensed,
+    allowAbsent: true,
+    ...(previousCondensed === undefined ? {} : { previousCondensed }),
+  });
+  const assertSource = () => {
+    if (!source.current()) throw new Error('craft-claim/source-changed');
+  };
+  assertSource();
+  if (strict) checkProvider();
+  let prepared: PreparedVectors;
+  try {
+    prepared = await prepareWriterVectors(
+      source,
+      VECTOR_POLICIES.claims,
+      vectorDigest(card.claim.condensed),
+      [
+        {
+          entryId: cardCraftId(card.cardId),
+          vectorId: cardClaimVectorId(card.cardId),
+          kind: 'claim',
+          title: '',
+          text: card.claim.condensed,
+          occurrence: card.cardId,
+        },
+      ],
+      'claim',
+    );
+  } catch (error) {
+    assertSource();
+    if (strict) throw error;
+    getLogger().warn(
+      { err: String(error) },
+      'author claim preparation unavailable; original truth remains pending embedding',
+    );
+    return { vector: null, modelId: null, assertCurrent: assertSource };
+  }
+  try {
+    const check = () => {
+      assertSource();
+      if (strict) {
+        checkProvider();
+        prepared.assertCurrent();
+      }
+    };
+    check();
+    const vector = prepared.vectors?.[0] ?? null;
+    if (strict && assertProvider && vector === null)
+      throw new Error(
+        `craft-claim/current-provider-staging-failed:${prepared.reason ?? 'unknown'}`,
+      );
+    if (vector) preparedClaimVectors.set(vector, prepared);
+    return {
+      vector,
+      modelId: prepared.modelId,
+      requiresCurrentProvider: strict,
+      assertCurrent: check,
+      dispose: () => {
+        prepared.dispose();
+        if (vector) preparedClaimVectors.delete(vector);
+      },
+    };
+  } catch (error) {
+    prepared.dispose();
+    throw error;
   }
 }
 
-/** 取卡（zod 全校验；坏行/缺行 → null）。 */
-export function getCraftCard(cardId: string): CraftCard | null {
-  const row = getDb()
-    .prepare(`SELECT ${CRAFT_CARD_COLS} FROM closure_craft_card WHERE card_id=?`)
-    .get(cardId) as CraftCardSqlRow | undefined;
-  return row === undefined ? null : (rowToCraftCardRow(row)?.card ?? null);
-}
-
-/** 取卡行（含 claim_model/claim_dim——派生面同步/状态机路径用）。 */
-export function getCraftCardRow(cardId: string): CraftCardRow | null {
-  const row = getDb()
-    .prepare(`SELECT ${CRAFT_CARD_COLS} FROM closure_craft_card WHERE card_id=?`)
-    .get(cardId) as CraftCardSqlRow | undefined;
-  return row === undefined ? null : rowToCraftCardRow(row);
-}
+// CraftCardSqlRow, CraftCardRow, CRAFT_CARD_COLS, rowToCraftCardRow, getCraftCard, getCraftCardRow
+// are re-exported from ./craftCardRead so read-only observers do not couple to write/evidence paths.
 
 /** 词目名查词（entry body 组料用；词目行缺失防御性 null——调用方回退 termId）。 */
 function lookupTermName(db: Database.Database, termId: string): string | null {
   const row = db.prepare('SELECT name FROM closure_craft_term WHERE term_id=?').get(termId) as
-    { name: string } | undefined;
+    | { name: string }
+    | undefined;
   return row?.name ?? null;
 }
 
@@ -289,7 +312,12 @@ function buildCardEntryBody(card: CraftCard, termName: string): string {
   section('适用场景', card.claim.scenarios);
   section('反例', card.claim.counterexamples);
   const teachings = card.teachings
-    .map((t) => `- 引文：「${t.quote}」${t.author === null ? '' : `（${t.author}）`}`)
+    .filter((t) => t.evidenceKind !== 'media' || !t.stale)
+    .map((t) =>
+      t.evidenceKind === 'media'
+        ? `- ${t.observation}\n${JSON.stringify(t.mediaEvidence)}`
+        : `- 引文：「${t.quote}」${t.author === null ? '' : `（${t.author}）`}`,
+    )
     .join('\n');
   if (teachings) lines.push(`多来源讲法：\n${teachings}`);
   return lines.join('\n\n');
@@ -312,11 +340,15 @@ function writeCardEntryRow(
 ): void {
   const termName = lookupTermName(db, card.termId) ?? card.termId;
   const hash = claim.model !== null ? computeCardEntryHash(card, termName) : null;
+  const cardScopeRow = db
+    .prepare('SELECT rating_scope FROM closure_craft_card WHERE card_id=?')
+    .get(card.cardId) as { rating_scope?: string | null } | undefined;
+  const ratingScope = normalizeCraftRatingScope(cardScopeRow?.rating_scope);
   db.prepare(
     `INSERT INTO closure_craft_entry
-       (craft_id, craft_type, source_kind, name, body_text, tags, source,
+       (craft_id, craft_type, source_kind, name, body_text, tags, source, rating_scope,
         summary_text, summary_source, summary_hash, content_hash, model, dim, updated_at)
-     VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,datetime('now'))
+     VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,datetime('now'))
      ON CONFLICT(craft_id) DO UPDATE SET
        craft_type=excluded.craft_type,
        source_kind=excluded.source_kind,
@@ -324,6 +356,7 @@ function writeCardEntryRow(
        body_text=excluded.body_text,
        tags=excluded.tags,
        source=excluded.source,
+       rating_scope=excluded.rating_scope,
        summary_text=excluded.summary_text,
        summary_source=excluded.summary_source,
        summary_hash=excluded.summary_hash,
@@ -339,6 +372,7 @@ function writeCardEntryRow(
     buildCardEntryBody(card, termName),
     JSON.stringify(card.tags),
     termName, // source = 词目名（检索行出处呈现；讲法级 provenance 住卡表 teachings）
+    ratingScope,
     null, // 卡无简述层（condensed 即首面）
     null,
     null,
@@ -346,6 +380,7 @@ function writeCardEntryRow(
     claim.model,
     claim.dim,
   );
+  publishCraftEntrySourceProof(card.cardId, cardCraftId(card.cardId));
 }
 
 /** 删卡 entry 检索行（reject/降级/删卡——FTS trigger 同步清）。 */
@@ -358,31 +393,22 @@ function deleteCardEntryRow(db: Database.Database, cardId: string): void {
 }
 
 /** 写 #claim 向量行（调用方保证 vec 扩展可用 + 维度相符）。 */
-function insertClaimVecRow(db: Database.Database, card: CraftCard, vector: number[]): void {
-  db.prepare(
-    `INSERT INTO closure_craft_vec (vector_id, craft_id, craft_type, source_kind, vector_kind, embedding)
-     VALUES (?,?,?,?,?,?)`,
-  ).run(
-    cardClaimVectorId(card.cardId),
-    cardCraftId(card.cardId),
-    card.category,
-    CRAFT_CARD_SOURCE_KIND,
-    'claim',
-    floatArrayToBuffer(vector),
-  );
+function insertClaimVecRow(_db: Database.Database, card: CraftCard, vector: number[]): void {
+  const prepared = preparedClaimVectors.get(vector);
+  if (!prepared) throw new Error('craft-claim/exact-prepared-payload-required');
+  prepared.assertCurrent();
+  prepared.publish(vectorDigest(card.claim.condensed));
 }
-
-/**
- * vec0 写入前的 dim 复验（CR-2b-7）：claim 向量在事务外预嵌（embed 是网络调用），embed 与
- * 落库之间 reindex 换 dim（DROP+reCREATE `float[N]`）→ 旧维向量 insert 会 vec0 原生抛、
- * 连坐回滚整笔材料事务。不符 → 调用方**不写向量行 + 记账压 null/pending**（verify/sweep
- * 补嵌自愈），不裸抛抢答回滚。
- */
-function claimVecDimOk(db: Database.Database, vector: number[]): boolean {
-  const dim = getCurrentCraftVecDim(db);
-  return dim !== null && dim === vector.length;
+function claimVecDimOk(_db: Database.Database, vector: number[]): boolean {
+  const prepared = preparedClaimVectors.get(vector);
+  if (!prepared || vector.length !== vectorIntegrationDescriptor()?.dimension) return false;
+  try {
+    prepared.assertCurrent();
+    return true;
+  } catch {
+    return false;
+  }
 }
-
 /**
  * 按卡当前状态重建 entry 检索行（词目归并/sweep 的公共重写面）：verified → 重写（claim
  * 记账镜像）；非 verified → 幂等清行（状态机路径本已保证无行，belt 防半程残留）。
@@ -546,19 +572,25 @@ export function listCraftCards(input: CraftCardListInput = {}): CraftCardSummary
  * savepoint，better-sqlite3 嵌套语义）——F-04 崩溃全回滚）。零 embed 调用：`claim` 由调用方
  * 预备（embedClaimCondensed 或蒸馏去重段的向量）。
  */
-export function insertCraftCardRowSync(card: CraftCard, claim: ClaimEmbedOutcome): void {
+export function insertCraftCardRowSync(
+  card: CraftCard,
+  claim: ClaimEmbedOutcome,
+  ratingScope: 'general' | 'adult_only' = 'general',
+): void {
   const db = getDb();
+  const effectiveScope = normalizeCraftRatingScope(ratingScope);
   db.transaction(() => {
-    // CR-2b-7 dim 复验：embed 与落卡间 reindex 换 dim → vec0 insert 原生抛会回滚整笔材料
-    // 事务；不符 → 向量行不写 + 记账 null/pending（verify/sweep 补嵌），材料照落。
+    claim.assertCurrent?.();
     const vectorUsable = claim.vector !== null && claimVecDimOk(db, claim.vector);
+    if (claim.vector !== null && claim.requiresCurrentProvider && !vectorUsable)
+      throw new Error('craft-claim/prepared-payload-no-longer-current');
     const claimModel = vectorUsable ? claim.modelId : null;
     const claimDim = vectorUsable ? claim.vector!.length : null;
     db.prepare(
       `INSERT INTO closure_craft_card
          (card_id, category, term_id, title, claim_json, tags_json, teachings_json,
-          dispute, status, reject_reason, confidence, claim_model, claim_dim, created_at, updated_at)
-       VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+          dispute, status, reject_reason, confidence, claim_model, claim_dim, rating_scope, created_at, updated_at)
+       VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
     ).run(
       card.cardId,
       card.category,
@@ -573,50 +605,53 @@ export function insertCraftCardRowSync(card: CraftCard, claim: ClaimEmbedOutcome
       card.confidence,
       claimModel,
       claimDim,
+      effectiveScope,
       card.createdAt,
       card.updatedAt,
     );
-    if (vectorUsable) {
-      insertClaimVecRow(db, card, claim.vector!);
-    }
-    if (card.status === 'verified') {
+    if (vectorUsable) insertClaimVecRow(db, card, claim.vector!);
+    if (card.status === 'verified')
       writeCardEntryRow(db, card, { model: claimModel, dim: claimDim });
-    }
   })();
 }
 
-/**
- * 落一张新卡：#claim 向量 embed（事务外，never-throws 降级）→ 单 WAL 事务写卡行 + claim vec
- * 行。管线产物恒 pending_review 起板——无 entry 检索行（F-06）。防御：直接落 verified 卡
- * （导入/测试形态）也守「verified ⇒ entry 行存在」不变式，同事务写 entry。
- * PK 冲突（cardId 已在）抛错——落卡是新建语义，重挂/合并走 appendCraftTeaching。
- */
 export async function insertCraftCard(
   card: CraftCard,
-  deps: CraftCardIndexDeps = {},
+  _deps: CraftCardIndexDeps = {},
+  ratingScope: 'general' | 'adult_only' = 'general',
 ): Promise<CraftCard> {
-  const claim = await embedClaimCondensed(card.claim.condensed, deps, {
-    force: false,
-  });
-  insertCraftCardRowSync(card, claim);
-  return card;
+  const claim = await prepareCraftCardClaim(card);
+  try {
+    insertCraftCardRowSync(card, claim, ratingScope);
+    return card;
+  } finally {
+    claim.dispose?.();
+  }
 }
 
-/**
- * 挂一条讲法到既有卡（高置信自动挂候选 / merge review merge 动作的落点）。teachingId 幂等
- * 键命中 → no-op（F-04 防同键重复挂载）。挂讲法是内容编辑——**降级回 pending_review** +
- * entry 检索行删（design §2.3「卡回 pending_review」）；claim 向量不动（condensed 未变）。
- * rejected 卡允许挂（新证据重开复核——去重面常驻全卡的必然：同主张新来源命中已驳回卡，
- * 挂上回队列让人看，比静默新建重复卡诚实）。
- */
+/** 挂一条讲法到既有卡；若追加 `adult_only` 讲法，自动将卡与检索行 `rating_scope` 升格为 `'adult_only'` 防残留泄露。 */
 export function appendCraftTeaching(
   cardId: string,
   teaching: CraftTeaching,
+  ratingScope: 'general' | 'adult_only' = 'general',
 ): CraftCardMutationResult {
   const db = getDb();
   const existing = getCraftCardRow(cardId);
   if (existing === null) return { ok: false, error: 'not-found' };
+  const incomingAdult = normalizeCraftRatingScope(ratingScope) === 'adult_only';
+  const nextScope: 'general' | 'adult_only' =
+    existing.ratingScope === 'adult_only' || incomingAdult ? 'adult_only' : 'general';
   if (existing.card.teachings.some((t) => t.teachingId === teaching.teachingId)) {
+    if (nextScope === 'adult_only' && existing.ratingScope !== 'adult_only') {
+      db.transaction(() => {
+        db.prepare(`UPDATE closure_craft_card SET rating_scope='adult_only' WHERE card_id=?`).run(
+          cardId,
+        );
+        db.prepare(
+          `UPDATE closure_craft_entry SET rating_scope='adult_only' WHERE craft_id=? AND source_kind=?`,
+        ).run(cardCraftId(cardId), CRAFT_CARD_SOURCE_KIND);
+      })();
+    }
     return { ok: true, card: existing.card };
   }
   const teachings = [...existing.card.teachings, teaching];
@@ -630,8 +665,13 @@ export function appendCraftTeaching(
   if (!parsed.success) return { ok: false, error: 'invalid-input' };
   db.transaction(() => {
     db.prepare(
-      `UPDATE closure_craft_card SET teachings_json=?, status='pending_review', reject_reason=NULL, updated_at=? WHERE card_id=?`,
-    ).run(JSON.stringify(teachings), updatedAt, cardId);
+      `UPDATE closure_craft_card SET teachings_json=?, status='pending_review', reject_reason=NULL, rating_scope=?, updated_at=? WHERE card_id=?`,
+    ).run(JSON.stringify(teachings), nextScope, updatedAt, cardId);
+    if (nextScope === 'adult_only') {
+      db.prepare(
+        `UPDATE closure_craft_entry SET rating_scope='adult_only' WHERE craft_id=? AND source_kind=?`,
+      ).run(cardCraftId(cardId), CRAFT_CARD_SOURCE_KIND);
+    }
     deleteCardEntryRow(db, cardId);
   })();
   return { ok: true, card: parsed.data };
@@ -641,8 +681,13 @@ export function appendCraftTeaching(
 
 /** resolve 卡动作载荷（craftIpc mergeReviewResolve 构造的纯产物——teaching/card 在彼处组装）。 */
 export type CraftMergeResolveCardAction =
-  | { kind: 'merge'; cardId: string; teaching: CraftTeaching }
-  | { kind: 'independent'; card: CraftCard }
+  | {
+      kind: 'merge';
+      cardId: string;
+      teaching: CraftTeaching;
+      ratingScope?: 'general' | 'adult_only';
+    }
+  | { kind: 'independent'; card: CraftCard; ratingScope?: 'general' | 'adult_only' }
   | { kind: 'dismiss' };
 
 /** resolve 事务化执行结果：error 码与 craft:merge-review-resolve 契约对齐（rejected-card
@@ -655,6 +700,30 @@ export type CraftMergeResolveTxResult =
 class MergeResolveAbort extends Error {
   constructor(readonly code: 'not-found' | 'invalid-input' | 'invalid-state' | 'rejected-card') {
     super(code);
+  }
+}
+
+/** Called inside the resolve transaction, after independent-card embedding has finished. */
+function mediaTeachingAtLanding(teaching: CraftTeaching): CraftTeaching {
+  if (teaching.evidenceKind !== 'media' || teaching.stale) return teaching;
+  const material = getMaterialRow(teaching.materialId);
+  const root =
+    material?.scope === 'global'
+      ? getGlobalMaterialsRoot()
+      : material?.projectId
+        ? getProjectById(material.projectId)?.path
+        : undefined;
+  try {
+    if (!material || !root || material.contentHash !== teaching.materialContentHash)
+      throw new Error('craft-media/source-changed');
+    assertCraftMediaEvidenceCurrent(teaching.mediaEvidence, material, root);
+    return teaching;
+  } catch (error) {
+    getLogger().warn(
+      { teachingId: teaching.teachingId, err: String(error) },
+      'craft merge-review retains stale media evidence',
+    );
+    return { ...teaching, stale: true };
   }
 }
 
@@ -674,25 +743,27 @@ export async function runCraftMergeResolveTransaction(
   action: CraftMergeResolveCardAction,
   reviewId: string,
   resolution: CraftMergeReviewResolution,
-  deps: CraftCardIndexDeps = {},
+  _deps: CraftCardIndexDeps = {},
 ): Promise<CraftMergeResolveTxResult> {
   const claim: ClaimEmbedOutcome =
     action.kind === 'independent'
-      ? await embedClaimCondensed(action.card.claim.condensed, deps, {
-          force: false,
-        })
+      ? await prepareCraftCardClaim(action.card)
       : { vector: null, modelId: null };
   const db = getDb();
   try {
     const landed = db.transaction((): CraftCard | undefined => {
       let card: CraftCard | undefined;
       if (action.kind === 'merge') {
-        const res = appendCraftTeaching(action.cardId, action.teaching); // teachingId 幂等键命中 → no-op
+        const res = appendCraftTeaching(
+          action.cardId,
+          mediaTeachingAtLanding(action.teaching),
+          action.ratingScope,
+        ); // teachingId 幂等键命中 → no-op
         if (!res.ok) throw new MergeResolveAbort(res.error);
         card = res.card;
       } else if (action.kind === 'independent') {
-        insertCraftCardRowSync(action.card, claim);
-        card = action.card;
+        card = { ...action.card, teachings: action.card.teachings.map(mediaTeachingAtLanding) };
+        insertCraftCardRowSync(card, claim, action.ratingScope);
       }
       const mark = markCraftMergeReviewResolved(reviewId, resolution);
       if (!mark.ok) throw new MergeResolveAbort(mark.error);
@@ -708,6 +779,8 @@ export async function runCraftMergeResolveTransaction(
         : { ok: false, error: err.code };
     }
     throw err;
+  } finally {
+    claim.dispose?.();
   }
 }
 
@@ -737,7 +810,7 @@ function lookupTermCategory(db: Database.Database, termId: string): CraftCardCat
 export async function patchCraftCard(
   cardId: string,
   patch: CraftCardPatch,
-  deps: CraftCardIndexDeps = {},
+  _deps: CraftCardIndexDeps = {},
 ): Promise<CraftCardMutationResult> {
   const db = getDb();
   // 前置快照读：快速失败态（not-found / rejected-card / 词目存在性）在烧 embed 前拦。
@@ -753,115 +826,128 @@ export async function patchCraftCard(
     patchCondensed !== undefined && patchCondensed !== existing.card.claim.condensed;
   let embedOutcome: ClaimEmbedOutcome | null = null;
   if (wantsReembed) {
-    embedOutcome = await embedClaimCondensed(patchCondensed, deps, {
-      force: false,
-    });
+    embedOutcome = await prepareCraftCardClaim(
+      { ...existing.card, claim: { ...existing.card.claim, condensed: patchCondensed } },
+      existing.card.claim.condensed,
+    );
   }
 
-  const updatedAt = new Date().toISOString();
-  const outcome: {
-    card: CraftCard | null;
-    failure: CraftCardMutationResult | null;
-  } = {
-    card: null,
-    failure: null,
-  };
-  db.transaction(() => {
-    // CR-2b-6：终事务重读 fresh 基行 + 就地合并——embed 窗口内的并发写全数保留。
-    const fresh = getCraftCardRow(cardId);
-    if (fresh === null) {
-      outcome.failure = { ok: false, error: 'not-found' }; // embed 窗口内被并发删除
-      return;
-    }
-    if (fresh.card.status === 'rejected') {
-      outcome.failure = { ok: false, error: 'rejected-card' }; // embed 窗口内被并发驳回
-      return;
-    }
-    let nextCategory = fresh.card.category;
-    if (patch.termId !== undefined && patch.termId !== fresh.card.termId) {
-      const category = lookupTermCategory(db, patch.termId);
-      if (category === null) {
-        outcome.failure = { ok: false, error: 'invalid-input' }; // 词目缺失/坏 category（手改库）
+  try {
+    const updatedAt = new Date().toISOString();
+    const outcome: {
+      card: CraftCard | null;
+      failure: CraftCardMutationResult | null;
+    } = {
+      card: null,
+      failure: null,
+    };
+    db.transaction(() => {
+      embedOutcome?.assertCurrent?.();
+      // CR-2b-6：终事务重读 fresh 基行 + 就地合并——embed 窗口内的并发写全数保留。
+      const fresh = getCraftCardRow(cardId);
+      if (fresh === null) {
+        outcome.failure = { ok: false, error: 'not-found' }; // embed 窗口内被并发删除
         return;
       }
-      nextCategory = category;
-    }
-    const next: CraftCard = {
-      ...fresh.card,
-      category: nextCategory,
-      termId: patch.termId ?? fresh.card.termId,
-      title: patch.title ?? fresh.card.title,
-      claim: {
-        condensed: patch.claim?.condensed ?? fresh.card.claim.condensed,
-        points: patch.claim?.points ?? fresh.card.claim.points,
-        scenarios: patch.claim?.scenarios ?? fresh.card.claim.scenarios,
-        counterexamples: patch.claim?.counterexamples ?? fresh.card.claim.counterexamples,
-      },
-      tags: patch.tags ?? fresh.card.tags,
-      dispute: patch.dispute ?? fresh.card.dispute,
-      status: 'pending_review', // 编辑即降级
-      rejectReason: null,
-      updatedAt,
-    };
-    const parsed = craftCardSchema.safeParse(next);
-    if (!parsed.success) {
-      outcome.failure = { ok: false, error: 'invalid-input' };
-      return;
-    }
-    // condensed 相对 fresh 是否真变（并发写者可能已写入同值 → 幂等无操作，保持其向量记账）。
-    const condensedChanged =
-      patch.claim?.condensed !== undefined && patch.claim.condensed !== fresh.card.claim.condensed;
-    let claimModel = fresh.claimModel;
-    let claimDim = fresh.claimDim;
-    let vector: number[] | null = null;
-    if (condensedChanged) {
-      if (embedOutcome !== null) {
-        // CR-2b-7 dim 复验：embed 与落库间 reindex 换 dim → vec0 insert 原生抛；不符 → 降
-        // pending（记账 null + 旧向量清，verify/sweep 补嵌），不裸抛回滚整笔 patch。
-        const usable = embedOutcome.vector !== null && claimVecDimOk(db, embedOutcome.vector);
-        vector = usable ? embedOutcome.vector : null;
-        claimModel = usable ? embedOutcome.modelId : null;
-        claimDim = usable ? (embedOutcome.vector?.length ?? null) : null;
-      } else {
-        // 罕见竞态：patch.condensed == 前置快照值但 fresh 已被并发改走（改回场景）——本路未
-        // 预嵌向量，fresh 的向量对本路落值必然陈旧 → 删行 + pending 记账（verify/sweep 补嵌）。
-        claimModel = null;
-        claimDim = null;
+      if (fresh.card.status === 'rejected') {
+        outcome.failure = { ok: false, error: 'rejected-card' }; // embed 窗口内被并发驳回
+        return;
       }
-    }
-    db.prepare(
-      `UPDATE closure_craft_card
-         SET category=?, term_id=?, title=?, claim_json=?, tags_json=?, dispute=?,
-             status='pending_review', reject_reason=NULL, confidence=?,
-             claim_model=?, claim_dim=?, updated_at=?
-       WHERE card_id=?`,
-    ).run(
-      next.category,
-      next.termId,
-      next.title,
-      JSON.stringify(next.claim),
-      JSON.stringify(next.tags),
-      next.dispute ? 1 : 0,
-      next.confidence,
-      claimModel,
-      claimDim,
-      next.updatedAt,
-      cardId,
-    );
-    if (condensedChanged && isSqliteVecAvailable()) {
-      // 无条件删旧向量再按落地面写——浓缩改了，旧向量会 KNN 命中旧主张（CR-craft-kb-009 同款）。
-      db.prepare('DELETE FROM closure_craft_vec WHERE craft_id=?').run(cardCraftId(cardId));
-      if (vector !== null) insertClaimVecRow(db, parsed.data, vector);
-    }
-    // 降级 ⇒ 检索可见性收回。
-    deleteCardEntryRow(db, cardId);
-    outcome.card = parsed.data;
-  })();
-  if (outcome.failure !== null) return outcome.failure;
-  return {
-    ok: true,
-    card: outcome.card ?? getCraftCard(cardId) ?? existing.card,
-  };
+      let nextCategory = fresh.card.category;
+      if (patch.termId !== undefined && patch.termId !== fresh.card.termId) {
+        const category = lookupTermCategory(db, patch.termId);
+        if (category === null) {
+          outcome.failure = { ok: false, error: 'invalid-input' }; // 词目缺失/坏 category（手改库）
+          return;
+        }
+        nextCategory = category;
+      }
+      const preservedStatus: CraftCardStatus =
+        fresh.card.status === 'verified' ? 'verified' : 'pending_review';
+      const next: CraftCard = {
+        ...fresh.card,
+        category: nextCategory,
+        termId: patch.termId ?? fresh.card.termId,
+        title: patch.title ?? fresh.card.title,
+        claim: {
+          condensed: patch.claim?.condensed ?? fresh.card.claim.condensed,
+          points: patch.claim?.points ?? fresh.card.claim.points,
+          scenarios: patch.claim?.scenarios ?? fresh.card.claim.scenarios,
+          counterexamples: patch.claim?.counterexamples ?? fresh.card.claim.counterexamples,
+        },
+        tags: patch.tags ?? fresh.card.tags,
+        dispute: patch.dispute ?? fresh.card.dispute,
+        status: preservedStatus, // P1-09: 编辑已 verified 的手艺卡保留 verified 并同步检索行
+        rejectReason: null,
+        updatedAt,
+      };
+      const parsed = craftCardSchema.safeParse(next);
+      if (!parsed.success) {
+        outcome.failure = { ok: false, error: 'invalid-input' };
+        return;
+      }
+      // condensed 相对 fresh 是否真变（并发写者可能已写入同值 → 幂等无操作，保持其向量记账）。
+      const condensedChanged =
+        patch.claim?.condensed !== undefined &&
+        patch.claim.condensed !== fresh.card.claim.condensed;
+      let claimModel = fresh.claimModel;
+      let claimDim = fresh.claimDim;
+      let vector: number[] | null = null;
+      if (condensedChanged) {
+        if (embedOutcome !== null) {
+          // CR-2b-7 dim 复验：embed 与落库间 reindex 换 dim → vec0 insert 原生抛；不符 → 降
+          // pending（记账 null + 旧向量清，verify/sweep 补嵌），不裸抛回滚整笔 patch。
+          const usable = embedOutcome.vector !== null && claimVecDimOk(db, embedOutcome.vector);
+          vector = usable ? embedOutcome.vector : null;
+          claimModel = usable ? embedOutcome.modelId : null;
+          claimDim = usable ? (embedOutcome.vector?.length ?? null) : null;
+        } else {
+          // 罕见竞态：patch.condensed == 前置快照值但 fresh 已被并发改走（改回场景）——本路未
+          // 预嵌向量，fresh 的向量对本路落值必然陈旧 → 删行 + pending 记账（verify/sweep 补嵌）。
+          claimModel = null;
+          claimDim = null;
+        }
+      }
+      db.prepare(
+        `UPDATE closure_craft_card
+           SET category=?, term_id=?, title=?, claim_json=?, tags_json=?, dispute=?,
+               status=?, reject_reason=NULL, confidence=?,
+               claim_model=?, claim_dim=?, updated_at=?
+         WHERE card_id=?`,
+      ).run(
+        next.category,
+        next.termId,
+        next.title,
+        JSON.stringify(next.claim),
+        JSON.stringify(next.tags),
+        next.dispute ? 1 : 0,
+        preservedStatus,
+        next.confidence,
+        claimModel,
+        claimDim,
+        next.updatedAt,
+        cardId,
+      );
+      if (condensedChanged) {
+        // 无条件删旧向量再按落地面写——浓缩改了，旧向量会 KNN 命中旧主张（CR-craft-kb-009 同款）。
+        if (vector !== null) insertClaimVecRow(db, parsed.data, vector);
+      }
+      if (preservedStatus === 'verified') {
+        // P1-09: 立即同步检索索引行，确保已核准手艺卡编辑后写章检索不断链。
+        writeCardEntryRow(db, parsed.data, { model: claimModel, dim: claimDim });
+      } else {
+        deleteCardEntryRow(db, cardId);
+      }
+      outcome.card = parsed.data;
+    })();
+    if (outcome.failure !== null) return outcome.failure;
+    return {
+      ok: true,
+      card: outcome.card ?? getCraftCard(cardId) ?? existing.card,
+    };
+  } finally {
+    embedOutcome?.dispose?.();
+  }
 }
 
 // ── 人审状态机（review——verify/reject/recover + 讲法 rank）──
@@ -878,7 +964,7 @@ export async function reviewCraftCard(
   cardId: string,
   action: 'verify' | 'reject' | 'recover',
   opts: { rejectReason?: string } = {},
-  deps: CraftCardIndexDeps = {},
+  _deps: CraftCardIndexDeps = {},
 ): Promise<CraftCardMutationResult> {
   const db = getDb();
   const existing = getCraftCardRow(cardId);
@@ -889,37 +975,42 @@ export async function reviewCraftCard(
     let vector: number[] | null = null;
     let claimModel = existing.claimModel;
     let claimDim = existing.claimDim;
-    if (existing.claimModel === null) {
-      const outcome = await embedClaimCondensed(existing.card.claim.condensed, deps, {
-        force: false,
-      });
+    const outcome = await prepareCraftCardClaim(existing.card);
+    try {
       vector = outcome.vector;
-      claimModel = outcome.modelId;
-      claimDim = outcome.vector !== null ? outcome.vector.length : null;
-    }
-    const updatedAt = new Date().toISOString();
-    const verified: CraftCard = {
-      ...existing.card,
-      status: 'verified',
-      rejectReason: null,
-      updatedAt,
-    };
-    db.transaction(() => {
-      // CR-2b-7 dim 复验（verify 补嵌路径同款）：补嵌向量与当前 vec 表 dim 不符 → 降 pending
-      // （记账 null，下次 verify/sweep 再试），不裸抛回滚 verify。
-      const dimOk = vector === null || claimVecDimOk(db, vector);
-      const effVector = dimOk ? vector : null;
-      const effModel = dimOk ? claimModel : null;
-      const effDim = dimOk ? claimDim : null;
-      db.prepare(
-        `UPDATE closure_craft_card SET status='verified', reject_reason=NULL, claim_model=?, claim_dim=?, updated_at=? WHERE card_id=?`,
-      ).run(effModel, effDim, updatedAt, cardId);
-      if (effVector !== null && isSqliteVecAvailable()) {
-        db.prepare('DELETE FROM closure_craft_vec WHERE craft_id=?').run(cardCraftId(cardId));
-        insertClaimVecRow(db, existing.card, effVector);
+      if (outcome.vector !== null) {
+        claimModel = outcome.modelId;
+        claimDim = outcome.vector.length;
       }
-      writeCardEntryRow(db, verified, { model: effModel, dim: effDim });
-    })();
+      const updatedAt = new Date().toISOString();
+      const verified: CraftCard = {
+        ...existing.card,
+        status: 'verified',
+        rejectReason: null,
+        updatedAt,
+      };
+      db.transaction(() => {
+        outcome.assertCurrent?.();
+        if (JSON.stringify(getCraftCardRow(cardId)?.card) !== JSON.stringify(existing.card))
+          throw new Error('craft-card/verify-source-superseded');
+
+        // CR-2b-7 dim 复验（verify 补嵌路径同款）：补嵌向量与当前 vec 表 dim 不符 → 降 pending
+        // （记账 null，下次 verify/sweep 再试），不裸抛回滚 verify。
+        const dimOk = vector === null || claimVecDimOk(db, vector);
+        const effVector = dimOk ? vector : null;
+        const effModel = dimOk ? claimModel : null;
+        const effDim = dimOk ? claimDim : null;
+        db.prepare(
+          `UPDATE closure_craft_card SET status='verified', reject_reason=NULL, claim_model=?, claim_dim=?, updated_at=? WHERE card_id=?`,
+        ).run(effModel, effDim, updatedAt, cardId);
+        if (effVector !== null) {
+          insertClaimVecRow(db, existing.card, effVector);
+        }
+        writeCardEntryRow(db, verified, { model: effModel, dim: effDim });
+      })();
+    } finally {
+      outcome.dispose?.();
+    }
   } else if (action === 'reject') {
     if (existing.card.status === 'rejected') return { ok: false, error: 'invalid-state' };
     db.transaction(() => {
@@ -1018,9 +1109,7 @@ export function deleteCraftCardRow(cardId: string): void {
   const db = getDb();
   db.transaction(() => {
     deleteCardEntryRow(db, cardId);
-    if (isSqliteVecAvailable()) {
-      db.prepare('DELETE FROM closure_craft_vec WHERE craft_id=?').run(cardCraftId(cardId));
-    }
+
     db.prepare('DELETE FROM closure_craft_card WHERE card_id=?').run(cardId);
   })();
 }
@@ -1034,7 +1123,7 @@ export function deleteCraftCardRow(cardId: string): void {
  *
  * - **卡级状态不动**（design §1.1 状态机表：讲法级 stale 新增到 verified 卡不降级卡——讲法级
  *   复核项进队列，卡级状态不动）；claim 向量不动（condensed 未变——去重面不收缩）。
- * - entry 检索行不动（verified 卡 body 含讲法引文——stale 不改引文文本，检索面无漂移）。
+ * - 文本 entry 不动；媒体 entry 重写，去掉已失效媒体讲法并刷新 source proof。
  * - updated_at bump（讲法 stale 是队列可见事件——staleTeachingCount 徽章 + updated-desc 排序
  *   把复核项顶到人眼前）。
  * - 容错：坏 teachings_json（手改库）跳过该卡不抛（tolerant row 惯例）。返回触及卡数。
@@ -1073,6 +1162,7 @@ export function markCraftTeachingsStaleByMaterial(materialId: string): number {
         });
         if (!changed) continue;
         update.run(JSON.stringify(next), new Date().toISOString(), r.card_id);
+        if (next.some((t) => t?.evidenceKind === 'media')) rewriteCraftCardEntryRow(r.card_id);
         touched += 1;
       } catch {
         // 坏行跳过（tolerant——stale 标记是 best-effort 联动，不阻调用方）。
@@ -1082,29 +1172,281 @@ export function markCraftTeachingsStaleByMaterial(materialId: string): number {
   return touched;
 }
 
-// ── sweep（F-05 模型迁移——reindexAllCraft 同点位收尾）──
-
-/** 探针体回退源（reindexAllCraft 零文档但有卡时用卡 condensed 探 dim）。 */
-export function firstCraftCardCondensed(): string | null {
+/** Source revision/recipe changes invalidate media teachings without changing human decisions. */
+export function markCraftMediaTeachingsStaleBySource(
+  sourceId: string,
+  current: Extract<CraftTeaching, { evidenceKind: 'media' }>['mediaEvidence']['source'] | null,
+): number {
   const db = getDb();
-  let rows: Array<{ claim_json: string }>;
-  try {
-    rows = db.prepare('SELECT claim_json FROM closure_craft_card LIMIT 8').all() as Array<{
-      claim_json: string;
-    }>;
-  } catch {
-    return null;
-  }
-  for (const r of rows) {
-    try {
-      const claim = JSON.parse(r.claim_json) as { condensed?: unknown };
-      if (typeof claim.condensed === 'string' && claim.condensed.trim()) return claim.condensed;
-    } catch {
+  const rows = db
+    .prepare(
+      "SELECT card_id,teachings_json FROM closure_craft_card WHERE teachings_json LIKE ? ESCAPE '\\'",
+    )
+    .all(`%${escapeLike(sourceId)}%`) as Array<{ card_id: string; teachings_json: string }>;
+  let touched = 0;
+  db.transaction(() => {
+    for (const row of rows) {
+      const card = getCraftCard(row.card_id);
+      if (!card) continue;
+      let changed = false;
+      const teachings = card.teachings.map((teaching) => {
+        const source = teaching.evidenceKind === 'media' ? teaching.mediaEvidence.source : null;
+        if (
+          !source ||
+          teaching.stale ||
+          source.sourceId !== sourceId ||
+          (current &&
+            source.kind === current.kind &&
+            source.sourceId === current.sourceId &&
+            source.revisionId === current.revisionId &&
+            source.originalHash === current.originalHash &&
+            source.derivedHash === current.derivedHash &&
+            source.recipe.id === current.recipe.id &&
+            source.recipe.version === current.recipe.version)
+        )
+          return teaching;
+        changed = true;
+        return { ...teaching, stale: true };
+      });
+      if (!changed) continue;
+      db.prepare('UPDATE closure_craft_card SET teachings_json=?,updated_at=? WHERE card_id=?').run(
+        JSON.stringify(teachings),
+        new Date().toISOString(),
+        row.card_id,
+      );
+      rewriteCraftCardEntryRow(row.card_id);
+      touched++;
+    }
+  })();
+  return touched;
+}
+
+/** Live registered versions and immutable artifacts qualify media; legacy text behavior is unchanged. */
+export function reconcileCraftMediaEvidence(projectDir?: string): number {
+  const db = getDb();
+  const rows = db
+    .prepare('SELECT card_id FROM closure_craft_card WHERE teachings_json LIKE ?')
+    .all('%"evidenceKind":"media"%') as Array<{ card_id: string }>;
+  let touched = 0;
+  db.transaction(() => {
+    for (const row of rows) {
+      const card = getCraftCard(row.card_id);
+      if (!card) continue;
+      let changed = false;
+      const teachings = card.teachings.map((teaching) => {
+        if (teaching.evidenceKind !== 'media' || teaching.stale) return teaching;
+        const material = getMaterialRow(teaching.materialId);
+        const root =
+          material?.scope === 'global'
+            ? getGlobalMaterialsRoot()
+            : material?.projectId
+              ? getProjectById(material.projectId)?.path
+              : undefined;
+        // A global KB query does not authorize opening another project's media files.
+        if (
+          material?.scope === 'project' &&
+          (projectDir === undefined || (root && path.resolve(root) !== path.resolve(projectDir)))
+        )
+          return teaching;
+        try {
+          if (!material || !root || material.contentHash !== teaching.materialContentHash)
+            throw new Error('craft-media/source-changed');
+          assertCraftMediaEvidenceCurrent(teaching.mediaEvidence, material, root);
+          return teaching;
+        } catch (error) {
+          getLogger().warn(
+            { teachingId: teaching.teachingId, err: String(error) },
+            'craft media evidence became stale',
+          );
+          changed = true;
+          return { ...teaching, stale: true };
+        }
+      });
+      if (changed) {
+        db.prepare(
+          'UPDATE closure_craft_card SET teachings_json=?,updated_at=? WHERE card_id=?',
+        ).run(JSON.stringify(teachings), new Date().toISOString(), row.card_id);
+        rewriteCraftCardEntryRow(row.card_id);
+        touched++;
+      }
+    }
+  })();
+  return touched;
+}
+
+/** Main-owned read authority; renderer payloads never supply these paths. */
+export interface CraftMediaReadContext {
+  readonly projectPath?: string;
+  assertCurrent(): void;
+}
+
+/** Unknown authority is a read-view limitation, not proof that the retained source changed. */
+export function unverifiedCraftMediaView(card: CraftCard): CraftCard {
+  return {
+    ...card,
+    teachings: card.teachings.map((t) =>
+      t.evidenceKind === 'media' && !t.stale ? { ...t, stale: true } : t,
+    ),
+  };
+}
+
+/** Stream original videos outside SQLite transactions, then publish only while source and authority still match. */
+export async function readCraftCardsWithMediaFreshness(
+  cardIds: readonly string[],
+  context?: CraftMediaReadContext,
+): Promise<Map<string, CraftCard>> {
+  const result = new Map<string, CraftCard>();
+  const snapshots: Array<{
+    before: CraftCard;
+    checked: Map<string, { material: string; root: string; guard?: CraftMediaSourceGuard }>;
+  }> = [];
+  for (const cardId of cardIds) {
+    const before = getCraftCard(cardId);
+    if (!before) continue;
+    if (!before.teachings.some((t) => t.evidenceKind === 'media' && !t.stale)) continue;
+    if (!context) {
+      result.set(cardId, unverifiedCraftMediaView(before));
       continue;
     }
+    const checked = new Map<
+      string,
+      { material: string; root: string; guard?: CraftMediaSourceGuard }
+    >();
+    for (const teaching of before.teachings) {
+      if (teaching.evidenceKind !== 'media' || teaching.stale) continue;
+      context.assertCurrent();
+      const material = getMaterialRow(teaching.materialId);
+      const root =
+        material?.scope === 'global'
+          ? getGlobalMaterialsRoot()
+          : material?.projectId
+            ? getProjectById(material.projectId)?.path
+            : undefined;
+      if (
+        !material ||
+        !root ||
+        (material.scope === 'project' &&
+          (context.projectPath === undefined ||
+            path.resolve(root) !== path.resolve(context.projectPath)))
+      )
+        continue;
+      let guard: CraftMediaSourceGuard | undefined;
+      try {
+        if (material.contentHash === teaching.materialContentHash)
+          guard = await captureCraftMediaSourceGuard(teaching.mediaEvidence, material, root);
+      } catch (error) {
+        getLogger().warn(
+          { teachingId: teaching.teachingId, err: String(error) },
+          'craft media read evidence became stale',
+        );
+      }
+      checked.set(teaching.teachingId, { material: JSON.stringify(material), root, guard });
+    }
+    snapshots.push({ before, checked });
   }
-  return null;
+  // All awaits precede this section, including qualifications for the other cards in a list.
+  for (const { before, checked } of snapshots) {
+    context!.assertCurrent();
+    const cardId = before.cardId;
+    const current = getCraftCard(cardId);
+    if (!current) continue;
+    // A concurrent edit needs its own qualification. Never overwrite it with an earlier snapshot.
+    if (JSON.stringify(current) !== JSON.stringify(before)) {
+      result.set(cardId, unverifiedCraftMediaView(current));
+      continue;
+    }
+    let changed = false;
+    const unverified = new Set<string>();
+    const teachings = current.teachings.map((teaching) => {
+      if (teaching.evidenceKind !== 'media' || teaching.stale) return teaching;
+      const check = checked.get(teaching.teachingId);
+      if (!check) {
+        unverified.add(teaching.teachingId);
+        return teaching;
+      }
+      const material = getMaterialRow(teaching.materialId);
+      const root =
+        material?.scope === 'global'
+          ? getGlobalMaterialsRoot()
+          : material?.projectId
+            ? getProjectById(material.projectId)?.path
+            : undefined;
+      // A changed registration/path has not been authorized or byte-qualified by this read.
+      if (
+        !material ||
+        !root ||
+        path.resolve(root) !== path.resolve(check.root) ||
+        JSON.stringify(material) !== check.material
+      ) {
+        unverified.add(teaching.teachingId);
+        return teaching;
+      }
+      try {
+        if (!check.guard) throw new Error('craft-media/source-not-current');
+        assertCraftMediaEvidenceCurrent(teaching.mediaEvidence, material, check.root, check.guard);
+        return teaching;
+      } catch {
+        changed = true;
+        return { ...teaching, stale: true };
+      }
+    });
+    if (changed) {
+      const db = getDb();
+      db.transaction(() => {
+        context!.assertCurrent();
+        db.prepare(
+          'UPDATE closure_craft_card SET teachings_json=?,updated_at=? WHERE card_id=?',
+        ).run(JSON.stringify(teachings), new Date().toISOString(), cardId);
+        rewriteCraftCardEntryRow(cardId);
+      })();
+    }
+    const retained = changed ? getCraftCard(cardId)! : current;
+    result.set(cardId, {
+      ...retained,
+      teachings: retained.teachings.map((t) =>
+        unverified.has(t.teachingId) ? { ...t, stale: true } : t,
+      ),
+    });
+  }
+  for (const cardId of cardIds) {
+    if (result.has(cardId)) continue;
+    const current = getCraftCard(cardId);
+    if (current) result.set(cardId, unverifiedCraftMediaView(current));
+  }
+  context?.assertCurrent();
+  return result;
 }
+
+export function craftCardHasCurrentMediaEvidence(card: CraftCard, projectDir?: string): boolean {
+  if (!card.teachings.some((t) => t.evidenceKind === 'media')) return true;
+  const approved = card.teachings.filter((t) => t.rank === 'approved');
+  const selected = approved.length ? approved : card.teachings.filter((t) => t.rank === 'normal');
+  return selected.some((t) => {
+    if (t.stale) return false;
+    if (t.evidenceKind !== 'media') return true;
+    const material = getMaterialRow(t.materialId);
+    const root =
+      material?.scope === 'global'
+        ? getGlobalMaterialsRoot()
+        : material?.projectId
+          ? getProjectById(material.projectId)?.path
+          : undefined;
+    if (
+      material?.scope === 'project' &&
+      (projectDir === undefined || (root && path.resolve(root) !== path.resolve(projectDir)))
+    )
+      return false;
+    if (!material || !root || material.contentHash !== t.materialContentHash) return false;
+    try {
+      assertCraftMediaEvidenceCurrent(t.mediaEvidence, material, root);
+      return true;
+    } catch {
+      return false;
+    }
+  });
+}
+
+// ── sweep（F-05 模型迁移——reindexAllCraft 同点位收尾）──
 
 /**
  * 卡向量迁移 sweep（F-05）：**恒 force** 重嵌全部卡的 #claim 向量（sweep 即 prevailing 的合法
@@ -1119,83 +1461,52 @@ export function firstCraftCardCondensed(): string | null {
  *
  * vec 扩展不可用：无向量可写（恒计 0）——entry 行按既有 claim 记账镜像重写（FTS 面保持新鲜）。
  */
-export async function reindexAllCards(deps: CraftCardIndexDeps = {}): Promise<number> {
+export async function reindexAllCards(
+  deps: CraftCardIndexDeps = {},
+  admittedIds?: readonly string[],
+): Promise<number> {
+  if (deps.signal?.aborted) return 0;
   const db = getDb();
-  const resolveModel = deps.resolveModel ?? resolveEmbeddingModel;
-  const embed = deps.embed ?? defaultEmbed;
-  const model = resolveModel();
-  if (!model) return 0;
-  let ids: Array<{ card_id: string }>;
-  try {
-    ids = db.prepare('SELECT card_id FROM closure_craft_card').all() as Array<{
-      card_id: string;
-    }>;
-  } catch {
-    return 0;
-  }
-  const vecAvailable = isSqliteVecAvailable();
-  const vecDim = getCurrentCraftVecDim(db);
+  const ids = (
+    admittedIds === undefined
+      ? db.prepare('SELECT card_id FROM closure_craft_card ORDER BY card_id').all()
+      : db
+          .prepare(
+            'SELECT card_id FROM closure_craft_card WHERE card_id IN (SELECT value FROM json_each(?)) ORDER BY card_id',
+          )
+          .all(JSON.stringify(admittedIds))
+  ) as Array<{ card_id: string }>;
   let reembedded = 0;
   for (const { card_id } of ids) {
+    await yieldToEventLoop();
+    if (deps.signal?.aborted) break;
     const row = getCraftCardRow(card_id);
-    if (row === null) continue;
+    if (!row) continue;
+    const baseline = JSON.stringify(row.card);
     try {
-      let vector: number[] | null = null;
-      if (vecAvailable && vecDim !== null && row.card.claim.condensed.trim()) {
-        try {
-          const arr = await embed(model, row.card.claim.condensed);
-          if (arr.length === vecDim) {
-            vector = arr;
-          } else {
-            getLogger().warn(
-              {
-                cardId: card_id,
-                expected: vecDim,
-                got: arr.length,
-                model: model.modelId,
-              },
-              'craft card sweep: dim mismatch - claim vector pending',
-            );
-          }
-        } catch (err) {
-          getLogger().warn(
-            {
-              err: err instanceof Error ? err.message : String(err),
-              cardId: card_id,
-            },
-            'craft card sweep: embed failed - claim vector pending',
+      const claim = await prepareCraftCardClaim(row.card);
+      try {
+        if (claim.vector === null && row.claimModel !== null) continue;
+        db.transaction(() => {
+          claim.assertCurrent?.();
+          if (JSON.stringify(getCraftCard(card_id)) !== baseline) return;
+          const usable = claim.vector !== null && claimVecDimOk(db, claim.vector);
+          db.prepare('UPDATE closure_craft_card SET claim_model=?,claim_dim=? WHERE card_id=?').run(
+            usable ? claim.modelId : null,
+            usable ? claim.vector!.length : null,
+            card_id,
           );
-        }
-      }
-      let vectorWritten = false;
-      db.transaction(() => {
-        if (vecAvailable) {
-          // 无条件删再按落地面写（CR-craft-kb-009；DROP 重建后理论为空，防半程残留）。
-          db.prepare('DELETE FROM closure_craft_vec WHERE craft_id=?').run(cardCraftId(card_id));
-          // CR-2b-7 dim 复验（sweep 同款）：循环中途表 dim 被换 → 不写行 + pending 记账。
-          if (vector !== null && claimVecDimOk(db, vector)) {
-            insertClaimVecRow(db, row.card, vector);
-            vectorWritten = true;
+          if (usable) {
+            insertClaimVecRow(db, row.card, claim.vector!);
+            reembedded++;
           }
-        }
-        const claimModel = vecAvailable ? (vectorWritten ? model.modelId : null) : row.claimModel;
-        const claimDim = vecAvailable ? (vectorWritten ? vector!.length : null) : row.claimDim;
-        db.prepare('UPDATE closure_craft_card SET claim_model=?, claim_dim=? WHERE card_id=?').run(
-          claimModel,
-          claimDim,
-          card_id,
-        );
-        rewriteCraftCardEntryRow(card_id);
-      })();
-      if (vectorWritten) reembedded++;
-    } catch (err) {
-      getLogger().warn(
-        {
-          err: err instanceof Error ? err.message : String(err),
-          cardId: card_id,
-        },
-        'craft card sweep: per-card reindex failed - continuing',
-      );
+          rewriteCraftCardEntryRow(card_id);
+        })();
+      } finally {
+        claim.dispose?.();
+      }
+    } catch (error) {
+      getLogger().warn({ cardId: card_id, err: String(error) }, 'craft claim sweep pending');
     }
   }
   return reembedded;

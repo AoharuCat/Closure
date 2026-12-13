@@ -1,6 +1,8 @@
 import { useAppStore } from '../../shared/store/appStore';
 import { useI18n } from '../../shared/i18n/useI18n';
 import { Collapsible } from '../../shared/components/Collapsible';
+// F4（fluent2 §5）：Material 字形 → Fluent SVG 的域内翻译层（图标单源）。
+import { AgentFluentIcon } from './fluentAgentIcons';
 
 /**
  * dogfood R2 #81（findings #81，2026-08-28）：链内结构化指令 JSON 折叠卡。
@@ -85,7 +87,7 @@ export function ChainDirectiveCard({ payload }: { payload: ChainDirectivePayload
   const { t } = useI18n(resolvedLocale);
   return (
     <Collapsible
-      className="agent-chain-directive"
+      className="agent-card agent-chain-directive"
       headerClassName="agent-chain-directive-header"
       bodyClassName="agent-chain-directive-body"
       chevron="end"
@@ -93,7 +95,8 @@ export function ChainDirectiveCard({ payload }: { payload: ChainDirectivePayload
       chevronClassName="agent-chain-directive-chevron"
       header={
         <>
-          <span className="material-symbols-outlined agent-chain-directive-icon" aria-hidden="true">data_object</span>
+          <span className="agent-trace-dot" aria-hidden="true" />
+          <AgentFluentIcon name="data_object" className="agent-chain-directive-icon" />
           <span className="agent-chain-directive-title">
             {t('agent.chainDirectiveTitle', { count: payload.itemCount })}
           </span>

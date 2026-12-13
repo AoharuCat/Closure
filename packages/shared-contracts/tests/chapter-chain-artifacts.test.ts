@@ -1,4 +1,9 @@
 import { describe, expect, it } from 'vitest';
+import { nativeReadContextSchema } from '../src/contracts/read-context';
+import {
+  chapterReviewContext,
+  readChapterPromiseProgress,
+} from '../src/contracts/chapter-chain-artifacts';
 import {
   assembleChapterChainArtifacts,
   parseAdjudication,
@@ -20,13 +25,22 @@ import {
 /** 完整可解析的 scene_graph fixture（nodes/edges/lines 必填字段写全，对齐 sceneNodeSchema）。 */
 const SCENE_GRAPH_FIXTURE = {
   nodes: [
-    { id: 's1', episodeId: 'ep1', storyTime: 0, presentationOrder: { chapter: 0, pos: 0 }, role: 'core-anchor' },
+    {
+      id: 's1',
+      episodeId: 'ep1',
+      storyTime: 0,
+      presentationOrder: { chapter: 0, pos: 0 },
+      role: 'core-anchor',
+    },
     {
       id: 's2',
       storyTime: 1,
       presentationOrder: { chapter: 0, pos: 1 },
       role: 'normal',
-      presentationSpans: [{ episodeId: 'ep1', pos: 0 }, { episodeId: 'ep2', pos: 0 }],
+      presentationSpans: [
+        { episodeId: 'ep1', pos: 0 },
+        { episodeId: 'ep2', pos: 0 },
+      ],
     },
   ],
   edges: [{ id: 'e1', from: 's1', to: 's2', type: 'CAUSAL' }],
@@ -35,11 +49,15 @@ const SCENE_GRAPH_FIXTURE = {
 
 const PROMISE_REGISTRY_FIXTURE = {
   promises: [
-    { id: 'p1', title: '神秘钥匙', summary: '主角捡到古老钥匙', status: 'open', category: 'setup_payoff' },
+    {
+      id: 'p1',
+      title: '神秘钥匙',
+      summary: '主角捡到古老钥匙',
+      status: 'open',
+      category: 'setup_payoff',
+    },
   ],
-  beats: [
-    { id: 'p1::s1', promiseId: 'p1', sceneRef: 's1', kind: 'plant' },
-  ],
+  beats: [{ id: 'p1::s1', promiseId: 'p1', sceneRef: 's1', kind: 'plant' }],
   version: 3,
 };
 
@@ -51,7 +69,11 @@ function makeProject(overrides: Partial<ChapterChainProjectInput> = {}): Chapter
       genre_tags: ['都市', '奇幻'],
       commitments: [{ type: '情绪承诺', content: '主角成长' }],
     } as ChapterChainProjectInput['creative_brief'],
-    world_setting: { premise: '灵气复苏的现代都市', era: '近未来', world_constitution: ['无重工'] } as ChapterChainProjectInput['world_setting'],
+    world_setting: {
+      premise: '灵气复苏的现代都市',
+      era: '近未来',
+      world_constitution: ['无重工'],
+    } as ChapterChainProjectInput['world_setting'],
     asset_cards: [
       {
         id: 'char-1',
@@ -65,7 +87,8 @@ function makeProject(overrides: Partial<ChapterChainProjectInput> = {}): Chapter
       },
     ] as ChapterChainProjectInput['asset_cards'],
     scene_graph: SCENE_GRAPH_FIXTURE as unknown as ChapterChainProjectInput['scene_graph'],
-    promise_registry: PROMISE_REGISTRY_FIXTURE as unknown as ChapterChainProjectInput['promise_registry'],
+    promise_registry:
+      PROMISE_REGISTRY_FIXTURE as unknown as ChapterChainProjectInput['promise_registry'],
     ...overrides,
   };
 }
@@ -83,7 +106,10 @@ describe('assembleChapterChainArtifacts（Story 4.0 §4.8）', () => {
       ] as unknown as ChapterChainProjectInput['episode_outlines'],
     });
 
-    const artifacts = assembleChapterChainArtifacts(project, 'ep1', { goal: 'REACH_B_CITY', tone: '紧张' });
+    const artifacts = assembleChapterChainArtifacts(project, 'ep1', {
+      goal: 'REACH_B_CITY',
+      tone: '紧张',
+    });
 
     // scene_graph 透传（结构正确）
     expect(artifacts['scene_graph']).toBeDefined();
@@ -106,14 +132,18 @@ describe('assembleChapterChainArtifacts（Story 4.0 §4.8）', () => {
 
     // promise_registry 透传（含 version，brief-compiler #7 + storySync 读）
     expect(artifacts['promise_registry']).toBeDefined();
-    const pr = artifacts['promise_registry'] as { promises: unknown[]; beats: unknown[]; version: number };
+    const pr = artifacts['promise_registry'] as {
+      promises: unknown[];
+      beats: unknown[];
+      version: number;
+    };
     expect(pr.promises).toHaveLength(1);
     expect(pr.beats).toHaveLength(1);
     expect(pr.version).toBe(3);
 
     // episode_outlines optional 注入（brief-compiler 连续性标注用）
     expect(artifacts['episode_outlines']).toBeDefined();
-    expect((artifacts['episode_outlines'] as unknown[])).toHaveLength(2);
+    expect(artifacts['episode_outlines'] as unknown[]).toHaveLength(2);
   });
 
   // ════════════════════════════════════════════════════════════════════════════
@@ -139,7 +169,11 @@ describe('assembleChapterChainArtifacts（Story 4.0 §4.8）', () => {
 
   it('promise_registry 缺 → {promises:[],beats:[],version:0} + schema 默认 updatedBy（storySync rules 兜底）', () => {
     const artifacts = assembleChapterChainArtifacts({}, 'ep1');
-    const pr = artifacts['promise_registry'] as { promises: unknown[]; beats: unknown[]; version: number };
+    const pr = artifacts['promise_registry'] as {
+      promises: unknown[];
+      beats: unknown[];
+      version: number;
+    };
     expect(pr.promises).toEqual([]);
     expect(pr.beats).toEqual([]);
     expect(pr.version).toBe(0);
@@ -161,7 +195,11 @@ describe('assembleChapterChainArtifacts（Story 4.0 §4.8）', () => {
 
   it('坏 scene_graph（结构错）→ safeParse 失败 → 空图降级（不抛）', () => {
     const artifacts = assembleChapterChainArtifacts(
-      { scene_graph: { nodes: 'not-an-array' } as unknown as ChapterChainProjectInput['scene_graph'] },
+      {
+        scene_graph: {
+          nodes: 'not-an-array',
+        } as unknown as ChapterChainProjectInput['scene_graph'],
+      },
       'ep1',
     );
     const sg = artifacts['scene_graph'] as { nodes: unknown[] };
@@ -171,10 +209,18 @@ describe('assembleChapterChainArtifacts（Story 4.0 §4.8）', () => {
 
   it('坏 promise_registry（version 负数）→ safeParse 失败 → 空 registry 降级', () => {
     const artifacts = assembleChapterChainArtifacts(
-      { promise_registry: { version: -1 } as unknown as ChapterChainProjectInput['promise_registry'] },
+      {
+        promise_registry: {
+          version: -1,
+        } as unknown as ChapterChainProjectInput['promise_registry'],
+      },
       'ep1',
     );
-    const pr = artifacts['promise_registry'] as { promises: unknown[]; beats: unknown[]; version: number };
+    const pr = artifacts['promise_registry'] as {
+      promises: unknown[];
+      beats: unknown[];
+      version: number;
+    };
     expect(pr.promises).toEqual([]);
     expect(pr.beats).toEqual([]);
     expect(pr.version).toBe(0);
@@ -257,8 +303,13 @@ describe('assembleChapterChainArtifacts（Story 4.0 §4.8）', () => {
     const project = makeProject({
       story_decisions: [
         {
-          id: 'd_good', summary: '好决策', reason: '弧光转折', risk: '若铺垫不足会出戏',
-          status: 'open', relatedEpisodeId: 'ep1', createdAt: '2026-08-01T00:00:00Z',
+          id: 'd_good',
+          summary: '好决策',
+          reason: '弧光转折',
+          risk: '若铺垫不足会出戏',
+          status: 'open',
+          relatedEpisodeId: 'ep1',
+          createdAt: '2026-08-01T00:00:00Z',
         },
         { id: 'd_bad', summary: '缺 risk' }, // 缺 risk（必填）→ 坏条目，单独丢弃
       ] as unknown as ChapterChainProjectInput['story_decisions'],
@@ -312,7 +363,9 @@ describe('assembleChapterChainArtifacts（Story 4.0 §4.8）', () => {
   it('6.3：坏 info_release_map（entries 非数组）→ safeParse 失败 → 空 map 降级（不抛）', () => {
     const artifacts = assembleChapterChainArtifacts(
       {
-        info_release_map: { entries: 'not-an-array' } as unknown as ChapterChainProjectInput['info_release_map'],
+        info_release_map: {
+          entries: 'not-an-array',
+        } as unknown as ChapterChainProjectInput['info_release_map'],
       },
       'ep1',
     );
@@ -357,7 +410,9 @@ describe('assembleChapterChainArtifacts（Story 4.0 §4.8）', () => {
   it('5.2：坏 emotion_curve（points 非数组）→ safeParse 失败 → 空 curve 降级（不抛）', () => {
     const artifacts = assembleChapterChainArtifacts(
       {
-        emotion_curve: { points: 'not-an-array' } as unknown as ChapterChainProjectInput['emotion_curve'],
+        emotion_curve: {
+          points: 'not-an-array',
+        } as unknown as ChapterChainProjectInput['emotion_curve'],
       },
       'ep1',
     );
@@ -478,10 +533,18 @@ describe('parseAdjudication（Story 4.6 裁决器建议解析）', () => {
   });
 
   it('CR-Edge-5：recommendation 大小写/空白 → trim+toLowerCase 归一（"Accept"/"accept "/"REVISE"）', () => {
-    expect(parseAdjudication(JSON.stringify({ ...GOOD, recommendation: 'Accept' }))?.recommendation).toBe('accept');
-    expect(parseAdjudication(JSON.stringify({ ...GOOD, recommendation: 'accept ' }))?.recommendation).toBe('accept');
-    expect(parseAdjudication(JSON.stringify({ ...GOOD, recommendation: 'REVISE' }))?.recommendation).toBe('revise');
-    expect(parseAdjudication(JSON.stringify({ ...GOOD, recommendation: '  revise  ' }))?.recommendation).toBe('revise');
+    expect(
+      parseAdjudication(JSON.stringify({ ...GOOD, recommendation: 'Accept' }))?.recommendation,
+    ).toBe('accept');
+    expect(
+      parseAdjudication(JSON.stringify({ ...GOOD, recommendation: 'accept ' }))?.recommendation,
+    ).toBe('accept');
+    expect(
+      parseAdjudication(JSON.stringify({ ...GOOD, recommendation: 'REVISE' }))?.recommendation,
+    ).toBe('revise');
+    expect(
+      parseAdjudication(JSON.stringify({ ...GOOD, recommendation: '  revise  ' }))?.recommendation,
+    ).toBe('revise');
   });
 
   it('recommendationReason 缺省 → 仍解析（空串合法，非硬要求）', () => {
@@ -492,9 +555,15 @@ describe('parseAdjudication（Story 4.6 裁决器建议解析）', () => {
   });
 
   it('缺 analysis → null（硬要求）', () => {
-    expect(parseAdjudication(JSON.stringify({
-      recommendation: 'accept', recommendationReason: 'r', options: GOOD.options,
-    }))).toBeNull();
+    expect(
+      parseAdjudication(
+        JSON.stringify({
+          recommendation: 'accept',
+          recommendationReason: 'r',
+          options: GOOD.options,
+        }),
+      ),
+    ).toBeNull();
   });
 
   it('recommendation 非法值（"maybe"）→ null', () => {
@@ -506,7 +575,9 @@ describe('parseAdjudication（Story 4.6 裁决器建议解析）', () => {
   });
 
   it('option 缺 reason → 该 option 跳过；不足 2 → null', () => {
-    expect(parseAdjudication(JSON.stringify({ ...GOOD, options: [{ label: '改稿' }, GOOD.options[1]] }))).toBeNull();
+    expect(
+      parseAdjudication(JSON.stringify({ ...GOOD, options: [{ label: '改稿' }, GOOD.options[1]] })),
+    ).toBeNull();
   });
 
   it('空字符串 / 非 JSON → null（graceful 降级 D5）', () => {
@@ -517,10 +588,12 @@ describe('parseAdjudication（Story 4.6 裁决器建议解析）', () => {
   });
 
   it('options 上限 2（多给截断）', () => {
-    const r = parseAdjudication(JSON.stringify({
-      ...GOOD,
-      options: [...GOOD.options, { label: '第三', reason: '多余' }],
-    }));
+    const r = parseAdjudication(
+      JSON.stringify({
+        ...GOOD,
+        options: [...GOOD.options, { label: '第三', reason: '多余' }],
+      }),
+    );
     expect(r?.options.length).toBe(2);
   });
 });
@@ -556,12 +629,16 @@ describe('parseDirectorInfoRelease（Story 6.3 Director info-release 解析）',
   });
 
   it('fenced ``` 块（无 json 标签）→ 解析（路径 1）', () => {
-    const r = parseDirectorInfoRelease('```\n' + JSON.stringify({ entries: [GOOD_ENTRY] }) + '\n```');
+    const r = parseDirectorInfoRelease(
+      '```\n' + JSON.stringify({ entries: [GOOD_ENTRY] }) + '\n```',
+    );
     expect(r).toHaveLength(1);
   });
 
   it('narration 包裹（含多余文字）+ brace-match → 解析（路径 2）', () => {
-    const r = parseDirectorInfoRelease('执导：' + JSON.stringify({ entries: [GOOD_ENTRY] }) + ' 以上。');
+    const r = parseDirectorInfoRelease(
+      '执导：' + JSON.stringify({ entries: [GOOD_ENTRY] }) + ' 以上。',
+    );
     expect(r).toHaveLength(1);
     expect(r[0].directive.actions).toEqual(['withhold', 'plant']);
   });
@@ -574,7 +651,10 @@ describe('parseDirectorInfoRelease（Story 6.3 Director info-release 解析）',
   it('多 entry（逐场）→ 全解析', () => {
     const entries = [
       GOOD_ENTRY,
-      { sceneRef: 's2', directive: { mode: 'reveal_first', actions: ['release'], target: '主角到达' } },
+      {
+        sceneRef: 's2',
+        directive: { mode: 'reveal_first', actions: ['release'], target: '主角到达' },
+      },
     ];
     const r = parseDirectorInfoRelease(JSON.stringify({ entries }));
     expect(r).toHaveLength(2);
@@ -668,7 +748,9 @@ describe('parseDirectorEmotion（Story 5.2 Director emotion 解析）', () => {
   const GOOD_POINT = {
     refId: 's1',
     sceneMood: '压抑',
-    characters: [{ characterId: 'c1', emotion: '恐惧', emotionEnd: '决心', vad: { v: -0.7, a: 0.8, d: -0.3 } }],
+    characters: [
+      { characterId: 'c1', emotion: '恐惧', emotionEnd: '决心', vad: { v: -0.7, a: 0.8, d: -0.3 } },
+    ],
   };
   const GOOD_TARGET = { emotion: '恐惧', emotionEnd: '决心', steer: '先压抑后爆发' };
 
@@ -680,7 +762,9 @@ describe('parseDirectorEmotion（Story 5.2 Director emotion 解析）', () => {
   });
 
   it('emotionTarget 章级目标抽取（Director 独立产非 rollup）', () => {
-    const r = parseDirectorEmotion(JSON.stringify({ emotionPoints: [GOOD_POINT], emotionTarget: GOOD_TARGET }));
+    const r = parseDirectorEmotion(
+      JSON.stringify({ emotionPoints: [GOOD_POINT], emotionTarget: GOOD_TARGET }),
+    );
     expect(r.emotionPoints).toHaveLength(1);
     expect(r.emotionTarget).toEqual(GOOD_TARGET);
   });
@@ -693,7 +777,9 @@ describe('parseDirectorEmotion（Story 5.2 Director emotion 解析）', () => {
   });
 
   it('narration 包裹 + brace-match → 解析（路径 2）', () => {
-    const r = parseDirectorEmotion('情绪：' + JSON.stringify({ emotionPoints: [GOOD_POINT] }) + ' 以上。');
+    const r = parseDirectorEmotion(
+      '情绪：' + JSON.stringify({ emotionPoints: [GOOD_POINT] }) + ' 以上。',
+    );
     expect(r.emotionPoints).toHaveLength(1);
     expect(r.emotionPoints[0].characters[0].emotion).toBe('恐惧');
   });
@@ -711,7 +797,9 @@ describe('parseDirectorEmotion（Story 5.2 Director emotion 解析）', () => {
   });
 
   it('emotionTarget 坏（非对象）/ 缺 → undefined，不阻断 points', () => {
-    const r = parseDirectorEmotion(JSON.stringify({ emotionPoints: [GOOD_POINT], emotionTarget: '坏字符串' }));
+    const r = parseDirectorEmotion(
+      JSON.stringify({ emotionPoints: [GOOD_POINT], emotionTarget: '坏字符串' }),
+    );
     expect(r.emotionPoints).toHaveLength(1);
     expect(r.emotionTarget).toBeUndefined();
   });
@@ -719,7 +807,9 @@ describe('parseDirectorEmotion（Story 5.2 Director emotion 解析）', () => {
   it('与 InfoRelease entries 同对象共存：parseDirectorEmotion 只抽 emotion 段，不读 entries', () => {
     // Director 单次 dispatch 产 entries + emotionPoints + emotionTarget 同一 JSON 对象。
     const content = JSON.stringify({
-      entries: [{ sceneRef: 's1', directive: { mode: 'reveal_first', actions: ['release'], target: 'x' } }],
+      entries: [
+        { sceneRef: 's1', directive: { mode: 'reveal_first', actions: ['release'], target: 'x' } },
+      ],
       emotionPoints: [GOOD_POINT],
       emotionTarget: GOOD_TARGET,
     });
@@ -733,7 +823,9 @@ describe('parseDirectorEmotion（Story 5.2 Director emotion 解析）', () => {
   });
 
   it('空 emotionPoints 数组 + 无 emotionTarget → 返空（Director 跑了但无情绪目标）', () => {
-    expect(parseDirectorEmotion(JSON.stringify({ emotionPoints: [] }))).toEqual({ emotionPoints: [] });
+    expect(parseDirectorEmotion(JSON.stringify({ emotionPoints: [] }))).toEqual({
+      emotionPoints: [],
+    });
   });
 
   it('非 JSON / 纯文字 → graceful 空（不抛）', () => {
@@ -773,14 +865,217 @@ describe('parseDirectorEmotion（Story 5.2 Director emotion 解析）', () => {
 
   // BMad CR Blind-1 fix：emotionTarget 提取独立于 emotionPoints key（Director 可能只返章级目标无 per-scene points）。
   it('emotionPoints key 缺（仅 emotionTarget）→ emotionTarget 仍提取（BLIND-1 fix）', () => {
-    const r = parseDirectorEmotion(JSON.stringify({ entries: [], emotionTarget: { emotion: '恐惧', steer: '压抑' } }));
+    const r = parseDirectorEmotion(
+      JSON.stringify({ entries: [], emotionTarget: { emotion: '恐惧', steer: '压抑' } }),
+    );
     expect(r.emotionPoints).toEqual([]);
     expect(r.emotionTarget).toEqual({ emotion: '恐惧', steer: '压抑' });
   });
 
   it('emotionPoints 非数组（null）但 emotionTarget 在 → emotionTarget 提取（BLIND-1 fix）', () => {
-    const r = parseDirectorEmotion(JSON.stringify({ emotionPoints: null, emotionTarget: { emotion: '决心' } }));
+    const r = parseDirectorEmotion(
+      JSON.stringify({ emotionPoints: null, emotionTarget: { emotion: '决心' } }),
+    );
     expect(r.emotionPoints).toEqual([]);
     expect(r.emotionTarget?.emotion).toBe('决心');
+  });
+});
+
+// The public projection boundary is parsed once for fresh writes and again for
+// restored actual artifacts; these are data fixtures, not native acceptance.
+function actualPromiseInputFixture() {
+  const time = {
+    kind: 'actual-ordinal-bound' as const,
+    point: '9007199254740993',
+    ordinalDomainRef: {
+      workId: 'TEST-work',
+      domainId: 'accepted-sequence',
+      revision: '2',
+      registrationSource: {
+        work: { namespace: 'project' as const, workId: 'TEST-work', registryId: '10001' },
+        domain: 'project-document' as const,
+        sourceId: 'project.yaml',
+        clock: 'project-document-version' as const,
+        revision: '7',
+        contentHash: 'a'.repeat(64),
+      },
+    },
+  };
+  const context = nativeReadContextSchema.parse({
+    version: 1,
+    workId: 'TEST-work',
+    projectPath: '/TEST-project',
+    sessionId: 'TEST-session',
+    originalRequestId: 'TEST-request',
+    target: { episodeId: 'ep1', targetOrdinal: 0 },
+    presentationOrder: { orderedEpisodeIds: ['ep1'], witnessSha256: 'b'.repeat(64) },
+    h: { kind: 'whole-book-author-plan' },
+    t: time,
+    pov: { kind: 'author' },
+    provenance: { source: 'native-question', questionEntryId: 'q', answerEntryId: 'a' },
+    contextSha256: 'c'.repeat(64),
+  });
+  const scope = structuredClone({
+    version: context.version,
+    workId: context.workId,
+    contextSha256: context.contextSha256,
+    h: context.h,
+    t: time,
+    pov: context.pov,
+    target: context.target,
+  });
+  const wire = {
+    ok: true,
+    projection: 'actual-progress',
+    availability: 'available',
+    captureId: 'TEST-capture',
+    scope,
+    temporalMode: 'as-of-t',
+    actualTimeSelection: 'qualified',
+    entries: [
+      {
+        subject: { id: 'p' },
+        occurrences: [{ id: 'plant' }, { id: 'setback' }],
+        progress: { fulfillment: 'unknown', coverage: 'incomplete' },
+      },
+    ],
+    basisRefs: [time.ordinalDomainRef.registrationSource],
+    latestAttempt: { status: 'partial' },
+    gaps: ['actual-coverage-incomplete', 'semantic-unverified'],
+    omittedEligible: 0,
+    budget: { total_tokens: 4096, output_reserve: 512 },
+  };
+  return { context, wire };
+}
+describe('actual Promise chapter input consumption', () => {
+  it.each(['qualified', 'partial'])(
+    'preserves %s time selection, partial coverage, all history and gaps through restoration',
+    (selection) => {
+      const { context, wire } = actualPromiseInputFixture();
+      wire.actualTimeSelection = selection;
+      wire.omittedEligible = selection === 'partial' ? 2 : 0;
+      const captured = readChapterPromiseProgress({ ...wire, verified: true }, context);
+      expect(captured).toMatchObject({
+        status: 'as-of-t',
+        actualTimeSelection: selection,
+        projection: {
+          scope: wire.scope,
+          entries: wire.entries,
+          latestAttempt: { status: 'partial' },
+        },
+        gaps: expect.arrayContaining(wire.gaps),
+      });
+      expect(captured.projection.verified).toBeUndefined();
+      const review = chapterReviewContext({
+        read_context: { context },
+        chapter_actual_inputs: {
+          version: 1,
+          contextSha256: context.contextSha256,
+          promise: { ...captured, gaps: [...captured.gaps, 'saved-source-gap'] },
+        },
+      });
+      expect(review.actualInputs.promise).toMatchObject({
+        status: 'as-of-t',
+        actualTimeSelection: selection,
+      });
+      expect(review.gaps).toEqual(expect.arrayContaining([...captured.gaps, 'saved-source-gap']));
+      expect(review.gaps).not.toContain('promise-actual-time-unverified');
+      if (selection === 'partial')
+        expect(review.gaps).toEqual(
+          expect.arrayContaining([
+            'promise-wire-range-incomplete',
+            'promise-actual-time-selection-partial',
+          ]),
+        );
+    },
+  );
+
+  it.each([
+    'hash',
+    'work',
+    'h',
+    'pov',
+    'target',
+    'domain',
+    'revision',
+    'registration',
+    'point',
+  ] as const)('rejects mismatched %s even when the other scope fields match', (field) => {
+    const { context, wire } = actualPromiseInputFixture();
+    if (field === 'hash') wire.scope.contextSha256 = 'd'.repeat(64);
+    if (field === 'work') wire.scope.workId = 'other-work';
+    if (field === 'h') wire.scope.h = { kind: 'unavailable', reason: 'changed' };
+    if (field === 'pov') wire.scope.pov = { kind: 'reader' };
+    if (field === 'target') wire.scope.target.episodeId = 'ep2';
+    if (field === 'domain') wire.scope.t.ordinalDomainRef.domainId = 'other';
+    if (field === 'revision') wire.scope.t.ordinalDomainRef.revision = '3';
+    if (field === 'registration') wire.scope.t.ordinalDomainRef.registrationSource.revision = '8';
+    if (field === 'point') wire.scope.t.point = '9007199254740992';
+    expect(() => readChapterPromiseProgress(wire, context)).toThrow(
+      'chapter-promise-scope-mismatch',
+    );
+    const review = chapterReviewContext({
+      read_context: { context },
+      chapter_actual_inputs: {
+        version: 1,
+        contextSha256: context.contextSha256,
+        promise: {
+          status: 'as-of-t',
+          actualTimeSelection: 'qualified',
+          captureId: wire.captureId,
+          projection: wire,
+          gaps: [],
+        },
+      },
+    });
+    expect(review.actualInputs.promise.status).toBe('unavailable');
+    expect(JSON.stringify(review.actualInputs.promise)).not.toContain('setback');
+  });
+
+  it.each(['verified', 'unverified', 'complete'])(
+    'rejects an unsupported actual time selection: %s',
+    (selection) => {
+      const { context, wire } = actualPromiseInputFixture();
+      wire.actualTimeSelection = selection;
+      expect(() => readChapterPromiseProgress(wire, context)).toThrow();
+      expect(
+        chapterReviewContext({
+          read_context: { context },
+          chapter_actual_inputs: {
+            version: 1,
+            contextSha256: context.contextSha256,
+            promise: { status: selection, captureId: wire.captureId, projection: wire, gaps: [] },
+          },
+        }).actualInputs.promise.status,
+      ).toBe('unavailable');
+    },
+  );
+
+  it('keeps textual/unverified meaning and refuses a textual fallback for an actual request', () => {
+    const { context, wire } = actualPromiseInputFixture();
+    const textual = { ...wire, temporalMode: 'textual', actualTimeSelection: 'unverified' };
+    expect(() => readChapterPromiseProgress(textual, context)).toThrow(
+      'chapter-promise-time-mode-mismatch',
+    );
+    const unknown = nativeReadContextSchema.parse({
+      ...context,
+      t: { kind: 'unknown', reason: 'unrecorded' },
+    });
+    const captured = readChapterPromiseProgress(
+      { ...textual, scope: { ...textual.scope, t: unknown.t } },
+      unknown,
+    );
+    const review = chapterReviewContext({
+      read_context: { context: unknown },
+      chapter_actual_inputs: {
+        version: 1,
+        contextSha256: unknown.contextSha256,
+        promise: captured,
+      },
+    });
+    expect(captured.status).toBe('textual');
+    expect(review.gaps).toEqual(
+      expect.arrayContaining([...wire.gaps, 'promise-actual-time-unverified']),
+    );
   });
 });

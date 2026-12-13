@@ -5,7 +5,9 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
 // Point the SQLite registry at a throwaway home so the real ~/.orison db is
 // never touched (mirror mentionLedgerRepository.test.ts).
-const TEST_HOME = vi.hoisted(() => process.cwd() + (process.platform === 'win32' ? '\\' : '/') + 'test-tmp-catalog-repo');
+const TEST_HOME = vi.hoisted(
+  () => process.cwd() + (process.platform === 'win32' ? '\\' : '/') + 'test-tmp-catalog-repo',
+);
 
 // home 单源 = os.homedir()：与 electron getPath mock 同一 TEST_HOME——真 ~/.orison 零触碰。
 vi.mock('node:os', async (importOriginal) => {
@@ -87,7 +89,13 @@ describe.skipIf(!sqliteUsable)('catalogRepository (Story 8.7 S6)', () => {
   it('listCatalogEntries：过滤（entry_type/status）+ 排序（entry_type→entry_id）+ 显式 total 独立于 limit', () => {
     seedEntries(PID_LIST, [
       { entryId: 'zeta', entryType: 'character', name: '泽塔', status: 'active' },
-      { entryId: 'alpha', entryType: 'character', name: '阿尔法', summaryText: '一句简述', status: 'draft' },
+      {
+        entryId: 'alpha',
+        entryType: 'character',
+        name: '阿尔法',
+        summaryText: '一句简述',
+        status: 'draft',
+      },
       { entryId: 'tavern', entryType: 'location', name: '老酒馆', status: null },
       { entryId: 'rule-1', entryType: 'rule', name: '灵力守恒', status: 'active' },
       { entryId: 'rule-2', entryType: 'rule', name: '禁咒代价', status: 'deprecated' },
@@ -127,8 +135,20 @@ describe.skipIf(!sqliteUsable)('catalogRepository (Story 8.7 S6)', () => {
 
   it('getCatalogEntry：全字段下钻 + project 双条件 belt（他项目 id 读不到）', () => {
     seedEntries(PID_GET, [
-      { entryId: 'erina', entryType: 'character', name: '艾琳', summaryText: '少女剑士', status: 'active' },
-      { entryId: 'doc-1', entryType: 'rule', name: '魔法体系长文', summaryText: null, status: null },
+      {
+        entryId: 'erina',
+        entryType: 'character',
+        name: '艾琳',
+        summaryText: '少女剑士',
+        status: 'active',
+      },
+      {
+        entryId: 'doc-1',
+        entryType: 'rule',
+        name: '魔法体系长文',
+        summaryText: null,
+        status: null,
+      },
     ]);
     // 注：entry_id 是全局 PK，跨项目同 id 行无法共存（INSERT 撞 UNIQUE）——2.7 raw card.id latent
     // 风险的实测确认。belt 双条件（project_id AND entry_id）的语义 = 即便经迁移/手工修库产生跨项目
@@ -173,8 +193,20 @@ describe.skipIf(!sqliteUsable)('catalogRepository (Story 8.7 S6)', () => {
     );
     for (let i = 0; i < 30; i += 1) {
       insertChunk.run(
-        `${PID_EXCLUDE}:ch_001#c${i}`, PID_EXCLUDE, 'chapter', 'chapter',
-        `第1章·段${i + 1}`, `正文段${i}`, 'known', 'ch_001', 0, i * 100, i * 100 + 90, i * 2, i * 2 + 2, null,
+        `${PID_EXCLUDE}:ch_001#c${i}`,
+        PID_EXCLUDE,
+        'chapter',
+        'chapter',
+        `第1章·段${i + 1}`,
+        `正文段${i}`,
+        'known',
+        'ch_001',
+        0,
+        i * 100,
+        i * 100 + 90,
+        i * 2,
+        i * 2 + 2,
+        null,
       );
     }
     // 章摘要行（source_kind='chapter_summary'）。
@@ -182,7 +214,15 @@ describe.skipIf(!sqliteUsable)('catalogRepository (Story 8.7 S6)', () => {
       `INSERT INTO closure_entry
          (entry_id, project_id, entry_type, source_kind, name, body_text, visibility, status)
        VALUES (?,?,?,?,?,?,?,NULL)`,
-    ).run(`${PID_EXCLUDE}:ep-1#summary`, PID_EXCLUDE, 'chapter_summary', 'chapter_summary', '第1章摘要', '梗概拼料', 'known');
+    ).run(
+      `${PID_EXCLUDE}:ep-1#summary`,
+      PID_EXCLUDE,
+      'chapter_summary',
+      'chapter_summary',
+      '第1章摘要',
+      '梗概拼料',
+      'known',
+    );
 
     // 目录 total/rows 只含实体类两行——32 个章源行（30 chunk + 1 摘要）全排除。
     const all = listCatalogEntries(PID_EXCLUDE, { offset: 0, limit: 100 });
@@ -190,7 +230,11 @@ describe.skipIf(!sqliteUsable)('catalogRepository (Story 8.7 S6)', () => {
     expect(all.rows.map((r) => r.entryId).sort()).toEqual(['hero-83', 'pawnshop-83']);
 
     // 过滤面同样排除：entry_type='chapter'（正文段类型）对目录恒空——排除先于过滤。
-    const chapterType = listCatalogEntries(PID_EXCLUDE, { entryType: 'chapter', offset: 0, limit: 100 });
+    const chapterType = listCatalogEntries(PID_EXCLUDE, {
+      entryType: 'chapter',
+      offset: 0,
+      limit: 100,
+    });
     expect(chapterType.total).toBe(0);
 
     // get_entry 下钻：chunk entry_id 与摘要 entry_id 均自然 miss（undefined →

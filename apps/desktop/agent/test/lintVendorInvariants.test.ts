@@ -23,7 +23,12 @@ const TYPES_PATH = `${VENDOR_ROOT}src/types.ts`;
 
 async function activeRules(): Promise<ActiveRuleRecord[]> {
   const loaded = await loadRules(defaultLintConfig());
-  return [...loaded.regexRules, ...loaded.densityRules, ...loaded.handlerRules, ...loaded.semanticRules];
+  return [
+    ...loaded.regexRules,
+    ...loaded.densityRules,
+    ...loaded.handlerRules,
+    ...loaded.semanticRules,
+  ];
 }
 
 // ── rule-titles 移植（断言逐字保留）──
@@ -84,7 +89,10 @@ describe('规则模型活契约文档（上游 rule-model-doc.test.ts 移植，d
   it('覆盖全部 detector 类型', () => {
     const doc = readFileSync(DOC_PATH, 'utf-8');
     const found = detectorTypes();
-    expect(found.length, '未能从 vendored types.ts 解析出 detector 类型，正则可能已失效').toBeGreaterThanOrEqual(3);
+    expect(
+      found.length,
+      '未能从 vendored types.ts 解析出 detector 类型，正则可能已失效',
+    ).toBeGreaterThanOrEqual(3);
 
     const missing = found.filter((name) => !doc.includes(`"${name}"`));
     expect(missing, `vendor README 未提及这些 detector 类型：${missing.join(', ')}`).toEqual([]);
@@ -101,9 +109,16 @@ describe('规则模型活契约文档（上游 rule-model-doc.test.ts 移植，d
     // 别把基座字段表也算进来。
     const sectionStart = doc.indexOf('当前已注册的 handler：');
     expect(sectionStart, '文档缺少 handler 名单小节').toBeGreaterThan(-1);
-    const section = doc.slice(sectionStart, doc.indexOf('\n\n', doc.indexOf('|', sectionStart)) + 1);
-    const listed = [...section.matchAll(/^\|\s*`([a-z][a-z0-9-]*)`\s*\|/gmu)].map((match) => match[1]!).sort();
-    expect(listed.length, '未能从文档解析出 handler 表格，表格格式可能已变').toBeGreaterThanOrEqual(registered.length);
+    const section = doc.slice(
+      sectionStart,
+      doc.indexOf('\n\n', doc.indexOf('|', sectionStart)) + 1,
+    );
+    const listed = [...section.matchAll(/^\|\s*`([a-z][a-z0-9-]*)`\s*\|/gmu)]
+      .map((match) => match[1]!)
+      .sort();
+    expect(listed.length, '未能从文档解析出 handler 表格，表格格式可能已变').toBeGreaterThanOrEqual(
+      registered.length,
+    );
 
     const phantom = listed.filter((name) => !(name in HANDLER_REGISTRY));
     expect(phantom, `vendor README 列出了未注册的 handler：${phantom.join(', ')}`).toEqual([]);

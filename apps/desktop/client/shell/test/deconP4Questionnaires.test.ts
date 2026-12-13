@@ -8,7 +8,7 @@ import {
   DECON_PLOT_PHASES,
   DECON_TRANSITION_TYPES,
   type DeconDimensionId,
-} from '@orison/shared-contracts';
+} from '@closure/shared-contracts';
 import {
   DECON_CHARACTER_TIERS,
   DECON_CONTRAST_AXES,
@@ -90,7 +90,9 @@ function buildCorpus(): string {
     DECON_P4_CHAPTER_OUTPUT_CONTRACT,
     DECON_P4_ARC_OUTPUT_CONTRACT,
     ...DECON_CRAFT_DIMENSION_IDS.flatMap((id) =>
-      DECON_P4_GRANULARITY[id].map((g) => buildDeconP4SystemPrompt({ dimensionId: id, granularity: g })),
+      DECON_P4_GRANULARITY[id].map((g) =>
+        buildDeconP4SystemPrompt({ dimensionId: id, granularity: g }),
+      ),
     ),
     ...BOOK_DIMS.map((d) => buildDeconP4BookQuestionnaire(d)),
     ...ALL_VOCAB.flatMap((table) => table.map((e) => `${e.value}：${e.gloss}`)),
@@ -123,9 +125,9 @@ describe('DECON_P4_GRANULARITY（粒度登记 × design §3.1 对拍）', () => 
 
 describe('13 维全覆盖构建（DECON_DIMENSIONS 遍历）', () => {
   it('style 抛错（风格维走 p4Style.ts）', () => {
-    expect(() => buildDeconP4SystemPrompt({ dimensionId: 'style', granularity: 'chapter' })).toThrow(
-      /p4Style/,
-    );
+    expect(() =>
+      buildDeconP4SystemPrompt({ dimensionId: 'style', granularity: 'chapter' }),
+    ).toThrow(/p4Style/);
   });
 
   it('style 之外每维每粒度可构建，立场段前置 + 输出契约在尾', () => {
@@ -162,7 +164,9 @@ describe('共用立场段（design §3.2 四条）', () => {
   it('环境约束行在场：纯文本作答、禁用任何工具（P4/P5 全量 system 随前缀覆盖）', () => {
     expect(DECON_P4_STANCE_PROMPT).toContain('不要使用任何工具（联网搜索、命令执行、浏览器等）');
     // 立场段是全部 P4/P5 system 前缀——抽查一路构建产物确认硬化行随装配在场。
-    expect(build('qidaigan', 'chapter')).toContain('不要使用任何工具（联网搜索、命令执行、浏览器等）');
+    expect(build('qidaigan', 'chapter')).toContain(
+      '不要使用任何工具（联网搜索、命令执行、浏览器等）',
+    );
   });
 });
 
@@ -311,7 +315,15 @@ describe('每维正典词汇注入（抽查）', () => {
 describe('输出契约（findings JSON 形状钉死——W1 契约 deconFindingsSchema 对齐）', () => {
   it('章/弧契约均含六字段与无锚即丢声明', () => {
     for (const contract of [DECON_P4_CHAPTER_OUTPUT_CONTRACT, DECON_P4_ARC_OUTPUT_CONTRACT]) {
-      for (const key of ['insight', 'elaboration', 'evidence', 'paraRange', 'quote', 'craftHint', 'synthesis']) {
+      for (const key of [
+        'insight',
+        'elaboration',
+        'evidence',
+        'paraRange',
+        'quote',
+        'craftHint',
+        'synthesis',
+      ]) {
         expect(contract).toContain(key);
       }
       expect(contract).toContain('给不出正文位置的结论会被直接丢弃，宁缺毋滥');

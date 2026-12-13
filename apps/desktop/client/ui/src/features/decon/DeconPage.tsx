@@ -1,33 +1,62 @@
 /**
  * 「拆书」页（E10.3b W6，design §8 六段——独立左导航页）。
  *
- * 结构：左列 = 拆解会话清单（decon:list——材料名 + 档位 chip + 状态徽章）+「新建拆解」入口；
- * 右列 = 选中会话面板（DeconJobPanel：状态横幅/人审闸门卡/pass 进度/产出阅读五 tab）。
+ * 结构（§15.2b 双栏同族嵌套卡，零叠层冗余工具栏）：
+ * - 左栏 = PanelShell layer（标题 + 会话计数 + 刷新 + 主动作「新建拆解」常驻面板头部；主体为独立滚动会话列表）；
+ * - 右栏 = 选中会话面板（DeconJobPanel：PanelShell layer 独立滚动阅读与控制台；未选中显同族空态卡）。
  *
  * 数据流（事件刷新三件套，spec/ui/state-management——deconSlice）：
  * - 读 = 会话清单 mount 装载（loaded 旗去重）；
  * - 刷新 = decon:progress 终态事件（150ms 聚合窗 + 可见性门控）+ 关→开 force 补偿
  *   （App.tsx 接线 onDeconPageVisibility）；
  * - 写 = create/start/pause/cancel/delete/approve-review（slice 成功回读清单+详情）。
- *
- * 材料名解析：组件本地瞬态直调 listMaterials 两车道合并（mirror CraftPage 批量池先例——
- * 视图局部数据不扩 slice）；失败静默回落 jobId/materialRef 短形。
  */
-import { useCallback, useEffect, useState } from 'react';
-import type { DeconJob, MaterialSummary } from '@orison/shared-contracts';
-import { parseDeconMaterialRef } from '@orison/shared-contracts';
-import { useI18n } from '../../shared/i18n/useI18n';
-import { useAppStore } from '../../shared/store/appStore';
-import { listMaterials } from '../../shared/api/materials';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import type { DeconJob, MaterialSummary } from '@closure/shared-contracts';
+import { parseDeconMaterialRef } from '@closure/shared-contracts';
 import {
-  deconStatusBadgeClass,
-  deconStatusKey,
-  deconTierLabelKey,
-} from './deconView';
+  Button,
+  FluentIcon,
+  Tooltip,
+  makeStyles,
+  useRestoreFocusTarget,
+} from '../../shared/components/fluent';
+import { dispatchDeepCreativeHandoff } from '../../shared/utils/deepCreativeEntryBridge';
+import {
+  PanelBody,
+  PanelEmpty,
+  PanelError,
+  PanelHeader,
+  PanelLoading,
+  PanelShell,
+} from '../../shared/components/panel';
+import { AnimatedMetric, AnimatedShortList } from '../../shared/components/motion';
+import { useI18n } from '../../shared/i18n/useI18n';
+import { renderAgentErrorMessage } from '../../shared/utils/agentErrorDisplay';
+import { useAppStore } from '../../shared/store/appStore';
+import { sameProjectPath } from '../../shared/store/projectRunBusy';
+import { listMaterials } from '../../shared/api/materials';
+import { deconStatusBadgeClass, deconStatusKey, deconTierLabelKey } from './deconView';
 import { DeconJobPanel } from './DeconJobPanel';
 import { DeconNewJobWizard } from './DeconNewJobWizard';
 
+const useDeconHandoffStyles = makeStyles({
+  mainTopBar: {
+    display: 'flex',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 'var(--space-xs)',
+    marginBottom: 'var(--space-2xs)',
+    flexShrink: 0,
+  },
+  deepReadBtn: {
+    marginInlineStart: 'auto',
+  },
+});
+
 export function DeconPage() {
+  const handoffStyles = useDeconHandoffStyles();
   const resolvedLocale = useAppStore((s) => s.resolvedLocale);
   const { t } = useI18n(resolvedLocale);
   const currentProject = useAppStore((s) => s.currentProject);
@@ -39,6 +68,7 @@ export function DeconPage() {
   const selectDeconJob = useAppStore((s) => s.selectDeconJob);
   const wizardOpen = useAppStore((s) => s.deconWizardOpen);
   const setDeconWizardOpen = useAppStore((s) => s.setDeconWizardOpen);
+  const setActivePage = useAppStore((s) => s.setActivePage);
 
   useEffect(() => {
     void loadDeconJobs(false);
@@ -46,20 +76,38 @@ export function DeconPage() {
 
   // 材料名解析（两车道合并 by materialId——craft 池同款；失败静默回落短形）。
   const projectId = currentProject?.projectId ?? null;
+  const projectPath = currentProject?.path ?? null;
   const [materialNames, setMaterialNames] = useState<Record<string, string>>({});
+  const mountedRef = useRef(true);
+  const reqSeqRef = useRef(0);
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      reqSeqRef.current += 1;
+    };
+  }, []);
   const loadMaterialNames = useCallback(async () => {
+    const seq = ++reqSeqRef.current;
+    const originProjectPath = projectPath;
+    const isCurrent = () =>
+      mountedRef.current &&
+      reqSeqRef.current === seq &&
+      sameProjectPath(useAppStore.getState().currentProject?.path ?? null, originProjectPath);
     try {
       const merged: MaterialSummary[] = [...(await listMaterials({ scope: 'global' }))];
+      if (!isCurrent()) return;
       if (projectId !== null) {
         merged.push(...(await listMaterials({ scope: 'project', projectId })));
+        if (!isCurrent()) return;
       }
       const names: Record<string, string> = {};
       for (const m of merged) names[m.materialId] = m.name;
       setMaterialNames(names);
     } catch {
-      setMaterialNames({});
+      if (isCurrent()) setMaterialNames({});
     }
-  }, [projectId]);
+  }, [projectId, projectPath]);
   useEffect(() => {
     void loadMaterialNames();
   }, [loadMaterialNames]);
@@ -77,102 +125,295 @@ export function DeconPage() {
     return new Date(ts).toLocaleString(resolvedLocale);
   };
 
+  // F8：单一主空态判据（§7.13——无会话只一处主空态 +「新建拆解」动作，不双列重复）。
+  const noJobs = !jobsLoading && jobsError === null && jobs.length === 0;
+  const hasSelection = selectedJobId !== null;
+  const selectedJob = hasSelection ? (jobs.find((j) => j.jobId === selectedJobId) ?? null) : null;
+  const selectedMaterialTarget = (() => {
+    if (!selectedJob) return null;
+    const parsed = parseDeconMaterialRef(selectedJob.materialRef);
+    const materialId = parsed?.materialId ?? selectedJob.materialRef.trim();
+    if (!materialId) return null;
+    return {
+      materialId,
+      materialTitle: nameForJob(selectedJob),
+    };
+  })();
+
+  // F8 CR-10：stale selection 归零——删末任务/项目切换后清单空但选中残留时恢复唯一主空态。
+  useEffect(() => {
+    if (noJobs && selectedJobId !== null) selectDeconJob(null);
+  }, [noJobs, selectedJobId, selectDeconJob]);
+
+  // F8 CR-3：向导外部受控 Fluent Dialog 焦点返还目标。
+  const restoreFocusTargetProps = useRestoreFocusTarget();
+  const materialCount = Object.keys(materialNames).length;
+  const emptySteps = [
+    {
+      step: '01',
+      icon: 'library' as const,
+      title: t('decon.emptyState.step1Title'),
+      desc: t('decon.emptyState.step1Desc'),
+    },
+    {
+      step: '02',
+      icon: 'dataUsage' as const,
+      title: t('decon.emptyState.step2Title'),
+      desc: t('decon.emptyState.step2Desc'),
+    },
+    {
+      step: '03',
+      icon: 'sparkle' as const,
+      title: t('decon.emptyState.step3Title'),
+      desc: t('decon.emptyState.step3Desc'),
+    },
+  ];
+
   return (
     <div className="materials-page decon-page" data-decon-page="true">
-      <div className="decon-layout">
-        {/* 左列：会话清单 + 新建入口。 */}
-        <div className="decon-sidebar">
-          <div className="materials-toolbar">
-            <h2 className="materials-title">{t('decon.title')}</h2>
-            <span style={{ flex: 1 }} />
-            <button
-              type="button"
-              className="materials-iconbtn"
-              aria-label={t('decon.action.refresh')}
-              onClick={() => {
-                void loadDeconJobs(true);
-                void loadMaterialNames();
-              }}
-              data-decon-action="refresh"
+      {noJobs && !hasSelection ? (
+        <PanelShell as="div" surface="layer" fill className="decon-empty-shell">
+          <PanelHeader
+            className="decon-empty-header"
+            icon={<FluentIcon name="book" />}
+            titleAs="h2"
+            title={t('decon.title')}
+            subtitle={t('decon.emptyState.subtitle')}
+          />
+          <PanelBody className="decon-empty-body">
+            <div className="decon-empty-stage">
+              <PanelEmpty
+                className="decon-empty-hero"
+                data-decon-empty="empty-hero"
+                size="default"
+                iconName="book"
+                title={t('decon.emptyState.heroTitle')}
+                description={
+                  materialCount > 0
+                    ? t('decon.emptyState.descWithMaterials', { count: materialCount })
+                    : t('decon.emptyState.descNoMaterials')
+                }
+                actions={
+                  <div className="decon-empty-actions">
+                    <Button
+                      appearance={materialCount === 0 ? 'primary' : 'secondary'}
+                      icon={<FluentIcon name="library" />}
+                      data-decon-action="open-materials"
+                      onClick={() => setActivePage('materials')}
+                    >
+                      {t('decon.emptyState.goMaterialsBtn')}
+                    </Button>
+                    <Button
+                      appearance={materialCount > 0 ? 'primary' : 'secondary'}
+                      icon={<FluentIcon name="newDocument" />}
+                      {...restoreFocusTargetProps}
+                      data-decon-action="new-job"
+                      onClick={() => setDeconWizardOpen(true)}
+                    >
+                      {t('decon.list.newJob')}
+                    </Button>
+                  </div>
+                }
+              />
+              <ol className="decon-empty-steps" aria-label={t('decon.emptyState.stepsAriaLabel')}>
+                {emptySteps.map((item) => (
+                  <li key={item.step} className="decon-empty-step">
+                    <div className="decon-empty-step__head">
+                      <span className="decon-empty-step__num">{item.step}</span>
+                      <span className="decon-empty-step__icon">
+                        <FluentIcon name={item.icon} />
+                      </span>
+                      <strong className="decon-empty-step__title">{item.title}</strong>
+                    </div>
+                    <p className="decon-empty-step__desc">{item.desc}</p>
+                  </li>
+                ))}
+              </ol>
+            </div>
+          </PanelBody>
+        </PanelShell>
+      ) : (
+        <div className={`decon-layout${hasSelection ? ' has-selection' : ''}`}>
+          {/* 左列：会话清单 PanelShell（顶栏内聚标题 + 计数 + 刷新 + 新建主动作，零叠层外工具条）。 */}
+          <PanelShell as="aside" surface="layer" fill className="decon-sidebar">
+            <PanelHeader
+              className="decon-sidebar-header"
+              titleAs="h2"
+              title={t('decon.title')}
+              count={
+                jobs.length > 0 ? (
+                  <AnimatedMetric value={jobs.length} format={{ useGrouping: false }} />
+                ) : undefined
+              }
+              extra={
+                <span className="decon-sidebar-actions">
+                  <Tooltip label={t('decon.action.refresh')} placement="bottom">
+                    <Button
+                      size="small"
+                      appearance="subtle"
+                      icon={<FluentIcon name="refresh" />}
+                      aria-label={t('decon.action.refresh')}
+                      onClick={() => {
+                        void loadDeconJobs(true);
+                        void loadMaterialNames();
+                      }}
+                      data-decon-action="refresh"
+                    />
+                  </Tooltip>
+                  <Button
+                    size="small"
+                    appearance="primary"
+                    icon={<FluentIcon name="add" />}
+                    {...restoreFocusTargetProps}
+                    onClick={() => setDeconWizardOpen(true)}
+                    data-decon-action="new-job"
+                  >
+                    {t('decon.list.newJob')}
+                  </Button>
+                </span>
+              }
+            />
+            <PanelBody
+              className="decon-sidebar-body"
+              flush
+              stateKey={
+                jobsError !== null
+                  ? 'error'
+                  : jobsLoading && jobs.length === 0
+                    ? 'loading'
+                    : 'ready'
+              }
             >
-              <span className="material-symbols-outlined" aria-hidden="true">refresh</span>
-            </button>
-            <button
-              type="button"
-              className="materials-browsebtn"
-              onClick={() => setDeconWizardOpen(true)}
-              data-decon-action="new-job"
-            >
-              {t('decon.list.newJob')}
-            </button>
-          </div>
-          <div className="materials-listwrap">
-            {jobsError !== null && (
-              <div className="materials-empty materials-empty--error" data-decon-empty="error">
-                {t('decon.list.error', { message: jobsError })}
-                <button
-                  type="button"
-                  className="materials-browsebtn"
-                  onClick={() => { void loadDeconJobs(true); }}
-                >
-                  {t('decon.list.retry')}
-                </button>
-              </div>
-            )}
-            {jobsLoading && jobs.length === 0 && (
-              <div className="materials-empty" data-decon-empty="loading">{t('decon.list.loading')}</div>
-            )}
-            {!jobsLoading && jobsError === null && jobs.length === 0 && (
-              <div className="materials-empty" data-decon-empty="empty">{t('decon.list.empty')}</div>
-            )}
-            <div className="decon-joblist" role="list" data-decon-job-count={jobs.length}>
-              {jobs.map((job) => (
-                <button
-                  key={job.jobId}
-                  type="button"
-                  role="listitem"
-                  className={`decon-jobrow${selectedJobId === job.jobId ? ' is-active' : ''}`}
-                  onClick={() => selectDeconJob(job.jobId)}
-                  data-decon-job={job.jobId}
-                >
-                  <span className="decon-jobrow-name">{nameForJob(job)}</span>
-                  <span className="materials-cell">
-                    <span className="materials-chip materials-chip--tier">{t(deconTierLabelKey(job.tier))}</span>
-                    <span className={`materials-badge ${deconStatusBadgeClass(job.status)}`} data-decon-job-status={job.status}>
-                      {t(deconStatusKey(job.status))}
-                    </span>
-                  </span>
-                  {/* U7：创建时间（本地化）。 */}
-                  <span className="decon-jobrow-meta">
-                    <span className="decon-jobrow-time" data-decon-job-created={job.createdAt}>
-                      {formatJobTime(job.createdAt)}
-                    </span>
-                  </span>
-                  {/* U17：failed 态 error 一行截断摘要（全文在详情横幅/title 悬浮）。 */}
-                  {job.status === 'failed' && job.error !== null && job.error !== '' && (
-                    <span className="decon-jobrow-error" data-decon-job-error="true" title={job.error}>
-                      {job.error}
-                    </span>
+              {jobsError !== null && (
+                <PanelError
+                  className="materials-state decon-sidebar-state"
+                  data-decon-empty="error"
+                  title={t('decon.list.error', { message: jobsError })}
+                  onRetry={() => {
+                    void loadDeconJobs(true);
+                  }}
+                  retryLabel={t('decon.list.retry')}
+                />
+              )}
+              {jobsLoading && jobs.length === 0 && (
+                <PanelLoading
+                  className="materials-state decon-sidebar-state"
+                  data-decon-empty="loading"
+                  rows={3}
+                  twoLine
+                  label={t('decon.list.loading')}
+                />
+              )}
+              <AnimatedShortList
+                items={jobs}
+                getKey={(job) => job.jobId}
+                className="decon-joblist"
+                role="list"
+                data-decon-job-count={jobs.length}
+                renderItem={(job) => {
+                  const active = selectedJobId === job.jobId;
+                  return (
+                    <button
+                      key={job.jobId}
+                      type="button"
+                      role="listitem"
+                      aria-current={active ? 'true' : undefined}
+                      className={`decon-jobrow closure-card${active ? ' is-active' : ''}`}
+                      onClick={() => selectDeconJob(job.jobId)}
+                      data-decon-job={job.jobId}
+                    >
+                      <span className="decon-jobrow-top">
+                        <span className="decon-jobrow-name">{nameForJob(job)}</span>
+                        <span
+                          className={`materials-badge ${deconStatusBadgeClass(job.status)}`}
+                          data-decon-job-status={job.status}
+                        >
+                          {t(deconStatusKey(job.status))}
+                        </span>
+                      </span>
+                      <span className="decon-jobrow-meta">
+                        <span className="materials-chip materials-chip--tier">
+                          {t(deconTierLabelKey(job.tier))}
+                        </span>
+                        <span className="decon-jobrow-time" data-decon-job-created={job.createdAt}>
+                          {formatJobTime(job.createdAt)}
+                        </span>
+                      </span>
+                      {job.status === 'failed' &&
+                        job.error !== null &&
+                        job.error !== '' &&
+                        (() => {
+                          const localizedErr = renderAgentErrorMessage(job.error, t);
+                          return (
+                            <span
+                              className="decon-jobrow-error"
+                              data-decon-job-error="true"
+                              title={localizedErr}
+                            >
+                              {localizedErr}
+                            </span>
+                          );
+                        })()}
+                    </button>
+                  );
+                }}
+              />
+            </PanelBody>
+          </PanelShell>
+
+          {/* 右列：选中会话面板；窄窗 ≤720px 单面切换并显示显式返回路径。 */}
+          <div className="decon-main">
+            {hasSelection ? (
+              <>
+                <div className={handoffStyles.mainTopBar}>
+                  <Button
+                    size="small"
+                    appearance="subtle"
+                    className="decon-back"
+                    icon={<FluentIcon name="back" />}
+                    data-decon-action="back-to-list"
+                    onClick={() => selectDeconJob(null)}
+                  >
+                    {t('decon.action.backToList')}
+                  </Button>
+                  {selectedMaterialTarget && (
+                    <Button
+                      size="small"
+                      appearance="subtle"
+                      className={handoffStyles.deepReadBtn}
+                      icon={<FluentIcon name="branch" />}
+                      data-testid="decon-deep-read-dag-btn"
+                      data-decon-action="deep-read-dag"
+                      onClick={() => {
+                        dispatchDeepCreativeHandoff({
+                          target: 'deep_read_dag',
+                          materialId: selectedMaterialTarget.materialId,
+                          materialTitle: selectedMaterialTarget.materialTitle,
+                          sourceLabel: t('decon.title'),
+                        });
+                      }}
+                    >
+                      {t('decon.action.deepReadDag')}
+                    </Button>
                   )}
-                </button>
-              ))}
-            </div>
+                </div>
+                <DeconJobPanel materialNames={materialNames} />
+              </>
+            ) : (
+              <PanelShell as="div" surface="layer" fill className="decon-main-empty">
+                <PanelEmpty
+                  className="materials-state decon-no-selection"
+                  data-decon-empty="no-selection"
+                  iconName="book"
+                  decorated={false}
+                  title={t('decon.list.noSelection')}
+                />
+              </PanelShell>
+            )}
           </div>
         </div>
+      )}
 
-        {/* 右列：选中会话面板（无选中 = 引导空态）。 */}
-        <div className="decon-main">
-          {selectedJobId !== null ? (
-            <DeconJobPanel materialNames={materialNames} />
-          ) : (
-            <div className="materials-empty" data-decon-empty="no-selection">
-              {t('decon.list.empty')}
-            </div>
-          )}
-        </div>
-      </div>
-
-      {/* 新建拆解向导（模态覆盖层）。 */}
       {wizardOpen && <DeconNewJobWizard onClose={() => setDeconWizardOpen(false)} />}
     </div>
   );

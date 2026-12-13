@@ -16,12 +16,13 @@
  * Run: `cd apps/desktop/client/ui && pnpm test ValidationOverlay`
  * (never repo-root npx vitest — jsdom env lost — testing-discipline)
  */
-import { cleanup, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { sceneGraphSchema } from '@orison/shared-contracts';
-import type { SceneGraph } from '@orison/shared-contracts';
+import { sceneGraphSchema } from '@closure/shared-contracts';
+import type { SceneGraph } from '@closure/shared-contracts';
 import { NarrativeTimelinePanel } from '../src/features/structure/NarrativeTimelinePanel';
+import { StructurePage } from '../src/features/structure/StructurePage';
 import { useAppStore } from '../src/shared/store/appStore';
 
 // Schema-parse fills mechanical defaults; tests only spell load-bearing fields.
@@ -65,7 +66,12 @@ function graphWithIssues(): SceneGraph {
         role: 'core-anchor',
         presentationOrder: { chapter: 0, pos: 0 },
       },
-      { id: 's_orphan', lineTags: ['l_main'], storyTime: 5, presentationOrder: { chapter: 0, pos: 0 } },
+      {
+        id: 's_orphan',
+        lineTags: ['l_main'],
+        storyTime: 5,
+        presentationOrder: { chapter: 0, pos: 0 },
+      },
       {
         id: 's_typo',
         lineTags: ['l_main', 'ghost_line'],
@@ -83,7 +89,13 @@ function graphWithIssues(): SceneGraph {
 }
 
 // dogfood R2 批次 B：emotion/pacing 两键入态（默认关——曲线叠层不惊扰老视图）。
-const ALL_OVERLAYS_ON = { validation: true, displacement: true, visibility: true, emotion: false, pacing: false };
+const ALL_OVERLAYS_ON = {
+  validation: true,
+  displacement: true,
+  visibility: true,
+  emotion: false,
+  pacing: false,
+};
 
 describe('ValidationOverlay (NarrativeTimelinePanel integration)', () => {
   beforeEach(() => {
@@ -163,7 +175,7 @@ describe('ValidationOverlay (NarrativeTimelinePanel integration)', () => {
     // The tooltip lives on the `.validation-badges` cluster (hovering anywhere
     // on the badges shows all messages for that target), not on each pill.
     const typoBadges = container.querySelector(
-      '[data-node-id="s_typo"] .validation-badges'
+      '[data-node-id="s_typo"] .validation-badges',
     ) as HTMLElement;
     expect(typoBadges.title).toContain('s_typo');
     // tooltip composes message + suggestion (prefixed with →).
@@ -183,37 +195,57 @@ describe('ValidationOverlay (NarrativeTimelinePanel integration)', () => {
     expect(container.querySelectorAll('[data-lane-id]').length).toBeGreaterThan(0);
   });
 
-  it('renders one checkbox per overlay in the toolbar, reflecting current state', () => {
-    render(<NarrativeTimelinePanel />);
-    // dogfood R2 批次 B 重组后：1.5 期三开关（全选）+ 情绪/节奏（默认关）+
-    // 伏笔禁用占位 = 6 枚。data-overlay-key lets the wiring test target a toggle.
-    const checkboxes = screen.getAllByRole('checkbox') as HTMLInputElement[];
-    expect(checkboxes).toHaveLength(6);
-    const keys = checkboxes.map((c) => c.dataset.overlayKey).sort();
-    expect(keys).toEqual(['displacement', 'emotion', 'foreshadow', 'pacing', 'validation', 'visibility']);
-    // legacy 三开关反映当前 state（on）；曲线组默认 off；伏笔占位 disabled + off。
+  it('F6：页级「显示选项」菜单项反映当前 overlayToggles 态（五开关 + 伏笔占位）', () => {
+    render(<StructurePage />);
+    // F6（2026-09-28）：开关面迁至页级工具条「显示选项」Fluent 菜单（portal 挂
+    // body）；aria-checked/aria-disabled 承载原 checkbox 的 checked/disabled 语义。
+    fireEvent.click(screen.getByText('Display options'));
+    const allItems = screen.getAllByRole('menuitemcheckbox') as HTMLElement[];
+    const overlayItems = allItems.filter((el) => Boolean(el.dataset.overlayKey));
+    const bandItems = allItems.filter((el) => Boolean(el.dataset.bandKey));
+    expect(overlayItems.map((el) => el.dataset.overlayKey).sort()).toEqual([
+      'displacement',
+      'emotion',
+      'pacing',
+      'spatialValidation',
+      'undercurrent',
+      'validation',
+      'visibility',
+    ]);
+    expect(bandItems).toHaveLength(4);
     for (const key of ['validation', 'displacement', 'visibility'] as const) {
-      const el = checkboxes.find((c) => c.dataset.overlayKey === key)!;
-      expect(el.checked).toBe(true);
+      const el = overlayItems.find((c) => c.dataset.overlayKey === key)!;
+      expect(el.getAttribute('aria-checked')).toBe('true');
     }
-    for (const key of ['emotion', 'pacing', 'foreshadow'] as const) {
-      const el = checkboxes.find((c) => c.dataset.overlayKey === key)!;
-      expect(el.checked).toBe(false);
+    for (const key of ['emotion', 'pacing'] as const) {
+      const el = overlayItems.find((c) => c.dataset.overlayKey === key)!;
+      expect(el.getAttribute('aria-checked')).toBe('false');
     }
-    expect(checkboxes.find((c) => c.dataset.overlayKey === 'foreshadow')!.disabled).toBe(true);
+    // WP-5：伏笔清单不再挂禁用 menuitemcheckbox 占位，而是激活的 menuitem 快捷跳转项。
+    const foreshadow = document.querySelector('[data-overlay-key="foreshadow"]');
+    expect(foreshadow).not.toBeNull();
+    expect(foreshadow?.getAttribute('role')).toBe('menuitem');
+    expect(foreshadow?.getAttribute('aria-disabled')).not.toBe('true');
   });
 
-  it('forwards a toolbar checkbox flip to toggleOverlay(key)', async () => {
-    const toggleOverlay = vi.fn();
-    useAppStore.setState({ toggleOverlay } as any);
-    render(<NarrativeTimelinePanel />);
+  it('clicking a display-options item forwards the full toggle set to setOverlayToggles', async () => {
+    const setOverlayToggles = vi.fn();
+    useAppStore.setState({ setOverlayToggles } as any);
+    render(<StructurePage />);
 
-    const validationCheckbox = screen.getByRole('checkbox', {
-      // label wraps input + span; getByLabelText matches the visible label text.
-      name: 'Validation',
-    }) as HTMLInputElement;
-
-    await userEvent.click(validationCheckbox);
-    expect(toggleOverlay).toHaveBeenCalledWith('validation');
+    fireEvent.click(screen.getByText('Display options'));
+    const validationItem = screen
+      .getAllByRole('menuitemcheckbox')
+      .find((el) => (el as HTMLElement).dataset.overlayKey === 'validation') as HTMLElement;
+    await userEvent.click(validationItem);
+    // F6：菜单写通道 = setOverlayToggles（全量五键，store 单源；toggleOverlay 单键
+    // 通道随面板内工具栏退役）。
+    expect(setOverlayToggles).toHaveBeenCalledWith({
+      validation: false,
+      displacement: true,
+      visibility: true,
+      emotion: false,
+      pacing: false,
+    });
   });
 });

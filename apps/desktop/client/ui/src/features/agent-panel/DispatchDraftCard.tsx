@@ -4,6 +4,8 @@ import { useI18n } from '../../shared/i18n/useI18n';
 import { Collapsible } from '../../shared/components/Collapsible';
 import { toolPresentation, toolLabel } from './toolMeta';
 import { renderMarkdown } from './markdown';
+// F4（fluent2 §5）：Material 字形 → Fluent SVG 的域内翻译层（图标单源）。
+import { AgentFluentIcon } from './fluentAgentIcons';
 
 type ToolResultLike = { toolId?: string; toolName?: string; output?: string; metadata?: unknown };
 
@@ -37,7 +39,13 @@ export function dispatchDraftBadgeKey(result: ToolResultLike): string | null {
  * （mirror .agent-reasoning::before 的做法，但语义是交付物，取实色 accent 同
  * .agent-batch-group 先例）。
  */
-export function DispatchDraftCard({ result }: { result: ToolResultLike }) {
+export function DispatchDraftCard({
+  result,
+  defaultOpen = true,
+}: {
+  result: ToolResultLike;
+  defaultOpen?: boolean;
+}) {
   const resolvedLocale = useAppStore((s) => s.resolvedLocale);
   const { t } = useI18n(resolvedLocale);
   // dogfood R2 批次 D1：大纲草案卡 footer「到大纲面板查看 →」次级钮（详设第三节断层①）。
@@ -50,8 +58,8 @@ export function DispatchDraftCard({ result }: { result: ToolResultLike }) {
 
   return (
     <Collapsible
-      defaultOpen
-      className="agent-dispatch-draft"
+      defaultOpen={defaultOpen}
+      className="agent-card agent-dispatch-draft"
       headerClassName="agent-dispatch-draft-header"
       bodyClassName="agent-dispatch-draft-body"
       chevron="end"
@@ -59,7 +67,8 @@ export function DispatchDraftCard({ result }: { result: ToolResultLike }) {
       chevronClassName="agent-dispatch-draft-chevron"
       header={
         <>
-          <span className="material-symbols-outlined agent-dispatch-draft-icon" aria-hidden="true">{icon}</span>
+          <span className="agent-trace-dot" aria-hidden="true" />
+          <AgentFluentIcon name={icon} className="agent-dispatch-draft-icon" />
           <span className="agent-dispatch-draft-name">{label}</span>
           <span className="agent-dispatch-draft-badge">{t(badgeKey)}</span>
         </>

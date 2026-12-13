@@ -1,5 +1,5 @@
 {
-  "$schema": "https://unpkg.com/knip@5/schema.json",
+  "$schema": "https://unpkg.com/knip@6/schema.json",
   "workspaces": {
     "apps/desktop/agent": {
       "entry": ["src/index.ts"],
@@ -7,11 +7,7 @@
       "ignore": ["src/**/*.test.ts"]
     },
     "apps/desktop/client/shell": {
-      "entry": [
-        "main/index.ts",
-        "preload/index.ts",
-        "renderer/main.tsx"
-      ],
+      "entry": ["main/index.ts", "preload/index.ts", "renderer/main.tsx"],
       "project": ["main/**/*.ts", "preload/**/*.ts", "renderer/**/*.{ts,tsx}"],
       "ignore": ["**/*.test.ts"]
     },
@@ -20,13 +16,66 @@
       "project": "src/**/*.{ts,tsx}",
       "ignore": ["src/**/*.{test,spec}.{ts,tsx}"]
     },
-    "apps/desktop/local-bff": {
-      "entry": ["index.ts"],
-      "project": "**/*.ts",
-      "ignore": ["**/*.test.ts"]
+    "apps/diagnostics-worker": {
+      "entry": ["src/index.ts"],
+      "project": "src/**/*.ts",
+      "ignore": ["test/**/*.ts", ".wrangler/**"]
     },
     "packages/shared-contracts": {
-      "entry": ["src/index.ts"],
+      "entry": [
+        "src/index.ts",
+        "src/browser-index.ts",
+        "src/server.ts",
+        "src/agent-tools.ts",
+        "src/renderer.ts",
+        "src/story-domain.ts",
+        "src/atlas/index.ts",
+        "src/atlas/genre-presets.ts",
+        "src/contracts/atlas-workspace.ts",
+        "src/contracts/browser-research.ts",
+        "src/contracts/browser-research-ui.ts",
+        "src/contracts/canon-evidence.ts",
+        "src/contracts/channels.ts",
+        "src/contracts/character-graph.ts",
+        "src/contracts/character-graph-bridge.ts",
+        "src/contracts/chatgpt.ts",
+        "src/contracts/decisionRouting.ts",
+        "src/contracts/deepInquiry.ts",
+        "src/contracts/genre-bundles.ts",
+        "src/contracts/image-operation.ts",
+        "src/contracts/image-studio.ts",
+        "src/contracts/local-llama-resources.ts",
+        "src/contracts/media-evidence.ts",
+        "src/contracts/namespace-env.ts",
+        "src/contracts/native-cue-artifact.ts",
+        "src/contracts/openrouter.ts",
+        "src/contracts/preset-hub.ts",
+        "src/contracts/project.ts",
+        "src/contracts/project-meta.ts",
+        "src/contracts/promise-author-workspace.ts",
+        "src/contracts/prompt-codex.ts",
+        "src/contracts/publish.ts",
+        "src/contracts/source-lifecycle.ts",
+        "src/contracts/user-preferences.ts",
+        "src/contracts/visual-asset-policy.ts",
+        "src/contracts/visual-director.ts",
+        "src/contracts/visual-operation.ts",
+        "src/contracts/visual-recipe.ts",
+        "src/contracts/visual-studio-constants.ts",
+        "src/contracts/world-field-evidence.ts",
+        "src/contracts/world-sim-presets.ts",
+        "src/contracts/writing-rules-presets.ts",
+        "src/fs/atomicWrite.ts",
+        "src/fs/decodeText.ts",
+        "src/fs/naming.ts",
+        "src/ipc/channelRegistry.ts",
+        "src/logging/eventNames.ts",
+        "src/logging/recentRecords.ts",
+        "src/logging/sanitize.ts",
+        "src/utils/novelAiStealthPng.ts",
+        "src/utils/pureHelpers.ts",
+        "src/utils/text.ts"
+      ],
       "project": "src/**/*.ts",
       "ignore": ["src/**/*.test.ts"]
     },
@@ -35,12 +84,43 @@
       "project": "src/**/*.ts",
       "ignore": ["src/**/*.test.ts"]
     },
+    "packages/novelai-core": {
+      "entry": [
+        "src/index.ts",
+        "src/shared/params.ts",
+        "src/shared/inpaint.ts",
+        "src/shared/outpaint.ts",
+        "src/shared/types.ts",
+        "src/shared/commands.ts",
+        "src/shared/generation.ts",
+        "src/shared/generationSize.ts",
+        "src/shared/ipc.ts",
+        "src/shared/materials.ts",
+        "src/shared/nsfw.ts",
+        "src/shared/usage.ts",
+        "src/lib/prompt.js",
+        "src/lib/promptStructure.js",
+        "src/lib/promptDocument.ts",
+        "src/lib/promptOverview.js",
+        "src/lib/novelaiAutoPrompt.js",
+        "src/lib/randomPrompt.ts",
+        "src/lib/workbenchSession.js",
+        "src/lib/workbenchConnection.ts",
+        "src/lib/versionTree.ts",
+        "src/lib/versionDiff.ts",
+        "src/lib/duplicateTags.ts",
+        "src/lib/preciseReference.ts",
+        "src/lib/v5Controls.ts"
+      ],
+      "project": "src/**/*.{ts,js}",
+      "ignore": ["src/**/*.test.{ts,js}"]
+    },
     "packages/story-sync": {
       "entry": ["src/index.ts"],
       "project": "src/**/*.ts",
       "ignore": ["src/**/*.test.ts"]
     }
   },
-  "ignore": ["**/dist/**"],
+  "ignore": ["**/dist/**", "**/.wrangler/**"],
   "ignoreDependencies": ["@swc/core", "bcrypt"]
 }

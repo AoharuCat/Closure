@@ -1,4 +1,5 @@
 import path from 'node:path';
+import type { SessionPermissionMode } from '../../runtime/toolPolicy';
 import type { NormalizedSkill, SkillFormat, SkillWorkflowMode } from '../types';
 
 export interface NormalizeSkillInput {
@@ -15,7 +16,10 @@ export interface NormalizeSkillInput {
   priority?: 'required' | 'optional';
   allowedTools?: string[];
   visibility?: 'visible' | 'hidden';
-  permission?: 'readonly' | 'suggest' | 'auto';
+  permission?: SessionPermissionMode;
+  kind?: 'methodology';
+  appliesTo?: string;
+  produces?: string;
 }
 
 export function normalizeSkill(input: NormalizeSkillInput): NormalizedSkill {
@@ -36,9 +40,12 @@ export function normalizeSkill(input: NormalizeSkillInput): NormalizedSkill {
     allowedTools: input.allowedTools,
     visibility: input.visibility,
     permission: input.permission,
+    kind: input.kind,
+    appliesTo: input.appliesTo,
+    produces: input.produces,
   };
 }
 
 function normalizePaths(basePath: string, values: string[]): string[] {
-  return values.map((value) => path.isAbsolute(value) ? value : path.join(basePath, value));
+  return values.map((value) => (path.isAbsolute(value) ? value : path.join(basePath, value)));
 }

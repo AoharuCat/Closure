@@ -1,14 +1,12 @@
 import { describe, expect, it } from 'vitest';
+import { CRAFT_TYPE_VOCAB, formatCraftTypeVocab, modelRefSchema } from '../src';
 import {
   craftHitSchema,
   closureCraftQuerySchema,
   rerankRequestSchema,
   rerankResponseSchema,
   rerankPayloadSchema,
-  CRAFT_TYPE_VOCAB,
-  formatCraftTypeVocab,
-  modelRefSchema,
-} from '../src';
+} from '../src/server';
 
 describe('closureCraftQuerySchema (Story 2.1)', () => {
   it('clamps k to [1, 50] (mirror closureStoryQuerySchema)', () => {
@@ -29,10 +27,12 @@ describe('closureCraftQuerySchema (Story 2.1)', () => {
   });
 
   it('accepts any craft_type string (non-closed enum - users self-register new classes)', () => {
-    expect(closureCraftQuerySchema.parse({ query: 'x', craft_type: 'shuangdian' }).craft_type).toBe('shuangdian');
-    expect(closureCraftQuerySchema.parse({ query: 'x', craft_type: 'custom-new-class' }).craft_type).toBe(
-      'custom-new-class',
+    expect(closureCraftQuerySchema.parse({ query: 'x', craft_type: 'shuangdian' }).craft_type).toBe(
+      'shuangdian',
     );
+    expect(
+      closureCraftQuerySchema.parse({ query: 'x', craft_type: 'custom-new-class' }).craft_type,
+    ).toBe('custom-new-class');
   });
 
   it('has NO projectId field (global scope, unlike closureStoryQuerySchema)', () => {
@@ -108,22 +108,23 @@ describe('rerank schemas (Story 2.1)', () => {
 });
 
 describe('CRAFT_TYPE_VOCAB (Story 2.1)', () => {
-  it('has 8 classes + uncategorized catch-all = 9 entries', () => {
-    expect(CRAFT_TYPE_VOCAB).toHaveLength(9);
+  it('has 9 classes + uncategorized catch-all = 10 entries', () => {
+    expect(CRAFT_TYPE_VOCAB).toHaveLength(10);
   });
 
-  it('covers the 8 curated classes (incl. character/OC added in 2.1)', () => {
+  it('covers the 9 curated classes (incl. character/OC 2.1, kaogu 考据 9.6)', () => {
     const values = CRAFT_TYPE_VOCAB.map((e) => e.value);
     expect(values).toEqual(
       expect.arrayContaining([
         'shuangdian',
-        'jinzhishao',
+        'jinshouzhi',
         'playbook',
         'qiaoduan',
         'jiezou',
         'liliang',
         'pattern',
         'character',
+        'kaogu',
         'uncategorized',
       ]),
     );
@@ -142,5 +143,9 @@ describe('CRAFT_TYPE_VOCAB (Story 2.1)', () => {
     expect(text).toContain('可超出');
     expect(text).toContain('shuangdian');
     expect(text).toContain('character');
+    // Story 9.6：考据类进词表（叫法统一防检索面散掉），sourceUrl 纪律随 gloss 注入。
+    expect(text).toContain('kaogu');
+    expect(text).toContain('考据');
+    expect(text).toContain('sourceUrl');
   });
 });

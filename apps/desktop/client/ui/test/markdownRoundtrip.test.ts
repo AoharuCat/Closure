@@ -1,5 +1,9 @@
 import { describe, it, expect } from 'vitest';
-import { htmlToMarkdown, markdownToHtml, isMarkdownRoundTripLossy } from '../src/shared/utils/markdown';
+import {
+  htmlToMarkdown,
+  markdownToHtml,
+  isMarkdownRoundTripLossy,
+} from '../src/shared/utils/markdown';
 
 function roundtrip(md: string): string {
   return htmlToMarkdown(markdownToHtml(md)).trim();
@@ -131,23 +135,33 @@ describe('isMarkdownRoundTripLossy', () => {
   });
 
   it('accepts CRLF front-matter', () => {
-    expect(isMarkdownRoundTripLossy('---\r\norder: 0\r\n---\r\n\r\n# 第一章\r\n\r\n正文。\r\n')).toBe(false);
+    expect(
+      isMarkdownRoundTripLossy('---\r\norder: 0\r\n---\r\n\r\n# 第一章\r\n\r\n正文。\r\n'),
+    ).toBe(false);
   });
 
   it('still flags lossy constructs behind front-matter', () => {
-    expect(isMarkdownRoundTripLossy('---\norder: 0\n---\n\n| a | b |\n| --- | --- |\n| 1 | 2 |\n')).toBe(true);
+    expect(
+      isMarkdownRoundTripLossy('---\norder: 0\n---\n\n| a | b |\n| --- | --- |\n| 1 | 2 |\n'),
+    ).toBe(true);
     expect(isMarkdownRoundTripLossy('---\norder: 0\n---\n\n![alt](pic.png)')).toBe(true);
-    expect(isMarkdownRoundTripLossy('---\norder: 0\n---\n\n<div class="note">html</div>')).toBe(true);
+    expect(isMarkdownRoundTripLossy('---\norder: 0\n---\n\n<div class="note">html</div>')).toBe(
+      true,
+    );
   });
 
   it('does not flag image/table-like syntax inside the front-matter block', () => {
     // The strip happens before judging, so metadata values that merely look
     // like markdown syntax never reach the lossy construct checks.
-    expect(isMarkdownRoundTripLossy('---\ncover: "![alt](pic.png)"\n---\n\nBody text.')).toBe(false);
+    expect(isMarkdownRoundTripLossy('---\ncover: "![alt](pic.png)"\n---\n\nBody text.')).toBe(
+      false,
+    );
   });
 
   it('flags structural raw HTML', () => {
-    expect(isMarkdownRoundTripLossy('Before\n\n<div class="note">html block</div>\n\nAfter')).toBe(true);
+    expect(isMarkdownRoundTripLossy('Before\n\n<div class="note">html block</div>\n\nAfter')).toBe(
+      true,
+    );
     expect(isMarkdownRoundTripLossy('<table><tr><td>x</td></tr></table>')).toBe(true);
   });
 

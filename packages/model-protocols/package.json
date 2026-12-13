@@ -1,11 +1,21 @@
 {
-  "name": "@orison/model-protocols",
+  "name": "@closure/model-protocols",
   "version": "0.0.0",
   "private": true,
   "type": "module",
   "main": "./src/index.ts",
   "types": "./src/index.ts",
   "exports": {
+    "./codex-cli/image-operation": {
+      "types": "./src/codexCli/imageOperation.ts",
+      "import": "./src/codexCli/imageOperation.ts"
+    },
+    "./codex-cli": {
+      "types": "./src/codexCli/index.ts",
+      "import": "./src/codexCli/index.ts"
+    },
+    "./claudeCodeCli/*": "./src/claudeCodeCli/*.ts",
+    "./antigravityCli/*": "./src/antigravityCli/*.ts",
     ".": {
       "types": "./src/index.ts",
       "import": "./src/index.ts",
@@ -19,15 +29,11 @@
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },
   "dependencies": {
-    "@ai-sdk/anthropic": "^1.2.12",
-    "@ai-sdk/openai": "^3.0.63",
-    "@ai-sdk/provider": "^3.0.10",
-    "@orison/shared-contracts": "workspace:*",
-    "ai": "^6.0.180",
-    "undici": "^8.10.2",
-    "zod": "^3.24.3"
+    "@closure/shared-contracts": "workspace:*",
+    "undici": "^8.14.1",
+    "zod": "4.6.7"
   },
   "devDependencies": {
-    "vitest": "^4.1.11"
+    "vitest": "^5.1.2"
   }
 }

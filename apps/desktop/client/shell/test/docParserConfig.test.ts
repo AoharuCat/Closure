@@ -14,9 +14,22 @@ import { existsSync, writeFileSync } from 'node:fs';
 import { rmBestEffort } from './rmBestEffort';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { docParserConfigSchema } from '@orison/shared-contracts';
+import { docParserConfigSchema } from '@closure/shared-contracts';
 
-const { handle, safeStorage, setProxy, reindexAll, reindexAllCraft, reindexAllAssetCards, reindexAllSettingMd, getProjectById, getProject, getDb, warn, info } = vi.hoisted(() => ({
+const {
+  handle,
+  safeStorage,
+  setProxy,
+  reindexAll,
+  reindexAllCraft,
+  reindexAllAssetCards,
+  reindexAllSettingMd,
+  getProjectById,
+  getProject,
+  getDb,
+  warn,
+  info,
+} = vi.hoisted(() => ({
   handle: vi.fn(),
   safeStorage: {
     isEncryptionAvailable: vi.fn(() => false),
@@ -57,8 +70,8 @@ import {
   resetDocParserProbe,
   writeDocParserConfig,
   type DocParserProbeFetcher,
-} from '../main/research/docParserConfig';
-import type { DocParserConfig } from '@orison/shared-contracts';
+} from '../main/research/docParserConfigV2';
+import type { DocParserConfig } from '@closure/shared-contracts';
 
 const TEST_MODEL_DIR = path.join(process.cwd(), 'test-tmp-doc-parser-config');
 
@@ -89,7 +102,9 @@ describe('docParserConfigSchema', () => {
   });
 
   it('baseUrl without type is rejected too (no adapter to dispatch on)', () => {
-    expect(docParserConfigSchema.safeParse({ baseUrl: 'http://127.0.0.1:8000' }).success).toBe(false);
+    expect(docParserConfigSchema.safeParse({ baseUrl: 'http://127.0.0.1:8000' }).success).toBe(
+      false,
+    );
   });
 
   it('valid pairs parse for all three kinds; non-URL baseUrl rejected', () => {
@@ -99,7 +114,9 @@ describe('docParserConfigSchema', () => {
         baseUrl: 'http://127.0.0.1:8000',
       });
     }
-    expect(docParserConfigSchema.safeParse({ type: 'custom', baseUrl: 'not a url' }).success).toBe(false);
+    expect(docParserConfigSchema.safeParse({ type: 'custom', baseUrl: 'not a url' }).success).toBe(
+      false,
+    );
   });
 });
 
@@ -139,7 +156,9 @@ describe('doc-parser.yaml sidecar', () => {
 type ProbeCall = { url: string; opts: { timeoutMs?: number } };
 
 function probeFetcher(
-  respond: (call: ProbeCall) => { ok: boolean; status: number } | Promise<{ ok: boolean; status: number }>,
+  respond: (
+    call: ProbeCall,
+  ) => { ok: boolean; status: number } | Promise<{ ok: boolean; status: number }>,
 ): { fetcher: DocParserProbeFetcher; calls: ProbeCall[] } {
   const calls: ProbeCall[] = [];
   const fetcher: DocParserProbeFetcher = async (url, _init, opts) => {
@@ -204,7 +223,10 @@ describe('probeDocParser', () => {
   it('a CONFIG CHANGE re-probes (cache keyed by type|baseUrl)', async () => {
     const { fetcher, calls } = probeFetcher(() => ({ ok: true, status: 200 }));
     await probeDocParser({ config: CONFIGURED, fetcher });
-    await probeDocParser({ config: { type: 'docling', baseUrl: 'http://127.0.0.1:5001' }, fetcher });
+    await probeDocParser({
+      config: { type: 'docling', baseUrl: 'http://127.0.0.1:5001' },
+      fetcher,
+    });
     expect(calls).toHaveLength(2);
     expect(calls[1].url).toBe('http://127.0.0.1:5001/health');
   });

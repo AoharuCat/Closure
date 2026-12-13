@@ -1,7 +1,8 @@
-import { useState, type ReactNode } from 'react';
+import { useId, useState, type ReactNode } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { useAppStore } from '../../shared/store/appStore';
 import { useI18n } from '../../shared/i18n/useI18n';
+import { CollapseMotion } from '../../shared/components/motion';
 
 /**
  * Story 3.7：InsightCard 统一洞察卡（design D2）。
@@ -109,6 +110,7 @@ export function InsightCard({
   const { resolvedLocale } = useAppStore(useShallow((s) => ({ resolvedLocale: s.resolvedLocale })));
   const { t } = useI18n(resolvedLocale);
   const [expanded, setExpanded] = useState(defaultExpanded);
+  const bodyId = useId();
 
   const hasQuote = Boolean(grounding?.quote);
   const hasBeforeAfter = Boolean(grounding?.before || grounding?.after);
@@ -120,7 +122,9 @@ export function InsightCard({
     >
       <div className="insight-card-main">
         {/* 折叠态 line-clamp:2（CSS）；展开态全文（clamp class 移除）。 */}
-        <div className={`insight-card-title${expanded ? '' : ' insight-card-title--clamped'}`}>{title}</div>
+        <div className={`insight-card-title${expanded ? '' : ' insight-card-title--clamped'}`}>
+          {title}
+        </div>
         {/* 折叠态紧凑 grounding 行（WP0 controller 修正）：quote+location 单行 line-clamp:1——
             证据就在卡上（prd R1/epics 组件规格）；仅 quote 存在时显示（无 quote 隐藏——结构 issue
             无引用不造数据）；before/after 体积大仍仅展开态。title 属性带全文供 hover。 */}
@@ -168,39 +172,42 @@ export function InsightCard({
               className="insight-card-btn insight-card-btn--expand"
               onClick={() => setExpanded(!expanded)}
               aria-expanded={expanded}
+              aria-controls={expanded ? bodyId : undefined}
             >
               {expanded ? t('agent.insight.collapse') : t('agent.insight.expand')}
             </button>
           </span>
         </div>
       </div>
-      {expanded ? (
-        <div className="insight-card-body">
-          {hasQuote ? (
-            <div className="insight-card-grounding insight-card-grounding--quote">
-              <span className="insight-card-grounding-quote">“{grounding!.quote}”</span>
-              {grounding!.location ? (
-                <span className="insight-card-grounding-location">（{grounding!.location}）</span>
-              ) : null}
-            </div>
-          ) : null}
-          {hasBeforeAfter ? (
-            /* before→after 箭头（mirror ChapterReviewPanel guard evidence 渲染语言）。 */
-            <div className="insight-card-grounding insight-card-grounding--beforeafter">
-              {grounding!.before ? (
-                <span className="insight-card-grounding-before">{grounding!.before}</span>
-              ) : null}
-              {grounding!.before && grounding!.after ? (
-                <span className="insight-card-grounding-arrow"> → </span>
-              ) : null}
-              {grounding!.after ? (
-                <span className="insight-card-grounding-after">{grounding!.after}</span>
-              ) : null}
-            </div>
-          ) : null}
-          {children}
+      <CollapseMotion visible={expanded}>
+        <div id={bodyId} className="agent-collapse-host">
+          <div className="insight-card-body">
+            {hasQuote ? (
+              <div className="insight-card-grounding insight-card-grounding--quote">
+                <span className="insight-card-grounding-quote">“{grounding!.quote}”</span>
+                {grounding!.location ? (
+                  <span className="insight-card-grounding-location">（{grounding!.location}）</span>
+                ) : null}
+              </div>
+            ) : null}
+            {hasBeforeAfter ? (
+              /* before→after 箭头（mirror ChapterReviewPanel guard evidence 渲染语言）。 */
+              <div className="insight-card-grounding insight-card-grounding--beforeafter">
+                {grounding!.before ? (
+                  <span className="insight-card-grounding-before">{grounding!.before}</span>
+                ) : null}
+                {grounding!.before && grounding!.after ? (
+                  <span className="insight-card-grounding-arrow"> → </span>
+                ) : null}
+                {grounding!.after ? (
+                  <span className="insight-card-grounding-after">{grounding!.after}</span>
+                ) : null}
+              </div>
+            ) : null}
+            {children}
+          </div>
         </div>
-      ) : null}
+      </CollapseMotion>
     </div>
   );
 }

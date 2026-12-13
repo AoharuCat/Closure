@@ -49,7 +49,11 @@ describe('extractJson — DashScope 双对象前缀（runLoop lastIndexOf 思路
     // DashScope 偶返 "{}{real object}" —— first-{ to last-} 得 "{}{...}" invalid，
     // fallback 用 last-{ to last-} 得 "{...}" valid。
     const content = '{}{"title":"第二章","text":"正文","wordCount":2800}';
-    expect(JSON.parse(extractJson(content))).toEqual({ title: '第二章', text: '正文', wordCount: 2800 });
+    expect(JSON.parse(extractJson(content))).toEqual({
+      title: '第二章',
+      text: '正文',
+      wordCount: 2800,
+    });
   });
 });
 

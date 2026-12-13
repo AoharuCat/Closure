@@ -32,7 +32,7 @@
 // — losing POS signals costs detection quality but never crashes the chain.
 
 import { createRequire } from 'node:module';
-import type { PosTag, TagChineseFn } from '@orison/shared-contracts';
+import type { PosTag, TagChineseFn } from '@closure/shared-contracts';
 
 // Minimal structural types for the @node-rs/jieba API surface we consume.
 // (Avoids importing the generated .d.ts which pulls @ts-nocheck auto-gen noise.)

@@ -80,7 +80,11 @@ function RewriteTag({ kind, t }: { kind: 'added' | 'removed' | 'changed'; t: TFu
     return <span className="outline-diff-tag">{t('creative.patch.outlineDiff.addedTag')}</span>;
   }
   if (kind === 'removed') {
-    return <span className="outline-diff-tag outline-diff-tag--removed">{t('creative.patch.outlineDiff.removedTag')}</span>;
+    return (
+      <span className="outline-diff-tag outline-diff-tag--removed">
+        {t('creative.patch.outlineDiff.removedTag')}
+      </span>
+    );
   }
   return <span className="outline-diff-tag">{t('creative.patch.outlineDiff.rewriteTag')}</span>;
 }
@@ -105,7 +109,7 @@ function PhaseDiffCard({ diff, t }: { diff: PhaseDiff; t: TFunction }) {
       ['hook', diff.phase.hook ?? ''],
     ];
     return (
-      <div className="outline-diff-phase outline-diff-phase--new">
+      <div className="outline-diff-phase outline-diff-phase--new closure-outline-diff-new">
         <div className="outline-diff-phase-title">
           <span className="outline-diff-phase-title-text">{diff.phase.title}</span>
           <RewriteTag kind="added" t={t} />
@@ -150,10 +154,10 @@ function PhaseDiffCard({ diff, t }: { diff: PhaseDiff; t: TFunction }) {
 function OutlineDiffView({ before, after, t }: { before: unknown; after: unknown; t: TFunction }) {
   const diff = useMemo(() => diffOutline(before, after), [before, after]);
   const empty =
-    diff.core.length === 0
-    && diff.phases.length === 0
-    && diff.turningPoints.length === 0
-    && diff.constraints.length === 0;
+    diff.core.length === 0 &&
+    diff.phases.length === 0 &&
+    diff.turningPoints.length === 0 &&
+    diff.constraints.length === 0;
   if (empty) {
     // 全量 diff 无可见变化（如仅未覆盖字段微调）→ 裸 JSON 回退保信息完整。
     return <RawJsonFallback after={after} t={t} />;
@@ -161,16 +165,26 @@ function OutlineDiffView({ before, after, t }: { before: unknown; after: unknown
   return (
     <div className="outline-diff">
       {/* 顶部统计 chips（mockup Ⓐ卡 review-stats）：+N 卷 · +N 转折点 · N 字段改写。 */}
-      {(diff.stats.addedPhases > 0 || diff.stats.addedTurningPoints > 0 || diff.stats.coreRewrites > 0) && (
+      {(diff.stats.addedPhases > 0 ||
+        diff.stats.addedTurningPoints > 0 ||
+        diff.stats.coreRewrites > 0) && (
         <div className="outline-diff-stats">
           {diff.stats.addedPhases > 0 && (
-            <span className="outline-diff-chip">{t('creative.patch.outlineDiff.statsPhases', { count: diff.stats.addedPhases })}</span>
+            <span className="outline-diff-chip">
+              {t('creative.patch.outlineDiff.statsPhases', { count: diff.stats.addedPhases })}
+            </span>
           )}
           {diff.stats.addedTurningPoints > 0 && (
-            <span className="outline-diff-chip">{t('creative.patch.outlineDiff.statsTurningPoints', { count: diff.stats.addedTurningPoints })}</span>
+            <span className="outline-diff-chip">
+              {t('creative.patch.outlineDiff.statsTurningPoints', {
+                count: diff.stats.addedTurningPoints,
+              })}
+            </span>
           )}
           {diff.stats.coreRewrites > 0 && (
-            <span className="outline-diff-chip outline-diff-chip--muted">{t('creative.patch.outlineDiff.statsRewrites', { count: diff.stats.coreRewrites })}</span>
+            <span className="outline-diff-chip outline-diff-chip--muted">
+              {t('creative.patch.outlineDiff.statsRewrites', { count: diff.stats.coreRewrites })}
+            </span>
           )}
         </div>
       )}
@@ -182,7 +196,9 @@ function OutlineDiffView({ before, after, t }: { before: unknown; after: unknown
             <div key={c.key} className="outline-diff-row">
               <span className="outline-diff-row-label">{t(CORE_LABEL_KEYS[c.key])}</span>
               <div className="outline-diff-value">
-                {c.kind !== 'added' && c.before !== undefined && <span className="outline-diff-old">{c.before}</span>}
+                {c.kind !== 'added' && c.before !== undefined && (
+                  <span className="outline-diff-old">{c.before}</span>
+                )}
                 <span className="outline-diff-new">
                   <RewriteTag kind={c.kind} t={t} />
                   {c.after ?? '—'}
@@ -208,13 +224,18 @@ function OutlineDiffView({ before, after, t }: { before: unknown; after: unknown
         <div className="outline-diff-section">
           <span className="outline-diff-section-label">{t('outline.turningPoints')}</span>
           {diff.turningPoints.map((tp, i) => {
-            const type = tp.kind === 'removed' ? tp.tp.type : tp.kind === 'added' ? tp.tp.type : tp.after.type;
+            const type =
+              tp.kind === 'removed' ? tp.tp.type : tp.kind === 'added' ? tp.tp.type : tp.after.type;
             return (
               <div key={`${type}-${i}`} className="outline-diff-tp">
-                <span className={`outline-diff-tp-type ${TP_TYPE_CLASS[type]}`}>{t(TP_TYPE_LABEL_KEYS[type])}</span>
+                <span className={`outline-diff-tp-type ${TP_TYPE_CLASS[type]}`}>
+                  {t(TP_TYPE_LABEL_KEYS[type])}
+                </span>
                 {tp.kind === 'changed' ? (
                   <span className="outline-diff-value">
-                    {tp.before.label !== tp.after.label && <span className="outline-diff-old">{tp.before.label}</span>}
+                    {tp.before.label !== tp.after.label && (
+                      <span className="outline-diff-old">{tp.before.label}</span>
+                    )}
                     <span className="outline-diff-new">
                       <RewriteTag kind="changed" t={t} />
                       {tp.after.label}
@@ -239,7 +260,10 @@ function OutlineDiffView({ before, after, t }: { before: unknown; after: unknown
         <div className="outline-diff-section">
           <span className="outline-diff-section-label">{t('outline.constraints')}</span>
           {diff.constraints.map((c, i) => (
-            <div key={`${c.kind}-${i}`} className={`outline-diff-constraint outline-diff-constraint--${c.kind}`}>
+            <div
+              key={`${c.kind}-${i}`}
+              className={`outline-diff-constraint outline-diff-constraint--${c.kind}`}
+            >
               {c.kind === 'changed' && <span className="outline-diff-old">{c.before}</span>}
               {c.kind !== 'removed' ? (
                 <span>{c.after}</span>
@@ -255,20 +279,34 @@ function OutlineDiffView({ before, after, t }: { before: unknown; after: unknown
 }
 
 /** episode_outlines patch（R1 简版）：计数 chips + 每集一行式（id + purpose，changed 标黄）。 */
-function EpisodeOutlineDiffView({ before, after, t }: { before: unknown; after: unknown; t: TFunction }) {
+function EpisodeOutlineDiffView({
+  before,
+  after,
+  t,
+}: {
+  before: unknown;
+  after: unknown;
+  t: TFunction;
+}) {
   const { entries, stats } = useMemo(() => diffEpisodes(before, after), [before, after]);
   if (entries.length === 0) return <RawJsonFallback after={after} t={t} />;
   return (
     <div className="outline-diff">
       <div className="outline-diff-stats">
         {stats.added > 0 && (
-          <span className="outline-diff-chip">{t('creative.patch.outlineDiff.statsEpisodesAdded', { count: stats.added })}</span>
+          <span className="outline-diff-chip">
+            {t('creative.patch.outlineDiff.statsEpisodesAdded', { count: stats.added })}
+          </span>
         )}
         {stats.changed > 0 && (
-          <span className="outline-diff-chip outline-diff-chip--changed">{t('creative.patch.outlineDiff.statsEpisodesChanged', { count: stats.changed })}</span>
+          <span className="outline-diff-chip outline-diff-chip--changed">
+            {t('creative.patch.outlineDiff.statsEpisodesChanged', { count: stats.changed })}
+          </span>
         )}
         {stats.removed > 0 && (
-          <span className="outline-diff-chip outline-diff-chip--removed">{t('creative.patch.outlineDiff.statsEpisodesRemoved', { count: stats.removed })}</span>
+          <span className="outline-diff-chip outline-diff-chip--removed">
+            {t('creative.patch.outlineDiff.statsEpisodesRemoved', { count: stats.removed })}
+          </span>
         )}
       </div>
       <div className="outline-diff-ep-list">

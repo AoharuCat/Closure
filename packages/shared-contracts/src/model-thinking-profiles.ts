@@ -16,20 +16,20 @@ import type { ModelLimits, ThinkingKind } from './contracts/model';
 export type ThinkingExternalForm =
   | 'reasoning-field' // OpenAI-compat `reasoning_content` (GLM / Kimi / DeepSeek ecosystem)
   | 'thinking-blocks' // Anthropic thinking content blocks (+ thinking_delta when streaming)
-  | 'none'            // Chat Completions of the OpenAI first-party endpoints (usage counter only)
-  | 'unknown';        // unverified (e.g. Gemini compat endpoint)
+  | 'none' // Chat Completions of the OpenAI first-party endpoints (usage counter only)
+  | 'unknown'; // unverified (e.g. Gemini compat endpoint)
 
 /** What a `custom` thinking value looks like for a model. */
 export type ThinkingCustomHint =
-  | 'enum'    // vendor-native tier name (validated against customEnumValues)
+  | 'enum' // vendor-native tier name (validated against customEnumValues)
   | 'numeric' // token budget number (validated against numericRange)
-  | 'none';   // not customizable (on/off or non-injectable)
+  | 'none'; // not customizable (on/off or non-injectable)
 
 /** Round-trip obligation for reasoning content in tool loops / multi-turn. */
 export type ThinkingRoundTrip =
   | 'required' // omitting it is a hard error (DeepSeek+tools, Kimi K3, Claude thinking blocks)
   | 'optional' // sending it back is accepted but ignored (GLM standard API, Kimi k2.6 keep=null)
-  | 'none';    // nothing to send back (no reasoning surfaced on this path)
+  | 'none'; // nothing to send back (no reasoning surfaced on this path)
 
 export type ThinkingProfile = {
   /** Selectable unified levels (excludes `auto`; empty = not injectable in v1). */
@@ -217,13 +217,14 @@ export const THINKING_PROFILES: Record<ThinkingKind, ThinkingProfile> = {
     reasoningRoundTrip: 'required',
   },
   gemini: {
-    // Compat-endpoint thinking passthrough is UNVERIFIED (research A §3) — v1
-    // injects nothing (empty levels); expectation management only. Revisit
-    // after the dogfood probe.
-    levels: [],
+    // Native Google/Vertex carrier (`piTextCarrier.ts:googleThinking`) supports
+    // off/low/medium/high/max plus positive integer budget (`custom`); compat
+    // OpenAI/Anthropic relays still skip injection via `mapLevel` returning `{}`.
+    levels: ON,
     offLegal: true,
-    externalForm: 'unknown',
-    customHint: 'none',
+    externalForm: 'thinking-blocks',
+    customHint: 'numeric',
+    numericRange: [1, 32768],
     dropTemperature: false,
     reasoningRoundTrip: 'none',
   },
@@ -370,4 +371,140 @@ export function validateCustom(
     };
   }
   return { ok: false, reason: `${kind} does not support custom thinking values` };
+}
+
+export type GeminiThinkingFamily =
+  | 'legacy-no-thinking'
+  | 'budget-25-pro'
+  | 'budget-25-flash'
+  | 'level-3plus'
+  | 'unknown-future';
+
+export type GoogleThinkingLevel = 'MINIMAL' | 'LOW' | 'MEDIUM' | 'HIGH';
+
+export interface GoogleWireThinkingConfig {
+  includeThoughts: boolean;
+  thinkingBudget?: number;
+  thinkingLevel?: GoogleThinkingLevel;
+}
+
+/**
+ * Classify a Gemini / Google model ID into its native thinking parameter family:
+ * - `legacy-no-thinking`: confirmed non-thinking Gemini 1.x / 2.0 generations (omit thinkingConfig)
+ * - `budget-25-pro`: Gemini 2.5 Pro (requires thinkingBudget >= 128; `off` clamps to 128 instead of illegal 0)
+ * - `budget-25-flash`: Gemini 2.5 Flash / Flash-Lite (supports thinkingBudget 0 for `off`)
+ * - `level-3plus`: Gemini 3.x / 4.x / 5.x+ and known `*-latest` / Gemma 4 families (uses `thinkingLevel`)
+ * - `unknown-future`: any unregistered future Gemini ID (forward-compatible, never throws unverified errors)
+ */
+export function classifyGeminiThinkingFamily(modelId: string): GeminiThinkingFamily {
+  const normalized = modelId
+    .trim()
+    .replace(/^models\//i, '')
+    .toLowerCase();
+  if (/^gemini-(?:1(?:\.|[-_]|$)|2\.0(?:\b|[-_]|$))/.test(normalized)) {
+    return 'legacy-no-thinking';
+  }
+  if (/^gemini-2\.5(?:\b|[-_.])/.test(normalized)) {
+    return /pro/.test(normalized) ? 'budget-25-pro' : 'budget-25-flash';
+  }
+  const majorMatch = normalized.match(/^gemini(?:-live)?-(\d+)(?:\.\d+)?(?:\b|[-_.]|$)/);
+  if (majorMatch && Number(majorMatch[1]) >= 3) {
+    return 'level-3plus';
+  }
+  if (
+    normalized === 'gemini-pro-latest' ||
+    normalized === 'gemini-flash-latest' ||
+    normalized === 'gemini-flash-lite-latest' ||
+    /^gemma-?4(?:\b|[-_.])/.test(normalized)
+  ) {
+    return 'level-3plus';
+  }
+  return 'unknown-future';
+}
+
+/**
+ * Single-source Google/Gemini wire `thinkingConfig` resolver shared by `unifiedSseDriver`,
+ * `textControls`, and `piTextCarrier`. Guarantees:
+ * - `gemini-2.5-pro` + `off` clamps to `{ includeThoughts: false, thinkingBudget: 128 }` (avoids HTTP 400).
+ * - `gemini-2.5-flash` / `lite` + `off` emits `{ includeThoughts: false, thinkingBudget: 0 }`.
+ * - `gemini-1.x` / `gemini-2.0` always omit `thinkingConfig`.
+ * - `gemini-3*`, `gemini-4*`, `gemini-5*`, `gemini-pro-latest`, etc. use `thinkingLevel`.
+ * - Completely unknown future Gemini IDs (e.g. `gemini-exp-*`) never throw; uncertain proprietary fields are omitted safely.
+ */
+export function resolveGoogleThinkingConfig(
+  control: { level: UnifiedLevel | 'auto' | 'custom'; custom?: string } | undefined,
+  modelId: string,
+  options?: { thinkingKind?: ThinkingKind; maxTokens?: number },
+): GoogleWireThinkingConfig | undefined {
+  if (!control || control.level === 'auto') return undefined;
+  const family = classifyGeminiThinkingFamily(modelId);
+  if (family === 'legacy-no-thinking') return undefined;
+
+  const isPro = /pro/i.test(modelId);
+  const cap =
+    options?.maxTokens !== undefined && Number.isFinite(options.maxTokens) && options.maxTokens >= 1
+      ? Math.floor(options.maxTokens)
+      : undefined;
+
+  if (control.level === 'off') {
+    if (family === 'budget-25-pro') {
+      const budget = cap !== undefined ? Math.min(128, cap) : 128;
+      return { includeThoughts: false, thinkingBudget: Math.max(1, budget) };
+    }
+    if (family === 'budget-25-flash') {
+      return { includeThoughts: false, thinkingBudget: 0 };
+    }
+    if (family === 'level-3plus') {
+      return { includeThoughts: false, thinkingLevel: isPro ? 'LOW' : 'MINIMAL' };
+    }
+    return undefined;
+  }
+
+  if (control.level === 'custom') {
+    const raw = (control.custom ?? '').trim();
+    if (!raw) return undefined;
+    const upper = raw.toUpperCase();
+    if (family === 'level-3plus') {
+      const allowed: readonly GoogleThinkingLevel[] = isPro
+        ? ['LOW', 'MEDIUM', 'HIGH']
+        : ['MINIMAL', 'LOW', 'MEDIUM', 'HIGH'];
+      if (!allowed.includes(upper as GoogleThinkingLevel)) return undefined;
+      return { includeThoughts: true, thinkingLevel: upper as GoogleThinkingLevel };
+    }
+    if (family === 'budget-25-pro' || family === 'budget-25-flash') {
+      if (!/^\d+$/.test(raw)) return undefined;
+      const budget = Number(raw);
+      if (!Number.isSafeInteger(budget) || budget < 1 || (cap !== undefined && budget > cap))
+        return undefined;
+      return { includeThoughts: true, thinkingBudget: budget };
+    }
+    if (
+      options?.thinkingKind === 'gemini' &&
+      /^gemini-/i.test(modelId.trim().replace(/^models\//i, '')) &&
+      (upper === 'MINIMAL' || upper === 'LOW' || upper === 'MEDIUM' || upper === 'HIGH')
+    ) {
+      return { includeThoughts: true, thinkingLevel: upper as GoogleThinkingLevel };
+    }
+    return undefined;
+  }
+
+  if (family === 'level-3plus') {
+    const thinkingLevel: GoogleThinkingLevel =
+      control.level === 'low' ? 'LOW' : control.level === 'medium' ? 'MEDIUM' : 'HIGH';
+    return { includeThoughts: true, thinkingLevel };
+  }
+  if (family === 'budget-25-pro' || family === 'budget-25-flash') {
+    const budget =
+      control.level === 'low'
+        ? 2048
+        : control.level === 'medium'
+          ? 8192
+          : family === 'budget-25-pro'
+            ? 32768
+            : 24576;
+    const effectiveBudget = cap !== undefined ? Math.min(budget, cap) : budget;
+    return { includeThoughts: true, thinkingBudget: effectiveBudget };
+  }
+
+  return undefined;
 }

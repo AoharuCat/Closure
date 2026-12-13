@@ -1,9 +1,50 @@
-import type { SessionImagePointer, SessionMessage, ToolCall, ToolDefinition } from '../types';
+import type {
+  SessionImagePointer,
+  SessionInlineImage,
+  SessionMessage,
+  ToolCall,
+  ToolDefinition,
+} from '../types';
 import type { CacheConfig } from '../context/contextManager';
-import type { GenerateFallbackEntry, GenerationLane, ModelFallbackSwitchEvent, ThinkingControl } from '@orison/shared-contracts';
-import { zodToJsonSchema } from 'zod-to-json-schema';
+import {
+  ANTHROPIC_MAX_CACHE_BREAKPOINTS,
+  DEFAULT_STABLE_PREFIX_MIN_CHARS,
+  type GenerateFallbackEntry,
+  type GenerationLane,
+  type ModelFallbackSwitchEvent,
+  type StablePrefixBlockInput,
+  type StablePrefixCategory,
+  type ThinkingControl,
+} from '@closure/shared-contracts';
+import { coerceToolArgumentsByJsonSchema } from '@closure/shared-contracts/agent-tools';
+import { toolInputJsonSchema } from '../tool/jsonSchema';
+import {
+  buildVisualEvidenceInlineImages,
+  clampSessionInlineImages,
+  formatCanonicalVisualEvidenceTextBlock,
+  normalizeCanonicalVisualEvidence,
+} from '../nodes/visual-canon-evidence';
+import {
+  CANONICAL_ROLE_TABLE,
+  ONE_SHOT_EXECUTION_PROFILE,
+  normalizeCanonicalRole,
+  resolveExecutionProfile,
+} from './roleTable';
+
+export {
+  CANONICAL_MESSAGE_ROLES,
+  CANONICAL_ROLE_TABLE,
+  ONE_SHOT_EXECUTION_PROFILE,
+  normalizeCanonicalRole,
+  downgradeDeveloperRoleMessages,
+  resolveExecutionProfile,
+  type CanonicalMessageRole,
+  type UnifiedExecutionProfile,
+} from './roleTable';
 
 export interface GenerateOptions {
+  /** Native chapter caller metadata only; never serialized into ordinary model/API payloads. */
+  nativeJsonCompletion?: import('@closure/shared-contracts').PiNativeJsonCompletionAllowance;
   modelRef?: { keyId: string; modelId: string };
   temperature?: number;
   maxTokens?: number;
@@ -33,6 +74,15 @@ export interface GenerateOptions {
    * optional：装配点逐个接线（leader 两车道 + 子 agent 派发族），未接的调用日志降级 'unknown'。
    */
   sessionId?: string;
+  /**
+   * MR-3 D5 original-scope correction（root 2026-10-06）：显式逻辑调用身份（native
+   * one-shot 路由契约）。key = 调用方稳定主体/步骤锚（可含调用方自己的修订标记，
+   * 如 llm-node 的 `node:<nodeId>:<role>:rev-<userRev>`）；attempt = 刻意再调用计数
+   *（llm-node 解析修复轮递增——同 conversation 新子调用、同累计预算谱系）。
+   * undefined = 该到达未声明逻辑身份（ad-hoc）：路由按「刻意互异」处理（唯一 key，
+   * 无去重主张）。序列化进 request.invocation（zod additive）。
+   */
+  invocation?: { key: string; attempt?: number };
   /**
    * 09-12 agy provider（design §2 会话键贯穿）：逻辑会话键——session-capable provider
    *（Antigravity CLI 常驻会话驱动）按键 `(sessionKey, keyId, modelId)` 复用温进程、增量
@@ -64,6 +114,13 @@ export interface GenerateOptions {
    */
   cacheControl?: boolean;
   /**
+   * Wave 18C: Optional stable-prefix registry scope key (or inline prefix blocks) used when
+   * `cacheControl === true` to attach Anthropic `cache_control: { type: 'ephemeral' }`
+   * deterministically under the strict 4-breakpoint ceiling.
+   */
+  stablePrefixScope?: string;
+  stablePrefixes?: readonly StablePrefixBlockInput[];
+  /**
    * 09-12 子2（design §7）：模型切换回调——网关环每次推进时回传（from 失败家解析身份 /
    * to 接管条目 / reason 分类摘要 / attempt 序号）。装配点（leader 对话车道 / dispatch
    * child / 链 writer 循环）转成 'model-fallback' 运行期事件；未传的调用面由网关
@@ -71,6 +128,8 @@ export interface GenerateOptions {
    *（与 shell FallbackSwitchEvent 结构一致）。
    */
   onFallback?: (event: ModelFallbackSwitch) => void;
+  /** Unified single-route execution ceiling (`oneshot` is simply `maxRounds: 1, tools: []`). */
+  maxRounds?: number;
 }
 
 /**
@@ -83,7 +142,7 @@ export type ModelFallbackSwitch = ModelFallbackSwitchEvent;
 
 export interface GenerateResult {
   content: string;
-  toolCalls?: ToolCall[];
+  toolCalls?: Array<ToolCall & { thoughtSignature?: string }>;
   finishReason: string;
   /**
    * Aggregated reasoning text when the provider surfaces one (#27②, dogfood T1
@@ -131,8 +190,16 @@ export interface GenerateTextRequest {
     taskType?: string;
     /** C3.1 计量台账：会话 id 三跳第二跳（undefined = 调用方未标注；'' 已在拼装侧归一）。 */
     sessionId?: string;
+    /**
+     * MR-3 D5（root original-scope correction）：显式逻辑调用身份（zod additive
+     * request.invocation 的手拼 body 镜像）。undefined = 未声明（ad-hoc 独立调用）；
+     * 空键已在拼装侧归一为缺席。
+     */
+    invocation?: { invocationKey: string; attempt?: number };
     /** C 批（09-12 稳定化 / C3.4）：prompt-cache 断点开关透传（undefined = 缺省零行为，不占位）。 */
     cacheControl?: boolean;
+    /** Wave 18C：静态前缀提示块，仅 Anthropic 协议序列化层消费，messages[0].content 始终保持纯 string。 */
+    stablePrefixes?: readonly StablePrefixBlockInput[];
     tools?: unknown[];
   };
   /**
@@ -195,7 +262,7 @@ export type GenerateTextFn = (
 ) => Promise<{
   text?: string;
   content?: string;
-  toolCalls?: Array<{ id: string; name: string; arguments: string }>;
+  toolCalls?: Array<{ id: string; name: string; arguments: string; thoughtSignature?: string }>;
   finishReason?: string;
   /** Aggregated reasoning text when the provider surfaces one (#27②). */
   reasoning?: string;
@@ -256,14 +323,26 @@ export function buildImagesParts(
   ];
 }
 
-function messagesToPayload(messages: SessionMessage[], system: string, tools: ToolDefinition[], cacheConfig?: CacheConfig, sessionId?: string) {
+function normalizeThoughtSignature(value: unknown): string | undefined {
+  return typeof value === 'string' && value.trim().length > 0 ? value : undefined;
+}
+
+export function messagesToPayload(
+  messages: SessionMessage[],
+  system: string,
+  tools: ToolDefinition[],
+  cacheConfig?: CacheConfig,
+  sessionId?: string,
+) {
   // NOTE: explicit prompt-cache breakpoints (Anthropic cache_control) are wired
   // at the request level (GenerateOptions.cacheControl → buildAnthropicBody,
   // 09-12 稳定化 C 批/C3.4)——cacheConfig 在此只承载下方 pinned/summary 两个注入载荷。
-  const formatted: unknown[] = [{
-    role: 'system',
-    content: system,
-  }];
+  const formatted: unknown[] = [
+    {
+      role: CANONICAL_ROLE_TABLE.system,
+      content: system,
+    },
+  ];
 
   // Inject pinned context as a stable prefix (prompt-cache friendly position)
   if (cacheConfig?.pinnedContent) {
@@ -324,7 +403,6 @@ function messagesToPayload(messages: SessionMessage[], system: string, tools: To
       }
     }
   });
-  // CR-39①：一对一配对——每个结果（位置升序）配它之前最近的未配对声明（同 id）。
   const pairedDeclarations = new Set<string>(); // key: `${toolCallId}@${messageIndex}`
   for (const [id, resultPositions] of resultIndexById) {
     const declarations = declarationIndexById.get(id) ?? [];
@@ -346,20 +424,21 @@ function messagesToPayload(messages: SessionMessage[], system: string, tools: To
         role: 'assistant',
         content: m.content,
         ...(m.toolCalls?.length && {
-          toolCalls: m.toolCalls.map(tc => ({
-            id: tc.id,
-            name: tc.name,
-            arguments: tc.arguments,
-          })),
+          toolCalls: m.toolCalls.map((tc) => {
+            const thoughtSignature = normalizeThoughtSignature(
+              (tc as { thoughtSignature?: unknown }).thoughtSignature,
+            );
+            return {
+              id: tc.id,
+              name: tc.name,
+              arguments: tc.arguments,
+              ...(thoughtSignature ? { thoughtSignature } : {}),
+            };
+          }),
         }),
-        // S4b（design §5.2 多轮回传）：一律回传存量 reasoning（无开关字段——「不压=保留 /
-        // 压=可丢」由压缩机制天然达成：被压掉的历史消息本身已不在 messages 里）。
-        // OpenAI 生态消费 `reasoning_content`（DeepSeek+tools / Kimi K3/k2.7 硬义务；
-        // GLM 标准 API 回传被忽略——无害）；Anthropic 侧协议层消费两者组 thinking 块
-        //（signature 缺失时跳过该块——buildAnthropicBody 判定）。压缩后 preserveRecent
-        //（保尾 6）区段的消息原样保留 → required 档硬义务天然满足（被压中段以摘要形态
-        // 替换，厂商只见最近原文）。
-        ...(m.reasoning !== undefined && m.reasoning !== '' ? { reasoning_content: m.reasoning } : {}),
+        ...(m.reasoning !== undefined && m.reasoning !== ''
+          ? { reasoning_content: m.reasoning }
+          : {}),
         ...(m.reasoningSignature ? { reasoningSignature: m.reasoningSignature } : {}),
       });
       // findings #4：悬空 toolCall → 紧后合成中断 stub（仅出站 payload，盘上历史不动）。
@@ -367,8 +446,6 @@ function messagesToPayload(messages: SessionMessage[], system: string, tools: To
       for (const tc of m.toolCalls ?? []) {
         if (typeof tc.id !== 'string' || tc.id === '') continue; // ③
         if (pairedDeclarations.has(`${tc.id}@${i}`)) continue;
-        // CR-44：stub 注入留一行 debug 日志——wire fiction（合成结果）vs disk truth（盘上
-        // 无记录）双源可溯；带 session id + toolCallId，不打内容。
         console.debug(
           '[ipc-provider] dangling toolCall stub injected (wire fiction — no result on disk) session=%s toolCallId=%s',
           sessionId ?? 'unknown',
@@ -382,34 +459,96 @@ function messagesToPayload(messages: SessionMessage[], system: string, tools: To
         });
       }
     } else if (m.role === 'tool' && m.toolResults?.length) {
+      const turnVisualBlocks: string[] = [];
+      const turnInlineImages: SessionInlineImage[] = [];
       for (const tr of m.toolResults) {
-        // CR-39②：孤儿 tool result（无任何 assistant 声明过该 id）从 wire 过滤——
-        // 无 tool_call 前值的 tool 消息厂商必 400。空 id 同滤（③）。
-        if (typeof tr.toolCallId !== 'string' || tr.toolCallId === '' || !declaredToolCallIds.has(tr.toolCallId)) continue;
+        if (
+          typeof tr.toolCallId !== 'string' ||
+          tr.toolCallId === '' ||
+          !declaredToolCallIds.has(tr.toolCallId)
+        )
+          continue;
         formatted.push({
           role: 'tool',
           toolCallId: tr.toolCallId,
           toolName: tr.toolName,
           content: tr.output,
         });
+        const rawEvidence = tr.canonicalVisualEvidence ?? tr.metadata?.canonicalVisualEvidence;
+        if (rawEvidence !== undefined) {
+          const sanitized = normalizeCanonicalVisualEvidence(rawEvidence);
+          if (sanitized && sanitized.mode !== 'disabled') {
+            const anchorText = formatCanonicalVisualEvidenceTextBlock(sanitized, 'brief');
+            if (anchorText) turnVisualBlocks.push(anchorText);
+            if (sanitized.mode === 'multimodal') {
+              turnInlineImages.push(...buildVisualEvidenceInlineImages(sanitized));
+            }
+          }
+        }
+      }
+      const { kept: boundedToolImages } = clampSessionInlineImages(turnInlineImages);
+      const combinedToolText = turnVisualBlocks.join('\n\n').trim();
+      if (boundedToolImages.length > 0) {
+        const parts: Array<
+          | { type: 'text'; text: string }
+          | { type: 'image'; image: { b64Json: string; mimeType: SessionInlineImage['mimeType'] } }
+        > = [];
+        if (combinedToolText.length > 0) {
+          parts.push({ type: 'text', text: combinedToolText });
+        }
+        for (const img of boundedToolImages) {
+          parts.push({
+            type: 'image',
+            image: { b64Json: img.b64Json, mimeType: img.mimeType },
+          });
+        }
+        formatted.push({ role: 'user', content: parts });
+      } else if (combinedToolText.length > 0) {
+        formatted.push({ role: 'user', content: combinedToolText });
       }
     } else if (m.role === 'tool') {
       // Skip tool messages without results
-    } else if (m.role === 'user' && m.images && m.images.length > 0) {
-      // task 09-01 B 波（R2.3）：带图 user 消息 → content 组 text + image parts
-      //（指针形态，见 buildImagesParts 注释）。空 images 数组走下方原 else（与无字段
-      // 消息字节一致）。历史重放每轮全量重发时 shell 侧转述缓存按 b64hash 去重。
+    } else if (
+      m.role === 'user' &&
+      ((m.images && m.images.length > 0) || (m.inlineImages && m.inlineImages.length > 0))
+    ) {
+      const baseParts: Array<
+        | { type: 'text'; text: string }
+        | {
+            type: 'image';
+            image:
+              | { path: string; b64hash: string; projectPath?: string }
+              | { b64Json: string; mimeType: SessionInlineImage['mimeType'] };
+          }
+      > =
+        m.images && m.images.length > 0
+          ? buildImagesParts(m.content, m.images)
+          : m.content.length > 0
+            ? [{ type: 'text' as const, text: m.content }]
+            : [];
+      if (m.inlineImages && m.inlineImages.length > 0) {
+        const { kept } = clampSessionInlineImages(m.inlineImages);
+        for (const inlineImg of kept) {
+          baseParts.push({
+            type: 'image' as const,
+            image: { b64Json: inlineImg.b64Json, mimeType: inlineImg.mimeType },
+          });
+        }
+      }
       formatted.push({
         role: 'user',
-        content: buildImagesParts(m.content, m.images),
+        content:
+          baseParts.length > 0 && (baseParts.length > 1 || baseParts[0].type === 'image')
+            ? baseParts
+            : m.content,
       });
     } else {
-      formatted.push({ role: m.role, content: m.content });
+      formatted.push({ role: normalizeCanonicalRole(m.role), content: m.content });
     }
   }
 
-  const toolDefs = tools.map(t => {
-    const { $schema: _$schema, ...schema } = zodToJsonSchema(t.parameters, { target: 'jsonSchema7' }) as Record<string, unknown>;
+  const toolDefs = tools.map((t) => {
+    const schema = toolInputJsonSchema(t.parameters);
     return {
       type: 'function' as const,
       function: {
@@ -431,9 +570,19 @@ export async function generate(
   opts: GenerateOptions = {},
   cacheConfig?: CacheConfig,
 ): Promise<GenerateResult> {
-  if (!_generateText) throw new Error('generateText not initialized — call setGenerateTextFn first');
+  if (!_generateText) {
+    throw new Error('generateText not initialized — call setGenerateTextFn first');
+  }
 
   const payload = messagesToPayload(messages, system, tools, cacheConfig, opts.sessionId);
+  const resolvedStablePrefixes =
+    opts.cacheControl === true
+      ? resolveEffectiveStablePrefixes(opts.stablePrefixScope, opts.stablePrefixes)
+      : [];
+  const profile = resolveExecutionProfile({
+    maxRounds: opts.maxRounds,
+    toolsCount: payload.tools?.length ?? 0,
+  });
 
   const body: GenerateTextRequest = {
     ref: opts.modelRef ?? { keyId: 'default', modelId: 'default' },
@@ -442,62 +591,444 @@ export async function generate(
       messages: payload.messages,
       temperature: opts.temperature,
       maxTokens: opts.maxTokens,
-      // S4b：思考策略透传（undefined 序列化时自然缺席 = auto 零行为变化）。
       thinking: opts.thinking,
-      // dogfood R2 #7：车道透传（undefined 自然缺席 = dialogue 零行为变化）。
       lane: opts.lane,
-      // 09-12 agy provider CR-13：会话键透传——'' 归一为缺席（两态纪律，与 lane/thinking
-      // 的 absent 语义一致；schema transform 双保险：agent 缝 as any 直调豁免 zod parse）。
       sessionKey: opts.sessionKey || undefined,
-      // 09-12 usage-panel：任务档位/流程标签透传——'' 同归一为缺席（两态纪律同上）。
       taskType: opts.taskType || undefined,
-      // C3.1 计量台账：会话 id 三跳第二跳（wire schema textGenerationRequestSchema.sessionId
-      // → 此处 → 协议入口 withLedgerCallContext 归一落 ctx）——ledger 按逻辑会话归因成本
-      //（dialogue 车道带 leader 会话 id；链/桥车道靠既有 sessionKey 承载，dual-key 查询）。
-      // CR-7 复核：trim 后判空——'' 与 whitespace-only 同归缺席（两态纪律同 taskType），
-      // 有效值落 trim 后形态；undefined = 调用方未标注（ABSENT 组）。
       sessionId: opts.sessionId?.trim() || undefined,
-      // C 批（09-12 稳定化 / C3.4）：prompt-cache 断点开关透传——三面同步的 agent 缝面
-      //（另两面：wire schema textGenerationRequestSchema.cacheControl + buildAnthropicBody
-      // 消费）。=== true 才占位（undefined/false 序列化自然缺席 = 缺省 wire body 零变化）。
+      ...(opts.invocation !== undefined && opts.invocation.key.trim().length > 0
+        ? {
+            invocation: {
+              invocationKey: opts.invocation.key.trim(),
+              ...(opts.invocation.attempt !== undefined
+                ? { attempt: opts.invocation.attempt }
+                : {}),
+            },
+          }
+        : {}),
       cacheControl: opts.cacheControl === true ? true : undefined,
-      tools: payload.tools,
+      ...(resolvedStablePrefixes.length > 0
+        ? { stablePrefixes: resolvedStablePrefixes.slice(0, ANTHROPIC_MAX_CACHE_BREAKPOINTS) }
+        : {}),
+      tools: profile.allowTools ? payload.tools : undefined,
     },
-    // 09-12 子2 fallback chains：链透传（空链不占位——网关按缺席走零默认链快径）。
     ...(opts.fallbacks?.length ? { fallbacks: opts.fallbacks } : {}),
   };
 
-  // Dogfood T1 Stage 1: only onDelta-bearing calls pass a third argument — the
-  // no-callback path invokes the seam with exactly the same two arguments as
-  // before the streaming upgrade (zero-regression call shape).
-  // 09-12 子2：onFallback 与 onDelta 同一 callbacks 对象（onFallback 单独在场也传——
-  // 非流式调用同样可配链，切换事件不依赖流式路径）。
-  const callbacks = (opts.onDelta || opts.onFallback)
-    ? {
-        ...(opts.onDelta ? { onDelta: opts.onDelta } : {}),
-        ...(opts.onFallback ? { onFallback: opts.onFallback } : {}),
-      }
-    : undefined;
+  const callbacks =
+    opts.onDelta || opts.onFallback
+      ? {
+          ...(opts.onDelta ? { onDelta: opts.onDelta } : {}),
+          ...(opts.onFallback ? { onFallback: opts.onFallback } : {}),
+        }
+      : undefined;
+
   const data = callbacks
     ? await _generateText(body, abortSignal, callbacks)
     : await _generateText(body, abortSignal);
 
-  const toolCalls: ToolCall[] | undefined = data.toolCalls?.map(tc => ({
-    id: tc.id,
-    name: tc.name,
-    arguments: tc.arguments,
-  }));
+  const schemaByTool = payload.tools
+    ? new Map(payload.tools.map((td) => [td.function.name, td.function.parameters]))
+    : undefined;
+  const toolCalls: Array<ToolCall & { thoughtSignature?: string }> | undefined =
+    data.toolCalls?.map((tc) => {
+      const schema = schemaByTool?.get(tc.name);
+      let argumentsStr = tc.arguments;
+      if (schema !== undefined && typeof argumentsStr === 'string') {
+        try {
+          const parsed: unknown = JSON.parse(argumentsStr);
+          if (parsed !== null && typeof parsed === 'object' && !Array.isArray(parsed)) {
+            const coerced = coerceToolArgumentsByJsonSchema(
+              parsed as Record<string, unknown>,
+              schema,
+            );
+            if (coerced !== parsed) argumentsStr = JSON.stringify(coerced);
+          }
+        } catch {
+          // Leave malformed raw string for downstream gateway/arguments fallback parser.
+        }
+      }
+      const thoughtSignature = normalizeThoughtSignature(
+        (tc as { thoughtSignature?: unknown }).thoughtSignature,
+      );
+      return {
+        id: tc.id,
+        name: tc.name,
+        arguments: argumentsStr,
+        ...(thoughtSignature ? { thoughtSignature } : {}),
+      };
+    });
 
   return {
-    content: data.text ?? data.content ?? '',
+    content: data.text ?? ('content' in data ? data.content : undefined) ?? '',
     toolCalls,
     finishReason: data.finishReason ?? 'stop',
     reasoning: data.reasoning,
     reasoningSignature: data.reasoningSignature,
-    // S4b（design §4.2）：usage 透出——S4a runLoop 校准环的生产激活开关。
     usage: data.usage,
-    // 09-12 子2：网关环成功注记透出——runLoop 盖 SessionMessage.generatedBy。
-    modelRef: data.modelRef,
-    fallbackTrace: data.fallbackTrace,
+    modelRef: 'modelRef' in data ? data.modelRef : undefined,
+    fallbackTrace: 'fallbackTrace' in data ? data.fallbackTrace : undefined,
+  };
+}
+
+/**
+ * Unified single-route oneshot helper: eliminates `oneshot` / `child` transport splitting
+ * by routing through `generate()` with `maxRounds: 1, tools: []`.
+ */
+export function generateOneShot(
+  messages: SessionMessage[],
+  system: string,
+  abortSignal: AbortSignal,
+  opts: Omit<GenerateOptions, 'maxRounds'> = {},
+  cacheConfig?: CacheConfig,
+): Promise<GenerateResult> {
+  return generate(
+    messages,
+    system,
+    [],
+    abortSignal,
+    { ...opts, maxRounds: ONE_SHOT_EXECUTION_PROFILE.maxRounds },
+    cacheConfig,
+  );
+}
+
+export {
+  ANTHROPIC_MAX_CACHE_BREAKPOINTS,
+  DEFAULT_STABLE_PREFIX_MIN_CHARS,
+  type StablePrefixBlockInput,
+  type StablePrefixCategory,
+};
+
+export interface AnthropicCacheControl {
+  readonly type: 'ephemeral';
+}
+
+export interface RegisteredStablePrefixBlock {
+  readonly id: string;
+  readonly content: string;
+  readonly category: StablePrefixCategory;
+  readonly priority: number;
+  readonly charLength: number;
+  readonly minChars: number;
+  readonly forceCache: boolean;
+  readonly order: number;
+}
+
+export interface AnthropicTextContentBlock {
+  readonly type: 'text';
+  readonly text: string;
+  readonly cache_control?: AnthropicCacheControl;
+}
+
+export interface StablePrefixPlanResult {
+  readonly blocks: AnthropicTextContentBlock[];
+  readonly breakpointIds: string[];
+  readonly totalBreakpoints: number;
+  readonly maxBreakpoints: number;
+  readonly evictedIds: string[];
+}
+
+const CATEGORY_DEFAULT_PRIORITY: Record<StablePrefixCategory, number> = {
+  system_core: 100,
+  world_protocol: 90,
+  methodology: 80,
+  skill: 70,
+  pinned_context: 60,
+  history_summary: 50,
+  custom: 40,
+};
+
+const stablePrefixRegistries = new Map<string, Map<string, RegisteredStablePrefixBlock>>();
+let stablePrefixOrderSeq = 0;
+
+function normalizeStablePrefixBlock(
+  input: StablePrefixBlockInput,
+  existingOrder?: number,
+): RegisteredStablePrefixBlock {
+  const id = input.id.trim();
+  if (!id) {
+    throw new Error('registerStablePrefix: block id must be non-empty');
+  }
+  const category: StablePrefixCategory = input.category ?? 'custom';
+  const priority =
+    typeof input.priority === 'number' && Number.isFinite(input.priority)
+      ? input.priority
+      : CATEGORY_DEFAULT_PRIORITY[category];
+  const minChars =
+    typeof input.minChars === 'number' && Number.isFinite(input.minChars) && input.minChars >= 0
+      ? Math.trunc(input.minChars)
+      : DEFAULT_STABLE_PREFIX_MIN_CHARS;
+  const order = existingOrder !== undefined ? existingOrder : (stablePrefixOrderSeq += 1);
+  return {
+    id,
+    content: input.content,
+    category,
+    priority,
+    charLength: input.content.length,
+    minChars,
+    forceCache: input.forceCache === true,
+    order,
+  };
+}
+
+/**
+ * Registers or updates a long-lived static prefix block (skill / methodology / world protocol / core system)
+ * so Anthropic ephemeral cache breakpoints protect high-value static prefixes without exceeding the 4-block cap.
+ */
+export function registerStablePrefix(
+  block: StablePrefixBlockInput,
+  scopeKey = 'default',
+): RegisteredStablePrefixBlock {
+  const key = scopeKey.trim() || 'default';
+  let map = stablePrefixRegistries.get(key);
+  if (!map) {
+    map = new Map();
+    stablePrefixRegistries.set(key, map);
+  }
+  const existing = map.get(block.id.trim());
+  const normalized = normalizeStablePrefixBlock(block, existing?.order);
+  map.set(normalized.id, normalized);
+  return normalized;
+}
+
+export function unregisterStablePrefix(id: string, scopeKey = 'default'): boolean {
+  const key = scopeKey.trim() || 'default';
+  const map = stablePrefixRegistries.get(key);
+  if (!map) return false;
+  const deleted = map.delete(id.trim());
+  if (map.size === 0) stablePrefixRegistries.delete(key);
+  return deleted;
+}
+
+export function listStablePrefixes(scopeKey = 'default'): RegisteredStablePrefixBlock[] {
+  const key = scopeKey.trim() || 'default';
+  const map = stablePrefixRegistries.get(key);
+  if (!map) return [];
+  return [...map.values()].sort((a, b) => a.order - b.order);
+}
+
+export function clearStablePrefixes(scopeKey?: string): void {
+  if (scopeKey === undefined) {
+    stablePrefixRegistries.clear();
+    return;
+  }
+  stablePrefixRegistries.delete(scopeKey.trim() || 'default');
+}
+
+/**
+ * Resolves the merged ordered list of registered + inline stable prefix hints
+ * without mutating `messages[0].content` (keeps wire messages 100% `generationMessageSchema`-compliant).
+ */
+export function resolveEffectiveStablePrefixes(
+  scopeKey?: string,
+  extraPrefixes?: readonly StablePrefixBlockInput[],
+): StablePrefixBlockInput[] {
+  const registered = scopeKey !== undefined ? listStablePrefixes(scopeKey) : [];
+  const merged = new Map<string, StablePrefixBlockInput>();
+  for (const item of registered) {
+    merged.set(item.id, {
+      id: item.id,
+      content: item.content,
+      category: item.category,
+      priority: item.priority,
+      minChars: item.minChars,
+      forceCache: item.forceCache,
+    });
+  }
+  for (const extra of extraPrefixes ?? []) {
+    const id = extra.id.trim();
+    if (!id || !extra.content.trim()) continue;
+    merged.set(id, { ...extra, id });
+  }
+  return [...merged.values()];
+}
+
+/**
+ * Deterministically assigns Anthropic `cache_control: { type: 'ephemeral' }` across static prefix blocks.
+ * Strictly enforces the Anthropic <= 4 cache breakpoint hard cap, prioritizing higher-priority and
+ * longer static blocks first while preserving original block order for maximum prefix cache hit rate.
+ */
+export function allocateAnthropicCacheBreakpoints(
+  blocks: readonly StablePrefixBlockInput[],
+  opts?: {
+    readonly maxBreakpoints?: number;
+    readonly reservedBreakpoints?: number;
+    readonly defaultMinChars?: number;
+  },
+): StablePrefixPlanResult {
+  const requestedCap =
+    typeof opts?.maxBreakpoints === 'number' && Number.isFinite(opts.maxBreakpoints)
+      ? Math.trunc(opts.maxBreakpoints)
+      : ANTHROPIC_MAX_CACHE_BREAKPOINTS;
+  const hardCap = Math.max(0, Math.min(requestedCap, ANTHROPIC_MAX_CACHE_BREAKPOINTS));
+  const reserved =
+    typeof opts?.reservedBreakpoints === 'number' && Number.isFinite(opts.reservedBreakpoints)
+      ? Math.max(0, Math.trunc(opts.reservedBreakpoints))
+      : 0;
+  const budget = Math.max(0, hardCap - reserved);
+  const defaultMinChars =
+    typeof opts?.defaultMinChars === 'number' && Number.isFinite(opts.defaultMinChars)
+      ? Math.max(0, Math.trunc(opts.defaultMinChars))
+      : DEFAULT_STABLE_PREFIX_MIN_CHARS;
+
+  const normalized = blocks
+    .filter((b) => typeof b.content === 'string' && b.content.trim().length > 0)
+    .map((b, idx) =>
+      normalizeStablePrefixBlock(
+        {
+          ...b,
+          minChars: b.minChars ?? defaultMinChars,
+        },
+        idx,
+      ),
+    );
+
+  const eligible = normalized.filter((b) => b.forceCache || b.charLength >= b.minChars);
+
+  // Deterministic ranking: priority desc -> charLength desc -> registration order asc -> id asc
+  const ranked = [...eligible].sort((a, b) => {
+    if (b.priority !== a.priority) return b.priority - a.priority;
+    if (b.charLength !== a.charLength) return b.charLength - a.charLength;
+    if (a.order !== b.order) return a.order - b.order;
+    return a.id.localeCompare(b.id);
+  });
+
+  const selectedIds = new Set(ranked.slice(0, budget).map((b) => b.id));
+  const evictedIds = ranked.slice(budget).map((b) => b.id);
+
+  const outputBlocks: AnthropicTextContentBlock[] = normalized.map((b) =>
+    selectedIds.has(b.id)
+      ? {
+          type: 'text',
+          text: b.content,
+          cache_control: { type: 'ephemeral' },
+        }
+      : {
+          type: 'text',
+          text: b.content,
+        },
+  );
+
+  const breakpointIds = normalized.filter((b) => selectedIds.has(b.id)).map((b) => b.id);
+
+  return {
+    blocks: outputBlocks,
+    breakpointIds,
+    totalBreakpoints: breakpointIds.length,
+    maxBreakpoints: hardCap,
+    evictedIds,
+  };
+}
+
+function countExistingCacheBreakpoints(messages: readonly unknown[]): number {
+  let count = 0;
+  for (const msg of messages) {
+    if (!msg || typeof msg !== 'object') continue;
+    const rec = msg as { cache_control?: unknown; content?: unknown };
+    if (rec.cache_control !== undefined) count += 1;
+    if (Array.isArray(rec.content)) {
+      for (const part of rec.content) {
+        if (
+          part &&
+          typeof part === 'object' &&
+          (part as { cache_control?: unknown }).cache_control !== undefined
+        ) {
+          count += 1;
+        }
+      }
+    }
+  }
+  return count;
+}
+
+/**
+ * Applies registered + extra stable prefix blocks onto an Anthropic-only payload,
+ * counting pre-existing `cache_control` markers across `tools`, `messages`, and
+ * `reservedBreakpoints` so total breakpoints strictly stay <= 4.
+ *
+ * NOTE: Never use on cross-protocol wire messages before protocol dispatch;
+ * protocol-specific serialization is performed in `unifiedSseDriver.ts` and `piTextCarrier.ts`.
+ */
+export function applyAnthropicCacheBreakpointsToPayload(
+  messages: readonly unknown[],
+  opts?: {
+    readonly scopeKey?: string;
+    readonly extraPrefixes?: readonly StablePrefixBlockInput[];
+    readonly tools?: readonly unknown[];
+    readonly reservedBreakpoints?: number;
+    readonly maxBreakpoints?: number;
+  },
+): {
+  readonly messages: unknown[];
+  readonly totalBreakpoints: number;
+  readonly breakpointIds: string[];
+} {
+  const registered = opts?.scopeKey !== undefined ? listStablePrefixes(opts.scopeKey) : [];
+  const combinedMap = new Map<string, StablePrefixBlockInput>();
+  for (const item of registered) {
+    combinedMap.set(item.id, item);
+  }
+  for (const extra of opts?.extraPrefixes ?? []) {
+    if (extra.id.trim()) combinedMap.set(extra.id.trim(), extra);
+  }
+
+  const nextMessages = [...messages];
+  const sysIndex = nextMessages.findIndex(
+    (m) =>
+      m !== null &&
+      typeof m === 'object' &&
+      (m as { role?: unknown }).role === CANONICAL_ROLE_TABLE.system,
+  );
+  const existingOutsideSystem =
+    countExistingCacheBreakpoints(nextMessages.filter((_, idx) => idx !== sysIndex)) +
+    countExistingCacheBreakpoints(opts?.tools ?? []) +
+    Math.max(0, Math.trunc(opts?.reservedBreakpoints ?? 0));
+
+  const sysMsg =
+    sysIndex >= 0 ? (nextMessages[sysIndex] as { role: string; content: unknown }) : undefined;
+  const sysText = typeof sysMsg?.content === 'string' ? sysMsg.content : '';
+  const allBlocks: StablePrefixBlockInput[] = [];
+  if (sysText.trim().length > 0 && !combinedMap.has('__system_prompt__')) {
+    allBlocks.push({
+      id: '__system_prompt__',
+      content: sysText,
+      category: 'system_core',
+      priority: CATEGORY_DEFAULT_PRIORITY.system_core,
+      minChars: DEFAULT_STABLE_PREFIX_MIN_CHARS,
+    });
+  }
+  for (const block of combinedMap.values()) {
+    allBlocks.push(block);
+  }
+
+  if (allBlocks.length === 0) {
+    return {
+      messages: nextMessages,
+      totalBreakpoints: existingOutsideSystem,
+      breakpointIds: [],
+    };
+  }
+
+  const plan = allocateAnthropicCacheBreakpoints(allBlocks, {
+    maxBreakpoints: opts?.maxBreakpoints ?? ANTHROPIC_MAX_CACHE_BREAKPOINTS,
+    reservedBreakpoints: existingOutsideSystem,
+  });
+
+  if (sysIndex >= 0) {
+    nextMessages[sysIndex] = {
+      role: CANONICAL_ROLE_TABLE.system,
+      content: plan.blocks,
+    };
+  } else {
+    nextMessages.unshift({
+      role: CANONICAL_ROLE_TABLE.system,
+      content: plan.blocks,
+    });
+  }
+
+  return {
+    messages: nextMessages,
+    totalBreakpoints: existingOutsideSystem + plan.totalBreakpoints,
+    breakpointIds: plan.breakpointIds,
   };
 }

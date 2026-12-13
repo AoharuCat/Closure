@@ -1,0 +1,233 @@
+{
+  "schemaVersion": 1,
+  "projects": [
+    {
+      "id": "vendored/search-boost@0.2.4",
+      "name": "SearchBoost",
+      "version": "0.2.4",
+      "license": "MIT",
+      "sourceUrl": "https://github.com/Mr-remon219/search-boost/tree/a218d8a5002944f9fc73c24a330f2cb144573740",
+      "noticeFiles": [
+        "apps/desktop/client/shell/main/research/vendor/search-boost/upstream/LICENSE"
+      ],
+      "evidenceFiles": [
+        "NOTICE",
+        "apps/desktop/client/shell/main/research/vendor/search-boost/README.md"
+      ],
+      "sourceNote": "Pinned upstream source closure is preserved unchanged beside the original MIT license. Adapted TypeScript provider protocols and fusion algorithms use Closure's bounded research transport and credential controls; the vendor README records the adaptation boundary. Additional single-file Reddit collector reference: search-boost 0.3.0-beta2, commit db746603ce7064866fcca0077d03affe6d68cfda, preserved unchanged as upstream/reddit.mjs with the same retained MIT copyright. The production adapter uses Closure transport; the core remains 0.2.4. See the vendor README for the exact source path/hash and adaptation ledger. Additional shared workflow, Searcher/Summarizer, Pi Fast/Complex templates and parallel-contract assets use the same stable 0.2.4 commit a218d8a5002944f9fc73c24a330f2cb144573740 with retained MIT copyright; parallel-provenance.json records the eight original paths/hashes and host bindings. Product skills and roles use the existing native catalog/runtime."
+    },
+    {
+      "id": "vendored/orisonspace",
+      "name": "OrisonSpace",
+      "version": "",
+      "license": "Apache-2.0",
+      "sourceUrl": "https://github.com/LumenStorm/OrisonSpace/tree/f1ce8a51bc258f95f5fac60a6fbf6fa34b84f983",
+      "noticeFiles": [
+        "LICENSES/Apache-2.0.txt"
+      ],
+      "evidenceFiles": [
+        "NOTICE"
+      ],
+      "sourceNote": "Fork commit and attribution are recorded in root NOTICE. Version is not supplied. The existing local copyright attribution differs from the fixed upstream license header; the root NOTICE is retained separately."
+    },
+    {
+      "id": "vendored/llmlint@3.0.0",
+      "name": "llmlint",
+      "version": "3.0.0",
+      "license": "AGPL-3.0-only",
+      "sourceUrl": "https://github.com/notnotype/llmlint/tree/7b0e5a0/skill",
+      "noticeFiles": [
+        "apps/desktop/agent/src/lint/vendor/llmlint/LICENSE"
+      ],
+      "evidenceFiles": [
+        "NOTICE",
+        "apps/desktop/agent/src/lint/vendor/llmlint/README.md"
+      ]
+    },
+    {
+      "id": "vendored/oh-story-claudecode-story-deslop",
+      "name": "oh-story-claudecode / story-deslop",
+      "version": "",
+      "license": "MIT",
+      "sourceUrl": null,
+      "noticeFiles": [
+        "LICENSES/MIT.txt"
+      ],
+      "evidenceFiles": [
+        "NOTICE",
+        "apps/desktop/agent/src/lint/vendor/llmlint/src/handler-rules/index.ts"
+      ],
+      "sourceNote": "Included from the preserved local MIT declaration and vendored handler attribution. The historical URL in that declaration is unavailable; the exact upstream license provenance and version remain unverified."
+    },
+    {
+      "id": "vendored/lossless-claw@1.1.1",
+      "name": "lossless-claw",
+      "version": "1.1.1",
+      "license": "MIT",
+      "sourceUrl": "https://github.com/Martian-Engineering/lossless-claw/tree/ed5b088eabd52afdeea09e95959fa2485c1f92d2",
+      "noticeFiles": [
+        "LICENSES/lossless-claw-MIT.txt"
+      ],
+      "evidenceFiles": [
+        "NOTICE"
+      ]
+    },
+    {
+      "id": "vendored/react-bits@310fc73",
+      "name": "React Bits",
+      "version": "310fc73",
+      "license": "LicenseRef-MIT-Commons-Clause",
+      "sourceUrl": "https://github.com/DavidHDev/react-bits/tree/310fc737fadcaa149a4e06fb088fc95332dc8bfb",
+      "noticeFiles": [
+        "LICENSES/react-bits-LICENSE.md"
+      ],
+      "evidenceFiles": [
+        "NOTICE",
+        "apps/desktop/client/ui/src/shared/components/react-bits/ShinyText.tsx",
+        "apps/desktop/client/ui/src/shared/components/react-bits/shiny-text.css"
+      ],
+      "sourceNote": "Adapted TypeScript + CSS UI component (ShinyText) from DavidHDev/react-bits pinned at commit 310fc737fadcaa149a4e06fb088fc95332dc8bfb under MIT License + Commons Clause License Condition v1.0. Embedded solely as UI elements of the free, open-source Closure desktop application; excluded from Closure's repository-wide AGPL-3.0-or-later commercial-sale grant and prohibited from standalone extraction or sale as a UI component library or commercial SDK."
+    },
+    {
+      "id": "embedded/quickjs-ng@6d46d07d04041b40f4f49eaa7fdebe44c314c699",
+      "name": "QuickJS-NG",
+      "version": "",
+      "license": "MIT",
+      "sourceUrl": "https://github.com/quickjs-ng/quickjs/tree/6d46d07d04041b40f4f49eaa7fdebe44c314c699",
+      "noticeFiles": [
+        "LICENSES/quickjs-ng-6d46d07-MIT.txt"
+      ],
+      "originalCatalog": "LICENSES/native-runtime.MANIFEST.json",
+      "bundle": {
+        "packageId": "quickjs-wasi@3.7.1",
+        "files": [
+          "quickjs.wasm",
+          "README.md"
+        ]
+      },
+      "evidenceFiles": [
+        "LICENSES/native-runtime.MANIFEST.json",
+        "apps/desktop/client/shell/main/runtime/codeMode/resources.ts"
+      ],
+      "sourceNote": "The installed quickjs-wasi 3.7.1 package (the runtime-resolved top-level copy Closure loads quickjs.wasm from) declares its bundled QuickJS-NG engine. The approved original-license catalog supplies the fixed source commit and MIT text; no separate component release version is supplied."
+    },
+    {
+      "id": "embedded/mbedtls-in-quickjs-wasi@3.7.1",
+      "name": "Mbed TLS",
+      "version": "",
+      "license": "Apache-2.0 OR GPL-2.0-or-later",
+      "sourceUrl": "https://github.com/vercel-labs/quickjs-wasi/tree/5a7a0eeda87c99542f8cf3095b6d61ecfa755977/extensions/crypto/mbedtls",
+      "noticeFiles": [
+        "LICENSES/quickjs-wasi-crypto-mbedtls-LICENSE.txt"
+      ],
+      "originalCatalog": "LICENSES/native-runtime.MANIFEST.json",
+      "bundle": {
+        "packageId": "quickjs-wasi@3.7.1",
+        "files": [
+          "extensions/crypto/crypto.so",
+          "package.json"
+        ]
+      },
+      "evidenceFiles": [
+        "LICENSES/native-runtime.MANIFEST.json",
+        "apps/desktop/client/shell/electron-builder.yml",
+        "apps/desktop/client/shell/electron-builder.portable.yml"
+      ],
+      "sourceNote": "The original-license catalog identifies Mbed TLS inside quickjs-wasi crypto.so. That binary is present in the packaged quickjs-wasi 3.7.1 runtime directory resolved by the host. The preserved text contains both declared license alternatives; this entry does not choose a license branch or infer an Mbed TLS release version."
+    },
+    {
+      "id": "embedded/ada-url-in-quickjs-wasi@3.7.1",
+      "name": "ada-url",
+      "version": "",
+      "license": "UNKNOWN",
+      "sourceUrl": null,
+      "noticeFiles": [],
+      "bundle": {
+        "packageId": "quickjs-wasi@3.7.1",
+        "files": [
+          "extensions/url/url.so",
+          "README.md"
+        ]
+      },
+      "evidenceFiles": [
+        "apps/desktop/client/shell/electron-builder.yml",
+        "apps/desktop/client/shell/electron-builder.portable.yml"
+      ],
+      "sourceNote": "The installed quickjs-wasi 3.7.1 README explicitly identifies ada-url in its bundled URL extension. The present url.so is packaged with the runtime. This installed package and the approved original-license catalog supply no separate pinned ada-url version, source URL or original license text; those fields remain unknown rather than inheriting the wrapper MIT declaration."
+    },
+    {
+      "id": "embedded/dlmalloc-in-quickjs-wasi@3.7.1",
+      "name": "dlmalloc",
+      "version": "",
+      "license": "UNKNOWN",
+      "sourceUrl": null,
+      "noticeFiles": [],
+      "bundle": {
+        "packageId": "quickjs-wasi@3.7.1",
+        "files": [
+          "quickjs.wasm",
+          "README.md"
+        ]
+      },
+      "evidenceFiles": [
+        "apps/desktop/client/shell/main/runtime/codeMode/resources.ts"
+      ],
+      "sourceNote": "The installed quickjs-wasi 3.7.1 README explicitly describes dlmalloc heap metadata within its WASM VM snapshots. The matching quickjs.wasm is the file resolved by Closure runtime. No separately pinned allocator version, source URL or original license text is available in these inputs; the entry records the package declaration with those limitations."
+    },
+    {
+      "id": "original-notices/pi-monorepo@867444aa64f64a5dd69efe74a620530fa5fd37ea",
+      "packageIds": [
+        "@earendil-works/chord@1.8.0",
+        "@earendil-works/pi-ai@1.8.0",
+        "@earendil-works/pi-codemode@1.8.0",
+        "@earendil-works/pi-durable@1.8.0",
+        "@earendil-works/pi-schema@1.8.0",
+        "@earendil-works/pi-telemetry@1.8.0"
+      ],
+      "license": "MIT",
+      "expectedSourceUrl": "https://github.com/earendil-works/pi",
+      "noticeFiles": [
+        "LICENSES/pi-runtime-1.8.0-MIT.txt"
+      ],
+      "originalCatalog": "LICENSES/native-runtime.MANIFEST.json",
+      "evidenceFiles": [
+        "LICENSES/native-runtime.MANIFEST.json",
+        "apps/desktop/client/shell/package.json"
+      ],
+      "sourceNote": "The current resolved six Pi packages are 1.8.0, declare MIT and the same earendil-works/pi repository (commit 867444aa64f64a5dd69efe74a620530fa5fd37ea). Installed 1.8.0 pi-ai and pi-durable LICENSE bytes exactly match LICENSES/pi-runtime-1.8.0-MIT.txt; supplement all six 1.8.0 package records with those unchanged original bytes, including packages whose tarballs omit the notice. Transitive @earendil-works/pi-images@0.1.1 ships its own upstream LICENSE directly in its tarball. pi-agent-core remains absent from the runtime dependency graph and is not added."
+    },
+    {
+      "id": "vendored/NovelAIPromptStudio@2.0.10",
+      "name": "NovelAI Prompt Studio",
+      "version": "2.0.10",
+      "license": "GPL-3.0-only",
+      "sourceUrl": "https://github.com/LBEILC/NovelAIPromptStudio/tree/582b61638e3aa1599d72e5b0cd708b0ae8ff78d5",
+      "noticeFiles": [
+        "packages/novelai-core/LICENSE",
+        "packages/novelai-core/LICENSES/README.md",
+        "packages/novelai-core/third_party/DanbooruSearchOnline/README.md",
+        "packages/novelai-core/third_party/DanbooruSearchOnline/LICENSE"
+      ],
+      "evidenceFiles": [
+        "NOTICE",
+        "packages/novelai-core/UPSTREAM.json"
+      ],
+      "sourceNote": "Original NovelAI Prompt Studio 2.0.10 by LBEILC, pinned at 582b61638e3aa1599d72e5b0cd708b0ae8ff78d5. Closure extracts only the pure TypeScript/JavaScript prompt, parameter, inpaint/outpaint, version-tree/diff, duplicate-tags, V5 controls/precise-reference, and workbench session core (plus compressed DanbooruSearchOnline seed dictionaries) into workspace package @closure/novelai-core (packages/novelai-core); the standalone upstream React UI and RemixIcon assets have been removed. Original GPL and data-source notices are retained verbatim in packages/novelai-core."
+    },
+    {
+      "id": "vendored/storyforge@4.0.9",
+      "name": "StoryForge",
+      "version": "4.0.9",
+      "license": "MIT",
+      "sourceUrl": "https://github.com/yuanbw2025/storyforge",
+      "noticeFiles": [
+        "LICENSES/storyforge-4.0.9-MIT.txt"
+      ],
+      "evidenceFiles": [
+        "NOTICE",
+        "LICENSES/storyforge-4.0.9-MIT.txt"
+      ],
+      "sourceNote": "StoryForge v4.0.9 (MIT License — Copyright (c) 2026 yuanbw2025, https://github.com/yuanbw2025/storyforge). Engineering quality, bundle-size, and architecture-guard CI script patterns adapted under MIT with original copyright and license text preserved verbatim at LICENSES/storyforge-4.0.9-MIT.txt."
+    }
+  ]
+}

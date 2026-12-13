@@ -1,8 +1,8 @@
 {
   "name": "closure",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "private": true,
-  "description": "开源、本地优先的 AI 小说创作 IDE — 大纲/章节/资产卡一体化，AI 生成·续写·润色·审阅，接入任意 OpenAI 兼容模型。Open-source, local-first AI novel-writing IDE.",
+  "description": "开源、本地优先的长篇 AI 小说创作 IDE / 叙事操作系统 — 融合双层世界账本、60 张白盒风格卡、防写崩硬护栏、双轨尺度隔离、架空地图、拆书考据与多通道模型路由。Open-source, local-first long-form AI novel-writing IDE & narrative OS.",
   "keywords": [
     "ai",
     "novel-writing",
@@ -29,55 +29,61 @@
   "bugs": {
     "url": "https://github.com/AoharuCat/Closure/issues"
   },
-  "packageManager": "pnpm@10.8.1",
+  "packageManager": "pnpm@12.23.0",
   "engines": {
-    "node": ">=20 <24",
-    "pnpm": ">=10.0.0"
-  },
-  "pnpm": {
-    "onlyBuiltDependencies": [
-      "@swc/core",
-      "better-sqlite3",
-      "electron",
-      "esbuild"
-    ],
-    "overrides": {
-      "esbuild": "0.27.7",
-      "zod": "^3.24.3"
-    }
+    "node": ">=24.22.3 <25",
+    "pnpm": ">=12.0.0"
   },
   "scripts": {
-    "rebuild:native": "electron-rebuild -f -w better-sqlite3 --module-dir apps/desktop/client/shell",
-    "dev": "pnpm --filter @orison/desktop-shell dev",
+    "dev": "pnpm --filter @closure/desktop-shell dev",
     "build": "turbo run build",
-    "build:desktop": "pnpm --filter @orison/desktop-shell build",
-    "package:desktop": "pnpm --filter @orison/desktop-shell dist",
-    "package:desktop:portable": "pnpm --filter @orison/desktop-shell pack:portable",
-    "package:desktop:dir": "pnpm --filter @orison/desktop-shell pack:dir",
-    "test": "turbo run test",
-    "test:e2e": "pnpm --filter @orison/desktop-e2e test:e2e",
-    "lint": "eslint . && depcruise apps packages --config .dependency-cruiser.cjs",
+    "build:desktop": "pnpm --filter @closure/desktop-shell build",
+    "package:desktop": "pnpm --filter @closure/desktop-shell dist",
+    "package:desktop:lite": "pnpm --filter @closure/desktop-shell dist:lite",
+    "package:desktop:full": "pnpm --filter @closure/desktop-shell dist:full",
+    "package:desktop:portable": "pnpm --filter @closure/desktop-shell pack:portable",
+    "package:desktop:portable:lite": "pnpm --filter @closure/desktop-shell pack:portable:lite",
+    "package:desktop:dir": "pnpm --filter @closure/desktop-shell pack:dir",
+    "pack:dir:mac": "pnpm --filter @closure/desktop-shell pack:dir:mac",
+    "dist:lite:mac": "pnpm --filter @closure/desktop-shell dist:lite:mac",
+    "test": "node scripts/run-tests.mjs",
+    "test:fast": "node --input-type=module -e \"import { spawn } from 'node:child_process'; import { createRequire } from 'node:module'; import path from 'node:path'; const runOne = ([name, dir, args]) => new Promise((res) => { const cwd = path.resolve(dir); const vitest = path.join(path.dirname(createRequire(path.join(cwd, 'package.json')).resolve('vitest/package.json')), 'vitest.mjs'); const s = performance.now(); const child = spawn(process.execPath, [vitest, ...args], { cwd, stdio: 'inherit' }); child.on('error', (err) => { console.error('[test:fast:' + name + ']', err); res({ name, code: 1, ms: Math.round(performance.now() - s) }); }); child.on('close', (code) => res({ name, code: code ?? 1, ms: Math.round(performance.now() - s) })); }); const t0 = performance.now(); const [uiAndCompat, agent, agentLint, shell, contracts] = await Promise.all([(async () => { const u = await runOne(['ui','apps/desktop/client/ui',['run','--project','unit','--maxWorkers=4','--reporter=dot']]); const c = await runOne(['shared-contracts-compat','packages/shared-contracts',['run','--pool=threads','--maxWorkers=1','--testTimeout=30000','--reporter=dot','tests/narrative-time/scene-plan-query.test.ts']]); return [u, c]; })(), runOne(['agent','apps/desktop/agent',['run','--project','unit','--maxWorkers=5','--reporter=dot','--exclude','test/lintEngine.test.ts']]), runOne(['agent-lint','apps/desktop/agent',['run','--project','unit','--maxWorkers=1','--reporter=dot','test/lintEngine.test.ts']]), runOne(['shell','apps/desktop/client/shell',['run','--project','unit','--maxWorkers=4','--reporter=dot']]), runOne(['shared-contracts','packages/shared-contracts',['run','--pool=vmThreads','--maxWorkers=6','--testTimeout=30000','--reporter=dot','--exclude','tests/narrative-time/scene-plan-query.test.ts']])]); const results = [uiAndCompat[0], agent, agentLint, shell, contracts, uiAndCompat[1]]; console.log('[test:fast] summary: ' + results.map((r) => r.name + '=' + (r.code === 0 ? 'PASS' : 'FAIL') + '(' + (r.ms / 1000).toFixed(2) + 's)').join(', ') + ' | total=' + ((performance.now() - t0) / 1000).toFixed(2) + 's'); process.exit(results.some((r) => r.code !== 0) ? 1 : 0);\"",
+    "transcript:material": "turbo run transcript:material --filter @closure/desktop-shell",
+    "test:e2e": "pnpm --filter @closure/desktop-e2e test:e2e",
+    "lint": "eslint . && depcruise apps/desktop apps/diagnostics-worker/src packages --config .dependency-cruiser.cjs",
     "lint:fix": "eslint . --fix",
+    "format": "biome format --write .",
+    "format:check": "biome format .",
+    "hooks:install": "node scripts/setup-git-hooks.mjs",
     "deadcode": "knip",
     "typecheck": "turbo run typecheck",
-    "set-version": "node scripts/set-version.mjs"
+    "typecheck:fast": "node scripts/quality/check-engineering.mjs --typecheck-fast",
+    "check:architecture": "node scripts/check-architecture.mjs",
+    "check:bundle-size": "node scripts/check-bundle-size.mjs",
+    "check:docs": "node scripts/check-docs-hygiene.mjs",
+    "check:engineering": "node scripts/quality/check-engineering.mjs",
+    "check:standards": "node scripts/quality/check-engineering.mjs --strict-ratchet && node scripts/check-i18n-parity.mjs --require-all-10 && node scripts/i18n-sync.mjs --report-dead --fail-on-dead && node scripts/check-docs-hygiene.mjs && node --test scripts/quality/check-architecture.test.mjs",
+    "verify": "node scripts/quality/check-engineering.mjs --typecheck-fast && pnpm check:standards && node scripts/check-bundle-size.mjs",
+    "set-version": "node scripts/set-version.mjs",
+    "credits:generate": "node scripts/generate-open-source-credits.mjs",
+    "credits:check": "node scripts/generate-open-source-credits.mjs --check",
+    "credits:test": "node --test scripts/tests/open-source-credits.test.mjs"
   },
   "devDependencies": {
-    "@electron/rebuild": "^4.0.6",
-    "@eslint/js": "^9.39.4",
-    "@types/node": "^22.0.0",
-    "dependency-cruiser": "^17.4.3",
-    "eslint": "^9",
-    "eslint-import-resolver-typescript": "^4.4.5",
-    "eslint-plugin-i18next": "^6.1.4",
-    "eslint-plugin-import": "^2.32.0",
+    "@biomejs/biome": "^2.6.10",
+    "@eslint/js": "^10.0.1",
+    "@types/node": "^24.19.2",
+    "@typescript/native": "npm:typescript@7.0.2",
+    "dependency-cruiser": "^18.9.0",
+    "eslint": "^10.16.0",
+    "eslint-plugin-i18next": "^6.1.5",
     "eslint-plugin-react-hooks": "^7.1.1",
-    "globals": "^15.15.0",
-    "jsdom": "^26.1.0",
-    "knip": "^6.18.0",
-    "turbo": "^2.0.12",
-    "typescript": "^5.8.3",
-    "typescript-eslint": "^8",
-    "vitest": "^4.1.11"
+    "globals": "^17.15.0",
+    "jsdom": "^31.0.1",
+    "knip": "^6.51.1",
+    "turbo": "^2.11.13",
+    "typescript": "npm:@typescript/typescript6@6.0.2",
+    "typescript-eslint": "^8.74.0",
+    "vitest": "^5.1.2"
   }
 }

@@ -1,0 +1,1040 @@
+# ── craft ──
+craft:
+  title: "작법"
+  tabs:
+    guides: "공식 가이드 및 장르 라이브러리"
+    skills: "집필 방법론"
+    packs: "다작품 개인 프리셋 팩"
+    queue: "검토 대기열"
+    all: "전체 카드"
+    rejected: "폐기함"
+    terms: "용어집 관리"
+  status:
+    pending_review: "검토 대기"
+    verified: "검증됨"
+    rejected: "반려됨"
+  badge:
+    stale: "해설 재검토 필요"
+    staleHint: "출처를 다시 검증해야 하거나 변경/교정/삭제되었을 수 있습니다 — 해설 {count}건 재검토 필요(카드 상태는 유지)"
+    dispute: "견해 차"
+    disputeHint: "여러 출처의 해설 의미가 서로 다릅니다 — 우열을 가리지 않고 나란히 보존하며 rank로 필터링할 수 있습니다"
+    mergeCandidate: "중복 후보"
+  confidence:
+    low: "낮은 신뢰도"
+    mid: "중간 신뢰도"
+    high: "높은 신뢰도"
+    tooltip: "AI 신뢰도 {value}"
+  category:
+    qingxu: "감정 기법"
+    xinxicha: "정보 격차"
+    fubi: "복선"
+    qiaoduan: "전개 장치"
+    jiegou: "구조"
+    huoke: "유입 깔때기"
+    qidaigan: "기대감 관리"
+    jiegoudafa: "구조 전략"
+    zaogeng: "밈과 상호작용"
+    shijieguan: "세계관 수용력"
+    manzu: "만족감 계층"
+    renshe: "캐릭터 설계"
+    sucai: "소재"
+  rank:
+    approved: "인정함"
+    normal: "보통"
+    rejected: "비인정"
+  phase:
+    extracting: "항목 분리 중"
+    categorizing: "분류 중"
+    dedup: "중복 제거 중"
+    landing: "카드 생성 중"
+  stats:
+    pending: "대기 {count}"
+    verified: "검증 {count}"
+    rejected: "반려 {count}"
+    pendingTerms: "대기 용어 {count}"
+    dispute: "견해 차 {count}"
+  list:
+    loading: "불러오는 중…"
+    error: "불러오기 실패: {message}"
+    empty: "아직 작법 카드가 없습니다 — 자료 페이지에서 강의록/인터뷰에 증류를 실행하거나 오른쪽 위 「새 작법 카드」를 눌러 직접 등록하세요"
+    searchPlaceholder: "작법 카드 제목, 태그, 주장 또는 용어 검색…"
+    clearSearch: "지우기"
+    searchEmpty: "현재 검색 조건에 맞는 작법 카드나 용어가 없습니다"
+  queue:
+    unlinkedMaterial: "미연결 자료"
+    groupCount: "{count}장"
+    emptyWithTargets: "증류 가능한 자료가 {count}건 있습니다 — 자료 → 증류 → 검토 대기: 위의 「일괄 증류」를 누르거나 자료 페이지에서 건별로 실행하세요"
+    emptyRunning: "자료 증류가 진행 중입니다 — 완료되면 검토 대기 카드가 여기에 나타납니다"
+    emptyDone: "모두 처리되었습니다 — 검토 대기 카드, 나란히 비교 작업, 미증류 새 자료가 없습니다"
+    importMaterialsCta: "참고 자료 가져오기"
+    emptyUnknown: "자료 풀이 아직 준비되지 않아(미로드 또는 읽기 실패) 증류 가능 자료 여부를 확인할 수 없습니다 — 「새로고침」을 눌러 재시도하세요"
+  rejected:
+    empty: "폐기함이 비어 있습니다 — 반려된 카드는 여기에 보관되며 되살릴 수 있습니다"
+  card:
+    back: "목록으로"
+    verify: "검증됨 표시"
+    reject: "반려"
+    rejectConfirm: "반려 확인"
+    rejectReasonLabel: "반려 사유 (선택 · 폐기함에서 확인 가능)"
+    rejectReasonShown: "반려 사유: {reason}"
+    recover: "복구"
+    title: "기법 이름"
+    term: "표제어 (대분류는 표제어를 따라 자동 연동)"
+    disputeToggle: "견해 차 표시"
+    disputeOn: "견해 차 있음 (클릭해 해제)"
+    disputeOff: "견해 차 없음 (클릭해 표시)"
+    tags: "태그"
+    tagPlaceholder: "태그 추가…"
+    tagAdd: "추가"
+    tagRemove: "태그 {tag} 제거"
+    condensed: "핵심 주장 (의미 보존 압축)"
+    sourceMaterials: "출처: {names}"
+    points: "실행 요점 (한 줄에 하나씩)"
+    scenarios: "적용 장면 (한 줄에 하나씩)"
+    counterexamples: "반례 (한 줄에 하나씩)"
+    listFieldPlaceholder: "한 줄에 하나씩 입력, 비우면 없음"
+    teachingCount: "해설 {count}건"
+    teachings: "해설 ({count})"
+    unknownAuthor: "저자 미상"
+    originDecon: "작품 분석 사례 《{book}》"
+    originDeconNoTitle: "작품 분석 사례"
+    tierOriginal: "원작"
+    tierCommunity: "커뮤니티"
+    tierCriticism: "비평"
+    staleHint: "출처 자료를 재검증해야 하거나 변경/교정/삭제되었습니다 — 인용 스냅샷은 유효하나 앵커 위치가 달라졌을 수 있습니다"
+    mediaStaleBadge: "출처 재검증 대기"
+    mediaStaleHint: "이번 뷰에서는 원본 미디어 파일을 아직 재검증하지 않았거나 파일이 변경/이동되었을 수 있습니다 — 화면 관찰과 저장된 앵커는 유지되니 신뢰하기 전 원본 미디어를 대조하세요"
+    anchorJump: "원문 위치 열기"
+    anchorHint: "문단 {para} · 문자 {chars} (자료 파생 .md 기준면)"
+    anchorOpened: "자료 원문을 열었습니다 (문단 {para})"
+    anchorMissing: "자료 또는 파생 .md가 없습니다(삭제되었나요?) — 인용 스냅샷은 카드에 그대로 유지됩니다"
+    anchorOpenFailed: "원문 열기 실패"
+    anchorPathCopied: "전역 보관함 자료 경로가 복사되었습니다. 시스템 편집기로 여세요: {path}"
+    originMediaWeb: "웹페이지 스냅샷 분석"
+    originMediaVideo: "로컬 동영상 분석"
+    mediaSourceJump: "원본 미디어 파일 위치 찾기"
+    mediaSourceJumpHint: "폴더에서 원본 미디어를 표시하거나 경로 복사 (출처: {sourceId})"
+    mediaSourceMissing: "원본 미디어 파일을 찾지 못했습니다(이동 또는 삭제되었을 수 있음) — 화면 관찰 기록은 카드에 그대로 유지됩니다"
+    mediaSourceRevealed: "폴더에서 원본 미디어 파일 위치를 열었습니다"
+    observationLabel: "연구원 화면 관찰"
+    observationNotQuote: "원문 축자 인용 아님 · 작가 검토 대기"
+    consumedModalitiesLabel: "이번에 실제 사용한 모달리티"
+    modality_screenshots: "웹페이지 원본 스크린샷"
+    modality_frames: "동영상 정밀 프레임 추출"
+    modality_subtitles: "외부 자막 타임라인"
+    modalityNoAudio: "원음 트랙 미사용"
+    anchorWebScreenshot: "웹 스크린샷 앵커 #{id}"
+    anchorVideoFrame: "동영상 프레임 {time} (디코딩 시각 {pts}초)"
+    anchorBasisExact: "정확한 프레임 앵커"
+    anchorSubtitleCues: "자막 구간 {range} ({count}건)"
+    anchorCueCalibrated: "보정된 타임라인"
+    anchorCueApproximate: "근사 타임라인 (오프셋 {offset} ms)"
+    mediaExpandImage: "원본 이미지 펼치기"
+    mediaCollapseImage: "원본 이미지 접기"
+    mediaPreviewUnavailable: "앵커 이미지를 읽을 수 없습니다: {path}"
+    mediaPreviewLoading: "앵커 이미지 읽는 중…"
+    mediaLimitationsLabel: "근거 한계 안내"
+    delete: "삭제"
+    deleteTitle: "집필 기법 카드 삭제"
+    deleteConfirm: "기법 카드 \"{title}\"을(를) 영구적으로 삭제할까요? 이 작업은 되돌릴 수 없습니다."
+  tagFilterHint: "클릭해 이 태그로 필터링"
+  merge:
+    title: "나란히 비교"
+    pendingTitle: "병합 검토 대기 ({count})"
+    rowTitle: "중복 후보 주장"
+    newClaim: "새 주장"
+    existing: "기존 카드"
+    similarity: "유사도 {value}"
+    similarityHint: "embedding 코사인 유사도 (순수 코드 측정치) — ≥0.98은 자동 병합되었으며 여기는 0.85–0.98 사람 검토 구간입니다"
+    disputePredicted: "LLM이 의미 상반 예측: {reason}"
+    noDispute: "LLM 판정: 견해 차 없음"
+    disputeUnavailable: "견해 차 판정 불가 (증류 당시 LLM 판정 실패)"
+    existingGone: "기존 카드가 이미 삭제되어 병합할 수 없습니다. 왼쪽의 새 주장을 확인한 뒤 「분리 유지」(새 카드) 또는 「기각」을 선택하세요."
+    merge: "병합"
+    independent: "분리 유지"
+    dismiss: "기각"
+    reviewGone: "이 비교 작업은 이미 결정되었거나 존재하지 않습니다"
+  terms:
+    pendingTitle: "병합 대기 용어 ({count})"
+    pendingEmpty: "병합 대기 용어가 없습니다 — AI 어휘 목록 밖의 제안이 여기에 나타납니다"
+    approve: "승인"
+    merge: "병합 대상"
+    mergeTargetPlaceholder: "병합할 대상…"
+    allTitle: "전체 용어 ({count})"
+    mergedInto: "병합됨 → {target}"
+    pendingSuffix: " (대기)"
+  distill:
+    run: "증류"
+    jump: "작법 카드 보기"
+    idleBadge: "미증류"
+    pendingBadge: "증류 대기 중"
+    runningBadge: "{phase} · {elapsed}"
+    runningTooltip: "{phase} · 경과 {elapsed}"
+    doneBadge: "증류됨 · 산출 {count}"
+    doneTooltip: "새 카드 {newCards}장 · 해설 {mergedAuto}건 자동 병합"
+    doneTooltipStats: "장부: 주장 {claims} · 앵커링 {anchored} · 무앵커 제외 {droppedNoAnchor} · 형식 불량 제외 {droppedMalformed} · 미분류 제외 {droppedNoCategory}"
+    doneErrorNote: "비고: {note}"
+    failedBadge: "증류 실패 · 클릭해 재시도"
+    deletedBadge: "자료 삭제됨"
+    notDistillable: "자료 미준비 (pending/failed는 증류 불가)"
+    queuedToast: "증류 대기열에 추가했습니다"
+    failedToast: "증류 대기열 등록 실패: {message}"
+    batchHead: "일괄 증류"
+    batchCount: "증류 대기 {count}건"
+    batchRun: "미증류 자료 일괄 증류"
+    batchRunHint: "미증류 또는 증류 실패 자료 {count}건을 대기열에 추가합니다(진행 단계는 위 실행 바 참고)"
+    batchEmpty: "증류 가능한 자료가 없습니다(자료 미준비 또는 이미 증류됨/증류 진행 중)"
+    batchQueuedToast: "자료 {count}건을 일괄 대기열에 등록했습니다"
+    batchCountUnknown: "증류 가능 수량 미상"
+    batchPoolUnknown: "자료 풀이 아직 준비되지 않았습니다 — 「새로고침」을 눌러 재시도하세요"
+    skip:
+      not-found: "자료를 찾을 수 없음"
+      not-ready: "자료 미준비 (pending/failed는 증류 불가)"
+      already-running: "증류 진행 중"
+      hash-unchanged: "이미 증류되었고 원본 변경 없음 — 건너뜀"
+  action:
+    refresh: "새로고침"
+    newCard: "새 작법 카드"
+  detail:
+    label: "작법 상세"
+    close: "상세 닫기"
+    resize: "상세 패널 너비 조절"
+  hub:
+    docType:
+      shuangdian: "카타르시스 장치"
+      jinshouzhi: "치트키 체계"
+      playbook: "장르 매뉴얼"
+      qiaoduan: "플롯 비트"
+      jiezou: "리듬 규범"
+      liliang: "파워 시스템"
+      pattern: "구조 뼈대"
+      character: "캐릭터 설계"
+      kaogu: "고증 자료"
+      uncategorized: "미분류"
+    source:
+      bundled: "공식 내장"
+      user_overlay: "내 오버레이"
+      user_research: "AI 리서치"
+      decon: "작품 분석 축적"
+    guides:
+      detailLabel: "공식 가이드 및 지식 문서 상세"
+      searchPlaceholder: "가이드 제목, 요약, 태그 또는 장르 검색…"
+      filterType: "기법 분류별 필터"
+      filterSource: "문서 출처별 필터"
+      allTypes: "전체 분류"
+      allSources: "전체 출처"
+      pinnedOnly: "이 책에 고정됨만 ({count})"
+      summaryCount: "{shown} / {total}편 표시 중 (오버레이 {overlays})"
+      empty: "현재 지식 베이스에 표시할 가이드 문서가 없습니다"
+      filterEmpty: "현재 필터 조건에 맞는 문서가 없습니다"
+      overlayBadge: "사용자 지정 오버레이"
+      adultBadge: "성인 장르 (R18)"
+      recommendedBadge: "현재 장르 추천"
+      pinnedBadge: "이 책에 고정됨"
+      pinAction: "현재 책에 고정"
+      unpinAction: "이 책 고정 해제"
+      pinNeedsProject: "가이드를 고정하려면 먼저 프로젝트를 여세요"
+      pinLimitReached: 책당 최대 {max}개의 가이드만 상시 고정할 수 있습니다. 먼저 하나를 해제해 주세요
+      pinnedToast: "현재 책에 고정되었습니다. 집필 참고 시 상단에 우선 표시됩니다"
+      unpinnedToast: "현재 책에서 고정을 해제했습니다"
+      quoteInChatAction: 대화에 인용
+      quoteInChatPrompt: '현재 집필 작업을 돕기 위해 작법 가이드 "{title}"(ID: {id})를 참고해 주세요: {summary}'
+      quotedInChatToast: '"{title}"을(를) Closure 대화에 인용했습니다'
+      editOverlay: "내 전역 오버레이 편집"
+      cancelEdit: "편집 취소"
+      saveOverlay: "전역 오버레이로 저장"
+      savingOverlay: "저장 중…"
+      resetDefault: "공식 기본값 복원"
+      deleteCustom: "사용자 지정 문서 삭제"
+      overlayEmptyError: "본문 내용은 비워 둘 수 없습니다"
+      overlaySavedToast: "내 전역 오버레이로 저장했습니다"
+      overlaySaveFailed: "오버레이 저장 실패: {message}"
+      overlayResetToast: "공식 기본 버전으로 복원했습니다"
+      customDeletedToast: "사용자 지정 문서를 제거했습니다"
+      overlayResetFailed: "복원 실패: {message}"
+      fieldTitle: "문서 제목"
+      fieldType: "기법 분류"
+      fieldSummary: "요약 소개"
+      fieldTags: "태그 (쉼표 구분)"
+      fieldBody: "본문 (Markdown)"
+      sourceUrlLabel: "참고 출처: {url}"
+    skills:
+      detailLabel: "집필 방법론 상세"
+      searchPlaceholder: "집필 방법론 이름, 용도 또는 참고표 검색…"
+      summaryCount: "총 {count}개 방법론"
+      empty: "내장 집필 방법론을 찾지 못했습니다"
+      filterEmpty: "현재 검색과 일치하는 방법론이 없습니다"
+      refsCount: "참고 부록 {count}부"
+      mainDocTab: "주 방법론 (SKILL.md)"
+      copyAction: "전문 복사"
+      copiedToast: "방법론 전문을 클립보드에 복사했습니다"
+      copyFailedToast: "복사 실패 — 직접 선택해 복사해 주세요"
+      launchInChatAction: 대화에서 실행(@{skillId})
+      launchInChatPrompt: '@{skillId} "{title}" 방법론을 적용해 현재 작품을 분석하고 다음 전개를 도와주세요:'
+      launchedInChatToast: '"{title}"을(를) Closure 대화에 불러왔습니다'
+      categories:
+        screenwriting: 각본 공방 및 도입부 퇴고
+        methodology: 구조 및 서사 방법론
+        craftOverlay: 단일 턴 작법 강화
+        coldStart: 신작 콜드스타트 가이드
+        custom: 작품 결정체 및 사용자 스킬
+      displayNames:
+        screenwritingCraft: 각본식 장면 구상과 3장면 전개
+        openingThreeChaptersOptimizer: 도입부 3장 연재 계약 진단
+        writersRoomRevisionCoach: 작가실 합평 퇴고 코치
+        antiCollapseGuardrailsMethod: 장편 붕괴 방지 가드레일 설계
+        characterArchitect: 캐릭터 아키텍처와 입체 조형
+        desireEmotionMethod: 욕망 구동과 감정 텐션 기법
+        fourCausesMethod: 4원인 서사 인과 추론법
+        informationGapMethod: 정보 격차와 서스펜스 직조법
+        pacingRhythmMethod: 템포 제어와 카타르시스 배치
+        sceneDramaMethod: 장면 극적 갈등 구성법
+        sixStepMethod: 6단계 장편 메인 아크 추론법
+        storyPremiseMethod: 스토리 전제와 하이콘셉트 추출
+        worldBuildingMethod: 세계관 및 규칙 체계 구축
+        worldSystemArchitect: 세계 규칙 및 시스템표 설계
+        characterNaming: 고증 기반 작명 어시스턴트
+        narrativeDepthArchitect: 서사 깊이와 행간·서브텍스트 정련
+        sceneStorycraftDirector: 단일 장면 블로킹·연출 디렉터
+        characterCraftArchitect: 인물 아크 및 언행 일관성
+        coldStartThorough: "콜드스타트: 입체적 정밀 구축"
+        coldStartBackbone: "콜드스타트: 핵심 뼈대 속공"
+        coldStartLightweight: "콜드스타트: 초경량 즉시 집필"
+      descriptions:
+        screenwritingCraft: 극성 반전, 서브텍스트 블로킹, 동일 주제 3장면 테스트로 고긴장 장면을 설계합니다.
+        openingThreeChaptersOptimizer: 웹소설 계약 기준에 따라 1~3장의 후킹, 갈등 보상, 무대 전환 지점을 장별로 진단합니다.
+        writersRoomRevisionCoach: 작가실 다각도 합평을 시뮬레이션해 막히거나 밋밋한 초고의 구조를 진단하고 국소 재집필을 안내합니다.
+        antiCollapseGuardrailsMethod: 장편 연재를 위해 설정 경계, 악역의 합리성, 힘의 상한선, 개연성 붕괴 방지 가드레일을 세웁니다.
+        characterArchitect: 주인공과 군상의 욕망 연쇄, 내면 결핍, 독자적 의제, 관계망의 긴장감을 구축합니다.
+        desireEmotionMethod: 인물의 외적 목표, 내적 갈망, 장면별 감정 고조 곡선을 해체해 설계합니다.
+        fourCausesMethod: 질료인·형상인·동력인·목적인의 4가지 원인으로 메인 플롯과 반전의 필연성을 검증합니다.
+        informationGapMethod: 독자와 등장인물 사이의 정보 비대칭을 설계해 날카로운 서스펜스와 반전을 끌어냅니다.
+        sixStepMethod: 6단계 구조를 통해 메인 스토리의 점진적 상승, 국면별 위기, 핵심 카타르시스 회수를 추진합니다.
+        worldSystemArchitect: 규칙이 정합적인 세계 기반, 세력 간 이해 충돌, 추적 가능한 수치/시스템표를 설계합니다.
+        characterNaming: 시대 배경, 계층적 분위기, 음율 호흡을 반영해 겹치지 않고 인상 깊은 이름을 생성합니다.
+        narrativeDepthArchitect: 단일 장면의 서브텍스트 밀도, 모티프 호응, 다층적 극적 울림을 끌어올립니다.
+        sceneStorycraftDirector: 구체적인 한 장면의 동선 배치, 감각 앵커, 비트 단위 호흡을 정교하게 연출합니다.
+        characterCraftArchitect: 캐릭터의 대사 어조, 행동 동기, 성장 아크가 흔들리지 않도록 일관성을 조율합니다.
+        coldStartThorough: "차근차근 쌓아 올리는 장편용: 기획 브리프, 세계관, 인물 군상, 권별 개요를 항목별로 다듬습니다."
+        coldStartBackbone: "빠른 뼈대 구축용: 핵심 후킹, 주인공 목표, 초반 3장 전개 경로를 신속히 확정합니다."
+        coldStartLightweight: "영감 즉시 집필용: 최소 필수 설정만 잡고 곧바로 제1장 시범 집필과 드로우로 들어갑니다."
+      producesLabels:
+        worldGuardrails: 세계 가드레일
+        characterEnsemble: 군상 캐릭터
+        characterDesign: 캐릭터 설계
+        storyPremise: 스토리 전제
+        informationGap: 정보 격차
+        pacingRhythm: 템포 설계
+        sceneDrama: 장면 갈등
+        outlineArchitecture: 개요 구조
+        writingRules: 집필 규칙
+    packs:
+      detailLabel: "다작품 개인 프리셋 팩 상세"
+      searchPlaceholder: "프리셋 팩 이름, 소개 또는 출처 프로젝트 검색…"
+      filterKind: "프리셋 팩 유형별 필터"
+      allKinds: "전체 유형"
+      summaryCount: "총 {count}개 프리셋 팩"
+      empty: "다작품 개인 프리셋 팩이 아직 없습니다 — 문체/가드레일/리듬/작품 분석 페이지에서 원클릭 저장할 수 있습니다"
+      filterEmpty: "현재 필터 조건에 맞는 프리셋 팩이 없습니다"
+      fromProject: "출처 《{project}》"
+      payloadLabel: "프리셋 팩 내용 미리보기 (JSON)"
+      copyAction: "JSON 복사"
+      exportAction: "파일 내보내기"
+      deleteAction: "프리셋 팩 삭제"
+      copiedToast: "프리셋 팩 내용을 클립보드에 복사했습니다"
+      copyFailedToast: "복사 실패"
+      exportedToast: "프리셋 팩 「{name}」을(를) 내보냈습니다"
+      deleteConfirmTitle: "다작품 프리셋 팩 삭제"
+      deleteConfirmMessage: "프리셋 팩 「{name}」을(를) 영구 삭제할까요? 다른 작품에 이미 적용된 설정에는 영향을 주지 않습니다."
+      deletedToast: "프리셋 팩 「{name}」을(를) 삭제했습니다"
+      deleteFailedToast: "프리셋 팩 삭제 실패: {message}"
+      kind:
+        writing_rules: "문체 및 집필 규칙"
+        guardrails: "가드레일 및 금기"
+        plot_ruler: "리듬 척도"
+        card_schema: "설정 카드 템플릿"
+        custom_table: "사용자 지정 시스템 표"
+        world_sim: "세계 시뮬레이션 규칙"
+        atlas: "도감 프리셋"
+        genre_bundle: "장르 번들 팩"
+        anti_cliche_wordbank: "상투어 방지 어휘집"
+        decon_bundle: "작품 분석 레시피 팩"
+      reuseHint:
+        writing_rules: "임의 프로젝트의 「문체 규칙」 페이지에서 이 문체와 서사 규범을 바로 가져와 재사용할 수 있습니다."
+        guardrails: "프로젝트의 가드레일 설정 페이지에서 이 팩을 적용해 창작 경계와 금칙어를 원클릭 동기화할 수 있습니다."
+        plot_ruler: "아웃라인과 구조 패널에서 이 척도의 권/챕터 리듬 배분을 참고하거나 적용할 수 있습니다."
+        card_schema: "설정 페이지에서 새 설정 카드나 사용자 지정 필드를 만들 때 이 필드 뼈대를 재사용할 수 있습니다."
+        custom_table: "시스템 표/수치 패널에서 이 표 구조대로 새 책의 시스템 표를 즉시 초기화할 수 있습니다."
+        world_sim: "세계 시뮬레이션 페이지에서 새 샌드박스를 만들 때 이 세력과 추론 매개변수를 재사용할 수 있습니다."
+        atlas: "세계 도감 페이지에서 이 공간 범례와 레이어 구성을 재사용할 수 있습니다."
+        genre_bundle: "같은 장르의 새 작품을 만들 때 초기화 청사진으로 전체를 재사용할 수 있습니다."
+        anti_cliche_wordbank: "문체 규칙과 스타일 점검에서 이 어휘집을 켜 상투어 반복을 막을 수 있습니다."
+        decon_bundle: "작품 분석 차원, 설정 요약, 문체 통계를 담아 새 책의 초반 보정과 문체 대조에 활용할 수 있습니다."
+      openWritingRules: 문체 규칙 열기
+      openDecon: 작품 분석 열기
+    manualCard:
+      dialogTitle: "직접 작법 카드 만들기"
+      titlePlaceholder: "예: 3단계 점진적 대비 카타르시스"
+      summaryPlaceholder: "이 기법이 어떤 집필 문제를 해결하는지 한 줄로 요약…"
+      condensedPlaceholder: "핵심 원리와 구체적 작성법을 명확히 적으세요(작법 카드의 핵심 주장으로 저장됩니다)…"
+      tagsPlaceholder: "예: 카타르시스, 포석, 서스펜스 (쉼표 구분)"
+      ratingScopeLabel: "적용 등급"
+      scopeGeneral: "전 연령 공용"
+      scopeAdult: "성인용 전용 (R18)"
+      sectionClaim: "핵심 주장"
+      sectionPoints: "실행 요점"
+      sectionScenarios: "적용 장면"
+      sectionCounterexamples: "흔한 반례"
+      cancel: "취소"
+      submit: "전역 작법 보관함에 저장"
+      saving: "저장 중…"
+      createdToast: "작법 카드 「{title}」을(를) 만들어 전역 지식 베이스에 저장했습니다"
+      createFailedToast: "새 작법 카드 만들기 실패: {message}"
+    terms:
+      preWriteReadiness: 집필 전 준비 점검
+      cognitionGraph: 캐릭터 인지 시점
+      independentAgenda: 독립 행동 아젠다
+      syncIntoStoryFiles: 작품 설정 및 개요 파일에 자동 반영
+      storyUnits: 스토리 유닛
+      settingArchive: 관련 설정 아카이브
+    experts:
+      sectionTitle: 심층 탐구 전문가 프로필(기본·프로젝트)
+      countSummary: 기본 {builtin}개 · 프로젝트 사용자 지정 {project}개
+      loadError: "전문가 프로필을 불러오지 못했습니다: {message}"
+      layerBuiltin: 기본 제공
+      layerProject: 프로젝트 사용자 지정
+      securityWarn: 보안 경고
+      securityWarnHint: 이 전문가 프로필에서 보안 검토 경고가 감지되었습니다. 지시 범위를 확인하세요.
+      securityBlocked: 보안 차단됨
+      securityBlockedHint: 고위험 보안 규칙에 의해 차단되어 심층 탐구 실행 시 불러오지 않습니다.
+    learn:
+      openBtn: 경험에서 스킬 결정화(/learn)
+      dialogTitle: 경험에서 프로젝트 스킬 결정화(/learn)
+      dialogSubtitle: 집필 복기에서 검증된 기법과 주의점을 프로젝트 스킬로 저장해 보안 검증 후 클로저가 자동 활용합니다.
+      needsProject: 프로젝트에 스킬을 저장하려면 먼저 프로젝트를 열어 주세요.
+      requiredFieldsError: 스킬 이름, 간단한 설명, 방법론 본문을 모두 입력해 주세요.
+      bridgeUnavailable: 데스크톱 스킬 결정화 인터페이스를 현재 사용할 수 없습니다. 앱을 재시작하거나 잠시 후 다시 시도하세요.
+      savedToast: 프로젝트 스킬 「{slug}」을(를) 결정화했습니다
+      saveFailedGeneric: 스킬 결정화에 실패했습니다. 입력 내용을 확인한 뒤 다시 시도하세요.
+      successTitle: "프로젝트 스킬 저장 완료: {slug}"
+      savedPathLabel: "저장 경로:"
+      descriptionTruncatedHint: "참고: 간단한 설명이 길이 제한을 초과해 자동으로 축약되었습니다."
+      securityWarningsTitle: 저장됨(보안 검토 경고 포함)
+      securityBlockedTitle: 보안 검사에 의해 차단됨(저장되지 않음)
+      alreadyExistsHint: 같은 이름의 스킬 「{slug}」이(가) 이미 있습니다. 덮어쓰려면 아래 옵션을 체크한 뒤 다시 저장하세요.
+      reasonInvalidSlug: 스킬 이름으로 유효한 식별자를 만들 수 없습니다. 더 명확한 이름을 입력해 주세요.
+      reasonEmptyBody: 방법론 본문은 비워 둘 수 없습니다.
+      reasonSecurityBlocked: 고위험 보안 차단 규칙(명령 우회·정보 유출 패턴 등)에 해당합니다. 문제 구문을 제거한 뒤 다시 시도하세요.
+      reasonAlreadyExists: 동일한 프로젝트 스킬이 이미 존재합니다
+      reasonSandboxReadonly: 예제 샌드박스 작품은 읽기 전용이므로 프로젝트 스킬을 저장할 수 없습니다.
+      reasonPathEscape: 대상 경로가 프로젝트 안전 디렉터리 경계를 벗어나 쓰기가 거부되었습니다.
+      reasonRatingTrackBlocked: 현재 작품 등급 트랙에서는 이 내용을 저장할 수 없습니다.
+      reasonInvalidInput: 입력 형식이 올바르지 않습니다. 항목을 확인한 뒤 다시 시도하세요.
+      fieldName: 스킬 이름
+      fieldNamePlaceholder: "예: faction-info-gap-pacing"
+      fieldPermission: 적용 권한 모드
+      permission_discussion: 토론 공창
+      permission_execution: 실행 반영
+      permission_readonly: 읽기 전용
+      permission_suggest: 제안 모드
+      permission_auto: 자동 협업
+      fieldDescription: 간단한 트리거 설명
+      fieldDescriptionHint: 클로저가 이 스킬을 언제 불러와야 하는지 한 문장으로 설명합니다.
+      fieldDescriptionPlaceholder: "예: 3개 이상 세력의 정보 격차나 반전 복선을 설계할 때 적용"
+      fieldBody: 방법론 본문(Markdown)
+      fieldBodyPlaceholder: 재사용 가능한 판단 절차, 피해야 할 반례 체크리스트, 집필 원칙을 작성하세요…
+      fieldAppliesTo: 적용 상황(선택)
+      fieldAppliesToPlaceholder: "예: 권모 회차, 절정 반전 직전"
+      fieldProduces: 산출 유형(선택)
+      fieldProducesPlaceholder: "예: scene-drama, information-gap"
+      fieldSourceSummary: 경험 출처 메모(선택)
+      fieldSourceSummaryPlaceholder: "예: 12화 퇴고 복기 및 갭 트리 3차 심화 결론"
+      fieldOverwrite: 같은 이름의 프로젝트 스킬이 있으면 덮어쓰기
+      createAnother: 다른 스킬 계속 추가
+      cancelBtn: 취소
+      doneBtn: 완료
+      submitBtn: 검증 후 스킬 저장
+      submittingBtn: 보안 검사 및 저장 중…
+  toast:
+    saved: "저장됨"
+    savedDowngraded: "저장됨 — 검증된 카드를 편집해 검토 대기로 돌아갔습니다"
+    saveFailed: "저장 실패: {message}"
+    reviewFailed: "작업 실패: {message}"
+    verified: "검증됨 — 이 카드가 검색 대상에 포함되었습니다"
+    rejected: "반려됨 — 카드는 폐기함에 보관되며 복구 가능합니다"
+    recovered: "복구됨 — 카드가 검토 대기로 돌아갔습니다"
+    rankSaved: "해설 rank가 업데이트되었습니다 (카드 상태 변경 없음)"
+    mergeMerged: "병합됨 — 해설이 기존 카드에 연결되었습니다 (검토 대기로 복귀)"
+    mergeIndependent: "분리됨 — 새 카드가 생성되었습니다 (검토 대기)"
+    mergeDismissed: "이 주장을 기각했습니다 (이력 보존)"
+    mergeFailed: "결정 실패: {message}"
+    termApproved: "용어 「{name}」 승인됨"
+    termMerged: "용어 「{name}」 병합됨 — 카드 {count}장이 대상 용어로 재연결되었습니다"
+    termFailed: "용어집 작업 실패: {message}"
+    deleted: "기법 카드를 삭제했습니다"
+    deleteFailed: "기법 카드 삭제 실패: {message}"
+
+# ── materials ──
+materials:
+  parser:
+    jobSummary: "{status} · {mode}"
+    historyEntry: "{status} · {mode} · {created}"
+    stoppedLocalNotice: "로컬 대기를 중지했습니다. 실제 실행 상태는 원래 작업을 조회해 확인하세요. 취소는 아직 확정되지 않았습니다."
+    taskRevision: "이 작업 시작 시의 설정 버전: {revision}"
+    settings: "파싱 설정"
+    title: "문서 파싱 · {name}"
+    refresh: "파싱 진행률 조회"
+    loading: "파싱 기록 읽는 중…"
+    readFailed: "파싱 기록 읽기 실패: {message}"
+    unavailable: "파싱을 일시 사용할 수 없습니다: {message}"
+    notStarted: "이 PDF에는 아직 파싱 기록이 없습니다."
+    startLocal: "로컬 파싱 시작"
+    startOnline: "업로드 후 공식 온라인 파싱 시작"
+    uploadNotice: "이 PDF를 MinerU 공식 서비스로 업로드합니다. 할당량과 제한은 공식 안내를 따릅니다."
+    localNotice: "이 PC에서 파싱하며 실패해도 자동으로 업로드하지 않습니다."
+    frozenSettings: "이 작업은 시작 시점의 처리 위치와 설정을 유지합니다. 설정 변경은 이후 작업에만 적용됩니다."
+    stages: "파싱 및 가져오기 진행 상황"
+    working: "문서 처리 중"
+    retrySuffix: "미완료 단계 이어하기"
+    stopWaiting: "대기 중지"
+    stoppedNotice: "로컬 대기를 중지했으나 온라인 작업은 계속 실행 중일 수 있습니다. 조회나 이어하기 시 원래 작업을 사용합니다."
+    source: "원본 페이지 출처 보기"
+    sourcePage: "{page}페이지"
+    noPageText: "이 페이지에서 추출해 표시할 텍스트가 없습니다."
+    region: "원본 페이지 영역 (PDF pt): {bounds}"
+    normalizedRegion: "원본 페이지 영역 (정규화 좌표): {bounds}"
+    pageOnly: "신뢰할 수 있는 영역 정보가 제공되지 않아 원본 페이지만 표시합니다."
+    confidence: "파서가 제공한 신뢰도: {value}"
+    viewFigure: "도표/표 이미지 보기"
+    viewPageImage: "원본 전체 페이지 이미지 보기"
+    noPageImage: "파서가 검증된 전체 페이지 이미지를 제공하지 않았습니다. 도표 이미지는 전체 페이지를 대신하지 않습니다."
+    loadingImage: "저장된 이미지 읽는 중"
+    imageFailed: "이미지를 읽지 못했습니다. 리소스를 다시 선택해 재시도하세요."
+    sourceImage: "{page}페이지 전체 이미지"
+    figureImage: "{page}페이지 도표 리소스"
+    detailsTruncated: "현재 표시에서는 일부 페이지나 내용이 생략되었습니다. 파싱 누락을 뜻하지는 않습니다."
+    history: "파싱 기록"
+    mode:
+      local: "로컬 MinerU"
+      online: "공식 온라인 MinerU"
+    status:
+      pending: "처리 대기"
+      running: "처리 중"
+      completed: "파싱 및 가져오기 완료"
+      failed: "미완료"
+      partial: "일부만 완료"
+      unknown: "상위 실행 결과 대조 필요"
+      stopped: "대기 중지됨"
+      stale: "원본 파일 또는 설정이 변경되어 이전 결과를 게시하지 않았습니다"
+    stage:
+      execution: "파싱"
+      fetch: "결과 가져오기"
+      persist: "구조 및 리소스 저장"
+      import: "자료 가져오기"
+      index: "검색 인덱스 준비"
+      notify: "알림 업데이트"
+    stageState:
+      pending: "시작 전"
+      running: "진행 중"
+      done: "완료됨"
+      failed: "실패 (복구 방법 확인)"
+      unknown: "대조 대기"
+    coverage:
+      partial: "요청한 페이지 중 일부만 가져왔으므로 전체 파싱 완료로 보지 않습니다."
+      unknown: "페이지 적용 범위가 확인되지 않았으므로 전체 파싱 완료로 보지 않습니다."
+  library:
+    metadataUnavailable: "전역 자료실이 일시적으로 비활성 상태입니다. 편집 내용은 이 폼에 유지되니 저장 전 자료실 상태를 확인하세요."
+    importUnavailable: "전역 자료실이 일시적으로 비활성 상태입니다. 입력과 기존 결과는 유지되니 가져오기 전 자료실 상태를 확인하거나 「이 프로젝트」를 선택하세요."
+    title: "전역 자료실 활성화"
+    loading: "전역 자료실 조회 중…"
+    unavailable: "기존 자료는 계속 볼 수 있습니다. 전역 자료실을 활성화하면 자료 처리를 계속할 수 있습니다."
+    enable: "전역 자료실 활성화"
+    busy: "활성화 중…"
+    ready: "전역 자료실 사용 가능"
+    confirm: "현재 자료실에 {count}건의 자료가 있습니다. 기존 자료, 교정 내용, 출처 정보는 보존됩니다. 활성화 후 새로운 처리 기록을 남기기 시작하며 이전 처리 기록은 복구할 수 없습니다. 이 단계에서 자료를 재처리하지는 않습니다."
+    failed: "전역 자료실 활성화 또는 조회 실패: {message}. 새로고침해 현재 상태를 확인하세요."
+    recovery: "전역 자료실 복구가 필요합니다: {message}"
+  title: "자료"
+  scope:
+    project: "이 프로젝트"
+    global: "전역 보관함"
+    projectDisabledHint: "열린 프로젝트 없음 — 전역 보관함으로 전환하거나 프로젝트를 먼저 여세요"
+  list:
+    name: "이름"
+    medium: "출처"
+    quality: "품질"
+    chapters: "분장"
+    chars: "글자 수"
+    time: "수집 시각"
+    empty: "아직 자료가 없습니다 — 파일을 끌어다 놓거나 선택해 수집을 시작하세요"
+    searchPlaceholder: "자료 이름, 저자, 형식 또는 출처 검색…"
+    clearSearch: "지우기"
+    searchEmpty: "현재 검색 조건에 맞는 자료가 없습니다"
+    loading: "불러오는 중…"
+    error: "불러오기 실패: {message}"
+    retry: "다시 시도"
+    emptyGuide: 참고 소설, 설정 노트, 고증 자료, 샘플 원고(Markdown, TXT, PDF, DOCX, EPUB)를 끌어다 놓으면 AI 검색·작품 분석·작법 카드 추출에 바로 활용할 수 있습니다.
+    emptyBrowse: 로컬 파일 선택
+  preview:
+    paneLabel: "전역 자료 본문 미리보기"
+    readOnlyBadge: "전역 보관함 읽기 전용 미리보기"
+    charsInfo: "{shown} / {total}자 표시됨"
+    copyPath: "경로 복사"
+    loading: "전역 자료 본문 읽는 중…"
+    error: "본문 미리보기 로드 실패: {message}"
+    truncatedHint: "앞 {shown}자만 로드됨 (전체 {total}자)"
+    loadMore: "더 불러오기"
+    loadingMore: "불러오는 중…"
+    loadMoreFailed: "추가 본문 로드 실패: {message}"
+  format:
+    txt: "TXT"
+    md: "MD"
+    docx: "DOCX"
+    pdf: "PDF"
+    epub: "EPUB"
+    srt: "SRT"
+    ass: "ASS"
+    vtt: "VTT"
+    mp4: "MP4"
+    mkv: "MKV"
+    webm: "WEBM"
+    mov: "MOV"
+    m4v: "M4V"
+  medium:
+    novel_text: "소설 원문"
+    lecture: "강의록"
+    interview: "인터뷰"
+    criticism: "비평"
+    wiki: "위키 커뮤니티"
+    other: "기타"
+    game_files: "게임 파일"
+    community_data: "커뮤니티 전사"
+    runtime_hook: "런타임 후킹"
+    screen_capture: "화면 캡처"
+    video: "동영상"
+  tier:
+    original: "원작"
+    community: "커뮤니티"
+    criticism: "비평"
+    unspecified: "미표기"
+  quality:
+    scanned: "스캔본"
+    nonUtf8: "인코딩 의심"
+    ok: "품질 양호"
+    failed: "수집 실패"
+  chapter:
+    separator: "·"
+    count: "{count}장"
+    method:
+      regex: "정규식 분장"
+      llm-fallback: "AI 보조 분장"
+      manual: "수동 교정"
+      none: "미분장"
+    confidence:
+      high: "높은 신뢰도"
+      medium: "중간 신뢰도"
+      low: "낮은 신뢰도"
+      manual: "수동"
+    lowConfidenceBadge: "장 경계 교정 대기"
+    lowConfidenceHint: "장 경계 신뢰도가 낮으나(수동 교정 대기) 검색에는 영향이 없습니다. 파생 .md의 장 표식을 편집한 뒤 재수집해 교정할 수 있습니다."
+  action:
+    delete: "삭제"
+    deletePending: "삭제 처리 대기"
+    deletePendingHint: "삭제가 아직 끝나지 않았습니다. 남아 있는 파일과 원래 삭제 요청은 확인용으로 유지되며 새로고침으로 상태를 확인할 수 있습니다."
+    deleteConfirmTitle: "자료 삭제"
+    deleteConfirmMessage: "「{name}」을(를) 삭제할까요? 원본 파일, 파생 .md, 검색 인덱스가 모두 제거됩니다."
+    deleteConfirmLabel: "삭제"
+    deleteAgain: "삭제 재확인"
+    deleteAgainTitle: "자료 삭제 재확인"
+    deleteAgainMessage: "지난번 「{name}」 삭제가 완료되지 않았습니다. 현재 파일이 수정되거나 교체되었을 수 있습니다.
+
+      원본 경로: {path}
+
+      확인하면 새 삭제 요청을 시작해 현재 등록 경로의 원본, 파생 .md 및 검색 인덱스를 삭제합니다."
+    reingest: "재수집"
+    openDerived: "파생 .md 열기"
+    revealDerived: "폴더에서 보기"
+    revealInFinder: Finder에서 보기
+    editProvenance: "출처 정보"
+    refresh: "새로고침"
+    import: "파일 가져오기"
+    importHint: "로컬에서 파일을 선택해 보관함으로 수집"
+    decon: "작품 분석"
+    deconHint: "이 자료로 새 분석 시작 — 작품 분석 페이지에서 등급과 차원 선택"
+    deconNotEligible: "분석 불가: 자료 미준비, 0장 또는 낮은 분장 신뢰도(먼저 재수집 또는 교정 필요)"
+    deepRead: 공동 독서 DAG에서 정독
+    deepReadHint: 이 자료를 공동 독서 DAG 작업 공간에서 열어 클로저와 정독합니다
+    deepReadNotReady: 자료 수집이 아직 완료되지 않았습니다. 준비 후 공동 독서 DAG에서 열 수 있습니다
+  detail:
+    label: "자료 상세 및 출처"
+    close: "상세 패널 닫기"
+    resize: "드래그해 상세 패널 너비 조절"
+  import:
+    entrySeparator: " — "
+    dropzone: "파일을 끌어다 놓거나 선택해 수집하세요 — 문서 및 자막 TXT / MD / DOCX / PDF / EPUB / SRT / ASS / VTT 건당 최대 50MB, 로컬 동영상 MP4 / MKV / WEBM / MOV / M4V 건당 최대 {videoMaxMb}MB (배치당 최대 250건)"
+    dropzoneGlobal: "파일을 끌어다 놓거나 선택해 전역 보관함으로 가져오세요 — TXT / MD / DOCX / PDF / EPUB / SRT / ASS / VTT (배치당 최대 250건 · 건당 50MB 이하, 로컬 동영상은 「이 프로젝트」에서만 지원)"
+    dropzoneActive: "놓아서 가져오기"
+    browse: "파일 선택…"
+    progress: "가져오는 중 {done}/{total}…"
+    summary: "{count}건 가져옴"
+    rejectedSummary: "{count}건 거부됨"
+    failedSummary: "{count}건 수집 실패 (파일은 복사되었으니 확인 후 재시도하세요)"
+    rejectedKind:
+      unsupported-format: "지원하지 않는 형식"
+      video-project-only: "로컬 동영상은 「이 프로젝트」로만 가져오기 가능"
+      too-large: "50MB 초과"
+      too-large-video: "로컬 동영상 상한 {maxMb}MB 초과"
+      batch-overflow: "단일 배치 250건 초과"
+      stem-conflict: "동일 이름·다른 확장자 충돌(파생 .md를 덮어쓰게 됨)"
+      sensitive: "원본이 민감한 디렉터리에 있음"
+      missing: "원본 파일에 접근할 수 없음"
+    failedTitle: "가져오기 실패: {message}"
+    source:
+      title: "출처 표기 (건너뛰기 가능 — 목록 배지, 검색, 작품 분석에 즉시 반영)"
+      skipMedium: "건너뛰기 (기본값 「기타」)"
+      skipTier: "건너뛰기 (기본값 「미표기」)"
+      saved: "저장됨"
+    sourceSaveFailed: "출처 표기 저장 실패: {message}"
+  provenance:
+    title: "출처 정보"
+    nameLabel: "제목"
+    medium: "출처 분류"
+    tier: "출처 계층"
+    author: "작가"
+    lang: "언어"
+    originDate: "연대"
+    description: "소개"
+    mediumPlaceholder: "출처 분류 선택"
+    tierPlaceholder: "출처 계층 선택"
+    saved: "출처 정보가 업데이트되었습니다"
+    nameSaved: "제목이 업데이트되었습니다"
+    saveFailed: "저장 실패: {message}"
+    loading: "불러오는 중…"
+    loadFailed: "불러오기 실패: {message}"
+  online:
+    open: "온라인 가져오기"
+    title: "온라인 가져오기"
+    tabUrl: "URL 직접 입력"
+    tabSearch: "키워드 검색"
+    scopeLabel: "가져올 위치"
+    urlLabel: "웹 주소"
+    urlPlaceholder: "https://…"
+    categoryLabel: "출처 분류"
+    categoryHint: "미리 채워질 출처: {medium} · {tier} (가져온 뒤 출처 정보에서 수정 가능)"
+    category:
+      community-wiki: "위키 커뮤니티"
+      criticism: "비평 글"
+      author-interview: "작가 인터뷰"
+      other: "기타"
+    import: "가져오기"
+    importing: "가져오는 중…"
+    close: "닫기"
+    queryPlaceholder: "키워드를 입력해 웹과 위키 커뮤니티를 동시에 검색"
+    search: "검색"
+    searching: "검색 중…"
+    searchFailed: "검색 실패: {message}"
+    searchEmpty: "결과가 없습니다 — 다른 키워드로 검색해 보세요"
+    importChecked: "선택한 {count}건 가져오기"
+    batchOverflow: "한 번에 최대 {max}건까지만 가져올 수 있습니다"
+    needProject: "프로젝트 트랙은 먼저 프로젝트를 열어야 합니다 — 전역 보관함으로 전환할 수 있습니다"
+    sourceWeb: "웹페이지"
+    sourceWiki: "백과"
+    resultTitle: "가져오기 결과"
+    outcome:
+      registered: "가져옴"
+      reused: "이미 존재함 (내용 동일 · 건너뜀)"
+      orphaned: "처리 중 원본 파일이 사라져 유지되지 않음"
+    resultTruncated: "길이 초과 잘림"
+    resultFailed: "실패"
+    failureKind:
+      bad-url: "URL 형식이 잘못되었습니다 — http/https 링크여야 합니다"
+      fetch-failed: "가져오기 실패 — 네트워크 오류이거나 보안 정책에 의해 차단되었습니다"
+      empty-content: "본문을 읽지 못했습니다 — 템플릿 껍데기이거나 스크립트 렌더링이 필요한 페이지일 수 있습니다"
+      oversize: "페이지 크기가 가져오기 상한을 초과합니다"
+      stem-conflict: "기존 자료와 이름이 충돌합니다"
+      ingest-failed: "수집 처리 실패"
+      invalid-input: "잘못된 입력"
+      unregistered: "프로젝트가 등록되지 않았습니다 — 프로젝트를 다시 연 뒤 재시도하세요"
+  toast:
+    deletePending: "“{name}” 삭제가 아직 완료되지 않았습니다. 남아 있는 파일은 확인 대기 상태로 유지됩니다."
+    deleted: "「{name}」 삭제됨"
+    deleteFailed: "삭제 실패: {message}"
+    reingested: "「{name}」 재수집 완료"
+    reingestFailed: "재수집 실패: {message}"
+    openDerivedFailed: "파생 파일을 열지 못했습니다"
+    derivedMissing: "파생 .md가 아직 생성되지 않았습니다 — 먼저 재수집하세요"
+    pathCopied: "경로가 복사되었습니다. 시스템 편집기로 여세요: {path}"
+    pathUnavailable: "파일 경로를 가져오지 못했습니다 — 「파일 선택…」 버튼을 이용해 보세요"
+  media:
+    sectionTitle: "미디어 및 시간 앵커 근거"
+    anchorStatus_exact: "정확한 시간 앵커"
+    anchorStatus_approximate: "근사 시간 앵커"
+    anchorStatus_unanchored: "시간 앵커 없음"
+    anchorDesc_exact: "디코딩된 프레임 타임스탬프 또는 보정된 자막 매핑이 연결되어 실제 시점의 원본 클립 대조가 가능합니다."
+    anchorDesc_approximate: "원시 자막 타임라인이나 콘택트 시트 개요만 보유하고 있어 시간 위치는 근사 참고용이며 프레임 단위 보정은 아직 완료되지 않았습니다."
+    anchorDesc_unanchored: "관리형 미디어나 타임라인 매핑 없이 파생 텍스트만 남아 있어 가짜 시간 이동을 제공하지 않습니다. 원본 영상을 보충하거나 재수집해 앵커를 복원할 수 있습니다."
+    kindLocalVideo: "로컬 동영상 원본"
+    kindSubtitle: "외부 자막 트랙"
+    audioUnanalyzedBadge: "기본적으로 원음 트랙 미분석"
+    revealSource: "원본 미디어 파일 위치 찾기"
+    openDerivedText: "파생 .md 보기"
+    reingestForAnchor: "재수집하여 앵커 새로고침"
+    sourcePathLabel: "등록된 원본 경로"
+    videoEvidenceLabel: "관리형 동영상 근거"
+    manifestPath: "미디어 매니페스트: {path}"
+    viewPath: "개요 아티팩트: {path}"
+    sourceDigest: "원본 체크섬: {hash}"
+    transcriptEvidenceLabel: "관리형 자막 근거"
+    rawCuesPath: "원시 자막 트랙: {path}"
+    mappingPath: "타임라인 매핑표: {path}"
+    mappingAbsent: "문단-타임라인 보정 매핑이 아직 생성되지 않았습니다"
+    transcriptDigest: "자막 체크섬: {hash}"
+    modalityBoundaryNote: "콘택트 시트는 대략적인 훑어보기 용도이며 프레임 추출 분석은 샘플 구간만 다룹니다. 음성 인식을 켜기 전에는 배경 음악, 환경음, 말투는 분석하지 않습니다."
+
+# ── kbIndex ──
+kbIndex:
+  pageSubtitle: "파생 검색 인덱스의 상태를 확인하고 수동으로 재구축합니다. 인덱스는 파생 데이터이므로 언제든 소스 파일로부터 다시 구축할 수 있습니다."
+  loading: "인덱스 상태 읽는 중…"
+  craftTitle: "전역 지식 및 프리셋 허브"
+  craftSubtitle: "프로젝트 간에 공유되는 공식 작법 가이드, AI 리서치 문서, 개인 오버레이 및 공용 프리셋 팩(전역 지식 베이스 폴더에 저장됨)."
+  openPresetHub: "전역 지식 및 프리셋 허브 열기"
+  overviewBundled: "내장 공식 가이드"
+  overviewResearch: "AI 리서치 문서"
+  overviewOverlays: "내 전역 오버레이"
+  overviewPacks: "다작품 프리셋 팩"
+  storyTitle: "현재 프로젝트 설정 인덱스"
+  storySubtitle: "현재 프로젝트의 에셋(이미지 등)과 설정 카드(인물/장소/…/치트키) 파생 인덱스입니다."
+  noProjectHint: "설정 인덱스를 보거나 재구축하려면 먼저 프로젝트를 여세요."
+  count: "항목 수"
+  projectAssets: "에셋(이미지 등)"
+  assetCards: "설정 카드"
+  settingMd: "설정 산문(settings/*.md)"
+  chapterChunks: "챕터 본문 청크"
+  chapterSummaries: "챕터 요약"
+  pending: "벡터 대기"
+  pendingHint: "대기 {n}"
+  model: "임베딩 모델"
+  modelNone: "인덱싱된 벡터 모델 없음"
+  modelPending: "벡터 대기 ({n}건)"
+  degradedTitle: "벡터 검색 축소 동작 중"
+  degradedPending: "벡터 미생성 항목 {n}건 — 현재 텍스트 검색으로만 일치합니다."
+  degradedModel: "기존 벡터는 「{stored}」(으)로 구축되어 현재 설정된 「{configured}」와(과) 다릅니다. 적용하려면 재구축하세요."
+  degradedMixed: "기존 벡터가 {n}개의 서로 다른 모델 버전으로 생성되어 공간이 혼재되었습니다. 전체 재구축이 필요합니다."
+  degradedAction: "현재 검색 백엔드를 먼저 확인한 뒤 이 인덱스를 재구축하세요. 필요 시 먼저 모델을 로드하거나 클라우드에 연결하세요."
+  rebuildCraft: "Craft KB 재구축"
+  rebuildStory: "설정 인덱스 재구축"
+  rebuilding: "재구축 중…"
+  rebuildCraftSuccess: "Craft 지식 베이스를 재구축했습니다(총 {n}건)."
+  rebuildStorySuccess: "설정 인덱스를 재구축했습니다(총 {n}건)."
+  indexedSuccess: "설정 카드 인덱스 준비 완료(총 {n}장)."
+  indexedError: "설정 카드 인덱싱 오류: {reason}"
+  statusLoadFailed: "인덱스 상태 읽기 실패: {reason}"
+  errorNoEmbeddingModel: "벡터 모델이 설정되지 않았습니다. 「모델 역할」 페이지에서 임베딩 모델을 지정하세요(먼저 「모델」 페이지에서 활성화 필요)."
+  errorNoProjectPath: "현재 프로젝트 경로를 찾지 못했습니다. 프로젝트를 다시 연 뒤 시도하세요."
+  errorSweepInProgress: "백그라운드 인덱스 재구축(시작 자동 대조)이 진행 중입니다. 완료 후 잠시 뒤 다시 시도하세요. 완료되면 이 페이지가 자동 새로고침됩니다."
+  errorOperationFailed: "재구축 중 오류가 발생했습니다. 로그를 확인하세요."
+  rebuildStoryVerificationPending: "인덱스 상태 확인 대기 중입니다. 현재 인덱스 상태를 확인하세요. 재구축 완료는 아직 확정되지 않았습니다."
+  maintenanceTitle: "전역 인덱스 유지 관리 및 예산"
+  maintenanceSubtitle: "전역 자료 재구축 시 1회 실행당 토큰 예산 한도를 설정합니다."
+
+# ── sourceUpdates ──
+sourceUpdates:
+  title: "작품 자료"
+  details: "자료 상세"
+  source: "출처"
+  task: "업데이트 작업"
+  detailTabs: "자료 및 작업"
+  close: "상세 닫기"
+  resize: "상세 너비 조절"
+  refresh: "새로고침"
+  back: "집필로 돌아가기"
+  loading: "대조 중"
+  scanning: "필터 범위 내 출처를 페이지별로 대조하는 중…"
+  preparing: "출처를 저장하고 대조하는 중…"
+  awaitingReceipt: "이번 요청의 실제 영수증을 기다리는 중…"
+  search: "챕터 검색"
+  statusFilter: "상태"
+  from: "시작 챕터"
+  to: "끝 챕터"
+  selected: "{n}개 선택됨"
+  clear: "지우기"
+  viewScope: "보기 범위"
+  selectedScope: "선택한 출처"
+  updateSelected: "선택 자료 보완 · {n}"
+  updateOne: "현재 챕터 자료 보완"
+  viewAll: "전체 작품 자료 보기"
+  selectionCleared: "필터나 단계가 변경되어 이전 선택을 초기화했습니다."
+  selectPage: "이 페이지의 갱신 가능 출처 선택"
+  selectChapter: "제{n}장 선택"
+  chapter: "제{n}장"
+  remaining: "대기 중 단계"
+  none: "없음"
+  page: "{page} / {total} 페이지"
+  previous: "이전"
+  next: "다음"
+  noSources: "아직 챕터 출처가 없습니다"
+  noMatches: "일치하는 출처가 없습니다"
+  selectSource: "상세 정보를 볼 출처를 선택하세요"
+  sourceUnavailable: "현재 본문을 검증할 수 없어 자료 업데이트를 시작하지 않습니다."
+  diagnosticsReadOnly: "진단 기록은 별도로 조회되며 이번 자료 보완으로 재구축되지 않습니다."
+  actionIdentity: "원래 작업: {id}"
+  scopeCount: "출처 {n}개"
+  scopeLabelsNote: "현재 챕터 번호와 제목은 탐색 라벨일 뿐이며 작업의 원래 출처는 변하지 않습니다."
+  unmappedChapter: "원래 챕터(현재 매핑 불가)"
+  actualStatus: "호스트에 기록된 상태만 표시합니다. 중지 후에도 진행 중이던 결과는 검증이 필요합니다."
+  continue: "이번 업데이트 시작"
+  resume: "미완료 단계 이어하기"
+  resend: "원래 요청 재전송"
+  stop: "후속 업데이트 중지"
+  check: "결과 검증"
+  pendingNotice: "이번 요청이 아직 완전히 검증되지 않았습니다. 새 작업을 만들거나 예산을 새로고침하지 말고 원래 작업을 먼저 확인하세요."
+  noSelectedTask: "업데이트 작업을 선택하세요"
+  recent: "업데이트 기록"
+  lastReceipt: "마지막 단계 영수증"
+  receiptIdentity: "영수증 소속 요청: {id}"
+  previousReceipt: "이번 요청은 아직 끝나지 않았습니다. 아래에는 이전에 수신된 영수증이 유지되어 있습니다."
+  historicalQualification: "자격 상태는 실행 당시 기준으로 기록되었습니다. 최신 자료 상태는 출처 상세에서 새로고침해 확인하세요."
+  absentReceipt: "기록된 단계만 나열됩니다. 목록에 없다고 해서 실행되지 않았다는 뜻은 아닙니다."
+  noStageReceipt: "표시할 단계 영수증이 아직 없으며 실행 결과는 확인 대기 중입니다."
+  resultDetail: "단계 설명 보기"
+  axisUsage:
+    title: "5축 출처 자격 및 과거 사용량"
+    readOnly: "현재 출처 자격과 원래 실행 정산은 분리 표시됩니다. 출처가 바뀌어도 과거 정산된 사용량은 보존되며, 새로고침은 기존 기록만 읽습니다."
+    chapterScope: "이번 축 진단은 원래 챕터만 포함: {id}"
+    rows: "축별 진단"
+    qualification: "현재 출처 자격"
+    accounting: "과거 정산"
+    gaps: "진단 공백: "
+    noGaps: "보고된 공백 없음"
+    unavailable: "검증 가능한 진단이나 사용량이 아직 없습니다. 기록 부재가 사용량 0이나 출처 유효를 뜻하지는 않습니다."
+    pending: "검증 필요"
+    callsDetail: "네이티브 호출 상세 ({n}개 그룹)"
+    step: "원래 단계: {id}"
+    callKey: "호출 그룹: {id}"
+    callUsage: "이 호출 그룹 · 기록 토큰 {tokens} · 호출 {calls}회 · 보류 토큰 {held} · 미확인 사용량: {unknown}"
+    attempt: "시도: {id} · 대화: {conversation} · 작업: {task} · 네이티브 상태: {status}"
+    attemptUsage: "이 시도 · 기록 토큰 {tokens} · 보류 토큰 {held}"
+    operationTotal: "원래 작업 총 사용량"
+    operationScope: "원래 작업의 모든 챕터와 호출을 포괄합니다. 축별 호출 상세는 이미 이 총합에 포함되어 있으므로 중복 합산하거나 재청구하지 마세요."
+    tokens: "기록 토큰"
+    calls: "호출 횟수"
+    held: "보류 토큰"
+    hasUnknown: "미확인 사용량 포함"
+    reported: "네이티브에 기록된 사용량이며 실제 청구서나 실측 토큰화가 아닙니다. 미확인 부분은 0으로 처리되지 않았습니다."
+    estimated: "네이티브 사용량에 추정치가 포함됩니다. 실제 청구서나 실측 토큰화가 아니며 미확인 부분은 0으로 처리되지 않았습니다."
+    violation: "네이티브 사용량에 예산 위반 기록이 있습니다. 원래 작업을 확인하세요."
+    unattributed: "이 챕터 축에 귀속되지 않은 호출 그룹"
+    unknown:
+      "yes": "예, 검증 필요"
+      "no": "아니오"
+    coverage:
+      qualified: "이 챕터의 축 진단과 출처 자격 검증이 완료되었습니다."
+      incomplete: "이 챕터의 모든 축이 적격 상태는 아닙니다. 각 축과 공백을 확인하세요."
+      no-axis-steps: "원래 작업에 이 챕터용 축 단계가 없습니다. 이를 근거로 현재 출처 유효나 사용량 0을 추론하지 마세요."
+    qualifications:
+      current: "현재 유효"
+      stale: "출처 또는 레시피 변경됨(오래됨)"
+      unverified: "미검증"
+      cancelled: "취소됨"
+      partial: "일부 적격"
+      missing: "누락됨"
+    accountings:
+      settled: "정산 완료"
+      unknown: "알 수 없음, 검증 필요"
+      not-recorded: "미기록"
+      unavailable: "읽기 불가, 검증 필요"
+    gapLabels:
+      native-read-unavailable: "네이티브 사실을 읽을 수 없음"
+      native-usage-unavailable: "네이티브 사용량을 읽을 수 없음"
+      native-usage-owner-mismatch: "네이티브 사용량이 원래 작업과 불일치"
+      native-completed-axis-proof-unavailable: "축 완료 증명 불가"
+      native-completed-axis-proof-rejected: "축 완료 증명 거부됨"
+      native-completed-axis-proof-mismatch: "축 완료 증명 불일치"
+      native-facts-changed: "검증 중 네이티브 사실 변경됨"
+      operation-not-completed: "원래 작업 미완료"
+      operation-cancelled: "원래 작업 취소됨"
+      source-not-current: "출처 변경됨"
+      recipe-not-current: "레시피 변경됨"
+      recipe-unavailable: "레시피 검증 불가"
+      axis-usage-not-recorded: "축 사용량 미기록"
+      axis-usage-unsettled: "축 사용량 미정산"
+      unattributed-native-calls: "귀속되지 않은 네이티브 호출 존재"
+  outcomes:
+    current-reused: "기존 결과 재사용"
+    rebuilt: "재구축 실행됨"
+    host-required: "설정 또는 호스트 지원 필요"
+    cancelled: "중지 신호 수신됨"
+    failed: "실행 실패"
+  moreTasks: "다음 기록 페이지"
+  previousTasks: "이전 기록 페이지"
+  stages:
+    world: "세계 이벤트"
+    summary: "챕터 요약"
+    index: "검색 인덱스"
+    promise: "복선·약속"
+    arc: "성장 아크"
+    mention: "등장·언급"
+    story-sync: "스토리 동기화"
+    atlas: "아틀라스"
+    world-sim: "세계 시뮬레이션"
+  states:
+    current: "최신"
+    stale: "업데이트 필요"
+    partial: "일부 완료"
+    missing: "생성 대기"
+    unverified: "검증 필요"
+    unavailable: "사용 불가"
+    not-applicable: "해당 없음"
+  filters:
+    all: "전체 상태"
+    needs: "업데이트 필요"
+    current: "최신"
+    blocked: "검증 필요"
+  taskStates:
+    prepared: "준비됨"
+    running: "업데이트 중"
+    completed: "완료됨"
+    stopped: "후속 업데이트 중지됨"
+    recovery: "결과 확인 필요"
+    blocked: "일부 완료 또는 조치 필요"
+  errors:
+    historyReadFailed: "업데이트 기록을 읽을 수 없습니다. 다시 시도하세요."
+    readFailed: "현재 자료를 검증할 수 없습니다. 새로고침해 다시 시도하세요."
+    saveFailed: "선택한 출처를 모두 저장하지 못했습니다. 수정과 선택은 유지되었으며 업데이트 작업은 생성되지 않았습니다."
+    sourceChanged: "출처 내용이나 챕터 매핑이 변경되었습니다. 원래 작업을 검증한 뒤 계속하세요."
+    existingAction: "이 출처에는 이미 업데이트 작업이 있어 기존 작업을 열었습니다."
+    unknown: "요청 결과가 아직 검증되지 않았습니다. 원래 작업을 먼저 확인하세요."
+    scopeChanged: "작품 식별자가 변경되어 이전 자료와 선택을 지웠습니다. 이 화면을 다시 여세요."
+    selectionLimit: "한 번에 최대 128개의 출처만 선택할 수 있습니다. 범위를 줄여 주세요."
+  focusedRepair:
+    title: "이번 챕터 세계 상태만 미세 조정"
+    subtitle: "챕터 전체를 다시 추출하지 않고 한 줄 지시만으로 이미 추출된 세계 상태를 부분 보정합니다. 반영 전에 차이를 미리 볼 수 있으며 반영 후에도 원클릭으로 되돌릴 수 있습니다."
+    instructionLabel: "보정 지시"
+    instructionPlaceholder: "예: 주인공은 이번 챕터에서 주점에 도착했고, 왼팔의 가벼운 부상은 아직 아물지 않았음…"
+    sandboxReadonly: "읽기 전용 시범 샌드박스 작품이므로 상태 보정을 실행하거나 저장할 수 없습니다."
+    previewButton: "시험 실행 미리보기"
+    previewing: "미리보기 실행 중…"
+    commitButton: "선택 항목 반영"
+    committing: "반영 중…"
+    cancelButton: "미리보기 버리기"
+    undoButton: "이번 보정 실행 취소"
+    undoing: "실행 취소 중…"
+    repreviewButton: "다시 미리보기"
+    previewTitle: "적용 예정 변경"
+    diffCount: "총 {n}건 변경"
+    selectedCount: "{n}건 선택됨"
+    beforeLabel: "변경 전"
+    afterLabel: "변경 후"
+    emptyValue: "(비어 있음)"
+    attemptsNote: "자동 재검증 및 재시도로 {n}회 차에 통과했습니다"
+    committedNotice: "{n}건의 상태 보정을 반영했습니다."
+    undoneNotice: "방금 적용한 상태 보정을 되돌리고 이전 상태로 복원했습니다."
+    errors:
+      zero_effective_change: "시험 실행에서 유효한 상태 변화가 발생하지 않아 수정하지 않았습니다."
+      dry_run_rejected: "이번 시험 결과가 일관성 검증을 통과하지 못했습니다. 지시를 더 구체적으로 보완한 뒤 다시 시도하세요."
+      cas_conflict: "미리보기 사이에 세계 상태가 변경되었거나 미리보기가 만료되었습니다. 새로 미리보기를 실행하세요."
+      undo_cas_conflict: "저장 이후 세계 상태가 추가로 변경되어 후속 수정을 보호하기 위해 자동으로 되돌릴 수 없습니다."
+      rating_track_blocked: "현재 등급 모드에서는 이 챕터의 상태를 보정할 수 없습니다."
+      sandbox_blocked: "시범 샌드박스 작품에서는 상태 보정을 실행하거나 저장할 수 없습니다."
+      model_unavailable: "사용 가능한 추출 모델이 없습니다. 먼저 「모델」 설정에서 모델을 구성하고 활성화하세요."
+      unknown: "상태 보정을 완료하지 못했습니다. 잠시 후 다시 시도하세요."

@@ -1,7 +1,8 @@
 import path from 'node:path';
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { mkdirSync, mkdtempSync, realpathSync, writeFileSync } from 'node:fs';
 import { rmBestEffort } from './rmBestEffort';
-import { beforeAll, beforeEach, afterEach, describe, expect, it, vi } from 'vitest';
+import { beforeAll, beforeEach, afterEach, afterAll, describe, expect, it, vi } from 'vitest';
 
 const { handle, warn, info, getSession } = vi.hoisted(() => ({
   handle: vi.fn(),
@@ -13,10 +14,13 @@ const { handle, warn, info, getSession } = vi.hoisted(() => ({
   // projectRunGate 的 session meta 最小 shape）——否则 vi.fn 推断返回 undefined 字面量，
   // mockReturnValue({...}) 过不了 typecheck。
   getSession: vi.fn(
-    (): { id: string; projectPath: string; status: string } | undefined => undefined,
+    (): { id: string; projectPath: string; status: string; messages: unknown[] } | undefined =>
+      undefined,
   ),
 }));
 
+// Dedicated sign-in registration has its own lifecycle/owner integration tests.
+vi.mock('../main/ipc/codexLoginIpc', () => ({ registerCodexLoginIpc: vi.fn() }));
 vi.mock('electron', () => ({
   ipcMain: { handle },
   safeStorage: {
@@ -35,8 +39,8 @@ vi.mock('../main/logger', () => ({ getLogger: () => ({ warn, info }) }));
 // `registered` guard).
 const stubRuntime: Record<string, unknown> = { getSession };
 
-vi.mock('@orison/desktop-agent', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('@orison/desktop-agent')>();
+vi.mock('@closure/desktop-agent', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@closure/desktop-agent')>();
   return {
     ...actual,
     createWorkflowRuntime: vi.fn(() => stubRuntime),
@@ -47,16 +51,33 @@ vi.mock('@orison/desktop-agent', async (importOriginal) => {
 // this file never pulls the full toolHandlers graph.
 vi.mock('../main/ipc/toolExecution', () => ({ handleToolExecute: vi.fn() }));
 
-import { registerAgentIpc, acquireProjectRun, getProjectActiveRuns } from '../main/ipc/agentIpc';
-import { normalizeProjectKey } from '../main/ipc/pathGuard';
+import {
+  registerAgentIpc,
+  acquireProjectRun,
+  getProjectActiveRuns,
+  hasActiveStreamAbortController,
+} from '../main/ipc/agentIpc';
+import { sealProjectPersistence } from '@closure/desktop-agent';
+import { allowPath, revokePath, normalizeProjectKey } from '../main/ipc/pathGuard';
 import { _setModelConfigDirForTest } from '../main/ipc/configIpc';
 
-type CompactHandler = (event: unknown, sessionId: string) => Promise<boolean>;
+type CompactOutcome = {
+  ok: boolean;
+  compactedCount?: number;
+  reason?: string;
+  detail?: string;
+};
+type CompactHandler = (event: unknown, sessionId: string) => Promise<CompactOutcome>;
 
 let compactHandler: CompactHandler;
 
 /** D4 用例的项目路径（normalizeProjectKey 纯词法归一，任意确定性路径即可）。 */
-const PROJ = '/proj/compact-gate-proj';
+const PROJ = realpathSync.native(mkdtempSync(path.join(tmpdir(), 'compact-gate-project-')));
+allowPath(PROJ);
+afterAll(() => {
+  revokePath(PROJ);
+  rmBestEffort(PROJ);
+});
 
 /** CR-005 用例的隔离模型目录（防读到真实 ~/.orison/model 的 sidecar）。 */
 const TEST_MODEL_DIR = path.join(process.cwd(), 'test-tmp-compact-session');
@@ -73,20 +94,43 @@ describe('agent:compact-session handler (08-25 manual compaction entry)', () => 
     registerAgentIpc(() => null);
     const registered = handle.mock.calls.find(([c]) => c === 'agent:compact-session');
     expect(registered).toBeDefined();
-    compactHandler = registered![1] as CompactHandler;
+    const rawCompact = registered![1] as CompactHandler;
+    const mainFrame = { isDestroyed: () => false };
+    compactHandler = (ev: unknown, sid: string) => {
+      const normalized =
+        ev && typeof ev === 'object' && 'senderFrame' in (ev as Record<string, unknown>)
+          ? ev
+          : { sender: { id: 1, mainFrame, isDestroyed: () => false }, senderFrame: mainFrame };
+      return rawCompact(normalized, sid);
+    };
   });
 
   beforeEach(() => {
     warn.mockReset();
     info.mockReset();
     delete stubRuntime.manualCompactSession;
+    delete stubRuntime.manualCompactSessionWithOutcome;
     getSession.mockReset();
     getSession.mockReturnValue(undefined); // 默认：会话不在内存 → 不闸
     // CR-005：handler 现读 task-models sidecar 解析窗口——模型目录指向空隔离目录
     //（缺省无 sidecar → opts 不传），防读到真实 ~/.orison/model 使断言环境相关。
     _setModelConfigDirForTest(TEST_MODEL_DIR);
     rmBestEffort(TEST_MODEL_DIR);
-    mkdirSync(TEST_MODEL_DIR, { recursive: true });
+    mkdirSync(path.join(TEST_MODEL_DIR, 'keys'), { recursive: true });
+    writeFileSync(
+      path.join(TEST_MODEL_DIR, 'keys', 'owned.yaml'),
+      [
+        'id: owned-compaction',
+        'name: Owned compaction',
+        'protocol: openai-compatible',
+        'baseUrl: https://fixture.invalid/v1',
+        'apiKey: synthetic-only',
+        'models.0.id: offline',
+        'models.0.alias: Owned responder',
+        'models.0.capability: text',
+        'models.0.enabled: true',
+      ].join('\n'),
+    );
     // 每测前清 D4 注册表（mirror projectRunGate.test 形态——生产只在启动空表，测试直驱
     // 需复位；断言中途失败时防租约泄漏到下一测）。
     for (const key of [...getProjectActiveRuns().keys()]) {
@@ -99,63 +143,114 @@ describe('agent:compact-session handler (08-25 manual compaction entry)', () => 
     rmBestEffort(TEST_MODEL_DIR);
   });
 
-  it('runtime without manualCompactSession → false + warn (agent-side S4 batch not landed)', async () => {
-    await expect(compactHandler({}, 'sess-1')).resolves.toBe(false);
+  it('runtime without manualCompactSession → structured error outcome + warn', async () => {
+    await expect(compactHandler({}, 'sess-1')).resolves.toEqual({
+      ok: false,
+      reason: 'error',
+      detail: 'manual-compaction-not-wired',
+    });
     expect(warn).toHaveBeenCalledTimes(1);
     expect(String(warn.mock.calls[0][1])).toContain('not wired');
   });
 
-  it('wired manualCompactSession → sessionId passthrough + true result passthrough', async () => {
+  it('wired manualCompactSessionWithOutcome → passthrough of structured outcome and failure detail', async () => {
+    stubRuntime.manualCompactSessionWithOutcome = vi.fn(async () => ({
+      ok: false,
+      reason: 'native-compaction-refused',
+      detail: 'cli-acp-input-transfer-unqualified',
+    }));
+    await expect(compactHandler({}, 'sess-42')).resolves.toEqual({
+      ok: false,
+      reason: 'native-compaction-refused',
+      detail: 'cli-acp-input-transfer-unqualified',
+    });
+    expect(stubRuntime.manualCompactSessionWithOutcome).toHaveBeenCalledWith('sess-42', undefined);
+    expect(warn).not.toHaveBeenCalled();
+
+    stubRuntime.manualCompactSessionWithOutcome = vi.fn(async () => ({
+      ok: true,
+      compactedCount: 8,
+    }));
+    await expect(compactHandler({}, 'sess-42')).resolves.toEqual({
+      ok: true,
+      compactedCount: 8,
+    });
+  });
+
+  it('wired legacy manualCompactSession → sessionId passthrough + boolean normalized to structured outcome', async () => {
     stubRuntime.manualCompactSession = vi.fn(async () => true);
-    await expect(compactHandler({}, 'sess-42')).resolves.toBe(true);
+    await expect(compactHandler({}, 'sess-42')).resolves.toEqual({ ok: true });
     // CR-005：第二参为窗口 opts——隔离目录无 sidecar → undefined（现行为）。
     expect(stubRuntime.manualCompactSession).toHaveBeenCalledWith('sess-42', undefined);
     expect(warn).not.toHaveBeenCalled();
   });
 
-  it('wired manualCompactSession returning false (missing session / refused) → false passthrough, no warn', async () => {
+  it('wired legacy manualCompactSession returning false → { ok: false }, no warn', async () => {
     stubRuntime.manualCompactSession = vi.fn(async () => false);
-    await expect(compactHandler({}, 'nope')).resolves.toBe(false);
+    await expect(compactHandler({}, 'nope')).resolves.toEqual({ ok: false });
     expect(warn).not.toHaveBeenCalled();
   });
 
-  it('a non-boolean return (shape drift during the parallel-landing window) → false, never leaks the payload', async () => {
-    // Shape-drift guard: whatever lands on the runtime under this name must
-    // honor the boolean contract — a wrong payload must not cross the IPC
-    // boundary as if it were the contract shape.
+  it('an invalid return shape (shape drift guard) → structured error, never leaks the payload', async () => {
     stubRuntime.manualCompactSession = vi.fn(async () => ({ summary: 's' }));
-    await expect(compactHandler({}, 'sess-1')).resolves.toBe(false);
+    await expect(compactHandler({}, 'sess-1')).resolves.toEqual({
+      ok: false,
+      reason: 'error',
+      detail: 'invalid-compaction-outcome',
+    });
     expect(warn).toHaveBeenCalled();
   });
 
-  it('a throwing seam → false + warn, no IPC rejection', async () => {
+  it('a throwing seam → structured error with detail + warn, no IPC rejection', async () => {
     stubRuntime.manualCompactSession = vi.fn(() => {
       throw new Error('session not found');
     });
-    await expect(compactHandler({}, 'ghost')).resolves.toBe(false);
+    await expect(compactHandler({}, 'ghost')).resolves.toEqual({
+      ok: false,
+      reason: 'error',
+      detail: 'session not found',
+    });
     expect(warn).toHaveBeenCalled();
   });
 
-  it('an async-throwing seam → false + warn, no IPC rejection', async () => {
+  it('an async-throwing seam → structured error with detail + warn, no IPC rejection', async () => {
     stubRuntime.manualCompactSession = vi.fn(async () => {
       throw new Error('compaction failed');
     });
-    await expect(compactHandler({}, 'sess-1')).resolves.toBe(false);
+    await expect(compactHandler({}, 'sess-1')).resolves.toEqual({
+      ok: false,
+      reason: 'error',
+      detail: 'compaction failed',
+    });
     expect(warn).toHaveBeenCalled();
   });
 
-  // ── D4 per-project run 闸（trellis-check 发现的漏接车道）：手动压缩发起一次 LLM 摘要
-  // 调用——同项目链/流/skill 在途时须拒。布尔契约通道 → false + warn（非结构化 rejected，
-  // 非 IPC rejection）+ 不调 seam。会话缺失不闸（seam 自身 false 路径覆盖）由上方既有用例
-  // （getSession 默认 undefined）钉住。──
-  it('D4: lease held by another session in the same project → false + warn, manualCompactSession never called', async () => {
+  it('running session → session-running without touching project gate or seam', async () => {
+    stubRuntime.manualCompactSessionWithOutcome = vi.fn(async () => ({ ok: true }));
+    getSession.mockReturnValue({
+      id: 'sess-run',
+      projectPath: PROJ,
+      status: 'running',
+      messages: [],
+    });
+    await expect(compactHandler({}, 'sess-run')).resolves.toEqual({
+      ok: false,
+      reason: 'session-running',
+    });
+    expect(stubRuntime.manualCompactSessionWithOutcome).not.toHaveBeenCalled();
+  });
+
+  it('D4: lease held by another session in the same project → project-busy + warn, seam never called', async () => {
     stubRuntime.manualCompactSession = vi.fn(async () => true);
-    getSession.mockReturnValue({ id: 'sess-1', projectPath: PROJ, status: 'idle' });
+    getSession.mockReturnValue({ id: 'sess-1', projectPath: PROJ, status: 'idle', messages: [] });
     // 他 session 同项目占住租约（模拟链/流/skill 在途）。
     const holder = acquireProjectRun(PROJ, 'sess-other');
     expect(holder.ok).toBe(true);
 
-    await expect(compactHandler({}, 'sess-1')).resolves.toBe(false);
+    await expect(compactHandler({}, 'sess-1')).resolves.toEqual({
+      ok: false,
+      reason: 'project-busy',
+    });
     expect(stubRuntime.manualCompactSession).not.toHaveBeenCalled();
     expect(warn).toHaveBeenCalledTimes(1);
     expect(String(warn.mock.calls[0][1])).toContain('another run active');
@@ -171,10 +266,19 @@ describe('agent:compact-session handler (08-25 manual compaction entry)', () => 
       refCountDuringCall = getProjectActiveRuns().get(normalizeProjectKey(PROJ))?.refCount ?? 0;
       return true;
     });
-    getSession.mockReturnValue({ id: 'sess-1', projectPath: PROJ, status: 'idle' });
+    getSession.mockReturnValue({ id: 'sess-1', projectPath: PROJ, status: 'idle', messages: [] });
 
-    await expect(compactHandler({}, 'sess-1')).resolves.toBe(true);
-    expect(stubRuntime.manualCompactSession).toHaveBeenCalledWith('sess-1', undefined);
+    expect(await compactHandler({}, 'sess-1'), JSON.stringify(warn.mock.calls)).toEqual({
+      ok: true,
+    });
+    expect(stubRuntime.manualCompactSession).toHaveBeenCalledWith(
+      'sess-1',
+      expect.objectContaining({
+        nativeCompact: expect.any(Function),
+        validateSource: expect.any(Function),
+        abort: expect.any(AbortSignal),
+      }),
+    );
     expect(refCountDuringCall).toBe(1); // 调用进行中租约确实持有
     expect(getProjectActiveRuns().size).toBe(0); // finally 释放（含本键）
     expect(warn).not.toHaveBeenCalled();
@@ -192,8 +296,10 @@ describe('agent:compact-session handler (08-25 manual compaction entry)', () => 
     );
     stubRuntime.manualCompactSession = vi.fn(async () => true);
 
-    await expect(compactHandler({}, 'sess-w1')).resolves.toBe(true);
-    expect(stubRuntime.manualCompactSession).toHaveBeenCalledWith('sess-w1', { windowTokens: 204_800 });
+    await expect(compactHandler({}, 'sess-w1')).resolves.toEqual({ ok: true });
+    expect(stubRuntime.manualCompactSession).toHaveBeenCalledWith('sess-w1', {
+      windowTokens: 204_800,
+    });
   });
 
   it('CR-005 态二变体：指派未知模型（qwen-max 无 limits）→ opts 同样不传', async () => {
@@ -204,7 +310,81 @@ describe('agent:compact-session handler (08-25 manual compaction entry)', () => 
     );
     stubRuntime.manualCompactSession = vi.fn(async () => true);
 
-    await expect(compactHandler({}, 'sess-w3')).resolves.toBe(true);
+    await expect(compactHandler({}, 'sess-w3')).resolves.toEqual({ ok: true });
     expect(stubRuntime.manualCompactSession).toHaveBeenCalledWith('sess-w3', undefined);
+  });
+
+  // ── Round 22 Micro P1-5: withProjectPersistenceAdmission 拒收时绝不泄漏租约与 AbortController ──
+  it('P1-5: agent:compact-session rejected by withProjectPersistenceAdmission releases project lease and AbortController without deadlock', async () => {
+    stubRuntime.manualCompactSession = vi.fn(async () => true);
+    getSession.mockReturnValue({
+      id: 'sess-p1-5-compact',
+      projectPath: PROJ,
+      status: 'idle',
+      messages: [],
+    });
+
+    const hold = sealProjectPersistence(PROJ);
+    try {
+      await expect(compactHandler({}, 'sess-p1-5-compact')).rejects.toThrow(
+        'project-restore-in-progress',
+      );
+      expect(stubRuntime.manualCompactSession).not.toHaveBeenCalled();
+      expect(getProjectActiveRuns().size).toBe(0);
+      expect(hasActiveStreamAbortController('sess-p1-5-compact')).toBe(false);
+    } finally {
+      hold.release();
+    }
+
+    // After restore seal is released, the next call acquires & releases cleanly (zero deadlock)
+    await expect(compactHandler({}, 'sess-p1-5-compact')).resolves.toEqual({ ok: true });
+    expect(getProjectActiveRuns().size).toBe(0);
+    expect(hasActiveStreamAbortController('sess-p1-5-compact')).toBe(false);
+  });
+
+  it('P1-5: agent:stream-message rejected by withProjectPersistenceAdmission releases project lease and AbortController without deadlock', async () => {
+    const streamReg = handle.mock.calls.find(([c]) => c === 'agent:stream-message');
+    expect(streamReg).toBeDefined();
+    const rawStream = streamReg![1] as (
+      event: unknown,
+      input: { sessionId: string; content: string },
+    ) => Promise<unknown>;
+    const mainFrame = { isDestroyed: () => false };
+    const ev = { sender: { id: 1, mainFrame, isDestroyed: () => false }, senderFrame: mainFrame };
+
+    stubRuntime.streamMessage = vi.fn(async () => undefined);
+    getSession.mockReturnValue({
+      id: 'sess-p1-5-stream',
+      projectPath: PROJ,
+      status: 'idle',
+      messages: [],
+    });
+
+    const hold = sealProjectPersistence(PROJ);
+    try {
+      await expect(
+        rawStream(ev, { sessionId: 'sess-p1-5-stream', content: 'hello' }),
+      ).rejects.toThrow('project-restore-in-progress');
+      expect(stubRuntime.streamMessage).not.toHaveBeenCalled();
+      expect(getProjectActiveRuns().size).toBe(0);
+      expect(hasActiveStreamAbortController('sess-p1-5-stream')).toBe(false);
+    } finally {
+      hold.release();
+    }
+
+    // After restore seal is released, another session in the same project can acquire & stream normally
+    getSession.mockReturnValue({
+      id: 'sess-p1-5-next',
+      projectPath: PROJ,
+      status: 'idle',
+      messages: [],
+    });
+    const res = await rawStream(ev, {
+      sessionId: 'sess-p1-5-next',
+      content: 'retry after restore',
+    });
+    expect(res).toMatchObject({ status: 'completed' });
+    expect(getProjectActiveRuns().size).toBe(0);
+    expect(hasActiveStreamAbortController('sess-p1-5-next')).toBe(false);
   });
 });

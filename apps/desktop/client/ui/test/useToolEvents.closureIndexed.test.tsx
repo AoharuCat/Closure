@@ -22,12 +22,14 @@ describe('useToolEvents closure:indexed', () => {
       activeFilePath: null,
     } as any);
     useToastStore.setState({ toasts: [] });
-    (window as any).orisonDesktop = {
-      onToolEvent: vi.fn((callback) => {
-        emitToolEvent = callback;
-        return vi.fn();
-      }),
-      wordCount: vi.fn(async () => 0),
+    (window as any).closureDesktop = {
+      agent: {
+        onToolEvent: vi.fn((callback) => {
+          emitToolEvent = callback;
+          return vi.fn();
+        }),
+      },
+      fs: { wordCount: vi.fn(async () => 0) },
     };
   });
 

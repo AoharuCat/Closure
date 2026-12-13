@@ -1,12 +1,31 @@
-import type { ReusableAgentNodeContract } from '@orison/shared-contracts';
+import { existsSync, readFileSync } from 'node:fs';
+import path from 'node:path';
+import type { ReusableAgentNodeContract } from '@closure/shared-contracts';
 import {
   computeChapterSceneWindow,
   detectStoryTimeDrift,
+  isSceneInEpisode,
+  resolveEpisodeUnitRef,
+  type EpisodeOutline,
   type SceneGraph,
+  type SceneNode,
   type StoryTimeDriftWarning,
-} from '@orison/shared-contracts';
-import type { AgentNode, NodeResult, NodeRunInput } from '../contracts/run';
+  type StoryUnit,
+} from '@closure/shared-contracts';
+import { extractAtlasBindingTargetId } from '@closure/shared-contracts/server';
+import {
+  compareAdjacentSceneTravel,
+  computeCalibratedTravelRoute,
+  readAtlasDocument,
+  readSpatialFogExtension,
+  type AtlasWorkspace,
+  type Connection,
+  type SpatialObject,
+} from '@closure/shared-contracts/atlas';
+import type { AgentNode, NodeResult, NodeRunInput, RunSnapshot } from '../contracts/run';
 import { logger } from '../logger';
+import { resolveEpisodeId } from './nodeArtifactHelpers';
+import { projectAtlasHistoryAsOfT, type AtlasTimeCut } from './world-sim-precheck';
 
 // ── Story 8.4 C2（design §3.3）：提取器 storyTime 漂移守卫节点（纯代码薄节点）──
 //
@@ -58,6 +77,47 @@ const STORYTIME_DRIFT_CONTRACT: ReusableAgentNodeContract = {
   sideEffects: [],
 };
 
+/** 并列零阻断空间观测告警类型（Wave 8B）。 */
+export type SpatialDriftWarningKind =
+  | 'multi_hop_travel'
+  | 'sealed_passage'
+  | 'secret_passage_unexplored';
+
+/** 并列零阻断空间观测条目（永不写入 errors，不阻断章节收尾链）。 */
+export interface SpatialDriftWarning {
+  kind: SpatialDriftWarningKind;
+  severity: 'warning' | 'info';
+  exempted: boolean;
+  exemptionReason?: string;
+  characterId: string;
+  characterName?: string;
+  fromObjectId?: string;
+  fromTitle?: string;
+  toObjectId: string;
+  toTitle?: string;
+  connectionId?: string;
+  sceneId?: string;
+  hops?: number;
+  message: string;
+}
+
+export interface DetectSpatialDriftInput {
+  workspace?: AtlasWorkspace;
+  projectPath?: string;
+  episodeId?: string | null;
+  sceneGraph?: SceneGraph;
+  physicalEvents?: unknown;
+  worldStateSnapshot?: unknown;
+  episodeOutlines?: readonly EpisodeOutline[];
+  storyUnits?: readonly StoryUnit[];
+  outlinePhases?: ReadonlyArray<{
+    id?: string;
+    freeform_override?: boolean;
+    intentional_variance_reason?: string;
+    story_units?: readonly StoryUnit[];
+  }>;
+}
+
 /** storytime_drift artifact 形态（pass-through 观测记录，mirror chapter_summary_result 计数形态）。 */
 export interface StoryTimeDriftArtifact {
   runId: string;
@@ -70,29 +130,696 @@ export interface StoryTimeDriftArtifact {
   windowMin?: number;
   windowMax?: number;
   warnings: StoryTimeDriftWarning[];
+  /** 并列零阻断空间漂移观测（0 地图时为空数组，含 `[🕊️ 刻意破格]` 豁免路径）。 */
+  spatialWarnings?: SpatialDriftWarning[];
   summary: string;
 }
 
-/**
- * 从 chapter_brief_input artifact 解析 episodeId（mirror chapter-summary-node / world-extractor
- * resolveEpisodeId——同一解析逻辑第三消费者，保持内联同形不抽公共模块（三处各 8 行，抽公共件
- * 反增耦合面；口径漂移由链段装配测试兜住）。
- */
-function resolveEpisodeId(chapterBriefInput: unknown): string | undefined {
-  if (!chapterBriefInput || typeof chapterBriefInput !== 'object') return undefined;
-  const obj = chapterBriefInput as Record<string, unknown>;
-  if ('episodeId' in obj && typeof obj.episodeId === 'string' && obj.episodeId.length > 0) {
-    return obj.episodeId;
+function isPlainRecord(v: unknown): v is Record<string, unknown> {
+  return Boolean(v && typeof v === 'object' && !Array.isArray(v));
+}
+
+function normalizeLocationPointer(raw: string): string {
+  const trimmed = raw.trim();
+  if (trimmed.startsWith('subject://')) {
+    return trimmed.slice('subject://'.length).trim();
+  }
+  return extractAtlasBindingTargetId(trimmed, 'location') ?? trimmed;
+}
+
+function extractSnapshotLocationPointer(state: Record<string, unknown>): string | undefined {
+  for (const key of [
+    'location',
+    '/location',
+    'locationId',
+    'location_id',
+    'at',
+    'position',
+    'currentLocation',
+  ]) {
+    const raw = state[key];
+    if (typeof raw === 'string' && raw.trim()) {
+      return normalizeLocationPointer(raw);
+    }
   }
   return undefined;
+}
+
+function loadAtlasWorkspaceSafe(projectPath: string | undefined): AtlasWorkspace | undefined {
+  if (!projectPath || !projectPath.trim()) return undefined;
+  const atlasPath = path.join(projectPath, 'maps', 'atlas.json');
+  if (!existsSync(atlasPath)) return undefined;
+  try {
+    const raw = readFileSync(atlasPath, 'utf-8');
+    const doc = readAtlasDocument(raw);
+    return doc.status === 'ok' ? doc.workspace : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+interface PhysicalLocationStep {
+  characterId: string;
+  characterName?: string;
+  rawTarget: string;
+  sceneIdHint?: string;
+  storyTime?: number;
+  summary?: string;
+  grounding?: string;
+}
+
+const NON_CHARACTER_SUBJECT_PREFIXES = [
+  'location:',
+  'item:',
+  'faction:',
+  'quest:',
+  'world:',
+  'group:',
+];
+
+function isCharacterSubject(id: string, declaredType: string | undefined): boolean {
+  if (declaredType) return declaredType === 'character';
+  return !NON_CHARACTER_SUBJECT_PREFIXES.some((prefix) => id.startsWith(prefix));
+}
+
+function extractPhysicalLocationSteps(rawPhysical: unknown): {
+  steps: PhysicalLocationStep[];
+  maxStoryTime?: number;
+} {
+  const batches = Array.isArray(rawPhysical) ? rawPhysical : [rawPhysical];
+  const subjectMeta = new Map<string, { type?: string; name?: string }>();
+  const steps: PhysicalLocationStep[] = [];
+  let maxStoryTime: number | undefined;
+
+  for (const batch of batches) {
+    if (!isPlainRecord(batch)) continue;
+    const batchStoryTime =
+      typeof batch.storyTime === 'number' && Number.isFinite(batch.storyTime)
+        ? batch.storyTime
+        : undefined;
+    if (batchStoryTime !== undefined) {
+      maxStoryTime =
+        maxStoryTime === undefined ? batchStoryTime : Math.max(maxStoryTime, batchStoryTime);
+    }
+
+    if (Array.isArray(batch.subjects)) {
+      for (const s of batch.subjects) {
+        if (!isPlainRecord(s) || typeof s.id !== 'string' || !s.id.trim()) continue;
+        subjectMeta.set(s.id.trim(), {
+          ...(typeof s.type === 'string' && s.type.trim() ? { type: s.type.trim() } : {}),
+          ...(typeof s.name === 'string' && s.name.trim() ? { name: s.name.trim() } : {}),
+        });
+      }
+    }
+
+    const patches = Array.isArray(batch.patches) ? batch.patches : [];
+    const currentSceneByChar = new Map<string, string>();
+    for (const p of patches) {
+      if (!isPlainRecord(p)) continue;
+      const subjectId = typeof p.subjectId === 'string' ? p.subjectId.trim() : '';
+      const patchPath = typeof p.path === 'string' ? p.path.trim() : '';
+      if (!subjectId || !patchPath) continue;
+
+      if (patchPath === '/presence_scene' || patchPath === 'presence_scene') {
+        if (typeof p.value === 'string' && p.value.trim()) {
+          currentSceneByChar.set(subjectId, p.value.trim());
+        }
+        continue;
+      }
+
+      if ((patchPath === '/location' || patchPath === 'location') && p.op !== 'remove') {
+        if (typeof p.value !== 'string' || !p.value.trim()) continue;
+        const meta = subjectMeta.get(subjectId);
+        if (!isCharacterSubject(subjectId, meta?.type)) continue;
+        steps.push({
+          characterId: subjectId,
+          ...(meta?.name ? { characterName: meta.name } : {}),
+          rawTarget: p.value.trim(),
+          ...(currentSceneByChar.has(subjectId)
+            ? { sceneIdHint: currentSceneByChar.get(subjectId) }
+            : {}),
+          ...(batchStoryTime !== undefined ? { storyTime: batchStoryTime } : {}),
+          ...(typeof p.summary === 'string' && p.summary.trim()
+            ? { summary: p.summary.trim() }
+            : {}),
+          ...(typeof p.grounding === 'string' && p.grounding.trim()
+            ? { grounding: p.grounding.trim() }
+            : {}),
+        });
+      }
+    }
+  }
+
+  return { steps, maxStoryTime };
+}
+
+function buildObjectLookupMap(workspace: AtlasWorkspace): Map<string, string> {
+  const lookup = new Map<string, string>();
+  for (const obj of Object.values(workspace.objects ?? {})) {
+    if (obj.adoption !== 'adopted' || obj.validityRef) continue;
+    lookup.set(obj.objectId, obj.objectId);
+    if (obj.locationId) {
+      lookup.set(obj.locationId, obj.objectId);
+      const bare = extractAtlasBindingTargetId(obj.locationId, 'location');
+      if (bare) lookup.set(bare, obj.objectId);
+    }
+    if (obj.title) lookup.set(obj.title, obj.objectId);
+  }
+  for (const binding of Object.values(workspace.bindings ?? {})) {
+    if (binding.targetKind !== 'location') continue;
+    const obj = workspace.objects?.[binding.objectId];
+    if (!obj || obj.adoption !== 'adopted' || obj.validityRef) continue;
+    const bare = extractAtlasBindingTargetId(binding, 'location');
+    if (bare) lookup.set(bare, binding.objectId);
+  }
+  return lookup;
+}
+
+function resolvePointerToObjectId(
+  rawPointer: string,
+  lookup: ReadonlyMap<string, string>,
+): string | undefined {
+  const norm = normalizeLocationPointer(rawPointer);
+  return lookup.get(norm) ?? lookup.get(rawPointer.trim());
+}
+
+function isEdgeSealedOrFalse(conn: Connection): boolean {
+  return conn.condition?.kind === 'constant' && conn.condition.value === 'false';
+}
+
+function isObjectDestroyedOrSealed(obj: SpatialObject | undefined): boolean {
+  const state =
+    typeof obj?.properties?.storyState === 'string' ? obj.properties.storyState.trim() : '';
+  return state === 'destroyed' || state === 'sealed';
+}
+
+function resolveTransitionExemption(opts: {
+  fromScene?: SceneNode;
+  toScene?: SceneNode;
+  sceneGraph?: SceneGraph;
+  episodeFreeformOverride?: boolean;
+  episodeOverrideReason?: string;
+}): string | undefined {
+  const tr = opts.toScene?.spatialTransition;
+  if (tr?.mode && tr.mode !== 'continuous') {
+    const modeLabel =
+      tr.mode === 'montage_skip'
+        ? '蒙太奇略写(montage_skip)'
+        : tr.mode === 'hard_cut'
+          ? '镜头硬切(hard_cut)'
+          : tr.mode === 'flashback'
+            ? '倒叙闪回(flashback)'
+            : '作者自由破格(freeform_override)';
+    return tr.freeformOverride?.reason?.trim()
+      ? `${modeLabel}：${tr.freeformOverride.reason.trim()}`
+      : modeLabel;
+  }
+  if (tr?.freeformOverride?.reason?.trim()) {
+    return `作者自由破格(freeform_override)：${tr.freeformOverride.reason.trim()}`;
+  }
+  if (opts.episodeFreeformOverride) {
+    return opts.episodeOverrideReason?.trim()
+      ? `章节/单元自由破格(freeform_override)：${opts.episodeOverrideReason.trim()}`
+      : '章节/单元自由破格(freeform_override)';
+  }
+  const overrides = opts.sceneGraph?.art_overrides;
+  if (Array.isArray(overrides) && overrides.length > 0) {
+    const fromId = opts.fromScene?.id;
+    const toId = opts.toScene?.id;
+    const pairScope = fromId && toId ? `${fromId}->${toId}` : undefined;
+    const hit = overrides.find((ov) => {
+      const checkMatch =
+        ov.check === 'spatial-teleport' ||
+        ov.check === 'spatial-travel' ||
+        ov.check === 'spatial-seal' ||
+        ov.check === 'spatial-secret' ||
+        ov.check === '*';
+      if (!checkMatch) return false;
+      if (!ov.scope || !ov.scope.trim()) return true;
+      const scope = ov.scope.trim();
+      return (
+        (toId !== undefined && scope === toId) ||
+        (fromId !== undefined && scope === fromId) ||
+        (pairScope !== undefined && scope === pairScope)
+      );
+    });
+    if (hit) {
+      return hit.reason?.trim()
+        ? `场景图艺术豁免(art_overrides:${hit.check})：${hit.reason.trim()}`
+        : `场景图艺术豁免(art_overrides:${hit.check})`;
+    }
+  }
+  return undefined;
+}
+
+/**
+ * 并列零阻断空间观测纯函数（Wave 8B）：
+ * 1. 同角色连续场次跨多跳且未标 `freeform_override`/`montage_skip`/`hard_cut`/`art_overrides` 行程提示；
+ * 2. 角色通行当前时刻已被 `destroy_or_seal` 封死/坍塌的通道或地点；
+ * 3. 角色在未解锁认知状态下使用 `secret_author_only` 密道或密室。
+ */
+export function detectSpatialDrift(input: DetectSpatialDriftInput): SpatialDriftWarning[] {
+  const workspace = input.workspace ?? loadAtlasWorkspaceSafe(input.projectPath);
+  if (!workspace) return [];
+  if (
+    Object.keys(workspace.maps ?? {}).length === 0 &&
+    Object.keys(workspace.objects ?? {}).length === 0
+  ) {
+    return [];
+  }
+
+  const { steps, maxStoryTime } = extractPhysicalLocationSteps(input.physicalEvents);
+  if (steps.length === 0) return [];
+
+  const episodeId = input.episodeId?.trim() || undefined;
+  const chapterScenes: SceneNode[] = input.sceneGraph?.nodes
+    ? [...input.sceneGraph.nodes]
+        .filter((n) => (episodeId ? isSceneInEpisode(n, episodeId) : true))
+        .sort(
+          (a, b) =>
+            a.storyTime - b.storyTime ||
+            a.presentationOrder.chapter - b.presentationOrder.chapter ||
+            a.presentationOrder.pos - b.presentationOrder.pos,
+        )
+    : [];
+
+  const targetStoryTime =
+    chapterScenes.length > 0 ? Math.max(...chapterScenes.map((s) => s.storyTime)) : maxStoryTime;
+
+  const episodeIndexById = new Map<string, number>();
+  for (const ep of input.episodeOutlines ?? []) {
+    episodeIndexById.set(ep.id, ep.index);
+  }
+  const targetEpisodeIndex = episodeId ? episodeIndexById.get(episodeId) : undefined;
+
+  let episodeFreeformOverride = false;
+  let episodeOverrideReason: string | undefined;
+  if (episodeId) {
+    const allUnits: StoryUnit[] = [
+      ...(input.storyUnits ?? []),
+      ...(input.outlinePhases ?? []).flatMap((p) => p.story_units ?? []),
+    ];
+    const unitById = new Map(allUnits.map((u) => [u.id, u]));
+    const phaseById = new Map(
+      (input.outlinePhases ?? []).filter((p) => p.id).map((p) => [p.id!, p]),
+    );
+    const ep = input.episodeOutlines?.find((e) => e.id === episodeId);
+    const unitId = ep ? resolveEpisodeUnitRef(ep) : undefined;
+    const unit = unitId ? unitById.get(unitId) : undefined;
+    const phase = unit?.phase_ref ? phaseById.get(unit.phase_ref) : undefined;
+    if (unit?.freeform_override) {
+      episodeFreeformOverride = true;
+      episodeOverrideReason = unit.intentional_variance_reason;
+    } else if (phase?.freeform_override) {
+      episodeFreeformOverride = true;
+      episodeOverrideReason = phase.intentional_variance_reason;
+    }
+  }
+
+  const timeCut: AtlasTimeCut = {
+    ...(targetStoryTime !== undefined ? { targetStoryTime } : {}),
+    ...(episodeId ? { targetEpisodeId: episodeId } : {}),
+    ...(targetEpisodeIndex !== undefined ? { targetEpisodeIndex } : {}),
+    episodeIndexById,
+    tUnknown: false,
+  };
+
+  const projected = projectAtlasHistoryAsOfT(workspace, timeCut);
+  const projectedWs = projected.workspace;
+  const objectLookup = buildObjectLookupMap(projectedWs);
+
+  const sealedConnectionIds = new Set<string>(projected.appliedConnectionNotes.keys());
+  const unsealedConnections: Record<string, Connection> = {};
+  for (const [cid, conn] of Object.entries(projectedWs.connections ?? {})) {
+    if (isEdgeSealedOrFalse(conn)) {
+      sealedConnectionIds.add(cid);
+      unsealedConnections[cid] = { ...conn, condition: undefined };
+    } else {
+      unsealedConnections[cid] = conn;
+    }
+  }
+  const unsealedWs: AtlasWorkspace = {
+    ...projectedWs,
+    connections: unsealedConnections,
+  };
+
+  const sceneById = new Map(chapterScenes.map((s) => [s.id, s]));
+  const sceneObjectIdBySceneId = new Map<string, string>();
+  for (const binding of Object.values(projectedWs.bindings ?? {})) {
+    if (binding.targetKind !== 'scene') continue;
+    const sid = extractAtlasBindingTargetId(binding, 'scene');
+    if (sid && projectedWs.objects?.[binding.objectId]) {
+      sceneObjectIdBySceneId.set(sid, binding.objectId);
+    }
+  }
+  for (const s of chapterScenes) {
+    if (sceneObjectIdBySceneId.has(s.id)) continue;
+    const refs = [...(s.location_refs ?? []), ...(s.assetRefs ?? [])];
+    for (const r of refs) {
+      const oid = resolvePointerToObjectId(r, objectLookup);
+      if (oid) {
+        sceneObjectIdBySceneId.set(s.id, oid);
+        break;
+      }
+    }
+  }
+
+  const currentLocByCharId = new Map<string, string>();
+  if (isPlainRecord(input.worldStateSnapshot) && Array.isArray(input.worldStateSnapshot.subjects)) {
+    for (const rawSubj of input.worldStateSnapshot.subjects) {
+      if (!isPlainRecord(rawSubj) || !isPlainRecord(rawSubj.state)) continue;
+      const sid =
+        typeof rawSubj.subjectId === 'string' && rawSubj.subjectId.trim()
+          ? rawSubj.subjectId.trim()
+          : typeof rawSubj.id === 'string' && rawSubj.id.trim()
+            ? rawSubj.id.trim()
+            : '';
+      if (!sid) continue;
+      const ptr = extractSnapshotLocationPointer(rawSubj.state);
+      const oid = ptr ? resolvePointerToObjectId(ptr, objectLookup) : undefined;
+      if (oid) currentLocByCharId.set(sid, oid);
+    }
+  }
+
+  const prevSceneByCharId = new Map<string, SceneNode>();
+  const warnings: SpatialDriftWarning[] = [];
+
+  for (let i = 0; i < steps.length; i += 1) {
+    const step = steps[i]!;
+    const toObjectId = resolvePointerToObjectId(step.rawTarget, objectLookup);
+    if (!toObjectId) continue;
+    const toObj = projectedWs.objects?.[toObjectId];
+    if (!toObj || toObj.adoption !== 'adopted' || toObj.validityRef) continue;
+
+    let toScene: SceneNode | undefined = step.sceneIdHint
+      ? sceneById.get(step.sceneIdHint)
+      : undefined;
+    if (!toScene) {
+      toScene = chapterScenes.find((s) => sceneObjectIdBySceneId.get(s.id) === toObjectId);
+    }
+    const effectiveToScene: SceneNode = toScene ?? {
+      id: step.sceneIdHint ?? `physical-step-${i}`,
+      episodeId: episodeId ?? 'ep',
+      lineTags: [],
+      role: 'normal',
+      storyTime: step.storyTime ?? targetStoryTime ?? i,
+      presentationOrder: { chapter: 0, pos: i },
+      assetRefs: [],
+      location_refs: [],
+    };
+
+    let fromObjectId = currentLocByCharId.get(step.characterId);
+    if (
+      !fromObjectId &&
+      chapterScenes.length >= 2 &&
+      effectiveToScene.id !== chapterScenes[0]!.id
+    ) {
+      const firstScene = chapterScenes[0]!;
+      const firstLocId = sceneObjectIdBySceneId.get(firstScene.id);
+      const charInFirst = (firstScene.assetRefs ?? []).includes(step.characterId);
+      if (charInFirst && firstLocId) {
+        fromObjectId = firstLocId;
+        prevSceneByCharId.set(step.characterId, firstScene);
+      }
+    }
+
+    const fromScene = prevSceneByCharId.get(step.characterId) ??
+      chapterScenes[0] ?? {
+        ...effectiveToScene,
+        id: `${effectiveToScene.id}:prev`,
+      };
+    currentLocByCharId.set(step.characterId, toObjectId);
+    prevSceneByCharId.set(step.characterId, effectiveToScene);
+
+    const fromObj = fromObjectId ? projectedWs.objects?.[fromObjectId] : undefined;
+    const fromTitle = fromObj?.title ?? fromObjectId;
+    const toTitle = toObj.title ?? toObjectId;
+    const charLabel = step.characterName
+      ? `${step.characterName}(${step.characterId})`
+      : step.characterId;
+    const exemptionReason = resolveTransitionExemption({
+      fromScene,
+      toScene: effectiveToScene,
+      sceneGraph: input.sceneGraph,
+      episodeFreeformOverride,
+      episodeOverrideReason,
+    });
+
+    const routeProjected =
+      fromObjectId && fromObjectId !== toObjectId
+        ? computeCalibratedTravelRoute(projectedWs, {
+            fromObjectId,
+            toObjectId,
+            ensureLegacyFiniteRoute: true,
+          })
+        : undefined;
+
+    // ── Check (2): 通行当前时刻已被 destroy_or_seal 封死/坍塌的通道或地点 ──
+    let sealedHit = false;
+    let sealedConnId: string | undefined;
+    let sealedReasonNote: string | undefined;
+
+    if (isObjectDestroyedOrSealed(toObj)) {
+      sealedHit = true;
+      const objNotes = projected.appliedObjectNotes.get(toObjectId);
+      sealedReasonNote =
+        objNotes?.[objNotes.length - 1] ??
+        (typeof toObj.properties?.sealReason === 'string'
+          ? toObj.properties.sealReason
+          : '地点已坍塌或被封印');
+    } else if (
+      fromObjectId &&
+      fromObjectId !== toObjectId &&
+      routeProjected?.reachable === 'false'
+    ) {
+      const routeUnsealed = computeCalibratedTravelRoute(unsealedWs, {
+        fromObjectId,
+        toObjectId,
+        ensureLegacyFiniteRoute: true,
+      });
+      if (routeUnsealed.reachable === 'true') {
+        const hitCid = routeUnsealed.connectionIds.find((cid) => sealedConnectionIds.has(cid));
+        if (hitCid) {
+          sealedHit = true;
+          sealedConnId = hitCid;
+          const notes = projected.appliedConnectionNotes.get(hitCid);
+          sealedReasonNote =
+            notes?.[notes.length - 1] ?? '通道在当前 storyTime 已被 destroy_or_seal 封死/断绝';
+        }
+      }
+      if (!sealedHit) {
+        const directSealed = Object.values(projectedWs.connections ?? {}).find((c) => {
+          if (!sealedConnectionIds.has(c.connectionId)) return false;
+          const toId = c.destination.kind === 'object' ? c.destination.objectId : undefined;
+          return (
+            (c.from.objectId === fromObjectId && toId === toObjectId) ||
+            (c.direction === 'bidirectional' &&
+              c.from.objectId === toObjectId &&
+              toId === fromObjectId)
+          );
+        });
+        if (directSealed) {
+          sealedHit = true;
+          sealedConnId = directSealed.connectionId;
+          const notes = projected.appliedConnectionNotes.get(directSealed.connectionId);
+          sealedReasonNote = notes?.[notes.length - 1] ?? '直连通道已被 destroy_or_seal 封死/坍塌';
+        }
+      }
+    }
+
+    if (sealedHit) {
+      warnings.push({
+        kind: 'sealed_passage',
+        severity: exemptionReason ? 'info' : 'warning',
+        exempted: Boolean(exemptionReason),
+        ...(exemptionReason ? { exemptionReason } : {}),
+        characterId: step.characterId,
+        ...(step.characterName ? { characterName: step.characterName } : {}),
+        ...(fromObjectId ? { fromObjectId, fromTitle } : {}),
+        toObjectId,
+        toTitle,
+        ...(sealedConnId ? { connectionId: sealedConnId } : {}),
+        sceneId: effectiveToScene.id,
+        message: exemptionReason
+          ? `[🕊️ 刻意破格] ${charLabel} 进入/通行已封毁区域「${toTitle}」（${sealedReasonNote}），按「${exemptionReason}」保留豁免`
+          : `${charLabel} ${fromTitle ? `自「${fromTitle}」→` : '进入'}「${toTitle}」涉及已被 destroy_or_seal 封死/坍塌的路径（${sealedReasonNote}），建议核对绕行、破封交代或标 freeform_override`,
+      });
+    }
+
+    // ── Check (3): 未解锁认知状态下使用 secret_author_only 密道/暗区 ──
+    let secretConnId: string | undefined;
+    let secretObjTitle: string | undefined;
+    if (routeProjected?.reachable === 'true') {
+      for (const cid of routeProjected.connectionIds) {
+        const conn = projectedWs.connections?.[cid];
+        if (!conn) continue;
+        const connFog = readSpatialFogExtension(conn.extensions);
+        if (
+          connFog?.defaultVisibility === 'secret_author_only' &&
+          !connFog.discoveredByCharacterIds?.includes(step.characterId)
+        ) {
+          secretConnId = cid;
+          break;
+        }
+      }
+    }
+    const toFog = readSpatialFogExtension(toObj.extensions);
+    if (
+      toFog?.defaultVisibility === 'secret_author_only' &&
+      !toFog.discoveredByCharacterIds?.includes(step.characterId)
+    ) {
+      const patchText = `${step.rawTarget} ${step.summary ?? ''} ${step.grounding ?? ''}`;
+      if (!toFog.surfaceFacadeTitle || (toObj.title && patchText.includes(toObj.title))) {
+        secretObjTitle = toTitle;
+      }
+    }
+    if (secretConnId || secretObjTitle) {
+      const targetDesc = secretConnId
+        ? `秘道(${secretConnId})`
+        : `未揭露密区「${secretObjTitle ?? toTitle}」`;
+      warnings.push({
+        kind: 'secret_passage_unexplored',
+        severity: exemptionReason ? 'info' : 'warning',
+        exempted: Boolean(exemptionReason),
+        ...(exemptionReason ? { exemptionReason } : {}),
+        characterId: step.characterId,
+        ...(step.characterName ? { characterName: step.characterName } : {}),
+        ...(fromObjectId ? { fromObjectId, fromTitle } : {}),
+        toObjectId,
+        toTitle,
+        ...(secretConnId ? { connectionId: secretConnId } : {}),
+        sceneId: effectiveToScene.id,
+        message: exemptionReason
+          ? `[🕊️ 刻意破格] ${charLabel} 在未解锁认知下通行 ${targetDesc}，按「${exemptionReason}」保留豁免`
+          : `${charLabel} 在未解锁认知状态（discoveredByCharacterIds 不含该角色）下使用了 secret_author_only ${targetDesc}，建议核对前置探索线或标记认知解锁`,
+      });
+    }
+
+    // ── Check (1): 同角色连续场次跨多跳无豁免行程提示（compareAdjacentSceneTravel） ──
+    if (fromObjectId && fromObjectId !== toObjectId) {
+      const travelCheck = compareAdjacentSceneTravel({
+        workspace: projectedWs,
+        fromScene,
+        toScene: effectiveToScene,
+        fromObjectId,
+        toObjectId,
+        speedProfile: effectiveToScene.spatialTransition?.travelModeHint,
+        artOverrides: input.sceneGraph?.art_overrides,
+        episodeFreeformOverride,
+        episodeOverrideReason,
+        ensureLegacyFiniteRoute: true,
+      });
+
+      const hops = travelCheck.route.hops ?? 0;
+      const crossedMultiHop = travelCheck.route.reachable === 'true' && hops >= 2;
+      if (travelCheck.exempted && (crossedMultiHop || (sealedHit && !exemptionReason))) {
+        warnings.push({
+          kind: 'multi_hop_travel',
+          severity: 'info',
+          exempted: true,
+          ...(travelCheck.exemptionReason ? { exemptionReason: travelCheck.exemptionReason } : {}),
+          characterId: step.characterId,
+          ...(step.characterName ? { characterName: step.characterName } : {}),
+          fromObjectId,
+          fromTitle,
+          toObjectId,
+          toTitle,
+          sceneId: effectiveToScene.id,
+          ...(hops > 0 ? { hops } : {}),
+          message: `[🕊️ 刻意破格] ${charLabel} 自「${fromTitle}」→「${toTitle}」（${travelCheck.routeSummary}）：${travelCheck.exemptionReason ?? '作者保留跳切/自由破格'}`,
+        });
+      } else if (!travelCheck.exempted) {
+        if (
+          travelCheck.alertLevel === 'warning_teleport' &&
+          !(sealedHit && travelCheck.route.reachable === 'false')
+        ) {
+          warnings.push({
+            kind: 'multi_hop_travel',
+            severity: 'warning',
+            exempted: false,
+            characterId: step.characterId,
+            ...(step.characterName ? { characterName: step.characterName } : {}),
+            fromObjectId,
+            fromTitle,
+            toObjectId,
+            toTitle,
+            sceneId: effectiveToScene.id,
+            ...(hops > 0 ? { hops } : {}),
+            message: `${charLabel} 连续场次从「${fromTitle}」→「${toTitle}」：${travelCheck.note ?? travelCheck.routeSummary}`,
+          });
+        } else if (crossedMultiHop) {
+          warnings.push({
+            kind: 'multi_hop_travel',
+            severity: 'warning',
+            exempted: false,
+            characterId: step.characterId,
+            ...(step.characterName ? { characterName: step.characterName } : {}),
+            fromObjectId,
+            fromTitle,
+            toObjectId,
+            toTitle,
+            sceneId: effectiveToScene.id,
+            hops,
+            message: `${charLabel} 连续场次跨 ${hops} 跳从「${fromTitle}」→「${toTitle}」（${travelCheck.routeSummary}）且未标 freeform_override / montage_skip / hard_cut / art_overrides，建议补写赶路过渡或显式标为快切`,
+          });
+        }
+      }
+    }
+  }
+
+  return warnings;
+}
+
+function collectRunSpatialWarnings(
+  run: RunSnapshot,
+  episodeId: string | null,
+): SpatialDriftWarning[] {
+  try {
+    const briefInput = isPlainRecord(run.artifacts['chapter_brief_input'])
+      ? run.artifacts['chapter_brief_input']
+      : undefined;
+    const rawAtlasWs = run.artifacts['atlas_workspace'];
+    const workspace =
+      isPlainRecord(rawAtlasWs) &&
+      (isPlainRecord(rawAtlasWs.objects) || isPlainRecord(rawAtlasWs.maps))
+        ? (rawAtlasWs as unknown as AtlasWorkspace)
+        : undefined;
+    const episodeOutlines = Array.isArray(run.artifacts['episode_outlines'])
+      ? (run.artifacts['episode_outlines'] as EpisodeOutline[])
+      : Array.isArray(briefInput?.episodeOutlines)
+        ? (briefInput.episodeOutlines as EpisodeOutline[])
+        : undefined;
+    const storyUnits = Array.isArray(briefInput?.storyUnits)
+      ? (briefInput.storyUnits as StoryUnit[])
+      : undefined;
+    return detectSpatialDrift({
+      ...(workspace ? { workspace } : {}),
+      projectPath: run.projectPath,
+      episodeId,
+      sceneGraph: run.artifacts['scene_graph'] as SceneGraph | undefined,
+      physicalEvents: run.artifacts['world_events.physical'],
+      worldStateSnapshot: run.artifacts['world_state_snapshot'],
+      episodeOutlines,
+      storyUnits,
+    });
+  } catch (err) {
+    logger.warn(
+      { err, runId: run.runId },
+      'storytime-drift-node: detectSpatialDrift failed (non-blocking degrade)',
+    );
+    return [];
+  }
 }
 
 /**
  * 从 `world_state.events` artifact 提取本章 slices 的 {sliceId, storyTime}（防御性：非对象 /
  * writes 非数组 → 跳过守卫；坏条目丢好条目留——per-element 哲学，mirror parseAxisExtraction）。
  */
-function extractSliceStoryTimes(worldEvents: unknown): { sliceId: string; storyTime: number }[] | undefined {
-  if (!worldEvents || typeof worldEvents !== 'object' || Array.isArray(worldEvents)) return undefined;
+function extractSliceStoryTimes(
+  worldEvents: unknown,
+): { sliceId: string; storyTime: number }[] | undefined {
+  if (!worldEvents || typeof worldEvents !== 'object' || Array.isArray(worldEvents))
+    return undefined;
   const writes = (worldEvents as { writes?: unknown }).writes;
   if (!Array.isArray(writes)) return undefined;
   const out: { sliceId: string; storyTime: number }[] = [];
@@ -135,9 +862,24 @@ export function createStoryTimeDriftNode(): AgentNode {
             checked: false,
             skipped: 'no_episodeId',
             warnings: [],
+            spatialWarnings: [],
             summary: 'skip: no episodeId',
           } satisfies StoryTimeDriftArtifact,
         };
+      }
+
+      const spatialWarnings = collectRunSpatialWarnings(run, episodeId);
+      if (spatialWarnings.length > 0) {
+        logger.warn(
+          {
+            episodeId,
+            count: spatialWarnings.length,
+            spatial: spatialWarnings
+              .map((w) => `${w.kind}:${w.characterId}->${w.toObjectId}(${w.severity})`)
+              .join(' | '),
+          },
+          'storytime-drift-node: 并列零阻断空间漂移观测信号',
+        );
       }
 
       // ── 2. 本章提取 slices（world_state.events.writes——world-merge 节点产）──
@@ -155,7 +897,11 @@ export function createStoryTimeDriftNode(): AgentNode {
             checked: false,
             skipped: 'no_world_events',
             warnings: [],
-            summary: 'skip: no world_state.events',
+            spatialWarnings,
+            summary:
+              spatialWarnings.length > 0
+                ? `skip: no world_state.events; spatial: ${spatialWarnings.length} observation(s)`
+                : 'skip: no world_state.events',
           } satisfies StoryTimeDriftArtifact,
         };
       }
@@ -169,7 +915,9 @@ export function createStoryTimeDriftNode(): AgentNode {
           {
             episodeId,
             count: warnings.length,
-            drift: warnings.map((w) => `${w.sliceId}@${w.storyTime}${w.direction === 'before' ? '<' : '>'}win`).join(' | '),
+            drift: warnings
+              .map((w) => `${w.sliceId}@${w.storyTime}${w.direction === 'before' ? '<' : '>'}win`)
+              .join(' | '),
           },
           'storytime-drift-node: 提取 storyTime 漂移（slices 落在本章场 storyTime 窗外——进校验议题，人核对）',
         );
@@ -178,6 +926,10 @@ export function createStoryTimeDriftNode(): AgentNode {
       // 窗字段（呈现给人核对用，computeChapterSceneWindow 与 detectStoryTimeDrift 单源）：本章无
       // 归属场时窗不可算 → 字段缺（warnings 恒空零噪音路径）。
       const window = computeChapterSceneWindow(sceneGraph, episodeId);
+      const baseSummary =
+        warnings.length > 0
+          ? `drift: ${warnings.length} slice(s) outside chapter scene storyTime window`
+          : 'ok: all slices within chapter scene storyTime window';
       return {
         stateKey: STORYTIME_DRIFT_NODE_KEY,
         artifact: {
@@ -186,10 +938,11 @@ export function createStoryTimeDriftNode(): AgentNode {
           checked: true,
           ...(window !== undefined ? { windowMin: window.min, windowMax: window.max } : {}),
           warnings,
+          spatialWarnings,
           summary:
-            warnings.length > 0
-              ? `drift: ${warnings.length} slice(s) outside chapter scene storyTime window`
-              : 'ok: all slices within chapter scene storyTime window',
+            spatialWarnings.length > 0
+              ? `${baseSummary}; spatial: ${spatialWarnings.length} observation(s)`
+              : baseSummary,
         } satisfies StoryTimeDriftArtifact,
       };
     },

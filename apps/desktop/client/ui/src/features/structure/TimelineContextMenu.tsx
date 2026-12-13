@@ -1,5 +1,8 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
 import type { KeyboardEvent } from 'react';
+import { Menu, MenuDivider, MenuList, MenuPopover } from '../../shared/components/fluent';
+import { useConfirmStore } from '../../shared/store/confirmStore';
+import { hasActiveBlockingModal, useModalStackStore } from '../../shared/store/modalStackStore';
 
 /**
  * dogfood R2 批次 A（详设 SP-1）：时间线右键菜单的通用呈现件。
@@ -51,7 +54,7 @@ const VERTICAL_PADDING_ESTIMATE = 8;
 export function estimateContextMenuHeight(items: ContextMenuItem[]): number {
   return items.reduce(
     (h, item) => h + (item.kind === 'separator' ? SEPARATOR_HEIGHT_ESTIMATE : ITEM_HEIGHT_ESTIMATE),
-    VERTICAL_PADDING_ESTIMATE
+    VERTICAL_PADDING_ESTIMATE,
   );
 }
 
@@ -66,40 +69,80 @@ export function clampContextMenuPosition(
   estimatedMenuWidth: number,
   estimatedMenuHeight: number,
   viewportWidth: number,
-  viewportHeight: number
+  viewportHeight: number,
 ): { left: number; top: number } {
   const left = Math.max(0, Math.min(x, viewportWidth - estimatedMenuWidth));
   const top = Math.max(0, Math.min(y, viewportHeight - estimatedMenuHeight));
   return { left, top };
 }
 
+function isEscapeDismissBlocked(e?: { defaultPrevented?: boolean }): boolean {
+  return (
+    Boolean(e?.defaultPrevented) ||
+    useModalStackStore.getState().hasAnyModal() ||
+    useConfirmStore.getState().confirmOpen ||
+    hasActiveBlockingModal()
+  );
+}
+
 export function TimelineContextMenu({ x, y, items, onClose, ariaLabel }: TimelineContextMenuProps) {
   const menuRef = useRef<HTMLDivElement>(null);
 
-  // CR-20：fixed 定位前钳进视口（预留菜单尺寸——宽度最坏 280，高度按 items 估计）。
+  // CR-20：钳进视口（预留菜单尺寸——宽度最坏 280，高度按 items 估计），同时作为 Fluent 虚拟锚点。
   const { left, top } = clampContextMenuPosition(
     x,
     y,
     CONTEXT_MENU_WIDTH_ESTIMATE,
     estimateContextMenuHeight(items),
     typeof window === 'undefined' ? Number.POSITIVE_INFINITY : window.innerWidth,
-    typeof window === 'undefined' ? Number.POSITIVE_INFINITY : window.innerHeight
+    typeof window === 'undefined' ? Number.POSITIVE_INFINITY : window.innerHeight,
   );
 
-  // Esc 关闭（backdrop 拿不到焦点——监听 window keydown；菜单是短命浮层，effect 随卸载清）。
+  const virtualTarget = useMemo(
+    () => ({
+      getBoundingClientRect: () => ({
+        x: left,
+        y: top,
+        left,
+        top,
+        right: left,
+        bottom: top,
+        width: 0,
+        height: 0,
+        toJSON: () => ({}),
+      }),
+    }),
+    [left, top],
+  );
+
+  // Esc 关闭（含四重模态守卫）+ 外点二次右键关闭（不弹浏览器默认菜单，且阻止冒泡防 Fluent 重复触发 onClose）。
   useEffect(() => {
     const onKey = (e: globalThis.KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
+      if (e.key !== 'Escape' || isEscapeDismissBlocked(e)) return;
+      e.stopPropagation();
+      onClose();
+    };
+    const onOutsideContextMenu = (e: MouseEvent) => {
+      if (menuRef.current && e.target instanceof Node && menuRef.current.contains(e.target)) return;
+      e.preventDefault();
+      e.stopPropagation();
+      onClose();
     };
     window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
+    document.addEventListener('contextmenu', onOutsideContextMenu, true);
+    return () => {
+      window.removeEventListener('keydown', onKey);
+      document.removeEventListener('contextmenu', onOutsideContextMenu, true);
+    };
   }, [onClose]);
 
   // 菜单项键盘导航：ArrowUp/Down + Enter（可聚焦 action 项间移动）。方向键默认滚动被
   // preventDefault 拦下（菜单打开时不滚格子）。
   const handleKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
     if (e.key !== 'ArrowUp' && e.key !== 'ArrowDown' && e.key !== 'Enter') return;
-    const buttons = [...(menuRef.current?.querySelectorAll<HTMLButtonElement>('button:not([disabled])') ?? [])];
+    const buttons = [
+      ...(menuRef.current?.querySelectorAll<HTMLButtonElement>('button:not([disabled])') ?? []),
+    ];
     if (buttons.length === 0) return;
     e.preventDefault();
     const idx = buttons.indexOf(document.activeElement as HTMLButtonElement);
@@ -108,53 +151,65 @@ export function TimelineContextMenu({ x, y, items, onClose, ariaLabel }: Timelin
       if (idx === -1) buttons[0]?.click();
       return;
     }
-    const next = e.key === 'ArrowDown' ? (idx + 1) % buttons.length : (idx - 1 + buttons.length) % buttons.length;
+    const next =
+      e.key === 'ArrowDown'
+        ? (idx + 1) % buttons.length
+        : (idx - 1 + buttons.length) % buttons.length;
     buttons[next]?.focus();
   };
 
   return (
-    <>
-      {/* backdrop：吃外点（click/contextmenu）→ 关闭。z 序压在内容上、菜单下。 */}
-      <div
-        className="timeline-ctx-backdrop"
-        onClick={onClose}
-        onContextMenu={(e) => {
-          e.preventDefault();
-          onClose();
-        }}
-        data-testid="timeline-ctx-backdrop"
-      />
-      <div
+    <Menu
+      open
+      inline
+      positioning={{
+        target: virtualTarget,
+        position: 'below',
+        align: 'start',
+        fallbackPositions: ['above', 'before', 'after'],
+      }}
+      onOpenChange={(ev, data) => {
+        if (data.open) return;
+        if (ev?.type === 'contextmenu') return;
+        if (ev?.type === 'keydown') {
+          if (isEscapeDismissBlocked(ev)) return;
+          ev.stopPropagation();
+        }
+        onClose();
+      }}
+    >
+      <MenuPopover
         ref={menuRef}
         className="timeline-ctx-menu"
-        role="menu"
-        aria-label={ariaLabel}
-        style={{ left, top }}
         onKeyDown={handleKeyDown}
         data-testid="timeline-ctx-menu"
+        data-anchor-left={left}
+        data-anchor-top={top}
       >
-        {items.map((item) =>
-          item.kind === 'separator' ? (
-            <div key={item.key} className="timeline-ctx-sep" role="separator" />
-          ) : (
-            <button
-              key={item.key}
-              type="button"
-              role="menuitem"
-              className={`timeline-ctx-item${item.danger ? ' timeline-ctx-item--danger' : ''}`}
-              disabled={item.disabled}
-              data-menu-key={item.key}
-              onClick={() => {
-                onClose();
-                item.onPick();
-              }}
-            >
-              <span className="timeline-ctx-item-label">{item.label}</span>
-              {item.hint && <span className="timeline-ctx-item-hint">{item.hint}</span>}
-            </button>
-          )
-        )}
-      </div>
-    </>
+        <MenuList aria-label={ariaLabel}>
+          {items.map((item) =>
+            item.kind === 'separator' ? (
+              <MenuDivider key={item.key} className="timeline-ctx-sep" />
+            ) : (
+              <button
+                key={item.key}
+                type="button"
+                role="menuitem"
+                className={`timeline-ctx-item${item.danger ? ' timeline-ctx-item--danger' : ''}`}
+                disabled={item.disabled}
+                data-menu-key={item.key}
+                onClick={() => {
+                  onClose();
+                  item.onPick();
+                }}
+              >
+                <span className="timeline-ctx-item-label">{item.label}</span>
+                {item.hint && <span className="timeline-ctx-item-hint">{item.hint}</span>}
+              </button>
+            ),
+          )}
+        </MenuList>
+      </MenuPopover>
+    </Menu>
   );
 }

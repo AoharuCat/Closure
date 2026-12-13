@@ -10,66 +10,59 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { installProjectSubscription } from '../src/shared/store/projectSubscription';
+import { makeProjectReadStore, projectReadMeta } from './projectReadFixture';
 
-type FakeStore = {
-  subscribe: (l: (s: any) => void) => () => void;
-  getState: () => any;
-  setState: (partial: any) => void;
+const project = {
+  projectId: 'p1',
+  name: 'Cold City',
+  path: 'I:/echo/project',
+  type: 'novel' as const,
 };
 
-function makeStore() {
-  const listeners = new Set<(s: any) => void>();
-  const state = {
-    currentProject: null as any,
-    addRecentProject: vi.fn(),
-    loadBgTasks: vi.fn(),
-    loadCreativeFields: vi.fn(),
-    setNovelChapters: vi.fn(),
-    restoreProjectTabs: vi.fn().mockResolvedValue(undefined),
-    refreshWordCount: vi.fn(),
-  };
-  const store: FakeStore = {
-    subscribe: (l) => { listeners.add(l); return () => listeners.delete(l); },
-    getState: () => state,
-    setState: (partial) => { Object.assign(state, partial); listeners.forEach((l) => l(state)); },
-  };
-  return { store, state };
-}
-
-const project = { projectId: 'p1', name: 'Cold City', path: 'I:/echo/project', type: 'novel' };
-
 beforeEach(() => {
-  (window as any).orisonDesktop = {
-    loadProjectDocument: vi.fn().mockResolvedValue({ meta: {}, novel: { chapters: [] } }),
+  localStorage.clear();
+  (window as any).closureDesktop = {
+    fs: { readDirectory: vi.fn(async () => []) },
+    project: {
+      loadProjectDocument: vi
+        .fn()
+        .mockResolvedValue({ meta: projectReadMeta, novel: { chapters: [] } }),
+    },
   };
 });
 
 afterEach(() => {
-  delete (window as any).orisonDesktop;
+  delete (window as any).closureDesktop;
 });
 
 describe('installProjectSubscription 按 store 实例判重（HMR 断流回归）', () => {
-  it('同一 store 重复 install 幂等（只挂一个订阅）', () => {
-    const { store } = makeStore();
+  it('同一 store 重复 install 幂等（只挂一个订阅）', async () => {
+    const { store } = makeProjectReadStore();
     installProjectSubscription(store);
     installProjectSubscription(store);
     store.setState({ currentProject: project });
-    expect((window as any).orisonDesktop.loadProjectDocument).toHaveBeenCalledTimes(1);
+    expect((window as any).closureDesktop.project.loadProjectDocument).toHaveBeenCalledTimes(1);
+    await vi.waitFor(() => expect(store.getState().projectDocumentHydrated).toBe(true));
+    expect(store.getState().loadCreativeFields).toHaveBeenCalledTimes(1);
+    expect(store.getState().restoreProjectTabs).toHaveBeenCalledTimes(1);
   });
 
   it('新 store 实例（模拟 HMR 重执行 appStore）重跑 install → 订阅生效、水合触发', async () => {
-    const a = makeStore();
+    const a = makeProjectReadStore();
     installProjectSubscription(a.store);
     a.store.setState({ currentProject: project });
-    expect((window as any).orisonDesktop.loadProjectDocument).toHaveBeenCalledTimes(1);
-    await vi.waitFor(() => expect(a.state.loadCreativeFields).toHaveBeenCalledTimes(1));
+    expect((window as any).closureDesktop.project.loadProjectDocument).toHaveBeenCalledTimes(1);
+    await vi.waitFor(() => expect(a.store.getState().projectDocumentHydrated).toBe(true));
+    expect(a.calls.loadCreativeFields).toHaveBeenCalledTimes(1);
 
     // 模拟 HMR：appStore.ts 失效重执行 → 全新 store 实例 + 模块 scope 重跑 install。
-    const b = makeStore();
+    const b = makeProjectReadStore();
     installProjectSubscription(b.store);
     b.store.setState({ currentProject: project });
     // 旧 flag 版在此断流：install early-return，setState 无人监听，水合永远不跑。
-    await vi.waitFor(() => expect(b.state.loadCreativeFields).toHaveBeenCalledTimes(1));
-    expect((window as any).orisonDesktop.loadProjectDocument).toHaveBeenCalledTimes(2);
+    await vi.waitFor(() => expect(b.store.getState().projectDocumentHydrated).toBe(true));
+    expect(b.calls.loadCreativeFields).toHaveBeenCalledTimes(1);
+    expect(b.store.getState().currentProject?.name).toBe(projectReadMeta.name);
+    expect((window as any).closureDesktop.project.loadProjectDocument).toHaveBeenCalledTimes(2);
   });
 });

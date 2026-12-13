@@ -1,0 +1,2154 @@
+# ── outlinePage ──
+outlinePage:
+  title: "아웃라인"
+  commandsLabel: "아웃라인 필드 상태"
+  undo: "아웃라인 변경 실행 취소"
+  redo: "아웃라인 변경 다시 실행"
+  undoHint: "아웃라인과 회차 구성의 변경만 실행 취소하며 다른 페이지에는 영향을 주지 않습니다"
+  lockedBanner: "아웃라인이 잠겨 있습니다: 내용은 읽기 전용이며 AI 변경도 건너뜁니다."
+  unlock: "잠금 해제"
+  untitled: "제목 없음"
+  rowActionsAria: "「{title}」 작업"
+  remove: "삭제"
+  phasesHint: "단계는 아웃라인의 권별 뼈대입니다. 카드를 눌러 오른쪽에서 목표, 회차 구성, 연결 장면을 편집하고, 카드를 드래그하거나 「⋯」로 순서를 조정하세요."
+  phaseCount: "{count}개 단계"
+  turningPointsTitle: "전환점"
+  turningPointsHint: "주 합류·부 합류 전환점은 구조 페이지의 같은 유형 앵커 장면과 순서대로 짝지어집니다(1번째는 작중 시간상 가장 이른 장면과 매칭). IF 분기는 장면과 짝짓지 않습니다."
+  turningPointsEmpty: "아직 전환점이 없습니다."
+  addTurningPoint: "전환점 추가"
+  constraintsTitle: "제약 조건"
+  constraintsHint: "나 자신과 AI를 위한 절대 규칙을 적으세요(예: 「주인공은 3권 이전에는 정체를 드러내지 않는다」)."
+  constraintsEmpty: "아직 제약 조건이 없습니다."
+  addConstraint: "제약 조건 추가"
+  draftsTitle: "초안"
+  goalEmpty: "아직 단계 목표를 입력하지 않았습니다"
+  estimatedChapters: "예상 {count}장"
+  episodesSummary: "{count}회"
+  noEpisodes: "회차 구성 없음"
+  statusCount: "{label} {count}"
+  removeTurningPointConfirmTitle: "전환점 삭제"
+  removeTurningPointConfirm: "전환점 「{title}」을(를) 삭제할까요? 페이지 상단의 「실행 취소」로 복원할 수 있습니다."
+  removeConstraintConfirmTitle: "제약 조건 삭제"
+  removeConstraintConfirm: "제약 조건 「{title}」을(를) 삭제할까요? 페이지 상단의 「실행 취소」로 복원할 수 있습니다."
+  pane:
+    label: "단계 상세"
+    close: "상세 패널 닫기"
+    resize: "상세 패널 너비 조절"
+    more: "추가 작업"
+    tabsLabel: "단계 상세 탭"
+    identity: "제{n}단계 · 예상 {chapters}장 · 실제 {scenes}장면"
+    identityNoEstimate: "제{n}단계 · 실제 {scenes}장면"
+    tabs:
+      summary: "요약"
+      episodes: "회차 구성"
+      links: "연결"
+    episodesHint: "회차 구성은 챕터 순서대로 나열되며 변경은 즉시 저장됩니다. 「⋯」에서 구조 페이지의 해당 장 보기, 작업대 토론, 삭제가 가능합니다."
+    episodeTitlePlaceholder: "이번 장의 제목"
+    linesTitle: "서사선 및 장면"
+    linesHint: "구조 페이지에서 「소속 단계」가 이 단계로 지정된 서사선과 장면을 나열합니다. 장면을 클릭하면 구조 페이지에서 위치를 찾습니다."
+    noLines: "이 단계에 연결된 서사선이 아직 없습니다. 구조 페이지에서 서사선의 소속 단계를 지정하면 여기에 장면이 표시됩니다."
+    goStructure: "구조 페이지로"
+    lineSceneCount: "{count}장면"
+    noScenesOnLine: "이 서사선에는 아직 장면이 없습니다"
+    turningPointsTitle: "이 단계 관련 전환점"
+    turningPointsHint: "짝지어진 앵커 장면이 이 단계의 서사선 위에 놓인 전환점입니다."
+    noTurningPoints: "이 단계와 관련된 전환점이 아직 없습니다"
+  episodeBridge:
+    openChapter: "챕터 열기"
+    createAndWrite: "새로 만들고 집필하기"
+    aiDraftChapter: "AI로 본장 초안 작성"
+    aiDraftPromptHeader: "제{index}장 「{title}」(episodeId: {episodeId}, chapterId: {chapterId})의 세부 구성 요소를 바탕으로 이번 장 본문 초안을 작성해 주세요:"
+    noProjectError: "챕터를 새로 만들거나 이동하기 전에 먼저 프로젝트를 여세요."
+    createFailedError: "챕터 파일 생성에 실패했습니다. 프로젝트 폴더 권한을 확인한 뒤 다시 시도하세요."
+    aiDraftShort: "AI 초안"
+  readinessValve:
+    modalTitle: "집필 전 준비 점검 게이트"
+    episodeBadge: "제{index}장 · {title}"
+    zeroOrphanPromise: "준비 점검을 통과하기 전에는 디스크에 빈 챕터 .md 파일을 미리 만들지 않으므로, 보완 후 집필 시 불필요한 잔여 파일이 남지 않습니다."
+    domain_book_foundation: "작품 기초"
+    domain_plot_hierarchy: "줄거리 앵커"
+    domain_entity_character_atlas: "인물 및 지도"
+    domain_world_and_system_engine: "세계 및 시스템 표"
+    domain_pending_author_decisions: "작가 결정 대기"
+    autoSectionTitle: "총괄 AI가 자동 보완 가능 ({count}건)"
+    autoSectionHint: "아래 파생 동기화, 장면 분할 또는 조연 자리 표시자 항목은 원클릭으로 오른쪽 총괄에게 맡겨 자동 보완 후 재검사할 수 있습니다."
+    autoRemediateBtn: "총괄에게 자동 보완 및 재검사 맡기기"
+    autoDispatchedToast: "총괄에게 자동 보완 및 재검사 지시를 보냈습니다"
+    authorSectionTitle: "작가 결정 확인 필요 ({count}건)"
+    authorSectionHint: "아래 핵심 기획 의도, 주선 목표 또는 주요 설정은 직접 방향을 정해야 합니다. 오른쪽 버튼으로 해당 페이지에 바로 이동해 보완하세요."
+    suggestedToolsLabel: "추천 도구: {tools}"
+    jumpOverview: "개요 페이지로 이동"
+    jumpOutline: "아웃라인 페이지로 이동"
+    jumpSetting: "설정집 페이지로 이동"
+    jumpStructure: "구조 페이지에서 장면 배정"
+    jumpWorldMap: "세계 도감에서 연결"
+    jumpWorldState: "세계/시스템 표 패널 열기"
+    jumpWriting: "집필 페이지에서 이전 장 보기"
+    jumpWritingRules: "문체 및 규칙 페이지로"
+    jumpWorkbench: "작업대 열어 결정하기"
+    recheckAndContinueBtn: "다시 검사하고 계속"
+    recheckingBtn: "검사 중…"
+    recheckPassedToast: "모든 준비 게이트를 통과했습니다. 집필 화면으로 이동합니다…"
+    recheckStillBlockedToast: "아직 {count}개 항목이 준비되지 않았습니다. 보완한 뒤 다시 시도하세요"
+    closeBtn: "나중에 처리"
+    defaultChapterTitle: 제{index}화
+    autoRemediateSuggestedTools: " (권장 도구: {tools})"
+    autoRemediateHeader: "제 {index}화 「{title}」(episodeId: {episodeId})에 대해 【집필 전 준비 점검 · 자동 보완 및 재검증】을 실행해 주세요:"
+    autoRemediateLead: "총괄 편집자가 자동 보완할 수 있는 아래 {count}개 사전 요건을 먼저 채운 뒤, 집필 전 준비 상태를 다시 검증해 주세요:"
+    resultSummaryPassed: 제{chapter}장 집필 전 준비 점검을 모두 통과했습니다. 본문 집필을 시작할 수 있습니다.
+    resultSummaryBlocked: "집필 전 준비 점검 차단: 미완료 {total}건(자동 보완 가능 {auto}건, 작가 확인 필요 {author}건)."
+    listSeparator: ", "
+    clauseSeparator: "; "
+    chapterNumLabel: 제{num}장
+    checkSummary:
+      project_document_readable: 프로젝트 설정 파일(project.yaml)이 없거나 읽을 수 없어 집필 전 준비 검사를 실행할 수 없습니다.
+      input_valid: 집필 전 준비 검사 매개변수 검증에 실패했습니다. 현재 프로젝트와 대상 챕터 정보를 확인한 뒤 다시 시도해 주세요.
+      project_safe_path: 프로젝트 경로가 보안 범위 검사를 통과하지 못했습니다. 허용된 디렉터리에서 프로젝트를 다시 연 뒤 시도해 주세요.
+      foundation_creative_brief_core: 작품 기획 브리프의 핵심 전제, 장르 방향 또는 톤이 비어 있습니다. 집필 전에 확인해 채워 주세요.
+      foundation_protagonist_card: 주인공 설정 카드(Tier S 핵심 인물)가 없습니다. 먼저 생성한 뒤 집필해 주세요.
+      foundation_writing_rules_initialized: 프로젝트 집필 규칙이 아직 초기화되지 않았습니다. 총괄 에디터가 장르별 기본 규칙을 자동 생성하고 재검사할 수 있습니다.
+      foundation_writing_style_established: 1장을 쓰기 전에 아직 작품 문체가 정해지지 않았습니다. 「문체 규칙」 페이지에서 장르별 문체 세트를 고르거나 AI에게 문체 설정을 맡겨 보세요.
+      plot_outline_core: 전체 개요에 핵심 갈등 또는 주 목표가 비어 있습니다(뼈대 모드에서도 필수).
+      plot_volume_phase_goal: 비뼈대 모드에서는 권별 단계 구성과 단계 목표를 채워야 합니다.
+      plot_current_episode_substantive: 현재 회차가 없거나 실질적인 사건 비트(핵심 사건, 요약, 목적)가 부족합니다.
+      plot_episode_scenes: 이 장에 대응하는 장면 노드가 장면 그래프에 없습니다. 장면을 배치하거나 뼈대 모드를 활성화하세요.
+      plot_chapter_brief_goal: 이 장의 집필 브리프 목표가 없습니다. 총괄 에디터가 집필 전에 자동 보완하고 재검사할 수 있습니다.
+      plot_outline_mirror_fresh: 개요 미러가 오래되었습니다. 회차 개요와 권 개요를 동기화한 뒤 재검사해야 합니다.
+      entity_scene_dangling_refs: 이 장의 장면에 존재하지 않는 설정 카드 참조가 있습니다. 정리하거나 카드를 생성하세요.
+      entity_scene_dangling_refs_with_list: 이 장의 장면에 끊어진 설정 카드 참조가 {count}건 있습니다({refs}).
+      entity_sa_character_completeness: 이 장의 주요 등장인물 또는 Tier S/A 인물의 입체 앵커가 아직 부족합니다.
+      entity_sa_missing_chars: "카드 미작성 주요 인물: {chars}"
+      entity_sa_incomplete_chars: "Tier S/A 입체 앵커 보완 필요: {items}"
+      entity_sa_incomplete_entry: "{name}({count}개 부족)"
+      entity_atlas_uninitialized: 월드 아틀라스가 활성화되어 있으나 기본 영역과 바탕 지도가 아직 초기화되지 않았습니다.
+      entity_atlas_unbound_locations: "이 장에 등장하는 장소가 아직 월드 아틀라스에 연결되지 않았습니다: {locations}."
+      entity_atlas_spatial_anchors: 이 장에 등장하는 장소 중 월드 아틀라스 공간 앵커에 연결되지 않은 항목이 있습니다.
+      world_system_panel_ready: 시스템 패널 장르에 필요한 초기화된 사용자 지정 시스템 표 또는 치트 규칙 카드가 없습니다.
+      world_golden_finger_ready: 치트 요소 장르로 지정되었으나 해당 설정 카드가 아직 없습니다.
+      world_previous_chapter_landed: 이전 장의 저장된 본문이 없고 건너뜀 표시도 없습니다. 먼저 집필하거나 건너뜀을 확정해 주세요.
+      world_previous_chapter_landed_num: 제{prev}장의 본문이 저장되지 않았고 건너뜀도 기록되지 않아 제{current}장으로 건너뛰어 쓰지 않는 것이 좋습니다.
+      world_prior_chapters_derived_fresh: 이전 집필 장의 요약 또는 세계 상태 추출이 누락되었거나 오래되었습니다. 자동 보완 후 집필하세요.
+      world_prior_chapters_derived_fresh_with_list: 이전 장의 요약/세계 상태가 누락되었거나 오래되었습니다({items}). 자동 보완 후 집필하세요.
+      decisions_open_story_decisions: 이 장에 영향을 미치는 미결정 창작 결정이 있습니다. 먼저 확정해 주세요.
+      decisions_open_story_decisions_count: 이 장을 차단하는 미결정 창작 결정이 {count}건 있습니다.
+      decisions_pending_workbench_drafts: 이 회차에 대해 대기 중인 워크벤치 초안이 있습니다. 적용하거나 폐기해 주세요.
+      decisions_pending_workbench_drafts_count: 이 회차에 대한 확인 대기 워크벤치 초안이 {count}건 있습니다.
+    authorHint:
+      project_document_readable: 프로젝트 디렉터리가 유효하고 project.yaml을 읽을 수 있는지 확인해 주세요.
+      foundation_creative_brief_core: 작품의 핵심 전제, 장르 방향 및 톤/매력 포인트를 먼저 확정해 주세요.
+      foundation_protagonist_card: Tier S 주인공 설정 카드를 먼저 생성하거나 승격해 주세요.
+      foundation_writing_style_established: 「문체 규칙」 페이지에서 장르에 맞는 문체 세트를 선택하거나 「AI와 문체 정하기」로 스타일을 확정한 뒤 돌아와 재검사를 누르세요.
+      plot_outline_core: 뼈대 모드에서도 전체 개요의 핵심 갈등과 주 목표는 먼저 확정해야 합니다.
+      plot_volume_phase_goal: 권 단계 목표를 채우거나 뼈대 개요 모드로 전환해 주세요.
+      plot_current_episode_substantive: 제{chapter}화 「{title}」에 실질적인 전개 비트와 핵심 사건을 보충해 주세요.
+      plot_episode_scenes: 먼저 이 회차의 전개 비트를 확정한 뒤 장면 노드를 배치해 주세요.
+      entity_sa_character_completeness: 이 장의 주인공, 시점 인물 또는 Tier S/A 핵심 인물의 설정 앵커를 보완해 주세요.
+      world_system_panel_ready: 시스템 규칙, 사용자 지정 시스템 표 구조와 초깃값을 먼저 확정해 주세요.
+      world_golden_finger_ready: 치트 설정 카드와 제약·대가 규칙을 먼저 작성해 주세요.
+      world_previous_chapter_landed: 이전 장을 먼저 집필할지, 명시적으로 건너뛸지 확인해 주세요.
+      world_previous_chapter_landed_num: 제{current}장을 쓰기 전에 제{prev}장 본문이 저장되지 않았고 건너뜀 표시도 없습니다. 먼저 집필할지 건너뛸지 확인해 주세요.
+      decisions_open_story_decisions: 이 장에 영향을 미치는 미결정 창작 분기를 하나씩 확정해 주세요.
+      decisions_pending_workbench_drafts: 워크벤치에서 이 회차의 대기 중인 초안을 적용하거나 폐기해 주세요.
+  storyUnits:
+    sectionTitle: "작은 스토리 유닛 (3–10회 폐루프)"
+    sectionHint: "권과 단일 장 사이에 3~10회차 분량의 작은 사건 유닛(기·욕망 세우기 → 승·압박 축적 및 수단 확보 → 전·9종 반전 폭발 → 합·4중 보상 정산)을 기획합니다."
+    unitCountBadge: "{count}개 유닛"
+    skeletonCollapsedToggle: "작은 스토리 유닛 기획 펼치기 (뼈대 모드 선택 · 현재 {count}개)"
+    skeletonCollapseBtn: "유닛 기획 접기"
+    emptyHint: "아직 분할된 작은 스토리 유닛이 없습니다. 장편 연재에서는 3~10화마다 작은 사건 폐루프를 묶어 전개가 느슨해지거나 일찍 무너지는 것을 방지하는 것이 좋습니다."
+    addUnitBtn: "새 스토리 유닛 (3–10회)"
+    defaultUnitTitle: "제{index}유닛"
+    unitTitlePlaceholder: "유닛 이름 (예: 외문 비무대회 우승, 암시장 기연 돌파)"
+    estimatedEpisodesLabel: "예상 회차 수"
+    episodesUnitShort: "회"
+    customCurrentValueOption: "{value} (현재 값)"
+    functionalCastLabel: "기능 인물 라인업"
+    functionalCastEmpty: "배정된 기능 인물 없음"
+    functionalCastAddPlaceholder: "인물 이름 또는 역할 입력 (Enter로 추가)"
+    functionalCastAddBtn: "추가"
+    functionalCastRemoveAria: "기능 인물 「{name}」 제거"
+    plotModeLabel: "플롯 모드"
+    plotModeUnset: "플롯 모드 미지정"
+    lineRoleLabel: "플롯선 하위 유형"
+    lineRoleUnset: "유형 미지정"
+    sixStepsToggleOpen: "6단계 폐루프 접기"
+    sixStepsToggleClosed: "6단계 폐루프 세분화 펼치기"
+    step_incident: "① 기 · 돌발 도화선 및 초동 시험"
+    step_desire: "② 기 · 욕망 확립 및 어그로 형성"
+    step_obstacle: "③ 승 · 장애 악화 및 압박 축적"
+    step_solution: "④ 승 · 해법 및 돌파 패 확보"
+    step_climax_twist: "⑤ 전 · 반전 폭발 및 클라이맥스"
+    step_harvest_hook: "⑥ 합 · 4차원 정산 및 차기 훅"
+    removeUnitAria: "스토리 유닛 「{title}」 삭제"
+    moveUpAria: "스토리 유닛 위로 이동"
+    moveDownAria: "스토리 유닛 아래로 이동"
+    filterAllUnits: "전체 회차 ({count})"
+    filterUnassigned: "미배정 ({count})"
+    epUnitLabel: "소속 스토리 유닛"
+    epUnitNone: "스토리 유닛 미배정"
+    epUnitPhaseLabel: "유닛 4위상"
+    epUnitPhaseNone: "위상 미표기"
+    unitPhase_setup: "기 · 욕망·무대 세우기"
+    unitPhase_escalate: "승 · 압박·해법 축적"
+    unitPhase_climax: "전 · 반전 클라이맥스"
+    unitPhase_harvest: "합 · 정산·연계"
+    unitPhaseShort_setup: "기"
+    unitPhaseShort_escalate: "승"
+    unitPhaseShort_climax: "전"
+    unitPhaseShort_harvest: "합"
+    craftDrawerToggleOpen: "반전 메커니즘·카타르시스·기대 앵커 기획 접기"
+    craftDrawerToggleClosed: "반전 메커니즘 · 4중 보상 정산 · 11종 기대 앵커 펼치기"
+    twistLabel: "반전 메커니즘 (3군 9종)"
+    twistNone: "일반 전개 (특수 반전 없음)"
+    payoffSettlementLabel: "결말 피드백 4중주 (보상 정산 태그)"
+    payoffSettlementHint: "클라이맥스와 유닛 마무리 장에서 실현할 보상 차원을 선택해 고조 후 허무하게 끝나는 것을 방지하세요."
+    expectationAnchorsLabel: "독자 기대 앵커 (4군 11훅)"
+    expectationAnchorsHint: "이 회차에서 매설하거나 연장하는 명시적 기대 훅을 표시합니다(전용 기대 앵커 필드에 별도 저장되어 자유 텍스트 복선 메모를 오염시키지 않습니다)."
+    linkedPromisesLabel: "연결된 장기 기대 (복선 장부)"
+    linkedPromisesHint: "이 회차를 복선 장부의 활성 기대 항목에 연결해 챕터 간 기대감 유지 리듬 연동을 구동합니다."
+    promiseCadenceShort: "매 {count}장"
+    payoffBadgeSummary: "정산 {count}/4"
+    anchorBadgeSummary: "기대 훅 {count}"
+    phasePlotModeLabel: "이 단계 주도 플롯 모드"
+    anchor_forced_pressure: "강제 압박 훅 (생존 욕구)"
+    anchor_ranking_greed: "서열/탐욕 훅 (성장·수요 욕구)"
+    anchor_character_bond: "인물 감정 훅 (유대 욕구)"
+    anchor_public_awe: "대중 앞 현시 훅 (개인 성취욕)"
+    anchor_last_hope: "모두의 희망 훅 (사회적 기대)"
+    anchor_means_quest: "해결 능력 훅 (수단 확보욕)"
+    anchor_cheat_debut: "치트키/신기 훅 (특수 아이템욕)"
+    anchor_mystery_threat: "미지 현안 훅 (지적 호기심)"
+    anchor_mastermind_plan: "방법 장악 훅 (통제·지배욕)"
+    anchor_forewarned_crisis: "정보 선행 훅 (예고된 위기)"
+    anchor_collision_irony: "정보 기대 훅 (어긋남 충돌)"
+  v3:
+    modeSandbox: "유닛 및 회차 샌드박스"
+    modeGrid: "전권 분권 조감도"
+    modeSwitchAria: "아웃라인 보기 모드 전환"
+    phaseStripAria: "분권 전환 바"
+    phasePillLabel: "제{n}권"
+    phaseSettingsBtn: "권 설정"
+    newPhaseShort: "새 권"
+    mapReliefToggle: "무대 전환 및 완급 조절"
+    mapReliefEmptySummary: "필요 시 이 권의 전력 상한, 무대 전환 3대 전조, 부업 완급선을 기록할 수 있습니다"
+    mapReliefAtlasBtn: "세계 도감"
+    mapReliefAtlasAria: "세계 지도에서 이 권의 무대 포커스"
+    protagonistTierLabel: "주인공 현재 위계·신분"
+    protagonistTierPlaceholder: "예: 외문 연기 3층 잡역, 브론즈 등급 수습 사냥꾼…"
+    mapPowerCeilingLabel: "이 지역 전력 상한"
+    mapPowerCeilingPlaceholder: "예: 청우진 최고 전력은 축기 초기 수준…"
+    mapTransitionTriggerLabel: "무대 전환 발동 계기"
+    mapTransitionTriggerPlaceholder: "어떤 사건이나 실력 돌파로 주인공이 현재 지도를 떠나 상위 무대로 진입하는지…"
+    precursorsTitle: "무대 전환 3대 전조"
+    precursorNextMapHint: "① 상위 무대 예고 단서"
+    precursorNextMapHintPlaceholder: "더 높은 무대의 사자, 비문 또는 순위 소문을 미리 비춤…"
+    precursorExhausted: "② 현지 자원·적수 소진"
+    precursorExhaustedPlaceholder: "현재 무대의 적수는 더 이상 위협이 되지 않고 기연·자원이 고갈됨…"
+    precursorReady: "③ 주인공 역량 및 동기 준비"
+    precursorReadyPlaceholder: "주인공의 비장의 수가 완성되거나 떠나야 할 절박한 새 목표를 짊어짐…"
+    precursorsFilledBadge: "전환 전조 {count}/3"
+    toolFactionsLabel: "도구 세력 참조"
+    toolFactionsPlaceholder: "세력 이름 입력 후 Enter로 추가…"
+    toolFactionsSelectPlaceholder: "세력 카드에서 빠른 추가"
+    sideProfessionReliefLabel: "부업·일상 완급 조절선"
+    sideProfessionReliefPlaceholder: "예: 연단으로 영석 벌기, 암시장 감정, 일상 경영으로 고압 텐션 완화…"
+    mapLocationsLabel: "이 권 지도 앵커"
+    mapLocationsSelectPlaceholder: "장소 카드에서 연결"
+    openingCastTitle: "초반 3장 기명 인물 권장: {named}/{max}명"
+    openingCastSummary: "초반 3개 챕터의 기명 인물을 {max}명 이내로 유지하면 독자의 기억 부담이 줄어듭니다(현재 {excess}명 초과 · 창작을 막지 않음). 배경 엑스트라나 직함 호칭 전환을 고려해 보세요: {candidates}"
+    openingCastFallbackHint: "비핵심 조연의 이름 공개를 4장 이후로 늦추는 것도 좋습니다"
+    dismissHint: "확인"
+    sandboxStats: "유닛 {units}개 · {episodes}장"
+    addUnitShort: "새 유닛"
+    addEpisodeShort: "새 챕터"
+    addEpisodeInUnit: "이 유닛에 장 추가"
+    unitEpCount: "{count}장"
+    unitEpPlanned: "{count}/{planned}장"
+    unitSignalSupply: "공급 ➔ {targets}"
+    unitSignalPaired: "장애↔해법 짝 맞춤"
+    unitSignalMissingSolution: "장애 있으나 해법 누락"
+    unitSignalRenewal: "연명 훅"
+    unitSignalFreeform: "의도적 파격"
+    unitSixStepsBtn: "6단계 추론"
+    unitStructureBtn: "구조 레인"
+    unitAtlasRouteBtn: "유닛 동선"
+    unitCollapseAria: "스토리 유닛 「{title}」 접기/펼치기"
+    unitEmptyEpisodes: "이 유닛에는 아직 챕터가 없습니다. 아래 버튼을 눌러 바로 작성하세요"
+    beatCoverageAria: "유닛 4박자 구성: 기, 승, 전, 합"
+    unassignedGroupTitle: "유닛 미배정 챕터"
+    packIntoUnitBtn: "새 유닛으로 묶기"
+    packDialogTitle: "미배정 챕터를 새 스토리 유닛으로 묶기"
+    packDialogNameLabel: "새 스토리 유닛 이름"
+    packDialogNamePlaceholder: "예: 외문 시련 돌파, 암시장 보물 탈취 폐루프…"
+    packDialogSelectHint: "이 유닛에 묶을 챕터를 선택하세요 ({count}장 선택됨):"
+    packDialogConfirm: "만들고 묶기"
+    packDialogCancel: "취소"
+    assignToUnitMenu: "스토리 유닛에 배정"
+    unassignFromUnit: "현재 유닛에서 빼기"
+    epBeatCycleAria: "클릭해 이 장의 4박자 위상 전환 (현재: {beat})"
+    epBeatUnsetShort: "박"
+    epTitlePlaceholder: "챕터 제목 (Enter로 다음 장 바로 추가)…"
+    epHookPlaceholder: "한 줄 핵심 볼거리 또는 이번 장 목표…"
+    epWriteBtn: "본문 쓰기"
+    epStructureBtn: "구조"
+    epTacticalBtn: "전술 카드"
+    epMoveUp: "한 장 위로"
+    epMoveDown: "한 장 아래로"
+    epReadiness_ready: "준비 완료: 제목, 핵심 사건, 장말 훅 모두 작성됨"
+    epReadiness_partial: "작성 중: 훅 또는 세부 구성을 마저 채울 수 있습니다"
+    epReadiness_draft: "제목만 있음: 핵심 볼거리와 훅 입력 필요"
+    unitPaneLabel: "스토리 유닛 6단계 추론"
+    unitPaneMeta: "U{index} · 제{phaseIndex}권 · {count}장"
+    unitBasicSection: "유닛 정위"
+    unitSixStepsSection: "6단계 대우 추론"
+    unitDualLockTitle: "장애 ⟷ 해법 글막힘 방지 짝짓기"
+    conflictCategoryLabel: "갈등 유형 (8종)"
+    conflictCategoryUnset: "갈등 유형 미지정"
+    obstacleCategoryLabel: "장애·곤경 (8종)"
+    obstacleCategoryUnset: "장애 유형 미지정"
+    solutionSourceLabel: "해법 출처 (능력 12종 + 정보 4종)"
+    solutionSourceUnset: "해법 출처 미지정"
+    solutionGroupCapability: "능력 해법 (12종)"
+    solutionGroupInfo: "정보 해법 (4종)"
+    climaxSelectivityReminder: "클라이맥스는 분위기에 맞는 1–2개 보상 차원만 깊게 살리면 되며, 매번 4가지를 다 채울 필요는 없습니다."
+    supplySection: "인과 공급 및 고조 후 이완 방지 연명"
+    suppliesForLabel: "이 유닛의 공급 대상 (선행 조건 제공)"
+    suppliesForEmpty: "연결할 다른 스토리 유닛이 아직 없습니다"
+    renewalTypeLabel: "연명 전환 방식"
+    renewalTypeUnset: "미지정"
+    renewal_escalate_goal: "목표 차원 격상"
+    renewal_new_threat: "새 강적 / 새 위협 접근"
+    renewal_unlock_higher_map: "상위 무대 해금"
+    renewal_unsolved_cost: "남은 대가 / 미해결 화근"
+    renewal_mystery_deepen: "핵심 수수께끼 심화"
+    nextDesireSeedLabel: "다음 사이클 욕망 씨앗"
+    nextDesireSeedPlaceholder: "클라이맥스 직후 꺾이지 않도록 미리 던지는 새 욕망 목표나 현안 씨앗…"
+    continuousLineRefLabel: "연결되는 지속 플롯선"
+    continuousLineRefUnset: "플롯선 미연결"
+    castSection: "8종 기능 인물 배정"
+    castRoleSelectAria: "기능 인물 역할 선택"
+    castCharSelectPlaceholder: "인물 카드에서 빠른 선택"
+    castPurposePlaceholder: "이 유닛에서의 역할(선택)"
+    castMissingBystander: "안내: 「배경 인물」(구경꾼/여론 분위기 조성)이 비어 있으면 클라이맥스의 통쾌한 반응이 다소 밋밋해질 수 있습니다."
+    castMissingMasquerader: "안내: 이 유닛에 반전이나 모략 요소가 있으나 「위장 인물」이 비어 있습니다. 인지 어긋남을 위해 추가를 고려해 보세요."
+    freeformSection: "클리셰 탈피 및 의도적 파격"
+    freeformToggleLabel: "의도적 파격 (호흡 균일성 알림 면제)"
+    freeformReasonLabel: "파격 창작 의도"
+    freeformReasonPlaceholder: "예: 2개 챕터 동안 의도적으로 속도를 늦춰 일상 여백 묘사 / 연속 더블 클라이맥스 질주…"
+    epPaneLabel: "단일 챕터 전술 카드"
+    epPaneMeta: "E{index} · {status}"
+    epCoreSection: "회차 기초 및 핵심 셀링 포인트"
+    epStatusLabel: "챕터 상태"
+    sellingPointBeatLabel: "핵심 셀링 포인트 비트 (이 장에서 작품 핵심 매력 직접 실현)"
+    climaxStakesSection: "클라이맥스 역산 판돈 카드"
+    climaxBuildModeLabel: "클라이맥스 역산 패러다임 (3법)"
+    climaxBuildModeUnset: "역산 패러다임 미지정"
+    protagonistAtStakeLabel: "주인공이 건 판돈 / 리스크"
+    protagonistAtStakePlaceholder: "패배 시 치르게 될 감당하기 힘든 대가…"
+    targetRewardLabel: "승리 시 목표 보상"
+    targetRewardPlaceholder: "이겼을 때 손에 넣는 핵심 이익, 지위 또는 숙원 달성…"
+    compressionEpisodesLabel: "선행 압박 축적 챕터"
+    compressionEpisodesEmpty: "이 권에 연결할 수 있는 이전 챕터가 아직 없습니다"
+    conflictChainSection: "4인 갈등 사슬 및 3군 9종 반전"
+    incitingCauseLabel: "① 발단 / 도화선"
+    triggerFuseLabel: "② 기폭 스위치"
+    obstacleEscalationLabel: "③ 장애 격화"
+    solutionMeansLabel: "④ 타개 수단"
+    infoGapSection: "6종 정보 격차 조종"
+    infoGapHint: "독자 / 주인공 / 적 세 주체의 인지 차이에 따라 이번 장의 정보 격차 모드를 고르면 정보 공개 계획(info_release_map)에 자동 동기화됩니다."
+    infoGapNotesPlaceholder: "정보 격차 운용 요점 (무엇을 숨기고, 언제 밝히며, 누가 속고 있는지)…"
+    infoGap:
+      protagonist_advantage: "통쾌 기대"
+      legend_protagonist_advantage: "독✓ 주✓ 적✗"
+      reveal_first: "정보 선공개"
+      legend_reveal_first: "독✓ 주✗ 적✓"
+      sustain_unknown: "미지 서스펜스"
+      legend_sustain_unknown: "독✗ 주✗ 적✓"
+      method_foreseen: "수단 선취"
+      legend_method_foreseen: "독✗ 주✓ 적✗"
+      omniscient_coincidence: "전지적 교차"
+      legend_omniscient_coincidence: "독✓ 주✗ 적✗"
+      subjective_mislead: "주관적 오도"
+      legend_subjective_mislead: "독✗ 주✓ 적✓"
+    payoffSection: "4중 보상 정선 정산 (1–2차원 권장)"
+    payoffSelectivityHint: "클라이맥스는 이 장면의 맛에 맞는 1–2개 차원만 골라 깊게 쓰면 되며 매번 4개를 다 채워 도식적 피로를 부를 필요가 없습니다."
+    payoffOverTwoHint: "{count}/4차원 선택됨: 권말 대클라이맥스가 아니라면 1–2개에 집중해 깊이를 주는 편이 신선한 대비 여운을 남깁니다."
+    payoffDetailPlaceholder: "「{dim}」을(를) 구체적으로 어떻게 구현할지…"
+    anchorsAndForeshadowSection: "기대 앵커 연결 및 자유 복선 메모 (이중 궤도 분리)"
+    freeForeshadowLabel: "자유 텍스트 복선 메모 (별도 저장 · 기대 앵커 열거어 미혼입)"
+    freeForeshadowPlaceholder: "이번 장의 자유 텍스트 복선 디테일을 입력 후 Enter로 추가…"
+    freeForeshadowEmpty: "자유 텍스트 복선 메모 없음"
+    freeForeshadowRemoveAria: "복선 메모 「{text}」 삭제"
+  screenwriting:
+    boxScript:
+      phaseTitle: 이 권의 박스 스크립트 및 완급 예산
+      unitTitle: 이 유닛의 박스 스크립트 및 완급 예산
+      expand: 펼치기
+      collapse: 접기
+      filledBadge: "{count}개 입력됨"
+      chapterRef: 현재 권 예상 {chapters}화
+      volumePhilosophyMixLabel: 단계별 서사 무게중심 및 배합
+      volumePhilosophyMixPlaceholder: "예: 전반 감정 축적, 중반 탐색 몰입, 권말 타깃 클라이맥스…"
+      dipBeforeRiseLabel: 선억후양(눌렀다 터뜨리기) 압박 설계
+      dipBeforeRisePlaceholder: 클라이맥스 전에 처지를 누르거나 패배를 안겨 이후 반등을 키우는 방법…
+      heavyFocusScenesLabel: 중점 극화 장면 배정 (최대 4장면)
+      heavyFocusScenesEmpty: 아직 지정된 중점 장면이 없습니다
+      heavyFocusScenesAddPlaceholder: 이 권의 장면 중 중점 장면 선택…
+      heavyFocusScenesManualPlaceholder: 또는 장면 ID/이름을 직접 입력해 추가…
+      heavyFocusScenesAddBtn: 추가
+      heavyFocusScenesRemoveAria: 중점 장면 "{name}" 제거
+      heavyFocusScenesLimit: "{count}/{max}"
+      functionalSummaryNotesLabel: 기능성 경과 장면 및 압축 메모
+      functionalSummaryNotesPlaceholder: 어느 전환 구간을 몇 줄로 압축해 중점 장면에 분량을 양보할지 기록…
+      characterCausalBridgesLabel: 무대 전환 인물 인과 브리지
+      characterCausalBridgesPlaceholder: 이전 무대의 동료, 숙적 또는 미청산 빚이 주인공과 함께 새 무대로 어떻게 이어지는지…
+      castCapacityMaxLabel: 동시 등장 주요 인물 수용 상한
+      castCapacityMaxPlaceholder: 1–30
+      castCapacityMaxUnit: 명
+      lensLabel: 국소 창작관 덮어쓰기 (비배타적)
+      lensInherited: 작품 전체 기준선 상속
+      lensOverrideBtn: 국소 전환
+      lensCollapseBtn: 접기
+      lensClearBtn: 상속으로 복원
+      lensCountHint: "{count}/{max} 선택됨"
+      lensShiftReasonLabel: 이 구간 전환 사유 (선택)
+      lensShiftReasonPlaceholder: "이 권 또는 유닛에서 창작관을 국소 전환하는 이유 설명 (예: 플롯 구동형에서 인간성 여정형으로 전환해 주인공 내면 갈등 심화)…"
+    episodeBudget:
+      sectionTitle: 이 회차의 극적 예산 및 장면 연결
+      sectionHint: 이 장을 중점 극화로 밀도 있게 쓸지 압축 경과로 넘길지 정하고, 구조 캔버스의 구체적 장면과 연결합니다.
+      budgetLevelLabel: 묘사 완급 등급
+      budgetUnset: 미지정
+      level_heavy_dramatize: 중점 극화
+      level_standard: 표준 전개
+      level_functional_summary: 기능성 경과
+      desc_heavy_dramatize: 카메라를 늦춰 대치, 행간, 감정 변곡점을 동작과 화면 정지까지 밀도 있게 풀어냅니다.
+      desc_standard: 정석적인 상업 서사 호흡으로 갈등, 공방, 장말 훅을 전개합니다.
+      desc_functional_summary: 이동·일정·상황 정리를 간결한 요약으로 깔끔히 처리해 앞뒤 중점 장면의 무게를 빼앗지 않습니다.
+      sceneRefsLabel: 명시 연결 장면
+      sceneRefsEmpty: 아직 명시적으로 연결된 장면이 없습니다
+      sceneRefsAddPlaceholder: 구조 캔버스의 장면 연결…
+      sceneRefsGroupMatched: 이 회차에 속한 장면
+      sceneRefsGroupOther: 기타 장면
+      sceneRefsRemoveAria: 장면 "{title}" 연결 해제
+      sceneRefsLinkSuggested: '"{title}" 원클릭 연결'
+      sceneRefsJumpAria: 구조 캔버스에서 "{title}" 보기
+      pivotSummaryLabel: 이 회차 텐션 연동
+      pivotHookPrefix: "장말 훅: "
+      pivotTurnPrefix: "핵심 전환: "
+      lensLabel: 이 회차 국소 창작관
+      lensInherited: 작품 / 상위 창작관 상속
+      lensOverrideBtn: 국소 전환
+      lensCollapseBtn: 접기
+      lensClearBtn: 상속으로 복원
+      lensCountHint: "{count}/{max} 선택됨"
+      lensShiftReasonLabel: 이 회차 전환 사유 (선택)
+      lensShiftReasonPlaceholder: "이 회차에서 창작관을 국소 전환하는 이유 설명 (예: 명장면 표적이나 감정 폭발점에 화력 집중)…"
+    ch13Strip:
+      title: 초반 템포 및 장편 용량 기준선
+      expand: 펼치기
+      collapse: 접기
+      autoCollapsedHint: "{count}장 집필됨 · 자동 접힘"
+      openingModeLabel: 오프닝 모드
+      mode_newbie_contract: 황금 3장 강훅
+      modeDesc_newbie_contract: 초반 3장 안에 핵심 갈등, 비장의 수, 강한 대비를 던져 독자 이탈을 막습니다.
+      mode_commercial_general: 상업 연재 균형
+      modeDesc_commercial_general: 세계관 몰입과 갈등 전개를 아우르며 안정적인 기대감과 다음 화 흡인력을 쌓습니다.
+      mode_literary_freeform: 자유 슬로 번
+      modeDesc_literary_freeform: 기계적인 상업 절단 훅 없이 분위기, 인물 내면, 생활감의 자연스러운 축적을 허용합니다.
+      capacityLabel: 전개 이정표 밀도
+      capacityRatio: "{current} / 약 {expected}개 마디"
+      capacityRefHint: "참고 기준: 300만 자당 약 50개 전개 이정표 (약 6만 자마다 1개 노드)"
+      capacityTargetWords: 추정 분량 약 {wan}만 자
+      capacityStatus_balanced: 비율 균형
+      capacityStatus_sparse: 마디 성김
+      capacityStatus_dense: 마디 과밀
+      capacityStatus_unbounded: 자유 참조
+      bridgeLabel: 무대 전환 인과 브리지
+      bridgeNone: 무대 이동 권이 아직 없습니다
+      bridgeAllLinked: 모두 연결됨 ({linked}/{total})
+      bridgeMissing: 보완 필요 {missing}/{total}권
+      bridgeJumpBtn: '"{phase}" 채우기'
+  spatial:
+    phaseCardLocationsSingle: "{name}"
+    phaseCardLocationsMulti: "{first} 외 {count}곳"
+    phasePaneTitle: "이 권의 무대 및 무대 전환 3대 전조"
+    phasePaneExpand: "펼치기"
+    phasePaneCollapse: "접기"
+    phasePaneLocationsLabel: "이 권의 핵심 무대 장소"
+    phasePaneLocationsEmpty: "아직 연결된 장소 없음"
+    phasePaneAddLocationPlaceholder: "장소 카드에서 무대 추가…"
+    phasePaneOpenAtlasBtn: "세계 도감에서 이 권 보기"
+    unitRoutePrefix: "이동 동선"
+    unitRouteUnset: "이동 장소 미기획"
+    unitRouteViewAtlasBtn: "유닛 이동 동선 보기"
+    unitRouteEditToggle: "동선 설정"
+    unitRouteEditClose: "동선 접기"
+    unitRouteOriginLabel: "출발 장소"
+    unitRouteDestLabel: "목적지 장소"
+    unitRouteUnsetOption: "미지정"
+    epLocationTagEmpty: "장소 연결"
+    epLocationPopoverTitle: "이번 장 발생 장소"
+    epLocationSelectLabel: "기존 장소 카드 선택"
+    epLocationCustomPlaceholder: "또는 새 지명 입력 (지도 배치 대기 표시)…"
+    epLocationCustomAddBtn: "연결"
+    epLocationPendingMapBadge: "배치 대기"
+    epLocationClearBtn: "지우기"
+    epLocationOpenAtlasBtn: "세계 도감에서 보기"
+    epSpatialTransitionLabel: "공간 전환 방식"
+    epTransition_continuous: "자연스러운 연속 이동"
+    epTransition_montage_skip: "이동 과정 생략 (몽타주)"
+    epTransition_hard_cut: "평행 하드 컷"
+    epTransition_flashback: "회상 / 삽입"
+    epTransition_freeform_override: "의도적 파격 / 순간 컷"
+  undercurrent:
+    stripLabel: "예상 암류"
+    collisionSummary: "{title} · {detail}"
+    rippleEta: "제{chapter}장 전후 부상 예상"
+    moreCount: "+{count}건"
+    openClockBtn: "암류 시계"
+    overrideTrigger: "🕊️ 이 암류 보류/무시"
+    overrideMenuAria: "암류 알림 처리"
+    overrideDefer: "이 암류 보류 (내 아웃라인 우선 진행)"
+    overrideIgnore: "이 암류 무시 (이번에는 교차 안 함)"
+    overrideDeferredToast: "「{title}」을(를) 보류했습니다. 아웃라인 호흡에 맞춰 여백을 유지합니다."
+    overrideIgnoredToast: "「{title}」을(를) 무시했습니다. 이 유닛에서는 다시 알리지 않습니다."
+    overrideFailedToast: "암류 처리 상태를 지금 업데이트할 수 없습니다. 잠시 후 다시 시도하세요."
+  sandboxReadonlyBanner: "데모 샌드박스 읽기 전용 모드: 스토리 샌드박스, 권별 격자 개요, 상세 서랍은 자유롭게 볼 수 있으며 개요·에피소드 편집 및 저장은 잠겨 있습니다."
+  visualDirector:
+    kindVolumeCover: 권 표지 제안
+    kindMonoSketch: 흑백 스케치 삽화 제안
+    kindColorEventCg: 클라이맥스 이벤트 CG
+    opusFreeBadge: 일반 크기 무료 제공
+    openBoardBtn: 제작 보드 열기
+    dismissBtn: 닫기
+  deepInquiryGapBtn: 논리·복선 구멍 심화
+  deepInquiryGapHint: 「{title}」을(를) 클로저에게 보내 논리 허점과 복선 공백을 단계별로 점검합니다
+  deepInquiryKindPhase: 권 단계
+  deepInquiryKindUnit: 스토리 유닛
+  deepInquiryKindEpisode: 회차 개요
+  deepInquiryPrompt: 개요의 {kind} 「{title}」을(를) 중심으로 논리 허점, 인과 단절, 미회수 복선 공백을 단계별로 심화 점검해 주세요.
+  deepInquiryPromptWithSummary: "개요의 {kind} 「{title}」(요약: {summary})을(를) 중심으로 논리 허점, 인과 단절, 미회수 복선 공백을 단계별로 심화 점검해 주세요."
+
+# ── outlineMirrorPrecheck ──
+outlineMirrorPrecheck:
+  mirror:
+    title: "수미쌍관 4칸 미러 앵커"
+    hint: "황금 초반 3장의 포석과 결말의 회수를 좌우 대칭으로 단단히 고정해, 중후반 집필 중 초기 약속에서 벗어나거나 급하게 마무리되는 것을 막습니다."
+    polishPair: "AI 수미 대칭 다듬기"
+    polishPairHint: "작업대 AI가 핵심 갈등과 결말 방향에 맞춰 좌우 네 쌍의 수미 호응 앵커를 함께 검토하고 다듬습니다"
+    polishCell: "AI로 이 칸 다듬기"
+    lockedHint: "아웃라인 잠금됨: 잠금을 해제하면 수미 앵커를 편집하거나 AI에게 다듬기를 요청할 수 있습니다"
+    openingColTitle: "도입 4칸"
+    openingColSub: "황금 3장 포석"
+    endingColTitle: "결말 4칸"
+    endingColSub: "종국 회수 및 귀결"
+    polishPairPrompt: "현재 아웃라인의 핵심 갈등 「{centralConflict}」과(와) 결말 방향 「{endingDirection}」을(를) 바탕으로, 아래 4쌍의 【도입 4칸 ↔ 결말 4칸】 앵커를 수미 호응 관점에서 검토하고 다듬어 outline_update 도구로 개선 초안을 제출해 주세요:
+
+      1. 처지 개요: {premiseSnapshot} ↔ 종국 풍경: {finaleSnapshot}
+
+      2. 시작 난국: {incitingConflict} ↔ 타개 방식: {resolutionMethod}
+
+      3. 주인공 초기: {protagonistStart} ↔ 주인공 변화: {protagonistEnd}
+
+      4. 황금 훅: {openingHook} ↔ 결말 여운: {emotionalAftertaste}"
+    pairs:
+      snapshot:
+        pairBadge: "처지 ↔ 종국"
+        openingLabel: "도입 처지 개요"
+        openingPlaceholder: "시작 시점 주인공이 처한 표면적 국면, 일상의 단면과 시대의 압박감…"
+        endingLabel: "종국 풍경 개요"
+        endingPlaceholder: "모든 일이 가라앉은 뒤의 새로운 세계 판도, 세력의 귀결 및 마지막 장면…"
+      conflict:
+        pairBadge: "난국 ↔ 타개"
+        openingLabel: "시작 핵심 난국"
+        openingPlaceholder: "평온을 깨뜨리는 도화선과 주인공을 사건으로 몰아넣는 첫 번째 매듭…"
+        endingLabel: "타개 및 해결 방식"
+        endingPlaceholder: "마침내 어떤 핵심 패, 대가 또는 비장의 수로 얽힌 매듭을 완전히 푸는지…"
+      protagonist:
+        pairBadge: "초기 ↔ 변화"
+        openingLabel: "주인공 초기 상태"
+        openingPlaceholder: "초반의 실력 위계, 집착 목표, 인지 사각지대 또는 약점…"
+        endingLabel: "주인공 최종 변화"
+        endingPlaceholder: "여정을 마친 뒤의 심경 재정립, 정체성 귀착과 완성된 성장 아크…"
+      hookAftertaste:
+        pairBadge: "훅 ↔ 여운"
+        openingLabel: "황금 3장 훅"
+        openingPlaceholder: "1~3장에서 독자의 시선을 붙잡는 반전 서스펜스, 하이라이트 단면 또는 핵심 기대감…"
+        endingLabel: "결말 감정 여운"
+        endingPlaceholder: "전권 마지막 장면이 독자에게 남기는 감정의 울림(해방감, 쓸쓸함, 잔열 등)…"
+  titleRule:
+    cardTitle: "권별 챕터 제목 규칙"
+    cardHint: "현재 권(phase)에 제목 규칙을 연결합니다. 전권 기본값, 장르 훅 템플릿, 예시 제목 패턴 전환을 지원하며 대시/콜론/외국어 예시가 감지되면 해당 문장부호와 글자 수 제한을 자동 면제합니다."
+    boundPhaseLabel: "대상 권"
+    phaseSelectAria: "챕터 제목 규칙을 설정할 권 선택"
+    expandToggle: "설정 펼치기"
+    collapseToggle: "설정 접기"
+    openWritingRulesStudio: "문체 규칙 미세 조정"
+    sourceBadge:
+      volume_override: "이 권 전용 규칙"
+      book_default: "전권 기본값 상속"
+      general_baseline: "일반 기준선"
+    modeLabel: "이 권 제목 모드"
+    modes:
+      follow_default: "전권 기본값 따름"
+      preset_hook: "장르 훅 템플릿"
+      custom_pattern: "자연어 설명 + 예시 패턴"
+    presetLabel: "장르 훅 템플릿"
+    r18Badge: "R18"
+    presets:
+      reversal_slap:
+        label: "판돈 대비 훅"
+        directive: "이번 장의 핵심 이해관계 판돈, 서열 역전 또는 결정적 숫자 대비를 짚어 깔끔하게 서스펜스를 남깁니다."
+        samples: "3천만 위약금 · 말석의 서명자 · 폐기된 비장의 패"
+      rule_taboo:
+        label: "서늘한 공고·번호감"
+        directive: "공간 호수, 시각 눈금 또는 수칙 잔편을 제목으로 삼아 차갑고 이질적인 기록물 감각을 유지합니다."
+        samples: "404호 야간 수칙 · 0시 13분 정지 시계 · 거울 속 모습 대조 금지"
+      ancient_fate:
+        label: "고전 풍물·은밀한 칼날"
+        directive: "절기 기물, 바둑판 국면, 고전 예법의 반 구절을 취해 겉은 우아하나 속으로 날카로운 기세를 숨깁니다."
+        samples: "경칩에 빌린 칼 · 식은 찻잔 반 국 · 눈보라 밤 귀환 인장"
+      folklore_eerie:
+        label: "민속 기물·기담 병치"
+        directive: "민간 생업 도구, 절기 금기나 짧은 속담을 제목으로 삼아 소박한 일상 속에 서늘한 괴이함을 스며들게 합니다."
+        samples: "물 마시는 종이말 · 밤길에 대답 마라 · 수명 빌린 붉은 장부"
+      suspense_paradox:
+        label: "증거·시각 단면"
+        directive: "핵심 물증의 특징, 알리바이 시각 단절, 역설적 상태에 초점을 맞춰 스포일러 없이 건조하게 짓습니다."
+        samples: "두 번째 진흙 신발 자국 · 사라진 통화 기록 · 마른 우비"
+      light_novel_quip:
+        label: "경쾌한 반전 단문"
+        directive: "무표정한 유머나 상식의 어긋남이 담긴 생생한 단문을 허용하며 깔끔한 명사구와 번갈아 사용합니다."
+        samples: "용사의 경비 청구서가 반려되었다 · 던전 내 전골 반입 금지 · 후보 선수의 히든카드"
+      bittersweet_halfline:
+        label: "여운과 여백의 단장"
+        directive: "계절의 풍경, 소소한 음식, 낡은 물건의 디테일을 담아 담백하고 절제된 여운을 길게 남깁니다."
+        samples: "저무는 저녁 바람 · 화로에 데운 죽 · 두 번째 우산"
+      r18_undercurrent:
+        label: "사적 기물과 임계 암류"
+        directive: "넥타이, 문잠금, 체온 눈금, 반쯤 가린 빛과 그림자 등 은밀한 긴장감의 이미지를 절제된 톤으로 담습니다."
+        samples: "잠긴 블라인드 · 세 번째 단추 · 저체온 임계점"
+    customPromptLabel: "자연어 규칙 설명"
+    customPromptPlaceholder: "예: 이 권은 '두 글자 상태어——영문 명제' 대구 형식을 통일 적용하며 차갑고 절제된 어조 유지"
+    sampleTitlesLabel: "예시 제목 (최대 5개, 쉼표 또는 줄바꿈 구분)"
+    sampleTitlesPlaceholder: "예: 몰락——The Revolution, 잿더미——The Awakening"
+    fillDemoSample: "「몰락——The Revolution」 예시 넣기"
+    antiCloneLabel: "챕터 간 반복 방지 전략"
+    antiClone:
+      diverse_hooks:
+        label: "자유 문형 교차"
+        code: "diverse_hooks"
+        desc: "최근 {window}개 챕터에서 문장 진입 구조를 강제 분산해 연속 동형 반복을 방지"
+      fixed_pattern_vary_core:
+        label: "고정 틀 · 핵심어 순환"
+        code: "fixed_pattern_vary_core"
+        desc: "이 권의 제목 형식 틀은 고정하되 핵심 이미지 명사를 강제 순환해 동어반복 방지"
+    effectivePreviewLabel: "현재 적용 규칙"
+    lengthRangeBadge: "{min}–{max}자"
+    exemptionsLabel: "자동 면제:"
+    exemptions:
+      banEmDash: "대시(——) 허용 면제"
+      banColon: "콜론 부제 허용 면제"
+      banEmDashAndColonSubtitles: "정·부제 문장부호 제한 해제"
+      requireConcreteAnchor: "추상/외국어 명제 구체 앵커 면제"
+      lengthRangeWidened: "예시에 맞춰 글자 수 상한 자동 완화"
+    noExemptions: "일반 문장부호 및 구체 앵커 검사 적용 중"
+    saveSaved: "규칙 동기화됨"
+    saveSaving: "동기화 중…"
+    lockedHint: "아웃라인 잠금됨: 권별 제목 규칙은 읽기 전용입니다"
+    askAiInputPlaceholder: "이 권의 챕터명을 AI가 어떻게 다듬으면 좋을지 한 줄로 입력하세요(비워 두면 위 규칙대로 점검/제안)…"
+    askAiButton: "작업대 AI로"
+    askAiPromptWithNote: "분권 「{phaseTitle}」(phaseId: {phaseId})에 대해 현재 제목 규칙은 【{modeLabel} / 반복 방지: {antiClone}】{detailPart}입니다. 작가 추가 요청: {note}. 이 권의 규칙을 다듬거나 회차별 챕터 제목 후보를 제안해 주세요."
+    askAiPromptDefault: "분권 「{phaseTitle}」(phaseId: {phaseId})의 챕터 제목 규칙 【{modeLabel} / 반복 방지: {antiClone}】{detailPart}에 따라 이 권의 각 챕터 제목을 점검·다듬고 규칙에 맞는 후보를 제안해 주세요."
+    promptPresetPart: " (템플릿: {preset})"
+    promptCustomPart: " (규칙: {prompt}; 예시: {samples})"
+  precheck:
+    barTitle: "집필 전 연속 세부 구성 일괄 점검"
+    barHint: "연속된 회차 구성의 호흡과 카타르시스, 챕터 간 인과, 복선 회수 균형, 파워 밸런스 철칙, 장말 훅, 제목 규칙을 단 한 번에 스캔합니다. 전체를 밀지 않고 국소 보완만 제안합니다."
+    rangeSelectAria: "일괄 세부 구성 점검 챕터 범위 선택"
+    ranges:
+      first_5: "앞 5장"
+      first_10: "앞 10장"
+      first_15: "앞 15장"
+      current_phase_all: "이 권 전체 ({count}장)"
+    selectedSliceCount: "{count}장 점검 예정"
+    runButton: "원클릭 세부 구성 점검"
+    runningButton: "일괄 점검 중…"
+    askWorkbenchButton: "작업대 심층 검토"
+    clearReport: "표시 지우기"
+    dispatchedBanner: "「{phase}」에서 선택한 {count}개 챕터 구성을 작업대로 보내 단일 일괄 점검을 실행했습니다."
+    errorBanner: "세부 구성 일괄 점검을 완료하지 못했습니다: {message}"
+    verdicts:
+      pass: "통과"
+      needs_attention: "미세 조정 권장"
+      high_risk: "단절 고위험 경보"
+    reviewedCount: "단일 라운드 {count}장 점검"
+    updatedAtBadge: "{time} 저장"
+    dimensionsLabel: "6차원 건강도"
+    dimensionStatus:
+      pass: "정상"
+      warn: "주의"
+      block: "차단"
+    dimensions:
+      pacing_and_payoff_cadence: "호흡과 보상"
+      causal_hook_continuity: "챕터 간 인과 연결"
+      foreshadow_plant_payoff_balance: "복선 매설·회수 균형"
+      power_and_world_law_consistency: "전력과 세계 법칙"
+      cliffhanger_hook_diversity: "장말 훅 다양성"
+      chapter_title_policy_precheck: "챕터 제목 규칙"
+      anti_deus_ex_machina: "데우스 엑스 마키나 방지"
+      reversal_three_conditions: "반전 3조건"
+      masquerade_premature_unmask: "위장 조기 탄로 방지"
+      map_transition_continuity: "지역 이동 앵커"
+      artificial_misunderstanding_guard: "억지 오해/OOC 방지"
+    severities:
+      block: "차단"
+      warn: "경고"
+      info: "안내"
+    rowBadgeTitle: "구성 점검 {severity}: 클릭해 위치 이동 또는 상세 펼치기"
+    filterEpisodeLabel: "E{index}만 보기 (클릭 시 전체 표시)"
+    noFindings: "선택한 연속 챕터의 호흡과 인과 연결이 탄탄합니다. 바로 본문 집필로 넘어갈 수 있습니다."
+    groundingPrefix: "원문 근거: "
+    patchFieldLabels:
+      title: "챕터 제목"
+      purpose: "이번 장 목적"
+      summary: "내용 요약"
+      core_event: "핵심 사건"
+      hook: "장말 훅"
+    applyPatch: "국소 패치 적용"
+    patchApplied: "적용됨 (머리글에서 실행 취소 가능)"
+    patchLockedHint: "세부 구성이 잠겨 있습니다. 잠금 해제 후 패치를 적용할 수 있습니다"
+    workbenchPrompt: "분권 「{phaseTitle}」(phaseId: {phaseId})의 【{rangeLabel}】(총 {count}장: {episodeList})에 대해 review_episode_batch를 호출하여 집필 전 1회 일괄 세부 구성 점검(호흡·보상, 챕터 간 인과, 복선 균형, 세계 철칙, 훅 다양성, 이 권 제목 규칙 포함)을 실행하고, 문제가 있는 특정 챕터에만 국소 보완 패치를 제안해 주세요."
+
+# ── overviewSetup ──
+overviewSetup:
+  newProjectContentModeLabel: "작품 수위 등급"
+  newProjectContentModeHint: "프로젝트 진입 후에도 개요 화면에서 언제든 조정할 수 있습니다(등급 전환 시 확인 창이 뜨며 기존 챕터는 원형 그대로 보존됩니다)."
+  newProjectModeAllAges: "전체 이용가 (일반 연재)"
+  newProjectModeAllAgesDesc: "공개 연재 플랫폼용 금칙어 알림과 절제된 긴장감 규칙을 기본 활성화하며, R18 전용 태그 및 핸드북을 숨깁니다."
+  newProjectModeR18: "R18 (성인향 창작)"
+  newProjectModeR18Desc: "네이티브 R18 창작 규칙(S4 / V2)을 초기화하고 공개 플랫폼 금칙어 차단을 해제하며, R18 전용 태그·핸드북·친밀 묘사 전개 규칙을 전면 개방합니다."
+  switchToR18Title: "R18(성인향 창작) 프로젝트로 전환할까요?"
+  switchToAllAgesTitle: "전체 이용가(일반 연재) 프로젝트로 되돌릴까요?"
+  switchLeadToR18: "이 작품의 배급 및 수위 프로필을 \"{fromLabel}\"에서 \"{toLabel}\"(으)로 전환합니다. 다음 변경 사항을 확인해 주세요:"
+  switchLeadToAllAges: "이 작품의 배급 및 수위 프로필을 \"{fromLabel}\"에서 \"{toLabel}\"(으)로 전환합니다. 다음 변경 사항을 확인해 주세요:"
+  switchImpactToR18_1: "공개 연재 플랫폼 금칙어 알림 및 내보내기 차단을 해제하고, 작품 기본 프로필을 네이티브 R18(S4 / V2)로 전환합니다."
+  switchImpactToR18_2: "5차원 장르 라이브러리의 R18 전용 태그, 특화 핸드북 호출 및 심화 친밀 묘사 전개 규칙을 잠금 해제합니다."
+  switchImpactToR18_3: "기존 아웃라인, 설정 카드 및 집필된 챕터(현재 총 {count}화)는 자동 수정이나 덮어쓰기 없이 100% 원형 그대로 보존됩니다."
+  switchImpactToAllAges_1: "공개 연재 플랫폼 금칙어 알림과 내보내기 사전 점검을 활성화하며, 이후 신규 본편 챕터는 플랫폼 절제 규칙을 따릅니다."
+  switchImpactToAllAges_2: "작품 전체 단위 R18 전용 장르 태그 및 핸드북 기본 호출을 숨깁니다(듀얼 트랙 모드 전환 시 단일 화 해금 외전은 계속 지원)."
+  switchImpactToAllAges_3: "기존에 작성한 챕터(현재 총 {count}화)와 설정은 로컬에 100% 그대로 보존되며, 어떤 본문도 몰래 삭제·정화·변조하지 않습니다."
+  switchChapterSafePromise: "무손실 보장: 이번 전환은 프로젝트 규칙 설정과 검색 범위만 변경하며, 현재 {count}화의 본문과 모든 과거 설정은 단 한 글자도 건드리지 않습니다."
+  switchCancel: "현재 모드 유지"
+  switchConfirmToR18: "R18 프로젝트로 전환"
+  switchConfirmToAllAges: "전체 이용가로 복귀"
+  switchSuccessToast: "\"{label}\"(으)로 전환했습니다"
+  deckTitle: "작품 포지셔닝 및 권별 분량 계획"
+  deckSubtitle: "작품 수위 모드, 주 서사 시점, 권별 예상 화수를 한곳에서 설정하며 아웃라인·집필 체인과 실시간 동기화됩니다."
+  deckExpand: "기획 데크 펼치기"
+  deckCollapse: "기획 데크 접기"
+  deckSummaryChapters: "총 {phases}권 · 예상 {chapters}화"
+  deckSummaryNoPhases: "아직 나눈 권(Phase)이 없습니다"
+  scaleSectionTitle: "작품 배급 및 수위 모드"
+  scaleBadgeAllAges: "전체 이용가 연재"
+  scaleBadgeDualTrack: "듀얼 트랙 · 해금 외전"
+  scaleBadgeR18: "네이티브 R18"
+  profile_public_serialized: "전체 이용가 · 공개 플랫폼 연재"
+  profile_public_serialized_desc: "공개 연재 플랫폼에 맞춰 금칙어 사전 알림과 여백을 살린 고긴장 표현 규칙을 활성화합니다."
+  profile_dual_track_hybrid: "듀얼 트랙 · 본편 준수 + 해금 외전"
+  profile_dual_track_hybrid_desc: "본편은 공개 플랫폼 규정을 준수하면서 독립 해금 외전 챕터를 삽입할 수 있고, 공개 내보내기 시 자동 분리됩니다."
+  profile_adult_native_r18: "네이티브 R18 · 작품 전체 무삭제 창작"
+  profile_adult_native_r18_desc: "작품 전체에 S4 정본 연속성을 기본 적용하고 플랫폼 필터 차단을 끄며, R18 핸드북과 오감 텐션 전개를 전면 개방합니다."
+  perspectiveSectionTitle: "서사 시점 및 주인공 포커스"
+  personLabel: "서사 인칭"
+  person_first_person: "1인칭 (나)"
+  person_third_person: "3인칭 (그/그녀)"
+  person_second_person: "2인칭 (너/당신)"
+  povModeLabel: "시점 모드"
+  pov_single_limited: "단일 주인공 제한 시점"
+  pov_dual_pov: "더블 주인공 교차 시점"
+  pov_multi_pov: "다중 시점 군상극"
+  pov_omniscient: "전지적 작가 시점"
+  pov_first_person: "1인칭 제한 시점"
+  pov_third_person_limited: "3인칭 단일 제한 시점"
+  pov_third_person_multi: "3인칭 다중 시점"
+  protagonistFocusLabel: "주인공 포커스"
+  focus_male_lead: "남주 시점"
+  focus_female_lead: "여주 시점"
+  focus_dual_lead: "남녀 더블 주연"
+  focus_ensemble: "다중 노선 군상극"
+  viewpointNotesLabel: "시점 보충 메모"
+  viewpointNotesPlaceholder: "선택: 예) 주 시점 고정 캐릭터명, 악역 내면 독백 전환 금지 등 핵심 제약…"
+  volumeBarTitle: "권별 예상 화수 배분"
+  volumeBarNoCapHint: "총 아웃라인의 권(Phase) 단일 소스와 직결되며, 예상 화수는 템포 참고용일 뿐 엄격한 화수 상한이 없습니다."
+  volumeBarLockedHint: "현재 총 아웃라인이 잠겨 있습니다. 잠금을 해제해야 권 추가/삭제 및 예상 화수 조정이 가능합니다."
+  volumeTotalBadge: "{count}권 · 총 예상 {chapters}화"
+  volumePresetEven: "균등 배분"
+  volumePresetAscending: "점진 확대"
+  volumePresetThreeAct: "3막 비율"
+  volumeAddButton: "권 추가"
+  volumeDefaultTitle: "제{index}권"
+  volumeChapterUnit: "화"
+  volumeTitleAria: "제{index}권 제목"
+  volumeChaptersAria: "\"{title}\" 예상 화수"
+  volumeDeleteAria: "권 삭제 \"{title}\""
+  volumeEmptyHint: "아직 나눈 권 골격이 없습니다. \"권 추가\" 또는 \"3막 비율\"을 클릭해 빠르게 시작해 보세요."
+  volumeDeleteConfirmTitle: "비어 있지 않은 권 삭제 확인"
+  volumeDeleteConfirmMessage: "\"{title}\"에 이미 단계 설정이나 연결된 회차 구성이 있습니다. 권 골격을 제거해도 기존 챕터 파일은 삭제되지 않지만 해당 권 항목은 사라집니다. 계속할까요?"
+  volumeDeleteConfirmBtn: "권 삭제 확인"
+  volumeOpenOutlineLink: "아웃라인에서 상세 편집"
+  taxonomyAdultUnlockedBadge: "R18 전용 장르 태그 잠금 해제됨"
+  guardrailsTitle: "작품 일관성 가드레일"
+  guardrailsSubtitle: "인물의 행동 논리, 반전의 복선, 세계 규칙을 미리 잡아 두어 집필과 검수 내내 일관성을 유지합니다."
+  guardrailsApplyPresetBtn: "장르 프리셋 적용"
+  guardrailsPresetAppliedToast: "현재 장르에 맞는 권장 가드레일({packLabel})을 적용했습니다"
+  guardrailsPresetJustApplied: "\"{packLabel}\" 적용됨"
+  guardrailsEnabledCount: "{enabled}/{total}개 켜짐"
+  guardrailsExpandBtn: "세부 설정"
+  guardrailsCollapseBtn: "접기"
+  guardrailsAskAiBtn: "AI와 규칙 정하기"
+  guardrailsAskAiBusyHint: "현재 프로젝트에서 대화 또는 챕터 집필 작업이 실행 중입니다. 완료 후 질문할 수 있습니다"
+  guardrailsAskAiPrompt: "이 작품의 장르와 방향성을 바탕으로 작품 일관성 가드레일을 짧은 5단계 질문으로 함께 정해 주세요. 힘의 기준이나 갈등 수위, 악역과 조연의 자연스러운 행동 논리, 주요 반전의 사전 복선, 절대 깨지 않을 작품 규칙을 한 번에 한 질문씩 2–3개 선택지와 함께 묻고 프로젝트 가드레일에 저장해 주세요."
+  guardrailsShowAllSpecialized: "다른 장르 특화 항목 보기 (+{count})"
+  guardrailsAutoFilterSpecialized: "이 장르에 맞는 항목만 보기"
+  guardrailsCoreGroupLabel: "기본 스토리 가드레일"
+  guardrailsSpecializedGroupLabel: "장르별 특화 가드레일"
+  guardrailCardExpandAria: "가드레일 상세 펼치기: {title}"
+  guardrailCardCollapseAria: "가드레일 상세 접기: {title}"
+  guardShort_rationalAntagonistAndAntiSycophancy: "설득력 있는 적과 주변 인물"
+  guardShort_reversalThreeConditions: "복선 있는 반전"
+  guardShort_antiDeusExMachinaAndSanderson: "근거 있는 위기 돌파"
+  guardShort_powerAndMapGuard: "전투력 기준과 무대 전환"
+  guardShort_romanceAndPersonaGuard: "로맨스 중 캐릭터 일관성"
+  guardShort_canonAndRuleGuard: "인과 연쇄와 핵심 규칙"
+  presetPack_universal_core: "기본 스토리 일관성 팩"
+  presetPack_male_progression: "성장·전투력 기준 팩"
+  presetPack_male_upgrade_mystery: "성장·미스터리 일관성 팩"
+  presetPack_female_romance: "로맨스·관계성 균형 팩"
+  presetPack_r18_persona_tension: "고텐션 관계·캐릭터 유지 팩"
+  presetPack_fanfic_canon: "2차 창작·인과 연쇄 팩"
+  presetPack_rule_horror: "규칙 괴담·핵심 규칙 팩"
+  presetPack_hybrid_multi_guard: "복합 장르 가드레일 팩"
+  guardA_title: "합리적인 악역 · 독립적인 조연 · 억지 아첨 방지"
+  guardA_summary: "악역은 자신이 아는 정보 안에서 최선으로 움직이고, 조연은 저마다의 목표를 따라 행동하며, 행인이나 강자가 이유 없이 주인공에게 굽실거리지 않도록 합니다."
+  guardA_antiSycophancy: "현실적인 행인·강자 반응 (이해관계와 친분에 맞게 태도가 결정됨)"
+  guardA_boundedRationality: "지능 있는 악역 (아는 정보 안에서 합리적으로 대응하며 억지 실수로 패배하지 않음)"
+  guardA_independentAgendas: "독립적인 조연 (주인공 시선 밖에서도 각자의 목표를 추진함)"
+  guardA_hierarchyPlaceholder: "지위와 자원 동원 상한 (예: 외문 집사는 호종 대진을 사사로이 가동할 권한 없음)"
+  guardA_hierarchyLabel: "지위·자원 동원 한계"
+  guardB_title: "설득력 있는 입장 반전과 그에 따른 대가"
+  guardB_summary: "배신, 개심, 진영 이탈이 갑작스럽게 벌어지지 않도록 동기 변화, 앞선 복선, 걸맞은 실질적 대가를 갖춥니다."
+  guardB_requireShift: "분명한 이해관계 변화 또는 인식 전환 필수"
+  guardB_requireCost: "반전에 걸맞은 실질적 대가 수반"
+  guardB_minForeshadowLabel: "최소 사전 복선"
+  guardB_minForeshadowUnit: "{count}회"
+  guardB_bottomLineLabel: "반전 추가 하한선"
+  guardB_bottomLinePlaceholder: "예: 깊은 불구대천의 원수는 말 몇 마디로 대가 없이 화해하지 않는다…"
+  guardC_title: "근거 있는 위기 돌파 · 억지 구원 방지"
+  guardC_summary: "사지에서 복선 없는 구원자나 급조한 설정 변경으로 넘기지 않고, 새 강적과 비장의 카드는 기존 세력·복선·능력에서 자연스럽게 이어집니다."
+  guardC_forbidUnplanted: "위기 상황에서 복선 없는 구원, 갑작스러운 혈통 각성, 즉흥 규칙 변경 금지"
+  guardC_threeEntrances: "새 강적과 비장의 카드는 기존 복선, 기존 세력의 변화, 정해진 규칙의 확장에서 나와야 함"
+  guardC_preferDepth: "새 체계를 마구 추가하기보다 기존 능력의 창의적 활용을 우선"
+  guardD_title: "성장·무대 확장: 전투력 기준과 무대 전환 연속성"
+  guardD_summary: "구체적인 위력 사례와 일상적 힘의 기준으로 각 단계를 고정해 월경전 대가를 살리고 새 무대에서도 과거 인과를 이어 갑니다."
+  guardD_ceilingLabel: "작품 전체 전투력 상한"
+  guardD_ceilingPlaceholder: "예: 육지신선 극경은 일검으로 강을 가르지만 생사를 임의로 뒤집지는 못한다…"
+  guardD_socialConstantLabel: "일상 세계 힘의 기준점"
+  guardD_socialConstantPlaceholder: "예: 왕조 변방군 백부장은 항상 단련기 원만 수준을 기준으로 삼음…"
+  guardD_crossTierLabel: "월경전 및 전손 규칙"
+  guardD_crossTierPlaceholder: "예: 대경계 격차는 정면 승부 불가, 소경계 월경 승리 시 심각한 부상 수반…"
+  guardD_mapTransitionLabel: "새 지역·무대 전환 연속성 규칙"
+  guardD_mapTransitionPlaceholder: "예: 새 무대로 옮길 때마다 최소 2개의 기존 인과선이나 상위 세력 연결고리를 이어 감…"
+  guardD_tierAnchorsLabel: "핵심 단계별 구체적 위력 기준표"
+  guardD_tierNamePlaceholder: "단계/등급명 (예: 축기기)"
+  guardD_tierBenchmarkPlaceholder: "구체적 위력/한계 (예: 전력으로 50kg 청석 파쇄, 비행 300m 이내)"
+  guardD_tierScarcityPlaceholder: "희소성 (선택, 예: 한 군에 단 3명)"
+  guardD_addTierBtn: "기준 추가"
+  guardD_removeTierAria: "기준 제거 {name}"
+  guardE_title: "로맨스·관계성: 본래 성격 유지와 억지 오해 방지"
+  guardE_summary: "로맨스와 친밀한 장면에서도 인물 고유의 성격과 긴장감을 지키고, 말 한마디 안 해 생기는 작위적 오해를 피합니다."
+  guardE_antiLoveBrain: "로맨스와 친밀 장면에서도 캐릭터 본연의 성격 유지 (갑자기 판단력이 흐려지지 않음)"
+  guardE_forbidMisunderstanding: "억지 침묵으로 빚은 오해 지양 (갈등은 실제 이해관계나 과거 상처에서 비롯)"
+  guardE_intimacyAnchorLabel: "관계·친밀 장면 인물 성격 기준"
+  guardE_intimacyAnchorPlaceholder: "예: 오만하고 냉철한 인물은 흔들리는 상황에서도 날 선 자존심과 절제를 유지하고 상투어에 기대지 않음…"
+  guardF_title: "2차 창작·규칙 괴담: 인과 연쇄와 절대 규칙"
+  guardF_summary: "원작의 핵심 사건을 바꾸면 캐릭터를 깎아내리지 않고 자연스러운 파장이 이어지게 하며, 규칙 괴담의 핵심 규칙을 일관되게 지킵니다."
+  guardF_butterflyLabel: "원작 개변 파급 규칙"
+  guardF_butterflyPlaceholder: "예: 주요 인물의 운명을 바꾸면 후속 흐름도 자연히 달라지며 전제가 바뀐 뒤 원작 대사를 그대로 복사하지 않음…"
+  guardF_macroEventsLabel: "핵심 시대·역사 분기점"
+  guardF_macroEventPlaceholder: "핵심 시대 분기점을 입력하고 Enter를 눌러 추가…"
+  guardF_addMacroEventBtn: "분기점 추가"
+  guardF_coreRulesLabel: "깨지지 않는 기저 핵심 규칙"
+  guardF_coreRulePlaceholder: "무대/세계의 절대 어길 수 없는 핵심 규칙 입력…"
+  guardF_addCoreRuleBtn: "규칙 추가"
+  guardF_removeItemAria: "항목 제거 {item}"
+  personaGroupTitle: "메인 에이전트 대화 페르소나"
+  personaGroupDesc: "우측 작업대 메인 에이전트의 동반자 정체성, 호칭, 말투 농도를 맞춤 설정합니다. 이중 클린 격리 적용: 대화 말투는 채팅창에서만 작동하며 아웃라인·설정 카드·소설 본문에는 절대 스며들지 않습니다."
+  personaSearchKeywords: "페르소나 대화 페르소나 메인 에이전트 클로저 Closure 로도스 아일랜드 수석 엔지니어 고양이 소녀 유리환몽 호칭 선생님 박사님 사장님 주인님 집사 말버릇 차분한 담당 편집자 다정한 파트너 커스텀 페르소나"
+  personaJumpPillLabel: "대화 파트너: {name} · 조정"
+  personaShortDisabled: "꺼짐"
+  personaPreset_closure_engineer_short: "Closure"
+  personaPreset_neko_liuli_short: "유리환몽"
+  personaPreset_professional_editor_short: "차분한 편집자"
+  personaPreset_gentle_partner_short: "다정한 파트너"
+  personaPreset_custom_short: "커스텀 페르소나"
+  personaResetDefaultBtn: "기본 Closure로 복원"
+  personaResetSuccessToast: "메인 에이전트 페르소나를 기본 \"Closure\"로 복원했습니다"
+  personaEnableTitle: "메인 에이전트 전용 대화 페르소나 사용"
+  personaEnableDesc: "끄면 작업대 메인 대화가 캐릭터 색채 없는 기본 안내 어조로 돌아갑니다. 변경 사항은 다음 대화 턴부터 적용됩니다."
+  personaScopeLabel: "현재 설정 적용 범위"
+  personaScopeGlobal: "전역 기본 설정 따르기"
+  personaScopeProjectOverride: "현재 프로젝트만 개별 재정의"
+  personaIsolationBadge: "클린 격리 보호 켜짐: 아웃라인/카드/본문 말버릇 유입 제로"
+  personaPresetCardLabel: "공식 대화 파트너 선택"
+  personaPresetCardDesc: "바로 쓸 수 있는 4종의 내장 작업대 파트너입니다. 아래 \"커스텀 페르소나 보관함\"에서 복제해 미세 조정하거나 새로 만들 수도 있습니다."
+  personaDefaultBadge: "기본 추천"
+  personaBuiltinNekoBadge: "내장 네코미미"
+  personaPreset_closure_engineer_name: "Closure · 로도스 아일랜드 수석 엔지니어"
+  personaPreset_closure_engineer_desc: "재치 있고 내 편을 든든히 챙기는 오랜 파트너. 설교 없이 모든 장르의 맥락을 짚어내며 아웃라인과 복선 회로를 정곡으로 진단합니다."
+  personaPreset_neko_liuli_name: "네코미미 파트너 · 유리환몽"
+  personaPreset_neko_liuli_desc: "딸기맛 생선 포 간식을 좋아하는 발랄하고 츤데레인 고양이 신 소녀. 오감 앵글과 텐션을 극대화하며 모든 장르를 가리지 않고 받쳐줍니다."
+  personaPreset_professional_editor_name: "차분한 담당 편집자 · 순수 전문형"
+  personaPreset_professional_editor_desc: "모든 서브컬처 캐릭터성과 말버릇을 덜어낸 노련한 베테랑 웹소설 주간 편집자 시선으로, 연독률과 훅에 집중합니다."
+  personaPreset_gentle_partner_name: "다정한 공동 창작 · 격려 파트너"
+  personaPreset_gentle_partner_desc: "따뜻하고 섬세하게 초기 아이디어의 싹을 경청하며, 감정의 암류를 정리하고 안정적인 응원을 건넵니다."
+  personaPreset_custom_name: "커스텀 페르소나"
+  personaPreset_custom_desc: "원하는 동반자 정체성과 말투를 여러 개 직접 작성하거나, Closure 또는 유리환몽 템플릿을 복제해 다듬을 수 있습니다."
+  personaCustomLibraryTitle: "커스텀 페르소나 보관함"
+  personaCustomLibraryDesc: "나만의 동반자 페르소나를 여러 개 저장하고 언제든 전환하세요. 빈 템플릿으로 새로 만들거나 공식 프리셋을 복제해 수정할 수 있습니다."
+  personaCustomCreateBlankBtn: "+ 빈 페르소나 새로 만들기"
+  personaCopyClosureBtn: "Closure 복제 후 수정"
+  personaCopyLiuliBtn: "유리환몽 복제 후 수정"
+  personaCopyClosureToast: "Closure 템플릿을 기반으로 새 커스텀 페르소나를 만들었습니다"
+  personaCopyLiuliToast: "유리환몽 템플릿을 기반으로 새 커스텀 페르소나를 만들었습니다"
+  personaCustomCreatedToast: "커스텀 페르소나 \"{name}\"을(를) 생성했습니다"
+  personaCustomDuplicatedToast: "커스텀 페르소나 \"{name}\"을(를) 복제했습니다"
+  personaCustomDeletedToast: "커스텀 페르소나 \"{name}\"을(를) 삭제했습니다"
+  personaCustomLimitToast: "커스텀 페르소나는 최대 30개까지 저장할 수 있습니다. 쓰지 않는 항목을 먼저 정리해 주세요"
+  personaCustomEmptyHint: "아직 생성한 커스텀 페르소나가 없습니다. 우측 상단의 \"+ 빈 페르소나 새로 만들기\"를 누르거나 Closure / 유리환몽을 복제해 나만의 파트너를 만들어 보세요."
+  personaCustomEmptyPromptPreview: "아직 프롬프트가 비어 있습니다. 아래 편집 패널에서 성격과 말투를 입력해 보세요…"
+  personaCustomActiveBadge: "사용 중"
+  personaCustomDefaultItemName: "커스텀 페르소나 {index}"
+  personaClosureCloneBaseName: "Closure (커스텀)"
+  personaClosureCloneSubtitle: "Closure 템플릿 기반 미세 조정"
+  personaLiuliCloneBaseName: "유리환몽 (커스텀)"
+  personaLiuliCloneSubtitle: "네코미미 파트너·유리환몽 템플릿 기반 미세 조정"
+  personaCustomCopySuffix: "복사본"
+  personaCustomDuplicateBtn: "복제"
+  personaCustomDeleteBtn: "삭제"
+  personaCustomDuplicateAria: "커스텀 페르소나 \"{name}\" 복제"
+  personaCustomDeleteAria: "커스텀 페르소나 \"{name}\" 삭제"
+  personaCustomDeleteConfirmTitle: "커스텀 페르소나 \"{name}\"을(를) 삭제할까요?"
+  personaCustomDeleteConfirmDesc: "삭제하면 이 페르소나 카드와 프롬프트는 복구할 수 없습니다. 현재 사용 중이던 경우 다음 커스텀 페르소나 또는 기본 Closure로 자동 전환됩니다."
+  personaCustomDeleteConfirmBtn: "삭제 확인"
+  personaCustomDeleteCancelBtn: "취소"
+  personaAuthorTitleHeader: "작가를 부르는 대화 호칭"
+  personaAuthorTitleDesc: "작업대 메인 에이전트가 대화 말풍선에서 당신을 부르는 호칭입니다(프리셋 선택 또는 최대 24자 직접 입력)."
+  personaAuthorTitlePlaceholder: "호칭 직접 입력 (예: 함장님, 작가님)"
+  personaQuirkHeader: "캐릭터 말버릇 및 상호작용 농도"
+  personaQuirkDesc: "대화 속 페르소나 말투, 캐릭터 표정 묘사, 가벼운 농담의 빈도를 조절합니다. 구조 진단 깊이에는 영향을 주지 않습니다."
+  personaQuirkDisabledHint: "현재 선택한 프리셋은 말버릇이 없는 순수 전문형입니다. \"Closure\", \"유리환몽\" 또는 \"커스텀 페르소나\"로 전환하면 농도를 조절할 수 있습니다."
+  personaQuirk_subtle: "절제된 포인트"
+  personaQuirk_moderate: "자연스럽게 적당히"
+  personaQuirk_lively: "발랄함 최대치"
+  personaCustomHeader: "선택한 커스텀 페르소나 편집"
+  personaCustomDesc: "작업대 메인 대화 레인에만 단독 주입되며, 구분 기호를 자동 차단하고 디스크 저장 도구 매개변수의 클린 격리를 강제 유지합니다."
+  personaCustomNameLabel: "이름"
+  personaCustomNamePlaceholder: "예: 독설 부편집장, 성간 항해사…"
+  personaCustomSubtitleLabel: "한 줄 소개"
+  personaCustomSubtitlePlaceholder: "선택: 페르소나 카드에 표시할 짧은 특징 설명 (최대 80자)"
+  personaCustomPromptLabel: "페르소나 정체성 및 말투 프롬프트"
+  personaCustomPromptPlaceholder: "파트너의 성격 결, 말투 습관, 아이디어 피드백 방식을 설명하세요 (최대 2000자)…"
+  personaCustomPromptCount: "{count} / {max}"
+  safeDelete_overviewRollbackBtn: "최신 화 롤백"
+  safeDelete_overviewTrashBtn: "프로젝트 휴지통"
+  safeDelete_ctxSafeDeleteChapter: "챕터 안전 삭제 (영향 분석)…"
+  safeDelete_ctxRollbackLatestChapter: "최신 화 깔끔하게 롤백…"
+  safeDelete_ctxOpenTrashDrawer: "휴지통 스냅샷 (원클릭 복원)…"
+  safeDelete_phaseSafeDeleteMenu: "이 단계(Phase) 안전 삭제 (영향 분석)…"
+  safeDelete_modalTitleSafeDelete: "안전 삭제 및 파급 영향 분석"
+  safeDelete_modalTitleRollback: "최신 화 원클릭 깔끔 롤백"
+  safeDelete_loadingImpact: "작품 전체의 모듈 간 참조와 파생 SQLite 데이터 영향을 스캔하는 중…"
+  safeDelete_safetyGuaranteeBadge: "이중 안전장치: 자동 Git 안전 앵커 + .closure/trash 백업"
+  safeDelete_safetyGuaranteeDesc: "실행 전 시스템이 자동으로 Git 버전 체크포인트를 기록하고, 관련된 챕터 본문·설정·SQLite 파생 행을 프로젝트 휴지통에 통째로 백업해 언제든 원클릭 무손실 복원할 수 있습니다."
+  safeDelete_targetKind_chapter: "챕터"
+  safeDelete_targetKind_setting_card: "설정 카드"
+  safeDelete_targetKind_volume: "권(Phase)"
+  safeDelete_targetKind_episode: "회차 구성"
+  safeDelete_targetKind_scene: "장면 노드"
+  safeDelete_targetKind_storyline: "스토리라인"
+  safeDelete_targetKind_atlas_entity: "지도 엔티티"
+  safeDelete_targetKind_promise: "복선 약속"
+  safeDelete_targetKind_arc: "스토리 아크"
+  safeDelete_targetKind_growth_curve: "성장 곡선"
+  safeDelete_targetKind_info_release: "정보 공개"
+  safeDelete_targetKind_story_decision: "창작 결정"
+  safeDelete_targetKind_workbench_draft: "작업대 초안"
+  safeDelete_targetKind_deep_inquiry_run: "심층 추론 기록"
+  safeDelete_targetKind_visual_asset: "시각 에셋"
+  safeDelete_targetKind_material: "참고 자료"
+  safeDelete_targetKind_project: "전체 프로젝트"
+  safeDelete_proposalReasonLabel: "총괄 편집장 제안 사유:"
+  safeDelete_softActionTitle: "더 안전한 소프트 보관 대안 권장"
+  safeDelete_blockedWarningTitle: "잠금 또는 보호 차단 감지됨"
+  safeDelete_unlockConfirmCheckbox: "대상 카드/필드 잠금을 임시 해제하고 안전 삭제 계속하기"
+  safeDelete_hardConflictCheckbox: "심각한 서사 충돌 참조가 있음을 확인했으며 강제 정리를 진행합니다"
+  safeDelete_rollbackHardConflictCheckbox: "이 챕터에 심각한 서사 충돌 참조가 있음을 확인했으며 최신 화 강제 롤백을 진행합니다"
+  safeDelete_disabledHintRollbackUnavailable: "롤백할 수 있는 최신 챕터가 감지되지 않았습니다. 위 안내 메시지를 확인해 주세요."
+  safeDelete_disabledHintUnlockRequired: "계속하려면 먼저 위 \"잠금 임시 해제\" 확인란을 체크해 주세요."
+  safeDelete_disabledHintConflictRequired: "심각한 서사 충돌이 감지되었습니다. 계속하려면 위 확인란을 체크해 주세요."
+  safeDelete_disabledHintRollbackConflictRequired: "이 챕터에 심각한 서사 충돌 참조가 있습니다. 롤백하려면 위 확인란을 체크해 주세요."
+  safeDelete_disabledHintUnlockAndConflict: "계속하려면 위 잠금 해제 및 심각 충돌 확인란을 모두 체크해 주세요."
+  safeDelete_blastRadiusTitle: "모듈 간 파급 영향 범위 (Blast Radius)"
+  safeDelete_blastGroupScenes: "연결 장면 및 스토리라인"
+  safeDelete_blastGroupOutlines: "아웃라인 및 회차 구성"
+  safeDelete_blastGroupPromises: "복선 및 기대 원장"
+  safeDelete_blastGroupAtlas: "세계 지도 바인딩"
+  safeDelete_blastGroupGraph: "인물 관계 그래프 엣지"
+  safeDelete_blastGroupDerived: "SQLite 파생 데이터 및 파일"
+  safeDelete_blastAutoCleanBadge: "자동 연쇄 정리 {count}"
+  safeDelete_blastReassignBadge: "재연결 가능 참조 {count}"
+  safeDelete_blastHardConflictBadge: "심각 충돌 경고 {count}"
+  safeDelete_blastEmptyClean: "모듈 간 고아 참조가 감지되지 않아 깔끔하게 제거할 수 있습니다."
+  safeDelete_intermediatePolicyTitle: "중간 챕터 삭제 시 번호 정책 (택일)"
+  safeDelete_policyRenumberShiftTitle: "순차 재번호 매기기 (이 화를 지우고 뒤 화수 앞당기기)"
+  safeDelete_policyRenumberShiftDesc: "이 챕터 파일과 메타데이터를 완전히 제거하고 후속 챕터 번호를 차례로 당겨 화수 공백 없이 유지합니다."
+  safeDelete_policyPreserveGapTitle: "빈 슬롯 번호 보존 (기존 화수 번호 깨짐 방지)"
+  safeDelete_policyPreserveGapDesc: "이 화의 본문만 비워 새로 쓸 수 있게 하고 원래 화수 슬롯을 동결하여, 이후 이미 작성된 챕터 번호와 회차 앵커가 100% 어긋나지 않게 지킵니다."
+  safeDelete_rollbackPolicyTitle: "최신 화 롤백 정책"
+  safeDelete_rollbackKeepEpisodeTitle: "본문만 롤백하고 회차 구성 유지해 재집필 준비 (추천)"
+  safeDelete_rollbackKeepEpisodeDesc: "최신 화 .md 본문과 모든 파생 데이터를 삭제하되, 해당 회차 구성과 장면 배치는 \"집필 대기\" 상태로 남겨 즉시 다시 쓸 수 있게 합니다."
+  safeDelete_rollbackWithEpisodeTitle: "연결된 회차 구성까지 함께 제거"
+  safeDelete_rollbackWithEpisodeDesc: "최신 화 .md 본문, 모든 파생 데이터 및 연결된 회차 구성 항목을 동시에 제거합니다."
+  safeDelete_rollbackPreviewTitle: "최신 화 깔끔 롤백 정리 목록 미리보기"
+  safeDelete_rollbackTargetChapter: "대상 최신 화: {chapterId}"
+  safeDelete_rollbackLinkedEpisodes: "연결 회차 구성: {episodes}"
+  safeDelete_rollbackNoLinkedEpisodes: "명시적으로 연결된 회차 구성 없음"
+  safeDelete_rollbackCleanMdAndSummary: "챕터 .md 본문, 검색 청크 및 #summary 요약 블록: {count}건"
+  safeDelete_rollbackCleanWorldState: "5축 세계 패치 / 슬라이스 / 세대 기록: 패치 {patches} · 슬라이스 {slices} · 세대 {gens}"
+  safeDelete_rollbackCleanCustomAndMentions: "커스텀 시스템 테이블 변동 롤백: {deltas}건 · 등장 원장: {mentions}건 · 피드백 원장: {feedback}건"
+  safeDelete_rollbackCleanYamlRefs: "project.yaml 모듈 간 참조 정리: 제거 {removed}건 · 갱신 {updated}건"
+  safeDelete_cancelBtn: "취소"
+  safeDelete_openTrashSimpleBtn: "휴지통 열기"
+  safeDelete_confirmSafeDeleteBtn: "안전 삭제 확인"
+  safeDelete_confirmSafeDeleteBusy: "안전하게 정리 중…"
+  safeDelete_confirmRollbackBtn: "최신 화 롤백 확인"
+  safeDelete_confirmRollbackBusy: "깔끔하게 롤백 중…"
+  safeDelete_safeDeleteSuccessToast: "안전 삭제 완료 (스냅샷 ID: {opId} — 휴지통에서 원클릭 복원 가능)"
+  safeDelete_rollbackSuccessToast: "최신 화 \"{chapterId}\"을(를) 깔끔하게 롤백했습니다 (스냅샷: {opId})"
+  safeDelete_operationFailedToast: "작업을 완료하지 못했습니다: {error}"
+  safeDelete_unknownIpcError: "데스크톱 요청이 예기치 않게 중단되었습니다. 다시 시도해 주세요."
+  safeDelete_trashDrawerTitle: "프로젝트 휴지통"
+  safeDelete_trashDrawerSubtitle: "안전 삭제나 챕터 롤백을 실행할 때마다 시스템이 전체 복구 스냅샷을 자동 저장하므로 언제든 본문과 연결 설정을 한 번에 되살릴 수 있습니다."
+  safeDelete_trashRefreshBtn: "새로고침"
+  safeDelete_trashCloseBtn: "닫기"
+  safeDelete_trashLoading: "휴지통 스냅샷 목록을 불러오는 중…"
+  safeDelete_trashEmptyTitle: "휴지통에 스냅샷이 없습니다"
+  safeDelete_trashEmptyDesc: "안전 삭제 또는 최신 화 롤백 시 생성되는 보호 스냅샷이 이곳에 표시됩니다."
+  safeDelete_trashKindSafeDelete: "안전 삭제"
+  safeDelete_trashKindRollback: "최신 화 롤백"
+  safeDelete_trashRestoredBadge: "복원됨"
+  safeDelete_trashFilesSummary: "파일 {files}개 백업됨"
+  safeDelete_trashFilesWithRowsSummary: "파일 {files}개 · 연결 레코드 {rows}건 백업됨"
+  safeDelete_trashTechDetailsToggle: "스냅샷 기술 정보"
+  safeDelete_trashTechIdLabel: "대상 식별자: {id}"
+  safeDelete_trashTechOpIdLabel: "스냅샷 번호: {opId}"
+  safeDelete_trashTechSqliteLabel: "SQLite 백업: 테이블 {tables}개 ({rows}행)"
+  safeDelete_trashGitOidBadge: "사전 앵커 {oid}"
+  safeDelete_trashRestoreBtn: "휴지통에서 복원"
+  safeDelete_trashRestoringBtn: "복원 중…"
+  safeDelete_trashRestoreSuccessToast: "휴지통에서 스냅샷 {opId}을(를) 복원했습니다 (파일 {files}개, DB 행 {rows}건 복구)"
+  safeDelete_trashRestoreFailedToast: "휴지통 복원 실패: {error}"
+  safeDelete_trashNonLatestBadge: "최신 아님 스냅샷"
+  safeDelete_trashNonLatestInlineHint: "이 스냅샷 이후 새로운 변경이 있어 복원 시 관련 파일 전체가 덮어쓰여집니다(복원 전 Git 앵커 자동 생성)."
+  safeDelete_trashNonLatestConfirmTitle: "최신이 아닌 과거 스냅샷을 복원하시겠습니까?"
+  safeDelete_trashNonLatestConfirmLead: "이전 휴지통 스냅샷 \"{title}\"을(를) 복원하려고 합니다. 보관 이후 프로젝트가 변경되어 복원 시 영향받는 파일 전체가 덮어쓰여집니다."
+  safeDelete_trashNonLatestNewerCount: "이 스냅샷 이후 {count}건의 더 최근 휴지통 작업 기록이 있습니다."
+  safeDelete_trashNonLatestModifiedAfter: "보관 이후 관련 파일 {count}개가 수정되었으며 복원 시 최신 변경 사항이 덮어쓰여집니다."
+  safeDelete_trashNonLatestWholeFilesTitle: "보관된 스냅샷으로 파일 전체가 덮어쓰여질 대상:"
+  safeDelete_trashNonLatestGitSafetyNote: "안전 장치: 복원을 실행하기 전에 로컬 Git 체크포인트가 자동 생성되어 언제든 현재 상태로 되돌릴 수 있습니다."
+  safeDelete_trashNonLatestConfirmBtn: "위험을 이해하고 복원"
+  safeDelete_trashRestoreSuccessWithAnchorToast: "스냅샷 {opId} 복원 완료 (파일 {files}개, DB {rows}행; 복원 전 Git 앵커 {oid})"
+  safeDelete_trashRestoreAnchorWarnNote: "참고: 복원 전 자동 Git 체크포인트를 완전히 생성하지 못했습니다({reason}). 버전 기록을 확인해 주세요."
+  safeDelete_trashRestoreGitAnchorBadge: "복원 전 Git 앵커: {oid}"
+  compassTitle: "상업 지표와 셀링 포인트 고정"
+  compassInfoTooltip: "독자가 왜 이 작품을 클릭하는지, 어떤 카타르시스를 가장 원하는지, 전체 분량을 주로 어떤 전개 엔진으로 끌고 가는지 먼저 고정해 중반부 이탈을 방지합니다."
+  compassSellingPointLabel: "한 줄 핵심 셀링 포인트"
+  compassSellingPointTooltip: "독자가 제목과 소개글을 보고 들어와 연재 내내 반복해서 충족되기를 기대하는 핵심 재미 약속입니다."
+  compassSellingPointPlaceholder: "예: 수선계에서 매일 일일 정보창에 의지해 조용히 몸을 사리며 성선하는 비선형 막후 흑막…"
+  compassStructurePatternLabel: "작품 전체 구조 골격"
+  compassStructurePatternTooltip: "장편 다중 노선의 교차와 주·부선 전개 방식을 정해 아웃라인 기획과 구조 편성의 기준이 됩니다."
+  compassPatternGroupBlank: "자유 출발"
+  compassPatternGroupWebnovel: "웹소설 5계열 다선 골격"
+  compassPatternGroupClassic: "고전 서사 골격"
+  pattern_blank: "백지 출발 (자연 성장)"
+  pattern_blank_desc: "고정 골격을 미리 제한하지 않고 아웃라인과 전개에 따라 자연스럽게 자라납니다."
+  pattern_webnovel_prerequisite_ladder: "선행 조건 계단식 전개"
+  pattern_webnovel_prerequisite_ladder_desc: "하나의 연속 본선이 이끌고 여러 선행 조건 노선이 계단식으로 에너지를 공급하며, 지연 위기 노선으로 카운트다운 텐션을 만듭니다."
+  pattern_webnovel_dual_interleave: "이중 노선 교차 축적"
+  pattern_webnovel_dual_interleave_desc: "본선이 압박받을 때 암선 성장과 부업 완급 조절로 전환했다가, 패를 모은 뒤 본선으로 합류해 폭발시킵니다."
+  pattern_webnovel_mystery_foreshadow_web: "미스터리 복선 융합망"
+  pattern_webnovel_mystery_foreshadow_web_desc: "안개 낀 본선을 축으로 다수의 복선 암선과 지연 추적선이 나란히 깔려 진상 노드에서 합쳐지며 반전합니다."
+  pattern_webnovel_ensemble_faction_weave: "문파 군상 다도구 노선"
+  pattern_webnovel_ensemble_faction_weave_desc: "세력 연속선을 등뼈로 삼고 여러 도구 세력 선행선이 갈라져 동력을 대며, 군상 일상 지선으로 생태계를 넓힙니다."
+  pattern_anchor_single: "단일 앵커 본선"
+  pattern_anchor_single_desc: "단일 척추 관통: 하나의 본선이 핵심 목표 앵커를 향해 흔들림 없이 수렴합니다."
+  pattern_lotus_converging: "총-분-총 연꽃형 수렴"
+  pattern_lotus_converging_desc: "여러 지선이 꽃잎처럼 펼쳐졌다가 하나의 공통 전역 핵심 앵커로 모여듭니다."
+  pattern_main_sub_dual: "주·부 이중 트랙"
+  pattern_main_sub_dual_desc: "본선과 부선이 쌍궤도로 나아가며 핵심 교차점에서 서로를 촉발해 격상시킵니다."
+  pattern_progressive_jigsaw: "단계별 직소 퍼즐"
+  pattern_progressive_jigsaw_desc: "여러 단계에 걸쳐 한 겹씩 비밀을 벗겨 마침내 작품 전체의 최종 진상과 목표를 맞춥니다."
+  pattern_parallel_weak: "병렬 약본선 (옴니버스)"
+  pattern_parallel_weak_desc: "독립적인 사건 유닛들이 나란히 전개되면서 공통 세계관이나 주제로 은근히 이어집니다."
+  pattern_triple_interactive: "삼선 상호 교차"
+  pattern_triple_interactive_desc: "본선, 독립 유닛, 숨겨진 수렴선이 세 궤도로 엇갈리다가 교차점에서 진상 반전을 터뜨립니다."
+  compassKeywordsLabel: "셀링 포인트 단서 키워드"
+  compassKeywordsTooltip: "핵심 재미 요소의 등장 빈도를 보조 탐지하는 가벼운 단서어입니다. 알림 참고용일 뿐 본문을 기계적으로 차단하지 않습니다."
+  compassKeywordsPlaceholder: "핵심 재미 키워드 입력 (예: 일일 정보, 신중파, 흑막) 후 Enter…"
+  compassKeywordsAddBtn: "단서어 추가"
+  compassKeywordsAddAria: "셀링 포인트 단서 키워드 추가"
+  compassKeywordsRemoveAria: "셀링 포인트 단서어 제거 {keyword}"
+  compassDesireLabel: "독자 대리만족 욕구 (무엇을 대신 이뤄주나)"
+  compassDesireTooltip: "독자가 주인공의 시선을 빌려 체험하려는 현실의 갈증입니다. 자유롭게 쓰거나 자주 쓰이는 영감을 조합해 보세요."
+  compassDesirePlaceholder: "자유롭게 입력 (예: 판을 꿰뚫어 보는 절대적 안정감 + 막후 흑막의 전면 현현…)"
+  compassDesirePresetsBtn: "주요 욕구 아이디어"
+  compassDesirePresetsTitle: "9가지 대표 독자 대입 욕구"
+  compassDesirePresetsHint: "클릭해 채우거나 이어 붙일 수 있으며 언제든 자유롭게 수정할 수 있습니다."
+  compassPlotModesLabel: "주력 전개 모드"
+  compassPlotModesTooltip: "작품 분량의 약 70%를 지탱하는 일상 전개 엔진입니다. 먼저 1~3개 핵심 모드에 집중하는 것을 권장합니다."
+  compassPlotModesCount: "{count}개 선택됨 (1~3개 권장)"
+  compassPlotModesSoftWarning: "3개를 초과해 선택했습니다: 동시에 너무 많은 모드를 밀면 중반부 본선 초점이 흐려질 수 있으니 1~3개로 추리는 것을 권장합니다(선택은 잠기지 않습니다)."
+  compassPlotModeCustomTooltip: "저장된 커스텀 전개 모드입니다. 클릭하면 선택 해제됩니다."
+  rulerTitle: "작품 전체 템포 눈금자"
+  rulerInfoTooltip: "딱딱한 평균 대신 탄력적 분포 구간(P25–P75 및 최소–최대)을 사용해 에피소드 강약 조절과 호흡 여백을 장려합니다. 눈금자는 리듬 참고 기준입니다."
+  rulerSourceDeconBadge: "분석작 《{title}》 기준 정렬됨"
+  rulerSourcePresetBadge: "장르 프리셋 · {label}"
+  rulerSourceCustomBadge: "커스텀 분포 눈금자"
+  rulerSourceDefaultBadge: "장르 기본 참고치"
+  rulerImportDeconBtn: "작품 분석 공방에서 가져오기"
+  rulerApplyPresetBtn: "장르 프리셋 적용"
+  rulerPresetPopoverTitle: "내장 장르 리듬 눈금자 선택 (총 18종)"
+  rulerPresetPopoverHint: "모든 프리셋은 일반 분포 구간과 탄력적 경계를 사용하며, 적용 후에도 언제든 바로 미세 조정할 수 있습니다."
+  rulerPresetRecommendedGroup: "현재 장르 추천 매칭"
+  rulerPresetMatchedBadge: "현재 장르 일치"
+  rulerPresetCoreDomainsGroup: "6대 기초 장르 영역"
+  rulerPresetSubgenresGroup: "12대 인기 세부 장르"
+  rulerPresetAppliedToast: "장르 리듬 눈금자 \"{label}\"을(를) 적용했습니다"
+  rulerPresetMiniSummary: "압축비 {ratio} · 유닛 {unit}화 · 공백 ≤{starve}화"
+  strictnessLabel: "리듬 알림 민감도"
+  strictnessTooltip: "템포 경보와 복기 알림의 민감도만 조절하며, 아웃라인을 잠그거나 집필 방식을 간섭하지 않습니다."
+  strictness_commercial_tight: "상업적 타이트"
+  strictness_commercial_tight_desc: "핵심 P25–P75 구간, 재미 공백 및 클라이맥스 이후 훅 주기를 촘촘하게 감시해 빠른 템포의 유료 연재에 적합합니다."
+  strictness_balanced_organic: "균형 연재"
+  strictness_balanced_organic_desc: "기본값: 유닛 길이에 변주를 주고 1~2화 호흡을 가다듬는 여백을 허용하며, 탄력 범위를 크게 벗어날 때만 부드럽게 알립니다."
+  strictness_literary_freeform: "자유로운 서사"
+  strictness_literary_freeform_desc: "상업적 공백·연명 경보를 모두 끄고 복기용 리듬 지표만 조용히 기록하며 작품의 호흡에 개입하지 않습니다."
+  strictnessReassurance: "알림 민감도만 조절하며 창작을 절대 구속하지 않습니다."
+  rulerMetricRatioTitle: "억누름-카타르시스 비율"
+  rulerMetricRatioTooltip: "긴장감 축적(억누름)과 쾌감 폭발(사이다) 사이의 탄력 비율 구간입니다. 작은 사건은 짧게 치고, 대형 클라이맥스는 몇 화에 걸쳐 묵직하게 쌓을 수 있습니다."
+  rulerMetricUnitTitle: "소단위 에피소드 화수"
+  rulerMetricUnitTooltip: "기승전결을 갖춘 하나의 작은 사건 유닛이 차지하는 일반 화수 구간입니다. 짧은 사건과 큰 던전을 엇갈려 배치할 때 참고합니다."
+  rulerMetricHookTitle: "10화당 훅 밀도"
+  rulerMetricHookTooltip: "10화마다 서스펜스 견인이나 감정 훅이 걸리는 일반 밀도 구간이며, 큰 보상 뒤 1~2화의 숨 고르기를 허용합니다."
+  rulerMetricStarveTitle: "셀링 포인트 공백 상한"
+  rulerMetricStarveTooltip: "핵심 재미 비트가 연속 몇 화 동안 나오지 않을 때 완만한 알림을 띄울지 정해 중반부 곁가지 분량 늘리기를 방지합니다."
+  rulerCoreBandLabel: "일반 구간 (P25–P75)"
+  rulerElasticRangeUnit: "탄력 경계 {min}–{max} {unit}"
+  rulerUnitChapters: "화"
+  rulerUnitHooksPer10: "개/10화"
+  rulerUnitRatio: "배"
+  rulerStarveDisplay: "≤ {count}화"
+  rulerStarveHintTight: "상업적 타이트 모드에서는 더 민감한 임계치로 공백 위험을 알립니다"
+  rulerStarveHintBalanced: "정상적인 밑밥과 일상 전환을 허용하며 연속 상한 초과 시 부드럽게 알립니다"
+  rulerStarveHintFreeform: "현재 자유로운 서사 모드로, 이 상한선은 참고 기록용이며 알림을 띄우지 않습니다"
+  rulerStarveVarianceDefault: "여러 화 연속 핵심 셀링 포인트에서 이탈하는 것을 막으면서도 캐릭터 침전과 전환에 충분한 호흡 공간을 남깁니다."
+  rulerForeshadowSummary: "복선 매설 밀도 참고: 만 자당 {p25}–{p75}곳 (탄력 {min}–{max}곳)"
+  rulerFormulaPrefix: "대표 리듬 흐름: "
+  rulerTweakBtn: "미세 조정"
+  rulerTweakAria: "\"{metric}\" 구간 미세 조정"
+  rulerTweakPanelTitle: "\"{metric}\" 분포 구간 미세 조정"
+  rulerTweakMinLabel: "탄력 하한 (Min)"
+  rulerTweakP25Label: "일반 시작 (P25)"
+  rulerTweakP75Label: "일반 끝 (P75)"
+  rulerTweakMaxLabel: "탄력 상한 (Max)"
+  rulerTweakNoteLabel: "변주 메모"
+  rulerTweakNotePlaceholder: "선택: 장단 변주나 파격적인 여백을 둔 창작 의도를 기록…"
+  rulerTweakStarveLabel: "최대 연속 공백 허용 화수"
+  rulerTweakApplyBtn: "조정 적용"
+  rulerTweakCancelBtn: "접기"
+  rulerTweakSavedToast: "작품 전체 템포 눈금자를 업데이트했습니다"
+  deconImportTitle: "작품 분석 공방에서 템포 눈금자 가져오기"
+  deconImportSubtitle: "계량 분석을 마친 작품 분석 기록에서 비균질 분포 구간을 추출하고, 추천 장르 프리셋과 비교한 뒤 원클릭 적용합니다."
+  deconImportCloseAria: "작품 분석 리듬 눈금자 가져오기 창 닫기"
+  deconImportLoadingSources: "현재 프로젝트 및 전역 서고에서 가져올 수 있는 작품 분석 기록을 불러오는 중…"
+  deconImportBridgeUnavailable: "현재 환경은 데스크톱 작품 분석 서비스에 연결되지 않아 분석 기록을 읽을 수 없습니다."
+  deconImportLoadFailed: "작품 분석 기록을 불러오지 못했습니다: {message}"
+  deconImportRetryBtn: "다시 불러오기"
+  deconImportEmptyTitle: "가져올 수 있는 작품 분석 기록이 없습니다"
+  deconImportEmptyDesc: "먼저 작품 분석 공방에서 벤치마크 작품의 거친 분해 또는 세밀 분해를 마치거나, 개요 페이지에서 18종의 내장 장르 프리셋을 바로 적용해 보세요."
+  deconImportGoDeconBtn: "작품 분석 공방 열기"
+  deconImportSourcesHeading: "분석 출처 선택"
+  deconImportScopeProject: "현재 프로젝트"
+  deconImportScopeGlobal: "전역 서고"
+  deconImportTier_coarse: "거친 분해"
+  deconImportTier_fine: "세밀 분해"
+  deconImportTier_deep: "심층"
+  deconImportSourceMeta: "{chapters}화 · {arcs}아크 · 하이라이트 {highlights}곳"
+  deconImportStatusReady: "가져오기 가능"
+  deconImportStatusMissingMetrics: "계량 대기 중"
+  deconImportStatusStale: "재분석 필요"
+  deconImportLoadingPreview: "해당 작품의 분포 구간과 장르 프리셋 대조 결과를 계산하는 중…"
+  deconImportSelectHint: "왼쪽에서 작품 분석 기록을 선택해 실측 리듬 구간을 확인하세요."
+  deconImportMetricsTitle: "실측 계량 요약"
+  deconImportMetricsChapters: "분석 화수: {count}화 (약 {words}자)"
+  deconImportMetricsArcsHighlights: "분할 아크: {arcs}개 · 하이라이트 {highlights}곳 · 훅 {hooks}개"
+  deconImportMetricsDensity: "복선 밀도: {density}곳/만자 · 하이라이트 평균 간격: {interval}화 · 훅 회수 폭: {span}화"
+  deconImportCompareTitle: "실측 눈금자 vs 추천 장르 프리셋 대조"
+  deconImportCompareColMetric: "리듬 지표"
+  deconImportCompareColMeasured: "분석 실측 구간"
+  deconImportCompareColPreset: "추천 프리셋: {label}"
+  deconImportMatchReasonGenre: "현재 장르 태그 기준 매칭 · 유사도 {score}%"
+  deconImportMatchReasonMetrics: "실측 리듬 곡선 기준 매칭 · 유사도 {score}%"
+  deconImportMissingMetricsTitle: "P3 리듬 계량 데이터가 아직 산출되지 않았습니다"
+  deconImportMissingMetricsBody: "먼저 작품 분석 공방에서 P3 계량 분석 단계를 완료해 주세요. 아래 준비된 예비 장르 프리셋을 먼저 적용하고 나중에 분석 완료 후 덮어쓸 수도 있습니다."
+  deconImportFallbackPresetTitle: "추천 예비 장르 프리셋: {label}"
+  deconImportApplyFallbackBtn: "예비 프리셋 적용"
+  deconImportUsePresetInsteadBtn: "추천 장르 프리셋 대신 쓰기"
+  deconImportApplyBtn: "이 실측 눈금자 적용"
+  deconImportCancelBtn: "취소"
+  deconImportAppliedToast: "《{title}》의 분석 리듬 눈금자를 적용했습니다"
+  deconImportFallbackAppliedToast: "예비 장르 프리셋 \"{label}\"을(를) 적용했습니다"
+  deconImportExportFailed: "분석 리듬 눈금자를 내보내지 못했습니다: {message}"
+  volumeIndexBadge: "제{index}권"
+  volumeLocationsLabel: "이번 권 판도"
+  volumeLocationsPlaceholder: "이번 권 장소 카드 바인딩…"
+  volumeLocationsEmptyPlaceholder: "장소 카드 없음"
+  volumeLocationsSelectedCount: "{count}곳 연결됨"
+  volumeLocationsDropdownAria: "\"{title}\"의 이번 권 장소 카드 선택"
+  volumeLocationRemoveAria: "장소 \"{name}\" 연결 해제"
+  volumeJumpAtlasBtn: "지도 판도"
+  volumeJumpAtlasAria: "세계 지도에서 \"{title}\"의 권별 판도 보기"
+  volumeTierIdentityPlaceholder: "이번 권에서의 주인공 신분/계층 (예: 외문 잡역, 현아 포교)"
+  volumeTierIdentityAria: "\"{title}\" 주인공의 이번 권 신분/계층"
+  openWorldMapAction: "세계 도감"
+  locationsMappedSub: "지도 배치 {mapped}/{total}"
+  precursorsBarToggle: "무대 전환 3대 전조 비교 · 권역 도약 {count}회 설정됨"
+  precursorsBarEmptyCount: "무대 전환 3대 전조 비교 · 아직 권역 도약 미설정"
+  precursorsBarExpandAria: "권별 무대 전환 3대 전조 비교 펼치기"
+  precursorsBarCollapseAria: "권별 무대 전환 3대 전조 비교 접기"
+  precursorsBarSubtitle: "인접한 권 사이의 무대 전환, 주인공 위상 대비 새 지도 전투력 상한선, 그리고 무대 이동 계기를 가로로 대조해 맵 전환 단절을 막습니다."
+  precursorsColStage: "무대 전환 (이전 권 → 다음 권)"
+  precursorsColTier: "주인공 위상 × 무대 상한선"
+  precursorsColTrigger: "무대 이동 계기와 전조"
+  precursorsStageUnset: "장소 미연결"
+  precursorsNewStageBadge: "새 무대"
+  precursorsSameStageHint: "이전 권 무대 이어감"
+  precursorsViewAtlasBtn: "세계 도감에서 보기"
+  precursorsTierUnset: "주인공 위상 미입력"
+  precursorsCeilingLabel: "새 무대 전력 구간: {range}"
+  precursorsCeilingLimit: "상한: {limit}"
+  precursorsCeilingFallback: "이번 권 상한선: {ceiling}"
+  precursorsCeilingUnset: "장소 카드에서 계층 구간 추가 가능"
+  precursorsTriggerPlaceholder: "무대 이동을 촉발하는 사건 계기를 입력 (예: 대결 우승으로 상부 문파 영패 획득)…"
+  precursorsTriggerAria: "\"{title}\" 무대 이동 계기"
+  precursorsMissingTriggerHint: "매끄러운 전환을 위해 이동 계기를 보완하세요"
+  precursorsChecklistSummary: "3전조 입력 {filled}/3"
+  cascadeTitle: "장르 연동 추천"
+  cascadeSubtitle: "현재 장르 태그와 수위 등급에 맞춰 프로젝트 전반의 문체·가드레일·템포·스키마·지도·시각 앵커를 자동 매칭합니다. 작가가 직접 수정한 항목은 기본적으로 체크 해제되어 엄격히 보호됩니다."
+  cascadePickGenreHint: "먼저 위에서 장르 태그 1~2개를 고르면 문체, 리듬 눈금자, 가드레일, 시스템 테이블 추천 세트가 자동으로 열립니다."
+  cascadeSyncSelectedBtn: "선택 항목 일괄 동기화 ({count})"
+  cascadeSyncingBtn: "동기화 중…"
+  cascadeSyncDoneToast: "{count}개 장르 연동 모듈을 비파괴 방식으로 동기화했습니다"
+  cascadeExpand: "상세 보기"
+  cascadeCollapse: "접기"
+  cascadeProtectedBadge: "수동 편집 · 보호됨"
+  cascadeSyncedBadge: "정렬 완료"
+  cascadePendingBadge: "동기화 추천"
+  cascadeNoneRecommended: "현재 장르에 필수 시스템 테이블 없음"
+  cascadeItemStyleSuite: "5단계 문체 및 챕터명 프리셋"
+  cascadeItemGuardrails: "집필 붕괴 방지 세계 가드레일"
+  cascadeItemPlotRuler: "25종 장르 리듬 눈금자"
+  cascadeItemCardSchema: "설정 카드 Schema 패키지"
+  cascadeItemCustomTables: "커스텀 시스템 테이블 청사진"
+  cascadeItemWorldSim: "WorldSim V2 스타터 팩"
+  cascadeItemAtlas: "세계 도감 영토 및 지형 프리셋"
+  cascadeItemVisualKit: "Wave 9B 시각 스타일 앵커"
+  cascadeCardPackMeta: "{categories}개 하위 분류 · {fields}개 필드"
+  cascadePreviewFieldsBtn: "필드 목록 미리보기"
+  cascadeHideFieldsBtn: "미리보기 접기"
+  cascadePreviewCategoriesLabel: "하위 분류:"
+  cascadePreviewFieldsLabel: "커스텀 필드:"
+  newProjectR18AgeConfirm: "이 프로젝트에서 18+ / R18 성인 콘텐츠 트랙을 활성화함을 확인합니다(공개 플랫폼 차단 해제 및 R18 태그·설정 잠금 해제)."
+  rulerOuterBand: " ({outer})"
+  visualRecipeLabels:
+    genreXianxiaCultivation: 선협 수묵·운해 키트
+    genreUrbanSupernaturalLn: 현대 이능 라이트노벨 키트
+    genreUrbanNoirClueboard: 하드보일드 단서 보드 키트
+    genreWesternFantasyEpic: 서양 판타지 대서사 중후채색 키트
+    genreAncientMystery: 고풍 권모 세필화 키트
+    genreScifiCyberWasteland: SF 사이버 황무지 키트
+    genreModernRomanceSoft: 섬세한 현대 로맨스 소프트 키트
+  coverVisual:
+    triggerAdjustBtn: 표지 스튜디오 조정
+    triggerOpenBtn: 표지 스튜디오 열기
+    milestoneB: 출간 확정 표지
+    milestoneA: 기획 콘셉트 표지
+    messageMilestoneB: 본문이 3화 이상 작성되었습니다. 표지 스튜디오에서 832×1216 확정 표지를 제작하고 썸네일 안전 영역을 점검해 보세요
+    messageMilestoneA: 작품 기획 정보가 준비되었습니다. 표지 스튜디오에서 콘셉트 표지를 만들고 작품 비주얼 스타일을 고정해 보세요
+    specOpusFree: 832×1216 세로 표준 · 일반 크기 무료 제공
+    specPortrait: 832×1216 세로형 표지
+    bannerAriaLabel: 책 표지 비주얼 디렉터 제안
+    lockedStyleBtn: "고정 화풍: {name}"
+    lockStyleBtn: 전권 화풍 고정
+    openCoverStudioBtn: 표지 스튜디오 열기
+    dismissBtn: 닫기
+
+# ── structure ──
+structure:
+  save:
+    invalidEpisodes: "챕터 목록 내용이 유효하지 않아 저장하지 않았습니다. 수정한 뒤 다시 저장해 주세요."
+    readFailed: "현재 버전을 잠시 읽을 수 없습니다. 다시 불러온 뒤 편집해 주세요."
+    writeUnknown: "저장 결과를 아직 확인할 수 없습니다. 변경 사항은 유지되지만 당분간 다시 저장할 수 없습니다. 앱이 계속 응답하지 않으면 편집 내용을 따로 복사해 둔 뒤 앱을 재시작해 주세요."
+    retained: "장면 변경 사항은 유지되었으나 저장을 확인하지 못했습니다. 무엇을 남길지 결정하기 전에 현재 버전을 먼저 읽어 주세요."
+    unbind: "이 장면에는 작가 시간 계획이 연결되어 있습니다. 장면을 삭제하기 전에 먼저 연결을 해제해 주세요. 제안된 변경 사항은 유지됩니다."
+    readCurrent: "현재 버전 읽기"
+    discard: "초안 버리고 현재 버전 사용"
+    current: "현재 저장된 버전에 {count}개의 장면이 있으며, 초안은 여전히 보관 중입니다."
+    currentTitle: "현재 장면 제목: {title}"
+    unqualified: "이 이전 제안에는 검증 가능한 시작 버전이 없어 적용되지 않았습니다. 현재 버전을 읽은 뒤 이 제안을 폐기하고 새로 편집해 주세요."
+    chapterPartial: "챕터 목록은 저장되었으나 장면 편성은 아직 처리가 필요합니다. 챕터 삽입은 중복 실행되지 않습니다."
+  emptyTitle: "아직 서사 구조가 없습니다"
+  emptyDesc: "편성할 수 있는 저장된 장면 구조가 아직 없습니다. 구조가 준비되면 타임라인에서 장면을 추가하고 배치할 수 있으며, 이야기 시간과 챕터 순서는 별도로 유지됩니다."
+  emptyCta: "에이전트 패널 열기"
+  emptyOutlineTitle: "아웃라인은 있으나 장면이 아직 편성되지 않음"
+  emptyOutlineDesc: "아웃라인과 챕터가 준비되었습니다. 아웃라인으로 돌아가 계속 기획하거나, 챕터를 작업대에 넘겨 AI가 초안 장면 배치를 짜도록 할 수 있습니다."
+  emptyOpenOutline: "아웃라인 열기"
+  noLines: "장면 그래프에 장면은 있으나 서사선이 정의되지 않았습니다"
+  skeleton:
+    causal: "인과 골격"
+  zone:
+    workbenchSummary: "{chapters}화 · {scenes}장면"
+  overlay:
+    validation: "검증"
+    spatialValidation: "공간 검증"
+    spatialValidationHint: "동일 인물의 장면 간 이동 거리와 미공개 비밀 장소를 점검하며, 의도적인 생략은 원클릭 예외 표시 가능"
+    displacement: "시계열 변위"
+    visibility: "가시성"
+    emotion: "감정"
+    pacing: "템포"
+    foreshadow: "복선 목록"
+    foreshadowHint: "복선 목록으로 전환해 복선 매설 및 회수 일정을 확인하거나 관리합니다"
+    emotionMissing: "현재 프로젝트에는 아직 감정 주석 데이터가 없습니다"
+    pacingMissing: "현재 프로젝트에는 아직 템포 주석 데이터가 없습니다"
+    undercurrent: "암류 충돌"
+    undercurrentHint: "카드 크기를 바꾸지 않고 챕터 지점에서 교차 예정인 막후 암류와 지연 파장을 겹쳐 표시합니다"
+  volumeBand:
+    label: "권"
+    unassigned: "미배정"
+  minimap:
+    label: "작품 전체 미니맵"
+    seekHint: "클릭하거나 드래그해 화면 위치 이동"
+    title: "미니맵"
+  zoom:
+    group: "구조 페이지 도구 모음"
+    in: "확대"
+    out: "축소"
+    reset: "확대/축소 초기화 (100%)"
+    fit: "너비 맞춤"
+    fitTitle: "모든 열이 보이도록 축소"
+  toolbar:
+    locate: "선택 위치로 이동"
+    locateHint: "현재 선택한 장면으로 스크롤"
+    locateDisabled: "선택된 장면이 없습니다 (카드/장면 칩을 먼저 클릭)"
+    displayOptions: "표시 옵션"
+    scopeLabel: "권 범위"
+    scopeAll: "전체"
+    lineFilterLabel: "스토리라인 포커스"
+    minimap: "미니맵"
+    minimapHint: "작품 전체 미니맵 표시 또는 숨기기"
+    create: "+ 새로 만들기"
+    createHint: "새 장면, 스토리라인 또는 복선 만들기"
+    createScene: "새 장면"
+    createLine: "새 스토리라인"
+    createPromise: "로컬 복선 추가"
+    legend: "범례"
+    legendHint: "구조 페이지에 표시된 각종 기호의 의미 보기"
+    groupingLabel: "플롯 노선 묶음 기준"
+    groupingPrefix: "묶음:"
+    groupTopology: "주종 위상"
+    groupFiveFamilies: "웹소설 5계열"
+    scopeSummary: "\"{title}\" 제{from}–{to}화 집중 보기 · {chapters}화 {scenes}장면 · 범위 밖 {restChapters}화 {restScenes}장면 있음 (탐색 포커스일 뿐 내용은 숨겨지지 않음)"
+  legend:
+    label: "구조 페이지 범례"
+    lineHue: "색상 = 스토리라인"
+    selectedRing: "외곽선 = 선택됨"
+    aiNew: "✦ = AI 신규 추가 (짧게 점멸)"
+    validation: "모서리 배지 = 검증 경고 수"
+    emotionBar: "하단 바 = 감정 저수조 (호박색 폭발 · 회색 평온 · 남색 축적)"
+    displacement: "점선 테두리 = 시계열 변위 (노선 단위)"
+    reorderOrdinal: "강철 파랑 순번 = 독서 순서 점프 (챕터 작업대)"
+    visibilityDim: "반투명 = 숨김 (노선 가시성 토글)"
+    pacingHeat: "상단 얇은 띠 = 템포 열기 (기본 꺼짐)"
+    spanWideCaption: "와이드 카드"
+    spanWide: "= 여러 화에 걸친 장면 집필 단위(집필 단위 = 화가 아닌 사건 아크). 카드 양끝 가장자리를 좌우로 드래그해 조절하며 ± 버튼은 제거되었습니다."
+    stackOrderCaption: "스택 칩"
+    stackOrder: "= 같은 화에 여러 장면 칩이 배치되어 독서 순서대로 위에서 아래로 정렬됨."
+    emptySlotCaption: "빈 화 슬롯"
+    emptySlot: "= 챕터는 생성되었으나 아직 연결된 장면이 없음. 칸 위에 마우스를 올려 새 장면을 만들 수 있음."
+    paletteNote: "12색 노선 팔레트 순환 · 12선 초과 시 레인 위치가 주 식별 기준"
+    linkAnchorCaption: "수직 호선"
+    linkAnchor: "= 동일 장면의 교차 뷰 대조 앵커(인과 카드 ↔ 작업대 칩). 기본값으로는 숨겨지며 해당 장면의 한쪽 카드에 마우스를 올리거나 선택했을 때만 표시됩니다(역행 등 순서가 어긋난 장면은 강철 파랑 호선으로 강조). 미편성 장면과 연결된 경우 표시하지 않습니다."
+    linkCausalCaption: "구역 내 직선/사선"
+    linkCausal: "= 장면 간 인과 엣지 — 실선 = 인과 · 점선 = 서스펜스(SUSPENSE 매설→회수). 미편성 장면에 닿은 엣지는 그리지 않습니다."
+    linkCrossLineCaption: "교차 스토리라인 연결"
+    linkCrossLine: "= 교차 노선 참조: 한 노선의 사건이 다른 노선의 전개 방향에 영향을 줌."
+  lane:
+    scenes: "{n}장면"
+    pendingCount: "미편성 {n}장면"
+  workbench:
+    title: "챕터 기획 작업대"
+    emptyHint: "빈 챕터 칸 = 챕터만 생성되고 장면 없음 — 장면 칩을 끌어다 놓거나 열 헤더의 \"+\"로 새로 만드세요"
+    chapterColumn: "제{n}화"
+    pendingColumn: "미편성"
+    pendingHint: "소속 화가 없는 장면 — 챕터(presentationSpans / 소속 회차 / 제시 순서 화수)를 연결하면 챕터 열로 이동합니다"
+    pendingEmptyHint: "미편성 장면이 없습니다 — 장면을 여기로 끌어다 놓으면 챕터 배정에서 해제됩니다"
+    handleRightAtEnd: "오른쪽 끝이 이미 마지막 생성된 챕터입니다"
+    handleLeftSingle: "단일 챕터 카드의 왼쪽 가장자리는 이동할 수 없습니다 (첫 화 안정성 원칙)"
+    handleLeftAtFirst: "왼쪽 끝이 이미 첫 번째 챕터입니다"
+  role:
+    normal: "● 일반"
+    coreAnchor: "★ 핵심 앵커"
+    secondaryAnchor: "◇ 보조 앵커"
+    forkPoint: "◆ 분기점"
+  line:
+    add: "노선 추가"
+    defaultName: "새 노선"
+    unassigned: "미배정 서사선"
+    menuHint: "노선 우클릭: 이름 바꾸기 / 위상 역할 / 변위 / 가시성 / 노선 삭제"
+  lineTopology:
+    converging: "수렴선"
+    parallel-worldview: "그물형 (평행 세계관)"
+    offline: "오프라인"
+    if-branch: "IF 분기"
+    side: "지선 / 외전"
+  lineDisplacement:
+    none: "변위 없음"
+    prologue: "프롤로그 변위"
+    epilogue: "에필로그 변위"
+    flashback: "역행 / 회상"
+    distant: "원경"
+  ctx:
+    addSceneBlocked: "이곳에는 아직 장면을 만들 수 없습니다 (해당 화가 미생성)"
+    menuLabel: "타임라인 메뉴"
+    rename: "이름 바꾸기"
+    setRole: "{role}(으)로 표시"
+    copyId: "ID 복사"
+    deleteScene: "장면 삭제"
+    deleteSceneHint: "인과 엣지 {n}개가 끊어짐"
+    addSceneAt: "이 화에 새 장면 만들기 (제{col}화)"
+    insertChapterTitle: "새 챕터"
+    insertChapterLeft: "제{n}화 왼쪽에 새 챕터 삽입"
+    insertChapterBlocked: "이 위치에는 새 챕터를 삽입할 수 없습니다"
+    openChapterWrite: "집필에서 챕터 열기"
+    createChapterWrite: "새 화 만들고 집필 열기"
+    aiDraftChapter: "AI로 이 화 초고 작성"
+    renameLine: "이름 바꾸기"
+    editLineFamily: "5계열 / 하위 유형 및 공급 설정…"
+    setTopology: "위상 역할: {role}"
+    setDisplacement: "시계열 변위: {d}"
+    setVisibilityOpen: "표시 (열림)"
+    setVisibilityHidden: "특정 시점까지 숨김…"
+    visibilityTargetLabel: "숨김 해제 대상 ID:"
+    visibilityTargetPlaceholder: "장면 ID / 사건"
+    deleteLine: "노선 삭제"
+    deleteLineHint: "{m}개 장면에서 이 노선 소속이 제거됨 (장면 유지)"
+    deleteSceneTitle: "장면 삭제"
+    deleteLineTitle: "스토리라인 삭제"
+    deleteSceneConfirm: "인과 엣지 {n}개를 끊고 이 장면을 삭제할까요?"
+    deleteSceneConfirmPlain: "이 장면을 삭제할까요?"
+    deleteLineConfirm: "{m}개 장면이 이 노선 소속에서 해제됩니다(장면 자체는 유지). 노선을 삭제할까요?"
+    deleteLineConfirmPlain: "이 스토리라인을 삭제할까요?"
+    deleteConfirm: "삭제"
+    deleteCancel: "취소"
+  time:
+    order: "구조 정렬 방식"
+    chapterOrder: "챕터 순서"
+    storyOrder: "이야기 시간순"
+    qualifiedRead: "시간 계획을 편집하기 전에 먼저 저장된 장면 구조를 읽어 주세요."
+    authorOnly: "작가 시간 계획은 의도된 작중 시간을 뜻합니다. 저장해도 소설 본문, 추출된 사실, 독서 위치는 바뀌지 않습니다."
+    binding: "장면 시간 계획"
+    bind: "연결 적용"
+    unbound: "계획 없음 (연결 해제)"
+    unnamedPlan: "이름 없는 시간 계획"
+    shared: "이 계획은 {count}개 장면이 공유합니다. 수정하면 모든 장면의 의도 시간이 함께 갱신됩니다."
+    kind: "계획 형태"
+    point: "특정 시점"
+    interval: "시간 구간"
+    relative: "기준 시간 대비 상대"
+    exact: "정확한 시간"
+    approximate: "대략적 범위"
+    unknown: "미상"
+    original: "원본 시간 표현"
+    endpointOriginal: "끝점 원본 표현"
+    precision: "표현 정밀도"
+    expressionUnit: "표현 단위"
+    calendar: "역법 및 시간 영역"
+    calendarHumanGregorian: "그레고리력"
+    domainHumanFallback: "이야기 시간 영역"
+    diagnosticHint: "역법 및 시간 영역 내부 버전 세부 정보 보기"
+    calendarVersion: "{name} · 역법 버전 {revision} · {domain} ({domainRevision})"
+    domainOnly: "시간 영역 {domain} ({revision}) · 역법 없음"
+    keepEndpointCalendars: "각 끝점에 저장된 역법 및 시간 영역 유지"
+    createCalendarTemplate: "이 계획용 그레고리력 생성"
+    tickCoordinate: "시간 좌표 (눈금)"
+    reference: "기준 시간"
+    chooseReference: "기준 선택"
+    referenceLabel: "기준 {index}: {text}"
+    referenceDetails: "기준 상세: {certainty}; 정밀도 {precision}; 경계 {bounds}; {context}"
+    referenceExact: "{date}"
+    referenceApproximate: "{lower} ~ {upper}"
+    referenceUnknown: "미상 ({reason})"
+    unbounded: "경계 없음"
+    referenceMissing: "상대 계획을 저장하기 전에 기존 기준 시간을 선택해 주세요."
+    relativeNeedsCalendar: "상대 오프셋에는 선택한 기준에 저장된 역법 버전이 필요합니다."
+    relativeUnitUnsupported: "단위 {unit}은(는) 선택한 기준 역법 버전에서 지원되지 않습니다."
+    unsupported: "지원되지 않는 저장 값"
+    relativeExistingPreserved: "현재 기준이나 단위가 편집기 지원 범위를 벗어나더라도 저장된 상대 계획은 참고용으로 보존됩니다: {reason}"
+    relativeOriginalRetained: "내부 상대 표현은 자체 불확실성을 유지합니다: {text} ({precision}, {unit})."
+    offset: "오프셋 (음수 = 이전)"
+    unit: "단위"
+    at: "발생 시각"
+    start: "시작"
+    end: "종료"
+    certainty: "시간 확실성"
+    resolution: "좌표 분해 단위"
+    reason: "어떤 정보가 미상인가요?"
+    rangeHint: "경계는 불확실성의 범위를 나타내며 지속 시간이 아닙니다. 알 수 없는 경계는 비워 두세요."
+    lower: "알려진 가장 이른 경계"
+    upper: "알려진 가장 늦은 경계"
+    year: "연"
+    segment: "월 또는 절기"
+    day: "일"
+    timeOfDay: "당일 시작 기준 경과 시간"
+    addCalendar: "역법 추가"
+    newDomain: "새 역법은 독립된 시간 영역을 사용하며 다른 역법과 자동 정렬되지 않습니다. 기존 규칙과 버전은 유지됩니다."
+    calendarName: "역법 이름"
+    calendarType: "역법 규칙"
+    gregorian: "그레고리력 (역산 적용)"
+    fixedCalendar: "매년 반복되는 고정 월"
+    segmentNames: "월 이름 (쉼표로 구분)"
+    segmentDays: "각 월의 일수"
+    nameRequired: "역법 이름을 입력해 주세요."
+    hasDuration: "지속 시간도 함께 명시"
+    duration: "지속 시간"
+    save: "작가 계획 저장"
+    useSaved: "저장된 계획 사용"
+    saving: "시간 계획 저장 중…"
+    saved: "시간 계획을 저장했습니다."
+    savedEarlier: "이전 수정은 저장되었으나 더 최근 입력은 아직 저장되지 않았습니다."
+    unsaved: "저장되지 않은 작가 계획"
+    notSaved: "저장 결과를 확인할 수 없어 초안을 유지했습니다. 현재 버전을 읽고 조율한 뒤 다시 저장해 주세요."
+    reconcile: "이 계획을 저장하기 전에 위 저장 상태 표시줄에서 보류된 장면 변경 사항을 먼저 해결해 주세요."
+    sourceChanged: "저장된 버전이 변경되어 입력 내용을 보관 중입니다. \"저장된 계획 사용\"을 선택하면 이 입력을 버리고 현재 버전에서 다시 편집합니다."
+    invalid: "시간 계획 수정 필요: {reason}"
+    filterLine: "스토리라인"
+    allLines: "모든 스토리라인"
+    filterAsset: "연관 인물, 장소 또는 설정"
+    allAssets: "모든 연관 항목"
+    filterPromise: "복선 계획별 배치 장면"
+    allPromises: "모든 복선"
+    promiseMissing: "복선이 더 이상 저장된 계획에 없습니다"
+    promiseFiltered: "선택한 복선이 저장된 복선 계획에 없어 표시되는 장면이 없습니다. \"모든 복선\"을 선택하면 초기화됩니다."
+    selectionFiltered: "선택한 장면이 현재 필터 범위 밖에 있지만 상세 정보는 계속 열려 있습니다."
+    undo: "마지막 시간 편집 실행 취소"
+    legend: "◆ 정확한 시점 · 실선 막대: 정확한 구간 · 점선 띠: 불확실 범위 (지속 시간 아님). 시간 영역과 역법 버전마다 축이 분리됩니다."
+    noMatches: "필터 조건에 맞는 장면이 없습니다"
+    unlocated: "시간 미배치"
+    unlocatedHint: "비교 가능한 경계 날짜가 없습니다. 작가 계획에서 정보를 보충할 수 있습니다."
+    noPlan: "작가 시간 계획 없음"
+    scale: "시간 척도"
+    fit: "계획 시간에 맞춤"
+    previous: "이전 시간 구간"
+    next: "다음 시간 구간"
+    axis: "이야기 시간축"
+    selectPlan: "\"{title}\"의 시간 계획 선택"
+    dragHint: "드래그해 이 정확한 작가 계획을 이동하거나, 시간 계획 상세에서 키보드로 날짜를 편집하세요."
+    readOnlyGeometry: "이 표현은 도형 드래그로 수정할 수 없습니다. 상세 패널에서 시간 계획을 편집하세요."
+    resizeStart: "계획 시작 시간 조절"
+    resizeEnd: "계획 종료 시간 조절"
+    resizeHint: "드래그해 경계를 조절하거나 시간 계획 상세에서 끝점 날짜를 편집하세요."
+    precisions:
+      tick: "눈금"
+      subday: "하루 내 시각"
+      day: "일"
+      month: "월"
+      year: "연"
+      approximate: "대략"
+      unknown: "미상"
+      ordinal: "순서만"
+    units:
+      tick: "눈금"
+      second: "초"
+      minute: "분"
+      hour: "시간"
+      day: "일"
+      week: "주"
+      month: "월"
+      year: "년"
+    newPlan: "이 장면에 새 계획 만들기"
+    storedResolution: "저장된 해상도: {count} 눈금"
+    eventSummary: "{expression} · {certainty} · {dates}"
+  fiveFamily:
+    continuous: "본선 / 지속"
+    continuousDesc: "작품 전체의 주된 욕망과 단계별 격상을 이끄는 핵심 지속 노선"
+    prerequisite: "전제"
+    prerequisiteDesc: "본선 돌파를 위해 정보, 전력, 아이템, 조건을 축적하는 선행 공급 노선"
+    delayed: "지연"
+    delayedDesc: "유닛을 넘어 서스펜스, 카운트다운, 장기 목표를 걸어두는 지연 견인 노선"
+    foreshadowing: "복선"
+    foreshadowingDesc: "전환·반전 전에 단서, 규칙 허점, 포석을 은밀히 깔아두는 회수 노선"
+    pacing_side: "완급조절"
+    pacing_sideDesc: "감정, 부업, 일상, 성장 등 호흡과 리듬을 조절하는 지선"
+    unclassified: "미분류"
+    unclassifiedDesc: "아직 웹소설 5계열 태그가 지정되지 않은 기존 스토리라인"
+    groupSummary: "{lines}개 노선 · {scenes}장면"
+  bands:
+    storyUnits: "소단위 에피소드"
+    reservoir: "압축-해방 감정 저수조"
+    foreshadowRadar: "복선 레이더"
+    foreshadowRadarHint: "타임라인 하단의 당근 걸기 복선 레이더 생명선 밴드 펼치기/접기"
+    supplyEdges: "전제 노선 공급 연결선"
+  focus:
+    singleChapter: "제{n}화 집중 보기{label}"
+    chapterRange: "제{from}–{to}화 집중 보기{label}"
+    chapterRangeShort: "제{from}–{to}화"
+    returnOutline: "↩ 아웃라인으로 돌아가기"
+    clearFocus: "✕ 집중 해제"
+  storyUnitsBand:
+    empty: "현재 아웃라인에 아직 소단위 에피소드가 분할되지 않았습니다"
+    openInOutline: "아웃라인"
+  reservoir:
+    granularityNone: "주석 대기"
+    granularity:
+      chapter: "화 단위"
+      episode: "회차 단위"
+      scene: "장면 단위"
+      act: "권 단위"
+    ratioBand: "압축-해방비 {min}–{max}"
+    ratioHint: "현재 적용 중인 장르의 억누름-카타르시스 퍼텐셜 비율 탄력 구간"
+    jumpOutline: "아웃라인에서 조정"
+    markIntentionalVariance: "의도적 연출 · 예외 표시"
+    defaultVarianceReason: "의도적 변주 및 여백"
+    variancePlaceholder: "예외 사유 한 줄 입력 (선택)"
+    confirmVariance: "표시 확인"
+    balancedHint: "현재 축적과 해방 리듬이 안정적입니다"
+    reboundLegend: "+1 폭발 정점"
+    axisLegend: "0 기준선"
+    compressLegend: "-1 축적 저수조"
+    arousalLegend: "● 각성도"
+  radar:
+    overdueSummary: "🫏 {n}개 복선 회수 지연"
+    lifelineLegend: "🌱 매설 — 🌿 밑밥 보충 — 💥 회수/반전"
+    expandAll: "나머지 {n}개 펼치기"
+    collapse: "접기"
+    openFullList: "전체 복선 목록 열기"
+    empty: "현재 등록된 복선 항목이 없습니다"
+    overdueTag: "🫏 공백 +{n}화"
+    feedBeatAtChapter: "제{n}화에 밑밥 비트 보충"
+    feedBeatNote: "\"{title}\"에 제{n}화 당근 걸기 상기 비트 추가"
+    feedFocusLabel: "{title} · 복선 회상"
+    cadenceBadge: "{n}화마다"
+    cadenceUnset: "주기 설정"
+    cadenceLabel: "권장 상기 주기 (화)"
+    cadenceSave: "저장"
+    kind:
+      plant: "🌱 매설"
+      feed: "🌿 밑밥 보충"
+      payoff: "💥 회수/반전"
+  createSceneDialog:
+    title: "새 장면 만들기"
+    sceneTitleLabel: "장면 제목"
+    sceneTitlePlaceholder: "예: 방과 후 옥상에서의 약속"
+    episodeLabel: "소속 회차 / 장"
+    episodeOption: "제 {n} 화 · {title}"
+    episodePending: "회차 미지정(배치 대기)"
+    lineLabel: "소속 서사선"
+    autoMainLine: "메인 서사선 자동 생성"
+    newLineOption: "새 서사선 만들기"
+    defaultMainLineName: "메인 서사선"
+    summaryLabel: "간단한 설명(선택)"
+    summaryPlaceholder: "핵심 갈등, 정보 전개 또는 인물 변화를 간단히 적어주세요"
+    confirm: "장면 생성"
+  lineFamilyDialog:
+    title: "스토리라인 5계열 및 공급 설정 · {name}"
+    intro: "웹소설 5계열은 기존 MICE 서사 유닛과 독립적이므로 함께 지정할 수 있습니다. 전제 노선에서 공급 대상을 선택하면 호박금색 공급선이 연결됩니다."
+    familyLabel: "5계열 소속"
+    familyUnset: "미분류"
+    subtypeLabel: "22가지 세부 역할"
+    subtypeUnset: "구체 역할 미선택"
+    weavingLabel: "편직 방식"
+    weavingUnset: "기본값"
+    weaving:
+      interleaved: "교차법 (다중 노선 번갈아 전개)"
+      progressive: "점층법 (단계별 계단식 상승)"
+      fused: "융합법 (동일 장면 다선 합류)"
+    cadenceLabel: "권장 활성 보폭 (화)"
+    cadencePlaceholder: "예: 6"
+    supplyTitle: "🔑 전제 공급 대상 (누구를 위한 포석인가)"
+    supplyHint: "이 노선이 어느 본선, 소단위 에피소드 또는 핵심 장면에 정보, 전력, 도구, 선행 조건을 공급하는지 선택하세요."
+    targetLines: "스토리라인에 공급"
+    targetUnits: "소단위 에피소드에 공급"
+    targetScenes: "핵심 장면에 공급"
+    freeformOverride: "🕊️ 의도적 여백 (침묵 보폭 알림 면제)"
+    save: "설정 저장"
+  spatial:
+    locationTooltip: "{name} · {map}"
+    locationBadgeAria: "발생 장소: {name}"
+    badgeButtonAria: "공간 검증 알림 {count}건 보기"
+    popoverTitle: "공간 검증 알림"
+    travelConflictTitle: "이동 거리 알림"
+    secretLeakTitle: "미공개 비밀 장소 알림"
+    overrideTrigger: "🕊️ 의도적 생략 / 순간 컷 전환"
+    overrideMenuTitle: "의도적 예외 사유 선택"
+    overrideHint: "문학적 호흡이 지도 거리보다 항상 우선합니다. 사유를 선택하면 경고가 평온한 참고 메모로 전환됩니다."
+    overrideReasonPlaceholder: "사유 한 줄 추가 (선택)"
+    overrideConfirm: "예외 적용"
+    overrideApplied: "🕊️ 의도적 예외 표시됨"
+    overrideAppliedWithReason: "🕊️ 의도적 예외 · {reason}"
+    overrideRevoke: "예외 철회"
+    reasons:
+      omit_travel: "이동 과정 생략"
+      parallel_montage: "평행 몽타주"
+      flashback: "회상 교차 편집"
+      arcane_teleport: "비술 순간이동"
+      literary_whitespace: "문학적 여백"
+  undercurrent:
+    badgeAria: "예상 암류 충돌 알림 {count}건 보기"
+    popoverTitle: "예상 암류 충돌 및 지연 파장"
+    popoverHint: "암류 알림은 아이디어 참고용 신호일 뿐입니다. 언제든 작가의 주도권으로 연기하거나 무시할 수 있습니다."
+    etaChapter: "제{chapter}화 전후 예상"
+    openClockBtn: "암류 시계에서 보기"
+    overrideTrigger: "🕊️ 이 암류 연기 / 무시"
+    overrideMenuAria: "암류 충돌 알림 관리"
+    overrideDefer: "이 암류 연기 (여기서는 충돌 보류)"
+    overrideIgnore: "이 암류 무시 (더 이상 교차하지 않도록 변경)"
+    overrideDeferredToast: "\"{title}\"을(를) 연기했습니다. 현재 장면 템포를 우선 유지합니다."
+    overrideIgnoredToast: "\"{title}\"을(를) 무시 처리했습니다. 이 장면에서는 더 이상 알리지 않습니다."
+    overrideFailedToast: "지금은 암류 상태를 업데이트할 수 없습니다. 잠시 후 다시 시도해 주세요."
+    detailSectionTitle: "예상 암류 충돌"
+  patternSeeds:
+    triggerBtn: "플롯 골격"
+    title: "추천 플롯 구조 골격 10종 (작품 장르 맞춤 정렬)"
+    subtitle: "웹소설 5계열 고빈도 구조 4종 + 고전 다선 서사 골격 6종을 제공합니다. 노선망과 성장 법칙을 미리 보고 원클릭으로 작품 골격을 지정하거나 AI 아웃라인 참고용으로 보낼 수 있습니다."
+    recommendedBadge: "작품 장르 부합"
+    webnovelTag: "웹소설 5계열"
+    classicTag: "고전 골격"
+    activeBadge: "현재 골격"
+    linesLabel: "추천 스토리라인:"
+    whenToUseLabel: "적합한 경우:"
+    growthRuleLabel: "장편 성장 법칙:"
+    previewBtn: "골격 미리보기"
+    hidePreviewBtn: "미리보기 접기"
+    fillOutlineRefBtn: "아웃라인 AI에 보내기"
+    applyBtn: "작품 골격으로 설정"
+    appliedToast: "작품 구조 골격을 \"{label}\"(으)로 설정했습니다"
+    sentToAiToast: "\"{label}\" 골격 참고안을 우측 AI 작업대에 입력했습니다"
+    outlinePromptTemplate: "\"{label}\"({pattern}) 플롯 골격을 참고해 아웃라인 구조를 정리해 주세요. 추천 스토리라인: {lines}. 성장 법칙: {growthRule}."
+  spatialOverride:
+    wordOverride: 의도적 공간 도약
+    wordMontage: 이동 생략
+    wordHardCut: 하드 컷
+  promise:
+    locating: 원문을 여는 중
+    locateFailed: 원문을 열 수 없습니다
+    structureViews: 구조 뷰
+    structureView: 구조 및 시간
+    openProject: 먼저 작품을 열어 주세요
+    authorOverview: 작가 전체 개요
+    authorOverviewPartial: 작가 개요에는 검증된 일부 본문 근거만 표시되며, 전체 작품 진척도나 캐릭터 인지 범위를 보장하지 않습니다.
+    authorOverviewUnknown: 실제 본문 진척은 미검증 상태입니다. 계획과 과거 기록은 본문 근거로 산정되지 않습니다.
+    saving: 반영 중
+    commitFailed: 반영에 실패했습니다. 변경 사항은 유지되므로 소스를 확인한 뒤 다시 시도하세요.
+    commitUnknown: 쓰기 결과를 확인할 수 없어 변경 사항을 유지하며, 중복 기록 방지를 위해 재반영이 차단되었습니다.
+    commitHelp: 적용된 로컬 미리보기만 반영됩니다. 미적용 입력은 편집기에 그대로 남습니다.
+    separator: " · "
+    range: –
+    referencePresent: 배치 기록 유지 중
+    reconcileSource: 소스 대조 및 로컬 편집 재개
+    conflictHelp: 소스와 로컬 버전 모두 변경되었습니다. 로컬 미리보기에 남길 버전을 선택하세요(아직 작품에 기록되지 않습니다).
+    previousSource: 편집 전 소스
+    latestSource: 최신 소스
+    localValue: 유지 중인 로컬 내용
+    keepLocal: 로컬 버전 유지
+    useLatest: 최신 소스 사용
+    recordConflict: 기록이 변경되었거나 삭제됨
+    removedValue: 기록 삭제됨
+    retainedInput: 미적용 입력
+    retainedPreview: 로컬 미리보기
+    omitted: 현재 범위 외 미표시 항목 있음
+    captureGap: 읽기 컨텍스트 미검증
+    registryGap: 대장 소스 미검증
+    structureGap: 구조 소스 미검증
+    selectionGap: 선택 범위 미검증
+    actualGap: 본문 커버리지 불완전
+    occurrenceGap: 일부 출현은 현재 집계 제외
+    semanticGap: 회수 효과 미검증
+    wholeLineGap: 전체 라인 회수 미검증
+    publicationAbsentGap: 발행 본문 추출 근거 없음
+    publicationOutdatedGap: 발행 본문 추출 근거 구버전
+    title: 복선 목록
+    promise: 복선
+    progress: 본문 진척
+    plans: 향후 배치
+    latest: 최신 근거
+    search: 복선 검색
+    filter: 작가 상태
+    all: 전체
+    scope: 본문 범위
+    loading: 복선 불러오는 중
+    error: 불러오기 실패
+    corrupt: 복선 기록을 해석할 수 없음
+    absent: 등록된 복선 대장이 없음
+    unavailable: 현재 소스를 사용할 수 없음
+    empty: 읽어온 복선 항목이 없습니다
+    noMatch: 일치하는 복선이 없습니다
+    retry: 다시 읽기
+    overview: 개요
+    evidence: 본문 근거
+    plan: 계획
+    detail: 복선 상세
+    close: 상세 닫기
+    resize: 상세 너비 조절
+    more: 더 보기
+    unknown: 미검증
+    unplanted: 미설치
+    planted: 설치됨
+    echoed: 전개 중
+    paid_off: 회수됨
+    active: 진행 중
+    paused: 보류 중
+    manual-closed: 작가 종결
+    abandoned: 폐기됨
+    legacy-closure-unverified: 구 종결 기록 미검증
+    automatic-fulfilled: 근거 검증 회수
+    complete: 완전 커버
+    incomplete: 불완전 커버
+    lower-bound: 최소 확인된 진척
+    fulfills: 기대 효과 충족
+    partial: 부분 회수
+    conflicted: 회수 근거 충돌
+    undetermined: 회수 효과 미정
+    no-fulfillment: 기대 효과 미충족
+    expectation: 독자 기대
+    payoff: 예상 회수 효과
+    localInstruction: 이번 배치 지시
+    noEvidence: 유효한 본문 근거 없음 (횟수 미상)
+    noPlans: 배치 계획 없음
+    history: 미검증 또는 현재 투영 범위 밖 기록
+    legacy: 구 비트 기록 (미분류·미검증)
+    source: 출처
+    locate: 원문 보기
+    locateUnavailable: 원문 이동 불가
+    unresolved: 대상 재연결 필요
+    chapter-only: 장면 추후 결정
+    bound: 장면 연결됨
+    chapter: 화
+    scene: 장면
+    kind: 배치 유형
+    note: 배치 메모
+    chooseChapter: 화를 선택하세요
+    laterScene: 추후 결정
+    plant: 설치
+    advance: 진전
+    setback: 반전 / 오도
+    payoffKind: 회수
+    addPlan: 로컬 배치 추가
+    edit: 로컬 배치 편집
+    remove: 이 배치 미리보기 제거
+    apply: 로컬 미리보기 적용
+    cancelEdit: 편집 닫기
+    local: 로컬 미리보기 (미저장)
+    dirty: 입력 유지 중
+    undo: 미리보기 되돌리기
+    commit: 작품에 반영
+    commitUnavailable: 작품 쓰기가 연결되지 않아 로컬 미리보기로만 유지됩니다
+    invalid: 유효한 화와 배치 유형을 선택하세요
+    sceneCleared: 원래 장면이 선택한 화에 속하지 않아 연결을 해제했습니다 (메모 유지)
+    missingChapter: 원래 화를 사용할 수 없음
+    missingScene: 원래 장면을 사용할 수 없음
+    changedSource: 소스가 변경되어 입력과 로컬 미리보기를 유지 중입니다. 대조 후 다시 적용하세요
+    invalidSubject: 이름은 1~200자여야 합니다 (입력은 유지됩니다)
+    name: 이름
+    description: 기록 내용
+    editSubject: 주제 설명 편집
+    addSubject: 새 로컬 복선
+    create: 로컬 미리보기 생성
+    pause: 보류 미리보기
+    resume: 재개 미리보기
+    closeControl: 작가 종결 미리보기
+    abandon: 폐기 미리보기
+    reopen: 다시 열기 미리보기
+    unrun: 미추출
+    missing: 추출 기록 없음
+    failed: 최근 추출 실패
+    cancelled: 최근 추출 취소됨
+    attemptPartial: 최근 추출 불완전
+    attemptComplete: 최근 추출 완료
+    reference: 과거 배치 링크
+    planMarker: 계획
+    actualMarker: 본문
+    previewMarker: 로컬 계획
+    noRead: 작품 읽기 대기 중
+    cat_setup_payoff: 포석과 회수
+    cat_prophecy: 예언·현안
+    cat_motif: 핵심 모티프
+    cat_mirror: 대칭·거울 구조
+    cat_countdown_crisis: 위기 카운트다운
+    cat_power_showcase: 실력 첫 공개
+    cat_ranking_milestone: 서열 이정표
+    cat_revenge_debt: 맹세와 청산
+    cat_mystery: 미스터리
+    cat_character_arc: 인물 성장 아크
+    cat_foreshadow: 복선 매설
+    cat_twist: 반전 복선
+    cat_relationship: 관계의 약속
+    cat_world_rule: 세계 법칙
+    cat_secret: 숨겨진 진실
+    progressUnverifiedHint: 본문에서 아직 추출되지 않았습니다 (본문 동기화 후 회수 진척 검증 가능)
+    sourceProjectOutline: 작품 개요
+    revisionFormat: 제 {rev} 판
+  visualBadge:
+    adoptedTitle: 채택된 장면 삽화(오른쪽 상세 서랍에서 확인)
+    directorTitle: 이벤트 CG 시각 제안
+    adoptedShort: 화
+    directorShort: CG
+  craftBadge:
+    weight_heavy_dramatize: 중점
+    weight_standard: 표준
+    weight_functional_summary: 경과
+
+# ── sceneDetail ──
+sceneDetail:
+  title: "장면 상세"
+  close: "닫기"
+  locate: "타임라인에서 위치 찾기"
+  more: "더 보기"
+  copyId: "장면 ID 복사"
+  deleteScene: "장면 삭제"
+  resizeHandle: "장면 상세 패널 너비 조절"
+  titleField: "장면 제목"
+  identity: "{chapter} · {lines}"
+  identityChapter: "제{n}장"
+  identityChapterRange: "제{from}–{to}장"
+  identityPending: "편성 대기"
+  identityNoLines: "소속 서사선 없음"
+  lineSeparator: ", "
+  tabs:
+    time: "시간 계획"
+    label: "장면 상세 탭"
+    summary: "요약"
+    relations: "관계"
+    reference: "참조"
+    craft: 작법
+  section:
+    semantic: "요약"
+    lines: "서사선"
+    enums: "결과 및 호흡"
+    state: "역할 및 시간"
+    edges: "인과 엣지"
+    issues: "검증 문제"
+    act: "막(단계)"
+    beat: "챕터 비트"
+    retention: "좌표 및 소속"
+  hint:
+    semantic: "요약은 이 장면이 뜻하는 바입니다. 직접 쓰거나 AI에게 초안을 맡긴 뒤 직접 확정하세요. 여기에 적힌 문장이 최종 사실이며, 「AI로 요약 보완」을 누를 때만 AI 요청이 1회 전송됩니다(실행 중에는 비활성)."
+    lines: "이 장면이 속한 이야기 줄기입니다. 여러 서사선에 걸친 장면은 각 줄에 함께 표시됩니다. 변경은 즉시 저장되며 실행 취소할 수 있습니다."
+    enums: "드롭다운에는 자주 쓰는 어휘가 참고용으로 제공되며, 「직접 입력…」을 선택해 원하는 값을 쓸 수 있습니다. 변경은 즉시 저장되며 실행 취소할 수 있습니다."
+    state: "역할과 작중 시간은 장면의 고정 좌표입니다. 변경은 즉시 저장되며 실행 취소할 수 있습니다."
+    edges: "들어오는 엣지는 이 장면을 유발한 선행 원인, 나가는 엣지는 이 장면이 이끄는 후속 결과입니다. 엣지를 삭제해도 장면은 삭제되지 않습니다. 변경은 즉시 저장되며 실행 취소할 수 있습니다."
+    issues: "구조 검증의 읽기 전용 안내이며 도구 모음의 「표시 옵션 → 검증」 스위치와 연동됩니다."
+    act: "이 장면이 속한 서사선의 막 참조로부터 계산된 참고 정보입니다."
+    beat: "이번 챕터의 감정 곡선과 템포 계획(아웃라인 기획에서 기록됨)으로 여기서는 읽기 전용입니다."
+    retention: "좌표와 소속의 있는 그대로의 기록입니다. 챕터 이동은 챕터 작업대에서 장면을 드래그하거나 카드 가장자리를 끌어 조정하세요."
+  summaryField: "장면 요약"
+  summaryPlaceholder: "장면 요약(직접 작성하거나 AI로 보완)"
+  aiSummary: "AI로 요약 보완"
+  aiBusy: "Agent가 실행 중입니다. 잠시 후 다시 시도하세요"
+  aiSummaryMessage: "장면 「{scene}」의 요약을 보완하고 scene_graph_update 도구로 저장해 주세요."
+  noLines: "없음(먼저 레인 목록에서 서사선을 추가하세요)"
+  addLineTag: "+ 서사선 추가"
+  removeLineTag: "이 서사선 소속 해제"
+  outcomeType: "결과 유형"
+  pacingRole: "호흡 역할"
+  customValue: "직접 입력…"
+  unset: "(미설정)"
+  vocabPrior: "어휘 목록은 참고 제안이며 더 정확한 값을 직접 입력할 수 있습니다"
+  role: "역할"
+  storyTime: "작중 시간 순서"
+  edgeIncoming: "들어오는 엣지"
+  edgeOutgoing: "나가는 엣지"
+  noEdges: "없음"
+  edgeTo: "연결 대상"
+  edgeToPlaceholder: "장면 선택…"
+  edgeType: "엣지 유형"
+  addEdge: "연결"
+  removeEdge: "이 엣지 삭제"
+  edgeTypeCausal: "인과"
+  edgeTypeSuspense: "서스펜스"
+  issuesOff: "검증 꺼짐"
+  issuesOffHint: "켜면 이 장면의 구조적 문제가 여기에 표시됩니다."
+  enableValidation: "검증 켜기"
+  noIssues: "이 장면에 검증 문제가 없습니다"
+  emotionalBeats: "감정 흐름"
+  pacingBeats: "전개 박자"
+  noBeats: "기록된 비트가 없습니다"
+  presentationOrder: "서술 순서"
+  poDragHint: "(챕터 내 순서 변경은 챕터 작업대 드래그 이용)"
+  storyTimeLabel: "작중 시간 라벨"
+  episode: "소속 챕터"
+  actRef: "막 참조"
+  episodeValue: "제{n}장 · {title}"
+  episodeValueNoTitle: "제{n}장(제목 미입력)"
+  deleteDescEdges: "인과 엣지 {n}개가 끊어지며 확인 후 되돌릴 수 없습니다(필드 실행 취소 스택으로는 복원 가능). 삭제할까요?"
+  deleteDescPlain: "삭제 후 필드 실행 취소 스택으로 복원할 수 있습니다. 이 장면을 삭제할까요?"
+  deleteConfirm: "삭제"
+  deleteCancel: "취소"
+  writeBridgeLabel: "집필로 이동"
+  openChapterBtn: "챕터 열기"
+  createChapterBtn: "새로 만들고 집필하기"
+  aiDraftBtn: "AI로 본장 초안 작성"
+  twistFairness:
+    title: "🎭 반전 공정성 3종 키트"
+    disguiserLabel: "① 연결된 위장 인물"
+    noDisguiserBound: "연결된 위장 인물이 없습니다(기존 위장 캐릭터 중에서 선택 가능)"
+    bindDisguiser: "+ {name} 연결"
+    priorCountLabel: "② 선행 복선 수"
+    priorCountText: "{count}곳 매설 / 최소 {required}곳 권장"
+    plantButton: "+ 원클릭 선행 복선 보완"
+    dialogTitle: "이전 챕터에 반전 복선 추가 매설"
+    dialogDesc: "반전 「{label}」에 현재 {count}곳의 선행 복선이 있습니다(최소 {required}곳 권장). 단서를 심을 앞선 창구를 고르세요:"
+    windowListLabel: "추천 선행 복선 창구"
+    noPriorWindow: "이 반전은 가장 이른 챕터에 있어 앞선 챕터 창구가 없습니다."
+    plantTitleLabel: "복선 제목"
+    plantSummaryLabel: "단서 내용(앞부분에 자연스럽게 녹여낼 방식)"
+    defaultPlantTitle: "반전 단서: {label}"
+    defaultPlantSummary: "앞부분에 「{label}」을 암시하는 이상 징후나 물증을 자연스럽게 심어 반전 시 독자가 납득할 수 있게 합니다."
+    defaultPlantSummaryDisguiser: "위장 인물 「{name}」을 둘러싼 미세한 허점이나 언행의 모순을 앞부분에 심어 「{label}」의 정체 탄로 반전을 빌드업합니다."
+    confirmPlant: "복선 심기 확인"
+    confirmAndJump: "심고 이전 아웃라인으로 이동"
+    windowReason:
+      same_disguiser: "위장 인물 동반 등장 · 최적 창구"
+      same_line: "동일 서사선 · 매끄러운 배치"
+      same_unit_setup: "동일 유닛 기/승 구간 · 사전 포석"
+      earlier_chapter: "앞선 사용 가능 챕터"
+  location:
+    label: "발생 장소"
+    unset: "장소 미지정"
+    selectAria: "이 장면의 발생 장소 선택"
+    openInAtlas: "지도에서 장면 위치 보기"
+    openInAtlasHint: "이 장면의 작중 시점을 가지고 세계 도감에서 위치 찾기"
+    returnLabel: "구조 페이지"
+    spatialAlertsCount: "공간 알림 {count}건"
+  visualDirector:
+    sectionTitle: 장면 비주얼 및 이벤트 CG
+    badgeAdopted: 채택됨
+    badgeSuggestion: 디렉터 제안
+    badgeUnassigned: 미지정
+    openStudioBtn: 스튜디오 열기
+    kindMonoSketch: 흑백 스케치 삽화 제안
+    kindColorEventCg: 컬러 이벤트 CG
+    kindSceneBackdrop: 장면 배경 제안
+    opusFreeBadge: 일반 크기 무료 제공
+    openBoardBtn: 제작 보드 열기
+    dismissBtn: 닫기
+    emptyText: 비주얼 스튜디오에서 이 장면의 삽화나 배경을 연결할 수 있습니다 (자동 과금 없음).
+    emptyStudioBtn: 비주얼 스튜디오
+  deepInquiryGap: 장면 논리·복선 심화 점검
+  deepInquiryGapHint: 장면 「{title}」을(를) 클로저에게 보내 논리 허점과 복선 공백을 점검합니다
+  deepInquiryPrompt: 장면 「{title}」의 전후 인과 연결, 논리 허점, 복선 공백을 단계별로 깊이 점검해 주세요.
+  deepInquiryPromptWithSummary: "장면 「{title}」(요약: {summary})의 전후 인과 연결, 논리 허점, 복선 공백을 단계별로 깊이 점검해 주세요."
+  craft:
+    coreTitle: 장면 극적 골격
+    coreHint: 이 장면의 묘사 비중, 인물 목표와 장애물, 입퇴장 감정 극성 반전, 정보 격차 훅을 설정합니다. 변경 시 자동 저장되며 실행 취소를 지원합니다.
+    authoredBy:
+      manual_ui: 작가 직접 지정
+      author_discussion: 공동 구상 확정
+      director_auto: 디렉터 자동 초안
+    promoteAuthorBtn: 작가 확정본으로 승격
+    weightLabel: 장면 비중
+    weight:
+      heavy_dramatize: 중점 극화 (밀도 있는 연출)
+      standard: 표준 서사 전개
+      functional_summary: 기능성 경과 (압축 처리)
+    lensLabel: 이 장면 국소 창작관
+    lensInherited: 작품 / 상위 창작관 상속
+    lensOverrideBtn: 국소 전환
+    lensCollapseBtn: 접기
+    lensClearBtn: 상속으로 복원
+    lensCountHint: "{count}/{max} 선택됨"
+    goalLabel: 장면 목표
+    goalPlaceholder: 주체 인물이 이 장면에서 구체적으로 얻거나 확인하거나 지키려는 것…
+    obstacleLabel: 핵심 장애물
+    obstaclePlaceholder: 누가, 또는 어떤 냉혹한 조건이 정면에서 목표를 가로막는가…
+    tacticShiftLabel: 전술 전환
+    tacticShiftPlaceholder: 벽에 부딪힌 뒤 인물이 어떻게 임기응변으로 수를 바꾸거나 타협·반격하는가…
+    polarityTitle: 입퇴장 극성 반전
+    polarityEntry: 입장 상태
+    polarityEntryPlaceholder: "장면 시작 시점의 입지나 정서 극성 (예: 우세 / 경계심 없음 / 교착)"
+    polarityTurnPoint: 반전 트리거
+    polarityTurnPointPlaceholder: 판세를 뒤집는 결정적 행동, 증언 또는 돌발 변수…
+    polarityExit: 퇴장 상태
+    polarityExitPlaceholder: "장면 종료 시점의 새 입지나 극성 (예: 수세 / 결렬 / 비장의 패 은닉)"
+    polarityIncompleteHint: 입장 상태, 반전 트리거, 퇴장 상태 세 항목을 모두 채우면 완전한 극성 반전으로 자동 저장됩니다.
+    infoGapTitle: 정보 격차 훅
+    readerKnowsLabel: 독자 선행 정보
+    readerKnowsPlaceholder: 독자는 미리 알고 있으나 장면 속 인물들은 눈치채지 못한 이면…
+    characterBlindsLabel: 인물의 사각지대
+    characterBlindsPlaceholder: 당사자가 오판하고 있거나 가려진 핵심 사실…
+    dramaticIronyLabel: 극적 아이러니
+    dramaticIronyPlaceholder: 정보 비대칭이 대사나 행동 속에서 맞부딪히며 생기는 긴장감…
+    scenario3x3Title: 공간 및 시추에이션 설계
+    functionNeedLabel: 공간 기능적 필요성
+    functionNeedPlaceholder: 왜 반드시 이 장소여야 하는가 (밀실 / 군중 앞 / 퇴로 차단)…
+    blockingConstraintLabel: 물리적 동선 제약
+    blockingConstraintPlaceholder: 지형, 조명, 날씨 또는 거리가 인물의 행동을 어떻게 제한하는가…
+    spatialSymbolismLabel: 공간 상징과 은유
+    spatialSymbolismPlaceholder: 배경 이미지와 인물 내면 처지의 호응…
+    causalEchoLabel: 전후 인과 메아리
+    causalEchoPlaceholder: 앞선 장소나 뒷날 클라이맥스와 호응하는 디테일 복선…
+    stagingTitle: 장면 연출 및 서브텍스트
+    stageTonePermitLabel: 장면 정서 기조
+    stageTonePermitPlaceholder: 억눌린 절제 / 소란 속 위장 / 겉으론 예의 바르나 살기를 감춘 대치…
+    blockingPropsLabel: 핵심 소품과 동선
+    blockingPropsPlaceholder: 시선과 동작 리듬을 이끄는 핵심 사물이나 자리 이동…
+    subtextLabel: 서브텍스트 (행간의 속뜻)
+    subtextPlaceholder: 입 밖으로 꺼낸 말과 그 아래서 실제로 떠보거나 감추려는 본심…
+    imageRevealLabel: 시각적 폭로 순간
+    imageRevealPlaceholder: 해설 없이 한눈에 보이는 동작이나 물증으로 진실을 드러내는 순간…
+    perfMotiveTitle: 연기·연출 동기 (선택)
+    perfMotiveHint: 경과 장면과 대치 장면에 생동감 있는 연기 지점을 불어넣어 예의 바른 문답투를 피합니다. 이 장면의 서사 동기와 인물 경계에 종속되어야 합니다.
+    perfSourceLabel: 연출 발상원
+    perfSourceUnset: (지정 안 함)
+    perfSource_deus_ex_micro: 미시적 장치 강림 (긴장→이완)
+    perfSource_character_source: 인물 발원 (개성·돌발 행동 구동)
+    perfSource_plot_contrast: 플롯 반전 대비 (상황 어긋남)
+    perfSource_env_rule_trial: 환경·규칙 시행착오 (군상의 단계적 돌파)
+    perfBeatHookLabel: 연출 훅
+    perfBeatHookPlaceholder: "분위기를 비틀어 움직이는 구체적 동작, 어긋남 또는 시험 행동 (예: 조연이 일부러 약사발을 엎어 시선을 돌림)…"
+    perfRespectsStoryMotiveLabel: 이 장면의 서사 동기에 종속 (주축 인과와 인물 설정 경계를 벗어나지 않음)
+    perfIncompleteHint: 연출 발상원과 연출 훅을 함께 입력하면 완전한 연기 동기로 자동 저장됩니다.
+    cadenceTitle: 호흡 파형 및 클라이맥스 정지 화면
+    rhythmWaveLabel: 이완·긴장 파형
+    rhythmWavePlaceholder: 완만한 고조 후 급제동 / 기습 정지 / 헛수 뒤 치명타…
+    foilNoiseBufferLabel: 대비용 주변 소음 완충
+    foilNoiseBufferPlaceholder: 주변 잡담, 환경음 또는 자잘한 일로 핵심 정적을 부각…
+    doubleDutyBeatLabel: 일석이조 비트
+    doubleDutyBeatPlaceholder: 중심 사건과 인물 관계·복선을 동시에 전진시키는 복합 액션…
+    climaxFreezeFrameLabel: 클라이맥스 잔상 컷
+    climaxFreezeFramePlaceholder: 장면을 닫을 때 독자의 뇌리에 남는 마지막 한 프레임 이미지…
+    translationCuesTitle: 대본투 탈피 · 소설화 변환 메모
+    translationCuesEmpty: 변환 메모가 없습니다 (심리적 거리감, 감각 묘사 등 집필 유의사항 추가 가능)
+    translationCuesPlaceholder: "예: 무대 지시문 같은 동선 설명 대신 주인공의 체감과 시선 포착으로 옮겨 쓰기…"
+    addCueBtn: 추가
+    removeCueAria: 메모 "{cue}" 제거

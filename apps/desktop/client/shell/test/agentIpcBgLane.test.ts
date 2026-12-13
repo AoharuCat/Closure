@@ -3,13 +3,22 @@ import { existsSync, mkdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import type { BrowserWindow } from 'electron';
 import { getProjectsRoot } from '../main/ipc/pathGuard';
-import { MAX_BG_PER_PROJECT } from '@orison/desktop-agent';
+import { MAX_BG_PER_PROJECT } from '@closure/desktop-agent';
 import { rmBestEffort } from './rmBestEffort';
 
 const {
-  handle, warn, info, error, send,
-  updateSessionStatus, listProjects, loadProject, acceptChapterCandidate,
-  executeSkillByName, createSession, abortRun,
+  handle,
+  warn,
+  info,
+  error,
+  send,
+  updateSessionStatus,
+  listProjects,
+  loadProject,
+  acceptChapterCandidate,
+  executeSkillByName,
+  createSession,
+  abortRun,
   runtimeState,
 } = vi.hoisted(() => ({
   handle: vi.fn(),
@@ -29,6 +38,8 @@ const {
   },
 }));
 
+// Dedicated sign-in registration has its own lifecycle/owner integration tests.
+vi.mock('../main/ipc/codexLoginIpc', () => ({ registerCodexLoginIpc: vi.fn() }));
 vi.mock('electron', () => ({
   ipcMain: { handle },
   safeStorage: {
@@ -40,18 +51,22 @@ vi.mock('electron', () => ({
 
 vi.mock('../main/logger', () => ({ getLogger: () => ({ warn, info, error }) }));
 
-vi.mock('@orison/desktop-agent', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('@orison/desktop-agent')>();
+vi.mock('@closure/desktop-agent', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@closure/desktop-agent')>();
   return {
     ...actual,
     updateSessionStatus,
     createWorkflowRuntime: vi.fn(() => ({
       getSession: vi.fn((id: string) => {
         const meta = runtimeState.sessions.find((s) => s.id === id);
-        return meta ? { id: meta.id, projectPath: meta.projectPath, status: meta.status } : undefined;
+        return meta
+          ? { id: meta.id, projectPath: meta.projectPath, status: meta.status }
+          : undefined;
       }),
       listSessions: vi.fn(() => ({ sessions: runtimeState.sessions })),
-      streamMessage: vi.fn(async () => { throw new Error('session not found'); }),
+      streamMessage: vi.fn(async () => {
+        throw new Error('session not found');
+      }),
       createSession,
       executeSkillByName,
       abortRun,
@@ -60,11 +75,12 @@ vi.mock('@orison/desktop-agent', async (importOriginal) => {
 });
 
 vi.mock('../main/db/projectRepository', () => ({
+  SHOWCASE_SANDBOX_PROJECT_ID: '00000',
   listProjects,
   getProject: vi.fn(() => undefined),
 }));
 
-vi.mock('@orison/desktop-local-bff', () => ({ loadProject, acceptChapterCandidate }));
+vi.mock('../main/sync', () => ({ loadProject, acceptChapterCandidate }));
 
 vi.mock('../main/ipc/toolExecution', () => ({ handleToolExecute: vi.fn() }));
 vi.mock('../main/ipc/modelGatewayIpc', () => ({
@@ -90,13 +106,14 @@ import {
   _unregisterBgChildControllerForTest,
   CHAIN_RUN_LEASE_ID,
 } from '../main/ipc/agentIpc';
-import { getBgTaskRegistry, cancelBgTasksForProject } from '@orison/desktop-agent';
+import { getBgTaskRegistry, cancelBgTasksForProject } from '@closure/desktop-agent';
 import { normalizeProjectKey } from '../main/ipc/pathGuard';
+import { projectWriteKey } from '../main/fs/projectWriteLock';
 import { randomUUID } from 'node:crypto';
 
 // Production registers once for the app lifetime（mirror projectRunGate.test 形态——reconcile
 // 依赖 registerAgentIpc 装配的 runtime 单例）。
-registerAgentIpc(() => ({ webContents: { send } } as unknown as BrowserWindow));
+registerAgentIpc(() => ({ webContents: { send } }) as unknown as BrowserWindow);
 
 const PROJ = `${getProjectsRoot().replace(/\\/g, '/')}/bg-lane-proj`;
 
@@ -116,7 +133,7 @@ function ensureProjectDir(name: string): string {
 }
 
 function bgBucket(key: string): Map<string, number> {
-  const entry = getProjectActiveRuns().get(key);
+  const entry = getProjectActiveRuns().get(key) ?? getProjectActiveRuns().get(projectWriteKey(key));
   return entry ? entry.bgSessions : new Map<string, number>();
 }
 
@@ -130,13 +147,18 @@ function seedRunningBgTask(projectPath: string, childSessionId: string): string 
     notify: 'silent',
     start: () => ({
       childSessionId,
-      outcome: new Promise(() => { /* pending forever — 测试内任务恒 running */ }),
+      outcome: new Promise(() => {
+        /* pending forever — 测试内任务恒 running */
+      }),
     }),
   }).taskId;
 }
 
 /** 造一个 abort 可观察的后台任务（cancel 后 outcome 收敛 aborted——级联测试断言用）。 */
-function seedCancellableBgTask(projectPath: string, childSessionId: string): { taskId: string; settled: () => boolean } {
+function seedCancellableBgTask(
+  projectPath: string,
+  childSessionId: string,
+): { taskId: string; settled: () => boolean } {
   let settled = false;
   const taskId = getBgTaskRegistry().dispatchBg({
     parentSessionId: 'leader-1',
@@ -146,7 +168,10 @@ function seedCancellableBgTask(projectPath: string, childSessionId: string): { t
     notify: 'silent',
     start: ({ signal }) => {
       const outcome = new Promise<{ status: 'aborted' }>((resolve) => {
-        signal.addEventListener('abort', () => { settled = true; resolve({ status: 'aborted' }); });
+        signal.addEventListener('abort', () => {
+          settled = true;
+          resolve({ status: 'aborted' });
+        });
       });
       return { childSessionId, outcome };
     },
@@ -170,7 +195,7 @@ beforeEach(() => {
 
 describe('W3 bg 车道闸（design §4.1 车道化）', () => {
   it('leader+bg 双车道并存：bg 在场不拦 leader 车道；leader 车道全释放后 bg-only 键保留', () => {
-    const key = normalizeProjectKey(PROJ);
+    const key = projectWriteKey(PROJ);
     const leaderGate = acquireProjectRun(PROJ, 'sess-a');
     expect(leaderGate.ok).toBe(true);
 
@@ -240,7 +265,7 @@ describe('W3 bg 车道闸（design §4.1 车道化）', () => {
   });
 
   it('bg 引用计数与幂等：同 child 重入计数、句柄 release 幂等、bg-only 键随最后释放删除', () => {
-    const key = normalizeProjectKey(PROJ);
+    const key = projectWriteKey(PROJ);
     const g1 = acquireBgRun(PROJ, 'bg-child-1');
     const g2 = acquireBgRun(PROJ, 'bg-child-1');
     expect(g1.ok).toBe(true);
@@ -265,7 +290,7 @@ describe('W3 bg 车道闸（design §4.1 车道化）', () => {
 
 describe('W3 bg 子会话运行时事件记账（onRuntimeEvent 泵挂接面）', () => {
   it('child 车道事件 → bg 桶登记 + shell abort 控制器注册（每会话恰一次）；bg-update 终态 → 释放', () => {
-    const key = normalizeProjectKey(PROJ);
+    const key = projectWriteKey(PROJ);
     const childSid = 'bg-child-evt-1';
     runtimeState.sessions = [{ id: childSid, projectPath: PROJ, status: 'running' }];
     const childSession = { sessionRole: 'child' as const, projectPath: PROJ };
@@ -277,7 +302,11 @@ describe('W3 bg 子会话运行时事件记账（onRuntimeEvent 泵挂接面）'
     expect(bgBucket(key).get(childSid)).toBe(1);
 
     // 非 child 角色的 child 事件（同步子代理冒泡进 leader 流的形态不经本泵，防御性忽略）。
-    noteBgChildRuntimeEvent('leader-1', { type: 'child', data: {} }, { sessionRole: 'primary', projectPath: PROJ });
+    noteBgChildRuntimeEvent(
+      'leader-1',
+      { type: 'child', data: {} },
+      { sessionRole: 'primary', projectPath: PROJ },
+    );
     expect(bgBucket(key).has('leader-1')).toBe(false);
 
     // 终态：bg-update（载荷 parent sid + data.childSessionId）→ 释放 + 键清理。
@@ -297,20 +326,28 @@ describe('W3 bg 子会话运行时事件记账（onRuntimeEvent 泵挂接面）'
       { id: 'stale-other', projectPath: PROJ, status: 'running' },
     ];
     listProjects.mockReturnValue([{ projectId: '1', path: PROJ } as never]);
-    noteBgChildRuntimeEvent(childSid, { type: 'child', data: {} }, { sessionRole: 'child', projectPath: PROJ });
+    noteBgChildRuntimeEvent(
+      childSid,
+      { type: 'child', data: {} },
+      { sessionRole: 'child', projectPath: PROJ },
+    );
 
     await reconcileStaleProjectRuns();
 
-    // 活体 bg 子会话 running 态保留；无登记的 stale 会话归位 idle。
-    expect(updateSessionStatus).toHaveBeenCalledWith('stale-other', 'idle');
-    expect(updateSessionStatus).not.toHaveBeenCalledWith(childSid, 'idle');
+    // 活体 bg 子会话 running 态保留；无登记的 stale 会话标记为 interrupted 供恢复横幅识别。
+    expect(updateSessionStatus).toHaveBeenCalledWith('stale-other', 'interrupted');
+    expect(updateSessionStatus).not.toHaveBeenCalledWith(childSid, 'interrupted');
   });
 
   it('终态释放后：reconcile 恢复对该会话的 stale 归位 + 注册表 bg 桶清扫', async () => {
     const childSid = 'bg-child-done';
     runtimeState.sessions = [{ id: childSid, projectPath: PROJ, status: 'running' }];
     listProjects.mockReturnValue([{ projectId: '1', path: PROJ } as never]);
-    noteBgChildRuntimeEvent(childSid, { type: 'child', data: {} }, { sessionRole: 'child', projectPath: PROJ });
+    noteBgChildRuntimeEvent(
+      childSid,
+      { type: 'child', data: {} },
+      { sessionRole: 'child', projectPath: PROJ },
+    );
     noteBgChildRuntimeEvent(
       'leader-1',
       { type: 'bg-update', data: { childSessionId: childSid, taskId: 't2', status: 'completed' } },
@@ -319,7 +356,7 @@ describe('W3 bg 子会话运行时事件记账（onRuntimeEvent 泵挂接面）'
 
     await reconcileStaleProjectRuns();
 
-    expect(updateSessionStatus).toHaveBeenCalledWith(childSid, 'idle');
+    expect(updateSessionStatus).toHaveBeenCalledWith(childSid, 'interrupted');
     expect(getProjectActiveRuns().size).toBe(0);
   });
 });
@@ -331,21 +368,32 @@ describe('W3 重启对账：bg-tasks.json running → interrupted（design §4.2
     seedRunningBgTask(projDir, childSid);
 
     // 磁盘有 running 行。
-    const filePath = path.join(projDir, '.orison', 'bg-tasks.json');
+    const filePath = path.join(projDir, '.closure', 'bg-tasks.json');
     expect(existsSync(filePath)).toBe(true);
-    expect(JSON.parse(readFileSync(filePath, 'utf-8')).some((r: { status: string }) => r.status === 'running')).toBe(true);
+    expect(
+      JSON.parse(readFileSync(filePath, 'utf-8')).some(
+        (r: { status: string }) => r.status === 'running',
+      ),
+    ).toBe(true);
 
+    // 模拟重启后全新内存态（磁盘留存 running 行、内存无活跃 controller）。
+    getBgTaskRegistry().__clearForTest();
     listProjects.mockReturnValue([{ projectId: '2', path: projDir } as never]);
     runtimeState.sessions = [];
     await reconcileStaleProjectRuns();
 
     // 磁盘行已改 interrupted（不复活不谎报 running）。
-    const after = JSON.parse(readFileSync(filePath, 'utf-8')) as Array<{ status: string; error?: string }>;
+    const after = JSON.parse(readFileSync(filePath, 'utf-8')) as Array<{
+      status: string;
+      error?: string;
+    }>;
     expect(after.some((r) => r.status === 'interrupted')).toBe(true);
     expect(after.some((r) => r.status === 'running')).toBe(false);
     // hydrate 进内存——completed/failed/aborted/interrupted 行照常可查（「历史可检视」）。
     const records = getBgTaskRegistry().listByProject(projDir);
-    expect(records.some((r) => r.childSessionId === childSid && r.status === 'interrupted')).toBe(true);
+    expect(records.some((r) => r.childSessionId === childSid && r.status === 'interrupted')).toBe(
+      true,
+    );
   });
 
   it('无 bg-tasks.json 的项目对账零副作用（合法「从未派发」态）', async () => {
@@ -353,7 +401,7 @@ describe('W3 重启对账：bg-tasks.json running → interrupted（design §4.2
     listProjects.mockReturnValue([{ projectId: '3', path: projDir } as never]);
     runtimeState.sessions = [];
     await expect(reconcileStaleProjectRuns()).resolves.toBeUndefined();
-    expect(existsSync(path.join(projDir, '.orison', 'bg-tasks.json'))).toBe(false);
+    expect(existsSync(path.join(projDir, '.closure', 'bg-tasks.json'))).toBe(false);
   });
 });
 
@@ -371,9 +419,9 @@ describe('W3 项目生命周期级联（design §2 / prd R6：项目关闭/删�
     await vi.waitFor(() => {
       expect(a.settled()).toBe(true);
       expect(b.settled()).toBe(true);
+      expect(getBgTaskRegistry().get(a.taskId)?.status).toBe('aborted');
+      expect(getBgTaskRegistry().get(b.taskId)?.status).toBe('aborted');
     });
-    expect(getBgTaskRegistry().get(a.taskId)?.status).toBe('aborted');
-    expect(getBgTaskRegistry().get(b.taskId)?.status).toBe('aborted');
   });
 });
 
@@ -381,8 +429,12 @@ describe('CR 批（09-22）：双簿记一致性 + AC14 反向', () => {
   it('CR-15 双簿记偏差：bg-update 丢失（controller 已消失而 bg 桶残留）→ 启动对账清扫收敛', async () => {
     const childSid = 'bg-child-drift';
     runtimeState.sessions = [{ id: childSid, projectPath: PROJ, status: 'running' }];
-    noteBgChildRuntimeEvent(childSid, { type: 'child', data: {} }, { sessionRole: 'child', projectPath: PROJ });
-    const key = normalizeProjectKey(PROJ);
+    noteBgChildRuntimeEvent(
+      childSid,
+      { type: 'child', data: {} },
+      { sessionRole: 'child', projectPath: PROJ },
+    );
+    const key = projectWriteKey(PROJ);
     expect(bgBucket(key).get(childSid)).toBe(1);
 
     // 构造偏差：终态 bg-update 在到达 shell 前丢失（agent 侧 registry 已终态、槽位已释放；
@@ -417,8 +469,12 @@ describe('CR 批（09-22）：双簿记一致性 + AC14 反向', () => {
   it('CR-4：bg-update 到达时父会话已删（现查无 projectPath）→ 登记映射兜底释放，防 bg 桶泄漏', () => {
     const childSid = 'bg-child-orphan';
     // 登记时 session 在场（projectPath 记入映射）。
-    noteBgChildRuntimeEvent(childSid, { type: 'child', data: {} }, { sessionRole: 'child', projectPath: PROJ });
-    const key = normalizeProjectKey(PROJ);
+    noteBgChildRuntimeEvent(
+      childSid,
+      { type: 'child', data: {} },
+      { sessionRole: 'child', projectPath: PROJ },
+    );
+    const key = projectWriteKey(PROJ);
     expect(bgBucket(key).get(childSid)).toBe(1);
 
     // 终态到达时 session 缺省（父会话已删 / 现查失败）——bg-update 无 projectPath 可反查。
@@ -433,14 +489,22 @@ describe('CR 批（09-22）：双簿记一致性 + AC14 反向', () => {
   it('CR-3 取消钮全链：agent:abort-run(childSid) IPC handler → store 链（runtime.abortRun）触发', async () => {
     const childSid = 'bg-child-cancel';
     runtimeState.sessions = [{ id: childSid, projectPath: PROJ, status: 'running' }];
-    noteBgChildRuntimeEvent(childSid, { type: 'child', data: {} }, { sessionRole: 'child', projectPath: PROJ });
-    const key = normalizeProjectKey(PROJ);
+    noteBgChildRuntimeEvent(
+      childSid,
+      { type: 'child', data: {} },
+      { sessionRole: 'child', projectPath: PROJ },
+    );
+    const key = projectWriteKey(PROJ);
     expect(bgBucket(key).get(childSid)).toBe(1);
 
     // 走注册面真 handler（UI 取消钮 = abortAgentRun(childSid) → 本通道）。
     const registration = handle.mock.calls.find(([c]) => c === 'agent:abort-run');
     expect(registration).toBeDefined();
-    await (registration![1] as (e: unknown, sid: string) => Promise<unknown>)(undefined as never, childSid);
+    const mainFrame = { isDestroyed: () => false };
+    await (registration![1] as (e: unknown, sid: string) => Promise<unknown>)(
+      { sender: { id: 1, mainFrame, isDestroyed: () => false }, senderFrame: mainFrame },
+      childSid,
+    );
 
     // 链路核实：handler 无条件触 runtime.abortRun(sessionId)（D2 store 链——子 runLoop 的
     // 真停止通道；agent 侧「信号 → runLoop 实停 → registry 终态 aborted」已由

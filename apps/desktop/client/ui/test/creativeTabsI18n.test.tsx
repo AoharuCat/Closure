@@ -10,7 +10,7 @@
  * 缺键时 translate 回落**键本身**，故 `label !== key` 即「有 label」。
  */
 import { describe, expect, it } from 'vitest';
-import { creativeFieldKeys } from '@orison/shared-contracts';
+import { creativeFieldKeys } from '@closure/shared-contracts';
 import { translate } from '../src/shared/i18n/useI18n';
 
 describe('CR-017：creative.tabs i18n label 穷尽守卫（creativeFieldKeys ⊆ 两 locale tabs 键全集）', () => {
@@ -20,8 +20,13 @@ describe('CR-017：creative.tabs i18n label 穷尽守卫（creativeFieldKeys ⊆
       for (const key of creativeFieldKeys) {
         const label = translate(locale, `creative.tabs.${key}`);
         // 缺键回落裸键名（translate 的 fallback 契约）——等于键即漏登。
-        expect(label, `${locale} 缺 creative.tabs.${key}（PatchReview 会显裸键名）`).not.toBe(`creative.tabs.${key}`);
-        expect(label.trim().length, `${locale} creative.tabs.${key} label 不得为空白`).toBeGreaterThan(0);
+        expect(label, `${locale} 缺 creative.tabs.${key}（PatchReview 会显裸键名）`).not.toBe(
+          `creative.tabs.${key}`,
+        );
+        expect(
+          label.trim().length,
+          `${locale} creative.tabs.${key} label 不得为空白`,
+        ).toBeGreaterThan(0);
       }
     });
   }

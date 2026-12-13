@@ -1,0 +1,72 @@
+# Closure Unified Research Engine — Embedded SearXNG Configuration
+# Self-contained local-only config: no Redis/Valkey, no rate limiter, no image proxy.
+
+use_default_settings: true
+
+general:
+  debug: false
+  instance_name: "Closure Research Engine"
+  privacypolicy_url: false
+  donation_url: false
+  contact_url: "https://github.com/AoharuCat/Closure"
+  enable_metrics: false
+  open_metrics: ""
+
+search:
+  safe_search: 0
+  autocomplete: ""
+  default_lang: "auto"
+  ban_time_on_fail: 5
+  max_ban_time_on_fail: 30
+  formats:
+    - json
+
+server:
+  bind_address: "127.0.0.1"
+  secret_key: "closure-ephemeral-local-sidecar-secret"
+  limiter: false
+  public_instance: false
+  image_proxy: false
+  method: "POST"
+
+valkey:
+  url: false
+
+outgoing:
+  request_timeout: 8.0
+  max_request_timeout: 15.0
+  pool_connections: 32
+  pool_maxsize: 16
+  enable_http2: true
+  retries: 1
+
+engines:
+  - name: bing
+    disabled: false
+  - name: duckduckgo
+    disabled: false
+  - name: startpage
+    disabled: false
+  - name: brave
+    disabled: false
+  - name: qwant
+    disabled: false
+  - name: wikipedia
+    disabled: false
+  - name: wikidata
+    disabled: false
+  - name: moegirl
+    engine: mediawiki
+    shortcut: mg
+    base_url: "https://zh.moegirl.org.cn/"
+    categories:
+      - general
+    disabled: false
+  - name: sogou
+    disabled: false
+  - name: baidu
+    disabled: false
+  - name: github
+    disabled: false
+  - name: arxiv
+    disabled: false

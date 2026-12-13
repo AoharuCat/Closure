@@ -1,17 +1,18 @@
-import { cleanup, render, screen, waitFor } from '@testing-library/react';
-import userEvent from '@testing-library/user-event';
+import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { ModelConfig } from '@orison/shared-contracts';
+import type { ModelConfig } from '@closure/shared-contracts';
 
 // Mock the IPC boundary only. The slice action under test (setAgentBehaviorMode)
-// runs for real against this mock, exercising the genuine UI behavior:
+// runs for real against this mock, exercising the genuine store behavior:
 // persist → await { ok } → roll back + surface error on failure.
 const setAgentSessionBehaviorMode = vi.fn();
 vi.mock('../src/shared/api/agent', async () => {
-  const actual = await vi.importActual<typeof import('../src/shared/api/agent')>(
-    '../src/shared/api/agent',
-  );
-  return { ...actual, setAgentSessionBehaviorMode: (...args: unknown[]) => setAgentSessionBehaviorMode(...args) };
+  const actual =
+    await vi.importActual<typeof import('../src/shared/api/agent')>('../src/shared/api/agent');
+  return {
+    ...actual,
+    setAgentSessionBehaviorMode: (...args: unknown[]) => setAgentSessionBehaviorMode(...args),
+  };
 });
 
 import { AgentInput } from '../src/features/agent-panel/AgentInput';
@@ -24,9 +25,7 @@ const modelConfig: ModelConfig = {
       name: 'OpenAI',
       baseUrl: 'https://api.openai.com',
       apiKey: 'sk-test',
-      models: [
-        { id: 'gpt-4o', alias: 'GPT-4o', capability: 'text', enabled: true },
-      ],
+      models: [{ id: 'gpt-4o', alias: 'GPT-4o', capability: 'text', enabled: true }],
     },
   ],
 };
@@ -41,7 +40,7 @@ function seedStore(overrides: Record<string, unknown> = {}) {
     modelConfig,
     agentSessionId: 'session-1',
     activeSessionRunning: false,
-      agentRunStates: {},
+    agentRunStates: {},
     agentError: null,
     chapters: [],
     openFiles: [],
@@ -52,42 +51,32 @@ function seedStore(overrides: Record<string, unknown> = {}) {
   } as any);
 }
 
-function behaviorSelect(): HTMLSelectElement {
-  // The behavior-mode dropdown is the <select> whose accessible title is the
-  // behaviorModeTitle tooltip ("Behavior mode" in en-US).
-  return screen.getByTitle('Behavior mode') as HTMLSelectElement;
-}
-
-describe('AgentInput behavior-mode switching (Story 3.1 WP1)', () => {
+describe('AgentInput & store behavior-mode contract', () => {
   beforeEach(() => {
     vi.restoreAllMocks();
     setAgentSessionBehaviorMode.mockReset();
-    // Clear orison_* localStorage keys so the persisted behavior mode doesn't
-    // bleed across tests (the slice reads it at reset time).
     localStorage.clear();
-    (window as any).orisonDesktop = { abortAgentRun: vi.fn() };
+    (window as any).closureDesktop = { agent: { abortAgentRun: vi.fn() } };
   });
 
   afterEach(() => {
     cleanup();
   });
 
-  it('renders the second (behavior) select alongside the autonomy select', () => {
+  it('retires legacy toolbar behavior <select> in AgentInput and defaults store behavior mode to normal', () => {
     seedStore();
     render(<AgentInput />);
-    // Two selects in the toolbar: autonomy (Micro/Assist/Full) + behavior
-    // (Normal/Discuss/Plan). The behavior select is present + starts at 'normal'.
-    const select = behaviorSelect();
-    expect(select).toBeTruthy();
-    expect(select.value).toBe('normal');
+    expect(screen.queryByTitle('Behavior mode')).toBeNull();
+    expect(useAppStore.getState().agentBehaviorMode).toBe('normal');
   });
 
   it('persists the switch through the IPC boundary and keeps the new mode on success', async () => {
     setAgentSessionBehaviorMode.mockResolvedValue({ ok: true });
     seedStore();
-    render(<AgentInput />);
 
-    await userEvent.selectOptions(behaviorSelect(), 'plan');
+    act(() => {
+      useAppStore.getState().setAgentBehaviorMode('plan');
+    });
 
     await waitFor(() => {
       expect(setAgentSessionBehaviorMode).toHaveBeenCalledWith(
@@ -100,23 +89,26 @@ describe('AgentInput behavior-mode switching (Story 3.1 WP1)', () => {
     expect(useAppStore.getState().agentError).toBeNull();
   });
 
-  it('rolls the select back and surfaces an error when the runtime refuses the switch', async () => {
+  it('rolls back and surfaces an error when the runtime refuses the switch', async () => {
     setAgentSessionBehaviorMode.mockResolvedValue({ ok: false });
     seedStore({ agentBehaviorMode: 'normal' });
-    render(<AgentInput />);
 
-    await userEvent.selectOptions(behaviorSelect(), 'discuss');
+    act(() => {
+      useAppStore.getState().setAgentBehaviorMode('discuss');
+    });
 
     await waitFor(() => {
       expect(useAppStore.getState().agentBehaviorMode).toBe('normal');
     });
     expect(useAppStore.getState().agentError).toBe('agent.behaviorSwitchFailed');
-    expect(behaviorSelect().value).toBe('normal');
   });
 
-  it('is disabled while a turn is running and no session exists yet', () => {
-    seedStore({ activeSessionRunning: true, agentSessionId: null });
-    render(<AgentInput />);
-    expect(behaviorSelect()).toBeDisabled();
+  it('ignores switches while a turn is running and no session exists yet', () => {
+    seedStore({ activeSessionRunning: true, agentSessionId: null, agentBehaviorMode: 'normal' });
+    act(() => {
+      useAppStore.getState().setAgentBehaviorMode('plan');
+    });
+    expect(useAppStore.getState().agentBehaviorMode).toBe('normal');
+    expect(setAgentSessionBehaviorMode).not.toHaveBeenCalled();
   });
 });

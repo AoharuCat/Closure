@@ -3,10 +3,19 @@ import { defineTool } from './define';
 
 export const spawnAgentTool = defineTool({
   id: 'spawn_agent',
-  description: 'Spawn a focused subagent (e.g. story-architect, character-designer) to complete a specialized task. The subagent runs in its own child session with full tool access, then returns its final answer. Use when a skill explicitly asks you to dispatch a subagent, or when a sub-task benefits from a dedicated focused agent.',
+  description:
+    'Spawn a focused subagent (e.g. story-architect, character-designer) to complete a specialized task. The subagent runs in its own child session with full tool access, then returns its final answer. Use when a skill explicitly asks you to dispatch a subagent, or when a sub-task benefits from a dedicated focused agent.',
   parameters: z.object({
-    agentType: z.string().describe('Role / type of the subagent (e.g. "story-architect", "narrative-writer", "consistency-checker")'),
-    prompt: z.string().describe('Task description and all relevant context for the subagent — it does not share your conversation history'),
+    agentType: z
+      .string()
+      .describe(
+        'Role / type of the subagent (e.g. "story-architect", "narrative-writer", "consistency-checker")',
+      ),
+    prompt: z
+      .string()
+      .describe(
+        'Task description and all relevant context for the subagent — it does not share your conversation history',
+      ),
   }),
   async execute(params, ctx) {
     if (!ctx.skillExecutor) {

@@ -14,9 +14,11 @@ export type TaskRecord = {
 
 export function listTasks(projectId: string, limit = 50): TaskRecord[] {
   const db = getDb();
-  const rows = db.prepare(
-    'SELECT task_id, project_id, task_type, name, status, error_message, output_payload, created_at, updated_at FROM tasks WHERE project_id = ? ORDER BY created_at DESC LIMIT ?'
-  ).all(projectId, limit) as any[];
+  const rows = db
+    .prepare(
+      'SELECT task_id, project_id, task_type, name, status, error_message, output_payload, created_at, updated_at FROM tasks WHERE project_id = ? ORDER BY created_at DESC LIMIT ?',
+    )
+    .all(projectId, limit) as any[];
   return rows.map(toRecord);
 }
 
@@ -52,7 +54,7 @@ export function upsertTask(input: {
 export function updateTaskStatus(taskId: string, status: string, errorMessage?: string): void {
   const db = getDb();
   db.prepare(
-    'UPDATE tasks SET status = ?, error_message = ?, updated_at = datetime(\'now\') WHERE task_id = ?'
+    "UPDATE tasks SET status = ?, error_message = ?, updated_at = datetime('now') WHERE task_id = ?",
   ).run(status, errorMessage ?? null, taskId);
 }
 

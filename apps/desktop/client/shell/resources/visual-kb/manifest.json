@@ -1,0 +1,230 @@
+{
+  "schemaVersion": 1,
+  "artifact": "visual-dictionary.sqlite",
+  "dbSizeBytes": 36487168,
+  "dbSha256": "cf13fa0c9bc186a35d33d5d55684edcab62074e0acd7aa812f0610c0033903e9",
+  "sources": {
+    "dsoCsvPresent": true,
+    "dsoGroupsPresent": true,
+    "dsoDictPresent": true,
+    "v5ControlsPresent": true,
+    "seedPaths": {
+      "dsoCsv": "packages/novelai-core/third_party/DanbooruSearchOnline/origin_database/tags_enhanced.csv.br",
+      "dsoGroups": "packages/novelai-core/third_party/DanbooruSearchOnline/origin_database/tag_groups.json.br",
+      "dsoDict": "packages/novelai-core/third_party/DanbooruSearchOnline/dso-dictionary.json.br",
+      "v5Controls": "packages/novelai-core/src/lib/v5Controls.ts",
+      "studioDictionary": "apps/desktop/client/shell/main/imageStudio/studioDictionary.ts"
+    },
+    "n45GeneralDocxPresent": false,
+    "n5GeneralDocxPresent": false,
+    "n45DistillStats": {
+      "rawParas": 0
+    },
+    "n5DistillStats": {
+      "rawParas": 0
+    }
+  },
+  "counts": {
+    "tagsTotal": 52689,
+    "tagsGeneral": 47037,
+    "tagsAdultOnly": 5652,
+    "tagsByCategoryGeneral": {
+      "Identity": 26245,
+      "Unsorted": 15275,
+      "Environment": 1447,
+      "Clothing": 1380,
+      "Action": 1150,
+      "Body": 768,
+      "Composition": 321,
+      "StyleQuality": 235,
+      "ArtistEra": 164,
+      "Subject": 52
+    },
+    "recipesTotal": 15,
+    "recipesGeneral": 15,
+    "recipesFromN45": 2,
+    "recipesFromN5": 2,
+    "recipesByKind": {
+      "webnovel_genre": 6,
+      "cover_preset": 3,
+      "artist_style": 2,
+      "quality_uc": 2,
+      "comic_koma": 1,
+      "scene_costume": 1
+    },
+    "guidesTotal": 12,
+    "guidesGeneral": 12,
+    "guidesFromN45": 5,
+    "guidesFromN5": 5,
+    "v5ControlsCount": 16,
+    "creditsTotal": 20
+  },
+  "leakAudit": {
+    "generalViewsAdultCount": 0,
+    "sensitiveTermHits": 0,
+    "adultTagsIsolated": 5652,
+    "verified": true
+  },
+  "creditsSummary": [
+    {
+      "id": 1,
+      "packId": "novelai-prompt-studio",
+      "name": "NovelAI Prompt Studio (v2.0.10)",
+      "authors": "LBEILC（路北路陈）",
+      "licenseSpdx": "GPL-3.0-only",
+      "sourceUrl": "https://github.com/LBEILC/NovelAIPromptStudio"
+    },
+    {
+      "id": 2,
+      "packId": "promptcard-studio",
+      "name": "PromptCard-Studio",
+      "authors": "monineko（殷琬汐 等）",
+      "licenseSpdx": "GPL-3.0",
+      "sourceUrl": "https://github.com/monineko/PromptCard-Studio"
+    },
+    {
+      "id": 3,
+      "packId": "auto-novelai-refactor",
+      "name": "Auto-NovelAI-Refactor (ANR)",
+      "authors": "zhulinyv",
+      "licenseSpdx": "GPL-3.0",
+      "sourceUrl": "https://github.com/zhulinyv/Auto-NovelAI-Refactor"
+    },
+    {
+      "id": 4,
+      "packId": "danbooru-search-online",
+      "name": "DanbooruSearchOnline (DSO)",
+      "authors": "SuzumiyaAkizuki（Sakizuki）",
+      "licenseSpdx": "GPL-3.0",
+      "sourceUrl": "https://github.com/SuzumiyaAkizuki/DanbooruSearchOnline"
+    },
+    {
+      "id": 5,
+      "packId": "nekoai-js",
+      "name": "NekoAI-JS",
+      "authors": "Nya-Foundation",
+      "licenseSpdx": "AGPL-3.0",
+      "sourceUrl": "https://github.com/Nya-Foundation/NekoAI-JS"
+    },
+    {
+      "id": 6,
+      "packId": "a1111-sd-webui-tagcomplete",
+      "name": "a1111-sd-webui-tagcomplete",
+      "authors": "DominikDoom & 贡献者",
+      "licenseSpdx": "MIT",
+      "sourceUrl": "https://github.com/DominikDoom/a1111-sd-webui-tagcomplete"
+    },
+    {
+      "id": 7,
+      "packId": "nai-prompt-studio",
+      "name": "nai-prompt-studio (Artist Mixer)",
+      "authors": "shiza2xx",
+      "licenseSpdx": "MIT",
+      "sourceUrl": "https://github.com/shiza2xx/nai-prompt-studio"
+    },
+    {
+      "id": 8,
+      "packId": "naiweaver",
+      "name": "NAIWeaver",
+      "authors": "ststoryweaver（词解依源署 Danbooru CC-BY-SA-4.0）",
+      "licenseSpdx": "MIT / CC-BY-SA-4.0",
+      "sourceUrl": "https://github.com/ststoryweaver/NAIWeaver"
+    },
+    {
+      "id": 9,
+      "packId": "novelai-prompt-writer",
+      "name": "novelai-prompt-writer",
+      "authors": "iifaneo",
+      "licenseSpdx": "MIT",
+      "sourceUrl": "https://github.com/iifaneo/novelai-prompt-writer"
+    },
+    {
+      "id": 10,
+      "packId": "dsh-novelai",
+      "name": "dsh-novelai",
+      "authors": "xueyue33",
+      "licenseSpdx": "MIT",
+      "sourceUrl": "https://github.com/xueyue33/dsh-novelai"
+    },
+    {
+      "id": 11,
+      "packId": "novelai-prompt-tools",
+      "name": "NovelAI-Prompt-Tools",
+      "authors": "DEX-1101",
+      "licenseSpdx": "MIT",
+      "sourceUrl": "https://github.com/DEX-1101/NovelAI-Prompt-Tools"
+    },
+    {
+      "id": 12,
+      "packId": "novelai-preset-manager-converter",
+      "name": "NovelAI-Prompt-Preset-Manager & Converter",
+      "authors": "NeviumX",
+      "licenseSpdx": "MIT",
+      "sourceUrl": "https://github.com/NeviumX/NovelAI-Prompt-Preset-Manager"
+    },
+    {
+      "id": 13,
+      "packId": "sd-dynamic-prompts",
+      "name": "sd-dynamic-prompts",
+      "authors": "Adi Eyal (adieyal)",
+      "licenseSpdx": "MIT",
+      "sourceUrl": "https://github.com/adieyal/sd-dynamic-prompts"
+    },
+    {
+      "id": 14,
+      "packId": "react19-ui-mit-kit",
+      "name": "Konva / react-konva, perfect-freehand, react-compare-slider & @tanstack/react-virtual",
+      "authors": "konvajs / Steve Ruiz (perfect-freehand) / react-compare-slider / TanStack Virtual",
+      "licenseSpdx": "MIT",
+      "sourceUrl": "https://github.com/konvajs/konva"
+    },
+    {
+      "id": 15,
+      "packId": "sillytavern",
+      "name": "SillyTavern",
+      "authors": "SillyTavern Team",
+      "licenseSpdx": "AGPL-3.0",
+      "sourceUrl": "https://github.com/SillyTavern/SillyTavern"
+    },
+    {
+      "id": 16,
+      "packId": "suozhang-codex-general",
+      "name": "《所长 NovelAI 个人法典（2026.10.13 版）》常规轨全量蒸馏",
+      "authors": "一般所长（及 解构原典群 与协助整理者 御堂/神宫寺、KKO、泡面、七号、别里磕夫）",
+      "licenseSpdx": "Community-Free-Share",
+      "sourceUrl": "https://ngabbs.com/read.php?tid=46533889"
+    },
+    {
+      "id": 17,
+      "packId": "novelai-multilingual-community",
+      "name": "多语一线社群实测指南（Anlatan Official / Seesaawiki nai_ch / r/NovelAi / Note.com）",
+      "authors": "Anlatan (NovelAI Team)、日本 Seesaawiki nai_ch 编纂社群、Reddit r/NovelAi、Note.com",
+      "licenseSpdx": "Public-Documentation-Distillation",
+      "sourceUrl": "https://docs.novelai.net"
+    },
+    {
+      "id": 18,
+      "packId": "optional-local-upscalers",
+      "name": "可选本地超分引擎（Real-ESRGAN & waifu2x-caffe，按需下载）",
+      "authors": "xinntao (Real-ESRGAN) / lltcggie (waifu2x)",
+      "licenseSpdx": "BSD-3-Clause / MIT",
+      "sourceUrl": "https://github.com/xinntao/Real-ESRGAN"
+    },
+    {
+      "id": 19,
+      "packId": "optional-local-taggers",
+      "name": "可选本地反推 Tagger（Camie Tagger v2 / JoyTag / WD14 / Florence-2，按需下载）",
+      "authors": "Camais03 (Camie Tagger v2) / fancyfeast (JoyTag) / SmilingWolf (WD14) / Microsoft (Florence-2)",
+      "licenseSpdx": "GPL-3.0 / Apache-2.0 / MIT",
+      "sourceUrl": "https://github.com/Camais03/camie-tagger-v2"
+    },
+    {
+      "id": 20,
+      "packId": "tipo-methodology",
+      "name": "TIPO（仅学术方法论致谢，不搬运代码/权重）",
+      "authors": "Shih-Ying Yeh (KBlueLeaf)",
+      "licenseSpdx": "Kohaku-License-1.0",
+      "sourceUrl": "https://github.com/KBlueLeaf/TIPO"
+    }
+  ]
+}

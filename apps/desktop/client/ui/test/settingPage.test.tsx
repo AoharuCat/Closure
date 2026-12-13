@@ -6,16 +6,16 @@
  * - 零卡空态（空数组/缺 asset_cards 键/非数组脏值三态同形）+ 双 CTA（找 AI 建 → 打开
  *   工作台；手动新建 → 8 类建卡菜单[B 波]）；
  * - 分组渲染：8 类 schema 序分组 + 组头计数 + 类型过滤 chips（计数/全部/其他）；
- * - tier 徽标：未标显 resolveTier 结构默认（character/golden_finger → core，
- *   location → micro）+「默认」角标；显式标注无角标；
+ * - tier（W11b：行内次级文字）：未标显 resolveTier 结构默认（character/golden_finger → core，
+ *   location → micro），行内不挂「默认」角标（默认与否只在详情卡头表达）；
  * - status 徽标（draft 缺省回落）；
  * - 未知/越界 type 防御：归「其他」组 + 点击右列只读 JSON pretty + 提示；元素级垃圾
  *   （null/数字/字符串）不崩不渲染（unknown seam 元素级守卫）；
  * - 过滤：chip 点击写 store + 列表收窄；持久化死过滤（所指组无卡）回落全部；
  * - 搜索：name/summary/tags 纯前端过滤；
  * - 左列双 tab：docs tab = settings/*.md 真列表（B 波）+ 空目录隐藏；
- * - 选中（B 波语义）：null = 未选（右列提示空态，无行高亮）；点击行写 store；
- *   持久化 id 失效 → 派生回落首行（不回写）。
+ * - 选中（B 波语义；CR-2 修订）：null = 未选（右列提示空态，无行高亮）；点击行写 store；
+ *   持久化 id 失效 → 视同未选（不回落首行冒充选中，不回写）。
  *
  * CRUD/locked/onSave 契约/总览跳转集成见 test/settingPageCrud.test.tsx（真 i18n）。
  * mock 形态照 spec/ui/testing.md：真实 useAppStore + 两步落种（先 currentProject 触发
@@ -100,8 +100,16 @@ const DOGFOOD_CARDS = [
     name: '小动物亲和（天生体质）',
     status: 'draft',
     summary: '靠近的小动物会主动亲近，无法主动关闭',
-    abilitySystem: { coreAbility: '小动物主动亲近', derivedAbilities: ['安抚暴走个体'], boundaries: '无法召唤/指挥' },
-    limitations: { hardLimits: '无法主动关闭', usageCost: '静止时被围观', conditionLimits: '接触距离 3 米' },
+    abilitySystem: {
+      coreAbility: '小动物主动亲近',
+      derivedAbilities: ['安抚暴走个体'],
+      boundaries: '无法召唤/指挥',
+    },
+    limitations: {
+      hardLimits: '无法主动关闭',
+      usageCost: '静止时被围观',
+      conditionLimits: '接触距离 3 米',
+    },
     origin: { origin: '远古地球长兔耳族血统' },
     balance: { coreLogic: '体质不可控', unsolvableDilemma: '想低调却总被小动物暴露' },
     tags: [],
@@ -119,7 +127,7 @@ function seedState(cards: unknown, overrides: Record<string, unknown> = {}) {
   } as any);
   useAppStore.setState({
     creativeFields: { asset_cards: cards },
-    settingView: { ...DEFAULT_VIEW, ...(overrides.settingView as object ?? {}) },
+    settingView: { ...DEFAULT_VIEW, ...((overrides.settingView as object) ?? {}) },
     settingViewHydratedPath: '/proj-1', // 已水合——挂载 effect 不读 storage（隔离持久化面）
     agentPanelOpen: false,
     mainView: 'page',
@@ -148,11 +156,11 @@ afterEach(() => {
     settingView: { ...DEFAULT_VIEW },
     settingViewHydratedPath: null,
   } as any);
-  delete (window as any).orisonDesktop;
+  delete (window as any).closureDesktop;
 });
 
 describe('零卡空态（design §6/AC8；CR P1 修订：仅占卡区，页面壳照常渲染）', () => {
-  it('空数组：卡区居中标题 + 双 CTA；工具栏/双 tab 照常渲染（docs tab 不被吞）', () => {
+  it('空数组：卡区居中标题 + 双 CTA；工具栏/双 tab 照常渲染（docs tab 不被吞）', async () => {
     seedState([]);
     const { container } = render(<SettingPage />);
 
@@ -168,12 +176,18 @@ describe('零卡空态（design §6/AC8；CR P1 修订：仅占卡区，页面�
     expect(useAppStore.getState().agentPanelOpen).toBe(true);
 
     // B 波：手动新建激活（不再是 disabled 占位）——开 8 类菜单，选人物落骨架卡 + 选中。
+    // F7：菜单迁共享 Fluent Menu（portal 挂 document.body——[D-9]），查询走 document。
     const ctaManual = screen.getByText('settingPage.empty.ctaManual').closest('button');
     expect(ctaManual?.hasAttribute('disabled')).toBe(false);
     fireEvent.click(ctaManual!);
-    expect(container.querySelectorAll('[data-new-card-type]')).toHaveLength(8);
-    fireEvent.click(container.querySelector('[data-new-card-type="character"]')!);
-    const cards = useAppStore.getState().creativeFields.asset_cards as Array<{ id: string; type: string; status: string }>;
+    await screen.findByRole('menu');
+    expect(document.querySelectorAll('[data-new-card-type]')).toHaveLength(8);
+    fireEvent.click(document.querySelector('[data-new-card-type="character"]')!);
+    const cards = useAppStore.getState().creativeFields.asset_cards as Array<{
+      id: string;
+      type: string;
+      status: string;
+    }>;
     expect(cards).toHaveLength(1);
     expect(cards[0].type).toBe('character');
     expect(cards[0].status).toBe('draft');
@@ -186,11 +200,15 @@ describe('零卡空态（design §6/AC8；CR P1 修订：仅占卡区，页面�
 
   it('零卡 + settings/ 有文档：docs tab 可用（P1 主诉求——旧项目无卡但文档入口不消失）', async () => {
     seedState([]);
-    (window as any).orisonDesktop = {
-      readDirectory: vi.fn(async () => [{ name: 'style.md', path: '/style.md', isDir: false }]),
+    (window as any).closureDesktop = {
+      fs: {
+        readDirectory: vi.fn(async () => [{ name: 'style.md', path: '/style.md', isDir: false }]),
+      },
     };
     const { container } = render(<SettingPage />);
-    await act(async () => { await Promise.resolve(); });
+    await act(async () => {
+      await Promise.resolve();
+    });
 
     fireEvent.click(container.querySelector('[data-setting-tab="docs"]')!);
     expect(useAppStore.getState().settingView.tab).toBe('docs');
@@ -224,23 +242,31 @@ describe('分组渲染 + tier/status 徽标（design §3）', () => {
     expect(groups[1].getAttribute('data-setting-group')).toBe('golden_finger');
     expect(groups[1].querySelectorAll('.setting-cardrow')).toHaveLength(1);
     // 组头 = 类型 i18n 键 + 计数。
-    expect(groups[0].querySelector('.setting-group-head')?.textContent).toContain('settingPage.type.character');
+    expect(groups[0].querySelector('.setting-group-head')?.textContent).toContain(
+      'settingPage.type.character',
+    );
     expect(groups[0].querySelector('.setting-group-head')?.textContent).toContain('3');
 
     // chips：全部(4) + 人物(3) + 金手指(1)——只显有卡的类型。
     const allChip = container.querySelector('[data-setting-filter="all"]');
     expect(allChip?.textContent).toContain('4');
-    expect(container.querySelector('[data-setting-filter="character"]')?.textContent).toContain('3');
-    expect(container.querySelector('[data-setting-filter="golden_finger"]')?.textContent).toContain('1');
+    expect(container.querySelector('[data-setting-filter="character"]')?.textContent).toContain(
+      '3',
+    );
+    expect(container.querySelector('[data-setting-filter="golden_finger"]')?.textContent).toContain(
+      '1',
+    );
     expect(container.querySelector('[data-setting-filter="lore"]')).toBeNull();
 
     // B 波选中语义：selectedCardId null = 未选——无行高亮、右列提示空态（不派生回落首行）。
     expect(container.querySelector('.setting-cardrow.is-selected')).toBeNull();
-    expect(container.querySelector('.setting-selecthint')?.textContent).toBe('settingPage.selectHint');
+    expect(container.querySelector('.setting-selecthint')?.textContent).toBe(
+      'settingPage.selectHint',
+    );
     expect(useAppStore.getState().settingView.selectedCardId).toBeNull();
   });
 
-  it('tier 未标：resolveTier 结构默认（character/golden_finger → core，location → micro）+「默认」角标', () => {
+  it('tier 未标：resolveTier 结构默认（character/golden_finger → core，location → micro）；行内不挂「默认」角标（W11b）', () => {
     const cards = [
       ...DOGFOOD_CARDS,
       { id: 'old-school', type: 'location', name: '星舰学园', status: 'active', summary: '主舞台' },
@@ -248,20 +274,36 @@ describe('分组渲染 + tier/status 徽标（design §3）', () => {
     seedState(cards);
     const { container } = render(<SettingPage />);
 
+    // W11b（design §16.4）：行 = 名称 + 一行次级文字「层级 · 状态 · 摘要」；默认与否只在
+    // 详情卡头的层级分段里表达，列表行不再逐行挂「默认」角标。
     for (const id of ['protagonist', 'heroine-two', 'little-sister', 'animal-affinity']) {
-      const badge = rowOf(container, id).querySelector('.setting-badge--tier');
-      expect(badge?.textContent, `${id} 结构默认 core`).toContain('settingPage.tier.core');
-      expect(badge?.querySelector('.setting-badge-default'), `${id} 默认角标`).not.toBeNull();
+      const tier = rowOf(container, id).querySelector('.setting-badge--tier');
+      expect(tier?.textContent, `${id} 结构默认 core`).toBe('settingPage.tier.core');
+      expect(
+        rowOf(container, id).querySelector('.setting-badge-default'),
+        `${id} 无默认角标`,
+      ).toBeNull();
     }
-    const locBadge = rowOf(container, 'old-school').querySelector('.setting-badge--tier');
-    expect(locBadge?.textContent, 'location 结构默认 micro').toContain('settingPage.tier.micro');
-    expect(locBadge?.querySelector('.setting-badge-default')).not.toBeNull();
+    const locTier = rowOf(container, 'old-school').querySelector('.setting-badge--tier');
+    expect(locTier?.textContent, 'location 结构默认 micro').toBe('settingPage.tier.micro');
+    expect(rowOf(container, 'old-school').querySelector('.setting-badge-default')).toBeNull();
+    // 次级文字一行：层级 · 状态 · 摘要 同在 PanelRow description 槽。
+    const meta = rowOf(container, 'old-school').querySelector(
+      '.closure-panel-row__description .setting-cardrow-meta',
+    );
+    expect(meta?.textContent).toBe('settingPage.tier.micro · settingPage.status.active · 主舞台');
   });
 
   it('tier 显式标注：直接用标注值，无「默认」角标（core 与 micro 皆然）', () => {
     const cards = [
       { id: 'marked-core', type: 'location', name: '显式核心地点', tier: 'core', status: 'draft' },
-      { id: 'marked-micro', type: 'character', name: '显式次要人物', tier: 'micro', status: 'draft' },
+      {
+        id: 'marked-micro',
+        type: 'character',
+        name: '显式次要人物',
+        tier: 'micro',
+        status: 'draft',
+      },
     ];
     seedState(cards);
     const { container } = render(<SettingPage />);
@@ -284,14 +326,18 @@ describe('分组渲染 + tier/status 徽标（design §3）', () => {
     seedState(cards);
     const { container } = render(<SettingPage />);
 
-    expect(rowOf(container, 'no-status').querySelector('.setting-badge--status')?.textContent)
-      .toBe('settingPage.status.draft');
-    expect(rowOf(container, 'st-active').querySelector('.setting-badge--status')?.textContent)
-      .toBe('settingPage.status.active');
-    expect(rowOf(container, 'st-dep').querySelector('.setting-badge--status')?.textContent)
-      .toBe('settingPage.status.deprecated');
-    expect(rowOf(container, 'st-lock').querySelector('.setting-badge--status')?.textContent)
-      .toBe('settingPage.status.locked');
+    expect(rowOf(container, 'no-status').querySelector('.setting-badge--status')?.textContent).toBe(
+      'settingPage.status.draft',
+    );
+    expect(rowOf(container, 'st-active').querySelector('.setting-badge--status')?.textContent).toBe(
+      'settingPage.status.active',
+    );
+    expect(rowOf(container, 'st-dep').querySelector('.setting-badge--status')?.textContent).toBe(
+      'settingPage.status.deprecated',
+    );
+    expect(rowOf(container, 'st-lock').querySelector('.setting-badge--status')?.textContent).toBe(
+      'settingPage.status.locked',
+    );
   });
 });
 
@@ -299,7 +345,13 @@ describe('未知/越界 type 防御（design §6；research §3.5 legacy image �
   it('归「其他」组（只读）+ other chip；点击右列显只读 JSON pretty + 提示', () => {
     const cards = [
       ...DOGFOOD_CARDS,
-      { id: 'img-1', type: 'image', name: '旧生图归档卡', status: 'draft', summary: '失效写路遗留' },
+      {
+        id: 'img-1',
+        type: 'image',
+        name: '旧生图归档卡',
+        status: 'draft',
+        summary: '失效写路遗留',
+      },
     ];
     seedState(cards);
     const { container } = render(<SettingPage />);
@@ -372,16 +424,26 @@ describe('类型过滤 + 搜索（纯前端零 IPC）', () => {
     expect(groups[0].getAttribute('data-setting-group')).toBe('golden_finger');
     expect(groups[0].querySelectorAll('.setting-cardrow')).toHaveLength(1);
     // chip 激活态（aria-pressed）。
-    expect(container.querySelector('[data-setting-filter="golden_finger"]')?.getAttribute('aria-pressed')).toBe('true');
-    expect(container.querySelector('[data-setting-filter="all"]')?.getAttribute('aria-pressed')).toBe('false');
+    expect(
+      container
+        .querySelector('[data-setting-filter="golden_finger"]')
+        ?.getAttribute('aria-pressed'),
+    ).toBe('true');
+    expect(
+      container.querySelector('[data-setting-filter="all"]')?.getAttribute('aria-pressed'),
+    ).toBe('false');
   });
 
   it('持久化死过滤（所指组已无卡）回落全部——不落「空列表无激活 chip」死胡同', () => {
-    seedState(DOGFOOD_CARDS, { settingView: { selectedCardId: null, tab: 'cards', typeFilter: 'rule' } });
+    seedState(DOGFOOD_CARDS, {
+      settingView: { selectedCardId: null, tab: 'cards', typeFilter: 'rule' },
+    });
     const { container } = render(<SettingPage />);
 
     expect(container.querySelectorAll('[data-setting-group]')).toHaveLength(2);
-    expect(container.querySelector('[data-setting-filter="all"]')?.getAttribute('aria-pressed')).toBe('true');
+    expect(
+      container.querySelector('[data-setting-filter="all"]')?.getAttribute('aria-pressed'),
+    ).toBe('true');
   });
 
   it('搜索：name / summary / tags 命中（不区分大小写）；chips 计数不随搜索缩水', () => {
@@ -393,40 +455,57 @@ describe('类型过滤 + 搜索（纯前端零 IPC）', () => {
     const { container } = render(<SettingPage />);
 
     // name 命中（protagonist）；heroine-two 的 summary 也提及「琉璃月」——summary 命中同权。
-    fireEvent.change(screen.getByPlaceholderText('settingPage.toolbar.searchPlaceholder'), { target: { value: '琉璃月' } });
+    fireEvent.change(screen.getByPlaceholderText('settingPage.toolbar.searchPlaceholder'), {
+      target: { value: '琉璃月' },
+    });
     expect(container.querySelectorAll('.setting-cardrow')).toHaveLength(2);
     expect(rowOf(container, 'protagonist')).toBeInTheDocument();
     expect(rowOf(container, 'heroine-two')).toBeInTheDocument();
 
     // tags 命中（另一张卡）。
-    fireEvent.change(screen.getByPlaceholderText('settingPage.toolbar.searchPlaceholder'), { target: { value: '秘密' } });
+    fireEvent.change(screen.getByPlaceholderText('settingPage.toolbar.searchPlaceholder'), {
+      target: { value: '秘密' },
+    });
     expect(container.querySelectorAll('.setting-cardrow')).toHaveLength(1);
     expect(rowOf(container, 'tagged')).toBeInTheDocument();
 
     // chips 计数仍报数据分布（全部 5 / 人物 3）——不随搜索缩水。
     expect(container.querySelector('[data-setting-filter="all"]')?.textContent).toContain('5');
-    expect(container.querySelector('[data-setting-filter="character"]')?.textContent).toContain('3');
+    expect(container.querySelector('[data-setting-filter="character"]')?.textContent).toContain(
+      '3',
+    );
 
     // summary 命中 + 清空恢复。
-    fireEvent.change(screen.getByPlaceholderText('settingPage.toolbar.searchPlaceholder'), { target: { value: '同桌' } });
+    fireEvent.change(screen.getByPlaceholderText('settingPage.toolbar.searchPlaceholder'), {
+      target: { value: '同桌' },
+    });
     expect(container.querySelectorAll('.setting-cardrow')).toHaveLength(1);
     expect(rowOf(container, 'heroine-two')).toBeInTheDocument();
-    fireEvent.change(screen.getByPlaceholderText('settingPage.toolbar.searchPlaceholder'), { target: { value: '' } });
+    fireEvent.change(screen.getByPlaceholderText('settingPage.toolbar.searchPlaceholder'), {
+      target: { value: '' },
+    });
     expect(container.querySelectorAll('.setting-cardrow')).toHaveLength(5);
   });
 
-  it('搜索/过滤零命中：noMatch 提示行（B6——不静默空白）；清词恢复', () => {
+  it('搜索/过滤零命中：noMatch 提示行 + 清除动作（B6 + F7 §9 [D-16]）；清词恢复', () => {
     seedState(DOGFOOD_CARDS);
     const { container } = render(<SettingPage />);
 
-    fireEvent.change(screen.getByPlaceholderText('settingPage.toolbar.searchPlaceholder'), { target: { value: '不存在的词' } });
+    fireEvent.change(screen.getByPlaceholderText('settingPage.toolbar.searchPlaceholder'), {
+      target: { value: '不存在的词' },
+    });
 
     expect(container.querySelectorAll('.setting-cardrow')).toHaveLength(0);
     const hint = container.querySelector('[data-setting-no-match]');
-    expect(hint?.textContent).toBe('settingPage.filter.noMatch');
-
-    // 清词恢复（提示退场）。
-    fireEvent.change(screen.getByPlaceholderText('settingPage.toolbar.searchPlaceholder'), { target: { value: '' } });
+    // CR-8：搜索态无匹配走范围回显键（插值当前词）——mock t 返回键名，锁键面。
+    expect(hint?.textContent).toContain('settingPage.filter.noMatchQuery');
+    // F7：无匹配态带显式恢复动作——点击清搜索词 + 类型过滤归 all。
+    fireEvent.click(container.querySelector('[data-setting-clear-filters]')!);
+    expect(useAppStore.getState().settingView.typeFilter).toBe('all');
+    expect(
+      (screen.getByPlaceholderText('settingPage.toolbar.searchPlaceholder') as HTMLInputElement)
+        .value,
+    ).toBe('');
     expect(container.querySelector('[data-setting-no-match]')).toBeNull();
     expect(container.querySelectorAll('.setting-cardrow')).toHaveLength(4);
   });
@@ -435,18 +514,22 @@ describe('类型过滤 + 搜索（纯前端零 IPC）', () => {
 describe('左列双 tab + 选中写 store', () => {
   it('docs tab：settings/*.md 列表（B 波 W5）——非 md/目录滤除，chips/列表让位', async () => {
     seedState(DOGFOOD_CARDS);
-    (window as any).orisonDesktop = {
-      readDirectory: vi.fn(async () => [
-        { name: 'style.md', path: '/style.md', isDir: false },
-        { name: 'world.md', path: '/world.md', isDir: false },
-        { name: 'notes.txt', path: '/notes.txt', isDir: false }, // 非 md 滤除
-        { name: 'archive', path: '/archive', isDir: true, children: [] }, // 目录滤除
-      ]),
+    (window as any).closureDesktop = {
+      fs: {
+        readDirectory: vi.fn(async () => [
+          { name: 'style.md', path: '/style.md', isDir: false },
+          { name: 'world.md', path: '/world.md', isDir: false },
+          { name: 'notes.txt', path: '/notes.txt', isDir: false }, // 非 md 滤除
+          { name: 'archive', path: '/archive', isDir: true, children: [] }, // 目录滤除
+        ]),
+      },
     };
     const { container } = render(<SettingPage />);
 
     // 读目录 IPC 异步——等一拍让 docs 可见性落定。
-    await act(async () => { await Promise.resolve(); });
+    await act(async () => {
+      await Promise.resolve();
+    });
     // docs tab 出现（计数 2）。
     const docsTab = container.querySelector('[data-setting-tab="docs"]') as HTMLElement;
     expect(docsTab).not.toBeNull();
@@ -463,29 +546,42 @@ describe('左列双 tab + 选中写 store', () => {
 
   it('docs tab 空目录隐藏（AC6）——settings/ 无 md 时 tab 不渲染；持久化 tab=docs 死态回落 cards', async () => {
     seedState(DOGFOOD_CARDS);
-    (window as any).orisonDesktop = {
-      readDirectory: vi.fn(async () => [
-        { name: 'cover.png', path: '/cover.png', isDir: false },
-      ]),
+    (window as any).closureDesktop = {
+      fs: {
+        readDirectory: vi.fn(async () => [{ name: 'cover.png', path: '/cover.png', isDir: false }]),
+      },
     };
     const { container } = render(<SettingPage />);
 
     // 读目录 IPC 异步——等一拍让空态落定。
-    await act(async () => { await Promise.resolve(); });
+    await act(async () => {
+      await Promise.resolve();
+    });
     expect(container.querySelector('[data-setting-tab="docs"]')).toBeNull();
     // 持久化 tab=docs（初装即空 = 死态）也回落 cards（CR-004 裁决 4：死态回落照旧）。
     act(() => {
-      useAppStore.setState({ settingView: { selectedCardId: null, tab: 'docs', typeFilter: 'all' } } as any);
+      useAppStore.setState({
+        settingView: { selectedCardId: null, tab: 'docs', typeFilter: 'all' },
+      } as any);
     });
     expect(container.querySelector('[data-setting-filter="all"]')).not.toBeNull();
   });
 
   it('CR-004 裁决 4：持久化 tab=docs 初帧直渲 docs（loading 骨架）——不先闪 cards 再翻回', async () => {
     let resolveDir: (v: unknown) => void = () => {};
-    (window as any).orisonDesktop = {
-      readDirectory: vi.fn(() => new Promise((res) => { resolveDir = res; })),
+    (window as any).closureDesktop = {
+      fs: {
+        readDirectory: vi.fn(
+          () =>
+            new Promise((res) => {
+              resolveDir = res;
+            }),
+        ),
+      },
     };
-    seedState(DOGFOOD_CARDS, { settingView: { selectedCardId: null, tab: 'docs', typeFilter: 'all' } });
+    seedState(DOGFOOD_CARDS, {
+      settingView: { selectedCardId: null, tab: 'docs', typeFilter: 'all' },
+    });
     const { container } = render(<SettingPage />);
 
     // loading 期（IPC 未回）：docs tab 直渲 + 骨架占位——卡列表 chips 不出现（不闪 cards）。
@@ -507,25 +603,29 @@ describe('左列双 tab + 选中写 store', () => {
       { name: 'style.md', path: '/style.md', isDir: false },
       { name: 'world.md', path: '/world.md', isDir: false },
     ];
-    (window as any).orisonDesktop = {
-      readDirectory: vi.fn(async () => entries),
-    };
+    (window as any).closureDesktop = { fs: { readDirectory: vi.fn(async () => entries) } };
     seedState(DOGFOOD_CARDS);
     const { container } = render(<SettingPage />);
-    await act(async () => { await Promise.resolve(); });
+    await act(async () => {
+      await Promise.resolve();
+    });
     fireEvent.click(container.querySelector('[data-setting-tab="docs"]')!);
     expect(await screen.findByText('style')).toBeInTheDocument();
 
     // agent 删掉最后一个 md → file:changed 重拉 → 目录空。
     entries = [{ name: 'cover.png', path: '/cover.png', isDir: false }];
     await act(async () => {
-      window.dispatchEvent(new CustomEvent('orison:tool-event', { detail: { type: 'file:changed' } }));
+      window.dispatchEvent(
+        new CustomEvent('closure:tool-event', { detail: { type: 'file:changed' } }),
+      );
       await Promise.resolve();
       await Promise.resolve();
     });
 
     // tab 内空态（docs.empty）；不闪回 cards（chips 仍不出场）；docs 钮仍在（用户在此 tab）。
-    expect(container.querySelector('[data-setting-docs-empty]')?.textContent).toBe('settingPage.docs.empty');
+    expect(container.querySelector('[data-setting-docs-empty]')?.textContent).toBe(
+      'settingPage.docs.empty',
+    );
     expect(container.querySelector('[data-setting-filter="all"]')).toBeNull();
     expect(container.querySelector('[data-setting-tab="docs"]')).not.toBeNull();
 
@@ -548,12 +648,17 @@ describe('左列双 tab + 选中写 store', () => {
     expect(container.querySelector('.card-form')?.getAttribute('data-card-type')).toBe('character');
   });
 
-  it('选中卡被删（持久化 id 失效）：派生回落首行不空窗（CardForm 跟随）', () => {
-    seedState(DOGFOOD_CARDS, { settingView: { selectedCardId: 'deleted-card', tab: 'cards', typeFilter: 'all' } });
+  it('选中卡被删（持久化 id 失效）：视同未选回右列提示（CR-2——不回落首行冒充选中，不回写）', () => {
+    seedState(DOGFOOD_CARDS, {
+      settingView: { selectedCardId: 'deleted-card', tab: 'cards', typeFilter: 'all' },
+    });
     const { container } = render(<SettingPage />);
 
-    const nameInput = container.querySelector('.card-form-name') as HTMLInputElement;
-    expect(nameInput.value).toBe('琉璃月');
+    // stale id 不再静默落 rows[0]：CardForm 不出场，右列是未选提示。
+    expect(container.querySelector('.card-form')).toBeNull();
+    expect(container.querySelector('.setting-selecthint')).not.toBeNull();
+    // 不回写 store（用户重新点击才落新选中）。
+    expect(useAppStore.getState().settingView.selectedCardId).toBe('deleted-card');
   });
 });
 

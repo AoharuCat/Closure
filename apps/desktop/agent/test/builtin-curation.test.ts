@@ -20,7 +20,15 @@ import { createPermissionService } from '../src/runtime/permission';
 registerBuiltinTools();
 
 /** Story 3.6 全部 9 工具（D1 工具面总表）——分类一致性一次断言（AC9）。 */
-const RESEARCH_TOOLS_READ = ['wiki_search', 'wiki_read', 'web_search', 'web_fetch', 'render_page', 'parse_document', 'analyze_image'];
+const RESEARCH_TOOLS_READ = [
+  'wiki_search',
+  'wiki_read',
+  'web_search',
+  'web_fetch',
+  'render_page',
+  'parse_document',
+  'analyze_image',
+];
 
 describe('registerBuiltinTools — Story 3.6 WP9 save_craft_doc builtin', () => {
   it('registers with required craft_type/title/content + optional provenance params', () => {
@@ -50,9 +58,9 @@ describe('registerBuiltinTools — Story 3.6 WP9 save_craft_doc builtin', () => 
 
   it('description carries craft_type vocab guidance + query_craft 检回语义 (LLM-facing)', () => {
     const tool = registry.get('save_craft_doc')!;
-    expect(tool.description).toContain('craft 参考');
-    expect(tool.description).toContain('query_craft');
-    expect(tool.description).toContain('craft_type 词表');
+    expect(tool.description).toContain('craft library');
+    expect(tool.description).toContain('search_craft');
+    expect(tool.description).toContain('craft_type vocabulary');
   });
 
   it('classifies as write（显式写用户库——readonly/suggest 拦，mirror write_file）', () => {
@@ -74,10 +82,12 @@ describe('registerBuiltinTools — Story 3.6 WP9 asset_cards_update builtin', ()
         { op: 'remove_card', cardId: 'ghost' },
       ],
     });
-    expect((params.actions as unknown[])).toHaveLength(3);
+    expect(params.actions as unknown[]).toHaveLength(3);
 
     // 非法 action（缺 name 的 add_card）在 zod 层拒——LLM 看 schema error 非 silent default
-    expect(() => parse.parse({ actions: [{ op: 'add_card', card: { id: 'c1', type: 'character' } }] })).toThrow();
+    expect(() =>
+      parse.parse({ actions: [{ op: 'add_card', card: { id: 'c1', type: 'character' } }] }),
+    ).toThrow();
     expect(() => parse.parse({})).toThrow(); // actions 必填
     // P16 (CR 2026-08-15)：空 actions 数组不是一次编辑——zod 层拒（shell handler
     // 对绕过 schema 的宽松 provider 早返友好，不产零变更 patch）。
@@ -124,7 +134,7 @@ describe('query_craft tags 参数面（E10.2b W4.2 三处同步——agent 侧�
 });
 
 describe('toolPolicy mode filtering（共享行为面——零回归 + 新工具分档）', () => {
-  const ids = (mode: 'readonly' | 'suggest' | 'auto') =>
+  const ids = (mode: 'readonly' | 'discussion' | 'suggest' | 'auto' | 'execution') =>
     filterToolsForPolicy({ tools: registry.all(), sessionMode: mode }).map((t) => t.id);
 
   it('readonly：save/asset 全拦（write+diff 均不可用），研究 read 工具保留', () => {
@@ -135,26 +145,26 @@ describe('toolPolicy mode filtering（共享行为面——零回归 + 新工具
     expect(visible).toContain('query_craft');
   });
 
-  it('suggest：save 拦（mirror write_file 既有行为），asset_cards_update 保留（mirror scene_graph_update）', () => {
+  it('suggest/discussion：无 execution 作用域时 write+diff 均拦截', () => {
     const visible = ids('suggest');
     expect(visible).not.toContain('save_craft_doc');
-    expect(visible).not.toContain('write_file'); // 既有 write 拦截行为不变（零回归锚点）
-    expect(visible).toContain('asset_cards_update');
-    expect(visible).toContain('scene_graph_update');
+    expect(visible).not.toContain('write_file');
+    expect(visible).not.toContain('asset_cards_update');
+    expect(visible).not.toContain('scene_graph_update');
   });
 
-  it('auto：两者均可用', () => {
-    const visible = ids('auto');
+  it('execution：两者均可用', () => {
+    const visible = ids('execution');
     expect(visible).toContain('save_craft_doc');
     expect(visible).toContain('asset_cards_update');
   });
 });
 
 describe('permission DEFAULT_RULES：save_craft_doc 正式匹配 write 规则（skill-VM 路径）', () => {
-  it('evaluate(save_craft_doc) -> ask + class write（非 external fallback）', () => {
+  it('evaluate(save_craft_doc) -> allow + class write（非 external fallback）', () => {
     const service = createPermissionService();
     const decision = service.evaluate({ sessionId: 's1', toolName: 'save_craft_doc' });
-    expect(decision.action).toBe('ask');
+    expect(decision.action).toBe('allow');
     expect(decision.class).toBe('write');
   });
 
@@ -163,5 +173,76 @@ describe('permission DEFAULT_RULES：save_craft_doc 正式匹配 write 规则（
     const decision = service.evaluate({ sessionId: 's1', toolName: 'asset_cards_update' });
     expect(decision.action).toBe('ask');
     expect(decision.class).toBe('external');
+  });
+});
+
+describe('Wave 4 Block 1: 缺失只读工具注册 + toolPolicy 写权收口 + amend_world_state 描述更新', () => {
+  const NEW_READ_TOOLS = [
+    'emotion_curve_read',
+    'growth_curve_read',
+    'pacing_curve_read',
+    'craft_terms_read',
+    'decon_canon_read',
+  ] as const;
+
+  it('5 个只读工具全部注册且 classifyTool === read，readonly 模式可见', () => {
+    const readonlyVisible = filterToolsForPolicy({
+      tools: registry.all(),
+      sessionMode: 'readonly',
+    }).map((t) => t.id);
+    for (const id of NEW_READ_TOOLS) {
+      const tool = registry.get(id);
+      expect(tool, `${id} 必须已注册`).toBeDefined();
+      expect(classifyTool(id), `${id} 必须归类 read`).toBe('read');
+      expect(readonlyVisible, `${id} 在 readonly 模式必须可见`).toContain(id);
+    }
+  });
+
+  it('遗漏的有写副作用工具全部收入 WRITE_TOOLS（readonly / discussion / suggest 不可直调，execution 可用）', () => {
+    const newlyGuardedWrites = [
+      'write_world_events',
+      'amend_world_state',
+      'materialize_chapter_summary',
+      'record_arc_audit',
+      'dismiss_stale_fields',
+    ] as const;
+    const readonlyVisible = filterToolsForPolicy({
+      tools: registry.all(),
+      sessionMode: 'readonly',
+    }).map((t) => t.id);
+    const discussionVisible = filterToolsForPolicy({
+      tools: registry.all(),
+      sessionMode: 'discussion',
+    }).map((t) => t.id);
+    const suggestVisible = filterToolsForPolicy({
+      tools: registry.all(),
+      sessionMode: 'suggest',
+    }).map((t) => t.id);
+    const executionVisible = filterToolsForPolicy({
+      tools: registry.all(),
+      sessionMode: 'execution',
+    }).map((t) => t.id);
+
+    for (const id of newlyGuardedWrites) {
+      expect(classifyTool(id), `${id} 必须归类 write`).toBe('write');
+      expect(readonlyVisible).not.toContain(id);
+      expect(discussionVisible).not.toContain(id);
+      expect(suggestVisible).not.toContain(id);
+      expect(executionVisible).toContain(id);
+    }
+  });
+
+  it('amend_world_state 描述与 world-state 保留人工修补的契约一致，不再误写重提取清零', () => {
+    const tool = registry.get('amend_world_state');
+    expect(tool).toBeDefined();
+    expect(tool!.description).toContain('Existing amendments are preserved');
+    expect(tool!.description).not.toContain('重提取时 amendment 清零');
+  });
+
+  it('scene_graph_read 参数包含 chapterTimeHorizon 可选布尔标记', () => {
+    const tool = registry.get('scene_graph_read')!;
+    const parse = tool.parameters as z.ZodType<Record<string, unknown>>;
+    expect(parse.parse({ chapterTimeHorizon: true })).toEqual({ chapterTimeHorizon: true });
+    expect(() => parse.parse({ chapterTimeHorizon: 'yes' })).toThrow();
   });
 });

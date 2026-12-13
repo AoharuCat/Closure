@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { lintChapterReportSchema } from '@orison/shared-contracts';
+import { lintChapterReportSchema } from '@closure/shared-contracts/server';
 import { createLintNode, LINT_REPORT_KEY } from '../src/nodes/lint-node';
 import type { LintEngine } from '../src/lint/lintEngine';
 import type { RunSnapshot } from '../src/contracts/run';
@@ -124,7 +124,7 @@ describe('lint-node 降级（graceful，不破链）', () => {
     expect(report.degraded).toBe(true);
   });
 
-  it('chapter_brief_input 缺 episodeId → chapterId 兜底 \'chain\'（schema 非空要求）', async () => {
+  it("chapter_brief_input 缺 episodeId → chapterId 兜底 'chain'（schema 非空要求）", async () => {
     const node = createLintNode({ getEngine: async () => null });
     const result = await node.run({
       run: makeRun({ 'draft.initial': { text: HIT_TEXT } }),

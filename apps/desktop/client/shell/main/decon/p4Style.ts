@@ -7,13 +7,13 @@ import type {
   DeconStatsPayload,
   DeconStylePayload,
   Material,
-} from '@orison/shared-contracts';
+} from '@closure/shared-contracts';
 import {
   deconArcsPayloadSchema,
   deconChapterLabelsSchema,
   deconStylePayloadSchema,
   deconStatsPayloadSchema,
-} from '@orison/shared-contracts';
+} from '@closure/shared-contracts';
 import { getDb } from '../db/index';
 import {
   getDeconPassState,
@@ -25,7 +25,10 @@ import {
 import { listDeconCanonEntries } from '../db/closure-canon';
 import { getMaterialRow } from '../db/materialIndexer';
 import { getLogger } from '../logger';
-import { splitParagraphBlocks, type MaterialParagraphBlock } from '../ipc/toolHandlers/materialIngest';
+import {
+  splitParagraphBlocks,
+  type MaterialParagraphBlock,
+} from '../ipc/toolHandlers/materialIngest';
 import {
   DECON_STALE_NOTE,
   capDeconUnit,
@@ -38,11 +41,14 @@ import {
   writeDeconPassState,
   type DeconBoundaryStop,
 } from './deconRun';
-import { buildChapterHeadings as buildDeconChapterHeadings, chapterShortLabel as deconChapterShortLabel } from '../db/chapterHeadings';
-import { getDeconLlmCore, type DeconGenerateText } from './deconLlmCore';
+import {
+  buildChapterHeadings as buildDeconChapterHeadings,
+  chapterShortLabel as deconChapterShortLabel,
+} from '../db/chapterHeadings';
+import { getDeconLlmCore, parseJsonObjectSlice, type DeconGenerateText } from './deconLlmCore';
 import { decideDeconPassReentry, extractMaterialId, transitionDeconJob } from './deconJob';
 import { hashDeconProductOutput } from './p3Label';
-import type { DeconStyleSectionKey } from '@orison/shared-contracts';
+import type { DeconStyleSectionKey } from '@closure/shared-contracts';
 
 // ── E10.3b（task 09-05）W3b：P4 风格维特化（child B design §3.3——4.7 完整风格学习落点）──
 //
@@ -102,7 +108,10 @@ export const DECON_STYLE_SECTION_HEADINGS: Readonly<Record<DeconStyleSectionKey,
 
 // ── ② 机械统计渲染（纯函数——prompt 注入与卡内 ② 节同源）──
 
-function fmtDist(label: string, d: { count: number; min: number; avg: number; max: number; sigma: number }): string {
+function fmtDist(
+  label: string,
+  d: { count: number; min: number; avg: number; max: number; sigma: number },
+): string {
   return `- ${label}：均值 ${d.avg.toFixed(1)} 字（最短 ${d.min} / 最长 ${d.max}，离散度 ${d.sigma.toFixed(1)}，样本数 ${d.count}）`;
 }
 
@@ -197,8 +206,13 @@ export function collectDeconStyleSamples(
   }
   if (climaxChapter >= 0 && climaxCount > 0) {
     const spans = labelsByChapter.get(climaxChapter)!.highlightSpans;
-    const longest = spans.reduce((a, b) => (b.charEnd - b.charStart > a.charEnd - a.charStart ? b : a));
-    push(`高潮对照 · ${chapterLabel(climaxChapter)}（爽点段峰值章）`, derived.slice(longest.charStart, longest.charEnd));
+    const longest = spans.reduce((a, b) =>
+      b.charEnd - b.charStart > a.charEnd - a.charStart ? b : a,
+    );
+    push(
+      `高潮对照 · ${chapterLabel(climaxChapter)}（爽点段峰值章）`,
+      derived.slice(longest.charStart, longest.charEnd),
+    );
   }
   return { samples: picked, droppedForCap };
 }
@@ -233,7 +247,10 @@ export function selectDeconStyleExcerpt(
   let seedCharStart: number | null = null;
   let seedCharEnd: number | null = null;
   let chapter = chapters.find((c) => c.index === seedChapterIndex);
-  if (chapter !== undefined && (labelsByChapter.get(chapter.index)?.highlightSpans.length ?? 0) > 0) {
+  if (
+    chapter !== undefined &&
+    (labelsByChapter.get(chapter.index)?.highlightSpans.length ?? 0) > 0
+  ) {
     const longest = labelsByChapter
       .get(chapter.index)!
       .highlightSpans.reduce((a, b) => (b.charEnd - b.charStart > a.charEnd - a.charStart ? b : a));
@@ -259,17 +276,25 @@ export function selectDeconStyleExcerpt(
   }
   if (i === -1) return null;
   const chapterOfBlock = (k: number): number => {
-    const owner = chapters.find((c) => blocks[k]!.end > c.charStart && blocks[k]!.start < c.charEnd);
+    const owner = chapters.find(
+      (c) => blocks[k]!.end > c.charStart && blocks[k]!.start < c.charEnd,
+    );
     return owner?.index ?? seedChapterIndex;
   };
   const chapterIndex = chapterOfBlock(i);
-  while (derived.slice(blocks[i]!.start, blocks[j]!.end).length < DECON_P4_STYLE_EXCERPT_MIN_CHARS) {
-    const leftCandidate = i - 1 >= 0 && chapterOfBlock(i - 1) === chapterIndex ? blocks[i - 1]!.start : null;
-    const rightCandidate = j + 1 < blocks.length && chapterOfBlock(j + 1) === chapterIndex ? blocks[j + 1]!.end : null;
+  while (
+    derived.slice(blocks[i]!.start, blocks[j]!.end).length < DECON_P4_STYLE_EXCERPT_MIN_CHARS
+  ) {
+    const leftCandidate =
+      i - 1 >= 0 && chapterOfBlock(i - 1) === chapterIndex ? blocks[i - 1]!.start : null;
+    const rightCandidate =
+      j + 1 < blocks.length && chapterOfBlock(j + 1) === chapterIndex ? blocks[j + 1]!.end : null;
     if (leftCandidate === null && rightCandidate === null) break;
     // 两侧都可扩时取增量小侧（贴近种子的代表性优先）。
-    const leftGain = leftCandidate !== null ? blocks[i]!.start - leftCandidate : Number.POSITIVE_INFINITY;
-    const rightGain = rightCandidate !== null ? rightCandidate - blocks[j]!.end : Number.POSITIVE_INFINITY;
+    const leftGain =
+      leftCandidate !== null ? blocks[i]!.start - leftCandidate : Number.POSITIVE_INFINITY;
+    const rightGain =
+      rightCandidate !== null ? rightCandidate - blocks[j]!.end : Number.POSITIVE_INFINITY;
     if (rightGain <= leftGain && rightCandidate !== null) j += 1;
     else i -= 1;
   }
@@ -307,22 +332,18 @@ const DECON_STYLE_LLM_KEY_SET: ReadonlySet<string> = new Set<string>([
 export function parseDeconStyleSectionsResponse(
   raw: string,
 ): { sections: Partial<Record<DeconStyleSectionKey, string>>; dropped: number } | null {
-  const start = raw.indexOf('{');
-  const end = raw.lastIndexOf('}');
-  if (start === -1 || end <= start) return null;
-  let obj: unknown;
-  try {
-    obj = JSON.parse(raw.slice(start, end + 1));
-  } catch {
-    return null;
-  }
-  if (obj === null || typeof obj !== 'object') return null;
-  const sectionsRaw = (obj as Record<string, unknown>).sections;
+  const obj = parseJsonObjectSlice(raw);
+  if (obj === null) return null;
+  const sectionsRaw = obj.sections;
   if (sectionsRaw === null || typeof sectionsRaw !== 'object') return null;
   let dropped = 0;
   const sections: Partial<Record<DeconStyleSectionKey, string>> = {};
   for (const [key, value] of Object.entries(sectionsRaw as Record<string, unknown>)) {
-    if (!(DECON_STYLE_LLM_KEY_SET as ReadonlySet<string>).has(key) || typeof value !== 'string' || value.trim().length === 0) {
+    if (
+      !(DECON_STYLE_LLM_KEY_SET as ReadonlySet<string>).has(key) ||
+      typeof value !== 'string' ||
+      value.trim().length === 0
+    ) {
       dropped += 1;
       continue;
     }
@@ -401,7 +422,10 @@ function emptyStats(): DeconP4StyleStats {
 }
 
 /** 边界/门停走映射（CR-7——paused/cancelled/stale 如实，其余 failed）。 */
-function boundaryToP4StyleResult(stop: DeconBoundaryStop, stats: DeconP4StyleStats): DeconP4StyleResult {
+function boundaryToP4StyleResult(
+  stop: DeconBoundaryStop,
+  stats: DeconP4StyleStats,
+): DeconP4StyleResult {
   if (stop.status === 'paused') return { status: 'paused', stats };
   if (stop.status === 'cancelled') return { status: 'cancelled', stats };
   return { status: stop.status, message: stop.message, stats };
@@ -413,12 +437,17 @@ function boundaryToP4StyleResult(stop: DeconBoundaryStop, stats: DeconP4StyleSta
  * md 渲染落 report（kind='style_report'）同事务。断点重入 / 预算门 / finishReason='length'
  * failed（语义面）/ cost 记账 / unit 级进度事件，全链 mirror p3Label。
  */
-export async function runDeconP4Style(jobId: string, deps: DeconP4StyleDeps = {}): Promise<DeconP4StyleResult> {
+export async function runDeconP4Style(
+  jobId: string,
+  deps: DeconP4StyleDeps = {},
+): Promise<DeconP4StyleResult> {
   const now = deps.now ?? (() => new Date());
   const nowIso = (): string => now().toISOString();
   const pass = 'p4:style';
   const unit = 'all';
-  const failUnit = (message: string): { status: 'failed'; message: string; stats: DeconP4StyleStats } => {
+  const failUnit = (
+    message: string,
+  ): { status: 'failed'; message: string; stats: DeconP4StyleStats } => {
     failDeconUnit(jobId, pass, unit, message, nowIso());
     return { status: 'failed', message, stats: emptyStats() };
   };
@@ -426,7 +455,8 @@ export async function runDeconP4Style(jobId: string, deps: DeconP4StyleDeps = {}
   const gate = loadRunningDeconJob(jobId);
   if (!gate.ok) {
     if (gate.stop === 'paused') return { status: 'paused', stats: emptyStats() };
-    if (gate.stop === 'cancelled' || gate.stop === 'not-found') return { status: 'cancelled', stats: emptyStats() };
+    if (gate.stop === 'cancelled' || gate.stop === 'not-found')
+      return { status: 'cancelled', stats: emptyStats() };
     if (gate.stop === 'stale') return { status: 'stale', message: gate.message };
     return { status: 'failed', message: gate.message, stats: emptyStats() };
   }
@@ -438,7 +468,10 @@ export async function runDeconP4Style(jobId: string, deps: DeconP4StyleDeps = {}
 
   const state = getDeconPassState(jobId, pass, unit);
   const product = getDeconProduct(jobId, pass, unit);
-  const decision = decideDeconPassReentry(state, product === null ? null : hashDeconProductOutput(product.payload));
+  const decision = decideDeconPassReentry(
+    state,
+    product === null ? null : hashDeconProductOutput(product.payload),
+  );
   if (decision === 'skip') {
     return { status: 'done', stats: emptyStats() }; // 重入零重付
   }
@@ -462,11 +495,13 @@ export async function runDeconP4Style(jobId: string, deps: DeconP4StyleDeps = {}
 
   // C5：chapterIndex → 真实章标行映射（抽样段标签章号——F19）。
   const headings = buildDeconChapterHeadings(derived, material.chapters);
-  const chShort = (chapterIndex: number): string => deconChapterShortLabel(headings.get(chapterIndex), chapterIndex);
+  const chShort = (chapterIndex: number): string =>
+    deconChapterShortLabel(headings.get(chapterIndex), chapterIndex);
 
   // style_stats 原料（p3b 先行——缺失诚实挂起，不编数字）。
   const statsProduct = getDeconProduct(jobId, 'p3b', 'stats');
-  const statsParsed = statsProduct === null ? null : deconStatsPayloadSchema.safeParse(statsProduct.payload);
+  const statsParsed =
+    statsProduct === null ? null : deconStatsPayloadSchema.safeParse(statsProduct.payload);
   if (statsParsed === null || !statsParsed.success) {
     return failUnit('p3b 统计族产物缺失（或形状坏）——风格维的机械统计原料依赖 p3b 先行');
   }
@@ -474,18 +509,28 @@ export async function runDeconP4Style(jobId: string, deps: DeconP4StyleDeps = {}
 
   // 抽样段（弧切分可用时按弧；缺失退全书单段）+ tone 域条目。
   const arcsProduct = getDeconProduct(jobId, 'p3b', 'arcs');
-  const arcsParsed = arcsProduct === null ? null : deconArcsPayloadSchema.safeParse(arcsProduct.payload);
+  const arcsParsed =
+    arcsProduct === null ? null : deconArcsPayloadSchema.safeParse(arcsProduct.payload);
   const arcs = arcsParsed !== null && arcsParsed.success ? arcsParsed.data.arcs : [];
   const labelsByChapter = new Map<number, DeconChapterLabels>();
   for (const row of listDeconProducts(jobId, 'p3a')) {
     const parsed = deconChapterLabelsSchema.safeParse(row.payload);
     if (parsed.success) labelsByChapter.set(Number(row.unit), parsed.data);
   }
-  const collected = collectDeconStyleSamples(derived, blocks, material.chapters, arcs, labelsByChapter, chShort);
+  const collected = collectDeconStyleSamples(
+    derived,
+    blocks,
+    material.chapters,
+    arcs,
+    labelsByChapter,
+    chShort,
+  );
   const toneEntries = listDeconCanonEntries(jobId, 'tone');
   const toneLines =
     toneEntries.length > 0
-      ? toneEntries.map((e) => `- ${e.name}：${String((e.payload as Record<string, unknown>).baseline ?? '')}`.trimEnd())
+      ? toneEntries.map((e) =>
+          `- ${e.name}：${String((e.payload as Record<string, unknown>).baseline ?? '')}`.trimEnd(),
+        )
       : ['（无基调条目——照常分析，仅参考抽样段）'];
 
   const generate = deps.generateText ?? getDeconLlmCore()?.generateText;
@@ -504,7 +549,9 @@ export async function runDeconP4Style(jobId: string, deps: DeconP4StyleDeps = {}
     '',
     '【原文抽样段（覆盖弧首/弧中/弧尾与高潮段——风格证据的来源）】',
     ...collected.samples.map((s) => `〔${s.label}〕${s.text}`),
-    ...(collected.droppedForCap > 0 ? [`（抽样段超体量上限，其余 ${collected.droppedForCap} 段略）`] : []),
+    ...(collected.droppedForCap > 0
+      ? [`（抽样段超体量上限，其余 ${collected.droppedForCap} 段略）`]
+      : []),
   ].join('\n');
 
   const stats: DeconP4StyleStats = {
@@ -585,7 +632,14 @@ export async function runDeconP4Style(jobId: string, deps: DeconP4StyleDeps = {}
       updatedAt: nowIso(),
     });
     if (!reportOk) return false;
-    writeDeconPassState(jobId, pass, unit, 'done', { outputRef: `product:${pass}:${unit}`, outputHash }, nowIso());
+    writeDeconPassState(
+      jobId,
+      pass,
+      unit,
+      'done',
+      { outputRef: `product:${pass}:${unit}`, outputHash },
+      nowIso(),
+    );
     return true;
   })();
   if (!wrote) {

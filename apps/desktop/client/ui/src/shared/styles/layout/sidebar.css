@@ -1,13 +1,14 @@
-/* ── Icon Rail ── */
 .icon-rail {
   display: flex;
   flex-direction: column;
   justify-content: space-between;
-  width: 48px;
+  width: 100%;
   height: 100%;
-  background: var(--sidebar-bg);
-  border-right: 1px solid var(--border-default);
-  overflow: hidden;
+  min-height: 0;
+  background: var(--chrome-fill);
+  position: relative;
+  overflow: visible;
+  z-index: calc(var(--z-panel-overlay) + 3);
 }
 
 .icon-rail-top,
@@ -16,18 +17,415 @@
   flex-direction: column;
   align-items: center;
   gap: var(--space-3xs);
-  padding: 0.4rem 0;
+  padding: var(--space-xs) 0;
 }
 
+/* Keep the selection pill above expanding buttons, including during its move.
+ * NavIndicator remains pointer-events:none so the button keeps the full hit area. */
+
+.icon-rail .icon-rail-indicator {
+  z-index: 1;
+}
+
+.icon-rail-top {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding-bottom: var(--space-2xl);
+  scroll-padding-bottom: var(--space-2xl);
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in srgb, var(--border-default) 85%, transparent) transparent;
+}
+
+.icon-rail-top::-webkit-scrollbar {
+  width: 4px;
+}
+
+.icon-rail-top::-webkit-scrollbar-thumb {
+  background: color-mix(in srgb, var(--border-default) 85%, transparent);
+  border-radius: 999px;
+}
+
+.icon-rail-top:is(:hover, :focus-within)::-webkit-scrollbar-thumb {
+  background: var(--outline);
+}
+
+.icon-rail-group {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-3xs);
+  width: 100%;
+  padding-bottom: var(--space-2xs);
+}
+
+.icon-rail-heading {
+  display: none;
+}
+.icon-rail-group + .icon-rail-group {
+  position: relative;
+  padding-top: var(--space-2xs);
+}
+
+.icon-rail-group + .icon-rail-group::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 25%;
+  right: 25%;
+  height: 1px;
+  background: var(--border-subtle);
+}
+
+.icon-rail--labelled .icon-rail-group + .icon-rail-group::before {
+  display: none;
+}
+
+.icon-rail .icon-rail-btn {
+  width: 36px;
+  min-width: 36px;
+  height: 36px;
+  padding: 0 7px;
+  box-sizing: border-box;
+  justify-content: flex-start;
+  gap: var(--space-sm);
+  overflow: hidden;
+  border-radius: var(--radius-2xs);
+  color: var(--sidebar-icon);
+  transition:
+    width var(--duration-gentle) var(--curve-easy-ease),
+    background-color var(--duration-faster) var(--curve-easy-ease),
+    color var(--duration-faster) var(--curve-easy-ease);
+}
+
+.icon-rail-slot {
+  position: relative;
+  width: 36px;
+  height: 36px;
+  flex-shrink: 0;
+}
+
+.icon-rail-slot--labelled {
+  width: 100%;
+}
+.icon-rail-toggle-wrap {
+  display: flex;
+  width: 100%;
+  justify-content: center;
+}
+.icon-rail:not(.icon-rail--labelled) .icon-rail-toggle-wrap {
+  width: 36px;
+}
+.icon-rail .icon-rail-btn .fui-Button__icon {
+  margin: 0;
+  flex-shrink: 0;
+  width: 20px;
+}
+
+.icon-rail:not(.icon-rail--labelled) {
+  pointer-events: none;
+  --nav-reveal-width: min(176px, calc(100vw - 12px));
+}
+
+.icon-rail:not(.icon-rail--labelled) :is(.icon-rail-top, .icon-rail-bottom) {
+  width: calc(var(--nav-reveal-width) + 12px);
+  box-sizing: border-box;
+  align-items: flex-start;
+  padding-inline: 6px;
+  scrollbar-width: none;
+}
+
+.icon-rail--motion {
+  overflow: hidden;
+}
+.icon-rail--motion:not(.icon-rail--labelled) :is(.icon-rail-top, .icon-rail-bottom) {
+  width: 100%;
+}
+.icon-rail:not(.icon-rail--labelled) .icon-rail-group {
+  width: 36px;
+}
+
+.icon-rail:not(.icon-rail--labelled) .icon-rail-btn {
+  position: absolute;
+  inset: 0 auto auto 0;
+  pointer-events: auto;
+}
+
+.icon-rail:not(.icon-rail--labelled) .icon-rail-label {
+  flex-shrink: 0;
+  opacity: 0;
+  transition: opacity var(--duration-gentle) var(--curve-easy-ease);
+}
+
+.icon-rail:not(.icon-rail--labelled) .icon-rail-btn:is(:hover, :focus-visible) {
+  width: var(--nav-reveal-width);
+  background:
+    linear-gradient(var(--sidebar-item-hover), var(--sidebar-item-hover)),
+    var(--colorNeutralBackground2);
+  box-shadow:
+    inset 0 0 0 1px var(--layer-stroke),
+    var(--elevation-4);
+}
+
+.icon-rail:not(.icon-rail--labelled) .icon-rail-btn:is(:hover, :focus-visible) .icon-rail-label {
+  opacity: 1;
+}
+
+.icon-rail[data-suppress-reveal="true"]:not(.icon-rail--labelled)
+  .icon-rail-btn:is(:hover, :focus-visible) {
+  width: 36px;
+  background: var(--sidebar-item-hover);
+  box-shadow: none;
+}
+
+.icon-rail[data-suppress-reveal="true"]:not(.icon-rail--labelled)
+  .icon-rail-btn:is(:hover, :focus-visible)
+  .icon-rail-label {
+  opacity: 0;
+}
+
+.icon-rail:not(.icon-rail--labelled) .icon-rail-btn.icon-rail-btnActive:is(:hover, :focus-visible) {
+  background:
+    linear-gradient(var(--sidebar-item-active), var(--sidebar-item-active)),
+    var(--colorNeutralBackground2);
+}
+
+.icon-rail .icon-rail-btn:hover {
+  background: var(--sidebar-item-hover);
+  color: var(--sidebar-icon-hover);
+}
+
+.icon-rail .icon-rail-btn.icon-rail-btnActive,
+.icon-rail .icon-rail-btn.icon-rail-btnActive:hover {
+  background: var(--sidebar-item-active);
+  color: var(--colorBrandForeground1);
+}
+
+.icon-rail .icon-rail-btn .fui-Button__icon {
+  transition: transform var(--duration-faster) var(--curve-easy-ease);
+}
+
+.icon-rail .icon-rail-btn:active .fui-Button__icon {
+  transform: scale(0.88);
+}
+
+.icon-rail--labelled .icon-rail-top,
+.icon-rail--labelled .icon-rail-bottom {
+  align-items: stretch;
+  padding-inline: var(--space-xs);
+}
+
+.icon-rail--labelled .icon-rail-top {
+  padding-bottom: var(--space-lg);
+  scroll-padding-bottom: var(--space-lg);
+  mask-image: linear-gradient(
+    to bottom,
+    var(--on-surface) 0,
+    var(--on-surface) calc(100% - 14px),
+    transparent 100%
+  );
+}
+
+.icon-rail--labelled .icon-rail-group {
+  align-items: stretch;
+  gap: 2px;
+  padding-bottom: 2px;
+}
+
+.icon-rail--labelled .icon-rail-heading {
+  display: block;
+  padding: var(--space-sm) var(--space-md) 2px;
+  color: var(--on-surface-variant);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 16px;
+}
+
+.icon-rail--labelled .icon-rail-slot--labelled {
+  height: 32px;
+}
+
+.icon-rail--labelled .icon-rail-btn {
+  width: 100%;
+  min-width: 0;
+  height: 32px;
+  justify-content: flex-start;
+  gap: var(--space-sm);
+  padding-inline: var(--space-sm);
+}
+
+.icon-rail--labelled .icon-rail-btn.icon-rail-btn--with-action {
+  padding-right: 34px;
+}
+
+.icon-rail .icon-rail-action-btn.icon-rail-action-btn {
+  position: absolute;
+  right: 4px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 26px;
+  min-width: 26px;
+  height: 26px;
+  padding: 0;
+  border-radius: var(--radius-2xs);
+  color: var(--sidebar-icon);
+  z-index: 2;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition:
+    background-color var(--duration-faster) var(--curve-easy-ease),
+    color var(--duration-faster) var(--curve-easy-ease);
+}
+
+.icon-rail .icon-rail-action-btn.icon-rail-action-btn:hover {
+  background: var(--sidebar-item-hover);
+  color: var(--sidebar-icon-hover);
+}
+
+.icon-rail .icon-rail-action-btn.icon-rail-action-btnActive,
+.icon-rail .icon-rail-action-btn.icon-rail-action-btnActive:hover {
+  color: var(--colorBrandForeground1);
+  background: color-mix(in srgb, var(--colorBrandForeground1) 12%, transparent);
+}
+
+.icon-rail-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-align: left;
+  font-weight: 400;
+}
+
+.icon-rail .icon-rail-btnActive .icon-rail-label {
+  font-weight: 600;
+  color: var(--on-surface);
+}
+
+.workspace-nav-trigger {
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding-top: var(--space-xs);
+  background: var(--chrome-fill);
+}
+
+.workspace-nav-drawer,
+.fui-DialogSurface.workspace-nav-drawer {
+  position: fixed;
+  inset: 0 auto 0 0;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: min(280px, 85vw);
+  max-width: none;
+  height: 100vh;
+  max-height: 100vh;
+  margin: 0;
+  border-radius: 0;
+  overflow: hidden;
+}
+
+html[data-platform="darwin"]:not([data-window-fullscreen="true"]) .workspace-nav-drawer,
+html[data-platform="darwin"]:not([data-window-fullscreen="true"])
+  .fui-DialogSurface.workspace-nav-drawer {
+  top: 38px;
+  height: calc(100vh - 38px);
+  max-height: calc(100vh - 38px);
+}
+
+.workspace-nav-drawer .fui-DialogBody {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  max-height: 100%;
+  min-height: 0;
+}
+
+.workspace-nav-drawer .fui-DialogContent {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 0%;
+  min-height: 0;
+  overflow: hidden;
+  padding: 0;
+}
+
+.workspace-nav-drawer .icon-rail {
+  flex: 1 1 0%;
+  height: 100%;
+  min-height: 0;
+  background: transparent;
+}
+
+.workspace-nav-drawer .icon-rail-bottom {
+  border-top: 1px solid var(--border-subtle);
+}
 .icon-rail-bottom {
   position: relative;
+  flex-shrink: 0;
+  border-top: 1px solid var(--border-subtle);
 }
 
-.side-nav-separator {
-  width: 60%;
-  height: 1px;
-  margin: 6px auto;
-  background: var(--border-subtle);
+.icon-rail-bottom::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 100%;
+  height: 10px;
+  pointer-events: none;
+  background: linear-gradient(to top, var(--chrome-fill), transparent);
+}
+
+@media (max-height: 960px) {
+  .icon-rail-top {
+    padding-top: 2px;
+    padding-bottom: var(--space-2xl);
+  }
+  .icon-rail .icon-rail-slot {
+    height: 29px;
+  }
+  .icon-rail .icon-rail-btn {
+    height: 29px;
+    min-height: 29px;
+  }
+  .icon-rail .icon-rail-action-btn.icon-rail-action-btn {
+    width: 24px;
+    min-width: 24px;
+    height: 24px;
+  }
+
+  .icon-rail--labelled .icon-rail-heading {
+    padding: 3px var(--space-md) 0;
+    font-size: 12px;
+    line-height: 16px;
+    letter-spacing: 0.01em;
+  }
+
+  .icon-rail-group {
+    gap: 1px;
+    padding-bottom: 1px;
+  }
+  .icon-rail-group + .icon-rail-group {
+    padding-top: 1px;
+  }
+}
+
+@media (max-height: 760px) {
+  .icon-rail .icon-rail-slot {
+    height: 28px;
+  }
+  .icon-rail .icon-rail-btn {
+    height: 28px;
+    min-height: 28px;
+  }
+  .icon-rail--labelled .icon-rail-heading {
+    padding: 2px var(--space-md) 0;
+  }
 }
 
 .icon-rail-btn {
@@ -37,100 +435,27 @@
   width: 36px;
   height: 36px;
   border: 0;
-  border-radius: var(--radius-sm);
+  border-radius: var(--radius-2xs);
   background: transparent;
   color: var(--sidebar-icon);
   cursor: pointer;
   font: inherit;
-  transition: background var(--duration-base), color var(--duration-base);
 }
 
-.icon-rail-btn:hover {
-  background: var(--sidebar-item-hover);
-  color: var(--sidebar-icon-hover);
-}
-
-.icon-rail-btnActive {
-  background: var(--sidebar-item-active);
-  color: var(--sidebar-icon-active);
-}
-
-.icon-rail-btn .material-symbols-outlined {
-  font-size: 20px;
-}
-
-/* ── Icon Rail Popover (settings / account) ── */
-.icon-rail-popover {
-  position: absolute;
-  left: 52px;
-  bottom: 0;
-  z-index: var(--z-panel-overlay);
-  min-width: 240px;
-  background: var(--surface-container-lowest);
-  border-radius: var(--radius-lg);
-  box-shadow: var(--shadow-soft);
-  border: 1px solid var(--outline-variant);
-}
-
-/* ── Project Tree Panel ── */
 .project-tree-panel {
-  display: flex;
-  flex-direction: column;
-  height: 100%;
-  background: var(--project-tree-bg);  overflow-y: auto;
-  min-height: 0;
-}
-
-.ptree-header {
-  display: flex;
-  align-items: center;
-  padding: 0.6rem 0.75rem;
-  border-bottom: 1px solid var(--border-default);
-}
-
-.ptree-header-title {
-  font-size: var(--text-xs);
-  font-weight: 600;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  color: var(--on-surface-variant);
-}
-
-.ptree-header-btn {
-  margin-left: auto;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 1.5rem;
-  height: 1.5rem;
-  border: none;
-  border-radius: var(--radius-md);
   background: transparent;
-  color: var(--on-surface-variant);
-  cursor: pointer;
 }
-
-.ptree-header-btn:hover {
-  background: var(--surface-hover, rgba(128, 128, 128, 0.12));
-  color: var(--on-surface);
-}
-
-.ptree-header-btn .material-symbols-outlined {
-  font-size: 18px;
-}
-
 .ptree-list {
-  flex: 1;
-  overflow-y: auto;
-  padding: 0.35rem 0;
+  padding: var(--space-2xs);
 }
 
-/* ── Project Tree: Drag-and-drop import affordance ── */
 .ptree-list--drag-active {
   outline: 1px dashed var(--accent);
   outline-offset: -3px;
   background: var(--accent-soft);
-  transition: background var(--duration-fast), outline-color var(--duration-fast);
+  transition:
+    background-color var(--duration-faster) var(--curve-easy-ease),
+    outline-color var(--duration-faster) var(--curve-easy-ease);
 }
 
 .ptree-node.is-drop-target {
@@ -140,14 +465,19 @@
 }
 
 .ptree-node {
+  position: relative;
   display: flex;
   align-items: center;
   gap: var(--space-xs);
-  padding: 0.3rem 0.5rem;
+  min-height: 28px;
+  padding: 0 var(--space-md);
+  border-radius: var(--radius-2xs);
   cursor: pointer;
   font-size: var(--text-base);
   color: var(--on-surface-variant);
-  transition: background var(--duration-fast);
+  transition:
+    background-color var(--duration-faster) var(--curve-easy-ease),
+    color var(--duration-faster) var(--curve-easy-ease);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -158,55 +488,55 @@
   color: var(--project-tree-item-text);
 }
 
+.ptree-node.ptree-node:focus-visible {
+  outline: var(--focus-ring-width) solid var(--accent);
+  outline-offset: calc(-1 * var(--focus-ring-width));
+  border-radius: var(--radius-2xs);
+}
+
 .ptree-icon {
   font-size: 16px;
   flex-shrink: 0;
 }
-
 .ptree-label {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
 }
-
 .ptree-folder {
   font-weight: 500;
 }
 
-/* ── Project Tree: Chevron ── */
 .ptree-chevron {
   font-size: 16px;
   flex-shrink: 0;
-  transition: transform var(--duration-base) ease;
+  transition: transform var(--duration-normal) var(--curve-easy-ease);
 }
 
 .ptree-chevron.is-open {
   transform: rotate(90deg);
 }
-
-/* ── Project Tree: Children collapse/expand ── */
-.ptree-children {
-  display: grid;
-  grid-template-rows: 0fr;
-  transition: grid-template-rows var(--duration-base) ease;
-}
-
-.ptree-children.is-open {
-  grid-template-rows: 1fr;
-}
-
 .ptree-children-inner {
   overflow: hidden;
 }
-
-/* ── Project Tree: Active node ── */
 .ptree-node.is-active {
   background: var(--active-indicator);
   color: var(--on-surface);
 }
-
 .ptree-node.is-active:hover {
   background: var(--active-indicator);
+}
+
+.ptree-node.is-active::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 50%;
+  width: 3px;
+  height: 16px;
+  border-radius: var(--radius-pill);
+  background: linear-gradient(180deg, var(--accent), var(--accent-2));
+  transform: translateY(-50%);
 }
 
 .ptree-label-muted {
@@ -214,30 +544,27 @@
   font-style: italic;
   font-size: var(--text-sm);
 }
-
 .ptree-empty {
   cursor: default;
 }
-
 .ptree-empty:hover {
   background: transparent;
 }
 
 .ptree-dirty-dot {
   color: var(--accent);
-  font-size: 0.6rem;
+  font-size: 0.75rem;
   line-height: 1;
   margin-left: auto;
   flex-shrink: 0;
 }
 
-/* ── Project Tree: Inline rename/create input ── */
 .ptree-inline-input {
   flex: 1;
   min-width: 0;
   padding: 0.1rem 0.35rem;
   border: 1px solid var(--accent);
-  border-radius: 0.2rem;
+  border-radius: var(--radius-2xs);
   background: var(--surface-container-lowest);
   color: var(--on-surface);
   font: inherit;

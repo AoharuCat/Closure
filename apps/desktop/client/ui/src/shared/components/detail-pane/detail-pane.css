@@ -1,0 +1,126 @@
+.closure-detail-host {
+  position: relative;
+  container: closure-detail-host / inline-size;
+}
+
+.closure-detail-pane {
+  position: relative;
+  display: flex;
+  flex: 0 0 auto;
+  align-self: stretch;
+  width: var(--closure-detail-pane-width, 360px);
+  max-width: 100%;
+  min-width: 0;
+  min-height: 0;
+  line-height: 1.5;
+}
+
+.closure-detail-pane > .closure-detail-pane__resize {
+  align-self: stretch;
+}
+
+.closure-detail-pane__shell.closure-detail-pane__shell {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: auto;
+  margin: var(--space-2xs) var(--space-2xs) var(--space-2xs) 0;
+}
+
+.closure-detail-pane__header.closure-detail-pane__header {
+  flex-direction: column;
+  align-items: stretch;
+  gap: var(--space-3xs);
+  padding: var(--space-md) var(--space-md) var(--space-2xs) var(--space-lg);
+}
+
+.closure-detail-pane__title-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2xs);
+  min-width: 0;
+}
+
+.closure-detail-pane__title {
+  display: flex;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.closure-detail-pane__title > * {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.closure-detail-pane__title
+  .closure-detail-pane__title-input.closure-detail-pane__title-input
+  input {
+  font-size: var(--fontSizeBase500);
+  font-weight: var(--fontWeightSemibold);
+  line-height: var(--lineHeightBase500);
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.closure-detail-pane__actions {
+  display: inline-flex;
+  align-items: center;
+  flex: 0 0 auto;
+  gap: var(--space-3xs);
+}
+
+.closure-detail-pane__meta {
+  margin: 0;
+  padding: 0 var(--space-2xs);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--fontSizeBase200);
+  color: var(--on-surface-variant);
+}
+
+.closure-detail-pane__tabs.closure-detail-pane__tabs {
+  padding: 0 var(--space-md);
+  border-bottom: 1px solid var(--layer-stroke);
+}
+
+.closure-detail-pane__body.closure-detail-pane__body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2xl);
+  padding: var(--space-lg) var(--space-xl) var(--space-2xl);
+}
+
+@container closure-detail-host (max-width: 899.98px) {
+  .closure-detail-pane {
+    position: absolute;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    z-index: var(--z-panel-overlay);
+    max-width: calc(100% - var(--space-2xl));
+  }
+
+  .closure-detail-pane__shell.closure-detail-pane__shell {
+    background-color: var(--acrylic-fallback);
+    box-shadow: var(--elevation-16);
+  }
+}
+
+/* 1440px 常规三栏工作态（中区 ~720px–899px）：保持右侧停靠分栏，避免浮层斜切主大纲卡片；
+ * 仅在真正极窄宿主页（< 720px）才启用上方绝对定位覆盖层。 */
+
+@container closure-detail-host (min-width: 720px) and (max-width: 899.98px) {
+  .closure-detail-pane {
+    position: relative;
+    top: auto;
+    right: auto;
+    bottom: auto;
+    z-index: auto;
+    width: min(var(--closure-detail-pane-width, 360px), 360px);
+    max-width: 45%;
+  }
+
+  .closure-detail-pane__shell.closure-detail-pane__shell {
+    background-color: var(--layer-fill);
+    box-shadow: none;
+  }
+}

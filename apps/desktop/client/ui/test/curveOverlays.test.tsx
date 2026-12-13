@@ -12,12 +12,19 @@
  * Run: `cd apps/desktop/client/ui && pnpm test curveOverlays`
  * (never repo-root npx vitest — jsdom env lost — testing-discipline)
  */
-import { cleanup, render } from '@testing-library/react';
+import { cleanup, fireEvent, render } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { sceneGraphSchema, episodeOutlinesSchema, type SceneGraph } from '@orison/shared-contracts';
+import {
+  sceneGraphSchema,
+  episodeOutlinesSchema,
+  type SceneGraph,
+} from '@closure/shared-contracts';
 import { NarrativeTimelinePanel } from '../src/features/structure/NarrativeTimelinePanel';
 import { StructurePage } from '../src/features/structure/StructurePage';
-import { deriveEmotionTint } from '../src/features/structure/EmotionOverlay';
+import {
+  deriveEmotionTint,
+  resolveEmotionPointsForTimeline,
+} from '../src/features/structure/EmotionOverlay';
 import { pacingHeatOpacity } from '../src/features/structure/PacingOverlay';
 import { WORKBENCH_GEOMETRY } from '../src/features/structure/workbenchLayout';
 import { TIMELINE_GEOMETRY } from '../src/features/structure/timelineGeometry';
@@ -48,10 +55,34 @@ function graph(): SceneGraph {
       { id: 'l2', name: '副线', topology_role: 'side' },
     ],
     nodes: [
-      { id: 's1', lineTags: ['l1'], storyTime: 1, role: 'normal', presentationOrder: { chapter: 0, pos: 0 } },
-      { id: 's2', lineTags: ['l1', 'l2'], storyTime: 2, role: 'normal', presentationOrder: { chapter: 0, pos: 1 } },
-      { id: 's3', lineTags: ['l1'], storyTime: 3, role: 'normal', presentationOrder: { chapter: 0, pos: 2 } },
-      { id: 's4', lineTags: ['l1'], storyTime: 4, role: 'normal', presentationOrder: { chapter: 0, pos: 3 } },
+      {
+        id: 's1',
+        lineTags: ['l1'],
+        storyTime: 1,
+        role: 'normal',
+        presentationOrder: { chapter: 0, pos: 0 },
+      },
+      {
+        id: 's2',
+        lineTags: ['l1', 'l2'],
+        storyTime: 2,
+        role: 'normal',
+        presentationOrder: { chapter: 0, pos: 1 },
+      },
+      {
+        id: 's3',
+        lineTags: ['l1'],
+        storyTime: 3,
+        role: 'normal',
+        presentationOrder: { chapter: 0, pos: 2 },
+      },
+      {
+        id: 's4',
+        lineTags: ['l1'],
+        storyTime: 4,
+        role: 'normal',
+        presentationOrder: { chapter: 0, pos: 3 },
+      },
     ],
     edges: [],
   });
@@ -86,16 +117,34 @@ function pacingCurve() {
   };
 }
 
-const ALL_ON = { validation: true, displacement: true, visibility: true, emotion: true, pacing: true };
+const ALL_ON = {
+  validation: true,
+  displacement: true,
+  visibility: true,
+  emotion: true,
+  pacing: true,
+};
 
 describe('deriveEmotionTint (pure)', () => {
-  it('valence tiers: >+0.15 pos / <-0.15 neg / middle amber', () => {
+  it('valence tiers: >+0.15 pos (rebound amber) / <-0.15 neg (compress indigo, never --error) / middle neutral', () => {
     const mk = (v: number) => ({ refId: 'x', sceneVad: { v, a: 0, d: 0 } });
-    expect(deriveEmotionTint(mk(0.16)).tier).toBe('pos');
-    expect(deriveEmotionTint(mk(-0.16)).tier).toBe('neg');
-    expect(deriveEmotionTint(mk(0.15)).tier).toBe('mid');
-    expect(deriveEmotionTint(mk(-0.15)).tier).toBe('mid');
-    expect(deriveEmotionTint(mk(0)).tier).toBe('mid');
+    const pos = deriveEmotionTint(mk(0.16));
+    const neg = deriveEmotionTint(mk(-0.16));
+    const midHi = deriveEmotionTint(mk(0.15));
+    const midLo = deriveEmotionTint(mk(-0.15));
+    const midZero = deriveEmotionTint(mk(0));
+    expect(pos.tier).toBe('pos');
+    expect(pos.polarity).toBe('rebound');
+    expect(pos.strokeVar).toBe('--plot-reservoir-rebound-stroke');
+    expect(neg.tier).toBe('neg');
+    expect(neg.polarity).toBe('compress');
+    expect(neg.strokeVar).toBe('--plot-reservoir-compress-stroke');
+    expect(neg.strokeVar).not.toContain('error');
+    expect(midHi.tier).toBe('mid');
+    expect(midHi.polarity).toBe('neutral');
+    expect(midHi.strokeVar).toBe('--plot-reservoir-override-stroke');
+    expect(midLo.tier).toBe('mid');
+    expect(midZero.tier).toBe('mid');
   });
 
   it('arousal drives bar opacity: -1 → 0.4 floor, +1 → 1.0 ceiling', () => {
@@ -126,13 +175,15 @@ describe('deriveEmotionTint (pure)', () => {
     expect(tint.opacity).toBeCloseTo(0.775, 10); // mean a = 0.25 → 0.4 + 0.3*1.25
   });
 
-  it('semantic-only (no VAD anywhere) → neutral accent tier, fixed opacity, verbatim words in title', () => {
+  it('semantic-only (no VAD anywhere) → arousal semantic token tier, fixed opacity, verbatim words in title', () => {
     const tint = deriveEmotionTint({
       refId: 'x',
       sceneMood: '忐忑',
       characters: [{ characterId: 'c1', emotion: '期待', emotionEnd: '释然' }],
     });
     expect(tint.tier).toBe('semantic');
+    expect(tint.polarity).toBe('semantic');
+    expect(tint.strokeVar).toBe('--plot-reservoir-arousal-stroke');
     expect(tint.opacity).toBe(0.8);
     expect(tint.title).toBe('忐忑 · 期待→释然');
   });
@@ -150,7 +201,12 @@ describe('deriveEmotionTint (pure)', () => {
 describe('curve overlays via NarrativeTimelinePanel (integration)', () => {
   beforeEach(() => {
     useAppStore.setState({
-      creativeFields: { scene_graph: graph(), episode_outlines: EPISODES(), emotion_curve: emotionCurve(), pacing_curve: pacingCurve() },
+      creativeFields: {
+        scene_graph: graph(),
+        episode_outlines: EPISODES(),
+        emotion_curve: emotionCurve(),
+        pacing_curve: pacingCurve(),
+      },
       overlayToggles: { ...ALL_ON },
       resolvedLocale: 'en-US',
     } as any);
@@ -226,23 +282,119 @@ describe('curve overlays via NarrativeTimelinePanel (integration)', () => {
     expect(s4.style.height).toBe('3px');
   });
 
-  it('pacing granularity degradation: chapter-unit refIds match no scene → pacing layer renders nothing (no hardcoded unit gate)', () => {
+  it('P0-10b full-granularity emotion overlay: chapter-unit projects onto chapter scenes & header while pacing degrades', () => {
     useAppStore.setState({
       creativeFields: {
         scene_graph: graph(),
-        emotion_curve: { unit: 'chapter', points: [{ refId: 'ch-1', sceneMood: 'x' }] },
+        episode_outlines: EPISODES(),
+        emotion_curve: {
+          unit: 'chapter',
+          points: [
+            { refId: 'ch-1', sceneMood: '危机挤压蓄水', sceneVad: { v: -0.6, a: 0.7, d: -0.3 } },
+            { refId: 'ch-3', sceneMood: '翻盘爽点峰', sceneVad: { v: 0.8, a: 0.9, d: 0.5 } },
+          ],
+        },
         pacing_curve: { unit: 'chapter', points: [{ refId: 'ch-1', intensity: 8 }] },
       },
     } as any);
     const { container } = render(<NarrativeTimelinePanel />);
     expect(container.querySelector('.pacing-overlay')).toBeNull();
-    // 情绪侧同源降级：refId 无命中 → 卡内无底条。
+    // ch-1 (chapter index 0) projects onto all 5 scene cards in chapter 0 (s1×1 + s2×2 + s3×1 + s4×1)
+    expect(container.querySelectorAll('.emotion-bar--neg')).toHaveLength(5);
+    // Chapter column headers render reservoir bars even on empty chapter 3 (index 2, zero scenes)
+    const ch0Bar = container.querySelector(
+      '.emotion-chapter-bar[data-emo-chapter="0"]',
+    ) as HTMLElement | null;
+    const ch2Bar = container.querySelector(
+      '.emotion-chapter-bar[data-emo-chapter="2"]',
+    ) as HTMLElement | null;
+    expect(ch0Bar).not.toBeNull();
+    expect(ch0Bar!.classList.contains('emotion-chapter-bar--neg')).toBe(true);
+    expect(ch0Bar!.getAttribute('data-emo-polarity')).toBe('compress');
+    expect(ch0Bar!.getAttribute('title')).toBe('危机挤压蓄水');
+    expect(ch2Bar).not.toBeNull();
+    expect(ch2Bar!.classList.contains('emotion-chapter-bar--pos')).toBe(true);
+    expect(ch2Bar!.getAttribute('data-emo-polarity')).toBe('rebound');
+    expect(ch2Bar!.getAttribute('title')).toBe('翻盘爽点峰');
+  });
+
+  it('P0-10b episode-unit & act-unit emotion curves resolve by episodeId / phaseId and respect emotion toggle', () => {
+    useAppStore.setState({
+      creativeFields: {
+        scene_graph: graph(),
+        episode_outlines: EPISODES().map((e, i) => ({
+          ...e,
+          phase_ref: i < 2 ? 'phase-1' : 'phase-2',
+        })),
+        outline: {
+          phases: [
+            { id: 'phase-1', title: '第一卷' },
+            { id: 'phase-2', title: '第二卷' },
+          ],
+        },
+        emotion_curve: {
+          unit: 'episode',
+          points: [
+            { refId: 'e0', sceneMood: '首章蓄压', sceneVad: { v: -0.45, a: 0.4, d: -0.2 } },
+            { refId: 'e1', sceneMood: '次章空列爆发', sceneVad: { v: 0.72, a: 0.8, d: 0.5 } },
+          ],
+        },
+      },
+    } as any);
+    const { container, rerender } = render(<NarrativeTimelinePanel />);
+    expect(container.querySelectorAll('.emotion-bar--neg')).toHaveLength(5);
+    expect(
+      container
+        .querySelector('.emotion-chapter-bar[data-emo-chapter="0"]')
+        ?.getAttribute('data-emo-polarity'),
+    ).toBe('compress');
+    expect(
+      container
+        .querySelector('.emotion-chapter-bar[data-emo-chapter="1"]')
+        ?.getAttribute('data-emo-polarity'),
+    ).toBe('rebound');
+
+    // Toggle off hides both card bars and chapter header bars
+    useAppStore.setState({ overlayToggles: { ...ALL_ON, emotion: false } } as any);
+    rerender(<NarrativeTimelinePanel />);
     expect(container.querySelectorAll('.emotion-bar')).toHaveLength(0);
+    expect(container.querySelectorAll('.emotion-chapter-bar')).toHaveLength(0);
+
+    // Pure resolver check for act granularity
+    const actResolved = resolveEmotionPointsForTimeline(
+      {
+        unit: 'act',
+        points: [
+          {
+            refId: 'phase-1',
+            sceneMood: '卷一压抑',
+            sceneVad: { v: -0.5, a: 0.5, d: 0 },
+            characters: [],
+          },
+        ],
+        emotional_promises: [],
+        catharsis_points: [],
+      },
+      graph().nodes,
+      EPISODES().map((e, i) => ({ ...e, phase_ref: i < 2 ? 'phase-1' : 'phase-2' })),
+      [
+        { id: 'phase-1', title: '第一卷' },
+        { id: 'phase-2', title: '第二卷' },
+      ],
+    );
+    expect(actResolved.byChapter.has(0)).toBe(true);
+    expect(actResolved.byChapter.has(1)).toBe(true);
+    expect(actResolved.byChapter.has(2)).toBe(false);
+    expect(actResolved.byNode.get('s1')?.sceneMood).toBe('卷一压抑');
   });
 
   it('malformed curve data degrades silently (no bars, no crash)', () => {
     useAppStore.setState({
-      creativeFields: { scene_graph: graph(), emotion_curve: { nonsense: true }, pacing_curve: null },
+      creativeFields: {
+        scene_graph: graph(),
+        emotion_curve: { nonsense: true },
+        pacing_curve: null,
+      },
     } as any);
     const { container } = render(<NarrativeTimelinePanel />);
     expect(container.querySelectorAll('.scene-card')).toHaveLength(5);
@@ -250,41 +402,93 @@ describe('curve overlays via NarrativeTimelinePanel (integration)', () => {
     expect(container.querySelector('.pacing-overlay')).toBeNull();
   });
 
-  it('toolbar renders two groups + separator + disabled foreshadow placeholder', () => {
+  it('F6：面板内叠层工具栏退役——开关迁至页级「显示选项」菜单（overlayToggles 仍是单源）', () => {
     const { container } = render(<NarrativeTimelinePanel />);
-    const toolbar = container.querySelector('.narrative-timeline-toolbar') as HTMLElement;
-    expect(toolbar).not.toBeNull();
-    // 分组分隔线在第一组三开关与曲线组之间。
-    expect(toolbar.querySelector('.narrative-timeline-toolbar-sep')).not.toBeNull();
-    // 第二组：情绪/节奏可切换，伏笔禁用占位。
-    const emotionToggle = toolbar.querySelector('[data-overlay-key="emotion"]') as HTMLInputElement;
-    const pacingToggle = toolbar.querySelector('[data-overlay-key="pacing"]') as HTMLInputElement;
-    const foreshadowToggle = toolbar.querySelector('[data-overlay-key="foreshadow"]') as HTMLInputElement;
-    expect(emotionToggle.checked).toBe(true);
-    expect(pacingToggle.checked).toBe(true);
-    expect(foreshadowToggle.disabled).toBe(true);
-    // 文案来自 i18n（en locale fixture）。
-    expect(toolbar.textContent).toContain('Emotion');
-    expect(toolbar.textContent).toContain('Pacing');
-    expect(toolbar.textContent).toContain('Foreshadow (reserved)');
-    // 预留位 tooltip 说明来源（title 在 label 上——禁用 input 的 hover 不稳）。
-    const label = foreshadowToggle.closest('label') as HTMLElement;
-    expect(label.getAttribute('title')).toContain('promise-panel');
+    // 原面板内工具栏（.narrative-timeline-toolbar）不再渲染（防回魂负断言）。
+    expect(container.querySelector('.narrative-timeline-toolbar')).toBeNull();
+    // 叠层消费不受迁移影响：emotion 开着 → 色条照常渲染（门控读 store）。
+    expect(container.querySelectorAll('.emotion-bar')).toHaveLength(4);
+  });
+});
+
+// ── F6（2026-09-28 §7.4/UI-15）：叠层开关面 = 页级工具条「显示选项」Fluent 菜单 ──
+// 原 NTP 两组 checkbox 工具栏退役；菜单项经 portal 挂 document.body（Fluent
+// mountNode 约定）——断言面从 container 转到 body。行为契约不降级：五开关
+// checked 态、伏笔禁用占位、toggleOverlay 写通道、曲线缺失禁用诚实面全部保留。
+
+describe('display-options menu on the page toolbar (F6 overlay toggle surface)', () => {
+  beforeEach(() => {
+    useAppStore.setState({
+      creativeFields: {
+        scene_graph: graph(),
+        episode_outlines: EPISODES(),
+        emotion_curve: emotionCurve(),
+        pacing_curve: pacingCurve(),
+      },
+      overlayToggles: { ...ALL_ON },
+      resolvedLocale: 'en-US',
+    } as any);
   });
 
-  it('toggling emotion via the toolbar checkbox clears the bars (wired to toggleOverlay)', () => {
-    const { container } = render(<NarrativeTimelinePanel />);
-    expect(container.querySelectorAll('.emotion-bar')).toHaveLength(4);
-    const emotionToggle = container.querySelector('[data-overlay-key="emotion"]') as HTMLInputElement;
-    emotionToggle.click();
+  afterEach(() => {
+    cleanup();
+  });
+
+  /** 打开「显示选项」菜单（trigger 点击 → portal 内容挂 body），返回菜单项查询面。 */
+  function openDisplayOptions(container: HTMLElement): HTMLElement {
+    const trigger = container.querySelector(
+      '[data-toolbar-action="display-options"]',
+    ) as HTMLButtonElement | null;
+    expect(trigger, 'display-options trigger present in the page toolbar').not.toBeNull();
+    fireEvent.click(trigger!);
+    return document.body;
+  }
+
+  function menuItemOf(scope: HTMLElement, key: string): HTMLElement {
+    const item = scope.querySelector(`[data-overlay-key="${key}"]`) as HTMLElement | null;
+    expect(item, `menu item data-overlay-key=${key} present`).not.toBeNull();
+    return item!;
+  }
+
+  it('menu lists the five overlay toggles without the retired foreshadow placeholder', () => {
+    const { container } = render(<StructurePage />);
+    const body = openDisplayOptions(container);
+    // 五开关 + 伏笔跳转项（WP-5 退役禁用 checkbox 占位，改为激活的 menuitem 快捷跳转）。
+    for (const key of ['validation', 'displacement', 'visibility', 'emotion', 'pacing']) {
+      expect(body.querySelector(`[data-overlay-key="${key}"]`)).not.toBeNull();
+    }
+    const foreshadow = body.querySelector('[data-overlay-key="foreshadow"]');
+    expect(foreshadow).not.toBeNull();
+    expect(foreshadow?.getAttribute('role')).toBe('menuitem');
+    expect(foreshadow?.getAttribute('aria-disabled')).not.toBe('true');
+    expect(body.textContent).not.toContain('reserved');
+    expect(body.textContent).toContain('Emotion');
+    expect(body.textContent).toContain('Pacing');
+    // 开关项是 menuitemcheckbox，checked 态跟随 store（ALL_ON）。
+    const emotion = menuItemOf(body, 'emotion');
+    expect(emotion.getAttribute('aria-checked')).toBe('true');
+  });
+
+  it('clicking the emotion item flips overlayToggles.emotion (store stays the single source)', () => {
+    const { container } = render(<StructurePage />);
+    const body = openDisplayOptions(container);
+    fireEvent.click(menuItemOf(body, 'emotion'));
     expect(useAppStore.getState().overlayToggles.emotion).toBe(false);
+    // 曲线开关翻转后色条总闸立即生效（同一次渲染周期后的图已重新渲染）。
+    const cards = container.querySelectorAll('.emotion-bar');
+    expect(cards).toHaveLength(0);
   });
 });
 
 describe('curve overlays on the structure page (08-26 批 3 single-column stacking)', () => {
   beforeEach(() => {
     useAppStore.setState({
-      creativeFields: { scene_graph: graph(), episode_outlines: EPISODES(), emotion_curve: emotionCurve(), pacing_curve: pacingCurve() },
+      creativeFields: {
+        scene_graph: graph(),
+        episode_outlines: EPISODES(),
+        emotion_curve: emotionCurve(),
+        pacing_curve: pacingCurve(),
+      },
       overlayToggles: { ...ALL_ON },
       resolvedLocale: 'en-US',
     } as any);
@@ -316,7 +520,7 @@ describe('curve overlays on the structure page (08-26 批 3 single-column stacki
 // 诊断定谳：接线完好（toggle 即总闸）但草稿项目无曲线数据 → 勾选无视觉的「假坏
 // 死」。修法 = 缺数据的开关渲染为 disabled + 结构性说明，诚实零反馈。
 
-describe('curve overlay toggles go honestly DISABLED while their data is missing (batch 8.4)', () => {
+describe('curve overlay toggles go honestly DISABLED while their data is missing (batch 8.4 → F6 menu surface)', () => {
   beforeEach(() => {
     useAppStore.setState({
       creativeFields: { scene_graph: graph(), episode_outlines: EPISODES() },
@@ -326,10 +530,15 @@ describe('curve overlay toggles go honestly DISABLED while their data is missing
   });
   afterEach(() => cleanup());
 
-  const toggleOf = (container: HTMLElement, key: string) =>
-    container.querySelector(`[data-overlay-key="${key}"]`) as HTMLInputElement;
+  function openMenu(container: HTMLElement): HTMLElement {
+    fireEvent.click(container.querySelector('[data-toolbar-action="display-options"]')!);
+    return document.body;
+  }
 
-  it('data present → both curve toggles stay enabled (and carry no disabled chrome)', () => {
+  const itemOf = (scope: HTMLElement, key: string) =>
+    scope.querySelector(`[data-overlay-key="${key}"]`) as HTMLElement;
+
+  it('data present → both curve toggles stay enabled', () => {
     useAppStore.setState({
       creativeFields: {
         scene_graph: graph(),
@@ -338,24 +547,24 @@ describe('curve overlay toggles go honestly DISABLED while their data is missing
         pacing_curve: pacingCurve(),
       },
     } as any);
-    const { container } = render(<NarrativeTimelinePanel />);
-    expect(toggleOf(container, 'emotion').disabled).toBe(false);
-    expect(toggleOf(container, 'pacing').disabled).toBe(false);
-    expect((toggleOf(container, 'emotion').closest('label') as HTMLElement).className)
-      .not.toContain('--disabled');
+    const { container } = render(<StructurePage />);
+    const body = openMenu(container);
+    for (const key of ['emotion', 'pacing'] as const) {
+      const item = itemOf(body, key);
+      expect(item.getAttribute('aria-disabled')).not.toBe('true');
+      // slice 态保留显示（数据补上后以上次偏好直接生效）。
+      expect(item.getAttribute('aria-checked')).toBe('true');
+    }
   });
 
-  it('curves absent → disabled checkboxes whose labels explain the missing data (per-kind i18n)', () => {
-    const { container } = render(<NarrativeTimelinePanel />);
+  it('curves absent → disabled menu items whose titles explain the missing data (per-kind i18n)', () => {
+    const { container } = render(<StructurePage />);
+    const body = openMenu(container);
     const expected = { emotion: 'No emotion annotation', pacing: 'No pacing annotation' };
     for (const key of ['emotion', 'pacing'] as const) {
-      const input = toggleOf(container, key);
-      expect(input.disabled).toBe(true);
-      // slice 态保留（数据补上后以上次偏好直接生效）。
-      expect(input.checked).toBe(true);
-      const label = input.closest('label') as HTMLElement;
-      expect(label.className).toContain('narrative-timeline-toolbar-toggle--disabled');
-      expect(label.getAttribute('title')).toContain(expected[key]);
+      const item = itemOf(body, key);
+      expect(item.getAttribute('aria-disabled')).toBe('true');
+      expect(item.getAttribute('title')).toContain(expected[key]);
     }
   });
 
@@ -368,15 +577,17 @@ describe('curve overlay toggles go honestly DISABLED while their data is missing
         pacing_curve: { unit: 'scene', points: [] },
       },
     } as any);
-    const { container } = render(<NarrativeTimelinePanel />);
-    expect(toggleOf(container, 'emotion').disabled).toBe(true);
-    expect(toggleOf(container, 'pacing').disabled).toBe(true);
+    const { container } = render(<StructurePage />);
+    const body = openMenu(container);
+    expect(itemOf(body, 'emotion').getAttribute('aria-disabled')).toBe('true');
+    expect(itemOf(body, 'pacing').getAttribute('aria-disabled')).toBe('true');
   });
 
   it('first-group toggles (validation/displacement/visibility) are untouched by curve availability', () => {
-    const { container } = render(<NarrativeTimelinePanel />);
+    const { container } = render(<StructurePage />);
+    const body = openMenu(container);
     for (const key of ['validation', 'displacement', 'visibility']) {
-      expect(toggleOf(container, key).disabled).toBe(false);
+      expect(itemOf(body, key).getAttribute('aria-disabled')).not.toBe('true');
     }
   });
 });

@@ -108,10 +108,7 @@ describe('workflow-sync DEPENDENCY_EDGES + stale 管理', () => {
     });
 
     it('空 currentStale → 空（noop）', () => {
-      const result = clearStaleFields(
-        [] as CreativeFieldKey[],
-        ['outline'] as CreativeFieldKey[],
-      );
+      const result = clearStaleFields([] as CreativeFieldKey[], ['outline'] as CreativeFieldKey[]);
       expect(result).toEqual([]);
     });
   });

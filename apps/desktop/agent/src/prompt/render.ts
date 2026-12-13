@@ -13,7 +13,10 @@ export function buildSystemPrompt(opts: {
   return parts.join('\n\n');
 }
 
-export function appendToolDescriptions(systemPrompt: string, tools: Array<{ id: string; description: string }>): string {
+export function appendToolDescriptions(
+  systemPrompt: string,
+  tools: Array<{ id: string; description: string }>,
+): string {
   const descriptions = tools.map((tool) => `- ${tool.id}: ${tool.description}`).join('\n');
   return `${systemPrompt}\n\n# Available Tools\n\n${descriptions || '(no tools available)'}`;
 }

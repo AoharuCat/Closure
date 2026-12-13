@@ -1,33 +1,24 @@
+import { WORKSPACE_DIRECTORY_NAME } from '@closure/shared-contracts';
 import { existsSync, mkdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
+import { AsyncLocalStorage } from 'node:async_hooks';
 import { z } from 'zod';
-import { atomicWriteFileSync } from '@orison/shared-contracts/fs/atomicWrite';
+import { foldPathForDenyOrKey } from '@closure/shared-contracts';
+import { atomicWriteFileSync } from '@closure/shared-contracts/fs/atomicWrite';
 import { logger } from '../logger';
-import type { BgNotifyChannel, BgTaskHandle } from '../types';
-
-// ── 09-21-subagent-bg-decouple W1（design §1.1 / §4.2）：后台子 agent 任务注册表 ──
-//
-// BgTaskRegistry 记录 leader 经 spawn_agent_bg 派发的后台子 agent（taskId / parent / child 会话 /
-// role / 状态 / 结果 / 通知偏好 / AbortController），子会话不即弃（evict 豁免在 subagent.ts
-// dispatchBackground——本模块只做记账，不碰会话生命周期）。职责边界（ADR-3 范式判据）：状态读写 /
-// 容量记账 / 落盘镜像 / LRU 保留 = 纯代码；「任务怎么跑」归 child runLoop（subagent.ts），「结果
-// 送达怎么通知 leader」归 W2（notifyLeaderEvent / 摘要段）。
-//
-// 落盘镜像：`{projectPath}/.orison/bg-tasks.json`（mirror 同目录同族的 batches.json——读写经
-// shared-contracts fs/atomicWrite；BOM-strip / malformed → graceful null + warn；per-element
-// safeParse filter 坏条目单独丢不全丢）。**运行中先写 running 行**（崩溃后 reconcileInterrupted
-// 才有据可标——否则进程死则任务蒸发）；完成后回写含 result content 的终态行。
-//
-// 保留帽（CR 反哺 09-22 ② 定谳 + CR-2 修订）：终态记录 mirror batches.json BATCH_RECORD_CAP=10
-// 先例——**内存 registry 与磁盘同帽（BG_TASK_RECORD_CAP=10 / 每项目）**。论证：终态记录是历史
-// （UI 历史可检视 + leader 补查），无帽 = 纯慢泄漏（每任务一行 + result.content 常驻内存）；帽内
-// 可检视、帽外随对账清理——「历史可检视」承诺随帽收敛。淘汰策略 = 终态迁移时间（updatedAt）LRU，
-// 最老终态先出；**running 记录永不淘汰**（活跃状态非历史，且每项目 ≤ MAX_BG_PER_PROJECT，量有
-// 界）。**claimed !== true（未领取）的终态记录同样永不淘汰**（CR-2：「结果不丢」破约防护——帽只
-// 作用于已领池；全部未领超帽时仅 warn 不淘汰）。claim 不二次释放 content：帽已兜住总量，二次释放
-// 会把「bg_task_result 再查拿不到」的回归面换进来（claim 语义只驱动 W2 摘要段 + CR-2 淘汰豁免，
-// 不做内存记账开关）。
+import {
+  MAX_BG_AUTO_RESUME_ATTEMPTS,
+  type BgNotifyChannel,
+  type BgTaskHandle,
+  type BgTaskInitiator,
+  type ResumeBgTaskResult,
+} from '../types';
+import {
+  assertProjectPersistenceWritable,
+  isProjectPersistenceSealed,
+  withProjectPersistenceAdmission,
+} from '../agent/sessionTranscriptSink';
 
 /** 每项目同时在跑的后台任务上限（design D5：常量非配置，V1；超帽 BgCapacityError 响亮拒绝不排队）。 */
 export const MAX_BG_PER_PROJECT = 3;
@@ -35,13 +26,7 @@ export const MAX_BG_PER_PROJECT = 3;
 /** 每项目保留的终态记录数（completed/failed/aborted/interrupted 合计；mirror batches.json cap 10）。 */
 export const BG_TASK_RECORD_CAP = 10;
 
-/**
- * 后台任务看门狗超时（CR-6，慷慨常量非配置）：running 态超过此时长无任何终态 → 强制 settle failed
- * 释放帽槽位。论证 30min：合法长活（深研究 / 拆书分析 / 弧审读）分钟级到十几分钟量级——30min 零
- * 终态几乎必然 = 子 runLoop 悬挂（LLM 调用无 abort 支持卡死等），保留槽位至重启的代价（帽 3 卡满
- * 不能再派）远大于误杀一个超长活的风险；且看门狗 settle 是 last-write-wins（迟到真终态照常覆写，
-* 见 settleTask），误杀不丢真结果。
- */
+/** 后台任务看门狗超时（CR-6，30min）：running 超时无终态则强制 settle failed 释放槽位；自触发 abort 不覆写，仅未续跑/对账前迟到真 completed 可补录并清 error。 */
 export const BG_TASK_TIMEOUT_MS = 30 * 60 * 1000;
 
 export type BgTaskStatus = 'running' | 'completed' | 'failed' | 'aborted' | 'interrupted';
@@ -61,11 +46,19 @@ export interface BgTaskRecord {
   childSessionId: string;
   role: string;
   projectPath: string;
-  /** 派发 prompt 首 120 字（UI/日志/摘要段用，不存全量——防注册表膨胀）。 */
+  /** 派发 prompt 首 120 字（UI/日志/摘要段用）。 */
   promptDigest: string;
+  /** 完整初始派发 prompt（供断点续跑时回溯原始任务目标，向后兼容旧记录可选）。 */
+  prompt?: string;
   status: BgTaskStatus;
   startedAt: number;
   updatedAt: number;
+  endedAt?: number;
+  interruptedAt?: number;
+  resumedAt?: number;
+  resumedBy?: BgTaskInitiator;
+  /** 主力 Agent 自动拉起计数（默认 0，熔断上限 MAX_BG_AUTO_RESUME_ATTEMPTS = 2）。 */
+  autoResumeCount?: number;
   /** 仅 completed 且未到淘汰线时在（SubagentResult.content——上下文隔离纪律：只 content）。 */
   result?: { content: string };
   error?: string;
@@ -82,9 +75,15 @@ const bgTaskRecordSchema = z.object({
   role: z.string(),
   projectPath: z.string().min(1),
   promptDigest: z.string(),
+  prompt: z.string().optional(),
   status: z.enum(['running', 'completed', 'failed', 'aborted', 'interrupted']),
   startedAt: z.number(),
   updatedAt: z.number(),
+  endedAt: z.number().optional(),
+  interruptedAt: z.number().optional(),
+  resumedAt: z.number().optional(),
+  resumedBy: z.enum(['author', 'leader']).optional(),
+  autoResumeCount: z.number().int().nonnegative().optional(),
   result: z.object({ content: z.string() }).optional(),
   error: z.string().optional(),
   notify: z.enum(['toast', 'wake', 'silent']),
@@ -97,7 +96,9 @@ export class BgCapacityError extends Error {
     public readonly runningCount: number,
     public readonly limit: number = MAX_BG_PER_PROJECT,
   ) {
-    super(`background task capacity reached for project "${projectPath}": ${runningCount}/${limit} running`);
+    super(
+      `background task capacity reached for project "${projectPath}": ${runningCount}/${limit} running`,
+    );
     this.name = 'BgCapacityError';
   }
 }
@@ -114,8 +115,11 @@ const BOM_CHAR_CODE = 0xfeff;
  * 仅做比较面必要部分（分隔符 + 大小写 + 尾斜杠）。
  */
 function normalizeProjectPathForCompare(p: string): string {
-  const slashed = p.replace(/\\/g, '/').replace(/\/+$/, '');
-  return process.platform === 'win32' ? slashed.toLowerCase() : slashed;
+  return foldPathForDenyOrKey(p);
+}
+
+export function isSameBgProjectPath(a: string, b: string): boolean {
+  return normalizeProjectPathForCompare(a) === normalizeProjectPathForCompare(b);
 }
 
 /**
@@ -124,7 +128,10 @@ function normalizeProjectPathForCompare(p: string): string {
  * 破约防护）；帽溢出只淘汰已领记录（最老优先）。已领全部淘汰仍超帽（全未领超帽族）→ 全保
  * 不淘汰（kept 超帽，caller 负责警告）。返 kept（帽内 + 未领豁免）与 evicted（被淘汰记录）。
  */
-export function applyBgTaskRecordCap(terminal: BgTaskRecord[]): { kept: BgTaskRecord[]; evicted: BgTaskRecord[] } {
+export function applyBgTaskRecordCap(terminal: BgTaskRecord[]): {
+  kept: BgTaskRecord[];
+  evicted: BgTaskRecord[];
+} {
   const sorted = [...terminal].sort((a, b) => b.updatedAt - a.updatedAt);
   const overflow = sorted.length - BG_TASK_RECORD_CAP;
   if (overflow <= 0) return { kept: sorted, evicted: [] };
@@ -138,7 +145,7 @@ export function applyBgTaskRecordCap(terminal: BgTaskRecord[]): { kept: BgTaskRe
 }
 
 function bgTasksFilePath(projectPath: string): string {
-  return path.join(projectPath, '.orison', 'bg-tasks.json');
+  return path.join(projectPath, WORKSPACE_DIRECTORY_NAME, 'bg-tasks.json');
 }
 
 /**
@@ -175,7 +182,10 @@ export function loadBgTaskRecords(projectPath: string): BgTaskRecord[] | null {
     return null;
   }
   if (!Array.isArray(parsed)) {
-    logger.warn({ projectPath }, 'bg-tasks: bg-tasks.json not an array → null (delete file to reset)');
+    logger.warn(
+      { projectPath },
+      'bg-tasks: bg-tasks.json not an array → null (delete file to reset)',
+    );
     return null;
   }
   const records: BgTaskRecord[] = [];
@@ -199,12 +209,30 @@ export function loadBgTaskRecords(projectPath: string): BgTaskRecord[] | null {
 
 /** 写后台任务记录数组（原子写 + 终态保留帽〔CR-2：未领永不淘汰，shared 纯函数单源〕；mkdir .orison 防御——mirror saveBatchRuns）。 */
 export function saveBgTaskRecords(projectPath: string, records: BgTaskRecord[]): void {
+  assertProjectPersistenceWritable(projectPath);
   const running = records.filter((r) => r.status === 'running');
   const { kept } = applyBgTaskRecordCap(records.filter((r) => r.status !== 'running'));
-  const dir = path.join(projectPath, '.orison');
+  const dir = path.join(projectPath, WORKSPACE_DIRECTORY_NAME);
   if (!existsSync(dir)) mkdirSync(dir, { recursive: true });
-  atomicWriteFileSync(bgTasksFilePath(projectPath), JSON.stringify([...running, ...kept], null, 2), 'utf-8');
+  atomicWriteFileSync(
+    bgTasksFilePath(projectPath),
+    JSON.stringify([...running, ...kept], null, 2),
+    'utf-8',
+  );
 }
+
+type BgTaskRollbackSnapshot = Pick<
+  BgTaskRecord,
+  | 'parentSessionId'
+  | 'status'
+  | 'endedAt'
+  | 'error'
+  | 'claimed'
+  | 'resumedAt'
+  | 'resumedBy'
+  | 'autoResumeCount'
+  | 'updatedAt'
+>;
 
 // ── 注册表（进程内单例——mirror getDefaultRunStateStore 姿态）──
 
@@ -214,6 +242,10 @@ export class BgTaskRegistry {
   private readonly controllers = new Map<string, AbortController>();
   /** taskId → 看门狗定时器（CR-6；仅 running 存在，settleTask 清——unref 不驻留事件循环）。 */
   private readonly watchdogs = new Map<string, ReturnType<typeof setTimeout>>();
+  /** taskId → 执行轮次代际号（resumeBg / reconcileInterrupted 递增，防止旧悬挂 promise 覆盖新一轮状态）。 */
+  private readonly taskEpochs = new Map<string, number>();
+  /** 测试重置代际号（__clearForTest 递增，隔离重置前悬挂协程）。 */
+  private registryEpoch = 0;
 
   /**
    * 登记并启动一个后台任务。`input.start` 同步调用（内部建 child session + beginRun + 起飞
@@ -234,8 +266,19 @@ export class BgTaskRegistry {
       childSessionId: string;
       outcome: Promise<BgTaskOutcome>;
     };
+    /** Actual registry settlement precedes notification; its returned tail belongs to this accepted resource. */
+    onSettled?: (args: {
+      taskId: string;
+      childSessionId: string;
+      outcome: BgTaskOutcome;
+    }) => Promise<void>;
   }): BgTaskHandle {
-    const runningCount = this.listByProject(input.projectPath).filter((r) => r.status === 'running').length;
+    if (isProjectPersistenceSealed(input.projectPath))
+      throw new Error('project-restore-in-progress');
+    assertProjectPersistenceWritable(input.projectPath);
+    const runningCount = this.listByProject(input.projectPath).filter(
+      (r) => r.status === 'running',
+    ).length;
     if (runningCount >= MAX_BG_PER_PROJECT) {
       throw new BgCapacityError(input.projectPath, runningCount);
     }
@@ -253,43 +296,27 @@ export class BgTaskRegistry {
       role: input.role,
       projectPath: input.projectPath,
       promptDigest: input.prompt.slice(0, 120),
+      prompt: input.prompt,
       status: 'running',
       startedAt: now,
       updatedAt: now,
+      autoResumeCount: 0,
       notify: input.notify,
     };
     this.records.set(taskId, record);
-    this.controllers.set(taskId, controller);
-    // CR-6 看门狗：running 超 BG_TASK_TIMEOUT_MS 无终态 → 强制 settle failed（释放帽槽位，
-    // 防「子 runLoop 悬挂 → 槽位卡死至重启」）。unref：定时器不驻留事件循环（测试 pending-forever
-    // 桩不挂进程退出；生产进程本就常驻无差）。settleTask 统一清（正常终态先到先清）。
-    const watchdog = setTimeout(() => {
-      logger.warn(
-        { taskId, role: input.role, projectPath: input.projectPath, timeoutMs: BG_TASK_TIMEOUT_MS },
+    this.launchAdmittedTask({
+      taskId,
+      projectPath: input.projectPath,
+      role: input.role,
+      childSessionId: started.childSessionId,
+      outcome: started.outcome,
+      controller,
+      onSettled: input.onSettled,
+      watchdogMessage:
         'bg-tasks: task exceeded watchdog timeout → settle failed (stuck slot protection, CR-6)',
-      );
-      // 尽力顺带停 runLoop（abort 走既有取消链）；若 runLoop 迟后仍给出真终态，settle 以
-      // last-write-wins 覆写（如实呈现，看门狗行不掩盖真结果）。
-      this.controllers.get(taskId)?.abort(new DOMException('Aborted', 'AbortError'));
-      this.settleTask(taskId, {
-        status: 'failed',
-        error: `后台任务超过 ${Math.round(BG_TASK_TIMEOUT_MS / 60000)} 分钟无终态，已按超时收尾（看门狗强制结算）`,
-      });
-    }, BG_TASK_TIMEOUT_MS);
-    watchdog.unref?.();
-    this.watchdogs.set(taskId, watchdog);
-    // 运行中先落盘 running 行——崩溃后 reconcileInterrupted 才有据可标 interrupted（design §4.2）。
-    // 写盘失败 graceful（记账面故障不破子 run 本体）。
-    this.persistProject(input.projectPath);
-
-    // outcome 永不 reject（dispatchBackground 契约）；防御性 catch 兜协议破坏，不挂 unhandled。
-    started.outcome.then(
-      (outcome) => this.settleTask(taskId, outcome),
-      (err) => this.settleTask(taskId, {
-        status: 'failed',
-        error: err instanceof Error ? err.message : String(err),
-      }),
-    );
+      settlementFailMessage:
+        'bg-tasks: actual settlement failed; restore cannot treat an in-flight tail as drained',
+    });
 
     return { taskId, childSessionId: started.childSessionId, role: input.role, status: 'running' };
   }
@@ -308,7 +335,9 @@ export class BgTaskRegistry {
    * 大小写/分隔符漂移路径不再漏匹配（normalizeProjectPathForCompare 词表 mirror shell）。 */
   listByProject(projectPath: string): BgTaskRecord[] {
     const key = normalizeProjectPathForCompare(projectPath);
-    return [...this.records.values()].filter((r) => normalizeProjectPathForCompare(r.projectPath) === key);
+    return [...this.records.values()].filter(
+      (r) => normalizeProjectPathForCompare(r.projectPath) === key,
+    );
   }
 
   /** 全部任务（CR-5：childSessionId 反查面——被删会话可能本身是某后台任务的子会话）。 */
@@ -335,10 +364,13 @@ export class BgTaskRegistry {
    */
   markClaimed(
     taskId: string,
-  ): { ok: true; alreadyClaimed: boolean; record: BgTaskRecord } | { ok: false; reason: 'not-found' | 'not-completed' } {
+  ):
+    | { ok: true; alreadyClaimed: boolean; record: BgTaskRecord }
+    | { ok: false; reason: 'not-found' | 'not-completed' } {
     const record = this.records.get(taskId);
     if (!record) return { ok: false, reason: 'not-found' };
     if (record.status !== 'completed') return { ok: false, reason: 'not-completed' };
+    assertProjectPersistenceWritable(record.projectPath);
     const alreadyClaimed = record.claimed === true;
     record.claimed = true;
     record.updatedAt = Date.now();
@@ -347,24 +379,213 @@ export class BgTaskRegistry {
   }
 
   /**
+   * 非破坏性加载项目磁盘上的后台任务记录到内存（不改写正在本进程运行的 running 记录）。
+   * 供主力 Agent 状态快照感知与按需 resume 查询使用。
+   */
+  hydrateProject(projectPath: string): BgTaskRecord[] {
+    const disk = loadBgTaskRecords(projectPath);
+    if (disk === null) return this.listByProject(projectPath);
+    for (const record of disk) {
+      if (!this.records.has(record.taskId)) {
+        this.records.set(record.taskId, record);
+      }
+    }
+    return this.listByProject(projectPath);
+  }
+
+  /**
+   * 从断点恢复一个 interrupted / failed（或作者显式指定的 aborted）后台任务：
+   * - initiatedBy === 'leader' 时严禁恢复作者取消（aborted）的任务，且强制校验 autoResumeCount < 2 熔断上限；
+   * - 复用原 taskId 与原 childSessionId，继续落盘与结算通知生命周期。
+   */
+  resumeBg(input: {
+    taskId: string;
+    projectPath?: string;
+    initiatedBy?: BgTaskInitiator;
+    newParentSessionId?: string;
+    start: (args: { taskId: string; record: BgTaskRecord; signal: AbortSignal }) => {
+      childSessionId: string;
+      outcome: Promise<BgTaskOutcome>;
+    };
+    onSettled?: (args: {
+      taskId: string;
+      childSessionId: string;
+      outcome: BgTaskOutcome;
+    }) => Promise<void>;
+  }): ResumeBgTaskResult {
+    if (input.projectPath && !this.records.has(input.taskId)) {
+      this.hydrateProject(input.projectPath);
+    }
+    const record = this.records.get(input.taskId);
+    if (!record) {
+      return {
+        ok: false,
+        code: 'not-found',
+        error: `找不到后台任务 "${input.taskId}"`,
+      };
+    }
+    const initiatedBy: BgTaskInitiator = input.initiatedBy ?? 'author';
+    if (record.status === 'aborted' && initiatedBy === 'leader') {
+      return {
+        ok: false,
+        code: 'aborted-by-author',
+        error: '该后台任务由作者主动取消，禁止主力 Agent 自动拉起',
+        task: { ...record },
+      };
+    }
+    const resumableStatuses: BgTaskStatus[] =
+      initiatedBy === 'leader' ? ['interrupted', 'failed'] : ['interrupted', 'failed', 'aborted'];
+    if (!resumableStatuses.includes(record.status)) {
+      return {
+        ok: false,
+        code: 'invalid-state',
+        error: `后台任务当前状态为 "${record.status}"，不可执行断点续跑`,
+        task: { ...record },
+      };
+    }
+    const currentAutoCount = record.autoResumeCount ?? 0;
+    if (initiatedBy === 'leader' && currentAutoCount >= MAX_BG_AUTO_RESUME_ATTEMPTS) {
+      return {
+        ok: false,
+        code: 'auto-resume-limit',
+        error: `后台任务自动恢复次数已达熔断上限（${currentAutoCount}/${MAX_BG_AUTO_RESUME_ATTEMPTS}），请由作者手动检查或恢复`,
+        task: { ...record },
+      };
+    }
+    if (isProjectPersistenceSealed(record.projectPath)) {
+      return {
+        ok: false,
+        code: 'operation-failed',
+        error: 'project-restore-in-progress',
+        task: { ...record },
+      };
+    }
+    try {
+      assertProjectPersistenceWritable(record.projectPath);
+    } catch (err) {
+      return {
+        ok: false,
+        code: 'operation-failed',
+        error: err instanceof Error ? err.message : String(err),
+        task: { ...record },
+      };
+    }
+    const runningCount = this.listByProject(record.projectPath).filter(
+      (r) => r.status === 'running',
+    ).length;
+    if (runningCount >= MAX_BG_PER_PROJECT) {
+      return {
+        ok: false,
+        code: 'capacity-exceeded',
+        error: `当前项目并行后台任务已满（${runningCount}/${MAX_BG_PER_PROJECT}），请等待已有任务结束后再恢复`,
+        task: { ...record },
+      };
+    }
+
+    const controller = new AbortController();
+    let started: { childSessionId: string; outcome: Promise<BgTaskOutcome> };
+    try {
+      started = input.start({ taskId: record.taskId, record, signal: controller.signal });
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      const isMissingSession = msg.includes('session-missing') || msg.includes('not found');
+      return {
+        ok: false,
+        code: isMissingSession ? 'session-missing' : 'operation-failed',
+        error: msg,
+        task: { ...record },
+      };
+    }
+
+    const prevSnapshot: BgTaskRollbackSnapshot = {
+      parentSessionId: record.parentSessionId,
+      status: record.status,
+      endedAt: record.endedAt,
+      error: record.error,
+      claimed: record.claimed,
+      resumedAt: record.resumedAt,
+      resumedBy: record.resumedBy,
+      autoResumeCount: record.autoResumeCount,
+      updatedAt: record.updatedAt,
+    };
+    const now = Date.now();
+    const reboundParent = input.newParentSessionId?.trim();
+    if (reboundParent) record.parentSessionId = reboundParent;
+    record.status = 'running';
+    record.endedAt = undefined;
+    record.error = undefined;
+    record.claimed = undefined;
+    record.resumedAt = now;
+    record.resumedBy = initiatedBy;
+    if (initiatedBy === 'leader') record.autoResumeCount = currentAutoCount + 1;
+    else if (record.autoResumeCount === undefined) record.autoResumeCount = 0;
+    record.updatedAt = now;
+    const prevWatchdog = this.watchdogs.get(record.taskId);
+    if (prevWatchdog !== undefined) {
+      clearTimeout(prevWatchdog);
+      this.watchdogs.delete(record.taskId);
+    }
+
+    const initialPersistError = this.launchAdmittedTask({
+      taskId: record.taskId,
+      projectPath: record.projectPath,
+      role: record.role,
+      childSessionId: started.childSessionId,
+      outcome: started.outcome,
+      controller,
+      onSettled: input.onSettled,
+      rollbackSnapshot: prevSnapshot,
+      watchdogMessage: 'bg-tasks: resumed task exceeded watchdog timeout → settle failed',
+      settlementFailMessage: 'bg-tasks: resumed task settlement failed',
+    });
+
+    if (initialPersistError !== undefined) {
+      return {
+        ok: false,
+        code: 'operation-failed',
+        error:
+          initialPersistError instanceof Error
+            ? initialPersistError.message
+            : String(initialPersistError),
+        task: { ...record },
+      };
+    }
+
+    const handle: BgTaskHandle = {
+      taskId: record.taskId,
+      childSessionId: started.childSessionId,
+      role: record.role,
+      status: 'running',
+    };
+    return { ok: true, handle, task: { ...record } };
+  }
+
+  /**
    * 启动对账（app 重启后 shell 侧逐项目调，W3 接线；形态 mirror reconcileStaleProjectRuns 时序）：
-   * 磁盘 running 行改 interrupted 回写（不复活不谎报 running——design D6/R7）+ 全部记录 hydrate 进
-   * 内存（completed/failed/aborted 行照常可查——「历史可检视」）。读失败（null）→ 不回写不动文件
-   * （CR-008：瞬时不可读不热覆写）。返被标 interrupted 的记录。
+   * 磁盘 running 行改 interrupted 回写（不谎报 running，保留断点供一键恢复或主力 Agent 自动拉起）+
+   * 全部记录 hydrate 进内存（completed/failed/aborted 行照常可查——「历史可检视」）。读失败（null）→
+   * 不回写不动文件（CR-008：瞬时不可读不热覆写）。返被标 interrupted 的记录。
    */
   reconcileInterrupted(projectPath: string): BgTaskRecord[] {
+    assertProjectPersistenceWritable(projectPath);
     const disk = loadBgTaskRecords(projectPath);
     if (disk === null) return [];
     const interrupted: BgTaskRecord[] = [];
     for (const record of disk) {
-      if (record.status === 'running') {
+      if (record.status === 'running' && !this.controllers.has(record.taskId)) {
+        const now = Date.now();
         record.status = 'interrupted';
-        record.updatedAt = Date.now();
-        record.error = record.error ?? '应用重启时后台任务仍在运行——后台任务不跨重启续跑';
+        record.interruptedAt = now;
+        record.endedAt = now;
+        record.updatedAt = now;
+        record.error = record.error ?? '应用重启或异常退出时后台任务未完成，可从断点继续运行';
         interrupted.push(record);
       }
-      // 全量 hydrate（幂等覆盖——重启后内存从空到有；同 taskId 二次对账 Map set 天然幂等）。
-      this.records.set(record.taskId, record);
+      // 全量 hydrate（若内存中已有活跃 running 控制器则保留内存实时态）。
+      if (!this.controllers.has(record.taskId)) {
+        this.records.set(record.taskId, record);
+        this.taskEpochs.set(record.taskId, (this.taskEpochs.get(record.taskId) ?? 0) + 1);
+      }
     }
     if (interrupted.length > 0) {
       this.persistProject(projectPath);
@@ -376,34 +597,241 @@ export class BgTaskRegistry {
     return interrupted;
   }
 
-  /** 终态回写（outcome 链 / 看门狗唯一调用点）：清看门狗 + 更新记录 + 释放取消句柄 + 落盘。
-   * 后到 settle 覆写先到（last-write-wins——看门狗先行 settle 后真终态迟到时如实覆写）。 */
-  private settleTask(taskId: string, outcome: BgTaskOutcome): void {
+  /**
+   * 作者在恢复横幅显式点击「忽略/放弃」时，安全将 interrupted 记录归档为 aborted 并走统一落盘帽逻辑。
+   * 仅允许转写 status === 'interrupted'，绝不误伤正在 running 或已完成记录。
+   */
+  dismissInterrupted(
+    taskId: string,
+  ):
+    | { ok: true }
+    | { ok: false; reason: 'not-found' | 'not-interrupted' | 'operation-failed'; error: string } {
     const record = this.records.get(taskId);
+    if (!record) return { ok: false, reason: 'not-found', error: 'bg-task-not-found' };
+    if (record.status !== 'interrupted')
+      return {
+        ok: false,
+        reason: 'not-interrupted',
+        error: `bg-task-not-interrupted:${record.status}`,
+      };
+    try {
+      assertProjectPersistenceWritable(record.projectPath);
+    } catch (err) {
+      return {
+        ok: false,
+        reason: 'operation-failed',
+        error: err instanceof Error ? err.message : String(err),
+      };
+    }
+    const now = Date.now();
+    record.status = 'aborted';
+    record.endedAt = now;
+    record.updatedAt = now;
+    this.taskEpochs.set(taskId, (this.taskEpochs.get(taskId) ?? 0) + 1);
+    this.persistProject(record.projectPath);
+    return { ok: true };
+  }
+
+  /** 受准入保护的启动与结算单源：先落盘 running 行，成功后再挂 controller 与 30 分钟看门狗；失败即清零残留。 */
+  private launchAdmittedTask(args: {
+    taskId: string;
+    projectPath: string;
+    role: string;
+    childSessionId: string;
+    outcome: Promise<BgTaskOutcome>;
+    controller: AbortController;
+    onSettled?: (args: {
+      taskId: string;
+      childSessionId: string;
+      outcome: BgTaskOutcome;
+    }) => Promise<void>;
+    rollbackSnapshot?: BgTaskRollbackSnapshot;
+    watchdogMessage: string;
+    settlementFailMessage: string;
+  }): unknown {
+    const { taskId, projectPath, role, childSessionId, controller, rollbackSnapshot } = args;
+    const expectedRegistryEpoch = this.registryEpoch;
+    const attemptEpoch = (this.taskEpochs.get(taskId) ?? 0) + 1;
+    this.taskEpochs.set(taskId, attemptEpoch);
+    let initialPersistError: unknown;
+    const settlement = withProjectPersistenceAdmission(projectPath, async () => {
+      try {
+        this.persistProject(projectPath);
+      } catch (err) {
+        initialPersistError = err;
+        this.cleanupFailedLaunch(
+          taskId,
+          expectedRegistryEpoch,
+          attemptEpoch,
+          controller,
+          err,
+          rollbackSnapshot,
+        );
+        void args.outcome.catch(() => undefined);
+        throw err;
+      }
+      this.controllers.set(taskId, controller);
+      let watchdogEpoch: number | undefined;
+      let watchdogNotified: Promise<void> | undefined;
+      const watchdog = setTimeout(
+        AsyncLocalStorage.bind(() => {
+          if (
+            this.registryEpoch !== expectedRegistryEpoch ||
+            this.taskEpochs.get(taskId) !== attemptEpoch
+          )
+            return;
+          watchdogEpoch = attemptEpoch + 1;
+          this.taskEpochs.set(taskId, watchdogEpoch);
+          logger.warn(
+            { taskId, role, projectPath, timeoutMs: BG_TASK_TIMEOUT_MS },
+            args.watchdogMessage,
+          );
+          this.controllers.get(taskId)?.abort(new DOMException('Aborted', 'AbortError'));
+          const timeoutOutcome: BgTaskOutcome = {
+            status: 'failed',
+            error: `后台任务超过 ${Math.round(BG_TASK_TIMEOUT_MS / 60000)} 分钟无终态，已按超时收尾（看门狗强制结算）`,
+          };
+          try {
+            if (!this.settleTask(taskId, timeoutOutcome)) return;
+          } catch (err) {
+            logger.warn(
+              { taskId, projectPath, err: err instanceof Error ? err.message : String(err) },
+              'bg-tasks: watchdog settle failed',
+            );
+            return;
+          }
+          watchdogNotified = Promise.resolve()
+            .then(() => args.onSettled?.({ taskId, childSessionId, outcome: timeoutOutcome }))
+            .catch((err: unknown) => {
+              logger.warn(
+                { taskId, projectPath, err: err instanceof Error ? err.message : String(err) },
+                'bg-tasks: watchdog onSettled failed',
+              );
+            });
+        }),
+        BG_TASK_TIMEOUT_MS,
+      );
+      watchdog.unref?.();
+      this.watchdogs.set(taskId, watchdog);
+
+      const outcome = await args.outcome.catch(
+        (err): BgTaskOutcome => ({
+          status: 'failed',
+          error: err instanceof Error ? err.message : String(err),
+        }),
+      );
+      if (this.registryEpoch !== expectedRegistryEpoch) return;
+      const currentEpoch = this.taskEpochs.get(taskId);
+      if (currentEpoch !== attemptEpoch) {
+        // 看门狗自身 abort 绝不覆写 failed→aborted 且不二次触发 onSettled；仅未 resume/reconcile 且真终态为 completed 时补录并通知。
+        if (
+          watchdogEpoch === undefined ||
+          currentEpoch !== watchdogEpoch ||
+          outcome.status !== 'completed'
+        ) {
+          if (watchdogNotified) await watchdogNotified;
+          return;
+        }
+        if (watchdogNotified) {
+          await watchdogNotified;
+          if (
+            this.registryEpoch !== expectedRegistryEpoch ||
+            this.taskEpochs.get(taskId) !== watchdogEpoch
+          )
+            return;
+        }
+      }
+      this.settleTask(taskId, outcome, true);
+      await args.onSettled?.({ taskId, childSessionId, outcome });
+    });
+    // The resource boundary retains a rejection for a concurrent restore drain; no unhandled rejection.
+    void settlement.catch((error: unknown) => {
+      if (initialPersistError === undefined) {
+        this.cleanupFailedLaunch(
+          taskId,
+          expectedRegistryEpoch,
+          attemptEpoch,
+          controller,
+          error,
+          rollbackSnapshot,
+          true,
+        );
+      }
+      logger.warn(
+        { taskId, projectPath, err: error instanceof Error ? error.message : String(error) },
+        args.settlementFailMessage,
+      );
+    });
+    return initialPersistError;
+  }
+
+  /** 启动阶段落盘失败清理：清看门狗、释放并中止 controller、递增代际并回滚或标记 failed（绝不卡死 running 槽位）。 */
+  private cleanupFailedLaunch(
+    taskId: string,
+    expectedRegistryEpoch: number,
+    attemptEpoch: number,
+    controller: AbortController,
+    err: unknown,
+    rollbackSnapshot?: BgTaskRollbackSnapshot,
+    onlyIfStillRunning = false,
+  ): void {
+    if (
+      this.registryEpoch !== expectedRegistryEpoch ||
+      this.taskEpochs.get(taskId) !== attemptEpoch
+    )
+      return;
+    const record = this.records.get(taskId);
+    if (onlyIfStillRunning && record?.status !== 'running') return;
+    const watchdog = this.watchdogs.get(taskId);
+    if (watchdog !== undefined) {
+      clearTimeout(watchdog);
+      this.watchdogs.delete(taskId);
+    }
+    if (this.controllers.get(taskId) === controller) this.controllers.delete(taskId);
+    try {
+      controller.abort(new DOMException('Aborted', 'AbortError'));
+    } catch {
+      /* ignore */
+    }
+    this.taskEpochs.set(taskId, attemptEpoch + 1);
     if (!record) return;
+    if (rollbackSnapshot) {
+      Object.assign(record, rollbackSnapshot);
+    } else {
+      const now = Date.now();
+      record.status = 'failed';
+      record.endedAt = now;
+      record.updatedAt = now;
+      record.error = err instanceof Error ? err.message : String(err);
+    }
+  }
+
+  /** 终态回写（outcome 链 / 看门狗唯一调用点）：清看门狗 + 更新记录（互斥清理 result/error）+ 释放取消句柄 + 落盘。
+   * 看门狗先行 settle failed 后不接受自触发 abort 覆写，仅未发生 resumeBg/reconcile 前的迟到真 completed 可补录并清空旧 error。 */
+  private settleTask(taskId: string, outcome: BgTaskOutcome, strictPersistence = false): boolean {
+    const record = this.records.get(taskId);
+    if (!record) return false;
     const watchdog = this.watchdogs.get(taskId);
     if (watchdog !== undefined) {
       clearTimeout(watchdog);
       this.watchdogs.delete(taskId);
     }
     this.controllers.delete(taskId);
+    const now = Date.now();
     record.status = outcome.status;
-    record.updatedAt = Date.now();
-    if (outcome.status === 'completed') {
-      record.result = { content: outcome.content ?? '' };
-    }
-    if (outcome.status === 'failed') {
-      record.error = outcome.error;
-    }
-    this.persistProject(record.projectPath);
+    record.endedAt = now;
+    record.updatedAt = now;
+    record.result = outcome.status === 'completed' ? { content: outcome.content ?? '' } : undefined;
+    record.error = outcome.status === 'failed' ? outcome.error : undefined;
+    this.persistProject(record.projectPath, strictPersistence);
+    return true;
   }
 
   /** 落盘本项目的内存记录切片（终态超帽先裁内存再写盘——内存/磁盘同帽不漂移）。写失败 graceful。 */
-  private persistProject(projectPath: string): void {
+  private persistProject(projectPath: string, strict = false): void {
+    assertProjectPersistenceWritable(projectPath);
     const all = this.listByProject(projectPath);
     const running = all.filter((r) => r.status === 'running');
-    // CR-2：淘汰策略单源 applyBgTaskRecordCap——未领取（claimed !== true）终态永不淘汰；
-    // 已领池内 updatedAt LRU；全未领超帽 → 全保 + warn（「结果不丢」优先于帽）。
     const { kept, evicted } = applyBgTaskRecordCap(all.filter((r) => r.status !== 'running'));
     for (const record of evicted) {
       this.records.delete(record.taskId);
@@ -425,15 +853,18 @@ export class BgTaskRegistry {
         { err: err instanceof Error ? err.message : String(err), projectPath },
         'bg-tasks: failed to persist bg-tasks.json (in-memory registry unaffected)',
       );
+      if (strict) throw err;
     }
   }
 
   /** Test-only reset（mirror tool/registry __clearForTest——单测隔离模块单例状态）。 */
   __clearForTest(): void {
+    this.registryEpoch += 1;
     for (const watchdog of this.watchdogs.values()) clearTimeout(watchdog);
     this.watchdogs.clear();
     this.records.clear();
     this.controllers.clear();
+    this.taskEpochs.clear();
   }
 }
 
@@ -442,8 +873,6 @@ const defaultBgTaskRegistry = new BgTaskRegistry();
 export function getBgTaskRegistry(): BgTaskRegistry {
   return defaultBgTaskRegistry;
 }
-
-// ── 级联杀（design §2）：删 leader 会话 / 项目关闭 → 其后台子 agent 全部 abort ──
 
 /** 删 leader 会话级联：abort 该会话名下全部 running 后台任务，返取消数（终态回写走 outcome 链）。 */
 export function cancelBgTasksForParent(parentSessionId: string): number {

@@ -13,15 +13,14 @@ import { AgentMessages } from '../src/features/agent-panel/AgentMessages';
 import { useAppStore } from '../src/shared/store/appStore';
 import type { AgentMessage } from '../src/shared/store/agentSlice';
 
-function msg(partial: Partial<AgentMessage> & { id: string; role: AgentMessage['role'] }): AgentMessage {
+function msg(
+  partial: Partial<AgentMessage> & { id: string; role: AgentMessage['role'] },
+): AgentMessage {
   return { content: '', createdAt: 1700000000, ...partial } as AgentMessage;
 }
 
 /** assistant(带 present_result 调用) + tool 结果消息的固定两件套（badge 由结果卡承载去重）。 */
-function presentResultMessages(toolResult: {
-  metadata?: unknown;
-  output: string;
-}): AgentMessage[] {
+function presentResultMessages(toolResult: { metadata?: unknown; output: string }): AgentMessage[] {
   return [
     msg({ id: 'u1', role: 'user', content: '呈现结果' }),
     msg({
@@ -61,7 +60,9 @@ describe('present_result 结果卡抑制（CR-42）', () => {
       output: '已呈现（等用户确认意图）。',
       metadata: { presentResult: { awaitingIntentConfirmation: true } },
     });
-    const { container } = render(<AgentMessages messages={messages} loading={false} error={null} />);
+    const { container } = render(
+      <AgentMessages messages={messages} loading={false} error={null} />,
+    );
     await act(async () => {});
     expect(container.querySelector('.agent-tool-card')).toBeNull();
     expect(container.querySelector('.agent-work-steps')).toBeNull();
@@ -72,7 +73,9 @@ describe('present_result 结果卡抑制（CR-42）', () => {
       output: 'Error: present_result 执行失败',
       metadata: { ok: false, reason: 'handler-failure' },
     });
-    const { container } = render(<AgentMessages messages={messages} loading={false} error={null} />);
+    const { container } = render(
+      <AgentMessages messages={messages} loading={false} error={null} />,
+    );
     await act(async () => {});
     const card = container.querySelector('.agent-tool-card') as HTMLElement;
     expect(card).not.toBeNull();

@@ -35,8 +35,10 @@
  *   - 发现批10 T23：v2 延伸带退役删净（负断言防回魂）+ 装填卡形态锁（--packed
  *     类 position:absolute〔模式归 CSS、值归 inline〕+ 标题 clamp 释放〔完全显示
  *     硬约束〕）+ 章槽 #61 封顶/裁剪退役（行高随轨道自动增长；待编排槽保留）。
- *   - 发现批9 T20/T21：minimap 可见 chrome 小卡（四边框+圆角+不透明实底——防回
- *     退成无框透明浮块）；钉右待编排列 chrome 级左缘分离（叠盖章列头的「挤压」
+ *   - W10（design §15.2/§15.4/§15.5）：不滚动透明页头（工具条 + 小地图平铺细条
+ *     移出滚动容器——sticky / --z-page-chrome / T20 小卡形态随之退役改写）；两区
+ *     可折叠（裁切不卸载：height:0 + overflow:clip）；待编排列收窄态竖排列头。
+ *   - 发现批9 T21：钉右待编排列 chrome 级左缘分离（叠盖章列头的「挤压」
  *     判读根修）；卷带跨列可读（起点锚 2px + 边界升 outline-variant + 卷名有界
  *     徽标）。
  *
@@ -58,16 +60,47 @@ import { WORKBENCH_GEOMETRY } from '../src/features/structure/workbenchLayout';
 // 经 fileURLToPath 归一成字符串路径再读。
 const cssPath = resolve(
   dirname(fileURLToPath(import.meta.url)),
-  '../src/features/structure/structure.css'
+  '../src/features/structure/structure.css',
 );
 /** 未剥原文（token/字号类禁令面——注释里出现同样违规）。 */
 const rawCss = readFileSync(cssPath, 'utf8');
 /** 剥掉块注释（slash-star 包围段）后的源码（规则体定位面——防鬼影规则）。 */
 const css = rawCss.replace(/\/\*[\s\S]*?\*\//g, '');
+it('story-time point bars keep their target width after the generic bar cascade', () => {
+  const point = css.match(
+    /\.closure-story-time__event--point \.closure-story-time__bar\.closure-story-time__bar\s*\{([^}]*)\}/,
+  );
+  expect(point, 'higher-specificity point bar rule present').not.toBeNull();
+  expect(point![1]).toContain('width: 1.5rem');
+  const pointRule = css.indexOf(
+    '.closure-story-time__event--point .closure-story-time__bar.closure-story-time__bar',
+  );
+  const genericRule = css.indexOf('.closure-story-time__bar.closure-story-time__bar {');
+  expect(pointRule).toBeGreaterThanOrEqual(0);
+  expect(genericRule).toBeGreaterThanOrEqual(0);
+  expect(pointRule).toBeLessThan(genericRule);
+});
+const sceneDetailCssPath = resolve(
+  dirname(fileURLToPath(import.meta.url)),
+  '../src/features/structure/scene-detail-pane.css',
+);
+const foreshadowCssPath = resolve(
+  dirname(fileURLToPath(import.meta.url)),
+  '../src/features/foreshadow/foreshadow.css',
+);
+const rawSceneDetailCss = readFileSync(sceneDetailCssPath, 'utf8');
+const rawForeshadowCss = readFileSync(foreshadowCssPath, 'utf8');
+
+it('unified order toolbar wraps smoothly without horizontal clipping or truncating left/right actions', () => {
+  const block = ruleBlock('structure-zoombar--orders');
+  expect(block).toContain('flex-wrap: wrap');
+  expect(block).toContain('min-height: 36px');
+  expect(block).toContain('overflow: visible');
+});
 /** z 阶梯单源（scales.css）——T13 钉驻带 token 位次锁的读取面。 */
 const scalesCssPath = resolve(
   dirname(fileURLToPath(import.meta.url)),
-  '../src/shared/styles/scales.css'
+  '../src/shared/styles/scales.css',
 );
 
 /**
@@ -123,22 +156,27 @@ describe('structure.css source locks (batch 5)', () => {
     expect(rawCss).not.toMatch(/font-size:\s*0\.[0-6]+\s*(?:rem|em)/);
   });
 
-  it('popover prose line-height ≥1.5 (AC9 抽屉行高)', () => {
-    expect(requireRuleBlock('scene-edit-popover')).toContain('line-height: 1.5');
-  });
-
   // ── R5 视觉减法：网格线退隐 + 行分隔退役 ──
 
   it('grid-line token defined for light + dark themes', () => {
     expect(css).toMatch(/:root\s*\{[^}]*--structure-grid-line:\s*rgba\(30,\s*34,\s*30,\s*0\.05\)/s);
-    expect(css).toMatch(/\[data-theme='dark'\]\s*\{[^}]*--structure-grid-line:\s*rgba\(235,\s*240,\s*235,\s*0\.05\)/s);
+    expect(css).toMatch(
+      /\[data-theme='dark'\]\s*\{[^}]*--structure-grid-line:\s*rgba\(235,\s*240,\s*235,\s*0\.05\)/s,
+    );
   });
 
   it('row separators retired: cell stacks / slots / lane labels carry no border-bottom', () => {
-    for (const sel of ['narrative-timeline-cell-stack', 'workbench-slot', 'narrative-timeline-lane-label', 'workbench-lane-label']) {
+    for (const sel of [
+      'narrative-timeline-cell-stack',
+      'workbench-slot',
+      'narrative-timeline-lane-label',
+      'workbench-lane-label',
+    ]) {
       const block = requireRuleBlock(sel);
       expect(block, `${sel} rule`).not.toMatch(/border-bottom/);
-      expect(block, `${sel} keeps a faint column separator`).toContain('border-right: 1px solid var(--structure-grid-line)');
+      expect(block, `${sel} keeps a faint column separator`).toContain(
+        'border-right: 1px solid var(--structure-grid-line)',
+      );
     }
   });
 
@@ -172,14 +210,24 @@ describe('structure.css source locks (batch 5)', () => {
     // 基础选择器组 + .scene-card 自身规则（与 background 合并声明）均带 ≥1s 渐变。
     const hits = css.match(/opacity 1s var\(--ease-standard\)/g) ?? [];
     expect(hits.length).toBeGreaterThanOrEqual(2); // 组规则 + scene-card 并入
-    for (const sel of ['.workbench-chip', '.narrative-edge', '.assoc-link',
-      '.narrative-timeline-lane-label', '.workbench-lane-label']) {
+    for (const sel of [
+      '.workbench-chip',
+      '.narrative-edge',
+      '.assoc-link',
+      '.narrative-timeline-lane-label',
+      '.workbench-lane-label',
+    ]) {
       expect(css, `${sel} rides the fade group`).toMatch(
-        new RegExp(`${sel.replace(/\./g, '\\.')}[^{]*\\{[^}]*transition:\\s*opacity 1s var\\(--ease-standard\\)`, 's')
+        new RegExp(
+          `${sel.replace(/\./g, '\\.')}[^{]*\\{[^}]*transition:\\s*opacity 1s var\\(--ease-standard\\)`,
+          's',
+        ),
       );
     }
     // .scene-card 自身 transition 并入 opacity 分量（组外独立声明）。
-    expect(requireRuleBlock('scene-card')).toContain('transition: background var(--duration-fast), opacity 1s var(--ease-standard)');
+    expect(requireRuleBlock('scene-card')).toContain(
+      'transition: background var(--duration-fast), opacity 1s var(--ease-standard)',
+    );
   });
 
   // ── T17（08-27 用户拍板 re-baseline）：minor 藏/显类族整体退役——弧何时渲染由
@@ -243,7 +291,9 @@ describe('structure.css source locks (batch 5)', () => {
       // 批 7：subgrid 传递链成员——横向 padding 禁止（挤占宿主轨道），纵向 12px
       // literal 锁步保留。
       expect(block, `${sel} keeps the 12px vertical lockstep`).toContain('padding: 12px 0');
-      expect(block, `${sel} must not steal page scrolling`).not.toMatch(/overflow:\s*(auto|scroll|hidden)/);
+      expect(block, `${sel} must not steal page scrolling`).not.toMatch(
+        /overflow:\s*(auto|scroll|hidden)/,
+      );
     }
   });
 
@@ -255,7 +305,12 @@ describe('structure.css source locks (batch 5)', () => {
   });
 
   it('#54-P3 workbench text surfaces ride above assoc lines (z-index: 1)', () => {
-    for (const sel of ['workbench-chip', 'workbench-band', 'workbench-col-header', 'workbench-lane-label']) {
+    for (const sel of [
+      'workbench-chip',
+      'workbench-band',
+      'workbench-col-header',
+      'workbench-lane-label',
+    ]) {
       expect(requireRuleBlock(sel), `${sel} above assoc lines`).toContain('z-index: 1');
     }
   });
@@ -301,21 +356,36 @@ describe('structure.css source locks (batch 5)', () => {
     expect(body!).not.toContain('width:');
   });
 
-  it('#55 chrome rows ride sticky-left: title / overlay toggles / legend', () => {
-    // 批 8.7 后 minimap 升页级 chrome（top+left 双轴）——双轴锁移入下方 batch 8
-    // describe 单测；本组只保留骨架链内钉左行 + 页级 legend。
-    for (const sel of ['structure-skeleton-title', 'narrative-timeline-toolbar', 'structure-legend']) {
-      const block = requireRuleBlock(sel);
-      expect(block, `${sel} position`).toContain('position: sticky');
-      expect(block, `${sel} pinned to viewport left`).toContain('left: 0');
-      expect(block, `${sel} above sliding content`).toContain('z-index');
-    }
-    // 骨架链内两行（title/toggles）：行盒必须窄于包含块（fit-content），否则块级
-    // stretch 拉成同宽 → sticky 零滑动余量照旧失灵（#55 实测两连坑）。legend 是
-    // 页面直子元素（zoombar 特权路径），无需此约束。
-    for (const sel of ['structure-skeleton-title', 'narrative-timeline-toolbar']) {
-      expect(requireRuleBlock(sel), `${sel} narrower than containing block`).toContain('width: fit-content');
-    }
+  it('#55 zone header rides sticky-left（W10：图例行退役，钉左族只剩区头）', () => {
+    // F6 叠层开关行退役、W10 图例行改 Popover——页内钉左 chrome 只剩两区的区头
+    // （.structure-skeleton-title 宿主，W10 起 40px 可折叠区头）。
+    const block = requireRuleBlock('structure-skeleton-title');
+    expect(block, 'position').toContain('position: sticky');
+    expect(block, 'pinned to viewport left').toContain('left: 0');
+    expect(block, 'above sliding content').toContain('z-index');
+    // 骨架链内标题行：行盒必须窄于包含块（fit-content），否则块级
+    // stretch 拉成同宽 → sticky 零滑动余量照旧失灵（#55 实测两连坑）。
+    expect(block, 'title narrower than containing block').toContain('width: fit-content');
+    // W10 §15.4：区头 40px。
+    expect(block, 'zone header height').toContain('height: 40px');
+    // 图例旧钉左规则与折叠摘要 / 开合钮族退役（删不留档——剥注释后零命中）。
+    expect(css).not.toMatch(/\.structure-legend-toggle\s*\{/);
+    expect(css).not.toMatch(/\.structure-legend-summary\s*\{/);
+    expect(requireRuleBlock('structure-legend')).not.toContain('position: sticky');
+  });
+
+  // ── F6（2026-09-28 §7.4/UI-15）：页级工具条防逐字折行锁 ──
+
+  it('F6/UI-15: page toolbar never wraps labels (nowrap family on .structure-zoombar)', () => {
+    const zb = requireRuleBlock('structure-zoombar');
+    expect(zb, 'no flex wrapping').toContain('flex-wrap: nowrap');
+    expect(zb, 'no per-character text wrapping').toContain('white-space: nowrap');
+    // 次级选项收纳位在场（显示选项菜单触发钮的结构钩子）+ 卷摘要的省略退化
+    // （超宽走 ellipsis + title 全文，不折行）。
+    expect(requireRuleBlock('structure-toolbar-scope-summary')).toContain('white-space: nowrap');
+    expect(requireRuleBlock('structure-toolbar-scope-summary')).toContain(
+      'text-overflow: ellipsis',
+    );
   });
 });
 
@@ -339,7 +409,7 @@ describe('structure.css source locks (batch 8)', () => {
     expect(stack, 'no full-box overflow shorthand').not.toMatch(/overflow:\s/);
     // #61 hotfix 的揭示规则批 8.3 扩了 :focus-within——四成员一组，锁组本体。
     const reveal = css.match(
-      /\.narrative-timeline-cell-stack:hover,\s*\n\.narrative-timeline-cell-stack:focus-within,\s*\n\.workbench-slot:hover,\s*\n\.workbench-slot:focus-within\s*\{[^}]*overflow-y:\s*auto/
+      /\.narrative-timeline-cell-stack:hover,\s*\n\.narrative-timeline-cell-stack:focus-within,\s*\n\.workbench-slot:hover,\s*\n\.workbench-slot:focus-within\s*\{[^}]*overflow-y:\s*auto/,
     );
     expect(reveal, 'hover/focus-within scroll reveal group present').not.toBeNull();
   });
@@ -373,23 +443,43 @@ describe('structure.css source locks (batch 8)', () => {
     }
   });
 
-  it('8.7 minimap pins BOTH axes: top locksteps the zoombar height (32px), left keeps viewport-edge pinning', () => {
-    expect(requireRuleBlock('structure-zoombar')).toContain('height: 32px');
+  it('W10 §15.2: header band = toolbar 32 + minimap strip 36, both plain flow blocks (no sticky)', () => {
+    // 8.7 的双轴钉驻（minimap top:32px 锁步 zoombar 高）随页头移出滚动容器退役：
+    // 两者是不滚动页头里的普通流式块，页头总高 = 32 + 36。
+    const zb = requireRuleBlock('structure-zoombar');
     const mm = requireRuleBlock('timeline-minimap');
-    expect(mm).toContain('position: sticky');
-    expect(mm).toContain('top: 32px'); // 与 zoombar 高度锁步（改一处必同步另一处）
-    // T20（发现批9）：钉左 inset 由 0 改 --space-lg（12px）——可见小卡形态的视口
-    // 左缘呼吸（zoombar padding-left 同列对齐）。仍是左轴钉驻（横滚恒可 seek），
-    // inset 值非 0 不改变「钉左」性质。
-    expect(mm).toContain('left: var(--space-lg)');
-    expect(mm).toContain('width: fit-content'); // sticky 余量前提随迁页面直子仍成立
-    expect(mm).toContain('z-index');
+    expect(zb).toContain('height: 32px');
+    expect(mm).toContain('height: 36px');
+    for (const [sel, block] of [
+      ['structure-zoombar', zb],
+      ['timeline-minimap', mm],
+    ] as const) {
+      expect(block, `${sel} no longer sticky`).not.toContain('position: sticky');
+      expect(block, `${sel} no longer pinned`).not.toMatch(/(?:^|\s)top:/);
+    }
+    // 小地图轨道左缘与工具条控件同列（padding-left 同 token）。
+    expect(mm).toContain('padding: 0 var(--space-lg)');
+    expect(zb).toContain('padding: 0 var(--space-lg)');
   });
 
-  it('batch-B legend toggle hits the R6 28px hit-area floor', () => {
-    expect(requireRuleBlock('structure-legend-toggle')).toContain('height: 28px');
+  it('WP-1 anti-stacking: raw .structure-zone-toggle button rule retired and scene-detail / foreshadow stylesheets honor ≥12px font floor', () => {
+    expect(rawCss).not.toContain('structure-zone-toggle');
+    for (const [name, sheet] of [
+      ['structure.css', rawCss],
+      ['scene-detail-pane.css', rawSceneDetailCss],
+      ['foreshadow.css', rawForeshadowCss],
+    ] as const) {
+      expect(sheet, `${name} must not use sub-12px --fontSizeBase100`).not.toContain(
+        'var(--fontSizeBase100)',
+      );
+      expect(sheet, `${name} must not use sub-12px --text-xs`).not.toContain('var(--text-xs)');
+      expect(sheet, `${name} must not use sub-12px --text-2xs`).not.toContain('var(--text-2xs)');
+      expect(sheet, `${name} must not use sub-12px --text-3xs`).not.toContain('var(--text-3xs)');
+      expect(sheet, `${name} must not hardcode <12px font-size`).not.toMatch(
+        /font-size:\s*(?:[0-9]|1[01])(?:\.\d+)?px\b/,
+      );
+    }
   });
-
 });
 
 // ── 8.3 语义修订 + #63（08-27 用户拍板）→ 批 B 推导关系锁 ──
@@ -448,10 +538,9 @@ describe('structure.css source locks (8.3 revised semantics)', () => {
     expect(causal).toContain('gap: 4px'); // 镜像 .narrative-timeline-cell-stack gap 字面
     // 渐隐伪元素随滚动栈内迁（::after 的定位锚 = 内层 position:relative）。
     expect(css).toMatch(
-      /\.narrative-timeline-pending-stack\.pending-overflow::after,\s*\n\.workbench-pending-stack\.pending-overflow::after\s*\{/
+      /\.narrative-timeline-pending-stack\.pending-overflow::after,\s*\n\.workbench-pending-stack\.pending-overflow::after\s*\{/,
     );
   });
-
 });
 
 // ── 08-27 结构页修复第三轮（Wave1 V 片）源码锁 ──
@@ -459,13 +548,40 @@ describe('structure.css source locks (8.3 revised semantics)', () => {
 describe('structure.css source locks (08-27 round 3)', () => {
   // ── R3/#69 chrome 恒驻：zoombar 双轴锁（深滚失效根修——top 轴此前缺省）──
 
-  it('R3 zoombar pins BOTH axes: top:0 engages vertical pinning; left keeps edge pinning', () => {
+  it('W10 §15.2（R3/#69 改写）: toolbar lives outside the scroller — always visible by structure, transparent like the page', () => {
+    // #69 的病根是「深纵滚后工具条随内容滚走」——R3 以 sticky top:0 修。W10 起工具条
+    // 在不滚动页头里（.structure-page 之外），结构上不可能被滚走：sticky 退役。
     const zb = requireRuleBlock('structure-zoombar');
-    expect(zb, 'position').toContain('position: sticky');
-    expect(zb, 'vertical pin (deep-scroll fix)').toContain('top: 0');
-    expect(zb, 'horizontal pin').toContain('left: 0');
-    expect(zb, 'height lockstep base for minimap top:32px').toContain('height: 32px');
-    expect(zb, 'above sliding content').toContain('z-index');
+    expect(zb, 'no sticky (structurally pinned)').not.toContain('position: sticky');
+    expect(zb, 'height').toContain('height: 32px');
+    // 2026-10-01 用户拍板：「背景透明度和页面背景一样，不然突兀」。
+    expect(zb, 'transparent = page surface').toContain('background: transparent');
+    expect(zb, 'no own separator (the header owns the hairline)').not.toMatch(/border-bottom:/);
+    // 页头：透明 + 底部 --layer-stroke 细线；底色挂在 .structure-layout（页头与滚动区同底）。
+    const header = requireRuleBlock('structure-header');
+    expect(header).toContain('background: transparent');
+    expect(header).toContain('border-bottom: 1px solid var(--layer-stroke)');
+    expect(header, 'header never scrolls').not.toMatch(/overflow:\s*(?:auto|scroll)/);
+    expect(requireRuleBlock('structure-layout')).toContain('background: var(--background)');
+    expect(requireRuleBlock('structure-page'), 'scroller carries no second surface').toContain(
+      'background: transparent',
+    );
+  });
+
+  it('W10 §15.2: page skeleton — flex row layout (container query host) > flex column main', () => {
+    const layout = requireRuleBlock('structure-layout');
+    expect(layout).toContain('display: flex');
+    expect(layout).toContain('flex-direction: row');
+    expect(layout).toContain('container-type: inline-size');
+    expect(layout).toContain('position: relative');
+    expect(layout).toContain('height: 100%');
+    const main = requireRuleBlock('structure-main');
+    expect(main).toContain('flex-direction: column');
+    expect(main, 'canvas column can shrink beside the detail pane').toContain('min-width: 0');
+    expect(main).toContain('min-height: 0');
+    const page = requireRuleBlock('structure-page');
+    expect(page, 'scroller takes the remaining height under the header').toContain('flex: 1');
+    expect(page).toContain('min-height: 0');
   });
 
   // ── C1 真机遍历 T2（发现批 2）：.structure-page 纵向滚动口必须「活」——#69
@@ -510,9 +626,10 @@ describe('structure.css source locks (08-27 round 3)', () => {
     expect(chip).toContain('border-radius: var(--radius-sm)');
     expect(chip, 'capsule radius retired').not.toContain('var(--radius-pill)');
     // 跨章「左直角右圆」不对称形状轴退役（跨章语义由延伸带 + 卡形态承载——T18）。
-    expect(css, 'span variant carries no capsule/shape rules (v1 position/z rule retired in T18)').not.toMatch(
-      /\.workbench-chip--span\s*\{[^}]*border-radius/
-    );
+    expect(
+      css,
+      'span variant carries no capsule/shape rules (v1 position/z rule retired in T18)',
+    ).not.toMatch(/\.workbench-chip--span\s*\{[^}]*border-radius/);
   });
 
   // ── R7/R12/R6 样式钩段（类名 = G 片挂载点协作契约——锁在场与关键形态）──
@@ -546,14 +663,13 @@ describe('structure.css source locks (08-27 round 3)', () => {
     expect(css).not.toMatch(/\.workbench-slot \.lane-pending-counter\s*\{/);
   });
 
-  it('R12 empty-slot note fades by default and lifts on hover/focus browse', () => {
-    const note = requireRuleBlock('workbench-slot-empty-note');
-    expect(note).toContain('opacity: 0.5');
-    const lift = css.match(
-      /\.workbench-slot:hover \.workbench-slot-empty-note,\s*\n\.workbench-slot:focus-within \.workbench-slot-empty-note\s*\{([^}]*)\}/
-    );
-    expect(lift, 'hover/focus lift group present').not.toBeNull();
-    expect(lift![1]).toContain('opacity: 0.9');
+  it('F6 §7.4: sparse-grid quiet blank — one explanation in the title row (per-cell notes retired)', () => {
+    // 原每格「本章暂无场景」淡标注退役（§7.4「安静空白 + 一处解释」）；锁新面：
+    // 标题行解释位在场 + 旧选择器族删净（对未剥原文跑：注释样例也不许回来）。
+    const hint = requireRuleBlock('workbench-empty-hint');
+    expect(hint).toContain('color: var(--on-surface-variant)');
+    expect(css).not.toMatch(/\.workbench-slot-empty-note\s*\{/);
+    expect(css).not.toMatch(/\.workbench-slot:hover \.workbench-slot-empty-note/);
   });
 
   it('T24: slot ＋ family fully retired (killed by packed wide cards — moved to col headers)', () => {
@@ -576,7 +692,7 @@ describe('structure.css source locks (08-27 round 3)', () => {
     expect(css).toMatch(/\.narrative-timeline-col-header\s*\{\s*position:\s*relative;\s*\}/);
     // 显形组三路：因果列头 hover + 工作台列头 hover + 钮自身 focus-visible（键盘）。
     const reveal = css.match(
-      /\.narrative-timeline-col-header:hover \.narrative-timeline-col-add,\s*\n\.workbench-col-header:hover \.narrative-timeline-col-add,\s*\n\.narrative-timeline-col-add:focus-visible\s*\{([^}]*)\}/
+      /\.narrative-timeline-col-header:hover \.narrative-timeline-col-add,\s*\n\.workbench-col-header:hover \.narrative-timeline-col-add,\s*\n\.narrative-timeline-col-add:focus-visible\s*\{([^}]*)\}/,
     );
     expect(reveal, 'two-zone hover + focus reveal group present').not.toBeNull();
     expect(reveal![1]).toContain('opacity: 1');
@@ -590,7 +706,7 @@ describe('structure.css source locks (08-27 round 3)', () => {
     expect(edge).toContain('opacity: 0');
     expect(edge).toContain('transition: opacity');
     const reveal = css.match(
-      /\.workbench-chip:hover \.workbench-chip-handle,\s*\n\.workbench-chip-handle:focus-visible\s*\{([^}]*)\}/
+      /\.workbench-chip:hover \.workbench-chip-handle,\s*\n\.workbench-chip-handle:focus-visible\s*\{([^}]*)\}/,
     );
     expect(reveal, 'hover reveal group present').not.toBeNull();
     expect(reveal![1]).toContain('opacity: 0.55');
@@ -608,7 +724,7 @@ describe('structure.css source locks (08-27 round 3)', () => {
     expect(disabled).toContain('cursor: not-allowed');
     expect(disabled).not.toContain('ew-resize');
     const dim = css.match(
-      /\.workbench-chip:hover \.workbench-chip-handle--disabled,\s*\n\.workbench-chip-handle--disabled:focus-visible\s*\{([^}]*)\}/
+      /\.workbench-chip:hover \.workbench-chip-handle--disabled,\s*\n\.workbench-chip-handle--disabled:focus-visible\s*\{([^}]*)\}/,
     );
     expect(dim, 'disabled reveal group present').not.toBeNull();
     expect(dim![1]).toContain('opacity: 0.28'); // 显形亮度减半（0.55 / 2）
@@ -628,27 +744,22 @@ describe('structure.css source locks (08-27 round 3)', () => {
 
   // ── T13（发现批6·真机红）：滚动态 zoombar 被内容层遮蔽——钉驻带层叠链锁 ──
 
-  it('T13: page chrome band outranks ALL in-page content (own z tier above sticky, below overlays)', () => {
-    // 根因（真机取证 + 层叠链分析）：zoom=1（computed 1 不建 stacking context）时
-    // canvas 后代 sticky 成员（legend/骨架标题/工具栏/corner——z 同为 --z-sticky、
-    // DOM 序在后）与 zoombar 同处 .workspace-shell 的 stacking context，同层按 DOM
-    // 序绘制 → 滚动穿带成员盖住钉驻带（不透明白底连按钮一起盖死——scrollTop
-    // 80-240 实测 elementsFromPoint 序）。修法 = 带成员独立抬 --z-page-chrome。
+  it('T13（W10 改写）: header band sits outside the scroller — no z-index contest with scrolling content', () => {
+    // T13 根因是「滚动穿带的 sticky 内容与钉驻带同层、DOM 序在后者胜」——修法曾是
+    // 给带抬 --z-page-chrome。W10 起带在 .structure-page 之外（不滚动页头），没有
+    // 内容从它下面穿过：两者都不再声明 z-index（声明即说明结构又回到了钉驻带模型）。
     for (const sel of ['structure-zoombar', 'timeline-minimap']) {
       const block = requireRuleBlock(sel);
-      expect(block, `${sel} rides the dedicated chrome tier`).toContain('z-index: var(--z-page-chrome)');
-      // 不再与内容 sticky 平级（回退即复发「同层后序胜」）。
-      expect(block, `${sel} must not tie with content sticky`).not.toContain('z-index: var(--z-sticky)');
+      expect(block, `${sel} no z-index`).not.toContain('z-index');
     }
-    // token 阶梯锁（scales.css 单源）：内容 sticky < chrome 带 < 真浮层 popover 族
-    // （带成员必须全页内容之上、浮层之下——越界任一侧都是回归）。
+    expect(css, 'structure.css no longer consumes the page-chrome tier').not.toContain(
+      'var(--z-page-chrome)',
+    );
+    // 页内 sticky 内容（区头 / 角格 / 钉右列）仍在内容 sticky 档，低于真浮层。
     const scales = readFileSync(scalesCssPath, 'utf8');
     const zOf = (name: string) =>
       Number(scales.match(new RegExp(`--${name}:\\s*(\\d+)`))?.[1] ?? Number.NaN);
-    const chrome = zOf('z-page-chrome');
-    expect(chrome, '--z-page-chrome defined numerically in scales.css').toBeGreaterThan(0);
-    expect(chrome, 'band above ALL in-page sticky content').toBeGreaterThan(zOf('z-sticky'));
-    expect(chrome, 'band below real overlays (popover/menu family)').toBeLessThan(zOf('z-panel-overlay'));
+    expect(zOf('z-sticky')).toBeLessThan(zOf('z-panel-overlay'));
   });
 
   it('T15: live-widen lift — resizing chip goes absolute; host slot unclips during gesture', () => {
@@ -660,12 +771,16 @@ describe('structure.css source locks (08-27 round 3)', () => {
     // 会把跨列宽的变宽卡剪回单列宽——「拖了没反应」死观感回归。hover/:focus-within
     // 变体同组在场（overflow-y:auto 会把另一轴 visible 降级回 auto 再裁剪）。
     const unclip = css.match(
-      /\.workbench-slot:has\(\s*>\s*\.workbench-chip--resizing[^{]*\{([^}]*)\}/
+      /\.workbench-slot:has\(\s*>\s*\.workbench-chip--resizing[^{]*\{([^}]*)\}/,
     );
     expect(unclip, 'slot :has() unclip group present').not.toBeNull();
     expect(unclip![1]).toContain('overflow: visible');
-    expect(css.match(/\.workbench-slot:has\(\s*>\s*\.workbench-chip--resizing\):hover/g)).not.toBeNull();
-    expect(css.match(/\.workbench-slot:has\(\s*>\s*\.workbench-chip--resizing\):focus-within/g)).not.toBeNull();
+    expect(
+      css.match(/\.workbench-slot:has\(\s*>\s*\.workbench-chip--resizing\):hover/g),
+    ).not.toBeNull();
+    expect(
+      css.match(/\.workbench-slot:has\(\s*>\s*\.workbench-chip--resizing\):focus-within/g),
+    ).not.toBeNull();
   });
 
   it('T23: span band retired; packed chip absolute via class; span variant stays selector-anchor only', () => {
@@ -677,25 +792,27 @@ describe('structure.css source locks (08-27 round 3)', () => {
     // 装填卡标题 3 行 clamp 释放（完全显示=硬约束——行数随卡宽自然解，两遍法承担）。
     // display: block——脱离 -webkit-box clamp 载体，兼使标题盒高=纯文本高度（settle
     // 实测面的 CSS 半边，不动点纪律）。
-    const packedTitle = css.match(
-      /\.workbench-chip--packed \.workbench-chip-title\s*\{([^}]*)\}/
-    );
+    const packedTitle = css.match(/\.workbench-chip--packed \.workbench-chip-title\s*\{([^}]*)\}/);
     expect(packedTitle, 'packed title clamp-release rule present').not.toBeNull();
     expect(packedTitle![1]).toContain('display: block');
     expect(packedTitle![1]).toContain('-webkit-line-clamp: unset');
     expect(packedTitle![1]).toContain('overflow: visible');
     // span 变体自身零规则块（纯选择器锚——v1/T18/T23 任何形态规则都不落此位）。
     expect(css, 'span variant carries no rule body (selector anchor only)').not.toMatch(
-      /\.workbench-chip--span\s*\{/
+      /\.workbench-chip--span\s*\{/,
     );
     // 常驻解裁剪两态保留（装填宽卡伸出槽仍需）。
     const spanUnclip = css.match(
-      /\.workbench-slot:has\(\s*>\s*\.workbench-chip--span[^{]*\{([^}]*)\}/
+      /\.workbench-slot:has\(\s*>\s*\.workbench-chip--span[^{]*\{([^}]*)\}/,
     );
     expect(spanUnclip, 'span host unclip group present').not.toBeNull();
     expect(spanUnclip![1]).toContain('overflow: visible');
-    expect(css.match(/\.workbench-slot:has\(\s*>\s*\.workbench-chip--span\):hover/g)).not.toBeNull();
-    expect(css.match(/\.workbench-slot:has\(\s*>\s*\.workbench-chip--span\):focus-within/g)).not.toBeNull();
+    expect(
+      css.match(/\.workbench-slot:has\(\s*>\s*\.workbench-chip--span\):hover/g),
+    ).not.toBeNull();
+    expect(
+      css.match(/\.workbench-slot:has\(\s*>\s*\.workbench-chip--span\):focus-within/g),
+    ).not.toBeNull();
     // z 阶梯沿用：chip 族 1 < 手势预览 3（装填卡同族 z:1，天际线构造性无重叠）。
     expect(requireRuleBlock('workbench-chip')).toContain('z-index: 1');
     expect(requireRuleBlock('workbench-chip--resizing')).toContain('z-index: 3');
@@ -716,7 +833,7 @@ describe('structure.css source locks (08-27 round 3)', () => {
     // 发现批9 判读「弧出现了但悬停的卡无高亮、弧无方向」——归属可读两半：卡面
     // hover 外环（零 JS，本锁）；线面端点圆点/因果箭头归 AssocLayer/EdgeLayer JSX。
     const chipRing = css.match(
-      /\.workbench-chip--clickable:not\(\.workbench-chip--selected\):hover\s*\{([^}]*)\}/
+      /\.workbench-chip--clickable:not\(\.workbench-chip--selected\):hover\s*\{([^}]*)\}/,
     );
     expect(chipRing, 'chip hover ring rule present').not.toBeNull();
     // 08-28 终读修：1px@55% 在截图里像素级不可见（归属功能失效）——升 2px@85%；
@@ -724,7 +841,7 @@ describe('structure.css source locks (08-27 round 3)', () => {
     expect(chipRing![1]).toContain('outline: 2px solid');
     expect(chipRing![1]).toContain('outline-offset: 1px');
     const cardRing = css.match(
-      /\.scene-card--clickable:not\(\.scene-card--selected\):hover\s*\{([^}]*)\}/
+      /\.scene-card--clickable:not\(\.scene-card--selected\):hover\s*\{([^}]*)\}/,
     );
     expect(cardRing, 'scene-card hover ring rule present').not.toBeNull();
     expect(cardRing![1]).toContain('outline: 2px solid');
@@ -739,18 +856,56 @@ describe('structure.css source locks (08-27 round 3)', () => {
 
   // ── 发现批9 T20：minimap 可见 chrome 小卡（双段判读一致定罪「无框浅色条」）──
 
-  it('T20: minimap is a visible card — full border + radius + OPAQUE surface (frameless translucent slab retired)', () => {
+  it('T20（W10 改写）: minimap is a flat full-width strip — no floating card, no own surface', () => {
+    // T20 的「小卡 + 不透明实底」是为「滚动行标签从卡下穿过」而设；W10 起小地图在
+    // 不滚动页头里，没有内容从下面穿过：卡形态（四边框 / 圆角 / 阴影 / 实底）退役，
+    // 条带与页面同底（透明），与滚动区的分隔由页头底线承担。可发现性半边（容器
+    // title「小地图」+ 轨道 seek 提示）在组件测试里锁。
     const mm = requireRuleBlock('timeline-minimap');
-    // 四边完整描边（chrome 级 outline-variant）——旧 border-bottom 单边是「无框」的根。
-    expect(mm).toContain('border: 1px solid var(--outline-variant)');
-    // 圆角小卡形态在场。
-    expect(mm).toContain('border-radius');
-    // 不透明实底：滚动行标签从卡下穿过被干净遮断（「文字透叠」禁令）——透明/半透明
-    // 底（含 color-mix transparent 族）都算回退成透明浮块。
-    expect(mm).toContain('background: var(--surface-container-low)');
-    expect(mm).not.toMatch(/transparent/);
-    // 单边 border-bottom 形态退役（防悄悄降回「一条横线都不全」的无框浅条）。
-    expect(mm).not.toMatch(/border-bottom:/);
+    expect(mm).toContain('background: transparent');
+    expect(mm).not.toMatch(/(?:^|\s)border(?:-[a-z]+)?:/);
+    expect(mm).not.toContain('border-radius');
+    expect(mm).not.toContain('box-shadow');
+    expect(mm, 'no fit-content card — full width strip').not.toContain('width: fit-content');
+  });
+
+  it('W10 §15.4: collapsed zone = clipped, not unmounted (height:0 + overflow:clip, never hidden)', () => {
+    const m = css.match(/\.structure-zone-body\[data-collapsed='true'\]\s*\{([^}]*)\}/);
+    expect(m, 'collapsed zone body rule present').not.toBeNull();
+    const body = m![1]!;
+    expect(body).toContain('height: 0');
+    // clip 不建滚动容器、不建独立格式化上下文——subgrid 链与后代 sticky 的滚动口
+    // 归属不变；hidden/auto 会改这两件事（subgrid 失效 / 死滚动口）。
+    expect(body).toContain('overflow: clip');
+    expect(body).not.toMatch(/overflow:\s*(?:hidden|auto|scroll)/);
+    expect(body, 'never display:none (column sizing must keep running)').not.toContain(
+      'display: none',
+    );
+    // 区主体是 subgrid 链成员（收起时也继续向宿主借列——共享列宽不变）。
+    expect(chainGroupBody()).not.toBeNull();
+    expect(css).toMatch(/\.structure-skeleton,\s*\n\.structure-zone-body,/);
+    expect(css).toMatch(/\.structure-zone-body > \*,/);
+  });
+
+  it('W10 §15.5: narrow pending header — vertical label out of flow (does not stretch header rows)', () => {
+    const narrow = css.match(
+      /\.structure-pending-header--narrow\.structure-pin-right\s*\{([^}]*)\}/,
+    );
+    expect(narrow, 'narrow pending header rule present').not.toBeNull();
+    // 溢出段要盖过后序钉驻格：z 抬一档仍在 sticky 档内（护栏允许 calc ±1..9）。
+    expect(narrow![1]).toContain('z-index: calc(var(--z-sticky) + 1)');
+    const vertical = requireRuleBlock('structure-pending-vertical');
+    expect(vertical, 'out of flow').toContain('position: absolute');
+    expect(vertical, 'drop target stays reachable').toContain('pointer-events: none');
+    expect(css).toMatch(/writing-mode:\s*vertical-rl/);
+  });
+
+  it('W10 §15.6: wallpaper opaque-pinned list — toolbar left it, zone header joined it', () => {
+    const m = css.match(/html\[data-wallpaper\] :is\(([^)]*)\)\s*\{([^}]*)\}/);
+    expect(m, 'wallpaper pinned-surface group present').not.toBeNull();
+    expect(m![1]).not.toContain('.structure-zoombar');
+    expect(m![1]).toContain('.structure-skeleton-title');
+    expect(m![2]).toContain('var(--colorNeutralBackground2)');
   });
 
   // ── 发现批9 T21：列头挤压族（钉驻覆盖的视觉分离 + 卷带跨列可读）──
@@ -811,12 +966,12 @@ describe('structure.css source locks (T25/T26 multi-line instances)', () => {
     // 悬停者自身退让（hover 外环 2px@85% 不被 1px@55% 覆盖）+ 选中语义不侵
     // （T19 双守卫同纪律）。两区（chip/卡）同款。
     const chip = css.match(
-      /\.workbench-chip--sibling-lit:not\(:hover\):not\(\.workbench-chip--selected\)\s*\{([^}]*)\}/
+      /\.workbench-chip--sibling-lit:not\(:hover\):not\(\.workbench-chip--selected\)\s*\{([^}]*)\}/,
     );
     expect(chip, 'chip sibling-lit rule present').not.toBeNull();
     expect(chip![1]).toContain('outline: 1px solid');
     const card = css.match(
-      /\.scene-card--sibling-lit:not\(:hover\):not\(\.scene-card--selected\)\s*\{([^}]*)\}/
+      /\.scene-card--sibling-lit:not\(:hover\):not\(\.scene-card--selected\)\s*\{([^}]*)\}/,
     );
     expect(card, 'scene-card sibling-lit rule present').not.toBeNull();
     expect(card![1]).toContain('outline: 1px solid');
@@ -839,7 +994,10 @@ describe('structure.css palette mirror locks (batch B)', () => {
     expect(indices(/--viz-line-(\d+)\s*:/g)).toEqual(fullRange);
     // 每个下标亮暗各恰一次（漏一半主题分支/重复声明都算镜像破坏）。
     for (let i = 0; i < LINE_PALETTE_SIZE; i++) {
-      expect(all.filter((v) => v === i), `--viz-line-${i} declared once per theme`).toHaveLength(2);
+      expect(
+        all.filter((v) => v === i),
+        `--viz-line-${i} declared once per theme`,
+      ).toHaveLength(2);
     }
   });
 
@@ -849,5 +1007,32 @@ describe('structure.css palette mirror locks (batch B)', () => {
 
   it('.minimap-block--c{n} classes cover exactly LINE_PALETTE_SIZE contiguous hues', () => {
     expect(indices(/\.minimap-block--c(\d+)\s*\{/g)).toEqual(fullRange);
+  });
+});
+
+describe('structure.css reservoir emotion token locks (Wave 8 P0-10b)', () => {
+  it('emotion bars & legend use --plot-reservoir-* tokens (deep indigo compress, warm amber rebound) and never --error red', () => {
+    const negBar = requireRuleBlock('emotion-bar--neg');
+    const posBar = requireRuleBlock('emotion-bar--pos');
+    const midBar = requireRuleBlock('emotion-bar--mid');
+    const semBar = requireRuleBlock('emotion-bar--semantic');
+    expect(negBar).toContain('var(--plot-reservoir-compress-stroke)');
+    expect(negBar).not.toContain('var(--error)');
+    expect(posBar).toContain('var(--plot-reservoir-rebound-stroke)');
+    expect(midBar).toContain('var(--plot-reservoir-override-stroke)');
+    expect(semBar).toContain('var(--plot-reservoir-arousal-stroke)');
+
+    const legendNeg = requireRuleBlock('structure-legend-demo-emo--neg');
+    const legendPos = requireRuleBlock('structure-legend-demo-emo--pos');
+    const legendMid = requireRuleBlock('structure-legend-demo-emo--mid');
+    expect(legendNeg).toContain('var(--plot-reservoir-compress-stroke)');
+    expect(legendNeg).not.toContain('var(--error)');
+    expect(legendPos).toContain('var(--plot-reservoir-rebound-stroke)');
+    expect(legendMid).toContain('var(--plot-reservoir-override-stroke)');
+
+    const chNeg = requireRuleBlock('emotion-chapter-bar--neg');
+    const chPos = requireRuleBlock('emotion-chapter-bar--pos');
+    expect(chNeg).toContain('var(--plot-reservoir-compress-stroke)');
+    expect(chPos).toContain('var(--plot-reservoir-rebound-stroke)');
   });
 });

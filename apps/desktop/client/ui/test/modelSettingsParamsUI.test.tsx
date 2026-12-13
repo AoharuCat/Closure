@@ -1,21 +1,22 @@
-import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { ApiKeyEntry, ModelConfig } from '@orison/shared-contracts';
+import type { ApiKeyEntry, ModelConfig } from '@closure/shared-contracts';
 import { ModelSettingsPage } from '../src/features/model-settings/ModelSettingsPage';
 import { useAppStore } from '../src/shared/store/appStore';
 import { translate } from '../src/shared/i18n/useI18n';
 import { useToastStore } from '../src/shared/store/toastStore';
 
-// ── 09-12 子3 W4：设置页参数面渲染（常用直出 + 高级折叠 / CLI 形态隐藏）+ applyDraft
-// 前置校验与 schema 拒收的 notice 通道（design §5.2/§6）。──
+// ── 09-12 子3 W4 → W9（design §14.2）：供应商详情的参数面——连接「高级」（超时 / 流式 /
+// 证书 / 自定义请求头）+ 模型卡展开的参数区（常用直出 + 「高级」）/ CLI 形态隐藏 + 保存前
+// 校验与 schema 拒收的提示（底部操作条上方）。──
 
 const baseKey: ApiKeyEntry = {
   id: 'key_001',
   name: 'GPT-4o',
   protocol: 'openai-compatible',
   baseUrl: 'https://api.openai.com',
-  apiKey: 'sk-test',
+  apiKey: '',
   customHeaders: { 'X-Route-Tag': 'closure' },
   models: [
     {
@@ -33,7 +34,9 @@ const cliKey: ApiKeyEntry = {
   name: 'Antigravity',
   protocol: 'antigravity-cli',
   cliExecutable: 'C:/agy/bin/agy.exe',
-  models: [{ id: 'gemini-3.8-pro-high', alias: 'Gemini 3.8 Pro', capability: 'text', enabled: true }],
+  models: [
+    { id: 'gemini-3.8-pro-high', alias: 'Gemini 3.8 Pro', capability: 'text', enabled: true },
+  ],
 };
 
 function buildConfig(keys: ApiKeyEntry[]): ModelConfig {
@@ -42,18 +45,32 @@ function buildConfig(keys: ApiKeyEntry[]): ModelConfig {
 
 const tFake = (key: string) => key;
 
-async function selectKey(name: RegExp) {
-  const row = screen.getByRole('button', { pressed: false, name });
-  await userEvent.click(row);
+async function openProvider(name: string) {
+  await userEvent.click(screen.getByRole('button', { name: new RegExp(`^${name}`) }));
 }
 
-describe('model-settings params face (09-12 子3 W4)', () => {
+/** 连接组「高级」展开钮（模型卡参数区里还有一个同名的，按所在组区分）。 */
+function connectionAdvancedToggle() {
+  const group = screen.getByRole('region', { name: 'settings.connectionSection' });
+  return within(group).getByRole('button', { name: 'settings.advancedSettings' });
+}
+
+/** 展开模型卡（展开钮以模型显示名命名）。 */
+async function expandModel(title: string) {
+  await userEvent.click(screen.getByRole('button', { name: title, expanded: false }));
+}
+
+describe('model-settings params face (09-12 子3 W4 / W9)', () => {
   beforeEach(() => {
     useAppStore.setState({ outputEntries: [], appendOutputEntry: vi.fn() } as any);
     useToastStore.setState({ toasts: [] });
-    (window as any).orisonDesktop = {
-      listRemoteModels: vi.fn().mockResolvedValue([]),
-      listCliModels: vi.fn().mockResolvedValue({ ok: true, resolvedExecutable: 'C:/agy/bin/agy.exe', models: [] }),
+    (window as any).closureDesktop = {
+      models: {
+        listRemoteModels: vi.fn().mockResolvedValue([]),
+        listCliModels: vi
+          .fn()
+          .mockResolvedValue({ ok: true, resolvedExecutable: 'C:/agy/bin/agy.exe', models: [] }),
+      },
     };
   });
 
@@ -62,12 +79,46 @@ describe('model-settings params face (09-12 子3 W4)', () => {
     vi.restoreAllMocks();
   });
 
-  it('自定义请求头段：既有 header 成行渲染，添加/删除行直接驱动草稿', async () => {
+  it.each([baseKey, cliKey])(
+    'exposes one author vision declaration for $protocol and saves explicit false',
+    async (key) => {
+      const setModelConfig = vi
+        .fn<(config: ModelConfig) => Promise<void>>()
+        .mockResolvedValue(undefined);
+      render(
+        <ModelSettingsPage
+          t={tFake}
+          modelConfig={buildConfig([key])}
+          setModelConfig={setModelConfig}
+        />,
+      );
+      await openProvider(key.name);
+      await expandModel(key.models[0].alias);
+      const declaration = screen.getByLabelText('settings.modelVisionDeclaration');
+      expect(declaration).toHaveValue('');
+      expect(screen.getByText('settings.modelVisionDeclarationHint')).toBeInTheDocument();
+      await userEvent.selectOptions(declaration, 'true');
+      expect(declaration).toHaveValue('true');
+      await userEvent.selectOptions(declaration, 'false');
+      await userEvent.click(screen.getByRole('button', { name: 'settings.applyChanges' }));
+      await waitFor(() => expect(setModelConfig).toHaveBeenCalledOnce());
+      expect(setModelConfig.mock.calls[0][0].keys[0].models[0].defaults?.vision).toBe(false);
+    },
+  );
+
+  it('自定义请求头（连接「高级」内）：既有 header 成行渲染，添加/删除行直接驱动草稿', async () => {
     const setModelConfig = vi.fn().mockResolvedValue(undefined);
     render(
-      <ModelSettingsPage t={tFake} modelConfig={buildConfig([baseKey])} setModelConfig={setModelConfig} />,
+      <ModelSettingsPage
+        t={tFake}
+        modelConfig={buildConfig([baseKey])}
+        setModelConfig={setModelConfig}
+      />,
     );
-    await selectKey(/GPT-4o/);
+    await openProvider('GPT-4o');
+    // 已有自定义项：「高级」头部标出「已自定义」。
+    expect(screen.getByText('settings.customized')).toBeInTheDocument();
+    await userEvent.click(connectionAdvancedToggle());
 
     expect(screen.getByText('settings.customHeadersSection')).toBeInTheDocument();
     expect(screen.getByLabelText('settings.customHeaderName')).toHaveValue('X-Route-Tag');
@@ -76,39 +127,53 @@ describe('model-settings params face (09-12 子3 W4)', () => {
     await userEvent.click(screen.getByRole('button', { name: 'settings.customHeaderAdd' }));
     expect(screen.getAllByLabelText('settings.customHeaderName')).toHaveLength(2); // 新增空行
 
-    await userEvent.click(screen.getAllByRole('button', { name: 'settings.customHeaderRemove' })[1]!);
+    await userEvent.click(
+      screen.getAllByRole('button', { name: 'settings.customHeaderRemove' })[1]!,
+    );
     expect(screen.getAllByLabelText('settings.customHeaderName')).toHaveLength(1);
   });
 
-  it('key 级「高级设置」折叠：默认收起，展开后超时/流式禁用/证书三控件 + 提示文案', async () => {
+  it('连接「高级」：默认收起，展开后超时 / 禁用流式 / 跳过证书校验三项 + 开启后的提示', async () => {
     const setModelConfig = vi.fn().mockResolvedValue(undefined);
     render(
-      <ModelSettingsPage t={tFake} modelConfig={buildConfig([baseKey])} setModelConfig={setModelConfig} />,
+      <ModelSettingsPage
+        t={tFake}
+        modelConfig={buildConfig([baseKey])}
+        setModelConfig={setModelConfig}
+      />,
     );
-    await selectKey(/GPT-4o/);
+    await openProvider('GPT-4o');
 
-    const fold = screen.getByRole('button', { name: 'settings.advancedSettings' });
+    const fold = connectionAdvancedToggle();
+    expect(fold).toHaveAttribute('aria-expanded', 'false');
     expect(screen.queryByLabelText('settings.keyTimeoutSeconds')).toBeNull(); // 默认收起
     await userEvent.click(fold);
 
     expect(screen.getByLabelText('settings.keyTimeoutSeconds')).toBeInTheDocument();
     expect(screen.getByLabelText('settings.keyTimeoutSeconds')).toHaveValue('');
-    expect(screen.queryByText('settings.keyStreamingDisabledHint')).toBeNull(); // 未勾选无提示
-    await userEvent.click(screen.getByLabelText('settings.keyStreamingDisabled'));
+    expect(screen.queryByText('settings.keyStreamingDisabledHint')).toBeNull(); // 未开启无提示
+    const streaming = screen.getByLabelText('settings.keyStreamingDisabled');
+    expect(streaming).toHaveAttribute('role', 'switch');
+    await userEvent.click(streaming);
     expect(screen.getByText('settings.keyStreamingDisabledHint')).toBeInTheDocument();
 
     await userEvent.click(screen.getByLabelText('settings.keyVerifySsl'));
     expect(screen.getByText('settings.keyVerifySslHint')).toBeInTheDocument();
   });
 
-  it('模型行展开 → 默认参数面板：常用直出 temperature+pricing 三价，高级折叠后 topP/双 penalty/窗口/上限/extraBody', async () => {
+  it('模型卡展开 → 参数区：常用直出随机性 + 三种单价，「高级」展开后 Top P / 双惩罚 / 窗口 / 上限 / 附加请求体', async () => {
     const setModelConfig = vi.fn().mockResolvedValue(undefined);
     render(
-      <ModelSettingsPage t={tFake} modelConfig={buildConfig([baseKey])} setModelConfig={setModelConfig} />,
+      <ModelSettingsPage
+        t={tFake}
+        modelConfig={buildConfig([baseKey])}
+        setModelConfig={setModelConfig}
+      />,
     );
-    await selectKey(/GPT-4o/);
+    await openProvider('GPT-4o');
 
-    await userEvent.click(screen.getByRole('button', { name: 'settings.modelDefaultsToggle' }));
+    expect(screen.queryByLabelText('settings.modelTemperature')).toBeNull(); // 卡片默认收起
+    await expandModel('GPT-4o Omni');
     // 常用区直出（temperature 持久化默认 0.7 的 string 中间态）。
     expect(screen.getByLabelText('settings.modelTemperature')).toHaveValue('0.7');
     expect(screen.getByLabelText('settings.pricingInput')).toBeInTheDocument();
@@ -117,29 +182,36 @@ describe('model-settings params face (09-12 子3 W4)', () => {
     // 高级区默认收起。
     expect(screen.queryByLabelText('settings.modelTopP')).toBeNull();
 
-    // 面板内的高级折叠（与 key 级高级折叠同名——以面板 aria-label 收窄查询域）。
-    const panel = screen.getByLabelText('settings.modelDefaultsSection');
+    // 参数区内的「高级」（与连接组的「高级」同名——以参数区 group 收窄查询域）。
+    const panel = screen.getByRole('group', { name: 'settings.modelDefaultsSection' });
     await userEvent.click(within(panel).getByRole('button', { name: 'settings.advancedSettings' }));
     expect(screen.getByLabelText('settings.modelTopP')).toBeInTheDocument();
     expect(screen.getByLabelText('settings.modelFrequencyPenalty')).toBeInTheDocument();
     expect(screen.getByLabelText('settings.modelPresencePenalty')).toBeInTheDocument();
     expect(screen.getByLabelText('settings.modelContextWindow')).toBeInTheDocument();
     expect(screen.getByLabelText('settings.modelMaxOutputTokens')).toBeInTheDocument();
-    expect(screen.getByPlaceholderText('{ "safe_prompt": true }')).toBeInTheDocument();
+    expect(screen.getByLabelText('settings.modelExtraBody')).toHaveAttribute(
+      'placeholder',
+      '{ "safe_prompt": true }',
+    );
   });
 
-  it('CLI 形态：传输面段与采样字段隐藏，默认参数面板仅 contextWindow', async () => {
+  it('CLI 形态：连接「高级」与采样字段隐藏，参数区仅上下文窗口', async () => {
     const setModelConfig = vi.fn().mockResolvedValue(undefined);
     render(
-      <ModelSettingsPage t={tFake} modelConfig={buildConfig([cliKey])} setModelConfig={setModelConfig} />,
+      <ModelSettingsPage
+        t={tFake}
+        modelConfig={buildConfig([cliKey])}
+        setModelConfig={setModelConfig}
+      />,
     );
-    await selectKey(/Antigravity/);
+    await openProvider('Antigravity');
 
-    // 传输面（headers 段 + key 级高级折叠）不渲染。
+    // 传输面（连接「高级」：请求头 / 超时 / 流式 / 证书）不渲染。
     expect(screen.queryByText('settings.customHeadersSection')).toBeNull();
     expect(screen.queryByRole('button', { name: 'settings.advancedSettings' })).toBeNull();
 
-    await userEvent.click(screen.getByRole('button', { name: 'settings.modelDefaultsToggle' }));
+    await expandModel('Gemini 3.8 Pro');
     expect(screen.getByLabelText('settings.modelContextWindow')).toBeInTheDocument();
     expect(screen.queryByLabelText('settings.modelTemperature')).toBeNull();
     expect(screen.queryByLabelText('settings.modelTopP')).toBeNull();
@@ -147,30 +219,40 @@ describe('model-settings params face (09-12 子3 W4)', () => {
     expect(screen.queryByPlaceholderText('{ "safe_prompt": true }')).toBeNull();
   });
 
-  it('applyDraft 前置校验：坏 JSON extraBody → notice 且不触达 setModelConfig', async () => {
+  it('保存前校验：坏 JSON 附加请求体 → 操作条上方提示且不触达 setModelConfig', async () => {
     const setModelConfig = vi.fn().mockResolvedValue(undefined);
     render(
-      <ModelSettingsPage t={tFake} modelConfig={buildConfig([baseKey])} setModelConfig={setModelConfig} />,
+      <ModelSettingsPage
+        t={tFake}
+        modelConfig={buildConfig([baseKey])}
+        setModelConfig={setModelConfig}
+      />,
     );
-    await selectKey(/GPT-4o/);
-    await userEvent.click(screen.getByRole('button', { name: 'settings.modelDefaultsToggle' }));
-    const panel = screen.getByLabelText('settings.modelDefaultsSection');
+    await openProvider('GPT-4o');
+    await expandModel('GPT-4o Omni');
+    const panel = screen.getByRole('group', { name: 'settings.modelDefaultsSection' });
     await userEvent.click(within(panel).getByRole('button', { name: 'settings.advancedSettings' }));
 
-    const textarea = within(panel).getByPlaceholderText('{ "safe_prompt": true }');
-    fireEvent.change(textarea, { target: { value: '{"broken":' } });
+    fireEvent.change(within(panel).getByLabelText('settings.modelExtraBody'), {
+      target: { value: '{"broken":' },
+    });
 
     await userEvent.click(screen.getByRole('button', { name: 'settings.applyChanges' }));
-    await waitFor(() => expect(screen.getByText('settings.extraBodyInvalid')).toBeInTheDocument());
+    const message = await screen.findByText('settings.extraBodyInvalid');
+    expect(message.closest('[role="alert"]')).not.toBeNull();
     expect(setModelConfig).not.toHaveBeenCalled();
   });
 
-  it('applyDraft schema 拒收 → notice + toast（实修：此前 setModelConfig rejection 无人处理；R10 补可见反馈）', async () => {
+  it('schema 拒收 → 操作条上方错误提示 + 输出日志（不再另发 toast）', async () => {
     const setModelConfig = vi.fn().mockRejectedValue(new Error('Schema validation failed'));
     render(
-      <ModelSettingsPage t={tFake} modelConfig={buildConfig([baseKey])} setModelConfig={setModelConfig} />,
+      <ModelSettingsPage
+        t={tFake}
+        modelConfig={buildConfig([baseKey])}
+        setModelConfig={setModelConfig}
+      />,
     );
-    await selectKey(/GPT-4o/);
+    await openProvider('GPT-4o');
 
     const nameInput = screen.getByLabelText('settings.profileName');
     await userEvent.clear(nameInput);
@@ -178,32 +260,42 @@ describe('model-settings params face (09-12 子3 W4)', () => {
 
     await userEvent.click(screen.getByRole('button', { name: 'settings.applyChanges' }));
     await waitFor(() => expect(setModelConfig).toHaveBeenCalledTimes(1));
-    await waitFor(() => expect(screen.getByText('settings.modelSaveRejected')).toBeInTheDocument());
-    // R10：壳侧 schema 拒收与本地前置校验同属「应用被拒」——toast 通道同步给可见反馈。
-    await waitFor(() =>
-      expect(useToastStore.getState().toasts.some((item) => item.message === 'settings.modelSaveRejected')).toBe(true),
-    );
-    // 诊断 detail 落输出日志（appendOutputEntry mock 在 appStore setState 里）。
+    const message = await screen.findByText('settings.modelSaveRejected');
+    // 提示就在固定操作条里（「保存」按钮正上方，始终可见）。
+    expect(message.closest('.provider-action-dock')).not.toBeNull();
+    expect(useToastStore.getState().toasts).toHaveLength(0);
+    // 诊断 detail 落输出日志。
     await waitFor(() =>
       expect((useAppStore.getState() as any).appendOutputEntry).toHaveBeenCalledWith(
-        expect.objectContaining({ scope: 'model', level: 'error' }),
+        expect.objectContaining({
+          scope: 'model',
+          level: 'error',
+          detail: 'Schema validation failed',
+        }),
       ),
     );
+    // 关闭提示。
+    await userEvent.click(screen.getByRole('button', { name: 'settings.dismiss' }));
+    expect(screen.queryByText('settings.modelSaveRejected')).toBeNull();
   });
 });
 
-// ── R10（dogfood F14）：越界值保存被拦下必须「看得见」——notice 条在编辑器顶部、应用钮在
-// 底部，长编辑器里提示条落在视口外 ⇒ 用户只见「点了没反应」。toast 通道（本页既有惯例）
-// 给即时可见反馈；合法值路径零变化（回归锚）。──
+// ── R10（dogfood F14）：越界值保存被拦下必须「看得见」。W9 起提示在底部固定操作条正上方
+// （始终在视口内），合法值路径零变化（回归锚）。──
 describe('R10 保存被拒可见反馈', () => {
-  const tReal = (key: string, vars?: Record<string, string | number>): string => translate('zh-CN', key, vars);
+  const tReal = (key: string, vars?: Record<string, string | number>): string =>
+    translate('zh-CN', key, vars);
 
   beforeEach(() => {
     useAppStore.setState({ outputEntries: [], appendOutputEntry: vi.fn() } as any);
     useToastStore.setState({ toasts: [] });
-    (window as any).orisonDesktop = {
-      listRemoteModels: vi.fn().mockResolvedValue([]),
-      listCliModels: vi.fn().mockResolvedValue({ ok: true, resolvedExecutable: 'C:/agy/bin/agy.exe', models: [] }),
+    (window as any).closureDesktop = {
+      models: {
+        listRemoteModels: vi.fn().mockResolvedValue([]),
+        listCliModels: vi
+          .fn()
+          .mockResolvedValue({ ok: true, resolvedExecutable: 'C:/agy/bin/agy.exe', models: [] }),
+      },
     };
   });
 
@@ -212,46 +304,58 @@ describe('R10 保存被拒可见反馈', () => {
     vi.restoreAllMocks();
   });
 
-  it('越界 temperature（99）→ 可见反馈（含模型/字段/合法范围）且不落盘', async () => {
+  it('越界随机性（99）→ 可见提示（含模型 / 字段标签 / 合法范围）且不落盘', async () => {
     const setModelConfig = vi.fn().mockResolvedValue(undefined);
     render(
-      <ModelSettingsPage t={tReal} modelConfig={buildConfig([baseKey])} setModelConfig={setModelConfig} />,
+      <ModelSettingsPage
+        t={tReal}
+        modelConfig={buildConfig([baseKey])}
+        setModelConfig={setModelConfig}
+      />,
     );
-    await selectKey(/GPT-4o/);
-    await userEvent.click(screen.getByRole('button', { name: tReal('settings.modelDefaultsToggle') }));
+    await openProvider('GPT-4o');
+    await expandModel('GPT-4o Omni');
 
-    fireEvent.change(screen.getByLabelText(tReal('settings.modelTemperature')), { target: { value: '99' } });
+    fireEvent.change(screen.getByLabelText(tReal('settings.modelTemperature')), {
+      target: { value: '99' },
+    });
     await userEvent.click(screen.getByRole('button', { name: tReal('settings.applyChanges') }));
 
-    // 可见反馈（toast）：模型名 + 字段 + 合法范围（0~2 来自 MODEL_DEFAULT_RANGES，禁手抄）。
-    const toast = await waitFor(() => {
-      const found = useToastStore.getState().toasts.find((item) => item.level === 'error');
-      expect(found).toBeTruthy();
+    const alert = await waitFor(() => {
+      const found = document.querySelector('.provider-save-error') as HTMLElement | null;
+      expect(found).not.toBeNull();
       return found!;
     });
-    expect(toast.message).toContain('gpt-4o');
-    expect(toast.message).toContain('temperature');
-    expect(toast.message).toContain('0 到 2');
-    // 既有 notice 条同步保留（持久、可关闭）。
-    expect(screen.getByText(toast.message)).toBeInTheDocument();
+    expect(alert).toHaveAttribute('role', 'alert');
+    expect(alert.textContent).toContain('gpt-4o');
+    // 字段用界面标签「随机性（temperature）」，不是裸字段名。
+    expect(alert.textContent).toContain(tReal('settings.modelTemperature'));
+    expect(alert.textContent).toContain('0 到 2');
     // 被拒 = 不落盘。
     expect(setModelConfig).not.toHaveBeenCalled();
   });
 
-  it('合法 temperature（1.2）→ 照常保存且零错误反馈（回归锚）', async () => {
+  it('合法随机性（1.2）→ 照常保存且零错误反馈（回归锚）', async () => {
     const setModelConfig = vi.fn().mockResolvedValue(undefined);
     render(
-      <ModelSettingsPage t={tReal} modelConfig={buildConfig([baseKey])} setModelConfig={setModelConfig} />,
+      <ModelSettingsPage
+        t={tReal}
+        modelConfig={buildConfig([baseKey])}
+        setModelConfig={setModelConfig}
+      />,
     );
-    await selectKey(/GPT-4o/);
-    await userEvent.click(screen.getByRole('button', { name: tReal('settings.modelDefaultsToggle') }));
+    await openProvider('GPT-4o');
+    await expandModel('GPT-4o Omni');
 
-    fireEvent.change(screen.getByLabelText(tReal('settings.modelTemperature')), { target: { value: '1.2' } });
+    fireEvent.change(screen.getByLabelText(tReal('settings.modelTemperature')), {
+      target: { value: '1.2' },
+    });
     await userEvent.click(screen.getByRole('button', { name: tReal('settings.applyChanges') }));
 
     await waitFor(() => expect(setModelConfig).toHaveBeenCalledTimes(1));
     const saved = setModelConfig.mock.calls[0]![0] as ModelConfig;
     expect(saved.keys[0]!.models[0]!.defaults?.temperature).toBe(1.2);
     expect(useToastStore.getState().toasts).toHaveLength(0);
+    expect(document.querySelector('.provider-save-error')).toBeNull();
   });
 });

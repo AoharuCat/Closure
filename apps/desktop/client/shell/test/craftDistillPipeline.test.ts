@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import path from 'node:path';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { rmBestEffort } from './rmBestEffort';
+import { requireTextClaim, requireTextTeaching } from './craftEvidenceAssertions';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type {
   CraftCard,
@@ -10,12 +11,14 @@ import type {
   GenerationFinishReason,
   Material,
   ResolvedModel,
-} from '@orison/shared-contracts';
+} from '@closure/shared-contracts';
 
 // E10.2b W3.5：蒸馏管线全链测试（全 mock generateText/embed——mirror materialLLMWiring 形态）。
 // ABI 门控 + throwaway home（mirror closureCraftCardRepository.test.ts）。
 
-const TEST_HOME = vi.hoisted(() => process.cwd() + (process.platform === 'win32' ? '\\' : '/') + 'test-tmp-craft-distill');
+const TEST_HOME = vi.hoisted(
+  () => process.cwd() + (process.platform === 'win32' ? '\\' : '/') + 'test-tmp-craft-distill',
+);
 const MATERIALS_ROOT = path.join(TEST_HOME, '.orison', 'materials');
 
 const state = vi.hoisted(() => ({
@@ -54,11 +57,17 @@ import {
   DEDUP_REVIEW_SIMILARITY,
   DISPUTE_SYSTEM_PROMPT,
   MAX_CLAIMS_PER_MATERIAL,
+  MAX_EXTRACT_CALLS_PER_MATERIAL,
+  MAX_SPLIT_DEPTH,
+  computeMaxExtractCallsForMaterial,
   __clearCraftDistillInflightForTest,
   __clearCraftDistillLlmCoreForTest,
   distillMaterial,
+  distillMediaCraftCandidates,
+  stageMediaCraftCandidatesForReview,
   evaluateCraftDistillGate,
   evaluateCraftDistillGateSync,
+  installCraftDistillLlmCore,
   resolveTermTombstone,
   runCraftDistillBatch,
   teachingIdFor,
@@ -72,14 +81,38 @@ import {
   mergeCraftTerm,
   proposedCraftTermId,
 } from '../main/db/closureCraftTermRepository';
-import { getCraftCard, insertCraftCard, listCraftCards } from '../main/db/closureCraftCardRepository';
+import {
+  getCraftCard,
+  insertCraftCard,
+  listCraftCards,
+  reviewCraftCard,
+  reconcileCraftMediaEvidence,
+  markCraftMediaTeachingsStaleBySource,
+} from '../main/db/closureCraftCardRepository';
+import { searchCraft } from '../main/db/closureCraftRetrieval';
+import {
+  captureCraftMediaSourceGuard,
+  videoCraftEvidence,
+  type CraftMediaDistillInput,
+} from '../main/ipc/toolHandlers/craftMediaEvidence';
+import type { MediaObservation } from '@closure/shared-contracts/contracts/media-evidence';
+import { ensureProject } from '../main/db/projectRepository';
 import { getCraftDistillLedger } from '../main/db/closureCraftDistillRepository';
-import { listCraftMergeReviews } from '../main/db/closureCraftMergeReviewRepository';
-import { deleteMaterialRows, getMaterialRow, upsertMaterialRow } from '../main/db/materialIndexer';
+import {
+  insertCraftMergeReview,
+  listCraftMergeReviews,
+} from '../main/db/closureCraftMergeReviewRepository';
+import {
+  bindGlobalMaterialOwner,
+  deleteMaterialRows,
+  getMaterialRow,
+  upsertMaterialRow,
+} from '../main/db/materialIndexer';
 import { closeDb, getDb } from '../main/db/index';
 import { isSqliteVecAvailable, resetSqliteVecState } from '../main/db/sqliteVecLoader';
 import { EMBED_DIM } from '../main/db/closureIndexer';
 import { createCraftIpcHandlers } from '../main/ipc/craftIpc';
+import { boot } from './piDurable/globalMaterialOwnerFixture';
 
 let sqliteUsable = true;
 try {
@@ -94,14 +127,52 @@ try {
 // 拒收、整回合拖成空响应，批量蒸馏整批失败——三缝 system 均须带禁用工具约束行。
 describe('蒸馏三缝 system prompt 反工具硬化行', () => {
   it('切条/归类/分歧判定三缝均带禁用工具约束', () => {
-    for (const prompt of [CLAIM_EXTRACTION_SYSTEM_PROMPT, CATEGORIZATION_SYSTEM_PROMPT, DISPUTE_SYSTEM_PROMPT]) {
+    for (const prompt of [
+      CLAIM_EXTRACTION_SYSTEM_PROMPT,
+      CATEGORIZATION_SYSTEM_PROMPT,
+      DISPUTE_SYSTEM_PROMPT,
+    ]) {
       expect(prompt).toContain('仅基于提供的文本作答');
       expect(prompt).toContain('不要使用任何工具（联网搜索、命令执行、浏览器等）');
     }
   });
+
+  it('切条防失控上限常量与单材料调用额度公式守恒（Wave A1 / M-P1-06）', () => {
+    expect(MAX_SPLIT_DEPTH).toBe(3);
+    expect(MAX_EXTRACT_CALLS_PER_MATERIAL).toBe(64);
+    expect(computeMaxExtractCallsForMaterial(1)).toBe(15);
+    expect(computeMaxExtractCallsForMaterial(5)).toBe(15);
+    expect(computeMaxExtractCallsForMaterial(8)).toBe(24);
+    expect(computeMaxExtractCallsForMaterial(22)).toBe(64);
+    expect(computeMaxExtractCallsForMaterial(100)).toBe(64);
+    expect(computeMaxExtractCallsForMaterial(0)).toBe(15);
+  });
 });
 
-function clean() {
+let fixtureOwner: Awaited<ReturnType<typeof boot>> | undefined;
+async function closeFixtureOwner(): Promise<void> {
+  const owner = fixtureOwner;
+  fixtureOwner = undefined;
+  if (owner) await owner.closeForMaintenance();
+}
+async function openFixtureOwner(): Promise<void> {
+  const nativeDirectory = path.resolve(TEST_HOME, '.orison', 'data', 'native', 'global-materials');
+  if (
+    !path.isAbsolute(TEST_HOME) ||
+    !nativeDirectory.startsWith(path.resolve(TEST_HOME) + path.sep)
+  ) {
+    throw new Error('private owner fixture path escaped');
+  }
+  rmBestEffort(nativeDirectory);
+  fixtureOwner = await boot({
+    registryStateRoot: path.join(TEST_HOME, '.orison', 'data'),
+    materialsRoot: MATERIALS_ROOT,
+  });
+  bindGlobalMaterialOwner(fixtureOwner);
+}
+
+async function clean() {
+  await closeFixtureOwner();
   closeDb();
   resetSqliteVecState();
   rmBestEffort(TEST_HOME);
@@ -147,9 +218,11 @@ function vecAtCosineOn(cosv: number, dim: number): number[] {
 const MATERIAL_ID = 'mat-aabbccddeeff';
 const TERM_QINGXU = 'term-00000001';
 
-const DERIVED_TEXT = ['先压三拍再给回报。', '情绪落差本身即是爽点，需要在前文持续压制。', '结尾不要拖，兑现要干脆。'].join(
-  '\n\n',
-);
+const DERIVED_TEXT = [
+  '先压三拍再给回报。',
+  '情绪落差本身即是爽点，需要在前文持续压制。',
+  '结尾不要拖，兑现要干脆。',
+].join('\n\n');
 
 function mkMaterial(over: Partial<Material> = {}): Material {
   return {
@@ -193,6 +266,181 @@ function seedMaterial(over: Partial<Material> = {}): Material {
   upsertMaterialRow(material);
   writeFileSync(path.join(MATERIALS_ROOT, '.derived', '讲义.md'), DERIVED_TEXT, 'utf-8');
   return material;
+}
+
+/** Synthetic browser evidence under the same isolated material lane as the existing pipeline fixture. */
+function seedMediaCandidate(): CraftMediaDistillInput {
+  const digest = (value: string) => `sha256:${createHash('sha256').update(value).digest('hex')}`;
+  const imagePath = '.derived/craft-frame.png';
+  const imageHash = digest('synthetic-image');
+  writeFileSync(path.join(MATERIALS_ROOT, imagePath), 'synthetic-image');
+  const raw = JSON.stringify({
+    revisionId: 'web-rev-1',
+    observationId: 'obs-1',
+    screenshots: [{ path: imagePath, sha256: imageHash.slice(7) }],
+  });
+  const originalHash = digest(raw),
+    derivedHash = digest('visible web text');
+  const material = seedMaterial({ contentHash: derivedHash, sourceByteHash: originalHash });
+  writeFileSync(path.join(MATERIALS_ROOT, material.provenance.sourcePath), raw);
+  const artifactPath = '.derived/craft-analysis.json';
+  const analysisBytes = JSON.stringify({
+    claimId: 'claim-1',
+    observation: 'The delayed reveal preserves information asymmetry.',
+  });
+  writeFileSync(path.join(MATERIALS_ROOT, artifactPath), analysisBytes);
+  return {
+    assertCurrent: vi.fn(),
+    candidates: [
+      {
+        claim: {
+          condensed: 'Delay the reveal to preserve information asymmetry.',
+          points: ['Show the consequence first'],
+          scenarios: ['A reveal'],
+          counterexamples: ['The audience already knows'],
+        },
+        tags: ['reveal'],
+        observation: 'The delayed reveal preserves information asymmetry.',
+        mediaEvidence: {
+          source: {
+            kind: 'web_snapshot',
+            sourceId: 'registered-web-source',
+            revisionId: 'web-rev-1',
+            originalHash,
+            derivedHash,
+            recipe: { id: 'closure-browser-visible-text', version: '1' },
+          },
+          analysis: {
+            artifactPath,
+            artifactHash: digest(analysisBytes),
+            revisionId: 'analysis-1',
+            claimId: 'claim-1',
+            kind: 'craft_candidate',
+            recipe: { id: 'synthetic-analysis', version: '1' },
+            actualModalities: ['screenshots'],
+            limitations: ['Only this observation was consumed'],
+          },
+          anchors: [
+            { kind: 'web_screenshot', observationId: 'obs-1', artifactPath: imagePath, imageHash },
+          ],
+        },
+      },
+    ],
+  };
+}
+
+function seedVideoCandidate() {
+  const root = path.join(TEST_HOME, 'video-project');
+  const project = ensureProject({
+    name: 'Synthetic video',
+    type: 'novel',
+    localFingerprint: root,
+    path: root,
+  });
+  const save = (relative: string, text: string) => {
+    const file = path.join(root, relative);
+    mkdirSync(path.dirname(file), { recursive: true });
+    writeFileSync(file, text);
+    return `sha256:${createHash('sha256').update(text).digest('hex')}`;
+  };
+  const sourcePath = 'materials/sample.mp4',
+    sourceByteHash = save(sourcePath, 'synthetic-video');
+  const basis = {
+    materialId: MATERIAL_ID,
+    projectId: project.projectId,
+    sourceByteHash,
+    sourcePath,
+    sizeBytes: 15,
+    durationMs: 5000,
+    clockOriginSeconds: 0,
+    streams: [],
+    recipe: 'closure-local-media-v1' as const,
+  };
+  const source = {
+    ...basis,
+    revisionId: `sha256:${createHash('sha256').update(JSON.stringify(basis)).digest('hex')}`,
+  };
+  const manifestArtifact = '.derived/.media/source.json',
+    viewArtifact = '.derived/.media/view.json';
+  save('materials/' + manifestArtifact, JSON.stringify(source));
+  const viewRevisionId = save(
+    'materials/' + viewArtifact,
+    JSON.stringify({ source, transcripts: [], notes: [] }),
+  );
+  const imagePath = 'materials/.derived/.media/frame.png',
+    imageHash = save(imagePath, 'frame-bytes');
+  const observation: MediaObservation = {
+    source,
+    sourceStatus: 'current',
+    frames: [
+      {
+        frameId: 'f1',
+        sourceRevisionId: source.revisionId,
+        requestedMs: 1234,
+        actualMs: 1234,
+        decodedPtsSeconds: 1.234,
+        timestampBasis: 'decoded-pts',
+        imagePath,
+        imageHash,
+        mimeType: 'image/png',
+        width: 10,
+        height: 10,
+      },
+    ],
+    requested: { startMs: 1000, endMs: 2000 },
+    modalities: ['frames'],
+    limitations: [],
+    transcripts: [],
+  };
+  const analysis = {
+    actualModalities: ['frames'] as const,
+    revisionId: 'analysis-1',
+    claimId: 'claim-1',
+    kind: 'craft_candidate' as const,
+    recipe: { id: 'synthetic-analysis', version: '1' },
+    limitations: ['Only this frame was consumed'],
+    artifactPath: 'research/analysis.json',
+    artifactHash: save('research/analysis.json', '{"claim":"c1"}'),
+  };
+  const material = mkMaterial({
+    scope: 'project',
+    projectId: project.projectId,
+    contentHash: source.revisionId,
+    sourceByteHash,
+    provenance: { ...mkMaterial().provenance, sourcePath, medium: 'video' },
+    quality: {
+      ...mkMaterial().quality,
+      mediaEvidence: {
+        revisionId: source.revisionId,
+        sourceByteHash,
+        manifestArtifact,
+        viewRevisionId,
+        viewArtifact,
+      },
+    },
+  });
+  upsertMaterialRow(material);
+  const candidate = {
+    claim: {
+      condensed: 'Delay the reveal to preserve information asymmetry.',
+      points: ['Show the consequence first'],
+      scenarios: ['A reveal'],
+      counterexamples: ['The audience already knows'],
+    },
+    tags: ['reveal'],
+    observation: 'A delayed reveal.',
+    category: 'qingxu' as const,
+    termId: TERM_QINGXU,
+    confidence: 0.8,
+    mediaEvidence: videoCraftEvidence(
+      'registered-video',
+      observation,
+      viewRevisionId,
+      { ...analysis, actualModalities: [...analysis.actualModalities] },
+      ['f1'],
+    ),
+  };
+  return { root, material, candidate, save, sourcePath };
 }
 
 function seedQingxuTerm(): void {
@@ -271,8 +519,20 @@ const embedMock = async (_m: ResolvedModel, text: string): Promise<number[]> => 
 
 function mkDeps(): { deps: CraftDistillDeps; events: CraftDistillProgressEvent[] } {
   const events: CraftDistillProgressEvent[] = [];
+  const operations = new Map<
+    string,
+    NonNullable<ReturnType<NonNullable<CraftDistillDeps['operationForMaterial']>>>
+  >();
   const deps: CraftDistillDeps = {
     generateText: generateMock,
+    operationForMaterial: (id) => {
+      let op = operations.get(id);
+      if (!op) {
+        op = { assertCurrent() {}, cancel: async () => undefined } as NonNullable<typeof op>;
+        operations.set(id, op);
+      }
+      return op;
+    },
     resolveModel: () => state.embedModel,
     embed: embedMock,
     notify: (e) => events.push(e),
@@ -293,19 +553,364 @@ function resetLlmFixtures(): void {
 }
 
 describe.skipIf(!sqliteUsable)('craftDistillPipeline 蒸馏全链（W3.5）', () => {
-  beforeEach(() => {
+  beforeEach(async () => {
     resetLlmFixtures();
     __clearCraftDistillLlmCoreForTest();
     __clearCraftDistillInflightForTest();
-    clean();
+    await clean();
     mkdirSync(path.join(TEST_HOME, '.orison', 'data'), { recursive: true });
     mkdirSync(path.join(MATERIALS_ROOT, '.derived'), { recursive: true });
+    await openFixtureOwner();
     getDb(); // 触发 schema init + vec 扩展装载
     seedQingxuTerm();
   });
-  afterEach(() => {
-    clean();
+  afterEach(async () => {
+    await clean();
   });
+
+  it('typed media enters the real pending/review path without text extraction or fake anchors', async () => {
+    const input = seedMediaCandidate();
+    const { deps } = mkDeps();
+    const result = await distillMediaCraftCandidates(MATERIAL_ID, input, deps);
+    expect(result.ok).toBe(true);
+    expect(genCallsBy(CLAIM_EXTRACTION_SYSTEM_PROMPT)).toHaveLength(0);
+    expect(genCallsBy(CATEGORIZATION_SYSTEM_PROMPT)).toHaveLength(1);
+    const cards = listCraftCards({ materialId: MATERIAL_ID });
+    expect(cards).toHaveLength(1);
+    const card = getCraftCard(cards[0]!.cardId)!;
+    expect(card.status).toBe('pending_review');
+    expect(card.teachings[0]).toMatchObject({
+      evidenceKind: 'media',
+      rank: 'normal',
+      stale: false,
+    });
+    expect(card.teachings[0]).not.toHaveProperty('quote');
+    expect(card.teachings[0]).not.toHaveProperty('anchor');
+    const entry = () =>
+      getDb()
+        .prepare('SELECT craft_id FROM closure_craft_entry WHERE craft_id=?')
+        .get(`card:${card.cardId}`);
+    expect(entry()).toBeUndefined();
+    const calls = genCalls.length;
+    expect(await distillMediaCraftCandidates(MATERIAL_ID, input, deps)).toMatchObject({
+      ok: false,
+      reason: 'hash-unchanged',
+    });
+    expect(genCalls).toHaveLength(calls);
+    expect((await reviewCraftCard(card.cardId, 'verify')).ok).toBe(true);
+    expect(entry()).toBeDefined();
+    expect((await reviewCraftCard(card.cardId, 'reject')).ok).toBe(true);
+    expect(entry()).toBeUndefined();
+  });
+
+  it('stages already classified research evidence without an operation, LLM or embedding call', async () => {
+    const input = seedMediaCandidate();
+    const classified = {
+      ...input,
+      candidates: input.candidates.map((candidate) => ({
+        ...candidate,
+        limitations: candidate.mediaEvidence.analysis.limitations,
+        category: 'qingxu' as const,
+        termId: TERM_QINGXU,
+        confidence: 0.8,
+      })),
+    };
+    const result = stageMediaCraftCandidatesForReview(MATERIAL_ID, classified);
+    expect(result.ok).toBe(true);
+    if (!result.ok) throw new Error(result.message);
+    expect(result.createdCardIds).toHaveLength(1);
+    expect(result.skippedTeachingIds).toEqual([]);
+    const cardId = result.createdCardIds[0]!;
+    const card = getCraftCard(cardId)!;
+    expect(card).toMatchObject({
+      status: 'pending_review',
+      category: 'qingxu',
+      termId: TERM_QINGXU,
+    });
+    expect(card.teachings[0]).toMatchObject({
+      evidenceKind: 'media',
+      rank: 'normal',
+      stale: false,
+    });
+    expect(card.teachings[0]).not.toHaveProperty('quote');
+    expect(
+      getDb()
+        .prepare('SELECT claim_model,claim_dim FROM closure_craft_card WHERE card_id=?')
+        .get(cardId),
+    ).toEqual({ claim_model: null, claim_dim: null });
+    expect(
+      getDb()
+        .prepare('SELECT craft_id FROM closure_craft_entry WHERE craft_id=?')
+        .get(`card:${cardId}`),
+    ).toBeUndefined();
+    expect(genCalls).toEqual([]);
+    expect(getCraftDistillLedger(MATERIAL_ID)).toBeNull(); // This stages review data; it does not pretend a distill job ran.
+    expect((await reviewCraftCard(cardId, 'verify')).ok).toBe(true);
+    expect(stageMediaCraftCandidatesForReview(MATERIAL_ID, classified)).toEqual({
+      ok: true,
+      createdCardIds: [],
+      skippedTeachingIds: [card.teachings[0]!.teachingId],
+    });
+    expect(getCraftCard(cardId)?.status).toBe('verified');
+    expect(listCraftCards({ materialId: MATERIAL_ID })).toHaveLength(1);
+  });
+
+  it('rejects an unavailable classification or changed media before any pending card is written', () => {
+    const input = seedMediaCandidate();
+    const candidate = {
+      ...input.candidates[0]!,
+      category: 'qingxu' as const,
+      termId: TERM_QINGXU,
+      confidence: 0.8,
+    };
+    expect(
+      stageMediaCraftCandidatesForReview(MATERIAL_ID, {
+        ...input,
+        candidates: [candidate, { ...candidate, termId: 'term-99999999' }],
+      }),
+    ).toMatchObject({ ok: false, reason: 'invalid-input' });
+    expect(listCraftCards({ materialId: MATERIAL_ID })).toEqual([]);
+    writeFileSync(path.join(MATERIALS_ROOT, '.derived/craft-frame.png'), 'replaced');
+    expect(
+      stageMediaCraftCandidatesForReview(MATERIAL_ID, { ...input, candidates: [candidate] }),
+    ).toMatchObject({ ok: false, reason: 'failed', message: 'craft-media/image-changed' });
+    expect(listCraftCards({ materialId: MATERIAL_ID })).toEqual([]);
+    expect(evaluateCraftDistillGateSync(MATERIAL_ID)).toEqual({ ok: true });
+    expect(genCalls).toEqual([]);
+  });
+
+  it('rolls back staged media cards when the retained research witness expires at publication', () => {
+    const input = seedMediaCandidate();
+    const candidate = {
+      ...input.candidates[0]!,
+      category: 'qingxu' as const,
+      termId: TERM_QINGXU,
+      confidence: 0.8,
+    };
+    const assertCurrent = () => {
+      if (listCraftCards({ materialId: MATERIAL_ID }).length)
+        throw new Error('research-delivery-witness-changed');
+    };
+    expect(
+      stageMediaCraftCandidatesForReview(MATERIAL_ID, { candidates: [candidate], assertCurrent }),
+    ).toMatchObject({ ok: false, reason: 'failed', message: 'research-delivery-witness-changed' });
+    expect(listCraftCards({ materialId: MATERIAL_ID })).toEqual([]);
+    expect(evaluateCraftDistillGateSync(MATERIAL_ID)).toEqual({ ok: true });
+  });
+
+  it('rejects original video replacement at stage even while registration and frozen evidence remain unchanged', async () => {
+    const f = seedVideoCandidate();
+    const sourceGuard = await captureCraftMediaSourceGuard(
+      f.candidate.mediaEvidence,
+      f.material,
+      f.root,
+    );
+    f.save(f.sourcePath, 'replacement-vid');
+    expect(
+      stageMediaCraftCandidatesForReview(MATERIAL_ID, {
+        candidates: [f.candidate],
+        sourceGuard,
+        assertCurrent() {},
+      }),
+    ).toMatchObject({ ok: false, reason: 'failed', message: 'craft-media/original-changed' });
+    expect(listCraftCards({ materialId: MATERIAL_ID })).toEqual([]);
+    expect(genCalls).toEqual([]);
+  });
+
+  it.each(['get', 'list'] as const)(
+    'card list/get (%s) qualify the original video using trusted context and block unassociated or foreign project access',
+    async (firstRead) => {
+      const f = seedVideoCandidate();
+      const sourceGuard = await captureCraftMediaSourceGuard(
+        f.candidate.mediaEvidence,
+        f.material,
+        f.root,
+      );
+      const staged = stageMediaCraftCandidatesForReview(MATERIAL_ID, {
+        candidates: [f.candidate],
+        sourceGuard,
+        assertCurrent() {},
+      });
+      if (!staged.ok) throw new Error(staged.message);
+      const cardId = staged.createdCardIds[0]!;
+      const anonymous = createCraftIpcHandlers();
+      expect(await anonymous.cardGet({ cardId, projectPath: f.root })).toBeNull();
+      expect(await anonymous.cardList({ materialId: MATERIAL_ID, projectPath: f.root })).toEqual(
+        [],
+      );
+      expect(getCraftCard(cardId)?.teachings[0]?.stale).toBe(false); // Unassociated read cannot leak or mutate project card.
+      const other = createCraftIpcHandlers({
+        captureReadContext: async () => ({
+          projectPath: path.join(TEST_HOME, 'different-project'),
+          assertCurrent() {},
+        }),
+      });
+      expect(await other.cardGet({ cardId, projectPath: f.root })).toBeNull();
+      const handlers = createCraftIpcHandlers({
+        captureReadContext: async () => ({ projectPath: f.root, assertCurrent() {} }),
+      });
+      expect((await handlers.cardGet({ cardId }))?.teachings[0]?.stale).toBe(false);
+      expect((await handlers.cardList({ materialId: MATERIAL_ID }))[0]?.staleTeachingCount).toBe(0);
+      f.save(f.sourcePath, 'replacement-vid');
+      expect(await other.cardGet({ cardId })).toBeNull();
+      expect(getCraftCard(cardId)?.teachings[0]?.stale).toBe(false); // The other project did not inspect or reconcile this file.
+      if (firstRead === 'get')
+        expect((await handlers.cardGet({ cardId }))?.teachings[0]?.stale).toBe(true);
+      expect((await handlers.cardList({ materialId: MATERIAL_ID }))[0]?.staleTeachingCount).toBe(1);
+      expect((await handlers.cardGet({ cardId }))?.teachings[0]).toMatchObject({
+        stale: true,
+        mediaEvidence: f.candidate.mediaEvidence,
+      });
+      expect(getCraftCard(cardId)?.status).toBe('pending_review');
+      expect(
+        getDb()
+          .prepare('SELECT craft_id FROM closure_craft_entry WHERE craft_id=?')
+          .get(`card:${cardId}`),
+      ).toBeUndefined();
+      expect(genCalls).toEqual([]);
+    },
+  );
+
+  it('media source/recipe changes and missing artifacts retain stale snapshots without approving cards', async () => {
+    const input = seedMediaCandidate();
+    const { deps } = mkDeps();
+    expect((await distillMediaCraftCandidates(MATERIAL_ID, input, deps)).ok).toBe(true);
+    const cardId = listCraftCards({ materialId: MATERIAL_ID })[0]!.cardId;
+    const source = input.candidates[0]!.mediaEvidence.source;
+    expect(markCraftMediaTeachingsStaleBySource(source.sourceId, source)).toBe(0);
+    writeFileSync(path.join(MATERIALS_ROOT, '.derived/craft-frame.png'), 'replaced-image');
+    expect(reconcileCraftMediaEvidence()).toBe(1);
+    const card = getCraftCard(cardId)!;
+    expect(card.status).toBe('pending_review');
+    expect(card.teachings[0]).toMatchObject({
+      evidenceKind: 'media',
+      stale: true,
+      mediaEvidence: input.candidates[0]!.mediaEvidence,
+    });
+    expect(markCraftMediaTeachingsStaleBySource(source.sourceId, null)).toBe(0);
+  });
+
+  it('retrieves verified media only while its evidence is current, preserving the human decision on staleness', async () => {
+    const input = seedMediaCandidate();
+    const { deps } = mkDeps();
+    expect((await distillMediaCraftCandidates(MATERIAL_ID, input, deps)).ok).toBe(true);
+    const cardId = listCraftCards({ materialId: MATERIAL_ID })[0]!.cardId;
+    const query = () => searchCraft('Delay', { k: 10 });
+    expect(await query()).toEqual([]);
+    expect((await reviewCraftCard(cardId, 'verify')).ok).toBe(true);
+    const hits = await query();
+    expect(hits.map((hit) => hit.craftId)).toContain(`card:${cardId}`);
+    expect(hits.find((hit) => hit.craftId === `card:${cardId}`)?.bodyText).toContain(
+      'web_screenshot',
+    );
+    writeFileSync(path.join(MATERIALS_ROOT, '.derived/craft-analysis.json'), 'replaced-analysis');
+    expect(await query()).toEqual([]);
+    const stale = getCraftCard(cardId)!;
+    expect(stale.status).toBe('verified');
+    expect(stale.teachings[0]).toMatchObject({ evidenceKind: 'media', stale: true });
+    expect(stale.teachings[0]).not.toHaveProperty('quote');
+  });
+
+  it('refuses media landing when the registered source changes across classification', async () => {
+    const input = seedMediaCandidate();
+    const { deps } = mkDeps();
+    deps.generateText = async (request) => {
+      const response = await generateMock(request);
+      const material = getMaterialRow(MATERIAL_ID)!;
+      upsertMaterialRow({ ...material, sourceByteHash: `sha256:${'c'.repeat(64)}` });
+      return response;
+    };
+    expect(await distillMediaCraftCandidates(MATERIAL_ID, input, deps)).toMatchObject({
+      ok: false,
+      reason: 'failed',
+    });
+    expect(listCraftCards({ materialId: MATERIAL_ID })).toHaveLength(0);
+    expect(getCraftDistillLedger(MATERIAL_ID)?.status).toBe('failed');
+  });
+
+  it.each([
+    { action: 'merge' as const, stale: false },
+    { action: 'independent' as const, stale: false },
+    { action: 'merge' as const, stale: true },
+    { action: 'independent' as const, stale: true },
+  ])(
+    'media merge-review $action preserves typed evidence and stale=$stale without approval',
+    async ({ action, stale }) => {
+      const input = seedMediaCandidate();
+      const { deps } = mkDeps();
+      expect((await distillMediaCraftCandidates(MATERIAL_ID, input, deps)).ok).toBe(true);
+      const existingCardId = listCraftCards({ materialId: MATERIAL_ID })[0]!.cardId;
+      const candidate = input.candidates[0]!;
+      const analysisBytes = JSON.stringify({
+        claimId: 'review-claim',
+        observation: candidate.observation,
+      });
+      const artifactPath = '.derived/review-analysis.json';
+      writeFileSync(path.join(MATERIALS_ROOT, artifactPath), analysisBytes);
+      const mediaEvidence = {
+        ...candidate.mediaEvidence,
+        analysis: {
+          ...candidate.mediaEvidence.analysis,
+          artifactPath,
+          artifactHash: `sha256:${createHash('sha256').update(analysisBytes).digest('hex')}`,
+          revisionId: 'review-analysis-1',
+          claimId: 'review-claim',
+        },
+      };
+      const reviewId = 'mrev-00000000c001';
+      insertCraftMergeReview({
+        reviewId,
+        newClaim: {
+          ...candidate,
+          mediaEvidence,
+          materialId: MATERIAL_ID,
+          materialContentHash: getMaterialRow(MATERIAL_ID)!.contentHash,
+          author: 'analyst',
+          evidenceKind: 'media',
+          originKind: 'media_analysis',
+          originTier: 'criticism',
+          category: 'qingxu',
+          termId: TERM_QINGXU,
+          confidence: 0.9,
+        },
+        existingCardId,
+        similarity: 0.9,
+        resolution: null,
+        createdAt: '2026-11-13T00:00:00Z',
+      });
+      if (stale) writeFileSync(path.join(MATERIALS_ROOT, artifactPath), 'replaced analysis');
+      const handlers = createCraftIpcHandlers();
+      const result = await handlers.mergeReviewResolve({ reviewId, action });
+      expect(result.ok).toBe(true);
+      if (!result.ok) throw new Error(result.error);
+      const cardId = action === 'merge' ? result.mergedIntoCardId! : result.createdCardId!;
+      const card = getCraftCard(cardId)!;
+      expect(card.status).toBe('pending_review');
+      const teaching = card.teachings.find(
+        (t) => t.evidenceKind === 'media' && t.mediaEvidence.analysis.claimId === 'review-claim',
+      );
+      if (!teaching || teaching.evidenceKind !== 'media')
+        throw new Error('Expected the typed media teaching');
+      expect(teaching).toMatchObject({
+        rank: 'normal',
+        stale,
+        originTier: 'criticism',
+        mediaEvidence,
+      });
+      expect(teaching).not.toHaveProperty('quote');
+      expect(teaching).not.toHaveProperty('anchor');
+      expect(
+        getDb()
+          .prepare('SELECT craft_id FROM closure_craft_entry WHERE craft_id=?')
+          .get(`card:${cardId}`),
+      ).toBeUndefined();
+      expect(result.review.resolution?.action).toBe(action);
+      expect(await handlers.mergeReviewResolve({ reviewId, action })).toMatchObject({
+        ok: false,
+        error: 'invalid-state',
+      });
+    },
+  );
 
   it('切条全链 happy path：段号/provenance 注入断言 + 落卡 + 台账 + 进度相位序列', async () => {
     const material = seedMaterial();
@@ -357,7 +962,7 @@ describe.skipIf(!sqliteUsable)('craftDistillPipeline 蒸馏全链（W3.5）', ()
     expect(cards[0]!.condensed).toBe('压低起手再给回报，让情绪落差本身成为爽点');
     const card = getCraftCard(cards[0]!.cardId)!;
     expect(card.teachings).toHaveLength(1);
-    expect(card.teachings[0]!.anchor).toEqual({
+    expect(requireTextTeaching(card.teachings[0]).anchor).toEqual({
       chapterIndex: 0,
       charStart: 0,
       charEnd: 9,
@@ -417,6 +1022,39 @@ describe.skipIf(!sqliteUsable)('craftDistillPipeline 蒸馏全链（W3.5）', ()
     expect(ledger.stats.droppedNoAnchor).toBe(0);
   });
 
+  it('闭区间与【P段号】前缀容忍（#S4-23a）：单段 start===end 或多段闭区间在原文真实命中时自动归一为半开区间', async () => {
+    seedMaterial();
+    extractionPayload = JSON.stringify([
+      claimItem({ quote: '【P0】先压三拍再给回报。', paraRange: { start: 0, end: 0 } }),
+      claimItem({
+        condensed: '第二段与第三段连跨主张',
+        quote: '情绪落差本身即是爽点，需要在前文持续压制。\n\n结尾不要拖，兑现要干脆。',
+        paraRange: { start: 1, end: 2 },
+      }),
+    ]);
+    categorizationQueue = [
+      `{"category":"qingxu","termId":"${TERM_QINGXU}","confidence":0.85}`,
+      `{"category":"qingxu","termId":"${TERM_QINGXU}","confidence":0.82}`,
+    ];
+    const { deps } = mkDeps();
+    const result = await distillMaterial(MATERIAL_ID, deps);
+    expect(result.ok).toBe(true);
+    const ledger = getCraftDistillLedger(MATERIAL_ID)!;
+    expect(ledger.stats.claims).toBe(2);
+    expect(ledger.stats.anchored).toBe(2);
+    expect(ledger.stats.droppedNoAnchor).toBe(0);
+    const cards = listCraftCards({ materialId: MATERIAL_ID }).map((c) => getCraftCard(c.cardId)!);
+    expect(cards).toHaveLength(2);
+    const p0Card = cards.find(
+      (c) => requireTextTeaching(c.teachings[0]).quote === '先压三拍再给回报。',
+    )!;
+    expect(requireTextTeaching(p0Card.teachings[0]).anchor.paraStart).toBe(0);
+    expect(requireTextTeaching(p0Card.teachings[0]).anchor.paraEnd).toBe(1);
+    const spanCard = cards.find((c) => c.claim.condensed === '第二段与第三段连跨主张')!;
+    expect(requireTextTeaching(spanCard.teachings[0]).anchor.paraStart).toBe(1);
+    expect(requireTextTeaching(spanCard.teachings[0]).anchor.paraEnd).toBe(3);
+  });
+
   it('批内同引文两条只落一次（teaching 幂等键——F-04 belt）', async () => {
     seedMaterial();
     extractionPayload = JSON.stringify([claimItem(), claimItem()]);
@@ -456,6 +1094,88 @@ describe.skipIf(!sqliteUsable)('craftDistillPipeline 蒸馏全链（W3.5）', ()
     const result = await distillMaterial(MATERIAL_ID, deps);
     expect(result.ok).toBe(false);
     expect(getCraftDistillLedger(MATERIAL_ID)!.error).toContain('finishReason=length');
+    expect(listCraftCards({ materialId: MATERIAL_ID })).toHaveLength(0);
+  });
+
+  it('切条连续截断二分拆段达 MAX_SPLIT_DEPTH=3 时立即挂起（Wave A1 / M-P1-06 防无限递归）', async () => {
+    const paragraphs = Array.from(
+      { length: 16 },
+      (_, i) => `第${i}段技法论述，用于验证二分深度上限。`,
+    );
+    const longDerived = paragraphs.join('\n\n');
+    seedMaterial();
+    writeFileSync(path.join(MATERIALS_ROOT, '.derived', '讲义.md'), longDerived, 'utf-8');
+    extractionFinishReason = 'length';
+    const { deps } = mkDeps();
+    const result = await distillMaterial(MATERIAL_ID, deps);
+    expect(result.ok).toBe(false);
+    const ledger = getCraftDistillLedger(MATERIAL_ID)!;
+    expect(ledger.status).toBe('failed');
+    expect(ledger.error).toContain(`MAX_SPLIT_DEPTH=${MAX_SPLIT_DEPTH}`);
+    // 16 段持续截断：depth 0 -> 1 -> 2 -> 3（第 4 次在 depth=3 处拒绝再分），绝不会膨胀到 31 次调用。
+    expect(genCallsBy(CLAIM_EXTRACTION_SYSTEM_PROMPT)).toHaveLength(MAX_SPLIT_DEPTH + 1);
+    expect(listCraftCards({ materialId: MATERIAL_ID })).toHaveLength(0);
+  });
+
+  it('多章材料反复二分拆段达单材料切条调用总帽时硬熔断（Wave A1 / M-P1-06 防失控计费）', async () => {
+    const chapterCount = 8;
+    const parasPerChapter = 4;
+    const parts: string[] = [];
+    const chapters: Material['chapters'] = [];
+    let offset = 0;
+    for (let ch = 0; ch < chapterCount; ch++) {
+      const charStart = offset;
+      const chParas = Array.from(
+        { length: parasPerChapter },
+        (_, p) => `第${ch}章第${p}段内容，用于测试单材料切条调用上限熔断。`,
+      );
+      const chText = chParas.join('\n\n');
+      parts.push(chText);
+      offset += chText.length;
+      chapters.push({
+        index: ch,
+        title: `第${ch + 1}章`,
+        charStart,
+        charEnd: offset,
+        paraStart: ch * parasPerChapter,
+        paraEnd: (ch + 1) * parasPerChapter,
+        confidence: 'high',
+        method: 'regex',
+      });
+      if (ch < chapterCount - 1) offset += 2; // '\n\n' separator between chapters
+    }
+    const multiChapterDerived = parts.join('\n\n');
+    seedMaterial({ chapters });
+    writeFileSync(path.join(MATERIALS_ROOT, '.derived', '讲义.md'), multiChapterDerived, 'utf-8');
+
+    const { deps } = mkDeps();
+    let extractCallCount = 0;
+    const customDeps: CraftDistillDeps = {
+      ...deps,
+      generateText: async (input) => {
+        if (input.system === CLAIM_EXTRACTION_SYSTEM_PROMPT) {
+          extractCallCount += 1;
+          // 凡跨度 > 1 段就模拟 length 截断，迫使每章二分 2 层（每章需 7 次，未触达 MAX_SPLIT_DEPTH=3）；
+          // 8 章共需 56 次 > computeMaxExtractCallsForMaterial(8)=24，必触发总调用次数硬熔断。
+          const m = /^extract:(\d+):(\d+)$/.exec(input.requestKey ?? '');
+          const span = m ? Number(m[2]) - Number(m[1]) : 1;
+          if (span > 1) return { text: '', finishReason: 'length' };
+          return { text: '[]', finishReason: 'stop' };
+        }
+        return generateMock(input);
+      },
+    };
+
+    const result = await distillMaterial(MATERIAL_ID, customDeps);
+    expect(result.ok).toBe(false);
+    const expectedCap = computeMaxExtractCallsForMaterial(chapterCount);
+    expect(expectedCap).toBe(24);
+    expect(extractCallCount).toBe(expectedCap);
+    const ledger = getCraftDistillLedger(MATERIAL_ID)!;
+    expect(ledger.status).toBe('failed');
+    expect(ledger.error).toContain(
+      `（${expectedCap}/${expectedCap}，全局帽 ${MAX_EXTRACT_CALLS_PER_MATERIAL}）`,
+    );
     expect(listCraftCards({ materialId: MATERIAL_ID })).toHaveLength(0);
   });
 
@@ -505,7 +1225,11 @@ describe.skipIf(!sqliteUsable)('craftDistillPipeline 蒸馏全链（W3.5）', ()
     seedMaterial();
     extractionPayload = JSON.stringify([
       claimItem({ condensed: '病态主张甲，两次越界' }),
-      claimItem({ condensed: '好主张乙，正常归类', quote: '结尾不要拖，兑现要干脆。', paraRange: { start: 2, end: 3 } }),
+      claimItem({
+        condensed: '好主张乙，正常归类',
+        quote: '结尾不要拖，兑现要干脆。',
+        paraRange: { start: 2, end: 3 },
+      }),
     ]);
     categorizationQueue = [
       '{"category":"qingxu","termId":"term-deadbeef","confidence":0.5}', // 甲越界 → 重试
@@ -535,11 +1259,20 @@ describe.skipIf(!sqliteUsable)('craftDistillPipeline 蒸馏全链（W3.5）', ()
       ['term-0000000b', '链中词目'],
       ['term-0000000c', '链尾词目'],
     ] as const) {
-      insertCraftTerm({ termId: tid, category: 'qingxu', name, status: 'active', mergedInto: null, note: null });
+      insertCraftTerm({
+        termId: tid,
+        category: 'qingxu',
+        name,
+        status: 'active',
+        mergedInto: null,
+        note: null,
+      });
     }
     mergeCraftTerm('term-0000000a', 'term-0000000b');
     mergeCraftTerm('term-0000000b', 'term-0000000c');
-    categorizationQueue = ['{"proposedTerm":{"category":"qingxu","name":"链起点词目"},"confidence":0.6}'];
+    categorizationQueue = [
+      '{"proposedTerm":{"category":"qingxu","name":"链起点词目"},"confidence":0.6}',
+    ];
     const { deps } = mkDeps();
 
     const result = await distillMaterial(MATERIAL_ID, deps);
@@ -593,7 +1326,12 @@ describe.skipIf(!sqliteUsable)('craftDistillPipeline 蒸馏全链（W3.5）', ()
     // 终态最后 + 终态后零事件（无相位可重发——ticker 终止停发）。
     expect(events[events.length - 1]!.status).toBe('done');
     const countAtEnd = events.length;
-    await new Promise((resolve) => setTimeout(resolve, 30));
+    // 结构锚排空替代墙钟：distillMaterial 已 resolve（finally clearInterval 先于 resolve）
+    // 且末事件 status='done' 已断言（emit 内同步清 currentPhase）——ticker 随管线终态停发，
+    // 延迟排队的 tick 回调即使落地也被 currentPhase=null 守卫拦下。两拍宏任务排空已排队
+    // 回调后断言计数不变，不赌 30ms 墙钟（极端负载下排队回调延迟落地即假红）。
+    await new Promise((r) => setTimeout(r, 0));
+    await new Promise((r) => setTimeout(r, 0));
     expect(events.length).toBe(countAtEnd);
   });
 
@@ -616,7 +1354,11 @@ describe.skipIf(!sqliteUsable)('craftDistillPipeline 蒸馏全链（W3.5）', ()
     seedMaterial();
     const { deps } = mkDeps();
     await distillMaterial(MATERIAL_ID, deps);
-    expect(evaluateCraftDistillGate(MATERIAL_ID)).toEqual({ ok: false, reason: 'hash-unchanged', message: expect.any(String) });
+    expect(evaluateCraftDistillGate(MATERIAL_ID)).toEqual({
+      ok: false,
+      reason: 'hash-unchanged',
+      message: expect.any(String),
+    });
     const again = await distillMaterial(MATERIAL_ID, deps);
     expect(again.ok).toBe(false);
     if (!again.ok) expect(again.reason).toBe('hash-unchanged');
@@ -727,7 +1469,13 @@ describe.skipIf(!sqliteUsable)('craftDistillPipeline 蒸馏全链（W3.5）', ()
 
   it('craftIpc distillRun：过门分类回报 + 后台批量派发；distillStatus 台账取数', async () => {
     seedMaterial();
-    const runBatch = vi.fn(async (_materialIds: readonly string[]) => [] as DistillMaterialResult[]);
+    installCraftDistillLlmCore({
+      generateText: generateMock,
+      createOperation: () => ({ assertCurrent() {}, cancel: async () => undefined }) as never,
+    });
+    const runBatch = vi.fn(
+      async (_materialIds: readonly string[]) => [] as DistillMaterialResult[],
+    );
     const handlers = createCraftIpcHandlers({ runBatch });
 
     const runResult = await handlers.distillRun({ materialIds: [MATERIAL_ID, 'mat-0000000000ff'] });
@@ -772,18 +1520,17 @@ describe.skipIf(!sqliteUsable)('craftDistillPipeline 蒸馏全链（W3.5）', ()
 
   // ── E10.4 W3：来源三级透传（材料 provenance.tier → 讲法 originTier；新建卡路径）──
 
-  it.each([
-    ['community'],
-    ['criticism'],
-    ['original'],
-  ] as const)('originTier 透传矩阵（E10.4 W3）：材料 tier=%s → 讲法 originTier 透传', async (tier) => {
-    seedMaterial({ provenance: { ...mkMaterial().provenance, tier } });
-    const { deps } = mkDeps();
-    const result = await distillMaterial(MATERIAL_ID, deps);
-    expect(result.ok).toBe(true);
-    const card = getCraftCard(listCraftCards({ materialId: MATERIAL_ID })[0]!.cardId)!;
-    expect(card.teachings[0]!.originTier).toBe(tier);
-  });
+  it.each([['community'], ['criticism'], ['original']] as const)(
+    'originTier 透传矩阵（E10.4 W3）：材料 tier=%s → 讲法 originTier 透传',
+    async (tier) => {
+      seedMaterial({ provenance: { ...mkMaterial().provenance, tier } });
+      const { deps } = mkDeps();
+      const result = await distillMaterial(MATERIAL_ID, deps);
+      expect(result.ok).toBe(true);
+      const card = getCraftCard(listCraftCards({ materialId: MATERIAL_ID })[0]!.cardId)!;
+      expect(card.teachings[0]!.originTier).toBe(tier);
+    },
+  );
 
   it('unspecified 材料 → 讲法 originTier absent（键不出现——二态纪律/旧行零迁移）', async () => {
     seedMaterial(); // 默认 provenance.tier = unspecified
@@ -797,19 +1544,20 @@ describe.skipIf(!sqliteUsable)('craftDistillPipeline 蒸馏全链（W3.5）', ()
 });
 
 describe.skipIf(!sqliteUsable)('craftDistillPipeline 去重三档（需 sqlite-vec；W3.5）', () => {
-  beforeEach(() => {
+  beforeEach(async () => {
     resetLlmFixtures();
     __clearCraftDistillLlmCoreForTest();
     __clearCraftDistillInflightForTest();
-    clean();
+    await clean();
     mkdirSync(path.join(TEST_HOME, '.orison', 'data'), { recursive: true });
     mkdirSync(path.join(MATERIALS_ROOT, '.derived'), { recursive: true });
+    await openFixtureOwner();
     getDb();
     seedQingxuTerm();
     state.embedModel = stubModel('embed-a');
   });
-  afterEach(() => {
-    clean();
+  afterEach(async () => {
+    await clean();
   });
 
   /** 既有卡种子（embed e0 向量——KNN 对比基）。 */
@@ -850,7 +1598,10 @@ describe.skipIf(!sqliteUsable)('craftDistillPipeline 去重三档（需 sqlite-v
 
   it('高置信档（sim ≥ 0.98）：自动挂候选——讲法 append + 卡回 pending_review + 相似度 note', async () => {
     if (!isSqliteVecAvailable()) return; // vec 扩展不可用环境跳过（去重本旨依赖向量）
-    const existingCardId = await seedExistingCard('压低起手再给回报，让情绪落差本身成为爽点', vec1024(0));
+    const existingCardId = await seedExistingCard(
+      '压低起手再给回报，让情绪落差本身成为爽点',
+      vec1024(0),
+    );
     seedMaterial();
     embedVectors.set('压低起手再给回报，让情绪落差本身成为爽点', vec1024(0)); // 同向量 → sim 1.0
     const { deps } = mkDeps();
@@ -908,7 +1659,7 @@ describe.skipIf(!sqliteUsable)('craftDistillPipeline 去重三档（需 sqlite-v
     expect(review.similarity).toBeCloseTo(0.9, 1);
     expect(review.resolution).toBeNull();
     expect(review.newClaim.claim.condensed).toBe('相似主张B');
-    expect(review.newClaim.quote).toBe('先压三拍再给回报。');
+    expect(requireTextClaim(review.newClaim).quote).toBe('先压三拍再给回报。');
     expect(review.newClaim.materialId).toBe(MATERIAL_ID);
     expect(review.newClaim.termId).toBe(TERM_QINGXU);
     expect(review.newClaim.author).toBe('某作者');
@@ -950,7 +1701,10 @@ describe.skipIf(!sqliteUsable)('craftDistillPipeline 去重三档（需 sqlite-v
 
   it('originTier 进 auto 档 append 讲法（E10.4 W3）：材料 tier=community → teaching.originTier 透传', async () => {
     if (!isSqliteVecAvailable()) return;
-    const existingCardId = await seedExistingCard('压低起手再给回报，让情绪落差本身成为爽点', vec1024(0));
+    const existingCardId = await seedExistingCard(
+      '压低起手再给回报，让情绪落差本身成为爽点',
+      vec1024(0),
+    );
     seedMaterial({ provenance: { ...mkMaterial().provenance, tier: 'community' } });
     embedVectors.set('压低起手再给回报，让情绪落差本身成为爽点', vec1024(0)); // sim 1.0 → auto 档
     const { deps } = mkDeps();
@@ -968,7 +1722,11 @@ describe.skipIf(!sqliteUsable)('craftDistillPipeline 去重三档（需 sqlite-v
     // quote 异（同 quote 会被 teaching 幂等键批内去重）。
     extractionPayload = JSON.stringify([
       claimItem({ condensed: '相似主张C' }),
-      claimItem({ condensed: '相似主张D', quote: '结尾不要拖，兑现要干脆。', paraRange: { start: 2, end: 3 } }),
+      claimItem({
+        condensed: '相似主张D',
+        quote: '结尾不要拖，兑现要干脆。',
+        paraRange: { start: 2, end: 3 },
+      }),
     ]);
     categorizationQueue = [
       `{"category":"qingxu","termId":"${TERM_QINGXU}","confidence":0.7}`,
@@ -1002,7 +1760,10 @@ describe.skipIf(!sqliteUsable)('craftDistillPipeline 去重三档（需 sqlite-v
 
   it('auto 档分歧判定失败（CR-2b-13）：讲法 note 诚实标注不可用（不写暗示已检查的候选）', async () => {
     if (!isSqliteVecAvailable()) return;
-    const existingCardId = await seedExistingCard('压低起手再给回报，让情绪落差本身成为爽点', vec1024(0));
+    const existingCardId = await seedExistingCard(
+      '压低起手再给回报，让情绪落差本身成为爽点',
+      vec1024(0),
+    );
     seedMaterial();
     embedVectors.set('压低起手再给回报，让情绪落差本身成为爽点', vec1024(0)); // sim 1.0 → auto 档
     disputePayload = '###not-json###'; // judgeDispute → null（LLM 失败）
@@ -1062,7 +1823,10 @@ describe.skipIf(!sqliteUsable)('craftDistillPipeline 去重三档（需 sqlite-v
 
   it('冲突判定（review-judge 档）：语义相反 → dispute 标记 + 讲法 note + disputes 计数', async () => {
     if (!isSqliteVecAvailable()) return;
-    const existingCardId = await seedExistingCard('压低起手再给回报，让情绪落差本身成为爽点', vec1024(0));
+    const existingCardId = await seedExistingCard(
+      '压低起手再给回报，让情绪落差本身成为爽点',
+      vec1024(0),
+    );
     seedMaterial();
     embedVectors.set('压低起手再给回报，让情绪落差本身成为爽点', vec1024(0));
     disputePayload = '{"dispute":true,"reason":"一说压制起手，一说高开即爽"}';
@@ -1089,6 +1853,6 @@ describe.skipIf(!sqliteUsable)('craftDistillPipeline 去重三档（需 sqlite-v
     const ledger = getCraftDistillLedger(MATERIAL_ID)!;
     expect(ledger.stats.newCards).toBe(1);
     expect(ledger.stats.mergedAuto).toBe(0);
-    expect(ledger.error).toContain('向量模型与存量不一致');
+    expect(ledger.error).toContain('去重不可用');
   });
 });

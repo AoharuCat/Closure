@@ -30,9 +30,13 @@ function hangingGenerate(): ReturnType<typeof vi.fn<ProviderGenerate>> {
         reject(new DOMException('Aborted', 'AbortError'));
         return;
       }
-      abortSignal.addEventListener('abort', () => reject(new DOMException('Aborted', 'AbortError')), {
-        once: true,
-      });
+      abortSignal.addEventListener(
+        'abort',
+        () => reject(new DOMException('Aborted', 'AbortError')),
+        {
+          once: true,
+        },
+      );
     });
     return { content: 'unreachable', finishReason: 'stop' };
   });
@@ -53,26 +57,36 @@ describe('background dispatch（09-21-subagent-bg-decouple W1）', () => {
   });
 
   it('派发立返 + 子跑完 registry 终态 + evict 豁免 + child 双写落盘 + 事件泵 + leader 隔离', async () => {
-    const { createWorkflowRuntime } = await import('../src/runtime/workflow');
+    const { createWorkflowRuntime } = await import('./nativeWorkflowFixture');
     const { getBgTaskRegistry } = await import('../src/runtime/bgTasks');
     const { loadMessagesFromFile } = await import('../src/agent/persistence');
 
-    const generate = vi.fn<ProviderGenerate>(async (_messages, _system, _tools, _abortSignal, opts) => {
-      opts?.onDelta?.({ type: 'text', delta: '后台产出' });
-      return { content: '后台产出', finishReason: 'stop' };
-    });
+    const generate = vi.fn<ProviderGenerate>(
+      async (_messages, _system, _tools, _abortSignal, opts) => {
+        opts?.onDelta?.({ type: 'text', delta: '后台产出' });
+        return { content: '后台产出', finishReason: 'stop' };
+      },
+    );
     const runtimeEvents: Array<{ sessionId: string; event: RuntimeStreamEvent }> = [];
     const runtime = createWorkflowRuntime({
       generate,
       onRuntimeEvent: (sessionId, event) => runtimeEvents.push({ sessionId, event }),
     });
-    const parent = runtime.createSession({ agentName: 'writer', projectPath, permissionMode: 'auto' });
+    const parent = runtime.createSession({
+      agentName: 'writer',
+      projectPath,
+      permissionMode: 'auto',
+    });
     const parentMessagesBefore = runtime.getSession(parent.id)!.messages.length;
 
     // 立返：同步拿到句柄（不等首 LLM 帧——AC「工具 <1s 返句柄」的运行时面）。
     const handle = runtime.runSubagentBackground(parent.id, 'researcher', '查证某设定的出处');
     expect(handle.taskId).toMatch(/^bg_/);
-    expect(handle).toMatchObject({ childSessionId: expect.any(String), role: 'researcher', status: 'running' });
+    expect(handle).toMatchObject({
+      childSessionId: expect.any(String),
+      role: 'researcher',
+      status: 'running',
+    });
 
     const registry = getBgTaskRegistry();
     await vi.waitFor(() => {
@@ -124,18 +138,32 @@ describe('background dispatch（09-21-subagent-bg-decouple W1）', () => {
   });
 
   it('abort 不透传：外部（leader 侧）信号中止 ≠ 后台子 agent 死；cancel / abort-run 双通道可停', async () => {
-    const { createWorkflowRuntime } = await import('../src/runtime/workflow');
+    const { createWorkflowRuntime } = await import('./nativeWorkflowFixture');
     const { getBgTaskRegistry } = await import('../src/runtime/bgTasks');
     const registry = getBgTaskRegistry();
-    const runtime = createWorkflowRuntime({ generate: hangingGenerate() });
-    const parent = runtime.createSession({ agentName: 'writer', projectPath, permissionMode: 'auto' });
+    const generate = hangingGenerate();
+    const runtime = createWorkflowRuntime({ generate });
+    const parent = runtime.createSession({
+      agentName: 'writer',
+      projectPath,
+      permissionMode: 'auto',
+    });
 
     const handle = runtime.runSubagentBackground(parent.id, 'researcher', '长时间任务');
 
     // 「leader turn 中止」模拟：与本派发无关的外部信号 abort——后台子 agent 照跑（状态不被动）。
     const leaderLikeAbort = new AbortController();
     leaderLikeAbort.abort();
-    await new Promise((resolve) => setTimeout(resolve, 30));
+    // 确定性等待（09-24-flake-hardening W4：替代裸 sleep 30ms）——等子 run 真实进入挂起的 generate：
+    // 挂住 = 断言期间结构上不可能到终态，'running' 由 generate 在飞保证，零墙钟竞态且强于「赌 30ms 没跑完」。
+    // waitFor 显式超时：vi.waitFor 默认 1s 顶（vitest 4.x，与包 testTimeout 无关）——
+    // turbo 并行负载下事件循环可停滞多秒（09-24 负载画像），新增位点统一 30s 对齐包档。
+    await vi.waitFor(
+      () => {
+        expect(generate).toHaveBeenCalled();
+      },
+      { timeout: 30_000 },
+    );
     expect(registry.get(handle.taskId)?.status).toBe('running');
 
     // 通道 ①：bg_task_cancel 机械面（registry.cancel——外部链）。
@@ -156,11 +184,15 @@ describe('background dispatch（09-21-subagent-bg-decouple W1）', () => {
   });
 
   it('删除 leader 会话级联杀：deleteSession → 其后台子 agent 全部 abort（design §2）', async () => {
-    const { createWorkflowRuntime } = await import('../src/runtime/workflow');
+    const { createWorkflowRuntime } = await import('./nativeWorkflowFixture');
     const { getBgTaskRegistry } = await import('../src/runtime/bgTasks');
     const registry = getBgTaskRegistry();
     const runtime = createWorkflowRuntime({ generate: hangingGenerate() });
-    const parent = runtime.createSession({ agentName: 'writer', projectPath, permissionMode: 'auto' });
+    const parent = runtime.createSession({
+      agentName: 'writer',
+      projectPath,
+      permissionMode: 'auto',
+    });
 
     const handle = runtime.runSubagentBackground(parent.id, 'researcher', '长任务');
     expect(registry.get(handle.taskId)?.status).toBe('running');
@@ -172,11 +204,15 @@ describe('background dispatch（09-21-subagent-bg-decouple W1）', () => {
   });
 
   it('CR-5：直删子会话（agent:delete-session 指向 child sid）→ 其后台任务按 childSessionId 匹配 abort', async () => {
-    const { createWorkflowRuntime } = await import('../src/runtime/workflow');
+    const { createWorkflowRuntime } = await import('./nativeWorkflowFixture');
     const { getBgTaskRegistry } = await import('../src/runtime/bgTasks');
     const registry = getBgTaskRegistry();
     const runtime = createWorkflowRuntime({ generate: hangingGenerate() });
-    const parent = runtime.createSession({ agentName: 'writer', projectPath, permissionMode: 'auto' });
+    const parent = runtime.createSession({
+      agentName: 'writer',
+      projectPath,
+      permissionMode: 'auto',
+    });
 
     const handle = runtime.runSubagentBackground(parent.id, 'researcher', '子会话被直删的任务');
     expect(registry.get(handle.taskId)?.status).toBe('running');
@@ -189,7 +225,7 @@ describe('background dispatch（09-21-subagent-bg-decouple W1）', () => {
   });
 
   it('AC3 计量归因：3 个并行 bg 子 agent 的 generate 调用各带自身 child sessionId（C3.1 wire request.sessionId 归因行）', async () => {
-    const { createWorkflowRuntime } = await import('../src/runtime/workflow');
+    const { createWorkflowRuntime } = await import('./nativeWorkflowFixture');
     const { getBgTaskRegistry } = await import('../src/runtime/bgTasks');
     const registry = getBgTaskRegistry();
 
@@ -208,9 +244,15 @@ describe('background dispatch（09-21-subagent-bg-decouple W1）', () => {
       return { content: '并行产出', finishReason: 'stop' };
     });
     const runtime = createWorkflowRuntime({ generate });
-    const parent = runtime.createSession({ agentName: 'writer', projectPath, permissionMode: 'auto' });
+    const parent = runtime.createSession({
+      agentName: 'writer',
+      projectPath,
+      permissionMode: 'auto',
+    });
 
-    const handles = [1, 2, 3].map((i) => runtime.runSubagentBackground(parent.id, 'researcher', `并行任务 ${i}`));
+    const handles = [1, 2, 3].map((i) =>
+      runtime.runSubagentBackground(parent.id, 'researcher', `并行任务 ${i}`),
+    );
     await vi.waitFor(() => {
       expect(seenSessionIds.length).toBe(3);
     });
@@ -226,13 +268,17 @@ describe('background dispatch（09-21-subagent-bg-decouple W1）', () => {
   });
 
   it('spawnDepth 深度闸后台路径照用：超限 → 子 run failed + registry 如实记 error', async () => {
-    const { createWorkflowRuntime } = await import('../src/runtime/workflow');
+    const { createWorkflowRuntime } = await import('./nativeWorkflowFixture');
     const { getBgTaskRegistry } = await import('../src/runtime/bgTasks');
     const { MAX_SPAWN_DEPTH } = await import('../src/types');
     const registry = getBgTaskRegistry();
     const generate = vi.fn<ProviderGenerate>(async () => ({ content: 'x', finishReason: 'stop' }));
     const runtime = createWorkflowRuntime({ generate });
-    const parent = runtime.createSession({ agentName: 'writer', projectPath, permissionMode: 'auto' });
+    const parent = runtime.createSession({
+      agentName: 'writer',
+      projectPath,
+      permissionMode: 'auto',
+    });
 
     const handle = runtime.runSubagentBackground(parent.id, 'researcher', '嵌套超限', {
       spawnDepth: MAX_SPAWN_DEPTH,
@@ -247,12 +293,16 @@ describe('background dispatch（09-21-subagent-bg-decouple W1）', () => {
   });
 
   it('同步 dispatch 回归锚：完成即 evict 子会话 + 结果冒泡（bg 的对照面，同步路径零改动）', async () => {
-    const { createWorkflowRuntime } = await import('../src/runtime/workflow');
+    const { createWorkflowRuntime } = await import('./nativeWorkflowFixture');
     const { createSubagentRuntime } = await import('../src/runtime/subagent');
     const { createPermissionService } = await import('../src/runtime/permission');
     const generate = vi.fn<ProviderGenerate>(async () => ({ content: 'x', finishReason: 'stop' }));
     const runtime = createWorkflowRuntime({ generate });
-    const parent = runtime.createSession({ agentName: 'writer', projectPath, permissionMode: 'auto' });
+    const parent = runtime.createSession({
+      agentName: 'writer',
+      projectPath,
+      permissionMode: 'auto',
+    });
 
     const subagents = createSubagentRuntime({
       runtime,
@@ -275,12 +325,16 @@ describe('background dispatch（09-21-subagent-bg-decouple W1）', () => {
   });
 
   it('spawn_agent_bg 工具：立返句柄文案 + 帽拒绝响亮文案（走真 runtime 执行器）', async () => {
-    const { createWorkflowRuntime } = await import('../src/runtime/workflow');
+    const { createWorkflowRuntime } = await import('./nativeWorkflowFixture');
     const { getBgTaskRegistry } = await import('../src/runtime/bgTasks');
     const { spawnAgentBgTool } = await import('../src/tool/spawn_agent_bg');
     const registry = getBgTaskRegistry();
     const runtime = createWorkflowRuntime({ generate: hangingGenerate() });
-    const parent = runtime.createSession({ agentName: 'writer', projectPath, permissionMode: 'auto' });
+    const parent = runtime.createSession({
+      agentName: 'writer',
+      projectPath,
+      permissionMode: 'auto',
+    });
     const ctx = {
       sessionId: parent.id,
       projectPath,
@@ -314,51 +368,99 @@ describe('background dispatch（09-21-subagent-bg-decouple W1）', () => {
     }
   });
 
-  it('bg_task_result / bg_task_cancel 工具：claim 语义 + 作用域收窄（他会话任务不可见）', async () => {
-    const { createWorkflowRuntime } = await import('../src/runtime/workflow');
+  it('bg_task_result / bg_task_cancel 工具：claim 语义 + 同项目跨会话可见可领 + 跨项目严格隔离', async () => {
+    const { createWorkflowRuntime } = await import('./nativeWorkflowFixture');
     const { getBgTaskRegistry } = await import('../src/runtime/bgTasks');
-    const { bgTaskResultTool, bgTaskCancelTool, bgTasksStatusTool } = await import('../src/tool/bg-task-tools');
+    const { bgTaskResultTool, bgTaskCancelTool, bgTasksStatusTool } = await import(
+      '../src/tool/bg-task-tools'
+    );
     const registry = getBgTaskRegistry();
-    const generate = vi.fn<ProviderGenerate>(async () => ({ content: '后台产出', finishReason: 'stop' }));
+    const generate = vi.fn<ProviderGenerate>(async () => ({
+      content: '后台产出',
+      finishReason: 'stop',
+    }));
     const runtime = createWorkflowRuntime({ generate });
-    const parent = runtime.createSession({ agentName: 'writer', projectPath, permissionMode: 'auto' });
-    const other = runtime.createSession({ agentName: 'writer', projectPath, permissionMode: 'auto' });
+    const otherProjectPath = mkdtempSync(path.join(os.tmpdir(), 'orison-bg-other-proj-'));
+    try {
+      const parent = runtime.createSession({
+        agentName: 'writer',
+        projectPath,
+        permissionMode: 'auto',
+      });
+      const sameProjectPeer = runtime.createSession({
+        agentName: 'writer',
+        projectPath,
+        permissionMode: 'auto',
+      });
+      const foreignProjectSession = runtime.createSession({
+        agentName: 'writer',
+        projectPath: otherProjectPath,
+        permissionMode: 'auto',
+      });
 
-    const handle = runtime.runSubagentBackground(parent.id, 'researcher', '查证任务');
-    const ctx = { sessionId: parent.id, projectPath, abort: new AbortController().signal };
-    const otherCtx = { sessionId: other.id, projectPath, abort: new AbortController().signal };
+      const handle = runtime.runSubagentBackground(parent.id, 'researcher', '查证任务');
+      const ctx = { sessionId: parent.id, projectPath, abort: new AbortController().signal };
+      const peerCtx = {
+        sessionId: sameProjectPeer.id,
+        projectPath,
+        abort: new AbortController().signal,
+      };
+      const foreignCtx = {
+        sessionId: foreignProjectSession.id,
+        projectPath: otherProjectPath,
+        abort: new AbortController().signal,
+      };
 
-    // 作用域收窄：他 leader 会话按「找不到」处理（不泄露不误动）。
-    await expect(bgTaskResultTool.execute({ taskId: handle.taskId }, otherCtx)).resolves.toMatchObject({
-      metadata: { ok: false, reason: 'not-found' },
-    });
-    await expect(bgTaskCancelTool.execute({ taskId: handle.taskId }, otherCtx)).resolves.toMatchObject({
-      metadata: { ok: false, reason: 'not-found' },
-    });
+      // 跨项目严格隔离：其他项目会话按「找不到」处理（严禁跨项目泄露或误动）。
+      await expect(
+        bgTaskResultTool.execute({ taskId: handle.taskId }, foreignCtx),
+      ).resolves.toMatchObject({
+        metadata: { ok: false, reason: 'not-found' },
+      });
+      await expect(
+        bgTaskCancelTool.execute({ taskId: handle.taskId }, foreignCtx),
+      ).resolves.toMatchObject({
+        metadata: { ok: false, reason: 'not-found' },
+      });
+      const foreignStatus = await bgTasksStatusTool.execute({}, foreignCtx);
+      expect(String(foreignStatus.output)).toContain('没有后台任务');
 
-    // running 态领取 → 如实告知仍在跑（不假结果）。
-    await expect(bgTaskResultTool.execute({ taskId: handle.taskId }, ctx)).resolves.toMatchObject({
-      metadata: { ok: false, reason: 'running' },
-    });
+      // running 态领取 → 如实告知仍在跑（不假结果）。
+      await expect(bgTaskResultTool.execute({ taskId: handle.taskId }, ctx)).resolves.toMatchObject(
+        {
+          metadata: { ok: false, reason: 'running' },
+        },
+      );
 
-    await vi.waitFor(() => {
-      expect(registry.get(handle.taskId)?.status).toBe('completed');
-    });
-    const claimed = await bgTaskResultTool.execute({ taskId: handle.taskId }, ctx);
-    expect(String(claimed.output)).toContain('后台产出');
-    expect(registry.get(handle.taskId)?.claimed).toBe(true);
+      await vi.waitFor(() => {
+        expect(registry.get(handle.taskId)?.status).toBe('completed');
+      });
 
-    // bg_tasks_status：列出本会话名下任务（含 claimed 标记）。
-    const status = await bgTasksStatusTool.execute({}, ctx);
-    expect(String(status.output)).toContain(handle.taskId);
-    expect(String(status.output)).toContain('已完成');
-    // 其他会话视角：空列表。
-    const otherStatus = await bgTasksStatusTool.execute({}, otherCtx);
-    expect(String(otherStatus.output)).toContain('没有后台任务');
+      // 同项目跨会话可查看与领取结果。
+      const peerStatus = await bgTasksStatusTool.execute({}, peerCtx);
+      expect(String(peerStatus.output)).toContain(handle.taskId);
+      expect(String(peerStatus.output)).toContain('来自旧会话');
 
-    // cancel 工具：已完成任务 → 类型化 already-terminal 文案。
-    await expect(bgTaskCancelTool.execute({ taskId: handle.taskId }, ctx)).resolves.toMatchObject({
-      metadata: { ok: false, reason: 'already-terminal' },
-    });
+      const claimed = await bgTaskResultTool.execute({ taskId: handle.taskId }, peerCtx);
+      expect(String(claimed.output)).toContain('后台产出');
+      expect(claimed.metadata).toMatchObject({ fromOtherSession: true, claimed: true });
+      expect(registry.get(handle.taskId)?.claimed).toBe(true);
+
+      // bg_tasks_status：本会话列出名下任务（含 claimed 标记）。
+      const status = await bgTasksStatusTool.execute({}, ctx);
+      expect(String(status.output)).toContain(handle.taskId);
+      expect(String(status.output)).toContain('已完成');
+
+      // cancel 工具：已完成任务 → 类型化 already-terminal 文案。
+      await expect(bgTaskCancelTool.execute({ taskId: handle.taskId }, ctx)).resolves.toMatchObject(
+        {
+          metadata: { ok: false, reason: 'already-terminal' },
+        },
+      );
+    } finally {
+      const { closeDb } = await import('../src/agent/persistence');
+      closeDb(otherProjectPath);
+      rmBestEffort(otherProjectPath);
+    }
   });
 });

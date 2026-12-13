@@ -9,36 +9,45 @@ import type {
   DeconProgressEvent,
   Material,
   ResolvedModel,
-} from '@orison/shared-contracts';
+} from '@closure/shared-contracts';
 import {
   craftCardCategorySchema,
   deconFindingsSchema,
+  detectConservativeRatingScope,
   formatCraftCardCategories,
   type DeconFindings,
   type DeconSpan,
-} from '@orison/shared-contracts';
+} from '@closure/shared-contracts';
 import { getDb } from '../db/index';
 import { getDeconPassState, listDeconProducts, upsertDeconPassState } from '../db/closure-decon';
 import {
   appendCraftTeaching,
   embedClaimCondensed,
+  prepareCraftCardClaim,
   getCraftCardRow,
   insertCraftCardRowSync,
   listCraftTeachingIdsByMaterial,
-  resolvePrevailingCraftVectorModel,
   type CraftCardIndexDeps,
+  type ClaimEmbedOutcome,
 } from '../db/closureCraftCardRepository';
 import {
   findCraftTermByName,
   insertCraftTerm,
   listCraftTerms,
   proposedCraftTermId,
+  upgradeCraftTermRatingScope,
 } from '../db/closureCraftTermRepository';
 import {
   insertCraftMergeReview,
   listCraftMergeReviews,
 } from '../db/closureCraftMergeReviewRepository';
 import { getMaterialRow } from '../db/materialIndexer';
+import {
+  captureVectorSource,
+  captureVectorIntegrationWitness,
+  vectorIntegrationAvailable,
+} from '../db/vectorIntegration';
+import { getActiveDeconNativeOperation } from './deconNativeOperation';
 import { getLogger } from '../logger';
 import {
   splitParagraphBlocks,
@@ -49,14 +58,10 @@ import {
   DEDUP_REVIEW_SIMILARITY,
   cosineSimilarity,
   deriveCardTitle,
-  knnClaimSimilarities,
+  searchClaimSimilarities,
   resolveTermTombstone,
   teachingIdFor,
 } from '../ipc/toolHandlers/craftDistillPipeline';
-import { resolveEmbeddingModel } from '../ipc/modelGatewayIpc';
-import { isSqliteVecAvailable } from '../db/sqliteVecLoader';
-import { getCurrentCraftVecDim } from '../db/craftVecDim';
-import { shouldSkipForModelMismatch } from '../db/closureIndexer';
 import {
   DECON_STALE_NOTE,
   capDeconUnit,
@@ -70,7 +75,7 @@ import {
   writeDeconPassState,
   type DeconBoundaryStop,
 } from './deconRun';
-import { getDeconLlmCore, type DeconGenerateText } from './deconLlmCore';
+import { getDeconLlmCore, parseJsonObjectSlice, type DeconGenerateText } from './deconLlmCore';
 import { decideDeconPassReentry, extractMaterialId, transitionDeconJob } from './deconJob';
 import { isQuoteInSpan, type DeconParaRange } from './p1Extract';
 import { hashDeconProductOutput } from './p3Label';
@@ -361,17 +366,8 @@ export function parseDeconP6Response(
   raw: string,
   activeTerms: readonly CraftTerm[],
 ): { ok: true; outcome: DeconP6CondenseOutcome } | { ok: false } {
-  const start = raw.indexOf('{');
-  const end = raw.lastIndexOf('}');
-  if (start === -1 || end <= start) return { ok: false };
-  let obj: unknown;
-  try {
-    obj = JSON.parse(raw.slice(start, end + 1));
-  } catch {
-    return { ok: false };
-  }
-  if (obj === null || typeof obj !== 'object') return { ok: false };
-  const o = obj as Record<string, unknown>;
+  const o = parseJsonObjectSlice(raw);
+  if (o === null) return { ok: false };
   const condensed = typeof o.condensed === 'string' ? o.condensed.trim() : '';
   if (condensed.length === 0) return { ok: false };
   const confidence =
@@ -456,6 +452,7 @@ export interface DeconP6ResolvedTerm {
   category: CraftCardCategory;
   termId: string;
   pendingTerm: CraftTerm | null;
+  reusedPending?: boolean;
 }
 
 function resolveDeconP6Proposal(
@@ -463,12 +460,15 @@ function resolveDeconP6Proposal(
   name: string,
   note: string,
 ): DeconP6ResolvedTerm {
-  // find-first 复用（同 (category,name) 既有行不重插）+ 墓碑链跟随（CR-2b-9 单源 helper——
-  // A→B→C 归并链后提案命中墓碑 A 挂 C 不挂死词目）。
   const existing = findCraftTermByName(category, name);
   if (existing !== null) {
     const term = resolveTermTombstone(existing.termId) ?? existing;
-    return { category: term.category, termId: term.termId, pendingTerm: null };
+    return {
+      category: term.category,
+      termId: term.termId,
+      pendingTerm: null,
+      reusedPending: term.status === 'pending',
+    };
   }
   const pendingTerm: CraftTerm = {
     termId: proposedCraftTermId(category, name),
@@ -511,6 +511,7 @@ function resolveDeconP6TermSelection(
       category: found.category,
       termId: found.termId,
       pendingTerm: null,
+      reusedPending: found.status === 'pending',
     };
   }
   const name =
@@ -525,22 +526,20 @@ function resolveDeconP6TermSelection(
 // ── 落卡动作（批事务内依次执行——mirror 10.2 LandAction）──
 
 /** 批内预嵌向量载荷（去重段已 embed——同形状向量即落卡向量，无二次调用；null = 去重关/降级）。 */
-interface DeconP6ClaimVector {
-  vector: number[] | null;
-  modelId: string | null;
-}
+type DeconP6ClaimVector = ClaimEmbedOutcome;
 
 type DeconP6LandAction =
   | { kind: 'new-card'; card: CraftCard; claimVector: DeconP6ClaimVector }
   | {
       kind: 'append';
       targetCardId: string;
+      expectedCondensed: string;
       teaching: CraftTeaching;
       /** 目标卡在批落库前被删的降级新建卡（CR-21——保已付 LLM 成本，不回滚整批）。 */
       fallbackCard: CraftCard;
       claimVector: DeconP6ClaimVector;
     }
-  | { kind: 'review'; review: CraftMergeReview };
+  | { kind: 'review'; review: CraftMergeReview; expectedCondensed: string };
 
 /** 新建卡构造（低置信档/去重关/append 目标被删降级共形——pending_review 起板，无 entry 检索行 F-06）。 */
 function buildDeconP6NewCard(
@@ -604,6 +603,8 @@ export type DeconP6Result =
 
 export interface DeconP6Deps {
   generateText?: DeconGenerateText;
+  /** Observe the real completed query qualification before consuming its hits; grants no authority. */
+  onClaimComparisonQualified?: () => void;
   /** 派生 .md 读取注入（缺省生产 readDeconDerivedTextFor；测试注入绕过 fs）。 */
   readDerivedText?: (material: Material) => string | null;
   /** embed 缝注入（mirror CraftCardIndexDeps repository DI——缺省生产 resolveEmbeddingModel/generateEmbeddings）。 */
@@ -663,6 +664,12 @@ function stopDeconP6(
     });
   }
   return boundaryToP6Result(stop, stats);
+}
+
+class P6BoundaryChanged extends Error {
+  constructor(readonly stop: DeconBoundaryStop) {
+    super('decon-p6/boundary-changed');
+  }
 }
 
 /**
@@ -763,21 +770,46 @@ export async function runDeconP6(jobId: string, deps: DeconP6Deps = {}): Promise
     return failUnit('材料无有效段落（派生 .md 全空白）——不可落卡');
   }
 
-  // 去重可用性（mirror 10.2 去重段三检查——off 时全部新建 + 诚实注记；per-call 失败由
-  // embedClaimCondensed never-throws 降级该候选无向量）。
-  const resolveModel = deps.resolveModel ?? resolveEmbeddingModel;
-  const model = resolveModel();
-  const db = getDb();
-  let dedupOffReason: string | null = null;
-  if (model === null) {
-    dedupOffReason = '去重不可用（未配置 embedding 模型）——本次全部新建卡，人审时请留意重复主张';
-  } else if (!isSqliteVecAvailable() || getCurrentCraftVecDim(db) === null) {
-    dedupOffReason =
-      '去重不可用（sqlite-vec 未加载或向量表维度未知）——本次全部新建卡，人审时请留意重复主张';
-  } else if (shouldSkipForModelMismatch(resolvePrevailingCraftVectorModel(db), model.modelId)) {
-    dedupOffReason =
-      '去重不可用（向量模型与存量不一致——请先运行 craft 索引重建迁移）——本次全部新建卡';
+  // Use the actual author operation, not a second operation/controller reconstructed from job data.
+  const nativeOperation = getActiveDeconNativeOperation(jobId);
+  if (!nativeOperation) return failUnit('decon p6: native author operation unavailable');
+  let source: Awaited<ReturnType<typeof captureVectorSource>> | undefined;
+  let assertProvider: (() => void) | undefined;
+  const materialSnapshot = JSON.stringify(material);
+  const requireCurrent = (): void => {
+    const stop = checkDeconRunBoundary(jobId);
+    if (stop) throw new P6BoundaryChanged(stop);
+    if (getActiveDeconNativeOperation(jobId) !== nativeOperation)
+      throw new Error('decon-p6/native-operation-owner-changed');
+    nativeOperation.assertCurrent();
+    if (
+      JSON.stringify(getMaterialRow(materialId)) !== materialSnapshot ||
+      readDeconDerivedTextFor(material) !== derived ||
+      (source && !source.current())
+    ) {
+      transitionDeconJob(jobId, 'stale', DECON_STALE_NOTE);
+      throw new P6BoundaryChanged({ status: 'stale', message: DECON_STALE_NOTE });
+    }
+    if (assertProvider) assertProvider();
+    else if (vectorIntegrationAvailable()) throw new Error('decon-p6/provider-selection-changed');
+  };
+  try {
+    assertProvider = captureVectorIntegrationWitness();
+    requireCurrent();
+    source = await captureVectorSource(
+      material.projectId,
+      [{ domain: 'material', sourceId: materialId }],
+      undefined,
+      { includeProjectDocument: false },
+    );
+    requireCurrent();
+  } catch (error) {
+    if (error instanceof P6BoundaryChanged) return stopDeconP6(jobId, error.stop, stats, nowIso());
+    return failUnit(`decon p6: source/native/provider qualification failed: ${deconErrMsg(error)}`);
   }
+  const dedupOffReason = assertProvider
+    ? null
+    : '去重不可用（原 owner 未绑定显式 provider/完整配方）——新卡保持 pending embedding，人审时请留意重复主张';
   if (dedupOffReason !== null) {
     stats.dedupOff = true;
     getLogger().warn({ jobId }, `decon p6: ${dedupOffReason}`);
@@ -793,6 +825,7 @@ export async function runDeconP6(jobId: string, deps: DeconP6Deps = {}): Promise
   const landedTeachingIds = new Set(listCraftTeachingIdsByMaterial(materialId));
   for (const review of listCraftMergeReviews({ includeResolved: true })) {
     const claim = review.newClaim;
+    if ('evidenceKind' in claim && claim.evidenceKind === 'media') continue;
     if (claim.materialId === materialId && claim.materialContentHash === job.materialContentHash) {
       landedTeachingIds.add(teachingIdFor(materialId, job.materialContentHash, claim.quote));
     }
@@ -811,352 +844,449 @@ export async function runDeconP6(jobId: string, deps: DeconP6Deps = {}): Promise
   let cost = job.cost;
 
   let batches = 0;
-  for (let offset = 0; offset < collected.candidates.length; offset += DECON_P6_BATCH_SIZE) {
-    const batchCandidates = collected.candidates.slice(offset, offset + DECON_P6_BATCH_SIZE);
-    batches += 1;
-    // 每批现查 active 词目（CR-14——运行中途核准的词目下批即命中，activeTerms 快照不再陈旧）。
-    const activeTerms = listCraftTerms({ status: 'active' });
-    const pendingTermsToInsert: CraftTerm[] = [];
-    const resolvedProposals = new Map<string, CraftTerm>();
-    const landActions: DeconP6LandAction[] = [];
-
-    for (const candidate of batchCandidates) {
-      // 中断韧性（CR-7 + CR-22）：候选边界如实判别 pause/cancel/外部翻态——停走回写 pass_state
-      // pending（非留 running）；本批未落动作弃（续跑重付仅限本批），已落批保留。
-      const stop = checkDeconRunBoundary(jobId);
-      if (stop !== null) return stopDeconP6(jobId, stop, stats, nowIso());
-
-      if (landedTeachingIds.has(candidate.teachingId)) {
-        stats.skippedLanded += 1;
-        continue;
-      }
-
-      // 锚点终验（无锚即丢——P6 侧最后一道）。
-      const verified = verifyDeconP6Anchors(candidate, blocks, material.chapters, derived);
-      if (verified === null) {
-        stats.droppedNoAnchor += 1;
-        getLogger().warn(
-          { jobId, insight: candidate.insight.slice(0, 40) },
-          'decon p6: candidate dropped for missing anchor (fabricated paraRange or quote) - no-anchor-no-keep discipline',
-        );
-        continue;
-      }
-      stats.droppedEvidence += verified.droppedEvidence;
-
-      if (generate === undefined) {
-        generate = deps.generateText ?? getDeconLlmCore()?.generateText;
-        if (generate === undefined) {
-          return failUnit('拆解 LLM 内核未装配（deconLlmCore 未接线）——已挂起，装配后重试');
-        }
-      }
-      writeDeconPassState(jobId, 'p6', 'all', 'running', null, nowIso());
-
-      // 约束式归类+浓缩（两次尝试——越界/坏输出重试矫正，仍坏 per-claim 丢弃不炸 pass）。
-      // C3：LLM 调用面走脚手架单源（预算门→调用→记账→length 升帽重试一次）；截断仍挂 =
-      // failed（condensed 语义面——半程主张不可续）。空回复/解析坏仍是候选级丢弃非 pass 失败。
-      let outcome: DeconP6CondenseOutcome | null = null;
-      let dropReason = '归类+浓缩输出不可用（重试耗尽）';
-      for (let attempt = 0; attempt < 2 && outcome === null; attempt++) {
-        const user = buildDeconP6UserPrompt({
-          bookTitle: material.name,
-          candidate,
-          activeTerms,
-          corrective: attempt > 0,
-        });
-        const call = await runDeconLlmCall({
-          jobId,
-          pass: 'p6',
-          unit: 'all',
-          slot: 'extraction',
-          system: DECON_P6_SYSTEM_PROMPT,
-          user,
-          maxTokens: DECON_P6_CONDENSE_MAX_TOKENS,
-          budget: job.budget,
-          cost,
-          job,
-          generate,
-          notify: deps.notify,
-          nowIso,
-          label: 'p6 落卡整理',
-        });
-        // CR-16：记账先累计再分支——empty 纠偏重试的 attempt-1 花费已落 job 行（helper 内
-        // writeDeconCost 单源），本地 cost 不跟进会在 attempt-2 以旧值覆写（replace 语义丢笔）。
-        cost = call.cost;
-        if (!call.ok) {
-          if (call.kind === 'budget-capped') {
-            capDeconUnit(jobId, 'p6', 'all', call.note, nowIso());
-            return { status: 'capped', message: call.note, stats };
-          }
-          if (call.kind === 'length') {
-            return failUnit(`${call.note}——已挂起（不落半程主张）`);
-          }
-          if (call.kind === 'empty') {
-            dropReason = '空回复';
-            continue;
-          }
-          return failUnit(call.note); // error
-        }
-        const parsed = parseDeconP6Response(call.text, activeTerms);
-        if (!parsed.ok) {
-          dropReason = '输出不可解析/越界';
+  try {
+    for (let offset = 0; offset < collected.candidates.length; offset += DECON_P6_BATCH_SIZE) {
+      const batchCandidates = collected.candidates.slice(offset, offset + DECON_P6_BATCH_SIZE);
+      batches += 1;
+      const activeTerms = listCraftTerms({ status: 'active' });
+      const pendingTermsToInsert: CraftTerm[] = [];
+      const reusedProposedTermIds = new Set<string>();
+      const resolvedProposals = new Map<string, CraftTerm>();
+      const landActions: DeconP6LandAction[] = [];
+      const comparisonFences: Array<
+        import('../ipc/toolHandlers/craftDistillPipeline').ClaimComparisonFence
+      > = [];
+      const missingFallbackTargets = new Set<string>();
+      for (const candidate of batchCandidates) {
+        const stop = checkDeconRunBoundary(jobId);
+        if (stop !== null) return stopDeconP6(jobId, stop, stats, nowIso());
+        requireCurrent();
+        if (landedTeachingIds.has(candidate.teachingId)) {
+          stats.skippedLanded += 1;
           continue;
         }
-        outcome = parsed.outcome;
-      }
-      if (outcome === null) {
-        stats.droppedNoCategory += 1;
-        getLogger().warn(
-          {
+        const verified = verifyDeconP6Anchors(candidate, blocks, material.chapters, derived);
+        if (verified === null) {
+          stats.droppedNoAnchor += 1;
+          getLogger().warn(
+            { jobId, insight: candidate.insight.slice(0, 40) },
+            'decon p6: candidate dropped for missing anchor',
+          );
+          continue;
+        }
+        stats.droppedEvidence += verified.droppedEvidence;
+        if (generate === undefined) {
+          generate = deps.generateText ?? getDeconLlmCore()?.generateText;
+          if (generate === undefined)
+            return failUnit('拆解 LLM 内核未装配（deconLlmCore 未接线）——已挂起，装配后重试');
+        }
+        writeDeconPassState(jobId, 'p6', 'all', 'running', null, nowIso());
+
+        // 约束式归类+浓缩（两次尝试——越界/坏输出重试矫正，仍坏 per-claim 丢弃不炸 pass）。
+        // C3：LLM 调用面走脚手架单源（预算门→调用→记账→length 升帽重试一次）；截断仍挂 =
+        // failed（condensed 语义面——半程主张不可续）。空回复/解析坏仍是候选级丢弃非 pass 失败。
+        let outcome: DeconP6CondenseOutcome | null = null;
+        let dropReason = '归类+浓缩输出不可用（重试耗尽）';
+        for (let attempt = 0; attempt < 2 && outcome === null; attempt++) {
+          const user = buildDeconP6UserPrompt({
+            bookTitle: material.name,
+            candidate,
+            activeTerms,
+            corrective: attempt > 0,
+          });
+          const call = await runDeconLlmCall({
             jobId,
-            insight: candidate.insight.slice(0, 40),
-            reason: dropReason,
-          },
-          'decon p6: claim condense failed - dropping candidate (pass continues)',
-        );
-        continue;
-      }
-      // 词目解析落位（CR-14：清单外 termId 不再拒收——每批现查复用库内词目 / 降级 pending 提报）。
-      const resolved = resolveDeconP6TermSelection(outcome.term, candidate.craftHint.termHint);
-      if (resolved.pendingTerm !== null) {
-        const key = `${resolved.pendingTerm.category}\0${resolved.pendingTerm.name}`;
-        if (!resolvedProposals.has(key)) {
-          resolvedProposals.set(key, resolved.pendingTerm);
-          pendingTermsToInsert.push(resolved.pendingTerm);
-        }
-      }
-
-      // teaching 构造（additive 三字段——originKind/bookTitle/evidence 呼应证据族）。
-      const teachingBase = {
-        teachingId: candidate.teachingId,
-        materialId,
-        materialContentHash: job.materialContentHash,
-        author: material.provenance.author,
-        quote: candidate.evidence[0]!.quote,
-        anchor: verified.mainAnchor,
-        rank: 'normal' as const,
-        stale: false,
-        originKind: 'decon_instance' as const,
-        bookTitle: material.name,
-        evidence: {
-          anchors: verified.anchors,
-          level: (verified.anchors.length >= 2 ? 'strong' : 'weak') as 'strong' | 'weak',
-          derivedHash: job.derivedHash,
-        },
-      };
-
-      // dedup 三档分流（F-09 同形状：新 condensed vs 既有卡 condensed）。
-      let vector: number[] | null = null;
-      let modelId: string | null = null;
-      if (dedupOffReason === null) {
-        const embedded = await embedClaimCondensed(outcome.claim.condensed, cardDeps, {
-          force: false,
-        });
-        vector = embedded.vector;
-        modelId = embedded.modelId;
-      }
-      let best: { cardId: string; similarity: number } | null = null;
-      if (vector !== null) {
-        // 批内比对（落卡事务前新卡不在 vec 表——内存比对补盲，mirror 10.2 batchVectors）。
-        for (const b of batchVectors) {
-          const sim = cosineSimilarity(vector, b.vector);
-          if (best === null || sim > best.similarity) best = { cardId: b.cardId, similarity: sim };
-        }
-        try {
-          for (const hit of knnClaimSimilarities(vector)) {
-            if (best === null || hit.similarity > best.similarity) best = hit;
+            pass: 'p6',
+            unit: 'all',
+            slot: 'extraction',
+            system: DECON_P6_SYSTEM_PROMPT,
+            user,
+            maxTokens: DECON_P6_CONDENSE_MAX_TOKENS,
+            budget: job.budget,
+            cost,
+            job,
+            generate,
+            notify: deps.notify,
+            nowIso,
+            label: 'p6 落卡整理',
+          });
+          // CR-16：记账先累计再分支——empty 纠偏重试的 attempt-1 花费已落 job 行（helper 内
+          // writeDeconCost 单源），本地 cost 不跟进会在 attempt-2 以旧值覆写（replace 语义丢笔）。
+          cost = call.cost;
+          if (!call.ok) {
+            if (call.kind === 'budget-capped') {
+              capDeconUnit(jobId, 'p6', 'all', call.note, nowIso());
+              return { status: 'capped', message: call.note, stats };
+            }
+            if (call.kind === 'length') {
+              return failUnit(`${call.note}——已挂起（不落半程主张）`);
+            }
+            if (call.kind === 'empty') {
+              dropReason = '空回复';
+              continue;
+            }
+            return failUnit(call.note); // error
           }
-        } catch (err) {
-          getLogger().warn(
-            { err: deconErrMsg(err), jobId },
-            'decon p6: claim KNN failed - degrading to new card',
-          );
+          const parsed = parseDeconP6Response(call.text, activeTerms);
+          if (!parsed.ok) {
+            dropReason = '输出不可解析/越界';
+            continue;
+          }
+          outcome = parsed.outcome;
         }
-      }
-      // 命中卡回查（CR-2b-8 mirror：mid-run 删卡/批内已排程卡——db 行在或批内可达，否则降新建档）。
-      let existingCondensed: string | null = null;
-      if (best !== null) {
-        const row = getCraftCardRow(best.cardId);
-        if (row !== null) {
-          existingCondensed = row.card.claim.condensed;
-        } else if (batchVectorCards.has(best.cardId)) {
-          existingCondensed = batchVectorCards.get(best.cardId)!.claim.condensed;
-        } else {
+        if (outcome === null) {
+          stats.droppedNoCategory += 1;
           getLogger().warn(
-            { jobId, cardId: best.cardId },
-            'decon p6: KNN hit card missing (deleted mid-run) - downgrading to new card',
+            {
+              jobId,
+              insight: candidate.insight.slice(0, 40),
+              reason: dropReason,
+            },
+            'decon p6: claim condense failed - dropping candidate (pass continues)',
           );
-          best = null;
+          continue;
         }
-      }
+        // 词目解析落位（CR-14：清单外 termId 不再拒收——每批现查复用库内词目 / 降级 pending 提报）。
+        const resolved = resolveDeconP6TermSelection(outcome.term, candidate.craftHint.termHint);
+        if (resolved.pendingTerm !== null) {
+          const key = `${resolved.pendingTerm.category}\0${resolved.pendingTerm.name}`;
+          if (!resolvedProposals.has(key)) {
+            resolvedProposals.set(key, resolved.pendingTerm);
+            pendingTermsToInsert.push(resolved.pendingTerm);
+          }
+        } else if (outcome.term.kind !== 'known' && resolved.reusedPending) {
+          reusedProposedTermIds.add(resolved.termId);
+        }
 
-      if (best !== null && existingCondensed !== null && best.similarity >= DEDUP_AUTO_SIMILARITY) {
-        // 高置信档：挂既有卡候选（appendCraftTeaching 降级回 pending_review + entry 行删——
-        // 10.2 均一语义；teachingId 幂等键命中 no-op）。CR-21：附降级新建卡载荷——目标卡在批
-        // 落库前被删时转新建（保已付 LLM 成本），不扔回滚整批。
-        const teaching: CraftTeaching = {
-          ...teachingBase,
-          note: `拆书落卡：相似度 ${best.similarity.toFixed(3)} 自动挂候选（来源《${material.name}》拆书）`,
+        // teaching 构造（additive 三字段——originKind/bookTitle/evidence 呼应证据族）。
+        const teachingBase = {
+          teachingId: candidate.teachingId,
+          materialId,
+          materialContentHash: job.materialContentHash,
+          author: material.provenance.author,
+          quote: candidate.evidence[0]!.quote,
+          anchor: verified.mainAnchor,
+          rank: 'normal' as const,
+          stale: false,
+          originKind: 'decon_instance' as const,
+          bookTitle: material.name,
+          evidence: {
+            anchors: verified.anchors,
+            level: (verified.anchors.length >= 2 ? 'strong' : 'weak') as 'strong' | 'weak',
+            derivedHash: job.derivedHash,
+          },
         };
-        const fallbackCard = buildDeconP6NewCard(
+
+        // dedup 三档分流（F-09 同形状：新 condensed vs 既有卡 condensed）。
+        let vector: number[] | null = null;
+        let modelId: string | null = null;
+        if (dedupOffReason === null) {
+          requireCurrent();
+          const embedded = await embedClaimCondensed(outcome.claim.condensed, cardDeps, {
+            force: false,
+          });
+          requireCurrent();
+          if (assertProvider && embedded.vector === null) {
+            throw new Error('decon-p6/current-provider-document-embedding-unavailable');
+          }
+          vector = embedded.vector;
+          modelId = embedded.modelId;
+        }
+        let best: { cardId: string; similarity: number; expectedCondensed: string } | null = null;
+        if (vector !== null) {
+          // 批内比对（落卡事务前新卡不在 vec 表——内存比对补盲，mirror 10.2 batchVectors）。
+          for (const b of batchVectors) {
+            const sim = cosineSimilarity(vector, b.vector);
+            if (best === null || sim > best.similarity)
+              best = {
+                cardId: b.cardId,
+                similarity: sim,
+                expectedCondensed: batchVectorCards.get(b.cardId)!.claim.condensed,
+              };
+          }
+          requireCurrent();
+          try {
+            const hits = await searchClaimSimilarities(outcome.claim.condensed, (fence) => {
+              comparisonFences.push(fence);
+              deps.onClaimComparisonQualified?.();
+            });
+            requireCurrent();
+            for (const hit of hits) {
+              if (best === null || hit.similarity > best.similarity) best = hit;
+            }
+          } catch (err) {
+            // A cancelled/invalid/unknown awaited read cannot prove that no matching card exists.
+            requireCurrent();
+            throw err;
+          }
+        }
+        // 命中卡回查（CR-2b-8 mirror：mid-run 删卡/批内已排程卡——db 行在或批内可达，否则降新建档）。
+        let existingCondensed: string | null = null;
+        if (best !== null) {
+          const row = getCraftCardRow(best.cardId);
+          if (row !== null) {
+            existingCondensed = row.card.claim.condensed;
+            if (existingCondensed !== best.expectedCondensed)
+              throw new Error('decon-p6/dedup-target-changed');
+          } else if (batchVectorCards.has(best.cardId)) {
+            existingCondensed = batchVectorCards.get(best.cardId)!.claim.condensed;
+          } else {
+            getLogger().warn(
+              { jobId, cardId: best.cardId },
+              'decon p6: KNN hit card missing (deleted mid-run) - downgrading to new card',
+            );
+            missingFallbackTargets.add(best.cardId);
+            best = null;
+          }
+        }
+
+        if (
+          best !== null &&
+          existingCondensed !== null &&
+          best.similarity >= DEDUP_AUTO_SIMILARITY
+        ) {
+          // 高置信档：挂既有卡候选（appendCraftTeaching 降级回 pending_review + entry 行删——
+          // 10.2 均一语义；teachingId 幂等键命中 no-op）。CR-21：附降级新建卡载荷——目标卡在批
+          // 落库前被删时转新建（保已付 LLM 成本），不扔回滚整批。
+          const teaching: CraftTeaching = {
+            ...teachingBase,
+            note: `拆书落卡：相似度 ${best.similarity.toFixed(3)} 自动挂候选（来源《${material.name}》拆书）`,
+          };
+          const fallbackCard = buildDeconP6NewCard(
+            resolved,
+            outcome.claim,
+            outcome.tags,
+            outcome.confidence,
+            {
+              ...teachingBase,
+              note: `拆书落卡：目标卡在落库前已被删除，降级转新建卡（来源《${material.name}》拆书）`,
+            },
+            nowIso(),
+          );
+          landActions.push({
+            kind: 'append',
+            targetCardId: best.cardId,
+            expectedCondensed: best.expectedCondensed,
+            teaching,
+            fallbackCard,
+            claimVector: { vector, modelId },
+          });
+          landedTeachingIds.add(candidate.teachingId);
+          continue;
+        }
+        if (
+          best !== null &&
+          existingCondensed !== null &&
+          best.similarity >= DEDUP_REVIEW_SIMILARITY
+        ) {
+          // 中置信档：merge-review 人审裁并（并排视图裁决归 10.2 既有流）。newClaim 携带
+          // additive 三字段（W7 小补①——resolve 成卡时 originKind/bookTitle/evidence 透传进
+          // teaching，decon 实例身份经裁决路径不丢，AC4 语义完整性）。
+          const review: CraftMergeReview = {
+            reviewId: `mrev-${randomBytes(6).toString('hex')}`,
+            newClaim: {
+              claim: outcome.claim,
+              quote: teachingBase.quote,
+              anchor: teachingBase.anchor,
+              materialId,
+              materialContentHash: job.materialContentHash,
+              author: material.provenance.author,
+              category: resolved.category,
+              termId: resolved.termId,
+              tags: outcome.tags,
+              confidence: outcome.confidence,
+              originKind: 'decon_instance',
+              bookTitle: material.name,
+              evidence: teachingBase.evidence,
+            },
+            existingCardId: best.cardId,
+            similarity: Math.min(1, Math.max(0, best.similarity)),
+            resolution: null,
+            createdAt: nowIso(),
+          };
+          landActions.push({ kind: 'review', review, expectedCondensed: best.expectedCondensed });
+          landedTeachingIds.add(candidate.teachingId);
+          continue;
+        }
+        // 低置信档 / 无相似命中 / 去重不可用：新建卡（pending_review 起板，无 entry 检索行 F-06）。
+        const card = buildDeconP6NewCard(
           resolved,
           outcome.claim,
           outcome.tags,
           outcome.confidence,
-          {
-            ...teachingBase,
-            note: `拆书落卡：目标卡在落库前已被删除，降级转新建卡（来源《${material.name}》拆书）`,
-          },
+          { ...teachingBase, note: null },
           nowIso(),
         );
         landActions.push({
-          kind: 'append',
-          targetCardId: best.cardId,
-          teaching,
-          fallbackCard,
+          kind: 'new-card',
+          card,
           claimVector: { vector, modelId },
         });
         landedTeachingIds.add(candidate.teachingId);
-        continue;
+        batchVectorCards.set(card.cardId, card);
+        if (vector !== null) batchVectors.push({ cardId: card.cardId, vector });
       }
-      if (
-        best !== null &&
-        existingCondensed !== null &&
-        best.similarity >= DEDUP_REVIEW_SIMILARITY
-      ) {
-        // 中置信档：merge-review 人审裁并（并排视图裁决归 10.2 既有流）。newClaim 携带
-        // additive 三字段（W7 小补①——resolve 成卡时 originKind/bookTitle/evidence 透传进
-        // teaching，decon 实例身份经裁决路径不丢，AC4 语义完整性）。
-        const review: CraftMergeReview = {
-          reviewId: `mrev-${randomBytes(6).toString('hex')}`,
-          newClaim: {
-            claim: outcome.claim,
-            quote: teachingBase.quote,
-            anchor: teachingBase.anchor,
-            materialId,
-            materialContentHash: job.materialContentHash,
-            author: material.provenance.author,
-            category: resolved.category,
-            termId: resolved.termId,
-            tags: outcome.tags,
-            confidence: outcome.confidence,
-            originKind: 'decon_instance',
-            bookTitle: material.name,
-            evidence: teachingBase.evidence,
-          },
-          existingCardId: best.cardId,
-          similarity: Math.min(1, Math.max(0, best.similarity)),
-          resolution: null,
-          createdAt: nowIso(),
-        };
-        landActions.push({ kind: 'review', review });
-        landedTeachingIds.add(candidate.teachingId);
-        continue;
-      }
-      // 低置信档 / 无相似命中 / 去重不可用：新建卡（pending_review 起板，无 entry 检索行 F-06）。
-      const card = buildDeconP6NewCard(
-        resolved,
-        outcome.claim,
-        outcome.tags,
-        outcome.confidence,
-        { ...teachingBase, note: null },
-        nowIso(),
-      );
-      landActions.push({
-        kind: 'new-card',
-        card,
-        claimVector: { vector, modelId },
-      });
-      landedTeachingIds.add(candidate.teachingId);
-      batchVectorCards.set(card.cardId, card);
-      if (vector !== null) batchVectors.push({ cardId: card.cardId, vector });
-    }
 
-    // ── 批落卡事务（CR-6：每批独立——崩溃/失败只弃该批，已落批保留；pending 词目 + 卡/讲法/
-    //    review 行同批原子；CR-21：append 前重验目标卡在库——被删降级转新建不回滚整批）。──
-    const staged = {
-      appended: 0,
-      newCards: 0,
-      mergeReviews: 0,
-      appendTargetGone: 0,
-    };
-    try {
-      getDb().transaction(() => {
-        for (const term of pendingTermsToInsert) insertCraftTerm(term);
+      // Publication tokens are prepared outside SQLite; bare numeric comparison vectors cannot acknowledge a card.
+      const preparations: ClaimEmbedOutcome[] = [];
+      try {
         for (const action of landActions) {
-          if (action.kind === 'new-card') {
-            // 预嵌向量直落（去重段已 embed——同形状向量即落卡向量，无二次调用）。
-            insertCraftCardRowSync(action.card, {
-              vector: action.claimVector.vector,
-              modelId: action.claimVector.modelId,
-            });
-            staged.newCards += 1;
-          } else if (action.kind === 'append') {
-            if (getCraftCardRow(action.targetCardId) === null) {
-              // CR-21：目标卡在调度后被删——降级转新建卡（保已付 LLM 成本），计数不回滚整批。
-              insertCraftCardRowSync(action.fallbackCard, {
-                vector: action.claimVector.vector,
-                modelId: action.claimVector.modelId,
-              });
-              staged.appendTargetGone += 1;
-              staged.newCards += 1;
-            } else {
-              const res = appendCraftTeaching(action.targetCardId, action.teaching); // teachingId 幂等键命中 → no-op
-              if (!res.ok)
-                throw new Error(
-                  `p6 讲法挂载失败（${action.targetCardId}: ${res.error}）——该批回滚`,
-                );
-              staged.appended += 1;
-            }
-          } else {
-            insertCraftMergeReview(action.review);
-            staged.mergeReviews += 1;
-          }
+          if (action.kind === 'review') continue;
+          requireCurrent();
+          action.claimVector = await prepareCraftCardClaim(
+            action.kind === 'new-card' ? action.card : action.fallbackCard,
+            undefined,
+            { requireCurrentProvider: true },
+          );
+          preparations.push(action.claimVector);
+          requireCurrent();
         }
-      })();
-    } catch (err) {
-      stats.batchesFailed += 1;
-      // 回滚批的新卡向量登记撤销（防后续批对幽灵卡去重/挂 review）。
-      for (const action of landActions) {
-        if (action.kind === 'new-card') forgetBatchVector(action.card.cardId);
+        // ── 批落卡事务（CR-6：每批独立——崩溃/失败只弃该批，已落批保留；pending 词目 + 卡/讲法/
+        //    review 行同批原子；CR-21：append 前重验目标卡在库——被删降级转新建不回滚整批）。──
+        const staged = {
+          appended: 0,
+          newCards: 0,
+          mergeReviews: 0,
+          appendTargetGone: 0,
+        };
+        const materialRatingScope = detectConservativeRatingScope({
+          explicitScope: material.ratingScope,
+          name: material.name,
+          filePath: material.provenance.sourcePath,
+          title: material.provenance.description ?? undefined,
+          text: derived,
+        });
+        try {
+          getDb().transaction(() => {
+            requireCurrent();
+            for (const id of missingFallbackTargets) {
+              if (getCraftCardRow(id) !== null)
+                throw new Error('decon-p6/missing-fallback-target-reappeared');
+            }
+            const permittedMissing = new Set([
+              ...missingFallbackTargets,
+              ...landActions.flatMap((action) =>
+                action.kind === 'append' ? [action.targetCardId] : [],
+              ),
+            ]);
+            for (const fence of comparisonFences) fence(permittedMissing);
+            for (const term of pendingTermsToInsert) insertCraftTerm(term, materialRatingScope);
+            for (const reusedId of reusedProposedTermIds)
+              upgradeCraftTermRatingScope(reusedId, materialRatingScope);
+            for (const action of landActions) {
+              if (action.kind === 'new-card') {
+                const cardScope = detectConservativeRatingScope({
+                  explicitScope: materialRatingScope,
+                  title: action.card.title,
+                  tags: action.card.tags,
+                  text: action.card.claim.condensed,
+                });
+                insertCraftCardRowSync(action.card, action.claimVector, cardScope);
+                staged.newCards += 1;
+              } else if (action.kind === 'append') {
+                const target = getCraftCardRow(action.targetCardId);
+                if (target && target.card.claim.condensed !== action.expectedCondensed)
+                  throw new Error('decon-p6/dedup-target-changed');
+                if (target === null) {
+                  const fbScope = detectConservativeRatingScope({
+                    explicitScope: materialRatingScope,
+                    title: action.fallbackCard.title,
+                    tags: action.fallbackCard.tags,
+                    text: action.fallbackCard.claim.condensed,
+                  });
+                  insertCraftCardRowSync(action.fallbackCard, action.claimVector, fbScope);
+                  staged.appendTargetGone += 1;
+                  staged.newCards += 1;
+                } else {
+                  const appendScope = detectConservativeRatingScope({
+                    explicitScope: materialRatingScope,
+                    text:
+                      action.teaching.evidenceKind === 'media'
+                        ? action.teaching.observation
+                        : action.teaching.quote,
+                  });
+                  const res = appendCraftTeaching(
+                    action.targetCardId,
+                    action.teaching,
+                    appendScope,
+                  ); // teachingId 幂等键命中 → no-op
+                  if (!res.ok)
+                    throw new Error(
+                      `p6 讲法挂载失败（${action.targetCardId}: ${res.error}）——该批回滚`,
+                    );
+                  staged.appended += 1;
+                }
+              } else {
+                if (
+                  getCraftCardRow(action.review.existingCardId)?.card.claim.condensed !==
+                  action.expectedCondensed
+                )
+                  throw new Error('decon-p6/dedup-target-changed');
+                insertCraftMergeReview(action.review);
+                staged.mergeReviews += 1;
+              }
+            }
+          })();
+        } catch (err) {
+          requireCurrent();
+          stats.batchesFailed += 1;
+          // 回滚批的新卡向量登记撤销（防后续批对幽灵卡去重/挂 review）。
+          for (const action of landActions) {
+            if (action.kind === 'new-card') forgetBatchVector(action.card.cardId);
+          }
+          getLogger().error(
+            {
+              err: deconErrMsg(err),
+              jobId,
+              batch: batches,
+              candidates: batchCandidates.length,
+            },
+            'decon p6: batch landing failed - batch rolled back (landed batches preserved), continuing next batch',
+          );
+          continue;
+        }
+        // 批落定才入账（staged 并入点在事务成功后——失败批回滚即弃计数，stats 恒反映已落真相）。
+        stats.appended += staged.appended;
+        stats.newCards += staged.newCards;
+        stats.mergeReviews += staged.mergeReviews;
+        stats.appendTargetGone += staged.appendTargetGone;
+      } finally {
+        for (const preparation of preparations) preparation.dispose?.();
       }
-      getLogger().error(
-        {
-          err: deconErrMsg(err),
-          jobId,
-          batch: batches,
-          candidates: batchCandidates.length,
-        },
-        'decon p6: batch landing failed - batch rolled back (landed batches preserved), continuing next batch',
-      );
-      continue;
     }
-    // 批落定才入账（staged 并入点在事务成功后——失败批回滚即弃计数，stats 恒反映已落真相）。
-    stats.appended += staged.appended;
-    stats.newCards += staged.newCards;
-    stats.mergeReviews += staged.mergeReviews;
-    stats.appendTargetGone += staged.appendTargetGone;
-  }
 
-  if (stats.batchesFailed > 0) {
-    return failUnit(
-      `p6 落库 ${stats.batchesFailed}/${batches} 批事务失败（已落批次保留——已落 ${stats.appended + stats.mergeReviews + stats.newCards} 条；重试只重付失败批候选）`,
+    if (stats.batchesFailed > 0) {
+      return failUnit(
+        `p6 落库 ${stats.batchesFailed}/${batches} 批事务失败（已落批次保留——已落 ${stats.appended + stats.mergeReviews + stats.newCards} 条；重试只重付失败批候选）`,
+      );
+    }
+
+    // ── 全批落定 → done 台账（候选集 hash——findings 稳定 → teachingId 集确定性，重入 skip 面；
+    //    写点在批事务外：该窗口崩溃由 teachingId 幂等面兜住——续跑全 skip 零 LLM 再走到此）。──
+    requireCurrent();
+    writeDeconPassState(
+      jobId,
+      'p6',
+      'all',
+      'done',
+      { outputRef: 'craft:all', outputHash },
+      nowIso(),
     );
-  }
 
-  // ── 全批落定 → done 台账（候选集 hash——findings 稳定 → teachingId 集确定性，重入 skip 面；
-  //    写点在批事务外：该窗口崩溃由 teachingId 幂等面兜住——续跑全 skip 零 LLM 再走到此）。──
-  writeDeconPassState(jobId, 'p6', 'all', 'done', { outputRef: 'craft:all', outputHash }, nowIso());
-
-  if (stats.droppedNoAnchor > 0 || stats.droppedNoCategory > 0 || stats.droppedEvidence > 0) {
-    getLogger().warn(
-      {
-        jobId,
-        droppedNoAnchor: stats.droppedNoAnchor,
-        droppedEvidence: stats.droppedEvidence,
-        droppedNoCategory: stats.droppedNoCategory,
-      },
-      'decon p6: candidates/evidence dropped (anchor verification / condense failures - counted, not silent)',
-    );
+    if (stats.droppedNoAnchor > 0 || stats.droppedNoCategory > 0 || stats.droppedEvidence > 0) {
+      getLogger().warn(
+        {
+          jobId,
+          droppedNoAnchor: stats.droppedNoAnchor,
+          droppedEvidence: stats.droppedEvidence,
+          droppedNoCategory: stats.droppedNoCategory,
+        },
+        'decon p6: candidates/evidence dropped (anchor verification / condense failures - counted, not silent)',
+      );
+    }
+    return { status: 'done', stats };
+  } catch (error) {
+    if (error instanceof P6BoundaryChanged) return stopDeconP6(jobId, error.stop, stats, nowIso());
+    return failUnit(`decon p6: qualified claim preparation/read failed: ${deconErrMsg(error)}`);
   }
-  return { status: 'done', stats };
 }

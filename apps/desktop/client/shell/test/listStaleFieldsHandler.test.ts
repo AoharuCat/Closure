@@ -7,10 +7,10 @@ const { loadProject } = vi.hoisted(() => ({
 
 // Mock the handler's only dep — loadProject from local-bff. With it mocked, no
 // real disk IO / yaml parse happens; the suite runs under plain vitest.
-vi.mock('@orison/desktop-local-bff', () => ({ loadProject }));
+vi.mock('../main/sync', () => ({ loadProject }));
 
 import { listStaleFieldsHandler } from '../main/ipc/toolHandlers/projectHandlers';
-import { creativeFieldKeys, type CreativeFieldKey } from '@orison/shared-contracts';
+import { creativeFieldKeys, type CreativeFieldKey } from '@closure/shared-contracts';
 
 function ctx(projectDir = '/proj/alpha') {
   return {

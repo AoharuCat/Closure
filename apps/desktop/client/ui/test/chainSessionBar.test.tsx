@@ -106,7 +106,9 @@ describe('chip 列表 = 全键 × 项目归属过滤（design §1.2/§6.1）', (
     rememberSessionProject('c-1', '/proj-1');
     useAppStore.setState({
       currentProject: null,
-      chainRunBySession: { 'c-1': { ...RUN_BASE, sessionId: 'c-1', status: 'running', updatedAt: 1 } },
+      chainRunBySession: {
+        'c-1': { ...RUN_BASE, sessionId: 'c-1', status: 'running', updatedAt: 1 },
+      },
     } as any);
     const noProject = render(<ChainSessionBar observedChainId={null} />);
     expect(noProject.container.querySelector('[data-writing-chainbar]')).toBeNull();
@@ -117,7 +119,9 @@ describe('badge 判据 = status paused（非 pausedReview 存在——escalate/s
   it('paused 无 pausedReview 条目 → badge 仍在 + fallback 主标签', () => {
     rememberSessionProject('c-esc', '/proj-1');
     seedState({
-      chainRunBySession: { 'c-esc': { ...RUN_BASE, sessionId: 'c-esc', status: 'paused', updatedAt: 1 } },
+      chainRunBySession: {
+        'c-esc': { ...RUN_BASE, sessionId: 'c-esc', status: 'paused', updatedAt: 1 },
+      },
       pausedReviewBySession: {}, // escalate-pause 不产 pausedReview（F5）
     });
 
@@ -126,7 +130,9 @@ describe('badge 判据 = status paused（非 pausedReview 存在——escalate/s
     expect(chip.getAttribute('data-chain-status')).toBe('paused');
     expect(chip.querySelector('.writing-chain-chip-badge')?.textContent).toBe('writing.chip.badge');
     // 章号不可判（无 pausedReview.chapterId）→ fallback「写章链」。
-    expect(chip.querySelector('.writing-chain-chip-label')?.textContent).toBe('writing.run.fallbackTitle');
+    expect(chip.querySelector('.writing-chain-chip-label')?.textContent).toBe(
+      'writing.run.fallbackTitle',
+    );
   });
 
   it('paused + pausedReview.chapterId 命中 → 章号主标签；completed 无 badge 显状态文案', () => {
@@ -138,29 +144,41 @@ describe('badge 判据 = status paused（非 pausedReview 存在——escalate/s
         'c-paused': { ...RUN_BASE, sessionId: 'c-paused', status: 'paused', updatedAt: 1 },
         'c-done': { ...RUN_BASE, sessionId: 'c-done', status: 'completed', updatedAt: 2 },
       },
-      pausedReviewBySession: { 'c-paused': { type: 'chapter_review', stage: 'final', chapterId: 'ch-12' } as any },
+      pausedReviewBySession: {
+        'c-paused': { type: 'chapter_review', stage: 'final', chapterId: 'ch-12' } as any,
+      },
     });
 
     const { container } = render(<ChainSessionBar observedChainId="c-paused" />);
     const chips = container.querySelectorAll('.writing-chain-chip');
     const pausedChip = chips[1]; // updatedAt 2 的 completed 在前
     const doneChip = chips[0];
-    expect(pausedChip.querySelector('.writing-chain-chip-label')?.textContent).toBe('writing.chip.chapter');
+    expect(pausedChip.querySelector('.writing-chain-chip-label')?.textContent).toBe(
+      'writing.chip.chapter',
+    );
     expect(doneChip.querySelector('.writing-chain-chip-badge')).toBeNull();
-    expect(doneChip.querySelector('.writing-chain-chip-state')?.textContent).toBe('writing.run.status.completed');
+    expect(doneChip.querySelector('.writing-chain-chip-state')?.textContent).toBe(
+      'writing.run.status.completed',
+    );
   });
 
   it('pausedReview.chapterId 未命中章表（stub/挂起）→ fallback 标签（弱承诺不造数）', () => {
     rememberSessionProject('c-1', '/proj-1');
     seedState({
       novelChapters: CHAPTERS,
-      chainRunBySession: { 'c-1': { ...RUN_BASE, sessionId: 'c-1', status: 'paused', updatedAt: 1 } },
-      pausedReviewBySession: { 'c-1': { type: 'chapter_review', stage: 'draft', chapterId: 'ch-nope' } as any },
+      chainRunBySession: {
+        'c-1': { ...RUN_BASE, sessionId: 'c-1', status: 'paused', updatedAt: 1 },
+      },
+      pausedReviewBySession: {
+        'c-1': { type: 'chapter_review', stage: 'draft', chapterId: 'ch-nope' } as any,
+      },
     });
 
     const { container } = render(<ChainSessionBar observedChainId="c-1" />);
     const chip = container.querySelector('.writing-chain-chip') as HTMLElement;
-    expect(chip.querySelector('.writing-chain-chip-label')?.textContent).toBe('writing.run.fallbackTitle');
+    expect(chip.querySelector('.writing-chain-chip-label')?.textContent).toBe(
+      'writing.run.fallbackTitle',
+    );
   });
 });
 

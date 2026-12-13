@@ -1,19 +1,72 @@
-import { ipcMain } from 'electron';
-import { existsSync, mkdirSync, copyFileSync, cpSync, readFileSync, readdirSync, statSync, unlinkSync, renameSync, rmSync } from 'node:fs';
-import { readFile as readFileAsync, stat as statAsync } from 'node:fs/promises';
+import { dialog, shell } from 'electron';
+import {
+  existsSync,
+  lstatSync,
+  mkdirSync,
+  copyFileSync,
+  readFileSync,
+  readdirSync,
+  realpathSync,
+  statSync,
+  unlinkSync,
+  renameSync,
+} from 'node:fs';
+import { open as openAsync, readFile as readFileAsync, stat as statAsync } from 'node:fs/promises';
 import path from 'node:path';
-import os from 'node:os';
-import type { SaveBase64ImageInput } from '@orison/shared-contracts';
-import { atomicWriteFileSync } from '@orison/shared-contracts/fs/atomicWrite';
+import { isSensitiveImportSource as isLinuxSensitiveImportSource } from '../security/linuxSensitiveImportPaths';
+import {
+  countManuscriptWords,
+  foldPathForDenyOrKey,
+  isMacosSystemJunkName,
+  normalizeUnicodePath,
+  shouldExcludeChapterFromTrack,
+  type ReadFileChunkInput,
+  type ReadFileChunkResult,
+  type SaveBase64ImageInput,
+} from '@closure/shared-contracts';
+import { atomicWriteFileSync } from '@closure/shared-contracts/fs/atomicWrite';
 import {
   PROJECT_NAME_MAX_LENGTH,
   assertSafeDiskName,
   findDiskNameViolation,
-} from '@orison/shared-contracts/fs/naming';
-import { allowPath, assertSafePath, assertWithinProject, resolveCreateParent } from './pathGuard';
+  sanitizeDiskName,
+} from '@closure/shared-contracts/fs/naming';
+import { expandLinuxCaseInsensitiveFilters } from './linuxDialogFilters';
+import {
+  DANGEROUS_EXECUTABLE_EXTENSIONS,
+  allowPath,
+  assertNotDangerousExecutableFile,
+  assertNotInternalProjectMetadataPath,
+  assertSafePath,
+  assertStrictlyInside,
+  assertWithinProject,
+  assertWritableSafePath,
+  consumeTransientFileGrant,
+  consumeTransientFileGrantForPath,
+  getProjectsRoot,
+  isDangerousExecutableExtension,
+  isInternalProjectMetadataPath,
+  isProtectedRootPath,
+  isStrictlyInside,
+  issueTransientFileGrant,
+  resolveCreateParent,
+} from './pathGuard';
+import { createDomainActionRegistrar } from '../security/domainAction';
+import { showOpenDialogForEvent } from '../platform/macosDialog';
 import { decodeFileToUtf8 } from '../fs/decodeText';
-import { findProjectRootFor, snapshotToLocalHistory, snapshotTreeToLocalHistory } from '../fs/localHistory';
+import {
+  DEFAULT_PROJECT_GITIGNORE,
+  ensureExistingWorkspaceGitIgnores,
+  findProjectRootFor,
+  snapshotToLocalHistory,
+  snapshotTreeToLocalHistory,
+} from '../fs/localHistory';
 import { registerSelfWrite } from '../fs/projectWatcher';
+import {
+  ChapterTrackWriteDeniedError,
+  assertChapterWritableOnTrack,
+  emitChapterDiskWrittenEffects,
+} from '../fs/chapterCommitKernel';
 import { notifyUI } from './toolNotify';
 import {
   ALLOWED_IMAGE_DIRS,
@@ -24,22 +77,196 @@ import {
   readDirectoryRecursive,
 } from './projectIpcHelpers';
 import { searchProjectFiles } from './toolHandlers/fileHandlers';
-import { assertNotManagedProjectDocument, isManagedProjectDocumentPath } from './managedProjectDocument';
+import {
+  assertNotManagedProjectDocument,
+  isManagedProjectDocumentPath,
+} from './managedProjectDocument';
 import { initRepo } from './gitIpc';
 import { getLogger } from '../logger';
-import { chapterIdOfChapterFilePath, degradeMentionLedgerForChapterFile } from '../db/mentionLedgerDegrade';
+import { observeOperation, observeStorageFailure } from '../observability/events';
+import { chapterIdOfChapterFilePath } from '../db/mentionLedgerDegrade';
+import { isDbOpen } from '../db';
+import { listProjects, normalizeProjectRegistryPath } from '../db/projectRepository';
+import { parseSettingMd, resolveSettingMdRatingScope } from '../db/settingMd';
+import {
+  assertSenderBoundToProject,
+  grantSenderProjectBootstrapDir,
+  isShowcaseSandboxTarget,
+  readProjectChapterTrackMetadata,
+  resolveProjectEffectiveRatingTrack,
+  resolveSenderActiveProjectScope,
+} from './showcaseExecutionPolicy';
+import { withProjectLock } from '../fs/projectWriteLock';
+import { isUnixSensitiveSystemDirPath } from '../platform/macosPath';
 
-/**
- * Per-file word-count cache keyed by absolute path, invalidated by mtime.
- * Lets project:word-count skip re-reading unchanged files across the frequent
- * autosave/watcher-driven refreshes. Pruned to live files on each run.
- */
-const wordCountCache = new Map<string, { mtimeMs: number; count: number }>();
+function assertSenderBoundToPath(
+  event: unknown,
+  targetPath: string,
+  channel: string,
+  knownRoot?: string | null,
+): string | null {
+  const projectRoot = knownRoot ?? findProjectRootFor(targetPath);
+  if (projectRoot) {
+    assertSenderBoundToProject(event as Parameters<typeof assertSenderBoundToProject>[0], {
+      projectDir: projectRoot,
+      channel,
+    });
+    return projectRoot;
+  }
+  const active = resolveSenderActiveProjectScope(
+    event as Parameters<typeof resolveSenderActiveProjectScope>[0],
+  );
+  if (active) {
+    try {
+      assertWithinProject(active.watchedDir, targetPath);
+    } catch {
+      assertSenderBoundToProject(event as Parameters<typeof assertSenderBoundToProject>[0], {
+        projectDir: targetPath,
+        channel,
+      });
+    }
+  }
+  return active?.watchedDir ?? null;
+}
 
-/**
- * Build a non-colliding path within `dir` for an arbitrary file/folder name,
- * inserting `-1`, `-2`, ... before the extension if the target already exists.
- */
+function resolveDerivedSourceRatingScope(
+  projectRoot: string,
+  fullPath: string,
+  relPosix: string,
+  chapterId?: string,
+  content?: string,
+): 'general' | 'adult_only' {
+  if (chapterId !== undefined) {
+    const meta = readProjectChapterTrackMetadata(projectRoot, chapterId);
+    return Boolean(meta && shouldExcludeChapterFromTrack(meta, 'all_ages')) ||
+      resolveProjectEffectiveRatingTrack(projectRoot, { targetChapterId: chapterId })
+        .ratingScope === 'adult_only'
+      ? 'adult_only'
+      : 'general';
+  }
+  const parsed = parseSettingMd(
+    typeof content === 'string'
+      ? content
+      : existsSync(fullPath)
+        ? readFileSync(fullPath, 'utf-8')
+        : '',
+  );
+  return resolveSettingMdRatingScope(parsed.frontmatter, parsed.body, relPosix) === 'adult_only' ||
+    resolveProjectEffectiveRatingTrack(projectRoot).ratingScope === 'adult_only'
+    ? 'adult_only'
+    : 'general';
+}
+
+export async function publishDerivedSourceFileBestEffort(
+  projectRoot: string,
+  fullPath: string,
+  content?: string,
+  options?: { priority?: 'draft' | 'finalized' },
+): Promise<void> {
+  if (!projectRoot || isShowcaseSandboxTarget(projectRoot)) return;
+  const relPosix = path
+    .relative(path.resolve(projectRoot), path.resolve(fullPath))
+    .split(path.sep)
+    .join('/');
+  const isChapter = /^chapters\/.+\.md$/i.test(relPosix);
+  if (!isChapter && !/^settings\/.+\.md$/i.test(relPosix)) return;
+  try {
+    const chapterId = isChapter ? chapterIdOfChapterFilePath(fullPath, projectRoot) : undefined;
+    const ratingScope = resolveDerivedSourceRatingScope(
+      projectRoot,
+      fullPath,
+      relPosix,
+      chapterId,
+      content,
+    );
+    const { getDerivedIndexBus } = await import('../db/derivedIndexBus');
+    getDerivedIndexBus().publish({
+      projectDir: projectRoot,
+      scope: isChapter ? 'chapters' : 'settings',
+      ...(chapterId ? { chapterIds: [chapterId] } : {}),
+      fileRelPaths: [relPosix],
+      fileRatingScopes: { [relPosix]: ratingScope },
+      ratingScope,
+      ...(options?.priority ? { priority: options.priority } : {}),
+      revision: Date.now(),
+    });
+  } catch {
+    /* noop */
+  }
+}
+
+export async function publishDerivedPathMutationBestEffort(
+  projectRoot: string,
+  targetPaths: readonly string[],
+): Promise<void> {
+  if (!projectRoot || isShowcaseSandboxTarget(projectRoot)) return;
+  const resolvedRoot = path.resolve(projectRoot);
+  const chFiles: string[] = [],
+    chIds: string[] = [],
+    stFiles: string[] = [];
+  const chScopes: Record<string, 'general' | 'adult_only'> = {},
+    stScopes: Record<string, 'general' | 'adult_only'> = {};
+  let hitCh = false,
+    hitSt = false;
+  for (const p of targetPaths) {
+    const rel = path
+      .relative(resolvedRoot, path.resolve(p))
+      .split(path.sep)
+      .join('/')
+      .replace(/\/+$/, '');
+    if (!rel || rel.startsWith('..') || path.isAbsolute(rel)) continue;
+    if (/^chapters(?:\/|$)/i.test(rel)) {
+      hitCh = true;
+      if (/^chapters\/.+\.md$/i.test(rel)) {
+        chFiles.push(rel);
+        const cid = chapterIdOfChapterFilePath(p, projectRoot);
+        if (cid) chIds.push(cid);
+        if (existsSync(p))
+          chScopes[rel] = resolveDerivedSourceRatingScope(projectRoot, p, rel, cid);
+      }
+    } else if (/^settings(?:\/|$)/i.test(rel)) {
+      hitSt = true;
+      if (/^settings\/.+\.md$/i.test(rel)) {
+        stFiles.push(rel);
+        if (existsSync(p)) stScopes[rel] = resolveDerivedSourceRatingScope(projectRoot, p, rel);
+      }
+    }
+  }
+  if (!hitCh && !hitSt) return;
+  try {
+    const { getDerivedIndexBus } = await import('../db/derivedIndexBus');
+    const bus = getDerivedIndexBus();
+    const projectAdult =
+      resolveProjectEffectiveRatingTrack(projectRoot).ratingScope === 'adult_only'
+        ? ('adult_only' as const)
+        : undefined;
+    const rev = Date.now();
+    if (hitCh)
+      bus.publish({
+        projectDir: projectRoot,
+        scope: 'chapters',
+        ...(chIds.length ? { chapterIds: chIds } : {}),
+        ...(chFiles.length ? { fileRelPaths: chFiles } : {}),
+        ...(Object.keys(chScopes).length ? { fileRatingScopes: chScopes } : {}),
+        ...(projectAdult && !chFiles.length ? { ratingScope: projectAdult } : {}),
+        revision: rev,
+      });
+    if (hitSt)
+      bus.publish({
+        projectDir: projectRoot,
+        scope: 'settings',
+        ...(stFiles.length ? { fileRelPaths: stFiles } : {}),
+        ...(Object.keys(stScopes).length ? { fileRatingScopes: stScopes } : {}),
+        ...(projectAdult && !stFiles.length ? { ratingScope: projectAdult } : {}),
+        revision: rev,
+      });
+  } catch {
+    /* Best-effort derived bus publication; never blocks file tree mutations. */
+  }
+}
+
+const wordCountCache = new Map<string, { mtimeMs: number; size: number; count: number }>();
+
 function uniquePath(dir: string, name: string): string {
   const ext = path.extname(name);
   const stem = ext ? name.slice(0, -ext.length) : name;
@@ -54,13 +281,89 @@ function uniquePath(dir: string, name: string): string {
 
 /** Names that should never be imported into a project via drag-drop. */
 function shouldSkipImport(name: string): boolean {
-  return name.startsWith('.') || name === 'node_modules';
+  return name.startsWith('.') || name === 'node_modules' || isMacosSystemJunkName(name);
 }
 
 /** Max single-file import size (50 MiB) — blocks bulk secret exfil via import-then-read. */
 const MAX_IMPORT_FILE_BYTES = 50 * 1024 * 1024;
 /** Max files per import batch. */
 const MAX_IMPORT_BATCH = 100;
+/** Bounded recursive directory import limits (M-P1-03). */
+const MAX_IMPORT_DIR_TOTAL_BYTES = 100 * 1024 * 1024;
+const MAX_IMPORT_DIR_FILES = 500;
+const MAX_IMPORT_DIR_DEPTH = 16;
+const DEFAULT_READ_CHUNK_BYTES = 256 * 1024;
+const MAX_READ_CHUNK_BYTES = 4 * 1024 * 1024;
+
+function trimTrailingIncompleteUtf8(buf: Buffer, bytesRead: number): number {
+  let lead = bytesRead - 1;
+  let cont = 0;
+  while (lead >= 0 && cont < 3 && (buf[lead]! & 0xc0) === 0x80) {
+    lead -= 1;
+    cont += 1;
+  }
+  if (lead < 0) return bytesRead;
+  const b = buf[lead]!;
+  const expected =
+    (b & 0x80) === 0
+      ? 1
+      : (b & 0xe0) === 0xc0
+        ? 2
+        : (b & 0xf0) === 0xe0
+          ? 3
+          : (b & 0xf8) === 0xf0
+            ? 4
+            : 1;
+  return bytesRead - lead < expected && lead > 0 ? lead : bytesRead;
+}
+
+export {
+  DANGEROUS_EXECUTABLE_EXTENSIONS,
+  isDangerousExecutableExtension,
+  assertNotDangerousExecutableFile,
+};
+
+const WIN_RENAME_TRANSIENT_CODES = new Set(['EPERM', 'EBUSY', 'EACCES']);
+const WIN_RENAME_RETRY_DELAYS_MS = [15, 45, 120, 250] as const;
+const sleepSync = (ms: number): void => {
+  try {
+    Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
+  } catch {
+    const until = Date.now() + ms;
+    while (Date.now() < until) {
+      /* spin */
+    }
+  }
+};
+export function renameSyncWithRetry(
+  from: string,
+  to: string,
+  renameFn: typeof renameSync = renameSync,
+  sleepFn: (ms: number) => void = sleepSync,
+): void {
+  for (let i = 0; ; i++) {
+    try {
+      renameFn(from, to);
+      return;
+    } catch (err) {
+      if (
+        i >= WIN_RENAME_RETRY_DELAYS_MS.length ||
+        !WIN_RENAME_TRANSIENT_CODES.has((err as NodeJS.ErrnoException)?.code ?? '')
+      )
+        throw err;
+      sleepFn(WIN_RENAME_RETRY_DELAYS_MS[i]!);
+    }
+  }
+}
+
+function ensureDefaultProjectGitignore(projectDir: string): void {
+  const gitignorePath = path.join(projectDir, '.gitignore');
+  assertWithinProject(projectDir, gitignorePath);
+  if (!existsSync(gitignorePath)) {
+    atomicWriteFileSync(gitignorePath, DEFAULT_PROJECT_GITIGNORE, 'utf-8');
+  }
+  ensureExistingWorkspaceGitIgnores(projectDir);
+}
 
 /**
  * Reject source paths that are clearly not user drag-drop targets: empty,
@@ -79,143 +382,534 @@ function isImportableSourcePath(src: string): boolean {
   if (trimmed.includes('\0')) return false;
   const resolved = path.resolve(trimmed);
   if (isSensitiveImportSource(resolved)) return false;
+  // Resolve symlinks BEFORE checking sensitive paths so a symlink pointing to ~/.closure or ~/.ssh cannot bypass.
+  try {
+    const real = realpathSync.native(resolved);
+    if (isSensitiveImportSource(real)) return false;
+  } catch {
+    // Non-existent path will be filtered by existsSync; ignore here
+  }
   return true;
 }
 
-function isSensitiveImportSource(resolved: string): boolean {
-  const lower = resolved.replace(/\\/g, '/').toLowerCase();
-  const home = path.resolve(os.homedir()).replace(/\\/g, '/').toLowerCase();
-  const denyExact = [
-    `${home}/.ssh`,
-    `${home}/.gnupg`,
-    `${home}/.aws`,
-    `${home}/.orison/model/keys`,
-    `${home}/.orison/model`,
-  ];
-  for (const d of denyExact) {
-    if (lower === d || lower.startsWith(d + '/')) return true;
+export function isSensitiveImportSource(resolved: string): boolean {
+  const nfc = normalizeUnicodePath(resolved);
+  if (isLinuxSensitiveImportSource(nfc)) return true;
+  if (process.platform !== 'win32') {
+    const lower = nfc.replace(/\\/g, '/').toLowerCase();
+    if (isUnixSensitiveSystemDirPath(lower)) return true;
   }
-  // System dirs (best-effort)
-  if (process.platform === 'win32') {
-    if (lower.startsWith('c:/windows') || lower.startsWith('c:/program files')) return true;
-  } else {
-    if (lower.startsWith('/etc') || lower.startsWith('/usr') || lower.startsWith('/bin') || lower.startsWith('/sbin') || lower.startsWith('/root')) {
+  return false;
+}
+
+/** Allowed cover image extensions — aligned with `orisonFileProtocol.ts` image allowlist (excludes svg/yaml/md). */
+export const ALLOWED_COVER_IMAGE_EXTS = new Set([
+  '.png',
+  '.jpg',
+  '.jpeg',
+  '.webp',
+  '.gif',
+  '.avif',
+  '.bmp',
+  '.ico',
+]);
+
+function normalizeComparePath(rawPath: string): string {
+  const resolved = path.resolve(rawPath.trim());
+  const folded = foldPathForDenyOrKey(resolved);
+  return /^[a-z]:/i.test(folded) ? folded.toLowerCase() : folded;
+}
+
+function collectPathVariants(targetPath: string): string[] {
+  const resolved = path.resolve(targetPath);
+  const out = [resolved];
+  try {
+    const real = realpathSync.native(resolved);
+    if (normalizeComparePath(real) !== normalizeComparePath(resolved)) out.push(real);
+  } catch {
+    try {
+      const parentReal = realpathSync.native(path.dirname(resolved));
+      const joined = path.join(parentReal, path.basename(resolved));
+      if (normalizeComparePath(joined) !== normalizeComparePath(resolved)) out.push(joined);
+    } catch {
+      /* ignore */
+    }
+  }
+  return out;
+}
+
+function isSameOrDescendantPath(candidateNorm: string, dirNorm: string): boolean {
+  return candidateNorm === dirNorm || candidateNorm.startsWith(`${dirNorm}/`);
+}
+
+function hasOtherProjectMarkersOnDisk(dir: string, projectsRoot: string): boolean {
+  if (existsSync(path.join(dir, 'project.yaml')) || existsSync(path.join(dir, 'project.json')))
+    return true;
+  if (
+    existsSync(path.join(dir, '.closure', 'project.sqlite')) ||
+    existsSync(path.join(dir, '.orison', 'project.sqlite'))
+  )
+    return true;
+  try {
+    if (
+      isStrictlyInside(projectsRoot, dir) &&
+      (existsSync(path.join(dir, '.closure')) || existsSync(path.join(dir, '.orison')))
+    ) {
       return true;
+    }
+  } catch {
+    /* ignore */
+  }
+  return false;
+}
+
+/**
+ * Detects whether `targetPath` (lexical or realpath) belongs to another project (registered
+ * sibling via `listProjects()`, sibling project directory on disk with `project.yaml`/`.closure`,
+ * `PROJECTS_ROOT` itself, or the `00000` showcase sandbox) rather than `allowedProjectDir`.
+ */
+export function isInsideOtherProject(targetPath: string, allowedProjectDir: string): boolean {
+  if (!targetPath || typeof targetPath !== 'string' || !targetPath.trim()) return false;
+  const rawVariants = collectPathVariants(targetPath);
+  const targetNorms = rawVariants.map(normalizeComparePath);
+  const allowedNorms = new Set(collectPathVariants(allowedProjectDir).map(normalizeComparePath));
+
+  if (!isShowcaseSandboxTarget(allowedProjectDir)) {
+    for (const variant of rawVariants) {
+      if (isShowcaseSandboxTarget(variant)) return true;
+    }
+  }
+
+  const projectsRoot = getProjectsRoot();
+  const projectsRootNorms = collectPathVariants(projectsRoot).map(normalizeComparePath);
+  for (const t of targetNorms) {
+    if (projectsRootNorms.includes(t)) return true;
+  }
+
+  if (typeof isDbOpen === 'function' && isDbOpen()) {
+    try {
+      for (const proj of listProjects()) {
+        if (!proj.path) continue;
+        const projNorms = collectPathVariants(proj.path).map(normalizeComparePath);
+        if (projNorms.some((p) => allowedNorms.has(p))) continue;
+        for (const t of targetNorms) {
+          if (projNorms.some((p) => isSameOrDescendantPath(t, p))) return true;
+        }
+      }
+    } catch {
+      /* fall through to filesystem marker checks */
+    }
+  }
+
+  for (const variant of rawVariants) {
+    let dir = variant;
+    for (let hops = 0; hops < 40; hops++) {
+      const dirNorm = normalizeComparePath(dir);
+      if (allowedNorms.has(dirNorm)) break;
+      if (hasOtherProjectMarkersOnDisk(dir, projectsRoot)) return true;
+      const parent = path.dirname(dir);
+      if (parent === dir) break;
+      dir = parent;
     }
   }
   return false;
 }
 
-export function registerProjectFileIpc(): void {
+/**
+ * Bounded recursive directory copy for drag-drop imports (M-P1-03):
+ * skips symlinks, dotfiles, node_modules, and sensitive targets, and enforces
+ * strict total-bytes (100 MiB), total-files (500), and max-depth (16) caps.
+ */
+function copyDirectoryBounded(
+  srcDir: string,
+  destDir: string,
+  budget: { remainingBytes: number; remainingFiles: number } = {
+    remainingBytes: MAX_IMPORT_DIR_TOTAL_BYTES,
+    remainingFiles: MAX_IMPORT_DIR_FILES,
+  },
+  depth = 0,
+  allowedProjectDir?: string,
+): void {
+  if (depth > MAX_IMPORT_DIR_DEPTH || budget.remainingFiles <= 0 || budget.remainingBytes <= 0) {
+    return;
+  }
+  if (!existsSync(destDir)) {
+    mkdirSync(destDir, { recursive: true });
+  }
+  const entries = readdirSync(srcDir, { withFileTypes: true });
+  for (const entry of entries) {
+    if (budget.remainingFiles <= 0 || budget.remainingBytes <= 0) break;
+    if (shouldSkipImport(entry.name)) continue;
+    if (entry.isSymbolicLink()) continue; // Never follow symlinks during import
+    const srcEntry = path.join(srcDir, entry.name);
+    let realEntry: string;
+    try {
+      realEntry = realpathSync.native(srcEntry);
+    } catch {
+      continue;
+    }
+    if (
+      isSensitiveImportSource(srcEntry) ||
+      isSensitiveImportSource(realEntry) ||
+      isInternalProjectMetadataPath(srcEntry) ||
+      isInternalProjectMetadataPath(realEntry) ||
+      (allowedProjectDir &&
+        (isInsideOtherProject(srcEntry, allowedProjectDir) ||
+          isInsideOtherProject(realEntry, allowedProjectDir)))
+    )
+      continue;
+    const destEntry = path.join(destDir, entry.name);
+    if (entry.isDirectory()) {
+      if (isDangerousExecutableExtension(entry.name)) continue;
+      copyDirectoryBounded(srcEntry, destEntry, budget, depth + 1, allowedProjectDir);
+    } else if (entry.isFile()) {
+      const st = lstatSync(srcEntry);
+      if (st.isSymbolicLink()) continue;
+      if (isDangerousExecutableExtension(entry.name) || isDangerousExecutableExtension(destEntry))
+        continue;
+      assertNotDangerousExecutableFile(destEntry);
+      if (st.size > MAX_IMPORT_FILE_BYTES || st.size > budget.remainingBytes) continue;
+      copyFileSync(srcEntry, destEntry);
+      budget.remainingFiles -= 1;
+      budget.remainingBytes -= st.size;
+    }
+  }
+}
+
+export interface PickedImportFile {
+  grantId: string;
+  filePath: string;
+  name: string;
+}
+
+export interface PickImportFilesOptions {
+  allowedExtensions?: string[];
+  multiSelections?: boolean;
+}
+
+export interface ImportFileBufferEntry {
+  name: string;
+  bytes: Uint8Array | ArrayBuffer;
+  declaredSize?: number;
+}
+
+const PDF_MAGIC = Buffer.from('%PDF-', 'ascii');
+const GIF87A_MAGIC = Buffer.from('GIF87a', 'ascii');
+const GIF89A_MAGIC = Buffer.from('GIF89a', 'ascii');
+const RIFF_MAGIC = Buffer.from('RIFF', 'ascii');
+const WEBP_MAGIC = Buffer.from('WEBP', 'ascii');
+
+/**
+ * Reject native executable binary headers (ELF, Mach-O, Windows PE) even when
+ * disguised under a non-executable extension during drag-and-drop buffer import.
+ */
+export function isBinaryExecutableMagic(buf: Buffer): boolean {
+  if (buf.length >= 4) {
+    if (buf[0] === 0x7f && buf[1] === 0x45 && buf[2] === 0x4c && buf[3] === 0x46) return true;
+    const u32 = buf.readUInt32BE(0);
+    if (
+      u32 === 0xfeedface ||
+      u32 === 0xcefaedfe ||
+      u32 === 0xfeedfacf ||
+      u32 === 0xcffaedfe ||
+      u32 === 0xcafebabe ||
+      u32 === 0xbebafeca
+    )
+      return true;
+  }
+  if (buf.length >= 2 && buf[0] === 0x4d && buf[1] === 0x5a) {
+    if (buf.length >= 64) {
+      const pe = buf.readUInt32LE(0x3c);
+      if (
+        pe >= 0 &&
+        pe + 4 <= buf.length &&
+        buf[pe] === 0x50 &&
+        buf[pe + 1] === 0x45 &&
+        buf[pe + 2] === 0 &&
+        buf[pe + 3] === 0
+      )
+        return true;
+    }
+    for (let i = 2, n = Math.min(buf.length, 64); i < n; i++) if (buf[i] === 0) return true;
+  }
+  return false;
+}
+
+export function hasValidBufferMagicForExtension(ext: string, buf: Buffer): boolean {
+  if (isBinaryExecutableMagic(buf)) return false;
+  const lowerExt = ext.toLowerCase();
+  if (lowerExt === '.pdf') return buf.subarray(0, Math.min(buf.length, 1024)).includes(PDF_MAGIC);
+  if (lowerExt === '.docx' || lowerExt === '.xlsx' || lowerExt === '.zip') {
+    return (
+      buf.length >= 4 &&
+      buf[0] === 0x50 &&
+      buf[1] === 0x4b &&
+      ((buf[2] === 0x03 && buf[3] === 0x04) || (buf[2] === 0x05 && buf[3] === 0x06))
+    );
+  }
+  if (lowerExt === '.png') {
+    return (
+      buf.length >= 8 &&
+      buf[0] === 0x89 &&
+      buf[1] === 0x50 &&
+      buf[2] === 0x4e &&
+      buf[3] === 0x47 &&
+      buf[4] === 0x0d &&
+      buf[5] === 0x0a &&
+      buf[6] === 0x1a &&
+      buf[7] === 0x0a
+    );
+  }
+  if (lowerExt === '.jpg' || lowerExt === '.jpeg')
+    return buf.length >= 3 && buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff;
+  if (lowerExt === '.gif') {
+    if (buf.length < 6) return false;
+    const head = buf.subarray(0, 6);
+    return head.equals(GIF87A_MAGIC) || head.equals(GIF89A_MAGIC);
+  }
+  if (lowerExt === '.webp')
+    return (
+      buf.length >= 12 &&
+      buf.subarray(0, 4).equals(RIFF_MAGIC) &&
+      buf.subarray(8, 12).equals(WEBP_MAGIC)
+    );
+  return true;
+}
+
+function toImportBuffer(raw: unknown): Buffer | null {
+  if (Buffer.isBuffer(raw)) return raw;
+  if (raw instanceof Uint8Array) {
+    return Buffer.from(raw.buffer, raw.byteOffset, raw.byteLength);
+  }
+  if (ArrayBuffer.isView(raw)) {
+    return Buffer.from(raw.buffer, raw.byteOffset, raw.byteLength);
+  }
+  if (raw instanceof ArrayBuffer) {
+    return Buffer.from(raw);
+  }
+  return null;
+}
+
+function parseSafeBufferRelativeSegments(rawName: unknown, allowNested: boolean): string[] | null {
+  if (typeof rawName !== 'string') return null;
+  const trimmed = rawName.trim();
+  if (!trimmed || trimmed.includes('\0')) return null;
+  const normalized = trimmed.replace(/\\/g, '/');
+  if (normalized.startsWith('/') || /^[a-zA-Z]:/.test(normalized)) return null;
+  const segments = normalized.split('/');
+  if (segments.length === 0 || segments.length > MAX_IMPORT_DIR_DEPTH + 1) return null;
+  if (!allowNested && segments.length !== 1) return null;
+  for (let i = 0; i < segments.length; i++) {
+    const seg = segments[i]!;
+    if (!seg || seg === '.' || seg === '..' || shouldSkipImport(seg)) return null;
+    if (findDiskNameViolation(seg)) return null;
+    if (i < segments.length - 1 && isDangerousExecutableExtension(seg)) return null;
+  }
+  return segments;
+}
+
+async function convertDocxBufferToMarkdown(buffer: Buffer): Promise<string> {
+  const mammothMod = await import('mammoth');
+  const mammoth = (mammothMod as { default?: unknown }).default ?? mammothMod;
+  const { value: html } = await (
+    mammoth as {
+      convertToHtml: (i: { buffer: Buffer }) => Promise<{ value: string }>;
+    }
+  ).convertToHtml({ buffer });
+
+  const TurndownService = (await import('turndown')).default;
+  const turndown = new TurndownService({ headingStyle: 'atx', codeBlockStyle: 'fenced' });
+  return turndown.turndown(html);
+}
+
+export interface ProjectFileIpcDeps {
+  trashItem?: (fullPath: string) => Promise<void>;
+  showOpenDialog?: (options: Electron.OpenDialogOptions) => Promise<Electron.OpenDialogReturnValue>;
+}
+
+export function registerProjectFileIpc(deps?: ProjectFileIpcDeps): void {
+  const registrar = createDomainActionRegistrar({ frame: 'main' });
+  const pathArgTarget = (p: string) => ({ projectDir: p, projectPath: p });
   /* ── Project-scoped file operations (all paths validated) ── */
 
-  ipcMain.handle('project:create-directory', async (_, parentDir: string, name: string) => {
-    // 范围外父目录显式报错（带允许根路径），不静默回退默认根——覆盖用户手选
-    // 属最恶劣行为（dogfood 2026-08-20 拍板）。错误走对话框 catch → 失败 toast。
-    const parent = resolveCreateParent(parentDir);
-    if (!parent.ok) throw new Error(parent.reason);
-    const safeParentDir = parent.dir;
-    assertSafePath(safeParentDir);
-    // 命名单源拒绝面（W2 R1 / FS#1/#10）：穿越分隔符、Windows 保留设备名、非法字符
-    // （<>:"/\|?*）、结尾点/空格、控制字符、超长（项目名帽 60 保深路径 MAX_PATH 余量——
-    // 项目目录是盘上最深路径前缀）。拒绝不改写用户输入；DiskNameViolationError 带
-    // reason，NewProjectDialog 的 catch 直接把 message 透成失败 toast（用户可见原因）。
-    // 空名/纯空白名早拒（CR-7a）：命名单源对 '' 按设计返 null（空名判定属调用方——
-    // 自动派生链各有 'untitled' 型回退），本通道无回退语义——不拒会把 join 结果静默
-    // 变成父目录本身。`..` 早拒（CR-7b）：create-entry 侧在命名单源 assert 前有显式
-    // `..` 拦截，本通道此前没有——'..' 会落进 trailing-dot-space 的巧合归类，穿越
-    // 意图的报错文案不该误导。
-    if (typeof name !== 'string' || name.trim() === '') {
-      throw new Error('项目名称为空');
-    }
-    if (name.trim() === '..') {
-      throw new Error('项目名称不能是相对路径段（..）');
-    }
-    assertSafeDiskName(name, { maxLength: PROJECT_NAME_MAX_LENGTH });
-    const projectDir = path.join(safeParentDir, name);
-    assertSafePath(projectDir);
-    if (!existsSync(projectDir)) {
-      mkdirSync(projectDir, { recursive: true });
-    }
-    // dogfood R2 批次0（地基补项4）：项目目录落地即挂幂等 initRepo（gitIpc 同层直调；已是
-    // repo 则 no-op——存量/导入目录复跑安全）——新项目从创建起就有版本管理时间线原点，
-    // Timeline opt-in 入口保留给更早的存量项目。失败只 warn 不抛：版本管理开启失败不应
-    // 让新建项目失败（恢复体系三层分工：patch 审查=事前 / undo 栈=会话内 / git=跨会话整树）。
-    // CR-28（dogfood R2）：空目录上 initRepo 只建 repo、不落空节点——首节点「项目创建」等
-    // 初始内容就绪，由 projectMetaIpc 的 save-meta/ensure-document 首写路径挂
-    // commitProjectCreateNode（project.yaml + 先行落盘的封面一起进首节点）。
-    try {
-      await initRepo(projectDir);
-    } catch (err) {
-      getLogger().warn({ projectDir, err }, 'project:create-directory git init failed — continuing without version management');
-    }
-    return allowPath(projectDir);
-  });
-
-  ipcMain.handle('project:copy-cover-image', async (_, src: string, projectDir: string) => {
-    assertSafePath(src);
-    assertSafePath(projectDir);
-    const ext = path.extname(src);
-    const dest = path.join(projectDir, `cover${ext}`);
-    assertWithinProject(projectDir, dest);
-    // A project has exactly ONE cover. Because the file is named `cover.<ext>`,
-    // uploading a different format (png -> jpg) would otherwise leave the old
-    // `cover.png` orphaned alongside the new `cover.jpg`, and a stale meta
-    // pointer to the old name renders blank. Remove any existing cover.* first
-    // so there's never more than one cover file on disk.
-    for (const name of readdirSync(projectDir)) {
-      if (/^cover\.[^.]+$/i.test(name) && name !== `cover${ext}`) {
-        try { unlinkSync(path.join(projectDir, name)); } catch { /* best effort */ }
+  registrar.action<[string, string], string>({
+    channel: 'project:create-directory',
+    auth: 'frame-only',
+    sandboxWrite: 'write',
+    resolveProjectTarget: (parentDir) => ({ projectDir: parentDir, projectPath: parentDir }),
+    handler: async ({ event }, parentDir, name) => {
+      const parent = resolveCreateParent(parentDir);
+      if (!parent.ok) throw new Error(parent.reason);
+      const safeParentDir = parent.dir;
+      assertWritableSafePath(safeParentDir);
+      if (typeof name !== 'string' || name.trim() === '') throw new Error('项目名称为空');
+      if (name.trim() === '..') throw new Error('项目名称不能是相对路径段（..）');
+      assertSafeDiskName(name, { maxLength: PROJECT_NAME_MAX_LENGTH });
+      const projectDir = path.join(safeParentDir, name);
+      assertWritableSafePath(projectDir);
+      const existedBefore = existsSync(projectDir);
+      if (!existedBefore) mkdirSync(projectDir, { recursive: true });
+      let repoInitialized = false;
+      try {
+        const initResult = await initRepo(projectDir);
+        repoInitialized = Boolean(initResult?.initialized);
+      } catch (err) {
+        getLogger().warn(
+          { projectDir, err },
+          'project:create-directory git init failed — continuing without version management',
+        );
       }
-    }
-    copyFileSync(src, dest);
-    return dest;
+      if (!existedBefore || repoInitialized) {
+        try {
+          ensureDefaultProjectGitignore(projectDir);
+        } catch (err) {
+          getLogger().warn(
+            { projectDir, err },
+            'project:create-directory default .gitignore write skipped',
+          );
+        }
+      }
+      const createdDir = normalizeProjectRegistryPath(allowPath(projectDir));
+      grantSenderProjectBootstrapDir(event, createdDir);
+      return createdDir;
+    },
   });
 
-  /* ── Import external files dropped from the OS into the project ──
-   * Destination stays project-scoped. Source paths must be absolute, must not
-   * escape into sensitive system locations, and are size-capped so a compromised
-   * renderer cannot bulk-exfiltrate arbitrary files via import-then-read. */
-  ipcMain.handle(
-    'project:import-files',
-    async (
-      _,
-      projectDir: string,
-      targetRelDir: string,
-      sourcePaths: string[],
-      allowedExtensions?: string[],
-    ) => {
-      assertSafePath(projectDir);
-      const destDir = targetRelDir && targetRelDir !== '/'
-        ? buildProjectPath(projectDir, targetRelDir)
-        : projectDir;
-      assertWithinProject(projectDir, destDir);
-      if (!existsSync(destDir)) mkdirSync(destDir, { recursive: true });
+  function assertCoverImageCandidate(candidate: string, projectDir: string): void {
+    assertNotInternalProjectMetadataPath(candidate);
+    assertNotInternalProjectMetadataPath(candidate, projectDir);
+    assertNotManagedProjectDocument(candidate);
+    if (isSensitiveImportSource(candidate)) {
+      throw new Error(`Refused sensitive cover image source: ${path.basename(candidate)}`);
+    }
+    if (isInsideOtherProject(candidate, projectDir)) {
+      throw new Error('Refused cross-project cover image source');
+    }
+  }
 
-      // 附件任务 A1（design §1.1 / R1.5）：可选扩展名白名单——白名单在 shell 侧强制，
-      // 不信 renderer 过滤。additive：不传（含空数组/非数组）= 完全不启用，既有文件树
-      // 拖入路径行为零变化；传入非空数组时按 basename 扩展名（小写 + 补前导点归一，
-      // '.MD'/'md' 均归一为 '.md'）校验。
+  function assertValidCoverImageSource(
+    resolvedSrc: string,
+    projectDir: string,
+  ): { realSrc: string; ext: string } {
+    if (typeof resolvedSrc !== 'string' || !resolvedSrc.trim() || resolvedSrc.includes('\0')) {
+      throw new Error('Invalid cover image source path');
+    }
+    const absSrc = path.resolve(resolvedSrc);
+    // Validate lexical path BEFORE touching disk so missing files in other projects/internal dirs cannot act as existence oracles.
+    assertCoverImageCandidate(absSrc, projectDir);
+    const lexicalExt = path.extname(absSrc).toLowerCase();
+    if (!ALLOWED_COVER_IMAGE_EXTS.has(lexicalExt)) {
+      throw new Error(`Unsupported cover image extension: ${lexicalExt || '(none)'}`);
+    }
+    const realSrc = realpathSync.native(absSrc);
+    assertCoverImageCandidate(realSrc, projectDir);
+    if (!lstatSync(realSrc).isFile()) {
+      throw new Error('Cover image source must be a regular file');
+    }
+    const realExt = path.extname(realSrc).toLowerCase();
+    if (!ALLOWED_COVER_IMAGE_EXTS.has(realExt)) {
+      throw new Error(`Unsupported cover image extension: ${realExt || '(none)'}`);
+    }
+    return { realSrc, ext: realExt };
+  }
+
+  registrar.action<[string, string], string>({
+    channel: 'project:copy-cover-image',
+    sandboxWrite: 'write',
+    projectLock: true,
+    resolveProjectTarget: (_src, projectDir) => ({ projectDir, projectPath: projectDir }),
+    pathScope: (_e, _src, projectDir) => ({ mode: 'write', paths: [projectDir] }),
+    handler: ({ event }, src, projectDir) => {
+      const senderId = (event as { sender?: { id?: number } } | undefined)?.sender?.id;
+      let resolvedSrc = src;
+      if (typeof src === 'string' && src.startsWith('grant_')) {
+        resolvedSrc = consumeTransientFileGrant(src, { senderId, purpose: 'cover-image' });
+      } else if (!consumeTransientFileGrantForPath(src, { senderId, purpose: 'cover-image' })) {
+        assertSafePath(src);
+      }
+      const { realSrc, ext } = assertValidCoverImageSource(resolvedSrc, projectDir);
+      const dest = path.join(projectDir, `cover${ext}`);
+      assertWithinProject(projectDir, dest);
+      assertNotDangerousExecutableFile(dest);
+      const foldCover = (p: string): string => {
+        let r = path.resolve(p);
+        try {
+          r = realpathSync.native(r);
+        } catch {
+          /* may not exist */
+        }
+        return foldPathForDenyOrKey(r);
+      };
+      const foldedDest = foldCover(
+        path.join(realpathSync.native(path.resolve(projectDir)), `cover${ext}`),
+      );
+      if (foldCover(realSrc) !== foldedDest) {
+        const tmpDest = path.join(projectDir, `.cover-${process.pid}-${Date.now()}.tmp`);
+        try {
+          copyFileSync(realSrc, tmpDest);
+          renameSyncWithRetry(tmpDest, dest);
+        } catch (err) {
+          try {
+            unlinkSync(tmpDest);
+          } catch {
+            /* ignore */
+          }
+          throw err;
+        }
+      } else if (path.basename(realSrc) !== `cover${ext}`) {
+        try {
+          renameSyncWithRetry(realSrc, dest);
+        } catch {
+          /* keep casing */
+        }
+      }
+      const finalFoldedDest = foldCover(dest);
+      for (const name of readdirSync(projectDir)) {
+        if (
+          !isMacosSystemJunkName(name) &&
+          /^cover\.[^.]+$/i.test(name) &&
+          foldCover(path.join(projectDir, name)) !== finalFoldedDest
+        )
+          try {
+            unlinkSync(path.join(projectDir, name));
+          } catch {
+            /* best effort */
+          }
+      }
+      return dest;
+    },
+  });
+
+  registrar.action<
+    [string, string, string[], string[]?],
+    string[] | { imported: string[]; rejected: string[] }
+  >({
+    channel: 'project:import-files',
+    sandboxWrite: 'write',
+    pathScope: 'write',
+    resolveProjectTarget: pathArgTarget,
+    handler: async ({ event }, projectDir, targetRelDir, sourcePaths, allowedExtensions) => {
+      const senderId = (event as { sender?: { id?: number } } | undefined)?.sender?.id;
+      const destDir =
+        targetRelDir && targetRelDir !== '/'
+          ? buildProjectPath(projectDir, targetRelDir)
+          : projectDir;
+      assertWithinProject(projectDir, destDir);
+      assertNotInternalProjectMetadataPath(destDir, projectDir);
       const extWhitelist =
         Array.isArray(allowedExtensions) && allowedExtensions.length > 0
           ? new Set(
               allowedExtensions.map((ext) => {
-                const normalized = String(ext).trim().toLowerCase();
-                return normalized.startsWith('.') ? normalized : `.${normalized}`;
+                const n = String(ext).trim().toLowerCase();
+                return n.startsWith('.') ? n : `.${n}`;
               }),
             )
           : null;
-
-      if (!Array.isArray(sourcePaths)) {
-        return extWhitelist ? { imported: [], rejected: [] } : [];
-      }
+      if (!Array.isArray(sourcePaths)) return extWhitelist ? { imported: [], rejected: [] } : [];
       const imported: string[] = [];
       const rejected: string[] = [];
-      // Cap batch size to limit abuse if renderer is compromised.
+      observeOperation('import', 'started');
       const batch = sourcePaths.slice(0, MAX_IMPORT_BATCH);
-      // CR-018（09-01 CR patch）：附件路径（allowedExtensions 启用）下批量溢出不再
-      // 静默丢弃——列入 rejected 带原因（AC2 明确提示）；不传参的文件树老路径静默
-      // 切片语义零变化。
       if (extWhitelist) {
         for (const src of sourcePaths.slice(MAX_IMPORT_BATCH)) {
           const name = path.basename(String(src));
@@ -223,332 +917,985 @@ export function registerProjectFileIpc(): void {
         }
       }
 
-      for (const src of batch) {
+      const chaptersDir = path.join(projectDir, 'chapters');
+      const normalizedTargetRel = String(targetRelDir ?? '')
+        .replace(/\\/g, '/')
+        .replace(/^\/+|\/+$/g, '');
+      const targetsChaptersDir = normalizedTargetRel === 'chapters';
+      let importedChapterCount = 0;
+
+      for (const rawSrc of batch) {
+        let src = rawSrc;
+        let grantedByToken = false;
+        if (typeof rawSrc === 'string' && rawSrc.startsWith('grant_')) {
+          try {
+            src = consumeTransientFileGrant(rawSrc, { senderId, purpose: 'import-file' });
+            grantedByToken = true;
+          } catch {
+            continue;
+          }
+        }
         if (!isImportableSourcePath(src)) continue;
+        if (
+          isInsideOtherProject(src, projectDir) ||
+          isInternalProjectMetadataPath(src) ||
+          isInternalProjectMetadataPath(src, projectDir)
+        )
+          continue;
+        if (
+          !grantedByToken &&
+          !consumeTransientFileGrantForPath(src, { senderId, purpose: 'import-file' })
+        ) {
+          try {
+            assertSafePath(src);
+          } catch {
+            continue;
+          }
+        }
         if (!existsSync(src)) continue;
+        try {
+          if (lstatSync(src).isSymbolicLink()) {
+            const real = realpathSync.native(src);
+            if (
+              isSensitiveImportSource(real) ||
+              isInsideOtherProject(real, projectDir) ||
+              isInternalProjectMetadataPath(real) ||
+              isInternalProjectMetadataPath(real, projectDir)
+            )
+              continue;
+          }
+        } catch {
+          continue;
+        }
         const baseName = path.basename(src);
         if (shouldSkipImport(baseName)) continue;
-        if (extWhitelist && !extWhitelist.has(path.extname(baseName).toLowerCase())) {
-          // 部分成功语义（与现 multi 行为一致）：非白名单条目拒收——不拷入、不触发
-          // file:changed，文件名列入 rejected 回报 renderer 供明确提示（AC2：inbox/
-          // 无残留）；其余合法文件照常处理。
+        const ext = path.extname(baseName).toLowerCase();
+        if (extWhitelist && !extWhitelist.has(ext)) {
           rejected.push(baseName);
           continue;
         }
-        const dest = uniquePath(destDir, baseName);
-        assertWithinProject(projectDir, dest);
-        if (isManagedProjectDocumentPath(dest)) continue;
-        try {
-          const stats = statSync(src);
-          if (stats.isDirectory()) {
-            // Directories: still copy, but reject sensitive roots and cap total size.
-            if (isSensitiveImportSource(src)) continue;
-            cpSync(src, dest, { recursive: true });
-          } else {
+        if (isDangerousExecutableExtension(baseName)) {
+          if (extWhitelist) rejected.push(baseName);
+          continue;
+        }
+        const routeAsChapterDocx =
+          ext === '.docx' &&
+          !extWhitelist &&
+          (targetsChaptersDir || path.resolve(destDir) === path.resolve(projectDir));
+        const routeAsChapterMd = targetsChaptersDir && (ext === '.md' || ext === '.markdown');
+
+        if (routeAsChapterDocx || routeAsChapterMd) {
+          try {
+            const stats = statSync(src);
+            if (stats.isDirectory() || isSensitiveImportSource(src)) continue;
             if (stats.size > MAX_IMPORT_FILE_BYTES) {
-              // CR-018（09-01 CR patch）：附件路径（allowedExtensions 启用）下大小
-              // 拒收明确提示——列入 rejected 带原因（AC2）；不传参的文件树老路径
-              // 静默跳过语义零变化。
               if (extWhitelist) rejected.push(`${baseName} (超过 50MB 上限)`);
               continue;
             }
-            if (isSensitiveImportSource(src)) continue;
-            copyFileSync(src, dest);
+            const rawStem = path.basename(baseName, ext);
+            const safeStem = sanitizeDiskName(rawStem) || 'imported-chapter';
+            const markdownText = routeAsChapterDocx
+              ? await (await import('./projectMetaIpc')).convertDocxToMarkdown(src)
+              : decodeFileToUtf8(readFileSync(src));
+            const importedChapter = await withProjectLock(projectDir, async () => {
+              if (!existsSync(chaptersDir)) mkdirSync(chaptersDir, { recursive: true });
+              const targetDest = uniquePath(chaptersDir, `${safeStem}.md`);
+              assertWithinProject(projectDir, targetDest);
+              if (isManagedProjectDocumentPath(targetDest)) return null;
+              registerSelfWrite(targetDest);
+              atomicWriteFileSync(targetDest, markdownText, 'utf-8');
+              const { registerImportedChapterUnderLock } = await import('./projectMetaIpc');
+              const reg = await registerImportedChapterUnderLock(
+                projectDir,
+                targetDest,
+                markdownText,
+                rawStem,
+              );
+              return { targetDest, chapterId: reg.chapterId };
+            });
+            if (!importedChapter) continue;
+            importedChapterCount += 1;
+            const rel =
+              '/' + path.relative(projectDir, importedChapter.targetDest).split(path.sep).join('/');
+            imported.push(rel);
+            notifyUI({ type: 'file:changed', projectPath: projectDir, path: rel });
+            notifyUI({
+              type: 'chapter:changed',
+              projectPath: projectDir,
+              chapterId: importedChapter.chapterId,
+            });
+            await publishDerivedSourceFileBestEffort(
+              projectDir,
+              importedChapter.targetDest,
+              markdownText,
+            );
+          } catch {
+            /* skip individual failures */
           }
-          const rel = '/' + path.relative(projectDir, dest).split(path.sep).join('/');
+          continue;
+        }
+
+        try {
+          const stats = statSync(src);
+          if (isSensitiveImportSource(src)) continue;
+          if (!stats.isDirectory() && stats.size > MAX_IMPORT_FILE_BYTES) {
+            if (extWhitelist) rejected.push(`${baseName} (超过 50MB 上限)`);
+            continue;
+          }
+          const writtenDest = await withProjectLock(projectDir, () => {
+            if (!existsSync(destDir)) mkdirSync(destDir, { recursive: true });
+            const dest = uniquePath(destDir, baseName);
+            assertWithinProject(projectDir, dest);
+            assertNotInternalProjectMetadataPath(dest, projectDir);
+            if (isManagedProjectDocumentPath(dest)) return null;
+            if (stats.isDirectory()) {
+              copyDirectoryBounded(src, dest, undefined, 0, projectDir);
+            } else {
+              assertNotDangerousExecutableFile(dest);
+              copyFileSync(src, dest);
+            }
+            return dest;
+          });
+          if (!writtenDest) continue;
+          const rel = '/' + path.relative(projectDir, writtenDest).split(path.sep).join('/');
           imported.push(rel);
           notifyUI({ type: 'file:changed', projectPath: projectDir, path: rel });
+          await publishDerivedSourceFileBestEffort(projectDir, writtenDest);
         } catch {
-          // Skip individual files that fail to copy; continue with the rest.
+          /* skip individual failures */
         }
       }
-      // 返回形态按白名单启用与否分流（additive）：不启用 = string[]（既有契约逐字节
-      // 一致，现有 preload/文件树消费方零漂移）；启用 = { imported, rejected }——
-      // rejected 含扩展名拒收（裸文件名）与大小/批量拒收（`文件名 (原因)` 带原因，
-      // CR-018）；敏感路径等其余闸的静默跳过语义不变，不混入 rejected。
+      if (importedChapterCount > 0) {
+        void import('../graphRag/applicationProduction')
+          .then((m) =>
+            m.scheduleBestEffortSdkNwmPostWriteRefresh?.({
+              projectPath: projectDir,
+              reason: `import_files_chapters:${importedChapterCount}`,
+            }),
+          )
+          .catch(() => undefined);
+      }
+      observeOperation(
+        'import',
+        imported.length
+          ? rejected.length
+            ? 'unknown'
+            : 'succeeded'
+          : rejected.length
+            ? 'failed'
+            : 'unknown',
+      );
       return extWhitelist ? { imported, rejected } : imported;
     },
-  );
+  });
 
-  ipcMain.handle('project:delete-entry', async (_, fullPath: string) => {
-    assertSafePath(fullPath);
-    if (isManagedProjectDocumentPath(fullPath)) return false;
-    try {
-      const stat = statSync(fullPath);
-      // Deletion is irreversible — keep a local-history snapshot of the text
-      // content being removed so a mis-click is recoverable by hand.
-      const projectRoot = findProjectRootFor(fullPath);
-      if (stat.isDirectory()) {
-        if (projectRoot) snapshotTreeToLocalHistory(projectRoot, fullPath);
-        rmSync(fullPath, { recursive: true, force: true });
-      } else {
-        if (projectRoot) snapshotToLocalHistory(projectRoot, fullPath);
-        unlinkSync(fullPath);
+  /* ── Native OS file picker issuing single-use TransientFileGrants (CR-waves-acd-1) ──
+   * Never accepts a renderer-supplied path string: only files explicitly selected by the
+   * user through Electron's main-process dialog receive a sender-bound grant. */
+  registrar.action<[PickImportFilesOptions?], PickedImportFile[]>({
+    channel: 'project:pick-import-files',
+    auth: 'frame-only',
+    handler: async ({ event }, rawOptions) => {
+      const showDialog =
+        deps?.showOpenDialog ??
+        (typeof dialog?.showOpenDialog === 'function'
+          ? (opts: Electron.OpenDialogOptions) => showOpenDialogForEvent(event, opts)
+          : null);
+      if (!showDialog) return [];
+
+      const opts =
+        rawOptions && typeof rawOptions === 'object' && !Array.isArray(rawOptions)
+          ? rawOptions
+          : {};
+      const multiSelections = opts.multiSelections !== false;
+      const safeFilterExts = Array.isArray(opts.allowedExtensions)
+        ? opts.allowedExtensions
+            .map((ext) => String(ext).trim().toLowerCase().replace(/^\.+/, ''))
+            .filter(
+              (ext) =>
+                /^[a-z0-9]{1,16}$/.test(ext) && !DANGEROUS_EXECUTABLE_EXTENSIONS.has(`.${ext}`),
+            )
+        : [];
+
+      const result = await showDialog({
+        properties: multiSelections ? ['openFile', 'multiSelections'] : ['openFile'],
+        ...(safeFilterExts.length > 0
+          ? {
+              filters: expandLinuxCaseInsensitiveFilters([
+                { name: 'Supported Files', extensions: safeFilterExts },
+              ]),
+            }
+          : {}),
+      });
+      if (result.canceled || !Array.isArray(result.filePaths) || result.filePaths.length === 0) {
+        return [];
       }
-      return true;
-    } catch {
-      return false;
-    }
-  });
 
-  ipcMain.handle('project:rename-entry', async (_, oldPath: string, newPath: string) => {
-    assertSafePath(oldPath);
-    assertSafePath(newPath);
-    if (isManagedProjectDocumentPath(oldPath) || isManagedProjectDocumentPath(newPath)) return false;
-    // Reject renaming onto an existing sibling. On POSIX renameSync would
-    // silently replace the target (data loss); on Windows it throws. Guard
-    // explicitly so the behaviour is consistent and the UI can warn the user.
-    // Allow a pure case/spacing change where the resolved target IS the source.
-    // Case-only rename gate `!== 'linux'` (CR-4): win32 NTFS and macOS APFS
-    // (default) are both case-insensitive — existsSync hits the source itself,
-    // which falsely rejected `第一章.md` → `第一章.MD`. Skip the guard when the
-    // paths differ only by case. Linux keeps the guard — there a case-variant
-    // is a real, distinct sibling that must not be clobbered.
-    const resolvedOld = path.resolve(oldPath);
-    const resolvedNew = path.resolve(newPath);
-    const isCaseOnlyRename =
-      process.platform !== 'linux' && resolvedOld.toLowerCase() === resolvedNew.toLowerCase();
-    if (resolvedNew !== resolvedOld && existsSync(newPath) && !isCaseOnlyRename) {
-      return false;
-    }
-    try {
-      renameSync(oldPath, newPath);
-      return true;
-    } catch {
-      return false;
-    }
-  });
-
-  ipcMain.handle('project:create-entry', async (_, fullPath: string, isDir: boolean) => {
-    assertSafePath(fullPath);
-    if (isManagedProjectDocumentPath(fullPath)) return false;
-    // Reject names containing path separators / traversal (matches
-    // create-directory). The name is the last path segment of fullPath.
-    const baseName = path.basename(fullPath);
-    if (!baseName || baseName === '.' || baseName === '..' || baseName.includes('..')) {
-      return false;
-    }
-    // 命名单源拒绝面（W2 R1 / FS#2）：Windows 保留名 / 非法字符 / 结尾点空格 / 控制字符 /
-    // 超长（默认帽 80）。本通道契约是 boolean——违规按既有失败形态返 false（文件树
-    // ProjectTree/ChapterListPanel 两消费方按 false 分支出 toast），不抛错改契约。
-    if (findDiskNameViolation(baseName)) return false;
-    // Never overwrite an existing file/dir: a blind atomicWrite('') here would
-    // truncate a real manuscript to empty. Refuse and let the UI report it.
-    if (existsSync(fullPath)) return false;
-    try {
-      if (isDir) {
-        mkdirSync(fullPath, { recursive: true });
-      } else {
-        const dir = path.dirname(fullPath);
-        if (!existsSync(dir)) mkdirSync(dir, { recursive: true });
-        atomicWriteFileSync(fullPath, '', 'utf-8');
+      const validatedRealPaths: string[] = [];
+      for (const picked of result.filePaths.slice(0, MAX_IMPORT_BATCH)) {
+        assertNotDangerousExecutableFile(picked);
+        if (!isImportableSourcePath(picked)) {
+          throw new Error(
+            `Refused to grant sensitive or invalid import path: ${path.basename(picked)}`,
+          );
+        }
+        if (!existsSync(picked)) continue;
+        const real = realpathSync.native(picked);
+        assertNotDangerousExecutableFile(real);
+        if (
+          isSensitiveImportSource(real) ||
+          isInternalProjectMetadataPath(picked) ||
+          isInternalProjectMetadataPath(real)
+        ) {
+          throw new Error(`Refused to grant sensitive import path: ${path.basename(picked)}`);
+        }
+        const st = statSync(real);
+        if (!st.isFile()) continue;
+        validatedRealPaths.push(real);
       }
-      return true;
-    } catch {
-      return false;
-    }
+
+      const senderId = event.sender.id;
+      return validatedRealPaths.map((realPath) => {
+        const grant = issueTransientFileGrant(realPath, {
+          senderId,
+          purpose: 'import-file',
+          maxUses: 1,
+        });
+        return {
+          grantId: grant.grantId,
+          filePath: grant.filePath,
+          name: path.basename(grant.filePath),
+        };
+      });
+    },
   });
 
-  ipcMain.handle('project:read-file', async (_, fullPath: string) => {
-    assertSafePath(fullPath);
-    try {
-      if (!existsSync(fullPath)) return null;
-      // Read raw bytes and detect encoding (UTF-8 / UTF-8-BOM / UTF-16 / GBK).
-      // Chinese .txt files are often saved as GBK on Windows; a blind utf-8
-      // read would produce mojibake. Newlines are normalized to LF here.
-      const buffer = readFileSync(fullPath);
-      return decodeFileToUtf8(buffer);
-    } catch {
-      return null;
-    }
-  });
+  registrar.action<
+    [string, string, ImportFileBufferEntry[], string[]?],
+    string[] | { imported: string[]; rejected: string[] }
+  >({
+    channel: 'project:import-file-buffers',
+    sandboxWrite: 'write',
+    pathScope: 'write',
+    resolveProjectTarget: pathArgTarget,
+    handler: async (_ctx, projectDir, targetRelDir, files, allowedExtensions) => {
+      const destDir =
+        targetRelDir && targetRelDir !== '/'
+          ? buildProjectPath(projectDir, targetRelDir)
+          : projectDir;
+      assertWithinProject(projectDir, destDir);
+      assertNotInternalProjectMetadataPath(destDir, projectDir);
+      const extWhitelist =
+        Array.isArray(allowedExtensions) && allowedExtensions.length > 0
+          ? new Set(
+              allowedExtensions.map((ext) => {
+                const n = String(ext).trim().toLowerCase();
+                return n.startsWith('.') ? n : `.${n}`;
+              }),
+            )
+          : null;
+      if (!Array.isArray(files)) return extWhitelist ? { imported: [], rejected: [] } : [];
 
-  ipcMain.handle('project:read-file-binary', async (_, fullPath: string) => {
-    assertSafePath(fullPath);
-    try {
-      if (!existsSync(fullPath)) return null;
-      const ext = path.extname(fullPath).toLowerCase();
-      if (!isBinaryReadable(ext)) return null;
-      const mimeType = mimeTypeFromExt(ext);
-      if (!mimeType) return null;
-      const buffer = readFileSync(fullPath);
-      return { base64: buffer.toString('base64'), mimeType };
-    } catch {
-      return null;
-    }
-  });
+      const imported: string[] = [];
+      const rejected: string[] = [];
+      observeOperation('import', 'started');
 
-  ipcMain.handle('project:search', async (_, projectDir: string, query: string, maxResults?: number) => {
-    // Renderer-facing search. The agent tool path (handleToolExecute -> searchHandler)
-    // is dev-only HTTP/WS; the UI must use this IPC channel so search works in
-    // the packaged app. Shares the structured-search core with the tool handler.
-    assertSafePath(projectDir);
-    return searchProjectFiles(projectDir, query, maxResults);
-  });
-
-  ipcMain.handle('project:write-file', async (_, fullPath: string, content: string) => {
-    assertSafePath(fullPath);
-    try {
-      assertNotManagedProjectDocument(fullPath);
-      const dir = path.dirname(fullPath);
-      if (!existsSync(dir)) mkdirSync(dir, { recursive: true });
-      // Local-history snapshot of the previous content before it's replaced
-      // (covers the editor autosave and the agent-diff accept path alike).
-      const projectRoot = findProjectRootFor(fullPath);
-      if (projectRoot) snapshotToLocalHistory(projectRoot, fullPath, content);
-      // Tell the watcher this is our own write so it doesn't broadcast a
-      // file:changed (which would trigger a redundant tree refresh + word-count
-      // rescan). Register just before writing so the event is covered.
-      registerSelfWrite(fullPath);
-      // Always write UTF-8 (no BOM). Combined with read-side LF normalization
-      // this gives a stable LF + UTF-8 round-trip. We intentionally do not
-      // restore the original encoding/newlines (e.g. GBK or CRLF): normalizing
-      // to LF + UTF-8 is the accepted canonical form for the editor.
-      atomicWriteFileSync(fullPath, content, 'utf-8');
-      // Story 8.7 BMad CR-001：编辑器侧写章正文（rewrite_passage accept 的 persistChapterContent →
-      // saveFile、整章 diff accept、手编保存、reject 还原全走本 IPC）→ mention 账 best-effort 降档。
-      // 非章路径零成本直过；degrade 内部自捕获（写盘已成功，降档失败只 warn 不影响返回值）。手编/还原
-      // 也降档是保守方向的诚实行为（prose 变了旧申报即失效；下次写手触达/重收即恢复 full）。
-      if (projectRoot) {
-        const chapterId = chapterIdOfChapterFilePath(fullPath, projectRoot);
-        if (chapterId !== undefined) {
-          await degradeMentionLedgerForChapterFile(projectRoot, chapterId);
+      const maxEntries = extWhitelist ? MAX_IMPORT_BATCH : MAX_IMPORT_DIR_FILES;
+      const batch = files.slice(0, maxEntries);
+      if (extWhitelist) {
+        for (const overflow of files.slice(maxEntries)) {
+          const name = path.basename(String(overflow?.name ?? ''));
+          if (name) rejected.push(`${name} (超过单批 ${MAX_IMPORT_BATCH} 个上限)`);
         }
       }
-      return true;
-    } catch {
-      return false;
-    }
-  });
 
-  ipcMain.handle('project:path-exists', async (_, fullPath: string) => {
-    assertSafePath(fullPath);
-    return existsSync(fullPath);
-  });
+      const chaptersDir = path.join(projectDir, 'chapters');
+      const normalizedTargetRel = String(targetRelDir ?? '')
+        .replace(/\\/g, '/')
+        .replace(/^\/+|\/+$/g, '');
+      const targetsChaptersDir = normalizedTargetRel === 'chapters';
+      let importedChapterCount = 0;
+      const allowNested = !extWhitelist;
+      const remappedTopFolders = new Map<string, string>();
+      let totalBytes = 0;
 
-  ipcMain.handle('project:save-base64-image', async (_, projectDir: string, input: SaveBase64ImageInput & { notify?: boolean }) => {
-    assertSafePath(projectDir);
-    if (!ALLOWED_IMAGE_DIRS.has(input.directory)) {
-      throw new Error('Invalid image directory');
-    }
+      for (const entry of batch) {
+        if (!entry || typeof entry !== 'object') continue;
+        const segments = parseSafeBufferRelativeSegments(entry.name, allowNested);
+        if (!segments) continue;
+        const baseName = segments[segments.length - 1]!;
+        const ext = path.extname(baseName).toLowerCase();
 
-    const fileName = createImageFileName(input);
-    const relativePath = `${input.directory}/${fileName}`;
-    const fullPath = buildProjectPath(projectDir, relativePath);
-    const dir = path.dirname(fullPath);
-    if (!existsSync(dir)) mkdirSync(dir, { recursive: true });
+        if (extWhitelist && !extWhitelist.has(ext)) {
+          rejected.push(baseName);
+          continue;
+        }
+        if (isDangerousExecutableExtension(baseName)) {
+          if (extWhitelist) rejected.push(baseName);
+          continue;
+        }
 
-    atomicWriteFileSync(fullPath, Buffer.from(input.b64Json, 'base64'));
-    // 09-01 附件 B 波（R2.3/复查 M4）：additive `notify` ——chat 进件路径传 true 时落盘后
-    // 显式广播 file:changed（文件树/字数刷新确定性到达，不赌平台 watcher 差异）。默认
-    // 不开：现有消费者（AssetsPanel 拖入、ImageGenEditor 生成图）自带重载/无需事件，无差别
-    // 加事件会白触发资产页全量重载。刻意不用 image:created ——同白触发问题（design §2.1）。
-    if (input.notify === true) {
-      notifyUI({ type: 'file:changed', projectPath: projectDir, path: `/${relativePath}` });
-    }
-    return { relativePath, fullPath, fileName };
-  });
+        const buf = toImportBuffer(entry.bytes);
+        const declaredSize =
+          typeof entry.declaredSize === 'number' && Number.isFinite(entry.declaredSize)
+            ? entry.declaredSize
+            : 0;
+        const effectiveSize = Math.max(buf?.byteLength ?? 0, declaredSize);
+        if (effectiveSize > MAX_IMPORT_FILE_BYTES) {
+          if (extWhitelist) rejected.push(`${baseName} (超过 50MB 上限)`);
+          continue;
+        }
+        if (!buf) continue;
+        if (totalBytes + buf.byteLength > MAX_IMPORT_DIR_TOTAL_BYTES) {
+          if (extWhitelist)
+            rejected.push(
+              `${baseName} (超过 ${Math.round(MAX_IMPORT_DIR_TOTAL_BYTES / (1024 * 1024))}MB 总上限)`,
+            );
+          continue;
+        }
+        if (!hasValidBufferMagicForExtension(ext, buf)) {
+          if (extWhitelist) rejected.push(baseName);
+          continue;
+        }
 
-  ipcMain.handle('project:move-file', async (_, projectDir: string, fromRelativePath: string, toRelativePath: string) => {
-    assertSafePath(projectDir);
-    const source = buildProjectPath(projectDir, fromRelativePath);
-    const destination = buildProjectPath(projectDir, toRelativePath);
-    assertNotManagedProjectDocument(source);
-    assertNotManagedProjectDocument(destination);
-    // Reject moving onto an existing entry. On POSIX renameSync would silently
-    // replace the target (data loss); on Windows it throws. Guard explicitly so
-    // the behaviour is consistent (mirrors project:rename-entry; this was the
-    // one rename site missing the guard). Allow a no-op where the resolved
-    // target IS the source, and a case-only move on case-insensitive filesystems
-    // (CR-3, gate mirrors rename-entry): the case-insensitive fs makes
-    // existsSync hit the source itself, which would falsely reject
-    // `x.png` → `X.png`. win32 NTFS and macOS APFS (default) are both
-    // case-insensitive; Linux keeps the guard — there a case-variant is a real,
-    // distinct sibling that must not be clobbered. Errors throw — this
-    // channel's failure form.
-    const resolvedSource = path.resolve(source);
-    const resolvedDestination = path.resolve(destination);
-    const isCaseOnlyMove =
-      process.platform !== 'linux' && resolvedSource.toLowerCase() === resolvedDestination.toLowerCase();
-    if (resolvedDestination !== resolvedSource && existsSync(destination) && !isCaseOnlyMove) {
-      throw new Error(`Move target already exists: ${destination}`);
-    }
-    const dir = path.dirname(destination);
-    if (!existsSync(dir)) mkdirSync(dir, { recursive: true });
-    renameSync(source, destination);
-    return destination;
-  });
+        const routeAsChapterDocx =
+          segments.length === 1 &&
+          ext === '.docx' &&
+          !extWhitelist &&
+          (targetsChaptersDir || path.resolve(destDir) === path.resolve(projectDir));
+        const routeAsChapterMd =
+          segments.length === 1 && targetsChaptersDir && (ext === '.md' || ext === '.markdown');
 
-  ipcMain.handle('project:delete-file', async (_, projectDir: string, relativePath: string) => {
-    assertSafePath(projectDir);
-    const fullPath = buildProjectPath(projectDir, relativePath);
-    if (isManagedProjectDocumentPath(fullPath)) return false;
-    try {
-      if (!existsSync(fullPath)) return true;
-      snapshotToLocalHistory(projectDir, fullPath);
-      unlinkSync(fullPath);
-      return true;
-    } catch {
-      return false;
-    }
-  });
-
-  ipcMain.handle('project:word-count', async (_, projectDir: string) => {
-    assertSafePath(projectDir);
-    try {
-      const entries = readDirectoryRecursive(projectDir, projectDir, 10);
-      const files: string[] = [];
-      const collect = (list: typeof entries) => {
-        for (const e of list) {
-          if (e.isDir && e.children) {
-            // 附件任务 A1（design D-H / 复查 M5）：字数概览语义 = 项目产出（章节/设定
-            // 文档），inbox/ 是对话框上传的外部参考材料——10 万字大纲进 inbox 不应把
-            // 项目总字数顶 +10 万（file:changed 驱动的自动刷新还会放大）。根级 inbox
-            // 目录整棵剪枝；前导斜杠锚定，其他位置同名目录（如 资料/inbox）与根级
-            // 同名文件（inbox.md）不受影响。
-            if (e.path === '/inbox' || e.path.startsWith('/inbox/')) continue;
-            collect(e.children); continue;
+        if (routeAsChapterDocx || routeAsChapterMd) {
+          try {
+            const rawStem = path.basename(baseName, ext);
+            const safeStem = sanitizeDiskName(rawStem) || 'imported-chapter';
+            const markdownText = routeAsChapterDocx
+              ? await convertDocxBufferToMarkdown(buf)
+              : decodeFileToUtf8(buf);
+            const importedChapter = await withProjectLock(projectDir, async () => {
+              if (!existsSync(chaptersDir)) mkdirSync(chaptersDir, { recursive: true });
+              const targetDest = uniquePath(chaptersDir, `${safeStem}.md`);
+              assertWithinProject(projectDir, targetDest);
+              if (isManagedProjectDocumentPath(targetDest)) return null;
+              registerSelfWrite(targetDest);
+              atomicWriteFileSync(targetDest, markdownText, 'utf-8');
+              const { registerImportedChapterUnderLock } = await import('./projectMetaIpc');
+              const reg = await registerImportedChapterUnderLock(
+                projectDir,
+                targetDest,
+                markdownText,
+                rawStem,
+              );
+              return { targetDest, chapterId: reg.chapterId };
+            });
+            if (!importedChapter) continue;
+            importedChapterCount += 1;
+            totalBytes += buf.byteLength;
+            const rel =
+              '/' + path.relative(projectDir, importedChapter.targetDest).split(path.sep).join('/');
+            imported.push(rel);
+            notifyUI({ type: 'file:changed', projectPath: projectDir, path: rel });
+            notifyUI({
+              type: 'chapter:changed',
+              projectPath: projectDir,
+              chapterId: importedChapter.chapterId,
+            });
+            await publishDerivedSourceFileBestEffort(
+              projectDir,
+              importedChapter.targetDest,
+              markdownText,
+            );
+          } catch {
+            /* skip individual failures */
           }
-          if (!/\.(md|txt)$/i.test(e.name)) continue;
-          files.push(path.join(projectDir, e.path.replace(/^\//, '')));
+          continue;
+        }
+
+        try {
+          const writtenDest = await withProjectLock(projectDir, () => {
+            if (!existsSync(destDir)) mkdirSync(destDir, { recursive: true });
+            let dest: string;
+            if (segments.length > 1) {
+              const topFolder = segments[0]!;
+              let mappedTopDir = remappedTopFolders.get(topFolder);
+              if (!mappedTopDir) {
+                mappedTopDir = uniquePath(destDir, topFolder);
+                remappedTopFolders.set(topFolder, mappedTopDir);
+              }
+              const nestedDir = path.join(mappedTopDir, ...segments.slice(1, -1));
+              assertWithinProject(projectDir, nestedDir);
+              dest = uniquePath(nestedDir, baseName);
+            } else {
+              dest = uniquePath(destDir, baseName);
+            }
+            assertWithinProject(projectDir, dest);
+            assertNotInternalProjectMetadataPath(dest, projectDir);
+            if (isManagedProjectDocumentPath(dest)) return null;
+            assertNotDangerousExecutableFile(dest);
+            const parentDir = path.dirname(dest);
+            if (!existsSync(parentDir)) mkdirSync(parentDir, { recursive: true });
+            registerSelfWrite(dest);
+            atomicWriteFileSync(dest, buf);
+            return dest;
+          });
+          if (!writtenDest) continue;
+          totalBytes += buf.byteLength;
+          const rel = '/' + path.relative(projectDir, writtenDest).split(path.sep).join('/');
+          imported.push(rel);
+          notifyUI({ type: 'file:changed', projectPath: projectDir, path: rel });
+          await publishDerivedSourceFileBestEffort(projectDir, writtenDest);
+        } catch {
+          /* skip individual failures */
+        }
+      }
+
+      if (importedChapterCount > 0) {
+        void import('../graphRag/applicationProduction')
+          .then((m) =>
+            m.scheduleBestEffortSdkNwmPostWriteRefresh?.({
+              projectPath: projectDir,
+              reason: `import_file_buffers_chapters:${importedChapterCount}`,
+            }),
+          )
+          .catch(() => undefined);
+      }
+      observeOperation(
+        'import',
+        imported.length
+          ? rejected.length
+            ? 'unknown'
+            : 'succeeded'
+          : rejected.length
+            ? 'failed'
+            : 'unknown',
+      );
+      return extWhitelist ? { imported, rejected } : imported;
+    },
+  });
+
+  registrar.action<[string], boolean>({
+    channel: 'project:delete-entry',
+    auth: 'frame-only',
+    sandboxWrite: 'write',
+    resolveProjectTarget: pathArgTarget,
+    handler: async ({ event }, fullPath) => {
+      if (typeof fullPath !== 'string' || !fullPath.trim() || !path.isAbsolute(fullPath))
+        throw new Error('Invalid path for project:delete-entry');
+      assertWritableSafePath(fullPath);
+      if (isProtectedRootPath(fullPath))
+        throw new Error(`Refused to delete protected root directory: ${path.resolve(fullPath)}`);
+      const projectRoot = findProjectRootFor(fullPath);
+      if (!projectRoot)
+        throw new Error(
+          `Refused to delete path outside a managed project: ${path.resolve(fullPath)}`,
+        );
+      assertSenderBoundToProject(event, {
+        projectDir: projectRoot,
+        channel: 'project:delete-entry',
+      });
+      assertStrictlyInside(projectRoot, fullPath);
+      assertNotInternalProjectMetadataPath(fullPath, projectRoot);
+      const rootAbs = path.resolve(projectRoot);
+      const isChTarget = (p: string) =>
+        /^chapters(?:\/.+\.md)?$/i.test(
+          path.relative(rootAbs, path.resolve(p)).split(path.sep).join('/').replace(/\/+$/, ''),
+        );
+      if (collectPathVariants(fullPath).some(isChTarget))
+        throw new Error(
+          'chapter-delete-requires-safe-delete: 禁止直接删除 chapters/ 目录或章节文件，请改用 delete:execute-safe。',
+        );
+      if (isManagedProjectDocumentPath(fullPath)) return false;
+      const deleted = await withProjectLock(projectRoot, async () => {
+        try {
+          const lstat = lstatSync(fullPath);
+          if (lstat.isSymbolicLink()) {
+            unlinkSync(fullPath);
+            return true;
+          }
+          if (lstat.isDirectory()) snapshotTreeToLocalHistory(projectRoot, fullPath);
+          else snapshotToLocalHistory(projectRoot, fullPath);
+          const trashFn =
+            deps?.trashItem ??
+            (typeof shell?.trashItem === 'function' ? (p: string) => shell.trashItem(p) : null);
+          if (!trashFn) {
+            getLogger().warn(
+              { fullPath },
+              'project:delete-entry aborted: shell.trashItem unavailable (no silent rm fallback)',
+            );
+            return false;
+          }
+          await trashFn(fullPath);
+          return true;
+        } catch (err) {
+          getLogger().warn({ fullPath, err }, 'project:delete-entry failed');
+          return false;
+        }
+      });
+      if (deleted) await publishDerivedPathMutationBestEffort(projectRoot, [fullPath]);
+      return deleted;
+    },
+  });
+
+  registrar.action<[string, string], boolean>({
+    channel: 'project:rename-entry',
+    auth: 'frame-only',
+    sandboxWrite: 'write',
+    resolveProjectTarget: (oldPath, newPath) => ({ projectDir: oldPath, projectPath: newPath }),
+    pathScope: (_e, oldPath, newPath) => ({ mode: 'write', paths: [oldPath, newPath] }),
+    handler: async ({ event }, oldPath, newPath) => {
+      if (isProtectedRootPath(oldPath) || isProtectedRootPath(newPath)) return false;
+      const oldRoot = findProjectRootFor(oldPath);
+      const newRoot = findProjectRootFor(newPath);
+      assertSenderBoundToPath(event, oldPath, 'project:rename-entry', oldRoot);
+      assertSenderBoundToPath(event, newPath, 'project:rename-entry', newRoot);
+      const lockRoot = oldRoot ?? newRoot;
+      assertNotInternalProjectMetadataPath(oldPath, oldRoot ?? undefined);
+      assertNotInternalProjectMetadataPath(newPath, lockRoot ?? undefined);
+      if (oldRoot) {
+        try {
+          assertStrictlyInside(oldRoot, oldPath);
+          assertStrictlyInside(oldRoot, newPath);
+        } catch {
+          return false;
+        }
+      }
+      if (isManagedProjectDocumentPath(oldPath) || isManagedProjectDocumentPath(newPath))
+        return false;
+      if (isDangerousExecutableExtension(newPath)) return false;
+      const performRename = () => {
+        const resolvedOld = path.resolve(oldPath),
+          resolvedNew = path.resolve(newPath);
+        const isCaseOnlyRename =
+          process.platform !== 'linux' && resolvedOld.toLowerCase() === resolvedNew.toLowerCase();
+        if (resolvedNew !== resolvedOld && existsSync(newPath) && !isCaseOnlyRename) return false;
+        try {
+          renameSyncWithRetry(oldPath, newPath);
+          return true;
+        } catch {
+          return false;
         }
       };
-      collect(entries);
+      const renamed = lockRoot ? await withProjectLock(lockRoot, performRename) : performRename();
+      if (renamed && lockRoot)
+        await publishDerivedPathMutationBestEffort(lockRoot, [oldPath, newPath]);
+      return renamed;
+    },
+  });
 
-      // Per-file, mtime-keyed cache: only re-read + recount files that actually
-      // changed since the last word-count. Reads run via fs.promises so the
-      // main process isn't blocked by a synchronous full-project sweep on every
-      // autosave/watcher tick (the old behaviour stalled the whole app).
-      let total = 0;
-      await Promise.all(files.map(async (fullPath) => {
+  registrar.action<[string, boolean], boolean>({
+    channel: 'project:create-entry',
+    auth: 'frame-only',
+    sandboxWrite: 'write',
+    pathScope: 'write',
+    resolveProjectTarget: pathArgTarget,
+    handler: async ({ event }, fullPath, isDir) => {
+      const lockRoot = findProjectRootFor(fullPath);
+      assertSenderBoundToPath(event, fullPath, 'project:create-entry', lockRoot);
+      assertNotInternalProjectMetadataPath(fullPath, lockRoot ?? undefined);
+      if (isManagedProjectDocumentPath(fullPath)) return false;
+      const baseName = path.basename(fullPath);
+      if (!baseName || baseName === '.' || baseName === '..' || baseName.includes('..'))
+        return false;
+      if (findDiskNameViolation(baseName)) return false;
+      if (!isDir && isDangerousExecutableExtension(fullPath)) return false;
+      const performCreate = () => {
+        if (existsSync(fullPath)) return false;
         try {
-          const { mtimeMs } = await statAsync(fullPath);
-          const cached = wordCountCache.get(fullPath);
-          if (cached && cached.mtimeMs === mtimeMs) {
-            total += cached.count;
-            return;
+          if (isDir) {
+            mkdirSync(fullPath, { recursive: true });
+          } else {
+            const dir = path.dirname(fullPath);
+            if (!existsSync(dir)) mkdirSync(dir, { recursive: true });
+            atomicWriteFileSync(fullPath, '', 'utf-8');
           }
-          // Decode with encoding detection (UTF-8 / BOM / UTF-16 / GBK) so the
-          // count matches what the editor shows. Chinese .txt files are often
-          // GBK on Windows; a blind utf-8 read produces mojibake -> wrong count.
-          const text = decodeFileToUtf8(await readFileAsync(fullPath)).trim();
-          const count = text ? text.replace(/\s/g, '').length : 0;
-          wordCountCache.set(fullPath, { mtimeMs, count });
-          total += count;
-        } catch { /* skip unreadable */ }
-      }));
-
-      // Drop cache entries for files no longer present so the map can't grow
-      // unbounded across renames/deletes within a long-lived session.
-      if (wordCountCache.size > files.length) {
-        const live = new Set(files);
-        for (const key of wordCountCache.keys()) {
-          if (!live.has(key)) wordCountCache.delete(key);
+          return true;
+        } catch {
+          return false;
         }
+      };
+      return lockRoot ? withProjectLock(lockRoot, performCreate) : performCreate();
+    },
+  });
+
+  registrar.action<[string], string | null>({
+    channel: 'project:read-file',
+    auth: 'frame-only',
+    pathScope: 'read',
+    resolveProjectTarget: pathArgTarget,
+    handler: ({ event }, fullPath) => {
+      const boundRoot = assertSenderBoundToPath(event, fullPath, 'project:read-file');
+      assertNotInternalProjectMetadataPath(fullPath, boundRoot ?? undefined);
+      try {
+        return existsSync(fullPath) ? decodeFileToUtf8(readFileSync(fullPath)) : null;
+      } catch {
+        return null;
       }
-      return total;
-    } catch {
-      return 0;
-    }
+    },
+  });
+
+  registrar.action<[ReadFileChunkInput], ReadFileChunkResult | null>({
+    channel: 'project:read-file-chunk',
+    auth: 'project-bound',
+    resolveProjectTarget: (input) =>
+      input && typeof input === 'object'
+        ? { projectDir: input.projectPath, projectPath: input.projectPath }
+        : undefined,
+    pathScope: (_e, input) => {
+      if (
+        !input ||
+        typeof input !== 'object' ||
+        typeof input.projectPath !== 'string' ||
+        typeof input.filePath !== 'string'
+      ) {
+        return { mode: 'read', paths: [] };
+      }
+      if (
+        !input.projectPath.trim() ||
+        !input.filePath.trim() ||
+        input.projectPath.includes('\0') ||
+        input.filePath.includes('\0')
+      ) {
+        return { mode: 'read', paths: [] };
+      }
+      const target = path.isAbsolute(input.filePath)
+        ? path.resolve(input.filePath)
+        : buildProjectPath(input.projectPath, input.filePath);
+      return {
+        mode: 'read',
+        paths: [input.projectPath, target],
+        strictInsideBase: input.projectPath,
+        strictInsideTargets: [target],
+      };
+    },
+    handler: async (_ctx, input) => {
+      const projectRoot = path.resolve(input.projectPath);
+      const fullPath = path.isAbsolute(input.filePath)
+        ? path.resolve(input.filePath)
+        : buildProjectPath(projectRoot, input.filePath);
+      assertWithinProject(projectRoot, fullPath);
+      assertNotInternalProjectMetadataPath(fullPath, projectRoot);
+      let fh: Awaited<ReturnType<typeof openAsync>> | null = null;
+      try {
+        fh = await openAsync(fullPath, 'r');
+        const st = await fh.stat();
+        if (!st.isFile()) return null;
+        const totalBytes = st.size;
+        const offsetBytes =
+          typeof input.offsetBytes === 'number' && Number.isFinite(input.offsetBytes)
+            ? Math.max(0, Math.min(Math.floor(input.offsetBytes), totalBytes))
+            : 0;
+        const maxBytes =
+          typeof input.maxBytes === 'number' && Number.isFinite(input.maxBytes)
+            ? Math.max(1, Math.min(Math.floor(input.maxBytes), MAX_READ_CHUNK_BYTES))
+            : DEFAULT_READ_CHUNK_BYTES;
+        const toRead = Math.min(maxBytes, Math.max(0, totalBytes - offsetBytes));
+        if (toRead === 0)
+          return { chunk: '', totalBytes, nextOffset: offsetBytes, eof: true, truncated: false };
+        const buf = Buffer.allocUnsafe(toRead);
+        const { bytesRead } = await fh.read(buf, 0, toRead, offsetBytes);
+        const validLen =
+          offsetBytes + bytesRead < totalBytes
+            ? trimTrailingIncompleteUtf8(buf, bytesRead)
+            : bytesRead;
+        let chunk = buf.subarray(0, validLen).toString('utf8');
+        if (offsetBytes === 0 && chunk.charCodeAt(0) === 0xfeff) chunk = chunk.slice(1);
+        const nextOffset = offsetBytes + validLen;
+        const eof = nextOffset >= totalBytes;
+        return { chunk, totalBytes, nextOffset, eof, truncated: !eof };
+      } catch (err) {
+        if ((err as NodeJS.ErrnoException)?.code === 'ENOENT') return null;
+        throw err;
+      } finally {
+        await fh?.close().catch(() => undefined);
+      }
+    },
+  });
+
+  registrar.action<[string], { base64: string; mimeType: string } | null>({
+    channel: 'project:read-file-binary',
+    auth: 'frame-only',
+    pathScope: 'read',
+    resolveProjectTarget: pathArgTarget,
+    handler: ({ event }, fullPath) => {
+      const boundRoot = assertSenderBoundToPath(event, fullPath, 'project:read-file-binary');
+      assertNotInternalProjectMetadataPath(fullPath, boundRoot ?? undefined);
+      try {
+        if (!existsSync(fullPath)) return null;
+        const ext = path.extname(fullPath).toLowerCase();
+        const mimeType = isBinaryReadable(ext) ? mimeTypeFromExt(ext) : null;
+        return mimeType ? { base64: readFileSync(fullPath).toString('base64'), mimeType } : null;
+      } catch {
+        return null;
+      }
+    },
+  });
+
+  registrar.action<[string, string, number?], ReturnType<typeof searchProjectFiles>>({
+    channel: 'project:search',
+    pathScope: 'read',
+    resolveProjectTarget: pathArgTarget,
+    handler: (_ctx, projectDir, query, maxResults) =>
+      searchProjectFiles(projectDir, query, maxResults),
+  });
+
+  registrar.action<[string, string, (string | null)?], boolean>({
+    channel: 'project:write-file',
+    auth: 'frame-only',
+    sandboxWrite: 'write',
+    pathScope: 'write',
+    resolveProjectTarget: pathArgTarget,
+    handler: async ({ event }, fullPath, content, expectedSavedContent) => {
+      assertNotDangerousExecutableFile(fullPath);
+      const projectRoot = findProjectRootFor(fullPath);
+      assertSenderBoundToPath(event, fullPath, 'project:write-file', projectRoot);
+      assertNotInternalProjectMetadataPath(fullPath, projectRoot ?? undefined);
+      if (
+        typeof content !== 'string' ||
+        (expectedSavedContent !== undefined &&
+          expectedSavedContent !== null &&
+          typeof expectedSavedContent !== 'string')
+      )
+        return false;
+      const startedAt = Date.now();
+      const cid = projectRoot ? chapterIdOfChapterFilePath(fullPath, projectRoot) : undefined;
+      observeOperation('save', 'started');
+      try {
+        const persist = async () => {
+          assertWritableSafePath(fullPath);
+          assertNotDangerousExecutableFile(fullPath);
+          if (projectRoot) assertStrictlyInside(projectRoot, fullPath);
+          assertNotInternalProjectMetadataPath(fullPath, projectRoot ?? undefined);
+          assertNotManagedProjectDocument(fullPath);
+          if (projectRoot && cid !== undefined)
+            await assertChapterWritableOnTrack({
+              projectPath: projectRoot,
+              chapterId: cid,
+              absPath: fullPath,
+              incomingContent: content,
+            });
+          if (expectedSavedContent !== undefined) {
+            const present = existsSync(fullPath);
+            if (
+              expectedSavedContent === null
+                ? present
+                : !present || decodeFileToUtf8(readFileSync(fullPath)) !== expectedSavedContent
+            )
+              return false;
+          }
+          const dir = path.dirname(fullPath);
+          if (!existsSync(dir)) mkdirSync(dir, { recursive: true });
+          if (projectRoot) snapshotToLocalHistory(projectRoot, fullPath, content);
+          registerSelfWrite(fullPath);
+          atomicWriteFileSync(fullPath, content, 'utf-8');
+          if (projectRoot && cid !== undefined)
+            await emitChapterDiskWrittenEffects({
+              projectPath: projectRoot,
+              chapterId: cid,
+              absPath: fullPath,
+              writtenContent: content,
+              mode: 'draft_autosave',
+              syncExplicitTitle: true,
+              reason: `project_write_file:${cid}`,
+            });
+          return true;
+        };
+        const saved = projectRoot ? await withProjectLock(projectRoot, persist) : await persist();
+        if (saved && projectRoot && cid === undefined)
+          await publishDerivedSourceFileBestEffort(projectRoot, fullPath, content, {
+            priority: 'draft',
+          });
+        observeOperation('save', saved ? 'succeeded' : 'cancelled', Date.now() - startedAt);
+        return saved;
+      } catch (err) {
+        observeOperation('save', 'failed', Date.now() - startedAt);
+        observeStorageFailure();
+        if (
+          err instanceof ChapterTrackWriteDeniedError ||
+          (err instanceof Error && err.message === 'showcase-sandbox-readonly')
+        )
+          throw err;
+        return false;
+      }
+    },
+  });
+
+  registrar.action<[string], boolean>({
+    channel: 'project:path-exists',
+    auth: 'frame-only',
+    pathScope: 'read',
+    resolveProjectTarget: pathArgTarget,
+    handler: ({ event }, fullPath) => {
+      assertSenderBoundToPath(event, fullPath, 'project:path-exists');
+      return existsSync(fullPath);
+    },
+  });
+
+  registrar.action<
+    [string, SaveBase64ImageInput & { notify?: boolean }],
+    { relativePath: string; fullPath: string; fileName: string }
+  >({
+    channel: 'project:save-base64-image',
+    sandboxWrite: 'write',
+    pathScope: 'write',
+    projectLock: true,
+    resolveProjectTarget: pathArgTarget,
+    handler: (_ctx, projectDir, input) => {
+      if (!ALLOWED_IMAGE_DIRS.has(input.directory)) throw new Error('Invalid image directory');
+      const fileName = createImageFileName(input);
+      const relativePath = `${input.directory}/${fileName}`;
+      const fullPath = buildProjectPath(projectDir, relativePath);
+      assertNotDangerousExecutableFile(fullPath);
+      const dir = path.dirname(fullPath);
+      if (!existsSync(dir)) mkdirSync(dir, { recursive: true });
+      atomicWriteFileSync(fullPath, Buffer.from(input.b64Json, 'base64'));
+      if (input.notify === true)
+        notifyUI({ type: 'file:changed', projectPath: projectDir, path: `/${relativePath}` });
+      return { relativePath, fullPath, fileName };
+    },
+  });
+
+  registrar.action<[string, string, string], string>({
+    channel: 'project:move-file',
+    sandboxWrite: 'write',
+    pathScope: 'write',
+    resolveProjectTarget: pathArgTarget,
+    handler: async (_ctx, projectDir, fromRelativePath, toRelativePath) => {
+      const source = buildProjectPath(projectDir, fromRelativePath);
+      const destination = buildProjectPath(projectDir, toRelativePath);
+      assertStrictlyInside(projectDir, source);
+      assertStrictlyInside(projectDir, destination);
+      assertNotInternalProjectMetadataPath(source, projectDir);
+      assertNotInternalProjectMetadataPath(destination, projectDir);
+      assertNotManagedProjectDocument(source);
+      assertNotManagedProjectDocument(destination);
+      assertNotDangerousExecutableFile(destination);
+      const movedDest = await withProjectLock(projectDir, () => {
+        const resolvedSource = path.resolve(source),
+          resolvedDestination = path.resolve(destination);
+        const isCaseOnlyMove =
+          process.platform !== 'linux' &&
+          resolvedSource.toLowerCase() === resolvedDestination.toLowerCase();
+        if (resolvedDestination !== resolvedSource && existsSync(destination) && !isCaseOnlyMove) {
+          throw new Error(`Move target already exists: ${destination}`);
+        }
+        const dir = path.dirname(destination);
+        if (!existsSync(dir)) mkdirSync(dir, { recursive: true });
+        renameSyncWithRetry(source, destination);
+        return destination;
+      });
+      await publishDerivedPathMutationBestEffort(projectDir, [source, destination]);
+      return movedDest;
+    },
+  });
+
+  registrar.action<[string, string], boolean>({
+    channel: 'project:delete-file',
+    sandboxWrite: 'write',
+    pathScope: 'write',
+    resolveProjectTarget: pathArgTarget,
+    handler: async (_ctx, projectDir, relativePath) => {
+      const fullPath = buildProjectPath(projectDir, relativePath);
+      assertStrictlyInside(projectDir, fullPath);
+      assertNotInternalProjectMetadataPath(fullPath, projectDir);
+      if (isManagedProjectDocumentPath(fullPath)) return false;
+      const deleted = await withProjectLock(projectDir, async () => {
+        try {
+          if (!existsSync(fullPath)) return true;
+          const lst = lstatSync(fullPath);
+          if (lst.isDirectory()) return false;
+          if (lst.isSymbolicLink()) {
+            unlinkSync(fullPath);
+            return true;
+          }
+          snapshotToLocalHistory(projectDir, fullPath);
+          const trashFn =
+            deps?.trashItem ??
+            (typeof shell?.trashItem === 'function' ? (p: string) => shell.trashItem(p) : null);
+          if (!trashFn) {
+            getLogger().warn(
+              { fullPath },
+              'project:delete-file aborted: shell.trashItem unavailable (no silent unlink fallback)',
+            );
+            return false;
+          }
+          await trashFn(fullPath);
+          return true;
+        } catch (err) {
+          getLogger().warn({ fullPath, err }, 'project:delete-file failed');
+          return false;
+        }
+      });
+      if (deleted) await publishDerivedPathMutationBestEffort(projectDir, [fullPath]);
+      return deleted;
+    },
+  });
+
+  registrar.action<[string], number>({
+    channel: 'project:word-count',
+    pathScope: 'read',
+    resolveProjectTarget: pathArgTarget,
+    handler: async (_ctx, projectDir) => {
+      try {
+        const entries = readDirectoryRecursive(projectDir, projectDir, 10);
+        const files: string[] = [];
+        const collect = (list: typeof entries) => {
+          for (const e of list) {
+            if (e.isDir && e.children) {
+              // 附件任务 A1（design D-H / 复查 M5）：字数概览语义 = 项目产出（章节/设定
+              // 文档），inbox/ 是对话框上传的外部参考材料——10 万字大纲进 inbox 不应把
+              // 项目总字数顶 +10 万（file:changed 驱动的自动刷新还会放大）。根级 inbox
+              // 目录整棵剪枝；前导斜杠锚定，其他位置同名目录（如 资料/inbox）与根级
+              // 同名文件（inbox.md）不受影响。
+              if (e.path === '/inbox' || e.path.startsWith('/inbox/')) continue;
+              collect(e.children);
+              continue;
+            }
+            if (!/\.(md|txt)$/i.test(e.name)) continue;
+            files.push(path.join(projectDir, e.path.replace(/^\//, '')));
+          }
+        };
+        collect(entries);
+
+        // Per-file, mtime-keyed cache: only re-read + recount files that actually
+        // changed since the last word-count. Reads run via fs.promises so the
+        // main process isn't blocked by a synchronous full-project sweep on every
+        // autosave/watcher tick (the old behaviour stalled the whole app).
+        let total = 0;
+        await Promise.all(
+          files.map(async (fullPath) => {
+            try {
+              const { mtimeMs, size } = await statAsync(fullPath);
+              const cached = wordCountCache.get(fullPath);
+              if (cached && cached.mtimeMs === mtimeMs && cached.size === size) {
+                total += cached.count;
+                return;
+              }
+              // Decode with encoding detection (UTF-8 / BOM / UTF-16 / GBK) so the
+              // count matches what the editor shows. Chinese .txt files are often
+              // GBK on Windows; a blind utf-8 read produces mojibake -> wrong count.
+              const text = decodeFileToUtf8(await readFileAsync(fullPath));
+              const count = countManuscriptWords(text);
+              wordCountCache.set(fullPath, { mtimeMs, size, count });
+              total += count;
+            } catch {
+              /* skip unreadable */
+            }
+          }),
+        );
+
+        // Drop cache entries for files no longer present so the map can't grow
+        // unbounded across renames/deletes within a long-lived session.
+        if (wordCountCache.size > files.length) {
+          const live = new Set(files);
+          for (const key of wordCountCache.keys()) {
+            if (!live.has(key)) wordCountCache.delete(key);
+          }
+        }
+        return total;
+      } catch {
+        return 0;
+      }
+    },
   });
 }

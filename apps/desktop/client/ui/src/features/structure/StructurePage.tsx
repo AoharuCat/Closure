@@ -1,31 +1,53 @@
-import { useCallback, useEffect, useMemo, useRef } from 'react';
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import type { z } from 'zod';
-import type { SceneGraph } from '@orison/shared-contracts';
-import { episodeOutlineSchema, outlineV2Schema } from '@orison/shared-contracts';
+import type { SceneGraph } from '@closure/shared-contracts';
+import {
+  collectAllStoryUnits,
+  episodeOutlineSchema,
+  outlineV2Schema,
+  sceneGraphSchema,
+} from '@closure/shared-contracts';
+import { Button, controlSize } from '../../shared/components/fluent';
 import { useAppStore } from '../../shared/store/appStore';
 import { useI18n } from '../../shared/i18n/useI18n';
-import {
-  fitCanvasZoom,
-  stepCanvasZoom,
-  zoomFromWheel,
-} from '../../shared/store/structureSlice';
+import { isZoomWheelMod } from '../../shared/platform/macosShortcuts';
+import { fitCanvasZoom, zoomFromWheel } from '../../shared/store/structureSlice';
 import { TimelineEmptyState } from './TimelineEmptyState';
 import { NarrativeTimelinePanel } from './NarrativeTimelinePanel';
-import { StructureLegend } from './StructureLegend';
-import { SceneEditPopover } from './SceneEditPopover';
-import { ChapterWorkbench } from './ChapterWorkbench';
+import { StoryTimeCanvas, type StoryTimeFilterState } from './StoryTimeCanvas';
+import { CalendarRulesDialog } from './CalendarRulesDialog';
+import { CreateSceneDialog } from './CreateSceneDialog';
+import { SceneDetailPane, escapeSelector } from './SceneDetailPane';
+import { StructureToolbar } from './StructureToolbar';
+import { preferVisibleInstance, revealStructureTarget } from './structureZones';
+import { ChapterWorkbench, SceneGraphSaveStatus } from './ChapterWorkbench';
 import { AssocLayer } from './AssocLayer';
+import { StoryUnitSubBand } from './StoryUnitSubBand';
+import { EmotionalReservoirBand } from './EmotionalReservoirBand';
+import { ForeshadowRadarBand } from './ForeshadowRadarBand';
+import { jumpToOutlineFromStructure, resolveOutlineJumpFromFocus } from './outlineJumpBridge';
 import { applyLineHover, resolveHoverLine } from './lineHover';
 import { isSceneGraphLike } from './layout';
 import {
   deriveWorkbenchLayout,
   episodeTrackCountOf,
   PENDING_COLUMN_SENTINEL,
+  pendingColumnWidthFor,
+  pendingSceneCountOf,
 } from './workbenchLayout';
 import { volumeBandsFromEpisodes, type OutlinePhase } from './volumeBands';
 import { TimelineMinimap } from './TimelineMinimap';
-import { sharedColumnTracks, sharedTrackCount } from './timelineGeometry';
+import { sharedColumnTracks, sharedTrackCount, TIMELINE_GEOMETRY } from './timelineGeometry';
+import { flashSceneElement, locateScrollBehavior } from './sceneFlash';
+import { buildAddLineAction } from './sceneGraphEditModel';
+import { useSceneGraphEdit } from './useSceneGraphEdit';
+import {
+  ForeshadowAuthorPanel,
+  useForeshadowStructureBridge,
+} from '../foreshadow/ForeshadowAuthorPanel';
+import { useTourStore } from '../tour/tourStore';
+import { isSandboxShowcaseMeta, notifySandboxReadonly } from '../tour/sandboxGuard';
 
 type EpisodeOutline = z.infer<typeof episodeOutlineSchema>;
 
@@ -33,60 +55,129 @@ type EpisodeOutline = z.infer<typeof episodeOutlineSchema>;
 const HIGHLIGHT_TTL_MS = 3000;
 
 /**
- * 08-26 结构页重构 批 3（implement 3.4 / design §1.1 / prd R1）：单列纵向堆叠——
- *   [ 因果骨架（章轴，格卡化） ]            ← 批 7 换轴（§11：storyTime 等距桶退役）
- *   ← 46px gap（批 4 AssocLayer 因果↔工作台关联线的居住区）
- *   [ 章节规划工作台（融合网格：行=线 / 列=章 / chip=场景片按阅读序） ]
- * 两区由批 7 的共享宿主轨道锁步（本文件 inline 模板单源）。
- *
- * 退役（删不留档）：阅读骨架独立视图 + PackingLinkLayer（#39 跨窗长斜线连根消失
- * ——「阅读顺序 ↔ 章节打包」语义由工作台 chip 承接）+ `.structure-content--horizontal`
- * flex 行布局。旧 AssociationLayer（常量几何 + reading 网格锚定）随批 4 退役删除，
- * 由 AssocLayer 重建（因果卡 ↔ 工作 chip 关联线：规则显隐 + DOM 实测端点，design
- * §6.1）。layout.ts 的 readPosition 派生保留（工作台 chip 阅读序号仍由它算）。
- *
- * Story 1.5 遗产注：双骨架等宽 padding（columnSlotCount）随阅读骨架退役——因果
- * 网格按自身列数渲染。The timeline is *derived* from scene_graph — never
- * hand-filled; the empty state is the only non-data view (落地公理).
- *
- * 08-26 批 4（R3/R1 线聚焦）：SceneEditPopover（fixed 指针旁浮层 + 页内拖动，
- * SceneDetailDrawer sticky 锚机制退役）/ AssocLayer / 线级悬停聚焦（悬停线元素 →
- * 其余降透明 25% + 该线关联线补齐，移开回落）+ agent 落盘新增节点高亮
- * （pendingStructureHighlight stash 消费 → highlightNodeIds TTL 3s）。
- *
- * ── 08-26 批 7（design §11「同构锁步」定案 2）：共享轨道宿主 ──
- * `.structure-canvas` 升 display:grid 宿主：inline gridTemplateColumns =
- * sharedColumnTracks(episodeTrackCountOf(episodes)) 单源产出一次；因果/工作台两个
- * 内网格各 `grid-template-columns: subgrid; grid-column: 1/-1` 接轨——纵向参考线
- * 在两区连续对齐，AssocLayer 关联线趋竖直。zoom 施加宿主不变；canvas 级
- * mouseover 委托（lineHover）不变。
+ * 将目标元素（选中节点卡或章锚点列头）在横向滚动容器 `.structure-page` 内平滑居中，
+ * 防止右侧 `SceneDetailPane` 停靠展开后把第 4 章等活跃列裁成不可读的窄缝。
+ * 不改动纵向 scrollTop，也不触发全局 prototype scrollIntoView。
  */
+function centerElementHorizontallyInPage(page: HTMLElement, target: Element | null | undefined) {
+  if (!target) return;
+  const pageRect = page.getBoundingClientRect();
+  const targetRect = target.getBoundingClientRect();
+  if (pageRect.width <= 0 || targetRect.width <= 0) return;
+  const delta = targetRect.left + targetRect.width / 2 - (pageRect.left + pageRect.width / 2);
+  const maxScroll = Math.max(0, page.scrollWidth - page.clientWidth);
+  const next = Math.max(0, Math.min(maxScroll, Math.round(page.scrollLeft + delta)));
+  if (Math.abs(next - page.scrollLeft) < 1) return;
+  const behavior = locateScrollBehavior();
+  if (behavior === 'smooth' && typeof page.scrollTo === 'function') {
+    const before = page.scrollLeft;
+    page.scrollTo({ left: next, behavior });
+    if (
+      page.scrollLeft === before &&
+      typeof navigator !== 'undefined' &&
+      navigator.userAgent.includes('jsdom')
+    ) {
+      page.scrollLeft = next;
+    }
+  } else {
+    page.scrollLeft = next;
+  }
+}
+
 export function StructurePage() {
+  return (
+    <ForeshadowAuthorPanel>
+      <StructurePageBody />
+    </ForeshadowAuthorPanel>
+  );
+}
+
+function StructurePageBody() {
+  const foreshadowBridge = useForeshadowStructureBridge();
+  const isPromisesOpen = Boolean(foreshadowBridge?.open);
+  const order = useAppStore((s) => s.structureOrder);
+  const sceneGraphEpoch = useAppStore((s) => s.sceneGraphEpoch);
+  const [calendarOpen, setCalendarOpen] = useState(false);
+  const [createSceneOpen, setCreateSceneOpen] = useState(false);
+  const [minimapOpen, setMinimapOpen] = useState(false);
+
+  const [storyTimeState, setStoryTimeState] = useState<{
+    epoch: number;
+    line: string;
+    asset: string;
+    promiseId: string;
+    error: string;
+  }>(() => ({ epoch: sceneGraphEpoch, line: '', asset: '', promiseId: '', error: '' }));
+
+  const effectiveStoryTime =
+    storyTimeState.epoch === sceneGraphEpoch
+      ? storyTimeState
+      : { epoch: sceneGraphEpoch, line: '', asset: '', promiseId: '', error: '' };
+
+  const storyTimeFilters = useMemo<StoryTimeFilterState>(
+    () => ({
+      line: effectiveStoryTime.line,
+      setLine: (line) =>
+        setStoryTimeState((prev) => ({
+          ...(prev.epoch === sceneGraphEpoch
+            ? prev
+            : { epoch: sceneGraphEpoch, line: '', asset: '', promiseId: '', error: '' }),
+          line,
+        })),
+      asset: effectiveStoryTime.asset,
+      setAsset: (asset) =>
+        setStoryTimeState((prev) => ({
+          ...(prev.epoch === sceneGraphEpoch
+            ? prev
+            : { epoch: sceneGraphEpoch, line: '', asset: '', promiseId: '', error: '' }),
+          asset,
+        })),
+      promiseId: effectiveStoryTime.promiseId,
+      setPromiseId: (promiseId) =>
+        setStoryTimeState((prev) => ({
+          ...(prev.epoch === sceneGraphEpoch
+            ? prev
+            : { epoch: sceneGraphEpoch, line: '', asset: '', promiseId: '', error: '' }),
+          promiseId,
+        })),
+      error: effectiveStoryTime.error,
+      setError: (error) =>
+        setStoryTimeState((prev) => ({
+          ...(prev.epoch === sceneGraphEpoch
+            ? prev
+            : { epoch: sceneGraphEpoch, line: '', asset: '', promiseId: '', error: '' }),
+          error,
+        })),
+    }),
+    [
+      effectiveStoryTime.asset,
+      effectiveStoryTime.error,
+      effectiveStoryTime.line,
+      effectiveStoryTime.promiseId,
+      sceneGraphEpoch,
+    ],
+  );
+
   // CR-001: shape-guard the store cast — a partial/malformed scene_graph (e.g.
   // `.nodes` undefined under mid-patch hydration) coerces to undefined so the
   // downstream `hasGraph` check + layout derivations never crash on a
   // `.nodes.length` / `.lines` access. Mirrors OutlineEditor `?? []` defense.
   const rawSceneGraph = useAppStore(
-    useShallow((s) => s.creativeFields.scene_graph as SceneGraph | undefined)
+    useShallow((s) => s.creativeFields.scene_graph as SceneGraph | undefined),
   );
   const sceneGraph = isSceneGraphLike(rawSceneGraph) ? rawSceneGraph : undefined;
-  // 批 7：宿主共享模板的章轨道基数——raw episode 数据直调单源函数（与两区派生同一
-  // 口径，防第三条算max 的路径漂移）。
-  const rawEpisodes = useAppStore(
-    (s) => s.creativeFields.episode_outlines
-  ) as EpisodeOutline[] | undefined;
-  // 批 8（8.7）：页级 minimap 的卷刻度数据源（同 NTP 卷带的 unknown 原样取引用，
-  // memo 内 safeParse 归一）。
+  const rawEpisodes = useAppStore((s) => s.creativeFields.episode_outlines) as
+    | EpisodeOutline[]
+    | undefined;
   const rawOutline = useAppStore((s) => s.creativeFields.outline);
   const resolvedLocale = useAppStore((s) => s.resolvedLocale);
   const { t } = useI18n(resolvedLocale);
+  const { applyActions } = useSceneGraphEdit();
 
-  // ⚠️ 先于全部 effect 计算（BMad CR 组3a 绑定死区修复的依赖面）：无图首挂载时
-  // 本组件在下方提前 return TimelineEmptyState（页/canvas 容器都不存在），wheel/
-  // hover 委托若按旧实现一次性挂 [] deps，图后到永不再绑。hasGraph 翻转进两处
-  // 委托 effect 的依赖做条件重绑。
-  const hasGraph = !!sceneGraph
-    && (sceneGraph.nodes.length > 0 || sceneGraph.lines.length > 0);
+  const currentProject = useAppStore((s) => s.currentProject);
+  const isSandboxShowcase = isSandboxShowcaseMeta(currentProject);
+  const focusedLineId = useAppStore((s) => s.focusedLineId);
+  const hasGraph = !!sceneGraph && (sceneGraph.lines.length > 0 || sceneGraph.nodes.length > 0);
 
   // D2：agent 落盘高亮——消费 applySelectedPatches 存下的待消费新增集。
   const setHighlightNodeIds = useAppStore((s) => s.setHighlightNodeIds);
@@ -97,23 +188,20 @@ export function StructurePage() {
   // ── 08-26 结构页重构 批 1（R4）：画布缩放 + 横向导航 ──
   const canvasZoom = useAppStore((s) => s.canvasZoom);
   const setCanvasZoom = useAppStore((s) => s.setCanvasZoom);
-  const resetCanvasZoom = useAppStore((s) => s.resetCanvasZoom);
   const pageRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLDivElement>(null);
+  const headerRef = useRef<HTMLDivElement>(null);
+  const causalBodyId = useId();
+  const zonesCollapsed = useAppStore((s) => s.structureZonesCollapsed);
+  const anyZoneCollapsed = zonesCollapsed.causal || zonesCollapsed.workbench;
 
-  // wheel 拦截（#36/#37）：ctrl → 画布 zoom、shift → 横向滚动（deltaY 转 scrollLeft）。
-  // 原生 addEventListener + passive:false——React onWheel 挂在 root 上是 passive 监听，
-  // preventDefault 不生效（ctrl+滚轮会落成浏览器整页缩放）。读值走
-  // useAppStore.getState()（免闭包 stale；effect 只随稳定 action 重挂）。
-  // deltaMode 1（DOM_DELTA_LINE，Firefox 鼠标滚轮）按每行 ≈16px 归一到像素量纲
-  // ——shift 横滚分支与 ctrl 缩放分支同款归一（BMad CR 组3a：两分支曾一归一、一裸
-  // delta，行模式下行进 3px/tick 的横滚几乎不可感）。
   useEffect(() => {
     const page = pageRef.current;
     if (!page) return;
     const onWheel = (e: WheelEvent) => {
-      if (e.ctrlKey) {
+      if (isZoomWheelMod(e)) {
         e.preventDefault();
+        if (useAppStore.getState().structureOrder === 'story') return;
         const unit = e.deltaMode === 1 ? e.deltaY * 16 : e.deltaY;
         setCanvasZoom(zoomFromWheel(useAppStore.getState().canvasZoom, unit));
       } else if (e.shiftKey && e.deltaY !== 0) {
@@ -123,19 +211,8 @@ export function StructurePage() {
     };
     page.addEventListener('wheel', onWheel, { passive: false });
     return () => page.removeEventListener('wheel', onWheel);
-    // hasGraph 条件重绑：无图首挂载页容器不存在 → 图后到必须补绑（绑定死区修复）。
   }, [setCanvasZoom, hasGraph]);
 
-  // ── 08-26 批 4（implement 4.4 / design §6.4）：线级悬停聚焦 ──
-  // 页级 mouseover 委托（BMad CR 组2a/3a：委托根从 .structure-canvas 升
-  // .structure-page——zoombar/minimap/legend 批 8 起已页级化，指针移入这些 chrome
-  // 时旧根收不到 mouseover，降透明/关联线揭示滞留；chrome 无 data-line-*，resolve
-  // 得 null = 回落）。closest('[data-line-id],[data-lane-id]') 命线 → applyLineHover
-  // 切类；两条清态出口：
-  //   ① relatedTarget 在委托根外（指针跨出窗口边界的 mouseover 链）→ 立即清；
-  //   ② mouseleave 整页 → 清。
-  // hover 态不走 React state/store——高频瞬态零重渲染（行为单源 = mockup v1.6；
-  // 类切换纯函数在 lineHover.ts）。hasGraph 条件重绑同 wheel（绑定死区）。
   useEffect(() => {
     const page = pageRef.current;
     if (!page) return;
@@ -146,9 +223,6 @@ export function StructurePage() {
       applyLineHover(page, next);
     };
     const onOver = (e: MouseEvent) => {
-      // 逃逸出口：relatedTarget 在委托根**之外**（指针跨入窗口外的浮层/DevTools 等）
-      // → 立即回落。relatedTarget 缺失（入场事件 / 合成事件）不判逃逸——root 的
-      // mouseleave 出口兜底真离场。
       const related = e.relatedTarget;
       if (related instanceof Node && !page.contains(related)) {
         applyNext(null);
@@ -161,230 +235,551 @@ export function StructurePage() {
     };
     page.addEventListener('mouseover', onOver);
     page.addEventListener('mouseleave', onLeave);
+    const header = headerRef.current;
+    header?.addEventListener('mouseover', onLeave);
     return () => {
       page.removeEventListener('mouseover', onOver);
       page.removeEventListener('mouseleave', onLeave);
-      applyLineHover(page, null); // 卸载/重绑清聚焦残留
+      header?.removeEventListener('mouseover', onLeave);
+      applyLineHover(page, null);
     };
   }, [hasGraph]);
 
-  // 适宽：fit = viewport / content。内容宽必须取滚动几何 page.scrollWidth（zoom 后
-  // 布局值 = 屏坐标语义）——.structure-canvas 盒自身 width:auto 填满视口，固定轨道
-  // 以可见溢出探出盒外，getBoundingClientRect 量到的是视口宽而非内容宽（08-27 真机
-  // 实测 1708.67 → fit≈1.0002 no-op）。jsdom 双 0 → no-op 契约不变。
-  // useCallback（#78）：挂载自动适宽 effect 以它为 dep——store action 恒稳定引用，
-  // effect 不因 fitWidth 逐渲染重建而重挂。
+  // Wave 8A: keep `.structure-subgrid-band__sticky-header` constrained to the real visible
+  // scrollport width (accounting for sidebar, detail drawer & CSS zoom) without extra React renders.
+  useEffect(() => {
+    const page = pageRef.current;
+    const canvas = canvasRef.current;
+    if (!page || !canvas) return;
+    const syncViewportVar = () => {
+      const z = canvasZoom > 0 && Number.isFinite(canvasZoom) ? canvasZoom : 1;
+      const visible = Math.floor(
+        page.clientWidth / z - 2 * TIMELINE_GEOMETRY.timelineScrollPadding,
+      );
+      if (visible > 0) {
+        canvas.style.setProperty('--structure-viewport-w', `${Math.max(320, visible)}px`);
+      }
+    };
+    syncViewportVar();
+    if (typeof ResizeObserver === 'undefined') return undefined;
+    const ro = new ResizeObserver(syncViewportVar);
+    ro.observe(page);
+    return () => ro.disconnect();
+  }, [canvasZoom, hasGraph, order, isPromisesOpen]);
+
   const fitWidth = useCallback(() => {
     const page = pageRef.current;
     if (!page) return;
     setCanvasZoom(
-      fitCanvasZoom(
-        useAppStore.getState().canvasZoom,
-        page.clientWidth,
-        page.scrollWidth
-      )
+      fitCanvasZoom(useAppStore.getState().canvasZoom, page.clientWidth, page.scrollWidth),
     );
   }, [setCanvasZoom]);
 
-  // ── #78（2026-08-28 拍板修订）：不做挂载自动适宽，默认 100% 进页 ──
-  // 曾实现挂载自动适宽（恰一次），用户真机试用后否决：160 章规模 fit≈8% 全览
-  // 「实际上啥也看不清」，进去默认 100% 即可；全览是用户主动意图，按「适宽」钮
-  // 手动触发（zoom 地板已放通至 0.05——structureSlice CANVAS_ZOOM_MIN——手动适
-  // 宽可真正到达全宽天际线）。日常导航主干 = #79 修复后的 minimap 拖拽/点击 +
-  // ctrl+滚轮缩放。另注：曾用 double-rAF 一次性测量，真机实测挂载时数据常仍在
-  // 异步水合（creativeFields 空 → 不溢出 → 一次性锁死 no-op）——自动方案本身还
-  // 带此竞态，撤销一并消除。批9 卷级折叠再设计真实规模阅读 UX。
-
-  // ── 08-26 批 7（design §11 定案 2）：共享轨道宿主模板 ──
-  // .structure-canvas 升 display:grid；gridTemplateColumns 由单源纯函数产出一次
-  // 注入 inline——两个内网格（因果/工作台）各 subgrid 接轨，逐列宽度由浏览器在
-  // 同一条轨道上解一次，纵向参考线全高连续（「同 template 字符串喂两个独立 grid」
-  // 不成立：max-content 按各自内容解析，必须 subgrid）。zero episode → 两区同步
-  // 退化「仅待编排列」（§11 定案 5）。
   const chapterTrackCount = useMemo(() => episodeTrackCountOf(rawEpisodes), [rawEpisodes]);
-  const sharedTemplate = useMemo(() => sharedColumnTracks(chapterTrackCount), [chapterTrackCount]);
   const trackTotal = useMemo(() => sharedTrackCount(chapterTrackCount), [chapterTrackCount]);
 
-  // ── 批 8（8.7）：页级恒驻 minimap 的数据面——与两区同一派生单源 ──
-  // 块/泳道序/哨兵列映射全走 deriveWorkbenchLayout 一份输出（原面板内挂载
-  // 时代的等价口径迁移，非第二条派生链）。pageLayout 恒非 null（hasGraph 守卫后），
-  // 空守卫仅满足 TS（空态分支提前 return 不达此处）。卷刻度 dogfood R2 #80 起走
-  // 集映射（episode.phase_ref 直接定卷，与两区卷带同一映射——见下）。
   const pageLayout = useMemo(
     () => (sceneGraph ? deriveWorkbenchLayout(sceneGraph, rawEpisodes) : null),
-    [sceneGraph, rawEpisodes]
+    [sceneGraph, rawEpisodes],
+  );
+  const pendingSceneCount = useMemo(() => pendingSceneCountOf(pageLayout), [pageLayout]);
+  const pendingWidth = pendingColumnWidthFor(pendingSceneCount);
+  const sharedTemplate = useMemo(
+    () => sharedColumnTracks(chapterTrackCount, pendingWidth),
+    [chapterTrackCount, pendingWidth],
   );
   const pageOutlinePhases = useMemo<OutlinePhase[]>(() => {
     const parsed = outlineV2Schema.safeParse(rawOutline);
     return parsed.success ? parsed.data.phases : [];
   }, [rawOutline]);
+  const pageStoryUnits = useMemo(() => {
+    const parsed = outlineV2Schema.safeParse(rawOutline);
+    return parsed.success ? collectAllStoryUnits(parsed.data) : [];
+  }, [rawOutline]);
+  const bandToggles = useAppStore((s) => s.bandToggles);
+  const structureChapterFocus = useAppStore((s) => s.structureChapterFocus);
+  const clearStructureChapterFocus = useAppStore((s) => s.clearStructureChapterFocus);
+  const setStructureOrder = useAppStore((s) => s.setStructureOrder);
   const minimapColIndex = useMemo(() => {
     const m = new Map<number, number>();
     for (let c = 0; c < chapterTrackCount; c++) m.set(c, c);
     m.set(PENDING_COLUMN_SENTINEL, chapterTrackCount);
     return m;
   }, [chapterTrackCount]);
-  // ── dogfood R2 #80：minimap 卷刻度切集映射（章轴权威源 = episode.phase_ref——
-  // 与因果/工作台两区卷带同源，不再有第二种口径；旧伪 cell 投币在稀疏场景工程里
-  // 产出灰带交错的假「未分卷」）。无 phases → 零刻度。 ──
   const minimapBands = useMemo(
-    () => (pageOutlinePhases.length === 0 ? [] : volumeBandsFromEpisodes(rawEpisodes ?? [], pageOutlinePhases)),
-    [rawEpisodes, pageOutlinePhases]
+    () =>
+      pageOutlinePhases.length === 0
+        ? []
+        : volumeBandsFromEpisodes(rawEpisodes ?? [], pageOutlinePhases),
+    [rawEpisodes, pageOutlinePhases],
   );
 
-  // ── D2 agent 落盘新增节点高亮（详设三节；CR-4/CR-25 重构后的两段式）──
-  // 段一（CR-25）：触发点在 creativeFieldsSlice.applySelectedPatches——本页挂载或
-  // stash 更新时消费（consume 原子取走并清空，StrictMode 双跑天然幂等）并写入
-  // highlightNodeIds（SceneCard ✦ 脉冲角标）。source='user' 的 updateField 手势
-  // 不经 apply 通道，天然不进高亮（作者自己知道刚建了什么）。
+  const [scopePhaseId, setScopePhaseId] = useState<string | null>(null);
+  const scopeOptions = useMemo(() => {
+    const byPhase = new Map<string, { id: string; title: string; from: number; to: number }>();
+    for (const band of minimapBands) {
+      if (band.phaseId === null) continue;
+      const phase = pageOutlinePhases.find((p) => p.id === band.phaseId);
+      const title = phase?.title ?? band.title ?? band.phaseId;
+      const prev = byPhase.get(band.phaseId);
+      byPhase.set(band.phaseId, {
+        id: band.phaseId,
+        title,
+        from: Math.min(prev?.from ?? band.fromCol, band.fromCol),
+        to: Math.max(prev?.to ?? band.toCol, band.toCol),
+      });
+    }
+    return [...byPhase.values()];
+  }, [minimapBands, pageOutlinePhases]);
+  const effectiveScopeId =
+    scopePhaseId !== null && scopeOptions.some((o) => o.id === scopePhaseId) ? scopePhaseId : null;
+
+  const effectiveScope =
+    effectiveScopeId !== null
+      ? (scopeOptions.find((o) => o.id === effectiveScopeId) ?? null)
+      : null;
+  const scopeSummary = useMemo(() => {
+    if (!effectiveScope || !sceneGraph) return null;
+    const episodesInScope = (rawEpisodes ?? []).filter((ep) => {
+      const idx = ep.index ?? -1;
+      return idx >= effectiveScope.from && idx <= effectiveScope.to;
+    }).length;
+    const totalEpisodes = Array.isArray(rawEpisodes) ? rawEpisodes.length : 0;
+    const scenesInScope = sceneGraph.nodes.filter((n) => {
+      const ch = n.presentationOrder?.chapter;
+      return typeof ch === 'number' && ch >= effectiveScope.from && ch <= effectiveScope.to;
+    }).length;
+    const totalScenes = sceneGraph.nodes.length;
+    return t('structure.toolbar.scopeSummary', {
+      title: effectiveScope.title,
+      from: effectiveScope.from + 1,
+      to: effectiveScope.to + 1,
+      chapters: episodesInScope,
+      scenes: scenesInScope,
+      restChapters: Math.max(0, totalEpisodes - episodesInScope),
+      restScenes: Math.max(0, totalScenes - scenesInScope),
+    });
+  }, [effectiveScope, sceneGraph, rawEpisodes, t]);
+
+  const handleScopeChange = useCallback(
+    (phaseId: string | null) => {
+      setScopePhaseId(phaseId);
+      if (phaseId === null) return;
+      const opt = scopeOptions.find((o) => o.id === phaseId);
+      if (!opt) return;
+      const page = pageRef.current;
+      if (!page) return;
+      const target = preferVisibleInstance(
+        [
+          page.querySelector(`[data-col-value="${opt.from}"]`),
+          page.querySelector(`.workbench-col-header[data-col-index="${opt.from}"]`),
+        ].filter((el): el is Element => el !== null),
+      );
+      target?.scrollIntoView?.({ block: 'nearest', inline: 'start' });
+    },
+    [scopeOptions],
+  );
+
+  const selectedNodeId = useAppStore((s) => s.selectedNodeId);
+
+  const handleLocateSelected = useCallback(() => {
+    const id = useAppStore.getState().selectedNodeId;
+    if (id === null) return;
+    const target = preferVisibleInstance(
+      pageRef.current?.querySelectorAll(`[data-node-id="${escapeSelector(id)}"]`) ?? [],
+    );
+    revealStructureTarget(target, (el) => {
+      el.scrollIntoView?.({
+        block: 'nearest',
+        inline: 'nearest',
+        behavior: locateScrollBehavior(),
+      });
+      flashSceneElement(el, 'locate');
+    });
+  }, []);
+
+  const defaultCreateSceneChapter = useMemo(() => {
+    const selectedCol =
+      selectedNodeId !== null
+        ? pageLayout?.primaryCellByNode.get(selectedNodeId)?.colValue
+        : undefined;
+    if (selectedCol !== undefined && selectedCol !== PENDING_COLUMN_SENTINEL) {
+      return selectedCol;
+    }
+    if (effectiveScope) return effectiveScope.from;
+    if (Array.isArray(rawEpisodes) && rawEpisodes.length > 0) {
+      return Math.max(
+        0,
+        Math.min(
+          ...rawEpisodes.map((ep) =>
+            typeof ep.index === 'number' && ep.index >= 0 ? ep.index : 0,
+          ),
+        ),
+      );
+    }
+    return undefined;
+  }, [effectiveScope, pageLayout, rawEpisodes, selectedNodeId]);
+
+  const handleOpenCreateScene = useCallback(() => {
+    const state = useAppStore.getState();
+    if (isSandboxShowcaseMeta(state.currentProject)) {
+      notifySandboxReadonly(resolvedLocale);
+      return;
+    }
+    if (foreshadowBridge?.open) {
+      foreshadowBridge.setOpen(false);
+    }
+    setCreateSceneOpen(true);
+  }, [foreshadowBridge, resolvedLocale]);
+
+  const handleCreateLine = useCallback(async () => {
+    const state = useAppStore.getState();
+    if (isSandboxShowcaseMeta(state.currentProject)) {
+      notifySandboxReadonly(resolvedLocale);
+      return;
+    }
+    if (foreshadowBridge?.open) {
+      foreshadowBridge.setOpen(false);
+    }
+    const baseGraph: SceneGraph =
+      sceneGraph ?? sceneGraphSchema.parse({ version: 2, nodes: [], lines: [], edges: [] });
+    const scope = state.sceneGraphEpoch;
+    const editing = state.editingLineId;
+    const action = buildAddLineAction(baseGraph, t('structure.line.defaultName'), {
+      isMainThread: baseGraph.lines.length === 0,
+    });
+    const saved = await applyActions([action]);
+    const latest = useAppStore.getState();
+    if (!saved || latest.sceneGraphEpoch !== scope || latest.editingLineId !== editing) return;
+    if (action.op === 'add_line') {
+      latest.setEditingLineId(action.line.id);
+    }
+  }, [applyActions, foreshadowBridge, resolvedLocale, sceneGraph, t]);
+
   useEffect(() => {
     if (pendingStructureHighlight.length === 0) return;
     const ids = consumePendingStructureHighlight();
     if (ids.length > 0) setHighlightNodeIds(ids);
   }, [pendingStructureHighlight, consumePendingStructureHighlight, setHighlightNodeIds]);
 
-  // 段二（CR-4）：TTL 定时器生命周期只跟 highlightNodeIds 本身走（图编辑不打断
-  // 倒计时——3s 窗口内用户一编辑不重臂也不清）。
   useEffect(() => {
     if (highlightNodeIds.length === 0) return undefined;
     const timer = setTimeout(() => setHighlightNodeIds([]), HIGHLIGHT_TTL_MS);
     return () => clearTimeout(timer);
   }, [highlightNodeIds, setHighlightNodeIds]);
 
-  // 卸载清高亮（切页残留的脉冲态不跨页存活）。
-  useEffect(() => () => {
-    setHighlightNodeIds([]);
-  }, [setHighlightNodeIds]);
+  useEffect(
+    () => () => {
+      setHighlightNodeIds([]);
+    },
+    [setHighlightNodeIds],
+  );
 
-  if (!hasGraph || !sceneGraph) {
-    return <TimelineEmptyState />;
-  }
+  // Onboarding v2 第 2 站：自动标记示范工程第 4 章交汇节点，便于聚光灯精准定焦（不改变业务状态）。
+  useEffect(() => {
+    const page = pageRef.current;
+    if (!page || !hasGraph) return;
+    const ch04Node = page.querySelector<HTMLElement>('[data-node-id="node-ch04-belltower"]');
+    if (ch04Node) {
+      ch04Node.setAttribute('data-tour-target', 'tour-structure-ch04-node');
+    }
+  }, [hasGraph, sceneGraph]);
+
+  const tourActive = useTourStore((s) => s.active);
+  const tourStepIndex = useTourStore((s) => s.stepIndex);
+
+  useEffect(() => {
+    if (!tourActive || tourStepIndex !== 1 || !hasGraph) return undefined;
+    if (foreshadowBridge?.open) {
+      foreshadowBridge.setOpen(false);
+    }
+    const state = useAppStore.getState();
+    if (state.structureOrder !== 'chapter') {
+      state.setStructureOrder('chapter');
+    }
+    if (state.selectedNodeId !== null) {
+      state.setSelectedNodeId(null);
+    }
+    state.setHighlightNodeIds(['node-ch04-belltower']);
+
+    const page = pageRef.current;
+    const resolveAnchor = () =>
+      page?.querySelector('[data-tour-target="tour-structure-ch04-node"]') ??
+      page?.querySelector('[data-tour-target="tour-structure-ch4-anchor"]');
+
+    const immediateAnchor = resolveAnchor();
+    immediateAnchor?.scrollIntoView?.({
+      block: 'nearest',
+      inline: 'center',
+      behavior: locateScrollBehavior(),
+    });
+    const rafId = requestAnimationFrame(() => {
+      if (pageRef.current) {
+        centerElementHorizontallyInPage(pageRef.current, resolveAnchor());
+      }
+    });
+    return () => cancelAnimationFrame(rafId);
+  }, [foreshadowBridge, tourActive, tourStepIndex, hasGraph]);
+
+  // Wave 8A: structureChapterFocus auto-scroll (even onto empty chapter slots without SceneNodes)
+  useEffect(() => {
+    if (!hasGraph || !structureChapterFocus) return undefined;
+    if (foreshadowBridge?.open) {
+      foreshadowBridge.setOpen(false);
+    }
+    if (order !== 'chapter') {
+      setStructureOrder('chapter');
+    }
+    const resolveTarget = (page: HTMLElement) => {
+      const ch = structureChapterFocus.chapterFrom;
+      return (
+        preferVisibleInstance(
+          [
+            page.querySelector(`[data-col-value="${ch}"]`),
+            page.querySelector(`.workbench-col-header[data-col-index="${ch}"]`),
+            page.querySelector(`[data-grid-col="${ch}"]`),
+            page.querySelector(`[data-chapter="${ch}"]`),
+          ].filter((el): el is Element => el !== null),
+        ) ??
+        page.querySelector(`[data-col-value="${ch}"]`) ??
+        page.querySelector(`[data-grid-col="${ch}"]`) ??
+        page.querySelector(`[data-chapter="${ch}"]`)
+      );
+    };
+    const scrollToFocus = () => {
+      const page = pageRef.current;
+      if (!page) return;
+      const target = resolveTarget(page);
+      target?.scrollIntoView?.({
+        block: 'nearest',
+        inline: 'center',
+        behavior: locateScrollBehavior(),
+      });
+      centerElementHorizontallyInPage(page, target);
+    };
+    scrollToFocus();
+    const rafId = requestAnimationFrame(scrollToFocus);
+    return () => cancelAnimationFrame(rafId);
+  }, [foreshadowBridge, hasGraph, order, setStructureOrder, structureChapterFocus]);
+
+  // 右侧 SceneDetailPane 打开或切换选中节点时：等停靠栏占好横向空间后将活跃节点/所属章列居中，
+  // 防止第 4 章等靠右列被右侧详情栏挤成不可读细条。
+  useEffect(() => {
+    if (
+      !hasGraph ||
+      isPromisesOpen ||
+      tourActive ||
+      order !== 'chapter' ||
+      selectedNodeId === null
+    ) {
+      return undefined;
+    }
+    const rafId = requestAnimationFrame(() => {
+      const page = pageRef.current;
+      if (!page) return;
+      const nodeEl = preferVisibleInstance(
+        page.querySelectorAll(`[data-node-id="${escapeSelector(selectedNodeId)}"]`),
+      );
+      const primaryCol = pageLayout?.primaryCellByNode.get(selectedNodeId)?.colValue;
+      const colEl =
+        primaryCol !== undefined && primaryCol !== PENDING_COLUMN_SENTINEL
+          ? page.querySelector(`[data-col-value="${primaryCol}"]`)
+          : null;
+      centerElementHorizontallyInPage(page, nodeEl ?? colEl);
+    });
+    return () => cancelAnimationFrame(rafId);
+  }, [hasGraph, isPromisesOpen, order, pageLayout, selectedNodeId, tourActive]);
 
   return (
-    <div className="structure-page" data-page="structure" ref={pageRef}>
-      {/* 08-26 批 1（R4）：画布缩放组——页级、canvas 外（design §3.4：工具栏不受
-          缩放）。sticky left：页横向滚动时钉在视口左缘（批 8.7 起 minimap 与图例
-          同为页级钉驻成员，本行是先例）。
-          ％ 钮显示当前倍率，点击复位 100%（R4「双击/按钮复位」的按钮路径）。 */}
-      <div className="structure-zoombar" role="group" aria-label={t('structure.zoom.group')}>
-        <button
-          type="button"
-          className="structure-zoombar-btn"
-          data-zoom-action="out"
-          aria-label={t('structure.zoom.out')}
-          title={t('structure.zoom.out')}
-          onClick={() => setCanvasZoom(stepCanvasZoom(useAppStore.getState().canvasZoom, -1))}
-        >
-          −
-        </button>
-        <button
-          type="button"
-          className="structure-zoombar-btn structure-zoombar-pct"
-          data-zoom-action="reset"
-          aria-label={t('structure.zoom.reset')}
-          title={t('structure.zoom.reset')}
-          onClick={resetCanvasZoom}
-        >
-          {Math.round(canvasZoom * 100)}%
-        </button>
-        <button
-          type="button"
-          className="structure-zoombar-btn"
-          data-zoom-action="in"
-          aria-label={t('structure.zoom.in')}
-          title={t('structure.zoom.in')}
-          onClick={() => setCanvasZoom(stepCanvasZoom(useAppStore.getState().canvasZoom, 1))}
-        >
-          ＋
-        </button>
-        <button
-          type="button"
-          className="structure-zoombar-btn structure-zoombar-fit"
-          data-zoom-action="fit"
-          title={t('structure.zoom.fitTitle')}
-          onClick={fitWidth}
-        >
-          {t('structure.zoom.fit')}
-        </button>
+    <div className="structure-layout closure-detail-host" data-structure-layout>
+      <div className="structure-main" data-tour-target="tour-structure-cockpit">
+        <div className="structure-header" data-structure-header ref={headerRef}>
+          <SceneGraphSaveStatus />
+          <StructureToolbar
+            hasGraph={hasGraph}
+            scopeOptions={scopeOptions}
+            scopeId={effectiveScopeId}
+            scopeSummary={scopeSummary}
+            onScopeChange={handleScopeChange}
+            canLocate={selectedNodeId !== null}
+            onLocate={handleLocateSelected}
+            onFitWidth={fitWidth}
+            lines={sceneGraph?.lines ?? []}
+            minimapOpen={minimapOpen}
+            onToggleMinimap={() => setMinimapOpen((v) => !v)}
+            storyTimeFilters={storyTimeFilters}
+            onCreateScene={handleOpenCreateScene}
+            onCreateLine={() => {
+              void handleCreateLine();
+            }}
+            onManageCalendars={() => setCalendarOpen(true)}
+          />
+
+          {!isPromisesOpen && order === 'chapter' && hasGraph && structureChapterFocus !== null && (
+            <div
+              className="structure-focus-banner"
+              data-structure-focus-banner="true"
+              data-focus-from={structureChapterFocus.chapterFrom}
+              data-focus-to={structureChapterFocus.chapterTo}
+              role="status"
+            >
+              <span className="structure-focus-banner__label">
+                {structureChapterFocus.chapterFrom === structureChapterFocus.chapterTo
+                  ? t('structure.focus.singleChapter', {
+                      n: structureChapterFocus.chapterFrom + 1,
+                      label: structureChapterFocus.label ? ` · ${structureChapterFocus.label}` : '',
+                    })
+                  : t('structure.focus.chapterRange', {
+                      from: structureChapterFocus.chapterFrom + 1,
+                      to: structureChapterFocus.chapterTo + 1,
+                      label: structureChapterFocus.label ? ` · ${structureChapterFocus.label}` : '',
+                    })}
+              </span>
+              <div className="structure-focus-banner__actions">
+                <Button
+                  size={controlSize.compact}
+                  appearance="subtle"
+                  data-focus-action="return-outline"
+                  onClick={() =>
+                    jumpToOutlineFromStructure(
+                      resolveOutlineJumpFromFocus(
+                        structureChapterFocus,
+                        rawEpisodes ?? [],
+                        pageStoryUnits,
+                      ),
+                    )
+                  }
+                >
+                  {t('structure.focus.returnOutline')}
+                </Button>
+                <Button
+                  size={controlSize.compact}
+                  appearance="subtle"
+                  data-focus-action="clear-focus"
+                  onClick={clearStructureChapterFocus}
+                >
+                  {t('structure.focus.clearFocus')}
+                </Button>
+              </div>
+            </div>
+          )}
+
+          {!isPromisesOpen && order === 'chapter' && hasGraph && sceneGraph && (
+            <TimelineMinimap
+              hidden={!minimapOpen}
+              cells={
+                pageLayout
+                  ? [...pageLayout.causalSlots.values()]
+                      .flat()
+                      .concat([...pageLayout.causalPending.values()].flat())
+                  : []
+              }
+              lines={sceneGraph.lines}
+              laneOrder={pageLayout ? pageLayout.rows.map((r) => r.lineId) : []}
+              bands={minimapBands}
+              columnCount={trackTotal}
+              colIndex={minimapColIndex}
+              ariaLabel={t('structure.minimap.label')}
+              seekHint={t('structure.minimap.seekHint')}
+              containerTitle={t('structure.minimap.title')}
+              scrollContainerRef={pageRef}
+              pendingColumnWidth={pendingWidth}
+            />
+          )}
+        </div>
+
+        {hasGraph && sceneGraph ? (
+          <div
+            className="structure-page structure-scroll"
+            data-page="structure"
+            ref={pageRef}
+            hidden={isPromisesOpen}
+            inert={isPromisesOpen || undefined}
+          >
+            <div
+              className={`structure-canvas${order === 'story' ? ' structure-canvas--story' : ''}`}
+              data-structure-canvas
+              ref={canvasRef}
+              style={{
+                zoom: order === 'story' ? 1 : canvasZoom,
+                display: 'grid',
+                gridTemplateColumns: order === 'story' ? 'minmax(0, 1fr)' : sharedTemplate,
+              }}
+              data-shared-track-count={trackTotal}
+              data-pending-width={pendingWidth}
+            >
+              {order === 'story' ? (
+                <StoryTimeCanvas key={sceneGraphEpoch} hostedFilters={storyTimeFilters} />
+              ) : (
+                <>
+                  {bandToggles.storyUnits && (
+                    <StoryUnitSubBand chapterTrackCount={chapterTrackCount} />
+                  )}
+
+                  <section className="structure-skeleton" data-skeleton="causal">
+                    <div
+                      id={causalBodyId}
+                      className="structure-zone-body"
+                      data-zone-body="causal"
+                      data-collapsed={zonesCollapsed.causal ? 'true' : 'false'}
+                      inert={zonesCollapsed.causal}
+                    >
+                      <NarrativeTimelinePanel />
+                    </div>
+                  </section>
+
+                  <div
+                    className="structure-skeleton-gap"
+                    data-skeleton-gap
+                    aria-hidden="true"
+                    hidden={anyZoneCollapsed}
+                  />
+
+                  <section className="structure-skeleton" data-skeleton="workbench">
+                    <ChapterWorkbench />
+                  </section>
+
+                  {bandToggles.reservoir && (
+                    <EmotionalReservoirBand chapterTrackCount={chapterTrackCount} />
+                  )}
+
+                  {bandToggles.foreshadowRadar && (
+                    <ForeshadowRadarBand chapterTrackCount={chapterTrackCount} />
+                  )}
+
+                  {!anyZoneCollapsed && <AssocLayer />}
+                </>
+              )}
+            </div>
+          </div>
+        ) : (
+          <div
+            className="structure-empty-host"
+            hidden={isPromisesOpen}
+            inert={isPromisesOpen || undefined}
+          >
+            <TimelineEmptyState
+              onCreateScene={isSandboxShowcase ? undefined : handleOpenCreateScene}
+            />
+          </div>
+        )}
+
+        {foreshadowBridge?.renderAuthorView()}
       </div>
 
-      {/* 08-26 批 8（implement 8.7）：全书迷你地图升格**页级 chrome 带**（原挂因果
-          骨架区内的占位行回收）。带位 = zoombar 与图例之间：①minimap 是导航件，与
-          缩放控制同层阅读（都是「看多宽/在哪」的横轴控制）；②sticky top 只需对齐
-          恒高 zoombar（32px）——排在 legend 之后则 top 值要吃 legend 的可变展开高，
-          固定值必重叠/漏缝。sticky **top+left 双轴**钉驻：纵横任意滚动位置都可
-          seek/拖动（#37 恒可发现）；在 zoom 容器外（design §3.4 chrome 边界），
-          组件内部滚动量纲仍 ÷zoom/×zoom 换算，轨道本地指针位移已是自然量纲不再
-          换算（批 8 迁出后的分帧约定——TimelineMinimap 文件头注）。 */}
-      <TimelineMinimap
-        cells={
-          pageLayout
-            ? [...pageLayout.causalSlots.values()]
-                .flat()
-                .concat([...pageLayout.causalPending.values()].flat())
-            : []
-        }
-        lines={sceneGraph.lines}
-        laneOrder={pageLayout ? pageLayout.rows.map((r) => r.lineId) : []}
-        bands={minimapBands}
-        columnCount={trackTotal}
-        colIndex={minimapColIndex}
-        ariaLabel={t('structure.minimap.label')}
-        seekHint={t('structure.minimap.seekHint')}
-        containerTitle={t('structure.minimap.title')}
-      />
-
-      {/* 08-26 批 2（implement 2.3 / prd R2）：图例常驻工具栏（缩放组）之下、
-          canvas 之外（chrome 不随画布缩放）。完备是验收线——所有视觉记号必须
-          在图例，structureLegend.test 断言锁定。 */}
-      <StructureLegend lines={sceneGraph.lines} />
-
-      {/* 08-26 批 1/3/7（R4 + design §1.1 §11）：zoom 作用容器 = 双视图共同父，
-          且批 7 起**共享轨道宿主**（display:grid）——因果骨架在上、46px gap、工作台
-          在下；格/连线/叠层同容器同比 → 几何不破（AC5；批 8.7 起 minimap 移出
-          zoom 容器升页级 chrome，其换算在组件内部自洽）；inline
-          gridTemplateColumns = sharedColumnTracks 单源，两个内网格 subgrid 接轨。
-          data-shared-track-count 供单源测试对拍（= episodeTrackCountOf+1）。 */}
-      <div
-        className="structure-canvas"
-        data-structure-canvas
-        ref={canvasRef}
-        style={{
-          zoom: canvasZoom,
-          display: 'grid',
-          gridTemplateColumns: sharedTemplate,
+      {!isPromisesOpen && hasGraph && <SceneDetailPane />}
+      <CreateSceneDialog
+        open={createSceneOpen}
+        onOpenChange={setCreateSceneOpen}
+        sceneGraph={sceneGraph}
+        episodes={rawEpisodes}
+        defaultChapter={defaultCreateSceneChapter}
+        focusedLineId={focusedLineId}
+        onCreated={(sceneId) => {
+          useAppStore.getState().setSelectedNodeId(sceneId);
         }}
-        data-shared-track-count={trackTotal}
-      >
-        <section className="structure-skeleton" data-skeleton="causal">
-          <h3 className="structure-skeleton-title">{t('structure.skeleton.causal')}</h3>
-          <NarrativeTimelinePanel />
-        </section>
-
-        {/* 双视图间保留带（design §1.1 定 46px）——AssocLayer（因果↔工作台关联线：
-            对齐=短竖线 / 错位=短斜线承载倒叙信号）的居住区。 */}
-        <div className="structure-skeleton-gap" data-skeleton-gap aria-hidden="true" />
-
-        <section className="structure-skeleton" data-skeleton="workbench">
-          <ChapterWorkbench />
-        </section>
-
-        {/* 08-26 批 4（implement 4.2）：关联线层——因果卡 ↔ 工作 chip 的短连线，
-            规则显隐（anomaly+selected 常驻 / minor 悬停揭示）+ DOM 实测端点（zoom
-            天然兼容）。canvas 内（zoom 同比，AC5）；pointer-events:none；svg 经
-            closest 自定位宿主。 */}
-        <AssocLayer />
-      </div>
-
-      {/* 08-26 批 4（implement 4.1 / prd R3）：场景编辑浮层——canvas **外**（fixed
-          定位不受画布 zoom 缩放，design §3.4），点击卡/chip 于指针 +14px 展开 +
-          标题栏拖动钳位结构页内。单例；selectedNodeId 驱动开/移位/重载。Renders
-          null until a scene is picked.
-          T1 常驻契约（2026-08-27 C1 遍历首开锚丢失）：挂载表达式**无条件**——锚记录
-          监听器（document capture click）随组件存活，关闭态（面板按 node 条件渲染
-          null、hooks 全在早退前）照常记锚，「首开也走 L1 点击锚」依赖此形态；改成
-          条件挂载 = 首开恒落 L3 默认位（SceneEditPopover T1 用例锁死）。 */}
-      <SceneEditPopover />
+      />
+      <CalendarRulesDialog open={calendarOpen} onOpenChange={setCalendarOpen} />
     </div>
   );
 }

@@ -1,17 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
   projectDocumentSchema,
-  projectCreateRequestSchema,
-  projectCreateResponseSchema,
-  taskRequestSchema,
-  taskResultSchema,
-  taskListItemSchema,
-  taskListQuerySchema,
-  taskListResponseSchema,
-  projectAssetListItemSchema,
-  projectAssetListQuerySchema,
-  projectAssetListResponseSchema,
-  taskDetailResponseSchema,
   textGenerationRequestSchema,
   textGenerationResponseSchema,
   imageGenerationRequestSchema,
@@ -25,6 +14,9 @@ import {
   MODEL_PRICING_RANGE,
   taskModelSlotSchema,
   slotAssignmentSchema,
+  taskModelPoolEntrySchema,
+  taskModelPoolNameSchema,
+  taskModelPoolSchema,
   generateTextPayloadSchema,
   generationMessageSchema,
   modelConfigSchema,
@@ -33,11 +25,25 @@ import {
   wikiSiteOverrideSchema,
   resolveModelInfo,
   resolveModelInfoWithDefaults,
+  resolveModelFamily,
   DEFAULT_USER_PREFERENCES,
   USAGE_RETENTION_DAYS_DEFAULT,
   clampUsageRetentionDays,
   estimateUsageCost,
 } from '../src';
+import {
+  projectCreateRequestSchema,
+  projectCreateResponseSchema,
+  taskRequestSchema,
+  taskResultSchema,
+  taskListItemSchema,
+  taskListQuerySchema,
+  taskListResponseSchema,
+  projectAssetListItemSchema,
+  projectAssetListQuerySchema,
+  projectAssetListResponseSchema,
+  taskDetailResponseSchema,
+} from '../src/server';
 import { desktopIpcSchema } from '../src';
 import type { ResolveInboxAttachmentResult, StoreAttachmentDescriptionInput } from '../src';
 
@@ -50,7 +56,7 @@ describe('shared contracts', () => {
       type: 'outline.rewrite',
       name: '重写第一幕冲突',
       description: '强化主角和对手第一次正面冲突',
-      input: '这里是提交给任务处理的文本内容'
+      input: '这里是提交给任务处理的文本内容',
     };
 
     const taskResult = {
@@ -62,14 +68,14 @@ describe('shared contracts', () => {
           {
             op: 'replace',
             path: 'outline.acts[0].summary',
-            value: 'A detective arrives in a rain-soaked city full of dread.'
-          }
-        ]
+            value: 'A detective arrives in a rain-soaked city full of dread.',
+          },
+        ],
       },
       summary: 'Darkened the opening beat.',
       rationale: 'Added noir tone and tension.',
       reviewHint: 'Check whether the tone is too bleak for the intended audience.',
-      retryable: true
+      retryable: true,
     };
 
     expect(() => taskRequestSchema.parse(taskRequest)).not.toThrow();
@@ -80,13 +86,13 @@ describe('shared contracts', () => {
     const request = {
       name: 'Cold City',
       type: 'novel',
-      localFingerprint: 'local_project_cold_city'
+      localFingerprint: 'local_project_cold_city',
     };
 
     const response = {
       projectId: '00001',
       name: 'Cold City',
-      type: 'novel'
+      type: 'novel',
     };
 
     expect(() => projectCreateRequestSchema.parse(request)).not.toThrow();
@@ -102,11 +108,11 @@ describe('shared contracts', () => {
         type: 'novel',
         version: 1,
         created_at: now,
-        updated_at: now
+        updated_at: now,
       },
       storyboard: {
-        shots: []
-      }
+        shots: [],
+      },
     });
 
     expect(parsed.meta.name).toBe('Orison Demo');
@@ -131,10 +137,10 @@ describe('shared contracts', () => {
           name: 'Item',
           description: 'desc',
           status: 'queued',
-          createdAt: '2026-05-05T01:00:00.000Z'
-        }
+          createdAt: '2026-05-05T01:00:00.000Z',
+        },
       ],
-      nextCursor: null
+      nextCursor: null,
     });
     expect(parsed.items[0].assetIds).toEqual([]);
     expect(parsed.nextCursor).toBeNull();
@@ -153,10 +159,10 @@ describe('shared contracts', () => {
           assetName: 'Asset',
           assetStatus: 'active',
           version: 1,
-          updatedAt: '2026-05-05T01:00:00.000Z'
-        }
+          updatedAt: '2026-05-05T01:00:00.000Z',
+        },
       ],
-      nextCursor: 'next-cursor'
+      nextCursor: 'next-cursor',
     });
     expect(parsed.nextCursor).toBe('next-cursor');
     expect(projectAssetListItemSchema.shape.summary.isOptional()).toBe(true);
@@ -172,7 +178,7 @@ describe('shared contracts', () => {
         description: 'desc',
         status: 'completed',
         createdAt: '2026-05-05T01:00:00.000Z',
-        assetIds: ['char_001']
+        assetIds: ['char_001'],
       },
       result: {
         taskId: 'task_1',
@@ -180,25 +186,27 @@ describe('shared contracts', () => {
         summary: 'done',
         rationale: 'because',
         reviewHint: 'lgtm',
-        retryable: true
-      }
+        retryable: true,
+      },
     });
 
     expect(parsed.task.assetIds).toEqual(['char_001']);
     expect(parsed.result?.status).toBe('completed');
-    expect(taskDetailResponseSchema.parse({
-      task: {
-        taskId: 'task_2',
-        projectId: '00001',
-        type: 'outline.rewrite',
-        name: 'Detail',
-        description: 'desc',
-        status: 'queued',
-        createdAt: '2026-05-05T01:00:00.000Z',
-        assetIds: []
-      },
-      result: null
-    }).result).toBeNull();
+    expect(
+      taskDetailResponseSchema.parse({
+        task: {
+          taskId: 'task_2',
+          projectId: '00001',
+          type: 'outline.rewrite',
+          name: 'Detail',
+          description: 'desc',
+          status: 'queued',
+          createdAt: '2026-05-05T01:00:00.000Z',
+          assetIds: [],
+        },
+        result: null,
+      }).result,
+    ).toBeNull();
   });
 });
 
@@ -318,9 +326,7 @@ describe('model config v3 schemas', () => {
       name: 'Legacy Relay',
       baseUrl: 'https://relay.example.com',
       apiKey: 'sk-legacy',
-      models: [
-        { id: 'gpt-4o', capability: 'text', alias: 'GPT-4o', enabled: true },
-      ],
+      models: [{ id: 'gpt-4o', capability: 'text', alias: 'GPT-4o', enabled: true }],
     });
     expect(entry.protocol).toBe('openai-compatible');
   });
@@ -333,7 +339,12 @@ describe('model config v3 schemas', () => {
       baseUrl: 'https://api.anthropic.com',
       apiKey: 'sk-ant',
       models: [
-        { id: 'claude-3-5-sonnet-latest', capability: 'text', alias: 'Claude Sonnet', enabled: true },
+        {
+          id: 'claude-3-5-sonnet-latest',
+          capability: 'text',
+          alias: 'Claude Sonnet',
+          enabled: true,
+        },
       ],
     });
     expect(entry.protocol).toBe('anthropic-compatible');
@@ -348,7 +359,12 @@ describe('model config v3 schemas', () => {
       protocol: 'antigravity-cli',
       cliExecutable: 'C:\\Users\\me\\AppData\\Local\\agy\\bin\\agy.exe',
       models: [
-        { id: 'gemini-3.8-pro-high', capability: 'text', alias: 'Gemini 3.8 Pro (high)', enabled: true },
+        {
+          id: 'gemini-3.8-pro-high',
+          capability: 'text',
+          alias: 'Gemini 3.8 Pro (high)',
+          enabled: true,
+        },
       ],
     });
     expect(entry.protocol).toBe('antigravity-cli');
@@ -357,15 +373,15 @@ describe('model config v3 schemas', () => {
     expect(entry.apiKey).toBeUndefined();
   });
 
-  it('rejects CLI keys missing cliExecutable (strict face)', () => {
+  it('accepts CLI keys missing cliExecutable as automatic installation selection (strict face)', () => {
     const result = apiKeyEntrySchema.safeParse({
       id: 'agy-key',
       name: 'Antigravity CLI',
       protocol: 'antigravity-cli',
       models: [{ id: 'gemini-3.8-pro-high', capability: 'text', alias: 'g', enabled: true }],
     });
-    expect(result.success).toBe(false);
-    expect(result.success === false && result.error.issues.some((i) => i.path[0] === 'cliExecutable')).toBe(true);
+    expect(result.success).toBe(true);
+    expect(result.success && result.data).not.toHaveProperty('cliExecutable');
   });
 
   it('rejects CLI keys carrying baseUrl or apiKey (strict face)', () => {
@@ -424,7 +440,9 @@ describe('model config v3 schemas', () => {
       models: [],
     });
     expect(strict.success).toBe(false);
-    expect(strict.success === false && strict.error.issues.some((i) => i.path[0] === 'cliExecutable')).toBe(true);
+    expect(
+      strict.success === false && strict.error.issues.some((i) => i.path[0] === 'cliExecutable'),
+    ).toBe(true);
 
     const saved = modelConfigSaveSchema.safeParse({
       keys: [
@@ -474,14 +492,21 @@ describe('model config v3 schemas', () => {
     });
     expect(cliWithBaseUrl.success).toBe(false);
 
-    // CLI key missing cliExecutable fails on the save face too (both persistence
-    // parse faces run the mutual exclusion — never just one).
+    // Absent CLI executable means automatic installation selection on both
+    // persistence faces; HTTP/CLI credential mutual exclusion stays in force.
     const cliNoExe = modelConfigSaveSchema.safeParse({
       keys: [
-        { id: 'agy-key', name: 'Antigravity CLI', protocol: 'antigravity-cli', apiKey: '', models: [] },
+        {
+          id: 'agy-key',
+          name: 'Antigravity CLI',
+          protocol: 'antigravity-cli',
+          apiKey: '',
+          models: [],
+        },
       ],
     });
-    expect(cliNoExe.success).toBe(false);
+    expect(cliNoExe.success).toBe(true);
+    expect(cliNoExe.success && cliNoExe.data.keys[0]).not.toHaveProperty('cliExecutable');
 
     // HTTP key keeps requiring baseUrl + apiKey ('' = keep-existing sentinel).
     const httpSaved = modelConfigSaveSchema.safeParse({
@@ -564,7 +589,10 @@ describe('model config v3 schemas', () => {
       alias: 'Qwen3-Embedding-8B',
     });
     // 前缀锚定模式对整串不命中（Pro/BAAI/bge-m3 非 bge-* 开头）→ basename 二轮匹配修 capability。
-    expect(resolveModelInfo('Pro/BAAI/bge-m3')).toEqual({ capability: 'embedding', alias: 'bge-m3' });
+    expect(resolveModelInfo('Pro/BAAI/bge-m3')).toEqual({
+      capability: 'embedding',
+      alias: 'bge-m3',
+    });
     expect(resolveModelInfo('Pro/BAAI/bge-reranker-v2-m3')).toEqual({
       capability: 'rerank',
       alias: 'bge-reranker-v2-m3',
@@ -583,7 +611,10 @@ describe('model config v3 schemas', () => {
       limits: { contextWindow: 1_048_576, maxOutputTokens: 393_216 },
     });
     // 未知家族的 org-qualified id：basename 做 alias，text 兜底。
-    expect(resolveModelInfo('nex-agi/Nex-N2-Pro')).toEqual({ capability: 'text', alias: 'Nex-N2-Pro' });
+    expect(resolveModelInfo('nex-agi/Nex-N2-Pro')).toEqual({
+      capability: 'text',
+      alias: 'Nex-N2-Pro',
+    });
   });
 
   it('resolveModelInfo: 中缀星模式的尾巴原样保留，不盲剥（双星 *embed* 的 suffix 含星不锚定）', () => {
@@ -625,23 +656,31 @@ describe('generation message vision seam (Story 3.6)', () => {
     const parts = [{ type: 'text', text: 'x' }];
     expect(() => generationMessageSchema.parse({ role: 'system', content: parts })).toThrow();
     expect(() => generationMessageSchema.parse({ role: 'assistant', content: parts })).toThrow();
-    expect(() => generationMessageSchema.parse({ role: 'tool', toolCallId: 't1', content: parts })).toThrow();
+    expect(() =>
+      generationMessageSchema.parse({ role: 'tool', toolCallId: 't1', content: parts }),
+    ).toThrow();
   });
 
   it('rejects unknown part types and malformed image parts', () => {
-    expect(() => generationMessageSchema.parse({
-      role: 'user',
-      content: [{ type: 'video', video: { b64Json: 'x', mimeType: 'video/mp4' } }],
-    })).toThrow();
+    expect(() =>
+      generationMessageSchema.parse({
+        role: 'user',
+        content: [{ type: 'video', video: { b64Json: 'x', mimeType: 'video/mp4' } }],
+      }),
+    ).toThrow();
     // image part must carry a non-empty b64Json + mimeType (imageInputSchema)
-    expect(() => generationMessageSchema.parse({
-      role: 'user',
-      content: [{ type: 'image', image: { b64Json: '', mimeType: 'image/png' } }],
-    })).toThrow();
-    expect(() => generationMessageSchema.parse({
-      role: 'user',
-      content: [{ type: 'text' }],
-    })).toThrow();
+    expect(() =>
+      generationMessageSchema.parse({
+        role: 'user',
+        content: [{ type: 'image', image: { b64Json: '', mimeType: 'image/png' } }],
+      }),
+    ).toThrow();
+    expect(() =>
+      generationMessageSchema.parse({
+        role: 'user',
+        content: [{ type: 'text' }],
+      }),
+    ).toThrow();
   });
 
   it('P15: an EMPTY parts array is rejected (an empty array is not a message)', () => {
@@ -649,29 +688,35 @@ describe('generation message vision seam (Story 3.6)', () => {
   });
 
   it('P15: an EMPTY text part is rejected (empty text would survive to the wire)', () => {
-    expect(() => generationMessageSchema.parse({
-      role: 'user',
-      content: [
-        { type: 'text', text: '' },
-        { type: 'image', image: { b64Json: 'YWJj', mimeType: 'image/png' } },
-      ],
-    })).toThrow();
+    expect(() =>
+      generationMessageSchema.parse({
+        role: 'user',
+        content: [
+          { type: 'text', text: '' },
+          { type: 'image', image: { b64Json: 'YWJj', mimeType: 'image/png' } },
+        ],
+      }),
+    ).toThrow();
     // image-only parts (no text) remain legal — a bare image is a message.
-    expect(generationMessageSchema.safeParse({
-      role: 'user',
-      content: [{ type: 'image', image: { b64Json: 'YWJj', mimeType: 'image/png' } }],
-    }).success).toBe(true);
+    expect(
+      generationMessageSchema.safeParse({
+        role: 'user',
+        content: [{ type: 'image', image: { b64Json: 'YWJj', mimeType: 'image/png' } }],
+      }).success,
+    ).toBe(true);
   });
 
   it('parses ModelConfig with an optional visionModel (additive, R9b)', () => {
     const base = {
-      keys: [{
-        id: 'k1',
-        name: 'Relay',
-        baseUrl: 'https://relay.example.com',
-        apiKey: 'sk',
-        models: [{ id: 'qwen-vl-max', capability: 'text', alias: 'Qwen VL', enabled: true }],
-      }],
+      keys: [
+        {
+          id: 'k1',
+          name: 'Relay',
+          baseUrl: 'https://relay.example.com',
+          apiKey: 'sk',
+          models: [{ id: 'qwen-vl-max', capability: 'text', alias: 'Qwen VL', enabled: true }],
+        },
+      ],
     };
     // Absent → parses unchanged (existing configs are untouched)
     expect(modelConfigSchema.parse(base).visionModel).toBeUndefined();
@@ -682,10 +727,12 @@ describe('generation message vision seam (Story 3.6)', () => {
     });
     expect(withVision.visionModel).toEqual({ keyId: 'k1', modelId: 'qwen-vl-max' });
     // Save-side variant accepts it too (renderer save path)
-    expect(modelConfigSaveSchema.parse({
-      ...base,
-      visionModel: { keyId: 'k1', modelId: 'qwen-vl-max' },
-    }).visionModel).toEqual({ keyId: 'k1', modelId: 'qwen-vl-max' });
+    expect(
+      modelConfigSaveSchema.parse({
+        ...base,
+        visionModel: { keyId: 'k1', modelId: 'qwen-vl-max' },
+      }).visionModel,
+    ).toEqual({ keyId: 'k1', modelId: 'qwen-vl-max' });
   });
 });
 
@@ -693,13 +740,15 @@ describe('generation message vision seam (Story 3.6)', () => {
 
 describe('task model routing slots (C3.2)', () => {
   const base = {
-    keys: [{
-      id: 'k1',
-      name: 'Relay',
-      baseUrl: 'https://relay.example.com',
-      apiKey: 'sk',
-      models: [{ id: 'qwen-max', capability: 'text', alias: 'Qwen Max', enabled: true }],
-    }],
+    keys: [
+      {
+        id: 'k1',
+        name: 'Relay',
+        baseUrl: 'https://relay.example.com',
+        apiKey: 'sk',
+        models: [{ id: 'qwen-max', capability: 'text', alias: 'Qwen Max', enabled: true }],
+      },
+    ],
   };
   const slots = {
     'writer-selfcheck': { keyId: 'k1', modelId: 'light-model' },
@@ -776,10 +825,14 @@ describe('task model routing slots (C3.2)', () => {
     const withPolicy = {
       'writer-draft': { keyId: 'k1', modelId: 'glm-5.3', thinking: 'high' },
       'review-judge': { keyId: 'k1', modelId: 'claude-opus-4-5', thinkingCustom: '2048' }, // custom rides its own field
-      'dispatch': { keyId: 'k1', modelId: 'kimi-k3' }, // ref-only value still parses (zero migration)
+      dispatch: { keyId: 'k1', modelId: 'kimi-k3' }, // ref-only value still parses (zero migration)
     };
-    expect(modelConfigSchema.parse({ ...base, taskModels: withPolicy }).taskModels).toEqual(withPolicy);
-    expect(modelConfigSaveSchema.parse({ ...base, taskModels: withPolicy }).taskModels).toEqual(withPolicy);
+    expect(modelConfigSchema.parse({ ...base, taskModels: withPolicy }).taskModels).toEqual(
+      withPolicy,
+    );
+    expect(modelConfigSaveSchema.parse({ ...base, taskModels: withPolicy }).taskModels).toEqual(
+      withPolicy,
+    );
   });
 
   it('rejects a thinking level outside the slot vocabulary — custom goes via thinkingCustom', () => {
@@ -803,13 +856,15 @@ describe('task model routing slots (C3.2)', () => {
 
 describe('slot fallback chains (09-12 task-model fallback)', () => {
   const base = {
-    keys: [{
-      id: 'k1',
-      name: 'Relay',
-      baseUrl: 'https://relay.example.com',
-      apiKey: 'sk',
-      models: [{ id: 'qwen-max', capability: 'text', alias: 'Qwen Max', enabled: true }],
-    }],
+    keys: [
+      {
+        id: 'k1',
+        name: 'Relay',
+        baseUrl: 'https://relay.example.com',
+        apiKey: 'sk',
+        models: [{ id: 'qwen-max', capability: 'text', alias: 'Qwen Max', enabled: true }],
+      },
+    ],
   };
 
   it('旧形态解析不变：ref-only / policy 指派不出现 fallbacks 字段（零迁移硬回归）', () => {
@@ -835,30 +890,44 @@ describe('slot fallback chains (09-12 task-model fallback)', () => {
         ],
       },
     };
-    expect(modelConfigSchema.parse({ ...base, taskModels: withChain }).taskModels).toEqual(withChain);
-    expect(modelConfigSaveSchema.parse({ ...base, taskModels: withChain }).taskModels).toEqual(withChain);
+    expect(modelConfigSchema.parse({ ...base, taskModels: withChain }).taskModels).toEqual(
+      withChain,
+    );
+    expect(modelConfigSaveSchema.parse({ ...base, taskModels: withChain }).taskModels).toEqual(
+      withChain,
+    );
   });
 
   it('REJECTS an empty fallbacks array — two-state contract, [] belongs to neither state', () => {
     const emptyChain = { dialogue: { keyId: 'k1', modelId: 'm', fallbacks: [] } };
     expect(modelConfigSchema.safeParse({ ...base, taskModels: emptyChain }).success).toBe(false);
-    expect(modelConfigSaveSchema.safeParse({ ...base, taskModels: emptyChain }).success).toBe(false);
+    expect(modelConfigSaveSchema.safeParse({ ...base, taskModels: emptyChain }).success).toBe(
+      false,
+    );
     // The two LEGAL states: absent (no chain) and ≥1 entries.
-    expect(modelConfigSchema.safeParse({
-      ...base,
-      taskModels: { dialogue: { keyId: 'k1', modelId: 'm' } },
-    }).success).toBe(true);
-    expect(modelConfigSchema.safeParse({
-      ...base,
-      taskModels: { dialogue: { keyId: 'k1', modelId: 'm', fallbacks: [{ keyId: 'k2', modelId: 'b' }] } },
-    }).success).toBe(true);
+    expect(
+      modelConfigSchema.safeParse({
+        ...base,
+        taskModels: { dialogue: { keyId: 'k1', modelId: 'm' } },
+      }).success,
+    ).toBe(true);
+    expect(
+      modelConfigSchema.safeParse({
+        ...base,
+        taskModels: {
+          dialogue: { keyId: 'k1', modelId: 'm', fallbacks: [{ keyId: 'k2', modelId: 'b' }] },
+        },
+      }).success,
+    ).toBe(true);
   });
 
   it('rejects a malformed fallback entry (missing modelId) loudly', () => {
-    expect(modelConfigSchema.safeParse({
-      ...base,
-      taskModels: { dialogue: { keyId: 'k1', modelId: 'm', fallbacks: [{ keyId: 'k2' }] } },
-    }).success).toBe(false);
+    expect(
+      modelConfigSchema.safeParse({
+        ...base,
+        taskModels: { dialogue: { keyId: 'k1', modelId: 'm', fallbacks: [{ keyId: 'k2' }] } },
+      }).success,
+    ).toBe(false);
   });
 
   it('entries are NON-recursive: a nested fallbacks key on an entry is stripped (zod default)', () => {
@@ -889,11 +958,13 @@ describe('slot fallback chains (09-12 task-model fallback)', () => {
       generateTextPayloadSchema.parse({ ref: { keyId: 'k1', modelId: 'm' }, request }).fallbacks,
     ).toBeUndefined();
     // Empty [] rejected (two-state, same as the slot face).
-    expect(generateTextPayloadSchema.safeParse({
-      ref: { keyId: 'k1', modelId: 'm' },
-      request,
-      fallbacks: [],
-    }).success).toBe(false);
+    expect(
+      generateTextPayloadSchema.safeParse({
+        ref: { keyId: 'k1', modelId: 'm' },
+        request,
+        fallbacks: [],
+      }).success,
+    ).toBe(false);
   });
 
   it('response annotations: modelRef/fallbackTrace additive — absent unchanged, present round-trips, [] trace rejected', () => {
@@ -909,7 +980,71 @@ describe('slot fallback chains (09-12 task-model fallback)', () => {
     expect(annotated.fallbackTrace).toEqual([
       { keyId: 'k1', modelId: 'm', reason: 'quota: HTTP 429: rate limited' },
     ]);
-    expect(textGenerationResponseSchema.safeParse({ ...plain, fallbackTrace: [] }).success).toBe(false);
+    expect(textGenerationResponseSchema.safeParse({ ...plain, fallbackTrace: [] }).success).toBe(
+      false,
+    );
+  });
+});
+
+// ── 9.8 创作模式 W1：模型池 schema（design §1.2——多样性选模配置面，编排参数
+// 非第二用户控制面〔2026-08-21 决策 6dc39ac3〕；池成员 = 既有 key 配置的引用）──
+
+describe('model pools schema (9.8 W1)', () => {
+  const base = {
+    keys: [
+      {
+        id: 'k1',
+        name: 'Relay',
+        baseUrl: 'https://relay.example.com',
+        apiKey: 'sk',
+        models: [{ id: 'qwen-max', capability: 'text', alias: 'Qwen Max', enabled: true }],
+      },
+    ],
+  };
+  const pools = {
+    council: [
+      { keyId: 'k1', modelId: 'qwen-max' },
+      { keyId: 'k2', modelId: 'glm-5.3' },
+    ],
+    灵感: [{ keyId: 'k1', modelId: 'kimi-k3' }],
+  };
+
+  it('absent pools parses unchanged (zero migration)', () => {
+    expect(modelConfigSchema.parse(base).pools).toBeUndefined();
+    expect(modelConfigSaveSchema.parse(base).pools).toBeUndefined();
+  });
+
+  it('parses a multi-pool record on both faces (config + save) — CJK names first-class', () => {
+    expect(modelConfigSchema.parse({ ...base, pools }).pools).toEqual(pools);
+    expect(modelConfigSaveSchema.parse({ ...base, pools }).pools).toEqual(pools);
+  });
+
+  it('REJECTS an empty pool [] — two-state contract (ABSENT = no pool / ≥1 = pool)', () => {
+    expect(taskModelPoolSchema.safeParse([]).success).toBe(false);
+    expect(modelConfigSchema.safeParse({ ...base, pools: { council: [] } }).success).toBe(false);
+  });
+
+  it('REJECTS flat-key-unsafe names (dot / colon / space) — the name rides `pools.<名>.N.*` keys', () => {
+    for (const bad of ['bad.name', 'bad:name', 'bad name', '']) {
+      expect(taskModelPoolNameSchema.safeParse(bad).success, JSON.stringify(bad)).toBe(false);
+    }
+    // Legal charset: letters (any script) / digits / _ / -, up to 64.
+    for (const good of ['council', '灵感池', 'pool_2', 'A-b', 'x'.repeat(64)]) {
+      expect(taskModelPoolNameSchema.safeParse(good).success, JSON.stringify(good)).toBe(true);
+    }
+    expect(taskModelPoolNameSchema.safeParse('x'.repeat(65)).success).toBe(false);
+  });
+
+  it('pool members are bare refs — redefinition fields (thinking policy) are stripped, not stored', () => {
+    // Pool members are REFERENCES to existing key configs; a policy-carrying
+    // member object parses to the bare ref (zod object strip) — the diversity
+    // face never becomes a per-member policy face.
+    expect(taskModelPoolEntrySchema.parse({ keyId: 'k1', modelId: 'm', thinking: 'high' })).toEqual(
+      {
+        keyId: 'k1',
+        modelId: 'm',
+      },
+    );
   });
 });
 
@@ -933,7 +1068,9 @@ describe('HTTP provider params face (09-12 子3)', () => {
     protocol: 'openai-compatible' as const,
     baseUrl: 'https://gw.example.com',
     apiKey: 'sk-gw',
-    models: [{ id: 'some-unknown-model', capability: 'text' as const, alias: 'Unknown', enabled: true }],
+    models: [
+      { id: 'some-unknown-model', capability: 'text' as const, alias: 'Unknown', enabled: true },
+    ],
   };
   const cliKeyBase = {
     id: 'agy',
@@ -964,13 +1101,27 @@ describe('HTTP provider params face (09-12 子3)', () => {
   it('customHeaders: 合法 header 名可解析；带点/带空格拒收（flat-YAML dotted-key 歧义防线）', () => {
     const ok = apiKeyEntrySchema.parse({
       ...httpKeyBase,
-      customHeaders: { 'HTTP-Referer': 'https://closure.dev', 'X-Api-Token': 'tok', 'x-route-pool': 'b' },
+      customHeaders: {
+        'HTTP-Referer': 'https://closure.dev',
+        'X-Api-Token': 'tok',
+        'x-route-pool': 'b',
+      },
     });
-    expect(ok.customHeaders).toEqual({ 'HTTP-Referer': 'https://closure.dev', 'X-Api-Token': 'tok', 'x-route-pool': 'b' });
+    expect(ok.customHeaders).toEqual({
+      'HTTP-Referer': 'https://closure.dev',
+      'X-Api-Token': 'tok',
+      'x-route-pool': 'b',
+    });
 
-    const withDot = apiKeyEntrySchema.safeParse({ ...httpKeyBase, customHeaders: { 'X.Bad': 'v' } });
+    const withDot = apiKeyEntrySchema.safeParse({
+      ...httpKeyBase,
+      customHeaders: { 'X.Bad': 'v' },
+    });
     expect(withDot.success).toBe(false);
-    const withSpace = apiKeyEntrySchema.safeParse({ ...httpKeyBase, customHeaders: { 'X Bad': 'v' } });
+    const withSpace = apiKeyEntrySchema.safeParse({
+      ...httpKeyBase,
+      customHeaders: { 'X Bad': 'v' },
+    });
     expect(withSpace.success).toBe(false);
   });
 
@@ -978,7 +1129,10 @@ describe('HTTP provider params face (09-12 子3)', () => {
 
   it('CR-17: header 名含下划线可解析（RFC 7230 token 合法字符），双面', () => {
     for (const name of ['X_Tenant', 'x-custom_route', 'A0-_']) {
-      const strict = apiKeyEntrySchema.safeParse({ ...httpKeyBase, customHeaders: { [name]: 'v' } });
+      const strict = apiKeyEntrySchema.safeParse({
+        ...httpKeyBase,
+        customHeaders: { [name]: 'v' },
+      });
       expect(strict.success, `strict face must accept ${name}`).toBe(true);
       const save = modelConfigSaveSchema.safeParse({
         keys: [{ ...httpKeyBase, apiKey: '', customHeaders: { [name]: 'v' } }],
@@ -988,11 +1142,24 @@ describe('HTTP provider params face (09-12 子3)', () => {
   });
 
   it('CR-17: header 值含 CR/LF/控制字符拒收（Headers.set 请求时才炸 → save 期拦），双面', () => {
-    for (const value of ['a\rb', 'a\nb', 'a\r\nb', 'a\u0000b', 'a\u0007b', 'a\u001Fb', 'a\u007Fb']) {
-      const strict = apiKeyEntrySchema.safeParse({ ...httpKeyBase, customHeaders: { 'X-Route': value } });
+    for (const value of [
+      'a\rb',
+      'a\nb',
+      'a\r\nb',
+      'a\u0000b',
+      'a\u0007b',
+      'a\u001Fb',
+      'a\u007Fb',
+    ]) {
+      const strict = apiKeyEntrySchema.safeParse({
+        ...httpKeyBase,
+        customHeaders: { 'X-Route': value },
+      });
       expect(strict.success, `strict face must reject ${JSON.stringify(value)}`).toBe(false);
       if (strict.success === false) {
-        expect(strict.error.issues.some((i) => i.path.join('.').startsWith('customHeaders.X-Route'))).toBe(true);
+        expect(
+          strict.error.issues.some((i) => i.path.join('.').startsWith('customHeaders.X-Route')),
+        ).toBe(true);
       }
       const save = modelConfigSaveSchema.safeParse({
         keys: [{ ...httpKeyBase, apiKey: '', customHeaders: { 'X-Route': value } }],
@@ -1000,29 +1167,40 @@ describe('HTTP provider params face (09-12 子3)', () => {
       expect(save.success, `save face must reject ${JSON.stringify(value)}`).toBe(false);
     }
     // 正常值（含非 ASCII、空格、长 token）放行。
-    expect(apiKeyEntrySchema.safeParse({
-      ...httpKeyBase,
-      customHeaders: { 'X-Note': 'plan 台账 · v2', 'Authorization': 'Bearer sk-gw-1234567890' },
-    }).success).toBe(true);
+    expect(
+      apiKeyEntrySchema.safeParse({
+        ...httpKeyBase,
+        customHeaders: { 'X-Note': 'plan 台账 · v2', Authorization: 'Bearer sk-gw-1234567890' },
+      }).success,
+    ).toBe(true);
   });
 
   it('CR-17: header 值长度上限 8192——超长拒收、边界过', () => {
-    expect(apiKeyEntrySchema.safeParse({
-      ...httpKeyBase,
-      customHeaders: { 'X-Big': 'x'.repeat(8192) },
-    }).success).toBe(true);
-    expect(apiKeyEntrySchema.safeParse({
-      ...httpKeyBase,
-      customHeaders: { 'X-Big': 'x'.repeat(8193) },
-    }).success).toBe(false);
+    expect(
+      apiKeyEntrySchema.safeParse({
+        ...httpKeyBase,
+        customHeaders: { 'X-Big': 'x'.repeat(8192) },
+      }).success,
+    ).toBe(true);
+    expect(
+      apiKeyEntrySchema.safeParse({
+        ...httpKeyBase,
+        customHeaders: { 'X-Big': 'x'.repeat(8193) },
+      }).success,
+    ).toBe(false);
   });
 
   it('wire 序列化语义头（content-type/content-length/accept/host）blocklist 拒收——大小写不敏感，双面（entry+save）', () => {
     for (const name of ['content-type', 'Content-Length', 'ACCEPT', 'host']) {
-      const strict = apiKeyEntrySchema.safeParse({ ...httpKeyBase, customHeaders: { [name]: 'v' } });
+      const strict = apiKeyEntrySchema.safeParse({
+        ...httpKeyBase,
+        customHeaders: { [name]: 'v' },
+      });
       expect(strict.success, `strict face must reject ${name}`).toBe(false);
       if (strict.success === false) {
-        expect(strict.error.issues.some((i) => i.path.join('.') === `customHeaders.${name}`)).toBe(true);
+        expect(strict.error.issues.some((i) => i.path.join('.') === `customHeaders.${name}`)).toBe(
+          true,
+        );
       }
       const save = modelConfigSaveSchema.safeParse({
         keys: [{ ...httpKeyBase, apiKey: '', customHeaders: { [name]: 'v' } }],
@@ -1030,10 +1208,12 @@ describe('HTTP provider params face (09-12 子3)', () => {
       expect(save.success, `save face must reject ${name}`).toBe(false);
     }
     // 非 blocklist 头（含同名内建鉴权头 = 网关替代鉴权语义）放行。
-    expect(apiKeyEntrySchema.safeParse({
-      ...httpKeyBase,
-      customHeaders: { authorization: 'Bearer gateway-token' },
-    }).success).toBe(true);
+    expect(
+      apiKeyEntrySchema.safeParse({
+        ...httpKeyBase,
+        customHeaders: { authorization: 'Bearer gateway-token' },
+      }).success,
+    ).toBe(true);
   });
 
   // ── timeoutSeconds / streamingDisabled / verifySsl 形态 ──
@@ -1049,20 +1229,28 @@ describe('HTTP provider params face (09-12 子3)', () => {
     expect(withAll.streamingDisabled).toBe(true);
     expect(withAll.verifySsl).toBe(true);
     for (const bad of [0, -5, 1.5]) {
-      expect(apiKeyEntrySchema.safeParse({ ...httpKeyBase, timeoutSeconds: bad }).success).toBe(false);
+      expect(apiKeyEntrySchema.safeParse({ ...httpKeyBase, timeoutSeconds: bad }).success).toBe(
+        false,
+      );
     }
   });
 
   it('CR-7: timeoutSeconds 上界 = KEY_TIMEOUT_SECONDS_RANGE.max（86400）——超界拒收（数日级 abort 窗不是特性）', () => {
-    expect(apiKeyEntrySchema.safeParse({
-      ...httpKeyBase,
-      timeoutSeconds: KEY_TIMEOUT_SECONDS_RANGE.max,
-    }).success).toBe(true);
-    expect(apiKeyEntrySchema.safeParse({
-      ...httpKeyBase,
-      timeoutSeconds: KEY_TIMEOUT_SECONDS_RANGE.max + 1,
-    }).success).toBe(false);
-    expect(apiKeyEntrySchema.safeParse({ ...httpKeyBase, timeoutSeconds: 9_999_999 }).success).toBe(false);
+    expect(
+      apiKeyEntrySchema.safeParse({
+        ...httpKeyBase,
+        timeoutSeconds: KEY_TIMEOUT_SECONDS_RANGE.max,
+      }).success,
+    ).toBe(true);
+    expect(
+      apiKeyEntrySchema.safeParse({
+        ...httpKeyBase,
+        timeoutSeconds: KEY_TIMEOUT_SECONDS_RANGE.max + 1,
+      }).success,
+    ).toBe(false);
+    expect(apiKeyEntrySchema.safeParse({ ...httpKeyBase, timeoutSeconds: 9_999_999 }).success).toBe(
+      false,
+    );
   });
 
   it('CR-7: 域常量单源与 schema 边界一致（MODEL_DEFAULT_RANGES / MODEL_PRICING_RANGE——防常量与 zod 域漂移）', () => {
@@ -1070,19 +1258,34 @@ describe('HTTP provider params face (09-12 子3)', () => {
     expect(MODEL_DEFAULT_RANGES.topP).toEqual({ min: 0, max: 1, integer: false });
     expect(MODEL_DEFAULT_RANGES.frequencyPenalty).toEqual({ min: -2, max: 2, integer: false });
     expect(MODEL_DEFAULT_RANGES.presencePenalty).toEqual({ min: -2, max: 2, integer: false });
-    expect(MODEL_DEFAULT_RANGES.contextWindow).toEqual({ min: 1, max: Number.MAX_SAFE_INTEGER, integer: true });
-    expect(MODEL_DEFAULT_RANGES.maxOutputTokens).toEqual({ min: 1, max: Number.MAX_SAFE_INTEGER, integer: true });
+    expect(MODEL_DEFAULT_RANGES.contextWindow).toEqual({
+      min: 1,
+      max: Number.MAX_SAFE_INTEGER,
+      integer: true,
+    });
+    expect(MODEL_DEFAULT_RANGES.maxOutputTokens).toEqual({
+      min: 1,
+      max: Number.MAX_SAFE_INTEGER,
+      integer: true,
+    });
     expect(MODEL_PRICING_RANGE.min).toBe(0);
     // 越上界一档必须拒（常量与 schema 是同一真相源的两侧）。
-    expect(modelDefaultsSchema.safeParse({ temperature: MODEL_DEFAULT_RANGES.temperature.max + 0.1 }).success).toBe(false);
-    expect(pricingSchema.safeParse({ inputPerMillion: MODEL_PRICING_RANGE.min - 0.1 }).success).toBe(false);
+    expect(
+      modelDefaultsSchema.safeParse({ temperature: MODEL_DEFAULT_RANGES.temperature.max + 0.1 })
+        .success,
+    ).toBe(false);
+    expect(
+      pricingSchema.safeParse({ inputPerMillion: MODEL_PRICING_RANGE.min - 0.1 }).success,
+    ).toBe(false);
   });
 
   // ── defaults 语义面 ──
 
   it('defaults 空对象拒收（二态契约：ABSENT=无默认 / ≥1 键=有默认）', () => {
     expect(modelDefaultsSchema.safeParse({}).success).toBe(false);
-    expect(discoveredModelSchema.safeParse({ ...httpKeyBase.models[0]!, defaults: {} }).success).toBe(false);
+    expect(
+      discoveredModelSchema.safeParse({ ...httpKeyBase.models[0]!, defaults: {} }).success,
+    ).toBe(false);
     expect(modelDefaultsSchema.safeParse({ temperature: 1 }).success).toBe(true);
   });
 
@@ -1094,11 +1297,15 @@ describe('HTTP provider params face (09-12 子3)', () => {
     expect(modelDefaultsSchema.parse({ topP: 0 }).topP).toBe(0);
     expect(modelDefaultsSchema.parse({ topP: 1 }).topP).toBe(1);
     expect(modelDefaultsSchema.safeParse({ topP: 1.1 }).success).toBe(false);
-    expect(modelDefaultsSchema.parse({ frequencyPenalty: -2, presencePenalty: 2 }).presencePenalty).toBe(2);
+    expect(
+      modelDefaultsSchema.parse({ frequencyPenalty: -2, presencePenalty: 2 }).presencePenalty,
+    ).toBe(2);
     expect(modelDefaultsSchema.safeParse({ frequencyPenalty: -2.5 }).success).toBe(false);
     expect(modelDefaultsSchema.safeParse({ presencePenalty: 2.5 }).success).toBe(false);
     // 窗口族：正整数。
-    expect(modelDefaultsSchema.parse({ contextWindow: 200_000, maxOutputTokens: 8192 }).contextWindow).toBe(200_000);
+    expect(
+      modelDefaultsSchema.parse({ contextWindow: 200_000, maxOutputTokens: 8192 }).contextWindow,
+    ).toBe(200_000);
     expect(modelDefaultsSchema.safeParse({ contextWindow: 0 }).success).toBe(false);
     expect(modelDefaultsSchema.safeParse({ maxOutputTokens: 1.5 }).success).toBe(false);
   });
@@ -1108,22 +1315,30 @@ describe('HTTP provider params face (09-12 子3)', () => {
     const parsed = discoveredModelSchema.parse({ ...httpKeyBase.models[0]!, extraBody: nested });
     expect(parsed.extraBody).toEqual(nested);
 
-    expect(discoveredModelSchema.safeParse({
-      ...httpKeyBase.models[0]!,
-      extraBody: { ghost: undefined },
-    }).success).toBe(false);
-    expect(discoveredModelSchema.safeParse({
-      ...httpKeyBase.models[0]!,
-      extraBody: { fn: () => 1 },
-    }).success).toBe(false);
-    expect(discoveredModelSchema.safeParse({
-      ...httpKeyBase.models[0]!,
-      extraBody: { nan: Number.NaN },
-    }).success).toBe(false);
-    expect(discoveredModelSchema.safeParse({
-      ...httpKeyBase.models[0]!,
-      extraBody: { inf: Number.POSITIVE_INFINITY },
-    }).success).toBe(false);
+    expect(
+      discoveredModelSchema.safeParse({
+        ...httpKeyBase.models[0]!,
+        extraBody: { ghost: undefined },
+      }).success,
+    ).toBe(false);
+    expect(
+      discoveredModelSchema.safeParse({
+        ...httpKeyBase.models[0]!,
+        extraBody: { fn: () => 1 },
+      }).success,
+    ).toBe(false);
+    expect(
+      discoveredModelSchema.safeParse({
+        ...httpKeyBase.models[0]!,
+        extraBody: { nan: Number.NaN },
+      }).success,
+    ).toBe(false);
+    expect(
+      discoveredModelSchema.safeParse({
+        ...httpKeyBase.models[0]!,
+        extraBody: { inf: Number.POSITIVE_INFINITY },
+      }).success,
+    ).toBe(false);
   });
 
   it('pricing 三价非负 finite：合法过、负价/Infinity 拒收', () => {
@@ -1131,15 +1346,23 @@ describe('HTTP provider params face (09-12 子3)', () => {
       ...httpKeyBase.models[0]!,
       pricing: { inputPerMillion: 0.5, outputPerMillion: 2, cachedInputPerMillion: 0.05 },
     });
-    expect(parsed.pricing).toEqual({ inputPerMillion: 0.5, outputPerMillion: 2, cachedInputPerMillion: 0.05 });
-    expect(discoveredModelSchema.safeParse({
-      ...httpKeyBase.models[0]!,
-      pricing: { inputPerMillion: -1 },
-    }).success).toBe(false);
-    expect(discoveredModelSchema.safeParse({
-      ...httpKeyBase.models[0]!,
-      pricing: { outputPerMillion: Number.POSITIVE_INFINITY },
-    }).success).toBe(false);
+    expect(parsed.pricing).toEqual({
+      inputPerMillion: 0.5,
+      outputPerMillion: 2,
+      cachedInputPerMillion: 0.05,
+    });
+    expect(
+      discoveredModelSchema.safeParse({
+        ...httpKeyBase.models[0]!,
+        pricing: { inputPerMillion: -1 },
+      }).success,
+    ).toBe(false);
+    expect(
+      discoveredModelSchema.safeParse({
+        ...httpKeyBase.models[0]!,
+        pricing: { outputPerMillion: Number.POSITIVE_INFINITY },
+      }).success,
+    ).toBe(false);
   });
 
   it('新字段全量形态双面 round-trip（entry + save 镜像）', () => {
@@ -1149,12 +1372,21 @@ describe('HTTP provider params face (09-12 子3)', () => {
       timeoutSeconds: 90,
       streamingDisabled: true,
       verifySsl: true,
-      models: [{
-        ...httpKeyBase.models[0]!,
-        defaults: { temperature: 0.7, topP: 0.9, frequencyPenalty: 0.1, presencePenalty: 0.2, contextWindow: 131072, maxOutputTokens: 16384 },
-        extraBody: { safe_prompt: true },
-        pricing: { inputPerMillion: 1, outputPerMillion: 3 },
-      }],
+      models: [
+        {
+          ...httpKeyBase.models[0]!,
+          defaults: {
+            temperature: 0.7,
+            topP: 0.9,
+            frequencyPenalty: 0.1,
+            presencePenalty: 0.2,
+            contextWindow: 131072,
+            maxOutputTokens: 16384,
+          },
+          extraBody: { safe_prompt: true },
+          pricing: { inputPerMillion: 1, outputPerMillion: 3 },
+        },
+      ],
     };
     expect(apiKeyEntrySchema.parse(entry)).toEqual(entry);
     expect(modelConfigSaveSchema.parse({ keys: [entry] })).toEqual({ keys: [entry] });
@@ -1169,29 +1401,41 @@ describe('HTTP provider params face (09-12 子3)', () => {
       { streamingDisabled: true },
     ]) {
       expect(apiKeyEntrySchema.safeParse({ ...cliKeyBase, ...patch }).success).toBe(false);
-      expect(modelConfigSaveSchema.safeParse({ keys: [{ ...cliKeyBase, apiKey: '', ...patch }] }).success).toBe(false);
+      expect(
+        modelConfigSaveSchema.safeParse({ keys: [{ ...cliKeyBase, apiKey: '', ...patch }] })
+          .success,
+      ).toBe(false);
     }
   });
 
-  it('CLI 键模型级禁采样族四字段 + maxOutputTokens + extraBody；contextWindow / pricing 放行', () => {
-    for (const banned of ['temperature', 'topP', 'frequencyPenalty', 'presencePenalty', 'maxOutputTokens']) {
+  it('CLI 键拒采样参数和extraBody，允许经能力检查的输出上限与contextWindow / pricing', () => {
+    for (const banned of ['temperature', 'topP', 'frequencyPenalty', 'presencePenalty']) {
       const result = apiKeyEntrySchema.safeParse({
         ...cliKeyBase,
         models: [{ ...cliKeyBase.models[0]!, defaults: { [banned]: 1 } }],
       });
       expect(result.success, `CLI key must reject defaults.${banned}`).toBe(false);
     }
-    expect(apiKeyEntrySchema.safeParse({
-      ...cliKeyBase,
-      models: [{ ...cliKeyBase.models[0]!, extraBody: { x: 1 } }],
-    }).success).toBe(false);
+    expect(
+      apiKeyEntrySchema.safeParse({
+        ...cliKeyBase,
+        models: [{ ...cliKeyBase.models[0]!, extraBody: { x: 1 } }],
+      }).success,
+    ).toBe(false);
 
     // 放行面：contextWindow（agent 压缩红线在 CLI 调用前计算）+ pricing（纯元数据）。
     const allowed = apiKeyEntrySchema.parse({
       ...cliKeyBase,
-      models: [{ ...cliKeyBase.models[0]!, defaults: { contextWindow: 1_048_576 }, pricing: { inputPerMillion: 0 } }],
+      models: [
+        {
+          ...cliKeyBase.models[0]!,
+          defaults: { contextWindow: 1_048_576, maxOutputTokens: 4096 },
+          pricing: { inputPerMillion: 0 },
+        },
+      ],
     });
     expect(allowed.models[0].defaults?.contextWindow).toBe(1_048_576);
+    expect(allowed.models[0].defaults?.maxOutputTokens).toBe(4096);
     expect(allowed.models[0].pricing?.inputPerMillion).toBe(0);
   });
 
@@ -1219,14 +1463,20 @@ describe('HTTP provider params face (09-12 子3)', () => {
       fallbacks: [{ keyId: 'k2', modelId: 'b' }],
     };
     expect(slotAssignmentSchema.parse(enriched)).toEqual(enriched);
-    expect(modelConfigSchema.parse({
-      keys: [httpKeyBase],
-      taskModels: { dialogue: enriched },
-    }).taskModels).toEqual({ dialogue: enriched });
+    expect(
+      modelConfigSchema.parse({
+        keys: [httpKeyBase],
+        taskModels: { dialogue: enriched },
+      }).taskModels,
+    ).toEqual({ dialogue: enriched });
     // 旧形态（ref-only）不变。
-    expect(slotAssignmentSchema.parse({ keyId: 'k1', modelId: 'm' }).contextWindowTokens).toBeUndefined();
+    expect(
+      slotAssignmentSchema.parse({ keyId: 'k1', modelId: 'm' }).contextWindowTokens,
+    ).toBeUndefined();
     // 非正整数拒收。
-    expect(slotAssignmentSchema.safeParse({ keyId: 'k1', modelId: 'm', contextWindowTokens: 0 }).success).toBe(false);
+    expect(
+      slotAssignmentSchema.safeParse({ keyId: 'k1', modelId: 'm', contextWindowTokens: 0 }).success,
+    ).toBe(false);
   });
 
   // ── resolveModelInfoWithDefaults：limits 逐字段合成 ──
@@ -1241,14 +1491,19 @@ describe('HTTP provider params face (09-12 子3)', () => {
   it('resolveModelInfoWithDefaults：逐字段覆盖——只填 contextWindow 时 registry maxOutputTokens 保留', () => {
     const merged = resolveModelInfoWithDefaults('gpt-5-mini', { contextWindow: 99_999 });
     expect(merged.limits).toEqual({ contextWindow: 99_999, maxOutputTokens: 128_000 }); // registry: 400K/128K
-    const both = resolveModelInfoWithDefaults('gpt-5-mini', { contextWindow: 1, maxOutputTokens: 2 });
+    const both = resolveModelInfoWithDefaults('gpt-5-mini', {
+      contextWindow: 1,
+      maxOutputTokens: 2,
+    });
     expect(both.limits).toEqual({ contextWindow: 1, maxOutputTokens: 2 });
   });
 
   it('resolveModelInfoWithDefaults：registry 无 limits 的未知模型 + 单字段 = 单键 limits（显式覆盖形态）', () => {
     const single = resolveModelInfoWithDefaults('totally-unknown-model', { contextWindow: 65_536 });
     expect(single.limits).toEqual({ contextWindow: 65_536 });
-    const capOnly = resolveModelInfoWithDefaults('totally-unknown-model', { maxOutputTokens: 4_096 });
+    const capOnly = resolveModelInfoWithDefaults('totally-unknown-model', {
+      maxOutputTokens: 4_096,
+    });
     expect(capOnly.limits).toEqual({ maxOutputTokens: 4_096 });
   });
 });
@@ -1302,7 +1557,10 @@ describe('model registry thinking kinds + limits (thinking adapters task)', () =
     });
     expect(resolveModelInfo('glm-5.3').alias).toBe('GLM 5.3'); // alias unchanged vs the old generic pattern
     expect(resolveModelInfo('glm-5.2').thinking).toBe('glm-dynamic-effort');
-    expect(resolveModelInfo('glm-5.2').limits).toEqual({ contextWindow: 1_048_576, maxOutputTokens: 131_072 });
+    expect(resolveModelInfo('glm-5.2').limits).toEqual({
+      contextWindow: 1_048_576,
+      maxOutputTokens: 131_072,
+    });
     expect(resolveModelInfo('glm-5.1')).toMatchObject({
       thinking: 'glm-dynamic-basic',
       limits: { contextWindow: 204_800, maxOutputTokens: 131_072 },
@@ -1336,7 +1594,10 @@ describe('model registry thinking kinds + limits (thinking adapters task)', () =
     expect(resolveModelInfo('kimi-k2.7').thinking).toBe('kimi-k27-forced');
     expect(resolveModelInfo('kimi-k2.7-code').thinking).toBe('kimi-k27-forced');
     expect(resolveModelInfo('kimi-k2.7-code-highspeed').thinking).toBe('kimi-k27-forced');
-    expect(resolveModelInfo('kimi-k2.7-code').limits).toEqual({ contextWindow: 262_144, maxOutputTokens: 32_768 });
+    expect(resolveModelInfo('kimi-k2.7-code').limits).toEqual({
+      contextWindow: 262_144,
+      maxOutputTokens: 32_768,
+    });
   });
 
   it('deepseek family pattern carries kind + limits', () => {
@@ -1368,8 +1629,23 @@ describe('model registry thinking kinds + limits (thinking adapters task)', () =
     // 4.6 (and everything unlisted) falls to the claude-4x fallback without limits.
     expect(resolveModelInfo('claude-sonnet-4-6').thinking).toBe('claude-4x');
     expect(resolveModelInfo('claude-sonnet-4-6').limits).toBeUndefined();
-    // Budget generations carry no limits (output ceilings not verified in research C).
-    expect(resolveModelInfo('claude-opus-4-5').limits).toBeUndefined();
+    // Budget generations carry their documented 200K / 64K limits so thinking max/custom stays within ceiling.
+    expect(resolveModelInfo('claude-opus-4-5').limits).toEqual({
+      contextWindow: 200_000,
+      maxOutputTokens: 64_000,
+    });
+    expect(resolveModelInfo('claude-sonnet-4-5').limits).toEqual({
+      contextWindow: 200_000,
+      maxOutputTokens: 64_000,
+    });
+    expect(resolveModelInfo('claude-haiku-4-5').limits).toEqual({
+      contextWindow: 200_000,
+      maxOutputTokens: 64_000,
+    });
+    expect(resolveModelInfo('claude-3-7-sonnet-latest').limits).toEqual({
+      contextWindow: 200_000,
+      maxOutputTokens: 64_000,
+    });
   });
 
   it('gemini / openai-o / gpt5 kinds with limits', () => {
@@ -1473,12 +1749,54 @@ describe('model registry vision marks (B1 agent attachments)', () => {
   });
 });
 
+// ── 9.8 创作模式 W1：vendor 家族键（pickFromPool 家族去重的 registry 单源分组键）──
+describe('resolveModelFamily (9.8 W1 — pool family dedup)', () => {
+  it('版本兄弟姐妹坍缩到同一家族（registry alias 前导字母段，lowercase）', () => {
+    expect(resolveModelFamily('glm-5.3')).toBe('glm');
+    expect(resolveModelFamily('glm-5.2')).toBe('glm');
+    expect(resolveModelFamily('glm-4.6')).toBe('glm');
+    expect(resolveModelFamily('glm-4.5v')).toBe('glm');
+    expect(resolveModelFamily('claude-opus-5')).toBe('claude');
+    expect(resolveModelFamily('claude-sonnet-4-5')).toBe('claude');
+    expect(resolveModelFamily('kimi-k3')).toBe('kimi');
+    expect(resolveModelFamily('kimi-k2.7')).toBe('kimi');
+    expect(resolveModelFamily('deepseek-chat')).toBe('deepseek');
+    expect(resolveModelFamily('qwen-max')).toBe('qwen');
+    expect(resolveModelFamily('gemini-2.5-flash')).toBe('gemini');
+  });
+
+  it('o 系与 gpt 系刻意分键（不同世代 = 多样性意义上的真不同源）', () => {
+    expect(resolveModelFamily('o3')).toBe('o');
+    expect(resolveModelFamily('o4-mini')).toBe('o');
+    expect(resolveModelFamily('gpt-4o')).toBe('gpt');
+    expect(resolveModelFamily('gpt-5.1')).toBe('gpt');
+  });
+
+  it('未知模型整串作键（不假坍缩共享前缀）；basename 二轮 mirror resolveModelInfo', () => {
+    // 两个未知模型共享字母前缀 ≠ 同家族——按成员级去重各自独立。
+    expect(resolveModelFamily('my-custom-model')).toBe('my-custom-model');
+    expect(resolveModelFamily('my-other-model')).toBe('my-other-model');
+    // org 前缀 id：basename 已知家族 → 家族键；basename 未知 → basename 整串。
+    expect(resolveModelFamily('Pro/GLM/glm-4.5v')).toBe('glm');
+    expect(resolveModelFamily('Pro/BAAI/bge-m3')).toBe('bge');
+    expect(resolveModelFamily('org/unknown-one')).toBe('unknown-one');
+  });
+
+  it('同 id 双 key（中转复售）同键——pickFromPool 的族内去重面由此成立', () => {
+    expect(resolveModelFamily('glm-5.3')).toBe(resolveModelFamily('glm-5.3'));
+  });
+});
+
 // ── A 波 09-01 CR patch：inbox 附件 IPC 契约（CR-010 notes / CR-013 capturedMtime）──
 describe('inbox attachment IPC contracts (09-01 A-wave, CR-010/CR-013)', () => {
   it('三通道均在 desktopIpcSchema channel 枚举内（preload/securitySurface 白名单的契约面）', () => {
     expect(desktopIpcSchema.safeParse({ channel: 'project:parse-inbox-doc' }).success).toBe(true);
-    expect(desktopIpcSchema.safeParse({ channel: 'project:resolve-inbox-attachment' }).success).toBe(true);
-    expect(desktopIpcSchema.safeParse({ channel: 'project:store-attachment-description' }).success).toBe(true);
+    expect(
+      desktopIpcSchema.safeParse({ channel: 'project:resolve-inbox-attachment' }).success,
+    ).toBe(true);
+    expect(
+      desktopIpcSchema.safeParse({ channel: 'project:store-attachment-description' }).success,
+    ).toBe(true);
     expect(desktopIpcSchema.safeParse({ channel: 'project:not-a-channel' }).success).toBe(false);
   });
 
@@ -1513,36 +1831,49 @@ describe('research config save schema (CR P6/P10)', () => {
   const baseSave = {
     net: { proxyMode: 'system' as const },
     search: {
-      searxngLocalhostProbe: true,
+      jinaFallbackEnabled: false,
     },
     docParser: {},
   };
 
   it('P6: search keys accept the THREE-state sentinel — string | null | absent', () => {
     expect(researchConfigSaveSchema.safeParse(baseSave).success).toBe(true);
-    expect(researchConfigSaveSchema.safeParse({
-      ...baseSave,
-      search: { ...baseSave.search, tavilyApiKey: 'tvly-x' },
-    }).success).toBe(true);
+    expect(
+      researchConfigSaveSchema.safeParse({
+        ...baseSave,
+        search: { ...baseSave.search, tavilyApiKey: 'tvly-x' },
+      }).success,
+    ).toBe(true);
     // null = explicit CLEAR — the whole point of P6.
-    expect(researchConfigSaveSchema.safeParse({
-      ...baseSave,
-      search: { ...baseSave.search, tavilyApiKey: null, bochaApiKey: null },
-    }).success).toBe(true);
+    expect(
+      researchConfigSaveSchema.safeParse({
+        ...baseSave,
+        search: { ...baseSave.search, tavilyApiKey: null, bochaApiKey: null },
+      }).success,
+    ).toBe(true);
     // '' = keep-existing (redact sentinel) still accepted.
-    expect(researchConfigSaveSchema.safeParse({
-      ...baseSave,
-      search: { ...baseSave.search, tavilyApiKey: '' },
-    }).success).toBe(true);
+    expect(
+      researchConfigSaveSchema.safeParse({
+        ...baseSave,
+        search: { ...baseSave.search, tavilyApiKey: '' },
+      }).success,
+    ).toBe(true);
     // Non-string garbage stays rejected.
-    expect(researchConfigSaveSchema.safeParse({
-      ...baseSave,
-      search: { ...baseSave.search, tavilyApiKey: 42 },
-    }).success).toBe(false);
+    expect(
+      researchConfigSaveSchema.safeParse({
+        ...baseSave,
+        search: { ...baseSave.search, tavilyApiKey: 42 },
+      }).success,
+    ).toBe(false);
   });
 
   it('P10: wikiSiteOverrideSchema rejects a malformed apiBaseUrl at the boundary', () => {
-    const good = { id: 'prts', name: 'PRTS', apiBaseUrl: 'https://prts.wiki', searchKind: 'fulltext' as const };
+    const good = {
+      id: 'prts',
+      name: 'PRTS',
+      apiBaseUrl: 'https://prts.wiki',
+      searchKind: 'fulltext' as const,
+    };
     expect(wikiSiteOverrideSchema.parse(good).apiBaseUrl).toBe('https://prts.wiki');
     // `.url()` = parseability only — `ftp://` parses, so scheme enforcement
     // stays with the runtime SSRF guard (assertPublicHttpUrl blocks non-http).
@@ -1599,7 +1930,10 @@ describe('sessionId additive on generation request (C3.1 usage ledger)', () => {
   });
 
   it('在场值直通（网关 wire → 协议入口归一落 ctx 落列）', () => {
-    const parsed = textGenerationRequestSchema.parse({ ...baseRequest, sessionId: 'sess-leader-1' });
+    const parsed = textGenerationRequestSchema.parse({
+      ...baseRequest,
+      sessionId: 'sess-leader-1',
+    });
     expect(parsed.sessionId).toBe('sess-leader-1');
   });
 
@@ -1632,13 +1966,21 @@ describe('cacheControl additive on generation request (09-12 system stabilizatio
   });
 
   it('true / false 均直通（false = 显式关，协议层与缺省同 wire 形态）', () => {
-    expect(textGenerationRequestSchema.parse({ ...baseRequest, cacheControl: true }).cacheControl).toBe(true);
-    expect(textGenerationRequestSchema.parse({ ...baseRequest, cacheControl: false }).cacheControl).toBe(false);
+    expect(
+      textGenerationRequestSchema.parse({ ...baseRequest, cacheControl: true }).cacheControl,
+    ).toBe(true);
+    expect(
+      textGenerationRequestSchema.parse({ ...baseRequest, cacheControl: false }).cacheControl,
+    ).toBe(false);
   });
 
   it('非 boolean 被拒（IPC 边界守门——字符串/数字不入协议层）', () => {
-    expect(textGenerationRequestSchema.safeParse({ ...baseRequest, cacheControl: 'true' }).success).toBe(false);
-    expect(textGenerationRequestSchema.safeParse({ ...baseRequest, cacheControl: 1 }).success).toBe(false);
+    expect(
+      textGenerationRequestSchema.safeParse({ ...baseRequest, cacheControl: 'true' }).success,
+    ).toBe(false);
+    expect(textGenerationRequestSchema.safeParse({ ...baseRequest, cacheControl: 1 }).success).toBe(
+      false,
+    );
   });
 
   it('经 generateTextPayloadSchema 全载荷穿透（JSON 往返后存活——agent seam → shell 网关透传链前提）', () => {
@@ -1672,12 +2014,16 @@ describe('estimateUsageCost（¥ 估算纯函数，design §3 计价式）', () 
   const fullPricing = { inputPerMillion: 1, outputPerMillion: 3, cachedInputPerMillion: 0.1 };
 
   it('基础计价：input×input价 + output×output价，÷1M', () => {
-    expect(estimateUsageCost({ inputTokens: 1_000_000, outputTokens: 1_000_000 }, fullPricing)).toBe(4);
+    expect(
+      estimateUsageCost({ inputTokens: 1_000_000, outputTokens: 1_000_000 }, fullPricing),
+    ).toBe(4);
   });
 
   it('thinking 无专门价按 output 价折算；cache_read 无专门价回退 input 价', () => {
     // thinking 1M × 3 + cache_read 1M × 0.1（有专门价）= 3.1
-    expect(estimateUsageCost({ thinkingTokens: 1_000_000, cacheReadTokens: 1_000_000 }, fullPricing)).toBeCloseTo(3.1, 10);
+    expect(
+      estimateUsageCost({ thinkingTokens: 1_000_000, cacheReadTokens: 1_000_000 }, fullPricing),
+    ).toBeCloseTo(3.1, 10);
     // 无专门价：cache_read 1M × input价 2 = 2
     expect(estimateUsageCost({ cacheReadTokens: 1_000_000 }, { inputPerMillion: 2 })).toBe(2);
   });
@@ -1692,5 +2038,26 @@ describe('estimateUsageCost（¥ 估算纯函数，design §3 计价式）', () 
     expect(estimateUsageCost({ inputTokens: 100 }, { outputPerMillion: 3 })).toBe(0);
     // tokens 全缺席但有价 → 0
     expect(estimateUsageCost({}, fullPricing)).toBe(0);
+  });
+
+  it('CLI 协议永不折算现金费用（antigravity-cli / codex-cli / claude-code-cli 恒返 undefined）', () => {
+    for (const protocol of ['antigravity-cli', 'codex-cli', 'claude-code-cli'] as const) {
+      expect(
+        estimateUsageCost(
+          {
+            protocol,
+            inputTokens: 1_000_000,
+            outputTokens: 500_000,
+            thinkingTokens: 200_000,
+            cacheReadTokens: 100_000,
+          },
+          fullPricing,
+        ),
+      ).toBeUndefined();
+    }
+    // 对照：HTTP 协议仍按单价正常折算
+    expect(
+      estimateUsageCost({ protocol: 'openai-compatible', inputTokens: 1_000_000 }, fullPricing),
+    ).toBe(1);
   });
 });

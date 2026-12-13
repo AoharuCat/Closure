@@ -14,7 +14,8 @@ import { extractChainDraftView } from '../src/features/agent-panel/chainEnvelope
 
 describe('extractChainDraftView — 锚点与终值', () => {
   it('完整信封：只出 text 值；title/信封语法/wordCount/<DRAFT_READY> 一概不渲', () => {
-    const raw = '{"title":"第3章 黄昏","text":"黄昏的荒野上，主角深吸一口气。","wordCount":1832,"chapterId":"ch-3"}\n<DRAFT_READY>';
+    const raw =
+      '{"title":"第3章 黄昏","text":"黄昏的荒野上，主角深吸一口气。","wordCount":1832,"chapterId":"ch-3"}\n<DRAFT_READY>';
     const view = extractChainDraftView(raw);
     expect(view).toEqual({ kind: 'closed', text: '黄昏的荒野上，主角深吸一口气。' });
   });
@@ -63,7 +64,8 @@ describe('extractChainDraftView — 转义还原', () => {
 
 describe('extractChainDraftView — chunk 边界切在转义中间', () => {
   it('按任意 chunk 边界增量喂入：单调追加、半截转义不渲、终值等于完整还原', () => {
-    const full = '{"title":"第3章","text":"第一行\\n第二行\\t缩进 \\ud83d\\ude00 结束\\n","wordCount":9}\n<DRAFT_READY>';
+    const full =
+      '{"title":"第3章","text":"第一行\\n第二行\\t缩进 \\ud83d\\ude00 结束\\n","wordCount":9}\n<DRAFT_READY>';
     // 逐字符喂入 = 最严酷的 chunk 切分（每个转义序列必被切散）。
     let acc = '';
     const seen: string[] = [];

@@ -1,4 +1,111 @@
+import { isCliProtocol } from './cliBridge';
 import type { ModelProtocol } from './model';
+import { z } from 'zod';
+
+const reportedCount = z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER);
+/** Counts are reported facts or estimates explicitly; missing counters stay unknown.
+ * Billing buckets are disjoint: adapters exclude separately priced cached/thinking
+ * quantities from inclusive input/output totals before supplying these counters. */
+export const billableUsageSchema = z.strictObject({
+  measurement: z.enum(['actual', 'estimated']),
+  inputTokens: reportedCount.optional(),
+  outputTokens: reportedCount.optional(),
+  thinkingTokens: reportedCount.optional(),
+  cacheReadTokens: reportedCount.optional(),
+  requests: reportedCount.optional(),
+  decisions: reportedCount.optional(),
+});
+export type BillableUsage = z.infer<typeof billableUsageSchema>;
+export const usageCurrencySchema = z
+  .string()
+  .regex(/^[A-Z]{3}$/, 'Use an explicit three-letter currency code');
+export const usagePriceComponentSchema = z.strictObject({
+  unit: z.enum([
+    'input-tokens',
+    'output-tokens',
+    'thinking-tokens',
+    'cached-input-tokens',
+    'requests',
+    'decisions',
+  ]),
+  per: z.number().finite().positive(),
+  amount: z.number().finite().nonnegative(),
+});
+export const usagePriceComponentsSchema = z
+  .array(usagePriceComponentSchema)
+  .min(1)
+  .superRefine((components, ctx) => {
+    if (new Set(components.map((component) => component.unit)).size !== components.length) {
+      ctx.addIssue({ code: 'custom', message: 'Only one price component per unit is allowed' });
+    }
+  });
+export type UsagePriceComponent = z.infer<typeof usagePriceComponentSchema>;
+export type UsageCostEstimate = {
+  kind: 'estimate';
+  currency: string;
+  /** Absent when any priced counter is unknown; never fabricated as zero. */
+  amount?: number;
+  knownSubtotal: number;
+  complete: boolean;
+  missingUnits: UsagePriceComponent['unit'][];
+  usageMeasurement: BillableUsage['measurement'];
+};
+
+/** Price-derived estimate, never a provider invoice. Currencies and measurement
+ * groups remain separate; a partial knownSubtotal is not a complete amount. */
+export type UsageCurrencyCost = {
+  currency: string;
+  usageMeasurement: BillableUsage['measurement'] | 'unknown';
+  calls: number;
+  knownSubtotal: number;
+  complete: boolean;
+  missingUnits: UsagePriceComponent['unit'][];
+};
+
+export type UsageBillingSummary = {
+  byCurrency: UsageCurrencyCost[];
+  /** Only the new billing domain: reported billableUsage without component prices.
+   * Pure legacy token/¥ records are outside this domain. */
+  unpricedCalls: number;
+};
+
+/** Mixed units share one explicit currency; no conversion or actual-charge claim. */
+export function estimateBillableUsageCost(
+  usage: BillableUsage,
+  pricing: {
+    currency: string;
+    components: UsagePriceComponent[];
+  },
+): UsageCostEstimate {
+  const counts = billableUsageSchema.parse(usage);
+  const currency = usageCurrencySchema.parse(pricing.currency);
+  const components = usagePriceComponentsSchema.parse(pricing.components);
+  const fields = {
+    'input-tokens': 'inputTokens',
+    'output-tokens': 'outputTokens',
+    'thinking-tokens': 'thinkingTokens',
+    'cached-input-tokens': 'cacheReadTokens',
+    requests: 'requests',
+    decisions: 'decisions',
+  } as const;
+  let knownSubtotal = 0;
+  const missingUnits: UsagePriceComponent['unit'][] = [];
+  for (const component of components) {
+    const count = counts[fields[component.unit]];
+    if (count === undefined && component.amount !== 0) missingUnits.push(component.unit);
+    else knownSubtotal += ((count ?? 0) / component.per) * component.amount;
+  }
+  if (!Number.isFinite(knownSubtotal)) throw new Error('usage-cost-overflow');
+  return {
+    kind: 'estimate',
+    currency,
+    knownSubtotal,
+    complete: missingUnits.length === 0,
+    missingUnits,
+    usageMeasurement: counts.measurement,
+    ...(missingUnits.length === 0 ? { amount: knownSubtotal } : {}),
+  };
+}
 
 // ── 应用内用量面板（09-12 usage-panel，design §3）──────────────────────────────
 //
@@ -28,6 +135,9 @@ export type UsageWindowTotals = {
   totalTokens: number | null;
   /** 有价才有值（行组任一单价存在即非 undefined）；币种不强制（用户自知）。 */
   estimatedCost?: number;
+  /** Absent unless records report billableUsage or have configured components.
+   * Independent of the legacy estimatedCost/¥ projection. */
+  billing?: UsageBillingSummary;
 };
 
 /**
@@ -92,6 +202,10 @@ export type UsageRecentCall = {
    * （图像 API 无 token 信号，张数是该行唯一可如实记的量纲——CR-18 缺席 ≠ 0 同族）。
    */
   imageCount: number | null;
+  billableUsage?: BillableUsage;
+  /** Existing native physical attempt identity, not a new budget ledger. */
+  budgetAttemptId?: string;
+  billing?: UsageCurrencyCost;
 };
 
 /** `usage:overview` 单载荷（W3 IPC 通道契约；窗口边界 JS 本地时区算好传入查询）。 */
@@ -138,6 +252,7 @@ export type BudgetStatus = {
  * null = 未上报（CR-2 聚合层语义；贡献 0，同 undefined）。
  */
 export type UsageCostTokenInput = {
+  protocol?: ModelProtocol;
   inputTokens?: number | null;
   outputTokens?: number | null;
   thinkingTokens?: number | null;
@@ -158,12 +273,20 @@ export type UsageCostTokenInput = {
  */
 export function estimateUsageCost(
   tokens: UsageCostTokenInput,
-  pricing: {
-    inputPerMillion?: number;
-    outputPerMillion?: number;
-    cachedInputPerMillion?: number;
-  } | undefined,
+  pricing:
+    | {
+        inputPerMillion?: number;
+        outputPerMillion?: number;
+        cachedInputPerMillion?: number;
+      }
+    | undefined,
 ): number | undefined {
+  if (
+    tokens.protocol === 'openai-chatgpt' ||
+    (tokens.protocol !== undefined && isCliProtocol(tokens.protocol))
+  ) {
+    return undefined;
+  }
   // 无 pricing 条目（子3 pricing 字段 optional——模型未配单价）同「无单价不计入」。
   if (pricing === undefined) return undefined;
   const hasInputPrice = pricing.inputPerMillion !== undefined;

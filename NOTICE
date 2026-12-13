@@ -44,8 +44,8 @@ license. Per Apache License §4:
 Closure-specific code — the structured state machines (CognitionGraph /
 desire vector / world entries / information state machine / narrative
 dependency graph), the pure-code constraint compiler layer, and the
-signature modules listed in _bmad-output/brainstorming/ — is licensed
-under AGPL-3.0-or-later.
+signature modules documented in README.md — is licensed under
+AGPL-3.0-or-later.
 
 --------------------------------------------------------------------------------
 Vendored component: llmlint static lint engine
@@ -84,9 +84,310 @@ Vendored component: llmlint static lint engine
   this AGPL-3.0-only component narrows the effective license of the combined
   work to AGPL-3.0-only for distributions containing it.
 
+--------------------------------------------------------------------------------
+Vendored component: lossless-claw LCM subset + summarizer prompt
+--------------------------------------------------------------------------------
+
+  Upstream repository : https://github.com/Martian-Engineering/lossless-claw
+  Upstream package    : @martian-engineering/lossless-claw@1.1.1
+  Adopted commit      : ed5b088eabd52afdeea09e95959fa2485c1f92d2 (release 1.1.1)
+  Original copyright  : Copyright (c) 2026 Josh Lehman / Martian Engineering
+  Original license    : MIT (full text in LICENSES/lossless-claw-MIT.txt)
+
+  Adopted path        : apps/desktop/client/shell/main/runtime/lcm/
+
+  Adoption form       : two tiers, per MR-4 adoption review -
+                        (1) semantic adaptation: algorithms re-expressed against
+                        pi-ai types and this repository's SQL model
+                        (toolPairing / expand / identity / partCoverage /
+                        assemble);
+                        (2) near-verbatim prompt text: summarizerPrompt.ts
+                        reuses the instruction blocks of upstream
+                        buildLeafSummaryPrompt (UNTRUSTED DATA warning, summary
+                        policy, operator instructions, output requirements,
+                        "Expand for details about:" tail). This notice exists
+                        for that MIT text copy; in-file header attribution
+                        preserved.
+
+  Boundary            : no upstream engine/store/provider/auth dependencies are
+                        installed; the module imports only node:crypto, pi-ai
+                        types, and this repository's frozen D1/D2 seams.
+                        Summary physical generation remains the native
+                        CompactionTask path (D-PORT-01); this layer is a Tier-2
+                        derived index over committed compaction facts.
+
+--------------------------------------------------------------------------------
+Adapted UI components: React Bits
+--------------------------------------------------------------------------------
+
+  Upstream repository : https://github.com/DavidHDev/react-bits
+  Adopted commit      : 310fc737fadcaa149a4e06fb088fc95332dc8bfb
+  Original copyright  : Copyright (c) 2024 David Haz (DavidHDev/react-bits)
+  Original license    : MIT License + Commons Clause License Condition v1.0
+                        (full text in LICENSES/react-bits-LICENSE.md;
+                         SPDX-style catalog id: LicenseRef-MIT-Commons-Clause)
+
+  Adapted path        : apps/desktop/client/ui/src/shared/components/react-bits/
+                        - LatticeLoader.tsx
+                        - ShinyText.tsx
+                        - shiny-text.css
+                        - Stepper.tsx
+                        - Stepper.css
+
+  License boundary    : These TypeScript + CSS UI components are adapted and
+                        embedded solely as user-interface elements inside the
+                        free, open-source Closure desktop application, whose
+                        value does not derive substantially from the React Bits
+                        component collection.
+                        Subject to the upstream Commons Clause License Condition
+                        v1.0, files under
+                        apps/desktop/client/ui/src/shared/components/react-bits/
+                        are NOT covered by Closure's repository-wide
+                        AGPL-3.0-or-later commercial-sale grant, and MUST NOT be
+                        extracted, repackaged, or sold standalone as a UI
+                        component library, template bundle, or commercial SDK.
+
+================================================================================
+THIRD-PARTY ARTWORK
+================================================================================
+
+Closure character art (Arknights)
+
+  Files         : apps/desktop/client/ui/src/assets/portraits/closure-e1.webp
+                  apps/desktop/client/ui/src/assets/portraits/closure-e2.webp
+                  (converted from docs/assets/立绘_可露希尔_1.png and
+                  docs/assets/立绘_可露希尔_2.png)
+  Source        : Arknights (明日方舟), character "Closure" (可露希尔),
+                  Elite 1 and Elite 2 illustrations
+  Copyright     : Hypergryph (鹰角网络 / Shanghai Hypergryph Network Technology
+                  Co., Ltd.). All rights reserved by the copyright holder.
+  License       : NOT covered by this project's AGPL-3.0-or-later license or by
+                  the Apache-2.0 upstream license. Included as fan-work
+                  decoration only; no ownership is claimed.
+  Takedown      : If the rights holder wants this artwork removed, please
+                  contact the project owner (AoharuCat,
+                  https://github.com/AoharuCat/Closure/issues) and it will be
+                  removed promptly.
+
+Users can hide the artwork in Settings → Appearance → "Show character art".
+
 ================================================================================
 THIRD-PARTY DEPENDENCIES
 ================================================================================
 
-(To be populated during C0.5 — audit of OrisonSpace package.json deps
-plus Closure-added deps. License conflicts will be recorded here.)
+The offline project and license inventory is generated from this workspace's
+declared dependencies, resolved pnpm dependency graph, and reachable installed
+package license/notice files. It includes runtime dependencies, development
+tools, the vendored projects declared above, and Electron's bundled third-party
+project notices. Font notices are listed separately below.
+
+  Inventory      : apps/desktop/client/ui/src/shared/data/openSourceCredits.json
+  Electron texts : apps/desktop/client/ui/src/shared/data/openSourceElectronCredits.json
+  Original file  : LICENSES/electron/LICENSES.chromium.html
+  Method/limits  : LICENSES/OPEN-SOURCE-CREDITS.md
+  Regenerate     : pnpm credits:generate
+  Verify         : pnpm credits:check
+
+The application's About page provides the searchable project inventory and
+full available notice texts without a network connection. Missing metadata,
+uninstalled optional packages, and differences between manifests and lockfiles
+are recorded explicitly in the generated inventory. This inventory reports
+source declarations and available texts; it makes no license compatibility
+determination and is not a verified inventory of a particular release artifact.
+
+================================================================================
+THIRD-PARTY FONTS
+================================================================================
+
+Google Sans 14.000 (general variable Roman and Italic)
+
+  Source        : https://github.com/googlefonts/googlesans/releases/tag/v14.000
+  Font copyright: Copyright 2025 The Google Sans Project Authors
+                  (github.com/googlefonts/googlesans)
+  License       : SIL Open Font License 1.1; complete upstream text at
+                  LICENSES/fonts/GoogleSans-OFL.txt
+  Trademark     : Complete upstream terms at
+                  LICENSES/fonts/GoogleSans-TRADEMARKS.txt
+  Upstream note : The v14.000 repository's OFL copyright header names the
+                  Google Sans Flex Project Authors (2022). That header is
+                  preserved verbatim alongside the actual fonts' embedded
+                  Google Sans copyright and notices; it is not rewritten.
+
+Noto Sans SC 2.004 (complete upstream SC regional variable font)
+
+  Source        : https://github.com/notofonts/noto-cjk/releases/tag/Sans2.004
+                  Sans/Variable/TTF/Subset/NotoSansSC-VF.ttf
+  Font copyright: © 2014-2021 Adobe (http://www.adobe.com/), with Reserved
+                  Font Name 'Source'.
+  License       : SIL Open Font License 1.1; complete upstream text at
+                  LICENSES/fonts/NotoSansSC-OFL.txt
+  Trademark     : Source is a trademark of Adobe in the United States and/or
+                  other countries. The font's primary name remains Noto Sans SC.
+  Coverage      : The upstream filename's "Subset" denotes the SC regional
+                  distribution. Closure retains its entire repertoire and
+                  does not subset it to interface strings.
+
+Google Sans Code 7.001 (variable Roman and Italic; default MONO axis = 1)
+
+  Source        : https://github.com/googlefonts/googlesans-code/releases/tag/v7.001
+  Font copyright: Copyright 2026 The Google Sans Code Project Authors
+                  (github.com/googlefonts/googlesans-code)
+  License       : SIL Open Font License 1.1; complete release-archive text at
+                  LICENSES/fonts/GoogleSansCode-OFL.txt
+  Upstream note : The release archive's OFL copyright header is dated 2025;
+                  the selected fonts' embedded copyright is dated 2026.
+                  Both are retained verbatim.
+
+  Bundled path  : apps/desktop/client/ui/src/shared/assets/fonts/
+                  google-sans.woff2, google-sans-italic.woff2,
+                  noto-sans-sc.woff2, google-sans-code.woff2,
+                  google-sans-code-italic.woff2
+  Modifications : Complete TTF-to-WOFF2 format conversion with FontTools and
+                  Brotli, without glyph subsetting, font renaming, axis
+                  instancing, or outline/layout/metric edits. Per OFL, the
+                  converted font software remains licensed under OFL 1.1.
+                  The encoder omits Noto's empty digital-signature table
+                  (zero signatures); all rendering/metadata tables remain.
+                  Build script: scripts/build-bundled-fonts.py
+  Provenance    : Source versions, immutable commits, selected archive paths,
+                  SHA-256 hashes, sizes, axes, and table-preservation checks
+                  are recorded in the bundled fonts' MANIFEST.json.
+  Full notices  : LICENSES/fonts/FONT-NOTICES.txt reproduces the original
+                  fonts' embedded copyright, trademark, designer, and license
+                  notices verbatim, including Adobe's Reserved Font Name.
+
+"Google", "Google Sans", and "Google Sans Code" are trademarks of Google LLC.
+The fonts' inclusion identifies their origin and implies no affiliation with
+or sponsorship by Google LLC. These fonts are bundled with the application,
+not sold as standalone font products. Their OFL license does not change the
+application's license or the license of documents created with the fonts.
+
+Claude Agent SDK 0.3.337 (Anthropic PBC)
+
+  Source        : https://github.com/anthropics/claude-agent-sdk-typescript
+  License       : All rights reserved; upstream terms at
+                  LICENSES/claude-agent-sdk-LICENSE.md and
+                  https://code.claude.com/docs/en/legal-and-compliance
+  Integration   : Controls an explicitly selected, separately installed Claude
+                  Code 2.1.304+. Closure does not redistribute CLI binaries or
+                  credentials. Third-party product distribution and local CLI
+                  subscription-login applicability require qualification; this
+                  notice does not confer Anthropic approval.
+
+SearchBoost 0.2.4 (Mr-remon219)
+
+  Source        : https://github.com/Mr-remon219/search-boost/tree/a218d8a5002944f9fc73c24a330f2cb144573740
+  Additional pin: Reddit collector only, search-boost 0.3.0-beta2 at
+                  db746603ce7064866fcca0077d03affe6d68cfda:
+                  https://github.com/Mr-remon219/search-boost/tree/db746603ce7064866fcca0077d03affe6d68cfda
+                  upstream/reddit.mjs is an unchanged reference original;
+                  Closure independently adapts the bounded archive protocol.
+                  The core source remains 0.2.4; this is not a beta upgrade.
+  Copyright     : Copyright (c) 2026 Mr-remon219
+  License       : MIT; complete original text preserved at
+                  apps/desktop/client/shell/main/research/vendor/search-boost/upstream/LICENSE
+  Integration   : Adapted search provider protocols, query preprocessing,
+                  result fusion, deduplication and ranking. Shared workflow,
+                  Searcher/Summarizer, Pi templates and parallel-contract assets
+                  retain the same stable 0.2.4 pin and MIT copyright. Closure supplies
+                  its own research-session transport, bounded requests,
+                  credential storage and explicit API opt-in controls.
+  Provenance    : Original source closure and adaptation ledger at
+                  apps/desktop/client/shell/main/research/vendor/search-boost/README.md.
+                  The runtime license inventory includes the original MIT
+                  text for offline reading in the application's credits.
+
+===============================================================================
+NovelAI Prompt Studio — pure-logic core (@closure/novelai-core)
+===============================================================================
+
+Original project: NovelAI Prompt Studio 2.0.10 (+ main) by LBEILC
+Source: https://github.com/LBEILC/NovelAIPromptStudio
+Pinned commit: 582b61638e3aa1599d72e5b0cd708b0ae8ff78d5 (tag v2.0.10: f057de404ced431bde7fb3e66fad7e863ceb2ec1)
+License: GNU General Public License Version 3 (GPL-3.0-only).
+Vendored source: packages/novelai-core/
+Original license and licensing explanation: LICENSE and LICENSES/README.md in that directory.
+
+Closure extracts only the pure TypeScript/JavaScript prompt, parameter,
+inpaint/outpaint, and workbench session core into workspace package
+@closure/novelai-core. The original standalone Electron backend, upstream React
+UI, RemixIcon assets, and Studio Markdown renderer chain are not used and have
+been removed. UPSTREAM.json records the pinned source and extracted scope;
+subsequent local changes remain available in Closure's distributed source.
+Original license text and notices are also readable offline in About / Credits.
+This does not change ownership of user-imported images, prompts or configuration.
+
+Upstream data attribution retained with @closure/novelai-core:
+DanbooruSearchOnline by SuzumiyaAkizuki, commit
+0636f762694fc436b4ac472cf59b85d172eaaac4,
+https://github.com/SuzumiyaAkizuki/DanbooruSearchOnline.
+Its original GPLv3 license and conversion/source notice are retained under
+packages/novelai-core/third_party/DanbooruSearchOnline/ and in the Studio
+credits entry. This notice does not claim that an original data rebuild or a
+new acquisition ran.
+
+
+Pi runtime 1.8.0 (Closure managed baseline)
+  @earendil-works/pi-ai, pi-durable, pi-codemode, chord, pi-telemetry, pi-schema
+  (plus transitive zero-dependency MIT package @earendil-works/pi-images@0.1.1)
+  Copyright (c) 2026 Earendil Inc.; MIT.
+  Source: https://github.com/earendil-works/pi/tree/867444aa64f64a5dd69efe74a620530fa5fd37ea
+  Source (pi-images): https://github.com/earendil-works/pi-images
+  License: LICENSES/pi-runtime-1.8.0-MIT.txt
+  Modified pi-ai/pi-durable files: recorded in each modified package's
+  CLOSURE-MODIFICATIONS.json. Closure D-PORT seams, selectCut system-message
+  exclusion fix, and desktop OAuth v1 are local modifications; the other four
+  Pi packages and @earendil-works/pi-images@0.1.1 are pristine.
+
+
+jose 6.2.19
+  Source: https://github.com/panva/jose
+  License: MIT; full upstream text in LICENSES/jose-6.2.12-MIT.txt.
+  Direct shell dependency for the native ChatGPT host verifier.
+
+
+@google/genai 3.6.1 (upstream pristine; Closure transport patch retired)
+  Source: https://github.com/googleapis/js-genai
+  Apache-2.0; full upstream license: LICENSES/Apache-2.0.txt
+  Upstream 2.23.0+ (verified through 3.6.1) natively supports per-instance
+  HttpOptions.fetch and retryOptions across ESM/CJS/web entries; the former
+  2.21.0 Closure transport patch remains retired.
+
+
+google-auth-library 11.3.4 (Google Inc.)
+  Source: https://github.com/googleapis/google-cloud-node/tree/main/core/packages/google-auth-library-nodejs
+  Apache-2.0; complete unmodified upstream text: LICENSES/Apache-2.0.txt
+  Existing runtime credits: apps/desktop/client/ui/src/shared/data/openSourceCredits.json
+  Admitted artifact reused without modifications.
+
+
+OpenCC.js 1.4.2 (The nk2028 Project)
+  Source: https://github.com/nk2028/opencc-js/tree/ba20c6eda99e7ec385bcf706da2776372675b898
+  License: MIT AND Apache-2.0; upstream texts are preserved in
+           LICENSES/opencc-js-1.4.2-MIT.txt,
+           LICENSES/opencc-js-1.4.2-Apache-2.0.txt, and
+           LICENSES/opencc-js-1.4.2-THIRD_PARTY_LICENSES.md.
+  Artifact: opencc-js-1.4.2.tgz, SHA-256
+            acde2ed46fecc53eb1c329ff093886bf702975be24ace4caa3d01321167d69c8.
+  Integration: Direct runtime dependency for F5 simplified/traditional lexical
+               query conversion. Pure JavaScript with bundled dictionaries and
+               no runtime, peer, or optional dependencies. The admitted package
+               is reused read-only and remains unmodified.
+  Runtime entries: types/full.d.ts; ESM dist/esm/full.js;
+                   CommonJS dist/umd/full.js.
+  Credits: Entry opencc-js@1.4.2 in
+           apps/desktop/client/ui/src/shared/data/openSourceCredits.json.
+
+
+StoryForge 4.0.9 (yuanbw2025)
+  Source: https://github.com/yuanbw2025/storyforge
+  Copyright: Copyright (c) 2026 yuanbw2025
+  License: MIT; complete original text preserved at
+           LICENSES/storyforge-4.0.9-MIT.txt.
+  Integration: Engineering quality, bundle-size, and architecture-guard CI
+               script patterns (scripts/check-architecture.mjs,
+               scripts/check-bundle-size.mjs,
+               scripts/quality/check-engineering.mjs) adapted under MIT with
+               original copyright and license headers preserved.
+  Credits: Entry vendored/storyforge@4.0.9 in
+           apps/desktop/client/ui/src/shared/data/openSourceCredits.json.

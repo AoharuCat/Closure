@@ -39,27 +39,36 @@ vi.mock('../src/shared/i18n/useI18n', () => ({
 import { MaterialsPage } from '../src/features/materials/MaterialsPage';
 import { useAppStore } from '../src/shared/store/appStore';
 import { useToastStore } from '../src/shared/store/toastStore';
-import type { MaterialsImportOnlineResult, OnlineSourceHit } from '@orison/shared-contracts';
+import type { MaterialsImportOnlineResult, OnlineSourceHit } from '@closure/shared-contracts';
 
 // ── 桥 mock（文件级单 mock）──
 
 const listMaterialsSpy = vi.fn(async (): Promise<unknown[]> => []);
-const importOnlineSpy = vi.fn(async (): Promise<MaterialsImportOnlineResult> => ({
-  ok: true,
-  materialId: 'mat-online00001',
-  outcome: 'registered',
-  name: '页面标题',
-  sourcePath: 'materials/online/x.md',
-  truncated: false,
-}));
+const importOnlineSpy = vi.fn(
+  async (): Promise<MaterialsImportOnlineResult> => ({
+    ok: true,
+    materialId: 'mat-online00001',
+    outcome: 'registered',
+    name: '页面标题',
+    sourcePath: 'materials/online/x.md',
+    truncated: false,
+  }),
+);
 const searchOnlineSpy = vi.fn(async (): Promise<OnlineSourceHit[]> => []);
+const getGlobalMaterialLibraryStatusSpy = vi.fn(async () => ({
+  state: 'ready' as const,
+  materialCount: 0,
+}));
 
 function installBridge() {
-  (window as any).orisonDesktop = {
-    listMaterials: listMaterialsSpy,
-    importOnlineMaterial: importOnlineSpy,
-    searchOnlineSources: searchOnlineSpy,
-    onMaterialChanged: () => () => {},
+  (window as any).closureDesktop = {
+    assets: {
+      listMaterials: listMaterialsSpy,
+      importOnlineMaterial: importOnlineSpy,
+      searchOnlineSources: searchOnlineSpy,
+      getGlobalMaterialLibraryStatus: getGlobalMaterialLibraryStatusSpy,
+      onMaterialChanged: () => () => {},
+    },
   };
 }
 
@@ -89,11 +98,23 @@ function seedState(over: Record<string, unknown> = {}) {
   } as any);
 }
 
-/** 打开弹窗（材料页工具区钮 → data-materials-online-import）。 */
-function openDialog() {
+/** 打开弹窗（材料页工具区钮 → data-materials-online-import）。
+ * F8：弹窗外壳换共享 Fluent Dialog——内容 portal 到 document.body，查询根随之切 body
+ * （data-* 锚与断言面零变化）。全局材料库状态异步加载，等按钮解锁后再点击。 */
+async function openDialog(): Promise<{ container: HTMLElement }> {
   const view = render(<MaterialsPage />);
+  await waitFor(() => {
+    const btn = view.container.querySelector(
+      '[data-materials-online-import="true"]',
+    ) as HTMLButtonElement | null;
+    expect(btn).not.toBeNull();
+    expect(btn!.disabled).toBe(false);
+  });
   fireEvent.click(view.container.querySelector('[data-materials-online-import="true"]')!);
-  return view;
+  await waitFor(() => {
+    expect(document.body.querySelector('[data-online-dialog="true"]')).not.toBeNull();
+  });
+  return { container: document.body };
 }
 
 async function openSearchTabWithHits(container: HTMLElement) {
@@ -104,7 +125,9 @@ async function openSearchTabWithHits(container: HTMLElement) {
   fireEvent.click(container.querySelector('[data-online-search="true"]')!);
   // 搜索 settle（成功出 hits / 失败出错误——搜索钮恢复可点即 settle，两路径共用）。
   await waitFor(() => {
-    expect((container.querySelector('[data-online-search="true"]') as HTMLButtonElement).disabled).toBe(false);
+    expect(
+      (container.querySelector('[data-online-search="true"]') as HTMLButtonElement).disabled,
+    ).toBe(false);
   });
 }
 
@@ -116,7 +139,7 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup();
-  delete (window as any).orisonDesktop;
+  delete (window as any).closureDesktop;
 });
 
 const HITS_FIXTURE: OnlineSourceHit[] = [
@@ -136,9 +159,9 @@ const HITS_FIXTURE: OnlineSourceHit[] = [
 ];
 
 describe('两 tab 渲染矩阵', () => {
-  it('URL 直贴 pane：url 输入 + scope 默认全局 + 类别四档下拉 + 导入钮；缺输入禁用', () => {
+  it('URL 直贴 pane：url 输入 + scope 默认全局 + 类别四档下拉 + 导入钮；缺输入禁用', async () => {
     seedState();
-    const { container } = openDialog();
+    const { container } = await openDialog();
     expect(container.querySelector('[data-online-dialog="true"]')).not.toBeNull();
     expect(container.querySelector('[data-online-pane="url"]')).not.toBeNull();
     expect(container.querySelector('[data-online-pane="search"]')).toBeNull();
@@ -156,7 +179,7 @@ describe('两 tab 渲染矩阵', () => {
 
   it('tab 切换：搜索 pane 呈现 query + 搜索钮；切回 URL pane 互斥', async () => {
     seedState();
-    const { container } = openDialog();
+    const { container } = await openDialog();
     fireEvent.click(screen.getByRole('tab', { name: 'materials.online.tabSearch' }));
     expect(container.querySelector('[data-online-pane="search"]')).not.toBeNull();
     expect(container.querySelector('[data-online-pane="url"]')).toBeNull();
@@ -176,9 +199,9 @@ describe('类别 → medium/tier 预填映射（UI 提示镜像；落库权威 =
     ['other', 'materials.medium.other', 'materials.tier.unspecified'],
   ] as const;
 
-  it('四档类别各选一轮：提示锚逐一呈现预期 medium/tier（映射漂移即红）', () => {
+  it('四档类别各选一轮：提示锚逐一呈现预期 medium/tier（映射漂移即红）', async () => {
     seedState();
-    const { container } = openDialog();
+    const { container } = await openDialog();
     const category = container.querySelector('[data-online-category="url"]') as HTMLSelectElement;
     const hint = () => container.querySelector('[data-online-category-hint="url"]')!;
     for (const [value, mediumKey, tierKey] of MAPPING_MATRIX) {
@@ -191,19 +214,21 @@ describe('类别 → medium/tier 预填映射（UI 提示镜像；落库权威 =
 });
 
 describe('URL 直贴导入', () => {
-  it('非 http(s) 输入 → toast bad-url，零 IPC', () => {
+  it('非 http(s) 输入 → toast bad-url，零 IPC', async () => {
     seedState();
-    const { container } = openDialog();
+    const { container } = await openDialog();
     const input = container.querySelector('[data-online-url-input="true"]') as HTMLInputElement;
     fireEvent.change(input, { target: { value: 'ftp://example.com/page' } });
     fireEvent.click(container.querySelector('[data-online-import="url"]')!);
-    expect(useToastStore.getState().toasts[0]?.message).toContain('materials.online.failureKind.bad-url');
+    expect(useToastStore.getState().toasts[0]?.message).toContain(
+      'materials.online.failureKind.bad-url',
+    );
     expect(importOnlineSpy).not.toHaveBeenCalled();
   });
 
   it('成功导入：桥收 {url, scope:global, category} 全参 + 结果行 registered；批终局 belt 重拉清单', async () => {
     seedState();
-    const { container } = openDialog();
+    const { container } = await openDialog();
     const input = container.querySelector('[data-online-url-input="true"]') as HTMLInputElement;
     fireEvent.change(input, { target: { value: 'https://zh.moegirl.org.cn/明日方舟' } });
     fireEvent.click(container.querySelector('[data-online-import="url"]')!);
@@ -215,7 +240,9 @@ describe('URL 直贴导入', () => {
       });
     });
     const row = await waitFor(() => {
-      const el = container.querySelector('[data-online-result="https://zh.moegirl.org.cn/明日方舟"]');
+      const el = container.querySelector(
+        '[data-online-result="https://zh.moegirl.org.cn/明日方舟"]',
+      );
       expect(el).not.toBeNull();
       expect(el!.getAttribute('data-online-result-status')).toBe('ok');
       return el!;
@@ -237,12 +264,14 @@ describe('URL 直贴导入', () => {
       truncated: true,
     });
     seedState();
-    const { container } = openDialog();
+    const { container } = await openDialog();
     const input = container.querySelector('[data-online-url-input="true"]') as HTMLInputElement;
     fireEvent.change(input, { target: { value: 'https://zh.moegirl.org.cn/初音未来' } });
     fireEvent.click(container.querySelector('[data-online-import="url"]')!);
     const row = await waitFor(() => {
-      const el = container.querySelector('[data-online-result="https://zh.moegirl.org.cn/初音未来"]');
+      const el = container.querySelector(
+        '[data-online-result="https://zh.moegirl.org.cn/初音未来"]',
+      );
       expect(el).not.toBeNull();
       return el!;
     });
@@ -263,7 +292,7 @@ describe('URL 直贴导入', () => {
       truncated: false,
     });
     seedState();
-    const { container } = openDialog();
+    const { container } = await openDialog();
     const input = container.querySelector('[data-online-url-input="true"]') as HTMLInputElement;
     fireEvent.change(input, { target: { value: 'https://example.com/orphaned' } });
     fireEvent.click(container.querySelector('[data-online-import="url"]')!);
@@ -278,7 +307,7 @@ describe('URL 直贴导入', () => {
 
   it('失败分类矩阵：契约六档 + invalid-input 逐档呈现（未知码原样锚不推测）', async () => {
     seedState();
-    const { container } = openDialog();
+    const { container } = await openDialog();
     const input = container.querySelector('[data-online-url-input="true"]') as HTMLInputElement;
     const kinds = [
       'bad-url',
@@ -291,7 +320,11 @@ describe('URL 直贴导入', () => {
       'future-unknown-kind',
     ];
     for (const kind of kinds) {
-      importOnlineSpy.mockResolvedValueOnce({ ok: false, error: kind as never, message: `细节-${kind}` });
+      importOnlineSpy.mockResolvedValueOnce({
+        ok: false,
+        error: kind as never,
+        message: `细节-${kind}`,
+      });
       fireEvent.change(input, { target: { value: `https://example.com/${kind}` } });
       fireEvent.click(container.querySelector('[data-online-import="url"]')!);
       await waitFor(() => {
@@ -302,9 +335,9 @@ describe('URL 直贴导入', () => {
       const kindAnchor = container.querySelector(`[data-online-failure-kind="${kind}"]`);
       expect(kindAnchor).not.toBeNull();
       expect(kindAnchor!.textContent).toContain(`materials.online.failureKind.${kind}`);
-      expect(container.querySelector(`[data-online-result="https://example.com/${kind}"]`)!.textContent).toContain(
-        `细节-${kind}`,
-      );
+      expect(
+        container.querySelector(`[data-online-result="https://example.com/${kind}"]`)!.textContent,
+      ).toContain(`细节-${kind}`);
     }
     expect(importOnlineSpy).toHaveBeenCalledTimes(kinds.length);
   });
@@ -314,7 +347,7 @@ describe('关键词搜索 + 勾选批量导入', () => {
   it('搜索结果行渲染（wiki/web 徽章 + snippet + url）+ categoryHint 预填批量类别', async () => {
     searchOnlineSpy.mockResolvedValueOnce(HITS_FIXTURE);
     seedState();
-    const { container } = openDialog();
+    const { container } = await openDialog();
     await openSearchTabWithHits(container);
     await waitFor(() => {
       expect(container.querySelector('[data-online-hits="true"]')).not.toBeNull();
@@ -324,18 +357,21 @@ describe('关键词搜索 + 勾选批量导入', () => {
     expect(container.querySelectorAll('[data-online-hit]').length).toBe(2);
     expect(container.querySelector('[data-online-hit-source="wiki"]')).not.toBeNull();
     expect(container.querySelector('[data-online-hit-source="web"]')).not.toBeNull();
-    expect(container.querySelector('[data-online-hit="https://zh.moegirl.org.cn/明日方舟"]')!.textContent).toContain(
-      '手机游戏',
-    );
+    expect(
+      container.querySelector('[data-online-hit="https://zh.moegirl.org.cn/明日方舟"]')!
+        .textContent,
+    ).toContain('手机游戏');
     // categoryHint（wiki 行带 community-wiki 提示）→ 批量类别预填。
-    const batchCategory = container.querySelector('[data-online-category="batch"]') as HTMLSelectElement;
+    const batchCategory = container.querySelector(
+      '[data-online-category="batch"]',
+    ) as HTMLSelectElement;
     expect(batchCategory.value).toBe('community-wiki');
   });
 
   it('搜索失败：行内错误呈现（searchFailed），不残留旧结果', async () => {
     searchOnlineSpy.mockRejectedValueOnce(new Error('网络不可达'));
     seedState();
-    const { container } = openDialog();
+    const { container } = await openDialog();
     await openSearchTabWithHits(container);
     const errEl = container.querySelector('[data-online-search-error="true"]');
     expect(errEl).not.toBeNull();
@@ -347,10 +383,14 @@ describe('关键词搜索 + 勾选批量导入', () => {
   it('勾选两条批量导入：逐 URL 各调一次（batch 类别全参）+ 批终局 belt 重拉', async () => {
     searchOnlineSpy.mockResolvedValueOnce(HITS_FIXTURE);
     seedState();
-    const { container } = openDialog();
+    const { container } = await openDialog();
     await openSearchTabWithHits(container);
-    fireEvent.click(container.querySelector('[data-online-hit-check="https://zh.moegirl.org.cn/明日方舟"]')!);
-    fireEvent.click(container.querySelector('[data-online-hit-check="https://example.com/critique/arknights"]')!);
+    fireEvent.click(
+      container.querySelector('[data-online-hit-check="https://zh.moegirl.org.cn/明日方舟"]')!,
+    );
+    fireEvent.click(
+      container.querySelector('[data-online-hit-check="https://example.com/critique/arknights"]')!,
+    );
     const batchBtn = container.querySelector('[data-online-import="batch"]') as HTMLButtonElement;
     expect(batchBtn.textContent).toContain('materials.online.importChecked');
     fireEvent.click(batchBtn);
@@ -374,9 +414,9 @@ describe('关键词搜索 + 勾选批量导入', () => {
     // 逐条结果行终态（两条都成功）。
     await waitFor(() => {
       expect(
-        container.querySelector('[data-online-result="https://example.com/critique/arknights"]')?.getAttribute(
-          'data-online-result-status',
-        ),
+        container
+          .querySelector('[data-online-result="https://example.com/critique/arknights"]')
+          ?.getAttribute('data-online-result-status'),
       ).toBe('ok');
     });
   });
@@ -385,7 +425,7 @@ describe('关键词搜索 + 勾选批量导入', () => {
 describe('scope 车道（默认全局；项目车道带 projectId）', () => {
   it('scope 切项目车道：调用携带 registry projectId', async () => {
     seedState();
-    const { container } = openDialog();
+    const { container } = await openDialog();
     const scope = container.querySelector('[data-online-scope="true"]') as HTMLSelectElement;
     fireEvent.change(scope, { target: { value: 'project' } });
     const input = container.querySelector('[data-online-url-input="true"]') as HTMLInputElement;
@@ -403,7 +443,7 @@ describe('scope 车道（默认全局；项目车道带 projectId）', () => {
 
   it('无打开项目 + scope=project：选项禁用 + 导入前守卫 toast（零 IPC）', async () => {
     seedState({ currentProject: null });
-    const { container } = openDialog();
+    const { container } = await openDialog();
     const scope = container.querySelector('[data-online-scope="true"]') as HTMLSelectElement;
     const projectOption = scope.querySelector('option[value="project"]') as HTMLOptionElement;
     expect(projectOption.disabled).toBe(true);
@@ -428,7 +468,7 @@ describe('CR-12/13/14 守卫（批量上限 / 输入保留 / busy 期关闭禁�
     }));
     searchOnlineSpy.mockResolvedValueOnce(hits);
     seedState();
-    const { container } = openDialog();
+    const { container } = await openDialog();
     await openSearchTabWithHits(container);
     await waitFor(() => {
       expect(container.querySelector('[data-online-hits="true"]')).not.toBeNull();
@@ -445,7 +485,7 @@ describe('CR-12/13/14 守卫（批量上限 / 输入保留 / busy 期关闭禁�
 
   it('CR-13：早退路径（无项目 + project 车道）不清已输入 URL', async () => {
     seedState({ currentProject: null });
-    const { container } = openDialog();
+    const { container } = await openDialog();
     const scope = container.querySelector('[data-online-scope="true"]') as HTMLSelectElement;
     fireEvent.change(scope, { target: { value: 'project' } });
     const input = container.querySelector('[data-online-url-input="true"]') as HTMLInputElement;
@@ -468,7 +508,7 @@ describe('CR-12/13/14 守卫（批量上限 / 输入保留 / busy 期关闭禁�
         }),
     );
     seedState();
-    const { container } = openDialog();
+    const { container } = await openDialog();
     const input = container.querySelector('[data-online-url-input="true"]') as HTMLInputElement;
     fireEvent.change(input, { target: { value: 'https://example.com/slow' } });
     fireEvent.click(container.querySelector('[data-online-import="url"]')!);
@@ -493,11 +533,15 @@ describe('CR-12/13/14 守卫（批量上限 / 输入保留 / busy 期关闭禁�
     });
     await waitFor(() => {
       expect(
-        container.querySelector('[data-online-result="https://example.com/slow"]')?.getAttribute('data-online-result-status'),
+        container
+          .querySelector('[data-online-result="https://example.com/slow"]')
+          ?.getAttribute('data-online-result-status'),
       ).toBe('ok');
     });
     // 终局后关闭恢复。
-    expect((container.querySelector('[data-online-close="true"]') as HTMLButtonElement).disabled).toBe(false);
+    expect(
+      (container.querySelector('[data-online-close="true"]') as HTMLButtonElement).disabled,
+    ).toBe(false);
     fireEvent.click(container.querySelector('[data-online-close="true"]')!);
     expect(container.querySelector('[data-online-dialog="true"]')).toBeNull();
   });

@@ -1,3 +1,5 @@
+import { fixtureChapterTool } from './chapterToolFixture';
+import { WORKSPACE_DIRECTORY_NAME } from '@closure/shared-contracts';
 import { mkdtempSync, writeFileSync, readFileSync } from 'node:fs';
 import { rmBestEffort } from './rmBestEffort';
 import os from 'node:os';
@@ -41,12 +43,21 @@ describe('write_chapter — Story 8.4 Step 4 出发核查挂起呈现', () => {
 
   function writeProjectYaml(): void {
     const doc = {
-      meta: { id: 'proj-1', name: 'demo', type: 'novel', version: 1, created_at: '2026-07-31T00:00:00Z', updated_at: '2026-07-31T00:00:00Z' },
+      meta: {
+        id: 'proj-1',
+        name: 'demo',
+        type: 'novel',
+        version: 1,
+        created_at: '2026-07-31T00:00:00Z',
+        updated_at: '2026-07-31T00:00:00Z',
+      },
       creative_brief: { genre: '都市奇幻', genre_tags: ['都市', '奇幻'] },
       world_setting: { premise: '灵气复苏的现代都市' },
       asset_cards: [],
       scene_graph: {
-        nodes: [{ id: 's1', episodeId: 'ep1', storyTime: 0, presentationOrder: { chapter: 0, pos: 0 } }],
+        nodes: [
+          { id: 's1', episodeId: 'ep1', storyTime: 0, presentationOrder: { chapter: 0, pos: 0 } },
+        ],
         edges: [],
         lines: [{ id: 'l1', name: '主线', topology_role: 'converging' }],
       },
@@ -66,9 +77,16 @@ describe('write_chapter — Story 8.4 Step 4 出发核查挂起呈现', () => {
     kind: 'research_contradiction' as const,
     rounds: 1,
     evidence: {
-      contradictions: [{ desc: '任务卡说林昭右臂伤，第 3 章正文是左臂', severity: 'contradiction' as const }],
+      contradictions: [
+        { desc: '任务卡说林昭右臂伤，第 3 章正文是左臂', severity: 'contradiction' as const },
+      ],
       deviations: [
-        { scene_ref: 's_gate', plan_says: '对峙不接触', brief_says: '正面交锋', reason: '情绪弧需要落点' },
+        {
+          scene_ref: 's_gate',
+          plan_says: '对峙不接触',
+          brief_says: '正面交锋',
+          reason: '情绪弧需要落点',
+        },
       ],
     },
   };
@@ -86,7 +104,7 @@ describe('write_chapter — Story 8.4 Step 4 出发核查挂起呈现', () => {
   it('research_contradiction：文案含挂起头 + 矛盾/偏离明细 + 三决断动作；metadata resumeOptions 无 continue + 载荷', async () => {
     writeProjectYaml();
     runChapterChain.mockResolvedValue(pausedSummary(CONTRADICTION_SUSPENSION));
-    const { writeChapterTool } = await import('../src/tool/write-chapter');
+    const writeChapterTool = await fixtureChapterTool();
 
     const result = await writeChapterTool.execute(
       { episodeId: 'ep1', chapterBrief: { goal: '抵达 B 城', tone: '紧张' }, chapterId: 'ch_1' },
@@ -99,45 +117,56 @@ describe('write_chapter — Story 8.4 Step 4 出发核查挂起呈现', () => {
     expect(result.output).toContain('任务卡说林昭右臂伤，第 3 章正文是左臂');
     expect(result.output).toContain('s_gate');
     expect(result.output).toContain('正面交锋');
-    // 建议动作三决断 + 恢复 = 重写（redo）非续写。
+    // 建议动作三决断 + 不自动跳章/终弃/重跑。
     expect(result.output).toContain('改任务卡');
     expect(result.output).toContain('改设定');
     expect(result.output).toContain('维持原案');
-    expect(result.output).toContain('不可直接续写');
-    expect(result.output).not.toContain('继续写（continue）'); // 通用 pause 文案不出现（continue 对挂起非法）
+    expect(result.output).toContain('本轮不自动跳章、终弃或重跑');
+    expect(result.output).not.toContain('继续写（continue）');
 
-    // metadata：chapter_review + 挂起载荷 + resumeOptions=['redo','abort']（无 continue）。
-    expect(result.metadata?.type).toBe('chapter_review');
+    // metadata：workbench-chapter-draft（只读保留原生检查点，不授予新执行权限）。
+    expect(result.metadata?.type).toBe('workbench-chapter-draft');
     expect(result.metadata?.stage).toBe('draft');
-    expect(result.metadata?.researchSuspension).toEqual(CONTRADICTION_SUSPENSION);
-    expect(result.metadata?.resumeOptions).toEqual(['redo', 'abort']);
+    expect(result.metadata?.readonly).toBe(true);
     expect(result.metadata?.type).not.toBe('field_patch');
   });
 
   it('verify_exhausted：缺漏清单明细入文案（三轮未过形态）', async () => {
     writeProjectYaml();
     runChapterChain.mockResolvedValue(pausedSummary(EXHAUSTED_SUSPENSION));
-    const { writeChapterTool } = await import('../src/tool/write-chapter');
+    const writeChapterTool = await fixtureChapterTool();
 
-    const result = await writeChapterTool.execute({ episodeId: 'ep1', chapterBrief: { goal: 'g' } }, ctx);
+    const result = await writeChapterTool.execute(
+      { episodeId: 'ep1', chapterBrief: { goal: 'g' } },
+      ctx,
+    );
 
     expect(result.output).toContain('本章挂起');
     expect(result.output).toContain('3 轮仍未通过');
     expect(result.output).toContain('未核查配角王五的行踪');
     expect(result.output).toContain('query_story 搜「王五」');
-    expect(result.metadata?.resumeOptions).toEqual(['redo', 'abort']);
+    expect(result.metadata?.type).toBe('workbench-chapter-draft');
   });
 
-  it('普通 paused（无挂起载荷）→ 通用 pause 文案 + resumeOptions 三档（零回归）', async () => {
+  it('普通 paused（无挂起载荷）→ 通用 pause 文案 + workbench-chapter-draft（零回归）', async () => {
     writeProjectYaml();
-    runChapterChain.mockResolvedValue({ status: 'paused', pausedStage: 'draft', draftContent: '正文', errors: [] });
-    const { writeChapterTool } = await import('../src/tool/write-chapter');
+    runChapterChain.mockResolvedValue({
+      status: 'paused',
+      pausedStage: 'draft',
+      draftContent: '正文',
+      errors: [],
+    });
+    const writeChapterTool = await fixtureChapterTool();
 
-    const result = await writeChapterTool.execute({ episodeId: 'ep1', chapterBrief: { goal: 'g' } }, ctx);
+    const result = await writeChapterTool.execute(
+      { episodeId: 'ep1', chapterBrief: { goal: 'g' } },
+      ctx,
+    );
 
-    expect(result.output).toContain('checkpoint 暂停');
-    expect(result.output).toContain('继续写（continue）');
-    expect(result.metadata?.resumeOptions).toEqual(['continue', 'redo', 'abort']);
+    expect(result.output).toContain('草稿 检查点保留草稿');
+    expect(result.output).toContain('尚未落盘');
+    expect(result.metadata?.type).toBe('workbench-chapter-draft');
+    expect(result.metadata?.readonly).toBe(true);
     expect(result.metadata?.researchSuspension).toBeUndefined();
   });
 
@@ -164,14 +193,16 @@ describe('write_chapter — Story 8.4 Step 4 出发核查挂起呈现', () => {
   }
 
   function readBatch(): { suspendedSceneIds?: string[] } {
-    return JSON.parse(readFileSync(path.join(projectPath, '.orison', 'batches.json'), 'utf-8'))[0];
+    return JSON.parse(
+      readFileSync(path.join(projectPath, WORKSPACE_DIRECTORY_NAME, 'batches.json'), 'utf-8'),
+    )[0];
   }
 
   it('活跃批量 + 挂起章（chapterId 命中 chapterMap）→ 该章全部场标 suspendedSceneIds + 文案行', async () => {
     writeProjectYaml();
     await writeRunningBatch();
     runChapterChain.mockResolvedValue(pausedSummary(CONTRADICTION_SUSPENSION));
-    const { writeChapterTool } = await import('../src/tool/write-chapter');
+    const writeChapterTool = await fixtureChapterTool();
 
     const result = await writeChapterTool.execute(
       { episodeId: 'ep1', chapterBrief: { goal: 'g' }, chapterId: 'ch_1' },
@@ -188,7 +219,7 @@ describe('write_chapter — Story 8.4 Step 4 出发核查挂起呈现', () => {
     writeProjectYaml();
     await writeRunningBatch(['s1', 's2']);
     runChapterChain.mockResolvedValue(pausedSummary(CONTRADICTION_SUSPENSION));
-    const { writeChapterTool } = await import('../src/tool/write-chapter');
+    const writeChapterTool = await fixtureChapterTool();
 
     const result = await writeChapterTool.execute(
       { episodeId: 'ep1', chapterBrief: { goal: 'g' }, chapterId: 'ch_1' },
@@ -202,7 +233,7 @@ describe('write_chapter — Story 8.4 Step 4 出发核查挂起呈现', () => {
   it('无活跃批量（单章直写）→ 零标记零文案（挂起呈现照常）', async () => {
     writeProjectYaml(); // 无 batches.json
     runChapterChain.mockResolvedValue(pausedSummary(CONTRADICTION_SUSPENSION));
-    const { writeChapterTool } = await import('../src/tool/write-chapter');
+    const writeChapterTool = await fixtureChapterTool();
 
     const result = await writeChapterTool.execute(
       { episodeId: 'ep1', chapterBrief: { goal: 'g' }, chapterId: 'ch_1' },
@@ -217,7 +248,7 @@ describe('write_chapter — Story 8.4 Step 4 出发核查挂起呈现', () => {
     writeProjectYaml();
     await writeRunningBatch();
     runChapterChain.mockResolvedValue(pausedSummary(CONTRADICTION_SUSPENSION));
-    const { writeChapterTool } = await import('../src/tool/write-chapter');
+    const writeChapterTool = await fixtureChapterTool();
 
     await writeChapterTool.execute(
       { episodeId: 'ep1', chapterBrief: { goal: 'g' }, chapterId: 'ch_9' }, // 不在批量内

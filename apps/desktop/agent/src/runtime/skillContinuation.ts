@@ -6,7 +6,9 @@ export interface SkillContinuationPayload {
   skillRunState?: SerializedSkillRunState;
 }
 
-export function createSkillContinuation(skillRunState?: SkillRunState): SkillContinuationPayload | undefined {
+export function createSkillContinuation(
+  skillRunState?: SkillRunState,
+): SkillContinuationPayload | undefined {
   const serialized = serializeSkillRunState(skillRunState);
   if (!serialized) return undefined;
   return {
@@ -14,7 +16,9 @@ export function createSkillContinuation(skillRunState?: SkillRunState): SkillCon
   };
 }
 
-export function restoreSkillContinuation(payload?: SkillContinuationPayload): SkillRunState | undefined {
+export function restoreSkillContinuation(
+  payload?: SkillContinuationPayload,
+): SkillRunState | undefined {
   return restoreSkillRunState(payload?.skillRunState);
 }
 

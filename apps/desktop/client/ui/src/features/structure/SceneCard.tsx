@@ -1,15 +1,37 @@
-import { useEffect } from 'react';
+import { useEffect, useMemo } from 'react';
 import type { DragEvent, MouseEvent } from 'react';
-import type { EmotionPoint, SceneGraphIssue, SceneLine, SceneNodeRole } from '@orison/shared-contracts';
+import { useShallow } from 'zustand/react/shallow';
+import type {
+  EmotionPoint,
+  SceneGraph,
+  SceneGraphIssue,
+  SceneLine,
+  SceneNodeRole,
+} from '@closure/shared-contracts';
 import type { CausalCardData } from './workbenchLayout';
-import {
-  clearNodeHover,
-  setNodeHover,
-  useNodeHoverLit,
-} from './nodeSharedState';
+import { clearNodeHover, setNodeHover, useNodeHoverLit } from './nodeSharedState';
 import { lineHueIndex } from './linePalette';
 import { deriveEmotionTint } from './EmotionOverlay';
-import { ValidationBadges } from './ValidationOverlay';
+import {
+  SceneUndercurrentBadgePopover,
+  ValidationBadges,
+  matchSceneUndercurrents,
+  useSpatialValidationEnabled,
+  useUndercurrentOverlayEnabled,
+} from './ValidationOverlay';
+import { isSceneGraphLike } from './layout';
+import { matchSceneVisualState } from './SceneVisualDirectorSection';
+import { formatVisualDirectorCandidateRationale } from '../editor/visualAssets/studio/visualDirectorI18n';
+import { useAppStore } from '../../shared/store/appStore';
+import { useI18n } from '../../shared/i18n/useI18n';
+import { FluentIcon } from '../../shared/components/fluent';
+import { isSandboxShowcaseMeta } from '../tour/sandboxGuard';
+
+function compactSceneLocationLabel(name: string): string {
+  const trimmed = name.trim();
+  const stripped = trimmed.replace(/[（(][^）)]*[）)]\s*$/, '').trim();
+  return stripped.length >= 2 ? stripped : trimmed;
+}
 
 /**
  * 08-26 结构页重构 批 2（implement 2.1 / design §3.2 §4 §5 / prd R2）：SceneCard
@@ -118,7 +140,7 @@ function buildCardClassName(
   displacement: SceneLine['displacement'],
   visibility: SceneLine['visibility'],
   showDisplacement: boolean,
-  showVisibility: boolean
+  showVisibility: boolean,
 ): string {
   const cls = ['scene-card', `scene-card--${role}`, `lane-hue--c${lineHueIndex(lineId)}`];
   if (showDisplacement && displacement !== 'none') {
@@ -156,7 +178,7 @@ export function SceneCard({
   // T26：悬停中卸载——共享悬停键随葬（按本实例身份条件清，不误杀兄弟的新悬停）。
   useEffect(
     () => () => clearNodeHover({ nodeId: cell.nodeId, lineId: cell.lineId }),
-    [cell.nodeId, cell.lineId]
+    [cell.nodeId, cell.lineId],
   );
   const className = buildCardClassName(
     cell.lineId,
@@ -164,9 +186,136 @@ export function SceneCard({
     displacement,
     visibility,
     showDisplacement,
-    showVisibility
+    showVisibility,
   );
   const emotionTint = emotionPoint ? deriveEmotionTint(emotionPoint) : undefined;
+  const spatialValidationEnabled = useSpatialValidationEnabled();
+  const undercurrentOverlayEnabled = useUndercurrentOverlayEnabled();
+  const {
+    sceneGraph,
+    rawAssetCards,
+    atlasSnapshot,
+    atlasContinuityIssues,
+    worldSimDashboard,
+    visualAssets,
+    visualDirectorPlan,
+    visualDirectorPolicy,
+    resolvedLocale,
+    isSandboxShowcase,
+  } = useAppStore(
+    useShallow((s) => ({
+      sceneGraph: isSceneGraphLike(s.creativeFields.scene_graph)
+        ? (s.creativeFields.scene_graph as SceneGraph)
+        : undefined,
+      rawAssetCards: s.creativeFields.asset_cards,
+      atlasSnapshot: s.atlasSnapshot,
+      atlasContinuityIssues: s.atlasContinuityIssues,
+      worldSimDashboard: s.worldSimDashboard,
+      visualAssets: s.visualAssets,
+      visualDirectorPlan: s.visualDirectorPlan,
+      visualDirectorPolicy: s.visualDirectorPolicy,
+      resolvedLocale: s.resolvedLocale,
+      isSandboxShowcase: isSandboxShowcaseMeta(s.currentProject),
+    })),
+  );
+  const { t } = useI18n(resolvedLocale);
+
+  const boundLocation = useMemo<{ id: string; name: string; mapTitle?: string } | null>(() => {
+    const bindings = atlasSnapshot?.locationBindings ?? [];
+    const byScene = bindings.find(
+      (b) => Array.isArray(b.sceneIds) && b.sceneIds.includes(cell.nodeId),
+    );
+    if (byScene) {
+      return {
+        id: byScene.locationId ?? byScene.objectId,
+        name: byScene.title,
+        ...(byScene.mapTitle ? { mapTitle: byScene.mapTitle } : {}),
+      };
+    }
+    const node = sceneGraph?.nodes.find((n) => n.id === cell.nodeId);
+    const refs = Array.isArray(node?.assetRefs) ? node.assetRefs : [];
+    if (refs.length === 0 || !Array.isArray(rawAssetCards)) return null;
+    for (const refId of refs) {
+      const card = rawAssetCards.find(
+        (c: unknown): c is { id: string; type: string; name: string } =>
+          Boolean(c) &&
+          typeof c === 'object' &&
+          (c as { id?: unknown }).id === refId &&
+          (c as { type?: unknown }).type === 'location' &&
+          typeof (c as { name?: unknown }).name === 'string',
+      );
+      if (card) {
+        const matchedBinding = bindings.find((b) => b.locationId === card.id);
+        return {
+          id: card.id,
+          name: card.name,
+          ...(matchedBinding?.mapTitle ? { mapTitle: matchedBinding.mapTitle } : {}),
+        };
+      }
+    }
+    return null;
+  }, [atlasSnapshot, sceneGraph, rawAssetCards, cell.nodeId]);
+
+  const nodeSpatialIssues = useMemo(() => {
+    if (!spatialValidationEnabled || atlasContinuityIssues.length === 0) return undefined;
+    const filtered = atlasContinuityIssues.filter((item) => item.sceneId === cell.nodeId);
+    return filtered.length > 0 ? filtered : undefined;
+  }, [spatialValidationEnabled, atlasContinuityIssues, cell.nodeId]);
+
+  const nodeUndercurrents = useMemo(() => {
+    if (!undercurrentOverlayEnabled || !worldSimDashboard) return [];
+    const node = sceneGraph?.nodes.find((n) => n.id === cell.nodeId);
+    return matchSceneUndercurrents(worldSimDashboard, {
+      episodeId: node?.episodeId,
+      chapterOrdinal: node?.presentationOrder?.chapter,
+      locationId: boundLocation?.id,
+      actorIds: node?.assetRefs,
+    });
+  }, [undercurrentOverlayEnabled, worldSimDashboard, sceneGraph, cell.nodeId, boundLocation?.id]);
+
+  const sceneVisualState = useMemo(() => {
+    const node = sceneGraph?.nodes.find((n) => n.id === cell.nodeId);
+    return matchSceneVisualState({
+      nodeId: cell.nodeId,
+      episodeId: node?.episodeId,
+      visualAssets,
+      visualDirectorPlan,
+    });
+  }, [sceneGraph, cell.nodeId, visualAssets, visualDirectorPlan]);
+
+  const craftMeta = useMemo(() => {
+    const bp = sceneGraph?.nodes.find((n) => n.id === cell.nodeId)?.craftBlueprint;
+    if (!bp) return null;
+    const weight = bp.weight;
+    const pol = bp.polarity;
+    const hasPol = Boolean(pol?.entry?.trim() && pol?.exit?.trim());
+    if (!weight && !hasPol) return null;
+    const weightLabel = weight ? t(`structure.craftBadge.weight_${weight}`) : '';
+    const polaritySummary = hasPol ? `${pol!.entry.trim()} → ${pol!.exit.trim()}` : '';
+    const displayText =
+      weightLabel && polaritySummary
+        ? `${weightLabel} · ${polaritySummary}`
+        : weightLabel || polaritySummary;
+    const tooltipParts = [
+      weight ? t(`sceneDetail.craft.weight.${weight}`) : '',
+      hasPol ? `${pol!.entry.trim()} → ${pol!.turnPoint.trim()} → ${pol!.exit.trim()}` : '',
+    ].filter(Boolean);
+    return { weight, displayText, tooltip: tooltipParts.join(' · ') };
+  }, [sceneGraph, cell.nodeId, t]);
+
+  const showSceneVisualBadge = Boolean(
+    sceneVisualState.adoptedAsset ||
+      (visualDirectorPolicy !== 'manual_only' && sceneVisualState.directorCandidate),
+  );
+
+  const locationTooltip = boundLocation
+    ? boundLocation.mapTitle
+      ? t('structure.spatial.locationTooltip', {
+          name: boundLocation.name,
+          map: boundLocation.mapTitle,
+        })
+      : boundLocation.name
+    : undefined;
 
   return (
     <div
@@ -178,7 +327,12 @@ export function SceneCard({
         pending ? 'scene-card--pending' : '',
         multiline ? 'scene-card--multiline' : '',
         siblingLit ? 'scene-card--sibling-lit' : '',
-      ].filter(Boolean).join(' ')}
+        boundLocation ? 'scene-card--has-location' : '',
+        craftMeta ? 'scene-card--has-craft' : '',
+        nodeUndercurrents.length > 0 ? 'scene-card--has-undercurrent' : '',
+      ]
+        .filter(Boolean)
+        .join(' ')}
       data-node-id={cell.nodeId}
       data-line-id={cell.lineId}
       data-role={cell.role}
@@ -189,19 +343,36 @@ export function SceneCard({
       /* CR 组 3a：状态位统一恒串 true/false（pending 曾条件缺省——测试/上游查询
          不必再判「无属性 vs false」两种形态）。 */
       data-pending={pending ? 'true' : 'false'}
+      role={onSceneClick ? 'button' : undefined}
+      tabIndex={onSceneClick ? 0 : undefined}
       draggable={!!onSceneDragStart}
       onDragStart={onSceneDragStart}
       onClick={onSceneClick ? () => onSceneClick(cell.nodeId) : undefined}
+      onKeyDown={
+        onSceneClick
+          ? (e) => {
+              if (e.target !== e.currentTarget) return;
+              if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault();
+                onSceneClick(cell.nodeId);
+              }
+            }
+          : undefined
+      }
       onContextMenu={onSceneContextMenu ? (e) => onSceneContextMenu(cell.nodeId, e) : undefined}
       /* T25/T26：悬停键 (nodeId, lineId) 对发布（弧逐实例锚定的身份源 + 兄弟柔光
          触发源——与 WorkbenchChip 同一 store 同一挂法）。 */
       onMouseEnter={() => setNodeHover({ nodeId: cell.nodeId, lineId: cell.lineId })}
       onMouseLeave={() => clearNodeHover({ nodeId: cell.nodeId, lineId: cell.lineId })}
-      title={cell.title ? `${cell.title} · ${cell.nodeId} · ${cell.role}` : `${cell.nodeId} · ${cell.role}`}
+      title={
+        cell.title
+          ? `${cell.title} · ${cell.nodeId} · ${cell.role}`
+          : `${cell.nodeId} · ${cell.role}`
+      }
     >
       {/* D2 新增角标（形状载体）：左上 ✦ + 脉冲；reduced-motion 下静态常显。 */}
       {highlighted && (
-        <span className="scene-card-new" aria-hidden="true">
+        <span className="scene-card-new closure-scene-card-new" aria-hidden="true">
           ✦
         </span>
       )}
@@ -209,18 +380,73 @@ export function SceneCard({
         {ROLE_GLYPH[cell.role]}
       </span>
       {/* 有人类标题显标题，缺省回退 id（未命名场景）。tooltip 恒含 nodeId（id 是
-          机器名/复制源，标题在卡、id 在尖角提示——长标题 3 行 clamp 后悬停快显）。 */}
-      <span className="scene-card-title">{cell.title ?? cell.nodeId}</span>
-      {/* 情绪底条（卡内，批 2 迁移）：3px 色条 + 原始情绪词 tooltip。无点不渲染。 */}
+          机器名/复制源，标题在卡、id 在尖角提示——长标题 3 行 clamp 后悬停快显）。
+          Wave 8B：`.scene-card-body` 纵向承载标题与可选地点副行，确保窄列下标题恒享完整宽度、
+          不被地点微标挤扁，同时外盒与 subgrid 0px 变更且完全避开右上角校验徽标。 */}
+      <span className="scene-card-body">
+        <span className="scene-card-title">{cell.title ?? cell.nodeId}</span>
+        {boundLocation && (
+          <span
+            className="scene-card-location"
+            data-scene-location-badge={boundLocation.id}
+            title={locationTooltip}
+            aria-label={t('structure.spatial.locationBadgeAria', { name: boundLocation.name })}
+          >
+            <FluentIcon name="pin" width={11} height={11} className="scene-card-location__icon" />
+            <span className="scene-card-location__label">
+              {compactSceneLocationLabel(boundLocation.name)}
+            </span>
+          </span>
+        )}
+        {craftMeta && (
+          <span
+            className={`scene-card-craft${craftMeta.weight ? ` scene-card-craft--${craftMeta.weight}` : ''}`}
+            data-scene-craft-badge="true"
+            data-craft-weight={craftMeta.weight ?? undefined}
+            title={craftMeta.tooltip}
+          >
+            <span className="scene-card-craft__label">{craftMeta.displayText}</span>
+          </span>
+        )}
+      </span>
+      {/* 情绪底条（卡内，批 2 迁移）：3px 色条 + 原始情绪词 tooltip。无点不渲染。
+          W6：closure-structure-overlay-in = 叠层开启时淡入（只动 opacity，不动几何）。 */}
       {emotionTint && (
         <span
-          className={`emotion-bar emotion-bar--${emotionTint.tier}`}
+          className={`emotion-bar emotion-bar--${emotionTint.tier} closure-structure-overlay-in`}
           style={{ opacity: emotionTint.opacity }}
           data-emo-node={cell.nodeId}
           title={emotionTint.title}
         />
       )}
-      <ValidationBadges issues={nodeIssues} />
+      <ValidationBadges
+        issues={nodeIssues}
+        spatialIssues={nodeSpatialIssues}
+        artOverrides={sceneGraph?.art_overrides}
+        readOnly={isSandboxShowcase}
+      />
+      {nodeUndercurrents.length > 0 && (
+        <SceneUndercurrentBadgePopover matches={nodeUndercurrents} readOnly={isSandboxShowcase} />
+      )}
+      {/* Wave 9B: 外挂 0px 偏移视觉角标（严格 position: absolute，不改变卡片宽高与排版） */}
+      {showSceneVisualBadge && (
+        <span
+          className={`scene-visual-badge${sceneVisualState.adoptedAsset ? ' is-adopted' : ' is-director'}`}
+          data-scene-visual-badge={sceneVisualState.adoptedAsset ? 'adopted' : 'director'}
+          title={
+            sceneVisualState.adoptedAsset
+              ? t('structure.visualBadge.adoptedTitle')
+              : sceneVisualState.directorCandidate
+                ? formatVisualDirectorCandidateRationale(sceneVisualState.directorCandidate, t)
+                : t('structure.visualBadge.directorTitle')
+          }
+          aria-hidden="true"
+        >
+          {sceneVisualState.adoptedAsset
+            ? t('structure.visualBadge.adoptedShort')
+            : t('structure.visualBadge.directorShort')}
+        </span>
+      )}
     </div>
   );
 }

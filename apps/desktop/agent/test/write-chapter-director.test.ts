@@ -1,3 +1,4 @@
+import { fixtureChapterTool } from './chapterToolFixture';
 import { mkdtempSync, writeFileSync } from 'node:fs';
 import { rmBestEffort } from './rmBestEffort';
 import os from 'node:os';
@@ -81,28 +82,61 @@ describe('write_chapter tool Director 派发（Story 6.3）', () => {
   // project 含 info_release_map（既有 s1 entry 无 directive）+ scene_graph（s1 + s2 两场均 ∈ ep1）。
   // Director 产 s1（既有->补 directive，保留 id/reveal）+ s2（新场->追加 director:s2）。
   function writeReadyProject(): void {
-    writeFileSync(path.join(projectPath, 'project.yaml'), JSON.stringify({
-      meta: { id: 'proj-1', name: 'demo', type: 'novel', version: 1, created_at: '2026-07-31T00:00:00Z', updated_at: '2026-07-31T00:00:00Z' },
-      creative_brief: { genre: '都市奇幻', genre_tags: ['都市'] },
-      world_setting: { premise: '灵气复苏都市' },
-      asset_cards: [{ id: 'char-1', type: 'character', name: '林动', tier: 'core', summary: '坚韧少年', narrative: { storyFunction: '主角' }, desireAndBottomline: { coreDesire: '变强' }, personality: { coreTraits: ['坚韧'] } }],
-      scene_graph: {
-        nodes: [
-          { id: 's1', episodeId: 'ep1', storyTime: 0, presentationOrder: { chapter: 0, pos: 0 }, role: 'core-anchor', outcomeType: '反转' },
-          { id: 's2', episodeId: 'ep1', storyTime: 1, presentationOrder: { chapter: 0, pos: 1 }, role: 'normal' },
+    writeFileSync(
+      path.join(projectPath, 'project.yaml'),
+      JSON.stringify({
+        meta: {
+          id: 'proj-1',
+          name: 'demo',
+          type: 'novel',
+          version: 1,
+          created_at: '2026-07-31T00:00:00Z',
+          updated_at: '2026-07-31T00:00:00Z',
+        },
+        creative_brief: { genre: '都市奇幻', genre_tags: ['都市'] },
+        world_setting: { premise: '灵气复苏都市' },
+        asset_cards: [
+          {
+            id: 'char-1',
+            type: 'character',
+            name: '林动',
+            tier: 'core',
+            summary: '坚韧少年',
+            narrative: { storyFunction: '主角' },
+            desireAndBottomline: { coreDesire: '变强' },
+            personality: { coreTraits: ['坚韧'] },
+          },
         ],
-        edges: [],
-        lines: [],
-      },
-      promise_registry: { promises: [], beats: [], version: 0 },
-      info_release_map: {
-        entries: [
-          { id: 'ir1', sceneRef: 's1', episodeId: 'ep1', reveal: ['主角到达'] },
-        ],
-        version: 2,
-      },
-      episode_outlines: [{ id: 'ep1', index: 0, title: '开篇' }],
-    }), 'utf8');
+        scene_graph: {
+          nodes: [
+            {
+              id: 's1',
+              episodeId: 'ep1',
+              storyTime: 0,
+              presentationOrder: { chapter: 0, pos: 0 },
+              role: 'core-anchor',
+              outcomeType: '反转',
+            },
+            {
+              id: 's2',
+              episodeId: 'ep1',
+              storyTime: 1,
+              presentationOrder: { chapter: 0, pos: 1 },
+              role: 'normal',
+            },
+          ],
+          edges: [],
+          lines: [],
+        },
+        promise_registry: { promises: [], beats: [], version: 0 },
+        info_release_map: {
+          entries: [{ id: 'ir1', sceneRef: 's1', episodeId: 'ep1', reveal: ['主角到达'] }],
+          version: 2,
+        },
+        episode_outlines: [{ id: 'ep1', index: 0, title: '开篇' }],
+      }),
+      'utf8',
+    );
   }
 
   const SUMMARY_OK: RunSnapshotSummary = {
@@ -167,18 +201,21 @@ describe('write_chapter tool Director 派发（Story 6.3）', () => {
     writeReadyProject();
     mockSubAgents(JSON.stringify(GOOD_DIRECTOR));
     runChapterChain.mockResolvedValue(SUMMARY_OK);
-    const { writeChapterTool } = await import('../src/tool/write-chapter');
+    const writeChapterTool = await fixtureChapterTool();
 
-    await writeChapterTool.execute(
-      { episodeId: 'ep1', chapterBrief: { goal: '抵达 B 城' } },
-      ctx,
-    );
+    await writeChapterTool.execute({ episodeId: 'ep1', chapterBrief: { goal: '抵达 B 城' } }, ctx);
 
     expect(directorCall()).toBeDefined();
 
     const [, artifacts] = runChapterChain.mock.calls[0];
     const map = artifacts['info_release_map'] as {
-      entries: Array<{ id: string; sceneRef: string; episodeId?: string; reveal?: string[]; directive?: { mode: string; actions: string[] } }>;
+      entries: Array<{
+        id: string;
+        sceneRef: string;
+        episodeId?: string;
+        reveal?: string[];
+        directive?: { mode: string; actions: string[] };
+      }>;
       version: number;
     };
     expect(map.entries).toHaveLength(2);
@@ -208,12 +245,9 @@ describe('write_chapter tool Director 派发（Story 6.3）', () => {
     writeReadyProject();
     mockSubAgentsDirectorError(new Error('director timeout'));
     runChapterChain.mockResolvedValue(SUMMARY_OK);
-    const { writeChapterTool } = await import('../src/tool/write-chapter');
+    const writeChapterTool = await fixtureChapterTool();
 
-    await writeChapterTool.execute(
-      { episodeId: 'ep1', chapterBrief: { goal: '抵达 B 城' } },
-      ctx,
-    );
+    await writeChapterTool.execute({ episodeId: 'ep1', chapterBrief: { goal: '抵达 B 城' } }, ctx);
 
     expect(directorCall()).toBeDefined();
     expect(runChapterChain).toHaveBeenCalledTimes(1);
@@ -236,12 +270,9 @@ describe('write_chapter tool Director 派发（Story 6.3）', () => {
     writeReadyProject();
     mockSubAgents(JSON.stringify({ entries: [] }));
     runChapterChain.mockResolvedValue(SUMMARY_OK);
-    const { writeChapterTool } = await import('../src/tool/write-chapter');
+    const writeChapterTool = await fixtureChapterTool();
 
-    await writeChapterTool.execute(
-      { episodeId: 'ep1', chapterBrief: { goal: '抵达 B 城' } },
-      ctx,
-    );
+    await writeChapterTool.execute({ episodeId: 'ep1', chapterBrief: { goal: '抵达 B 城' } }, ctx);
 
     const [, artifacts] = runChapterChain.mock.calls[0];
     const map = artifacts['info_release_map'] as { entries: unknown[] };
@@ -252,12 +283,9 @@ describe('write_chapter tool Director 派发（Story 6.3）', () => {
     writeReadyProject();
     mockSubAgents('这不是 JSON，我无法产出指令。');
     runChapterChain.mockResolvedValue(SUMMARY_OK);
-    const { writeChapterTool } = await import('../src/tool/write-chapter');
+    const writeChapterTool = await fixtureChapterTool();
 
-    await writeChapterTool.execute(
-      { episodeId: 'ep1', chapterBrief: { goal: '抵达 B 城' } },
-      ctx,
-    );
+    await writeChapterTool.execute({ episodeId: 'ep1', chapterBrief: { goal: '抵达 B 城' } }, ctx);
 
     const [, artifacts] = runChapterChain.mock.calls[0];
     const map = artifacts['info_release_map'] as { entries: unknown[] };
@@ -281,12 +309,9 @@ describe('write_chapter tool Director 派发（Story 6.3）', () => {
       },
     };
     runChapterChain.mockResolvedValue(SUMMARY_OK);
-    const { writeChapterTool } = await import('../src/tool/write-chapter');
+    const writeChapterTool = await fixtureChapterTool();
 
-    await writeChapterTool.execute(
-      { episodeId: 'ep1', chapterBrief: { goal: '抵达 B 城' } },
-      ctx,
-    );
+    await writeChapterTool.execute({ episodeId: 'ep1', chapterBrief: { goal: '抵达 B 城' } }, ctx);
 
     expect(runChapterChain).toHaveBeenCalledTimes(1);
     // info_release_map 保持 assembled 原样（既有 s1）
@@ -304,17 +329,24 @@ describe('write_chapter tool Director 派发（Story 6.3）', () => {
     mockSubAgents(JSON.stringify(GOOD_DIRECTOR));
     runChapterChain.mockResolvedValue(SUMMARY_OK);
     setSessionPermissionMode('suggest');
-    const { writeChapterTool } = await import('../src/tool/write-chapter');
+    const writeChapterTool = await fixtureChapterTool();
 
-    await writeChapterTool.execute(
-      { episodeId: 'ep1', chapterBrief: { goal: '抵达 B 城' } },
-      ctx,
-    );
+    await writeChapterTool.execute({ episodeId: 'ep1', chapterBrief: { goal: '抵达 B 城' } }, ctx);
 
     const call = directorCall();
     const options = call[3] as { allowedTools?: string[] };
-    // non-auto：Director 只读 perspective，无写工具（info_release_map_update 不在白名单--硬保证非仅 prompt 软约束）
-    expect(options?.allowedTools).toEqual(['query_cognition', 'query_cognition_graph']);
+    // non-auto：Director 只读白名单（Wave 6B 统一 6 门面 + 3 只读），无写工具（info_release_map_update 不在白名单）
+    expect(options?.allowedTools).toEqual([
+      'recall_story',
+      'read_chapters',
+      'inspect_world',
+      'inspect_plot',
+      'inspect_atlas',
+      'search_craft',
+      'query_world_tables',
+      'card_schema_read',
+      'assess_visual_opportunities',
+    ]);
     expect(options?.allowedTools).not.toContain('info_release_map_update');
   });
 
@@ -323,20 +355,24 @@ describe('write_chapter tool Director 派发（Story 6.3）', () => {
     mockSubAgents(JSON.stringify(GOOD_DIRECTOR));
     runChapterChain.mockResolvedValue(SUMMARY_OK);
     setSessionPermissionMode('auto');
-    const { writeChapterTool } = await import('../src/tool/write-chapter');
+    const writeChapterTool = await fixtureChapterTool();
 
-    await writeChapterTool.execute(
-      { episodeId: 'ep1', chapterBrief: { goal: '抵达 B 城' } },
-      ctx,
-    );
+    await writeChapterTool.execute({ episodeId: 'ep1', chapterBrief: { goal: '抵达 B 城' } }, ctx);
 
     const call = directorCall();
     const options = call[3] as { allowedTools?: string[] };
-    // auto：Director 读 perspective + 持久化 directives（info_release_map_update）+ emotion 目标点
+    // auto：Director 只读白名单 + 持久化 directives（info_release_map_update）+ emotion 目标点
     // （emotion_curve_update，Story 5.2），均 autoApply=true（DW-4 自动 authoring）。
     expect(options?.allowedTools).toEqual([
-      'query_cognition',
-      'query_cognition_graph',
+      'recall_story',
+      'read_chapters',
+      'inspect_world',
+      'inspect_plot',
+      'inspect_atlas',
+      'search_craft',
+      'query_world_tables',
+      'card_schema_read',
+      'assess_visual_opportunities',
       'info_release_map_update',
       'emotion_curve_update',
     ]);
@@ -349,11 +385,8 @@ describe('write_chapter tool Director 派发（Story 6.3）', () => {
 
     // auto mode -> autoApplyFlag=true
     setSessionPermissionMode('auto');
-    const { writeChapterTool } = await import('../src/tool/write-chapter');
-    await writeChapterTool.execute(
-      { episodeId: 'ep1', chapterBrief: { goal: '抵达 B 城' } },
-      ctx,
-    );
+    const writeChapterTool = await fixtureChapterTool();
+    await writeChapterTool.execute({ episodeId: 'ep1', chapterBrief: { goal: '抵达 B 城' } }, ctx);
     let vars = directorCall()[2] as Record<string, string>;
     expect(vars.autoApplyFlag).toBe('true');
 
@@ -361,10 +394,7 @@ describe('write_chapter tool Director 派发（Story 6.3）', () => {
     runAgentWithExplicitSystem.mockClear();
     runChapterChain.mockClear();
     setSessionPermissionMode('suggest');
-    await writeChapterTool.execute(
-      { episodeId: 'ep1', chapterBrief: { goal: '抵达 B 城' } },
-      ctx,
-    );
+    await writeChapterTool.execute({ episodeId: 'ep1', chapterBrief: { goal: '抵达 B 城' } }, ctx);
     vars = directorCall()[2] as Record<string, string>;
     expect(vars.autoApplyFlag).toBe('false');
   });
@@ -377,7 +407,7 @@ describe('write_chapter tool Director 派发（Story 6.3）', () => {
     writeReadyProject();
     mockSubAgents(JSON.stringify(GOOD_DIRECTOR));
     runChapterChain.mockResolvedValue(SUMMARY_OK);
-    const { writeChapterTool } = await import('../src/tool/write-chapter');
+    const writeChapterTool = await fixtureChapterTool();
 
     await writeChapterTool.execute(
       {
@@ -399,20 +429,16 @@ describe('write_chapter tool Director 派发（Story 6.3）', () => {
     expect(vars.briefParams).toContain('第一人称');
     expect(vars.briefDoNotWrite).toBe('勿提前揭露反派身份');
 
-    // chapterScenes：本章 2 场（s1 + s2），每场含 id + summary
-    const scenes = JSON.parse(vars.chapterScenes) as Array<{ id: string; summary: string }>;
-    expect(scenes).toHaveLength(2);
-    expect(scenes.map((s) => s.id).sort()).toEqual(['s1', 's2']);
+    // chapterScenes：本章 2 场（s1 + s2），每场含 id + summary（扁平 KV 格式）
+    expect(vars.chapterScenes).toContain('id:s1');
+    expect(vars.chapterScenes).toContain('id:s2');
     // s1 summary 含 outcome（反转）/role（core-anchor）
-    const s1Scene = scenes.find((s) => s.id === 's1');
-    expect(s1Scene!.summary).toContain('反转');
-    expect(s1Scene!.summary).toContain('core-anchor');
+    expect(vars.chapterScenes).toContain('反转');
+    expect(vars.chapterScenes).toContain('core-anchor');
 
     // existingInfoRelease：既有 1 entry（s1 + reveal）
-    const existing = JSON.parse(vars.existingInfoRelease) as Array<{ sceneRef: string; reveal?: string[] }>;
-    expect(existing).toHaveLength(1);
-    expect(existing[0].sceneRef).toBe('s1');
-    expect(existing[0].reveal).toEqual(['主角到达']);
+    expect(vars.existingInfoRelease).toContain('sceneRef: s1');
+    expect(vars.existingInfoRelease).toContain('reveal: 主角到达');
   });
 
   // ════════════════════════════════════════════════════════════════════════════
@@ -423,7 +449,7 @@ describe('write_chapter tool Director 派发（Story 6.3）', () => {
     writeReadyProject();
     mockSubAgents(JSON.stringify(GOOD_DIRECTOR));
     runChapterChain.mockResolvedValue(SUMMARY_OK);
-    const { writeChapterTool } = await import('../src/tool/write-chapter');
+    const writeChapterTool = await fixtureChapterTool();
 
     // chapterBrief 缺 goal（其余 ready：scene_graph 2 nodes + settings 渲染非空）-> needs_world_context
     const result = await writeChapterTool.execute(
@@ -460,12 +486,9 @@ describe('write_chapter tool Director 派发（Story 6.3）', () => {
     };
     mockSubAgents(JSON.stringify(directorWithHallucination));
     runChapterChain.mockResolvedValue(SUMMARY_OK);
-    const { writeChapterTool } = await import('../src/tool/write-chapter');
+    const writeChapterTool = await fixtureChapterTool();
 
-    await writeChapterTool.execute(
-      { episodeId: 'ep1', chapterBrief: { goal: '抵达 B 城' } },
-      ctx,
-    );
+    await writeChapterTool.execute({ episodeId: 'ep1', chapterBrief: { goal: '抵达 B 城' } }, ctx);
 
     const [, artifacts] = runChapterChain.mock.calls[0];
     const map = artifacts['info_release_map'] as {
@@ -496,15 +519,14 @@ describe('write_chapter tool Director 派发（Story 6.3）', () => {
     };
     mockSubAgents(JSON.stringify(allHallucination));
     runChapterChain.mockResolvedValue(SUMMARY_OK);
-    const { writeChapterTool } = await import('../src/tool/write-chapter');
+    const writeChapterTool = await fixtureChapterTool();
 
-    await writeChapterTool.execute(
-      { episodeId: 'ep1', chapterBrief: { goal: '抵达 B 城' } },
-      ctx,
-    );
+    await writeChapterTool.execute({ episodeId: 'ep1', chapterBrief: { goal: '抵达 B 城' } }, ctx);
 
     const [, artifacts] = runChapterChain.mock.calls[0];
-    const map = artifacts['info_release_map'] as { entries: Array<{ sceneRef: string; directive?: unknown }> };
+    const map = artifacts['info_release_map'] as {
+      entries: Array<{ sceneRef: string; directive?: unknown }>;
+    };
     // 全幻觉 -> 无 entry 合入 -> 保持 assembled 原样（仅既有 s1 无 directive）
     expect(map.entries).toHaveLength(1);
     expect(map.entries[0].sceneRef).toBe('s1');
@@ -520,23 +542,23 @@ describe('write_chapter tool Director 派发（Story 6.3）', () => {
     mockSubAgents(JSON.stringify(GOOD_DIRECTOR));
     runChapterChain.mockResolvedValue(SUMMARY_OK);
     setSessionPermissionMode('suggest');
-    const { writeChapterTool } = await import('../src/tool/write-chapter');
+    const writeChapterTool = await fixtureChapterTool();
 
     const result = await writeChapterTool.execute(
       { episodeId: 'ep1', chapterBrief: { goal: '抵达 B 城' } },
       ctx,
     );
 
-    // non-auto mode + Director 产 mergedMap -> surface info_release_map field_patch 供 PatchReview 人审
-    const metadata = result.metadata as { infoReleasePatch?: { type: string; field: string; action: string; data: { entries: unknown[] } } };
-    expect(metadata.infoReleasePatch).toBeDefined();
-    expect(metadata.infoReleasePatch!.type).toBe('field_patch');
-    expect(metadata.infoReleasePatch!.field).toBe('info_release_map');
-    expect(metadata.infoReleasePatch!.action).toBe('set');
+    // non-auto mode + Director 产 mergedMap -> surface contextDrafts（info_release_map）供后续讨论
+    const metadata = result.metadata as {
+      contextDrafts?: Array<{ field: string; value: { entries: unknown[] } }>;
+    };
+    const infoDraft = metadata.contextDrafts?.find((d) => d.field === 'info_release_map');
+    expect(infoDraft).toBeDefined();
     // mergedMap 含既有 s1（补 directive）+ s2（新场追加）= 2 entries
-    expect(metadata.infoReleasePatch!.data.entries).toHaveLength(2);
-    // 文案告知用户审阅落盘
-    expect(result.output).toContain('信息释放计划');
+    expect(infoDraft!.value.entries).toHaveLength(2);
+    // 文案告知用户草稿材料已保留
+    expect(result.output).toContain('草稿材料');
   });
 
   it('CR-6 auto mode -> write_chapter 不 surface infoReleasePatch（Director 已持久化 via tool）', async () => {
@@ -544,7 +566,7 @@ describe('write_chapter tool Director 派发（Story 6.3）', () => {
     mockSubAgents(JSON.stringify(GOOD_DIRECTOR));
     runChapterChain.mockResolvedValue(SUMMARY_OK);
     setSessionPermissionMode('auto');
-    const { writeChapterTool } = await import('../src/tool/write-chapter');
+    const writeChapterTool = await fixtureChapterTool();
 
     const result = await writeChapterTool.execute(
       { episodeId: 'ep1', chapterBrief: { goal: '抵达 B 城' } },
@@ -561,7 +583,7 @@ describe('write_chapter tool Director 派发（Story 6.3）', () => {
     mockSubAgents(JSON.stringify({ entries: [] }));
     runChapterChain.mockResolvedValue(SUMMARY_OK);
     setSessionPermissionMode('suggest');
-    const { writeChapterTool } = await import('../src/tool/write-chapter');
+    const writeChapterTool = await fixtureChapterTool();
 
     const result = await writeChapterTool.execute(
       { episodeId: 'ep1', chapterBrief: { goal: '抵达 B 城' } },
@@ -583,7 +605,14 @@ describe('write_chapter tool Director 派发（Story 6.3）', () => {
       {
         refId: 's1',
         sceneMood: '压抑',
-        characters: [{ characterId: 'char-1', emotion: '恐惧', emotionEnd: '决心', vad: { v: -0.7, a: 0.8, d: -0.3 } }],
+        characters: [
+          {
+            characterId: 'char-1',
+            emotion: '恐惧',
+            emotionEnd: '决心',
+            vad: { v: -0.7, a: 0.8, d: -0.3 },
+          },
+        ],
       },
       {
         refId: 's2',
@@ -598,16 +627,15 @@ describe('write_chapter tool Director 派发（Story 6.3）', () => {
     writeReadyProject();
     mockSubAgents(JSON.stringify(GOOD_DIRECTOR_WITH_EMOTION));
     runChapterChain.mockResolvedValue(SUMMARY_OK);
-    const { writeChapterTool } = await import('../src/tool/write-chapter');
+    const writeChapterTool = await fixtureChapterTool();
 
-    await writeChapterTool.execute(
-      { episodeId: 'ep1', chapterBrief: { goal: '抵达 B 城' } },
-      ctx,
-    );
+    await writeChapterTool.execute({ episodeId: 'ep1', chapterBrief: { goal: '抵达 B 城' } }, ctx);
 
     const [, artifacts] = runChapterChain.mock.calls[0];
     // emotion_curve 合入：2 个 per-scene point（s1 + s2）。
-    const curve = artifacts['emotion_curve'] as { points: Array<{ refId: string; characters: Array<{ emotion: string }> }> };
+    const curve = artifacts['emotion_curve'] as {
+      points: Array<{ refId: string; characters: Array<{ emotion: string }> }>;
+    };
     expect(curve.points).toHaveLength(2);
     expect(curve.points.find((p) => p.refId === 's1')!.characters[0].emotion).toBe('恐惧');
     // director_emotion_target 章级目标注入（供 brief-compiler compileEmotionTarget）。
@@ -628,12 +656,9 @@ describe('write_chapter tool Director 派发（Story 6.3）', () => {
     };
     mockSubAgents(JSON.stringify(directorWithHallucination));
     runChapterChain.mockResolvedValue(SUMMARY_OK);
-    const { writeChapterTool } = await import('../src/tool/write-chapter');
+    const writeChapterTool = await fixtureChapterTool();
 
-    await writeChapterTool.execute(
-      { episodeId: 'ep1', chapterBrief: { goal: 'g' } },
-      ctx,
-    );
+    await writeChapterTool.execute({ episodeId: 'ep1', chapterBrief: { goal: 'g' } }, ctx);
 
     const [, artifacts] = runChapterChain.mock.calls[0];
     const curve = artifacts['emotion_curve'] as { points: Array<{ refId: string }> };
@@ -646,18 +671,19 @@ describe('write_chapter tool Director 派发（Story 6.3）', () => {
     mockSubAgents(JSON.stringify(GOOD_DIRECTOR_WITH_EMOTION));
     runChapterChain.mockResolvedValue(SUMMARY_OK);
     setSessionPermissionMode('suggest'); // non-auto
-    const { writeChapterTool } = await import('../src/tool/write-chapter');
+    const writeChapterTool = await fixtureChapterTool();
 
     const result = await writeChapterTool.execute(
       { episodeId: 'ep1', chapterBrief: { goal: 'g' } },
       ctx,
     );
 
-    const metadata = result.metadata as { emotionCurvePatch?: { field: string; action: string; data: { points: unknown[] } } };
-    expect(metadata.emotionCurvePatch).toBeDefined();
-    expect(metadata.emotionCurvePatch!.field).toBe('emotion_curve');
-    expect(metadata.emotionCurvePatch!.action).toBe('set');
-    expect(metadata.emotionCurvePatch!.data.points).toHaveLength(2);
+    const metadata = result.metadata as {
+      contextDrafts?: Array<{ field: string; value: { points: unknown[] } }>;
+    };
+    const emotionDraft = metadata.contextDrafts?.find((d) => d.field === 'emotion_curve');
+    expect(emotionDraft).toBeDefined();
+    expect(emotionDraft!.value.points).toHaveLength(2);
   });
 
   it('5.2 auto：Director 已持久化 via emotion_curve_update -> 不 surface emotionCurvePatch', async () => {
@@ -665,7 +691,7 @@ describe('write_chapter tool Director 派发（Story 6.3）', () => {
     mockSubAgents(JSON.stringify(GOOD_DIRECTOR_WITH_EMOTION));
     runChapterChain.mockResolvedValue(SUMMARY_OK);
     setSessionPermissionMode('auto'); // auto mode
-    const { writeChapterTool } = await import('../src/tool/write-chapter');
+    const writeChapterTool = await fixtureChapterTool();
 
     const result = await writeChapterTool.execute(
       { episodeId: 'ep1', chapterBrief: { goal: 'g' } },
@@ -706,7 +732,7 @@ describe('write_chapter tool Director 派发（Story 6.3）', () => {
     mockSubAgents(JSON.stringify(GOOD_DIRECTOR_WITH_ATOMIC));
     runChapterChain.mockResolvedValue(SUMMARY_OK);
     setSessionPermissionMode('suggest');
-    const { writeChapterTool } = await import('../src/tool/write-chapter');
+    const writeChapterTool = await fixtureChapterTool();
 
     const result = await writeChapterTool.execute(
       { episodeId: 'ep1', chapterBrief: { goal: 'g' } },
@@ -720,17 +746,25 @@ describe('write_chapter tool Director 派发（Story 6.3）', () => {
 
   it('7.3 (k)：Director 返幻觉 sceneId 的 proposal -> 该 proposal 被丢，链段照跑', async () => {
     writeReadyProject();
-    mockSubAgents(JSON.stringify({
-      ...GOOD_DIRECTOR_WITH_ATOMIC,
-      atomicEditProposals: [
-        // s99 不在场景集（幻觉）-> 被丢。
-        { op: { op: 'add_suspense', atSceneId: 's99', resolveTowardsSceneId: 's2' }, rationale: '幻觉' },
-        // s1→s2 合法 -> 保留。
-        { op: { op: 'add_suspense', atSceneId: 's1', resolveTowardsSceneId: 's2' }, rationale: '合法' },
-      ],
-    }));
+    mockSubAgents(
+      JSON.stringify({
+        ...GOOD_DIRECTOR_WITH_ATOMIC,
+        atomicEditProposals: [
+          // s99 不在场景集（幻觉）-> 被丢。
+          {
+            op: { op: 'add_suspense', atSceneId: 's99', resolveTowardsSceneId: 's2' },
+            rationale: '幻觉',
+          },
+          // s1→s2 合法 -> 保留。
+          {
+            op: { op: 'add_suspense', atSceneId: 's1', resolveTowardsSceneId: 's2' },
+            rationale: '合法',
+          },
+        ],
+      }),
+    );
     runChapterChain.mockResolvedValue(SUMMARY_OK);
-    const { writeChapterTool } = await import('../src/tool/write-chapter');
+    const writeChapterTool = await fixtureChapterTool();
 
     const result = await writeChapterTool.execute(
       { episodeId: 'ep1', chapterBrief: { goal: 'g' } },
@@ -746,7 +780,7 @@ describe('write_chapter tool Director 派发（Story 6.3）', () => {
     writeReadyProject();
     mockSubAgents(JSON.stringify(GOOD_DIRECTOR)); // 无 atomicEditProposals 段
     runChapterChain.mockResolvedValue(SUMMARY_OK);
-    const { writeChapterTool } = await import('../src/tool/write-chapter');
+    const writeChapterTool = await fixtureChapterTool();
 
     const result = await writeChapterTool.execute(
       { episodeId: 'ep1', chapterBrief: { goal: 'g' } },

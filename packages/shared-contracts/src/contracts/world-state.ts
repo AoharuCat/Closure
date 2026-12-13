@@ -1,40 +1,20 @@
 import { z } from 'zod';
+import { parseJsonLoose } from '../utils/llmJsonExtractor';
+import { hasForbiddenJsonPointerSegment } from '../utils/pureHelpers';
+import { spatialWorldIssueSchema } from './spatial-world-issue';
 import { promiseBeatKindSchema, promiseDerivedStageSchema } from './creative-fields';
+import { sourceRefSchema } from './source-lifecycle';
+import {
+  sourceBoundAnnotationsSchema,
+  sourceAnnotationCandidateSchema,
+} from './source-bound-annotations';
+import { epistemicPatchMetaSchema } from './epistemic-gating';
 
-// ── Story 6.6 实际轨状态引擎：WorldState 契约（design §3 / ADR-14 / ADR-3）──
-//
-// 6.6 = 实际轨状态引擎（正文之上的派生事件溯源）。双轨互补：
-// - 实际轨（本 spec）：5 轴提取器从正文提取 events → 纯代码 reduce → closure_world_state 派生表
-//   （精确，可查任意虚构时刻 storyTime）。prose 仍是唯一文件真相源（ADR-1 不变；ADR-14 派生可重建）。
-// - 目标轨：creative-field 写作计划原样（asset_cards / scene_graph / relationship_graph / emotion_curve /
-//   brief…），模糊（计划常无精确 storyTime），不投影成快照。「目标实现了没」= 语义判断归 Reader-Audit /
-//   裁决器 LLM（ADR-3），非 6.6 纯代码 diff。
-//
-// 状态模型 largely 照搬 NeuroBook world-engine 核心（docs/neuro-book-reference/world-engine/）：
-// subject（主体，任意 type，首次提取自动创建）+ slice（切面 = storyTime + patches[]）+ patch
-// （subjectId + path + op + value + summary）+ 4 op（replace/increment/remove/append）+ 4 kind
-// （scalar/list/collection/object，决定 op 语义）+ ref（subject://id scalar，不双向冗余、reduce 不解引用）
-// + reduce（按 storyTime 升序叠加，截断 at，单 subject）。reduce 纯函数落 world-state-reduce.ts。
-//
-// 范式判据（ADR-3 / .trellis/spec/core/creative-vs-mechanical）：本文件 = 结构化 schema（codify 容器），
-// 纯代码只做 schema / 查询 / 确定性 reduce（不裁断语义）；「目标 vs 实际是否一致」「修补是否该执行」
-// 归 LLM agent（Reader-Audit / 状态修补 Agent）。
-//
-// 落点 shared-contracts（design §5）：reduce 纯函数 DRY 跨包（shell repository 查询 + agent 提取器测试共用），
-// 跨包类型共享（shell db repository + agent 提取器/修补 Agent）。零 migration（新文件；closure_world_state
-// 3 表 Phase B 在 shell initSchema 新建，不动既有表）。
-//
-// ⚠️ 类型层 camelCase（db 列才 snake_case，Phase B repository 做映射，db-repository.md 惯例）。
-//
-// expected_downstream_consumers:
-// - Story 6.6 Phase B（shell）：closure_world_subject/slice/patch 3 表 + worldStateRepository（snake_case↔camelCase）
-//   + toolExecution IPC（query_world_state / write_world_events / amend_world_state）。
-// - Story 6.6 Phase C（agent）：5 轴提取器（createLlmNode 产 WorldPatch[] source='derived'）+ 状态修补 Agent
-//   （AmendmentRequest → AmendmentDecision，accept 产 WorldPatch[] source='amendment'）。
-// - Story 6.6 Phase D：brief-compiler #6 stateAtT（reduce 基础快照反哺）+ Reader-Audit world_state_snapshot 基底。
-// - Story 6.1：认知轴 perspective 层升级消费（6.6 只 reduce 基础认知状态）。
-// - Story 5.1：情绪轴 VAD 层升级消费（6.6 只 reduce 基础情绪状态/转变）。
-// - Story 6.5：Promise ledger 从 objective/reader_perceived gap 涌现（6.6 产 gap 信号预留）。
+// 实际轨状态引擎（正文之上的派生事件溯源）：5 轴提取器从正文提取 events → 纯代码 reduce → closure_world_state 派生表。
+// prose 仍是唯一文件真相源；目标轨（asset_cards / scene_graph / relationship_graph / emotion_curve / brief）不投影成快照。
+// 状态模型：subject + slice（storyTime + patches[]）+ patch（subjectId + path + op + value + summary）+ 4 op + 4 kind + ref。
+// 纯代码只做 schema / 查询 / 确定性 reduce（不裁断语义）；语义判断归审稿与状态修补 Agent。
+// 类型层 camelCase（db 列才 snake_case）。
 
 // ── op 全集（NeuroBook schema-system.md §3）──
 // patch 的动词。全集受属性 kind 约束（见 world-state-reduce.ts kind×op 矩阵）：
@@ -71,8 +51,9 @@ export type WorldPatchAxis = z.infer<typeof worldPatchAxisSchema>;
 
 // ── source（派生 vs 修补覆盖层，design §3 amendment）──
 // 同表标记区分：derived（提取器从正文派生，唯一 events 源）/ amendment（修补 Agent 裁决后写的覆盖层）。
-// reduce 不分 source 全叠加（amendment 应用在 derived 之上）；重跑提取时 derived 从 prose 重建、
-// amendment 清零（修补临时性，依附当时派生快照）。
+// reduce 不分 source 全叠加（amendment 应用在 derived 之上；CR-4 同 storyTime derived 先行）。
+// 重跑提取时 derived 从 prose 重建；amendment 保留待重验（task2 S4/F3，2026-10-21 起——旧「amendment 清零」
+// 语义退役：人工修补出处必须可追溯，重跑不得静默吞掉；resetWorldStateForBackfill 的显式全清除外）。
 export const worldPatchSourceSchema = z.enum(['derived', 'amendment']);
 export type WorldPatchSource = z.infer<typeof worldPatchSourceSchema>;
 
@@ -220,19 +201,20 @@ export const worldSliceSchema = z.object({
 export type WorldSlice = z.infer<typeof worldSliceSchema>;
 
 // ── WorldPatch（状态变更，NeuroBook subject-lifecycle §3 / schema-system §3）──
-// 一条 patch = 对某 subject 的某个 JSON Pointer path 做某 op。path 必须以 / 开头（如 /hp、/equipment/weapon、
-// /memory/师门）。value 普通 remove 省略；collection remove 可带 value 按 stable JSON 删元素。
-//
-// ⚠️ storyTime 从 slice 反范式化到 patch：reduce 是纯函数（无 db / 无 slice 查询），需 per-patch storyTime
-// 才能按 storyTime 升序叠加 + 截断 at。Phase B shell repository 读表时 JOIN slice.story_time 填充此字段；
-// 提取器写 patch 时已知所属 slice 的 storyTime。DB 层 story_time 仍在 slice 表（design §4 归一化），
-// TS 类型层反范式化供 reduce 纯函数用——两层各取所需（db 归一化 / TS reduce 纯度）。
+// 一条 patch = 对某 subject 的 JSON Pointer path 做 op；storyTime 反范式化自 slice 供纯函数 reduce 排序/截断。
+const worldPatchPathSchema = z
+  .string()
+  .min(1)
+  .refine((p) => !hasForbiddenJsonPointerSegment(p), {
+    message: 'world patch path must not contain prototype keys (__proto__, constructor, prototype)',
+  });
+
 export const worldPatchSchema = z.object({
   id: z.string().min(1),
   sliceId: z.string().min(1),
   subjectId: z.string().min(1),
-  // JSON Pointer（RFC 6902），以 / 开头。reduce 内 parsePointer 解析，非法 path → invalid-op issue。
-  path: z.string().min(1),
+  // JSON Pointer（RFC 6902），以 / 开头，且禁止 __proto__/constructor/prototype 段。reduce 内 parsePointer 解析，非法 path → invalid-op issue。
+  path: worldPatchPathSchema,
   op: worldPatchOpSchema,
   // 大部分 op 带 value（replace/increment/append/collection-remove）；普通 remove 省略。
   // unknown + optional——合法 JSON 值皆可（NaN/Infinity/Date 等非普通 JSON 由调用方/提取器自律）。
@@ -245,6 +227,7 @@ export const worldPatchSchema = z.object({
   // Story 6.4 D1（6.2 DW-1）：认知轴 patch 的证据所在 scene id（transmit 场）。可选——仅认知轴填
   // （其他轴不填）。6.2 info-gap 预筛：A 表现知情 X → 查 X.evidenceSceneId 场 A 是否在场。缺失=未提取，降级不预筛。
   evidenceSceneId: z.string().min(1).optional(),
+  epistemicMeta: epistemicPatchMetaSchema.optional(),
 });
 export type WorldPatch = z.infer<typeof worldPatchSchema>;
 
@@ -253,15 +236,17 @@ export type WorldPatch = z.infer<typeof worldPatchSchema>;
 // - broken-relative：相对 op（increment/append）缺有效基准（missing 或类型错）——跳过该 patch。
 // - invalid-op：op-kind 组合非法 / value 类型错 / 非有限数结果——跳过该 patch。
 // （NeuroBook 完整 code 表更细；6.6 Phase A 收敛两 code 覆盖 reduce 跳过场景，后续 epic 可扩。）
-export const worldIssueCodeSchema = z.enum(['broken-relative', 'invalid-op']);
+export const reducerWorldIssueCodeSchema = z.enum(['broken-relative', 'invalid-op']);
+export const worldIssueCodeSchema = z.enum(['broken-relative', 'invalid-op', 'spatial-sync']);
 export type WorldIssueCode = z.infer<typeof worldIssueCodeSchema>;
 
-export const worldIssueSchema = z.object({
-  code: worldIssueCodeSchema,
+export const reducerWorldIssueSchema = z.object({
+  code: reducerWorldIssueCodeSchema,
   // 出问题的 patch path（定位用）。
   path: z.string(),
   message: z.string(),
 });
+export const worldIssueSchema = z.union([reducerWorldIssueSchema, spatialWorldIssueSchema]);
 export type WorldIssue = z.infer<typeof worldIssueSchema>;
 
 // ── reduce 产出的 subject 状态（嵌套对象，叶由 JSON Pointer path 寻址）──
@@ -298,31 +283,17 @@ export interface WorldStateSnapshot {
 }
 
 // ── 状态修补 Agent 契约（design §3 / ADR-3 语义裁判归 LLM）──
-//
-// leader 不直接 write/editPatches——向修补 Agent 发 AmendmentRequest；Agent 读正文 + 当前 reduce 裁判：
-// 修补与正文一致则 accept（产 amendmentPatches[]，source='amendment'）；矛盾则 reject（prose 仍是裁判权威
-// /真相源，ADR-1/ADR-14）。「修补是否该执行」= 语义判断归 LLM（ADR-3），非纯代码规则。经 runAgentWithExplicitSystem
-// 调度（allowedTools=[] 纯判断，mirror 4.5/4.6，orchestration-pattern.md）。
-
-/**
- * 写入时 patch 输入（提取器/修补 Agent 语义输出，无 infra 字段）。
- *
- * 提前声明于此（早于 amendmentDecisionSchema + Phase B IPC schemas 消费）——提取器 / 修补 Agent 的 LLM 输出
- * 形态 + write_world_events / amend_world_state handler 入参形态共用单源（DRY）。
- *
- * ⚠️ 无 source/id/sliceId/storyTime——infra 字段由 shell `insertWorldSlice` 注入（source 由 handler 按 toolId
- * 强制：write_world_events='derived' / amend_world_state='amendment'，防调用方误标；id=randomUUID；
- * sliceId=所属 slice.id；storyTime 反范式自 slice）。
- */
+/** 写入时 patch 输入（提取器/修补 Agent 语义输出，无 infra 字段；source/id/sliceId/storyTime 由 shell 注入）。 */
 export const worldPatchInputSchema = z.object({
   subjectId: z.string().min(1),
-  path: z.string().min(1),
+  path: worldPatchPathSchema,
   op: worldPatchOpSchema,
   value: z.unknown().optional(),
   axis: worldPatchAxisSchema,
   summary: z.string().optional(),
   // Story 6.4 D1（6.2 DW-1）：认知轴 patch 证据所在 scene id（提取器产，mirror worldPatchSchema.evidenceSceneId）。
   evidenceSceneId: z.string().min(1).optional(),
+  epistemicMeta: epistemicPatchMetaSchema.optional(),
 });
 export type WorldPatchInput = z.infer<typeof worldPatchInputSchema>;
 
@@ -362,40 +333,21 @@ export type AmendmentDecision = z.infer<typeof amendmentDecisionSchema>;
  * ⚠️ decision trim+toLowerCase 归一（LLM 可能返 "Accept"/"ACCEPT"），mirror parseAdjudication recommendation 容错。
  */
 export function parseAmendmentDecision(content: string): AmendmentDecision | null {
-  const trimmed = (content ?? '').trim();
-  if (!trimmed) return null;
-
-  // 路径 1：fenced 块（multi-fence tolerant）。
-  for (const match of trimmed.matchAll(/```(?:json)?\s*([\s\S]*?)```/g)) {
-    const inner = match[1];
-    if (!inner) continue;
-    const parsed = tryParseAmendmentDecision(inner);
-    if (parsed) return parsed;
-  }
-
-  // 路径 2：brace-match（first { to last }）。
-  const firstBrace = trimmed.indexOf('{');
-  const lastBrace = trimmed.lastIndexOf('}');
-  if (firstBrace !== -1 && lastBrace > firstBrace) {
-    const parsed = tryParseAmendmentDecision(trimmed.slice(firstBrace, lastBrace + 1));
-    if (parsed) return parsed;
-  }
-
-  // 路径 3：整体试 parse（无 fence 单对象）。
-  const whole = tryParseAmendmentDecision(trimmed);
-  if (whole) return whole;
-
-  return null;
+  let matched: AmendmentDecision | null = null;
+  parseJsonLoose<Record<string, unknown>>(content ?? '', {
+    root: 'object',
+    accept: (parsed) => {
+      const validated = validateAmendmentDecisionObject(parsed);
+      if (!validated) return false;
+      matched = validated;
+      return true;
+    },
+  });
+  return matched;
 }
 
-/** 单候选字符串试 parse + shape 校验为 AmendmentDecision（失败返 null）。 */
-function tryParseAmendmentDecision(candidate: string): AmendmentDecision | null {
-  let obj: unknown;
-  try {
-    obj = JSON.parse(candidate);
-  } catch {
-    return null;
-  }
+/** 单候选对象 shape 校验为 AmendmentDecision（失败返 null）。 */
+function validateAmendmentDecisionObject(obj: unknown): AmendmentDecision | null {
   if (!obj || typeof obj !== 'object' || Array.isArray(obj)) return null;
   const o = obj as Record<string, unknown>;
   // decision trim+toLowerCase 归一（LLM 可能返 "Accept"/"REJECT"）。
@@ -441,6 +393,7 @@ export type QueryWorldStateRequest = z.infer<typeof queryWorldStateRequestSchema
 
 /** query_world_slice handler/tool 入参（收窄 subjectIds/type/at，可选附 patches）。 */
 export const queryWorldSliceRequestSchema = z.object({
+  sourceChange: sourceRefSchema.optional(),
   subjectIds: z.array(z.string().min(1)).optional(),
   type: z.string().optional(),
   withPatches: z.boolean().optional(),
@@ -468,6 +421,160 @@ export const writeWorldStateRequestSchema = z.object({
   subjects: z.array(worldSubjectInputSchema).default([]),
 });
 export type WriteWorldStateRequest = z.infer<typeof writeWorldStateRequestSchema>;
+
+// ── task2 source lifecycle（S4/F3，2026-10-21）：整章世界生成发布（whole-chapter generation）──
+//
+// 旧 per-slice 路径（上方 writeWorldStateRequestSchema）的两个结构性缺陷：
+//  1. 单轴提取失败被 CR-E3 兜底成空 AxisExtraction → 与「真零事件」不可区分 → 失败轴静默缺席发布
+//     （部分混代：其余轴照发）；
+//  2. 无整章发布事实——membership 无撤销（T20→T21 后旧 slice 残留）、重跑删除 amendment、
+//     补建（S6）无法判断哪些章有「完整成功代」。
+//
+// envelope 经同一 write_world_events 工具传输（remoteToolProxy/executeChainToolCall 原样透传 params，
+// shell handler 是唯一 zod parse 点——builtin.ts 的 LLM 面 parameters 单 slice 描述不变），但语义是
+// 独立请求形态 publishWorldGenerationRequestSchema（不复用/不扩写单 slice schema—— widening 会使
+// slice/patches 可选化并破坏 task3 workflow.ts 既有 WorldWriter 消费面）。
+//
+// 发布判定归 shell（可信边界）：5 轴全 succeeded 才发布（writes 可为空 = 合法零事件发布，撤销全部旧
+// membership）；任一轴非 succeeded → 不动 membership、只落 failed 生成行（durable 轴事实供 S6 补建）。
+
+/** 轴提取显式结局（F3：失败轴不得伪装成功零事件）。 */
+export const worldAxisExtractionOutcomeSchema = z.enum([
+  'succeeded', // 含 parsed-zero（LLM 正常返回、真无事件）
+  'extraction-failed', // LLM 重试耗尽 / 响应不可解析
+  'not-run', // 提取器未执行（链装配缺口 / 上游缺输入）
+  'cancelled', // 中止信号
+  'unknown', // 无法归因
+]);
+export type WorldAxisExtractionOutcome = z.infer<typeof worldAxisExtractionOutcomeSchema>;
+
+/** 单轴结局条目（计数为提取器视角的原始产出，非落表数）。 */
+export const worldAxisOutcomeEntrySchema = z.strictObject({
+  outcome: worldAxisExtractionOutcomeSchema,
+  storyTime: z.number().optional(),
+  patchCount: z.number().int().nonnegative().optional(),
+  subjectCount: z.number().int().nonnegative().optional(),
+  error: z.string().max(2000).optional(),
+});
+export type WorldAxisOutcomeEntry = z.infer<typeof worldAxisOutcomeEntrySchema>;
+
+/** 5 轴结局表（shell 发布判定复核全键在场）。 */
+export const worldGenerationAxisOutcomesSchema = z.record(
+  worldPatchAxisSchema,
+  worldAxisOutcomeEntrySchema,
+);
+export type WorldGenerationAxisOutcomes = z.infer<typeof worldGenerationAxisOutcomesSchema>;
+
+/** 生成配方（F3：派生资格绑定 recipe/model 配置——换配方 = 新生成代）。 */
+export const worldGenerationRecipeSchema = z.strictObject({
+  modelRef: z.strictObject({ keyId: z.string().min(1), modelId: z.string().min(1) }).optional(),
+  taskType: z.string().min(1).max(200).optional(),
+  /** 其余配方事实（thinking 档位 / fallback 链等）原样记录，不在此穷举 schema。 */
+  detail: z.record(z.string(), z.unknown()).optional(),
+});
+export type WorldGenerationRecipe = z.infer<typeof worldGenerationRecipeSchema>;
+
+/**
+ * 生成 basis：发布时观察到的来源版本。`sourceRefs` 带 revision+clock 即发布前 expected 校验锚
+ * （shell 在项目锁内 validateExpectedSources，漂移 → typed 拒绝，不发布不覆盖新源——旧异步结果不得
+ * 覆盖新源，PRD S3）；同组事实持久到生成行供后续资格判定（qualifyDerived）回放比对。
+ */
+export const worldGenerationBasisSchema = z.strictObject({
+  draftSha256: z.string().length(64).optional(),
+  sourceRefs: z.array(sourceRefSchema).max(64).optional(),
+});
+export type WorldGenerationBasis = z.infer<typeof worldGenerationBasisSchema>;
+
+/** 整章生成 envelope。 */
+export const worldGenerationEnvelopeSchema = z.strictObject({
+  episodeId: z.string().min(1).max(200),
+  axisOutcomes: worldGenerationAxisOutcomesSchema,
+  basis: worldGenerationBasisSchema.optional(),
+  recipe: worldGenerationRecipeSchema.optional(),
+});
+export type WorldGenerationEnvelope = z.infer<typeof worldGenerationEnvelopeSchema>;
+
+/**
+ * 发布路径的单 write（slice + patches + subjects，同 per-slice 形态）。
+ * CR-10-17-source-lifecycle-integrity-19：strictObject + 数组上限（兄弟面 basis sourceRefs≤64
+ * 同哲学）——agent/transport 供给的写入集直达发布单事务，无界数组是内存/DoS 面；上限取远超
+ * 真实提取量级的安全界（单 slice 事件/主体、单章 slice 数），不拒绝任何合法提取形态。
+ */
+export const worldGenerationWriteSchema = z.strictObject({
+  slice: worldSliceInputSchema,
+  patches: z.array(worldPatchInputSchema).max(1024),
+  subjects: z.array(worldSubjectInputSchema).max(512).default([]),
+});
+export type WorldGenerationWrite = z.infer<typeof worldGenerationWriteSchema>;
+
+/**
+ * slice.id 的 episode 前缀解析（`${episodeId}:${storyTime}`——最后一个 `:` 后缀为整数才归属）。
+ * task2（2026-10-22 channel fix，blind1/edge3）：与 shell 侧 `parseEpisodeIdFromSliceId`
+ * （worldStateRepository）同规则——contracts 不能反向 import shell，此处独立实现同一硬化判定
+ * （末段整数结构判，不假设 episodeId 无 ':'），双侧规则文字互指同步维护。
+ */
+function episodeIdPrefixOfSliceId(sliceId: string): string | undefined {
+  const sep = sliceId.lastIndexOf(':');
+  if (sep <= 0) return undefined;
+  const suffix = sliceId.slice(sep + 1);
+  if (!/^-?\d+$/.test(suffix)) return undefined;
+  return sliceId.slice(0, sep);
+}
+
+/**
+ * publish_world_generation 请求形态（同一 write_world_events 工具通道，handler 按 `generation` 键
+ * dispatch）。`writes` 空数组合法 = 零事件发布（撤销该章全部旧 membership）。writes 上限同上
+ * （CR-10-17-source-lifecycle-integrity-19）。
+ *
+ * task2（2026-10-22 channel fix，blind1/2/edge3）：请求层预检——整章发布的 slice 必须全部属于
+ * envelope 声明的 episode（显式 episodeId 与 slice.id 前缀解析双查），重复 slice.id 直接拒绝。
+ * 章范围授权不得借 envelope 覆写他章 membership；重复 id 会在 repo 侧被第二次 write 的
+ * derived-patch DELETE 静默吞掉第一次写入（blind2）却记成功代。预检失败 = parse 失败 →
+ * handler invalidParams，先于任何 db 变更（无生成尝试行、不动 slices/patches/checkpoint）。
+ * repo 层（publishWorldGeneration 入口）另有同语义守卫覆盖直连 caller 与 DB 现存归属。
+ */
+export const publishWorldGenerationRequestSchema = z
+  .strictObject({
+    generation: worldGenerationEnvelopeSchema,
+    writes: z.array(worldGenerationWriteSchema).max(128),
+    sourceAnnotations: sourceBoundAnnotationsSchema.optional(),
+    sourceAnnotationCandidates: z
+      .array(
+        z.strictObject({ sliceId: z.string().min(1), annotation: sourceAnnotationCandidateSchema }),
+      )
+      .max(512)
+      .optional(),
+  })
+  .superRefine((value, ctx) => {
+    const episodeId = value.generation.episodeId;
+    const seen = new Set<string>();
+    for (const [index, write] of value.writes.entries()) {
+      if (seen.has(write.slice.id)) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['writes', index, 'slice', 'id'],
+          message: `duplicate slice id in publication: ${write.slice.id}`,
+        });
+      }
+      seen.add(write.slice.id);
+      if (write.slice.episodeId !== undefined && write.slice.episodeId !== episodeId) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['writes', index, 'slice', 'episodeId'],
+          message: `slice ${write.slice.id} declares episode ${write.slice.episodeId}, envelope declares ${episodeId}`,
+        });
+      }
+      const prefixEpisode = episodeIdPrefixOfSliceId(write.slice.id);
+      if (prefixEpisode !== undefined && prefixEpisode !== episodeId) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['writes', index, 'slice', 'id'],
+          message: `slice id ${write.slice.id} addresses episode ${prefixEpisode}, envelope declares ${episodeId}`,
+        });
+      }
+    }
+  });
+export type PublishWorldGenerationRequest = z.infer<typeof publishWorldGenerationRequestSchema>;
 
 // ── Story 8.1：checkpoint 缓存 + ChapterStateSummary（百万字长程有界化，design §3）──
 //
@@ -639,19 +746,31 @@ export const QUERY_CHAPTER_SUMMARY_EPISODE_CAP = 50;
 /** build_world_snapshot handler/tool 入参（ats 批量 / at 单点；projection 默认 'state'）。 */
 export const buildWorldSnapshotRequestSchema = z
   .object({
-    /** 批量 storyTime 截断点（brief #6 各场一次 IPC）；与 at 二选一。 */
-    ats: z.array(z.number().int()).max(BUILD_WORLD_SNAPSHOT_ATS_MAX).optional(),
-    /** 单点截断（Reader-Audit 基底 / cognition / presence 投影）；与 ats 二选一。 */
-    at: z.number().int().optional(),
+    /** 旧记录序批量截断；实际时间沿原生上下文，不接受数字重解释。 */
+    ats: z
+      .array(z.number().int())
+      .max(BUILD_WORLD_SNAPSHOT_ATS_MAX)
+      .optional()
+      .describe(
+        '仅旧记录序 storyTime 的批量额外截断点，与 at 互斥；实际时间域必须省略，不能把实际时间 point 转成数字',
+      ),
+    /** 旧记录序单点截断；与 ats 二选一。 */
+    at: z
+      .number()
+      .int()
+      .optional()
+      .describe(
+        '仅旧记录序 storyTime 的额外截断点，与 ats 互斥；省略沿宿主原生时间范围，未知不等于最新',
+      ),
     subjectCap: z.number().int().positive().optional(),
     attrs: z.array(z.string().min(1)).optional(),
     /** 'state'（默认：brief #6 / Reader-Audit 基底）| 'cognition'（6.2）| 'presence'（6.4）——shell 侧投影。 */
     projection: z.enum(['state', 'cognition', 'presence']).optional(),
   })
   // CR-2（8.1 修复批）：ats 与 at 互斥强制（原注释「二选一」无 schema 约束——同传时 handler 静默取 at，
-  // 批量请求被吞）。两者都缺省 = 合法（取最新）。refine 在 object 层（superRefine 不需——无路径定位需求）。
+  // 批量请求被吞）。两者都缺省时沿原生时间范围。refine 在 object 层（superRefine 不需——无路径定位需求）。
   .refine((v) => !(v.ats !== undefined && v.at !== undefined), {
-    message: 'ats 与 at 互斥（二选一；都缺省 = 取最新）',
+    message: 'ats 与 at 互斥（二选一；都缺省时沿当前原生时间范围）',
   });
 export type BuildWorldSnapshotRequest = z.infer<typeof buildWorldSnapshotRequestSchema>;
 
@@ -659,11 +778,7 @@ export type BuildWorldSnapshotRequest = z.infer<typeof buildWorldSnapshotRequest
 export const queryChapterSummaryRequestSchema = z.object({
   // CR-1（8.1 修复批）：episodeIds 空数组曾是「已提供」态（handler hasIds 判 !== undefined）→ 绕过收窄
   // 全表倾倒。min(1) 在 schema 层闭死；handler 侧 hasIds 判 length 作 belt。
-  episodeIds: z
-    .array(z.string().min(1))
-    .min(1)
-    .max(QUERY_CHAPTER_SUMMARY_EPISODE_CAP)
-    .optional(),
+  episodeIds: z.array(z.string().min(1)).min(1).max(QUERY_CHAPTER_SUMMARY_EPISODE_CAP).optional(),
   fromIndex: z.number().int().optional(),
   toIndex: z.number().int().optional(),
 });
@@ -673,4 +788,6 @@ export type QueryChapterSummaryRequest = z.infer<typeof queryChapterSummaryReque
 export const materializeChapterSummaryRequestSchema = z.object({
   episodeId: z.string().min(1),
 });
-export type MaterializeChapterSummaryRequest = z.infer<typeof materializeChapterSummaryRequestSchema>;
+export type MaterializeChapterSummaryRequest = z.infer<
+  typeof materializeChapterSummaryRequestSchema
+>;

@@ -37,7 +37,7 @@ describe('leader system prompt — write_chapter 引导（Story 4.1 Step 5）', 
 
   it('leader system prompt 含 write_chapter 引导段（何时调 + episodeId/chapterId/chapterBrief 参数说明）', async () => {
     const capturedSystem: string[] = [];
-    const { createWorkflowRuntime } = await import('../src/runtime/workflow');
+    const { createWorkflowRuntime } = await import('./nativeWorkflowFixture');
     const runtime = createWorkflowRuntime({
       generate: vi.fn(async (_messages, system) => {
         if (typeof system === 'string') capturedSystem.push(system);

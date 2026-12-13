@@ -1,5 +1,10 @@
-import type { ArcAuditResult } from '@orison/shared-contracts';
+import { arcAuditResultSchema, type ArcAuditResult } from '@closure/shared-contracts';
 import { getDb } from './index';
+import {
+  qualifyNativeArcEnvelope,
+  type NativeArcSummaryEnvelope,
+} from '../runtime/piDurable/nativeArcCompletion';
+import { arcSummaryQualification, type ArcSummaryQualification } from './arcSummaryQualification';
 
 // ── Story 8.2 弧摘要 repository（design §4 / db-repository.md，mirror feedbackLedgerRepository 模式）──
 //
@@ -23,10 +28,10 @@ import { getDb } from './index';
 
 type AnyRow = Record<string, unknown>;
 
-/** 弧种类（design §4 arc_kind 列；volume = 关口大审的卷弧 / line = 停滞专注审的线弧 / growth = 成长弧停滞审〔终审 F2 修：诚实标注，arcRef `growth:<characterId>`〕）。 */
-export type ArcKind = 'volume' | 'line' | 'growth';
+/** 弧种类（design §4 arc_kind 列；volume = 关口大审的卷弧 / unit = 单元弧闭合轻量专注审 / line = 停滞专注审的线弧 / growth = 成长弧停滞审〔终审 F2 修：诚实标注，arcRef `growth:<characterId>`〕）。 */
+export type ArcKind = 'volume' | 'line' | 'growth' | 'unit';
 
-/** 审种类（design §4 audit_kind 列；closure = 卷弧闭合关口大审 / stagnation = 停滞专注审）。 */
+/** 审种类（design §4 audit_kind 列；closure = 卷弧/单元弧闭合审 / stagnation = 停滞专注审）。 */
 export type ArcAuditKind = 'closure' | 'stagnation';
 
 /** upsert 入参（projectId 由函数参数注入；result 为 ArcAuditResult 结构化对象，落表 JSON.stringify）。 */
@@ -39,6 +44,8 @@ export interface ArcSummaryUpsertInput {
   fromEpisodeIndex: number;
   toEpisodeIndex: number;
   result: ArcAuditResult;
+  /** Main-only producer envelope; IPC schemas never accept this operand. */
+  nativeEnvelope?: NativeArcSummaryEnvelope;
   /** 观测用 token 估算（mirror closure_chapter_summary.token_estimate；缺省 0）。 */
   tokenEstimate?: number;
 }
@@ -59,23 +66,44 @@ export interface ArcSummaryRecord {
   corruptPayload?: boolean;
   tokenEstimate: number;
   producedAt: string;
+  /** History remains readable without retroactively claiming its input current. */
+  qualification: ArcSummaryQualification;
+  nativeProvenance?: Pick<NativeArcSummaryEnvelope, 'witness' | 'witnessSha256'>;
 }
 
 // ── snake_case row ↔ camelCase Record 映射 ──
 
 const ARC_SUMMARY_COLS =
-  'arc_ref, arc_kind, audit_kind, from_episode_index, to_episode_index, result, token_estimate, produced_at';
+  'project_id, arc_ref, arc_kind, audit_kind, from_episode_index, to_episode_index, result, token_estimate, produced_at';
 
 function rowToRecord(row: AnyRow): ArcSummaryRecord {
   const rawResult = row.result as string;
   let result: ArcAuditResult | undefined;
   let corruptPayload = false;
+  let nativeCurrent = false;
+  let nativeProvenance: ArcSummaryRecord['nativeProvenance'];
   try {
     const parsed: unknown = JSON.parse(rawResult);
-    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
-      result = parsed as ArcAuditResult;
+    const native = qualifyNativeArcEnvelope(parsed);
+    const validated = arcAuditResultSchema.safeParse(native ? native.envelope.result : parsed);
+    nativeCurrent =
+      native?.current === true &&
+      native.envelope.witness.recipe.work.registryId === row.project_id &&
+      validated.success &&
+      validated.data.arcRef === row.arc_ref &&
+      validated.data.arcKind === row.arc_kind &&
+      validated.data.span.fromEpisodeIndex === row.from_episode_index &&
+      validated.data.span.toEpisodeIndex === row.to_episode_index &&
+      native.envelope.witness.recipe.request.auditKind === row.audit_kind;
+    if (nativeCurrent && native)
+      nativeProvenance = {
+        witness: native.envelope.witness,
+        witnessSha256: native.envelope.witnessSha256,
+      };
+    if (validated.success) {
+      result = validated.data;
     } else {
-      corruptPayload = true; // 非 object JSON（裸字符串/数字）——形态坏同 corrupt 不造假
+      corruptPayload = true; // Valid JSON with an invalid audit shape is still corrupt history.
     }
   } catch {
     // CR-E6：坏 JSON → corruptPayload 标记（不 ?? {} 折叠空对象掩盖）。caller 见 corrupt → warn + 当空处理。
@@ -91,6 +119,10 @@ function rowToRecord(row: AnyRow): ArcSummaryRecord {
     ...(corruptPayload ? { corruptPayload: true } : {}),
     tokenEstimate: row.token_estimate as number,
     producedAt: row.produced_at as string,
+    ...(nativeProvenance ? { nativeProvenance } : {}),
+    qualification: nativeCurrent
+      ? { status: 'current', reason: 'native-completed-input-qualified' }
+      : arcSummaryQualification({ result, corruptPayload }),
   };
 }
 
@@ -121,7 +153,7 @@ export function upsertArcSummary(projectId: string, row: ArcSummaryUpsertInput):
     row.auditKind,
     row.fromEpisodeIndex,
     row.toEpisodeIndex,
-    JSON.stringify(row.result),
+    JSON.stringify(row.nativeEnvelope ?? row.result),
     row.tokenEstimate ?? 0,
     new Date().toISOString(),
   );
@@ -166,7 +198,7 @@ export function readArcSummary(
  * 读项目内每 (arc_ref, audit_kind) 的最新行（design §4「查询侧取最新」——query_arc_summary 缺省档：
  * 每弧最新 + 停滞/关口两 kind 并列）。可选 arcRef 收窄单弧。按 arc_ref 升序（确定性）。
  */
-export function listLatestArcSummaries(projectId: string, arcRef?: string): ArcSummaryRecord[] {
+export function readLatestArcSummarySnapshot(projectId: string, arcRef?: string) {
   const db = getDb();
   const conditions = [
     's.project_id = ?',
@@ -178,14 +210,27 @@ export function listLatestArcSummaries(projectId: string, arcRef?: string): ArcS
     conditions.push('s.arc_ref = ?');
     params.push(arcRef);
   }
-  const rows = db
-    .prepare(
-      `SELECT s.arc_ref, s.arc_kind, s.audit_kind, s.from_episode_index, s.to_episode_index, ` +
-        `s.result, s.token_estimate, s.produced_at
+  const readRows = () =>
+    db
+      .prepare(
+        `SELECT s.project_id, s.arc_ref, s.arc_kind, s.audit_kind, s.from_episode_index, s.to_episode_index, ` +
+          `s.result, s.token_estimate, s.produced_at
        FROM closure_arc_summary s
        WHERE ${conditions.join(' AND ')}
        ORDER BY s.arc_ref ASC, s.audit_kind ASC`,
-    )
-    .all(...params) as AnyRow[];
-  return rows.map(rowToRecord);
+      )
+      .all(...params) as AnyRow[];
+  const rows = readRows();
+  return {
+    records: rows.map(rowToRecord),
+    revalidate: () => {
+      if (JSON.stringify(readRows()) !== JSON.stringify(rows))
+        throw new Error('arc-summary-selection-changed');
+      return rows.map(rowToRecord);
+    },
+  };
+}
+
+export function listLatestArcSummaries(projectId: string, arcRef?: string): ArcSummaryRecord[] {
+  return readLatestArcSummarySnapshot(projectId, arcRef).records;
 }

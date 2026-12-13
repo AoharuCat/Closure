@@ -8,54 +8,54 @@ interface BaseExecutionNode {
 
 export type ExecutionNode =
   | (BaseExecutionNode & {
-    type: 'instruction';
-    content: string;
-  })
+      type: 'instruction';
+      content: string;
+    })
   | (BaseExecutionNode & {
-    type: 'load_reference';
-    path: string;
-    mode: 'full' | 'excerpt' | 'summary';
-  })
+      type: 'load_reference';
+      path: string;
+      mode: 'full' | 'excerpt' | 'summary';
+    })
   | (BaseExecutionNode & {
-    type: 'run_script';
-    scriptPath: string;
-    args?: string[];
-  })
+      type: 'run_script';
+      scriptPath: string;
+      args?: string[];
+    })
   | (BaseExecutionNode & {
-    type: 'delegate_skill';
-    skillName: string;
-    input?: string;
-  })
+      type: 'delegate_skill';
+      skillName: string;
+      input?: string;
+    })
   | (BaseExecutionNode & {
-    type: 'ask_user';
-    question: string;
-    choices?: string[];
-  })
+      type: 'ask_user';
+      question: string;
+      choices?: string[];
+    })
   | (BaseExecutionNode & {
-    type: 'spawn_agent';
-    agentType: string;
-    prompt: string;
-  })
+      type: 'spawn_agent';
+      agentType: string;
+      prompt: string;
+    })
   | (BaseExecutionNode & {
-    type: 'read_artifact';
-    artifactId: string;
-  })
+      type: 'read_artifact';
+      artifactId: string;
+    })
   | (BaseExecutionNode & {
-    type: 'write_artifact';
-    artifactType: string;
-    targetPath?: string;
-  })
+      type: 'write_artifact';
+      artifactType: string;
+      targetPath?: string;
+    })
   | (BaseExecutionNode & {
-    type: 'checkpoint';
-    label?: string;
-  })
+      type: 'checkpoint';
+      label?: string;
+    })
   | (BaseExecutionNode & {
-    type: 'branch';
-    condition: string;
-  })
+      type: 'branch';
+      condition: string;
+    })
   | (BaseExecutionNode & {
-    type: 'finish';
-  });
+      type: 'finish';
+    });
 
 export interface ExecutionEdge {
   from: string;

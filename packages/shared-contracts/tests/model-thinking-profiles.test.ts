@@ -1,10 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import {
-  THINKING_PROFILES,
-  mapLevel,
-  thinkingKindSchema,
-  validateCustom,
-} from '../src';
+import { THINKING_PROFILES, mapLevel, thinkingKindSchema, validateCustom } from '../src';
 
 // ── Thinking adapters task (2026-08-25): unified-level → vendor mapping ──
 
@@ -14,14 +9,16 @@ describe('THINKING_PROFILES coverage', () => {
     expect(thinkingKindSchema.options).toHaveLength(15); // CR-009: +kimi-k27-forced
   });
 
-  it('every non-gemini profile lists the five selectable levels; gemini lists none (v1 no-inject)', () => {
-    for (const [kind, profile] of Object.entries(THINKING_PROFILES)) {
-      if (kind === 'gemini') {
-        expect(profile.levels).toEqual([]);
-      } else {
-        expect(profile.levels).toEqual(['off', 'low', 'medium', 'high', 'max']);
-      }
+  it('every thinking profile lists the five selectable unified levels (including gemini)', () => {
+    for (const [, profile] of Object.entries(THINKING_PROFILES)) {
+      expect(profile.levels).toEqual(['off', 'low', 'medium', 'high', 'max']);
     }
+    expect(THINKING_PROFILES.gemini).toMatchObject({
+      offLegal: true,
+      externalForm: 'thinking-blocks',
+      customHint: 'numeric',
+      numericRange: [1, 32768],
+    });
   });
 
   it('forced-thinking models mark off illegal', () => {
@@ -173,7 +170,10 @@ describe('validateCustom', () => {
     // A model with a verified 64K output ceiling accepts budgets above the
     // 32768 base — the old hardcoded range capped the large-budget tiers.
     const limits64k = { contextWindow: 200_000, maxOutputTokens: 65_536 };
-    expect(validateCustom('claude-budget', '50000', limits64k)).toEqual({ ok: true, value: '50000' });
+    expect(validateCustom('claude-budget', '50000', limits64k)).toEqual({
+      ok: true,
+      value: '50000',
+    });
     expect(validateCustom('claude-budget', '65535', limits64k).ok).toBe(true); // ceiling - 1 inclusive
     expect(validateCustom('claude-budget', '65536', limits64k).ok).toBe(false); // ceiling itself excluded (budget < max_tokens)
     // A SMALLER known ceiling tightens the range too — limits replace the base, not just raise it.
@@ -182,8 +182,19 @@ describe('validateCustom', () => {
     expect(validateCustom('claude-budget', '8192', limits8k).ok).toBe(false);
   });
 
-  it('non-customizable kinds reject any custom value (enum-less on/off + gemini)', () => {
+  it('gemini accepts positive integer budgets and rejects non-numeric or out-of-range values', () => {
+    expect(validateCustom('gemini', '1')).toEqual({ ok: true, value: '1' });
+    expect(validateCustom('gemini', '4096')).toEqual({ ok: true, value: '4096' });
+    expect(validateCustom('gemini', '32768')).toEqual({ ok: true, value: '32768' });
+    expect(validateCustom('gemini', '0').ok).toBe(false);
     expect(validateCustom('gemini', 'high').ok).toBe(false);
+    expect(validateCustom('gemini', '50000', { maxOutputTokens: 65_536 })).toEqual({
+      ok: true,
+      value: '50000',
+    });
+  });
+
+  it('non-customizable kinds reject any custom value (enum-less on/off)', () => {
     expect(validateCustom('glm-forced-basic', 'high').ok).toBe(false);
     expect(validateCustom('glm-dynamic-basic', 'low').ok).toBe(false);
     expect(validateCustom('kimi-k2', 'low').ok).toBe(false);

@@ -1,0 +1,460 @@
+# W4B Co-Creation Suite (#1 Style Learning, #2 0-LLM Recall & FinalContext, #3 Steering & Overlay, #4 Foreshadow Gantt & Volume Retro/POV, #6 Draw Mode, #7 Safe Rename & Turn Undo)
+
+cocreation:
+  common:
+    actionFailed: 작업에 실패했습니다. 잠시 후 다시 시도하세요
+    back: 이전
+    bridgeUnavailableDesc: 이 공동 창작 기능을 사용하려면 먼저 로컬 작품 프로젝트를 여세요.
+    bridgeUnavailableTitle: 공동 창작 커널을 사용할 수 없음
+    cancel: 취소
+    chapterNumber: 제 {order} 장
+    close: 닫기
+    collapse: 접기
+    delete: 삭제
+    expand: 펼치기
+    loadFailed: 불러오기에 실패했습니다
+    loading: 불러오는 중…
+    openModelSettings: 모델 설정 열기
+    refresh: 새로고침
+    save: 저장
+    saving: 저장 중…
+    track:
+      adult_only: 성인 전용 트랙
+      all_ages: 전체 이용가 트랙
+      dual_track_adult: 듀얼 트랙(성인 뷰)
+      dual_track_public: 듀얼 트랙(공개 뷰)
+  entry:
+    drawMode: Draw 멀티 후보 드로우
+    finalContextInspector: 5슬롯 컨텍스트 검사기
+    foreshadowGantt: 전권 복선 간트 차트
+    recallPreview: 0-LLM 리콜 미리보기
+    safeRename: 전권 안전 이름 바꾸기
+    safeRenameTooltip: 충돌 가드와 원클릭 되돌리기로 모든 장과 설정의 개체 이름을 안전하게 변경합니다
+    styleLearning: 퇴고 문체 학습
+    volumeRetrospective: 권말 회고 및 POV 감사
+    writingMenu: 공동 창작
+    writingMenuTooltip: 문체 학습, 0-LLM 리콜 미리보기, 복선 간트, 권말 회고 및 Draw 모드 열기
+  style:
+    afterTextLabel: 작가 최종본
+    afterTextPlaceholder: 직접 다듬은 최종 원고 구절을 붙여넣거나 입력하세요…
+    approve: 채택
+    authorNoteLabel: 퇴고 메모(선택)
+    authorNotePlaceholder: "예: 추상적 심리 요약을 지우고 행동으로 보여주기"
+    beforeTextLabel: AI 초고
+    beforeTextPlaceholder: AI가 생성한 원본 초고 구절을 붙여넣거나 입력하세요…
+    chapterTitleLabel: 출처 장
+    chapterTitlePlaceholder: "예: 제12장 빗속의 대치"
+    charRatioBadge: 글자수 비 {ratio}x
+    deleteConfirmMessage: 이 샘플은 프로젝트 문체 라이브러리에서 영구적으로 삭제됩니다.
+    deleteConfirmTitle: 이 문체 샘플을 삭제하시겠습니까?
+    emptyDesc: AI 초고를 수정한 전후 비교를 기록하면 호흡과 탈AI 문체 취향을 자동으로 추출합니다.
+    emptyTitle: 문체 학습 샘플이 아직 없습니다
+    filter:
+      all: 전체
+      approved: 채택됨
+      pending: 검토 대기
+      rejected: 제외됨
+    formValidationEmpty: AI 초고와 작가 최종본을 모두 입력해 주세요.
+    hideFewShot: 주입 프롬프트 숨기기
+    kpi:
+      approved: 채택 샘플
+      charRatio: 평균 글자수 비
+      pending: 검토 대기
+      slopReduction: AI투 감소폭
+    modelStandbyHint: 활성화된 텍스트 모델이 아직 없습니다. 오프라인으로 퇴고 샘플을 기록하고 검토할 수 있으며 모델 설정 후 집필에 자동 반영됩니다.
+    notePrefix: "작가 메모: {note}"
+    previewFewShot: 주입 프롬프트 미리보기
+    profileTitle: 작품 문체 프로필
+    recordButton: 샘플 기록
+    recordFormTitle: 퇴고 비교 수동 기록
+    recordHint: 변경된 구절과 정량 신호만 로컬에서 토큰 비용 없이 추출합니다.
+    reject: 제외
+    sampleCount: 총 {count}개 샘플
+    slopDropBadge: AI투 -{value}
+    status:
+      approved: 채택됨
+      pending: 검토 대기
+      rejected: 제외됨
+    submitRecord: 검토 대기 샘플로 저장
+    subtitle: 작가의 실제 퇴고 Diff에서 문체 취향을 추출하고 채택한 샘플을 이후 집필에 반영합니다
+    title: 퇴고 문체 학습
+    toast:
+      approve: 샘플을 채택했습니다. 이후 문체 주입에 반영됩니다
+      delete: 문체 샘플을 삭제했습니다
+      noDiff: 초고와 최종본에 차이가 없어 새 샘플을 기록하지 않았습니다
+      note: 샘플 메모를 업데이트했습니다
+      recorded: 퇴고 샘플이 기록되었습니다. 검토를 진행해 주세요
+      reject: 이 샘플을 제외했습니다
+    trait:
+      crispSentences: 짧은 문장과 경쾌한 호흡 선호
+      expandedDetail: 감각적 디테일과 구체적 행동 묘사 확장 선호
+      flowingSentences: 유연하고 여유로운 장문 서술 선호
+      moreDialogue: 대사와 티키타카로 전개를 이끄는 성향
+      reducedAiSlop: AI 상투어와 추상적 요약 문장을 적극 제거
+      restrainedNarration: 절제된 서술과 여백의 미 선호
+      tighterProse: 군더더기를 덜어낸 간결한 문장 선호
+    untitledSample: 제목 없는 샘플
+  recall:
+    assembledPromptTitle: 4계층 조합 컨텍스트 미리보기
+    backfilledTitle: 공백 보완 항목({count})
+    budgetLabel: 컨텍스트 예산 상한
+    budgetOption: "{tokens} Tokens"
+    channel:
+      fts5: FTS5 어휘
+      storyGraph: StoryGraph 그래프
+      vecPrimary: 기본 의미 벡터
+      vecResidual: 잔차 의미 벡터
+    channelsTitle: 3경로 직교 리콜 분포
+    delimitersBalanced: 구분자 균형 정상
+    delimitersUnbalanced: 구분자 점검 필요
+    excludedBadge: 지평선/트랙 필터 {count}건
+    graphFallback: 그래프 폴백 활성화됨
+    hitsTitle: 일치 구절({count})
+    horizonChapterOption: 제 {order} 장 · {title}
+    horizonLabel: 장 시간 지평선(스포일러 방지 상한)
+    idleDesc: 인물, 소품 또는 플롯 키워드를 입력해 LLM 비용 0으로 3경로 리콜과 4계층 예산을 즉시 확인하세요.
+    idleTitle: 리콜 미리보기 준비 완료
+    llmCallsCount: 모델 호출 {count}회
+    noHits: 선택한 지평선 내에서 이 검색어와 일치하는 구절이 없습니다.
+    queryLabel: 리콜 검색어
+    queryPlaceholder: 인물명, 핵심 소품, 복선 또는 장면 키워드 입력…
+    rrfScore: RRF {score}
+    runPreview: 무료 리콜 미리보기 실행
+    subtitle: FTS5 / 의미 벡터 / StoryGraph 3경로 리콜과 스포일러 방지 지평선 실시간 확인
+    tier:
+      L0: L0 핵심 골격
+      L1: L1 설정 카드
+      L2: L2 최근 장
+      L3: L3 전술 리콜
+    tiersTitle: 4계층 토큰 예산 점유
+    title: 0-LLM 리콜 미리보기
+    totalTokensBadge: 추정 {tokens} Tokens
+    trackBadge: "트랙: {track}"
+    truncated: 잘림
+    zeroCostHint: 로컬 인덱스만으로 실시간 시뮬레이션하며 모델 호출이나 과금이 발생하지 않습니다.
+    zeroLlmBadge: 0-LLM 무료
+  inspector:
+    clearAction: 슬롯 비우기
+    clearConfirmMessage: 현재 세션 메모리의 컨텍스트 스냅샷 슬롯을 비웁니다. 대화 기록은 유지됩니다.
+    clearConfirmTitle: 컨텍스트 슬롯을 비우시겠습니까?
+    emptyDesc: 어시스턴트가 실행되면 민감 정보가 마스킹된 최근 {maxSlots}턴의 최종 컨텍스트가 메모리에 보관됩니다.
+    emptyTitle: 컨텍스트 스냅샷이 아직 없습니다
+    kpi:
+      compaction: 압축 회차
+      redactions: 마스킹 항목
+      tokens: 추정 / 윈도우 한도
+      utilization: 컨텍스트 점유율
+    noSessionDesc: 먼저 프로젝트를 열고 활성 어시스턴트 세션에 진입해 주세요.
+    noSessionTitle: 검사할 활성 세션 없음
+    payloadTitle: 모델로 전송된 마스킹 완료 최종 컨텍스트 페이로드
+    prunedTitle: 이번 턴에서 제외된 항목({count})
+    sanitizedBadge: 자격 증명 마스킹됨
+    savedTokens: -{tokens} Tokens 절감
+    slotLabel: "슬롯 #{seq} · {percent}%"
+    slotsAria: 최근 컨텍스트 스냅샷 슬롯
+    subtitle: 모델로 전송된 최근 {maxSlots}턴의 최종 컨텍스트 스냅샷과 계층 예산을 메모리 링 버퍼에 보관
+    tierBreakdownTitle: 4계층 예산 비율 및 항목 내역
+    tierStat: "{tokens} Tokens ({percent}%) · {items}개 항목"
+    title: 5슬롯 FinalContext 검사기
+    toast:
+      cleared: 현재 세션의 컨텍스트 스냅샷 슬롯을 비웠습니다
+    turnMeta: 턴 {turnId} · SHA {sha}
+  foreshadow:
+    addButton: 복선/정보 격차 추가
+    badge:
+      dueSoon: 임박 {count}
+      infoGap: 정보 격차 {count}
+      overdue: 기한 초과 {count}
+    currentCursor: 현재 제 {order} 장
+    deadlineNote: "회수 목표 상한: 제 {chapter} 장"
+    detailLine: 제 {start} 장 → 제 {end} 장({span}장 구간)
+    emptyDesc: 깔아둔 복선, 독자 약속, 인물 간 정보 격차를 기록하면 깔끔한 타임라인으로 한눈에 관리할 수 있습니다.
+    emptyTitle: 등록된 복선이나 정보 격차가 없습니다
+    field:
+      deadlineChapter: 회수 예정 장(선택)
+      deadlinePlaceholder: "예: 25"
+      holderCharacter: 인지 인물(정보 격차)
+      holderPlaceholder: 이 비밀/정보를 알고 있는 인물은?
+      kind: 유형
+      plantedChapter: 설치 장 번호
+      status: 현재 상태
+      summary: 요약(선택)
+      summaryPlaceholder: 복선 설치 맥락이나 회수 계획을 메모하세요…
+      title: 제목
+      titlePlaceholder: "예: 독차의 문양 / 사라진 은열쇠"
+    footer:
+      clear: 현재 장에 긴급한 복선이나 기한 초과 약속이 없습니다
+      dueSoonPart: 임박 {count}건
+      infoGapPart: 활성 정보 격차 {count}건
+      openTooltip: 클릭하여 전권 복선 간트 차트 열기
+      overduePart: 미회수 초과 {count}건
+      withTop: "{summary} · 주목: {title}"
+      withTopAndHolder: "{summary} · 주목: {title}(인지: {holder})"
+    formHint: 프로젝트 SQLite 연속성 원장에 저장되며 등급 트랙 및 필드 잠금으로 보호됩니다.
+    formTitle: 복선 / 정보 격차 등록
+    ganttSubtitle: 순수 CSS 장 스윔레인으로 기한 초과 복선과 인물 정보 격차를 한눈에 파악
+    ganttTitle: 전권 복선 간트 차트
+    holderBadge: "인지: {name}"
+    kind:
+      foreshadow: 복선
+      info_gap: 정보 격차
+      mystery: 미스터리
+      promise: 독자 약속
+    legend:
+      infoGap: 정보 격차
+      overdue: 기한 초과
+      planted: 설치됨
+      resolved: 회수됨
+    spanLabel: Ch.{start}–{end}
+    status:
+      abandoned: 폐기됨
+      echoed: 재언급됨
+      overdue: 기한 초과
+      planted: 설치됨
+      resolved: 회수됨
+    threadColumn: 서스펜스 스레드
+    toast:
+      saved: 복선 스레드를 저장했습니다
+  retro:
+    buildButton: 이번 권 회고 생성
+    carryOverCount: 이월 스레드 {count}건
+    field:
+      endChapter: 종료 장
+      startChapter: 시작 장
+      volumeIndex: 권 번호
+      volumeTitle: 권 제목(선택)
+      volumeTitlePlaceholder: "예: 제1권 잠룡재연"
+    growthTitle: 이번 권 인물 상태 변화
+    handoffTitle: 다음 권 도입 인계 팩 미리보기
+    kpi:
+      fulfillment: 약속 회수율
+      growthCount: 인물 변화 수
+      infoGaps: 미해결 정보 격차
+      unresolved: 미회수 복선
+    loadNextOpening: 다음 권 도입 팩 미리보기
+    nextOpeningTitle: 제 {volume} 권 도입 인계 컨텍스트
+    pacing:
+      empty: 이 권 범위에 아카이브된 장 분량 통계가 아직 없습니다.
+      summary: 총 {chapterCount}장, 평균 {avgWordCountPerChapter}자(범위 {minWordCount}–{maxWordCount}자), 미회수 스레드 {unresolvedThreadCount}건.
+    pacingTitle: 구조화 템포 요약
+    subtitle: 미회수 복선, 인물 상태 변화, 약속 회수율 및 다음 권 도입 인계 팩을 통합 집계
+    title: 권말 회고 및 연속성 감사
+    toast:
+      built: 권말 회고 보고서를 생성하고 저장했습니다
+      noOpeningContext: 이전 권에서 인계할 다음 권 도입 컨텍스트를 찾지 못했습니다
+    unresolvedListTitle: 다음 권으로 이월되는 미회수 스레드
+  pov:
+    chapterTextLabel: 감사할 장 본문
+    chapterTextPlaceholder: 전지적 시점 유출을 점검할 본문 단락을 붙여넣으세요…
+    characterLabel: 인물 이름
+    characterPlaceholder: "예: 임묵"
+    checkedSummary: 인지 주장 {checked}건 검증 완료, 미확인 인용 {skipped}건 건너뜀.
+    knowledgeKeyLabel: 지식 키
+    knowledgeKeyPlaceholder: "예: poison_source"
+    leakTitle: POV 전지적 스포일러 위반 {count}건 감지
+    leakType:
+      mistaken-belief-violation: 오인 상태 위반
+      unacquired-knowledge: 미획득 정보 조기 유출
+    passTitle: POV 전지적 스포일러가 감지되지 않았습니다
+    quoteLabel: 원문 인용(선택)
+    quotePlaceholder: 비워두면 장 본문에서 자동으로 샘플링하여 검증합니다
+    runButton: 4동사 POV 감사 실행
+    subtitle: 현재 장 지평선에서 인물의 인지/미인지/오인 경계를 검증해 전지적 시점 유출을 차단합니다.
+    title: 4동사 POV 전지적 스포일러 감사
+  draw:
+    addDirection: 방향 추가
+    adoptAction: 이 안 채택 후 반영
+    adoptConfirmMessage: 후보 "{label}"을(를) 채택해 대상 장에 기록합니다. 나머지 후보는 폐기됩니다. 계속할까요?
+    adoptConfirmTitle: 이 후보 원고를 채택하시겠습니까?
+    adoptedLabel: 채택 및 반영 완료
+    avgSentence: 평균 문장 {value}자
+    basePromptLabel: 장면 기본 지시
+    basePromptPlaceholder: 이 장면의 핵심 갈등, 등장인물, 주요 비트를 설명하세요…
+    charsBadge: "{count}자"
+    defaultChapterPrompt: '"{title}"의 앞뒤 연속성과 인물 말투를 유지하며 여러 방향의 후보 본문을 작성하세요.'
+    dialogueRatio: 대사 {percent}%
+    directionLabelAria: 방향 {index} 이름
+    directionLabelPlaceholder: 방향 이름
+    directionStyleAria: 방향 {index} 스타일 지시
+    directionStylePlaceholder: 문체 및 호흡 지시 입력…
+    directionsTitle: 드로우 방향 설정({count}/10)
+    errorBadge: 생성 실패
+    generating: 후보 병렬 생성 중…
+    generatingDesc: "{count}개 방향의 순수 텍스트 후보를 병렬 생성하는 중입니다…"
+    latencyMs: "{ms} ms"
+    noModelBadge: 텍스트 모델 필요
+    noModelDesc: Draw 모드를 사용하려면 모델 설정에서 텍스트 모델을 1개 이상 활성화하세요.
+    noModelTitle: 활성화된 텍스트 모델을 찾을 수 없음
+    preset:
+      atmosphereLabel: 분위기 몰입
+      atmospherePrompt: 감각적 디테일, 공간의 정서, 여운을 강조하고 노골적인 설명을 피하세요.
+      dialogueLabel: 날카로운 대사전
+      dialoguePrompt: 긴장감 있는 대사와 행간으로 수싸움을 이끌고 동작 묘사는 간결하게 다듬으세요.
+      extraLabel: 방향 {index}
+      extraPrompt: 다른 서사 각도와 템포로 전개해 보세요.
+      tensionLabel: 고밀도 긴장감
+      tensionPrompt: 문장을 짧게 끊어 템포를 높이고 즉각적인 충돌과 압박감에 집중하세요.
+    removeDirection: 이 방향 제거
+    resultsTitle: 후보 결과 비교({count}개)
+    runButton: "{count}개 방향 동시 드로우"
+    subtitle: 2~10갈래 다방향 드로우, 오프닝 아레나 블라인드 순위, 동일 주제 3장면 연출을 지원하며 채택·혼합·재생성이 가능합니다
+    textOnlyBadge: 텍스트 전용 · 이미지 생성 없음
+    title: Draw Mode 멀티 후보 비교
+    toast:
+      adopted: '"{label}"을(를) 채택해 기록했습니다({chars}자)'
+    winnerBadge: 선정됨
+    targetChapterLabel: 대상 기록 장
+    targetChapterPlaceholder: 기록할 장을 선택하세요
+    noTargetChapterHint: 이 프로젝트에 사용 가능한 장 파일이 아직 없습니다. 후보를 채택하기 전에 먼저 장을 생성하세요.
+    arena:
+      modeAria: 드로우 모드 전환
+      modeStandard: 표준 드로우
+      modeOpening: 오프닝 아레나
+      modeScenarioPivot: 동일 주제 3장면
+      variantCountLabel: 후보 수
+      variantCountOption: "{count}개 후보"
+      openingModeHint: 기본으로 5가지 직교 도입 전략과 상투어 블랙리스트를 적용하고, 전체 개요·문체·작가 취향을 자동 반영해 블라인드 순위와 1~3장 계약 기준 점수를 제공합니다.
+      antiClicheLabel: 추가 상투어 회피 문구(선택, 쉼표로 구분)
+      antiClichePlaceholder: "예: 공기가 얼어붙은 듯했다, 입꼬리가 살짝 올라갔다, 동공이 확장되었다…"
+      directorPresetsTitle: 연출 블로킹 제약(선택)
+      selectedCount: "{count}/4 선택됨"
+      preset:
+        lower_volume_undercurrent: 저음량 암류 연출
+        zero_psych_pure_action: 심리 배제 순수 액션
+        foil_noise_buffer: 조연 소음 완충 배치
+        moving_stage: 이동 무대
+      optionalConstraintsToggle: 장면 앵커 제약(시공간 / 관계 / 소품 / 감각)
+      optionalConstraintsHeader: 동일 주제 3장면 앵커
+      optTimeSpace: 시공간 좌표
+      optTimeSpacePlaceholder: "예: 비 내리는 밤 대합실, 막차 출발 10분 전"
+      optRelationshipPressure: 관계 긴장감
+      optRelationshipPressurePlaceholder: "예: 겉으로는 예의를 차리지만 각자 비장의 패를 숨긴 옛 파트너"
+      optCorePropOrSecret: 핵심 소품 또는 비밀
+      optCorePropOrSecretPlaceholder: "예: 외투 주머니 속에서 멈춰 버린 황동 회중시계"
+      optSensoryAnchor: 감각 앵커
+      optSensoryAnchorPlaceholder: "예: 젖은 쇳내와 형광등의 낮고 거슬리는 윙윙거림"
+      cancelRun: 이번 생성 취소
+      cancelledToast: 진행 중인 후보 생성을 취소했습니다
+      autoCreateCh1Hint: 이 프로젝트에는 아직 장이 없습니다. 오프닝 아레나 초안을 채택하면 자동으로 제1장을 생성하고 개요 참조를 연결합니다.
+      adoptCreateCh1Action: 채택 후 제1장 생성
+      rankingBlindPairwise: 양방향 블라인드 비교 순위
+      rankingRubricRank: 계약 기준·문체 순위
+      groundedBadge: 전권 설정·문체 반영됨
+      sortByRank: 블라인드 순위순 정렬
+      sideBySideCompare: 나란히 비교
+      pickForCompareOrHybrid: 비교 또는 혼합 합성용으로 "{label}" 선택
+      rankBadge: "블라인드 #{rank}"
+      signingScoreBadge: 계약 {score}점
+      hybridAction: 혼합 합성({count})
+      hybridTitle: 다안 하이브리드 합성
+      hybridSelectedBadge: "{count}안 선택됨(2개 이상 필요)"
+      hybridInstructionsLabel: 합성 및 취사선택 지시(선택)
+      hybridInstructionsPlaceholder: "예: 1안의 서스펜스 도입부를 취하고 3안의 건조한 대사 템포를 이어 붙이기…"
+      hybridHint: 최소 2개 후보를 선택하면 장점을 결합한 단일 초고로 합성해 원자적으로 기록합니다.
+      hybridSubmit: 합성 후 대상 장에 기록
+      hybridSuccessToast: 다안 합성을 완료하고 기록했습니다({chars}자)
+      critiqueAction: 비평 후 재드로우
+      critiqueTitle: 비평 피드백 → 취향 반영 후 재생성
+      critiqueLabel: 이번 라운드 아쉬운 점 / 다음 수정 요구
+      critiquePlaceholder: "예: 도입부 설명이 느리고 내면 독백이 너무 많음. 행동과 이질적인 디테일로 바로 진입할 것…"
+      positiveReplacementLabel: 원하는 대체 방향(선택)
+      positiveReplacementPlaceholder: "예: 첫 150자 안에 구체적인 충돌 동작과 감각 대비를 바로 배치"
+      critiqueHint: 제출하면 이 피드백이 작가 취향 메모리에 저장되며, 새 요구를 반영해 즉시 다시 드로우합니다.
+      critiqueSubmit: 취향 저장 후 재드로우
+      critiqueRegenToast: 피드백을 기억하고 새 후보 라운드를 생성했습니다
+      critiqueSavedNotice: "작가 취향 저장됨: {summary}"
+  rename:
+    blockersTitle: 차단 충돌이 있어 이름 바꾸기를 실행할 수 없습니다
+    committedSummary: '"{oldName}"을(를) "{newName}"(으)로 트랜잭션 치환하여 {files}개 파일을 업데이트했습니다.'
+    committedTitle: 전권 안전 이름 바꾸기 완료
+    currentNameBadge: "현재 이름: {name}"
+    diag:
+      emptyName: 새 이름은 비워둘 수 없습니다.
+      lockedCard: 개체 카드 "{oldName}"이(가) 잠겨 있어 직접 이름을 바꿀 수 없습니다.
+      lockedGraphNode: 관계도 노드({nodeId})가 잠겨 있습니다. 먼저 잠금을 해제하세요.
+      manualReviewItems: 다른 설정 카드 본문에 이전 이름 언급이 {count}건 있습니다. 이후 수동 확인을 권장합니다.
+      newNameCollision: 새 이름 "{newName}"이(가) 기존 개체 카드 {count}개와 중복됩니다. 다른 이름을 입력하세요.
+      oldNameCollision: 이전 이름 "{oldName}"이(가) 다른 카드 {count}개와 중복되어 오치환 방지를 위해 자동 변경이 차단되었습니다.
+      sameName: 새 이름이 현재 이름 "{name}"과(와) 같습니다.
+      sandboxReadonly: 샘플 작품 샌드박스는 읽기 전용이므로 전권 이름 바꾸기를 실행할 수 없습니다.
+      siblingCardMention: 다른 설정 카드 설명에 이전 이름 언급됨
+      snapshotsKeepHistory: 과거 스냅샷과 감사 로그는 무결성을 위해 변경 전 이름을 그대로 보존합니다.
+    entitySelectLabel: 대상 개체 선택
+    executeAction: 트랜잭션 치환 실행
+    fileChangesTitle: 영향받는 파일 미리보기({count}개)
+    hitsCount: "{count}곳 치환"
+    kpi:
+      chapterHits: 장 본문 일치
+      files: 영향 파일 수
+      manualReview: 수동 확인 필요
+    newNameLabel: 새 이름
+    newNamePlaceholder: 새 표준 이름 입력…
+    noEntitiesDesc: 먼저 설정 페이지에서 인물, 장소, 소품 등 개체 카드를 1개 이상 만드세요.
+    noEntitiesTitle: 이름을 바꿀 개체가 없습니다
+    patchIdLabel: "메인 프로세스 되돌리기 패치: {patchId}"
+    previewAction: 영향 범위 미리보기
+    scanning: 전권 장 본문과 설정 인덱스를 스캔하는 중…
+    step:
+      committed: 완료 및 되돌리기
+      configure: 선택 및 명명
+      preview: 영향 미리보기 및 충돌 검사
+    step1Hint: 미리보기는 읽기 전용으로 파일을 수정하지 않으며, 실제 실행은 CAS 기준 검증과 원클릭 되돌리기를 지원합니다.
+    stepperAria: 안전 이름 바꾸기 단계
+    subtitle: 장 본문·설정 문서·관계도를 단어 경계 보호와 원클릭 롤백으로 트랜잭션 치환
+    title: 전권 안전 개체 이름 바꾸기
+    toast:
+      executed: "{files}개 파일을 안전하게 업데이트했습니다(총 {replacements}곳 치환)"
+      undoComplete: 이름 바꾸기를 완전히 되돌려 {restored}개 파일을 복원했습니다
+      undoPartial: "{restored}개 파일을 복원하고 수동 편집된 {skipped}개 파일을 안전하게 건너뛰었습니다"
+    undoAction: 이 이름 바꾸기 되돌리기
+    undoCardTitle: 원클릭 트랜잭션 되돌리기
+    undoResultSummary: "되돌리기 결과: {restored}개 복원, {skipped}개 안전 건너뜀."
+    warningsTitle: 주의 사항
+  turnUndo:
+    button: 이번 턴 쓰기 되돌리기({count})
+    confirmAction: 역순 되돌리기
+    confirmMessage: 이번 턴에서 어시스턴트가 기록한 파일 변경 {count}건을 역순으로 안전하게 되돌릴까요? 이후 직접 수정한 파일은 덮어쓰지 않고 자동 보호됩니다.
+    confirmTitle: 이번 턴을 역순으로 되돌리시겠습니까?
+    skipNoticeDesc: "다음 파일은 이번 턴 이후 수동으로 수정되었거나 디스크 상태가 변경되어 작업 보존을 위해 덮어쓰기를 건너뛰었습니다:"
+    skipNoticeTitle: 파일 {skipped}개 덮어쓰기 보호됨({restored}개 안전 복원)
+    skipReason:
+      target-missing-on-disk: 디스크에 파일 없음
+      user-modified-after-turn: 턴 이후 수동 편집됨
+    toast:
+      allRestored: 이번 턴의 파일 쓰기 {count}건을 역순으로 모두 복원했습니다
+      failed: 되돌리기 중 {count}개 파일 복원에 실패했습니다. 파일 권한을 확인하세요
+      partialWithSkips: "{restored}개 파일을 복원하고 이후 수정된 {skipped}개 파일을 안전하게 건너뛰었습니다"
+    tooltip: 이번 턴의 파일 쓰기 {count}건을 역순으로 안전하게 되돌리기
+  errors:
+    permissionDenied: 현재 세션 권한으로는 이 쓰기 작업을 실행할 수 없습니다. 쓰기 허용 모드로 전환하거나 작가 작업 공간에서 다시 시도하세요.
+    showcaseWriteDenied: 데모 샌드박스(00000)는 읽기 전용 보호 모드이므로 이 쓰기 작업이 차단되었습니다.
+    showcaseBillingDenied: 데모 샌드박스(00000)에서는 유료 모델 호출이나 과금 요청이 차단됩니다.
+    ratingTrackBlocked: 활성 등급 트랙 안전 경계에 의해 이 작업이 차단되었습니다.
+    drawTargetRequired: 이 초고를 채택하기 전에 유효한 대상 장 파일을 먼저 선택하세요.
+    bridgeUnavailable: 로컬 공동 창작 커널 서비스에 연결할 수 없습니다. 프로젝트가 올바르게 열려 있는지 확인하세요.
+  enums:
+    entityKind:
+      character: 인물
+      location: 장소
+      prop: 소품
+      organization: 세력/조직
+      lore: 세계관
+      rule: 규칙
+      codex: 도감 항목
+      unknown: 개체
+    targetKind:
+      projectYaml: 프로젝트 메타데이터
+      chapterMd: 장 본문
+      settingMd: 설정 문서
+      chapter: 장
+      memory: 스토리 기억
+      other: 프로젝트 파일
+    pruneReason:
+      budget: 토큰 예산 초과
+      horizon: 스포일러 방지 장 지평선 초과
+      ratingTrack: 등급 트랙 경계로 필터링됨
+      duplicate: 중복 항목 제거됨
+      covered: 본문 컨텍스트에 이미 포함됨
+      stale: 오래된 컨텍스트 정리됨
+      compacted: 압축 병합됨
+      other: 정책에 따라 제외됨

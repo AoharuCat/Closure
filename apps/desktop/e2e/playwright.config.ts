@@ -10,6 +10,7 @@ import { defineConfig } from '@playwright/test';
  */
 export default defineConfig({
   testDir: './tests',
+  testMatch: '**/*.spec.ts',
   // NOTE: no top-level `headless` - Playwright's Config type does not accept
   // it, and Electron always shows its own windows (see src/launch.ts). The
   // visible window is what lets the user fill the API key during a run.

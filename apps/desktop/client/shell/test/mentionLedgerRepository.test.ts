@@ -2,11 +2,13 @@ import path from 'node:path';
 import { mkdirSync } from 'node:fs';
 import { rmBestEffort } from './rmBestEffort';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
-import type { ChapterStateSummary } from '@orison/shared-contracts';
+import type { ChapterStateSummary } from '@closure/shared-contracts';
 
 // Point the SQLite registry at a throwaway home so the real ~/.orison db is
 // never touched (mirror worldStateCheckpoint.test.ts / closureSchema.test.ts).
-const TEST_HOME = vi.hoisted(() => process.cwd() + (process.platform === 'win32' ? '\\' : '/') + 'test-tmp-mention-ledger');
+const TEST_HOME = vi.hoisted(
+  () => process.cwd() + (process.platform === 'win32' ? '\\' : '/') + 'test-tmp-mention-ledger',
+);
 
 // home 单源 = os.homedir()：与 electron getPath mock 同一 TEST_HOME——真 ~/.orison 零触碰。
 vi.mock('node:os', async (importOriginal) => {
@@ -33,7 +35,7 @@ import {
   type MentionRowInsert,
 } from '../main/db/mentionLedgerRepository';
 import { resetWorldState, upsertChapterSummary } from '../main/db/worldStateRepository';
-import type { MentionSignal } from '@orison/shared-contracts';
+import type { MentionSignal } from '@closure/shared-contracts';
 
 // better-sqlite3 ABI gate (mirror worldStateCheckpoint.test.ts): skip the SQL
 // suite instead of failing when the native addon cannot load under plain-Node
@@ -96,7 +98,10 @@ function mkSummary(episodeId: string, episodeIndex: number | null): ChapterState
 
 /** 读章摘要 summary JSON（⚠ 先绑 row 再 .summary——`get() as {summary:string}.summary` 连写形态经 esbuild
  *  转译会让 JSON.parse 收到整行对象（String(row) = "[object Object]" 恒 parse 失败，实证）。 */
-function readSummary(projectId: string, episodeId: string): { synopsis?: string; degradedNote?: string } {
+function readSummary(
+  projectId: string,
+  episodeId: string,
+): { synopsis?: string; degradedNote?: string } {
   const row = getDb()
     .prepare('SELECT summary FROM closure_chapter_summary WHERE project_id = ? AND episode_id = ?')
     .get(projectId, episodeId) as { summary: string };
@@ -125,7 +130,9 @@ describe.skipIf(!sqliteUsable)('mentionLedgerRepository (Story 8.7 S3)', () => {
     expect(rows.map((r) => r.entryId)).toEqual(['card-a', 'card-d']);
     expect(rows[0]).toMatchObject({ stateChanged: 1, declared: 1, source: 'full' });
     // 他章不动。
-    expect(queryMentionLedger(PID, { episodeId: 'ep-2' }).map((r) => r.entryId)).toEqual(['card-a']);
+    expect(queryMentionLedger(PID, { episodeId: 'ep-2' }).map((r) => r.entryId)).toEqual([
+      'card-a',
+    ]);
 
     // 空数组 = 该章账清空（重扫产出零行的诚实缺位）。
     upsertEpisodeMentions(PID, 'ep-1', []);
@@ -138,7 +145,9 @@ describe.skipIf(!sqliteUsable)('mentionLedgerRepository (Story 8.7 S3)', () => {
       ins('card-a', { presence: 'present' }),
       ins('card-b', { presence: 'mentioned', declared: 1, coarseHit: 0, coarseCount: 0 }),
     ]);
-    upsertEpisodeMentions(PID_QUERY, 'ep-11', [ins('card-a', { presence: 'mentioned', declared: 0 })]);
+    upsertEpisodeMentions(PID_QUERY, 'ep-11', [
+      ins('card-a', { presence: 'mentioned', declared: 0 }),
+    ]);
 
     // 实体 → 出场史（episode_id 升序）。
     const history = queryMentionLedger(PID_QUERY, { entryId: 'card-a' });
@@ -163,11 +172,15 @@ describe.skipIf(!sqliteUsable)('mentionLedgerRepository (Story 8.7 S3)', () => {
     ]);
 
     // 双向交集。
-    expect(queryMentionLedger(PID_QUERY, { entryId: 'card-a', episodeId: 'ep-11' })).toHaveLength(1);
+    expect(queryMentionLedger(PID_QUERY, { entryId: 'card-a', episodeId: 'ep-11' })).toHaveLength(
+      1,
+    );
 
     // presence 过滤。
     expect(
-      queryMentionLedger(PID_QUERY, { episodeId: 'ep-10', presence: 'mentioned' }).map((r) => r.entryId),
+      queryMentionLedger(PID_QUERY, { episodeId: 'ep-10', presence: 'mentioned' }).map(
+        (r) => r.entryId,
+      ),
     ).toEqual(['card-b']);
   });
 
@@ -307,7 +320,11 @@ describe.skipIf(!sqliteUsable)('mentionLedgerRepository (Story 8.7 S3)', () => {
 
   it('degradeEpisodeMentions：既有 degradedNote 以「；」连接保留（不覆盖既有降级说明）', () => {
     const PID_NOTE = '00076';
-    const preNoted = { ...mkSummary('ep-50', 50), synopsis: '遇袭。', degradedNote: 'promise_registry 缺失' };
+    const preNoted = {
+      ...mkSummary('ep-50', 50),
+      synopsis: '遇袭。',
+      degradedNote: 'promise_registry 缺失',
+    };
     upsertChapterSummary(PID_NOTE, {
       episodeId: 'ep-50',
       episodeIndex: 50,
@@ -322,14 +339,17 @@ describe.skipIf(!sqliteUsable)('mentionLedgerRepository (Story 8.7 S3)', () => {
     const r = degradeEpisodeMentions(PID_NOTE, 'ep-50');
     expect(r.synopsisMarked).toBe(true);
     const summary = readSummary(PID_NOTE, 'ep-50');
-    expect(summary.degradedNote).toBe('promise_registry 缺失；正文已修订：梗概与出场申报基于修订前版本');
+    expect(summary.degradedNote).toBe(
+      'promise_registry 缺失；正文已修订：梗概与出场申报基于修订前版本',
+    );
   });
 
   // ── Story 8.7 S9：closure_mention_signals 读写（leader 注入段/查询面的持久面）──
 
   it('upsertEpisodeMentions 携 signals：同事务写 + per-episode 替换（重收覆盖；空数组清信号；undefined 不动信号）', () => {
     const PID_SIG = '00077';
-    const sig = (kind: string) => ({ kind, episodeId: 'ep-60', entryId: 'card-a' }) as MentionSignal;
+    const sig = (kind: string) =>
+      ({ kind, episodeId: 'ep-60', entryId: 'card-a' }) as MentionSignal;
 
     // 首收：信号落表。
     upsertEpisodeMentions(PID_SIG, 'ep-60', [ins('card-a')], [sig('hard_miss'), sig('new_face')]);
@@ -346,12 +366,16 @@ describe.skipIf(!sqliteUsable)('mentionLedgerRepository (Story 8.7 S3)', () => {
     // 空数组 = 清信号（per-episode 替换语义，与账行一致）。repository 忠实返回落表行（零信号行保留
     // ——「收过、全对上」与「没收过」在表内可区分；零信号章的滤除归消费端——loader/handler）。
     upsertEpisodeMentions(PID_SIG, 'ep-60', [ins('card-a')], []);
-    expect(listRecentEpisodeMentionSignals(PID_SIG, 5)).toEqual([{ episodeId: 'ep-60', signals: [] }]);
+    expect(listRecentEpisodeMentionSignals(PID_SIG, 5)).toEqual([
+      { episodeId: 'ep-60', signals: [] },
+    ]);
 
     // undefined（旧调用面）= 不管理信号——重收账行不动信号（当前空，播种再验）。
     upsertEpisodeMentions(PID_SIG, 'ep-60', [ins('card-a')], [sig('plan_deviation')]);
     upsertEpisodeMentions(PID_SIG, 'ep-60', [ins('card-a')]);
-    expect(listRecentEpisodeMentionSignals(PID_SIG, 5)[0].signals.map((s) => s.kind)).toEqual(['plan_deviation']);
+    expect(listRecentEpisodeMentionSignals(PID_SIG, 5)[0].signals.map((s) => s.kind)).toEqual([
+      'plan_deviation',
+    ]);
   });
 
   it('listRecentEpisodeMentionSignals：章序按 episode_index 降序（缺 index 排后）+ limit + 坏 JSON 行跳过', () => {
@@ -386,11 +410,16 @@ describe.skipIf(!sqliteUsable)('mentionLedgerRepository (Story 8.7 S3)', () => {
       'ep-lnull',
     ]);
     // limit 截最近 N 章。
-    expect(listRecentEpisodeMentionSignals(PID_LIST, 2).map((e) => e.episodeId)).toEqual(['ep-l5', 'ep-l3']);
+    expect(listRecentEpisodeMentionSignals(PID_LIST, 2).map((e) => e.episodeId)).toEqual([
+      'ep-l5',
+      'ep-l3',
+    ]);
 
     // 坏 JSON 行跳过不崩整 list（mirror patchRowToRecord CR-E6）。
     getDb()
-      .prepare('UPDATE closure_mention_signals SET signals = ? WHERE project_id = ? AND episode_id = ?')
+      .prepare(
+        'UPDATE closure_mention_signals SET signals = ? WHERE project_id = ? AND episode_id = ?',
+      )
       .run('{malformed', PID_LIST, 'ep-l5');
     expect(listRecentEpisodeMentionSignals(PID_LIST, 10).map((e) => e.episodeId)).toEqual([
       'ep-l3',
@@ -401,12 +430,18 @@ describe.skipIf(!sqliteUsable)('mentionLedgerRepository (Story 8.7 S3)', () => {
 
   it('degradeEpisodeMentions 级联删信号行（申报对照系失效——留着是误导则删；账行降档保留）+ resetWorldState 级联全清', () => {
     const PID_CAS = '00079';
-    upsertEpisodeMentions(PID_CAS, 'ep-70', [ins('card-a', { declared: 1, source: 'full' })], [
-      { kind: 'hard_miss', episodeId: 'ep-70', entryId: 'card-a' },
-    ]);
-    upsertEpisodeMentions(PID_CAS, 'ep-71', [ins('card-a')], [
-      { kind: 'soft_miss', episodeId: 'ep-71', entryId: 'card-a', coarseCount: 2 },
-    ]);
+    upsertEpisodeMentions(
+      PID_CAS,
+      'ep-70',
+      [ins('card-a', { declared: 1, source: 'full' })],
+      [{ kind: 'hard_miss', episodeId: 'ep-70', entryId: 'card-a' }],
+    );
+    upsertEpisodeMentions(
+      PID_CAS,
+      'ep-71',
+      [ins('card-a')],
+      [{ kind: 'soft_miss', episodeId: 'ep-71', entryId: 'card-a', coarseCount: 2 }],
+    );
 
     // 降档 ep-70：账行降保守档保留 + 该章信号行删除（他章 ep-71 不动）。
     degradeEpisodeMentions(PID_CAS, 'ep-70');
@@ -433,9 +468,12 @@ describe.skipIf(!sqliteUsable)('mentionLedgerRepository (Story 8.7 S3)', () => {
       truncated: false,
       patchRowidHigh: 0,
     });
-    upsertEpisodeMentions(PID_TX, 'ep-80', [ins('card-a', { declared: 1, source: 'full' })], [
-      { kind: 'hard_miss', episodeId: 'ep-80', entryId: 'card-a' },
-    ]);
+    upsertEpisodeMentions(
+      PID_TX,
+      'ep-80',
+      [ins('card-a', { declared: 1, source: 'full' })],
+      [{ kind: 'hard_miss', episodeId: 'ep-80', entryId: 'card-a' }],
+    );
 
     // TEMP TRIGGER 让第三条写（synopsis stale 标注 UPDATE）ABORT——事务内前两条（行降档 + 删信号）
     // 须随之回滚（无事务时它们已各自提交 = 半降档：行降了但信号还留着误导）。
@@ -487,9 +525,12 @@ describe.skipIf(!sqliteUsable)('mentionLedgerRepository (Story 8.7 S3)', () => {
         truncated: false,
         patchRowidHigh: 0,
       });
-      upsertEpisodeMentions(PID_BUF, ep, [ins('card-a')], [
-        { kind: 'hard_miss', episodeId: ep, entryId: 'card-a' },
-      ]);
+      upsertEpisodeMentions(
+        PID_BUF,
+        ep,
+        [ins('card-a')],
+        [{ kind: 'hard_miss', episodeId: ep, entryId: 'card-a' }],
+      );
     }
     // 窗内最近 3 章中 2 章坏 JSON（模拟手改库/版本 skew）。
     const corrupt = getDb().prepare(

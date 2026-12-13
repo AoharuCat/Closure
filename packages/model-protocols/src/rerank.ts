@@ -1,9 +1,6 @@
-import type {
-  RerankRequest,
-  RerankResponse,
-  ResolvedModel,
-} from '@orison/shared-contracts';
+import type { RerankRequest, RerankResponse, ResolvedModel } from '@closure/shared-contracts';
 import { normalizeBaseUrl, postJson, getInsecureDispatcher } from './http';
+import { mergeHeadersCaseInsensitive } from './headers';
 import { withRetry } from './retry';
 // C3.1：失败行分类单源复用子2 判据（rerank 在 errors↔generate 既有 documented cycle
 // 环外——errors 的 import 闭包不含 rerank，本边不成环）。
@@ -85,7 +82,10 @@ async function rerankViaHttp(
       postJson<RerankApiResponse>({
         url: `${baseUrl}/rerank`,
         // 09-12 子3 §3 ⑥：customHeaders 随该 key 全部请求发出 + per-key 证书校验跳过。
-        headers: { authorization: `Bearer ${model.apiKey}`, ...model.customHeaders },
+        headers: mergeHeadersCaseInsensitive(
+          model.apiKey.trim() ? { authorization: `Bearer ${model.apiKey}` } : {},
+          model.customHeaders,
+        ),
         body,
         signal: ctx?.signal,
         dispatcher: model.verifySsl === true ? getInsecureDispatcher() : undefined,
@@ -102,9 +102,21 @@ async function rerankViaHttp(
   let anyNonZero = false;
   for (let i = 0; i < results.length; i++) {
     const r = results[i];
-    const hasIndex = typeof r.index === 'number' && r.index >= 0 && r.index < scores.length;
-    const idx = hasIndex ? (r.index as number) : i;
-    if (idx >= scores.length) continue; // out-of-range index, skip defensively
+    if (!r || typeof r !== 'object') continue;
+    let idx: number;
+    if (r.index === undefined) {
+      if (i >= scores.length) continue;
+      idx = i;
+    } else if (
+      typeof r.index === 'number' &&
+      Number.isInteger(r.index) &&
+      r.index >= 0 &&
+      r.index < scores.length
+    ) {
+      idx = r.index;
+    } else {
+      continue; // invalid, non-integer, or out-of-range explicit index: skip without polluting scores[i]
+    }
     const score = r.relevance_score ?? r.score ?? 0;
     scores[idx] = score;
     if (score !== 0) anyNonZero = true;
@@ -112,8 +124,8 @@ async function rerankViaHttp(
 
   // CR-craft-kb-008: all-zero scores after a non-empty results array likely mean
   // a response-shape mismatch (the provider put scores under a key we don't
-// read, so every doc defaulted to 0). The retrieval core degrades correctly
-// (RRF top-k), but the operator should notice the silent no-op.
+  // read, so every doc defaulted to 0). The retrieval core degrades correctly
+  // (RRF top-k), but the operator should notice the silent no-op.
   if (!anyNonZero && results.length > 0) {
     console.warn(
       '[model-protocols] rerank: all scores are 0 - likely a provider response-shape mismatch',

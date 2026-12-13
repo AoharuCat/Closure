@@ -30,12 +30,13 @@ import {
   recordEpisodeMentionsRequestSchema,
   type DegradeEpisodeMentionsRequest,
   type RecordEpisodeMentionsRequest,
-} from '@orison/shared-contracts';
+} from '@closure/shared-contracts';
 import { getProject } from '../../db/projectRepository';
 import { degradeEpisodeMentions } from '../../db/mentionLedgerRepository';
 import { recordEpisodeMentionsCore } from '../../db/mentionLedgerMaterialize';
 import { getLogger } from '../../logger';
 import type { ToolHandler } from './types';
+import { effectApplied } from './effectEvidence';
 
 // ── projectId 解析（mirror catalogHandlers / worldStateHandlers）──
 function resolveProjectId(projectDir: string): string | null {
@@ -73,23 +74,36 @@ function countSignals(signals: { kind: string }[]): Record<string, number> {
  * record_episode_mentions：一章出场账汇账写入（per-episode 全量替换幂等——同章重收整体覆盖）。
  * 调用方（mention-ledger-node）只传链内 artifact 投影；db/project.yaml 侧数据由核心自取。
  */
-export const recordEpisodeMentionsHandler: ToolHandler = async ({ params, projectDir }) => {
+export const recordEpisodeMentionsHandler: ToolHandler = async ({ params, projectDir, abort }) => {
+  abort.throwIfAborted();
   let parsed: RecordEpisodeMentionsRequest;
   try {
     parsed = recordEpisodeMentionsRequestSchema.parse(params);
   } catch (err) {
-    return invalidParams('record_episode_mentions', err instanceof Error ? err.message : String(err));
+    return invalidParams(
+      'record_episode_mentions',
+      err instanceof Error ? err.message : String(err),
+    );
   }
 
   const projectId = resolveProjectId(projectDir);
   if (!projectId) return notRegistered('record_episode_mentions');
 
   try {
-    const result = await recordEpisodeMentionsCore(projectId, projectDir, parsed.episodeId, {
-      ...(parsed.declaration !== undefined ? { declaration: parsed.declaration } : {}),
-      draftText: parsed.draftText,
-      ...(parsed.plannedAssetRefs !== undefined ? { plannedAssetRefs: parsed.plannedAssetRefs } : {}),
-    });
+    const result = await recordEpisodeMentionsCore(
+      projectId,
+      projectDir,
+      parsed.episodeId,
+      {
+        ...(parsed.declaration !== undefined ? { declaration: parsed.declaration } : {}),
+        draftText: parsed.draftText,
+        ...(parsed.plannedAssetRefs !== undefined
+          ? { plannedAssetRefs: parsed.plannedAssetRefs }
+          : {}),
+      },
+      abort,
+    );
+    abort.throwIfAborted();
     const synopsisLabel =
       result.synopsis === 'applied'
         ? '梗概已写入章摘要'
@@ -102,8 +116,7 @@ export const recordEpisodeMentionsHandler: ToolHandler = async ({ params, projec
       result.degradedReasons.length > 0 ? `；⚠ ${result.degradedReasons.join('；')}` : '';
     return {
       title: `record_episode_mentions: ${parsed.episodeId}`,
-      output:
-        `已登记 ${parsed.episodeId} 出场账 ${result.rowCount} 条（${parsed.declaration !== undefined ? '含写手申报' : '保守账（无申报）'}；${synopsisLabel}${degradeLabel}）。`,
+      output: `已登记 ${parsed.episodeId} 保守名字扫描 ${result.rowCount} 条（历史出场、申报与计划未核实；${synopsisLabel}${degradeLabel}）。`,
       metadata: {
         ok: true,
         episodeId: parsed.episodeId,
@@ -112,9 +125,19 @@ export const recordEpisodeMentionsHandler: ToolHandler = async ({ params, projec
         signalCounts: countSignals(result.signals),
         synopsis: result.synopsis,
         degradedReasons: result.degradedReasons,
+        historicalQualification: 'unverified',
+        nativeCompletion: result.nativeMentionByteAssembly ? 'confirmed' : 'unverified',
+        ...(result.nativeMentionByteAssembly
+          ? { nativeMentionByteAssembly: result.nativeMentionByteAssembly }
+          : {}),
+        byteAssembly: result.byteAssembly ?? 'unverified',
+        ...(result.generation ? { generation: result.generation } : {}),
       },
+      // A2：recordEpisodeMentionsCore 已完成 DB 写（ok receipt）。
+      ...effectApplied('record_episode_mentions'),
     };
   } catch (err) {
+    abort.throwIfAborted();
     const msg = err instanceof Error ? err.message : String(err);
     getLogger().warn(
       { err: msg, projectId, episodeId: parsed.episodeId },
@@ -138,7 +161,10 @@ export const degradeEpisodeMentionsHandler: ToolHandler = async ({ params, proje
   try {
     parsed = degradeEpisodeMentionsRequestSchema.parse(params);
   } catch (err) {
-    return invalidParams('degrade_episode_mentions', err instanceof Error ? err.message : String(err));
+    return invalidParams(
+      'degrade_episode_mentions',
+      err instanceof Error ? err.message : String(err),
+    );
   }
 
   const projectId = resolveProjectId(projectDir);
@@ -157,6 +183,8 @@ export const degradeEpisodeMentionsHandler: ToolHandler = async ({ params, proje
         changedRows: result.changedRows,
         synopsisMarked: result.synopsisMarked,
       },
+      // A2：degradeEpisodeMentions 已完成（幂等 DB 写，ok receipt）。
+      ...effectApplied('degrade_episode_mentions'),
     };
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);

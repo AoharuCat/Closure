@@ -1,22 +1,39 @@
 import {
+  currentNativeChapterOperation,
+  runResearchArchivePreparedRead,
+} from './native-chapter-operation';
+import { currentChainNodeScope } from '../runtime/chainNodeScope';
+import { createHash } from 'node:crypto';
+import { groundedBeatSourceHint, type GroundedBeatSourceHint } from '@closure/shared-contracts';
+import { canonicalJsonString } from '../gateway/canonical';
+import { chapterFinalSourceText } from '@closure/shared-contracts/server';
+import {
   arcBeatSchema,
   arcLedgerActionSchema,
+  collectAllStoryUnits,
   normalizeArcBeat,
+  normalizeStoryUnitSixSteps,
+  normalizeUnitPhase,
+  resolveEpisodeUnitRef,
   type ArcBeat,
   type ArcLedgerAction,
   type ReusableAgentNodeContract,
   type SceneGraph,
-} from '@orison/shared-contracts';
+  type StoryUnitSixSteps,
+} from '@closure/shared-contracts';
 import type { AgentNode, NodeResult, NodeRunInput, RunSnapshot } from '../contracts/run';
 import { createLlmNode, type LlmNodeDeps } from './llm-node';
 import { extractJson } from './extract-json';
+import { artifactAsRecord, resolveEpisodeId, scalarOf } from './nodeArtifactHelpers';
 import { registry } from '../tool/registry';
+import { executeChainToolCall } from '../gateway';
+import { formatCompactPromptKv, serializePromptVar } from '../utils/compactPromptKv';
 import { logger } from '../logger';
 
 // ── Story 8.2 写时弧节拍登记节点（design §2 / §3 / ADR-3，mirror promise-emergence-node 结构）──
 //
 // 挂 chapter-chain 的 `promise-emergence-node` 后、`chapter-summary-node` 前（revision 闭环外，跑一次）。
-// 读刚写正文（draft.initial，grounding 权威）+ scene_graph lines（含 mice_type/convergence_target/visibility）
+// 读既有终稿标记选定的正文（无匹配标记回退 draft.initial）+ scene_graph lines（含 mice_type/convergence_target/visibility）
 // + outline phases（卷弧候选）+ 本章 brief（导演安排的收束意图，对照判实际）+ 既有 beats（query_arc 避重复）
 // → LLM 判「哪些线弧/卷弧本章推进（advance）/闭合（close）+ 成长弧推进」→ 经 arc_ledger_update builtin
 // （autoApply=true，mirror promise A1）写 arc_registry creative field + 产 arc_emergence artifact（本章 beats，
@@ -63,10 +80,11 @@ const ARC_EMERGENCE_CONTRACT: ReusableAgentNodeContract = {
 export interface ArcEmergenceArtifact {
   /** 本章登记的弧节拍（LLM 判定 + 纯代码覆写 episodeId/episodeIndex 后；空 = 本章无节拍）。 */
   beats: ArcBeat[];
-  /** 段 1 抽取的候选计数（线/卷/成长——观测用）。 */
+  /** 段 1 抽取的候选计数（线/卷/成长/单元——观测用）。 */
   lineCandidates: number;
   volumeCandidates: number;
   growthCandidates: number;
+  unitCandidates?: number;
   /** LLM 产出且过 safeParse 的 beat 数（写入侧口径；与 beats 等长）。 */
   beatsProduced: number;
   /** 跳过原因（无正文 / 无候选 / 无 episodeId / LLM 失败 / 零 beats 时填，graceful）。 */
@@ -79,28 +97,6 @@ export interface ArcEmergenceArtifact {
   writeError?: string;
 }
 
-/** 安全取 artifact record（过滤非对象/数组，mirror promise-emergence-node artifactAsRecord）。 */
-function artifactAsRecord(run: RunSnapshot, key: string): Record<string, unknown> | undefined {
-  const raw = run.artifacts[key];
-  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return undefined;
-  return raw as Record<string, unknown>;
-}
-
-function scalarOf(value: unknown): string {
-  if (value === null || value === undefined) return '';
-  return String(value);
-}
-
-/** 从 chapter_brief_input artifact 解析 episodeId（mirror promise-emergence-node resolveEpisodeId）。 */
-function resolveEpisodeId(chapterBriefInput: unknown): string | undefined {
-  if (!chapterBriefInput || typeof chapterBriefInput !== 'object') return undefined;
-  const obj = chapterBriefInput as Record<string, unknown>;
-  if ('episodeId' in obj && typeof obj.episodeId === 'string' && obj.episodeId.length > 0) {
-    return obj.episodeId;
-  }
-  return undefined;
-}
-
 /**
  * 从 episode_outlines artifact 解析本章 episodeIndex（beat 机械字段，纯代码定位非 LLM 产）。
  * 真实存在查找 by id（非数组位置假设，mirror completeness-verify-node deriveWrittenEpisodeIds 哲学）。
@@ -109,7 +105,10 @@ function resolveEpisodeId(chapterBriefInput: unknown): string | undefined {
  * Story 8.4 Step 3 export：research-verifier（资料员核实弹药——弧停滞信号需 currentEpisodeIndex）
  * 复用同源解析，防节点间 episodeIndex 派生漂移。
  */
-export function resolveEpisodeIndex(episodeOutlines: unknown, episodeId: string): number | undefined {
+export function resolveEpisodeIndex(
+  episodeOutlines: unknown,
+  episodeId: string,
+): number | undefined {
   if (!Array.isArray(episodeOutlines)) return undefined;
   for (const ep of episodeOutlines) {
     if (!ep || typeof ep !== 'object') continue;
@@ -144,13 +143,15 @@ export function extractLineArcCandidates(sceneGraph: SceneGraph | undefined): Li
     if (typeof line.id !== 'string' || line.id.length === 0) continue;
     if (typeof line.name !== 'string' || line.name.length === 0) continue;
     const candidate: LineArcCandidate = { id: line.id, name: line.name };
-    if (typeof line.mice_type === 'string' && line.mice_type.length > 0) candidate.mice_type = line.mice_type;
+    if (typeof line.mice_type === 'string' && line.mice_type.length > 0)
+      candidate.mice_type = line.mice_type;
     if (line.visibility && typeof line.visibility === 'object') {
       const vis = line.visibility as { status?: unknown; target?: unknown };
       if (typeof vis.status === 'string') candidate.visibilityStatus = vis.status;
       if (typeof vis.target === 'string') candidate.visibilityTarget = vis.target;
     }
-    if (typeof line.convergence_target === 'string') candidate.convergence_target = line.convergence_target;
+    if (typeof line.convergence_target === 'string')
+      candidate.convergence_target = line.convergence_target;
     if (typeof line.phase_ref === 'string') candidate.phase_ref = line.phase_ref;
     if (typeof line.is_main_thread === 'boolean') candidate.is_main_thread = line.is_main_thread;
     out.push(candidate);
@@ -214,9 +215,95 @@ export function extractGrowthArcCandidates(assetCards: unknown): GrowthArcCandid
   return out;
 }
 
-// ════════════════════════════════════════════════════════════════════════════
+/** 单元弧候选（Wave 8 P0-08：中观剧情单元 StoryUnit 投影，arcKind='unit'，arcRef = story_units[].id）。 */
+export interface UnitArcCandidate {
+  id: string;
+  title: string;
+  phase_ref?: string;
+  plot_mode?: string;
+  line_role?: string;
+  estimated_episodes?: number;
+  six_steps?: StoryUnitSixSteps;
+  isCurrentEpisodeUnit?: boolean;
+  currentUnitPhase?: string;
+}
+
+/**
+ * 从 outline_v2 / outline_phases / story_units 抽取单元弧候选清单（单源 collectAllStoryUnits，纯代码结构投影）。
+ * 同时兼容 `phases[].story_units` 与顶层 `story_units`，并用当前 episode 的 `unit_ref`/`unit_phase` 标记并置顶活跃单元。
+ */
+export function extractUnitArcCandidates(sources: {
+  outlineV2?: unknown;
+  outlinePhases?: unknown;
+  storyUnits?: unknown;
+  episodeOutlines?: unknown;
+  episodeId?: string;
+}): UnitArcCandidate[] {
+  const outlineObj =
+    sources.outlineV2 && typeof sources.outlineV2 === 'object' && !Array.isArray(sources.outlineV2)
+      ? (sources.outlineV2 as { phases?: unknown; story_units?: unknown })
+      : undefined;
+  const phases = Array.isArray(outlineObj?.phases)
+    ? outlineObj.phases
+    : Array.isArray(sources.outlinePhases)
+      ? sources.outlinePhases
+      : undefined;
+  const rootUnits = Array.isArray(outlineObj?.story_units)
+    ? outlineObj.story_units
+    : Array.isArray(sources.storyUnits)
+      ? sources.storyUnits
+      : undefined;
+
+  const collected = collectAllStoryUnits({
+    phases: phases as
+      | ReadonlyArray<{ id?: string; story_units?: ReadonlyArray<Record<string, unknown>> }>
+      | undefined,
+    story_units: rootUnits as ReadonlyArray<Record<string, unknown>> | undefined,
+  });
+  if (collected.length === 0) return [];
+
+  let currentUnitRef: string | undefined;
+  let currentUnitPhase: string | undefined;
+  if (sources.episodeId && Array.isArray(sources.episodeOutlines)) {
+    const ep = sources.episodeOutlines.find(
+      (item): item is Record<string, unknown> =>
+        Boolean(item) &&
+        typeof item === 'object' &&
+        (item as { id?: unknown }).id === sources.episodeId,
+    );
+    if (ep) {
+      currentUnitRef = resolveEpisodeUnitRef(ep);
+      currentUnitPhase = normalizeUnitPhase(ep.unit_phase);
+    }
+  }
+
+  const out: UnitArcCandidate[] = [];
+  for (const unit of collected) {
+    if (!unit.id || !unit.title) continue;
+    const steps = normalizeStoryUnitSixSteps(unit as unknown as Record<string, unknown>);
+    const isCurrent = Boolean(currentUnitRef && unit.id === currentUnitRef);
+    const candidate: UnitArcCandidate = {
+      id: unit.id,
+      title: unit.title,
+      ...(unit.phase_ref ? { phase_ref: unit.phase_ref } : {}),
+      ...(unit.plot_mode ? { plot_mode: unit.plot_mode } : {}),
+      ...(unit.line_role ? { line_role: unit.line_role } : {}),
+      ...(typeof unit.estimated_episodes === 'number'
+        ? { estimated_episodes: unit.estimated_episodes }
+        : {}),
+      ...(steps && Object.keys(steps).length > 0 ? { six_steps: steps } : {}),
+      ...(isCurrent ? { isCurrentEpisodeUnit: true } : {}),
+      ...(isCurrent && currentUnitPhase ? { currentUnitPhase } : {}),
+    };
+    out.push(candidate);
+  }
+  out.sort(
+    (a, b) => Number(Boolean(b.isCurrentEpisodeUnit)) - Number(Boolean(a.isCurrentEpisodeUnit)),
+  );
+  return out;
+}
+
 // 段 2 LLM 输出解析（robust，mirror parsePromiseEmergenceOutput：坏条目丢弃不全丢）
-// ════════════════════════════════════════════════════════════════════════════
 
 /**
  * 解析 LLM 弧节拍登记输出为 ArcLedgerAction[]（robust：root JSON.parse 失败抛→触发重试；逐条
@@ -256,9 +343,7 @@ export function parseArcEmergenceOutput(content: string): ArcLedgerAction[] {
   return actions;
 }
 
-// ════════════════════════════════════════════════════════════════════════════
 // builtin 工具调用 helper（mirror promise-emergence-node fetchExistingPromises / writePromiseActions）
-// ════════════════════════════════════════════════════════════════════════════
 
 /**
  * 经 query_arc builtin 取既有弧节拍（最近窗，避重复登记）。graceful：工具未注册/失败/形态坏 → undefined
@@ -269,17 +354,24 @@ export function parseArcEmergenceOutput(content: string): ArcLedgerAction[] {
  */
 export async function fetchExistingArcBeats(projectPath: string): Promise<ArcBeat[] | undefined> {
   const tool = registry.get('query_arc');
-  if (!tool) return undefined;
+  if (!tool) {
+    currentNativeChapterOperation()?.recordUnqualifiedResearchArchiveInput();
+    return undefined;
+  }
   try {
-    const result = await tool.execute(
-      {},
-      {
-        projectPath,
-        // query_arc handler 仅用 projectDir（readArcRegistry），sessionId 走 toolExecution 通道不读；
-        // 节点无 sessionId（chain node 不持 session 引用），传空串 placeholder（mirror fetchExistingPromises）。
-        sessionId: '',
-        abort: new AbortController().signal,
-      },
+    const result = await runResearchArchivePreparedRead('query_arc', {}, () =>
+      executeChainToolCall({
+        tool,
+        toolId: 'query_arc',
+        params: {},
+        ctx: {
+          projectPath,
+          // query_arc handler 仅用 projectDir（readArcRegistry），sessionId 走 toolExecution 通道不读；
+          // 节点无 sessionId（chain node 不持 session 引用），传空串 placeholder（mirror fetchExistingPromises）。
+          sessionId: '',
+          abort: new AbortController().signal,
+        },
+      }),
     );
     const meta = result.metadata as { beats?: unknown } | undefined;
     if (!meta || !Array.isArray(meta.beats)) return undefined;
@@ -304,9 +396,11 @@ export async function fetchExistingArcBeats(projectPath: string): Promise<ArcBea
  *
  * @returns { applied, fieldPatch } 成功 / { error } 失败 / undefined = 工具未注册。
  */
-async function writeArcLedgerActions(
+export async function writeArcLedgerActions(
   beats: ArcBeat[],
   projectPath: string,
+  groundingSource?: GroundedBeatSourceHint,
+  signal?: AbortSignal,
 ): Promise<{ applied?: boolean; fieldPatch?: unknown; error?: string } | undefined> {
   const tool = registry.get('arc_ledger_update');
   if (!tool) {
@@ -316,14 +410,21 @@ async function writeArcLedgerActions(
     return { error: 'arc_ledger_update tool not registered' };
   }
   try {
-    const result = await tool.execute(
-      { actions: beats.map((beat) => ({ type: 'add_beat', beat })), autoApply: true },
-      {
-        projectPath,
-        sessionId: '',
-        abort: new AbortController().signal,
+    const result = await executeChainToolCall({
+      tool,
+      toolId: 'arc_ledger_update',
+      params: {
+        actions: beats.map((beat) => ({ type: 'add_beat', beat })),
+        autoApply: true,
+        ...(groundingSource ? { groundingSource } : {}),
       },
-    );
+      ctx: {
+        projectPath,
+        sessionId: currentChainNodeScope()?.parentSessionId ?? '',
+        abort: signal ?? new AbortController().signal,
+      },
+      grant: { workflowId: 'chapter-chain', stage: 'arc-emergence' },
+    });
     const meta = result.metadata as { applied?: boolean } | undefined;
     return { applied: meta?.applied === true, fieldPatch: result.metadata };
   } catch (err) {
@@ -336,9 +437,7 @@ async function writeArcLedgerActions(
   }
 }
 
-// ════════════════════════════════════════════════════════════════════════════
 // arc-emergence-node 节点（段 1 纯代码 → 段 2 LLM → 写入 builtin）
-// ════════════════════════════════════════════════════════════════════════════
 
 /**
  * 构造弧节拍登记节点（段 1 纯代码取输入 → 段 2 LLM 声明 → 写入 builtin，design §2）。
@@ -363,6 +462,7 @@ export function createArcEmergenceNode(deps: LlmNodeDeps): AgentNode {
   let stashedLines: LineArcCandidate[] = [];
   let stashedPhases: VolumeArcCandidate[] = [];
   let stashedGrowth: GrowthArcCandidate[] = [];
+  let stashedUnits: UnitArcCandidate[] = [];
   let stashedExisting: ArcBeat[] | undefined;
   let stashedEpisodeId = '';
   let stashedEpisodeIndex = 0;
@@ -379,12 +479,13 @@ export function createArcEmergenceNode(deps: LlmNodeDeps): AgentNode {
         return {
           episodeId: stashedEpisodeId,
           episodeIndex: String(stashedEpisodeIndex),
-          lineArcs: JSON.stringify(stashedLines),
-          volumeArcs: JSON.stringify(stashedPhases),
-          growthArcs: JSON.stringify(stashedGrowth),
-          existingBeats: JSON.stringify(stashedExisting ?? []),
-          chapterBrief: brief !== undefined ? JSON.stringify(brief) : '',
-          draftText: scalarOf(draft?.text),
+          lineArcs: formatCompactPromptKv(stashedLines),
+          volumeArcs: formatCompactPromptKv(stashedPhases),
+          growthArcs: formatCompactPromptKv(stashedGrowth),
+          unitArcs: formatCompactPromptKv(stashedUnits),
+          existingBeats: formatCompactPromptKv(stashedExisting ?? []),
+          chapterBrief: serializePromptVar(brief),
+          draftText: chapterFinalSourceText(run.artifacts, scalarOf(draft?.text)) ?? '',
         };
       },
       parseOutput: (content: string) => {
@@ -409,7 +510,12 @@ export function createArcEmergenceNode(deps: LlmNodeDeps): AgentNode {
           { projectPath: run.projectPath },
           'arc-emergence-node: episodeId missing → skip arc beat declaration (beats require episode association)',
         );
-        return emptyEmergenceArtifact(0, 0, 0, 'no episodeId (chapter_brief_input lacks episode association)');
+        return emptyEmergenceArtifact(
+          0,
+          0,
+          0,
+          'no episodeId (chapter_brief_input lacks episode association)',
+        );
       }
       const episodeIndex = resolveEpisodeIndex(run.artifacts['episode_outlines'], episodeId);
       if (episodeIndex === undefined) {
@@ -417,10 +523,15 @@ export function createArcEmergenceNode(deps: LlmNodeDeps): AgentNode {
           { episodeId, projectPath: run.projectPath },
           'arc-emergence-node: episodeIndex unresolvable → skip (beats carry episodeIndex as mechanical field)',
         );
-        return emptyEmergenceArtifact(0, 0, 0, 'no episodeIndex (episode not found in episode_outlines or index missing)');
+        return emptyEmergenceArtifact(
+          0,
+          0,
+          0,
+          'no episodeIndex (episode not found in episode_outlines or index missing)',
+        );
       }
       const draft = artifactAsRecord(run, 'draft.initial');
-      const draftText = scalarOf(draft?.text);
+      const draftText = chapterFinalSourceText(run.artifacts, scalarOf(draft?.text)) ?? '';
       if (draftText.trim().length === 0) {
         return emptyEmergenceArtifact(0, 0, 0, 'no draft text (grounding authority missing)');
       }
@@ -429,14 +540,28 @@ export function createArcEmergenceNode(deps: LlmNodeDeps): AgentNode {
       const lines = extractLineArcCandidates(sceneGraph);
       const phases = extractVolumeArcCandidates(run.artifacts['outline_phases']);
       const growth = extractGrowthArcCandidates(run.artifacts['asset_cards']);
-      if (lines.length === 0 && phases.length === 0 && growth.length === 0) {
-        // 无任何弧候选（无 lines + 无 phases + 无角色卡）→ LLM 无 arcRef 可对号，跳过省成本
+      const units = extractUnitArcCandidates({
+        outlineV2: run.artifacts['outline_v2'],
+        outlinePhases: run.artifacts['outline_phases'],
+        storyUnits: run.artifacts['story_units'],
+        episodeOutlines: run.artifacts['episode_outlines'],
+        episodeId,
+      });
+      if (lines.length === 0 && phases.length === 0 && growth.length === 0 && units.length === 0) {
+        // 无任何弧候选（无 lines + 无 phases + 无角色卡 + 无 story_units）→ LLM 无 arcRef 可对号，跳过省成本
         // （8.2 全功能 dormant：无候选项目的弧系统空转，零回归）。
-        return emptyEmergenceArtifact(0, 0, 0, 'no arc candidates (no lines/phases/character cards in scope)');
+        return emptyEmergenceArtifact(
+          0,
+          0,
+          0,
+          'no arc candidates (no lines/phases/character cards/story units in scope)',
+          0,
+        );
       }
       stashedLines = lines;
       stashedPhases = phases;
       stashedGrowth = growth;
+      stashedUnits = units;
       stashedEpisodeId = episodeId;
       stashedEpisodeIndex = episodeIndex;
 
@@ -460,32 +585,48 @@ export function createArcEmergenceNode(deps: LlmNodeDeps): AgentNode {
           phases.length,
           growth.length,
           'LLM arc emergence failed after retries',
+          units.length,
         );
       }
-      const rawArtifact = innerResult.artifact as { __raw?: boolean; actions?: ArcLedgerAction[] } | undefined;
+      const rawArtifact = innerResult.artifact as
+        | { __raw?: boolean; actions?: ArcLedgerAction[] }
+        | undefined;
       const actions = rawArtifact?.actions ?? [];
-      if (actions.length === 0) {
+      const addBeatActions = actions.filter(
+        (action): action is Extract<ArcLedgerAction, { type: 'add_beat' }> =>
+          action.type === 'add_beat',
+      );
+      if (addBeatActions.length === 0) {
         // LLM 判本章无弧推进（或产物全被 safeParse 丢）——非失败，graceful 跳过写盘。
         return emptyEmergenceArtifact(
           lines.length,
           phases.length,
           growth.length,
           'LLM produced no valid arc actions (no arc advanced/closed this chapter)',
+          units.length,
         );
       }
 
       // ── episode 字段纯代码覆写（mirror 7.1 F2：坐标类机械字段 LLM 产也不信）+ 自然键 id 归一（缺 id
       // 的 beat 若不补，artifact 透传侧 arcBeatSchema per-element safeParse 会静默丢——id required）──
-      const beats: ArcBeat[] = actions.map((action) =>
+      const beats: ArcBeat[] = addBeatActions.map((action) =>
         normalizeArcBeat({ ...action.beat, episodeId, episodeIndex }),
       );
-      const writeResult = await writeArcLedgerActions(beats, run.projectPath);
+      const writeResult = await writeArcLedgerActions(
+        beats,
+        run.projectPath,
+        groundedBeatSourceHint(run.artifacts, (value) =>
+          createHash('sha256').update(canonicalJsonString(value)).digest('hex'),
+        ),
+        deps.signal,
+      );
 
       const artifact: ArcEmergenceArtifact = {
         beats,
         lineCandidates: lines.length,
         volumeCandidates: phases.length,
         growthCandidates: growth.length,
+        unitCandidates: units.length,
         beatsProduced: beats.length,
       };
       if (writeResult?.applied === true) artifact.applied = true;
@@ -502,6 +643,7 @@ function emptyEmergenceArtifact(
   volumeCandidates: number,
   growthCandidates: number,
   reason: string,
+  unitCandidates = 0,
 ): NodeResult {
   return {
     stateKey: ARC_EMERGENCE_KEY,
@@ -510,6 +652,7 @@ function emptyEmergenceArtifact(
       lineCandidates,
       volumeCandidates,
       growthCandidates,
+      unitCandidates,
       beatsProduced: 0,
       skipped: reason,
     } satisfies ArcEmergenceArtifact,

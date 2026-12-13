@@ -1,0 +1,218 @@
+import { beforeAll, describe, expect, it } from 'vitest';
+import { humanizeToolErrorSlug } from '../src/features/agent-panel/toolMeta';
+import enAgentRaw from '../src/shared/i18n/en-US/agent.yaml?raw';
+import { _seedI18nMessagesForTest, translate } from '../src/shared/i18n/useI18n';
+import zhAgentRaw from '../src/shared/i18n/zh-CN/agent.yaml?raw';
+import {
+  renderAgentErrorMessage,
+  renderNativeOutcomeErrorMessage,
+} from '../src/shared/utils/agentErrorDisplay';
+import { loadYamlDocument } from '../src/shared/utils/yaml';
+
+const tZh = (key: string, vars?: Record<string, string | number>) => translate('zh-CN', key, vars);
+const tEn = (key: string, vars?: Record<string, string | number>) => translate('en-US', key, vars);
+
+beforeAll(() => {
+  _seedI18nMessagesForTest('zh-CN', loadYamlDocument(zhAgentRaw) as Record<string, unknown>);
+  _seedI18nMessagesForTest('en-US', loadYamlDocument(enAgentRaw) as Record<string, unknown>);
+});
+
+describe('model admission error classification', () => {
+  it('maps unconfirmed write-effect admission denials (with or without run-budget prefix) without misleading compact advice', () => {
+    const cases = [
+      'model request admission denied: run-budget-native-operation-tool-effect-unknown',
+      'model request admission denied: native-operation-tool-effect-unknown',
+      'run-budget-native-operation-tool-effect-unknown',
+      'native-operation-tool-effect-unknown',
+    ];
+
+    for (const raw of cases) {
+      const zh = renderAgentErrorMessage(raw, tZh);
+      const en = renderAgentErrorMessage(raw, tEn);
+      expect(zh).toBe(tZh('agent.errorWriteEffectUnknown'));
+      expect(en).toBe(tEn('agent.errorWriteEffectUnknown'));
+      expect(renderNativeOutcomeErrorMessage(raw, tZh)).toBe(zh);
+      expect(zh).toContain('上一步写入操作的状态尚未确认完成');
+      expect(zh).not.toContain('压缩上下文');
+      expect(zh).not.toContain('native-operation-tool-effect-unknown');
+      expect(en.toLowerCase()).not.toContain('compact context');
+      expect(en).not.toContain('native-operation-tool-effect-unknown');
+
+      expect(humanizeToolErrorSlug(raw, tZh)).toBe(zh);
+      expect(humanizeToolErrorSlug(raw, tEn)).toBe(en);
+      expect(humanizeToolErrorSlug(`<harness>\n[error] ${raw}\n</harness>`, tZh)).toBe(zh);
+      expect(humanizeToolErrorSlug(raw)).not.toContain('压缩上下文');
+    }
+  });
+
+  it('maps parent/conversation cancel admission denials to cancelled-turn copy', () => {
+    const cases = [
+      'pi one-shot: model request admission denied: turn-parent-cancel-generation-mismatch',
+      'model request admission denied: turn-parent-cancel-generation-mismatch',
+      'turn-parent-cancel-generation-mismatch',
+      'model request admission denied: turn-original-cancel-generation-mismatch',
+      'model request admission denied: turn-parent-cancelled: parent 10 cancelled',
+      'model request admission denied: run-budget-conversation-cancelled',
+      'run-budget-conversation-cancelled',
+      'model request admission denied: turn-parent-conversation-cancelled',
+      'pi one-shot: turn-parent-conversation-cancelled',
+      'model request admission denied: authority-conversation-cancelled',
+      'native-session-parent-cancel-generation-mismatch',
+    ];
+
+    for (const raw of cases) {
+      const zh = renderAgentErrorMessage(raw, tZh);
+      const en = renderAgentErrorMessage(raw, tEn);
+      expect(zh).toBe(tZh('agent.errorAdmissionTurnCancelled'));
+      expect(en).toBe(tEn('agent.errorAdmissionTurnCancelled'));
+      expect(zh).not.toContain('压缩上下文');
+      expect(en.toLowerCase()).not.toContain('compact context');
+      expect(humanizeToolErrorSlug(raw, tZh)).toBe(zh);
+      expect(humanizeToolErrorSlug(raw, tEn)).toBe(en);
+      expect(humanizeToolErrorSlug(raw)).not.toContain('压缩上下文');
+    }
+  });
+
+  it('maps BetterSqliteAdapter closed errors to localized runtime storage closed copy', () => {
+    const cases = [
+      'BetterSqliteAdapter is closed',
+      'Error: BetterSqliteAdapter is closed',
+      'betterSqliteAdapter is closed',
+    ];
+
+    for (const raw of cases) {
+      const zh = renderAgentErrorMessage(raw, tZh);
+      const en = renderAgentErrorMessage(raw, tEn);
+      expect(zh).toBe(tZh('agent.errorRuntimeStorageClosed'));
+      expect(en).toBe(tEn('agent.errorRuntimeStorageClosed'));
+      expect(renderNativeOutcomeErrorMessage(raw, tZh)).toBe(zh);
+      expect(renderNativeOutcomeErrorMessage(raw, tEn)).toBe(en);
+      expect(zh).toContain('本地运行状态库连接已关闭');
+      expect(zh).not.toContain('BetterSqliteAdapter');
+      expect(zh).not.toContain('压缩上下文');
+      expect(en).not.toContain('BetterSqliteAdapter');
+      expect(en.toLowerCase()).not.toContain('compact context');
+
+      expect(humanizeToolErrorSlug(raw, tZh)).toBe(zh);
+      expect(humanizeToolErrorSlug(raw, tEn)).toBe(en);
+      expect(humanizeToolErrorSlug(`<harness>\n[error] ${raw}\n</harness>`, tZh)).toBe(zh);
+      expect(humanizeToolErrorSlug(raw)).not.toContain('BetterSqliteAdapter');
+      expect(humanizeToolErrorSlug(raw)).not.toContain('压缩上下文');
+    }
+  });
+
+  it('maps stale compaction placement errors to localized copy without leaking raw English or suggesting compacting context', () => {
+    const cases = [
+      'stale compaction placement (no-staging): conversation 10 summary entry 1153 head 1046 matches no staged coverage for active branch',
+      'stale compaction placement (qualification-drift): conversation 10 summary entry 1153 qualification drifted since staging',
+      'Error: stale compaction placement (no-staging): conversation 10 summary entry 1153 head 1046 matches no staged coverage',
+      'model request admission denied: stale compaction placement (qualification-drift): conversation 10',
+    ];
+
+    for (const raw of cases) {
+      const zh = renderAgentErrorMessage(raw, tZh);
+      const en = renderAgentErrorMessage(raw, tEn);
+      expect(zh).toBe(tZh('agent.errorStaleCompactionPlacement'));
+      expect(en).toBe(tEn('agent.errorStaleCompactionPlacement'));
+      expect(renderNativeOutcomeErrorMessage(raw, tZh)).toBe(zh);
+      expect(renderNativeOutcomeErrorMessage(raw, tEn)).toBe(en);
+      expect(zh).toContain('上一次后台对话整理记录已过期失效');
+      expect(zh).not.toMatch(/stale compaction placement/i);
+      expect(zh).not.toContain('no-staging');
+      expect(zh).not.toContain('qualification-drift');
+      expect(zh).not.toContain('conversation 10');
+      expect(zh).not.toContain('压缩上下文');
+      expect(en).not.toMatch(/stale compaction placement/i);
+      expect(en).not.toContain('no-staging');
+      expect(en).not.toContain('qualification-drift');
+      expect(en).not.toContain('conversation 10');
+      expect(en.toLowerCase()).not.toContain('compact context');
+
+      expect(humanizeToolErrorSlug(raw, tZh)).toBe(zh);
+      expect(humanizeToolErrorSlug(raw, tEn)).toBe(en);
+      expect(humanizeToolErrorSlug(`<harness>\n[error] ${raw}\n</harness>`, tZh)).toBe(zh);
+      expect(humanizeToolErrorSlug(raw)).toBe(zh);
+      expect(humanizeToolErrorSlug(raw)).not.toMatch(/stale compaction placement/i);
+      expect(humanizeToolErrorSlug(raw)).not.toContain('压缩上下文');
+    }
+  });
+
+  it('maps admission-latch and critical-save-failed denials to write-protection latch copy without suggesting compacting context', () => {
+    const cases = [
+      'model request admission denied: admission-latch',
+      'model request admission denied: admission-latch: critical-save-failed(hook): UNIQUE constraint failed: closure_lcm_blob_refs.blob_id',
+      'model-admission-denied:admission-latch',
+      'admission-latch',
+      'admission-latched',
+      'native-decision-admission-latched',
+      'critical-save-failed(hook): UNIQUE constraint failed: closure_lcm_blob_refs.blob_id',
+      'model request admission denied: admission-latch: BetterSqliteAdapter is closed',
+    ];
+
+    for (const raw of cases) {
+      const zh = renderAgentErrorMessage(raw, tZh);
+      const en = renderAgentErrorMessage(raw, tEn);
+      expect(zh).toBe(tZh('agent.errorAdmissionLatched'));
+      expect(en).toBe(tEn('agent.errorAdmissionLatched'));
+      expect(renderNativeOutcomeErrorMessage(raw, tZh)).toBe(zh);
+      expect(renderNativeOutcomeErrorMessage(raw, tEn)).toBe(en);
+      expect(zh).toContain('写保护锁');
+      expect(zh).not.toContain('admission-latch');
+      expect(zh).not.toContain('critical-save-failed');
+      expect(zh).not.toContain('压缩上下文');
+      expect(en).not.toContain('admission-latch');
+      expect(en).not.toContain('critical-save-failed');
+      expect(en.toLowerCase()).not.toContain('compact context');
+
+      expect(humanizeToolErrorSlug(raw, tZh)).toBe(zh);
+      expect(humanizeToolErrorSlug(raw, tEn)).toBe(en);
+      expect(humanizeToolErrorSlug(`<harness>\n[error] ${raw}\n</harness>`, tZh)).toBe(zh);
+      expect(humanizeToolErrorSlug(raw)).not.toContain('admission-latch');
+      expect(humanizeToolErrorSlug(raw)).not.toContain('压缩上下文');
+    }
+  });
+
+  it('keeps genuine context overflow denials routed to errorContextWindowOverflow', () => {
+    const cases = [
+      'lcm view overflow: context exceeds 128000 tokens',
+      'model request admission denied: context-budget-exceeded',
+      'model request admission denied: prompt exceeds window',
+    ];
+
+    for (const raw of cases) {
+      expect(renderAgentErrorMessage(raw, tZh)).toBe(tZh('agent.errorContextWindowOverflow'));
+      expect(renderAgentErrorMessage(raw, tEn)).toBe(tEn('agent.errorContextWindowOverflow'));
+      expect(humanizeToolErrorSlug(raw, tZh)).toBe(tZh('agent.errorContextWindowOverflow'));
+    }
+  });
+
+  it('uses neutral runtime admission copy for unclassified admission denials without suggesting compacting context', () => {
+    const cases = [
+      'model request admission denied: run-budget-unprovable',
+      'model request admission denied: unknown-custom-reason',
+    ];
+
+    for (const raw of cases) {
+      const zh = renderAgentErrorMessage(raw, tZh);
+      const en = renderAgentErrorMessage(raw, tEn);
+      expect(zh).toBe(tZh('agent.errorModelAdmissionDenied'));
+      expect(en).toBe(tEn('agent.errorModelAdmissionDenied'));
+      expect(zh).toContain('运行准入校验');
+      expect(zh).not.toContain('上下文');
+      expect(zh).not.toContain('压缩上下文');
+      expect(en.toLowerCase()).not.toContain('compact context');
+      expect(en.toLowerCase()).not.toContain('context admission');
+
+      expect(humanizeToolErrorSlug(raw, tZh)).toBe(zh);
+      expect(humanizeToolErrorSlug(raw, tEn)).toBe(en);
+      expect(humanizeToolErrorSlug(raw)).not.toContain('压缩上下文');
+      expect(humanizeToolErrorSlug(raw)).not.toContain('上下文');
+    }
+  });
+
+  it('preserves generic native-operation error mapping for other native-operation slugs', () => {
+    expect(renderAgentErrorMessage('native-operation-plan-unresolvable', tZh)).toBe(
+      tZh('agent.errorNativeOriginal'),
+    );
+  });
+});

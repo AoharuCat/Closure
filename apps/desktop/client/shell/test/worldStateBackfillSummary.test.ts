@@ -21,7 +21,12 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vites
 
 // Point the SQLite registry at a throwaway home so the real ~/.orison db is
 // never touched (mirror worldStateCheckpoint.test.ts).
-const TEST_HOME = vi.hoisted(() => process.cwd() + (process.platform === 'win32' ? '\\' : '/') + 'test-tmp-world-state-backfill-sum');
+const TEST_HOME = vi.hoisted(
+  () =>
+    process.cwd() +
+    (process.platform === 'win32' ? '\\' : '/') +
+    'test-tmp-world-state-backfill-sum',
+);
 
 // home 单源 = os.homedir()：与 electron getPath mock 同一 TEST_HOME——真 ~/.orison 零触碰。
 vi.mock('node:os', async (importOriginal) => {
@@ -67,7 +72,28 @@ const { loadProject, materializeCore, mockState } = vi.hoisted(() => {
   return { loadProject, materializeCore, mockState };
 });
 
-vi.mock('@orison/desktop-local-bff', () => ({ loadProject }));
+vi.mock('../main/sync', () => ({ loadProject }));
+vi.mock('../main/runtime/nativeChapterSourceReceipt', async (importOriginal) => {
+  const actual =
+    await importOriginal<typeof import('../main/runtime/nativeChapterSourceReceipt')>();
+  const wrap = (dir: string) => {
+    const doc = loadProject(dir);
+    if (!doc) throw new Error('unit-doc-missing');
+    return {
+      doc,
+      sha256: 'unit-sha',
+      source: {
+        sha256: 'unit-sha',
+        fingerprint: { dev: '0', ino: '0', size: '1', mtimeNs: '0', ctimeNs: '0' },
+      },
+    };
+  };
+  return {
+    ...actual,
+    readNativeChapterProjectDocument: (dir: string) => loadProject(dir),
+    readNativeChapterProjectDocumentWithSha: (dir: string) => wrap(dir),
+  };
+});
 
 // 真 db + 真 repo，只把 materialize 核心包 spy（default 放行真实现；失败容错测按 episodeId 注入抛错）。
 // CR-8（8.1 修复批）：materializeChapterSummaryCore 已下潜 db/worldStateMaterialize（原住
@@ -119,7 +145,13 @@ function makeDoc(): Record<string, unknown> {
     ],
     promise_registry: {
       promises: [
-        { id: 'pm-1', title: '旧誓', summary: '旧誓待兑', status: 'open', deadlineEpisodeId: 'ep-104' },
+        {
+          id: 'pm-1',
+          title: '旧誓',
+          summary: '旧誓待兑',
+          status: 'open',
+          deadlineEpisodeId: 'ep-104',
+        },
       ],
       beats: [],
     },
@@ -151,7 +183,13 @@ function seedEp102(): void {
 }
 
 /** 项目内指定表的行数（表名只用本 suite 字面量——无注入面）。 */
-function countRows(table: 'closure_world_slice' | 'closure_world_patch' | 'closure_world_checkpoint' | 'closure_chapter_summary'): number {
+function countRows(
+  table:
+    | 'closure_world_slice'
+    | 'closure_world_patch'
+    | 'closure_world_checkpoint'
+    | 'closure_chapter_summary',
+): number {
   return (
     getDb().prepare(`SELECT COUNT(*) AS n FROM ${table} WHERE project_id = ?`).get(PID) as {
       n: number;
@@ -160,7 +198,9 @@ function countRows(table: 'closure_world_slice' | 'closure_world_patch' | 'closu
 }
 
 /** 项目内指定表的 (rowid, id) 快照（「不动 patch/slice 行」断言——rowid 是插入序，删/重插即变）。 */
-function snapshotRows(table: 'closure_world_patch' | 'closure_world_slice'): Array<{ rowid: number; id: string }> {
+function snapshotRows(
+  table: 'closure_world_patch' | 'closure_world_slice',
+): Array<{ rowid: number; id: string }> {
   return getDb()
     .prepare(`SELECT rowid, id FROM ${table} WHERE project_id = ? ORDER BY rowid`)
     .all(PID) as Array<{ rowid: number; id: string }>;
@@ -169,7 +209,7 @@ function snapshotRows(table: 'closure_world_patch' | 'closure_world_slice'): Arr
 describe.skipIf(!sqliteUsable)('rebuildChapterSummaries (Story 8.1 Step 6)', () => {
   beforeAll(() => {
     clean();
-    mkdirSync(path.join(TEST_HOME, '.orison', 'data'), { recursive: true });
+    mkdirSync(path.join(TEST_HOME, '.closure', 'data'), { recursive: true });
     getDb();
   });
   afterAll(clean);
@@ -297,7 +337,16 @@ describe.skipIf(!sqliteUsable)('rebuildChapterSummaries (Story 8.1 Step 6)', () 
     insertWorldSlice(
       PID,
       { id: 'ep-101:100', storyTime: 100, title: '一章（修补）', episodeId: 'ep-101' },
-      [{ subjectId: 'hero', path: '/hp', op: 'replace', value: 88, axis: 'physical', summary: '修' }],
+      [
+        {
+          subjectId: 'hero',
+          path: '/hp',
+          op: 'replace',
+          value: 88,
+          axis: 'physical',
+          summary: '修',
+        },
+      ],
       [],
       'amendment',
     );
@@ -329,7 +378,11 @@ describe.skipIf(!sqliteUsable)('rebuildChapterSummaries (Story 8.1 Step 6)', () 
 
     // affected = ep-104（无 summary 行 → index 不可解）→ storyTime 镜像：story_time_end >= 600 的行才删
     // ——现有三章窗（100/200/400）全低于 600，零误删（保守全删会毁掉前向物化的全部历史）。
-    expect(listChapterSummaries(PID).map((r) => r.episodeId)).toEqual(['ep-101', 'ep-102', 'ep-103']);
+    expect(listChapterSummaries(PID).map((r) => r.episodeId)).toEqual([
+      'ep-101',
+      'ep-102',
+      'ep-103',
+    ]);
   });
 
   it('CR-5 不可解析：slice 无 episode 归属（id 不合契约）→ 保守删全项目行（DERIVED 可重建）+ rebuild 恢复', async () => {
@@ -376,7 +429,9 @@ describe.skipIf(!sqliteUsable)('rebuildChapterSummaries (Story 8.1 Step 6)', () 
     // 前置：所有可解析行已被此前的物化懒补齐（legacy-ep/am-fix 均已回填列；weird-slice 已删）。
     const db = getDb();
     const stillNull = db
-      .prepare('SELECT COUNT(*) AS n FROM closure_world_slice WHERE project_id = ? AND episode_id IS NULL')
+      .prepare(
+        'SELECT COUNT(*) AS n FROM closure_world_slice WHERE project_id = ? AND episode_id IS NULL',
+      )
       .get(PID) as { n: number };
     expect(stillNull.n).toBe(0);
 

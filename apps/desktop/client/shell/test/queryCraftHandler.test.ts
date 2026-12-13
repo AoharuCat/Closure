@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import type { CraftCard, CraftHit } from '@orison/shared-contracts';
+import type { CraftCard, CraftHit, CraftTextTeaching } from '@closure/shared-contracts';
 
 // Mirror of queryStoryHandler.test.ts: mock the handler's only real dependencies
 // (searchCraft + logger) so the suite runs under plain vitest with NO DB / network.
@@ -31,7 +31,14 @@ vi.mock('../main/db/closureCraftCardRepository', () => ({
 }));
 vi.mock('../main/db/closureCraftTermRepository', () => ({ getCraftTerm }));
 
-import { queryCraftHandler, formatCraftHitsForLlm } from '../main/ipc/toolHandlers/closureCraftHandlers';
+import {
+  craftCatalogReadHandler,
+  craftDocReadHandler,
+  craftTermsReadHandler,
+  deconCanonReadHandler,
+  queryCraftHandler,
+  formatCraftHitsForLlm,
+} from '../main/ipc/toolHandlers/closureCraftHandlers';
 
 function makeHit(overrides: Partial<CraftHit> = {}): CraftHit {
   return {
@@ -116,7 +123,12 @@ describe('queryCraftHandler (Story 2.1)', () => {
   it('query + hits -> output carries hit names, metadata.count + hits array (NO projectId resolved)', async () => {
     const hits = [
       makeHit(),
-      makeHit({ craftId: 'jinzhishao-7types', name: '金手指7类', craftType: 'jinzhishao', score: 0.0164 }),
+      makeHit({
+        craftId: 'jinzhishao-7types',
+        name: '金手指7类',
+        craftType: 'jinzhishao',
+        score: 0.0164,
+      }),
     ];
     searchCraft.mockResolvedValue(hits);
 
@@ -129,7 +141,10 @@ describe('queryCraftHandler (Story 2.1)', () => {
     expect(result.metadata?.hits).toBe(hits);
     // searchCraft received the raw query + passthrough opts. NO projectId (global).
     expect(searchCraft).toHaveBeenCalledOnce();
-    expect(searchCraft).toHaveBeenCalledWith('爽点设计', { craftType: undefined, k: 10 });
+    expect(searchCraft).toHaveBeenCalledWith(
+      '爽点设计',
+      expect.objectContaining({ craftType: undefined, k: 10, mediaProjectDir: '/proj/alpha' }),
+    );
   });
 
   it('empty / whitespace query -> "请提供检索查询", count 0, no retrieval call', async () => {
@@ -159,26 +174,38 @@ describe('queryCraftHandler (Story 2.1)', () => {
   it('passes craft_type + k through to searchCraft as { craftType, k }', async () => {
     searchCraft.mockResolvedValue([]);
     await queryCraftHandler(ctx({ query: '金手指', craft_type: 'jinzhishao', k: 5 }));
-    expect(searchCraft).toHaveBeenCalledWith('金手指', { craftType: 'jinzhishao', k: 5 });
+    expect(searchCraft).toHaveBeenCalledWith(
+      '金手指',
+      expect.objectContaining({ craftType: 'jinzhishao', k: 5, mediaProjectDir: '/proj/alpha' }),
+    );
   });
 
   // k validation (closureCraftQuerySchema clamps k to [1, 50], mirror CR-08)
   it('clamps k=-1 to 1', async () => {
     searchCraft.mockResolvedValue([]);
     await queryCraftHandler(ctx({ query: 'x', k: -1 }));
-    expect(searchCraft).toHaveBeenCalledWith('x', { craftType: undefined, k: 1 });
+    expect(searchCraft).toHaveBeenCalledWith(
+      'x',
+      expect.objectContaining({ craftType: undefined, k: 1, mediaProjectDir: '/proj/alpha' }),
+    );
   });
 
   it('clamps k=999 down to 50', async () => {
     searchCraft.mockResolvedValue([]);
     await queryCraftHandler(ctx({ query: 'x', k: 999 }));
-    expect(searchCraft).toHaveBeenCalledWith('x', { craftType: undefined, k: 50 });
+    expect(searchCraft).toHaveBeenCalledWith(
+      'x',
+      expect.objectContaining({ craftType: undefined, k: 50, mediaProjectDir: '/proj/alpha' }),
+    );
   });
 
   it('defaults k to 10 when omitted', async () => {
     searchCraft.mockResolvedValue([]);
     await queryCraftHandler(ctx({ query: 'x' }));
-    expect(searchCraft).toHaveBeenCalledWith('x', { craftType: undefined, k: 10 });
+    expect(searchCraft).toHaveBeenCalledWith(
+      'x',
+      expect.objectContaining({ craftType: undefined, k: 10, mediaProjectDir: '/proj/alpha' }),
+    );
   });
 
   it('rejects malformed params (non-string query) with a friendly message, never throws', async () => {
@@ -193,7 +220,14 @@ describe('queryCraftHandler (Story 2.1)', () => {
   it('accepts a custom craft_type (non-closed enum - user self-registers new classes)', async () => {
     searchCraft.mockResolvedValue([]);
     await queryCraftHandler(ctx({ query: 'x', craft_type: 'custom-new-class' }));
-    expect(searchCraft).toHaveBeenCalledWith('x', { craftType: 'custom-new-class', k: 10 });
+    expect(searchCraft).toHaveBeenCalledWith(
+      'x',
+      expect.objectContaining({
+        craftType: 'custom-new-class',
+        k: 10,
+        mediaProjectDir: '/proj/alpha',
+      }),
+    );
   });
 
   // ── Story 10.1 check（F-02 消费缝，design §3.2）：材料 chunk 命中附 span 脚注 ──
@@ -208,11 +242,14 @@ describe('queryCraftHandler (Story 2.1)', () => {
       paraStart: 3,
       paraEnd: 6,
     };
-    searchCraft.mockResolvedValue([makeHit({ craftId, craftType: 'material', name: '讲义·第1章·c1' })]);
+    searchCraft.mockResolvedValue([
+      makeHit({ craftId, craftType: 'material', name: '讲义·第1章·c1' }),
+    ]);
     lookupMaterialChunkSpans.mockReturnValue(new Map([[craftId, span]]));
     const result = await queryCraftHandler(ctx({ query: '讲义' }));
     expect(lookupMaterialChunkSpans).toHaveBeenCalledWith([craftId]);
-    expect(result.output).toContain('原文定位: 段落 3–6 · 字符 120–480');
+    expect(result.output).toContain('索引时锚点: 段落 3–6 · 字符 120–480');
+    expect(result.output).toContain('不证明适用于当前材料');
   });
 
   it('无材料命中（零 mat: 前缀）→ 零回查开销（快径不触发动态引入链）', async () => {
@@ -222,7 +259,9 @@ describe('queryCraftHandler (Story 2.1)', () => {
   });
 
   it('回查抛错/登记行缺失 → 脚注缺席但命中照常渲染（best-effort 绝不阻渲染）', async () => {
-    searchCraft.mockResolvedValue([makeHit({ craftId: 'mat:mat-ffffffffffff.ch0#c0', craftType: 'material' })]);
+    searchCraft.mockResolvedValue([
+      makeHit({ craftId: 'mat:mat-ffffffffffff.ch0#c0', craftType: 'material' }),
+    ]);
     lookupMaterialChunkSpans.mockReturnValue(new Map()); // 登记行缺失 → 空 map
     const result = await queryCraftHandler(ctx({ query: 'x' }));
     expect(result.output).toContain('## '); // 命中块照常渲染
@@ -240,13 +279,29 @@ describe('queryCraftHandler (Story 2.1)', () => {
   it('tags 透传 searchCraft（{craftType, tags, k}）', async () => {
     searchCraft.mockResolvedValue([]);
     await queryCraftHandler(ctx({ query: '情绪', tags: ['爽文', '都市'], k: 5 }));
-    expect(searchCraft).toHaveBeenCalledWith('情绪', { craftType: undefined, tags: ['爽文', '都市'], k: 5 });
+    expect(searchCraft).toHaveBeenCalledWith(
+      '情绪',
+      expect.objectContaining({
+        craftType: undefined,
+        tags: ['爽文', '都市'],
+        k: 5,
+        mediaProjectDir: '/proj/alpha',
+      }),
+    );
   });
 
   it('纯标签浏览：query 空 + tags 在场 → 守卫放行 + miss 文案按标签（title 同步）', async () => {
     searchCraft.mockResolvedValue([]);
     const result = await queryCraftHandler(ctx({ query: '', tags: ['都市'] }));
-    expect(searchCraft).toHaveBeenCalledWith('', { craftType: undefined, tags: ['都市'], k: 10 });
+    expect(searchCraft).toHaveBeenCalledWith(
+      '',
+      expect.objectContaining({
+        craftType: undefined,
+        tags: ['都市'],
+        k: 10,
+        mediaProjectDir: '/proj/alpha',
+      }),
+    );
     expect(result.output).toBe('未找到匹配标签 #都市 的 craft 条目。');
     expect(result.title).toContain('#都市');
   });
@@ -385,7 +440,14 @@ describe('formatCraftHitsForLlm (Story 2.1)', () => {
   it('spanNotes 命中 → 脚注行（段落/字符区间 + 材料派生 .md 基面说明）；缺省参数无脚注', () => {
     const craftId = 'mat:mat-0123456789ab.ch2#c0';
     const hit = makeHit({ craftId, craftType: 'material', name: '讲义·第3章·c0' });
-    const span = { chapterIndex: 2, chunkIndex: 0, charStart: 900, charEnd: 1300, paraStart: 8, paraEnd: 11 };
+    const span = {
+      chapterIndex: 2,
+      chunkIndex: 0,
+      charStart: 900,
+      charEnd: 1300,
+      paraStart: 8,
+      paraEnd: 11,
+    };
     const out = formatCraftHitsForLlm('讲义', [hit], new Map([[craftId, span]]));
     expect(out).toContain('_原文定位: 段落 8–11 · 字符 900–1300（材料派生 .md 基面，可回原文）_');
     // 缺省（无材料命中场景）与 map 未命中同形——不出脚注。
@@ -395,14 +457,19 @@ describe('formatCraftHitsForLlm (Story 2.1)', () => {
 
   // ── E10.2b W4.1（纯函数）：卡块 rank 过滤三分支 + 渲染边界 ──
 
-  function cardCtxOf(card: CraftCard, materialNames: ReadonlyMap<string, string | null> = new Map()) {
+  function cardCtxOf(
+    card: CraftCard,
+    materialNames: ReadonlyMap<string, string | null> = new Map(),
+  ) {
     return {
-      notes: new Map([['card:card-0123456789ab', { card, termName: '先抑后扬', categoryGloss: '情绪手法' }]]),
+      notes: new Map([
+        ['card:card-0123456789ab', { card, termName: '先抑后扬', categoryGloss: '情绪手法' }],
+      ]),
       materialNames,
     };
   }
 
-  function teachingOf(overrides: Partial<CraftCard['teachings'][number]> = {}): CraftCard['teachings'][number] {
+  function teachingOf(overrides: Partial<CraftTextTeaching> = {}): CraftTextTeaching {
     return {
       teachingId: 'tea-0123456789ab',
       materialId: 'mat-0123456789ab',
@@ -429,11 +496,81 @@ describe('formatCraftHitsForLlm (Story 2.1)', () => {
     expect(out).toContain('2. 「讲法二引文」（作者B）');
   });
 
+  it('renders current media as typed observations and excludes stale media from injection', () => {
+    const hash = `sha256:${'c'.repeat(64)}`;
+    const media: CraftCard['teachings'][number] = {
+      teachingId: 'tea-000000000003',
+      materialId: 'mat-0123456789ab',
+      materialContentHash: hash,
+      author: null,
+      rank: 'normal',
+      note: null,
+      stale: false,
+      evidenceKind: 'media',
+      originKind: 'media_analysis',
+      observation: 'The frame postpones the reveal.',
+      mediaEvidence: {
+        source: {
+          kind: 'video',
+          sourceId: 'source-1',
+          revisionId: hash,
+          originalHash: hash,
+          derivedHash: hash,
+          recipe: { id: 'closure-local-media-v1', version: '1' },
+        },
+        analysis: {
+          artifactPath: 'research/analysis.json',
+          artifactHash: hash,
+          revisionId: 'analysis-1',
+          recipe: { id: 'analysis', version: '1' },
+          claimId: 'claim-1',
+          kind: 'craft_candidate',
+          actualModalities: ['frames'],
+          limitations: ['No audio consumed'],
+        },
+        anchors: [
+          {
+            kind: 'video_frame',
+            frameId: 'frame-1',
+            sourceRevisionId: hash,
+            actualMs: 1234,
+            decodedPtsSeconds: 1.234,
+            timestampBasis: 'decoded-pts',
+            artifactPath: 'materials/frame.png',
+            imageHash: hash,
+          },
+        ],
+      },
+    };
+    const card = makeCard({ teachings: [media] });
+    const out = formatCraftHitsForLlm('q', [makeCardHit()], undefined, cardCtxOf(card));
+    expect(out).toContain('"evidenceKind":"media"');
+    expect(out).toContain('"actualMs":1234');
+    expect(out).toContain(media.observation);
+    expect(out).not.toContain('「The frame');
+    expect(out).not.toContain('字符');
+    expect(out).not.toContain('"quote"');
+    const stale = makeCard({ teachings: [{ ...media, stale: true }] });
+    expect(formatCraftHitsForLlm('q', [makeCardHit()], undefined, cardCtxOf(stale))).not.toContain(
+      media.observation,
+    );
+  });
+
   it('rank 有 approved → 只注 approved（normal 不注）', () => {
     const card = makeCard({
       teachings: [
-        teachingOf({ teachingId: 'tea-000000000001', rank: 'approved', author: '作者A', quote: '认可讲法' }),
-        teachingOf({ teachingId: 'tea-000000000002', rank: 'normal', author: '作者B', quote: '普通讲法' }),
+        teachingOf({
+          teachingId: 'tea-000000000001',
+          rank: 'approved',
+          author: '作者A',
+          quote: '认可讲法',
+        }),
+        teachingOf({
+          teachingId: 'tea-000000000002',
+          rank: 'normal',
+          author: '作者B',
+          quote: '普通讲法',
+        }),
       ],
     });
     const out = formatCraftHitsForLlm('q', [makeCardHit()], undefined, cardCtxOf(card));
@@ -445,7 +582,12 @@ describe('formatCraftHitsForLlm (Story 2.1)', () => {
     const card = makeCard({
       teachings: [
         teachingOf({ teachingId: 'tea-000000000001', rank: 'normal', quote: '普通讲法' }),
-        teachingOf({ teachingId: 'tea-000000000002', rank: 'rejected', quote: '不认可讲法', note: '过时' }),
+        teachingOf({
+          teachingId: 'tea-000000000002',
+          rank: 'rejected',
+          quote: '不认可讲法',
+          note: '过时',
+        }),
       ],
     });
     const out = formatCraftHitsForLlm('q', [makeCardHit()], undefined, cardCtxOf(card));
@@ -453,7 +595,9 @@ describe('formatCraftHitsForLlm (Story 2.1)', () => {
     expect(out).not.toContain('不认可讲法');
 
     const allRejected = makeCard({
-      teachings: [teachingOf({ teachingId: 'tea-000000000003', rank: 'rejected', quote: '唯一讲法' })],
+      teachings: [
+        teachingOf({ teachingId: 'tea-000000000003', rank: 'rejected', quote: '唯一讲法' }),
+      ],
     });
     const out2 = formatCraftHitsForLlm('q', [makeCardHit()], undefined, cardCtxOf(allRejected));
     expect(out2).toContain('## 先抑后扬三层回报（情绪手法·先抑后扬）'); // 卡块仍渲染
@@ -488,7 +632,55 @@ describe('formatCraftHitsForLlm (Story 2.1)', () => {
     const hit = makeCardHit();
     const fallback = formatCraftHitsForLlm('q', [hit]);
     expect(fallback).toContain(`## ${hit.name} (${hit.craftType})`); // doc 形态
-    const skipped = formatCraftHitsForLlm('q', [hit], undefined, { notes: new Map(), materialNames: new Map() });
+    const skipped = formatCraftHitsForLlm('q', [hit], undefined, {
+      notes: new Map(),
+      materialNames: new Map(),
+    });
     expect(skipped).toBe('命中的手艺卡已删除或审阅状态已变化，本次无可注入的手艺内容。');
+  });
+
+  it('rejects non-author POV (character / reader) across all 5 craft handlers', async () => {
+    searchCraft.mockClear();
+    for (const pov of [
+      { kind: 'character' as const, subjectId: 'char-hero' },
+      { kind: 'reader' as const },
+    ]) {
+      const readContext = {
+        version: 1 as const,
+        projectPath: '/proj',
+        sessionId: 'sess-pov',
+        workId: 'work-pov',
+        originalRequestId: 'req-pov',
+        target: { episodeId: 'ep-1', targetOrdinal: 0 },
+        presentationOrder: { orderedEpisodeIds: ['ep-1'], witnessSha256: 'a'.repeat(64) },
+        h: { kind: 'chapter-bounded' as const, targetOrdinal: 0, includeTargetPreEdit: false },
+        t: { kind: 'unknown' as const, reason: 'test' },
+        pov,
+        provenance: { source: 'manual-chapter' as const, manualActionId: 'act-1' },
+        contextSha256: 'b'.repeat(64),
+      };
+      const base = {
+        projectDir: '/proj',
+        sessionId: 'sess-pov',
+        abort: new AbortController().signal,
+        readContext,
+      };
+      const results = await Promise.all([
+        queryCraftHandler({ ...base, params: { query: '节奏' } }),
+        craftTermsReadHandler({ ...base, params: { query: '节奏' } }),
+        deconCanonReadHandler({ ...base, params: { query: '设定' } }),
+        craftCatalogReadHandler({ ...base, params: { limit: 5 } }),
+        craftDocReadHandler({ ...base, params: { docId: 'pacing' } }),
+      ]);
+      for (const res of results) {
+        expect(res.metadata).toMatchObject({
+          ok: false,
+          reason: 'author-plan-scope-required',
+          readContextStatus: 'unavailable',
+          pov: pov.kind,
+        });
+      }
+      expect(searchCraft).not.toHaveBeenCalled();
+    }
   });
 });

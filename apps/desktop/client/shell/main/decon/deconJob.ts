@@ -13,8 +13,8 @@ import type {
   DeconP1Inheritance,
   DeconPassState,
   DeconTier,
-} from '@orison/shared-contracts';
-import { DECON_PASS_UNIT_ALL, deconMaterialRef } from '@orison/shared-contracts';
+} from '@closure/shared-contracts';
+import { DECON_PASS_UNIT_ALL, deconMaterialRef } from '@closure/shared-contracts';
 import { getProjectById } from '../db/projectRepository';
 import {
   derivedRelPathForMaterial,
@@ -106,7 +106,10 @@ export type DeconTransitionResult =
   | { ok: false; error: 'invalid-transition'; from: DeconJobStatus; action: DeconJobAction };
 
 /** 纯转移判定（零 IO——转移矩阵查表）。 */
-export function applyDeconJobTransition(from: DeconJobStatus, action: DeconJobAction): DeconTransitionResult {
+export function applyDeconJobTransition(
+  from: DeconJobStatus,
+  action: DeconJobAction,
+): DeconTransitionResult {
   const rule = DECON_JOB_TRANSITIONS[action];
   if (rule.from.includes(from)) return { ok: true, status: rule.to };
   return { ok: false, error: 'invalid-transition', from, action };
@@ -125,7 +128,10 @@ export function deconFingerprintMismatch(
   job: Pick<DeconJob, 'materialContentHash' | 'derivedHash'>,
   current: DeconFingerprintPair,
 ): boolean {
-  return job.materialContentHash !== current.materialContentHash || job.derivedHash !== current.derivedHash;
+  return (
+    job.materialContentHash !== current.materialContentHash ||
+    job.derivedHash !== current.derivedHash
+  );
 }
 
 function sha256Content(content: string): string {
@@ -212,14 +218,22 @@ export function hashDeconFactsOutput(facts: DeconFacts): string {
 
 /** 聚合实体产物 hash（全组实体按 canonical_name 序——p1c 单行 unit 粒度）。 */
 export function hashDeconEntitiesOutput(entities: readonly DeconEntity[]): string {
-  const ordered = [...entities].sort((a, b) => (a.canonicalName < b.canonicalName ? -1 : a.canonicalName > b.canonicalName ? 1 : 0));
-  return sha256Content(JSON.stringify(ordered.map((e) => ({ name: e.canonicalName, type: e.type, aliases: e.aliases }))));
+  const ordered = [...entities].sort((a, b) =>
+    a.canonicalName < b.canonicalName ? -1 : a.canonicalName > b.canonicalName ? 1 : 0,
+  );
+  return sha256Content(
+    JSON.stringify(
+      ordered.map((e) => ({ name: e.canonicalName, type: e.type, aliases: e.aliases })),
+    ),
+  );
 }
 
 /** canon 域产物 hash（条目按 name 序——p2 unit=domain 粒度；W5 p2Canon 落库/重入校验单源）。 */
 export function hashDeconCanonOutput(entries: readonly DeconCanonEntry[]): string {
   const ordered = [...entries].sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
-  return sha256Content(JSON.stringify(ordered.map((e) => ({ name: e.name, payload: e.payload, anchors: e.anchors }))));
+  return sha256Content(
+    JSON.stringify(ordered.map((e) => ({ name: e.name, payload: e.payload, anchors: e.anchors }))),
+  );
 }
 
 // ── 断点重入判定（纯函数——W3+ 每 unit 调用）──
@@ -252,6 +266,8 @@ export function decideDeconPassReentry(
 export interface DeconJobDeps {
   readCurrentFingerprints?: (materialId: string) => DeconFingerprintPair | null;
   now?: () => Date;
+  /** 纯只读模式（如 `00000` 示范书沙盒）：校验失配仅返回 stale 判别，严禁回写全局 SQLite。 */
+  readonly?: boolean;
 }
 
 const STALE_NOTE = '材料双指纹失配（原件或派生 .md 已变更）——锚点整体漂移，须确认重跑';
@@ -260,7 +276,12 @@ export type DeconJobCreateResult =
   | { ok: true; job: DeconJob; inheritedP1: DeconP1Inheritance }
   | {
       ok: false;
-      error: 'material-not-found' | 'material-not-ready' | 'derived-unreadable' | 'inflight-exists' | 'invalid-dimensions';
+      error:
+        | 'material-not-found'
+        | 'material-not-ready'
+        | 'derived-unreadable'
+        | 'inflight-exists'
+        | 'invalid-dimensions';
       inflightJobId?: string;
       message: string;
     };
@@ -274,7 +295,14 @@ function newJobId(): string {
   return `decon-${randomBytes(6).toString('hex')}`;
 }
 
-function passState(jobId: string, pass: string, unit: string, outputRef: string, outputHash: string, updatedAt: string): DeconPassState {
+function passState(
+  jobId: string,
+  pass: string,
+  unit: string,
+  outputRef: string,
+  outputHash: string,
+  updatedAt: string,
+): DeconPassState {
   return { jobId, pass, unit, status: 'done', outputRef, outputHash, updatedAt };
 }
 
@@ -298,7 +326,11 @@ export function createDeconJob(
 
   const material = getMaterialRow(input.materialId);
   if (material === null) {
-    return { ok: false, error: 'material-not-found', message: `材料 ${input.materialId} 不存在（或已删除）` };
+    return {
+      ok: false,
+      error: 'material-not-found',
+      message: `材料 ${input.materialId} 不存在（或已删除）`,
+    };
   }
   if (material.status !== 'ready' || material.chapters.length === 0) {
     return {
@@ -351,19 +383,43 @@ export function createDeconJob(
   const dictionary = getDeconDictionary(materialRef, fingerprints.derivedHash);
   if (dictionary !== null) {
     upsertDeconPassState(
-      passState(job.jobId, 'p1a', DECON_PASS_UNIT_ALL, 'dictionary:all', hashDeconDictionaryOutput(dictionary), now),
+      passState(
+        job.jobId,
+        'p1a',
+        DECON_PASS_UNIT_ALL,
+        'dictionary:all',
+        hashDeconDictionaryOutput(dictionary),
+        now,
+      ),
     );
     inheritedP1.p1a = true;
   }
   const factsRows = listDeconChapterFacts(materialRef, fingerprints.derivedHash);
   for (const row of factsRows) {
-    upsertDeconPassState(passState(job.jobId, 'p1b', String(row.chapterIndex), `facts:${row.chapterIndex}`, hashDeconFactsOutput(row.facts), now));
+    upsertDeconPassState(
+      passState(
+        job.jobId,
+        'p1b',
+        String(row.chapterIndex),
+        `facts:${row.chapterIndex}`,
+        hashDeconFactsOutput(row.facts),
+        now,
+      ),
+    );
   }
-  if (factsRows.length >= material.chapters.length && material.chapters.length > 0) inheritedP1.p1b = true;
+  if (factsRows.length >= material.chapters.length && material.chapters.length > 0)
+    inheritedP1.p1b = true;
   const entities = listDeconEntities(materialRef, fingerprints.derivedHash);
   if (entities.length > 0) {
     upsertDeconPassState(
-      passState(job.jobId, 'p1c', DECON_PASS_UNIT_ALL, 'entity:all', hashDeconEntitiesOutput(entities), now),
+      passState(
+        job.jobId,
+        'p1c',
+        DECON_PASS_UNIT_ALL,
+        'entity:all',
+        hashDeconEntitiesOutput(entities),
+        now,
+      ),
     );
     inheritedP1.p1c = true;
   }
@@ -373,7 +429,12 @@ export function createDeconJob(
 
 export type DeconJobStartResult =
   | { ok: true; job: DeconJob; noop: boolean }
-  | { ok: false; error: 'not-found' | 'stale-fingerprints' | 'invalid-state'; job?: DeconJob; message: string };
+  | {
+      ok: false;
+      error: 'not-found' | 'stale-fingerprints' | 'invalid-state';
+      job?: DeconJob;
+      message: string;
+    };
 
 /**
  * 启动/续跑拆解会话（CR-1 重构——在途竞态族防线）：
@@ -391,7 +452,11 @@ export type DeconJobStartResult =
  *   confirm-rerun，后者重拆走新 job）。
  * pass 实际执行归 W3+ 管线（本函数只做状态面转移；管线派发在 deconIpc）。
  */
-export function startDeconJob(jobId: string, deps: DeconJobDeps = {}, budget?: DeconBudget): DeconJobStartResult {
+export function startDeconJob(
+  jobId: string,
+  deps: DeconJobDeps = {},
+  budget?: DeconBudget,
+): DeconJobStartResult {
   const now = (deps.now ?? (() => new Date()))().toISOString();
   let job = getDeconJob(jobId);
   if (job === null) return { ok: false, error: 'not-found', message: `拆解会话 ${jobId} 不存在` };
@@ -408,7 +473,12 @@ export function startDeconJob(jobId: string, deps: DeconJobDeps = {}, budget?: D
   const readFingerprints = deps.readCurrentFingerprints ?? readDeconCurrentFingerprints;
   const current = readFingerprints(extractMaterialId(job.materialRef));
   if (current === null) {
-    return { ok: false, error: 'not-found', job, message: '材料已不存在（或派生不可读）——无法校验双指纹' };
+    return {
+      ok: false,
+      error: 'not-found',
+      job,
+      message: '材料已不存在（或派生不可读）——无法校验双指纹',
+    };
   }
   if (deconFingerprintMismatch(job, current)) {
     updateDeconJobStatus(job.jobId, 'stale', STALE_NOTE, now);
@@ -427,10 +497,16 @@ export function startDeconJob(jobId: string, deps: DeconJobDeps = {}, budget?: D
   // budget 只对非 running 态写（此处恒非 running——running 已在上面分流）。
   if (budget !== undefined) updateDeconJobBudget(job.jobId, budget, now);
 
-  const action: DeconJobAction = job.status === 'failed' || job.status === 'capped' ? 'retry' : 'start';
+  const action: DeconJobAction =
+    job.status === 'failed' || job.status === 'capped' ? 'retry' : 'start';
   const decision = applyDeconJobTransition(job.status, action);
   if (!decision.ok) {
-    return { ok: false, error: 'invalid-state', job, message: `状态 ${job.status} 不允许 ${action}` };
+    return {
+      ok: false,
+      error: 'invalid-state',
+      job,
+      message: `状态 ${job.status} 不允许 ${action}`,
+    };
   }
   updateDeconJobStatus(job.jobId, decision.status, null, now);
   if (action === 'retry') {
@@ -445,8 +521,15 @@ export function startDeconJob(jobId: string, deps: DeconJobDeps = {}, budget?: D
       );
     }
   }
-  return { ok: true, job: { ...job, status: decision.status, error: null, updatedAt: now }, noop: false };
+  return {
+    ok: true,
+    job: { ...job, status: decision.status, error: null, updatedAt: now },
+    noop: false,
+  };
 }
+
+/** 异常中断对账备注（用于区分「崩溃/强退自动转暂停」与「作者主动点暂停」——仅异常中断进入恢复横幅）。 */
+export const DECON_INTERRUPTED_NOTE = '应用异常中断，拆解已保护暂停——可从已完成阶段继续。';
 
 /**
  * 启动期对账（CR-1）：kill/崩溃残留的 status='running' job → paused（可续跑态——pass_state
@@ -455,9 +538,41 @@ export function startDeconJob(jobId: string, deps: DeconJobDeps = {}, budget?: D
  */
 export function reconcileStaleDeconJobsOnStartup(): number {
   const result = getDb()
-    .prepare("UPDATE closure_decon_job SET status='paused', error=NULL, updated_at=datetime('now') WHERE status='running'")
-    .run();
+    .prepare(
+      "UPDATE closure_decon_job SET status='paused', error=?, updated_at=datetime('now') WHERE status='running'",
+    )
+    .run(DECON_INTERRUPTED_NOTE);
   return result.changes;
+}
+
+/**
+ * 查询期孤儿对账：将无内存活跃管线（`!isInflight(jobId)`）的 `running` 拆书任务安全转为可恢复 `paused`。
+ */
+export function reconcileOrphanRunningDeconJobs(isInflight: (jobId: string) => boolean): number {
+  const db = getDb();
+  const rows = db
+    .prepare("SELECT job_id FROM closure_decon_job WHERE status='running'")
+    .all() as Array<{ job_id: string }>;
+  const orphans = rows.map((r) => r.job_id).filter((id) => !isInflight(id));
+  if (orphans.length === 0) return 0;
+  const stmt = db.prepare(
+    "UPDATE closure_decon_job SET status='paused', error=?, updated_at=datetime('now') WHERE job_id=? AND status='running'",
+  );
+  let changed = 0;
+  for (const jobId of orphans) {
+    changed += stmt.run(DECON_INTERRUPTED_NOTE, jobId).changes;
+  }
+  return changed;
+}
+
+/** 忽略拆书异常中断横幅提示（任务仍保持 paused 可在拆书页手动继续，仅清中断备注）。 */
+export function dismissInterruptedDeconJob(jobId: string): boolean {
+  const res = getDb()
+    .prepare(
+      "UPDATE closure_decon_job SET error=NULL, updated_at=datetime('now') WHERE job_id=? AND status='paused' AND error=?",
+    )
+    .run(jobId, DECON_INTERRUPTED_NOTE);
+  return res.changes > 0;
 }
 
 export type DeconJobTransitionDbResult =
@@ -465,22 +580,38 @@ export type DeconJobTransitionDbResult =
   | { ok: false; error: 'not-found' | 'invalid-transition'; job?: DeconJob; message: string };
 
 /** 通用转移编排（pause/cap/fail/finish/cancel——薄包纯转移 + 落库；start/retry/confirm 走专用函数）。 */
-export function transitionDeconJob(jobId: string, action: DeconJobAction, note?: string, deps: DeconJobDeps = {}): DeconJobTransitionDbResult {
+export function transitionDeconJob(
+  jobId: string,
+  action: DeconJobAction,
+  note?: string,
+  deps: DeconJobDeps = {},
+): DeconJobTransitionDbResult {
   const now = (deps.now ?? (() => new Date()))().toISOString();
   const job = getDeconJob(jobId);
   if (job === null) return { ok: false, error: 'not-found', message: `拆解会话 ${jobId} 不存在` };
   const decision = applyDeconJobTransition(job.status, action);
   if (!decision.ok) {
-    return { ok: false, error: 'invalid-transition', job, message: `状态 ${job.status} 不允许 ${action}` };
+    return {
+      ok: false,
+      error: 'invalid-transition',
+      job,
+      message: `状态 ${job.status} 不允许 ${action}`,
+    };
   }
-  const error = decision.status === 'capped' || decision.status === 'failed' ? (note ?? null) : null;
+  const error =
+    decision.status === 'capped' || decision.status === 'failed' ? (note ?? null) : null;
   updateDeconJobStatus(job.jobId, decision.status, error, now);
   return { ok: true, job: { ...job, status: decision.status, error, updatedAt: now } };
 }
 
 export type DeconConfirmRerunResult =
   | { ok: true; job: DeconJob }
-  | { ok: false; error: 'not-found' | 'invalid-state' | 'material-not-found'; job?: DeconJob; message: string };
+  | {
+      ok: false;
+      error: 'not-found' | 'invalid-state' | 'material-not-found';
+      job?: DeconJob;
+      message: string;
+    };
 
 /**
  * stale 确认重跑（F-02 的用户确认面）：刷新双指纹为**现值** + status → pending（startDeconJob
@@ -496,12 +627,22 @@ export function confirmDeconRerun(jobId: string, deps: DeconJobDeps = {}): Decon
   if (job === null) return { ok: false, error: 'not-found', message: `拆解会话 ${jobId} 不存在` };
   const decision = applyDeconJobTransition(job.status, 'confirm-rerun');
   if (!decision.ok) {
-    return { ok: false, error: 'invalid-state', job, message: `状态 ${job.status} 不允许确认重跑（仅 stale 态）` };
+    return {
+      ok: false,
+      error: 'invalid-state',
+      job,
+      message: `状态 ${job.status} 不允许确认重跑（仅 stale 态）`,
+    };
   }
   const readFingerprints = deps.readCurrentFingerprints ?? readDeconCurrentFingerprints;
   const current = readFingerprints(extractMaterialId(job.materialRef));
   if (current === null) {
-    return { ok: false, error: 'material-not-found', job, message: '材料已不存在——确认重跑无基面，请删除本会话' };
+    return {
+      ok: false,
+      error: 'material-not-found',
+      job,
+      message: '材料已不存在——确认重跑无基面，请删除本会话',
+    };
   }
   const refreshed: DeconJob = {
     ...job,
@@ -527,15 +668,20 @@ export type DeconFreshnessCheck = { fresh: true } | { fresh: false; reason: 'sta
  * CR-9 对齐契约注释）。产物读取方（canon/facts 消费、IPC get）先调本函数——stale 产物不
  * 静默供给下游。材料已删/派生不可读按 stale 语义（无法证明锚点仍有效）。
  */
-export function checkDeconJobFreshness(job: DeconJob, deps: DeconJobDeps = {}): DeconFreshnessCheck {
+export function checkDeconJobFreshness(
+  job: DeconJob,
+  deps: DeconJobDeps = {},
+): DeconFreshnessCheck {
   if (job.status === 'cancelled') return { fresh: false, reason: 'cancelled' };
   if (job.status === 'stale') return { fresh: false, reason: 'stale' };
   const readFingerprints = deps.readCurrentFingerprints ?? readDeconCurrentFingerprints;
   const current = readFingerprints(extractMaterialId(job.materialRef));
   if (current === null) return { fresh: false, reason: 'stale' };
   if (!deconFingerprintMismatch(job, current)) return { fresh: true };
-  const now = (deps.now ?? (() => new Date()))().toISOString();
-  updateDeconJobStatus(job.jobId, 'stale', STALE_NOTE, now);
+  if (deps.readonly !== true) {
+    const now = (deps.now ?? (() => new Date()))().toISOString();
+    updateDeconJobStatus(job.jobId, 'stale', STALE_NOTE, now);
+  }
   return { fresh: false, reason: 'stale' };
 }
 

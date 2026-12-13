@@ -12,7 +12,7 @@
  */
 import { cleanup, render } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
-import type { EmotionPoint, SceneGraphIssue } from '@orison/shared-contracts';
+import type { EmotionPoint, SceneGraphIssue } from '@closure/shared-contracts';
 import { SceneCard, ROLE_GLYPH } from '../src/features/structure/SceneCard';
 import { lineHueIndex } from '../src/features/structure/linePalette';
 // 批 7 换轴注：卡数据类型自 layout.ts 的 TimelineCell 迁到 workbenchLayout.ts 的
@@ -47,7 +47,13 @@ describe('SceneCard state matrix (08-26 批 2)', () => {
 
   it('carries the line-hue class from lineHueIndex(lineId) — 线身份色单源挂法', () => {
     const { container } = render(
-      <SceneCard cell={makeCell()} displacement="none" visibility={OPEN} showDisplacement showVisibility />
+      <SceneCard
+        cell={makeCell()}
+        displacement="none"
+        visibility={OPEN}
+        showDisplacement
+        showVisibility
+      />,
     );
     const card = container.querySelector('.scene-card') as HTMLElement;
     expect(card.classList.contains(`lane-hue--c${lineHueIndex('l_main')}`)).toBe(true);
@@ -57,13 +63,19 @@ describe('SceneCard state matrix (08-26 批 2)', () => {
     'role=%s → role class + shape glyph（形状轴，无角色色彩面）',
     (role) => {
       const { container } = render(
-        <SceneCard cell={makeCell({ role })} displacement="none" visibility={OPEN} showDisplacement showVisibility />
+        <SceneCard
+          cell={makeCell({ role })}
+          displacement="none"
+          visibility={OPEN}
+          showDisplacement
+          showVisibility
+        />,
       );
       const card = container.querySelector(`.scene-card--${role}`);
       expect(card).not.toBeNull();
       // glyph = 形状轴（ROLE_GLYPH 同源——WeavingCell 复用同一映射）。
       expect(card!.querySelector('.scene-card-glyph')?.textContent).toBe(ROLE_GLYPH[role]);
-    }
+    },
   );
 
   it('selected: 外环类 + data-selected（selectedNodeId 命中该 node 的所有卡）', () => {
@@ -75,7 +87,7 @@ describe('SceneCard state matrix (08-26 批 2)', () => {
         showDisplacement
         showVisibility
         selectedNodeId="s1"
-      />
+      />,
     );
     const card = container.querySelector('.scene-card') as HTMLElement;
     expect(card.classList.contains('scene-card--selected')).toBe(true);
@@ -91,7 +103,7 @@ describe('SceneCard state matrix (08-26 批 2)', () => {
         showDisplacement
         showVisibility
         selectedNodeId="other"
-      />
+      />,
     );
     const card = container.querySelector('.scene-card') as HTMLElement;
     expect(card.classList.contains('scene-card--selected')).toBe(false);
@@ -100,7 +112,14 @@ describe('SceneCard state matrix (08-26 批 2)', () => {
 
   it('highlight: --highlight 类 + 左上 ✦ 角标（形状载体，非边框色）', () => {
     const { container } = render(
-      <SceneCard cell={makeCell()} displacement="none" visibility={OPEN} showDisplacement showVisibility highlighted />
+      <SceneCard
+        cell={makeCell()}
+        displacement="none"
+        visibility={OPEN}
+        showDisplacement
+        showVisibility
+        highlighted
+      />,
     );
     const card = container.querySelector('.scene-card') as HTMLElement;
     expect(card.classList.contains('scene-card--highlight')).toBe(true);
@@ -110,24 +129,48 @@ describe('SceneCard state matrix (08-26 批 2)', () => {
 
   it('no ✦ badge when not highlighted（角标随条件渲染，非常驻）', () => {
     const { container } = render(
-      <SceneCard cell={makeCell()} displacement="none" visibility={OPEN} showDisplacement showVisibility />
+      <SceneCard
+        cell={makeCell()}
+        displacement="none"
+        visibility={OPEN}
+        showDisplacement
+        showVisibility
+      />,
     );
     expect(container.querySelector('.scene-card-new')).toBeNull();
   });
 
   it('displacement: 线级位移类只在 showDisplacement 且非 none 时落（门控在类级）', () => {
     const on = render(
-      <SceneCard cell={makeCell()} displacement="flashback" visibility={OPEN} showDisplacement showVisibility />
+      <SceneCard
+        cell={makeCell()}
+        displacement="flashback"
+        visibility={OPEN}
+        showDisplacement
+        showVisibility
+      />,
     );
     expect(on.container.querySelector('.scene-card--disp-flashback')).not.toBeNull();
     cleanup();
     const toggleOff = render(
-      <SceneCard cell={makeCell()} displacement="flashback" visibility={OPEN} showDisplacement={false} showVisibility />
+      <SceneCard
+        cell={makeCell()}
+        displacement="flashback"
+        visibility={OPEN}
+        showDisplacement={false}
+        showVisibility
+      />,
     );
     expect(toggleOff.container.querySelector('.scene-card--disp-flashback')).toBeNull();
     cleanup();
     const none = render(
-      <SceneCard cell={makeCell()} displacement="none" visibility={OPEN} showDisplacement showVisibility />
+      <SceneCard
+        cell={makeCell()}
+        displacement="none"
+        visibility={OPEN}
+        showDisplacement
+        showVisibility
+      />,
     );
     expect(none.container.querySelector('[class*="scene-card--disp-"]')).toBeNull();
   });
@@ -135,12 +178,24 @@ describe('SceneCard state matrix (08-26 批 2)', () => {
   it('visibility: hidden-until 淡出类由 showVisibility 门控', () => {
     const hidden = { status: 'hidden-until' as const, target: 's0' };
     const { container } = render(
-      <SceneCard cell={makeCell()} displacement="none" visibility={hidden} showDisplacement showVisibility />
+      <SceneCard
+        cell={makeCell()}
+        displacement="none"
+        visibility={hidden}
+        showDisplacement
+        showVisibility
+      />,
     );
     expect(container.querySelector('.scene-card--hidden')).not.toBeNull();
     cleanup();
     const off = render(
-      <SceneCard cell={makeCell()} displacement="none" visibility={hidden} showDisplacement showVisibility={false} />
+      <SceneCard
+        cell={makeCell()}
+        displacement="none"
+        visibility={hidden}
+        showDisplacement
+        showVisibility={false}
+      />,
     );
     expect(off.container.querySelector('.scene-card--hidden')).toBeNull();
   });
@@ -154,15 +209,23 @@ describe('SceneCard state matrix (08-26 批 2)', () => {
         showDisplacement
         showVisibility
         nodeIssues={makeIssues('error', 'warning', 'info')}
-      />
+      />,
     );
     const badges = withIssues.container.querySelectorAll('.validation-badge');
     expect(badges).toHaveLength(3);
-    expect(withIssues.container.querySelectorAll('[data-validation-severity="error"]')).toHaveLength(1);
+    expect(
+      withIssues.container.querySelectorAll('[data-validation-severity="error"]'),
+    ).toHaveLength(1);
     expect(withIssues.container.querySelector('.scene-card .validation-badges')).not.toBeNull();
     cleanup();
     const clean = render(
-      <SceneCard cell={makeCell()} displacement="none" visibility={OPEN} showDisplacement showVisibility />
+      <SceneCard
+        cell={makeCell()}
+        displacement="none"
+        visibility={OPEN}
+        showDisplacement
+        showVisibility
+      />,
     );
     expect(clean.container.querySelector('.validation-badges')).toBeNull();
   });
@@ -177,7 +240,7 @@ describe('SceneCard state matrix (08-26 批 2)', () => {
         showDisplacement
         showVisibility
         emotionPoint={pos}
-      />
+      />,
     );
     const bar = container.querySelector('[data-emo-node="s1"]') as HTMLElement;
     expect(bar).not.toBeNull();
@@ -189,14 +252,26 @@ describe('SceneCard state matrix (08-26 批 2)', () => {
     expect(bar.closest('.scene-card')).not.toBeNull();
     cleanup();
     const none = render(
-      <SceneCard cell={makeCell()} displacement="none" visibility={OPEN} showDisplacement showVisibility />
+      <SceneCard
+        cell={makeCell()}
+        displacement="none"
+        visibility={OPEN}
+        showDisplacement
+        showVisibility
+      />,
     );
     expect(none.container.querySelector('.emotion-bar')).toBeNull();
   });
 
   it('title: 有人类标题显标题、缺省回退 id；卡级 title 恒含 nodeId（悬停快显）', () => {
     const withTitle = render(
-      <SceneCard cell={makeCell()} displacement="none" visibility={OPEN} showDisplacement showVisibility />
+      <SceneCard
+        cell={makeCell()}
+        displacement="none"
+        visibility={OPEN}
+        showDisplacement
+        showVisibility
+      />,
     );
     const card = withTitle.container.querySelector('.scene-card') as HTMLElement;
     expect(card.querySelector('.scene-card-title')?.textContent).toBe('被亚人包围');
@@ -210,10 +285,12 @@ describe('SceneCard state matrix (08-26 批 2)', () => {
         visibility={OPEN}
         showDisplacement
         showVisibility
-      />
+      />,
     );
     expect(
-      (fallback.container.querySelector('.scene-card') as HTMLElement).querySelector('.scene-card-title')?.textContent
+      (fallback.container.querySelector('.scene-card') as HTMLElement).querySelector(
+        '.scene-card-title',
+      )?.textContent,
     ).toBe('s1');
   });
 
@@ -225,7 +302,7 @@ describe('SceneCard state matrix (08-26 批 2)', () => {
         visibility={OPEN}
         showDisplacement
         showVisibility
-      />
+      />,
     );
     const card = container.querySelector('.scene-card') as HTMLElement;
     expect(card.getAttribute('data-node-id')).toBe('s9');

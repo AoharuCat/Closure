@@ -1,4 +1,34 @@
 // ─────────────────────────────────────────────────────────────────────────────
+
+import {
+  chainModelFallbackSchema,
+  chainModelHistorySchema,
+  chainModelSelectedSchema,
+} from '@closure/shared-contracts';
+import type {
+  ChainModelSelected,
+  ModelConfig,
+  ModelRef,
+  RunChapterChainSummary,
+} from '@closure/shared-contracts';
+import type { AgentMessage } from '../api/agent';
+import type { AgentRunStatePatch } from './types';
+import { modelDisplayName } from '../model/modelDisplay';
+import { sameProjectPath } from './projectRunBusy';
+
+/** Mirror of the chain producer's requested route fact; it grants no execution authority. */
+export type ChainModelSelectedData = ChainModelSelected;
+
+export type ChainModelSelection = ChainModelSelectedData & {
+  /** Display label captured for this exact ref, never refreshed from current role assignments. */
+  name?: string;
+  fallback?: { from: ModelRef; name: string; reason: string };
+};
+
+/** The IPC/read projection is observational, but unknown persisted shapes still need guarding. */
+export function isChainModelSelectedData(value: unknown): value is ChainModelSelectedData {
+  return chainModelSelectedSchema.safeParse(value).success;
+}
 // dogfood T1 Stage 6（design §4 / §6.2 / §7.5，r1）：写章链运行态 + delta 缓冲。
 //
 // chain-delta 高频事件**不直进 zustand**（r4/r7 一致结论）——模块级 Map 按 (nodeId, seq)
@@ -29,49 +59,18 @@
  */
 export const CHAIN_RUN_SENTINEL_NODE_ID = '__chain_run__';
 
-/**
- * 写章链节点权威序——mirror agent 包 `CHAPTER_CHAIN_NODE_IDS`
- * （`apps/desktop/agent/src/nodes/chapter-chain.ts`，链装配权威序）。UI 包不依赖 agent
- * 包，本地镜像驱动步进条「未来节点」空心点（agent 包侧改链序时须同步此表）。
- *
- * 链流程重排（09-13 W1d 装配）：新链序 = 规划环（brief-compiler→brief-reviewer）→ 自审环 7 节点
- * （revision-optimizer→**draft-writer**→revision-guard→lint→multi-review→completeness→route——写手
- * 单位置在环体内〔optimizer 紧后〕：首圈整章首写 / 环回圈带编译意图改稿，AC5「环体 7 节点」）→
- * 提取段（world-extractor×5→world-merge→emotion-verify→promise-emergence→arc-emergence→
- * chapter-summary→storytime-drift→mention-ledger→story-sync→feedback-ledger）——targeted-revision
- * 移除（职能并入环内 C1 编译 + 写手 directive 重跑）。W1a 镜像曾列写手在 optimizer 前——W1d 装配
- * 定稿对调（环内改稿语义必需：环回 pointer 跳回 optimizer 后写手必须在环体内才会重跑）。
- */
-export const CHAIN_NODE_ORDER: readonly string[] = [
-  'brief-compiler-node',
-  'brief-reviewer-node',
-  'revision-optimizer-node',
-  'draft-writer-agent',
-  'revision-guard-agent',
-  'lint-node',
-  'multi-review-agent',
-  'completeness-verify-node',
-  'route-agent',
-  'world-extractor-physical',
-  'world-extractor-cognitive',
-  'world-extractor-emotional',
-  'world-extractor-relational',
-  'world-extractor-factional',
-  'world-merge-node',
-  'emotion-verify-node',
-  'promise-emergence-node',
-  'arc-emergence-node',
-  'chapter-summary-node',
-  'storytime-drift-node',
-  'mention-ledger-node',
-  'story-sync-agent',
-  'feedback-ledger-node',
-];
+import { chainNodeLabel } from './chainNodeOrder';
 
-/** 节点步进条显示名（机械去后缀——英文 id 随 #38 另簇中文化，此处只做可读化）。 */
-export function chainNodeLabel(nodeId: string): string {
-  return nodeId.replace(/-(node|agent)$/, '');
-}
+export {
+  CHAIN_COMPACT_NODE_ORDER,
+  CHAIN_NODE_ORDER,
+  chainNodeLabel,
+  isCompactChainObserved,
+  resolveChainNodeOrder,
+  resolveChainRunTotalSteps,
+  resolveObservedChainPostWriteMode,
+  type ObservedChainPostWriteMode,
+} from './chainNodeOrder';
 
 // ── 09-13 子2 W3：节点产出快照（chain-node-artifact 事件）载荷镜像 ──
 //
@@ -110,6 +109,7 @@ export type ChainNodeArtifactSummary =
  * 与本轮流式 delta 同 seq 归组；从未开流（纯代码位 / no-op 圈）= -1（无 attempt 锚）。
  */
 export type ChainNodeArtifactData = {
+  runId?: string;
   nodeId: string;
   role: string;
   seq: number;
@@ -126,6 +126,7 @@ export type ChainNodeArtifactData = {
 
 /** 链内工具调用事件载荷（nodeId 当前恒 'draft-writer-agent'——链内唯一带工具的节点位）。 */
 export type ChainToolEventData = {
+  runId?: string;
   nodeId: string;
   toolName: string;
   /** 调用参数摘要（agent 侧截断 200）。 */
@@ -142,18 +143,38 @@ export type ChainToolEventData = {
  */
 export type ChainNodeDonePauseKind = 'final' | 'escalate' | 'brief' | 'draft' | 'revision-guard';
 
-export type ChainRunStatus = 'running' | 'completed' | 'error' | 'aborted' | 'paused';
+export type ChainRunStatus =
+  | 'running'
+  | 'completed'
+  | 'error'
+  | 'aborted'
+  | 'paused'
+  | 'interrupted';
 
-/** 单会话链运行态（ChainRunCard 数据源；ephemeral——刷新即丢，run 本身随主进程死，语义一致）。 */
+/** Live chain presentation; selected route facts can also hydrate from committed native tool metadata. */
 export type ChainRunState = {
   sessionId: string;
+  runId?: string;
+  modelSelections?: readonly ChainModelSelection[];
   status: ChainRunStatus;
   /** 已完成节点（chain-node-done 'done' 累积；步进条实心点）。 */
   completedNodes: string[];
+  /** 已完成节点计数（快照/摘要可选回传，缺省以 completedNodes.length 为准）。 */
+  completedNodeCount?: number;
+  /** 总节点数（冷重启快照回传，缺省以 CHAIN_NODE_ORDER 长度为准）。 */
+  totalNodeCount?: number;
   /** 当前步进锚点（最近一次 node-done 的节点；步进条呼吸点）。 */
   currentNodeId: string | null;
   /** 失败/受阻节点（node-done 'error' / 'blocked'）。 */
   errorNodeId: string | null;
+  /** 快照/摘要显式返回的失败节点 ID。 */
+  failedNodeId?: string | null;
+  /** 是否存在有效写章链快照可供断点续写（action: 'continue'）。 */
+  resumable?: boolean;
+  /** 是否有已落盘的部分草稿。 */
+  partialDraftSaved?: boolean;
+  /** 快照或摘要中的草稿正文（可选）。 */
+  draftText?: string;
   /** 流式正文元数据（当前 (nodeId, seq) 流）。 */
   streamNodeId: string | null;
   streamRole: string | null;
@@ -180,6 +201,11 @@ export type ChainRunState = {
     reason: string;
     nodeLabel: string;
     at: number;
+    runId?: string;
+    nodeId?: string;
+    role?: string;
+    phase?: string;
+    fromName?: string;
   };
   updatedAt: number;
 };
@@ -193,9 +219,11 @@ export type ChainBufferState = {
   /**
    * dogfood T1 CR-T1-049：finalizeChainRun 终态同步 run 态（agentRunStates）所需的结构面。
    * agentEvents 传入的 store 结构满足（AgentDispatchState 超集）；最小测试 store 可缺省
-   * （缺省不写——链缓冲行为独立可测）。类型 import 自 agentEvents（type-only，无运行时环）。
+   * （缺省不写——链缓冲行为独立可测）。状态补丁类型与 dispatcher 共享 store/types 单源。
    */
-  setAgentRunState?: (sessionId: string, patch: import('./agentEvents').AgentRunStatePatch) => void;
+  setAgentRunState?: (sessionId: string, patch: AgentRunStatePatch) => void;
+  /** 新 run 启动时同步清除该会话残留的断点续跑错误态（缺省 no-op）。 */
+  clearReviewResumeError?: (sessionId?: string) => void;
 };
 
 export type ChainBufferStore<S extends ChainBufferState = ChainBufferState> = {
@@ -204,7 +232,12 @@ export type ChainBufferStore<S extends ChainBufferState = ChainBufferState> = {
 };
 
 /** 终态集合（再收到非哨兵链事件 = 新 run → 重置）。paused 非终态（resume 续同链）。 */
-const TERMINAL_STATUSES: ReadonlySet<ChainRunStatus> = new Set(['completed', 'error', 'aborted']);
+const TERMINAL_STATUSES: ReadonlySet<ChainRunStatus> = new Set([
+  'completed',
+  'error',
+  'aborted',
+  'interrupted',
+]);
 
 type ChainBufferEntry = {
   /** 流标识 `${nodeId}#${seq}`——新流（redo 重跑 seq+1）开新段。 */
@@ -292,9 +325,13 @@ function writeForSession(
   store.setState({ chainRunBySession: { ...state.chainRunBySession, [sessionId]: next } });
 }
 
-function freshRun(sessionId: string): ChainRunState {
+function freshRun(sessionId: string, runId?: string, previous?: ChainRunState): ChainRunState {
   return {
     sessionId,
+    ...(runId ? { runId } : {}),
+    ...(runId && previous?.runId === runId && previous.modelSelections
+      ? { modelSelections: previous.modelSelections }
+      : {}),
     status: 'running',
     completedNodes: [],
     currentNodeId: null,
@@ -306,6 +343,354 @@ function freshRun(sessionId: string): ChainRunState {
     streaming: false,
     updatedAt: Date.now(),
   };
+}
+
+const sameModelRef = (a: ModelRef, b: ModelRef) => a.keyId === b.keyId && a.modelId === b.modelId;
+const sameModelScope = (
+  a: Pick<ChainModelSelectedData, 'nodeId' | 'role' | 'phase'>,
+  b: Pick<ChainModelSelectedData, 'nodeId' | 'role' | 'phase'>,
+) => a.nodeId === b.nodeId && a.role === b.role && a.phase === b.phase;
+
+/** New run frames retire the prior run's display facts before the next model is selected. */
+export function applyChainRunBoundary<S extends ChainBufferState>(
+  store: ChainBufferStore<S>,
+  sessionId: string,
+  runId: string | undefined,
+): void {
+  if (typeof runId !== 'string' || !runId.trim()) return;
+  const base = asBaseStore(store);
+  const prev = base.getState().chainRunBySession[sessionId];
+  if (!prev || prev.runId === runId) return;
+  if (prev.runId !== undefined || TERMINAL_STATUSES.has(prev.status)) {
+    forgetChainRunBuffer(sessionId);
+    base.getState().clearReviewResumeError?.(sessionId);
+    writeForSession(base, sessionId, () => freshRun(sessionId, runId));
+  } else {
+    writeForSession(base, sessionId, () => ({ ...prev, runId }));
+  }
+}
+
+/** Model identity can arrive before text, or restore a completed checkpoint without changing its end time. */
+export function applyChainModelSelected<S extends ChainBufferState>(
+  store: ChainBufferStore<S>,
+  sessionId: string,
+  data: ChainModelSelectedData,
+  name?: string,
+): void {
+  if (!isChainModelSelectedData(data)) return;
+  const base = asBaseStore(store);
+  applyChainRunBoundary(base, sessionId, data.runId);
+  writeForSession(base, sessionId, (prev) => {
+    const run = prev ?? freshRun(sessionId, data.runId);
+    const existing = run.modelSelections?.find((entry) => sameModelScope(entry, data));
+    const unchangedRef = existing && sameModelRef(existing.modelRef, data.modelRef);
+    const notice = run.modelSwitch;
+    const fallback =
+      notice?.runId === data.runId &&
+      notice.nodeId === data.nodeId &&
+      notice.role === data.role &&
+      notice.phase === data.phase &&
+      sameModelRef(notice.to, data.modelRef)
+        ? { from: notice.from, name: notice.fromName ?? notice.from.modelId, reason: notice.reason }
+        : unchangedRef
+          ? existing.fallback
+          : undefined;
+    const record: ChainModelSelection = {
+      ...data,
+      modelRef: { ...data.modelRef },
+      name: unchangedRef ? (existing.name ?? name) : name,
+      ...(fallback ? { fallback } : {}),
+    };
+    return {
+      ...run,
+      runId: data.runId,
+      modelSelections: [
+        ...(run.modelSelections ?? []).filter((entry) => !sameModelScope(entry, data)),
+        record,
+      ],
+    };
+  });
+}
+
+/** Read only committed write_chapter metadata, never current task-model assignments. */
+export function hydrateChainModelHistory<S extends ChainBufferState>(
+  store: ChainBufferStore<S>,
+  sessionId: string,
+  messages: readonly AgentMessage[],
+  modelConfig?: ModelConfig,
+): boolean {
+  let latest:
+    | { runId: string; status: ChainRunStatus; at: number; metadata: Record<string, unknown> }
+    | undefined;
+  for (const message of messages) {
+    if (message.role !== 'tool' || message.childSource !== undefined) continue;
+    for (const result of message.toolResults ?? []) {
+      if ((result.toolName ?? result.toolId) !== 'write_chapter') continue;
+      const raw = result.metadata;
+      if (!raw || typeof raw !== 'object' || Array.isArray(raw)) continue;
+      const metadata = raw as Record<string, unknown>;
+      const summary = metadata.summary as { runId?: unknown; status?: unknown } | undefined;
+      const runId = metadata.chainRunId;
+      if (
+        typeof runId !== 'string' ||
+        !runId.trim() ||
+        !Array.isArray(metadata.chainModelSelections) ||
+        !summary ||
+        (summary.runId !== undefined && summary.runId !== runId)
+      )
+        continue;
+      const status = summary.status;
+      if (
+        status !== 'completed' &&
+        status !== 'aborted' &&
+        status !== 'error' &&
+        status !== 'paused' &&
+        status !== 'blocked' &&
+        status !== 'interrupted'
+      )
+        continue;
+      latest = {
+        runId,
+        status: status === 'blocked' ? 'error' : status,
+        at: message.createdAt,
+        metadata,
+      };
+    }
+  }
+  if (!latest) return false;
+  return hydrateChainModelRecord(store, sessionId, latest, modelConfig);
+}
+
+/** Latest strict project/session/run projection can include a resumed run after the initial tool result. */
+export function hydrateChainModelProjection<S extends ChainBufferState>(
+  store: ChainBufferStore<S>,
+  sessionId: string,
+  projectPath: string,
+  value: unknown,
+  modelConfig?: ModelConfig,
+): boolean {
+  if (!Array.isArray(value)) return false;
+  let latest: import('@closure/shared-contracts').ChainModelHistory | undefined;
+  for (const raw of value) {
+    const parsed = chainModelHistorySchema.safeParse(raw);
+    if (
+      !parsed.success ||
+      parsed.data.sessionId !== sessionId ||
+      !sameProjectPath(parsed.data.projectPath, projectPath) ||
+      parsed.data.modelSelections.some((entry) => entry.runId !== parsed.data.runId) ||
+      parsed.data.modelFallbacks.some((entry) => entry.runId !== parsed.data.runId)
+    )
+      continue;
+    latest = parsed.data;
+  }
+  if (!latest || latest.updatedAt === undefined) return false;
+  const status = latest.status;
+  if (
+    status !== 'completed' &&
+    status !== 'paused' &&
+    status !== 'error' &&
+    status !== 'aborted' &&
+    status !== 'blocked' &&
+    status !== 'interrupted'
+  )
+    return false;
+  return hydrateChainModelRecord(
+    store,
+    sessionId,
+    {
+      runId: latest.runId,
+      status: status === 'blocked' ? 'error' : status,
+      at: latest.updatedAt,
+      metadata: {
+        chainModelSelections: latest.modelSelections,
+        chainModelFallbacks: latest.modelFallbacks,
+        ...(latest.completedNodes !== undefined ? { completedNodes: latest.completedNodes } : {}),
+        ...(latest.completedNodeCount !== undefined
+          ? { completedNodeCount: latest.completedNodeCount }
+          : {}),
+        ...(latest.totalNodeCount !== undefined ? { totalNodeCount: latest.totalNodeCount } : {}),
+        ...(latest.failedNodeId !== undefined ? { failedNodeId: latest.failedNodeId } : {}),
+        ...(latest.resumable !== undefined ? { resumable: latest.resumable } : {}),
+        ...(latest.partialDraftSaved !== undefined
+          ? { partialDraftSaved: latest.partialDraftSaved }
+          : {}),
+      },
+    },
+    modelConfig,
+  );
+}
+
+/** A guarded resume IPC return is a new live observation, rather than an old history read. */
+export function hydrateChainModelSummary<S extends ChainBufferState>(
+  store: ChainBufferStore<S>,
+  sessionId: string,
+  summary: RunChapterChainSummary,
+  modelConfig?: ModelConfig,
+): boolean {
+  const status = summary.status;
+  if (
+    !summary.runId ||
+    !Array.isArray(summary.modelSelections) ||
+    (status !== 'completed' &&
+      status !== 'paused' &&
+      status !== 'error' &&
+      status !== 'aborted' &&
+      status !== 'blocked')
+  )
+    return false;
+  return hydrateChainModelRecord(
+    store,
+    sessionId,
+    {
+      runId: summary.runId,
+      status: status === 'blocked' ? 'error' : status,
+      at: Date.now(),
+      metadata: {
+        chainModelSelections: summary.modelSelections,
+        chainModelFallbacks: summary.modelFallbacks,
+        resumable: summary.resumable,
+        failedNodeId: summary.failedNodeId,
+        completedNodeCount: summary.completedNodeCount,
+        completedNodes: summary.completedNodes,
+        partialDraftSaved: summary.partialDraftSaved,
+      },
+    },
+    modelConfig,
+    true,
+  );
+}
+
+function hydrateChainModelRecord<S extends ChainBufferState>(
+  store: ChainBufferStore<S>,
+  sessionId: string,
+  latest: { runId: string; status: ChainRunStatus; at: number; metadata: Record<string, unknown> },
+  modelConfig?: ModelConfig,
+  liveResult = false,
+): boolean {
+  const base = asBaseStore(store);
+  const prev = base.getState().chainRunBySession[sessionId];
+  // A read captured before an active/resumed run cannot roll its live facts back.
+  const sameRun = prev?.runId === latest.runId;
+  if (
+    !liveResult &&
+    (prev?.status === 'running' || (prev && !sameRun && prev.updatedAt >= latest.at))
+  )
+    return false;
+  const olderSameRun = !liveResult && sameRun && prev!.updatedAt >= latest.at;
+  // Coarse history timestamps can tie the original pause and its eventual outcome.
+  // A tied terminal fact wins over pause in either read order; model facts keep their existing fence.
+  const tiedTerminal =
+    !liveResult &&
+    sameRun &&
+    prev!.updatedAt === latest.at &&
+    prev!.status === 'paused' &&
+    TERMINAL_STATUSES.has(latest.status);
+  writeForSession(base, sessionId, () => ({
+    ...freshRun(sessionId, latest.runId, sameRun ? prev : undefined),
+    ...(sameRun ? prev : {}),
+    status: 'running',
+  }));
+  const records: ChainModelSelectedData[] = [];
+  for (const raw of latest.metadata.chainModelSelections as unknown[]) {
+    const selected = chainModelSelectedSchema.safeParse(raw);
+    if (selected.success && selected.data.runId === latest.runId) {
+      const index = records.findIndex((record) => sameModelScope(record, selected.data));
+      if (index < 0) records.push(selected.data);
+      else records[index] = selected.data;
+    }
+  }
+  for (const selected of records) {
+    if (olderSameRun && prev!.modelSelections?.some((entry) => sameModelScope(entry, selected)))
+      continue;
+    applyChainModelSelected(
+      base,
+      sessionId,
+      selected,
+      modelDisplayName(modelConfig, selected.modelRef),
+    );
+  }
+  if (Array.isArray(latest.metadata.chainModelFallbacks)) {
+    for (const raw of latest.metadata.chainModelFallbacks) {
+      const fallback = chainModelFallbackSchema.safeParse(raw);
+      if (fallback.success && fallback.data.runId === latest.runId) {
+        if (
+          olderSameRun &&
+          prev!.modelSelections?.some(
+            (entry) => sameModelScope(entry, fallback.data) && entry.fallback !== undefined,
+          )
+        )
+          continue;
+        applyChainModelFallback(
+          base,
+          sessionId,
+          fallback.data,
+          modelDisplayName(modelConfig, fallback.data.from),
+        );
+      }
+    }
+  }
+  const metaSummary = latest.metadata.summary as Record<string, unknown> | undefined;
+  const resumable =
+    typeof latest.metadata.resumable === 'boolean'
+      ? latest.metadata.resumable
+      : typeof metaSummary?.resumable === 'boolean'
+        ? metaSummary.resumable
+        : undefined;
+  const failedNodeId =
+    typeof latest.metadata.failedNodeId === 'string'
+      ? latest.metadata.failedNodeId
+      : typeof metaSummary?.failedNodeId === 'string'
+        ? metaSummary.failedNodeId
+        : undefined;
+  const completedNodeCount =
+    typeof latest.metadata.completedNodeCount === 'number'
+      ? latest.metadata.completedNodeCount
+      : typeof metaSummary?.completedNodeCount === 'number'
+        ? metaSummary.completedNodeCount
+        : undefined;
+  const totalNodeCount =
+    typeof latest.metadata.totalNodeCount === 'number' && latest.metadata.totalNodeCount > 0
+      ? latest.metadata.totalNodeCount
+      : typeof metaSummary?.totalNodeCount === 'number' && metaSummary.totalNodeCount > 0
+        ? metaSummary.totalNodeCount
+        : undefined;
+  const completedNodesFromMeta = Array.isArray(latest.metadata.completedNodes)
+    ? (latest.metadata.completedNodes as unknown[]).filter(
+        (id): id is string => typeof id === 'string',
+      )
+    : Array.isArray(metaSummary?.completedNodes)
+      ? (metaSummary.completedNodes as unknown[]).filter(
+          (id): id is string => typeof id === 'string',
+        )
+      : undefined;
+  const partialDraftSaved =
+    typeof latest.metadata.partialDraftSaved === 'boolean'
+      ? latest.metadata.partialDraftSaved
+      : typeof metaSummary?.partialDraftSaved === 'boolean'
+        ? metaSummary.partialDraftSaved
+        : undefined;
+  writeForSession(base, sessionId, (run) => ({
+    ...run!,
+    status: olderSameRun && !tiedTerminal ? prev!.status : latest.status,
+    streaming: false,
+    ...(completedNodesFromMeta && completedNodesFromMeta.length > (run?.completedNodes.length ?? 0)
+      ? { completedNodes: completedNodesFromMeta }
+      : {}),
+    ...(resumable !== undefined ? { resumable } : {}),
+    ...(failedNodeId !== undefined
+      ? { failedNodeId, errorNodeId: run?.errorNodeId ?? failedNodeId }
+      : {}),
+    ...(completedNodeCount !== undefined
+      ? { completedNodeCount: Math.max(run?.completedNodeCount ?? 0, completedNodeCount) }
+      : {}),
+    ...(totalNodeCount !== undefined ? { totalNodeCount } : {}),
+    ...(partialDraftSaved !== undefined ? { partialDraftSaved } : {}),
+    updatedAt:
+      sameRun && (olderSameRun || TERMINAL_STATUSES.has(prev!.status))
+        ? prev!.updatedAt
+        : latest.at,
+  }));
+  return true;
 }
 
 /**
@@ -325,9 +710,19 @@ function freshRun(sessionId: string): ChainRunState {
 export function applyChainDelta<S extends ChainBufferState>(
   store: ChainBufferStore<S>,
   sessionId: string,
-  data: { nodeId: string; role: string; phase?: string; channel?: 'text' | 'reasoning'; messageId: string; delta: string; seq: number },
+  data: {
+    runId?: string;
+    nodeId: string;
+    role: string;
+    phase?: string;
+    channel?: 'text' | 'reasoning';
+    messageId: string;
+    delta: string;
+    seq: number;
+  },
 ): void {
   const base = asBaseStore(store);
+  applyChainRunBoundary(base, sessionId, data.runId);
   if (data.channel === 'reasoning') {
     const prevRun = base.getState().chainRunBySession[sessionId];
     if (prevRun?.status === 'paused') return; // CR-21：paused 态跳过 reasoning 缓冲写入
@@ -338,11 +733,14 @@ export function applyChainDelta<S extends ChainBufferState>(
   const state = base.getState();
   const prev = state.chainRunBySession[sessionId];
   if (prev === undefined || TERMINAL_STATUSES.has(prev.status) || prev.status === 'paused') {
+    if (prev === undefined || TERMINAL_STATUSES.has(prev.status)) {
+      base.getState().clearReviewResumeError?.(sessionId);
+    }
     // 终态后首条 delta = 新 run（重置）；paused 后 delta = redo 重跑已开流 → 回 running
     //（精简态只属于「停在 checkpoint 等审阅」窗口）。delta 只在 run 在途时流动。
     writeForSession(base, sessionId, (p) =>
       p === undefined || TERMINAL_STATUSES.has(p.status)
-        ? freshRun(sessionId)
+        ? freshRun(sessionId, data.runId, p)
         : { ...p, status: 'running', streaming: true, updatedAt: Date.now() },
     );
   }
@@ -350,7 +748,15 @@ export function applyChainDelta<S extends ChainBufferState>(
   const key = `${data.nodeId}#${data.seq}`;
   let entry = chainBuffers.get(sessionId);
   if (!entry || entry.key !== key) {
-    entry = { key, nodeId: data.nodeId, role: data.role, phase: data.phase ?? null, messageId: data.messageId, text: '', lastFlushAt: Date.now() };
+    entry = {
+      key,
+      nodeId: data.nodeId,
+      role: data.role,
+      phase: data.phase ?? null,
+      messageId: data.messageId,
+      text: '',
+      lastFlushAt: Date.now(),
+    };
     chainBuffers.set(sessionId, entry);
     writeForSession(base, sessionId, (p) => ({
       ...(p ?? freshRun(sessionId)),
@@ -418,11 +824,26 @@ export function applyChainModelFallback<S extends ChainBufferState>(
     reason: string;
     nodeId: string;
     role?: string;
+    runId?: string;
+    phase?: string;
   },
+  fromName?: string,
 ): void {
   const base = asBaseStore(store);
-  const prev = base.getState().chainRunBySession[sessionId];
-  if (prev === undefined || TERMINAL_STATUSES.has(prev.status)) return;
+  let prev = base.getState().chainRunBySession[sessionId];
+  const qualifiedScope =
+    typeof data.runId === 'string' &&
+    data.runId.trim().length > 0 &&
+    typeof data.role === 'string' &&
+    data.role.trim().length > 0;
+  if (prev === undefined) {
+    if (!qualifiedScope) return;
+    writeForSession(base, sessionId, () => freshRun(sessionId, data.runId));
+    prev = base.getState().chainRunBySession[sessionId];
+  }
+  if (data.runId !== undefined && prev.runId !== data.runId) return;
+  const terminal = TERMINAL_STATUSES.has(prev.status);
+  if (terminal && !qualifiedScope) return;
   writeForSession(base, sessionId, (p) => ({
     ...(p ?? prev),
     modelSwitch: {
@@ -431,17 +852,42 @@ export function applyChainModelFallback<S extends ChainBufferState>(
       reason: data.reason,
       nodeLabel: chainNodeLabel(data.nodeId),
       at: Date.now(),
+      ...(data.runId ? { runId: data.runId } : {}),
+      nodeId: data.nodeId,
+      ...(data.role !== undefined ? { role: data.role } : {}),
+      ...(data.phase !== undefined ? { phase: data.phase } : {}),
+      ...(fromName ? { fromName } : {}),
     },
-    updatedAt: Date.now(),
+    modelSelections: (p?.modelSelections ?? []).map((selection) =>
+      data.runId === selection.runId &&
+      data.nodeId === selection.nodeId &&
+      data.role === selection.role &&
+      data.phase === selection.phase &&
+      sameModelRef(selection.modelRef, data.to)
+        ? {
+            ...selection,
+            fallback: {
+              from: { ...data.from },
+              name:
+                selection.fallback && sameModelRef(selection.fallback.from, data.from)
+                  ? selection.fallback.name
+                  : (fromName ?? data.from.modelId),
+              reason: data.reason,
+            },
+          }
+        : selection,
+    ),
+    updatedAt: terminal ? prev.updatedAt : Date.now(),
   }));
 }
 
 export function applyChainNodeDone<S extends ChainBufferState>(
   store: ChainBufferStore<S>,
   sessionId: string,
-  data: { nodeId: string; status: string },
+  data: { runId?: string; nodeId: string; status: string },
 ): void {
   const base = asBaseStore(store);
+  applyChainRunBoundary(base, sessionId, data.runId);
 
   if (data.nodeId === CHAIN_RUN_SENTINEL_NODE_ID) {
     // CR-T1-051：终帧先 flush 后删——「中断保留已流出文本」承诺此前只兑现到上个 flush 点
@@ -461,7 +907,7 @@ export function applyChainNodeDone<S extends ChainBufferState>(
     else if (data.status === 'aborted') status = 'aborted';
     else status = 'error'; // 'error' | 'blocked' | 未知终态归失败
     writeForSession(base, sessionId, (p) => ({
-      ...(p ?? freshRun(sessionId)),
+      ...(p ?? freshRun(sessionId, data.runId)),
       status,
       streaming: false,
       updatedAt: Date.now(),
@@ -472,7 +918,10 @@ export function applyChainNodeDone<S extends ChainBufferState>(
   const state = base.getState();
   const prev = state.chainRunBySession[sessionId];
   if (prev === undefined || TERMINAL_STATUSES.has(prev.status)) {
-    writeForSession(base, sessionId, (p) => (p === undefined || TERMINAL_STATUSES.has(p.status) ? freshRun(sessionId) : p!));
+    base.getState().clearReviewResumeError?.(sessionId);
+    writeForSession(base, sessionId, (p) =>
+      p === undefined || TERMINAL_STATUSES.has(p.status) ? freshRun(sessionId, data.runId, p) : p!,
+    );
   }
   const isNodeError = data.status === 'error' || data.status === 'blocked';
   writeForSession(base, sessionId, (p) => {

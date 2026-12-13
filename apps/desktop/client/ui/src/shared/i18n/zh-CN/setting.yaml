@@ -1,0 +1,1178 @@
+# ── settingPage ──
+# 设定页（task 08-30-asset-cards-visualization A3 i18n 全词表）。
+# 文案中文化纪律（prd R7/AC7，mirror 世界面板先例）：zh 界面零英文术语露出；
+# 键名（代码标识符，= schema 字段原样）不受限。
+# 词表唯一权威源 = packages/shared-contracts/src/contracts/creative-fields.ts：
+#   - type 8 类（assetCardTypeSchema）/ status 4 值（assetCardStatusSchema）
+#   - 组键 = 8 个 *FieldsSchema 顶层键去重 + 4 公共 sub-schema
+#     （narrative/writingCheatSheet/secrets/worldAndCanon）+ base 编辑组
+#   - 字段键 = settingPage.field.<type>.<点路径换短横>（common = 4 公共组共享字段；
+#     base = 卡面基础字段；name/id 在卡头不走组内字段键）
+# 注意两个 locked：status.locked = 卡状态「锁定」；locked.* = asset_cards 整字段锁（只读横幅）。
+settingPage:
+  title: "设定"
+  # F7 来源标注（§7.10：本书设定 vs 外部原作资料；review/slice-A.md D-12）
+  scopeHint: "本页为本书设定；「出处引用」「原作锚点」等字段指向外部参考资料"
+  # W11b：scopeHint 改为标题旁 ⓘ 提示，此为 ⓘ 按钮的可访问名
+  scopeHintLabel: "关于本页"
+  # W11b 页头字段状态：锁定开关（锁 / 解锁同一入口，状态由按下态表达）
+  fieldStatus:
+    lock: "锁定"
+    undo: "撤销设定卡改动"
+    redo: "重做设定卡改动"
+    undoHint: "只撤销设定卡的改动，不影响其他页面"
+  # ── 左列双 tab ──
+  tab:
+    cards: "设定卡"
+    docs: "设定文档"
+    tables: "系统表"
+  # ── 工具栏 ──
+  toolbar:
+    newCard: "新建"
+    searchPlaceholder: "搜索卡名、摘要、标签…"
+    customSchema: "自定义模板"
+    customSchemaCount: "自定义模板 ({count})"
+    deepInquiryGap: 追问上下游缺口
+    deepInquiryHint: 围绕「{name}」向可露希尔追问上下游因果与设定缺口
+    deepInquiryPrompt: 请围绕设定条目「{name}」（分类：{category}），帮我逐层深挖它与其他角色、势力、规则及剧情线的上下游因果缺口与潜在矛盾。
+  # ── 类型过滤 chips ──
+  filter:
+    all: "全部"
+    noMatch: "没有匹配的卡"
+    # CR-8 无匹配范围回显（§9「搜索无结果须表达当前搜索/筛选范围」）：插值当前词/分类
+    noMatchQuery: "没有匹配「{query}」的卡"
+    noMatchFilter: "「{type}」分类下没有卡"
+    noMatchBoth: "「{type}」分类下没有匹配「{query}」的卡"
+    # F7 无匹配恢复动作（§9；D-16）
+    clear: "清除搜索与筛选"
+  # ── 8 类卡名 + 未知 type 防御组（assetCardTypeSchema）──
+  type:
+    character: "人物"
+    location: "地点"
+    prop: "道具"
+    organization: "组织"
+    rule: "规则"
+    visual_motif: "视觉母题"
+    lore: "传说"
+    golden_finger: "金手指"
+    other: "其他"
+  # ── 卡状态（assetCardStatusSchema；locked 此处 = 卡状态，非字段级锁）──
+  status:
+    draft: "草稿"
+    active: "生效"
+    deprecated: "废弃"
+    locked: "锁定"
+  # ── tier 三态（未标 → resolveTier 结构默认 + 「默认」角标）──
+  tier:
+    core: "核心"
+    micro: "次要"
+    unset: "未标"
+    defaultBadge: "默认"
+  # ── Wave 7 M5：S/A/B/C 四级人物刻画与一键晋升 ──
+  characterTier:
+    S: "S 级 · 核心立体主角"
+    A: "A 级 · 重磅配角/对手"
+    B: "B 级 · 点状功能人物"
+    C: "C 级 · 具名龙套/代表"
+    shortS: "S 级"
+    shortA: "A 级"
+    shortB: "B 级"
+    shortC: "C 级"
+    autoBadge: "自动推演：{tier}"
+    resetAuto: "恢复自动"
+    promoteTo: "↑ 晋升为 {tier} 级"
+    maxTierReached: "★ 已达最高 S 级"
+    tierSIncomplete: "当前为 S 级（待补齐锚点）"
+    completenessLabel: "立体度锚点 {satisfied}/{required}"
+    completenessReady: "✓ 当前等级关键锚点已齐备"
+    missingPrefix: "待补锚点："
+    anchors:
+      desire_and_bottomline: "核心欲望与底线OOC锚点"
+      persona_and_traits: "立体性格特征与表里反差/人设抓手"
+      voice_signature: "声纹说话风格与言行习惯"
+      appearance_signature: "标志外貌神态或第一印象锚点"
+      abilities_or_backstory: "能力代价边界或关键过往经历"
+      narrative_function: "叙事功能与核心冲突定位"
+      growth_curve: "独立人物成长曲线"
+      functional_role_A: "八类功能人物定位或角色概要"
+      functional_role_B: "剧情推动功能或身份职业"
+      core_persona_or_desire: "鲜明性格特征或核心欲望"
+      npc_autonomy: "配角独立生存线与防降智锚点"
+      distinct_voice_or_visual: "辨识度声线或标志外貌记忆点"
+      point_trait: "一句话鲜明特征或概要"
+      stance_or_purpose: "当前立场或行动目的"
+      name: "角色姓名或称谓"
+      functional_identity: "功能身份定位"
+      one_line_trait_stance: "一句话特征或背景立场"
+    cTierMinimalNotice: "C 级极简模式：默认仅展示「姓名 + 功能身份 + 一句特征立场」3 项，为稳定前缀减负"
+    cTierExpandAll: "展开全部档案分组"
+    cTierCollapse: "收起回 C 级极简视图"
+    quickFunctionalRole: "功能定位快选"
+    quickPersonaApproach: "人设打造抓手"
+    growthCurveTitle: "独立人物成长曲线（S 级核心锚点）"
+    growthCurveEmpty: "S 级立体人物需配备独立成长曲线（起点状态、核心匮乏、外显欲望、内在真正需要与终局蜕变）"
+    growthCurveInitBtn: "建立独立成长曲线"
+    growthCurveStart: "起点状态"
+    growthCurveWound: "核心创伤 / 匮乏"
+    growthCurveDesire: "外显目标欲望"
+    growthCurveNeed: "内在真正需要"
+    growthCurveEnd: "终局蜕变指向"
+    growthCurveLockedNotice: "成长曲线字段已锁定，当前为只读状态。"
+    fourBeatTitle: "四拍角色弧旅程"
+    fourBeatHint: "按起、承、转、合四拍定锚角色弧光，供章节规划与在场人物参考。"
+    fourBeatOrigin: "起 · 起点状态"
+    fourBeatOriginPlaceholder: "角色启程前困在何种常态与执念中…"
+    fourBeatTransition: "承 · 过渡试探"
+    fourBeatTransitionPlaceholder: "遭遇冲击后采取的旧办法与逐渐松动的认知…"
+    fourBeatTurn: "转 · 关键转折"
+    fourBeatTurnPlaceholder: "直面核心缺陷并付出真实代价的抉择瞬间…"
+    fourBeatDestination: "合 · 终局归宿"
+    fourBeatDestinationPlaceholder: "完成蜕变或悲剧固化后的最终站位与余韵…"
+  # ── P1-6：设定卡视角可见性 ──
+  visibility:
+    label: "视角可见性"
+    known: "公开已知"
+    hidden: "暂未公开"
+    secret: "隐秘底牌"
+    author_only: "仅作者暗线"
+    foreshadow: "伏笔预埋"
+  # ── Wave 7 M4：一等公民卡片自定义类别、8 控件模板与预设包抽屉 ──
+  customCategoryUi:
+    label: "自定义子分类"
+    none: "基础默认分类"
+    manageBtn: "管理模板"
+    createFromMenu: "新建「{label}」（{baseType}）"
+  customFieldsUi:
+    sectionTitle: "专属字段模板"
+    defaultGroup: "扩展属性"
+    promptTier:
+      core: "核心常驻"
+      scene_brief: "按场注入"
+      tool_only: "按需检索"
+    lockPolicy:
+      unlocked: "随同步更新"
+      none: "不锁定"
+      core_identity: "随核心锁保护"
+      full_card: "字段恒定冻结"
+      coreActiveHint: "当前卡片已开启防改锁：此字段受核心锁保护（AI 禁改，作者可直改）"
+      coreStandbyHint: "已配置随核心锁保护：开启卡片防改锁后自动拦截 AI 覆写"
+      fullActiveHint: "此字段已设为恒定冻结：拒绝 AI 自动改写"
+    secretAuthorOnly: "仅作者暗线"
+    selectEmpty: "未选择"
+    cardRefPlaceholder: "选择关联设定卡…"
+    cardRefEmpty: "暂无符合类型的候选卡片"
+    cardRefJumpTitle: "跳转查看「{name}」"
+    cardRefClear: "清除"
+  schemaDrawer:
+    title: "自定义卡片类别与字段模板"
+    subtitle: "一键装载题材开箱预设包，或按需定制专属子分类与 8 种结构化字段控件，自动随当前项目保存"
+    close: "关闭"
+    tabs:
+      presets: "题材预设包 ({count})"
+      categories: "自定义类别 ({count})"
+      fields: "字段模板 ({count})"
+    presets:
+      appliedBadge: "✓ 已装载"
+      recommendedBadge: "契合本书流派"
+      adultBadge: "成人轨道专属"
+      adultLockedNotice: "当前项目处于常规全年龄轨道，成人拓展预设包已自动隐藏锁定"
+      applyBtn: "一键装载预设"
+      reapplyBtn: "重新同步预设"
+      includesSummary: "含 {categories} 个子分类 · {fields} 个专属字段"
+      appliedSuccess: "已装载预设包「{name}」"
+      searchPlaceholder: "搜索预设包名称或题材标签…"
+      previewFieldsBtn: "预览字段"
+      hideFieldsBtn: "收起预览"
+      saveCrossBookPackBtn: "另存为跨书设定卡预设"
+      crossBookPackSuffix: "设定卡 Schema 包"
+      crossBookPackDesc: "从设定页导出的自定义子分类与结构化字段模板包"
+      crossBookPackSaved: "已保存至跨书预设中心：{name}"
+      crossBookPackFailed: "保存跨书设定卡预设失败：{reason}"
+    categories:
+      addTitle: "新建 / 更新自定义卡片类别"
+      empty: "尚未定义自定义卡片子分类，可从「题材预设包」一键装载或在上方新建"
+      idLabel: "类别 ID（英文/下划线）"
+      idPlaceholder: "例：cultivation_technique"
+      nameLabel: "显示名称"
+      namePlaceholder: "例：功法神通"
+      baseTypeLabel: "归属基础家族"
+      defaultTierLabel: "默认前缀层级"
+      descLabel: "用途说明（可选）"
+      saveBtn: "保存自定义类别"
+      editBtn: "编辑"
+      deleteBtn: "移除"
+    fields:
+      addTitle: "新建 / 更新自定义字段模板"
+      empty: "尚未定义专属字段模板，可一键装载预设包或在上方创建"
+      keyLabel: "字段键名（存入 details.<key>）"
+      keyPlaceholder: "例：cultivationRealm"
+      labelField: "字段显示名"
+      labelPlaceholder: "例：当前大境界"
+      groupLabelField: "所属分组标题（可选）"
+      groupLabelPlaceholder: "例：修真根骨"
+      controlLabel: "控件类型（8 种）"
+      control:
+        text: "单行文本"
+        multiline: "多行文本"
+        number: "数值（带单位）"
+        select: "下拉单选枚举"
+        chips: "多标签胶囊"
+        boolean: "布尔开关"
+        gauge: "进度/刻度槽（Gauge）"
+        card_ref: "关联卡片引用（Card Ref）"
+      appliesToLabel: "适用卡片范围（可多选基础卡或子分类）"
+      appliesToAll: "全部卡片"
+      optionsLabel: "下拉枚举选项（回车添加）"
+      minLabel: "最小值"
+      maxLabel: "最大值"
+      unitLabel: "单位后缀"
+      unitPlaceholder: "例：% / 年 / SAN"
+      targetTypesLabel: "允许引用的目标卡类型（留空不限）"
+      multiRefLabel: "允许引用多张卡片"
+      promptTierLabel: "提示词注入层级"
+      lockPolicyLabel: "随核心人设锁保护（拦截 AI 静默改写）"
+      secretScopeLabel: "仅作者暗线可见（防剧透剥离）"
+      saveBtn: "保存字段模板"
+      cancelEditBtn: "取消编辑"
+      editBtn: "编辑"
+      deleteBtn: "移除"
+      toggleCoreLockTitle: "切换随核心锁保护（core_identity）"
+    errorPrefix: "模板保存失败：{message}"
+  # ── 零卡空态（双 CTA）──
+  empty:
+    title: "还没有任何设定卡"
+    ctaAi: "找 AI 建"
+    ctaManual: "手动新建"
+  # ── 未选卡右列提示（B 波选中语义：null = 空态）──
+  selectHint: "在左侧选择一张卡查看与编辑"
+  # ── 窄窗单面返回（F7 AC3；D-11）──
+  detail:
+    back: "返回列表"
+  # ── 卡头控件 aria 标签（name/id 不走组内字段键）──
+  head:
+    name: "名称"
+    status: "状态"
+    tier: "层级"
+    cardLocked: "卡片已锁"
+    # W11b 卡头「⋯」菜单
+    more: "更多操作"
+    copyId: "复制 id"
+  # ── S2/S5 身份（subjectId 只读）与作者档案域（authorProfile.domain）──
+  identity:
+    subjectId: "叙事主体 ID"
+    subjectUnset: "未建立"
+    readonlyHint: "卡片 ID 与叙事主体 ID 稳定只读，改名或编辑别名不会变更身份映射"
+    sectionToggle: 高级身份、可见性与技术档案
+    aliasesCount: "{count} 个别名"
+  authorProfile:
+    label: "作者档案定位"
+    factDisclaimer: "作者设定档案（写作规划，非正文已发生事实）"
+    domain:
+      initial: "初始设定"
+      planned: "计划设定"
+      unspecified: "未指定"
+  legacyFields:
+    title: "迁移保留字段（只读）"
+    hint: "版本迁移保留的原始字段，保存时原样保留"
+  # W11b 详情组内目录（长表单导航）
+  form:
+    jumpNav: "表单目录"
+    jumpLabel: "跳到："
+    jumpTo: "跳到「{section}」"
+  # ── 未知 type 卡（归「其他」组，只读 JSON 视图）──
+  other:
+    readonlyHint: "未知类型的卡（只读）"
+  # ── 设定文档区块（settings/*.md 列表入口；tab 显隐/死态/空态语义见 SettingPage）──
+  docs:
+    loading: "加载中…"
+    empty: "该目录下还没有设定文档"
+    openFailed: "打开文档失败：{name}"
+    # W11a：docs tab 下详情区未打开文档时的提示（文档在页内编辑，不再切到文件标签）。
+    selectHint: "在左侧选择一篇设定文档查看与编辑"
+  # ── CRUD / 编辑反馈（B 波消费）──
+  action:
+    delete: "删除这张卡"
+    deleteConfirm: "确认删除「{name}」？此操作不可撤销。"
+    create: "新建{type}卡"
+    untitled: "未命名"
+  # ── 表单补充文案（B 波：chips 添加占位 / kv 加行 / 行与删除钮 aria——AC7 中文化）──
+  addChip: "＋ 添加"
+  kvAddRow: "＋ 添加字段"
+  kvKeyAria: "键 {index}"
+  kvValueAria: "值 {index}"
+  kvDeleteAria: "删除第 {index} 行"
+  kvDuplicateKey: "与上方行键重复（生效的是首行）"
+  chipRemoveAria: "删除 {item}"
+  # ── 字段级锁（field_metadata.asset_cards.locked，整编辑面只读，非卡状态）──
+  locked:
+    banner: "设定卡已被锁定（只读），解锁后恢复编辑"
+    unlock: "解锁"
+  adultHidden:
+    banner: "当前处于全年龄模式，已隐藏 {count} 张成人专属设定卡；切换回成人或双轨模式后将自动恢复可见。"
+  # 对象数组等暂不可表单化字段的占位说明
+  fieldUnsupported: "暂不支持表单编辑"
+  # ── 卡内关系统一只读视图（S5：creativeFields.relationship_graph 唯一权威；含「图形化视图」后置语义）──
+  relationships:
+    readonlyHint: "关系由关系图统一维护（只读摘要，图形化视图将随关系数据完善后提供）"
+    authorityBadge: "数据源：关系图"
+    legacyFallbackBadge: "兼容读取：卡内旧关系"
+    emptyCharacterHint: "当前卡片暂无关系边，可通过下方入口打开人物关系图"
+    nodeAmbiguousWarning: "当前卡片存在多个关系图节点映射冲突（{nodes}），边按候选节点汇总只读展示"
+    orientation:
+      outbound: "出向 →"
+      inbound: "入向 ←"
+      symmetric: "双向 ↔"
+      self: "自身 ↺"
+    type:
+      family: "亲属"
+      alliance: "同盟"
+      romance: "情感"
+      rivalry: "对立"
+      mentor: "师承"
+      secret: "隐秘"
+      debt: "恩怨"
+      organization: "从属"
+      custom: "自定义"
+    actuality:
+      established: "实态：已确立"
+      planned: "实态：计划中"
+      unknown: "实态：未定"
+    direction:
+      directed: "方向：单向"
+      symmetric: "方向：对称"
+      unknown: "方向：未定"
+    assertionKind:
+      objective: "断言：客观"
+      subjective: "断言：主观"
+      subjectiveWithPerspective: "断言：主观（视角：{perspective}）"
+      unknown: "断言：未定"
+    endpointGap:
+      missingNode: "缺失节点端点"
+      ambiguousNode: "节点 ID 冲突"
+      missingCard: "缺失目标设定卡"
+      ambiguousCardNode: "目标卡多节点冲突"
+    edgeConflictBadge: "同端点多边/来源冲突"
+    conflictsTitle: "待解析与冲突关系记录"
+    conflictReason:
+      ambiguousSource: "源卡片节点映射冲突"
+      unresolvedTarget: "目标端点未解析或映射冲突"
+      legacyMismatch: "旧版卡内关系与关系图不一致"
+      other: "关系迁移冲突"
+    editor:
+      addRelation: "＋ 新增关系"
+      cancelAdd: "取消新增"
+      submitAdd: "保存关系"
+      editEdge: "编辑"
+      cancelEdit: "取消"
+      saveEdit: "保存修改"
+      removeEdge: "删除"
+      undo: "撤销上次关系变更"
+      refresh: "刷新关系快照"
+      snapshotUnavailable: "关系图写通道暂不可用：{reason}"
+      unknownOutcomeWarning: "操作 {operationId} 结果未确认，请先对账确认落盘状态，切勿盲目重复提交"
+      reconcile: "对账确认"
+      notFoundWarning: "对账确认操作 {operationId} 未落盘，可安全以原操作 ID 重试或放弃"
+      retrySameOperation: "用原操作 ID 重试"
+      dismissNotFound: "放弃该未落盘操作"
+      dismissNotice: "关闭提示"
+      orientationLabel: "关系方向视角"
+      targetCardLabel: "目标设定卡"
+      selectTargetPlaceholder: "请选择目标设定卡"
+      relationTypeLabel: "关系类型"
+      originalRelationTypeLabel: "自定义原始类型名"
+      actualityLabel: "关系实态"
+      directionLabel: "图方向语义"
+      assertionKindLabel: "断言性质"
+      perspectiveCardLabel: "主观认知视角角色"
+      selectPerspectivePlaceholder: "请选择主观视角角色"
+      labelField: "关系标签/说明"
+      notice:
+        conflict: "关系版本冲突，请刷新后重试：{message}"
+        rejected: "关系写入被拒绝：{message}"
+        error: "关系操作出错：{message}"
+  # ── S5 continuation：卡片事件记录浏览与 H/T/POV 正文证据区 ──
+  temporal:
+    title: "事件记录浏览与 H/T/POV 正文证据"
+    factVsPlanDisclaimer: "仅展示已建立主体的事件记录与已核验正文证据（不从作者档案或关系图伪造历史）"
+    openWorldPanel: "在世界状态面板中打开"
+    subjectUnsetNotice: "当前设定卡尚未建立叙事主体身份（identity.subjectId 未建立）；上方作者档案与关系图属于创作规划，不代表已发生正文历史。"
+    bridgeUnavailableNotice: "当前环境未接入世界状态查询通道，无法读取事件记录与正文证据。"
+    loading: "正在读取事件记录与正文证据…"
+    errorNotice: "读取事件记录失败：{error}"
+    retry: "重试"
+    recordOrderAuthorityNotice: "下方「作者事件记录浏览」按旧版记录序（WorldPatch.storyTime / WorldAnchorRow.t）筛选与累加预览，仅供回跳场景正文，不代表已登记的实际故事时间域（ReadOrdinalDomainRef）定论；未知实际 T 绝不自动视作「最新」。"
+    asOfLabel: "记录序上限筛选（旧版记录序 #，非实际故事时间 T）"
+    asOfLatest: "全部记录（按记录序累加预览，非实际时间最新态）"
+    recordAnchorOption: "记录序 <= #{seq}"
+    recordAnchorOptionWithLabel: "记录序 <= #{seq} · {label}"
+    recordBadge: "记录 #{seq}"
+    emptyNotice: "所选记录序上限下暂无已记录的世界状态变更或场景证据。"
+    snapshotTitle: "按记录序累加状态预览（非实际故事时间结论）"
+    patchesTitle: "世界状态变更记录与场景跳转（按记录序）"
+    sourceDerived: "正文抽取"
+    sourceAmendment: "作者修订"
+    openSceneEvidence: "跳至场景正文（{sceneId}）"
+    htpovTitle: "已登记 H/T/POV 卡片实际状态与正文证据"
+    htpovUnavailable: "当前无法读取 H/T/POV 选项：{reason}"
+    actualTimeAvailableBadge: "实际故事时间域（actual-ordinal）：可用"
+    actualTimeUnavailableBadge: "实际故事时间域不可用（{reason}）：仅提供旧版记录序上限"
+    modeLabel: "查询模式"
+    modeHistory: "客观历史（History）"
+    modeBelief: "主观认知（Belief）"
+    chapterLabel: "阅读边界章节（H）"
+    selectChapterPlaceholder: "请选择截止章节"
+    htpovTimeLabel: "时间维资格（T：已登记序域 / 旧版记录序上限）"
+    selectTimePlaceholder: "请选择时间维边界（不将未知 T 默认作最新）"
+    timeOptionLegacyRecordOrder: "[旧版记录序上限·非实际时间] 记录 # <= {ceiling}"
+    timeOptionActualOrdinal: "[实际故事时间域] {domainId}:{point}"
+    povCharacterLabel: "主观视角角色（POV）"
+    selectPovCharacterPlaceholder: "请选择主观视角角色"
+    htpovEmpty: "所选 H/T/POV 范围下暂无已核验状态或正文证据。"
+    htpovEmptyWithReason: "所选 H/T/POV 范围下无可用结果：{reason}"
+    nodeUnmappedNotice: "当前角色卡在所选 H/T/POV 上下文中尚未建立关系图节点映射（character-node-unmapped），未执行猜测节点 ID 或自动准入。"
+    nodeAmbiguousNotice: "当前角色卡在所选 H/T/POV 上下文中存在多个冲突的关系图节点映射（character-node-ambiguous），无法唯一定位查询节点。"
+    actualState:
+      statusAvailable: "状态：已核验可用（available）"
+      statusPartial: "状态：部分受限（partial）"
+      identitySummary: "卡片 {cardId}（{cardType}）↔ 主体 {subjectId}（{subjectType}）"
+      unavailableActualTimeRequired: "实际故事时间状态不可用（actual-time-required）：当前所选时间并非已登记的实际故事时间域（actual-ordinal-bound），旧版记录序不能作为实际故事时间 T。"
+      unavailableWithReason: "当前 H/T/POV 实际状态不可用：{reason}"
+      incompleteClaimNotice: "当前结果存在缺口或截断（非完整事实定论）：请结合下方缺口码与反证核查，切勿将此部分状态视作完整事实断言。"
+      truncatedBadge: "历史记录已达预算上限截断（truncated）"
+      charPovNoChapterNavNotice: "角色主观视角（Character POV）当前不提供整章正文跳转许可；无真实 navigationRef 的证据仅展示状态与摘要，绝不伪造句柄、偏移或路由。"
+      fieldsTitle: "后端已折叠字段状态（NarrativeFieldState）"
+      fieldsEmptyNotice: "当前有界历史无法确立折叠字段状态（如因截断、冲突或仅有不可比时间证据）。"
+      fieldIssuesBadge: "折叠问题：{count}"
+      fieldConflictsBadge: "同刻冲突断言：{ids}"
+      fieldHistoryTitle: "字段变更时序（按实际故事时间域保序，field.history）"
+      historyTitle: "已核验断言记录集合（含 replace / remove / 反证，无跨域时间全序保证）"
+      historyCollectionNotice: "此列表仅为已核验断言记录集合，不承诺跨时间域或跨字段的全局时间全序；单字段演化顺序请以各字段下方的「字段变更时序」为准。"
+      evidenceOnlyTitle: "仅作证据断言（不可比时间或未折叠项，evidenceOnly）"
+      timeUncomparableBadge: "实际时间未定/不可比"
+      contradictsBadge: "反证/矛盾断言：{ids}"
+      evidenceNavUnavailable: "不可跳转（{reason}）"
+      op:
+        replace: "替换（replace）"
+        remove: "删除（remove）"
+        increment: "增量（increment）"
+        append: "追加（append）"
+    evidenceFeedback:
+      unavailable: "该正文证据对应的章节文件当前不可打开"
+      stale: "该正文证据引用的章节内容已发生变更（需重新同步）"
+    boundaryDisclaimer: "📝 上方为作者规划设定 · 下方为正文已发生时态证据"
+    domainFact: "📘 客观事实"
+    domainBelief: "🔮 主观认知 · {name}以为"
+    domainBeliefGeneric: "🔮 角色主观认知"
+    domainPublicClaim: "📢 公开传闻 / 表面身份"
+    opSet: "更新为"
+    opIncrement: "增量调整"
+    opAppend: "新增记录"
+    opRemove: "已失效/解除"
+    jumpToProse: "📖 跳至原文"
+    jumpDisabledCharacterPov: "角色主观视角下已锁定整章跳转以防剧透越界；切换至读者全知视角可直跳正文"
+    rawRecordsDrawerTitle: "跨时间域原始断言流水账（高级溯源）"
+    legacyRecordsDrawerTitle: "早期记录顺序归档（仅供历史对照）"
+    fieldPath:
+      statusLocation: "当前状态 · 所在位置"
+      statusHealth: "当前状态 · 身体状况"
+      statusMood: "当前状态 · 情绪心境"
+      statusIdentity: "当前状态 · 身份处境"
+      penaltyCost: "契约与代价 · 已付代价"
+      rumorOrigin: "传闻与表面认知 · 出身来历"
+      relationsPrefix: "人际关系 · {target}"
+      secretsTruth: "核心秘密 · 真相"
+      secretsSurface: "核心秘密 · 表象"
+  # ── 组名（键 = 8 类 *FieldsSchema 顶层组键去重 + 4 公共组 + base）──
+  group:
+    basics: "基本信息"
+    personality: "性格"
+    desireAndBottomline: "欲望与底线"
+    dramaticBone: "戏剧根骨"
+    abilities: "能力"
+    voice: "语言与行为风格"
+    background: "背景经历"
+    fanficCanon: "原作基准"
+    environment: "环境"
+    ecology: "生态"
+    history: "历史"
+    landmarks: "标志地点"
+    appearance: "外观"
+    mechanics: "机制"
+    origin: "来历"
+    value: "价值"
+    socioCulture: "社会文化"
+    ideology: "理念"
+    structure: "结构"
+    resources: "资源"
+    culture: "文化"
+    memberProfile: "成员画像"
+    definition: "定义"
+    mechanism: "机制"
+    boundaries: "边界"
+    costs: "代价"
+    ecologicalImpact: "生态影响"
+    cognition: "认知"
+    sensoryDetails: "感官细节"
+    variants: "变体"
+    narrativeFunction: "叙事功能"
+    themeMapping: "主题映射"
+    designConstraints: "设计约束"
+    storyBody: "故事本体"
+    versionSystem: "版本体系"
+    transmission: "流传"
+    truth: "真相层级"
+    impact: "影响"
+    unsolvedMysteries: "未解之谜"
+    emotionalAtmosphere: "情绪氛围"
+    abilitySystem: "能力体系"
+    growthSystem: "成长体系"
+    limitations: "限制"
+    worldRelation: "世界关系"
+    holderRelation: "持有者关系"
+    balance: "平衡"
+    # 4 公共组（所有卡共享）
+    narrative: "故事功能"
+    writingCheatSheet: "写作速查"
+    secrets: "秘密"
+    worldAndCanon: "世界观与原作"
+    # base 编辑组（summary/tags/sourceRefs/firstAppearance——B 波改名与 per-type basics
+    # 「基本信息」消歧：同屏同词会让 sectionOf/无障碍查询命中双节点）
+    base: "卡面信息"
+    # details 自由键值表组（CardForm 内置 KvTable 的组标题）
+    details: "自由补充"
+    # 卡内关系只读占位组（CR P7：base 字段 relationships 的只读摘要区标题）
+    relationships: "关系"
+  # ── 字段名（嵌套叶带父组语境消歧：personality-surface 表层表现 vs secrets-surface 表面）──
+  field:
+    character:
+      characterTier: "人物刻画等级"
+      basics-functionalRole: "功能人物定位"
+      basics-aliases: "别名"
+      basics-gender: "性别"
+      basics-orientation: "性取向"
+      basics-age: "年龄"
+      basics-race: "种族"
+      basics-occupation: "职业"
+      basics-faction: "势力归属"
+      personality-coreTraits: "核心性格"
+      personality-personaApproach: "人设打造抓手"
+      personality-surface: "表层表现"
+      personality-socialMask: "社交假面"
+      personality-innerTruth: "内在真实"
+      personality-strengths: "长处"
+      personality-weaknesses: "短处"
+      personality-emotionElasticity: "情绪弹性"
+      appearance-visualSignature: "标志外貌记忆点"
+      appearance-attireAndDemeanor: "穿搭与神态气场"
+      appearance-habitualGesture: "习惯性微动作"
+      appearance-ironicProp: "反讽私物 / 随身信物"
+      appearance-idleActions-relaxed: "松弛态微动作"
+      appearance-idleActions-tenseOrLying: "防御 / 撒谎破绽态"
+      appearance-idleActions-combatResolve: "战斗 / 决断起手式"
+      desireAndBottomline-coreDesire: "核心欲望"
+      desireAndBottomline-coreFear: "核心恐惧"
+      desireAndBottomline-oocAnchors: "OOC 锚点"
+      dramaticBone-physiology: "生理骨相（外显体征与行动局限）"
+      dramaticBone-sociology: "社会骨相（出身阶层与人际位置）"
+      dramaticBone-psychology: "心理骨相（潜意识防卫与思维惯性）"
+      dramaticBone-dramaticFlaw: "戏剧缺陷（反复拖入困境的软肋）"
+      dramaticBone-coreNeed: "深层核心需要（真正完成弧光的答案）"
+      abilities-core: "核心能力"
+      abilities-cost: "代价与弱点"
+      voice-speechStyle: "语言风格"
+      voice-behaviorStyle: "行为风格"
+      background-keyPastEvents: "关键过往"
+      fanficCanon-canonRef: "原作引用"
+      fanficCanon-consistency: "一致性依据"
+      fanficCanon-deviation: "偏离说明"
+    location:
+      basics-aliases: "别名"
+      basics-type: "类型"
+      basics-scale: "规模"
+      basics-region: "所属区域"
+      environment-terrain: "地形"
+      environment-climate: "气候"
+      environment-palette: "色调"
+      environment-lighting: "光线"
+      environment-sound: "听觉"
+      environment-smell: "嗅觉"
+      environment-moodKeywords: "氛围关键词"
+      ecology-economy: "经济"
+      ecology-society: "社会"
+      ecology-culture: "文化"
+      history-origin: "起源"
+      history-keyPastEvents: "关键过往"
+      history-currentSituation: "当前局势"
+      progressionTier-levelRange: "战力/境界承载区间"
+      progressionTier-ceilingLimit: "区域实力天花板与压制"
+      progressionTier-coreResources: "核心产出资源"
+      progressionTier-localPowerRegime: "当地权力生存规则"
+      landmarks: "地标"
+    prop:
+      basics-aliases: "别名"
+      basics-type: "类型"
+      basics-rarity: "稀有度"
+      basics-system: "所属体系"
+      appearance-dimensions: "尺寸与材质"
+      appearance-visual: "视觉"
+      appearance-sound: "听觉"
+      appearance-touch: "触感"
+      appearance-smell: "嗅觉"
+      appearance-moodKeywords: "氛围关键词"
+      mechanics-coreFunction: "核心功能"
+      mechanics-workingPrinciple: "运作原理"
+      mechanics-useConditions: "使用条件"
+      mechanics-limitations: "限制与代价"
+      origin-creation: "制造来历"
+      origin-keyPastEvents: "关键过往"
+      origin-currentState: "现状"
+      value-economic: "经济价值"
+      value-scarcity: "稀缺度"
+      value-demanders: "需求方"
+      socioCulture-symbolism: "象征意义"
+      socioCulture-perception: "社会认知"
+      socioCulture-culturalLinks: "文化关联"
+    organization:
+      basics-aliases: "别名"
+      basics-shortName: "简称"
+      basics-type: "类型"
+      basics-scale: "规模等级"
+      basics-domain: "领域"
+      basics-headquarters: "总部所在地"
+      ideology-coreBelief: "核心信念"
+      ideology-goalHierarchy: "目标层级"
+      ideology-publicImage: "公众形象"
+      ideology-hiddenFace: "隐藏面目"
+      ideology-bottomLine: "绝对底线"
+      ideology-internalDisputes: "内部分歧"
+      structure-powerStructure: "权力结构"
+      structure-decisionMechanism: "决策机制"
+      structure-factions: "内部派系"
+      resources-manpower: "人力"
+      resources-economy: "经济"
+      resources-military: "军事"
+      resources-technology: "科技"
+      resources-intelligence: "情报"
+      history-origin: "起源"
+      history-keyPastEvents: "关键过往"
+      culture-symbols: "符号系统"
+      culture-internalCulture: "内部文化"
+      culture-taboos: "禁忌"
+      narrativeRole: "势力叙事生态位"
+      externalizedEdge: "独占知识/设施壁垒"
+      memberProfile: "成员画像"
+    rule:
+      basics-type: "类型"
+      basics-scope: "适用范围"
+      basics-level: "层级"
+      definition-description: "描述"
+      definition-formalExpression: "形式化表述"
+      definition-nature: "规则性质"
+      mechanism-trigger: "触发条件"
+      mechanism-process: "运作过程"
+      mechanism-result: "结果"
+      mechanism-executor: "执行者"
+      boundaries-applicableBoundary: "适用边界"
+      boundaries-knownExceptions: "已知例外"
+      boundaries-loopholes: "漏洞"
+      boundaries-paradoxes: "悖论"
+      costs-violationConsequence: "违反后果"
+      costs-exploitationCost: "利用代价"
+      costs-abuseConsequence: "滥用后果"
+      ecologicalImpact: "生态影响"
+      cognition-levels: "认知层级"
+      cognition-misconceptions: "常见误解"
+      cognition-infoControl: "信息管控"
+      origin-origin: "起源"
+      origin-keyPastEvents: "关键过往"
+    visual_motif:
+      basics-type: "类型"
+      basics-senseChannel: "感官通道"
+      basics-level: "层级"
+      basics-frequency: "出现频率"
+      definition-coreImagery: "核心意象"
+      definition-abstractMeaning: "抽象含义"
+      definition-rationale: "选用理由"
+      sensoryDetails-visual: "视觉"
+      sensoryDetails-sound: "听觉"
+      sensoryDetails-touch: "触感"
+      sensoryDetails-smell: "嗅觉"
+      sensoryDetails-synesthesia: "通感"
+      variants-list: "变体列表"
+      variants-evolutionLogic: "演化逻辑"
+      narrativeFunction: "叙事功能"
+      themeMapping-surface: "表层主题"
+      themeMapping-middle: "中层主题"
+      themeMapping-deep: "深层主题"
+      designConstraints-antiAbuse: "防滥用"
+      designConstraints-taboos: "禁忌"
+      designConstraints-degradationWarning: "退化预警"
+    lore:
+      basics-type: "类型"
+      basics-genre: "体裁"
+      basics-spread: "流传范围"
+      basics-credibility: "可信度"
+      basics-period: "时段"
+      storyBody-fullVersion: "完整版本"
+      storyBody-coreElements: "核心元素"
+      storyBody-storyType: "故事类型"
+      versionSystem-versions: "版本列表"
+      versionSystem-relations: "版本间关系"
+      transmission-tellingMethod: "讲述方式"
+      transmission-distortionPattern: "变形规律"
+      transmission-infoControl: "信息管控"
+      truth-levels: "真相层级"
+      truth-gap: "与传说的差距"
+      truth-evidence: "证据"
+      impact: "影响"
+      unsolvedMysteries: "未解之谜"
+      emotionalAtmosphere: "情绪氛围"
+    golden_finger:
+      basics-aliases: "别名"
+      basics-type: "类型"
+      basics-unique: "是否唯一"
+      basics-awakeningTime: "觉醒时间"
+      basics-essence: "本质"
+      basics-packaging: "包装形式"
+      abilitySystem-coreAbility: "核心能力"
+      abilitySystem-derivedAbilities: "衍生能力"
+      abilitySystem-ultimateAbility: "终极能力"
+      abilitySystem-boundaries: "能力边界"
+      growthSystem-mode: "成长模式"
+      growthSystem-resources: "成长资源"
+      growthSystem-stages: "阶段划分"
+      growthSystem-pacing: "成长节奏"
+      limitations-hardLimits: "硬性限制"
+      limitations-usageCost: "使用代价"
+      limitations-conditionLimits: "条件限制"
+      limitations-cognitiveLimits: "认知限制"
+      limitations-emotionalMoralLimits: "情感道德限制"
+      origin-origin: "起源"
+      origin-keyPastEvents: "关键过往"
+      worldRelation-legality: "合法性"
+      worldRelation-powerSystemPosition: "力量体系定位"
+      worldRelation-uniqueness: "独特性"
+      holderRelation-attitudeEvolution: "态度演变"
+      holderRelation-dependency: "依赖程度"
+      holderRelation-identity: "身份认同"
+      holderRelation-sentience: "自我意识"
+      balance-coreLogic: "平衡逻辑"
+      balance-mechanism: "平衡机制"
+      balance-unsolvableDilemma: "无解困境"
+      balance-shuangdianAndNuedian: "爽点与虐点"
+    # 4 公共组共享字段（所有卡同键；secrets 双栏 = 信息差域）
+    common:
+      narrative-storyFunction: "故事功能"
+      narrative-coreConflict: "核心冲突"
+      writingCheatSheet-firstImpression: "初次印象"
+      writingCheatSheet-recurringImagery: "反复意象"
+      writingCheatSheet-vocabulary-verbs: "专属动词"
+      writingCheatSheet-vocabulary-adjectives: "专属形容词"
+      writingCheatSheet-vocabulary-metaphors: "专属比喻"
+      writingCheatSheet-vocabulary-forbidden: "禁用词"
+      secrets-surface: "表面"
+      secrets-truth: "真相"
+      worldAndCanon-localRules: "本地规则"
+      worldAndCanon-canonAnchors: "原作锚点"
+    # base 编辑组（卡面基础字段；name 在卡头可编辑、id 只读，均不走组内字段键）
+    base:
+      summary: "摘要"
+      identity-aliases: "作者声明别名"
+      customCategory: "自定义子分类"
+      evolutionStages: "按章阶段演化"
+      tags: "标签"
+      sourceRefs: "出处引用"
+      firstAppearance: "首次登场"
+  atlasMini:
+    cardAria: "世界图册实时空间摘要"
+    svgAria: "{name} 的图册邻接缩略图"
+    mappedRowHint: "已在世界图册落点"
+    mapName: "所在图：{name}"
+    defaultMapName: "世界图册"
+    neighborsCount: "{count} 处邻接"
+    scenesCount: "关联 {count} 场景"
+    unmappedTitle: "尚未摆上地图"
+    unmappedHint: "可一键放入图册草图，不打断当前创作"
+    bootstrapBtn: "一键摆上地图"
+    bootstrapping: "正在摆放…"
+    bootstrapSuccess: "已将「{name}」以草图节点摆上世界图册"
+    bootstrapFailed: "暂未能摆上地图：{reason}"
+    generateConceptArt: "生成地标概念图"
+    generateConceptArtHint: "带着地点设定与最新状态前往视觉工坊生成概念图"
+    stateIntact: "状态完好"
+    stateDamaged: "已有战损"
+    stateDestroyed: "已毁损"
+    stateSealed: "已封锁"
+    stateSecret: "秘密未揭晓"
+    characterLocation: "📍 当前驻留：{location}"
+    characterTrailCount: "全书足迹经 {count} 地"
+    characterTrailBtn: "看行踪"
+    factionTerritory: "🚩 当前掌控版图：{count} 处区域"
+    factionTerritoryBtn: "看版图"
+  visualMorph:
+    optionalAvatarLabel: 可选头像（去视觉工坊）
+    hintTierS: S 级主角建议补齐定妆三视图，锁定全书面部与服饰锚点
+    hintTierA: A 级核心角色建议补充定妆立绘参考
+    stripAriaLabel: 角色视觉形态带
+    generate3ViewBtn: 生成定妆三视图
+    baseAnchorTitle: 去视觉工坊查看或生成基础定妆
+    baseSheetLabel: 基准定妆
+    stageAnchorTitle: 演化阶段立绘锚点：{label}
+    masqAnchorTitle: 马甲立绘锚点：{codename}
+    masqChipLabel: 马甲·{codename}
+    opusFreeBadge: 标准免费画幅
+    openStudioBtn: 去视觉工坊
+    dismissBtn: 忽略
+
+# ── settingLocksTimeline ──
+settingLocksTimeline:
+  group:
+    npcAutonomy: 独立议程与底牌
+    dramaticMisalignment: 戏剧错位
+    masqueradeIdentities: 多重马甲与知情面
+    namingProfile: 命名与考据档案
+    suppressionArcs: 中盘封禁 / 休眠破局弧
+    advancedTemporalLedger: 高级状态与视角调试台账
+    progressionTier: 地图进阶与权力生态
+    narrativePositioning: 势力生态位与独占壁垒
+    evolutionStages: 阶段演化与状态覆写
+  field:
+    character:
+      npcAutonomy-independentAgenda: 独立诉求与私心议程
+      npcAutonomy-localSuperiority: 局部优势领域
+      npcAutonomy-resourceCeiling: 可动用资源上限
+      npcAutonomy-flipPrerequisites: 立场松动 / 合作前置条件
+      dramaticMisalignment-kind: 错位反差类型
+      dramaticMisalignment-innerTraitOrSkill: 内在特质 / 隐藏本领
+      dramaticMisalignment-outerRoleOrContext: 外在身份 / 所处情境
+      dramaticMisalignment-triggerSceneCues: 触发线索词
+      dramaticMisalignment-expectedIronyPayoff: 戏剧反转效果
+      masqueradeIdentities: 多重马甲与知情面
+      namingProfile: 命名与考据档案
+      namingProfile-tier: 命名阶梯档位
+      namingProfile-paradigm: 命名范式
+      namingProfile-cultureLock: 语源锁 / 文化坐标
+      namingProfile-originLanguageName: 母语原名
+      namingProfile-etymology: 语源与典故拆解
+      namingProfile-phoneticNote: 声韵与平仄说明
+      namingProfile-destinyAnchor: 命运判词
+      namingProfile-closedSetName: 所属封闭序列
+      namingProfile-closedSetSeat: 序列席位
+      namingProfile-deprecatedNames: 曾用 / 弃用名
+      namingProfile-addressMatrix: 称谓矩阵
+      namingProfile-derivedTerms: 衍生命名
+    golden_finger:
+      suppressionArcs: 中盘封禁与破局弧
+  lock:
+    ariaLabel: 单卡防改锁模式
+    unlocked: 未锁定
+    core_identity: 保护核心人设
+    full_card: 整卡冻结
+    unlockedHint: 允许 AI 随章节同步与工具建议更新本卡
+    coreIdentityHint: AI 禁止改写核心性格、底线与根基设定；允许补充近期经历与局部动态（作者本人手改不受限）
+    fullCardHint: AI 禁止自动修改本卡任何字段（作者本人手改不受限）
+    rowBadgeCore: 核心锁
+    rowBadgeFull: 整卡锁
+    authorEditableNotice: 防改锁仅拦截 AI 自动改写，你的手动修改正常保存
+  aiSupplement:
+    filterChip: 只看 AI 补充 ({count})
+    noMatchPending: 当前没有待审阅的 AI 补充卡片
+    badgeNewCard: "[AI 补充]"
+    badgeFieldUpdate: "[AI 更新]"
+    fromChapter: 源自第 {chapter} 章
+    fromAgent: AI 助手建议
+    fromStorySync: 正文同步提炼
+    rowAccept: ✓ 转正
+    rowAcceptAria: 确认采纳「{name}」的 AI 补充
+    rowRejectDelete: ✕ 删除
+    rowRejectAria: 删除或撤回「{name}」的 AI 补充
+    bulkAcceptGroup: 本组一键全部确认
+    bannerNewCardTitle: 这张卡片由 AI 自动补充建档，确认前随时可删除
+    bannerFieldUpdateTitle: AI 补充更新了本卡部分设定，可一键确认或撤回至修改前快照
+    bannerUpdatedFields: 涉及字段：{fields}
+    fieldListSep: "、"
+    detailField:
+      recentState: 近期状态
+      trustShift: 信任变化
+      currentLocation: 当前位置
+      injuryState: 伤势状态
+    acceptAction: ✓ 确认
+    revertAction: ↶ 撤回本次补充
+    deleteNewAction: ✕ 删除此补充卡
+    fieldUpdatedTag: AI 新更
+  viewTabs:
+    ariaLabel: 设定卡视图切换
+    profile: 设定档案
+    timeline: 按章变化轨迹 ({count})
+  masquerade:
+    sectionTitle: 多重马甲与知情面
+    sectionHint: 管理角色的伪装身份、知情人名单、防泄底禁区与预计掉马节点
+    emptyAddCta: ＋ 添加马甲身份
+    addAnother: ＋ 新增马甲
+    removeAria: 删除马甲「{name}」
+    removeBtn: 移除
+    unnamed: 未命名马甲
+    codenameLabel: 马甲名 / 代号
+    codenamePlaceholder: 例：灰鸦 / 匿名悬赏人
+    layerLabel: 伪装层级
+    layer:
+      surface_mundane: 表层日常身份
+      mid_alias: 中层行动代号
+      hidden_mastermind: 底层幕后底牌
+    statusLabel: 当前掉马状态
+    status:
+      tightly_hidden: 严密隐藏
+      suspected_tension: 遭疑拉扯
+      revealed: 已掉马公开
+      feigned_death_retired: 假死退场
+    publicMaskLabel: 公开身份伪装
+    publicMaskPlaceholder: 对外展现的职业、性格特征或伪装表象
+    knownByLabel: 知情人名单（绑定其他角色卡）
+    knownByEmptyHint: 暂无其他角色卡可绑定，或全员尚未知晓真身
+    knownByCount: 已绑定 {count} 位知情人
+    isolationAnchorsLabel: 防泄底禁区（隔离线索）
+    unmaskConditionLabel: 掉马触发条件
+    unmaskConditionPlaceholder: 什么情境下会被识破或主动掀牌
+    plannedRevealLabel: 预计掉马锚点（章节 / 集数）
+    plannedRevealPlaceholder: 例：EP-24 / 第 45 章
+  namingProfile:
+    sectionTitle: 命名与考据档案
+    filledCount: "已填 {count} 项"
+    emptyHint: 记录角色命名的语源典故、命运判词、封闭序列席位、曾用弃用名、人物称谓矩阵与衍生词。
+    emptyAddCta: 添加命名考据档案
+    identityBlockTitle: 命名坐标与原名
+    tierLabel: 阶梯档位
+    tierUnset: 未设
+    tierHint:
+      S: 主角或核心主线人物：允许完整典故与多维隐喻
+      A: 核心对手、盟友或阵营领袖：强调辨识度与序列归属
+      B: 常驻配角：突出行当、阵营特征与声韵好记
+      C: 具名路人：贴近日常烟火气，避免过重华丽词
+    paradigmLabel: 命名范式
+    paradigmPlaceholder: 例：大陆分区 / 战术代号双轨 / 东方古典字号
+    cultureLockLabel: 语源锁
+    cultureLockPlaceholder: 例：古德语·中世纪教会拉丁 / 江南书香宗族
+    originLanguageNameLabel: 母语原名
+    originLanguageNamePlaceholder: 例：Eulalia / せつな / 沈字敬之
+    loreBlockTitle: 核心考据与声韵
+    destinyAnchorLabel: 命运判词
+    destinyAnchorPlaceholder: 用一句话钉死这个名字背负的宿命或剧情隐喻…
+    etymologyLabel: 语源与典故拆解
+    etymologyPlaceholder: 拆解字根来源、化用典籍、历史/博物意象与人设呼应…
+    phoneticNoteLabel: 声韵 / 平仄说明
+    phoneticNotePlaceholder: 例：仄平仄收尾利落；避免与同阵营高声母角色混音
+    closedSetBlockTitle: 封闭序列与曾用名
+    closedSetNameLabel: 封闭序列名
+    closedSetNamePlaceholder: 例：十二岁兽 / 七宗罪 / 愚人众十一席
+    closedSetSeatLabel: 序列席位
+    closedSetSeatPlaceholder: 例：第三席 / 坎位 / 未启封留白
+    deprecatedNamesLabel: 曾用 / 弃用名
+    deprecatedNamesInputAria: 添加曾用名或已废弃代号
+    deprecatedNamesPlaceholder: 输入曾用名、旧代号或废案名，回车添加
+    removeDeprecatedAria: "移除曾用名「{name}」"
+    addressMatrixTitle: 称谓矩阵
+    addressMatrixHint: 谁 → 怎么称呼 → 场合备注
+    addressMatrixEmpty: 尚未登记其他角色对本人的称呼差异。
+    addressSpeakerLabel: 称呼者
+    addressSpeakerPlaceholder: 谁（如：师尊 / 敌对阵营）
+    addressValueLabel: 称呼方式
+    addressValuePlaceholder: 怎么称呼（如：阿砚 / 执律大人）
+    addressContextLabel: 场合备注
+    addressContextPlaceholder: 场合备注（可选，如：私下独处 / 公开仪式）
+    removeAddressAria: "删除「{speaker}」的称谓「{address}」"
+    derivedTermsTitle: 衍生命名
+    derivedTermsHint: 招式、专武、称号或关联器物名
+    derivedTermsInputAria: 添加衍生命名条目
+    derivedTermsPlaceholder: 输入招式、专武、称号等衍生词，回车添加
+    removeDerivedAria: "移除衍生命名「{term}」"
+    addBtn: 添加
+  characterCraft:
+    onionOuterHint: "表层钩子"
+    onionMaskHint: "中层防线与手腕"
+    onionCoreHint: "底层内核"
+    socialMaskPlaceholder: "面对外人时的防线、社交手腕或刻意维持的体面面具…"
+    ironicPropPlaceholder: "与身份形成反差的随身旧物或信物，如残破怀表、掉漆挂件…"
+    idleActionsTitle: "三态待机微动作"
+    idleActionsCount: "已填 {count}/3"
+    idleActionsEmptyHint: "按松弛、撒谎破绽与战斗决断三态记录微动作，减少重复神态套话。"
+    idleActionsAddCta: "补充三态微动作"
+    idleRelaxedPlaceholder: "独处或毫无戒备时的自然小动作，如慢悠悠抛接旧硬币…"
+    idleTensePlaceholder: "紧张、防备或说谎时不自觉露出的细微破绽，如摩挲袖口…"
+    idleCombatPlaceholder: "进入战斗或下定决心前的标志起手动作，如摘下手套、压低肩线…"
+  suppression:
+    sectionTitle: 中盘封禁 / 休眠破局弧
+    sectionHint: 规划金手指或系统的阶段受限、禁用能力与替代破局手段
+    activeBanner: 当前处于封禁弧生效期：写作上下文将同步强调期间严禁能力清单
+    emptyAddCta: ＋ 添加中盘封禁 / 休眠弧
+    addAnother: ＋ 新增封禁弧
+    removeAria: 删除封禁弧「{name}」
+    removeBtn: 移除
+    unnamed: 未命名封禁弧
+    currentlyActiveLabel: 当前正处于此封禁期
+    activeBadge: 生效中
+    titleLabel: 封禁弧名称
+    titlePlaceholder: 例：北境灵脉枯竭期 / 核心模块休眠
+    modeLabel: 受限模式
+    mode:
+      full_seal: 彻底封禁休眠
+      downgraded_subaccount: 降级子权限运行
+      backlash_inverted: 反噬代价倒挂
+      stolen_contested: 被夺 / 权限争夺中
+    fromEpisodeLabel: 起始章 / 集
+    fromEpisodePlaceholder: 例：EP-30 / 第 30 章
+    toEpisodeLabel: 结束章 / 集
+    toEpisodePlaceholder: 例：EP-42 / 第 42 章
+    volumeIndexLabel: 所属卷序（可选）
+    triggerConditionLabel: 封禁原因 / 触发事件
+    triggerConditionPlaceholder: 因何种剧情代价或外部压制进入封禁
+    forbiddenCapabilitiesLabel: 期间严禁能力
+    fallbackMeansLabel: 替代破局手段
+    fallbackMeansPlaceholder: 失去常规依仗后，靠什么布局、技法、盟友或信息差破局
+    breakthroughConditionLabel: 恢复条件
+    breakthroughConditionPlaceholder: 达成何种节点后解封或完成蜕变
+    postEvolutionNoteLabel: 解封后蜕变备注（可选）
+  timeline:
+    factsTrackTitle: 已写正文事实
+    factsTrackSubtitle: 仅展示已落笔章节提炼的客观变动与关系演化，点击可跳回原句核对
+    factsEmptyTitle: 暂无已落笔正文轨迹
+    factsEmptyDesc: 随着正文章节推进与同步，本卡在各章的状态变化、关键互动和原句证据会自动按章归档到这里。
+    loading: 正在读取按章变化轨迹…
+    jumpToQuote: ↗ 跳回原句
+    jumpUnavailable: 当前证据对应章节暂不可直接定位（可能尚未保存或内容已变更）
+    chapterLabel: 第 {chapter} 章
+    chapterFallback: 章节 {id}
+    unanchoredFactLabel: 已记录正文事实
+    fieldChangeVerb: 「{field}」更新为：{value}
+    fieldClearedVerb: 「{field}」状态解除
+    relationEdgeSummary: 与「{peer}」关系演化：{relation}
+    evidenceSummaryFallback: 正文关键情节记录
+    currentBadge: 当前最新
+    plannedTrackTitle: 后续规划转折 · 未入正文
+    plannedTrackSubtitle: 汇总成长弧线、马甲预计掉马锚与封禁破局规划；未落笔前仅作大纲预告，不混入已写事实
+    plannedEmptyDesc: 暂未登记后续规划转折（可在成长弧线、多重马甲或封禁弧中补充）
+    sourceGrowthCurve: 成长弧线
+    sourceGrowthTurn: 规划转折：{text}
+    sourceGrowthRegression: 受挫波折：{text}
+    sourceGrowthEnd: 终局指向：{text}
+    sourceMasquerade: 马甲掉马预告
+    masqueradeRevealSummary: 马甲「{codename}」预计掉马
+    masqueradeConditionNote: 触发条件：{condition}
+    sourceSuppression: 金手指封禁弧
+    suppressionRangeSummary: 封禁弧「{title}」（{mode}）
+    suppressionFallbackNote: 替代破局：{means} · 恢复条件：{condition}
+    sourceEvolutionStage: 阶段演化规划
+    evolutionStageSummary: 阶段「{label}」（{status}）
+    evolutionStageTraceNote: 旧态残影：{trace}
+    evolutionStageTaboosNote: 阶段禁写：{taboos}
+    plannedAnchorUnset: 待定章节
+  evolution:
+    sectionTitle: 阶段演化与状态覆写
+    sectionHint: 规划全类型设定卡随分卷/章节发生的状态跃迁、字段覆写、旧态残影与阶段禁写红线
+    activeBanner: 当期演化摘要：{summary}
+    emptyAddCta: ＋ 添加阶段演化节点
+    addAnother: ＋ 新增演化阶段
+    removeAria: 删除演化阶段「{name}」
+    removeBtn: 移除
+    unnamed: 未命名阶段
+    labelField: 阶段名称
+    labelPlaceholder: 例：筑基蜕变期 / 宗门覆灭流亡态 / 解封二阶
+    statusLabel: 阶段生命周期
+    status:
+      planned: 规划待发生
+      active: 当前生效中
+      retired: 已退场留痕
+    visibilityLabel: 视角暴露规则
+    visibility:
+      public: 正文公开可见
+      author_only: 仅作者暗线
+    sourceBadge:
+      author: 作者手建
+      story_sync: 正文同步
+      deep_inquiry: 深度推演
+    phaseRefLabel: 所属分卷 / 阶段锚点
+    phaseRefPlaceholder: 例：phase-2 / 第二卷
+    fromEpisodeLabel: 起始集纲锚点
+    fromEpisodePlaceholder: 例：EP-12
+    toEpisodeLabel: 结束集纲锚点
+    toEpisodePlaceholder: 例：EP-25
+    hardFromChapterLabel: 已落盘起始章（硬锚优先）
+    hardFromChapterPlaceholder: 例：ch-12
+    hardToChapterLabel: 已落盘结束章（可选）
+    hardToChapterPlaceholder: 例：ch-25
+    triggerSummaryLabel: 阶段触发事件摘要
+    triggerSummaryPlaceholder: 因何种剧情突破、变故或转折进入本阶段
+    residualTraceLabel: 退场后旧态残影（Residual Trace）
+    residualTracePlaceholder: 例：左手经脉暗伤未愈 / 废墟断碑威压犹存
+    stageTaboosLabel: 本阶段禁写红线
+    fieldOverridesLabel: 卡片内置字段覆写（如 personality.surface → 铁血长老）
+    fieldOverridePathPlaceholder: 字段路径（例：personality.surface）
+    fieldOverrideValuePlaceholder: 本阶段覆写值
+    addFieldOverride: ＋ 添加内置字段覆写
+    customOverridesLabel: 自定义模板字段覆写（details.<key>）
+    customOverrideKeyPlaceholder: 自定义键名（例：cultivationRealm）
+    customOverrideValuePlaceholder: 本阶段覆写值
+    addCustomOverride: ＋ 添加自定义字段覆写
+    removeOverrideAria: 删除覆写项 {key}
+  ledger:
+    toggleTitle: 高级状态与视角调试台账
+    toggleHint: 展开查看底层 H/T/POV 视角快照、记录序补丁与跨视角对拍详情
+  chessCard:
+    title: 活棋手独立议程与底线
+    tierBadgeS: S 级核心活棋手
+    tierBadgeA: A 级常驻活棋手
+    activeBadge: 幕后演进活跃
+    lockedBadge: 防改锁已护持
+    clockPending: 暂未录入幕后最新动向
+    clockStatus: "最近幕后动向：{summary}"
+    openUndercurrentBtn: 暗流时钟
+    openGraphBtn: 人物关系与认知网
+    misalignmentTitle: 戏剧错位配置（可选）
+    misalignmentHint: 记录内在特质与外在处境的反差、触发线索词及反转效果，写章参考与推演会自动提示
+    misalignmentAddBtn: ＋ 添加戏剧错位
+    misalignmentClearBtn: 清除配置
+    misalignmentKindLabel: 错位反差类型
+    misalignmentKind:
+      skill_scene_mismatch: 技能与场景反差
+      identity_value_mismatch: 身份与三观反差
+      forced_persona_contrast: 伪装与本性反差
+    misalignmentIncompleteHint: 补全内在特质、外在处境、至少 1 个线索词与反转效果后即会完整保存
+    promoteTitle: "✨ 建议升格为 A 级活棋手"
+    promoteDefaultReason: 该角色近章出场频繁或牵动关键主线，升为 A 级后将拥有独立议程与幕后推演席位
+    promoteReasonTemplate: "{name}（{tier} 级）{reasons}，适合晋升为 A 级活棋手"
+    promoteReasonSeparator: "，"
+    promoteReasonSTierEdges: "已与 S 级核心角色建立 {count} 条因果关系边"
+    promoteReasonChapters: "累计出场 {count} 章"
+    promoteReasonStateChanges: "发生 {count} 次状态变化"
+    promoteReasonMentions: "累计被提及 {count} 次"
+    promoteBtn: "✨ 升为 A 级活棋手"
+    promoteConfirmTitle: 确认将「{name}」升为 A 级活棋手？
+    promoteConfirmHint: 升格后会开启顶置独立议程卡，并纳入后续世界暗流演进；不改动已写正文。
+    promoteConfirmAction: 确认升格
+    promoteCancelAction: 暂不升格
+    promoteDismissBtn: 忽略建议
+    promoteLockedNotice: 本卡已开启防改锁，须先解锁后才能执行升格操作（尊重作者防改边界）。
+    promoteSuccessToast: "已将「{name}」升为 A 级活棋手，可直接在顶部填写独立议程。"
+    promoteBlockedToast: 防改锁已拦截本次升格，请先调整卡片防改锁模式。
+    promoteFailedToast: 升格请求未成功，请稍后再试。
+
+# ── locationCards ──
+locationCards:
+  cardLabel: "{name}（{id}）"
+  copy: 复制地点卡
+  merge: 合并地点
+  survivor: 保留的地点
+  chooseSurvivor: 请选择要保留的地点
+  mergeConfirm: 当前地点将被移除，其地图引用将转向保留的地点。此次合并无法自动撤销。
+  saving: 正在通过原生作者保存地点…
+  failed: 地点未能保存，草稿已保留。
+  unknown: 操作结果尚未确认。请先核对原操作，再进行其他更改。
+  pending_external: 地点卡已确认，地图步骤尚未完成。
+  read-failed: 地点卡回执已确认，但回读失败。请重试回读，不要重复写入。
+  changed: 地点卡回执已确认，但项目随后发生了变化。请核对当前地点卡后再继续。
+  merge-no-inverse: 合并已确认，当前没有原生取消合并操作。
+  reconcile: 核对原操作／回读
+  resume: 继续地图步骤
+  saveDraft: 保存保留的草稿
+  discardDraft: 丢弃草稿
+  useCurrent: 采用当前回读
+  references: "地图引用：{objects} 个对象，{bindings} 条绑定。删除会保留这些引用，供后续处理。"

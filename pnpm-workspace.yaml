@@ -2,3 +2,132 @@ packages:
   - apps/desktop/*
   - apps/desktop/client/*
   - packages/*
+  - "apps/desktop/client/shell/main/runtime/cliBridge/claudeCode/sdk-runtime"
+  - apps/diagnostics-worker
+
+# pnpm 12: package.json#pnpm 不再读取，配置迁入此处（2026-10-20 依赖现代化）。
+# allowBuilds 取代 onlyBuiltDependencies（name -> bool 映射，pnpm 12 自身 workspace state 同款 schema）。
+# better-sqlite3 13 为 N-API prebuild（无 install script），不再列允许项——若未来版本
+# 重新携带构建脚本，缺省拒绝会显式警告而不是静默执行。
+# electron 45.6.1 二进制按需拉取（本仓 .npmrc electron_mirror）。
+# electron: true 为恢复脚本时的预授权。
+allowBuilds:
+  "@swc/core": true
+  electron: true
+  esbuild: true
+  # 显式拒绝的传递包 install 脚本（2026-10-20 核实）：
+  # @google/genai preinstall 是 no-op echo；protobufjs postinstall 仅捐助提示；
+  # electron-winstaller install 只为 Squirrel 目标选 7z 架构（本项目用 NSIS，不走该路径）。
+  "@google/genai": false
+  electron-winstaller: false
+  protobufjs: false
+  # Lance 的可选 transformers 链使用随包分发的原生预编译模块；
+  # 不运行 ONNX 的额外 CUDA 下载或 sharp 的本机源码构建探测。
+  onnxruntime-node: false
+  sharp: false
+
+minimumReleaseAgeExclude:
+  - "@fluentui/keyboard-keys@9.0.10"
+  - "@fluentui/priority-overflow@9.4.4"
+  - "@fluentui/react-accordion@9.12.6"
+  - "@fluentui/react-aria@9.17.17"
+  - "@fluentui/react-avatar@9.11.11"
+  - "@fluentui/react-badge@9.5.9"
+  - "@fluentui/react-breadcrumb@9.4.9"
+  - "@fluentui/react-button@9.11.4"
+  - "@fluentui/react-card@9.7.5"
+  - "@fluentui/react-carousel@9.9.17"
+  - "@fluentui/react-checkbox@9.6.7"
+  - "@fluentui/react-color-picker@9.3.4"
+  - "@fluentui/react-combobox@9.17.10"
+  - "@fluentui/react-components@9.75.3"
+  - "@fluentui/react-context-selector@9.2.22"
+  - "@fluentui/react-dialog@9.18.7"
+  - "@fluentui/react-divider@9.7.7"
+  - "@fluentui/react-drawer@9.13.6"
+  - "@fluentui/react-field@9.5.7"
+  - "@fluentui/react-image@9.4.7"
+  - "@fluentui/react-infolabel@9.4.29"
+  - "@fluentui/react-input@9.8.10"
+  - "@fluentui/react-jsx-runtime@9.4.8"
+  - "@fluentui/react-label@9.4.7"
+  - "@fluentui/react-link@9.8.7"
+  - "@fluentui/react-list@9.7.1"
+  - "@fluentui/react-menu@9.25.10"
+  - "@fluentui/react-message-bar@9.7.10"
+  - "@fluentui/react-motion-components-preview@0.15.11"
+  - "@fluentui/react-motion@9.16.6"
+  - "@fluentui/react-nav@9.4.11"
+  - "@fluentui/react-overflow@9.9.6"
+  - "@fluentui/react-persona@9.7.13"
+  - "@fluentui/react-popover@9.14.11"
+  - "@fluentui/react-portal@9.8.18"
+  - "@fluentui/react-positioning@9.23.5"
+  - "@fluentui/react-progress@9.5.8"
+  - "@fluentui/react-provider@9.22.24"
+  - "@fluentui/react-radio@9.6.8"
+  - "@fluentui/react-rating@9.4.9"
+  - "@fluentui/react-search@9.4.10"
+  - "@fluentui/react-select@9.5.9"
+  - "@fluentui/react-shared-contexts@9.26.5"
+  - "@fluentui/react-skeleton@9.7.8"
+  - "@fluentui/react-slider@9.6.9"
+  - "@fluentui/react-spinbutton@9.6.9"
+  - "@fluentui/react-spinner@9.8.8"
+  - "@fluentui/react-swatch-picker@9.6.4"
+  - "@fluentui/react-switch@9.7.8"
+  - "@fluentui/react-table@9.20.0"
+  - "@fluentui/react-tabs@9.12.7"
+  - "@fluentui/react-tabster@9.26.20"
+  - "@fluentui/react-tag-picker@9.11.0"
+  - "@fluentui/react-tags@9.9.10"
+  - "@fluentui/react-teaching-popover@9.7.10"
+  - "@fluentui/react-text@9.6.22"
+  - "@fluentui/react-textarea@9.7.9"
+  - "@fluentui/react-theme@9.2.3"
+  - "@fluentui/react-toast@9.8.6"
+  - "@fluentui/react-toolbar@9.8.8"
+  - "@fluentui/react-tooltip@9.10.9"
+  - "@fluentui/react-tree@9.17.2"
+  - "@fluentui/react-utilities@9.27.1"
+  - "@fluentui/tokens@1.0.0-alpha.25"
+  - "@typescript-eslint/eslint-plugin@8.74.0"
+  - "@typescript-eslint/parser@8.74.0"
+  - "@typescript-eslint/project-service@8.74.0"
+  - "@typescript-eslint/scope-manager@8.74.0"
+  - "@typescript-eslint/tsconfig-utils@8.74.0"
+  - "@typescript-eslint/type-utils@8.74.0"
+  - "@typescript-eslint/types@8.74.0"
+  - "@typescript-eslint/typescript-estree@8.74.0"
+  - "@typescript-eslint/utils@8.74.0"
+  - "@typescript-eslint/visitor-keys@8.74.0"
+  - typescript-eslint@8.74.0
+
+overrides:
+  # Pi 运行时单实例：file: tarball 补丁制品（patches/pi-runtime，README.md 为补丁 ledger）。
+  # 2026-12-06: official Pi 1.8.0 six-package baseline (pi-ai, pi-durable, chord,
+  # pi-codemode, pi-telemetry, pi-schema; plus transitive @earendil-works/pi-images@0.1.1);
+  # managed Closure seams (incl. selectCut system-message fix) are recorded in
+  # patches/pi-runtime/artifacts.json. Former @google/genai transport patch remains retired
+  # because upstream @google/genai@3.6.1 natively supports per-instance HttpOptions.fetch.
+  "@earendil-works/pi-ai": "file:patches/pi-runtime/tarballs/pi-ai-1.8.0-closure.tgz"
+  "@earendil-works/chord": "file:patches/pi-runtime/tarballs/chord-1.8.0.tgz"
+  "@earendil-works/pi-telemetry": "1.8.0"
+  "@earendil-works/pi-schema": "1.8.0"
+  # Claude Agent SDK 的各平台 CLI 二进制 optionalDependencies 分发排除（不分发平台 CLI）。
+  "@anthropic-ai/claude-agent-sdk>@anthropic-ai/claude-agent-sdk-linux-x64": "-"
+  "@anthropic-ai/claude-agent-sdk>@anthropic-ai/claude-agent-sdk-linux-arm64": "-"
+  "@anthropic-ai/claude-agent-sdk>@anthropic-ai/claude-agent-sdk-linux-x64-musl": "-"
+  "@anthropic-ai/claude-agent-sdk>@anthropic-ai/claude-agent-sdk-linux-arm64-musl": "-"
+  "@anthropic-ai/claude-agent-sdk>@anthropic-ai/claude-agent-sdk-darwin-x64": "-"
+  "@anthropic-ai/claude-agent-sdk>@anthropic-ai/claude-agent-sdk-darwin-arm64": "-"
+  "@anthropic-ai/claude-agent-sdk>@anthropic-ai/claude-agent-sdk-win32-x64": "-"
+  "@anthropic-ai/claude-agent-sdk>@anthropic-ai/claude-agent-sdk-win32-arm64": "-"
+  # 依赖收敛与安全传递升级（2026-12-06）：
+  "@types/node": "^24.19.2"
+  "undici": "8.14.1"
+  "@electron/asar": "4.3.4"
+  "body-parser": ">=2.4.0"
+  "hono": ">=4.13.16"
+  "@hono/node-server": ">=2.1.6"
+  "fast-uri": "^3.1.9"

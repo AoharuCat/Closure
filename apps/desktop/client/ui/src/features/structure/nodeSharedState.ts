@@ -50,9 +50,12 @@ type Listener = () => void;
 const listenersByNode = new Map<string, Set<Listener>>();
 /** 悬停全键订阅者（AssocLayer 渲染滤集——唯一消费者，单例级成本）。 */
 const hoverKeyListeners = new Set<Listener>();
+/** 因果时间轴当前悬停泳道 ID（仅供 SupplyEdges 覆盖层订阅，消除 3,000 格全表 React 重绘）。 */
+const hoveredTimelineLineListeners = new Set<Listener>();
 
 const previewByNode = new Map<string, NodePreviewRange>();
 let hoverKey: NodeHoverKey | null = null;
+let hoveredTimelineLineId: string | null = null;
 
 function notifyNode(nodeId: string): void {
   const set = listenersByNode.get(nodeId);
@@ -147,10 +150,30 @@ function getHoverKey(): NodeHoverKey | null {
   return hoverKey;
 }
 
+/** 发布因果时间轴悬停泳道 ID（同值 no-op，跨同泳道章节格零通知）。 */
+export function setHoveredTimelineLineId(lineId: string | null): void {
+  if (hoveredTimelineLineId === lineId) return;
+  hoveredTimelineLineId = lineId;
+  for (const cb of hoveredTimelineLineListeners) cb();
+}
+
+export function useHoveredTimelineLineId(): string | null {
+  return useSyncExternalStore(subscribeHoveredTimelineLine, getHoveredTimelineLine);
+}
+function subscribeHoveredTimelineLine(cb: Listener): () => void {
+  hoveredTimelineLineListeners.add(cb);
+  return () => hoveredTimelineLineListeners.delete(cb);
+}
+function getHoveredTimelineLine(): string | null {
+  return hoveredTimelineLineId;
+}
+
 /** 测试专用：整仓复位（防用例间模块态泄漏——生产零消费者）。 */
 export function __resetNodeSharedStateForTests(): void {
   previewByNode.clear();
   hoverKey = null;
+  hoveredTimelineLineId = null;
   listenersByNode.clear();
   hoverKeyListeners.clear();
+  hoveredTimelineLineListeners.clear();
 }

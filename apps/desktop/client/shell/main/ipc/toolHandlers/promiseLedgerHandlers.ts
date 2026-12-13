@@ -1,3 +1,7 @@
+import { bindGroundedBeatActions, sourceBeatOccurrences } from './groundedBeatOccurrences';
+import { authorReferenceRead, resolveBoundedAuthorConstraint } from './authorReferenceRead';
+import { checkCreativeFieldWriteAllowedForTrack } from './creativeFieldDualTrackGuard';
+import { readPackageBPromiseProgress } from '../../narrativeTime/packageBPromiseProgress';
 /**
  * Story 6.5 Promise ledger tool handlers (ADR-3 / ADR-14 / design §2 / §5 方案 C).
  *
@@ -54,35 +58,40 @@
  */
 import type { ToolHandler } from './types';
 import {
-  applyPromiseActions,
-  promiseActionSchema,
+  applyPromiseLifecycleActions,
+  promiseLifecycleActionSchema,
+  sceneGraphSchema,
+  episodeOutlineSchema,
   promiseRegistrySchema,
-  type PromiseAction,
+  type PromiseLifecycleAction,
   type PromiseRegistry,
-} from '@orison/shared-contracts';
+} from '@closure/shared-contracts';
+import { collectAdultProjectEpisodeIds } from '../../db/worldStateRepository';
 import { withProjectLock } from '../../fs/projectWriteLock';
+import {
+  isShowcaseSandboxTarget,
+  resolveProjectEffectiveRatingTrack,
+} from '../showcaseExecutionPolicy';
+import { effectApplied } from './effectEvidence';
+import { applyNativeCreativeField } from './nativeCreativeFieldApply';
+import { isRestrictedJsonRecord, pruneRestrictedJsonValue } from './restrictedBlockSanitizer';
+import {
+  assertNativeChapterSourceCurrent,
+  nativeChapterCreativeMutations,
+  readNativeChapterProjectDocumentWithSha,
+} from '../../runtime/nativeChapterSourceReceipt';
 
-/**
- * readPromiseRegistry result (mirror InfoReleaseReadResult): distinguishes
- * legit-empty from corrupt so the update handler never projects onto a fresh
- * registry and `action:'set'` overwrites real (unreadable) data.
- * - `absent`: project loads but has no promise_registry field (new project /
- *   field never written). Fresh empty registry is the correct base for
- *   incremental edits (additive — promise_registry is optional in
- *   projectDocumentSchema).
- * - `ok`: promise_registry field present and schema-valid.
- * - `corrupt`: promise_registry field present but schema-invalid, OR loadProject
- *   returned null (whole project document corrupt/missing). Refuse to stage.
- */
+const ADULT_PRUNE_OPTS = { stripAuthorOnly: false, stripAdultOnly: true } as const;
+
 type PromiseReadResult =
-  | { status: 'absent'; registry: PromiseRegistry }
-  | { status: 'ok'; registry: PromiseRegistry }
+  | { status: 'absent'; registry: PromiseRegistry; doc: Record<string, unknown> }
+  | { status: 'ok'; registry: PromiseRegistry; doc: Record<string, unknown> }
   | { status: 'corrupt'; reason: string };
 
 async function readPromiseRegistry(projectDir: string): Promise<PromiseReadResult> {
   let doc: Record<string, unknown> | null;
   try {
-    const { loadProject } = await import('@orison/desktop-local-bff');
+    const { loadProject } = await import('../../sync');
     doc = loadProject(projectDir) as Record<string, unknown> | null;
   } catch (err) {
     // loadProject normally catches + returns null; a throw here is unexpected.
@@ -99,19 +108,17 @@ async function readPromiseRegistry(projectDir: string): Promise<PromiseReadResul
   if (doc === null) {
     return {
       status: 'corrupt',
-      reason:
-        '项目设定文件无法读取（可能损坏或缺失）；为安全起见拒绝暂存 Promise 台账的增量编辑',
+      reason: '项目设定文件无法读取（可能损坏或缺失）；为安全起见拒绝暂存 Promise 台账的增量编辑',
     };
   }
 
   const raw = doc.promise_registry;
   if (raw == null) {
-    // Legit empty: project loads fine but has no promise_registry field yet.
-    return { status: 'absent', registry: promiseRegistrySchema.parse({}) };
+    return { status: 'absent', registry: promiseRegistrySchema.parse({}), doc };
   }
 
   try {
-    return { status: 'ok', registry: promiseRegistrySchema.parse(raw) };
+    return { status: 'ok', registry: promiseRegistrySchema.parse(raw), doc };
   } catch (err) {
     const reason = err instanceof Error ? err.message : String(err);
     console.warn(
@@ -126,13 +133,7 @@ function optionalNonEmptyString(v: unknown): string | undefined {
   return typeof v === 'string' && v.length > 0 ? v : undefined;
 }
 
-/**
- * query_promise：读 project.yaml promise_registry（promises + beats），可按 sceneId/episodeId
- * 收窄（beats 携带 sceneRef/episodeId；filter 命中的 beat 所属 promise 一并返回，子集自洽）。
- * 读工具。promise-emergence-node（Phase D，避重复登记）/ 4.4 cross-arc 完整性 / leader 消费。
- * 永不抛。
- */
-export const queryPromiseHandler: ToolHandler = async ({ params, projectDir }) => {
+const queryPromiseHandlerReference: ToolHandler = async ({ params, projectDir, readContext }) => {
   const sceneId = optionalNonEmptyString(params.sceneId);
   const episodeId = optionalNonEmptyString(params.episodeId);
 
@@ -143,9 +144,90 @@ export const queryPromiseHandler: ToolHandler = async ({ params, projectDir }) =
       output: `Promise 台账无法读取：${result.reason}`,
     };
   }
-  // absent（项目无 promise_registry 字段）→ 当空 registry（additive：未填 = 空，非 corrupt）。
+  const constraint = resolveBoundedAuthorConstraint(projectDir, readContext);
+  const allowAdult =
+    !isShowcaseSandboxTarget({ projectDir }) &&
+    resolveProjectEffectiveRatingTrack(projectDir, { readContext }).allowAdult;
+  const adultEpisodeIds = allowAdult
+    ? new Set<string>()
+    : collectAdultProjectEpisodeIds(projectDir);
+  const adultSceneIds = new Set<string>();
+  const sceneAnchors = new Map<string, string[]>();
+  const rawSg = result.doc.scene_graph as { nodes?: unknown[] } | undefined;
+  for (const rawNode of Array.isArray(rawSg?.nodes) ? rawSg.nodes : []) {
+    if (!rawNode || typeof rawNode !== 'object' || Array.isArray(rawNode)) continue;
+    const node = rawNode as Record<string, unknown>;
+    const id = typeof node.id === 'string' ? node.id.trim() : '';
+    if (!id) continue;
+    const anchors = [
+      typeof node.episodeId === 'string' ? node.episodeId.trim() : '',
+      ...(Array.isArray(node.presentationSpans)
+        ? (node.presentationSpans as Array<{ episodeId?: unknown }>).map((s) =>
+            typeof s?.episodeId === 'string' ? s.episodeId.trim() : '',
+          )
+        : []),
+    ].filter(Boolean);
+    sceneAnchors.set(id, anchors);
+    if (
+      !allowAdult &&
+      (anchors.some((ep) => adultEpisodeIds.has(ep)) ||
+        isRestrictedJsonRecord(node, ADULT_PRUNE_OPTS))
+    ) {
+      adultSceneIds.add(id);
+    }
+  }
+
   let promises = result.registry.promises;
   let beats = result.registry.beats;
+  let arrangements = result.registry.arrangements ?? [];
+  const allWithTimeline = new Set([
+    ...beats.map((b) => b.promiseId),
+    ...arrangements.map((a) => a.promiseId),
+  ]);
+
+  if (!allowAdult) {
+    beats = beats
+      .filter(
+        (b) =>
+          !(b.episodeId && adultEpisodeIds.has(b.episodeId)) &&
+          !adultSceneIds.has(b.sceneRef) &&
+          !isRestrictedJsonRecord(b as unknown as Record<string, unknown>, ADULT_PRUNE_OPTS),
+      )
+      .map((b) => pruneRestrictedJsonValue(b, ADULT_PRUNE_OPTS));
+    arrangements = arrangements
+      .filter(
+        (a) =>
+          !adultEpisodeIds.has(a.episodeId) &&
+          !(a.sceneRef && adultSceneIds.has(a.sceneRef)) &&
+          !isRestrictedJsonRecord(a as unknown as Record<string, unknown>, ADULT_PRUNE_OPTS),
+      )
+      .map((a) => pruneRestrictedJsonValue(a, ADULT_PRUNE_OPTS));
+    const adultSafeIds = new Set([...beats, ...arrangements].map((b) => b.promiseId));
+    promises = promises
+      .filter((p) => {
+        if (isRestrictedJsonRecord(p as unknown as Record<string, unknown>, ADULT_PRUNE_OPTS))
+          return false;
+        if (p.deadlineEpisodeId && adultEpisodeIds.has(p.deadlineEpisodeId)) return false;
+        if (p.resolvedChapter && adultEpisodeIds.has(p.resolvedChapter)) return false;
+        if (allWithTimeline.has(p.id) && !adultSafeIds.has(p.id)) return false;
+        return true;
+      })
+      .map((p) => pruneRestrictedJsonValue(p, ADULT_PRUNE_OPTS));
+  }
+
+  if (constraint.bounded) {
+    beats = beats.filter((b) => {
+      if (b.episodeId !== undefined) return constraint.allowedEpisodeIds.has(b.episodeId);
+      const anchors = sceneAnchors.get(b.sceneRef);
+      return (
+        anchors === undefined ||
+        (anchors.length > 0 && anchors.every((ep) => constraint.allowedEpisodeIds.has(ep)))
+      );
+    });
+    arrangements = arrangements.filter((a) => constraint.allowedEpisodeIds.has(a.episodeId));
+    const visibleIds = new Set([...beats, ...arrangements].map((b) => b.promiseId));
+    promises = promises.filter((p) => !allWithTimeline.has(p.id) || visibleIds.has(p.id));
+  }
 
   if (sceneId || episodeId) {
     const filteredBeats = beats.filter((b) => {
@@ -155,7 +237,11 @@ export const queryPromiseHandler: ToolHandler = async ({ params, projectDir }) =
     });
     // 子集自洽：只返回命中的 beat 所属的 promise（无 beat 的 promise 不挂具体场，
     // 不属于某 scene/episode 的「活跃 Promise」，filter 时排除）。
-    const ownerIds = new Set(filteredBeats.map((b) => b.promiseId));
+    arrangements = arrangements.filter(
+      (row) =>
+        (!episodeId || row.episodeId === episodeId) && (!sceneId || row.sceneRef === sceneId),
+    );
+    const ownerIds = new Set([...filteredBeats, ...arrangements].map((b) => b.promiseId));
     promises = promises.filter((p) => ownerIds.has(p.id));
     beats = filteredBeats;
   }
@@ -172,13 +258,33 @@ export const queryPromiseHandler: ToolHandler = async ({ params, projectDir }) =
       output: filterDesc
         ? `未找到匹配的 Promise（filter: ${filterDesc}）。`
         : '项目尚未登记 Promise（promise_registry 为空）。',
-      metadata: { ok: true, promiseCount: 0, beatCount: 0, promises: [], beats: [] },
+      metadata: {
+        ok: true,
+        promiseCount: 0,
+        beatCount: 0,
+        promises: [],
+        beats: [],
+        arrangements: [],
+        interpretation: 'author-intent',
+      },
     };
   }
   return {
     title: `query_promise (${promises.length} promise(s), ${beats.length} beat(s))`,
-    output: JSON.stringify({ promises, beats }, null, 2),
-    metadata: { ok: true, promiseCount: promises.length, beatCount: beats.length, promises, beats },
+    output: JSON.stringify(
+      { interpretation: 'author-intent', promises, beats, arrangements },
+      null,
+      2,
+    ),
+    metadata: {
+      ok: true,
+      promiseCount: promises.length,
+      beatCount: beats.length,
+      promises,
+      beats,
+      arrangements,
+      interpretation: 'author-intent',
+    },
   };
 };
 
@@ -191,7 +297,7 @@ export const queryPromiseHandler: ToolHandler = async ({ params, projectDir }) =
  */
 async function computeProjectedRegistry(
   projectDir: string,
-  actions: PromiseAction[],
+  actions: PromiseLifecycleAction[],
 ): Promise<{ ok: true; registry: PromiseRegistry } | { ok: false; message: string }> {
   // Project actions onto the current registry → full projected registry (mirror
   // sceneGraphUpdateHandler / infoReleaseMapUpdateHandler). CR-corrupt: refuse
@@ -208,7 +314,17 @@ async function computeProjectedRegistry(
   }
   const current = readResult.registry; // 'absent' -> fresh empty registry; 'ok' -> loaded registry
 
-  const projected = applyPromiseActions(current, actions);
+  // Resolve authored targets from the same current document inside the write lock.
+  // Legacy subject/beat edits do not need a scene structure.
+  const needsStructure = actions.some((action) => action.type === 'set_arrangement' && action.next);
+  const doc = needsStructure ? readNativeChapterProjectDocumentWithSha(projectDir).doc : {};
+  const projected = applyPromiseLifecycleActions(current, actions, {
+    graph: sceneGraphSchema.parse(needsStructure ? (doc.scene_graph ?? {}) : {}),
+    episodes:
+      needsStructure && Array.isArray(doc.episode_outlines)
+        ? doc.episode_outlines.map((row) => episodeOutlineSchema.parse(row))
+        : [],
+  });
 
   // Trust-boundary defense: re-validate the projection. applyPromiseActions is
   // pure mechanical by-id + natural-key beat merge, but a malformed entry (e.g.
@@ -251,9 +367,20 @@ async function computeProjectedRegistry(
  * promise_ledger_update → emergence 产的 Promise 永不落盘（feature 无效 + AC2 违反）。autoApply 模式绕开
  * PatchReview 直接落盘，emergence 自动画上闭环（mirror 6.6 world-state 自动写）。
  */
-export const promiseLedgerUpdateHandler: ToolHandler = async ({ params, projectDir }) => {
+export const promiseLedgerUpdateHandler: ToolHandler = async (ctx) => {
+  const { params, projectDir, abort } = ctx;
   const rawActions = (params as { actions?: unknown }).actions;
-  const actionList = Array.isArray(rawActions) ? rawActions : [];
+  let actionList: unknown[] = [];
+  if (Array.isArray(rawActions)) {
+    actionList = rawActions;
+  } else if (typeof rawActions === 'string' && rawActions.trim().startsWith('[')) {
+    try {
+      const parsed: unknown = JSON.parse(rawActions.trim());
+      if (Array.isArray(parsed)) actionList = parsed;
+    } catch {
+      // Leave invalid strings to empty/parse handling.
+    }
+  }
   // A1：emergence node 调时传 autoApply:true → 自动落盘 creative field（绕开 PatchReview）。
   // leader / Director 调缺省 false → field_patch envelope 走 UI patch-review。
   const autoApply = (params as { autoApply?: unknown }).autoApply === true;
@@ -261,9 +388,11 @@ export const promiseLedgerUpdateHandler: ToolHandler = async ({ params, projectD
   // Trust-boundary: parse each action through the discriminated-union schema.
   // An invalid action shape is surfaced to the LLM via the tool output rather
   // than silently dropping or persisting a malformed registry.
-  let actions: PromiseAction[];
+  let actions: PromiseLifecycleAction[];
   try {
-    actions = actionList.map((a) => promiseActionSchema.parse(a));
+    actions = (
+      await bindGroundedBeatActions({ projectDir, abort }, actionList, undefined, false)
+    ).map((a) => promiseLifecycleActionSchema.parse(a));
   } catch (err) {
     const reason = err instanceof Error ? err.message : String(err);
     return {
@@ -273,26 +402,212 @@ export const promiseLedgerUpdateHandler: ToolHandler = async ({ params, projectD
         '可用操作为 add_promise（promise 必填：id + title + summary；firstBeat 可选）/ ' +
         'add_beat（beat：promiseId + sceneRef + kind）/ update_beat（beatId + patch）/ ' +
         'remove_promise（promiseId）/ remove_beat（beatId）。',
+      ...(autoApply ? { isError: true } : {}),
     };
+  }
+
+  const authorIntent = actions.some(
+    (action) => action.type === 'set_arrangement' || action.type === 'author_control',
+  );
+  let docForTrack: Record<string, unknown> | null = null;
+  try {
+    const { loadProject } = await import('../../sync');
+    docForTrack = (loadProject(projectDir) as Record<string, unknown> | null) ?? null;
+  } catch {
+    docForTrack = null;
+  }
+  const promiseTargetIds = actions.flatMap((a) => {
+    const rec = a as unknown as Record<string, unknown>;
+    const ids: string[] = [];
+    for (const k of ['promiseId', 'beatId', 'sceneRef', 'episodeId']) {
+      if (typeof rec[k] === 'string' && rec[k]) ids.push(rec[k] as string);
+    }
+    if (
+      rec.promise &&
+      typeof rec.promise === 'object' &&
+      typeof (rec.promise as { id?: unknown }).id === 'string'
+    ) {
+      ids.push(String((rec.promise as { id: string }).id));
+    }
+    if (rec.beat && typeof rec.beat === 'object') {
+      const b = rec.beat as Record<string, unknown>;
+      if (typeof b.promiseId === 'string') ids.push(b.promiseId);
+      if (typeof b.sceneRef === 'string') ids.push(b.sceneRef);
+      if (typeof b.episodeId === 'string') ids.push(b.episodeId);
+    }
+    return ids;
+  });
+  const promiseTrackGuard = checkCreativeFieldWriteAllowedForTrack({
+    projectDir,
+    doc: docForTrack,
+    payload: {
+      actions,
+      fulfilledPromises: (params as { fulfilledPromises?: unknown }).fulfilledPromises,
+    },
+    readContext: ctx.readContext,
+    targetIds: promiseTargetIds,
+    fieldLabel: 'promise_ledger_update',
+  });
+  if (!promiseTrackGuard.allowed) {
+    return {
+      title: 'promise_ledger_update',
+      output: promiseTrackGuard.message!,
+      isError: true,
+      metadata: { ok: false, applied: false, reason: promiseTrackGuard.reason },
+    };
+  }
+  if (!autoApply && authorIntent) {
+    return {
+      title: 'promise_ledger_update',
+      output: 'Promise 计划与作者控制需要原生授权执行，不能作为字段补丁提交。',
+      metadata: { ok: false, reason: 'native-effect-required' },
+    };
+  }
+
+  if (autoApply && authorIntent) {
+    // The existing native adapter owns author permission, exact operands, target
+    // scope, current source, project lock, receipt and final observations.
+    return applyNativeCreativeField(ctx, 'promise_ledger_update', async () => {
+      actions = (await bindGroundedBeatActions(ctx, actions, params.groundingSource, true)).map(
+        (action) => promiseLifecycleActionSchema.parse(action),
+      );
+      const result = await computeProjectedRegistry(projectDir, actions);
+      if (!result.ok) return { ok: false, output: result.message };
+      return {
+        ok: true,
+        data: result.registry,
+        output: 'Promise 作者计划与控制已生效。',
+        metadata: {
+          promiseCount: result.registry.promises.length,
+          arrangementCount: result.registry.arrangements?.length ?? 0,
+        },
+      };
+    });
   }
 
   // ── autoApply 路径：emergence 自动落盘（mirror 6.6 world-state 自动写 closure_world_patch）──
   // 经 withProjectLock 串行化 read-modify-write（read + project + onFieldEdited 一原子单元，防并发编辑丢更新）。
   // onFieldEdited 内部 loadProject→mutate→save（source='agent'）；lock 保证 read 与 onFieldEdited 内 read 间无并发写。
   if (autoApply) {
+    let writerStarted = false;
     try {
       return await withProjectLock(projectDir, async () => {
+        actions = (
+          await bindGroundedBeatActions(
+            { projectDir, abort },
+            actions,
+            params.groundingSource,
+            true,
+          )
+        ).map((a) => promiseLifecycleActionSchema.parse(a));
         const result = await computeProjectedRegistry(projectDir, actions);
         if (!result.ok) {
-          return { title: 'promise_ledger_update', output: result.message };
+          return { title: 'promise_ledger_update', output: result.message, isError: true };
         }
-        const registry = result.registry;
+        let registry = result.registry;
+        const rawFulfilled = (params as { fulfilledPromises?: unknown }).fulfilledPromises;
+        if (Array.isArray(rawFulfilled) && rawFulfilled.length > 0) {
+          const fulfilledByPromiseId = new Map<
+            string,
+            { resolvedChapter: string; payoffBeatId?: string }
+          >();
+          for (const item of rawFulfilled) {
+            if (!item || typeof item !== 'object') continue;
+            const rec = item as {
+              promiseId?: unknown;
+              status?: unknown;
+              resolvedChapter?: unknown;
+              payoffBeatId?: unknown;
+            };
+            if (
+              typeof rec.promiseId === 'string' &&
+              rec.promiseId.length > 0 &&
+              rec.status === 'fulfilled' &&
+              typeof rec.resolvedChapter === 'string' &&
+              rec.resolvedChapter.length > 0
+            ) {
+              fulfilledByPromiseId.set(rec.promiseId, {
+                resolvedChapter: rec.resolvedChapter,
+                ...(typeof rec.payoffBeatId === 'string' && rec.payoffBeatId.length > 0
+                  ? { payoffBeatId: rec.payoffBeatId }
+                  : {}),
+              });
+            }
+          }
+          if (fulfilledByPromiseId.size > 0) {
+            const nextPromises = registry.promises.map((entry) => {
+              const fulfillment = fulfilledByPromiseId.get(entry.id);
+              if (!fulfillment || entry.autoFulfill === false || entry.status === 'abandoned') {
+                return entry;
+              }
+              const hasGroundedPayoff = registry.beats.some(
+                (beat) =>
+                  beat.promiseId === entry.id &&
+                  beat.kind === 'payoff' &&
+                  (!fulfillment.payoffBeatId || beat.id === fulfillment.payoffBeatId) &&
+                  typeof beat.grounding === 'string' &&
+                  beat.grounding.trim().length > 0,
+              );
+              if (!hasGroundedPayoff) return entry;
+              return {
+                ...entry,
+                status: 'fulfilled' as const,
+                paused: false,
+                resolvedChapter: fulfillment.resolvedChapter,
+                statusOrigin:
+                  entry.statusOrigin === 'initial'
+                    ? ('legacy-unknown' as const)
+                    : entry.statusOrigin,
+              };
+            });
+            const fulfilledCheck = promiseRegistrySchema.safeParse({
+              ...registry,
+              promises: nextPromises,
+            });
+            if (fulfilledCheck.success) {
+              registry = fulfilledCheck.data;
+            }
+          }
+        }
         // dynamic import local-bff（mirror readPromiseHandlers 的 dynamic import 模式，避 shell 静态依赖 local-bff）。
-        const { onFieldEdited } = await import('@orison/desktop-local-bff');
+        const { onFieldEdited } = await import('../../sync');
+        const native = await assertNativeChapterSourceCurrent(projectDir);
+        const beforeDocument = readNativeChapterProjectDocumentWithSha(projectDir);
+        const fresh = beforeDocument.doc;
+        if (native) {
+          const { projectDocumentSchema } = await import('@closure/shared-contracts');
+          const docCheck = projectDocumentSchema.safeParse({
+            ...fresh,
+            promise_registry: registry,
+          });
+          if (!docCheck.success) {
+            return {
+              title: 'promise_ledger_update',
+              output: `Promise 台账写入被拒（项目设定整体契约校验未通过，未修改文件）：${docCheck.error.message}`,
+              isError: true,
+              metadata: {
+                ok: false,
+                applied: false,
+                reason: 'document-schema-invalid',
+                nativeLeafDisposition: { status: 'failed-no-effect' },
+              },
+            };
+          }
+        }
+        abort.throwIfAborted();
+        writerStarted = true;
+        native?.markEffectStarted();
         onFieldEdited(projectDir, 'promise_registry', registry, {
           source: 'agent',
-          reason: 'Promise 涌现登记（emergence node 自动落盘，非人决策）',
+          reason: 'Promise 原生工具操作',
         });
+        const afterDocument = readNativeChapterProjectDocumentWithSha(projectDir);
+        const saved = afterDocument.doc;
+        const mutation = nativeChapterCreativeMutations('promise_registry', fresh, saved, {
+          before: beforeDocument,
+          after: afterDocument,
+        });
+        await native?.recordSourceMutation(mutation);
         return {
           title: 'promise_ledger_update',
           output: `Promise 台账已生效（${registry.promises.length} 条 Promise、${registry.beats.length} 条节拍，已写入项目设定）。`,
@@ -301,7 +616,10 @@ export const promiseLedgerUpdateHandler: ToolHandler = async ({ params, projectD
             applied: true,
             promiseCount: registry.promises.length,
             beatCount: registry.beats.length,
+            nativeChapterSourceMutation: mutation,
           },
+          // A2：onFieldEdited 同步落盘完成。
+          ...effectApplied('promise_ledger_update:autoApply'),
         };
       });
     } catch (err) {
@@ -311,7 +629,11 @@ export const promiseLedgerUpdateHandler: ToolHandler = async ({ params, projectD
       console.warn(`[promise_registry] autoApply landing failed for ${projectDir}: ${reason}`);
       return {
         title: 'promise_ledger_update',
-        output: `Promise 台账自动生效失败：${reason}。涌现登记的操作已产出但未落盘（链继续）。`,
+        output: `Promise 台账自动生效失败：${reason}。${writerStarted ? '落盘结果无法确认，需先核对本次操作。' : '涌现登记的操作已产出但未落盘（链继续）。'}`,
+        metadata: {
+          ok: false,
+          ...(writerStarted ? { nativeChapterSourceMutationUncertain: true } : {}),
+        },
       };
     }
   }
@@ -335,3 +657,15 @@ export const promiseLedgerUpdateHandler: ToolHandler = async ({ params, projectD
     },
   };
 };
+
+const queryPromiseAuthorReference = authorReferenceRead(
+  'query_promise',
+  queryPromiseHandlerReference,
+);
+const queryPromiseOccurrences = sourceBeatOccurrences('query_promise', 'promise_registry');
+export const queryPromiseHandler: ToolHandler = (ctx) =>
+  ctx.params.projection === 'actual-progress'
+    ? readPackageBPromiseProgress(ctx)
+    : ctx.params.projection === 'source-occurrences'
+      ? queryPromiseOccurrences(ctx)
+      : queryPromiseAuthorReference(ctx);

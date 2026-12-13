@@ -23,23 +23,103 @@
  * Store 驱动照 NarrativeTimelinePanel.test 先例（useAppStore.setState）。Run:
  * `cd apps/desktop/client/ui && pnpm test timelineLifecycle`
  */
-import { act, cleanup, fireEvent, render } from '@testing-library/react';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { sceneGraphSchema, episodeOutlinesSchema, type SceneGraph } from '@orison/shared-contracts';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  applySceneGraphActions,
+  sceneGraphSchema,
+  episodeOutlinesSchema,
+  type SceneGraph,
+} from '@closure/shared-contracts';
 import { NarrativeTimelinePanel } from '../src/features/structure/NarrativeTimelinePanel';
-import { SceneEditPopover } from '../src/features/structure/SceneEditPopover';
+import { SceneDetailPane } from '../src/features/structure/SceneDetailPane';
+import { resetSceneDetailPaneState } from '../src/features/structure/sceneDetailPaneState';
+
+// Fluent DeleteConfirmDialog portals its surface; query its buttons through the
+// alertdialog role instead of removed legacy classes (F3 review R-1).
+function deleteConfirmButtons() {
+  const dialog = screen.getByRole('alertdialog');
+  return within(dialog).getByRole('button', { name: 'Delete' });
+}
 import { StructurePage } from '../src/features/structure/StructurePage';
 import { useAppStore } from '../src/shared/store/appStore';
 
-// 文件级单 spy（vitest 4 `vi.spyOn` 对已挂 mock 直接复用 × zustand 快照血缘传播
-// ——task 08-29-vitest4-ui-migration design §3.1 范式）：updateField 恒挂一次
-// （passthrough——写入须真实落库供读回断言），计数由 beforeEach mockClear 按测清；
-// 测试体内不再 spyOn / mockRestore。（scrollIntoView 等原型 spy 不走 zustand 快照
-// 血缘，维持逐测挂/还原形态。）
-const updateSpy = vi.spyOn(useAppStore.getState(), 'updateField');
+// 文件级单 spy：scene_graph 写通道已迁移至 saveSceneGraph / stageSceneGraph /
+// stageSceneGraphText / saveSceneGraphChapterInsertion，测试通过统一 in-memory
+// shim 落回 creativeFields 并汇总记录到 updateSpy 供读回与写次数断言。
+const initialActions = {
+  updateField: useAppStore.getState().updateField,
+  saveSceneGraph: useAppStore.getState().saveSceneGraph,
+  stageSceneGraph: useAppStore.getState().stageSceneGraph,
+  stageSceneGraphText: useAppStore.getState().stageSceneGraphText,
+  flushSceneGraph: useAppStore.getState().flushSceneGraph,
+  saveSceneGraphChapterInsertion: useAppStore.getState().saveSceneGraphChapterInsertion,
+};
+let stagedGraph: SceneGraph | null = null;
+const updateSpy = vi.fn((field: string, value: unknown) => {
+  useAppStore.setState((s) => ({
+    creativeFields: { ...s.creativeFields, [field]: value },
+  }));
+});
+function installSceneGraphWriteShims() {
+  stagedGraph = null;
+  useAppStore.setState({
+    updateField: updateSpy as any,
+    saveSceneGraph: async (graph: SceneGraph) => {
+      const current = useAppStore.getState().creativeFields.scene_graph;
+      if (JSON.stringify(current) === JSON.stringify(graph)) return true;
+      stagedGraph = null;
+      updateSpy('scene_graph', graph);
+      return true;
+    },
+    stageSceneGraph: (graph: SceneGraph) => {
+      stagedGraph = graph;
+      return true;
+    },
+    stageSceneGraphText: (nodeId: string, title: string, summary: string) => {
+      const current = (stagedGraph ?? useAppStore.getState().creativeFields.scene_graph) as
+        | SceneGraph
+        | undefined;
+      if (!current) return;
+      stagedGraph = applySceneGraphActions(current, [
+        {
+          op: 'update_scene',
+          scene: {
+            id: nodeId,
+            title: title.trim() ? title : undefined,
+            summary: summary.trim() ? summary : undefined,
+          },
+        },
+      ]);
+    },
+    flushSceneGraph: async () => {
+      if (!stagedGraph) return true;
+      const next = stagedGraph;
+      stagedGraph = null;
+      const current = useAppStore.getState().creativeFields.scene_graph;
+      if (JSON.stringify(current) === JSON.stringify(next)) return true;
+      updateSpy('scene_graph', next);
+      return true;
+    },
+    saveSceneGraphChapterInsertion: async (episodes: unknown, graph: SceneGraph) => {
+      stagedGraph = null;
+      updateSpy('episode_outlines', episodes);
+      updateSpy('scene_graph', graph);
+      return true;
+    },
+  } as any);
+}
+installSceneGraphWriteShims();
 
 beforeEach(() => {
   updateSpy.mockClear();
+  installSceneGraphWriteShims();
+  // 详情栏的标签页是会话记忆——每个用例从「概要」页开始。
+  resetSceneDetailPaneState();
+});
+
+afterAll(() => {
+  useAppStore.setState(initialActions as any);
 });
 
 function parseGraph(raw: unknown): SceneGraph {
@@ -59,12 +139,29 @@ function baseGraph(): SceneGraph {
       { id: 'l_side', name: '副线', topology_role: 'side' },
     ],
     nodes: [
-      { id: 's1', lineTags: ['l_main'], storyTime: 1, role: 'normal', presentationOrder: { chapter: 0, pos: 0 } },
       {
-        id: 's2', lineTags: ['l_main', 'l_side'], storyTime: 2, role: 'core-anchor',
-        presentationOrder: { chapter: 0, pos: 1 }, title: '学院祭', summary: '旧摘要',
+        id: 's1',
+        lineTags: ['l_main'],
+        storyTime: 1,
+        role: 'normal',
+        presentationOrder: { chapter: 0, pos: 0 },
       },
-      { id: 's3', lineTags: ['l_side'], storyTime: 3, role: 'normal', presentationOrder: { chapter: 2, pos: 0 } },
+      {
+        id: 's2',
+        lineTags: ['l_main', 'l_side'],
+        storyTime: 2,
+        role: 'core-anchor',
+        presentationOrder: { chapter: 0, pos: 1 },
+        title: '学院祭',
+        summary: '旧摘要',
+      },
+      {
+        id: 's3',
+        lineTags: ['l_side'],
+        storyTime: 3,
+        role: 'normal',
+        presentationOrder: { chapter: 2, pos: 0 },
+      },
     ],
     edges: [
       { id: 'e1', from: 's1', to: 's2', type: 'CAUSAL' },
@@ -107,19 +204,27 @@ describe('SP-1 scene context menu (open + actions)', () => {
     fireEvent.contextMenu(cell);
     const menu = container.querySelector('[data-testid="timeline-ctx-menu"]');
     expect(menu).not.toBeNull();
-    for (const key of ['rename', 'role-normal', 'role-core-anchor', 'role-secondary-anchor', 'role-fork-point', 'copy-id', 'delete']) {
+    for (const key of [
+      'rename',
+      'role-normal',
+      'role-core-anchor',
+      'role-secondary-anchor',
+      'role-fork-point',
+      'copy-id',
+      'delete',
+    ]) {
       expect(menu!.querySelector(`[data-menu-key="${key}"]`)).not.toBeNull();
     }
     // 删除项 hint 携带真实边数（s2 有 e1 入 + e2 出 = 2）。
     expect(menu!.querySelector('[data-menu-key="delete"]')!.textContent).toContain('2');
   });
 
-  it('closes on backdrop click and on Escape', () => {
+  it('closes on outside click and on Escape', () => {
     const { container } = render(<NarrativeTimelinePanel />);
     fireEvent.contextMenu(container.querySelector('[data-node-id="s2"]')!);
     expect(container.querySelector('[data-testid="timeline-ctx-menu"]')).not.toBeNull();
 
-    fireEvent.click(container.querySelector('[data-testid="timeline-ctx-backdrop"]')!);
+    fireEvent.click(document.body);
     expect(container.querySelector('[data-testid="timeline-ctx-menu"]')).toBeNull();
 
     fireEvent.contextMenu(container.querySelector('[data-node-id="s2"]')!);
@@ -127,11 +232,11 @@ describe('SP-1 scene context menu (open + actions)', () => {
     expect(container.querySelector('[data-testid="timeline-ctx-menu"]')).toBeNull();
   });
 
-  it('rename opens the popover with the title input focused (drawerTitleFocus flag)', () => {
+  it('rename opens the detail pane with the title input focused (drawerTitleFocus flag)', () => {
     const { container } = render(<StructurePage />);
     fireEvent.contextMenu(container.querySelector('[data-node-id="s2"]')!);
     fireEvent.click(container.querySelector('[data-menu-key="rename"]')!);
-    const popover = container.querySelector('[data-popover="scene-edit"]') as HTMLElement;
+    const popover = container.querySelector('[data-scene-detail]') as HTMLElement;
     expect(popover?.dataset.sceneId).toBe('s2');
     // 一次性旗标被消费 + 标题输入框拿到焦点（inline 编辑态语义）。
     expect(useAppStore.getState().drawerTitleFocus).toBe(false);
@@ -163,9 +268,9 @@ describe('SP-1 scene delete (confirm copy + edge-cascade projection)', () => {
     const { container } = render(<NarrativeTimelinePanel />);
     fireEvent.contextMenu(container.querySelector('[data-node-id="s2"]')!);
     fireEvent.click(container.querySelector('[data-menu-key="delete"]')!);
-    const desc = container.querySelector('.delete-confirm-desc');
+    const desc = document.querySelector('.delete-confirm-desc');
     expect(desc?.textContent).toContain('2');
-    fireEvent.click(container.querySelector('.delete-confirm-action')!);
+    fireEvent.click(deleteConfirmButtons());
     const graph = useAppStore.getState().creativeFields.scene_graph as SceneGraph;
     expect(graph.nodes.some((n) => n.id === 's2')).toBe(false);
     // 投影器 remove_scene 不级联 → action 数组补齐：触及边（e1/e2）全清。
@@ -173,11 +278,13 @@ describe('SP-1 scene delete (confirm copy + edge-cascade projection)', () => {
     expect(graph.nodes.map((n) => n.id)).toEqual(['s1', 's3']);
   });
 
-  it('popover delete button → same dialog + projection, selection cleared', () => {
+  it('detail pane 「更多 › 删除场景」 → same dialog + projection, selection cleared', () => {
     seedStore({ selectedNodeId: 's2' });
-    const { container } = render(<SceneEditPopover />);
-    fireEvent.click(container.querySelector('[data-action="delete-scene"]')!);
-    fireEvent.click(container.querySelector('.delete-confirm-action')!);
+    const { container } = render(<SceneDetailPane />);
+    // W10a：删除收进头部「更多」菜单（菜单面 portal 到 body）。
+    fireEvent.click(container.querySelector('[data-action="more"]')!);
+    fireEvent.click(document.querySelector('[data-action="delete-scene"]')!);
+    fireEvent.click(deleteConfirmButtons());
     const graph = useAppStore.getState().creativeFields.scene_graph as SceneGraph;
     expect(graph.nodes.some((n) => n.id === 's2')).toBe(false);
     expect(graph.edges).toHaveLength(0);
@@ -189,14 +296,16 @@ describe('SP-1 add scene (column ＋ / blank & column contextmenu)', () => {
   beforeEach(() => seedStore());
   afterEach(() => cleanup());
 
-  it('column ＋ button writes add_scene with the default line + opens the popover focused', () => {
+  it('column ＋ button writes add_scene with the default line + opens the detail pane focused', async () => {
     const { container } = render(<StructurePage />);
     // causal 侧「第 2 章」列头里的 ＋（批 7：col-value = 章 index）。
     const addBtn = container.querySelector(
-      '[data-skeleton="causal"] [data-col-value="1"] [data-action="add-scene"]'
+      '[data-skeleton="causal"] [data-col-value="1"] [data-action="add-scene"]',
     ) as HTMLElement;
     expect(addBtn).not.toBeNull();
-    fireEvent.click(addBtn);
+    await act(async () => {
+      fireEvent.click(addBtn);
+    });
 
     expect(updateSpy).toHaveBeenCalledTimes(1);
     const written = updateSpy.mock.calls[0][1] as SceneGraph;
@@ -206,7 +315,7 @@ describe('SP-1 add scene (column ＋ / blank & column contextmenu)', () => {
     expect(added.presentationOrder).toMatchObject({ chapter: 1 });
     // 建后：选中该场景（抽屉开）+ 聚焦标题一次性旗标 + 输入框拿到焦点。
     expect(useAppStore.getState().selectedNodeId).toBe('S-1');
-    const popover = container.querySelector('[data-popover="scene-edit"]') as HTMLElement;
+    const popover = container.querySelector('[data-scene-detail]') as HTMLElement;
     expect(popover?.dataset.sceneId).toBe('S-1');
     expect((document.activeElement as HTMLElement)?.dataset?.field).toBe('title');
   });
@@ -253,9 +362,11 @@ describe('SP-3 line management (add / inline rename / topology / visibility / de
   beforeEach(() => seedStore());
   afterEach(() => cleanup());
 
-  it('lane-list ＋ button adds L-1 (converging, default name) and enters inline rename', () => {
+  it('lane-list ＋ button adds L-1 (converging, default name) and enters inline rename', async () => {
     const { container } = render(<NarrativeTimelinePanel />);
-    fireEvent.click(container.querySelector('[data-action="add-line"]')!);
+    await act(async () => {
+      fireEvent.click(container.querySelector('[data-action="add-line"]')!);
+    });
     const graph = useAppStore.getState().creativeFields.scene_graph as SceneGraph;
     const added = graph.lines.find((l) => l.id === 'L-1')!;
     expect(added).toMatchObject({ name: 'New line', topology_role: 'converging' });
@@ -264,7 +375,9 @@ describe('SP-3 line management (add / inline rename / topology / visibility / de
     const input = container.querySelector('[data-lane-edit="L-1"]') as HTMLInputElement;
     expect(input).not.toBeNull();
     fireEvent.change(input, { target: { value: '感情线' } });
-    fireEvent.keyDown(input, { key: 'Enter' });
+    await act(async () => {
+      fireEvent.keyDown(input, { key: 'Enter' });
+    });
     const written = useAppStore.getState().creativeFields.scene_graph as SceneGraph;
     expect(written.lines.find((l) => l.id === 'L-1')!.name).toBe('感情线');
     expect(useAppStore.getState().editingLineId).toBeNull();
@@ -278,7 +391,11 @@ describe('SP-3 line management (add / inline rename / topology / visibility / de
     expect(input).not.toBeNull();
     fireEvent.keyDown(input, { key: 'Escape' });
     expect(useAppStore.getState().editingLineId).toBeNull();
-    expect((useAppStore.getState().creativeFields.scene_graph as SceneGraph).lines.find((l) => l.id === 'l_side')!.name).toBe('副线');
+    expect(
+      (useAppStore.getState().creativeFields.scene_graph as SceneGraph).lines.find(
+        (l) => l.id === 'l_side',
+      )!.name,
+    ).toBe('副线');
   });
 
   it('topology menu item writes update_line', () => {
@@ -305,21 +422,25 @@ describe('SP-3 line management (add / inline rename / topology / visibility / de
     expect(updateSpy).toHaveBeenCalledTimes(0);
   });
 
-  it('line rename: same-name Enter writes nothing; blur commit still works after an Enter commit (CR-11/CR-14)', () => {
+  it('line rename: same-name Enter writes nothing; blur commit still works after an Enter commit (CR-11/CR-14)', async () => {
     const { container } = render(<NarrativeTimelinePanel />);
     // 同值改名：Enter 提交现名 → 不写。
     fireEvent.contextMenu(container.querySelector('[data-lane-id="l_side"]')!);
     fireEvent.click(container.querySelector('[data-menu-key="rename"]')!);
     let input = container.querySelector('[data-lane-edit="l_side"]') as HTMLInputElement;
     fireEvent.change(input, { target: { value: '副线' } });
-    fireEvent.keyDown(input, { key: 'Enter' });
+    await act(async () => {
+      fireEvent.keyDown(input, { key: 'Enter' });
+    });
     expect(updateSpy).toHaveBeenCalledTimes(0);
     // 再开改名（锁位随 editing 翻转重置）：blur 提交路径照常（守卫不死锁）。
     fireEvent.contextMenu(container.querySelector('[data-lane-id="l_side"]')!);
     fireEvent.click(container.querySelector('[data-menu-key="rename"]')!);
     input = container.querySelector('[data-lane-edit="l_side"]') as HTMLInputElement;
     fireEvent.change(input, { target: { value: '感情线' } });
-    fireEvent.blur(input);
+    await act(async () => {
+      fireEvent.blur(input);
+    });
     expect(updateSpy).toHaveBeenCalledTimes(1);
     const written = useAppStore.getState().creativeFields.scene_graph as SceneGraph;
     expect(written.lines.find((l) => l.id === 'l_side')!.name).toBe('感情线');
@@ -347,8 +468,8 @@ describe('SP-3 line management (add / inline rename / topology / visibility / de
     const deleteItem = container.querySelector('[data-menu-key="delete"]')!;
     expect(deleteItem.textContent).toContain('2');
     fireEvent.click(deleteItem);
-    expect(container.querySelector('.delete-confirm-desc')?.textContent).toContain('2');
-    fireEvent.click(container.querySelector('.delete-confirm-action')!);
+    expect(document.querySelector('.delete-confirm-desc')?.textContent).toContain('2');
+    fireEvent.click(deleteConfirmButtons());
     const graph = useAppStore.getState().creativeFields.scene_graph as SceneGraph;
     expect(graph.lines.map((l) => l.id)).toEqual(['l_main']);
     // 场景保留 + lineTags 摘除（投影器 remove_line 不摘 → action 数组补齐）。
@@ -358,7 +479,7 @@ describe('SP-3 line management (add / inline rename / topology / visibility / de
   });
 });
 
-describe('SP-2 popover direct-write zones (projection assertions)', () => {
+describe('SP-2 detail pane direct-write zones (projection assertions)', () => {
   beforeEach(() => seedStore({ selectedNodeId: 's2' }));
   afterEach(() => {
     cleanup();
@@ -366,7 +487,7 @@ describe('SP-2 popover direct-write zones (projection assertions)', () => {
   });
 
   it('storyTime number commits on blur with the nonnegative clamp', () => {
-    const { container } = render(<SceneEditPopover />);
+    const { container } = render(<SceneDetailPane />);
     const input = container.querySelector('[data-field="storyTime"]') as HTMLInputElement;
     fireEvent.change(input, { target: { value: '-4' } });
     fireEvent.blur(input);
@@ -375,45 +496,57 @@ describe('SP-2 popover direct-write zones (projection assertions)', () => {
   });
 
   it('cleared / non-numeric storyTime restores the current value without writing (CR-19)', () => {
-    const { container } = render(<SceneEditPopover />);
+    const { container } = render(<SceneDetailPane />);
     const input = container.querySelector('[data-field="storyTime"]') as HTMLInputElement;
     // 清空提交：还原现值（s2 storyTime=2），绝不静默跳 t=0。
     fireEvent.change(input, { target: { value: '' } });
     fireEvent.blur(input);
     expect(updateSpy).toHaveBeenCalledTimes(0);
-    expect((container.querySelector('[data-field="storyTime"]') as HTMLInputElement).value).toBe('2');
+    expect((container.querySelector('[data-field="storyTime"]') as HTMLInputElement).value).toBe(
+      '2',
+    );
     // 非数字（parseInt NaN）同样还原不写。
     fireEvent.change(input, { target: { value: 'abc' } });
     fireEvent.blur(input);
     expect(updateSpy).toHaveBeenCalledTimes(0);
-    expect((container.querySelector('[data-field="storyTime"]') as HTMLInputElement).value).toBe('2');
+    expect((container.querySelector('[data-field="storyTime"]') as HTMLInputElement).value).toBe(
+      '2',
+    );
     const graph = useAppStore.getState().creativeFields.scene_graph as SceneGraph;
     expect(graph.nodes.find((n) => n.id === 's2')!.storyTime).toBe(2);
   });
 
   it('same-value drawer submissions write nothing (CR-11: role select / enum select)', () => {
-    const { container } = render(<SceneEditPopover />);
+    const { container } = render(<SceneDetailPane />);
     // s2 role = core-anchor → select 同值不写。
-    fireEvent.change(container.querySelector('[data-field="role"]')!, { target: { value: 'core-anchor' } });
+    fireEvent.change(container.querySelector('[data-field="role"]')!, {
+      target: { value: 'core-anchor' },
+    });
     expect(updateSpy).toHaveBeenCalledTimes(0);
     // 枚举：先写真值（词表值「达成」），再选同值 → 第二次不写。
     const outcome = container.querySelector('[data-field="outcomeType"]') as HTMLSelectElement;
     fireEvent.change(outcome, { target: { value: '达成' } });
     expect(updateSpy).toHaveBeenCalledTimes(1);
-    fireEvent.change(container.querySelector('[data-field="outcomeType"]')!, { target: { value: '达成' } });
+    fireEvent.change(container.querySelector('[data-field="outcomeType"]')!, {
+      target: { value: '达成' },
+    });
     expect(updateSpy).toHaveBeenCalledTimes(1);
   });
 
   it('enum custom input: Esc cancels without writing; blur commit still works after Esc (CR-14 lock re-arms per session)', () => {
-    const { container } = render(<SceneEditPopover />);
+    const { container } = render(<SceneDetailPane />);
     // 进自定义态 → 打字 → Esc：不写（回退 select）。
-    fireEvent.change(container.querySelector('[data-field="pacingRole"]')!, { target: { value: '__custom__' } });
+    fireEvent.change(container.querySelector('[data-field="pacingRole"]')!, {
+      target: { value: '__custom__' },
+    });
     const input = container.querySelector('[data-field="pacingRole-custom"]') as HTMLInputElement;
     fireEvent.change(input, { target: { value: '草稿' } });
     fireEvent.keyDown(input, { key: 'Escape' });
     expect(updateSpy).toHaveBeenCalledTimes(0);
     // 再进自定义态（锁位已重置）→ blur 提交照常（守卫不死锁正常流）。
-    fireEvent.change(container.querySelector('[data-field="pacingRole"]')!, { target: { value: '__custom__' } });
+    fireEvent.change(container.querySelector('[data-field="pacingRole"]')!, {
+      target: { value: '__custom__' },
+    });
     const input2 = container.querySelector('[data-field="pacingRole-custom"]') as HTMLInputElement;
     fireEvent.change(input2, { target: { value: '双线并进' } });
     fireEvent.blur(input2);
@@ -426,18 +559,22 @@ describe('SP-2 popover direct-write zones (projection assertions)', () => {
     const g = baseGraph();
     g.nodes[1]!.outcomeType = '__custom__'; // s2 的存量值恰为哨兵
     seedStore({ creativeFields: { scene_graph: g }, selectedNodeId: 's2' });
-    const { container } = render(<SceneEditPopover />);
+    const { container } = render(<SceneDetailPane />);
     const select = container.querySelector('[data-field="outcomeType"]') as HTMLSelectElement;
     // 不再「附加 option + 哨兵 option」双枚同值——只保留哨兵一枚，选择态如实落在其上。
-    const sentinelOptions = [...select.querySelectorAll('option')].filter((o) => o.getAttribute('value') === '__custom__');
+    const sentinelOptions = [...select.querySelectorAll('option')].filter(
+      (o) => o.getAttribute('value') === '__custom__',
+    );
     expect(sentinelOptions).toHaveLength(1);
     expect(select.value).toBe('__custom__');
   });
 
   it('lineTags chip × removes membership; ＋ adds back from the remaining lines', () => {
-    const { container } = render(<SceneEditPopover />);
+    const { container } = render(<SceneDetailPane />);
     // s2 = l_main + l_side → remove l_side.
-    fireEvent.click(container.querySelector('[data-action="remove-line-tag"][data-line-id="l_side"]')!);
+    fireEvent.click(
+      container.querySelector('[data-action="remove-line-tag"][data-line-id="l_side"]')!,
+    );
     let graph = useAppStore.getState().creativeFields.scene_graph as SceneGraph;
     expect(graph.nodes.find((n) => n.id === 's2')!.lineTags).toEqual(['l_main']);
     // ＋ add：选项 = 剩余线（此时 l_side 可加回）。
@@ -448,7 +585,7 @@ describe('SP-2 popover direct-write zones (projection assertions)', () => {
   });
 
   it('enum select commits a vocab value; 自定义… free input commits a custom value', () => {
-    const { container } = render(<SceneEditPopover />);
+    const { container } = render(<SceneDetailPane />);
     // 词表值（OUTCOME_TYPE_VOCAB 先验 options）。
     fireEvent.change(container.querySelector('[data-field="outcomeType"]')!, {
       target: { value: '达成' },
@@ -468,7 +605,7 @@ describe('SP-2 popover direct-write zones (projection assertions)', () => {
   });
 
   it('enum select (unset) clears the field back to undefined', () => {
-    const { container } = render(<SceneEditPopover />);
+    const { container } = render(<SceneDetailPane />);
     fireEvent.change(container.querySelector('[data-field="outcomeType"]')!, {
       target: { value: '受挫' },
     });
@@ -480,19 +617,25 @@ describe('SP-2 popover direct-write zones (projection assertions)', () => {
   });
 
   it('duplicate edge selection blocks the add button; a fresh reverse pair stays enabled', () => {
-    const { container } = render(<SceneEditPopover />);
+    const { container } = render(<SceneDetailPane />);
+    fireEvent.click(container.querySelector('[role="tab"][data-tab="relations"]')!); // 因果边在「关系」页
     const toSelect = container.querySelector('[data-field="edge-to"]') as HTMLSelectElement;
     // s2→s3 已存在（e2）→ 同向重复 → 按钮禁用、无写。
     fireEvent.change(toSelect, { target: { value: 's3' } });
-    expect((container.querySelector('[data-action="add-edge"]') as HTMLButtonElement).disabled).toBe(true);
+    expect(
+      (container.querySelector('[data-action="add-edge"]') as HTMLButtonElement).disabled,
+    ).toBe(true);
     expect((useAppStore.getState().creativeFields.scene_graph as SceneGraph).edges).toHaveLength(2);
     // s1→s2 存在但 s2→s1 是新对（反向不重复）→ 按钮可用。
     fireEvent.change(toSelect, { target: { value: 's1' } });
-    expect((container.querySelector('[data-action="add-edge"]') as HTMLButtonElement).disabled).toBe(false);
+    expect(
+      (container.querySelector('[data-action="add-edge"]') as HTMLButtonElement).disabled,
+    ).toBe(false);
   });
 
   it('add edge succeeds for a fresh pair when one exists edge is removed first', () => {
-    const { container } = render(<SceneEditPopover />);
+    const { container } = render(<SceneDetailPane />);
+    fireEvent.click(container.querySelector('[role="tab"][data-tab="relations"]')!);
     // 先删 e2（s2→s3）→ s3 变为可连的新对。
     fireEvent.click(container.querySelector('[data-action="remove-edge"][data-edge-id="e2"]')!);
     let graph = useAppStore.getState().creativeFields.scene_graph as SceneGraph;
@@ -511,7 +654,7 @@ describe('SP-2 popover direct-write zones (projection assertions)', () => {
 
   it('title + summary direct writes flush after the 500ms debounce (OutlineEditor mirror)', () => {
     vi.useFakeTimers();
-    const { container } = render(<SceneEditPopover />);
+    const { container } = render(<SceneDetailPane />);
     const title = container.querySelector('[data-field="title"]') as HTMLInputElement;
     const summary = container.querySelector('[data-field="summary"]') as HTMLTextAreaElement;
 
@@ -524,12 +667,15 @@ describe('SP-2 popover direct-write zones (projection assertions)', () => {
     });
     expect(updateSpy).toHaveBeenCalledTimes(1); // 一次手势批 = 一次写（两字段并一笔）
     const written = updateSpy.mock.calls[0][1] as SceneGraph;
-    expect(written.nodes.find((n) => n.id === 's2')!).toMatchObject({ title: '新标题', summary: '新摘要' });
+    expect(written.nodes.find((n) => n.id === 's2')!).toMatchObject({
+      title: '新标题',
+      summary: '新摘要',
+    });
   });
 
   it('clearing the title flushes title: undefined (falls back to id display)', () => {
     vi.useFakeTimers();
-    const { container } = render(<SceneEditPopover />);
+    const { container } = render(<SceneDetailPane />);
     const title = container.querySelector('[data-field="title"]') as HTMLInputElement;
     fireEvent.change(title, { target: { value: '' } });
     act(() => {
@@ -542,7 +688,7 @@ describe('SP-2 popover direct-write zones (projection assertions)', () => {
   it('让 AI 补全摘要 sends the prefilled chat message (author-sovereign accelerator)', () => {
     const sendSpy = vi.fn();
     seedStore({ selectedNodeId: 's2', sendAgentMessage: sendSpy });
-    const { container } = render(<SceneEditPopover />);
+    const { container } = render(<SceneDetailPane />);
     const btn = container.querySelector('[data-action="ai-summary"]') as HTMLButtonElement;
     expect(btn.disabled).toBe(false); // 无运行中 run → 可点
     fireEvent.click(btn);
@@ -557,16 +703,20 @@ describe('SP-2 popover direct-write zones (projection assertions)', () => {
     const scrollSpy = vi.spyOn(HTMLElement.prototype, 'scrollIntoView');
     const { container } = render(<StructurePage />);
     const locateBtn = container.querySelector(
-      '[data-popover="scene-edit"] [data-action="locate"]'
+      '[data-scene-detail] [data-action="locate"]',
     ) as HTMLElement;
     expect(locateBtn).not.toBeNull();
     fireEvent.click(locateBtn);
-    expect(scrollSpy).toHaveBeenCalledWith({ block: 'nearest', inline: 'nearest' });
+    expect(scrollSpy).toHaveBeenCalledWith({
+      block: 'nearest',
+      inline: 'nearest',
+      behavior: 'smooth',
+    }); // W6：定位平滑滚动
     scrollSpy.mockRestore();
   });
 });
 
-describe('SP-3 workbench chips share the popover (onSceneClick wiring, 批 3→4 迁移)', () => {
+describe('SP-3 workbench chips share the detail pane (onSceneClick wiring)', () => {
   beforeEach(() => {
     seedStore({
       creativeFields: {
@@ -582,11 +732,11 @@ describe('SP-3 workbench chips share the popover (onSceneClick wiring, 批 3→4
 
   it('clicking a workbench chip selects the scene and opens the drawer', () => {
     const { container } = render(<StructurePage />);
-    expect(container.querySelector('[data-popover="scene-edit"]')).toBeNull();
+    expect(container.querySelector('[data-scene-detail]')).toBeNull();
     const chip = container.querySelector('.workbench-chip[data-node-id="s2"]') as HTMLElement;
     expect(chip).not.toBeNull();
     fireEvent.click(chip);
-    const popover = container.querySelector('[data-popover="scene-edit"]') as HTMLElement;
+    const popover = container.querySelector('[data-scene-detail]') as HTMLElement;
     expect(popover?.dataset.sceneId).toBe('s2');
     expect(useAppStore.getState().selectedNodeId).toBe('s2');
   });
@@ -602,7 +752,11 @@ describe('D2 focus scroll + agent-landing highlight (CR-4/CR-25 两段式)', () 
     render(<NarrativeTimelinePanel />);
     expect(useAppStore.getState().selectedNodeId).toBe('s3');
     expect(useAppStore.getState().focusIssueTargets).toBeNull(); // one-shot consumed
-    expect(scrollSpy).toHaveBeenCalledWith({ block: 'nearest', inline: 'nearest' });
+    expect(scrollSpy).toHaveBeenCalledWith({
+      block: 'nearest',
+      inline: 'nearest',
+      behavior: 'smooth',
+    }); // W6：定位平滑滚动
     scrollSpy.mockRestore();
   });
 
@@ -622,7 +776,13 @@ describe('D2 focus scroll + agent-landing highlight (CR-4/CR-25 两段式)', () 
       ...baseGraph(),
       nodes: [
         ...baseGraph().nodes,
-        { id: 'S-9', lineTags: ['l_main'], storyTime: 1, role: 'normal', presentationOrder: { chapter: 0, pos: 3 } },
+        {
+          id: 'S-9',
+          lineTags: ['l_main'],
+          storyTime: 1,
+          role: 'normal',
+          presentationOrder: { chapter: 0, pos: 3 },
+        },
       ],
     };
     seedStore({ creativeFields: { scene_graph: landed }, pendingStructureHighlight: ['S-9'] });
@@ -630,7 +790,9 @@ describe('D2 focus scroll + agent-landing highlight (CR-4/CR-25 两段式)', () 
     expect(useAppStore.getState().highlightNodeIds).toEqual(['S-9']);
     expect(useAppStore.getState().pendingStructureHighlight).toEqual([]); // 消费即清
     expect(
-      (container.querySelector('[data-node-id="S-9"]') as HTMLElement).classList.contains('scene-card--highlight')
+      (container.querySelector('[data-node-id="S-9"]') as HTMLElement).classList.contains(
+        'scene-card--highlight',
+      ),
     ).toBe(true);
     vi.useRealTimers();
   });
@@ -644,7 +806,9 @@ describe('D2 focus scroll + agent-landing highlight (CR-4/CR-25 两段式)', () 
     expect(useAppStore.getState().highlightNodeIds).toEqual(['s3']);
     expect(useAppStore.getState().pendingStructureHighlight).toEqual([]);
     expect(
-      (container.querySelector('[data-node-id="s3"]') as HTMLElement).classList.contains('scene-card--highlight')
+      (container.querySelector('[data-node-id="s3"]') as HTMLElement).classList.contains(
+        'scene-card--highlight',
+      ),
     ).toBe(true);
   });
 
@@ -658,10 +822,24 @@ describe('D2 focus scroll + agent-landing highlight (CR-4/CR-25 两段式)', () 
     act(() => {
       vi.advanceTimersByTime(1000);
       const before = useAppStore.getState().creativeFields.scene_graph as SceneGraph;
-      useAppStore.setState((s) => ({
-        creativeFields: { ...s.creativeFields, scene_graph: { ...before, lines: [...before.lines] } },
-        fieldMetadata: { scene_graph: { version: 2, source: 'user', locked: false, dependsOn: [], stale: false } },
-      }) as any);
+      useAppStore.setState(
+        (s) =>
+          ({
+            creativeFields: {
+              ...s.creativeFields,
+              scene_graph: { ...before, lines: [...before.lines] },
+            },
+            fieldMetadata: {
+              scene_graph: {
+                version: 2,
+                source: 'user',
+                locked: false,
+                dependsOn: [],
+                stale: false,
+              },
+            },
+          }) as any,
+      );
     });
     // 旧实现的 timer 挂在图监听 effect 的 cleanup 里——dep 变化清 timer 不重挂 → 绿框
     // 永久滞留。现在 TTL 只跟 highlightNodeIds 走：编辑不打断倒计时。
@@ -680,17 +858,36 @@ describe('D2 focus scroll + agent-landing highlight (CR-4/CR-25 两段式)', () 
       ...before,
       nodes: [
         ...before.nodes,
-        { id: 'S-8', lineTags: ['l_main'], storyTime: 1, role: 'normal', presentationOrder: { chapter: 0, pos: 4 } },
+        {
+          id: 'S-8',
+          lineTags: ['l_main'],
+          storyTime: 1,
+          role: 'normal',
+          presentationOrder: { chapter: 0, pos: 4 },
+        },
       ],
     };
     act(() => {
-      useAppStore.setState((s) => ({
-        creativeFields: { ...s.creativeFields, scene_graph: after },
-        // updateField 恒记 source='user'。
-        fieldMetadata: { scene_graph: { version: 2, source: 'user', locked: false, dependsOn: [], stale: false } },
-      }) as any);
+      useAppStore.setState(
+        (s) =>
+          ({
+            creativeFields: { ...s.creativeFields, scene_graph: after },
+            // updateField 恒记 source='user'。
+            fieldMetadata: {
+              scene_graph: {
+                version: 2,
+                source: 'user',
+                locked: false,
+                dependsOn: [],
+                stale: false,
+              },
+            },
+          }) as any,
+      );
     });
     expect(useAppStore.getState().highlightNodeIds).toEqual([]);
-    expect(container.querySelector('[data-node-id="S-8"]')?.classList.contains('scene-card--highlight')).toBe(false);
+    expect(
+      container.querySelector('[data-node-id="S-8"]')?.classList.contains('scene-card--highlight'),
+    ).toBe(false);
   });
 });

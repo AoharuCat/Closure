@@ -22,7 +22,7 @@ import type {
   CraftDistillStats,
   CraftMergeReview,
   CraftTerm,
-} from '@orison/shared-contracts';
+} from '@closure/shared-contracts';
 
 // ── 置信三档（临时常量——W6 校准后修订，勿内联字面量）──
 
@@ -47,6 +47,8 @@ export type CraftCardClientFilter = {
   tags?: string[];
   /** 来源材料过滤（N 卡跳转 / 按材料分批）。 */
   materialId?: string;
+  /** 关键词实时搜索（匹配招式名 / 主张 / 词目 / 标签 / 大类）。 */
+  query?: string;
 };
 
 export function filterCraftCards(
@@ -54,24 +56,44 @@ export function filterCraftCards(
   filter: CraftCardClientFilter,
 ): CraftCardSummary[] {
   const tags = filter.tags && filter.tags.length > 0 ? filter.tags : null;
+  const query = filter.query?.trim().toLowerCase() ?? '';
   return cards.filter((c) => {
     if (filter.status !== undefined && c.status !== filter.status) return false;
     if (filter.materialId !== undefined && !c.materialIds.includes(filter.materialId)) return false;
     if (tags !== null && !c.tags.some((t) => tags.includes(t))) return false;
+    if (query.length > 0) {
+      const hay = [c.title, c.condensed, c.termName, c.category, c.tags.join(' '), c.cardId]
+        .join(' ')
+        .toLowerCase();
+      if (!hay.includes(query)) return false;
+    }
     return true;
   });
 }
 
-/** 并排待决任务过滤（同 tag/material 语义——newClaim 侧字段）。 */
+/** 并排待决任务过滤（同 tag/material/query 语义——newClaim 侧字段）。 */
 export function filterCraftMergeReviews(
   reviews: readonly CraftMergeReview[],
   filter: CraftCardClientFilter,
 ): CraftMergeReview[] {
   const tags = filter.tags && filter.tags.length > 0 ? filter.tags : null;
+  const query = filter.query?.trim().toLowerCase() ?? '';
   return reviews.filter((r) => {
     if (r.resolution !== null) return false;
-    if (filter.materialId !== undefined && r.newClaim.materialId !== filter.materialId) return false;
+    if (filter.materialId !== undefined && r.newClaim.materialId !== filter.materialId)
+      return false;
     if (tags !== null && !r.newClaim.tags.some((t) => tags.includes(t))) return false;
+    if (query.length > 0) {
+      const hay = [
+        r.newClaim.claim.condensed,
+        'quote' in r.newClaim && typeof r.newClaim.quote === 'string' ? r.newClaim.quote : '',
+        r.newClaim.category,
+        r.newClaim.tags.join(' '),
+      ]
+        .join(' ')
+        .toLowerCase();
+      if (!hay.includes(query)) return false;
+    }
     return true;
   });
 }
@@ -102,9 +124,7 @@ export function craftQueueCards(
 /** 按材料分批分组（R5 按文档分批——卡出现在其每个来源材料组；无来源 → 未关联组末位）。 */
 export type CraftCardGroup = { materialId: string | null; cards: CraftCardSummary[] };
 
-export function groupCraftCardsByMaterial(
-  cards: readonly CraftCardSummary[],
-): CraftCardGroup[] {
+export function groupCraftCardsByMaterial(cards: readonly CraftCardSummary[]): CraftCardGroup[] {
   const groups = new Map<string | null, CraftCardSummary[]>();
   for (const card of cards) {
     const keys: Array<string | null> = card.materialIds.length > 0 ? card.materialIds : [null];
@@ -136,7 +156,10 @@ export type CraftStats = {
   dispute: number;
 };
 
-export function craftStats(cards: readonly CraftCardSummary[], terms: readonly CraftTerm[]): CraftStats {
+export function craftStats(
+  cards: readonly CraftCardSummary[],
+  terms: readonly CraftTerm[],
+): CraftStats {
   let pending = 0;
   let verified = 0;
   let rejected = 0;
@@ -147,7 +170,13 @@ export function craftStats(cards: readonly CraftCardSummary[], terms: readonly C
     else if (c.status === 'rejected') rejected += 1;
     if (c.dispute) dispute += 1;
   }
-  return { pending, verified, rejected, dispute, pendingTerms: terms.filter((t) => t.status === 'pending').length };
+  return {
+    pending,
+    verified,
+    rejected,
+    dispute,
+    pendingTerms: terms.filter((t) => t.status === 'pending').length,
+  };
 }
 
 // ── 蒸馏徽章（材料页联动 + 手艺页运行条共用——distill-status 源 + progress 事件新鲜度覆盖）──

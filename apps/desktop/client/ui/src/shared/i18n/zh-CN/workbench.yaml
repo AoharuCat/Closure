@@ -1,0 +1,1484 @@
+# ── workbench ──
+workbench:
+  continuation:
+    loading: 正在读取当前检查点…
+    interrupted: 写作已中断，未完成稿已保留
+    paused: 写作已暂停
+    outputLimit: 输出达到长度限制，写作已暂停
+    partialSaved: 已在当前检查点保留未完成稿，等待继续。
+    partialDraft: 已保留的未完成稿
+    previousComplete: 上一份完整稿
+    noProse: 已保留的输出尚无正文。
+    unavailable: 当前检查点不可用，请刷新原对话核对本次运行。
+    resume: 继续本次写作
+    resuming: 正在继续…
+    notConfirmed: 尚未确认继续，已保留暂停的草稿。
+    sessionAbortedTitle: "原会话已中止"
+    sessionAborted: "该会话已中止，无法恢复原运行。请发起新会话或重新启动写作。"
+    briefPaused: "章节规划卡已生成并暂停等待确认，可直接继续写作或补充修改规划意见。"
+    briefRevisePlaceholder: "输入规划修改意见（可选）…"
+    revisePlan: "修改规划"
+  discussionPlanTitle: 讨论方案
+  discussionPlanChoice: 请选择是否开始这份讨论方案；参与模型或任务有变化时，需要重新确认。
+  discussionPlanUnavailable: 暂时无法核对这份讨论方案，请刷新会话后再选择。
+  stateMenu: 工作状态
+  stateUnknown: 正在读取状态
+  stateNew: 准备讨论
+  stateUnavailable: 状态暂不可用
+  stateHelp: 正式修改前，助手会先问清目标和许可范围。
+  discussion: 讨论
+  execution: 执行
+  executionQuestion: 开始前确认
+  scopeDetails: 许可范围 · {count} 处内容
+  untilTaskDone: 本项任务完成后结束许可。
+  allow: 允许开始
+  decline: 继续讨论
+  allowAnswer: 同意，按照这个范围开始：{goal}
+  declineAnswer: 先不要动手，继续讨论。
+  requestInChat: 请在对话中告诉助手要写入的内容（例如「按草案正式落盘」），助手发起许可确认后点击「允许开始」即可进入执行态。
+  confirmPendingQuestion: "当前已有待确认的「开始前确认」卡片，请在下方卡片中点击「允许开始」即可进入执行态。"
+  dismissHint: "关闭提示"
+  readFailed: 暂时无法读取工作状态，请重试。
+  actionFailed: 状态未能确认，请刷新后查看当前许可与任务进度。
+  retry: 重试
+  historyPayload: 阅读原始历史内容
+  historyPayloadHint: 这里只展示原始记录，不会批准、应用或继续旧修改。
+  otherRunning: 其他会话运行中 · {count} 项
+  otherQuestions: 其他会话待回答 · {count} 项
+  runningChildren: 子代理运行中 · {count} 项
+  legacyApprovalStopped: 旧补丁审核已停用。请在对话中重新说明目标和许可范围；原始记录仍保留在历史中。
+  storySyncDraftSaved: 故事更新已保存为排除检索、未经核实的草稿。
+  storySyncDraftUnavailable: 故事更新没有原生归档回执，目前仅保留在内存中；请保留此窗口。
+  childrenNeedSession: 新建草稿或发送消息开始会话后，即可查看子代理。
+  drafts:
+    title: 草案
+    openConversation: 查看原会话记录
+    openSaved: 查看更新草稿
+    preparing: 正在准备草稿…
+    prepareFailed: 草稿准备失败，请重试。
+    new: 新建草稿
+    untitled: 未命名草稿
+    objectTitle: 草稿标题
+    body: 草稿正文
+    sources: 来源与召回
+    refreshSources: 重新核对来源
+    qualificationFailed: 来源暂时无法核对，草稿编辑内容仍保留。
+    lastChecked: 核对于 {time}
+    qualification:
+      current: 来源有效
+      stale: 来源已过期
+      unverified: 来源未核实
+      unavailable: 来源不可用
+      checking: 正在核对来源…
+    sourceReason:
+      source-changed: 来源内容已修改。
+      source-deleted: 原来源已删除。
+      source-restored-older: 来源已恢复为旧版本。
+      source-renamed: 来源已改名。
+      source-reordered: 来源顺序已调整。
+      recipe-changed: 提取设置已更改。
+      dependency-not-current: 生成此记录所依据的来源已更改。
+      dependency-unverified: 生成此记录所依据的来源尚未核实。
+      generation-superseded: 此记录已被较新的提取结果替代。
+      generation-cancelled: 此次提取已取消。
+      observation-failed: 暂时无法读取来源。
+      no-qualified-observation: 尚未核实此来源。
+    boundary: 草稿与正文、设定相互独立。确认草稿状态不会修改正式内容。
+    search: 搜索本作品的会话草稿
+    searchPlaceholder: "搜索草案…"
+    searchAction: 搜索
+    newShort: 新建
+    switch: 切换草稿
+    more: 加载更多草稿
+    otherSession: 来自同作品的其他会话，可复制到当前会话后编辑。
+    expandOriginal: 展开压缩前的原讨论
+    readDiscussion: 阅读原讨论
+    readCheckpoint: 阅读旧写章记录 · 第 {version} 版
+    historyRemaining: 本会话仍有旧记录等待归档。已归档内容可以先查看。
+    continueHistory: 继续归档旧记录
+    sourceFailed: 原讨论暂时无法读取，请稍后重试。
+    empty: 讨论中的想法可以先记在这里。
+    emptyCanvasTitle: 选择或新建一份草案
+    emptyPreviewMarkdown: "*暂无草案正文内容*"
+    bodyPlaceholder: "在此记录讨论中的草案想法、设定细节或大纲片段…（支持 {shortcut} 保存）"
+    currentSessionEmpty: 当前会话暂无草案
+    listFailed: 草稿列表暂时无法读取。
+    readFailed: 这个草稿版本暂时无法读取，原输入仍保留。
+    saveFailed: 保存未能确认，编辑内容仍保留。请核对最新版本后重试。
+    unsaved: 未保存
+    version: 第 {version} 版
+    markStatus: 草稿状态
+    exclude: 不作为后续召回依据
+    excluded: 不召回
+    save: 保存草稿
+    delete: 删除草稿
+    deleteShort: 删除
+    deleteConfirmTitle: 删除草案
+    deleteConfirmMessage: "确定要删除草案「{title}」吗？删除后将从当前作品的草案列表中移除。"
+    cancel: 取消
+    deleteFailed: 删除未能确认，请稍后重试。
+    currentSessionGroup: 当前会话
+    otherSessionGroup: 其他会话
+    copyHere: 复制到本会话
+    today: 今天
+    sessionPrefix: "会话 {id}"
+    ownerOwn: "当前会话 · 可编辑"
+    ownerShared: "来自「{session}」 · 只读"
+    ownerSharedWithTime: "来自「{session}」 · {time} · 只读"
+    viewModeGroup: 草案视图模式
+    editMode: 编辑
+    previewMode: 预览
+    quoteMention: 草案
+    quoteToChat: 引用到对话
+    quoteToChatHint: 将此草案引用到对话输入框
+    recallSettingTitle: AI 召回设置
+    recallSettingHint: 勾选后，AI 在后续对话中不会自动检索或引用此草案。
+    linkedSourcesTitle: 关联来源与历史记录
+    noBoundSources: 此草案未绑定特定章节快照或原讨论记录。
+    status:
+      candidate: 候选
+      confirmed: 已确认
+      unverified: 未核实
+      abandoned: 已放弃
+    typeLabel: 草案类型
+    types:
+      chapter_prose: 章节正稿
+      episode_outline: 集纲细纲
+      setting_card: 设定卡片
+      general: 通用随手记
+    apply:
+      btnChapter: 应用到当前章
+      btnOutline: 应用到大纲
+      btnSetting: 应用到设定
+      btnGeneral: 采纳并应用…
+      dialogTitle: 确认应用草案到作品
+      dialogSubtitle: 应用前请核对目标与内容对比，确认后再写盘，绝不静默覆盖原稿。
+      targetKindLabel: 目标落盘位置
+      kindChapter: 写入章节正文
+      kindOutline: 更新集纲摘要
+      kindSettingCard: 写入设定卡片
+      kindSettingNote: 保存为设定笔记 (.md)
+      targetItemLabel: 具体目标对象
+      createNewChapter: "+ 新建章节并打开写作"
+      createNewEpisode: "+ 新建集纲条目"
+      createNewCard: "+ 新建设定卡片"
+      cardCategoryLabel: 新建设定卡类别
+      categoryLore: 世界/知识设定
+      categoryCharacter: 人物卡
+      categoryProp: 道具/器物
+      categoryOrganization: 势力/组织
+      categoryRule: 世界铁律/规则
+      previewCurrentLabel: 目标现有内容参考
+      previewCurrentEmpty: （新建目标，或目标暂无摘要/正文）
+      previewIncomingLabel: 即将应用的草案内容
+      confirmBtn: 确认应用并写入
+      applyingBtn: 正在应用…
+      cancelBtn: 取消
+      appliedToast: "已将草案应用到「{target}」"
+      emptyBodyError: 草案正文为空，无法应用到作品。
+      noProjectError: 当前未打开项目，无法写入作品文件。
+      fieldLockedError: 目标大纲或设定集已锁定，请先解锁后再应用。
+      targetMissingError: 未找到选定的目标对象，请刷新后重试。
+      writeFailedError: 写入作品文件失败，原草案已安全保留。
+      settingNoteExistsError: "已存在设定笔记「{path}」，为防覆盖请确认后再写入。"
+      settingNoteOverwriteConfirmTitle: 覆盖已存在的设定笔记？
+      settingNoteOverwriteConfirmMsg: "目标设定文档「{path}」已存在内容，继续应用将覆写该文档，是否继续？"
+      settingNoteOverwriteConfirmBtn: 确认覆盖写入
+  messages:
+    placeholder: 补充要求，等当前动作结束后送达…
+    send: 发送补充
+    boundaryHint: 补充会在当前动作结束后送达，不打断正在进行的调用。
+    attachmentsWaiting: 当前补充只发送文字。请先移除附件，或保留到下一轮消息再发送。
+    receipts: 补充消息 · {count} 条
+    queueSummary: 待送达队列 · {count} 条
+    queued: 已排队，等待当前动作结束
+    admitted: 模型已接收，等待回应
+    responded: 已回应
+    recovery: 需要恢复，请查看任务状态后继续
+    parentRecovery: 消息状态已记录，向主助手同步需要恢复
+    unconfirmed: 送达状态尚未确认，正在保留原消息
+    sendFailed: 暂时无法确认送达，输入已保留。请先刷新回执。
+    targetUnavailable: "当前动作已结束或未在运行，已保留输入；可同步状态后直接作为新消息发送。"
+    syncSessionState: "同步会话状态"
+    refreshReceipt: 刷新回执
+    reedit: 重新编辑
+    cancelInsert: 取消插入
+    withdrawing: 正在取消…
+    withdrawAlreadyConsumed: 这条补充消息已进入当前回合，无法取消；已为你刷新最新状态。
+    reeditAlreadyConsumed: 该消息已被模型接收处理，无法撤回编辑
+    withdrawFailed: 暂时无法取消这条补充消息，请刷新回执后再试。
+    dismissNotice: 清除提示
+    more: 查看更早的补充消息
+    historyFailed: 补充消息历史暂时无法读取，请重试。
+    childPanelHint: 查看真实记录，给当前子代理补充要求或单独停止。
+    childHint: 补充在当前动作后送达，送达记录会同步给主助手。
+    roundHint: 基于已完成任务另开一轮只读任务，旧任务保持完成。主助手会收到你的本次要求。
+    startRound: 另开一轮
+    viewRound: 查看新任务
+    roundInput: 本轮原始要求
+    roundNoChild: 主会话已结束，但未核实到新子任务，请查看主会话的回应。
+    roundFailed: 暂时无法确认新一轮，输入已保留。请回到对应主会话并刷新回执后继续。
+    roundStates:
+      unknown: 尚未确认接收，请刷新回执，不要重复发送。
+      recorded: 本次要求已记录，主助手正在处理这一轮。
+      completed: 主助手已完成本次要求的处理，请查看实际记录的新任务结果。
+      recovery: 本轮需要恢复，请查看主会话；不会自动重放请求。
+    childInput: 给这个子代理补充要求
+    stopChild: 停止此子代理
+    stopFailed: 停止请求未能确认，请刷新任务状态后重试。
+    stop:
+      requested: 停止请求已记录，等待当前调用结束。
+      cancelled: 当前子代理执行已取消。
+      refused: 当前执行已变化，停止请求未生效。请刷新任务状态。
+  retained:
+    title: 本窗口保留的记录 · {count} 项
+    boundary: 这些原始记录仍只在当前窗口内，不代表已经归档或可以直接应用。
+    needsSession: 要复制到原生草稿，请先在工作台开始一个会话。
+    session: 本会话
+    project: 本作品，未关联会话
+    unreadable: 暂时无法展示这条记录，原始内容仍保留。
+    copy: 复制为未核实草稿
+    kinds:
+      pending-patch: 旧补丁内容
+      pending-diffs: 旧修改对比
+      paused-chapter-review: 旧写章暂停记录
+      escalation-findings: 旧问题记录
+      pending-tool-confirmation: 旧工具确认内容
+      pending-passage-resolution: 片段定位信息
+      compiled-revision-intent: 旧修订意图
+      review-selection: 旧审阅选择
+      review-unavailable: 审阅读取状态
+      native-author-read-error: 原记录读取错误
+      unarchived-story-sync: 尚未归档的故事更新
+  child:
+    details: 任务与执行
+    loading: 正在读取子任务…
+    unavailable: 暂时无法读取任务信息，原始输出仍保留在下方。
+    goal: 原始任务输入
+    goalUnavailable: 原始任务输入暂不可用。
+    boundary: 许可与边界
+    ancestorBoundary: 上级约束
+    selectedBoundary: 本任务约束
+    boundaryUnavailable: 暂时无法读取许可范围。
+    nativeConstraints: 记录的原生约束 · {value}
+    sourceConstraints: 原任务继承约束
+    sourceConstraintsHint: 本轮还受原任务限制和剩余额度约束。历史许可记录不授予新的写入权限。
+    sourceBoundary: 原任务约束
+    sourceTask: 原任务 · {id} · 回答记录 {entry}
+    budgetOrigin: 共享额度来源 · {id}
+    sourceConstraintsUnavailable: 暂时无法核实原任务约束，本面板不会授予权限。
+    boundaryHint: 子代理必须同时遵守各级上级的许可，本面板不会扩大其范围。
+    historicalGrant: 历史许可记录，此记录已不再开启执行权限。
+    revoked: 许可已撤回
+    usage: 模型调用与用量
+    tokens: "已知 token · {count}"
+    calls: "已记录模型调用 · {count} 次"
+    unknownUsage: 部分或全部用量未知，不按零计。
+    heldTokens: "仍在预留的 token · {count}"
+    budgetViolation: 运行时记录了预算违规。
+    usageScope: 仅统计所选子代理的运行记录，不叠加主助手或其他子代理的用量。
+    costUnknown: 实际费用暂不可用
+    physicalRoute: "记录的实际路由 · {model} · 回退序号 {index}"
+    physicalUnknown: 实际模型路由暂不可用
+    outcomes: 已记录的结果
+    taskOutcome: "任务 {id} · {state}"
+    knownAttemptTokens: "本次调用 token · {count}"
+    unknown: 未知
+    cancellation:
+      requested: 已请求停止，尚未确认取消。
+      confirmed: 已确认取消
+      unavailable: 取消状态暂不可用
+    states:
+      ready: 准备就绪
+      running: 运行中
+      waiting: 等待中
+      completed: 已完成
+      failed: 失败
+      cancelled: 已取消
+      unknown: 状态未知
+      observed: 有活跃执行记录
+      history: 历史运行
+    executionInfo: 执行信息
+    nativeEntry: "原始记录 · {id}"
+    route: "本次接入模型 · {model}"
+    reportedModel: "提供方报告 · {model}"
+    recordedModel: "记录的提供方与模型 · {model}"
+    fallback: "从 {model} 回退 · {reason}"
+  chapterResult:
+    saved: 正文已保存
+    draft: 未写入正文
+    unverified: 写入结果待核实
+    refused: 写入已阻止
+    history: 历史记录
+    open: 查看稿件
+    openUnavailable: 无法核对这份稿件，请刷新章节列表后重试。原对话与修改已保留。
+  targets:
+    chapter: 章节
+    field: 创作内容
+    setting: 设定
+    profile: 创作偏好
+    file: 文件
+    derived: 派生记录
+    git: 版本记录
+
+  recall:
+    sendUnknown: 无法对账本次送达状态，请先核对会话，勿直接重发同一消息。
+    title: "本次依据"
+    queryTitle: "查关联"
+    context: "本次查询的上下文"
+    chooseContext: "选择一条回复"
+    reply: "助手回复"
+    noContext: "请先选择回复上下文"
+    noContextHint: "从已完成回复旁打开本次依据，或在上方选择一条原生回复。新会话尚无合格的查询上下文。"
+    evidence: "证据引用"
+    undisclosed: "未披露来源"
+    preparing: "正在准备依据…"
+    readFailed: "依据读取失败，请重试。"
+    unavailable: "无法核验这条回复的依据，请选择其他回复或重试。"
+    deliveryUnknown: "送入待确认"
+    sentCount: "已送模型 · {count}"
+    gapsCount: "{count}处待核对"
+    h: "正文范围"
+    t: "故事时间"
+    pov: "阅读视角"
+    question: "想查清什么？"
+    narrow: "收窄本次查询"
+    narrowHint: "留空沿用所选上下文。正文与时间范围只可收窄，视角保持不变；时间未知时仍为未知。"
+    beforeChapter: "正文序位上限（不含）"
+    timeCeiling: "故事时间上限"
+    search: "查询"
+    stop: "停止查询"
+    searching: "正在查找关联依据…"
+    queryFailed: "查询失败，问题与范围已保留。"
+    queryRefused: "无法核验本次查询，问题与范围已保留。"
+    cancelled: "查询已取消，未加入结果。"
+    cancel-unconfirmed: "已丢弃本次结果，取消尚待确认。"
+    unknownTime: "时间未知，不按最新处理"
+    boundedTime: "不晚于{time}"
+    counterevidenceUnknown: "尚未评估反证，查询结果不等于事实已成立。"
+    back: "返回依据列表"
+    revision: "版本{revision}"
+    lines: "第{start}–{end}行"
+    historical: "保留的历史片段"
+    current: "当前来源核验"
+    detailFailed: "片段读取失败，可重试；草稿保持不变。"
+    authorReadOnly: "在此查看原文不会改变模型此前的实际输入或核验状态。"
+    historicalUnavailable: "无法取得对应历史原文。上方预览仍是线索，不据此重建旧原文。"
+    currentUnavailable: "原引用无法对当前来源展开，请重新查询以取得新引用。"
+    viewCurrent: "核对当前版本"
+    addNext: "加入下次输入"
+    stageFailed: "未能加入该引用，未发消息与附件已保留。"
+    staged: "已加入下次输入 · 尚未发送"
+    noHandle: "暂无合格来源引用，不能展开或加入下一次输入。"
+    categories: "依据分类"
+    empty: "此分类暂无记录"
+    emptyHint: "没有结果不等于事件未发生。"
+    notes: "缺口与查询说明"
+    sendRejected: "证据引用在发送前被拒绝，原消息与附件已恢复。"
+    state:
+      sent: "已送片段"
+      lead: "检索线索"
+      prepared: "已准备 · 送入待确认"
+      omitted: "未纳入"
+      gap: "缺口"
+      unknown: "送入未知"
+    category:
+      inputs: "输入依据"
+      lead: "线索"
+      omitted: "未纳入"
+      gap: "缺口"
+    queryStatus:
+      ok: "合格查询结果"
+      empty: "暂无合格匹配"
+      ambiguous: "需要明确查询主体"
+      partial: "部分或降级结果"
+    hKind:
+      chapter-bounded: "正文序位{ordinal}之前"
+      whole-book-author-plan: "作者全书计划"
+      unavailable: "正文范围不可用"
+    povKind:
+      author: "作者视角"
+      reader: "读者视角"
+      character: "人物视角 · {subject}"
+      unavailable: "视角不可用"
+    worldQuery: "世界字段（可选）"
+    worldQueryHint: "填写项目中准确的主体与字段标识；不会从问题推测这些标识。"
+    worldSubject: "准确的主体标识"
+    worldAttrs: "准确字段，以英文逗号分隔"
+    worldEvidence: "世界字段依据"
+    worldUnverified: "派生主张尚未经语义核验，反证尚未评估。不同值可能是时间变化或并列候选。"
+    worldUnavailable: "未提供或未请求结构化字段依据；字段状态仍未知。"
+    worldTruncated: "部分字段依据因查询预算而省略。"
+    worldPatch: "主张"
+    worldGeneration: "历史生成版本"
+    worldSource: "带版本的来源见证"
+    worldBasis: "历史生成依据"
+    worldIncrement: "当时的数值推导：{base} + ({delta}) = {result}"
+    worldReset: "绝对赋值从这里开始新的数值推导链。"
+    worldNumericReset: "绝对赋值将数值设为 {value}，从这里开始新的推导链。"
+    worldDerivation: "数值推导依据"
+    worldStatus:
+      supported: "有派生主张支持"
+      absent: "已明确移除"
+      unknown: "未知"
+    worldOutcome:
+      applied: "已应用主张"
+      removed: "移除主张"
+      unresolved: "未解决主张"
+    worldRelation:
+      initial: "初始主张"
+      temporal-successor: "后续时间主张"
+      same-time-candidate: "同一时点的并列候选"
+
+  manuscript:
+    openSaved: 查看当前稿件
+    readonly: 只读稿件
+    back: 返回原对话
+    reread: 重新读取
+    reading: 正在读取…
+    retained: "运行 {run} 的保留稿件"
+    paused: "运行 {run} 的暂停稿件"
+    boundary: 仅供阅读；不代表当前来源有效、正文已保存、全章完成或可以继续执行。
+    provenance: 稿件来源
+    session: 会话
+    chapter: 章节
+    entry: 原始结果记录
+    call: 工具调用
+    operation: 原任务
+    revision: 检查点修订
+    snapshot: 检查点摘要
+    unavailable: 当前结果没有可核对的稿件；运行中的输出仍可在原过程记录中查看。
+    failure:
+      unavailable: 在已读取的历史中未找到这份稿件；不会改为打开其他运行或当前文件。
+      no-text: 该暂停或结果记录没有提供可阅读的稿件正文，不代表不存在持久草稿。
+      paused-unavailable: 已记录暂停运行，但当前稿件投影不可用。
+      no-current-projection: 当前没有对应的暂停稿件投影；不会推断稿件不存在。
+      identity: 稿件身份与所选作品、会话、运行或版本不一致，未打开。
+      malformed: 无法核对这份原始记录的格式，未打开稿件。
+      history-window: 已到达本次历史读取上限，尚未找到对应记录；不会改用最新运行。
+      history-unavailable: 原始历史暂时无法读取，原对话与输入仍保留。
+      read-failed: 稿件读取失败，原对话与输入仍保留；可以重试读取。
+      superseded: 已改选其他稿件，旧读取结果已丢弃。
+      origin-unavailable: 原对话已切换或不可用。请通过历史入口核对会话；不会替换当前输入。
+
+  tasks:
+    title: 后台任务
+    capsuleRunning: "{count} 项进行中"
+    capsuleRunningWithAlert: "{count} 项进行中 · 部分异常"
+    capsuleRunningRetrying: "{count} 项进行中 · 重试中 {attempt}/{max}"
+    capsuleRunningRetryingGeneric: "{count} 项进行中 · 重试中"
+    capsuleWaiting: "{count} 项需要你"
+    capsuleDone: "{count} 项刚完成"
+    capsuleInterrupted: "{count} 项中断待恢复"
+    capsuleRecentFailures: "{count} 项最近异常"
+    capsuleAria: "后台任务：{running} 项进行中，{waiting} 项需要你，{done} 项刚完成"
+    waitingDot: "{count} 项等你处理"
+    runningBadge: "{count} 进行中"
+    minimize: 收起
+    minimizeTitle: 收起为圆点
+    restore: "展开后台任务（{count} 项）"
+    groupWaiting: 需要你
+    groupRunning: 进行中
+    groupDone: 刚完成
+    groupInterrupted: 中断待恢复
+    groupRecentFailures: "最近异常"
+    dismissFailure: "关闭"
+    clearRecentFailures: "清空"
+    kindChild: 子代理
+    kindChain: 写作链
+    kindDecon: 拆书
+    kindCraft: 技法萃取
+    kindDeepInquiry: 深度推演
+    kindDeepRead: 深度共读
+    kindSession: 其他会话
+    kindCurrentSession: 当前对话
+    view: 查看
+    answer: 去回答
+    stop: 停止
+    resume: 继续
+    resuming: "正在续跑…"
+    autoResumedByLeader: "AI 已自动续跑"
+    showAll: 全部记录
+    doneHint: 完成的任务 10 分钟后从这里移走
+    chainStep: "第 {current}/{total} 步"
+    chainPaused: 等你审阅
+    sessionWaiting: 等你回答
+    sessionRunning: 正在运行
+    untitledSession: 未命名会话
+    kindBrowser: 专用浏览器
+    browserWaiting: 需要你处理
+    browserRunning: 受控浏览中
+    browserPaused: 你正在接管窗口
+    browserFailed: 会话异常
+    browserTakeover: 接管窗口
+    browserResume: 归还给 AI
+    browserClose: 关闭
+    browserControlFailed: "专用浏览器操作失败：{message}"
+    browserErrorCapsule: 浏览器控制异常
+  turnRail:
+    label: 快捷跳转历史对话
+    turn: "第 {index} 轮"
+    turnOf: "第 {index} 轮：{text}"
+    reasoning: "思考过程（{count} 字）"
+  council:
+    title: "创作模式 · 多模型议会"
+    roundSummaryActive: "本轮议会 · {active}/{count} 席进行中"
+    roundSummarySettled: "本轮议会 · 共 {count} 席"
+    seatFallback: "席位 {index}（通用视角）"
+    defaultModel: "默认模型"
+    seatsAriaLabel: "本轮议会成员状态"
+    reasonLabel: "原因：{reason}"
+    poolSummary: "模型池：{name}（{count} 个模型）"
+    defaultDispatchSlot: "默认派发模型槽位"
+    hideLineup: "收起阵容"
+    showLineup: "展开阵容"
+    viewDrafts: "查看草案"
+    exitCreationMode: "退出创作模式"
+    offShort: "关闭"
+    activePoolLineupTitle: "当前模型池阵容"
+    emptyPoolGuide: "可在「设置 → 模型池」中配置参与讨论的多模型池，当前将回退使用默认派发模型。"
+    sessionSeatsTitle: "本场议会参会席位（角色 × 模型）"
+    emptySeatsGuide: "直接向{name}提出议题，主助手将自动为您规划多个冲突视角并从模型池抽样派发讨论。"
+    status:
+      queued: "排队待发言"
+      running: "发言中…"
+      completed: "已完成发言"
+      partial: "部分发言"
+      failed: "发言失败"
+      aborted: "已中止"
+      unknown: "状态未记录"
+  targetLabels:
+    creative_brief: "创作简报"
+    creative_preferences: "创作偏好"
+    outline: "故事大纲"
+    episode_outlines: "分集大纲"
+    scene_graph: "场景因果图"
+    asset_cards: "设定卡片"
+    relationship_graph: "人物关系图"
+    promise_registry: "伏笔与承诺表"
+    world_setting: "世界观设定"
+    world_sim: "世界推演状态"
+    info_release_map: "信息释放表"
+    emotion_curve: "情绪曲线"
+    pacing_curve: "节奏曲线"
+    growth_curve: "成长曲线"
+    arc_registry: "故事弧登记表"
+    story_decisions: "故事决策记录"
+    feedback_ledger: "反馈台账"
+    overview: "项目总览"
+    atlas: "世界地图册"
+  targetPaths:
+    writingRules: "文风与写作规则"
+    writingStyle: "项目文风指南"
+    chapterRuleOverrides: "单章规则覆盖"
+    cardSchema: "设定卡片结构定义"
+    projectConfig: "项目配置文件"
+
+# ── creative ──
+overview:
+  phase_loading: "正在读取作品"
+  phase_outline: "大纲已就绪"
+  phase_manuscript: "已有正文"
+  phase_brief: "开始构思作品"
+  phase_setting: "设定已起步，下一步梳理大纲"
+  phaseHint_loading: "正在确认大纲和章节，请稍候。"
+  phaseHint_outline: "大纲已有内容，下一步可以整理章节。"
+  phaseHint_manuscript: "选择已有章节继续创作。"
+  phaseHint_brief: "先在大纲里确定故事方向。"
+  phaseHint_setting: "已有简介或设定基础，可先梳理卷纲，或继续完善世界观与人物。"
+  resumeKnown: "继续打开的章节。"
+  openFirstChapter: "打开首章"
+  outlineReady: "大纲阶段已规划，尚未写入章节"
+  projectName: "项目名称"
+  logline: "Logline"
+  loglinePlaceholder: "一句话概括故事"
+  synopsis: "故事梗概"
+  synopsisPlaceholder: "撰写故事梗概..."
+  chapters: "章节"
+  words: "项目总字数"
+  wordsTooltip: "包含正文、设定集与大纲在内的项目总字数"
+  synopsisExpand: "展开全文"
+  synopsisCollapse: "收起"
+  typeNovel: "小说"
+  typeScript: "剧本"
+  characters: "角色"
+  locations: "地点"
+  phaseProgress: "阶段 {current}/{total} · 当前：{name}"
+  worldSummary: "世界观摘要"
+  noWorldSetting: "暂未设定世界观"
+  era: "时代"
+  rules: "规则"
+  coreLocations: "核心地点"
+  continueWriting: "继续写作"
+  openOutline: "打开大纲"
+  openTimeline: "打开版本历史"
+  saveSnapshot: "保存版本"
+  snapshotSaving: "保存中..."
+  snapshotSuccess: "版本快照已保存"
+  snapshotFailed: "快照失败：{reason}"
+  healthOk: "项目状态良好"
+  healthNoRepo: "无版本历史 — 请初始化时间线"
+  healthUnsaved: "{count} 个未提交的更改"
+  healthError: "健康检查失败"
+  setCover: "设置封面"
+  changeCover: "更换封面"
+  activity: "版本与章节"
+  noActivity: "暂无动态"
+  # ── Story 2.5 GenreContract 承诺区 ──
+  contractSection: "题材承诺"
+  contractGenreTags: "题材标签"
+  contractGenreTagsHint: "如：仙侠/都市/悬疑/爽文/HE…"
+  contractGenreTagsAdd: "添加标签"
+  contractGenreTagsTaxonomy: "从类型库选择"
+  contractGenreTagsRemove: "移除"
+  contractCommitments: "核心承诺"
+  contractCommitmentsEmpty: "暂无核心承诺——在工作台与 AI 深化"
+  contractWorldConstitution: "世界规则（绝不）"
+  contractWorldConstitutionHint: "如：不出现现代科技/CP不可背叛…"
+  contractWorldConstitutionAdd: "添加规则"
+  contractWorldConstitutionRemove: "移除"
+  # ── dogfood R2 #22：工作方式卡（creative_preferences 四轴显示与直改，prd R3 不搞总档）──
+  workingStyleSection: "工作方式"
+  workingStyleUnset: "未设定（按标准档引导）"
+  workingStyleOutlineDepth: "大纲细度"
+  workingStyleOutlineDepth_skeleton: "骨架"
+  workingStyleOutlineDepth_skeleton_desc: "只定主线与阶段，细节写时再长"
+  workingStyleOutlineDepth_volume: "分卷"
+  workingStyleOutlineDepth_volume_desc: "定卷级目标，章不预定"
+  workingStyleOutlineDepth_chapter: "逐章"
+  workingStyleOutlineDepth_chapter_desc: "写前把章排细"
+  workingStyleArcTiming: "弧线时序"
+  workingStyleArcTiming_upfront: "写前列"
+  workingStyleArcTiming_upfront_desc: "动笔前把成长弧设计完"
+  workingStyleArcTiming_as_you_go: "边写边列"
+  workingStyleArcTiming_as_you_go_desc: "写若干章人物立起来后再列"
+  workingStyleWorldDepth: "世界深度"
+  workingStyleWorldDepth_shell: "空壳后填"
+  workingStyleWorldDepth_shell_desc: "最小世界起步，用到再补"
+  workingStyleWorldDepth_upfront: "先铺"
+  workingStyleWorldDepth_upfront_desc: "动笔前铺到能支撑故事"
+  workingStyleCharacterDepth: "人物深度"
+  workingStyleCharacterDepth_framework: "框架"
+  workingStyleCharacterDepth_framework_desc: "核心欲望 + 身份框架，细节随写随长"
+  workingStyleCharacterDepth_full: "全填"
+  workingStyleCharacterDepth_full_desc: "动笔前把人物卡填全"
+  workingStylePostWriteDepth: "写后记忆同步"
+  workingStylePostWriteDepth_full: "全量五轴"
+  workingStylePostWriteDepth_full_desc: "每章固定运行完整五轴提取，全程锁定不降档"
+  workingStylePostWriteDepth_adaptive: "智能分档"
+  workingStylePostWriteDepth_adaptive_desc: "默认全量五轴，过渡短章按需走精简同步，落盘目标完全一致"
+  workingStyleNote: "备注"
+  workingStyleNotePlaceholder: "对工作方式的其他要求（AI 问起时记下的自由备注）"
+  # ── E9.4 类型库轴标签（GENRE_TAXONOMY 五轴；值本身是内容术语不 i18n）──
+  genreAxisDomain: "题材域"
+  genreAxisOrientation: "取向"
+  genreAxisCreation: "创作性质"
+  genreAxisTrope: "流派"
+  genreAxisStyle: "风格强调"
+  contractCommitmentTypePlaceholder: "承诺类型（如：节奏、基调、情感）"
+  contractCommitmentContentPlaceholder: "具体承诺内容"
+  contractCommitmentAdd: "添加承诺"
+  contractCommitmentRemove: "移除承诺"
+  untitledBook: 当前作品
+  deepInquiryLeaderBtn: 让可露希尔带我逐个填坑
+  livingGapTreeBtn: "设定缺口全景"
+  deepInquiryLeaderPrompt: 请围绕《{book}》当前的大纲、设定与世界观状态，带我逐个排查并深化活体缺口树里的关键设定漏洞与未闭环问题。
+  philosophy:
+    title: "构思哲学与开局锚点"
+    subtitle: "锁定构思主轴、开局策略、主导命题、高潮靶心与情绪红线，供全书规划与写章统一对齐。"
+    expand: "展开"
+    collapse: "收起"
+    clearSelection: "清除"
+    archetypesLabel: "构思主轴流派（可混配）"
+    archetypesCount: "已选 {count}/{max}"
+    nonExclusiveHint: "六大创作观非互斥（最多混配 3 项），也不等同于题材标签；全书基线之外，单卷、单集与单场均可按需局部切换。"
+    operationalHintsLabel: "当前生效流派操作要点"
+    archetype_plot_drive: "剧情流"
+    archetype_plot_drive_desc: "以信息不对等、差异优势到行动收获的逻辑因果链驱动看点。"
+    archetype_plot_drive_ops: "剧情流：用信息差、筹码置换与局势改写兑现看点，不靠空洞独白硬煽情。"
+    archetype_emotion_drive: "情绪流"
+    archetype_emotion_drive_desc: "先定压抑到释放的情绪弧线与红线，再反推差异优势与冲突。"
+    archetype_emotion_drive_ops: "情绪流：先蓄压再释放并严守情绪红线，设定与信息差服从燃点与泪点。"
+    archetype_target_climax: "画靶流"
+    archetype_target_climax_desc: "先锁定震撼名场面靶心，再按就近原则倒推前后一刻与前戏。"
+    archetype_target_climax_ops: "画靶流：紧贴靶心前后一刻逐圈外扩，道具与角色零单一用途整合。"
+    archetype_setting_collision: "设定流"
+    archetype_setting_collision_desc: "把角色投入异质环境或极端规则，以多极设定碰撞催生戏剧。"
+    archetype_setting_collision_ops: "设定流：前期放开多极碰撞忌过早自洽，定稿期用奥卡姆剃刀剪除冗余，单舞台只解一题。"
+    archetype_character_study: "人性旅程流"
+    archetype_character_study_desc: "以人物弧光、困境抉择与波折曲线展现主角人性状态的演进。"
+    archetype_character_study_ops: "人性旅程流：单波优先一折或三折（忌二折雷同与过多反转疲劳），长篇宜作单卷或支线多波嵌套。"
+    archetype_theme_academy: "学院派立意流"
+    archetype_theme_academy_desc: "以极简清晰的主题短句统筹群像与多线，用精致情节与审美质感兑现。"
+    archetype_theme_academy_ops: "学院派立意流：坚持「意短情长」，主题短至一词一句，借扎实情节托出而非说教或套公式。"
+    archetype_immersion_exp: "体验/学院流"
+    archetype_immersion_exp_desc: "以世界沉浸感、成长日常与行业质感托起代入体验。"
+    archetype_idea_theme: "设定/思想流"
+    archetype_idea_theme_desc: "以核心命题、规则奇观或思想实验牵引全书格局。"
+    openingModeLabel: "开局节奏策略"
+    openingMode_newbie_contract: "强钩开局"
+    openingMode_newbie_contract_desc: "黄金三章优先立冲突、亮底牌与留悬念，适合平台签约追读。"
+    openingMode_commercial_general: "商业常规"
+    openingMode_commercial_general_desc: "兼顾世界代入与冲突起势，按常规连载节奏稳步切入。"
+    openingMode_literary_freeform: "自由慢热"
+    openingMode_literary_freeform_desc: "豁免强迫式断章与速食冲突，允许氛围铺陈与自然蓄势。"
+    themePhraseLabel: "核心主题短句（意短）"
+    themePhrasePlaceholder: "最短 1 个词、最长 1 句话（如：体面、代价、错位救赎），区别于下方因果命题…"
+    controllingIdeaLabel: "全书主导命题"
+    controllingIdeaPlaceholder: "全书归根结底想验证或追问的一句话因果命题…"
+    targetClimaxAnchorLabel: "目标高潮靶心"
+    targetClimaxAnchorPlaceholder: "最想写出的终极名场面、身份揭晓或宿命对决…"
+    emotionalRedlineLabel: "情绪红线"
+    emotionalRedlinePlaceholder: "绝不触碰的雷区或读者情绪底线（如不喂屎、不降智背刺）…"
+    expressionLightSourceLabel: "表达光源取向"
+    volumeMixNotesLabel: "分卷混配说明"
+    volumeMixNotesPlaceholder: "不同卷次如何切换节奏或主轴侧重（如第一卷偏情绪钩子，第二卷转群像体验）…"
+    seedTriageTitle: "原始口语构思与三问分诊"
+    seedTriageFilledBadge: "已填 {count} 项"
+    seedTriageHint: "先用 3–5 句不加修饰的大白话记下最原始的冲动，再借三问看清这个故事的原点、兴奋点与顺手写感，避免过早被模板包装遮蔽。"
+    rawColloquialSeedLabel: "原始口语构思草稿"
+    rawColloquialSeedPlaceholder: "用 3–5 句自然口语写下脑海里最初蹦出来的故事念头，不必套大纲格式…"
+    triageOriginLabel: "从哪来（不可变原点）"
+    triageOriginPlaceholder: "这个故事最不能改、一改就变成另一个故事的核心出发点…"
+    triageEnjoysLabel: "我喜欢（最沉迷之处）"
+    triageEnjoysPlaceholder: "构思和准备阶段最让你兴奋、最想写出来的桥段或气味…"
+    triageExcelsLabel: "我擅长（顺手写感）"
+    triageExcelsPlaceholder: "实际落笔时最拿手、写得最流畅满意的叙事方式或场面…"
+    coreProseRubricsLabel: "核心自检标尺"
+    proseScaleSummaryTitle: "表达光源与核心文笔标尺（联动文风规则）"
+    proseScaleSummaryHint: "唯一可编辑真源位于「文风规则」页的文笔尺度校准区，此处实时只读同步展示。"
+    proseScaleOpenBtn: "前往文风规则编辑"
+    proseScaleUnset: "尚未在文风规则页配置"
+    proseScaleLegacyBadge: "旧版构思摘要"
+    proseScaleGuardrailPrefix: "护栏：{ruler}"
+outline:
+  characters: "人物小传"
+  charactersPlaceholder: "描述主要角色的背景、性格、动机..."
+  arcDesignNotes: "成长弧线草稿"
+  arcDesignNotesPlaceholder: "自由笔记：角色从什么状态、经哪些转折、走向什么状态..."
+  centralConflict: "核心冲突"
+  centralConflictPlaceholder: "描述故事的核心冲突..."
+  endingDirection: "结局方向"
+  endingDirectionPlaceholder: "描述故事的结局走向..."
+  pacingDesignNotes: "节奏草稿"
+  pacingDesignNotesPlaceholder: "自由笔记：张弛快慢的初步想法..."
+  turningPoints: "重大转折点（锚点）"
+  turningPointPlaceholder: "锚点名称，如：决战少林"
+  turningPointType: "类型"
+  turningPointTypeCore: "主交汇（多线全汇）"
+  turningPointTypeSecondary: "次交汇（2-3 线）"
+  turningPointTypeFork: "IF 分叉"
+  turningPointDescriptionPlaceholder: "补充一句说明（可选）..."
+  constraints: "约束条件"
+  constraintPlaceholder: "添加一条约束..."
+  storyType: "故事类型"
+  storyTypePlaceholder: "如：都市异能、仙侠、悬疑..."
+  writingStyle: "文字风格"
+  writingStylePlaceholder: "如：轻松幽默、暗黑写实..."
+  mainGoal: "主线目标"
+  mainGoalPlaceholder: "主角的终极目标..."
+  storyCore: "故事核心"
+  phases: "阶段"
+  newPhase: "新阶段"
+  addPhase: "添加阶段"
+  removePhase: "删除阶段"
+  phaseTitle: "阶段标题"
+  phaseGoal: "阶段目标"
+  phaseAntagonist: "阶段反派/对手"
+  phaseClimax: "阶段高潮"
+  phaseHook: "阶段钩子"
+  estimatedChapters: "预估章节数"
+  # 08-26 用户拍板：显性化草稿位边界（速记 vs 正式设定卡资产）。
+  auxiliaryHint: "此处是速记草稿位（跟大纲走，不进检索与写手供给）。人物、地点等正式设定请建设定卡——卡片会进知识库检索并喂给写作 AI。"
+  # ── dogfood R2 批次 C（大纲面板升级：OE-1 状态条 / OE-2 集纲挂载 / OE-3 卷锚点导航 / 语义建议入口） ──
+  aiPolish: "让 AI 打磨"
+  polishFieldMessage: "请打磨大纲的{field}：当前值是「{value}」，请给出更准确有力的表述并按 outline_update 落盘。"
+  actualScenes: "实际 {count} 场"
+  phaseEpisodes: "本卷集纲"
+  episodeCount: "{count} 集"
+  episodesEmpty: "本卷还没有集纲——可让分集规划员细化。"
+  refineEpisodes: "让 AI 细化本卷集纲"
+  refineEpisodesMessage: "请派分集规划员细化「{phase}」这一卷的集纲，保持既有各集已敲定的事件不变。"
+  editEpisode: "编辑"
+  episodeFormClose: "收起"
+  episodePurpose: "目的"
+  episodeSummary: "摘要"
+  episodeCoreEvent: "核心事件"
+  episodeHook: "钩子"
+  # ── dogfood R2 CR 修复（批次 C 补完：CR-9 锁定态 / CR-26 转折点关联 / CR-27 集纲增删 / CR-29 活跃卷） ──
+  episodeTitle: "标题"
+  addEpisode: "添加一集"
+  newEpisodeTitle: "新集"
+  removeEpisode: "删除此集"
+  lockedAiHint: "大纲字段已锁定——AI 产出会被跳过，请先在上方状态条解锁。"
+  episodesLockedHint: "集纲字段已锁定——编辑、增删与 AI 细化均被停用，请先解锁。"
+  tpAnchorChip: "⟶ {id}"
+  tpAnchorChipTitle: "已挂场景 {id}——点击到时间线定位"
+  tpUnanchored: "未挂锚点"
+  tpGoTimeline: "到时间线挂"
+  tpGoTimelineTitle: "尚未挂到任何场景：到时间线把某个场景标为同类锚点（右键场景格 → 标为锚点）"
+  # ── F6（09-27-fluent2-outline-structure 片A）：拖拽替代移动菜单 + 真实空态 + 集纲状态徽章 ──
+  moveAbove: "上移到「{target}」之前"
+  moveBelow: "下移到「{target}」之后"
+  moveUpOne: "上移一位"
+  moveDownOne: "下移一位"
+  moveAtTop: "已在第一位"
+  moveAtEnd: "已在最后一位"
+  moveItemAria: "移动「{title}」"
+  addItemAria: "添加"
+  emptyPhasesTitle: "还没有阶段规划"
+  emptyPhasesBody: "阶段是大纲的分卷骨架——先添加第一卷，再往里填目标与集纲。"
+  episodeStatusPlanned: "已规划"
+  episodeStatusDrafted: "已起草"
+  episodeStatusRevised: "已修订"
+  episodeStatusLocked: "已锁定"
+  # ── CR-9（F6 三层 CR 2026-09-28，§7.3「置于所选章上下文」）：集纲行上下文动作——
+  # 「查看对应结构」走既有 one-shot focusIssueTargets 通道定位该章对应列（无场景可
+  # 定位则禁用 + 如实提示，不造假定位）；「交给工作台讨论」走既有 sendAgentMessage
+  # 预填通道（mirror 空态 chip 先例，普通用户消息）。零新通道。──
+  epContextAria: "「{title}」的上下文动作"
+  epViewStructure: "查看对应结构"
+  epViewStructureUnavailable: "该章暂无场景，无可定位的对应列"
+  epDiscuss: "交给工作台讨论"
+  discussEpisodeMessage: "我们来讨论第 {index} 章「{title}」的集纲——请结合整体结构给出这一章的作用分析与改进建议。"
+creative:
+  coverSaveFailed: "封面图片保存失败"
+  tabs:
+    overview: "总览"
+    creative_brief: "创作简报"
+    world_setting: "世设"
+    asset_cards: "资产卡"
+    relationship_graph: "关系网"
+    outline: "总大纲"
+    episode_outlines: "集纲"
+    growth_curve: "成长曲线"
+    pacing_curve: "节奏曲线"
+    emotion_curve: "情感曲线"
+    promise_registry: "读者债账本"
+    info_release_map: "信息释放图"
+    scene_graph: "场景图"
+    story_decisions: "创作决策"
+    chapter_candidate: "章节正文候选"
+    # Story 8.2 弧节拍（8.6 检查补登——arc_ledger_update envelope 走 PatchReview，缺键显裸键名）。
+    arc_registry: "弧节拍"
+    # Story 8.6 创作深度偏好（creative_preferences_update envelope 走 PatchReview）。
+    creative_preferences: "工作方式偏好"
+  field:
+    version: "版本 {v}"
+    stale: "需要重新生成"
+    locked: "已锁定"
+    unlocked: "未锁定"
+    lock: "锁定字段"
+    unlock: "解锁字段"
+    lastModified: "上次修改：{source}"
+    sourceUser: "用户编辑"
+    sourceAgent: "AI 落盘"
+    sourceImported: "导入"
+    sourceSync: "同步"
+    syncFailed: "保存「{field}」失败：{reason}"
+  patch:
+    nativeActionFailed: "提议需要处理：{reason}"
+    newValue: "新值"
+    # ── dogfood R2 批次 D1：outline / episode_outlines patch 结构化 diff 卡（OutlinePatchDiff）──
+    outlineDiff:
+      statsPhases: "+{count} 卷"
+      statsTurningPoints: "+{count} 转折点"
+      statsRewrites: "{count} 字段改写"
+      statsEpisodesAdded: "+{count} 集"
+      statsEpisodesChanged: "{count} 集修改"
+      statsEpisodesRemoved: "-{count} 集"
+      addedTag: "新"
+      rewriteTag: "改写"
+      removedTag: "删除"
+novelChapter:
+  acceptFailed: "接受失败"
+  unnamed: "（未命名 {id}）"
+  createFirstChapter: "新建第一章"
+  createFirstFailed: "新建章节失败"
+editor:
+  startWriting: "开始写作..."
+  bold: "粗体"
+  italic: "斜体"
+  strikethrough: "删除线"
+  codeBlock: "代码块"
+  quote: "引用"
+  bulletList: "无序列表"
+  orderedList: "有序列表"
+  heading: "标题 {level}"
+  cut: "剪切"
+  copy: "复制"
+  paste: "粘贴"
+  selectAll: "全选"
+  findReplace: "查找替换"
+  aiContinue: "AI 续写"
+  aiContinueTooltip: "在当前光标处或章末直接 AI 续写（无需选中文本）"
+  nextBeatsBtn: "下一拍走向"
+  nextBeatsTooltip: "基于当前上下文与故事状态推演 3–5 个下一拍剧情走向"
+  nextBeatsTitle: "AI 下一拍走向卡"
+  nextBeatsLoading: "正在推演下一拍走向卡…"
+  nextBeatsEmpty: "暂未生成可用的下一拍走向，可直接点击「AI 续写」或稍后重试。"
+  nextBeatsNeedProject: "请先打开一个非示范书小说项目后再推演下一拍走向。"
+  nextBeatsUnavailable: "当前桌面环境暂未就绪下一拍走向推演能力，请改用「AI 续写」。"
+  nextBeatsBasePrompt: "请结合当前上下文、出场人物与尚未兑现的伏笔，推演接下来最自然且有张力的 3–5 个剧情走向拍点。"
+  nextBeatsHookBadge: "伏笔：{hook}"
+  nextBeatsHookLinked: "伏笔呼应"
+  nextBeatsUnknownCharsWarn: "可能引入新路人：{chars}"
+  nextBeatsPacingWarn: "节奏提醒：本拍推进幅度偏快"
+  nextBeatsContinueAction: "按此续写"
+  nextBeatsScenarioPivotAction: "三景比选"
+  nextBeatsContinueInstruction: "请紧扣以下选定走向续写正文——「{title}」：{summary}（情绪转折：{emotion}）"
+  aiRewrite: "AI 改写"
+  aiExpand: "AI 扩写"
+  aiPolish: "AI 润色"
+  aiCustom: "自定义指令"
+  aiCustomPlaceholder: "输入改写指令，如：把气氛写得更克制…"
+  aiCustomApply: "执行"
+  aiReview: "AI 评阅"
+  addToAgent: "加入 Agent 引用"
+  aiReviewPrompt: "请评阅以下选段"
+  aiPreviewRewriteTitle: "AI 改写预览"
+  aiPreviewExpandTitle: "AI 扩写预览"
+  aiPreviewPolishTitle: "AI 润色预览"
+  aiPreviewContinueTitle: "AI 续写预览"
+  aiPreviewCustomTitle: "AI 自定义修改预览"
+  aiGenerating: "AI 正在生成修改预览…"
+  aiAccept: "接受应用"
+  aiReject: "拒绝撤回"
+  aiCancel: "取消"
+  aiSendToChat: "发送到对话栏"
+  aiErrorUnavailable: "未检测到可用模型，请先配置模型或改用对话栏。"
+  aiErrorFailed: "AI 生成失败：{reason}"
+  aiErrorEmpty: "模型未返回有效文本，已保留原正文。"
+  aiAnchorDrift: "原选区文本已变化，为避免错位已撤回本次预览，请重新选中后再试。"
+  unsaved: "未保存的更改"
+  closeTab: "关闭 {name}"
+  openFiles: "已打开的文件"
+
+# ── deepCreative ──
+# MR-6 R2 深度创作（工作台活动视图 + Last Order/Sister 对话；task m6-r2-activity）。
+# 词汇表由 shared owner 冻结（UI leaf 不改 i18n）；键位与 researchActivity.ts
+# DTO 枚举一一对应（status/phase/cardStatus/cardKind/scope/messageStatus）。
+# 文案纪律：中文文案不露英文术语；Last Order / Sister 是作者指定的角色专名，
+# 原样保留（approved design 2026-10-05）。
+deepCreative:
+  # ── AgentPanel 入口（overflow 菜单项 + 活动状态条）──
+  entry:
+    label: "深度创作"
+    waitingAuthorBadge: "{count} 项等待你处理"
+    activeCountBadge: "{count} 项进行中或待关注"
+  # ── 卡状态（ResearchActivityCardStatus）──
+  cardStatus:
+    pending: "待执行"
+    running: "执行中"
+    retrying: "重试中"
+    completed: "已完成"
+    interrupted: "已中断"
+    aborted: "已中止"
+    failed: "失败"
+    error: "异常中断"
+    stopped: "已停止"
+    cancelled: "已取消"
+    quarantined: "已隔离"
+    superseded: "已被替代"
+  # ── 视图通用 ──
+  view:
+    refresh: "刷新"
+    loading: "加载中…"
+    noProject: "打开项目后开始深度创作。"
+    loadFailed: "活动加载失败"
+  # ── 控制动作（暂停/恢复/停止语义按 approved design）──
+  controls:
+    cancel: "取消"
+  # ── R5 exact author application 面板 ──
+  author:
+    title: "提案应用"
+    producerNote: "生产轮：已发布报告驱动协调员回合，写出实质不同的 LONG 候选正文（宿主不可变工件，sha 校验）。先 staged 成提案，再从下方列表装载；批准/应用是宿主铸造的真实用户决策，渲染进程无直通字段。"
+    unavailable: "当前未装配宿主研究通道（native 门未开），无法读取提案。"
+    loadRejected: "提案装载被拒：{reason}"
+    load: "装载"
+    loading: "装载中…"
+    versionNote: "提案 {id} · 版本 v{version} · {kind} · manifest {hash}…"
+    staleNote: "来源相对提案版本已变化：{findings}——应用前需要新提案与新批准（既有 apply 会如实拒）。"
+    selectHint: "勾选要应用的目标（按提案冻结的精确基线执行；换版本/换选定集需重新批准）。"
+    reject: "拒绝"
+    approveSelected: "批准所选（{count}）"
+    apply: "应用到作品"
+    staleApprovalNote: "已有对旧版本的批准——换版本后不迁移，需对新版本重新批准。"
+    decideRejected: "决策被拒：{reason}"
+    decisionVersion: "v{version}"
+    decision:
+      approved: "已批准"
+      rejected: "已拒绝"
+    decisionsTitle: "决策记录"
+    receiptsTitle: "应用回执"
+    noReceipts: "尚无应用回执（批准后点「应用到作品」）。"
+    outcome:
+      applied: "已应用"
+      "rejected-conflict": "冲突拒绝"
+      waiting: "对账等待"
+    applyResultTitle: "本次应用结果"
+    applyAgg:
+      applied: "全部目标已应用（逐目标回执见下）。"
+      partially_applied: "部分应用——成功目标的 canon 回执已保留，仅未决目标需要新提案/新批准。"
+      waiting: "存在未决 occurrence：{reason}"
+      rejected: "整体拒绝：{reason}"
+    replayedNote: "（幂等重放已提交结果，零新效果）"
+    waitingNote: "未决 occurrence 保持对账等待：不自动重放 append/插入/合并，不清 unknown claim，不新造 occurrence。"
+    repairIndex: "仅重建索引"
+    repairDone: "{targetId} 派生索引已重建（与文件写入真相分离）。"
+    repairRejected: "索引修复被拒：{reason}"
+    targetKind:
+      "creative-field": "创作字段"
+      "asset-cards": "资产卡"
+      "setting-md": "设定 MD"
+      "chapter-candidate": "章节候选"
+      "story-decision": "故事决策"
+      "overview": "作品总览"
+    baseline:
+      field: "基线 v{version} · {hash}{locked}"
+      locked: " · 已锁定"
+      absent: "基线：文件不存在（新建）"
+      fileHash: "基线 {hash}…"
+      yamlMeta: "YAML 元数据 v{version}"
+      mdAbsent: "MD 不存在（新建）"
+    outputVersion: "输出 v{version}"
+    toggleDetail: "展开/收起操作明细"
+    chapterContent: "章节正文"
+    storyDecisions: "追加的故事决策"
+    existingProposals: "本活动既有提案"
+    noProposals: "本活动暂无提案——从已发布报告产出一轮。"
+    overviewLabel: "作品总览"
+    overviewSubset: "声明的总览子集（精确基线六键）"
+  v2:
+    modeInquiry: "深度推演"
+    modeRead: "深度共读"
+    modeLegacyArchive: "历史归档任务"
+    tabsStrip:
+      ariaLabel: "已打开的深度创作会话"
+      closeTabAria: "关闭「{title}」标签"
+      newTabBtn: "新建"
+      shadowSlots: "分支 {used}/{max}"
+      shadowSlotsTooltip: "当前活跃影子分支槽位 {used}/{max}；达上限时请先合并或丢弃已完成分支，或改用只读研究模式。"
+    lampAwaitingAuthor: "待你拍板"
+    lampRunning: "专家协同推进中"
+    lampRunningPartialError: "推进中 · {failed}/{total} 路异常"
+    lampRetrying: "波动重试中（{count} 路）"
+    lampRetryingWithAttempt: "波动重试中（第 {attempt}/{max} 次 · {seconds}s）"
+    lampRetryingImmediate: "波动重试中（第 {attempt}/{max} 次 · 立即重试中）"
+    lampInterrupted: "连接已中断 / 长时间无响应"
+    lampUnread: "新成果未读"
+    lampSettled: "已定稿"
+    lampPaused: "已暂停"
+    lampStopped: "已停止"
+    lampError: "运行异常"
+    partialErrorBanner: "当前推演有 {failed}/{total} 路专家异常：{reason}"
+    jumpToErrorCardBtn: "查看异常专家"
+    leaseUnhealthyBanner: "推演连接已中断或长时间无响应，你可以点击继续推进以恢复未完成专家。"
+    awaitingBanner:
+      disposeBody: "推演暂停在第 ⑤ 步：有 {count} 项核心分歧待你拍板，拍板后将继续生成路线与定稿报告。"
+      disposeAction: "立即前往拍板"
+      disposeLocateAction: "定位待拍板项"
+      divergenceBody: "推演暂停在第 ⑥ 步：已生成 {count} 套落地路线，请选择方向后产出定稿报告。"
+      divergenceAction: "前往选择路线"
+      planBody: "推演规划已就绪，待你确认后派出专家并行分析。"
+      planAction: "批准规划并启动专家"
+      planApprovingAction: "正在批准规划…"
+      genericBody: "推演暂停，有 {count} 项关键节点等待你的确认后继续推进。"
+    newInquiryBtn: "新建推演"
+    runListTitle: "推演记录"
+    backToLauncher: "返回场景台"
+    backToRunList: "返回推演记录"
+    refreshBtn: "刷新状态"
+    runActions:
+      open: "打开推演"
+      archive: "归档"
+      unarchive: "取消归档"
+      delete: "删除"
+      deleteConfirmTitle: "删除推演记录"
+      deleteConfirmMessage: "确定要删除推演「{title}」吗？该次推演的过程文档与记录将被清理（产物文件将移入系统回收站），不会影响已采纳到作品设定的内容。"
+      deleteConfirmBtn: "确认删除"
+      deleting: "删除中…"
+    archive:
+      runsSectionTitle: "已归档推演（{count}）"
+      emptyTitle: "暂无已归档的推演任务"
+      emptyDescription: "在「深度推演」列表中对已完成或暂不使用的推演点击归档后，将收纳在这里供随时查阅或恢复。"
+    tabs:
+      dag: "推演脉络"
+      sisters: "专家卡片流"
+      contradictions: "矛盾裁决"
+      divergence: "路线拍板"
+      report: "双文体报告与落盘"
+      pendingRulingBadge: "待拍板 {count}"
+      pendingRouteBadge: "待选路线"
+    scenarios:
+      sectionTitle: "选择创作场景，即刻组建专家推演编队"
+      sectionSubtitle: "点选贴合当前卡点的场景，自动匹配专家组、引导问题与动态租约护栏"
+      worldbuildingTitle: "搭建 / 扩建世界观"
+      worldbuildingDesc: "从核心设定种子推演规则代价、势力利益链与日常可感细节"
+      psychologyTitle: "人物心理与情感推拉深挖"
+      psychologyDesc: "双轨剖析角色防御机制与口是心非潜台词，拒绝误判人设崩坏"
+      nicheLoreTitle: "冷门 IP / 硬核专业考据"
+      nicheLoreDesc: "免 Key 多源搜集二次元/历史/硬科幻考据并自动入库核验"
+      nicheLoreKeylessChip: "已启用免 Key 多源百科考据 + 自动入库材料夹"
+      plotForkTitle: "剧情分岔与蝴蝶效应推演"
+      plotForkDesc: "对比多条剧情走向的戏剧张力、伏笔成本与后续连锁反应"
+      branchALabel: "分支 A 设想"
+      branchAPlaceholder: "例如：林雪当场揭穿伪装，提前引爆宗门决裂…"
+      branchBLabel: "分支 B 设想"
+      branchBPlaceholder: "例如：林雪暗中留证隐忍，留待大比高潮反杀…"
+      deepReadTitle: "深度共读拆书"
+      deepReadDesc: "对参考书籍/设定集做八步页码锚定精读并迁移创作手法"
+      deepReadPickerHint: "选择材料库文档即可进入左文右思八步精读台"
+      mineruReadyBadge: "页码解析就绪"
+      continuityTitle: "全书连续性与防吃书体检"
+      continuityDesc: "按章节与角色视角扫描真笔误，智能保护戏剧冲突与留白"
+      worldSandboxTitle: "世界沙盘多方博弈推演"
+      worldSandboxDesc: "3–5 名活棋手严格按各自知情盲区多轮暗流推演，产出可采纳的破局分支"
+      continuityWholeBook: "全书通检"
+      continuityScoped: "截至指定章 · 角色视角防穿帮"
+      asOfEpisodeLabel: "截至章节 ID"
+      asOfEpisodePlaceholder: "例如：ep-12"
+      povCharacterLabel: "视角角色"
+      povCharacterPlaceholder: "例如：林雪（仅核查该角色已知信息）"
+      charALabel: "主剖析角色 A"
+      charAPlaceholder: "选择或输入角色 A…"
+      charBLabel: "对手戏角色 B"
+      charBPlaceholder: "选择或输入对手戏角色 B…"
+      radarRulesAndCost: "核心法则与代价"
+      radarFactionsAndStakes: "势力生态与利益链"
+      radarDailyTexture: "地理与日常质感"
+      radarHistoryAndTaboos: "历史断层与禁忌"
+      radarNarrativeHooks: "叙事钩子密度"
+    launcher:
+      titleLabel: "推演标题（可选）"
+      titlePlaceholder: "不填将根据核心问题自动提炼标题…"
+      questionLabel: "想解决的创作问题"
+      questionPlaceholder: "用自然语言写下你想推演的设定细节、人物心理分歧或剧情走向…"
+      materialsLabel: "关联参考章节 / 材料"
+      materialsScopeProject: "当前作品材料"
+      materialsScopeGlobal: "跨书全局材料"
+      materialsEmptyHint: "当前项目材料夹暂无文档（可直接基于已有设定与大纲推演）"
+      scaleLabel: "推演规模"
+      scaleLightDesc: "深度 1 · 2 位专家并行 · 动态租约无硬锁"
+      scaleStandardDesc: "深度 2 · 3 位专家并行 + 独立红队挑刺 · 动态租约"
+      scaleDeepDesc: "深度 3 · 4 位专家并行 + 双闭环复核 · 规划前请作者拍板"
+      advancedTitle: "高级专家编排与预算护栏"
+      depthLabel: "推演图谱深度 (1–3)"
+      sisterParallelLabel: "并行专家卡上限 (1–6)"
+      planApprovalLabel: "规划完成后先暂停请我拍板再派卡"
+      unlimitedLeaseLabel: "启用动态按需租约（无硬上限阻断，告别 240k 死锁）"
+      unlimitedLeaseHint: "按真实完成的请求结算用量，不会因预留窗口过大提前报错中断"
+      softCeilingTokensLabel: "柔性护栏阈值 (Tokens)"
+      roleModelsTitle: "四角色模型与 CLI 盟友单独指定（留空跟随全局分工）"
+      roleCoordinator: "总协调专家"
+      roleResearch: "考据探索专家"
+      roleSynthesis: "综合汇总专家"
+      roleReview: "独立复核专家"
+      allyCliLabel: "外部 CLI 盟友协议"
+      allyCliNone: "不启用外部 CLI 盟友"
+      startBtn: "启动深度推演"
+      startingBtn: "正在组建专家编队…"
+      needQuestionError: "请先输入你想推演的核心问题。"
+    scaleLight: "轻量速查"
+    scaleStandard: "标准深研（推荐）"
+    scaleDeep: "长卷全检"
+    leaseBarUsage: "已结算 {tokens} Tokens · 第 {round} 轮闭环 · {sisters} 位专家在线"
+    leaseHotTuneBtn: "调整限额 / 无上限续跑"
+    leaseHealthy: "推进顺畅"
+    leaseDeepReading: "长文献精读思考中"
+    leaseNearCeiling: "接近设定的柔性护栏"
+    leasePopoverTitle: "运行中动态调整预算护栏（不中断在途成果）"
+    leaseAdd200k: "+200K 护栏额度"
+    leaseSwitchUnlimited: "切换为无上限直至结案"
+    leaseSettleAfterRound: "本轮收尾后安全暂停 (产出阶段稿)"
+    leaseCurrentUnlimited: "当前：动态无硬限护栏"
+    leaseCurrentSoftCap: "当前柔性护栏：{tokens} Tokens"
+    controls:
+      pause: "暂停"
+      resume: "继续推进"
+      stop: "终止收尾"
+      retryNode: "重跑此节点"
+    viewDag: "拓扑脉络图"
+    viewList: "结构清单"
+    dag:
+      phasePlan: "① 规划"
+      phaseCards: "② 并行分析"
+      phaseConclusion: "③ 综合核对"
+      phaseRedTeam: "④ 独立复核"
+      phaseDispose: "⑤ 异议处置"
+      phaseDivergence: "⑥ 路线分歧"
+      phaseDecision: "⑥ 作者拍板"
+      phaseReport: "⑦ 定稿报告"
+      edgeDependsOn: "前置依赖"
+      edgeFork: "分叉推演"
+      edgeJoin: "合流综合"
+      edgeRefutes: "复核回流补查"
+      coverageVerified: "✓ 已有 {count} 张依据卡支撑"
+      coverageSupplementing: "↻ 补查取证中 ({count})"
+      coverageGap: "⚠ 证据缺口待补"
+      emptyNodes: "专家编队正在构建推演脉络图…"
+      nodeDepthBadge: "L{depth}"
+      nodeBlockedBadge: "待你拍板 · 点击处理"
+      nodeClickJumpHint: "点击前往：{target}"
+      nodeErrorBadge: "异常 · {reason}"
+      nodePartialErrorBadge: "{failed} 路异常 · {reason}"
+      nodeTitleJoinMerge: "专家结论汇流"
+      nodeTitleCoverageAudit: "依据完整性核对"
+      nodeQuestionCoverageAudit: "核查各子问题是否均有完整可靠的专家依据"
+    splitSingle: "单卡精读"
+    splitTwoUp: "双专家同屏对拍"
+    sisters:
+      emptyCards: "当前节点尚未派出专家卡片。"
+      nodeNoCardsFallback: "该节点无独立专家卡，已展示全部专家成果"
+      selectSecondCard: "对比专家卡"
+      sealBadge: "已封存 · {sha}"
+      sealTooltip: "校验摘要：{sha} · 落盘路径：{path}"
+      locateInTree: "定位源文件"
+      toolTraceTitle: "文献检索与核验轨迹"
+      readonlyBanner: "定稿快照受保护（只读不可篡改）"
+      steerLabel: "运行中随时插话纠偏"
+      steerPlaceholder: "向正在思考的专家补充隐藏设定或调整重点（将在下一步自动纳入）…"
+      steerSend: "发送插话"
+      steerDisabledStopped: "该专家已停止运行，无法继续插话"
+      intentFollowUp: "+ 追问细节"
+      intentHiddenLore: "+ 补充隐藏设定"
+      intentCourseCorrect: "↺ 纠偏推演方向"
+      intentUpdatePremise: "更新全局前提"
+      receiptQueued: "已排队（将在下一步纳入）"
+      receiptInjected: "专家已读入上下文"
+      receiptAcknowledged: "✓ 已在最新推理中回应"
+      receiptUndeliveredStopped: "专家已停止，未送达"
+      consultPlaceholder: "基于该专家已读完的文献缓存继续求证（不篡改原结论）…"
+      consultSend: "发送追问"
+      consultSending: "求证中…"
+      consultPromotedBadge: "已升级为分叉节点 #{nodeId}"
+    toolTrace:
+      novelContext: "故事上下文"
+      novelContextWithCount: "故事上下文 · {count} 项"
+      searchCraft: "手艺库参考"
+      searchCraftWithCount: "手艺库参考 · {count} 项"
+      webSearch: "联网检索"
+      webSearchWithCount: "联网检索 · {count} 条"
+      wikiSearch: "百科考据"
+      wikiSearchWithCount: "百科考据 · {count} 条"
+      worldState: "世界观核查"
+      worldStateWithCount: "世界观核查 · {count} 项"
+      recallStory: "前文记忆检索"
+      recallStoryWithCount: "前文记忆检索 · {count} 项"
+      readChapters: "章节精读"
+      readChaptersWithCount: "章节精读 · {count} 项"
+      inspectPlot: "剧情脉络核查"
+      inspectPlotWithCount: "剧情脉络核查 · {count} 项"
+      inspectAtlas: "图册路线核查"
+      inspectAtlasWithCount: "图册路线核查 · {count} 项"
+      materials: "本地材料查阅"
+      materialsWithCount: "本地材料查阅 · {count} 项"
+      docFind: "本地材料检索"
+      docFindWithCount: "本地材料检索 · {count} 处"
+      visualCheck: "图表视觉核验"
+      visualCheckWithCount: "图表视觉核验 · {count} 处"
+      cardSchema: "设定卡读取"
+      cardSchemaWithCount: "设定卡读取 · {count} 项"
+      worldTables: "世界观数据表核查"
+      worldTablesWithCount: "世界观数据表核查 · {count} 项"
+      webWikiDeepResearch: "联网百科深研"
+      webWikiDeepResearchWithCount: "联网百科深研 · {hits} 条"
+      webWikiDeepResearchWithDeepRead: "联网百科深研 · {hits} 条（精读 {deepRead} 篇）"
+      requestHelp: "协作补查"
+      requestHelpWithCount: "协作补查 · {count} 次"
+      genericWithCount: "{label} · {count} 项"
+    consultTitle: "向此卡专家继续追问求证（只读分叉，不篡改原定稿）"
+    consultPromoteFork: "将此发现升级为图谱分叉节点 (Fork)"
+    contradiction:
+      sectionTitle: "红队矛盾四分法筛查与拍板"
+      emptyHint: "本轮红队审查未发现需人工裁决的设定冲突。"
+      filterAll: "全部 ({count})"
+      claimALabel: "前文 / 设定集陈述 A"
+      claimBLabel: "新推演 / 章节陈述 B"
+      rulingRecorded: "已拍板：{disposition}"
+      rulingNotePlaceholder: "补充裁决批注（可选）…"
+      factError: "事实性误吃书·待修"
+      dramaticTension: "结构性戏剧张力源·保护"
+      subjectiveCognition: "主观认知差 / 言不由衷"
+      poeticAmbiguity: "诗意留白 / 未解之谜"
+      actionRevise: "按新方案修正设定"
+      actionReviseDesc: "视为设定冲突，在定稿报告中修正对齐并产出修订提案"
+      actionSupplement: "再派专家补查"
+      actionSupplementDesc: "针对该分歧派卡补查核实（已达轮次上限时仅记入报告）"
+      actionProtectTension: "保留冲突当看点"
+      actionProtectTensionDesc: "不删改，写入张力保护清单，后续写章与报告严禁抹平这组反差"
+      actionPartitionPov: "记为角色误解 / 潜台词"
+      actionPartitionPovDesc: "不改客观设定，拆分为「角色以为」与「隐藏真相」防写穿帮"
+      actionKeepBlank: "保留悬念留白"
+      actionKeepBlankDesc: "刻意不解释透，留作后续多重解读与伏笔空间"
+      actionEscalate: "暂不定性，先继续推演"
+      actionEscalateDesc: "放行后续步骤，留待全卷统稿阶段再由你决定"
+      blockingGroupTitle: "需要你拍板（{count} 项）"
+      blockingGroupGuide: "以下 {count} 项存在核心取舍，推演已在此暂停；为每项选好处理方式后确认即可继续推进。"
+      blockingBadge: "阻断推进 · 待拍板"
+      autoGroupHeader: "系统已按常规处理（{count} 项）· 无异议可直接跳过，展开可逐条改判"
+      autoProposedBadge: "AI 拟采用：{disposition}"
+      stagedOverrideBadge: "待改判：{disposition}"
+      expandOrOverrideBtn: "展开详情 / 改判"
+      collapseDetailBtn: "收起"
+      cancelOverrideBtn: "恢复默认"
+      ruledGroupHeader: "已拍板（{count} 项）"
+      editRulingBtn: "修改"
+      commonChoiceTag: "常见选择"
+      aiProposedTag: "AI 拟采用"
+      secondaryActionsLabel: "其他按需选项"
+      confirmBarProgress: "已定 {resolved}/{total} 项待拍板"
+      confirmBarProgressWithOverrides: "已定 {resolved}/{total} 项待拍板 · 另改判 {overrides} 项"
+      confirmBarStagedOverrides: "已暂存 {count} 项裁决修改"
+      confirmAndContinueBtn: "确认拍板并继续推演"
+      confirmingAndContinuingBtn: "正在提交拍板并继续推演…"
+      saveAndRefreshReportBtn: "保存裁决修改并刷新报告"
+      saveRulingChangesBtn: "保存裁决修改"
+      savingRulingsBtn: "正在保存裁决…"
+      submitFailedError: "提交裁决失败：{reason}"
+      domainPublicCanon: "客观公共设定"
+      domainCharacterBelief: "角色主观以为"
+      domainUnspokenSubtext: "言不由衷潜台词"
+      domainAuthorHiddenTruth: "作者隐藏底牌"
+    divergence:
+      sectionTitle: "剧情与设定分岔路线拍板"
+      emptyTitle: "暂无待选路线"
+      emptyHint: "当前推演路线清晰，暂无待二选一的分岔方案。"
+      blockedByContradictionsTitle: "需先完成前置矛盾拍板"
+      blockedByContradictionsDesc: "完成第 ⑤ 步 {count} 项分歧裁决后，系统将自动生成可选路线。"
+      goToContradictionsBtn: "前往矛盾裁决"
+      runningEmptyTitle: "路线方案尚未生成"
+      runningEmptyDesc: "推演仍在推进中，完成前置分析与矛盾核查后将在此展示可选落地路线。"
+      recommendedBadge: "推荐路线"
+      affectedChapters: "波及范围：{hint}"
+      notePlaceholder: "写下你的融合设想或拍板批注（可选）…"
+      submitDecisionBtn: "确认拍板所选路线 ({count})"
+      submittingDecisionBtn: "正在提交拍板…"
+    report:
+      styleStoryBible: "故事圣经体（创作直用）"
+      styleAuditDossier: "严谨考据体（证据台账）"
+      emptyReport: "定稿报告将在双闭环核验收敛后自动生成。"
+      sourcesTableTitle: "SOURCES.md 机械页码反幻觉核验台账"
+      stageApplyBtn: "提取改动候选并准备应用到作品"
+      stagingApplyBtn: "正在提取作品变更候选…"
+      stagedSuccessToast: "已提取 {count} 项作品资产变更候选，请在下方核对 Diff 后签收。"
+      casSafeHint: "双步安全签收：写盘前自动比对文件基线（CAS），若你刚手动改过对应设定绝不静默覆盖。"
+      verifyOnPage: "✓ 原页实锤 (物理p.{phys} / 书印p.{printed})"
+      verifyElsewhere: "↪ 异页命中·已纠偏至物理p.{phys}"
+      verifyNotFound: "✗ 原书未查获此句（疑似幻觉）"
+      verifyNoDoc: "○ 待导入本地原件"
+      openSourcePage: "在共读台打开该页"
+      dualPageMeta: "PDF 物理第 {phys} 页 · 书印第 {printed} 页"
+      notFoundWarning: "已在原文档全文扫描但未命中此引句，疑似模型记忆偏差，请勿直接采信。"
+      noDocHint: "该引文来自外部百科摘要或尚未导入本地材料夹的参考书。"
+      applicationBridgeTitle: "六目标作品资产 CAS Diff 安全签收台"
+      stageOutcomeSuccess: "已直接应用 {applied} 项、提取待审候选 {staged} 项（请在下方核对 Diff）。"
+      stageOutcomePartial: "执行出现 {errorCount} 项失败（已直接应用 {applied} 项，已暂存候选 {staged} 项），请逐条核对。"
+      stageOutcomeFailed: "提取或应用未能成功，请查看下方真实错误明细。"
+      stageAppliedHeading: "已直接应用目标 ({count})"
+      stageStagedHeading: "已提取待审候选 ({count})"
+      stageErrorsHeading: "失败与拦截明细 ({count})"
+      stageEmptyOutcome: "未检出可应用或可暂存的改动目标（0 项写入）。"
+      stageUnknownFailure: "未收到有效的后端执行回执。"
+      approvedAppliedBadge: "已审定落盘 · 执行报告"
+      landingReportToggleShow: "展开执行报告明细"
+      landingReportToggleHide: "收起执行报告明细"
+      landingReportSnapshotLabel: "快照 ID"
+      landingReportAppliedAtLabel: "落盘时间"
+      landingReportLockPolicyLabel: "锁策略"
+      landingReportFilePathLabel: "留档设定路径"
+      landingReportDecisionIdLabel: "关联决议 ID"
+      landingReportDomainsHeading: "已落盘权威域 ({count})"
+      landingReportDiffHeading: "变更摘要"
+      landingReportSkippedHeading: "跳过锁定项 ({count})"
+      landingReportErrorsHeading: "异常记录 ({count})"
+    trackScopeLabel: "执行轨道"
+    trackScopePublic: "公开正文轨"
+    trackScopeAdult: "解限番外轨"
+    readActions:
+      overview: "全篇鸟瞰"
+      reconstruct: "叙事重构"
+      presuppose: "隐含前提"
+      transform: "迁移我用"
+      compare: "多篇对读"
+      translate: "术语精译"
+      reread: "逐句慢放"
+      generate: "卡片蒸馏"
+      promoteToInquiry: "携此段笔记转入深度推演"
+    readWorkspace:
+      sessionListTitle: "共读会话"
+      newSessionTitle: "新建深度共读"
+      selectDocsLabel: "选择要精读的材料文档"
+      noMaterialsHint: "项目 materials/ 目录暂无文档，也可直接输入文档标识启动共读测试。"
+      focusPromptPlaceholder: "输入你想重点拆解的叙事手法、人物塑造或设定问题（可选）…"
+      startReadingBtn: "开始左文右思共读"
+      startingReadingBtn: "正在载入原典与页码索引…"
+      deleteSessionTitle: "删除深度共读会话"
+      deleteSessionMessage: "确定删除共读会话「{title}」及其笔记产物？删除后将移入回收站，不会影响原资料文件。"
+      deleteSessionAria: "删除共读会话「{title}」"
+      tabSource: "原典页段"
+      tabNotes: "共读札记流"
+      outlinePlaceholder: "目录章节跳页…"
+      physicalPageLabel: "物理页：{page}"
+      printedPageLabel: "书印页：{page}"
+      jumpBtn: "跳页"
+      compareDocPlaceholder: "选择对读的第二份文档（可选）…"
+      emptyPageText: "选择左侧会话或跳至对应页码以浏览原典分段文本。"
+      emptyTurnsHint: "点选上方八步精读琴键，生成带精确页码锚点的拆书札记。"
+      runningActionHint: "正在精读核验页码与原文段落…"
+      promotedBadge: "已转入深度推演 #{runId}"
+    spatial:
+      header: "🗺️ 附带地图沙盘与咽喉路线"
+      attachToggle: "本次推演附带地图沙盘拓扑与咽喉路线"
+      handoffBanner: "已从世界图册带入沙盘路线上下文，可继续微调后启动推演。"
+      mapLabel: "关注区域 / 分图"
+      mapAll: "全部地图"
+      fromLabel: "起点位置（可选）"
+      toLabel: "终点位置（可选）"
+      locationNone: "不限定"
+      templatesLabel: "推演战术模板"
+      templateSiege: "⚔️ 战争合围推演"
+      templateChase: "🏃 逃亡追击路线"
+      templateLockedRoom: "🔍 密室动线核查"
+      selectedNodesSummary: "已选关联地点：{names}"
+      contextBlockTitle: "【附带地图沙盘与咽喉路线】"
+      contextTemplateLine: "推演模板：{template}"
+      contextMapLine: "关注区域：{mapName}"
+      contextRouteLine: "起点 → 终点：{from} → {to}"
+      contextNodesLine: "关注地点：{names}"
+      reportRouteLabel: "报告涉及地图路线：{route}"
+      reportPreviewBtn: "🗺️ 在沙盘预演此路线"
+      reportIncomingHandoff: "收到来自世界图册的新路线推演请求，返回场景台即可一键套用。"
+      reportReturnToLauncher: "返回场景台新建推演"
+    sandbox:
+      sectionTitle: "⚔️ 参与博弈的活棋手与硬约束"
+      actorPickerLabel: "选择 3–5 名 S/A 级活棋手（已选 {count}/5）"
+      quickPickBtn: "一键选入现有 S/A 活棋手"
+      includeBTierToggle: "允许临时纳入 B 级配角"
+      noActorsHint: "当前项目尚未设置 S/A 级活棋手，可先在设定页将关键角色升为 A 级，或开启上方临时纳入 B 级配角。"
+      needMoreActorsHint: "建议至少选择 3 名活棋手（上限 5 名），才能推演出多方牵制与暗度陈仓的博弈张力。"
+      needThreeActorsError: "世界沙盘多方博弈需选择 3–5 名参与棋手。"
+      constraintsLabel: "推演硬约束挂载"
+      cognitiveIsolationToggle: "严格按人物认知盲区隔离博弈（只基于各自已知情报出招）"
+      atlasTopologyToggle: "挂载世界图册地形、距离与咽喉路网约束"
+      customTablesToggle: "挂载系统表与世界规则数值约束"
+      customTablesPickerLabel: "指定纳入约束的系统表（不选则默认全部）"
+      customTablesEmptyHint: "当前尚未建立自定义系统表。"
+      roundsLabel: "推演回合数（2–4 回合）"
+      roundOption: "{rounds} 回合"
+      roundOptionDefault: "{rounds} 回合（推荐）"
+      questionPlaceholder: "例如：主角在黑市拍卖会当众掀桌后，宗门长老、黑市掌柜与暗探三方在未来三周会如何各自出招？"
+      startBtn: "启动多方沙盘推演"
+      reportTitle: "⚔️ 世界沙盘多方博弈破局分支"
+      reportSubtitle: "下列方案经多方认知隔离博弈收敛产出；点击采纳后将经双安全锚点直入下阶段暗流计划，绝不污染已写正文。"
+      recommendedBadge: "推荐破局"
+      branchProsLabel: "博弈收益与张力"
+      branchConsLabel: "暗流代价与连锁风险"
+      branchScopeHint: "预计影响：{scope}"
+      branchStats: "{actors} 项棋手动向 · {factions} 项势力倒计时 · {ripples} 条延迟涟漪"
+      adoptBtn: "采纳为下阶段暗流计划"
+      adoptingBtn: "正在落入暗流计划…"
+      adoptedBadge: "已采纳为下阶段暗流计划（正文零污染）"
+      adoptedToast: "已将「{title}」采纳为下阶段暗流计划（0 改动正文）。"
+      adoptFailedToast: "采纳暗流计划失败：{reason}"
+      openUndercurrentBtn: "在世界暗流时钟查看"

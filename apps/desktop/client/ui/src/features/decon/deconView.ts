@@ -14,7 +14,7 @@
  * - 耗时格式化复用 craftView.formatElapsedMs（跨 feature 导入先例：MaterialsPage 消费
  *   materialDistillBadge）。
  */
-import { DECON_DIMENSIONS, isIllegalDeconAllUnitPass } from '@orison/shared-contracts';
+import { DECON_DIMENSIONS, isIllegalDeconAllUnitPass } from '@closure/shared-contracts';
 import type {
   DeconDistribution,
   DeconJob,
@@ -23,32 +23,32 @@ import type {
   DeconReviewRow,
   DeconTier,
   MaterialSummary,
-} from '@orison/shared-contracts';
+} from '@closure/shared-contracts';
 import { formatElapsedMs } from '../craft/craftView';
 
 export { formatElapsedMs };
 
 // ── 状态徽章 / 横幅（design §8 ③ 运行相位可见纪律）──
 
-/** job 状态 → materials-badge 色档（复用材料页徽章类族，decon.css 不另起配色）。 */
+/** job 状态 → 语义徽章类（区分进行中强调色、已完成沉静成功色、暂停/挂起暖黄与失败危险色）。 */
 export function deconStatusBadgeClass(status: DeconJobStatus): string {
   switch (status) {
-    case 'pending':
-      return 'materials-badge--amber';
     case 'running':
-      return 'materials-badge--ok';
-    case 'paused':
-      return 'materials-badge--amber';
-    case 'capped':
-      return 'materials-badge--amber';
-    case 'stale':
-      return 'materials-badge--warn';
-    case 'failed':
-      return 'materials-badge--danger';
+      return 'decon-status-badge decon-status-badge--running';
     case 'done':
-      return 'materials-badge--ok';
+      return 'decon-status-badge decon-status-badge--done materials-badge--ok';
+    case 'pending':
+      return 'decon-status-badge decon-status-badge--pending materials-badge--amber';
+    case 'paused':
+      return 'decon-status-badge decon-status-badge--paused materials-badge--amber';
+    case 'capped':
+      return 'decon-status-badge decon-status-badge--capped materials-badge--amber';
+    case 'stale':
+      return 'decon-status-badge decon-status-badge--stale materials-badge--warn';
+    case 'failed':
+      return 'decon-status-badge decon-status-badge--failed materials-badge--danger';
     case 'cancelled':
-      return 'materials-badge--warn';
+      return 'decon-status-badge decon-status-badge--cancelled materials-badge--warn';
   }
 }
 
@@ -68,7 +68,10 @@ export type DeconBannerKind =
  * 等审，design §6「UI 按 review 行区分等审」）。capped/stale/failed 各带提示语义（调预算/
  * 确认重跑/error 文案）。
  */
-export function deconBannerKind(job: DeconJob, reviews: readonly DeconReviewRow[]): DeconBannerKind {
+export function deconBannerKind(
+  job: DeconJob,
+  reviews: readonly DeconReviewRow[],
+): DeconBannerKind {
   if (job.status === 'paused' && deconPendingReview(reviews) !== null) return 'gate-paused';
   return job.status;
 }
@@ -147,7 +150,8 @@ export function deconUnitLabel(
   if (/^[0-9]+$/.test(unit)) return deconChapterUnitLabel(Number(unit), chapterLabels);
   if (unit.startsWith('ch:')) return deconChapterUnitLabel(Number(unit.slice(3)), chapterLabels);
   if (unit.startsWith('arc:')) return { key: 'decon.unit.arc', index: Number(unit.slice(4)) + 1 };
-  if (unit.startsWith('scene:')) return { key: 'decon.unit.scene', index: Number(unit.slice(6)) + 1 };
+  if (unit.startsWith('scene:'))
+    return { key: 'decon.unit.scene', index: Number(unit.slice(6)) + 1 };
   if (unit === 'all') return { key: 'decon.unit.all' };
   if (unit === 'arcs') return { key: 'decon.unit.arcs' };
   if (unit === 'stats') return { key: 'decon.unit.stats' };
@@ -185,13 +189,20 @@ export function summarizeDeconPassStates(
   for (const pass of order) {
     const rows = rowsByPass.get(pass)!;
     const summary: DeconPassSummary = {
-      pass, total: 0, done: 0, running: 0, failed: 0, capped: 0, pending: 0,
+      pass,
+      total: 0,
+      done: 0,
+      running: 0,
+      failed: 0,
+      capped: 0,
+      pending: 0,
     };
     for (const row of rows) {
       // U18/CR-6 化石防御（F16）：多 unit pass 的 ('all','failed') 行是非法形态化石（判据单源
       // = 契约 DECON_ILLEGAL_ALL_UNIT_PASSES——覆盖数字/ch:/arc:/域 unit 族与纯预检失败 job），
       // 不计入分母/不触发红点。合法单 unit pass（p1a/p1c/p6/p4:style/p5:book_reading）不受影响。
-      if (row.unit === 'all' && row.status === 'failed' && isIllegalDeconAllUnitPass(row.pass)) continue;
+      if (row.unit === 'all' && row.status === 'failed' && isIllegalDeconAllUnitPass(row.pass))
+        continue;
       summary.total += 1;
       summary[row.status] += 1;
     }
@@ -304,7 +315,10 @@ export function deconDeepPrefilledDimensions(): string[] {
  * 维度选择合法性（客户端预检）：coarse ⊆ {style} / fine 手艺维 1-3（style 可选不计入）/
  * deep 全 12 手艺维必含（style 可选）。
  */
-export function deconDimensionSelectionIsValid(tier: DeconTier, selected: readonly string[]): boolean {
+export function deconDimensionSelectionIsValid(
+  tier: DeconTier,
+  selected: readonly string[],
+): boolean {
   const craftSelected = selected.filter((id) => id !== 'style');
   const known = new Set(DECON_DIMENSIONS.map((d) => d.id));
   if (selected.some((id) => !known.has(id))) return false;
@@ -381,9 +395,7 @@ export function parseDeconBudgetInput(
 // ── 产物 payload 形态守卫（unknown seam——spec/ui/state-management）──
 
 /** p4:<dim> findings payload 守卫（product.payload 是 z.unknown()——渲染前形态核验防 TypeError 白屏）。 */
-export function isDeconFindingsLike(
-  value: unknown,
-): value is {
+export function isDeconFindingsLike(value: unknown): value is {
   findings: Array<{
     insight: string;
     elaboration: string;
@@ -398,7 +410,8 @@ export function isDeconFindingsLike(
   for (const f of v.findings) {
     if (f === null || typeof f !== 'object') return false;
     const finding = f as Record<string, unknown>;
-    if (typeof finding.insight !== 'string' || typeof finding.elaboration !== 'string') return false;
+    if (typeof finding.insight !== 'string' || typeof finding.elaboration !== 'string')
+      return false;
     if (!Array.isArray(finding.evidence) || finding.evidence.length === 0) return false;
     for (const e of finding.evidence) {
       if (e === null || typeof e !== 'object') return false;
@@ -461,11 +474,16 @@ function isDeconDistributionLike(value: unknown): value is DeconDistribution {
   if (value === null || typeof value !== 'object') return false;
   const v = value as Record<string, unknown>;
   return (
-    typeof v.count === 'number' && Number.isFinite(v.count) &&
-    typeof v.min === 'number' && Number.isFinite(v.min) &&
-    typeof v.avg === 'number' && Number.isFinite(v.avg) &&
-    typeof v.max === 'number' && Number.isFinite(v.max) &&
-    typeof v.sigma === 'number' && Number.isFinite(v.sigma)
+    typeof v.count === 'number' &&
+    Number.isFinite(v.count) &&
+    typeof v.min === 'number' &&
+    Number.isFinite(v.min) &&
+    typeof v.avg === 'number' &&
+    Number.isFinite(v.avg) &&
+    typeof v.max === 'number' &&
+    Number.isFinite(v.max) &&
+    typeof v.sigma === 'number' &&
+    Number.isFinite(v.sigma)
   );
 }
 
@@ -473,9 +491,7 @@ function isDeconDistributionLike(value: unknown): value is DeconDistribution {
  * p3b stats 行的 styleStats 守卫（F18——粗拆档风格 tab 回落数据源：句长/段落分布 + 对话行
  * 占比三数字面，纯代码 stylometry）。
  */
-export function isDeconStyleStatsLike(
-  value: unknown,
-): value is {
+export function isDeconStyleStatsLike(value: unknown): value is {
   sentenceChars: DeconDistribution;
   paragraphChars: DeconDistribution;
   dialogueLineRatio: number;

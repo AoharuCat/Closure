@@ -1,11 +1,16 @@
 import { describe, expect, it, vi } from 'vitest';
 
-const { appMock } = vi.hoisted(() => ({ appMock: { getVersion: () => '0.1.0', isPackaged: false } }));
+const { appMock, warnMock, openExternalMock, handleMock } = vi.hoisted(() => ({
+  appMock: { getVersion: () => '0.1.0', isPackaged: false },
+  warnMock: vi.fn(),
+  openExternalMock: vi.fn(),
+  handleMock: vi.fn(),
+}));
 
 vi.mock('electron', () => ({
   app: appMock,
-  ipcMain: { handle: vi.fn() },
-  shell: { openExternal: vi.fn() },
+  ipcMain: { handle: handleMock, removeHandler: vi.fn() },
+  shell: { openExternal: openExternalMock },
 }));
 
 vi.mock('electron-updater', () => ({
@@ -13,16 +18,42 @@ vi.mock('electron-updater', () => ({
 }));
 
 vi.mock('../main/logger', () => ({
-  getLogger: () => ({ warn: vi.fn(), info: vi.fn(), error: vi.fn() }),
+  getLogger: () => ({ warn: warnMock, info: vi.fn(), error: vi.fn() }),
 }));
 
-import { canSelfUpdate, checkForUpdate, compareSemver, isMajorBump } from '../main/ipc/updateIpc';
+import {
+  _resetUpdateIpcRegistrationForTest,
+  canSelfUpdate,
+  checkForUpdate,
+  compareSemver,
+  isMajorBump,
+  registerUpdateIpc,
+} from '../main/ipc/updateIpc';
 
 describe('canSelfUpdate', () => {
   it('is false when the app is not packaged (dev / portable)', () => {
     // The electron mock reports isPackaged: false, so self-update is disabled
     // and the portable GitHub-API fallback path is taken instead.
     expect(canSelfUpdate()).toBe(false);
+  });
+
+  it('returns false on unsigned darwin and non-APPIMAGE linux even when packaged, guiding manual download', () => {
+    const origPlatform = Object.getOwnPropertyDescriptor(process, 'platform');
+    const origAppImage = process.env.APPIMAGE;
+    appMock.isPackaged = true;
+    try {
+      Object.defineProperty(process, 'platform', { value: 'darwin', configurable: true });
+      expect(canSelfUpdate()).toBe(false);
+
+      Object.defineProperty(process, 'platform', { value: 'linux', configurable: true });
+      delete process.env.APPIMAGE;
+      expect(canSelfUpdate()).toBe(false);
+    } finally {
+      appMock.isPackaged = false;
+      if (origPlatform) Object.defineProperty(process, 'platform', origPlatform);
+      if (origAppImage === undefined) delete process.env.APPIMAGE;
+      else process.env.APPIMAGE = origAppImage;
+    }
   });
 });
 
@@ -39,9 +70,15 @@ describe('checkForUpdate（portable 回退：GitHub API 直查，UPDATE_REPO 已
       // 抛出被吞 → false → 走 checkViaGitHubApi → fetch api.github.com latest。
       const result = await checkForUpdate();
       expect(fetchSpy).toHaveBeenCalledTimes(1);
-      expect(String(fetchSpy.mock.calls[0]?.[0])).toContain('api.github.com/repos/AoharuCat/Closure');
+      expect(String(fetchSpy.mock.calls[0]?.[0])).toContain(
+        'api.github.com/repos/AoharuCat/Closure',
+      );
       expect(result.status).toBe('available');
-      expect(result).toMatchObject({ currentVersion: '0.1.0', latestVersion: '0.2.0', manual: true });
+      expect(result).toMatchObject({
+        currentVersion: '0.1.0',
+        latestVersion: '0.2.0',
+        manual: true,
+      });
     } finally {
       appMock.isPackaged = false;
       vi.unstubAllGlobals();
@@ -56,7 +93,11 @@ describe('checkForUpdate（portable 回退：GitHub API 直查，UPDATE_REPO 已
     );
     try {
       const result = await checkForUpdate();
-      expect(result).toMatchObject({ status: 'up-to-date', currentVersion: '0.1.0', latestVersion: '0.1.0' });
+      expect(result).toMatchObject({
+        status: 'up-to-date',
+        currentVersion: '0.1.0',
+        latestVersion: '0.1.0',
+      });
     } finally {
       appMock.isPackaged = false;
       vi.unstubAllGlobals();
@@ -83,9 +124,11 @@ describe('compareSemver', () => {
     expect(compareSemver('0.2.0', '0.3.0')).toBeLessThan(0);
   });
 
-  it('tolerates a leading v and pre-release suffix', () => {
+  it('tolerates a leading v, ignores +build metadata, and orders prerelease below release per SemVer 2.0', () => {
     expect(compareSemver('v2.0.0', '1.9.9')).toBeGreaterThan(0);
-    expect(compareSemver('1.2.0-beta.1', '1.2.0')).toBe(0);
+    expect(compareSemver('1.2.0-beta.1', '1.2.0')).toBeLessThan(0);
+    expect(compareSemver('1.2.0', '1.2.0-beta.1')).toBeGreaterThan(0);
+    expect(compareSemver('1.2.0+build.42', '1.2.0')).toBe(0);
   });
 
   it('treats missing segments as zero', () => {
@@ -111,5 +154,47 @@ describe('isMajorBump', () => {
 
   it('tolerates a leading v', () => {
     expect(isMajorBump('v1.0.0', 'v2.0.0')).toBe(true);
+  });
+});
+
+describe('registerUpdateIpc external open error handling (Linux xdg-open)', () => {
+  it('catches shell.openExternal rejections on update:download and update:install with structured warning', async () => {
+    const origPlatform = Object.getOwnPropertyDescriptor(process, 'platform');
+    handleMock.mockReset();
+    warnMock.mockReset();
+    openExternalMock.mockReset();
+    openExternalMock.mockRejectedValue(new Error('xdg-open: command not found'));
+    _resetUpdateIpcRegistrationForTest();
+    try {
+      Object.defineProperty(process, 'platform', { value: 'linux', configurable: true });
+      registerUpdateIpc(() => null);
+      const handlers = new Map<string, (...args: unknown[]) => unknown>(
+        handleMock.mock.calls.map(([ch, fn]) => [
+          String(ch),
+          fn as (...args: unknown[]) => unknown,
+        ]),
+      );
+      const mainFrame = { isDestroyed: () => false };
+      const mainEvent = {
+        sender: { id: 1, mainFrame, isDestroyed: () => false },
+        senderFrame: mainFrame,
+      };
+
+      await expect(handlers.get('update:download')!(mainEvent)).resolves.toBeUndefined();
+      await expect(handlers.get('update:install')!(mainEvent)).resolves.toBeUndefined();
+      expect(openExternalMock).toHaveBeenCalledTimes(2);
+      expect(warnMock).toHaveBeenCalledTimes(2);
+      expect(warnMock).toHaveBeenCalledWith(
+        expect.objectContaining({
+          channel: 'update:download',
+          platform: 'linux',
+          hint: expect.stringContaining('xdg-open'),
+        }),
+        expect.stringContaining('shell.openExternal failed'),
+      );
+    } finally {
+      _resetUpdateIpcRegistrationForTest();
+      if (origPlatform) Object.defineProperty(process, 'platform', origPlatform);
+    }
   });
 });

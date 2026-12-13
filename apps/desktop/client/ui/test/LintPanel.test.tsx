@@ -1,11 +1,22 @@
-import { cleanup, render, screen, waitFor, fireEvent } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { LintFullReport } from '@orison/shared-contracts';
+import type { LintFullReport } from '@closure/shared-contracts';
 import { LintPanel } from '../src/features/bottom-panel/LintPanel';
+import { ClosureFluentProvider } from '../src/shared/themes/ClosureFluentProvider';
 import { useAppStore } from '../src/shared/store/appStore';
 import { useToastStore } from '../src/shared/store/toastStore';
 
+/**
+ * F4（09-27-fluent2-workbench 片B）：LintPanel Fluent 化后的测试面。
+ * - 确认弹层迁移到共享 Fluent alert Dialog（CR-022 焦点纪律由 Fluent 原生承载：初始焦点落
+ *   取消钮 / Escape 关闭 / 焦点还原触发控件——自制 Tab 圈断言随自制 trap 移除，圈定 containment
+ *   由 F1 fluentOverlays.behavior 契约测试锁定）。
+ * - Dialog 交互走原生事件 shim（mirror fluentOverlays.behavior——user-event 的只读 focus
+ *   描述符与 Keyborg 原生 focus 插桩冲突）；列表/过滤等非浮层交互仍走 userEvent。
+ * - Provider + matchMedia/ResizeObserver/布局 spy 桩为 Fluent portal 焦点行为在 jsdom 下的
+ *   最小运行面（Tabster 把零尺寸 body 视作 hidden）。
+ */
 const tFake = (key: string, vars?: Record<string, string | number>) =>
   vars ? `${key}:${JSON.stringify(vars)}` : key;
 
@@ -36,9 +47,20 @@ const REPORT: LintFullReport = {
   chapters: [
     {
       chapterId: 'ch_001',
-      issues: [issue('filler.h', 'high', 'ch_001', 3), issue('transition.m', 'medium', 'ch_001', 7)],
+      issues: [
+        issue('filler.h', 'high', 'ch_001', 3),
+        issue('transition.m', 'medium', 'ch_001', 7),
+      ],
       densityIssues: [
-        { ruleId: 'cliche-density', chapterId: 'ch_001', line: 1, column: 1, hits: 4, perKilo: 2.5, samples: ['样本一'] },
+        {
+          ruleId: 'cliche-density',
+          chapterId: 'ch_001',
+          line: 1,
+          column: 1,
+          hits: 4,
+          perKilo: 2.5,
+          samples: ['样本一'],
+        },
       ],
       summary: { total: 2, high: 1, medium: 1, low: 0, visibleChars: 100 },
       upstream: { repo: 'r', commit: 'c', ruleVersion: 'v' },
@@ -107,23 +129,61 @@ function seedState(overrides: Record<string, unknown> = {}) {
   } as any);
 }
 
+function renderPanel() {
+  return render(
+    <ClosureFluentProvider>
+      <LintPanel t={tFake} />
+    </ClosureFluentProvider>,
+  );
+}
+
+/** 原生事件 shim（mirror fluentOverlays.behavior：绕开 user-event 只读 focus 描述符 × Keyborg）。 */
+const nativeClick = async (element: HTMLElement) => {
+  act(() => element.focus());
+  fireEvent.click(element);
+};
+
+const bodyRect = vi.spyOn(document.body, 'getBoundingClientRect');
+const offsetParent = vi.spyOn(HTMLElement.prototype, 'offsetParent', 'get');
+
 describe('LintPanel', () => {
   afterEach(() => {
     cleanup();
     vi.restoreAllMocks();
+    vi.unstubAllGlobals();
   });
 
   beforeEach(() => {
     (globalThis.window as any) = globalThis.window ?? {};
-    (window as any).orisonDesktop = {
-      readFile: vi.fn(async () => '# 第一章\n\n前文填充词后文。'),
+    (window as any).closureDesktop = {
+      fs: { readFile: vi.fn(async () => '# 第一章\n\n前文填充词后文。') },
     };
+    vi.stubGlobal('matchMedia', () => ({
+      matches: false,
+      addEventListener() {},
+      removeEventListener() {},
+      addListener() {},
+      removeListener() {},
+    }));
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        observe() {}
+        unobserve() {}
+        disconnect() {}
+      },
+    );
+    // jsdom 无布局——Tabster 把零尺寸 body 视作 hidden（焦点行为需要真实感尺寸）。
+    bodyRect.mockReturnValue(DOMRect.fromRect({ width: 1280, height: 800 }));
+    offsetParent.mockImplementation(function (this: HTMLElement) {
+      return this.hidden || getComputedStyle(this).display === 'none' ? null : this.parentElement;
+    });
     useToastStore.setState({ toasts: [] });
   });
 
   it('renders issues across chapters with the total count; density section renders', () => {
     seedState();
-    render(<LintPanel t={tFake} />);
+    renderPanel();
     expect(screen.getByText('lint.issuesTitle:{"n":3}')).toBeTruthy();
     // CR-016 后规则 title 挂组头。
     expect(screen.getByText('filler.h 标题')).toBeTruthy();
@@ -136,7 +196,7 @@ describe('LintPanel', () => {
 
   it('severity filter narrows the issue list', async () => {
     seedState();
-    render(<LintPanel t={tFake} />);
+    renderPanel();
     await userEvent.click(screen.getByRole('button', { name: 'lint.severityHigh' }));
     expect(screen.getByText('lint.issuesTitle:{"n":1}')).toBeTruthy();
     expect(screen.getByText('filler.h 标题')).toBeTruthy();
@@ -146,7 +206,7 @@ describe('LintPanel', () => {
 
   it('severity 过滤选中态走 aria-pressed（不再 disabled 无朗读）；未命中档 aria-disabled + 点击不激活（CR-022）', async () => {
     seedState();
-    const { rerender } = render(<LintPanel t={tFake} />);
+    const { rerender } = renderPanel();
     const highBtn = screen.getByRole('button', { name: 'lint.severityHigh' });
     await userEvent.click(highBtn);
     expect(highBtn.getAttribute('aria-pressed')).toBe('true');
@@ -167,7 +227,11 @@ describe('LintPanel', () => {
       stats: { chapters: 1, total: 1, high: 1, medium: 0, low: 0, densityIssues: 0 },
     };
     seedState({ lintReport: onlyHigh, lintFixPatches: [] });
-    rerender(<LintPanel t={tFake} />);
+    rerender(
+      <ClosureFluentProvider>
+        <LintPanel t={tFake} />
+      </ClosureFluentProvider>,
+    );
     const mediumBtn = screen.getByRole('button', { name: 'lint.severityMedium' });
     expect(mediumBtn.getAttribute('aria-disabled')).toBe('true');
     expect(mediumBtn.getAttribute('title')).toBe('lint.severityEmpty');
@@ -177,11 +241,15 @@ describe('LintPanel', () => {
 
   it('shows the degraded mark when classify degraded, and disables classify when no model', () => {
     seedState({ lintClassifyResult: { verdicts: [], degraded: true } });
-    const { rerender } = render(<LintPanel t={tFake} />);
+    const { rerender } = renderPanel();
     expect(screen.getByText('lint.degraded')).toBeTruthy();
 
     seedState({ lintClassifyResult: null, lintModelAvailable: false });
-    rerender(<LintPanel t={tFake} />);
+    rerender(
+      <ClosureFluentProvider>
+        <LintPanel t={tFake} />
+      </ClosureFluentProvider>,
+    );
     const classifyBtn = screen.getByRole('button', { name: 'lint.classify' }) as HTMLButtonElement;
     expect(classifyBtn.disabled).toBe(true);
   });
@@ -206,7 +274,7 @@ describe('LintPanel', () => {
         partial: true,
       },
     });
-    render(<LintPanel t={tFake} />);
+    renderPanel();
     // skipped：reason 码 ×计数汇总。
     expect(
       screen.getByText('lint.skippedSummary:{"n":3,"reasons":"not-landed ×2, multi-section"}'),
@@ -219,7 +287,7 @@ describe('LintPanel', () => {
 
   it('renders fix groups with 删除 label for deletion-class patches', () => {
     seedState();
-    render(<LintPanel t={tFake} />);
+    renderPanel();
     // ch_001 组：1 补丁（删除 1）；ch_002 组：1 补丁（删除 0）。
     expect(screen.getAllByText('lint.fixDelete').length).toBeGreaterThanOrEqual(1);
     expect(screen.getByText('lint.fixReplace')).toBeTruthy();
@@ -227,9 +295,11 @@ describe('LintPanel', () => {
     expect(screen.getByText('lint.fixPatchCount:{"n":1,"del":0}')).toBeTruthy();
   });
 
-  it('fix flow: select chapter → apply opens confirm overlay listing chapters + deletions → confirm calls apply', async () => {
-    seedState();
-    render(<LintPanel t={tFake} />);
+  it('fix flow: select chapter → apply opens confirm dialog listing chapters + deletions → confirm calls apply', async () => {
+    // apply spy 先于 render 注入（单一 spy 贯穿两段——Dialog 受控恒挂载，无需二次 seed 强开）。
+    const apply = vi.fn();
+    seedState({ runLintApplyFix: apply });
+    renderPanel();
 
     const applyBtn = screen.getByRole('button', { name: 'lint.applyFix' }) as HTMLButtonElement;
     expect(applyBtn.disabled).toBe(true); // 未勾选禁用
@@ -238,7 +308,7 @@ describe('LintPanel', () => {
     const [ch1Check] = screen.getAllByRole('checkbox');
     await userEvent.click(ch1Check!);
     expect(applyBtn.disabled).toBe(false);
-    await userEvent.click(applyBtn);
+    await nativeClick(applyBtn);
 
     // 确认弹层：列出将改的章与条数 + 删除类标注。
     expect(screen.getByText('lint.confirmTitle')).toBeTruthy();
@@ -246,40 +316,50 @@ describe('LintPanel', () => {
     expect(screen.queryByText('lint.confirmChapter:{"chapter":"第二章","n":1}')).toBeNull();
     expect(screen.getByText('lint.confirmDeletions:{"n":1}')).toBeTruthy();
 
-    const apply = vi.fn();
-    seedState({ lintSelectedChapterIds: ['ch_001'], lintConfirmOpen: true, runLintApplyFix: apply });
-    await userEvent.click(screen.getByRole('button', { name: 'lint.confirm' }));
+    await nativeClick(screen.getByRole('button', { name: 'lint.confirm' }));
     expect(apply).toHaveBeenCalled();
   });
 
-  it('确认弹层：打开聚焦首控件、Escape 关闭、焦点还原触发按钮、Tab 圈内循环（CR-022）', async () => {
+  it('确认弹层（Fluent alert Dialog，CR-022）：初始焦点落取消钮、Escape 关闭、取消不触发 apply', async () => {
     seedState();
-    render(<LintPanel t={tFake} />);
+    renderPanel();
     const [ch1Check] = screen.getAllByRole('checkbox');
     await userEvent.click(ch1Check!);
     const applyBtn = screen.getByRole('button', { name: 'lint.applyFix' });
-    await userEvent.click(applyBtn);
+    await nativeClick(applyBtn);
 
-    const cancelBtn = screen.getByRole('button', { name: 'lint.cancel' });
-    const confirmBtn = screen.getByRole('button', { name: 'lint.confirm' });
-    // 打开 → 焦点落弹层首个控件（取消按钮）。
-    expect(document.activeElement).toBe(cancelBtn);
+    const dialog = await screen.findByRole('alertdialog', { name: 'lint.confirmTitle' });
+    const cancelBtn = Array.from(dialog.querySelectorAll('button')).find(
+      (b) => b.textContent === 'lint.cancel',
+    )!;
+    // 打开 → 焦点落弹层安全侧（取消钮；DeleteConfirmDialog 同款约定）。
+    await waitFor(() => expect(cancelBtn).toHaveFocus());
 
-    // Shift+Tab 在弹层内循环（首个 → 最后一个）。
-    await userEvent.keyboard('{Shift>}{Tab}{/Shift}');
-    expect(document.activeElement).toBe(confirmBtn);
+    // Escape 关闭弹层（Fluent 原生——不再有自制 document listener / 自制 Tab 圈；containment
+    // 与焦点还原是 F1 平台契约，由 fluentOverlays.behavior 的 focus-return 谱锁定——alert
+    // modalizer 的 deferred restore 在 jsdom 不可复现，此处只锁面板侧纪律）。
+    fireEvent.keyDown(dialog, { key: 'Escape' });
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument(), {
+      timeout: 5000,
+    });
+    expect(applyBtn.isConnected).toBe(true); // 触发控件保持挂载（Fluent 还原的有效目标前提）
 
-    // Escape 关闭弹层。
-    await userEvent.keyboard('{Escape}');
-    expect(screen.queryByText('lint.confirmTitle')).toBeNull();
-    // 关闭 → 焦点还原到触发按钮。
-    expect(document.activeElement).toBe(applyBtn);
+    // 取消钮路径：再次打开 → 点取消 → 弹层关闭且不触发 apply。
+    const apply = vi.fn();
+    seedState({ runLintApplyFix: apply });
+    await nativeClick(applyBtn);
+    const reopened = await screen.findByRole('alertdialog', { name: 'lint.confirmTitle' });
+    await nativeClick(
+      Array.from(reopened.querySelectorAll('button')).find((b) => b.textContent === 'lint.cancel')!,
+    );
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument());
+    expect(apply).not.toHaveBeenCalled();
   });
 
   it('点击 issue 行 → openFile 带 reveal 定位（line/column + 命中原串）（CR-004）', async () => {
     const openFile = vi.fn();
     seedState({ openFile });
-    const { container } = render(<LintPanel t={tFake} />);
+    const { container } = renderPanel();
     const rows = container.querySelectorAll('[data-lint-issue]');
     expect(rows.length).toBeGreaterThan(0);
     fireEvent.click(rows[0]!);
@@ -293,14 +373,17 @@ describe('LintPanel', () => {
   });
 
   it('readFile reject → 错误 toast，不冒泡（CR-015）', async () => {
-    (window as any).orisonDesktop.readFile = vi.fn(async () => {
+    (window as any).closureDesktop.fs.readFile = vi.fn(async () => {
       throw new Error('ipc boom');
     });
     seedState();
-    const { container } = render(<LintPanel t={tFake} />);
+    const { container } = renderPanel();
     fireEvent.click(container.querySelector('[data-lint-issue]')!);
     await waitFor(() => expect(useToastStore.getState().toasts).toHaveLength(1));
-    expect(useToastStore.getState().toasts[0]).toMatchObject({ level: 'error', message: 'lint.openFailed' });
+    expect(useToastStore.getState().toasts[0]).toMatchObject({
+      level: 'error',
+      message: 'lint.openFailed',
+    });
   });
 
   it('verdict 徽章挂规则组头——同规则多行只一枚徽章（CR-016）', () => {
@@ -325,7 +408,7 @@ describe('LintPanel', () => {
         degraded: false,
       },
     });
-    render(<LintPanel t={tFake} />);
+    renderPanel();
     // 组级 verdict 只渲染一枚（挂在组头）。
     expect(screen.getAllByText('lint.verdictBadge:{"ratio":75}').length).toBe(1);
     // 组头带组内计数。
@@ -351,7 +434,7 @@ describe('LintPanel', () => {
       stats: { chapters: 1, total: 3, high: 1, medium: 1, low: 1, densityIssues: 0 },
     };
     seedState({ lintReport: report, lintFixPatches: [] });
-    render(<LintPanel t={tFake} />);
+    renderPanel();
     expect(screen.getByText('lint.suggestReplace:{"text":"——"}')).toBeTruthy();
     expect(screen.getByText('lint.suggestDelete')).toBeTruthy();
     // 无 fix 的行（opening.l）不渲染建议标记。
@@ -376,10 +459,47 @@ describe('LintPanel', () => {
       stats: { chapters: 1, total: 320, high: 0, medium: 0, low: 320, densityIssues: 0 },
     };
     seedState({ lintReport: report, lintFixPatches: [] });
-    const { container } = render(<LintPanel t={tFake} />);
+    const { container } = renderPanel();
     // 标题计数仍是全量（320），行渲染截到 300。
     expect(screen.getByText('lint.issuesTitle:{"n":320}')).toBeTruthy();
     expect(container.querySelectorAll('[data-lint-issue]').length).toBe(300);
     expect(screen.getByText('lint.truncated:{"n":320}')).toBeTruthy();
+  });
+
+  it('WP-8B: issue rows are keyboard-focusable buttons activatable via Enter and Space, and fold toggles use Fluent chevron icons', async () => {
+    const openFile = vi.fn();
+    seedState({ openFile, lintFixPatches: [] });
+    const { container } = renderPanel();
+
+    const rows = container.querySelectorAll<HTMLElement>('[data-lint-issue]');
+    expect(rows.length).toBeGreaterThan(0);
+    const firstRow = rows[0]!;
+    expect(firstRow).toHaveAttribute('role', 'button');
+    expect(firstRow).toHaveAttribute('tabindex', '0');
+
+    act(() => firstRow.focus());
+    fireEvent.keyDown(firstRow, { key: 'Enter' });
+    await waitFor(() => expect(openFile).toHaveBeenCalledTimes(1));
+
+    fireEvent.keyDown(firstRow, { key: ' ' });
+    await waitFor(() => expect(openFile).toHaveBeenCalledTimes(2));
+
+    const toggle = container.querySelector<HTMLButtonElement>(
+      '[data-lint-family-toggle="filler.h"]',
+    )!;
+    expect(toggle.classList.contains('fui-Button')).toBe(true);
+    expect(toggle.textContent).not.toMatch(/[▸▾]/);
+    expect(toggle.querySelector('svg')).not.toBeNull();
+    expect(toggle).toHaveAttribute('aria-expanded', 'true');
+
+    await nativeClick(toggle);
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+  });
+
+  it('WP-8B: renders PanelEmpty decorated={false} for empty report / no project states', () => {
+    seedState({ lintReport: null, currentProject: null, lintFixPatches: [] });
+    const { container } = renderPanel();
+    expect(container.querySelector('.closure-panel-empty')).not.toBeNull();
+    expect(screen.getByText('lint.noProject')).toBeInTheDocument();
   });
 });

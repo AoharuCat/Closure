@@ -1,0 +1,1898 @@
+#!/usr/bin/env node
+/**
+ * MIT License — Copyright (c) 2026 yuanbw2025 (storyforge)
+ * Adapted from StoryForge's TypeScript Compiler AST architecture guard & self-test paradigm
+ * for Closure 0.5.0+ architectural boundary enforcement and exact-fingerprint debt ratcheting.
+ *
+ * Enforced Closure architectural boundary rules (production TS/TSX source):
+ *   1. `no-bare-sqlite-database`            — Bare `new Database(...)` outside `openManagedSqliteDatabase` single source
+ *   2. `no-bare-ipc-handle`                 — Bare `ipcMain.{handle,on,once}(...)` outside `registerGuardedIpc`/`registerGuardedIpcOn` single source
+ *   3. `no-bare-renderer-localstorage`      — Bare `localStorage` in renderer outside `storage.ts` single source
+ *   4. `no-cross-package-relative-escape`   — Relative imports (`../...`) crossing `packages/*` or `apps/*` boundaries
+ *   5. `no-renderer-forbidden-import`       — Renderer importing `electron`, `node:*`, `better-sqlite3`, `@earendil-works/pi-*`
+ *   6. `no-god-file-over-800-lines`         — Production source files exceeding 800 lines (with per-file maxLines ratchet)
+ *   7. `no-db-layer-inversion`              — `shell/main/db/**` importing `shell/main/ipc/**` or `shell/main/runtime/**`
+ *   8. `no-main-process-import-cycle`       — Static value import cycles (Tarjan SCC > 1) inside `shell/main/**`
+ *   9. `no-renderer-server-contract-import` — Renderer importing `@closure/shared-contracts/{agent-tools,server}` or server-only contract subpaths
+ *  10. `no-new-file-over-500-lines`         — Production source files 501..800 lines (0 new files > 500L; existing ratcheted with 0 line growth)
+ *  11. `no-fluent-namespace-import`         — 0-debt hard error banning `import * as X` from `@fluentui/*`, `lucide-react`, `@heroicons/*`
+ *  12. `no-direct-desktop-bridge`           — Direct `window.closureDesktop` access in `ui/src/**` outside `callDesktop.ts`
+ *  13. `no-bare-set-interval`               — Bare `setInterval(...)` polling loops unless annotated with `// interval-guard-allow: <reason>`
+ *  14. `no-unwrapped-project-parse`         — Direct `projectDocumentSchema.parse(...)` hard-abort parses (use `parseProjectDocumentLenient` / `safeParse`)
+ *  15. `no-raw-guarded-ipc-in-new-domain`   — Raw `registerGuardedIpc(...)` in new `shell/main/ipc/**` files or files using `createDomainActionRegistrar`/`defineDomainAction`
+ *
+ * Usage:
+ *   node scripts/check-architecture.mjs                    # Verify against baseline (exit 1 on any regression)
+ *   node scripts/check-architecture.mjs --strict-ratchet   # Also exit 1 if resolved debt isn't pruned from baseline
+ *   node scripts/check-architecture.mjs --update-baseline  # Shrink baseline by pruning resolved debt / lowering maxLines
+ *   node scripts/check-architecture.mjs --capture-baseline # Capture fresh baseline (reviewed initial/reset snapshot)
+ *   node scripts/check-architecture.mjs --self-test        # Run built-in AST + ratchet self-tests
+ *   node scripts/check-architecture.mjs --json             # Emit machine-readable JSON summary
+ */
+
+import fs from 'node:fs';
+import path from 'node:path';
+import { createHash } from 'node:crypto';
+import { fileURLToPath } from 'node:url';
+import ts from 'typescript';
+
+const __filename = fileURLToPath(import.meta.url);
+const ROOT = path.resolve(path.dirname(__filename), '..');
+export const DEFAULT_BASELINE_REL = 'scripts/quality/architecture-baseline.json';
+export const BASELINE_SCHEMA = 'closure.architecture-baseline.v1';
+export const GOD_FILE_MAX_LINES = 800;
+export const NEW_FILE_MAX_LINES = 500;
+const DEFAULT_TIMEOUT_MS = 30_000;
+const HEARTBEAT_INTERVAL_MS = 5_000;
+
+const SCAN_ROOTS = ['packages', 'apps'];
+
+const SKIP_DIRS = new Set([
+  'node_modules',
+  'dist',
+  'out',
+  'release',
+  'portable',
+  'coverage',
+  '.git',
+  '.turbo',
+  '.vite',
+  '.trellis',
+  'tmp-profiles',
+  'closure-stable',
+  'NovelAIPromptStudio',
+  'vendor',
+  'fixtures',
+  '__fixtures__',
+  'e2e',
+]);
+
+const WORKSPACE_PACKAGE_ROOTS = [
+  'packages/shared-contracts',
+  'packages/model-protocols',
+  'packages/story-sync',
+  'packages/novelai-core',
+  'apps/desktop/client/shell',
+  'apps/desktop/client/ui',
+  'apps/desktop/agent',
+  'apps/desktop/e2e',
+  'apps/diagnostics-worker',
+];
+
+const RENDERER_PREFIXES = ['apps/desktop/client/ui/src/', 'apps/desktop/client/shell/renderer/'];
+
+const EXEMPT_SQLITE_FILES = new Set(['apps/desktop/client/shell/main/db/index.ts']);
+
+const EXEMPT_IPC_HANDLE_FILES = new Set(['apps/desktop/client/shell/main/security/guardedIpc.ts']);
+
+const EXEMPT_LOCALSTORAGE_FILES = new Set([
+  'apps/desktop/client/ui/src/shared/store/storage.ts',
+  'apps/desktop/client/ui/src/shared/utils/storage.ts',
+]);
+
+const EXEMPT_RENDERER_BUILD_CLI_FILES = new Set([
+  // Build-time CLI script executed by Node/tsx during theme compilation (mirrors .dependency-cruiser.cjs)
+  'apps/desktop/client/ui/src/shared/themes/buildThemes.ts',
+]);
+
+const UI_SRC_PREFIX = 'apps/desktop/client/ui/src/';
+
+const EXEMPT_DESKTOP_BRIDGE_FILES = new Set([
+  'apps/desktop/client/ui/src/shared/api/callDesktop.ts',
+]);
+
+const FORBIDDEN_ICON_NAMESPACE_PATTERNS = [
+  /^@fluentui\//,
+  /^lucide-react(?:\/|$)/,
+  /^@heroicons\//,
+];
+
+const INTERVAL_GUARD_ALLOW_RE = /\/\/\s*interval-guard-allow:\s*\S+/;
+const INTERVAL_GUARD_ALLOW_STANDALONE_RE = /^\s*\/\/\s*interval-guard-allow:\s*\S+/;
+
+const GLOBAL_HOST_NAMES = new Set(['window', 'globalThis', 'self']);
+
+const RELATIVE_SPEC_RE = /['"`](\.\.\/[^'"`\r\n]+)['"`]/g;
+const QUOTED_NODE_SPEC_RE = /['"`]node:/;
+const QUOTED_ELECTRON_SPEC_RE = /['"`]electron(?:\/|['"`])/;
+const QUOTED_BETTER_SQLITE_RE = /['"`]better-sqlite3(?:\/|['"`])/;
+const QUOTED_SHARED_CONTRACT_RE = /['"`](@closure\/shared-contracts\/[^'"`\r\n]+)['"`]/g;
+const ANY_RELATIVE_SPEC_RE = /['"`]\.\.?(?:\/[^'"`\r\n]*)?['"`]/g;
+
+const FORBIDDEN_RENDERER_PATTERNS = [
+  /^electron(?:\/|$)/,
+  /^node:/,
+  /^better-sqlite3(?:\/|$)/,
+  /^@earendil-works\/pi-/,
+];
+
+const FORBIDDEN_RENDERER_SERVER_CONTRACT_PATTERNS = [
+  /^@closure\/shared-contracts\/(?:agent-tools|server)(?:\/|$)/,
+  /^@closure\/shared-contracts\/ipc\/channelRegistry(?:\/|$)/,
+  /^@closure\/shared-contracts\/contracts\/(?:safe-delete|durableRuntime|toolGateway|piDurablePorts|closure-retrieval|chapter-splitting|chapter-chunking|retrieval-eval|unified-retrieval|pre-write-valve|world-sim-precheck|sdk-nwm-runtime|sdk-nwm-settings|agent-resumability|toolArgumentCoercion|readingDag|deepInquiryBranch|canon-evidence|compile-report|storytime-drift|as-of-invariants|feedback-ledger|ripple-impact|revision-guard|revision-guard-l1|passage-splice|revision-intent|stylometry|world-state|arc-registry|cognition|chapter-chain-artifacts|chapter-ordering|closure-craft-retrieval|closure-craft-card|closure-craft-distill|closure-index|closure-mention|workflow-sync|memory-tags|story-memory|novel-orchestration|agent-contract)(?:\/|$)/,
+];
+
+function toPosix(p) {
+  return p.replace(/\\/g, '/');
+}
+
+function sha16(text) {
+  return createHash('sha256').update(text).digest('hex').slice(0, 16);
+}
+
+export function isRendererFile(relPath) {
+  const norm = toPosix(relPath);
+  return RENDERER_PREFIXES.some((prefix) => norm.startsWith(prefix));
+}
+
+export function isTestFile(relPath) {
+  const norm = toPosix(relPath);
+  return (
+    /(?:^|\/)(?:test|tests|__tests__|__mocks__|fixtures|__fixtures__)\//.test(norm) ||
+    /\.(?:test|spec)\.[cm]?[jt]sx?$/.test(norm)
+  );
+}
+
+export function workspacePackageOf(relPath) {
+  const norm = toPosix(relPath);
+  for (const pkg of WORKSPACE_PACKAGE_ROOTS) {
+    if (norm === pkg || norm.startsWith(`${pkg}/`)) return pkg;
+  }
+  return null;
+}
+
+function isForbiddenRendererSpecifier(spec) {
+  return FORBIDDEN_RENDERER_PATTERNS.some((re) => re.test(spec));
+}
+
+function isForbiddenRendererServerContractSpecifier(spec) {
+  return FORBIDDEN_RENDERER_SERVER_CONTRACT_PATTERNS.some((re) => re.test(spec));
+}
+
+function isForbiddenIconNamespaceSpecifier(spec) {
+  return FORBIDDEN_ICON_NAMESPACE_PATTERNS.some((re) => re.test(spec));
+}
+
+function countLinesFast(text) {
+  if (text.length === 0) return 0;
+  let count = 1;
+  let idx = -1;
+  while ((idx = text.indexOf('\n', idx + 1)) !== -1) {
+    count += 1;
+  }
+  return count;
+}
+
+/**
+ * Walk production TS/TSX files using `readdirSync({ withFileTypes: true })` (no per-file realpath/stat storm).
+ */
+export function collectProductionFiles(
+  rootDir,
+  { timeoutMs = DEFAULT_TIMEOUT_MS, startedAt = Date.now() } = {},
+) {
+  const files = [];
+  let lastHeartbeat = Date.now();
+
+  function walkDir(absDir, relPrefix) {
+    if (Date.now() - startedAt > timeoutMs) {
+      throw new Error(
+        `[check-architecture] Timeout (${timeoutMs}ms) exceeded while scanning directory: ${relPrefix || '.'}`,
+      );
+    }
+    if (Date.now() - lastHeartbeat >= HEARTBEAT_INTERVAL_MS) {
+      process.stderr.write(
+        `[check-architecture] scanning ${relPrefix || '.'} (${files.length} files discovered)...\n`,
+      );
+      lastHeartbeat = Date.now();
+    }
+    if (!fs.existsSync(absDir)) return;
+    const entries = fs.readdirSync(absDir, { withFileTypes: true });
+    for (const ent of entries) {
+      if (ent.isSymbolicLink()) continue;
+      const rel = relPrefix ? `${relPrefix}/${ent.name}` : ent.name;
+      if (ent.isDirectory()) {
+        if (SKIP_DIRS.has(ent.name)) continue;
+        walkDir(path.join(absDir, ent.name), rel);
+      } else if (ent.isFile()) {
+        if (!/\.(?:ts|tsx|mts|cts)$/.test(ent.name) || ent.name.endsWith('.d.ts')) continue;
+        if (isTestFile(rel)) continue;
+        files.push(rel);
+      }
+    }
+  }
+
+  for (const scanRoot of SCAN_ROOTS) {
+    walkDir(path.join(rootDir, scanRoot), scanRoot);
+  }
+  files.sort();
+  return files;
+}
+
+function scriptKindFor(filePath) {
+  if (filePath.endsWith('.tsx')) return ts.ScriptKind.TSX;
+  return ts.ScriptKind.TS;
+}
+
+function getLineNumber(sf, pos) {
+  return sf.getLineAndCharacterOfPosition(pos).line + 1;
+}
+
+function getLineText(text, lineNumber) {
+  const lines = text.split(/\r?\n/);
+  return (lines[lineNumber - 1] ?? '').trim();
+}
+
+function getEnclosingSymbol(node) {
+  let cur = node.parent;
+  while (cur) {
+    if (ts.isFunctionDeclaration(cur) && cur.name) return cur.name.text;
+    if (
+      ts.isMethodDeclaration(cur) &&
+      cur.name &&
+      (ts.isIdentifier(cur.name) || ts.isStringLiteral(cur.name))
+    ) {
+      return cur.name.text;
+    }
+    if (ts.isClassDeclaration(cur) && cur.name) return `class:${cur.name.text}`;
+    if (ts.isVariableDeclaration(cur) && ts.isIdentifier(cur.name)) {
+      if (
+        cur.initializer &&
+        (ts.isArrowFunction(cur.initializer) || ts.isFunctionExpression(cur.initializer))
+      ) {
+        return cur.name.text;
+      }
+    }
+    cur = cur.parent;
+  }
+  return '<top-level>';
+}
+
+function getStaticPropertyKey(nameNode) {
+  if (!nameNode) return null;
+  if (
+    ts.isIdentifier(nameNode) ||
+    ts.isStringLiteral(nameNode) ||
+    ts.isNoSubstitutionTemplateLiteral(nameNode)
+  ) {
+    return nameNode.text;
+  }
+  return null;
+}
+
+function unwrapExpr(expr) {
+  let cur = expr;
+  while (cur) {
+    if (ts.isParenthesizedExpression(cur)) cur = cur.expression;
+    else if (
+      ts.isAsExpression(cur) ||
+      ts.isTypeAssertionExpression(cur) ||
+      ts.isNonNullExpression(cur) ||
+      ts.isSatisfiesExpression(cur)
+    ) {
+      cur = cur.expression;
+    } else break;
+  }
+  return cur;
+}
+
+function isInsideTypeNode(node) {
+  let cur = node;
+  while (cur) {
+    if (ts.isTypeNode(cur) || ts.isInterfaceDeclaration(cur) || ts.isTypeAliasDeclaration(cur)) {
+      return true;
+    }
+    cur = cur.parent;
+  }
+  return false;
+}
+
+function isDeclarationName(ident) {
+  const p = ident.parent;
+  if (!p) return false;
+  if (
+    (ts.isVariableDeclaration(p) ||
+      ts.isParameter(p) ||
+      ts.isFunctionDeclaration(p) ||
+      ts.isClassDeclaration(p) ||
+      ts.isMethodDeclaration(p) ||
+      ts.isPropertyDeclaration(p) ||
+      ts.isPropertySignature(p) ||
+      ts.isPropertyAssignment(p) ||
+      ts.isBindingElement(p) ||
+      ts.isImportSpecifier(p) ||
+      ts.isImportClause(p) ||
+      ts.isNamespaceImport(p) ||
+      ts.isEnumDeclaration(p) ||
+      ts.isEnumMember(p)) &&
+    p.name === ident
+  ) {
+    return true;
+  }
+  if (ts.isPropertyAssignment(p) && p.name === ident) return true;
+  if (ts.isLabeledStatement(p) && p.label === ident) return true;
+  return false;
+}
+
+function collectBoundNamesFromPattern(nameNode, targetSet) {
+  if (ts.isIdentifier(nameNode)) {
+    targetSet.add(nameNode.text);
+  } else if (ts.isObjectBindingPattern(nameNode) || ts.isArrayBindingPattern(nameNode)) {
+    for (const el of nameNode.elements) {
+      if (ts.isBindingElement(el)) collectBoundNamesFromPattern(el.name, targetSet);
+    }
+  }
+}
+
+const SHELL_MAIN_PREFIX = 'apps/desktop/client/shell/main/';
+const SHELL_MAIN_DB_PREFIX = 'apps/desktop/client/shell/main/db/';
+const SHELL_MAIN_IPC_PREFIX = 'apps/desktop/client/shell/main/ipc/';
+const SHELL_MAIN_RUNTIME_PREFIX = 'apps/desktop/client/shell/main/runtime/';
+
+function isRepoRootRawLegalAsset(resolved) {
+  return /^(?:LICENSE|NOTICE|LICENSES\/[^?]+\.txt)\?raw$/.test(resolved);
+}
+
+function isTypeOnlyImportOrExport(node) {
+  if (ts.isImportDeclaration(node)) {
+    const clause = node.importClause;
+    if (!clause) return false;
+    if (clause.isTypeOnly) return true;
+    if (
+      !clause.name &&
+      clause.namedBindings &&
+      ts.isNamedImports(clause.namedBindings) &&
+      clause.namedBindings.elements.length > 0 &&
+      clause.namedBindings.elements.every((el) => el.isTypeOnly)
+    ) {
+      return true;
+    }
+    return false;
+  }
+  if (ts.isExportDeclaration(node)) {
+    if (node.isTypeOnly) return true;
+    if (
+      node.exportClause &&
+      ts.isNamedExports(node.exportClause) &&
+      node.exportClause.elements.length > 0 &&
+      node.exportClause.elements.every((el) => el.isTypeOnly)
+    ) {
+      return true;
+    }
+  }
+  return false;
+}
+
+/**
+ * Sound fast pre-check for Rules 4 & 7: verifies whether any quoted `../...` literal
+ * in the file actually resolves outside `srcPkg` or from `shell/main/db/` into `ipc/`/`runtime/`.
+ */
+function hasPotentialRelativeEscapeOrDbInversion(relPath, text, srcPkg) {
+  if (!text.includes('../')) return false;
+  const checkDb = relPath.startsWith(SHELL_MAIN_DB_PREFIX);
+  if (!srcPkg && !checkDb) return false;
+  const dir = path.posix.dirname(relPath);
+  RELATIVE_SPEC_RE.lastIndex = 0;
+  let m;
+  while ((m = RELATIVE_SPEC_RE.exec(text)) !== null) {
+    const resolved = path.posix.normalize(path.posix.join(dir, m[1]));
+    if (srcPkg) {
+      const dstPkg = workspacePackageOf(resolved);
+      if (dstPkg !== srcPkg && !(dstPkg === null && isRepoRootRawLegalAsset(resolved))) {
+        return true;
+      }
+    }
+    if (checkDb) {
+      const cleanResolved = resolved.split('?')[0];
+      if (
+        cleanResolved.startsWith(SHELL_MAIN_IPC_PREFIX) ||
+        cleanResolved.startsWith(SHELL_MAIN_RUNTIME_PREFIX)
+      ) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
+function hasForbiddenRendererServerContractLiteral(text) {
+  if (!text.includes('@closure/shared-contracts/')) return false;
+  QUOTED_SHARED_CONTRACT_RE.lastIndex = 0;
+  let m;
+  while ((m = QUOTED_SHARED_CONTRACT_RE.exec(text)) !== null) {
+    if (isForbiddenRendererServerContractSpecifier(m[1])) return true;
+  }
+  return false;
+}
+
+/**
+ * Sound pre-filter: returns true only if the file could possibly trigger AST rules 1-5, 7, 9, 11-15.
+ * Never skips a file that might have a violation (100% sound superset).
+ */
+function needsAstScan(relPath, text) {
+  const srcPkg = workspacePackageOf(relPath);
+  if (hasPotentialRelativeEscapeOrDbInversion(relPath, text, srcPkg)) return true;
+
+  if (
+    !EXEMPT_SQLITE_FILES.has(relPath) &&
+    text.includes('new ') &&
+    (text.includes('Database') || text.includes('better-sqlite3') || text.includes('node:sqlite'))
+  ) {
+    return true;
+  }
+  if (
+    !EXEMPT_IPC_HANDLE_FILES.has(relPath) &&
+    (text.includes('ipcMain') || QUOTED_ELECTRON_SPEC_RE.test(text))
+  ) {
+    return true;
+  }
+  if (isRendererFile(relPath)) {
+    if (!EXEMPT_LOCALSTORAGE_FILES.has(relPath) && text.includes('localStorage')) {
+      return true;
+    }
+    if (
+      !EXEMPT_RENDERER_BUILD_CLI_FILES.has(relPath) &&
+      (QUOTED_ELECTRON_SPEC_RE.test(text) ||
+        QUOTED_NODE_SPEC_RE.test(text) ||
+        QUOTED_BETTER_SQLITE_RE.test(text) ||
+        text.includes('@earendil-works/pi-') ||
+        hasForbiddenRendererServerContractLiteral(text))
+    ) {
+      return true;
+    }
+  }
+  // Rule 11: namespace icon/UI imports
+  if (
+    text.includes('*') &&
+    (text.includes('@fluentui/') || text.includes('lucide-react') || text.includes('@heroicons/'))
+  ) {
+    return true;
+  }
+  // Rule 12: direct window.closureDesktop in ui/src/**
+  if (
+    relPath.startsWith(UI_SRC_PREFIX) &&
+    !EXEMPT_DESKTOP_BRIDGE_FILES.has(relPath) &&
+    text.includes('closureDesktop')
+  ) {
+    return true;
+  }
+  // Rule 13: bare setInterval
+  if (text.includes('setInterval')) return true;
+  // Rule 14: direct projectDocumentSchema.parse
+  if (text.includes('projectDocumentSchema')) return true;
+  // Rule 15: raw registerGuardedIpc in shell/main/ipc/**
+  if (relPath.startsWith(SHELL_MAIN_IPC_PREFIX) && text.includes('registerGuardedIpc')) return true;
+
+  return false;
+}
+
+/**
+ * Analyze a single TypeScript/TSX source string for all per-file Closure architectural rules (1-7, 9-15).
+ * Pure & testable directly on synthetic strings (`--self-test`).
+ */
+export function analyzeSourceText(relPath, text) {
+  const normFile = toPosix(relPath);
+  const findings = [];
+  const lineCount = countLinesFast(text);
+
+  // Rule 6: God file (> 800 lines) & Rule 10: New file over 500 lines (501..800, no double-counting)
+  if (lineCount > GOD_FILE_MAX_LINES) {
+    findings.push({
+      rule: 'no-god-file-over-800-lines',
+      file: normFile,
+      symbol: '<file-lines>',
+      anchor: `max-lines:${GOD_FILE_MAX_LINES}`,
+      sample: `${lineCount} lines (limit ${GOD_FILE_MAX_LINES})`,
+      line: lineCount,
+      lines: lineCount,
+    });
+  } else if (lineCount > NEW_FILE_MAX_LINES) {
+    findings.push({
+      rule: 'no-new-file-over-500-lines',
+      file: normFile,
+      symbol: '<file-lines>',
+      anchor: `max-lines:${NEW_FILE_MAX_LINES}`,
+      sample: `${lineCount} lines (limit ${NEW_FILE_MAX_LINES})`,
+      line: lineCount,
+      lines: lineCount,
+    });
+  }
+
+  if (!needsAstScan(normFile, text)) {
+    return findings;
+  }
+
+  const sf = ts.createSourceFile(
+    normFile,
+    text,
+    ts.ScriptTarget.Latest,
+    true,
+    scriptKindFor(normFile),
+  );
+  const renderer = isRendererFile(normFile);
+  const srcPkg = workspacePackageOf(normFile);
+  const checkDesktopBridge =
+    normFile.startsWith(UI_SRC_PREFIX) && !EXEMPT_DESKTOP_BRIDGE_FILES.has(normFile);
+  const checkRawGuardedIpc = normFile.startsWith(SHELL_MAIN_IPC_PREFIX);
+
+  let cachedLines = null;
+  function getLineTextCached(lineNumber) {
+    if (cachedLines === null) cachedLines = text.split(/\r?\n/);
+    return (cachedLines[lineNumber - 1] ?? '').trim();
+  }
+
+  // Track import bindings for accurate alias/namespace detection
+  const sqliteCtors = new Set(['Database']);
+  const sqliteNamespaces = new Set();
+  const ipcMainIdents = new Set(['ipcMain']);
+  const electronNamespaces = new Set();
+  const ipcMethodAliases = new Map();
+  const projectSchemaIdents = new Set(['projectDocumentSchema']);
+  const guardedIpcIdents = new Set(['registerGuardedIpc']);
+  let usesDomainActionRegistrar = false;
+
+  for (const stmt of sf.statements) {
+    if (ts.isImportDeclaration(stmt) && ts.isStringLiteral(stmt.moduleSpecifier)) {
+      const mod = stmt.moduleSpecifier.text;
+      const clause = stmt.importClause;
+      if (!clause || clause.isTypeOnly) continue;
+
+      // Rule 11: 0-debt ban on namespace imports from Fluent / Lucide / Heroicons
+      if (
+        !isTypeOnlyImportOrExport(stmt) &&
+        clause.namedBindings &&
+        ts.isNamespaceImport(clause.namedBindings) &&
+        isForbiddenIconNamespaceSpecifier(mod)
+      ) {
+        const line = getLineNumber(sf, stmt.getStart(sf));
+        const lineText = getLineTextCached(line);
+        findings.push({
+          rule: 'no-fluent-namespace-import',
+          file: normFile,
+          symbol: `namespace-import:${mod}`,
+          anchor: sha16(lineText),
+          sample: `Forbidden namespace import from ${mod}`,
+          line,
+        });
+      }
+
+      if (mod === 'better-sqlite3' || mod === 'node:sqlite') {
+        if (clause.name) sqliteCtors.add(clause.name.text);
+        if (clause.namedBindings) {
+          if (ts.isNamespaceImport(clause.namedBindings)) {
+            sqliteNamespaces.add(clause.namedBindings.name.text);
+          } else if (ts.isNamedImports(clause.namedBindings)) {
+            for (const spec of clause.namedBindings.elements) {
+              if (spec.isTypeOnly) continue;
+              const imported = (spec.propertyName ?? spec.name).text;
+              if (
+                mod === 'better-sqlite3' ||
+                imported === 'DatabaseSync' ||
+                imported === 'Database'
+              ) {
+                sqliteCtors.add(spec.name.text);
+              }
+            }
+          }
+        }
+      }
+
+      if (mod === 'electron') {
+        if (clause.namedBindings) {
+          if (ts.isNamespaceImport(clause.namedBindings)) {
+            electronNamespaces.add(clause.namedBindings.name.text);
+          } else if (ts.isNamedImports(clause.namedBindings)) {
+            for (const spec of clause.namedBindings.elements) {
+              if (spec.isTypeOnly) continue;
+              const imported = (spec.propertyName ?? spec.name).text;
+              if (imported === 'ipcMain') ipcMainIdents.add(spec.name.text);
+            }
+          }
+        }
+      }
+
+      if (clause.namedBindings && ts.isNamedImports(clause.namedBindings)) {
+        for (const spec of clause.namedBindings.elements) {
+          if (spec.isTypeOnly) continue;
+          const imported = (spec.propertyName ?? spec.name).text;
+          if (imported === 'projectDocumentSchema') {
+            projectSchemaIdents.add(spec.name.text);
+          }
+          if (checkRawGuardedIpc) {
+            if (imported === 'registerGuardedIpc') {
+              guardedIpcIdents.add(spec.name.text);
+            }
+            if (imported === 'createDomainActionRegistrar' || imported === 'defineDomainAction') {
+              usesDomainActionRegistrar = true;
+            }
+          }
+        }
+      }
+    } else if (
+      ts.isExportDeclaration(stmt) &&
+      stmt.moduleSpecifier &&
+      ts.isStringLiteral(stmt.moduleSpecifier) &&
+      !isTypeOnlyImportOrExport(stmt) &&
+      stmt.exportClause &&
+      ts.isNamespaceExport(stmt.exportClause) &&
+      isForbiddenIconNamespaceSpecifier(stmt.moduleSpecifier.text)
+    ) {
+      const mod = stmt.moduleSpecifier.text;
+      const line = getLineNumber(sf, stmt.getStart(sf));
+      const lineText = getLineTextCached(line);
+      findings.push({
+        rule: 'no-fluent-namespace-import',
+        file: normFile,
+        symbol: `namespace-export:${mod}`,
+        anchor: sha16(lineText),
+        sample: `Forbidden namespace re-export from ${mod}`,
+        line,
+      });
+    }
+  }
+
+  function recordFinding(rule, node, symbol, detail) {
+    const line = getLineNumber(sf, node.getStart(sf));
+    const lineText = getLineTextCached(line);
+    findings.push({
+      rule,
+      file: normFile,
+      symbol,
+      anchor: sha16(lineText),
+      sample: (detail || lineText).slice(0, 140),
+      line,
+    });
+  }
+
+  function checkModuleSpecifier(specNode, specText, { isTypeOnly = false } = {}) {
+    // Rule 4: Cross-package relative path escape (repo-root ?raw legal notices exempted)
+    if (srcPkg && specText.startsWith('../')) {
+      const resolved = path.posix.normalize(
+        path.posix.join(path.posix.dirname(normFile), specText),
+      );
+      const dstPkg = workspacePackageOf(resolved);
+      if (dstPkg !== srcPkg && !(dstPkg === null && isRepoRootRawLegalAsset(resolved))) {
+        recordFinding(
+          'no-cross-package-relative-escape',
+          specNode,
+          `escape:${srcPkg}->${dstPkg ?? '<outside>'}`,
+          `${specText} (resolves to ${resolved})`,
+        );
+      }
+
+      // Rule 7: shell/main/db/** must not import shell/main/ipc/** or shell/main/runtime/** at runtime
+      if (!isTypeOnly && normFile.startsWith(SHELL_MAIN_DB_PREFIX)) {
+        const cleanResolved = resolved.split('?')[0];
+        if (cleanResolved.startsWith(SHELL_MAIN_IPC_PREFIX)) {
+          recordFinding(
+            'no-db-layer-inversion',
+            specNode,
+            'db->ipc',
+            `${specText} (resolves to ${cleanResolved})`,
+          );
+        } else if (cleanResolved.startsWith(SHELL_MAIN_RUNTIME_PREFIX)) {
+          recordFinding(
+            'no-db-layer-inversion',
+            specNode,
+            'db->runtime',
+            `${specText} (resolves to ${cleanResolved})`,
+          );
+        }
+      }
+    }
+
+    // Rule 5: Renderer forbidden imports
+    if (
+      renderer &&
+      !EXEMPT_RENDERER_BUILD_CLI_FILES.has(normFile) &&
+      isForbiddenRendererSpecifier(specText)
+    ) {
+      recordFinding(
+        'no-renderer-forbidden-import',
+        specNode,
+        `import:${specText}`,
+        `Forbidden renderer import: ${specText}`,
+      );
+    }
+
+    // Rule 9: Renderer forbidden server/agent-only shared-contracts subpaths
+    if (
+      renderer &&
+      !EXEMPT_RENDERER_BUILD_CLI_FILES.has(normFile) &&
+      isForbiddenRendererServerContractSpecifier(specText)
+    ) {
+      recordFinding(
+        'no-renderer-server-contract-import',
+        specNode,
+        `server-contract:${specText}`,
+        `Forbidden renderer server/agent contract import: ${specText}`,
+      );
+    }
+  }
+
+  function isIpcMainExpr(expr) {
+    const u = unwrapExpr(expr);
+    if (!u) return false;
+    if (ts.isIdentifier(u) && ipcMainIdents.has(u.text)) return true;
+    if (ts.isPropertyAccessExpression(u) && ts.isIdentifier(u.expression)) {
+      if (electronNamespaces.has(u.expression.text) && u.name.text === 'ipcMain') return true;
+    }
+    if (ts.isElementAccessExpression(u) && ts.isIdentifier(u.expression)) {
+      const key = getStaticPropertyKey(u.argumentExpression);
+      if (electronNamespaces.has(u.expression.text) && key === 'ipcMain') return true;
+    }
+    return false;
+  }
+
+  // Lexical scope stack for tracking shadowed `localStorage` bindings
+  const scopeStack = [new Set()];
+  function isShadowed(name) {
+    for (let i = scopeStack.length - 1; i >= 0; i--) {
+      if (scopeStack[i].has(name)) return true;
+    }
+    return false;
+  }
+
+  function visit(node) {
+    let pushedScope = false;
+    if (
+      ts.isFunctionLike(node) ||
+      ts.isBlock(node) ||
+      ts.isCatchClause(node) ||
+      ts.isForStatement(node) ||
+      ts.isForOfStatement(node) ||
+      ts.isForInStatement(node)
+    ) {
+      const nextScope = new Set();
+      if (ts.isFunctionLike(node) && node.parameters) {
+        for (const p of node.parameters) collectBoundNamesFromPattern(p.name, nextScope);
+      }
+      if (ts.isCatchClause(node) && node.variableDeclaration) {
+        collectBoundNamesFromPattern(node.variableDeclaration.name, nextScope);
+      }
+      scopeStack.push(nextScope);
+      pushedScope = true;
+    }
+
+    if (ts.isVariableDeclaration(node)) {
+      collectBoundNamesFromPattern(node.name, scopeStack[scopeStack.length - 1]);
+      // Track `const { handle, on, once } = ipcMain`
+      if (node.initializer && isIpcMainExpr(node.initializer)) {
+        if (ts.isObjectBindingPattern(node.name)) {
+          for (const el of node.name.elements) {
+            const prop = el.propertyName
+              ? getStaticPropertyKey(el.propertyName)
+              : ts.isIdentifier(el.name)
+                ? el.name.text
+                : null;
+            if (
+              (prop === 'handle' || prop === 'on' || prop === 'once') &&
+              ts.isIdentifier(el.name)
+            ) {
+              ipcMethodAliases.set(el.name.text, prop);
+            }
+          }
+        }
+      }
+      // Rule 12: destructuring `const { closureDesktop } = window`
+      if (
+        checkDesktopBridge &&
+        !isInsideTypeNode(node) &&
+        node.initializer &&
+        ts.isObjectBindingPattern(node.name)
+      ) {
+        const init = unwrapExpr(node.initializer);
+        if (ts.isIdentifier(init) && GLOBAL_HOST_NAMES.has(init.text)) {
+          for (const el of node.name.elements) {
+            const prop = el.propertyName
+              ? getStaticPropertyKey(el.propertyName)
+              : ts.isIdentifier(el.name)
+                ? el.name.text
+                : null;
+            if (prop === 'closureDesktop') {
+              recordFinding(
+                'no-direct-desktop-bridge',
+                el,
+                `${getEnclosingSymbol(node)}->${init.text}.closureDesktop`,
+                getLineTextCached(getLineNumber(sf, el.getStart(sf))),
+              );
+            }
+          }
+        }
+      }
+    }
+
+    // Static import / re-export declarations
+    if (
+      (ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) &&
+      node.moduleSpecifier &&
+      ts.isStringLiteral(node.moduleSpecifier)
+    ) {
+      checkModuleSpecifier(node.moduleSpecifier, node.moduleSpecifier.text, {
+        isTypeOnly: isTypeOnlyImportOrExport(node),
+      });
+    }
+
+    // Dynamic `import('...')` and `require('...')`
+    if (ts.isCallExpression(node)) {
+      if (node.expression.kind === ts.SyntaxKind.ImportKeyword && node.arguments.length >= 1) {
+        const arg0 = node.arguments[0];
+        if (ts.isStringLiteral(arg0) || ts.isNoSubstitutionTemplateLiteral(arg0)) {
+          checkModuleSpecifier(arg0, arg0.text);
+        }
+      } else if (
+        ts.isIdentifier(node.expression) &&
+        node.expression.text === 'require' &&
+        node.arguments.length >= 1
+      ) {
+        const arg0 = node.arguments[0];
+        if (ts.isStringLiteral(arg0) || ts.isNoSubstitutionTemplateLiteral(arg0)) {
+          checkModuleSpecifier(arg0, arg0.text);
+        }
+      }
+
+      const callee = unwrapExpr(node.expression);
+
+      // Rule 2: Bare `ipcMain.handle(...)` / `ipcMain.on(...)` / `ipcMain.once(...)`
+      if (!EXEMPT_IPC_HANDLE_FILES.has(normFile)) {
+        let bareIpcMethod = null;
+        if (
+          ts.isPropertyAccessExpression(callee) &&
+          (callee.name.text === 'handle' ||
+            callee.name.text === 'on' ||
+            callee.name.text === 'once') &&
+          isIpcMainExpr(callee.expression)
+        ) {
+          bareIpcMethod = callee.name.text;
+        } else if (ts.isElementAccessExpression(callee) && isIpcMainExpr(callee.expression)) {
+          const propKey = getStaticPropertyKey(callee.argumentExpression);
+          if (propKey === 'handle' || propKey === 'on' || propKey === 'once') {
+            bareIpcMethod = propKey;
+          }
+        } else if (ts.isIdentifier(callee) && ipcMethodAliases.has(callee.text)) {
+          bareIpcMethod = ipcMethodAliases.get(callee.text);
+        }
+        if (bareIpcMethod) {
+          const chArg = node.arguments[0];
+          const channel =
+            chArg && (ts.isStringLiteral(chArg) || ts.isNoSubstitutionTemplateLiteral(chArg))
+              ? chArg.text
+              : '<dynamic>';
+          recordFinding(
+            'no-bare-ipc-handle',
+            node,
+            `${getEnclosingSymbol(node)}->ipcMain.${bareIpcMethod}(${channel})`,
+            getLineTextCached(getLineNumber(sf, node.getStart(sf))),
+          );
+        }
+      }
+
+      // Rule 13: Bare `setInterval(...)` unless explicitly annotated with `// interval-guard-allow: <reason>`
+      let intervalTarget = null;
+      if (ts.isIdentifier(callee) && callee.text === 'setInterval' && !isShadowed('setInterval')) {
+        intervalTarget = 'setInterval';
+      } else if (ts.isPropertyAccessExpression(callee) && callee.name.text === 'setInterval') {
+        const host = unwrapExpr(callee.expression);
+        if (ts.isIdentifier(host) && GLOBAL_HOST_NAMES.has(host.text)) {
+          intervalTarget = `${host.text}.setInterval`;
+        }
+      } else if (
+        ts.isElementAccessExpression(callee) &&
+        getStaticPropertyKey(callee.argumentExpression) === 'setInterval'
+      ) {
+        const host = unwrapExpr(callee.expression);
+        if (ts.isIdentifier(host) && GLOBAL_HOST_NAMES.has(host.text)) {
+          intervalTarget = `${host.text}.setInterval`;
+        }
+      }
+      if (intervalTarget) {
+        const line = getLineNumber(sf, node.getStart(sf));
+        const curLineText = getLineTextCached(line);
+        const prevLineText = line > 1 ? getLineTextCached(line - 1) : '';
+        if (
+          !INTERVAL_GUARD_ALLOW_RE.test(curLineText) &&
+          !INTERVAL_GUARD_ALLOW_STANDALONE_RE.test(prevLineText)
+        ) {
+          recordFinding(
+            'no-bare-set-interval',
+            node,
+            `${getEnclosingSymbol(node)}->${intervalTarget}`,
+            curLineText,
+          );
+        }
+      }
+
+      // Rule 14: Direct `projectDocumentSchema.parse(...)` hard-abort parses
+      let isProjectSchemaParse = false;
+      if (ts.isPropertyAccessExpression(callee) && callee.name.text === 'parse') {
+        const target = unwrapExpr(callee.expression);
+        if (
+          (ts.isIdentifier(target) && projectSchemaIdents.has(target.text)) ||
+          (ts.isPropertyAccessExpression(target) && target.name.text === 'projectDocumentSchema')
+        ) {
+          isProjectSchemaParse = true;
+        }
+      } else if (
+        ts.isElementAccessExpression(callee) &&
+        getStaticPropertyKey(callee.argumentExpression) === 'parse'
+      ) {
+        const target = unwrapExpr(callee.expression);
+        if (
+          (ts.isIdentifier(target) && projectSchemaIdents.has(target.text)) ||
+          (ts.isPropertyAccessExpression(target) && target.name.text === 'projectDocumentSchema')
+        ) {
+          isProjectSchemaParse = true;
+        }
+      }
+      if (isProjectSchemaParse) {
+        recordFinding(
+          'no-unwrapped-project-parse',
+          node,
+          `${getEnclosingSymbol(node)}->projectDocumentSchema.parse`,
+          getLineTextCached(getLineNumber(sf, node.getStart(sf))),
+        );
+      }
+
+      // Rule 15: Raw `registerGuardedIpc(...)` in `shell/main/ipc/**`
+      if (checkRawGuardedIpc) {
+        const isRawGuardedCall =
+          (ts.isIdentifier(callee) &&
+            guardedIpcIdents.has(callee.text) &&
+            !isShadowed(callee.text)) ||
+          (ts.isPropertyAccessExpression(callee) && callee.name.text === 'registerGuardedIpc');
+        if (isRawGuardedCall) {
+          const chArg = node.arguments[0];
+          const channel =
+            chArg && (ts.isStringLiteral(chArg) || ts.isNoSubstitutionTemplateLiteral(chArg))
+              ? chArg.text
+              : '<dynamic>';
+          const modeTag = usesDomainActionRegistrar
+            ? 'mixed-domain-action:registerGuardedIpc'
+            : 'registerGuardedIpc';
+          recordFinding(
+            'no-raw-guarded-ipc-in-new-domain',
+            node,
+            `${getEnclosingSymbol(node)}->${modeTag}(${channel})`,
+            getLineTextCached(getLineNumber(sf, node.getStart(sf))),
+          );
+        }
+      }
+    }
+
+    // Rule 1: Bare `new Database(...)`
+    if (ts.isNewExpression(node) && !EXEMPT_SQLITE_FILES.has(normFile)) {
+      const expr = unwrapExpr(node.expression);
+      let matchedCtor = null;
+      if (ts.isIdentifier(expr) && sqliteCtors.has(expr.text)) {
+        matchedCtor = expr.text;
+      } else if (ts.isPropertyAccessExpression(expr) && expr.name.text === 'Database') {
+        matchedCtor = `${expr.expression.getText(sf)}.Database`;
+      } else if (
+        ts.isPropertyAccessExpression(expr) &&
+        ts.isIdentifier(expr.expression) &&
+        sqliteNamespaces.has(expr.expression.text) &&
+        (expr.name.text === 'default' ||
+          expr.name.text === 'Database' ||
+          expr.name.text === 'DatabaseSync')
+      ) {
+        matchedCtor = `${expr.expression.text}.${expr.name.text}`;
+      }
+      if (matchedCtor) {
+        recordFinding(
+          'no-bare-sqlite-database',
+          node,
+          `${getEnclosingSymbol(node)}->new ${matchedCtor}`,
+          getLineTextCached(getLineNumber(sf, node.getStart(sf))),
+        );
+      }
+    }
+
+    // Rule 3: Renderer bare `localStorage`
+    if (renderer && !EXEMPT_LOCALSTORAGE_FILES.has(normFile) && !isInsideTypeNode(node)) {
+      if (
+        ts.isPropertyAccessExpression(node) &&
+        node.name.text === 'localStorage' &&
+        ts.isIdentifier(node.expression) &&
+        GLOBAL_HOST_NAMES.has(node.expression.text)
+      ) {
+        recordFinding(
+          'no-bare-renderer-localstorage',
+          node,
+          `${getEnclosingSymbol(node)}->${node.expression.text}.localStorage`,
+          getLineTextCached(getLineNumber(sf, node.getStart(sf))),
+        );
+      } else if (ts.isIdentifier(node) && node.text === 'localStorage') {
+        const parent = node.parent;
+        const isPropNameOfAccess = ts.isPropertyAccessExpression(parent) && parent.name === node;
+        if (!isPropNameOfAccess && !isDeclarationName(node) && !isShadowed('localStorage')) {
+          recordFinding(
+            'no-bare-renderer-localstorage',
+            node,
+            `${getEnclosingSymbol(node)}->localStorage`,
+            getLineTextCached(getLineNumber(sf, node.getStart(sf))),
+          );
+        }
+      }
+    }
+
+    // Rule 12: Direct `window.closureDesktop` in `ui/src/**` outside `callDesktop.ts`
+    if (checkDesktopBridge && !isInsideTypeNode(node)) {
+      if (ts.isPropertyAccessExpression(node) && node.name.text === 'closureDesktop') {
+        const host = unwrapExpr(node.expression);
+        if (ts.isIdentifier(host) && GLOBAL_HOST_NAMES.has(host.text)) {
+          recordFinding(
+            'no-direct-desktop-bridge',
+            node,
+            `${getEnclosingSymbol(node)}->${host.text}.closureDesktop`,
+            getLineTextCached(getLineNumber(sf, node.getStart(sf))),
+          );
+        }
+      } else if (
+        ts.isElementAccessExpression(node) &&
+        getStaticPropertyKey(node.argumentExpression) === 'closureDesktop'
+      ) {
+        const host = unwrapExpr(node.expression);
+        if (ts.isIdentifier(host) && GLOBAL_HOST_NAMES.has(host.text)) {
+          recordFinding(
+            'no-direct-desktop-bridge',
+            node,
+            `${getEnclosingSymbol(node)}->${host.text}.closureDesktop`,
+            getLineTextCached(getLineNumber(sf, node.getStart(sf))),
+          );
+        }
+      }
+    }
+
+    ts.forEachChild(node, visit);
+    if (pushedScope) scopeStack.pop();
+  }
+
+  visit(sf);
+  return findings;
+}
+
+export function fingerprintOf(finding) {
+  return `${finding.rule}|${finding.file}|${finding.symbol}|${finding.anchor}`;
+}
+
+export function groupFindingsToEntries(findings) {
+  const map = new Map();
+  for (const f of findings) {
+    const fp = fingerprintOf(f);
+    const existing = map.get(fp);
+    if (existing) {
+      existing.count += 1;
+      if (typeof f.lines === 'number') {
+        existing.maxLines = Math.max(existing.maxLines ?? 0, f.lines);
+      }
+    } else {
+      const entry = {
+        fingerprint: fp,
+        rule: f.rule,
+        file: f.file,
+        symbol: f.symbol,
+        anchor: f.anchor,
+        sample: f.sample,
+        line: f.line,
+        count: 1,
+      };
+      if (typeof f.lines === 'number') {
+        entry.maxLines = f.lines;
+      }
+      map.set(fp, entry);
+    }
+  }
+  return [...map.values()].sort((a, b) => a.fingerprint.localeCompare(b.fingerprint));
+}
+
+export function summarizeByRule(entries) {
+  const counts = {
+    'no-bare-sqlite-database': 0,
+    'no-bare-ipc-handle': 0,
+    'no-bare-renderer-localstorage': 0,
+    'no-cross-package-relative-escape': 0,
+    'no-renderer-forbidden-import': 0,
+    'no-god-file-over-800-lines': 0,
+    'no-db-layer-inversion': 0,
+    'no-main-process-import-cycle': 0,
+    'no-renderer-server-contract-import': 0,
+    'no-new-file-over-500-lines': 0,
+    'no-fluent-namespace-import': 0,
+    'no-direct-desktop-bridge': 0,
+    'no-bare-set-interval': 0,
+    'no-unwrapped-project-parse': 0,
+    'no-raw-guarded-ipc-in-new-domain': 0,
+  };
+  for (const e of entries) {
+    counts[e.rule] = (counts[e.rule] ?? 0) + e.count;
+  }
+  return counts;
+}
+
+/**
+ * Rule 8: Detect static value import cycles (Tarjan SCCs of size > 1) within `shell/main/**`.
+ * Pure & testable directly on synthetic maps (`--self-test`).
+ */
+export function analyzeMainProcessImportCycles(mainFileTexts) {
+  const mainFiles = [...mainFileTexts.keys()].sort();
+  const fileSet = new Set(mainFiles);
+  const adj = new Map(mainFiles.map((f) => [f, new Set()]));
+
+  function resolveMainRel(src, spec) {
+    if (!spec.startsWith('.')) return null;
+    const clean = spec.split('?')[0];
+    const cand = path.posix.normalize(path.posix.join(path.posix.dirname(src), clean));
+    if (cand.endsWith('.js')) {
+      const tsCand = `${cand.slice(0, -3)}.ts`;
+      if (fileSet.has(tsCand)) return tsCand;
+    }
+    for (const ext of ['', '.ts', '/index.ts']) {
+      if (fileSet.has(`${cand}${ext}`)) return `${cand}${ext}`;
+    }
+    return null;
+  }
+
+  for (const rel of mainFiles) {
+    const text = mainFileTexts.get(rel);
+    if (!text.includes('./') && !text.includes('../')) continue;
+    // Slice right after the line of the last relative string literal so TS only parses up through the last possible static import/export.
+    ANY_RELATIVE_SPEC_RE.lastIndex = 0;
+    let lastEnd = -1;
+    let m;
+    while ((m = ANY_RELATIVE_SPEC_RE.exec(text)) !== null) {
+      lastEnd = m.index + m[0].length;
+    }
+    if (lastEnd === -1) continue;
+    const nextNl = text.indexOf('\n', lastEnd);
+    const parseSlice = nextNl === -1 ? text : text.slice(0, nextNl + 1);
+    const sf = ts.createSourceFile(
+      rel,
+      parseSlice,
+      ts.ScriptTarget.Latest,
+      false,
+      scriptKindFor(rel),
+    );
+    for (const stmt of sf.statements) {
+      if (
+        (ts.isImportDeclaration(stmt) || ts.isExportDeclaration(stmt)) &&
+        stmt.moduleSpecifier &&
+        ts.isStringLiteral(stmt.moduleSpecifier) &&
+        !isTypeOnlyImportOrExport(stmt)
+      ) {
+        const target = resolveMainRel(rel, stmt.moduleSpecifier.text);
+        if (target && target !== rel) {
+          adj.get(rel).add(target);
+        }
+      }
+    }
+  }
+
+  // Iterative-safe Tarjan SCC
+  let nextIdx = 0;
+  const stack = [];
+  const onStack = new Set();
+  const indices = new Map();
+  const lowlink = new Map();
+  const sccs = [];
+
+  function strongconnect(v) {
+    indices.set(v, nextIdx);
+    lowlink.set(v, nextIdx);
+    nextIdx += 1;
+    stack.push(v);
+    onStack.add(v);
+    for (const w of adj.get(v) ?? []) {
+      if (!indices.has(w)) {
+        strongconnect(w);
+        lowlink.set(v, Math.min(lowlink.get(v), lowlink.get(w)));
+      } else if (onStack.has(w)) {
+        lowlink.set(v, Math.min(lowlink.get(v), indices.get(w)));
+      }
+    }
+    if (lowlink.get(v) === indices.get(v)) {
+      const comp = [];
+      for (;;) {
+        const w = stack.pop();
+        onStack.delete(w);
+        comp.push(w);
+        if (w === v) break;
+      }
+      if (comp.length > 1) sccs.push(comp.sort());
+    }
+  }
+
+  for (const f of mainFiles) {
+    if (!indices.has(f)) strongconnect(f);
+  }
+  sccs.sort((a, b) => b.length - a.length);
+
+  const findings = [];
+  for (const comp of sccs) {
+    for (const file of comp) {
+      findings.push({
+        rule: 'no-main-process-import-cycle',
+        file,
+        symbol: 'scc-member',
+        anchor: 'main-value-scc',
+        sample: `participates in main-process value import cycle (SCC size ${comp.length})`,
+        line: 1,
+      });
+    }
+  }
+  return {
+    findings,
+    sccCount: sccs.length,
+    maxSccSize: sccs[0]?.length ?? 0,
+    sccSizes: sccs.map((c) => c.length),
+  };
+}
+
+const LINE_BUDGET_RULES = new Set(['no-god-file-over-800-lines', 'no-new-file-over-500-lines']);
+
+/**
+ * Exact-fingerprint ratchet comparison:
+ * - Any new fingerprint, count increase, or line-budget `maxLines` increase => regression (FAIL)
+ * - Any eliminated fingerprint, count drop, or line-budget `maxLines` decrease => resolved debt (eligible to shrink)
+ * - Shrinking a baselined >800L god file into the 501..800L band is treated as resolved debt, not a regression.
+ */
+export function compareAgainstBaseline(actualEntries, baselineEntries) {
+  const baseMap = new Map();
+  for (const entry of baselineEntries) {
+    if (
+      !entry.fingerprint ||
+      typeof entry.count !== 'number' ||
+      entry.count < 1 ||
+      baseMap.has(entry.fingerprint)
+    ) {
+      throw new Error(`Invalid or duplicate baseline entry: ${entry?.fingerprint}`);
+    }
+    baseMap.set(entry.fingerprint, entry);
+  }
+  const actualMap = new Map(actualEntries.map((e) => [e.fingerprint, e]));
+
+  const regressions = [];
+  const resolved = [];
+
+  for (const actual of actualEntries) {
+    const base = baseMap.get(actual.fingerprint);
+    if (!base) {
+      if (actual.rule === 'no-new-file-over-500-lines') {
+        const prevGodFp = `no-god-file-over-800-lines|${actual.file}|<file-lines>|max-lines:${GOD_FILE_MAX_LINES}`;
+        if (baseMap.has(prevGodFp)) {
+          // File shrank from >800L into 501..800L; the eliminated >800L entry records the win below.
+          continue;
+        }
+      }
+      regressions.push({ kind: 'new-violation', actual, baseline: null });
+    } else if (actual.count > base.count) {
+      regressions.push({ kind: 'count-increased', actual, baseline: base });
+    } else if (
+      LINE_BUDGET_RULES.has(actual.rule) &&
+      typeof actual.maxLines === 'number' &&
+      typeof base.maxLines === 'number' &&
+      actual.maxLines > base.maxLines
+    ) {
+      const kind =
+        actual.rule === 'no-god-file-over-800-lines' ? 'god-file-grew' : 'file-lines-grew';
+      regressions.push({ kind, actual, baseline: base });
+    }
+  }
+
+  for (const base of baselineEntries) {
+    const actual = actualMap.get(base.fingerprint);
+    if (!actual) {
+      resolved.push({ kind: 'eliminated', baseline: base, actual: null });
+    } else if (actual.count < base.count) {
+      resolved.push({ kind: 'count-reduced', baseline: base, actual });
+    } else if (
+      LINE_BUDGET_RULES.has(base.rule) &&
+      typeof actual.maxLines === 'number' &&
+      typeof base.maxLines === 'number' &&
+      actual.maxLines < base.maxLines
+    ) {
+      const kind =
+        base.rule === 'no-god-file-over-800-lines' ? 'god-file-shrunk' : 'file-lines-shrunk';
+      resolved.push({ kind, baseline: base, actual });
+    }
+  }
+
+  return {
+    passed: regressions.length === 0,
+    strictPassed: regressions.length === 0 && resolved.length === 0,
+    regressions,
+    resolved,
+  };
+}
+
+export function scanRepository(rootDir = ROOT, { timeoutMs = DEFAULT_TIMEOUT_MS } = {}) {
+  const startedAt = Date.now();
+  const files = collectProductionFiles(rootDir, { timeoutMs, startedAt });
+  const findings = [];
+  let lastHeartbeat = Date.now();
+
+  const mainFileTexts = new Map();
+  for (let i = 0; i < files.length; i++) {
+    if (Date.now() - startedAt > timeoutMs) {
+      throw new Error(
+        `[check-architecture] Timeout (${timeoutMs}ms) exceeded at file ${i}/${files.length}: ${files[i]}`,
+      );
+    }
+    if (Date.now() - lastHeartbeat >= HEARTBEAT_INTERVAL_MS) {
+      process.stderr.write(`[check-architecture] analyzed ${i}/${files.length} files...\n`);
+      lastHeartbeat = Date.now();
+    }
+    const rel = files[i];
+    const text = fs.readFileSync(path.join(rootDir, rel), 'utf8');
+    const fileFindings = analyzeSourceText(rel, text);
+    if (fileFindings.length > 0) findings.push(...fileFindings);
+    if (rel.startsWith(SHELL_MAIN_PREFIX) && rel.endsWith('.ts')) {
+      mainFileTexts.set(rel, text);
+    }
+  }
+
+  const cycleReport = analyzeMainProcessImportCycles(mainFileTexts);
+  if (cycleReport.findings.length > 0) findings.push(...cycleReport.findings);
+
+  const entries = groupFindingsToEntries(findings);
+  return {
+    scannedFiles: files.length,
+    elapsedMs: Date.now() - startedAt,
+    entries,
+    byRule: summarizeByRule(entries),
+    totalViolations: entries.reduce((sum, e) => sum + e.count, 0),
+    mainCycles: {
+      sccCount: cycleReport.sccCount,
+      maxSccSize: cycleReport.maxSccSize,
+      sccSizes: cycleReport.sccSizes,
+    },
+  };
+}
+
+/**
+ * Built-in self-test verifying all 6 AST rules (positive + negative + aliases + scoping)
+ * and exact-fingerprint ratchet behavior.
+ */
+export function runSelfTest() {
+  const errors = [];
+  const assert = (cond, msg) => {
+    if (!cond) errors.push(msg);
+  };
+
+  // 1. Bare new Database (positive + alias + exemption + comment/string negative)
+  const dbBad = analyzeSourceText(
+    'apps/desktop/client/shell/main/foo/bar.ts',
+    `
+      import BetterDb from 'better-sqlite3';
+      import * as sqlite from 'better-sqlite3';
+      // new Database('comment-should-ignore')
+      const msg = "new Database('string-should-ignore')";
+      export function openOne() { return new BetterDb(':memory:'); }
+      export function openTwo() { return new sqlite.default(':memory:'); }
+      export function openThree() { return new Database(':memory:'); }
+    `,
+  ).filter((f) => f.rule === 'no-bare-sqlite-database');
+  assert(dbBad.length === 3, `Rule 1 expected 3 bare sqlite hits, got ${dbBad.length}`);
+
+  const dbExempt = analyzeSourceText(
+    'apps/desktop/client/shell/main/db/index.ts',
+    `import Database from 'better-sqlite3'; export function openManagedSqliteDatabase(p: string) { return new Database(p); }`,
+  ).filter((f) => f.rule === 'no-bare-sqlite-database');
+  assert(dbExempt.length === 0, `Rule 1 single-source exemption failed: got ${dbExempt.length}`);
+
+  // 2. Bare ipcMain.handle / ipcMain.on / ipcMain.once (positive + alias + destructuring + exemption)
+  const ipcBad = analyzeSourceText(
+    'apps/desktop/client/shell/main/ipc/demoIpc.ts',
+    `
+      import { ipcMain as ipc } from 'electron';
+      import * as elec from 'electron';
+      const { handle, on } = ipc;
+      // ipcMain.handle('comment-ignored', () => {})
+      ipc.handle('ch:a', () => 1);
+      elec.ipcMain['handle']('ch:b', () => 2);
+      handle('ch:c', () => 3);
+      ipc.on('ch:d', () => {});
+      elec.ipcMain['once']('ch:e', () => {});
+      on('ch:f', () => {});
+    `,
+  ).filter((f) => f.rule === 'no-bare-ipc-handle');
+  assert(
+    ipcBad.length === 6,
+    `Rule 2 expected 6 bare ipcMain.{handle,on,once} hits, got ${ipcBad.length}`,
+  );
+
+  const ipcExempt = analyzeSourceText(
+    'apps/desktop/client/shell/main/security/guardedIpc.ts',
+    `import { ipcMain } from 'electron'; export function registerGuardedIpc() { ipcMain.handle('x', () => 1); ipcMain.on('y', () => {}); }`,
+  ).filter((f) => f.rule === 'no-bare-ipc-handle');
+  assert(ipcExempt.length === 0, `Rule 2 single-source exemption failed: got ${ipcExempt.length}`);
+
+  // 3. Renderer bare localStorage (positive + window/globalThis + shadowed/type/comment/exemption negative)
+  const lsBad = analyzeSourceText(
+    'apps/desktop/client/ui/src/features/demo/Demo.tsx',
+    `
+      type MyStorage = typeof localStorage;
+      const obj = { localStorage: 'prop-name-ok' };
+      const other = obj.localStorage;
+      // localStorage.getItem('comment-ignored')
+      function shadowed(localStorage: Storage) { return localStorage.getItem('k'); }
+      export function badA() { return localStorage.getItem('a'); }
+      export function badB() { return window.localStorage.setItem('b', '1'); }
+      export function badC() { return globalThis.localStorage.removeItem('c'); }
+    `,
+  ).filter((f) => f.rule === 'no-bare-renderer-localstorage');
+  assert(lsBad.length === 3, `Rule 3 expected 3 bare localStorage hits, got ${lsBad.length}`);
+
+  const lsExempt = analyzeSourceText(
+    'apps/desktop/client/ui/src/shared/store/storage.ts',
+    `export const s = () => localStorage.getItem('x');`,
+  ).filter((f) => f.rule === 'no-bare-renderer-localstorage');
+  assert(lsExempt.length === 0, `Rule 3 single-source exemption failed: got ${lsExempt.length}`);
+
+  // 4. Cross-package relative escape (escape caught, intra-package deep ../../../ allowed)
+  const relFindings = analyzeSourceText(
+    'apps/desktop/client/ui/src/features/a/b/c.ts',
+    `
+      import { okHelper } from '../../../shared/utils/paths';
+      import { badEscape } from '../../../../../../packages/shared-contracts/src/index';
+      export { badReexport } from '../../../../../agent/src/index';
+    `,
+  ).filter((f) => f.rule === 'no-cross-package-relative-escape');
+  assert(
+    relFindings.length === 2,
+    `Rule 4 expected 2 cross-package escapes (and 0 intra-package), got ${relFindings.length}`,
+  );
+
+  // 5. Renderer forbidden imports
+  const rendForbidden = analyzeSourceText(
+    'apps/desktop/client/ui/src/features/demo/Bad.ts',
+    `
+      import { ipcRenderer } from 'electron';
+      import fs from 'node:fs';
+      import Database from 'better-sqlite3';
+      import { foo } from '@earendil-works/pi-ai';
+      import { ok } from '@closure/shared-contracts/renderer';
+    `,
+  ).filter((f) => f.rule === 'no-renderer-forbidden-import');
+  assert(
+    rendForbidden.length === 4,
+    `Rule 5 expected 4 forbidden renderer imports, got ${rendForbidden.length}`,
+  );
+
+  const rendBuildCli = analyzeSourceText(
+    'apps/desktop/client/ui/src/shared/themes/buildThemes.ts',
+    `import fs from 'node:fs';`,
+  ).filter((f) => f.rule === 'no-renderer-forbidden-import');
+  assert(
+    rendBuildCli.length === 0,
+    `Rule 5 buildThemes CLI exemption failed: got ${rendBuildCli.length}`,
+  );
+
+  // 6. God file > 800 lines
+  const lines800 = Array.from({ length: 800 }, (_, i) => `export const v${i} = ${i};`).join('\n');
+  const lines801 = `${lines800}\nexport const v800 = 800;`;
+  const god800 = analyzeSourceText('packages/shared-contracts/src/ok800.ts', lines800).filter(
+    (f) => f.rule === 'no-god-file-over-800-lines',
+  );
+  const god801 = analyzeSourceText('packages/shared-contracts/src/bad801.ts', lines801).filter(
+    (f) => f.rule === 'no-god-file-over-800-lines',
+  );
+  assert(god800.length === 0, `Rule 6 expected 800 lines to pass, got ${god800.length}`);
+  assert(god801.length === 1 && god801[0].lines === 801, `Rule 6 expected 801 lines to fail`);
+
+  // 7. Ratchet logic: line-number shift OK, new violation blocked, god-file growth blocked, resolved debt detected
+  const shiftedCode =
+    `\n\n// Added unrelated comment\n` +
+    `import BetterDb from 'better-sqlite3';\nexport function openOne() { return new BetterDb(':memory:'); }`;
+  const baseEntry = groupFindingsToEntries(
+    analyzeSourceText(
+      'apps/desktop/client/shell/main/x.ts',
+      `import BetterDb from 'better-sqlite3';\nexport function openOne() { return new BetterDb(':memory:'); }`,
+    ),
+  );
+  const shiftedEntry = groupFindingsToEntries(
+    analyzeSourceText('apps/desktop/client/shell/main/x.ts', shiftedCode),
+  );
+  const shiftCmp = compareAgainstBaseline(shiftedEntry, baseEntry);
+  assert(shiftCmp.strictPassed, 'Ratchet should tolerate unrelated line-number shifts');
+
+  const addedEntry = groupFindingsToEntries(
+    analyzeSourceText(
+      'apps/desktop/client/shell/main/x.ts',
+      `import BetterDb from 'better-sqlite3';\nexport function openOne() { return new BetterDb(':memory:'); }\nexport function openTwo() { return new BetterDb(':memory:'); }`,
+    ),
+  );
+  const addCmp = compareAgainstBaseline(addedEntry, baseEntry);
+  assert(
+    !addCmp.passed && addCmp.regressions.length === 1,
+    'Ratchet must block newly added violation',
+  );
+
+  const godBase = groupFindingsToEntries(god801);
+  const godGrew = groupFindingsToEntries(
+    analyzeSourceText(
+      'packages/shared-contracts/src/bad801.ts',
+      `${lines801}\nexport const v801 = 801;`,
+    ),
+  );
+  const growCmp = compareAgainstBaseline(godGrew, godBase);
+  assert(
+    !growCmp.passed && growCmp.regressions[0]?.kind === 'god-file-grew',
+    'Ratchet must block existing god-file line growth',
+  );
+
+  const resolvedCmp = compareAgainstBaseline([], baseEntry);
+  assert(
+    resolvedCmp.passed && !resolvedCmp.strictPassed && resolvedCmp.resolved.length === 1,
+    'Ratchet must detect resolved debt for pruning',
+  );
+
+  // 8. Rule 7 (no-db-layer-inversion): blocks value/dynamic db -> {ipc, runtime}, allows type-only & db -> db
+  const dbInv = analyzeSourceText(
+    'apps/desktop/client/shell/main/db/sampleRepo.ts',
+    `
+      import type { Foo } from '../ipc/fooIpc';
+      import type { Bar } from '../runtime/barRuntime';
+      import { ok } from './otherRepo';
+      import { badIpc } from '../ipc/fooIpc';
+      export async function badRt() { return import('../runtime/barRuntime'); }
+    `,
+  ).filter((f) => f.rule === 'no-db-layer-inversion');
+  assert(
+    dbInv.length === 2,
+    `Rule 7 expected 2 db layer inversion hits (type-only allowed), got ${dbInv.length}`,
+  );
+
+  // 9. Rule 8 (no-main-process-import-cycle): Tarjan SCC catches value cycle and ignores type-only cycle
+  const cycRes = analyzeMainProcessImportCycles(
+    new Map([
+      ['apps/desktop/client/shell/main/a.ts', `import { b } from './b'; export const a = b;`],
+      ['apps/desktop/client/shell/main/b.ts', `import { a } from './a'; export const b = a;`],
+      ['apps/desktop/client/shell/main/c.ts', `import type { d } from './d'; export const c = 1;`],
+      ['apps/desktop/client/shell/main/d.ts', `import { c } from './c'; export type d = typeof c;`],
+    ]),
+  );
+  assert(
+    cycRes.maxSccSize === 2 && cycRes.findings.length === 2,
+    `Rule 8 expected 1 SCC of size 2, got ${cycRes.maxSccSize}`,
+  );
+
+  // 10. Rule 9 (no-renderer-server-contract-import): blocks server/agent-only contract subpaths in renderer, allows agent/main & renderer-safe barrels
+  const rendServerContracts = analyzeSourceText(
+    'apps/desktop/client/ui/src/features/demo/ServerLeak.ts',
+    `
+      import { x } from '@closure/shared-contracts/agent-tools';
+      export { y } from '@closure/shared-contracts/server';
+      import { z } from '@closure/shared-contracts/ipc/channelRegistry';
+      export async function loadBad() { return import('@closure/shared-contracts/agent-tools'); }
+      import { ok } from '@closure/shared-contracts';
+      import { ok2 } from '@closure/shared-contracts/renderer';
+    `,
+  ).filter((f) => f.rule === 'no-renderer-server-contract-import');
+  const mainServerContracts = analyzeSourceText(
+    'apps/desktop/agent/src/runtime/okAgent.ts',
+    `import { x } from '@closure/shared-contracts/agent-tools'; import { y } from '@closure/shared-contracts/server';`,
+  ).filter((f) => f.rule === 'no-renderer-server-contract-import');
+  assert(
+    rendServerContracts.length === 4 && mainServerContracts.length === 0,
+    `Rule 9 expected 4 renderer server-contract hits and 0 agent hits, got ${rendServerContracts.length}/${mainServerContracts.length}`,
+  );
+
+  // 11. Rule 10 (no-new-file-over-500-lines): flags 501..800L without double-counting >800L, ratchets line growth
+  const lines500 = Array.from({ length: 500 }, (_, i) => `export const a${i} = ${i};`).join('\n');
+  const lines501 = `${lines500}\nexport const a500 = 500;`;
+  const r10Ok = analyzeSourceText('packages/shared-contracts/src/ok500.ts', lines500).filter(
+    (f) => f.rule === 'no-new-file-over-500-lines',
+  );
+  const r10Bad = analyzeSourceText('packages/shared-contracts/src/bad501.ts', lines501).filter(
+    (f) => f.rule === 'no-new-file-over-500-lines',
+  );
+  const r10NoDouble = analyzeSourceText('packages/shared-contracts/src/bad801.ts', lines801).filter(
+    (f) => f.rule === 'no-new-file-over-500-lines',
+  );
+  assert(
+    r10Ok.length === 0 &&
+      r10Bad.length === 1 &&
+      r10Bad[0].lines === 501 &&
+      r10NoDouble.length === 0,
+    `Rule 10 expected 500->0, 501->1, 801->0, got ${r10Ok.length}/${r10Bad.length}/${r10NoDouble.length}`,
+  );
+  const r10GrowCmp = compareAgainstBaseline(
+    groupFindingsToEntries(
+      analyzeSourceText(
+        'packages/shared-contracts/src/bad501.ts',
+        `${lines501}\nexport const a501 = 501;`,
+      ),
+    ),
+    groupFindingsToEntries(r10Bad),
+  );
+  assert(
+    !r10GrowCmp.passed && r10GrowCmp.regressions[0]?.kind === 'file-lines-grew',
+    'Rule 10 ratchet must block existing 501..800L file growth',
+  );
+
+  // 12. Rule 11 (no-fluent-namespace-import): blocks namespace imports from @fluentui/*, lucide-react, @heroicons/*
+  const nsBad = analyzeSourceText(
+    'apps/desktop/client/ui/src/features/demo/Icons.tsx',
+    `
+      import * as Icons from '@fluentui/react-icons';
+      import * as Lucide from 'lucide-react';
+      import * as Hero from '@heroicons/react/24/outline';
+      import type * as FluentTypes from '@fluentui/react-components';
+      import { AddRegular } from '@fluentui/react-icons';
+      export const x = [Icons, Lucide, Hero, AddRegular];
+      export type T = typeof FluentTypes;
+    `,
+  ).filter((f) => f.rule === 'no-fluent-namespace-import');
+  assert(nsBad.length === 3, `Rule 11 expected 3 namespace import hits, got ${nsBad.length}`);
+
+  // 13. Rule 12 (no-direct-desktop-bridge): blocks window.closureDesktop in ui/src/** outside callDesktop.ts
+  const bridgeBad = analyzeSourceText(
+    'apps/desktop/client/ui/src/features/demo/Bridge.tsx',
+    `
+      type B = typeof window.closureDesktop;
+      // window.closureDesktop.ping()
+      export function a() { return window.closureDesktop?.ping(); }
+      export function b() { return (globalThis as any).closureDesktop.pong(); }
+      export function c() { const { closureDesktop } = window; return closureDesktop; }
+    `,
+  ).filter((f) => f.rule === 'no-direct-desktop-bridge');
+  const bridgeExempt = analyzeSourceText(
+    'apps/desktop/client/ui/src/shared/api/callDesktop.ts',
+    `export function call() { return window.closureDesktop?.ping(); }`,
+  ).filter((f) => f.rule === 'no-direct-desktop-bridge');
+  assert(
+    bridgeBad.length === 3 && bridgeExempt.length === 0,
+    `Rule 12 expected 3 bridge hits & 0 in callDesktop.ts, got ${bridgeBad.length}/${bridgeExempt.length}`,
+  );
+
+  // 14. Rule 13 (no-bare-set-interval): blocks bare setInterval unless annotated with interval-guard-allow
+  const intervalHits = analyzeSourceText(
+    'apps/desktop/client/ui/src/features/demo/Poller.tsx',
+    `
+      // setInterval(() => {}, 1000)
+      function localShadow(setInterval: (fn: () => void, ms: number) => void) { setInterval(() => {}, 100); }
+      // interval-guard-allow: visual ticker synced with clock
+      const okPrev = setInterval(() => {}, 1000);
+      const okSame = window.setInterval(() => {}, 1000); // interval-guard-allow: heartbeat
+      const bad1 = setInterval(() => {}, 500);
+      const bad2 = globalThis.setInterval(() => {}, 500);
+      export { okPrev, okSame, bad1, bad2, localShadow };
+    `,
+  ).filter((f) => f.rule === 'no-bare-set-interval');
+  assert(
+    intervalHits.length === 2,
+    `Rule 13 expected 2 bare setInterval hits, got ${intervalHits.length}`,
+  );
+
+  // 15. Rule 14 (no-unwrapped-project-parse): blocks projectDocumentSchema.parse, allows safeParse & parseProjectDocumentLenient
+  const parseHits = analyzeSourceText(
+    'apps/desktop/client/shell/main/sync/sampleParse.ts',
+    `
+      import { projectDocumentSchema, projectDocumentSchema as docSchema } from '@closure/shared-contracts';
+      export const ok1 = projectDocumentSchema.safeParse({});
+      export const ok2 = parseProjectDocumentLenient({});
+      export const bad1 = projectDocumentSchema.parse({});
+      export const bad2 = docSchema['parse']({});
+    `,
+  ).filter((f) => f.rule === 'no-unwrapped-project-parse');
+  assert(
+    parseHits.length === 2,
+    `Rule 14 expected 2 unwrapped project parse hits, got ${parseHits.length}`,
+  );
+
+  // 16. Rule 15 (no-raw-guarded-ipc-in-new-domain): catches raw registerGuardedIpc and flags mixed domainAction usage
+  const rawIpcHits = analyzeSourceText(
+    'apps/desktop/client/shell/main/ipc/newDomainIpc.ts',
+    `
+      import { registerGuardedIpc } from '../security/guardedIpc';
+      import { createDomainActionRegistrar } from './domainActionRegistrar';
+      export function register() {
+        registerGuardedIpc('foo:bar', async () => 1);
+        return createDomainActionRegistrar;
+      }
+    `,
+  ).filter((f) => f.rule === 'no-raw-guarded-ipc-in-new-domain');
+  assert(
+    rawIpcHits.length === 1 &&
+      rawIpcHits[0].symbol.includes('mixed-domain-action:registerGuardedIpc(foo:bar)'),
+    `Rule 15 expected 1 mixed-domain-action raw IPC hit, got ${rawIpcHits.length} (${rawIpcHits[0]?.symbol})`,
+  );
+
+  if (errors.length > 0) {
+    throw new Error(`[check-architecture --self-test] FAILED:\n  - ${errors.join('\n  - ')}`);
+  }
+  return { passed: true, checks: 22 };
+}
+
+function buildBaselinePayload(scan) {
+  return {
+    schema: BASELINE_SCHEMA,
+    godFileMaxLines: GOD_FILE_MAX_LINES,
+    newFileMaxLines: NEW_FILE_MAX_LINES,
+    totalViolations: scan.totalViolations,
+    byRule: scan.byRule,
+    entries: scan.entries,
+  };
+}
+
+function runCli(argv) {
+  const args = new Set(argv);
+  const isJson = args.has('--json');
+  const selfTest = args.has('--self-test');
+  const captureBaseline = args.has('--capture-baseline');
+  const updateBaseline = args.has('--update-baseline');
+  const strictRatchet = args.has('--strict-ratchet');
+
+  let baselineRel = DEFAULT_BASELINE_REL;
+  let timeoutMs = DEFAULT_TIMEOUT_MS;
+  for (let i = 0; i < argv.length; i++) {
+    if (argv[i] === '--baseline' && argv[i + 1]) baselineRel = argv[i + 1];
+    if (argv[i] === '--timeout-ms' && argv[i + 1])
+      timeoutMs = Number(argv[i + 1]) || DEFAULT_TIMEOUT_MS;
+  }
+
+  if (selfTest) {
+    const res = runSelfTest();
+    if (isJson) console.log(JSON.stringify({ mode: 'self-test', ...res }));
+    else
+      console.log(
+        `[check-architecture] self-test PASS (${res.checks} AST & ratchet assertions verified)`,
+      );
+    return 0;
+  }
+
+  // Always run lightweight AST self-test first so broken scanner logic can never produce a false green
+  runSelfTest();
+
+  const scan = scanRepository(ROOT, { timeoutMs });
+  const baselineAbs = path.resolve(ROOT, baselineRel);
+
+  if (captureBaseline) {
+    fs.mkdirSync(path.dirname(baselineAbs), { recursive: true });
+    const payload = buildBaselinePayload(scan);
+    fs.writeFileSync(baselineAbs, JSON.stringify(payload, null, 2) + '\n', 'utf8');
+    if (isJson) {
+      console.log(JSON.stringify({ mode: 'capture-baseline', baseline: baselineRel, ...scan }));
+    } else {
+      console.log(
+        `[check-architecture] captured baseline (${scan.scannedFiles} files in ${scan.elapsedMs}ms): ` +
+          `${scan.totalViolations} existing fingerprints -> ${baselineRel}`,
+      );
+      console.log(`[check-architecture] byRule:`, JSON.stringify(scan.byRule));
+    }
+    return 0;
+  }
+
+  if (!fs.existsSync(baselineAbs)) {
+    throw new Error(
+      `[check-architecture] Missing baseline file: ${baselineRel}. Run \`node scripts/check-architecture.mjs --capture-baseline\` once to initialize.`,
+    );
+  }
+
+  const baseline = JSON.parse(fs.readFileSync(baselineAbs, 'utf8'));
+  if (baseline?.schema !== BASELINE_SCHEMA || !Array.isArray(baseline.entries)) {
+    throw new Error(`[check-architecture] Invalid baseline schema in ${baselineRel}`);
+  }
+
+  const cmp = compareAgainstBaseline(scan.entries, baseline.entries);
+
+  if (updateBaseline) {
+    if (!cmp.passed) {
+      console.error(
+        `[check-architecture] REFUSED --update-baseline: found ${cmp.regressions.length} new regression(s). ` +
+          `Fix regressions instead of raising the ratchet (use --capture-baseline only after explicit architecture review).`,
+      );
+      for (const r of cmp.regressions.slice(0, 20)) {
+        const a = r.actual;
+        console.error(
+          `  - [${r.kind}] [${a.rule}] ${a.file}:${a.line} (${a.symbol}) :: ${a.sample}`,
+        );
+      }
+      return 1;
+    }
+    const payload = buildBaselinePayload(scan);
+    fs.writeFileSync(baselineAbs, JSON.stringify(payload, null, 2) + '\n', 'utf8');
+    if (isJson) {
+      console.log(
+        JSON.stringify({ mode: 'update-baseline', pruned: cmp.resolved.length, ...scan }),
+      );
+    } else {
+      console.log(
+        `[check-architecture] ratchet tightened (${cmp.resolved.length} resolved debt item(s) pruned) -> ${baselineRel} ` +
+          `(${scan.totalViolations} remaining, ${scan.elapsedMs}ms)`,
+      );
+    }
+    return 0;
+  }
+
+  const passed = strictRatchet ? cmp.strictPassed : cmp.passed;
+  if (isJson) {
+    console.log(
+      JSON.stringify(
+        {
+          mode: strictRatchet ? 'strict-ratchet' : 'check',
+          passed,
+          scannedFiles: scan.scannedFiles,
+          elapsedMs: scan.elapsedMs,
+          totalViolations: scan.totalViolations,
+          byRule: scan.byRule,
+          regressions: cmp.regressions,
+          resolved: cmp.resolved,
+        },
+        null,
+        2,
+      ),
+    );
+  } else {
+    if (cmp.regressions.length > 0) {
+      console.error(
+        `[check-architecture] FAIL (${scan.scannedFiles} files in ${scan.elapsedMs}ms): ` +
+          `${cmp.regressions.length} new architectural regression(s) detected!`,
+      );
+      for (const r of cmp.regressions.slice(0, 40)) {
+        const a = r.actual;
+        const extra =
+          r.kind === 'god-file-grew' || r.kind === 'file-lines-grew'
+            ? ` (${r.baseline.maxLines} -> ${a.maxLines} lines)`
+            : r.kind === 'count-increased'
+              ? ` (count ${r.baseline.count} -> ${a.count})`
+              : '';
+        console.error(
+          `  - [${r.kind}] [${a.rule}] ${a.file}:${a.line} (${a.symbol})${extra} :: ${a.sample}`,
+        );
+      }
+      if (cmp.regressions.length > 40) {
+        console.error(`  ... and ${cmp.regressions.length - 40} more`);
+      }
+    } else {
+      const ruleCount = Object.keys(scan.byRule).length;
+      console.log(
+        `[check-architecture] PASS (${scan.scannedFiles} files in ${scan.elapsedMs}ms | ` +
+          `baseline debt: ${scan.totalViolations} across ${ruleCount} rules, max main SCC: ${scan.mainCycles?.maxSccSize ?? 0}, 0 regressions)`,
+      );
+    }
+
+    if (cmp.resolved.length > 0) {
+      const level = strictRatchet ? 'FAIL (strict-ratchet)' : 'INFO (ratchet-shrinkable)';
+      console.warn(
+        `[check-architecture] ${level}: ${cmp.resolved.length} baseline debt item(s) eliminated/shrunk! ` +
+          `Run \`node scripts/check-architecture.mjs --update-baseline\` to lock in the improvement.`,
+      );
+      for (const r of cmp.resolved.slice(0, 10)) {
+        const b = r.baseline;
+        console.warn(`  - [${r.kind}] [${b.rule}] ${b.file} (${b.symbol})`);
+      }
+    }
+  }
+
+  return passed ? 0 : 1;
+}
+
+const isCli = process.argv[1] && path.resolve(process.argv[1]) === __filename;
+if (isCli) {
+  try {
+    process.exitCode = runCli(process.argv.slice(2));
+  } catch (err) {
+    console.error(err instanceof Error ? err.message : String(err));
+    process.exitCode = 1;
+  }
+}

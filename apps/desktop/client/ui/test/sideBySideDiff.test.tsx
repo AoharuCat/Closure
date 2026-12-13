@@ -39,7 +39,11 @@ afterEach(() => cleanup());
 describe('SideBySideDiff — Story 7.5 词级 diff 渲染', () => {
   it('changed 行内渲染词级 highlight（diff-word--add/remove span）', () => {
     const { container } = render(
-      <SideBySideDiff diff={passageDiff} oldContent={passageDiff.originalText} onClose={() => {}} />,
+      <SideBySideDiff
+        diff={passageDiff}
+        oldContent={passageDiff.originalText}
+        onClose={() => {}}
+      />,
     );
     // CJK 整串：死死盯着 vs 紧紧盯着 → remove 块 + add 块；the cat/dog → remove(cat)+add(dog)。
     expect(container.querySelectorAll('.diff-word--remove').length).toBeGreaterThan(0);
@@ -57,8 +61,12 @@ describe('SideBySideDiff — Story 7.5 词级 diff 渲染', () => {
     );
     // CJK 整串切下「她死死盯着」/「她紧紧盯着」是两个 cjk token，但 refineCjkPairs 对成对
     // CJK 块做字符级 LCS：「她」「盯着」相同→equal（不染色），「死死」/「紧紧」→ remove/add。
-    const removes = Array.from(container.querySelectorAll('.diff-word--remove')).map((n) => n.textContent);
-    const adds = Array.from(container.querySelectorAll('.diff-word--add')).map((n) => n.textContent);
+    const removes = Array.from(container.querySelectorAll('.diff-word--remove')).map(
+      (n) => n.textContent,
+    );
+    const adds = Array.from(container.querySelectorAll('.diff-word--add')).map(
+      (n) => n.textContent,
+    );
     expect(removes.join('')).toBe('死死');
     expect(adds.join('')).toBe('紧紧');
   });
@@ -73,8 +81,12 @@ describe('SideBySideDiff — Story 7.5 词级 diff 渲染', () => {
       />,
     );
     // 无公共字 → 字符级 LCS 仍全 remove + 全 add（整块换），与未细化等价。
-    const removes = Array.from(container.querySelectorAll('.diff-word--remove')).map((n) => n.textContent);
-    const adds = Array.from(container.querySelectorAll('.diff-word--add')).map((n) => n.textContent);
+    const removes = Array.from(container.querySelectorAll('.diff-word--remove')).map(
+      (n) => n.textContent,
+    );
+    const adds = Array.from(container.querySelectorAll('.diff-word--add')).map(
+      (n) => n.textContent,
+    );
     expect(removes.join('')).toBe('甲乙丙');
     expect(adds.join('')).toBe('丁戊己');
   });
@@ -88,8 +100,12 @@ describe('SideBySideDiff — Story 7.5 词级 diff 渲染', () => {
         onClose={() => {}}
       />,
     );
-    const removes = Array.from(container.querySelectorAll('.diff-word--remove')).map((n) => n.textContent);
-    const adds = Array.from(container.querySelectorAll('.diff-word--add')).map((n) => n.textContent);
+    const removes = Array.from(container.querySelectorAll('.diff-word--remove')).map(
+      (n) => n.textContent,
+    );
+    const adds = Array.from(container.querySelectorAll('.diff-word--add')).map(
+      (n) => n.textContent,
+    );
     // the / sat 是 equal（不染色），cat 整词 remove、dog 整词 add。
     expect(removes.join('')).toBe('cat');
     expect(adds.join('')).toBe('dog');
@@ -97,21 +113,18 @@ describe('SideBySideDiff — Story 7.5 词级 diff 渲染', () => {
 
   it('decorative per-line 假按钮已清除（无 gutter 元素，R4）', () => {
     const { container } = render(
-      <SideBySideDiff diff={passageDiff} oldContent={passageDiff.originalText} onClose={() => {}} />,
+      <SideBySideDiff
+        diff={passageDiff}
+        oldContent={passageDiff.originalText}
+        onClose={() => {}}
+      />,
     );
     expect(container.querySelectorAll('.diff-sbs-gutter').length).toBe(0);
     expect(container.querySelectorAll('.diff-sbs-gutter-btn').length).toBe(0);
   });
 
   it('readonly 模式隐藏 Accept All / Reject All 按钮', () => {
-    render(
-      <SideBySideDiff
-        readonly
-        oldContent={'改前'}
-        newContent={'改后'}
-        fileName="test"
-      />,
-    );
+    render(<SideBySideDiff readonly oldContent={'改前'} newContent={'改后'} fileName="test" />);
     // 默认 i18n 未加载时 acceptAll/rejectAll 走 fallback 显示空串——用 button role + 语义判断。
     // readonly 下整 diff 级按钮组不渲染（只剩 view 切换）。
     const buttons = screen.getAllByRole('button');
@@ -123,7 +136,11 @@ describe('SideBySideDiff — Story 7.5 词级 diff 渲染', () => {
     const acceptDiff = vi.fn();
     useAppStore.setState({ acceptDiff, agentSessionId: 'sess-sbs' } as any);
     render(
-      <SideBySideDiff diff={passageDiff} oldContent={passageDiff.originalText} onClose={() => {}} />,
+      <SideBySideDiff
+        diff={passageDiff}
+        oldContent={passageDiff.originalText}
+        onClose={() => {}}
+      />,
     );
     // acceptAll 按钮是 diff-sbs-btn--accept（i18n 未加载文案空，按 class 定位）。
     const acceptBtn = document.querySelector('.diff-sbs-btn--accept') as HTMLButtonElement;
@@ -157,7 +174,12 @@ describe('SideBySideDiff — Story 7.5 词级 diff 渲染', () => {
 
   it('BMad CR-001 grid 结构：split 视图左右 cell 同行（grid 而非两独立列）', () => {
     const { container } = render(
-      <SideBySideDiff diff={passageDiff} oldContent={'old'} newContent={'new'} onClose={() => {}} />,
+      <SideBySideDiff
+        diff={passageDiff}
+        oldContent={'old'}
+        newContent={'new'}
+        onClose={() => {}}
+      />,
     );
     // grid 化后用 .diff-sbs-grid（非旧的 .diff-sbs-body 两列 flex）。
     expect(container.querySelector('.diff-sbs-grid')).toBeTruthy();
@@ -169,10 +191,7 @@ describe('SideBySideDiff — Story 7.5 词级 diff 渲染', () => {
     // 修复前：先渲染全部左列再渲染全部右列——行优先 auto-placement 把左格两两排进
     // 同一行、右格整段堆到下方，split 视图整体错乱（用户实录「看不懂在说什么」）。
     const { container } = render(
-      <SideBySideDiff
-        oldContent={'第一行\n第二行\n第三行'}
-        newContent={'第一行\n改了\n第三行'}
-      />,
+      <SideBySideDiff oldContent={'第一行\n第二行\n第三行'} newContent={'第一行\n改了\n第三行'} />,
     );
     const cells = Array.from(container.querySelectorAll('.diff-sbs-cell'));
     // 4 个 DiffLine（same / remove / add / same）× 2 列 = 8 cell。
@@ -215,14 +234,7 @@ describe('SideBySideDiff — 体量门折叠（dogfood R2 108KB 风格卡实测�
   it('超限内容走折叠视图：无逐行表格，有摘要与预览', () => {
     useAppStore.setState({ resolvedLocale: 'zh-CN' } as any);
     const big = 'x'.repeat(41_000);
-    render(
-      <SideBySideDiff
-        oldContent=""
-        newContent={big}
-        readonly
-        fileName="style.md"
-      />,
-    );
+    render(<SideBySideDiff oldContent="" newContent={big} readonly fileName="style.md" />);
     const root = document.querySelector('[data-large-diff-folded="true"]');
     expect(root).not.toBeNull();
     // 无逐行表（体量门的意义：不渲染两三千行 DOM）

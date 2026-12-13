@@ -1,11 +1,26 @@
 import path from 'node:path';
+import { randomUUID } from 'node:crypto';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { rmBestEffort } from './rmBestEffort';
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { ChapterStateSummary, ResolvedModel } from '@orison/shared-contracts';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  projectDocumentSchema,
+  type ChapterStateSummary,
+  type ResolvedModel,
+} from '@closure/shared-contracts';
+import { createEmptyProjectDocument, saveProject } from '../main/sync';
+import {
+  closeVectorIntegration,
+  installSyntheticVectorOwner,
+} from './helpers/syntheticVectorOwner';
 
 // Point the SQLite registry at a throwaway home（mirror chapterChunkIndexer.test.ts）。
-const TEST_HOME = vi.hoisted(() => process.cwd() + (process.platform === 'win32' ? '\\' : '/') + 'test-tmp-chapter-summary-indexer');
+const TEST_HOME = vi.hoisted(
+  () =>
+    process.cwd() +
+    (process.platform === 'win32' ? '\\' : '/') +
+    'test-tmp-chapter-summary-indexer',
+);
 const PROJECT_DIR = path.join(TEST_HOME, 'my-project');
 
 // home 单源 = os.homedir()：与 electron getPath mock 同一 TEST_HOME——真 ~/.orison 零触碰。
@@ -31,7 +46,10 @@ vi.mock('../main/ipc/modelGatewayIpc', () => ({
   },
 }));
 const { loadProject } = vi.hoisted(() => ({ loadProject: vi.fn() }));
-vi.mock('@orison/desktop-local-bff', () => ({ loadProject }));
+vi.mock('../main/sync', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../main/sync')>();
+  return { ...actual, loadProject };
+});
 
 import {
   CHAPTER_SUMMARY_SOURCE_KIND,
@@ -42,10 +60,12 @@ import {
 } from '../main/db/chapterSummaryIndexer';
 import { closeDb, getDb } from '../main/db/index';
 import { ensureProject, getProject } from '../main/db/projectRepository';
-import { isSqliteVecAvailable, resetSqliteVecState } from '../main/db/sqliteVecLoader';
+import { observeSourceLive, resolveProjectWorkIdentity } from '../main/fs/sourceObserver';
+import { resetSqliteVecState } from '../main/db/sqliteVecLoader';
 import {
   insertWorldSlice,
   listChapterSummaries,
+  publishWorldGeneration,
   resetWorldState,
   upsertChapterSummary,
 } from '../main/db/worldStateRepository';
@@ -63,7 +83,8 @@ try {
   sqliteUsable = false;
 }
 
-function clean() {
+async function clean() {
+  await closeVectorIntegration();
   closeDb();
   resetSqliteVecState();
   rmBestEffort(TEST_HOME);
@@ -87,14 +108,20 @@ function vec1024(slot = 0): number[] {
 }
 
 /** canonical 链最小 doc：ep-1(index 0) ↔ ch_001。 */
-const DOC = {
-  episode_outlines: [{ id: 'ep-1', index: 0 }],
+const DOC = projectDocumentSchema.parse({
+  ...createEmptyProjectDocument('SummaryIndexerTest', 'novel'),
+  episode_outlines: [{ id: 'ep-1', index: 0, title: '第一章' }],
   novel: {
     chapters: [
-      { id: 'ch_001', sort_order: 0, sections: [{ id: 's1', sort_order: 0, content_file: 'chapters/ch_001.md' }] },
+      {
+        id: 'ch_001',
+        title: '第一章',
+        sort_order: 0,
+        sections: [{ id: 's1', sort_order: 0, content_file: 'chapters/ch_001.md' }],
+      },
     ],
   },
-};
+});
 
 const SYNOPSIS = '雨夜来客抱着祖传铁盒进当铺。';
 
@@ -109,9 +136,17 @@ function mkSummary(episodeId: string, synopsis?: string): ChapterStateSummary {
       { subjectId: 'guest', type: 'character', state: {} },
     ],
     oracleDormant: [{ subjectId: 'oracle-x' }],
-    relationshipChanges: [{ subjectId: 'hero', path: '/rel/guest', summary: '由疑生惧', storyTime: 150 }],
+    relationshipChanges: [
+      { subjectId: 'hero', path: '/rel/guest', summary: '由疑生惧', storyTime: 150 },
+    ],
     foreshadowChanges: [
-      { promiseId: 'pm-1', title: '玉珏之谜', stageChange: { from: 'unplanted', to: 'planted' }, beatKind: 'plant', sceneRef: 'sc-1' },
+      {
+        promiseId: 'pm-1',
+        title: '玉珏之谜',
+        stageChange: { from: 'unplanted', to: 'planted' },
+        beatKind: 'plant',
+        sceneRef: 'sc-1',
+      },
     ],
     newEntities: [{ subjectId: 'guest', type: 'character', name: '来客' }],
     openPromises: [{ promiseId: 'pm-1', title: '玉珏之谜', stage: 'planted' }],
@@ -123,6 +158,37 @@ function mkSummary(episodeId: string, synopsis?: string): ChapterStateSummary {
 
 let PID: string | undefined;
 
+function currentSummaryBasis(episodeId = 'ep-1') {
+  const work = resolveProjectWorkIdentity(PROJECT_DIR);
+  if (!work.ok) throw new Error('fixture project work identity unavailable');
+  const docObs = observeSourceLive(PROJECT_DIR, {
+    work: work.identity,
+    domain: 'project-document',
+    sourceId: 'project.yaml',
+  });
+  if (!docObs.ok) throw new Error('fixture project document observation unavailable');
+  publishWorldGeneration(
+    PID!,
+    episodeId,
+    [],
+    {
+      cognitive: { outcome: 'not-run' },
+      emotional: { outcome: 'not-run' },
+      factional: { outcome: 'not-run' },
+      physical: { outcome: 'not-run' },
+      relational: { outcome: 'not-run' },
+    },
+    { basis: { sourceRefs: [docObs.observation.ref] } },
+  );
+  const wgObs = observeSourceLive(PROJECT_DIR, {
+    work: work.identity,
+    domain: 'world-generation',
+    sourceId: episodeId,
+  });
+  if (!wgObs.ok) throw new Error('fixture world generation observation unavailable');
+  return { sourceRefs: [wgObs.observation.ref] };
+}
+
 function seedSummaryRow(synopsis?: string): void {
   upsertChapterSummary(PID!, {
     episodeId: 'ep-1',
@@ -132,6 +198,7 @@ function seedSummaryRow(synopsis?: string): void {
     tokenEstimate: 200,
     truncated: false,
     patchRowidHigh: 0,
+    basis: currentSummaryBasis('ep-1'),
   });
 }
 
@@ -154,23 +221,35 @@ function summaryEntryRow() {
 }
 
 function summaryVecRow() {
-  const all = getDb()
-    .prepare('SELECT vector_id, entry_id, vector_kind, status, visibility FROM entry_vec')
-    .all() as Array<{
-    vector_id: string;
-    entry_id: string;
-    vector_kind: string;
-    status: string;
-    visibility: string;
-  }>;
-  return all.find((r) => r.entry_id === chapterSummaryEntryId(PID!, 'ep-1'));
+  const row = getDb()
+    .prepare(
+      `SELECT vector_id, entry_id, payload_json, owner_hash FROM closure_vector_payload
+       WHERE lane='entry' AND entry_id=? AND retired=0 AND owner_hash IS NOT NULL LIMIT 1`,
+    )
+    .get(chapterSummaryEntryId(PID!, 'ep-1')) as
+    | {
+        vector_id: string;
+        entry_id: string;
+        payload_json: string;
+        owner_hash: string | null;
+      }
+    | undefined;
+  if (!row) return undefined;
+  const parsed = JSON.parse(row.payload_json) as { vectorKind?: string };
+  return {
+    vector_id: row.vector_id,
+    entry_id: row.entry_id,
+    vector_kind: parsed.vectorKind ?? '',
+    owner_hash: row.owner_hash,
+  };
 }
 
 describe.skipIf(!sqliteUsable)('chapterSummaryIndexer（Story 8.3 S3）', () => {
-  beforeAll(() => {
-    clean();
-    mkdirSync(path.join(TEST_HOME, '.orison', 'data'), { recursive: true });
+  beforeAll(async () => {
+    await clean();
+    mkdirSync(path.join(TEST_HOME, '.closure', 'data'), { recursive: true });
     mkdirSync(PROJECT_DIR, { recursive: true });
+    saveProject(PROJECT_DIR, DOC);
     ensureProject({
       name: 'Test',
       type: 'novel',
@@ -182,23 +261,25 @@ describe.skipIf(!sqliteUsable)('chapterSummaryIndexer（Story 8.3 S3）', () => 
   });
   afterAll(clean);
 
-  beforeEach(() => {
+  beforeEach(async () => {
     vi.clearAllMocks();
+    await closeVectorIntegration();
+    saveProject(PROJECT_DIR, DOC);
     loadProject.mockReturnValue(DOC);
     getDb().prepare('DELETE FROM closure_chapter_summary WHERE project_id=?').run(PID);
+    getDb().prepare('DELETE FROM closure_world_generation WHERE project_id=?').run(PID);
     getDb()
-      .prepare("DELETE FROM closure_entry WHERE project_id=? AND source_kind IN ('chapter','chapter_summary')")
+      .prepare(
+        "DELETE FROM closure_entry WHERE project_id=? AND source_kind IN ('chapter','chapter_summary')",
+      )
       .run(PID);
     getDb().prepare('DELETE FROM closure_mention WHERE project_id=?').run(PID);
-    if (isSqliteVecAvailable()) {
-      const ids = getDb().prepare('SELECT vector_id FROM entry_vec').all() as Array<{
-        vector_id: string;
-      }>;
-      const del = getDb().prepare('DELETE FROM entry_vec WHERE vector_id=?');
-      for (const { vector_id } of ids) del.run(vector_id);
-    }
+    getDb().prepare('DELETE FROM closure_vector_payload').run();
     const chaptersDir = path.join(PROJECT_DIR, 'chapters');
     rmBestEffort(chaptersDir);
+  });
+  afterEach(async () => {
+    await closeVectorIntegration();
   });
 
   // ── buildChapterSummaryBodyText（纯函数）──
@@ -237,15 +318,11 @@ describe.skipIf(!sqliteUsable)('chapterSummaryIndexer（Story 8.3 S3）', () => 
 
   it('摘要行 → 检索行落链（entry_id/name/body 拼料 + 单 #body 向量 + 批量面单调用）', async () => {
     seedSummaryRow(SYNOPSIS);
-    const calls: number[] = [];
-    await reindexChapterSummaryEntry(PID!, PROJECT_DIR, 'ep-1', {
-      resolveModel: () => stubModel(),
-      embedBatch: async (_m, texts) => {
-        calls.push(texts.length);
-        return texts.map(() => vec1024());
-      },
+    const owner = installSyntheticVectorOwner(path.join(TEST_HOME, `vec-${randomUUID()}`), {
+      dimension: 128,
     });
-    expect(calls).toEqual([1]); // 摘要行单条 body（联动无章文件 → 无第二次调用）
+    await reindexChapterSummaryEntry(PID!, PROJECT_DIR, 'ep-1');
+    expect(owner.calls.map((c) => c.texts.length)).toEqual([1]); // 摘要行单条 body（联动无章文件 → 无第二次调用）
     const row = summaryEntryRow()!;
     expect(row.entry_id).toBe(`${PID}:ep-1#summary`);
     expect(row.entry_type).toBe(CHAPTER_SUMMARY_SOURCE_KIND);
@@ -257,97 +334,84 @@ describe.skipIf(!sqliteUsable)('chapterSummaryIndexer（Story 8.3 S3）', () => 
     expect(row.chapter_id).toBeNull(); // 摘要行 episode 键控，非章 span 行
     expect(row.summary_text).toBe(SYNOPSIS);
 
-    if (isSqliteVecAvailable()) {
-      const vec = summaryVecRow()!;
-      expect(vec.vector_id).toBe(`${chapterSummaryEntryId(PID!, 'ep-1')}#body`);
-      expect(vec.vector_kind).toBe('body');
-      expect(vec.status).toBe(''); // '' sentinel（closure_entry 侧 status NULL）
-      expect(vec.visibility).toBe('known');
-    }
+    const vec = summaryVecRow()!;
+    expect(vec.vector_id).toBe(`${chapterSummaryEntryId(PID!, 'ep-1')}#body`);
+    expect(vec.vector_kind).toBe('body');
   });
 
   it('幂等 hash skip：拼料未变重跑 → no-op（零 embed）', async () => {
     seedSummaryRow(SYNOPSIS);
-    let calls = 0;
-    const deps = {
-      resolveModel: () => stubModel(),
-      embedBatch: async (_m: ResolvedModel, texts: string[]) => {
-        calls++;
-        return texts.map(() => vec1024());
-      },
-    };
-    await reindexChapterSummaryEntry(PID!, PROJECT_DIR, 'ep-1', deps);
-    expect(calls).toBe(1);
-    await reindexChapterSummaryEntry(PID!, PROJECT_DIR, 'ep-1', deps);
-    expect(calls).toBe(1); // 拼料未变 → skip（含联动 skip：无第二次 embedBatch）
+    const owner = installSyntheticVectorOwner(path.join(TEST_HOME, `vec-${randomUUID()}`), {
+      dimension: 128,
+    });
+    await reindexChapterSummaryEntry(PID!, PROJECT_DIR, 'ep-1');
+    expect(owner.calls).toHaveLength(1);
+    await reindexChapterSummaryEntry(PID!, PROJECT_DIR, 'ep-1');
+    expect(owner.calls).toHaveLength(1); // 拼料未变 → skip（含联动 skip：无第二次 embed）
   });
 
-  // CR-T2-001（dogfood T2 patch 批，2026-08-25）：同维换模型时 entry_vec 不 DROP、hash
-  // 不清——skip 谓词若只比 content_hash，摘要行永留旧模型（DISTINCT 永含旧模型 → degraded
-  // 永真 → 启动 sweep 永不收敛，其余四源反复白重嵌）。
+  // CR-T2-001（dogfood T2 patch 批，2026-08-25）：同维换模型/配方时 hash
+  // 不清——skip 谓词若只比 content_hash，摘要行永留旧配方 → 切换配方必须触发重嵌。
   it('CR-T2-001：同维换模型（拼料未变、hash 相等）→ 存量模型比对命中 → 重嵌到新模型', async () => {
     seedSummaryRow(SYNOPSIS);
-    let currentModel: ResolvedModel = stubModel(); // 'text-embedding-3-test'
-    let calls = 0;
-    const deps = {
-      resolveModel: () => currentModel,
-      embedBatch: async (_m: ResolvedModel, texts: string[]) => {
-        calls++;
-        return texts.map(() => vec1024());
-      },
-    };
-    await reindexChapterSummaryEntry(PID!, PROJECT_DIR, 'ep-1', deps);
-    expect(calls).toBe(1);
-    expect(summaryEntryRow()!.model).toBe('text-embedding-3-test');
+    const ownerA = installSyntheticVectorOwner(path.join(TEST_HOME, `vec-a-${randomUUID()}`), {
+      dimension: 128,
+      selectionRevision: 'rev-a',
+      nativePayloadSha256: 'a'.repeat(64),
+    });
+    await reindexChapterSummaryEntry(PID!, PROJECT_DIR, 'ep-1');
+    expect(ownerA.calls).toHaveLength(1);
+    expect(summaryEntryRow()!.model).toBe(ownerA.descriptor.model);
 
-    // 同维换模型：hash 相等但存量 provenance ≠ resolved → 不 skip（prevailing 门同步让位
-    // ——迁移语义下照拦只会落 pending 永不收敛）→ 重嵌 + provenance 翻新。
-    currentModel = { ...stubModel(), modelId: 'qwen3-embedding-8b' };
-    await reindexChapterSummaryEntry(PID!, PROJECT_DIR, 'ep-1', deps);
-    expect(calls).toBe(2);
+    // 同维换配方：hash 相等但存量空间/配方 ≠ 新 owner → 不 skip → 重嵌。
+    await closeVectorIntegration();
+    const ownerB = installSyntheticVectorOwner(path.join(TEST_HOME, `vec-b-${randomUUID()}`), {
+      dimension: 128,
+      selectionRevision: 'rev-b',
+      nativePayloadSha256: 'b'.repeat(64),
+    });
+    await reindexChapterSummaryEntry(PID!, PROJECT_DIR, 'ep-1');
+    expect(ownerB.calls).toHaveLength(1);
     const row = summaryEntryRow()!;
-    expect(row.model).toBe('qwen3-embedding-8b');
+    expect(row.model).toBe(ownerB.descriptor.model);
     expect(row.content_hash).toHaveLength(64);
 
-    // 新模型下模型一致 + hash 一致 → 纯 hash-skip 恢复（零 embed）。
-    await reindexChapterSummaryEntry(PID!, PROJECT_DIR, 'ep-1', deps);
-    expect(calls).toBe(2);
+    // 新配方下空间一致 + hash 一致 → 纯 hash-skip 恢复（零 embed）。
+    await reindexChapterSummaryEntry(PID!, PROJECT_DIR, 'ep-1');
+    expect(ownerB.calls).toHaveLength(1);
   });
 
   it('synopsis 变更 → 拼料变 → 重嵌（json_set 回填键序差异不触发虚假重嵌：语义哈希）', async () => {
     seedSummaryRow(SYNOPSIS);
-    let calls = 0;
-    const deps = {
-      resolveModel: () => stubModel(),
-      embedBatch: async (_m: ResolvedModel, texts: string[]) => {
-        calls++;
-        return texts.map(() => vec1024());
-      },
-    };
-    await reindexChapterSummaryEntry(PID!, PROJECT_DIR, 'ep-1', deps);
+    const owner = installSyntheticVectorOwner(path.join(TEST_HOME, `vec-${randomUUID()}`), {
+      dimension: 128,
+    });
+    await reindexChapterSummaryEntry(PID!, PROJECT_DIR, 'ep-1');
     // 模拟 mentionLedgerMaterialize 的 json_set 回填（synopsis 键追加到 JSON 尾部——键序与
     // assemble 全量重写不同）：值相同 → 拼料相同 → hash skip（raw 字符串哈希会虚假重嵌）。
     getDb()
-      .prepare("UPDATE closure_chapter_summary SET summary = json_set(summary, '$.synopsis', ?) WHERE project_id=? AND episode_id=?")
+      .prepare(
+        "UPDATE closure_chapter_summary SET summary = json_set(summary, '$.synopsis', ?) WHERE project_id=? AND episode_id=?",
+      )
       .run(SYNOPSIS, PID, 'ep-1');
-    await reindexChapterSummaryEntry(PID!, PROJECT_DIR, 'ep-1', deps);
-    expect(calls).toBe(1);
+    await reindexChapterSummaryEntry(PID!, PROJECT_DIR, 'ep-1');
+    expect(owner.calls).toHaveLength(1);
     // 换新梗概（真变更）→ 重嵌。
     seedSummaryRow('铁盒里是半枚玉珏。');
-    await reindexChapterSummaryEntry(PID!, PROJECT_DIR, 'ep-1', deps);
-    expect(calls).toBe(2);
+    await reindexChapterSummaryEntry(PID!, PROJECT_DIR, 'ep-1');
+    expect(owner.calls).toHaveLength(2);
     expect(summaryEntryRow()!.body_text).toContain('半枚玉珏');
   });
 
   it('无摘要行 → orphan 清行', async () => {
     seedSummaryRow(SYNOPSIS);
-    await reindexChapterSummaryEntry(PID!, PROJECT_DIR, 'ep-1', {
-      resolveModel: () => stubModel(),
-      embedBatch: async (_m, texts) => texts.map(() => vec1024()),
-    });
+    installSyntheticVectorOwner(path.join(TEST_HOME, `vec-${randomUUID()}`), { dimension: 128 });
+    await reindexChapterSummaryEntry(PID!, PROJECT_DIR, 'ep-1');
     expect(summaryEntryRow()).toBeDefined();
     // 摘要行被级联失效删除 → 调用 → orphan 清检索行。
-    getDb().prepare('DELETE FROM closure_chapter_summary WHERE project_id=? AND episode_id=?').run(PID, 'ep-1');
+    getDb()
+      .prepare('DELETE FROM closure_chapter_summary WHERE project_id=? AND episode_id=?')
+      .run(PID, 'ep-1');
     await reindexChapterSummaryEntry(PID!, PROJECT_DIR, 'ep-1');
     expect(summaryEntryRow()).toBeUndefined();
     expect(summaryVecRow()).toBeUndefined();
@@ -355,23 +419,21 @@ describe.skipIf(!sqliteUsable)('chapterSummaryIndexer（Story 8.3 S3）', () => 
 
   it('pending_embed：无模型 → FTS-only（hash NULL）；模型恢复补嵌', async () => {
     seedSummaryRow(SYNOPSIS);
-    await reindexChapterSummaryEntry(PID!, PROJECT_DIR, 'ep-1', { resolveModel: () => null });
+    await reindexChapterSummaryEntry(PID!, PROJECT_DIR, 'ep-1');
     const row = summaryEntryRow()!;
     expect(row.content_hash).toBeNull();
     expect(row.model).toBeNull();
-    if (isSqliteVecAvailable()) expect(summaryVecRow()).toBeUndefined();
+    expect(summaryVecRow()).toBeUndefined();
     // FTS 行在（触发器）。
     const ftsHit = getDb()
       .prepare('SELECT entry_id FROM entry_fts WHERE entry_fts MATCH ?')
       .all('祖传铁盒') as Array<{ entry_id: string }>;
     expect(ftsHit.map((h) => h.entry_id)).toContain(chapterSummaryEntryId(PID!, 'ep-1'));
     // 模型恢复 → 补嵌。
-    await reindexChapterSummaryEntry(PID!, PROJECT_DIR, 'ep-1', {
-      resolveModel: () => stubModel(),
-      embedBatch: async (_m, texts) => texts.map(() => vec1024()),
-    });
+    installSyntheticVectorOwner(path.join(TEST_HOME, `vec-${randomUUID()}`), { dimension: 128 });
+    await reindexChapterSummaryEntry(PID!, PROJECT_DIR, 'ep-1');
     expect(summaryEntryRow()!.content_hash).toHaveLength(64);
-    if (isSqliteVecAvailable()) expect(summaryVecRow()).toBeDefined();
+    expect(summaryVecRow()).toBeDefined();
   });
 
   // ── synopsis 联动（design §3：摘要重索引后顺路触发该章 chunk 重索引）──
@@ -385,12 +447,12 @@ describe.skipIf(!sqliteUsable)('chapterSummaryIndexer（Story 8.3 S3）', () => 
       'utf-8',
     );
     seedSummaryRow(SYNOPSIS);
-    await reindexChapterSummaryEntry(PID!, PROJECT_DIR, 'ep-1', {
-      resolveModel: () => stubModel(),
-      embedBatch: async (_m, texts) => texts.map(() => vec1024()),
-    });
+    installSyntheticVectorOwner(path.join(TEST_HOME, `vec-${randomUUID()}`), { dimension: 128 });
+    await reindexChapterSummaryEntry(PID!, PROJECT_DIR, 'ep-1');
     const chunkRows = getDb()
-      .prepare("SELECT entry_id, index_text FROM closure_entry WHERE project_id=? AND source_kind='chapter'")
+      .prepare(
+        "SELECT entry_id, index_text FROM closure_entry WHERE project_id=? AND source_kind='chapter'",
+      )
       .all(PID) as Array<{ entry_id: string; index_text: string }>;
     expect(chunkRows.length).toBeGreaterThan(0);
     expect(chunkRows[0]!.entry_id).toBe(`${PID}:ch_001#c0`);
@@ -420,14 +482,32 @@ describe.skipIf(!sqliteUsable)('chapterSummaryIndexer（Story 8.3 S3）', () => 
          (entry_id, project_id, entry_type, source_kind, name, body_text, visibility)
        VALUES (?,?,?,?,?,?,?)`,
     );
-    insertEntry.run(`${PID}:ep-1#summary`, PID, 'chapter_summary', 'chapter_summary', '第1章摘要', '活的', 'known');
+    insertEntry.run(
+      `${PID}:ep-1#summary`,
+      PID,
+      'chapter_summary',
+      'chapter_summary',
+      '第1章摘要',
+      '活的',
+      'known',
+    );
     // 无摘要行的 orphan（ep-gone 无 closure_chapter_summary 行）。
-    insertEntry.run(`${PID}:ep-gone#summary`, PID, 'chapter_summary', 'chapter_summary', '孤儿摘要', '死的', 'known');
+    insertEntry.run(
+      `${PID}:ep-gone#summary`,
+      PID,
+      'chapter_summary',
+      'chapter_summary',
+      '孤儿摘要',
+      '死的',
+      'known',
+    );
 
     const pruned = pruneOrphanChapterSummaryEntries(PID!);
     expect(pruned).toBe(1);
     const remain = getDb()
-      .prepare("SELECT entry_id FROM closure_entry WHERE project_id=? AND source_kind='chapter_summary'")
+      .prepare(
+        "SELECT entry_id FROM closure_entry WHERE project_id=? AND source_kind='chapter_summary'",
+      )
       .all(PID) as Array<{ entry_id: string }>;
     expect(remain.map((r) => r.entry_id)).toEqual([`${PID}:ep-1#summary`]);
   });
@@ -465,7 +545,16 @@ describe.skipIf(!sqliteUsable)('chapterSummaryIndexer（Story 8.3 S3）', () => 
       `INSERT INTO closure_entry
          (entry_id, project_id, entry_type, source_kind, name, body_text, visibility, content_hash)
        VALUES (?,?,?,?,?,?,?,?)`,
-    ).run(`${PID}:ep-1#summary`, PID, 'chapter_summary', 'chapter_summary', '第1章摘要', '旧梗概正文', 'known', 'stale-hash');
+    ).run(
+      `${PID}:ep-1#summary`,
+      PID,
+      'chapter_summary',
+      'chapter_summary',
+      '第1章摘要',
+      '旧梗概正文',
+      'known',
+      'stale-hash',
+    );
 
     await reindexChapterSummaryEntry(PID!, PROJECT_DIR, 'ep-1', {
       resolveModel: () => stubModel(),
@@ -473,23 +562,23 @@ describe.skipIf(!sqliteUsable)('chapterSummaryIndexer（Story 8.3 S3）', () => 
     });
 
     expect(summaryEntryRow()).toBeUndefined(); // 行删除（非空行 churn）
-    if (isSqliteVecAvailable()) expect(summaryVecRow()).toBeUndefined();
+    expect(summaryVecRow()).toBeUndefined();
     // index-status pending 不虚挂：无 content_hash IS NULL 的 chapter_summary 行（无行即无 pending）。
     const pending = db
-      .prepare("SELECT COUNT(*) AS n FROM closure_entry WHERE project_id=? AND source_kind='chapter_summary' AND content_hash IS NULL")
+      .prepare(
+        "SELECT COUNT(*) AS n FROM closure_entry WHERE project_id=? AND source_kind='chapter_summary' AND content_hash IS NULL",
+      )
       .get(PID) as { n: number };
     expect(pending.n).toBe(0);
   });
 
   it('E4A7：insertWorldSlice 级联失效删 summary 行 → 检索行同步清（旧 synopsis 不再被 query_story 搜到）', async () => {
     seedSummaryRow(SYNOPSIS);
-    await reindexChapterSummaryEntry(PID!, PROJECT_DIR, 'ep-1', {
-      resolveModel: () => stubModel(),
-      embedBatch: async (_m, texts) => texts.map(() => vec1024()),
-    });
+    installSyntheticVectorOwner(path.join(TEST_HOME, `vec-${randomUUID()}`), { dimension: 128 });
+    await reindexChapterSummaryEntry(PID!, PROJECT_DIR, 'ep-1');
     expect(summaryEntryRow()).toBeDefined();
-    // 基线：synopsis 词 FTS 命中（有模型也行，用 FTS-only 断言命中面）。
-    const before = await searchClosure(PID!, '祖传铁盒', { k: 5 }, { resolveModel: () => null });
+    // 基线：synopsis 词检索命中（FTS + 向量双臂）。
+    const before = await searchClosure(PID!, '祖传铁盒', { k: 5 });
     expect(before.some((h) => h.entryId === chapterSummaryEntryId(PID!, 'ep-1'))).toBe(true);
 
     // 重写本章 slice（derived）→ 级联失效 tier-1（episode_index >= 0 全删）。
@@ -503,20 +592,18 @@ describe.skipIf(!sqliteUsable)('chapterSummaryIndexer（Story 8.3 S3）', () => 
 
     expect(listChapterSummaries(PID!, { episodeIds: ['ep-1'] })).toEqual([]); // summary 行已级联删
     expect(summaryEntryRow()).toBeUndefined(); // 🔑 检索行同步清（修复前跨会话存活）
-    if (isSqliteVecAvailable()) expect(summaryVecRow()).toBeUndefined();
-    const after = await searchClosure(PID!, '祖传铁盒', { k: 5 }, { resolveModel: () => null });
+    expect(summaryVecRow()).toBeUndefined();
+    const after = await searchClosure(PID!, '祖传铁盒', { k: 5 });
     expect(after.some((h) => h.entryId === chapterSummaryEntryId(PID!, 'ep-1'))).toBe(false);
   });
 
   it('E4A7：resetWorldState 清 summary → 检索行同点位级联清', async () => {
     seedSummaryRow(SYNOPSIS);
-    await reindexChapterSummaryEntry(PID!, PROJECT_DIR, 'ep-1', {
-      resolveModel: () => stubModel(),
-      embedBatch: async (_m, texts) => texts.map(() => vec1024()),
-    });
+    installSyntheticVectorOwner(path.join(TEST_HOME, `vec-${randomUUID()}`), { dimension: 128 });
+    await reindexChapterSummaryEntry(PID!, PROJECT_DIR, 'ep-1');
     expect(summaryEntryRow()).toBeDefined();
     resetWorldState(PID!);
     expect(summaryEntryRow()).toBeUndefined();
-    if (isSqliteVecAvailable()) expect(summaryVecRow()).toBeUndefined();
+    expect(summaryVecRow()).toBeUndefined();
   });
 });

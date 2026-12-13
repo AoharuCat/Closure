@@ -125,8 +125,14 @@ export function refineCjkPairs(diffs: TokenDiff[]): TokenDiff[] {
     const cur = diffs[i];
     const next = diffs[i + 1];
     // remove(cjk) 紧跟 add(cjk)。
-    if (cur && next && cur.kind === 'remove' && next.kind === 'add'
-      && cur.token.kind === 'cjk' && next.token.kind === 'cjk') {
+    if (
+      cur &&
+      next &&
+      cur.kind === 'remove' &&
+      next.kind === 'add' &&
+      cur.token.kind === 'cjk' &&
+      next.token.kind === 'cjk'
+    ) {
       out.push(...diffCjkChars(cur.token.text, next.token.text));
       i += 2;
       continue;
@@ -134,8 +140,14 @@ export function refineCjkPairs(diffs: TokenDiff[]): TokenDiff[] {
     // add(cjk) 紧跟 remove(cjk)（顺序倒置，LCS 回溯可能产出）。
     // refineCjkPairs 已把对侧文本按 old/new 语义顺序传入 diffCjkChars，输出 remove=旧字/add=新字
     // 的语义顺序恒定；渲染层 renderWordDiff 按 kind（非位置）取 left/right，无需视觉顺序重排。
-    if (cur && next && cur.kind === 'add' && next.kind === 'remove'
-      && cur.token.kind === 'cjk' && next.token.kind === 'cjk') {
+    if (
+      cur &&
+      next &&
+      cur.kind === 'add' &&
+      next.kind === 'remove' &&
+      cur.token.kind === 'cjk' &&
+      next.token.kind === 'cjk'
+    ) {
       out.push(...diffCjkChars(next.token.text, cur.token.text));
       i += 2;
       continue;

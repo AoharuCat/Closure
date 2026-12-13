@@ -41,7 +41,7 @@ async function writeRunningBatch(projectPath: string, gear: string, sessionId?: 
 }
 
 async function runTurn(projectPath: string, participationGear?: string) {
-  const { createWorkflowRuntime } = await import('../src/runtime/workflow');
+  const { createWorkflowRuntime } = await import('./nativeWorkflowFixture');
   const generate = vi.fn(async () => ({ content: 'ok', finishReason: 'stop' }));
   const runtime = createWorkflowRuntime({ generate });
   const session = runtime.createSession({
@@ -58,10 +58,16 @@ async function runTurn(projectPath: string, participationGear?: string) {
   // 每测新建会话 → 首轮必发全量注记（hash 门首轮 undefined）——mock 第 1 参 messages 取
   // kind='session_state_note' 消息的 content 作断言面（批量协议段迁居处）。
   const messages = generate.mock.calls[0][0] as readonly unknown[];
-  const note = messages.find((m) => (m as { kind?: string } | null)?.kind === 'session_state_note') as
-    | { content: string }
-    | undefined;
-  return { system: generate.mock.calls[0][1] as string, note: note?.content ?? '', sessionId: session.id };
+  const note = messages.find(
+    (m) =>
+      (m as { content?: string } | null)?.content?.includes('<session_state readonly="true">') ===
+      true,
+  ) as { content: string } | undefined;
+  return {
+    system: generate.mock.calls[0][1] as string,
+    note: note?.content ?? '',
+    sessionId: session.id,
+  };
 }
 
 describe('Story 3.5 — batch prompt segment（session_state_note 注记）', () => {
@@ -108,19 +114,20 @@ describe('Story 3.5 — batch prompt segment（session_state_note 注记）', ()
     expect(note).toContain('方向转弯');
   });
 
-  it('hands_off 档：零问 + trustAdjudication（默认 false=停下问）+ 验收清单', async () => {
+  it('hands_off 档：自主修订边界 + 内容决断必须停下提问 + 历史 trustAdjudication 不能代答', async () => {
     await writeRunningBatch(projectPath, 'hands_off');
     const { note } = await runTurn(projectPath, 'hands_off');
-    expect(note).toContain('全程不问');
-    expect(note).toContain('trustAdjudication=false');
-    expect(note).toContain('diff 验收清单');
+    expect(note).toContain('自主完成局部修订');
+    expect(note).toContain('必须停下提问');
+    expect(note).toContain('历史 trustAdjudication 偏好不能代答');
+    expect(note).toContain('实际落盘回执与保留草稿');
   });
 
-  it('各档共有：escalate 穿透纪律（BLOCK 不豁免）+ 锚点收尾（end_batch + present_result + L0 + diagnose_impacts）', async () => {
+  it('各档共有：escalate 穿透纪律（任何档位都不能代作者内容决断）+ 锚点收尾（end_batch + present_result + L0 + diagnose_impacts）', async () => {
     await writeRunningBatch(projectPath, 'smart');
     const { note } = await runTurn(projectPath, 'smart');
     expect(note).toContain('硬性打断穿透');
-    expect(note).toContain('不豁免 BLOCK');
+    expect(note).toContain('不能代替当前作者内容决断');
     expect(note).toContain('end_batch');
     expect(note).toContain('present_result');
     expect(note).toContain('L0 全景');

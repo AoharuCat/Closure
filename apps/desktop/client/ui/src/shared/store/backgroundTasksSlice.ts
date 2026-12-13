@@ -54,7 +54,7 @@ function persistTask(task: BgTask, projectId: string) {
     failed: 'failed',
     cancelled: 'failed',
   };
-  window.orisonDesktop?.upsertTask({
+  window.closureDesktop?.assets?.upsertTask({
     taskId: task.id,
     projectId,
     taskType: task.type,
@@ -65,12 +65,10 @@ function persistTask(task: BgTask, projectId: string) {
   });
 }
 
-export const createBackgroundTasksSlice: StateCreator<
-  Deps,
-  [],
-  [],
-  BackgroundTasksSlice
-> = (set, get) => {
+export const createBackgroundTasksSlice: StateCreator<Deps, [], [], BackgroundTasksSlice> = (
+  set,
+  get,
+) => {
   let loadToken = 0;
 
   registerProjectReset(() => {
@@ -79,118 +77,136 @@ export const createBackgroundTasksSlice: StateCreator<
   });
 
   return {
-  bgTasks: [],
+    bgTasks: [],
 
-  async loadBgTasks() {
-    const token = ++loadToken;
-    const projectId = get().currentProject?.projectId;
-    if (!projectId || !window.orisonDesktop?.listTasks) {
-      if (token === loadToken) set({ bgTasks: [] });
-      return;
-    }
-    try {
-      const records = await window.orisonDesktop.listTasks(projectId, MAX_HISTORY);
-      if (token !== loadToken || get().currentProject?.projectId !== projectId) return;
-      const tasks: BgTask[] = records.map((r) => ({
-        id: r.taskId,
-        type: r.taskType as BgTaskType,
-        status: r.status === 'queued' ? 'running' : r.status,
-        label: r.name,
-        createdAt: r.createdAt,
-        updatedAt: r.updatedAt,
-        error: r.errorMessage,
-        result: r.outputPayload ? tryParse(r.outputPayload) : undefined,
-      }));
-      set({ bgTasks: tasks });
-    } catch {
-      if (token === loadToken && get().currentProject?.projectId === projectId) {
-        set({ bgTasks: [] });
+    async loadBgTasks() {
+      const token = ++loadToken;
+      const projectId = get().currentProject?.projectId;
+      if (!projectId || !window.closureDesktop?.assets?.listTasks) {
+        if (token === loadToken) set({ bgTasks: [] });
+        return;
       }
-    }
-  },
-
-  submitBgTask(opts) {
-    const id = nextId();
-    const now = new Date().toISOString();
-    const projectId = get().currentProject?.projectId;
-    const task: BgTask = {
-      id,
-      type: opts.type,
-      status: 'running',
-      label: opts.label,
-      createdAt: now,
-      updatedAt: now,
-    };
-
-    set((s) => ({ bgTasks: [task, ...s.bgTasks].slice(0, MAX_HISTORY) }));
-    if (projectId) persistTask(task, projectId);
-
-    const ac = new AbortController();
-    controllers.set(id, ac);
-
-    opts.execute(ac.signal).then(
-      (result) => {
-        controllers.delete(id);
-        if (ac.signal.aborted) return;
-        const updated: BgTask = { ...task, status: 'completed', result, updatedAt: new Date().toISOString() };
-        if (get().currentProject?.projectId === projectId) {
-          set((s) => ({
-            bgTasks: s.bgTasks.map((t) => (t.id === id ? updated : t)),
-          }));
+      try {
+        const records = await window.closureDesktop.assets.listTasks(projectId, MAX_HISTORY);
+        if (token !== loadToken || get().currentProject?.projectId !== projectId) return;
+        const tasks: BgTask[] = records.map((r) => ({
+          id: r.taskId,
+          type: r.taskType as BgTaskType,
+          status: r.status === 'queued' ? 'running' : r.status,
+          label: r.name,
+          createdAt: r.createdAt,
+          updatedAt: r.updatedAt,
+          error: r.errorMessage,
+          result: r.outputPayload ? tryParse(r.outputPayload) : undefined,
+        }));
+        set({ bgTasks: tasks });
+      } catch {
+        if (token === loadToken && get().currentProject?.projectId === projectId) {
+          set({ bgTasks: [] });
         }
-        if (projectId) persistTask(updated, projectId);
-      },
-      (err) => {
-        controllers.delete(id);
-        if (ac.signal.aborted) return;
-        const errMsg = err instanceof Error ? err.message : String(err);
-        const updated: BgTask = { ...task, status: 'failed', error: errMsg, updatedAt: new Date().toISOString() };
-        if (get().currentProject?.projectId === projectId) {
-          set((s) => ({
-            bgTasks: s.bgTasks.map((t) => (t.id === id ? updated : t)),
-          }));
-        }
-        if (projectId) persistTask(updated, projectId);
-      },
-    );
+      }
+    },
 
-    return id;
-  },
+    submitBgTask(opts) {
+      const id = nextId();
+      const now = new Date().toISOString();
+      const projectId = get().currentProject?.projectId;
+      const task: BgTask = {
+        id,
+        type: opts.type,
+        status: 'running',
+        label: opts.label,
+        createdAt: now,
+        updatedAt: now,
+      };
 
-  cancelBgTask(taskId) {
-    const ac = controllers.get(taskId);
-    if (ac) {
-      ac.abort();
-      controllers.delete(taskId);
-    }
-    const projectId = get().currentProject?.projectId;
-    set((s) => ({
-      bgTasks: s.bgTasks.map((t) => {
-        if (t.id === taskId && t.status === 'running') {
-          const updated: BgTask = { ...t, status: 'cancelled', updatedAt: new Date().toISOString() };
+      set((s) => ({ bgTasks: [task, ...s.bgTasks].slice(0, MAX_HISTORY) }));
+      if (projectId) persistTask(task, projectId);
+
+      const ac = new AbortController();
+      controllers.set(id, ac);
+
+      opts.execute(ac.signal).then(
+        (result) => {
+          controllers.delete(id);
+          if (ac.signal.aborted) return;
+          const updated: BgTask = {
+            ...task,
+            status: 'completed',
+            result,
+            updatedAt: new Date().toISOString(),
+          };
+          if (get().currentProject?.projectId === projectId) {
+            set((s) => ({
+              bgTasks: s.bgTasks.map((t) => (t.id === id ? updated : t)),
+            }));
+          }
           if (projectId) persistTask(updated, projectId);
-          return updated;
-        }
-        return t;
-      }),
-    }));
-  },
+        },
+        (err) => {
+          controllers.delete(id);
+          if (ac.signal.aborted) return;
+          const errMsg = err instanceof Error ? err.message : String(err);
+          const updated: BgTask = {
+            ...task,
+            status: 'failed',
+            error: errMsg,
+            updatedAt: new Date().toISOString(),
+          };
+          if (get().currentProject?.projectId === projectId) {
+            set((s) => ({
+              bgTasks: s.bgTasks.map((t) => (t.id === id ? updated : t)),
+            }));
+          }
+          if (projectId) persistTask(updated, projectId);
+        },
+      );
 
-  dismissBgTask(taskId) {
-    set((s) => ({ bgTasks: s.bgTasks.filter((t) => t.id !== taskId) }));
-    window.orisonDesktop?.deleteTask(taskId);
-  },
+      return id;
+    },
 
-  clearFinishedBgTasks() {
-    const finished = get().bgTasks.filter((t) => t.status !== 'running');
-    set((s) => ({ bgTasks: s.bgTasks.filter((t) => t.status === 'running') }));
-    for (const t of finished) {
-      window.orisonDesktop?.deleteTask(t.id);
-    }
-  },
+    cancelBgTask(taskId) {
+      const ac = controllers.get(taskId);
+      if (ac) {
+        ac.abort();
+        controllers.delete(taskId);
+      }
+      const projectId = get().currentProject?.projectId;
+      set((s) => ({
+        bgTasks: s.bgTasks.map((t) => {
+          if (t.id === taskId && t.status === 'running') {
+            const updated: BgTask = {
+              ...t,
+              status: 'cancelled',
+              updatedAt: new Date().toISOString(),
+            };
+            if (projectId) persistTask(updated, projectId);
+            return updated;
+          }
+          return t;
+        }),
+      }));
+    },
+
+    dismissBgTask(taskId) {
+      set((s) => ({ bgTasks: s.bgTasks.filter((t) => t.id !== taskId) }));
+      window.closureDesktop?.assets?.deleteTask(taskId);
+    },
+
+    clearFinishedBgTasks() {
+      const finished = get().bgTasks.filter((t) => t.status !== 'running');
+      set((s) => ({ bgTasks: s.bgTasks.filter((t) => t.status === 'running') }));
+      for (const t of finished) {
+        window.closureDesktop?.assets?.deleteTask(t.id);
+      }
+    },
   };
 };
 
 function tryParse(json: string): unknown {
-  try { return JSON.parse(json); } catch { return undefined; }
+  try {
+    return JSON.parse(json);
+  } catch {
+    return undefined;
+  }
 }

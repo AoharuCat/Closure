@@ -78,7 +78,9 @@ export function parsePermissionSoftDenyMessageSubject(
 }
 
 /** 兜底①解析：stderr 通知 chunk → 主体名（归一后；尾句不匹配 / 主体空 → undefined）。 */
-export function parsePermissionSoftDenyStderrSubject(text: string): PermissionSoftDenySubject | undefined {
+export function parsePermissionSoftDenyStderrSubject(
+  text: string,
+): PermissionSoftDenySubject | undefined {
   return normalizeSubject(SOFT_DENY_STDERR_PATTERN.exec(text)?.[1]);
 }
 

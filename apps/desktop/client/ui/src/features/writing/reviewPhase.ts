@@ -16,11 +16,23 @@
 //   LLM 载荷非 UI 铬件，mirror write-chapter 中文反馈串先例）。
 // ─────────────────────────────────────────────────────────────────────────────
 
-import type { ChapterReviewMetadata } from '@orison/shared-contracts';
-import type { EscalateFindingsEntry, EscalateFindingsItem } from '../../shared/store/chainTimeline';
+import type { ChapterReviewMetadata } from '@closure/shared-contracts';
+import type {
+  EscalateFindingsEntry,
+  EscalateFindingsItem,
+  PlanEscalateFindingsItem,
+} from '../../shared/store/chainTimeline';
 
 /** 审阅相位暂停卡形态（design §4.2 五暂卡 + stub 降级 + CR-10 临时 pending 占位）。 */
-export type ReviewPauseKind = 'final' | 'escalate' | 'brief' | 'suspension' | 'guard' | 'draft' | 'stub' | 'pending';
+export type ReviewPauseKind =
+  | 'final'
+  | 'escalate'
+  | 'brief'
+  | 'suspension'
+  | 'guard'
+  | 'draft'
+  | 'stub'
+  | 'pending';
 
 /**
  * CR-10（09-18 CR 批 B）：pending 窗宽——哨兵 paused 帧先于 chapter_review metadata 到达的
@@ -90,23 +102,38 @@ export function countEditRegions(original: string, edited: string): number {
     let foundI = -1;
     let foundJ = -1;
     for (let k = 1; k < 10; k++) {
-      if (i + k < a.length && a[i + k] === b[j]) { foundI = i + k; break; }
-      if (j + k < b.length && a[i] === b[j + k]) { foundJ = j + k; break; }
+      if (i + k < a.length && a[i + k] === b[j]) {
+        foundI = i + k;
+        break;
+      }
+      if (j + k < b.length && a[i] === b[j + k]) {
+        foundJ = j + k;
+        break;
+      }
     }
     if (foundI > 0) {
       while (i < foundI) {
         i++;
-        if (!inRegion) { regions++; inRegion = true; }
+        if (!inRegion) {
+          regions++;
+          inRegion = true;
+        }
       }
     } else if (foundJ > 0) {
       while (j < foundJ) {
         j++;
-        if (!inRegion) { regions++; inRegion = true; }
+        if (!inRegion) {
+          regions++;
+          inRegion = true;
+        }
       }
     } else {
       if (i < a.length) i++;
       if (j < b.length) j++;
-      if (!inRegion) { regions++; inRegion = true; }
+      if (!inRegion) {
+        regions++;
+        inRegion = true;
+      }
     }
   }
   return regions;
@@ -134,4 +161,21 @@ export function synthesizeEscalateFeedback(
   const base = parts.join('；');
   const extra = supplement.trim();
   return extra ? `${base}\n补充说明：${extra}` : base;
+}
+
+/** Task-card feedback retains field references and notes without inventing prose evidence. */
+export function synthesizePlanEscalateFeedback(
+  items: PlanEscalateFindingsItem[],
+  picks: Array<'accept' | 'revise' | 'ignore' | undefined>,
+  supplement: string,
+): string {
+  const parts = items.flatMap((item, index) => {
+    const pick = picks[index];
+    if (pick !== 'accept' && pick !== 'revise') return [];
+    return [
+      `#${index + 1} [${item.dimension}] ${pick === 'accept' ? '保留当前任务卡' : '修订任务卡'}：${item.note}（对照：${item.grounding}）`,
+    ];
+  });
+  const extra = supplement.trim();
+  return [...parts, ...(extra ? [`补充说明：${extra}`] : [])].join('\n');
 }

@@ -40,10 +40,13 @@ describe('computeRevisionGuardL1（Story 7.2 L1 幅度核对，零数据依赖�
 
   it('大改写（lengthRatio 剧变）：flag 聚焦 hint', () => {
     const before = '他走了。'; // 4 字
-    const after = '他沿着那条蜿蜒曲折、布满落叶与碎石的小径，一步一步缓慢地向前走去，最终抵达了尽头。'; // 远长于 before
+    const after =
+      '他沿着那条蜿蜒曲折、布满落叶与碎石的小径，一步一步缓慢地向前走去，最终抵达了尽头。'; // 远长于 before
     const report = computeRevisionGuardL1({ beforeText: before, afterText: after });
     expect(report.rangeCheck.flagged).toBe(true);
-    expect(report.rangeCheck.lengthRatio).toBeGreaterThan(REVISION_GUARD_L1_THRESHOLDS.LENGTH_RATIO_MAX);
+    expect(report.rangeCheck.lengthRatio).toBeGreaterThan(
+      REVISION_GUARD_L1_THRESHOLDS.LENGTH_RATIO_MAX,
+    );
     expect(report.rangeCheck.note).toContain('幅度 hint');
   });
 
@@ -52,7 +55,9 @@ describe('computeRevisionGuardL1（Story 7.2 L1 幅度核对，零数据依赖�
     const after = '短。';
     const report = computeRevisionGuardL1({ beforeText: before, afterText: after });
     expect(report.rangeCheck.flagged).toBe(true);
-    expect(report.rangeCheck.lengthRatio).toBeLessThan(REVISION_GUARD_L1_THRESHOLDS.LENGTH_RATIO_MIN);
+    expect(report.rangeCheck.lengthRatio).toBeLessThan(
+      REVISION_GUARD_L1_THRESHOLDS.LENGTH_RATIO_MIN,
+    );
   });
 
   it('clean 微调（同长度同结构）：不 flag', () => {
@@ -69,7 +74,9 @@ describe('computeRevisionGuardL1（Story 7.2 L1 幅度核对，零数据依赖�
     const before = '月光冷冷地洒在远方山脊之上';
     const after = '晨雾温吞吞漫过近处河面之下';
     const report = computeRevisionGuardL1({ beforeText: before, afterText: after });
-    expect(report.rangeCheck.ngramSimilarity).toBeLessThan(REVISION_GUARD_L1_THRESHOLDS.NGRAM_SIMILARITY);
+    expect(report.rangeCheck.ngramSimilarity).toBeLessThan(
+      REVISION_GUARD_L1_THRESHOLDS.NGRAM_SIMILARITY,
+    );
     expect(report.rangeCheck.flagged).toBe(true);
   });
 
@@ -93,7 +100,10 @@ describe('computeRevisionGuardL1（Story 7.2 L1 幅度核对，零数据依赖�
   });
 
   it('ngramJaccard 完全相同 = 1，完全不同 = 0（边界）', () => {
-    const same = computeRevisionGuardL1({ beforeText: '完全相同的文本', afterText: '完全相同的文本' });
+    const same = computeRevisionGuardL1({
+      beforeText: '完全相同的文本',
+      afterText: '完全相同的文本',
+    });
     expect(same.rangeCheck.ngramSimilarity).toBe(1);
 
     // 完全无共享 3-gram（长度 > 3）。

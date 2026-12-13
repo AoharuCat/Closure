@@ -67,9 +67,17 @@ function mulberry32(seed: number): () => number {
   };
 }
 
-const kindResolver: WorldKindResolver = (path) => (path === '/inventory' ? 'collection' : undefined);
+const kindResolver: WorldKindResolver = (path) =>
+  path === '/inventory' ? 'collection' : undefined;
 
-const GEN_PATHS = ['/hp', '/label', '/events', '/equipment/weapon', '/inventory', '/memory/师门'] as const;
+const GEN_PATHS = [
+  '/hp',
+  '/label',
+  '/events',
+  '/equipment/weapon',
+  '/inventory',
+  '/memory/师门',
+] as const;
 const GEN_OPS = ['replace', 'increment', 'remove', 'append'] as const;
 
 /** 确定性随机 patch 序列（多 subject / 全 op / 混 value 类型 / 双 source / 混轴；首条保证 broken-relative）。 */
@@ -129,7 +137,10 @@ describe('applyPatches — seeded 等价性（checkpoint 语义）', () => {
           const full = reduceSubject(patches, 'hero', at, { kindResolver });
           const seedFold = reduceSubject(patches, 'hero', cut, { kindResolver });
           const window = patches.filter(
-            (p) => p.subjectId === 'hero' && p.storyTime > cut && (at === undefined || p.storyTime <= at),
+            (p) =>
+              p.subjectId === 'hero' &&
+              p.storyTime > cut &&
+              (at === undefined || p.storyTime <= at),
           );
           const seeded = applyPatches(seedFold.state, window, { kindResolver });
           expect(seeded.state).toStrictEqual(full.state);
@@ -143,7 +154,8 @@ describe('applyPatches — seeded 等价性（checkpoint 语义）', () => {
   it('随机序列保证产生 issue（broken-relative / invalid-op）——等价性断言非空转', () => {
     let totalIssues = 0;
     for (const seed of [1, 7, 42, 1337, 90210]) {
-      totalIssues += reduceSubject(genPatches(seed, 120), 'hero', undefined, { kindResolver }).issues.length;
+      totalIssues += reduceSubject(genPatches(seed, 120), 'hero', undefined, { kindResolver })
+        .issues.length;
     }
     expect(totalIssues).toBeGreaterThan(0);
   });
@@ -153,7 +165,9 @@ describe('applyPatches — seeded 等价性（checkpoint 语义）', () => {
     const cut = 15;
     const at = 35;
     const seedFold = reduceSubject(patches, 'hero', cut, { kindResolver });
-    const window = patches.filter((p) => p.subjectId === 'hero' && p.storyTime > cut && p.storyTime <= at);
+    const window = patches.filter(
+      (p) => p.subjectId === 'hero' && p.storyTime > cut && p.storyTime <= at,
+    );
     const rand = mulberry32(999);
     const shuffled = window.slice();
     for (let i = shuffled.length - 1; i > 0; i--) {
@@ -169,7 +183,13 @@ describe('applyPatches — seeded 等价性（checkpoint 语义）', () => {
     const seed = { hp: 100, equipment: { weapon: 'sword' } };
     const { state } = applyPatches(seed, [
       mkPatch({ subjectId: 'h', path: '/hp', op: 'increment', value: -30, storyTime: 2 }),
-      mkPatch({ subjectId: 'h', path: '/equipment/weapon', op: 'replace', value: 'axe', storyTime: 3 }),
+      mkPatch({
+        subjectId: 'h',
+        path: '/equipment/weapon',
+        op: 'replace',
+        value: 'axe',
+        storyTime: 3,
+      }),
     ]);
     expect(seed).toStrictEqual({ hp: 100, equipment: { weapon: 'sword' } }); // 原 seed 不变
     expect(state).toStrictEqual({ hp: 70, equipment: { weapon: 'axe' } });
@@ -221,18 +241,31 @@ describe('assembleWorldSnapshot — drop-empty + attrs 投影单源', () => {
       { subjectId: 'a', state: { hp: 70 }, issueCount: 1 },
       { subjectId: 'b', state: {}, issueCount: 0 },
     ];
-    expect(assembleWorldSnapshot(entries)).toEqual([{ subjectId: 'a', state: { hp: 70 }, issueCount: 1 }]);
-    expect(assembleWorldSnapshot(entries, [])).toEqual([{ subjectId: 'a', state: { hp: 70 }, issueCount: 1 }]);
+    expect(assembleWorldSnapshot(entries)).toEqual([
+      { subjectId: 'a', state: { hp: 70 }, issueCount: 1 },
+    ]);
+    expect(assembleWorldSnapshot(entries, [])).toEqual([
+      { subjectId: 'a', state: { hp: 70 }, issueCount: 1 },
+    ]);
   });
 
   it('与 buildWorldStateSnapshot 内联路径一致（重构单源等价）', () => {
     const patches = [
       mkPatch({ subjectId: 'erina', path: '/hp', op: 'replace', value: 70, storyTime: 10 }),
-      mkPatch({ subjectId: 'erina', path: '/memory', op: 'replace', value: 'secret', storyTime: 12 }),
+      mkPatch({
+        subjectId: 'erina',
+        path: '/memory',
+        op: 'replace',
+        value: 'secret',
+        storyTime: 12,
+      }),
     ];
     const snap = buildWorldStateSnapshot(patches, undefined, { attrs: ['hp'] });
     expect(snap.subjects).toEqual(
-      assembleWorldSnapshot([{ subjectId: 'erina', state: { hp: 70, memory: 'secret' }, issueCount: 0 }], ['hp']),
+      assembleWorldSnapshot(
+        [{ subjectId: 'erina', state: { hp: 70, memory: 'secret' }, issueCount: 0 }],
+        ['hp'],
+      ),
     );
   });
 });
@@ -256,7 +289,9 @@ function subj(
   };
 }
 
-function baseInput(over: Partial<AssembleChapterStateSummaryInput> = {}): AssembleChapterStateSummaryInput {
+function baseInput(
+  over: Partial<AssembleChapterStateSummaryInput> = {},
+): AssembleChapterStateSummaryInput {
   return {
     episodeId: 'ep-10',
     episodeIndex: 10,
@@ -279,8 +314,18 @@ function mkPromise(id: string, over: Record<string, unknown> = {}): PromiseEntry
 }
 
 let beatSeq = 0;
-function mkBeat(promiseId: string, kind: PromiseBeatKind, over: Record<string, unknown> = {}): PromiseBeat {
-  return promiseBeatSchema.parse({ id: `beat-${++beatSeq}`, promiseId, sceneRef: 'scene-1', kind, ...over });
+function mkBeat(
+  promiseId: string,
+  kind: PromiseBeatKind,
+  over: Record<string, unknown> = {},
+): PromiseBeat {
+  return promiseBeatSchema.parse({
+    id: `beat-${++beatSeq}`,
+    promiseId,
+    sceneRef: 'scene-1',
+    kind,
+    ...over,
+  });
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -308,7 +353,9 @@ describe('assembleChapterStateSummary — Oracle dormancy 窗口边界', () => {
   });
 
   it('无历史（首章/第 2 章）不误标 dormant——窗口内有多少算多少', () => {
-    const r0 = assembleChapterStateSummary(baseInput({ episodeIndex: 0, subjects: [subj('a', 0)] }));
+    const r0 = assembleChapterStateSummary(
+      baseInput({ episodeIndex: 0, subjects: [subj('a', 0)] }),
+    );
     expect(r0.summary.characterEndStates.map((s) => s.subjectId)).toEqual(['a']);
     expect(r0.summary.oracleDormant).toEqual([]);
 
@@ -344,7 +391,9 @@ describe('assembleChapterStateSummary — Oracle dormancy 窗口边界', () => {
   });
 
   it('活跃 cast 空 endState → drop-empty 不收录', () => {
-    const r = assembleChapterStateSummary(baseInput({ subjects: [subj('a', 10, { endState: {} })] }));
+    const r = assembleChapterStateSummary(
+      baseInput({ subjects: [subj('a', 10, { endState: {} })] }),
+    );
     expect(r.summary.characterEndStates).toEqual([]);
   });
 
@@ -374,11 +423,16 @@ describe('assembleChapterStateSummary — Oracle dormancy 窗口边界', () => {
 describe('assembleChapterStateSummary — cap 截断 + truncated 标记', () => {
   it(`characterEndStates cap ${CHARACTER_END_STATES_CAP}：最近活跃序截断 + truncated`, () => {
     // episodeIndex 2 → 活跃窗 = index >= 0（全部活跃）；序 = lastActive 降序 s29..s00。
-    const subjects = Array.from({ length: 30 }, (_, i) => subj(`s${String(i).padStart(2, '0')}`, i));
+    const subjects = Array.from({ length: 30 }, (_, i) =>
+      subj(`s${String(i).padStart(2, '0')}`, i),
+    );
     const r = assembleChapterStateSummary(baseInput({ episodeIndex: 2, subjects }));
     expect(r.summary.characterEndStates).toHaveLength(CHARACTER_END_STATES_CAP);
     expect(r.summary.characterEndStates.map((s) => s.subjectId)).toEqual(
-      Array.from({ length: CHARACTER_END_STATES_CAP }, (_, i) => `s${String(29 - i).padStart(2, '0')}`),
+      Array.from(
+        { length: CHARACTER_END_STATES_CAP },
+        (_, i) => `s${String(29 - i).padStart(2, '0')}`,
+      ),
     );
     expect(r.summary.truncated).toBe(true);
   });
@@ -472,7 +526,9 @@ describe('assembleChapterStateSummary — cap 截断 + truncated 标记', () => 
     const subjects = [
       subj('active', 42),
       ...Array.from({ length: ORACLE_DORMANT_CAP + 3 }, (_, i) =>
-        subj(`d${String(i).padStart(5, '0')}`, 5 - Math.floor(i / 2), { lastChangedEpisodeId: `ep-${i}` }),
+        subj(`d${String(i).padStart(5, '0')}`, 5 - Math.floor(i / 2), {
+          lastChangedEpisodeId: `ep-${i}`,
+        }),
       ),
     ];
     const r = assembleChapterStateSummary(baseInput({ episodeIndex: 42, subjects }));
@@ -483,7 +539,9 @@ describe('assembleChapterStateSummary — cap 截断 + truncated 标记', () => 
   it(`foreshadowChanges 正常量级零行为变化（< ${FORESHADOW_CHANGES_CAP} 全保留）；超 cap 截断 + truncated true`, () => {
     const promises = [mkPromise('p1')];
     const mkChapterBeats = (count: number) =>
-      Array.from({ length: count }, (_, i) => mkBeat('p1', 'advance', { id: `beat-${i}`, episodeId: 'ep-10' }));
+      Array.from({ length: count }, (_, i) =>
+        mkBeat('p1', 'advance', { id: `beat-${i}`, episodeId: 'ep-10' }),
+      );
 
     const normal = assembleChapterStateSummary(
       baseInput({ promises, chapterBeats: mkChapterBeats(5), beatsThrough: mkChapterBeats(5) }),
@@ -556,11 +614,21 @@ describe('assembleChapterStateSummary — 六字段汇编内容', () => {
         axis: 'relational',
         summary: '并肩作战后信任加深',
       }),
-      mkPatch({ subjectId: 'a', path: '/hp', op: 'replace', value: 50, storyTime: 910, axis: 'physical' }), // 排除
+      mkPatch({
+        subjectId: 'a',
+        path: '/hp',
+        op: 'replace',
+        value: 50,
+        storyTime: 910,
+        axis: 'physical',
+      }), // 排除
     ];
     const r = assembleChapterStateSummary(baseInput({ chapterPatches }));
     expect(r.summary.relationshipChanges).toHaveLength(2);
-    expect(r.summary.relationshipChanges[0]).toMatchObject({ storyTime: 905, summary: '并肩作战后信任加深' });
+    expect(r.summary.relationshipChanges[0]).toMatchObject({
+      storyTime: 905,
+      summary: '并肩作战后信任加深',
+    });
     expect(r.summary.relationshipChanges[1].summary).toBe('replace /relation/trust');
   });
 
@@ -570,7 +638,11 @@ describe('assembleChapterStateSummary — 六字段汇编内容', () => {
     const advance = mkBeat('p1', 'advance', { episodeId: 'ep-10' });
     const dangling = mkBeat('ghost', 'payoff', { episodeId: 'ep-10' });
     const r = assembleChapterStateSummary(
-      baseInput({ promises: [p1], chapterBeats: [plant, advance, dangling], beatsThrough: [plant, advance] }),
+      baseInput({
+        promises: [p1],
+        chapterBeats: [plant, advance, dangling],
+        beatsThrough: [plant, advance],
+      }),
     );
     expect(r.summary.foreshadowChanges.map((c) => c.beatKind)).toEqual(['plant', 'advance']);
     expect(r.summary.foreshadowChanges[0].stageChange).toEqual({ from: 'unplanted', to: 'echoed' });
@@ -581,7 +653,12 @@ describe('assembleChapterStateSummary — 六字段汇编内容', () => {
     const priorPlant = mkBeat('p1', 'plant', { episodeId: 'ep-09' });
     const advance = mkBeat('p1', 'advance', { episodeId: 'ep-10' });
     const r = assembleChapterStateSummary(
-      baseInput({ promises: [p1], beatsBefore: [priorPlant], beatsThrough: [priorPlant, advance], chapterBeats: [advance] }),
+      baseInput({
+        promises: [p1],
+        beatsBefore: [priorPlant],
+        beatsThrough: [priorPlant, advance],
+        chapterBeats: [advance],
+      }),
     );
     expect(r.summary.foreshadowChanges[0].stageChange).toEqual({ from: 'planted', to: 'echoed' });
   });
@@ -611,7 +688,9 @@ describe('assembleChapterStateSummary — 六字段汇编内容', () => {
     ];
     const nextBeat = mkBeat('beatP', 'payoff', { episodeId: 'ep-11', note: '真相揭晓' });
     const bothBeat = mkBeat('both', 'payoff', { episodeId: 'ep-11' }); // both 有 beat → deadline 不重复列
-    const r = assembleChapterStateSummary(baseInput({ promises, beatsNextEpisode: [nextBeat, bothBeat] }));
+    const r = assembleChapterStateSummary(
+      baseInput({ promises, beatsNextEpisode: [nextBeat, bothBeat] }),
+    );
     expect(r.summary.nextChapterPayoffs.map((p) => p.promiseId)).toEqual(['beatP', 'both', 'dl']);
     expect(r.summary.nextChapterPayoffs[0].note).toBe('真相揭晓');
     expect(r.summary.nextChapterPayoffs[2].note).toBe('deadline 到期');
@@ -664,7 +743,9 @@ describe('assembleChapterStateSummary — 六字段汇编内容', () => {
   });
 
   it('tokenEstimate = ceil(JSON 长度 / 3.5)（字符启发式 mirror context-management）', () => {
-    const r = assembleChapterStateSummary(baseInput({ subjects: [subj('a', 10, { name: '艾莉娜' })] }));
+    const r = assembleChapterStateSummary(
+      baseInput({ subjects: [subj('a', 10, { name: '艾莉娜' })] }),
+    );
     expect(r.tokenEstimate).toBe(Math.ceil(JSON.stringify(r.summary).length / 3.5));
     expect(r.tokenEstimate).toBeGreaterThan(0);
   });
@@ -686,7 +767,11 @@ describe('chapterStateSummarySchema — round-trip', () => {
 
   it('缺 episodeId → reject', () => {
     expect(() =>
-      chapterStateSummarySchema.parse({ episodeIndex: null, storyTimeStart: null, storyTimeEnd: null }),
+      chapterStateSummarySchema.parse({
+        episodeIndex: null,
+        storyTimeStart: null,
+        storyTimeEnd: null,
+      }),
     ).toThrow();
   });
 
@@ -761,7 +846,8 @@ describe('Story 8.1 IPC request schemas', () => {
     const ats = Array.from({ length: BUILD_WORLD_SNAPSHOT_ATS_MAX + 1 }, (_, i) => i);
     expect(() => buildWorldSnapshotRequestSchema.parse({ ats })).toThrow();
     expect(
-      buildWorldSnapshotRequestSchema.parse({ ats: ats.slice(0, BUILD_WORLD_SNAPSHOT_ATS_MAX) }).ats,
+      buildWorldSnapshotRequestSchema.parse({ ats: ats.slice(0, BUILD_WORLD_SNAPSHOT_ATS_MAX) })
+        .ats,
     ).toHaveLength(BUILD_WORLD_SNAPSHOT_ATS_MAX);
   });
 
@@ -784,7 +870,9 @@ describe('Story 8.1 IPC request schemas', () => {
   });
 
   it('materializeChapterSummaryRequestSchema：episodeId 必填', () => {
-    expect(materializeChapterSummaryRequestSchema.parse({ episodeId: 'ep-10' }).episodeId).toBe('ep-10');
+    expect(materializeChapterSummaryRequestSchema.parse({ episodeId: 'ep-10' }).episodeId).toBe(
+      'ep-10',
+    );
     expect(() => materializeChapterSummaryRequestSchema.parse({})).toThrow();
   });
 });

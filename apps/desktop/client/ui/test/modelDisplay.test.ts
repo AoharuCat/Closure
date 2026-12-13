@@ -6,7 +6,7 @@
  * 供应商名换成机器 id）。
  */
 import { describe, expect, it } from 'vitest';
-import type { ApiKeyEntry, ModelConfig, ModelRef } from '@orison/shared-contracts';
+import type { ApiKeyEntry, ModelConfig, ModelRef } from '@closure/shared-contracts';
 import { fallbackKindLabelKey, modelDisplayName } from '../src/shared/model/modelDisplay';
 
 const key: ApiKeyEntry = {

@@ -1,5 +1,5 @@
 import path from 'node:path';
-import { resolveEpisodeIdForChapter } from '@orison/shared-contracts';
+import { resolveEpisodeIdForChapter } from '@closure/shared-contracts';
 import { getProject } from './projectRepository';
 import { degradeEpisodeMentions } from './mentionLedgerRepository';
 import { getLogger } from '../logger';
@@ -40,23 +40,28 @@ import { getLogger } from '../logger';
 export async function degradeMentionLedgerForChapterFile(
   projectDir: string,
   chapterId: string,
+  options?: { signal?: AbortSignal },
 ): Promise<void> {
   try {
+    if (options?.signal?.aborted) return;
     // 1. registry projectId（未注册 → 静默 no-op：项目没进 db 就没有 mention 账可降）。
     const projectId = getProject(path.resolve(projectDir))?.projectId;
     if (!projectId) return;
 
-    // 2. project.yaml → episode_outlines + novel.chapters（防御 raw 抽取，mirror chapterHandlers
-    //    loadChapterListEnrichment 抽取形态；loader 单源 local-bff loadProject——含既有迁移 + 整档校验）。
-    const { loadProject } = await import('@orison/desktop-local-bff');
-    const doc = loadProject(projectDir) as Record<string, unknown> | null;
+    // 2. project.yaml → episode_outlines + novel.chapters（优先命中 ParsedProjectDocumentCache，免重复解析）。
+    const { loadProject, readCachedRawProjectYamlWithSha } = await import('../sync');
+    const cachedRaw = readCachedRawProjectYamlWithSha(projectDir);
+    const doc = cachedRaw?.doc ?? (loadProject(projectDir) as Record<string, unknown> | null);
     if (doc === null) return;
     const rawEpisodes = doc.episode_outlines;
     const rawChapters = (doc.novel as { chapters?: unknown } | undefined)?.chapters;
     if (!Array.isArray(rawEpisodes) || !Array.isArray(rawChapters)) return;
     const episodes = rawEpisodes
       .map((ep) => ep as { id?: unknown; index?: unknown })
-      .filter((ep): ep is { id: string; index: number } => typeof ep.id === 'string' && typeof ep.index === 'number');
+      .filter(
+        (ep): ep is { id: string; index: number } =>
+          typeof ep.id === 'string' && typeof ep.index === 'number',
+      );
     const chapters = rawChapters
       .map((ch) => ch as { id?: unknown; sort_order?: unknown })
       .filter((ch): ch is { id: string; sort_order?: number } => typeof ch.id === 'string');
@@ -68,7 +73,13 @@ export async function degradeMentionLedgerForChapterFile(
     // 4. 复合降档（行降保守档 + synopsis 标 stale + 删信号行，单事务幂等）。
     const result = degradeEpisodeMentions(projectId, episodeId);
     getLogger().info(
-      { projectDir, chapterId, episodeId, changedRows: result.changedRows, synopsisMarked: result.synopsisMarked },
+      {
+        projectDir,
+        chapterId,
+        episodeId,
+        changedRows: result.changedRows,
+        synopsisMarked: result.synopsisMarked,
+      },
       'mentionLedgerDegrade: chapter prose rewritten → mention ledger degraded to conservative (CR-001)',
     );
   } catch (err) {
@@ -87,7 +98,10 @@ export async function degradeMentionLedgerForChapterFile(
  * settings/、project.yaml、笔记等他路径零成本直过（不触发 loadProject）。子目录（chapters/draft/x.md）
  * 不是工具层可达形态，不认。
  */
-export function chapterIdOfChapterFilePath(fullPath: string, projectRoot: string): string | undefined {
+export function chapterIdOfChapterFilePath(
+  fullPath: string,
+  projectRoot: string,
+): string | undefined {
   const normalized = fullPath.replace(/\\/g, '/');
   const root = projectRoot.replace(/\\/g, '/').replace(/\/+$/, '');
   const marker = `${root}/chapters/`;

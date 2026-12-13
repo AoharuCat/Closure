@@ -1,22 +1,20 @@
-import type { ReusableAgentNodeContract, ArcBeat, ArchiveIssue, ChapterAcceptArtifact, ChapterAcceptResult, CompileReport, EscalateFinding, ResearchSuspension, RevisionGuardArtifact, NovelStorySyncPayload, StoryTimeDriftWarning } from '@orison/shared-contracts';
+import type {
+  ReusableAgentNodeContract,
+  ArcBeat,
+  ArchiveIssue,
+  ChapterAcceptArtifact,
+  ChapterAcceptResult,
+  CompileReport,
+  EscalateFinding,
+  NeedsVerificationItem,
+  ResearchSuspension,
+  RevisionGuardArtifact,
+  NovelStorySyncPayload,
+  StoryTimeDriftWarning,
+} from '@closure/shared-contracts';
 import type { ChainNodeDonePauseKind, SessionState } from '../types';
 import type { GenerateFn } from '../nodes/llm-node';
 import type { SessionPermissionMode } from '../runtime/toolPolicy';
-
-// ── Story 4.0 写章战术链段：RunSnapshot + 节点契约接口 + runChain 选项类型 ──
-//
-// 本文件是 AgentNode 链段的「契约层」——RunSnapshot（artifact 流转载体）+ 节点接口（AgentNode /
-// NodeResult / NodeRunInput）+ runChain 驱动器选项（ChainNodeDef / RunChainOptions / RunChainDeps /
-// RunSnapshotSummary）。AgentNode/NodeResult 在 Step 4.1 从 nodes/base.ts 挪入此处（与 RunSnapshot /
-// NodeRunInput 同处，清理前置：base.ts 仅留节点工厂，接口归契约层）。
-//
-// type-only import 避循环依赖：contracts/run.ts ⇄ nodes/llm-node.ts 互引类型（GenerateFn / AgentNode），
-// 均为 `import type`（编译期擦除，无运行时循环）。SessionState 来自 types.ts（无反向依赖）。
-//
-// 期望下游消费者（design §5 下游预期接口）：
-// - Story 4.0 Step 4：runChain 驱动器（runtime/chainRunner.ts）消费 RunChainOptions/RunChainDeps。
-// - Story 4.0 Step 5：createChapterChainNodes 装配 ChainNodeDef[] + WorkflowRuntime.runChapterChain。
-// - Story 4.1/4.2/4.3/4.5/6.6：节点 run() 升级 / 新节点接入（reads/owns 契约复用）。
 
 export interface RunSnapshot {
   runId: string;
@@ -50,6 +48,17 @@ export interface RunSnapshot {
    * （零 migration）。规划环计数不进本字段（终稿卡只关自审环收敛轮数）。
    */
   revisionCount?: number;
+  /**
+   * 全应用断点续传加固：链中途报错或主动停止时，只要已有 >=1 个已完成节点或已保存写手半截草稿，
+   * 置 true 以标识该快照可直接从断点续跑（不封死 durable chain run）。
+   */
+  resumable?: boolean;
+  /** 中断或报错时所在的链节点 id（run.currentNodeId 归 null 后仍保留断点定位）。 */
+  failedNodeId?: string;
+  /** 已完成节点计数（与 completedNodes.length 同步）。 */
+  completedNodeCount?: number;
+  /** 写手节点流式长文中断时已保存 >=300 字半截草稿标记。 */
+  partialDraftSaved?: boolean;
 }
 
 /**
@@ -71,7 +80,7 @@ export interface ChainLoopConfig {
   from: string;
   /** 回环体末节点 id——产出回环 verdict artifact（自审环 = route-agent；规划环 = brief-reviewer-node）。 */
   through: string;
-  /** 回环次数上限（超限强制 escalate-pause；人审 redo 重入后计数重置——每 runChain 调用独立计数）。 */
+  /** 回环次数上限；native 授权链从完整 checkpoint 保留计数，普通独立 runner 每次调用独立计数。 */
   cap: number;
 }
 
@@ -142,52 +151,25 @@ export interface ChainNodeDef {
  */
 export type CheckpointDecision = { action: 'continue' } | { action: 'pause' };
 
-/**
- * Story 4.3 三模式 checkpoint 策略（design §3.1 / §4 映射表 / KD2）。
- *
- * - pauseStages：scheduled pause 的 checkpoint 阶段集合（半自动 / 微操模式在此停→交还 leader→人检→resume 续跑）。
- *   全自动 → `[]`（不 scheduled pause，连续跑完 = 4.0 行为零回归）。
- * - escalateMode：灰区 escalate（route=escalate_user）如何处理——`auto-trust` 采信裁决器 recommendation skip
- *   ask_user / `ask` 走 4.6 既有 PatchReview 裁决（design §3.8 / KD2「细分 ask_user = reactive escalate mode-dependent」）。
- *
- * escalateMode 字段本 step（2）落 type + derive，**消费点在 chainRunner route=escalate 分支 = Step 6 接通**
- * （本 step runChapterChain 只消费 pauseStages，escalateMode 暂透传不消费，design §3.8 / Step 6 mode-gating）。
- */
+/** Continuous execution and safe local rollback never answer escalated content questions. */
 export interface CheckpointPolicy {
   pauseStages: CheckpointStage[];
+  /** Legacy auto-trust is parse-only; it cannot decide an escalated content question. */
   escalateMode: 'auto-trust' | 'ask';
+  /** Safe local revision rollback is independent of author content decisions. */
+  continueLocalRevisions?: boolean;
 }
 
-/**
- * Story 4.3 三模式 checkpoint 策略（design §3.1 / §4 映射表 / KD2）。链流程重排 W2 档位重映射（R4）。
- *
- * - pauseStages：scheduled pause 的 checkpoint 阶段集合。
- *   - `auto`（全权/全自动）→ `[]`（终稿不停——收敛失败处置归 session.hardEscalatePolicy 子开关，
- *     write_chapter 编排层消费）+ 灰区 `auto-trust`。
- *   - `suggest`（半自动缺省）→ `['final']`（每章**终稿**人审一次，避 chat-fatigue ADR-17——4.3「每章
- *     prose review 一次」密度哲学保持，位置从 draft 后移终稿：AI 自审环先收敛，人只在终稿花一次注意力）。
- *   - `readonly`（微操）→ `['brief','final']`（写前任务卡审〔A2 审核过的卡〕+ 终稿审；旧 verdict 停点
- *     职能由 escalate 动态叫人替代）。
- *   - 旧 'draft'/'verdict' scheduled 停点退役（W2）；draft-writer 仍声明 stage='draft' 供挂起动态 pause +
- *     #93 草稿档案落盘 fire，但任何档位不再静态停。
- * - escalateMode：灰区 escalate（route=escalate_user）如何处理——`auto-trust` 采信裁决器 recommendation skip
- *   ask_user / `ask` 走 4.6 既有 PatchReview 裁决。auto 档的收敛失败细化（cap 超限两支 / 裁决失败保守采信）
- *   归 hardEscalatePolicy（session 字段，缺省 'ask' 停下叫人），非本 policy 面。
- *
- * 复用 permissionMode 作密度信号（KD1：读值非用 tool-gating，不加新 UI 旋钮）。范式判据（ADR-3）：mode→checkpoint
- * 密度映射是用户偏好（UX/控制），pause/resume 机制纯代码（确定性）。
- *
- * 消费点：write_chapter tool / closureChainIpc 入口从 `session.permissionMode` 推导后传 runChapterChain `options.mode`
- * （Step 3 wiring）。
- */
+/** Host-confirmed execution permits local rollback; content escalation always asks the author. */
 export function deriveCheckpointPolicy(mode: SessionPermissionMode): CheckpointPolicy {
   switch (mode) {
+    case 'execution':
+      return { pauseStages: [], escalateMode: 'ask', continueLocalRevisions: true };
+    case 'discussion':
     case 'auto':
-      return { pauseStages: [], escalateMode: 'auto-trust' };
     case 'suggest':
-      return { pauseStages: ['final'], escalateMode: 'ask' };
     case 'readonly':
-      return { pauseStages: ['brief', 'final'], escalateMode: 'ask' };
+      return { pauseStages: [], escalateMode: 'ask' };
   }
 }
 
@@ -202,7 +184,7 @@ export function deriveCheckpointPolicy(mode: SessionPermissionMode): CheckpointP
  *    policy → pause（art-mode 卡，7.2 原语义）；**auto 档 → continue = 自动回退改前稿**（R4 翻 7.2
  *    全档位 pause，2026-09-13 拍板「安全自决」：soft-violation 时 guard 本就不 splice，draft.initial
  *    保持改前整章，continue 即「该圈修订作废、环对改前稿再判」，回退比带病放行安全；cap 兜底防死循环）。
- *    auto 档识别 = policy.escalateMode==='auto-trust'（deriveCheckpointPolicy 唯一 auto 产出）。
+ *    局部回退由 continueLocalRevisions 显式表达，与内容提问/裁决建议独立。
  *    clean/hard-violation/skipped → continue（clean 零打扰；hard-violation 已是 error artifact 链段停）。
  * 2. **出发核查挂起 pause**（Story 8.4，suspension 驱动）：stage='draft' 且
  *    `artifacts['research_brief'].suspended` 存在 → pause——**全档位（含 auto）**：auto 档的「跳章+
@@ -221,23 +203,17 @@ export function decideCheckpointPause(
   snapshot: RunSnapshot,
   policy: CheckpointPolicy | undefined,
 ): CheckpointDecision {
-  // 1. Story 7.2：revision-guard soft-violation 动态 pause（verdict 驱动）——W2 按档位分流（R4）：
-  //    auto 档 continue = 回退改前稿（splice 不发生即回退）；suggest/readonly / 无 policy 维持暂停叫人。
   if (stage === 'revision-guard') {
     const guard = snapshot.artifacts['revision_guard'] as { verdict?: string } | undefined;
     if (guard?.verdict !== 'soft-violation') return { action: 'continue' };
-    return policy?.escalateMode === 'auto-trust' ? { action: 'continue' } : { action: 'pause' };
+    return policy?.continueLocalRevisions === true ? { action: 'continue' } : { action: 'pause' };
   }
-  // 2. Story 8.4 Step 4（A8）：出发核查挂起全档位暂停（suspension 驱动；auto 无例外——结构性矛盾
-  //    不带病开写）。presence 判定（非 schema parse）：suspended 字段在即挂起意图成立（载荷由
-  //    writer-node 机械构造，summarize 侧 safeParse 守形）。
   if (stage === 'draft') {
     const research = snapshot.artifacts['research_brief'] as { suspended?: unknown } | undefined;
     if (research !== undefined && research.suspended !== undefined) {
       return { action: 'pause' };
     }
   }
-  // 3. Story 4.3：mode 驱动静态 pauseStages。
   return policy?.pauseStages.includes(stage) ? { action: 'pause' } : { action: 'continue' };
 }
 
@@ -276,6 +252,7 @@ export class ChainAbortedError extends Error {
  *   runChain 跳过这些节点（节点重跑须 idempotent，ADR-17 警示；LLM 节点重跑产出可能不同，4.0 接受）。
  */
 export interface RunChainOptions {
+  onRunStarted?: (snapshot: RunSnapshot) => void;
   chain: ChainNodeDef[];
   initialArtifacts: Record<string, unknown>;
   requirement: string;
@@ -294,7 +271,11 @@ export interface RunChainOptions {
    * （deriveSentinelPauseKind 五暂停面投影）。chainRunner 的节点边界调用恒两参（普通节点 done
    * 帧不带 pauseKind）——闭包实现已三参（workflow.ts onNodeDone），此处声明与运行形态对齐。
    */
-  onNodeDone?: (nodeId: string, status: 'done' | 'error' | 'blocked', pauseKind?: ChainNodeDonePauseKind) => void;
+  onNodeDone?: (
+    nodeId: string,
+    status: 'done' | 'error' | 'blocked',
+    pauseKind?: ChainNodeDonePauseKind,
+  ) => void;
   /**
    * 09-13 子2 W3（design §2 M4）：blocked 终态的产出快照回调（additive optional）——DAG
    * requiredArtifactKeys 缺失时节点 run **不被调**（无 artifact 可投影），装配层 withNodeArtifact
@@ -327,10 +308,7 @@ export interface RunChainOptions {
    *
    * `ctx.nowISO` = 入口注入 ISO 时间戳（StoryDecision.createdAt 用；纯函数无 Date，入口注入）。
    */
-  onAccept?: (
-    snapshot: RunSnapshot,
-    ctx: { nowISO: string },
-  ) => ChapterAcceptResult | undefined;
+  onAccept?: (snapshot: RunSnapshot, ctx: { nowISO: string }) => ChapterAcceptResult | undefined;
   /**
    * 4.1 Step 4：入口注入的 ISO 时间戳（onAccept ctx.nowISO 源；纯函数无 Date）。workflow.ts runChapterChain
    * 入口生成（`new Date().toISOString()`），threading 进 runChain opts。缺省 → ''（onAccept/buildChapterAccept
@@ -338,6 +316,24 @@ export interface RunChainOptions {
    * `z.string().min(1)`；旧 docstring「闭包兜底」不存在，已校准）。生产路径 workflow.ts 总会注入。
    */
   nowISO?: string;
+  /**
+   * A1（MR-1 终检轮）：durable 链身份 scope（additive optional）。生产装配（workflow.ts
+   * runChapterChain，bindChainEffectScope 已建立链 ctx）注入后，chainRunner 在每个节点
+   * `def.node.run` 外经 AsyncLocalStorage 建立 basis——节点内全部 tool 调用（含嵌套
+   * agent-loop）在 lanes 派生跨进程稳定 occurrence key（`chain:run:<runId>:node:<nodeId>:
+   * attempt:<attempt>:<seq>`）：崩溃-确认效果-未 checkpoint 窗口内重投递同 key → confirmed
+   * 行回放 receipt 零新 I/O；有意重入（completedSet 已含该节点）铸新 attempt。缺省 /
+   * bridge 未装 → lanes 降级进程 boot-lane key（旧行为，无跨进程去重宣称——诚实边界）。
+   * parentSessionId 与 bindChainEffectScope/persistChainCheckpoint 同键（链 ctx 锚）。
+   */
+  durableChainScope?: { parentSessionId: string };
+  /** Native call locators; the operation port still verifies all authority and budget. */
+  nativeChainScope?: { parentSessionId: string; executionKey: string };
+  /**
+   * 全应用断点续传加固：每节点完成产出、回环跳步前以及可恢复的 error/abort 退出前触发持久化回调。
+   * 注意：仅做快照落盘，不触发 decideCheckpointPause（不影响全自动档直通语义与既有 onCheckpoint 计数）。
+   */
+  onStepPersist?: (snapshot: RunSnapshot) => Promise<void> | void;
 }
 
 /**
@@ -380,6 +376,11 @@ export const CHAIN_RUN_ACTIVE_ERROR_PREFIX = 'chain_run_active';
  * - errors: 链段错误累积（DAG 缺失 / error artifact / cap 超限）。
  */
 export interface RunSnapshotSummary {
+  /** Same paused checkpoint's retained output, distinct from a previous complete draft. */
+  incompleteOutput?: import('@closure/shared-contracts/contracts/chapter-review-presentation').IncompleteChapterOutput;
+  runId?: string;
+  modelSelections?: import('@closure/shared-contracts').ChainModelSelected[];
+  modelFallbacks?: import('@closure/shared-contracts').ChainModelFallback[];
   status: string;
   routeDecision?: {
     decision: string;
@@ -393,6 +394,11 @@ export interface RunSnapshotSummary {
      * RunChapterChainSummary.routeDecision.deviation（两处平行 type 同步，B01 纪律）。
      */
     deviation?: true;
+    /** Wave 2 / WS-3：自审环命中平台合规红线阻断/升级时挂载的一键过审急救建议。 */
+    auditRescueSuggestion?: {
+      tool: 'run_audit_rescue';
+      reason: string;
+    };
   };
   reviewVerdict?: string;
   draftTitle?: string;
@@ -434,6 +440,23 @@ export interface RunSnapshotSummary {
    * 供裁决器子 agent 初审 + 用户裁决（Story 4.6）。非 escalate 缺省。additive optional（零 migration）。
    */
   escalateFindings?: EscalateFinding[];
+  /**
+   * Story 9.6（复审 B1 选型 b）：「需查证」清单（severity=info ∧ flag='needs-verification' 的
+   * authenticity finding 机械投影，NeedsVerificationItem 单源 shared chapter-integration）。
+   * deliverable 非 internal trace（同 escalateFindings 豁免 context isolation）——**全路径抽取**
+   * （auto_revise/accept/escalate 都带：需查证是研究 TODO 非裁决项，drop-info 的 EscalateFinding
+   * 通道不载它），呈现走 write_chapter 输出「本章 N 处建议查证」清单段（leader 可见 = W4 查证
+   * 回路纪律触发面）。无命中缺省（零噪音）。additive optional（零 migration）。镜像 shared ipc.ts
+   * RunChapterChainSummary.needsVerification（两处平行 type 同步，B01 纪律）。
+   */
+  needsVerification?: NeedsVerificationItem[];
+  /**
+   * Story 9.6（09-25 CR 批 CR-7）：「需查证」**真总数**——needsVerification 列表 cap 10 控量，本字段
+   * 携带全量扫描的真命中数（> 列表长 = 被控量截断）。渲染层头行「本章 N 处建议查证」用真总数
+   * （两层 cap 叠加会静默缩水真值）。needsVerification 缺省时缺省。镜像 shared ipc.ts
+   * RunChapterChainSummary.needsVerificationTotal（两处平行 type 同步，B01 纪律）。
+   */
+  needsVerificationTotal?: number;
   /**
    * 链流程重排（09-13 W1a）：escalate-pause 标记——status='paused' 时区分「stage 人审暂停」（brief/draft/
    * verdict checkpoint，resume = continue/redo/abort 三动作）与「灰区裁决暂停」（through 节点判 escalate /
@@ -522,5 +545,17 @@ export interface RunSnapshotSummary {
    * .compileReport（两处平行 type 同步，B01 纪律——research-brief.ts compileReportSchema 单源守形）。
    */
   compileReport?: CompileReport;
+  /** AI 生成的备选章节标题列表（源 `artifacts['draft.candidate_titles']` 或 `draft.initial.candidateTitles`）。 */
+  candidateTitles?: string[];
+  /** 中途报错/停止但已有可恢复进度时置 true。 */
+  resumable?: boolean;
+  /** 中断或报错时所在的链节点 id。 */
+  failedNodeId?: string;
+  /** 已完成节点计数。 */
+  completedNodeCount?: number;
+  /** 已完成节点 id 列表（供恢复提示展示）。 */
+  completedNodes?: string[];
+  /** 写手节点是否已暂存半截草稿供续写。 */
+  partialDraftSaved?: boolean;
   errors: string[];
 }

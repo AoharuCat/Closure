@@ -1,0 +1,1262 @@
+# ── imageStudio ──
+imageStudio:
+  title: '이미지 스튜디오'
+  dualTrackScope:
+    label: "이미지 트랙"
+    publicOption: "공개 본편"
+    adultOption: "해제 외전"
+    chapterLabel: "연결 회차"
+    chapterNone: "회차 미지정(기본)"
+  noProject: '먼저 프로젝트를 열어 주세요.'
+  unavailable: '스튜디오 호스트를 사용할 수 없어 요청을 보내지 않았습니다.'
+  import: '이미지 가져오기'
+  legacy: '이전 생성 이미지'
+  tooLarge: '이미지는 25 MiB를 초과할 수 없습니다.'
+  media: '관리되는 이미지'
+  useCover: '프로젝트 표지로 사용'
+  used: '표지로 선택됨'
+  save: '스튜디오 초안 저장'
+  retained: '스튜디오 초안을 저장하지 못해 이 앱 세션에서 원래 프로젝트용으로 보관 중입니다.'
+  retryDraft: '보관된 초안 다시 저장'
+  discardDraft: '보관된 초안 버리기'
+  discardConfirm: '저장되지 않은 이 편집 버퍼만 버릴까요? 저장된 작업물은 그대로 유지됩니다.'
+  repairNeeded: '로컬 가져오기 복구 필요'
+  managedReady: '관리되는 이미지'
+  useReference: '현재 작품 참고 자료에 추가'
+  selectWork: '먼저 작품을 열고, Studio에서 참고 이미지를 지원하는 초안 모델을 명시적으로 선택하세요.'
+  contextPrepared: '출처 컨텍스트 준비 완료'
+  contextStale: '출처가 변경되었으나 초안은 기존 컨텍스트를 유지합니다'
+  source: '출처 / 리비전'
+  horizonTimePov: '시계(Horizon) / 시간 / 시점'
+  unknown: '알 수 없음'
+  returnTarget: '돌아갈 컨텍스트'
+  notSent: '로컬에서만 준비되었으며 입력을 전송하지 않았고 출처 실행 적격성도 주장하지 않습니다.'
+  operation:
+    mode: '이미지 작업 공간'
+    title: '이미지 생성'
+    manual: '수동 스튜디오'
+    connections: '연결 관리'
+    savedWorkHint: 'Studio에 저장된 실제 작업 버전에서 생성하며, 수동 레시피와 기존 이미지는 보존됩니다.'
+    noTarget: '지원되는 이미지 모델이 아직 설정되지 않았습니다. 기존 모델 설정에서 선택해 주세요.'
+    target: '이미지 연결 및 모델'
+    chooseTarget: '저장된 이미지 모델 선택'
+    prepare: '출처 및 설정 확인'
+    configuredUnverified: '설정은 사용할 수 있으나 원격 모델 권한과 계정 자격은 아직 검증되지 않았습니다.'
+    sampleLimit: '이 대상은 한 번의 요청당 최대 {count}장까지 지원합니다.'
+    workVersion: '저장된 작업 버전'
+    chooseWork: '저장된 버전 선택'
+    loadWorks: '저장된 버전 불러오기'
+    purpose: '이미지 용도'
+    samples: '요청당 이미지 수'
+    generate: '후보 생성'
+    unconfirmed: '이 요청은 아직 확인된 기본 결과가 없습니다. 새 요청을 보내기 전에 일치하는 저장된 이미지 작업부터 확인하세요.'
+    refresh: '저장된 결과 새로고침'
+    stop: '이 작업 중지'
+    activeTarget: '이번 작업에 사용'
+    costUnknown: '실제 비용을 알 수 없습니다.'
+    counts: '요청 {requested} · 수신 {received} · 저장 {imported}'
+    unknown: '상위 공급자의 생성 결과를 알 수 없습니다. 저장 문제를 고치려고 다시 생성하지 말고 이 작업을 대조 확인하세요.'
+    partial: '부분 결과'
+    reviewInstruction: '이미지의 어떤 부분을 확인해야 하나요?'
+    reviewDefault: '실제 이미지를 묘사하고 의도한 피사체, 구도, 눈에 띄는 결함을 점검하며 불확실한 점을 명확히 밝히세요.'
+    noCandidates: '생성된 후보가 아직 없습니다'
+    noCandidatesHint: '저장된 작업과 적격한 연결을 선택하거나 기존 작업으로 돌아가세요.'
+    select: '정교화 마스터로 지정'
+    selected: '선택된 마스터'
+    review: '실제 픽셀 검사'
+    notReviewed: '완료된 실제 픽셀 검사 결과가 아직 없습니다.'
+    refineTitle: '선택한 마스터를 기준으로 정교화'
+    selectionSeparate: '마스터를 선택하더라도 소설 내 이미지 용도가 자동으로 채택되거나 교체되지는 않습니다.'
+    keep: '유지할 요소'
+    keepHint: '한 줄에 제약 하나씩 입력.'
+    change: '무엇을 바꾸고 싶나요?'
+    referenceUnverified: '이 대상에서는 아직 참고 이미지 편집이 허용되지 않았습니다. 선택한 마스터와 요청 내용은 보존됩니다.'
+    refine: '정교화 변형 생성'
+    phase:
+      exploring: '후보 생성 중'
+      awaiting-selection: '선택 대기 중'
+      selected: '마스터 선택됨'
+      refining: '선택한 마스터 정교화 중'
+      stopped: '중지됨'
+      planning: '기획 중'
+      queued: '대기열에 등록됨'
+    attempt:
+      pending: '대기열에 있음'
+      running: '생성 중'
+      received: '이미지 수신됨'
+      unknown: '결과 알 수 없음'
+      failed: '시도 실패'
+      stopped: '시도 중지됨'
+    candidate:
+      received: '수신됨 · 보관함 등록 대기'
+      imported: '저장된 후보'
+      missing: '이미지 누락'
+      invalid: '이미지 사용 불가'
+    purposeLabel:
+      portrait: '캐릭터 일러스트'
+      avatar: '아바타'
+      costume: '복장 변형'
+      era: '시기 변형'
+      reference-edit: '참고 이미지 편집'
+      location: '장소'
+      prop: '소품'
+      emblem: '문장 / 휘장'
+      scene: '장면 삽화'
+      cover: '표지 아트'
+      passage: '구절 삽화'
+    sourceContext: '출처 컨텍스트'
+    chooseSource: '이 작품에서 출처 선택'
+    projectSource: '프로젝트'
+    openSource: '출처 컨텍스트 열기'
+    history: '저장된 이미지 작업'
+    chooseOperation: '저장된 작업 선택'
+    restore: '저장된 작업 복원'
+    historyUnavailable: '현재 문서에서는 작업 기록을 읽을 수 없습니다.'
+    historyEmpty: '저장된 이미지 작업을 찾지 못했습니다.'
+    historyWindow: '최근 50개 작업만 표시되며, 더 오래된 작업은 이 목록에 나오지 않습니다.'
+    restoreHint: '복원 시 해당 원본 작업을 읽어옵니다. 출처나 설정이 변경되면 복원이 제한될 수 있습니다.'
+    method: '생성 방식'
+    savedMethod: '저장된 레시피 사용'
+    intentMethod: '내 의도에 맞춰 기획'
+    intent: '이 이미지로 무엇을 표현하고 싶나요?'
+    intentHint: 'AI가 이 의도와 현재 적격 출처를 결합해 후보를 기획하고 생성합니다. 저장된 기본 레시피는 바뀌지 않습니다.'
+    directionCount: '시각 방향 수'
+    variantsPerDirection: '방향당 이미지 수'
+    maxImages: '총 이미지 수 상한'
+    maxImagesHint: '탐색과 정교화를 모두 포함한 새 작업의 총 장수 상한입니다. 기본값은 정교화 1회분을 예비로 비워두며 직접 바꿀 수 있습니다. 이는 계정 할당량이 아닙니다.'
+    limitInvalid: '표시된 범위 내의 정수를 입력하세요. 이미지 상한은 요청한 모든 탐색 이미지를 포함해야 합니다.'
+    planGenerate: '기획 후 후보 생성'
+    acceptedLimit: '허용 상한 {maximum} · 잔여 {remaining}'
+    planTitle: '출처 기반 시각 기획'
+    directionsTitle: '저장된 시각 방향'
+    readRecipes: '저장된 방향 레시피 읽기'
+    savedRecipe: '저장된 레시피'
+    prompt: '프롬프트'
+    negativePrompt: '생성 시 제외할 요소'
+    requestedDirection: '요청 장수: {count}'
+    claimSources: '출처'
+    identity: '정체성'
+    outfit: '복장'
+    style: '스타일'
+    era: '시기'
+    sceneState: '장면 상태'
+    planKeep: '유지'
+    planAvoid: '회피'
+    planChecks: '점검 항목'
+    directionChange: '변경'
+    recipeSource:
+      agent: 'AI가 저장한 버전'
+      user: '작가가 저장한 버전'
+    claimKind:
+      fact: '사실'
+      inference: '추론'
+      proposal: '제안'
+      temporary: '임시'
+    planningStatus:
+      planning: '출처 기반 기획 중'
+      ready: '시각 기획 저장됨'
+      unknown: '기획 결과를 알 수 없습니다. 다시 제출하기 전에 복원하거나 대조 확인하세요.'
+      failed: '기획 실패'
+    sceneSource: '장면'
+    usageTarget: '기타 이미지 용도'
+    chooseUsageTarget: '이미지 용도 선택'
+    useTarget: '선택한 용도로 사용'
+    targetUsed: '선택한 용도에 적용됨'
+    usesUnavailable: '현재 문서에는 사용할 수 있는 이미지 용도 대상이 없습니다.'
+    usageKind:
+      project-cover: '프로젝트 표지'
+      character-avatar: '캐릭터 아바타'
+      scene-illustration: '장면 삽화'
+      atlas-base-image: '지도 바탕 이미지'
+      atlas-landmark-visual: '랜드마크 콘셉트 아트'
+    applyCompiledToIntent: '의도 입력란에 채우기'
+    deriveSourceAsset: '원본 에셋: {assetId}'
+    exportedMaskAttached: '스케치 캔버스에서 내보낸 1-bit 인페인트 마스크 첨부됨'
+    proposePipelineWithHandoff: '이 설정으로 승인 대기열에 추가'
+    loadDirectionToTab: '캔버스 탭에서 편집'
+  atlas:
+    handoffLandmarkBanner: '세계 도감에서 "{name}"의 장소 분위기와 현재 시점 상태를 불러왔습니다. 초안만 미리 채워지며 자동으로 이미지를 생성하거나 요금을 청구하지 않습니다.'
+    handoffBaseImageBanner: '세계 도감에서 "{name}"의 바탕 지도 초안 방향을 가져왔습니다. 모델과 프롬프트를 확인한 뒤 직접 생성 버튼을 눌러 주세요.'
+    handoffPromptLandmark: '랜드마크 콘셉트 아트: {name}.'
+    handoffPromptBaseMap: '세계 지도 바탕 이미지 초안: {name}, 조감도 수채 고지도 스타일, 선명한 지형 위계, 랜드마크 표기 여백 확보.'
+    handoffPromptState: '현재 시점 상태: {state}.'
+    handoffPromptStoryTime: '이야기 시점: {time}.'
+    handoffPromptAtmosphere: '장소 분위기 및 환경 특징: {atmosphere}.'
+    returnToAtlas: '세계 도감으로 돌아가기'
+    dismissBanner: '확인'
+    setAsBaseImage: '🗺️ 지도 바탕 이미지로 설정'
+    bindAsLandmark: '📍 랜드마크 콘셉트 아트로 연결'
+    selectMapTitle: '대상 지도 선택'
+    selectMapLabel: '이 이미지를 어느 지도의 바탕 이미지로 설정할까요?'
+    selectMapConfirm: '바탕 이미지로 설정 후 네 모서리 정렬'
+    bindLandmarkTitle: '랜드마크 콘셉트 아트로 연결'
+    bindLandmarkLabel: '연결할 장소 또는 지도 랜드마크 선택'
+    bindLandmarkPlaceholder: '대상 장소를 선택하세요'
+    bindLandmarkConfirm: '연결 확인'
+    cancel: '취소'
+    noAtlasMap: '현재 프로젝트에 아직 세계 지도가 없습니다. 먼저 세계 도감에서 새 지도를 만드세요.'
+    noAtlasLocation: '현재 프로젝트에 연결할 수 있는 지도 랜드마크나 장소 카드가 없습니다.'
+    baseImageAdopted: '지도 바탕 이미지로 설정했습니다. 세계 도감에서 네 모서리 드래그 정렬 모드로 이동합니다.'
+    baseImageFailed: '지도 바탕 이미지로 설정하지 못했습니다: {reason}'
+    landmarkBound: '이미지를 "{name}"의 랜드마크 콘셉트 아트로 연결했습니다.'
+    landmarkBindFailed: '랜드마크 콘셉트 아트 연결 실패: {reason}'
+  managed:
+    references: '관리형 생성 참고 이미지'
+    savedRecipeHint: '프로젝트에 가져온 이미지를 사용합니다. 저장하면 작업 버전이 생성되고 수동 스튜디오가 다시 로드됩니다. 생성하기 전에 해당 저장 버전을 불러와 선택하세요.'
+    prepareFirst: '먼저 선택한 이미지 모델을 준비해 로컬 참고 이미지 지원 여부를 확인하세요.'
+    referenceImage: '관리형 참고 이미지'
+    chooseImage: '가져온 이미지 선택'
+    baseStrength: '바탕 이미지 강도'
+    baseNoise: '바탕 이미지 노이즈'
+    saveBase: '바탕 이미지로 저장'
+    saveVibe: 'Vibe 참고로 저장'
+    savePrecise: '정밀 참고로 저장'
+    removeBase: '바탕 이미지 제거'
+    removeReference: '참고 이미지 제거'
+    editMode: '정교화 방식'
+    wholeImage: '전체 이미지 정교화 (img2img)'
+    inpaint: '마스크 영역 부분 재채색 (inpaint)'
+    configuredRemoteUnknown: '로컬 정교화 모드는 설정되었으나 원격 모델과 계정 사용 가능 여부는 아직 검증되지 않았습니다.'
+    maskHint: '수동 스튜디오에서 크롭 영역과 가로·세로 크기가 같은 마스크를 가져오세요. 크롭 영역은 마스터 원본 이미지 픽셀 좌표를 사용하며 Main이 마스크를 검증해 전체 원본 이미지를 합성합니다.'
+    mask: '관리형 크롭 영역 마스크'
+    rect:
+      x: '크롭 X'
+      'y': '크롭 Y'
+      width: '크롭 너비'
+      height: '크롭 높이'
+    inpaintStrength: '부분 재채색 강도'
+    fullSize: '크롭 크기로 생성'
+    customSize: '생성 영역 크기 지정'
+    size:
+      width: '생성 영역 너비'
+      height: '생성 영역 높이'
+    invalidMask: '크롭 영역과 일치하는 마스크와 최소 64 × 64픽셀 이상의 유효한 원본 영역을 선택하세요. 사용자 지정 크기는 64~2048 사이의 64 배수여야 하며 총 면적은 1536 × 2048픽셀을 넘을 수 없습니다.'
+    localDerivative: '로컬 전체 원본 합성 결과 · 공급자 샘플 1장'
+    draftReferenceRestriction: '현재 초안 모델에서는 Vibe 또는 정밀 참고를 새로 추가할 수 없습니다. 수동 스튜디오에서 참고 이미지를 지원하는 초안 모델을 선택하세요. 기존 저장 레시피의 지원 실행 방식은 유지됩니다.'
+  workbench:
+    tabsLabel: '시각 작업대 하위 모드'
+    submode:
+      compose: '창작 및 생성'
+      director: '비주얼 디렉터 및 표지'
+      evolution: '화풍 진화 실험실'
+      batch: '일괄 대기열 및 후보 풀'
+      publish: '출판 및 파생물 패키징'
+    bossBlur:
+      'on': '프라이버시 가림 켜짐'
+      'off': '프라이버시 가림 꺼짐'
+      shieldTitle: '화면이 프라이버시 가림 처리됨'
+      shieldHint: '사생활 보호 모드가 켜져 있어 마우스를 올려도 원본이 노출되지 않습니다.'
+      revealOnce: '이 이미지 임시 보기'
+      hideAgain: '다시 가리기'
+    detail:
+      title: '시각 에셋 상세 및 레시피'
+      openButton: '레시피 및 상세'
+      close: '상세 닫기'
+      resize: '상세 패널 너비 조절'
+      tabOverview: '레시피 및 채택'
+      tabStealth: 'Stealth PNG 복원'
+      tabSpoiler: '스포일러 방지 및 주석'
+      noAsset: '이미지를 선택하거나 완성된 PNG를 끌어다 놓아 레시피를 확인하세요.'
+      promptPositive: '긍정 프롬프트'
+      promptNegative: '부정 제외어'
+      params: '생성 파라미터'
+      derivationChain: '파생 계보'
+      backlinks: '정본 참조 위치'
+      noBacklinks: '현재 어떤 설정 카드나 챕터에도 연결되어 있지 않습니다.'
+      adoptCanon: '원클릭 정본 채택'
+      adoptTarget: '채택 대상 슬롯'
+      deriveVariant: '변형 파생'
+      deriveInpaint: '부분 재채색'
+      deriveLighting: '광영 변형'
+      deriveOutpaint: '화면 확장 (Outpaint)'
+      stealthDropTitle: 'NovelAI 완성 이미지를 끌어다 놓거나 선택하세요 (Stealth PNG 은닉 및 텍스트 청크 지원)'
+      stealthChooseFile: 'PNG 파일 선택해 분석'
+      stealthFound: '생성 레시피를 무손실 추출했습니다'
+      stealthNotFound: 'NovelAI 숨김 메타데이터 또는 텍스트 청크 레시피를 찾지 못했습니다.'
+      stealthRestore: '창작실로 원클릭 복원'
+      spoilerStageLabel: '스포일러 방지 발효 시점 / 단계'
+      spoilerStagePlaceholder: '예: 제12화 각성 후, 3권 전투 손상'
+      spoilerPublicMask: '공개 위장 모습 표시 (진정한 모습 비공개)'
+      spoilerBlurOverride: '개별 이미지 프라이버시 정책'
+      blurAuto: '전역 프라이버시 가림 따르기'
+      blurForceBlur: '항상 가리기'
+      blurForceClear: '항상 표시하기'
+      saveAnnotation: '스포일러 방지 주석 저장'
+      spoilerSaveFailed: '스포일러 주석 저장 실패'
+      originKind:
+        generated: 모델 생성
+        imported: 로컬 가져오기
+        derived: 파생 변형
+        cover: 표지 합성
+      derivationKind:
+        root: 최초 원본
+        variant: 변형
+        inpaint: 부분 다시 그리기
+        outpaint: 화면 확장
+        lighting_variant: 조명 변형
+        upscale: 고화질 확대
+        enhance: 고화질 보정
+        director_op: 이미지 도구 처리
+        cover_composite: 표지 합성
+      metadataSource:
+        stealth_png: 숨김 레시피
+        png_text: 내장 레시피
+        sidecar: 스튜디오 레시피
+        none: 내장 레시피 없음
+      targetKind:
+        project: 작품 전체
+        volume: 권
+        character: 캐릭터
+        location: 장소
+        item: 아이템
+        organization: 조직
+        scene: 장면
+        chapter: 화
+        atlas_map: 세계 지도
+        atlas_object: 지도 랜드마크
+      paramSeed: 시드 {value}
+      paramSteps: 스텝 {value}
+      paramCfg: 가이던스 {value}
+      savedRecipeTitle: '저장된 생성 레시피'
+      loadToTabBtn: '캔버스 탭으로 불러오기'
+      forkToTabBtn: '여기서 분기하기'
+      reverseDnaBtn: '캐릭터 DNA 추출'
+      reverseDnaApplyBtn: '캐릭터 DNA 슬롯에 채우기'
+      reverseDnaEmpty: '이 이미지 메타데이터에서 재사용 가능한 캐릭터 외모 태그를 찾지 못했습니다.'
+      reverseDnaFailed: '캐릭터 DNA 추출에 실패했습니다. 이미지에 읽을 수 있는 레시피 메타데이터가 있는지 확인하세요.'
+    canvas:
+      title: '라이트 스케치 및 부분 재채색 캔버스'
+      toolColorBlock: '부드러운 색면 브러시'
+      toolLine: '세선 브러시'
+      toolMask: '마스크 브러시'
+      toolEraser: '지우개'
+      toolPin: '참고 핀'
+      brushSize: '브러시 굵기'
+      undo: '실행 취소'
+      redo: '다시 실행'
+      clear: '레이어 비우기'
+      toggleGrid: '삼분할 구도선'
+      exportMask: '마스크 내보내기'
+      exportSketch: '스케치 내보내기'
+      seamWarning: '마스크 브러시가 가장자리에서 32px 이내여서 이음새가 생길 수 있습니다. 브러시를 좁히거나 재채색 영역을 조금 넓혀 주세요.'
+      colorBlockGuide: '그림 경험이 없다면 6색 부드러운 색면으로 인물, 건축, 광원 위치를 잡는 것을 권장합니다(거친 선화보다 성공률이 높으며 권장 강도는 0.62–0.72).'
+      semanticPalette: '시맨틱 색면'
+      paletteSky: '하늘 및 분위기'
+      paletteCharacter: '전경 캐릭터'
+      paletteTerrain: '지형 및 지면'
+      paletteWater: '물결 및 영기'
+      paletteArchitecture: '건축 및 기물'
+      paletteLight: '주광 및 초점'
+      pinsCount: '참고 위치 {count}개 고정됨'
+      maskReady: '1-bit 부분 재채색 마스크를 내보냈습니다'
+    compare:
+      curtainMode: '슬라이더 비교'
+      sideBySideMode: '좌우 나란히'
+      backdropChecker: '체크무늬'
+      backdropLight: '밝은 배경'
+      backdropDark: '어두운 배경'
+      sliderLabel: '드래그해 전후 화면 비교'
+      beforeLabel: '조정 전'
+      afterLabel: '조정 후'
+    compose:
+      viewStage: '단독 보기'
+      viewCompare: '전후 비교'
+      viewSketch: '스케치 및 마스크'
+      capsuleDna: '캐릭터 DNA'
+      capsuleOutfit: '현재 복장'
+      capsuleAtmosphere: '장면 분위기'
+      intentPlaceholder: '예: 비 내리는 밤 고풍스러운 정자 아래, 주인공이 등불을 들고 뒤돌아보며, 산들바람에 짙은 남색 옷자락이 나부끼고 차가운 달빛이 청석 바닥에 비친다.'
+      assembleButton: '프롬프트 조합 및 검증'
+      assembling: '조립 및 검증 중…'
+      verifiedBadge: 프롬프트 정리 완료 · 스포일러 방지 적용됨
+      opusFreeBadge: 표준 무료 크기
+      estimatedAnlas: "예상 소모: {count} 포인트"
+      stopAnlasLabel: 잔액 보호 하한선
+      stopAnlasHint: 포인트 잔액이 이 수치 아래로 내려가기 전에 자동으로 안전 정지해 의도치 않은 소모를 방지합니다.
+      stopAnlasPill: "잔액 보호 하한선: {count} 포인트"
+      textGuardTitle: 이미지 내 텍스트
+      dictSearchPlaceholder: 한국어/영어 태그, 레시피 또는 버전 팁 검색…
+      dictTabTags: '이중언어 사전'
+      dictTabRecipes: '내장 레시피'
+      dictTabGuides: '버전 가이드'
+      dictTabCodex: '개인 코덱스'
+      dictCodexEmpty: '개인 코덱스가 비어 있습니다. 「설정 → 시각 사전 및 코덱스」에서 개인 노트나 프롬프트 파일을 가져오세요.'
+      coordsTitle: '다중 캐릭터 5×5 공간 좌표 배치'
+      coordsBleedWarning: '두 캐릭터 간 거리가 0.18 미만이어서 머리색과 의상 색 번짐이 발생할 수 있습니다. 위치를 띄워 주세요.'
+      coordsAutoSeparate: '안전 거리로 자동 분리'
+      addCharacterSlot: '캐릭터 슬롯 추가'
+      engineLabel: '대상 생성 엔진'
+      sizePresetLabel: '캔버스 규격'
+      antiSplitLabel: 화면 분할 방지
+      compiledPreview: '컴파일된 페이로드 미리보기'
+      droppedSlopNotice: '저효율 불용어 {count}개를 자동 정리하고 정확한 시각 앵커로 대체했습니다.'
+      stealthQuickDrop: '이미지 끌어다 레시피 복원'
+      capsuleAtmospherePlaceholder: '예: 해 질 녘 창가, 부드러운 따뜻한 역광 (선택)'
+      capsuleDnaPlaceholder: '예: 단발머리, 호박색 눈동자, 부드러운 옆모습 (선택)'
+      capsuleOutfitPlaceholder: '예: 일상 재킷, 상징 소품 (선택)'
+      chapterPrefix: '챕터'
+      directProposalTitle: '컴포저 단일 생성'
+      directProposeFailed: '생성 제안 제출 실패: {reason}'
+      directProposeSuccess: 정리된 프롬프트를 승인 대기열에 추가했습니다 (예상 {estimated} 포인트 · 보호 하한 {stopAnlas} 포인트)
+      genderFemale: 여성 캐릭터
+      genderMale: 남성 캐릭터
+      genderNeutral: 공용 주체
+      genderTagLabel: 주체 성별
+      locationPrefix: '장소'
+      pickCharacterCard: '캐릭터 설정 카드 선택 (슬롯별 독립)'
+      pickSceneOrChapter: '장소 카드 또는 챕터 선택'
+      styleUnlockedShort: 화풍 미설정 · 설정하기
+      emptyStageTitle: '아직 미리보기 이미지가 없습니다'
+      emptyStageDesc: '오른쪽에서 장면을 설명하고 생성을 시작하거나 상단 바에서 기존 이미지를 가져오세요.'
+      sizeLandscape: '1216 × 832 (가로 삽화 / 삼면도)'
+      sizePortrait: 832 × 1216 (세로 스탠딩 / 3:4 표지)
+      sizeVertical916: 768 × 1344 (9:16 세로 화면 표지 / 숏폼)
+      sizeSquare: '1024 × 1024 (정사각형 아바타)'
+      sizeWide: 1408 × 960 (와이드 가로 이미지)
+      slotPrefix: '슬롯'
+      textGuardPlaceholderShort: 이미지에 표시할 텍스트 (선택)
+      fallbackGuideTextTitle: 이미지 내 텍스트 보호 안내
+      fallbackGuideArtistTitle: 작가 화풍 가중치 권장 안내
+      engineCustomCompatible: 사용자 지정 호환 엔진
+      managedOpsDrawerTitle: '다방향 AI 기획 및 관리 내역'
+      managedOpsDrawerSubtitle: '필요 시 출처 기반 기획, 다방향 탐색, 실제 픽셀 검토 및 저장된 작업 복구'
+    tabs:
+      barLabel: '이미지 캔버스 탭'
+      defaultTabTitle: '캔버스 {index}'
+      renameLabel: '캔버스 탭 이름 바꾸기'
+      tabActions: '탭 작업'
+      rename: '이름 바꾸기'
+      duplicate: '탭 복제'
+      close: '탭 닫기'
+      newCanvas: '새 캔버스'
+    tagEditor:
+      tagCount: '태그 {active}/{total}'
+      modeLabel: '프롬프트 편집 모드'
+      modeBlocks: '블록'
+      modeText: '텍스트'
+      editTagLabel: '태그 블록 편집'
+      chipHint: '클릭하여 전환 · 더블클릭으로 편집 · 드래그 또는 Alt+←/→로 순서 변경'
+      decreaseWeight: '가중치 낮추기'
+      increaseWeight: '가중치 높이기'
+      removeTag: '태그 삭제'
+      addTagInputLabel: '새 태그 추가'
+      emptyPlaceholder: '쉼표나 Enter로 구분해 태그를 입력하거나 자연어로 직접 입력하세요…'
+      appendPlaceholder: '+ 태그 추가 (쉼표 또는 Enter)'
+    aiDraft:
+      bannerPrefix: 'AI가 프롬프트를 업데이트함: {summary}'
+      undoBtn: '실행 취소'
+    cabin:
+      tabsLabel: '프롬프트 도크 탭'
+      tabPrompt: '프롬프트'
+      tabParams: '파라미터'
+      tabRefs: '참고'
+      paramsModified: '파라미터 조정됨'
+      styleLockChipActive: '화풍 잠금: {name}'
+      sceneChipDefault: '장소 / 챕터'
+      dictBtn: '사전'
+      v5ControlsBtn: '제어 태그'
+      ctrlVeryAesthetic: '수려한 화풍'
+      ctrlMasterpiece: '걸작 화질'
+      ctrlHighComplexity: '고밀도 디테일'
+      ctrlCinematicLight: '시네마틱 조명'
+      ctrlDepthOfField: '피사계 심도'
+      ctrlRimLight: '림 라이트'
+      ctrlDynamicAngle: '역동적 광각'
+      ctrlDetailedBg: '정교한 배경'
+      negativeDefaultHint: '기본 품질 제외어가 활성화되어 있습니다 (클릭하여 편집)'
+      negativePlaceholder: '화면에 제외할 요소를 쉼표로 구분해 입력하세요…'
+      charactersLabel: '캐릭터'
+      addCharShort: '캐릭터'
+      spatialGridBtn: '5×5 배치'
+      samplerLabel: '샘플러'
+      stepsFreeHint: '28스텝 이하는 표준 무료 생성 범위에 해당합니다'
+      stepsPaidHint: '28스텝을 초과하면 해상도와 스텝에 따라 추가 포인트가 차감됩니다'
+      cfgLabel: '가이던스 ({value})'
+      managedOpsEntryHint: '다방향 AI 기획, 픽셀 검토 또는 저장된 작업 복구가 필요하신가요?'
+      managedOpsEntryBtn: '다방향 AI 기획 및 내역…'
+      managedOpsShort: '관리형 기획'
+      baseImageTitle: '바탕 이미지 (img2img)'
+      useCurrentStage: '현재 캔버스 사용'
+      baseImageNone: '바탕 이미지 없음 (텍스트 생성)'
+      editMaskBtn: '마스크 편집'
+      noMaskHint: '아직 인페인트 마스크가 없습니다. 스테이지를 「스케치 및 마스크」로 전환해 그려 주세요.'
+      drawMaskBtn: '스테이지에서 마스크 그리기'
+      aiAssistBtn: 'AI 정리'
+      aiAssistNoTextModelHint: '태그 정리는 오프라인으로 동작하며, 다듬기와 번역은 텍스트 모델 설정이 필요합니다'
+      aiAssistTidy: '로컬에서 태그 정리 및 정규화'
+      aiAssistRewrite: 'AI 장면 다듬기 및 확장'
+      aiAssistTranslate: 'AI 영어 시각 태그로 변환'
+      aiAssistEmpty: '정리하거나 다듬기 전에 먼저 긍정 프롬프트를 입력하세요.'
+      aiAssistUnavailable: '다듬기 또는 번역에 사용할 수 있는 텍스트 모델이나 스튜디오 서비스가 없습니다.'
+      aiAssistTidyDone: '프롬프트 태그를 정리하고 정규화했습니다.'
+      aiAssistRewriteDone: 'AI로 프롬프트를 다듬었습니다.'
+      aiAssistTranslateDone: '프롬프트를 시각 태그로 번역했습니다.'
+    genBar:
+      seedLabel: '시드'
+      seedRandomPlaceholder: '무작위 시드'
+      randomizeSeed: '시드 무작위 생성'
+      configureConnectionBtn: '연결 설정'
+      generateBtn: '생성'
+      moreGenerateActions: '추가 생성 옵션'
+    stageBar:
+      collapseCanvas: '캔버스 접기'
+      expandCanvas: '캔버스 펼치기'
+      adoptBtn: '채택 대상'
+      inpaintBtn: '부분 재채색'
+      outpaintBtn: '화면 확장'
+      inspectBtn: '확대 / 상세'
+      managedMediaFoldTitle: '관리형 미디어 및 빠른 연결 ({count})'
+    director:
+      boardTitle: '스마트 비주얼 디렉터 제작 보드'
+      coverTitle: '표지 안전 영역 및 타이포그래피 공방'
+      policyLabel: '디렉터 개입 단계'
+      policyAutoPropose: 제작 목록 자동 추천
+      policyMilestoneOnly: 주요 전환점만 추천
+      policyManualOnly: '수동 체크리스트 전용'
+      cadenceLabel: '작품 시각 리듬 프리셋'
+      cadenceBalanced: '웹소설 연재 균형형'
+      cadenceLightNovel: '라이트노벨 삽화 비율'
+      cadenceMilestone: 핵심 명장면 삽화만
+      cadenceMinimal: 간소화 모드 (표지와 아바타만)
+      rescanButton: '작품 전체 기회 재스캔'
+      estimatedPointsShort: 예상 {count} 포인트
+      filterAll: '전체 범주'
+      filterTierAll: 모든 역할 비중
+      tier:
+        S: 핵심 주연
+        A: 주요 인물
+        B: 고정 조연
+        C: 단역
+      dagTitle: 권장 제작 순서
+      scoreLabel: '추천도'
+      dependsOn: '선행 권장'
+      enqueueDraft: 승인 대기열에 추가
+      loadToTabBtn: '캔버스 탭에서 편집'
+      enqueuedNotice: 승인 대기열에 추가되었습니다 (확인 후 생성됩니다)
+      dismiss: '보류 건너뛰기'
+      emptyPlan: 「작품 전체 기회 다시 스캔」을 눌러 설정과 화차 흐름에 맞는 시각 제작 제안을 정리해 보세요.
+      classLabel:
+        character_sheet_multi_view: '캐릭터 삼면도 설정화'
+        character_portrait: '캐릭터 스탠딩 및 아바타'
+        master_background: '장소 마스터 배경'
+        lighting_variant: '광영 변형 재활용'
+        event_cg: '챕터 이벤트 삽화'
+        book_cover: '작품 메인 표지'
+        volume_cover: '권별 표지'
+      defaultChapterTitle: '제 {index} 화'
+      defaultLightingLabel: '비 오는 밤 등불 조명'
+      defaultVolumeTitle: '제 {index} 권'
+      unnamedCharacter: '이름 없는 캐릭터'
+      unnamedLocation: '이름 없는 장소'
+      listSeparator: ", "
+      signalTag:
+        opening_hook_ch1_3: 초반 훅 명장면
+        emotional_reservoir_extreme: 강렬한 감정 전환점
+        emotional_reservoir_moderate: 중상급 감정 기복
+        story_unit_or_volume_climax: 화·권 클라이맥스
+        major_twist_or_unmask: 핵심 반전/정체 공개
+        relationship_shift: 핵심 관계 급변
+        visual_imagery_density: 시각적 묘사 풍부
+        cast_faction_tension: 핵심 인물 간 긴장감
+      rationale:
+        tierSMasterAnchor: 핵심 주연은 먼저 다각도 설정 삼면도({width}×{height})를 제작해 작품 전체의 얼굴과 의상 기준점으로 삼는 것이 좋습니다.
+        appearanceDrift: 캐릭터 외모 설정 변경이 감지되었습니다. 일관성을 위해 핵심 반신 스탠딩을 갱신해 보세요.
+        tierSPortrait: 핵심 주연의 세로 스탠딩({width}×{height})을 삼면도 모습에 맞춰 추가 제작합니다.
+        activeEvolutionStage: 캐릭터가 새로운 전개 단계에 진입했습니다. 해당 단계 모습의 스탠딩 추가를 권장합니다 (스포일러 확인 완료).
+        tierAPortrait: 주요 인물은 단독 반신 스탠딩({width}×{height}) 제작을 권장합니다.
+        tierBThresholdMet: 고정 조연의 비중이 충분하므로 대형 삽화 대신 일괄 아바타 대기열({width}×{height})로 제작하는 것을 권장합니다.
+        tierBBelowThreshold: 이 고정 조연은 아직 등장 비중이 적어 추후 제작 여부를 결정하는 것이 좋습니다.
+        tierCSkip: 단역 인물은 단독 스탠딩을 만들지 않고 필요할 때 단체 장면에 등장시키는 것으로 충분합니다.
+        masqueradePublicMask: 정체를 숨긴 인물의 공개용 위장 모습을 제작해 정체 공개 전 스포일러를 방지합니다.
+        masqueradeTrueForm: 이야기가 정체 공개 시점을 지나 안전하게 본래 모습 스탠딩을 제작할 수 있습니다.
+        newVolumeHubLocation: 새 권의 핵심 무대입니다. 이후 장면 삽화와 주야간 조명 변형에 재사용할 수 있도록 인물 없는 기본 배경({width}×{height})을 먼저 제작하세요.
+        coreHubLocation: 등장 빈도가 높은 핵심 장소입니다. 여러 화의 삽화와 조명 변형에 활용할 수 있는 무인 기본 배경({width}×{height})을 먼저 제작하세요.
+        oneOffLocationSkip: 일회성 또는 저빈도 장소는 별도 기본 배경을 만들지 않고 상위 지역 배경을 그대로 이어받습니다.
+        lightingReuseExisting: 이 장소의 무인 기본 배경이 이미 있으므로 건축 구조를 유지한 채 조명 변형으로 바로 활용할 수 있습니다.
+        lightingReuseAfterMaster: 기본 배경이 완성되면 장을 넘나드는 일관성을 유지하며 주야간·날씨 조명 변형을 파생할 수 있습니다.
+        coverMilestoneA: 제목과 소개 문구가 준비되었습니다. 플랫폼 모바일 썸네일 안전 영역과 제목 배치가 포함된 초안 콘셉트 표지({width}×{height})를 먼저 만들어 보세요.
+        coverMilestoneB: 초반 3화와 전체 화풍이 확정되었으므로 정식 출시용 표지({width}×{height})를 다듬어 완성하는 것을 권장합니다.
+        volumeCoverRelay: 이 권에는 아직 권별 표지가 없습니다. 주요 등장인물과 새 무대를 조합한 시리즈 권 표지({width}×{height}) 제작을 권장합니다.
+        eventCgColor: "장면 추천도 {score}/100: 풀컬러 핵심 삽화({width}×{height}) 제작에 적합합니다."
+        eventCgColorWithSignals: "장면 추천도 {score}/100 (포인트: {signals}): 풀컬러 핵심 삽화({width}×{height}) 제작에 적합합니다."
+        eventCgMono: "장면 추천도 {score}/100: 흑백 스케치 삽화({width}×{height}) 제작에 적합합니다."
+        eventCgMonoWithSignals: "장면 추천도 {score}/100 (포인트: {signals}): 흑백 스케치 삽화({width}×{height}) 제작에 적합합니다."
+        eventCgCooldown: 직전 삽화와 간격이 가까워(추천도 {score}/100) 밀집을 피하기 위해 보류를 권장합니다.
+        eventCgVolumeCap: 이 권의 핵심 삽화 수량이 설정 상한에 도달해(추천도 {score}/100) 빈도가 자동 조절되었습니다.
+        eventCgCadenceDisabled: 현재 설정이 표지와 아바타 전용이므로 화차 내 삽화는 추천하지 않습니다.
+        eventCgLowScore: "장면 추천도 {score}/100: 현재로서는 단독 삽화를 배정할 필요가 없습니다."
+    cover:
+      milestoneLabel: '표지 단계'
+      milestoneA: 초안 콘셉트 표지
+      milestoneB: 정식 출시 표지
+      milestoneVolume: '권별 표지 릴레이'
+      aspectRatioLabel: 표지 비율
+      aspectRatioOption:
+        3:4: 3:4 표준 웹소설 (832×1216)
+        2:3: 2:3 라이트노벨 판형 (832×1216)
+        9:16: 9:16 세로 화면 / 숏폼 (768×1344)
+        1:1: 1:1 정사각형 표지 (1024×1024)
+        16:9: 16:9 가로 배너 (1344×768)
+      titlePositionLabel: 제목 위치
+      titlePositionTop: 상단
+      titlePositionBottom: 하단
+      schemeTitle: 표지 구도 방향 (3가지 중 선택)
+      schemeSingle: 단독 인물 집중 · 썸네일 강조
+      schemeWorld: '세계관 무드 실루엣'
+      schemeDual: '더블 주연 숙명 대립 텐션'
+      renderModeLabel: '책 제목 표현 방식'
+      renderModeKonva: 무문자 바탕 그림 + 편집 가능한 제목 배치 (권장)
+      renderModeNative: 이미지 생성 모델이 그림에 제목 직접 그리기
+      safeAreaTitle: 주요 플랫폼 100px 모바일 썸네일 안전 영역 미리보기
+      safeAreaOverlayToggle: '안전 영역 가이드선 표시'
+      bookTitleLabel: '작품 제목'
+      authorNameLabel: '작가명'
+      volumeNameLabel: '권명 / 부제'
+      fontStyleLabel: '제목 서체 무드'
+      fontXianxia: '고풍 무협·선협 서예체'
+      fontModern: '현대 도시 볼드 고딕체'
+      fontRomance: '로맨스 섬세 명조체'
+      exportComposite: 합성 표지 내보내기
+      enqueueCoverDraft: 표지 승인 대기열에 추가
+      loadToTabBtn: '탭에서 밑그림 보정'
+      authorPlaceholder: '저자명 (선택)'
+      backgroundAssetLabel: '표지 배경 에셋'
+      backgroundAssetNone: '단색 배경 / 프로젝트 기본 표지'
+      bookTitlePlaceholder: '작품 제목 입력'
+      exportCompositeFailed: '표지 합성 내보내기 실패: {reason}'
+      exportCompositeSuccess: '합성 표지 PNG 내보내기 완료 ({width}×{height})'
+      exportCompositeSuccessWithPath: '합성 표지 PNG 내보내기 완료 ({width}×{height}): {path}'
+      exportCompositeUnknownError: '표지 합성이 유효한 파일을 반환하지 않았습니다'
+      legendOcclusion: '플랫폼 배지 가림 영역'
+      legendSafeZone: '제목 안전 영역'
+      legendSpine: 'B6 책등 기준선'
+      platform:
+        jjwxc_romance: '진강 스타일 여백 표지'
+        light_novel_b6: '라이트노벨 B6 표지'
+        qidian_tomato_3_4: '치뎬 / 토마토 3:4 웹소설 표지'
+        vertical_webnovel_9_16: 세로형 웹소설 / 숏폼 9:16 표지
+      volumePlaceholder: '권 부제 (선택)'
+      setAsProjectCover: 작품 표지로도 설정
+      setAsProjectCoverSandboxDisabled: 샘플 작품 읽기 전용 모드에서는 표지를 변경할 수 없습니다
+      exportCompositeCoverUpdated: "합성 표지 PNG({width}×{height})를 내보내고 작품 표지로 설정했습니다: {path}"
+      dualOutputsSavedBadge: 2건 저장됨
+      dualOutputsSavedTitle: 텍스트 없는 원본 배경과 타이틀 포함 표지 2건을 모두 저장했습니다
+      dualCleanBaseLabel: 순수 배경(무텍스트)
+      dualTitledLabel: 타이틀 포함 표지
+      dualPreviewBtn: 미리보기
+      dualPreviewHideBtn: 미리보기 닫기
+    evolution:
+      title: '화풍 진화 실험실'
+      subtitle: 작가 가중치를 미세 조정하고 빠르게 선별해 몇 라운드 만에 작품 전용 통일 화풍을 완성합니다.
+      modeLabel: 기준 가중치
+      leftDispersion: 낮은 쪽 변동폭
+      rightDispersion: 높은 쪽 변동폭
+      softBalance: 전체 균형도
+      curveTitle: 가중치 샘플링 범위 미리보기
+      runExplore: '새 화풍 탐색 라운드 실행'
+      runBackcross: 초기 화풍으로 돌아가 다시 탐색
+      triageHint: '키보드 빠른 선별: ← 부모로 유지 · ↓ 영감 특선 · → 탈락'
+      keepBtn: '← 유지'
+      favoriteBtn: '↓ 특선'
+      discardBtn: '→ 탈락'
+      generationBadge: "{count}라운드"
+      decisionKeep: 기준으로 유지
+      decisionFavorite: 영감 즐겨찾기
+      decisionDiscard: 제외됨
+      macroTitle: 프롬프트 카드 및 빠른 조합
+      macroPlaceholder: '예: <화풍:청랭한 수묵>, <광영:무작위>, <구도:순차>'
+      importPack: '.xlsx / JSON 카드 팩 가져오기'
+      exportJson: 'JSON 카드 팩 내보내기'
+      exportXlsx: '.xlsx 카드 팩 내보내기'
+      lockBookStyle: '작품 전체 화풍 잠금으로 봉인'
+      stylePackName: '작품 화풍 팩 이름'
+      lockedSuccess: '프로젝트 BookStyleKit으로 봉인했습니다'
+      cardsListTitle: 저장된 프롬프트 카드팩 ({count}장)
+      cardsResetSuccess: 프롬프트 카드와 초기 화풍 계보를 기본 상태로 초기화했습니다.
+      defaultCardCamCategory: '카메라'
+      defaultCardCamName: '시네마틱 심도'
+      defaultCardLightCategory: '조명'
+      defaultCardLightName: '차가운 달빛 등불'
+      defaultCardStyleCategory: '화풍'
+      defaultCardStyleName: '맑은 수묵'
+      defaultStylePackNamed: '{name} · 작품 스타일 팩'
+      defaultStylePackUnnamed: '작품 통합 스타일 팩'
+      deleteCard: '카드 삭제'
+      exportFailed: '{format} 내보내기 실패'
+      exportJsonEmpty: 'JSON 내보내기 결과가 비어 있습니다'
+      exportJsonSuccess: '{file} 다운로드 완료 ({count}장)'
+      exportXlsxInvalid: 'XLSX 내보내기 데이터가 비어 있거나 잘못된 Base64입니다'
+      exportXlsxSuccess: '{file} 다운로드 완료 ({bytes} 바이트)'
+      gen1Backcross: 초기 화풍 혼합
+      importPackFailed: '프롬프트 카드 팩 가져오기 실패'
+      importSuccess: "{file} 파일을 가져와 저장했습니다 ({count}개 항목)"
+      importXlsxFailed: 'XLSX 프롬프트 카드 팩 가져오기 실패'
+      noSeedArtistsError: 탐색을 시작하기 전에 시드 작가를 입력하거나 기존 화풍 팩을 선택하거나 후보를 유지해 주세요.
+      resetCards: '팩 초기화'
+      seedArtistsHint: 작가명 또는 가중치 문자열(쉼표로 구분)을 입력하면 「기준으로 유지 / 영감 즐겨찾기」 선택과 결합해 탐색합니다.
+      seedArtistsLabel: 시드 작가 및 초기 화풍
+      seedArtistsPlaceholder: '예: artist_a:0.6, artist_b:0.5'
+      testPaintBtn: '캔버스 탭에서 시범 생성'
+      testPaintTabTitle: '화풍 테스트 #{index}'
+    batch:
+      title: '일괄 대기열 및 후보 풀'
+      tabMatrix: 다중 조합 일괄 생성
+      tabMissingCards: '이미지 없는 설정 카드 일괄 채우기'
+      tabQueue: '실행 대기열 및 후보 풀'
+      totalCombinations: '총 조합 수: {count}장'
+      proposeBatch: 일괄 초안 생성 후 확인하기
+      confirmDialogTitle: 일괄 생성 및 잔액 보호 확인
+      confirmDialogWarning: 확인 후 순서대로 한 장씩 생성하며, 포인트 잔액이 보호 하한선 아래로 떨어지면 자동으로 안전 일시정지됩니다.
+      confirmTotalImages: '이번 생성 예정 총 장수'
+      confirmEstimatedAnlas: 예상 소모 포인트
+      confirmStopAnlas: 잔액 보호 하한선
+      confirmApproveRun: 확인하고 대기열 실행 시작
+      pauseJob: '일시정지'
+      stopJob: '중지'
+      cancelJob: '취소'
+      reconcileJob: '대조 확인'
+      noMissingCards: '현재 불러온 모든 설정 카드에 시각 에셋이 연결되어 있거나, 설정 페이지에서 카드를 먼저 추가할 수 있습니다.'
+      approveFailed: '배치 승인 실행 실패: {reason}'
+      candidatePoolEmpty: '현재 필터 조건에 맞는 시각 에셋이 없습니다.'
+      candidatePoolTitle: '프로젝트 시각 후보 풀'
+      compiledPromptSample: 정리된 프롬프트 미리보기 (첫 번째 항목)
+      defaultActionCloseup: '핵심 장면 클로즈업'
+      defaultActionPortrait: '일상 반신 초상화'
+      defaultStyleWatercolor: '맑은 수채화'
+      defaultSubjectCompanion: '동료'
+      defaultSubjectProtagonist: '주인공'
+      deleteAsset: '삭제'
+      deleteDialogBody: '시각 에셋 "{assetId}"을(를) 제거할까요? 후보 풀 및 내보내기에서 제외됩니다.'
+      deleteDialogConfirm: '삭제 확인'
+      deleteDialogTitle: '시각 에셋 삭제 확인'
+      deleteFailed: '시각 에셋 삭제 실패: {reason}'
+      deleteSuccess: '시각 에셋 제거됨: {assetId}'
+      dimActions: '차원 B · 의상 / 동작 (줄당 하나)'
+      dimStyles: '차원 C · 화풍 / 작가 태그 (줄당 하나)'
+      dimSubjects: '차원 A · 캐릭터 / 주제 (줄당 하나)'
+      favorite: '즐겨찾기'
+      favoriteFailed: '즐겨찾기 업데이트 실패: {reason}'
+      favorited: '즐겨찾기됨'
+      favoritesOnly: '즐겨찾기만 보기'
+      imageCountValue: '{count}장'
+      jobProgressSummary: "{completed}/{total} · 보호 하한 {stopAnlas} 포인트"
+      liveJobsTitle: '진행 중인 배치 작업'
+      matrixProposalTitle: 다중 조합 일괄 생성 ({count}장)
+      missingCardsProposalTitle: '이미지 없는 설정 카드 일괄 보완 ({count}장)'
+      nextPage: '다음'
+      pageIndicator: '{current} / {total} 페이지'
+      pendingProposalsTitle: 승인 대기열
+      prevPage: '이전'
+      proposalSummary: "{count}장 · 예상 {estimated} 포인트 · 보호 하한 {stopAnlas} 포인트"
+      proposeFailed: '배치 초안 생성 실패: {reason}'
+      repeatFactor: '항목당 반복 횟수'
+      resumeFailed: '배치 작업 재개 실패: {reason}'
+      resumeJob: '재개'
+      runException: '배치 실행 오류: {reason}'
+      showAll: '전체 보기 ({count})'
+      showPaged: '페이지 보기'
+      statusCompleted: "일괄 작업이 완료되었습니다 ({completed}/{total}, 잔액 보호 하한: {stopAnlas} 포인트)"
+      statusFailed: 일괄 작업에 실패했습니다 ({failed}/{total}건 실패)
+      statusFailedWithReason: "일괄 작업에 실패했습니다 ({completed}/{total}): {reason}"
+      statusPartial: 일괄 작업이 부분 완료되었습니다 (성공 {completed}/{total}, 실패 {failed}, 확인 필요 {unknown})
+      statusPartialWithReason: "일괄 작업이 부분 완료되었습니다 (성공 {completed}/{total}, 실패 {failed}, 확인 필요 {unknown}): {reason}"
+      statusResuming: '배치 작업 {jobId} 재개 중…'
+      statusRunningInQueue: "확인되어 제출되었습니다 (총 {total}장, 잔액 보호 하한: {stopAnlas} 포인트). 대기열에서 순차 실행 중…"
+      statusStopAnlas: 포인트 잔액이 보호 하한선({stopAnlas} 포인트) 아래로 내려가 이후 생성을 안전하게 일시정지했습니다
+      statusStopAnlasWithReason: "잔액 보호 일시정지가 작동했습니다 (하한 {stopAnlas} 포인트): {reason}"
+      statusStoppedOrPaused: "일괄 작업이 중지 또는 일시정지되었습니다 (상태: {status}, {completed}/{total} 완료)"
+      statusSubmitted: "확인되어 대기열에 제출되었습니다 (잔액 보호 하한: {stopAnlas} 포인트)"
+      statusUnknown: '원격 생성 결과 불명 ({unknown}건 수동 대조 필요), 자동 재시도 차단됨'
+      statusUnknownWithReason: '원격 결과 불명으로 자동 재시도를 중지했습니다. 수동 대조가 필요합니다: {reason}'
+      stepsLabel: 샘플링 스텝
+      legacyEngineReadonlyBadge: 구버전 모델(0.5.0 읽기 전용)
+    publish:
+      title: '출판 및 파생물 패키징'
+      hardlinkNotice: "원본 이미지 보호가 켜져 있습니다: 내보내거나 이미지 정보를 지울 때 자동으로 사본을 분리하므로 원본 보관함은 절대 손상되지 않습니다."
+      metadataPolicyTitle: 내보내기 이미지 정보 개인정보 보호 정책 (단일 선택)
+      policyWipe: '외부 공개 · 모든 메타데이터 완전 삭제 (개인 프롬프트 유출 방지를 위해 연재 플랫폼·SNS·전자책 배포 시 권장)'
+      policyRestore: 내부 보관 · 고화질 확대 후 원본 레시피 정보 유지 (추후 추적 및 재현 용이)
+      preflightTitle: '원고 시각 완성도 사전 점검'
+      runPreflight: '내보내기 시각 사전 점검 실행'
+      bundleTitle: '원클릭 출판 및 파생물 패키징'
+      exportEpubBundle: '삽화 포함 EPUB 3 원고 빌드'
+      exportPdfBundle: '삽화 포함 PDF 원고 빌드'
+      exportPoster: '인물 관계 포스터 내보내기'
+      runPublishPipeline: '출판 전 처리 및 파일명 일괄 변경 실행'
+      renamePreview: '첫 출력 파일명 미리보기'
+      bundleExportFailed: '{format} 삽화 포함 원고 패키징 실패'
+      downloadUnsupported: '현재 환경에서는 브라우저 파일 다운로드를 지원하지 않습니다'
+      downloadedBinary: '{file} 다운로드됨 ({bytes} 바이트, 시각 에셋 {count}개 포함)'
+      downloadedPrintableHtml: '인쇄용 삽화 HTML 다운로드됨: {file} (시각 에셋 {count}개 포함)'
+      downloadedText: '{file} 다운로드됨 (시각 에셋 {count}개 포함)'
+      emptyChaptersError: '내보낼 실제 챕터 본문이 없습니다. 먼저 챕터를 작성하고 저장하세요.'
+      exportedToPath: '{path}(으)로 내보냄 (시각 에셋 {count}개 포함)'
+      flushDirtyFailed: '미저장 변경사항 저장에 실패하여 최신 본문을 읽을 수 없습니다'
+      includeDate: '파일명에 날짜 추가'
+      includeSequence: '파일명에 순번 추가'
+      noActiveAssetsError: '출판 가능한 유효 시각 에셋이 없습니다 (삭제되지 않은 이미지를 먼저 생성하거나 가져오세요).'
+      noExportPayloadError: '메인 프로세스가 저장 가능한 바이너리, HTML 또는 출력 경로를 반환하지 않았습니다'
+      outputDir: '출력 디렉터리'
+      pdfWriteFailed: 'PDF 렌더링 저장 실패'
+      posterExportFailed: '인물 관계도 포스터 내보내기 실패'
+      posterExportedPath: '인물 관계도 포스터 팩을 {path}(으)로 내보냄 (기밀 마스킹 {redacted}건)'
+      posterGeneratedPack: '인물 관계도 포스터 팩 {packId} 생성됨 (기밀 마스킹 {redacted}건)'
+      preflightIllustrationsCount: '삽화 합계: {count}'
+      preflightIssuesCount: '안내 항목: {count}'
+      preflightNeedsAttention: '보완 필요한 시각 항목 있음'
+      preflightPass: '시각 사전 점검 통과'
+      previewCoverLabel: 'cover_final'
+      publishRunFailed: '출판 파이프라인 처리 실패'
+      publishRunSuccess: "{count}개의 출판 처리를 완료했습니다 (원본 보호 {detached}건, 출력 경로: {dir})"
+      toolDownloadable: '설정에서 필요 시 다운로드'
+      toolPendingCalibration: 체크섬 보정 대기 (다운로드 불가)
+      toolReinstallRequired: 실행 파일 누락 (재설치 필요)
+      toolReady: 준비됨 (로컬 무료)
+      upscalerPendingCalibrationGuidance: 로컬 고화질 확대 도구의 공식 체크섬 검증이 대기 중이므로 이 버전에서는 원클릭 다운로드를 사용할 수 없습니다. 확대 없이 바로 출판 내보내기를 실행할 수 있습니다.
+      upscalerReinstallGuidance: 이전 확대 도구 아카이브에 실행 가능한 파일이 없어 로컬 고화질 확대를 사용할 수 없습니다. 「설정 → 비주얼 사전 및 로컬 도구」에서 폴더를 정리해 주세요.
+      upscalerInstallGuidance: 로컬 고화질 확대 도구가 아직 준비되지 않았습니다. 무료 로컬 확대를 사용하려면 「설정 → 비주얼 사전 및 로컬 도구」에서 상태를 확인해 주세요.
+      upscalerNotReadyError: 선택한 로컬 고화질 확대 도구가 설치되지 않았거나 실행 준비가 되지 않아 요청을 중단했습니다. 「없음」을 선택하거나 설정에서 도구 상태를 확인해 주세요.
+      untitledBook: '제목 없는 작품'
+      writeNullComment: '메타데이터 제거 후 빈 주석 자리표시자 기록'
+      toolReadyCustom: 준비됨 (로컬 앱 · 무료)
+      toolCustomBoundBadge: '로컬 프로그램 연결됨'
+      toolCustomAvailableBadge: '로컬 프로그램 연결 가능'
+      toolCustomPathLabel: '연결된 로컬 프로그램 경로'
+      toolCustomPathInvalid: '사용자 지정 프로그램 사용 불가'
+      toolCustomPathInvalidNotice: '연결된 로컬 실행 파일이 없거나 이동되었거나 실행 권한이 부족합니다. 다시 선택하거나 연결을 해제해 주세요.'
+      toolPendingCalibrationWithCustomHint: '온라인 검증 패키지는 아직 보정 대기 중이지만, PC에 설치된 실행 파일을 직접 선택해 바로 활성화할 수 있습니다.'
+      toolPickLocalBtn: '로컬 프로그램 선택'
+      toolChangeLocalBtn: '로컬 프로그램 변경'
+      toolClearLocalBtn: '지정 경로 해제'
+      toolPickSuccess: '「{name}」에 로컬 프로그램을 연결했습니다 ({path}).'
+      toolClearSuccess: '「{name}」의 사용자 지정 경로를 해제했습니다.'
+      toolPickFailed: '「{name}」 로컬 프로그램 연결 실패: {reason}'
+      toolClearFailed: '「{name}」 지정 경로 해제 실패: {reason}'
+      toolVulkanUnavailable: 'Vulkan 사용 불가'
+      vulkanPrecheckTitle: 'Linux Vulkan 런타임 구성 누락 — {name} 실행 불가'
+      vulkanReason_missing_icd: '/usr/share/vulkan/icd.d 또는 /etc/vulkan/icd.d에서 읽을 수 있는 Vulkan GPU 드라이버 매니페스트(ICD JSON)를 찾지 못했습니다. GPU용 Vulkan 드라이버(예: mesa-vulkan-drivers 또는 NVIDIA Vulkan 드라이버)를 설치한 뒤 새로고침하세요.'
+      vulkanReason_missing_libvulkan: '시스템에서 Vulkan 로더 라이브러리 libvulkan.so.1을 찾지 못했습니다. libvulkan1 또는 vulkan-icd-loader 패키지를 설치한 뒤 새로고침하세요.'
+      vulkanReason_missing_both: 'Vulkan 로더(libvulkan.so.1)와 GPU 드라이버 매니페스트(ICD JSON)가 모두 누락되었습니다. 로컬 업스케일을 실행하기 전에 libvulkan1 / vulkan-icd-loader 및 GPU Vulkan 드라이버를 설치하세요.'
+      vulkanReason_unknown: 'Linux Vulkan 사전 점검을 통과하지 못했습니다. Vulkan 로더와 GPU 드라이버가 올바르게 설치되어 있는지 확인하세요.'
+      upscalerVulkanBlockedGuidance: 'Linux Vulkan 런타임이 불완전해 실행 충돌을 방지하고자 로컬 업스케일이 일시 중지되었습니다. 업스케일 없이 바로 출판 내보내기를 실행할 수 있습니다.'
+    topbar:
+      dictionarySettings: '시각 사전 및 코덱스'
+      moreActions: '더 보기'
+    workspaceTab:
+      create: 창작 및 디렉팅
+    evolutionStrip:
+      title: 단일 이미지 분기 기록
+      empty: 이미지를 생성하거나 가져오면 모든 세부 조정과 분기 흐름이 이곳에 기록됩니다.
+      expandCanvas: 전체 분기 캔버스 열기
+      branchSelect: 분기 전환
+      allBranches: 모든 분기
+      stats: 분기 {branches}개 · 버전 {versions}개 · 이미지 {images}장
+      forkFromHere: 이 버전에서 분기
+      diffNone: 초기 버전
+      compareBtn: 두 이미지 비교
+      pickBtn: 후보 고르기 ({count})
+      collapse: 분기 바 접기
+      expand: 분기 바 펼치기
+      currentNode: 현재 초점
+      adoptedCover: 표지
+      adoptedPortrait: 스탠딩
+      adoptedScene: 장면
+    branchCanvas:
+      title: 단일 이미지 분기 진화 캔버스
+      subtitle: 모든 분기를 한 캔버스에 펼쳐 보기 · Ctrl/⌘ 키를 누른 채 두 버전을 클릭하면 분기 간 비교
+      searchPlaceholder: 태그, 분기 이름 또는 배지로 필터링…
+      zoomIn: 확대
+      zoomOut: 축소
+      fitView: 화면에 맞추기
+      minimapTitle: 미니맵
+      collapseSubtree: 하위 접기 ({count})
+      expandSubtree: 하위 펼치기 ({count})
+      compareHint: "비교 A 선택됨: {label} — Ctrl/⌘ 키를 누른 채 다른 버전을 클릭해 비교 시작"
+      clearCompare: 비교 선택 해제
+      forkAction: 여기서 분기
+      adoptAsCover: 표지로 채택
+      adoptAsPortrait: 스탠딩으로 채택
+      adoptAsScene: 장면으로 채택
+      renameBranch: 분기 이름 변경
+      deleteBranch: 분기 삭제
+      renamePlaceholder: 새 분기 이름 입력
+      saveRename: 이름 저장
+      diffHeader: 상위 버전 대비 변경점
+      noNodes: 아직 이미지 진화 버전이 없습니다. 이미지를 생성하거나 가져오면 전체 분기 트리가 표시됩니다.
+      noMatch: 「{query}」와 일치하는 버전이 없습니다.
+      mainBranch: 메인
+      imageCountBadge: "{count}장"
+      forkCreated: 현재 버전에서 새 분기 「{name}」을(를) 만들고 설정을 작업실에 불러왔습니다.
+      adoptedSuccess: 이 버전을 「{badge}」(으)로 채택했습니다.
+      branchRenamed: 분기 이름을 「{name}」(으)로 변경했습니다.
+      branchDeleted: 분기 「{name}」을(를) 삭제했습니다.
+    branchCompare:
+      title: 분기 간 두 이미지 비교
+      sideBySide: 좌우 나란히
+      curtain: 커튼 슬라이더
+      swapSides: 좌우 바꾸기
+      leftVersion: 왼쪽 버전 (A)
+      rightVersion: 오른쪽 버전 (B)
+      candidateNav: "{index}/{total}번째 (← / → 전환)"
+      diffTitle: 레시피 변경 내역
+      diffEmpty: 두 버전의 프롬프트와 파라미터가 완전히 동일합니다.
+      diffPositive: 긍정 프롬프트
+      diffNegative: 부정 제외어
+      diffParams: 파라미터 변경
+      diffOrderOnly: 프롬프트 태그 순서만 변경되었습니다.
+      pickLeft: 왼쪽 버전 사용
+      pickRight: 오른쪽 버전 사용
+    pickModal:
+      title: 동일 버전 후보 선택기
+      subtitle: 빠르게 별표를 표시하거나 현재 이미지로 설정 또는 표지 / 스탠딩 / 장면으로 바로 채택하세요
+      setFocus: 현재 이미지로 설정
+      star: 별표
+      starred: 별표됨
+      adoptCover: 표지로 사용
+      adoptPortrait: 스탠딩으로 사용
+      adoptScene: 장면으로 사용
+      empty: 이 버전에는 아직 선택할 수 있는 후보 이미지가 없습니다.
+      countLabel: 후보 {count}장
+    directorTools:
+      triggerBtn: 이미지 도구
+      title: 빠른 이미지 처리
+      noSource: 이미지 도구를 실행하기 전에 먼저 이미지를 선택해 주세요.
+      running: 처리 중입니다. 잠시 기다려 주세요…
+      success: 처리가 완료되어 새 버전 이미지 {count}장을 생성하고 분기 트리에 연결했습니다.
+      failed: "처리 실패: {reason}"
+      bgRemoval: 배경 제거 (3가지 변형)
+      emotion: 캐릭터 표정 변경 (24가지 표정)
+      lineart: 선화 추출
+      sketch: 연필 스케치로 변환
+      colorize: 자동 채색
+      declutter: 불필요한 요소 제거
+      outpaint: 자연스러운 화면 확장
+      enhance: 고화질 보정
+      upscale: 고화질 확대
+      emotionLabel: 목표 표정 선택
+      defryLabel: 변화 강도 (0 약하게 — 5 강하게)
+      promptHintLabel: 추가 안내 (선택)
+      promptHintPlaceholder: "예: 부드러운 따뜻한 빛, 산뜻한 수채화 색감"
+      outpaintDirection: 확장 방향
+      outpaintTop: 위로 확장
+      outpaintBottom: 아래로 확장
+      outpaintLeft: 왼쪽으로 확장
+      outpaintRight: 오른쪽으로 확장
+      enhanceLevel: 보정 강도
+      runTool: 지금 처리
+      emotionNames:
+        neutral: 무표정/평온
+        happy: 기쁨
+        sad: 슬픔
+        angry: 화남
+        scared: 두려움
+        surprised: 놀람
+        tired: 피곤함
+        excited: 흥분
+        nervous: 긴장
+        thinking: 생각 중
+        confused: 혼란
+        shy: 부끄러움
+        disgusted: 혐오
+        smug: 우쭐함
+        bored: 지루함
+        laughing: 크게 웃음
+        irritated: 짜증
+        aroused: 설렘
+        embarrassed: 난처함
+        worried: 걱정
+        love: 사랑스러움
+        determined: 결의
+        hurt: 상처받음
+        playful: 장난기
+    preciseRef:
+      toggleTitle: 정밀 참조 이미지 ({count}/{max})
+      hint: 캐릭터, 화풍 또는 의상 참조 이미지를 최대 16장까지 겹쳐 적용할 수 있습니다 (캐릭터 DNA와 함께 사용 가능; 장당 +5 포인트).
+      addFromAsset: 보관함에서 참조 이미지 추가
+      pickAssetPlaceholder: 참조할 프로젝트 이미지를 선택…
+      empty: 아직 추가된 정밀 참조 이미지가 없습니다.
+      kindCharacter: 캐릭터
+      kindStyle: 화풍
+      kindCharacterStyle: 캐릭터 + 화풍
+      kindOutfit: 의상
+      keepOriginalOutfit: 원래 의상 유지
+      strengthLabel: 참조 강도 ({value})
+      fidelityLabel: 재현도 ({value})
+      remove: 제거
+      extraPoints: "참조 추가: +{count} 포인트/장"
+    dedup:
+      summary: 중복 태그 {removable}개 발견
+      summaryWithConflict: 중복 태그 {removable}개 발견, 가중치가 다른 태그 {conflicts}개 (표시만 하고 유지)
+      conflictsOnly: 이름은 같지만 가중치가 다른 태그 {conflicts}개 발견 (유지됨)
+      cleanBtn: 중복 정리
+      cleanedNotice: 중복 태그 {count}개를 정리했습니다.
+      redundantTag: 중복
+      conflictTag: 가중치 다름
+    presets:
+      triggerBtn: 자주 쓰는 묶음 / 템플릿
+      title: 프롬프트 상용구 및 전체 템플릿
+      tabPositive: 긍정 상용구
+      tabNegative: 부정 상용구
+      tabFull: 전체 프롬프트 템플릿
+      saveCurrentBlock: 상용구로 저장
+      saveCurrentPreset: 현재 전체 설정을 템플릿으로 저장
+      namePlaceholder: "이름 입력 (예: 비 오는 밤 차가운 달빛)"
+      contentPlaceholder: 프롬프트 내용 입력…
+      scopeProject: 현재 작품만
+      scopeGlobal: 전역 공용
+      insert: 삽입
+      apply: 템플릿 불러오기
+      delete: 삭제
+      emptyBlocks: 저장된 상용구가 없습니다. 자주 쓰는 태그 조합을 아래에서 저장해 재사용하세요.
+      emptyPresets: 저장된 전체 템플릿이 없습니다. 현재 설정을 한 번에 저장해 둘 수 있습니다.
+      savedNotice: 「{name}」을(를) 저장했습니다.
+      appliedNotice: 템플릿 「{name}」을(를) 불러왔습니다.
+    pausedQueue:
+      enqueuePausedBtn: 대기열에 담기 (나중에 시작)
+      enqueuedPausedNotice: 일시정지 대기열에 추가했습니다. 모은 뒤 대기열 탭에서 한꺼번에 시작할 수 있습니다.
+      pausedQueueBanner: 대기열 일시정지됨 · 실행 대기 중인 작업 {count}개
+      resumeAllBtn: 대기열 일괄 계속
+      pauseAllBtn: 후속 대기열 일시정지
+      resumedNotice: 대기 중이던 일괄 작업을 재개했습니다.
+      pausedNotice: 대기열을 일시정지했습니다. 이후 추가되는 작업은 재개할 때까지 대기합니다.
+  sandbox:
+    readonlyBanner: '데모 도서 읽기 전용·무과금 모드: 5개 비주얼 스튜디오 하위 모드, 스타일 키트, 예시 이미지를 자유롭게 둘러볼 수 있습니다. 가져오기, 초안 저장, 용도 연결 및 이미지 생성·일괄 실행은 차단되어 있습니다.'
+    readonlyBannerCompact: '데모 도서 읽기 전용·무과금 모드: 비주얼 스튜디오 탐색은 가능하며 이미지 생성, 일괄 실행 및 초안 저장은 차단되어 있습니다.'
+    readonlyBlockedError: '데모 샌드박스는 읽기 전용 모드이므로 이미지 생성 및 초안 저장이 차단되었습니다.'
+
+# ── assets ──
+assets:
+  empty: "아직 에셋이 없습니다"
+  import: "가져오기"
+  importTooltip: "로컬 파일에서 이미지 가져오기"
+  dropHint: "여기에 이미지를 끌어다 놓거나 파일에서 가져오세요. Agent가 생성한 이미지도 자동으로 등록됩니다."
+  refresh: "새로고침"
+  refreshTooltip: "에셋 폴더 다시 스캔"
+  search: "검색..."
+  filterByGroup: "그룹별 필터"
+  name: "이름"
+  showInFolder: "폴더에서 보기"
+  showInFolderTooltip: "파일 관리자에서 열기"
+  showInFinder: Finder에서 보기
+  showInFinderTooltip: macOS Finder에서 보기
+  save: "저장"
+  group: "그룹"
+  groupPlaceholder: "그룹 선택 또는 입력"
+  groupCharacter: "인물"
+  groupScene: "장면"
+  groupProp: "소품"
+  description: "설명"
+  descriptionPlaceholder: "설명 추가..."
+  ungrouped: "미분류"
+  detailsTooltip: "에셋 메타데이터 보기 및 편집"
+  retryTooltip: "썸네일 다시 불러오기"
+  noProject: "먼저 프로젝트를 여세요."
+  loadFailed: "에셋 폴더를 읽지 못했습니다"
+  retry: "다시 시도"
+  gridView: "그리드 보기"
+  listView: "목록 보기"
+  sortBy: "정렬 기준"
+  sortName: "이름순"
+  sortTime: "시간순"
+  noMatchTitle: "일치하는 에셋이 없습니다"
+  noMatchBody: "다른 검색어를 입력하거나 검색 및 필터를 지우세요."
+  clearFilters: "검색 및 필터 지우기"
+  importFailed: "가져오기에 실패했습니다. 다시 시도하세요."
+  saveFailed: "저장에 실패했습니다. 변경 사항은 그대로 있으니 다시 시도할 수 있습니다."
+  deleteFailed: "삭제에 실패했습니다. 다시 시도하세요."
+  dropSaveFailed: "끌어온 일부 이미지를 저장하지 못했습니다"
+  thumbnailFailed: "썸네일을 불러오지 못했습니다"
+  loading: "에셋 보관함 읽는 중…"
+  viewMode: "보기 모드"
+  details: "상세"
+  close: "닫기"
+  discardTitle: "저장되지 않은 수정 사항을 버릴까요?"
+  discardBody: "이 에셋의 이름/그룹/설명 수정 사항이 아직 저장되지 않았습니다."
+  discardConfirm: "수정 사항 버리기"
+  noProjectRecord: "현재 프로젝트에 프로젝트 ID가 없어 메타데이터를 저장할 수 없습니다."
+  dropDuplicates: "동일한 이름의 파일 {count}개가 이미 존재해 건너뛰었습니다."
+  dropAborted: "프로젝트가 전환되어 나머지 드롭 파일은 가져오지 않았습니다."
+  atlasSectionTitle: "세계 도감 연동"
+  setAsAtlasBase: "🗺️ 지도 바탕 이미지로 설정"
+  bindAsLandmark: "📍 랜드마크 콘셉트 이미지로 연결"
+  atlasSelectMapTitle: "대상 지도 선택"
+  atlasSelectMapLabel: "이 이미지를 어느 지도의 바탕 이미지로 사용할까요?"
+  atlasSelectMapConfirm: "바탕으로 지정하고 네 모서리 정렬"
+  atlasBindLandmarkTitle: "랜드마크 콘셉트 이미지 연결"
+  atlasBindLandmarkLabel: "연결할 장소 또는 지도 랜드마크 선택"
+  atlasBindLandmarkPlaceholder: "대상 장소 선택"
+  atlasBindLandmarkConfirm: "연결 확인"
+  atlasCancel: "취소"
+  atlasNoMap: "현재 프로젝트에 아직 세계 지도가 없습니다. 먼저 세계 도감에서 지도를 만드세요."
+  atlasNoLocation: "현재 프로젝트에 연결할 수 있는 지도 랜드마크나 장소 카드가 없습니다."
+  atlasBaseAdopted: "지도 바탕 이미지로 설정했습니다. 세계 도감에서 네 모서리 정렬 모드로 이동합니다."
+  atlasBaseFailed: "지도 바탕 이미지 설정 실패: {reason}"
+  atlasLandmarkBound: "이미지를 「{name}」의 랜드마크 콘셉트 이미지로 연결했습니다."
+  atlasLandmarkBindFailed: "랜드마크 콘셉트 이미지 연결 실패: {reason}"
+  atlasLandmarkLinkedBadge: "연결된 랜드마크: {name}"
+  centerTitle: "통합 시각 에셋 센터"
+  legacyFallbackBadge: "폴더 스캔 호환 보기"
+  scopeSwitchLabel: "에셋 범위 전환"
+  scopeProject: "현재 프로젝트"
+  scopeGlobal: "다작품 공용 화풍 라이브러리"
+  globalPacksEmpty: "저장된 다작품 공용 화풍 팩이 아직 없습니다. 이미지 스튜디오에서 마음에 드는 화풍 팩을 잠그고 모든 작품과 공유할 수 있습니다."
+  globalPackLocked: "이 책에 잠금 적용됨"
+  globalPackEngine: "주 엔진: {engine}"
+  globalPackArtists: "작가 가중치 {count}개"
+  groupingModeLabel: "그룹화"
+  groupingFolder: "폴더 그룹별"
+  groupingSimilar: "유사 이미지 자동 묶기"
+  groupingOrigin: "출처별"
+  groupingStyle: "화풍 레시피별"
+  groupingFlat: "전체 펼치기"
+  similarityLabel: "유사 이미지 가중 유사도 임계값"
+  similarityValue: "{percent}%"
+  clusteringComputing: "비동기 분할 클러스터링 중…"
+  clusterSimilarPrefix: "유사 이미지 묶음 #{index}"
+  clusterAvgSimilarity: "평균 유사도 {percent}%"
+  originFilterLabel: "출처 필터"
+  originAll: "전체 출처"
+  originGenerated: "AI 생성"
+  originImported: "로컬 가져오기"
+  originInpaint: "인페인트"
+  originOutpaint: "아웃페인트"
+  originDirectorOp: "시각 감독"
+  originUpscaled: "로컬 업스케일"
+  originSketchToMap: "스케치→지도"
+  originPosterExport: "포스터 내보내기"
+  sortBacklinks: "참조 수순"
+  zipImport: "ZIP 일괄 가져오기"
+  zipImportTooltip: "ZIP 압축 파일에서 이미지를 일괄 추출해 가져오고 SHA-256으로 자동 중복 제거합니다"
+  zipExport: "ZIP 일괄 내보내기"
+  zipExportTooltip: "현재 필터 결과를 메타데이터 매니페스트(manifest.json)와 함께 ZIP으로 묶어 내보냅니다"
+  zipImportEmpty: "선택한 ZIP에서 가져올 수 있는 지원 이미지를 찾지 못했습니다."
+  zipImportSuccess: "ZIP에서 이미지 {count}장을 가져왔습니다(중복/비이미지 {skipped}건 건너뜀)."
+  zipImportFailed: "ZIP 일괄 가져오기 실패: {reason}"
+  zipExportEmpty: "현재 필터 결과가 비어 있어 내보낼 이미지가 없습니다."
+  zipExportSuccess: "이미지 {count}장과 매니페스트를 ZIP으로 내보냈습니다."
+  zipExportFailed: "ZIP 일괄 내보내기 실패: {reason}"
+  detailPaneLabel: "시각 에셋 상세 패널"
+  detailPaneResize: "시각 에셋 상세 패널 너비 조절"
+  detailDimensions: "{width} × {height} · {size}"
+  blurShieldNotice: "프라이버시 블러 보호 활성화됨"
+  blurRevealBtn: "임시 원본 보기"
+  blurHideBtn: "블러 보호 복원"
+  dedupSectionTitle: "SHA-256 중복 제거 및 내장 메타데이터"
+  dedupUnique: "고유 원본 에셋(중복 사본 없음)"
+  dedupShared: "중복 일치 · 동일 해시 {count}곳 공유"
+  dedupShaLabel: "콘텐츠 지문 (SHA-256)"
+  dedupCopySha: "전체 SHA-256 복사"
+  dedupShaCopied: "전체 SHA-256 지문을 복사했습니다."
+  dedupUnindexed: "아직 SQLite 레지스트리에 지문 미등록"
+  dedupMetadataSource: "메타데이터 출처"
+  dedupMetaNone: "내장 생성 메타데이터 없음"
+  dedupMetaPngText: "PNG tEXt 청크"
+  dedupMetaPngItxt: "PNG iTXt 청크"
+  dedupMetaStealthInfo: "NovelAI Alpha 스텔스"
+  dedupMetaStealthComp: "NovelAI 압축 스텔스"
+  dedupMetaExif: "EXIF / XMP"
+  dedupMetaRecipe: "Closure 레시피 스냅샷"
+  dedupSeedLabel: "시드 (Seed)"
+  dedupExtractBtn: "프롬프트 및 스텔스 메타데이터 추출"
+  dedupExtractDone: "내장 PNG/스텔스 메타데이터를 읽었습니다."
+  dedupExtractNone: "내장된 생성 프롬프트나 스텔스 파라미터가 없습니다."
+  dedupExtractFailed: "이미지 메타데이터 추출 실패: {reason}"
+  lineageSectionTitle: "파생 계보 트리"
+  lineageEmpty: "상위 원본이나 하위 파생 버전이 없는 독립 루트 에셋입니다."
+  lineageAncestors: "상위 원본 ({count})"
+  lineageDescendants: "하위 파생 ({count})"
+  lineageKindRoot: "원본 루트"
+  lineageKindVariant: "유사 변형"
+  lineageKindInpaint: "인페인트"
+  lineageKindOutpaint: "아웃페인트"
+  lineageKindUpscale: "고화질 업스케일"
+  lineageKindEnhance: "디테일 보정"
+  lineageKindLightingVariant: "조명 변형"
+  lineageKindDirectorOp: "감독 파생"
+  lineageKindSketchToMap: "스케치 지도화"
+  lineageKindMetadataWipe: "클린 공개본"
+  backlinksSectionTitle: "역참조 연결 (Backlinks)"
+  backlinksCountBadge: "참조 {count}곳"
+  backlinksLoading: "계보와 역참조를 읽는 중…"
+  backlinksEmpty: "아직 어떤 표지, 설정 카드, 장면, 지도에서도 참조되지 않아 안전하게 정리하거나 휴지통으로 옮길 수 있습니다."
+  backlinkJumpBtn: "이동"
+  backlinkUnbindBtn: "안전 해제"
+  backlinkJumpedToast: "참조 위치로 이동했습니다: {target}"
+  backlinkKindProjectCover: "도서 표지"
+  backlinkKindVolumeCover: "권 표지"
+  backlinkKindCharacterAvatar: "인물 아바타"
+  backlinkKindCharacterIdentitySheet: "인물 설정 시트"
+  backlinkKindCharacterPortrait: "인물 스탠딩"
+  backlinkKindCharacterStagePortrait: "단계별 스탠딩"
+  backlinkKindCharacterDisguisePortrait: "위장 스탠딩"
+  backlinkKindSceneIllustration: "장면 삽화"
+  backlinkKindChapterPassage: "챕터 삽화"
+  backlinkKindCardVisual: "설정 카드 이미지"
+  backlinkKindAtlasBase: "지도 바탕 이미지"
+  backlinkKindAtlasLandmark: "지도 랜드마크 이미지"
+  backlinkKindWorldSimEvent: "세계 이벤트 이미지"
+  safeDeleteBtn: "안전 삭제 (휴지통)"
+  safeDeleteUnavailable: "열려 있는 프로젝트가 없어 안전 삭제를 시작할 수 없습니다."
+  sandboxReadonlyBanner: "데모 샌드박스 읽기 전용 모드: 에셋 탐색, 검색, 클러스터링, 메타데이터 확인, 내보내기는 자유롭게 이용할 수 있으며 가져오기·편집·바인딩·삭제는 잠겨 있습니다."
+projectTree:
+  title: "프로젝트 파일"
+  chapters: "챕터"
+  scenes: "장면"
+  assetsDir: "에셋"
+  projectConfig: "프로젝트 설정"
+  ariaLabel: "프로젝트 파일"
+  unsaved: "저장 안 됨"
+  empty: "(비어 있음)"
+  refresh: "새로고침"
+  deleteFailed: "삭제 실패"
+  renameFailed: "이름 변경 실패"
+  createFailed: "생성 실패"
+  nameExists: "“{name}”이(가) 이미 존재합니다"
+  invalidName: "이름에 / \\ 또는 ..을 포함할 수 없습니다"
+  deleteFileTitle: "파일 삭제"
+  deleteDirTitle: "폴더 삭제"
+  deleteConfirmFile: "“{name}”을(를) 삭제할까요? 이 작업은 되돌릴 수 없습니다."
+  deleteConfirmDir: "폴더 “{name}”과(와) 그 안의 모든 내용을 삭제할까요? 이 작업은 되돌릴 수 없습니다."
+  noProjectPath: "열려 있는 프로젝트가 없습니다."
+  importFailed: "파일 가져오기 실패"
+  pdfNoPreview: "PDF가 inbox/에 저장되었습니다. 대화창으로 끌어다 놓으면 Agent가 파싱해 읽습니다."
+  mapsDir: 월드 아틀라스
+  settingsDir: 문체 규칙
+
+# ── inspector ──
+inspector:
+  script:
+    format: "형식"
+fileEditor:
+  readOnly: "이 파일 형식은 아직 편집을 지원하지 않습니다"
+  convertToMd: "Markdown으로 변환"
+  docxConverted: "{name}(으)로 변환되었습니다"
+  docxConvertFailed: "변환 실패"
+  confirmCloseTitle: "저장되지 않은 변경 사항"
+  confirmCloseDesc: "{name}에 저장되지 않은 변경 사항이 있습니다. 닫기 전에 저장할까요?"
+  cancel: "취소"
+  dontSave: "저장 안 함"
+  save: "저장"
+  close: "닫기"
+  closeOthers: "다른 탭 닫기"
+  closeToRight: "오른쪽 탭 닫기"
+  reopenClosed: "닫은 탭 다시 열기"
+  copyPath: "경로 복사"
+  showInExplorer: "파일 탐색기에서 보기"
+  showInFinder: Finder에서 보기
+  externalChangedTitle: "외부에서 파일이 변경됨"
+  externalChangedDesc: "편집기 외부에서 이 파일이 수정되었으며 저장되지 않은 변경 사항이 있습니다."
+  externalDeletedTitle: "외부에서 파일이 삭제됨"
+  externalDeletedDesc: "편집기 외부에서 이 파일이 삭제되었으나 저장되지 않은 변경 사항이 있습니다."
+  sourceModeTitle: "소스 모드로 전환됨"
+  sourceModeDesc: "이 파일에는 서식 편집기가 지원하지 않는 콘텐츠(표, 이미지, HTML 등)가 포함되어 있어 저장 시 손실을 막기 위해 소스를 직접 편집합니다."
+  splitNeedsSecondFile: "분할 보기를 사용하려면 다른 파일을 하나 더 여세요. 같은 파일은 두 창에 동시에 표시할 수 없습니다."
+  reloadFromDisk: "다시 불러오기"
+  keepMine: "내 변경 사항 유지"
+  saveAnyway: "그래도 저장"
+  saveFailedOnClose: "저장 실패: {names}. 그래도 닫고 변경 사항을 버릴까요?"
+  saveFailedToast: "저장 실패: {names}"
+  projectUnsavedOnClose: "작품 자료가 저장되지 않았습니다. 그래도 닫고 변경 사항을 버릴까요?"
+  projectUnsavedToast: "작품 자료가 저장되지 않았습니다"
+  openInTab: "탭에서 열기"
+  unsavedDot: "저장되지 않은 변경 사항"

@@ -6,12 +6,14 @@ import {
   getLintEngine,
   loadLintEngine,
   resetLintEngineForTests,
+  scanAtlasTopologyAnomalies,
 } from '../src/lint/lintEngine';
+import type { AtlasWorkspace } from '@closure/shared-contracts';
 import { loadRules } from '../src/lint/vendor/llmlint/src/rules';
 import * as vendorRulesModule from '../src/lint/vendor/llmlint/src/rules';
 import type { RegexRuleRecord } from '../src/lint/vendor/llmlint/src/types';
 import { logger } from '../src/logger';
-import { lintChapterReportSchema } from '@orison/shared-contracts';
+import { lintChapterReportSchema } from '@closure/shared-contracts/server';
 
 // ── C1.2 lintEngine 适配层单测（implement Step 3）──
 //
@@ -42,14 +44,14 @@ function pureLiteralAlternation(target: string): string[] | null {
   if (branches.length < 2 || branches.some((branch) => branch.length === 0)) {
     return null;
   }
-  const hasMetachar = branches.some((branch) =>
-    [...branch].some((ch) => REGEX_METACHARS.has(ch)),
-  );
+  const hasMetachar = branches.some((branch) => [...branch].some((ch) => REGEX_METACHARS.has(ch)));
   return hasMetachar ? null : branches;
 }
 
 /** 从 active regex 规则推导冒烟素材：全域 scope（all 层、无位置窗口）+ 纯字面量 alternation。 */
-function literalSampleRules(rules: RegexRuleRecord[]): Array<{ rule: RegexRuleRecord; literal: string }> {
+function literalSampleRules(
+  rules: RegexRuleRecord[],
+): Array<{ rule: RegexRuleRecord; literal: string }> {
   const samples: Array<{ rule: RegexRuleRecord; literal: string }> = [];
   for (const rule of [...rules].sort((a, b) => a.id.localeCompare(b.id))) {
     if (rule.scope.layer !== 'all' || rule.scope.position) continue;
@@ -110,7 +112,9 @@ describe('lintEngine 正反例冒烟（样例源 = vendor rulesets 数据）', (
     const engine = await getLintEngine();
     expect(engine).not.toBeNull();
     // 钉在 vendored commit 7b0e5a0 的 handler 触发样例（规则无 examples 数据）
-    const hitReport = engine!.scanText('他不是怯懦，而是清醒。清醒得近乎冷酷。', { chapterId: 'c-smoke' });
+    const hitReport = engine!.scanText('他不是怯懦，而是清醒。清醒得近乎冷酷。', {
+      chapterId: 'c-smoke',
+    });
     const hit = hitReport.issues.find((issue) => issue.ruleId === 'story-deslop.not-is-comparison');
     expect(hit, '「不是A，而是B」叙述层句式应由 handler 命中').toBeDefined();
     expect(hit!.level).toBe('high');
@@ -118,7 +122,9 @@ describe('lintEngine 正反例冒烟（样例源 = vendor rulesets 数据）', (
     expect(hit!.fixability).toBe('manual');
     expect(hit!.match).toContain('不是');
 
-    const controlReport = engine!.scanText('他保持着清醒。清醒得近乎冷酷。', { chapterId: 'c-smoke' });
+    const controlReport = engine!.scanText('他保持着清醒。清醒得近乎冷酷。', {
+      chapterId: 'c-smoke',
+    });
     expect(
       controlReport.issues.some((issue) => issue.ruleId === 'story-deslop.not-is-comparison'),
     ).toBe(false);
@@ -139,7 +145,9 @@ describe('lintEngine 正反例冒烟（样例源 = vendor rulesets 数据）', (
     expect(density!.perKilo).toBeGreaterThan(4);
     expect(density!.samples.length).toBeGreaterThan(0);
 
-    const control = engine!.scanText('他把伞收起来，雨还没有停。她转身进了门。', { chapterId: 'c-smoke' });
+    const control = engine!.scanText('他把伞收起来，雨还没有停。她转身进了门。', {
+      chapterId: 'c-smoke',
+    });
     expect(
       control.densityIssues.some(
         (issue) => issue.ruleId === 'story-deslop.abstract-summary-density',
@@ -259,7 +267,9 @@ describe('lintEngine projectAutoFixes（dry-run，不落盘）', () => {
     expect(patches.length).toBe(2);
     expect(patches.every((patch) => patch.ruleId === 'mechanical-zero-width')).toBe(true);
     expect(patches.every((patch) => patch.replacements.length >= 1)).toBe(true);
-    expect(patches.every((patch) => patch.chapterId === 'c-fix' && patch.filePath === 'chapters/c1.md')).toBe(true);
+    expect(
+      patches.every((patch) => patch.chapterId === 'c-fix' && patch.filePath === 'chapters/c1.md'),
+    ).toBe(true);
     // span 契约：1-based 码点，定位于修复后文本
     for (const patch of patches) {
       expect(patch.span.line).toBe(1);
@@ -406,12 +416,148 @@ describe('aggregateFullReport 全稿聚合', () => {
     const full = aggregateFullReport(chapters);
     expect(full.stats.chapters).toBe(2);
     expect(full.stats.total).toBe(chapters[0]!.summary.total + chapters[1]!.summary.total);
-    expect(full.stats.high).toBe(
-      chapters[0]!.summary.high + chapters[1]!.summary.high,
-    );
+    expect(full.stats.high).toBe(chapters[0]!.summary.high + chapters[1]!.summary.high);
     expect(full.stats.densityIssues).toBe(
       chapters[0]!.densityIssues.length + chapters[1]!.densityIssues.length,
     );
     expect(full.generatedAt).toBeTruthy();
+  });
+});
+
+describe('P1-1 Atlas 空间拓扑静态异常检测 (scanAtlasTopologyAnomalies)', () => {
+  function makeAtlasWorkspace(): AtlasWorkspace {
+    const cap = { read: true, write: true, compute: [], generate: [], render: [] };
+    return {
+      schemaVersion: 1,
+      projectId: 'proj-atlas-test',
+      revision: 1,
+      history: [],
+      receipts: {},
+      domains: {
+        d1: {
+          version: 1,
+          domainId: 'd1',
+          title: '主世界',
+          geometryKind: 'topology',
+          dimension: 2,
+          capabilities: cap,
+          ruleRefs: [],
+        },
+      },
+      frames: {},
+      floors: {},
+      objects: {
+        objNorth: {
+          version: 1,
+          objectId: 'objNorth',
+          kind: 'region',
+          title: '北境雪原',
+          locationId: 'loc-north',
+          domainId: 'd1',
+          sourceRefs: [],
+          adoption: 'adopted',
+        },
+        objSouth: {
+          version: 1,
+          objectId: 'objSouth',
+          kind: 'region',
+          title: '南海孤岛',
+          locationId: 'loc-south',
+          domainId: 'd1',
+          sourceRefs: [],
+          adoption: 'adopted',
+        },
+        objTown: {
+          version: 1,
+          objectId: 'objTown',
+          kind: 'settlement',
+          title: '青石镇',
+          locationId: 'loc-town',
+          domainId: 'd1',
+          sourceRefs: [],
+          adoption: 'adopted',
+        },
+      },
+      connections: {
+        c1: {
+          version: 1,
+          connectionId: 'c1',
+          from: { objectId: 'objNorth' },
+          destination: { kind: 'object', objectId: 'objTown' },
+          direction: 'bidirectional',
+          passageKind: 'road',
+          duration: { value: 4, unit: 'hours' },
+          sourceRefs: [],
+          adoption: 'adopted',
+        },
+      },
+      maps: {},
+      layers: {},
+      features: {},
+      bindings: {},
+      assets: {},
+    };
+  }
+
+  it('无地图或地标少于 2 个时零数据跳过', () => {
+    const emptyRes = scanAtlasTopologyAnomalies('主角走出北境雪原，转身抵达南海孤岛。', {
+      chapterId: 'ep1',
+    });
+    expect(emptyRes).toEqual([]);
+
+    const oneLandmarkRes = scanAtlasTopologyAnomalies('主角走出北境雪原，转身抵达南海孤岛。', {
+      chapterId: 'ep1',
+      atlasWorkspace: makeAtlasWorkspace(),
+      sceneLandmarks: [{ sceneId: 's1', objectId: 'objNorth', title: '北境雪原' }],
+    });
+    expect(oneLandmarkRes).toEqual([]);
+  });
+
+  it('跨未连通区域跳转触发 closure.atlas.disconnected-region', async () => {
+    const engine = await getLintEngine();
+    expect(engine).not.toBeNull();
+    const report = engine!.scanText('主角清晨还在北境雪原巡逻，午后却已站在南海孤岛的礁石上。', {
+      chapterId: 'ep1',
+      atlasWorkspace: makeAtlasWorkspace(),
+      sceneLandmarks: [
+        { sceneId: 's1', objectId: 'objNorth', title: '北境雪原' },
+        { sceneId: 's2', objectId: 'objSouth', title: '南海孤岛' },
+      ],
+    });
+    const hits = report.issues.filter((i) => i.ruleId === 'closure.atlas.disconnected-region');
+    expect(hits).toHaveLength(1);
+    expect(hits[0]!.detail).toContain('北境雪原');
+    expect(hits[0]!.detail).toContain('南海孤岛');
+  });
+
+  it('连通路径耗时长但正文短时到达表述触发 closure.atlas.timespan-anomaly', async () => {
+    const engine = await getLintEngine();
+    expect(engine).not.toBeNull();
+    const report = engine!.scanText('主角从北境雪原出发，片刻后便已赶到青石镇口。', {
+      chapterId: 'ep1',
+      atlasWorkspace: makeAtlasWorkspace(),
+      sceneLandmarks: [
+        { sceneId: 's1', objectId: 'objNorth', title: '北境雪原' },
+        { sceneId: 's2', objectId: 'objTown', title: '青石镇' },
+      ],
+    });
+    const hits = report.issues.filter((i) => i.ruleId === 'closure.atlas.timespan-anomaly');
+    expect(hits).toHaveLength(1);
+    expect(hits[0]!.detail).toContain('4 小时');
+  });
+
+  it('连通路径且耗时表述合理时不误报异常', async () => {
+    const engine = await getLintEngine();
+    expect(engine).not.toBeNull();
+    const report = engine!.scanText('主角从北境雪原策马奔波了大半天，终于进入青石镇。', {
+      chapterId: 'ep1',
+      atlasWorkspace: makeAtlasWorkspace(),
+      sceneLandmarks: [
+        { sceneId: 's1', objectId: 'objNorth', title: '北境雪原' },
+        { sceneId: 's2', objectId: 'objTown', title: '青石镇' },
+      ],
+    });
+    const atlasHits = report.issues.filter((i) => i.namespace === 'atlas.topology');
+    expect(atlasHits).toEqual([]);
   });
 });

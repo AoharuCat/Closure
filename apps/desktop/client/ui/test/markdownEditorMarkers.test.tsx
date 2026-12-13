@@ -25,7 +25,13 @@ import { stripFrontmatter } from '../src/shared/utils/frontmatter';
 import type { FileTab } from '../src/shared/store/fileTabsSlice';
 
 vi.mock('../src/features/editor/TiptapEditor', () => ({
-  TiptapEditor: ({ content = '', onChange }: { content?: string; onChange?: (value: string) => void }) => (
+  TiptapEditor: ({
+    content = '',
+    onChange,
+  }: {
+    content?: string;
+    onChange?: (value: string) => void;
+  }) => (
     <textarea
       aria-label="Mock Tiptap"
       value={content}
@@ -36,7 +42,14 @@ vi.mock('../src/features/editor/TiptapEditor', () => ({
 
 function makeTab(id: string, path: string, content: string): FileTab {
   // kind:'text' — reconcileExternalFile/saveFile gate on it.
-  return { id, path, name: path.split('/').pop() ?? path, content, savedContent: content, kind: 'text' };
+  return {
+    id,
+    path,
+    name: path.split('/').pop() ?? path,
+    content,
+    savedContent: content,
+    kind: 'text',
+  };
 }
 
 /** Mirror FileEditor: select the tab from the live store so edits re-render. */
@@ -65,9 +78,7 @@ const DERIVED = `${M0}\r\n书名：无法告白：\r\nbook_id=754682381287714306
 const DERIVED_PATH = '/demo/materials/.derived/无法告白：.md';
 
 beforeEach(() => {
-  (window as any).orisonDesktop = {
-    writeFile: vi.fn(async () => true),
-  };
+  (window as any).closureDesktop = { fs: { writeFile: vi.fn(async () => true) } };
   useAppStore.setState({
     openFiles: [],
     activeFilePath: null,
@@ -113,13 +124,15 @@ describe('MarkdownEditor mat-chapter 标记处理（R10）', () => {
     const ta = getEditor(container);
     // LF-normalized serialization with an edit (what TipTap emits).
     fireEvent.change(ta, {
-      target: { value: '书名：无法告白：\nbook_id=7546823812877143065\n\n预付200万日元\n编辑后的正文。' },
+      target: {
+        value: '书名：无法告白：\nbook_id=7546823812877143065\n\n预付200万日元\n编辑后的正文。',
+      },
     });
 
     const ok = await useAppStore.getState().saveFile(DERIVED_PATH);
     expect(ok).toBe(true);
 
-    const writeArg = (window.orisonDesktop.writeFile as any).mock.calls[0][1];
+    const writeArg = (window.closureDesktop.fs.writeFile as any).mock.calls[0][1];
     // Both chapter markers survive, byte-exact CRLF lines and all.
     expect(writeArg).toContain(`${M0}\r\n`);
     expect(writeArg).toContain(`${M1}\r\n`);
@@ -133,10 +146,12 @@ describe('MarkdownEditor mat-chapter 标记处理（R10）', () => {
     const { container } = render(<Harness path={DERIVED_PATH} />);
     const ta = getEditor(container);
     // 第二章锚行（预付200万日元）被删。
-    fireEvent.change(ta, { target: { value: '书名：无法告白：\nbook_id=7546823812877143065\n\n编辑后的正文。' } });
+    fireEvent.change(ta, {
+      target: { value: '书名：无法告白：\nbook_id=7546823812877143065\n\n编辑后的正文。' },
+    });
 
     await useAppStore.getState().saveFile(DERIVED_PATH);
-    const writeArg = (window.orisonDesktop.writeFile as any).mock.calls[0][1];
+    const writeArg = (window.closureDesktop.fs.writeFile as any).mock.calls[0][1];
     expect(writeArg).toContain(M0);
     expect(writeArg).not.toContain(M1);
   });
@@ -151,7 +166,7 @@ describe('MarkdownEditor mat-chapter 标记处理（R10）', () => {
     fireEvent.change(ta, { target: { value: '书名：无法告白：\n\n正文。' } });
 
     await useAppStore.getState().saveFile(DERIVED_PATH);
-    const writeArg = (window.orisonDesktop.writeFile as any).mock.calls[0][1];
+    const writeArg = (window.closureDesktop.fs.writeFile as any).mock.calls[0][1];
     expect(writeArg.startsWith(`${M0}\n`)).toBe(true);
     expect(writeArg).toContain('书名：无法告白：');
   });
@@ -166,11 +181,16 @@ describe('MarkdownEditor mat-chapter 标记处理（R10）', () => {
     const M9 = '<!-- mat-chapter index=9 title="新章" method=manual -->';
     const disk = `${M9}\n新章标题\n新正文。\n`;
     act(() => {
-      useAppStore.setState((s) => ({
-        openFiles: s.openFiles.map((f) =>
-          f.path === DERIVED_PATH ? { ...f, content: disk, savedContent: disk, externalState: undefined } : f,
-        ),
-      }) as any);
+      useAppStore.setState(
+        (s) =>
+          ({
+            openFiles: s.openFiles.map((f) =>
+              f.path === DERIVED_PATH
+                ? { ...f, content: disk, savedContent: disk, externalState: undefined }
+                : f,
+            ),
+          }) as any,
+      );
     });
 
     await waitFor(() => expect(getEditor(container).value).toContain('新章标题'));
@@ -196,7 +216,7 @@ describe('MarkdownEditor mat-chapter 标记处理（R10）', () => {
 
     fireEvent.change(ta, { target: { value: '书名：无法告白：\n改动' } });
     await useAppStore.getState().saveFile(DERIVED_PATH);
-    const writeArg = (window.orisonDesktop.writeFile as any).mock.calls[0][1];
+    const writeArg = (window.closureDesktop.fs.writeFile as any).mock.calls[0][1];
     // front-matter first, then the spliced body with its marker line.
     expect(writeArg.startsWith(frontmatter)).toBe(true);
     expect(writeArg).toContain(`${M0}\r\n`);

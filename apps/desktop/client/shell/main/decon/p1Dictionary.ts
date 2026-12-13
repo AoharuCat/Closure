@@ -1,5 +1,10 @@
-import type { DeconDictionary, DeconDictionaryEntry, DeconJob, Material } from '@orison/shared-contracts';
-import { DECON_PASS_UNIT_ALL, deconDictionaryEntrySchema } from '@orison/shared-contracts';
+import type {
+  DeconDictionary,
+  DeconDictionaryEntry,
+  DeconJob,
+  Material,
+} from '@closure/shared-contracts';
+import { DECON_PASS_UNIT_ALL, deconDictionaryEntrySchema } from '@closure/shared-contracts';
 import { getDb } from '../db/index';
 import {
   getDeconDictionary,
@@ -16,16 +21,23 @@ import {
   deconErrMsg,
   estimateDeconCallTokens,
   failDeconUnit,
+  isDeconLengthExhaustedError,
   loadRunningDeconJob,
   readDeconDerivedTextFor,
   resolveDeconActualTokens,
   sha256DeconContent,
   writeDeconCost,
   writeDeconPassState,
+  deconGenerateSubjectFromMaterial,
 } from './deconRun';
 import { getDeconLlmCore, type DeconGenerateText } from './deconLlmCore';
 import { accumulateDeconCost, wouldExceedDeconBudget } from './deconBudget';
-import { decideDeconPassReentry, extractMaterialId, hashDeconDictionaryOutput, transitionDeconJob } from './deconJob';
+import {
+  decideDeconPassReentry,
+  extractMaterialId,
+  hashDeconDictionaryOutput,
+  transitionDeconJob,
+} from './deconJob';
 
 // ── E10.3a（task 09-05）W3：P1a 实体词典预扫描（parent design §3——8.7 mention 同族不同源）──
 //
@@ -88,18 +100,150 @@ const DECON_P1A_STOP_CHARS = new Set(
 );
 
 const DECON_P1A_STOP_WORDS = new Set([
-  '什么', '没有', '自己', '现在', '知道', '时候', '时间', '出来', '东西', '一样', '声音', '身体',
-  '感觉', '地方', '事情', '问题', '消息', '目光', '眼神', '脸色', '表情', '动作', '心中', '心里',
-  '想到', '看着', '世界', '天下', '众人', '兄弟', '朋友', '师父', '公子', '小姐', '姑娘', '少年',
-  '少女', '老者', '大汉', '汉子', '青年', '老人', '第一', '第二', '第三', '一起', '一边', '一面',
-  '一声', '一句', '一时', '两人', '三人', '旁边', '身后', '面前', '眼前', '前面', '后面', '上面',
-  '下面', '里面', '外面', '顿时', '随即', '接着', '跟着', '然后', '最后', '开始', '继续', '结束',
-  '回来', '过去', '将来', '从前', '当下', '此时', '此刻', '同时', '马上', '立即', '忽然', '突然',
-  '竟然', '居然', '原来', '似乎', '好像', '仿佛', '显得', '而且', '但是', '可是', '不过', '因此',
-  '所以', '如果', '虽然', '只是', '还是', '就是', '便是', '也是', '都是', '要是', '除非', '无论',
-  '不管', '只要', '只有', '还有', '全都', '全部', '不少', '一些', '有些', '一点', '一丝', '一阵',
-  '一片', '一股', '一道', '说道', '问道', '笑道', '喊道', '叫道', '答道', '骂道', '叹道', '一个',
-  '两个', '三个', '四个', '五个', '上方', '下方', '心情', '模样', '样子', '神色', '气息', '身份',
+  '什么',
+  '没有',
+  '自己',
+  '现在',
+  '知道',
+  '时候',
+  '时间',
+  '出来',
+  '东西',
+  '一样',
+  '声音',
+  '身体',
+  '感觉',
+  '地方',
+  '事情',
+  '问题',
+  '消息',
+  '目光',
+  '眼神',
+  '脸色',
+  '表情',
+  '动作',
+  '心中',
+  '心里',
+  '想到',
+  '看着',
+  '世界',
+  '天下',
+  '众人',
+  '兄弟',
+  '朋友',
+  '师父',
+  '公子',
+  '小姐',
+  '姑娘',
+  '少年',
+  '少女',
+  '老者',
+  '大汉',
+  '汉子',
+  '青年',
+  '老人',
+  '第一',
+  '第二',
+  '第三',
+  '一起',
+  '一边',
+  '一面',
+  '一声',
+  '一句',
+  '一时',
+  '两人',
+  '三人',
+  '旁边',
+  '身后',
+  '面前',
+  '眼前',
+  '前面',
+  '后面',
+  '上面',
+  '下面',
+  '里面',
+  '外面',
+  '顿时',
+  '随即',
+  '接着',
+  '跟着',
+  '然后',
+  '最后',
+  '开始',
+  '继续',
+  '结束',
+  '回来',
+  '过去',
+  '将来',
+  '从前',
+  '当下',
+  '此时',
+  '此刻',
+  '同时',
+  '马上',
+  '立即',
+  '忽然',
+  '突然',
+  '竟然',
+  '居然',
+  '原来',
+  '似乎',
+  '好像',
+  '仿佛',
+  '显得',
+  '而且',
+  '但是',
+  '可是',
+  '不过',
+  '因此',
+  '所以',
+  '如果',
+  '虽然',
+  '只是',
+  '还是',
+  '就是',
+  '便是',
+  '也是',
+  '都是',
+  '要是',
+  '除非',
+  '无论',
+  '不管',
+  '只要',
+  '只有',
+  '还有',
+  '全都',
+  '全部',
+  '不少',
+  '一些',
+  '有些',
+  '一点',
+  '一丝',
+  '一阵',
+  '一片',
+  '一股',
+  '一道',
+  '说道',
+  '问道',
+  '笑道',
+  '喊道',
+  '叫道',
+  '答道',
+  '骂道',
+  '叹道',
+  '一个',
+  '两个',
+  '三个',
+  '四个',
+  '五个',
+  '上方',
+  '下方',
+  '心情',
+  '模样',
+  '样子',
+  '神色',
+  '气息',
+  '身份',
 ]);
 
 /** CJK 字符域（基本区 + 扩展 A——候选/命名/对话三通道共用的「中文字」判定单源）。 */
@@ -156,7 +300,8 @@ function countNgramCandidates(text: string, minCount: number): Map<string, numbe
 // ── 通道②：命名模式正则族（parent design §3——「名叫/叫做/绰号/道号/人称/自称」+ 排行形）──
 
 /** 命名动词族（后随 2-4 CJK 即捕获；可选引号适配「绰号『酒剑仙』」形态）。 */
-const NAMING_VERB_RE = /(?:名叫|叫做|唤作|唤做|名为|称之为|称为|绰号|诨号|道号|法号|外号|人称|自称)(?:[「『“"])?([㐀-䶿一-鿿]{2,4})/g;
+const NAMING_VERB_RE =
+  /(?:名叫|叫做|唤作|唤做|名为|称之为|称为|绰号|诨号|道号|法号|外号|人称|自称)(?:[「『“"])?([㐀-䶿一-鿿]{2,4})/g;
 
 /**
  * 排行/前缀形人名子串扫描（张三/欧阳三/老王族——AI-Reader-V2 数字前缀恢复同族）：CJK 连续段是
@@ -248,9 +393,17 @@ export function buildDeconNameCandidates(
   const dialogue = countDialogueCandidates(text, DECON_P1A_DIALOGUE_MIN_COUNT);
 
   const merged = new Map<string, DeconNameCandidate>();
-  const absorb = (source: 'ngramCount' | 'namingCount' | 'dialogueCount', counts: Map<string, number>): void => {
+  const absorb = (
+    source: 'ngramCount' | 'namingCount' | 'dialogueCount',
+    counts: Map<string, number>,
+  ): void => {
     for (const [name, count] of counts) {
-      const existing = merged.get(name) ?? { name, ngramCount: 0, namingCount: 0, dialogueCount: 0 };
+      const existing = merged.get(name) ?? {
+        name,
+        ngramCount: 0,
+        namingCount: 0,
+        dialogueCount: 0,
+      };
       existing[source] += count;
       merged.set(name, existing);
     }
@@ -289,14 +442,19 @@ export function buildDeconDictionaryUserPrompt(
   candidates: readonly DeconNameCandidate[],
   corrective = false,
 ): string {
-  const rows = candidates.map((c, i) => `${i} | ${c.name} | ${c.ngramCount + c.namingCount + c.dialogueCount}`);
+  const rows = candidates.map(
+    (c, i) => `${i} | ${c.name} | ${c.ngramCount + c.namingCount + c.dialogueCount}`,
+  );
   return [
     '【候选表（序号 | 名字 | 出现频次）】',
     ...rows,
     '',
     `共 ${candidates.length} 行候选。挑出其中的实体并分类，输出 JSON 数组。`,
     ...(corrective
-      ? ['', '注意：上一次输出包含候选表之外的名字或坏形状条目，已被整体拒收。只能输出候选表内的名字。']
+      ? [
+          '',
+          '注意：上一次输出包含候选表之外的名字或坏形状条目，已被整体拒收。只能输出候选表内的名字。',
+        ]
       : []),
   ].join('\n');
 }
@@ -390,7 +548,13 @@ export async function runDeconP1a(jobId: string, deps: DeconP1aDeps = {}): Promi
 
   const material = getMaterialRow(extractMaterialId(job.materialRef));
   if (material === null) {
-    failDeconUnit(jobId, 'p1a', DECON_PASS_UNIT_ALL, `材料 ${job.materialRef} 不存在（或已删除）`, nowIso());
+    failDeconUnit(
+      jobId,
+      'p1a',
+      DECON_PASS_UNIT_ALL,
+      `材料 ${job.materialRef} 不存在（或已删除）`,
+      nowIso(),
+    );
     return { status: 'failed', message: `材料 ${job.materialRef} 不存在（或已删除）` };
   }
   const derived = (deps.readDerivedText ?? readDeconDerivedTextFor)(material);
@@ -416,7 +580,11 @@ export async function runDeconP1a(jobId: string, deps: DeconP1aDeps = {}): Promi
       status: 'done',
       skipped: true,
       dictionary: existingDict,
-      stats: { candidateCount: existingDict.entries.length, truncatedCandidates: 0, classifyAttempts: 0 },
+      stats: {
+        candidateCount: existingDict.entries.length,
+        truncatedCandidates: 0,
+        classifyAttempts: 0,
+      },
     };
   }
 
@@ -432,12 +600,22 @@ export async function runDeconP1a(jobId: string, deps: DeconP1aDeps = {}): Promi
 
   // 零候选：合法诚实负判——落空词典 + done（P1b 照跑，实体按章新面提取，P1c 聚合兜底）。
   if (candidates.length === 0) {
-    const dictionary: DeconDictionary = { materialRef: job.materialRef, derivedHash: job.derivedHash, entries: [] };
-    return landDictionary(jobId, job, dictionary, {
-      candidateCount: 0,
-      truncatedCandidates: build.truncated,
-      classifyAttempts: 0,
-    }, nowIso());
+    const dictionary: DeconDictionary = {
+      materialRef: job.materialRef,
+      derivedHash: job.derivedHash,
+      entries: [],
+    };
+    return landDictionary(
+      jobId,
+      job,
+      dictionary,
+      {
+        candidateCount: 0,
+        truncatedCandidates: build.truncated,
+        classifyAttempts: 0,
+      },
+      nowIso(),
+    );
   }
 
   writeDeconPassState(jobId, 'p1a', DECON_PASS_UNIT_ALL, 'running', null, nowIso());
@@ -448,13 +626,20 @@ export async function runDeconP1a(jobId: string, deps: DeconP1aDeps = {}): Promi
   const entries: DeconDictionaryEntry[] = [];
   let attempts = 0;
   let cost = job.cost;
-  for (let batchStart = 0; batchStart < candidates.length; batchStart += DECON_P1A_CLASSIFY_BATCH_SIZE) {
+  for (
+    let batchStart = 0;
+    batchStart < candidates.length;
+    batchStart += DECON_P1A_CLASSIFY_BATCH_SIZE
+  ) {
     const batch = candidates.slice(batchStart, batchStart + DECON_P1A_CLASSIFY_BATCH_SIZE);
     let batchEntries: DeconDictionaryEntry[] | null = null;
     for (let attempt = 0; attempt < 2; attempt++) {
       const user = buildDeconDictionaryUserPrompt(batch, attempt > 0);
       // C3：attempt>0 升帽 ×2（JSON 纠偏环语义保留——升帽给截断重试留输出余量；est 按当次帽过门）。
-      const cap = attempt > 0 ? DECON_P1A_CLASSIFY_MAX_TOKENS * DECON_LLM_RETRY_ESCALATE : DECON_P1A_CLASSIFY_MAX_TOKENS;
+      const cap =
+        attempt > 0
+          ? DECON_P1A_CLASSIFY_MAX_TOKENS * DECON_LLM_RETRY_ESCALATE
+          : DECON_P1A_CLASSIFY_MAX_TOKENS;
       const est = estimateDeconCallTokens(DECON_P1A_SYSTEM_PROMPT, user, cap);
       if (wouldExceedDeconBudget(job.budget, cost, 'p1a', est)) {
         const note = `p1a 词典分类预算超限（本次预估 ${est} tokens，已累计 ${cost.totalTokens}）——已诚实挂起（不烧 token），调整预算后续跑`;
@@ -464,20 +649,40 @@ export async function runDeconP1a(jobId: string, deps: DeconP1aDeps = {}): Promi
       attempts += 1;
       let text = '';
       let finishReason: string | undefined;
-      let usage: { promptTokens?: number; completionTokens?: number; totalTokens?: number } | undefined;
+      let usage:
+        | { promptTokens?: number; completionTokens?: number; totalTokens?: number }
+        | undefined;
+      let nativeCost: typeof cost | undefined;
       try {
         const response = await generate({
           slot: 'extraction',
           system: DECON_P1A_SYSTEM_PROMPT,
           user,
           maxTokens: cap,
+          requestKey: `p1a:batch:${batchStart}`,
+          attempt: attempt + 1,
+          // MR-3 D5：project 车道身份（runDeconLlmCall 脚手架同源单源 helper）。
+          ...(deconGenerateSubjectFromMaterial(material) ?? {}),
         });
         text = (response?.text ?? '').trim();
         finishReason = response?.finishReason;
         usage = response?.usage;
+        nativeCost = response?.nativeCost;
       } catch (err) {
+        if (isDeconLengthExhaustedError(err)) {
+          cost = accumulateDeconCost(
+            cost,
+            'p1a',
+            estimateDeconCallTokens(DECON_P1A_SYSTEM_PROMPT, user, cap),
+            1,
+            true,
+          );
+          writeDeconCost(jobId, job, cost, nowIso());
+        }
         if (attempt > 0) {
-          const message = `词典分类调用失败：${deconErrMsg(err)}`;
+          const message = isDeconLengthExhaustedError(err)
+            ? '词典分类输出因 token 上限截断（finishReason=length）——已挂起，不落半程词典'
+            : `词典分类调用失败：${deconErrMsg(err)}`;
           failDeconUnit(jobId, 'p1a', DECON_PASS_UNIT_ALL, message, nowIso());
           return { status: 'failed', message };
         }
@@ -485,12 +690,16 @@ export async function runDeconP1a(jobId: string, deps: DeconP1aDeps = {}): Promi
       }
       // 实际记账（调用已发生——provider usage 真值优先 CR-13）并落 job 行（writeDeconCost 单源：
       // 行已删抛 DeconJobGoneError 静默中止，不 `?? job` 复活）。
-      const actual = resolveDeconActualTokens(DECON_P1A_SYSTEM_PROMPT, user, text, usage);
-      cost = accumulateDeconCost(cost, 'p1a', actual.tokens, 1, actual.estimated);
+      if (nativeCost !== undefined) cost = nativeCost;
+      else {
+        const actual = resolveDeconActualTokens(DECON_P1A_SYSTEM_PROMPT, user, text, usage);
+        cost = accumulateDeconCost(cost, 'p1a', actual.tokens, 1, actual.estimated);
+      }
       writeDeconCost(jobId, job, cost, nowIso());
       if (finishReason === 'length') {
         if (attempt > 0) {
-          const message = '词典分类输出因 token 上限截断（finishReason=length）——已挂起，不落半程词典';
+          const message =
+            '词典分类输出因 token 上限截断（finishReason=length）——已挂起，不落半程词典';
           failDeconUnit(jobId, 'p1a', DECON_PASS_UNIT_ALL, message, nowIso());
           return { status: 'failed', message };
         }
@@ -511,7 +720,10 @@ export async function runDeconP1a(jobId: string, deps: DeconP1aDeps = {}): Promi
           failDeconUnit(jobId, 'p1a', DECON_PASS_UNIT_ALL, message, nowIso());
           return { status: 'failed', message };
         }
-        getLogger().warn({ jobId }, 'decon p1a: classify response rejected (out-of-candidate or malformed) - retrying once');
+        getLogger().warn(
+          { jobId },
+          'decon p1a: classify response rejected (out-of-candidate or malformed) - retrying once',
+        );
         continue;
       }
       batchEntries = parsed;
@@ -526,12 +738,22 @@ export async function runDeconP1a(jobId: string, deps: DeconP1aDeps = {}): Promi
     entries.push(...batchEntries);
   }
 
-  const dictionary: DeconDictionary = { materialRef: job.materialRef, derivedHash: job.derivedHash, entries };
-  return landDictionary(jobId, job, dictionary, {
-    candidateCount: candidates.length,
-    truncatedCandidates: build.truncated,
-    classifyAttempts: attempts,
-  }, nowIso());
+  const dictionary: DeconDictionary = {
+    materialRef: job.materialRef,
+    derivedHash: job.derivedHash,
+    entries,
+  };
+  return landDictionary(
+    jobId,
+    job,
+    dictionary,
+    {
+      candidateCount: candidates.length,
+      truncatedCandidates: build.truncated,
+      classifyAttempts: attempts,
+    },
+    nowIso(),
+  );
 }
 
 /** 词典落库（产物 + pass_state done 同事务——W2「产物写入与状态写入同事务」纪律）。 */

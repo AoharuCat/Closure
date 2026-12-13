@@ -1,5 +1,6 @@
 import { useAppStore } from '../../shared/store/appStore';
 import { useI18n } from '../../shared/i18n/useI18n';
+import { FluentIcon } from '../../shared/components/fluent';
 
 /**
  * Info banner shown above the source editor when a markdown file was opened in
@@ -12,7 +13,7 @@ export function SourceModeBanner() {
 
   return (
     <div className="file-conflict-banner file-conflict-banner--info" role="status">
-      <span className="material-symbols-outlined file-conflict-icon" aria-hidden="true">code</span>
+      <FluentIcon name="code" className="file-conflict-icon" />
       <div className="file-conflict-text">
         <strong>{t('fileEditor.sourceModeTitle')}</strong>
         <span>{t('fileEditor.sourceModeDesc')}</span>

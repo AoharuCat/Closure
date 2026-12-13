@@ -1,10 +1,11 @@
+import { EventEmitter } from 'node:events';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type {
   LintApplyFixResult,
   LintFullReport,
   LintModelProbeResult,
   LintScanFullResult,
-} from '@orison/shared-contracts';
+} from '@closure/shared-contracts';
 import { rmBestEffort } from './rmBestEffort';
 
 const {
@@ -17,7 +18,8 @@ const {
   assignmentThinkingControl,
   assignmentFallbackChain,
   resolveModel,
-  handleGenerateText,
+  runRoutedNativeOneShot,
+  runOptionalDecision,
   readModelConfigFromDisk,
   loadProject,
   assertSafePath,
@@ -37,7 +39,8 @@ const {
   assignmentThinkingControl: vi.fn(),
   assignmentFallbackChain: vi.fn(() => undefined),
   resolveModel: vi.fn(),
-  handleGenerateText: vi.fn(),
+  runRoutedNativeOneShot: vi.fn(),
+  runOptionalDecision: vi.fn(),
   readModelConfigFromDisk: vi.fn(),
   loadProject: vi.fn(),
   assertSafePath: vi.fn(),
@@ -64,7 +67,7 @@ vi.mock('electron', () => ({
 // resolveTaskModel——CR-026 slot 解析单源). Mocking the module root keeps the heavy
 // runtime graph out of this unit test; engine behaviors are pinned by the agent
 // package's own lintEngine tests.
-vi.mock('@orison/desktop-agent', () => ({
+vi.mock('@closure/desktop-agent', () => ({
   getLintEngine,
   aggregateFullReport,
   writeLintChapterLedger,
@@ -74,17 +77,33 @@ vi.mock('@orison/desktop-agent', () => ({
   assignmentFallbackChain,
 }));
 vi.mock('../main/ipc/configIpc', () => ({ readModelConfigFromDisk }));
-// 09-12 子2（复核 H1 重接）：classify 经网关环入口——mock 面加 handleGenerateText。
+// 09-12 子2（复核 H1 重接）：classify 经网关环入口——mock 面加 runRoutedNativeOneShot。
 // CR-19（09-12 子2 CR 批）：classify 预检撤除（不再跑 resolveModel——单源解析在环内
 // per-attempt）；resolveModel 保留在 mock 面（model-probe 测试面）；ModelResolutionError
 // 镜像类随 mock 注入（classify 失败点按它甄别 distinct 降级日志）。
 vi.mock('../main/ipc/modelGatewayIpc', () => ({
   resolveModel,
-  handleGenerateText,
   ModelResolutionError,
 }));
-vi.mock('../main/ipc/pathGuard', () => ({ assertSafePath }));
-vi.mock('@orison/desktop-local-bff', () => ({ loadProject }));
+vi.mock('../main/model/optionalDecisionRunner', () => ({
+  runOptionalDecision,
+}));
+vi.mock('../main/runtime/piDurable/nativeOneShotRouting', () => ({
+  runRoutedNativeOneShot,
+  deriveOneShotRequestId: (input: { source: string; invocationKey: string; attempt: number }) =>
+    `oneshot:${input.source}:${input.invocationKey}#${input.attempt}`,
+  mapThinkingControlToNative: (thinking?: { level: string }) =>
+    thinking?.level === 'custom' ? undefined : thinking?.level,
+  oneShotResultToTextResponse: (result: unknown) => result,
+}));
+vi.mock('../main/runtime/piDurable/dialogueHostRegistry', () => ({
+  resolveOrdinaryRunPlan: () => ({ planId: 'fixture-original-plan' }),
+}));
+vi.mock('../main/ipc/pathGuard', () => ({
+  assertSafePath,
+  assertWritableSafePath: assertSafePath,
+}));
+vi.mock('../main/sync', () => ({ loadProject }));
 // CR-020：logger mock 补 error——lintIpc 的模式 A 错误路径（loadProject threw / apply-fix failed）
 // 走 getLogger().error，缺方法即 TypeError 假失败。
 vi.mock('../main/logger', () => ({ getLogger: () => ({ warn, info, error }) }));
@@ -106,16 +125,14 @@ function makeDoc(chapters: unknown[]) {
 }
 
 function fakeEngine() {
-  const autoFix = vi.fn(
-    ({ text }: { text: string; chapterId: string; filePath: string }) => {
-      const changed = text.includes('MARKER');
-      return {
-        patches: changed ? [{ ruleId: 'mechanical-zero-width' }] : [],
-        fixedText: text.replace(/MARKER/g, ''),
-        changed,
-      };
-    },
-  );
+  const autoFix = vi.fn(({ text }: { text: string; chapterId: string; filePath: string }) => {
+    const changed = text.includes('MARKER');
+    return {
+      patches: changed ? [{ ruleId: 'mechanical-zero-width' }] : [],
+      fixedText: text.replace(/MARKER/g, ''),
+      changed,
+    };
+  });
   return {
     upstream: { repo: 'r', commit: 'c', ruleVersion: 'v' },
     scanText: vi.fn((text: string, opts: { chapterId: string }) => ({
@@ -187,9 +204,9 @@ const sampleFullReport = (): LintFullReport => ({
 });
 
 function writeFullReport(report: LintFullReport) {
-  fs.mkdirSync(path.join(PROJECT_DIR, '.orison', 'lint'), { recursive: true });
+  fs.mkdirSync(path.join(PROJECT_DIR, '.closure', 'lint'), { recursive: true });
   fs.writeFileSync(
-    path.join(PROJECT_DIR, '.orison', 'lint', 'full-report.json'),
+    path.join(PROJECT_DIR, '.closure', 'lint', 'full-report.json'),
     JSON.stringify(report),
     'utf-8',
   );
@@ -217,17 +234,31 @@ describe('lintIpc', () => {
   beforeAll(() => {
     registerLintIpc();
     expect(handle.mock.calls.map((c) => c[0])).toEqual(
-      expect.arrayContaining(['lint:scan-full', 'lint:classify', 'lint:apply-fix', 'lint:model-probe']),
+      expect.arrayContaining([
+        'lint:scan-full',
+        'lint:classify',
+        'lint:apply-fix',
+        'lint:model-probe',
+      ]),
     );
     const byChannel = new Map(
-      handle.mock.calls.map(
-        ([channel, fn]) => [channel as string, fn as (e: unknown, input: unknown) => Promise<unknown>],
-      ),
+      handle.mock.calls.map(([channel, fn]) => [
+        channel as string,
+        fn as (e: unknown, input: unknown) => Promise<unknown>,
+      ]),
     );
-    // 包装成 (input) => fn(_, input)——handler 首参是 ipc event（未用）。
-    const bind = <T,>(channel: string) => {
+    // Unit IPC sender supplies the real main-frame + cancellation-event shape; no native authority is mocked as proved.
+    const bind = <T>(channel: string) => {
       const fn = byChannel.get(channel)!;
-      return (input: unknown) => fn(undefined, input) as Promise<T>;
+      return (input: unknown) => {
+        const mainFrame = { isDestroyed: () => false };
+        const sender = Object.assign(new EventEmitter(), {
+          id: 1,
+          mainFrame,
+          isDestroyed: () => false,
+        });
+        return fn({ sender, senderFrame: mainFrame }, input) as Promise<T>;
+      };
     };
     scanFull = bind<LintScanFullResult>('lint:scan-full');
     classify = bind('lint:classify');
@@ -241,7 +272,9 @@ describe('lintIpc', () => {
     assertSafePath.mockImplementation(() => {});
     resolveTaskModel.mockReturnValue(undefined); // CR-026：缺省未配置档位 → default 哨兵自动选择
     assignmentThinkingControl.mockReturnValue(undefined); // S4c：缺省无思考策略 → 请求不带 thinking 键
+    runOptionalDecision.mockResolvedValue({ status: 'fallback', reason: 'unconfigured' });
     rmBestEffort(path.join(PROJECT_DIR, '.orison'));
+    rmBestEffort(path.join(PROJECT_DIR, '.closure'));
     fs.writeFileSync(path.join(PROJECT_DIR, 'chapters', 'ch_001.md'), '正文MARKER一', 'utf-8');
     fs.writeFileSync(path.join(PROJECT_DIR, 'chapters', 'ch_002.md'), '正文二', 'utf-8');
   });
@@ -261,13 +294,15 @@ describe('lintIpc', () => {
 
   it('model-probe: review-judge 档可解析 → available:true（纯配置解析，零 LLM 调用）', async () => {
     resolveTaskModel.mockReturnValue({ keyId: 'k1', modelId: 'm1' });
-    readModelConfigFromDisk.mockReturnValue({ keys: [{ id: 'k1', models: [{ id: 'm1', enabled: true }] }] });
+    readModelConfigFromDisk.mockReturnValue({
+      keys: [{ id: 'k1', models: [{ id: 'm1', enabled: true }] }],
+    });
     resolveModel.mockReturnValue({ keyId: 'k1', modelId: 'm1' });
 
     expect(await modelProbe(undefined)).toEqual({ available: true });
     // 与 classify 同一解析链（单源）——不发任何网络请求。
     expect(resolveTaskModel).toHaveBeenCalledWith('review-judge');
-    expect(handleGenerateText).not.toHaveBeenCalled();
+    expect(runRoutedNativeOneShot).not.toHaveBeenCalled();
   });
 
   it('model-probe: resolveModel 抛错（无启用模型）→ available:false，不抛（模式 A）', async () => {
@@ -316,7 +351,9 @@ describe('lintIpc', () => {
       { chapterId: 'ch_nosec', reason: 'no-content-file' },
     ]);
     // full-report 落盘。
-    expect(fs.existsSync(path.join(PROJECT_DIR, '.orison', 'lint', 'full-report.json'))).toBe(true);
+    expect(fs.existsSync(path.join(PROJECT_DIR, '.closure', 'lint', 'full-report.json'))).toBe(
+      true,
+    );
   });
 
   it('scan-full: 多 section 章跟随 batch 先例只扫 sections[0]，多余 section 入 skipped + warn（CR-011）', async () => {
@@ -388,7 +425,10 @@ describe('lintIpc', () => {
   it('scan-full: GBK 章文件按编码探测解码（不再 mojibake）（CR-003）', async () => {
     loadProject.mockReturnValue(makeDoc([chapterFile('ch_gbk', 'chapters/ch_gbk.md')]));
     // '中文' 的 GBK 字节序列（D6 D0 CE C4）——中文 .txt 在 Windows 常为 GBK。
-    fs.writeFileSync(path.join(PROJECT_DIR, 'chapters', 'ch_gbk.md'), Buffer.from([0xd6, 0xd0, 0xce, 0xc4]));
+    fs.writeFileSync(
+      path.join(PROJECT_DIR, 'chapters', 'ch_gbk.md'),
+      Buffer.from([0xd6, 0xd0, 0xce, 0xc4]),
+    );
     const engine = fakeEngine();
     getLintEngine.mockResolvedValue(engine);
     mockAggregate();
@@ -520,7 +560,9 @@ describe('lintIpc', () => {
       note: 'chapter-error',
     });
     // 前章文件确已写回（MARKER 删除）。
-    expect(fs.readFileSync(path.join(PROJECT_DIR, 'chapters', 'ch_001.md'), 'utf-8')).toBe('正文一');
+    expect(fs.readFileSync(path.join(PROJECT_DIR, 'chapters', 'ch_001.md'), 'utf-8')).toBe(
+      '正文一',
+    );
   });
 
   it('scan-full: missing projectPath → no-project；loadProject null → project-not-found', async () => {
@@ -536,7 +578,7 @@ describe('lintIpc', () => {
   it('classify: no full-report on disk → degraded (never throws)', async () => {
     const result = await classify({ projectPath: PROJECT_DIR });
     expect(result).toEqual({ verdicts: [], degraded: true });
-    expect(handleGenerateText).not.toHaveBeenCalled();
+    expect(runRoutedNativeOneShot).not.toHaveBeenCalled();
   });
 
   it('classify: 没配模型（环入口 ModelResolutionError）→ degraded + distinct 降级日志，不重试（CR-19 预检撤除后失败点甄别）', async () => {
@@ -544,12 +586,14 @@ describe('lintIpc', () => {
     projectLintProjection();
     // CR-19：预检已撤——「没配模型」经环入口同步抛（resolveModel 在环内 per-attempt
     // 权威解析，纯配置失败零网络）。mock 面注入镜像类形态。
-    handleGenerateText.mockRejectedValue(new ModelResolutionError("Model ref points to unknown key 'default'"));
+    runRoutedNativeOneShot.mockRejectedValue(
+      new ModelResolutionError("Model ref points to unknown key 'default'"),
+    );
 
     const result = await classify({ projectPath: PROJECT_DIR });
     expect(result).toEqual({ verdicts: [], degraded: true });
     // 环入口确实被调（单次）且失败后不再重试（调用失败非 JSON 解析失败——design §4）。
-    expect(handleGenerateText).toHaveBeenCalledTimes(1);
+    expect(runRoutedNativeOneShot).toHaveBeenCalledTimes(1);
     // distinct 日志路径保持（原预检的日志语义收编到失败点）。
     expect(warn).toHaveBeenCalledWith(
       expect.objectContaining({ err: expect.stringContaining('unknown key') }),
@@ -575,7 +619,7 @@ describe('lintIpc', () => {
       keys: [{ id: 'k1', models: [{ id: 'm1', enabled: true }] }],
     });
     resolveModel.mockReturnValue({ keyId: 'k1', modelId: 'm1' });
-    handleGenerateText.mockResolvedValue({
+    runRoutedNativeOneShot.mockResolvedValue({
       model: 'm1',
       text:
         '```json\n{"verdicts":[{"ruleId":"r1","truePositiveRatio":0.8,"note":"删填充词"},' +
@@ -595,8 +639,11 @@ describe('lintIpc', () => {
     // 覆盖完整（r1+r2）→ 不带 partial 标记。
     expect((result as { partial?: boolean }).partial).toBeUndefined();
     // maxTokens 提至 8192（CR-012：4096 对 25 规则组会截断）——环入口 payload.request 形态。
-    expect(handleGenerateText).toHaveBeenCalledWith(
-      expect.objectContaining({ request: expect.objectContaining({ maxTokens: 8192 }) }),
+    expect(runRoutedNativeOneShot).toHaveBeenCalledWith(
+      expect.objectContaining({
+        maxOutputTokens: undefined,
+        apiDefaults: { maxOutputTokens: 8192, generation: { temperature: 0.2 } },
+      }),
     );
   });
 
@@ -616,26 +663,34 @@ describe('lintIpc', () => {
     });
     resolveModel.mockReturnValue({ keyId: 'k1', modelId: 'm1' });
     assignmentThinkingControl.mockReturnValue({ level: 'high' });
-    handleGenerateText.mockResolvedValue({ model: 'm1', text: '{"verdicts":[]}' });
+    runRoutedNativeOneShot.mockResolvedValue({ model: 'm1', text: '{"verdicts":[]}' });
 
     let result = await classify({ projectPath: PROJECT_DIR });
     expect(result.degraded).toBe(false);
     // 归一函数吃到完整 assignment（thinking 键在场）。
-    expect(assignmentThinkingControl).toHaveBeenCalledWith({ keyId: 'k1', modelId: 'm1', thinking: 'high' });
+    expect(assignmentThinkingControl).toHaveBeenCalledWith({
+      keyId: 'k1',
+      modelId: 'm1',
+      thinking: 'high',
+    });
     // 请求体带 thinking（两次调用同携——重试不丢策略）——环入口 payload.request 形态。
-    expect(handleGenerateText).toHaveBeenCalledTimes(1);
-    expect(handleGenerateText).toHaveBeenCalledWith(
-      expect.objectContaining({ request: expect.objectContaining({ thinking: { level: 'high' } }) }),
+    expect(runRoutedNativeOneShot).toHaveBeenCalledTimes(1);
+    expect(runRoutedNativeOneShot).toHaveBeenCalledWith(
+      expect.objectContaining({
+        generation: expect.objectContaining({ thinking: { level: 'high' } }),
+      }),
     );
 
     // 未配思考（归一返 undefined）→ 请求体无 thinking 键（auto，字节级不变）。
-    handleGenerateText.mockClear();
+    runRoutedNativeOneShot.mockClear();
     assignmentThinkingControl.mockReturnValue(undefined);
-    handleGenerateText.mockResolvedValue({ model: 'm1', text: '{"verdicts":[]}' });
+    runRoutedNativeOneShot.mockResolvedValue({ model: 'm1', text: '{"verdicts":[]}' });
     result = await classify({ projectPath: PROJECT_DIR });
     expect(result.degraded).toBe(false);
-    const request = (handleGenerateText.mock.calls[0][0] as { request: Record<string, unknown> }).request;
-    expect('thinking' in request).toBe(false);
+    const generation = (
+      runRoutedNativeOneShot.mock.calls[0][0] as { generation: Record<string, unknown> }
+    ).generation;
+    expect('thinking' in generation).toBe(false);
   });
 
   it('classify: verdicts 空数组（解析成功）→ 诚实空成功 degraded:false，不重试（CR-012）', async () => {
@@ -643,11 +698,11 @@ describe('lintIpc', () => {
     projectLintProjection();
     readModelConfigFromDisk.mockReturnValue({ keys: [] });
     resolveModel.mockReturnValue({ keyId: 'k1', modelId: 'm1' });
-    handleGenerateText.mockResolvedValue({ model: 'm1', text: '{"verdicts":[]}' });
+    runRoutedNativeOneShot.mockResolvedValue({ model: 'm1', text: '{"verdicts":[]}' });
 
     const result = await classify({ projectPath: PROJECT_DIR });
     expect(result).toEqual({ verdicts: [], degraded: false });
-    expect(handleGenerateText).toHaveBeenCalledTimes(1); // 已成功解析——重试即误重试
+    expect(runRoutedNativeOneShot).toHaveBeenCalledTimes(1); // 已成功解析——重试即误重试
   });
 
   it('classify: verdicts 全为清单外 ruleId（全幻觉被滤）→ 诚实空成功，不重试（CR-012）', async () => {
@@ -655,14 +710,14 @@ describe('lintIpc', () => {
     projectLintProjection();
     readModelConfigFromDisk.mockReturnValue({ keys: [] });
     resolveModel.mockReturnValue({ keyId: 'k1', modelId: 'm1' });
-    handleGenerateText.mockResolvedValue({
+    runRoutedNativeOneShot.mockResolvedValue({
       model: 'm1',
       text: '{"verdicts":[{"ruleId":"made-up","truePositiveRatio":1,"note":"幻觉"}]}',
     });
 
     const result = await classify({ projectPath: PROJECT_DIR });
     expect(result).toEqual({ verdicts: [], degraded: false });
-    expect(handleGenerateText).toHaveBeenCalledTimes(1);
+    expect(runRoutedNativeOneShot).toHaveBeenCalledTimes(1);
   });
 
   it('classify: finishReason=length 截断 → 直接 degraded，不重试（CR-012）', async () => {
@@ -671,7 +726,7 @@ describe('lintIpc', () => {
     readModelConfigFromDisk.mockReturnValue({ keys: [] });
     resolveModel.mockReturnValue({ keyId: 'k1', modelId: 'm1' });
     // 即便残余恰好是合法 JSON，截断输出不可信（verdicts 可能只覆盖前半清单）。
-    handleGenerateText.mockResolvedValue({
+    runRoutedNativeOneShot.mockResolvedValue({
       model: 'm1',
       finishReason: 'length',
       text: '{"verdicts":[{"ruleId":"r1","truePositiveRatio":0.8,"note":"被切断的前半"}]}',
@@ -679,7 +734,7 @@ describe('lintIpc', () => {
 
     const result = await classify({ projectPath: PROJECT_DIR });
     expect(result).toEqual({ verdicts: [], degraded: true });
-    expect(handleGenerateText).toHaveBeenCalledTimes(1); // 同参数重跑大概率再截——不重试
+    expect(runRoutedNativeOneShot).toHaveBeenCalledTimes(1); // 同参数重跑大概率再截——不重试
   });
 
   it('classify: verdicts 覆盖不足 → partial=true（additive 标记，C1.3 消费）（CR-012）', async () => {
@@ -694,7 +749,7 @@ describe('lintIpc', () => {
     });
     readModelConfigFromDisk.mockReturnValue({ keys: [] });
     resolveModel.mockReturnValue({ keyId: 'k1', modelId: 'm1' });
-    handleGenerateText.mockResolvedValue({
+    runRoutedNativeOneShot.mockResolvedValue({
       model: 'm1',
       text: '{"verdicts":[{"ruleId":"r1","truePositiveRatio":0.8,"note":"漏了 r2"}]}',
     });
@@ -714,14 +769,14 @@ describe('lintIpc', () => {
     });
     readModelConfigFromDisk.mockReturnValue({ keys: [] });
     resolveModel.mockReturnValue({ keyId: 'k1', modelId: 'm1' });
-    handleGenerateText.mockResolvedValue({
+    runRoutedNativeOneShot.mockResolvedValue({
       model: 'm1',
       text: '{"verdicts":[{"ruleId":"density.x","truePositiveRatio":0.9,"note":"密度真阳"}]}',
     });
 
     const result = await classify({ projectPath: PROJECT_DIR });
     // 密度指纹即无可判对象进 LLM（旧逻辑 findings 空即诚实空跳过——CR-013 修正）。
-    expect(handleGenerateText).toHaveBeenCalledTimes(1);
+    expect(runRoutedNativeOneShot).toHaveBeenCalledTimes(1);
     expect(result.degraded).toBe(false);
     expect(result.verdicts).toEqual([
       { ruleId: 'density.x', truePositiveRatio: 0.9, note: '密度真阳' },
@@ -733,11 +788,11 @@ describe('lintIpc', () => {
     projectLintProjection();
     readModelConfigFromDisk.mockReturnValue({ keys: [] });
     resolveModel.mockReturnValue({ keyId: 'k1', modelId: 'm1' });
-    handleGenerateText.mockResolvedValue({ model: 'm1', text: '这不是 JSON' });
+    runRoutedNativeOneShot.mockResolvedValue({ model: 'm1', text: '这不是 JSON' });
 
     const result = await classify({ projectPath: PROJECT_DIR });
     expect(result).toEqual({ verdicts: [], degraded: true });
-    expect(handleGenerateText).toHaveBeenCalledTimes(2); // 解析失败一次重试（design §4）
+    expect(runRoutedNativeOneShot).toHaveBeenCalledTimes(2); // 解析失败一次重试（design §4）
   });
 
   it('apply-fix: invalid patches → invalid-patches（模式 A）', async () => {
@@ -793,7 +848,9 @@ describe('lintIpc', () => {
     expect(result.results).toHaveLength(1);
     expect(result.results[0]).toMatchObject({ chapterId: 'ch_001', written: true, changes: 1 });
     // 章文件已按当前正文重放结果写回（MARKER 被确定性删除）。
-    expect(fs.readFileSync(path.join(PROJECT_DIR, 'chapters', 'ch_001.md'), 'utf-8')).toBe('正文一');
+    expect(fs.readFileSync(path.join(PROJECT_DIR, 'chapters', 'ch_001.md'), 'utf-8')).toBe(
+      '正文一',
+    );
     // 章账刷新单源调用。
     expect(writeLintChapterLedger).toHaveBeenCalledWith({
       projectPath: PROJECT_DIR,
@@ -802,7 +859,7 @@ describe('lintIpc', () => {
     });
     // full-report 已刷新（stats 重算，章数保持 2）。
     const refreshed = JSON.parse(
-      fs.readFileSync(path.join(PROJECT_DIR, '.orison', 'lint', 'full-report.json'), 'utf-8'),
+      fs.readFileSync(path.join(PROJECT_DIR, '.closure', 'lint', 'full-report.json'), 'utf-8'),
     ) as LintFullReport;
     expect(refreshed.stats.chapters).toBe(2);
     // CR-018：generatedAt 语义 = 最后一次全稿扫描时间——apply-fix 刷新保留原时间戳
@@ -827,7 +884,300 @@ describe('lintIpc', () => {
     expect(result.ok).toBe(true);
     if (!result.ok) return;
     expect(result.results[0]).toMatchObject({ chapterId: 'ch_002', written: false, changes: 0 });
-    expect(fs.readFileSync(path.join(PROJECT_DIR, 'chapters', 'ch_002.md'), 'utf-8')).toBe('正文二');
+    expect(fs.readFileSync(path.join(PROJECT_DIR, 'chapters', 'ch_002.md'), 'utf-8')).toBe(
+      '正文二',
+    );
     expect(writeLintChapterLedger).not.toHaveBeenCalled();
+  });
+
+  it('P0-6: apply-fix targeted surgical candidate splices ONLY selected span without invoking projectAutoFixes or mutating other lines', async () => {
+    fs.writeFileSync(
+      path.join(PROJECT_DIR, 'chapters', 'ch_001.md'),
+      '第一行坏句\n第二行MARKER保留',
+      'utf-8',
+    );
+    loadProject.mockReturnValue(makeDoc([chapterFile('ch_001', 'chapters/ch_001.md')]));
+
+    const autoFixSpy = vi.fn(() => ({
+      patches: [{ ruleId: 'mechanical-zero-width' }],
+      fixedText: '整章重放不应被调用',
+      changed: true,
+    }));
+    getLintEngine.mockResolvedValue({
+      upstream: { repo: 'r', commit: 'c', ruleVersion: 'v' },
+      scanText: vi.fn((text: string) => ({
+        chapterId: 'ch_001',
+        issues: text.includes('坏')
+          ? [
+              {
+                ruleId: 'mechanical-typo',
+                namespace: 'deslop',
+                title: '错字',
+                level: 'medium',
+                review: 'none',
+                fixability: 'candidate',
+                chapterId: 'ch_001',
+                line: 1,
+                column: 4,
+                endLine: 1,
+                endColumn: 4,
+                match: '坏',
+                context: { before: '第一行', current: '第一行坏句', after: '句' },
+                fix: { replacements: ['好'] },
+              },
+            ]
+          : [],
+        densityIssues: [],
+        summary: {
+          total: text.includes('坏') ? 1 : 0,
+          high: 0,
+          medium: text.includes('坏') ? 1 : 0,
+          low: 0,
+          visibleChars: text.length,
+        },
+        upstream: { repo: 'r', commit: 'c', ruleVersion: 'v' },
+      })),
+      projectAutoFixes: autoFixSpy,
+    });
+
+    const patches = [
+      {
+        chapterId: 'ch_001',
+        filePath: 'chapters/ch_001.md',
+        ruleId: 'mechanical-typo',
+        span: { line: 1, column: 4, endLine: 1, endColumn: 4 },
+        replacements: ['好'],
+      },
+    ];
+    const result = await applyFix({ projectPath: PROJECT_DIR, patches });
+
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.results[0]).toMatchObject({ chapterId: 'ch_001', written: true, changes: 1 });
+    expect(autoFixSpy).not.toHaveBeenCalled();
+    expect(fs.readFileSync(path.join(PROJECT_DIR, 'chapters', 'ch_001.md'), 'utf-8')).toBe(
+      '第一行好句\n第二行MARKER保留',
+    );
+  });
+
+  it('P0-6: apply-fix guards against offset drift when span excerpt disagrees with scanned/cached issue', async () => {
+    const initial = '第一行正确句\n第二行坏字';
+    fs.writeFileSync(path.join(PROJECT_DIR, 'chapters', 'ch_001.md'), initial, 'utf-8');
+    loadProject.mockReturnValue(makeDoc([chapterFile('ch_001', 'chapters/ch_001.md')]));
+
+    const autoFixSpy = vi.fn(() => ({ patches: [], fixedText: initial, changed: false }));
+    getLintEngine.mockResolvedValue({
+      upstream: { repo: 'r', commit: 'c', ruleVersion: 'v' },
+      scanText: vi.fn(() => ({
+        chapterId: 'ch_001',
+        issues: [
+          {
+            ruleId: 'mechanical-typo',
+            namespace: 'deslop',
+            title: '错字',
+            level: 'medium',
+            review: 'none',
+            fixability: 'candidate',
+            chapterId: 'ch_001',
+            // Drifted span vs caller's stale line 1 col 4..4
+            line: 1,
+            column: 4,
+            endLine: 1,
+            endColumn: 4,
+            match: '旧',
+            context: { before: '', current: '', after: '' },
+          },
+        ],
+        densityIssues: [],
+        summary: { total: 1, high: 0, medium: 1, low: 0, visibleChars: initial.length },
+        upstream: { repo: 'r', commit: 'c', ruleVersion: 'v' },
+      })),
+      projectAutoFixes: autoFixSpy,
+    });
+
+    const patches = [
+      {
+        chapterId: 'ch_001',
+        filePath: 'chapters/ch_001.md',
+        ruleId: 'mechanical-typo',
+        span: { line: 1, column: 4, endLine: 1, endColumn: 4 },
+        replacements: ['好'],
+      },
+    ];
+    const result = await applyFix({ projectPath: PROJECT_DIR, patches });
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.results[0]).toMatchObject({
+      chapterId: 'ch_001',
+      written: false,
+      changes: 0,
+      note: 'span-mismatch',
+    });
+    expect(autoFixSpy).not.toHaveBeenCalled();
+    expect(fs.readFileSync(path.join(PROJECT_DIR, 'chapters', 'ch_001.md'), 'utf-8')).toBe(initial);
+    expect(writeLintChapterLedger).not.toHaveBeenCalled();
+  });
+
+  it('P0-6: apply-fix handles Unicode surrogate-pair Emoji code-point column offsets accurately', async () => {
+    // '😀' is 1 code point (2 UTF-16 code units), so col 1='😀', col 2='甲', col 3='坏', col 4='乙'.
+    const initial = '😀甲坏乙\nMARKER未动';
+    fs.writeFileSync(path.join(PROJECT_DIR, 'chapters', 'ch_001.md'), initial, 'utf-8');
+    loadProject.mockReturnValue(makeDoc([chapterFile('ch_001', 'chapters/ch_001.md')]));
+
+    const autoFixSpy = vi.fn(() => ({ patches: [], fixedText: initial, changed: false }));
+    getLintEngine.mockResolvedValue({
+      upstream: { repo: 'r', commit: 'c', ruleVersion: 'v' },
+      scanText: vi.fn((text: string) => ({
+        chapterId: 'ch_001',
+        issues: text.includes('坏')
+          ? [
+              {
+                ruleId: 'mechanical-typo',
+                namespace: 'deslop',
+                title: '错字',
+                level: 'medium',
+                review: 'none',
+                fixability: 'candidate',
+                chapterId: 'ch_001',
+                line: 1,
+                column: 3,
+                endLine: 1,
+                endColumn: 3,
+                match: '坏',
+                context: { before: '😀甲', current: '😀甲坏乙', after: '乙' },
+                fix: { replacements: ['好'] },
+              },
+            ]
+          : [],
+        densityIssues: [],
+        summary: {
+          total: text.includes('坏') ? 1 : 0,
+          high: 0,
+          medium: text.includes('坏') ? 1 : 0,
+          low: 0,
+          visibleChars: text.length,
+        },
+        upstream: { repo: 'r', commit: 'c', ruleVersion: 'v' },
+      })),
+      projectAutoFixes: autoFixSpy,
+    });
+
+    const patches = [
+      {
+        chapterId: 'ch_001',
+        filePath: 'chapters/ch_001.md',
+        ruleId: 'mechanical-typo',
+        span: { line: 1, column: 3, endLine: 1, endColumn: 3 },
+        replacements: ['好'],
+      },
+    ];
+    const result = await applyFix({ projectPath: PROJECT_DIR, patches });
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.results[0]).toMatchObject({ chapterId: 'ch_001', written: true, changes: 1 });
+    expect(autoFixSpy).not.toHaveBeenCalled();
+    expect(fs.readFileSync(path.join(PROJECT_DIR, 'chapters', 'ch_001.md'), 'utf-8')).toBe(
+      '😀甲好乙\nMARKER未动',
+    );
+  });
+
+  it('CR-wave4-7: apply-fix single patch fails closed with note=span-mismatch when preScan has 0 issues and no cached full-report match exists', async () => {
+    const initial = '第一行正确句\n第二行坏字';
+    fs.writeFileSync(path.join(PROJECT_DIR, 'chapters', 'ch_001.md'), initial, 'utf-8');
+    loadProject.mockReturnValue(makeDoc([chapterFile('ch_001', 'chapters/ch_001.md')]));
+
+    const autoFixSpy = vi.fn(() => ({ patches: [], fixedText: initial, changed: false }));
+    getLintEngine.mockResolvedValue({
+      upstream: { repo: 'r', commit: 'c', ruleVersion: 'v' },
+      scanText: vi.fn(() => ({
+        chapterId: 'ch_001',
+        issues: [],
+        densityIssues: [],
+        summary: { total: 0, high: 0, medium: 0, low: 0, visibleChars: initial.length },
+        upstream: { repo: 'r', commit: 'c', ruleVersion: 'v' },
+      })),
+      projectAutoFixes: autoFixSpy,
+    });
+
+    const result = await applyFix({
+      projectPath: PROJECT_DIR,
+      patches: [
+        {
+          chapterId: 'ch_001',
+          filePath: 'chapters/ch_001.md',
+          ruleId: 'mechanical-typo',
+          span: { line: 1, column: 4, endLine: 1, endColumn: 4 },
+          replacements: ['好'],
+        },
+      ],
+    });
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.results[0]).toMatchObject({
+      chapterId: 'ch_001',
+      written: false,
+      changes: 0,
+      note: 'span-mismatch',
+    });
+    expect(autoFixSpy).not.toHaveBeenCalled();
+    expect(fs.readFileSync(path.join(PROJECT_DIR, 'chapters', 'ch_001.md'), 'utf-8')).toBe(initial);
+  });
+
+  it('CR-wave4-7: classify sets degraded=true when optionalDecisionRunner leaves uncertain rules and callLintClassify fails', async () => {
+    writeFullReport(sampleFullReport());
+    projectLintReportForL2.mockReturnValue({
+      findings: [
+        { ruleId: 'r1', title: 't1', count: 1, excerpts: ['a'] },
+        { ruleId: 'r2', title: 't2', count: 1, excerpts: ['b'] },
+      ],
+      densityIssues: [],
+      truncated: false,
+    });
+    runOptionalDecision.mockResolvedValueOnce({
+      status: 'ok',
+      stage: 'lintClassify',
+      model: { keyId: 'dec', modelId: 'dec-m' },
+      backend: 'generic-openai-compatible',
+      result: {
+        answers: [
+          { id: 'q_0', type: 'choice', value: 'false_positive' },
+          {
+            id: 'q_1',
+            type: 'choice',
+            value: 'true_positive',
+            distribution: [
+              { choice: 'true_positive', probability: 0.85 },
+              { choice: 'false_positive', probability: 0.15 },
+            ],
+          },
+        ],
+      },
+    });
+    runRoutedNativeOneShot.mockRejectedValueOnce(new Error('classify-gateway-down'));
+
+    const result = await classify({ projectPath: PROJECT_DIR });
+    expect(result.degraded).toBe(true);
+    expect(result.verdicts).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ ruleId: 'r1', truePositiveRatio: 0 }),
+        expect.objectContaining({ ruleId: 'r2', truePositiveRatio: 0.85 }),
+      ]),
+    );
+  });
+
+  it('blocks 00000 showcase sandbox on lint:classify and lint:apply-fix (CR-waves-acd-3)', async () => {
+    const showcaseDir = '/tmp/userData/showcase-sandbox/magical-girl-rice-shower';
+    await expect(classify({ projectPath: showcaseDir })).rejects.toThrow(
+      'showcase-sandbox-readonly',
+    );
+    await expect(
+      applyFix({
+        projectPath: showcaseDir,
+        patches: [
+          { chapterId: 'ch_001', filePath: 'chapters/ch_001.md', ruleId: 'mechanical-zero-width' },
+        ],
+      }),
+    ).rejects.toThrow('showcase-sandbox-readonly');
+    expect(runRoutedNativeOneShot).not.toHaveBeenCalled();
   });
 });

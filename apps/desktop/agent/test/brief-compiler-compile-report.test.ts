@@ -1,4 +1,13 @@
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+// This suite exercises compilation over already-qualified consumer inputs.
+const memoryPort = vi.hoisted(() => ({ read: vi.fn() }));
+vi.mock('../src/nodes/world-state-query', () => ({
+  fetchWorldStateSnapshotsViaTool: vi.fn(async () => undefined),
+  fetchTaskWorldMemoryViaTool: memoryPort.read,
+  buildPreChapterAntiSpoilerHorizon: vi.fn(() => ({})),
+  isGracefullyDegradableWorldError: vi.fn(() => false),
+}));
 import {
   compileReportSchema,
   episodeOutlineSchema,
@@ -8,8 +17,11 @@ import {
   selectScenesForEpisode,
   type CompileReport,
   type SceneGraph,
-} from '@orison/shared-contracts';
+} from '@closure/shared-contracts';
 import { createBriefCompilerNode } from '../src/nodes/brief-compiler-node';
+import { buildDraftWriterVars } from '../src/nodes/chapter-nodes';
+import { WRITING_MEMORY_INSTRUCTIONS } from '../src/nodes/writing-memory';
+import { formatCompactPromptKv } from '../src/utils/compactPromptKv';
 import { summarizeRunSnapshot } from '../src/runtime/chainRunner';
 import type { RunSnapshot } from '../src/contracts/run';
 
@@ -39,14 +51,17 @@ function makeRun(artifacts: Record<string, unknown>): RunSnapshot {
   };
 }
 
-const EPISODES = [
-  episodeOutlineSchema.parse({ id: 'ep1', index: 0, title: '第一章' }),
-];
+const EPISODES = [episodeOutlineSchema.parse({ id: 'ep1', index: 0, title: '第一章' })];
 
 function buildSceneGraph(): SceneGraph {
   return {
     nodes: [
-      sceneNodeSchema.parse({ id: 's1', episodeId: 'ep1', storyTime: 0, presentationOrder: { chapter: 0, pos: 0 } }),
+      sceneNodeSchema.parse({
+        id: 's1',
+        episodeId: 'ep1',
+        storyTime: 0,
+        presentationOrder: { chapter: 0, pos: 0 },
+      }),
     ],
     edges: [],
     lines: [],
@@ -69,6 +84,11 @@ const SETTINGS_REPORT = [
   { name: 'settings:设定目录', token_estimate: 120 },
   { name: 'settings:世界设定', token_estimate: 80 },
 ];
+
+beforeEach(() => {
+  memoryPort.read.mockReset();
+  memoryPort.read.mockResolvedValue({ gaps: ['writing-memory-native-scope-unavailable'] });
+});
 
 describe('brief-compiler-node — compile_report 伴生 artifact（B1 汇总点）', () => {
   it('正常规模（L0）：报告落 artifact，total = 两编译点段和，无 degraded；chapter_brief 产物不变', async () => {
@@ -97,7 +117,9 @@ describe('brief-compiler-node — compile_report 伴生 artifact（B1 汇总点�
     // L0 零回归：brief 产物照常编译（goal 透传 + plotPoints 汇编 + promiseTasks #7）
     const brief = result.artifact as Record<string, unknown>;
     expect(brief.goal).toBe('主角进城');
-    expect(brief.plotPoints).toEqual([{ sceneId: 's1', continuity: '本章内', stateAtT: undefined }]);
+    expect(brief.plotPoints).toEqual([
+      { sceneId: 's1', continuity: '本章内', stateAtT: undefined },
+    ]);
     expect(brief.promiseTasks).toHaveLength(1);
   });
 
@@ -138,6 +160,67 @@ describe('brief-compiler-node — compile_report 伴生 artifact（B1 汇总点�
     // 报告段 = settings 段 + 降级后 brief 段（写手实际收到什么）
     expect(report.segments.some((s) => s.name === 'goal')).toBe(true);
     expect(report.segments.some((s) => s.name === 'promise_tasks')).toBe(false);
+  });
+
+  it('D8 packet and writer instructions count in the existing report and summary', async () => {
+    memoryPort.read.mockResolvedValue({
+      state: { injury: 'Still valid from an earlier chapter' },
+      evidence: { text: 'Qualified original prose', sources: { source: 'revision-7' } },
+      gaps: [],
+    });
+    const run = makeRun({
+      chapter_brief_input: { episodeId: 'ep1', brief: { goal: 'Enter the city' } },
+      scene_graph: buildSceneGraph(),
+      settings_context_report: SETTINGS_REPORT,
+      compile_report: {
+        segments: [{ name: 'previous', token_estimate: 0 }],
+        total: 0,
+        overloaded: false,
+      },
+    });
+    const result = await createBriefCompilerNode().run({ run, requirement: '' });
+    run.artifacts.chapter_brief = result.artifact;
+    const writer = buildDraftWriterVars(run);
+    const packet = run.artifacts.writing_memory;
+    const report = run.artifacts.compile_report as CompileReport;
+    expect(writer.chapterTask).toContain(formatCompactPromptKv({ writingMemory: packet }));
+    expect(writer.projectContext).toContain(WRITING_MEMORY_INSTRUCTIONS);
+    expect(report.segments.find((segment) => segment.name === 'writing_memory')).toEqual({
+      name: 'writing_memory',
+      token_estimate:
+        estimateTextTokens(formatCompactPromptKv({ writingMemory: packet })) +
+        estimateTextTokens(`\n\n${WRITING_MEMORY_INSTRUCTIONS}`),
+    });
+    expect(report.total).toBe(
+      report.segments.reduce((total, segment) => total + segment.token_estimate, 0),
+    );
+    expect(summarizeRunSnapshot({ ...run, status: 'completed' }).compileReport).toEqual(report);
+  });
+
+  it('D8 memory contributes to overload detection without dropping its evidence or author constraints', async () => {
+    memoryPort.read.mockResolvedValue({
+      evidence: { text: 'Qualified evidence. '.repeat(25_000), sources: {} },
+      gaps: [],
+    });
+    const run = makeRun({
+      chapter_brief_input: {
+        episodeId: 'ep1',
+        brief: { goal: 'Keep author intent', mustHide: 'Secret' },
+      },
+      scene_graph: buildSceneGraph(),
+      promise_registry: buildPromiseRegistry(),
+    });
+    const result = await createBriefCompilerNode().run({ run, requirement: '' });
+    const report = run.artifacts.compile_report as CompileReport;
+    expect(report.overloaded).toBe(true);
+    expect(
+      report.segments.find((segment) => segment.name === 'writing_memory')!.token_estimate,
+    ).toBeGreaterThan(128_000);
+    expect(result.artifact).toMatchObject({ goal: 'Keep author intent', mustHide: 'Secret' });
+    expect(compileReportSchema.safeParse(report).success).toBe(true);
+    expect(summarizeRunSnapshot({ ...run, status: 'completed' }).compileReport?.overloaded).toBe(
+      true,
+    );
   });
 
   it('contract producedArtifactKeys 含 compile_report（may-produce 声明，mirror revision-guard）', () => {
@@ -216,10 +299,118 @@ describe('summarizeRunSnapshot — compileReport 透出（B1，mirror 章摘要 
   });
 
   it('artifact 缺 / 坏形态 → 缺省（防御性丢，零痕迹）', () => {
-    expect(summarizeRunSnapshot(snapshotWithCompileReport(undefined)).compileReport).toBeUndefined();
+    expect(
+      summarizeRunSnapshot(snapshotWithCompileReport(undefined)).compileReport,
+    ).toBeUndefined();
     expect(summarizeRunSnapshot(makeRun({})).compileReport).toBeUndefined();
     expect(
       summarizeRunSnapshot(snapshotWithCompileReport({ segments: [], total: -1 })).compileReport,
     ).toBeUndefined(); // schema reject（segments .min(1) / total .min(0)）→ 防御丢
+  });
+});
+
+describe('Wave 4 96K 降级梯防误裁保护（worldSimulationSheet / mustHide / promiseTasks / plot_points_state）', () => {
+  it('刚跨过 96K（TH_MOVE）时先移出 preload_* / open_decisions，铁律保留 worldSimulationSheet、mustHide、promiseTasks 与 stateAtT', async () => {
+    const node = createBriefCompilerNode();
+    const stateSnap = {
+      at: 5,
+      subjects: [{ subjectId: 'hero', state: { hp: 90 }, issueCount: 0 }],
+    };
+    const sceneGraphWithState: SceneGraph = {
+      nodes: [
+        sceneNodeSchema.parse({
+          id: 's1',
+          episodeId: 'ep1',
+          storyTime: 10,
+          presentationOrder: { chapter: 0, pos: 0 },
+        }),
+      ],
+      edges: [],
+      lines: [],
+      art_overrides: [],
+      version: 0,
+      updatedBy: 'agent',
+    };
+    const bigNote = '历史扣分与背景补充提示 '.repeat(900);
+    const epWithPreloads = [
+      episodeOutlineSchema.parse({
+        id: 'ep1',
+        index: 0,
+        title: '第一章',
+        purpose: '铺陈潜出王都的重重封锁与身份危机',
+        summary:
+          '城门戒备森严，主角需要在巡防交接的半个时辰内带着秘钥穿过北城门并避开旧部试探。'.repeat(
+            3,
+          ),
+        hook: '城门忽然提前落闸',
+      }),
+      ...EPISODES.slice(1),
+    ];
+    const run = makeRun({
+      chapter_brief_input: {
+        episodeId: 'ep1',
+        brief: {
+          goal: '保住秘钥并潜出城门',
+          mustHide: '主角实为前朝遗孤',
+          doNotWrite: '禁止直白点破身世',
+        },
+      },
+      scene_graph: sceneGraphWithState,
+      episode_outlines: epWithPreloads,
+      promise_registry: buildPromiseRegistry(),
+      story_decisions: [
+        {
+          id: 'dec-open',
+          summary: '是否让配角提前认出徽记',
+          risk: '中风险',
+          status: 'open',
+          relatedEpisodeId: 'ep1',
+          createdAt: '2026-11-01T00:00:00Z',
+          updatedAt: '2026-11-01T00:00:00Z',
+          options: [{ label: '暂隐', detail: '拖到第三章' }],
+        },
+      ],
+      creative_brief: {
+        rawRequirement: 'req',
+        taboos: ['绝不可写成无脑爽文'],
+        userConstraints: ['必须写实硬核侦查'],
+      },
+      world_state_snapshot: stateSnap,
+      atlas_context: {
+        summaryText:
+          '【地图与活跃地点】北城门(landmark) → 暗渠(road)；巡防换岗耗时 15 分钟。'.repeat(6),
+        routeAlerts: ['北城门宵禁警报'],
+      },
+      emotion_curve: {
+        unit: 'scene',
+        points: [
+          {
+            refId: 's1',
+            sceneMood: '高压试探与暗流涌动'.repeat(8),
+            characters: [{ characterId: 'hero', emotion: '冷静克制', emotionEnd: '紧绷戒备' }],
+          },
+        ],
+        emotional_promises: [],
+        catharsis_points: [],
+      },
+      creative_preferences: { note: bigNote },
+      outline_mirror: { central_conflict: bigNote },
+      // 总量控制在 ~96.2K，先移出 preload_* / open_decisions 后立即降至 96K 以下，保护 promiseTasks / worldSimulationSheet
+      settings_context_report: [{ name: 'settings:设定基线', token_estimate: 95_350 }],
+    });
+
+    const result = await node.run({ run, requirement: '' });
+    const brief = result.artifact as Record<string, unknown>;
+    const report = run.artifacts['compile_report'] as CompileReport;
+
+    expect(report.degraded).toBeDefined();
+    expect(report.overloaded).toBe(false);
+    // 铁律段与 L2 世界推演门完好保留
+    expect(brief.mustHide).toBe('主角实为前朝遗孤');
+    expect(brief.doNotWrite).toBe('禁止直白点破身世');
+    expect(brief.worldSimulationSheet).toBeDefined();
+    expect(report.segments.some((s) => s.name === 'world_simulation_sheet')).toBe(true);
+    // 在 96K 轻度超限时，preload_* / open_decisions 优先退让，promiseTasks 仍存活
+    expect(brief.promiseTasks).toBeDefined();
   });
 });

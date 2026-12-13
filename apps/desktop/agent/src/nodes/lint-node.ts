@@ -1,54 +1,62 @@
-import type { LintChapterReport, ReusableAgentNodeContract } from '@orison/shared-contracts';
+import {
+  antiClicheWordbankOverrideSchema,
+  mergeAntiClicheWordbanks,
+  resolveEffectiveRatingTrack,
+  type AntiClicheWordbankOverrideInput,
+  type LintChapterReport,
+  type ReusableAgentNodeContract,
+} from '@closure/shared-contracts';
 import type { AgentNode, NodeResult, NodeRunInput } from '../contracts/run';
 import {
+  extractAssetCardIgnoreTerms,
   getLintEngine,
   LINT_UPSTREAM_COMMIT,
   LINT_UPSTREAM_REPO,
+  resolveChapterLintScanContext,
   type LintEngine,
 } from '../lint/lintEngine';
 import { LLMLINT_VERSION } from '../lint/vendor/llmlint/src/version';
+import {
+  computeLiteraryStylometrics,
+  scanSixDimAiSlop,
+  type LiteraryStylometricsReport,
+} from '../lint/aiSlopSixDimDetector';
+import {
+  detectChineseAntiAiElevenCriteria,
+  isLiteraryFreeformArtifacts,
+  type ChineseAntiAiElevenCriteriaReport,
+} from '../lint/chineseAntiAiElevenCriteria';
+import {
+  analyzeDialogueVoiceConvergence,
+  evaluateFiveChapterStyleDrift,
+  type DialogueVoiceConvergenceReport,
+  type FiveChapterDriftReport,
+} from '../lint/proseDriftAndVoiceLedger';
+import { isShowcaseSandboxPath } from '../runtime/drawVariants';
+import {
+  loadDualTrackChapterRecordsSync,
+  resolveCrossChapterCanonContext,
+  stripStructuredRestrictedBlocks,
+} from '../writing-rules/dualTrackCanonIsolation';
 import { logger } from '../logger';
-
-// ── C1.2 R6（design §3.1）：lint-node 链段静态扫描节点（纯代码，无 LLM / 无 db / 无文件写）──
-//
-// chapter-chain 链段纯代码节点（mirror emotion-verify-node / storytime-drift-node 先例）：
-// 读 `draft.initial`（revision-guard splice 后落定的终版章正文）→ llmlint 静态引擎（vendored，
-// regex 词法 + density 密度指纹 + handler 算法，零 LLM）扫描 → 产 `lint_report` artifact
-// （review=agent 桶 LintChapterReport，喂 multi-review L2 叙事特征维作 L1 同族软信号，design §3.2）。
-//
-// **链位理由（design §3.1；链流程重排 W1d 后 = 自审环 C4）**：挂 revision-guard-agent 紧后、
-// multi-review 前——
-// 1. draft.initial 在 revision-guard splice 后才落定（段落级模式），此前扫的是「改前整章+改后段」
-//    混合形态，非终版正文。
-// 2. **每圈跑**（提取段后移后本节点在自审环体 [revision-optimizer..route] 内）：auto_revise 每圈
-//    重扫改后稿（lint_report 覆盖重写零副作用——纯函数 over artifacts），终圈 report 即终稿去味
-//    终态（C7 route 出环门禁 / 终稿 checkpoint 载荷的数据源，W3 落判据）。
-//
-// **范式判据（ADR-3 / .trellis/spec/core/creative-vs-mechanical.md）**：本节点 = 纯代码确定性定位
-// （静态规则扫文字痕迹，不理解意义）；命中真假与修复方向 = 语义判断，归 multi-review L2 / 作者
-// （「locate with rules, fix with judgment」，规则命中 ≠ 定罪）。
-//
-// graceful（mirror Reader-Audit L1「失败降级不崩链」先例，chapter-nodes.ts:540）：引擎缺位
-// （getLintEngine null——rulesets 装载失败）/ draft 缺位 / 扫描异常 → 空 report 降级，链照跑
-// （lint 是增强软信号非硬约束，降级只意味着本章无 lint 软信号，multi-review 回 stylometry-only 现状）。
-//
-// 链段节点（非 CONTRACTS[] 子 agent）：mirror emotion-verify / storytime-drift 先例，经
-// createChapterChainNodes 装配，不进 agentContracts.ts CONTRACTS[]。**不写库不写文件**——链段内
-// lint_report 是链段 artifact（RunSnapshot 流转）；终稿持久账归 write_chapter post-settle
-// （`.orison/lint/<chapterId>.json`，design §3.3）。
-//
-// ⚠ 生产 rulesets 路径注意（check 验收留本 story）：lintEngine 默认经 import.meta.url 定位
-// vendored rulesets（dev/test 下正确；生产 Electron 打包下可能失配——与 agentPrompt.ts 同款已知
-// 问题）。**本节点不硬编码路径**，保持引擎缺省初始化；生产 packaging 的显式路径解析归 Step 7
-// shell lintIpc wiring（loadLintEngine(config) 显式传路径），届时引擎缺位 → 本节点空 report 降级不崩。
-//
-// expected_downstream_consumers（interface-contracts 纪律）：
-// - multi-review L2（Story C1.2 §3.2）：Reader-Audit composite 机会主义读 lint_report →
-//   agent 桶聚合封顶投影注入 L2 prompt（规则不单独定罪）。
-// - write_chapter post-settle（§3.3）：独立重扫终稿账（不经本 artifact，避免 redo 中间态污染）。
+import { resolveEpisodeId } from './nodeArtifactHelpers';
 
 /** 节点产出 artifact key（链段，mirror route_decision / storytime_drift 形态，非 creative field）。 */
 export const LINT_REPORT_KEY = 'lint_report';
+/** 0-LLM 6 维 AI 味量化诊断独立 artifact 键（保持 lint_report 严格符合 lintChapterReportSchema）。 */
+export const LINT_SIX_DIM_SLOP_KEY = 'lint_six_dim_slop';
+/** Wave 19A L1 计算文体学 + 5 章滑窗风格漂移 + 对白声线趋同预筛结构化报告 artifact 键。 */
+export const LINT_PROSE_DIAGNOSTICS_KEY = 'lint_prose_diagnostics';
+
+export interface LintProseDiagnosticsArtifact {
+  chapterId: string;
+  previousChapterLoaded: boolean;
+  previousChapterSourceId: string | null;
+  literaryStylometrics: LiteraryStylometricsReport;
+  fiveChapterDrift: FiveChapterDriftReport;
+  dialogueVoiceConvergence: DialogueVoiceConvergenceReport;
+  chineseAntiAiElevenCriteria: ChineseAntiAiElevenCriteriaReport;
+}
 
 const LINT_NODE_CONTRACT: ReusableAgentNodeContract = {
   nodeId: 'lint-node',
@@ -79,7 +87,11 @@ function emptyLintChapterReport(chapterId: string): LintChapterReport {
     issues: [],
     densityIssues: [],
     summary: { total: 0, high: 0, medium: 0, low: 0, visibleChars: 0 },
-    upstream: { repo: LINT_UPSTREAM_REPO, commit: LINT_UPSTREAM_COMMIT, ruleVersion: LLMLINT_VERSION },
+    upstream: {
+      repo: LINT_UPSTREAM_REPO,
+      commit: LINT_UPSTREAM_COMMIT,
+      ruleVersion: LLMLINT_VERSION,
+    },
     degraded: true,
   };
 }
@@ -90,18 +102,137 @@ export interface LintNodeDeps {
   getEngine?: () => Promise<LintEngine | null>;
 }
 
-/**
- * 从 chapter_brief_input artifact 解析 chapterId（episodeId，mirror emotion-verify /
- * storytime-drift resolveEpisodeId——同形内联第 N 消费者，保持内联不抽公共件）。缺 → 'chain'
- * （report schema 要求非空 chapterId；链段内无更优章节标识时用链段兜底标识）。
- */
-function resolveChapterId(chapterBriefInput: unknown): string {
-  if (!chapterBriefInput || typeof chapterBriefInput !== 'object') return 'chain';
-  const obj = chapterBriefInput as Record<string, unknown>;
-  if ('episodeId' in obj && typeof obj.episodeId === 'string' && obj.episodeId.length > 0) {
-    return obj.episodeId;
+function isPlainRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function extractCharacterNamesFromAssetCards(assetCards: unknown): string[] {
+  const names = new Set<string>();
+  const list = Array.isArray(assetCards)
+    ? assetCards
+    : isPlainRecord(assetCards) && Array.isArray(assetCards.cards)
+      ? assetCards.cards
+      : [];
+  for (const item of list) {
+    if (!isPlainRecord(item)) continue;
+    const type = typeof item.type === 'string' ? item.type.toLowerCase() : '';
+    if (type && type !== 'character' && type !== 'role' && type !== 'person') continue;
+    if (typeof item.name === 'string' && item.name.trim().length >= 2) {
+      names.add(item.name.trim());
+    }
+    if (Array.isArray(item.aliases)) {
+      for (const alias of item.aliases) {
+        if (typeof alias === 'string' && alias.trim().length >= 2) {
+          names.add(alias.trim());
+        }
+      }
+    }
   }
-  return 'chain';
+  return [...names];
+}
+
+/**
+ * Safely resolve the immediately preceding chapter's prose (read-only, dual-track isolated)
+ * for cross-chapter 8-gram repetition detection. Always returns undefined in `00000` showcase sandbox
+ * or when no valid previous chapter is available.
+ */
+function resolvePreviousChapterTextForLint(params: {
+  projectPath?: string;
+  targetChapterId: string;
+  artifacts: Readonly<Record<string, unknown>>;
+  lintCtx: ReturnType<typeof resolveChapterLintScanContext>;
+}): { text?: string; sourceChapterId: string | null } {
+  // `00000` showcase sandbox: strict zero-leak / safe empty
+  if (params.projectPath && isShowcaseSandboxPath(params.projectPath)) {
+    return { text: undefined, sourceChapterId: null };
+  }
+
+  // 1. Reuse already-isolated recentChapters from lintCtx when present
+  if (params.lintCtx.recentChapters && params.lintCtx.recentChapters.length > 0) {
+    for (let i = params.lintCtx.recentChapters.length - 1; i >= 0; i -= 1) {
+      const ch = params.lintCtx.recentChapters[i]!;
+      if (ch.chapterId !== params.targetChapterId && ch.text.trim().length > 0) {
+        return { text: ch.text, sourceChapterId: ch.chapterId };
+      }
+    }
+  }
+
+  // 2. Check explicit in-memory artifacts (strictly passed through dual-track restricted-block stripping)
+  const allowAdult = resolveEffectiveRatingTrack({
+    bookDistributionProfile: params.lintCtx.bookDistributionProfile ?? 'public_serialized',
+    chapterDistributionMode: params.lintCtx.distributionMode ?? 'public_platform',
+  }).allowAdult;
+
+  const sanitizeArtifactPreviousText = (raw: unknown): string | undefined => {
+    if (typeof raw !== 'string' || !raw.trim()) return undefined;
+    const stripped = stripStructuredRestrictedBlocks(raw, {
+      stripAdultOnly: !allowAdult,
+      stripAuthorOnly: true,
+    }).trim();
+    return stripped.length > 0 ? stripped : undefined;
+  };
+
+  const directPrev = sanitizeArtifactPreviousText(params.artifacts['previous_chapter_text']);
+  if (directPrev) {
+    return { text: directPrev, sourceChapterId: 'artifact:previous_chapter_text' };
+  }
+  const briefInput = params.artifacts['chapter_brief_input'];
+  if (isPlainRecord(briefInput)) {
+    const prevFromBriefInput =
+      sanitizeArtifactPreviousText(briefInput.previousChapterText) ??
+      sanitizeArtifactPreviousText(briefInput.previousChapterTail);
+    if (prevFromBriefInput) {
+      return { text: prevFromBriefInput, sourceChapterId: 'artifact:chapter_brief_input' };
+    }
+  }
+  const chapterBrief = params.artifacts['chapter_brief'];
+  if (isPlainRecord(chapterBrief)) {
+    const prevFromBrief =
+      sanitizeArtifactPreviousText(chapterBrief.previousChapterText) ??
+      sanitizeArtifactPreviousText(chapterBrief.previousChapterTail);
+    if (prevFromBrief) {
+      return { text: prevFromBrief, sourceChapterId: 'artifact:chapter_brief' };
+    }
+  }
+
+  // 3. Read-only fallback from dual-track chapter records (respects 12.5 adult isolation)
+  try {
+    const allRecords = loadDualTrackChapterRecordsSync(params.projectPath, params.artifacts, {
+      includeBodies: true,
+    });
+    if (allRecords.length === 0) {
+      return { text: undefined, sourceChapterId: null };
+    }
+    const effectiveProfile = params.lintCtx.bookDistributionProfile ?? 'public_serialized';
+    const targetId = params.targetChapterId;
+    const chaptersForCanon = allRecords.some((c) => c.id === targetId)
+      ? allRecords
+      : [
+          ...allRecords,
+          {
+            id: targetId,
+            title: targetId,
+            chapterKind: 'mainline' as const,
+            distributionMode: params.lintCtx.distributionMode ?? 'public_platform',
+          },
+        ];
+    const canon = resolveCrossChapterCanonContext({
+      chapters: chaptersForCanon,
+      targetChapterId: targetId,
+      bookDistributionProfile: effectiveProfile,
+      maxTailChars: 120_000,
+    });
+    if (canon.previousChapterTail && canon.previousChapterTail.trim().length > 0) {
+      return {
+        text: canon.previousChapterTail,
+        sourceChapterId: canon.tailSourceChapterId,
+      };
+    }
+  } catch {
+    // Read-only graceful degrade
+  }
+
+  return { text: undefined, sourceChapterId: null };
 }
 
 /**
@@ -124,7 +255,7 @@ export function createLintNode(deps: LintNodeDeps = {}): AgentNode {
     contract: LINT_NODE_CONTRACT,
     async run(input: NodeRunInput): Promise<NodeResult> {
       const { run } = input;
-      const chapterId = resolveChapterId(run.artifacts['chapter_brief_input']);
+      const chapterId = resolveEpisodeId(run.artifacts['chapter_brief_input']) ?? 'chain';
 
       try {
         // ── 1-2. draft.initial 正文（终版，revision-guard splice 后）──
@@ -152,9 +283,113 @@ export function createLintNode(deps: LintNodeDeps = {}): AgentNode {
         }
 
         // ── 4. 扫描 + agent 桶投影 → lint_report artifact（链段，非 creative field）──
-        const full = engine.scanText(text, { chapterId });
+        const briefInputObj =
+          run.artifacts['chapter_brief_input'] &&
+          typeof run.artifacts['chapter_brief_input'] === 'object'
+            ? (run.artifacts['chapter_brief_input'] as Record<string, unknown>)
+            : undefined;
+        const episodeId =
+          typeof briefInputObj?.episodeId === 'string' && briefInputObj.episodeId.length > 0
+            ? briefInputObj.episodeId
+            : undefined;
+        const draftChapterId =
+          draft &&
+          typeof draft === 'object' &&
+          !Array.isArray(draft) &&
+          typeof (draft as { chapterId?: unknown }).chapterId === 'string'
+            ? (draft as { chapterId: string }).chapterId || undefined
+            : undefined;
+        const briefInputOverrideRaw = briefInputObj?.antiClicheWordbankOverride;
+        const parsedBriefOverride =
+          briefInputOverrideRaw && typeof briefInputOverrideRaw === 'object'
+            ? antiClicheWordbankOverrideSchema.safeParse(briefInputOverrideRaw)
+            : null;
+        const lintCtx = resolveChapterLintScanContext({
+          projectPath: run.projectPath,
+          chapterId: draftChapterId ?? (chapterId !== 'chain' ? chapterId : undefined),
+          episodeId,
+          chapterText: text,
+          artifacts: run.artifacts,
+          ...(parsedBriefOverride?.success
+            ? {
+                antiClicheWordbankOverride:
+                  parsedBriefOverride.data as AntiClicheWordbankOverrideInput,
+              }
+            : {}),
+        });
+        if (lintCtx.antiClicheWordbankOverride || (lintCtx.projectCustomLexicon?.length ?? 0) > 0) {
+          mergeAntiClicheWordbanks(
+            lintCtx.antiClicheWordbankOverride,
+            lintCtx.projectCustomLexicon,
+          );
+        }
+        const full = engine.scanText(text, { chapterId, ...lintCtx });
         const agentBucket = engine.filterByReview(full, 'agent');
-        return { stateKey: LINT_REPORT_KEY, artifact: agentBucket };
+        const ignoreTerms = extractAssetCardIgnoreTerms(lintCtx.assetCards);
+        const resolvedPrev = resolvePreviousChapterTextForLint({
+          projectPath: run.projectPath,
+          targetChapterId: draftChapterId ?? chapterId,
+          artifacts: run.artifacts,
+          lintCtx,
+        });
+        const sixDimSlop = scanSixDimAiSlop(text, {
+          chapterId,
+          ignoreTerms,
+          ...(resolvedPrev.text ? { previousChapterText: resolvedPrev.text } : {}),
+        });
+        run.artifacts[LINT_SIX_DIM_SLOP_KEY] = sixDimSlop;
+
+        const literaryStylometrics =
+          sixDimSlop.literaryStylometrics ?? computeLiteraryStylometrics(text, { ignoreTerms });
+        const styleCardArtifact =
+          typeof run.artifacts['style_context'] === 'string'
+            ? run.artifacts['style_context']
+            : undefined;
+        const { report: fiveChapterDrift } = evaluateFiveChapterStyleDrift({
+          chapterId,
+          text,
+          projectPath:
+            run.projectPath && !isShowcaseSandboxPath(run.projectPath)
+              ? run.projectPath
+              : undefined,
+          styleCardBody: styleCardArtifact,
+          recordedAt: '',
+        });
+        const dialogueVoiceConvergence = analyzeDialogueVoiceConvergence(text, {
+          knownCharacterNames: extractCharacterNamesFromAssetCards(lintCtx.assetCards),
+        });
+        const chineseAntiAiElevenCriteria = detectChineseAntiAiElevenCriteria(text, {
+          chapterId,
+          ignoreTerms,
+          literaryFreeform: isLiteraryFreeformArtifacts(run.artifacts),
+        });
+        const proseDiagnostics: LintProseDiagnosticsArtifact = {
+          chapterId,
+          previousChapterLoaded: Boolean(resolvedPrev.text),
+          previousChapterSourceId: resolvedPrev.sourceChapterId,
+          literaryStylometrics,
+          fiveChapterDrift,
+          dialogueVoiceConvergence,
+          chineseAntiAiElevenCriteria,
+        };
+        run.artifacts[LINT_PROSE_DIAGNOSTICS_KEY] = proseDiagnostics;
+
+        const mergedIssues = [...agentBucket.issues, ...sixDimSlop.lintIssues];
+        const summary = {
+          total: mergedIssues.length,
+          high: mergedIssues.filter((i) => i.level === 'high').length,
+          medium: mergedIssues.filter((i) => i.level === 'medium').length,
+          low: mergedIssues.filter((i) => i.level === 'low').length,
+          visibleChars: agentBucket.summary.visibleChars,
+        };
+        return {
+          stateKey: LINT_REPORT_KEY,
+          artifact: {
+            ...agentBucket,
+            issues: mergedIssues,
+            summary,
+          },
+        };
       } catch (err) {
         // defensive：引擎调用/投影异常 → 空 report（违「不崩链」承诺须兜底，mirror emotion-verify
         // runEmotionVerify try/catch 先例）。

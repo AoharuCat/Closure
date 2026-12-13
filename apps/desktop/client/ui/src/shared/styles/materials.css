@@ -1,0 +1,333 @@
+/* Materials — window material overrides + material utility classes (hand-authored).
+ *
+ * Switches (written on <html> by ClosureFluentProvider, see design §1):
+ *   data-material     = effective window material from the shell
+ *                       (mica | mica-alt | acrylic | vibrancy | simulated | none)
+ *   data-transparency = on | off   (off → every surface here is opaque)
+ *   data-wallpaper    = present when an in-app wallpaper is set — the wallpaper
+ *                       block in global.css keeps full control (R1.7), so every
+ *                       material override below excludes it.
+ *
+ * No raw colours: fills come from YAML slots (tokens.css), decoration from
+ * color-mix() over tokens. No material → nothing here applies to existing
+ * surfaces (zero regression for serene / none). */
+
+:root {
+  /* Win11 Acrylic grain: grayscale fractal noise at 3% (opacity baked into the
+   * SVG so it can sit as a background layer). Texture, not a colour token. */
+  --acrylic-noise: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.03'/%3E%3C/svg%3E");
+  /* Simulated material colour-blob strength (accent / accent-2 share). */
+  --sim-tint-strength: 16%;
+}
+
+html[data-theme="dark"] {
+  --sim-tint-strength: 20%;
+}
+
+/* ── Window material active (native or simulated) ──
+ * Same structure as html[data-wallpaper]: the canvas goes transparent so the
+ * system material (or .app-material-sim) shows through; frame tokens become
+ * translucent chrome, big panels become the translucent content layer.
+ * Containers / cards / inputs keep their opaque tokens (reading surfaces stay
+ * solid, R1.3). Specificity (0,3,1) — above preset blocks, which never touch
+ * these keys anyway. */
+html:is(
+  [data-material="mica"],
+  [data-material="mica-alt"],
+  [data-material="acrylic"],
+  [data-material="vibrancy"],
+  [data-material="simulated"]
+):not([data-wallpaper]):not([data-transparency="off"]) {
+  --background: transparent;
+  /* Frame layer (title bar / nav / file tree) */
+  --chrome-fill: var(--material-chrome-fill);
+  --sidebar-bg: var(--material-chrome-fill);
+  --project-tree-bg: var(--material-chrome-fill);
+  /* Content layer (main area / workbench / bottom panel) */
+  --layer-fill: var(--material-layer-fill);
+  --surface: var(--material-layer-fill);
+  --agent-panel-bg: var(--material-layer-fill);
+  --agent-panel-header-bg: var(--material-layer-fill);
+  --bottom-panel-bg: var(--material-layer-fill);
+  --bottom-panel-header-bg: var(--material-layer-fill);
+  --bottom-panel-toolbar-bg: var(--material-layer-fill);
+  /* 内容层叠在框架色之上时的补偿填充（workspace.css「间隙铺框架色」）：
+   * a' = (a_layer − a_chrome) / (1 − a_chrome) ≈ 0.47（亮）/ 0.43（暗），按层色的 59% / 51% 取。 */
+  --layer-on-chrome: color-mix(in srgb, var(--material-layer-fill) 59%, transparent);
+}
+
+html:is(
+  [data-material="mica"],
+  [data-material="mica-alt"],
+  [data-material="acrylic"],
+  [data-material="vibrancy"],
+  [data-material="simulated"]
+)[data-theme="dark"]:not([data-wallpaper]):not([data-transparency="off"]) {
+  --layer-on-chrome: color-mix(in srgb, var(--material-layer-fill) 51%, transparent);
+}
+
+html:is(
+    [data-material="mica"],
+    [data-material="mica-alt"],
+    [data-material="acrylic"],
+    [data-material="vibrancy"],
+    [data-material="simulated"]
+  ):not([data-wallpaper]):not([data-transparency="off"])
+  :is(.projects-page, .workspace-shell) {
+  background: transparent;
+}
+
+/* Wallpaper keeps precedence (global.css html[data-wallpaper="on"] block). The new
+ * layer / chrome tokens resolve to opaque literals in tokens.css, so map them
+ * onto the wallpaper block's translucent panels when transparency is enabled. */
+html[data-wallpaper="on"]:not([data-transparency="off"]) {
+  --layer-fill: var(--surface);
+  --chrome-fill: var(--sidebar-bg);
+}
+
+/* ── Simulated material (Win10 / old Win11 / Linux) ──
+ * Static tinted gradient, no backdrop-filter — same cost as a flat colour.
+ * The layer sits where .app-wallpaper sits (fixed, below everything); it is
+ * hidden whenever a wallpaper is set. body keeps an opaque theme base so an
+ * unmounted layer degrades to the flat "none" look, never a transparent window. */
+.app-material-sim {
+  position: fixed;
+  inset: 0;
+  z-index: calc(var(--z-base) - 1);
+  display: none;
+  pointer-events: none;
+  background-color: var(--material-sim-base);
+  background-image:
+    radial-gradient(
+      ellipse 70% 60% at 6% 0%,
+      color-mix(in srgb, var(--accent) var(--sim-tint-strength), transparent),
+      transparent 72%
+    ),
+    radial-gradient(
+      ellipse 60% 55% at 100% 100%,
+      color-mix(in srgb, var(--accent-2) var(--sim-tint-strength), transparent),
+      transparent 72%
+    ),
+    radial-gradient(
+      ellipse 45% 40% at 88% 6%,
+      color-mix(in srgb, var(--accent-2) calc(var(--sim-tint-strength) * 0.6), transparent),
+      transparent 70%
+    );
+}
+
+html[data-material="simulated"]:not([data-wallpaper]):not([data-transparency="off"])
+  .app-material-sim {
+  display: block;
+}
+
+html[data-material="simulated"]:not([data-wallpaper]):not([data-transparency="off"]) body {
+  background-color: var(--material-sim-base);
+}
+
+/* ── .closure-layer: content layer (Win11 LayerFill) ── */
+.closure-layer {
+  background-color: var(--layer-fill);
+  border: 1px solid var(--layer-stroke);
+  border-radius: var(--radius-layer);
+}
+
+/* ── .closure-acrylic: in-app Acrylic for floating surfaces ──
+ * Doubled class: Fluent (Griffel) injects single-class backgrounds after our
+ * stylesheet, so a single class would lose on DialogSurface / MenuPopover. */
+.closure-acrylic.closure-acrylic {
+  background-color: var(--acrylic-tint);
+  background-image: var(--acrylic-noise);
+  backdrop-filter: blur(var(--blur-acrylic)) saturate(var(--saturate-acrylic));
+}
+
+/* ── Acrylic flyouts: menus / popovers / tooltips / toasts (W7b, R5.7) ──
+ * Win11 flyout geometry: 8px overlay corner + hairline surface stroke (Fluent's
+ * default is a 4px corner and a transparent stroke). Scoped to the Fluent
+ * flyout roots so other acrylic users (narrow-window sidebar overlay) keep
+ * their own geometry. (0,3,0) beats Griffel's single-class atoms. */
+.closure-acrylic.closure-acrylic:is(
+  .fui-MenuPopover,
+  .fui-PopoverSurface,
+  .fui-Listbox,
+  .fui-Tooltip__content,
+  .fui-Toast
+) {
+  border-radius: var(--radius-layer);
+  border-color: var(--layer-stroke);
+}
+
+/* Menu = ONE acrylic surface (W1 CU finding: "every menu item is its own dark
+ * block, acrylic shows through the gaps").
+ * Root cause: Fluent's MenuItem reset style paints each item root with
+ * colorNeutralBackground1 (opaque) and MenuList spaces items 2px apart, so the
+ * acrylic popover was covered item-by-item and only peeked through the gaps.
+ * Fix: items are transparent at rest; hover / keyboard focus / pressed / open
+ * submenu get the rounded subtle fill (Fluent keeps its 4px item radius and
+ * focus ring). Fluent's item :hover is (0,2,0); the rest rule is (0,3,0) and
+ * the state rules higher, so injection order never matters. Disabled items
+ * never fill. Danger items (ContextMenu) tint with the error colour. */
+.closure-acrylic.closure-acrylic :is(.fui-MenuItem, .fui-Option) {
+  background-color: transparent;
+}
+
+.closure-acrylic.closure-acrylic
+  :is(.fui-MenuItem, .fui-Option):not([aria-disabled="true"]):is(
+    :hover,
+    [data-fui-focus-visible],
+    [aria-expanded="true"]
+  ) {
+  background-color: var(--menu-item-hover);
+}
+
+.closure-acrylic.closure-acrylic
+  :is(.fui-MenuItem, .fui-Option):not([aria-disabled="true"]):hover:active {
+  background-color: color-mix(in srgb, var(--menu-item-hover) 60%, transparent);
+}
+
+.closure-acrylic.closure-acrylic
+  .fui-MenuItem.closure-menu-item--danger:not([aria-disabled="true"]):is(
+    :hover,
+    [data-fui-focus-visible]
+  ) {
+  background-color: color-mix(in srgb, var(--error) 12%, transparent);
+}
+
+/* ── .closure-glass: liquid glass for a few floating elements (R1.5) ──
+ * fill + blur/saturate + gradient rim (::before mask) + top inner highlight +
+ * soft shadow. Geometry defaults live in :where() (specificity 0) so a
+ * consumer's own position / radius always wins. */
+:where(.closure-glass) {
+  position: relative;
+  border-radius: var(--radius-glass);
+}
+
+.closure-glass.closure-glass {
+  background-color: var(--glass-fill);
+  backdrop-filter: blur(var(--blur-glass)) saturate(var(--saturate-glass));
+  box-shadow:
+    inset 0 1px 0 var(--glass-highlight),
+    var(--glass-shadow);
+}
+
+.closure-glass::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  padding: 1px;
+  border-radius: inherit;
+  background: linear-gradient(
+    160deg,
+    var(--glass-highlight),
+    var(--glass-stroke) 40%,
+    color-mix(in srgb, var(--accent-2) 35%, var(--glass-stroke))
+  );
+  /* Keep only the 1px ring (mask colour is irrelevant — only alpha counts). */
+  mask:
+    linear-gradient(var(--primary) 0 0) content-box,
+    linear-gradient(var(--primary) 0 0);
+  mask-composite: exclude;
+  pointer-events: none;
+}
+
+/* Pointer-following sheen; --glass-x / --glass-y (percent) written by useGlassPointer. */
+.closure-glass--interactive::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: radial-gradient(
+    circle 140px at var(--glass-x, 50%) var(--glass-y, 0%),
+    color-mix(in srgb, var(--glass-highlight) 45%, transparent),
+    transparent 70%
+  );
+  opacity: 0;
+  transition: opacity var(--duration-normal) var(--curve-easy-ease);
+  pointer-events: none;
+}
+
+.closure-glass--interactive:is(:hover, :focus-within)::after {
+  opacity: 1;
+}
+
+/* ── .closure-card: generic card (layer fill, 8px, 1px stroke, 1px hover lift) ── */
+.closure-card {
+  background-color: var(--layer-fill);
+  border: 1px solid var(--layer-stroke);
+  border-radius: var(--radius-card);
+  transition:
+    transform var(--duration-faster) var(--curve-decelerate-max),
+    box-shadow var(--duration-faster) var(--curve-decelerate-max),
+    border-color var(--duration-faster) var(--curve-decelerate-max);
+}
+
+.closure-card:hover {
+  transform: translateY(-1px);
+  border-color: var(--border-default);
+  box-shadow: var(--elevation-4);
+}
+
+:is(
+  button,
+  a,
+  [role="button"],
+  [tabindex="0"],
+  [data-interactive="true"],
+  .closure-card--interactive
+).closure-card:not(:disabled, [aria-disabled="true"]):active {
+  transform: scale(0.99);
+}
+
+/* ── Transparency off (user switch or OS "transparency effects" off) ──
+ * Every blur / translucent fill falls back to opaque theme colours. The
+ * material override block above is already excluded by :not(). */
+html[data-transparency="off"] .closure-acrylic.closure-acrylic,
+html[data-transparency="off"] .closure-glass.closure-glass {
+  backdrop-filter: none;
+  background-color: var(--acrylic-fallback);
+  background-image: none;
+}
+
+html[data-transparency="off"] .app-material-sim {
+  display: none;
+}
+
+/* ── Native window materials: in-app blur is unavailable ──
+ * Mica / Mica Alt / Acrylic / macOS vibrancy require a fully transparent window,
+ * and Chromium (Electron 37) does not blur backdrop-filter content on transparent
+ * windows: the surface only shows its tint with sharp text behind it (2026-10-01
+ * CU probe — the same probe blurs correctly once the material is "none").
+ * Floating surfaces there use the opaque fallback; acrylic keeps its noise grain,
+ * glass keeps its rim / highlight / shadow. Simulated material and "none" keep an
+ * opaque window, so in-app blur works there. (0,3,1) beats the base (0,2,0). */
+html:is(
+    [data-material="mica"],
+    [data-material="mica-alt"],
+    [data-material="acrylic"],
+    [data-material="vibrancy"]
+  ):not([data-wallpaper="on"])
+  .closure-acrylic.closure-acrylic,
+html:is(
+    [data-material="mica"],
+    [data-material="mica-alt"],
+    [data-material="acrylic"],
+    [data-material="vibrancy"]
+  ):not([data-wallpaper="on"])
+  .closure-glass.closure-glass {
+  backdrop-filter: none;
+  background-color: var(--acrylic-fallback);
+}
+
+/* When full-window wallpaper already has frost blur enabled, avoid stacking a
+ * redundant heavy backdrop-filter on the permanently mounted 92%+ opaque composer capsule. */
+html[data-wallpaper="on"][data-wallpaper-frost="on"] .agent-input-area.closure-glass.closure-glass {
+  backdrop-filter: none;
+}
+
+/* Engines without backdrop-filter must not show see-through text surfaces. */
+@supports not (backdrop-filter: blur(1px)) {
+  .closure-acrylic.closure-acrylic,
+  .closure-glass.closure-glass {
+    background-color: var(--acrylic-fallback);
+    background-image: none;
+  }
+}

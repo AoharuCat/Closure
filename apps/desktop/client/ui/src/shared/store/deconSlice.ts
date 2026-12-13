@@ -6,8 +6,9 @@
  * progress 进度图（decon:progress 事件）+ product/report 读面（闸门卡/产出阅读取数）。
  * IPC 全经 shared/api/decon（module-structure invariant）。
  *
- * **机器级资产：无 registerProjectReset**（mirror craftSlice 全局库语义——拆解 job 不随项目
- * 切换清；风格导出的目标项目绑定 = 操作时 currentProject 上下文，非持久归属）。
+ * **项目隔离（registerProjectReset）**：切项目或同路径重开时全量清空项目/双轨拆书缓存、
+ * 选中态、报告/产物缓存、进度图、错误态与未消费材料预填意图，递增 `projectEpoch` 与全部
+ * `reqSeq` 并取消 150ms 聚合定时器，防止旧项目（含 R18/私有拆书报告）在途响应写入新项目。
  *
  * 事件刷新三件套（spec/ui/state-management，mirror materialsSlice/craftSlice 全套）：
  * 1. **可见性门控**：decon:progress 事件入口先查 `activePage === 'decon'`，页面不可见即丢。
@@ -46,8 +47,8 @@ import type {
   DeconReviewCheckpoint,
   DeconStartResult,
   DeconTransitionResult,
-} from '@orison/shared-contracts';
-import type { DeconBudgetInput } from '@orison/shared-contracts';
+} from '@closure/shared-contracts';
+import type { DeconBudgetInput } from '@closure/shared-contracts';
 import {
   approveDeconReview as approveDeconReviewApi,
   confirmRerunDecon as confirmRerunDeconApi,
@@ -63,9 +64,24 @@ import {
   startDecon as startDeconApi,
   subscribeDeconProgress,
 } from '../api/decon';
+import { createProjectEpochGuard } from '../hooks/createProjectResource';
 
 /** 「拆书」页产出阅读五 tab（design §8 ⑤——读法/章评/细批/风格/canon）。 */
 export type DeconOutputTab = 'reading' | 'chapters' | 'scenes' | 'style' | 'canon';
+
+/**
+ * 材料 → 拆书 预填意图（F8 narrow exception——transient 导航态，design「Responsive and
+ * integration seam」）：材料行动作携 materialId + scope + projectId 三元组进拆书页并向导。
+ * **一次性消费**（向导真实材料池装载并校验合格后取走即清）；任何向导开合（`setDeconWizardOpen`）
+ * 清未消费意图——普通「新建拆解」永远无意图起步。机器级 job 态零触及（无持久化零 IPC）。
+ */
+export type DeconMaterialIntent = {
+  materialId: string;
+  scope: 'project' | 'global';
+  /** 意图产生时的项目身份（project 车道必填；global 为产生时所在项目或 null）——消费侧
+   *  校验与当前项目一致才预填，项目已切 = 作废（stale projectId 不流入 createDeconJob）。 */
+  projectId: string | null;
+};
 
 /** decon:progress 终态事件聚合窗时长（导出供测试对表，勿内联字面量）。 */
 export const DECON_EVENT_DEBOUNCE_MS = 150;
@@ -75,6 +91,17 @@ export type DeconSlice = {
   /** 新建拆解向导开合。 */
   deconWizardOpen: boolean;
   setDeconWizardOpen: (open: boolean) => void;
+  /**
+   * 材料 → 拆书 预填意图（transient——见 DeconMaterialIntent；null = 无意图）。
+   * 携意图开向导走 `requestDeconMaterialPrefill`；普通 `setDeconWizardOpen` 开合即清。
+   */
+  deconMaterialIntent: DeconMaterialIntent | null;
+  /** 材料行动作入口：携意图开向导（原子 set——不经 setDeconWizardOpen，避免开合清意图）。 */
+  requestDeconMaterialPrefill: (intent: DeconMaterialIntent) => void;
+  /** 向导消费意图（真实池装载校验后取走即清；返回 null = 无意图/已清）。 */
+  consumeDeconMaterialIntent: () => DeconMaterialIntent | null;
+  /** 清未消费意图（向导内项目切换 belt 等防御面）。 */
+  clearDeconMaterialIntent: () => void;
   deconSelectedJobId: string | null;
   /** 选中 job（null = 清选——联动清详情/报告面）。 */
   selectDeconJob: (jobId: string | null) => void;
@@ -103,6 +130,8 @@ export type DeconSlice = {
   deconReportMetas: DeconReportMeta[];
   deconReportMetasLoadedFor: string | null;
   deconReportsLoading: boolean;
+  /** 按 `${jobId}:${kind}:${unit}` 隔离的已取报告缓存（切 tab / 切卡往返零 IPC 瞬时恢复；终态事件刷新时清空）。 */
+  deconReportCache: Record<string, DeconReportRow>;
   /** 单取全文（kind:unit 键控展示——null = 未取/清空）。 */
   deconReportContent: DeconReportRow | null;
   deconReportContentKey: string | null;
@@ -125,7 +154,9 @@ export type DeconSlice = {
   approveDeconReview: (
     jobId: string,
     checkpoint: DeconReviewCheckpoint,
-  ) => Promise<DeconApproveReviewResult | { ok: false; error: 'operation-failed'; message: string }>;
+  ) => Promise<
+    DeconApproveReviewResult | { ok: false; error: 'operation-failed'; message: string }
+  >;
   /** stale 确认重跑（W7 小补③——shell 侧 confirm+start 一体；成功后刷新清单/详情）。 */
   confirmRerunDecon: (jobId: string) => Promise<DeconConfirmRerunResult>;
   /**
@@ -138,8 +169,13 @@ export type DeconSlice = {
     filter?: { pass?: string; passStem?: string },
   ) => Promise<DeconProductRow[]>;
   loadDeconReportMetas: (jobId: string, force?: boolean) => Promise<void>;
-  /** 报告单取全文（kind:unit 键控——切换即替）。 */
-  fetchDeconReport: (jobId: string, kind: DeconReportKind, unit: string) => Promise<void>;
+  /** 报告单取全文（kind:unit 键控展示 + `${jobId}:${kind}:${unit}` 缓存；force=true 强拉更新缓存）。 */
+  fetchDeconReport: (
+    jobId: string,
+    kind: DeconReportKind,
+    unit: string,
+    force?: boolean,
+  ) => Promise<void>;
   clearDeconReportContent: () => void;
   exportDeconStyle: (jobId: string, projectId: string) => Promise<DeconExportStyleResult>;
 
@@ -161,44 +197,90 @@ function errorReason(err: unknown): string {
 
 /**
  * 终态刷新族（清单 + 选中详情 + 报告 meta——capped/stale 状态面都在 job 行/detail）。
- * **products 缓存一并清空**（CR-9）：confirm-rerun 等变更路径产物面已被 shell 复位——旧缓存
- * 不清则旧指纹 findings 无限期滞留闸门卡；闸门/导出重开时按过滤键重拉。
+ * **products 与 report 缓存一并清空**（CR-9 + 终态失效刷新）：confirm-rerun / 终态事件到达后
+ * 产物面可能已更新，清空缓存并在当前已打开某篇报告时后台 force 重拉该篇。
  */
 function refreshAfterJobMutation(
   set: (partial: Partial<DeconSlice>) => void,
   get: () => DeconSlice,
 ): void {
-  set({ deconProducts: {} });
-  void get().loadDeconJobs(true);
   const id = get().deconSelectedJobId;
+  const activeKey = get().deconReportContentKey;
+  const activeReport = get().deconReportContent;
+  set({ deconProducts: {}, deconReportCache: {} });
+  void get().loadDeconJobs(true);
   if (id !== null) {
     void get().loadDeconJobDetail(id, true);
     void get().loadDeconReportMetas(id, true);
+    if (
+      activeKey !== null &&
+      activeReport !== null &&
+      activeReport.jobId === id &&
+      `${activeReport.kind}:${activeReport.unit}` === activeKey
+    ) {
+      void get()
+        .fetchDeconReport(id, activeReport.kind, activeReport.unit, true)
+        .catch(() => {
+          // 终态后台重拉失败静默降级，不抛未捕获异常。
+        });
+    }
   }
 }
 
 export const createDeconSlice: StateCreator<Deps, [], [], DeconSlice> = (set, get) => {
-  // 清单/详情装载 seq（作废在途 stale resolve，mirror materialsSlice）。
-  let jobsReqSeq = 0;
-  let detailReqSeq = 0;
-
-  // decon:progress 终态事件聚合窗（固定窗：首条开窗、窗内并入不重置）。
+  // Terminal decon:progress fixed debounce window.
   let burstTimer: ReturnType<typeof setTimeout> | null = null;
   let burstTerminal = false;
+  let burstEpoch = 0;
+
+  const cancelBurst = () => {
+    if (burstTimer !== null) {
+      clearTimeout(burstTimer);
+      burstTimer = null;
+    }
+    burstTerminal = false;
+  };
+
+  const guard = createProjectEpochGuard({
+    onReset: () => {
+      cancelBurst();
+      set({
+        deconWizardOpen: false,
+        deconMaterialIntent: null,
+        deconSelectedJobId: null,
+        deconJobsLoaded: false,
+        deconJobs: [],
+        deconJobsLoading: false,
+        deconJobsError: null,
+        deconDetail: null,
+        deconDetailLoading: false,
+        deconDetailError: null,
+        deconProgress: {},
+        deconProducts: {},
+        deconProductsLoading: false,
+        deconReportMetas: [],
+        deconReportMetasLoadedFor: null,
+        deconReportsLoading: false,
+        deconReportCache: {},
+        deconReportContent: null,
+        deconReportContentKey: null,
+        deconReportContentLoading: false,
+      });
+    },
+  });
 
   const fireBurst = () => {
     burstTimer = null;
     if (!burstTerminal) return;
     burstTerminal = false;
-    // 窗口期内页面可能已切走——执行时二次门控（重新打开由 visibility force 补偿兜底）。
+    if (burstEpoch !== guard.epoch) return;
     if ((get() as Deps).activePage !== 'decon') return;
     refreshAfterJobMutation(set, get);
   };
 
-  // 注：机器级资产跨项目——**无 registerProjectReset**（文件头注记）。
-
   return {
     deconWizardOpen: false,
+    deconMaterialIntent: null,
     deconSelectedJobId: null,
     deconOutputTab: 'reading',
 
@@ -219,6 +301,7 @@ export const createDeconSlice: StateCreator<Deps, [], [], DeconSlice> = (set, ge
     deconReportMetas: [],
     deconReportMetasLoadedFor: null,
     deconReportsLoading: false,
+    deconReportCache: {},
     deconReportContent: null,
     deconReportContentKey: null,
     deconReportContentLoading: false,
@@ -227,24 +310,66 @@ export const createDeconSlice: StateCreator<Deps, [], [], DeconSlice> = (set, ge
     deconPageVisible: false,
 
     setDeconWizardOpen: (open) => {
-      set({ deconWizardOpen: open });
+      // 任何向导开合清未消费意图：普通「新建拆解」开 = 无意图起步（F8 design——手动开清
+      // 先前意图）；关 = 未消费意图作废（不跨开合残留）。
+      set({ deconWizardOpen: open, deconMaterialIntent: null });
+    },
+
+    requestDeconMaterialPrefill: (intent) => {
+      // 原子 set（不开 setDeconWizardOpen——那会先清掉本意图）。页内切换由调用方
+      // （MaterialsPage）setActivePage('decon') 承担。
+      set({ deconWizardOpen: true, deconMaterialIntent: intent });
+    },
+
+    consumeDeconMaterialIntent: () => {
+      const intent = get().deconMaterialIntent;
+      if (intent !== null) set({ deconMaterialIntent: null });
+      return intent;
+    },
+
+    clearDeconMaterialIntent: () => {
+      if (get().deconMaterialIntent !== null) set({ deconMaterialIntent: null });
     },
 
     selectDeconJob: (jobId) => {
       if (jobId === null) {
-        detailReqSeq += 1;
+        guard.cancelChannel('detail');
+        guard.cancelChannel('metas');
         set({
           deconSelectedJobId: null,
           deconDetail: null,
+          deconDetailLoading: false,
           deconDetailError: null,
           deconReportMetas: [],
           deconReportMetasLoadedFor: null,
+          deconReportsLoading: false,
           deconReportContent: null,
           deconReportContentKey: null,
+          deconReportContentLoading: false,
         });
         return;
       }
-      set({ deconSelectedJobId: jobId, deconReportContent: null, deconReportContentKey: null });
+      const s = get();
+      if (jobId === s.deconSelectedJobId && s.deconDetail?.job.jobId === jobId) {
+        if (s.deconReportMetasLoadedFor !== jobId && !s.deconReportsLoading) {
+          void get().loadDeconReportMetas(jobId, false);
+        }
+        return;
+      }
+      guard.cancelChannel('detail');
+      guard.cancelChannel('metas');
+      set({
+        deconSelectedJobId: jobId,
+        deconDetail: null,
+        deconDetailLoading: false,
+        deconDetailError: null,
+        deconReportMetas: [],
+        deconReportMetasLoadedFor: null,
+        deconReportsLoading: false,
+        deconReportContent: null,
+        deconReportContentKey: null,
+        deconReportContentLoading: false,
+      });
       void get().loadDeconJobDetail(jobId, false);
       void get().loadDeconReportMetas(jobId, false);
     },
@@ -255,38 +380,57 @@ export const createDeconSlice: StateCreator<Deps, [], [], DeconSlice> = (set, ge
 
     loadDeconJobs: async (force = false) => {
       if (!force && (get().deconJobsLoaded || get().deconJobsLoading)) return;
-      const seq = ++jobsReqSeq;
+      const req = guard.begin('jobs');
       set({ deconJobsLoading: true, deconJobsError: null });
       try {
         const rows = await listDeconJobs({});
-        if (seq !== jobsReqSeq) return;
+        if (!req.isCurrent()) return;
         set({ deconJobs: rows, deconJobsLoading: false, deconJobsLoaded: true });
       } catch (err) {
-        if (seq !== jobsReqSeq) return;
+        if (!req.isCurrent()) return;
         set({ deconJobsLoading: false, deconJobsError: errorReason(err) });
       }
     },
 
     loadDeconJobDetail: async (jobId, force = false) => {
       const s = get();
-      if (!force && s.deconSelectedJobId === jobId && s.deconDetail !== null) return;
-      const seq = ++detailReqSeq;
+      if (!force && s.deconDetail?.job.jobId === jobId) return;
+      if (s.deconSelectedJobId !== null && s.deconSelectedJobId !== jobId) return;
+      const selectedAtStart = s.deconSelectedJobId;
+      const req = guard.begin('detail');
       set({ deconDetailLoading: true, deconDetailError: null });
       try {
         const detail = await getDeconApi(jobId);
-        if (seq !== detailReqSeq) return;
+        const currentSelected = get().deconSelectedJobId;
+        if (!req.isCurrent()) return;
+        if (currentSelected !== jobId && !(selectedAtStart === null && currentSelected === null))
+          return;
         set({ deconDetail: detail, deconDetailLoading: false });
       } catch (err) {
-        if (seq !== detailReqSeq) return;
+        const currentSelected = get().deconSelectedJobId;
+        if (!req.isCurrent()) return;
+        if (currentSelected !== jobId && !(selectedAtStart === null && currentSelected === null))
+          return;
         set({ deconDetail: null, deconDetailLoading: false, deconDetailError: errorReason(err) });
       }
     },
 
     createDeconJob: async (input) => {
+      const originEpoch = guard.epoch;
       const result = await createDeconApi(input);
-      if (result.ok) {
-        // 新 job 即选 + 清单重拉（向导随create 回执进预估卡，选面切到新会话）。
-        set({ deconSelectedJobId: result.job.jobId, deconReportContent: null, deconReportContentKey: null });
+      if (result.ok && originEpoch === guard.epoch) {
+        guard.cancelChannel('detail');
+        guard.cancelChannel('metas');
+        set({
+          deconSelectedJobId: result.job.jobId,
+          deconDetail: null,
+          deconDetailError: null,
+          deconReportMetas: [],
+          deconReportMetasLoadedFor: null,
+          deconReportContent: null,
+          deconReportContentKey: null,
+          deconReportContentLoading: false,
+        });
         void get().loadDeconJobs(true);
         void get().loadDeconJobDetail(result.job.jobId, true);
       }
@@ -294,26 +438,40 @@ export const createDeconSlice: StateCreator<Deps, [], [], DeconSlice> = (set, ge
     },
 
     startDeconJob: async (jobId, budget) => {
+      const originEpoch = guard.epoch;
       const result = await startDeconApi({ jobId, ...(budget !== undefined ? { budget } : {}) });
-      if (result.ok) refreshAfterJobMutation(set, get);
+      if (result.ok && originEpoch === guard.epoch) refreshAfterJobMutation(set, get);
       return result;
     },
 
     pauseDeconJob: async (jobId) => {
+      const originEpoch = guard.epoch;
       const result = await pauseDeconApi(jobId);
-      if (result.ok) refreshAfterJobMutation(set, get);
+      if (result.ok && originEpoch === guard.epoch) refreshAfterJobMutation(set, get);
       return result;
     },
 
     cancelDeconJob: async (jobId) => {
+      const originEpoch = guard.epoch;
       const result = await cancelDeconApi(jobId);
-      if (result.ok) refreshAfterJobMutation(set, get);
+      if (result.ok && originEpoch === guard.epoch) refreshAfterJobMutation(set, get);
       return result;
     },
 
     deleteDeconJob: async (jobId) => {
+      const originEpoch = guard.epoch;
       const result = await deleteDeconApi(jobId);
-      if (result.ok) {
+      if (result.ok && originEpoch === guard.epoch) {
+        const prefix = `${jobId}:`;
+        const nextProducts: Record<string, DeconProductRow[]> = {};
+        for (const [k, v] of Object.entries(get().deconProducts ?? {})) {
+          if (!k.startsWith(prefix)) nextProducts[k] = v;
+        }
+        const nextReportCache: Record<string, DeconReportRow> = {};
+        for (const [k, v] of Object.entries(get().deconReportCache ?? {})) {
+          if (!k.startsWith(prefix)) nextReportCache[k] = v;
+        }
+        set({ deconProducts: nextProducts, deconReportCache: nextReportCache });
         if (get().deconSelectedJobId === jobId) get().selectDeconJob(null);
         void get().loadDeconJobs(true);
       }
@@ -321,17 +479,14 @@ export const createDeconSlice: StateCreator<Deps, [], [], DeconSlice> = (set, ge
     },
 
     approveDeconReview: async (jobId, checkpoint) => {
+      const originEpoch = guard.epoch;
       let approve: DeconApproveReviewResult;
       try {
         approve = await approveDeconReviewApi({ jobId, checkpoint });
       } catch (err) {
         return { ok: false, error: 'operation-failed', message: errorReason(err) };
       }
-      // CR-3：壳 handler 是唯一 start 所有者——approve 成功即壳内自动 start + spawn 管线
-      // 续跑（paused→running，台账 skip 已 done pass 零重付）。UI 零二次 start，只刷新
-      // detail（job 行翻 running 的可见反馈）。note 面清场（CR-10）：「待人工确认」注记
-      // 不挂在续跑后的 running 横幅下（首个 running 事件前窗口）。
-      if (approve.ok) {
+      if (approve.ok && originEpoch === guard.epoch) {
         const nextProgress = { ...get().deconProgress };
         delete nextProgress[jobId];
         set({ deconProgress: nextProgress });
@@ -341,12 +496,16 @@ export const createDeconSlice: StateCreator<Deps, [], [], DeconSlice> = (set, ge
     },
 
     confirmRerunDecon: async (jobId) => {
+      const originEpoch = guard.epoch;
       const result = await confirmRerunDeconApi({ jobId });
-      if (result.ok) refreshAfterJobMutation(set, get);
+      if (result.ok && originEpoch === guard.epoch) refreshAfterJobMutation(set, get);
       return result;
     },
 
     fetchDeconProducts: async (jobId, filter) => {
+      const key = `${jobId}:${filter?.pass ?? filter?.passStem ?? '*'}`;
+      const overall = guard.begin('products');
+      const keyed = guard.begin(`products:${key}`);
       set({ deconProductsLoading: true });
       try {
         const result = await fetchDeconProductsApi({
@@ -354,52 +513,113 @@ export const createDeconSlice: StateCreator<Deps, [], [], DeconSlice> = (set, ge
           ...(filter?.pass !== undefined ? { pass: filter.pass } : {}),
           ...(filter?.passStem !== undefined ? { passStem: filter.passStem } : {}),
         });
-        const key = `${jobId}:${filter?.pass ?? filter?.passStem ?? '*'}`;
-        set({
-          deconProductsLoading: false,
-          deconProducts: { ...get().deconProducts, [key]: result.products },
-        });
+        if (!overall.isSameScope()) return result.products;
+        const isLatestForKey = keyed.isCurrent();
+        const isLatestOverall = overall.isCurrent();
+        if (isLatestForKey || isLatestOverall) {
+          set({
+            ...(isLatestOverall ? { deconProductsLoading: false } : {}),
+            ...(isLatestForKey
+              ? { deconProducts: { ...get().deconProducts, [key]: result.products } }
+              : {}),
+          });
+        }
         return result.products;
       } catch (err) {
-        set({ deconProductsLoading: false });
+        if (overall.isCurrent()) {
+          set({ deconProductsLoading: false });
+        }
         throw err;
       }
     },
 
     loadDeconReportMetas: async (jobId, force = false) => {
-      if (!force && get().deconReportMetasLoadedFor === jobId) return;
+      const s = get();
+      if (!force && s.deconReportMetasLoadedFor === jobId) return;
+      if (s.deconSelectedJobId !== null && s.deconSelectedJobId !== jobId) return;
+      const selectedAtStart = s.deconSelectedJobId;
+      const req = guard.begin('metas');
       set({ deconReportsLoading: true });
       try {
         const result = await fetchDeconReportsApi({ jobId });
+        const currentSelected = get().deconSelectedJobId;
+        if (!req.isCurrent()) return;
+        if (currentSelected !== jobId && !(selectedAtStart === null && currentSelected === null))
+          return;
         set({
           deconReportMetas: result.list,
           deconReportMetasLoadedFor: jobId,
           deconReportsLoading: false,
         });
       } catch {
-        // meta 失败不阻塞页面（产出 tab 空态）——静默降级（mirror craftTerms 形态）。
+        const currentSelected = get().deconSelectedJobId;
+        if (!req.isCurrent()) return;
+        if (currentSelected !== jobId && !(selectedAtStart === null && currentSelected === null))
+          return;
         set({ deconReportsLoading: false });
       }
     },
 
-    fetchDeconReport: async (jobId, kind, unit) => {
+    fetchDeconReport: async (jobId, kind, unit, force = false) => {
       const key = `${kind}:${unit}`;
-      set({ deconReportContentLoading: true, deconReportContentKey: key });
+      const cacheKey = `${jobId}:${key}`;
+      const selectedAtStart = get().deconSelectedJobId;
+      const isActiveTarget = () => {
+        const cur = get().deconSelectedJobId;
+        return cur === jobId || (selectedAtStart === null && cur === null);
+      };
+
+      const existingCache = get().deconReportCache ?? {};
+      const cached = existingCache[cacheKey];
+      if (!force && cached !== undefined) {
+        if (isActiveTarget()) {
+          set({
+            deconReportContent: cached,
+            deconReportContentKey: key,
+            deconReportContentLoading: false,
+          });
+        }
+        return;
+      }
+
+      const keyed = guard.begin(`report:${cacheKey}`);
+      if (isActiveTarget()) {
+        set({ deconReportContentLoading: true, deconReportContentKey: key });
+      }
       try {
         const result = await fetchDeconReportsApi({ jobId, kind, unit });
-        // 竞态守卫：迟 resolve 不覆写更新键（切章/切 tab 后的 stale 回包）。
-        if (get().deconReportContentKey !== key) return;
-        set({ deconReportContent: result.report, deconReportContentLoading: false });
+        if (!keyed.isSameScope()) return;
+        const isLatestForKey = keyed.isCurrent();
+        const prevCache = get().deconReportCache ?? {};
+        const nextCache =
+          isLatestForKey && result.report !== null
+            ? { ...prevCache, [cacheKey]: result.report }
+            : prevCache;
+        if (!isActiveTarget() || get().deconReportContentKey !== key || !isLatestForKey) {
+          if (isLatestForKey && result.report !== null) {
+            set({ deconReportCache: nextCache });
+          }
+          return;
+        }
+        set({
+          deconReportCache: nextCache,
+          deconReportContent: result.report,
+          deconReportContentLoading: false,
+        });
       } catch (err) {
-        if (get().deconReportContentKey !== key) return;
-        set({ deconReportContent: null, deconReportContentLoading: false });
-        // 单取失败上浮 toast 由组件 catch——slice 不引 toast 面（mirror materialsListError）。
+        if (keyed.isCurrent() && isActiveTarget() && get().deconReportContentKey === key) {
+          set({ deconReportContent: null, deconReportContentLoading: false });
+        }
         throw err;
       }
     },
 
     clearDeconReportContent: () => {
-      set({ deconReportContent: null, deconReportContentKey: null, deconReportContentLoading: false });
+      set({
+        deconReportContent: null,
+        deconReportContentKey: null,
+        deconReportContentLoading: false,
+      });
     },
 
     exportDeconStyle: async (jobId, projectId) => exportDeconStyleApi({ jobId, projectId }),
@@ -431,6 +651,7 @@ export const createDeconSlice: StateCreator<Deps, [], [], DeconSlice> = (set, ge
       }
       set({ deconProgress: next });
       burstTerminal = true;
+      burstEpoch = guard.epoch;
       if (burstTimer === null) {
         burstTimer = setTimeout(fireBurst, DECON_EVENT_DEBOUNCE_MS);
       }

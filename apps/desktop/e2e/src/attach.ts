@@ -39,6 +39,9 @@ import type { Page } from '@playwright/test';
 import { artifactsDirFor, screenshot, writeLog } from './artifacts.js';
 import { activeTaskStorySlug } from './checklist/parse.js';
 import { dispatchRoute, type DriveContext } from './drive.js';
+import { resolveCdpEndpoint, resolveCdpPort, resolveCdpPortFromEnv } from './ports.js';
+
+export { resolveCdpPort };
 
 interface AttachRequest {
   route: string;
@@ -47,7 +50,6 @@ interface AttachRequest {
   port?: number;
 }
 
-const CDP_DEFAULT_PORT = 9222;
 /** connectOverCDP 兜底超时：口未开时 Chromium 默认等 30s+ 才失败——8s 内给可读报错。 */
 const CONNECT_TIMEOUT_MS = 8000;
 /** 连接失败自动重试次数（含首试；重试只覆盖建连阶段，附着后的歧义/无页错误不重试）。 */
@@ -67,14 +69,18 @@ function delay(ms: number): Promise<void> {
 /** 按最后一次错误类别给出「是否在监听」的一行诊断文案（仅文本提示，不做进程探测）。 */
 function cdpDiagnosticHint(lastMessage: string, port: number): string {
   if (/refused|econnrefused|fetch failed|net::err/i.test(lastMessage)) {
-    return `nothing answered on http://127.0.0.1:${port} — nothing is listening yet: `
-      + 'start the dev app (ORISON_CDP_PORT != 0) and wait for its window to appear.';
+    return (
+      `nothing answered on http://127.0.0.1:${port} — nothing is listening yet: ` +
+      'start the dev app (CLOSURE_CDP_PORT != 0) and wait for its window to appear.'
+    );
   }
   if (/timeout|timed out/i.test(lastMessage)) {
-    return `the endpoint accepted a connection but the CDP handshake did not complete in time — `
-      + `:${port} is likely still booting or busy; retry once the app window is up.`;
+    return (
+      `the endpoint accepted a connection but the CDP handshake did not complete in time — ` +
+      `:${port} is likely still booting or busy; retry once the app window is up.`
+    );
   }
-  return 'confirm the dev app is running with its remote-debugging port open (ORISON_CDP_PORT != 0).';
+  return 'confirm the dev app is running with its remote-debugging port open (CLOSURE_CDP_PORT != 0).';
 }
 
 /** connectOverCDP 带一次自动重试（间隔 CONNECT_RETRY_DELAY_MS）；两次均败则报错附带端口诊断。 */
@@ -82,7 +88,7 @@ async function connectWithRetry(port: number) {
   let lastMessage = '';
   for (let attempt = 1; attempt <= CONNECT_MAX_ATTEMPTS; attempt += 1) {
     try {
-      return await chromium.connectOverCDP(`http://127.0.0.1:${port}`, {
+      return await chromium.connectOverCDP(resolveCdpEndpoint(port), {
         timeout: CONNECT_TIMEOUT_MS,
       });
     } catch (err) {
@@ -91,22 +97,9 @@ async function connectWithRetry(port: number) {
     }
   }
   throw new Error(
-    `connectOverCDP failed on :${port} after ${CONNECT_MAX_ATTEMPTS} attempts`
-    + ` (${CONNECT_RETRY_DELAY_MS}ms apart). Last error: ${lastMessage}. ${cdpDiagnosticHint(lastMessage, port)}`,
+    `connectOverCDP failed on :${port} after ${CONNECT_MAX_ATTEMPTS} attempts` +
+      ` (${CONNECT_RETRY_DELAY_MS}ms apart). Last error: ${lastMessage}. ${cdpDiagnosticHint(lastMessage, port)}`,
   );
-}
-
-/** ORISON_CDP_PORT / 显式 port 数值校验：十进制数字串且落在 1–65535；否则可读报错
- * （'0' 在 shell 侧是显式关闭语义——附着侧拿到 0 即端口没开，同样按非法处理提示）。 */
-export function resolveCdpPort(raw: string | undefined): number {
-  const value = raw?.trim() ?? '';
-  if (!/^\d+$/.test(value) || Number(value) < 1 || Number(value) > 65535) {
-    throw new Error(
-      `invalid ORISON_CDP_PORT value "${raw ?? ''}" — expected a decimal number 1-65535 `
-      + `(the shell treats "0" as "CDP disabled"; start the dev app without ORISON_CDP_PORT=0)`,
-    );
-  }
-  return Number(value);
 }
 
 /**
@@ -130,9 +123,9 @@ export async function attachLastPage(cdpPort: number) {
   // 多页附着歧义防御（BMad CR 组4）：列出候选 URL，操作者关掉多余的再试或先跑 list。
   if (candidates.length > 1) {
     throw new Error(
-      `ambiguous attach on :${cdpPort} — ${candidates.length} non-devtools pages:\n`
-      + candidates.map((p) => `  - ${p.url()}`).join('\n')
-      + `\nrun \`tsx src/attach.ts list\` to inspect; close extra windows and retry.`,
+      `ambiguous attach on :${cdpPort} — ${candidates.length} non-devtools pages:\n` +
+        candidates.map((p) => `  - ${p.url()}`).join('\n') +
+        `\nrun \`tsx src/attach.ts list\` to inspect; close extra windows and retry.`,
     );
   }
   return { browser, page: candidates[candidates.length - 1]! };
@@ -141,20 +134,22 @@ export async function attachLastPage(cdpPort: number) {
 async function main(): Promise<void> {
   const arg = process.argv[2];
   if (!arg) {
-    console.error('usage: tsx src/attach.ts list | eval \'<js>\' | <json request>');
+    console.error("usage: tsx src/attach.ts list | eval '<js>' | <json request>");
     process.exit(1);
   }
 
-  const envPort = resolveCdpPort(process.env.ORISON_CDP_PORT ?? String(CDP_DEFAULT_PORT));
+  const envPort = resolveCdpPortFromEnv();
   const cdpPort =
-    arg === 'list' ? envPort : (() => {
-      try {
-        const parsed = JSON.parse(arg) as AttachRequest;
-        return parsed.port ?? envPort;
-      } catch {
-        return envPort;
-      }
-    })();
+    arg === 'list'
+      ? envPort
+      : (() => {
+          try {
+            const parsed = JSON.parse(arg) as AttachRequest;
+            return parsed.port ?? envPort;
+          } catch {
+            return envPort;
+          }
+        })();
 
   const { browser, page } = await attachLastPage(cdpPort);
 
@@ -176,7 +171,7 @@ async function main(): Promise<void> {
     console.log(
       JSON.stringify({
         ok: false,
-        error: 'refused: attach mode never closes the user\'s running app',
+        error: "refused: attach mode never closes the user's running app",
       }),
     );
     return;
@@ -256,9 +251,9 @@ function errorRingResult(snapshot: ErrorRingSnapshot, cleared: boolean): Record<
   };
   if (!snapshot.installed) {
     out.hint =
-      `window.${ERRORS_WINDOW_KEY} not found on this page — the error ring mounts only in dev builds `
-      + '(import.meta.env.DEV branch of client/shell/renderer/main.tsx). '
-      + 'If the app was booted before this feature landed, restart the dev app.';
+      `window.${ERRORS_WINDOW_KEY} not found on this page — the error ring mounts only in dev builds ` +
+      '(import.meta.env.DEV branch of client/shell/renderer/main.tsx). ' +
+      'If the app was booted before this feature landed, restart the dev app.';
   }
   return out;
 }

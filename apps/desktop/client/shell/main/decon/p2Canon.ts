@@ -8,8 +8,8 @@ import type {
   DeconSpan,
   DeconTimelineConsistency,
   Material,
-} from '@orison/shared-contracts';
-import { DECON_CANON_DOMAINS, deconCanonEntrySchema } from '@orison/shared-contracts';
+} from '@closure/shared-contracts';
+import { DECON_CANON_DOMAINS, deconCanonEntrySchema } from '@closure/shared-contracts';
 import {
   getDeconPassState,
   listDeconChapterFacts,
@@ -19,7 +19,10 @@ import {
 import { listDeconCanonEntries } from '../db/closure-canon';
 import { getMaterialRow } from '../db/materialIndexer';
 import { getLogger } from '../logger';
-import { splitParagraphBlocks, type MaterialParagraphBlock } from '../ipc/toolHandlers/materialIngest';
+import {
+  splitParagraphBlocks,
+  type MaterialParagraphBlock,
+} from '../ipc/toolHandlers/materialIngest';
 import {
   DECON_STALE_NOTE,
   capDeconUnit,
@@ -30,8 +33,19 @@ import {
   runDeconLlmCall,
   sha256DeconContent,
 } from './deconRun';
-import { getDeconLlmCore, type DeconGenerateSlot, type DeconGenerateText } from './deconLlmCore';
-import { decideDeconPassReentry, extractMaterialId, hashDeconCanonOutput, transitionDeconJob } from './deconJob';
+import {
+  getDeconLlmCore,
+  parseJsonArraySlice,
+  parseJsonObjectSlice,
+  type DeconGenerateSlot,
+  type DeconGenerateText,
+} from './deconLlmCore';
+import {
+  decideDeconPassReentry,
+  extractMaterialId,
+  hashDeconCanonOutput,
+  transitionDeconJob,
+} from './deconJob';
 
 // ── E10.3a（task 09-05）W5：P2 canon 六域装配（parent design §2.2 / child A design §P2）──
 //
@@ -103,16 +117,58 @@ export const DECON_P2_TIMELINE_REVIEW_MAX_TOKENS = 2048;
  * ——recallDeconCandidateParagraphs 实体名权重 ×2 > 关键词 ×1，实体驱动为主、标记词为辅）。
  */
 export const DECON_P2_WORLD_KEYWORDS: readonly string[] = [
-  '世界', '大陆', '王国', '帝国', '王朝', '国家', '边境', '边疆', '地域', '疆域',
-  '势力', '组织', '家族', '学院', '城市', '小镇', '村庄', '森林', '山脉', '河流',
-  '海洋', '岛屿', '沙漠', '草原', '星球', '宇宙',
+  '世界',
+  '大陆',
+  '王国',
+  '帝国',
+  '王朝',
+  '国家',
+  '边境',
+  '边疆',
+  '地域',
+  '疆域',
+  '势力',
+  '组织',
+  '家族',
+  '学院',
+  '城市',
+  '小镇',
+  '村庄',
+  '森林',
+  '山脉',
+  '河流',
+  '海洋',
+  '岛屿',
+  '沙漠',
+  '草原',
+  '星球',
+  '宇宙',
 ];
 
 /** rule 域召回**中性**标记词（CR-6：规则/约定/禁令/等级/制度词面——通用非题材词）。 */
 export const DECON_P2_RULE_KEYWORDS: readonly string[] = [
-  '规则', '规矩', '规定', '禁令', '禁忌', '禁止', '法律', '律法', '法度', '制度',
-  '章程', '约定', '契约', '等级', '阶层', '阶级', '惩罚', '限制', '必须', '不可',
-  '不得', '违者',
+  '规则',
+  '规矩',
+  '规定',
+  '禁令',
+  '禁忌',
+  '禁止',
+  '法律',
+  '律法',
+  '法度',
+  '制度',
+  '章程',
+  '约定',
+  '契约',
+  '等级',
+  '阶层',
+  '阶级',
+  '惩罚',
+  '限制',
+  '必须',
+  '不可',
+  '不得',
+  '违者',
 ];
 
 // ── 共用纯代码面 ──
@@ -212,7 +268,10 @@ function capAnchors(spans: readonly DeconSpan[]): DeconSpan[] {
 
 // ── world/rule/tone：候选供给式归纳（LLM 约束段号 + 纯代码锚定核验）──
 
-const DECON_P2_RECALL_DESCRIPTORS: Record<'world' | 'rule' | 'tone', { goal: string; example: string }> = {
+const DECON_P2_RECALL_DESCRIPTORS: Record<
+  'world' | 'rule' | 'tone',
+  { goal: string; example: string }
+> = {
   world: {
     goal: '世界观条目（地理区域、势力组织、背景格局等世界层面的既有设定）',
     example: '如「青云观——山间道观，弟子修行之地」',
@@ -259,7 +318,10 @@ export function buildDeconRecallUserPrompt(
     '',
     `共 ${paragraphs.length} 个候选段落。归纳条目并输出 JSON 对象。`,
     ...(corrective
-      ? ['', '注意：上一次输出引用了候选列表之外的段落号或形状坏劣，已被整体拒收。只能引用候选列表中出现的段落号。']
+      ? [
+          '',
+          '注意：上一次输出引用了候选列表之外的段落号或形状坏劣，已被整体拒收。只能引用候选列表中出现的段落号。',
+        ]
       : []),
   ].join('\n');
 }
@@ -280,24 +342,17 @@ export interface DeconRecalledEntryRaw {
 export function parseDeconRecallResponse(
   raw: string,
 ): { entries: DeconRecalledEntryRaw[]; droppedMalformed: number } | null {
-  const start = raw.indexOf('{');
-  const end = raw.lastIndexOf('}');
-  if (start === -1 || end <= start) return null;
-  let obj: unknown;
-  try {
-    obj = JSON.parse(raw.slice(start, end + 1));
-  } catch {
-    return null;
-  }
-  if (obj === null || typeof obj !== 'object') return null;
-  const entriesRaw = (obj as Record<string, unknown>).entries;
+  const obj = parseJsonObjectSlice(raw);
+  if (obj === null) return null;
+  const entriesRaw = obj.entries;
   if (!Array.isArray(entriesRaw)) return null;
   const entries: DeconRecalledEntryRaw[] = [];
   let dropped = 0;
   for (const el of entriesRaw) {
     const r = el === null || typeof el !== 'object' ? null : (el as Record<string, unknown>);
     const name = typeof r?.name === 'string' && r.name.trim().length > 0 ? r.name.trim() : null;
-    const summary = typeof r?.summary === 'string' && r.summary.trim().length > 0 ? r.summary.trim() : null;
+    const summary =
+      typeof r?.summary === 'string' && r.summary.trim().length > 0 ? r.summary.trim() : null;
     const quote = typeof r?.quote === 'string' && r.quote.trim().length > 0 ? r.quote.trim() : null;
     const ranges: Array<{ start: number; end: number }> = [];
     if (Array.isArray(r?.paraRanges)) {
@@ -428,17 +483,9 @@ export function parseDeconPortraitResponse(
   raw: string,
   allowedNames: ReadonlySet<string>,
 ): Map<string, DeconPortraitFields> | null {
-  const start = raw.indexOf('{');
-  const end = raw.lastIndexOf('}');
-  if (start === -1 || end <= start) return null;
-  let obj: unknown;
-  try {
-    obj = JSON.parse(raw.slice(start, end + 1));
-  } catch {
-    return null;
-  }
-  if (obj === null || typeof obj !== 'object') return null;
-  const arr = (obj as Record<string, unknown>).characters;
+  const obj = parseJsonObjectSlice(raw);
+  if (obj === null) return null;
+  const arr = obj.characters;
   if (!Array.isArray(arr)) return null;
   const out = new Map<string, DeconPortraitFields>();
   for (const el of arr) {
@@ -446,7 +493,8 @@ export function parseDeconPortraitResponse(
     const name = typeof r?.name === 'string' ? r.name.trim() : null;
     if (name === null || name.length === 0) return null;
     if (!allowedNames.has(name)) return null; // 集外角色名 = 幻觉 → 整体拒收
-    const str = (v: unknown): string | null => (typeof v === 'string' && v.trim().length > 0 ? v.trim() : null);
+    const str = (v: unknown): string | null =>
+      typeof v === 'string' && v.trim().length > 0 ? v.trim() : null;
     const traits: DeconPortraitFields['traits'] = [];
     if (Array.isArray(r?.traits)) {
       for (const t of r.traits) {
@@ -455,7 +503,9 @@ export function parseDeconPortraitResponse(
         const mut = tr?.mutability;
         if (tName === null || (mut !== 'immutable' && mut !== 'evolvable')) continue;
         const note = str(tr?.note);
-        traits.push(note === null ? { name: tName, mutability: mut } : { name: tName, mutability: mut, note });
+        traits.push(
+          note === null ? { name: tName, mutability: mut } : { name: tName, mutability: mut, note },
+        );
       }
     }
     out.set(name, {
@@ -475,12 +525,19 @@ export function parseDeconPortraitResponse(
 }
 
 export function buildDeconPortraitUserPrompt(
-  characters: ReadonlyArray<{ name: string; aliases: readonly string[]; quotes: readonly string[] }>,
+  characters: ReadonlyArray<{
+    name: string;
+    aliases: readonly string[];
+    quotes: readonly string[];
+  }>,
   corrective = false,
 ): string {
   const blocksText = characters.map((c) => {
     const aliasLine = c.aliases.length > 0 ? `（别名：${c.aliases.join('、')}）` : '';
-    const quotes = c.quotes.length > 0 ? c.quotes.map((q, i) => `  摘录${i + 1}：${q}`).join('\n') : '  （无摘录）';
+    const quotes =
+      c.quotes.length > 0
+        ? c.quotes.map((q, i) => `  摘录${i + 1}：${q}`).join('\n')
+        : '  （无摘录）';
     return `【角色】${c.name}${aliasLine}\n${quotes}`;
   });
   return [
@@ -489,7 +546,10 @@ export function buildDeconPortraitUserPrompt(
     '',
     `共 ${characters.length} 个角色。为每个角色输出画像 JSON 对象。`,
     ...(corrective
-      ? ['', '注意：上一次输出包含未给出的角色名或顶层形状坏劣，已被整体拒收。只能对给出的角色名作答。']
+      ? [
+          '',
+          '注意：上一次输出包含未给出的角色名或顶层形状坏劣，已被整体拒收。只能对给出的角色名作答。',
+        ]
       : []),
   ].join('\n');
 }
@@ -523,30 +583,29 @@ export function parseDeconTimelineAnnotationResponse(
   raw: string,
   eventIds: ReadonlySet<string>,
 ): Map<string, DeconTimelineAnnotation> | null {
-  const start = raw.indexOf('{');
-  const end = raw.lastIndexOf('}');
-  if (start === -1 || end <= start) return null;
-  let obj: unknown;
-  try {
-    obj = JSON.parse(raw.slice(start, end + 1));
-  } catch {
-    return null;
-  }
-  if (obj === null || typeof obj !== 'object') return null;
-  const arr = (obj as Record<string, unknown>).events;
+  const obj = parseJsonObjectSlice(raw);
+  if (obj === null) return null;
+  const arr = obj.events;
   if (!Array.isArray(arr)) return null;
   const out = new Map<string, DeconTimelineAnnotation>();
   for (const el of arr) {
     if (el === null || typeof el !== 'object') return null;
     const r = el as Record<string, unknown>;
     const id = typeof r.id === 'string' ? r.id : null;
-    const label = typeof r.storyTimeLabel === 'string' && r.storyTimeLabel.trim().length > 0 ? r.storyTimeLabel.trim() : null;
+    const label =
+      typeof r.storyTimeLabel === 'string' && r.storyTimeLabel.trim().length > 0
+        ? r.storyTimeLabel.trim()
+        : null;
     if (id === null || label === null) return null;
     if (!eventIds.has(id)) return null; // 集外 id = 幻觉 → 整体拒收
     const order = r.timeOrder;
     if (typeof order !== 'number' || !Number.isFinite(order)) return null;
     const device = r.device === 'flashback' || r.device === 'flashforward' ? r.device : undefined;
-    out.set(id, { storyTimeLabel: label, timeOrder: Math.trunc(order), ...(device !== undefined ? { device } : {}) });
+    out.set(id, {
+      storyTimeLabel: label,
+      timeOrder: Math.trunc(order),
+      ...(device !== undefined ? { device } : {}),
+    });
   }
   return out;
 }
@@ -556,16 +615,8 @@ export function parseDeconTimelineReviewResponse(
   raw: string,
   ids: ReadonlySet<string>,
 ): Map<string, boolean> | null {
-  const start = raw.indexOf('[');
-  const end = raw.lastIndexOf(']');
-  if (start === -1 || end <= start) return null;
-  let arr: unknown;
-  try {
-    arr = JSON.parse(raw.slice(start, end + 1));
-  } catch {
-    return null;
-  }
-  if (!Array.isArray(arr)) return null;
+  const arr = parseJsonArraySlice(raw);
+  if (arr === null) return null;
   const out = new Map<string, boolean>();
   for (const el of arr) {
     if (el === null || typeof el !== 'object') return null;
@@ -595,7 +646,11 @@ export interface DeconTimelineInversion {
  * 真矛盾（conflict 候选）。返回（inversions, 未带 device 的真矛盾集）。
  */
 export function scanDeconTimelineInversions(
-  events: ReadonlyArray<{ eventId: string; chapterIndex: number; annotation: DeconTimelineAnnotation }>,
+  events: ReadonlyArray<{
+    eventId: string;
+    chapterIndex: number;
+    annotation: DeconTimelineAnnotation;
+  }>,
 ): { inversions: DeconTimelineInversion[]; unexplained: DeconTimelineInversion[] } {
   const inversions: DeconTimelineInversion[] = [];
   const unexplained: DeconTimelineInversion[] = [];
@@ -687,7 +742,8 @@ async function callDeconP2Llm(
   ctx.cost = call.cost;
   if (call.ok) return { ok: true, text: call.text };
   if (call.kind === 'budget-capped') return { ok: false, kind: 'capped', message: call.note };
-  if (call.kind === 'length') return { ok: false, kind: 'failed', message: `${call.note}——已挂起，不落半程产物` };
+  if (call.kind === 'length')
+    return { ok: false, kind: 'failed', message: `${call.note}——已挂起，不落半程产物` };
   return { ok: false, kind: 'failed', message: call.note }; // error / empty
 }
 
@@ -703,14 +759,28 @@ async function callDeconP2LlmParsed<T>(
   correctiveNote: string,
 ): Promise<{ ok: true; parsed: T } | { ok: false; kind: 'capped' | 'failed'; message: string }> {
   for (let attempt = 0; attempt < 2; attempt++) {
-    const call = await callDeconP2Llm(ctx, unit, slot, system, attempt > 0 ? `${user}\n\n${correctiveNote}` : user, maxTokens);
+    const call = await callDeconP2Llm(
+      ctx,
+      unit,
+      slot,
+      system,
+      attempt > 0 ? `${user}\n\n${correctiveNote}` : user,
+      maxTokens,
+    );
     if (!call.ok) return call;
     const parsed = parse(call.text);
     if (parsed !== null) return { ok: true, parsed };
     if (attempt > 0) {
-      return { ok: false, kind: 'failed', message: 'canon 装配两次整体拒收（约束式校验失败），不硬给条目' };
+      return {
+        ok: false,
+        kind: 'failed',
+        message: 'canon 装配两次整体拒收（约束式校验失败），不硬给条目',
+      };
     }
-    getLogger().warn({ jobId: ctx.jobId }, 'decon p2: constrained response rejected - retrying once');
+    getLogger().warn(
+      { jobId: ctx.jobId },
+      'decon p2: constrained response rejected - retrying once',
+    );
   }
   return { ok: false, kind: 'failed', message: 'canon 装配重试耗尽（不可达路径）' };
 }
@@ -731,7 +801,9 @@ function collectCharacterMaterials(
   factsRows: readonly DeconChapterFacts[],
   derived: string,
 ): CharacterMaterial[] {
-  const persons = entities.filter((e) => e.type === 'person' && e.audit.hallucinationFiltered !== true);
+  const persons = entities.filter(
+    (e) => e.type === 'person' && e.audit.hallucinationFiltered !== true,
+  );
   const aliasMap = buildDeconAliasMap(entities);
   const byCanonical = new Map<string, CharacterMaterial>(
     persons.map((p) => [
@@ -764,14 +836,16 @@ function collectCharacterMaterials(
   }
   for (const mat of byCanonical.values()) {
     mat.anchors = capAnchors(mat.anchors);
-    mat.quotes = mat.anchors
-      .slice(0, DECON_P2_PORTRAIT_QUOTES_PER_CHARACTER)
-      .map((s) => {
-        const text = derived.slice(s.charStart, s.charEnd);
-        return text.length > DECON_P2_PORTRAIT_QUOTE_CHARS ? `${text.slice(0, DECON_P2_PORTRAIT_QUOTE_CHARS)}……` : text;
-      });
+    mat.quotes = mat.anchors.slice(0, DECON_P2_PORTRAIT_QUOTES_PER_CHARACTER).map((s) => {
+      const text = derived.slice(s.charStart, s.charEnd);
+      return text.length > DECON_P2_PORTRAIT_QUOTE_CHARS
+        ? `${text.slice(0, DECON_P2_PORTRAIT_QUOTE_CHARS)}……`
+        : text;
+    });
   }
-  return [...byCanonical.values()].sort((a, b) => (a.canonical < b.canonical ? -1 : a.canonical > b.canonical ? 1 : 0));
+  return [...byCanonical.values()].sort((a, b) =>
+    a.canonical < b.canonical ? -1 : a.canonical > b.canonical ? 1 : 0,
+  );
 }
 
 /** mentions.chapters 截断（CR-14a 做薄——首 N + 末 N 章 + 总数；未超限原样）。 */
@@ -781,7 +855,10 @@ function capMentionChapters(chapters: readonly number[]): { chapters: number[]; 
     return { chapters: sorted, total: sorted.length };
   }
   return {
-    chapters: [...sorted.slice(0, DECON_P2_MENTION_CHAPTERS_HEAD), ...sorted.slice(-DECON_P2_MENTION_CHAPTERS_TAIL)],
+    chapters: [
+      ...sorted.slice(0, DECON_P2_MENTION_CHAPTERS_HEAD),
+      ...sorted.slice(-DECON_P2_MENTION_CHAPTERS_TAIL),
+    ],
     total: sorted.length,
   };
 }
@@ -813,7 +890,9 @@ async function assembleCharacterDomain(
       'character',
       'extraction',
       DECON_P2_PORTRAIT_SYSTEM_PROMPT,
-      buildDeconPortraitUserPrompt(batch.map((m) => ({ name: m.canonical, aliases: m.aliases, quotes: m.quotes }))),
+      buildDeconPortraitUserPrompt(
+        batch.map((m) => ({ name: m.canonical, aliases: m.aliases, quotes: m.quotes })),
+      ),
       DECON_P2_PORTRAIT_MAX_TOKENS,
       (raw) => parseDeconPortraitResponse(raw, allowed),
       '注意：上一次输出包含未给出的角色名或顶层形状坏劣，已被整体拒收。只能对给出的角色名作答。',
@@ -822,7 +901,8 @@ async function assembleCharacterDomain(
       if (portrait.kind === 'capped') return portrait;
       // 降级（CR-3）：画像批失败不炸域——纯代码聚合照落，画像字段空 + 标记 + 计数。
       for (const m of batch) degradedNames.add(m.canonical);
-      ctx.audit.portraitDegradedCharacters = (ctx.audit.portraitDegradedCharacters ?? 0) + batch.length;
+      ctx.audit.portraitDegradedCharacters =
+        (ctx.audit.portraitDegradedCharacters ?? 0) + batch.length;
       getLogger().warn(
         { jobId: ctx.jobId, batchSize: batch.length, message: portrait.message },
         'decon p2: portrait batch failed - degrading to code-only character entries (portrait fields empty)',
@@ -870,7 +950,9 @@ function assembleRelationshipDomain(
 ): DeconCanonEntry[] {
   const aliasMap = buildDeconAliasMap(entities);
   const filteredNames = new Set(
-    entities.filter((e) => e.audit.hallucinationFiltered === true).flatMap((e) => [e.canonicalName, ...e.aliases]),
+    entities
+      .filter((e) => e.audit.hallucinationFiltered === true)
+      .flatMap((e) => [e.canonicalName, ...e.aliases]),
   );
   interface PairAgg {
     spans: DeconSpan[];
@@ -893,7 +975,12 @@ function assembleRelationshipDomain(
       const to = aliasMap.get(toRaw)!;
       if (from === to) continue;
       const key = [from, to].sort().join('\u0000');
-      const agg = pairs.get(key) ?? { spans: [], chapters: new Set<number>(), kinds: new Map<string, number>(), directed: new Map<string, number>() };
+      const agg = pairs.get(key) ?? {
+        spans: [],
+        chapters: new Set<number>(),
+        kinds: new Map<string, number>(),
+        directed: new Map<string, number>(),
+      };
       agg.spans.push(edge.span);
       agg.chapters.add(row.chapterIndex);
       agg.kinds.set(edge.kind, (agg.kinds.get(edge.kind) ?? 0) + 1);
@@ -903,11 +990,17 @@ function assembleRelationshipDomain(
     }
   }
   const entries: DeconCanonEntry[] = [];
-  for (const [key, agg] of [...pairs.entries()].sort((x, y) => (x[0] < y[0] ? -1 : x[0] > y[0] ? 1 : 0))) {
+  for (const [key, agg] of [...pairs.entries()].sort((x, y) =>
+    x[0] < y[0] ? -1 : x[0] > y[0] ? 1 : 0,
+  )) {
     const [a, b] = key.split('\u0000') as [string, string];
     // 主导 kind / 主导方向：频次降序 → 字典序（确定性）。
-    const dominantKind = [...agg.kinds.entries()].sort((x, y) => (y[1] - x[1] !== 0 ? y[1] - x[1] : x[0] < y[0] ? -1 : 1))[0]![0];
-    const dominantDir = [...agg.directed.entries()].sort((x, y) => (y[1] - x[1] !== 0 ? y[1] - x[1] : x[0] < y[0] ? -1 : 1))[0]![0];
+    const dominantKind = [...agg.kinds.entries()].sort((x, y) =>
+      y[1] - x[1] !== 0 ? y[1] - x[1] : x[0] < y[0] ? -1 : 1,
+    )[0]![0];
+    const dominantDir = [...agg.directed.entries()].sort((x, y) =>
+      y[1] - x[1] !== 0 ? y[1] - x[1] : x[0] < y[0] ? -1 : 1,
+    )[0]![0];
     const [from, to] = dominantDir.split('\u0000') as [string, string];
     entries.push({
       jobId: ctx.jobId,
@@ -919,7 +1012,11 @@ function assembleRelationshipDomain(
           from,
           to,
           kind: dominantKind,
-          evidence: { edgeCount: agg.spans.length, chapters: [...agg.chapters].sort((x, y) => x - y), kinds: [...agg.kinds.keys()].sort() },
+          evidence: {
+            edgeCount: agg.spans.length,
+            chapters: [...agg.chapters].sort((x, y) => x - y),
+            kinds: [...agg.kinds.keys()].sort(),
+          },
         },
       },
       anchors: capAnchors(agg.spans),
@@ -946,7 +1043,10 @@ async function assembleRecallDomain(
           kind: 'keywords',
           keywords: domain === 'world' ? DECON_P2_WORLD_KEYWORDS : DECON_P2_RULE_KEYWORDS,
           entityNames: entities
-            .filter((e) => e.audit.hallucinationFiltered !== true && e.type !== 'person' && e.type !== 'item')
+            .filter(
+              (e) =>
+                e.audit.hallucinationFiltered !== true && e.type !== 'person' && e.type !== 'item',
+            )
             .flatMap((e) => [e.canonicalName, ...e.aliases]),
           max: DECON_P2_RECALL_MAX_PARAGRAPHS,
         };
@@ -965,7 +1065,14 @@ async function assembleRecallDomain(
   );
   if (!recall.ok) return recall;
 
-  const built = buildDeconRecallEntries(ctx.jobId, domain, recall.parsed.entries, paragraphs, derived, provenance);
+  const built = buildDeconRecallEntries(
+    ctx.jobId,
+    domain,
+    recall.parsed.entries,
+    paragraphs,
+    derived,
+    provenance,
+  );
   if (built.droppedNoAnchor > 0) {
     getLogger().warn(
       { jobId: ctx.jobId, domain, droppedNoAnchor: built.droppedNoAnchor },
@@ -1077,7 +1184,9 @@ async function assembleTimelineDomain(
         ].join('；')
       : undefined;
 
-  const anchors = capAnchors([...selected.filter((e) => e.kernel), ...selected.filter((e) => !e.kernel)].map((e) => e.span));
+  const anchors = capAnchors(
+    [...selected.filter((e) => e.kernel), ...selected.filter((e) => !e.kernel)].map((e) => e.span),
+  );
   const entry: DeconCanonEntry = {
     jobId: ctx.jobId,
     domain: 'timeline',
@@ -1108,7 +1217,9 @@ async function assembleTimelineDomain(
   return { ok: true, entries: [entry] };
 }
 
-function buildDeconTimelineUserPrompt(events: ReadonlyArray<{ eventId: string; chapterIndex: number; what: string }>): string {
+function buildDeconTimelineUserPrompt(
+  events: ReadonlyArray<{ eventId: string; chapterIndex: number; what: string }>,
+): string {
   return [
     '【事件（按阅读顺序——编号 | 章号 | 事件）】',
     ...events.map((e) => `${e.eventId} | 第${e.chapterIndex}章 | ${e.what}`),
@@ -1118,7 +1229,12 @@ function buildDeconTimelineUserPrompt(events: ReadonlyArray<{ eventId: string; c
 }
 
 function buildDeconTimelineReviewUserPrompt(
-  annotated: ReadonlyArray<{ eventId: string; chapterIndex: number; what: string; annotation: DeconTimelineAnnotation }>,
+  annotated: ReadonlyArray<{
+    eventId: string;
+    chapterIndex: number;
+    what: string;
+    annotation: DeconTimelineAnnotation;
+  }>,
   inversions: readonly DeconTimelineInversion[],
 ): string {
   const byId = new Map(annotated.map((e) => [e.eventId, e]));
@@ -1214,7 +1330,8 @@ export async function runDeconP2(jobId: string, deps: DeconP2Deps = {}): Promise
   const gate = loadRunningDeconJob(jobId);
   if (!gate.ok) {
     if (gate.stop === 'paused') return { status: 'paused', stats: p2EmptyStats() };
-    if (gate.stop === 'cancelled' || gate.stop === 'not-found') return { status: 'cancelled', stats: p2EmptyStats() };
+    if (gate.stop === 'cancelled' || gate.stop === 'not-found')
+      return { status: 'cancelled', stats: p2EmptyStats() };
     if (gate.stop === 'stale') return { status: 'stale', message: gate.message };
     return { status: 'failed', message: gate.message, stats: p2EmptyStats() };
   }
@@ -1266,7 +1383,15 @@ export async function runDeconP2(jobId: string, deps: DeconP2Deps = {}): Promise
   };
   const characterMaterials = collectCharacterMaterials(entities, factsRows, derived);
   const stats: DeconP2Stats = p2EmptyStats();
-  const ctx: DeconP2Ctx = { jobId, job, generate, nowIso, cost: job.cost, audit: {}, ...(deps.notify !== undefined ? { notify: deps.notify } : {}) };
+  const ctx: DeconP2Ctx = {
+    jobId,
+    job,
+    generate,
+    nowIso,
+    cost: job.cost,
+    audit: {},
+    ...(deps.notify !== undefined ? { notify: deps.notify } : {}),
+  };
 
   for (const domain of DECON_CANON_DOMAINS) {
     // 中断韧性（CR-7：域边界如实判别 paused/cancelled/外部翻态——旧实现一律误报 paused；
@@ -1296,7 +1421,15 @@ export async function runDeconP2(jobId: string, deps: DeconP2Deps = {}): Promise
           ? { ok: true, entries: assembleRelationshipDomain(ctx, entities, factsRows, provenance) }
           : domain === 'timeline'
             ? await assembleTimelineDomain(ctx, factsRows, provenance)
-            : await assembleRecallDomain(ctx, domain, derived, blocks, chapterOf, entities, provenance);
+            : await assembleRecallDomain(
+                ctx,
+                domain,
+                derived,
+                blocks,
+                chapterOf,
+                entities,
+                provenance,
+              );
 
     if (!outcome.ok) {
       if (outcome.kind === 'capped') {

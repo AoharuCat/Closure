@@ -1,3 +1,4 @@
+import { chapterFinalSourceText } from '../../../../packages/shared-contracts/src/contracts/chapter-final-landing';
 import { describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
 import {
@@ -58,7 +59,7 @@ const LINE_ARCS_RUN = makeRun({
     version: 0,
     updatedBy: 'agent',
   },
-  'chapter_brief_input': { episodeId: 'ep2', brief: { goal: '抵达 B 城' } },
+  chapter_brief_input: { episodeId: 'ep2', brief: { goal: '抵达 B 城' } },
   episode_outlines: EPISODES,
 });
 
@@ -73,8 +74,12 @@ describe('extractLineArcCandidates / extractVolumeArcCandidates / extractGrowthA
       edges: [],
       lines: [
         {
-          id: 'line-main', name: '主线', topology_role: 'converging', mice_type: '事件',
-          visibility: { status: 'hidden-until', target: 'ep5' }, convergence_target: 'anchor-1',
+          id: 'line-main',
+          name: '主线',
+          topology_role: 'converging',
+          mice_type: '事件',
+          visibility: { status: 'hidden-until', target: 'ep5' },
+          convergence_target: 'anchor-1',
         },
         { id: 'bad', topology_role: 'side' }, // 缺 name → 跳过
       ],
@@ -149,7 +154,13 @@ const LLM_OUTPUT = {
     // 坏条目：close 无 grounding → arcBeatWriteSchema superRefine 拒 → safeParse 丢
     {
       type: 'add_beat',
-      beat: { episodeId: 'ep2', episodeIndex: 1, arcRef: 'line-main', arcKind: 'line', action: 'close' },
+      beat: {
+        episodeId: 'ep2',
+        episodeIndex: 1,
+        arcRef: 'line-main',
+        arcKind: 'line',
+        action: 'close',
+      },
     },
     // 坏条目：非法 type → 丢
     { type: 'bogus_op', foo: 'bar' },
@@ -198,7 +209,11 @@ describe('createArcEmergenceNode', () => {
     const result = await node.run({
       run: makeRun({
         'draft.initial': { text: '正文。' },
-        scene_graph: { nodes: [], edges: [], lines: [{ id: 'l1', name: '主线', topology_role: 'converging' }] },
+        scene_graph: {
+          nodes: [],
+          edges: [],
+          lines: [{ id: 'l1', name: '主线', topology_role: 'converging' }],
+        },
       }),
       requirement: '',
     });
@@ -216,7 +231,7 @@ describe('createArcEmergenceNode', () => {
       run: makeRun({
         'draft.initial': { text: '正文。' },
         scene_graph: { nodes: [], edges: [], lines: [] },
-        'chapter_brief_input': { episodeId: 'ep2' },
+        chapter_brief_input: { episodeId: 'ep2' },
         episode_outlines: EPISODES,
       }),
       requirement: '',
@@ -228,7 +243,10 @@ describe('createArcEmergenceNode', () => {
   });
 
   it('graceful：LLM 返畸形 JSON 两次 → 空 beats + skipped，不破 chain（mirror promise CR-E3）', async () => {
-    const generate = vi.fn<GenerateFn>(async () => ({ content: 'totally not json', finishReason: 'stop' }));
+    const generate = vi.fn<GenerateFn>(async () => ({
+      content: 'totally not json',
+      finishReason: 'stop',
+    }));
     const node = createArcEmergenceNode({ generate });
     const result = await node.run({ run: LINE_ARCS_RUN, requirement: '' });
     expect(result.stateKey).toBe('arc_emergence');
@@ -240,7 +258,10 @@ describe('createArcEmergenceNode', () => {
   });
 
   it('graceful：LLM 判零 beats（空 actions）→ 不写盘，空 beats artifact（非失败）', async () => {
-    const generate = vi.fn<GenerateFn>(async () => ({ content: JSON.stringify({ actions: [] }), finishReason: 'stop' }));
+    const generate = vi.fn<GenerateFn>(async () => ({
+      content: JSON.stringify({ actions: [] }),
+      finishReason: 'stop',
+    }));
     const updateExecute = vi.fn();
     registry.register({
       id: 'arc_ledger_update',
@@ -273,7 +294,10 @@ describe('createArcEmergenceNode', () => {
     const updateExecute = vi.fn(async (params: Record<string, unknown>) => {
       // 🔑 mirror promise A1 核心断言：emergence 调时传 autoApply:true（绕开 PatchReview 直接落盘）。
       expect(params.autoApply).toBe(true);
-      const actions = params.actions as Array<{ type: string; beat: { episodeId: string; episodeIndex: number } }>;
+      const actions = params.actions as Array<{
+        type: string;
+        beat: { episodeId: string; episodeIndex: number };
+      }>;
       expect(actions).toHaveLength(1);
       // episodeId/episodeIndex 纯代码覆写（LLM 产也不信坐标字段，mirror 7.1 F2 判据）——
       // 本 fixture 的 LLM 输出故意带错 episodeId=epX / episodeIndex=99，覆写后必须是解析值。
@@ -318,7 +342,12 @@ describe('createArcEmergenceNode', () => {
     const art = result.artifact as ArcEmergenceArtifact;
     expect(art.beats).toHaveLength(1);
     // artifact 内 beats 也是覆写后坐标（LLM 幻觉字段不落 artifact）。
-    expect(art.beats[0]).toMatchObject({ episodeId: 'ep2', episodeIndex: 1, arcRef: 'line-main', action: 'advance' });
+    expect(art.beats[0]).toMatchObject({
+      episodeId: 'ep2',
+      episodeIndex: 1,
+      arcRef: 'line-main',
+      action: 'advance',
+    });
     expect(art.skipped).toBeUndefined();
     expect(art.applied).toBe(true);
     expect(art.writeError).toBeUndefined();
@@ -336,7 +365,16 @@ describe('createArcEmergenceNode', () => {
     const generate = vi.fn<GenerateFn>(async () => ({
       content: JSON.stringify({
         actions: [
-          { type: 'add_beat', beat: { episodeId: 'ep2', episodeIndex: 1, arcRef: 'line-main', arcKind: 'line', action: 'advance' } },
+          {
+            type: 'add_beat',
+            beat: {
+              episodeId: 'ep2',
+              episodeIndex: 1,
+              arcRef: 'line-main',
+              arcKind: 'line',
+              action: 'advance',
+            },
+          },
         ],
       }),
       finishReason: 'stop',
@@ -360,7 +398,15 @@ describe('summarizeRunSnapshot — arcEmergenceBeats 透传', () => {
       draft: undefined,
       arc_emergence: {
         beats: [
-          { id: 'b1', episodeId: 'ep2', episodeIndex: 1, arcRef: 'phase-1', arcKind: 'volume', action: 'close', grounding: '城门关闭。' },
+          {
+            id: 'b1',
+            episodeId: 'ep2',
+            episodeIndex: 1,
+            arcRef: 'phase-1',
+            arcKind: 'volume',
+            action: 'close',
+            grounding: '城门关闭。',
+          },
         ],
         lineCandidates: 1,
         volumeCandidates: 1,
@@ -372,7 +418,11 @@ describe('summarizeRunSnapshot — arcEmergenceBeats 透传', () => {
     run.status = 'completed';
     const summary = summarizeRunSnapshot(run);
     expect(summary.arcEmergenceBeats).toHaveLength(1);
-    expect(summary.arcEmergenceBeats![0]).toMatchObject({ arcRef: 'phase-1', arcKind: 'volume', action: 'close' });
+    expect(summary.arcEmergenceBeats![0]).toMatchObject({
+      arcRef: 'phase-1',
+      arcKind: 'volume',
+      action: 'close',
+    });
   });
 
   it('arc_emergence 缺 / 零 beats → 恒设空数组（零节拍 = 停滞检测要看见的信号非零痕迹）', () => {
@@ -389,8 +439,21 @@ describe('summarizeRunSnapshot — arcEmergenceBeats 透传', () => {
     const run = makeRun({
       arc_emergence: {
         beats: [
-          { episodeId: 'ep2', episodeIndex: 1, arcRef: 'line-main', arcKind: 'line', action: 'advance' }, // 无 id 但 schema 无 id 必填？——id required
-          { id: 'b2', episodeId: 'ep2', episodeIndex: 1, arcRef: 'line-main', arcKind: 'line', action: 'advance' },
+          {
+            episodeId: 'ep2',
+            episodeIndex: 1,
+            arcRef: 'line-main',
+            arcKind: 'line',
+            action: 'advance',
+          }, // 无 id 但 schema 无 id 必填？——id required
+          {
+            id: 'b2',
+            episodeId: 'ep2',
+            episodeIndex: 1,
+            arcRef: 'line-main',
+            arcKind: 'line',
+            action: 'advance',
+          },
         ],
       },
     });
@@ -399,5 +462,109 @@ describe('summarizeRunSnapshot — arcEmergenceBeats 透传', () => {
     // 第一条缺 id（arcBeatSchema required）→ 丢；第二条保留。
     expect(summary.arcEmergenceBeats).toHaveLength(1);
     expect(summary.arcEmergenceBeats![0].id).toBe('b2');
+  });
+});
+
+// Test text selection only. Synthetic markers confer no publication or write proof.
+describe('final-source prompt selection', () => {
+  it.each([
+    'matching marker',
+    'mismatched marker',
+    'no landing marker',
+    'matching marker with empty draft',
+  ])('%s uses the existing selector in the actual model input', async (mode) => {
+    const previousTools = registry.all();
+    registry.__clearForTest();
+    try {
+      const writes: Record<string, unknown>[] = [];
+      const writeSignals: AbortSignal[] = [];
+      const controller = new AbortController();
+      const signal = controller.signal;
+      registry.register({
+        id: 'arc_ledger_update',
+        description: 'hint transport only',
+        parameters: (await import('zod')).z.object({}),
+        async execute(params, ctx) {
+          writes.push(params as Record<string, unknown>);
+          writeSignals.push(ctx.abort);
+          return { title: 'fixture', output: '', metadata: { ok: true, applied: true } };
+        },
+      });
+      const draftText =
+        mode === 'matching marker with empty draft'
+          ? ''
+          : 'UNPUBLISHED_DRAFT_ONLY\r\nordinary draft fallback';
+      const accepted = {
+        runId: 'accepted-run',
+        chapterId: 'ch-accepted',
+        candidate: {
+          content:
+            '---\r\norder: 2\r\nprivate_marker: OMIT_FINAL_FRONTMATTER\r\n---\r\n# Accepted Chapter\r\nACCEPTED_FINAL_ONLY\r\n',
+        },
+      };
+      const artifacts: Record<string, unknown> = {
+        ...LINE_ARCS_RUN.artifacts,
+        'draft.initial': { text: draftText },
+        chapter_accept: accepted,
+        ...(mode === 'no landing marker'
+          ? {}
+          : {
+              native_manual_pre_extraction_landing: {
+                candidate:
+                  mode === 'mismatched marker'
+                    ? { ...accepted, chapterId: 'other-candidate' }
+                    : accepted,
+              },
+            }),
+      };
+      const generate = vi.fn<GenerateFn>(async () => ({
+        content: JSON.stringify({
+          actions: [
+            {
+              type: 'add_beat',
+              beat: {
+                episodeId: 'ep1',
+                episodeIndex: 0,
+                arcRef: 'l1',
+                arcKind: 'line',
+                action: 'advance',
+                grounding: 'ACCEPTED_FINAL_ONLY',
+              },
+            },
+          ],
+        }),
+        finishReason: 'stop',
+      }));
+      await createArcEmergenceNode({ generate, signal }).run({
+        run: makeRun(artifacts),
+        requirement: '',
+      });
+      expect(generate).toHaveBeenCalledTimes(1);
+      expect(writes).toHaveLength(1);
+      expect(writeSignals).toHaveLength(1);
+      expect(writeSignals[0].aborted).toBe(false);
+      controller.abort();
+      expect(writeSignals[0].aborted).toBe(true);
+      if (mode.startsWith('matching marker'))
+        expect(writes[0].groundingSource).toMatchObject({
+          runId: 'accepted-run',
+          chapterId: 'ch-accepted',
+          candidateSha256: expect.stringMatching(/^[a-f0-9]{64}$/),
+        });
+      else expect(writes[0].groundingSource).toBeUndefined();
+      const prompt = generate.mock.calls[0][0].map((message) => message.content).join('\n');
+      expect(prompt).toContain(chapterFinalSourceText(artifacts, draftText)!);
+      if (mode.startsWith('matching marker')) {
+        expect(prompt).toContain('ACCEPTED_FINAL_ONLY');
+        expect(prompt).not.toContain('UNPUBLISHED_DRAFT_ONLY');
+        expect(prompt).not.toContain('OMIT_FINAL_FRONTMATTER');
+      } else {
+        expect(prompt).toContain(draftText);
+        expect(prompt).not.toContain('ACCEPTED_FINAL_ONLY');
+      }
+    } finally {
+      registry.__clearForTest();
+      for (const tool of previousTools) registry.register(tool);
+    }
   });
 });

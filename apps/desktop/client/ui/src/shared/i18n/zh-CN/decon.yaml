@@ -11,6 +11,7 @@ decon:
     loading: "加载中…"
     error: "加载失败：{message}"
     empty: "还没有拆解会话——点「新建拆解」从材料库选一本小说开始"
+    noSelection: "从左侧选择一条拆解会话查看详情"
     retry: "重试"
     newJob: "新建拆解"
   # ── 档位三卡 ──
@@ -79,7 +80,7 @@ decon:
     p1a: "实体词典"
     p1b: "逐章提取"
     p1c: "聚合消歧"
-    p2: "canon 装配"
+    p2: "设定装配"
     p3a: "逐章打标"
     p3b: "计量统计"
     p4: "手艺层"
@@ -102,9 +103,17 @@ decon:
     unitOfTotal: "{unit}（共 {total}）"
     # CR-19：pass 覆盖辅行（已完成 pass 数/总 pass 数）。
     passCoverage: "已完成 {done}/{total} 个阶段"
+    expandPasses: "展开阶段明细"
+    collapsePasses: "收起阶段明细"
   # ── 新建向导 ──
   wizard:
     title: "新建拆解"
+    # F8 三步分组（§7.13：选材料 → 目标/维度 → 模型与预算确认）。
+    stepMaterial: "选择材料"
+    stepGoal: "目标与维度"
+    stepBudget: "预算与确认"
+    # F8 模型诚实注记（契约无模型选择面——如实命名，不模拟）。
+    modelNote: "模型按系统当前默认配置运行（本页暂无模型选择）"
     material: "选择材料"
     materialPlaceholder: "选择一本小说…"
     materialOption: "{name}（{chapters} 章）"
@@ -130,6 +139,8 @@ decon:
     cancel: "取消"
     estimateTitle: "成本预估"
     estimateTotal: "合计约 {tokens} tokens"
+    # F8 估算来源与假设（§7.13「最后展示实际估算来源和假设」）。
+    estimateBasis: "估算来源：创建回执的按阶段明细——按当前章数与档位规则推算；同指纹 P1 复用会实际打折"
     estimateInherited: "P1 已复用（零重付）——同指纹事实层产物直接继承"
     # CR-17：每 pass 一句通俗说明（网文作者受众——讲清钱花在哪/什么在推高费用）。
     estimateNote:
@@ -149,7 +160,7 @@ decon:
   # ── 人审闸门卡 ──
   review:
     dictionary: "词典与实体"
-    canon: "canon 六域"
+    canon: "设定六域"
     craft: "手艺层发现"
     gateTitle: "待人工确认：{checkpoint}"
     approve: "确认并继续"
@@ -172,7 +183,7 @@ decon:
     tabChapters: "章评"
     tabScenes: "细批"
     tabStyle: "风格"
-    tabCanon: "canon"
+    tabCanon: "设定"
     loading: "加载中…"
     readingEmpty: "书级读法尚未产出——完成粗拆档（或以上）后生成"
     chaptersEmpty: "还没有章评——完成细拆档（或以上）后生成"
@@ -185,10 +196,13 @@ decon:
     styleDistribution: "共 {count} 项·平均 {avg} 字·最长 {max} 字"
     styleDialogueRatio: "{ratio}%"
     styleNeedsFine: "完整风格报告需细拆档勾选风格维后生成"
-    canonEmpty: "canon 六域为空"
+    canonEmpty: "设定六域为空"
     selectReport: "从左侧选择读法条目查看全文"
     selectChapter: "选择左侧章评查看全文"
     selectScene: "选择左侧名场面查看全文"
+    selectStyle: "选择风格报告查看全文"
+    filterUnits: "筛选章节或片段…"
+    filterEmpty: "没有匹配的条目"
     coarseLockedHint: "本会话是粗拆档——章评与细批在细拆档及以上解锁"
     styleExport: "导出到当前项目风格卡"
     styleExportNoProject: "没有打开的项目——先选定目标项目再导出"
@@ -200,9 +214,25 @@ decon:
     craftZoneCount: "本书已落 {count} 张手艺卡（待审）"
     craftZoneEmpty: "手艺落卡尚未产出——深度档完成 P6 后生成"
     craftZoneJump: "到手艺页人审"
+    savePackTitle: "跨书拆书配方包"
+    savePackHint: "将本次拆解的维度、设定摘要与风格统计打包保存到全局预设库，后续新书可随时复用。"
+    savePackAction: "保存拆书配方包至全局预设库"
+    savePackSaving: "正在保存配方包…"
+    savePackDefaultName: "{name} · 拆书配方包"
+    savePackDesc: "来自《{name}》的 {tier} 拆书配方（{dims} 个维度 · {canon} 条设定）"
+    savePackDone: "已将拆书配方包「{name}」保存至全局预设库"
+    savePackFailed: "保存拆书配方包失败：{message}"
     reportFailed: "取报告失败：{message}"
     anchorsTitle: "锚点（可追原文）"
     anchorRow: "{chapter}·段落 {start}–{end}"
+    # F8 锚点来源跳转（design——项目车道应用内打开定位；全局车道诚实路径复制兜底；
+    # CR-4d 如实收窄承诺：段落区间用于展示，应用内定位按引文快照在场与否降级）。
+    anchorJump: "查看原文"
+    anchorJumpHint: "项目材料在应用内打开（有引文快照时定位原文位置）；全局库材料复制文件路径"
+    anchorOpened: "已打开材料原文（段落 {para}）"
+    anchorPathCopied: "路径已复制，请用系统编辑器打开：{path}"
+    anchorMissing: "材料或派生 .md 不存在（已删除？）"
+    anchorOpenFailed: "打开原文失败"
   # ── 报告 kind（DECON_REPORT_KINDS 四 kind）──
   reportKind:
     book_reading: "书级读法"
@@ -226,6 +256,7 @@ decon:
     relationship: "关系"
   # ── canon 产出卡片（U2/F17——按域字段卡 +「AI 视图」开关）──
   canonCard:
+    allDomains: "全部"
     aiView: "AI 视图（JSON 原文）"
     evidenceExact: "原文确认"
     evidenceInferred: "结构推断"
@@ -272,12 +303,20 @@ decon:
     cancel: "取消"
     delete: "删除"
     confirmRerun: "确认重跑"
+    # F8 窄窗单面（§7.13——选中后窄窗一次只读一面，显式返回会话清单）。
+    backToList: "返回会话列表"
+    deepReadDag: 在共读 DAG 中深读
   deleteConfirmTitle: "删除拆解会话"
   deleteConfirmMessage: "将删除该会话与产物（canon/报告/打标）。事实层三表按材料指纹保留，下次拆同材料可复用。确定删除？"
   deleteConfirmLabel: "删除"
   budgetPrompt: "新预算上限（token）"
   budgetApply: "应用并续跑"
   costLabel: "已耗 {tokens} tokens"
+  knownCostLabel: "已记录 {tokens} tokens"
+  nativeAttempts: "{count} 次原生尝试"
+  reservedTokens: "预留 {tokens} tokens"
+  nativeUsageUnknown: "部分用量尚待核实，不能视作免费或零消耗"
+  nativeUsageViolation: "保留超限事实；用量需要核查"
   materialMissing: "材料不存在（已删除？）"
   # ── toast ──
   toast:
@@ -291,3 +330,16 @@ decon:
     gateApproveFailed: "确认失败：{message}"
     confirmRerunStarted: "已确认重跑——以新材料整体重拆中（同指纹事实层自动复用）"
     confirmRerunFailed: "确认重跑失败：{message}"
+  emptyState:
+    subtitle: 将标杆小说拆解为可复用的节奏、结构与文风手艺卡
+    heroTitle: 开始你的第一次拆书
+    descWithMaterials: 材料库已有 {count} 份参考文本，可直接发起拆解，或继续导入新的标杆小说。
+    descNoMaterials: 先将参考小说导入材料库，再按粗拆、细拆或深度档位提取节拍曲线与可复用手艺卡。
+    goMaterialsBtn: 前往材料库导入小说
+    stepsAriaLabel: 拆书三步流程
+    step1Title: 导入小说至材料库
+    step1Desc: 导入 TXT / EPUB / DOCX 标杆小说，系统自动识别章节结构并建立索引。
+    step2Title: 选择拆解维度与档位
+    step2Desc: 粗拆摸清全书骨架，细拆聚焦情绪爽点、伏笔形态与文笔画面等手艺维。
+    step3Title: 沉淀手艺卡供写章调用
+    step3Desc: 生成书级读法、角色设定与风格报告，一键导入当前作品的文风规则。

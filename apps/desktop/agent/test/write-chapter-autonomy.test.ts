@@ -1,3 +1,4 @@
+import { fixtureChapterTool } from './chapterToolFixture';
 import { mkdtempSync, writeFileSync } from 'node:fs';
 import { rmBestEffort } from './rmBestEffort';
 import os from 'node:os';
@@ -34,7 +35,7 @@ import { getSession } from '../src/agent/session';
 const mockedGetSession = vi.mocked(getSession);
 
 function setSessionPermissionMode(
-  mode: 'readonly' | 'suggest' | 'auto' | undefined,
+  mode: 'readonly' | 'suggest' | 'auto' | 'discussion' | 'execution' | undefined,
   gear: 'smart' | 'steer' | 'balanced' | 'hands_off' = 'smart',
   trust: boolean = false,
 ): void {
@@ -42,8 +43,6 @@ function setSessionPermissionMode(
     mockedGetSession.mockReturnValue(undefined);
     return;
   }
-  // Story 3.5 CR-001 改造：auto-trust 闸改 gear+hands_off+trust 显式 opt-in（permissionMode 不再
-  // 决定 auto-trust）。4.3 既有 auto-trust 测试需要补 gear 设置以保持语义可测。
   mockedGetSession.mockReturnValue({
     permissionMode: mode,
     participationGear: gear,
@@ -74,15 +73,43 @@ describe('write_chapter tool mode wiring（Story 4.3 Step 3）', () => {
   });
 
   function writeReadyProject(): void {
-    writeFileSync(path.join(projectPath, 'project.yaml'), JSON.stringify({
-      meta: { id: 'proj-1', name: 'demo', type: 'novel', version: 1, created_at: '2026-07-31T00:00:00Z', updated_at: '2026-07-31T00:00:00Z' },
-      creative_brief: { genre: '都市奇幻', genre_tags: ['都市'] },
-      world_setting: { premise: '灵气复苏都市' },
-      asset_cards: [{ id: 'char-1', type: 'character', name: '林动', tier: 'core', summary: '坚韧少年', narrative: { storyFunction: '主角' }, desireAndBottomline: { coreDesire: '变强' }, personality: { coreTraits: ['坚韧'] } }],
-      scene_graph: { nodes: [{ id: 's1', episodeId: 'ep1', storyTime: 0, presentationOrder: { chapter: 0, pos: 0 } }], edges: [], lines: [] },
-      promise_registry: { promises: [], beats: [], version: 0 },
-      episode_outlines: [{ id: 'ep1', index: 0, title: '开篇' }],
-    }), 'utf8');
+    writeFileSync(
+      path.join(projectPath, 'project.yaml'),
+      JSON.stringify({
+        meta: {
+          id: 'proj-1',
+          name: 'demo',
+          type: 'novel',
+          version: 1,
+          created_at: '2026-07-31T00:00:00Z',
+          updated_at: '2026-07-31T00:00:00Z',
+        },
+        creative_brief: { genre: '都市奇幻', genre_tags: ['都市'] },
+        world_setting: { premise: '灵气复苏都市' },
+        asset_cards: [
+          {
+            id: 'char-1',
+            type: 'character',
+            name: '林动',
+            tier: 'core',
+            summary: '坚韧少年',
+            narrative: { storyFunction: '主角' },
+            desireAndBottomline: { coreDesire: '变强' },
+            personality: { coreTraits: ['坚韧'] },
+          },
+        ],
+        scene_graph: {
+          nodes: [
+            { id: 's1', episodeId: 'ep1', storyTime: 0, presentationOrder: { chapter: 0, pos: 0 } },
+          ],
+          edges: [],
+          lines: [],
+        },
+        promise_registry: { promises: [], beats: [], version: 0 },
+        episode_outlines: [{ id: 'ep1', index: 0, title: '开篇' }],
+      }),
+      'utf8',
+    );
   }
 
   const SUMMARY_COMPLETED: RunSnapshotSummary = {
@@ -91,59 +118,71 @@ describe('write_chapter tool mode wiring（Story 4.3 Step 3）', () => {
     errors: [],
   };
 
-  it('permissionMode=suggest → runChapterChain 收 mode.pauseStages=["final"]（W2 终稿人审）+ escalateMode="ask"', async () => {
+  it('permissionMode=suggest → runChapterChain 收 mode.pauseStages=[] + escalateMode="ask"（当前策略永不自动停点/自动采信）', async () => {
     writeReadyProject();
     runChapterChain.mockResolvedValue(SUMMARY_COMPLETED);
     setSessionPermissionMode('suggest');
-    const { writeChapterTool } = await import('../src/tool/write-chapter');
+    const writeChapterTool = await fixtureChapterTool();
 
     await writeChapterTool.execute({ episodeId: 'ep1', chapterBrief: { goal: '抵达 B 城' } }, ctx);
 
-    const options = runChapterChain.mock.calls[0][2] as { mode?: { pauseStages: string[]; escalateMode: string } };
-    expect(options.mode).toBeDefined();
-    expect(options.mode!.pauseStages).toEqual(['final']);
-    expect(options.mode!.escalateMode).toBe('ask');
+    const options = runChapterChain.mock.calls[0][2] as {
+      mode?: { pauseStages: string[]; escalateMode: string; continueLocalRevisions?: boolean };
+    };
+    expect(options.mode).toEqual({ pauseStages: [], escalateMode: 'ask' });
   });
 
-  it('permissionMode=auto → mode.pauseStages=[]（零回归）+ escalateMode="auto-trust"', async () => {
+  it('permissionMode=auto / execution → pauseStages=[] + escalateMode="ask"（仅 execution 开 continueLocalRevisions）', async () => {
     writeReadyProject();
     runChapterChain.mockResolvedValue(SUMMARY_COMPLETED);
     setSessionPermissionMode('auto');
-    const { writeChapterTool } = await import('../src/tool/write-chapter');
+    const writeChapterTool = await fixtureChapterTool();
 
     await writeChapterTool.execute({ episodeId: 'ep1', chapterBrief: { goal: 'g' } }, ctx);
+    expect((runChapterChain.mock.calls[0][2] as { mode?: unknown }).mode).toEqual({
+      pauseStages: [],
+      escalateMode: 'ask',
+    });
 
-    const options = runChapterChain.mock.calls[0][2] as { mode?: { pauseStages: string[]; escalateMode: string } };
-    expect(options.mode!.pauseStages).toEqual([]);
-    expect(options.mode!.escalateMode).toBe('auto-trust');
+    setSessionPermissionMode('execution');
+    await writeChapterTool.execute({ episodeId: 'ep1', chapterBrief: { goal: 'g' } }, ctx);
+    expect((runChapterChain.mock.calls[1][2] as { mode?: unknown }).mode).toEqual({
+      pauseStages: [],
+      escalateMode: 'ask',
+      continueLocalRevisions: true,
+    });
   });
 
-  it('permissionMode=readonly → mode.pauseStages=["brief","final"]（W2：旧 draft/verdict 停点退役）', async () => {
+  it('permissionMode=readonly → mode.pauseStages=[] + escalateMode="ask"', async () => {
     writeReadyProject();
     runChapterChain.mockResolvedValue(SUMMARY_COMPLETED);
     setSessionPermissionMode('readonly');
-    const { writeChapterTool } = await import('../src/tool/write-chapter');
+    const writeChapterTool = await fixtureChapterTool();
 
     await writeChapterTool.execute({ episodeId: 'ep1', chapterBrief: { goal: 'g' } }, ctx);
 
-    const options = runChapterChain.mock.calls[0][2] as { mode?: { pauseStages: string[] } };
-    expect(options.mode!.pauseStages).toEqual(['brief', 'final']);
+    const options = runChapterChain.mock.calls[0][2] as {
+      mode?: { pauseStages: string[]; escalateMode: string };
+    };
+    expect(options.mode).toEqual({ pauseStages: [], escalateMode: 'ask' });
   });
 
-  it('session 缺（getSession 返 undefined）→ 兜底 suggest（pauseStages=["final"]，W2 映射）', async () => {
+  it('session 缺（getSession 返 undefined）→ 兜底 suggest（pauseStages=[] + escalateMode="ask"）', async () => {
     writeReadyProject();
     runChapterChain.mockResolvedValue(SUMMARY_COMPLETED);
     setSessionPermissionMode(undefined);
-    const { writeChapterTool } = await import('../src/tool/write-chapter');
+    const writeChapterTool = await fixtureChapterTool();
 
     await writeChapterTool.execute({ episodeId: 'ep1', chapterBrief: { goal: 'g' } }, ctx);
 
-    const options = runChapterChain.mock.calls[0][2] as { mode?: { pauseStages: string[] } };
-    expect(options.mode!.pauseStages).toEqual(['final']); // 兜底 suggest
+    const options = runChapterChain.mock.calls[0][2] as {
+      mode?: { pauseStages: string[]; escalateMode: string };
+    };
+    expect(options.mode).toEqual({ pauseStages: [], escalateMode: 'ask' });
   });
 });
 
-describe('write_chapter tool paused summary → chapter_review metadata（Story 4.3 Step 3）', () => {
+describe('write_chapter tool paused summary → workbench-chapter-draft metadata', () => {
   let projectPath = '';
   let runChapterChain: ReturnType<typeof vi.fn>;
   let ctx: ToolContext;
@@ -167,18 +206,46 @@ describe('write_chapter tool paused summary → chapter_review metadata（Story 
   });
 
   function writeReadyProject(): void {
-    writeFileSync(path.join(projectPath, 'project.yaml'), JSON.stringify({
-      meta: { id: 'proj-1', name: 'demo', type: 'novel', version: 1, created_at: '2026-07-31T00:00:00Z', updated_at: '2026-07-31T00:00:00Z' },
-      creative_brief: { genre: '都市奇幻', genre_tags: ['都市'] },
-      world_setting: { premise: '灵气复苏都市' },
-      asset_cards: [{ id: 'char-1', type: 'character', name: '林动', tier: 'core', summary: '坚韧少年', narrative: { storyFunction: '主角' }, desireAndBottomline: { coreDesire: '变强' }, personality: { coreTraits: ['坚韧'] } }],
-      scene_graph: { nodes: [{ id: 's1', episodeId: 'ep1', storyTime: 0, presentationOrder: { chapter: 0, pos: 0 } }], edges: [], lines: [] },
-      promise_registry: { promises: [], beats: [], version: 0 },
-      episode_outlines: [{ id: 'ep1', index: 0, title: '开篇' }],
-    }), 'utf8');
+    writeFileSync(
+      path.join(projectPath, 'project.yaml'),
+      JSON.stringify({
+        meta: {
+          id: 'proj-1',
+          name: 'demo',
+          type: 'novel',
+          version: 1,
+          created_at: '2026-07-31T00:00:00Z',
+          updated_at: '2026-07-31T00:00:00Z',
+        },
+        creative_brief: { genre: '都市奇幻', genre_tags: ['都市'] },
+        world_setting: { premise: '灵气复苏都市' },
+        asset_cards: [
+          {
+            id: 'char-1',
+            type: 'character',
+            name: '林动',
+            tier: 'core',
+            summary: '坚韧少年',
+            narrative: { storyFunction: '主角' },
+            desireAndBottomline: { coreDesire: '变强' },
+            personality: { coreTraits: ['坚韧'] },
+          },
+        ],
+        scene_graph: {
+          nodes: [
+            { id: 's1', episodeId: 'ep1', storyTime: 0, presentationOrder: { chapter: 0, pos: 0 } },
+          ],
+          edges: [],
+          lines: [],
+        },
+        promise_registry: { promises: [], beats: [], version: 0 },
+        episode_outlines: [{ id: 'ep1', index: 0, title: '开篇' }],
+      }),
+      'utf8',
+    );
   }
 
-  it('paused summary（stage=draft，含 draftContent）→ metadata.chapter_review shape + 不产 field_patch', async () => {
+  it('paused summary（stage=draft，含 draftContent）→ workbench-chapter-draft + readonly + 不产 field_patch', async () => {
     writeReadyProject();
     runChapterChain.mockResolvedValue({
       status: 'paused',
@@ -186,28 +253,24 @@ describe('write_chapter tool paused summary → chapter_review metadata（Story 
       draftContent: '黄昏的荒野上，主角深吸一口气。',
       errors: [],
     } as RunSnapshotSummary);
-    const { writeChapterTool } = await import('../src/tool/write-chapter');
+    const writeChapterTool = await fixtureChapterTool();
 
     const result = await writeChapterTool.execute(
       { episodeId: 'ep1', chapterId: 'ch_001', chapterBrief: { goal: '抵达 B 城' } },
       ctx,
     );
 
-    // chapter_review metadata shape（mirror 4.6 chapter_accept→field_patch 模式）
-    expect(result.metadata?.type).toBe('chapter_review');
+    expect(result.metadata?.type).toBe('workbench-chapter-draft');
     expect(result.metadata?.stage).toBe('draft');
-    expect(result.metadata?.chapterId).toBe('ch_001');
+    expect(result.metadata?.readonly).toBe(true);
     expect(result.metadata?.draftContent).toBe('黄昏的荒野上，主角深吸一口气。');
-    expect(result.metadata?.resumeOptions).toEqual(['continue', 'redo', 'abort']);
-    // paused 不产 field_patch（与 chapter_accept 互斥）
     expect(result.metadata?.field).toBeUndefined();
     expect(result.metadata?.action).toBeUndefined();
-    // output 含 paused 文案
-    expect(result.output).toContain('暂停');
-    expect(result.output).toContain('redo');
+    expect(result.output).toContain('检查点保留草稿');
+    expect(result.output).toContain('尚未落盘');
   });
 
-  it('paused summary（stage=brief）→ briefContent + stage=brief', async () => {
+  it('paused summary（stage=brief）→ briefContent + stage=brief + readonly', async () => {
     writeReadyProject();
     runChapterChain.mockResolvedValue({
       status: 'paused',
@@ -215,15 +278,16 @@ describe('write_chapter tool paused summary → chapter_review metadata（Story 
       briefContent: { goal: '抵达 B 城', tone: '紧张' },
       errors: [],
     } as RunSnapshotSummary);
-    const { writeChapterTool } = await import('../src/tool/write-chapter');
+    const writeChapterTool = await fixtureChapterTool();
 
     const result = await writeChapterTool.execute(
       { episodeId: 'ep1', chapterBrief: { goal: '抵达 B 城' } },
       ctx,
     );
 
-    expect(result.metadata?.type).toBe('chapter_review');
+    expect(result.metadata?.type).toBe('workbench-chapter-draft');
     expect(result.metadata?.stage).toBe('brief');
+    expect(result.metadata?.readonly).toBe(true);
     expect(result.metadata?.briefContent).toEqual({ goal: '抵达 B 城', tone: '紧张' });
     expect(result.metadata?.draftContent).toBeUndefined();
   });
@@ -236,43 +300,37 @@ describe('write_chapter tool paused summary → chapter_review metadata（Story 
       draftContent: '正文',
       errors: [],
     } as RunSnapshotSummary);
-    const { writeChapterTool } = await import('../src/tool/write-chapter');
-
-    const result = await writeChapterTool.execute(
-      { episodeId: 'ep1', chapterBrief: { goal: 'g' } }, // 不传 chapterId
-      ctx,
-    );
-
-    expect(result.metadata?.type).toBe('chapter_review');
-    expect(result.metadata?.chapterId).toBeUndefined();
-  });
-
-  it('completed summary（非 paused）→ 不产 chapter_review（现行 4.6 路径不动）', async () => {
-    writeReadyProject();
-    runChapterChain.mockResolvedValue({
-      status: 'completed',
-      routeDecision: { decision: 'accept_as_truth', reason: '通过' },
-      errors: [],
-    } as RunSnapshotSummary);
-    const { writeChapterTool } = await import('../src/tool/write-chapter');
+    const writeChapterTool = await fixtureChapterTool();
 
     const result = await writeChapterTool.execute(
       { episodeId: 'ep1', chapterBrief: { goal: 'g' } },
       ctx,
     );
 
-    expect(result.metadata?.type).not.toBe('chapter_review');
+    expect(result.metadata?.type).toBe('workbench-chapter-draft');
+    expect(result.metadata?.chapterId).toBeUndefined();
+  });
+
+  it('completed summary（非 paused）→ 无 stage pause readonly 标记', async () => {
+    writeReadyProject();
+    runChapterChain.mockResolvedValue({
+      status: 'completed',
+      routeDecision: { decision: 'accept_as_truth', reason: '通过' },
+      errors: [],
+    } as RunSnapshotSummary);
+    const writeChapterTool = await fixtureChapterTool();
+
+    const result = await writeChapterTool.execute(
+      { episodeId: 'ep1', chapterBrief: { goal: 'g' } },
+      ctx,
+    );
+
+    expect(result.metadata?.stage).toBeUndefined();
+    expect(result.metadata?.readonly).toBeUndefined();
   });
 });
 
-// ════════════════════════════════════════════════════════════════════════════
-// Story 4.3 Step 6：escalate mode-gating（auto-trust vs ask，design §3.8）。
-// auto-trust（全自动）→ 自动采信裁决器 recommendation（skip 人裁决 PatchReview）；
-// ask（半自动/微操）→ 4.6 既有路径不动（PatchReviewPanel 人裁决）。
-// 范式判据：mode-gating 分派 = 纯代码机械；recommendation = LLM 语义（4.6 不动）。
-// ════════════════════════════════════════════════════════════════════════════
-
-describe('write_chapter tool escalate mode-gating（Story 4.3 Step 6）', () => {
+describe('write_chapter tool escalate author-owns-content-decision（不自动采信/重跑）', () => {
   let projectPath = '';
   let runChapterChain: ReturnType<typeof vi.fn>;
   let runAgentWithExplicitSystem: ReturnType<typeof vi.fn>;
@@ -286,7 +344,12 @@ describe('write_chapter tool escalate mode-gating（Story 4.3 Step 6）', () => 
       sessionId: 'leader-session-step6',
       projectPath,
       abort: new AbortController().signal,
-      skillExecutor: { runChapterChain, runSubagent: vi.fn(), executeSkillByName: vi.fn(), runAgentWithExplicitSystem },
+      skillExecutor: {
+        runChapterChain,
+        runSubagent: vi.fn(),
+        executeSkillByName: vi.fn(),
+        runAgentWithExplicitSystem,
+      },
     };
     mockedGetSession.mockReset();
   });
@@ -297,15 +360,43 @@ describe('write_chapter tool escalate mode-gating（Story 4.3 Step 6）', () => 
   });
 
   function writeReadyProject(): void {
-    writeFileSync(path.join(projectPath, 'project.yaml'), JSON.stringify({
-      meta: { id: 'proj-1', name: 'demo', type: 'novel', version: 1, created_at: '2026-07-31T00:00:00Z', updated_at: '2026-07-31T00:00:00Z' },
-      creative_brief: { genre: '都市奇幻', genre_tags: ['都市'] },
-      world_setting: { premise: '灵气复苏都市' },
-      asset_cards: [{ id: 'char-1', type: 'character', name: '林动', tier: 'core', summary: '坚韧少年', narrative: { storyFunction: '主角' }, desireAndBottomline: { coreDesire: '变强' }, personality: { coreTraits: ['坚韧'] } }],
-      scene_graph: { nodes: [{ id: 's1', episodeId: 'ep1', storyTime: 0, presentationOrder: { chapter: 0, pos: 0 } }], edges: [], lines: [] },
-      promise_registry: { promises: [], beats: [], version: 0 },
-      episode_outlines: [{ id: 'ep1', index: 0, title: '开篇' }],
-    }), 'utf8');
+    writeFileSync(
+      path.join(projectPath, 'project.yaml'),
+      JSON.stringify({
+        meta: {
+          id: 'proj-1',
+          name: 'demo',
+          type: 'novel',
+          version: 1,
+          created_at: '2026-07-31T00:00:00Z',
+          updated_at: '2026-07-31T00:00:00Z',
+        },
+        creative_brief: { genre: '都市奇幻', genre_tags: ['都市'] },
+        world_setting: { premise: '灵气复苏都市' },
+        asset_cards: [
+          {
+            id: 'char-1',
+            type: 'character',
+            name: '林动',
+            tier: 'core',
+            summary: '坚韧少年',
+            narrative: { storyFunction: '主角' },
+            desireAndBottomline: { coreDesire: '变强' },
+            personality: { coreTraits: ['坚韧'] },
+          },
+        ],
+        scene_graph: {
+          nodes: [
+            { id: 's1', episodeId: 'ep1', storyTime: 0, presentationOrder: { chapter: 0, pos: 0 } },
+          ],
+          edges: [],
+          lines: [],
+        },
+        promise_registry: { promises: [], beats: [], version: 0 },
+        episode_outlines: [{ id: 'ep1', index: 0, title: '开篇' }],
+      }),
+      'utf8',
+    );
   }
 
   const ESCALATE_SUMMARY: RunSnapshotSummary = {
@@ -316,15 +407,12 @@ describe('write_chapter tool escalate mode-gating（Story 4.3 Step 6）', () => 
     draftTitle: '第二章',
     draftWordCount: 2000,
     escalateFindings: [
-      // CR-001 fix：升级 findings 用 'warn' 严重级——'block' 会触发 BLOCK 机械门（optIn 失效，
-      // auto-trust 不触发任何配置）。这些测试要触发 auto-trust accept/revise/optIn-fail，须用 warn。
       { severity: 'warn', quote: '林动突然硬气', location: '段1句2', explanation: 'OOC 嫌疑' },
     ],
     chapter_accept: { chapterId: 'ch_001', candidate: { content: '正文…' }, runId: 'run_esc' },
     errors: [],
   };
 
-  /** role-based mock：adjudicator 返 adjudication JSON。 */
   function mockAdjudicator(recommendation: 'accept' | 'revise'): void {
     runAgentWithExplicitSystem.mockImplementation(async (_sid: string, role: string) => {
       if (role === 'adjudicator-agent') {
@@ -344,122 +432,87 @@ describe('write_chapter tool escalate mode-gating（Story 4.3 Step 6）', () => 
     });
   }
 
-  it('auto-trust + recommendation=accept → 全自动采信（field_patch 复用 accept 路径，不呈裁决建议块）', async () => {
+  it('auto + hands_off + trust + recommendation=accept → 仍由作者决断（workbench-chapter-draft，不自动采信）', async () => {
     writeReadyProject();
     runChapterChain.mockResolvedValue(ESCALATE_SUMMARY);
     mockAdjudicator('accept');
-    // CR-001 fix：auto-trust 现显式 opt-in（hands_off + trust=true），permissionMode='auto' 不再决定。
     setSessionPermissionMode('auto', 'hands_off', true);
-    const { writeChapterTool } = await import('../src/tool/write-chapter');
+    const writeChapterTool = await fixtureChapterTool();
 
     const result = await writeChapterTool.execute(
       { episodeId: 'ep1', chapterBrief: { goal: '抵达 B 城' } },
       ctx,
     );
 
-    // 全自动采信文案（透明，非静默）
-    expect(result.output).toContain('全自动采信');
-    expect(result.output).toContain('接受为真相');
-    expect(result.output).toContain('已按放手档');
-    // 不重复呈裁决建议块（已采信，非 ask 模式 PatchReview 裁决）
-    expect(result.output).not.toContain('选项（供你裁决）');
-    // chapter_accept 复用 4.6 accept 路径 → field_patch metadata（持久化通道，复用 accept 路径）
-    expect(result.metadata?.type).toBe('field_patch');
-    expect(result.metadata?.field).toBe('chapter_candidate');
-    expect((result.metadata?.data as { chapterId: string }).chapterId).toBe('ch_001');
-    // runChapterChain 只调一次（accept 不 redo）
+    expect(result.output).toContain('裁决器参考分析：硬气是角色弧推进');
+    expect(result.output).toContain('参考倾向：accept');
+    expect(result.output).toContain('不自动落盘、续跑或选择裁决建议');
+    expect(result.output).not.toContain('全自动采信');
+    expect(result.metadata?.type).toBe('workbench-chapter-draft');
+    expect((result.metadata?.candidate as { chapterId: string }).chapterId).toBe('ch_001');
     expect(runChapterChain).toHaveBeenCalledTimes(1);
   });
 
-  it('auto-trust + recommendation=revise → 触发改稿重跑（runChapterChain 二次调，resume+redo+feedback）', async () => {
+  it('auto + hands_off + trust + recommendation=revise → 不自动 redo，保留草稿与参考分析给作者', async () => {
     writeReadyProject();
-    // 第一次 escalate，第二次（redo）accept
-    runChapterChain
-      .mockResolvedValueOnce(ESCALATE_SUMMARY)
-      .mockResolvedValueOnce({
-        status: 'completed',
-        routeDecision: { decision: 'accept_as_truth', reason: '改稿后通过' },
-        draftTitle: '第二章（改）',
-        draftWordCount: 2100,
-        chapter_accept: { chapterId: 'ch_001', candidate: { content: '改后正文…' }, runId: 'run_redo' },
-        errors: [],
-      });
+    runChapterChain.mockResolvedValue(ESCALATE_SUMMARY);
     mockAdjudicator('revise');
-    // CR-001 fix：auto-trust 现显式 opt-in（hands_off + trust=true）。
     setSessionPermissionMode('auto', 'hands_off', true);
-    const { writeChapterTool } = await import('../src/tool/write-chapter');
+    const writeChapterTool = await fixtureChapterTool();
 
     const result = await writeChapterTool.execute(
       { episodeId: 'ep1', chapterBrief: { goal: '抵达 B 城' } },
       ctx,
     );
 
-    // runChapterChain 二次调（第一次原链段 escalate，第二次 redo）
-    expect(runChapterChain).toHaveBeenCalledTimes(2);
-    // 第二次调用含 resume + redo directive（mirror redo，design §3.8）
-    const redoOpts = runChapterChain.mock.calls[1][2] as {
-      resume?: { fromSnapshot?: boolean };
-      redo?: { nodeId: string; feedback?: string };
-    };
-    expect(redoOpts.resume?.fromSnapshot).toBe(true);
-    expect(redoOpts.redo?.nodeId).toBe('draft-writer-agent');
-    expect(redoOpts.redo?.feedback).toBe('硬气是角色弧推进'); // adjudication.analysis 作 feedback
-    // 全自动采信改稿文案
-    expect(result.output).toContain('全自动采信');
-    expect(result.output).toContain('改稿');
-    // redo 后 accept → field_patch（redo summary 的 chapter_accept）
-    expect(result.metadata?.type).toBe('field_patch');
-    expect((result.metadata?.data as { chapterId: string }).chapterId).toBe('ch_001');
+    expect(runChapterChain).toHaveBeenCalledTimes(1);
+    expect(result.output).toContain('裁决器参考分析：硬气是角色弧推进');
+    expect(result.output).toContain('参考倾向：revise');
+    expect(result.output).toContain('不自动落盘、续跑或选择裁决建议');
+    expect(result.metadata?.type).toBe('workbench-chapter-draft');
+    expect((result.metadata?.candidate as { chapterId: string }).chapterId).toBe('ch_001');
   });
 
-  it('auto-trust + 裁决器 parse 失败 → fallback 文本（不静默 accept，degrade 4.6 路径呈 findings）', async () => {
+  it('auto + hands_off + trust + 裁决器 parse 失败 → 降级提示并保留原始 findings（不静默采信）', async () => {
     writeReadyProject();
     runChapterChain.mockResolvedValue(ESCALATE_SUMMARY);
-    // adjudicator 返无法 parse 的内容（parseAdjudication → null）
     runAgentWithExplicitSystem.mockImplementation(async (_sid: string, role: string) => {
       if (role === 'adjudicator-agent') return { content: ' 裁决器迷因内容无法 parse ' };
       return { content: '' };
     });
-    // CR-001 fix：auto-trust 现显式 opt-in（hands_off + trust=true）。
     setSessionPermissionMode('auto', 'hands_off', true);
-    const { writeChapterTool } = await import('../src/tool/write-chapter');
+    const writeChapterTool = await fixtureChapterTool();
 
     const result = await writeChapterTool.execute(
       { episodeId: 'ep1', chapterBrief: { goal: '抵达 B 城' } },
       ctx,
     );
 
-    // 放手采信失败文案（CR-001：标签从「全自动采信失败」改为「放手采信失败」——不静默 accept。
-    expect(result.output).toContain('放手采信失败');
-    expect(result.output).not.toContain('已按放手档');
-    // degrade：findings 仍呈（4.6 既有路径，非假 pass）
+    expect(result.output).toContain(
+      '裁决器参考分析暂不可用；原始问题与候选仍保留，不自动采信或重跑。',
+    );
     expect(result.output).toContain('林动突然硬气');
-    // runChapterChain 只调一次（parse 失败不 redo）
+    expect(result.metadata?.type).toBe('workbench-chapter-draft');
     expect(runChapterChain).toHaveBeenCalledTimes(1);
   });
 
-  it('ask 模式（suggest）+ recommendation=accept → 4.6 既有路径不动（呈裁决建议，不 auto-trust）', async () => {
+  it('suggest + recommendation=accept → 呈裁决参考分析与候选草稿，不自动采信', async () => {
     writeReadyProject();
     runChapterChain.mockResolvedValue(ESCALATE_SUMMARY);
     mockAdjudicator('accept');
-    // CR-001 fix：非 opt-in 默认（smart + trust=false）→ 不 auto-trust，走 ask 路径。
     setSessionPermissionMode('suggest', 'smart', false);
-    const { writeChapterTool } = await import('../src/tool/write-chapter');
+    const writeChapterTool = await fixtureChapterTool();
 
     const result = await writeChapterTool.execute(
       { episodeId: 'ep1', chapterBrief: { goal: '抵达 B 城' } },
       ctx,
     );
 
-    // ask 模式：呈裁决建议（4.6 既有路径，PatchReviewPanel 人裁决）
-    expect(result.output).toContain('灰区裁决器初审');
-    expect(result.output).toContain('选项（供你裁决）');
-    // 不含全自动采信文案（smart 非 opt-in 不 auto-trust）
-    expect(result.output).not.toContain('已按放手档');
-    expect(result.output).not.toContain('放手采信失败');
-    // chapter_accept → field_patch（PatchReview 作裁决 UI，4.6 D4）
-    expect(result.metadata?.type).toBe('field_patch');
-    // runChapterChain 只调一次（ask 模式不 redo）
+    expect(result.output).toContain('审读问题（仅供当前作者决断）');
+    expect(result.output).toContain('裁决器参考分析：硬气是角色弧推进');
+    expect(result.output).toContain('不自动落盘、续跑或选择裁决建议');
+    expect(result.metadata?.type).toBe('workbench-chapter-draft');
+    expect((result.metadata?.candidate as { chapterId: string }).chapterId).toBe('ch_001');
     expect(runChapterChain).toHaveBeenCalledTimes(1);
   });
 });

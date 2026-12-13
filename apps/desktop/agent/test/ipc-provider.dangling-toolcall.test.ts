@@ -1,9 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import {
-  generate,
-  setGenerateTextFn,
-  type GenerateTextFn,
-} from '../src/provider/ipc-provider';
+import { generate, setGenerateTextFn, type GenerateTextFn } from '../src/provider/ipc-provider';
 import type { SessionMessage } from '../src/types';
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -51,7 +47,9 @@ describe('ipc-provider 悬空 toolCall 兜底 stub（dogfood R2 findings #4）',
     });
     // 悬空 assistant 消息本体形态不动（toolCalls 照旧透传）。
     expect(payload[assistantIdx]).toMatchObject({ role: 'assistant', content: '调用工具' });
-    expect((payload[assistantIdx].toolCalls as Array<{ id: string }>).map((tc) => tc.id)).toEqual(['c1']);
+    expect((payload[assistantIdx].toolCalls as Array<{ id: string }>).map((tc) => tc.id)).toEqual([
+      'c1',
+    ]);
   });
 
   it('正常配对 → 零 stub（payload 形态不变）', async () => {
@@ -78,7 +76,11 @@ describe('ipc-provider 悬空 toolCall 兜底 stub（dogfood R2 findings #4）',
 
     const toolEntries = payload.filter((m) => m.role === 'tool');
     expect(toolEntries).toHaveLength(1);
-    expect(toolEntries[0]).toMatchObject({ toolCallId: 'c1', toolName: 'query_story', content: 'ran' });
+    expect(toolEntries[0]).toMatchObject({
+      toolCallId: 'c1',
+      toolName: 'query_story',
+      content: 'ran',
+    });
   });
 
   it('多 toolCall 部分满足 → 只补缺失的（满足项走真实结果）', async () => {
@@ -108,7 +110,11 @@ describe('ipc-provider 悬空 toolCall 兜底 stub（dogfood R2 findings #4）',
     const toolEntries = payload.filter((m) => m.role === 'tool');
     expect(toolEntries).toHaveLength(2);
     // c2 缺失 → stub 紧跟 assistant（第一条 tool 项）；c1 用真实结果（第二条）。
-    expect(toolEntries[0]).toMatchObject({ toolCallId: 'c2', toolName: 'query_arc', content: STUB_CONTENT });
+    expect(toolEntries[0]).toMatchObject({
+      toolCallId: 'c2',
+      toolName: 'query_arc',
+      content: STUB_CONTENT,
+    });
     expect(toolEntries[1]).toMatchObject({ toolCallId: 'c1', content: 'ran' });
   });
 
@@ -138,16 +144,25 @@ describe('ipc-provider 悬空 toolCall 兜底 stub（dogfood R2 findings #4）',
     // 形态 A（重放疤：重复 assistant 在结果之后）：A1 → 真结果 → A2（重复声明）→ A2 紧后 stub。
     const messages: SessionMessage[] = [
       {
-        id: 'a1', role: 'assistant', content: '第一帧',
-        toolCalls: [{ id: 'c1', name: 'query_story', arguments: '{}' }], createdAt: 1,
+        id: 'a1',
+        role: 'assistant',
+        content: '第一帧',
+        toolCalls: [{ id: 'c1', name: 'query_story', arguments: '{}' }],
+        createdAt: 1,
       },
       {
-        id: 't1', role: 'tool', content: 'ran',
-        toolResults: [{ toolCallId: 'c1', toolName: 'query_story', output: 'ran' }], createdAt: 2,
+        id: 't1',
+        role: 'tool',
+        content: 'ran',
+        toolResults: [{ toolCallId: 'c1', toolName: 'query_story', output: 'ran' }],
+        createdAt: 2,
       },
       {
-        id: 'a2', role: 'assistant', content: '重复帧（会话疤）',
-        toolCalls: [{ id: 'c1', name: 'query_story', arguments: '{}' }], createdAt: 3,
+        id: 'a2',
+        role: 'assistant',
+        content: '重复帧（会话疤）',
+        toolCalls: [{ id: 'c1', name: 'query_story', arguments: '{}' }],
+        createdAt: 3,
       },
     ];
 
@@ -165,16 +180,25 @@ describe('ipc-provider 悬空 toolCall 兜底 stub（dogfood R2 findings #4）',
     // 形态 B（双写疤：两条 assistant 都在结果前）：A1 → A2 → 结果 → A1 紧后 stub（A2 配真结果）。
     const messages: SessionMessage[] = [
       {
-        id: 'a1', role: 'assistant', content: '第一帧',
-        toolCalls: [{ id: 'c1', name: 'query_story', arguments: '{}' }], createdAt: 1,
+        id: 'a1',
+        role: 'assistant',
+        content: '第一帧',
+        toolCalls: [{ id: 'c1', name: 'query_story', arguments: '{}' }],
+        createdAt: 1,
       },
       {
-        id: 'a2', role: 'assistant', content: '第二帧（双写疤）',
-        toolCalls: [{ id: 'c1', name: 'query_story', arguments: '{}' }], createdAt: 2,
+        id: 'a2',
+        role: 'assistant',
+        content: '第二帧（双写疤）',
+        toolCalls: [{ id: 'c1', name: 'query_story', arguments: '{}' }],
+        createdAt: 2,
       },
       {
-        id: 't1', role: 'tool', content: 'ran',
-        toolResults: [{ toolCallId: 'c1', toolName: 'query_story', output: 'ran' }], createdAt: 3,
+        id: 't1',
+        role: 'tool',
+        content: 'ran',
+        toolResults: [{ toolCallId: 'c1', toolName: 'query_story', output: 'ran' }],
+        createdAt: 3,
       },
     ];
 
@@ -191,17 +215,26 @@ describe('ipc-provider 悬空 toolCall 兜底 stub（dogfood R2 findings #4）',
     const messages: SessionMessage[] = [
       { id: 'u1', role: 'user', content: 'hi', createdAt: 1 },
       {
-        id: 'a1', role: 'assistant', content: '正常调用',
-        toolCalls: [{ id: 'c1', name: 'query_story', arguments: '{}' }], createdAt: 2,
+        id: 'a1',
+        role: 'assistant',
+        content: '正常调用',
+        toolCalls: [{ id: 'c1', name: 'query_story', arguments: '{}' }],
+        createdAt: 2,
       },
       {
-        id: 't1', role: 'tool', content: '正常结果',
-        toolResults: [{ toolCallId: 'c1', toolName: 'query_story', output: '正常结果' }], createdAt: 3,
+        id: 't1',
+        role: 'tool',
+        content: '正常结果',
+        toolResults: [{ toolCallId: 'c1', toolName: 'query_story', output: '正常结果' }],
+        createdAt: 3,
       },
       {
         // 孤儿：声明被压缩/改写丢失的残余 tool 消息——wire 出去厂商必 400。
-        id: 't2', role: 'tool', content: '孤儿结果',
-        toolResults: [{ toolCallId: 'ghost', toolName: 'query_arc', output: '孤儿结果' }], createdAt: 4,
+        id: 't2',
+        role: 'tool',
+        content: '孤儿结果',
+        toolResults: [{ toolCallId: 'ghost', toolName: 'query_arc', output: '孤儿结果' }],
+        createdAt: 4,
       },
     ];
 
@@ -216,7 +249,9 @@ describe('ipc-provider 悬空 toolCall 兜底 stub（dogfood R2 findings #4）',
   it('CR-39③：toolCall id 空/缺（损坏记录）→ 跳过不 stub（不出 toolCallId:undefined 垃圾帧）', async () => {
     const messages: SessionMessage[] = [
       {
-        id: 'a1', role: 'assistant', content: '损坏记录',
+        id: 'a1',
+        role: 'assistant',
+        content: '损坏记录',
         toolCalls: [
           { id: '', name: 'query_story', arguments: '{}' },
           { id: 'c2', name: 'query_arc', arguments: '{}' },
@@ -231,7 +266,9 @@ describe('ipc-provider 悬空 toolCall 兜底 stub（dogfood R2 findings #4）',
     // 空 id 声明跳过（不 stub）；正常声明的 c2 照常 stub。
     expect(toolEntries).toHaveLength(1);
     expect(toolEntries[0]).toMatchObject({ role: 'tool', toolCallId: 'c2', content: STUB_CONTENT });
-    expect(payload.some((m) => m.role === 'tool' && (!m.toolCallId || m.toolCallId === ''))).toBe(false);
+    expect(payload.some((m) => m.role === 'tool' && (!m.toolCallId || m.toolCallId === ''))).toBe(
+      false,
+    );
   });
 
   it('CR-44：stub 注入打一行 console.debug（session id + toolCallId，不打内容）', async () => {
@@ -239,8 +276,11 @@ describe('ipc-provider 悬空 toolCall 兜底 stub（dogfood R2 findings #4）',
     try {
       const messages: SessionMessage[] = [
         {
-          id: 'a1', role: 'assistant', content: '调用工具',
-          toolCalls: [{ id: 'c1', name: 'query_story', arguments: '{}' }], createdAt: 1,
+          id: 'a1',
+          role: 'assistant',
+          content: '调用工具',
+          toolCalls: [{ id: 'c1', name: 'query_story', arguments: '{}' }],
+          createdAt: 1,
         },
       ];
       const seam = vi.fn<GenerateTextFn>(async () => ({ text: 'ok', finishReason: 'stop' }));
@@ -257,12 +297,18 @@ describe('ipc-provider 悬空 toolCall 兜底 stub（dogfood R2 findings #4）',
       debugSpy.mockClear();
       const paired: SessionMessage[] = [
         {
-          id: 'a1', role: 'assistant', content: '调用工具',
-          toolCalls: [{ id: 'c9', name: 'query_story', arguments: '{}' }], createdAt: 1,
+          id: 'a1',
+          role: 'assistant',
+          content: '调用工具',
+          toolCalls: [{ id: 'c9', name: 'query_story', arguments: '{}' }],
+          createdAt: 1,
         },
         {
-          id: 't1', role: 'tool', content: 'ran',
-          toolResults: [{ toolCallId: 'c9', toolName: 'query_story', output: 'ran' }], createdAt: 2,
+          id: 't1',
+          role: 'tool',
+          content: 'ran',
+          toolResults: [{ toolCallId: 'c9', toolName: 'query_story', output: 'ran' }],
+          createdAt: 2,
         },
       ];
       await generate(paired, 'SYS', [], SIGNAL, { sessionId: 'sess-44' });
@@ -287,7 +333,9 @@ describe('ipc-provider 悬空 toolCall 兜底 stub（dogfood R2 findings #4）',
         id: 'a1',
         role: 'assistant',
         content: '调用工具',
-        toolCalls: [{ id: 'c1', name: 'analyze_image', arguments: '{"imagePath":"inbox/images/z.png"}' }],
+        toolCalls: [
+          { id: 'c1', name: 'analyze_image', arguments: '{"imagePath":"inbox/images/z.png"}' },
+        ],
         createdAt: 2,
       },
     ];
@@ -296,9 +344,15 @@ describe('ipc-provider 悬空 toolCall 兜底 stub（dogfood R2 findings #4）',
 
     // 悬空 toolCall 照常合成 stub（紧随 assistant）。
     const assistantIdx = payload.findIndex((m) => m.role === 'assistant');
-    expect(payload[assistantIdx + 1]).toMatchObject({ role: 'tool', toolCallId: 'c1', content: STUB_CONTENT });
+    expect(payload[assistantIdx + 1]).toMatchObject({
+      role: 'tool',
+      toolCallId: 'c1',
+      content: STUB_CONTENT,
+    });
     // user 消息仍为 text+image parts（未被扫描/组货路径改写）。
     expect(Array.isArray(payload[1].content)).toBe(true);
-    expect((payload[1].content as Array<Record<string, unknown>>).some((p) => p.type === 'image')).toBe(true);
+    expect(
+      (payload[1].content as Array<Record<string, unknown>>).some((p) => p.type === 'image'),
+    ).toBe(true);
   });
 });

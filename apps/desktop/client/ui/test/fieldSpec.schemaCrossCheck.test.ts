@@ -19,10 +19,15 @@ import {
   secretsSchema,
   worldAndCanonSchema,
   writingCheatSheetSchema,
-} from '@orison/shared-contracts';
+} from '@closure/shared-contracts';
 import {
+  AUTHOR_PROFILE_DOMAINS,
+  CHARACTER_TIER_VALUES,
+  CUSTOM_RENDERED_OBJECT_ARRAYS,
   FIELD_SPEC,
+  LOCK_SCOPE_VALUES,
   SKIP_OBJECT_ARRAYS,
+  VISIBILITY_VALUES,
   VOCAB_REGISTRY,
   displayGroups,
   groupLabelFor,
@@ -60,16 +65,25 @@ function unwrap(s: z.ZodTypeAny): z.ZodTypeAny {
   }
 }
 
-type LeafKind = 'string' | 'number' | 'boolean' | 'string[]' | 'object[]' | 'object' | 'other';
+type LeafKind =
+  | 'string'
+  | 'enum'
+  | 'number'
+  | 'boolean'
+  | 'string[]'
+  | 'object[]'
+  | 'object'
+  | 'other';
 
 function leafKind(s: z.ZodTypeAny): LeafKind {
   const t = unwrap(s);
   if (t instanceof z.ZodString) return 'string';
+  if (t instanceof z.ZodEnum) return 'enum';
   if (t instanceof z.ZodNumber) return 'number';
   if (t instanceof z.ZodBoolean) return 'boolean';
   if (t instanceof z.ZodArray) {
     const el = leafKind(t.element);
-    if (el === 'string') return 'string[]';
+    if (el === 'string' || el === 'enum') return 'string[]';
     if (el === 'object') return 'object[]';
     return 'other';
   }
@@ -127,17 +141,26 @@ const variantShapes: Record<string, Record<string, z.ZodTypeAny>> = {};
   }
 }
 
-// base 结构键（卡头/单独渲染，不进 spec——见 fieldSpec.ts 头注）+ 4 公共组键（专门段对拍）。
+// base 结构键（卡头/单独渲染或专用段对拍，不进 per-type 反向枚举——见 fieldSpec.ts 头注）+ 4 公共组键（专门段对拍）。
 const EXCLUDED_TOP_KEYS = new Set([
   'id',
   'type',
   'name',
   'status',
   'tier',
+  'visibility',
+  'locked',
+  'lockScope',
+  'aiSupplement',
   'tags',
   'details',
+  'legacyFields',
+  'identity',
+  'authorProfile',
   'relationships',
   'summary',
+  'customCategory',
+  'activationGates',
   'sourceRefs',
   'firstAppearance',
   'narrative',
@@ -149,7 +172,7 @@ const EXCLUDED_TOP_KEYS = new Set([
 const CONTROL_KIND: Record<Exclude<FieldControl, 'kv'>, readonly LeafKind[]> = {
   text: ['string'],
   textarea: ['string'],
-  select: ['string'],
+  select: ['string', 'enum'],
   'string[]': ['string[]'],
   number: ['number'],
   boolean: ['boolean'],
@@ -191,7 +214,10 @@ describe('FIELD_SPEC ↔ schema 双向对拍', () => {
       const perTypeLeaves = collectLeaves(variantShapes[type]).filter(
         (leaf) => !EXCLUDED_TOP_KEYS.has(leaf.path.split('.')[0]),
       );
-      expect(perTypeLeaves.length, `${type} per-type 叶不应为空（schema 解析异常）`).toBeGreaterThan(0);
+      expect(
+        perTypeLeaves.length,
+        `${type} per-type 叶不应为空（schema 解析异常）`,
+      ).toBeGreaterThan(0);
       for (const leaf of perTypeLeaves) {
         if (leaf.kind === 'object[]') {
           expect(
@@ -209,13 +235,23 @@ describe('FIELD_SPEC ↔ schema 双向对拍', () => {
   });
 
   it('反向补充：per-type 叶无未知形态（新叶类型出现即红，逼控件决策）', () => {
-    const KNOWN: readonly LeafKind[] = ['string', 'number', 'boolean', 'string[]', 'object[]'];
+    const KNOWN: readonly LeafKind[] = [
+      'string',
+      'enum',
+      'number',
+      'boolean',
+      'string[]',
+      'object[]',
+    ];
     for (const type of CARD_TYPES) {
       const perTypeLeaves = collectLeaves(variantShapes[type]).filter(
         (leaf) => !EXCLUDED_TOP_KEYS.has(leaf.path.split('.')[0]),
       );
       for (const leaf of perTypeLeaves) {
-        expect(KNOWN.includes(leaf.kind), `${type} ${leaf.path} 出现未决策叶形态 ${leaf.kind}`).toBe(true);
+        expect(
+          KNOWN.includes(leaf.kind),
+          `${type} ${leaf.path} 出现未决策叶形态 ${leaf.kind}`,
+        ).toBe(true);
       }
     }
   });
@@ -225,7 +261,9 @@ describe('FIELD_SPEC ↔ schema 双向对拍', () => {
       for (const path of SKIP_OBJECT_ARRAYS[type]) {
         const leaf = walkLeaf(variantShapes[type], path);
         expect(leaf, `${type} SKIP 路径不存在于 schema（假跳过）: ${path}`).toBeDefined();
-        expect(leaf?.kind, `${type} SKIP 路径 ${path} 叶不是 object[]（应进 spec）`).toBe('object[]');
+        expect(leaf?.kind, `${type} SKIP 路径 ${path} 叶不是 object[]（应进 spec）`).toBe(
+          'object[]',
+        );
       }
     }
   });
@@ -260,13 +298,21 @@ describe('FIELD_SPEC ↔ schema 双向对拍', () => {
           const schemaLeaves = collectLeaves(sub.shape as Record<string, z.ZodTypeAny>);
           const schemaPaths = schemaLeaves.map((l) => l.path).sort();
           const specPathsStripped = group.fields.map((f) => f.path.slice(name.length + 1)).sort();
-          expect(specPathsStripped, `${type}.${name} spec 与 sub-schema 叶集不相等`).toEqual(schemaPaths);
+          expect(specPathsStripped, `${type}.${name} spec 与 sub-schema 叶集不相等`).toEqual(
+            schemaPaths,
+          );
           // 叶类型逐条匹配（walk sub-schema shape）
           for (const entry of group.fields) {
-            const leaf = walkLeaf(sub.shape as Record<string, z.ZodTypeAny>, entry.path.slice(name.length + 1));
+            const leaf = walkLeaf(
+              sub.shape as Record<string, z.ZodTypeAny>,
+              entry.path.slice(name.length + 1),
+            );
             expect(leaf, `${type}.${entry.path} 在 ${name} sub-schema 中不存在`).toBeDefined();
             if (leaf && entry.control !== 'kv') {
-              expect(CONTROL_KIND[entry.control].includes(leaf.kind), `${type}.${entry.path} control 与叶不匹配`).toBe(true);
+              expect(
+                CONTROL_KIND[entry.control].includes(leaf.kind),
+                `${type}.${entry.path} control 与叶不匹配`,
+              ).toBe(true);
             }
           }
         }
@@ -275,8 +321,15 @@ describe('FIELD_SPEC ↔ schema 双向对拍', () => {
   });
 
   describe('base 编辑组对拍', () => {
-    it('每类 base 组恰一份，4 键齐全（summary/tags/sourceRefs/firstAppearance）', () => {
-      const expected = ['firstAppearance', 'sourceRefs', 'summary', 'tags'].sort();
+    it('每类 base 组恰一份，6 键齐全（summary/identity.aliases/customCategory/tags/sourceRefs/firstAppearance）', () => {
+      const expected = [
+        'customCategory',
+        'firstAppearance',
+        'identity.aliases',
+        'sourceRefs',
+        'summary',
+        'tags',
+      ].sort();
       for (const type of CARD_TYPES) {
         const baseGroups = FIELD_SPEC[type].groups.filter((g) => g.key === 'base');
         expect(baseGroups.length).toBe(1);
@@ -285,12 +338,126 @@ describe('FIELD_SPEC ↔ schema 双向对拍', () => {
     });
   });
 
+  describe('S2 身份 / 作者档案 / 迁移元数据 / 锁对拍（防 SKIP_OBJECT_ARRAYS 隐匿）', () => {
+    const TYPES_WITH_BASICS_ALIASES = new Set([
+      'character',
+      'location',
+      'prop',
+      'organization',
+      'golden_finger',
+    ]);
+
+    it('identity sub-schema：aliases 进 base 可编辑组（string[]），subjectId 保持专用只读且不与 basics.aliases 混淆', () => {
+      for (const type of CARD_TYPES) {
+        const shape = variantShapes[type];
+        const identityObj = unwrap(shape.identity) as z.ZodObject<z.ZodRawShape>;
+        expect(identityObj).toBeInstanceOf(z.ZodObject);
+        const identityLeaves = collectLeaves(identityObj.shape as Record<string, z.ZodTypeAny>)
+          .map((l) => l.path)
+          .sort();
+        expect(identityLeaves).toEqual(['aliases', 'subjectId']);
+
+        const aliasesLeaf = walkLeaf(shape, 'identity.aliases');
+        expect(aliasesLeaf?.kind).toBe('string[]');
+        expect(specPaths(type)).toContain('identity.aliases');
+
+        const subjectLeaf = walkLeaf(shape, 'identity.subjectId');
+        expect(subjectLeaf?.kind).toBe('string');
+        expect(specPaths(type)).not.toContain('identity.subjectId');
+        expect(SKIP_OBJECT_ARRAYS[type]).not.toContain('identity.subjectId');
+
+        if (TYPES_WITH_BASICS_ALIASES.has(type)) {
+          expect(specPaths(type)).toContain('basics.aliases');
+        }
+      }
+    });
+
+    it('authorProfile.domain：枚举值与 AUTHOR_PROFILE_DOMAINS 双向相等（initial/planned/unspecified）', () => {
+      for (const type of CARD_TYPES) {
+        const shape = variantShapes[type];
+        const authorProfileObj = unwrap(shape.authorProfile) as z.ZodObject<z.ZodRawShape>;
+        expect(authorProfileObj).toBeInstanceOf(z.ZodObject);
+        const domainSchema = unwrap(authorProfileObj.shape.domain) as z.ZodEnum<
+          [string, ...string[]]
+        >;
+        expect(domainSchema).toBeInstanceOf(z.ZodEnum);
+        expect([...domainSchema.options].sort()).toEqual([...AUTHOR_PROFILE_DOMAINS].sort());
+      }
+    });
+
+    it('legacyFields 与 locked：8 类 schema 全在位，legacyFields 由专用只读区展示且严禁借 SKIP_OBJECT_ARRAYS 隐掉', () => {
+      for (const type of CARD_TYPES) {
+        const shape = variantShapes[type];
+        const legacyLeaf = walkLeaf(shape, 'legacyFields');
+        expect(legacyLeaf?.kind).toBe('object[]');
+        expect(SKIP_OBJECT_ARRAYS[type]).not.toContain('legacyFields');
+        expect(specPaths(type)).not.toContain('legacyFields');
+
+        const lockedLeaf = walkLeaf(shape, 'locked');
+        expect(lockedLeaf?.kind).toBe('boolean');
+        expect(specPaths(type)).not.toContain('locked');
+
+        // Wave 3C：lockScope（卡头防改锁胶囊渲染）与 aiSupplement（列表徽标 + 卡头高亮提示条渲染）
+        const lockScopeSchema = unwrap(shape.lockScope) as z.ZodEnum<[string, ...string[]]>;
+        expect(lockScopeSchema).toBeInstanceOf(z.ZodEnum);
+        expect([...lockScopeSchema.options].sort()).toEqual([...LOCK_SCOPE_VALUES].sort());
+        expect(SKIP_OBJECT_ARRAYS[type]).not.toContain('lockScope');
+        expect(specPaths(type)).not.toContain('lockScope');
+
+        const aiSupplementObj = unwrap(shape.aiSupplement) as z.ZodObject<z.ZodRawShape>;
+        expect(aiSupplementObj).toBeInstanceOf(z.ZodObject);
+        expect(SKIP_OBJECT_ARRAYS[type]).not.toContain('aiSupplement');
+        expect(specPaths(type)).not.toContain('aiSupplement');
+      }
+    });
+
+    it('Wave 3C / Wave 7：npcAutonomy 入 character 组，masqueradeIdentities / suppressionArcs / evolutionStages 由专用分区渲染且不冒充不支持占位', () => {
+      expect(specPaths('character')).toEqual(
+        expect.arrayContaining([
+          'npcAutonomy.independentAgenda',
+          'npcAutonomy.localSuperiority',
+          'npcAutonomy.resourceCeiling',
+          'npcAutonomy.flipPrerequisites',
+          'characterTier',
+          'basics.functionalRole',
+          'personality.personaApproach',
+          'appearance.visualSignature',
+          'appearance.attireAndDemeanor',
+          'appearance.habitualGesture',
+        ]),
+      );
+      expect(SKIP_OBJECT_ARRAYS.character).toContain('masqueradeIdentities');
+      expect(CUSTOM_RENDERED_OBJECT_ARRAYS.character).toContain('masqueradeIdentities');
+      expect(SKIP_OBJECT_ARRAYS.golden_finger).toContain('suppressionArcs');
+      expect(CUSTOM_RENDERED_OBJECT_ARRAYS.golden_finger).toContain('suppressionArcs');
+
+      const charTierSchema = unwrap(variantShapes.character.characterTier) as z.ZodEnum<
+        [string, ...string[]]
+      >;
+      expect(charTierSchema).toBeInstanceOf(z.ZodEnum);
+      expect([...charTierSchema.options].sort()).toEqual([...CHARACTER_TIER_VALUES].sort());
+
+      for (const type of CARD_TYPES) {
+        const shape = variantShapes[type];
+        const visSchema = unwrap(shape.visibility) as z.ZodEnum<[string, ...string[]]>;
+        expect(visSchema).toBeInstanceOf(z.ZodEnum);
+        expect([...visSchema.options].sort()).toEqual([...VISIBILITY_VALUES].sort());
+        expect(specPaths(type)).toContain('customCategory');
+        expect(SKIP_OBJECT_ARRAYS[type]).toContain('evolutionStages');
+        expect(CUSTOM_RENDERED_OBJECT_ARRAYS[type]).toContain('evolutionStages');
+      }
+    });
+  });
+
   it('vocabKey 全部命中词表 registry（非空实值）', () => {
-    expect(Object.keys(VOCAB_REGISTRY).length).toBe(9);
+    expect(Object.keys(VOCAB_REGISTRY).length).toBe(14);
     for (const type of CARD_TYPES) {
       for (const entry of specEntries(type)) {
         if (entry.vocabKey) {
-          expect(vocabFor(entry.vocabKey).length, `${type} ${entry.path} 词表 ${entry.vocabKey} 为空`).toBeGreaterThan(0);
+          expect(
+            vocabFor(entry.vocabKey).length,
+            `${type} ${entry.path} 词表 ${entry.vocabKey} 为空`,
+          ).toBeGreaterThan(0);
         }
       }
     }
@@ -304,7 +471,10 @@ describe('FIELD_SPEC ↔ schema 双向对拍', () => {
       const paths = specPaths(type);
       expect(new Set(paths).size, `${type} 字段 path 重复`).toBe(paths.length);
       for (const entry of specEntries(type)) {
-        expect(entry.control === 'kv', `${type} ${entry.path} 用了 kv 保留位（details 由内置 KvTable 渲染）`).toBe(false);
+        expect(
+          entry.control === 'kv',
+          `${type} ${entry.path} 用了 kv 保留位（details 由内置 KvTable 渲染）`,
+        ).toBe(false);
       }
     }
   });
@@ -337,9 +507,16 @@ describe('FIELD_SPEC ↔ schema 双向对拍', () => {
     expect(groupLabelFor('desireAndBottomline')).toBe('Desire And Bottomline');
   });
 
-  it('objectArrayPlaceholders：空清单 → 各类返回空', () => {
+  it('objectArrayPlaceholders：已由专用分区渲染的 object[]（masqueradeIdentities / suppressionArcs / evolutionStages）不误报暂不支持占位', () => {
     for (const type of CARD_TYPES) {
-      const card = { id: 'x', type, name: 'n' } as unknown as Parameters<typeof objectArrayPlaceholders>[0];
+      const card = {
+        id: 'x',
+        type,
+        name: 'n',
+        masqueradeIdentities: [{ personaId: 'p1', codename: '灰鸦' }],
+        suppressionArcs: [{ arcId: 'a1', title: '封禁期' }],
+        evolutionStages: [{ stageId: 'st1', label: '第一阶段', status: 'active' }],
+      } as unknown as Parameters<typeof objectArrayPlaceholders>[0];
       expect(objectArrayPlaceholders(card)).toEqual([]);
     }
   });

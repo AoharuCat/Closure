@@ -6,6 +6,7 @@ decon:
     loading: "Loading…"
     error: "Failed to load: {message}"
     empty: "No study sessions yet — click \"New Study\" to pick a novel from the library"
+    noSelection: "Select a study session on the left to view details"
     retry: "Retry"
     newJob: "New Study"
   # ── Tier cards ──
@@ -97,9 +98,17 @@ decon:
     unitOfTotal: "{unit} of {total}"
     # CR-19: pass coverage line (completed passes / total passes).
     passCoverage: "{done}/{total} passes complete"
+    expandPasses: "Show stages"
+    collapsePasses: "Hide stages"
   # ── New-study wizard ──
   wizard:
     title: "New Study"
+    # F8 three-step grouping (pick material → goal/dimensions → budget & confirm).
+    stepMaterial: "Choose a material"
+    stepGoal: "Goal & dimensions"
+    stepBudget: "Budget & confirm"
+    # F8 honest model note (no model picker in the current contract — named, not simulated).
+    modelNote: "Runs with the system's current default model (no model picker on this page yet)"
     material: "Choose material"
     materialPlaceholder: "Pick a novel…"
     materialOption: "{name} ({chapters} chapters)"
@@ -125,6 +134,8 @@ decon:
     cancel: "Cancel"
     estimateTitle: "Cost Estimate"
     estimateTotal: "About {tokens} tokens total"
+    # F8 estimate source & assumptions (shown after create).
+    estimateBasis: "Estimate source: the per-stage breakdown returned at creation — projected from the current chapter count and tier rules; same-fingerprint P1 reuse discounts it further"
     estimateInherited: "P1 reused (zero re-cost) — same-fingerprint facts inherited"
     # CR-17: one plain-language note per pass (what the money buys / what drives the cost).
     estimateNote:
@@ -184,6 +195,9 @@ decon:
     selectReport: "Pick a reading entry on the left to read"
     selectChapter: "Pick a chapter review to read"
     selectScene: "Pick a scene close-read to read"
+    selectStyle: "Pick a style report to read"
+    filterUnits: "Filter chapters or scenes…"
+    filterEmpty: "No matching entries"
     coarseLockedHint: "This session is Skim tier — chapter reviews and close reads unlock at higher tiers"
     styleExport: "Export to current project's style card"
     styleExportNoProject: "No project open — pick a target project before exporting"
@@ -195,9 +209,26 @@ decon:
     craftZoneCount: "{count} craft cards landed from this book (pending review)"
     craftZoneEmpty: "No craft cards yet — produced by P6 at the end of the pipeline"
     craftZoneJump: "Open craft review page"
+    savePackTitle: "Cross-book Decon Recipe Pack"
+    savePackHint: "Save this study's dimensions, canon overview, and style stats to the global preset library for reuse in future books."
+    savePackAction: "Save decon recipe pack to global presets"
+    savePackSaving: "Saving preset pack…"
+    savePackDefaultName: "{name} · Decon Recipe Pack"
+    savePackDesc: "{tier} study recipe from \"{name}\" ({dims} dimensions · {canon} canon entries)"
+    savePackDone: "Saved decon recipe pack \"{name}\" to the global preset library"
+    savePackFailed: "Failed to save decon recipe pack: {message}"
     reportFailed: "Failed to fetch report: {message}"
     anchorsTitle: "Anchors (traceable to source)"
     anchorRow: "{chapter} · paragraphs {start}–{end}"
+    # F8 anchor source jump (project lane opens in-app; global lane honestly copies the path;
+    # CR-4d honestly narrowed promise: the paragraph range is display metadata — in-app
+    # positioning degrades to plain open when no quote snapshot exists).
+    anchorJump: "View source"
+    anchorJumpHint: "Project materials open in-app (positioned at the quote when a snapshot exists); global-library materials copy the file path"
+    anchorOpened: "Opened source material (paragraph {para})"
+    anchorPathCopied: "Path copied — open it with your system editor: {path}"
+    anchorMissing: "Material or derived .md not found (deleted?)"
+    anchorOpenFailed: "Failed to open the source"
   # ── Report kinds ──
   reportKind:
     book_reading: "Reading Map"
@@ -221,6 +252,7 @@ decon:
     relationship: "Relationships"
   # ── Canon output cards (U2/F17 — per-domain field cards + AI view toggle) ──
   canonCard:
+    allDomains: "All"
     aiView: "AI view (raw JSON)"
     evidenceExact: "Text-confirmed"
     evidenceInferred: "Inferred"
@@ -267,12 +299,20 @@ decon:
     cancel: "Cancel"
     delete: "Delete"
     confirmRerun: "Confirm Rerun"
+    # F8 narrow single-face (explicit return to the session list).
+    backToList: "Back to sessions"
+    deepReadDag: Deep-read in Reading DAG
   deleteConfirmTitle: "Delete study session"
   deleteConfirmMessage: "This deletes the session and its outputs (canon/reports/labels). The fact-layer tables stay keyed by material fingerprint for reuse. Delete?"
   deleteConfirmLabel: "Delete"
   budgetPrompt: "New budget cap (tokens)"
   budgetApply: "Apply & continue"
   costLabel: "{tokens} tokens spent"
+  knownCostLabel: "{tokens} recorded tokens"
+  nativeAttempts: "{count} native attempts"
+  reservedTokens: "{tokens} tokens reserved"
+  nativeUsageUnknown: "Some usage is unverified; it is not free or zero usage"
+  nativeUsageViolation: "Retained limit violation; usage needs reconciliation"
   materialMissing: "Material missing (deleted?)"
   # ── Toasts ──
   toast:
@@ -286,3 +326,16 @@ decon:
     gateApproveFailed: "Confirm failed: {message}"
     confirmRerunStarted: "Rerun confirmed — rebuilding from the new material (matching fingerprints are reused)"
     confirmRerunFailed: "Confirm rerun failed: {message}"
+  emptyState:
+    subtitle: Deconstruct reference novels into reusable pacing, structure, and craft cards
+    heroTitle: Start your first book deconstruction
+    descWithMaterials: "{count} reference text(s) ready in Materials. Start a deconstruction or import another novel."
+    descNoMaterials: Import a reference novel into Materials first, then extract beat curves, canon notes, and reusable craft cards.
+    goMaterialsBtn: Go to Materials to import
+    stepsAriaLabel: Deconstruction workflow
+    step1Title: Import a novel into Materials
+    step1Desc: Import TXT, EPUB, or DOCX reference novels with automatic chapter splitting.
+    step2Title: Pick craft dimensions & depth
+    step2Desc: Run a coarse pass for story skeleton or deep-dive pacing, tension, and prose craft.
+    step3Title: Save craft cards for drafting
+    step3Desc: Turn findings into book-level readings, canon notes, and reusable writing rules.

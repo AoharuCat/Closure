@@ -1,6 +1,7 @@
 import { useAppStore } from '../../shared/store/appStore';
 import { useShallow } from 'zustand/react/shallow';
 import { useI18n } from '../../shared/i18n/useI18n';
+import { CardFluentIcon } from './fluentCardIcons';
 
 /**
  * Candidate-location confirm card for a passage rewrite that could not be
@@ -11,25 +12,27 @@ import { useI18n } from '../../shared/i18n/useI18n';
  * dogfood T1 Stage 3（r8 键控）：只渲染当前视图会话的 resolve 卡；动作按卡所属会话发。
  */
 export function AgentPassageResolveCard() {
-  const { sessionId, resolve, resolvePassageAt, cancelPassageResolve, resolvedLocale } = useAppStore(useShallow((s) => ({
-    sessionId: s.agentSessionId,
-    resolve: s.agentSessionId ? s.pendingPassageResolveBySession[s.agentSessionId] : undefined,
-    resolvePassageAt: s.resolvePassageAt,
-    cancelPassageResolve: s.cancelPassageResolve,
-    resolvedLocale: s.resolvedLocale,
-  })));
+  const { sessionId, resolve, resolvePassageAt, cancelPassageResolve, resolvedLocale } =
+    useAppStore(
+      useShallow((s) => ({
+        sessionId: s.agentSessionId,
+        resolve: s.agentSessionId ? s.pendingPassageResolveBySession[s.agentSessionId] : undefined,
+        resolvePassageAt: s.resolvePassageAt,
+        cancelPassageResolve: s.cancelPassageResolve,
+        resolvedLocale: s.resolvedLocale,
+      })),
+    );
   const { t } = useI18n(resolvedLocale);
 
   if (!resolve || !sessionId) return null;
 
-  const heading = resolve.reason === 'ambiguous'
-    ? t('agent.relocateAmbiguous')
-    : t('agent.relocateNotFound');
+  const heading =
+    resolve.reason === 'ambiguous' ? t('agent.relocateAmbiguous') : t('agent.relocateNotFound');
 
   return (
-    <div className="agent-passage-resolve-card">
+    <div className="agent-card agent-passage-resolve-card">
       <div className="agent-passage-resolve-header">
-        <span className="material-symbols-outlined">my_location</span>
+        <CardFluentIcon name="my_location" />
         <span>{heading}</span>
       </div>
 
@@ -53,7 +56,11 @@ export function AgentPassageResolveCard() {
       )}
 
       <div className="agent-passage-resolve-actions">
-        <button type="button" className="agent-passage-resolve-cancel" onClick={() => cancelPassageResolve(sessionId)}>
+        <button
+          type="button"
+          className="agent-passage-resolve-cancel"
+          onClick={() => cancelPassageResolve(sessionId)}
+        >
           {t('agent.cancel')}
         </button>
       </div>

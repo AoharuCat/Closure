@@ -1,3 +1,5 @@
+import { authorReferenceRead, resolveBoundedAuthorConstraint } from './authorReferenceRead';
+import { mentionReferenceRead } from './mentionSourceRead';
 /**
  * Story 8.7 S6 catalog + mention tool handlers（ADR-3 / design §4.1）。
  *
@@ -29,9 +31,11 @@ import {
   catalogEntriesRequestSchema,
   describeMentionSignal,
   getEntryRequestSchema,
+  isAdultOnlyAssetCard,
   queryMentionsRequestSchema,
   type AppearanceGapStat,
   type AppearancePatchFact,
+  type CardSchemaSpec,
   type CatalogEntriesRequest,
   type CatalogEntriesResult,
   type CatalogRow,
@@ -40,10 +44,20 @@ import {
   type GetEntryRequest,
   type GetEntryResult,
   type MentionPresence,
+  type NativeReadContext,
   type QueryMentionsRequest,
-} from '@orison/shared-contracts';
+} from '@closure/shared-contracts';
 import { getProject } from '../../db/projectRepository';
-import { getCatalogEntry, listCatalogEntries } from '../../db/catalogRepository';
+import {
+  getCatalogEntry,
+  listAdultCatalogEntryIds,
+  listCatalogEntries,
+} from '../../db/catalogRepository';
+import {
+  redactBoundedAuthorAssetCard,
+  stripAdultFieldsFromAssetCard,
+} from '../../db/narrativeReadQualification';
+import { canonicalAssetCardBody } from '../../db/assetCardSource';
 import {
   aggregateMentionAppearance,
   getMentionAggregates,
@@ -52,11 +66,84 @@ import {
   type MentionAppearanceAggregate,
 } from '../../db/mentionLedgerRepository';
 import {
+  collectAdultProjectEpisodeIds,
   listEpisodeStoryTimeWindows,
   listLastPatchFacts,
 } from '../../db/worldStateRepository';
+import { loadProject } from '../../sync';
 import { getLogger } from '../../logger';
+import {
+  isShowcaseSandboxTarget,
+  resolveProjectEffectiveRatingTrack,
+} from '../showcaseExecutionPolicy';
+import { readCardSchemaOptionalSync } from './cardSchemaAndGraphHandlers';
+import { isRestrictedJsonRecord, stripRestrictedTextBlocks } from './restrictedBlockSanitizer';
 import type { ToolHandler } from './types';
+
+const ADULT_PRUNE_OPTS = { stripAuthorOnly: false, stripAdultOnly: true } as const;
+
+function isAdultSettingEntryId(entryId: string): boolean {
+  return /(?:^|:|\/)r18(?:\/|$)/i.test(entryId) || /(?:^|\/)settings\/r18(?:\/|$)/i.test(entryId);
+}
+
+interface CatalogTrackScope {
+  allowAdult: boolean;
+  cardSchema: CardSchemaSpec | null;
+  adultEntryIds: Set<string>;
+  adultEpisodeIds: Set<string>;
+}
+
+function resolveCatalogTrackScope(
+  projectDir: string,
+  projectId: string,
+  readContext: NativeReadContext | undefined,
+): CatalogTrackScope {
+  const allowAdult =
+    !isShowcaseSandboxTarget({ projectDir }) &&
+    resolveProjectEffectiveRatingTrack(projectDir, { readContext }).allowAdult;
+  if (allowAdult) {
+    return {
+      allowAdult: true,
+      cardSchema: null,
+      adultEntryIds: new Set(),
+      adultEpisodeIds: new Set(),
+    };
+  }
+  let cardSchema: CardSchemaSpec | null = null;
+  try {
+    cardSchema = readCardSchemaOptionalSync(projectDir);
+  } catch {
+    /* absent/unreadable */
+  }
+  const adultEntryIds = new Set<string>();
+  try {
+    for (const id of listAdultCatalogEntryIds(projectId)) adultEntryIds.add(id);
+  } catch {
+    /* mocked repo in unit tests */
+  }
+  try {
+    const doc = loadProject(projectDir) as Record<string, unknown> | null;
+    const rawCards = Array.isArray(doc?.asset_cards) ? doc.asset_cards : [];
+    for (const raw of rawCards) {
+      if (!raw || typeof raw !== 'object' || Array.isArray(raw)) continue;
+      const rec = raw as Record<string, unknown>;
+      const id = typeof rec.id === 'string' ? rec.id.trim() : '';
+      if (!id) continue;
+      if (isAdultOnlyAssetCard(rec, cardSchema) || isRestrictedJsonRecord(rec, ADULT_PRUNE_OPTS)) {
+        adultEntryIds.add(id);
+      }
+    }
+  } catch {
+    /* unreadable/mocked project */
+  }
+  let adultEpisodeIds = new Set<string>();
+  try {
+    adultEpisodeIds = collectAdultProjectEpisodeIds(projectDir);
+  } catch {
+    /* mocked repo */
+  }
+  return { allowAdult: false, cardSchema, adultEntryIds, adultEpisodeIds };
+}
 
 // ── projectId 解析（mirror queryStoryHandler / worldStateHandlers）──
 function resolveProjectId(projectDir: string): string | null {
@@ -90,9 +177,44 @@ function truncateLine(text: string, cap: number): string {
   return text.length > cap ? `${text.slice(0, cap)}…` : text;
 }
 
-/** mention 聚合 map（单查询 → per-entry 查找；无账条目自然缺席）。 */
-function buildAggregateMap(projectId: string): Map<string, { chapterCount: number; lastEpisodeId: string }> {
+/** mention 聚合 map（单查询 → per-entry 查找；有界作者模式按 <=targetChapter 过滤；非成人轨排除成人章）。 */
+function buildAggregateMap(
+  projectId: string,
+  allowedEpisodeIds?: ReadonlySet<string>,
+  orderedEpisodeIds?: readonly string[],
+  excludedEpisodeIds?: ReadonlySet<string>,
+): Map<string, { chapterCount: number; lastEpisodeId: string }> {
   const map = new Map<string, { chapterCount: number; lastEpisodeId: string }>();
+  if (
+    allowedEpisodeIds !== undefined ||
+    (excludedEpisodeIds !== undefined && excludedEpisodeIds.size > 0)
+  ) {
+    const orderMap = new Map<string, number>((orderedEpisodeIds ?? []).map((id, idx) => [id, idx]));
+    const perEntry = new Map<string, Set<string>>();
+    for (const row of queryMentionLedger(projectId)) {
+      if (allowedEpisodeIds !== undefined && !allowedEpisodeIds.has(row.episodeId)) continue;
+      if (excludedEpisodeIds !== undefined && excludedEpisodeIds.has(row.episodeId)) continue;
+      let eps = perEntry.get(row.entryId);
+      if (!eps) {
+        eps = new Set();
+        perEntry.set(row.entryId, eps);
+      }
+      eps.add(row.episodeId);
+    }
+    for (const [entryId, eps] of perEntry) {
+      let lastEpisodeId = '';
+      let bestOrd = -1;
+      for (const epId of eps) {
+        const ord = orderMap.get(epId) ?? -1;
+        if (lastEpisodeId === '' || ord > bestOrd || (ord === bestOrd && epId > lastEpisodeId)) {
+          lastEpisodeId = epId;
+          bestOrd = ord;
+        }
+      }
+      map.set(entryId, { chapterCount: eps.size, lastEpisodeId });
+    }
+    return map;
+  }
   for (const agg of getMentionAggregates(projectId)) {
     map.set(agg.entryId, { chapterCount: agg.chapterCount, lastEpisodeId: agg.lastEpisodeId });
   }
@@ -116,13 +238,17 @@ function composeCatalogResult(
 ): CatalogRow[] {
   return rows.map((row) => {
     const agg = aggregates.get(row.entryId);
-    const summaryLine = row.summaryText ? truncateLine(row.summaryText, SUMMARY_LINE_CAP) : undefined;
+    const summaryLine = row.summaryText
+      ? truncateLine(row.summaryText, SUMMARY_LINE_CAP)
+      : undefined;
     return {
       entryId: row.entryId,
       entryType: row.entryType,
       name: row.name,
       ...(summaryLine !== undefined ? { summaryLine } : {}),
-      ...(agg ? { mentionChapterCount: agg.chapterCount, lastMentionEpisode: agg.lastEpisodeId } : {}),
+      ...(agg
+        ? { mentionChapterCount: agg.chapterCount, lastMentionEpisode: agg.lastEpisodeId }
+        : {}),
     };
   });
 }
@@ -131,7 +257,7 @@ function composeCatalogResult(
  * catalog_entries：实体目录薄行分页。显式 total（独立 COUNT）+ 翻页指引——绝不静默截断
  * （catalog.ts 红线：本页短绝不意味「只有这些」）。
  */
-export const catalogEntriesHandler: ToolHandler = async ({ params, projectDir }) => {
+const catalogEntriesHandlerReference: ToolHandler = async ({ params, projectDir, readContext }) => {
   let parsed: CatalogEntriesRequest;
   try {
     parsed = catalogEntriesRequestSchema.parse(params ?? {});
@@ -143,23 +269,70 @@ export const catalogEntriesHandler: ToolHandler = async ({ params, projectDir })
   if (!projectId) return notRegistered('catalog_entries');
 
   try {
-    const { total, rows } = listCatalogEntries(projectId, {
+    const constraint = resolveBoundedAuthorConstraint(projectDir, readContext);
+    const track = resolveCatalogTrackScope(projectDir, projectId, readContext);
+    const offset = parsed.offset ?? 0;
+    const excludedIds = new Set<string>([
+      ...(constraint.bounded ? constraint.excludedCardIds : []),
+      ...(track.allowAdult ? [] : track.adultEntryIds),
+    ]);
+    const isBlockedRow = (r: { entryId: string; name: string; summaryText: string | null }) =>
+      excludedIds.has(r.entryId) ||
+      (!track.allowAdult &&
+        (isAdultSettingEntryId(r.entryId) ||
+          stripRestrictedTextBlocks(r.name, ADULT_PRUNE_OPTS) !== r.name));
+    const sanitizeRow = <
+      T extends { entryId: string; entryType: string; name: string; summaryText: string | null },
+    >(
+      r: T,
+    ): T =>
+      track.allowAdult || !r.summaryText
+        ? r
+        : { ...r, summaryText: stripRestrictedTextBlocks(r.summaryText, ADULT_PRUNE_OPTS) || null };
+    const listOpts = {
       entryType: parsed.entry_type,
       status: parsed.status,
       visibility: parsed.visibility,
-      offset: parsed.offset ?? 0,
-      limit: parsed.limit,
-    });
-    const offset = parsed.offset ?? 0;
+      allowAdult: track.allowAdult,
+    };
+    let total: number;
+    let rows: ReturnType<typeof listCatalogEntries>['rows'];
+    if (excludedIds.size > 0) {
+      const all = listCatalogEntries(projectId, { ...listOpts, offset: 0, limit: 10000 });
+      const filtered = all.rows.filter((r) => !isBlockedRow(r)).map(sanitizeRow);
+      total = filtered.length;
+      rows = filtered.slice(offset, offset + parsed.limit);
+    } else {
+      const listed = listCatalogEntries(projectId, { ...listOpts, offset, limit: parsed.limit });
+      const cleaned = listed.rows.filter((r) => !isBlockedRow(r)).map(sanitizeRow);
+      if (cleaned.length < listed.rows.length) {
+        const all = listCatalogEntries(projectId, { ...listOpts, offset: 0, limit: 10000 });
+        const filtered = all.rows.filter((r) => !isBlockedRow(r)).map(sanitizeRow);
+        total = filtered.length;
+        rows = filtered.slice(offset, offset + parsed.limit);
+      } else {
+        total = listed.total;
+        rows = cleaned;
+      }
+    }
     if (total === 0) {
       return {
         title: `catalog_entries (${total})`,
-        output: '没有匹配的条目。可放宽过滤条件（entry_type/status），或先确认项目已建立设定卡/设定文档。',
+        output:
+          '没有匹配的条目。可放宽过滤条件（entry_type/status），或先确认项目已建立设定卡/设定文档。',
         metadata: { ok: true, total, count: 0, offset, limit: parsed.limit, rows: [] },
       };
     }
 
-    const aggregates = buildAggregateMap(projectId);
+    const excludedEps = track.allowAdult ? undefined : track.adultEpisodeIds;
+    const aggregates = constraint.bounded
+      ? buildAggregateMap(
+          projectId,
+          constraint.allowedEpisodeIds,
+          constraint.context.presentationOrder.orderedEpisodeIds,
+          excludedEps,
+        )
+      : buildAggregateMap(projectId, undefined, undefined, excludedEps);
     const result: CatalogEntriesResult = {
       total,
       rows: composeCatalogResult(rows, aggregates),
@@ -177,18 +350,21 @@ export const catalogEntriesHandler: ToolHandler = async ({ params, projectDir })
     const footer = hasMore
       ? `_共 ${total} 条，本页第 ${offset + 1}-${offset + result.rows.length} 条——还有更多，翻下一页传 offset=${nextOffset}。_`
       : `_共 ${total} 条，本页第 ${offset + 1}-${offset + result.rows.length} 条（已到末页）。_`;
-    const filterLabel = [
-      parsed.entry_type,
-      parsed.status,
-      parsed.visibility,
-    ]
+    const filterLabel = [parsed.entry_type, parsed.status, parsed.visibility]
       .filter((v): v is string => v !== undefined)
       .join(' / ');
     const header = `## 实体目录${filterLabel ? `（${filterLabel}）` : ''}`;
     return {
       title: `catalog_entries (${total})`,
       output: `${header}\n${result.rows.map(renderCatalogRow).join('\n')}\n${footer}\n_看某条的完整内容用 get_entry（传 entry_id）。_`,
-      metadata: { ok: true, total, count: result.rows.length, offset, limit: parsed.limit, rows: result.rows },
+      metadata: {
+        ok: true,
+        total,
+        count: result.rows.length,
+        offset,
+        limit: parsed.limit,
+        rows: result.rows,
+      },
     };
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);
@@ -204,17 +380,22 @@ export const catalogEntriesHandler: ToolHandler = async ({ params, projectDir })
 // ── get_entry：单条目下钻全文 ──
 
 /** get_entry 详情渲染（name/type/status/visibility + 出场统计 + 简述 + 全文）。 */
-export function formatEntryDetail(detail: {
-  entryId: string;
-  entryType: string;
-  name: string;
-  summaryText: string | null;
-  bodyText: string;
-  status: string | null;
-  visibility: string;
-}, mentionStats: { mentionChapterCount?: number; lastMentionEpisode?: string }): string {
+export function formatEntryDetail(
+  detail: {
+    entryId: string;
+    entryType: string;
+    name: string;
+    summaryText: string | null;
+    bodyText: string;
+    status: string | null;
+    visibility: string;
+  },
+  mentionStats: { mentionChapterCount?: number; lastMentionEpisode?: string },
+): string {
   const lines: string[] = [`## ${detail.name}（${detail.entryType}）`];
-  lines.push(`状态: ${detail.status ?? '（无状态概念——设定散文/参考文档）'} · 可见性: ${detail.visibility}`);
+  lines.push(
+    `状态: ${detail.status ?? '（无状态概念——设定散文/参考文档）'} · 可见性: ${detail.visibility}`,
+  );
   lines.push(
     mentionStats.mentionChapterCount !== undefined
       ? `出场: ${mentionStats.mentionChapterCount} 章${
@@ -231,7 +412,7 @@ export function formatEntryDetail(detail: {
 /**
  * get_entry：目录行下钻——简述 + 全文 + 状态 + 出场统计。不存在的条目友好 miss（never-throw）。
  */
-export const getEntryHandler: ToolHandler = async ({ params, projectDir }) => {
+const getEntryHandlerReference: ToolHandler = async ({ params, projectDir, readContext }) => {
   let parsed: GetEntryRequest;
   try {
     parsed = getEntryRequestSchema.parse(params ?? {});
@@ -243,22 +424,103 @@ export const getEntryHandler: ToolHandler = async ({ params, projectDir }) => {
   if (!projectId) return notRegistered('get_entry');
 
   try {
-    const detail = getCatalogEntry(projectId, parsed.entry_id);
-    if (detail === undefined) {
-      return {
-        title: `get_entry: ${parsed.entry_id}`,
-        output: `条目 ${parsed.entry_id} 不存在（或不在本项目知识库中）。可先用 catalog_entries 翻目录确认 id。`,
-        metadata: { ok: false, reason: 'entry_not_found', entryId: parsed.entry_id },
+    const constraint = resolveBoundedAuthorConstraint(projectDir, readContext);
+    const track = resolveCatalogTrackScope(projectDir, projectId, readContext);
+    const notFound = () => ({
+      title: `get_entry: ${parsed.entry_id}`,
+      output: `条目 ${parsed.entry_id} 不存在（或不在当前目标章允许的设定范围内）。可先用 catalog_entries 翻目录确认 id。`,
+      metadata: { ok: false, reason: 'entry_not_found', entryId: parsed.entry_id },
+    });
+    if (
+      (constraint.bounded && constraint.excludedCardIds.has(parsed.entry_id)) ||
+      (!track.allowAdult &&
+        (track.adultEntryIds.has(parsed.entry_id) || isAdultSettingEntryId(parsed.entry_id)))
+    ) {
+      return notFound();
+    }
+    const detail = getCatalogEntry(projectId, parsed.entry_id, { allowAdult: track.allowAdult });
+    if (detail === undefined) return notFound();
+    let effectiveDetail = detail;
+    if (detail.bodyText.trimStart().startsWith('{')) {
+      try {
+        const parsedCard = JSON.parse(detail.bodyText) as unknown;
+        if (parsedCard && typeof parsedCard === 'object' && !Array.isArray(parsedCard)) {
+          let cardRec = parsedCard as Record<string, unknown>;
+          if (
+            !track.allowAdult &&
+            (isAdultOnlyAssetCard(cardRec, track.cardSchema) ||
+              isRestrictedJsonRecord(cardRec, ADULT_PRUNE_OPTS))
+          ) {
+            return notFound();
+          }
+          if (constraint.bounded) {
+            const redacted = redactBoundedAuthorAssetCard(
+              cardRec,
+              constraint.context,
+              constraint.chapterOrdinalById,
+            );
+            if (!redacted) return notFound();
+            cardRec = redacted;
+          }
+          if (!track.allowAdult) {
+            const stripped = stripAdultFieldsFromAssetCard(cardRec, track.cardSchema);
+            if (!stripped) return notFound();
+            cardRec = stripped;
+          }
+          if (constraint.bounded || !track.allowAdult) {
+            let sanitizedBody: string;
+            try {
+              sanitizedBody = canonicalAssetCardBody(cardRec);
+            } catch {
+              sanitizedBody = JSON.stringify(cardRec);
+            }
+            effectiveDetail = {
+              ...detail,
+              bodyText: sanitizedBody,
+              summaryText:
+                !track.allowAdult && detail.summaryText
+                  ? stripRestrictedTextBlocks(detail.summaryText, ADULT_PRUNE_OPTS) || null
+                  : detail.summaryText,
+            };
+          }
+        }
+      } catch {
+        // Non-JSON or malformed card body handled below.
+      }
+    } else if (!track.allowAdult) {
+      const strippedBody = stripRestrictedTextBlocks(detail.bodyText, ADULT_PRUNE_OPTS);
+      if (detail.bodyText.trim().length > 0 && strippedBody.length === 0) return notFound();
+      effectiveDetail = {
+        ...detail,
+        bodyText: strippedBody,
+        summaryText: detail.summaryText
+          ? stripRestrictedTextBlocks(detail.summaryText, ADULT_PRUNE_OPTS) || null
+          : null,
       };
     }
-    const agg = buildAggregateMap(projectId).get(parsed.entry_id);
+    const excludedEps = track.allowAdult ? undefined : track.adultEpisodeIds;
+    const agg = (
+      constraint.bounded
+        ? buildAggregateMap(
+            projectId,
+            constraint.allowedEpisodeIds,
+            constraint.context.presentationOrder.orderedEpisodeIds,
+            excludedEps,
+          )
+        : buildAggregateMap(projectId, undefined, undefined, excludedEps)
+    ).get(parsed.entry_id);
     const mentionStats: GetEntryResult['mentionStats'] = agg
       ? { mentionChapterCount: agg.chapterCount, lastMentionEpisode: agg.lastEpisodeId }
       : {};
     return {
-      title: `get_entry: ${detail.entryId}`,
-      output: formatEntryDetail(detail, mentionStats),
-      metadata: { ok: true, entryId: detail.entryId, detail, mentionStats },
+      title: `get_entry: ${effectiveDetail.entryId}`,
+      output: formatEntryDetail(effectiveDetail, mentionStats),
+      metadata: {
+        ok: true,
+        entryId: effectiveDetail.entryId,
+        detail: effectiveDetail,
+        mentionStats,
+      },
     };
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);
@@ -305,7 +567,8 @@ function sortRowsByEpisodeIndex(
   return rows.slice().sort((a, b) => {
     const ia = indexByEpisode.get(a.episodeId);
     const ib = indexByEpisode.get(b.episodeId);
-    if (ia === undefined && ib === undefined) return a.episodeId < b.episodeId ? -1 : a.episodeId > b.episodeId ? 1 : 0;
+    if (ia === undefined && ib === undefined)
+      return a.episodeId < b.episodeId ? -1 : a.episodeId > b.episodeId ? 1 : 0;
     if (ia === undefined) return 1;
     if (ib === undefined) return -1;
     return ia - ib || (a.episodeId < b.episodeId ? -1 : a.episodeId > b.episodeId ? 1 : 0);
@@ -371,7 +634,11 @@ function buildGapStatsMentionRows(
   return rows;
 }
 
-function minimalMentionRow(projectId: string, entryId: string, episodeId: string): ClosureMentionRow {
+function minimalMentionRow(
+  projectId: string,
+  entryId: string,
+  episodeId: string,
+): ClosureMentionRow {
   // 占位字段（presence/declared/…）纯函数不读；source/updatedAt 取最保守值（合成行不冒充申报账）。
   return {
     projectId,
@@ -413,7 +680,10 @@ export function assembleGapStatsInput(
   }));
   // patches 臂：per-subject 聚合 + entry 收窄下推 SQL（锚点只需各源最大 storyTime——聚合行已含，无需全量）。
   const patches = listLastPatchFacts(projectId, filter.entryId);
-  const anchorStoryTime = resolveAnchorStoryTime(windows, patches.map((p) => p.storyTime));
+  const anchorStoryTime = resolveAnchorStoryTime(
+    windows,
+    patches.map((p) => p.storyTime),
+  );
   const mentions =
     filter.entryId !== undefined || filter.episodeId !== undefined || filter.presence !== undefined
       ? queryMentionLedger(projectId, filter)
@@ -435,7 +705,7 @@ function renderGapStat(stat: AppearanceGapStat): string {
  * signals = 近期章申报对拍差异信号（closure_mention_signals 落表值——五类纯函数产物随汇账持久化，
  * S9；entry_id/episode_id/presence 过滤不适用于本视图——信号是近期章整体视图非逐行过滤面）。
  */
-export const queryMentionsHandler: ToolHandler = async ({ params, projectDir }) => {
+const queryMentionsHandlerReference: ToolHandler = async ({ params, projectDir, readContext }) => {
   let parsed: QueryMentionsRequest;
   try {
     parsed = queryMentionsRequestSchema.parse(params ?? {});
@@ -447,9 +717,40 @@ export const queryMentionsHandler: ToolHandler = async ({ params, projectDir }) 
   if (!projectId) return notRegistered('query_mentions');
 
   try {
+    const constraint = resolveBoundedAuthorConstraint(projectDir, readContext);
+    const track = resolveCatalogTrackScope(projectDir, projectId, readContext);
+    const isBlockedEp = (epId: string) => !track.allowAdult && track.adultEpisodeIds.has(epId);
+    const isBlockedEntry = (eId: string) =>
+      !track.allowAdult && (track.adultEntryIds.has(eId) || isAdultSettingEntryId(eId));
     // signals 视图：近期章信号落表值直读（无逐行过滤面，见函数头注释）。
     if (parsed.view === 'signals') {
-      const episodes = listRecentEpisodeMentionSignals(projectId, MENTION_SIGNALS_RECENT_EPISODES);
+      const rawEpisodes = listRecentEpisodeMentionSignals(
+        projectId,
+        MENTION_SIGNALS_RECENT_EPISODES,
+      );
+      const episodes = rawEpisodes
+        .filter(
+          (e) =>
+            (!constraint.bounded || constraint.allowedEpisodeIds.has(e.episodeId)) &&
+            !isBlockedEp(e.episodeId),
+        )
+        .map((e) =>
+          track.allowAdult
+            ? e
+            : {
+                ...e,
+                signals: e.signals.filter((s) => {
+                  const rec = s as Record<string, unknown>;
+                  const refId =
+                    typeof rec.entryId === 'string'
+                      ? rec.entryId
+                      : typeof rec.cardId === 'string'
+                        ? rec.cardId
+                        : '';
+                  return !refId || !isBlockedEntry(refId);
+                }),
+              },
+        );
       const withSignals = episodes.filter((e) => e.signals.length > 0);
       const lines = withSignals.flatMap((e) => e.signals.map(describeMentionSignal));
       if (lines.length === 0) {
@@ -472,11 +773,45 @@ export const queryMentionsHandler: ToolHandler = async ({ params, projectDir }) 
     // gap_stats 视图：S5 下推组装（per-subject patches 聚合 + 轻列窗 + 未收窄 per-entry mention 聚合）
     // → buildAppearanceGapStats 单源纯函数（签名不动）。
     if (parsed.view === 'gap_stats') {
-      const { mentions, patches, windows, anchorStoryTime: anchor } = assembleGapStatsInput(projectId, {
+      if (
+        (parsed.entry_id && isBlockedEntry(parsed.entry_id)) ||
+        (parsed.episode_id && isBlockedEp(parsed.episode_id))
+      ) {
+        return {
+          title: 'query_mentions: gap_stats (0)',
+          output: parsed.entry_id
+            ? `实体 ${parsed.entry_id} 没有可统计的出场记录（出场账未建立或近期一直露面）。`
+            : '没有可统计的出场记录（出场账未建立，或全部实体近期都有露面）。',
+          metadata: { ok: true, view: 'gap_stats', anchorStoryTime: undefined, stats: [] },
+        };
+      }
+      const rawGap = assembleGapStatsInput(projectId, {
         entryId: parsed.entry_id,
         episodeId: parsed.episode_id,
         presence: parsed.presence,
       });
+      const mentions = rawGap.mentions.filter(
+        (m) =>
+          (!constraint.bounded || constraint.allowedEpisodeIds.has(m.episodeId)) &&
+          !isBlockedEp(m.episodeId) &&
+          !isBlockedEntry(m.entryId),
+      );
+      const patches = rawGap.patches.filter((p) => {
+        const bare = p.subjectId.replace(/^[^:]+:/, '');
+        return !isBlockedEntry(p.subjectId) && !isBlockedEntry(bare);
+      });
+      const windows = rawGap.windows.filter(
+        (w) =>
+          (!constraint.bounded || constraint.allowedEpisodeIds.has(w.episodeId)) &&
+          !isBlockedEp(w.episodeId),
+      );
+      const anchor =
+        track.allowAdult && !constraint.bounded
+          ? rawGap.anchorStoryTime
+          : resolveAnchorStoryTime(
+              windows,
+              patches.map((p) => p.storyTime),
+            );
       if (anchor === undefined) {
         return {
           title: 'query_mentions: gap_stats',
@@ -508,11 +843,21 @@ export const queryMentionsHandler: ToolHandler = async ({ params, projectDir }) 
 
     // ledger 视图（默认）：全行账本（本视图就要逐行）+ 章序排序（episode_index 落点，repository JSDoc
     // 指归调用方）。章序取数走轻列窗查询（S5：ledger 只消费 episodeId/episodeIndex，不拉 summary JSON）。
-    const rows = queryMentionLedger(projectId, {
-      entryId: parsed.entry_id,
-      episodeId: parsed.episode_id,
-      presence: parsed.presence,
-    });
+    const rawRows =
+      (parsed.entry_id && isBlockedEntry(parsed.entry_id)) ||
+      (parsed.episode_id && isBlockedEp(parsed.episode_id))
+        ? []
+        : queryMentionLedger(projectId, {
+            entryId: parsed.entry_id,
+            episodeId: parsed.episode_id,
+            presence: parsed.presence,
+          });
+    const rows = rawRows.filter(
+      (row) =>
+        (!constraint.bounded || constraint.allowedEpisodeIds.has(row.episodeId)) &&
+        !isBlockedEp(row.episodeId) &&
+        !isBlockedEntry(row.entryId),
+    );
     const indexByEpisode = new Map<string, number>();
     for (const s of listEpisodeStoryTimeWindows(projectId)) {
       if (s.episodeIndex !== null) indexByEpisode.set(s.episodeId, s.episodeIndex);
@@ -564,3 +909,14 @@ export const queryMentionsHandler: ToolHandler = async ({ params, projectDir }) 
     };
   }
 };
+
+export const catalogEntriesHandler = authorReferenceRead(
+  'catalog_entries',
+  catalogEntriesHandlerReference,
+);
+
+export const getEntryHandler = authorReferenceRead('get_entry', getEntryHandlerReference);
+
+export const queryMentionsHandler = mentionReferenceRead(
+  authorReferenceRead('query_mentions', queryMentionsHandlerReference),
+);

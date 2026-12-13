@@ -1,9 +1,120 @@
+import {
+  CARD_RELATIONS_IPC,
+  type CardRelationsElectronAPI,
+  type CharacterGraphElectronAPI,
+} from './contracts/character-graph-bridge';
+import type { SdkNwmSettingsDesktopApi } from './contracts/sdk-nwm-settings';
+import type {
+  DocumentParseTarget,
+  DocumentParseAction,
+  DocumentParseState,
+  DocumentParseAssetView,
+} from './contracts/document-parse';
+import type {
+  CommitSceneGraphStructureInput,
+  CommitSceneGraphStructureResult,
+} from './contracts/scene-plan-ui';
 import { z } from 'zod';
+import { OBSERVABILITY_CHANNELS, ENHANCED_GENERATION_RUNTIME_CHANNELS } from './contracts/channels';
+import type {
+  GlobalMaterialLibraryStatus,
+  GlobalMaterialLibraryInitializationInput,
+  GlobalMaterialLibraryInitializationResult,
+} from './contracts/global-material-library';
+export type {
+  GlobalMaterialLibraryStatus,
+  GlobalMaterialLibraryInitializationInput,
+  GlobalMaterialLibraryInitializationResult,
+} from './contracts/global-material-library';
+import type {
+  ReadScenePlanDocumentInput,
+  ReadScenePlanDocumentResult,
+  ScenePlanChangeInput,
+  ScenePlanChangeResult,
+} from './contracts/scene-plan-ui';
+import {
+  WORKBENCH_CHANNELS,
+  SOURCE_UPDATE_UI_CHANNELS,
+  AGENT_RESUMABILITY_CHANNELS,
+  DEEP_INQUIRY_CHANNELS,
+  DEEP_INQUIRY_WAVE18_CHANNELS,
+  CRAFT_LEARNED_SKILL_CHANNELS,
+  OPENROUTER_CHANNELS,
+  LOCAL_LLAMA_RESOURCES_CHANNELS,
+  RESEARCH_MANAGED_TOOLS_CHANNELS,
+  MANUSCRIPT_EXPORT_CHANNELS,
+  PROJECT_HYDRATION_CHANNELS,
+  VISUAL_STUDIO_IPC_CHANNELS,
+  CRAFT_KB_IPC_CHANNELS,
+  PRESET_HUB_IPC_CHANNELS,
+} from './contracts/channels';
+import type {
+  CoverageMapAuditReport,
+  DeepInquiryControlResult,
+  DeepInquiryDecisionInput,
+  DeepInquiryDecisionResult,
+  DeepInquiryDetailResult,
+  DeepReadingSessionSummary,
+  ExpertProfileLayer1,
+  InquiryConsultationView,
+  InquiryGenrePreset,
+  LivingGapTreeSnapshot,
+  PlanChangeOp,
+  RuntimeLimitsPatch,
+} from './contracts/deepInquiry';
+import type {
+  ReadingDagCompareInput,
+  ReadingDagForkInput,
+  ReadingDagGraphSnapshot,
+  ReadingDagPresupposeInput,
+  ReadingDagRereadInput,
+  ReadingDagTurn,
+} from './contracts/readingDag';
+import type { CraftKbDesktopApi, PresetHubDesktopApi } from './contracts/preset-hub';
+export type { CraftKbDesktopApi, PresetHubDesktopApi } from './contracts/preset-hub';
+import type { OpenRouterDesktopApi } from './contracts/openrouter';
+import type { LocalLlamaResourcesDesktopApi } from './contracts/local-llama-resources';
+import type { NativeDialoguePorts } from './contracts/piDialoguePorts';
+import type {
+  ResumeTurnInput,
+  ResumeBgTaskInput,
+  ResumeBgTaskResult,
+  ListInterruptedWorkInput,
+  ListInterruptedWorkResult,
+  RecoverInterruptedWorkInput,
+  RecoverInterruptedWorkResult,
+} from './contracts/agent-resumability';
+import type {
+  ManuscriptExportRequest,
+  ManuscriptExportSnapshot,
+} from './contracts/manuscript-export';
+import type { WorkbenchChildRoundTarget } from './contracts/workbench-discussion';
+import type { EmbeddingSettingsDesktopApi } from './contracts/local-embedding';
+import type { RerankerResourcesDesktopApi } from './contracts/local-reranker-resources';
+import type { SourceLifecycleDesktopApi } from './contracts/source-lifecycle-ui';
 // Story 10.1 Wave D：material:changed 推送通道常量 re-export（shell 发射器
 // materialNotify 与 preload 订阅面共同引用的名单源；preload 侧经 channels 叶子深导入
 // 取值——本 re-export 供 shell barrel 消费，mirror world-panel 对 WORLD_CHANGED_CHANNEL
 // 的 re-export 先例）。E10.2b Wave 1：craft:distill-progress 推送通道常量同款 re-export。
-export { CRAFT_DISTILL_PROGRESS_CHANNEL, DECON_PROGRESS_CHANNEL, MATERIAL_CHANGED_CHANNEL } from './contracts/channels';
+export {
+  CRAFT_DISTILL_PROGRESS_CHANNEL,
+  DECON_PROGRESS_CHANNEL,
+  MATERIAL_CHANGED_CHANNEL,
+  AGENT_RESUMABILITY_CHANNELS,
+  DEEP_INQUIRY_CHANNELS,
+  DEEP_INQUIRY_EVENT_CHANNEL,
+  DEEP_INQUIRY_WAVE18_CHANNELS,
+  CRAFT_LEARNED_SKILL_CHANNELS,
+  OPENROUTER_CHANNELS,
+  LOCAL_LLAMA_RESOURCES_CHANNELS,
+  RESEARCH_MANAGED_TOOLS_CHANNELS,
+  PROJECT_HYDRATION_CHANNELS,
+  PROJECT_HYDRATION_PROGRESS_CHANNEL,
+  VISUAL_STUDIO_IPC_CHANNELS,
+  VISUAL_STUDIO_EVENT_CHANNELS,
+  CRAFT_KB_IPC_CHANNELS,
+  PRESET_HUB_IPC_CHANNELS,
+} from './contracts/channels';
 import type {
   EmbeddingRequest,
   EmbeddingResponse,
@@ -13,30 +124,53 @@ import type {
   TextGenerationRequest,
   TextGenerationResponse,
 } from './contracts/generation';
-import type { ModelCapability, ModelConfig, ModelProtocol, TaskPresetMutationResult, TaskPresetSummary } from './contracts/model';
+import type {
+  ModelCapability,
+  ModelConfig,
+  ModelProtocol,
+  TaskPresetMutationResult,
+  TaskPresetSummary,
+} from './contracts/model';
 import type {
   DocParserProbeResult,
   ResearchConfigSave,
   ResearchConfigView,
+  ResearchManagedToolActionInput,
+  ResearchManagedToolsSnapshot,
   VisionCanaryResult,
 } from './contracts/research';
 import type { NovelStorySyncPayload } from './contracts/novel-orchestration';
 import type { FieldPatchEntry } from './contracts/project-patch';
-import type { CraftRebuildResult, RerankPayload, RerankResponse } from './contracts/closure-craft-retrieval';
+import type {
+  CraftRebuildResult,
+  RerankPayload,
+  RerankResponse,
+} from './contracts/closure-craft-retrieval';
 import type { IndexStatus, StoryRebuildResult } from './contracts/closure-index';
 import type { ChapterBrief } from './contracts/chapter-brief';
-import type { ChapterAcceptArtifact, EscalateFinding } from './contracts/chapter-integration';
+import type {
+  ChapterAcceptArtifact,
+  EscalateFinding,
+  NeedsVerificationItem,
+} from './contracts/chapter-integration';
 // 链流程重排 W4（R6 / 09-13 子3 W6）：derivation-status 查询 + 链外重提取的结果契约
 //（输入镜像 Zod 单源 schema，见 chapter-chain-artifacts.ts「W4」段）。
-import type { ChapterDerivationStatusResult, ReExtractChapterResult } from './contracts/chapter-chain-artifacts';
+import type {
+  ChapterDerivationStatusResult,
+  ReExtractChapterResult,
+} from './contracts/chapter-chain-artifacts';
+import type { StaleChapterNoticeItem } from './contracts/source-update-catalog';
 import type { ArcBeat } from './contracts/arc-registry';
 import type { ArchiveIssue, CompileReport, ResearchSuspension } from './contracts/research-brief';
 import type { StoryTimeDriftWarning } from './contracts/storytime-drift';
 import type { RevisionIntent } from './contracts/revision-intent';
 import type { RevisionGuardArtifact } from './contracts/revision-guard';
 import type { BalancedAskCategory, ParticipationGear } from './contracts/batch-runs';
-import type { AcceptSettingMdInput, AcceptSettingMdResult } from './contracts/setting-md-edit';
-import type { ApplyAuthorProfileNoteInput, ApplyAuthorProfileNoteResult } from './contracts/author-profile';
+import type { AcceptSettingMdInput } from './contracts/setting-md-edit';
+import type {
+  ApplyAuthorProfileNoteInput,
+  ApplyAuthorProfileNoteResult,
+} from './contracts/author-profile';
 import type { LintClassifyResult, LintFixPatch, LintFullReport } from './contracts/lint';
 // 09-12 usage-panel（子5）：usage:overview 载荷契约（type-only；类型体单源 contracts/usage.ts，
 // 下方「Usage panel」段 re-export 供外部消费）。
@@ -50,6 +184,73 @@ import type {
   WorldSubjectDetail,
   WorldSubjectDetailRequest,
 } from './contracts/world-panel';
+import type {
+  CharacterGraphGetDualTrackSnapshotInput,
+  CharacterGraphGetDualTrackSnapshotResult,
+  DeepInquiryAdoptSandboxInput,
+  DeepInquiryAdoptSandboxResult,
+  WorldSimV2ApplyStarterPackInput,
+  WorldSimV2ApplyStarterPackResult,
+  WorldSimV2DesktopApi,
+  WorldSimV2GetChapterSubtextPacketInput,
+  WorldSimV2GetChapterSubtextPacketResult,
+  WorldSimV2GetDashboardStateInput,
+  WorldSimV2GetDashboardStateResult,
+  WorldSimV2OverrideItemInput,
+  WorldSimV2OverrideItemResult,
+  WorldSimV2PromoteCharacterInput,
+  WorldSimV2PromoteCharacterResult,
+  WorldSimV2RollbackLastTickInput,
+  WorldSimV2RollbackLastTickResult,
+  WorldSimV2RunManualTickInput,
+  WorldSimV2RunManualTickResult,
+  WorldSimV2SetAutonomyModeInput,
+  WorldSimV2SetAutonomyModeResult,
+} from './contracts/world-sim-v2';
+export type {
+  CharacterGraphGetDualTrackSnapshotInput,
+  CharacterGraphGetDualTrackSnapshotResult,
+  DeepInquiryAdoptSandboxInput,
+  DeepInquiryAdoptSandboxResult,
+  WorldSimV2ApplyStarterPackInput,
+  WorldSimV2ApplyStarterPackResult,
+  WorldSimV2DesktopApi,
+  WorldSimV2GetChapterSubtextPacketInput,
+  WorldSimV2GetChapterSubtextPacketResult,
+  WorldSimV2GetDashboardStateInput,
+  WorldSimV2GetDashboardStateResult,
+  WorldSimV2OverrideItemInput,
+  WorldSimV2OverrideItemResult,
+  WorldSimV2PromoteCharacterInput,
+  WorldSimV2PromoteCharacterResult,
+  WorldSimV2RollbackLastTickInput,
+  WorldSimV2RollbackLastTickResult,
+  WorldSimV2RunManualTickInput,
+  WorldSimV2RunManualTickResult,
+  WorldSimV2SetAutonomyModeInput,
+  WorldSimV2SetAutonomyModeResult,
+};
+
+/**
+ * Wave 9A 世界模拟系统 V2 invoke 通道常量单源（全部注册于 `desktopIpcSchema`）。
+ * 注：Electron preload sandbox（`sandbox: true`）须保持 Zod-free——preload 侧仅 `import type`
+ * 本模块类型，运行时传通道字面量或从零依赖 `contracts/channels.ts` 消费，禁止值导入含 Zod 的模块。
+ */
+export const WORLD_SIM_V2_IPC_CHANNELS = Object.freeze({
+  getDashboardState: 'worldSimV2:getDashboardState',
+  setAutonomyMode: 'worldSimV2:setAutonomyMode',
+  runManualTick: 'worldSimV2:runManualTick',
+  rollbackLastTick: 'worldSimV2:rollbackLastTick',
+  overrideItem: 'worldSimV2:overrideItem',
+  getChapterSubtextPacket: 'worldSimV2:getChapterSubtextPacket',
+  promoteCharacterToActiveActor: 'worldSimV2:promoteCharacterToActiveActor',
+  getDualTrackSnapshot: 'characterGraph:getDualTrackSnapshot',
+  adoptSandboxToUndercurrent: 'deepInquiry:adoptSandboxToUndercurrent',
+  applyStarterPack: 'world-sim-v2:apply-starter-pack',
+} as const);
+
+/** Wave 9A 世界模拟 V2 变更推送通道（push 事件，不进 `desktopIpcSchema` invoke enum，同 `world:changed` 先例）。 */
+export const WORLD_SIM_V2_CHANGED_CHANNEL = 'worldSimV2:changed' as const;
 import type {
   Material,
   MaterialChapterConfidence,
@@ -65,6 +266,78 @@ import type {
   CraftTermStatus,
   CraftTeachingRank,
 } from './contracts/closure-craft-card';
+// MR-3 M2 接缝 D：MCP entry IPC DTO（renderer 只经 preload 消费；mcpEntry.ts 单源）。
+import type {
+  McpEntryApprovalResult,
+  McpEntryConnectResult,
+  McpEntryOAuthRedirectEvent,
+  McpEntryServerView,
+  McpEntryToolView,
+} from './contracts/mcpEntry';
+// MR-6 R2：深度创作活动链 IPC DTO（researchActivity.ts 单源；renderer 只经 preload
+// 消费。payload-only JSON 载荷——无 callback/AbortSignal 入 IPC 面）。
+import type {
+  ResearchActivityConversationView,
+  ResearchActivityCreateInput,
+  ResearchActivityCreateResult,
+  ResearchActivityDecisionInput,
+  ResearchActivityDecisionResult,
+  ResearchActivityListResult,
+  ResearchActivityMessageInput,
+  ResearchCandidateBodyInput,
+  ResearchCandidateBodyResult,
+  ResearchActivityMessageListView,
+  ResearchActivityMessageResult,
+  ResearchActivityPauseInput,
+  ResearchActivityPauseResult,
+  ResearchActivityRecoverySummary,
+  ResearchActivityRecord,
+  ResearchActivityResumeInput,
+  ResearchActivityResumeResult,
+  ResearchActivitySeenInput,
+  ResearchActivitySeenResult,
+  ResearchActivityStopInput,
+  ResearchActivityStopResult,
+} from './contracts/researchActivity';
+// MR-6 R3：完整研究域 IPC DTO（researchDomain.ts 单源；detail/pin 只读 + 显式
+// 作者钉住。R3 域行为仍由 researchActivity lane 驱动——本面不新增执行通道）。
+import type {
+  ResearchDomainDetailResult,
+  ResearchDomainPinInput,
+  ResearchDomainPinResult,
+} from './contracts/researchDomain';
+// MR-6 R4：材料谱系/有界上下文/报告链 IPC DTO（researchMaterial.ts /
+// researchReport.ts 单源；只读投影 + 有界查询。R4 行为仍由 materials lane /
+// researchActivity lane 报告子状态机驱动——本面不新增执行通道）。
+import type {
+  ResearchContextQueryInput,
+  ResearchContextQueryResult,
+  ResearchMaterialDetailResult,
+} from './contracts/researchMaterial';
+import type { ResearchReportDetailResult } from './contracts/researchReport';
+// MR-6 R5：exact author application 契约类型（type-only；载荷单源
+// contracts/researchAuthorApplication.ts）。
+import type {
+  AuthorApplyInput,
+  AuthorApplyResult,
+  AuthorDecideInput,
+  AuthorDecideResult,
+  AuthorDetailResult,
+  AuthorRepairIndexInput,
+  AuthorRepairIndexResult,
+  AuthorStageInput,
+  AuthorStageResult,
+  AuthorReviseChoicesInput,
+  AuthorSessionPendingResult,
+} from './contracts/researchAuthorApplication';
+// MR-6 R6：producer bridge 契约类型（report -> staged proposal；载荷单源
+// contracts/researchProducer.ts）。
+import type {
+  ProduceReportCandidatesInput,
+  ProduceReportCandidatesResult,
+  StageFromReportInput,
+  StageFromReportResult,
+} from './contracts/researchProducer';
 import type {
   CraftDistillLedger,
   CraftDistillPhase,
@@ -79,8 +352,12 @@ import type {
   DeconCanonEntry,
   DeconDictionary,
   DeconEntity,
+  DeconExportPlotRulerInput,
+  DeconExportPlotRulerResult,
   DeconJob,
   DeconJobStatus,
+  DeconListPlotRulerSourcesInput,
+  DeconListPlotRulerSourcesResult,
   DeconP1Inheritance,
   DeconPassState,
   DeconProductRow,
@@ -91,9 +368,124 @@ import type {
   DeconReviewRow,
   DeconTier,
 } from './contracts/closure-decon';
+import type { AssetCard } from './contracts/creative-fields';
+import type {
+  BuiltinCardPresetPack,
+  CardSchemaSpec,
+  CustomFieldDef,
+} from './contracts/card-schema';
+import type {
+  PreWriteCheckResult,
+  PreWriteFailedCheck,
+  PreWriteValveResult,
+} from './contracts/pre-write-valve';
+import type {
+  ChapterRollbackPolicy,
+  DeleteImpactReport,
+  DeleteTarget,
+  ExternalCleanupHint,
+} from './contracts/safe-delete';
+import type {
+  CustomTableCategory,
+  CustomTableCellChange,
+  CustomTableDeltaRecord,
+  CustomTableInlineTrigger,
+  CustomTableMode,
+  CustomTableOp,
+  CustomTableRow,
+  CustomWorldTableDef,
+  TableMutationViolation,
+} from './contracts/world-custom-tables';
+import type { StudioMediaUse } from './contracts/image-studio';
+import type {
+  AdoptAssetAsBaseImageInput,
+  AdoptAssetAsBaseImageResult,
+  AtlasCharacterCollisionAlert,
+  AtlasCharacterPlacement,
+  AtlasFogBindingSummary,
+  AtlasLocationMetricCell,
+  AtlasLocationMetricSummary,
+  AtlasProjectSnapshot,
+  AtlasProjectSnapshotOptions,
+  AtlasSnapshotConnectionSummary,
+  AtlasSnapshotDomainSummary,
+  AtlasSnapshotLocationBinding,
+  AtlasSnapshotMapSummary,
+  AtlasSnapshotNeighborSummary,
+  AtlasSnapshotUnmappedLocation,
+  AtlasTerritoryOverlay,
+  BootstrapAtlasFromProjectOptions,
+  BootstrapAtlasFromProjectResult,
+  PhaseSpatialAlignmentIssue,
+  SpatialContinuityIssue,
+  SpatialContinuityIssueCode,
+} from './atlas/spatial-plot-alignment';
+export type {
+  AdoptAssetAsBaseImageInput,
+  AdoptAssetAsBaseImageResult,
+  AtlasCharacterCollisionAlert,
+  AtlasCharacterPlacement,
+  AtlasFogBindingSummary,
+  AtlasLocationMetricCell,
+  AtlasLocationMetricSummary,
+  AtlasProjectSnapshot,
+  AtlasProjectSnapshotOptions,
+  AtlasSnapshotConnectionSummary,
+  AtlasSnapshotDomainSummary,
+  AtlasSnapshotLocationBinding,
+  AtlasSnapshotMapSummary,
+  AtlasSnapshotNeighborSummary,
+  AtlasSnapshotUnmappedLocation,
+  AtlasTerritoryOverlay,
+  BootstrapAtlasFromProjectOptions,
+  BootstrapAtlasFromProjectResult,
+  PhaseSpatialAlignmentIssue,
+  SpatialContinuityIssue,
+  SpatialContinuityIssueCode,
+};
+
+export interface AtlasEcosystemApi {
+  getSnapshot(
+    input: { projectPath: string } & AtlasProjectSnapshotOptions,
+  ): Promise<AtlasProjectSnapshot>;
+  bootstrapFromProject(
+    input: { projectPath: string } & BootstrapAtlasFromProjectOptions,
+  ): Promise<BootstrapAtlasFromProjectResult>;
+  computeContinuityIssues(input: { projectPath: string }): Promise<SpatialContinuityIssue[]>;
+  adoptAssetAsBaseImage(input: {
+    projectPath: string;
+    mapId: string;
+    relativePath: string;
+    placement?: unknown;
+  }): Promise<AdoptAssetAsBaseImageResult>;
+}
 
 export const desktopIpcSchema = z.object({
   channel: z.enum([
+    OBSERVABILITY_CHANNELS.read,
+    OBSERVABILITY_CHANNELS.command,
+    'atlas-ecosystem:snapshot',
+    'atlas-ecosystem:bootstrap',
+    'atlas-ecosystem:continuity-issues',
+    'atlas-ecosystem:adopt-base-image',
+    'character-graph:card-temporal-state',
+    ...Object.values(CARD_RELATIONS_IPC),
+    ...Object.values(WORKBENCH_CHANNELS),
+    ...Object.values(SOURCE_UPDATE_UI_CHANNELS),
+    ...Object.values(ENHANCED_GENERATION_RUNTIME_CHANNELS),
+    ...Object.values(DEEP_INQUIRY_CHANNELS),
+    ...Object.values(DEEP_INQUIRY_WAVE18_CHANNELS),
+    ...Object.values(CRAFT_LEARNED_SKILL_CHANNELS),
+    'deep-inquiry:delete-run',
+    'deep-inquiry:delete-reading-session',
+    ...Object.values(OPENROUTER_CHANNELS),
+    LOCAL_LLAMA_RESOURCES_CHANNELS.GET_STATUS,
+    LOCAL_LLAMA_RESOURCES_CHANNELS.DOWNLOAD,
+    LOCAL_LLAMA_RESOURCES_CHANNELS.DOWNLOAD_RUNTIME,
+    LOCAL_LLAMA_RESOURCES_CHANNELS.CANCEL_DOWNLOAD,
+    LOCAL_LLAMA_RESOURCES_CHANNELS.LOAD,
+    LOCAL_LLAMA_RESOURCES_CHANNELS.UNLOAD,
+    LOCAL_LLAMA_RESOURCES_CHANNELS.BIND_DEFAULT,
     'project:pick-directory',
     'project:create-directory',
     'project:pick-cover-image',
@@ -103,10 +495,14 @@ export const desktopIpcSchema = z.object({
     'project:docx-to-markdown',
     'project:save-meta',
     'project:ensure-document',
-    'project:sync-meta',
     'project:sync-chapters-meta',
     'project:load-meta',
     'project:load-document',
+    PROJECT_HYDRATION_CHANNELS.openShell,
+    PROJECT_HYDRATION_CHANNELS.reconcileChaptersMeta,
+    MANUSCRIPT_EXPORT_CHANNELS.capture,
+    MANUSCRIPT_EXPORT_CHANNELS.assertCurrent,
+    MANUSCRIPT_EXPORT_CHANNELS.pdf,
     'project:read-directory',
     'project:delete-entry',
     'project:rename-entry',
@@ -131,14 +527,32 @@ export const desktopIpcSchema = z.object({
     'project:ensure-registration',
     'project:list-registered',
     'project:touch-registration',
+    'embedding-settings:read',
+    'embedding-settings:command',
+    'embedding-settings:global-budget-read',
+    'embedding-settings:global-budget-update',
+    'reranker-resources:read',
+    'reranker-resources:command',
     'config:load-model',
+    'sdk-nwm:read',
+    'sdk-nwm:command',
+    'sdk-nwm:build-index',
+    'sdk-nwm:cancel-index',
     'config:save-model',
     'config:load-user-preferences',
     'config:save-user-preferences',
     'config:list-imported-fonts',
+    'config:list-system-fonts',
     'config:import-fonts',
     'config:import-wallpaper',
     'config:clear-wallpaper',
+    // 09-29 UI 美化 W1-A（design §2.2）：窗口材质能力回传（只读 invoke）。推送事件
+    // window:material-changed 不进 enum（push 通道同 material:changed / world:changed 先例）。
+    'window:get-material-state',
+    // macOS Wave 1 + System Tray: 窗口全屏态查询与托盘关闭策略控制 invoke 通道
+    'window:is-full-screen',
+    'window:resolve-close-request',
+    'window:get-tray-state',
     // C3.2 W2 多套预设：任务档预设四通道（machine 级 sidecar 读写，无窗口面无
     // pathGuard 面——mirror usage 通道先例；载荷契约单源 contracts/model.ts
     // taskPreset* 段）。
@@ -149,12 +563,32 @@ export const desktopIpcSchema = z.object({
     'research:load-config',
     'research:save-config',
     'research:probe-doc-parser',
+    'research:test-proxy',
+    'research:document-parse-state',
+    'research:document-parse-action',
+    'research:document-parse-asset',
     'research:canary-vision',
+    RESEARCH_MANAGED_TOOLS_CHANNELS.GET_STATUS,
+    RESEARCH_MANAGED_TOOLS_CHANNELS.ACTION,
     'model:list-remote-models',
-    'model:list-cli-models',
+    'model:discover-cli',
+    'model:probe-local-runtimes',
+    'codexImage:discover',
+    'codexImageLogin:start',
+    'chatgpt:snapshot',
+    'chatgpt:login',
+    'chatgpt:cancel-login',
+    'chatgpt:select',
+    'chatgpt:disconnect',
+    'chatgpt:delete',
+    'chatgpt:models',
+    'chatgpt:usage',
+    'chatgpt:acknowledge-plan-notice',
+    'codexImageLogin:status',
+    'codexImageLogin:cancel',
+    'cli-bridge:get-consent',
+    'cli-bridge:set-consent',
     'model:generate-text',
-    'model:generate-image',
-    'model:generate-embedding',
     'model:rerank',
     // 09-12 usage-panel（子5 W3）：应用内用量面两通道（聚合读面 + 手动清空）。无推送事件
     // ——设置页「用量」段是瞬态读面（mount 拉取 + 手动刷新 + 清空/保存后重拉），design §5。
@@ -173,14 +607,20 @@ export const desktopIpcSchema = z.object({
     'closure:rebuild-craft-kb',
     'closure:index-status',
     'closure:rebuild-story-index',
-    'closure:accept-setting-md',
+    'closure:check-prewrite-readiness',
+    'closure:list-stale-chapters',
+    'setting:get-card-schema',
+    'setting:save-card-schema',
+    'setting:apply-card-preset',
     'lint:scan-full',
     'lint:classify',
     'lint:apply-fix',
     'lint:model-probe',
     'author-profile:apply',
-    'storySync:run',
     'field:sync',
+    'scene-plan:read',
+    'scene-plan:preview',
+    'scene-plan:commit',
     'field:apply-agent-patch',
     'field:toggle-lock',
     'git:is-repo',
@@ -188,12 +628,20 @@ export const desktopIpcSchema = z.object({
     'git:log',
     'git:commit-diff',
     'git:file-at-commit',
+    'git:file-diff-at-commit',
     'git:create-node',
     'git:list-branches',
+    'git:branch-list',
     'git:current-branch',
     'git:create-branch',
     'git:checkout-branch',
+    'git:branch-switch',
     'git:status-count',
+    'delete:preview-impact',
+    'delete:execute-safe',
+    'delete:rollback-chapter',
+    'delete:list-trash',
+    'delete:restore-trash',
     'task:list',
     'task:upsert',
     'task:update-status',
@@ -206,9 +654,28 @@ export const desktopIpcSchema = z.object({
     'world:overview',
     'world:slice-detail',
     'world:subject-detail',
+    'world:custom-tables-list',
+    'world:custom-table-detail',
+    'world:custom-table-upsert',
+    'world:custom-table-mutate',
+    'world:custom-table-delete',
+    // Wave 9A：世界模拟系统 V2 九通道（活棋手暗流驾驶舱 + 明暗双局图谱 + 世界沙盘采纳；
+    // 推送通道 `WORLD_SIM_V2_CHANGED_CHANNEL` 不进 invoke enum，同 `world:changed` 先例）。
+    WORLD_SIM_V2_IPC_CHANNELS.getDashboardState,
+    WORLD_SIM_V2_IPC_CHANNELS.setAutonomyMode,
+    WORLD_SIM_V2_IPC_CHANNELS.runManualTick,
+    WORLD_SIM_V2_IPC_CHANNELS.rollbackLastTick,
+    WORLD_SIM_V2_IPC_CHANNELS.overrideItem,
+    WORLD_SIM_V2_IPC_CHANNELS.getChapterSubtextPacket,
+    WORLD_SIM_V2_IPC_CHANNELS.promoteCharacterToActiveActor,
+    WORLD_SIM_V2_IPC_CHANNELS.getDualTrackSnapshot,
+    WORLD_SIM_V2_IPC_CHANNELS.adoptSandboxToUndercurrent,
+    WORLD_SIM_V2_IPC_CHANNELS.applyStarterPack,
     // Story 10.1 Wave D：材料库管理面（list/get/delete/reingest/import/update-provenance）。
     // material:changed 推送事件不进 enum（push 通道同 world:changed 先例，名单源
     // contracts/channels.ts MATERIAL_CHANGED_CHANNEL）。
+    'materials:global-library-status',
+    'materials:initialize-global-library',
     'materials:list',
     'materials:get',
     'materials:delete',
@@ -231,6 +698,7 @@ export const desktopIpcSchema = z.object({
     'craft:card-list',
     'craft:card-get',
     'craft:card-patch',
+    'craft:card-delete',
     'craft:card-review',
     'craft:merge-review-list',
     'craft:merge-review-resolve',
@@ -260,17 +728,36 @@ export const desktopIpcSchema = z.object({
     // E10.3b（task 09-05）W7 小补③：stale 确认重跑通道（A 的 confirmDeconRerun 落库函数的
     // IPC 化——刷新双指纹 + 复位派生产物后自动 start 续跑，替代「删除后重拆」引导）。
     'decon:confirm-rerun',
+    // Wave 8A.2：拆书 P3 计量 → 自适应节奏标尺 PlotRulerProfile 确定性桥接两通道（可用源查询 + 导出）。
+    'decon:list-plot-ruler-sources',
+    'decon:export-plot-ruler',
     'agent:create-session',
+    'agent:ensure-workbench-local-session',
+    'agent:read-workbench-recall',
+    'agent:query-workbench-recall',
+    'agent:cancel-workbench-recall',
+    'agent:read-workbench-recall-evidence',
     'agent:get-session',
     'agent:set-session-mode',
     'agent:set-session-behavior-mode',
+    // 9.8 创作模式（design D1）：会话级创作模式标志（开启后 leader system 注入议会协议段）。
+    'agent:set-session-creation-mode',
     'agent:set-session-participation-gear',
     'agent:list-sessions',
+    'agent:session-delete-preview',
     'agent:delete-session',
+    'agent:rename-session',
     'agent:stream-message',
     'agent:resolve-confirmation',
+    // 9.3 强制选择互动（task 09-22-e9-3 W3 / design §2.2）：ask_author 提问通道回传面——
+    // 提交作者答案（解挂 runLoop 阻塞的 pending promise）+ 待答提问对账查询（断点恢复
+    // 重显卡的读侧入口，W4 消费）。与 agent:resolve-confirmation 平级，不走 permission 语义。
+    'agent:resolve-question',
+    'agent:list-pending-questions',
     'agent:list-skills',
     'agent:execute-skill',
+    'agent:native-history',
+    'agent:native-fork',
     'agent:list-continuations',
     'agent:restore-continuation',
     'agent:abort-run',
@@ -278,17 +765,39 @@ export const desktopIpcSchema = z.object({
     // 终态历史）。UI「后台任务」条 hydrate（重启后 interrupted 如实呈现，R7）数据源；运行期
     // 增量走 bg-update 事件（本查询只在项目打开/面板挂载时调）。
     'agent:bg-tasks',
+    AGENT_RESUMABILITY_CHANNELS.resumeBgTask,
+    AGENT_RESUMABILITY_CHANNELS.listInterruptedWork,
+    AGENT_RESUMABILITY_CHANNELS.recoverInterruptedWork,
     'agent:compact-session',
     'agent:list-skill-packages',
     'agent:set-package-enabled',
     'agent:set-skill-enabled',
+    // ── MR-3 M2 接缝 D（mcp-entry）：现有 MCP 配置面/确认 DTO 通道 ──
+    // 正常安装默认注册；注册不执行工具、模型或 OAuth，启用/权限仍由宿主验证。
+    'mcp:servers',
+    'mcp:discover-external-configs',
+    'browser-research:list',
+    'browser-research:control',
+    'research-author:detail',
+    'research-author:stage',
+    'research-author:decide',
+    'research-author:apply',
+    'research-author:repair-index',
+    // ── Wave 9B：Visual Studio / Hybrid Compiler / Dictionary FTS / Personal Codex /
+    //    Visual Director / Cover Studio / Publish / Export Visual 通道（纯字符串常量单源
+    //    contracts/channels.ts，推送通道 VISUAL_STUDIO_EVENT_CHANNELS 不进 invoke enum）──
+    ...Object.values(VISUAL_STUDIO_IPC_CHANNELS),
+    // ── Wave 10：Craft-KB 浏览/覆写/技能 + 跨书个人预设包中心（纯字符串常量单源
+    //    contracts/channels.ts，Preload 沙箱零 Zod）──
+    ...Object.values(CRAFT_KB_IPC_CHANNELS),
+    ...Object.values(PRESET_HUB_IPC_CHANNELS),
     'log:open-dir',
     'log:write',
     'app:get-version',
     'update:check',
     'update:download',
     'update:install',
-  ])
+  ]),
 });
 
 /* ── Skill Package types ── */
@@ -314,10 +823,59 @@ export type RegisteredProject = {
   /** Absolute path to the project folder (also the registry's unique fingerprint). */
   path: string;
   coverImage?: string;
+  /** Lightweight summary metadata cached from project.yaml during project:list-registered. */
+  logline?: string;
+  synopsis?: string;
+  genre?: string;
+  chapterCount?: number;
   /** ISO timestamp of the last time the project was opened. */
   lastOpenedAt?: string;
   createdAt: string;
   updatedAt: string;
+};
+
+export type ProjectShellSnapshot = {
+  projectId: string;
+  openEpoch: number;
+  meta: Record<string, unknown>;
+  creativeFields: Record<string, unknown>;
+  fieldMetadata?: Record<string, unknown>;
+  sceneGraphSnapshot?: unknown;
+  storedChapters: Array<Record<string, unknown>>;
+  initialWordCount: number;
+};
+
+export type ReconcileChaptersMetaResult = {
+  openEpoch: number;
+  chapters: Array<Record<string, unknown>>;
+  totalWordCount: number;
+  changed: boolean;
+};
+
+export type ProjectHydrationProgressPhase = 'shell' | 'chapters' | 'sources' | 'indexing' | 'ready';
+
+export type ProjectHydrationProgressEvent = {
+  projectPath: string;
+  epoch: number;
+  phase: ProjectHydrationProgressPhase;
+  current?: number;
+  total?: number;
+};
+
+export type ExportManuscriptPdfPayload = {
+  outputPath?: string;
+  suggestedFileName?: string;
+  useSaveDialog?: boolean;
+  locale?: string;
+  title: string;
+  html: string;
+};
+
+export type ExportManuscriptPdfResult = {
+  ok: boolean;
+  outputPath?: string;
+  cancelled?: boolean;
+  error?: string;
 };
 
 export type ProjectLifecycleError =
@@ -333,7 +891,15 @@ export type ProjectLifecycleResult =
 
 /* ── Shared types ── */
 
-export type { ModelCapability, ModelProtocol, DiscoveredModel, ApiKeyConfig, ApiKeyEntry, ModelConfig, ResolvedModel } from './contracts/model';
+export type {
+  ModelCapability,
+  ModelProtocol,
+  DiscoveredModel,
+  ApiKeyConfig,
+  ApiKeyEntry,
+  ModelConfig,
+  ResolvedModel,
+} from './contracts/model';
 
 /* ── Usage panel（09-12 usage-panel，design §3——usage:overview 载荷契约）── */
 export type {
@@ -384,13 +950,7 @@ export type RemoteModel = {
 
 /* ── CLI-form provider model discovery（09-12 agy provider W4）── */
 
-/**
- * Request to discover models from a CLI-form provider: spawns
- * `<cliExecutable> models` and parses the two-column TSV output
- * (`slug<TAB>显示名`, machine-verified shape). An empty/absent
- * `cliExecutable` asks the shell to try its default install candidates
- * (Windows: `%LOCALAPPDATA%\agy\bin\agy.exe`, then `agy.exe` on PATH).
- */
+/** Legacy Antigravity catalog request; delegates to the same provider discovery as model:discover-cli. */
 export type ListCliModelsRequest = {
   cliExecutable?: string;
 };
@@ -401,37 +961,30 @@ export type ListCliModelsRequest = {
  * → run `agy` in a terminal first), `executable-not-found` (path/PATH miss),
  * `discovery-failed` (everything else, `detail` carries the stderr excerpt).
  */
-export type CliModelDiscoveryErrorCode = 'not-logged-in' | 'executable-not-found' | 'discovery-failed';
+export type CliModelDiscoveryErrorCode =
+  | 'not-logged-in'
+  | 'executable-not-found'
+  | 'discovery-failed';
 
-/**
- * Discovery result. On success `resolvedExecutable` echoes the executable that
- * actually ran (the auto-detected default when the request left it empty) so
- * the renderer can persist a concrete path — the key schema requires one.
- */
-export type CliModelDiscoveryResult =
+/** Legacy envelope. The detected executable is readonly metadata; empty settings retain auto selection. */
+export type CliModelDiscoveryResult = (
   | { ok: true; resolvedExecutable: string; models: RemoteModel[] }
-  | { ok: false; error: CliModelDiscoveryErrorCode; detail?: string };
+  | { ok: false; error: CliModelDiscoveryErrorCode; detail?: string }
+) & {
+  /** Full provider metadata; catalog success is not authentication or dispatch authority. */
+  discovery?: import('./contracts/cliBridge').CliDiscoveryResult;
+};
 
 /* ── CLI-form provider credential probe（09-19 dogfood R4）── */
 
-/**
- * Probe verdict for one CLI-form key. `agy models` does NOT verify the login
- * (an unauthenticated run still lists models), so the probe runs a tiny real
- * generation (`<cliExecutable> -p "hi"`) and classifies the outcome:
- *   - `ok`: exit 0, non-empty stdout, no auth signal.
- *   - `auth-dead`: output hit the shared auth-signal word list (model-protocols
- *     `isAuthError` — same single source as the driver's error classifier and
- *     the `agy models` discovery path).
- *   - `error`: everything else (timeout / crash / empty output); `detail`
- *     carries a raw excerpt for the settings-page tooltip.
- */
+/** Legacy probe values remain wire-compatible; the retired endpoint only returns error. */
 export type CliProbeStatus = 'ok' | 'auth-dead' | 'error';
 
-/** One stored probe outcome (per keyId, in shell memory only — never persisted). */
+/** Compatibility error response; no generation, authentication check or stored probe is performed. */
 export type CliProbeSnapshot = {
   keyId: string;
   status: CliProbeStatus;
-  /** ISO timestamp of when this probe ran. */
+  /** ISO timestamp of the compatibility response. */
   probedAt: string;
   /** Raw failure excerpt (error verdicts only) — tooltip face, not a log face. */
   detail?: string;
@@ -478,47 +1031,35 @@ export type AgyBridgeRevokeResult =
   | { ok: false; error: 'active-sessions'; activeSessions: string[] }
   | { ok: false; error: 'operation-failed' };
 
-/* ── Closure 文本 Agent（09-19-cli-builtin-tool-whitelist W3）── */
-
-/**
- * 真实全局 agent.md 文件四态（design §1.2）：current（Closure 尾标记 + hash 一致）/
- * stale（有标记但 hash ≠ 当前生成器输出——启动对账即修）/ foreign（存在但无标记——
- * 外来文件，绝不覆盖/误删）/ missing（启动对账即修）。
- */
-export type AgyTextAgentFileState = 'current' | 'stale' | 'foreign' | 'missing';
+/* ── Closure 文本 Agent（09-19-cli-builtin-tool-whitelist W3；09-25 工作区通道切换瘦身）── */
 
 /**
  * 文本 Agent 状态读面（agy-text-agent:status / enable / disable 写后回显）：
- * - enabled = 开关维（无 declined 记录 = 默认开启，prd R4）；cliKeyPresent = 启用前提
- *   第二半（存在任一 antigravity-cli provider key）——两者齐备才实际挂 agent。
- * - shadowedBy ≠ 空 = 同 frontmatter `name` 遮蔽警示（agy 对同名零警告静默竞速——装机
- *   探针定谳；路径级 foreign 检测罩不住，一层扫描外来路径呈报，宁误报不漏报，不代删；
- *   不阻断我方文件维护）。
+ * - enabled = 开关维（无 declined 记录 = 默认开启）；cliKeyPresent = 启用前提第二半
+ *   （存在任一 antigravity-cli provider key）——两者齐备才实际挂 agent。
+ * - 09-25 通道切换（工作区注入，每 spawn 现写进程临时 cwd）：注入构造上恒 current，
+ *   无文件态/遮蔽/agent 路径面——原 `fileState`/`shadowedBy`/`agentFilePath` 三字段随
+ *   全局通道守门机械退役删除。
  */
 export type AgyTextAgentStatusView = {
   enabled: boolean;
   cliKeyPresent: boolean;
-  fileState: AgyTextAgentFileState;
-  /** 同 frontmatter `name` 遮蔽我方的外来 agent.md 绝对路径（空 = 无遮蔽）。 */
-  shadowedBy: string[];
-  /** 真实全局 agent.md 绝对路径（卡片披露 + 冲突态展示）。 */
-  agentFilePath: string;
-  /** 同意状态文件路径（仅记显式 declined）。 */
+  /** 同意状态文件路径（仅记显式 declined；披露与排障用）。 */
   consentFilePath: string;
 };
 
 /**
- * agy-text-agent:enable 模式 A 结果：foreign-conflict = 外来同名文件压住我方路径（拒写
- * 不覆盖——路径经 status 的 agentFilePath 呈现，不代删）；operation-failed = 写失败
- * （warn 记日志不上抛）。成功附写后状态视图。
+ * agy-text-agent:enable 结果（09-25 通道切换后 = 纯同意翻转）：清 declined 记录，无
+ * 文件副作用（工作区注入由 resolver 在每次 spawn 前现写，开关即刻对新 spawn 生效）；
+ * operation-failed = 同意存储写失败（warn 记日志不上抛）。成功附写后状态视图。
  */
 export type AgyTextAgentEnableResult =
   | { ok: true; view: AgyTextAgentStatusView }
-  | { ok: false; error: 'foreign-conflict' | 'operation-failed' };
+  | { ok: false; error: 'operation-failed' };
 
 /**
- * agy-text-agent:disable 模式 A 结果：declined 记住 + 自有文件回收（验 Closure 尾标记
- * 才删——外来文件绝不动）。
+ * agy-text-agent:disable 结果（09-25 通道切换后 = 纯同意翻转）：记 declined（后续
+ * spawn 恒走无 agent 车道），无文件副作用。
  */
 export type AgyTextAgentDisableResult =
   | { ok: true; view: AgyTextAgentStatusView }
@@ -526,27 +1067,15 @@ export type AgyTextAgentDisableResult =
 
 /* ── Generation IPC payloads ── */
 
-/**
- * Model reference used in generation requests.
- * Points to a specific key + model combination.
- */
-export type ModelRef = {
-  keyId: string;
-  modelId: string;
-};
+import type { ModelRef } from './ipc/agentSessionTypes';
 
-export type GenerateTextPayload = {
-  ref: ModelRef;
-  request: TextGenerationRequest;
-  /**
-   * Ordered fallback chain behind `ref` (09-12 子2 fallback chains): the
-   * hand-written mirror of generateTextPayloadSchema's additive `fallbacks` —
-   * ABSENT = zero-default single-model path; ≥1 entries = the gateway loop
-   * advances through them on fallback-eligible failures. Normalized wire form
-   * ({ref, thinking?} — never the raw slot fields).
-   */
-  fallbacks?: GenerateFallbackEntry[];
-};
+export type {
+  AgentBehaviorMode,
+  AgentSessionSummaryDto,
+  CreateAgentSessionInput,
+  GenerateTextPayload,
+  ModelRef,
+} from './ipc/agentSessionTypes';
 
 export type GenerateImagePayload = {
   ref: ModelRef;
@@ -592,11 +1121,16 @@ export type RunStorySyncResult = {
  * - chapterId：可选，用户工作台选章直传（4.1 Step 4；绕过 episode.index→sort_order 映射推断，优先）。
  */
 export type RunChapterChainInput = {
+  actionId: string;
   projectPath: string;
   episodeId: string;
   chapterBrief?: ChapterBrief;
   sceneIds?: string[];
   chapterId?: string;
+  readContext?: import('./contracts/read-context').ReadContextSelection;
+  launchMode?: 'manual_author' | 'ai_draft';
+  enforceReadinessValve?: boolean;
+  skipReadinessValve?: boolean;
 };
 
 /**
@@ -625,6 +1159,7 @@ export type RunChapterChainInput = {
 export type ResumeChapterChainInput = {
   projectPath: string;
   sessionId: string;
+  expectedRunId?: string;
   chapterId?: string;
   action: 'continue' | 'accept' | 'redo' | 'abort';
   feedback?: string;
@@ -695,6 +1230,12 @@ export type CompileRevisionIntentResult = {
  * 据此持久化 chapters/*.md + project.yaml + story_decisions。同 draftText 豁免 context isolation。
  */
 export type RunChapterChainSummary = {
+  incompleteOutput?: import('./contracts/chapter-review-presentation').IncompleteChapterOutput;
+  manualAuthor?: import('./contracts/manual-chapter').PiNativeManualChapterAuthorRef;
+  storySyncDraft?: import('./contracts/workbench').WorkbenchDraftRef;
+  runId?: string;
+  modelSelections?: import('./contracts/piDialoguePorts').ChainModelSelected[];
+  modelFallbacks?: import('./contracts/piDialoguePorts').ChainModelFallback[];
   status: string;
   routeDecision?: {
     decision: string;
@@ -723,6 +1264,20 @@ export type RunChapterChainSummary = {
    * 供裁决器子 agent 初审 + 用户裁决（Story 4.6）。非 escalate 缺省。
    */
   escalateFindings?: EscalateFinding[];
+  /**
+   * Story 9.6（复审 B1 选型 b）：「需查证」清单（severity=info ∧ flag='needs-verification' 的
+   * authenticity finding 机械投影）。全路径抽取（非 escalate 专属——需查证是研究 TODO 非裁决项），
+   * 呈现走 write_chapter 输出「本章 N 处建议查证」清单段。无命中缺省。additive optional（零
+   * migration）。镜像 agent RunSnapshotSummary.needsVerification（两处平行 type 同步，B01 纪律）。
+   */
+  needsVerification?: NeedsVerificationItem[];
+  /**
+   * Story 9.6（09-25 CR 批 CR-7）：「需查证」**真总数**——needsVerification 列表 cap 10 控量，
+   * 本字段携带全量扫描的真命中数（> 列表长 = 被控量截断）。渲染层头行「本章 N 处建议查证」用
+   * 真总数（cap 后列表长度会静默缩水真值）。needsVerification 缺省时缺省。镜像 agent
+   * RunSnapshotSummary.needsVerificationTotal（两处平行 type 同步，B01 纪律）。
+   */
+  needsVerificationTotal?: number;
   /**
    * Story 4.3：status='paused' 时链段暂停的 checkpoint 阶段（brief/draft/verdict）。供 leader / UI 决定 review
    * 形态（draft→prose-review 面板 / brief→对话软门 / verdict→PatchReview）。非 paused 缺省。
@@ -841,249 +1396,26 @@ export type RunChapterChainSummary = {
    * .compileReport（两处平行 type 同步，B01 纪律——research-brief.ts compileReportSchema 单源守形）。
    */
   compileReport?: CompileReport;
+  /**
+   * 写章链中途因 error / aborted 停止但已有已完成节点或半截正文快照时为 true——
+   * 指示 durable checkpoint 未封存墓碑，可直接经 resume-chapter-chain action='continue' 从断点续跑。
+   */
+  resumable?: boolean;
+  /** 中途报错或停止时所处/失败的节点 id（供 UI 展示「从第 X 步续跑」及诊断）。 */
+  failedNodeId?: string;
+  /** 快照内已完成节点数（completedNodes.length）。 */
+  completedNodeCount?: number;
+  /** 快照内已完成节点 id 列表（供前端精确判定续跑进度）。 */
+  completedNodes?: string[];
+  /** 写手节点长流中断时是否已暂存半截正文（≥300 字保护通道）。 */
+  partialDraftSaved?: boolean;
+  /** Wave 7 M7：当 status='blocked' 且由正式动笔前总阀门拦截时附带完整阀门诊断与 A/B 双轨补齐清单。 */
+  readinessValve?: PreWriteReadinessIpcResult;
   errors: string[];
 };
 
-export type UserPreferencesConfig = {
-  theme: string;
-  locale: string;
-  /** Whether to silently check for updates on startup. Defaults to true. */
-  autoCheckUpdates?: boolean;
-  /** @deprecated Custom manifest URL — superseded by the electron-updater GitHub feed. Read for back-compat only. */
-  updateManifestUrl?: string;
-  /** Reading font family for editor + agent panel body text. CSS font-family value or font stack name. */
-  readingFontFamily?: string;
-  /** Reading font weight for editor + agent panel body text (e.g. 400 / 500 / 600). */
-  readingFontWeight?: number;
-  /** Reading font scale multiplier for editor + agent panel body text (1 = default). */
-  readingFontScale?: number;
-
-  // ── Writing settings ──
-  paragraphIndent?: boolean;
-  showWordCount?: boolean;
-  /** Whether auto-save is enabled. When false, only manual Ctrl+S saves. Defaults to true. */
-  autoSaveEnabled?: boolean;
-  /** Auto-save debounce interval in milliseconds. Defaults to 1500. */
-  autoSaveInterval?: number;
-  /** Whether the manuscript/code editors enable native browser spellcheck. Defaults to false. */
-  spellCheck?: boolean;
-  /** Target character count for the active document. 0 = no goal. Defaults to 0. */
-  wordCountGoal?: number;
-
-  // ── Appearance settings ──
-  editorLineHeight?: number;
-
-  // ── App wallpaper（08-25 全窗口背景，壁纸式不分区）──
-  /**
-   * Full-window wallpaper image URL (`orison-file:///` + absolute path of a
-   * copy under `userData/wallpaper/` — the copy decouples the background from
-   * the source file). Empty/undefined = no wallpaper.
-   */
-  wallpaperUrl?: string;
-  /** Wallpaper image opacity 0.1–1.0 (default 1). 10% floor keeps it visible. */
-  wallpaperOpacity?: number;
-  /**
-   * Frosted-glass blur radius for the wallpaper layer, in px (0–50 integer,
-   * default 0 = off). Blurs the image itself so busy backgrounds stop fighting
-   * foreground text. Purely cosmetic — no effect when no wallpaper is set.
-   * Legacy boolean `wallpaperFrost` (08-26 fixed-20px toggle) normalizes on the
-   * shell read path — true → 20, false/missing/garbage → 0 — and the write path
-   * only ever persists this numeric key (zero migration for old disk files).
-   */
-  wallpaperFrostBlur?: number;
-
-  // ── Context compaction (conversation window) ──
-  /**
-   * Conversation context-compaction controls. `redlinePercent` is the
-   * context-window usage percentage (50–100, default 95) at which automatic
-   * compaction triggers — below the redline nothing is compacted (thinking
-   * history etc. is preserved verbatim). 95 ≈ "compact only when the window is
-   * nearly full", leaving headroom for the reply. Persisted flat as
-   * `contextCompaction.redlinePercent`; the shell read path clamps to 50–100
-   * and falls back to the default on illegal/missing values.
-   */
-  contextCompaction?: { redlinePercent: number };
-
-  // ── Global interface scale（08-26 structure-rebuild R8）──
-  /**
-   * Whole-app UI zoom level. Must be a finite number within the legal band;
-   * anything else (hand-edited YAML / corrupt value / missing key on legacy
-   * files) clamps back or falls back to 1 at every consumption point — see
-   * clampInterfaceScale. NOTE: this preference is persisted and displayed by
-   * the renderer, but APPLIED by the shell (webContents.setZoomFactor), not as
-   * CSS zoom / root font-size — mechanism trade-offs are documented at the
-   * helper below.
-   */
-  interfaceScale?: number;
-
-  // ── In-app usage ledger retention（09-12 usage-panel，R5 数据治理）──
-  /**
-   * closure_llm_log 滚动保留窗天数（启动期 prune + 变更即 prune + 清空）。缺省 90；
-   * 手改合法带 [7, 730]——带外值在每个消费点经 clampUsageRetentionDays 归位（mirror
-   * interfaceScale 的 lenient-read 形态）。「累计」语义 = 保留窗内累计（prune 后历史
-   * 不可恢复，UI 文案如实标注）。配置读写搭既有 config:load/save-user-preferences
-   * 通道（shell 读侧默认合并归位，W3 接线）。
-   */
-  usageRetentionDays?: number;
-
-  // ── Monthly LLM budget（C3.2 W3：软警硬拦）──
-  /**
-   * 月度 ¥ 软线：月累计（估算值，无价行不计）过线 → 面板 soft 态 + 渲染端一次性提醒；
-   * **只警不拦**。缺席 = 不设。persisted flat as `budgetSoftCny`；跨字段 soft ≤ hard 的
-   * 响亮校验落 validateBudgetCapsForSave（save handler 拒写 + UI 表单内联预检——
-   * preferences 无 zod schema 面，must-fix#4），读侧 lenient normalizeBudgetCaps 钳平。
-   */
-  budgetSoftCny?: number;
-  /**
-   * 月度 ¥ 硬线：月累计过线 → **新 LLM 调用被 BudgetExceededError 拦截**（'budget'
-   * ineligible，回退链不烧；被拦调用如实落 budget 失败行）。缺席 = 不拦。
-   */
-  budgetHardCny?: number;
-};
-
-/** Preset levels offered in Settings ▸ 外观; rendered as 85% / 100% / 115% / 130%. */
-export const INTERFACE_SCALE_PRESETS = [0.85, 1, 1.15, 1.3] as const;
-/** Legal hand-edit band; out-of-band values clamp back (shell read/write + renderer defensive). */
-export const INTERFACE_SCALE_MIN = INTERFACE_SCALE_PRESETS[0];
-export const INTERFACE_SCALE_MAX = INTERFACE_SCALE_PRESETS[INTERFACE_SCALE_PRESETS.length - 1];
-
-/**
- * R8 default zoom (single source). The `UserPreferencesConfig.interfaceScale` schema
- * key stays optional (legacy files without it are the normal case), so consumers
- * reference THIS constant instead of re-deriving from
- * `DEFAULT_USER_PREFERENCES.interfaceScale` — that shape forces either a `!`
- * assertion or a scattered `?? 1` at every consumption point; both vanish when
- * the default lives here (BMad CR 组4：interfaceScale 契约单一化).
- */
-export const INTERFACE_SCALE_DEFAULT: number = INTERFACE_SCALE_PRESETS[1];
-
-// ── Usage ledger retention band（09-12 usage-panel，design §3 搭车 preferences）──
-// 先于 DEFAULT_USER_PREFERENCES 声明（mirror INTERFACE_SCALE_DEFAULT 位次——const
-// 无提升，DEFAULT 在模块求值期即引用）。
-export const USAGE_RETENTION_DAYS_DEFAULT: number = 90;
-/** 手改合法带下界（更短窗口抹掉「近 7 日」聚合意义）。 */
-export const USAGE_RETENTION_DAYS_MIN = 7;
-/** 手改合法带上界（两年——无界增长违 R5「过期行删除」本义）。 */
-export const USAGE_RETENTION_DAYS_MAX = 730;
-
-/**
- * Clamp an arbitrary (possibly corrupt) usageRetentionDays into the legal band
- * — NaN / non-number / missing → default 90；带外值钳到最近边界。shell prune 消费点
- * 与 UI 保存路径共用（clamp-before-persist 保磁盘恒合法，mirror clampInterfaceScale）。
- */
-export function clampUsageRetentionDays(value: unknown): number {
-  if (!Number.isFinite(value as number)) return USAGE_RETENTION_DAYS_DEFAULT;
-  return Math.min(
-    USAGE_RETENTION_DAYS_MAX,
-    Math.max(USAGE_RETENTION_DAYS_MIN, value as number),
-  );
-}
-
-// ── Monthly budget caps（C3.2 W3 软警硬拦——mirror clampUsageRetentionDays 位次）──
-// 缺席 = 不设 → DEFAULT_USER_PREFERENCES 不带这两键（加键零迁移：新键缺省即旧行为）。
-
-/** 手改 sanity 带上界（¥ 百万——防手滑多零放大告警/拦截面；负值/非有限 = 不设）。 */
-export const BUDGET_CNY_MAX = 1_000_000;
-
-/**
- * 单键钳：有限正数 → min(BUDGET_CNY_MAX, v)；NaN/Infinity/非数/非正 → undefined
- * （键不设 = lenient 读的「缺席」形态，不硬造 0——CR-18 同族）。
- */
-export function clampBudgetCny(value: unknown): number | undefined {
-  if (typeof value !== 'number' || !Number.isFinite(value) || value <= 0) return undefined;
-  return Math.min(BUDGET_CNY_MAX, value);
-}
-
-/** normalizeBudgetCaps 结果：条件展开两键 + 病态钳平旗（调用方据旗 warn）。 */
-export type BudgetCapsPair = {
-  softCny?: number;
-  hardCny?: number;
-  /** true = 盘面 soft > hard 已被读侧以 hard 为准钳平（病态双值不炸面板不炸 gate）。 */
-  softClampedToHard: boolean;
-};
-
-/**
- * 跨字段钳（C3.2 W3 must-fix#4：preferences 无 zod schema，soft ≤ hard 校验落 clamp 族
- * 纯函数非 zod refine throw）。读侧 lenient：soft > hard → 以 hard 为准（soft 钳到 hard）；
- * 读侧调用方（shell readUserPreferences / gate 闭包）据 softClampedToHard warn。
- */
-export function normalizeBudgetCaps(softCny: unknown, hardCny: unknown): BudgetCapsPair {
-  const hard = clampBudgetCny(hardCny);
-  const soft = clampBudgetCny(softCny);
-  if (soft !== undefined && hard !== undefined && soft > hard) {
-    return { softCny: hard, hardCny: hard, softClampedToHard: true };
-  }
-  return { softCny: soft, hardCny: hard, softClampedToHard: false };
-}
-
-/**
- * save 侧响亮校验：soft > hard 返错误描述（shell save handler 据此拒写 + UI 表单内联
- * 预检同用此函数——文案单源），合法返 null。线不设（undefined/非法值）不算违规。
- * CR-6（c3-2 CR 批）：消息中文化人话——payload 经 IPC rejection 直达用户（模式 B 语义
- * 保留：throw 拒写不上盘），开发串不留用户可见面。
- */
-export function validateBudgetCapsForSave(softCny: unknown, hardCny: unknown): string | null {
-  const soft = clampBudgetCny(softCny);
-  const hard = clampBudgetCny(hardCny);
-  if (soft !== undefined && hard !== undefined && soft > hard) {
-    return `软线金额（¥${soft}）须不大于硬线金额（¥${hard}）`;
-  }
-  return null;
-}
-
-/** Single source of truth for user-preference defaults, shared by main + renderer. */
-export const DEFAULT_USER_PREFERENCES: UserPreferencesConfig = {
-  theme: 'system',
-  locale: 'system',
-  autoCheckUpdates: true,
-  readingFontWeight: 400,
-  readingFontScale: 1,
-  paragraphIndent: true,
-  showWordCount: true,
-  autoSaveEnabled: true,
-  autoSaveInterval: 1500,
-  spellCheck: false,
-  wordCountGoal: 0,
-  editorLineHeight: 1.75,
-  wallpaperOpacity: 1,
-  wallpaperFrostBlur: 0,
-  contextCompaction: { redlinePercent: 95 },
-  interfaceScale: INTERFACE_SCALE_DEFAULT,
-  usageRetentionDays: USAGE_RETENTION_DAYS_DEFAULT,
-};
-
-/* ── Global interface scale（08-26 structure-rebuild R8）──
- *
- * 需求：偏好键 interfaceScale，四档预设 [0.85, 1.0, 1.15, 1.3]，默认 1.0；启动即生效
- * + 设置内改动即时生效，无需重启；解析失败回退默认 1.0，不得白屏。
- *
- * 施加方式选型（考察结论钉在此处——单源决策点）：
- * ① CSS `zoom` 施加于应用根元素 —— 否决。本仓有十余个 clientX/Y / getBoundingClientRect
- *    驱动的定位面（AgentInput 右键菜单、TiptapEditor、FileTabBar、ProjectTree、
- *    ResizeHandle 拖宽、结构页 SceneEditPopover / TimelineContextMenu 等）。CSS zoom
- *    生效时事件坐标仍是视口系，而这些面的 inline left/top px 会被有效 zoom 放大——
- *    指针锚定与拖拽数学全体漂移；结构页面正处于并行重构禁区（不可越界修复）。
- * ② 根 font-size 缩放 —— 否决。只覆盖 rem 消费面（scales.css 的间距/圆角/字号 token
- *    是 rem），而结构页 SVG 几何常量等 px 字面量不随动：非「整体」缩放，1.15+ 即出
- *    「文字涨框格不涨」的错位，恰好砸在本次重构的页面上。
- * ✔ 采用 Electron webContents.setZoomFactor（Chromium 原生页面级缩放，与浏览器
- *   Ctrl+滚轮同语义）：视口本身重标定，事件坐标 / fixed 浮层 / rect 实测三方保持自洽，
- *   全仓零逐组件适配点，渲染层不做任何 DOM 施加（白屏无从谈起）。施加点两处：
- *   createWindow 启动读盘一次 + config:save-user-preferences 落盘后对发起方 sender
- *   即时施加。
- */
-/**
- * Clamp an arbitrary (possibly corrupt) interfaceScale value into the legal
- * band. NaN / non-number / missing → default 1; out-of-band numbers clamp to
- * the nearest preset bound — same lenient-read story as redlinePercent and
- * wallpaperOpacity. Used by the shell YAML read path, the shell write path
- * (clamp-before-persist keeps the disk file always legal), AND defensively by
- * the renderer store so a malformed disk value can never reach setZoomFactor.
- */
-export function clampInterfaceScale(value: unknown): number {
-  if (!Number.isFinite(value as number)) return INTERFACE_SCALE_DEFAULT;
-  return Math.min(INTERFACE_SCALE_MAX, Math.max(INTERFACE_SCALE_MIN, value as number));
-}
+export * from './contracts/user-preferences';
+import type { UserPreferencesConfig, WindowMaterialState } from './contracts/user-preferences';
 
 /** A font file the user imported into the app's font folder. */
 export type ImportedFont = {
@@ -1127,7 +1459,15 @@ export type UpdateCheckResult =
 /** Progressive update lifecycle events pushed from main -> renderer over `update:event`. */
 export type UpdateEvent =
   | { type: 'checking' }
-  | { type: 'available'; currentVersion: string; latestVersion: string; isMajor: boolean; releaseNotes?: string; manual?: boolean; downloadUrl?: string }
+  | {
+      type: 'available';
+      currentVersion: string;
+      latestVersion: string;
+      isMajor: boolean;
+      releaseNotes?: string;
+      manual?: boolean;
+      downloadUrl?: string;
+    }
   | { type: 'not-available'; currentVersion: string }
   | { type: 'download-progress'; percent: number }
   | { type: 'downloaded'; latestVersion: string }
@@ -1170,7 +1510,7 @@ export type ProjectMutationResult = { ok: true } | { ok: false; error: string };
  * without writing; plan = restate a plan first, then execute on confirmation.
  * See design.md WP1.
  */
-export type AgentBehaviorMode = 'normal' | 'discuss' | 'plan';
+// AgentBehaviorMode single source lives in ./ipc/agentSessionTypes (re-exported above).
 
 /**
  * Story 3.5: 参与档位别名（zod 单源在 contracts/batch-runs.ts participationGearSchema；
@@ -1233,7 +1573,12 @@ export type LintApplyFixResult =
   | { ok: true; results: LintApplyFixChapterResult[] }
   | {
       ok: false;
-      error: 'no-project' | 'project-not-found' | 'engine-unavailable' | 'invalid-patches' | 'operation-failed';
+      error:
+        | 'no-project'
+        | 'project-not-found'
+        | 'engine-unavailable'
+        | 'invalid-patches'
+        | 'operation-failed';
       message?: string;
     };
 
@@ -1244,605 +1589,75 @@ export type LintApplyFixResult =
  */
 export type LintModelProbeResult = { available: boolean };
 
-export type OrisonDesktopApi = {
-  pickProjectDirectory(): Promise<string | null>;
-  createProjectDirectory(parentDir: string, name: string): Promise<string>;
-  pickCoverImage(): Promise<string | null>;
-  copyCoverImage(src: string, projectDir: string): Promise<string>;
-  importDocx(projectDir: string): Promise<string | null>;
-  docxToHtml(fullPath: string): Promise<string | null>;
-  docxToMarkdown(fullPath: string, projectDir: string): Promise<string | null>;
-  saveProjectMeta(projectDir: string, meta: Record<string, unknown>): Promise<ProjectMutationResult>;
-  /** Idempotently ensure `<projectDir>/project.yaml` exists (create-if-absent, no version bump). */
-  ensureProjectDocument(projectDir: string, meta: Record<string, unknown>): Promise<ProjectMutationResult>;
-  syncProjectMeta(projectDir: string, meta: Record<string, unknown>): Promise<ProjectMutationResult>;
-  syncChaptersMeta(projectDir: string, chapters: Array<{
-    id: string;
-    title: string;
-    sort_order: number;
-    status: string;
-    summary?: string;
-    summary_source?: string;
-    sections?: Array<{
-      id: string;
-      title?: string;
-      sort_order: number;
-      content_file: string;
-      word_count?: number;
-    }>;
-  }>): Promise<ProjectMutationResult>;
-  loadProjectMeta(projectDir: string): Promise<Record<string, unknown> | null>;
-  getLocale(): string;
-  minimize(): void;
-  maximize(): void;
-  close(): void;
-  isMaximized(): Promise<boolean>;
-  platform: string;
-  syncField(projectPath: string, field: string, data: unknown): Promise<void>;
-  applyAgentFieldPatch(projectPath: string, fieldPatch: unknown): Promise<unknown>;
-  /**
-   * Story 3.1: toggle a creative field's `locked` flag without bumping its
-   * version or marking downstream stale (distinct from syncField's user-edit
-   * path, which bumps version + marks dependents stale). Locked fields reject
-   * user edits (throw) and skip agent patches (surfaced via skipped[]).
-   */
-  toggleFieldLock(projectPath: string, field: string): Promise<void>;
-  loadProjectDocument(projectDir: string): Promise<Record<string, unknown> | null>;
-  loadModelConfig(): Promise<ModelConfig>;
-  saveModelConfig(config: ModelConfig): Promise<void>;
-  /**
-   * C3.2 W2 多套预设（载荷契约单源 contracts/model.ts taskPreset* 段）：
-   * list = 读预设目录（坏档 warn 跳过不出现在列表）；save = 快照当前全部任务档
-   * 写 `<name>.yaml`（同名覆盖语义在 UI 侧确认）；apply = 预设整组写入
-   * task-models.yaml（既有保存路径）+ 落 activePreset 标记；delete = 删档，
-   * 删到活动档时同步清 activePreset（当前指派不动）。save/apply/delete 模式 A
-   * 类型化结果，不 throw。
-   */
-  listTaskPresets(): Promise<TaskPresetSummary[]>;
-  saveTaskPreset(input: { name: string }): Promise<TaskPresetMutationResult>;
-  applyTaskPreset(input: { name: string }): Promise<TaskPresetMutationResult>;
-  deleteTaskPreset(input: { name: string }): Promise<TaskPresetMutationResult>;
-  /** Whether OS keyring encryption is available for API keys (false → plaintext on disk). */
-  isKeyEncryptionAvailable(): Promise<boolean>;
-  /**
-   * Story 3.6 WP10: read the「研究与视觉」settings aggregate — research net proxy
-   * tier + search-engine chain config (API keys REDACTED to '' + `*Set` flags) +
-   * doc-parser endpoint config + read-only wiki presets. Never throws for a
-   * corrupt sidecar (each side degrades to its default).
-   */
-  loadResearchConfig(): Promise<ResearchConfigView>;
-  /**
-   * Story 3.6 WP10: persist the research settings aggregate (all three sidecars).
-   * Search-engine API keys use the writeModelConfig sentinel: '' / undefined =
-   * keep the persisted key. Schema violations (e.g. `custom` proxy without a
-   * proxyUrl, docParser type without baseUrl) reject with the Zod message.
-   */
-  saveResearchConfig(config: ResearchConfigSave): Promise<void>;
-  /**
-   * Story 3.6 WP10: probe the configured doc-parser endpoint (`GET {base}/health`,
-   * force refresh — bypasses the per-process cache so the settings-page lamp
-   * reflects the just-saved config).
-   */
-  probeResearchDocParser(): Promise<DocParserProbeResult>;
-  /**
-   * Story 3.6 WP10: run the vision-model canary probe (known-answer image →
-   * silent-strip detection, design D4) against the given `{keyId, modelId}` ref.
-   */
-  canaryProbeVision(ref: ModelRef): Promise<VisionCanaryResult>;
-  listRemoteModels(request: ListRemoteModelsRequest): Promise<RemoteModel[]>;
-  /**
-   * 09-12 agy provider W4: discover models from a CLI-form provider
-   * (`<cliExecutable> models`, two-column TSV). Typed result (模式 A) —
-   * `not-logged-in` drives the inline login guidance on the settings page.
-   */
-  listCliModels(request: ListCliModelsRequest): Promise<CliModelDiscoveryResult>;
-  /**
-   * 09-19 dogfood R4: read the latest CLI credential-probe snapshots (per
-   * keyId, shell memory only). Keys with no stored result are absent — the
-   * renderer renders them as「未探测」. Snapshots for deleted keys are filtered
-   * against the on-disk config at read time.
-   */
-  cliProbeStatus(): Promise<Record<string, CliProbeSnapshot>>;
-  /**
-   * 09-19 dogfood R4: run a credential probe for one saved CLI-form key right
-   * now (settings-page「测试连接」button) and return the fresh snapshot. A tiny
-   * real generation (`<cliExecutable> -p "hi"`, 30s cap) — 模式 A, never throws
-   * for an expected failure (an unresolvable key yields an `error` snapshot).
-   */
-  cliProbeRun(input: { keyId: string }): Promise<CliProbeSnapshot>;
-  generateText(payload: GenerateTextPayload): Promise<TextGenerationResponse>;
-  generateImage(payload: GenerateImagePayload): Promise<ImageGenerationResponse>;
-  generateEmbedding(payload: GenerateEmbeddingPayload): Promise<EmbeddingResponse>;
-  rerank(payload: RerankPayload): Promise<RerankResponse>;
-  /**
-   * Trigger a full rebuild of the global craft KB index (~/.orison/craft-kb/ +
-   * bundled seeds): DROP+reCREATE the vec0 table on a dim change + re-embed every
-   * craft doc. Returns a typed result; `ok:false` carries a stable error code for
-   * the renderer (Story 2.1 CR-craft-kb-011).
-   */
-  rebuildCraftKb(): Promise<CraftRebuildResult>;
-  /**
-   * Story 2.7: fetch derived-index status for the KB index management page —
-   * craft (global) counts + the current project's story counts (project_assets
-   * + asset_cards), with pending_embed + model provenance. `projectId` omitted
-   * when no project is open (story counts return zero / null).
-   */
-  getIndexStatus(input: { projectId?: string }): Promise<IndexStatus>;
-  /**
-   * Story 2.7: rebuild the current project's story derived index (project_assets
-   * via `reindexAll` + asset_cards via `reindexAssetCards`) under the resolved
-   * embedding model — the manual escape hatch complementary to the watcher.
-   * Returns a typed result; `ok:false` carries a stable error code (模式 A).
-   */
-  rebuildStoryIndex(input: { projectId: string }): Promise<StoryRebuildResult>;
-  /**
-   * Story 4.0: trigger the chapter-chain subgraph for a given episode (dogfood +
-   * test entry; leader `write_chapter` tool is the agent-side mirror). Loads the
-   * project, assembles initialArtifacts (scene_graph + 2.3 setting prefix +
-   * ChapterBrief + promise_registry), dispatches a chapter-chain child session,
-   * and returns a RunSnapshot summary (context isolation — no internal trace).
-   */
-  runChapterChain(input: RunChapterChainInput): Promise<RunChapterChainSummary>;
-  /**
-   * Story 4.3: resume / redo / abort a paused chapter chain (structured IPC mirror of
-   * the leader write_chapter paused-review flow — UI calls this directly rather than
-   * having the leader re-interpret a user message). Reads the chainSnapshot persisted
-   * under `sessionId` (set by runChapterChain's onCheckpoint), then either continues
-   * (skip completed nodes), redoes draft-writer with feedback, or aborts (clears the
-   * snapshot). Returns the same RunChapterChainSummary shape as runChapterChain.
-   */
-  resumeChapterChain(input: ResumeChapterChainInput): Promise<RunChapterChainSummary>;
-  /**
-   * 链流程重排 W4（R6 / 09-13 子3 W6 preload 暴露）：查询注册章的衍生状态新鲜度（章卡
-   * stale 徽标 + 「重提取」按钮态数据源）。轻量 best-effort 查询——loadProject 失败 / 未注册
-   * db 返空 chapters（如实：从未提取），不 throw。镜像 `chapterDerivationStatusInputSchema`
-   * （chapter-chain-artifacts.ts，Zod 单源）。
-   */
-  chapterDerivationStatus(input: { projectPath: string; chapterId?: string }): Promise<ChapterDerivationStatusResult>;
-  /**
-   * 链流程重排 W4（R6 / 09-13 子3 W6 preload 暴露）：链外重提取——盘上正文 standalone 跑
-   * E 段（幂等写 world/promise/arc/summary/mention/story-sync），修复「落盘后手改正文 /
-   * E 段失败章标」的衍生状态漂移。同项目单 run 闸拒绝（reason 机器串，projectRunBusy 解析）；
-   * story-sync 反哺 patches 走档位分流（storySyncReview 人审 envelope / storySyncLanded 直落，
-   * mirror resume 终态消费）。镜像 `reExtractChapterInputSchema`（Zod 单源）。
-   */
-  reExtractChapter(input: { projectPath: string; chapterId: string; autonomy?: 'readonly' | 'suggest' | 'auto' }): Promise<ReExtractChapterResult>;
-  /**
-   * Story 7.1 Route 1：B trigger 选区指挥精修——编译改稿意图。UI 在 draft checkpoint pause 后，
-   * 用户选段 + 写粗指令 → 调本 IPC → 派 revision-optimizer 子 agent → 返 RevisionIntent（用户确认关用）
-   * OR null（编译失败 graceful）。确认后 UI 再调 resumeChapterChain(action=redo, revisionIntent=确认后的 intent)。
-   */
-  compileRevisionIntent(input: CompileRevisionIntentInput): Promise<CompileRevisionIntentResult>;
-  /**
-   * Story 2.2 WP-B: persist an accepted setting-md patch. The UI diff card
-   * calls this on accept — the shell RE-APPLIES the bounded actions against
-   * the CURRENT `settings/<settingId>.md` (never writes the stale proposed
-   * `after`), so intermediate user edits are never clobbered; a drifted
-   * anchor returns `{ok:false}` (the card toasts「文档已变化，请重新提议」).
-   * Also the persist core behind the `setting_md_update` tool's autoApply path.
-   */
-  acceptSettingMdPatch(input: AcceptSettingMdInput): Promise<AcceptSettingMdResult>;
-  /**
-   * Story 8.6 R4: append an accepted author-profile note (UI diff-card accept
-   * path). The shell appends the note as a NEW dated entry to
-   * `~/.orison/author_profile.md` against the CURRENT file — never writes the
-   * stale proposed `after` snapshot, so author edits between proposal and
-   * accept are always preserved (append-only semantics).
-   */
-  applyAuthorProfileNote(input: ApplyAuthorProfileNoteInput): Promise<ApplyAuthorProfileNoteResult>;
-  /**
-   * C1.2: run a full-manuscript static lint scan (vendored llmlint engine) —
-   * enumerate chapter prose from project.yaml (traversal-guarded, unlanded
-   * chapters skipped), scan each chapter (review=all bucket), aggregate a
-   * LintFullReport, persist `.orison/lint/full-report.json`, and return the
-   * report + chapter locator map + dry-run auto-fix patches. 模式 A — never
-   * throws; failure carries a stable error code.
-   */
-  lintScanFull(input: { projectPath: string }): Promise<LintScanFullResult>;
-  /**
-   * C1.2: LLM contextual classification of the last scan's review=agent bucket
-   * hits (shell direct model-gateway call — review-judge task slot with the
-   * default-sentinel auto-pick fallback, single structured judgment + one
-   * JSON-parse retry). No model configured / call or parse failure / no report
-   * on disk → `{degraded:true, verdicts:[]}` — the static report stays
-   * independently complete (R3 graceful degradation).
-   */
-  lintClassify(input: { projectPath: string }): Promise<LintClassifyResult>;
-  /**
-   * C1.2: apply the author-confirmed mechanical fix patches. Re-derives the
-   * deterministic fixes from the CURRENT chapter prose (idempotent replay —
-   * patch spans are scan-time artifacts, never trusted as write coordinates;
-   * authoritative file paths come from project.yaml, not the renderer payload),
-   * writes inside withProjectLock, then rescans the touched chapters to refresh
-   * `.orison/lint/<chapterId>.json` ledgers + the full-report entries.
-   */
-  lintApplyFix(input: { projectPath: string; patches: LintFixPatch[] }): Promise<LintApplyFixResult>;
-  /**
-   * C1.2 CR-014: probe whether the lint contextual-judgment model is resolvable
-   * (review-judge task slot with the default-sentinel auto-pick fallback — the
-   * SAME resolution chain lint:classify uses, resolved in the shell as the
-   * single source of truth). Pure config resolution, no network request.
-   */
-  lintModelProbe(): Promise<LintModelProbeResult>;
-  /**
-   * dogfood R2 #92：世界状态面板读面——L1 世界总览（design v2 三级缩放）。主体轻量投影（每主体
-   * 一行最后变化）+ storyTime 场锚点聚合行；写章链世界提取运行中附带 extracting 态。载荷契约
-   * 单源 contracts/world-panel.ts。
-   */
-  worldOverview(input: WorldOverviewRequest): Promise<WorldOverview>;
-  /**
-   * L2 时点详情：该 storyTime 全部变更跨主体分组（anchor 聚合行 + per-subject 组，组内 patches
-   * 可展开 value）。
-   */
-  worldSliceDetail(input: WorldSliceDetailRequest): Promise<WorldSliceDetail>;
-  /**
-   * L3 主体详情：仅全史 patches（BMad CR #4 砍除 shell 侧 reduce/reduced/issues 载荷与 `at` 参数）
-   * ——as-of 切线快照/折叠由 UI 本地纯函数重算（数据已在手零 IPC）。
-   */
-  worldSubjectDetail(input: WorldSubjectDetailRequest): Promise<WorldSubjectDetail>;
-  /**
-   * 订阅 `world:changed` 推送事件（world 数据三写入口——写章链 slice 落表 / backfill reset /
-   * amendment——事务提交后 best-effort 发射）。返回退订函数，只移除本监听器（mirror
-   * onUpdateEvent / onToolEvent 形态）。
-   */
-  onWorldChanged(callback: (event: WorldChangedEvent) => void): () => void;
-  /** 显式退订单个监听器（removeListener 本监听器，绝不 removeAllListeners）。 */
-  offWorldChanged(callback: (event: WorldChangedEvent) => void): void;
-  // ── Story 10.1 Wave D：材料库管理面（六 invoke + material:changed 推送订阅）──
-  /** 材料清单（scope 车道；Material 裁剪摘要行——列表/徽章/表单字段）。 */
-  listMaterials(input: MaterialsListInput): Promise<MaterialSummary[]>;
-  /** 全行材料详情 + 派生/原件绝对路径（打开派生 .md 校对入口 / reveal 用）。 */
-  getMaterial(input: { materialId: string }): Promise<MaterialDetail | null>;
-  /**
-   * 删除材料（D8 四清：原件 + 派生 .md + 登记行 + 双车道 chunk 行；删除前 .orison/history
-   * 快照兜底）。确认弹窗归 UI，IPC 层不二次确认。
-   */
-  deleteMaterial(input: { materialId: string }): Promise<MaterialDeleteResult>;
-  /** 重摄取（registerMaterial 完整管线入 per-scope 串行队列，回执 outcome）。 */
-  reingestMaterial(input: { materialId: string }): Promise<MaterialReingestResult>;
-  /**
-   * 批量拖入导入（外部绝对路径 → 拷入 materials/ 根 + 逐份登记；≤250/批 + 50MB/件
-   * shell 侧强制；拒收分类回报〔MaterialImportRejectionKind 六档——格式/超大/超批量/
-   * stem 冲突/敏感源/源缺失〕+ failed（拷入成功摄取失败，watcher 自愈））。
-   */
-  importMaterials(input: MaterialsImportInput): Promise<MaterialsImportResult>;
-  /**
-   * provenance 后补（F-05 六字段表单：medium/tier/author/lang/originDate/description——字段
-   * 缺省不动，nullable 字段显式 null = 清空；upsertMaterialRow 的 COALESCE 防重摄取清除）。
-   */
-  updateMaterialProvenance(input: MaterialProvenancePatchInput): Promise<MaterialProvenancePatchResult>;
-  /**
-   * 材料显示名编辑（E10.2a，design §3.1）：name 列更新（materialId 路径身份不变），落库后
-   * 广播 material:changed（reason='name-updated'——列表名刷新既有事件面）。校验 trim + 非空 +
-   * ≤ MATERIAL_NAME_MAX_CHARS，非法 → {ok:false, error:'invalid-input'}（模式 A）。
-   */
-  updateMaterialName(input: MaterialUpdateNameInput): Promise<MaterialUpdateNameResult>;
-  /**
-   * 订阅 `material:changed` 推送（材料变更全窗广播，mirror onWorldChanged——返回退订
-   * 函数，只移除本监听器，绝不 removeAllListeners）。
-   */
-  onMaterialChanged(callback: (event: MaterialChangedEvent) => void): () => void;
-  // ── E10.4（task 09-20）W1：在线解析生态（在线拉取 + 关键词发现——shell handler W1 占位、
-  //    W2 落实现；UI「在线导入」弹窗归 W4；载荷契约见下方「E10.4」段单源）──
-  /**
-   * 在线材料导入（materials:import-online——URL 直贴单条，批量由 UI 逐 URL 各调一次且
-   * ≤ MATERIAL_ONLINE_IMPORT_MAX_BATCH）：research session 拉取 + 正文抽取（抽取文本即原件）
-   * → `materials/online/<stem>-<sha8(url)>.md` 落盘 + registerMaterial 管线（provenance 预填
-   * medium/tier/url/via='web-fetch'）；失败分类六档回报（模式 A）。
-   */
-  importOnlineMaterial(input: MaterialsImportOnlineInput): Promise<MaterialsImportOnlineResult>;
-  /**
-   * 关键词发现（materials:search-online——web_search + wiki_search 既有核心并发合并去重，
-   * 零 LLM；空 query 模式 B throw）；结果行勾选后逐 URL 走 importOnlineMaterial。
-   */
-  searchOnlineSources(input: MaterialsSearchOnlineInput): Promise<OnlineSourceHit[]>;
-  // ── E10.2b（task 09-05）W3：蒸馏管线面（两 invoke；card/term/merge-review 九通道三层同步
-  //    归 W5 落地〔见下方 W5 段〕；craft:distill-progress 订阅面随 W5.5 UI 事件刷新接线）──
-  /**
-   * 批量入队蒸馏（craft:distill-run——后台执行即回；跳过项逐份回报原因
-   * not-found/not-ready/already-running/hash-unchanged；相位/终态经 craft:distill-progress 推送）。
-   */
-  craftDistillRun(input: CraftDistillRunInput): Promise<CraftDistillRunResult>;
-  /** 蒸馏进度订阅（W5.5 合流缝补——mirror onMaterialChanged 形态，返回退订函数）。 */
-  onCraftDistillProgress(callback: (event: CraftDistillProgressEvent) => void): () => void;
-  /** 材料蒸馏台账查询（craft:distill-status——省略 materialIds = 全部行；徽章取数面）。 */
-  craftDistillStatus(input: CraftDistillStatusInput): Promise<CraftDistillLedger[]>;
-  // ── E10.2b（task 09-05）W5：手艺卡人审面（card/term/merge-review 九 invoke——载荷契约
-  //    见下方「E10.2b Wave 1」段单源；craft:distill-progress 订阅面归 W5.5 UI 事件刷新接线）──
-  /** 手艺卡队列（craft:card-list——全字段可选 AND + tags OR + 置信排序；返回摘要行）。 */
-  craftCardList(input: CraftCardListInput): Promise<CraftCardSummary[]>;
-  /** 取整卡（craft:card-get——claim 四件套全文 + 讲法数组；未知 id → null）。 */
-  craftCardGet(input: { cardId: string }): Promise<CraftCard | null>;
-  /**
-   * 卡内容编辑（craft:card-patch——**编辑即降级执行点**：任何实际写库 → status 回
-   * pending_review + entry 检索行删）。rejected 卡 = `rejected-card`（须先 recover）。
-   */
-  craftCardPatch(input: CraftCardPatchInput): Promise<CraftCardPatchResult>;
-  /** 人审状态机动作 + 讲法 rank 改级（craft:card-review——verify/reject/recover；非法转换 = `invalid-state`）。 */
-  craftCardReview(input: CraftCardReviewInput): Promise<CraftCardReviewResult>;
-  /** 并排任务队列（craft:merge-review-list——默认仅待审 resolution=null）。 */
-  craftMergeReviewList(input: CraftMergeReviewListInput): Promise<CraftMergeReview[]>;
-  /** 三动作裁决（craft:merge-review-resolve——merge/independent/dismiss；已裁决再 resolve = `invalid-state`）。 */
-  craftMergeReviewResolve(input: CraftMergeReviewResolveInput): Promise<CraftMergeReviewResolveResult>;
-  /** 词目清单（craft:term-list——UI 补全 chips / 待并词表视图；含 pending）。 */
-  craftTermList(input: CraftTermListInput): Promise<CraftTerm[]>;
-  /** 核准待并词目（craft:term-approve——pending → active；非 pending = `invalid-state`）。 */
-  craftTermApprove(input: { termId: string }): Promise<CraftTermApproveResult>;
-  /** 归并词目（craft:term-merge——卡改挂 + category 跟随 + entry 检索行重写；movedCardCount = 改挂卡数）。 */
-  craftTermMerge(input: CraftTermMergeInput): Promise<CraftTermMergeResult>;
-  // ── E10.3a（task 09-05）W6：拆解管线控制面（七 invoke + decon:progress 订阅——载荷契约
-  //    见下方「E10.3a W6」段单源；拆书页 UI 归 child B）──
-  /** 创建拆解会话（decon:create——P0 落库：材料就绪门 + 在途守卫 + 双指纹快照 + P1 继承；回执带成本预估）。 */
-  deconCreate(input: DeconCreateInput): Promise<DeconCreateResult>;
-  /**
-   * 启动/续跑（decon:start——后台执行即回，进度经 decon:progress 推送）。capped 续跑的调预算
-   * 面在 `budget` 字段（start 前生效——retry 语义）；done/running 幂等 no-op。
-   */
-  deconStart(input: DeconStartInput): Promise<DeconStartResult>;
-  /** 暂停（decon:pause——优雅中断，章边界感知停，state 行保留）。 */
-  deconPause(input: DeconJobIdInput): Promise<DeconTransitionResult>;
-  /** 取消（decon:cancel——终态；重拆走新 job）。 */
-  deconCancel(input: DeconJobIdInput): Promise<DeconTransitionResult>;
-  /** 删除会话（decon:delete——job + pass_state + canon per-job 级联；事实层三表材料级保留 F-07）。 */
-  deconDelete(input: DeconJobIdInput): Promise<DeconDeleteResult>;
-  /** 会话详情（decon:get——人审取数面：断点行 + canon 六域 + 词典 + 实体；stale 时产物面为空）。 */
-  deconGet(input: DeconJobIdInput): Promise<DeconJobDetail | null>;
-  /** 会话清单（decon:list——省略 materialId = 全部）。 */
-  deconList(input: DeconListInput): Promise<DeconJob[]>;
-  /**
-   * 人审闸门确认（decon:approve-review——E10.3b 拍板①）：review 行 pending → approved 后
-   * 经 start 续跑（台账 skip 已 done pass 零重付）。invalid-state = 闸门行非 pending。
-   */
-  deconApproveReview(input: DeconApproveReviewInput): Promise<DeconApproveReviewResult>;
-  /**
-   * product 读面（decon:products——E10.3b W5）：craft 闸门卡 / 产出阅读的 findings 投影取数
-   * 通道（按 pass/passStem 前缀/unit 过滤控体量——CR-8：'p4' 茎匹配全部 p4:<dim>，含
-   * p4:style，排除逻辑留 UI）。stale/cancelled → fresh=false + 空集。
-   */
-  deconProducts(input: DeconProductsInput): Promise<DeconProductsResult>;
-  /**
-   * 报告读面（decon:reports——E10.3b W5）：省略 unit = meta 列表（不带全文）；带 kind+unit =
-   * 单取全文行。坏 kind 串 → error='invalid-input' 显式拒收（CR-24）。stale freshness 门同
-   * decon:get 纪律。
-   */
-  deconReports(input: DeconReportsInput): Promise<DeconReportsResult>;
-  /**
-   * 风格维导出（decon:export-style——E10.3b W5）：p4:style 结构化 payload merge 写目标项目
-   * settings/style.md（语义键替换/手写节保留/无卡新建）。writtenSections = 实际写入的节。
-   * 写前确认与无项目禁用提示归 UI。
-   */
-  deconExportStyle(input: DeconExportStyleInput): Promise<DeconExportStyleResult>;
-  /**
-   * stale 确认重跑（decon:confirm-rerun——E10.3b W7 小补③）：刷新双指纹为材料现值 + 复位
-   * 派生 pass 台账与产物（canon/product/report + 闸门复位 pending）后**自动 start 续跑**
-   * （材料级 P1 同新指纹产物命中则零重付）。material-not-found = 材料已删（只剩 delete 出路）。
-   */
-  deconConfirmRerun(input: DeconConfirmRerunInput): Promise<DeconConfirmRerunResult>;
-  // ── 09-12 usage-panel（子5 W3）：应用内用量面（设置页「用量」段）──
-  /**
-   * closure_llm_log 聚合读面（单载荷单 loading 态——mirror research aggregate-load 先例）：
-   * 今日 / 近 7 日 / 累计（=保留窗内）三窗合计 + byModel（近 7 日，per-(key,model,protocol)
-   * 行组）+ byTask（近 7 日，NULL 组 = 未标注）+ 最近 20 条 + retentionDays + oldestTs。
-   * 窗口边界 = 本地时区自然日（epoch ms 列 + 查询侧 JS 算日界——design §2 偏离注记①）。
-   * ¥ 估算（estimatedCost）：仅配了 per-model pricing 的行组有值，恒「仅供参考」是 UI 义务。
-   */
-  usageOverview(): Promise<UsageOverview>;
-  /**
-   * 手动清空全表（确认对话框归 UI 侧；本 handler 只做清空，清后无需 prune——全删语义）。
-   * 模式 A 类型化结果，失败 'operation-failed'。
-   */
-  usageClear(): Promise<UsageClearResult>;
-  // ── 子4 agy MCP 工具桥（09-12-agy-mcp-tool-bridge W4）：同意状态面三通道 ──
-  /**
-   * 桥状态读面（状态机四态 + 冲突规则原文 + 假宿根/同意文件路径）。每次现读（用户手改
-   * agy settings 即时反映——不信缓存，design §10）。
-   */
-  agyBridgeStatus(): Promise<AgyBridgeStatusView>;
-  /**
-   * 设置同意（allowed/declined——拒绝也记住，AC6；同意后本次运行不自动重试——用户重发，
-   * design §4.3）。成功附写后状态视图。
-   */
-  agyBridgeSetConsent(input: { consent: AgyBridgeConsentValue }): Promise<AgyBridgeConsentResult>;
-  /**
-   * 关闭回收（状态翻转回未配置 + 活动桥会话提示；用户真实全局零写入——无条目移除面，
-   * 假宿残留由启动清扫守卫覆盖）。
-   */
-  agyBridgeRevoke(): Promise<AgyBridgeRevokeResult>;
-  // ── 09-19 CLI 白名单（W3）：Closure 文本 Agent 状态面三通道 ──
-  /**
-   * 文本 Agent 状态读面（开关维 + CLI key 前提 + 文件四态 + name 遮蔽警示 + 路径）。
-   * 每次现读（文件被手删/外来覆盖即时反映——不信缓存）。
-   */
-  agyTextAgentStatus(): Promise<AgyTextAgentStatusView>;
-  /**
-   * 开启（清 declined 记录 + 立即写入最新 agent 文件；外来同名文件压住 → foreign-conflict
-   * 拒写不覆盖）。成功附写后状态视图。
-   */
-  agyTextAgentEnable(): Promise<AgyTextAgentEnableResult>;
-  /** 关闭（记 declined + 删除自有 agent 文件——验标记才删，外来文件绝不动）。 */
-  agyTextAgentDisable(): Promise<AgyTextAgentDisableResult>;
-  /** 拆解进度订阅（mirror onCraftDistillProgress 形态，返回退订函数只移除本监听器）。 */
-  onDeconProgress(callback: (event: DeconProgressEvent) => void): () => void;
-  runStorySync(payload: RunStorySyncPayload): Promise<RunStorySyncResult>;
-  loadUserPreferences(): Promise<UserPreferencesConfig>;
-  saveUserPreferences(config: UserPreferencesConfig): Promise<void>;
-  /** Enumerate fonts the user has imported into the app's font folder. */
-  listImportedFonts(): Promise<ImportedFont[]>;
-  /** Open a file picker, copy chosen font files into the app, return all imported fonts. */
-  importFonts(): Promise<ImportedFont[]>;
-  /**
-   * Open a file picker (single image), copy the chosen file into
-   * `userData/wallpaper/`, and return its `orison-file:///` URL. Null when the
-   * dialog is canceled (or the picked file is not a supported image).
-   */
-  importWallpaper(): Promise<{ url: string } | null>;
-  /** Delete the imported wallpaper files (the wallpaper directory itself is kept). */
-  clearWallpaper(): Promise<void>;
-  showItemInFolder(fullPath: string): void;
-  openPath(fullPath: string): void;
-  /** Open an external https URL in the user's default browser. */
-  openExternal(url: string): void;
-  readDirectory(projectDir: string, maxDepth?: number): Promise<FileTreeEntry[]>;
-  deleteEntry(fullPath: string): Promise<boolean>;
-  renameEntry(oldPath: string, newPath: string): Promise<boolean>;
-  createEntry(fullPath: string, isDir: boolean): Promise<boolean>;
-  readFile(fullPath: string): Promise<string | null>;
-  /** Regex text search across a project directory; returns structured hits. */
-  searchProject(projectDir: string, query: string, maxResults?: number): Promise<ProjectSearchResult[]>;
-  readFileBinary(fullPath: string): Promise<BinaryFilePayload | null>;
-  readFileBinary(fullPath: string): Promise<BinaryFilePayload | null>;
-  writeFile(fullPath: string, content: string): Promise<boolean>;
-  wordCount(projectDir: string): Promise<number>;
-  pathExists(fullPath: string): Promise<boolean>;
-  saveBase64Image(projectDir: string, input: SaveBase64ImageInput): Promise<SavedImageFile>;
-  moveProjectFile(projectDir: string, fromRelativePath: string, toRelativePath: string): Promise<string>;
-  deleteProjectFile(projectDir: string, relativePath: string): Promise<boolean>;
-  // Drag-drop import of external OS files into the project tree.
-  // 09-01 A1 additive: a non-empty `allowedExtensions` whitelist (lowercase,
-  // leading dot normalized) rejects non-matching entries in the shell (partial
-  // success — legal files still copy) and switches the return shape to
-  // ImportFilesResult; absent / empty keeps the legacy string[] behavior.
-  importFiles(
-    projectDir: string,
-    targetRelDir: string,
-    sourcePaths: string[],
-    allowedExtensions?: string[],
-  ): Promise<string[] | ImportFilesResult>;
-  // 09-01 A3：inbox 附件三通道（canonical 载荷类型见上方 A 波分段；shell handler 单源
-  // parseDocumentHandlers.ts，preload 经本契约类型暴露）。
-  /** 上传进件即预解析：docx/pdf 解析出派生 .md 落盘（+ file:changed），txt/md preview-only。 */
-  parseInboxDoc(input: ParseInboxDocInput): Promise<ParseInboxDocResult>;
-  /** 挂附件协议（R1.2c）：mtime 重解析 → 内容哈希 → exact/similar/fresh 三态 + 描述复用。 */
-  resolveInboxAttachment(input: ResolveInboxAttachmentInput): Promise<ResolveInboxAttachmentResult>;
-  /** fresh 描述生成完毕回写 sidecar（哈希/sample 由 shell 现算，不信任 renderer 传入）。 */
-  storeAttachmentDescription(input: StoreAttachmentDescriptionInput): Promise<StoreAttachmentDescriptionResult>;
-  pathForFile(file: File): string;
-  watchProject(projectDir: string): Promise<void>;
-  unwatchProject(): Promise<void>;
-  ensureProjectRegistration(input: { projectId?: string; name: string; type: 'novel' | 'script'; localFingerprint: string; path?: string; coverImage?: string }): Promise<{ projectId: string; name: string; type: string }>;
-  /** List every project registered on this machine (durable across version changes). */
-  listRegisteredProjects(): Promise<RegisteredProject[]>;
-  /** Bump last-opened time (and optionally cover image) for a registered project. */
-  touchProjectRegistration(input: { localFingerprint: string; coverImage?: string }): Promise<void>;
-  /** 将项目内容复制到同级新目录，并生成独立项目身份。 */
-  duplicateProject(projectPath: string, name: string): Promise<ProjectLifecycleResult>;
-  /** 只重命名项目元数据，不移动项目目录。 */
-  renameProject(projectPath: string, name: string): Promise<ProjectLifecycleResult>;
-  /** 将项目目录移入系统回收站，并软归档注册记录。 */
-  deleteProject(projectPath: string): Promise<ProjectLifecycleResult>;
-  // Task persistence (SQLite)
-  listTasks(projectId: string, limit?: number): Promise<TaskRecord[]>;
-  upsertTask(input: TaskUpsertInput): Promise<void>;
-  updateTaskStatus(taskId: string, status: string, errorMessage?: string): Promise<void>;
-  deleteTask(taskId: string): Promise<void>;
-  // Asset persistence (SQLite)
-  listAssets(projectId: string): Promise<AssetRecord[]>;
-  upsertAsset(input: AssetUpsertInput): Promise<void>;
-  updateAsset(projectId: string, assetId: string, fields: Partial<Pick<AssetRecord, 'assetName' | 'assetGroup' | 'summary' | 'assetStatus'>>): Promise<void>;
-  deleteAsset(projectId: string, assetId: string): Promise<void>;
-  /** Open a native picker to import external image files into assets/images and
-   *  register them. Returns the relative paths actually imported. */
-  importAssets(projectDir: string, projectId: string): Promise<string[]>;
-  // Logging
-  openLogsDir(): Promise<string>;
-  writeLog(payload: { level: 'debug' | 'info' | 'warn' | 'error' | 'fatal'; message: string; meta?: Record<string, unknown> }): Promise<void>;
-  // Version + update
-  getAppVersion(): Promise<string>;
-  checkForUpdate(): Promise<UpdateCheckResult>;
-  /** Begin downloading the available update (electron-updater). */
-  downloadUpdate(): Promise<void>;
-  /** Quit and install the downloaded update now. */
-  installUpdate(): Promise<void>;
-  /** Subscribe to update lifecycle events. Returns an unsubscribe fn. */
-  onUpdateEvent(callback: (event: UpdateEvent) => void): () => void;
-  // Git
-  gitIsRepo(dir: string): Promise<boolean>;
-  gitInit(dir: string): Promise<{ initialized: boolean }>;
-  gitLog(dir: string, depth?: number): Promise<GitCommitEntry[]>;
-  gitCommitDiff(dir: string, oid: string): Promise<GitFileDiff[]>;
-  gitFileAtCommit(dir: string, oid: string, filepath: string): Promise<string | null>;
-  gitCreateNode(dir: string, message: string, tag?: string): Promise<{ oid: string }>;
-  gitListBranches(dir: string): Promise<string[]>;
-  gitCurrentBranch(dir: string): Promise<string>;
-  gitCreateBranch(dir: string, name: string, fromOid?: string): Promise<void>;
-  gitCheckoutBranch(dir: string, name: string): Promise<void>;
-  /** Restore the working tree to `oid` and commit it as a new node on the current branch. */
-  gitRestoreVersion(dir: string, oid: string, message: string): Promise<{ oid: string }>;
-  gitStatusCount(dir: string): Promise<number>;
-  onToolEvent(callback: (data: { type: string; [key: string]: unknown }) => void): () => void;
-  // Agent
-  createAgentSession(input: { agentName: string; projectPath: string; mode?: 'readonly' | 'suggest' | 'auto'; behaviorMode?: AgentBehaviorMode; participationGear?: ParticipationGear }): Promise<unknown>;
-  getAgentSession(id: string, projectPath?: string): Promise<unknown>;
-  setAgentSessionMode(sessionId: string, projectPath: string | undefined, mode: 'readonly' | 'suggest' | 'auto'): Promise<{ ok: boolean }>;
-  /** Story 3.1: set the leader runLoop's behavior mode (normal/discuss/plan). */
-  setAgentSessionBehaviorMode(sessionId: string, projectPath: string | undefined, behaviorMode: AgentBehaviorMode): Promise<{ ok: boolean }>;
-  /**
-   * Story 3.5: set the leader's participation gear (smart/steer/balanced/hands_off) +
-   * balanced 档圈类别 / hands_off trustAdjudication。Session 级持久化；跑动中拒改（下一轮生效，
-   * mirror setAgentSessionBehaviorMode；chat 指令中途调档走 leader 的 set_participation_gear 工具）。
-   */
-  setAgentSessionParticipationGear(
-    sessionId: string,
-    projectPath: string | undefined,
-    gear: ParticipationGear,
-    options?: { balancedAskCategories?: BalancedAskCategory[]; trustAdjudication?: boolean },
-  ): Promise<{ ok: boolean }>;
-  /**
-   * 列会话（09-21-subagent-bg-decouple W4 / U6 存量债）：shell 侧默认只列用户会话——
-   * child 角色与链 stub parent 过滤（检视只经钻取/后台任务条，防空壳「New conversation」行
-   * 污染列表 + 项目自动接续误接管）；`opts.includeAllRoles` 逃生口返回全量。additive
-   * optional——既有单参调用零变（默认即过滤）。
-   */
-  listAgentSessions(projectPath?: string, opts?: { includeAllRoles?: boolean }): Promise<unknown>;
-  /**
-   * 09-21-subagent-bg-decouple W4：后台任务注册表只读查询（per-project；running + 终态历史
-   * 全量行）。返 `{ tasks: BgTaskRecord-shaped[] }`。
-   */
-  listAgentBgTasks(projectPath: string): Promise<unknown>;
-  deleteAgentSession(id: string, projectPath?: string): Promise<boolean>;
-  /**
-   * 从此截断（dogfood 2026-08-21）：丢弃 messageId 及其后全部（runtime 内存+JSONL+索引）。
-   * 纯对话尾巴专用——含工具痕迹（含只读）/运行中/未找到 → ok:false 拒绝。
-   */
-  truncateAgentSession(sessionId: string, messageId: string): Promise<
-    { ok: true; removed: number } | { ok: false; reason: 'not-found' | 'running' | 'tool-activity' }
-  >;
-  streamAgentMessage(input: { sessionId: string; content: string; attachments?: unknown[] }): Promise<StreamAgentMessageResult>;
-  onAgentStreamEvent(callback: (event: { type: string; data: unknown }) => void): () => void;
-  /**
-   * 09-01 CR-003a（决议 a）：识图转述进度推送订阅（channel `image-relay-progress`，shell
-   * generate 缝全窗广播）。载荷 `{current, total}`——current = 正在转述图在本载荷指针图
-   * 串行处理序中的 1-based 位次，total = 本载荷指针图总数；每图转述开始/完成各发一次。
-   * 直传路 / 缓存全命中 / 无图场景不发送（天然零显示）。返回退订函数（mirror onToolEvent
-   * 订阅纪律——只移除本监听器，绝不 removeAllListeners）。
-   */
-  onImageRelayProgress(callback: (progress: { current: number; total: number }) => void): () => void;
-  resolveAgentConfirmation(sessionId: string, callId: string, approved: boolean): Promise<unknown>;
-  listAgentSkills(projectPath: string): Promise<unknown>;
-  executeAgentSkill(sessionId: string, skillName: string, request?: unknown): Promise<unknown>;
-  listAgentContinuations(sessionId: string): Promise<unknown>;
-  restoreAgentContinuation(sessionId: string, continuationId: string): Promise<unknown>;
-  abortAgentRun(sessionId: string): Promise<boolean>;
-  /**
-   * Context-compaction manual trigger (compaction three-trigger model, trigger
-   * ① manual): compact the given leader session's conversation NOW via a single
-   * summarization compaction pass. The redline (②) and window-overflow (③)
-   * auto-triggers live inside the runtime — this is the user-initiated path
-   * (leader toolbar button; the one-line-command form attaches here once the
-   * dual-use command bar exists). Idle semantics: without an active run the
-   * runtime loads the persisted session and compacts it independently.
-   * Returns true when a compaction ran; false when the runtime seam is not
-   * wired yet, or the session is missing / busy.
-   */
-  compactAgentSession(sessionId: string): Promise<boolean>;
-  // Skill package management
-  listSkillPackages(projectPath?: string): Promise<SkillPackageInfo[]>;
-  setPackageEnabled(packageName: string, enabled: boolean): Promise<{ ok: boolean }>;
-  setSkillEnabled(packageName: string, skillName: string, enabled: boolean): Promise<{ ok: boolean }>;
-  // Window lifecycle
-  onBeforeClose(callback: () => void): () => void;
-  confirmClose(): void;
+export type WorkbenchDesktopApi = Required<
+  Pick<
+    NativeDialoguePorts,
+    | 'readNativeWorkbench'
+    | 'requestNativeWorkbenchExecution'
+    | 'answerNativeWorkbenchExecution'
+    | 'revokeNativeWorkbenchExecution'
+    | 'writeNativeWorkbenchDraft'
+    | 'readNativeWorkbenchDraft'
+    | 'discoverNativeWorkbenchDrafts'
+    | 'sendNativeWorkbenchMessage'
+    | 'readNativeWorkbenchMessage'
+    | 'browseNativeWorkbenchDrafts'
+    | 'listNativeWorkbenchMessages'
+    | 'controlNativeWorkbenchTask'
+    | 'readNativeWorkbenchTarget'
+    | 'readNativeWorkbenchDiscussion'
+    | 'readNativeWorkbenchTaskView'
+    | 'readNativeWorkbenchChildRoundTarget'
+    | 'readNativeWorkbenchChildRoundAction'
+    | 'readNativeWorkbenchCheckpointHistory'
+  >
+>;
+
+export type SourceUpdateNativeDesktopApi = Required<
+  Pick<
+    NativeDialoguePorts,
+    | 'prepareNativeSourceUpdate'
+    | 'readNativeSourceUpdate'
+    | 'findNativeSourceUpdates'
+    | 'startNativeSourceUpdate'
+    | 'cancelNativeSourceUpdate'
+    | 'reconcileNativeSourceUpdate'
+  >
+>;
+export type SourceUpdateDesktopApi = Omit<
+  SourceUpdateNativeDesktopApi,
+  'readNativeSourceUpdate'
+> & {
+  readNativeSourceUpdate(
+    input: import('./contracts/source-update-ui').SourceUpdateReadInput,
+  ): Promise<import('./contracts/source-update-ui').SourceUpdateReadView>;
+  inspectSourceUpdates(
+    input: import('./contracts/source-update-catalog').SourceUpdateCatalogInput,
+  ): Promise<import('./contracts/source-update-catalog').SourceUpdateCatalogResult>;
 };
+
+export type {
+  ClosureDesktopApi,
+  ElectronCreditNoticeItem,
+  ElectronCreditNoticeResponse,
+  ExternalMcpConfigSource,
+  ExternalOpenPayload,
+  ImportFileBufferEntry,
+  LocalRuntimeKind,
+  LocalRuntimeProbeItem,
+  PickedImportFile,
+  PowerMonitorEventType,
+  RunAuditRescueBridgeFn,
+  RunAuditRescueOutcome,
+  RunAuditRescueSinglePayload,
+  RunAuditRescueTwoArgPayload,
+  RunEpisodeBatchReviewOutcome,
+  SaveWritingRulesOutcome,
+  SystemFontEntry,
+  VisualStudioDesktopApi,
+  ReadFileChunkInput,
+  ReadFileChunkResult,
+} from './ipc/desktopApi';
 
 /**
  * `agent:stream-message` invoke 返回值（dogfood T1 Stage 3 D4 + CR-T1-013 契约同步）。
@@ -1863,7 +1678,118 @@ export type OrisonDesktopApi = {
  */
 export type StreamAgentMessageResult =
   | { status: 'completed' | 'aborted' | 'error'; message?: string }
-  | { status: 'rejected'; code?: string; heldBySessionId?: string; projectPath?: string };
+  | {
+      status: 'rejected';
+      code?: string;
+      heldBySessionId?: string;
+      projectPath?: string;
+      admission?: 'not-started';
+      reason?: string;
+    };
+
+/**
+ * `agent:delete-session` invoke 返回值（U-501 / task 09-25 W2，design §3——typed result 模式 A）。
+ *
+ * - `ok:true`：删除完成——`deleted` 为实际删除的会话 id 全集（自身在前；cascade 开启时含
+ *   全部 child 后代。自身内存/磁盘均无时如实不含自身）。
+ * - `ok:false`：结构化拒绝——reason 词表单源本类型：
+ *   - `chain-run-active`：目标（或 cascade 级联将波及的后代）是在途写作链的 stub 会话——
+ *     先停止链再删。UI 人话文案消费此 reason，不做文本匹配。
+ *
+ * ⚠ `cascade` 需 `projectPath`（后代枚举读磁盘）；`projectPath` 缺席时强制 cascade **降级单删**
+ * （runtime 级联分支以 projectPath 为门——内存态删除无项目面，shell 侧 warn 记档后照常执行）。
+ */
+export interface SessionDeletePreviewResult {
+  ok: boolean;
+  draftCount: number;
+  draftTitles: string[];
+}
+
+export type DeleteAgentSessionResult =
+  | { ok: true; deleted: string[] }
+  | { ok: false; reason: 'chain-run-active' };
+
+export type SessionTitleSource = 'fallback' | 'auto' | 'manual';
+
+export type RenameAgentSessionResult =
+  | { ok: true; sessionId: string; title: string; titleSource: 'manual' }
+  | { ok: false; reason: 'invalid-title' | 'not-found' };
+
+/**
+ * `agent:resolve-question` 提交载荷（9.3 强制选择互动 / task 09-22-e9-3 W3，design §2.2）。
+ *
+ * 作者对方法论提问的提交，两态（aborted 不走本通道——中止由 run abort 链解挂）：
+ * - `candidate`：作者选了第 index 个候选（0-based）。只传 index 不传文本——候选 headline
+ *   单源在 runtime 的 pending 提问状态里，shell handler 据 sessionId+questionId 查回文本
+ *   后组装完整答案（防 UI 侧文本漂移）。index 越界 / 提问已不在 → handler 响亮抛错。
+ * - `write`：作者自写答案（与选候选平级的一等入口；选候选后改写提交也按 write 计）。
+ *
+ * 9.3 CR 批 A（2026-09-23）单源化：Zod schema 为正式表示（discriminated union），类型由
+ * schema 推导不再手写——防两表示漂移；shell handler 样验消费的落点（handler 接线归后续批）。
+ */
+export const resolveQuestionAnswerSchema = z.discriminatedUnion('kind', [
+  z.object({
+    kind: z.literal('candidate'),
+    /** 作者选中的候选位次（0-based，对齐 pending 提问的 candidates 数组下标；越界 handler 响亮拒）。 */
+    index: z.number().int().min(0),
+  }),
+  z.object({
+    kind: z.literal('write'),
+    /** 作者自写答案（与选候选平级的一等入口）。非空——空过被必选语义拦，不产空载荷。 */
+    text: z.string().trim().min(1),
+  }),
+]);
+
+export type ResolveQuestionAnswer = z.infer<typeof resolveQuestionAnswerSchema>;
+
+/**
+ * `agent:list-skills` 载荷单元素（9.1 W1 CR-12 收紧：shared-contracts 单源，runtime
+ * interface / preload / UI api 三面同型——此前 UI 侧手写镜像 + `as any` 双 cast 兜两形态）。
+ * 列表本体 = `AgentSkillInfo[]`（runtime `listSkills` 返回数组，无信封）。
+ */
+export type AgentSkillInfo = {
+  name: string;
+  description?: string;
+  location: string;
+  format: string;
+  source?: 'project' | 'external' | 'bundled';
+  /** 能力标签（skill frontmatter capabilities；runtime 恒发——UI 面当前不消费，wire 透传保留）。 */
+  capabilities: string[];
+  /** 方法论分类标记（E9.2）；非方法论 skill 缺省。 */
+  kind?: 'methodology';
+  /** 适用场景自由描述（9.5 动态选方法论元数据；禁作机械过滤键——spec methodology-skills 红线）。 */
+  appliesTo?: string;
+  /** 目标 creative-element 声明（落地路由键）。 */
+  produces?: string;
+  /** Wave 18D: 显式标记由 `/learn` 结晶落盘的项目技能（frontmatter `learned: true`）。 */
+  learned?: boolean;
+};
+
+/**
+ * `agent:get-methodology-recommendation` 载荷（E9.5 LLM 动态选方法论 W3 / design §4）。
+ *
+ * per-project 最新**成功**判定推荐（agent 包 methodologyRecommendation 的 per-project map
+ * 单源投影）。`null`（在方法签名上，非本类型内）= 未判定过 / 判定降级 / 无 leader 会话
+ * 判定——D6：UI 推荐位只暴露成功态，降级兜底在 leader 对话面。
+ */
+export type MethodologyRecommendationItem = {
+  /** 候选集内的方法论 skill 名（判定输出已经过 ∈ 候选集校验）。 */
+  name: string;
+  /** 推荐理由（判定 LLM 产出，≤200 字符）。 */
+  reason: string;
+};
+
+export type MethodologyRecommendationPayload = {
+  /**
+   * 判定输入指纹（sha256——灵感/类型/事实/候选集任一变更自然换推荐）。UI 当前不消费，
+   * wire 透传保留（调试与未来消费面）。
+   */
+  fingerprint: string;
+  /** 排序即优先次序（判定 LLM 排的，1-3 条）。 */
+  items: MethodologyRecommendationItem[];
+  /** 判定成功时间戳（ms epoch）。 */
+  generatedAt: number;
+};
 
 /* ── 风格卡片 MVP（08-28 C 路）：request_style_input 事件链契约 ── */
 
@@ -1904,66 +1830,13 @@ export type StyleInputRequestedEvent = {
  *   防手打文本里的伪标记被误认成结构边界（CR-011）。
  * - fragment/notes 含与标记行 trim 相等的独立行 → 构造**抛错**（响亮拒绝，不静默坏解析）。
  */
-export const STYLE_INPUT_FRAGMENT_MARKER = '[style-input-fragment]';
-export const STYLE_INPUT_NOTES_MARKER = '[style-input-notes]';
-
-/** parseStyleInputMessage 的返回：fragment 逐字节原文 + 可选作者备注。 */
-export type StyleInputMessage = {
-  fragment: string;
-  notes?: string;
-};
-
-/** 构造风格片段结构化 user message（对话框提交侧单源；含保留标记行时抛错）。 */
-export function buildStyleInputMessage(fragment: string, notes?: string): string {
-  assertNoMarkerLine(fragment, 'fragment');
-  const hasNotes = notes !== undefined && notes.length > 0;
-  if (hasNotes) assertNoMarkerLine(notes as string, 'notes');
-  const base = `${STYLE_INPUT_FRAGMENT_MARKER}\n${fragment}`;
-  return hasNotes
-    ? `${base}\n${STYLE_INPUT_NOTES_MARKER}\n${notes}`
-    : base;
-}
-
-/**
- * 从消息 content 机械提取风格片段结构（dispatch 侧单源）。
- * 非 style-input 消息（无行首 fragment 标记）→ null。fragment 逐字节原样返回（不 trim）。
- *
- * **两个标记都必须独占一行**（CR-011 收紧）：行首（串首或前随 `\n`）且行尾即 `\n` 或串尾
- * ——标记后带余文（含尾随空格）不算标记行，该次出现按普通正文对待。防用户手打文本里
- * 「[style-input-notes] 余文」形态被误认成结构边界导致 notes 起点错位。
- */
-export function parseStyleInputMessage(content: string): StyleInputMessage | null {
-  const head = content.indexOf(STYLE_INPUT_FRAGMENT_MARKER);
-  // fragment 标记须独占一行（行首 + 行尾即 \n 或 EOS）——行中/行尾带余文的同文不算。
-  if (head === -1 || (head !== 0 && content[head - 1] !== '\n')) return null;
-  const afterMarker = head + STYLE_INPUT_FRAGMENT_MARKER.length;
-  if (afterMarker < content.length && content[afterMarker] !== '\n') return null;
-  const fragmentStart = afterMarker + 1;
-  const notesHead = content.indexOf(`\n${STYLE_INPUT_NOTES_MARKER}`, fragmentStart);
-  if (notesHead === -1) {
-    return { fragment: content.slice(fragmentStart) };
-  }
-  // notes 标记同判独占一行（CR-011）：行尾非 \n/EOS（带余文/尾随空白）→ 不是标记——
-  // 该行按 fragment 正文原样保留，整条按无 notes 段解析。
-  const afterNotes = notesHead + 1 + STYLE_INPUT_NOTES_MARKER.length;
-  if (afterNotes < content.length && content[afterNotes] !== '\n') {
-    return { fragment: content.slice(fragmentStart) };
-  }
-  const notesStart = afterNotes + 1;
-  return {
-    fragment: content.slice(fragmentStart, notesHead),
-    notes: content.slice(notesStart),
-  };
-}
-
-function assertNoMarkerLine(text: string, where: string): void {
-  const hit = [STYLE_INPUT_FRAGMENT_MARKER, STYLE_INPUT_NOTES_MARKER].find((marker) =>
-    text.split('\n').some((line) => line.trim() === marker),
-  );
-  if (hit !== undefined) {
-    throw new Error(`${where} contains the reserved marker line ${hit}`);
-  }
-}
+export {
+  STYLE_INPUT_FRAGMENT_MARKER,
+  STYLE_INPUT_NOTES_MARKER,
+  buildStyleInputMessage,
+  parseStyleInputMessage,
+  type StyleInputMessage,
+} from './contracts/material-style-constants';
 
 export type FileTreeEntry = {
   name: string;
@@ -2163,7 +2036,11 @@ export type MaterialDeleteResult =
 /** `materials:reingest` 结果（registerMaterial 入 per-scope 串行队列执行完毕回执）。 */
 export type MaterialReingestResult =
   | { ok: true; outcome: 'registered' | 'reused' | 'orphaned'; materialId: string }
-  | { ok: false; error: 'not-found' | 'unregistered' | 'invalid-input' | 'operation-failed'; message?: string };
+  | {
+      ok: false;
+      error: 'not-found' | 'unregistered' | 'invalid-input' | 'operation-failed';
+      message?: string;
+    };
 
 /**
  * `materials:import` 入参。批量拖入的外部文件绝对路径（≤250/批 + 50MB/件 shell 侧强制，
@@ -2242,7 +2119,11 @@ export interface MaterialProvenancePatchInput {
 
 export type MaterialProvenancePatchResult =
   | { ok: true; material: Material }
-  | { ok: false; error: 'not-found' | 'invalid-input' | 'invalid-patch' | 'operation-failed'; message?: string };
+  | {
+      ok: false;
+      error: 'not-found' | 'invalid-input' | 'invalid-patch' | 'operation-failed';
+      message?: string;
+    };
 
 /**
  * `materials:update-name` 入参（E10.2a，design §3.1）。材料显示名（视频标题等）编辑——name
@@ -2254,8 +2135,19 @@ export interface MaterialUpdateNameInput {
   name: string;
 }
 
-/** 材料显示名长度上限（design §3.1；UI maxlength 与 handler 校验单源）。 */
-export const MATERIAL_NAME_MAX_CHARS = 200;
+export {
+  MATERIAL_NAME_MAX_CHARS,
+  MATERIAL_ONLINE_IMPORT_MAX_BATCH,
+  ONLINE_IMPORT_MAX_TEXT_CHARS,
+  MATERIAL_ONLINE_CATEGORIES,
+  MATERIAL_ONLINE_IMPORT_FAILURE_KINDS,
+  type MaterialOnlineCategory,
+  type MaterialOnlineImportFailureKind,
+} from './contracts/material-style-constants';
+import type {
+  MaterialOnlineCategory,
+  MaterialOnlineImportFailureKind,
+} from './contracts/material-style-constants';
 
 /** `materials:update-name` 结果（模式 A；成功回完整 Material——列表名/表单基线刷新用）。 */
 export type MaterialUpdateNameResult =
@@ -2300,51 +2192,6 @@ export type MaterialChangedEvent = {
  * - 同1.1 社区源摄取执行面（canon 共识整合归同1.1 按 demonstrated consumer 设计——design §4）。 */
 
 /**
- * 在线导入批量上限（20）。同主机串行 250 抓取 = 封禁邀请（CR-12）——批量是 **UI 勾选面**
- * （本通道单 URL 逐条 invoke，无批参数），UI 以本常量执行拦截；契约面声明「批量 ≤ 20」
- * 供 UI/shell 注释同源引用。
- */
-export const MATERIAL_ONLINE_IMPORT_MAX_BATCH = 20;
-
-/**
- * 在线抽取正文字符帽（40 万，CR-10 契约单源——shell 抽取与截断注记同源消费）。超帽长页
- * 截断走成功行 `truncated` 标记（截断可用的长页不落 oversize 档）；帽取值让 W0 实测样本
- * 全部无损（明日方舟 337K / 初音未来 141K / 维基 91K），只拦异常巨页（也守住 chunk/embed
- * 管线的单材料成本上限）。
- */
-export const ONLINE_IMPORT_MAX_TEXT_CHARS = 400_000;
-
-/**
- * 在线来源类别（UI 类别选择四档——导入时预填可改）。类别 → medium/tier 预填映射（R3，
- * design §1.1，映射表落 shell W2）：community-wiki→wiki/community；criticism→criticism/
- * criticism；author-interview→interview/original（作者一手来源）；other→other/unspecified。
- * 本词表是 UI 选择面与映射基线的单源。
- */
-export const MATERIAL_ONLINE_CATEGORIES = ['community-wiki', 'criticism', 'author-interview', 'other'] as const;
-export type MaterialOnlineCategory = (typeof MATERIAL_ONLINE_CATEGORIES)[number];
-
-/**
- * `materials:import-online` 失败分类六档（PRD R1 失败矩阵——UI 分文案基线，mirror
- * MaterialImportRejectionKind 六档形态）：
- * - `bad-url`：URL 语法/协议非法（非 http(s) 等——拉取前即可判）。
- * - `fetch-failed`：拉取失败（网络错误 / SSRF 守卫拒〔私网/环回/file:〕/ 非 2xx / 超时）。
- * - `empty-content`：抽取后正文近空（模板壳/JS 渲染页无可提取正文）。
- * - `oversize`：超拉取上限不可用（2MB cap——截断可用的长页走成功行 `truncated` 标记，
- *   不落此档）。
- * - `stem-conflict`：派生 stem 与既有异源材料冲突（同 URL 重导走幂等/reingest，不落此档）。
- * - `ingest-failed`：落盘/登记管线失败（分章/索引等）。
- */
-export const MATERIAL_ONLINE_IMPORT_FAILURE_KINDS = [
-  'bad-url',
-  'fetch-failed',
-  'empty-content',
-  'oversize',
-  'stem-conflict',
-  'ingest-failed',
-] as const;
-export type MaterialOnlineImportFailureKind = (typeof MATERIAL_ONLINE_IMPORT_FAILURE_KINDS)[number];
-
-/**
  * `materials:import-online` 入参。单 URL 逐条（UI 勾选批量 = 逐 URL 各调一次，design §1.2）；
  * scope UI 预填默认 global（批评/访谈是全局手艺语料——同1.1 社区源可切项目车道）；
  * scope='project' 时 projectId 必填（mirror materials:import 车道根解析）。
@@ -2373,7 +2220,11 @@ export type MaterialsImportOnlineResult =
       sourcePath: string;
       truncated: boolean;
     }
-  | { ok: false; error: MaterialOnlineImportFailureKind | 'invalid-input' | 'unregistered'; message?: string };
+  | {
+      ok: false;
+      error: MaterialOnlineImportFailureKind | 'invalid-input' | 'unregistered';
+      message?: string;
+    };
 
 /**
  * `materials:search-online` 入参（关键词发现——web_search + wiki_search 既有核心并发合并
@@ -2422,7 +2273,11 @@ export interface CraftDistillRunInput {
  *   蒸馏正交，F-09 语义）。
  * - `hash-unchanged`：双 hash 门控命中（已蒸馏且原件未变——材料级幂等，AC7）。
  */
-export type CraftDistillSkipReason = 'not-found' | 'not-ready' | 'already-running' | 'hash-unchanged';
+export type CraftDistillSkipReason =
+  | 'not-found'
+  | 'not-ready'
+  | 'already-running'
+  | 'hash-unchanged';
 
 /** `craft:distill-run` 结果（模式 A；部分成功语义——跳过项逐份回报原因）。 */
 export type CraftDistillRunResult =
@@ -2512,6 +2367,20 @@ export type CraftCardPatchResult =
       message?: string;
     };
 
+/** `craft:card-delete` 入参（P1-09：删除指定手艺卡）。 */
+export interface CraftCardDeleteInput {
+  cardId: string;
+}
+
+/** `craft:card-delete` 结果（模式 A）。 */
+export type CraftCardDeleteResult =
+  | { ok: true; cardId: string; deleted: boolean }
+  | {
+      ok: false;
+      error: 'not-found' | 'invalid-input' | 'operation-failed';
+      message?: string;
+    };
+
 /** 卡状态机动作（转换表权威描述见 contracts/closure-craft-card.ts craftCardSchema JSDoc）。 */
 export type CraftCardReviewAction = 'verify' | 'reject' | 'recover';
 
@@ -2591,7 +2460,11 @@ export interface CraftTermListInput {
  */
 export type CraftTermApproveResult =
   | { ok: true; term: CraftTerm }
-  | { ok: false; error: 'not-found' | 'invalid-input' | 'invalid-state' | 'operation-failed'; message?: string };
+  | {
+      ok: false;
+      error: 'not-found' | 'invalid-input' | 'invalid-state' | 'operation-failed';
+      message?: string;
+    };
 
 /**
  * `craft:term-merge` 入参（归并：source 词目 → merged 留痕；挂它的卡 termId 改指目标 +
@@ -2701,7 +2574,12 @@ export type DeconStartResult =
   | { ok: true; job: DeconJob; noop: boolean }
   | {
       ok: false;
-      error: 'not-found' | 'stale-fingerprints' | 'invalid-state' | 'invalid-input' | 'operation-failed';
+      error:
+        | 'not-found'
+        | 'stale-fingerprints'
+        | 'invalid-state'
+        | 'invalid-input'
+        | 'operation-failed';
       job?: DeconJob;
       message: string;
     };
@@ -2955,3 +2833,608 @@ export type AssetUpsertInput = {
   sourceTaskId?: string;
   summary?: string;
 };
+
+/* ── Wave 7 Batch 2 IPC DTO Contracts (M4 Card Schema / M6 Custom Tables / M7 PreWrite Valve / M8 SafeDelete / M9 Git Timeline) ── */
+
+export type GetCardSchemaIpcInput =
+  | string
+  | {
+      projectPath: string;
+      cardType?: AssetCard['type'];
+      customCategory?: string;
+    };
+
+export interface GetCardSchemaIpcResult {
+  ok: true;
+  schema: CardSchemaSpec;
+  adultUnlocked: boolean;
+  availablePresets: readonly BuiltinCardPresetPack[];
+  applicableFields?: CustomFieldDef[];
+}
+
+export interface SaveCardSchemaIpcInput {
+  projectPath: string;
+  schema: unknown;
+}
+
+export interface SaveCardSchemaIpcResult {
+  ok: true;
+  schema: CardSchemaSpec;
+}
+
+export interface ApplyCardPresetIpcInput {
+  projectPath: string;
+  presetId: string;
+}
+
+export type ApplyCardPresetIpcResult =
+  | { ok: true; schema: CardSchemaSpec; preset?: BuiltinCardPresetPack }
+  | {
+      ok: false;
+      code:
+        | 'CARD_PRESET_NOT_FOUND'
+        | 'CARD_SCHEMA_ADULT_UNLOCK_REQUIRED'
+        | 'CARD_SCHEMA_INVALID_ACTION'
+        | string;
+      message: string;
+    };
+
+export interface CheckPreWriteReadinessInput {
+  projectPath: string;
+  episodeId: string;
+  chapterId?: string;
+  chapterBrief?: ChapterBrief;
+  targetChapterNumber?: number;
+  protagonistCardId?: string;
+  povCharacterIds?: string[];
+  explicitSkippedChapters?: number[];
+  previousChapterProseLanded?: boolean;
+  previousChapterSkipped?: boolean;
+  usesSystemPanel?: boolean;
+}
+
+export interface PreWriteReadinessIpcResult extends PreWriteValveResult {
+  items: PreWriteCheckResult[];
+  remediation: {
+    autoRemediable: PreWriteFailedCheck[];
+    requiresAuthorInput: PreWriteFailedCheck[];
+  };
+}
+
+export interface StoredCustomTableDelta {
+  id: string;
+  projectId: string;
+  tableId: string;
+  rowId: string;
+  storyTime: number;
+  chapterId?: string;
+  episodeId?: string;
+  source: string;
+  createdAt: string;
+  deltaRecord: CustomTableDeltaRecord;
+}
+
+export interface CustomWorldTableSummary {
+  tableId: string;
+  def: CustomWorldTableDef;
+  rowCount: number;
+  deltaCount: number;
+  updatedAt: string;
+  latestStoryTime: number | null;
+}
+
+export interface CustomWorldTableDetail {
+  projectId: string;
+  tableId: string;
+  def: CustomWorldTableDef;
+  rows: CustomTableRow[];
+  recentDeltas: StoredCustomTableDelta[];
+  updatedAt: string;
+}
+
+export interface CustomWorldTableAsOfSnapshot {
+  projectId: string;
+  tableId: string;
+  atStoryTime: number;
+  def: CustomWorldTableDef;
+  rows: CustomTableRow[];
+  deltaCountApplied: number;
+  latestAppliedStoryTime: number | null;
+  latestAppliedDeltaId: string | null;
+  futureDeltaCount: number;
+}
+
+export interface MutateCustomWorldTablePreview {
+  def: CustomWorldTableDef;
+  rows: CustomTableRow[];
+  previousRows: CustomTableRow[];
+  changes: CustomTableCellChange[];
+  violations: TableMutationViolation[];
+  applied: boolean;
+  dryRun: boolean;
+}
+
+export interface MutateCustomWorldTableResult {
+  ok: boolean;
+  committed: boolean;
+  dryRun: boolean;
+  def: CustomWorldTableDef;
+  rows: CustomTableRow[];
+  previousRows: CustomTableRow[];
+  changes: CustomTableCellChange[];
+  violations: TableMutationViolation[];
+  error?: string;
+  preview: MutateCustomWorldTablePreview;
+  deltaRecord?: CustomTableDeltaRecord;
+  storedDelta?: StoredCustomTableDelta;
+  renderedFull: string;
+  renderedCompact: string;
+  renderRecommendation: 'full' | 'compact';
+}
+
+export interface CustomWorldTableQuestAlert {
+  rowKey: string;
+  label: string;
+  status: string;
+}
+
+export interface CustomWorldTableBottleneck {
+  rowKey: string;
+  column: string;
+  label: string;
+  value: number;
+  threshold?: number;
+  reason: string;
+}
+
+export interface CustomWorldTableRadarEntry {
+  tableId: string;
+  name: string;
+  category: CustomTableCategory;
+  mode: CustomTableMode;
+  promptTier: CustomWorldTableDef['promptTier'];
+  ownerSubjectId?: string;
+  rowCount: number;
+  activeQuests: CustomWorldTableQuestAlert[];
+  alerts: string[];
+  resourceBottlenecks: CustomWorldTableBottleneck[];
+  renderRecommendation: 'full' | 'compact';
+  compactPreview: string;
+  updatedAt: string;
+}
+
+export interface CustomWorldTablesRadarSummary {
+  projectId: string;
+  tableCount: number;
+  tables: CustomWorldTableRadarEntry[];
+  activeQuests: Array<CustomWorldTableQuestAlert & { tableId: string; tableName: string }>;
+  alerts: Array<{ tableId: string; tableName: string; message: string }>;
+  resourceBottlenecks: Array<CustomWorldTableBottleneck & { tableId: string; tableName: string }>;
+  overallRenderRecommendation: 'full' | 'compact';
+  promptText: string;
+}
+
+export interface WorldCustomTablesListRequest {
+  projectId: string;
+}
+
+export interface WorldCustomTablesListResponse {
+  tables: CustomWorldTableSummary[];
+  radar: CustomWorldTablesRadarSummary;
+}
+
+export interface WorldCustomTableDetailRequest {
+  projectId: string;
+  tableId: string;
+  atStoryTime?: number;
+}
+
+export type WorldCustomTableDetailResponse =
+  | (CustomWorldTableDetail & { asOf?: CustomWorldTableAsOfSnapshot })
+  | null;
+
+export interface WorldCustomTableUpsertRequest {
+  projectId: string;
+  schema: CustomWorldTableDef;
+  rows?: CustomTableRow[];
+}
+
+export type WorldCustomTableUpsertResponse = CustomWorldTableDetail;
+
+export interface WorldCustomTableMutateRequest {
+  projectId: string;
+  tableId: string;
+  op: CustomTableOp | CustomTableOp[];
+  storyTime?: number;
+  chapterId?: string;
+  episodeId?: string;
+  dryRun?: boolean;
+  allowDebt?: boolean;
+  allowHistoricalEdit?: boolean;
+  source?: string;
+  trigger?: CustomTableInlineTrigger;
+}
+
+export type WorldCustomTableMutateResponse = MutateCustomWorldTableResult;
+
+export interface WorldCustomTableDeleteRequest {
+  projectId: string;
+  tableId: string;
+}
+
+export interface WorldCustomTableDeleteResponse {
+  deleted: boolean;
+  projectId: string;
+  tableId: string;
+}
+
+export interface GitFileDiffAtCommitInput {
+  projectPath: string;
+  oid: string;
+  filepath: string;
+  contextLines?: number;
+  maxChars?: number;
+}
+
+export interface GitFileAtCommitDetail {
+  filepath: string;
+  oid: string;
+  parentOid: string | null;
+  status: 'added' | 'modified' | 'deleted' | 'unchanged';
+  content: string | null;
+  parentContent: string | null;
+  unifiedDiff: string;
+  truncated: boolean;
+}
+
+export interface GitBranchInfo {
+  name: string;
+  headOid: string;
+  isCurrent: boolean;
+  isIfBranch: boolean;
+  displayLabel: string;
+  latestMessage?: string;
+  latestTimestamp?: number;
+}
+
+export interface GitBranchListResult {
+  currentBranch: string;
+  branches: GitBranchInfo[];
+}
+
+export interface GitBranchSwitchInput {
+  projectPath: string;
+  branchName: string;
+  actionId?: string;
+  createIfMissing?: boolean;
+  ensureIfPrefix?: boolean;
+  fromOid?: string;
+}
+
+export interface GitBranchSwitchResult {
+  ok: boolean;
+  projectPath: string;
+  previousBranch: string;
+  currentBranch: string;
+  createdBranch: boolean;
+  autoSavedPreOid?: string;
+  headOid?: string;
+  reconciled: boolean;
+  error?: { code: string; detail: string };
+}
+
+export type ExtendedChapterDeletePolicy =
+  | ChapterRollbackPolicy
+  | 'renumber_shift'
+  | 'preserve_gap_freeze';
+
+export interface PreviewDeleteImpactInput {
+  projectPath: string;
+  target: DeleteTarget;
+  confirmUnlockLocked?: boolean;
+  allowNonLatestChapterRemove?: boolean;
+}
+
+export interface ExecuteSafeDeleteInput {
+  projectPath: string;
+  target: DeleteTarget;
+  operationId?: string;
+  chapterPolicy?: ExtendedChapterDeletePolicy;
+  confirmUnlockLocked?: boolean;
+  forceHardConflicts?: boolean;
+  dryRun?: boolean;
+  reassignments?: {
+    fallbackPhaseId?: string;
+    fallbackLocationId?: string;
+    fallbackLineId?: string;
+    fallbackChapterId?: string;
+  };
+}
+
+export interface ExecuteSafeDeleteResult {
+  ok: boolean;
+  applied: boolean;
+  dryRun: boolean;
+  opId: string;
+  report: DeleteImpactReport;
+  removedRefs: string[];
+  updatedRefs: string[];
+  externalCleanupHints: ExternalCleanupHint[];
+  trashManifestPath?: string;
+  preDeleteGitCommitOid?: string;
+  sqliteCleanedRows: number;
+  error?: string;
+}
+
+export interface ExecuteChapterRollbackInput {
+  projectPath: string;
+  chapterId?: string;
+  policy?: 'rollback_latest_keep_episode' | 'rollback_latest_with_episode';
+  operationId?: string;
+  dryRun?: boolean;
+}
+
+export interface ExecuteChapterRollbackResult {
+  ok: boolean;
+  rolledBack: boolean;
+  dryRun: boolean;
+  opId: string;
+  chapterId: string;
+  episodeIds: string[];
+  policy: 'rollback_latest_keep_episode' | 'rollback_latest_with_episode';
+  trashManifestPath?: string;
+  preRollbackGitCommitOid?: string;
+  removedRefs: string[];
+  updatedRefs: string[];
+  sqliteSummary: {
+    removedChunkAndSummaryEntries: number;
+    removedChapterSummaries: number;
+    removedWorldPatches: number;
+    removedWorldSlices: number;
+    removedWorldGenerations: number;
+    rolledBackCustomDeltas: number;
+    removedMentions: number;
+    removedFeedbackRows: number;
+  };
+  error?: string;
+}
+
+export interface ListTrashEntriesInput {
+  projectPath: string;
+  limit?: number;
+}
+
+export interface RestoreTrashEntryInput {
+  projectPath: string;
+  opId: string;
+}
+
+export interface RestoreTrashEntryResult {
+  ok: boolean;
+  restored: boolean;
+  opId: string;
+  restoredFiles: string[];
+  restoredSqliteRows: number;
+  error?: string;
+}
+
+export interface TrashBackedUpFile {
+  relativePath: string;
+  backupFile: string;
+  existed: boolean;
+  sha256?: string;
+}
+
+export interface TrashBackedUpSqliteTableRows {
+  table: string;
+  rows: Array<Record<string, unknown>>;
+}
+
+export interface TrashManifest {
+  version: 1;
+  opId: string;
+  createdAt: string;
+  restoredAt?: string;
+  operationKind: 'safe_delete' | 'chapter_rollback';
+  projectId: string;
+  workId?: string;
+  target: DeleteTarget;
+  chapterPolicy?: ExtendedChapterDeletePolicy;
+  summaryZh: string;
+  preDeleteGitCommitOid?: string;
+  backedUpFiles: TrashBackedUpFile[];
+  backedUpSqliteRows: TrashBackedUpSqliteTableRows[];
+  studioTrashAssetIds?: string[];
+  studioDetachedUses?: StudioMediaUse[];
+  removedRefs: string[];
+  updatedRefs: string[];
+}
+
+export interface DeleteDeepInquiryRunResult {
+  ok: boolean;
+  deleted: boolean;
+  runId: string;
+  removedDbRows: number;
+  removedArtifactPaths: string[];
+}
+
+export interface DeleteDeepReadingSessionResult {
+  ok: boolean;
+  deleted: boolean;
+  sessionId: string;
+  removedDbRows: number;
+  removedArtifactPaths: string[];
+}
+
+// ── Wave 18D: Deep Inquiry Panorama, Reading DAG, Expert Profiles & /learn Skill Crystallization DTOs ──
+
+export interface DeepInquiryGetLivingGapTreeInput {
+  projectPath: string;
+  runId: string;
+  includeCoverageAudit?: boolean;
+}
+
+export interface DeepInquiryGetLivingGapTreeResult {
+  ok: boolean;
+  error?: string;
+  livingGapTree?: LivingGapTreeSnapshot;
+  coverageAudit?: CoverageMapAuditReport;
+}
+
+export interface DeepInquiryUpdateLimitsInput {
+  projectPath: string;
+  runId: string;
+  limitsPatch: RuntimeLimitsPatch;
+  userInstructions?: string[];
+}
+
+export type DeepInquiryUpdateLimitsResult = DeepInquiryControlResult;
+
+export type DeepInquiryPlanChangeOp =
+  | PlanChangeOp
+  | {
+      op: 'consult';
+      cardId: string;
+      question: string;
+      promote?: boolean;
+    }
+  | {
+      op: 'promote';
+      consultationId: string;
+    };
+
+export interface DeepInquiryPlanChangeInput {
+  projectPath: string;
+  runId: string;
+  op: DeepInquiryPlanChangeOp;
+}
+
+export interface DeepInquiryPlanChangeResult {
+  ok: boolean;
+  error?: string;
+  affectedCardId?: string;
+  affectedNodeId?: string;
+  prunedNodeIds?: string[];
+  consultation?: InquiryConsultationView;
+  detail?: DeepInquiryDetailResult;
+  livingGapTree?: LivingGapTreeSnapshot;
+}
+
+export type DeepInquiryBranchRulingAction =
+  | 'approve'
+  | 'reject'
+  | 'override'
+  | 'reframe'
+  | 'defer'
+  | 'reopen'
+  | 'intentionally_blank';
+
+export interface DeepInquiryBranchRulingInput {
+  projectPath: string;
+  runId: string;
+  nodeId?: string;
+  pathKey?: string;
+  action: DeepInquiryBranchRulingAction;
+  reason?: string;
+  authorConstraint?: string;
+  authorConstraints?: string[];
+  overrideNote?: string;
+  proposedQuestion?: string;
+  rebuttalToReason?: string;
+  selectedOptionIds?: string[];
+  contradictionRulings?: DeepInquiryDecisionInput['contradictionRulings'];
+}
+
+export interface DeepInquiryBranchRulingResult extends DeepInquiryDecisionResult {
+  cascadedNodeIds?: string[];
+}
+
+export type DeepInquiryReadingDagActionInput =
+  | ({ action: 'fork' } & ReadingDagForkInput)
+  | ({ action: 'compare' } & ReadingDagCompareInput)
+  | ({ action: 'reread' } & ReadingDagRereadInput)
+  | ({ action: 'presuppose' } & ReadingDagPresupposeInput)
+  | {
+      action: 'graph';
+      projectPath: string;
+      sessionId: string;
+    };
+
+export interface DeepInquiryReadingDagActionResult {
+  ok: boolean;
+  error?: string;
+  session?: DeepReadingSessionSummary;
+  createdTurn?: ReadingDagTurn;
+  createdTurns?: ReadingDagTurn[];
+  graph?: ReadingDagGraphSnapshot;
+}
+
+export type ExpertProfileSecurityVerdict = 'clean' | 'warn' | 'blocked';
+
+export interface ExpertProfileSecurityFindingDto {
+  ruleId: string;
+  category: string;
+  severity: 'warn' | 'blocked';
+  message: string;
+  excerpt?: string;
+}
+
+export interface ExpertProfileCatalogItem extends ExpertProfileLayer1 {
+  securityVerdict: ExpertProfileSecurityVerdict;
+  securityFindings: ExpertProfileSecurityFindingDto[];
+  blockedReasons: string[];
+  warnings: string[];
+  selectable: boolean;
+}
+
+export interface DeepInquiryListExpertProfilesInput {
+  projectPath?: string;
+  preset?: Exclude<InquiryGenrePreset, 'auto'>;
+  includeBlocked?: boolean;
+}
+
+export interface DeepInquiryListExpertProfilesResult {
+  ok: boolean;
+  error?: string;
+  profiles: ExpertProfileCatalogItem[];
+}
+
+export interface CraftCrystallizeLearnedSkillInput {
+  projectPath: string;
+  name: string;
+  description: string;
+  body: string;
+  kind?: 'methodology';
+  appliesTo?: string;
+  produces?: string;
+  allowedTools?: string[];
+  permission?: 'discussion' | 'execution' | 'readonly' | 'suggest' | 'auto';
+  sourceSummary?: string;
+  overwrite?: boolean;
+}
+
+export interface CraftCrystallizeLearnedSkillResult {
+  ok: boolean;
+  slug: string;
+  skillDir?: string;
+  skillFilePath?: string;
+  markdown?: string;
+  descriptionTruncated: boolean;
+  security: {
+    verdict: ExpertProfileSecurityVerdict;
+    findings: ExpertProfileSecurityFindingDto[];
+    blockedReasons: string[];
+    warnings: string[];
+    trustedBypass?: boolean;
+  };
+  error?: string;
+  reason?:
+    | 'invalid-slug'
+    | 'empty-body'
+    | 'security-blocked'
+    | 'already-exists'
+    | 'sandbox-readonly'
+    | 'path-escape'
+    | 'rating-track-blocked'
+    | 'invalid-input';
+}

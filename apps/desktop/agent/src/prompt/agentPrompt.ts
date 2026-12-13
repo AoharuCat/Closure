@@ -1,35 +1,8 @@
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import yaml from 'js-yaml';
+import * as yaml from 'yaml';
 import { logger } from '../logger';
-
-// ── Story 4.0 写章战术链段：LLM 节点的 yaml 契约加载（design §4.2 / implement.md 2.1）──
-//
-// verify-point 2.0 resolved（controller 2026-07-31 读 agentDefinitions.ts）：OrisonSpace 的
-// `loadAgentDefinition` 读 `.md`（`.orison/agents/<role>.md` / `.claude/agents/` / extraRoots），
-// **不读 `prompts/*.yaml`**。runSubagent/runChildAgent 取的是 `.md` systemPrompt（无则 fallback
-// `DEFAULT_CLOSURE_PROMPT`），与 `prompts/*.yaml` 的 `system:` 段是两套。故 LLM 节点不能复用
-// runSubagent 取 system——须自行 load yaml（ADR-4 单契约源：system + user 都从 yaml）。
-//
-// 本模块 = 「读 prompts/<role>.yaml + 解析出 {system, userTemplate}」的纯函数 + FS 读。
-// mirror craftMd（`shell/main/db/craftMd.ts`）的防御技术：BOM-strip + js-yaml。prompts/*.yaml 是
-// 纯 yaml 文档（顶层 `system: |` + `user: |`，无 `---` frontmatter fence）——与 craftMd 的 frontmatter+body
-// 结构不同，故这里整篇 yaml.load（不抽 fence）。「无 frontmatter」= prompts 的常态。
-//
-// prompts 目录路径 resolve：agent 包 ESM（`"type": "module"`），mirror persistence.ts:21 的
-// `import.meta.url` 模式。`agentPrompt.ts` 位于 `src/prompt/`，prompts 位于 `src/../prompts/`
-// （即 `apps/desktop/agent/prompts/`）。dev（tsx）+ vitest 下 `import.meta.url` 指向源文件 → 解析正确。
-// ⚠️ 生产打包（electron-vite 把 agent 打包进 shell `dist/main/index.cjs`）下 `import.meta.url` 指向
-// bundle，此相对路径会失配——Step 5/6 接通 runChapterChain 时由 wiring 层处理（注入 prompts 基址或
-// 配 electron-vite 拷贝 prompts 为静态资源）。Step 2 只建工厂 + 单测，dev/test 路径解析够用。
-//
-// expected_downstream_consumers:
-// - Story 4.0 Step 2：createLlmNode.run() = loadAgentPrompt(role) → renderTemplate(userTemplate, vars)
-//   → generate([user], system, [], abort, {modelRef})。
-// - Story 4.0 Step 3：draft-writer / multi-review / route（+ 当时的 targeted-revision，09-13 W1d 退役）
-//   节点实例化；链流程重排后另经 brief-reviewer-node / revision-optimizer-node 工厂消费（loadAgentPrompt
-//   'brief-reviewer-agent' / 'revision-optimizer-agent'）。
 
 const BOM_CHAR_CODE = 0xfeff;
 
@@ -53,9 +26,12 @@ export function parseAgentPromptYaml(content: string): AgentPrompt {
   const bomStripped = content.charCodeAt(0) === BOM_CHAR_CODE ? content.slice(1) : content;
   let parsed: unknown = null;
   try {
-    parsed = yaml.load(bomStripped);
+    parsed = yaml.parse(bomStripped);
   } catch (err) {
-    logger.warn({ err: err instanceof Error ? err.message : String(err) }, 'parseAgentPromptYaml: malformed yaml → degrade to empty');
+    logger.warn(
+      { err: err instanceof Error ? err.message : String(err) },
+      'parseAgentPromptYaml: malformed yaml → degrade to empty',
+    );
     return { system: '', userTemplate: '' };
   }
   if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
@@ -70,14 +46,6 @@ export function parseAgentPromptYaml(content: string): AgentPrompt {
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const DEFAULT_PROMPTS_DIR = path.resolve(__dirname, '..', '..', 'prompts');
 
-// dogfood #48（2026-08-21 实录）：electron-vite 把 agent 打进 shell `dist/main/index.cjs`
-// （shell electron.vite.config bundledWorkspaceDeps 刻意内联），`import.meta.url` 指向
-// bundle → 默认 heuristic 解析到 `shell/prompts`（不存在）→ loadAgentPrompt 全部
-// degrade to empty → researcher 子 agent 只拿到裸角色头、五段 brief 全丢（用户三次派发
-// 实录 + dev 日志 ENOENT 三连）。修 = wiring 层注入真实基址（本文件头注释预警的
-// 「Step 5/6 由 wiring 层处理」在此补上）：shell 启动时探测 dev 仓库布局 / 打包
-// resources 后 setPromptsBaseDir。未注入时保留 heuristic（vitest 与 agent 包 dist
-// 直跑两条路径本就正确）。
 let promptsBaseDir: string | null = null;
 
 /**
@@ -117,7 +85,10 @@ export async function loadAgentPrompt(role: string): Promise<AgentPrompt> {
     promptCache.set(role, parsed);
     return parsed;
   } catch (err) {
-    logger.warn({ role, err: err instanceof Error ? err.message : String(err) }, 'loadAgentPrompt: failed to read prompt file → degrade to empty');
+    logger.warn(
+      { role, err: err instanceof Error ? err.message : String(err) },
+      'loadAgentPrompt: failed to read prompt file → degrade to empty',
+    );
     return { system: '', userTemplate: '' };
   }
 }

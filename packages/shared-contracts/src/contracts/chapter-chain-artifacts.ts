@@ -1,6 +1,13 @@
 import type { z } from 'zod';
 import { z as zValue } from 'zod';
 import {
+  nativeReadContextSchema,
+  readContextSelectionSchema,
+  type NativeReadContext,
+} from './read-context';
+import { sourceRefSchema } from './source-lifecycle';
+import { readEvidenceBudgetSchema } from './read-evidence';
+import {
   sceneGraphSchema,
   promiseRegistrySchema,
   episodeOutlinesSchema,
@@ -12,8 +19,11 @@ import {
 import type { EmotionPoint, EmotionCurve } from './creative-fields';
 import {
   type SettingPrefixInput,
+  type SettingPrefixOptions,
   type PinnedPrefixItem,
 } from './setting-prefix';
+import type { NarrativePov } from './read-context';
+import { isSceneInEpisode } from './scene-graph-analytics';
 import { compileSettingContext } from './setting-assembly';
 import { estimateSettingsSegments } from './compile-report';
 import { chapterBriefSchema } from './chapter-brief';
@@ -22,12 +32,174 @@ import { briefEmotionTargetSchema } from './chapter-brief';
 import type { BriefEmotionTarget } from './chapter-brief';
 import type { RevisionGuardArtifact } from './revision-guard';
 import type { ResearchSuspension } from './research-brief';
-import { storyDecisionDraftSchema, storyDecisionSchema, type StoryDecisionDraft } from './story-decision';
+import {
+  storyDecisionDraftSchema,
+  storyDecisionSchema,
+  type StoryDecisionDraft,
+} from './story-decision';
 import type { StoryDecision } from './story-decision';
 import { revisionIntentSchema } from './revision-intent';
 // 链流程重排 W4（R6 链外重提取）：story-sync 再提取产物 + PatchReview envelope 形态（ReExtractChapterResult）。
 import type { NovelStorySyncPayload } from './novel-orchestration';
 import type { FieldPatchEntry } from './project-patch';
+import { collectRelevantDecisions } from './story-decision';
+
+const chapterPromiseFields = {
+  captureId: zValue.string().min(1),
+  projection: zValue.record(zValue.string(), zValue.unknown()),
+  gaps: zValue.array(zValue.string()),
+};
+const chapterPromiseInputSchema = zValue.discriminatedUnion('status', [
+  zValue.object({ status: zValue.literal('unavailable'), reason: zValue.string().min(1) }),
+  zValue.object({ status: zValue.literal('textual'), ...chapterPromiseFields }),
+  zValue.object({
+    status: zValue.literal('as-of-t'),
+    actualTimeSelection: zValue.enum(['qualified', 'partial']),
+    ...chapterPromiseFields,
+  }),
+]);
+/** Bounded query_promise result delivered under this run's exact read context.
+ * A qualified time selection certifies the cut, never semantic completeness,
+ * native acceptance or write authority. Keep the producer's gaps and history. */
+export interface ChapterActualInputs {
+  version: 1;
+  contextSha256: string;
+  promise: z.infer<typeof chapterPromiseInputSchema>;
+}
+const promiseScopeSchema = zValue.object({
+  version: nativeReadContextSchema.shape.version,
+  workId: nativeReadContextSchema.shape.workId,
+  contextSha256: nativeReadContextSchema.shape.contextSha256,
+  h: nativeReadContextSchema.shape.h,
+  t: nativeReadContextSchema.shape.t,
+  pov: nativeReadContextSchema.shape.pov,
+  target: nativeReadContextSchema.shape.target,
+});
+const promiseProjectionFields = {
+  ok: zValue.literal(true),
+  projection: zValue.literal('actual-progress'),
+  availability: zValue.literal('available'),
+  captureId: zValue.string().min(1),
+  scope: promiseScopeSchema,
+  entries: zValue.array(zValue.record(zValue.string(), zValue.unknown())),
+  basisRefs: zValue.array(sourceRefSchema),
+  latestAttempt: zValue.object({
+    status: zValue.enum(['missing', 'unrun', 'failed', 'partial', 'cancelled', 'complete']),
+    operationId: zValue.string().optional(),
+  }),
+  budget: readEvidenceBudgetSchema,
+  gaps: zValue.array(zValue.string()),
+  omittedEligible: zValue.number().int().nonnegative(),
+};
+const chapterPromiseProjectionSchema = zValue.discriminatedUnion('temporalMode', [
+  zValue.object({
+    ...promiseProjectionFields,
+    temporalMode: zValue.literal('textual'),
+    actualTimeSelection: zValue.literal('unverified'),
+  }),
+  zValue.object({
+    ...promiseProjectionFields,
+    temporalMode: zValue.literal('as-of-t'),
+    actualTimeSelection: zValue.enum(['qualified', 'partial']),
+  }),
+]);
+
+/** Shared by fresh dispatch and restored actual artifacts. JSON equality is over
+ * the same schema projection on both sides, including the full H/T/POV and
+ * registered-domain source revision. No number conversion or scope narrowing. */
+export function readChapterPromiseProgress(
+  raw: unknown,
+  context: NativeReadContext,
+): Exclude<ChapterActualInputs['promise'], { status: 'unavailable' }> {
+  const projection = chapterPromiseProjectionSchema.parse(raw);
+  if (JSON.stringify(projection.scope) !== JSON.stringify(promiseScopeSchema.parse(context)))
+    throw new Error('chapter-promise-scope-mismatch');
+  if ((projection.temporalMode === 'as-of-t') !== (context.t.kind === 'actual-ordinal-bound'))
+    throw new Error('chapter-promise-time-mode-mismatch');
+  const gaps = [
+    ...projection.gaps,
+    ...(projection.omittedEligible ? ['promise-wire-range-incomplete'] : []),
+    ...(projection.actualTimeSelection === 'partial'
+      ? ['promise-actual-time-selection-partial']
+      : []),
+  ];
+  const captured = { captureId: projection.captureId, projection, gaps: [...new Set(gaps)] };
+  return projection.temporalMode === 'as-of-t'
+    ? { status: 'as-of-t', actualTimeSelection: projection.actualTimeSelection, ...captured }
+    : { status: 'textual', ...captured };
+}
+
+function readChapterPromiseInput(raw: unknown, context: unknown): ChapterActualInputs['promise'] {
+  const parsed = chapterPromiseInputSchema.safeParse(raw);
+  if (!parsed.success) return { status: 'unavailable', reason: 'chapter-promise-input-invalid' };
+  const promise = parsed.data;
+  if (promise.status !== 'as-of-t') {
+    // Old textual snapshots remain unverified references. They cannot smuggle
+    // an actual result through the legacy tag.
+    if (promise.status === 'textual' && promise.projection.temporalMode === 'as-of-t')
+      return { status: 'unavailable', reason: 'chapter-promise-input-mode-mismatch' };
+    return promise;
+  }
+  try {
+    const restored = readChapterPromiseProgress(
+      promise.projection,
+      nativeReadContextSchema.parse(context),
+    );
+    if (
+      restored.status !== 'as-of-t' ||
+      restored.captureId !== promise.captureId ||
+      restored.actualTimeSelection !== promise.actualTimeSelection
+    )
+      return { status: 'unavailable', reason: 'chapter-promise-input-mismatch' };
+    return { ...restored, gaps: [...new Set([...restored.gaps, ...promise.gaps])] };
+  } catch {
+    return { status: 'unavailable', reason: 'chapter-promise-input-scope-unavailable' };
+  }
+}
+
+/** The same plan/actual distinction reaches Writer, Reader, completeness and route. */
+export function chapterReviewContext(artifacts: Readonly<Record<string, unknown>>) {
+  const input = artifacts.chapter_actual_inputs as ChapterActualInputs | undefined;
+  const context = (
+    artifacts.read_context as
+      | { context?: { contextSha256?: string; h?: unknown; t?: unknown; pov?: unknown } }
+      | undefined
+  )?.context;
+  const brief = artifacts.chapter_brief_input as { episodeId?: string } | undefined;
+  const promise =
+    input?.version === 1 && input.contextSha256 === context?.contextSha256
+      ? readChapterPromiseInput(input.promise, context)
+      : { status: 'unavailable' as const, reason: 'chapter-actual-input-context-unavailable' };
+  const gaps =
+    promise.status === 'unavailable'
+      ? [promise.reason]
+      : [
+          ...promise.gaps,
+          ...(promise.status === 'textual' ? ['promise-actual-time-unverified'] : []),
+        ];
+  return {
+    authorPlan: {
+      origin: 'author-plan-reference',
+      brief: artifacts.chapter_brief,
+      compiledInputs: artifacts.chapter_plan_inputs,
+      decisions: Object.fromEntries(
+        (['open', 'decided', 'superseded'] as const).map((status) => [
+          status,
+          collectRelevantDecisions(artifacts.story_decisions as StoryDecision[] | undefined, {
+            status,
+            ...(brief?.episodeId ? { episodeId: brief.episodeId } : {}),
+          }),
+        ]),
+      ),
+    },
+    actualInputs: {
+      scope: context ? { h: context.h, t: context.t, pov: context.pov } : undefined,
+      promise,
+    },
+    compileReport: artifacts.compile_report,
+    gaps: [...new Set(gaps)],
+  };
+}
 
 // ── Story 4.0 写章战术链段：initialArtifacts 组装纯函数（design §4.8 / implement.md 6.1/6.2）──
 //
@@ -65,7 +237,7 @@ type SceneGraph = z.infer<typeof sceneGraphSchema>;
 /** promise_registry zod schema 推导类型（creative-fields 已导出 PromiseRegistry；此处仅取 schema 做 safeParse）。 */
 type PromiseRegistry = z.infer<typeof promiseRegistrySchema>;
 /** episode_outlines zod schema 推导条目类型（episodeOutlineSchema 已导出，EpisodeOutline type 未显式导出）。 */
-type EpisodeOutline = z.infer<(typeof episodeOutlinesSchema)>[number];
+type EpisodeOutline = z.infer<typeof episodeOutlinesSchema>[number];
 /** info_release_map zod schema 推导类型（creative-fields 已导出 InfoReleaseMap；此处仅取 schema 做 safeParse）。 */
 type InfoReleaseMap = z.infer<typeof infoReleaseMapSchema>;
 
@@ -98,8 +270,10 @@ const commitmentEntrySchema = zValue.object({
  *   `contract` 维判违背（`Contract.commitment-violation` 核心承诺 BLOCK / `Contract.world-rule-break`
  *   世界规则 WARN）。route 边界：`contract` 维 dim name 不含 narrative|discourse 等 hasNarrativeFeatureBlock
  *   正则词 → block 走 route LLM 判常 auto_revise（守 ADR-17，design §1）。
- * - Story 9.4（类型穷举 + 套路陈旧）：genreContract artifact 已含 genre_tags，9.4 扩类型穷举 + review 调
- *   query_craft 判套路陈旧（narrative-feature 加 `trope-staleness` subClass）。schema 可扩展（加 genre 富信息）。
+ * - Story 9.4（已兑现）：genreContract.genre_tags 是 Reader-Audit 节点代码侧 fetch query_craft
+ *   （craft_type='playbook'、tags=genre_tags、k≤2，mirror fetchExistingPromises registry 直调）的数据源
+ *   ——命中 playbook 注入 `{{playbookRefs}}` 对照材料，narrative-feature 维 `trope-staleness` 判定任务
+ *   消费（只 warn 不 block）。genre 富信息 schema 扩展无消费者不做（genre_tags 已在 artifact）。
  */
 export interface GenreContractArtifact {
   /** 用户定的核心承诺（from creative_brief.commitments，2.4 additive optional / .default([])）。 */
@@ -179,31 +353,77 @@ function renderSettingPrefixToString(items: readonly PinnedPrefixItem[]): string
  * @param chapterBrief  leader 填的 ChapterBrief LLM 段（#1-5,10）；缺 → 空 brief（brief-compiler 填 #6）。
  * @returns  initialArtifacts record（注入 runChapterChain）。
  */
+function collectEpisodeActiveCardIds(
+  sceneGraph: SceneGraph,
+  episodeOutlines: readonly EpisodeOutline[] | undefined,
+  episodeId: string,
+  extraActiveCardIds?: readonly string[],
+): string[] {
+  const ids = new Set<string>();
+  const context =
+    episodeOutlines && episodeOutlines.length > 0 ? { episodes: episodeOutlines } : undefined;
+  for (const node of sceneGraph.nodes) {
+    if (!isSceneInEpisode(node, episodeId, context)) continue;
+    for (const ref of node.assetRefs ?? []) {
+      if (typeof ref === 'string' && ref.trim().length > 0) {
+        ids.add(ref.trim());
+      }
+    }
+  }
+  const matchedEpisode = episodeOutlines?.find((ep) => ep.id === episodeId);
+  if (matchedEpisode) {
+    for (const prog of matchedEpisode.character_progressions ?? []) {
+      if (typeof prog.characterId === 'string' && prog.characterId.trim().length > 0) {
+        ids.add(prog.characterId.trim());
+      }
+    }
+  }
+  for (const id of extraActiveCardIds ?? []) {
+    if (typeof id === 'string' && id.trim().length > 0) {
+      ids.add(id.trim());
+    }
+  }
+  return [...ids];
+}
+
 export function assembleChapterChainArtifacts(
   project: ChapterChainProjectInput,
   episodeId: string,
   chapterBrief?: ChapterBrief,
+  settingOptions?: SettingPrefixOptions,
 ): Record<string, unknown> {
   // scene_graph：safeParse 防御（project.yaml 可能带未来字段 / 坏 shape）；失败 → 空图降级（不阻塞链段）。
   const sceneResult = sceneGraphSchema.safeParse(project.scene_graph ?? {});
-  const sceneGraph: SceneGraph = sceneResult.success ? sceneResult.data : sceneGraphSchema.parse({});
+  const sceneGraph: SceneGraph = sceneResult.success
+    ? sceneResult.data
+    : sceneGraphSchema.parse({});
 
   // promise_registry：safeParse 同理；失败 → 空 registry（story-sync rules 路径容忍空）。
   // .parse({promises:[],beats:[],version:0}) 应用 schema defaults（updatedBy 等）——直写 literal 缺默认字段不满足输出类型。
-  const registryResult = promiseRegistrySchema.safeParse(project.promise_registry ?? { promises: [], beats: [], version: 0 });
-  const promiseRegistry: PromiseRegistry = registryResult.success ? registryResult.data : promiseRegistrySchema.parse({ promises: [], beats: [], version: 0 });
+  const registryResult = promiseRegistrySchema.safeParse(
+    project.promise_registry ?? { promises: [], beats: [], version: 0 },
+  );
+  const promiseRegistry: PromiseRegistry = registryResult.success
+    ? registryResult.data
+    : promiseRegistrySchema.parse({ promises: [], beats: [], version: 0 });
 
   // info_release_map：safeParse 同理（mirror promise_registry，6.3）；失败 → 空 map（brief-compiler compileInfoRelease
   // 降级 []，不阻塞链段）。.parse({entries:[],version:0}) 应用 schema defaults（updatedBy 等）。
-  const infoReleaseResult = infoReleaseMapSchema.safeParse(project.info_release_map ?? { entries: [], version: 0 });
-  const infoReleaseMap: InfoReleaseMap = infoReleaseResult.success ? infoReleaseResult.data : infoReleaseMapSchema.parse({ entries: [], version: 0 });
+  const infoReleaseResult = infoReleaseMapSchema.safeParse(
+    project.info_release_map ?? { entries: [], version: 0 },
+  );
+  const infoReleaseMap: InfoReleaseMap = infoReleaseResult.success
+    ? infoReleaseResult.data
+    : infoReleaseMapSchema.parse({ entries: [], version: 0 });
 
   // emotion_curve：safeParse 同理（mirror info_release_map，5.2）；失败 → 空 curve（brief-compiler compileEmotionTarget
   // 降级 undefined，不阻塞链段）。⚠ emotionCurveSchema.unit 无 .default()（required enum），fallback 须显式
   // 给 unit:'scene'（D-5.1-1：Director per-scene 产 → unit=scene），否则 .parse({}) 抛违「不抛」契约。points/
   // emotional_promises/catharsis_points 有 .default([])。emotionCurveSchema 无 version/updatedBy 字段（field 级
   // sync version 在 field_metadata，mirror emotion_curve 简洁形态）。
-  const emotionCurveResult = emotionCurveSchema.safeParse(project.emotion_curve ?? { unit: 'scene' });
+  const emotionCurveResult = emotionCurveSchema.safeParse(
+    project.emotion_curve ?? { unit: 'scene' },
+  );
   const emotionCurve: EmotionCurve = emotionCurveResult.success
     ? emotionCurveResult.data
     : emotionCurveSchema.parse({ unit: 'scene' });
@@ -248,10 +468,25 @@ export function assembleChapterChainArtifacts(
     return parsed.success ? [parsed.data] : [];
   });
 
-  // settings_context：4.1 compileSettingContext.stablePrefix（layout 契约 + 稳定前缀）→ 字符串（draft-writer
-  // {{projectContext}} 直注）。按需检索内容走写手自查工具循环（8.4，非 settings_context）；dynamicSuffix 空，
-  // 缓存接线 defer C3；layout 契约标记供 C3 wiring。
-  const { stablePrefix: prefixItems } = compileSettingContext(project);
+  // settings_context：稳定前缀直注 draft-writer；默认 chapter POV（'reader' 防剧透）+ 本集在场卡 + 透传 allowAdult/cardSchema。
+  const activeCardIds = collectEpisodeActiveCardIds(
+    sceneGraph,
+    project.episode_outlines,
+    episodeId,
+    settingOptions?.activeCardIds,
+  );
+  const resolvedSettingOptions: SettingPrefixOptions = {
+    pov: settingOptions?.pov ?? 'reader',
+    ...(activeCardIds.length > 0 ? { activeCardIds } : {}),
+    ...(settingOptions?.allowAdult !== undefined ? { allowAdult: settingOptions.allowAdult } : {}),
+    ...(settingOptions?.cardSchema !== undefined ? { cardSchema: settingOptions.cardSchema } : {}),
+  };
+  const { stablePrefix: prefixItems } = compileSettingContext(
+    project,
+    undefined,
+    undefined,
+    resolvedSettingOptions,
+  );
   const settingsContext = renderSettingPrefixToString(prefixItems);
   // Story 8.4 B1（design §2.1）：设定侧编译点段报告（逐 PinnedPrefixItem 一段，token 估算单源
   // estimateTextTokens）——随 initialArtifacts 携带到链内，brief-compiler 节点（总额判定汇总点 D3）与
@@ -299,8 +534,10 @@ export function assembleChapterChainArtifacts(
  * chapterId（4.1 Step 4）：用户工作台选章直传，绕过 episode.index→sort_order 映射推断（优先）。
  */
 export const runChapterChainInputSchema = zValue.object({
+  actionId: zValue.string().trim().min(1).max(128),
   projectPath: zValue.string().min(1),
   episodeId: zValue.string().min(1),
+  readContext: readContextSelectionSchema.optional(),
   chapterBrief: chapterBriefSchema.optional(),
   sceneIds: zValue.array(zValue.string()).optional(),
   chapterId: zValue.string().optional(),
@@ -339,6 +576,7 @@ export const resumeChapterChainInputSchema = zValue
   .object({
     projectPath: zValue.string().min(1),
     sessionId: zValue.string().min(1),
+    expectedRunId: zValue.string().min(1).optional(),
     chapterId: zValue.string().optional(),
     // 链流程重排 W2：+ 'accept'（终稿 checkpoint 专属——接受终稿，可携 editedDraft；其余 stage 沿用
     // continue/redo/abort）。机械控制信号封闭 enum。
@@ -359,13 +597,15 @@ export const resumeChapterChainInputSchema = zValue
   // BMad CR CR-001：guardOverride 仅 redo 合法。continue+guardOverride 会 silent drop（guard 在 completedNodes
   // 被跳过，force-accept 不发生）—— schema refinement 拒，防 caller 误用（IPC handler 只 redo 透传）。
   .refine((v) => v.guardOverride === undefined || v.action === 'redo', {
-    message: 'guardOverride 仅 action=redo 合法（soft-violation pause 时 guard 已 completedNodes，continue 会跳过）',
+    message:
+      'guardOverride 仅 action=redo 合法（soft-violation pause 时 guard 已 completedNodes，continue 会跳过）',
     path: ['guardOverride'],
   })
   // 链流程重排 W2：editedDraft 仅 accept 合法（终稿手改是 accept 的可选载荷；redo 回环的改稿意图走
   // feedback/revisionIntent 通道，混入整稿覆写会绕过环内保义链）。mirror guardOverride refine 姿态。
   .refine((v) => v.editedDraft === undefined || v.action === 'accept', {
-    message: 'editedDraft 仅 action=accept 合法（终稿手改全文是接受动作的可选载荷；redo 改稿走 feedback/revisionIntent）',
+    message:
+      'editedDraft 仅 action=accept 合法（终稿手改全文是接受动作的可选载荷；redo 改稿走 feedback/revisionIntent）',
     path: ['editedDraft'],
   })
   // CR-13（09-13 CR 修复批）：空白串拒收——min(1) 放行 whitespace-only（F1a truthy 判会以空白覆写
@@ -437,36 +677,40 @@ export interface ReExtractChapterStats {
   emotionDegraded?: boolean;
 }
 
-/**
- * `closure:re-extract-chapter` 返回（agent runtime 产出 + IPC 层 story-sync 档位分流 additive 挂载）。
- *
- * ok:false 时 reason 是面向用户的明确原因（章不存在 / 正文为空 / 映射失败 / E 段失败摘要）；E 段失败
- * 额外带 errors（runChain blocked/error 明细）。storySyncLanded/storySyncReview 由 IPC 层挂
- * （mirror RunChapterChainSummary 两侧 additive 字段形态）。
- */
+export interface ReExtractSettingMdPatchProposal {
+  settingId: string;
+  actions: import('./setting-md-edit').SettingMdAction[];
+  reason?: string;
+  evidenceQuote?: string;
+}
+
+export interface ReExtractSettingMdPatchFailure {
+  settingId: string;
+  code: string;
+  reason: string;
+  failedIndex?: number;
+}
+
+/** Return payload for `closure:re-extract-chapter` (agent extraction output + IPC staging metadata). */
 export interface ReExtractChapterResult {
   ok: boolean;
   reason?: string;
   chapterId?: string;
   episodeId?: string;
-  /** 盘上正文字数（剥 frontmatter 后）。 */
   wordCount?: number;
   stats?: ReExtractChapterStats;
-  /** E9 story-sync 再提取产物（patches 供 IPC 层档位分流——plan-review L5：重提取再产 patches 走档位）。 */
-  storySync?: NovelStorySyncPayload;
-  /** runChain errors（E 段节点 blocked/error 时带）。 */
+  storySync?: NovelStorySyncPayload & {
+    settingMdPatches?: ReExtractSettingMdPatchProposal[];
+    failedSettingMdPatches?: ReExtractSettingMdPatchFailure[];
+  };
   errors?: string[];
-  /** story-sync 档位分流落点（IPC 层挂）：auto 档直落成功的 fields。 */
   storySyncLanded?: { note: string; fields: string[] };
-  /** story-sync 档位分流落点（IPC 层挂）：suggest/readonly 档 envelope（PatchReview 人审）。 */
   storySyncReview?: { note: string; patches: FieldPatchEntry[] };
+  storySyncDraft?: import('./workbench').WorkbenchDraftRef;
+  archiveRecovery?: { sessionId: string; reason: string };
 }
 
-/**
- * `closure:chapter-derivation-status` IPC 请求体 Zod schema（链流程重排 W4）。
- *
- * 轻量查询：全部注册章的衍生状态新鲜度（供子3 章卡「重提取」按钮态）。optional chapterId 收窄单章。
- */
+/** Zod schema for `closure:chapter-derivation-status` IPC input. */
 export const chapterDerivationStatusInputSchema = zValue.object({
   projectPath: zValue.string().min(1),
   chapterId: zValue.string().optional(),
@@ -509,7 +753,10 @@ export interface ChapterDerivationStatusResult {
  * additive（新 metadata type，零 migration；不破既有 field_patch metadata）。
  */
 export type ChapterReviewMetadata = {
+  incompleteOutput?: import('./chapter-review-presentation').IncompleteChapterOutput;
   type: 'chapter_review';
+  /** Exact displayed run locator; absence cannot be replaced with a latest-run guess. */
+  chainRunId?: string;
   /**
    * checkpoint 阶段。Story 7.2 加 'revision-guard'（段落级改稿保义门 soft-violation pause → art-mode 卡）。
    * 链流程重排 W2 加 'final'（终稿人审——route accept 后、E 段提取前；正文可编辑，accept 可携
@@ -554,6 +801,146 @@ export type ChapterReviewMetadata = {
   resumeOptions: readonly ('continue' | 'accept' | 'redo' | 'abort')[];
 };
 
+// ── 共用三路径 JSON 围栏 + 花括号配对容器切片解析底座 ──
+
+const FENCED_JSON_BLOCK_RE = /```(?:json)?\s*([\s\S]*?)```/g;
+
+/**
+ * 三路径鲁棒抽取骨架（multi-fence → 花括号容器切片 → 整体试解析）：
+ * 1. 扫描全部 ```json / ``` 围栏块，首个返回非 null 的候选即命中；
+ * 2. 按各解析器专属锚点策略切取 `{...}` 容器并尝试解析；
+ * 3. 对去除首尾空白后的全文兜底解析；全失败返回 fallback。
+ */
+function extractViaThreePaths<T>(
+  content: string,
+  extractCandidate: (candidate: string) => T | null,
+  sliceBraceContainer: (trimmed: string) => string | null,
+  fallback: T,
+): T {
+  const trimmed = (content ?? '').trim();
+  if (!trimmed) return fallback;
+
+  for (const match of trimmed.matchAll(FENCED_JSON_BLOCK_RE)) {
+    const inner = match[1];
+    if (!inner) continue;
+    const parsed = extractCandidate(inner);
+    if (parsed !== null) return parsed;
+  }
+
+  const braceSlice = sliceBraceContainer(trimmed);
+  if (braceSlice) {
+    const parsed = extractCandidate(braceSlice);
+    if (parsed !== null) return parsed;
+  }
+
+  return extractCandidate(trimmed) ?? fallback;
+}
+
+/** 首 `{` 至末 `}` 外层切片（用于单对象裁决建议提取）。 */
+function sliceOuterBraces(content: string): string | null {
+  const firstBrace = content.indexOf('{');
+  const lastBrace = content.lastIndexOf('}');
+  return firstBrace !== -1 && lastBrace > firstBrace
+    ? content.slice(firstBrace, lastBrace + 1)
+    : null;
+}
+
+/**
+ * 从最后一个 `anchorKey`（如 `"entries"` / `"emotionPoints"`）向左定位包围 `{`，
+ * 再向右配对花括号提取完整对象切片（容忍前导推理文字散落花括号）。
+ */
+function sliceLastAnchorKeyObject(content: string, anchorKey: string): string | null {
+  const keyIdx = content.lastIndexOf(anchorKey);
+  if (keyIdx === -1) return null;
+
+  let openIdx = -1;
+  for (let i = keyIdx; i >= 0; i--) {
+    if (content[i] === '{') {
+      openIdx = i;
+      break;
+    }
+  }
+  if (openIdx === -1) return null;
+
+  let depth = 0;
+  for (let i = openIdx; i < content.length; i++) {
+    const ch = content[i];
+    if (ch === '{') depth++;
+    else if (ch === '}') {
+      depth--;
+      if (depth === 0) {
+        return content.slice(openIdx, i + 1);
+      }
+    }
+  }
+  return null;
+}
+
+/**
+ * 从末尾 `}` 逆向配对花括号，定位包含 `anchorSubstring` 的最内层闭合根对象切片
+ * （保持 `storyDecisions` 含前置嵌套兄弟字段时的逆向扫描行为等价）。
+ */
+function sliceBackwardBraceObjectContaining(
+  content: string,
+  anchorSubstring: string,
+): string | null {
+  const lastBrace = content.lastIndexOf('}');
+  if (lastBrace === -1) return null;
+
+  let depth = 0;
+  for (let i = lastBrace; i >= 0; i -= 1) {
+    const ch = content[i];
+    if (ch === '}') depth += 1;
+    else if (ch === '{') {
+      depth -= 1;
+      if (depth === 0) {
+        const slice = content.slice(i, lastBrace + 1);
+        if (slice.includes(anchorSubstring)) {
+          return slice;
+        }
+        depth = 0;
+      }
+    }
+  }
+  return null;
+}
+
+/**
+ * 解析候选片段中的根 JSON 容器（裸数组 `[...]` 优先于 `{...}`，兜底整体 `JSON.parse`）。
+ * 非对象/数组或语法损坏均返回 `null`。
+ */
+function parseCandidateJsonContainer(
+  candidate: string,
+): Record<string, unknown> | unknown[] | null {
+  const trimmed = candidate.trim();
+  if (!trimmed) return null;
+
+  const firstBrace = trimmed.indexOf('{');
+  const lastBrace = trimmed.lastIndexOf('}');
+  const firstBracket = trimmed.indexOf('[');
+  const lastBracket = trimmed.lastIndexOf(']');
+
+  const isBareArray = firstBracket !== -1 && (firstBrace === -1 || firstBracket < firstBrace);
+
+  let parsed: unknown;
+  try {
+    if (isBareArray) {
+      if (lastBracket <= firstBracket) return null;
+      parsed = JSON.parse(trimmed.slice(firstBracket, lastBracket + 1));
+    } else if (firstBrace !== -1 && lastBrace > firstBrace) {
+      parsed = JSON.parse(trimmed.slice(firstBrace, lastBrace + 1));
+    } else {
+      parsed = JSON.parse(trimmed);
+    }
+  } catch {
+    return null;
+  }
+
+  return parsed !== null && typeof parsed === 'object'
+    ? (parsed as Record<string, unknown> | unknown[])
+    : null;
+}
+
 // ── Story 4.6：裁决器建议 parse（三路径鲁棒 robust extraction，对象形态）──
 
 /** 裁决器初审选项（呈用户裁决的选项 + 理由）。 */
@@ -586,30 +973,7 @@ export interface AdjudicationSuggestion {
  * options 上限 2（呈用户的两选项：改稿 / 接受为真相）。
  */
 export function parseAdjudication(content: string): AdjudicationSuggestion | null {
-  const trimmed = (content ?? '').trim();
-  if (!trimmed) return null;
-
-  // 路径 1：fenced 块（multi-fence tolerant）。
-  for (const match of trimmed.matchAll(/```(?:json)?\s*([\s\S]*?)```/g)) {
-    const inner = match[1];
-    if (!inner) continue;
-    const parsed = tryParseAdjudication(inner);
-    if (parsed) return parsed;
-  }
-
-  // 路径 2：brace-match（first { to last }）。
-  const firstBrace = trimmed.indexOf('{');
-  const lastBrace = trimmed.lastIndexOf('}');
-  if (firstBrace !== -1 && lastBrace > firstBrace) {
-    const parsed = tryParseAdjudication(trimmed.slice(firstBrace, lastBrace + 1));
-    if (parsed) return parsed;
-  }
-
-  // 路径 3：整体试 parse（无 fence 单对象）。
-  const whole = tryParseAdjudication(trimmed);
-  if (whole) return whole;
-
-  return null;
+  return extractViaThreePaths(content, tryParseAdjudication, sliceOuterBraces, null);
 }
 
 /** 单候选字符串试 parse + shape 校验为 AdjudicationSuggestion（失败返 null）。 */
@@ -626,14 +990,20 @@ function tryParseAdjudication(candidate: string): AdjudicationSuggestion | null 
   // CR-Edge-5：recommendation trim+toLowerCase 归一（LLM 可能返 "Accept"/"accept "），mirror analysis 的 trim 容错。
   const recRaw = typeof o.recommendation === 'string' ? o.recommendation.trim().toLowerCase() : '';
   const recommendation = recRaw === 'accept' || recRaw === 'revise' ? recRaw : null;
-  const recommendationReason = typeof o.recommendationReason === 'string' ? o.recommendationReason.trim() : '';
+  const recommendationReason =
+    typeof o.recommendationReason === 'string' ? o.recommendationReason.trim() : '';
   if (!analysis || !recommendation) return null; // 硬要求：analysis + recommendation
   const optionsRaw = Array.isArray(o.options) ? o.options : [];
   const options: AdjudicationOption[] = [];
   for (const opt of optionsRaw) {
     if (!opt || typeof opt !== 'object') continue;
     const oe = opt as Record<string, unknown>;
-    if (typeof oe.label === 'string' && typeof oe.reason === 'string' && oe.label.trim() && oe.reason.trim()) {
+    if (
+      typeof oe.label === 'string' &&
+      typeof oe.reason === 'string' &&
+      oe.label.trim() &&
+      oe.reason.trim()
+    ) {
       options.push({ label: oe.label.trim(), reason: oe.reason.trim() });
     }
   }
@@ -642,23 +1012,6 @@ function tryParseAdjudication(candidate: string): AdjudicationSuggestion | null 
 }
 
 // ── Story 6.3：Director agent 输出解析（design §3 段① / D1，三路径鲁棒 robust extraction）──
-//
-// Director 子 agent（leader 侧 write_chapter gate 后派发）runLoop 后返 assistant content —— 期望是
-// {"entries":[{sceneRef,directive:{mode,actions,forbiddenMoves?,target?}}]} 形态的 JSON
-// （prompts/director-agent.yaml 输出契约）。但真实 LLM 常带 ```json 围栏 / 前导自然语言 / 多块围栏
-// （推理 fenced + 结果 fenced）/ narration 中散落 { } → 裸 JSON.parse 抛。本 helper 做 robust 抽取
-// （multi-fence + brace-match + bare 三路径，避单 fence regex 漏多块 / first-{ to last-} 切到
-// narration 半段）。
-//
-// 逐条 safeParse directorInfoReleaseEntrySchema（CR-4.1-07 同哲学：坏条目单独丢不全丢——Director 产出的
-// 部分合法 entry 仍合入 initialArtifacts.info_release_map）。全失败 / content 无法 parse → 返空数组
-// （graceful 降级：Director 是增强非硬约束，失败降级 InfoReleaseMap 保持 assembled 原样，链段照跑）。
-//
-// **R2 in-memory steer**：write_chapter parse 后经 mergeDirectorEntries 合入 initialArtifacts['info_release_map']
-// （非持久化——持久化落盘归 R3 info_release_map_update autoApply handler）。brief-compiler compileInfoRelease
-// （R1 已接通）消费 initialArtifacts['info_release_map'] → 编译 brief #3 + manipulationDirectives[]。
-//
-// 落 shared-contracts（mirror parseAdjudication）：write_chapter agent tool 消费。
 
 /** Director 子 agent 的 per-scene 输出 entry（sceneRef + ManipulationDirective）。不含 id（write_chapter merge 时赋）。 */
 const directorInfoReleaseEntrySchema = zValue.object({
@@ -669,169 +1022,39 @@ const directorInfoReleaseEntrySchema = zValue.object({
 /** Director per-scene 输出 entry（Story 6.3；sceneRef 命中场 + ManipulationDirective shape）。 */
 export type DirectorInfoReleaseEntry = z.infer<typeof directorInfoReleaseEntrySchema>;
 
-/**
- * 从候选字符串抽取并校验 entries（fenced / brace-sliced / bare 三路径共用）。
- *
- * 归一：{entries:[...]} → [...] / 裸数组 / 其他 → null。
- * 逐条 safeParse directorInfoReleaseEntrySchema——坏条目丢弃，好条目保留（CR-4.1-07 同哲学）。
- * 返 null 表示该候选无可抽取内容（调用方试下一候选）；返空数组表示 parse 成功但无好条目。
- */
+/** 从候选字符串抽取并逐条校验非空 entries（坏条目单独丢弃，全空返回 null 以继续后续路径）。 */
 function tryExtractDirectorEntries(candidate: string): DirectorInfoReleaseEntry[] | null {
-  const trimmed = candidate.trim();
-  if (!trimmed) return null;
+  const parsed = parseCandidateJsonContainer(candidate);
+  if (!parsed) return null;
 
-  const firstBrace = trimmed.indexOf('{');
-  const lastBrace = trimmed.lastIndexOf('}');
-  const firstBracket = trimmed.indexOf('[');
-  const lastBracket = trimmed.lastIndexOf(']');
+  const entries = Array.isArray(parsed)
+    ? parsed
+    : Array.isArray(parsed.entries)
+      ? parsed.entries
+      : null;
+  if (!entries) return null;
 
-  // 判定根容器形态：[ 在前 = 裸数组（避裸数组内部首对象 { 误导 brace-slice）。
-  const isBareArray =
-    firstBracket !== -1 && (firstBrace === -1 || firstBracket < firstBrace);
-
-  let parsed: unknown;
-  try {
-    if (isBareArray) {
-      if (lastBracket > firstBracket) {
-        parsed = JSON.parse(trimmed.slice(firstBracket, lastBracket + 1));
-      } else {
-        return null;
-      }
-    } else if (firstBrace !== -1 && lastBrace > firstBrace) {
-      parsed = JSON.parse(trimmed.slice(firstBrace, lastBrace + 1));
-    } else {
-      // 无 brace / bracket → 试整体 parse（bare 数字 / 布尔等非 entries 形态 → JSON.parse 成功但归一为 null）。
-      try {
-        parsed = JSON.parse(trimmed);
-      } catch {
-        return null;
-      }
-    }
-  } catch {
-    return null;
-  }
-
-  // 归一为 entries 数组。
-  let entries: unknown[];
-  if (Array.isArray(parsed)) {
-    entries = parsed;
-  } else if (
-    parsed &&
-    typeof parsed === 'object' &&
-    Array.isArray((parsed as { entries?: unknown }).entries)
-  ) {
-    entries = (parsed as { entries: unknown[] }).entries;
-  } else {
-    return null;
-  }
-
-  return entries.flatMap((entry) => {
+  const valid = entries.flatMap((entry) => {
     const result = directorInfoReleaseEntrySchema.safeParse(entry);
     return result.success ? [result.data] : [];
   });
-}
-
-/**
- * 扫描 content 中**最后一个**含 `"entries"` key 的最外层 `{...}`（brace-match）。
- *
- * 用于 fence 全失败 / 无 fence 时的 narration-tolerant fallback（P2 路径 2）：LLM 可能先输出推理文字
- * （含散落 `{` / `}`），再输出 final JSON。从 `"entries"` key 向左找包围 `{`，向右 brace-match 找匹配
- * `}`——避首 `{` 到末 `}` 切到 narration 半段 + 散落 brace。
- *
- * 找不到 / 非法 → null。
- */
-function extractLastEntriesObject(content: string): string | null {
-  const keyIdx = content.lastIndexOf('"entries"');
-  if (keyIdx === -1) return null;
-
-  // 向左找包围 `{`（从 key 向左扫，最近一个 `{` 即包围起始）。
-  let openIdx = -1;
-  for (let i = keyIdx; i >= 0; i--) {
-    if (content[i] === '{') {
-      openIdx = i;
-      break;
-    }
-  }
-  if (openIdx === -1) return null;
-
-  // 从 openIdx 向右 brace-match（depth 计数）。不解析字符串转义——Director JSON value 含裸 {/} 概率极低，
-  // 且 fence 路径优先（本路径是兜底）；截断 JSON（无匹配 }）→ depth 不归零 → null。
-  let depth = 0;
-  for (let i = openIdx; i < content.length; i++) {
-    const ch = content[i];
-    if (ch === '{') depth++;
-    else if (ch === '}') {
-      depth--;
-      if (depth === 0) {
-        return content.slice(openIdx, i + 1);
-      }
-    }
-  }
-  return null;
+  return valid.length > 0 ? valid : null;
 }
 
 /**
  * 解析 Director 子 agent 返回的 per-scene ManipulationDirective JSON（Story 6.3）。
- *
- * 三路径鲁棒（multi-fence + brace-match + bare）：
- * 1. **扫所有 ```json/``` fenced 块**（global regex，multi-fence tolerant）——Director 可能先输出推理
- *    fenced 块再输出 entries fenced 块。逐块试 tryExtractDirectorEntries，首个产 non-empty entries 的即返。
- * 2. **brace-match 最后一个含 `"entries"` 的最外层 `{...}`**（无 fence / fence 全失败时的 narration-
- *    tolerant fallback）——容忍散落 brace 在 narration 中。
- * 3. **整体试 parse**（最后兜底——bare array / 无 fence 单对象）。
- *
- * 全失败 → 返回空数组（graceful，不抛）。调用方据返回长度决定是否 merge（空 → 不改 initialArtifacts，
- * InfoReleaseMap 保持 assembled 原样）。无 cap（Director per-scene 产，自然受本章场数约束）。
+ * 全失败 → 返回空数组（graceful，不抛）。
  */
 export function parseDirectorInfoRelease(content: string): DirectorInfoReleaseEntry[] {
-  const trimmed = (content ?? '').trim();
-  if (!trimmed) return [];
-
-  // 路径 1：扫所有 fenced 块（multi-fence tolerant）。
-  for (const match of trimmed.matchAll(/```(?:json)?\s*([\s\S]*?)```/g)) {
-    const inner = match[1];
-    if (!inner) continue;
-    const entries = tryExtractDirectorEntries(inner);
-    if (entries && entries.length > 0) {
-      return entries;
-    }
-  }
-
-  // 路径 2：brace-match 最后一个含 "entries" 的 {...}（narration-tolerant）。
-  const lastObj = extractLastEntriesObject(trimmed);
-  if (lastObj) {
-    const entries = tryExtractDirectorEntries(lastObj);
-    if (entries && entries.length > 0) {
-      return entries;
-    }
-  }
-
-  // 路径 3：整体试 parse（bare array / 无 fence 单对象）。
-  const wholeEntries = tryExtractDirectorEntries(trimmed);
-  if (wholeEntries && wholeEntries.length > 0) {
-    return wholeEntries;
-  }
-
-  return [];
+  return extractViaThreePaths(
+    content,
+    tryExtractDirectorEntries,
+    (trimmed) => sliceLastAnchorKeyObject(trimmed, '"entries"'),
+    [],
+  );
 }
 
-// ── Story 5.2：Director emotion 输出解析（mirror parseDirectorInfoRelease 三路径，同 content 抽 emotion 段）──
-//
-// Director 子 agent（5.2 扩情绪目标段）runLoop 后返 assistant content —— 期望含 emotionPoints + emotionTarget
-// 段的 JSON（与 InfoRelease entries 同一对象，prompts/director-agent.yaml 输出契约）。但真实 LLM 常带 ```json
-// 围栏 / 前导自然语言 / 多块围栏 → 裸 JSON.parse 抛。本 helper 做 robust 抽取（mirror parseDirectorInfoRelease P2：
-// multi-fence + brace-match + bare 三路径）。
-//
-// emotionPoints 逐条 safeParse emotionPointSchema（CR-4.1-07 同哲学：坏条目单独丢不全丢——Director 产出的
-// 部分合法 point 仍合入）。emotionTarget safeParse briefEmotionTargetSchema（optional，章级目标）。全失败 /
-// content 无 emotion 段 → {emotionPoints:[], emotionTarget:undefined}（graceful 降级：emotion 是增强非硬约束，
-// 失败降级 emotion_curve 保持 assembled 原样，链段照跑，mirror Director InfoRelease D4 graceful）。
-//
-// **R2 in-memory steer**：write_chapter parse 后经 mergeDirectorEmotionPoints 合入 initialArtifacts['emotion_curve']
-// （非持久化——持久化落盘归 emotion_curve_update autoApply handler）。brief-compiler compileEmotionTarget
-// 消费 initialArtifacts['emotion_curve'] + Director emotionTarget → 编译 brief #10。
-//
-// 落 shared-contracts（mirror parseDirectorInfoRelease）：write_chapter agent tool 消费。
+// ── Story 5.2：Director emotion 输出解析（同 content 抽 emotion 段）──
 
 /** Director emotion 输出（per-scene points + 章级 emotionTarget，Story 5.2）。points 为合法 emotionPoint[]。 */
 export interface DirectorEmotionOutput {
@@ -841,78 +1064,30 @@ export interface DirectorEmotionOutput {
   emotionTarget?: BriefEmotionTarget;
 }
 
-/**
- * 从候选字符串抽取 emotionPoints + emotionTarget（fenced / brace-sliced / bare 三路径共用）。
- *
- * 归一：{emotionPoints:[...], emotionTarget:{...}} → 抽 / 裸数组（视为 emotionPoints）/ 其他 → null。
- * emotionPoints 逐条 safeParse emotionPointSchema——坏条目丢弃，好条目保留（CR-4.1-07 同哲学）。
- * emotionTarget safeParse briefEmotionTargetSchema（optional，缺失/坏 → undefined）。
- * 返 null 表示该候选无可抽取 emotion 段（调用方试下一候选）。
- *
- * mirror tryExtractDirectorEntries（InfoRelease），差异：key=`emotionPoints`/`emotionTarget` + point schema +
- * 额外抽章级 emotionTarget（InfoRelease 无对应章级字段）。
- */
+/** 从候选字符串抽取 emotionPoints + emotionTarget（两段皆无返回 null）。 */
 function tryExtractDirectorEmotion(candidate: string): DirectorEmotionOutput | null {
-  const trimmed = candidate.trim();
-  if (!trimmed) return null;
+  const parsed = parseCandidateJsonContainer(candidate);
+  if (!parsed) return null;
 
-  const firstBrace = trimmed.indexOf('{');
-  const lastBrace = trimmed.lastIndexOf('}');
-  const firstBracket = trimmed.indexOf('[');
-  const lastBracket = trimmed.lastIndexOf(']');
-
-  // 判定根容器形态：[ 在前 = 裸数组（视为 emotionPoints 数组）。
-  const isBareArray =
-    firstBracket !== -1 && (firstBrace === -1 || firstBracket < firstBrace);
-
-  let parsed: unknown;
-  try {
-    if (isBareArray) {
-      if (lastBracket > firstBracket) {
-        parsed = JSON.parse(trimmed.slice(firstBracket, lastBracket + 1));
-      } else {
-        return null;
-      }
-    } else if (firstBrace !== -1 && lastBrace > firstBrace) {
-      parsed = JSON.parse(trimmed.slice(firstBrace, lastBrace + 1));
-    } else {
-      try {
-        parsed = JSON.parse(trimmed);
-      } catch {
-        return null;
-      }
-    }
-  } catch {
-    return null;
-  }
-
-  // 归一 emotionPoints 数组：对象 {emotionPoints:[...]} → 抽 / 裸数组 → 本身。
-  // emotionTarget 独立抽（BLIND-1 fix：emotionTarget 提取不依赖 emotionPoints key 存在——Director 可能只返
-  // 章级 emotionTarget 无 per-scene points，此时 emotionPoints 缺/非数组不应丢 emotionTarget）。
+  // BLIND-1 fix：emotionTarget 独立于 emotionPoints key 提取（Director 可能只返章级目标无 per-scene points）。
   let pointsRaw: unknown[] | null = null;
   let emotionTargetRaw: unknown = undefined;
   if (Array.isArray(parsed)) {
     pointsRaw = parsed;
-  } else if (parsed && typeof parsed === 'object') {
-    const obj = parsed as { emotionPoints?: unknown; emotionTarget?: unknown };
-    if (Array.isArray(obj.emotionPoints)) {
-      pointsRaw = obj.emotionPoints;
-    }
-    emotionTargetRaw = obj.emotionTarget;
-    // 两段皆无（无 emotionPoints 数组 + 无 emotionTarget）→ 该候选无可抽 emotion。
-    if (pointsRaw === null && emotionTargetRaw === undefined) return null;
   } else {
-    return null;
+    if (Array.isArray(parsed.emotionPoints)) {
+      pointsRaw = parsed.emotionPoints;
+    }
+    emotionTargetRaw = parsed.emotionTarget;
+    if (pointsRaw === null && emotionTargetRaw === undefined) return null;
   }
 
   const emotionPoints: EmotionPoint[] = [];
-  // pointsRaw 可 null（emotionTarget 在但无 emotionPoints 数组时，BLIND-1 fix）→ 空迭代。
   for (const raw of pointsRaw ?? []) {
     const result = emotionPointSchema.safeParse(raw);
     if (result.success) emotionPoints.push(result.data);
   }
 
-  // emotionTarget optional safeParse（章级目标；坏/缺 → undefined，不阻断 points）。
   let emotionTarget: BriefEmotionTarget | undefined;
   if (emotionTargetRaw !== undefined) {
     const targetResult = briefEmotionTargetSchema.safeParse(emotionTargetRaw);
@@ -926,155 +1101,39 @@ function tryExtractDirectorEmotion(candidate: string): DirectorEmotionOutput | n
 }
 
 /**
- * 扫描 content 中**最后一个**含 `"emotionPoints"` key 的最外层 `{...}`（brace-match）。
- *
- * 用于 fence 全失败 / 无 fence 时的 narration-tolerant fallback（P2 路径 2）：LLM 可能先输出推理文字再输出
- * final JSON。从 `"emotionPoints"` key 向左找包围 `{`，向右 brace-match 找匹配 `}`。
- *
- * mirror extractLastEntriesObject（InfoRelease），差异：key=`"emotionPoints"`。找不到 / 非法 → null。
- */
-function extractLastEmotionObject(content: string): string | null {
-  const keyIdx = content.lastIndexOf('"emotionPoints"');
-  if (keyIdx === -1) return null;
-
-  // 向左找包围 `{`（从 key 向左扫，最近一个 `{` 即包围起始）。
-  let openIdx = -1;
-  for (let i = keyIdx; i >= 0; i--) {
-    if (content[i] === '{') {
-      openIdx = i;
-      break;
-    }
-  }
-  if (openIdx === -1) return null;
-
-  // 从 openIdx 向右 brace-match（depth 计数）。
-  let depth = 0;
-  for (let i = openIdx; i < content.length; i++) {
-    const ch = content[i];
-    if (ch === '{') depth++;
-    else if (ch === '}') {
-      depth--;
-      if (depth === 0) {
-        return content.slice(openIdx, i + 1);
-      }
-    }
-  }
-  return null;
-}
-
-/**
  * 解析 Director 子 agent 返回的 emotion 段（per-scene emotionPoints + 章级 emotionTarget，Story 5.2）。
- *
- * 三路径鲁棒（mirror parseDirectorInfoRelease P2，与 InfoRelease entries 同 content 双 parse 各抽各段）：
- * 1. **扫所有 ```json/``` fenced 块**（global regex，multi-fence tolerant）。逐块试 tryExtractDirectorEmotion，
- *    首个产 non-empty emotion（points 或 target）的即返。
- * 2. **brace-match 最后一个含 `"emotionPoints"` 的最外层 `{...}`**（narration-tolerant fallback）。
- * 3. **整体试 parse**（最后兜底——bare array / 无 fence 单对象）。
- *
- * 全失败 / 无 emotion 段 → {emotionPoints:[]}（graceful，不抛）。调用方据 emotionPoints.length + emotionTarget
- * 决定是否 merge（空 → 不改 initialArtifacts，emotion_curve 保持 assembled 原样）。无 cap（Director per-scene 产，
- * 自然受本章场数约束）。
+ * 全失败 / 无 emotion 段 → `{ emotionPoints: [] }`（graceful，不抛）。
  */
 export function parseDirectorEmotion(content: string): DirectorEmotionOutput {
-  const trimmed = (content ?? '').trim();
-  if (!trimmed) return { emotionPoints: [] };
-
-  // 路径 1：扫所有 fenced 块（multi-fence tolerant）。
-  for (const match of trimmed.matchAll(/```(?:json)?\s*([\s\S]*?)```/g)) {
-    const inner = match[1];
-    if (!inner) continue;
-    const emotion = tryExtractDirectorEmotion(inner);
-    if (emotion && (emotion.emotionPoints.length > 0 || emotion.emotionTarget !== undefined)) {
-      return emotion;
-    }
-  }
-
-  // 路径 2：brace-match 最后一个含 "emotionPoints" 的 {...}（narration-tolerant）。
-  const lastObj = extractLastEmotionObject(trimmed);
-  if (lastObj) {
-    const emotion = tryExtractDirectorEmotion(lastObj);
-    if (emotion && (emotion.emotionPoints.length > 0 || emotion.emotionTarget !== undefined)) {
-      return emotion;
-    }
-  }
-
-  // 路径 3：整体试 parse（bare array / 无 fence 单对象）。
-  const wholeEmotion = tryExtractDirectorEmotion(trimmed);
-  if (wholeEmotion && (wholeEmotion.emotionPoints.length > 0 || wholeEmotion.emotionTarget !== undefined)) {
-    return wholeEmotion;
-  }
-
-  return { emotionPoints: [] };
+  return extractViaThreePaths(
+    content,
+    tryExtractDirectorEmotion,
+    (trimmed) => sliceLastAnchorKeyObject(trimmed, '"emotionPoints"'),
+    { emotionPoints: [] },
+  );
 }
 
-// ── Story 2.6：Director 决策登记段输出解析（mirror parseDirectorEmotion，同 content 抽 storyDecisions 段）──
-//
-// Director 子 agent（2.6 决策登记段）runLoop 后返 assistant content——期望含 storyDecisions[] 段的 JSON
-// （与 entries/emotionPoints 同一对象，prompts/director-agent.yaml 输出契约第 5 段）。robust 抽取 mirror
-// parseDirectorEmotion 三路径（multi-fence + brace-slice + bare）。
-//
-// 逐条 safeParse storyDecisionDraftSchema（CR-4.1-07 同哲学：坏条目单独丢不全丢）。**source 强制
-// 'director'**（信任边界：Director 自报 source 不采信——防 Director 冒 'user' 骋保护）。**既有 id 过滤**
-// （idempotent，mirror CR-inforelease-steer-4 幻觉 filter 哲学）：id 已在既有决策（existingIds）或同批次
-// 重复 → 丢弃（Director yaml 约定已有同 id 不重复登记；过滤防 register 既有 id 触发 assertTransition
-// 拒杀整批）。Director 决策**无 relatedEpisodeId**（跨章方向非单章事件，yaml 约定不填）——draft 带了
-// 也丢弃该字段（信任边界同 source）。
-//
-// 全失败 / 无 storyDecisions 段 → []（graceful，不抛；调用方 length>0 才落盘）。落 shared-contracts
-// （mirror parseDirectorEmotion）：write_chapter agent tool 消费。
+// ── Story 2.6：Director 决策登记段输出解析（同 content 抽 storyDecisions 段）──
 
-/** 从候选字符串抽取 storyDecisions 草稿数组（fenced / brace-sliced / bare 三路径共用）。 */
+/** 从候选字符串抽取 storyDecisions 草稿数组（强制 source='director'、过滤既有/重复 id、剥离 relatedEpisodeId）。 */
 function tryExtractDirectorStoryDecisions(
   candidate: string,
   existingIds: ReadonlySet<string>,
 ): StoryDecisionDraft[] | null {
-  const trimmed = candidate.trim();
-  if (!trimmed) return null;
+  const parsed = parseCandidateJsonContainer(candidate);
+  if (!parsed) return null;
 
-  const firstBrace = trimmed.indexOf('{');
-  const lastBrace = trimmed.lastIndexOf('}');
-  const firstBracket = trimmed.indexOf('[');
-  const lastBracket = trimmed.lastIndexOf(']');
-
-  // 判定根容器形态：[ 在前 = 裸数组（视为 storyDecisions 数组）。
-  const isBareArray =
-    firstBracket !== -1 && (firstBrace === -1 || firstBracket < firstBrace);
-
-  let parsed: unknown;
-  try {
-    if (isBareArray) {
-      if (lastBracket > firstBracket) {
-        parsed = JSON.parse(trimmed.slice(firstBracket, lastBracket + 1));
-      } else {
-        return null;
-      }
-    } else if (firstBrace !== -1 && lastBrace > firstBrace) {
-      parsed = JSON.parse(trimmed.slice(firstBrace, lastBrace + 1));
-    } else {
-      try {
-        parsed = JSON.parse(trimmed);
-      } catch {
-        return null;
-      }
-    }
-  } catch {
-    return null;
-  }
-
-  const arrRaw: unknown = Array.isArray(parsed)
-    ? parsed
-    : (parsed as { storyDecisions?: unknown } | null)?.storyDecisions;
+  const arrRaw = Array.isArray(parsed) ? parsed : parsed.storyDecisions;
   if (!Array.isArray(arrRaw)) return null;
 
   const seenInBatch = new Set<string>();
   const out: StoryDecisionDraft[] = [];
   for (const item of arrRaw) {
     const r = storyDecisionDraftSchema.safeParse(item);
-    if (!r.success) continue; // 坏条目单独丢（CR-4.1-07）
+    if (!r.success) continue;
     const draft = r.data;
-    if (existingIds.has(draft.id) || seenInBatch.has(draft.id)) continue; // 既有/批内重复 → idempotent 丢
+    if (existingIds.has(draft.id) || seenInBatch.has(draft.id)) continue;
     seenInBatch.add(draft.id);
-    // 信任边界：source 强制 'director' + 剥 relatedEpisodeId（跨章方向非单章事件）。
     const { relatedEpisodeId: _strip, ...rest } = draft;
     void _strip;
     out.push({ ...rest, source: 'director' });
@@ -1083,54 +1142,17 @@ function tryExtractDirectorStoryDecisions(
 }
 
 /**
- * 解析 Director 子 agent 返回的 storyDecisions 段（2.6 决策登记，register 语义——Director 只产新登记，
- * supersede/drop 走工作台 leader 工具）。
- *
- * 三路径鲁棒（mirror parseDirectorEmotion）：fenced 块扫描 / brace-slice / 整体 parse。
- * existingIds = 既有决策 id 集（idempotent 过滤）。全失败 → []（graceful）。
+ * 解析 Director 子 agent 返回的 storyDecisions 段（2.6 决策登记，register 语义）。
+ * existingIds = 既有决策 id 集（idempotent 过滤）。全失败 → `[]`（graceful）。
  */
 export function parseDirectorStoryDecisions(
   content: string,
   existingIds: ReadonlySet<string>,
 ): StoryDecisionDraft[] {
-  const trimmed = (content ?? '').trim();
-  if (!trimmed) return [];
-
-  // 路径 1：扫所有 fenced 块。
-  for (const match of trimmed.matchAll(/```(?:json)?\s*([\s\S]*?)```/g)) {
-    const inner = match[1];
-    if (!inner) continue;
-    const decisions = tryExtractDirectorStoryDecisions(inner, existingIds);
-    if (decisions) return decisions;
-  }
-
-  // 路径 2：brace-match 最后一个含 "storyDecisions" 的 {...}。
-  const lastBrace = trimmed.lastIndexOf('}');
-  if (lastBrace !== -1) {
-    let start = -1;
-    let depth = 0;
-    for (let i = lastBrace; i >= 0; i -= 1) {
-      const ch = trimmed[i];
-      if (ch === '}') depth += 1;
-      else if (ch === '{') {
-        depth -= 1;
-        if (depth === 0) {
-          const slice = trimmed.slice(i, lastBrace + 1);
-          if (slice.includes('storyDecisions')) {
-            start = i;
-            break;
-          }
-          depth = 0; // 继续外层找
-        }
-      }
-    }
-    if (start !== -1) {
-      const decisions = tryExtractDirectorStoryDecisions(trimmed.slice(start, lastBrace + 1), existingIds);
-      if (decisions) return decisions;
-    }
-  }
-
-  // 路径 3：整体试 parse。
-  const whole = tryExtractDirectorStoryDecisions(trimmed, existingIds);
-  return whole ?? [];
+  return extractViaThreePaths(
+    content,
+    (candidate) => tryExtractDirectorStoryDecisions(candidate, existingIds),
+    (trimmed) => sliceBackwardBraceObjectContaining(trimmed, 'storyDecisions'),
+    [],
+  );
 }

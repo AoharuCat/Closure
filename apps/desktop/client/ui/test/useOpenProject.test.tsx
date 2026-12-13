@@ -10,20 +10,22 @@ describe('useOpenProject', () => {
       openProject: vi.fn().mockResolvedValue({ opened: true, failed: [] }),
     } as any);
 
-    (window as any).orisonDesktop = {
-      pickProjectDirectory: vi.fn().mockResolvedValue('C:\\Projects\\Restored'),
-      loadProjectMeta: vi.fn().mockResolvedValue({
-        projectId: '00007',
-        name: '已恢复项目',
-        type: 'novel',
-      }),
-      ensureProjectRegistration: vi.fn().mockResolvedValue({
-        projectId: '00007',
-        name: '已恢复项目',
-        type: 'novel',
-      }),
-      ensureProjectDocument: vi.fn().mockResolvedValue(undefined),
-      saveProjectMeta: vi.fn().mockResolvedValue(undefined),
+    (window as any).closureDesktop = {
+      project: {
+        pickProjectDirectory: vi.fn().mockResolvedValue('C:\\Projects\\Restored'),
+        loadProjectMeta: vi.fn().mockResolvedValue({
+          projectId: '00007',
+          name: '已恢复项目',
+          type: 'novel',
+        }),
+        ensureProjectRegistration: vi.fn().mockResolvedValue({
+          projectId: '00007',
+          name: '已恢复项目',
+          type: 'novel',
+        }),
+        ensureProjectDocument: vi.fn().mockResolvedValue(undefined),
+        saveProjectMeta: vi.fn().mockResolvedValue(undefined),
+      },
     };
   });
 
@@ -39,7 +41,7 @@ describe('useOpenProject', () => {
       await result.current();
     });
 
-    expect(window.orisonDesktop.ensureProjectRegistration).toHaveBeenCalledWith({
+    expect(window.closureDesktop.project.ensureProjectRegistration).toHaveBeenCalledWith({
       projectId: '00007',
       name: '已恢复项目',
       type: 'novel',
@@ -47,9 +49,11 @@ describe('useOpenProject', () => {
       path: 'C:\\Projects\\Restored',
       coverImage: undefined,
     });
-    expect(useAppStore.getState().openProject).toHaveBeenCalledWith(expect.objectContaining({
-      projectId: '00007',
-      path: 'C:\\Projects\\Restored',
-    }));
+    expect(useAppStore.getState().openProject).toHaveBeenCalledWith(
+      expect.objectContaining({
+        projectId: '00007',
+        path: 'C:\\Projects\\Restored',
+      }),
+    );
   });
 });

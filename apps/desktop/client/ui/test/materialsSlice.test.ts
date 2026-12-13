@@ -17,12 +17,14 @@
  *
  * mock 形态照 spec/ui/testing.md：最小组合 store（被测 slice + currentProject +
  * activePage——事件门控读 panelsSlice 状态）+ hand-made vi.fn 挂桥（文件级单 mock）。
- * 计时口径：真实定时器（聚合窗 = MATERIALS_EVENT_DEBOUNCE_MS）——窗后断言用
- * sleepPastDebounce，beforeEach 排干上一测遗留窗口。
+ * 计时口径：真实定时器（聚合窗 = MATERIALS_EVENT_DEBOUNCE_MS）——窗后正断言用
+ * vi.waitFor 等 flush 的可观测终态；负断言/跨测排干用 sleepPastDebounce（beforeEach
+ * 排干上一测遗留窗口）。waitFor 一律显式 timeout（10s）：vi.waitFor 默认 1s 顶与包
+ * testTimeout 无关——负载画像下事件循环可停滞多秒。
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { create } from 'zustand';
-import type { MaterialSummary, MaterialsImportResult } from '@orison/shared-contracts';
+import type { MaterialSummary, MaterialsImportResult } from '@closure/shared-contracts';
 import {
   createMaterialsSlice,
   MATERIALS_EVENT_DEBOUNCE_MS,
@@ -72,14 +74,26 @@ function summaryFixture(over: Partial<MaterialSummary> = {}): MaterialSummary {
 
 const listMaterialsSpy = vi.fn(async (): Promise<MaterialSummary[]> => [summaryFixture()]);
 const getMaterialSpy = vi.fn(async () => null);
-const deleteMaterialSpy = vi.fn(async () => ({ ok: true, removedSourceFile: true, removedDerivedFile: true }));
-const reingestSpy = vi.fn(async () => ({ ok: true, outcome: 'reused' as const, materialId: 'mat-aaaaaaaaaaaa' }));
-const importSpy = vi.fn(async (): Promise<MaterialsImportResult> => ({
+const deleteMaterialSpy = vi.fn(async () => ({
   ok: true,
-  imported: [{ name: 'a.txt', relPath: 'a.txt', materialId: 'mat-bbbbbbbbbbbb', outcome: 'registered' }],
-  rejected: [{ name: 'b.mp4', kind: 'unsupported-format' }],
-  failed: [],
+  removedSourceFile: true,
+  removedDerivedFile: true,
 }));
+const reingestSpy = vi.fn(async () => ({
+  ok: true,
+  outcome: 'reused' as const,
+  materialId: 'mat-aaaaaaaaaaaa',
+}));
+const importSpy = vi.fn(
+  async (): Promise<MaterialsImportResult> => ({
+    ok: true,
+    imported: [
+      { name: 'a.txt', relPath: 'a.txt', materialId: 'mat-bbbbbbbbbbbb', outcome: 'registered' },
+    ],
+    rejected: [{ name: 'b.mp4', kind: 'unsupported-format' }],
+    failed: [],
+  }),
+);
 const patchProvenanceSpy = vi.fn(async () => ({
   ok: true,
   material: { materialId: 'mat-aaaaaaaaaaaa' },
@@ -89,26 +103,37 @@ const updateNameSpy = vi.fn(async () => ({
   material: { materialId: 'mat-aaaaaaaaaaaa', name: '新标题' },
 }));
 
-let materialChangedListener: ((event: { scope: string; projectId?: string | null; materialId?: string; reason: string }) => void) | null = null;
+let materialChangedListener:
+  | ((event: {
+      scope: string;
+      projectId?: string | null;
+      materialId?: string;
+      reason: string;
+    }) => void)
+  | null = null;
 
 function installBridge() {
   materialChangedListener = null;
-  (window as any).orisonDesktop = {
-    listMaterials: listMaterialsSpy,
-    getMaterial: getMaterialSpy,
-    deleteMaterial: deleteMaterialSpy,
-    reingestMaterial: reingestSpy,
-    importMaterials: importSpy,
-    updateMaterialProvenance: patchProvenanceSpy,
-    updateMaterialName: updateNameSpy,
-    onMaterialChanged: (cb: (event: never) => void) => {
-      materialChangedListener = cb as typeof materialChangedListener;
-      return () => { materialChangedListener = null; };
+  (window as any).closureDesktop = {
+    assets: {
+      listMaterials: listMaterialsSpy,
+      getMaterial: getMaterialSpy,
+      deleteMaterial: deleteMaterialSpy,
+      reingestMaterial: reingestSpy,
+      importMaterials: importSpy,
+      updateMaterialProvenance: patchProvenanceSpy,
+      updateMaterialName: updateNameSpy,
+      onMaterialChanged: (cb: (event: never) => void) => {
+        materialChangedListener = cb as typeof materialChangedListener;
+        return () => {
+          materialChangedListener = null;
+        };
+      },
     },
   };
 }
 
-/** 真实定时器下等过聚合窗 + 余量（窗后断言与 beforeEach 跨测排干共用）。 */
+/** 真实定时器下等过聚合窗 + 余量（beforeEach 跨测排干 + 负断言窗过期等待共用——正断言走 vi.waitFor）。 */
 async function sleepPastDebounce() {
   await new Promise((resolve) => setTimeout(resolve, MATERIALS_EVENT_DEBOUNCE_MS + 80));
 }
@@ -134,10 +159,11 @@ function resetStore(over: Partial<TestState> = {}) {
 }
 
 beforeEach(async () => {
-  vi.clearAllMocks();
-  installBridge();
-  // 排干上一测遗留聚合窗（真实定时器防跨测串扰）。
+  installBridge(); // 先装桥：上一测遗留窗的 flush 有落点
+  // 排干上一测遗留聚合窗（真实定时器防跨测串扰）——排水先行，遗留尾弹在本测 spy 清零前触发。
   await sleepPastDebounce();
+  // 排水后再清点——遗留 flush 痕迹一并抹掉，不污染本测 spy 计数。
+  vi.clearAllMocks();
   resetStore();
 });
 
@@ -152,9 +178,14 @@ describe('清单装载（scope 车道 + 无项目不动）', () => {
   it('global 车道无 projectId；scope 切换清单重拉', async () => {
     useTestStore.getState().setMaterialsScope('global');
     expect(useTestStore.getState().materialsList).toHaveLength(0);
-    await sleepPastDebounce(); // setMaterialsScope 内 void 装载
-    expect(listMaterialsSpy).toHaveBeenCalledWith({ scope: 'global' });
-    expect(useTestStore.getState().materialsListLoadedFor).toBe('global:');
+    // setMaterialsScope 内 void 装载（IPC 同步发起；loadedFor 在 resolve 后落）。
+    await vi.waitFor(
+      () => {
+        expect(listMaterialsSpy).toHaveBeenCalledWith({ scope: 'global' });
+        expect(useTestStore.getState().materialsListLoadedFor).toBe('global:');
+      },
+      { timeout: 10_000 },
+    );
   });
 
   it('无打开项目（project 车道）：不拉 IPC 不落假态', async () => {
@@ -177,30 +208,38 @@ describe('清单装载（scope 车道 + 无项目不动）', () => {
 describe('material:changed 事件刷新三件套', () => {
   it('可见性门控：页面不可见零重拉', async () => {
     useTestStore.setState({ activePage: 'overview' } as any);
-    useTestStore.getState().handleMaterialChanged({ scope: 'project', projectId: '00001', reason: 'reingested' });
-    await sleepPastDebounce();
+    useTestStore
+      .getState()
+      .handleMaterialChanged({ scope: 'project', projectId: '00001', reason: 'reingested' });
+    await sleepPastDebounce(); // 负断言无正观测锚（入口门控零开窗）——留窗过期余量给回归显形
     expect(listMaterialsSpy).not.toHaveBeenCalled();
   });
 
   it('scope 过滤：他车道事件不进当前清单', async () => {
     useTestStore.getState().handleMaterialChanged({ scope: 'global', reason: 'reingested' });
-    await sleepPastDebounce();
+    await sleepPastDebounce(); // 负断言无正观测锚（scope 过滤零开窗）——留窗过期余量给回归显形
     expect(listMaterialsSpy).not.toHaveBeenCalled();
   });
 
   it('projectId 过滤：他项目事件不进当前清单', async () => {
-    useTestStore.getState().handleMaterialChanged({ scope: 'project', projectId: '99999', reason: 'reingested' });
-    await sleepPastDebounce();
+    useTestStore
+      .getState()
+      .handleMaterialChanged({ scope: 'project', projectId: '99999', reason: 'reingested' });
+    await sleepPastDebounce(); // 负断言无正观测锚（projectId 过滤零开窗）——留窗过期余量给回归显形
     expect(listMaterialsSpy).not.toHaveBeenCalled();
   });
 
   it('命中事件 150ms 聚合窗合并重拉一次（连发不风暴）', async () => {
     const s = useTestStore.getState();
     s.handleMaterialChanged({ scope: 'project', projectId: '00001', reason: 'reingested' });
-    s.handleMaterialChanged({ scope: 'project', projectId: '00001', materialId: 'mat-aaaaaaaaaaaa', reason: 'reingested' });
+    s.handleMaterialChanged({
+      scope: 'project',
+      projectId: '00001',
+      materialId: 'mat-aaaaaaaaaaaa',
+      reason: 'reingested',
+    });
     s.handleMaterialChanged({ scope: 'project', projectId: '00001', reason: 'deleted' });
-    await sleepPastDebounce();
-    expect(listMaterialsSpy).toHaveBeenCalledTimes(1);
+    await vi.waitFor(() => expect(listMaterialsSpy).toHaveBeenCalledTimes(1), { timeout: 10_000 });
   });
 
   it('detail 命中 materialId 时同窗重拉详情', async () => {
@@ -211,9 +250,13 @@ describe('material:changed 事件刷新三件套', () => {
       materialId: 'mat-aaaaaaaaaaaa',
       reason: 'provenance-updated',
     });
-    await sleepPastDebounce();
-    expect(listMaterialsSpy).toHaveBeenCalledTimes(1);
-    expect(getMaterialSpy).toHaveBeenCalledWith({ materialId: 'mat-aaaaaaaaaaaa' });
+    await vi.waitFor(
+      () => {
+        expect(listMaterialsSpy).toHaveBeenCalledTimes(1);
+        expect(getMaterialSpy).toHaveBeenCalledWith({ materialId: 'mat-aaaaaaaaaaaa' });
+      },
+      { timeout: 10_000 },
+    );
   });
 
   it('name-updated 事件（10.2a）走既有刷新链：命中 scope → 聚合窗后重拉清单', async () => {
@@ -223,21 +266,19 @@ describe('material:changed 事件刷新三件套', () => {
       materialId: 'mat-aaaaaaaaaaaa',
       reason: 'name-updated',
     });
-    await sleepPastDebounce();
-    expect(listMaterialsSpy).toHaveBeenCalledTimes(1);
+    await vi.waitFor(() => expect(listMaterialsSpy).toHaveBeenCalledTimes(1), { timeout: 10_000 });
   });
 
   it('打开补偿：关→开边沿 force 重拉；重复通知幂等', async () => {
     const s = useTestStore.getState();
     s.onMaterialsPageVisibility(true); // false→true 边沿
-    await sleepPastDebounce();
-    expect(listMaterialsSpy).toHaveBeenCalledTimes(1);
+    await vi.waitFor(() => expect(listMaterialsSpy).toHaveBeenCalledTimes(1), { timeout: 10_000 });
     listMaterialsSpy.mockClear();
     s.onMaterialsPageVisibility(true); // true→true 无动作
-    await sleepPastDebounce();
+    await sleepPastDebounce(); // 负断言无正观测锚（边沿去重零开窗）——留窗过期余量给回归显形
     expect(listMaterialsSpy).not.toHaveBeenCalled();
     s.onMaterialsPageVisibility(false); // 开→关无动作
-    await sleepPastDebounce();
+    await sleepPastDebounce(); // 负断言无正观测锚——留窗过期余量给回归显形
     expect(listMaterialsSpy).not.toHaveBeenCalled();
   });
 });
@@ -247,17 +288,29 @@ describe('批量导入（进度 + 回报 + 终局重拉）', () => {
     // 桥导入慢（事件先到）：捕获 import promise 手动推进。
     let resolveImport: (v: MaterialsImportResult) => void = () => {};
     importSpy.mockImplementationOnce(
-      () => new Promise<MaterialsImportResult>((resolve) => { resolveImport = resolve; }),
+      () =>
+        new Promise<MaterialsImportResult>((resolve) => {
+          resolveImport = resolve;
+        }),
     );
     const promise = useTestStore.getState().importMaterialFiles(['C:/a.txt', 'C:/b.txt']);
     expect(useTestStore.getState().materialsImportProgress).toEqual({ done: 0, total: 2 });
 
-    useTestStore.getState().handleMaterialChanged({ scope: 'project', projectId: '00001', reason: 'imported' });
+    useTestStore
+      .getState()
+      .handleMaterialChanged({ scope: 'project', projectId: '00001', reason: 'imported' });
     expect(useTestStore.getState().materialsImportProgress).toEqual({ done: 1, total: 2 });
-    useTestStore.getState().handleMaterialChanged({ scope: 'project', projectId: '00001', reason: 'imported' });
+    useTestStore
+      .getState()
+      .handleMaterialChanged({ scope: 'project', projectId: '00001', reason: 'imported' });
     expect(useTestStore.getState().materialsImportProgress).toEqual({ done: 2, total: 2 }); // 封顶
 
-    resolveImport({ ok: true, imported: [], rejected: [{ name: 'b.mp4', kind: 'unsupported-format' }], failed: [] });
+    resolveImport({
+      ok: true,
+      imported: [],
+      rejected: [{ name: 'b.mp4', kind: 'unsupported-format' }],
+      failed: [],
+    });
     const result = await promise;
     expect(result.ok).toBe(true);
     expect(useTestStore.getState().materialsImporting).toBe(false);
@@ -265,8 +318,11 @@ describe('批量导入（进度 + 回报 + 终局重拉）', () => {
     const feedback = useTestStore.getState().materialsImportFeedback;
     expect(feedback).not.toBeNull();
     expect(feedback!.rejected).toHaveLength(1);
-    await sleepPastDebounce(); // 终局 force 重拉（+ 聚合窗排干）
+    // 终局 force 重拉确系 resolve 路径上同步发起（materialsSlice.ts importMaterialFiles：set
+    // 后同步 void loadMaterialsList(true)，spy 调用点在其首个 await 前）——await promise 恢复
+    // 时调用已必然在场，断言无竞态，置于排水前。
     expect(listMaterialsSpy).toHaveBeenCalled();
+    await sleepPastDebounce(); // 跨测排水：排干 imported 事件遗留的聚合窗（非断言等待）
   });
 
   it('无打开项目（project 车道）拒导入不置进度', async () => {
@@ -280,7 +336,10 @@ describe('批量导入（进度 + 回报 + 终局重拉）', () => {
   it('导入互斥：在途批次新批拒（CR-025）——不排队不触 IPC', async () => {
     let resolveImport: (v: MaterialsImportResult) => void = () => {};
     importSpy.mockImplementationOnce(
-      () => new Promise<MaterialsImportResult>((resolve) => { resolveImport = resolve; }),
+      () =>
+        new Promise<MaterialsImportResult>((resolve) => {
+          resolveImport = resolve;
+        }),
     );
     const first = useTestStore.getState().importMaterialFiles(['C:/a.txt']);
     expect(useTestStore.getState().materialsImporting).toBe(true);
@@ -296,10 +355,15 @@ describe('批量导入（进度 + 回报 + 终局重拉）', () => {
 
   it('终局 reconcile：拒收项不产事件——resolve 时 done 对齐 total（CR-010）', async () => {
     const seen: Array<{ done: number; total: number } | null> = [];
-    const unsub = useTestStore.subscribe((s) => { seen.push(s.materialsImportProgress); });
+    const unsub = useTestStore.subscribe((s) => {
+      seen.push(s.materialsImportProgress);
+    });
     let resolveImport: (v: MaterialsImportResult) => void = () => {};
     importSpy.mockImplementationOnce(
-      () => new Promise<MaterialsImportResult>((resolve) => { resolveImport = resolve; }),
+      () =>
+        new Promise<MaterialsImportResult>((resolve) => {
+          resolveImport = resolve;
+        }),
     );
     const promise = useTestStore.getState().importMaterialFiles(['C:/a.txt', 'C:/b.txt']);
     // 全拒收（零 reason='imported' 事件）——事件计数停在 0/2。
@@ -318,17 +382,61 @@ describe('批量导入（进度 + 回报 + 终局重拉）', () => {
     expect(seen).toContainEqual({ done: 2, total: 2 });
     expect(useTestStore.getState().materialsImportProgress).toBeNull();
   });
+
+  it('Round 11 buffers 载荷：不携带 absolutePaths，进度与终局重拉一致', async () => {
+    const bytes = new TextEncoder().encode('hello');
+    const result = await useTestStore.getState().importMaterialFiles({
+      buffers: [{ name: 'drop.txt', bytes, declaredSize: bytes.byteLength }],
+    });
+    expect(result.ok).toBe(true);
+    expect(importSpy).toHaveBeenCalledWith({
+      scope: 'project',
+      projectId: '00001',
+      buffers: [{ name: 'drop.txt', bytes, declaredSize: bytes.byteLength }],
+    });
+    const callArg = importSpy.mock.calls[0]![0] as Record<string, unknown>;
+    expect('absolutePaths' in callArg).toBe(false);
+    expect(useTestStore.getState().materialsImporting).toBe(false);
+    expect(useTestStore.getState().materialsImportFeedback).not.toBeNull();
+    expect(listMaterialsSpy).toHaveBeenCalled();
+  });
+
+  it('Round 11 global 车道 grantId 载荷：不携带 projectId 与 buffers；空 buffers 拒收零 IPC', async () => {
+    resetStore({ materialsScope: 'global', currentProject: null });
+    const emptyRes = await useTestStore.getState().importMaterialFiles({ buffers: [] });
+    expect(emptyRes).toEqual(expect.objectContaining({ ok: false, error: 'invalid-input' }));
+    expect(importSpy).not.toHaveBeenCalled();
+
+    const okRes = await useTestStore
+      .getState()
+      .importMaterialFiles({ absolutePaths: ['grant_global_1'] });
+    expect(okRes.ok).toBe(true);
+    expect(importSpy).toHaveBeenCalledWith({
+      scope: 'global',
+      absolutePaths: ['grant_global_1'],
+    });
+    const callArg = importSpy.mock.calls[0]![0] as Record<string, unknown>;
+    expect('projectId' in callArg).toBe(false);
+    expect('buffers' in callArg).toBe(false);
+  });
 });
 
 describe('updateMaterialName（10.2a 显示名编辑——materials:update-name）', () => {
   it('调 IPC + ok 后 force 重拉详情/清单（mirror patchMaterialProvenance）', async () => {
-    useTestStore.setState({ materialDetailId: 'mat-aaaaaaaaaaaa', materialDetail: {} as any } as any);
+    useTestStore.setState({
+      materialDetailId: 'mat-aaaaaaaaaaaa',
+      materialDetail: {} as any,
+    } as any);
     const result = await useTestStore.getState().updateMaterialName('mat-aaaaaaaaaaaa', '新标题');
     expect(result).toEqual(expect.objectContaining({ ok: true }));
     expect(updateNameSpy).toHaveBeenCalledWith({ materialId: 'mat-aaaaaaaaaaaa', name: '新标题' });
-    await sleepPastDebounce();
-    expect(getMaterialSpy).toHaveBeenCalledWith({ materialId: 'mat-aaaaaaaaaaaa' });
-    expect(listMaterialsSpy).toHaveBeenCalled();
+    await vi.waitFor(
+      () => {
+        expect(getMaterialSpy).toHaveBeenCalledWith({ materialId: 'mat-aaaaaaaaaaaa' });
+        expect(listMaterialsSpy).toHaveBeenCalled();
+      },
+      { timeout: 10_000 },
+    );
   });
 
   it('失败不重拉（错误回报由表单层 toast）', async () => {
@@ -342,21 +450,50 @@ describe('updateMaterialName（10.2a 显示名编辑——materials:update-name�
 
 describe('删除 / 订阅 / 项目隔离', () => {
   it('删除 ok 清命中详情 + force 重拉', async () => {
-    useTestStore.setState({ materialDetailId: 'mat-aaaaaaaaaaaa', materialDetail: {} as any } as any);
+    useTestStore.setState({
+      materialDetailId: 'mat-aaaaaaaaaaaa',
+      materialDetail: {} as any,
+    } as any);
     await useTestStore.getState().deleteMaterialById('mat-aaaaaaaaaaaa');
     expect(deleteMaterialSpy).toHaveBeenCalledWith({ materialId: 'mat-aaaaaaaaaaaa' });
     expect(useTestStore.getState().materialDetailId).toBeNull();
     expect(listMaterialsSpy).toHaveBeenCalled();
   });
 
+  it.each([
+    [false, true],
+    [true, false],
+    [false, false],
+  ])(
+    '原件/派生删除未完成(%s/%s)时保留当前详情并刷新真实状态',
+    async (removedSourceFile, removedDerivedFile) => {
+      deleteMaterialSpy.mockResolvedValueOnce({ ok: true, removedSourceFile, removedDerivedFile });
+      const detail = { ...summaryFixture(), status: 'delete-pending' };
+      useTestStore.setState({
+        materialDetailId: 'mat-aaaaaaaaaaaa',
+        materialDetail: detail,
+      } as never);
+      const result = await useTestStore.getState().deleteMaterialById('mat-aaaaaaaaaaaa');
+      expect(result).toEqual({ ok: true, removedSourceFile, removedDerivedFile });
+      expect(useTestStore.getState().materialDetailId).toBe('mat-aaaaaaaaaaaa');
+      expect(useTestStore.getState().materialDetail).toBe(detail);
+      expect(listMaterialsSpy).toHaveBeenCalled();
+    },
+  );
+
   it('subscribeMaterialEvents 注册成功置旗标；桥缺面静默不置', () => {
     useTestStore.getState().subscribeMaterialEvents();
     expect(useTestStore.getState().materialsEventsSubscribed).toBe(true);
     expect(materialChangedListener).not.toBeNull();
     // 半残桥（onMaterialChanged 抛错）→ 旗标保持 false 可重试。
-    (window as any).orisonDesktop = {
-      ...(window as any).orisonDesktop,
-      onMaterialChanged: () => { throw new Error('half-bridged'); },
+    (window as any).closureDesktop = {
+      ...(window as any).closureDesktop,
+      assets: {
+        ...((window as any).closureDesktop?.assets ?? {}),
+        onMaterialChanged: () => {
+          throw new Error('half-bridged');
+        },
+      },
     };
     const fresh = create<TestState>()((...args) => ({
       currentProject: null,

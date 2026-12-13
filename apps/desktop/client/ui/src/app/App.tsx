@@ -1,72 +1,160 @@
-import { useEffect } from 'react';
+import { lazy, Suspense, useEffect, useState } from 'react';
 import { useAppStore } from '../shared/store/appStore';
+import { normalizeProjectPathForCompare } from '../shared/store/projectRunBusy';
 import { TopBar } from '../features/top-bar/TopBar';
 import { ProjectsPage } from '../pages/projects/ProjectsPage';
-import { WorkspacePage } from '../pages/workspace/WorkspacePage';
 import { CommandPalette } from '../features/command-palette/CommandPalette';
 import { Toast } from '../shared/components/Toast';
 import { ConfirmDialog } from '../shared/components/ConfirmDialog';
+import { CloseBehaviorDialog, TraySystemBridge } from '../shared/components/CloseBehaviorDialog';
+import { ErrorBoundary } from '../shared/components/ErrorBoundary';
+import { PageSkeleton } from '../shared/components/PageSkeleton';
+import { ContentTransition } from '../shared/components/motion';
+import { useI18n } from '../shared/i18n/useI18n';
 import { useToolEvents } from '../shared/hooks/useToolEvents';
 import { useCloseGuard } from '../shared/hooks/useCloseGuard';
-import { StyleInputDialog } from '../features/agent-panel/StyleInputDialog';
-// 子4 W6：agy MCP 工具桥知情同意对话框——agent 对话流 `agy_bridge_consent|` 前缀错误
-// 转模块级 ask 态，App 层条件挂载（mirror StyleInputDialog；对话流可能在任何视图触发）。
-import { AgyBridgeConsentDialog } from '../features/agent-panel/AgyBridgeConsentDialog';
+import { useProjectSurfaceVisibility } from '../shared/hooks/createProjectResource';
 import { useAgyBridgeStore } from '../shared/store/agyBridgeStore';
+import { useTavernCompatStore } from '../shared/store/tavernCompatStore';
+import { useTavernCompatEventBridge } from '../features/tavern-compat/useTavernCompatEventBridge';
+import { useWindowMaterialState } from '../shared/hooks/useWindowMaterialState';
+import {
+  ObservabilityIncidentPrompts,
+  ObservabilityNoticeBar,
+} from '../features/observability/ObservabilityNoticeBar';
+import { useOnboardingActionBridge } from '../features/tour/tourStore';
+import { sanitizeWallpaperUrl } from '../shared/utils/wallpaperUrl';
+import {
+  isShowcaseSandboxReadOnly,
+  useAntigravityAutoProvision,
+} from '../features/model-settings/useAntigravityAutoProvision';
+
+export { sanitizeWallpaperUrl };
+
+const WorkspacePage = lazy(() =>
+  import('../pages/workspace/WorkspacePage').then((m) => ({ default: m.WorkspacePage })),
+);
+const GuideHub = lazy(() =>
+  import('../features/onboarding/GuideHub').then((m) => ({ default: m.GuideHub })),
+);
+const StaleChapterLeaveDialog = lazy(() =>
+  import('../features/writing/StaleChapterLeaveDialog').then((m) => ({
+    default: m.StaleChapterLeaveDialog,
+  })),
+);
+const DiagnosticReportDialog = lazy(() =>
+  import('../features/observability/DiagnosticReportDialog').then((m) => ({
+    default: m.DiagnosticReportDialog,
+  })),
+);
+const StyleInputDialog = lazy(async () => {
+  const [, mod] = await Promise.all([
+    import('../features/agent-panel/style-input-dialog.css'),
+    import('../features/agent-panel/StyleInputDialog'),
+  ]);
+  return { default: mod.StyleInputDialog };
+});
+// App-level modal overlay so consent prompts work regardless of active view.
+const AgyBridgeConsentDialog = lazy(async () => {
+  const [, mod] = await Promise.all([
+    import('../features/agent-panel/agy-bridge-consent.css'),
+    import('../features/agent-panel/AgyBridgeConsentDialog'),
+  ]);
+  return { default: mod.AgyBridgeConsentDialog };
+});
+// App-level blocking modal for sandbox plugin outbound network allowlist approvals (0 B boot delta).
+const TavernAllowlistApprovalDialog = lazy(() =>
+  import('../features/tavern-compat/TavernAllowlistApprovalDialog').then((m) => ({
+    default: m.TavernAllowlistApprovalDialog,
+  })),
+);
 
 export function App() {
+  useOnboardingActionBridge();
   const currentProject = useAppStore((s) => s.currentProject);
+  const resolvedLocale = useAppStore((s) => s.resolvedLocale);
+  const { tOr } = useI18n(resolvedLocale);
   const loadUserPreferences = useAppStore((s) => s.loadUserPreferences);
   const loadModelConfig = useAppStore((s) => s.loadModelConfig);
+  const modelConfig = useAppStore((s) => s.modelConfig);
+  const setModelConfig = useAppStore((s) => s.setModelConfig);
+  const [modelConfigLoaded, setModelConfigLoaded] = useState(false);
   const loadAppVersion = useAppStore((s) => s.loadAppVersion);
   const subscribeUpdateEvents = useAppStore((s) => s.subscribeUpdateEvents);
-  // 世界状态面板（#92）：world:changed 事件订阅与 update 事件同组织——App 引导期一次挂。
   const subscribeWorldEvents = useAppStore((s) => s.subscribeWorldEvents);
-  // 「材料」页（Story 10.1 Wave D）：material:changed 事件订阅同组织——App 引导期一次挂。
   const subscribeMaterialEvents = useAppStore((s) => s.subscribeMaterialEvents);
-  // 「手艺」页（E10.2b W5）：craft:distill-progress 事件订阅同组织——手艺页 + 材料页蒸馏
-  // 徽章两消费面共享（全局库跨项目，事件刷新三件套见 craftSlice）。
   const subscribeCraftEvents = useAppStore((s) => s.subscribeCraftEvents);
-  // 「拆书」页（E10.3b W6）：decon:progress 事件订阅同组织——拆书页单消费面（事件刷新
-  // 三件套见 deconSlice；机器级 job 不随项目切换清）。
   const subscribeDeconEvents = useAppStore((s) => s.subscribeDeconEvents);
+  const initObservability = useAppStore((s) => s.initObservability);
   const restoreLastProject = useAppStore((s) => s.restoreLastProject);
-  // #92 事件门控配套：面板可见性通知——worldStateSlice 的事件响应以 activeSidebarPanel
-  // === 'world' 门控（面板关闭不重拉），关→开边沿由 onWorldPanelVisibility force 重拉
-  // 当前视图作读侧补偿（面板关闭期间被门控丢弃的 world:changed 事件兜底）。
+  // Event-gated surfaces refresh on closed->open transitions so hidden panels drop intermediate push events safely.
   const activeSidebarPanel = useAppStore((s) => s.activeSidebarPanel);
   const onWorldPanelVisibility = useAppStore((s) => s.onWorldPanelVisibility);
   const worldPanelVisible = activeSidebarPanel === 'world';
-  // 材料页同款门控配套（Story 10.1 Wave D）：activePage === 'materials' 门控 + 关→开
-  // force 补偿（material:changed 事件刷新三件套的读侧兜底）。
+  const currentProjectKey =
+    currentProject !== null ? normalizeProjectPathForCompare(currentProject.path) : null;
+  const projectOpenEpoch = useAppStore((s) => s.projectOpenEpoch);
   const activePage = useAppStore((s) => s.activePage);
   const onMaterialsPageVisibility = useAppStore((s) => s.onMaterialsPageVisibility);
-  const materialsPageVisible = activePage === 'materials';
-  // 手艺面同款门控配套（E10.2b W5）：craft:distill-progress 的两消费面 = 手艺页 + 材料页
-  // （材料页蒸馏徽章在跑）——任一可见即接收；关→开 force 补偿。
+  const materialsPageVisible = currentProject !== null && activePage === 'materials';
   const onCraftSurfacesVisibility = useAppStore((s) => s.onCraftSurfacesVisibility);
-  const craftSurfacesVisible = activePage === 'craft' || activePage === 'materials';
-  // 拆书面同款门控配套（E10.3b W6）：activePage === 'decon' 门控 + 关→开 force 补偿
-  // （decon:progress 事件刷新三件套的读侧兜底）。
+  const craftSurfacesVisible =
+    currentProject !== null && (activePage === 'craft' || activePage === 'materials');
   const onDeconPageVisibility = useAppStore((s) => s.onDeconPageVisibility);
-  const deconPageVisible = activePage === 'decon';
-  // 08-25 全窗口壁纸（唯一背景层，不分区）：url 空不渲染。08-29 滑杆化：可调磨砂
-  // （wallpaperFrostBlur 0–50px 打壁纸层自身；0 = 关，层不带 filter/transform）。
+  const deconPageVisible = currentProject !== null && activePage === 'decon';
   const wallpaperUrl = useAppStore((s) => s.wallpaperUrl);
+  const safeWallpaperUrl = sanitizeWallpaperUrl(wallpaperUrl);
+  const wallpaperLoadStatus = useAppStore((s) => s.wallpaperLoadStatus);
+  const setWallpaperLoadStatus = useAppStore((s) => s.setWallpaperLoadStatus);
   const wallpaperOpacity = useAppStore((s) => s.wallpaperOpacity);
   const wallpaperFrostBlur = useAppStore((s) => s.wallpaperFrostBlur);
-  // 风格卡片 MVP（08-28 C 路）：leader request_style_input → 风格片段对话框（App 级 modal
-  // overlay，与 ConfirmDialog 同层；勿挂 AgentMessageItem——它随消息流滚动/被顶出视野）。
+  const wallpaperActive = Boolean(safeWallpaperUrl) && wallpaperLoadStatus !== 'error';
+  // Static gradient backdrop for platforms without native window material; hidden by CSS when wallpaper or transparency is off.
+  const transparencyEffects = useAppStore((s) => s.transparencyEffects);
+  const simulatedMaterial =
+    useWindowMaterialState().effective === 'simulated' && transparencyEffects;
+  // Mounted at App level so modal overlays stay fixed above scrolling message streams.
   const pendingStyleInput = useAppStore((s) => s.pendingStyleInput);
-  // 子4 W6：桥知情同意对话框待答态（agentEvents 错误分发器写入）。
   const agyBridgeAsk = useAgyBridgeStore((s) => s.ask);
+  const tavernAllowlistCount = useTavernCompatStore((s) => s.pendingAllowlistQueue.length);
+  const [tavernAllowlistMounted, setTavernAllowlistMounted] = useState(false);
+  const guideOpen = useAppStore((s) => s.guideOpen);
+  const reportDialogOpen = useAppStore((s) => s.reportDialogOpen);
+  const pendingStaleLeavePrompt = useAppStore((s) => s.pendingStaleLeavePrompt);
 
   useToolEvents();
   useCloseGuard();
+  useTavernCompatEventBridge();
 
   useEffect(() => {
-    void loadUserPreferences();
-    void loadModelConfig();
+    if (tavernAllowlistCount > 0 && !tavernAllowlistMounted) {
+      setTavernAllowlistMounted(true);
+    }
+  }, [tavernAllowlistCount, tavernAllowlistMounted]);
+  useAntigravityAutoProvision({
+    enabled: modelConfigLoaded,
+    modelConfig,
+    setModelConfig,
+    getLatestModelConfig: () => useAppStore.getState().modelConfig,
+    isReadOnly: () => isShowcaseSandboxReadOnly(useAppStore.getState().currentProject),
+    providerName: tOr('settings.protocolAntigravityCli', 'Antigravity CLI'),
+  });
+
+  useEffect(() => {
+    let alive = true;
+    const modelConfigLoad = loadModelConfig().then((loaded) => {
+      if (alive && loaded) setModelConfigLoaded(true);
+      return loaded;
+    });
+    void Promise.allSettled([loadUserPreferences(), modelConfigLoad]).then(() => {
+      if (!alive) return;
+      const state = useAppStore.getState();
+      if (state.paletteOpen || state.guideOpen) return;
+      const autoMode = state.resolveAutoOnboardingMode();
+      if (autoMode) {
+        state.openGuide(autoMode);
+      }
+    });
     void loadAppVersion();
     restoreLastProject();
     subscribeUpdateEvents();
@@ -74,40 +162,85 @@ export function App() {
     subscribeMaterialEvents();
     subscribeCraftEvents();
     subscribeDeconEvents();
-    // 子4 W6：桥状态面启动拉取（「桥」徽标派生 + 设置页/对话框快照基线；无 CLI key
-    // 时也拉——一次 invoke 的代价换状态面常新）。
     void useAgyBridgeStore.getState().refreshStatus();
-  }, [loadUserPreferences, loadModelConfig, loadAppVersion, restoreLastProject, subscribeUpdateEvents, subscribeWorldEvents, subscribeMaterialEvents, subscribeCraftEvents, subscribeDeconEvents]);
+    return () => {
+      alive = false;
+    };
+  }, [
+    loadUserPreferences,
+    loadModelConfig,
+    loadAppVersion,
+    restoreLastProject,
+    subscribeUpdateEvents,
+    subscribeWorldEvents,
+    subscribeMaterialEvents,
+    subscribeCraftEvents,
+    subscribeDeconEvents,
+  ]);
 
-  useEffect(() => {
-    onWorldPanelVisibility(worldPanelVisible);
-  }, [worldPanelVisible, onWorldPanelVisibility]);
+  useEffect(() => initObservability(), [initObservability]);
 
+  // Lightweight wallpaper availability check: if the file was deleted externally
+  // or corrupted, auto-revoke html[data-wallpaper="on"] so panels degrade to solid
+  // opaque surfaces instead of floating half-transparent over an empty backdrop.
   useEffect(() => {
-    onMaterialsPageVisibility(materialsPageVisible);
-  }, [materialsPageVisible, onMaterialsPageVisibility]);
+    if (!safeWallpaperUrl) {
+      if (useAppStore.getState().wallpaperLoadStatus !== 'idle') {
+        setWallpaperLoadStatus('idle');
+      }
+      return;
+    }
+    if (useAppStore.getState().wallpaperLoadStatus === 'error') {
+      setWallpaperLoadStatus('loading');
+    }
+    if (typeof Image !== 'function') return;
+    let alive = true;
+    const probe = new Image();
+    probe.onload = () => {
+      if (!alive) return;
+      setWallpaperLoadStatus('ok');
+    };
+    probe.onerror = () => {
+      if (!alive) return;
+      setWallpaperLoadStatus('error');
+    };
+    probe.src = safeWallpaperUrl;
+    return () => {
+      alive = false;
+      probe.onload = null;
+      probe.onerror = null;
+    };
+  }, [safeWallpaperUrl, setWallpaperLoadStatus]);
 
-  useEffect(() => {
-    onCraftSurfacesVisibility(craftSurfacesVisible);
-  }, [craftSurfacesVisible, onCraftSurfacesVisibility]);
-
-  useEffect(() => {
-    onDeconPageVisibility(deconPageVisible);
-  }, [deconPageVisible, onDeconPageVisibility]);
+  useProjectSurfaceVisibility(
+    [
+      {
+        key: 'world',
+        visible: worldPanelVisible,
+        onVisibility: onWorldPanelVisibility,
+        projectScoped: false,
+      },
+      { key: 'materials', visible: materialsPageVisible, onVisibility: onMaterialsPageVisibility },
+      { key: 'craft', visible: craftSurfacesVisible, onVisibility: onCraftSurfacesVisibility },
+      { key: 'decon', visible: deconPageVisible, onVisibility: onDeconPageVisibility },
+    ],
+    currentProjectKey,
+    projectOpenEpoch,
+  );
 
   return (
     <>
-      {wallpaperUrl && (
+      {simulatedMaterial && !wallpaperActive && (
+        <div className="app-material-sim" aria-hidden="true" />
+      )}
+      {wallpaperActive && (
         <div
           className="app-wallpaper"
           aria-hidden="true"
           style={{
-            backgroundImage: `url("${wallpaperUrl}")`,
+            backgroundImage: `url("${safeWallpaperUrl}")`,
             opacity: wallpaperOpacity,
-            // 08-29 磨砂滑杆化：>0 时内联施加（旧 --frost 固定类退役——强度连续
-            // 可调，类切换无法表达）；过扫随 blur 联动 scale(1 + N/400)，N=20 时
-            // =1.05 与旧固定磨砂严格一致（不过扫 blur 会把层外虚空采样进边缘，
-            // 四周出一圈发虚的暗边）。=0 时不带 filter/transform。
+            // Overscan scale(1 + N/400) avoids darkened vignette edges when blur samples outside the layer.
             ...(wallpaperFrostBlur > 0
               ? {
                   filter: `blur(${wallpaperFrostBlur}px)`,
@@ -117,14 +250,78 @@ export function App() {
           }}
         />
       )}
-      <a className="skip-link" href="#main-content">Skip to main content</a>
+      <a className="skip-link" href="#main-content">
+        {tOr('nav.skipToMain', 'Skip to main content')}
+      </a>
       <TopBar />
-      {!currentProject ? <ProjectsPage /> : <WorkspacePage />}
-      <CommandPalette />
+      <ObservabilityNoticeBar />
+      <ContentTransition
+        transitionKey={currentProject ? 'workspace' : 'projects'}
+        distance={0}
+        className="closure-app-surface-transition"
+      >
+        {!currentProject ? (
+          <ProjectsPage />
+        ) : (
+          <Suspense fallback={<PageSkeleton variant="page" />}>
+            <WorkspacePage />
+          </Suspense>
+        )}
+      </ContentTransition>
+      {guideOpen && (
+        <ErrorBoundary surfaceName="guide-hub">
+          <Suspense fallback={null}>
+            <GuideHub />
+          </Suspense>
+        </ErrorBoundary>
+      )}
+      <ErrorBoundary surfaceName="command-palette">
+        <CommandPalette />
+      </ErrorBoundary>
       <Toast />
-      <ConfirmDialog />
-      {pendingStyleInput !== null && <StyleInputDialog />}
-      {agyBridgeAsk !== null && <AgyBridgeConsentDialog />}
+      <ObservabilityIncidentPrompts />
+      <ErrorBoundary surfaceName="confirm-dialog">
+        <ConfirmDialog />
+      </ErrorBoundary>
+      <TraySystemBridge />
+      <ErrorBoundary surfaceName="close-behavior-dialog">
+        <CloseBehaviorDialog />
+      </ErrorBoundary>
+      {pendingStaleLeavePrompt !== null && (
+        <ErrorBoundary surfaceName="stale-chapter-leave-dialog">
+          <Suspense fallback={null}>
+            <StaleChapterLeaveDialog />
+          </Suspense>
+        </ErrorBoundary>
+      )}
+      {reportDialogOpen && (
+        <ErrorBoundary surfaceName="diagnostic-report-dialog">
+          <Suspense fallback={null}>
+            <DiagnosticReportDialog />
+          </Suspense>
+        </ErrorBoundary>
+      )}
+      {pendingStyleInput !== null && (
+        <ErrorBoundary surfaceName="style-input-dialog">
+          <Suspense fallback={null}>
+            <StyleInputDialog />
+          </Suspense>
+        </ErrorBoundary>
+      )}
+      {agyBridgeAsk !== null && (
+        <ErrorBoundary surfaceName="agy-bridge-consent-dialog">
+          <Suspense fallback={null}>
+            <AgyBridgeConsentDialog />
+          </Suspense>
+        </ErrorBoundary>
+      )}
+      {tavernAllowlistMounted && (
+        <ErrorBoundary surfaceName="tavern-allowlist-approval-dialog">
+          <Suspense fallback={null}>
+            <TavernAllowlistApprovalDialog />
+          </Suspense>
+        </ErrorBoundary>
+      )}
     </>
   );
 }

@@ -4,11 +4,43 @@ import { useAppStore } from '../../shared/store/appStore';
 import { useI18n } from '../../shared/i18n/useI18n';
 import type { AgentMessage } from '../../shared/store/agentSlice';
 import { childTagPrefix } from '../../shared/store/agentStreamBuffer';
-import { childGroupGraceRemainingMs, getChildSessionIdForTag, isChildGroupDispatchActive } from '../../shared/store/agentEvents';
+import {
+  childGroupGraceRemainingMs,
+  isChildGroupDispatchActive,
+} from '../../shared/store/agentEvents';
+import { FluentIcon, Tree, TreeItem, TreeItemLayout } from '../../shared/components/fluent';
+import { StatusIndicator } from '../../shared/components/feedback';
 import { AgentMessageItem } from './AgentMessageItem';
 import { Collapsible } from '../../shared/components/Collapsible';
 import { childGroupAction, hasLivePlaceholder } from './messageGrouping';
-import { toolLabel, roleLabel } from './toolMeta';
+import { toolLabel, roleLabel, parseCouncilMemberRole } from './toolMeta';
+import {
+  useCouncilMemberStates,
+  findCouncilMemberState,
+  type CouncilMemberState,
+} from './councilMemberState';
+// F4（fluent2 §5）：Material 字形 → Fluent SVG 的域内翻译层（图标单源）。
+import { AgentFluentIcon } from './fluentAgentIcons';
+
+function councilSeatStatusClass(status: CouncilMemberState['status']): string {
+  switch (status) {
+    case 'running':
+      return 'is-speaking is-running';
+    case 'queued':
+      return 'is-queued';
+    case 'completed':
+      return 'is-done is-completed';
+    case 'partial':
+      return 'is-partial';
+    case 'failed':
+      return 'is-failed';
+    case 'aborted':
+      return 'is-aborted';
+    case 'unknown':
+    default:
+      return 'is-unknown';
+  }
+}
 
 type Props = {
   source: 'skill' | 'subagent';
@@ -24,6 +56,7 @@ type Props = {
    * 面板聚合徽标图标不旋转）。缺省 true（独立渲染/单组时照旧旋转）。
    */
   isForemost?: boolean;
+  onInspectChild?: (childSessionId: string) => void;
 };
 
 /**
@@ -44,32 +77,80 @@ type Props = {
  * - 完成过渡：头部回中性色 + success 状态点一闪（1s 后淡出，--duration-slow 节奏）。
  * - 旋转图标（CR-T1-046）：仅 `active && isForemost` 旋转（同类至多一处）。
  */
-export function ChildExecutionGroup({ source, role, depth, messages, isLatestGroup, resolvedToolCallIds, isForemost = true }: Props) {
-  const { resolvedLocale, activeSessionRunning } = useAppStore(useShallow((s) => ({
-    resolvedLocale: s.resolvedLocale,
-    activeSessionRunning: s.activeSessionRunning,
-  })));
+export function ChildExecutionGroup({
+  source,
+  role,
+  depth,
+  messages,
+  isLatestGroup,
+  resolvedToolCallIds,
+  isForemost = true,
+  onInspectChild,
+}: Props) {
+  const { resolvedLocale, activeSessionRunning } = useAppStore(
+    useShallow((s) => ({
+      resolvedLocale: s.resolvedLocale,
+      activeSessionRunning: s.activeSessionRunning,
+    })),
+  );
   const { t } = useI18n(resolvedLocale);
 
   // CR-T1-036：组级活跃 = live 占位 ∨（leader run 在途 ∧ 迟滞窗内有 child 事件）。
   const tag = childTagPrefix({ source, role, depth });
-  // W4（09-21-subagent-bg-decouple）：tag → childSessionId 映射（dispatcher child 分支登记）
-  // ——组卡钻取入口；无记录（该组尚未收到 child 事件）不显钮。
-  const childSessionId = getChildSessionIdForTag(tag);
+  // Navigation requires the real child identity carried by this group's messages.
+  const childSessionId = messages[0]?.childSource?.childSessionId;
   const liveActive = useMemo(() => hasLivePlaceholder(messages), [messages]);
   const dispatchActive = isChildGroupDispatchActive(tag, liveActive, activeSessionRunning);
-  const active = dispatchActive;
-  const action = useMemo(
-    () => (active ? childGroupAction(messages) : null),
-    [active, messages],
-  );
 
   const icon = source === 'skill' ? 'extension' : 'smart_toy';
   const sourceLabel = source === 'skill' ? t('agent.childSkill') : t('agent.childSubagent');
+  const councilMeta = useMemo(() => parseCouncilMemberRole(role), [role]);
+  const isCouncilMember = councilMeta !== null;
+  const councilStates = useCouncilMemberStates();
+  const councilMemberState = useMemo(
+    () =>
+      isCouncilMember ? findCouncilMemberState(councilStates, { childSessionId, role }) : undefined,
+    [isCouncilMember, councilStates, childSessionId, role],
+  );
+  const councilStatus: CouncilMemberState['status'] | null = useMemo(() => {
+    if (!isCouncilMember) return null;
+    if (councilMemberState) {
+      if (councilMemberState.status === 'unknown' && dispatchActive) {
+        return 'running';
+      }
+      return councilMemberState.status;
+    }
+    return dispatchActive ? 'running' : 'unknown';
+  }, [isCouncilMember, councilMemberState, dispatchActive]);
+
+  const active = isCouncilMember ? councilStatus === 'running' : dispatchActive;
+  const action = useMemo(() => (active ? childGroupAction(messages) : null), [active, messages]);
+
+  const resolvedPerspective = useMemo(() => {
+    if (!isCouncilMember) return undefined;
+    if (councilMemberState?.perspective) return councilMemberState.perspective;
+    if (councilMeta?.perspective) return councilMeta.perspective;
+    for (const m of messages) {
+      if (typeof m.content === 'string') {
+        const match = /(?:视角|立场|角色|方向)[：:]\s*([^\r\n。；;，,]{2,28})/.exec(m.content);
+        if (match?.[1]) return match[1].trim();
+      }
+    }
+    return t('agent.councilMemberDefaultRole');
+  }, [isCouncilMember, councilMemberState?.perspective, councilMeta?.perspective, messages, t]);
+  const resolvedCouncilModel = useMemo(() => {
+    if (!isCouncilMember) return undefined;
+    if (councilMemberState?.modelId) return councilMemberState.modelId;
+    if (councilMeta?.modelId) return councilMeta.modelId;
+    for (const m of messages) {
+      if (m.generatedBy?.modelId) return m.generatedBy.modelId;
+    }
+    return t('workbench.council.defaultModel');
+  }, [isCouncilMember, councilMemberState?.modelId, councilMeta?.modelId, messages, t]);
 
   // 受控开合 + 自动展开所有权跟踪（见组件 docstring）。
-  const [open, setOpen] = useState(false);
-  const openRef = useRef(false);
+  const [open, setOpen] = useState(() => isCouncilMember);
+  const openRef = useRef(isCouncilMember);
   const autoExpandedRef = useRef(false);
   /** CR-T1-039：用户最近一次手动开合的落点（null = 从未手动操作）——自动展开方向的所有权。 */
   const userLastManualRef = useRef<'open' | 'closed' | null>(null);
@@ -96,36 +177,62 @@ export function ChildExecutionGroup({ source, role, depth, messages, isLatestGro
   useEffect(() => {
     const wasActive = wasActiveRef.current;
     wasActiveRef.current = active;
-    if (active === wasActive) return;
+    if (active === wasActive) {
+      if (isCouncilMember && councilStatus !== 'completed' && doneFlash) {
+        setDoneFlash(false);
+        if (doneTimerRef.current) {
+          clearTimeout(doneTimerRef.current);
+          doneTimerRef.current = null;
+        }
+      }
+      return;
+    }
     if (active) {
       // 转活跃：用户未展开过且未被用户手动收起 → 自动展开（automation 拿所有权）；
       // CR-T1-039：用户上次手动收起过 → 不抢展开方向（所有权归用户）。
       if (!openRef.current && userLastManualRef.current !== 'closed') applyOpen(true, true);
       return;
     }
-    // 活跃 → 完成：只在 automation 持有所有权时收起（用户手动展开过的组不改）；
-    // 头部 success 状态点一闪（design §7.3 组完成过渡）。
-    if (autoExpandedRef.current) applyOpen(false, false);
+    // 活跃 → 完成：只在 automation 持有所有权时收起（用户手动展开过的组不改，议会成员卡片保持展开）；
+    // 头部 success 状态点一闪仅用于真正 completed（议会非 completed 终态禁止绿闪）。
+    if (autoExpandedRef.current && !isCouncilMember) applyOpen(false, false);
+    if (isCouncilMember && councilStatus !== 'completed') {
+      setDoneFlash(false);
+      if (doneTimerRef.current) {
+        clearTimeout(doneTimerRef.current);
+        doneTimerRef.current = null;
+      }
+      return;
+    }
     setDoneFlash(true);
     if (doneTimerRef.current) clearTimeout(doneTimerRef.current);
     doneTimerRef.current = setTimeout(() => setDoneFlash(false), 1000);
-  }, [active]);
+  }, [active, isCouncilMember, councilStatus, doneFlash]);
 
-  useEffect(() => () => {
-    if (doneTimerRef.current) clearTimeout(doneTimerRef.current);
-  }, []);
+  useEffect(
+    () => () => {
+      if (doneTimerRef.current) clearTimeout(doneTimerRef.current);
+    },
+    [],
+  );
 
   // Story 3.5 Step 7: the hand-rolled open/close idiom moved into the shared
   // <Collapsible> — same DOM (incl. the --depth custom property), same
   // default-collapsed state. dogfood T1 Stage 5: controlled open for the
   // auto expand/collapse lifecycle above (default-collapsed zero regression
   // for history groups — mount inactive takes no transition).
+  const councilReason = councilMemberState?.reason?.trim();
+  const councilStatusText = councilStatus ? t(`agent.councilStatus.${councilStatus}`) : '';
+  const councilReasonText = councilReason
+    ? t('agent.councilStatusReason', { reason: councilReason })
+    : '';
+
   return (
     <Collapsible
-      className={`agent-child-group${active ? ' agent-child-group--active' : ''}`}
+      className={`agent-child-group${active ? ' agent-child-group--active' : ''}${isCouncilMember ? ` agent-child-group--council${councilStatus ? ` agent-child-group--council-${councilStatus}` : ''}` : ''}`}
       style={{ '--depth': depth } as React.CSSProperties}
       headerClassName="agent-child-group-header"
-      bodyClassName="agent-child-group-body"
+      bodyClassName="agent-child-group-body closure-agent-child-body"
       chevron="end"
       chevronIcons={{ open: 'expand_more', closed: 'chevron_right' }}
       chevronClassName="agent-child-group-chevron"
@@ -133,57 +240,117 @@ export function ChildExecutionGroup({ source, role, depth, messages, isLatestGro
       onToggle={(next) => applyOpen(next, false)}
       header={
         <>
+          <StatusIndicator
+            status={active ? 'running' : 'success'}
+            static
+            className="agent-trace-status"
+          />
           {/* CR-T1-046：仅 foremost 活跃组旋转（同类至多一处）；其余活跃组静态
-              progress_activity 图标（reduced-motion 同款降级形态）承载活跃语义。 */}
-          <span
-            className={`material-symbols-outlined agent-child-group-icon${active && isForemost ? ' agent-child-group-icon--spin' : ''}`}
-            aria-hidden="true"
-          >
-            {active ? 'progress_activity' : icon}
-          </span>
-          <span className="agent-child-group-label">{sourceLabel} · {roleLabel(role, t)}</span>
+              progress 图标（reduced-motion 同款降级形态）承载活跃语义。 */}
+          <AgentFluentIcon
+            name={active ? 'progress_activity' : isCouncilMember ? 'groups' : icon}
+            className={`agent-child-group-icon${active && isForemost ? ' agent-child-group-icon--spin closure-agent-spin' : ''}`}
+          />
+          {isCouncilMember ? (
+            <>
+              <span className="agent-council-seat-badge agent-council-seat-badge--role">
+                <FluentIcon name="people" />
+                {t('agent.councilSeatRole', {
+                  role: resolvedPerspective ?? t('agent.councilMemberDefaultRole'),
+                })}
+              </span>
+              <span className="agent-council-seat-badge agent-council-seat-badge--model">
+                <FluentIcon name="bot" />
+                {t('agent.councilSeatModel', {
+                  model: resolvedCouncilModel ?? t('workbench.council.defaultModel'),
+                })}
+              </span>
+              <span className="agent-child-group-label sr-only">
+                {sourceLabel} · {roleLabel(role, t)}
+              </span>
+            </>
+          ) : (
+            <span className="agent-child-group-label">
+              {sourceLabel} · {roleLabel(role, t)}
+            </span>
+          )}
           {/* 「当前动作」chip（design §7.3）：活跃且展开时显示——dogfood 第二轮 findings #3 起
               步期（组尚无 tool 消息，含 started 占位空窗）回落「启动中…」；N 步 ≥1 走既有
               「第 N 步 · 工具名」。工具名经 toolMeta 映射翻译（dogfood #38），无映射 id 回落原文。 */}
           {active && open && action && (
             <span className="agent-child-group-action">
-              {action.step > 0
-                ? <>{t('agent.childStep', { step: action.step })} · {action.toolName ? toolLabel(action.toolName, t) : ''}</>
-                : t('agent.childStarting')}
+              {action.step > 0 ? (
+                <>
+                  {t('agent.childStep', { step: action.step })} ·{' '}
+                  {action.toolName ? toolLabel(action.toolName, t) : ''}
+                </>
+              ) : (
+                t('agent.childStarting')
+              )}
+            </span>
+          )}
+          {isCouncilMember && councilStatus && (
+            <span
+              className={`agent-council-seat-status ${councilSeatStatusClass(councilStatus)}`}
+              data-council-status={councilStatus}
+              title={
+                councilReasonText
+                  ? `${councilStatusText} — ${councilReasonText}`
+                  : councilStatusText
+              }
+            >
+              <span className="agent-council-seat-status-label">{councilStatusText}</span>
+              {councilReasonText && (
+                <span className="agent-council-seat-reason"> · {councilReasonText}</span>
+              )}
             </span>
           )}
           {depth > 1 && <span className="agent-child-group-depth">d{depth}</span>}
-          {/* W4：钻取钮（切进该子会话检视图——childSessionId 已知才显；stopPropagation 防触发
-              组折叠）。CR-19：同步子会话 jsonl 恒空（消息只进父流）→ 钻取是空会话死胡同——
-              禁用 + title 说明；后台子会话不受影响（走 BgTaskBar 任务条钻取，其自身 jsonl 落盘）。
-              检视只读语义由目标视图自身承载（agentViewReadonly → 输入面横幅）。 */}
-          {childSessionId && (
+          {/* Open readonly records beside the parent; legacy groups without identity keep inline reading. */}
+          {childSessionId && onInspectChild && (
             <button
               type="button"
               className="agent-child-group-inspect"
-              disabled
-              onClick={(e) => e.stopPropagation()}
-              title={t('agent.childInspectDisabled')}
-              aria-label={t('agent.childInspectDisabled')}
+              onClick={(e) => {
+                e.stopPropagation();
+                onInspectChild(childSessionId);
+              }}
+              title={t('agent.childInspect')}
+              aria-label={t('agent.childInspect')}
             >
-              <span className="material-symbols-outlined" aria-hidden="true">open_in_new</span>
+              <AgentFluentIcon name="open_in_new" />
             </button>
           )}
-          {/* 活动状态点（design §7.3）：收起态活跃时留在头部右侧；完成时转 success 一闪。 */}
-          {active && !open && <span className="agent-child-group-dot" aria-hidden="true" />}
-          {doneFlash && <span className="agent-child-group-dot agent-child-group-dot--done" aria-hidden="true" />}
+          {/* 活动状态指示（design §7.3）：收起态活跃时留在头部右侧；完成时转 success 一闪。 */}
+          {active && !open && (
+            <StatusIndicator status="running" static className="agent-child-group-dot" />
+          )}
+          {doneFlash && (
+            <StatusIndicator
+              status="success"
+              className="agent-child-group-dot agent-child-group-dot--done"
+            />
+          )}
           <span className="agent-child-group-count">{messages.length}</span>
         </>
       }
     >
-      {messages.map((msg, i) => (
-        <AgentMessageItem
-          key={msg.id}
-          message={msg}
-          isLatest={isLatestGroup && i === messages.length - 1}
-          resolvedToolCallIds={resolvedToolCallIds}
-        />
-      ))}
+      <Tree
+        className="agent-child-group-tree"
+        aria-label={`${sourceLabel} · ${roleLabel(role, t)}`}
+      >
+        {messages.map((msg, i) => (
+          <TreeItem key={msg.id} itemType="leaf" value={msg.id} className="agent-child-tree-item">
+            <TreeItemLayout className="agent-child-tree-layout">
+              <AgentMessageItem
+                message={msg}
+                isLatest={isLatestGroup && i === messages.length - 1}
+                resolvedToolCallIds={resolvedToolCallIds}
+              />
+            </TreeItemLayout>
+          </TreeItem>
+        ))}
+      </Tree>
     </Collapsible>
   );
 }

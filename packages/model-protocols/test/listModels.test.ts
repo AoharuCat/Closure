@@ -18,8 +18,12 @@ function mockResponse(captured: CapturedCall[], body: unknown, status = 200) {
 describe('listModels', () => {
   let captured: CapturedCall[];
 
-  beforeEach(() => { captured = []; });
-  afterEach(() => { globalThis.fetch = ORIGINAL_FETCH; });
+  beforeEach(() => {
+    captured = [];
+  });
+  afterEach(() => {
+    globalThis.fetch = ORIGINAL_FETCH;
+  });
 
   it('calls /v1/models with Bearer auth and returns capability + alias', async () => {
     globalThis.fetch = mockResponse(captured, {
@@ -61,12 +65,15 @@ describe('listModels', () => {
           headers: { 'content-type': 'application/json' },
         });
       }
-      return new Response(JSON.stringify({
-        data: [{ id: 'deepseek-v4-flash' }, { id: 'deepseek-v4-pro' }],
-      }), {
-        status: 200,
-        headers: { 'content-type': 'application/json' },
-      });
+      return new Response(
+        JSON.stringify({
+          data: [{ id: 'deepseek-v4-flash' }, { id: 'deepseek-v4-pro' }],
+        }),
+        {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        },
+      );
     });
 
     const models = await listModels({
@@ -78,7 +85,9 @@ describe('listModels', () => {
     expect(captured[0].url).toBe('https://api.deepseek.com/anthropic/v1/models');
     expect((captured[0].init?.headers as Record<string, string>)['x-api-key']).toBe('sk-deepseek');
     expect(captured[1].url).toBe('https://api.deepseek.com/models');
-    expect((captured[1].init?.headers as Record<string, string>).authorization).toBe('Bearer sk-deepseek');
+    expect((captured[1].init?.headers as Record<string, string>).authorization).toBe(
+      'Bearer sk-deepseek',
+    );
     expect(models.map((m) => m.id)).toEqual(['deepseek-v4-flash', 'deepseek-v4-pro']);
   });
 
@@ -88,8 +97,16 @@ describe('listModels', () => {
     });
     const models = await listModels({ baseUrl: 'https://newapi.example.com', apiKey: 'relay-key' });
     expect(captured[0].url).toBe('https://newapi.example.com/v1/models');
-    expect(models[0]).toEqual({ id: 'claude-3-5-sonnet', capability: 'text', alias: 'Claude 3-5-sonnet' });
-    expect(models[1]).toEqual({ id: 'gemini-2.5-pro', capability: 'text', alias: 'Gemini 2.5-pro' });
+    expect(models[0]).toEqual({
+      id: 'claude-3-5-sonnet',
+      capability: 'text',
+      alias: 'Claude 3-5-sonnet',
+    });
+    expect(models[1]).toEqual({
+      id: 'gemini-2.5-pro',
+      capability: 'text',
+      alias: 'Gemini 2.5-pro',
+    });
     expect(models[2]).toEqual({ id: 'gpt-4o', capability: 'text', alias: 'GPT-4o' });
   });
 
@@ -105,6 +122,54 @@ describe('listModels', () => {
       data: [{ id: 'custom-finetune-v3' }],
     });
     const models = await listModels({ baseUrl: 'https://x.com', apiKey: 'k' });
-    expect(models[0]).toEqual({ id: 'custom-finetune-v3', capability: 'text', alias: 'custom-finetune-v3' });
+    expect(models[0]).toEqual({
+      id: 'custom-finetune-v3',
+      capability: 'text',
+      alias: 'custom-finetune-v3',
+    });
+  });
+
+  it('strips BLOCKED_CUSTOM_HEADER_NAMES case-insensitively on both primary and fallback requests while keeping allowed custom headers', async () => {
+    globalThis.fetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      captured.push({ url: String(input), init });
+      if (captured.length === 1) {
+        return new Response(JSON.stringify({ error: 'not found' }), {
+          status: 404,
+          headers: { 'content-type': 'application/json' },
+        });
+      }
+      return new Response(JSON.stringify({ data: [{ id: 'deepseek-v4-pro' }] }), {
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+      });
+    });
+
+    const models = await listModels({
+      protocol: 'anthropic-compatible',
+      baseUrl: 'https://api.deepseek.com/anthropic',
+      apiKey: 'sk-default',
+      headers: {
+        'Content-Type': 'text/plain',
+        'CONTENT-LENGTH': '999',
+        Accept: 'text/html',
+        Host: 'evil.example.com',
+        ' host ': 'evil-padded.example.com',
+        'X-Gateway-Token': 'gw-123',
+        Authorization: 'Bearer custom-token',
+      },
+    });
+
+    expect(models.map((m) => m.id)).toEqual(['deepseek-v4-pro']);
+    expect(captured).toHaveLength(2);
+    for (const call of captured) {
+      const hdrs = call.init?.headers as Record<string, string>;
+      const lowerKeys = Object.keys(hdrs).map((k) => k.trim().toLowerCase());
+      expect(lowerKeys).not.toContain('content-type');
+      expect(lowerKeys).not.toContain('content-length');
+      expect(lowerKeys).not.toContain('accept');
+      expect(lowerKeys).not.toContain('host');
+      expect(hdrs['X-Gateway-Token']).toBe('gw-123');
+      expect(hdrs.Authorization).toBe('Bearer custom-token');
+    }
   });
 });

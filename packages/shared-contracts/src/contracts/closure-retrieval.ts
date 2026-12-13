@@ -1,3 +1,4 @@
+import { readEvidenceHandleSchema } from './read-evidence';
 import { z } from 'zod';
 
 // ── Closure KB hybrid retrieval (ADR-3 / VS1 R4) ──
@@ -156,10 +157,20 @@ export type ClosureSearchRequest = z.infer<typeof closureSearchRequestSchema>;
  *   agent 读不到 schema 注释，值域含义必须进 describe）。
  */
 export const closureStoryQuerySchema = z.object({
-  query: z
-    .string()
-    .default('')
-    .describe('自然语言查询，如人物特征、场景设定、情节线索'),
+  action: z
+    .enum(['search', 'expand'])
+    .default('search')
+    .describe(
+      "操作模式：'search' 按 query（及可选 chapter_ids/filters）检索命中摘要与 evidence_handle；'expand' 依据 evidence_handle 拉取完整原文片段。",
+    ),
+  evidence_handle: readEvidenceHandleSchema
+    .optional()
+    .describe(
+      "可选：来自前序 'search' 响应的读证据句柄（仅在 action='expand' 时必填，用于按句柄展开原文）。",
+    ),
+  total_tokens: z.number().int().min(128).max(32768).default(4096),
+  output_reserve: z.number().int().min(0).max(16384).default(512),
+  query: z.string().default('').describe('自然语言查询，如人物特征、场景设定、情节线索'),
   entry_type: z
     .string()
     .optional()
@@ -167,7 +178,9 @@ export const closureStoryQuerySchema = z.object({
   status: z
     .string()
     .optional()
-    .describe('只检索该状态的卡（draft=草稿 / active=定稿在用 / deprecated=已弃用 / locked=锁定禁改）；不填则全状态'),
+    .describe(
+      '只检索该状态的卡（draft=草稿 / active=定稿在用 / deprecated=已弃用 / locked=锁定禁改）；不填则全状态',
+    ),
   visibility: z
     .string()
     .optional()
@@ -202,9 +215,19 @@ export type ClosureStoryQuery = z.infer<typeof closureStoryQuerySchema>;
  * snake_case 对齐 agent tool params（mirror closureStoryQuerySchema）。clamp 而非 reject（mirror「never throws」）。
  */
 export const relationQuerySchema = z.object({
+  total_tokens: z.number().int().min(128).max(32768).default(4096),
+  output_reserve: z.number().int().min(0).max(16384).default(512),
   seed_entry_id: z.string().min(1),
-  depth: z.number().int().default(2).transform((v) => Math.max(1, Math.min(5, v))),
-  budget: z.number().int().default(20).transform((v) => Math.max(1, Math.min(100, v))),
+  depth: z
+    .number()
+    .int()
+    .default(2)
+    .transform((v) => Math.max(1, Math.min(5, v))),
+  budget: z
+    .number()
+    .int()
+    .default(20)
+    .transform((v) => Math.max(1, Math.min(100, v))),
   relation_type: z.string().optional(),
   visibility: z.enum(['public', 'secret', 'one_sided']).optional(),
 });

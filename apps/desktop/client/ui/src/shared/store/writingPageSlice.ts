@@ -16,30 +16,173 @@
  *
  * 项目切换：指针是纯观察面（不持数据——chainRunBySession/chainTimelineBySession 数据面
  * 由各自模块管理，挂起键跨项目存活是既定策略），切项目清指针 + 相位回 run 缺省解析即可。
+ *
+ * W11a（design §16.2，PRD R13.7）：页内打开稿件——`writingChapterId`（当前在页内打开的章，
+ * openWriting / 章节列写入）+ `writingView` 主区分段切换（manuscript=稿件编辑 / run=写作
+ * 运行：时间线与审阅相位）。进审阅永远胜出：`setWritingPhase('review')` 同时把视图切到 run
+ * （上升沿自动进审阅、ReviewPendingNotice 跳转、摘要条「进审阅」钮三处入口天然一致）；
+ * 选章回到稿件视图。两者都是页内态，切项目清空。
  */
 import type { StateCreator } from 'zustand';
 import { registerProjectReset } from './resetRegistry';
+import type { ActivePage } from './types';
+import type { MainView } from './panelsSlice';
+import type { SourceRef } from '@closure/shared-contracts';
+import type { IncompleteChapterOutput } from '@closure/shared-contracts/contracts/chapter-review-presentation';
+
+/** Detached renderer selection, never a source witness or execution grant. */
+export type ManuscriptInspectionTarget = {
+  projectId: string;
+  projectPath: string;
+  sessionId: string;
+  runId: string;
+  chapterId: string;
+  originalRequestId?: string;
+  sourceObservations?: SourceRef[];
+  revision?: number;
+  snapshotHash?: string;
+  at?: number;
+} & (
+  | { kind: 'native-result'; entryId: string; callId: string }
+  | { kind: 'paused'; revision?: number; snapshotHash?: string }
+);
+export type ManuscriptInspectionOrigin = {
+  projectEpoch: number;
+  sessionId: string;
+  activePage: ActivePage;
+  mainView: MainView;
+  agentPanelOpen: boolean;
+  agentExpanded: boolean;
+  restoreFocus: () => void;
+  isCurrent: () => boolean;
+  dispose: () => void;
+  /** Set only by a validated explicit return; local layout restoration is not execution authority. */
+  returnRequested?: boolean;
+  acceptedRequest?: number;
+  returnRequest?: number;
+  returnIsCurrent?: () => boolean;
+};
+export type ManuscriptInspectionSelection = {
+  target: ManuscriptInspectionTarget;
+  content: string;
+  origin: ManuscriptInspectionOrigin;
+  incompleteOutput?: IncompleteChapterOutput;
+};
+export type SavedManuscriptReturn = {
+  target: Pick<ManuscriptInspectionTarget, 'projectId' | 'projectPath' | 'sessionId' | 'chapterId'>;
+  origin: ManuscriptInspectionOrigin;
+};
 
 /** 主区双相位（design §1.3：run=运行时间线 / review=审阅相位——终稿手改与暂停卡）。 */
 export type WritingPagePhase = 'run' | 'review';
 
+/** W11a：主区分段视图（manuscript=页内稿件编辑 / run=写作运行——相位区）。 */
+export type WritingPageView = 'manuscript' | 'run';
+
 export type WritingPageSlice = {
+  manuscriptInspection: ManuscriptInspectionSelection | null;
+  savedManuscriptReturn: SavedManuscriptReturn | null;
+  rememberSavedManuscriptReturn: (selection: SavedManuscriptReturn) => void;
+  manuscriptInspectionEpoch: number;
+  manuscriptInspectionRequest: number;
+  requestManuscriptInspection: () => number;
+  showManuscriptInspection: (selection: ManuscriptInspectionSelection, request: number) => void;
+  clearManuscriptInspection: () => void;
   /** 写作页观察链 session（null = 缺省解析：项目锚链）。 */
   selectedChainSessionId: string | null;
   setSelectedChainSessionId: (sessionId: string | null) => void;
   /** W5：主区相位（页内态——页间切换不丢；缺省 run）。 */
   writingPhase: WritingPagePhase;
+  /** 置 'review' 时视图同步切到 run（审阅胜出）。 */
   setWritingPhase: (phase: WritingPagePhase) => void;
+  /** W11a：页内打开的章（null = 未选章）。 */
+  writingChapterId: string | null;
+  /** W11a：主区分段视图（缺省 run——未选章时沿用运行相位 / 空态引导）。 */
+  writingView: WritingPageView;
+  setWritingView: (view: WritingPageView) => void;
+  /** W11a：选中章并切到稿件视图（稿件加载由 openWriting 负责）。 */
+  selectWritingChapter: (chapterId: string) => void;
 };
 
-export const createWritingPageSlice: StateCreator<WritingPageSlice, [], [], WritingPageSlice> = (set) => {
+export const createWritingPageSlice: StateCreator<WritingPageSlice, [], [], WritingPageSlice> = (
+  set,
+  get,
+) => {
+  const forgetInspection = () => {
+    get().manuscriptInspection?.origin.dispose();
+    get().savedManuscriptReturn?.origin.dispose();
+  };
   registerProjectReset(() => {
-    set({ selectedChainSessionId: null, writingPhase: 'run' });
+    forgetInspection();
+    set((state) => ({
+      selectedChainSessionId: null,
+      writingPhase: 'run',
+      writingChapterId: null,
+      writingView: 'run',
+      manuscriptInspection: null,
+      savedManuscriptReturn: null,
+      manuscriptInspectionEpoch: state.manuscriptInspectionEpoch + 1,
+      manuscriptInspectionRequest: state.manuscriptInspectionRequest + 1,
+    }));
   });
   return {
+    manuscriptInspection: null,
+    savedManuscriptReturn: null,
+    rememberSavedManuscriptReturn: (selection) => {
+      forgetInspection();
+      set({ savedManuscriptReturn: selection });
+    },
+    manuscriptInspectionEpoch: 0,
+    manuscriptInspectionRequest: 0,
+    requestManuscriptInspection: () => {
+      const request = get().manuscriptInspectionRequest + 1;
+      set({ manuscriptInspectionRequest: request });
+      return request;
+    },
+    showManuscriptInspection: (selection, request) => {
+      if (
+        get().manuscriptInspectionRequest !== request ||
+        get().manuscriptInspectionEpoch !== selection.origin.projectEpoch
+      )
+        return;
+      forgetInspection();
+      set({ manuscriptInspection: selection, savedManuscriptReturn: null });
+    },
+    clearManuscriptInspection: () => {
+      forgetInspection();
+      set((state) => ({
+        manuscriptInspection: null,
+        savedManuscriptReturn: null,
+        manuscriptInspectionRequest: state.manuscriptInspectionRequest + 1,
+      }));
+    },
     selectedChainSessionId: null,
     setSelectedChainSessionId: (sessionId) => set({ selectedChainSessionId: sessionId }),
     writingPhase: 'run',
-    setWritingPhase: (phase) => set({ writingPhase: phase }),
+    setWritingPhase: (phase) =>
+      set(
+        phase === 'review' ? { writingPhase: phase, writingView: 'run' } : { writingPhase: phase },
+      ),
+    writingChapterId: null,
+    writingView: 'run',
+    setWritingView: (view) => {
+      forgetInspection();
+      set((state) => ({
+        writingView: view,
+        manuscriptInspection: null,
+        savedManuscriptReturn: null,
+        manuscriptInspectionRequest: state.manuscriptInspectionRequest + 1,
+      }));
+    },
+    selectWritingChapter: (chapterId) => {
+      forgetInspection();
+      set((state) => ({
+        writingChapterId: chapterId,
+        writingView: 'manuscript',
+        manuscriptInspection: null,
+        savedManuscriptReturn: null,
+        manuscriptInspectionRequest: state.manuscriptInspectionRequest + 1,
+      }));
+    },
   };
 };

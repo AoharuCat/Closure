@@ -92,7 +92,9 @@ describe('batchRunStateSchema', () => {
   });
 
   it('orderedSceneIds 至少 1（空批无意义）', () => {
-    expect(batchRunStateSchema.safeParse({ ...validBatch, orderedSceneIds: [] }).success).toBe(false);
+    expect(batchRunStateSchema.safeParse({ ...validBatch, orderedSceneIds: [] }).success).toBe(
+      false,
+    );
   });
 
   it('doneSceneIds 缺省 default []（additive——旧记录无字段仍 parse）', () => {
@@ -164,8 +166,24 @@ describe('sceneWeightSignalSchema', () => {
 
   it('outlineRichness 三档封闭（rich/sparse/none）', () => {
     for (const r of ['rich', 'sparse', 'none']) {
-      expect(sceneWeightSignalSchema.safeParse({ sceneId: 's', storyTime: 0, role: 'normal', causalEdgeCount: 0, outlineRichness: r }).success).toBe(true);
+      expect(
+        sceneWeightSignalSchema.safeParse({
+          sceneId: 's',
+          storyTime: 0,
+          role: 'normal',
+          causalEdgeCount: 0,
+          outlineRichness: r,
+        }).success,
+      ).toBe(true);
     }
-    expect(sceneWeightSignalSchema.safeParse({ sceneId: 's', storyTime: 0, role: 'normal', causalEdgeCount: 0, outlineRichness: 'partial' }).success).toBe(false);
+    expect(
+      sceneWeightSignalSchema.safeParse({
+        sceneId: 's',
+        storyTime: 0,
+        role: 'normal',
+        causalEdgeCount: 0,
+        outlineRichness: 'partial',
+      }).success,
+    ).toBe(false);
   });
 });

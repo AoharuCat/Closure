@@ -1,10 +1,5 @@
-import { creativeFieldKeys, type FieldPatchEntry } from '@orison/shared-contracts';
-import type {
-  EnforceSafetyResult,
-  SafetyContext,
-  SafetyWarning,
-  StorySyncPatch,
-} from './types';
+import { creativeFieldKeys, type FieldPatchEntry } from '@closure/shared-contracts';
+import type { EnforceSafetyResult, SafetyContext, SafetyWarning, StorySyncPatch } from './types';
 
 const CREATIVE_FIELD_SET = new Set<string>(creativeFieldKeys);
 
@@ -24,10 +19,7 @@ const CREATIVE_FIELD_SET = new Set<string>(creativeFieldKeys);
  *
  * Returns the safe subset plus a structured warning list. Never throws.
  */
-export function enforcePatchSafety(
-  patches: unknown[],
-  ctx: SafetyContext,
-): EnforceSafetyResult {
+export function enforcePatchSafety(patches: unknown[], ctx: SafetyContext): EnforceSafetyResult {
   const safe: StorySyncPatch[] = [];
   const warnings: SafetyWarning[] = [];
 

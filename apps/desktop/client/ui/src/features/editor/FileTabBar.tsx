@@ -1,26 +1,51 @@
-import { useRef, useState } from 'react';
+import { useRef, useState, type ReactNode } from 'react';
+import { ImageRegular } from '@fluentui/react-icons';
 import { useAppStore } from '../../shared/store/appStore';
 import { useShallow } from 'zustand/react/shallow';
 import { useI18n } from '../../shared/i18n/useI18n';
 import { ContextMenu, type ContextMenuItem } from '../../shared/components/ContextMenu';
+import { Button, FluentIcon, Tooltip, type FluentIconName } from '../../shared/components/fluent';
+import { NavIndicator } from '../../shared/components/NavIndicator';
+import { isMacPlatform } from '../../shared/platform/macosShortcuts';
 import { ConfirmCloseDialog } from './ConfirmCloseDialog';
 import type { FileTab } from '../../shared/store/fileTabsSlice';
+import './file-editor/editor-overhaul.css';
 
-function getTabIcon(tab: FileTab): string {
-  const name = tab.name;
-  if (name.endsWith('.yaml') || name.endsWith('.yml')) return 'data_object';
-  if (name.endsWith('.md')) return 'article';
-  if (name.endsWith('.png') || name.endsWith('.jpg') || name.endsWith('.webp')) return 'image';
-  return 'draft';
+/**
+ * F5（09-27-fluent2）：tab 类型图标——旧 Material ligature（data_object/article/draft）的
+ * Fluent 等价映射；图片类直取 @fluentui/react-icons Regular 态（barrel 无 image 语义名）。
+ */
+function renderTabIcon(tab: FileTab): ReactNode {
+  // CR-5（F5 三层 CR）：嗅探小写化（.PNG 大写此前落 document 误分类）+ 补 .jpeg/.gif/.avif。
+  const lower = tab.name.toLowerCase();
+  if (/\.(png|jpe?g|gif|webp|avif)$/.test(lower)) {
+    return <ImageRegular aria-hidden="true" />;
+  }
+  const semantic: FluentIconName =
+    lower.endsWith('.yaml') || lower.endsWith('.yml') ? 'code' : 'document';
+  return <FluentIcon name={semantic} />;
 }
 
 type CtxMenuState = { x: number; y: number; tab: FileTab } | null;
 
 export function FileTabBar() {
   const {
-    openFiles, activeFilePath, openFile, closeFile: _closeFile, requestCloseFile, cancelCloseConfirm,
-    closeOtherFiles, closeFilesToRight, reopenLastClosedFile, pendingCloseConfirm,
-    hasRecentlyClosed, locale, pinnedPaths, togglePinTab, reorderTabs, setSplit,
+    openFiles,
+    activeFilePath,
+    openFile,
+    closeFile: _closeFile,
+    requestCloseFile,
+    cancelCloseConfirm,
+    closeOtherFiles,
+    closeFilesToRight,
+    reopenLastClosedFile,
+    pendingCloseConfirm,
+    hasRecentlyClosed,
+    locale,
+    pinnedPaths,
+    togglePinTab,
+    reorderTabs,
+    setSplit,
     splitDirection,
   } = useAppStore(
     useShallow((s) => ({
@@ -64,8 +89,8 @@ export function FileTabBar() {
   const buildCtxItems = (tab: FileTab): ContextMenuItem[] => [
     {
       type: 'item',
-      label: pinnedPaths.has(tab.path) ? (t('fileEditor.unpin') || 'Unpin') : (t('fileEditor.pin') || 'Pin'),
-      icon: pinnedPaths.has(tab.path) ? 'push_pin' : 'push_pin',
+      label: pinnedPaths.has(tab.path) ? t('writing.fileTab.unpin') : t('writing.fileTab.pin'),
+      icon: 'push_pin',
       onClick: () => togglePinTab(tab.path),
     },
     { type: 'separator' },
@@ -95,42 +120,53 @@ export function FileTabBar() {
       label: t('fileEditor.reopenClosed'),
       icon: 'history',
       disabled: !hasRecentlyClosed,
-      onClick: () => { void reopenLastClosedFile(); },
+      onClick: () => {
+        void reopenLastClosedFile();
+      },
     },
     { type: 'separator' },
     {
       type: 'item',
       label: t('fileEditor.copyPath'),
       icon: 'content_copy',
-      onClick: () => { void navigator.clipboard?.writeText?.(tab.path); },
+      onClick: () => {
+        void navigator.clipboard?.writeText?.(tab.path);
+      },
     },
     {
       type: 'item',
-      label: t('fileEditor.showInExplorer'),
+      label: t(isMacPlatform() ? 'fileEditor.showInFinder' : 'fileEditor.showInExplorer'),
       icon: 'folder_open',
-      onClick: () => { window.orisonDesktop?.showItemInFolder?.(tab.path); },
+      onClick: () => {
+        window.closureDesktop?.system?.showItemInFolder?.(tab.path);
+      },
     },
     { type: 'separator' },
     {
       type: 'item',
-      label: t('fileEditor.splitRight') || 'Split Right',
+      label: t('writing.fileTab.splitRight'),
       icon: 'vertical_split',
       onClick: () => setSplit('horizontal', tab.path),
     },
     {
       type: 'item',
-      label: t('fileEditor.splitDown') || 'Split Down',
+      label: t('writing.fileTab.splitDown'),
       icon: 'horizontal_split',
       onClick: () => setSplit('vertical', tab.path),
     },
     { type: 'separator' },
     {
       type: 'item',
-      label: t('fileEditor.splitOutline') || 'Split Outline',
+      label: t('writing.fileTab.splitOutline'),
       icon: 'view_sidebar',
       onClick: () => setSplit('outline'),
     },
   ];
+
+  // W2（design §7.1 / R5.3）：选中标签的横向滑动指示条。前序标签的宽度会随脏标记 / 固定 /
+  // 重排变化而推动选中标签位移（选中标签自身尺寸不变，ResizeObserver 看不到），所以键里
+  // 带上全部标签的顺序与这些会改宽度的标记。
+  const indicatorKey = `${activeFilePath ?? ''}|${openFiles.map((f) => `${f.path}:${f.kind === 'text' && f.content !== f.savedContent ? 1 : 0}${pinnedPaths.has(f.path) ? 'p' : ''}`).join(',')}`;
 
   const confirmTab = pendingCloseConfirm
     ? openFiles.find((f) => f.path === pendingCloseConfirm)
@@ -156,73 +192,148 @@ export function FileTabBar() {
             }}
           >
             {openFiles.map((file, index) => {
-            const isActive = file.path === activeFilePath;
-            const isDirty = file.kind === 'text' && file.content !== file.savedContent;
-            const isPinned = pinnedPaths.has(file.path);
-            return (
-              <div
-                key={file.path}
-                className={`file-tab${isActive ? ' file-tab-active' : ''}${isPinned ? ' file-tab-pinned' : ''}${dropTarget === index ? ' file-tab-drop-target' : ''}`}
-                role="tab"
-                aria-selected={isActive}
-                tabIndex={isActive ? 0 : -1}
-                draggable
-                onDragStart={() => { dragIndexRef.current = index; }}
-                onDragOver={(e) => { e.preventDefault(); setDropTarget(index); }}
-                onDragLeave={() => setDropTarget(null)}
-                onDrop={() => {
-                  if (dragIndexRef.current !== null && dragIndexRef.current !== index) {
-                    reorderTabs(dragIndexRef.current, index);
+              const isActive = file.path === activeFilePath;
+              const isDirty = file.kind === 'text' && file.content !== file.savedContent;
+              const isPinned = pinnedPaths.has(file.path);
+              return (
+                <div
+                  key={file.path}
+                  className={`file-tab${isActive ? ' file-tab-active' : ''}${isPinned ? ' file-tab-pinned' : ''}${dropTarget === index ? ' file-tab-drop-target' : ''}`}
+                  role="tab"
+                  aria-selected={isActive}
+                  tabIndex={isActive ? 0 : -1}
+                  draggable
+                  onDragStart={() => {
+                    dragIndexRef.current = index;
+                  }}
+                  onDragOver={(e) => {
+                    e.preventDefault();
+                    setDropTarget(index);
+                  }}
+                  onDragLeave={() => setDropTarget(null)}
+                  onDrop={() => {
+                    if (dragIndexRef.current !== null && dragIndexRef.current !== index) {
+                      reorderTabs(dragIndexRef.current, index);
+                    }
+                    dragIndexRef.current = null;
+                    setDropTarget(null);
+                  }}
+                  onDragEnd={() => {
+                    dragIndexRef.current = null;
+                    setDropTarget(null);
+                  }}
+                  onClick={() =>
+                    openFile(file.path, file.name, file.content, {
+                      kind: file.kind,
+                      dataUrl: file.dataUrl,
+                    })
                   }
-                  dragIndexRef.current = null;
-                  setDropTarget(null);
-                }}
-                onDragEnd={() => { dragIndexRef.current = null; setDropTarget(null); }}
-                onClick={() => openFile(file.path, file.name, file.content, { kind: file.kind, dataUrl: file.dataUrl })}
-                onContextMenu={(e) => handleContextMenu(e, file)}
-                onAuxClick={(e) => {
-                  if (e.button === 1) handleCloseClick(e, file);
-                }}
-              >
-                {isPinned && (
-                  <span className="material-symbols-outlined file-tab-pin-icon" aria-hidden="true">push_pin</span>
-                )}
-                <span className="material-symbols-outlined file-tab-icon" aria-hidden="true">
-                  {getTabIcon(file)}
-                </span>
-                <span className="file-tab-name">{file.name}</span>
-                {isDirty && <span className="file-tab-dirty" aria-label={t('editor.unsaved')}>●</span>}
-                {!isPinned && (
-                  <button
-                    type="button"
-                    className="file-tab-close"
-                    aria-label={t('editor.closeTab', { name: file.name })}
-                    onClick={(e) => handleCloseClick(e, file)}
-                  >
-                    <span className="material-symbols-outlined" aria-hidden="true">close</span>
-                  </button>
-                )}
-              </div>
-            );
-          })}
-        </nav>
-        <div className="file-tab-bar-actions">
-          {splitDirection === 'none' && (
-            <button type="button" className="file-tab-bar-action-btn" title={t('fileEditor.splitOutline') || 'Split Outline'} aria-label={t('fileEditor.splitOutline') || 'Split Outline'} onClick={() => setSplit('outline')}>
-              <span className="material-symbols-outlined" aria-hidden="true">view_sidebar</span>
-            </button>
-          )}
-          {splitDirection === 'outline' && (
-            <button type="button" className="file-tab-bar-action-btn" title={t('fileEditor.closeSplit') || 'Close Split'} aria-label={t('fileEditor.closeSplit') || 'Close Split'} onClick={() => setSplit('none')}>
-              <span className="material-symbols-outlined" aria-hidden="true">view_sidebar</span>
-            </button>
-          )}
-          {splitDirection !== 'none' && splitDirection !== 'outline' && (
-            <button type="button" className="file-tab-bar-action-btn" title={t('fileEditor.closeSplit') || 'Close Split'} aria-label={t('fileEditor.closeSplit') || 'Close Split'} onClick={() => setSplit('none')}>
-              <span className="material-symbols-outlined" aria-hidden="true">view_sidebar</span>
-            </button>
-          )}
-        </div>
+                  onContextMenu={(e) => handleContextMenu(e, file)}
+                  onAuxClick={(e) => {
+                    if (e.button === 1) handleCloseClick(e, file);
+                  }}
+                >
+                  {isPinned && <FluentIcon name="pin" className="file-tab-pin-icon" />}
+                  <span className="file-tab-icon" aria-hidden="true">
+                    {renderTabIcon(file)}
+                  </span>
+                  <span className="file-tab-name">{file.name}</span>
+                  {isDirty && (
+                    <span className="file-tab-dirty" aria-label={t('editor.unsaved')}>
+                      ●
+                    </span>
+                  )}
+                  {!isPinned && (
+                    <button
+                      type="button"
+                      className="file-tab-close"
+                      aria-label={t('editor.closeTab', { name: file.name })}
+                      onClick={(e) => handleCloseClick(e, file)}
+                    >
+                      <FluentIcon name="close" />
+                    </button>
+                  )}
+                </div>
+              );
+            })}
+            <NavIndicator
+              className="file-tab-indicator"
+              orientation="horizontal"
+              length="fill"
+              selector='[role="tab"][aria-selected="true"]'
+              selectionKey={indicatorKey}
+            />
+          </nav>
+          <div className="file-tab-bar-actions">
+            {splitDirection === 'none' && (
+              <>
+                <Tooltip label={t('writing.fileTab.splitRight')}>
+                  <Button
+                    size="small"
+                    appearance="subtle"
+                    className="file-tab-bar-fluent-btn"
+                    icon={<FluentIcon name="splitVertical" />}
+                    aria-label={t('writing.fileTab.splitRight')}
+                    data-split-action="split-right"
+                    data-icon-name="splitVertical"
+                    onClick={() => setSplit('horizontal', activeFilePath ?? openFiles[0]?.path)}
+                  />
+                </Tooltip>
+                <Tooltip label={t('writing.fileTab.splitDown')}>
+                  <Button
+                    size="small"
+                    appearance="subtle"
+                    className="file-tab-bar-fluent-btn"
+                    icon={<FluentIcon name="splitHorizontal" />}
+                    aria-label={t('writing.fileTab.splitDown')}
+                    data-split-action="split-down"
+                    data-icon-name="splitHorizontal"
+                    onClick={() => setSplit('vertical', activeFilePath ?? openFiles[0]?.path)}
+                  />
+                </Tooltip>
+                <Tooltip label={t('writing.fileTab.splitOutline')}>
+                  <Button
+                    size="small"
+                    appearance="subtle"
+                    className="file-tab-bar-fluent-btn"
+                    icon={<FluentIcon name="book" />}
+                    aria-label={t('writing.fileTab.splitOutline')}
+                    data-split-action="split-outline"
+                    data-icon-name="book"
+                    onClick={() => setSplit('outline')}
+                  />
+                </Tooltip>
+              </>
+            )}
+            {splitDirection === 'outline' && (
+              <Tooltip label={t('writing.fileTab.closeOutlineSplit')}>
+                <Button
+                  size="small"
+                  appearance="subtle"
+                  className="file-tab-bar-fluent-btn"
+                  icon={<FluentIcon name="sidebar" />}
+                  aria-label={t('writing.fileTab.closeOutlineSplit')}
+                  data-split-action="close-outline"
+                  data-icon-name="sidebar"
+                  onClick={() => setSplit('none')}
+                />
+              </Tooltip>
+            )}
+            {splitDirection !== 'none' && splitDirection !== 'outline' && (
+              <Tooltip label={t('writing.fileTab.closeSplit')}>
+                <Button
+                  size="small"
+                  appearance="subtle"
+                  className="file-tab-bar-fluent-btn"
+                  icon={<FluentIcon name="close" />}
+                  aria-label={t('writing.fileTab.closeSplit')}
+                  data-split-action="close-split"
+                  data-icon-name="close"
+                  onClick={() => setSplit('none')}
+                />
+              </Tooltip>
+            )}
+          </div>
         </div>
       )}
 
@@ -245,4 +356,3 @@ export function FileTabBar() {
     </>
   );
 }
-

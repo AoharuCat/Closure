@@ -12,12 +12,18 @@
  * 探测，逐键对拍需要键集源头（settingPageI18n 同注记）。
  */
 import { describe, expect, it } from 'vitest';
-import yaml from 'js-yaml';
-import zhRaw from '../src/shared/i18n/zh-CN/settingPage.yaml?raw';
-import enRaw from '../src/shared/i18n/en-US/settingPage.yaml?raw';
+import { parse as loadYaml } from 'yaml';
+import zhRaw from '../src/shared/i18n/zh-CN/setting.yaml?raw';
+import enRaw from '../src/shared/i18n/en-US/setting.yaml?raw';
+import zhLocksTimelineRaw from '../src/shared/i18n/zh-CN/setting.yaml?raw';
+import enLocksTimelineRaw from '../src/shared/i18n/en-US/setting.yaml?raw';
 import { translate } from '../src/shared/i18n/useI18n';
 import {
+  CHARACTER_TIER_VALUES,
   FIELD_SPEC,
+  VISIBILITY_VALUES,
+  characterTierI18nKey,
+  characterTierLabelFor,
   fieldI18nKey,
   groupI18nKey,
   groupLabelFor,
@@ -28,6 +34,8 @@ import {
   tierLabelFor,
   typeI18nKey,
   typeLabelFor,
+  visibilityI18nKey,
+  visibilityLabelFor,
 } from '../src/features/setting/fieldSpec';
 
 function flatten(node: unknown, prefix: string, out: Map<string, unknown>): void {
@@ -44,10 +52,14 @@ const zhEntries = new Map<string, unknown>();
 const enEntries = new Map<string, unknown>();
 {
   // 从整档展平（键含 settingPage. 前缀——与派生键形一致）；文档根键 = settingPage。
-  const zhDoc = yaml.load(zhRaw) as Record<string, unknown>;
-  const enDoc = yaml.load(enRaw) as Record<string, unknown>;
+  const zhDoc = loadYaml(zhRaw) as Record<string, unknown>;
+  const enDoc = loadYaml(enRaw) as Record<string, unknown>;
+  const zhLocksTimelineDoc = loadYaml(zhLocksTimelineRaw) as Record<string, unknown>;
+  const enLocksTimelineDoc = loadYaml(enLocksTimelineRaw) as Record<string, unknown>;
   flatten(zhDoc, '', zhEntries);
   flatten(enDoc, '', enEntries);
+  flatten(zhLocksTimelineDoc, '', zhEntries);
+  flatten(enLocksTimelineDoc, '', enEntries);
 }
 
 const CARD_TYPES = Object.keys(FIELD_SPEC) as Array<keyof typeof FIELD_SPEC>;
@@ -58,8 +70,13 @@ describe('fieldSpec → yaml 逐字段键对拍（B 波契约 3）', () => {
       for (const group of FIELD_SPEC[type].groups) {
         for (const entry of group.fields) {
           const key = fieldI18nKey(type, entry.path);
-          for (const [locale, entries] of [['zh-CN', zhEntries], ['en-US', enEntries]] as const) {
-            expect(entries.has(key), `${locale} 缺字段键 ${key}（${type} ${entry.path}）`).toBe(true);
+          for (const [locale, entries] of [
+            ['zh-CN', zhEntries],
+            ['en-US', enEntries],
+          ] as const) {
+            expect(entries.has(key), `${locale} 缺字段键 ${key}（${type} ${entry.path}）`).toBe(
+              true,
+            );
             const val = entries.get(key);
             expect(typeof val, `${locale} ${key} 值须为字符串`).toBe('string');
             expect(String(val).trim().length, `${locale} ${key} 文案为空`).toBeGreaterThan(0);
@@ -73,9 +90,15 @@ describe('fieldSpec → yaml 逐字段键对拍（B 波契约 3）', () => {
     for (const type of CARD_TYPES) {
       for (const group of FIELD_SPEC[type].groups) {
         const key = groupI18nKey(group.key);
-        for (const [locale, entries] of [['zh-CN', zhEntries], ['en-US', enEntries]] as const) {
+        for (const [locale, entries] of [
+          ['zh-CN', zhEntries],
+          ['en-US', enEntries],
+        ] as const) {
           expect(entries.has(key), `${locale} 缺组键 ${key}（${type}）`).toBe(true);
-          expect(String(entries.get(key)).trim().length, `${locale} ${key} 文案为空`).toBeGreaterThan(0);
+          expect(
+            String(entries.get(key)).trim().length,
+            `${locale} ${key} 文案为空`,
+          ).toBeGreaterThan(0);
         }
       }
     }
@@ -86,22 +109,58 @@ describe('fieldSpec → yaml 逐字段键对拍（B 波契约 3）', () => {
 
   it('命名空间路由：公共组字段 → field.common.*、base 字段 → field.base.*、per-type → 真实 type', () => {
     // 公共组（character 上样例——全 8 类同键）
-    expect(fieldI18nKey('character', 'narrative.storyFunction')).toBe('settingPage.field.common.narrative-storyFunction');
-    expect(fieldI18nKey('character', 'writingCheatSheet.vocabulary.forbidden')).toBe('settingPage.field.common.writingCheatSheet-vocabulary-forbidden');
-    expect(fieldI18nKey('character', 'secrets.surface')).toBe('settingPage.field.common.secrets-surface');
-    expect(fieldI18nKey('lore', 'worldAndCanon.canonAnchors')).toBe('settingPage.field.common.worldAndCanon-canonAnchors');
-    // base 编辑组（点路径无嵌套，短横连接为 no-op）
+    expect(fieldI18nKey('character', 'narrative.storyFunction')).toBe(
+      'settingPage.field.common.narrative-storyFunction',
+    );
+    expect(fieldI18nKey('character', 'writingCheatSheet.vocabulary.forbidden')).toBe(
+      'settingPage.field.common.writingCheatSheet-vocabulary-forbidden',
+    );
+    expect(fieldI18nKey('character', 'secrets.surface')).toBe(
+      'settingPage.field.common.secrets-surface',
+    );
+    expect(fieldI18nKey('lore', 'worldAndCanon.canonAnchors')).toBe(
+      'settingPage.field.common.worldAndCanon-canonAnchors',
+    );
+    // base 编辑组（含 S2/S5 identity.aliases 嵌套路径路由到 field.base.identity-aliases + Wave 7 customCategory）
     expect(fieldI18nKey('golden_finger', 'summary')).toBe('settingPage.field.base.summary');
+    expect(fieldI18nKey('character', 'identity.aliases')).toBe(
+      'settingPage.field.base.identity-aliases',
+    );
+    expect(fieldI18nKey('character', 'customCategory')).toBe(
+      'settingPage.field.base.customCategory',
+    );
     expect(fieldI18nKey('prop', 'firstAppearance')).toBe('settingPage.field.base.firstAppearance');
-    // per-type 照实（含嵌套点路径）
-    expect(fieldI18nKey('character', 'personality.coreTraits')).toBe('settingPage.field.character.personality-coreTraits');
-    expect(fieldI18nKey('golden_finger', 'basics.essence')).toBe('settingPage.field.golden_finger.basics-essence');
+    // per-type 照实（含嵌套点路径 + Wave 7 Batch 1A 新增字段）
+    expect(fieldI18nKey('character', 'personality.coreTraits')).toBe(
+      'settingPage.field.character.personality-coreTraits',
+    );
+    expect(fieldI18nKey('character', 'characterTier')).toBe(
+      'settingPage.field.character.characterTier',
+    );
+    expect(fieldI18nKey('character', 'basics.functionalRole')).toBe(
+      'settingPage.field.character.basics-functionalRole',
+    );
+    expect(fieldI18nKey('character', 'personality.personaApproach')).toBe(
+      'settingPage.field.character.personality-personaApproach',
+    );
+    expect(fieldI18nKey('character', 'appearance.visualSignature')).toBe(
+      'settingPage.field.character.appearance-visualSignature',
+    );
+    expect(fieldI18nKey('location', 'progressionTier.levelRange')).toBe(
+      'settingPage.field.location.progressionTier-levelRange',
+    );
+    expect(fieldI18nKey('organization', 'narrativeRole')).toBe(
+      'settingPage.field.organization.narrativeRole',
+    );
+    expect(fieldI18nKey('golden_finger', 'basics.essence')).toBe(
+      'settingPage.field.golden_finger.basics-essence',
+    );
     // 陷阱样例：lore 自有 truth 组（信息差核心）走 per-type 命名空间，不与公共组混淆
     expect(fieldI18nKey('lore', 'truth.levels')).toBe('settingPage.field.lore.truth-levels');
     expect(zhEntries.has('settingPage.field.lore.truth-levels')).toBe(true);
   });
 
-  it('类型/状态/层级枚举键双侧在位', () => {
+  it('类型/状态/层级/人物档位/可见性枚举键双侧在位', () => {
     for (const type of CARD_TYPES) {
       expect(zhEntries.has(typeI18nKey(type))).toBe(true);
       expect(enEntries.has(typeI18nKey(type))).toBe(true);
@@ -114,6 +173,14 @@ describe('fieldSpec → yaml 逐字段键对拍（B 波契约 3）', () => {
       expect(zhEntries.has(tierI18nKey(tier))).toBe(true);
       expect(enEntries.has(tierI18nKey(tier))).toBe(true);
     }
+    for (const charTier of CHARACTER_TIER_VALUES) {
+      expect(zhEntries.has(characterTierI18nKey(charTier))).toBe(true);
+      expect(enEntries.has(characterTierI18nKey(charTier))).toBe(true);
+    }
+    for (const vis of VISIBILITY_VALUES) {
+      expect(zhEntries.has(visibilityI18nKey(vis))).toBe(true);
+      expect(enEntries.has(visibilityI18nKey(vis))).toBe(true);
+    }
   });
 
   it('zh 实场渲染冒烟：传真 t 后标签非键名（labelFor/groupLabelFor/typeLabelFor 走 translate）', () => {
@@ -123,9 +190,15 @@ describe('fieldSpec → yaml 逐字段键对拍（B 波契约 3）', () => {
     expect(labelFor('character', 'personality.coreTraits', t)).toBe('核心性格');
     expect(labelFor('character', 'secrets.surface', t)).toBe('表面');
     expect(labelFor('golden_finger', 'summary', t)).toBe('摘要');
+    expect(labelFor('character', 'basics.functionalRole', t)).toBe('功能人物定位');
+    expect(labelFor('character', 'appearance.visualSignature', t)).toBe('标志外貌记忆点');
     expect(groupLabelFor('secrets', t)).toBe('秘密');
+    expect(groupLabelFor('progressionTier', t)).toBe('地图进阶与权力生态');
+    expect(groupLabelFor('narrativePositioning', t)).toBe('势力生态位与独占壁垒');
     expect(typeLabelFor('golden_finger', t)).toBe('金手指');
     expect(statusLabelFor('deprecated', t)).toBe('废弃');
     expect(tierLabelFor('micro', t)).toBe('次要');
+    expect(characterTierLabelFor('S', t)).toContain('S');
+    expect(visibilityLabelFor('author_only', t)).not.toBe(visibilityI18nKey('author_only'));
   });
 });

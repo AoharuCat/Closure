@@ -54,7 +54,9 @@ function installImageMock(opts: { width?: number; height?: number; fail?: boolea
       if (opts.fail) queueMicrotask(() => this.onerror?.());
       else queueMicrotask(() => this.onload?.());
     }
-    get src() { return this._src; }
+    get src() {
+      return this._src;
+    }
   }
   vi.stubGlobal('Image', FakeImage as unknown as typeof Image);
 }
@@ -65,20 +67,23 @@ function installCanvasMock(dataUrls: Record<string, string>) {
     fillRect: vi.fn(),
     drawImage: vi.fn(),
   } as unknown as CanvasRenderingContext2D);
-  const toDataUrlSpy = vi.spyOn(HTMLCanvasElement.prototype, 'toDataURL').mockImplementation(
-    ((type?: string, quality?: unknown) => {
-      const key = `${type}|${typeof quality === 'number' ? quality : 1}`;
-      const url = dataUrls[key];
-      if (url === undefined) throw new Error(`unexpected toDataURL(${key})`);
-      return url;
-    }) as HTMLCanvasElement['toDataURL'],
-  );
+  const toDataUrlSpy = vi.spyOn(HTMLCanvasElement.prototype, 'toDataURL').mockImplementation(((
+    type?: string,
+    quality?: unknown,
+  ) => {
+    const key = `${type}|${typeof quality === 'number' ? quality : 1}`;
+    const url = dataUrls[key];
+    if (url === undefined) throw new Error(`unexpected toDataURL(${key})`);
+    return url;
+  }) as HTMLCanvasElement['toDataURL']);
   return { ctxSpy, toDataUrlSpy };
 }
 
 async function flush(times = 4) {
   for (let i = 0; i < times; i += 1) {
-    await new Promise((r) => { setTimeout(r, 0); });
+    await new Promise((r) => {
+      setTimeout(r, 0);
+    });
   }
 }
 
@@ -104,7 +109,9 @@ describe('isChatImageFile（白名单判定）', () => {
   });
 
   it('非白名单拒收：SVG / HEIC（R2.2 / AC8）', () => {
-    expect(isChatImageFile(new File(['<svg/>'], 'icon.svg', { type: 'image/svg+xml' }))).toBe(false);
+    expect(isChatImageFile(new File(['<svg/>'], 'icon.svg', { type: 'image/svg+xml' }))).toBe(
+      false,
+    );
     expect(isChatImageFile(new File(['x'], 'photo.heic', { type: 'image/heic' }))).toBe(false);
   });
 
@@ -154,7 +161,11 @@ describe('compressChatImage ≤10MB 原样放行（零重编码）', () => {
 
 describe('compressChatImage >10MB 两档 JPG 重编码（#45 拍板「两档再拒」）', () => {
   function bigPng(): File {
-    return imageFile([...PNG_MAGIC, ...new Array<number>(CHAT_IMAGE_MAX_BYTES + 1024).fill(9)], 'big.png', 'image/png');
+    return imageFile(
+      [...PNG_MAGIC, ...new Array<number>(CHAT_IMAGE_MAX_BYTES + 1024).fill(9)],
+      'big.png',
+      'image/png',
+    );
   }
 
   it('第一档 q0.85 过闸 → image/jpeg 出门，canvas 恰一档', async () => {
@@ -231,7 +242,9 @@ describe('compressChatImage >10MB 两档 JPG 重编码（#45 拍板「两档再�
 describe('compressChatImage 拒收/失败面', () => {
   it('非白名单（SVG / HEIC）→ not-image（不读字节不解码）', async () => {
     installImageMock();
-    const svg = await compressChatImage(new File(['<svg/>'], 'icon.svg', { type: 'image/svg+xml' }));
+    const svg = await compressChatImage(
+      new File(['<svg/>'], 'icon.svg', { type: 'image/svg+xml' }),
+    );
     expect(svg).toEqual({ ok: false, reason: 'not-image' });
     const heic = await compressChatImage(new File(['x'], 'photo.heic', { type: 'image/heic' }));
     expect(heic).toEqual({ ok: false, reason: 'not-image' });

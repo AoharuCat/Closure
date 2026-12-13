@@ -15,10 +15,11 @@ import { cleanup, fireEvent, render, screen, within } from '@testing-library/rea
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import type { UsageOverview } from '@orison/shared-contracts';
+import type { UsageBillingSummary, UsageOverview } from '@closure/shared-contracts';
 import { ConfirmDialog } from '../src/shared/components/ConfirmDialog';
 import {
   UsageSettingsPage,
+  TaskTypeCell,
   formatCost,
   formatLatency,
   formatTime,
@@ -41,66 +42,155 @@ const RECENT_TS = new Date(2026, 8, 13, 9, 5).getTime();
 
 const overviewFixture: UsageOverview = {
   today: {
-    calls: 3, failedCalls: 1,
-    inputTokens: 1200, outputTokens: 340, thinkingTokens: 90, cacheReadTokens: 40,
-    totalTokens: 1670, estimatedCost: 0.01234,
+    calls: 3,
+    failedCalls: 1,
+    inputTokens: 1200,
+    outputTokens: 340,
+    thinkingTokens: 90,
+    cacheReadTokens: 40,
+    totalTokens: 1670,
+    estimatedCost: 0.01234,
   },
   last7d: {
-    calls: 12, failedCalls: 2,
-    inputTokens: 9000, outputTokens: 2100, thinkingTokens: 300, cacheReadTokens: 500,
+    calls: 12,
+    failedCalls: 2,
+    inputTokens: 9000,
+    outputTokens: 2100,
+    thinkingTokens: 300,
+    cacheReadTokens: 500,
     totalTokens: 11900,
   },
   total: {
-    calls: 42, failedCalls: 5,
-    inputTokens: 123456, outputTokens: 23456, thinkingTokens: 789, cacheReadTokens: 1024,
-    totalTokens: 147625, estimatedCost: 1.5,
+    calls: 42,
+    failedCalls: 5,
+    inputTokens: 123456,
+    outputTokens: 23456,
+    thinkingTokens: 789,
+    cacheReadTokens: 1024,
+    totalTokens: 147625,
+    estimatedCost: 1.5,
   },
   month: {
-    calls: 15, failedCalls: 1,
-    inputTokens: 30000, outputTokens: 8000, thinkingTokens: 200, cacheReadTokens: 300,
-    totalTokens: 38500, estimatedCost: 0.8,
+    calls: 15,
+    failedCalls: 1,
+    inputTokens: 30000,
+    outputTokens: 8000,
+    thinkingTokens: 200,
+    cacheReadTokens: 300,
+    totalTokens: 38500,
+    estimatedCost: 0.8,
   },
   byModel: [
     {
-      keyIds: ['key-a'], modelId: 'model-pro', protocol: 'openai-compatible',
-      calls: 8, failedCalls: 1,
-      inputTokens: 5000, outputTokens: 1500, thinkingTokens: 200, cacheReadTokens: 400,
-      totalTokens: 7100, estimatedCost: 0.25,
+      keyIds: ['key-a'],
+      modelId: 'model-pro',
+      protocol: 'openai-compatible',
+      calls: 8,
+      failedCalls: 1,
+      inputTokens: 5000,
+      outputTokens: 1500,
+      thinkingTokens: 200,
+      cacheReadTokens: 400,
+      totalTokens: 7100,
+      estimatedCost: 0.25,
     },
     {
-      keyIds: ['key-b', 'key-c'], modelId: 'model-free', protocol: 'antigravity-cli',
-      calls: 4, failedCalls: 1,
-      inputTokens: 4000, outputTokens: 600, thinkingTokens: 100, cacheReadTokens: 100,
+      keyIds: ['key-b', 'key-c'],
+      modelId: 'model-free',
+      protocol: 'antigravity-cli',
+      calls: 4,
+      failedCalls: 1,
+      inputTokens: 4000,
+      outputTokens: 600,
+      thinkingTokens: 100,
+      cacheReadTokens: 100,
       totalTokens: 4800,
     },
   ],
   byTask: [
-    { taskType: 'writer-draft', calls: 6, failedCalls: 0, inputTokens: 4000, outputTokens: 1000, thinkingTokens: 0, cacheReadTokens: 0, totalTokens: 5000 },
-    { taskType: null, calls: 2, failedCalls: 1, inputTokens: 500, outputTokens: 100, thinkingTokens: 0, cacheReadTokens: 0, totalTokens: 600 },
+    {
+      taskType: 'writer-draft',
+      calls: 6,
+      failedCalls: 0,
+      inputTokens: 4000,
+      outputTokens: 1000,
+      thinkingTokens: 0,
+      cacheReadTokens: 0,
+      totalTokens: 5000,
+    },
+    {
+      taskType: null,
+      calls: 2,
+      failedCalls: 1,
+      inputTokens: 500,
+      outputTokens: 100,
+      thinkingTokens: 0,
+      cacheReadTokens: 0,
+      totalTokens: 600,
+    },
   ],
   recent: [
     {
-      id: 3, ts: RECENT_TS + 1000, protocol: 'openai-compatible', keyId: 'k-img', modelId: 'img-model',
-      taskType: 'image-gen', sessionKey: null,
-      stream: false, success: true, errorKind: null, errorMessage: null,
-      inputTokens: null, outputTokens: null, thinkingTokens: null, cacheReadTokens: null,
-      totalTokens: null, latencyMs: 800, firstDeltaMs: null,
+      id: 3,
+      ts: RECENT_TS + 1000,
+      protocol: 'openai-compatible',
+      keyId: 'k-img',
+      modelId: 'img-model',
+      taskType: 'image-gen',
+      sessionKey: null,
+      stream: false,
+      success: true,
+      errorKind: null,
+      errorMessage: null,
+      inputTokens: null,
+      outputTokens: null,
+      thinkingTokens: null,
+      cacheReadTokens: null,
+      totalTokens: null,
+      latencyMs: 800,
+      firstDeltaMs: null,
       imageCount: 2,
     },
     {
-      id: 2, ts: RECENT_TS, protocol: 'antigravity-cli', keyId: 'k1', modelId: 'agy-model',
-      taskType: 'writer-draft', sessionKey: 'chain:1:writer',
-      stream: true, success: true, errorKind: null, errorMessage: null,
-      inputTokens: 100, outputTokens: 50, thinkingTokens: 10, cacheReadTokens: 0,
-      totalTokens: 160, latencyMs: 1500, firstDeltaMs: 320,
+      id: 2,
+      ts: RECENT_TS,
+      protocol: 'antigravity-cli',
+      keyId: 'k1',
+      modelId: 'agy-model',
+      taskType: 'writer-draft',
+      sessionKey: 'chain:1:writer',
+      stream: true,
+      success: true,
+      errorKind: null,
+      errorMessage: null,
+      inputTokens: 100,
+      outputTokens: 50,
+      thinkingTokens: 10,
+      cacheReadTokens: 0,
+      totalTokens: 160,
+      latencyMs: 1500,
+      firstDeltaMs: 320,
       imageCount: null,
     },
     {
-      id: 1, ts: RECENT_TS - 1000, protocol: 'openai-compatible', keyId: 'k1', modelId: 'http-model',
-      taskType: null, sessionKey: null,
-      stream: false, success: false, errorKind: 'quota', errorMessage: '402 quota exceeded',
-      inputTokens: null, outputTokens: null, thinkingTokens: null, cacheReadTokens: null,
-      totalTokens: null, latencyMs: 420, firstDeltaMs: null,
+      id: 1,
+      ts: RECENT_TS - 1000,
+      protocol: 'openai-compatible',
+      keyId: 'k1',
+      modelId: 'http-model',
+      taskType: null,
+      sessionKey: null,
+      stream: false,
+      success: false,
+      errorKind: 'quota',
+      errorMessage: '402 quota exceeded',
+      inputTokens: null,
+      outputTokens: null,
+      thinkingTokens: null,
+      cacheReadTokens: null,
+      totalTokens: null,
+      latencyMs: 420,
+      firstDeltaMs: null,
       imageCount: null,
     },
   ],
@@ -122,12 +212,16 @@ beforeEach(() => {
   window.localStorage.clear();
   // toast store 是模块级 zustand 单例——跨用例残留会污染计数断言（C3.2 W3 预算通知）。
   useToastStore.setState({ toasts: [] });
-  (window as any).orisonDesktop = {
-    usageOverview: (...args: unknown[]) => usageOverviewMock(...(args as [])),
-    usageClear: (...args: unknown[]) => usageClearMock(...(args as [])),
-    openExternal: (...args: unknown[]) => openExternalMock(...(args as [])),
-    loadUserPreferences: (...args: unknown[]) => loadPrefsMock(...(args as [])),
-    saveUserPreferences: (...args: unknown[]) => savePrefsMock(...(args as [])),
+  (window as any).closureDesktop = {
+    models: {
+      usageOverview: (...args: unknown[]) => usageOverviewMock(...(args as [])),
+      usageClear: (...args: unknown[]) => usageClearMock(...(args as [])),
+    },
+    system: { openExternal: (...args: unknown[]) => openExternalMock(...(args as [])) },
+    settings: {
+      loadUserPreferences: (...args: unknown[]) => loadPrefsMock(...(args as [])),
+      saveUserPreferences: (...args: unknown[]) => savePrefsMock(...(args as [])),
+    },
   };
 });
 
@@ -169,7 +263,9 @@ describe('UsageSettingsPage 三态', () => {
       recent: [],
     });
     renderPage();
-    expect(await screen.findByText((_, el) => (el?.textContent ?? '').startsWith('还没有调用记录'))).not.toBeNull();
+    expect(
+      await screen.findByText((_, el) => (el?.textContent ?? '').startsWith('还没有调用记录')),
+    ).not.toBeNull();
     expect(screen.queryByText('按模型分解（近 7 日）')).toBeNull();
   });
 });
@@ -204,11 +300,53 @@ describe('UsageSettingsPage 聚合与分解（加载完成）', () => {
     expect(document.body.textContent).toContain('思考 token 按输出价折算');
   });
 
-  it('按档位表：taskType 原文 + NULL 组「未标注」', async () => {
+  it('按档位表：已知 taskType 显示中文环节名（原始 id 在 tooltip）+ NULL 组「未标注」', async () => {
     renderPage();
-    // writer-draft 同时出现在档位表与最近调用的档位 cell——复数匹配。
-    expect((await screen.findAllByText('writer-draft')).length).toBeGreaterThan(0);
+    // writer-draft 同时出现在档位表与最近调用的档位 cell——复数匹配；原文退到 title。
+    const labels = await screen.findAllByText('写手·正文');
+    expect(labels.length).toBeGreaterThan(0);
+    for (const label of labels) expect(label).toHaveAttribute('title', 'writer-draft');
+    expect(screen.queryByText('writer-draft')).toBeNull();
     expect(screen.getAllByText('未标注').length).toBeGreaterThan(0);
+    // 档位表 section 锚不变（真实 zh aria-label）。
+    const byTask = document.querySelector('section[aria-label="按档位分解（近 7 日）"]')!;
+    expect(within(byTask as HTMLElement).getByText('写手·正文')).toBeInTheDocument();
+  });
+
+  it('档位名：最近调用里的 image-gen 显示「生图」；未收录的 taskType 原样显示、不带 tooltip', async () => {
+    renderPage();
+    expect(await screen.findByText('生图')).toHaveAttribute('title', 'image-gen');
+    cleanup();
+    render(
+      <table>
+        <tbody>
+          <tr>
+            <td>
+              <TaskTypeCell t={t} taskType="brand-new-flow" />
+            </td>
+            <td>
+              <TaskTypeCell t={t} taskType="odd.key" />
+            </td>
+          </tr>
+        </tbody>
+      </table>,
+    );
+    expect(screen.getByText('brand-new-flow')).not.toHaveAttribute('title');
+    expect(screen.getByText('odd.key')).toBeInTheDocument();
+    for (const id of [
+      'dispatch',
+      'bridge-dialogue',
+      'kb-query-embed',
+      'craft-query-embed',
+      'kb-rerank',
+    ]) {
+      expect(translate('zh-CN', `modelRoles.taskTypes.${id}`)).not.toBe(
+        `modelRoles.taskTypes.${id}`,
+      );
+      expect(translate('en-US', `modelRoles.taskTypes.${id}`)).not.toBe(
+        `modelRoles.taskTypes.${id}`,
+      );
+    }
   });
 
   it('CR-4：最近调用表 tokens 细分四列（input/output/thinking/cacheRead）+ 时间显式格式（CR-13）', async () => {
@@ -221,26 +359,30 @@ describe('UsageSettingsPage 聚合与分解（加载完成）', () => {
       formatTime(RECENT_TS), // CR-13：弃 toLocaleString 的显式 YYYY-MM-DD HH:mm
       'Antigravity CLI', // protocolColumn（protocolLabel 映射）
       'agy-model',
-      'writer-draft',
-      '100', '50', '10', '0', // in / out / thinking / cacheRead
+      '写手·正文', // 档位：中文环节名（原始 id 在 title）
+      '100',
+      '50',
+      '10',
+      '0', // in / out / thinking / cacheRead
       '160',
       '1.5s · 首字 320ms',
       '成功',
     ]);
-    // 失败行：五个 token cell 全 NULL → 「—」+ title 未上报（CR-18 行级形态）。
+    // 失败行：五个 token cell 全 NULL → 明示未上报，不混作零。
     const failRow = screen.getByText('http-model').closest('tr')!;
-    expect(within(failRow).getAllByTitle('未上报')).toHaveLength(5);
-    for (const cell of within(failRow).getAllByTitle('未上报')) {
-      expect(cell.textContent).toBe('—');
-    }
+    expect(within(failRow).getAllByText('未上报')).toHaveLength(5);
   });
 
-  it('CR-2：全 NULL token 窗口 → 瓦片主数字「?」+ 未上报 title；细分行各段「?」（不显示假 0）', async () => {
+  it('CR-2：全 NULL token 窗口 → 瓦片和细分行明示未上报（不显示假 0）', async () => {
     usageOverviewMock.mockResolvedValue({
       ...overviewFixture,
       today: {
-        calls: 1, failedCalls: 1,
-        inputTokens: null, outputTokens: null, thinkingTokens: null, cacheReadTokens: null,
+        calls: 1,
+        failedCalls: 1,
+        inputTokens: null,
+        outputTokens: null,
+        thinkingTokens: null,
+        cacheReadTokens: null,
         totalTokens: null,
       },
     });
@@ -248,9 +390,8 @@ describe('UsageSettingsPage 聚合与分解（加载完成）', () => {
     await screen.findByText('今日');
     const tiles = screen.getAllByTestId('usage-tile');
     const todayTile = tiles[0]!;
-    const value = within(todayTile).getByText('?')!;
-    expect(value.getAttribute('title')).toBe('未上报');
-    expect(within(todayTile).getByText(/输入 \?/)).not.toBeNull();
+    expect(within(todayTile).getByText('未上报')).not.toBeNull();
+    expect(within(todayTile).getByText('输入 未上报')).not.toBeNull();
     // 调用数照常显示（未知的是 token，不是调用）。
     expect(within(todayTile).getByText('1 次调用 · 失败 1 次')).not.toBeNull();
   });
@@ -260,7 +401,9 @@ describe('UsageSettingsPage 聚合与分解（加载完成）', () => {
     expect(await screen.findByText('model-free')).not.toBeNull();
     const multiRow = screen.getByText('model-free').closest('tr')!;
     expect(within(multiRow).getByText(/2 个密钥/)).not.toBeNull();
-    expect(within(multiRow).getByText('model-free').getAttribute('title')).toBe('key-b · key-c · model-free');
+    expect(within(multiRow).getByText('model-free').getAttribute('title')).toBe(
+      'key-b · key-c · model-free',
+    );
     const singleRow = screen.getByText('model-pro').closest('tr')!;
     expect(within(singleRow).getByText(/key-a/)).not.toBeNull();
   });
@@ -283,8 +426,12 @@ describe('UsageSettingsPage 聚合与分解（加载完成）', () => {
     // total.calls > 0（非整页空态）但两分解表空——空态提示（recentEmpty 同款文案）×2。
     expect(screen.queryAllByText('暂无调用记录。').length).toBeGreaterThanOrEqual(2);
     // 两 section 内均无 table（header-only 空表不渲染；recent 表的「档位」列不受影响）。
-    expect(document.querySelector('section[aria-label="按模型分解（近 7 日）"]')?.querySelector('table')).toBeNull();
-    expect(document.querySelector('section[aria-label="按档位分解（近 7 日）"]')?.querySelector('table')).toBeNull();
+    expect(
+      document.querySelector('section[aria-label="按模型分解（近 7 日）"]')?.querySelector('table'),
+    ).toBeNull();
+    expect(
+      document.querySelector('section[aria-label="按档位分解（近 7 日）"]')?.querySelector('table'),
+    ).toBeNull();
   });
 
   it('最近调用：error_kind 徽标 + 摘要 title / 流式首字耗时（NULL cell 断言归 CR-4 用例）', async () => {
@@ -292,18 +439,22 @@ describe('UsageSettingsPage 聚合与分解（加载完成）', () => {
     expect(await screen.findByText('agy-model')).not.toBeNull();
     expect(screen.getByTitle('402 quota exceeded').textContent).toBe('quota');
     // 成功行（流式）：耗时 1.5s + 首字 320ms。
-    expect(screen.getByText((_, el) => el?.className === 'usage-table-num' && el.textContent === '1.5s · 首字 320ms')).not.toBeNull();
+    expect(
+      screen.getByText(
+        (_, el) => el?.className === 'usage-table-num' && el.textContent === '1.5s · 首字 320ms',
+      ),
+    ).not.toBeNull();
     // 生图行（id 3）加入后成功 chip 有两处——复数断言。
     expect(screen.getAllByText('成功').length).toBe(2);
   });
 
-  it('C3.1 M3：生图行张数 cell——imageCount 有值才显示「×N 张」；token 列如实「—」；非生图行不显示', async () => {
+  it('C3.1 M3：生图行张数 cell——imageCount 有值才显示「×N 张」；token 列明示未上报', async () => {
     renderPage();
     expect(await screen.findByText('img-model')).not.toBeNull();
     const imgRow = screen.getByText('img-model').closest('tr')!;
     expect(within(imgRow).getByText('×2 张')).not.toBeNull();
-    // 图像 API 无 token 信号：五个 token cell 全「—」（CR-18 行级形态照旧）。
-    expect(within(imgRow).getAllByTitle('未上报')).toHaveLength(5);
+    // 图像 API 无 token 信号：五个 token cell 全部保留 NULL 语义。
+    expect(within(imgRow).getAllByText('未上报')).toHaveLength(5);
     // 非生图行（imageCount NULL）不渲染张数。
     const okRow = screen.getByText('agy-model').closest('tr')!;
     expect(within(okRow).queryByText(/×\d+ 张/)).toBeNull();
@@ -317,7 +468,10 @@ describe('UsageSettingsPage 聚合与分解（加载完成）', () => {
     await user.click(screen.getByText('5 小时/周窗口查看指引'));
     await user.click(screen.getByText('Gemini 聊天用量设置'));
     expect(openExternalMock).toHaveBeenNthCalledWith(1, 'https://one.google.com/ai/activity');
-    expect(openExternalMock).toHaveBeenNthCalledWith(2, 'https://antigravity.google/docs/cli/commands/usage/');
+    expect(openExternalMock).toHaveBeenNthCalledWith(
+      2,
+      'https://antigravity.google/docs/cli/commands/usage/',
+    );
     expect(openExternalMock).toHaveBeenNthCalledWith(3, 'https://gemini.google.com/');
     const text = document.body.textContent ?? '';
     expect(text).toContain('不含 Antigravity');
@@ -335,7 +489,9 @@ describe('UsageSettingsPage 聚合与分解（加载完成）', () => {
     renderPage();
     await screen.findByText('今日');
     // C3.2 W3 起页面有三枚 number 输入——按 id 定位保留天数框。
-    expect((document.getElementById('usage-retention-days-input') as HTMLInputElement).value).toBe('90');
+    expect((document.getElementById('usage-retention-days-input') as HTMLInputElement).value).toBe(
+      '90',
+    );
     expect(screen.getByText('天')).not.toBeNull();
     expect(screen.getByRole('button', { name: '清空全部记录' })).not.toBeNull();
   });
@@ -349,7 +505,7 @@ describe('UsageSettingsPage 聚合与分解（加载完成）', () => {
 
     await user.click(screen.getByRole('button', { name: '清空全部记录' }));
     // 确认对话框出现（danger 变体，confirm 钮复用「清空全部记录」文案——scoped 查询）。
-    const dialog = await screen.findByRole('alertdialog');
+    const dialog = await screen.findByRole('alertdialog', {}, { timeout: 5000 });
     await user.click(within(dialog).getByRole('button', { name: '清空全部记录' }));
 
     expect(usageClearMock).toHaveBeenCalledTimes(1);
@@ -362,7 +518,7 @@ describe('UsageSettingsPage 聚合与分解（加载完成）', () => {
     renderPage();
     await screen.findByText('今日');
     await user.click(screen.getByRole('button', { name: '清空全部记录' }));
-    const dialog = await screen.findByRole('alertdialog');
+    const dialog = await screen.findByRole('alertdialog', {}, { timeout: 5000 });
     await user.click(within(dialog).getByRole('button', { name: '取消' }));
     expect(usageClearMock).not.toHaveBeenCalled();
     expect(usageOverviewMock).toHaveBeenCalledTimes(1);
@@ -410,7 +566,9 @@ describe('保留天数输入（blur 落盘 / 越界钳制 / 回声抑制）', ()
     fireEvent.blur(retentionInput());
     await vi.waitFor(() => expect(retentionInput().value).toBe('7'));
     await vi.waitFor(() =>
-      expect((savePrefsMock.mock.calls[0]?.[0] as Record<string, unknown>)?.usageRetentionDays).toBe(7),
+      expect(
+        (savePrefsMock.mock.calls[0]?.[0] as Record<string, unknown>)?.usageRetentionDays,
+      ).toBe(7),
     );
     fireEvent.change(retentionInput(), { target: { value: '9999' } });
     fireEvent.blur(retentionInput());
@@ -455,15 +613,21 @@ describe('保留天数输入（blur 落盘 / 越界钳制 / 回声抑制）', ()
     await vi.waitFor(() => expect(savePrefsMock).toHaveBeenCalledTimes(1));
     await vi.waitFor(() => expect(retentionInput().value).toBe('90'));
     expect(
-      useToastStore.getState().toasts.some(
-        (x) => x.message === t('usagePanel.retentionSaveFailed') && x.level === 'error',
-      ),
+      useToastStore
+        .getState()
+        .toasts.some(
+          (x) => x.message === t('usagePanel.retentionSaveFailed') && x.level === 'error',
+        ),
     ).toBe(true);
   });
 
   it('CR-9：失败回滚用 ref 最新值——await 期间外部重拉翻新 prop 后，失败不 clobber 新值', async () => {
     let rejectSave!: (err: Error) => void;
-    savePrefsMock.mockReturnValue(new Promise<void>((_resolve, reject) => { rejectSave = reject; }));
+    savePrefsMock.mockReturnValue(
+      new Promise<void>((_resolve, reject) => {
+        rejectSave = reject;
+      }),
+    );
     usageOverviewMock
       .mockResolvedValueOnce(overviewFixture) // 初次加载：retentionDays 90
       .mockResolvedValue({ ...overviewFixture, retentionDays: 45 }); // 手动刷新重拉：45
@@ -484,9 +648,11 @@ describe('保留天数输入（blur 落盘 / 越界钳制 / 回声抑制）', ()
     // 微任务跳。waitFor 等待 toast 落店 = 用例本意（失败面 toast 如实呈现）。
     await vi.waitFor(() =>
       expect(
-        useToastStore.getState().toasts.some(
-          (x) => x.message === t('usagePanel.retentionSaveFailed') && x.level === 'error',
-        ),
+        useToastStore
+          .getState()
+          .toasts.some(
+            (x) => x.message === t('usagePanel.retentionSaveFailed') && x.level === 'error',
+          ),
       ).toBe(true),
     );
   });
@@ -518,159 +684,466 @@ describe('纯格式化 helper（确定性，不依赖环境 locale）', () => {
   });
 });
 
-// ── C3.2 W3 月度预算（软警硬拦）：状态条 / 截断守卫 / 过线一次性通知 / 双线输入 ──
+// ── 2026-11-21 分支 2 共识：已删除文本大模型月度预算冗余建设 + 外链按需展示 ──
 
-function budgetFixture(budget: import('@orison/shared-contracts').BudgetStatus): UsageOverview {
-  return { ...overviewFixture, budget };
-}
-
-function budgetInput(kind: 'soft' | 'hard'): HTMLInputElement {
-  const id = kind === 'soft' ? 'usage-budget-soft-input' : 'usage-budget-hard-input';
-  return document.getElementById(id) as HTMLInputElement;
-}
-
-describe('UsageSettingsPage 月度预算（C3.2 W3）', () => {
-  it('无配置（budget ABSENT）：未设置提示 + 双输入空 + 零通知', async () => {
-    usageOverviewMock.mockResolvedValue(overviewFixture);
+describe('UsageSettingsPage 纯只读用量视图（移除文本月度预算 & 隐藏无关 Google One 外链）', () => {
+  it('即使后端返回历史 budget 字段也不再渲染文本大模型月度预算表单或预算告警 Toast', async () => {
+    usageOverviewMock.mockResolvedValue({
+      ...overviewFixture,
+      budget: { softCny: 0.5, hardCny: 2, state: 'hard', monthSpentCny: 3.5 },
+    });
     renderPage();
-    expect(await screen.findByText(t('usagePanel.budgetNotSet'))).not.toBeNull();
-    expect(budgetInput('soft').value).toBe('');
-    expect(budgetInput('hard').value).toBe('');
+    await screen.findByText('今日');
+    expect(screen.queryByTestId('usage-budget-section')).toBeNull();
+    expect(document.getElementById('usage-budget-soft-input')).toBeNull();
+    expect(document.getElementById('usage-budget-hard-input')).toBeNull();
     expect(useToastStore.getState().toasts).toHaveLength(0);
   });
 
-  it('soft 态：状态 chip + 本月已用 + 双线进度（过线填充标记）+ 输入回显', async () => {
-    usageOverviewMock.mockResolvedValue(
-      budgetFixture({ softCny: 0.5, hardCny: 2, state: 'soft', monthSpentCny: 0.8 }),
-    );
+  it('未配置或使用过 Antigravity CLI 时不强推 Google One / Antigravity 配额外链', async () => {
+    useAppStore.setState({
+      resolvedLocale: 'zh-CN',
+      modelConfig: { keys: [] },
+    } as any);
+    usageOverviewMock.mockResolvedValue({
+      ...overviewFixture,
+      byModel: [overviewFixture.byModel[0]!],
+      recent: [overviewFixture.recent[0]!],
+    });
     renderPage();
-    expect(await screen.findByText(t('usagePanel.budgetStateSoft'))).not.toBeNull();
-    expect(screen.getByText(t('usagePanel.budgetMonthSpent', { amount: '0.8' }))).not.toBeNull();
-    const lines = screen.getAllByTestId('usage-budget-line');
-    expect(lines).toHaveLength(2);
-    expect(lines[0]!.getAttribute('data-crossed')).toBe('soft'); // 软线过线
-    expect(lines[1]!.getAttribute('data-crossed')).toBeNull(); // 硬线未过
-    expect(budgetInput('soft').value).toBe('0.5');
-    expect(budgetInput('hard').value).toBe('2');
+    await screen.findByText('今日');
+    expect(screen.queryByText('月度 AI 积分（Google One）')).toBeNull();
+    expect(screen.queryByText('5 小时/周窗口查看指引')).toBeNull();
   });
 
-  it('hard 态 + windowTruncated：截断守卫文案常显（不静默）+ 仅硬线一条进度', async () => {
-    usageOverviewMock.mockResolvedValue(
-      budgetFixture({ hardCny: 2, state: 'hard', monthSpentCny: 2.5, windowTruncated: true }),
-    );
+  it('配置了 Antigravity CLI 供应商时仍正常显示官方配额外链', async () => {
+    useAppStore.setState({
+      resolvedLocale: 'zh-CN',
+      modelConfig: {
+        keys: [
+          {
+            id: 'agy-1',
+            name: 'Antigravity',
+            protocol: 'antigravity-cli',
+            baseUrl: '',
+            apiKey: '',
+            models: [],
+          },
+        ],
+      },
+    } as any);
+    usageOverviewMock.mockResolvedValue({
+      ...overviewFixture,
+      byModel: [],
+      recent: [],
+    });
     renderPage();
-    expect(await screen.findByText(t('usagePanel.budgetStateHard'))).not.toBeNull();
-    expect(screen.getByText(t('usagePanel.budgetTruncatedNote'))).not.toBeNull();
-    expect(screen.getAllByTestId('usage-budget-line')).toHaveLength(1);
+    expect(await screen.findByText('月度 AI 积分（Google One）')).not.toBeNull();
+  });
+});
+
+// ── 增强生成 / 多量纲多币种计费展示（配置单价推算、未知禁 0、已知小计、口径隔离）──
+
+describe('UsageSettingsPage 多量纲多币种计费展示契约', () => {
+  it('无新域计费数据（纯 legacy 或空 billing 对象）：保持 3 张概览卡、8 列 byModel、11 列 recent，零新增区块', async () => {
+    usageOverviewMock.mockResolvedValue({
+      ...overviewFixture,
+      month: {
+        ...overviewFixture.month,
+        billing: { byCurrency: [], unpricedCalls: 0 },
+      },
+    });
+    renderPage();
+    await screen.findByText('今日');
+
+    // 概览卡严格保持 3 张（今日 / 近 7 日 / 累计），不挂载第 4 张「本月」卡。
+    const tiles = screen.getAllByTestId('usage-tile');
+    expect(tiles).toHaveLength(3);
+    expect(document.querySelector('section.usage-tiles--with-month')).toBeNull();
+    expect(screen.queryByText('本月')).toBeNull();
+    expect(screen.queryByTestId('usage-budget-section')).toBeNull();
+    expect(screen.queryByTestId('usage-billing-group')).toBeNull();
+
+    // byModel 保持 8 列，不追加 usageBilling.costNote。
+    const byModelSection = document.querySelector('section[aria-label="按模型分解（近 7 日）"]')!;
+    expect(within(byModelSection as HTMLElement).getAllByRole('columnheader')).toHaveLength(8);
+    expect(screen.queryByText(t('usageBilling.costNote'))).toBeNull();
+
+    // recent 保持 11 列，不挂载「估算费用」列。
+    const recentSection = document.querySelector(
+      `section[aria-label="${t('usagePanel.recent')}"]`,
+    )!;
+    expect(within(recentSection as HTMLElement).getAllByRole('columnheader')).toHaveLength(11);
+    expect(screen.queryByText(t('usageBilling.recentCostColumn'))).toBeNull();
   });
 
-  it('过线一次性通知：soft toast 恰一次 + localStorage 键（月份段+线别+cap）+ 重拉不重复', async () => {
-    usageOverviewMock.mockResolvedValue(
-      budgetFixture({ softCny: 0.5, state: 'soft', monthSpentCny: 0.8 }),
-    );
+  it('本月新域计费激活：挂载第 4 张「本月」卡（今日→近7日→本月→累计）且不再渲染文本月度预算区', async () => {
+    usageOverviewMock.mockResolvedValue({
+      ...overviewFixture,
+      month: {
+        ...overviewFixture.month,
+        estimatedCost: 0.8,
+        billing: {
+          byCurrency: [
+            {
+              currency: 'CNY',
+              usageMeasurement: 'actual',
+              knownSubtotal: 12.5,
+              complete: true,
+              missingUnits: [],
+              calls: 4,
+            },
+          ],
+          unpricedCalls: 0,
+        },
+      },
+    });
     renderPage();
-    await screen.findByText(t('usagePanel.budgetStateSoft'));
-    await vi.waitFor(() =>
-      expect(
-        useToastStore
-          .getState()
-          .toasts.some(
-            (x) =>
-              x.message === t('usagePanel.budgetSoftToast', { amount: '0.8' }) && x.level === 'info',
-          ),
-      ).toBe(true),
-    );
-    const now = new Date();
-    const monthKey = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
-    expect(window.localStorage.getItem(`budgetNotified:${monthKey}:soft:0.5`)).toBe('1');
-    // 手动刷新重拉（同态）→ 键已落位 → 不重复 toast。
-    fireEvent.click(screen.getByRole('button', { name: '刷新' }));
-    await vi.waitFor(() => expect(usageOverviewMock).toHaveBeenCalledTimes(2));
-    const softToasts = useToastStore
-      .getState()
-      .toasts.filter((x) => x.message === t('usagePanel.budgetSoftToast', { amount: '0.8' }));
-    expect(softToasts).toHaveLength(1);
+    await screen.findByText('本月');
+
+    const tilesSection = document.querySelector('section.usage-tiles');
+    expect(tilesSection?.classList.contains('usage-tiles--with-month')).toBe(true);
+    const tiles = screen.getAllByTestId('usage-tile');
+    expect(tiles).toHaveLength(4);
+    expect(tiles.map((tile) => tile.querySelector('.usage-tile-window')?.textContent)).toEqual([
+      '今日',
+      '近 7 日',
+      '本月',
+      `累计${t('usagePanel.totalRetentionNote')}`,
+    ]);
+
+    const monthTile = tiles[2]!;
+    expect(within(monthTile).getByText('传统 Token（¥）')).toBeInTheDocument();
+    expect(within(monthTile).getByText('组件单价推算')).toBeInTheDocument();
+    expect(within(monthTile).getByText('非账单实扣')).toBeInTheDocument();
+    expect(within(monthTile).getByText('CNY ≈ 12.5')).toBeInTheDocument();
+    expect(within(monthTile).getByText('实报用量')).toBeInTheDocument();
+    expect(within(monthTile).getByText('4 次')).toBeInTheDocument();
+
+    expect(screen.queryByTestId('usage-budget-section')).toBeNull();
   });
 
-  it('ok 态零通知 + 双线输入 blur 落盘（读改写载荷保留原偏好键）', async () => {
-    loadPrefsMock.mockResolvedValue({ theme: 'dark', locale: 'zh-CN', usageRetentionDays: 90 });
-    usageOverviewMock.mockResolvedValue(
-      budgetFixture({ softCny: 5, hardCny: 20, state: 'ok', monthSpentCny: 0.8 }),
-    );
+  it('仅 unpricedCalls > 0 时同样挂载「本月」卡并显示「N 次调用未配组件单价」', async () => {
+    usageOverviewMock.mockResolvedValue({
+      ...overviewFixture,
+      month: {
+        ...overviewFixture.month,
+        estimatedCost: undefined,
+        billing: {
+          byCurrency: [],
+          unpricedCalls: 3,
+        },
+      },
+    });
     renderPage();
-    await screen.findByText(t('usagePanel.budgetStateOk'));
-    expect(useToastStore.getState().toasts).toHaveLength(0);
-    fireEvent.change(budgetInput('hard'), { target: { value: '15' } });
-    fireEvent.blur(budgetInput('hard'));
-    await vi.waitFor(() => expect(savePrefsMock).toHaveBeenCalledTimes(1));
-    const payload = savePrefsMock.mock.calls[0][0] as Record<string, unknown>;
-    expect(payload.theme).toBe('dark'); // 整对象读改写——原偏好键不丢
-    expect(payload.budgetHardCny).toBe(15);
-    expect(payload.budgetSoftCny).toBe(5);
+    await screen.findByText('本月');
+    const tiles = screen.getAllByTestId('usage-tile');
+    expect(tiles).toHaveLength(4);
+    expect(within(tiles[2]!).getByText('3 次调用未配组件单价')).toBeInTheDocument();
   });
 
-  it('soft > hard 响亮拒写：内联 warn + 不落盘；改回合法后保存成功', async () => {
-    loadPrefsMock.mockResolvedValue({ theme: 'dark', budgetSoftCny: 5, budgetHardCny: 20 });
-    usageOverviewMock.mockResolvedValue(
-      budgetFixture({ softCny: 5, hardCny: 20, state: 'ok', monthSpentCny: 0.8 }),
-    );
+  it('多币种与计量状态严格分离：三分支渲染（complete / 已知小计+缺项 / unknown 禁 0 金额 / 实报 0 合法显示）', async () => {
+    const richBilling: UsageBillingSummary = {
+      byCurrency: [
+        {
+          currency: 'CNY',
+          usageMeasurement: 'actual',
+          knownSubtotal: 0,
+          complete: true,
+          missingUnits: [],
+          calls: 1,
+        },
+        {
+          currency: 'EUR',
+          usageMeasurement: 'actual',
+          knownSubtotal: 0.42,
+          complete: true,
+          missingUnits: [],
+          calls: 3,
+        },
+        {
+          currency: 'USD',
+          usageMeasurement: 'actual',
+          knownSubtotal: 0.15,
+          complete: false,
+          missingUnits: ['requests', 'decisions'],
+          calls: 2,
+        },
+        {
+          currency: 'USD',
+          usageMeasurement: 'estimated',
+          knownSubtotal: 0.08,
+          complete: true,
+          missingUnits: [],
+          calls: 1,
+        },
+        {
+          currency: 'USD',
+          usageMeasurement: 'unknown',
+          knownSubtotal: 0,
+          complete: false,
+          missingUnits: ['input-tokens', 'output-tokens'],
+          calls: 2,
+        },
+      ],
+      unpricedCalls: 2,
+    };
+
+    usageOverviewMock.mockResolvedValue({
+      ...overviewFixture,
+      last7d: {
+        ...overviewFixture.last7d,
+        estimatedCost: 0.25,
+        billing: richBilling,
+      },
+      byModel: [
+        {
+          ...overviewFixture.byModel[0]!,
+          estimatedCost: 0.25,
+          billing: richBilling,
+        },
+        overviewFixture.byModel[1]!,
+      ],
+    });
+
     renderPage();
-    await screen.findByText(t('usagePanel.budgetStateOk'));
-    fireEvent.change(budgetInput('soft'), { target: { value: '30' } });
-    expect(screen.getByText(t('usagePanel.budgetSoftRangeWarn'))).not.toBeNull();
-    fireEvent.blur(budgetInput('soft'));
-    expect(savePrefsMock).not.toHaveBeenCalled(); // 响亮拒写（warn 常显 + 不提交）
-    fireEvent.change(budgetInput('soft'), { target: { value: '10' } });
-    fireEvent.blur(budgetInput('soft'));
-    await vi.waitFor(() => expect(savePrefsMock).toHaveBeenCalledTimes(1));
-    const payload = savePrefsMock.mock.calls[0][0] as Record<string, unknown>;
-    expect(payload.budgetSoftCny).toBe(10);
+    await screen.findByText('今日');
+
+    const last7dTile = screen.getAllByTestId('usage-tile')[1]!;
+    // 1. 实报 0 用量（complete: true, knownSubtotal: 0）合法显示 ≈ 0
+    expect(within(last7dTile).getByText('CNY ≈ 0')).toBeInTheDocument();
+    // 2. EUR 完整推算
+    expect(within(last7dTile).getByText('EUR ≈ 0.42')).toBeInTheDocument();
+    // 3. USD actual 缺失项：仅展示「已知小计」并列出缺项，绝不冒充完整 USD ≈ 0.15，也不与 USD estimated 合并成 0.23
+    expect(within(last7dTile).getByText('USD 已知小计 ≈ 0.15')).toBeInTheDocument();
+    expect(within(last7dTile).queryByText('USD ≈ 0.15')).toBeNull();
+    expect(within(last7dTile).getByText('缺：请求数、判定数')).toBeInTheDocument();
+    // 4. USD estimated 独立分列
+    expect(within(last7dTile).getByText('USD ≈ 0.08')).toBeInTheDocument();
+    expect(within(last7dTile).getByText('估算用量')).toBeInTheDocument();
+    expect(within(last7dTile).queryByText(/0\.23/)).toBeNull();
+    // 5. USD unknown：严格只显币种 + 数量未报 + 次数 + 缺项，绝不显示 0 或已知小计
+    const unknownItem = last7dTile.querySelector(
+      '.usage-billing-item[data-measurement="unknown"]',
+    )!;
+    expect(unknownItem).not.toBeNull();
+    expect(unknownItem.textContent).toContain('USD');
+    expect(unknownItem.textContent).toContain('数量未报');
+    expect(unknownItem.textContent).toContain('2 次');
+    expect(unknownItem.textContent).toContain('缺：输入 Token、输出 Token');
+    expect(unknownItem.textContent).not.toContain('0');
+    expect(unknownItem.textContent).not.toContain('已知小计');
+    // 6. 并存 unpricedCalls 提示
+    expect(within(last7dTile).getByText('另有 2 次调用未配组件单价')).toBeInTheDocument();
+
+    // byModel 保持 8 列，混合行同时显示传统 ¥ 与组件单价分组，纯 legacy 无价行仍为空串，底部追加新口径说明
+    const byModelSection = document.querySelector('section[aria-label="按模型分解（近 7 日）"]')!;
+    expect(within(byModelSection as HTMLElement).getAllByRole('columnheader')).toHaveLength(8);
+    const proRow = screen.getByText('model-pro').closest('tr')!;
+    expect(within(proRow).getByText('¥ ≈ 0.25')).toBeInTheDocument();
+    expect(within(proRow).getByText('传统 ¥')).toBeInTheDocument();
+    expect(within(proRow).getByText('EUR ≈ 0.42')).toBeInTheDocument();
+    const freeRow = screen.getByText('model-free').closest('tr')!;
+    expect(within(freeRow).getAllByRole('cell').at(-1)!.textContent).toBe('');
+    expect(screen.getByText(t('usageBilling.costNote'))).toBeInTheDocument();
   });
 
-  it('清线：输入留空 blur → 该线 undefined 落盘（空 = 不设，另一线不动）', async () => {
-    loadPrefsMock.mockResolvedValue({ budgetSoftCny: 5, budgetHardCny: 20 });
-    usageOverviewMock.mockResolvedValue(
-      budgetFixture({ softCny: 5, hardCny: 20, state: 'ok', monthSpentCny: 0.8 }),
-    );
+  it('最近调用第 12 列（估算费用）、非 Token 计费单元、enhanced-decision:* 档位与禁显 budgetAttemptId', async () => {
+    usageOverviewMock.mockResolvedValue({
+      ...overviewFixture,
+      recent: [
+        {
+          id: 101,
+          ts: RECENT_TS + 4000,
+          protocol: 'openai-compatible',
+          keyId: 'k-eur',
+          modelId: 'judge-eur',
+          taskType: 'enhanced-decision:content-rating',
+          sessionKey: 'sess-rating',
+          stream: false,
+          success: true,
+          errorKind: null,
+          errorMessage: null,
+          inputTokens: 200,
+          outputTokens: 20,
+          thinkingTokens: 0,
+          cacheReadTokens: 0,
+          totalTokens: 220,
+          latencyMs: 610,
+          firstDeltaMs: null,
+          imageCount: null,
+          budgetAttemptId: 'attempt-secret-001',
+          billableUsage: {
+            inputTokens: 200,
+            outputTokens: 20,
+            requests: 1,
+            decisions: 2,
+            measurement: 'actual',
+          },
+          billing: {
+            currency: 'EUR',
+            usageMeasurement: 'actual',
+            knownSubtotal: 0.035,
+            complete: true,
+            missingUnits: [],
+            calls: 1,
+          },
+        },
+        {
+          id: 102,
+          ts: RECENT_TS + 3000,
+          protocol: 'anthropic-compatible',
+          keyId: 'k-usd-part',
+          modelId: 'validator-usd',
+          taskType: 'enhanced-decision:goal-validation',
+          sessionKey: null,
+          stream: false,
+          success: true,
+          errorKind: null,
+          errorMessage: null,
+          inputTokens: 150,
+          outputTokens: 30,
+          thinkingTokens: null,
+          cacheReadTokens: null,
+          totalTokens: 180,
+          latencyMs: 920,
+          firstDeltaMs: null,
+          imageCount: null,
+          billableUsage: {
+            inputTokens: 150,
+            outputTokens: 30,
+            decisions: 1,
+            measurement: 'estimated',
+          },
+          billing: {
+            currency: 'USD',
+            usageMeasurement: 'estimated',
+            knownSubtotal: 0.012,
+            complete: false,
+            missingUnits: ['requests'],
+            calls: 1,
+          },
+        },
+        {
+          id: 103,
+          ts: RECENT_TS + 2000,
+          protocol: 'openai-compatible',
+          keyId: 'k-usd-unk',
+          modelId: 'checker-unknown',
+          taskType: 'enhanced-decision:assertion-check',
+          sessionKey: null,
+          stream: false,
+          success: false,
+          errorKind: 'network',
+          errorMessage: 'upstream reset',
+          inputTokens: null,
+          outputTokens: null,
+          thinkingTokens: null,
+          cacheReadTokens: null,
+          totalTokens: null,
+          latencyMs: 310,
+          firstDeltaMs: null,
+          imageCount: null,
+          budgetAttemptId: 'attempt-secret-002',
+          billing: {
+            currency: 'USD',
+            usageMeasurement: 'unknown',
+            knownSubtotal: 0,
+            complete: false,
+            missingUnits: ['input-tokens', 'decisions'],
+            calls: 1,
+          },
+        },
+        {
+          id: 104,
+          ts: RECENT_TS + 1000,
+          protocol: 'codex-cli',
+          keyId: 'k-unpriced',
+          modelId: 'cli-unpriced',
+          taskType: 'writer-draft',
+          sessionKey: null,
+          stream: false,
+          success: true,
+          errorKind: null,
+          errorMessage: null,
+          inputTokens: 80,
+          outputTokens: 10,
+          thinkingTokens: 0,
+          cacheReadTokens: 0,
+          totalTokens: 90,
+          latencyMs: 1200,
+          firstDeltaMs: null,
+          imageCount: null,
+          billableUsage: {
+            inputTokens: 80,
+            outputTokens: 10,
+            requests: 1,
+            measurement: 'actual',
+          },
+        },
+        overviewFixture.recent[1]!, // 纯 legacy 行（agy-model）
+      ],
+    });
+
     renderPage();
-    await screen.findByText(t('usagePanel.budgetStateOk'));
-    fireEvent.change(budgetInput('hard'), { target: { value: '' } });
-    fireEvent.blur(budgetInput('hard'));
-    await vi.waitFor(() => expect(savePrefsMock).toHaveBeenCalledTimes(1));
-    const payload = savePrefsMock.mock.calls[0][0] as Record<string, unknown>;
-    expect(payload.budgetHardCny).toBeUndefined();
-    expect(payload.budgetSoftCny).toBe(5);
-  });
+    await screen.findByText('judge-eur');
 
-  it('CR-13: 0/负数内联拒——warn 常显 + blur 不落盘回存量（shell clamp 面会把非正数静默清线）', async () => {
-    loadPrefsMock.mockResolvedValue({ budgetSoftCny: 5, budgetHardCny: 20 });
-    usageOverviewMock.mockResolvedValue(
-      budgetFixture({ softCny: 5, hardCny: 20, state: 'ok', monthSpentCny: 0.8 }),
+    const recentSection = document.querySelector(
+      `section[aria-label="${t('usagePanel.recent')}"]`,
+    )!;
+    const headers = within(recentSection as HTMLElement).getAllByRole('columnheader');
+    expect(headers).toHaveLength(12);
+    expect(headers[9]!.textContent).toBe('估算费用');
+    expect(headers[10]!.textContent).toBe('耗时');
+
+    // Row 101: 完整推算 + 非 Token 单元（请求 ×1 · 判定 ×2）+ enhanced-decision:content-rating
+    const eurRow = screen.getByText('judge-eur').closest('tr')!;
+    expect(within(eurRow).getByText('请求 ×1 · 判定 ×2')).toBeInTheDocument();
+    expect(within(eurRow).getByText('增强判定·内容分级')).toHaveAttribute(
+      'title',
+      'enhanced-decision:content-rating',
     );
-    renderPage();
-    await screen.findByText(t('usagePanel.budgetStateOk'));
+    const eurCostCell = within(eurRow).getAllByRole('cell')[9]!;
+    expect(eurCostCell.textContent).toContain('EUR ≈ 0.035');
+    expect(eurCostCell.textContent).toContain('实报用量');
+    expect(eurCostCell.textContent).not.toContain('1 次');
 
-    // 硬线输 0：意图「全拦」会被 clamp 面变「无执行」——表单面拦下。
-    fireEvent.change(budgetInput('hard'), { target: { value: '0' } });
-    expect(screen.getByText(t('usagePanel.budgetPositiveWarn'))).not.toBeNull();
-    fireEvent.blur(budgetInput('hard'));
-    expect(savePrefsMock).not.toHaveBeenCalled();
-    // blur 回存量显示。
-    expect((budgetInput('hard') as HTMLInputElement).value).toBe('20');
+    // Row 102: 缺失单元已知小计 + 判定 ×1 + enhanced-decision:goal-validation
+    const partRow = screen.getByText('validator-usd').closest('tr')!;
+    expect(within(partRow).getByText('判定 ×1')).toBeInTheDocument();
+    expect(within(partRow).getByText('增强判定·目标校验')).toHaveAttribute(
+      'title',
+      'enhanced-decision:goal-validation',
+    );
+    const partCostCell = within(partRow).getAllByRole('cell')[9]!;
+    expect(partCostCell.textContent).toContain('USD 已知小计 ≈ 0.012');
+    expect(partCostCell.textContent).toContain('估算用量');
+    expect(partCostCell.textContent).toContain('缺：请求数');
 
-    // 软线输负数：同款拦截。
-    fireEvent.change(budgetInput('soft'), { target: { value: '-3' } });
-    expect(screen.getByText(t('usagePanel.budgetPositiveWarn'))).not.toBeNull();
-    fireEvent.blur(budgetInput('soft'));
-    expect(savePrefsMock).not.toHaveBeenCalled();
-    expect((budgetInput('soft') as HTMLInputElement).value).toBe('5');
+    // Row 103: unknown（失败尝试未返 billableUsage 但模型配了组件单价）→ 数量未报，严禁出现 0 或已知小计
+    const unkRow = screen.getByText('checker-unknown').closest('tr')!;
+    expect(within(unkRow).getByText('增强判定·断言核查')).toHaveAttribute(
+      'title',
+      'enhanced-decision:assertion-check',
+    );
+    const unkCostCell = within(unkRow).getAllByRole('cell')[9]!;
+    expect(unkCostCell.textContent).toContain('USD');
+    expect(unkCostCell.textContent).toContain('数量未报');
+    expect(unkCostCell.textContent).toContain('缺：输入 Token、判定数');
+    expect(unkCostCell.textContent).not.toContain('0');
+    expect(unkCostCell.textContent).not.toContain('已知小计');
 
-    // 改回正数后正常落盘。
-    fireEvent.change(budgetInput('soft'), { target: { value: '4' } });
-    expect(screen.queryByText(t('usagePanel.budgetPositiveWarn'))).toBeNull();
-    fireEvent.blur(budgetInput('soft'));
-    await vi.waitFor(() => expect(savePrefsMock).toHaveBeenCalledTimes(1));
-    const payload = savePrefsMock.mock.calls[0][0] as Record<string, unknown>;
-    expect(payload.budgetSoftCny).toBe(4);
+    // Row 104: 有 billableUsage 但无 billing → 未配单价
+    const unpricedRow = screen.getByText('cli-unpriced').closest('tr')!;
+    expect(within(unpricedRow).getByText('请求 ×1')).toBeInTheDocument();
+    expect(within(unpricedRow).getAllByRole('cell')[9]!.textContent).toBe('未配单价');
+
+    // Row legacy: 纯 legacy 行在 12 列表格中估算费用列保持空，不误标「未配单价」
+    const legacyRow = screen.getByText('agy-model').closest('tr')!;
+    expect(within(legacyRow).getAllByRole('cell')[9]!.textContent).toBe('');
+
+    // budgetAttemptId 严禁出现在任何可见文本或属性/title 中
+    expect(document.body.innerHTML).not.toContain('attempt-secret-001');
+    expect(document.body.innerHTML).not.toContain('attempt-secret-002');
   });
 });

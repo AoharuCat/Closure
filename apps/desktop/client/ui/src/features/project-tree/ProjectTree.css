@@ -1,0 +1,10 @@
+.ptree-group:focus,
+.ptree-group:focus-visible {
+  outline: none;
+}
+
+.ptree-group:focus-visible > .ptree-node.ptree-node {
+  outline: var(--focus-ring-width) solid var(--accent);
+  outline-offset: calc(-1 * var(--focus-ring-width));
+  border-radius: var(--radius-2xs);
+}

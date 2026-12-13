@@ -36,7 +36,9 @@ describe('textGenerationRequestSchema.lane (dogfood R2 #7)', () => {
 
   it('非法 lane 值被拒（IPC 边界守门）', () => {
     expect(generationLaneSchema.safeParse('bulk').success).toBe(false);
-    expect(textGenerationRequestSchema.safeParse({ ...BASE_REQUEST, lane: 'urgent' }).success).toBe(false);
+    expect(textGenerationRequestSchema.safeParse({ ...BASE_REQUEST, lane: 'urgent' }).success).toBe(
+      false,
+    );
   });
 
   it('generateTextPayloadSchema 整体携带 lane 往返（agent seam → shell 网关载荷形态）', () => {

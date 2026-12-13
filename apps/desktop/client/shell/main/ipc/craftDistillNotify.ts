@@ -13,12 +13,46 @@
  * warn 不抛、绝不阻蒸馏管线（台账/卡是真相，事件可丢）；连 logger 本身不可用也吞掉。UI 读侧
  * 兜底 = distill-status 拉取（事件可丢是设计内行为，spec/ui/state-management 事件刷新三件套）。
  */
+import path from 'node:path';
 import { BrowserWindow } from 'electron';
 import {
   CRAFT_DISTILL_PROGRESS_CHANNEL,
   type CraftDistillProgressEvent,
-} from '@orison/shared-contracts';
+} from '@closure/shared-contracts';
 import { getLogger } from '../logger';
+import { resolveSenderActiveProjectScope } from './showcaseExecutionPolicy';
+
+function normalizeComparePath(p: string): string {
+  return path.resolve(p).replace(/\\/g, '/').toLowerCase();
+}
+
+function shouldDeliverCraftDistillProgressToWindow(
+  win: BrowserWindow,
+  event: CraftDistillProgressEvent,
+): boolean {
+  if (!win || win.isDestroyed?.() || !win.webContents || win.webContents.isDestroyed?.())
+    return false;
+  if (typeof win.webContents.id !== 'number') return true;
+  const meta = event as { projectId?: unknown; projectPath?: unknown };
+  const targetProjectId = typeof meta.projectId === 'string' ? meta.projectId.trim() : '';
+  const targetProjectPath = typeof meta.projectPath === 'string' ? meta.projectPath.trim() : '';
+  if (!targetProjectId && !targetProjectPath) return true;
+  let active: ReturnType<typeof resolveSenderActiveProjectScope>;
+  try {
+    active = resolveSenderActiveProjectScope(win.webContents.id);
+  } catch {
+    return true;
+  }
+  if (!active) return true;
+  if (targetProjectId && (!active.projectId || active.projectId !== targetProjectId)) return false;
+  if (
+    targetProjectPath &&
+    normalizeComparePath(active.watchedDir) !== normalizeComparePath(targetProjectPath)
+  ) {
+    return false;
+  }
+  return true;
+}
 
 /** 广播失败记 warn（自身再包一层 try——logger 不可用时吞掉，best-effort 契约）。 */
 function logCraftDistillProgressFailure(err: unknown, event: CraftDistillProgressEvent): void {
@@ -46,6 +80,7 @@ export function sendCraftDistillProgress(event: CraftDistillProgressEvent): void
     return;
   }
   for (const win of windows) {
+    if (!shouldDeliverCraftDistillProgressToWindow(win, event)) continue;
     try {
       win.webContents.send(CRAFT_DISTILL_PROGRESS_CHANNEL, event);
     } catch (err) {

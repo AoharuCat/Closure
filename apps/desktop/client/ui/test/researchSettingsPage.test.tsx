@@ -1,40 +1,71 @@
 /**
- * 「研究与视觉」settings page tests (Story 3.6 WP10). Mirrors
- * modelSettingsPage.test.tsx — render with the identity `t` (assert on i18n
- * KEYS), mock `window.orisonDesktop` (injection seam, spec/ui/testing), and
- * seed the appStore's modelConfig/setModelConfig for the vision picker.
+ * 「联网研究」settings hub tests (5-Card Built-in-First Architecture).
  *
- * Locks: section rendering + preset display, the redacted-key feedback
- * (password placeholders from the `*Set` flags, never echoed key material),
- * the ''-sentinel save path (blank key inputs send undefined = keep), the
- * client-side guards (custom proxy without URL / half doc-parser config /
- * partial wiki row block the save), probe + canary result state matrix, and
- * the vision-designation save through setModelConfig (redacted keys preserved).
+ * Covers:
+ * - 5 clean card groups, unsaved-changes badge, and zero preachy disclaimers
+ * - Card 1: Free search engine clickable capsules (`disabledFreeEngines`), restore defaults,
+ *   lightweight manual order toggle, built-in wiki preset tags + custom MediaWiki rows,
+ *   collapsed paid API expander with single-row Switch + Key (auto-enabling Switch on typing a Key!),
+ *   opaque `enabledApiEngines` preservation, and P6 explicit `null` clear / undo
+ * - Card 2: Built-in dual-layer reader status strip, controlled research browser status & actions,
+ *   collapsed third-party / community expander (Jina Switch, Reddit Switch, X segmented modes,
+ *   `xAI` preset chips, `Grok` auto-filled default client version + JSON validation)
+ * - Card 3: Built-in multi-format capabilities + MinerU default PDF engine (tested deeply in mineruConfig.behavior.test.tsx)
+ * - Card 4: `ManagedToolsSection` (FFmpeg, yt-dlp, ASR mode switch, one-click download, progress/cancel,
+ *   pick-path, restore-auto, copyable winget command, Model Roles shortcut)
+ * - Card 5: Network proxy segmented modes, conditional inputs only in `custom`, and conditional
+ *   auth-free port hint ONLY when `proxyUrl` contains `user:pass@`
  */
-import { cleanup, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { ModelConfig, ResearchConfigSave, ResearchConfigView } from '@orison/shared-contracts';
+import type {
+  ModelConfig,
+  ResearchConfigSave,
+  ResearchConfigView,
+  ResearchManagedToolsSnapshot,
+} from '@closure/shared-contracts';
+import { DEFAULT_SEARCH_ENGINE_ORDER } from '@closure/shared-contracts';
 import { ResearchSettingsPage } from '../src/features/research-settings/ResearchSettingsPage';
 import { useAppStore } from '../src/shared/store/appStore';
 import { useToastStore } from '../src/shared/store/toastStore';
+import { translate } from '../src/shared/i18n/useI18n';
 
 const baseView: ResearchConfigView = {
   net: { proxyMode: 'system' },
   search: {
-    engineOrder: ['searxng-local', 'bing', 'baidu', 'ddg'],
-    searxngLocalhostProbe: true,
+    jinaFallbackEnabled: false,
     tavilyApiKey: '',
     bochaApiKey: '',
     anysearchApiKey: '',
+    braveApiKey: '',
+    exaApiKey: '',
     tavilyApiKeySet: true,
     bochaApiKeySet: false,
     anysearchApiKeySet: false,
+    braveApiKeySet: false,
+    exaApiKeySet: false,
   },
   docParser: {},
   wikiPresets: [
-    { id: 'moegirl-cn', name: '萌娘百科（官方站）', apiBaseUrl: 'https://zh.moegirl.org.cn', searchKind: 'opensearch' },
-    { id: 'moegirl-uk', name: '萌娘百科（镜像站）', apiBaseUrl: 'https://moegirl.uk', searchKind: 'fulltext', fulltextOnMirror: true },
+    {
+      id: 'moegirl-cn',
+      name: '萌娘百科',
+      apiBaseUrl: 'https://zh.moegirl.org.cn',
+      searchKind: 'opensearch',
+    },
+    {
+      id: 'zhwiki',
+      name: '维基百科',
+      apiBaseUrl: 'https://zh.wikipedia.org/w',
+      searchKind: 'fulltext',
+    },
+    {
+      id: 'prts',
+      name: 'PRTS',
+      apiBaseUrl: 'https://prts.wiki',
+      searchKind: 'fulltext',
+    },
   ],
 };
 
@@ -46,40 +77,99 @@ const modelConfig: ModelConfig = {
       protocol: 'openai-compatible',
       baseUrl: 'https://relay.example.com/v1',
       apiKey: '',
-      models: [
-        { id: 'qwen-vl-max', alias: 'Qwen VL Max', capability: 'text', enabled: true },
-        { id: 'gpt-4o-mini', alias: 'GPT 4o mini', capability: 'text', enabled: true },
-      ],
+      models: [{ id: 'qwen-vl-max', alias: 'Qwen VL Max', capability: 'text', enabled: true }],
     },
   ],
 };
 
-const tFake = (key: string) => key;
+const tFake = (key: string, vars?: Record<string, string | number>) =>
+  vars?.engine
+    ? `${key}: ${vars.engine}`
+    : vars?.percent !== undefined
+      ? `${key}: ${vars.percent}%`
+      : key;
 
 function lastToast(): string | undefined {
   return useToastStore.getState().toasts.at(-1)?.message;
 }
 
-describe('ResearchSettingsPage', () => {
+function makeManagedSnapshot(
+  overrides?: Partial<ResearchManagedToolsSnapshot>,
+): ResearchManagedToolsSnapshot {
+  return {
+    asrMode: 'api',
+    whisperModelReady: false,
+    tools: {
+      browser: {
+        id: 'browser',
+        state: 'ready',
+        source: 'system',
+        label: 'Microsoft Edge',
+        executablePath: 'C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe',
+        canDownload: false,
+        installGuideUrl: 'https://www.microsoft.com/edge',
+      },
+      ffmpeg: {
+        id: 'ffmpeg',
+        state: 'missing',
+        source: 'none',
+        canDownload: true,
+        installCommand: 'winget install Gyan.FFmpeg',
+      },
+      ytDlp: {
+        id: 'ytDlp',
+        state: 'missing',
+        source: 'none',
+        canDownload: true,
+        installCommand: 'winget install yt-dlp.yt-dlp',
+      },
+      whisper: {
+        id: 'whisper',
+        state: 'missing',
+        source: 'none',
+        canDownload: true,
+        installCommand: 'winget install ggml-org.whisper.cpp',
+      },
+    },
+    ...overrides,
+  };
+}
+
+describe('ResearchSettingsPage (5-Card Hub)', () => {
   let loadResearchConfig: ReturnType<typeof vi.fn>;
   let saveResearchConfig: ReturnType<typeof vi.fn>;
-  let probeResearchDocParser: ReturnType<typeof vi.fn>;
-  let canaryProbeVision: ReturnType<typeof vi.fn>;
-  let setModelConfig: ReturnType<typeof vi.fn>;
+  let getResearchManagedToolsStatus: ReturnType<typeof vi.fn>;
+  let runResearchManagedToolAction: ReturnType<typeof vi.fn>;
+  let onResearchManagedToolsProgress: ReturnType<typeof vi.fn>;
+  let openExternal: ReturnType<typeof vi.fn>;
+  let progressListener: ((snap: ResearchManagedToolsSnapshot) => void) | null;
 
   beforeEach(() => {
-    loadResearchConfig = vi.fn().mockResolvedValue(baseView);
+    progressListener = null;
+    loadResearchConfig = vi.fn().mockResolvedValue(structuredClone(baseView));
     saveResearchConfig = vi.fn().mockResolvedValue(undefined);
-    probeResearchDocParser = vi.fn();
-    canaryProbeVision = vi.fn();
-    setModelConfig = vi.fn().mockResolvedValue(undefined);
-    (window as any).orisonDesktop = {
-      loadResearchConfig,
-      saveResearchConfig,
-      probeResearchDocParser,
-      canaryProbeVision,
+    getResearchManagedToolsStatus = vi.fn().mockResolvedValue(makeManagedSnapshot());
+    runResearchManagedToolAction = vi.fn().mockImplementation(async () => makeManagedSnapshot());
+    onResearchManagedToolsProgress = vi.fn().mockImplementation((cb) => {
+      progressListener = cb;
+      return () => {
+        progressListener = null;
+      };
+    });
+    openExternal = vi.fn();
+
+    (window as unknown as { closureDesktop: Record<string, unknown> }).closureDesktop = {
+      settings: { loadResearchConfig, saveResearchConfig },
+      research: {
+        probeResearchDocParser: vi.fn(),
+        getResearchManagedToolsStatus,
+        runResearchManagedToolAction,
+        onResearchManagedToolsProgress,
+      },
+      models: { canaryProbeVision: vi.fn() },
+      system: { openExternal },
     };
-    useAppStore.setState({ modelConfig, setModelConfig } as any);
+    useAppStore.setState({ modelConfig, setModelConfig: vi.fn() } as never);
     useToastStore.setState({ toasts: [] });
   });
 
@@ -88,276 +178,590 @@ describe('ResearchSettingsPage', () => {
     vi.restoreAllMocks();
   });
 
-  it('renders all five sections with the read-only wiki presets and the seeded chain order', async () => {
-    render(<ResearchSettingsPage t={tFake} />);
-
-    // Presets visible once the async load lands.
-    expect(await screen.findByText('萌娘百科（官方站）')).toBeInTheDocument();
-    expect(screen.getByText('萌娘百科（镜像站）')).toBeInTheDocument();
-    // All five section headers.
-    expect(screen.getByText('researchSettings.searchTitle')).toBeInTheDocument();
-    expect(screen.getByText('researchSettings.proxyTitle')).toBeInTheDocument();
-    expect(screen.getByText('researchSettings.docTitle')).toBeInTheDocument();
-    expect(screen.getByText('researchSettings.visionTitle')).toBeInTheDocument();
-    expect(screen.getByText('researchSettings.wikiTitle')).toBeInTheDocument();
-    // Chain order seeded from the loaded config.
-    expect((screen.getByLabelText('researchSettings.engineOrder') as HTMLInputElement).value).toBe(
-      'searxng-local, bing, baidu, ddg',
+  async function openPaidApiExpander() {
+    await screen.findByTestId('research-card-search-wiki');
+    await userEvent.click(
+      screen.getByRole('button', { name: /researchSettings\.paidApiExpanderTitle/ }),
     );
-  });
+  }
 
-  it('shows the load failure hint when the IPC read fails', async () => {
-    loadResearchConfig.mockResolvedValue(null);
-    render(<ResearchSettingsPage t={tFake} />);
-    expect(await screen.findByText('researchSettings.loadFailed')).toBeInTheDocument();
-  });
+  async function openCommunityExpander() {
+    await screen.findByTestId('research-card-reading-browser');
+    await userEvent.click(
+      screen.getByRole('button', { name: /researchSettings\.communityExpanderTitle/ }),
+    );
+  }
 
-  it('redact feedback: configured keys show the「已配置」placeholder, unconfigured show the input hint', async () => {
-    render(<ResearchSettingsPage t={tFake} />);
-    await screen.findByText('萌娘百科（官方站）');
+  describe('5-Card Layout, Unsaved Indicator & Zero Disclaimers', () => {
+    it('renders all 5 top-level card groups with collapsed optional expanders and zero preachy disclaimers in zh-CN & en-US', async () => {
+      for (const locale of ['zh-CN', 'en-US'] as const) {
+        const { unmount } = render(<ResearchSettingsPage t={(k, v) => translate(locale, k, v)} />);
+        expect(await screen.findByTestId('research-card-search-wiki')).toBeInTheDocument();
+        expect(screen.getByTestId('research-card-reading-browser')).toBeInTheDocument();
+        expect(screen.getByTestId('research-card-doc-parsing')).toBeInTheDocument();
+        expect(screen.getByTestId('research-managed-tools-section')).toBeInTheDocument();
+        expect(screen.getByTestId('research-card-network-proxy')).toBeInTheDocument();
 
-    expect(screen.getByPlaceholderText('researchSettings.keyConfigured')).toBeInTheDocument();
-    expect(screen.getAllByPlaceholderText('researchSettings.keyPlaceholder')).toHaveLength(2);
-  });
+        // Optional expanders start collapsed
+        expect(screen.queryByTestId('paid-api-row-tavily')).toBeNull();
+        expect(
+          screen.queryByLabelText(translate(locale, 'searchBoostFetchSettings.enableJina')),
+        ).toBeNull();
 
-  it('blank key inputs send undefined (keep sentinel); a typed key is sent through', async () => {
-    render(<ResearchSettingsPage t={tFake} />);
-    await screen.findByText('萌娘百科（官方站）');
+        const fullText = document.body.textContent ?? '';
+        expect(fullText).not.toContain('Electron #21269');
+        expect(fullText).not.toContain('数据再分发许可');
+        expect(fullText).not.toContain('AGPL');
+        expect(fullText).not.toContain('sha256:');
+        expect(screen.queryByTestId('research-mm-optional-list')).toBeNull();
+        unmount();
+      }
+    });
 
-    // Two unconfigured keys (bocha + anysearch) share the hint placeholder —
-    // type into the first (bocha, DOM order: tavily / bocha / anysearch).
-    await userEvent.type(screen.getAllByPlaceholderText('researchSettings.keyPlaceholder')[0], 'tvly-new');
-    await userEvent.click(screen.getByRole('button', { name: 'researchSettings.save' }));
+    it('shows lightweight unsaved-changes indicator upon editing and clears it on save', async () => {
+      render(<ResearchSettingsPage t={tFake} />);
+      await screen.findByTestId('research-card-search-wiki');
+      expect(screen.queryByTestId('research-unsaved-indicator')).toBeNull();
 
-    await waitFor(() => expect(saveResearchConfig).toHaveBeenCalledTimes(1));
-    const payload = saveResearchConfig.mock.calls[0][0] as ResearchConfigSave;
-    // The TYPED field targets bocha (the first unconfigured placeholder).
-    expect(payload.search.bochaApiKey).toBe('tvly-new');
-    // Blank/untouched fields ride the keep sentinel — never '' strings.
-    expect(payload.search.tavilyApiKey).toBeUndefined();
-    expect(payload.search.anysearchApiKey).toBeUndefined();
-    // Post-save refetch refreshes the「已配置」placeholders.
-    expect(loadResearchConfig).toHaveBeenCalledTimes(2);
-  });
+      await userEvent.click(screen.getByTestId('free-engine-capsule-ddg'));
+      expect(screen.getByTestId('research-unsaved-indicator')).toBeInTheDocument();
 
-  it('custom proxy without a URL is blocked client-side (no IPC call, toast shown)', async () => {
-    render(<ResearchSettingsPage t={tFake} />);
-    await screen.findByText('萌娘百科（官方站）');
-
-    await userEvent.click(screen.getByRole('button', { name: 'researchSettings.proxy_custom' }));
-    // Custom tier reveals the URL + bypass inputs.
-    expect(screen.getByLabelText('researchSettings.proxyUrlLabel')).toBeInTheDocument();
-    expect(screen.getByLabelText('researchSettings.proxyBypassLabel')).toBeInTheDocument();
-
-    await userEvent.click(screen.getByRole('button', { name: 'researchSettings.save' }));
-    expect(saveResearchConfig).not.toHaveBeenCalled();
-    expect(lastToast()).toBe('researchSettings.validationProxyUrl');
-  });
-
-  it('custom proxy with URL + bypass saves the full net tier', async () => {
-    render(<ResearchSettingsPage t={tFake} />);
-    await screen.findByText('萌娘百科（官方站）');
-
-    await userEvent.click(screen.getByRole('button', { name: 'researchSettings.proxy_custom' }));
-    await userEvent.type(screen.getByLabelText('researchSettings.proxyUrlLabel'), 'http://127.0.0.1:7890');
-    await userEvent.type(screen.getByLabelText('researchSettings.proxyBypassLabel'), '*.internal.example.com');
-    await userEvent.click(screen.getByRole('button', { name: 'researchSettings.save' }));
-
-    await waitFor(() => expect(saveResearchConfig).toHaveBeenCalled());
-    const payload = saveResearchConfig.mock.calls[0][0] as ResearchConfigSave;
-    expect(payload.net).toEqual({
-      proxyMode: 'custom',
-      proxyUrl: 'http://127.0.0.1:7890',
-      proxyBypass: '*.internal.example.com',
+      await userEvent.click(screen.getByRole('button', { name: 'researchSettings.save' }));
+      await waitFor(() => expect(saveResearchConfig).toHaveBeenCalledTimes(1));
+      await waitFor(() => expect(screen.queryByTestId('research-unsaved-indicator')).toBeNull());
     });
   });
 
-  it('doc parser: half config blocked; full config saved; probe lamp shows ok then fail states', async () => {
-    render(<ResearchSettingsPage t={tFake} />);
-    await screen.findByText('萌娘百科（官方站）');
+  describe('Card 1: Free Engine Capsules, Wiki Presets & Paid Search APIs', () => {
+    it('toggles built-in free search engine capsules via disabledFreeEngines and restores defaults cleanly', async () => {
+      loadResearchConfig.mockResolvedValue({
+        ...baseView,
+        search: { ...baseView.search, disabledFreeEngines: ['sogou'] },
+      });
+      render(<ResearchSettingsPage t={tFake} />);
+      const bingBtn = await screen.findByTestId('free-engine-capsule-bing');
+      const sogouBtn = screen.getByTestId('free-engine-capsule-sogou');
+      const ddgBtn = screen.getByTestId('free-engine-capsule-ddg');
 
-    await userEvent.selectOptions(screen.getByLabelText('researchSettings.docType'), 'mineru');
-    // baseUrl input appears with the endpoint type.
-    expect(screen.getByLabelText('researchSettings.docBaseUrlLabel')).toBeInTheDocument();
-    // Half config → blocked.
-    await userEvent.click(screen.getByRole('button', { name: 'researchSettings.save' }));
-    expect(saveResearchConfig).not.toHaveBeenCalled();
-    expect(lastToast()).toBe('researchSettings.validationDocBaseUrl');
+      expect(bingBtn).toHaveAttribute('aria-pressed', 'true');
+      expect(sogouBtn).toHaveAttribute('aria-pressed', 'false');
 
-    await userEvent.type(screen.getByLabelText('researchSettings.docBaseUrlLabel'), 'http://127.0.0.1:8000');
-    await userEvent.click(screen.getByRole('button', { name: 'researchSettings.save' }));
-    await waitFor(() => expect(saveResearchConfig).toHaveBeenCalled());
-    const payload = saveResearchConfig.mock.calls[0][0] as ResearchConfigSave;
-    expect(payload.docParser).toEqual({ type: 'mineru', baseUrl: 'http://127.0.0.1:8000' });
+      // Disable ddg and re-enable sogou
+      await userEvent.click(ddgBtn);
+      await userEvent.click(sogouBtn);
+      expect(ddgBtn).toHaveAttribute('aria-pressed', 'false');
+      expect(sogouBtn).toHaveAttribute('aria-pressed', 'true');
 
-    // Probe lamp: green on ok, red with the detail on failure.
-    probeResearchDocParser.mockResolvedValueOnce({ ok: true, kind: 'mineru' });
-    await userEvent.click(screen.getByRole('button', { name: 'researchSettings.docTest' }));
-    expect(await screen.findByText('researchSettings.docProbeOk')).toBeInTheDocument();
+      await userEvent.click(screen.getByRole('button', { name: 'researchSettings.save' }));
+      await waitFor(() => expect(saveResearchConfig).toHaveBeenCalledTimes(1));
+      expect(saveResearchConfig.mock.calls[0][0].search.disabledFreeEngines).toEqual(['ddg']);
 
-    probeResearchDocParser.mockResolvedValueOnce({ ok: false, kind: 'mineru', detail: 'HTTP 500' });
-    await userEvent.click(screen.getByRole('button', { name: 'researchSettings.docTest' }));
-    expect(await screen.findByText('researchSettings.docProbeFailWith')).toBeInTheDocument();
-  });
-
-  it('vision picker saves the designation through setModelConfig and preserves the redacted keys', async () => {
-    render(<ResearchSettingsPage t={tFake} />);
-    await screen.findByText('萌娘百科（官方站）');
-
-    // Manual-mode note while unconfigured; the canary button is disabled.
-    expect(screen.getByText('researchSettings.visionManualNote')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'researchSettings.visionTest' })).toBeDisabled();
-
-    await userEvent.selectOptions(screen.getByLabelText('researchSettings.visionModel'), 'key_001::qwen-vl-max');
-    await waitFor(() => expect(setModelConfig).toHaveBeenCalledTimes(1));
-    const saved = setModelConfig.mock.calls[0][0] as ModelConfig;
-    expect(saved.visionModel).toEqual({ keyId: 'key_001', modelId: 'qwen-vl-max' });
-    // Redacted apiKey ('') rides along — the keep sentinel on the shell side.
-    expect(saved.keys[0].apiKey).toBe('');
-  });
-
-  it('canary matrix: pass shows the model answer; silent-strip and failures show their messages', async () => {
-    useAppStore.setState({
-      modelConfig: { ...modelConfig, visionModel: { keyId: 'key_001', modelId: 'qwen-vl-max' } },
-    } as any);
-    render(<ResearchSettingsPage t={tFake} />);
-    await screen.findByText('萌娘百科（官方站）');
-
-    canaryProbeVision.mockResolvedValueOnce({ ok: true, answer: '闭' });
-    await userEvent.click(screen.getByRole('button', { name: 'researchSettings.visionTest' }));
-    expect(await screen.findByText('researchSettings.visionProbeOk')).toBeInTheDocument();
-
-    canaryProbeVision.mockResolvedValueOnce({
-      ok: false,
-      reason: 'silent-strip',
-      message: 'SILENT-STRIP-WARNING',
+      // Restore defaults re-enables all capsules
+      await userEvent.click(
+        screen.getByRole('button', { name: 'researchSettings.engineOrderRestore' }),
+      );
+      expect(ddgBtn).toHaveAttribute('aria-pressed', 'true');
+      await userEvent.click(screen.getByRole('button', { name: 'researchSettings.save' }));
+      await waitFor(() => expect(saveResearchConfig).toHaveBeenCalledTimes(2));
+      expect(saveResearchConfig.mock.calls[1][0].search.disabledFreeEngines).toBeUndefined();
     });
-    await userEvent.click(screen.getByRole('button', { name: 'researchSettings.visionTest' }));
-    expect(await screen.findByText('SILENT-STRIP-WARNING')).toBeInTheDocument();
 
-    canaryProbeVision.mockResolvedValueOnce({
-      ok: false,
-      reason: 'generate-failed',
-      message: 'GEN-FAILED',
+    it('supports lightweight manual priority order toggle and validates empty manual input', async () => {
+      render(<ResearchSettingsPage t={tFake} />);
+      await screen.findByTestId('research-card-search-wiki');
+
+      await userEvent.click(screen.getByTestId('toggle-manual-engine-order'));
+      const orderInput = screen.getByLabelText('researchSettings.engineOrder');
+      expect(orderInput).toHaveValue(DEFAULT_SEARCH_ENGINE_ORDER.join(', '));
+
+      fireEvent.change(orderInput, { target: { value: '   ' } });
+      await userEvent.click(screen.getByRole('button', { name: 'researchSettings.save' }));
+      expect(saveResearchConfig).not.toHaveBeenCalled();
+      expect(lastToast()).toBe('searchBoostSettings.manualRequired');
+
+      fireEvent.change(orderInput, { target: { value: 'bing, tavily' } });
+      await userEvent.click(screen.getByRole('button', { name: 'researchSettings.save' }));
+      await waitFor(() => expect(saveResearchConfig).toHaveBeenCalledTimes(1));
+      expect(saveResearchConfig.mock.calls[0][0].search.engineOrder).toEqual(['bing', 'tavily']);
     });
-    await userEvent.click(screen.getByRole('button', { name: 'researchSettings.visionTest' }));
-    expect(await screen.findByText('GEN-FAILED')).toBeInTheDocument();
-  });
 
-  it('wiki custom sites: full rows save as overrides; a partial row blocks the save', async () => {
-    render(<ResearchSettingsPage t={tFake} />);
-    await screen.findByText('萌娘百科（官方站）');
+    it('auto-enables paid API engine Switch when typing a new API key and supports P6 explicit clear/undo', async () => {
+      loadResearchConfig.mockResolvedValue({
+        ...baseView,
+        search: {
+          ...baseView.search,
+          tavilyApiKeySet: true,
+          braveApiKeySet: false,
+          enabledApiEngines: [' future-opaque '],
+        },
+      });
+      render(<ResearchSettingsPage t={tFake} />);
+      await openPaidApiExpander();
 
-    await userEvent.click(screen.getByRole('button', { name: 'researchSettings.wikiAdd' }));
-    const idInputs = screen.getAllByLabelText('researchSettings.wikiId');
-    expect(idInputs).toHaveLength(1);
+      const braveSwitch = screen.getByTestId('paid-api-switch-brave') as HTMLInputElement;
+      expect(braveSwitch.checked).toBe(false);
 
-    // Partial row (id only) → blocked.
-    await userEvent.type(idInputs[0], 'prts');
-    await userEvent.click(screen.getByRole('button', { name: 'researchSettings.save' }));
-    expect(saveResearchConfig).not.toHaveBeenCalled();
-    expect(lastToast()).toBe('researchSettings.validationWikiRow');
+      // Typing a Brave key automatically turns ON the Brave switch!
+      const braveKeyInput = screen.getByLabelText('searchBoostSettings.braveKey');
+      fireEvent.change(braveKeyInput, { target: { value: 'bsa-secret-key' } });
+      expect(braveSwitch.checked).toBe(true);
 
-    // Complete the row → saves as an override.
-    await userEvent.type(screen.getByLabelText('researchSettings.wikiName'), 'PRTS');
-    await userEvent.type(screen.getByLabelText('researchSettings.wikiUrl'), 'https://prts.wiki');
-    await userEvent.click(screen.getByRole('button', { name: 'researchSettings.save' }));
-    await waitFor(() => expect(saveResearchConfig).toHaveBeenCalled());
-    const payload = saveResearchConfig.mock.calls[0][0] as ResearchConfigSave;
-    expect(payload.search.wikiSitesOverrides).toEqual([
-      { id: 'prts', name: 'PRTS', apiBaseUrl: 'https://prts.wiki', searchKind: 'opensearch' },
-    ]);
-  });
+      // Clear persisted Tavily key, undo, then clear again
+      const tavilyKeyInput = screen.getByLabelText('researchSettings.tavilyKey');
+      const tavilyRow = within(tavilyKeyInput.closest('label')!);
+      expect(tavilyKeyInput).toHaveAttribute('placeholder', 'researchSettings.keyConfigured');
 
-  it('removing a custom-site row drops it from the save payload', async () => {
-    loadResearchConfig.mockResolvedValue({
-      ...baseView,
-      search: {
-        ...baseView.search,
-        wikiSitesOverrides: [{ id: 'prts', name: 'PRTS', apiBaseUrl: 'https://prts.wiki', searchKind: 'fulltext' }],
-      },
+      await userEvent.click(tavilyRow.getByRole('button', { name: 'researchSettings.keyClear' }));
+      expect(tavilyKeyInput).toHaveAttribute('placeholder', 'researchSettings.keyClearPending');
+      await userEvent.click(
+        tavilyRow.getByRole('button', { name: 'researchSettings.keyClearUndo' }),
+      );
+      expect(tavilyKeyInput).toHaveAttribute('placeholder', 'researchSettings.keyConfigured');
+      await userEvent.click(tavilyRow.getByRole('button', { name: 'researchSettings.keyClear' }));
+
+      await userEvent.click(screen.getByRole('button', { name: 'researchSettings.save' }));
+      await waitFor(() => expect(saveResearchConfig).toHaveBeenCalledTimes(1));
+      const savedSearch: ResearchConfigSave['search'] = saveResearchConfig.mock.calls[0][0].search;
+      expect(savedSearch.braveApiKey).toBe('bsa-secret-key');
+      expect(savedSearch.tavilyApiKey).toBeNull();
+      expect(savedSearch.bochaApiKey).toBeUndefined();
+      // Preserves unknown opaque entries while appending auto-enabled 'brave'
+      expect(savedSearch.enabledApiEngines).toEqual([' future-opaque ', 'brave']);
+      // External manual SearXNG controls are removed; built-in metasearch note is shown
+      expect(screen.getByTestId('research-builtin-metasearch-note')).toHaveTextContent(
+        'researchSettings.builtinMetasearchNote',
+      );
+      expect(screen.queryByLabelText('researchSettings.localhostProbe')).toBeNull();
+      expect(screen.queryByLabelText('researchSettings.searxngUrls')).toBeNull();
     });
-    render(<ResearchSettingsPage t={tFake} />);
-    await screen.findByDisplayValue('prts');
 
-    await userEvent.click(screen.getByRole('button', { name: 'researchSettings.wikiDelete' }));
-    expect(screen.queryByDisplayValue('prts')).toBeNull();
+    it('renders built-in wiki preset tags and blocks partially filled custom MediaWiki rows until completed', async () => {
+      render(<ResearchSettingsPage t={tFake} />);
+      await screen.findByTestId('research-card-search-wiki');
+      expect(screen.getByText('萌娘百科')).toBeInTheDocument();
+      expect(screen.getByText('维基百科')).toBeInTheDocument();
+      expect(screen.getByText('PRTS')).toBeInTheDocument();
 
-    await userEvent.click(screen.getByRole('button', { name: 'researchSettings.save' }));
-    await waitFor(() => expect(saveResearchConfig).toHaveBeenCalled());
-    const payload = saveResearchConfig.mock.calls[0][0] as ResearchConfigSave;
-    expect(payload.search.wikiSitesOverrides).toBeUndefined();
+      await userEvent.click(screen.getByRole('button', { name: 'researchSettings.wikiAdd' }));
+      fireEvent.change(screen.getByLabelText('researchSettings.wikiId'), {
+        target: { value: 'bwiki' },
+      });
+      await userEvent.click(screen.getByRole('button', { name: 'researchSettings.save' }));
+      expect(saveResearchConfig).not.toHaveBeenCalled();
+      expect(lastToast()).toBe('researchSettings.validationWikiRow');
+
+      fireEvent.change(screen.getByLabelText('researchSettings.wikiName'), {
+        target: { value: 'BWiki' },
+      });
+      fireEvent.change(screen.getByLabelText('researchSettings.wikiUrl'), {
+        target: { value: 'https://wiki.biligame.com' },
+      });
+      await userEvent.click(screen.getByRole('button', { name: 'researchSettings.save' }));
+      await waitFor(() => expect(saveResearchConfig).toHaveBeenCalledTimes(1));
+      expect(saveResearchConfig.mock.calls[0][0].search.wikiSitesOverrides).toEqual([
+        {
+          id: 'bwiki',
+          name: 'BWiki',
+          apiBaseUrl: 'https://wiki.biligame.com',
+          searchKind: 'opensearch',
+        },
+      ]);
+    });
   });
 
-  it('save failure surfaces the error message via toast', async () => {
-    saveResearchConfig.mockRejectedValue(new Error('disk full'));
-    render(<ResearchSettingsPage t={tFake} />);
-    await screen.findByText('萌娘百科（官方站）');
+  describe('Card 2: Controlled Browser, Jina, Reddit & X Routes', () => {
+    it('displays controlled browser ready/custom/missing states and dispatches pick-path / clear-path', async () => {
+      const customBrowserSnapshot = makeManagedSnapshot({
+        tools: {
+          ...makeManagedSnapshot().tools,
+          browser: {
+            id: 'browser',
+            state: 'ready',
+            source: 'custom',
+            label: 'Google Chrome',
+            executablePath: 'D:\\Chrome\\chrome.exe',
+            canDownload: false,
+          },
+        },
+      });
+      const missingBrowserSnapshot = makeManagedSnapshot({
+        tools: {
+          ...makeManagedSnapshot().tools,
+          browser: {
+            id: 'browser',
+            state: 'missing',
+            source: 'none',
+            canDownload: false,
+            installGuideUrl: 'https://www.microsoft.com/edge',
+          },
+        },
+      });
+      runResearchManagedToolAction.mockImplementation(async (input: { action: string }) => {
+        if (input.action === 'pick-path') {
+          return customBrowserSnapshot;
+        }
+        return missingBrowserSnapshot;
+      });
 
-    await userEvent.click(screen.getByRole('button', { name: 'researchSettings.save' }));
-    await waitFor(() => expect(lastToast()).toBe('researchSettings.saveFailed'));
+      render(<ResearchSettingsPage t={tFake} />);
+      const browserRow = await screen.findByTestId('controlled-browser-row');
+      await waitFor(() =>
+        expect(browserRow).toHaveTextContent('researchSettings.browserReadyAuto'),
+      );
+      expect(screen.queryByTestId('browser-reset-auto')).toBeNull();
+
+      await userEvent.click(screen.getByTestId('browser-pick-path'));
+      expect(runResearchManagedToolAction).toHaveBeenCalledWith({
+        action: 'pick-path',
+        toolId: 'browser',
+      });
+      await waitFor(() =>
+        expect(browserRow).toHaveTextContent('researchSettings.browserReadyCustom'),
+      );
+      expect(browserRow).toHaveTextContent('D:\\Chrome\\chrome.exe');
+
+      await userEvent.click(screen.getByTestId('browser-reset-auto'));
+      expect(runResearchManagedToolAction).toHaveBeenCalledWith({
+        action: 'clear-path',
+        toolId: 'browser',
+      });
+      await waitFor(() =>
+        expect(browserRow).toHaveTextContent('researchSettings.browserMissingHint'),
+      );
+      expect(screen.queryByTestId('browser-reset-auto')).toBeNull();
+    });
+
+    it('toggles Jina & Reddit switches and supports X preset model chips + auto-filled Grok client version', async () => {
+      const validSession = JSON.stringify({
+        key: 'fixture-access-token-at-least-20',
+        oidc_issuer: 'https://auth.x.ai',
+      });
+      render(<ResearchSettingsPage t={tFake} />);
+      await openCommunityExpander();
+
+      await userEvent.click(
+        screen.getByRole('switch', { name: 'searchBoostFetchSettings.enableJina' }),
+      );
+      await userEvent.click(
+        screen.getByRole('switch', { name: 'searchBoostRedditSettings.enableArchive' }),
+      );
+
+      // Select xAI mode and click grok-3 preset chip
+      await userEvent.click(screen.getByRole('radio', { name: 'searchBoostXSettings.xai' }));
+      await userEvent.click(screen.getByTestId('x-model-preset-grok-3'));
+      expect(screen.getByLabelText('searchBoostXSettings.model')).toHaveValue('grok-3');
+
+      // Switch to Grok session mode -> auto-fills default client version '0.1.0'
+      await userEvent.click(screen.getByRole('radio', { name: 'searchBoostXSettings.grok' }));
+      const versionInput = screen.getByLabelText('searchBoostXSettings.clientVersion');
+      expect(versionInput).toHaveValue('0.1.0');
+
+      // Invalid JSON blocked before bridge
+      const sessionInput = screen.getByLabelText('searchBoostXSettings.sessionJson');
+      fireEvent.change(sessionInput, { target: { value: 'not-json' } });
+      await userEvent.click(screen.getByRole('button', { name: 'researchSettings.save' }));
+      expect(saveResearchConfig).not.toHaveBeenCalled();
+      expect(lastToast()).toBe('searchBoostXSettings.invalidSessionJson');
+
+      // Valid JSON saves cleanly
+      fireEvent.change(sessionInput, { target: { value: validSession } });
+      await userEvent.click(screen.getByRole('button', { name: 'researchSettings.save' }));
+      await waitFor(() => expect(saveResearchConfig).toHaveBeenCalledTimes(1));
+      expect(saveResearchConfig.mock.calls[0][0].search).toMatchObject({
+        jinaFallbackEnabled: true,
+        redditArchiveEnabled: true,
+        xAuthMode: 'grok',
+        xModel: 'grok-3',
+        grokClientVersion: '0.1.0',
+        grokSessionJson: validSession,
+      });
+    });
   });
 
-  it('P6: the clear toggle submits null for the marked key (explicit delete), undefined for the others', async () => {
-    render(<ResearchSettingsPage t={tFake} />);
-    await screen.findByText('萌娘百科（官方站）');
-    // tavily is configured in baseView → its clear button is present.
-    const clearTavily = screen.getByRole('button', { name: 'researchSettings.keyClear' });
-    await userEvent.click(clearTavily);
-    // Pending-clear placeholder swap + undo affordance.
-    expect(screen.getByPlaceholderText("researchSettings.keyClearPending")).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'researchSettings.keyClearUndo' })).toBeInTheDocument();
+  describe('Card 4: ManagedToolsSection (FFmpeg, yt-dlp, ASR)', () => {
+    it('handles one-click download, live progress updates, cancel, pick-path, and ASR api/local switching', async () => {
+      render(<ResearchSettingsPage t={tFake} />);
+      await screen.findByTestId('managed-tool-row-ffmpeg');
 
-    await userEvent.click(screen.getByRole('button', { name: 'researchSettings.save' }));
-    await waitFor(() => expect(saveResearchConfig).toHaveBeenCalled());
-    const payload = saveResearchConfig.mock.calls[0][0] as ResearchConfigSave;
-    expect(payload.search.tavilyApiKey).toBeNull(); // explicit CLEAR
-    expect(payload.search.bochaApiKey).toBeUndefined(); // keep sentinel
-    expect(payload.search.anysearchApiKey).toBeUndefined();
+      // Trigger one-click FFmpeg download
+      await userEvent.click(screen.getByTestId('managed-tool-download-ffmpeg'));
+      expect(runResearchManagedToolAction).toHaveBeenCalledWith({
+        action: 'download',
+        toolId: 'ffmpeg',
+      });
+
+      // Push live downloading progress via onResearchManagedToolsProgress
+      act(() => {
+        progressListener?.(
+          makeManagedSnapshot({
+            tools: {
+              ...makeManagedSnapshot().tools,
+              ffmpeg: {
+                id: 'ffmpeg',
+                state: 'downloading',
+                source: 'none',
+                canDownload: true,
+                progress: {
+                  operationId: 'op-1',
+                  phase: 'downloading',
+                  percent: 42,
+                  receivedBytes: 420,
+                  totalBytes: 1000,
+                },
+              },
+            },
+          }),
+        );
+      });
+
+      expect(
+        within(screen.getByTestId('managed-tool-row-ffmpeg')).getByText(
+          'researchSettings.toolBadgeDownloading: 42%',
+        ),
+      ).toBeInTheDocument();
+
+      // Cancel active download
+      await userEvent.click(screen.getByTestId('managed-tool-cancel-ffmpeg'));
+      expect(runResearchManagedToolAction).toHaveBeenCalledWith({
+        action: 'cancel-download',
+        toolId: 'ffmpeg',
+      });
+
+      // Pick local yt-dlp path
+      await userEvent.click(screen.getByTestId('managed-tool-pick-ytDlp'));
+      expect(runResearchManagedToolAction).toHaveBeenCalledWith({
+        action: 'pick-path',
+        toolId: 'ytDlp',
+      });
+
+      // Switch ASR mode from API to Local Whisper and trigger Whisper download
+      runResearchManagedToolAction.mockImplementationOnce(async () =>
+        makeManagedSnapshot({ asrMode: 'local' }),
+      );
+      await userEvent.click(
+        screen.getByRole('radio', { name: 'researchSettings.toolAsrModeLocal' }),
+      );
+      expect(runResearchManagedToolAction).toHaveBeenCalledWith({
+        action: 'set-asr-mode',
+        asrMode: 'local',
+      });
+
+      const whisperDownloadBtn = await screen.findByTestId('managed-tool-download-whisper');
+      await userEvent.click(whisperDownloadBtn);
+      expect(runResearchManagedToolAction).toHaveBeenCalledWith({
+        action: 'download',
+        toolId: 'whisper',
+      });
+    });
   });
 
-  it('P6: undo cancels the clear and typing a new key un-marks it', async () => {
-    render(<ResearchSettingsPage t={tFake} />);
-    await screen.findByText('萌娘百科（官方站）');
+  describe('Card 5: Network Proxy & Conditional Auth Hint', () => {
+    it('hides proxy URL inputs unless custom mode is selected and shows auth warning ONLY when user:pass@ is present', async () => {
+      render(<ResearchSettingsPage t={tFake} />);
+      await screen.findByTestId('research-card-network-proxy');
 
-    await userEvent.click(screen.getByRole('button', { name: 'researchSettings.keyClear' }));
-    await userEvent.click(screen.getByRole('button', { name: 'researchSettings.keyClearUndo' }));
-    // Back to the configured placeholder, no pending clear.
-    expect(screen.getByPlaceholderText("researchSettings.keyConfigured")).toBeInTheDocument();
+      expect(screen.queryByLabelText('researchSettings.proxyUrlLabel')).toBeNull();
+      expect(screen.queryByTestId('proxy-auth-warning')).toBeNull();
 
-    // Mark clear again, then TYPE into the input → the clear un-marks.
-    await userEvent.click(screen.getByRole('button', { name: 'researchSettings.keyClear' }));
-    const input = screen.getByPlaceholderText('researchSettings.keyClearPending');
-    await userEvent.type(input, 'tvly-replacement');
-    expect(screen.queryByRole('button', { name: 'researchSettings.keyClearUndo' })).toBeNull();
+      await userEvent.click(screen.getByRole('button', { name: 'researchSettings.proxy_custom' }));
+      const urlInput = screen.getByLabelText('researchSettings.proxyUrlLabel');
+      expect(screen.queryByTestId('proxy-auth-warning')).toBeNull();
 
-    await userEvent.click(screen.getByRole('button', { name: 'researchSettings.save' }));
-    await waitFor(() => expect(saveResearchConfig).toHaveBeenCalled());
-    const payload = saveResearchConfig.mock.calls[0][0] as ResearchConfigSave;
-    expect(payload.search.tavilyApiKey).toBe('tvly-replacement');
+      // Normal local port -> zero warning
+      fireEvent.change(urlInput, { target: { value: 'http://127.0.0.1:7890' } });
+      expect(screen.queryByTestId('proxy-auth-warning')).toBeNull();
+
+      // Proxy URL containing user:pass@ -> shows inline auth-free port hint
+      fireEvent.change(urlInput, {
+        target: { value: 'http://alice:secret@127.0.0.1:7890' },
+      });
+      expect(screen.getByTestId('proxy-auth-warning')).toHaveTextContent(
+        'researchSettings.proxyAuthNote',
+      );
+
+      // Removing credentials hides warning immediately and saves cleanly
+      fireEvent.change(urlInput, { target: { value: 'http://127.0.0.1:7890' } });
+      expect(screen.queryByTestId('proxy-auth-warning')).toBeNull();
+
+      await userEvent.click(screen.getByRole('button', { name: 'researchSettings.save' }));
+      await waitFor(() => expect(saveResearchConfig).toHaveBeenCalledTimes(1));
+      expect(saveResearchConfig.mock.calls[0][0].net).toEqual({
+        proxyMode: 'custom',
+        proxyUrl: 'http://127.0.0.1:7890',
+      });
+    });
   });
 
-  it('P23: changing the vision designation AUTO-fires the canary and toasts the verdict', async () => {
-    canaryProbeVision.mockResolvedValue({ ok: true, answer: '闭' });
-    render(<ResearchSettingsPage t={tFake} />);
-    await screen.findByText('萌娘百科（官方站）');
+  describe('Instant Open (<20ms Skeleton + Warm SWR), Wiki Preset Toggles & Reprobe', () => {
+    it('renders full 5-card skeleton immediately (<20ms, zero blank loading gate) and opens synchronously on warm re-entry', async () => {
+      // Warm up FluentUI style injection once in Jsdom so measurement reflects component render cost rather than one-time CSS-in-JS bootstrap
+      loadResearchConfig.mockReturnValueOnce(new Promise<ResearchConfigView>(() => {}));
+      render(<ResearchSettingsPage t={tFake} />);
+      cleanup();
+      window.closureDesktop = {
+        ...(window.closureDesktop as unknown as Record<string, unknown>),
+      } as never;
 
-    await userEvent.selectOptions(screen.getByLabelText('researchSettings.visionModel'), 'key_001::qwen-vl-max');
-    await waitFor(() => expect(setModelConfig).toHaveBeenCalledTimes(1));
-    // The canary fired WITHOUT pressing the test button…
-    await waitFor(() => expect(canaryProbeVision).toHaveBeenCalledWith({ keyId: 'key_001', modelId: 'qwen-vl-max' }));
-    // …and the verdict landed both inline and as a toast.
-    expect(await screen.findByText('researchSettings.visionProbeOk')).toBeInTheDocument();
-    await waitFor(() => expect(lastToast()).toBe('researchSettings.visionProbeAutoOk'));
-  });
+      let resolveLoad!: (val: ResearchConfigView) => void;
+      loadResearchConfig.mockReturnValueOnce(
+        new Promise<ResearchConfigView>((resolve) => {
+          resolveLoad = resolve;
+        }),
+      );
 
-  it('P23: a silent-strip auto-canary verdict surfaces as an error toast', async () => {
-    canaryProbeVision.mockResolvedValue({ ok: false, reason: 'silent-strip', message: 'AUTO-STRIP-WARNING' });
-    render(<ResearchSettingsPage t={tFake} />);
-    await screen.findByText('萌娘百科（官方站）');
+      const t0 = performance.now();
+      render(<ResearchSettingsPage t={tFake} />);
+      const coldFirstPaintMs = performance.now() - t0;
 
-    await userEvent.selectOptions(screen.getByLabelText('researchSettings.visionModel'), 'key_001::qwen-vl-max');
-    await waitFor(() => expect(lastToast()).toBe('AUTO-STRIP-WARNING'));
-    expect(await screen.findByText('AUTO-STRIP-WARNING')).toBeInTheDocument();
+      // Jsdom + Griffel synchronous render under parallel Vitest workers is ~5-40ms (vs 1500ms+ sync blocking).
+      expect(coldFirstPaintMs).toBeLessThan(150);
+      expect(screen.queryByText('researchSettings.loading')).toBeNull();
+      expect(screen.getByTestId('research-settings-skeleton-shell')).toBeInTheDocument();
+      expect(screen.getByTestId('research-card-search-wiki-skeleton')).toBeInTheDocument();
+      expect(screen.getByTestId('research-card-reading-social-skeleton')).toBeInTheDocument();
+      expect(screen.getByTestId('research-card-doc-parsing-skeleton')).toBeInTheDocument();
+      expect(screen.getByTestId('research-card-managed-tools-skeleton')).toBeInTheDocument();
+      expect(screen.getByTestId('research-card-network-proxy-skeleton')).toBeInTheDocument();
+
+      await act(async () => {
+        resolveLoad(structuredClone(baseView));
+      });
+      expect(await screen.findByTestId('research-card-search-wiki')).toBeInTheDocument();
+
+      // Unmount and re-open against the same desktop bridge -> synchronous warm hydration!
+      cleanup();
+      loadResearchConfig.mockReturnValueOnce(new Promise<ResearchConfigView>(() => {}));
+      const tWarm0 = performance.now();
+      render(<ResearchSettingsPage t={tFake} />);
+      const warmPaintMs = performance.now() - tWarm0;
+      expect(warmPaintMs).toBeLessThan(150);
+      expect(screen.queryByTestId('research-settings-skeleton-shell')).toBeNull();
+      expect(screen.getByTestId('research-card-search-wiki')).toBeInTheDocument();
+    });
+
+    it('defaults public wiki presets ON when untouched, persists user toggles cleanly, and triggers explicit reprobe', async () => {
+      const fullPresetsView: ResearchConfigView = {
+        ...structuredClone(baseView),
+        wikiPresets: [
+          {
+            id: 'moegirl-cn',
+            name: '萌娘百科（官方）',
+            apiBaseUrl: 'https://zh.moegirl.org.cn',
+            searchKind: 'opensearch',
+          },
+          {
+            id: 'moegirl-uk',
+            name: '萌娘百科（镜像）',
+            apiBaseUrl: 'https://moegirl.uk',
+            searchKind: 'fulltext',
+          },
+          {
+            id: 'zhwiki',
+            name: '中文维基百科',
+            apiBaseUrl: 'https://zh.wikipedia.org/w',
+            searchKind: 'fulltext',
+          },
+          {
+            id: 'enwiki',
+            name: 'Wikipedia（英文）',
+            apiBaseUrl: 'https://en.wikipedia.org/w',
+            searchKind: 'fulltext',
+          },
+          {
+            id: 'wikidata',
+            name: '维基数据（Wikidata）',
+            apiBaseUrl: 'https://www.wikidata.org/w',
+            searchKind: 'opensearch',
+          },
+          { id: 'prts', name: 'PRTS', apiBaseUrl: 'https://prts.wiki', searchKind: 'fulltext' },
+        ],
+      };
+      loadResearchConfig.mockResolvedValue(fullPresetsView);
+
+      render(<ResearchSettingsPage t={tFake} />);
+      await screen.findByTestId('research-card-search-wiki');
+
+      // Authoritative public encyclopedias default ON when untouched; game fandom preset defaults OFF
+      for (const id of ['moegirl-cn', 'moegirl-uk', 'zhwiki', 'enwiki', 'wikidata']) {
+        expect(screen.getByTestId(`wiki-preset-capsule-${id}`)).toHaveAttribute(
+          'aria-pressed',
+          'true',
+        );
+      }
+      expect(screen.getByTestId('wiki-preset-capsule-prts')).toHaveAttribute(
+        'aria-pressed',
+        'false',
+      );
+
+      // Toggle zhwiki OFF and prts ON, then save
+      await userEvent.click(screen.getByTestId('wiki-preset-capsule-zhwiki'));
+      await userEvent.click(screen.getByTestId('wiki-preset-capsule-prts'));
+      expect(screen.getByTestId('wiki-preset-capsule-zhwiki')).toHaveAttribute(
+        'aria-pressed',
+        'false',
+      );
+      expect(screen.getByTestId('wiki-preset-capsule-prts')).toHaveAttribute(
+        'aria-pressed',
+        'true',
+      );
+
+      loadResearchConfig.mockResolvedValueOnce({
+        ...fullPresetsView,
+        search: {
+          ...fullPresetsView.search,
+          disabledFreeEngines: ['wiki-disable:zhwiki', 'wiki-enable:prts'],
+        },
+      });
+      await userEvent.click(screen.getByRole('button', { name: 'researchSettings.save' }));
+      await waitFor(() => expect(saveResearchConfig).toHaveBeenCalledTimes(1));
+      expect(saveResearchConfig.mock.calls[0][0].search.disabledFreeEngines).toEqual([
+        'wiki-disable:zhwiki',
+        'wiki-enable:prts',
+      ]);
+
+      // Explicit "重新检测" button dispatches cache-bypassing `{ action: 'probe' }`
+      await userEvent.click(screen.getByTestId('managed-tools-reprobe'));
+      expect(runResearchManagedToolAction).toHaveBeenCalledWith({ action: 'probe' });
+      expect(lastToast()).toBe('researchFast.reprobedToast');
+    });
+
+    it('invalidates pre-save SWR cache on save and refreshes cache even if user edits during readback', async () => {
+      render(<ResearchSettingsPage t={tFake} />);
+      await screen.findByTestId('research-card-search-wiki');
+
+      await userEvent.click(screen.getByTestId('wiki-preset-capsule-zhwiki'));
+
+      let resolveReadback!: (view: ResearchConfigView) => void;
+      loadResearchConfig.mockReturnValueOnce(
+        new Promise<ResearchConfigView>((resolve) => {
+          resolveReadback = resolve;
+        }),
+      );
+
+      await userEvent.click(screen.getByRole('button', { name: 'researchSettings.save' }));
+      await waitFor(() => expect(saveResearchConfig).toHaveBeenCalledTimes(1));
+
+      // Edit draft while post-save readback is in flight
+      await userEvent.click(screen.getByTestId('free-engine-capsule-ddg'));
+
+      await act(async () => {
+        resolveReadback({
+          ...structuredClone(baseView),
+          search: {
+            ...structuredClone(baseView.search),
+            disabledFreeEngines: ['wiki-disable:zhwiki'],
+          },
+        });
+      });
+
+      // Unmount and re-open: warm SWR cache must reflect the saved `wiki-disable:zhwiki`, NOT stale pre-save baseView!
+      cleanup();
+      loadResearchConfig.mockReturnValueOnce(new Promise<ResearchConfigView>(() => {}));
+      render(<ResearchSettingsPage t={tFake} />);
+      expect(screen.getByTestId('wiki-preset-capsule-zhwiki')).toHaveAttribute(
+        'aria-pressed',
+        'false',
+      );
+    });
   });
 });

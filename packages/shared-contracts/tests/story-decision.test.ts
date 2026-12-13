@@ -147,9 +147,7 @@ describe('storyDecisionSchema（optional 字段 + superseded 链）', () => {
   });
 
   it('relatedEpisodeId 命中本章 episode（brief #8 filter 用）', () => {
-    const r = storyDecisionSchema.parse(
-      baseDecision({ relatedEpisodeId: 'ep3', status: 'open' }),
-    );
+    const r = storyDecisionSchema.parse(baseDecision({ relatedEpisodeId: 'ep3', status: 'open' }));
     expect(r.relatedEpisodeId).toBe('ep3');
   });
 

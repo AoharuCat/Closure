@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node
 import os from 'node:os';
 import path from 'node:path';
 import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { CraftHit, ResolvedModel } from '@orison/shared-contracts';
+import type { CraftHit, ResolvedModel } from '@closure/shared-contracts';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // E10.2b W6.2：craft eval runner 单元面——映射/参数提取/接线（mock searchCraft，零 db）。
@@ -23,7 +23,7 @@ import {
   listCraftEvalFiles,
   parseCraftEvalYaml,
   runCraftEval,
-} from '../main/db/craftRetrievalEval';
+} from './helpers/craftRetrievalEval';
 import type { RetrievalDeps } from '../main/db/closureRetrieval';
 
 const TMP_ROOT = mkdtempSync(path.join(os.tmpdir(), 'craft-eval-unit-'));
@@ -66,7 +66,13 @@ describe('craftRetrievalEval — hit 映射（CraftHit → EntryHit，scoreEvalC
     expect('vectorKind' in bare).toBe(false);
 
     const full = craftHitToEntryHit(
-      stubHit({ ftsRank: 1, vecDistance: 0.002, rerankScore: 0.9, summaryText: '简述', vectorKind: 'claim' }),
+      stubHit({
+        ftsRank: 1,
+        vecDistance: 0.002,
+        rerankScore: 0.9,
+        summaryText: '简述',
+        vectorKind: 'claim',
+      }),
     );
     expect(full.ftsRank).toBe(1);
     expect(full.vecDistance).toBe(0.002);
@@ -80,7 +86,13 @@ describe('craftRetrievalEval — craft 侧 yaml 参数提取（craftEvalParamsFr
   it('craft_type / tags 提取 + 无参数条目不入 map', () => {
     const raw = {
       cases: [
-        { id: 'a', query: 'q', expected: [{ entryId: 'e' }], craft_type: 'qingxu', tags: ['都市', '悬疑'] },
+        {
+          id: 'a',
+          query: 'q',
+          expected: [{ entryId: 'e' }],
+          craft_type: 'qingxu',
+          tags: ['都市', '悬疑'],
+        },
         { id: 'b', query: 'q', expected: [{ entryId: 'e' }] },
       ],
     };
@@ -148,7 +160,8 @@ describe('craftRetrievalEval — yaml 容错解析（parseCraftEvalYaml）', () 
 
   it('BOM 容忍（Windows 编辑器）+ yaml 语法坏 → null（整文件级，runner 计 skippedFiles）', () => {
     const bom = parseCraftEvalYaml(
-      String.fromCharCode(0xfeff) + 'cases:\n  - id: a\n    query: q\n    expected:\n      - entryId: e\n',
+      String.fromCharCode(0xfeff) +
+        'cases:\n  - id: a\n    query: q\n    expected:\n      - entryId: e\n',
     );
     expect(bom?.cases).toHaveLength(1);
     expect(parseCraftEvalYaml('cases: [unclosed')).toBeNull();
@@ -198,7 +211,15 @@ describe('craftRetrievalEval — 文件枚举（listCraftEvalFiles）', () => {
 
 describe('craftRetrievalEval — runner 接线（mock searchCraft：参数透传 + entryId 对齐打分）', () => {
   const deps: RetrievalDeps = {
-    resolveModel: () => ({ keyId: 'k', modelId: 'm', protocol: 'openai-compatible', baseUrl: 'http://x', apiKey: 's', capability: 'embedding' } as ResolvedModel),
+    resolveModel: () =>
+      ({
+        keyId: 'k',
+        modelId: 'm',
+        protocol: 'openai-compatible',
+        baseUrl: 'http://x',
+        apiKey: 's',
+        capability: 'embedding',
+      }) as ResolvedModel,
     embed: async () => [0, 1],
     resolveRerankModel: () => null,
   };
@@ -259,7 +280,12 @@ describe('craftRetrievalEval — runner 接线（mock searchCraft：参数透传
       deps,
     );
     expect(searchCraftMock).toHaveBeenNthCalledWith(2, '开篇钩子', { k: 5 }, deps);
-    expect(searchCraftMock).toHaveBeenNthCalledWith(3, '完全不存在的标记', { k: 5, craftType: 'fubi', tags: ['都市'] }, deps);
+    expect(searchCraftMock).toHaveBeenNthCalledWith(
+      3,
+      '完全不存在的标记',
+      { k: 5, craftType: 'fubi', tags: ['都市'] },
+      deps,
+    );
 
     const byId = new Map(report.run.perCase.map((p) => [p.caseId, p]));
     const hitSingle = byId.get('hit-single')!;

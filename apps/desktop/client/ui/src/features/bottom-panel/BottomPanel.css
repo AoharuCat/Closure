@@ -1,0 +1,12 @@
+.bottom-panel-tab.bottom-panel-tab:focus-visible {
+  outline: var(--focus-ring-width) solid var(--accent);
+  outline-offset: calc(-1 * var(--focus-ring-width));
+}
+
+.bottom-panel-action-btn.bottom-panel-action-btn {
+  height: 28px;
+  min-height: 28px;
+  padding-inline: var(--space-sm);
+  border-radius: var(--radius-2xs);
+  font-size: var(--fontSizeBase200, 12px);
+}

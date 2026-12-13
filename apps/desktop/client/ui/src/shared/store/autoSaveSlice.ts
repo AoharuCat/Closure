@@ -1,4 +1,5 @@
 import type { StateCreator } from 'zustand';
+import { registerProjectReset } from './resetRegistry';
 
 /** Lifecycle of an autosave pass, surfaced in the status bar. */
 export type SaveStatus = 'idle' | 'saving' | 'saved' | 'error';
@@ -14,11 +15,14 @@ export type AutoSaveSlice = {
   setLastSavedAt: (timestamp: number | null) => void;
 };
 
-export const createAutoSaveSlice: StateCreator<AutoSaveSlice, [], [], AutoSaveSlice> = (set) => ({
-  autoSaveEnabled: true,
-  saveStatus: 'idle',
-  lastSavedAt: null,
-  setAutoSaveEnabled: (enabled) => set({ autoSaveEnabled: enabled }),
-  setSaveStatus: (status) => set({ saveStatus: status }),
-  setLastSavedAt: (timestamp) => set({ lastSavedAt: timestamp }),
-});
+export const createAutoSaveSlice: StateCreator<AutoSaveSlice, [], [], AutoSaveSlice> = (set) => {
+  registerProjectReset(() => set({ saveStatus: 'idle', lastSavedAt: null }));
+  return {
+    autoSaveEnabled: true,
+    saveStatus: 'idle',
+    lastSavedAt: null,
+    setAutoSaveEnabled: (enabled) => set({ autoSaveEnabled: enabled }),
+    setSaveStatus: (status) => set({ saveStatus: status }),
+    setLastSavedAt: (timestamp) => set({ lastSavedAt: timestamp }),
+  };
+};

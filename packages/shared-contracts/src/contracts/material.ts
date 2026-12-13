@@ -1,6 +1,12 @@
 import { z } from 'zod';
+import { ratingScopeSchema } from './effective-rating-track';
 import { chunkChapter } from './chapter-chunking';
 import type { ChapterChunk } from './closure-retrieval';
+import {
+  LOCAL_VIDEO_FORMATS,
+  materialMediaEvidenceSchema,
+  materialTranscriptEvidenceSchema,
+} from './media-evidence';
 
 // ── Story 10.1：材料域 schema（统一材料层契约，Zod 单源，design §2.1）──
 //
@@ -133,6 +139,33 @@ export const materialChapterDetectionSchema = z.object({
 });
 
 /**
+ * durable 摄取失败的退避声明（gate-v4 §3，task2 2026-10-22 channel fix）。
+ *
+ * **语义边界**：这是「失败已登记 + 见证未变 → backfill 不重复登记/重解析」的**退避主张**，
+ * 绝不是「字节已消费」的证明——消费证明只有 `material.sourceByteHash`（解析内核读取
+ * boundary 处捕获），两者不可互换、不得互相冒充。
+ *
+ * - `reason`：durable 失败 reason（indexer DURABLE_INGEST_FAILURES 词表：parse-failed /
+ *   scanned / empty / too-large——transient〔read-failed/missing/invalid-path〕永不落此字段）。
+ * - `sourceSizeBytes`：失败时的源文件 stat 见证（size）。too-large 类失败的失效判据：
+ *   现时 size ≠ 见证 ⇒ 主张失效，须重登记（可能已可过限）。
+ * - `limitBytes`：触发拒绝的配置限见证（too-large → 摄取上限字节）。配置变化 ⇒ 主张失效。
+ * - `identity`：确定性失败身份 = sha256(reason + 见证)，**无任何时间成分**——同 reason 同
+ *   见证恒同值，backfill 侧重算比对用。不掺 ingestedAt/mtime（那会让退避比对永不命中）。
+ *
+ * 失效面（全套）：源文件变化 / 限变化 / 能力变化（reason 词表本身演进——退避判定要求
+ * reason 仍在 durable 集）/ 显式 reingest（直接走 registerMaterial，从不查退避）。
+ */
+export const materialFailureBackoffSchema = z.object({
+  reason: z.string(),
+  sourceSizeBytes: z.number().int().nonnegative().optional(),
+  limitBytes: z.number().int().nonnegative().optional(),
+  identity: z.string(),
+});
+
+export type MaterialFailureBackoff = z.infer<typeof materialFailureBackoffSchema>;
+
+/**
  * 材料质量元数据。
  *
  * - `ok`：总体质量旗（true = 无降级信号；false = 有扫描/编码/解析降级但不失败——诚实标注，
@@ -141,6 +174,8 @@ export const materialChapterDetectionSchema = z.object({
  * - `nonUtf8`：非 UTF-8 嫌疑（U+FFFD 替换符比率超阈，GBK 防护信号）。
  * - `parseNotes`：解析 notes（端点降级原因 / 硬骨头格式提示 / LLM 兜底失败原因等，人读）。
  * - `charCount`：归一化后干净文本字符数（UTF-16 code unit 计）。
+ * - `failureBackoff`：〔gate-v4 §3〕durable 失败行专用退避声明（见 materialFailureBackoffSchema）。
+ *   二态字段纪律：成功路径/未携带见证的行不出现。
  */
 export const materialQualitySchema = z.object({
   ok: z.boolean(),
@@ -149,6 +184,9 @@ export const materialQualitySchema = z.object({
   parseNotes: z.array(z.string()),
   charCount: z.number().int().nonnegative(),
   chapterDetection: materialChapterDetectionSchema,
+  transcriptEvidence: materialTranscriptEvidenceSchema.optional(),
+  mediaEvidence: materialMediaEvidenceSchema.optional(),
+  failureBackoff: materialFailureBackoffSchema.optional(),
 });
 
 export type MaterialQuality = z.infer<typeof materialQualitySchema>;
@@ -209,7 +247,17 @@ export type MaterialChunkSpan = z.infer<typeof materialChunkSpanSchema>;
  * E10.2a += 字幕三格式 srt/ass/vtt（解析归 contracts/subtitle-parsing.ts 纯函数，
  * 拼合文本经 LLM 书面化整理后进既有分章/索引管线）。
  */
-export const MATERIAL_FORMATS = ['txt', 'md', 'docx', 'pdf', 'epub', 'srt', 'ass', 'vtt'] as const;
+export const MATERIAL_FORMATS = [
+  'txt',
+  'md',
+  'docx',
+  'pdf',
+  'epub',
+  'srt',
+  'ass',
+  'vtt',
+  ...LOCAL_VIDEO_FORMATS,
+] as const;
 export type MaterialFormat = (typeof MATERIAL_FORMATS)[number];
 
 /**
@@ -217,8 +265,20 @@ export type MaterialFormat = (typeof MATERIAL_FORMATS)[number];
  *
  * `low-confidence`（F-09）：章界不可信（挂起人工校对）但**检索照常**——伪章/已有章照索引，
  * 章界与检索解耦，10.2 原料层兜底不断线。`pending`：摄取/索引进行中。
+ *
+ * `delete-pending`（task2 S7/ACS6，2026-10-21）：删除补偿挂起——`materials:delete` 的 unlink 因
+ * Windows 文件占用（EBUSY/EPERM）失败时**登记行保留**并置此状态（持久删除意图），补偿入口
+ * （register/reindex 门、backfill 扫描、watcher start sweep）重试 unlink；两文件都消失才算完成
+ * 并清行。行存在期间路径身份 materialId 阻止重登记——防「删失败 → 行清掉 → 文件还在 →
+ * watcher/backfill 重新登记」的静默复活（ACS6「不静默复活」）。
  */
-export const MATERIAL_STATUSES = ['pending', 'ready', 'low-confidence', 'failed'] as const;
+export const MATERIAL_STATUSES = [
+  'pending',
+  'ready',
+  'low-confidence',
+  'failed',
+  'delete-pending',
+] as const;
 export type MaterialStatus = (typeof MATERIAL_STATUSES)[number];
 
 /**
@@ -231,7 +291,13 @@ export type MaterialStatus = (typeof MATERIAL_STATUSES)[number];
  * - `kind`：材料种类——**开放字符串**（D6 预留②）：V1 恒 `prose`（小说/文档文本路径）；
  *   `event_stream` 等未来值（游戏对话事件流，同人期提取器实施）schema 不拒绝、代码不实现（AC9）。
  * - `contentHash`：原件内容指纹 `sha256:<64hex>`——幂等/增量判定底座（精确命中 skip +
- *   shingle 差分识别内容变更，attachmentMeta 先例在 shell）。
+ *   shingle 差分识别内容变更，attachmentMeta 先例在 shell）。注意这是**归一化文本**指纹
+ *   （BOM 剥除 + CRLF→LF 后 sha256；字幕走拼合文本）——原始源字节不可与它比较。
+ * - `sourceByteHash`（task2 S7，2026-10-21，optional）：**原始源字节**指纹 `sha256:<64hex>`
+ *   （readFileSync 原样 sha256）。与 contentHash 分工：mtime 保留换内容（rsync -t /
+ *   robocopy 真场景）的 backfill 快路径核验 + failed 行源变化的重新发现（ACS6「同mtime换
+ *   内容」「修复failed源」）。ABSENT ≠ 未知是否变化——legacy 行无此列时保持旧信任语义
+ *   （mtime 单轴），不强制重扫。行不可读（摄取时源已消失）也 ABSENT。
  */
 export const materialSchema = z.object({
   materialId: z.string().regex(/^mat-[0-9a-f]{12}$/),
@@ -245,6 +311,12 @@ export const materialSchema = z.object({
   chapters: z.array(materialChapterSpanSchema),
   chunkSpans: z.array(materialChunkSpanSchema),
   contentHash: z.string().regex(/^sha256:[0-9a-f]{64}$/),
+  sourceByteHash: z
+    .string()
+    .regex(/^sha256:[0-9a-f]{64}$/)
+    .optional(),
+  /** 物理双轨隔离分级作用域（Wave A1 路径 C：默认 'general'，保守判定成人材料写 'adult_only'，向后兼容旧行）。 */
+  ratingScope: ratingScopeSchema.optional(),
   status: z.enum(MATERIAL_STATUSES),
 });
 

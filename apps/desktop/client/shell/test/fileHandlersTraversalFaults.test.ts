@@ -46,11 +46,35 @@ vi.mock('../main/db/mentionLedgerDegrade', async (importOriginal) => ({
 vi.mock('../main/ipc/toolNotify', () => ({ notifyUI }));
 
 import { listFilesHandler, searchHandler } from '../main/ipc/toolHandlers/fileHandlers';
+import { nativeReadContextSchema } from '@closure/shared-contracts';
 
 const TMP = path.join(process.cwd(), 'test-tmp-file-handlers-traversal');
 
+// r4 D-C + P7：未知操作数无范围不列不读；本文件的 readdir 故障两侧对齐断言改在作者
+// 整书范围下跑（skipped 计数与故障路径和范围无关——机制断言面不变）。
+const AUTHOR_SCOPE = nativeReadContextSchema.parse({
+  version: 1,
+  projectPath: path.resolve(TMP),
+  sessionId: 's1',
+  workId: 'work-traversal',
+  originalRequestId: 'req-1',
+  target: { episodeId: 'ep-1' },
+  presentationOrder: { orderedEpisodeIds: ['ep-1'], witnessSha256: 'a'.repeat(64) },
+  h: { kind: 'whole-book-author-plan' },
+  t: { kind: 'unknown', reason: 'author-story-time-unspecified' },
+  pov: { kind: 'author' },
+  provenance: { source: 'manual-chapter', manualActionId: 'action-1' },
+  contextSha256: 'a'.repeat(64),
+});
+
 function ctx() {
-  return { params: {} as Record<string, unknown>, projectDir: TMP, sessionId: 's1', abort: new AbortController().signal };
+  return {
+    params: {} as Record<string, unknown>,
+    projectDir: TMP,
+    sessionId: 's1',
+    abort: new AbortController().signal,
+    readContext: AUTHOR_SCOPE,
+  };
 }
 
 describe('遍历面 readdir 失败：list / search 两侧一致跳过（CR-5）', () => {
@@ -73,7 +97,9 @@ describe('遍历面 readdir 失败：list / search 两侧一致跳过（CR-5）'
 
     const listed = res.output.split('\n').filter(Boolean);
     expect(listed).toContain('top.md');
-    expect(listed).toContain('sub/'); // 目录项本身可列（readdir 它才失败）
+    // r4 P7：目录可见性由合格后代派生——读不动的子目录贡献零合格后代，静默不列
+    //（旧形态先列目录再下钻；现形态先走子树再决定可见，skipped 计数不变）。
+    expect(listed).not.toContain('sub/');
     expect(listed).not.toContain('sub/inside.md'); // 下钻失败 → 子树无产出
     expect(res.metadata).toMatchObject({ skipped: 1 });
   });
@@ -89,12 +115,16 @@ describe('遍历面 readdir 失败：list / search 两侧一致跳过（CR-5）'
   });
 
   it('顶层指向文件：响亮失败（不落「空列表」——metadata 到不了模型，空列表无从分辨）', async () => {
-    await expect(listFilesHandler({ ...ctx(), params: { dirPath: 'top.md' } })).rejects.toThrow('不是目录：top.md');
+    await expect(listFilesHandler({ ...ctx(), params: { dirPath: 'top.md' } })).rejects.toThrow(
+      '不是目录：top.md',
+    );
   });
 
   it('顶层目录读不动：响亮失败（顶层是模型给的路由，静默空列表 = 无从自纠）', async () => {
     unreadableDirs.add(TMP);
 
-    await expect(listFilesHandler({ ...ctx(), params: { recursive: true } })).rejects.toThrow('目录读不动');
+    await expect(listFilesHandler({ ...ctx(), params: { recursive: true } })).rejects.toThrow(
+      '目录读不动',
+    );
   });
 });

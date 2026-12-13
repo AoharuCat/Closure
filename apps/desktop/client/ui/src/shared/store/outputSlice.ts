@@ -14,7 +14,9 @@ export type OutputEntry = {
 
 export type OutputSlice = {
   outputEntries: OutputEntry[];
-  appendOutputEntry: (entry: Omit<OutputEntry, 'id' | 'timestamp'> & { timestamp?: string }) => void;
+  appendOutputEntry: (
+    entry: Omit<OutputEntry, 'id' | 'timestamp'> & { timestamp?: string },
+  ) => void;
   clearOutputEntries: () => void;
 };
 

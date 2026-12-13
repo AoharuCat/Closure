@@ -1,0 +1,480 @@
+guide:
+  contentVersion: '2026-11-06.1'
+  appVersion: '0.5.0'
+  title: Get started with Closure
+  reopen: Reopen first-launch setup wizard
+  introduction: Explore in any order. Every setup step is optional; you can write without downloading models.
+  welcomeNew: Choose your preferences and discover your first writing steps.
+  welcomeExisting: Take a tour of the new features. Your existing settings stay in place.
+  welcomeUnknown: Explore the guide whenever you need it.
+  open: Open
+  settings: Go to settings
+  defer: Later
+  seen: Mark as read
+  skip: Skip for now
+  complete: Finish introduction
+  completed: Introduction complete. Optional resources can be added in settings at any time.
+  close: Close guide
+  dismiss: Dismiss tour
+  refresh: Refresh status
+  progressLabel: Reading progress
+  readinessLabel: Current capability status
+  read: Read
+  deferred: Deferred
+  unread: Not read
+  versionChanged: This introduction has been updated since your last visit.
+  version: 'Help {version} · Closure {appVersion}'
+  saved: Reading progress saved
+  saving: Saving reading progress
+  preferencesUnavailable: Preferences could not be read. You can explore the guide; progress will be saved once preferences become available.
+  saveFailed: Could not save progress. Please try again; your existing settings and capability states remain unchanged.
+  independent: Reading this guide never verifies an account, downloads a resource, or grants AI permission to edit.
+  optional: These resources support specific features. They are not prerequisites for basic editing.
+  resourceHelp: Open the existing resource settings for the current manifest, hardware guidance, license, disk requirements, download, cancellation and recovery controls. Returning here reuses those tasks and caches.
+  configuredNotice: Configured means a saved connection exists. It does not prove a successful request or account entitlement.
+  googleNotice: Antigravity and Studio webpage subscriptions, Developer API billing and the selected Vertex Cloud project are separate channels. Credit eligibility, balance and expiry remain unknown unless the service supplies them. An API key does not prove webpage subscription access.
+  mineruNotice: MinerU starts with local mode. Online API setup remains available on every device; a key alone neither changes mode nor uploads a document. Hardware advice is a recommendation.
+  imageNotice: "Local image-text embeddings are for search only, not image generation. Creation and reference edits use the target and account selected in Visual Studio; the optional Codex image channel is separate from retired legacy Codex writing."
+  codexNotice: "Applies only to legacy Codex writing configs saved before upgrading: general Codex writing is retired while existing links and native history stay intact—reassign affected roles manually in Model Roles. The Codex image channel stays independent; new users can ignore this."
+  migrationNotice: Migration status is unavailable because no published read port is connected. This guide does not scan or rename project directories. Use the existing project open and recovery flow.
+  projectRequired: Create or open a project to visit its writing features. You may skip every optional resource.
+  newProject: Create project
+  openProject: Open project
+  bytes: '{received} / {total} bytes'
+  totalBytes: 'Manifest size: {total} bytes'
+  sizeUnknown: Manifest size has not been reported here; see resource settings for hardware guidance.
+  platformSupport: 'Local platform support: {state}'
+  runtimeSupport: 'Runtime availability: {state}'
+  supported: Available
+  unsupported: Unavailable
+  model: 'Resource model or mode: {model}'
+  reason: 'Service report: {reason}'
+  capability: 'Generation: {generation} · Reference editing: {reference} · Account verification: {verification}'
+  status:
+    loading: Loading
+    unavailable: Unavailable
+    unknown: Unknown
+    unconfigured: Not configured
+    configured: Configured, not verified
+    retired: Retired
+    downloading: Downloading
+    verifying: Verifying
+    verified: Files verified
+    ready: Ready according to service
+    failed: Needs attention
+    cancelled: Cancelled
+    missing: Not downloaded
+    unloaded: Not loaded
+    unverified: Unverified
+  sections:
+    preferences: Interface preferences
+    connections: Writing connections
+    resources: Optional resources
+    images: Image generation
+    features: Feature tour
+  entries:
+    preferences:
+      sectionId: preferences
+      title: Make the workspace yours
+      body: Open Appearance for theme, color palette, reading font, size, interface zoom and visual effects. Changes use the existing controls, preview immediately and save to your current preferences.
+      route: 'settings:appearance'
+    language:
+      sectionId: preferences
+      title: Language and general preferences
+      body: Choose your interface language in General settings. Existing choices are retained; the guide never applies a recommended preset.
+      route: 'settings:general'
+    privacy:
+      sectionId: preferences
+      title: Privacy and diagnostics
+      body: Anonymous basic runtime statistics are on by default (version, platform, and coarse operation counts only—never manuscripts, prompts, or paths, and nothing is sent before acknowledgment). Error diagnostics and report uploads are off by default. Adjust below or open Privacy & diagnostics settings.
+      route: 'settings:privacy'
+    chatGPT:
+      sectionId: connections
+      title: Native ChatGPT plan
+      body: Use the existing ChatGPT connection in Models for login, explicit plan authorization, model selection and errors. It is separate from API key billing and image generation. A saved connection is not proof of a completed request.
+      route: 'settings:model'
+    api:
+      sectionId: connections
+      title: API key connections
+      body: Configure your provider and supported protocol in Models. Requests use that provider's own billing. Closure does not include an external gateway or silently change accounts.
+      route: 'settings:model'
+    antigravity:
+      sectionId: connections
+      title: Antigravity advanced CLI
+      body: Use the existing advanced CLI setup and its own authentication, consent and reported capabilities. Antigravity subscription or optional AI credits do not prove Vertex or Developer API credit eligibility.
+      route: 'settings:model'
+    claude:
+      sectionId: connections
+      title: Claude advanced CLI
+      body: Use the existing Claude CLI connection and its provider-owned login and permission controls. Reading this guide does not sign in or discover an executable.
+      route: 'settings:model'
+    googleStudio:
+      sectionId: connections
+      title: Google Studio webpage channel
+      body: Studio webpage access uses the configured qualified external deployment. A Google API key or an Ultra plan name does not establish deployment qualification or webpage allowance.
+      route: 'settings:model'
+    googleDeveloper:
+      sectionId: connections
+      title: Google Developer API
+      body: The Developer API uses its API key and API billing. Webpage subscription access and Cloud credits are separate; balance, expiry and applicability remain unknown.
+      route: 'settings:model'
+    googleVertex:
+      sectionId: connections
+      title: Google Vertex Cloud project
+      body: Vertex uses the explicitly selected identity, Cloud project and region. Cloud grants and self-paid funds are not inferred or added together. Check the actual channel's billing information.
+      route: 'settings:model'
+    codex:
+      sectionId: connections
+      title: "Legacy Codex Writing Migration (Existing Configs Only)"
+      body: "Only affects users who saved a Codex writing connection prior to upgrading: general Codex writing is retired, so pick a replacement model manually in Model Roles. New users do not need to configure this, and the image channel remains independent."
+      route: 'settings:model'
+    sqliteGraph:
+      sectionId: resources
+      title: Built-in SQLite story world graph
+      body: Bundled story world-state graph and chapter-by-chapter progression store enabled out of the box with zero external database dependencies, tracking foreshadowing, canon state, and knowledge boundaries.
+      route: 'settings:kb-index'
+    embedding:
+      sectionId: resources
+      title: Text and image retrieval embeddings
+      body: Embeddings support semantic retrieval of text, images and scanned pages. Models settings owns model selection, the exact resource manifest, download, verification and loading. Knowledge Base Index reports index readiness separately.
+      route: 'settings:model'
+    reranker:
+      sectionId: resources
+      title: Retrieval reranker
+      body: A reranker reorders retrieved text candidates; it is not a chat or image model. The existing model settings own its resource state, download, cancellation, loading and recovery. Retrieval can retain its existing fallback when unavailable.
+      route: 'settings:model'
+    localLlama:
+      sectionId: resources
+      title: H2O-Lightning-4B local decision model
+      body: Lightweight local llama.cpp routing and classification model that handles high-frequency retrieval routing and intent checks locally at zero API cost; supports bundled one-click binding or on-demand GGUF import.
+      route: 'settings:model'
+    mineru:
+      sectionId: resources
+      title: MinerU document parsing
+      body: MinerU parses PDFs and scans. Research settings owns local or explicitly selected online mode. Local is the first-use default. Online API configuration is available regardless of hardware; saving a key alone does not switch mode or upload files.
+      route: 'settings:research:doc-parser'
+    images:
+      sectionId: images
+      title: Native Visual Studio & visual assets
+      body: "Create covers and illustrations in the three-tab Image Studio workbench (Create & Direct / Queue & Batch / Deliver & Publish, with multi-image parallel tabs), bilingual prompt dictionaries, and Smart Visual Director; local embeddings are for retrieval only."
+      route: 'page:image_gen'
+    overview:
+      sectionId: features
+      title: Project overview, genre presets & guardrails
+      body: Configure project setup, one-click genre preset cascades, dual-track mainline and interlude serialization rules, and world-consistency guardrails in Overview.
+      route: 'page:overview'
+    editing:
+      sectionId: features
+      title: Writing, 14-dimension review & export
+      body: "Draft chapters in Writing with 14-dimension review, zero-cost local anti-cliché cleanup (protecting character dialogue and speech quirks), meaning-safe edits, and a prior-chapter-only baseline (spoiler-free); export illustrated EPUB 3, DOCX, PDF, and Markdown anytime."
+      route: 'page:writing'
+    discussion:
+      sectionId: features
+      title: AI Workbench, Multi-Model Council & DeepInquiry
+      body: "Collaborate across turns in the right-hand workbench, convene the Multi-Model Council, or run the true multi-open Deep Inquiry & Co-Reading workbench (parallel tabs, isolated shadow-branch merges, crash recovery) with clear author sign-off boundaries."
+      route: 'workbench'
+    retrieval:
+      sectionId: features
+      title: Materials, craft cards & deconstruction
+      body: "Import references or deconstruct samples into reusable craft cards and packs, backed by the global Knowledge & Presets Center (39 official craft guides across 10 languages — 390 guides total — plus 19 auto-invoked skills and cross-book packs)."
+      route: 'page:craft'
+    timeline:
+      sectionId: features
+      title: Plot Structure V3 & foreshadowing radar
+      body: Structure pairs isomorphic causal skeletons with the emotion reservoir, foreshadowing plant/payoff radar, and twist-fairness inspection for long-form arcs.
+      route: 'page:structure'
+    subagents:
+      sectionId: features
+      title: Subagents & Model Roles
+      body: "Track subagent coordination in the workbench, or configure primary models, council pools, and SillyTavern Compat & Dual-Track Generation in Settings › Model Roles."
+      route: 'settings:agent'
+    characters:
+      sectionId: features
+      title: Lore tiers, AuthorLock & Character Graph
+      body: Setting supports S/A/B/C character tiers, field-level AuthorLock protection, and custom system tables; Character Graph tracks chapter-scoped viewpoints alongside five-axis post-chapter world extraction.
+      route: 'page:character_graph'
+    atlas:
+      sectionId: features
+      title: World Atlas & World Simulation V2
+      body: Maintain spatial anchors, travel routes, and faction fog in World Atlas while World Simulation V2 drives active actor agendas and faction clocks.
+      route: 'page:world_map'
+    migration:
+      sectionId: features
+      title: Safe Delete, version history & recovery
+      body: "Preview a full reference impact scan with trash protection before deleting, roll back via Version History anytime, or safely open and recover existing local plaintext projects."
+      route: 'settings:about'
+  v2:
+    reopenWizard: Reopen first-launch setup wizard
+    openShowcaseTour: Open Magical Girl Rice Shower Live Tour
+    defaultBadge: Default
+    sandbox:
+      bannerTitle: '✨ Virtual Showcase · Magical Girl Rice Shower'
+      bannerSubtitle: Isolated sandbox—never added to your real bookshelf and consumes zero model quota
+      restartTour: '🎯 Restart 6-Stop Tour'
+      resetSandbox: '↺ Reset Showcase Sandbox'
+      exitAndCreate: '🚀 Exit & Create My Project'
+      readOnlyPromptNotice: This is a read-only zero-cost showcase sandbox. Create your own project to chat live with connected models.
+    tour:
+      stepCounter: 'Stop {current} of {total}'
+      prev: Previous
+      next: Next
+      skip: Skip tour
+      finishCreate: '🚀 Exit Showcase & Create My First Project'
+      finishStay: Stay & browse showcase freely
+      switchCharacterGraph: Peek at Character Graph
+      stop1Title: Project Setup & Consistency Guardrails
+      stop1Body: Inspect Magical Girl Rice Shower's "Public Mainline + Standalone Interlude Dual-Track" setup and six world-consistency guardrails preventing out-of-character drift.
+      stop2Title: Isomorphic Structure Cockpit
+      stop2Body: Click or hover the Chapter 4 convergence node and colored storyline lanes to see synchronized outline-and-graph highlighting with foreshadowing links.
+      stop3Title: Lore Cards & Dual-Identity Locks
+      stop3Body: Check Rice Shower's "Nightwatch · Blue Rose" dual-identity knowledge whitelist, chapter-bound temporal arcs, and the Core Persona Protection lock.
+      stop4Title: World Atlas & Character Graph
+      stop4Body: Explore spatial anchors and travel routes across St. Strait Academy City alongside chapter-scoped relationship graphs to prevent teleportation and spoilers.
+      stop5Title: "Writing Desk & Prior-Chapter-Only Baseline (Spoiler-Free)"
+      stop5Body: "Drafting Chapter 3 physically locks the world baseline to the end of Chapter 2, keeps SP interludes one-way sanitized, and runs zero-cost local anti-cliché cleanup protecting character dialogue and speech quirks."
+      stop6Title: Dual-Layer Purifier Director Workbench
+      stop6Body: Toggle between Closure and Liuli Huanmeng's chat bubbles—no matter how lively the chat persona is, the outline checks, cited review, and word-level prose diff stay 100% pure!
+  v3:
+    openWhatsNew: Open Feature Overview (What’s New)
+    helpMenuOnboarding: Onboarding Guide
+    helpMenuWhatsNew: Feature Overview
+    helpMenuShowcase: 'Try Demo Book: Magical Girl Rice Shower'
+    header:
+      fullBadge: 'Setup Guide · {current}/{total}'
+      whatsNewBadge: 'Closure 0.5.0 · Feature Overview'
+      localeSwitchAria: Switch interface language
+      localeZh: 中
+      localeEn: EN
+      closeAria: Close setup dialog
+      refreshStatus: Refresh detected status
+      steps:
+        step1: Appearance & Companion
+        step2: Connect AI Model
+        step3: Feature Overview
+        step4: Launch Demo
+    footer:
+      skipGuide: Skip guide
+      prevStep: Back
+      nextStep: Continue
+      skipModelConnect: Skip for now
+      browseShelf: Browse shelf
+      whatsNewDismiss: Got it, don’t show again
+      whatsNewShowcase: 'Try Magical Girl Rice Shower Demo'
+      whatsNewReopenFull: Run full setup wizard
+    step1:
+      title: Appearance & Companion
+      subtitle: Click to preview live across the workspace behind this window—editable anytime in Settings.
+      appearanceLabel: Theme & Color Palette
+      themeLight: Light
+      themeDark: Dark
+      themeSystem: System
+      paletteLabel: Color palette
+      paletteSakura: Sakura
+      paletteSerene: Serene
+      paletteSkyline: Skyline
+      personaLabel: Workbench Companion
+      purifierBadge: Chat only · 0 prose bleed
+      defaultBadge: Default
+      personaClosureName: Closure
+      personaClosureDesc: Sharp plot architect for wiring arcs & pacing checks
+      personaLiuliName: Catgirl Liuli Huanmeng
+      personaLiuliDesc: Lively muse for vivid sensory scenes & subtext
+      personaEditorName: Composed Editor
+      personaEditorDesc: Calm structural reviewer focused on hooks & flow
+      personaGentleName: Gentle Partner
+      personaGentleDesc: Warm listener for untangling blocks & emotions
+      privacyTitle: 100% local plaintext manuscripts
+      privacyBasicSwitch: Basic usage stats
+      privacyBasicAria: Anonymous basic runtime statistics (never includes manuscripts, prompts, or paths)
+      privacyDetailsBtn: Details
+    step2:
+      title: Connect Your First AI Text Model
+      subtitle: Connect any text model to unlock AI writing, or skip to write offline and explore the demo book.
+      statusReady: 'Ready: {channels} (primary writing slots auto-filled)'
+      statusOffline: Offline editing & the demo book work right away; connect any text model to unlock AI writing
+      statusLoading: Checking local CLIs and saved model channels…
+      rowCliTitle: Zero-Key Local CLI
+      rowCliDesc: Reuse signed-in Antigravity CLI or Claude Code CLI directly—no API key pasting
+      rowCliReady: Ready
+      rowCliUnconfigured: Not linked
+      rowCliAgyBtn: Antigravity
+      rowCliClaudeBtn: Claude CLI
+      rowSubTitle: Official Subscriptions (OAuth)
+      rowSubDesc: Connect your ChatGPT plan sign-in or Google Gemini / Vertex account
+      rowSubReady: Connected
+      rowSubAttention: Check auth
+      rowSubUnconfigured: Not set
+      rowSubChatGptBtn: ChatGPT
+      rowSubGoogleBtn: Google
+      rowApiTitle: API Keys & Local Servers
+      rowApiDesc: DeepSeek, OpenRouter, OpenAI, Anthropic, or local Ollama-compatible endpoints
+      rowApiReady: Configured
+      rowApiUnconfigured: Not set
+      rowApiAction: Configure
+      codexRetiredTitle: Retained Legacy Codex Writing Config (Retired)
+      codexRetiredDesc: Your saved connection & history remain intact; pick a replacement in Model Roles.
+      codexRetiredAction: Model Roles
+      budgetFootnote: Want to review model calls and usage costs? Visit
+      budgetSettingsLink: Settings › Usage
+      localDecisionNotice: "Built-in local auxiliary decision model detected (used for routing/evaluation only). Configure at least one writing model API or CLI to start AI writing."
+    step3:
+      title: Closure Full Feature Overview & Where to Find Everything
+      subtitle: Core writing tools plus Wave 6–12 capabilities—all ready out of the box or optional in Settings.
+      whatsNewTitle: Closure 0.5.0 Feature Overview
+      whatsNewPreservedBanner: All your existing settings and model configs are preserved. Explore every capability and where to open it.
+      optionalHint: Every advanced capability opens on demand from its page or Settings—nothing here is required now.
+      tabs:
+        writing: Workbench & Writing
+        world: World & Plot
+        research: Research & Modes
+        studio: Studio & Safety
+      cards:
+        writing_1:
+          title: Project Setup, Outlines & Chapter Drafting
+          entry: Overview / Outline / Writing
+          desc: "Move seamlessly from project guardrails and volume outlines to chapter drafting with a prior-chapter-only baseline (spoiler-free)."
+        writing_2:
+          title: AI Workbench Multi-Turn Collaboration & Writing Chain
+          entry: Right AI Workbench
+          desc: Brainstorm arcs and generate chapters step by step with chat-only persona isolation and explicit author sign-off.
+        writing_3:
+          title: 14-Dimension Review, Anti-Cliché & Meaning-Safe Polish
+          entry: Writing / Review Panel
+          desc: "Inspect 14 narrative and prose dimensions with meaning-preserving polish and zero-cost local anti-cliché cleanup (protecting character dialogue and speech quirks)."
+        writing_4:
+          title: Global Knowledge & Presets Center · Genre Cascades
+          entry: Craft / Overview
+          desc: "Includes 39 official craft guides (390 across 10 languages) and 19 auto-invoked skills; pick a genre to cascade style, guardrails, pacing, and schemas."
+        world_1:
+          title: Lore Cards (S/A/B/C Tiers · AuthorLock · System Tables)
+          entry: Setting
+          desc: Organize characters by tier, lock canon fields with AuthorLock, and customize realm, economy, or faction tables.
+        world_2:
+          title: Character Graph & Five-Axis World-State Extraction
+          entry: Character Graph / World Sidebar
+          desc: Track chapter-scoped viewpoints and automatically extract physical, relational, cognitive, emotional, and faction shifts.
+        world_3:
+          title: Plot Structure V3 (Causal Skeleton & Foreshadowing Radar)
+          entry: Structure
+          desc: Sync causal graphs with chapter outlines while tracking tension reservoirs, plant/payoff radar, and twist fairness.
+        world_4:
+          title: World Atlas & World Simulation V2
+          entry: World Map / Timeline
+          desc: Pin routes and faction fog to stop spatial errors, and simulate active actor agendas and faction clocks across arcs.
+        research_1:
+          title: Reference Materials, Craft Cards & Book Deconstruction
+          entry: Materials / Decon / Craft
+          desc: Import references or distill craft cards and cross-book packs to cite via the writing drawer or chat @-mentions.
+        research_2:
+          title: "Multi-Model Council & Multi-Tab Deep Inquiry"
+          entry: Workbench Header / Research
+          desc: "Convene a multi-model council to debate story turns, or run the true multi-open Deep Inquiry & Co-Reading workbench with parallel tabs, isolated shadow-branch merges, and crash recovery."
+        research_3:
+          title: Web Research & Document Parsing
+          entry: Settings › Research
+          desc: Fact-check details via web search before drafting, and parse PDFs or scans locally or online with MinerU.
+        research_4:
+          title: "SillyTavern Compat & Dual-Track Generation"
+          entry: Settings › Model Roles
+          desc: "All-ages rail auto-falls back to an uncensored direct-output model on refusal; R18 rail isolates user-supplied SillyTavern presets & scripts by default (zero bundled assets); TVD is available as an optional strict-judge mode."
+        studio_1:
+          title: Native Visual Studio & Smart Visual Director
+          entry: Image Gen / Settings › Dictionary
+          desc: "Three-tab Image Studio workbench (Create & Direct / Queue & Batch / Deliver & Publish, with parallel image tabs), bilingual prompt dictionaries, cover safe areas, and cross-page visual anchor sync."
+        studio_2:
+          title: Illustrated EPUB 3 / DOCX / PDF / Markdown Export
+          entry: Menu › File › Export
+          desc: Export formatted ebooks and manuscripts with illustrations while keeping source files as local UTF-8 plaintext.
+        studio_3:
+          title: "Safe Delete (Full Reference Scan) & Version History"
+          entry: Timeline Sidebar / Trash
+          desc: "Runs a full pre-delete reference scan with trash protection before removing items, and lets you roll back anytime via Version History."
+        studio_4:
+          title: "Slim Local AI Stack & Transparent Usage Ledger"
+          entry: "Settings › Usage / Model"
+          desc: "Unified built-in sqlite-vec with idle auto-unload of local models to save RAM; pure read-only usage ledger plus NovelAI real Anlas balance hard stop."
+    step4:
+      title: Ready to Launch
+      subtitle: Take a zero-cost tour inside the built-in demo book, or jump straight into your first project.
+      pillAppearance: 'Look ready: {theme} · {palette}'
+      pillModelReady: 'AI model ready'
+      pillModelOffline: 'Offline mode (connect anytime in Settings)'
+      showcaseBadge: 'Recommended · Zero Quota · Isolated Sandbox'
+      showcaseTitle: 'Magical Girl Rice Shower Live Demo'
+      showcaseDesc: Open the built-in read-only light novel sandbox for a 6-stop spotlight tour of causal structure, AuthorLocks, World Atlas, and zero-cost director replay—never mixes with your bookshelf.
+      showcaseCta: 'Enter Magical Girl Rice Shower Demo'
+      showcaseLaunching: 'Opening demo book…'
+      launchFailed: Could not open the demo book. You can retry, create your first project, or browse the shelf.
+      createTitle: Create My First Project Directly
+      createDesc: Skip the demo and create a blank novel or script project locally right away.
+      createCta: Create Project
+  tour:
+    stepCounter: "Stop {current} / {total}"
+    prev: "Previous"
+    next: "Next Stop"
+    skip: "Skip Tour"
+    switchToCharacterGraph: "View Character Graph"
+    switchToWorldAtlas: "Back to World Atlas"
+    finishPrimaryCta: "Exit Demo & Create My First Work"
+    finishSecondaryCta: "Stay & Browse Demo Freely"
+    dialogAriaLabel: "Magical Girl Rice Shower Live Spotlight Tour"
+    bannerTitle: "Virtual Demo Sandbox · Magical Girl Rice Shower"
+    bannerSubtitle: "Sandbox exploration never enters your real bookshelf or consumes any model quota"
+    bannerRestartTour: "Restart 6-Stop Tour"
+    bannerResetSandbox: "Reset Sandbox"
+    bannerExitCreate: "Exit & Create My Work"
+    welcomeOpenShowcase: "Try Magical Girl Rice Shower Live Demo"
+    welcomeOpenWizard: "First-Run Setup Wizard"
+    welcomeResumeWizard: "Resume Onboarding (Step {step}/{total})"
+    welcomeOpenWhatsNew: "Feature Overview"
+    aboutReopenWizard: "Reopen First-Run Setup Wizard"
+    aboutOpenWhatsNew: "View Feature Overview"
+    aboutOpenShowcaseTour: "Open Magical Girl Rice Shower Live Tour"
+    topBarHelpOnboarding: "Onboarding Guide"
+    topBarHelpWhatsNew: "Feature Overview"
+    topBarHelpShowcase: "Try Demo Book: Magical Girl Rice Shower"
+    paletteReopenWizard: "Reopen First-Run Setup Wizard"
+    paletteOpenWhatsNew: "Open Feature Overview (What’s New)"
+    paletteOpenShowcaseTour: "Open Magical Girl Rice Shower Live Tour"
+    sandboxReadonlyIntercept: "This is a read-only zero-billing showcase sandbox. Create your own work to connect models and chat freely."
+    sandboxReadonlyToast: "Magical Girl Rice Shower is a read-only demo sandbox—edits are disabled to protect the showcase. Click “Exit & Create My Work” in the top banner to create freely."
+    preparingView: Preparing this workspace view…
+    bridgeUnavailable: Showcase sandbox bridge is not available in this environment.
+    openSandboxFailed: "Failed to open demo sandbox: {detail}"
+    resetSandboxSuccess: Demo sandbox has been reset to its initial state.
+    resetSandboxFailed: "Failed to reset demo sandbox: {detail}"
+    steps:
+      overviewGuardrails:
+        title: Project Overview, Genre Presets & Guardrails
+        body: Inspect Magical Girl Rice Shower’s dual-track setup and six anti-collapse guardrails (power/economy ceilings, world laws, forbidden terms, and volume pacing). For your own books, apply one-click genre presets here alongside the global Knowledge & Presets Center in Craft.
+        hint: Click directly inside the spotlight to explore scale cards, genre presets, and volume bars.
+      structureCockpit:
+        title: Plot Structure V3 & Isomorphic Cockpit
+        body: The upper causal skeleton and lower chapter workbench share unified tracks—pairing Plot Structure V3’s tension reservoir, foreshadowing radar, and twist-fairness checks so you can trace storylines converging at Chapter 4’s Belltower node.
+        hint: Hover the Chapter 4 node or storyline lanes to trigger lockstep highlighting.
+      settingLocks:
+        title: Lore Codex, S/A/B/C Tiers & Author Locks
+        body: Lore cards support S/A/B/C character tiers, field-level AuthorLock protection, and custom power/economy/faction tables. Here you can inspect Rice Shower’s “Nightwatch · Blue Rose” dual-identity whitelist and chapter-bounded state evolution.
+        hint: Click character or location cards directly inside the spotlight to inspect visibility boundaries and locks.
+      worldAtlas:
+        title: World Atlas, Character Graph & World Sim
+        body: St. Strait Academy City’s Atlas anchors landmarks, travel routes, and faction fog to prevent spatial teleportation bugs; toggle to the chapter-scoped Character Graph for viewpoints, or pair with World & Timeline sidebars for World Simulation and What-if branches.
+        hint: Use the quick toggle below to switch between World Atlas and Character Graph.
+      writingK1Drawer:
+        title: Writing Stage, Prior-Chapter Reference & Visual Studio
+        body: "Drafting Chapter 3 locks the prior-chapter baseline (end of Chapter 2) to prevent spoilers, shields interlude spoilers, and runs zero-cost local anti-cliché cleanup protecting character dialogue and voice. Completed chapters auto-extract world updates, and Visual Studio keeps visual anchors in sync."
+        hint: Open the Reference Drawer in the toolbar to inspect prior-chapter facts, or explore Visual Studio in the left nav.
+      workbenchDirector:
+        title: Director Workbench, Cited Review & Launch
+        body: "Switch companion tones in the right-hand Director Workbench while inspecting 11-D outline checkups, cited multi-dimensional reviews, and word-level prose diffs—expressive chat with 100% pure prose. In real books, convene the Multi-Model Council, run multi-tab Deep Inquiry & Co-Reading sessions (parallel tabs, isolated shadow-branch merges, crash recovery) and book deconstruction, or reopen the Feature Overview anytime from Help."
+        hint: Exit the sandbox to create your first work, or stay to browse freely.
+    replay:
+      panelTitle: Zero-Billing Sandbox Replay
+      personaTabsAria: Companion Persona Tone
+      purifierPill: Dual-Purifier · 0-Byte Prose Bleed
+      chatToneOnly: Chat Tone Only
+      zeroPersonaBleed: 0 Persona Bleed
+      createMyWorkBtn: Create My Work
+      composerPlaceholder: Zero-billing demo mode — try pressing Send to test the billing guardrail…
+      composerAria: Sandbox message input
+      sendBtn: Send

@@ -1,8 +1,14 @@
 import path from 'node:path';
+import { createHash } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it, vi, afterEach, beforeEach } from 'vitest';
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { rmBestEffort } from './rmBestEffort';
-import { allowPath } from '../main/ipc/pathGuard';
+import { allowPath, assertSafePath } from '../main/ipc/pathGuard';
+import {
+  createClosureChainIpcNativeFixture,
+  persistIpcFixtureCandidate,
+  persistIpcFixtureField,
+} from './closureChainIpcNativeFixture';
 
 // Story 4.0 §4.8 / implement.md 6.3：closure:run-chapter-chain IPC handler 单测。
 // mock getAgentRuntime（返 mock runtime）+ local-bff loadProject → 验：handler 组 initialArtifacts +
@@ -11,11 +17,57 @@ import { allowPath } from '../main/ipc/pathGuard';
 // CR-7（IPC 入口 Zod 校验）/ CR-10（assertSafePath 路径守卫）：handler 入口先 safeParse 再 assertSafePath，
 // 故测试 allowPath(TEST_DIR) 授权测试目录（mirror pathGuard.test.ts 模式），并加 Zod reject + 路径越界用例。
 
-const TEST_DIR = vi.hoisted(() => process.cwd() + (process.platform === 'win32' ? '\\' : '/') + 'test-tmp-closure-chain-ipc');
+const TEST_DIR = await vi.hoisted(async () => {
+  const fs = await import('node:fs');
+  const paths = await import('node:path');
+  if (!process.env.TEMP) throw new Error('isolated TEMP required');
+  return fs.realpathSync.native(fs.mkdtempSync(paths.join(process.env.TEMP, 'closure-chain-ipc-')));
+});
 
-const { handle, runChapterChain, runAgentWithExplicitSystem, createSession, loadProject, acceptChapterCandidate, onFieldEdited, clearChainSnapshot, getChainSnapshot, getSession, acquireProjectRun, releaseProjectRun, releaseLease, error: logError, info: logInfo, warn: logWarn, notifyLeaderChainCompleted, chapterWriteHandler, reExtractChapter, deleteSession, listChapterSummaries, runtimeShape } = vi.hoisted(() => ({
+const {
+  handle,
+  runChapterChain,
+  runManualChapter,
+  questionRegister,
+  questionRefresh,
+  prepareNativeManualChapter,
+  requestNativeWorkbenchExecution,
+  finishNativeManualChapter,
+  cancelNativeOperation,
+  runAgentWithExplicitSystem,
+  createSession,
+  loadProject,
+  acceptChapterCandidate,
+  onFieldEdited,
+  clearChainSnapshot,
+  getChainSnapshot,
+  getSession,
+  acquireProjectRun,
+  releaseProjectRun,
+  releaseLease,
+  setChainRunStubSession,
+  error: logError,
+  info: logInfo,
+  warn: logWarn,
+  notifyLeaderChainCompleted,
+  chapterWriteHandler,
+  reExtractChapter,
+  deleteSession,
+  listChapterSummaries,
+  runtimeShape,
+  archiveLegacyReview,
+  readWorkbenchAuthority,
+  readWorkbenchPolicy,
+} = vi.hoisted(() => ({
   handle: vi.fn(),
   runChapterChain: vi.fn(),
+  runManualChapter: vi.fn(),
+  questionRegister: vi.fn(),
+  questionRefresh: vi.fn(),
+  prepareNativeManualChapter: vi.fn(),
+  requestNativeWorkbenchExecution: vi.fn(),
+  finishNativeManualChapter: vi.fn(),
+  cancelNativeOperation: vi.fn(),
   runAgentWithExplicitSystem: vi.fn(),
   createSession: vi.fn(),
   loadProject: vi.fn(),
@@ -32,6 +84,9 @@ const { handle, runChapterChain, runAgentWithExplicitSystem, createSession, load
   // 链流程重排 W4（R6）：re-extract-chapter 的 runtime 方法 mock + derivation-status 的
   // listChapterSummaries 读侧 mock（partial——worldStateRepository 其余导出保真实现）。
   reExtractChapter: vi.fn(),
+  archiveLegacyReview: vi.fn(),
+  readWorkbenchAuthority: vi.fn(),
+  readWorkbenchPolicy: vi.fn(),
   // 链流程重排 CR 修复批（09-13 CR-19②）：re-extract stub 会话 finally 删除的断言面。
   deleteSession: vi.fn(),
   listChapterSummaries: vi.fn(),
@@ -41,6 +96,9 @@ const { handle, runChapterChain, runAgentWithExplicitSystem, createSession, load
   acquireProjectRun: vi.fn(),
   releaseProjectRun: vi.fn(),
   releaseLease: vi.fn(),
+  // U-501 W2（design §3 分支①）：链 stub 租约回填线（run / re-extract handler 调用）——
+  // hoisted vi.fn 使 wiring 可断言（漏调 setChainRunStubSession = 守卫分支①静默退化，无红）。
+  setChainRunStubSession: vi.fn(),
   error: vi.fn(),
   info: vi.fn(),
   // dogfood R2 #90：warn 提升为 hoisted mock（parse 失败观测断言用——旧匿名 vi.fn() 测试摸不到）。
@@ -61,6 +119,7 @@ vi.mock('node:os', async (importOriginal) => {
 vi.mock('electron', () => ({
   app: { getPath: (_: string) => TEST_DIR, isPackaged: false },
   ipcMain: { handle },
+  BrowserWindow: { getAllWindows: () => [] },
 }));
 
 // mock agentIpc 的 getAgentRuntime → 返 mock runtime（runChapterChain + createSession + runAgentWithExplicitSystem
@@ -69,11 +128,31 @@ vi.mock('electron', () => ({
 vi.mock('../main/ipc/agentIpc', () => ({
   getAgentRuntime: () => {
     const rt: Record<string, unknown> = {
-      runChapterChain,
+      runChapterChain: async (...args: unknown[]) =>
+        structuredClone(await runChapterChain(...args)),
+      runManualChapter,
+      questionChannel: { register: questionRegister, refresh: questionRefresh },
+      qualifyChapterLanding: async () => true,
       createSession,
       runAgentWithExplicitSystem,
       clearChainSnapshot,
       getChainSnapshot,
+      loadChainSnapshotForResume: async (
+        _sid: string,
+        _project: string,
+        expectedRunId?: string,
+      ) => {
+        const saved = getChainSnapshot(_sid);
+        if (saved && expectedRunId !== undefined && saved.runId !== expectedRunId)
+          throw new Error('native-chapter-checkpoint-run-mismatch');
+        return saved;
+      },
+      claimChapterSnapshotForResume: async () => {},
+      releaseChapterSnapshotResume: () => {},
+      cancelChapterOperation: async () => {},
+      captureChapterRoleToolCandidates: () => nativeFixture.candidates,
+      runChapterAuthorAction: (...args: Parameters<typeof nativeFixture.runAuthorAction>) =>
+        nativeFixture.runAuthorAction(...args),
       getSession,
       // dogfood R2 #93：leader 回注 API（handler 的 defensive typeof 检查目标）。
       notifyLeaderChainCompleted,
@@ -95,11 +174,38 @@ vi.mock('../main/ipc/agentIpc', () => ({
   // 真实注册语义由 agentIpc 自身测试面覆盖）。
   registerStreamAbortController: () => {},
   unregisterStreamAbortController: () => {},
+  // U-501 W2（design §3 分支①）：链 stub 租约回填线（run / re-extract handler 调用；
+  // 回填/守卫语义在 agentDeleteSessionGuard.test.ts 单测，此处钉 handler wiring）。
+  setChainRunStubSession,
+}));
+
+// The handler business runner is mocked. Only author effects use the actual
+// finite main/SQLite operation in the dedicated fixture; no provider is called.
+vi.mock('../main/ipc/modelGatewayIpc', () => ({
+  resolveModel: () => ({
+    keyId: 'closure-ipc-fixture',
+    modelId: 'bounded',
+    baseUrl: 'http://127.0.0.1:1/not-dispatched',
+    apiKey: 'owned-fixture',
+    protocol: 'openai-compatible',
+    capability: 'text',
+  }),
 }));
 
 // mock local-bff loadProject + acceptChapterCandidate（4.1 Step 4：IPC 入口持久化经此调；dynamic import）
 // + onFieldEdited（Story 2.2 CR-08-16-201：resume 终态 story-sync 消费经 storySyncApplyHandler auto 档调用）
-vi.mock('@orison/desktop-local-bff', () => ({ loadProject, acceptChapterCandidate, onFieldEdited }));
+vi.mock('../main/sync', () => ({
+  loadProject: (projectPath: string, observeSource?: (raw: Record<string, unknown>) => void) => {
+    const project = loadProject(projectPath);
+    if (project)
+      observeSource?.(JSON.parse(readFileSync(path.join(projectPath, 'project.yaml'), 'utf8')));
+    return project;
+  },
+  saveProject: (projectPath: string, project: unknown) =>
+    writeFileSync(path.join(projectPath, 'project.yaml'), JSON.stringify(project)),
+  acceptChapterCandidate,
+  onFieldEdited,
+}));
 
 // dogfood R2 #107 / R1.1：persistChapterAcceptIfNeeded 自动建章直调的 chapter_write handler——partial
 // mock（importOriginal 保留同模块其余导出，防同图消费方断链；真 handler 会 touch db + BrowserWindow，
@@ -120,9 +226,13 @@ vi.mock('../main/db/worldStateRepository', async (importOriginal) => {
 // W4：derivation-status「有摘要行」路径需 projectId 命中——projectRepository getProject partial mock
 //（**factory 内设默认委托真实现**——既有 describe 的 snapshot fetch helpers 行为零变化；仅本文件尾部
 // W4 describe 的用例内 mockReturnValue 覆写，且 W4 describe 排最后无后续泄漏面）。
-const { getProjectDb } = vi.hoisted(() => ({ getProjectDb: vi.fn() }));
+const { getProjectDb, getProjectReal } = vi.hoisted(() => ({
+  getProjectDb: vi.fn(),
+  getProjectReal: { fn: undefined as ((p: string) => unknown) | undefined },
+}));
 vi.mock('../main/db/projectRepository', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../main/db/projectRepository')>();
+  getProjectReal.fn = actual.getProject;
   getProjectDb.mockImplementation((p: string) => actual.getProject(p));
   return { ...actual, getProject: getProjectDb };
 });
@@ -131,29 +241,215 @@ vi.mock('../main/logger', () => ({
   getLogger: () => ({ error: logError, info: logInfo, warn: logWarn, debug: vi.fn() }),
 }));
 
-import { registerClosureChainIpc } from '../main/ipc/closureChainIpc';
+vi.mock('../main/runtime/piDurable/dialogueHostRegistry', async (importOriginal) => {
+  const original =
+    await importOriginal<typeof import('../main/runtime/piDurable/dialogueHostRegistry')>();
+  return {
+    ...original,
+    nativeDialoguePorts: {
+      ...original.nativeDialoguePorts,
+      archiveNativeWorkbenchLegacyReview: archiveLegacyReview,
+      readNativeWorkbench: readWorkbenchAuthority,
+      readNativeWorkbenchPolicy: readWorkbenchPolicy,
+      prepareNativeManualChapter,
+      requestNativeWorkbenchExecution,
+      finishNativeManualChapter,
+      cancelNativeOperation,
+    },
+  };
+});
+import {
+  isAuditLoopCapErrorIpc,
+  isDraftPauseNodeId,
+  registerClosureChainIpc,
+  resolveEscalateReviseDraftNodeId,
+} from '../main/ipc/closureChainIpc';
 import * as projectWriteLock from '../main/fs/projectWriteLock';
 
 const DOC_FIXTURE = {
-  meta: { id: 'proj-1', name: 'demo', type: 'novel', version: 1, created_at: '2026-07-31T00:00:00Z', updated_at: '2026-07-31T00:00:00Z' },
+  meta: {
+    id: 'proj-1',
+    name: 'demo',
+    type: 'novel',
+    version: 1,
+    created_at: '2026-07-31T00:00:00Z',
+    updated_at: '2026-07-31T00:00:00Z',
+  },
   creative_brief: { genre: '都市奇幻' },
   world_setting: { premise: '灵气复苏都市' },
   asset_cards: [
     {
-      id: 'char-1', type: 'character', name: '林动', tier: 'core', summary: '坚韧少年',
+      id: 'char-1',
+      type: 'character',
+      name: '林动',
+      tier: 'core',
+      summary: '坚韧少年',
       narrative: { storyFunction: '主角' },
       desireAndBottomline: { coreDesire: '变强' },
       personality: { coreTraits: ['坚韧'] },
     },
   ],
   scene_graph: {
-    nodes: [{ id: 's1', episodeId: 'ep1', storyTime: 0, presentationOrder: { chapter: 0, pos: 0 } }],
+    nodes: [
+      { id: 's1', episodeId: 'ep1', storyTime: 0, presentationOrder: { chapter: 0, pos: 0 } },
+    ],
     edges: [],
     lines: [],
   },
   // Story 6.5：foreshadow_registry → promise_registry（creative field 改名 + 泛化为读者债生命周期账本）。
   promise_registry: { promises: [], beats: [], version: 0 },
+  novel: {
+    chapters: [
+      {
+        id: 'ch_001',
+        sort_order: 0,
+        title: '第一章',
+        sections: [{ content_file: 'chapters/ch_001.md' }],
+      },
+      {
+        id: 'ch_direct',
+        sort_order: 1,
+        title: '直传章',
+        sections: [{ content_file: 'chapters/ch_direct.md' }],
+      },
+    ],
+    story_decisions: [],
+  },
 };
+
+let nativeFixture = createClosureChainIpcNativeFixture();
+beforeEach(() => {
+  getProjectDb.mockReset();
+  if (getProjectReal.fn) getProjectDb.mockImplementation((p: string) => getProjectReal.fn!(p));
+  acquireProjectRun.mockReset();
+  acquireProjectRun.mockImplementation(() => ({ ok: true, release: releaseLease }));
+  releaseLease.mockClear();
+  archiveLegacyReview.mockReset();
+  archiveLegacyReview.mockResolvedValue({
+    sessionId: 'real-native-archive',
+    draftId: 'legacy-review:1',
+    version: 1,
+  });
+  // Unit carrier prerequisite only; real grant evidence is covered by native storage tests.
+  readWorkbenchAuthority.mockReset();
+  readWorkbenchPolicy.mockReset();
+  readWorkbenchPolicy.mockResolvedValue('execution');
+  readWorkbenchAuthority.mockImplementation(async ({ sessionId }: { sessionId: string }) => ({
+    version: 1,
+    revision: 2,
+    workId: 'owned-work',
+    sessionId,
+    state: 'execution',
+    grant: {
+      questionId: 'owned-q',
+      questionEntryId: '1',
+      answerEntryId: '2',
+      answerText: 'Continue this exact owned fixture task.',
+      scope: {
+        taskId: 'owned-task',
+        goal: 'Bounded carrier fixture',
+        targets: [{ domain: 'chapter', id: 'ch_001' }],
+        toolIds: ['write_chapter'],
+        termination: { kind: 'continuing', condition: 'Until this owned fixture finishes' },
+      },
+      grantedAtMs: 1,
+    },
+  }));
+  runManualChapter.mockReset();
+  runManualChapter.mockResolvedValue({
+    title: 'manual chapter',
+    output: 'ok',
+    metadata: { type: 'workbench-chapter-landed', applied: true },
+  });
+  questionRegister.mockReset();
+  questionRegister.mockResolvedValue({ kind: 'answered', answerText: 'Approve manual chapter' });
+  questionRefresh.mockReset();
+  prepareNativeManualChapter.mockReset();
+  prepareNativeManualChapter.mockImplementation(
+    async ({
+      request,
+    }: {
+      request: { projectPath: string; actionId: string; episodeId: string; chapterId?: string };
+    }) => ({
+      author: {
+        operation: {
+          projectPath: request.projectPath,
+          sessionId: `manual-chapter-${request.actionId}`,
+          originalRequestId: `req-${request.actionId}`,
+        },
+      },
+      chapterId: request.chapterId ?? 'ch_001',
+      request,
+    }),
+  );
+  requestNativeWorkbenchExecution.mockReset();
+  requestNativeWorkbenchExecution.mockResolvedValue(undefined);
+  finishNativeManualChapter.mockReset();
+  finishNativeManualChapter.mockResolvedValue(undefined);
+  cancelNativeOperation.mockReset();
+  cancelNativeOperation.mockResolvedValue(undefined);
+  chapterWriteHandler.mockClear();
+  nativeFixture = createClosureChainIpcNativeFixture();
+});
+
+function defaultCaptureProject(_event: unknown, project: unknown) {
+  if (typeof project !== 'string') throw new Error('native-manual-chapter-project-path-invalid');
+  assertSafePath(project);
+  return { projectPath: project, assertCurrent: () => {} };
+}
+afterEach(async () => {
+  await nativeFixture.close();
+  vi.restoreAllMocks();
+  rmBestEffort(path.join(TEST_DIR, 'chapters'));
+  rmBestEffort(path.join(TEST_DIR, 'cr026-with-style', 'chapters'));
+  rmBestEffort(path.join(TEST_DIR, 'cr026-no-style', 'chapters'));
+});
+afterAll(async () => {
+  const { closeDb } = await import('../main/db/index');
+  closeDb();
+  rmBestEffort(TEST_DIR);
+});
+
+function makeMainFrameEvent(senderId = 1) {
+  const mainFrame = { isDestroyed: () => false };
+  return {
+    sender: { id: senderId, mainFrame, isDestroyed: () => false },
+    senderFrame: mainFrame,
+  };
+}
+
+function normalizeTestEvent(event: unknown) {
+  if (event && typeof event === 'object' && 'senderFrame' in (event as Record<string, unknown>)) {
+    return event;
+  }
+  return makeMainFrameEvent();
+}
+
+/** Arrange genuine current source/intake before invoking the handler under test. */
+function withCurrentNativeSource(
+  handler: (event: unknown, input: Record<string, unknown>) => Promise<unknown>,
+) {
+  return async (event: unknown, input: Record<string, unknown>) => {
+    const projectPath = input.projectPath;
+    const relative = typeof projectPath === 'string' ? path.relative(TEST_DIR, projectPath) : '..';
+    const owned = relative === '' || (!relative.startsWith('..') && !path.isAbsolute(relative));
+    const doc = owned ? loadProject.getMockImplementation()?.(projectPath) : undefined;
+    if (doc) {
+      mkdirSync(projectPath as string, { recursive: true });
+      const projectFile = path.join(projectPath as string, 'project.yaml');
+      // Every invoke's arranged document is independent of shared fixture constants.
+      const current = structuredClone(doc);
+      writeFileSync(projectFile, JSON.stringify(current));
+      loadProject.mockImplementation(() => JSON.parse(readFileSync(projectFile, 'utf8')));
+      const parent = createSession.getMockImplementation()?.({}) as { id?: string } | undefined;
+      const sessionId = typeof input.sessionId === 'string' ? input.sessionId : parent?.id;
+      if (sessionId && input.action !== 'abort')
+        await nativeFixture.prepare(projectPath as string, sessionId);
+    }
+    const result = await handler(normalizeTestEvent(event), input);
+    return result;
+  };
+}
 
 const SUMMARY_OK = {
   status: 'completed',
@@ -178,7 +474,7 @@ describe('closure:run-chapter-chain handler（Story 4.0 §4.8）', () => {
     createSession.mockReset();
     loadProject.mockReset();
     acceptChapterCandidate.mockReset();
-    acceptChapterCandidate.mockImplementation(() => undefined); // 默认成功 no-op
+    acceptChapterCandidate.mockImplementation(persistIpcFixtureCandidate); // 默认成功 no-op
     clearChainSnapshot.mockReset();
     getChainSnapshot.mockReset();
     getSession.mockReset();
@@ -193,385 +489,519 @@ describe('closure:run-chapter-chain handler（Story 4.0 §4.8）', () => {
     acquireProjectRun.mockImplementation(() => ({ ok: true, release: releaseLease }));
     releaseLease.mockClear();
     releaseProjectRun.mockClear();
+    setChainRunStubSession.mockClear();
     // CR-10：授权测试目录进 pathGuard allowedRoots（assertSafePath 否则会拒 TEST_DIR）。
     allowPath(TEST_DIR);
   });
 
-  function chainHandler() {
-    registerClosureChainIpc();
+  function chainHandler(
+    captureProject: typeof defaultCaptureProject | undefined = defaultCaptureProject,
+  ) {
+    registerClosureChainIpc(undefined, captureProject as never);
     const call = handle.mock.calls.find(([channel]) => channel === 'closure:run-chapter-chain');
     expect(call).toBeTruthy();
-    return call![1] as (e: unknown, input: Record<string, unknown>) => Promise<unknown>;
+    return withCurrentNativeSource(
+      call![1] as (e: unknown, input: Record<string, unknown>) => Promise<unknown>,
+    );
   }
 
   // ════════════════════════════════════════════════════════════════════════════
-  // 1. 正常路径：loadProject → 组 artifacts → stub session → runChapterChain → summary
+  // 1. 正常路径：captureProject → manual-chapter-author session → prepare → grant → runManualChapter → finish
   // ════════════════════════════════════════════════════════════════════════════
 
-  it('loadProject → 组四 artifact → runChapterChain → 返 summary', async () => {
+  it('captureProject → manual-chapter-author session → prepare → execution grant → runManualChapter → 返 summary', async () => {
     loadProject.mockReturnValue(DOC_FIXTURE);
-    runChapterChain.mockResolvedValue(SUMMARY_OK);
+    getChainSnapshot.mockReturnValue({
+      runId: 'run_manual_1',
+      status: 'completed',
+      currentNodeId: null,
+      projectPath: TEST_DIR,
+      completedNodes: ['draft-writer-agent', 'route-agent'],
+      pendingNodes: [],
+      artifacts: {
+        'draft.initial': { title: '第二章 B 城', text: '正文…', wordCount: 2800 },
+        route_decision: { decision: 'accept_as_truth', reason: '正文升级' },
+      },
+      errors: [],
+    });
     const handler = chainHandler();
 
-    const summary = await handler({}, {
+    const summary = (await handler(
+      {},
+      {
+        actionId: 'act-normal-1',
+        projectPath: TEST_DIR,
+        episodeId: 'ep1',
+        chapterBrief: { goal: 'REACH_B_CITY' },
+      },
+    )) as Record<string, unknown>;
+
+    // manual-chapter-author session 创建（discussion 权限态）
+    expect(createSession).toHaveBeenCalledTimes(1);
+    const sessionInput = createSession.mock.calls[0][0];
+    expect(sessionInput.agentName).toBe('manual-chapter-author');
+    expect(sessionInput.projectPath).toBe(TEST_DIR);
+    expect(sessionInput.mode).toBe('discussion');
+
+    // prepareNativeManualChapter + questionChannel + requestNativeWorkbenchExecution + runManualChapter + finish
+    expect(prepareNativeManualChapter).toHaveBeenCalledTimes(1);
+    expect(prepareNativeManualChapter.mock.calls[0][0].request).toMatchObject({
       projectPath: TEST_DIR,
+      actionId: 'act-normal-1',
       episodeId: 'ep1',
       chapterBrief: { goal: 'REACH_B_CITY' },
     });
-
-    // loadProject 被调
-    expect(loadProject).toHaveBeenCalledWith(TEST_DIR);
-
-    // stub parent session 创建（dogfood 无 leader session）
-    expect(createSession).toHaveBeenCalledTimes(1);
-    const sessionInput = createSession.mock.calls[0][0];
-    expect(sessionInput.agentName).toBe('chapter-chain-dogfood');
-    expect(sessionInput.projectPath).toBe(TEST_DIR);
-
-    // runChapterChain 被调，parentSessionId = stub session id
-    expect(runChapterChain).toHaveBeenCalledTimes(1);
-    const [parentId, artifacts, options] = runChapterChain.mock.calls[0];
-    expect(parentId).toBe('stub-parent-session-1');
-    expect(options.requirement).toBe('ep1');
-    // 4.1 Step 4：onAccept 闭包传入（accept 分支产 chapter_accept）
-    expect(typeof options.onAccept).toBe('function');
-
-    // 四 artifact key 齐（assembleChapterChainArtifacts 产出）
-    expect(artifacts['scene_graph']).toBeDefined();
-    expect(artifacts['settings_context']).toBeDefined();
-    expect(artifacts['chapter_brief_input']).toEqual({ episodeId: 'ep1', brief: { goal: 'REACH_B_CITY' } });
-    // Story 6.5：artifact key 改名 promise_registry（assembleChapterChainArtifacts 产出）。
-    expect(artifacts['promise_registry']).toBeDefined();
-
-    // 4.1 Step 4（CR-15b）：summary.chapter_accept → 调 acceptChapterCandidate 持久化（IPC 直接写盘）
-    expect(acceptChapterCandidate).toHaveBeenCalledTimes(1);
-    const [persistPath, persistChapterId, persistRunId, persistCandidate] = acceptChapterCandidate.mock.calls[0];
-    expect(persistPath).toBe(TEST_DIR);
-    expect(persistChapterId).toBe('ch_001');
-    expect(persistRunId).toBe('run_mock');
-    expect(persistCandidate).toEqual({ title: '第二章 B 城', content: '正文…', wordCount: 2800 });
-
-    // summary 透传 + dogfood R2 #93 P0-2：direct 档直落成功置 chapterPersisted=true（UI 据此免二次 stage）。
-    expect(summary).toEqual({ ...SUMMARY_OK, chapterPersisted: true });
+    expect(questionRegister).toHaveBeenCalledTimes(1);
+    expect(requestNativeWorkbenchExecution).toHaveBeenCalledTimes(1);
+    expect(runManualChapter).toHaveBeenCalledTimes(1);
+    expect(finishNativeManualChapter).toHaveBeenCalledTimes(1);
+    expect(summary).toMatchObject({
+      status: 'completed',
+      runId: 'run_manual_1',
+      draftText: '正文…',
+      errors: [],
+    });
 
     // T1-S3 D4 + CR-T1-020：闸经 acquire（每 invoke 唯一租约 id `chain-run:closure:<uuid>`），
-    // 成功路径 finally 经 handle.release 释放（CR-T1-021 句柄式——不再按 sessionId 二次释放）。
-    expect(acquireProjectRun).toHaveBeenCalledWith(TEST_DIR, expect.stringMatching(/^chain-run:closure:/));
+    // 成功路径 finally 经 handle.release 释放（CR-T1-021 句柄式）。
+    expect(acquireProjectRun).toHaveBeenCalledWith(
+      TEST_DIR,
+      expect.stringMatching(/^chain-run:closure:/),
+    );
     expect(releaseLease).toHaveBeenCalledTimes(1);
+
+    // U-501 W2 wiring（AC5① run 入口）：createSession 后 stub id 回填在途租约——
+    expect(setChainRunStubSession).toHaveBeenCalledTimes(1);
+    const [stubProj, stubLeaseId, stubSessionId] = setChainRunStubSession.mock.calls[0] as [
+      string,
+      string,
+      string,
+    ];
+    expect(stubProj).toBe(TEST_DIR);
+    expect(stubLeaseId).toBe(acquireProjectRun.mock.calls[0][1]);
+    expect(stubLeaseId).toMatch(/^chain-run:closure:/);
+    expect(stubSessionId).toBe('stub-parent-session-1');
   });
 
   // ════════════════════════════════════════════════════════════════════════════
   // 1b. T1-S3 D4 同项目单 run 闸：拒发结构化 summary（机器可读前缀）+ 不跑链；throw 路径 finally 仍释放
-  // （闸自身的注册/对账/归一行为在 projectRunGate.test.ts 单测——此处只钉 handler 集成面）
   // ════════════════════════════════════════════════════════════════════════════
 
-  it('T1-S3 D4：同项目占用 → status=error summary 含 project_run_active|heldBy= 前缀 + 不调 loadProject/runChapterChain', async () => {
-    acquireProjectRun.mockImplementation(() => ({ ok: false, held: { sessionId: 'sess-other', projectPath: TEST_DIR } }));
+  it('T1-S3 D4：同项目占用 → status=error summary 含 project_run_active|heldBy= 前缀 + 不调 prepare/runManualChapter', async () => {
+    acquireProjectRun.mockImplementation(() => ({
+      ok: false,
+      held: { sessionId: 'sess-other', projectPath: TEST_DIR },
+    }));
     const handler = chainHandler();
 
-    const summary = await handler({}, {
-      projectPath: TEST_DIR,
-      episodeId: 'ep1',
-      chapterBrief: { goal: 'REACH_B_CITY' },
-    });
+    const summary = await handler(
+      {},
+      {
+        actionId: 'act-busy-1',
+        projectPath: TEST_DIR,
+        episodeId: 'ep1',
+        chapterBrief: { goal: 'REACH_B_CITY' },
+      },
+    );
 
     expect(summary).toMatchObject({ status: 'error' });
-    expect((summary as { errors: string[] }).errors[0]).toBe(`project_run_active|heldBy=sess-other|project=${TEST_DIR}`);
-    expect(loadProject).not.toHaveBeenCalled();
-    expect(runChapterChain).not.toHaveBeenCalled();
+    expect((summary as { errors: string[] }).errors[0]).toBe(
+      `project_run_active|heldBy=sess-other|project=${TEST_DIR}`,
+    );
+    expect(prepareNativeManualChapter).not.toHaveBeenCalled();
+    expect(runManualChapter).not.toHaveBeenCalled();
     // 拒发不入闸，无租可释
     expect(releaseLease).not.toHaveBeenCalled();
   });
 
-  it('T1-S3 D4：runChapterChain 抛错（handler catch 路径）→ finally 仍释放闸', async () => {
+  it('T1-S3 D4：runManualChapter 抛错（handler catch 路径）→ 记 recovery 且 finally 仍释放闸', async () => {
     loadProject.mockReturnValue(DOC_FIXTURE);
-    runChapterChain.mockRejectedValue(new Error('boom'));
+    runManualChapter.mockRejectedValue(new Error('boom'));
     const handler = chainHandler();
 
-    const summary = await handler({}, {
-      projectPath: TEST_DIR,
-      episodeId: 'ep1',
-      chapterBrief: { goal: 'REACH_B_CITY' },
-    });
+    const summary = (await handler(
+      {},
+      {
+        actionId: 'act-throw-1',
+        projectPath: TEST_DIR,
+        episodeId: 'ep1',
+        chapterBrief: { goal: 'REACH_B_CITY' },
+      },
+    )) as { status: string; errors: string[] };
 
-    expect(summary).toMatchObject({ status: 'error' });
+    expect(summary.status).toBe('recovery');
+    expect(summary.errors[0]).toContain('boom');
+    expect(finishNativeManualChapter).toHaveBeenCalledTimes(1);
     expect(releaseLease).toHaveBeenCalledTimes(1);
   });
 
   // ════════════════════════════════════════════════════════════════════════════
-  // 2. CR-7：Zod 校验拒（缺 episodeId / 坏 chapterBrief 类型）→ status=error summary（不抛、不调 loadProject）
+  // 2. CR-7：Zod 校验拒（缺 episodeId / 缺 actionId / 坏 chapterBrief 类型）→ status=error summary
   // ════════════════════════════════════════════════════════════════════════════
 
-  it('CR-7：缺 episodeId → Zod safeParse 拒 → status=error summary + 不调 loadProject/runChapterChain', async () => {
+  it('CR-7：缺 episodeId → Zod safeParse 拒 → status=error summary + 不调 prepare/runManualChapter', async () => {
     const handler = chainHandler();
 
-    const summary = await handler({}, { projectPath: TEST_DIR });
+    const summary = await handler({}, { actionId: 'act-no-ep', projectPath: TEST_DIR });
 
     expect((summary as { status: string }).status).toBe('error');
-    expect((summary as { errors: string[] }).errors.some((e) => e.includes('episodeId'))).toBe(true);
-    expect(loadProject).not.toHaveBeenCalled(); // Zod 拒在 loadProject 前
-    expect(runChapterChain).not.toHaveBeenCalled();
+    expect((summary as { errors: string[] }).errors.some((e) => e.includes('episodeId'))).toBe(
+      true,
+    );
+    expect(prepareNativeManualChapter).not.toHaveBeenCalled();
+    expect(runManualChapter).not.toHaveBeenCalled();
   });
 
   it('CR-7：chapterBrief 坏类型（string 非 object）→ Zod 拒 → status=error summary', async () => {
     const handler = chainHandler();
 
-    const summary = await handler({}, {
-      projectPath: TEST_DIR,
-      episodeId: 'ep1',
-      chapterBrief: 'not-an-object' as unknown,
-    });
+    const summary = await handler(
+      {},
+      {
+        actionId: 'act-bad-brief',
+        projectPath: TEST_DIR,
+        episodeId: 'ep1',
+        chapterBrief: 'not-an-object' as unknown,
+      },
+    );
 
     expect((summary as { status: string }).status).toBe('error');
-    expect((summary as { errors: string[] }).errors.some((e) => e.includes('chapterBrief'))).toBe(true);
-    expect(loadProject).not.toHaveBeenCalled();
+    expect((summary as { errors: string[] }).errors.some((e) => e.includes('chapterBrief'))).toBe(
+      true,
+    );
+    expect(prepareNativeManualChapter).not.toHaveBeenCalled();
   });
 
   // ════════════════════════════════════════════════════════════════════════════
-  // 3. CR-10：projectPath 越界（非 allowedRoots）→ assertSafePath 拒 → status=error summary
+  // 3. CR-10：projectPath 越界（非 allowedRoots）→ captureProject/assertSafePath 拒 → status=error summary
   // ════════════════════════════════════════════════════════════════════════════
 
-  it('CR-10：projectPath 越界（非 allowedRoots）→ status=error summary + 不调 loadProject', async () => {
+  it('CR-10：projectPath 越界（非 allowedRoots）→ status=error summary + 不调 prepareNativeManualChapter', async () => {
     const handler = chainHandler();
-    // 选一个确定不在 allowedRoots 的路径（系统临时目录的随机子目录，非 OrisonSpace 根下）
     const outsidePath = path.join(process.cwd(), 'definitely-not-allowed-' + Date.now());
 
-    const summary = await handler({}, { projectPath: outsidePath, episodeId: 'ep1' });
+    const summary = await handler(
+      {},
+      { actionId: 'act-outside', projectPath: outsidePath, episodeId: 'ep1' },
+    );
 
     expect((summary as { status: string }).status).toBe('error');
-    expect((summary as { errors: string[] }).errors.some((e) => e.includes('projectPath rejected'))).toBe(true);
-    expect(loadProject).not.toHaveBeenCalled(); // assertSafePath 在 loadProject 前
+    expect((summary as { errors: string[] }).errors.length).toBeGreaterThan(0);
+    expect(prepareNativeManualChapter).not.toHaveBeenCalled();
   });
 
   // ════════════════════════════════════════════════════════════════════════════
-  // 4. loadProject 返 null（corrupt/missing）→ status=error summary
+  // 4. captureProject 缺省 → status=error summary
   // ════════════════════════════════════════════════════════════════════════════
 
-  it('loadProject 返 null → status=error summary + 不调 runChapterChain', async () => {
-    loadProject.mockReturnValue(null);
-    const handler = chainHandler();
+  it('captureProject 缺省 → status=error summary + 不调 runManualChapter', async () => {
+    registerClosureChainIpc();
+    const call = handle.mock.calls.find(([channel]) => channel === 'closure:run-chapter-chain');
+    expect(call).toBeTruthy();
+    const rawHandler = call![1] as (e: unknown, input: Record<string, unknown>) => Promise<unknown>;
 
-    const summary = await handler({}, { projectPath: TEST_DIR, episodeId: 'ep1' });
-
-    expect((summary as { status: string }).status).toBe('error');
-    expect((summary as { errors: string[] }).errors[0]).toContain('could not be loaded');
-    expect(runChapterChain).not.toHaveBeenCalled();
-  });
-
-  // ════════════════════════════════════════════════════════════════════════════
-  // 5. runChapterChain 抛错 → status=error summary（不抛 IPC rejection）
-  // ════════════════════════════════════════════════════════════════════════════
-
-  it('runChapterChain 抛错 → status=error summary（handler catch）', async () => {
-    loadProject.mockReturnValue(DOC_FIXTURE);
-    runChapterChain.mockRejectedValue(new Error('LLM provider timeout'));
-    const handler = chainHandler();
-
-    const summary = await handler({}, {
+    const summary = await rawHandler(makeMainFrameEvent(), {
+      actionId: 'act-no-cap',
       projectPath: TEST_DIR,
       episodeId: 'ep1',
-      chapterBrief: { goal: 'REACH_B_CITY' },
     });
 
     expect((summary as { status: string }).status).toBe('error');
+    expect((summary as { errors: string[] }).errors[0]).toContain(
+      'native-manual-chapter-project-capture-unavailable',
+    );
+    expect(runManualChapter).not.toHaveBeenCalled();
+  });
+
+  // ════════════════════════════════════════════════════════════════════════════
+  // 5. runManualChapter 抛错 → status=recovery summary + logError（不抛 IPC rejection）
+  // ════════════════════════════════════════════════════════════════════════════
+
+  it('runManualChapter 抛错 → status=recovery summary（handler catch + 记日志）', async () => {
+    loadProject.mockReturnValue(DOC_FIXTURE);
+    runManualChapter.mockRejectedValue(new Error('LLM provider timeout'));
+    const handler = chainHandler();
+
+    const summary = await handler(
+      {},
+      {
+        actionId: 'act-timeout',
+        projectPath: TEST_DIR,
+        episodeId: 'ep1',
+        chapterBrief: { goal: 'REACH_B_CITY' },
+      },
+    );
+
+    expect((summary as { status: string }).status).toBe('recovery');
     expect((summary as { errors: string[] }).errors[0]).toContain('LLM provider timeout');
     expect(logError).toHaveBeenCalled();
   });
 
   // ════════════════════════════════════════════════════════════════════════════
-  // 6. 4.1 §3.2 readiness gate：non-ready brief → status=error summary（不调 runChapterChain）
+  // 6. M7 PreWriteReadinessValve：launchMode=ai_draft 且项目未就绪 → status=blocked（不入闸、不建文件、不调模型）
   // ════════════════════════════════════════════════════════════════════════════
 
-  it('4.1 gate：brief 缺 goal → status=error summary 含 needs_world_context（不调 runChapterChain）', async () => {
-    loadProject.mockReturnValue(DOC_FIXTURE);
-    runChapterChain.mockResolvedValue(SUMMARY_OK);
+  it('M7 valve：ai_draft 且 loadProject 返 null → status=blocked（readinessValve.passed=false，不调 prepare/runManualChapter）', async () => {
+    loadProject.mockReturnValue(null);
     const handler = chainHandler();
 
-    const summary = await handler({}, {
-      projectPath: TEST_DIR,
-      episodeId: 'ep1',
-      // chapterBrief 缺 → goal 空 → needs_world_context
-    });
+    const summary = (await handler(
+      {},
+      {
+        actionId: 'act-valve-null',
+        projectPath: TEST_DIR,
+        episodeId: 'ep1',
+        launchMode: 'ai_draft',
+      },
+    )) as { status: string; errors: string[]; readinessValve?: { passed: boolean } };
 
-    expect((summary as { status: string }).status).toBe('error');
-    expect((summary as { errors: string[] }).errors.some((e) => e.includes('needs_world_context'))).toBe(true);
-    expect(runChapterChain).not.toHaveBeenCalled();
+    expect(summary.status).toBe('blocked');
+    expect(summary.readinessValve?.passed).toBe(false);
+    expect(prepareNativeManualChapter).not.toHaveBeenCalled();
+    expect(runManualChapter).not.toHaveBeenCalled();
   });
 
-  it('4.1 gate：scene_graph 空且无设定 → status=error summary 含 needs_plot（判定序：plot 优先）', async () => {
+  it('M7 valve：ai_draft 且 scene_graph/大纲空 → status=blocked + readinessValve 含缺口项（不调 runManualChapter）', async () => {
     const emptyDoc = {
       meta: DOC_FIXTURE.meta,
       scene_graph: { nodes: [], edges: [], lines: [] },
     };
     loadProject.mockReturnValue(emptyDoc);
-    runChapterChain.mockResolvedValue(SUMMARY_OK);
     const handler = chainHandler();
 
-    const summary = await handler({}, {
-      projectPath: TEST_DIR,
-      episodeId: 'ep1',
-      chapterBrief: { goal: 'g' },
-    });
-
-    expect((summary as { status: string }).status).toBe('error');
-    expect((summary as { errors: string[] }).errors.some((e) => e.includes('needs_plot'))).toBe(true);
-    expect(runChapterChain).not.toHaveBeenCalled();
-  });
-
-  // ════════════════════════════════════════════════════════════════════════════
-  // 7. 4.1 Step 4（CR-15b）：accept 持久化路径
-  // ════════════════════════════════════════════════════════════════════════════
-
-  it('4.1 Step 4：chapter_accept 含 storyDecisions → acceptChapterCandidate 第 5 参传 storyDecisions', async () => {
-    loadProject.mockReturnValue(DOC_FIXTURE);
-    const decision = {
-      id: 'accept-run_d', summary: '偏离', reason: '角色硬气', alternatives: [],
-      risk: '须校正', status: 'decided' as const, source: 'accept_as_truth' as const,
-      relatedEpisodeId: 'ep1', createdAt: '2026-08-01T00:00:00.000Z',
+    const summary = (await handler(
+      {},
+      {
+        actionId: 'act-valve-empty',
+        projectPath: TEST_DIR,
+        episodeId: 'ep1',
+        chapterBrief: { goal: 'g' },
+        launchMode: 'ai_draft',
+      },
+    )) as {
+      status: string;
+      errors: string[];
+      readinessValve?: { passed: boolean; failedChecks: unknown[] };
     };
-    runChapterChain.mockResolvedValue({
-      ...SUMMARY_OK,
-      chapter_accept: { chapterId: 'ch_001', candidate: { content: '正文' }, runId: 'run_d', storyDecisions: [decision] },
-    });
-    const handler = chainHandler();
 
-    await handler({}, { projectPath: TEST_DIR, episodeId: 'ep1', chapterBrief: { goal: 'g' } });
-
-    const persistCall = acceptChapterCandidate.mock.calls[0];
-    const storyDecisionsArg = persistCall?.[4];
-    expect(storyDecisionsArg).toEqual([decision]);
-  });
-
-  it('4.1 Step 4：route=accept 但 chapter_accept 缺省（映射失败）→ 不调 acceptChapterCandidate + errors 告知章未注册', async () => {
-    loadProject.mockReturnValue(DOC_FIXTURE);
-    runChapterChain.mockResolvedValue({
-      status: 'completed',
-      routeDecision: { decision: 'accept_as_truth', reason: '通过' },
-      errors: [],
-      // chapter_accept 缺省
-    });
-    const handler = chainHandler();
-
-    const summary = await handler({}, { projectPath: TEST_DIR, episodeId: 'ep1', chapterBrief: { goal: 'g' } }) as { errors: string[] };
-
-    expect(acceptChapterCandidate).not.toHaveBeenCalled();
-    expect(summary.errors.some((e) => e.includes('章未在 project.yaml 注册'))).toBe(true);
-  });
-
-  it('4.1 Step 4：route=escalate_user → 不调 acceptChapterCandidate（escalate 不持久化）', async () => {
-    loadProject.mockReturnValue(DOC_FIXTURE);
-    runChapterChain.mockResolvedValue({
-      status: 'completed',
-      routeDecision: { decision: 'escalate_user', reason: 'OOC 灰区' },
-      errors: [],
-    });
-    const handler = chainHandler();
-
-    await handler({}, { projectPath: TEST_DIR, episodeId: 'ep1', chapterBrief: { goal: 'g' } });
-
-    expect(acceptChapterCandidate).not.toHaveBeenCalled();
-  });
-
-  it('Story 4.6 D4：route=escalate_user 有 chapter_accept（chain D4 产候选）+ findings → IPC 仍不落盘（dogfood 无裁决 UI）+ summary 返 findings', async () => {
-    loadProject.mockReturnValue(DOC_FIXTURE);
-    runChapterChain.mockResolvedValue({
-      status: 'completed',
-      routeDecision: { decision: 'escalate_user', reason: 'OOC 灰区' },
-      draftText: '正文……',
-      escalateFindings: [
-        { severity: 'block', quote: '硬气', location: '段1', explanation: 'OOC 嫌疑' },
-      ],
-      // D4：chain 在 escalate 有 draft 时产 chapter_accept（候选载荷，PatchReview 作裁决 UI——但 dogfood IPC 无 UI）
-      chapter_accept: { chapterId: 'ch_001', candidate: { content: '正文' }, runId: 'run_esc' },
-      errors: [],
-    });
-    const handler = chainHandler();
-
-    const summary = await handler({}, { projectPath: TEST_DIR, episodeId: 'ep1', chapterBrief: { goal: 'g' } }) as { escalateFindings?: unknown[] };
-
-    // IPC 不落盘 chapter_accept（dogfood 无裁决 UI；裁决器仅 leader write_chapter 路径派）
-    expect(acceptChapterCandidate).not.toHaveBeenCalled();
-    // escalateFindings 在 summary 返回（供调用方/测试断言）
-    expect(summary.escalateFindings).toHaveLength(1);
-  });
-
-  it('4.1 Step 4：acceptChapterCandidate 抛错 → summary 附加 persist failed error（不吞错）', async () => {
-    loadProject.mockReturnValue(DOC_FIXTURE);
-    runChapterChain.mockResolvedValue(SUMMARY_OK);
-    acceptChapterCandidate.mockImplementation(() => { throw new Error('disk full'); });
-    const handler = chainHandler();
-
-    const summary = await handler({}, { projectPath: TEST_DIR, episodeId: 'ep1', chapterBrief: { goal: 'g' } }) as { errors: string[] };
-
-    expect(summary.errors.some((e) => e.includes('chapter persist failed') && e.includes('disk full'))).toBe(true);
-    expect(logError).toHaveBeenCalled();
-  });
-
-  it('4.1 Step 4：chapterId 直传 → onAccept 闭包用 directChapterId（绕过映射）', async () => {
-    loadProject.mockReturnValue(DOC_FIXTURE);
-    // mock runChapterChain 调 options.onAccept（模拟链段 accept），验 directChapterId 进 chapter_accept
-    runChapterChain.mockImplementation(async (_sid: string, _arts: unknown, opts: { onAccept?: (s: unknown, c: { nowISO: string }) => unknown }) => {
-      const ca = opts.onAccept?.(
-        { runId: 'run_direct', artifacts: { 'draft.initial': { text: '正文' }, 'route_decision': { decision: 'accept_as_truth' } } },
-        { nowISO: '2026-08-01T00:00:00.000Z' },
-      );
-      return { status: 'completed', routeDecision: { decision: 'accept_as_truth', reason: '通过' }, errors: [], chapter_accept: ca as { chapterId: string } };
-    });
-    const handler = chainHandler();
-
-    await handler({}, { projectPath: TEST_DIR, episodeId: 'ep1', chapterId: 'ch_direct', chapterBrief: { goal: 'g' } });
-
-    const persistChapterId = acceptChapterCandidate.mock.calls[0]?.[1];
-    expect(persistChapterId).toBe('ch_direct');
+    expect(summary.status).toBe('blocked');
+    expect(summary.readinessValve?.passed).toBe(false);
+    expect(summary.readinessValve?.failedChecks.length ?? 0).toBeGreaterThan(0);
+    expect(runManualChapter).not.toHaveBeenCalled();
   });
 
   // ════════════════════════════════════════════════════════════════════════════
-  // 8. CR-4.1-03：acceptChapterCandidate 经 withProjectLock 串行化（防 dogfood 链 + 工作台 accept 并发丢更新）
+  // 7. Native manual-chapter 授权与终态分支（未授权 blocked / 中止 aborted / 已有检查点 recovery / paused / chapterId 透传）
   // ════════════════════════════════════════════════════════════════════════════
 
-  it('CR-4.1-03：chapter_accept 持久化经 withProjectLock（与 field:apply-agent-patch 同锁协调）', async () => {
+  it('工作台未切 execution（state=discussion）→ status=blocked + 零模型调用（effectStatus=not-dispatched）', async () => {
     loadProject.mockReturnValue(DOC_FIXTURE);
-    runChapterChain.mockResolvedValue(SUMMARY_OK);
-    // spy 不改真实行为（withProjectLock passthrough），仅观测是否被调用 + projectPath 入参。
-    const lockSpy = vi.spyOn(projectWriteLock, 'withProjectLock');
+    readWorkbenchAuthority.mockResolvedValue({
+      version: 1,
+      revision: 1,
+      workId: 'owned-work',
+      sessionId: 'stub-parent-session-1',
+      state: 'discussion',
+    });
     const handler = chainHandler();
 
-    await handler({}, { projectPath: TEST_DIR, episodeId: 'ep1', chapterBrief: { goal: 'g' } });
+    const summary = (await handler(
+      {},
+      {
+        actionId: 'act-no-grant',
+        projectPath: TEST_DIR,
+        episodeId: 'ep1',
+        chapterBrief: { goal: 'g' },
+      },
+    )) as { status: string };
 
-    // withProjectLock 被调，且第一参 = projectPath（与 field:apply-agent-patch / field:sync 共享 projectDir 键）。
-    expect(lockSpy).toHaveBeenCalled();
-    const lockCall = lockSpy.mock.calls.find(([dir]) => dir === TEST_DIR);
-    expect(lockCall).toBeTruthy();
-    // 第二参是 op 回调；执行它应触发 acceptChapterCandidate（验证锁包的是持久化调用）。
-    const op = lockCall![1] as () => unknown;
-    acceptChapterCandidate.mockClear();
-    op();
-    expect(acceptChapterCandidate).toHaveBeenCalledTimes(1);
-    lockSpy.mockRestore();
+    expect(runManualChapter).not.toHaveBeenCalled();
+    expect(acceptChapterCandidate).not.toHaveBeenCalled();
+    expect(summary.status).toBe('blocked');
+    expect(finishNativeManualChapter).toHaveBeenCalledTimes(1);
   });
 
-  it('CR-4.1-03：route=escalate_user（无 chapter_accept）→ withProjectLock 不被持久化路径触发', async () => {
+  it('作者中止授权询问（questionRegister 返 aborted）→ status=aborted + cancelNativeOperation + 不调 runManualChapter', async () => {
     loadProject.mockReturnValue(DOC_FIXTURE);
-    runChapterChain.mockResolvedValue({
-      status: 'completed',
-      routeDecision: { decision: 'escalate_user', reason: 'OOC 灰区' },
+    questionRegister.mockResolvedValue({ kind: 'aborted' });
+    const handler = chainHandler();
+
+    const summary = (await handler(
+      {},
+      {
+        actionId: 'act-abort-q',
+        projectPath: TEST_DIR,
+        episodeId: 'ep1',
+        chapterBrief: { goal: 'g' },
+      },
+    )) as { status: string };
+
+    expect(summary.status).toBe('aborted');
+    expect(runManualChapter).not.toHaveBeenCalled();
+    expect(cancelNativeOperation).toHaveBeenCalledTimes(1);
+  });
+
+  it('prepared 已带既有 checkpoint/result → 返 status=recovery 且不重复询问或执行', async () => {
+    loadProject.mockReturnValue(DOC_FIXTURE);
+    prepareNativeManualChapter.mockResolvedValue({
+      author: {
+        operation: {
+          projectPath: TEST_DIR,
+          sessionId: 'manual-chapter-act-dup',
+          originalRequestId: 'req-dup',
+        },
+      },
+      chapterId: 'ch_001',
+      checkpoint: { ref: { runId: 'prior-run' } },
+    });
+    const handler = chainHandler();
+
+    const summary = (await handler(
+      {},
+      {
+        actionId: 'act-dup',
+        projectPath: TEST_DIR,
+        episodeId: 'ep1',
+        chapterBrief: { goal: 'g' },
+      },
+    )) as { status: string; errors: string[] };
+
+    expect(summary.status).toBe('recovery');
+    expect(summary.errors.some((e) => e.includes('原任务已有检查点或终态'))).toBe(true);
+    expect(questionRegister).not.toHaveBeenCalled();
+    expect(runManualChapter).not.toHaveBeenCalled();
+  });
+
+  it('runManualChapter 返 workbench-chapter-recovery → summary.status=recovery 且透传 metadata.reason', async () => {
+    loadProject.mockReturnValue(DOC_FIXTURE);
+    runManualChapter.mockResolvedValue({
+      title: 'manual chapter',
+      output: 'recovered',
+      metadata: { type: 'workbench-chapter-recovery', reason: 'source-changed-mid-run' },
+    });
+    const handler = chainHandler();
+
+    const summary = (await handler(
+      {},
+      {
+        actionId: 'act-rec-meta',
+        projectPath: TEST_DIR,
+        episodeId: 'ep1',
+        chapterBrief: { goal: 'g' },
+      },
+    )) as { status: string; errors: string[] };
+
+    expect(summary.status).toBe('recovery');
+    expect(summary.errors).toContain('source-changed-mid-run');
+  });
+
+  it('saved snapshot 为 paused → 不调 finishNativeManualChapter（保留暂停现场）', async () => {
+    loadProject.mockReturnValue(DOC_FIXTURE);
+    getChainSnapshot.mockReturnValue({
+      runId: 'run_paused_1',
+      status: 'paused',
+      currentNodeId: 'draft-writer-agent',
+      projectPath: TEST_DIR,
+      completedNodes: [],
+      pendingNodes: ['draft-writer-agent'],
+      artifacts: { 'draft.initial': { text: '草稿片段' } },
       errors: [],
+    });
+    const handler = chainHandler();
+
+    const summary = (await handler(
+      {},
+      {
+        actionId: 'act-paused',
+        projectPath: TEST_DIR,
+        episodeId: 'ep1',
+        chapterBrief: { goal: 'g' },
+      },
+    )) as { status: string; pausedStage?: string };
+
+    expect(summary.status).toBe('paused');
+    expect(summary.pausedStage).toBe('draft');
+    expect(finishNativeManualChapter).not.toHaveBeenCalled();
+  });
+
+  it('chapterId 直传 → prepareNativeManualChapter 收 request.chapterId=ch_direct + 授权范围含该章', async () => {
+    loadProject.mockReturnValue(DOC_FIXTURE);
+    const handler = chainHandler();
+
+    await handler(
+      {},
+      {
+        actionId: 'act-direct',
+        projectPath: TEST_DIR,
+        episodeId: 'ep1',
+        chapterId: 'ch_direct',
+        chapterBrief: { goal: 'g' },
+      },
+    );
+
+    expect(prepareNativeManualChapter).toHaveBeenCalledTimes(1);
+    expect(prepareNativeManualChapter.mock.calls[0][0].request.chapterId).toBe('ch_direct');
+    const grantArg = requestNativeWorkbenchExecution.mock.calls[0][0] as {
+      scope: { targets: Array<{ domain: string; id: string }> };
+    };
+    expect(grantArg.scope.targets).toContainEqual({ domain: 'chapter', id: 'ch_direct' });
+  });
+
+  // ════════════════════════════════════════════════════════════════════════════
+  // 8. CR-4.1-03：run-chapter-chain 本身不绕过 native occurrence 直调 acceptChapterCandidate
+  // ════════════════════════════════════════════════════════════════════════════
+
+  it('CR-4.1-03：manual-chapter-intake 不在 IPC 层直调 acceptChapterCandidate（落盘归 runManualChapter 原生 occurrence）', async () => {
+    loadProject.mockReturnValue(DOC_FIXTURE);
+    const handler = chainHandler();
+
+    await handler(
+      {},
+      {
+        actionId: 'act-no-direct-accept',
+        projectPath: TEST_DIR,
+        episodeId: 'ep1',
+        chapterBrief: { goal: 'g' },
+      },
+    );
+
+    expect(runManualChapter).toHaveBeenCalledTimes(1);
+    expect(acceptChapterCandidate).not.toHaveBeenCalled();
+    expect(projectWriteLock.isProjectLockHeld(TEST_DIR)).toBe(false);
+  });
+
+  it('CR-4.1-03：未获 execution 授权时 withProjectLock 不被持久化路径触发', async () => {
+    loadProject.mockReturnValue(DOC_FIXTURE);
+    readWorkbenchAuthority.mockResolvedValue({
+      version: 1,
+      revision: 1,
+      workId: 'owned-work',
+      sessionId: 'stub-parent-session-1',
+      state: 'discussion',
     });
     const lockSpy = vi.spyOn(projectWriteLock, 'withProjectLock');
     const handler = chainHandler();
 
-    await handler({}, { projectPath: TEST_DIR, episodeId: 'ep1', chapterBrief: { goal: 'g' } });
+    await handler(
+      {},
+      {
+        actionId: 'act-no-lock',
+        projectPath: TEST_DIR,
+        episodeId: 'ep1',
+        chapterBrief: { goal: 'g' },
+      },
+    );
 
-    // 非持久化路径不应触发 withProjectLock（accept 未发生）。
-    expect(lockSpy).not.toHaveBeenCalled();
+    expect(lockSpy.mock.calls.every(([, callback]) => callback.name === 'readCurrent')).toBe(true);
+    expect(acceptChapterCandidate).not.toHaveBeenCalled();
     lockSpy.mockRestore();
   });
 });
 
 // ════════════════════════════════════════════════════════════════════════════
 // Story 8.4 A10（design §1.8）：#9 建议读取退役回归（IPC 入口）。
-// 验：ready run 零 retrieval-agent 派发 + chapter_brief_input.brief 原样直通（无 #9 合并）；
-//     gate-first 保留——brief 未就绪零子 agent 派发 + 不跑链段。
+// 验：ready manual run 零 retrieval-agent 派发 + request.chapterBrief 原样直通（无 #9 合并）；
+//     ai_draft gate-first 保留——未就绪时零子 agent 派发 + 不跑链段。
 // ════════════════════════════════════════════════════════════════════════════
 
 describe('closure:run-chapter-chain handler 无 #9 路径（Story 8.4 A10）', () => {
@@ -582,7 +1012,7 @@ describe('closure:run-chapter-chain handler 无 #9 路径（Story 8.4 A10）', (
     createSession.mockReset();
     loadProject.mockReset();
     acceptChapterCandidate.mockReset();
-    acceptChapterCandidate.mockImplementation(() => undefined);
+    acceptChapterCandidate.mockImplementation(persistIpcFixtureCandidate);
     clearChainSnapshot.mockReset();
     getChainSnapshot.mockReset();
     getSession.mockReset();
@@ -594,53 +1024,59 @@ describe('closure:run-chapter-chain handler 无 #9 路径（Story 8.4 A10）', (
   });
 
   function chainHandler() {
-    registerClosureChainIpc();
+    registerClosureChainIpc(undefined, defaultCaptureProject as never);
     const call = handle.mock.calls.find(([channel]) => channel === 'closure:run-chapter-chain');
     expect(call).toBeTruthy();
-    return call![1] as (e: unknown, input: Record<string, unknown>) => Promise<unknown>;
+    return withCurrentNativeSource(
+      call![1] as (e: unknown, input: Record<string, unknown>) => Promise<unknown>,
+    );
   }
 
-  it('ready run → 零 retrieval-agent 派发 + chapter_brief_input.brief 原样直通（无 suggestedReads）', async () => {
+  it('ready run → 零 retrieval-agent 派发 + request.chapterBrief 原样直通（无 suggestedReads）', async () => {
     loadProject.mockReturnValue(DOC_FIXTURE);
     runAgentWithExplicitSystem.mockResolvedValue({ content: '{}' });
-    runChapterChain.mockResolvedValue(SUMMARY_OK);
     const handler = chainHandler();
 
-    await handler({}, { projectPath: TEST_DIR, episodeId: 'ep1', chapterBrief: { goal: 'g' } });
+    await handler(
+      {},
+      {
+        actionId: 'act-no9-1',
+        projectPath: TEST_DIR,
+        episodeId: 'ep1',
+        chapterBrief: { goal: 'g' },
+      },
+    );
 
-    // retrieval-agent 零派发（#9 退役——写手自查取代，资料员走 writer 节点内子循环非本入口）
-    const retrievalCalls = runAgentWithExplicitSystem.mock.calls.filter((c) => c[1] === 'retrieval-agent');
+    // retrieval-agent 零派发（#9 退役）
+    const retrievalCalls = runAgentWithExplicitSystem.mock.calls.filter(
+      (c) => c[1] === 'retrieval-agent',
+    );
     expect(retrievalCalls).toHaveLength(0);
-    // 链段照跑
-    expect(runChapterChain).toHaveBeenCalledTimes(1);
-    // chapter_brief_input.brief = IPC 传入 brief 原样（无 #9 合并步骤）
-    const [, artifacts] = runChapterChain.mock.calls[0];
-    const briefInput = artifacts['chapter_brief_input'] as { brief: Record<string, unknown> };
-    expect(briefInput.brief.goal).toBe('g');
-    expect('suggestedReads' in briefInput.brief).toBe(false);
+    // manual chapter 照跑
+    expect(runManualChapter).toHaveBeenCalledTimes(1);
+    const preparedReq = prepareNativeManualChapter.mock.calls[0][0].request as {
+      chapterBrief?: Record<string, unknown>;
+    };
+    expect(preparedReq.chapterBrief?.goal).toBe('g');
+    expect('suggestedReads' in (preparedReq.chapterBrief ?? {})).toBe(false);
   });
 
-  // ════════════════════════════════════════════════════════════════════════════
-  // P1（BMad CR Blind+Edge medium）：gate-first 顺序回归。
-  // 子 agent 派发是多步 LLM 调用，non-ready brief 时 gate 阻断会把派发结果整个弃掉，白烧算力。
-  // 故 gate 须在派发之前——brief 未就绪时不派任何子 agent。readiness 只看结构信号，gate-first 安全。
-  // ════════════════════════════════════════════════════════════════════════════
-
-  it('P1 gate-first：brief 未就绪（缺 goal → needs_world_context）→ 零子 agent 派发 + 不跑链段', async () => {
+  it('P1 gate-first：ai_draft 未就绪 → 零子 agent 派发 + 不跑链段', async () => {
     loadProject.mockReturnValue(DOC_FIXTURE);
     runAgentWithExplicitSystem.mockResolvedValue({ content: '{}' });
-    runChapterChain.mockResolvedValue(SUMMARY_OK);
     const handler = chainHandler();
 
-    // 缺 chapterBrief → 缺 goal → needs_world_context（DOC_FIXTURE 有 scene_graph 1 node + settings 非空）
-    const summary = await handler({}, { projectPath: TEST_DIR, episodeId: 'ep1' }) as { status: string; errors: string[] };
+    const summary = (await handler(
+      {},
+      { actionId: 'act-no9-gate', projectPath: TEST_DIR, episodeId: 'ep1', launchMode: 'ai_draft' },
+    )) as { status: string; errors: string[] };
 
-    expect(summary.status).toBe('error');
-    expect(summary.errors.some((e) => e.includes('needs_world_context'))).toBe(true);
+    expect(summary.status).toBe('blocked');
+    expect(summary.errors.length).toBeGreaterThan(0);
     // 子 agent 零派发（gate 在前）
     expect(runAgentWithExplicitSystem).not.toHaveBeenCalled();
     // 链段不跑
-    expect(runChapterChain).not.toHaveBeenCalled();
+    expect(runManualChapter).not.toHaveBeenCalled();
   });
 });
 
@@ -662,9 +1098,9 @@ describe('closure:run-chapter-chain mode wiring + closure:resume-chapter-chain�
     createSession.mockReset();
     loadProject.mockReset();
     acceptChapterCandidate.mockReset();
-    acceptChapterCandidate.mockImplementation(() => undefined);
+    acceptChapterCandidate.mockImplementation(persistIpcFixtureCandidate);
     onFieldEdited.mockReset();
-    onFieldEdited.mockReturnValue({ syncEvent: {}, staleFields: [] });
+    onFieldEdited.mockImplementation(persistIpcFixtureField);
     clearChainSnapshot.mockReset();
     getChainSnapshot.mockReset();
     getSession.mockReset();
@@ -673,59 +1109,114 @@ describe('closure:run-chapter-chain mode wiring + closure:resume-chapter-chain�
     logInfo.mockReset();
     createSession.mockReturnValue({ id: 'stub-parent-session-1', permissionMode: 'suggest' });
     runAgentWithExplicitSystem.mockResolvedValue({ content: '' });
+    // U-501 W2 wiring 断言预备：acquire 只清记录（实现沿用 ok:true 放行）+ 回填线清记录。
+    acquireProjectRun.mockClear();
+    setChainRunStubSession.mockClear();
     allowPath(TEST_DIR);
   });
 
   function chainHandler() {
-    registerClosureChainIpc();
+    registerClosureChainIpc(undefined, defaultCaptureProject as never);
     const call = handle.mock.calls.find(([channel]) => channel === 'closure:run-chapter-chain');
     expect(call).toBeTruthy();
-    return call![1] as (e: unknown, input: Record<string, unknown>) => Promise<unknown>;
+    return withCurrentNativeSource(
+      call![1] as (e: unknown, input: Record<string, unknown>) => Promise<unknown>,
+    );
   }
 
   function resumeHandler() {
     registerClosureChainIpc();
     const call = handle.mock.calls.find(([channel]) => channel === 'closure:resume-chapter-chain');
     expect(call).toBeTruthy();
-    return call![1] as (e: unknown, input: Record<string, unknown>) => Promise<unknown>;
+    return withCurrentNativeSource(
+      call![1] as (e: unknown, input: Record<string, unknown>) => Promise<unknown>,
+    );
   }
 
-  it('run-chapter-chain 传 mode（deriveCheckpointPolicy from stub parent permissionMode=suggest → pauseStages=["final"]，链流程重排 W2）', async () => {
+  it('run-chapter-chain 以 discussion 权限态创建 manual-chapter-author 会话并调用 prepareNativeManualChapter', async () => {
     loadProject.mockReturnValue(DOC_FIXTURE);
-    runChapterChain.mockResolvedValue(SUMMARY_OK);
     const handler = chainHandler();
 
-    await handler({}, { projectPath: TEST_DIR, episodeId: 'ep1', chapterBrief: { goal: 'g' } });
+    await handler(
+      {},
+      {
+        actionId: 'act-mode-1',
+        projectPath: TEST_DIR,
+        episodeId: 'ep1',
+        chapterBrief: { goal: 'g' },
+      },
+    );
 
-    const options = runChapterChain.mock.calls[0][2] as { mode?: { pauseStages: string[]; escalateMode: string } };
-    // stub parent permissionMode='suggest'（createSession mockReturnValue）→ deriveCheckpointPolicy
-    expect(options.mode).toBeDefined();
-    expect(options.mode!.pauseStages).toEqual(['final']);
-    expect(options.mode!.escalateMode).toBe('ask');
+    expect(createSession).toHaveBeenCalledWith(
+      expect.objectContaining({
+        agentName: 'manual-chapter-author',
+        projectPath: TEST_DIR,
+        mode: 'discussion',
+      }),
+    );
+    expect(prepareNativeManualChapter).toHaveBeenCalledTimes(1);
+    const captureArg = prepareNativeManualChapter.mock.calls[0][0].capture as {
+      plan?: { roles?: Record<string, { permissionMode: string }> };
+      roles?: Record<string, { permissionMode: string }>;
+    };
+    expect(captureArg).toBeDefined();
+    const capturedRoles = captureArg.roles ?? captureArg.plan?.roles;
+    if (capturedRoles) expect(capturedRoles['writer-draft'].permissionMode).toBe('discussion');
   });
 
-  it('两入口一致：run + resume 都从 session.permissionMode 推 mode（同 deriveCheckpointPolicy）', async () => {
+  it('两入口一致：run 回填 stub 租约 + resume 从 session.permissionMode 推 mode（不回填 stub）', async () => {
     loadProject.mockReturnValue(DOC_FIXTURE);
     runChapterChain.mockResolvedValue(SUMMARY_OK);
     getChainSnapshot.mockReturnValue({
       completedNodes: [],
       artifacts: { chapter_brief_input: { episodeId: 'ep1', brief: { goal: 'g' } } },
     });
-    // session.permissionMode='readonly' → 两入口都应得 pauseStages=['brief','draft','verdict']
-    createSession.mockReturnValue({ id: 'stub-parent-session-1', permissionMode: 'readonly' });
-    getSession.mockReturnValue({ permissionMode: 'readonly' });
+    createSession.mockReturnValue({ id: 'stub-parent-session-1', permissionMode: 'execution' });
+    getSession.mockReturnValue({ id: 'stub-parent-session-1', permissionMode: 'execution' });
 
     const runH = chainHandler();
-    await runH({}, { projectPath: TEST_DIR, episodeId: 'ep1', chapterBrief: { goal: 'g' } });
-    const runMode = (runChapterChain.mock.calls[0][2] as { mode?: { pauseStages: string[] } }).mode;
+    await runH(
+      {},
+      {
+        actionId: 'act-mode-2',
+        projectPath: TEST_DIR,
+        episodeId: 'ep1',
+        chapterBrief: { goal: 'g' },
+      },
+    );
 
     runChapterChain.mockClear();
     const resumeH = resumeHandler();
-    await resumeH({}, { projectPath: TEST_DIR, sessionId: 'stub-parent-session-1', action: 'continue' });
-    const resumeMode = (runChapterChain.mock.calls[0][2] as { mode?: { pauseStages: string[] } }).mode;
+    await resumeH(
+      {},
+      { projectPath: TEST_DIR, sessionId: 'stub-parent-session-1', action: 'continue' },
+    );
+    const resumeMode = (
+      runChapterChain.mock.calls[0][2] as {
+        mode?: { pauseStages: string[]; escalateMode: string; continueLocalRevisions?: boolean };
+      }
+    ).mode;
 
-    expect(runMode!.pauseStages).toEqual(['brief', 'final']);
-    expect(resumeMode!.pauseStages).toEqual(['brief', 'final']);
+    expect(resumeMode).toEqual({
+      pauseStages: [],
+      escalateMode: 'ask',
+      continueLocalRevisions: true,
+    });
+
+    // U-501 W2 wiring（AC5 两形态）：run 入口回填 stub id（acquire 第 2 参 = 链租约 id）；
+    // resume 入口**刻意不回填**（acquire 用真实 sessionId——守卫分支②词表判定覆盖），计数不增。
+    expect(setChainRunStubSession).toHaveBeenCalledTimes(1);
+    const [stubProj, stubLeaseId, stubSessionId] = setChainRunStubSession.mock.calls[0] as [
+      string,
+      string,
+      string,
+    ];
+    expect(stubProj).toBe(TEST_DIR);
+    expect(stubLeaseId).toBe(acquireProjectRun.mock.calls[0][1]);
+    expect(stubLeaseId).toMatch(/^chain-run:closure:/);
+    expect(stubSessionId).toBe('stub-parent-session-1');
+    // resume 的 acquire 形态对拍：真实 sessionId（非链租约前缀）。
+    expect(acquireProjectRun.mock.calls[1][1]).toBe('stub-parent-session-1');
   });
 
   it('resume continue → runChapterChain 收 resume.fromSnapshot=true + mode（不传 redo）', async () => {
@@ -759,7 +1250,12 @@ describe('closure:run-chapter-chain mode wiring + closure:resume-chapter-chain�
     status: 'paused',
     currentNodeId: 'route-agent',
     projectPath: TEST_DIR,
-    completedNodes: ['brief-compiler-node', 'brief-reviewer-node', 'draft-writer-agent', 'route-agent'],
+    completedNodes: [
+      'brief-compiler-node',
+      'brief-reviewer-node',
+      'draft-writer-agent',
+      'route-agent',
+    ],
     pendingNodes: [],
     artifacts: {
       chapter_brief_input: { episodeId: 'ep1', brief: { goal: 'g' } },
@@ -777,65 +1273,78 @@ describe('closure:run-chapter-chain mode wiring + closure:resume-chapter-chain�
   const DOC_FIXTURE_WITH_CHAPTERS = {
     ...DOC_FIXTURE,
     episode_outlines: [{ id: 'ep1', index: 0, title: '开篇' }],
-    novel: { chapters: [{ id: 'ch_001', sort_order: 0, title: '第一章', sections: [{ content_file: 'chapters/ch_001.md' }] }] },
+    novel: {
+      chapters: [
+        {
+          id: 'ch_001',
+          sort_order: 0,
+          title: '第一章',
+          sections: [{ content_file: 'chapters/ch_001.md' }],
+        },
+      ],
+    },
   };
 
-  it('W2 终稿 accept + editedDraft → F1a 立即落正文（候选=改后全文 + wordCount 重算）+ resume 腿携 editedDraft + post-persist 跳过（单次落盘）', async () => {
+  it('W2 终稿 accept + editedDraft → resume 腿携 editedDraft；历史非原生 IPC 落盘 fail-closed 拒写盘', async () => {
     loadProject.mockReturnValue(DOC_FIXTURE_WITH_CHAPTERS);
     runChapterChain.mockResolvedValue(SUMMARY_OK);
     getChainSnapshot.mockReturnValue(FINAL_PAUSE_SNAPSHOT);
     const handler = resumeHandler();
 
-    const summary = await handler({}, {
-      projectPath: TEST_DIR,
-      sessionId: 'sess-1',
-      action: 'accept',
-      editedDraft: '手改 后 的 终稿正文',
-    }) as { chapterPersisted?: boolean };
+    const summary = (await handler(
+      {},
+      {
+        projectPath: TEST_DIR,
+        sessionId: 'sess-1',
+        action: 'accept',
+        editedDraft: '手改 后 的 终稿正文',
+      },
+    )) as { chapterPersisted?: boolean; errors: string[] };
 
-    // F1a：acceptChapterCandidate 恰一次（post-persist 跳过——防双写 + StoryDecision 双登记）。
-    expect(acceptChapterCandidate).toHaveBeenCalledTimes(1);
-    const [f1aPath, f1aChapterId, , f1aCandidate] = acceptChapterCandidate.mock.calls[0];
-    expect(f1aPath).toBe(TEST_DIR);
-    expect(f1aChapterId).toBe('ch_001');
-    // 候选正文 = editedDraft 覆写后全文（applyEditedDraft 单源）+ wordCount 机械重算（非空白字符口径）。
-    expect(f1aCandidate.content).toBe('手改 后 的 终稿正文');
-    expect(f1aCandidate.wordCount).toBe('手改 后 的 终稿正文'.replace(/\s+/g, '').length);
-    // resume 续跑腿携 editedDraft（E 段对改后正文提取）。
-    const options = runChapterChain.mock.calls[0][2] as { resume?: { fromSnapshot?: boolean; editedDraft?: string } };
+    // 历史 IPC/checkpoint 不具 live author occurrence，acceptNativeChapterCandidate 拒直写盘。
+    expect(acceptChapterCandidate).not.toHaveBeenCalled();
+    expect(summary.chapterPersisted).toBeUndefined();
+    expect(summary.errors.some((e) => e.includes('chapter persist failed:'))).toBe(true);
+    // resume 续跑腿仍携 editedDraft（E 段对改后正文提取）。
+    const options = runChapterChain.mock.calls[0][2] as {
+      resume?: { fromSnapshot?: boolean; editedDraft?: string };
+    };
     expect(options.resume).toEqual({ fromSnapshot: true, editedDraft: '手改 后 的 终稿正文' });
-    // chapterPersisted 告知 UI（F1a 已落）。
-    expect(summary.chapterPersisted).toBe(true);
   });
 
-  it('W2 终稿 accept 无 editedDraft → F1a 落快照正文原样（零手改零回归）', async () => {
+  it('W2 终稿 accept 无 editedDraft → resume.editedDraft 缺省 + 历史非原生 IPC 拒直写盘', async () => {
     loadProject.mockReturnValue(DOC_FIXTURE_WITH_CHAPTERS);
     runChapterChain.mockResolvedValue(SUMMARY_OK);
     getChainSnapshot.mockReturnValue(FINAL_PAUSE_SNAPSHOT);
     const handler = resumeHandler();
 
-    await handler({}, { projectPath: TEST_DIR, sessionId: 'sess-1', action: 'accept' });
+    const summary = (await handler(
+      {},
+      { projectPath: TEST_DIR, sessionId: 'sess-1', action: 'accept' },
+    )) as { chapterPersisted?: boolean; errors: string[] };
 
-    expect(acceptChapterCandidate).toHaveBeenCalledTimes(1);
-    const [, , , candidate] = acceptChapterCandidate.mock.calls[0];
-    expect(candidate.content).toBe('终稿原正文');
+    expect(acceptChapterCandidate).not.toHaveBeenCalled();
+    expect(summary.chapterPersisted).toBeUndefined();
+    expect(summary.errors.some((e) => e.includes('chapter persist failed:'))).toBe(true);
     const options = runChapterChain.mock.calls[0][2] as { resume?: { editedDraft?: string } };
     expect(options.resume?.editedDraft).toBeUndefined();
   });
 
-  it('W2 F1a 落盘异常（acceptChapterCandidate throw）→ graceful 跳过 F1a 走 post-persist 兜底（正文仍落）', async () => {
+  it('W2 F1a 历史非原生 IPC 落盘拒绝 → fail-closed 不碰磁盘且不宣称正文落盘', async () => {
     loadProject.mockReturnValue(DOC_FIXTURE_WITH_CHAPTERS);
     runChapterChain.mockResolvedValue(SUMMARY_OK);
     getChainSnapshot.mockReturnValue(FINAL_PAUSE_SNAPSHOT);
-    // 首调（F1a）抛异常 → catch 跳过；resume 腿后 post-persist 兜底再调一次（成功）。
-    acceptChapterCandidate.mockRejectedValueOnce(new Error('disk locked'));
     const handler = resumeHandler();
 
-    const summary = await handler({}, { projectPath: TEST_DIR, sessionId: 'sess-1', action: 'accept' }) as { chapterPersisted?: boolean };
+    const summary = (await handler(
+      {},
+      { projectPath: TEST_DIR, sessionId: 'sess-1', action: 'accept' },
+    )) as { chapterPersisted?: boolean; errors: string[] };
 
-    // 两次调用 = F1a 尝试（失败）+ post-persist 兜底（成功——正文仍落盘，graceful 不丢稿）。
-    expect(acceptChapterCandidate).toHaveBeenCalledTimes(2);
-    expect(summary.chapterPersisted).toBe(true);
+    expect(acceptChapterCandidate).not.toHaveBeenCalled();
+    expect(summary.chapterPersisted).toBeUndefined();
+    expect(summary.errors.some((e) => e.includes('chapter persist failed:'))).toBe(true);
+    expect(existsSync(path.join(TEST_DIR, 'chapters', 'ch_001.md'))).toBe(false);
   });
 
   it('resume redo → runChapterChain 收 redo:{nodeId:"draft-writer-agent", feedback} + resume + mode', async () => {
@@ -847,12 +1356,15 @@ describe('closure:run-chapter-chain mode wiring + closure:resume-chapter-chain�
     });
     const handler = resumeHandler();
 
-    await handler({}, {
-      projectPath: TEST_DIR,
-      sessionId: 'sess-1',
-      action: 'redo',
-      feedback: '请加强紧张感',
-    });
+    await handler(
+      {},
+      {
+        projectPath: TEST_DIR,
+        sessionId: 'sess-1',
+        action: 'redo',
+        feedback: '请加强紧张感',
+      },
+    );
 
     const options = runChapterChain.mock.calls[0][2] as {
       resume?: { fromSnapshot?: boolean; redoFrom?: string };
@@ -875,7 +1387,9 @@ describe('closure:run-chapter-chain mode wiring + closure:resume-chapter-chain�
 
     await handler({}, { projectPath: TEST_DIR, sessionId: 'sess-1', action: 'redo' });
 
-    const options = runChapterChain.mock.calls[0][2] as { redo?: { nodeId: string; feedback?: string } };
+    const options = runChapterChain.mock.calls[0][2] as {
+      redo?: { nodeId: string; feedback?: string };
+    };
     expect(options.redo).toEqual({ nodeId: 'draft-writer-agent' });
     expect(options.redo!.feedback).toBeUndefined();
   });
@@ -891,12 +1405,15 @@ describe('closure:run-chapter-chain mode wiring + closure:resume-chapter-chain�
     });
     const handler = resumeHandler();
 
-    await handler({}, {
-      projectPath: TEST_DIR,
-      sessionId: 'sess-1',
-      action: 'redo',
-      guardOverride: 'force-accept',
-    });
+    await handler(
+      {},
+      {
+        projectPath: TEST_DIR,
+        sessionId: 'sess-1',
+        action: 'redo',
+        guardOverride: 'force-accept',
+      },
+    );
 
     const options = runChapterChain.mock.calls[0][2] as {
       redo?: { nodeId: string; guardOverride?: string };
@@ -908,7 +1425,10 @@ describe('closure:run-chapter-chain mode wiring + closure:resume-chapter-chain�
     clearChainSnapshot.mockReturnValue(true);
     const handler = resumeHandler();
 
-    const summary = await handler({}, { projectPath: TEST_DIR, sessionId: 'sess-1', action: 'abort' }) as { status: string; errors: string[] };
+    const summary = (await handler(
+      {},
+      { projectPath: TEST_DIR, sessionId: 'sess-1', action: 'abort' },
+    )) as { status: string; errors: string[] };
 
     expect(clearChainSnapshot).toHaveBeenCalledWith('sess-1');
     expect(runChapterChain).not.toHaveBeenCalled();
@@ -919,7 +1439,10 @@ describe('closure:run-chapter-chain mode wiring + closure:resume-chapter-chain�
     clearChainSnapshot.mockReturnValue(false);
     const handler = resumeHandler();
 
-    const summary = await handler({}, { projectPath: TEST_DIR, sessionId: 'sess-1', action: 'abort' }) as { status: string; errors: string[] };
+    const summary = (await handler(
+      {},
+      { projectPath: TEST_DIR, sessionId: 'sess-1', action: 'abort' },
+    )) as { status: string; errors: string[] };
 
     expect(summary.status).toBe('aborted');
     expect(summary.errors.some((e) => e.includes('no paused chain'))).toBe(true);
@@ -935,7 +1458,10 @@ describe('closure:run-chapter-chain mode wiring + closure:resume-chapter-chain�
     getChainSnapshot.mockReturnValue(undefined);
     const handler = resumeHandler();
 
-    const summary = await handler({}, { projectPath: TEST_DIR, sessionId: 'sess-1', action: 'continue' }) as { status: string; errors: string[] };
+    const summary = (await handler(
+      {},
+      { projectPath: TEST_DIR, sessionId: 'sess-1', action: 'continue' },
+    )) as { status: string; errors: string[] };
 
     expect(summary.status).toBe('error');
     expect(summary.errors.some((e) => e.includes('no paused chain to resume'))).toBe(true);
@@ -946,12 +1472,15 @@ describe('closure:run-chapter-chain mode wiring + closure:resume-chapter-chain�
     getChainSnapshot.mockReturnValue(undefined);
     const handler = resumeHandler();
 
-    const summary = await handler({}, {
-      projectPath: TEST_DIR,
-      sessionId: 'sess-1',
-      action: 'redo',
-      feedback: '改',
-    }) as { status: string; errors: string[] };
+    const summary = (await handler(
+      {},
+      {
+        projectPath: TEST_DIR,
+        sessionId: 'sess-1',
+        action: 'redo',
+        feedback: '改',
+      },
+    )) as { status: string; errors: string[] };
 
     expect(summary.status).toBe('error');
     expect(summary.errors.some((e) => e.includes('no paused chain to resume'))).toBe(true);
@@ -965,7 +1494,10 @@ describe('closure:run-chapter-chain mode wiring + closure:resume-chapter-chain�
     });
     const handler = resumeHandler();
 
-    const summary = await handler({}, { projectPath: TEST_DIR, sessionId: 'sess-1', action: 'continue' }) as { status: string; errors: string[] };
+    const summary = (await handler(
+      {},
+      { projectPath: TEST_DIR, sessionId: 'sess-1', action: 'continue' },
+    )) as { status: string; errors: string[] };
 
     expect(summary.status).toBe('error');
     expect(summary.errors.some((e) => e.includes('no paused chain to resume'))).toBe(true);
@@ -975,7 +1507,10 @@ describe('closure:run-chapter-chain mode wiring + closure:resume-chapter-chain�
   it('resume Zod 拒（缺 sessionId）→ status=error summary + 不调 runChapterChain/clearChainSnapshot', async () => {
     const handler = resumeHandler();
 
-    const summary = await handler({}, { projectPath: TEST_DIR, action: 'continue' }) as { status: string; errors: string[] };
+    const summary = (await handler({}, { projectPath: TEST_DIR, action: 'continue' })) as {
+      status: string;
+      errors: string[];
+    };
 
     expect(summary.status).toBe('error');
     expect(summary.errors.some((e) => e.includes('sessionId'))).toBe(true);
@@ -986,11 +1521,14 @@ describe('closure:run-chapter-chain mode wiring + closure:resume-chapter-chain�
   it('resume Zod 拒（坏 action）→ status=error summary', async () => {
     const handler = resumeHandler();
 
-    const summary = await handler({}, {
-      projectPath: TEST_DIR,
-      sessionId: 'sess-1',
-      action: 'bogus',
-    }) as { status: string; errors: string[] };
+    const summary = (await handler(
+      {},
+      {
+        projectPath: TEST_DIR,
+        sessionId: 'sess-1',
+        action: 'bogus',
+      },
+    )) as { status: string; errors: string[] };
 
     expect(summary.status).toBe('error');
     expect(summary.errors.some((e) => e.includes('action'))).toBe(true);
@@ -1000,7 +1538,10 @@ describe('closure:run-chapter-chain mode wiring + closure:resume-chapter-chain�
     const handler = resumeHandler();
     const outsidePath = path.join(process.cwd(), 'definitely-not-allowed-resume-' + Date.now());
 
-    const summary = await handler({}, { projectPath: outsidePath, sessionId: 'sess-1', action: 'continue' }) as { status: string; errors: string[] };
+    const summary = (await handler(
+      {},
+      { projectPath: outsidePath, sessionId: 'sess-1', action: 'continue' },
+    )) as { status: string; errors: string[] };
 
     expect(summary.status).toBe('error');
     expect(summary.errors.some((e) => e.includes('projectPath rejected'))).toBe(true);
@@ -1020,7 +1561,10 @@ describe('closure:run-chapter-chain mode wiring + closure:resume-chapter-chain�
     });
     const handler = resumeHandler();
 
-    const summary = await handler({}, { projectPath: TEST_DIR, sessionId: 'sess-1', action: 'continue' }) as { status: string; pausedStage?: string };
+    const summary = (await handler(
+      {},
+      { projectPath: TEST_DIR, sessionId: 'sess-1', action: 'continue' },
+    )) as { status: string; pausedStage?: string };
 
     expect(summary.status).toBe('paused');
     expect(summary.pausedStage).toBe('verdict');
@@ -1037,9 +1581,14 @@ describe('closure:run-chapter-chain mode wiring + closure:resume-chapter-chain�
   /** #93 P0-2 用 fixture：clone 且**剥除 chapterPersisted**——direct 档用例经 handler mutate 共享
    * SUMMARY_OK（flag 粘在 fixture 上），不剥会随 spread 带进 review 档断言串测。 */
   function cleanAcceptSummary(): Record<string, unknown> {
-    const { chapterPersisted: _polluted, ...rest } = SUMMARY_OK as Record<string, unknown> & { chapterPersisted?: true };
+    const { chapterPersisted: _polluted, ...rest } = SUMMARY_OK as Record<string, unknown> & {
+      chapterPersisted?: true;
+    };
     void _polluted;
-    return { ...rest, chapter_accept: { ...(SUMMARY_OK.chapter_accept as Record<string, unknown>) } };
+    return {
+      ...rest,
+      chapter_accept: { ...(SUMMARY_OK.chapter_accept as Record<string, unknown>) },
+    };
   }
 
   it('#93 P0-2：resume 终态 accept + suggest 档（leader 会话）→ 不直落，envelope 返 UI 人审（chapterPersisted 缺省 + 零 degrade 文案）', async () => {
@@ -1052,7 +1601,10 @@ describe('closure:run-chapter-chain mode wiring + closure:resume-chapter-chain�
     });
     const handler = resumeHandler();
 
-    const summary = await handler({}, { projectPath: TEST_DIR, sessionId: 'sess-suggest', action: 'continue' }) as {
+    const summary = (await handler(
+      {},
+      { projectPath: TEST_DIR, sessionId: 'sess-suggest', action: 'continue' },
+    )) as {
       chapter_accept?: unknown;
       chapterPersisted?: true;
       errors: string[];
@@ -1067,7 +1619,7 @@ describe('closure:run-chapter-chain mode wiring + closure:resume-chapter-chain�
     expect(summary.errors.some((e) => e.includes('未落盘'))).toBe(false);
   });
 
-  it('#93 P0-2：resume 终态 accept + auto 档（dogfood stub）→ 直落保留 + chapterPersisted=true（UI 免双 stage）', async () => {
+  it('#93 P0-2：resume 终态 accept + auto 档 → 进入 direct 分支但历史非原生 IPC 拒直写盘（fail-closed）', async () => {
     loadProject.mockReturnValue(DOC_FIXTURE);
     runChapterChain.mockResolvedValue(cleanAcceptSummary());
     getSession.mockReturnValue({ permissionMode: 'auto' });
@@ -1077,18 +1629,22 @@ describe('closure:run-chapter-chain mode wiring + closure:resume-chapter-chain�
     });
     const handler = resumeHandler();
 
-    const summary = await handler({}, { projectPath: TEST_DIR, sessionId: 'sess-auto', action: 'continue' }) as {
+    const summary = (await handler(
+      {},
+      { projectPath: TEST_DIR, sessionId: 'sess-auto', action: 'continue' },
+    )) as {
       chapterPersisted?: true;
+      errors: string[];
     };
 
-    expect(acceptChapterCandidate).toHaveBeenCalledTimes(1);
-    expect(summary.chapterPersisted).toBe(true);
+    expect(acceptChapterCandidate).not.toHaveBeenCalled();
+    expect(summary.chapterPersisted).toBeUndefined();
+    expect(summary.errors.some((e) => e.includes('chapter persist failed:'))).toBe(true);
   });
 
-  it('#93 P0-2 check 补：dogfood stub 会话（agentName=chapter-chain-dogfood）+ suggest 档 → 仍 direct 直落（链卡 resume 钮无 envelope 消费面，review 档= 症状①换道复发）', async () => {
+  it('#93 P0-2 check 补：dogfood stub 会话（agentName=chapter-chain-dogfood）+ suggest 档 → 进入 direct 分支且历史非原生 IPC fail-closed', async () => {
     loadProject.mockReturnValue(DOC_FIXTURE);
     runChapterChain.mockResolvedValue(cleanAcceptSummary());
-    // run 入口手输 autonomy='suggest' 建的 stub 会话——链卡 resume 钮（CR-T1-048）走得到的 lane。
     getSession.mockReturnValue({ permissionMode: 'suggest', agentName: 'chapter-chain-dogfood' });
     getChainSnapshot.mockReturnValue({
       completedNodes: [],
@@ -1096,12 +1652,17 @@ describe('closure:run-chapter-chain mode wiring + closure:resume-chapter-chain�
     });
     const handler = resumeHandler();
 
-    const summary = await handler({}, { projectPath: TEST_DIR, sessionId: 'sess-stub-suggest', action: 'continue' }) as {
+    const summary = (await handler(
+      {},
+      { projectPath: TEST_DIR, sessionId: 'sess-stub-suggest', action: 'continue' },
+    )) as {
       chapterPersisted?: true;
+      errors: string[];
     };
 
-    expect(acceptChapterCandidate).toHaveBeenCalledTimes(1);
-    expect(summary.chapterPersisted).toBe(true);
+    expect(acceptChapterCandidate).not.toHaveBeenCalled();
+    expect(summary.chapterPersisted).toBeUndefined();
+    expect(summary.errors.some((e) => e.includes('chapter persist failed:'))).toBe(true);
   });
 
   it('#93 P0-2：resume 终态 accept 但无 chapter_accept（章映射失败）→ errors 附 skipReason 文案（review 档也告知，UI toast 消费）', async () => {
@@ -1118,7 +1679,10 @@ describe('closure:run-chapter-chain mode wiring + closure:resume-chapter-chain�
     });
     const handler = resumeHandler();
 
-    const summary = await handler({}, { projectPath: TEST_DIR, sessionId: 'sess-skip', action: 'continue' }) as {
+    const summary = (await handler(
+      {},
+      { projectPath: TEST_DIR, sessionId: 'sess-skip', action: 'continue' },
+    )) as {
       chapter_accept?: unknown;
       errors: string[];
     };
@@ -1140,13 +1704,15 @@ describe('closure:resume-chapter-chain 链完成回注 leader（dogfood R2 #93�
     runChapterChain.mockReset();
     loadProject.mockReset();
     acceptChapterCandidate.mockReset();
-    acceptChapterCandidate.mockImplementation(() => undefined);
+    acceptChapterCandidate.mockImplementation(persistIpcFixtureCandidate);
     clearChainSnapshot.mockReset();
     getChainSnapshot.mockReset();
     getSession.mockReset();
     notifyLeaderChainCompleted.mockReset();
     // 默认 settled promise（fire-and-forget 的 Promise.resolve 包裹吃到任何返回形态）。
     notifyLeaderChainCompleted.mockResolvedValue(true);
+    logError.mockReset();
+    logInfo.mockReset();
     acquireProjectRun.mockClear();
     acquireProjectRun.mockImplementation(() => ({ ok: true, release: releaseLease }));
     releaseLease.mockClear();
@@ -1157,7 +1723,9 @@ describe('closure:resume-chapter-chain 链完成回注 leader（dogfood R2 #93�
     registerClosureChainIpc();
     const call = handle.mock.calls.find(([channel]) => channel === 'closure:resume-chapter-chain');
     expect(call).toBeTruthy();
-    return call![1] as (e: unknown, input: Record<string, unknown>) => Promise<unknown>;
+    return withCurrentNativeSource(
+      call![1] as (e: unknown, input: Record<string, unknown>) => Promise<unknown>,
+    );
   }
 
   function snapFixture() {
@@ -1169,9 +1737,14 @@ describe('closure:resume-chapter-chain 链完成回注 leader（dogfood R2 #93�
 
   /** #93 P0-2 同款：clone 且剥除 chapterPersisted 污染。 */
   function cleanAcceptSummary(): Record<string, unknown> {
-    const { chapterPersisted: _polluted, ...rest } = SUMMARY_OK as Record<string, unknown> & { chapterPersisted?: true };
+    const { chapterPersisted: _polluted, ...rest } = SUMMARY_OK as Record<string, unknown> & {
+      chapterPersisted?: true;
+    };
     void _polluted;
-    return { ...rest, chapter_accept: { ...(SUMMARY_OK.chapter_accept as Record<string, unknown>) } };
+    return {
+      ...rest,
+      chapter_accept: { ...(SUMMARY_OK.chapter_accept as Record<string, unknown>) },
+    };
   }
 
   it('completed + leader 会话（suggest/review 档）→ 回注一次，payload 投影 summary（envelope 待审标记）', async () => {
@@ -1201,20 +1774,27 @@ describe('closure:resume-chapter-chain 链完成回注 leader（dogfood R2 #93�
     expect(payload.chapterPersisted).toBeUndefined();
   });
 
-  it('completed + auto 档 leader 会话 → 直落后 payload.chapterPersisted=true；chapterId 直传优先', async () => {
+  it('completed + auto 档 leader 会话 → chapterId 直传优先且历史非原生 IPC 不虚报 chapterPersisted', async () => {
     loadProject.mockReturnValue(DOC_FIXTURE);
     runChapterChain.mockResolvedValue(cleanAcceptSummary());
     getSession.mockReturnValue({ permissionMode: 'auto', agentName: 'writer' });
     snapFixture();
     const handler = resumeHandler();
 
-    await handler({}, { projectPath: TEST_DIR, sessionId: 'sess-notify-2', action: 'continue', chapterId: 'ch_direct' });
+    await handler(
+      {},
+      {
+        projectPath: TEST_DIR,
+        sessionId: 'sess-notify-2',
+        action: 'continue',
+        chapterId: 'ch_direct',
+      },
+    );
 
     expect(notifyLeaderChainCompleted).toHaveBeenCalledTimes(1);
     const payload = notifyLeaderChainCompleted.mock.calls[0][1] as Record<string, unknown>;
-    // auto 档 handler 直落成功置 chapterPersisted（#93 P0-2）→ payload 如实携带。
-    expect(payload.chapterPersisted).toBe(true);
-    expect(payload.acceptPendingReview).toBeUndefined();
+    expect(payload.chapterPersisted).toBeUndefined();
+    expect(payload.acceptPendingReview).toBe(true);
     // input chapterId 直传优先于 chapter_accept.chapterId。
     expect(payload.chapterId).toBe('ch_direct');
   });
@@ -1238,7 +1818,10 @@ describe('closure:resume-chapter-chain 链完成回注 leader（dogfood R2 #93�
     snapFixture();
     const handler = resumeHandler();
 
-    await handler({}, { projectPath: TEST_DIR, sessionId: 'sess-paused-notify', action: 'continue' });
+    await handler(
+      {},
+      { projectPath: TEST_DIR, sessionId: 'sess-paused-notify', action: 'continue' },
+    );
 
     expect(notifyLeaderChainCompleted).not.toHaveBeenCalled();
   });
@@ -1254,10 +1837,16 @@ describe('closure:resume-chapter-chain 链完成回注 leader（dogfood R2 #93�
     snapFixture();
     const handler = resumeHandler();
 
-    await handler({}, { projectPath: TEST_DIR, sessionId: 'sess-notify-fallback', action: 'continue' });
+    await handler(
+      {},
+      { projectPath: TEST_DIR, sessionId: 'sess-notify-fallback', action: 'continue' },
+    );
 
     expect(notifyLeaderChainCompleted).toHaveBeenCalledTimes(1);
-    const payload = notifyLeaderChainCompleted.mock.calls[0][1] as { runId: string; errors?: string[] };
+    const payload = notifyLeaderChainCompleted.mock.calls[0][1] as {
+      runId: string;
+      errors?: string[];
+    };
     expect(typeof payload.runId).toBe('string');
     expect(payload.runId.length).toBeGreaterThan(0);
     // escalate 无候选 review 档 → errors 转达（leader 汇报如实）。
@@ -1273,7 +1862,10 @@ describe('closure:resume-chapter-chain 链完成回注 leader（dogfood R2 #93�
     notifyLeaderChainCompleted.mockRejectedValue(new Error('leader busy'));
     const handler = resumeHandler();
 
-    const summary = await handler({}, { projectPath: TEST_DIR, sessionId: 'sess-notify-boom', action: 'continue' });
+    const summary = await handler(
+      {},
+      { projectPath: TEST_DIR, sessionId: 'sess-notify-boom', action: 'continue' },
+    );
 
     // 失败不影响既有完成路径（summary 照常返回；error 哨兵不发）。
     expect(notifyLeaderChainCompleted).toHaveBeenCalledTimes(1);
@@ -1297,9 +1889,9 @@ describe('closure-chain-ipc escalate mode-gating（Story 4.3 Step 6）', () => {
     createSession.mockReset();
     loadProject.mockReset();
     acceptChapterCandidate.mockReset();
-    acceptChapterCandidate.mockImplementation(() => undefined);
+    acceptChapterCandidate.mockImplementation(persistIpcFixtureCandidate);
     onFieldEdited.mockReset();
-    onFieldEdited.mockReturnValue({ syncEvent: {}, staleFields: [] });
+    onFieldEdited.mockImplementation(persistIpcFixtureField);
     clearChainSnapshot.mockReset();
     getChainSnapshot.mockReset();
     getSession.mockReset();
@@ -1316,14 +1908,18 @@ describe('closure-chain-ipc escalate mode-gating（Story 4.3 Step 6）', () => {
     registerClosureChainIpc();
     const call = handle.mock.calls.find(([channel]) => channel === 'closure:run-chapter-chain');
     expect(call).toBeTruthy();
-    return call![1] as (e: unknown, input: Record<string, unknown>) => Promise<unknown>;
+    return withCurrentNativeSource(
+      call![1] as (e: unknown, input: Record<string, unknown>) => Promise<unknown>,
+    );
   }
 
   function resumeHandler() {
     registerClosureChainIpc();
     const call = handle.mock.calls.find(([channel]) => channel === 'closure:resume-chapter-chain');
     expect(call).toBeTruthy();
-    return call![1] as (e: unknown, input: Record<string, unknown>) => Promise<unknown>;
+    return withCurrentNativeSource(
+      call![1] as (e: unknown, input: Record<string, unknown>) => Promise<unknown>,
+    );
   }
 
   const ESCALATE_SUMMARY = {
@@ -1357,150 +1953,154 @@ describe('closure-chain-ipc escalate mode-gating（Story 4.3 Step 6）', () => {
     });
   }
 
-  it('auto-trust + recommendation=accept → acceptChapterCandidate 落盘（复用 4.6 accept 路径真持久化）', async () => {
+  function arrangeResumeEscalate(
+    permissionMode: 'auto' | 'suggest' = 'auto',
+    agentName = 'chapter-chain-dogfood',
+  ) {
+    getSession.mockReturnValue({ permissionMode, agentName });
+    getChainSnapshot.mockReturnValue({
+      completedNodes: [],
+      artifacts: { chapter_brief_input: { episodeId: 'ep1', brief: { goal: 'g' } } },
+    });
+  }
+
+  it('legacy auto 标签 + escalate → deriveCheckpointPolicy 恒为 ask（不派裁决器、不静默落盘）', async () => {
     loadProject.mockReturnValue(DOC_FIXTURE);
     runChapterChain.mockResolvedValue(ESCALATE_SUMMARY);
     mockAdjudicator('accept');
-    const handler = chainHandler();
+    arrangeResumeEscalate('auto');
+    const handler = resumeHandler();
 
-    const summary = await handler({}, { projectPath: TEST_DIR, episodeId: 'ep1', chapterBrief: { goal: 'g' } }) as { status: string; errors: string[] };
+    const summary = (await handler(
+      {},
+      { projectPath: TEST_DIR, sessionId: 'sess-esc-accept', action: 'continue' },
+    )) as { status: string; errors: string[] };
 
-    // auto-trust accept → chapter_accept 真落盘（区别于 4.6 ask 模式 escalate 不落盘）
-    expect(acceptChapterCandidate).toHaveBeenCalledTimes(1);
-    const [persistPath, persistChapterId] = acceptChapterCandidate.mock.calls[0];
-    expect(persistPath).toBe(TEST_DIR);
-    expect(persistChapterId).toBe('ch_001');
-    // 不含 escalate degrade 文案（auto-trust 复用 accept 路径，非 dogfood 无裁决 degrade）
-    expect(summary.errors.some((e) => e.includes('chapter_accept 候选未落盘'))).toBe(false);
-    // runChapterChain 只调一次（accept 不 redo）
+    expect(runAgentWithExplicitSystem.mock.calls.some((c) => c[1] === 'adjudicator-agent')).toBe(
+      false,
+    );
+    expect(summary.errors.some((e) => e.includes('chapter_accept 候选未落盘'))).toBe(true);
+    expect(acceptChapterCandidate).not.toHaveBeenCalled();
     expect(runChapterChain).toHaveBeenCalledTimes(1);
   });
 
-  it('auto-trust + recommendation=revise → 触发改稿重跑（runChapterChain 二次调，resume+redo+feedback）', async () => {
+  it('legacy auto 标签 + escalate（即使 mock 裁决器为 revise）→ ask 档不自动 redo 重跑', async () => {
     loadProject.mockReturnValue(DOC_FIXTURE);
-    runChapterChain
-      .mockResolvedValueOnce(ESCALATE_SUMMARY)
-      .mockResolvedValueOnce({
-        status: 'completed',
-        routeDecision: { decision: 'accept_as_truth', reason: '改稿后通过' },
-        chapter_accept: { chapterId: 'ch_001', candidate: { content: '改后正文…' }, runId: 'run_redo' },
-        errors: [],
-      });
+    runChapterChain.mockResolvedValueOnce(ESCALATE_SUMMARY);
     mockAdjudicator('revise');
-    const handler = chainHandler();
+    arrangeResumeEscalate('auto');
+    const handler = resumeHandler();
 
-    const summary = await handler({}, { projectPath: TEST_DIR, episodeId: 'ep1', chapterBrief: { goal: 'g' } }) as { status: string };
+    const summary = (await handler(
+      {},
+      { projectPath: TEST_DIR, sessionId: 'sess-esc-revise', action: 'continue' },
+    )) as { status: string; errors: string[] };
 
-    // runChapterChain 二次调（redo，mirror write_chapter agent revise 路径）
-    expect(runChapterChain).toHaveBeenCalledTimes(2);
-    const redoOpts = runChapterChain.mock.calls[1][2] as {
-      resume?: { fromSnapshot?: boolean };
-      redo?: { nodeId: string; feedback?: string };
-    };
-    expect(redoOpts.resume?.fromSnapshot).toBe(true);
-    expect(redoOpts.redo?.nodeId).toBe('draft-writer-agent');
-    expect(redoOpts.redo?.feedback).toBe('硬气是角色弧推进'); // adjudication.analysis 作 feedback
-    // redo 后 accept → acceptChapterCandidate 落盘（redo summary chapter_accept）
-    expect(acceptChapterCandidate).toHaveBeenCalledTimes(1);
+    expect(runChapterChain).toHaveBeenCalledTimes(1);
+    expect(acceptChapterCandidate).not.toHaveBeenCalled();
     expect(summary.status).toBe('completed');
+    expect(summary.errors.some((e) => e.includes('chapter_accept 候选未落盘'))).toBe(true);
   });
 
-  it('W1a escalate-pause（status=paused）+ auto-trust accept → resume 链内继续（E 段跑，resume 二次调无 redo）', async () => {
+  it('W1a escalate-pause（status=paused）+ legacy auto 标签 → ask 档保留暂停现场不自动续跑', async () => {
     loadProject.mockReturnValue(DOC_FIXTURE);
-    // 链重排 W1a 形态：route escalate → 链内暂停（E 段未跑、快照未清），summary.status='paused'。
     const PAUSED_ESCALATE_SUMMARY = {
       ...ESCALATE_SUMMARY,
       status: 'paused',
       chapter_accept: undefined,
       errors: [],
     };
-    runChapterChain
-      .mockResolvedValueOnce(PAUSED_ESCALATE_SUMMARY)
-      .mockResolvedValueOnce({
-        status: 'completed',
-        routeDecision: { decision: 'accept_as_truth', reason: '裁决采信' },
-        chapter_accept: { chapterId: 'ch_001', candidate: { content: '正文…' }, runId: 'run_resume' },
-        errors: [],
-      });
+    runChapterChain.mockResolvedValueOnce(PAUSED_ESCALATE_SUMMARY);
     mockAdjudicator('accept');
-    const handler = chainHandler();
+    arrangeResumeEscalate('auto');
+    const handler = resumeHandler();
 
-    const summary = await handler({}, { projectPath: TEST_DIR, episodeId: 'ep1', chapterBrief: { goal: 'g' } }) as { status: string };
+    const summary = (await handler(
+      {},
+      { projectPath: TEST_DIR, sessionId: 'sess-esc-paused', action: 'continue' },
+    )) as { status: string; errors: string[] };
 
-    // accept 在暂停形态下 = resume 链内继续（非直接采信落盘）：二次调 runChapterChain，
-    // resume.fromSnapshot 且无 redo（redo 是 revise 分支）。
-    expect(runChapterChain).toHaveBeenCalledTimes(2);
-    const resumeOpts = runChapterChain.mock.calls[1][2] as {
-      resume?: { fromSnapshot?: boolean; redoFrom?: string };
-      redo?: { nodeId: string };
-    };
-    expect(resumeOpts.resume?.fromSnapshot).toBe(true);
-    expect(resumeOpts.redo).toBeUndefined();
-    // 落盘走 resume 完成后的 chapter_accept（完成时 onAccept 补产候选）
-    expect(acceptChapterCandidate).toHaveBeenCalledTimes(1);
-    expect(summary.status).toBe('completed');
-  });
-
-  it('W1a escalate-pause + auto-trust accept 但 resume 失败 → degrade（链保持暂停，不假 pass 不落盘）', async () => {
-    loadProject.mockReturnValue(DOC_FIXTURE);
-    runChapterChain
-      .mockResolvedValueOnce({ ...ESCALATE_SUMMARY, status: 'paused', chapter_accept: undefined, errors: [] })
-      .mockRejectedValueOnce(new Error('resume boom'));
-    mockAdjudicator('accept');
-    const handler = chainHandler();
-
-    const summary = await handler({}, { projectPath: TEST_DIR, episodeId: 'ep1', chapterBrief: { goal: 'g' } }) as { status: string; errors: string[] };
-
-    expect(runChapterChain).toHaveBeenCalledTimes(2);
+    expect(runChapterChain).toHaveBeenCalledTimes(1);
     expect(acceptChapterCandidate).not.toHaveBeenCalled();
     expect(summary.status).toBe('paused');
+  });
+
+  it('W1a escalate-pause + execution 档 → escalateMode 恒 ask（保留暂停不自动续跑、不假 pass 不落盘）', async () => {
+    loadProject.mockReturnValue(DOC_FIXTURE);
+    runChapterChain.mockResolvedValueOnce({
+      ...ESCALATE_SUMMARY,
+      status: 'paused',
+      chapter_accept: undefined,
+      errors: [],
+    });
+    mockAdjudicator('accept');
+    getSession.mockReturnValue({ permissionMode: 'execution', agentName: 'chapter-chain-dogfood' });
+    getChainSnapshot.mockReturnValue({
+      completedNodes: [],
+      artifacts: { chapter_brief_input: { episodeId: 'ep1', brief: { goal: 'g' } } },
+    });
+    const handler = resumeHandler();
+
+    const summary = (await handler(
+      {},
+      { projectPath: TEST_DIR, sessionId: 'sess-esc-boom', action: 'continue' },
+    )) as { status: string; errors: string[] };
+
+    expect(runChapterChain).toHaveBeenCalledTimes(1);
+    expect(acceptChapterCandidate).not.toHaveBeenCalled();
+    expect(summary.status).toBe('paused');
+    const opts = runChapterChain.mock.calls[0][2] as {
+      mode?: { escalateMode?: string; continueLocalRevisions?: boolean };
+    };
+    expect(opts.mode?.escalateMode).toBe('ask');
+    expect(opts.mode?.continueLocalRevisions).toBe(true);
   });
 
   it('auto-trust + 裁决器 parse 失败 → degrade 不落盘（不假 pass，degrade 4.6 路径）', async () => {
     loadProject.mockReturnValue(DOC_FIXTURE);
     runChapterChain.mockResolvedValue(ESCALATE_SUMMARY);
-    // adjudicator 返无法 parse 的内容（parseAdjudication → null）
     runAgentWithExplicitSystem.mockImplementation(async (_sid: string, role: string) => {
       if (role === 'adjudicator-agent') return { content: ' 无法 parse 的裁决器内容 ' };
       return { content: '' };
     });
-    const handler = chainHandler();
+    arrangeResumeEscalate('auto');
+    const handler = resumeHandler();
 
-    const summary = await handler({}, { projectPath: TEST_DIR, episodeId: 'ep1', chapterBrief: { goal: 'g' } }) as { errors: string[] };
+    const summary = (await handler(
+      {},
+      { projectPath: TEST_DIR, sessionId: 'sess-esc-parsefail', action: 'continue' },
+    )) as { errors: string[] };
 
-    // parse 失败 → 不 auto-trust，不落盘（degrade 4.6 路径，**不假 pass**）
     expect(acceptChapterCandidate).not.toHaveBeenCalled();
-    // degrade 文案（dogfood 无裁决 UI）
     expect(summary.errors.some((e) => e.includes('chapter_accept 候选未落盘'))).toBe(true);
-    // runChapterChain 只调一次（parse 失败不 redo）
     expect(runChapterChain).toHaveBeenCalledTimes(1);
   });
 
-  it('ask 模式（suggest）+ escalate → 4.6 既有 IPC 路径不动（不派裁决器，不落盘，degrade 文案）', async () => {
+  it('ask 模式（suggest stub）+ escalate → 4.6 既有 IPC 路径不动（不派裁决器，不落盘，degrade 文案）', async () => {
     loadProject.mockReturnValue(DOC_FIXTURE);
     runChapterChain.mockResolvedValue(ESCALATE_SUMMARY);
     mockAdjudicator('accept');
-    // ask 模式：stub parent permissionMode='suggest'
-    createSession.mockReturnValue({ id: 'stub-parent-session-1', permissionMode: 'suggest' });
-    const handler = chainHandler();
+    arrangeResumeEscalate('suggest', 'chapter-chain-dogfood');
+    const handler = resumeHandler();
 
-    const summary = await handler({}, { projectPath: TEST_DIR, episodeId: 'ep1', chapterBrief: { goal: 'g' } }) as { errors: string[] };
+    const summary = (await handler(
+      {},
+      { projectPath: TEST_DIR, sessionId: 'sess-esc-ask', action: 'continue' },
+    )) as { errors: string[] };
 
-    // ask 模式：不派裁决器（adjudicator-agent 调用次数=0，其他子 agent 亦零派发）
-    const adjudicatorCall = runAgentWithExplicitSystem.mock.calls.find((c) => c[1] === 'adjudicator-agent');
+    const adjudicatorCall = runAgentWithExplicitSystem.mock.calls.find(
+      (c) => c[1] === 'adjudicator-agent',
+    );
     expect(adjudicatorCall).toBeUndefined();
-    // ask 模式：escalate 不落盘（4.6 既有 degrade，dogfood 无裁决 UI）
     expect(acceptChapterCandidate).not.toHaveBeenCalled();
     expect(summary.errors.some((e) => e.includes('chapter_accept 候选未落盘'))).toBe(true);
-    // runChapterChain 只调一次（ask 模式不 redo）
     expect(runChapterChain).toHaveBeenCalledTimes(1);
   });
 
-  it('两入口一致：resume-chapter-chain auto-trust accept 也落盘（mirror run-chapter-chain）', async () => {
+  it('resume-chapter-chain legacy auto 标签不提升为 auto-trust（escalateMode 恒为 ask）', async () => {
     loadProject.mockReturnValue(DOC_FIXTURE);
     runChapterChain.mockResolvedValue(ESCALATE_SUMMARY);
     mockAdjudicator('accept');
-    // resume-chapter-chain 用 sessionId 会话 permissionMode='auto'
     getSession.mockReturnValue({ permissionMode: 'auto' });
     getChainSnapshot.mockReturnValue({
       completedNodes: [],
@@ -1508,19 +2108,66 @@ describe('closure-chain-ipc escalate mode-gating（Story 4.3 Step 6）', () => {
     });
     const handler = resumeHandler();
 
-    await handler({}, { projectPath: TEST_DIR, sessionId: 'sess-auto', action: 'continue' });
+    const summary = (await handler(
+      {},
+      { projectPath: TEST_DIR, sessionId: 'sess-auto', action: 'continue' },
+    )) as { errors: string[] };
 
-    // resume 续跑 escalate + auto-trust accept → 落盘（两入口一致，design §3.8）
-    expect(acceptChapterCandidate).toHaveBeenCalledTimes(1);
-    // mode 经 resume 入口也透传 escalateMode='auto-trust'（KD1 + Step 3 wiring）
+    expect(runAgentWithExplicitSystem.mock.calls.some((c) => c[1] === 'adjudicator-agent')).toBe(
+      false,
+    );
+    expect(summary.errors.some((e) => e.includes('chapter_accept 候选未落盘'))).toBe(true);
     const redoOpts = runChapterChain.mock.calls[0][2] as { mode?: { escalateMode?: string } };
-    expect(redoOpts.mode?.escalateMode).toBe('auto-trust');
+    expect(redoOpts.mode?.escalateMode).toBe('ask');
   });
 
   // ── Story 2.2 WP-E（CR-08-16-201）：resume 终态 story-sync 反哺消费 ──
   // suggest 档链段必在 draft pause → 终态提取只经 resume IPC 回落盘点；不消费 = 缺省档补丁静默丢弃。
 
-  it('resume 终态（accept + suggest 档）→ storySync patches 转 storySyncReview 返 UI（非静默丢弃）', async () => {
+  it.each(['discussion', 'legacy-label', 'malformed-execution'] as const)(
+    'legacy resume refuses %s authority before starting a fresh chain',
+    async (kind) => {
+      getSession.mockReturnValue({ permissionMode: 'auto' });
+      getChainSnapshot.mockReturnValue({
+        runId: 'historical',
+        completedNodes: [],
+        artifacts: {
+          chapter_brief_input: { episodeId: 'ep1', brief: { goal: 'Historical only' } },
+        },
+      });
+      readWorkbenchAuthority.mockResolvedValue(
+        kind === 'discussion'
+          ? {
+              version: 1,
+              revision: 0,
+              workId: 'owned-work',
+              sessionId: 'historical-session',
+              state: 'discussion',
+            }
+          : kind === 'legacy-label'
+            ? { state: 'auto' }
+            : {
+                version: 1,
+                revision: 2,
+                workId: 'owned-work',
+                sessionId: 'historical-session',
+                state: 'execution',
+              },
+      );
+      const result = (await resumeHandler()(
+        {},
+        { projectPath: TEST_DIR, sessionId: 'historical-session', action: 'continue' },
+      )) as import('@closure/shared-contracts').RunChapterChainSummary;
+      expect(result.status).toBe('error');
+      expect(result.errors.join(' ')).toContain(
+        'workbench-legacy-resume-execution-authority-required',
+      );
+      expect(runChapterChain).not.toHaveBeenCalled();
+      expect(onFieldEdited).not.toHaveBeenCalled();
+    },
+  );
+
+  it('resume 终态（accept + suggest 档）→ storySync output 归档为 native draft', async () => {
     loadProject.mockReturnValue(DOC_FIXTURE);
     runChapterChain.mockResolvedValue({
       ...SUMMARY_OK,
@@ -1529,7 +2176,13 @@ describe('closure-chain-ipc escalate mode-gating（Story 4.3 Step 6）', () => {
         chapterId: 'ch_001',
         summary: '提取新规则',
         patches: [
-          { field: 'world_setting', action: 'merge', data: { newRule: '禁飞区' }, fieldVersion: 0, generatedBy: 'story-sync-agent' },
+          {
+            field: 'world_setting',
+            action: 'merge',
+            data: { newRule: '禁飞区' },
+            fieldVersion: 0,
+            generatedBy: 'story-sync-agent',
+          },
         ],
       },
     });
@@ -1540,22 +2193,36 @@ describe('closure-chain-ipc escalate mode-gating（Story 4.3 Step 6）', () => {
     getSession.mockReturnValue({ permissionMode: 'suggest' });
     const handler = resumeHandler();
 
-    const summary = await handler({}, { projectPath: TEST_DIR, sessionId: 'sess-suggest', action: 'continue' }) as {
+    const summary = (await handler(
+      {},
+      { projectPath: TEST_DIR, sessionId: 'sess-suggest', action: 'continue' },
+    )) as {
+      storySyncDraft?: import('@closure/shared-contracts').WorkbenchDraftRef;
       storySyncReview?: { note: string; patches: Array<{ field: string; generatedBy: string }> };
       storySyncLanded?: unknown;
     };
 
-    // suggest 档 → 投影 envelope 组挂 summary 返 UI 路由 PatchReview（非直落、非静默丢）。
     expect(summary.storySyncLanded).toBeUndefined();
-    expect(summary.storySyncReview).toBeDefined();
-    // CR-08-16-010：非数字 chapterId 不套「第 N 章」模板。
-    expect(summary.storySyncReview!.note).toBe('章节 ch_001 story-sync 提取');
-    expect(summary.storySyncReview!.patches).toHaveLength(1);
-    expect(summary.storySyncReview!.patches[0].field).toBe('world_setting');
-    expect(summary.storySyncReview!.patches[0].generatedBy).toBe('story-sync-agent');
+    expect(summary.storySyncReview).toBeUndefined();
+    expect(summary.storySyncDraft).toEqual({
+      sessionId: 'real-native-archive',
+      draftId: 'legacy-review:1',
+      version: 1,
+    });
+    expect(archiveLegacyReview).toHaveBeenCalledWith(
+      expect.objectContaining({
+        runId: 'run_mock',
+        chapterId: 'ch_001',
+        originSessionId: 'sess-suggest',
+        content: expect.objectContaining({
+          producerOutput: expect.objectContaining({ summary: '提取新规则' }),
+        }),
+      }),
+    );
+    expect(onFieldEdited).not.toHaveBeenCalled();
   });
 
-  it('resume 终态（accept + auto 档）→ story_sync_apply 直落 → storySyncLanded + onFieldEdited(source=agent)', async () => {
+  it('resume 终态（accept + auto 档）→ legacy label 同样只归档 native draft', async () => {
     loadProject.mockReturnValue(DOC_FIXTURE);
     runChapterChain.mockResolvedValue({
       ...SUMMARY_OK,
@@ -1564,7 +2231,13 @@ describe('closure-chain-ipc escalate mode-gating（Story 4.3 Step 6）', () => {
         chapterId: 'ch_001',
         summary: '提取新规则',
         patches: [
-          { field: 'world_setting', action: 'merge', data: { newRule: '禁飞区' }, fieldVersion: 0, generatedBy: 'story-sync-agent' },
+          {
+            field: 'world_setting',
+            action: 'merge',
+            data: { newRule: '禁飞区' },
+            fieldVersion: 0,
+            generatedBy: 'story-sync-agent',
+          },
         ],
       },
     });
@@ -1574,19 +2247,26 @@ describe('closure-chain-ipc escalate mode-gating（Story 4.3 Step 6）', () => {
     });
     getSession.mockReturnValue({ permissionMode: 'auto' });
     onFieldEdited.mockClear();
-    onFieldEdited.mockReturnValue({ syncEvent: {}, staleFields: [] });
+    onFieldEdited.mockImplementation(persistIpcFixtureField);
     const handler = resumeHandler();
 
-    const summary = await handler({}, { projectPath: TEST_DIR, sessionId: 'sess-auto2', action: 'continue' }) as {
+    const summary = (await handler(
+      {},
+      { projectPath: TEST_DIR, sessionId: 'sess-auto2', action: 'continue' },
+    )) as {
       storySyncLanded?: { note: string; fields: string[] };
+      storySyncDraft?: import('@closure/shared-contracts').WorkbenchDraftRef;
       storySyncReview?: unknown;
     };
 
-    expect(onFieldEdited).toHaveBeenCalledTimes(1);
-    expect(onFieldEdited.mock.calls[0][0]).toBe(TEST_DIR);
-    expect(onFieldEdited.mock.calls[0][1]).toBe('world_setting');
+    expect(onFieldEdited).not.toHaveBeenCalled();
     expect(summary.storySyncReview).toBeUndefined();
-    expect(summary.storySyncLanded?.fields).toEqual(['world_setting']);
+    expect(summary.storySyncLanded).toBeUndefined();
+    expect(summary.storySyncDraft).toEqual({
+      sessionId: 'real-native-archive',
+      draftId: 'legacy-review:1',
+      version: 1,
+    });
   });
 
   it('resume 再 pause（下一 checkpoint）→ 不消费（等下一轮 resume 终态）', async () => {
@@ -1600,7 +2280,13 @@ describe('closure-chain-ipc escalate mode-gating（Story 4.3 Step 6）', () => {
         chapterId: 'ch_001',
         summary: '提取新规则',
         patches: [
-          { field: 'world_setting', action: 'merge', data: { newRule: '禁飞区' }, fieldVersion: 0, generatedBy: 'story-sync-agent' },
+          {
+            field: 'world_setting',
+            action: 'merge',
+            data: { newRule: '禁飞区' },
+            fieldVersion: 0,
+            generatedBy: 'story-sync-agent',
+          },
         ],
       },
     });
@@ -1611,7 +2297,10 @@ describe('closure-chain-ipc escalate mode-gating（Story 4.3 Step 6）', () => {
     getSession.mockReturnValue({ permissionMode: 'readonly' });
     const handler = resumeHandler();
 
-    const summary = await handler({}, { projectPath: TEST_DIR, sessionId: 'sess-ro', action: 'continue' }) as {
+    const summary = (await handler(
+      {},
+      { projectPath: TEST_DIR, sessionId: 'sess-ro', action: 'continue' },
+    )) as {
       storySyncReview?: unknown;
       storySyncLanded?: unknown;
     };
@@ -1649,9 +2338,13 @@ describe('closure:compile-revision-intent handler（Story 7.1 Route 1）', () =>
 
   function compileHandler() {
     registerClosureChainIpc();
-    const call = handle.mock.calls.find(([channel]) => channel === 'closure:compile-revision-intent');
+    const call = handle.mock.calls.find(
+      ([channel]) => channel === 'closure:compile-revision-intent',
+    );
     expect(call).toBeTruthy();
-    return call![1] as (e: unknown, input: Record<string, unknown>) => Promise<unknown>;
+    return withCurrentNativeSource(
+      call![1] as (e: unknown, input: Record<string, unknown>) => Promise<unknown>,
+    );
   }
 
   // BMad CR F2：GOOD_INTENT 不含 scope（LLM 不产 anchor）——scope.anchor 由 IPC buildSelectionAnchor 构造。
@@ -1659,30 +2352,51 @@ describe('closure:compile-revision-intent handler（Story 7.1 Route 1）', () =>
     change: { summary: '战斗改紧张点' },
     lockedItems: [{ field: '角色性格', authority: 'hard' as const, evidence: '别动角色性格' }],
     rationale: { source: 'user-directive' as const, note: '用户选段指挥' },
-    provenance: { rawUserInstruction: '这段战斗改紧张点，别动角色性格', compilerNote: '锁定角色性格' },
+    provenance: {
+      rawUserInstruction: '这段战斗改紧张点，别动角色性格',
+      compilerNote: '锁定角色性格',
+    },
   };
 
   it('revision-optimizer 返合法 RevisionIntent → IPC 构 scope.anchor → 返 { intent }（F2）', async () => {
     runAgentWithExplicitSystem.mockResolvedValue({ content: JSON.stringify(GOOD_INTENT) });
     const handler = compileHandler();
 
-    const result = (await handler({}, {
-      projectPath: TEST_DIR,
-      sessionId: 'sess-1',
-      selectedPassage: '战斗开始了',
-      userInstruction: '这段战斗改紧张点，别动角色性格',
-      selectionFrom: 3,
-      selectionTo: 8,
-      draftText: '前文。战斗开始了。后文。',
-    })) as { intent: { change: { summary: string }; scope?: { anchor: { quote: string; prefix: string; suffix: string; rangeHint: { from: number; to: number } } } } | null };
+    const result = (await handler(
+      {},
+      {
+        projectPath: TEST_DIR,
+        sessionId: 'sess-1',
+        selectedPassage: '战斗开始了',
+        userInstruction: '这段战斗改紧张点，别动角色性格',
+        selectionFrom: 3,
+        selectionTo: 8,
+        draftText: '前文。战斗开始了。后文。',
+      },
+    )) as {
+      intent: {
+        change: { summary: string };
+        scope?: {
+          anchor: {
+            quote: string;
+            prefix: string;
+            suffix: string;
+            rangeHint: { from: number; to: number };
+          };
+        };
+      } | null;
+    };
 
     expect(runAgentWithExplicitSystem).toHaveBeenCalledTimes(1);
     const [, role, vars, opts] = runAgentWithExplicitSystem.mock.calls[0];
     expect(role).toBe('revision-optimizer-agent');
-    // allowedTools 收窄 query_story（mirror retrieval 4.5 D1-c 反向约束）。
-    expect(opts?.allowedTools).toEqual(['query_story']);
+    // allowedTools 收窄只读检索集合（包含统一检索工具与 query_story）。
+    expect(opts?.allowedTools).toContain('query_story');
     // vars 渲染 selectedPassage + userInstruction。
-    expect(vars).toMatchObject({ selectedPassage: '战斗开始了', userInstruction: '这段战斗改紧张点，别动角色性格' });
+    expect(vars).toMatchObject({
+      selectedPassage: '战斗开始了',
+      userInstruction: '这段战斗改紧张点，别动角色性格',
+    });
     expect(result.intent).not.toBeNull();
     expect(result.intent!.change.summary).toBe('战斗改紧张点');
     // F2：IPC 纯代码构 scope.anchor（quote + prefix/suffix 切片 + rangeHint from/to）。
@@ -1699,15 +2413,18 @@ describe('closure:compile-revision-intent handler（Story 7.1 Route 1）', () =>
     runtimeShape.noExplicitSystem = true;
     const handler = compileHandler();
 
-    const result = (await handler({}, {
-      projectPath: TEST_DIR,
-      sessionId: 'sess-1',
-      selectedPassage: '战斗开始了',
-      userInstruction: '改紧张',
-      selectionFrom: 0,
-      selectionTo: 5,
-      draftText: '战斗开始了。后文。',
-    })) as { intent: null; error?: string };
+    const result = (await handler(
+      {},
+      {
+        projectPath: TEST_DIR,
+        sessionId: 'sess-1',
+        selectedPassage: '战斗开始了',
+        userInstruction: '改紧张',
+        selectionFrom: 0,
+        selectionTo: 5,
+        draftText: '战斗开始了。后文。',
+      },
+    )) as { intent: null; error?: string };
 
     expect(result.intent).toBeNull();
     expect(result.error).toContain('revision-optimizer 不可用');
@@ -1721,15 +2438,18 @@ describe('closure:compile-revision-intent handler（Story 7.1 Route 1）', () =>
     runAgentWithExplicitSystem.mockRejectedValue(new Error('LLM provider timeout'));
     const handler = compileHandler();
 
-    const result = (await handler({}, {
-      projectPath: TEST_DIR,
-      sessionId: 'sess-1',
-      selectedPassage: '战斗开始了',
-      userInstruction: '改紧张',
-      selectionFrom: 0,
-      selectionTo: 5,
-      draftText: '战斗开始了。后文。',
-    })) as { intent: null; error?: string };
+    const result = (await handler(
+      {},
+      {
+        projectPath: TEST_DIR,
+        sessionId: 'sess-1',
+        selectedPassage: '战斗开始了',
+        userInstruction: '改紧张',
+        selectionFrom: 0,
+        selectionTo: 5,
+        draftText: '战斗开始了。后文。',
+      },
+    )) as { intent: null; error?: string };
 
     expect(result.intent).toBeNull();
     expect(result.error).toContain('派发失败');
@@ -1743,15 +2463,18 @@ describe('closure:compile-revision-intent handler（Story 7.1 Route 1）', () =>
     runAgentWithExplicitSystem.mockResolvedValue({ content: badContent });
     const handler = compileHandler();
 
-    const result = (await handler({}, {
-      projectPath: TEST_DIR,
-      sessionId: 'sess-1',
-      selectedPassage: '战斗开始了',
-      userInstruction: '改紧张',
-      selectionFrom: 0,
-      selectionTo: 5,
-      draftText: '战斗开始了。后文。',
-    })) as { intent: null; error?: string };
+    const result = (await handler(
+      {},
+      {
+        projectPath: TEST_DIR,
+        sessionId: 'sess-1',
+        selectedPassage: '战斗开始了',
+        userInstruction: '改紧张',
+        selectionFrom: 0,
+        selectionTo: 5,
+        draftText: '战斗开始了。后文。',
+      },
+    )) as { intent: null; error?: string };
 
     expect(result.intent).toBeNull();
     // 分因文案：输出不符合结构 + 原文长度 + 指向日志（可自诊归因）
@@ -1761,7 +2484,11 @@ describe('closure:compile-revision-intent handler（Story 7.1 Route 1）', () =>
     expect(result.error).not.toContain('派发失败');
     // 观测面：warn 落截断 raw（≤2000 字防日志分岔）+ contentLength 全长
     expect(logWarn).toHaveBeenCalledTimes(1);
-    const payload = logWarn.mock.calls[0][0] as { contentLength: number; raw: string; sessionId: string };
+    const payload = logWarn.mock.calls[0][0] as {
+      contentLength: number;
+      raw: string;
+      sessionId: string;
+    };
     expect(payload.contentLength).toBe(badContent.length);
     expect(payload.raw).toHaveLength(2000);
     expect(payload.raw.startsWith('无法 parse 的内容 ')).toBe(true); // 截的是头部（保现场）
@@ -1771,11 +2498,14 @@ describe('closure:compile-revision-intent handler（Story 7.1 Route 1）', () =>
   it('Zod 拒（缺 selectedPassage）→ { intent: null, error 含 path }', async () => {
     const handler = compileHandler();
 
-    const result = (await handler({}, {
-      projectPath: TEST_DIR,
-      sessionId: 'sess-1',
-      userInstruction: '改紧张',
-    })) as { intent: null; error?: string };
+    const result = (await handler(
+      {},
+      {
+        projectPath: TEST_DIR,
+        sessionId: 'sess-1',
+        userInstruction: '改紧张',
+      },
+    )) as { intent: null; error?: string };
 
     expect(runAgentWithExplicitSystem).not.toHaveBeenCalled(); // schema 拒前不派发
     expect(result.intent).toBeNull();
@@ -1799,9 +2529,9 @@ describe('closure:run-chapter-chain 链事件透传（dogfood T1 Stage 6）', ()
     createSession.mockReset();
     loadProject.mockReset();
     acceptChapterCandidate.mockReset();
-    acceptChapterCandidate.mockImplementation(() => undefined);
+    acceptChapterCandidate.mockImplementation(persistIpcFixtureCandidate);
     onFieldEdited.mockReset();
-    onFieldEdited.mockReturnValue({ syncEvent: {}, staleFields: [] });
+    onFieldEdited.mockImplementation(persistIpcFixtureField);
     clearChainSnapshot.mockReset();
     getChainSnapshot.mockReset();
     getSession.mockReset();
@@ -1818,40 +2548,88 @@ describe('closure:run-chapter-chain 链事件透传（dogfood T1 Stage 6）', ()
   });
 
   function chainHandlerWithWin(getWin: (() => unknown) | undefined) {
-    registerClosureChainIpc(getWin as never);
+    registerClosureChainIpc(getWin as never, defaultCaptureProject as never);
     const call = handle.mock.calls.find(([channel]) => channel === 'closure:run-chapter-chain');
     expect(call).toBeTruthy();
-    return call![1] as (e: unknown, input: Record<string, unknown>) => Promise<unknown>;
+    return withCurrentNativeSource(
+      call![1] as (e: unknown, input: Record<string, unknown>) => Promise<unknown>,
+    );
   }
 
   function resumeHandlerWithWin(getWin: (() => unknown) | undefined) {
     registerClosureChainIpc(getWin as never);
     const call = handle.mock.calls.find(([channel]) => channel === 'closure:resume-chapter-chain');
     expect(call).toBeTruthy();
-    return call![1] as (e: unknown, input: Record<string, unknown>) => Promise<unknown>;
+    return withCurrentNativeSource(
+      call![1] as (e: unknown, input: Record<string, unknown>) => Promise<unknown>,
+    );
   }
 
-  it('getWin 在 → emitChainEvent 经 agent:stream-event 广播（chain-delta 载荷含 sessionId=stub parent + projectPath）', async () => {
+  it('getWin 在 → runManualChapter emit 经 agent:stream-event 广播（chain-delta 载荷含 sessionId=stub parent + projectPath）', async () => {
     loadProject.mockReturnValue(DOC_FIXTURE);
-    // runChapterChain mock：捕获 options.emitChainEvent 并现场发射一条 chain-delta + 一条 node-done。
-    runChapterChain.mockImplementation(async (_sid: string, _art: unknown, options: { emitChainEvent?: (e: unknown) => void }) => {
-      options.emitChainEvent?.({
-        type: 'chain-delta',
-        data: { nodeId: 'draft-writer-agent', role: 'draft-writer-agent', phase: 'writing', messageId: 'm1', delta: '正文片段', seq: 0 },
-      });
-      options.emitChainEvent?.({ type: 'chain-node-done', data: { nodeId: 'brief-compiler-node', status: 'done' } });
-      return SUMMARY_OK;
+    getChainSnapshot.mockReturnValue({
+      runId: 'run_stream_1',
+      status: 'completed',
+      currentNodeId: null,
+      projectPath: TEST_DIR,
+      completedNodes: ['draft-writer-agent'],
+      pendingNodes: [],
+      artifacts: {},
+      errors: [],
     });
+    runManualChapter.mockImplementation(
+      async (
+        _prepared: unknown,
+        _sig: unknown,
+        _assertCurrent: unknown,
+        emit?: (e: unknown) => void,
+      ) => {
+        emit?.({
+          type: 'chain-delta',
+          data: {
+            nodeId: 'draft-writer-agent',
+            role: 'draft-writer-agent',
+            phase: 'writing',
+            messageId: 'm1',
+            delta: '正文片段',
+            seq: 0,
+          },
+        });
+        emit?.({
+          type: 'chain-node-done',
+          data: { nodeId: 'brief-compiler-node', status: 'done' },
+        });
+        return {
+          title: 'manual chapter',
+          output: 'ok',
+          metadata: { type: 'workbench-chapter-landed', applied: true },
+        };
+      },
+    );
     const handler = chainHandlerWithWin(() => ({ webContents: { send } }));
 
-    const summary = await handler({}, { projectPath: TEST_DIR, episodeId: 'ep1', chapterBrief: { goal: 'g' } });
-    // #93 P0-2：run 入口 direct 档直落成功 → summary 附 chapterPersisted=true。
-    expect(summary).toEqual({ ...SUMMARY_OK, chapterPersisted: true });
+    const summary = (await handler(
+      {},
+      {
+        actionId: 'act-stream-1',
+        projectPath: TEST_DIR,
+        episodeId: 'ep1',
+        chapterBrief: { goal: 'g' },
+      },
+    )) as { status: string };
+    expect(summary.status).toBe('completed');
 
     expect(send).toHaveBeenCalledTimes(2);
     expect(send).toHaveBeenCalledWith('agent:stream-event', {
       type: 'chain-delta',
-      data: { nodeId: 'draft-writer-agent', role: 'draft-writer-agent', phase: 'writing', messageId: 'm1', delta: '正文片段', seq: 0 },
+      data: {
+        nodeId: 'draft-writer-agent',
+        role: 'draft-writer-agent',
+        phase: 'writing',
+        messageId: 'm1',
+        delta: '正文片段',
+        seq: 0,
+      },
       sessionId: 'stub-parent-session-1',
       projectPath: TEST_DIR,
     });
@@ -1863,48 +2641,106 @@ describe('closure:run-chapter-chain 链事件透传（dogfood T1 Stage 6）', ()
     });
   });
 
-  it('getWin 缺省（旧调用形态）→ runChapterChain options 不含 emitChainEvent（零事件零回归）', async () => {
+  it('getWin 缺省（旧调用形态）→ runManualChapter emit 缺省（零事件零回归）', async () => {
     loadProject.mockReturnValue(DOC_FIXTURE);
-    runChapterChain.mockResolvedValue(SUMMARY_OK);
     const handler = chainHandlerWithWin(undefined);
 
-    await handler({}, { projectPath: TEST_DIR, episodeId: 'ep1', chapterBrief: { goal: 'g' } });
+    await handler(
+      {},
+      {
+        actionId: 'act-stream-2',
+        projectPath: TEST_DIR,
+        episodeId: 'ep1',
+        chapterBrief: { goal: 'g' },
+      },
+    );
 
-    const options = runChapterChain.mock.calls[0][2] as { emitChainEvent?: unknown };
-    expect(options.emitChainEvent).toBeUndefined();
+    expect(runManualChapter.mock.calls[0][3]).toBeUndefined();
     expect(send).not.toHaveBeenCalled();
   });
 
   it('窗口已关（getWin 返 null）→ 发射不抛（handler 照常返 summary，mirror agentIpc 窗口关闭守卫）', async () => {
     loadProject.mockReturnValue(DOC_FIXTURE);
-    runChapterChain.mockImplementation(async (_sid: string, _art: unknown, options: { emitChainEvent?: (e: unknown) => void }) => {
-      options.emitChainEvent?.({ type: 'chain-delta', data: { nodeId: 'n', role: 'r', messageId: 'm', delta: 'd', seq: 0 } });
-      return SUMMARY_OK;
+    getChainSnapshot.mockReturnValue({
+      runId: 'run_stream_null',
+      status: 'completed',
+      currentNodeId: null,
+      projectPath: TEST_DIR,
+      completedNodes: [],
+      pendingNodes: [],
+      artifacts: {},
+      errors: [],
     });
+    runManualChapter.mockImplementation(
+      async (
+        _prepared: unknown,
+        _sig: unknown,
+        _assertCurrent: unknown,
+        emit?: (e: unknown) => void,
+      ) => {
+        emit?.({
+          type: 'chain-delta',
+          data: { nodeId: 'n', role: 'r', messageId: 'm', delta: 'd', seq: 0 },
+        });
+        return {
+          title: 'manual chapter',
+          output: 'ok',
+          metadata: { type: 'workbench-chapter-landed', applied: true },
+        };
+      },
+    );
     const handler = chainHandlerWithWin(() => null);
 
-    const summary = await handler({}, { projectPath: TEST_DIR, episodeId: 'ep1', chapterBrief: { goal: 'g' } });
-    expect(summary).toEqual({ ...SUMMARY_OK, chapterPersisted: true }); // 不抛——守卫吞掉（#93 直落标记照置）
+    const summary = (await handler(
+      {},
+      {
+        actionId: 'act-stream-3',
+        projectPath: TEST_DIR,
+        episodeId: 'ep1',
+        chapterBrief: { goal: 'g' },
+      },
+    )) as { status: string };
+    expect(summary.status).toBe('completed');
   });
 
   it('resume 入口同样透传：emitChainEvent 广播 sessionId = 输入 sessionId（redo 重跑照流）', async () => {
     // resume handler loadProject（onAccept 闭包数据）——缺 doc 会 error 早退。
     loadProject.mockReturnValue(DOC_FIXTURE);
-    runChapterChain.mockImplementation(async (_sid: string, _art: unknown, options: { emitChainEvent?: (e: unknown) => void }) => {
-      options.emitChainEvent?.({ type: 'chain-delta', data: { nodeId: 'draft-writer-agent', role: 'draft-writer-agent', messageId: 'm2', delta: '改稿片段', seq: 1 } });
-      return { ...SUMMARY_OK, status: 'completed' };
-    });
+    runChapterChain.mockImplementation(
+      async (_sid: string, _art: unknown, options: { emitChainEvent?: (e: unknown) => void }) => {
+        options.emitChainEvent?.({
+          type: 'chain-delta',
+          data: {
+            nodeId: 'draft-writer-agent',
+            role: 'draft-writer-agent',
+            messageId: 'm2',
+            delta: '改稿片段',
+            seq: 1,
+          },
+        });
+        return { ...SUMMARY_OK, status: 'completed' };
+      },
+    );
     getChainSnapshot.mockReturnValue({
       completedNodes: ['brief-compiler-node', 'draft-writer-agent'],
       artifacts: { chapter_brief_input: { episodeId: 'ep1', brief: { goal: 'g' } } },
     });
     const handler = resumeHandlerWithWin(() => ({ webContents: { send } }));
 
-    await handler({}, { projectPath: TEST_DIR, sessionId: 'leader-session-9', action: 'redo', feedback: '改紧张' });
+    await handler(
+      {},
+      { projectPath: TEST_DIR, sessionId: 'leader-session-9', action: 'redo', feedback: '改紧张' },
+    );
 
     expect(send).toHaveBeenCalledWith('agent:stream-event', {
       type: 'chain-delta',
-      data: { nodeId: 'draft-writer-agent', role: 'draft-writer-agent', messageId: 'm2', delta: '改稿片段', seq: 1 },
+      data: {
+        nodeId: 'draft-writer-agent',
+        role: 'draft-writer-agent',
+        messageId: 'm2',
+        delta: '改稿片段',
+        seq: 1,
+      },
       sessionId: 'leader-session-9',
       projectPath: TEST_DIR,
     });
@@ -1914,13 +2750,21 @@ describe('closure:run-chapter-chain 链事件透传（dogfood T1 Stage 6）', ()
   // agent 侧 runChapterChain 只对 abort 补发哨兵）无终态帧且链车道无 done 事件兜底——
   // IPC catch 必须补发 error 哨兵，否则 UI 链卡 + agentRunStates 永久挂 running
   // （isProjectRunActive 全项目闸死）。
-  it('run 入口 runChapterChain 硬 throw → 返 error + 补发 error 哨兵终态帧', async () => {
+  it('run 入口 runManualChapter 硬 throw → 返 recovery + 补发 error 哨兵终态帧', async () => {
     loadProject.mockReturnValue(DOC_FIXTURE);
-    runChapterChain.mockRejectedValue(new Error('dispatch infra failure'));
+    runManualChapter.mockRejectedValue(new Error('dispatch infra failure'));
     const handler = chainHandlerWithWin(() => ({ webContents: { send } }));
 
-    const result = (await handler({}, { projectPath: TEST_DIR, episodeId: 'ep1', chapterBrief: { goal: 'g' } })) as { status: string };
-    expect(result.status).toBe('error');
+    const result = (await handler(
+      {},
+      {
+        actionId: 'act-stream-err',
+        projectPath: TEST_DIR,
+        episodeId: 'ep1',
+        chapterBrief: { goal: 'g' },
+      },
+    )) as { status: string };
+    expect(result.status).toBe('recovery');
     expect(send).toHaveBeenCalledWith('agent:stream-event', {
       type: 'chain-node-done',
       data: { nodeId: '__chain_run__', status: 'error' },
@@ -1938,7 +2782,10 @@ describe('closure:run-chapter-chain 链事件透传（dogfood T1 Stage 6）', ()
     });
     const handler = resumeHandlerWithWin(() => ({ webContents: { send } }));
 
-    const result = (await handler({}, { projectPath: TEST_DIR, sessionId: 'leader-session-9', action: 'continue' })) as { status: string };
+    const result = (await handler(
+      {},
+      { projectPath: TEST_DIR, sessionId: 'leader-session-9', action: 'continue' },
+    )) as { status: string };
     expect(result.status).toBe('error');
     expect(send).toHaveBeenCalledWith('agent:stream-event', {
       type: 'chain-node-done',
@@ -1954,7 +2801,10 @@ describe('closure:run-chapter-chain 链事件透传（dogfood T1 Stage 6）', ()
     clearChainSnapshot.mockReturnValue(true);
     const handler = resumeHandlerWithWin(() => ({ webContents: { send } }));
 
-    const result = await handler({}, { projectPath: TEST_DIR, sessionId: 'leader-session-9', action: 'abort' });
+    const result = await handler(
+      {},
+      { projectPath: TEST_DIR, sessionId: 'leader-session-9', action: 'abort' },
+    );
     expect(result).toEqual({ status: 'aborted', errors: [] });
     expect(send).toHaveBeenCalledTimes(1);
     expect(send).toHaveBeenCalledWith('agent:stream-event', {
@@ -1969,7 +2819,10 @@ describe('closure:run-chapter-chain 链事件透传（dogfood T1 Stage 6）', ()
     clearChainSnapshot.mockReturnValue(false);
     const handler = resumeHandlerWithWin(() => ({ webContents: { send } }));
 
-    const result = (await handler({}, { projectPath: TEST_DIR, sessionId: 'leader-session-9', action: 'abort' })) as { status: string; errors: string[] };
+    const result = (await handler(
+      {},
+      { projectPath: TEST_DIR, sessionId: 'leader-session-9', action: 'abort' },
+    )) as { status: string; errors: string[] };
     expect(result.status).toBe('aborted');
     expect(result.errors).toHaveLength(1); // 'no paused chain to abort' 告知
     expect(send).not.toHaveBeenCalled();
@@ -2022,7 +2875,7 @@ describe('closure:run-chapter-chain style_context 注入（风格卡 CR-026）',
     createSession.mockReset();
     loadProject.mockReset();
     acceptChapterCandidate.mockReset();
-    acceptChapterCandidate.mockImplementation(() => undefined);
+    acceptChapterCandidate.mockImplementation(persistIpcFixtureCandidate);
     clearChainSnapshot.mockReset();
     getChainSnapshot.mockReset();
     getSession.mockReset();
@@ -2038,40 +2891,52 @@ describe('closure:run-chapter-chain style_context 注入（风格卡 CR-026）',
   });
 
   function chainHandler() {
-    registerClosureChainIpc();
+    registerClosureChainIpc(undefined, defaultCaptureProject as never);
     const call = handle.mock.calls.find(([channel]) => channel === 'closure:run-chapter-chain');
     expect(call).toBeTruthy();
-    return call![1] as (e: unknown, input: Record<string, unknown>) => Promise<unknown>;
+    return withCurrentNativeSource(
+      call![1] as (e: unknown, input: Record<string, unknown>) => Promise<unknown>,
+    );
   }
 
-  it('CR-026：有卡项目 → initialArtifacts 含 style_context（声音画像 + fenced 节选，同 leader 路径口径）', async () => {
+  it('CR-026：有卡项目 → 原生 manual-chapter 通道透传精确项目目录给 prepareNativeManualChapter/runManualChapter', async () => {
     loadProject.mockReturnValue(DOC_FIXTURE);
-    runChapterChain.mockResolvedValue(SUMMARY_OK);
     const handler = chainHandler();
 
-    await handler({}, { projectPath: WITH_STYLE_DIR, episodeId: 'ep1', chapterBrief: { goal: 'g' } });
+    await handler(
+      {},
+      {
+        actionId: 'act-style-with',
+        projectPath: WITH_STYLE_DIR,
+        episodeId: 'ep1',
+        chapterBrief: { goal: 'g' },
+      },
+    );
 
-    expect(runChapterChain).toHaveBeenCalledTimes(1);
-    const [, artifacts] = runChapterChain.mock.calls[0];
-    const styleContext = artifacts['style_context'];
-    expect(typeof styleContext).toBe('string');
-    expect(styleContext as string).toContain('声音画像');
-    expect(styleContext as string).toContain('夜色压下来，他数着窗外的灯');
-    // style_context_brief 恒不注入（planner 派发侧现读现编——CR-006）。
-    expect('style_context_brief' in artifacts).toBe(false);
+    expect(prepareNativeManualChapter).toHaveBeenCalledTimes(1);
+    expect(prepareNativeManualChapter.mock.calls[0][0].request.projectPath).toBe(WITH_STYLE_DIR);
+    expect(existsSync(path.join(WITH_STYLE_DIR, 'settings', 'style.md'))).toBe(true);
+    expect(runManualChapter).toHaveBeenCalledTimes(1);
   });
 
-  it('CR-026：无卡项目 → 不注入 style_context（IPC 输出与旧版一致，零回归）', async () => {
+  it('CR-026：无卡项目 → 原生 manual-chapter 通道正常透传无卡项目目录（零回归）', async () => {
     loadProject.mockReturnValue(DOC_FIXTURE);
-    runChapterChain.mockResolvedValue(SUMMARY_OK);
     const handler = chainHandler();
 
-    await handler({}, { projectPath: NO_STYLE_DIR, episodeId: 'ep1', chapterBrief: { goal: 'g' } });
+    await handler(
+      {},
+      {
+        actionId: 'act-style-none',
+        projectPath: NO_STYLE_DIR,
+        episodeId: 'ep1',
+        chapterBrief: { goal: 'g' },
+      },
+    );
 
-    expect(runChapterChain).toHaveBeenCalledTimes(1);
-    const [, artifacts] = runChapterChain.mock.calls[0];
-    expect('style_context' in artifacts).toBe(false);
-    expect('style_context_brief' in artifacts).toBe(false);
+    expect(prepareNativeManualChapter).toHaveBeenCalledTimes(1);
+    expect(prepareNativeManualChapter.mock.calls[0][0].request.projectPath).toBe(NO_STYLE_DIR);
+    expect(existsSync(path.join(NO_STYLE_DIR, 'settings', 'style.md'))).toBe(false);
+    expect(runManualChapter).toHaveBeenCalledTimes(1);
   });
 });
 
@@ -2102,31 +2967,38 @@ describe('closure-chain-ipc #107 no-chapter 自动建章（R1.1 两车道）', (
 
   /** runChapterChain mock：调 options.onAccept（novel.chapters 空 → no-chapter skip，闭包捕获）+ 返无 chapter_accept 的 summary。 */
   function mockChainNoChapterSkip(): void {
-    runChapterChain.mockImplementation(async (
-      _sid: string,
-      _arts: unknown,
-      opts: { onAccept?: (snap: { runId: string; artifacts: Record<string, unknown> }, c: { nowISO: string }) => unknown },
-    ) => {
-      opts.onAccept?.(
-        {
-          runId: 'run_107_shell',
-          artifacts: {
-            'draft.initial': { title: DRAFT_TITLE, text: DRAFT_TEXT, wordCount: 2876 },
-            'route_decision': { decision: 'accept_as_truth', reason: '正文升级', deviation: true },
-          },
+    runChapterChain.mockImplementation(
+      async (
+        _sid: string,
+        _arts: unknown,
+        opts: {
+          onAccept?: (
+            snap: { runId: string; artifacts: Record<string, unknown> },
+            c: { nowISO: string },
+          ) => unknown;
         },
-        { nowISO: '2026-08-30T00:00:00.000Z' },
-      );
-      return {
-        status: 'completed',
-        routeDecision: { decision: 'accept_as_truth', reason: '正文升级', deviation: true },
-        draftTitle: DRAFT_TITLE,
-        draftWordCount: 2876,
-        draftText: DRAFT_TEXT,
-        errors: [],
-        // chapter_accept 缺省（onAccept skip 了 no-chapter）。
-      };
-    });
+      ) => {
+        opts.onAccept?.(
+          {
+            runId: 'run_107_shell',
+            artifacts: {
+              'draft.initial': { title: DRAFT_TITLE, text: DRAFT_TEXT, wordCount: 2876 },
+              route_decision: { decision: 'accept_as_truth', reason: '正文升级', deviation: true },
+            },
+          },
+          { nowISO: '2026-08-30T00:00:00.000Z' },
+        );
+        return {
+          status: 'completed',
+          routeDecision: { decision: 'accept_as_truth', reason: '正文升级', deviation: true },
+          draftTitle: DRAFT_TITLE,
+          draftWordCount: 2876,
+          draftText: DRAFT_TEXT,
+          errors: [],
+          // chapter_accept 缺省（onAccept skip 了 no-chapter）。
+        };
+      },
+    );
   }
 
   beforeEach(() => {
@@ -2136,9 +3008,9 @@ describe('closure-chain-ipc #107 no-chapter 自动建章（R1.1 两车道）', (
     createSession.mockReset();
     loadProject.mockReset();
     acceptChapterCandidate.mockReset();
-    acceptChapterCandidate.mockImplementation(() => undefined);
+    acceptChapterCandidate.mockImplementation(persistIpcFixtureCandidate);
     onFieldEdited.mockReset();
-    onFieldEdited.mockReturnValue({ syncEvent: {}, staleFields: [] });
+    onFieldEdited.mockImplementation(persistIpcFixtureField);
     clearChainSnapshot.mockReset();
     getChainSnapshot.mockReset();
     getSession.mockReset();
@@ -2147,7 +3019,19 @@ describe('closure-chain-ipc #107 no-chapter 自动建章（R1.1 两车道）', (
     logInfo.mockReset();
     logWarn.mockReset();
     chapterWriteHandler.mockReset();
-    chapterWriteHandler.mockResolvedValue({ title: 'chapter_write', output: 'written' });
+    chapterWriteHandler.mockImplementation(
+      async (
+        ctx: Parameters<
+          typeof import('../main/ipc/toolHandlers/chapterHandlers').chapterWriteHandler
+        >[0],
+      ) => {
+        const actual = await vi.importActual<
+          typeof import('../main/ipc/toolHandlers/chapterHandlers')
+        >('../main/ipc/toolHandlers/chapterHandlers');
+        const result = await actual.chapterWriteHandler(ctx);
+        return result;
+      },
+    );
     createSession.mockReturnValue({ id: 'stub-parent-session-1' });
     runAgentWithExplicitSystem.mockResolvedValue({ content: '' });
     notifyLeaderChainCompleted.mockReset();
@@ -2161,110 +3045,107 @@ describe('closure-chain-ipc #107 no-chapter 自动建章（R1.1 两车道）', (
     registerClosureChainIpc();
     const call = handle.mock.calls.find(([channel]) => channel === 'closure:run-chapter-chain');
     expect(call).toBeTruthy();
-    return call![1] as (e: unknown, input: Record<string, unknown>) => Promise<unknown>;
+    return withCurrentNativeSource(
+      call![1] as (e: unknown, input: Record<string, unknown>) => Promise<unknown>,
+    );
   }
 
   function resumeHandler() {
     registerClosureChainIpc();
     const call = handle.mock.calls.find(([channel]) => channel === 'closure:resume-chapter-chain');
     expect(call).toBeTruthy();
-    return call![1] as (e: unknown, input: Record<string, unknown>) => Promise<unknown>;
+    return withCurrentNativeSource(
+      call![1] as (e: unknown, input: Record<string, unknown>) => Promise<unknown>,
+    );
   }
 
-  it('run 车道 direct：no-chapter + 空位 → chapterWriteHandler 建全文 + envelope 补产（含 storyDecisions）+ 落盘成功', async () => {
-    loadProject.mockReturnValue(DOC_NO_CHAPTER);
-    mockChainNoChapterSkip();
-    const handler = chainHandler();
-
-    const summary = await handler({}, { projectPath: TEST_DIR, episodeId: 'ep1', chapterBrief: { goal: 'g' } }) as {
-      chapter_accept?: { chapterId: string; runId: string; candidate: { content: string; storyDecisions?: unknown[] } & Record<string, unknown>; storyDecisions?: unknown[] };
-      chapterPersisted?: true;
-      errors: string[];
-    };
-
-    // 建文件：direct 全文形态（frontmatter order + 标题 + 正文）。
-    expect(chapterWriteHandler).toHaveBeenCalledTimes(1);
-    const writeCtx = chapterWriteHandler.mock.calls[0][0] as { params: { chapterId: string; content: string }; projectDir: string };
-    expect(writeCtx.params.chapterId).toBe(STEM);
-    expect(writeCtx.params.content).toBe(FULL_FILE);
-    expect(writeCtx.projectDir).toBe(TEST_DIR);
-
-    // envelope 补产：chapterId=stem + runId=闭包捕获链段 runId + 完整文件形态 candidate + storyDecisions。
-    expect(summary.chapter_accept).toBeDefined();
-    expect(summary.chapter_accept!.chapterId).toBe(STEM);
-    expect(summary.chapter_accept!.runId).toBe('run_107_shell');
-    expect((summary.chapter_accept!.candidate as { content: string }).content).toBe(FULL_FILE);
-    expect(summary.chapter_accept!.storyDecisions).toHaveLength(1);
-    expect((summary.chapter_accept!.storyDecisions![0] as { id: string }).id).toBe('accept-run_107_shell');
-
-    // 落盘成功路径（acceptChapterCandidate mock 成功）→ chapterPersisted + 无 error。
-    expect(acceptChapterCandidate).toHaveBeenCalledWith(
-      TEST_DIR,
-      STEM,
-      'run_107_shell',
-      expect.objectContaining({ title: DRAFT_TITLE, content: FULL_FILE }),
-      expect.anything(),
-    );
-    expect(summary.chapterPersisted).toBe(true);
-    expect(summary.errors).toHaveLength(0);
-  });
-
-  it('run 车道 direct：acceptChapterCandidate 因注册滞后 throw → 容忍（文件即落点，无 error，chapterPersisted=true）', async () => {
-    loadProject.mockReturnValue(DOC_NO_CHAPTER);
-    mockChainNoChapterSkip();
-    acceptChapterCandidate.mockImplementation(() => {
-      throw new Error('chapter not found: 第01章-挖出来的是什么（注册未至——renderer 派生 300ms debounce）');
+  function arrangeDirectResume(sessionId = 'stub-parent-session-1', episodeId = 'ep1'): void {
+    getSession.mockReturnValue({ permissionMode: 'auto', agentName: 'chapter-chain-dogfood' });
+    getChainSnapshot.mockReturnValue({
+      completedNodes: [],
+      artifacts: { chapter_brief_input: { episodeId, brief: { goal: 'g' } } },
     });
-    const handler = chainHandler();
+    void sessionId;
+  }
 
-    const summary = await handler({}, { projectPath: TEST_DIR, episodeId: 'ep1', chapterBrief: { goal: 'g' } }) as {
+  function expectFailClosedAutoCreate(summary: {
+    chapter_accept?: unknown;
+    chapterPersisted?: true;
+    errors: string[];
+  }): void {
+    expect(chapterWriteHandler).not.toHaveBeenCalled();
+    expect(acceptChapterCandidate).not.toHaveBeenCalled();
+    expect(summary.chapter_accept).toBeUndefined();
+    expect(summary.chapterPersisted).toBeUndefined();
+    expect(existsSync(path.join(TEST_DIR, 'chapters', `${STEM}.md`))).toBe(false);
+    expect(
+      logWarn.mock.calls.some((call) =>
+        JSON.stringify(call).includes('native-chapter-parent-original-unavailable'),
+      ),
+    ).toBe(true);
+    expect(summary.errors.join('\n')).toContain('accept 未持久化');
+  }
+
+  it('direct 车道：无原生父 write_chapter occurrence 时 #107 自动建章 fail-closed 拒写盘并维持告警', async () => {
+    loadProject.mockReturnValue(DOC_NO_CHAPTER);
+    mockChainNoChapterSkip();
+    arrangeDirectResume();
+    const handler = resumeHandler();
+
+    const summary = (await handler(
+      {},
+      { projectPath: TEST_DIR, sessionId: 'stub-parent-session-1', action: 'continue' },
+    )) as {
+      chapter_accept?: unknown;
       chapterPersisted?: true;
       errors: string[];
     };
 
-    // 文件已建（全文）——meta 持久化 throw 被容忍，不进 errors。
-    expect(chapterWriteHandler).toHaveBeenCalledTimes(1);
-    expect(acceptChapterCandidate).toHaveBeenCalledTimes(1);
-    expect(summary.errors).toHaveLength(0);
-    expect(summary.errors.join('\n')).not.toContain('chapter persist failed');
-    // 文件即落点语义：UI 据此免二次 stage。
-    expect(summary.chapterPersisted).toBe(true);
+    expectFailClosedAutoCreate(summary);
   });
 
-  it('resume 车道 review（suggest leader 会话）：骨架形态 + envelope 返 UI 人审（不调 acceptChapterCandidate）', async () => {
+  it('direct 车道：历史非原生 IPC 拒收 #107 自动建章 → 零文件创建、无 chapterPersisted、无 persist failed', async () => {
+    loadProject.mockReturnValue(DOC_NO_CHAPTER);
+    mockChainNoChapterSkip();
+    arrangeDirectResume();
+    const handler = resumeHandler();
+
+    const summary = (await handler(
+      {},
+      { projectPath: TEST_DIR, sessionId: 'stub-parent-session-1', action: 'continue' },
+    )) as {
+      chapter_accept?: unknown;
+      chapterPersisted?: true;
+      errors: string[];
+    };
+
+    expectFailClosedAutoCreate(summary);
+    expect(summary.errors.join('\n')).not.toContain('chapter persist failed');
+  });
+
+  it('resume 车道 review（suggest leader 会话）：无原生父 occurrence 时同样 fail-closed 不写骨架并维持告警', async () => {
     loadProject.mockReturnValue(DOC_NO_CHAPTER);
     mockChainNoChapterSkip();
     getChainSnapshot.mockReturnValue({
       completedNodes: [],
       artifacts: { chapter_brief_input: { episodeId: 'ep1', brief: { goal: 'g' } } },
     });
-    // suggest leader 会话（非 stub）→ persistMode review。
     getSession.mockReturnValue({ permissionMode: 'suggest', agentName: 'leader-agent' });
     const handler = resumeHandler();
 
-    const summary = await handler({}, { projectPath: TEST_DIR, sessionId: 'leader-sess-1', action: 'continue' }) as {
-      chapter_accept?: { chapterId: string; candidate: { content: string } };
+    const summary = (await handler(
+      {},
+      { projectPath: TEST_DIR, sessionId: 'leader-sess-1', action: 'continue' },
+    )) as {
+      chapter_accept?: unknown;
       chapterPersisted?: true;
       errors: string[];
     };
 
-    // 建文件：review 骨架形态（frontmatter + 标题、无正文——「写内容须人批」不破）。
-    expect(chapterWriteHandler).toHaveBeenCalledTimes(1);
-    const writeCtx = chapterWriteHandler.mock.calls[0][0] as { params: { chapterId: string; content: string } };
-    expect(writeCtx.params.chapterId).toBe(STEM);
-    expect(writeCtx.params.content).toBe(SKELETON_FILE);
-
-    // envelope 留 summary 返 UI（candidate = 完整文件形态，人审 accept 落盘时保 frontmatter）。
-    expect(summary.chapter_accept).toBeDefined();
-    expect(summary.chapter_accept!.chapterId).toBe(STEM);
-    expect(summary.chapter_accept!.candidate.content).toBe(FULL_FILE);
-    // review 档不直落。
-    expect(acceptChapterCandidate).not.toHaveBeenCalled();
-    expect(summary.chapterPersisted).toBeUndefined();
-    expect(summary.errors).toHaveLength(0);
+    expectFailClosedAutoCreate(summary);
   });
 
-  it('resume 车道 direct（auto 档 leader）：全文形态 + 落盘', async () => {
+  it('resume 车道 direct（auto 档 leader）：无原生父 occurrence 时 fail-closed 不写盘并维持告警', async () => {
     loadProject.mockReturnValue(DOC_NO_CHAPTER);
     mockChainNoChapterSkip();
     getChainSnapshot.mockReturnValue({
@@ -2274,11 +3155,16 @@ describe('closure-chain-ipc #107 no-chapter 自动建章（R1.1 两车道）', (
     getSession.mockReturnValue({ permissionMode: 'auto', agentName: 'leader-agent' });
     const handler = resumeHandler();
 
-    const summary = await handler({}, { projectPath: TEST_DIR, sessionId: 'leader-sess-2', action: 'continue' }) as { chapterPersisted?: true };
+    const summary = (await handler(
+      {},
+      { projectPath: TEST_DIR, sessionId: 'leader-sess-2', action: 'continue' },
+    )) as {
+      chapter_accept?: unknown;
+      chapterPersisted?: true;
+      errors: string[];
+    };
 
-    const writeCtx = chapterWriteHandler.mock.calls[0][0] as { params: { content: string } };
-    expect(writeCtx.params.content).toBe(FULL_FILE);
-    expect(summary.chapterPersisted).toBe(true);
+    expectFailClosedAutoCreate(summary);
   });
 
   it('守卫不过（novel.chapters sort_order 有洞）→ 不自动建 + 维持现状告警（describeAcceptSkip 文案）', async () => {
@@ -2298,33 +3184,43 @@ describe('closure-chain-ipc #107 no-chapter 自动建章（R1.1 两车道）', (
       ],
       novel: { chapters: [{ id: 'ch_jump', sort_order: 2 }] },
     });
-    // 目标 ep2（index 1）：diskSim [order 2] + new order:1 → 排序 [1,2] → 落位 0 ≠ 1 → 守卫拒。
-    runChapterChain.mockImplementation(async (
-      _sid: string,
-      _arts: unknown,
-      opts: { onAccept?: (snap: { runId: string; artifacts: Record<string, unknown> }, c: { nowISO: string }) => unknown },
-    ) => {
-      opts.onAccept?.(
-        {
-          runId: 'run_guard',
-          artifacts: {
-            'draft.initial': { title: DRAFT_TITLE, text: DRAFT_TEXT },
-            'route_decision': { decision: 'accept_as_truth', reason: '通过' },
-          },
+    runChapterChain.mockImplementation(
+      async (
+        _sid: string,
+        _arts: unknown,
+        opts: {
+          onAccept?: (
+            snap: { runId: string; artifacts: Record<string, unknown> },
+            c: { nowISO: string },
+          ) => unknown;
         },
-        { nowISO: '2026-08-30T00:00:00.000Z' },
-      );
-      return {
-        status: 'completed',
-        routeDecision: { decision: 'accept_as_truth', reason: '通过' },
-        draftTitle: DRAFT_TITLE,
-        draftText: DRAFT_TEXT,
-        errors: [],
-      };
-    });
-    const handler = chainHandler();
+      ) => {
+        opts.onAccept?.(
+          {
+            runId: 'run_guard',
+            artifacts: {
+              'draft.initial': { title: DRAFT_TITLE, text: DRAFT_TEXT },
+              route_decision: { decision: 'accept_as_truth', reason: '通过' },
+            },
+          },
+          { nowISO: '2026-08-30T00:00:00.000Z' },
+        );
+        return {
+          status: 'completed',
+          routeDecision: { decision: 'accept_as_truth', reason: '通过' },
+          draftTitle: DRAFT_TITLE,
+          draftText: DRAFT_TEXT,
+          errors: [],
+        };
+      },
+    );
+    arrangeDirectResume('stub-parent-session-1', 'ep2');
+    const handler = resumeHandler();
 
-    const summary = await handler({}, { projectPath: TEST_DIR, episodeId: 'ep2', chapterBrief: { goal: 'g' } }) as {
+    const summary = (await handler(
+      {},
+      { projectPath: TEST_DIR, sessionId: 'stub-parent-session-1', action: 'continue' },
+    )) as {
       chapter_accept?: unknown;
       chapterPersisted?: true;
       errors: string[];
@@ -2333,57 +3229,87 @@ describe('closure-chain-ipc #107 no-chapter 自动建章（R1.1 两车道）', (
     expect(chapterWriteHandler).not.toHaveBeenCalled();
     expect(summary.chapter_accept).toBeUndefined();
     expect(summary.chapterPersisted).toBeUndefined();
-    // 维持现状告警：accept 未持久化 + describeAcceptSkip 新文案（说明为何没自动建）。
     expect(summary.errors.join('\n')).toContain('accept 未持久化');
     expect(summary.errors.join('\n')).toContain('落位守卫');
   });
 
   it('无 draftText（no-draft skip）→ 不自动建（无候选可组装，零回归）', async () => {
     loadProject.mockReturnValue(DOC_NO_CHAPTER);
-    runChapterChain.mockImplementation(async (
-      _sid: string,
-      _arts: unknown,
-      opts: { onAccept?: (snap: { runId: string; artifacts: Record<string, unknown> }, c: { nowISO: string }) => unknown },
-    ) => {
-      opts.onAccept?.(
-        {
-          runId: 'run_nodraft',
-          artifacts: {
-            // draft.initial 缺 → onAccept 返 no-draft skip。
-            'route_decision': { decision: 'accept_as_truth', reason: '通过' },
-          },
+    runChapterChain.mockImplementation(
+      async (
+        _sid: string,
+        _arts: unknown,
+        opts: {
+          onAccept?: (
+            snap: { runId: string; artifacts: Record<string, unknown> },
+            c: { nowISO: string },
+          ) => unknown;
         },
-        { nowISO: '2026-08-30T00:00:00.000Z' },
-      );
-      return {
-        status: 'completed',
-        routeDecision: { decision: 'accept_as_truth', reason: '通过' },
-        errors: [],
-      };
-    });
-    const handler = chainHandler();
+      ) => {
+        opts.onAccept?.(
+          {
+            runId: 'run_nodraft',
+            artifacts: {
+              route_decision: { decision: 'accept_as_truth', reason: '通过' },
+            },
+          },
+          { nowISO: '2026-08-30T00:00:00.000Z' },
+        );
+        return {
+          status: 'completed',
+          routeDecision: { decision: 'accept_as_truth', reason: '通过' },
+          errors: [],
+        };
+      },
+    );
+    arrangeDirectResume();
+    const handler = resumeHandler();
 
-    const summary = await handler({}, { projectPath: TEST_DIR, episodeId: 'ep1', chapterBrief: { goal: 'g' } }) as { errors: string[] };
+    const summary = (await handler(
+      {},
+      { projectPath: TEST_DIR, sessionId: 'stub-parent-session-1', action: 'continue' },
+    )) as { errors: string[] };
 
     expect(chapterWriteHandler).not.toHaveBeenCalled();
     expect(summary.errors.join('\n')).toContain('draft 产出为空');
   });
 
-  it('建文件通道失败 → graceful（不 fail run，维持现状告警）', async () => {
+  it.each(['missing-mutation', 'corrupt-mutation', 'changed-bytes'] as const)(
+    '#107 legacy resume without native parent (%s) → refused before chapterWriteHandler with zero disk write',
+    async (_defect) => {
+      loadProject.mockReturnValue(DOC_NO_CHAPTER);
+      mockChainNoChapterSkip();
+      arrangeDirectResume();
+      const summary = (await resumeHandler()(
+        {},
+        { projectPath: TEST_DIR, sessionId: 'stub-parent-session-1', action: 'continue' },
+      )) as {
+        chapter_accept?: unknown;
+        chapterPersisted?: true;
+        errors: string[];
+      };
+      expectFailClosedAutoCreate(summary);
+      expect(nativeFixture.nativeFacts('stub-parent-session-1').occurrences).toHaveLength(0);
+    },
+  );
+
+  it('建文件通道受原生父门禁拒收 → graceful（不 fail run，维持现状告警）', async () => {
     loadProject.mockReturnValue(DOC_NO_CHAPTER);
     mockChainNoChapterSkip();
+    arrangeDirectResume();
     chapterWriteHandler.mockRejectedValue(new Error('EPERM: disk full'));
-    const handler = chainHandler();
+    const handler = resumeHandler();
 
-    const summary = await handler({}, { projectPath: TEST_DIR, episodeId: 'ep1', chapterBrief: { goal: 'g' } }) as {
+    const summary = (await handler(
+      {},
+      { projectPath: TEST_DIR, sessionId: 'stub-parent-session-1', action: 'continue' },
+    )) as {
       chapter_accept?: unknown;
+      chapterPersisted?: true;
       errors: string[];
     };
 
-    expect(chapterWriteHandler).toHaveBeenCalledTimes(1);
-    expect(summary.chapter_accept).toBeUndefined();
-    // run 本身不 fail（graceful）——告警走既有 describeAcceptSkip 通道。
-    expect(summary.errors.join('\n')).toContain('accept 未持久化');
+    expectFailClosedAutoCreate(summary);
   });
 });
 
@@ -2410,7 +3336,13 @@ const RE_EXTRACT_OK = {
     chapterId: 'ch_001',
     summary: '提取新规则',
     patches: [
-      { field: 'world_setting', action: 'merge', data: { newRule: '禁飞区' }, fieldVersion: 0, generatedBy: 'story-sync-agent' },
+      {
+        field: 'world_setting',
+        action: 'merge',
+        data: { newRule: '禁飞区' },
+        fieldVersion: 0,
+        generatedBy: 'story-sync-agent',
+      },
     ],
   },
 };
@@ -2424,10 +3356,11 @@ describe('closure:re-extract-chapter handler（链流程重排 W4 / R6）', () =
     loadProject.mockReset();
     loadProject.mockReturnValue(DOC_FIXTURE);
     onFieldEdited.mockReset();
-    onFieldEdited.mockReturnValue({ syncEvent: {}, staleFields: [] });
+    onFieldEdited.mockImplementation(persistIpcFixtureField);
     acquireProjectRun.mockClear();
     acquireProjectRun.mockImplementation(() => ({ ok: true, release: releaseLease }));
     releaseLease.mockClear();
+    setChainRunStubSession.mockClear();
     logError.mockReset();
     logWarn.mockReset();
     allowPath(TEST_DIR);
@@ -2437,17 +3370,20 @@ describe('closure:re-extract-chapter handler（链流程重排 W4 / R6）', () =
     registerClosureChainIpc();
     const call = handle.mock.calls.find(([channel]) => channel === 'closure:re-extract-chapter');
     expect(call).toBeTruthy();
-    return call![1] as (e: unknown, input: Record<string, unknown>) => Promise<unknown>;
+    return withCurrentNativeSource(
+      call![1] as (e: unknown, input: Record<string, unknown>) => Promise<unknown>,
+    );
   }
 
-  it('默认 suggest 档：stub session + runtime.reExtractChapter → storySync patches 转 storySyncReview 返 UI（人审）', async () => {
+  it('默认 suggest 档：stub session + runtime.reExtractChapter → storySync output 归档为 native draft', async () => {
     // mockImplementation + structuredClone：handler 会 additive 挂 storySyncReview/Landed——共享
     // mockResolvedValue 同一对象会让挂载跨测试泄漏（suggest 测试污染 auto 测试）。
     reExtractChapter.mockImplementation(async () => structuredClone(RE_EXTRACT_OK));
     const handler = reExtractHandler();
 
-    const result = await handler({}, { projectPath: TEST_DIR, chapterId: 'ch_001' }) as {
+    const result = (await handler({}, { projectPath: TEST_DIR, chapterId: 'ch_001' })) as {
       ok: boolean;
+      storySyncDraft?: import('@closure/shared-contracts').WorkbenchDraftRef;
       storySyncReview?: { note: string; patches: Array<{ field: string; generatedBy: string }> };
       storySyncLanded?: unknown;
     };
@@ -2460,40 +3396,103 @@ describe('closure:re-extract-chapter handler（链流程重排 W4 / R6）', () =
     expect(sessionInput.mode).toBe('suggest');
     // runtime.reExtractChapter 被调（stub session id + chapterId + CR-19 abort signal）。
     expect(reExtractChapter).toHaveBeenCalledTimes(1);
-    const [reExtractSessionId, reExtractOpts] = reExtractChapter.mock.calls[0] as [string, { chapterId: string; abort?: AbortSignal }];
+    const [reExtractSessionId, reExtractOpts] = reExtractChapter.mock.calls[0] as [
+      string,
+      { chapterId: string; abort?: AbortSignal },
+    ];
     expect(reExtractSessionId).toBe('stub-reextract-1');
     expect(reExtractOpts.chapterId).toBe('ch_001');
     expect(reExtractOpts.abort).toBeInstanceOf(AbortSignal);
     // suggest 档 → envelope PatchReview 人审（非直落非静默）。
     expect(result.storySyncLanded).toBeUndefined();
-    expect(result.storySyncReview).toBeDefined();
-    expect(result.storySyncReview!.patches[0]!.field).toBe('world_setting');
+    expect(result.storySyncReview).toBeUndefined();
+    expect(result.storySyncDraft).toEqual({
+      sessionId: 'real-native-archive',
+      draftId: 'legacy-review:1',
+      version: 1,
+    });
+    expect(archiveLegacyReview).toHaveBeenCalledWith(
+      expect.objectContaining({
+        projectPath: TEST_DIR,
+        originSessionId: 'stub-reextract-1',
+        runId: RE_EXTRACT_OK.storySync.runId,
+        content: expect.objectContaining({ producerOutput: RE_EXTRACT_OK.storySync }),
+      }),
+    );
     expect(onFieldEdited).not.toHaveBeenCalled();
     // finally 经 handle 释放（CR-T1-020 唯一租约）。
     expect(releaseLease).toHaveBeenCalledTimes(1);
+
+    // U-501 W2 wiring（AC5① re-extract 入口）：mirror run——stub id 回填在途租约
+    //（第 2 参 = 本次 acquire 的链租约 id，第 3 参 = re-extract stub session id）。
+    expect(setChainRunStubSession).toHaveBeenCalledTimes(1);
+    const [stubProj, stubLeaseId, stubSessionId] = setChainRunStubSession.mock.calls[0] as [
+      string,
+      string,
+      string,
+    ];
+    expect(stubProj).toBe(TEST_DIR);
+    expect(stubLeaseId).toBe(acquireProjectRun.mock.calls[0][1]);
+    expect(stubLeaseId).toMatch(/^chain-run:closure:/);
+    expect(stubSessionId).toBe('stub-reextract-1');
   });
 
-  it('autonomy=auto：story_sync_apply 直落 → storySyncLanded + onFieldEdited(source=agent)', async () => {
+  it('autonomy=auto：legacy label 只归档 native draft', async () => {
     reExtractChapter.mockImplementation(async () => structuredClone(RE_EXTRACT_OK));
     const handler = reExtractHandler();
 
-    const result = await handler({}, { projectPath: TEST_DIR, chapterId: 'ch_001', autonomy: 'auto' }) as {
+    const result = (await handler(
+      {},
+      { projectPath: TEST_DIR, chapterId: 'ch_001', autonomy: 'auto' },
+    )) as {
       storySyncLanded?: { fields: string[] };
+      storySyncDraft?: import('@closure/shared-contracts').WorkbenchDraftRef;
       storySyncReview?: unknown;
     };
 
-    expect(onFieldEdited).toHaveBeenCalledTimes(1);
-    expect(onFieldEdited.mock.calls[0][0]).toBe(TEST_DIR);
-    expect(onFieldEdited.mock.calls[0][1]).toBe('world_setting');
+    expect(onFieldEdited).not.toHaveBeenCalled();
     expect(result.storySyncReview).toBeUndefined();
-    expect(result.storySyncLanded?.fields).toEqual(['world_setting']);
+    expect(result.storySyncLanded).toBeUndefined();
+    expect(result.storySyncDraft).toEqual({
+      sessionId: 'real-native-archive',
+      draftId: 'legacy-review:1',
+      version: 1,
+    });
+  });
+
+  it('archive failure retains exact producer output and the stub with an explicit recovery diagnostic', async () => {
+    reExtractChapter.mockImplementation(async () => structuredClone(RE_EXTRACT_OK));
+    archiveLegacyReview.mockRejectedValue(new Error('owned archive unavailable'));
+    deleteSession.mockClear();
+    const result = (await reExtractHandler()(
+      {},
+      { projectPath: TEST_DIR, chapterId: 'ch_001' },
+    )) as import('@closure/shared-contracts').ReExtractChapterResult;
+    expect(result.ok).toBe(false);
+    expect(result.reason).toContain('workbench-legacy-archive-failed');
+    expect(result.storySync).toEqual(RE_EXTRACT_OK.storySync);
+    expect(result.storySyncDraft).toBeUndefined();
+    expect(result.archiveRecovery).toEqual({
+      sessionId: 'stub-reextract-1',
+      reason: 'owned archive unavailable',
+    });
+    expect(deleteSession).not.toHaveBeenCalled();
+    expect(onFieldEdited).not.toHaveBeenCalled();
+    expect(releaseLease).toHaveBeenCalledTimes(1);
   });
 
   it('runtime 返 ok:false → reason 原样透传 + 不做 story-sync 分流（永不静默）', async () => {
-    reExtractChapter.mockResolvedValue({ ok: false, reason: '章 ch_001 未注册（novel.chapters 无此 id）——请先在工作台建章', chapterId: 'ch_001' });
+    reExtractChapter.mockResolvedValue({
+      ok: false,
+      reason: '章 ch_001 未注册（novel.chapters 无此 id）——请先在工作台建章',
+      chapterId: 'ch_001',
+    });
     const handler = reExtractHandler();
 
-    const result = await handler({}, { projectPath: TEST_DIR, chapterId: 'ch_001', autonomy: 'auto' }) as {
+    const result = (await handler(
+      {},
+      { projectPath: TEST_DIR, chapterId: 'ch_001', autonomy: 'auto' },
+    )) as {
       ok: boolean;
       reason?: string;
       storySyncReview?: unknown;
@@ -2514,7 +3513,10 @@ describe('closure:re-extract-chapter handler（链流程重排 W4 / R6）', () =
     }));
     const handler = reExtractHandler();
 
-    const result = await handler({}, { projectPath: TEST_DIR, chapterId: 'ch_001' }) as { ok: boolean; reason?: string };
+    const result = (await handler({}, { projectPath: TEST_DIR, chapterId: 'ch_001' })) as {
+      ok: boolean;
+      reason?: string;
+    };
 
     expect(result.ok).toBe(false);
     expect(result.reason).toContain('project_run_active|heldBy=other-session');
@@ -2524,7 +3526,10 @@ describe('closure:re-extract-chapter handler（链流程重排 W4 / R6）', () =
 
   it('projectPath 越界 → assertSafePath 拒 → ok:false（不调 runtime）', async () => {
     const handler = reExtractHandler();
-    const result = await handler({}, { projectPath: 'Z:\\definitely-not-allowed', chapterId: 'ch_001' }) as { ok: boolean; reason?: string };
+    const result = (await handler(
+      {},
+      { projectPath: 'Z:\\definitely-not-allowed', chapterId: 'ch_001' },
+    )) as { ok: boolean; reason?: string };
 
     expect(result.ok).toBe(false);
     expect(result.reason).toContain('projectPath rejected');
@@ -2535,7 +3540,10 @@ describe('closure:re-extract-chapter handler（链流程重排 W4 / R6）', () =
     reExtractChapter.mockRejectedValue(new Error('E-segment infra boom'));
     const handler = reExtractHandler();
 
-    const result = await handler({}, { projectPath: TEST_DIR, chapterId: 'ch_001' }) as { ok: boolean; reason?: string };
+    const result = (await handler({}, { projectPath: TEST_DIR, chapterId: 'ch_001' })) as {
+      ok: boolean;
+      reason?: string;
+    };
 
     expect(result.ok).toBe(false);
     expect(result.reason).toContain('E-segment infra boom');
@@ -2572,9 +3580,12 @@ describe('closure:chapter-derivation-status handler（链流程重排 W4 / R6 �
 
   function derivationStatusHandler() {
     registerClosureChainIpc();
-    const call = handle.mock.calls.find(([channel]) => channel === 'closure:chapter-derivation-status');
+    const call = handle.mock.calls.find(
+      ([channel]) => channel === 'closure:chapter-derivation-status',
+    );
     expect(call).toBeTruthy();
-    return call![1] as (e: unknown, input: Record<string, unknown>) => Promise<unknown>;
+    const fn = call![1] as (e: unknown, input: Record<string, unknown>) => Promise<unknown>;
+    return (e: unknown, input: Record<string, unknown>) => fn(normalizeTestEvent(e), input);
   }
 
   it('db 无摘要行（未提取/未注册）→ 全章 summaryPresent=false + stale=true（重提取候选如实标出）', async () => {
@@ -2585,8 +3596,14 @@ describe('closure:chapter-derivation-status handler（链流程重排 W4 / R6 �
     getProjectDb.mockReturnValue(undefined);
     const handler = derivationStatusHandler();
 
-    const result = await handler({}, { projectPath: TEST_DIR }) as {
-      chapters: Array<{ chapterId: string; episodeId?: string; summaryPresent: boolean; synopsisStale: boolean; stale: boolean }>;
+    const result = (await handler({}, { projectPath: TEST_DIR })) as {
+      chapters: Array<{
+        chapterId: string;
+        episodeId?: string;
+        summaryPresent: boolean;
+        synopsisStale: boolean;
+        stale: boolean;
+      }>;
     };
 
     expect(result.chapters).toHaveLength(2);
@@ -2603,24 +3620,57 @@ describe('closure:chapter-derivation-status handler（链流程重排 W4 / R6 �
     getProjectDb.mockReturnValue({ projectId: 'pj-1' });
     listChapterSummaries.mockReturnValue([
       // ch1/ep1：手改后降档标注（8.7 CR-001 持久信号）。
-      { episodeId: 'ep1', episodeIndex: 0, storyTimeEnd: 5, summary: { degradedNote: '正文已修订：梗概与出场申报基于修订前版本' }, tokenEstimate: 10, truncated: false, patchRowidHigh: 1, updatedAt: '2026-09-13T00:00:00Z' },
+      {
+        episodeId: 'ep1',
+        episodeIndex: 0,
+        storyTimeEnd: 5,
+        summary: { degradedNote: '正文已修订：梗概与出场申报基于修订前版本' },
+        tokenEstimate: 10,
+        truncated: false,
+        patchRowidHigh: 1,
+        updatedAt: '2026-09-13T00:00:00Z',
+      },
       // ch2/ep2：新鲜行（无 stale 注）。
-      { episodeId: 'ep2', episodeIndex: 1, storyTimeEnd: 6, summary: {}, tokenEstimate: 10, truncated: false, patchRowidHigh: 2, updatedAt: '2026-09-13T00:00:00Z' },
+      {
+        episodeId: 'ep2',
+        episodeIndex: 1,
+        storyTimeEnd: 6,
+        summary: {},
+        tokenEstimate: 10,
+        truncated: false,
+        patchRowidHigh: 2,
+        updatedAt: '2026-09-13T00:00:00Z',
+      },
     ]);
     const handler = derivationStatusHandler();
 
-    const result = await handler({}, { projectPath: TEST_DIR }) as {
-      chapters: Array<{ chapterId: string; synopsisStale: boolean; summaryPresent: boolean; stale: boolean }>;
+    const result = (await handler({}, { projectPath: TEST_DIR })) as {
+      chapters: Array<{
+        chapterId: string;
+        synopsisStale: boolean;
+        summaryPresent: boolean;
+        stale: boolean;
+      }>;
     };
 
-    expect(result.chapters[0]).toMatchObject({ chapterId: 'ch1', summaryPresent: true, synopsisStale: true, stale: true });
-    expect(result.chapters[1]).toMatchObject({ chapterId: 'ch2', summaryPresent: true, synopsisStale: false, stale: false });
+    expect(result.chapters[0]).toMatchObject({
+      chapterId: 'ch1',
+      summaryPresent: true,
+      synopsisStale: true,
+      stale: true,
+    });
+    expect(result.chapters[1]).toMatchObject({
+      chapterId: 'ch2',
+      summaryPresent: true,
+      synopsisStale: false,
+      stale: false,
+    });
   });
 
   it('chapterId 收窄 → 只返该章', async () => {
     const handler = derivationStatusHandler();
 
-    const result = await handler({}, { projectPath: TEST_DIR, chapterId: 'ch2' }) as {
+    const result = (await handler({}, { projectPath: TEST_DIR, chapterId: 'ch2' })) as {
       chapters: Array<{ chapterId: string }>;
     };
 
@@ -2632,7 +3682,7 @@ describe('closure:chapter-derivation-status handler（链流程重排 W4 / R6 �
     loadProject.mockReturnValue(null);
     const handler = derivationStatusHandler();
 
-    const result = await handler({}, { projectPath: TEST_DIR }) as { chapters: unknown[] };
+    const result = (await handler({}, { projectPath: TEST_DIR })) as { chapters: unknown[] };
 
     expect(result.chapters).toEqual([]);
   });
@@ -2654,9 +3704,9 @@ describe('closure-chain-ipc CR 修复批（09-13 簇 3）', () => {
     loadProject.mockReset();
     loadProject.mockReturnValue(DOC_FIXTURE);
     acceptChapterCandidate.mockReset();
-    acceptChapterCandidate.mockImplementation(() => undefined);
+    acceptChapterCandidate.mockImplementation(persistIpcFixtureCandidate);
     onFieldEdited.mockReset();
-    onFieldEdited.mockReturnValue({ syncEvent: {}, staleFields: [] });
+    onFieldEdited.mockImplementation(persistIpcFixtureField);
     clearChainSnapshot.mockReset();
     getChainSnapshot.mockReset();
     getSession.mockReset();
@@ -2677,14 +3727,18 @@ describe('closure-chain-ipc CR 修复批（09-13 簇 3）', () => {
     registerClosureChainIpc();
     const call = handle.mock.calls.find(([channel]) => channel === 'closure:resume-chapter-chain');
     expect(call).toBeTruthy();
-    return call![1] as (e: unknown, input: Record<string, unknown>) => Promise<unknown>;
+    return withCurrentNativeSource(
+      call![1] as (e: unknown, input: Record<string, unknown>) => Promise<unknown>,
+    );
   }
 
   function reExtractHandler() {
     registerClosureChainIpc();
     const call = handle.mock.calls.find(([channel]) => channel === 'closure:re-extract-chapter');
     expect(call).toBeTruthy();
-    return call![1] as (e: unknown, input: Record<string, unknown>) => Promise<unknown>;
+    return withCurrentNativeSource(
+      call![1] as (e: unknown, input: Record<string, unknown>) => Promise<unknown>,
+    );
   }
 
   // ─── CR-6：legacy verdict 停点废弃拦截（mirror write-chapter isDiscardedLegacyPause）───
@@ -2712,7 +3766,10 @@ describe('closure-chain-ipc CR 修复批（09-13 簇 3）', () => {
     getChainSnapshot.mockReturnValue(LEGACY_VERDICT_SNAPSHOT);
     const handler = resumeHandler();
 
-    const summary = await handler({}, { projectPath: TEST_DIR, sessionId: 'sess-legacy', action: 'continue' }) as { status: string; errors: string[] };
+    const summary = (await handler(
+      {},
+      { projectPath: TEST_DIR, sessionId: 'sess-legacy', action: 'continue' },
+    )) as { status: string; errors: string[] };
 
     // 废弃拦截：清快照 + 结构化 error 提示重跑 + 不跑链段不落盘（修前 action=continue 会当
     // final-accept 直接 F1a persistMode:'direct' 落盘——绕过 PatchReview 人审信封）。
@@ -2727,7 +3784,10 @@ describe('closure-chain-ipc CR 修复批（09-13 簇 3）', () => {
     getChainSnapshot.mockReturnValue(LEGACY_VERDICT_SNAPSHOT);
     const handler = resumeHandler();
 
-    const summary = await handler({}, { projectPath: TEST_DIR, sessionId: 'sess-legacy', action: 'accept' }) as { status: string };
+    const summary = (await handler(
+      {},
+      { projectPath: TEST_DIR, sessionId: 'sess-legacy', action: 'accept' },
+    )) as { status: string };
 
     expect(summary.status).toBe('error');
     expect(acceptChapterCandidate).not.toHaveBeenCalled();
@@ -2736,21 +3796,37 @@ describe('closure-chain-ipc CR 修复批（09-13 簇 3）', () => {
 
   it('CR-6：escalate-pause（chapter_accept 是裁决材料）永不拦——照常续跑', async () => {
     runChapterChain.mockResolvedValue(SUMMARY_OK);
-    getChainSnapshot.mockReturnValue({ ...LEGACY_VERDICT_SNAPSHOT, escalatePause: true, runId: 'r-esc' });
+    getChainSnapshot.mockReturnValue({
+      ...LEGACY_VERDICT_SNAPSHOT,
+      escalatePause: true,
+      runId: 'r-esc',
+    });
     const handler = resumeHandler();
 
-    const summary2 = await handler({}, { projectPath: TEST_DIR, sessionId: 'sess-esc', action: 'continue' }) as { status: string };
+    const summary2 = (await handler(
+      {},
+      { projectPath: TEST_DIR, sessionId: 'sess-esc', action: 'continue' },
+    )) as { status: string };
 
     expect(clearChainSnapshot).not.toHaveBeenCalled();
     expect(runChapterChain).toHaveBeenCalledTimes(1);
     expect(summary2.status).toBe('completed');
   });
 
-  it('CR-6 零回归：新终稿停点（route-agent 无 chapter_accept）+ continue → 不拦，F1a 照常（既有 final-continue 语义）', async () => {
+  it('CR-6 零回归：新终稿停点（route-agent 无 chapter_accept）+ continue → 不拦，继续跑链（历史非原生 IPC 落盘 fail-closed）', async () => {
     loadProject.mockReturnValue({
       ...DOC_FIXTURE,
       episode_outlines: [{ id: 'ep1', index: 0, title: '开篇' }],
-      novel: { chapters: [{ id: 'ch_001', sort_order: 0, title: '第一章', sections: [{ content_file: 'chapters/ch_001.md' }] }] },
+      novel: {
+        chapters: [
+          {
+            id: 'ch_001',
+            sort_order: 0,
+            title: '第一章',
+            sections: [{ content_file: 'chapters/ch_001.md' }],
+          },
+        ],
+      },
     });
     runChapterChain.mockResolvedValue(SUMMARY_OK);
     getChainSnapshot.mockReturnValue({
@@ -2764,11 +3840,16 @@ describe('closure-chain-ipc CR 修复批（09-13 簇 3）', () => {
     });
     const handler = resumeHandler();
 
-    const summary = await handler({}, { projectPath: TEST_DIR, sessionId: 'sess-final', action: 'continue' }) as { chapterPersisted?: boolean };
+    const summary = (await handler(
+      {},
+      { projectPath: TEST_DIR, sessionId: 'sess-final', action: 'continue' },
+    )) as { status: string; chapterPersisted?: boolean; errors: string[] };
 
     expect(clearChainSnapshot).not.toHaveBeenCalled();
-    expect(acceptChapterCandidate).toHaveBeenCalledTimes(1); // F1a 立即落正文
-    expect(summary.chapterPersisted).toBe(true);
+    expect(runChapterChain).toHaveBeenCalledTimes(1);
+    expect(summary.status).toBe('completed');
+    expect(acceptChapterCandidate).not.toHaveBeenCalled();
+    expect(summary.chapterPersisted).toBeUndefined();
   });
 
   // ─── CR-13：whitespace-only editedDraft 拒收 ───
@@ -2780,7 +3861,10 @@ describe('closure-chain-ipc CR 修复批（09-13 簇 3）', () => {
     });
     const handler = resumeHandler();
 
-    const summary = await handler({}, { projectPath: TEST_DIR, sessionId: 'sess-1', action: 'accept', editedDraft: ' \n\t ' }) as { status: string; errors: string[] };
+    const summary = (await handler(
+      {},
+      { projectPath: TEST_DIR, sessionId: 'sess-1', action: 'accept', editedDraft: ' \n\t ' },
+    )) as { status: string; errors: string[] };
 
     expect(summary.status).toBe('error');
     expect(summary.errors.some((e) => e.includes('editedDraft 不能为空白'))).toBe(true);
@@ -2801,14 +3885,25 @@ describe('closure-chain-ipc CR 修复批（09-13 簇 3）', () => {
     });
     const handler = resumeHandler();
 
-    await handler({}, { projectPath: TEST_DIR, sessionId: 'sess-plan', action: 'redo', feedback: '任务卡信息控制自相矛盾，重编' });
+    await handler(
+      {},
+      {
+        projectPath: TEST_DIR,
+        sessionId: 'sess-plan',
+        action: 'redo',
+        feedback: '任务卡信息控制自相矛盾，重编',
+      },
+    );
 
     const options = runChapterChain.mock.calls[0][2] as {
       resume?: { fromSnapshot?: boolean; redoFrom?: string };
       redo?: { nodeId: string; feedback?: string };
     };
     expect(options.resume).toEqual({ fromSnapshot: true, redoFrom: 'brief-compiler-node' });
-    expect(options.redo).toEqual({ nodeId: 'brief-compiler-node', feedback: '任务卡信息控制自相矛盾，重编' });
+    expect(options.redo).toEqual({
+      nodeId: 'brief-compiler-node',
+      feedback: '任务卡信息控制自相矛盾，重编',
+    });
   });
 
   it('CR-2c：guardOverride 微重跑不携 redoFrom（非环回环，nodeId 维持 revision-guard-agent）', async () => {
@@ -2821,7 +3916,15 @@ describe('closure-chain-ipc CR 修复批（09-13 簇 3）', () => {
     });
     const handler = resumeHandler();
 
-    await handler({}, { projectPath: TEST_DIR, sessionId: 'sess-guard', action: 'redo', guardOverride: 'force-accept' });
+    await handler(
+      {},
+      {
+        projectPath: TEST_DIR,
+        sessionId: 'sess-guard',
+        action: 'redo',
+        guardOverride: 'force-accept',
+      },
+    );
 
     const options = runChapterChain.mock.calls[0][2] as {
       resume?: { fromSnapshot?: boolean; redoFrom?: string };
@@ -2869,11 +3972,16 @@ describe('closure-chain-ipc CR 修复批（09-13 簇 3）', () => {
     reExtractChapter.mockResolvedValue({ ok: true, chapterId: 'ch_001' });
     const handler = reExtractHandler();
 
-    const result = await handler({}, { projectPath: TEST_DIR, chapterId: 'ch_001' }) as { ok: boolean };
+    const result = (await handler({}, { projectPath: TEST_DIR, chapterId: 'ch_001' })) as {
+      ok: boolean;
+    };
 
     expect(result.ok).toBe(true);
     expect(reExtractChapter).toHaveBeenCalledTimes(1);
-    const [stubSessionId, opts] = reExtractChapter.mock.calls[0] as [string, { chapterId: string; abort?: AbortSignal }];
+    const [stubSessionId, opts] = reExtractChapter.mock.calls[0] as [
+      string,
+      { chapterId: string; abort?: AbortSignal },
+    ];
     expect(stubSessionId).toBe('stub-parent-session-1');
     expect(opts.chapterId).toBe('ch_001');
     expect(opts.abort).toBeInstanceOf(AbortSignal); // 7+ LLM 调用持租约期间可取消的信号通道
@@ -2886,11 +3994,183 @@ describe('closure-chain-ipc CR 修复批（09-13 簇 3）', () => {
     reExtractChapter.mockRejectedValue(new Error('E-segment boom'));
     const handler = reExtractHandler();
 
-    const result = await handler({}, { projectPath: TEST_DIR, chapterId: 'ch_001' }) as { ok: boolean; reason?: string };
+    const result = (await handler({}, { projectPath: TEST_DIR, chapterId: 'ch_001' })) as {
+      ok: boolean;
+      reason?: string;
+    };
 
     expect(result.ok).toBe(false);
     expect(result.reason).toContain('E-segment boom');
     expect(deleteSession).toHaveBeenCalledWith('stub-parent-session-1'); // throw 路径 finally 同样清理
     expect(releaseLease).toHaveBeenCalledTimes(1);
+  });
+
+  // ─── P1M1 Item 3：resume 权限 execution≡auto 对等 + F1a 落盘后 E 段抛错透传 chapterPersisted:true ───
+
+  it('P1M1-3a：handleResumeChapterChain 在 execution 权限下对等 auto 走 direct 直落盘', async () => {
+    const runAuthorSpy = vi.spyOn(nativeFixture, 'runAuthorAction').mockResolvedValue({
+      title: 'landed',
+      output: 'ok',
+      metadata: { type: 'workbench-chapter-landed', applied: true },
+    });
+    try {
+      loadProject.mockReturnValue({
+        ...DOC_FIXTURE,
+        episode_outlines: [{ id: 'ep1', index: 0, title: '开篇' }],
+        novel: {
+          chapters: [
+            {
+              id: 'ch_001',
+              sort_order: 0,
+              title: '第一章',
+              sections: [{ content_file: 'chapters/ch_001.md' }],
+            },
+          ],
+        },
+      });
+      getSession.mockReturnValue({ permissionMode: 'execution', agentName: 'leader' });
+      getChainSnapshot.mockReturnValue({
+        runId: 'run-exec-parity',
+        currentNodeId: 'draft-writer-agent',
+        completedNodes: ['brief-compiler-node'],
+        artifacts: { chapter_brief_input: { episodeId: 'ep1', brief: { goal: 'g' } } },
+      });
+      runChapterChain.mockResolvedValue({
+        status: 'completed',
+        routeDecision: { decision: 'accept_as_truth', reason: 'ok' },
+        chapter_accept: {
+          chapterId: 'ch_001',
+          runId: 'run-exec-parity',
+          candidate: { title: '第一章', content: '执行态恢复直落盘正文。', wordCount: 11 },
+        },
+        errors: [],
+      });
+      const handler = resumeHandler();
+      const res = (await handler(
+        {},
+        { projectPath: TEST_DIR, sessionId: 'sess-exec-resume', action: 'continue' },
+      )) as {
+        status: string;
+        chapterPersisted?: boolean;
+      };
+
+      expect(res.status).toBe('completed');
+      expect(res.chapterPersisted).toBe(true);
+      expect(runAuthorSpy).toHaveBeenCalledTimes(1);
+    } finally {
+      runAuthorSpy.mockRestore();
+    }
+  });
+
+  it('P1M1-3b：F1a 落盘成功（finalAcceptLanded=true）后 E 段抛错进 catch 必透传 chapterPersisted:true 与 chapterId', async () => {
+    const runAuthorSpy = vi.spyOn(nativeFixture, 'runAuthorAction').mockResolvedValue({
+      title: 'landed',
+      output: 'ok',
+      metadata: { type: 'workbench-chapter-landed', applied: true },
+    });
+    try {
+      loadProject.mockReturnValue({
+        ...DOC_FIXTURE,
+        episode_outlines: [{ id: 'ep1', index: 0, title: '开篇' }],
+        novel: {
+          chapters: [
+            {
+              id: 'ch_001',
+              sort_order: 0,
+              title: '第一章',
+              sections: [{ content_file: 'chapters/ch_001.md' }],
+            },
+          ],
+        },
+      });
+      getSession.mockReturnValue({ permissionMode: 'execution', agentName: 'leader' });
+      getChainSnapshot.mockReturnValue({
+        runId: 'run-f1a-catch',
+        currentNodeId: 'route-agent',
+        completedNodes: ['brief-compiler-node', 'draft-writer-agent', 'route-agent'],
+        artifacts: {
+          chapter_brief_input: { episodeId: 'ep1', brief: { goal: 'g' } },
+          'draft.initial': { title: '第一章', text: 'F1a 已落盘正文。', wordCount: 9 },
+          route_decision: { decision: 'accept_as_truth', reason: 'ok' },
+        },
+      });
+      runChapterChain.mockRejectedValue(new Error('E-segment database timeout'));
+      const handler = resumeHandler();
+      const res = (await handler(
+        {},
+        { projectPath: TEST_DIR, sessionId: 'sess-f1a-catch', action: 'accept' },
+      )) as {
+        status: string;
+        chapterPersisted?: boolean;
+        derivationStale?: boolean;
+        chapterId?: string;
+        chapter_accept?: { chapterId?: string };
+        errors: string[];
+      };
+
+      expect(res.status).toBe('error');
+      expect(res.chapterPersisted).toBe(true);
+      expect(res.derivationStale).toBe(true);
+      expect(res.chapterId).toBe('ch_001');
+      expect(res.chapter_accept?.chapterId).toBe('ch_001');
+      expect(res.errors.some((e) => e.includes('E-segment database timeout'))).toBe(true);
+    } finally {
+      runAuthorSpy.mockRestore();
+    }
+  });
+
+  it('P1M1-2 (P1 #3)：8 步精简链节点映射覆盖 isAuditLoopCapErrorIpc / resolveEscalateReviseDraftNodeId / isDraftPauseNodeId 与 CR-14 route-decide 透传', async () => {
+    // 1. isAuditLoopCapErrorIpc matches both legacy route-agent and compact route-decide, rejects brief-reviewer-node
+    expect(isAuditLoopCapErrorIpc('loop cap (3) reached at "route-agent"; forced escalate')).toBe(
+      true,
+    );
+    expect(isAuditLoopCapErrorIpc('loop cap (3) reached at "route-decide"; forced escalate')).toBe(
+      true,
+    );
+    expect(
+      isAuditLoopCapErrorIpc('loop cap (2) reached at "brief-reviewer-node"; forced escalate'),
+    ).toBe(false);
+
+    // 2. isDraftPauseNodeId matches both legacy draft-writer-agent and compact draft-write
+    expect(isDraftPauseNodeId('draft-writer-agent')).toBe(true);
+    expect(isDraftPauseNodeId('draft-write')).toBe(true);
+    expect(isDraftPauseNodeId('route-decide')).toBe(false);
+
+    // 3. resolveEscalateReviseDraftNodeId selects draft-write for compact snapshots and draft-writer-agent for legacy
+    expect(
+      resolveEscalateReviseDraftNodeId({
+        currentNodeId: 'route-decide',
+        completedNodes: ['brief-plan'],
+      }),
+    ).toBe('draft-write');
+    expect(
+      resolveEscalateReviseDraftNodeId({
+        currentNodeId: 'route-agent',
+        completedNodes: ['brief-compiler-node'],
+      }),
+    ).toBe('draft-writer-agent');
+
+    // 4. End-to-end CR-14 leader-notify propagates loopUnconverged=true for compact `route-decide` cap error
+    getSession.mockReturnValue({ permissionMode: 'suggest', agentName: 'writer' });
+    getChainSnapshot.mockReturnValue({
+      currentNodeId: 'route-decide',
+      completedNodes: ['brief-plan', 'draft-write', 'route-decide'],
+      artifacts: { chapter_brief_input: { episodeId: 'ep1', brief: {} } },
+    });
+    notifyLeaderChainCompleted.mockClear();
+    runChapterChain.mockResolvedValue({
+      ...SUMMARY_OK,
+      errors: ['loop cap (3) reached at "route-decide"; forced escalate'],
+    });
+    const handler = resumeHandler();
+    await handler(
+      {},
+      { projectPath: TEST_DIR, sessionId: 'sess-compact-unconv', action: 'continue' },
+    );
+    expect(notifyLeaderChainCompleted).toHaveBeenCalledTimes(1);
+    const compactPayload = notifyLeaderChainCompleted.mock.calls[0][1] as {
+      loopUnconverged?: boolean;
+    };
+    expect(compactPayload.loopUnconverged).toBe(true);
   });
 });

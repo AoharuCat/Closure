@@ -4,7 +4,7 @@ import {
   STORYTIME_DRIFT_TOLERANCE,
   type SceneGraph,
   type SceneNode,
-} from '@orison/shared-contracts';
+} from '@closure/shared-contracts';
 import { summarizeRunSnapshot } from '../src/runtime/chainRunner';
 import type { RunSnapshot } from '../src/contracts/run';
 import { createStoryTimeDriftNode } from '../src/nodes/storytime-drift-node';
@@ -69,9 +69,15 @@ describe('detectStoryTimeDrift（纯函数，design §3.3 / AC-11）', () => {
 
   it('无数据章零报警：无 slices / 本章无归属场 / episodeId 缺 / scene_graph 缺 → 全空', () => {
     expect(detectStoryTimeDrift(makeGraph(), 'ep-1', [])).toEqual([]); // 无 slices（CR-E8 空提取）
-    expect(detectStoryTimeDrift(makeGraph(), 'ep-x', [{ sliceId: 'ep-x:10', storyTime: 10 }])).toEqual([]); // 本章无归属场（窗不可算，零噪音）
-    expect(detectStoryTimeDrift(makeGraph(), undefined, [{ sliceId: 'x:10', storyTime: 10 }])).toEqual([]);
-    expect(detectStoryTimeDrift(undefined, 'ep-1', [{ sliceId: 'x:10', storyTime: 10 }])).toEqual([]);
+    expect(
+      detectStoryTimeDrift(makeGraph(), 'ep-x', [{ sliceId: 'ep-x:10', storyTime: 10 }]),
+    ).toEqual([]); // 本章无归属场（窗不可算，零噪音）
+    expect(
+      detectStoryTimeDrift(makeGraph(), undefined, [{ sliceId: 'x:10', storyTime: 10 }]),
+    ).toEqual([]);
+    expect(detectStoryTimeDrift(undefined, 'ep-1', [{ sliceId: 'x:10', storyTime: 10 }])).toEqual(
+      [],
+    );
   });
 
   it('presentationSpans M:N 场计入窗（isSceneInEpisode 单源——跨章场也属本章窗）', () => {
@@ -81,9 +87,13 @@ describe('detectStoryTimeDrift（纯函数，design §3.3 / AC-11）', () => {
       presentationSpans: [{ episodeId: 'ep-1', pos: 0 }],
     });
     // 窗扩到 [100, 500]：原「窗后」的 400 现在窗内。
-    expect(detectStoryTimeDrift(graph, 'ep-1', [{ sliceId: 'ep-1:400', storyTime: 400 }])).toEqual([]);
+    expect(detectStoryTimeDrift(graph, 'ep-1', [{ sliceId: 'ep-1:400', storyTime: 400 }])).toEqual(
+      [],
+    );
     // 600 仍在窗外（after）。
-    expect(detectStoryTimeDrift(graph, 'ep-1', [{ sliceId: 'ep-1:600', storyTime: 600 }])).toHaveLength(1);
+    expect(
+      detectStoryTimeDrift(graph, 'ep-1', [{ sliceId: 'ep-1:600', storyTime: 600 }]),
+    ).toHaveLength(1);
   });
 
   it('容差放宽：tolerance>0 时小漂移不报、大漂移仍报（初值 0 严格窗——校准点 dogfood）', () => {
@@ -91,7 +101,9 @@ describe('detectStoryTimeDrift（纯函数，design §3.3 / AC-11）', () => {
     const slices = [{ sliceId: 'ep-1:90', storyTime: 90 }]; // 窗前 10
     expect(detectStoryTimeDrift(makeGraph(), 'ep-1', slices)).toHaveLength(1); // 严格窗：报
     expect(detectStoryTimeDrift(makeGraph(), 'ep-1', slices, 10)).toEqual([]); // 容差 10：不报
-    expect(detectStoryTimeDrift(makeGraph(), 'ep-1', [{ sliceId: 'ep-1:50', storyTime: 50 }], 10)).toHaveLength(1); // 窗前 50 > 容差：仍报
+    expect(
+      detectStoryTimeDrift(makeGraph(), 'ep-1', [{ sliceId: 'ep-1:50', storyTime: 50 }], 10),
+    ).toHaveLength(1); // 窗前 50 > 容差：仍报
   });
 });
 
@@ -115,7 +127,9 @@ function makeRun(artifacts: Record<string, unknown>): RunSnapshot {
 }
 
 /** world-merge 产 `world_state.events` artifact 形态（writes[] 含 sliceId/storyTime）。 */
-function worldEvents(writes: Array<{ sliceId: string; storyTime: number }>): Record<string, unknown> {
+function worldEvents(
+  writes: Array<{ sliceId: string; storyTime: number }>,
+): Record<string, unknown> {
   return {
     writes: writes.map((w) => ({ ...w, title: 't', patchCount: 1, subjectCount: 1 })),
     totalPatches: writes.length,
@@ -179,7 +193,9 @@ describe('storytime-drift-node（链段节点，design §3.3 链位旁守卫步�
       run: makeRun({ chapter_brief_input: { episodeId: 'ep-1' }, scene_graph: makeGraph() }),
       requirement: '',
     });
-    expect((noEvents.artifact as { checked: boolean; skipped: string }).skipped).toBe('no_world_events');
+    expect((noEvents.artifact as { checked: boolean; skipped: string }).skipped).toBe(
+      'no_world_events',
+    );
   });
 
   it('坏条目丢好条目留（writes 非数组条目 / 坏 sliceId / 非整数 storyTime 单独丢）', async () => {
@@ -207,11 +223,25 @@ describe('storytime-drift-node（链段节点，design §3.3 链位旁守卫步�
 // ── summarize 透出（mirror archiveIssues per-element safeParse）──
 
 describe('summarizeRunSnapshot — driftWarnings 透出（3.3 校验议题通道链路）', () => {
-  const WARNING = { sliceId: 'ep-1:40', storyTime: 40, direction: 'before', windowMin: 100, windowMax: 300 };
+  const WARNING = {
+    sliceId: 'ep-1:40',
+    storyTime: 40,
+    direction: 'before',
+    windowMin: 100,
+    windowMax: 300,
+  };
 
   it('storytime_drift artifact warnings 在 → summary.driftWarnings 透出', () => {
     const summary = summarizeRunSnapshot({
-      ...makeRun({ storytime_drift: { runId: 'r', episodeId: 'ep-1', checked: true, warnings: [WARNING], summary: 'drift' } }),
+      ...makeRun({
+        storytime_drift: {
+          runId: 'r',
+          episodeId: 'ep-1',
+          checked: true,
+          warnings: [WARNING],
+          summary: 'drift',
+        },
+      }),
       status: 'completed',
     });
     expect(summary.driftWarnings).toEqual([WARNING]);
@@ -219,11 +249,21 @@ describe('summarizeRunSnapshot — driftWarnings 透出（3.3 校验议题通道
 
   it('空 warnings / artifact 缺 → 缺省（零痕迹，summary 不带空载荷）', () => {
     const ok = summarizeRunSnapshot({
-      ...makeRun({ storytime_drift: { runId: 'r', episodeId: 'ep-1', checked: true, warnings: [], summary: 'ok' } }),
+      ...makeRun({
+        storytime_drift: {
+          runId: 'r',
+          episodeId: 'ep-1',
+          checked: true,
+          warnings: [],
+          summary: 'ok',
+        },
+      }),
       status: 'completed',
     });
     expect(ok.driftWarnings).toBeUndefined();
-    expect(summarizeRunSnapshot({ ...makeRun({}), status: 'completed' }).driftWarnings).toBeUndefined();
+    expect(
+      summarizeRunSnapshot({ ...makeRun({}), status: 'completed' }).driftWarnings,
+    ).toBeUndefined();
   });
 
   it('坏条目 safeParse 丢好条目留（mirror arcEmergenceBeats per-element 哲学）', () => {

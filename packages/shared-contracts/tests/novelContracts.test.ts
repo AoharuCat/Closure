@@ -1,18 +1,14 @@
 import { describe, expect, it } from 'vitest';
+import { chapterSchema, creativeFieldKeys } from '../src';
 import {
-  chapterSchema,
   chapterCandidatePatchSchema,
   storyMemoryEntrySchema,
   storyMemoryIndexSchema,
   novelChapterRunRequestSchema,
   novelChapterRunResultSchema,
   novelStorySyncPayloadSchema,
-  novelMemoryExtractionPayloadSchema,
-  creativeFieldKeys,
-  projectFieldPatchSchema,
-  fieldPatchEntrySchema,
-  taskResultSchema,
-} from '../src';
+} from '../src/agent-tools';
+import { projectFieldPatchSchema, fieldPatchEntrySchema, taskResultSchema } from '../src/server';
 
 describe('novel migration contracts', () => {
   // ── chapterSchema 扩展 ──
@@ -228,31 +224,6 @@ describe('novel migration contracts', () => {
     expect(sync.patches[0].field).toBe('asset_cards');
   });
 
-  // ── novelMemoryExtractionPayloadSchema ──
-
-  it('novelMemoryExtractionPayloadSchema 解析记忆提取输出', () => {
-    const mem = novelMemoryExtractionPayloadSchema.parse({
-      runId: 'run_abc123',
-      chapterId: 'ch_005',
-      entries: [
-        {
-          id: 'mem_new_001',
-          novelId: '00001',
-          chapterId: 'ch_005',
-          chapterNumber: 5,
-          memoryType: 'event',
-          title: '反派首次登场',
-          content: '反派"暗影"首次出现在主角面前。',
-          importanceScore: 0.9,
-          isForeshadow: true,
-          tags: ['反派', '关键事件'],
-        },
-      ],
-    });
-    expect(mem.entries).toHaveLength(1);
-    expect(mem.entries[0].isForeshadow).toBe(true);
-  });
-
   // ── projectFieldPatchSchema 扩展 ──
 
   it('projectFieldPatchSchema 支持 chapter_candidate 类型的补丁', () => {
@@ -288,9 +259,7 @@ describe('novel migration contracts', () => {
       status: 'completed',
       outputType: 'chapter_candidate',
       outputPayload: {
-        operations: [
-          { op: 'replace', path: '/chapters/ch_005', value: { title: '新标题' } },
-        ],
+        operations: [{ op: 'replace', path: '/chapters/ch_005', value: { title: '新标题' } }],
       },
       summary: '章节生成完成',
       rationale: '按照大纲要求生成第5章',

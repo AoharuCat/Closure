@@ -13,12 +13,7 @@
  *   - `deriveReadIndexByNode` —— 阅读序派生单源（工作台 chip 圆号 / 倒叙判定消费；
  *     原 readPosition 轴渲染面随阅读骨架退役，派生按 prd/implement 3.1 承诺保留）。
  */
-import type {
-  SceneGraph,
-  SceneLine,
-  SceneNode,
-  LineTopologyRole
-} from '@orison/shared-contracts';
+import type { SceneGraph, SceneLine, SceneNode, LineTopologyRole } from '@closure/shared-contracts';
 
 /**
  * Defensive shape guard (CR-001): ensure a `creativeFields.scene_graph` value
@@ -30,11 +25,11 @@ import type {
  */
 export function isSceneGraphLike(value: unknown): value is SceneGraph {
   return (
-    typeof value === 'object'
-    && value !== null
-    && Array.isArray((value as { nodes?: unknown }).nodes)
-    && Array.isArray((value as { lines?: unknown }).lines)
-    && Array.isArray((value as { edges?: unknown }).edges)
+    typeof value === 'object' &&
+    value !== null &&
+    Array.isArray((value as { nodes?: unknown }).nodes) &&
+    Array.isArray((value as { lines?: unknown }).lines) &&
+    Array.isArray((value as { edges?: unknown }).edges)
   );
 }
 
@@ -57,7 +52,7 @@ const TOPOLOGY_PRIORITY: Record<LineTopologyRole, number> = {
   'parallel-worldview': 1,
   offline: 2,
   'if-branch': 3,
-  side: 4
+  side: 4,
 };
 
 export function orderLinesByPriority(lines: SceneLine[]): { lineId: string; name: string }[] {
@@ -91,7 +86,10 @@ export function orderLinesByPriority(lines: SceneLine[]): { lineId: string; name
  * 短路进原数组序平票分支——两路都不会出现 NaN 相减。
  */
 type ReadOrderKey = { readonly chapter: number; readonly pos: number };
-const UNORDERED_LAST: ReadOrderKey = { chapter: Number.POSITIVE_INFINITY, pos: Number.POSITIVE_INFINITY };
+const UNORDERED_LAST: ReadOrderKey = {
+  chapter: Number.POSITIVE_INFINITY,
+  pos: Number.POSITIVE_INFINITY,
+};
 
 function readOrderKey(node: SceneNode): ReadOrderKey {
   // 形状探针式读法同 isSceneGraphLike：store cast 信任 unknown，部分注水数据在此

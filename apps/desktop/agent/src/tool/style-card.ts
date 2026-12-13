@@ -1,34 +1,8 @@
 import { readFile } from 'node:fs/promises';
+import { createHash } from 'node:crypto';
 import path from 'node:path';
-import { normalizeSettingMdContent } from '@orison/shared-contracts';
+import { normalizeSettingMdContent } from '@closure/shared-contracts';
 import { logger } from '../logger';
-
-// ── 风格卡片 MVP（task 08-28-style-card-mvp B 路）：消费侧装配纯函数 ──
-//
-// 载体 = settings/style.md（设定文档族成员，A 路分析者产卡 + 人审落盘；卡内容模型 14 节 v3
-// 见 design §1——节标题由 style-analyzer-agent.yaml 契约固定为 `## ① 声音画像` 形态）。本模块
-// 只做**消费侧**的两路编译（design §3 注入面矩阵，D7 拍板）：
-//
-// - `style_context`（全量版，写手/精修/writer-selfcheck 消费）：①-⑫ 节全量（⑫ 禁则 CR-003 拍板 3a
-//   纳入——写手/精修同受负面清单约束）+ ⑬ 节 fenced 原文节选（**cap 2000 字常量**，D2——卡内仍存
-//   完整原文，有界的只是注入量）。fenced 块缺失/提取失败 → 回落 mainParts（①-⑫ 拼接）截断至 cap
-//   （CR-010——⑭ 附录与卡头不混入写手上下文；不崩链，R5）。
-// - `style_context_brief`（精简版，两 planner 派发消费）：声音画像 + 禁则 + 情绪手法 + 期待管理
-//   四节要点（规划期就要对齐的四件，D7）——不带 few-shot 原文与文字层细节；某节缺失就省略该节
-//   （宁缺毋滥同款纪律——分析者对证据不足的节整节省略，消费侧不编造）。
-//
-// 范式判据（ADR-3）：节定位（标题匹配）/fenced 块提取/截断 = 纯代码机械（查询/汇编）；「挑哪段
-// 做节选」「各节写什么模仿指令」归分析者 LLM（A 路）——消费端只做机械提取 + cap。
-//
-// 落点 src/tool/（write-chapter.ts 邻近，implement.md「提取/截断逻辑写成纯函数，同文件或邻近，
-// 不开新包」）；write-chapter.ts（链段装配）与 dispatch-planners.ts（规划派发 vars）两处消费。
-//
-// expected_downstream_consumers:
-// - write-chapter.ts execute：readStyleCardBody → buildStyleContext → post-assemble 注入
-//   initialArtifacts['style_context']（mirror world_state_snapshot optional 注入模式；无卡零 artifact，
-//   AC3 零回归。CR-006 后不再产 style_context_brief——精简版走 dispatch-planners 现读现编）。
-// - dispatch-planners.ts executePlannerDispatch：readStyleCardBody → buildStyleBrief → 两 planner
-//   runAgentWithExplicitSystem vars `styleBrief`。
 
 /** 节选注入上限（D2 拍板：要点全量 + 节选有界，cap 2000 字常量；导出供测试断言）。 */
 export const STYLE_CARD_EXCERPT_CAP = 2000;
@@ -148,17 +122,24 @@ export function parseStyleSections(body: string): StyleCardSection[] {
 }
 
 /** 定位单节（按语义键；缺 → undefined——宁缺毋滥，缺节省略不编造）。 */
-function findSection(sections: readonly StyleCardSection[], key: StyleSectionKey): StyleCardSection | undefined {
+function findSection(
+  sections: readonly StyleCardSection[],
+  key: StyleSectionKey,
+): StyleCardSection | undefined {
   return sections.find((s) => s.key === key);
 }
 
 /** 节原文形态（heading + content，卡内逐字）。 */
 function sectionText(section: StyleCardSection): string {
-  return section.content.trim().length > 0 ? `${section.heading}\n${section.content.trim()}` : section.heading;
+  return section.content.trim().length > 0
+    ? `${section.heading}\n${section.content.trim()}`
+    : section.heading;
 }
 
 /** ⑬ 节内第一个 fenced 代码块内容（分析者契约：800-2000 字连续原文以 ```text 包裹）。 */
-export function extractFewShotExcerpt(excerptSection: StyleCardSection | undefined): string | undefined {
+export function extractFewShotExcerpt(
+  excerptSection: StyleCardSection | undefined,
+): string | undefined {
   if (!excerptSection) return undefined;
   const match = /```[^\n]*\n([\s\S]*?)```/.exec(excerptSection.content);
   if (!match || !match[1]) return undefined;
@@ -182,8 +163,18 @@ function truncateWithNote(text: string, cap: number, note: string): string {
 /** 全量版收录的语义键（CR-003 拍板 3a：①-⑫ 节全量——⑫ 禁则纳入，写手/精修同受负面清单约束；
  * ⑬ 节选走独立 fenced 块；⑭ 附录留卡内不进每章注入）。 */
 const FULL_CONTEXT_KEYS: readonly StyleSectionKey[] = [
-  'voice', 'stats', 'syntax', 'narrative', 'dialogue', 'description', 'imagery',
-  'emotion', 'info', 'character', 'expectation', 'prohibitions',
+  'voice',
+  'stats',
+  'syntax',
+  'narrative',
+  'dialogue',
+  'description',
+  'imagery',
+  'emotion',
+  'info',
+  'character',
+  'expectation',
+  'prohibitions',
 ];
 
 /**
@@ -208,20 +199,29 @@ export function buildStyleContext(cardBody: string): string {
   // ⑬ 节 fenced 节选；提取失败 → 回落 mainParts 截断（fenced 缺失/节缺失/块空 同归一路径）。
   const excerpt = extractFewShotExcerpt(findSection(sections, 'excerpt'));
   if (excerpt === undefined) {
-    // CR-010：要点也全缺（无任何可识别节 + 无节选）→ 无从编译，返 '' 让 caller 零注入
-    //（不产「intro + 说明行」的空壳上下文）。
     if (mainParts.length === 0) return '';
-    const truncated = truncateWithNote(mainParts.join('\n\n'), STYLE_CARD_EXCERPT_CAP, FALLBACK_TRUNCATION_NOTE);
+    const truncated = truncateWithNote(
+      mainParts.join('\n\n'),
+      STYLE_CARD_EXCERPT_CAP,
+      FALLBACK_TRUNCATION_NOTE,
+    );
     return `${STYLE_CONTEXT_INTRO}\n\n${truncated}${FALLBACK_NOTE}`;
   }
 
   const cappedExcerpt = truncateWithNote(excerpt, STYLE_CARD_EXCERPT_CAP, EXCERPT_TRUNCATION_NOTE);
-  const excerptBlock = ['## ⑬ 节选（few-shot 原文范本）', '', '```text', cappedExcerpt, '```'].join('\n');
+  const excerptBlock = ['## ⑬ 节选（few-shot 原文范本）', '', '```text', cappedExcerpt, '```'].join(
+    '\n',
+  );
   return [STYLE_CONTEXT_INTRO, ...mainParts, excerptBlock].join('\n\n');
 }
 
 /** 精简版收录的语义键（D7 拍板顺序：声音画像 + 禁则 + 情绪手法 + 期待管理——规划期对齐四件）。 */
-const BRIEF_SECTION_KEYS: readonly StyleSectionKey[] = ['voice', 'prohibitions', 'emotion', 'expectation'];
+const BRIEF_SECTION_KEYS: readonly StyleSectionKey[] = [
+  'voice',
+  'prohibitions',
+  'emotion',
+  'expectation',
+];
 
 /**
  * 编译 `style_context_brief`（精简版，两 planner 派发消费；纯函数）。
@@ -260,18 +260,30 @@ function stripFrontmatter(normalized: string): string {
  * undefined = 无卡（文件不存在）/ 卡体空白 / 读失败（消费侧只读不写——读失败 graceful 降级
  * undefined + warn，不崩链不阻断写章，mirror「风格卡纯增益不阻塞」design §3）。
  */
-export async function readStyleCardBody(projectPath: string): Promise<string | undefined> {
+export async function readStyleCardBody(
+  projectPath: string,
+  observeSource?: (source: { state: 'absent' } | { state: 'present'; sha256: string }) => void,
+): Promise<string | undefined> {
   let raw: string;
+  let rawBytes: Buffer;
   try {
-    raw = await readFile(path.join(projectPath, STYLE_CARD_FILE), 'utf8');
+    rawBytes = await readFile(path.join(projectPath, STYLE_CARD_FILE));
+    raw = rawBytes.toString('utf8');
   } catch (err) {
-    if ((err as NodeJS.ErrnoException).code === 'ENOENT') return undefined; // 无卡 = 正常态（零回归路径）
+    if ((err as NodeJS.ErrnoException).code === 'ENOENT') {
+      observeSource?.({ state: 'absent' });
+      return undefined;
+    }
     logger.warn(
       { err: err instanceof Error ? err.message : String(err), projectPath },
       'style-card: settings/style.md 读失败 → 按“无卡”降级（本轮不注入风格上下文）',
     );
     return undefined;
   }
+  observeSource?.({
+    state: 'present',
+    sha256: createHash('sha256').update(rawBytes).digest('hex'),
+  });
   const body = stripFrontmatter(normalizeCardContent(raw));
   return body.trim().length > 0 ? body : undefined;
 }

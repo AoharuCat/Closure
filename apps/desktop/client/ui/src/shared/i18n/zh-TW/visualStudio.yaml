@@ -1,0 +1,1262 @@
+# ── imageStudio ──
+imageStudio:
+  title: '圖片工作室'
+  dualTrackScope:
+    label: "生圖軌道"
+    publicOption: "公開正文"
+    adultOption: "解限番外"
+    chapterLabel: "關聯章節"
+    chapterNone: "不綁定章節（預設）"
+  noProject: '請先開啟專案。'
+  unavailable: '工作室宿主無法使用，未發送請求。'
+  import: '匯入圖片'
+  legacy: '歷史生成圖片'
+  tooLarge: '圖片不能超過 25 MiB。'
+  media: '受管圖片'
+  useCover: '用作專案封面'
+  used: '已選為封面'
+  save: '儲存工作室草稿'
+  retained: '工作室草稿未能儲存，已在本次應用程式工作階段中依原專案保留。'
+  retryDraft: '重試儲存保留的草稿'
+  discardDraft: '捨棄保留的草稿'
+  discardConfirm: '只捨棄此未儲存的編輯緩衝？已儲存作品不會改變。'
+  repairNeeded: '本機匯入需要修復'
+  managedReady: '受管圖片'
+  useReference: '加入目前作品參考'
+  selectWork: '請先開啟作品，並在 Studio 中明確選擇支援參考圖的草稿模型。'
+  contextPrepared: '已準備來源上下文'
+  contextStale: '來源已變化；草稿保留原有上下文'
+  source: '來源 / 修訂'
+  horizonTimePov: '視界 / 時間 / 視角'
+  unknown: '未知'
+  returnTarget: '返回上下文'
+  notSent: '僅在本機準備；未發送輸入，也未聲明來源執行資格。'
+  operation:
+    mode: '圖像工作區'
+    title: '生成圖片'
+    manual: '手動精修'
+    connections: '管理連線'
+    savedWorkHint: '從 Studio 已儲存的真實工作版本生成；手動配方與舊圖均會保留。'
+    noTarget: '尚未設定受支援的圖片模型，請前往現有模型設定選擇。'
+    target: '圖片連線與模型'
+    chooseTarget: '選擇已儲存的圖片模型'
+    prepare: '檢查來源與設定'
+    configuredUnverified: '設定可用；遠端模型權限與帳號資格尚未驗證。'
+    sampleLimit: '此目標單次請求最多支援 {count} 張。'
+    workVersion: '已儲存的工作版本'
+    chooseWork: '選擇已儲存版本'
+    loadWorks: '讀取已儲存版本'
+    purpose: '圖片用途'
+    samples: '每次請求張數'
+    generate: '生成候選'
+    unconfirmed: '此請求尚無已確認的原生結果。請先檢查與其相符的已儲存圖像操作，再提交新請求。'
+    refresh: '重新整理已儲存結果'
+    stop: '停止本次任務'
+    activeTarget: '本次任務使用'
+    costUnknown: '實際費用未知。'
+    counts: '請求 {requested} · 收到 {received} · 已儲存 {imported}'
+    unknown: '上游生成結果未知。請對帳本次任務，不要透過重新生成來修復儲存。'
+    partial: '部分結果'
+    reviewInstruction: '需要檢查圖片的哪些方面？'
+    reviewDefault: '描述實際圖片，檢查預期主體、構圖與可見瑕疵，並明確說明不確定之處。'
+    noCandidates: '尚無生成候選'
+    noCandidatesHint: '選擇已儲存工作與合格連線，或返回既有任務。'
+    select: '作為精修母版'
+    selected: '已選母版'
+    review: '檢查實際像素'
+    notReviewed: '尚無已完成的實際像素檢查結果。'
+    refineTitle: '沿已選母版精修'
+    selectionSeparate: '選擇母版不會自動採用或替換小說中的圖片用途。'
+    keep: '保持不變'
+    keepHint: '每行一項約束。'
+    change: '希望改動什麼？'
+    referenceUnverified: '此目標尚未允許參考圖編輯；已選母版與你的要求均會保留。'
+    refine: '生成精修變體'
+    phase:
+      exploring: '生成候選中'
+      awaiting-selection: '等待你挑選'
+      selected: '已選母版'
+      refining: '沿母版精修中'
+      stopped: '已停止'
+      planning: '規劃中'
+      queued: '排隊中'
+    attempt:
+      pending: '排隊中'
+      running: '生成中'
+      received: '已收到圖片'
+      unknown: '結果未知'
+      failed: '本次嘗試失敗'
+      stopped: '本次嘗試已停止'
+    candidate:
+      received: '已收到，等待入庫'
+      imported: '已儲存候選'
+      missing: '圖片缺失'
+      invalid: '圖片無法使用'
+    purposeLabel:
+      portrait: '角色立繪'
+      avatar: '頭像'
+      costume: '服飾變體'
+      era: '時期變體'
+      reference-edit: '參考圖編輯'
+      location: '地點'
+      prop: '道具'
+      emblem: '徽記'
+      scene: '場景插畫'
+      cover: '封面美術'
+      passage: '選段插畫'
+    sourceContext: '來源上下文'
+    chooseSource: '選擇本書中的來源'
+    projectSource: '專案'
+    openSource: '開啟來源上下文'
+    history: '已儲存的圖像操作'
+    chooseOperation: '選擇已儲存的操作'
+    restore: '復原已儲存的操作'
+    historyUnavailable: '目前文件無法讀取操作歷史。'
+    historyEmpty: '找不到已儲存的圖像操作。'
+    historyWindow: '僅顯示最近 50 個操作，更早的操作不在此視窗內。'
+    restoreHint: '復原將讀取該原始操作；來源或設定變化可能阻止復原。'
+    method: '生成方式'
+    savedMethod: '使用已儲存配方'
+    intentMethod: '依我的意圖規劃'
+    intent: '希望這張圖表達什麼？'
+    intentHint: 'AI 將結合此意圖與目前合格來源規劃並生成候選；已儲存的基礎配方維持不變。'
+    directionCount: '視覺方向數'
+    variantsPerDirection: '每個方向張數'
+    maxImages: '圖片總數上限'
+    maxImagesHint: '新任務的總張數上限，包含探索與精修。預設預留一批精修，你可自行調整；這不是帳號額度。'
+    limitInvalid: '請填寫界限內的整數，圖片上限須涵蓋所有請求的探索圖片。'
+    planGenerate: '規劃並生成候選'
+    acceptedLimit: '已接受上限 {maximum} · 剩餘 {remaining}'
+    planTitle: '基於來源的視覺規劃'
+    directionsTitle: '已儲存的視覺方向'
+    readRecipes: '讀取已儲存的方向配方'
+    savedRecipe: '已儲存配方'
+    prompt: '提示詞'
+    negativePrompt: '生成時避免'
+    requestedDirection: '請求張數：{count}'
+    claimSources: '來源'
+    identity: '身分'
+    outfit: '服飾'
+    style: '風格'
+    era: '時期'
+    sceneState: '場景狀態'
+    planKeep: '保持'
+    planAvoid: '避免'
+    planChecks: '檢查項'
+    directionChange: '改動'
+    recipeSource:
+      agent: 'AI 儲存的版本'
+      user: '作者儲存的版本'
+    claimKind:
+      fact: '事實'
+      inference: '推論'
+      proposal: '提議'
+      temporary: '臨時'
+    planningStatus:
+      planning: '正在結合來源規劃'
+      ready: '視覺規劃已儲存'
+      unknown: '規劃結果未知；再次提交前請復原或對帳。'
+      failed: '規劃失敗'
+    sceneSource: '場景'
+    usageTarget: '其他圖片用途'
+    chooseUsageTarget: '選擇圖片用途'
+    useTarget: '用於所選用途'
+    targetUsed: '已用於所選用途'
+    usesUnavailable: '目前文件沒有可用的圖片用途目標。'
+    usageKind:
+      project-cover: '專案封面'
+      character-avatar: '角色頭像'
+      scene-illustration: '場景插畫'
+      atlas-base-image: '地圖底圖'
+      atlas-landmark-visual: '地標概念圖'
+    applyCompiledToIntent: '填入意圖框'
+    deriveSourceAsset: '來源圖資產：{assetId}'
+    exportedMaskAttached: '已掛載草圖畫板匯出的 1-bit 局部重繪遮罩'
+    proposePipelineWithHandoff: '依此設定加入授權佇列'
+    loadDirectionToTab: '載入分頁編輯'
+  atlas:
+    handoffLandmarkBanner: '已從世界圖冊帶入「{name}」的地點氛圍與目前狀態，僅預填草稿，不會自動發起生圖或扣費。'
+    handoffBaseImageBanner: '已從世界圖冊帶入「{name}」的底圖草稿方向，請確認模型與提示後手動點擊生成。'
+    handoffPromptLandmark: '地標概念圖：{name}。'
+    handoffPromptBaseMap: '世界地圖底圖草稿：{name}，俯視手繪輿圖風格，地形層次清晰，預留地標落點空間。'
+    handoffPromptState: '目前時點狀態：{state}。'
+    handoffPromptStoryTime: '故事時間點：{time}。'
+    handoffPromptAtmosphere: '地點氛圍與環境特徵：{atmosphere}。'
+    returnToAtlas: '返回世界圖冊'
+    dismissBanner: '知道了'
+    setAsBaseImage: '🗺️ 設為地圖底圖'
+    bindAsLandmark: '📍 綁定為地標概念圖'
+    selectMapTitle: '選擇目標地圖'
+    selectMapLabel: '將此圖片設為哪張地圖的底圖？'
+    selectMapConfirm: '設為底圖並進入四角對齊'
+    bindLandmarkTitle: '綁定為地標概念圖'
+    bindLandmarkLabel: '選擇要綁定的地點或地圖地標'
+    bindLandmarkPlaceholder: '請選擇目標地點'
+    bindLandmarkConfirm: '確認綁定'
+    cancel: '取消'
+    noAtlasMap: '目前專案尚未建立世界地圖，請先在世界圖冊新建地圖。'
+    noAtlasLocation: '目前專案尚無可供綁定的地圖地標或地點卡。'
+    baseImageAdopted: '已設為地圖底圖，正在前往圖冊進入四角拖曳對齊。'
+    baseImageFailed: '設為地圖底圖失敗：{reason}'
+    landmarkBound: '已將圖片綁定為「{name}」的地標概念圖。'
+    landmarkBindFailed: '綁定地標概念圖失敗：{reason}'
+  managed:
+    references: '託管生成參考圖'
+    savedRecipeHint: '使用專案中已匯入的圖片。儲存會建立作品版本並重新載入手動精修；生成前請讀取並選擇該已儲存版本。'
+    prepareFirst: '請先準備所選圖片模型，確認本機參考圖支援。'
+    referenceImage: '託管參考圖片'
+    chooseImage: '選擇已匯入圖片'
+    baseStrength: '底圖強度'
+    baseNoise: '底圖雜訊'
+    saveBase: '儲存為底圖'
+    saveVibe: '儲存為 Vibe 參考'
+    savePrecise: '儲存為精確參考'
+    removeBase: '移除底圖'
+    removeReference: '移除參考圖'
+    editMode: '精修方式'
+    wholeImage: '整圖精修（img2img）'
+    inpaint: '遮罩局部重繪'
+    configuredRemoteUnknown: '本機已設定精修模式，遠端模型與帳號可用性尚未驗證。'
+    maskHint: '請在手動精修中匯入與裁切區域寬高相同的遮罩。裁切區域使用母版原圖像素座標；Main 會驗證遮罩並合成完整原圖。'
+    mask: '託管裁切區域遮罩'
+    rect:
+      x: '裁切 X'
+      'y': '裁切 Y'
+      width: '裁切寬度'
+      height: '裁切高度'
+    inpaintStrength: '局部重繪強度'
+    fullSize: '依裁切尺寸生成'
+    customSize: '指定生成區域尺寸'
+    size:
+      width: '生成區域寬度'
+      height: '生成區域高度'
+    invalidMask: '請選擇符合裁切區域的遮罩及至少 64 × 64 像素的有效原圖區域。自訂生成寬高須為 64 至 2048 之間的 64 倍數，總面積不超過 1536 × 2048 像素。'
+    localDerivative: '本機合成完整原圖 · 一份供應商樣本'
+    draftReferenceRestriction: '目前草稿模型不能新增 Vibe 或精確參考。請在手動精修中選擇支援參考圖的草稿模型；既有作品配方的受支援執行方式不受影響。'
+  workbench:
+    tabsLabel: '視覺工作台子模式'
+    submode:
+      compose: '創作與生圖'
+      director: '視覺導演與封面'
+      evolution: '畫風演化實驗室'
+      batch: '批次佇列與候選池'
+      publish: '出版與衍生打包'
+    bossBlur:
+      'on': '隱私遮蔽已開'
+      'off': '隱私遮蔽已關'
+      shieldTitle: '畫面已隱私遮蔽'
+      shieldHint: '隱私防窺保護已開啟，懸停不會曝光原圖。'
+      revealOnce: '暫時查看此圖'
+      hideAgain: '重新遮蔽'
+    detail:
+      title: '視覺資產詳情與配方'
+      openButton: '配方與詳情'
+      close: '關閉詳情'
+      resize: '調整詳情欄寬度'
+      tabOverview: '配方與採納'
+      tabStealth: '無損識圖還原'
+      tabSpoiler: '防劇透與標註'
+      noAsset: '請選擇一張圖片或拖入成圖查看配方。'
+      promptPositive: '正向提示詞'
+      promptNegative: '負向排除詞'
+      params: '生成參數'
+      derivationChain: '派生血緣'
+      backlinks: '正典引用處'
+      noBacklinks: '目前尚未綁定至任何設定或章節。'
+      adoptCanon: '一鍵採納為正典'
+      adoptTarget: '採納目標槽位'
+      deriveVariant: '派生變體'
+      deriveInpaint: '局部重繪'
+      deriveLighting: '光影變體'
+      deriveOutpaint: '畫面擴圖'
+      stealthDropTitle: '拖入或選擇 NovelAI 成圖（支援 Stealth PNG 隱寫與文字區塊）'
+      stealthChooseFile: '選擇 PNG 成圖解析'
+      stealthFound: '已無損解析出生成配方'
+      stealthNotFound: '未偵測到 NovelAI 隱藏或文字區塊配方中繼資料。'
+      stealthRestore: '一鍵還原至創作艙'
+      spoilerStageLabel: '防劇透生效時間點／階段'
+      spoilerStagePlaceholder: '例如：第 12 章覺醒後、第三卷戰損'
+      spoilerPublicMask: '公開偽裝可見（不洩真容）'
+      spoilerBlurOverride: '單圖隱私策略'
+      blurAuto: '跟隨全域老闆鍵'
+      blurForceBlur: '始終遮蔽'
+      blurForceClear: '始終明示'
+      saveAnnotation: '儲存防劇透標註'
+      spoilerSaveFailed: '儲存防劇透標註失敗'
+      originKind:
+        generated: 模型生成
+        imported: 本機匯入
+        derived: 衍生變體
+        cover: 封面合成
+      derivationKind:
+        root: 原始原圖
+        variant: 變體
+        inpaint: 局部重繪
+        outpaint: 畫面擴圖
+        lighting_variant: 光影變體
+        upscale: 高畫質放大
+        enhance: 高畫質精修
+        director_op: 影像工具處理
+        cover_composite: 封面合成
+      metadataSource:
+        stealth_png: 隱寫配方
+        png_text: 圖片文字配方
+        sidecar: 工坊配方
+        none: 無內嵌配方
+      targetKind:
+        project: 全書專案
+        volume: 分卷
+        character: 角色
+        location: 地點
+        item: 道具
+        organization: 組織
+        scene: 場景
+        chapter: 章節
+        atlas_map: 世界地圖
+        atlas_object: 地圖地標
+      paramSeed: 隨機種子 {value}
+      paramSteps: 步數 {value}
+      paramCfg: 引導強度 {value}
+      savedRecipeTitle: '已存生成配方'
+      loadToTabBtn: '載入分頁精調'
+      forkToTabBtn: '從此分叉'
+      reverseDnaBtn: '反推角色 DNA'
+      reverseDnaApplyBtn: '填入角色 DNA 槽位'
+      reverseDnaEmpty: '未從該圖片中繼資料中解析出可用角色外貌詞條。'
+      reverseDnaFailed: '反推角色 DNA 失敗，請確認圖片內嵌了可讀配方。'
+    canvas:
+      title: '輕草圖與局部重繪畫板'
+      toolColorBlock: '柔邊色塊筆'
+      toolLine: '細線筆'
+      toolMask: '遮罩筆'
+      toolEraser: '橡皮擦'
+      toolPin: '參考釘點'
+      brushSize: '筆刷粗細'
+      undo: '復原'
+      redo: '重做'
+      clear: '清空圖層'
+      toggleGrid: '三分參考線'
+      exportMask: '匯出遮罩'
+      exportSketch: '匯出草圖'
+      seamWarning: '遮罩筆觸距邊緣不足 32px，可能出現接縫，建議收窄筆觸或適度外擴重繪區。'
+      colorBlockGuide: '零繪畫基礎推薦用 6 色柔邊色塊標出人物、建築與光影位置（出圖率遠高於歪斜線稿，推薦重繪強度 0.62–0.72）。'
+      semanticPalette: '語意色塊'
+      paletteSky: '天空與氛圍'
+      paletteCharacter: '前景角色'
+      paletteTerrain: '地形與地面'
+      paletteWater: '水體與靈氣'
+      paletteArchitecture: '建築與器物'
+      paletteLight: '主光與焦點'
+      pinsCount: '已釘選 {count} 個參考位'
+      maskReady: '已生成 1-bit 局部重繪遮罩'
+    compare:
+      curtainMode: '捲簾對比'
+      sideBySideMode: '左右並排'
+      backdropChecker: '棋盤格'
+      backdropLight: '亮白底'
+      backdropDark: '深黑底'
+      sliderLabel: '拖曳對比前後畫面'
+      beforeLabel: '調整前'
+      afterLabel: '調整後'
+    compose:
+      viewStage: '單圖審視'
+      viewCompare: '前後對比'
+      viewSketch: '草圖與遮罩'
+      capsuleDna: '角色 DNA'
+      capsuleOutfit: '目前裝束'
+      capsuleAtmosphere: '場景氛圍'
+      intentPlaceholder: '例如：雨夜古亭下，主角提燈回望，微風吹動深藍衣袂，冷月光映在青石板上。'
+      assembleButton: '裝配並驗證提示詞'
+      assembling: '正在裝配驗證…'
+      verifiedBadge: 詞條已整理 · 防劇透已生效
+      opusFreeBadge: 標準免費畫幅
+      estimatedAnlas: 預計消耗：{count} 點
+      stopAnlasLabel: 餘額保護下限
+      stopAnlasHint: 點數餘額低於此數值前自動安全暫停，防止誤耗。
+      stopAnlasPill: 餘額保護下限：{count} 點
+      textGuardTitle: 畫面文字
+      dictSearchPlaceholder: 搜尋中文或英文詞條、配方或版本技巧…
+      dictTabTags: '雙語詞典'
+      dictTabRecipes: '內建配方'
+      dictTabGuides: '版本指南'
+      dictTabCodex: '個人詞典'
+      dictCodexEmpty: '個人詞典暫為空，可在「設定 → 視覺詞典與法典」匯入私人筆記與詞庫。'
+      coordsTitle: '多角色 5×5 空間座標分布'
+      coordsBleedWarning: '偵測到角色間距小於 0.18，可能發生髮色與服飾串染，建議拉開距離。'
+      coordsAutoSeparate: '一鍵推離至安全距'
+      addCharacterSlot: '新增角色槽'
+      engineLabel: '目標生圖引擎'
+      sizePresetLabel: '畫幅規格'
+      antiSplitLabel: 防止畫面拆成多格
+      compiledPreview: '編譯結果預覽'
+      droppedSlopNotice: '已自動清洗 {count} 個低效廢詞並替換為精準視覺錨點。'
+      stealthQuickDrop: '拖圖無損還原配方'
+      capsuleAtmospherePlaceholder: '例如：黃昏窗邊、柔和暖逆光（選填）'
+      capsuleDnaPlaceholder: '例如：短髮、琥珀色瞳孔、柔和側臉（選填）'
+      capsuleOutfitPlaceholder: '例如：常服外套、關鍵隨身道具（選填）'
+      chapterPrefix: '章節'
+      directProposalTitle: '創作艙單圖生成'
+      directProposeFailed: '送出生圖提案失敗：{reason}'
+      directProposeSuccess: 已帶入整理後的提示詞加入待確認佇列（預計 {estimated} 點 · 保護下限 {stopAnlas} 點）
+      genderFemale: 女性角色
+      genderMale: 男性角色
+      genderNeutral: 通用主體
+      genderTagLabel: 主體性別
+      locationPrefix: '地點'
+      pickCharacterCard: '選擇角色設定卡（獨立槽位）'
+      pickSceneOrChapter: '選擇地點卡或章節（填入氛圍）'
+      styleUnlockedShort: 未設畫風 · 去調整
+      emptyStageTitle: '尚未生成預覽畫面'
+      emptyStageDesc: '在右側描述畫面並點擊「立即發起生圖」，或從頂部匯入現有參考圖。'
+      sizeLandscape: '1216 × 832（橫版插圖 / 定裝三視圖）'
+      sizePortrait: 832 × 1216（直版立繪 / 3:4 書封）
+      sizeVertical916: 768 × 1344（9:16 直屏封面 / 短劇風）
+      sizeSquare: '1024 × 1024（方形頭像）'
+      sizeWide: 1408 × 960（寬螢幕橫圖）
+      slotPrefix: '角'
+      textGuardPlaceholderShort: 畫面內顯示的文字（選填）
+      fallbackGuideTextTitle: 畫面文字保護提示
+      fallbackGuideArtistTitle: 畫師風格權重建議
+      engineCustomCompatible: 自訂相容引擎
+      managedOpsDrawerTitle: '多方向 AI 規劃與託管歷史'
+      managedOpsDrawerSubtitle: '依需使用來源規劃、多方向探索、實際像素檢查與歷史任務復原'
+    tabs:
+      barLabel: '多圖畫布分頁'
+      defaultTabTitle: '畫布 {index}'
+      renameLabel: '重新命名畫布分頁'
+      tabActions: '分頁操作'
+      rename: '重新命名'
+      duplicate: '複製分頁'
+      close: '關閉分頁'
+      newCanvas: '新增畫布'
+    tagEditor:
+      tagCount: '{active}/{total} 詞塊'
+      modeLabel: '提示詞編輯模式'
+      modeBlocks: '依詞塊'
+      modeText: '依文字'
+      editTagLabel: '編輯詞塊內容'
+      chipHint: '點擊啟用/停用 · 雙擊編輯 · 拖曳或 Alt+←/→ 排序'
+      decreaseWeight: '降低權重'
+      increaseWeight: '提高權重'
+      removeTag: '刪除詞塊'
+      addTagInputLabel: '輸入新詞條'
+      emptyPlaceholder: '輸入詞條按 Enter 或逗號成塊，也支援直接輸入自然語言描述…'
+      appendPlaceholder: '+ 新增詞條（逗號或 Enter 成塊）'
+    aiDraft:
+      bannerPrefix: 'AI 已更新提示詞：{summary}'
+      undoBtn: '一鍵復原'
+    cabin:
+      tabsLabel: '提示詞艙頁籤'
+      tabPrompt: '提示詞'
+      tabParams: '參數'
+      tabRefs: '參考'
+      paramsModified: '參數已調整'
+      styleLockChipActive: '畫風鎖：{name}'
+      sceneChipDefault: '帶入地點/章節'
+      dictBtn: '詞典'
+      v5ControlsBtn: '控制詞'
+      ctrlVeryAesthetic: '唯美質感'
+      ctrlMasterpiece: '傑作畫質'
+      ctrlHighComplexity: '高細節密度'
+      ctrlCinematicLight: '電影光影'
+      ctrlDepthOfField: '景深虛化'
+      ctrlRimLight: '邊緣輪廓光'
+      ctrlDynamicAngle: '動態廣角'
+      ctrlDetailedBg: '精細背景'
+      negativeDefaultHint: '預設自動過濾低品質畸變（點擊編輯）'
+      negativePlaceholder: '輸入不希望出現在畫面中的元素，以逗號分隔…'
+      charactersLabel: '角色'
+      addCharShort: '角色'
+      spatialGridBtn: '5×5 站位'
+      samplerLabel: '取樣方式'
+      stepsFreeHint: '28 步以內處於標準免費畫幅範圍'
+      stepsPaidHint: '超過 28 步將依畫幅與步數額外計點'
+      cfgLabel: '引導強度（{value}）'
+      managedOpsEntryHint: '需要多方向 AI 規劃、像素審查或歷史任務復原？'
+      managedOpsEntryBtn: '多方向 AI 規劃與託管歷史…'
+      managedOpsShort: '託管規劃'
+      baseImageTitle: '底圖參考（圖生圖）'
+      useCurrentStage: '使用目前畫布圖'
+      baseImageNone: '不使用底圖（純文生圖）'
+      editMaskBtn: '回畫板修改'
+      noMaskHint: '尚未繪製塗抹遮罩，可在舞台切至「草圖與遮罩」繪製重繪區域。'
+      drawMaskBtn: '前往舞台繪製遮罩'
+      aiAssistBtn: 'AI 整理'
+      aiAssistNoTextModelHint: '整理詞條可離線執行；潤飾與翻譯需先設定文字模型'
+      aiAssistTidy: '本機整理與規範化詞條'
+      aiAssistRewrite: 'AI 畫面潤飾擴寫'
+      aiAssistTranslate: 'AI 轉為英文視覺提示詞'
+      aiAssistEmpty: '請先輸入正向提示詞後再使用整理或潤飾。'
+      aiAssistUnavailable: '未偵測到可用文字模型或服務連線，無法執行潤飾與翻譯。'
+      aiAssistTidyDone: '已完成詞條整理與規範化。'
+      aiAssistRewriteDone: '已使用 AI 潤飾提示詞，可隨時手動調整。'
+      aiAssistTranslateDone: '已轉換為英文視覺提示詞。'
+    genBar:
+      seedLabel: '隨機種子'
+      seedRandomPlaceholder: '隨機種子'
+      randomizeSeed: '隨機產生新種子'
+      configureConnectionBtn: '前往設定連線'
+      generateBtn: '生成'
+      moreGenerateActions: '更多生成選項'
+    stageBar:
+      collapseCanvas: '收合畫布'
+      expandCanvas: '展開畫布'
+      adoptBtn: '採納為'
+      inpaintBtn: '塗抹重繪'
+      outpaintBtn: '擴圖'
+      inspectBtn: '放大 / 詳情'
+      managedMediaFoldTitle: '受管圖片與快捷綁定（{count}）'
+    director:
+      boardTitle: '智慧視覺導演製片板'
+      coverTitle: '封面安全區與排版工坊'
+      policyLabel: '導演參與檔位'
+      policyAutoPropose: 自動推薦待畫清單
+      policyMilestoneOnly: 僅重要節點推薦
+      policyManualOnly: '純手動清單模式'
+      cadenceLabel: '作品視覺節奏'
+      cadenceBalanced: '網文連載平衡制'
+      cadenceLightNovel: '輕小說插圖配比'
+      cadenceMilestone: 僅高潮名場面插圖
+      cadenceMinimal: 精簡模式（僅封面與頭像）
+      rescanButton: '重新掃描全書機會'
+      estimatedPointsShort: 預計 {count} 點
+      filterAll: '全部類別'
+      filterTierAll: 全部角色級別
+      tier:
+        S: 核心主角
+        A: 主要角色
+        B: 常駐配角
+        C: 次要配角
+      dagTitle: 建議繪製先後順序
+      scoreLabel: '推薦度'
+      dependsOn: '建議先完成'
+      enqueueDraft: 加入待確認佇列
+      loadToTabBtn: '載入分頁編輯'
+      enqueuedNotice: 已加入待確認佇列（需確認後才生成）
+      dismiss: '暫緩略過'
+      emptyPlan: 點擊「重新掃描全書機會」，根據本書設定與章節節奏自動整理視覺製片建議。
+      classLabel:
+        character_sheet_multi_view: '角色定裝三視圖'
+        character_portrait: '角色立繪與頭像'
+        master_background: '地點母背景'
+        lighting_variant: '光影變體複用'
+        event_cg: '章節事件插圖'
+        book_cover: '全書主封面'
+        volume_cover: '分卷封面'
+      defaultChapterTitle: '第 {index} 章'
+      defaultLightingLabel: '夜雨燈籠光影'
+      defaultVolumeTitle: '第 {index} 卷'
+      unnamedCharacter: '未命名角色'
+      unnamedLocation: '未命名地點'
+      listSeparator: 、
+      signalTag:
+        opening_hook_ch1_3: 黃金開篇名場面
+        emotional_reservoir_extreme: 強烈情緒轉折
+        emotional_reservoir_moderate: 中高情緒波動
+        story_unit_or_volume_climax: 章節或分卷高潮
+        major_twist_or_unmask: 核心反轉／揭曉
+        relationship_shift: 關鍵關係劇變
+        visual_imagery_density: 畫面感突出
+        cast_faction_tension: 核心角色同框張力
+      rationale:
+        tierSMasterAnchor: 核心主角建議優先繪製多角度定裝三視圖（{width}×{height}）作為全書形象參考，減少後續插圖走樣。
+        appearanceDrift: 偵測到角色外貌設定有更動，建議更新核心半身立繪以保持一致。
+        tierSPortrait: 為核心主角補齊直版定裝立繪（{width}×{height}），保持與三視圖形象統一。
+        activeEvolutionStage: 角色已進入新的劇情階段，建議補充該階段形態立繪（已通過防劇透檢查）。
+        tierAPortrait: 主要角色建議繪製獨立半身定裝立繪（{width}×{height}）。
+        tierBThresholdMet: 常駐配角戲份已足夠，建議歸入批次頭像佇列（{width}×{height}），節省單張大插圖精力。
+        tierBBelowThreshold: 該常駐配角目前出場戲份較少，建議後續再決定是否補圖。
+        tierCSkip: 次要配角暫無需單獨繪製立繪，需要時在群像插圖中出鏡即可。
+        masqueradePublicMask: 為偽裝身分角色繪製公開偽裝像，在劇情揭曉前保護真實身分不劇透。
+        masqueradeTrueForm: 目前進度已越過真容揭曉節點，可安全繪製真實形象立繪。
+        newVolumeHubLocation: 新卷核心主舞台地點，建議先繪製無人空景底圖（{width}×{height}），方便後續場景插圖與晝夜換光影複用。
+        coreHubLocation: 高頻出場的核心地點，建議先繪製無人空景底圖（{width}×{height}），供多章插圖與光影變體複用。
+        oneOffLocationSkip: 一次性過場或低頻地點無需單獨畫母底圖，直接沿用區域背景即可。
+        lightingReuseExisting: 已有該地點的空景母底圖，推薦直接基於底圖變換光影（保持建築結構一致）。
+        lightingReuseAfterMaster: 待母底圖完成後，可直接衍生晝夜或天氣光影變體，保證跨章場景連貫。
+        coverMilestoneA: 作品已有書名與簡介賣點，建議先做一版初稿概念封（{width}×{height}，含主流平台縮圖安全區與書名排版）。
+        coverMilestoneB: 開篇前三章已定稿且全書畫風已確定，建議打磨正式首發封（{width}×{height}）。
+        volumeCoverRelay: 本卷尚無分卷封面，建議結合本卷重點角色與舞台意象製作系列卷封（{width}×{height}）。
+        eventCgColor: 劇情畫面推薦度 {score}/100，適合製作全彩重點插圖（{width}×{height}）。
+        eventCgColorWithSignals: 劇情畫面推薦度 {score}/100（亮點：{signals}），適合製作全彩重點插圖（{width}×{height}）。
+        eventCgMono: 劇情畫面推薦度 {score}/100，適合製作黑白素描插圖（{width}×{height}）。
+        eventCgMonoWithSignals: 劇情畫面推薦度 {score}/100（亮點：{signals}），適合製作黑白素描插圖（{width}×{height}）。
+        eventCgCooldown: 與上一張插圖間隔較近（推薦度 {score}/100），建議暫緩以免插圖過密。
+        eventCgVolumeCap: 本卷重點插圖數量已達設定上限（推薦度 {score}/100），已自動控制頻率。
+        eventCgCadenceDisabled: 目前視覺節奏設為僅做封面與頭像，暫不推薦章節插圖。
+        eventCgLowScore: 劇情畫面推薦度 {score}/100，暫無需單獨安排重點插圖。
+    cover:
+      milestoneLabel: '封面階段'
+      milestoneA: 初稿概念封
+      milestoneB: 正式首發封
+      milestoneVolume: '分卷封面接力'
+      aspectRatioLabel: 封面畫幅
+      aspectRatioOption:
+        3:4: 3:4 標準網文（832×1216）
+        2:3: 2:3 輕小說書封（832×1216）
+        9:16: 9:16 直屏 / 短劇風（768×1344）
+        1:1: 1:1 方形封面（1024×1024）
+        16:9: 16:9 橫版頭圖（1344×768）
+      titlePositionLabel: 書名位置
+      titlePositionTop: 上方
+      titlePositionBottom: 下方
+      schemeTitle: 封面構圖方向（3 選 1）
+      schemeSingle: 單人焦點 · 縮圖醒目
+      schemeWorld: '世界觀大意境剪影'
+      schemeDual: '雙人宿命衝突張力'
+      renderModeLabel: '書名呈現方式'
+      renderModeKonva: 純底圖 + 可調排版書名（推薦）
+      renderModeNative: 由繪圖模型直接繪出書名
+      safeAreaTitle: 主流平台 100px 手機縮圖安全區預覽
+      safeAreaOverlayToggle: '顯示安全區參考線'
+      bookTitleLabel: '書名'
+      authorNameLabel: '作者署名'
+      volumeNameLabel: '卷名 / 副標題'
+      fontStyleLabel: '書名字型風格'
+      fontXianxia: '古風仙俠書法體'
+      fontModern: '現代都市硬朗黑體'
+      fontRomance: '言情纖雅明體'
+      exportComposite: 匯出合成封面
+      enqueueCoverDraft: 加入封面待確認佇列
+      loadToTabBtn: '載入分頁精調底圖'
+      authorPlaceholder: '作者署名（選填）'
+      backgroundAssetLabel: '封面底圖資產'
+      backgroundAssetNone: '純色底板 / 專案預設封面'
+      bookTitlePlaceholder: '輸入作品書名'
+      exportCompositeFailed: '匯出排版封面失敗：{reason}'
+      exportCompositeSuccess: '已合成匯出封面 PNG（{width}×{height}）'
+      exportCompositeSuccessWithPath: '已合成匯出封面 PNG（{width}×{height}）：{path}'
+      exportCompositeUnknownError: '封面合成未回傳有效檔案'
+      legendOcclusion: '平台角標遮擋區'
+      legendSafeZone: '標題安全區'
+      legendSpine: '實體/B6 中線參考'
+      platform:
+        jjwxc_romance: '晉江文學城高雅留白書封'
+        light_novel_b6: '日系輕小說 B6 書封'
+        qidian_tomato_3_4: '起點 / 番茄 3:4 網文封面'
+        vertical_webnovel_9_16: 直版網文 / 短劇風 9:16 封面
+      volumePlaceholder: '分卷副標題（選填）'
+      setAsProjectCover: 同步設為作品封面
+      setAsProjectCoverSandboxDisabled: 示範書唯讀模式下禁止修改作品封面
+      exportCompositeCoverUpdated: 已合成匯出封面 PNG（{width}×{height}）並同步設為作品封面：{path}
+      dualOutputsSavedBadge: 雙件已儲存
+      dualOutputsSavedTitle: 已同時儲存純底圖與帶字成品兩份輸出
+      dualCleanBaseLabel: 純底圖（無字版）
+      dualTitledLabel: 帶字成品封面
+      dualPreviewBtn: 預覽
+      dualPreviewHideBtn: 收合預覽
+    evolution:
+      title: '畫風演化實驗室'
+      subtitle: 透過微調畫師權重與快速篩選，在幾輪內定出全書專屬統一畫風。
+      modeLabel: 參考基準權重
+      leftDispersion: 向左浮動幅度
+      rightDispersion: 向右浮動幅度
+      softBalance: 整體平衡度
+      curveTitle: 權重取樣範圍預覽
+      runExplore: '生成新一輪探風候選'
+      runBackcross: 回歸初始畫風再探索
+      triageHint: '支援鍵盤快篩：← 留作父本 · ↓ 靈感特藏 · → 淘汰'
+      keepBtn: '← 留作父本'
+      favoriteBtn: '↓ 靈感特藏'
+      discardBtn: '→ 淘汰'
+      generationBadge: 第 {count} 輪
+      decisionKeep: 已留作父本
+      decisionFavorite: 已收藏靈感
+      decisionDiscard: 已淘汰
+      macroTitle: 提示詞卡片與快捷組合
+      macroPlaceholder: '例如：<畫風:清冷水墨>, <光影:隨機>, <鏡頭:順序>'
+      importPack: '匯入 .xlsx / JSON 卡包'
+      exportJson: '匯出 JSON 卡包'
+      exportXlsx: '匯出 .xlsx 卡包'
+      lockBookStyle: '一鍵封存為全書畫風鎖'
+      stylePackName: '全書畫風包名稱'
+      lockedSuccess: '已封存為本書統一畫風鎖'
+      cardsListTitle: 已儲存的提示詞卡包（{count} 張）
+      cardsResetSuccess: 已重設提示詞卡包與演化初始畫風為預設狀態。
+      defaultCardCamCategory: '鏡頭'
+      defaultCardCamName: '電影景深'
+      defaultCardLightCategory: '光影'
+      defaultCardLightName: '冷月孤燈'
+      defaultCardStyleCategory: '畫風'
+      defaultCardStyleName: '清冷水墨'
+      defaultStylePackNamed: '{name} · 全書畫風包'
+      defaultStylePackUnnamed: '全書統一畫風包'
+      deleteCard: '刪除卡片'
+      exportFailed: '{format} 匯出失敗'
+      exportJsonEmpty: 'JSON 匯出回傳內容為空'
+      exportJsonSuccess: '已下載 {file}（{count} 張卡）'
+      exportXlsxInvalid: 'XLSX 匯出回傳資料為空或 Base64 無效'
+      exportXlsxSuccess: '已下載 {file}（{bytes} 位元組）'
+      gen1Backcross: 初始畫風混合
+      importPackFailed: '匯入提示詞卡包失敗'
+      importSuccess: 已匯入並儲存 {file}（{count} 項）
+      importXlsxFailed: '匯入 XLSX 提示詞卡包失敗'
+      noSeedArtistsError: 請先輸入種子畫師、選擇現有畫風包或留存候選作為父本，再開始探索。
+      resetCards: '重設卡包'
+      seedArtistsHint: 輸入畫師名或權重串（逗號分隔），將結合你的「留作父本 / 靈感特藏」選擇進行探索。
+      seedArtistsLabel: 種子畫師與初始畫風
+      seedArtistsPlaceholder: '例如：artist_a:0.6, artist_b:0.5'
+      testPaintBtn: '送入分頁試畫'
+      testPaintTabTitle: '畫風試畫 #{index}'
+    batch:
+      title: '批次佇列與候選池'
+      tabMatrix: 多組合批次生成
+      tabMissingCards: '全書缺圖設定卡補全'
+      tabQueue: '執行佇列與候選池'
+      totalCombinations: '組合總數：{count} 張'
+      proposeBatch: 生成批次草案並進入確認
+      confirmDialogTitle: 確認批次生成與餘額保護
+      confirmDialogWarning: 送出後將依序逐張執行，點數餘額低於保護下限時自動安全暫停。
+      confirmTotalImages: '本次擬生成總張數'
+      confirmEstimatedAnlas: 預計消耗點數
+      confirmStopAnlas: 餘額保護下限
+      confirmApproveRun: 確認並開始執行佇列
+      pauseJob: '暫停'
+      stopJob: '停止'
+      cancelJob: '取消'
+      reconcileJob: '對帳確認'
+      noMissingCards: '目前已載入的設定卡皆已配有視覺資產，或可先在設定頁補充設定卡。'
+      approveFailed: '批次授權執行失敗：{reason}'
+      candidatePoolEmpty: '目前篩選條件下尚無視覺資產。'
+      candidatePoolTitle: '專案視覺候選池'
+      compiledPromptSample: 整理後的提示詞預覽（首項）
+      defaultActionCloseup: '關鍵劇情特寫'
+      defaultActionPortrait: '日常半身像'
+      defaultStyleWatercolor: '清透水彩'
+      defaultSubjectCompanion: '配角'
+      defaultSubjectProtagonist: '主角'
+      deleteAsset: '刪除'
+      deleteDialogBody: '確認移除視覺資產「{assetId}」？移出候選池後將不再參與出版與匯出。'
+      deleteDialogConfirm: '確認刪除'
+      deleteDialogTitle: '確認刪除視覺資產'
+      deleteFailed: '刪除視覺資產失敗：{reason}'
+      deleteSuccess: '已移除視覺資產：{assetId}'
+      dimActions: '維度 B · 裝束 / 動作（每行一項）'
+      dimStyles: '維度 C · 畫風 / 畫師串（每行一項）'
+      dimSubjects: '維度 A · 角色 / 主體（每行一項）'
+      favorite: '收藏'
+      favoriteFailed: '更新收藏狀態失敗：{reason}'
+      favorited: '已收藏'
+      favoritesOnly: '僅看收藏'
+      imageCountValue: '{count} 張'
+      jobProgressSummary: "{completed}/{total} · 保護下限 {stopAnlas} 點"
+      liveJobsTitle: '執行中的批次任務'
+      matrixProposalTitle: 多組合批次生成（{count} 張）
+      missingCardsProposalTitle: '缺圖設定卡批次補齊（{count} 張）'
+      nextPage: '下一頁'
+      pageIndicator: '第 {current} / {total} 頁'
+      pendingProposalsTitle: 待確認佇列
+      prevPage: '上一頁'
+      proposalSummary: "{count} 張 · 預計 {estimated} 點 · 保護下限 {stopAnlas} 點"
+      proposeFailed: '建立批次草案失敗：{reason}'
+      repeatFactor: 每項重複次數
+      resumeFailed: '恢復批次任務失敗：{reason}'
+      resumeJob: '恢復'
+      runException: '批次執行異常：{reason}'
+      showAll: '顯示全部（{count}）'
+      showPaged: '分頁顯示'
+      statusCompleted: 批次任務已完成（{completed}/{total}，餘額保護下限：{stopAnlas} 點）
+      statusFailed: '批次任務失敗（失敗 {failed}/{total} 項）'
+      statusFailedWithReason: '批次任務失敗（{completed}/{total}）：{reason}'
+      statusPartial: 批次任務部分完成（成功 {completed}/{total}，失敗 {failed}，待對帳 {unknown}）
+      statusPartialWithReason: 批次任務部分完成（成功 {completed}/{total}，失敗 {failed}，待對帳 {unknown}）：{reason}
+      statusResuming: '正在恢復批次任務 {jobId}…'
+      statusRunningInQueue: 已確認送出（共 {total} 張，餘額保護下限：{stopAnlas} 點），正在佇列中依序執行…
+      statusStopAnlas: 點數餘額低於保護下限（{stopAnlas} 點），已安全暫停後續生圖
+      statusStopAnlasWithReason: 已觸發餘額保護暫停（下限 {stopAnlas} 點）：{reason}
+      statusStoppedOrPaused: '批次任務已停止或暫停（狀態：{status}，已完成 {completed}/{total}）'
+      statusSubmitted: 已確認送出至佇列（餘額保護下限：{stopAnlas} 點）
+      statusUnknown: '遠端生圖結果不確定（{unknown} 項待人工對帳），已禁止自動重試'
+      statusUnknownWithReason: '遠端生圖結果不確定，已停止自動重試，請人工對帳：{reason}'
+      stepsLabel: 取樣步數
+      legacyEngineReadonlyBadge: 歷史模型（0.5.0 僅唯讀）
+    publish:
+      title: '出版與衍生打包'
+      hardlinkNotice: 已開啟原圖保護：匯出修改或清理圖片資訊時會自動隔離副本，絕不更動原始圖庫。
+      metadataPolicyTitle: 匯出圖片資訊隱私策略（互斥單選）
+      policyWipe: '對外發布 · 徹底抹除中繼資料（推薦發平台、社群與電子書，防洩漏私人提示詞）'
+      policyRestore: 內部歸檔 · 高畫質放大後保留原配方資訊（便於日後追溯重現）
+      preflightTitle: '手稿視覺完備度預檢'
+      runPreflight: '執行匯出視覺預檢'
+      bundleTitle: '一鍵打包出版與衍生品'
+      exportEpubBundle: '打包含圖 EPUB 3 手稿'
+      exportPdfBundle: '打包含圖 PDF 手稿'
+      exportPoster: '匯出角色關係海報'
+      runPublishPipeline: '執行出版前處理與重新命名'
+      renamePreview: '首個輸出檔案名稱預覽'
+      bundleExportFailed: '{format} 含圖手稿打包失敗'
+      downloadUnsupported: '目前環境不支援瀏覽器檔案下載，未能儲存匯出檔案'
+      downloadedBinary: '已下載 {file}（{bytes} 位元組，嵌入視覺資產 {count} 項）'
+      downloadedPrintableHtml: '已下載可列印含圖 HTML：{file}（嵌入視覺資產 {count} 項）'
+      downloadedText: '已下載 {file}（嵌入視覺資產 {count} 項）'
+      emptyChaptersError: '未讀取到可匯出的真實章節正文，請先撰寫並儲存章節內容後再匯出含圖手稿'
+      exportedToPath: '已匯出至 {path}（嵌入視覺資產 {count} 項）'
+      flushDirtyFailed: '儲存未落盤改動失敗，無法讀取最新章節正文'
+      includeDate: '檔名附加日期'
+      includeSequence: '檔名附加序號'
+      noActiveAssetsError: '目前專案沒有可發佈的有效視覺資產（請先生成或匯入未被刪除的圖片）。'
+      noExportPayloadError: '主行程未回傳可儲存的二進位資料、HTML 或落盤路徑，匯出未完成'
+      outputDir: '輸出目錄'
+      pdfWriteFailed: 'PDF 算繪寫入失敗'
+      posterExportFailed: '角色關係海報打包失敗'
+      posterExportedPath: '已匯出角色關係海報包至 {path}（隱藏機密去敏 {redacted} 處）'
+      posterGeneratedPack: '已生成角色關係海報包 {packId}（隱藏機密去敏 {redacted} 處）'
+      preflightIllustrationsCount: '插圖總計：{count}'
+      preflightIssuesCount: '提示項：{count}'
+      preflightNeedsAttention: '存在待補視覺項'
+      preflightPass: '視覺預檢通過'
+      previewCoverLabel: '封面定版'
+      publishRunFailed: '出版管線處理失敗'
+      publishRunSuccess: 已完成 {count} 項出版處理（安全保護原圖 {detached} 項，輸出目錄：{dir}）
+      toolDownloadable: '可在設定按需下載'
+      toolPendingCalibration: 官方校驗和待校準（暫未開放下載）
+      toolReinstallRequired: 可執行檔缺失（需清理重裝）
+      toolReady: 已就緒（本機免費）
+      upscalerPendingCalibrationGuidance: 本機高畫質放大工具官方校驗碼待校準，目前版本暫未開放一鍵下載；無需放大即可直接執行出版匯出。
+      upscalerReinstallGuidance: 偵測到舊版放大封存檔缺少可用執行檔，暫不可啟用本機高畫質放大；請前往「設定 → 視覺詞典與本機工具」清理目錄。
+      upscalerInstallGuidance: 尚未就緒本機高畫質放大工具；如需免費本機放大，請前往「設定 → 視覺詞典與本機工具」檢視狀態。
+      upscalerNotReadyError: 所選本機高畫質放大工具尚未安裝或執行檔未就緒，已中止本次請求；請改選「無」或在設定中核查工具狀態。
+      untitledBook: '未命名作品'
+      writeNullComment: '抹除後寫入空佔位防中繼資料解析器殘留'
+      toolReadyCustom: 已就緒（本機程式 · 免費）
+      toolCustomBoundBadge: '已綁定本機程式'
+      toolCustomAvailableBadge: '可綁定本機程式'
+      toolCustomPathLabel: '已綁定本機程式路徑'
+      toolCustomPathInvalid: '自選程式無法使用'
+      toolCustomPathInvalidNotice: '已綁定的本機可執行檔不存在、已移動或缺少執行權限；請重新選擇或清除綁定。'
+      toolPendingCalibrationWithCustomHint: '線上校驗包尚未就緒，但可直接選擇本機已安裝的可執行程式並立即啟用。'
+      toolPickLocalBtn: '選擇本機程式'
+      toolChangeLocalBtn: '更換本機程式'
+      toolClearLocalBtn: '清除自選路徑'
+      toolPickSuccess: '已為「{name}」綁定本機程式（{path}）。'
+      toolClearSuccess: '已清除「{name}」的自選本機程式路徑。'
+      toolPickFailed: '綁定「{name}」本機程式失敗：{reason}'
+      toolClearFailed: '清除「{name}」自選路徑失敗：{reason}'
+      toolVulkanUnavailable: 'Vulkan 無法使用'
+      vulkanPrecheckTitle: 'Linux Vulkan 執行環境缺失，暫時無法執行 {name}'
+      vulkanReason_missing_icd: '未偵測到可用的 Vulkan 顯示卡驅動清單（ICD JSON，位於 /usr/share/vulkan/icd.d 或 /etc/vulkan/icd.d）。請安裝顯示卡 Vulkan 驅動（如 mesa-vulkan-drivers 或 NVIDIA Vulkan 驅動）後重新整理狀態。'
+      vulkanReason_missing_libvulkan: '系統中未偵測到 Vulkan 載入程式庫 libvulkan.so.1。請安裝系統 Vulkan 載入程式庫（如 libvulkan1 或 vulkan-icd-loader）後重新整理狀態。'
+      vulkanReason_missing_both: '系統同時缺少 Vulkan 載入程式庫（libvulkan.so.1）與顯示卡驅動清單（ICD JSON）。請先安裝 Vulkan 載入程式庫（如 libvulkan1 / vulkan-icd-loader）及顯示卡 Vulkan 驅動（如 mesa-vulkan-drivers），否則本機超分將無法執行。'
+      vulkanReason_unknown: '目前 Linux 環境的 Vulkan 預檢未通過，請確認已正確安裝 Vulkan 載入程式庫與顯示卡驅動後再執行此工具。'
+      upscalerVulkanBlockedGuidance: '偵測到 Linux Vulkan 執行環境不完整，已自動暫停本機超分以避免執行崩潰；您仍可直接執行不含超分的出版匯出。'
+    topbar:
+      dictionarySettings: '視覺詞典與法典'
+      moreActions: '更多操作'
+    workspaceTab:
+      create: 創作與導演
+    evolutionStrip:
+      title: 單圖分支演化
+      empty: 生成或匯入圖片後，這裡會記錄每次微調與分叉演化軌跡。
+      expandCanvas: 展開全窗分支畫布
+      branchSelect: 切換分支
+      allBranches: 全部分支
+      stats: "{branches} 條分支 · {versions} 版 · {images} 張"
+      forkFromHere: 從此版分叉
+      diffNone: 初始版本
+      compareBtn: 雙圖對比
+      pickBtn: 挑圖 ({count})
+      collapse: 收起演化條
+      expand: 展開演化條
+      currentNode: 目前焦點
+      adoptedCover: 封面
+      adoptedPortrait: 立繪
+      adoptedScene: 場景
+    branchCanvas:
+      title: 單圖分支演化畫布
+      subtitle: 所有分支鋪在一張畫布上 · Ctrl/⌘ 點擊兩版可直接進入跨分支對比
+      searchPlaceholder: 依詞條、分支名或標籤篩選…
+      zoomIn: 放大
+      zoomOut: 縮小
+      fitView: 置中適配
+      minimapTitle: 導覽小地圖
+      collapseSubtree: 摺疊下游 ({count})
+      expandSubtree: 展開下游 ({count})
+      compareHint: 已選對比 A：{label}，請 Ctrl/⌘ 點擊另一版開始對比
+      clearCompare: 取消對比選擇
+      forkAction: 原地分叉
+      adoptAsCover: 採納為封面
+      adoptAsPortrait: 採納為立繪
+      adoptAsScene: 採納為場景
+      renameBranch: 重新命名分支
+      deleteBranch: 移除分支
+      renamePlaceholder: 輸入新的分支名稱
+      saveRename: 儲存名稱
+      diffHeader: 相對上版改動
+      noNodes: 目前專案還沒有單圖演化節點，生成或匯入圖片後即可在此檢視完整分支樹。
+      noMatch: 沒有符合「{query}」的版本節點。
+      mainBranch: 主線
+      imageCountBadge: "{count} 張"
+      forkCreated: 已從目前版本建立新分支「{name}」並同步參數至創作艙。
+      adoptedSuccess: 已將此版本採納為「{badge}」。
+      branchRenamed: 已將分支重新命名為「{name}」。
+      branchDeleted: 已移除分支「{name}」。
+    branchCompare:
+      title: 跨分支雙圖對比
+      sideBySide: 左右並排
+      curtain: 捲簾滑桿
+      swapSides: 左右互換
+      leftVersion: 左側版本（A）
+      rightVersion: 右側版本（B）
+      candidateNav: 第 {index}/{total} 張（← / → 切換）
+      diffTitle: 結構化配方改動
+      diffEmpty: 這兩個版本的提示詞與參數完全一致。
+      diffPositive: 正向提示詞
+      diffNegative: 負向排除詞
+      diffParams: 參數變化
+      diffOrderOnly: 僅調整了提示詞順序。
+      pickLeft: 使用左側版本
+      pickRight: 使用右側版本
+    pickModal:
+      title: 同版候選挑圖器
+      subtitle: 快速星標、設為目前焦點或採納為封面 / 立繪 / 場景
+      setFocus: 設為目前圖
+      star: 星標
+      starred: 已星標
+      adoptCover: 用作封面
+      adoptPortrait: 用作立繪
+      adoptScene: 用作場景
+      empty: 該版本暫無可挑選的候選圖片。
+      countLabel: 共 {count} 張候選
+    directorTools:
+      triggerBtn: 影像工具
+      title: 快捷影像處理
+      noSource: 請先選中一張圖片後再執行影像工具。
+      running: 正在處理，請稍候…
+      success: 處理完成，已生成 {count} 張新版本並自動接入分支樹。
+      failed: 處理失敗：{reason}
+      bgRemoval: 一鍵去背（3 變體）
+      emotion: 角色表情調整（24 表情）
+      lineart: 擷取線稿
+      sketch: 轉為鉛筆草圖
+      colorize: 智慧上色
+      declutter: 去除畫面雜物
+      outpaint: 無縫擴圖
+      enhance: 高畫質精修
+      upscale: 高畫質放大
+      emotionLabel: 選擇目標表情
+      defryLabel: 改動強度（0 柔和 — 5 明顯）
+      promptHintLabel: 補充提示（選填）
+      promptHintPlaceholder: 例如：柔和暖光、清爽水彩配色
+      outpaintDirection: 擴圖方向
+      outpaintTop: 向上擴展
+      outpaintBottom: 向下擴展
+      outpaintLeft: 向左擴展
+      outpaintRight: 向右擴展
+      enhanceLevel: 精修力度
+      runTool: 立即處理
+      emotionNames:
+        neutral: 平靜
+        happy: 開心
+        sad: 難過
+        angry: 生氣
+        scared: 害怕
+        surprised: 驚訝
+        tired: 疲憊
+        excited: 興奮
+        nervous: 緊張
+        thinking: 沉思
+        confused: 困惑
+        shy: 害羞
+        disgusted: 厭惡
+        smug: 得意
+        bored: 無聊
+        laughing: 大笑
+        irritated: 煩躁
+        aroused: 心動
+        embarrassed: 尷尬
+        worried: 擔憂
+        love: 愛意
+        determined: 堅定
+        hurt: 委屈/受傷
+        playful: 俏皮
+    preciseRef:
+      toggleTitle: 精確參考圖（{count}/{max}）
+      hint: 可疊加最多 16 張角色、畫風或服裝參考圖（與角色 DNA 互補；每張每圖 +5 點）。
+      addFromAsset: 從圖庫新增參考圖
+      pickAssetPlaceholder: 選擇專案圖片作為參考…
+      empty: 尚未新增精確參考圖。
+      kindCharacter: 角色
+      kindStyle: 畫風
+      kindCharacterStyle: 角色 + 畫風
+      kindOutfit: 服裝
+      keepOriginalOutfit: 保持原服裝
+      strengthLabel: 參考強度 ({value})
+      fidelityLabel: 還原度 ({value})
+      remove: 移除
+      extraPoints: 參考附加：+{count} 點/張
+    dedup:
+      summary: 發現 {removable} 個重複詞條
+      summaryWithConflict: 發現 {removable} 個重複詞條，{conflicts} 個權重不同（僅標出不刪）
+      conflictsOnly: 發現 {conflicts} 個同名不同權重詞條（僅標出不刪）
+      cleanBtn: 一鍵去重
+      cleanedNotice: 已清理 {count} 個重複詞條。
+      redundantTag: 重複
+      conflictTag: 權重不同
+    presets:
+      triggerBtn: 常用塊 / 範本
+      title: 提示詞常用塊與整套範本
+      tabPositive: 正向常用塊
+      tabNegative: 負向常用塊
+      tabFull: 整套提示詞範本
+      saveCurrentBlock: 儲存為常用塊
+      saveCurrentPreset: 儲存目前整套範本
+      namePlaceholder: 輸入名稱，例如：雨夜冷月光影
+      contentPlaceholder: 輸入提示詞內容…
+      scopeProject: 僅目前作品
+      scopeGlobal: 全域通用
+      insert: 插入
+      apply: 整套載入
+      delete: 刪除
+      emptyBlocks: 還沒有儲存常用塊，可在下方把常用詞組存下來反覆複用。
+      emptyPresets: 還沒有儲存整套提示詞範本，可一鍵儲存目前全部設定。
+      savedNotice: 已儲存「{name}」。
+      appliedNotice: 已載入整套範本「{name}」。
+    pausedQueue:
+      enqueuePausedBtn: 加入佇列，先不開始
+      enqueuedPausedNotice: 已加入暫存佇列（暫不生圖），攢夠後可在佇列頁統一繼續。
+      pausedQueueBanner: 佇列已暫停 · 有 {count} 個待執行任務正在等待統一開始
+      resumeAllBtn: 統一繼續佇列
+      pauseAllBtn: 暫停後續佇列
+      resumedNotice: 已繼續執行佇列中的待跑任務。
+      pausedNotice: 已暫停佇列，後續任務將暫存等待。
+  sandbox:
+    readonlyBanner: '示範書唯讀零計費模式：可自由瀏覽 5 大視覺工坊、風格套件與示範圖細節；匯入、儲存草案、綁定用途及發起生圖／批次執行已鎖定攔截。'
+    readonlyBannerCompact: '示範書唯讀零計費模式：可自由瀏覽視覺工坊，生圖、批次執行與儲存草案已鎖定攔截。'
+    readonlyBlockedError: '目前為示範書唯讀模式，已攔截生圖與草案儲存。'
+
+# ── assets ──
+assets:
+  empty: "暫無資產"
+  import: "匯入"
+  importTooltip: "從本機檔案匯入圖片"
+  dropHint: "拖曳圖片至此處，或從檔案匯入。Agent 產生的圖片亦會自動入庫。"
+  refresh: "重新整理"
+  refreshTooltip: "重新掃描素材目錄"
+  search: "搜尋..."
+  filterByGroup: "依分組篩選"
+  name: "名稱"
+  showInFolder: "於資料夾中顯示"
+  showInFolderTooltip: "於系統檔案總管中顯示"
+  showInFinder: 在 Finder 中顯示
+  showInFinderTooltip: 在 macOS Finder 中顯示
+  save: "儲存"
+  group: "分組"
+  groupPlaceholder: "選擇或輸入分組"
+  groupCharacter: "角色"
+  groupScene: "場景"
+  groupProp: "道具"
+  description: "描述"
+  descriptionPlaceholder: "新增描述..."
+  ungrouped: "未分組"
+  detailsTooltip: "檢視與編輯資產中繼資料"
+  retryTooltip: "重新載入縮圖"
+  noProject: "請先開啟專案。"
+  loadFailed: "素材目錄讀取失敗"
+  retry: "重試"
+  gridView: "格狀檢視"
+  listView: "清單檢視"
+  sortBy: "排序方式"
+  sortName: "依名稱"
+  sortTime: "依時間"
+  noMatchTitle: "沒有符合的素材"
+  noMatchBody: "換個關鍵字，或清除搜尋與篩選。"
+  clearFilters: "清除搜尋與篩選"
+  importFailed: "匯入失敗，請重試。"
+  saveFailed: "儲存失敗，修改仍在——可重試。"
+  deleteFailed: "刪除失敗，請重試。"
+  dropSaveFailed: "部分拖入的圖片儲存失敗"
+  thumbnailFailed: "縮圖載入失敗"
+  loading: "正在讀取素材庫…"
+  viewMode: "檢視模式"
+  details: "詳情"
+  close: "關閉"
+  discardTitle: "捨棄未儲存的變更？"
+  discardBody: "此資產的名稱／分組／描述變更尚未儲存。"
+  discardConfirm: "捨棄變更"
+  noProjectRecord: "目前專案缺少專案 ID，中繼資料無法儲存。"
+  dropDuplicates: "{count} 個同名檔案已存在，已略過。"
+  dropAborted: "專案已切換，剩餘拖入檔案未匯入。"
+  atlasSectionTitle: "世界圖冊連動"
+  setAsAtlasBase: "🗺️ 設為地圖底圖"
+  bindAsLandmark: "📍 綁定為地標概念圖"
+  atlasSelectMapTitle: "選擇目標地圖"
+  atlasSelectMapLabel: "將此圖片設為哪張地圖的底圖？"
+  atlasSelectMapConfirm: "設為底圖並進入四角對齊"
+  atlasBindLandmarkTitle: "綁定為地標概念圖"
+  atlasBindLandmarkLabel: "選擇要綁定的地點或地圖地標"
+  atlasBindLandmarkPlaceholder: "請選擇目標地點"
+  atlasBindLandmarkConfirm: "確認綁定"
+  atlasCancel: "取消"
+  atlasNoMap: "目前專案尚未建立世界地圖，請先於世界圖冊新增地圖。"
+  atlasNoLocation: "目前專案尚無可供綁定的地圖地標或地點卡。"
+  atlasBaseAdopted: "已設為地圖底圖，正在前往圖冊進入四角拖曳對齊。"
+  atlasBaseFailed: "設為地圖底圖失敗：{reason}"
+  atlasLandmarkBound: "已將圖片綁定為「{name}」的地標概念圖。"
+  atlasLandmarkBindFailed: "綁定地標概念圖失敗：{reason}"
+  atlasLandmarkLinkedBadge: "已關聯地標：{name}"
+  centerTitle: "統一視覺資產中心"
+  legacyFallbackBadge: "目錄掃描相容檢視"
+  scopeSwitchLabel: "資產範圍切換"
+  scopeProject: "目前專案資產"
+  scopeGlobal: "跨書全域畫風庫"
+  globalPacksEmpty: "暫無已儲存的跨書全域畫風包。可在視覺工坊中將滿意的畫風包鎖定並共享至全部書籍。"
+  globalPackLocked: "已為本書鎖定"
+  globalPackEngine: "主引擎：{engine}"
+  globalPackArtists: "{count} 位畫師權重"
+  groupingModeLabel: "聚類分組"
+  groupingFolder: "依分組目錄"
+  groupingSimilar: "近似圖智慧聚類"
+  groupingOrigin: "依資產來源"
+  groupingStyle: "依畫風配方"
+  groupingFlat: "平鋪全部"
+  similarityLabel: "近似圖加權相似度閾值"
+  similarityValue: "{percent}%"
+  clusteringComputing: "正在非同步分片聚類…"
+  clusterSimilarPrefix: "近似圖聚類 #{index}"
+  clusterAvgSimilarity: "均似度 {percent}%"
+  originFilterLabel: "來源篩選"
+  originAll: "全部來源"
+  originGenerated: "AI 生圖"
+  originImported: "本機匯入"
+  originInpaint: "局部重繪"
+  originOutpaint: "畫布擴圖"
+  originDirectorOp: "視覺導演"
+  originUpscaled: "本機升頻"
+  originSketchToMap: "草圖轉地圖"
+  originPosterExport: "海報匯出"
+  sortBacklinks: "依參照數"
+  zipImport: "ZIP 批次匯入"
+  zipImportTooltip: "從 ZIP 壓縮檔批次解包匯入圖片並自動依 SHA-256 去重"
+  zipExport: "ZIP 批次匯出"
+  zipExportTooltip: "將目前篩選結果連同中繼資料清單打包匯出為 ZIP"
+  zipImportEmpty: "所選 ZIP 中未發現可匯入的圖片檔案。"
+  zipImportSuccess: "已從 ZIP 匯入 {count} 張圖片（略過重複／非圖片 {skipped} 項）。"
+  zipImportFailed: "ZIP 批次匯入失敗：{reason}"
+  zipExportEmpty: "目前篩選結果為空，沒有可匯出的圖片。"
+  zipExportSuccess: "已匯出 {count} 張圖片與清單至 ZIP 壓縮檔。"
+  zipExportFailed: "ZIP 批次匯出失敗：{reason}"
+  detailPaneLabel: "視覺資產詳情面板"
+  detailPaneResize: "拖曳調整詳情面板寬度"
+  detailDimensions: "{width} × {height} · {size}"
+  blurShieldNotice: "隱私防窺模糊保護已開啟"
+  blurRevealBtn: "暫時檢視原圖"
+  blurHideBtn: "恢復模糊保護"
+  dedupSectionTitle: "SHA-256 去重與隱寫中繼資料"
+  dedupUnique: "唯一原圖（無重複複本）"
+  dedupShared: "去重命中 · {count} 處共用同雜湊"
+  dedupShaLabel: "內容指紋 (SHA-256)"
+  dedupCopySha: "複製完整 SHA-256"
+  dedupShaCopied: "已複製完整 SHA-256 指紋。"
+  dedupUnindexed: "尚未寫入註冊表指紋"
+  dedupMetadataSource: "中繼資料來源"
+  dedupMetaNone: "無內建生圖中繼資料"
+  dedupMetaPngText: "PNG tEXt 區塊"
+  dedupMetaPngItxt: "PNG iTXt 區塊"
+  dedupMetaStealthInfo: "NovelAI Alpha 隱寫"
+  dedupMetaStealthComp: "NovelAI 壓縮隱寫"
+  dedupMetaExif: "EXIF / XMP"
+  dedupMetaRecipe: "Closure 配方快照"
+  dedupSeedLabel: "隨機種子"
+  dedupExtractBtn: "擷取生圖配方與隱寫參數"
+  dedupExtractDone: "已完成 PNG／隱寫中繼資料讀取。"
+  dedupExtractNone: "未偵測到內嵌生圖提示詞或隱寫參數。"
+  dedupExtractFailed: "擷取圖片中繼資料失敗：{reason}"
+  lineageSectionTitle: "衍生血緣樹"
+  lineageEmpty: "目前圖片為獨立原始資產，暫無上游父圖或下游衍生版本。"
+  lineageAncestors: "上游父圖 ({count})"
+  lineageDescendants: "下游衍生 ({count})"
+  lineageKindRoot: "原始根圖"
+  lineageKindVariant: "同構變體"
+  lineageKindInpaint: "局部重繪"
+  lineageKindOutpaint: "畫布擴圖"
+  lineageKindUpscale: "高畫質升頻"
+  lineageKindEnhance: "細節精修"
+  lineageKindLightingVariant: "光影變體"
+  lineageKindDirectorOp: "導演衍生"
+  lineageKindSketchToMap: "草圖成圖"
+  lineageKindMetadataWipe: "去敏感化公開稿"
+  backlinksSectionTitle: "反向參照關聯 (Backlinks)"
+  backlinksCountBadge: "{count} 處參照"
+  backlinksLoading: "正在讀取血緣與反向參照…"
+  backlinksEmpty: "尚未被任何封面、設定卡、場景或地圖參照，可安全整理或移入資源回收筒。"
+  backlinkJumpBtn: "跳轉"
+  backlinkUnbindBtn: "安全解除"
+  backlinkJumpedToast: "已定位至參照位置：{target}"
+  backlinkKindProjectCover: "書籍封面"
+  backlinkKindVolumeCover: "分卷封面"
+  backlinkKindCharacterAvatar: "角色頭像"
+  backlinkKindCharacterIdentitySheet: "角色定裝表"
+  backlinkKindCharacterPortrait: "角色立繪"
+  backlinkKindCharacterStagePortrait: "階段立繪"
+  backlinkKindCharacterDisguisePortrait: "偽裝立繪"
+  backlinkKindSceneIllustration: "場景插畫"
+  backlinkKindChapterPassage: "章節配圖"
+  backlinkKindCardVisual: "設定卡配圖"
+  backlinkKindAtlasBase: "地圖底圖"
+  backlinkKindAtlasLandmark: "地圖地標圖"
+  backlinkKindWorldSimEvent: "世界事件圖"
+  safeDeleteBtn: "安全刪除（資源回收筒）"
+  safeDeleteUnavailable: "目前未開啟專案，無法進入安全刪除流程。"
+  sandboxReadonlyBanner: 示範書唯讀模式：可自由瀏覽、篩選、聚類、檢視中繼資料與匯出資產；匯入、編輯、繫結與刪除資產已鎖定保護。
+projectTree:
+  title: "專案檔案"
+  chapters: "章節"
+  scenes: "場景"
+  assetsDir: "素材"
+  projectConfig: "專案設定"
+  ariaLabel: "專案檔案"
+  unsaved: "未儲存"
+  empty: "（空）"
+  refresh: "重新整理"
+  deleteFailed: "刪除失敗"
+  renameFailed: "重新命名失敗"
+  createFailed: "建立失敗"
+  nameExists: "「{name}」已存在"
+  invalidName: "名稱不可包含 / \\ 或 .."
+  deleteFileTitle: "刪除檔案"
+  deleteDirTitle: "刪除資料夾"
+  deleteConfirmFile: "刪除「{name}」？此操作無法復原。"
+  deleteConfirmDir: "刪除資料夾「{name}」及其全部內容？此操作無法復原。"
+  noProjectPath: "未開啟專案。"
+  importFailed: "檔案匯入失敗"
+  pdfNoPreview: "PDF 已收入 inbox/，可拖入對話框讓 Agent 解析讀取"
+  mapsDir: 世界圖冊
+  settingsDir: 寫作規則
+
+# ── inspector ──
+inspector:
+  script:
+    format: "格式"
+fileEditor:
+  readOnly: "此檔案類型暫不支援編輯"
+  convertToMd: "轉為 Markdown"
+  docxConverted: "已轉換為 {name}"
+  docxConvertFailed: "轉換失敗"
+  confirmCloseTitle: "未儲存的變更"
+  confirmCloseDesc: "{name} 有未儲存的變更，是否在關閉前儲存？"
+  cancel: "取消"
+  dontSave: "不儲存"
+  save: "儲存"
+  close: "關閉"
+  closeOthers: "關閉其他"
+  closeToRight: "關閉右側"
+  reopenClosed: "重新開啟關閉的分頁"
+  copyPath: "複製路徑"
+  showInExplorer: "在檔案總管中顯示"
+  showInFinder: 在 Finder 中顯示
+  externalChangedTitle: "檔案已在外部變更"
+  externalChangedDesc: "此檔案在編輯器之外已被修改，而您有未儲存的變更。"
+  externalDeletedTitle: "檔案已被刪除"
+  externalDeletedDesc: "此檔案已在編輯器之外被刪除，但您有未儲存的變更。"
+  sourceModeTitle: "已切換為原始碼模式"
+  sourceModeDesc: "此檔案包含所見即所得編輯器暫不支援的內容（表格、圖片、HTML 等），直接編輯原始碼可避免這些內容在儲存時遺失。"
+  splitNeedsSecondFile: "再開啟一個檔案即可使用分割檢視——同一檔案無法同時顯示於兩個窗格。"
+  reloadFromDisk: "重新載入"
+  keepMine: "保留我的變更"
+  saveAnyway: "仍然儲存"
+  saveFailedOnClose: "無法儲存：{names}。仍然關閉並遺失這些變更嗎？"
+  saveFailedToast: "儲存失敗：{names}"
+  projectUnsavedOnClose: "作品資料未儲存。仍然關閉並遺失這些變更嗎？"
+  projectUnsavedToast: "作品資料未儲存"
+  openInTab: "在分頁中開啟"
+  unsavedDot: "有未儲存的變更"

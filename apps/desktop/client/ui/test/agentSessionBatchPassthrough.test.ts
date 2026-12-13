@@ -6,14 +6,17 @@ const apiMocks = vi.hoisted(() => ({
   fetchAgentSession: vi.fn(),
   setAgentSessionMode: vi.fn(async () => ({ ok: true })),
   setAgentSessionBehaviorMode: vi.fn(async () => ({ ok: true })),
-  deleteAgentSession: vi.fn(async () => true),
+  deleteAgentSession: vi.fn(async (id: string) => ({ ok: true, deleted: [id] })),
   listAgentSessions: vi.fn(),
   streamAgentMessage: vi.fn(async () => ({ status: 'completed' })),
 }));
 
 vi.mock('../src/shared/api/agent', () => apiMocks);
 
-import { createAgentSessionSlice, type AgentSessionSlice } from '../src/shared/store/agentSessionSlice';
+import {
+  createAgentSessionSlice,
+  type AgentSessionSlice,
+} from '../src/shared/store/agentSessionSlice';
 import { handleAgentStreamEvent, __clearAgentEventTracks } from '../src/shared/store/agentEvents';
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -50,7 +53,7 @@ describe('Story 3.5 — batch message fields passthrough（agent panel slice）'
     apiMocks.streamAgentMessage.mockClear();
     apiMocks.streamAgentMessage.mockImplementation(async () => ({ status: 'completed' }));
     (globalThis.window as any) = globalThis.window ?? {};
-    (window as any).orisonDesktop = { abortAgentRun: vi.fn() };
+    (window as any).closureDesktop = { agent: { abortAgentRun: vi.fn() } };
     useTestStore.setState({
       currentProject: { path: 'I:/project-a' },
       agentSessionId: null,

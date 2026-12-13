@@ -1,0 +1,8 @@
+# 晴空 — Dark（只写覆盖键；语义色禁止出现）
+accent: "#7db8f2"
+accent-strong: "#a2cdf7"
+accent-soft: "rgba(125, 184, 242, 0.2)"
+accent-2: "#7fdccb"
+active-indicator: "rgba(125, 184, 242, 0.16)"
+notice-bg: "rgba(125, 184, 242, 0.1)"
+on-accent: "#0b2238"

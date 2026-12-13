@@ -66,7 +66,7 @@ function cancelRaf(handle: RafHandle): void {
 export function useDomMeasure(
   measure: () => void,
   resolveObserverTarget?: () => HTMLElement | null,
-  resolveScrollRoot?: () => HTMLElement | null
+  resolveScrollRoot?: () => HTMLElement | null,
 ): void {
   const rafRef = useRef<RafHandle | null>(null);
   useLayoutEffect(() => {
@@ -110,7 +110,8 @@ function useMeasuredSizes(
   containerRef: RefObject<HTMLElement | null>,
   count: number,
   selector: string,
-  dimension: 'height' | 'width'
+  dimension: 'height' | 'width',
+  measureKey?: string,
 ): number[] {
   const safeCount = Math.max(0, Math.floor(count));
   const [measured, setMeasured] = useState<number[]>(() => new Array<number>(safeCount).fill(0));
@@ -128,14 +129,15 @@ function useMeasuredSizes(
           : (els[i] as HTMLElement).offsetWidth;
     }
     setMeasured((prev) =>
-      prev.length === next.length && prev.every((v, i) => v === next[i]) ? prev : next
+      prev.length === next.length && prev.every((v, i) => v === next[i]) ? prev : next,
     );
-  }, [containerRef, safeCount, selector, dimension]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- measureKey forces fresh measurement when row composition changes at equal count
+  }, [containerRef, safeCount, selector, dimension, measureKey]);
 
   // 首测 + RO rAF 去抖生命期收口在共享底座 useDomMeasure（三消费面单源）。
   useDomMeasure(
     measure,
-    useCallback(() => containerRef.current, [containerRef])
+    useCallback(() => containerRef.current, [containerRef]),
   );
 
   // count 变化的过渡帧：state 数组长度可能滞后一帧，渲染期先垫 0 对齐（effect
@@ -149,9 +151,10 @@ function useMeasuredSizes(
 export function useGridGeometry(
   containerRef: RefObject<HTMLElement | null>,
   rowCount: number,
-  rowSelector = '[data-grid-row]'
+  rowSelector = '[data-grid-row]',
+  measureKey?: string,
 ): GridGeometry {
-  const rowHeights = useMeasuredSizes(containerRef, rowCount, rowSelector, 'height');
+  const rowHeights = useMeasuredSizes(containerRef, rowCount, rowSelector, 'height', measureKey);
   const rowOffsets = useMemo(() => computeRowOffsets(rowHeights), [rowHeights]);
   return { rowHeights, rowOffsets };
 }
@@ -173,7 +176,7 @@ export function useGridColumnWidths(
   containerRef: RefObject<HTMLElement | null>,
   colCount: number,
   colSelector = '[data-grid-col]',
-  indexAttr = 'dataGridCol'
+  indexAttr = 'dataGridCol',
 ): ColumnGeometry {
   const safeCount = Math.max(0, Math.floor(colCount));
   const [measured, setMeasured] = useState<number[]>(() => new Array<number>(safeCount).fill(0));
@@ -191,7 +194,7 @@ export function useGridColumnWidths(
       if (w > 0) next[idx] = w;
     });
     setMeasured((prev) =>
-      prev.length === next.length && prev.every((v, i) => v === next[i]) ? prev : next
+      prev.length === next.length && prev.every((v, i) => v === next[i]) ? prev : next,
     );
   }, [containerRef, safeCount, colSelector, indexAttr]);
 
@@ -199,11 +202,10 @@ export function useGridColumnWidths(
   // 曾手抄第二份样板，与头注「抽共用底座防漂移」矛盾的失配就地消解）。
   useDomMeasure(
     measure,
-    useCallback(() => containerRef.current, [containerRef])
+    useCallback(() => containerRef.current, [containerRef]),
   );
 
-  const colWidths =
-    measured.length === safeCount ? measured : new Array<number>(safeCount).fill(0);
+  const colWidths = measured.length === safeCount ? measured : new Array<number>(safeCount).fill(0);
   const colOffsets = useMemo(() => computeColOffsets(colWidths), [colWidths]);
   return { colWidths, colOffsets };
 }

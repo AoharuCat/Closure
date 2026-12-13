@@ -1,6 +1,12 @@
-import type { UsageModelKeyRow, UsageRecentCall, UsageTaskBreakdown } from '@orison/shared-contracts';
-import { clampUsageRetentionDays } from '@orison/shared-contracts';
-import type { GenerationCallRecord } from '@orison/model-protocols';
+import type {
+  BillableUsage,
+  UsageModelKeyRow,
+  UsagePriceComponent,
+  UsageRecentCall,
+  UsageTaskBreakdown,
+} from '@closure/shared-contracts';
+import { billableUsageSchema, clampUsageRetentionDays } from '@closure/shared-contracts';
+import type { GenerationCallRecord } from '@closure/model-protocols';
 import { getDb } from './index';
 import { getLogger } from '../logger';
 
@@ -26,6 +32,13 @@ type AnyRow = Record<string, unknown>;
 
 /** better-sqlite3 绑定兼容视图：optional → NULL，boolean → 0/1。 */
 function toInsertBindings(record: GenerationCallRecord): Array<string | number | null> {
+  const billable =
+    record.billableUsage === undefined
+      ? undefined
+      : billableUsageSchema.parse(record.billableUsage);
+  if (record.budgetAttemptId !== undefined && record.budgetAttemptId.trim() === '') {
+    throw new Error('empty-budget-attempt-id');
+  }
   return [
     record.ts,
     record.protocol,
@@ -45,9 +58,17 @@ function toInsertBindings(record: GenerationCallRecord): Array<string | number |
     record.totalTokens ?? null,
     record.latencyMs,
     record.firstDeltaMs ?? null,
-    record.callId ?? null,     // C3.1：逻辑调用分组 id
-    record.sessionId ?? null,  // C3.1：逻辑会话 id
+    record.callId ?? null, // C3.1：逻辑调用分组 id
+    record.sessionId ?? null, // C3.1：逻辑会话 id
     record.imageCount ?? null, // C3.1：生图张数（仅生图行）
+    record.budgetAttemptId ?? null,
+    billable?.measurement ?? null,
+    billable?.inputTokens ?? null,
+    billable?.outputTokens ?? null,
+    billable?.thinkingTokens ?? null,
+    billable?.cacheReadTokens ?? null,
+    billable?.requests ?? null,
+    billable?.decisions ?? null,
   ];
 }
 
@@ -72,6 +93,19 @@ function rowToRecentCall(row: AnyRow): UsageRecentCall {
     latencyMs: row.latencyMs as number,
     firstDeltaMs: (row.firstDeltaMs as number | null) ?? null,
     imageCount: (row.imageCount as number | null) ?? null,
+    ...(row.budgetAttemptId != null ? { budgetAttemptId: row.budgetAttemptId as string } : {}),
+    ...(row.billableMeasurement != null
+      ? {
+          billableUsage: billableUsageSchema.parse({
+            measurement: row.billableMeasurement,
+            ...Object.fromEntries(
+              BILLABLE_FIELDS.flatMap(([field]) =>
+                row[`${field}Billable`] == null ? [] : [[field, row[`${field}Billable`]]],
+              ),
+            ),
+          }),
+        }
+      : {}),
   };
 }
 
@@ -92,8 +126,11 @@ export function insertUsageLog(record: GenerationCallRecord): void {
          stream, success, error_kind, error_message,
          input_tokens, output_tokens, thinking_tokens, cache_read_tokens, total_tokens,
          latency_ms, first_delta_ms,
-         call_id, session_id, image_count
-       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+         call_id, session_id, image_count, budget_attempt_id, billable_measurement,
+         billable_input_tokens, billable_output_tokens, billable_thinking_tokens,
+         billable_cache_read_tokens, billable_requests, billable_decisions
+       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+       ON CONFLICT(budget_attempt_id) WHERE budget_attempt_id IS NOT NULL DO NOTHING`,
     ).run(...toInsertBindings(record));
   } catch (err) {
     getLogger().warn(
@@ -119,6 +156,53 @@ const TOKEN_SUM_COLUMNS = `
   SUM(thinking_tokens) AS thinkingTokens,
   SUM(cache_read_tokens) AS cacheReadTokens,
   SUM(total_tokens) AS totalTokens`;
+
+const BILLABLE_FIELDS = [
+  ['inputTokens', 'billable_input_tokens', 'input-tokens'],
+  ['outputTokens', 'billable_output_tokens', 'output-tokens'],
+  ['thinkingTokens', 'billable_thinking_tokens', 'thinking-tokens'],
+  ['cacheReadTokens', 'billable_cache_read_tokens', 'cached-input-tokens'],
+  ['requests', 'billable_requests', 'requests'],
+  ['decisions', 'billable_decisions', 'decisions'],
+] as const;
+
+/** SQL keeps both known sums and missingness: SUM alone would silently turn a
+ * partially reported group into a complete cost. No full-ledger JS scan. */
+export type UsageBillableGroup = {
+  keyId: string;
+  modelId: string;
+  protocol: UsageModelKeyRow['protocol'];
+  measurement: BillableUsage['measurement'] | null;
+  calls: number;
+  counts: Omit<BillableUsage, 'measurement'>;
+  missingUnits: UsagePriceComponent['unit'][];
+};
+
+export function usageBillableByKeyModelSince(sinceMs: number): UsageBillableGroup[] {
+  const columns = BILLABLE_FIELDS.map(
+    ([field, column]) => `SUM(${column}) AS ${field}, COUNT(${column}) AS ${field}Reported`,
+  ).join(', ');
+  const rows = getDb()
+    .prepare(`SELECT key_id AS keyId, model_id AS modelId, protocol,
+      billable_measurement AS measurement, COUNT(*) AS calls, ${columns}
+    FROM closure_llm_log WHERE ts >= ?
+    GROUP BY key_id, model_id, protocol, billable_measurement
+    ORDER BY model_id, key_id, protocol, billable_measurement`)
+    .all(sinceMs) as AnyRow[];
+  return rows.map((row) => ({
+    keyId: row.keyId as string,
+    modelId: row.modelId as string,
+    protocol: row.protocol as UsageModelKeyRow['protocol'],
+    measurement: row.measurement as UsageBillableGroup['measurement'],
+    calls: row.calls as number,
+    counts: Object.fromEntries(
+      BILLABLE_FIELDS.flatMap(([field]) => (row[field] == null ? [] : [[field, row[field]]])),
+    ),
+    missingUnits: BILLABLE_FIELDS.filter(
+      ([field]) => (row[`${field}Reported`] as number) < (row.calls as number),
+    ).map(([, , unit]) => unit),
+  }));
+}
 
 /** token SUM 列的 NULL 透传映射（NULL = 全程未上报，CR-2；number = 真值和）。 */
 function nullableSum(row: AnyRow, key: string): number | null {
@@ -189,7 +273,13 @@ export function recentUsageLogs(limit: number): UsageRecentCall[] {
               input_tokens AS inputTokens, output_tokens AS outputTokens,
               thinking_tokens AS thinkingTokens, cache_read_tokens AS cacheReadTokens,
               total_tokens AS totalTokens, latency_ms AS latencyMs, first_delta_ms AS firstDeltaMs,
-              image_count AS imageCount
+              image_count AS imageCount, budget_attempt_id AS budgetAttemptId,
+              billable_measurement AS billableMeasurement,
+              billable_input_tokens AS inputTokensBillable,
+              billable_output_tokens AS outputTokensBillable,
+              billable_thinking_tokens AS thinkingTokensBillable,
+              billable_cache_read_tokens AS cacheReadTokensBillable,
+              billable_requests AS requestsBillable, billable_decisions AS decisionsBillable
          FROM closure_llm_log ORDER BY id DESC LIMIT ?`,
     )
     .all(limit) as AnyRow[];

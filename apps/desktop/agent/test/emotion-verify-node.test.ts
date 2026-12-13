@@ -1,13 +1,24 @@
-import { describe, expect, it } from 'vitest';
+import { createHash } from 'node:crypto';
+import { afterEach, describe, expect, it } from 'vitest';
 import {
   createEmotionVerifyNode,
   derivePayoffEvents,
   extractCharacterCards,
   EMOTION_VERIFY_RESULT_KEY,
 } from '../src/nodes/emotion-verify-node';
-import type { EmotionCurve, PromiseRegistry, WorldPatch } from '@orison/shared-contracts';
+import {
+  buildNativeReadContext,
+  type EmotionCurve,
+  type NativeDialoguePorts,
+  type PromiseRegistry,
+  type WorldPatch,
+} from '@closure/shared-contracts';
 import type { RunSnapshot } from '../src/contracts/run';
 import { registry } from '../src/tool/registry';
+import {
+  createNativeChapterOperation,
+  runWithNativeChapterOperation,
+} from '../src/nodes/native-chapter-operation';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Story 5.3 R2：emotion-verify-node 集成测（design §1-§3 / §10 graceful）。
@@ -95,6 +106,51 @@ function emotionalPatch(
   } as WorldPatch;
 }
 
+function makeQualifiedOperation() {
+  const built = buildNativeReadContext({
+    selection: { version: 1, hBoundary: 'target-chapter', pov: 'reader', storyTime: 10 },
+    projectPath: '/test/project',
+    sessionId: 'sess-emotion-verify',
+    workId: 'work-emotion-verify',
+    originalRequestId: 'req-emotion-verify',
+    targetEpisodeId: 'ep2',
+    episodeOutlines: [
+      { id: 'ep1', index: 0 },
+      { id: 'ep2', index: 1 },
+    ],
+    novelChapters: [
+      { id: 'ch1', sort_order: 0 },
+      { id: 'ch2', sort_order: 1 },
+    ],
+    characterCardIds: [],
+    storyTimeEndByEpisode: [],
+    provenance: { source: 'native-question', questionEntryId: 'q1', answerEntryId: 'a1' },
+    hash: (v) => createHash('sha256').update(JSON.stringify(v)).digest('hex'),
+  });
+  if (!built.ok) throw new Error(built.reason);
+  const abort = new AbortController().signal;
+  return createNativeChapterOperation({
+    projectPath: '/test/project',
+    parentSessionId: 'sess-emotion-verify',
+    ports: {} as NativeDialoguePorts,
+    control: {
+      original: {
+        projectPath: '/test/project',
+        sessionId: 'sess-emotion-verify',
+        originalRequestId: 'req-emotion-verify',
+      },
+      readContext: built.context,
+      abort,
+    },
+    artifacts: { read_context: { context: built.context } },
+    resuming: false,
+  });
+}
+
+afterEach(() => {
+  registry.__clearForTest();
+});
+
 // ════════════════════════════════════════════════════════════════════════════
 // 1. derivePayoffEvents（纯函数：promise_registry → PayoffEvent[]）
 // ════════════════════════════════════════════════════════════════════════════
@@ -106,37 +162,70 @@ describe('derivePayoffEvents', () => {
     { id: 'ep3', index: 2 },
   ];
 
-  it('promise 有有效 payoff beat（resolvePromiseFulfillment=fulfilled）→ {fulfilled:true}', () => {
+  it('promise 有有效 payoff beat（resolvePromiseFulfillment=fulfilled）→ {fulfilled:true, importance, promiseId}', () => {
     const registryData: PromiseRegistry = {
       promises: [
-        { id: 'p1', title: 't', summary: 's', status: 'open', importance: 0.5, tags: [], autoFulfill: true, related_asset_ids: [], related_promise_ids: [], source_type: 'emergent' },
+        {
+          id: 'p1',
+          title: 't',
+          summary: 's',
+          status: 'open',
+          importance: 0.5,
+          tags: [],
+          autoFulfill: true,
+          related_asset_ids: [],
+          related_promise_ids: [],
+          source_type: 'emergent',
+        },
       ],
-      beats: [
-        { id: 'b1', promiseId: 'p1', kind: 'payoff', sceneRef: 'scene-1', state: 'planned' },
-      ],
+      beats: [{ id: 'b1', promiseId: 'p1', kind: 'payoff', sceneRef: 'scene-1', state: 'planned' }],
       version: 0,
     };
     const events = derivePayoffEvents(registryData, 'ep2', episodeOutlines);
-    expect(events).toEqual([{ fulfilled: true }]);
+    expect(events).toEqual([{ fulfilled: true, importance: 0.5, promiseId: 'p1' }]);
   });
 
-  it('promise open + deadlineEpisodeId 已过（index < current）→ {fulfilled:false}', () => {
+  it('promise open + deadlineEpisodeId 已过（index < current）→ {fulfilled:false, importance, promiseId}', () => {
     const registryData: PromiseRegistry = {
       promises: [
-        { id: 'p1', title: 't', summary: 's', status: 'open', importance: 0.5, tags: [], autoFulfill: true, related_asset_ids: [], related_promise_ids: [], source_type: 'emergent', deadlineEpisodeId: 'ep1' },
+        {
+          id: 'p1',
+          title: 't',
+          summary: 's',
+          status: 'open',
+          importance: 0.5,
+          tags: [],
+          autoFulfill: true,
+          related_asset_ids: [],
+          related_promise_ids: [],
+          source_type: 'emergent',
+          deadlineEpisodeId: 'ep1',
+        },
       ],
       beats: [],
       version: 0,
     };
     // currentEpisodeId='ep2'（index 1）> deadline 'ep1'（index 0）→ 已过 → 未兑现。
     const events = derivePayoffEvents(registryData, 'ep2', episodeOutlines);
-    expect(events).toEqual([{ fulfilled: false }]);
+    expect(events).toEqual([{ fulfilled: false, importance: 0.5, promiseId: 'p1' }]);
   });
 
   it('promise open + deadlineEpisodeId 未到（index > current）→ 不产事件', () => {
     const registryData: PromiseRegistry = {
       promises: [
-        { id: 'p1', title: 't', summary: 's', status: 'open', importance: 0.5, tags: [], autoFulfill: true, related_asset_ids: [], related_promise_ids: [], source_type: 'emergent', deadlineEpisodeId: 'ep3' },
+        {
+          id: 'p1',
+          title: 't',
+          summary: 's',
+          status: 'open',
+          importance: 0.5,
+          tags: [],
+          autoFulfill: true,
+          related_asset_ids: [],
+          related_promise_ids: [],
+          source_type: 'emergent',
+          deadlineEpisodeId: 'ep3',
+        },
       ],
       beats: [],
       version: 0,
@@ -149,7 +238,19 @@ describe('derivePayoffEvents', () => {
   it('promise open + deadlineEpisodeId === current（本章尚在写）→ 不产事件（未过）', () => {
     const registryData: PromiseRegistry = {
       promises: [
-        { id: 'p1', title: 't', summary: 's', status: 'open', importance: 0.5, tags: [], autoFulfill: true, related_asset_ids: [], related_promise_ids: [], source_type: 'emergent', deadlineEpisodeId: 'ep2' },
+        {
+          id: 'p1',
+          title: 't',
+          summary: 's',
+          status: 'open',
+          importance: 0.5,
+          tags: [],
+          autoFulfill: true,
+          related_asset_ids: [],
+          related_promise_ids: [],
+          source_type: 'emergent',
+          deadlineEpisodeId: 'ep2',
+        },
       ],
       beats: [],
       version: 0,
@@ -161,7 +262,18 @@ describe('derivePayoffEvents', () => {
   it('abandoned promise → 不产事件（既非兑现也非未兑现创伤）', () => {
     const registryData: PromiseRegistry = {
       promises: [
-        { id: 'p1', title: 't', summary: 's', status: 'abandoned', importance: 0.5, tags: [], autoFulfill: true, related_asset_ids: [], related_promise_ids: [], source_type: 'emergent' },
+        {
+          id: 'p1',
+          title: 't',
+          summary: 's',
+          status: 'abandoned',
+          importance: 0.5,
+          tags: [],
+          autoFulfill: true,
+          related_asset_ids: [],
+          related_promise_ids: [],
+          source_type: 'emergent',
+        },
       ],
       beats: [],
       version: 0,
@@ -173,7 +285,19 @@ describe('derivePayoffEvents', () => {
   it('promise open + deadlineEpisodeId 已过，但 episodeOutlines 缺（无 index）→ 不判未兑现（graceful）', () => {
     const registryData: PromiseRegistry = {
       promises: [
-        { id: 'p1', title: 't', summary: 's', status: 'open', importance: 0.5, tags: [], autoFulfill: true, related_asset_ids: [], related_promise_ids: [], source_type: 'emergent', deadlineEpisodeId: 'ep1' },
+        {
+          id: 'p1',
+          title: 't',
+          summary: 's',
+          status: 'open',
+          importance: 0.5,
+          tags: [],
+          autoFulfill: true,
+          related_asset_ids: [],
+          related_promise_ids: [],
+          source_type: 'emergent',
+          deadlineEpisodeId: 'ep1',
+        },
       ],
       beats: [],
       version: 0,
@@ -204,9 +328,7 @@ describe('extractCharacterCards', () => {
   });
 
   it('character 卡缺 emotionElasticity → 抽 {id}（computeSetpoint 视为缺失用默认 τ）', () => {
-    const cards = extractCharacterCards([
-      { id: 'c1', type: 'character', personality: {} },
-    ]);
+    const cards = extractCharacterCards([{ id: 'c1', type: 'character', personality: {} }]);
     expect(cards).toEqual([{ id: 'c1', personality: {} }]);
   });
 
@@ -256,7 +378,13 @@ describe('createEmotionVerifyNode — run() artifact 流转', () => {
     // artifact 形态：含 flags / characterArcs / readerTopology / adjustedSetpoints / degraded。
     expect(result.artifact).toBeDefined();
     expect(typeof result.artifact).toBe('object');
-    const art = result.artifact as { flags: unknown[]; characterArcs: unknown[]; readerTopology: { directions: unknown[] }; adjustedSetpoints: unknown[]; degraded: boolean };
+    const art = result.artifact as {
+      flags: unknown[];
+      characterArcs: unknown[];
+      readerTopology: { directions: unknown[] };
+      adjustedSetpoints: unknown[];
+      degraded: boolean;
+    };
     expect(Array.isArray(art.flags)).toBe(true);
     expect(Array.isArray(art.characterArcs)).toBe(true);
     expect(Array.isArray(art.readerTopology.directions)).toBe(true);
@@ -310,7 +438,11 @@ describe('createEmotionVerifyNode — graceful（design §10 不阻断链）', (
       requirement: '',
     });
     expect(result.stateKey).toBe(EMOTION_VERIFY_RESULT_KEY);
-    const art = result.artifact as { flags: unknown[]; degraded: boolean; degradationNote?: string };
+    const art = result.artifact as {
+      flags: unknown[];
+      degraded: boolean;
+      degradationNote?: string;
+    };
     expect(art.flags).toEqual([]);
     expect(art.degraded).toBe(true);
     expect(art.degradationNote).toMatch(/emotion_curve/);
@@ -319,7 +451,9 @@ describe('createEmotionVerifyNode — graceful（design §10 不阻断链）', (
   it('emotion_curve 空（points=[]）→ degraded result', async () => {
     const node = createEmotionVerifyNode();
     const result = await node.run({
-      run: makeRun({ emotion_curve: { unit: 'scene', points: [], emotional_promises: [], catharsis_points: [] } }),
+      run: makeRun({
+        emotion_curve: { unit: 'scene', points: [], emotional_promises: [], catharsis_points: [] },
+      }),
       requirement: '',
     });
     const art = result.artifact as { flags: unknown[]; degraded: boolean };
@@ -372,7 +506,9 @@ describe('createEmotionVerifyNode — graceful（design §10 不阻断链）', (
       run: makeRun({ emotion_curve: makeEmotionCurve() }), // 无 asset_cards
       requirement: '',
     });
-    const art = result.artifact as { characterArcs: Array<{ characterId: string; degraded: boolean }> };
+    const art = result.artifact as {
+      characterArcs: Array<{ characterId: string; degraded: boolean }>;
+    };
     // char-1 VAD present → characterArcs 含 char-1，elasticity 缺 → 默认 τ（degraded=false，VAD 在）。
     expect(art.characterArcs.some((c) => c.characterId === 'char-1')).toBe(true);
   });
@@ -382,18 +518,17 @@ describe('createEmotionVerifyNode — graceful（design §10 不阻断链）', (
     registry.register({
       id: 'query_world_slice',
       description: 'mock emotional patches',
-      parameters: (await import('zod')).z.object({}),
+      parameters: (await import('zod')).z.object({}).passthrough(),
       async execute() {
         return {
           title: 'mock',
           output: '',
           metadata: {
+            ok: true,
             slices: [
               {
                 storyTime: 5,
-                patches: [
-                  emotionalPatch('char-1', { v: -0.5, a: 0.7, d: -0.2 }, 5),
-                ],
+                patches: [emotionalPatch('char-1', { v: -0.5, a: 0.7, d: -0.2 }, 5)],
               },
             ],
           },
@@ -402,10 +537,12 @@ describe('createEmotionVerifyNode — graceful（design §10 不阻断链）', (
     });
 
     const node = createEmotionVerifyNode();
-    const result = await node.run({
-      run: makeRun({ emotion_curve: makeEmotionCurve() }),
-      requirement: '',
-    });
+    const result = await runWithNativeChapterOperation(makeQualifiedOperation(), () =>
+      node.run({
+        run: makeRun({ emotion_curve: makeEmotionCurve() }),
+        requirement: '',
+      }),
+    );
     const art = result.artifact as { chapterDtwDistance?: number };
     // actual（1 patch）vs target（2 points）DTW 跑 → chapterDtwDistance 数值（≥0）。
     expect(art.chapterDtwDistance).toBeDefined();
@@ -447,12 +584,13 @@ describe('createEmotionVerifyNode — 多章 patches filter（design §2.1 章�
     registry.register({
       id: 'query_world_slice',
       description: 'mock cross-chapter emotional patches',
-      parameters: z.object({}),
+      parameters: z.object({}).passthrough(),
       async execute() {
         return {
           title: 'mock',
           output: '',
           metadata: {
+            ok: true,
             // 按 sliceId 分组slice（fetchWorldPatchesViaTool 展平时忽略 slice 维度，只取 patches）；
             // 这里每 patch 一 slice 简化（sliceId 不同 → 模拟跨章）。
             slices: patches.map((p) => ({ storyTime: p.storyTime, patches: [p] })),
@@ -471,14 +609,16 @@ describe('createEmotionVerifyNode — 多章 patches filter（design §2.1 章�
     await registerCrossChapterMock([currentPatch, historyPatch]);
 
     const node = createEmotionVerifyNode();
-    const result = await node.run({
-      // chapter_brief_input.episodeId = 'ep2' → node filter sliceId.startsWith('ep2:')
-      run: makeRun({
-        emotion_curve: makeSinglePointCurve(baseline),
-        chapter_brief_input: { episodeId: 'ep2' },
+    const result = await runWithNativeChapterOperation(makeQualifiedOperation(), () =>
+      node.run({
+        // chapter_brief_input.episodeId = 'ep2' → node filter sliceId.startsWith('ep2:')
+        run: makeRun({
+          emotion_curve: makeSinglePointCurve(baseline),
+          chapter_brief_input: { episodeId: 'ep2' },
+        }),
+        requirement: '',
       }),
-      requirement: '',
-    });
+    );
     const art = result.artifact as { chapterDtwDistance?: number };
     // 只用本章 ep2 patch（vad 精确匹配目标）→ DTW=0。历史 ep1 被滤掉（若混入距离 >0）。
     expect(art.chapterDtwDistance).toBe(0);
@@ -492,10 +632,12 @@ describe('createEmotionVerifyNode — 多章 patches filter（design §2.1 章�
     await registerCrossChapterMock([currentPatch, historyPatch]);
 
     const node = createEmotionVerifyNode();
-    const result = await node.run({
-      run: makeRun({ emotion_curve: makeSinglePointCurve(baseline) }), // 无 chapter_brief_input
-      requirement: '',
-    });
+    const result = await runWithNativeChapterOperation(makeQualifiedOperation(), () =>
+      node.run({
+        run: makeRun({ emotion_curve: makeSinglePointCurve(baseline) }), // 无 chapter_brief_input
+        requirement: '',
+      }),
+    );
     const art = result.artifact as { chapterDtwDistance?: number };
     // 不 filter → ep1 + ep2 都进 DTW（char-1 actual = 2 点，含狂偏 ep1）→ 距离 >0（历史章混入致偏离）。
     expect(art.chapterDtwDistance).toBeDefined();
@@ -510,13 +652,15 @@ describe('createEmotionVerifyNode — 多章 patches filter（design §2.1 章�
     await registerCrossChapterMock([historyPatch1, historyPatch2]);
 
     const node = createEmotionVerifyNode();
-    const result = await node.run({
-      run: makeRun({
-        emotion_curve: makeSinglePointCurve(baseline),
-        chapter_brief_input: { episodeId: 'ep2' },
+    const result = await runWithNativeChapterOperation(makeQualifiedOperation(), () =>
+      node.run({
+        run: makeRun({
+          emotion_curve: makeSinglePointCurve(baseline),
+          chapter_brief_input: { episodeId: 'ep2' },
+        }),
+        requirement: '',
       }),
-      requirement: '',
-    });
+    );
     const art = result.artifact as { chapterDtwDistance?: number };
     // 本章 ep2 filter 后无 patches → DTW 跳过（chapterDtwDistance undefined），不崩。
     expect(art.chapterDtwDistance).toBeUndefined();

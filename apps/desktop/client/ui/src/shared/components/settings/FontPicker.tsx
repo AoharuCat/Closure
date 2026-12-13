@@ -1,4 +1,12 @@
-import { useEffect, useRef, useState } from 'react';
+import {
+  Button,
+  Dropdown,
+  FluentIcon,
+  MessageBar,
+  MessageBarBody,
+  Option,
+  OptionGroup,
+} from '../fluent';
 
 export type FontOption = {
   /** CSS font-family value applied when picked. */
@@ -7,19 +15,38 @@ export type FontOption = {
   label: string;
 };
 
+export type FontOptionGroup = {
+  label: string;
+  options: FontOption[];
+};
+
+export type FontPickerNotice = {
+  intent: 'info' | 'warning' | 'error';
+  message: string;
+};
+
 type FontPickerProps = {
   /** Current font-family value ('' = built-in default). */
   value: string;
   onChange: (value: string) => void;
-  /** Selectable fonts (presets + imported), grouped by the caller. */
+  /** Selectable fonts (presets + system + imported), flat fallback when `groups` omitted. */
   options: FontOption[];
+  /** Optional grouped sections (Presets / System Fonts / Imported Fonts). */
+  groups?: FontOptionGroup[];
   /** Label for the built-in-default option. */
   defaultLabel: string;
+  ariaLabel: string;
   /** Chinese + latin sample rendered in each font for preview. */
   sampleText: string;
   /** Import-a-font action label; row hidden when omitted. */
   importLabel?: string;
   onImport?: () => void;
+  /** Optional loading indicator label while system fonts are being enumerated. */
+  loadingLabel?: string;
+  /** Optional helper hint displayed below the picker (e.g. .ttc platform note). */
+  hint?: string;
+  /** Optional inline feedback notice (e.g. .ttc unsupported rejection). */
+  notice?: FontPickerNotice | null;
 };
 
 /**
@@ -31,87 +58,79 @@ export function FontPicker({
   value,
   onChange,
   options,
+  groups,
   defaultLabel,
+  ariaLabel,
   sampleText,
   importLabel,
   onImport,
+  loadingLabel,
+  hint,
+  notice,
 }: FontPickerProps) {
-  const [open, setOpen] = useState(false);
-  const ref = useRef<HTMLDivElement>(null);
+  const nonEmptyGroups = groups?.filter((g) => g.options.length > 0) ?? [];
+  const allOptions = nonEmptyGroups.length > 0 ? nonEmptyGroups.flatMap((g) => g.options) : options;
+  const current = allOptions.find((o) => o.value === value);
 
-  useEffect(() => {
-    if (!open) return;
-    const onDown = (e: MouseEvent) => {
-      if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false);
-    };
-    document.addEventListener('mousedown', onDown);
-    return () => document.removeEventListener('mousedown', onDown);
-  }, [open]);
-
-  const pick = (next: string) => {
-    onChange(next);
-    setOpen(false);
-  };
-
-  const current = options.find((o) => o.value === value);
+  const renderOption = (opt: FontOption) => (
+    <Option key={opt.value} value={opt.value} text={opt.label} style={{ fontFamily: opt.value }}>
+      <span className="font-picker-name">{opt.label}</span>
+      <span className="font-picker-sample">{sampleText}</span>
+    </Option>
+  );
 
   return (
-    <div className="font-picker" ref={ref}>
-      <button
-        type="button"
-        className="form-field-input font-picker-trigger"
-        style={value ? { fontFamily: value } : undefined}
-        onClick={() => setOpen((v) => !v)}
-        aria-haspopup="listbox"
-        aria-expanded={open}
-      >
-        <span className="font-picker-current">{current?.label ?? defaultLabel}</span>
-        <span className="material-symbols-outlined font-picker-caret" aria-hidden="true">
-          expand_more
-        </span>
-      </button>
-
-      {open && (
-        <div className="font-picker-menu" role="listbox">
-          <button
-            type="button"
-            role="option"
-            aria-selected={!value}
-            className={`font-picker-option${!value ? ' is-active' : ''}`}
-            onClick={() => pick('')}
-          >
-            <span className="font-picker-name">{defaultLabel}</span>
-          </button>
-          {options.map((opt) => (
-            <button
-              key={opt.value}
-              type="button"
-              role="option"
-              aria-selected={value === opt.value}
-              className={`font-picker-option${value === opt.value ? ' is-active' : ''}`}
-              style={{ fontFamily: opt.value }}
-              onClick={() => pick(opt.value)}
-            >
-              <span className="font-picker-name">{opt.label}</span>
-              <span className="font-picker-sample">{sampleText}</span>
-            </button>
-          ))}
-          {importLabel && onImport && (
-            <button
-              type="button"
-              className="font-picker-import"
-              onClick={() => {
-                setOpen(false);
-                onImport();
-              }}
-            >
-              <span className="material-symbols-outlined" aria-hidden="true">
-                add
-              </span>
-              {importLabel}
-            </button>
-          )}
-        </div>
+    <div className="font-picker-stack">
+      <div className="font-picker">
+        <Dropdown
+          className="font-picker-trigger"
+          aria-label={ariaLabel}
+          value={current?.label ?? defaultLabel}
+          selectedOptions={[value]}
+          // Events without an option value (deselect/no-op shapes) must not reset
+          // the user's font; the trigger previews the current typeface.
+          style={{ fontFamily: value || undefined }}
+          onOptionSelect={(_, data) => {
+            if (typeof data.optionValue === 'string') onChange(data.optionValue);
+          }}
+        >
+          <Option value="" text={defaultLabel}>
+            {defaultLabel}
+          </Option>
+          {nonEmptyGroups.length > 0
+            ? nonEmptyGroups.map((group) => (
+                <OptionGroup key={group.label} label={group.label}>
+                  {group.options.map(renderOption)}
+                </OptionGroup>
+              ))
+            : options.map(renderOption)}
+        </Dropdown>
+        {importLabel && onImport && (
+          <Button className="font-picker-import" onClick={onImport}>
+            <FluentIcon name="add" />
+            {importLabel}
+          </Button>
+        )}
+      </div>
+      {loadingLabel && (
+        <p className="font-picker-hint" role="status" data-testid="font-picker-loading">
+          {loadingLabel}
+        </p>
+      )}
+      {hint && (
+        <p className="font-picker-hint" data-testid="font-picker-hint">
+          {hint}
+        </p>
+      )}
+      {notice && (
+        <MessageBar
+          intent={notice.intent}
+          layout="multiline"
+          className="font-picker-notice"
+          data-testid="font-picker-notice"
+        >
+          <MessageBarBody>{notice.message}</MessageBarBody>
+        </MessageBar>
       )}
     </div>
   );

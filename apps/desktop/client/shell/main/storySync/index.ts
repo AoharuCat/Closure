@@ -1,1 +1,0 @@
-export { runStorySync } from './runStorySync';

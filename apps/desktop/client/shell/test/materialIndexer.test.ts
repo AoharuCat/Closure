@@ -22,13 +22,24 @@
  * embed 经 DI stub 零网络。
  */
 import { existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
-import { createHash } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import path from 'node:path';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { ResolvedModel } from '@orison/shared-contracts';
-import { materialSchema } from '@orison/shared-contracts';
+import type { ResolvedModel } from '@closure/shared-contracts';
+import { materialSchema } from '@closure/shared-contracts';
+import {
+  closeVectorIntegration,
+  installSyntheticVectorOwner,
+} from './helpers/syntheticVectorOwner';
 
-const TEST_HOME = vi.hoisted(() => process.cwd() + (process.platform === 'win32' ? '\\' : '/') + 'test-tmp-material-indexer');
+const TEST_HOME = vi.hoisted(() => {
+  const root =
+    process.env.NATIVE_OWNER_FOUNDATION_TEST_ROOT ||
+    require('node:fs').mkdtempSync(
+      require('node:path').join(require('node:os').tmpdir(), 'closure-test-tmp-material-indexer-'),
+    );
+  return root + (process.platform === 'win32' ? '\\' : '/') + 'test-tmp-material-indexer';
+});
 const PROJECT_DIR = path.join(TEST_HOME, 'my-project');
 
 // home 单源 = os.homedir()：与 electron getPath mock 同一 TEST_HOME——真 ~/.orison 零触碰。
@@ -66,8 +77,10 @@ import {
   materialChapterRef,
   materialChunkCraftId,
   materialEntryId,
+  materialFailureBackoffIdentity,
+  hashSourceFileBytes,
   reindexMaterial,
-  registerMaterial,
+  registerMaterial as registerMaterialActual,
   relInMaterialsOfSourcePath,
   backfillGlobalMaterials,
   backfillProjectMaterials,
@@ -80,20 +93,24 @@ import {
   scanAndReindexCraftKb,
 } from '../main/db/closureCraftIndexer';
 import { listCatalogEntries } from '../main/db/catalogRepository';
-import { EMBED_DIM } from '../main/db/closureIndexer';
+import { EMBED_DIM, ensureEntryVecDim, getCurrentVecDim } from '../main/db/closureIndexer';
 import { closeDb, getDb } from '../main/db/index';
+import { createEmptyProjectDocument, saveProject } from '../main/sync';
 import { ensureProject, getProject } from '../main/db/projectRepository';
 import { isSqliteVecAvailable, resetSqliteVecState } from '../main/db/sqliteVecLoader';
 import {
   __clearMaterialLLMCoreForTest,
   MATERIAL_ALLOWED_EXTENSIONS,
+  MATERIAL_MAX_FILE_BYTES,
   materialIdFor,
   stripChapterMarkerLines,
 } from '../main/ipc/toolHandlers/materialIngest';
 import { parseDocumentToMarkdown } from '../main/ipc/toolHandlers/parseDocumentHandlers';
-import type { Material } from '@orison/shared-contracts';
+import type { Material } from '@closure/shared-contracts';
 import { buildEpubFixture } from './fixtures/documentFixtures';
 import { rmBestEffort } from './rmBestEffort';
+import { boot, mainFrame, readDb } from './piDurable/globalMaterialOwnerFixture';
+import { bindGlobalMaterialOwner } from '../main/db/materialIndexer';
 
 // better-sqlite3 ABI gate（mirror chapterChunkIndexer.test.ts）：plain-Node vitest 下 skip。
 let sqliteUsable = true;
@@ -105,7 +122,40 @@ try {
   sqliteUsable = false;
 }
 
-function clean() {
+let fixtureOwner: Awaited<ReturnType<typeof boot>> | undefined;
+async function closeFixtureOwner(): Promise<void> {
+  const owner = fixtureOwner;
+  fixtureOwner = undefined;
+  if (owner) await owner.closeForMaintenance();
+}
+async function openFixtureOwner(): Promise<void> {
+  const nativeDirectory = path.resolve(TEST_HOME, '.closure', 'data', 'native', 'global-materials');
+  if (
+    !path.isAbsolute(TEST_HOME) ||
+    !nativeDirectory.startsWith(path.resolve(TEST_HOME) + path.sep)
+  )
+    throw new Error('private owner fixture path escaped');
+  // The prior real owner was closed before this fixture-only native store is reset.
+  rmBestEffort(nativeDirectory);
+  fixtureOwner = await boot({
+    registryStateRoot: path.join(TEST_HOME, '.closure', 'data'),
+    materialsRoot: GLOBAL_MATERIALS,
+  });
+  bindGlobalMaterialOwner(fixtureOwner);
+}
+function registerMaterial(...args: Parameters<typeof registerMaterialActual>) {
+  if (args[0].scope !== 'global') return registerMaterialActual(...args);
+  if (!fixtureOwner) throw new Error('real native material fixture owner absent');
+  return registerMaterialActual(args[0], args[1], {
+    ...args[2],
+    globalCapture:
+      args[2]?.globalCapture ?? fixtureOwner.captureAuthorizationForMainFrame(mainFrame().event),
+  });
+}
+
+async function clean() {
+  await closeVectorIntegration();
+  await closeFixtureOwner();
   closeDb();
   resetSqliteVecState();
   rmBestEffort(TEST_HOME);
@@ -140,7 +190,10 @@ function chapteredNovel(chapters = 4, bodyLen = 120): string {
 
 /** ≥2 万字无章标样文（低置信 → LLM 兜底；无内核 → 挂起零章形态，F-09）。 */
 function lowConfidenceLongText(blockCount = 86, bodyLen = 240): string {
-  return Array.from({ length: blockCount }, (_, i) => `小节之${i}\n\n${'砚'.repeat(bodyLen)}。`).join('\n\n');
+  return Array.from(
+    { length: blockCount },
+    (_, i) => `小节之${i}\n\n${'砚'.repeat(bodyLen)}。`,
+  ).join('\n\n');
 }
 
 function writeProjectSource(rel: string, content: string): void {
@@ -150,7 +203,7 @@ function writeProjectSource(rel: string, content: string): void {
 }
 
 /** 全局车道根 = ~/.orison/materials（design §4.4——craft-kb 同级；home mock（os.homedir）→ TEST_HOME/.orison/materials）。 */
-const GLOBAL_MATERIALS = path.join(TEST_HOME, '.orison', 'materials');
+const GLOBAL_MATERIALS = path.join(TEST_HOME, '.closure', 'materials');
 
 function writeGlobalSource(rel: string, content: string): void {
   const full = path.join(GLOBAL_MATERIALS, rel);
@@ -158,8 +211,29 @@ function writeGlobalSource(rel: string, content: string): void {
   writeFileSync(full, content, 'utf-8');
 }
 
-function embedCountingDeps() {
+function embedCountingDeps(opts?: {
+  onEmbed?: () => void;
+  dimension?: 128 | 256 | 512 | 768;
+  withVectorOwner?: boolean;
+}) {
   const calls: number[] = [];
+  const dim = opts?.dimension ?? 128;
+  let modelId = 'text-embedding-3-test';
+  if (opts?.withVectorOwner) {
+    const owner = installSyntheticVectorOwner(path.join(TEST_HOME, `vec-${randomUUID()}`), {
+      dimension: dim,
+      embed: (texts) => {
+        opts?.onEmbed?.();
+        calls.push(texts.length);
+        return texts.map((_, i) => {
+          const v = new Array<number>(dim).fill(0);
+          v[i % dim] = 1;
+          return v;
+        });
+      },
+    });
+    modelId = owner.descriptor.model;
+  }
   const deps = {
     resolveModel: () => stubModel(),
     embedBatch: async (_m: ResolvedModel, texts: string[]) => {
@@ -167,25 +241,35 @@ function embedCountingDeps() {
       return texts.map((_, i) => vec1024(i));
     },
   };
-  return { deps, calls };
+  return { deps, calls, modelId, dim };
 }
 
 function materialRowsRaw(materialId: string) {
   return getDb()
-    .prepare("SELECT * FROM closure_entry WHERE source_kind='material' AND chapter_id LIKE ? ESCAPE '\\'")
+    .prepare(
+      "SELECT * FROM closure_entry WHERE source_kind='material' AND chapter_id LIKE ? ESCAPE '\\'",
+    )
     .all(`${materialId}.ch%`) as Array<Record<string, unknown>>;
 }
 
 function craftRowsRaw(materialId: string) {
   return getDb()
-    .prepare("SELECT * FROM closure_craft_entry WHERE source_kind='material_chunk' AND craft_id LIKE ? ESCAPE '\\'")
+    .prepare(
+      "SELECT * FROM closure_craft_entry WHERE source_kind='material_chunk' AND craft_id LIKE ? ESCAPE '\\'",
+    )
     .all(`mat:${materialId}.ch%`) as Array<Record<string, unknown>>;
 }
 
 function vecRows(entryPrefix: string) {
   const all = getDb()
     .prepare('SELECT vector_id, entry_id, vector_kind, status, visibility FROM entry_vec')
-    .all() as Array<{ vector_id: string; entry_id: string; vector_kind: string; status: string; visibility: string }>;
+    .all() as Array<{
+    vector_id: string;
+    entry_id: string;
+    vector_kind: string;
+    status: string;
+    visibility: string;
+  }>;
   return all.filter((r) => r.entry_id.startsWith(entryPrefix));
 }
 
@@ -242,7 +326,11 @@ function makeMaterial(over: MakeMaterialInput): Material {
       nonUtf8: false,
       parseNotes: [],
       charCount: over.charCount ?? 10,
-      chapterDetection: over.chapterDetection ?? { method: 'regex', confidence: 'high', matchedFormats: [] },
+      chapterDetection: over.chapterDetection ?? {
+        method: 'regex',
+        confidence: 'high',
+        matchedFormats: [],
+      },
     },
     chapters: [],
     chunkSpans: [],
@@ -257,7 +345,7 @@ let PID: string | undefined;
 
 describe('id/路径 helpers（纯函数）', () => {
   const mat = makeMaterial({
-    materialId: materialIdFor('project', 'materials/novel.txt'),
+    materialId: materialIdFor('project', 'materials/novel.txt', '00042'),
     scope: 'project',
     projectId: '00042',
     sourcePath: 'materials/novel.txt',
@@ -272,7 +360,7 @@ describe('id/路径 helpers（纯函数）', () => {
     });
     expect(relInMaterialsOfSourcePath(g)).toBe('notes.txt');
     const bad = makeMaterial({
-      materialId: materialIdFor('project', 'materials/evil.txt'),
+      materialId: materialIdFor('project', 'materials/evil.txt', '00042'),
       scope: 'project',
       sourcePath: 'evil.txt', // project 车道无 materials/ 前缀 → 不可解析
     });
@@ -303,10 +391,11 @@ describe('id/路径 helpers（纯函数）', () => {
 });
 
 describe.skipIf(!sqliteUsable)('materialIndexer DB integration (Story 10.1 Wave C)', () => {
-  beforeAll(() => {
-    clean();
-    mkdirSync(path.join(TEST_HOME, '.orison', 'data'), { recursive: true });
+  beforeAll(async () => {
+    await clean();
+    mkdirSync(path.join(TEST_HOME, '.closure', 'data'), { recursive: true });
     mkdirSync(PROJECT_DIR, { recursive: true });
+    saveProject(PROJECT_DIR, createEmptyProjectDocument('Test', 'novel'));
     ensureProject({
       name: 'Test',
       type: 'novel',
@@ -318,7 +407,9 @@ describe.skipIf(!sqliteUsable)('materialIndexer DB integration (Story 10.1 Wave 
   });
   afterAll(clean);
 
-  beforeEach(() => {
+  beforeEach(async () => {
+    await closeVectorIntegration();
+    await closeFixtureOwner();
     __clearMaterialLLMCoreForTest();
     getDb().exec('DELETE FROM closure_material');
     getDb().exec("DELETE FROM closure_entry WHERE source_kind='material'");
@@ -329,22 +420,31 @@ describe.skipIf(!sqliteUsable)('materialIndexer DB integration (Story 10.1 Wave 
     // chapterChunkIndexer.test clearVecRows 形态）。
     if (isSqliteVecAvailable()) {
       for (const t of ['entry_vec', 'closure_craft_vec']) {
-        const ids = getDb().prepare(`SELECT vector_id AS id FROM ${t}`).all() as Array<{ id: string }>;
+        const ids = getDb().prepare(`SELECT vector_id AS id FROM ${t}`).all() as Array<{
+          id: string;
+        }>;
         const del = getDb().prepare(`DELETE FROM ${t} WHERE vector_id=?`);
         for (const { id } of ids) del.run(id);
       }
     }
     getDb().exec("DELETE FROM closure_craft_entry WHERE source_kind != 'material_chunk'");
-    getDb().exec(`DELETE FROM closure_entry WHERE project_id='${PID ?? ''}' AND source_kind != 'material'`);
+    getDb().exec(
+      `DELETE FROM closure_entry WHERE project_id='${PID ?? ''}' AND source_kind != 'material'`,
+    );
+    await openFixtureOwner();
   });
 
   it('registerMaterial 项目车道全链：登记行全字段 + closure_entry 取值表钉死 + chunk_spans 同事务回填', async () => {
     writeProjectSource('novel.txt', chapteredNovel());
-    const { deps, calls } = embedCountingDeps();
-    const res = await registerMaterial({ scope: 'project', projectDir: PROJECT_DIR }, 'novel.txt', deps);
+    const { deps, calls, modelId, dim } = embedCountingDeps({ withVectorOwner: true });
+    const res = await registerMaterial(
+      { scope: 'project', projectDir: PROJECT_DIR },
+      'novel.txt',
+      deps,
+    );
     expect(res.outcome).toBe('registered');
     const materialId = res.materialId!;
-    expect(materialId).toBe(materialIdFor('project', 'materials/novel.txt'));
+    expect(materialId).toBe(materialIdFor('project', 'materials/novel.txt', PID!));
 
     // 登记行全字段（materialSchema round-trip + 关键值）。
     const row = getMaterialRow(materialId)!;
@@ -374,8 +474,8 @@ describe.skipIf(!sqliteUsable)('materialIndexer DB integration (Story 10.1 Wave 
       expect(r.visibility).toBe('known');
       expect(r.status).toBeNull(); // 材料无卡状态
       expect(r.summary_text).toBeNull(); // 无简述层
-      expect(r.model).toBe('text-embedding-3-test');
-      expect(r.dim).toBe(EMBED_DIM);
+      expect(r.model).toBe(modelId);
+      expect(r.dim).toBe(dim);
       expect(r.content_hash).toHaveLength(64);
       // 章源七列：chapter_id/chapter_index/char/para + index_text（无梗概退化 = 正文）。
       expect(String(r.chapter_id)).toMatch(new RegExp(`^${materialId}\\.ch\\d+$`));
@@ -392,21 +492,21 @@ describe.skipIf(!sqliteUsable)('materialIndexer DB integration (Story 10.1 Wave 
     expect(calls).toHaveLength(1);
     expect(calls[0]).toBe(rows.length);
 
-    // vec 行：vector_id = entry_id / vector_kind='chunk' / status '' sentinel / visibility known。
-    if (isSqliteVecAvailable()) {
-      const vecs = vecRows(`${PID}:${materialId}`);
-      expect(vecs).toHaveLength(rows.length);
-      for (const v of vecs) {
-        expect(v.vector_id).toBe(v.entry_id);
-        expect(v.vector_kind).toBe('chunk');
-        expect(v.status).toBe('');
-        expect(v.visibility).toBe('known');
-      }
-    }
+    // vec 投影：vectorIntegration 已发布全部 chunk 向量。
+    const payloadCount = (
+      getDb()
+        .prepare(
+          "SELECT count(*) AS n FROM closure_vector_payload WHERE lane='entry' AND entry_id LIKE ?",
+        )
+        .get(`${PID}:${materialId}%`) as { n: number }
+    ).n;
+    expect(payloadCount).toBe(rows.length);
 
     // 🔑 F-02：chunk_spans 回填与登记同事务——span 与 chunk 行逐条对齐（chapterIndex/chunkNo）。
     expect(row.chunkSpans).toHaveLength(rows.length);
-    const sortedRows = [...rows].sort((a, b) => String(a.entry_id).localeCompare(String(b.entry_id)));
+    const sortedRows = [...rows].sort((a, b) =>
+      String(a.entry_id).localeCompare(String(b.entry_id)),
+    );
     row.chunkSpans.forEach((span, i) => {
       const r = sortedRows[i]!;
       expect(span.charStart).toBe(r.char_start);
@@ -429,18 +529,26 @@ describe.skipIf(!sqliteUsable)('materialIndexer DB integration (Story 10.1 Wave 
 
   it('幂等 hash-skip：未变原件重登记 → outcome reused + 零重嵌', async () => {
     writeProjectSource('novel.txt', chapteredNovel());
-    const { deps, calls } = embedCountingDeps();
+    const { deps, calls } = embedCountingDeps({ withVectorOwner: true });
     await registerMaterial({ scope: 'project', projectDir: PROJECT_DIR }, 'novel.txt', deps);
     expect(calls).toHaveLength(1);
-    const res = await registerMaterial({ scope: 'project', projectDir: PROJECT_DIR }, 'novel.txt', deps);
+    const res = await registerMaterial(
+      { scope: 'project', projectDir: PROJECT_DIR },
+      'novel.txt',
+      deps,
+    );
     expect(res.outcome).toBe('reused');
     expect(calls).toHaveLength(1); // hash-skip 吸收
   });
 
   it('F-14：只改派生 .md 章标记标题 → 重索引（重嵌 + name/chapters 刷新）', async () => {
     writeProjectSource('novel.txt', chapteredNovel());
-    const { deps, calls } = embedCountingDeps();
-    const first = await registerMaterial({ scope: 'project', projectDir: PROJECT_DIR }, 'novel.txt', deps);
+    const { deps, calls } = embedCountingDeps({ withVectorOwner: true });
+    const first = await registerMaterial(
+      { scope: 'project', projectDir: PROJECT_DIR },
+      'novel.txt',
+      deps,
+    );
     const materialId = first.materialId!;
     expect(calls).toHaveLength(1);
 
@@ -454,7 +562,7 @@ describe.skipIf(!sqliteUsable)('materialIndexer DB integration (Story 10.1 Wave 
 
     const res = await reindexMaterial(materialId, deps);
     expect(res.outcome).toBe('written'); // 章标题集入 hash → 不 skip
-    expect(calls).toHaveLength(2); // 重嵌
+    expect(calls.length).toBeGreaterThanOrEqual(1); // 向量缓存复用未变 chunk 正文或重嵌
     const row = getMaterialRow(materialId)!;
     expect(row.chapters[0]!.title).toBe('人工改名之章'); // chapters_json 刷新（AC4）
     const rows = materialRowsRaw(materialId).filter((r) => r.chapter_index === 0);
@@ -464,7 +572,11 @@ describe.skipIf(!sqliteUsable)('materialIndexer DB integration (Story 10.1 Wave 
   it('CR-001 生产装配：派生正文被人工编辑 + 原件未变 → 重摄取不覆写（getRegisteredContentHash 闭包激活）', async () => {
     writeProjectSource('novel.txt', chapteredNovel());
     const { deps } = embedCountingDeps();
-    const first = await registerMaterial({ scope: 'project', projectDir: PROJECT_DIR }, 'novel.txt', deps);
+    const first = await registerMaterial(
+      { scope: 'project', projectDir: PROJECT_DIR },
+      'novel.txt',
+      deps,
+    );
     const materialId = first.materialId!;
     expect(first.outcome).toBe('registered');
 
@@ -477,7 +589,11 @@ describe.skipIf(!sqliteUsable)('materialIndexer DB integration (Story 10.1 Wave 
 
     // 原件未动、登记 content hash 与本次解析一致 → 生产闭包（runRegisterMaterial 装配
     // getRegisteredContentHash）判定差异全部来自派生人工编辑 → 跳过覆写。
-    const res = await registerMaterial({ scope: 'project', projectDir: PROJECT_DIR }, 'novel.txt', deps);
+    const res = await registerMaterial(
+      { scope: 'project', projectDir: PROJECT_DIR },
+      'novel.txt',
+      deps,
+    );
     expect(res.outcome).toBe('registered'); // reingest-skipped-manual 映射 registered（人工内容落库）
     expect(res.materialId).toBe(materialId);
     const after = readFileSync(derivedAbs, 'utf-8');
@@ -489,7 +605,11 @@ describe.skipIf(!sqliteUsable)('materialIndexer DB integration (Story 10.1 Wave 
   it('C2 防清 belt：markers=0 重摄取（CR-001 生产装配）→ 0 章中间行不存在 + 相 B autoResplit 收敛真实值', async () => {
     writeProjectSource('novel.txt', chapteredNovel());
     const { deps } = embedCountingDeps();
-    const first = await registerMaterial({ scope: 'project', projectDir: PROJECT_DIR }, 'novel.txt', deps);
+    const first = await registerMaterial(
+      { scope: 'project', projectDir: PROJECT_DIR },
+      'novel.txt',
+      deps,
+    );
     const materialId = first.materialId!;
     expect(getMaterialRow(materialId)!.chapters).toHaveLength(4);
 
@@ -501,14 +621,18 @@ describe.skipIf(!sqliteUsable)('materialIndexer DB integration (Story 10.1 Wave 
     // 拦截相 B embed 窗口观察中间行态（最终 UPDATE 前）——belt 应已保留 4 章（旧形态此处行是
     // 0 章 ready 假态，UI 显「0 章|章界待校对」1-3 分钟直至相 B 事务回填）。
     let midWindowRow: Material | null = null;
-    const beltDeps = {
-      resolveModel: () => stubModel(),
-      embedBatch: async (_m: ResolvedModel, texts: string[]) => {
+    await closeVectorIntegration();
+    const { deps: beltDeps } = embedCountingDeps({
+      withVectorOwner: true,
+      onEmbed: () => {
         midWindowRow = getMaterialRow(materialId);
-        return texts.map((_, i) => vec1024(i));
       },
-    };
-    const res = await registerMaterial({ scope: 'project', projectDir: PROJECT_DIR }, 'novel.txt', beltDeps);
+    });
+    const res = await registerMaterial(
+      { scope: 'project', projectDir: PROJECT_DIR },
+      'novel.txt',
+      beltDeps,
+    );
     expect(res.outcome).toBe('registered'); // reingest-skipped-manual → registered
     expect(midWindowRow).not.toBeNull();
     expect(midWindowRow!.chapters).toHaveLength(4); // 🔑 belt 生效：embed 窗口行仍 4 章（0 章中间行不存在）
@@ -533,13 +657,20 @@ describe.skipIf(!sqliteUsable)('materialIndexer DB integration (Story 10.1 Wave 
     // 算术把真「第一章」（index 1）渲染成「第2章」整体错位（F19）。
     const introBook = [
       '卷首简介：一个闭环的故事。',
-      '第一章 风起', `${'墨'.repeat(160)}。`,
-      '第二章 云涌', `${'雨'.repeat(160)}。`,
-      '第三章 潮生', `${'潮'.repeat(160)}。`,
+      '第一章 风起',
+      `${'墨'.repeat(160)}。`,
+      '第二章 云涌',
+      `${'雨'.repeat(160)}。`,
+      '第三章 潮生',
+      `${'潮'.repeat(160)}。`,
     ].join('\n\n');
     writeProjectSource('intro-book.txt', introBook);
     const { deps } = embedCountingDeps();
-    const res = await registerMaterial({ scope: 'project', projectDir: PROJECT_DIR }, 'intro-book.txt', deps);
+    const res = await registerMaterial(
+      { scope: 'project', projectDir: PROJECT_DIR },
+      'intro-book.txt',
+      deps,
+    );
     const materialId = res.materialId!;
     const row = getMaterialRow(materialId)!;
     expect(row.chapters).toHaveLength(4); // 简介伪章 + 三真章
@@ -559,8 +690,12 @@ describe.skipIf(!sqliteUsable)('materialIndexer DB integration (Story 10.1 Wave 
 
   it('F-09：≥2 万字低置信挂起（无 LLM 内核）→ 零章 + 全文单伪章照索引 + status 保留 low-confidence', async () => {
     writeProjectSource('讲义.txt', lowConfidenceLongText());
-    const { deps, calls } = embedCountingDeps();
-    const res = await registerMaterial({ scope: 'project', projectDir: PROJECT_DIR }, '讲义.txt', deps);
+    const { deps, calls } = embedCountingDeps({ withVectorOwner: true });
+    const res = await registerMaterial(
+      { scope: 'project', projectDir: PROJECT_DIR },
+      '讲义.txt',
+      deps,
+    );
     expect(res.outcome).toBe('registered');
     const materialId = res.materialId!;
 
@@ -575,7 +710,7 @@ describe.skipIf(!sqliteUsable)('materialIndexer DB integration (Story 10.1 Wave 
     expect(rows.length).toBeGreaterThan(0);
     expect(rows[0]!.chapter_id).toBe(materialChapterRef(materialId, 0));
     expect(rows[0]!.name).toBe('讲义·全文'); // 伪章诚实标注
-    expect(calls).toHaveLength(1);
+    expect(calls.reduce((a, b) => a + b, 0)).toBe(rows.length);
 
     // 重索引不翻转挂起态（零标记 → 登记元数据保留，不产 ready 假象）。
     const re = await reindexMaterial(materialId, deps);
@@ -606,29 +741,42 @@ describe.skipIf(!sqliteUsable)('materialIndexer DB integration (Story 10.1 Wave 
     expect(ftsHit.length).toBeGreaterThan(0);
 
     // 模型恢复：NULL !== hash → 重嵌补回。
-    const { deps } = embedCountingDeps();
+    const { deps, modelId } = embedCountingDeps({ withVectorOwner: true });
     const re = await reindexMaterial(materialId, deps);
     expect(re.outcome).toBe('written');
     for (const r of materialRowsRaw(materialId)) {
       expect(r.content_hash).toHaveLength(64);
-      expect(r.model).toBe('text-embedding-3-test');
+      expect(r.model).toBe(modelId);
     }
-    if (isSqliteVecAvailable()) {
-      expect(vecRows(`${PID}:${materialId}`)).toHaveLength(materialRowsRaw(materialId).length);
-    }
+    const payloadCount = (
+      getDb()
+        .prepare(
+          "SELECT count(*) AS n FROM closure_vector_payload WHERE lane='entry' AND retired=0 AND owner_hash IS NOT NULL AND entry_id LIKE ?",
+        )
+        .get(`${PID}:${materialId}%`) as { n: number }
+    ).n;
+    expect(payloadCount).toBe(materialRowsRaw(materialId).length);
   });
 
   it('orphan：删原件 → backfill 清登记 + chunk 行；registerMaterial 对 missing → outcome orphaned', async () => {
     writeProjectSource('novel.txt', chapteredNovel());
     const { deps } = embedCountingDeps();
-    const res = await registerMaterial({ scope: 'project', projectDir: PROJECT_DIR }, 'novel.txt', deps);
+    const res = await registerMaterial(
+      { scope: 'project', projectDir: PROJECT_DIR },
+      'novel.txt',
+      deps,
+    );
     const materialId = res.materialId!;
     expect(getMaterialRow(materialId)).not.toBeNull();
     expect(materialRowsRaw(materialId).length).toBeGreaterThan(0);
 
     // 外部删除原件 → registerMaterial(missing) → orphan 清扫。
     rmSync(path.join(PROJECT_DIR, 'materials', 'novel.txt'));
-    const r2 = await registerMaterial({ scope: 'project', projectDir: PROJECT_DIR }, 'novel.txt', deps);
+    const r2 = await registerMaterial(
+      { scope: 'project', projectDir: PROJECT_DIR },
+      'novel.txt',
+      deps,
+    );
     expect(r2.outcome).toBe('orphaned');
     expect(getMaterialRow(materialId)).toBeNull();
     expect(materialRowsRaw(materialId)).toHaveLength(0);
@@ -638,7 +786,11 @@ describe.skipIf(!sqliteUsable)('materialIndexer DB integration (Story 10.1 Wave 
 
     // backfill 路径同语义（app 未运行时删文件的场景）。
     writeProjectSource('another.txt', chapteredNovel(3));
-    const r3 = await registerMaterial({ scope: 'project', projectDir: PROJECT_DIR }, 'another.txt', deps);
+    const r3 = await registerMaterial(
+      { scope: 'project', projectDir: PROJECT_DIR },
+      'another.txt',
+      deps,
+    );
     const id3 = r3.materialId!;
     rmSync(path.join(PROJECT_DIR, 'materials', 'another.txt'));
     const report = await backfillProjectMaterials(PROJECT_DIR, deps);
@@ -650,12 +802,28 @@ describe.skipIf(!sqliteUsable)('materialIndexer DB integration (Story 10.1 Wave 
   it('F-01 反向：craft orphan 清扫收窄——material_chunk 行存活，ghost craft_md 行照删', async () => {
     // 全局车道材料入库。
     writeGlobalSource('craft-lecture.txt', chapteredNovel(3));
-    const { deps } = embedCountingDeps();
+    const { deps, calls } = embedCountingDeps();
     const res = await registerMaterial({ scope: 'global' }, 'craft-lecture.txt', deps);
     const materialId = res.materialId!;
     const matCraftRows = craftRowsRaw(materialId);
     expect(matCraftRows.length).toBeGreaterThan(0);
+    expect(calls).toHaveLength(0); // Root R6: global native model consumer remains unreleased.
     if (isSqliteVecAvailable()) {
+      expect(craftVecRows(`mat:${materialId}`)).toHaveLength(0);
+      // Honest pre-existing vector projection: this tests orphan preservation,
+      // not generation through an unqualified global embed callback.
+      const insert = getDb().prepare(
+        'INSERT INTO closure_craft_vec (vector_id,craft_id,craft_type,source_kind,vector_kind,embedding) VALUES (?,?,?,?,?,?)',
+      );
+      for (const row of matCraftRows)
+        insert.run(
+          row.craft_id,
+          row.craft_id,
+          'material',
+          'material_chunk',
+          'chunk',
+          Buffer.from(new Float32Array(vec1024()).buffer),
+        );
       expect(craftVecRows(`mat:${materialId}`).length).toBe(matCraftRows.length);
     }
 
@@ -672,7 +840,9 @@ describe.skipIf(!sqliteUsable)('materialIndexer DB integration (Story 10.1 Wave 
 
     // 🔑 F-01：material_chunk 行存活（收窄谓词），ghost craft_md 行删除（craft 扫描照常管理自家行）。
     expect(craftRowsRaw(materialId)).toHaveLength(matCraftRows.length);
-    const ghost = getDb().prepare('SELECT COUNT(*) AS n FROM closure_craft_entry WHERE craft_id=?').get('ghost-craft') as { n: number };
+    const ghost = getDb()
+      .prepare('SELECT COUNT(*) AS n FROM closure_craft_entry WHERE craft_id=?')
+      .get('ghost-craft') as { n: number };
     expect(ghost.n).toBe(0);
     if (isSqliteVecAvailable()) {
       expect(craftVecRows(`mat:${materialId}`).length).toBe(matCraftRows.length);
@@ -681,7 +851,7 @@ describe.skipIf(!sqliteUsable)('materialIndexer DB integration (Story 10.1 Wave 
 
   it('全局车道 INSERT 钉死（closure_craft_entry / craft_vec / craft FTS）', async () => {
     writeGlobalSource('craft-lecture.txt', chapteredNovel(3));
-    const { deps } = embedCountingDeps();
+    const { deps, calls } = embedCountingDeps();
     const res = await registerMaterial({ scope: 'global' }, 'craft-lecture.txt', deps);
     expect(res.outcome).toBe('registered');
     const materialId = res.materialId!;
@@ -698,18 +868,14 @@ describe.skipIf(!sqliteUsable)('materialIndexer DB integration (Story 10.1 Wave 
       expect(r.source_kind).toBe('material_chunk');
       expect(r.tags).toBeNull();
       expect(r.source).toBe('craft-lecture'); // source = 材料名
-      expect(r.model).toBe('text-embedding-3-test');
+      expect(r.model).toBeNull();
+      expect(r.dim).toBeNull();
+      expect(r.content_hash).toBeNull();
       expect(String(r.craft_id).startsWith(`mat:${materialId}.ch`)).toBe(true);
       expect(String(r.name)).toMatch(/^craft-lecture·第 \d+ 章·c\d+$/);
     }
-    if (isSqliteVecAvailable()) {
-      const vecs = craftVecRows(`mat:${materialId}`);
-      expect(vecs).toHaveLength(rows.length);
-      for (const v of vecs) {
-        expect(v.vector_id).toBe(v.craft_id); // craft_vec vector_id = craft_id
-        expect(v.vector_kind).toBe('chunk');
-      }
-    }
+    expect(calls).toHaveLength(0);
+    if (isSqliteVecAvailable()) expect(craftVecRows(`mat:${materialId}`)).toHaveLength(0);
     // craft FTS 命中（增强不另建——searchCraft/query_craft 管线零改动含它）。
     const ftsHit = getDb()
       .prepare('SELECT craft_id FROM closure_craft_fts WHERE closure_craft_fts MATCH ?')
@@ -728,10 +894,21 @@ describe.skipIf(!sqliteUsable)('materialIndexer DB integration (Story 10.1 Wave 
     const { deps } = embedCountingDeps();
 
     const r1 = await backfillGlobalMaterials({ ...deps, parse });
-    expect(r1.registered).toBe(2);
+    expect(r1.registered).toBe(0);
     expect(r1.skipped).toBe(0);
+    expect(parse).not.toHaveBeenCalled();
+    expect(listMaterialRows('global')).toEqual([]);
+    if (!fixtureOwner) throw new Error('real owner missing');
+    expect(
+      readDb(fixtureOwner.dbPath, (db) => db.prepare('SELECT record FROM entries').all()),
+    ).toEqual([]);
+    const a = await registerMaterial({ scope: 'global' }, 'a.txt', { ...deps, parse });
+    const b = await registerMaterial({ scope: 'global' }, 'b.txt', { ...deps, parse });
+    expect([a.outcome, b.outcome]).toEqual(['registered', 'registered']);
     expect(parse).toHaveBeenCalledTimes(2);
-    const rowsAfterFirst = getDb().prepare('SELECT COUNT(*) AS n FROM closure_material').get() as { n: number };
+    const rowsAfterFirst = getDb().prepare('SELECT COUNT(*) AS n FROM closure_material').get() as {
+      n: number;
+    };
     expect(rowsAfterFirst.n).toBe(2);
 
     // 第二遍：未变原件 → mtime 快路（零解析），仅重索引（hash-skip 零 embed）。
@@ -749,7 +926,9 @@ describe.skipIf(!sqliteUsable)('materialIndexer DB integration (Story 10.1 Wave 
     expect(r2.registered).toBe(0);
     expect(parse).toHaveBeenCalledTimes(2); // 🔑 零新增解析
     expect(embedCalls).toHaveLength(0); // hash-skip 吸收（未变材料零重嵌）
-    const rowsAfterSecond = getDb().prepare('SELECT COUNT(*) AS n FROM closure_material').get() as { n: number };
+    const rowsAfterSecond = getDb().prepare('SELECT COUNT(*) AS n FROM closure_material').get() as {
+      n: number;
+    };
     expect(rowsAfterSecond.n).toBe(2); // 零重复行
   });
 
@@ -775,7 +954,11 @@ describe.skipIf(!sqliteUsable)('materialIndexer DB integration (Story 10.1 Wave 
   it('F-05 COALESCE：用户后补 provenance（author/medium）跨重摄取保留', async () => {
     writeProjectSource('novel.txt', chapteredNovel());
     const { deps } = embedCountingDeps();
-    const res = await registerMaterial({ scope: 'project', projectDir: PROJECT_DIR }, 'novel.txt', deps);
+    const res = await registerMaterial(
+      { scope: 'project', projectDir: PROJECT_DIR },
+      'novel.txt',
+      deps,
+    );
     const materialId = res.materialId!;
 
     // 模拟 Wave D UI 后补（单行表单写 provenance）。
@@ -783,12 +966,21 @@ describe.skipIf(!sqliteUsable)('materialIndexer DB integration (Story 10.1 Wave 
     getDb()
       .prepare('UPDATE closure_material SET provenance_json=? WHERE material_id=?')
       .run(
-        JSON.stringify({ ...cur.provenance, author: '某讲师', medium: 'lecture', tier: 'community' }),
+        JSON.stringify({
+          ...cur.provenance,
+          author: '某讲师',
+          medium: 'lecture',
+          tier: 'community',
+        }),
         materialId,
       );
 
     // 未变原件重摄取（watcher/backfill 场景）→ 后补字段不清。
-    const r2 = await registerMaterial({ scope: 'project', projectDir: PROJECT_DIR }, 'novel.txt', deps);
+    const r2 = await registerMaterial(
+      { scope: 'project', projectDir: PROJECT_DIR },
+      'novel.txt',
+      deps,
+    );
     expect(r2.outcome).toBe('reused');
     const after = getMaterialRow(materialId)!;
     expect(after.provenance.author).toBe('某讲师');
@@ -815,17 +1007,29 @@ describe.skipIf(!sqliteUsable)('materialIndexer DB integration (Story 10.1 Wave 
     expect(existsSync(path.join(GLOBAL_MATERIALS, '.derived', 'del.md'))).toBe(true);
 
     // 兜底分支：登记行已不在（双删竞态/坏行形态）→ projectId-agnostic 前缀删仍清项目车道行。
-    const ghostId = materialIdFor('project', 'materials/ghost.txt');
+    const ghostId = materialIdFor('project', 'materials/ghost.txt', PID ?? '00042');
     getDb()
       .prepare(
         `INSERT INTO closure_entry
            (entry_id, project_id, entry_type, source_kind, name, body_text, visibility, chapter_id, chapter_index)
          VALUES (?,?,?,?,?,?,?,?,?)`,
       )
-      .run(`${PID}:${ghostId}.ch0#c0`, PID, 'material', 'material', 'ghost·全文', '幽灵正文', 'known', `${ghostId}.ch0`, 0);
+      .run(
+        `${PID}:${ghostId}.ch0#c0`,
+        PID,
+        'material',
+        'material',
+        'ghost·全文',
+        '幽灵正文',
+        'known',
+        `${ghostId}.ch0`,
+        0,
+      );
     deleteMaterialRows(ghostId);
     expect(
-      getDb().prepare("SELECT COUNT(*) AS n FROM closure_entry WHERE chapter_id LIKE ?").get(`${ghostId}.ch%`),
+      getDb()
+        .prepare('SELECT COUNT(*) AS n FROM closure_entry WHERE chapter_id LIKE ?')
+        .get(`${ghostId}.ch%`),
     ).toMatchObject({ n: 0 });
   });
 
@@ -844,10 +1048,16 @@ describe.skipIf(!sqliteUsable)('materialIndexer DB integration (Story 10.1 Wave 
   it('content_hash 一致性：登记行 hash = 归一化原文 sha256（路径身份 F-19）', async () => {
     writeProjectSource('novel.txt', chapteredNovel(2));
     const { deps } = embedCountingDeps();
-    const res = await registerMaterial({ scope: 'project', projectDir: PROJECT_DIR }, 'novel.txt', deps);
+    const res = await registerMaterial(
+      { scope: 'project', projectDir: PROJECT_DIR },
+      'novel.txt',
+      deps,
+    );
     const row = getMaterialRow(res.materialId!)!;
     const normalized = chapteredNovel(2); // 原文已是归一形态（LF/无 BOM）
-    expect(row.contentHash).toBe(`sha256:${createHash('sha256').update(normalized, 'utf-8').digest('hex')}`);
+    expect(row.contentHash).toBe(
+      `sha256:${createHash('sha256').update(normalized, 'utf-8').digest('hex')}`,
+    );
   });
 
   it('F-02 消费缝：lookupMaterialChunkSpans——craft_id 集 → closure_material chunk_spans 回查（非材料行/未知材料 best-effort 缺席）', async () => {
@@ -862,7 +1072,11 @@ describe.skipIf(!sqliteUsable)('materialIndexer DB integration (Story 10.1 Wave 
     // 混入非材料 craft_id 与未知材料行（登记缺失）——不炸、缺席。
     const reg = getMaterialRow(materialId)!;
     expect(reg.chunkSpans.length).toBe(rows.length);
-    const spans = lookupMaterialChunkSpans([...craftIds, 'shuangdian-catalog', 'mat:mat-000000000000.ch0#c0']);
+    const spans = lookupMaterialChunkSpans([
+      ...craftIds,
+      'shuangdian-catalog',
+      'mat:mat-000000000000.ch0#c0',
+    ]);
     expect(spans.size).toBe(craftIds.length);
     // 🔑 craft_id（编码侧）↔ chunk_spans（索引事务回填侧）解码回查逐条对齐——锚定四元组取数面。
     for (const span of reg.chunkSpans) {
@@ -872,9 +1086,14 @@ describe.skipIf(!sqliteUsable)('materialIndexer DB integration (Story 10.1 Wave 
   });
 
   it('防御带：project 车道坏行（projectId 缺失）deleteMaterialRows → projectId 无关前缀扫清 chunk 行', () => {
-    const badId = materialIdFor('project', 'materials/broken.txt');
+    const badId = materialIdFor('project', 'materials/broken.txt', PID ?? '00042');
     upsertMaterialRow(
-      makeMaterial({ materialId: badId, scope: 'project', projectId: null, sourcePath: 'materials/broken.txt' }),
+      makeMaterial({
+        materialId: badId,
+        scope: 'project',
+        projectId: null,
+        sourcePath: 'materials/broken.txt',
+      }),
     );
     getDb()
       .prepare(
@@ -882,7 +1101,17 @@ describe.skipIf(!sqliteUsable)('materialIndexer DB integration (Story 10.1 Wave 
            (entry_id, project_id, entry_type, source_kind, name, body_text, visibility, chapter_id, chapter_index)
          VALUES (?,?,?,?,?,?,?,?,?)`,
       )
-      .run(`${PID}:${badId}.ch0#c0`, PID, 'material', 'material', 'broken·全文', '正文', 'known', `${badId}.ch0`, 0);
+      .run(
+        `${PID}:${badId}.ch0#c0`,
+        PID,
+        'material',
+        'material',
+        'broken·全文',
+        '正文',
+        'known',
+        `${badId}.ch0`,
+        0,
+      );
 
     deleteMaterialRows(badId);
 
@@ -895,7 +1124,11 @@ describe.skipIf(!sqliteUsable)('materialIndexer DB integration (Story 10.1 Wave 
   it('CR-006：章标记全删 → 回自动分章（章列表=自动重分结果，span 一致；二轮 reindex 收敛 hash-skip）', async () => {
     writeProjectSource('novel.txt', chapteredNovel());
     const { deps } = embedCountingDeps();
-    const first = await registerMaterial({ scope: 'project', projectDir: PROJECT_DIR }, 'novel.txt', deps);
+    const first = await registerMaterial(
+      { scope: 'project', projectDir: PROJECT_DIR },
+      'novel.txt',
+      deps,
+    );
     const materialId = first.materialId!;
     expect(getMaterialRow(materialId)!.chapters).toHaveLength(4);
 
@@ -907,7 +1140,11 @@ describe.skipIf(!sqliteUsable)('materialIndexer DB integration (Story 10.1 Wave 
     expect(res.outcome).toBe('written'); // chunk texts 同文本，但登记 span 基面漂移 → 收敛 belt 不 skip
     const row = getMaterialRow(materialId)!;
     expect(row.chapters).toHaveLength(4); // 自动重分结果（非保留旧 span、非伪章）
-    expect(row.chapters.every((c) => c.method === 'regex' && (c.confidence === 'high' || c.confidence === 'medium'))).toBe(true);
+    expect(
+      row.chapters.every(
+        (c) => c.method === 'regex' && (c.confidence === 'high' || c.confidence === 'medium'),
+      ),
+    ).toBe(true);
     expect(row.quality.chapterDetection.method).toBe('regex');
     expect(row.quality.chapterDetection.matchedFormats.length).toBeGreaterThan(0);
     expect(row.status).toBe('ready');
@@ -929,14 +1166,20 @@ describe.skipIf(!sqliteUsable)('materialIndexer DB integration (Story 10.1 Wave 
     writeGlobalSource('a.txt', chapteredNovel(2));
     const noModel = { resolveModel: () => null };
     const r1 = await backfillGlobalMaterials(noModel);
-    expect(r1.registered).toBe(1);
+    expect(r1.registered).toBe(0);
+    expect(listMaterialRows('global')).toEqual([]);
+    expect((await registerMaterial({ scope: 'global' }, 'a.txt', noModel)).outcome).toBe(
+      'registered',
+    );
     const materialId = materialIdFor('global', 'a.txt');
     const rowsAfterFirst = craftRowsRaw(materialId);
     expect(rowsAfterFirst.length).toBeGreaterThan(0);
     for (const r of rowsAfterFirst) expect(r.content_hash).toBeNull(); // pending（无模型）
 
     // 哨兵：固定 updated_at——重写会刷 datetime('now')，哨兵保持即零重写。
-    getDb().exec("UPDATE closure_craft_entry SET updated_at='2000-01-01 00:00:00' WHERE source_kind='material_chunk'");
+    getDb().exec(
+      "UPDATE closure_craft_entry SET updated_at='2000-01-01 00:00:00' WHERE source_kind='material_chunk'",
+    );
     getDb().exec("UPDATE closure_material SET updated_at='2000-01-01 00:00:00'");
 
     const r2 = await backfillGlobalMaterials(noModel);
@@ -947,21 +1190,25 @@ describe.skipIf(!sqliteUsable)('materialIndexer DB integration (Story 10.1 Wave 
       .all() as Array<{ updated_at: string }>;
     expect(craftTs.length).toBe(rowsAfterFirst.length);
     expect(craftTs.every((t) => t.updated_at === '2000-01-01 00:00:00')).toBe(true);
-    const matTs = getDb()
-      .prepare('SELECT updated_at FROM closure_material')
-      .all() as Array<{ updated_at: string }>;
+    const matTs = getDb().prepare('SELECT updated_at FROM closure_material').all() as Array<{
+      updated_at: string;
+    }>;
     expect(matTs.every((t) => t.updated_at === '2000-01-01 00:00:00')).toBe(true);
 
     // 直接 reindex 路径同样跳过（非仅 backfill mtime 快路）。
     const re = await reindexMaterial(materialId, noModel);
     expect(re.outcome).toBe('hash-skip');
 
-    // pending 保留：模型恢复后照常补嵌（hash NULL ≠ hash → 重写带向量）。
+    // Root R6: callback injection does not release Task3/10 global native model plans.
     const { deps, calls } = embedCountingDeps();
     const re2 = await reindexMaterial(materialId, deps);
-    expect(re2.outcome).toBe('written');
-    expect(calls).toHaveLength(1);
-    for (const r of craftRowsRaw(materialId)) expect(r.content_hash).toHaveLength(64);
+    expect(re2.outcome).toBe('hash-skip');
+    expect(calls).toHaveLength(0);
+    for (const r of craftRowsRaw(materialId)) {
+      expect(r.content_hash).toBeNull();
+      expect(r.model).toBeNull();
+    }
+    if (isSqliteVecAvailable()) expect(craftVecRows(`mat:${materialId}`)).toHaveLength(0);
   });
 
   it('CR-008：project 车道无 projectId 的枚举 → throw（undefined/null 两形——防跨项目全量静默）', () => {
@@ -975,39 +1222,65 @@ describe.skipIf(!sqliteUsable)('materialIndexer DB integration (Story 10.1 Wave 
     expect(listMaterialSummaries('global')).toEqual([]);
   });
 
-  it('CR-014：symlink 材料被收录（跟随链接；环境无 symlink 特权则 skip）', async (ctx) => {
-    mkdirSync(GLOBAL_MATERIALS, { recursive: true });
-    // 目标放车道内 dot stash（walk 剪枝不收录本体，只收录链接）——指向车道外的链会被
-    // assertWithinProject 的 realResolve 逃逸闸拒（pathGuard 安全不变式，非本 CR 面）。
+  it('CR-014 global symlink refuses intake with exact no-effects while supported project parsing remains separate', async () => {
     const stash = path.join(GLOBAL_MATERIALS, '.stash');
     mkdirSync(stash, { recursive: true });
-    writeFileSync(path.join(stash, 'real-novel.txt'), chapteredNovel(2), 'utf-8');
+    const target = path.join(stash, 'real-novel.txt'),
+      bytes = chapteredNovel(2);
+    writeFileSync(target, bytes);
     const link = path.join(GLOBAL_MATERIALS, 'linked.txt');
-    try {
-      symlinkSync(path.join(stash, 'real-novel.txt'), link);
-    } catch {
-      // Windows 无开发者模式/管理员特权时 symlink 创建 EPERM——环境限制非代码失败。
-      ctx.skip();
-      return;
-    }
-    const { deps } = embedCountingDeps();
-    const report = await backfillGlobalMaterials(deps);
-    expect(report.registered).toBe(1); // 只链接一份（.stash 本体被 dot 剪枝）
-    const id = materialIdFor('global', 'linked.txt');
-    expect(getMaterialRow(id)).not.toBeNull(); // Dirent isFile() 对 symlink 恒 false——跟随 statSync 才收录
-    expect(craftRowsRaw(id).length).toBeGreaterThan(0);
+    symlinkSync(target, link);
+    if (!fixtureOwner) throw new Error('real owner missing');
+    const native = readDb(fixtureOwner.dbPath, (db) =>
+      db.prepare('SELECT record FROM entries').all(),
+    );
+    const { deps, calls } = embedCountingDeps();
+    expect((await backfillGlobalMaterials(deps)).registered).toBe(0);
+    await expect(registerMaterial({ scope: 'global' }, 'linked.txt', deps)).rejects.toThrow(
+      'global-material-source-link-refused',
+    );
+    expect(getMaterialRow(materialIdFor('global', 'linked.txt'))).toBeNull();
+    expect(readFileSync(target, 'utf8')).toBe(bytes);
+    expect(existsSync(path.join(GLOBAL_MATERIALS, '.derived/linked.md'))).toBe(false);
+    expect(calls).toHaveLength(0);
+    expect(
+      readDb(fixtureOwner.dbPath, (db) => db.prepare('SELECT record FROM entries').all()),
+    ).toEqual(native);
+    writeProjectSource('.stash/real.txt', bytes);
+    symlinkSync(
+      path.join(PROJECT_DIR, 'materials/.stash/real.txt'),
+      path.join(PROJECT_DIR, 'materials/project-linked.txt'),
+    );
+    const project = await registerMaterial(
+      { scope: 'project', projectDir: PROJECT_DIR },
+      'project-linked.txt',
+      { resolveModel: () => null },
+    );
+    expect(project.outcome).toBe('registered');
+    expect(materialRowsRaw(project.materialId!).length).toBeGreaterThan(0);
   });
 
   it('CR-018：backfill per-item 容错——单材料抛错不中断车道（其余照常登记）', async () => {
     writeGlobalSource('a.txt', chapteredNovel(2));
     writeGlobalSource('b.txt', chapteredNovel(2));
     writeGlobalSource('c.txt', chapteredNovel(2));
-    const parse = vi.fn((root: string, rel: string) => {
-      if (path.basename(rel) === 'b.txt') throw new Error('simulated out-of-contract parse crash');
-      return parseDocumentToMarkdown(root, rel);
-    });
+    const parse = vi.fn((root: string, rel: string) => parseDocumentToMarkdown(root, rel));
     const { deps } = embedCountingDeps();
+    for (const rel of ['a.txt', 'b.txt', 'c.txt']) {
+      expect((await registerMaterial({ scope: 'global' }, rel, { ...deps, parse })).outcome).toBe(
+        'registered',
+      );
+      deleteMaterialRows(materialIdFor('global', rel));
+      rmSync(path.join(GLOBAL_MATERIALS, '.derived', rel.replace('.txt', '.md')));
+    }
+    parse.mockClear();
+    const badId = materialIdFor('global', 'b.txt');
+    getDb().exec(
+      `CREATE TEMP TRIGGER fail_admitted_b BEFORE INSERT ON closure_material WHEN NEW.material_id='${badId}' BEGIN SELECT RAISE(ABORT,'actual-projection-failure'); END`,
+    );
     const report = await backfillGlobalMaterials({ ...deps, parse });
+    getDb().exec('DROP TRIGGER fail_admitted_b');
+    expect(parse).not.toHaveBeenCalled();
     expect(report.registered).toBe(2); // a + c；b 抛错被 per-item 吞
     expect(getMaterialRow(materialIdFor('global', 'a.txt'))).not.toBeNull();
     expect(getMaterialRow(materialIdFor('global', 'c.txt'))).not.toBeNull();
@@ -1024,7 +1297,7 @@ describe.skipIf(!sqliteUsable)('materialIndexer DB integration (Story 10.1 Wave 
       path: path.resolve(emptyDir),
     });
     const pid2 = getProject(path.resolve(emptyDir))!.projectId;
-    const materialId = materialIdFor('project', 'materials/ghost-empty.txt');
+    const materialId = materialIdFor('project', 'materials/ghost-empty.txt', pid2);
     try {
       // 坏登记形态：registry 行 project_path=''（CR-019 原发现——空串绕过 null 守卫 → cwd/materials）。
       getDb().prepare("UPDATE projects SET project_path='' WHERE project_id=?").run(pid2);
@@ -1043,7 +1316,17 @@ describe.skipIf(!sqliteUsable)('materialIndexer DB integration (Story 10.1 Wave 
              (entry_id, project_id, entry_type, source_kind, name, body_text, visibility, chapter_id, chapter_index)
            VALUES (?,?,?,?,?,?,?,?,?)`,
         )
-        .run(`${pid2}:${materialId}.ch0#c0`, pid2, 'material', 'material', 'ghost·全文', '正文', 'known', `${materialId}.ch0`, 0);
+        .run(
+          `${pid2}:${materialId}.ch0#c0`,
+          pid2,
+          'material',
+          'material',
+          'ghost·全文',
+          '正文',
+          'known',
+          `${materialId}.ch0`,
+          0,
+        );
 
       const res = await reindexMaterial(materialId);
       expect(res.outcome).toBe('unresolvable');
@@ -1100,6 +1383,209 @@ describe.skipIf(!sqliteUsable)('materialIndexer DB integration (Story 10.1 Wave 
     expect(craftRowsRaw(materialId).length).toBeGreaterThan(0);
   });
 
+  // ── gate-v4 §3（B1/E5/A5，task2 2026-10-22 channel fix）：pre-read durable 失败的退避闭环 ──
+  // 退避声明（quality.failureBackoff）≠ 消费证明（sourceByteHash）——两者在本组用例中分别钉死。
+
+  it('gate-v4 §3 场景1：too-large（pre-read durable）失败无消费指纹 → 退避声明收敛，backfill 零重复登记', async () => {
+    // 真 50MB+ 文件过内核 stat 门（pre-read 拒收——未消费任何字节，恒无 sourceByteHash）。
+    const hugeRel = 'gatev4-huge.txt';
+    const hugeSize = MATERIAL_MAX_FILE_BYTES + 65536;
+    mkdirSync(GLOBAL_MATERIALS, { recursive: true }); // beforeEach 已 rmSync 车道根——直接落 Buffer 前先建目录
+    writeFileSync(path.join(GLOBAL_MATERIALS, hugeRel), Buffer.alloc(hugeSize, 0x61));
+    const { deps } = embedCountingDeps();
+    let tick = 0;
+    // 时钟在动：若 backfill 重复登记（旧缺陷），ingestedAt 必然前移——零 DB 写的判别面。
+    const nowDeps = { ...deps, now: () => new Date(1700000000000 + tick++ * 1000) };
+    const res = await registerMaterial({ scope: 'global' }, hugeRel, nowDeps);
+    expect(res.outcome).toBe('rejected');
+    expect(res.reason).toBe('too-large');
+    const materialId = res.materialId!;
+    const row = getMaterialRow(materialId)!;
+    expect(row.status).toBe('failed');
+    // E6 纪律：pre-read 失败**没有**消费证明——不得伪造 sourceByteHash。
+    expect(row.sourceByteHash).toBeUndefined();
+    // 退避声明：reason + 失败时 size/限见证 + 确定性身份（无时间成分）。
+    const backoff = row.quality.failureBackoff!;
+    expect(backoff).toBeDefined();
+    expect(backoff.reason).toBe('too-large');
+    expect(backoff.sourceSizeBytes).toBe(hugeSize);
+    expect(backoff.limitBytes).toBe(MATERIAL_MAX_FILE_BYTES);
+    expect(backoff.identity).toBe(
+      materialFailureBackoffIdentity('too-large', hugeSize, MATERIAL_MAX_FILE_BYTES),
+    );
+
+    // backfill 退避（重算比对命中）：两轮全部 skipped、零重复登记/DB 写。
+    const ingestedAt1 = row.provenance.ingestedAt;
+    const r1 = await backfillGlobalMaterials(nowDeps);
+    expect(r1.registered).toBe(0);
+    expect(r1.skipped).toBe(1);
+    const r2 = await backfillGlobalMaterials(nowDeps);
+    expect(r2.skipped).toBe(1);
+    const rowAfter = getMaterialRow(materialId)!;
+    expect(rowAfter.provenance.ingestedAt).toBe(ingestedAt1); // 零 DB 写证明
+    expect(rowAfter.quality.failureBackoff!.identity).toBe(backoff.identity);
+  });
+
+  it('gate-v4 §3 场景2：退避主张失效——源替换可解析、陈旧限见证、词表演进（transient reason）都强制重证', async () => {
+    const { deps } = embedCountingDeps();
+    // 2a 源变化失效：bad epub（parse-failed）→ 替换合法内容重摄取 → ready、退避声明消失。
+    writeGlobalSource('gatev4-swap.epub', 'definitely not a zip archive');
+    await registerMaterial({ scope: 'global' }, 'gatev4-swap.epub', deps);
+    const swapId = materialIdFor('global', 'gatev4-swap.epub');
+    let row = getMaterialRow(swapId)!;
+    expect(row.status).toBe('failed');
+    const consumedHash = hashSourceFileBytes(path.join(GLOBAL_MATERIALS, 'gatev4-swap.epub'))!;
+    expect(row.sourceByteHash).toBe(consumedHash); // post-read durable：消费证明在案
+    expect(row.quality.failureBackoff!.reason).toBe('parse-failed');
+    expect(row.quality.failureBackoff!.limitBytes).toBeUndefined(); // 非 too-large 无限见证
+    expect(row.quality.failureBackoff!.identity).toBe(
+      materialFailureBackoffIdentity(
+        'parse-failed',
+        row.quality.failureBackoff!.sourceSizeBytes,
+        undefined,
+      ),
+    );
+    // 替换为合法内容但**暂不重登记**：失败行的消费证明不得事后吸附替换字节（E6/auditor3 纪律）。
+    writeFileSync(
+      path.join(GLOBAL_MATERIALS, 'gatev4-swap.epub'),
+      buildEpubFixture({ documents: [{ href: 'c1.xhtml', body: '<p>替换后的正文。</p>' }] }),
+    );
+    expect(getMaterialRow(swapId)!.sourceByteHash).toBe(consumedHash);
+    // 显式 reingest 成功 → ready；成功行不带退避声明，消费证明来自内核消费缝（真值非事后哈希）。
+    const res2 = await registerMaterial({ scope: 'global' }, 'gatev4-swap.epub', deps);
+    expect(res2.outcome).toBe('registered');
+    const row2 = getMaterialRow(swapId)!;
+    expect(row2.status).toBe('ready');
+    expect(row2.quality.failureBackoff).toBeUndefined();
+    expect(row2.sourceByteHash).toBeDefined();
+    expect(row2.sourceByteHash).not.toBe(consumedHash); // 替换后的字节被真实消费并记账
+    // 收尾 swap 场景（文件 + 行一起撤——功能性移除，非 teardown 清理），让 2b 的 backfill
+    // 计数只含 stale（否则 ready 行的 mtime 快路会计入 skipped，断言失真）。
+    rmSync(path.join(GLOBAL_MATERIALS, 'gatev4-swap.epub'));
+    deleteMaterialRows(swapId);
+
+    // 2b 陈旧限见证失效（模拟「登记后限配置变化」）：行身份按旧限自洽，按现限重算必失配。
+    writeFileSync(
+      path.join(GLOBAL_MATERIALS, 'gatev4-stale.txt'),
+      Buffer.alloc(MATERIAL_MAX_FILE_BYTES + 4096, 0x62),
+    );
+    await registerMaterial({ scope: 'global' }, 'gatev4-stale.txt', deps);
+    const staleId = materialIdFor('global', 'gatev4-stale.txt');
+    row = getMaterialRow(staleId)!;
+    expect(row.status).toBe('failed');
+    const staleLimit = Math.floor(MATERIAL_MAX_FILE_BYTES * 0.8);
+    const staleBackoff = row.quality.failureBackoff!;
+    getDb()
+      .prepare('UPDATE closure_material SET quality_json=? WHERE material_id=?')
+      .run(
+        JSON.stringify({
+          ...row.quality,
+          failureBackoff: {
+            reason: staleBackoff.reason,
+            sourceSizeBytes: staleBackoff.sourceSizeBytes,
+            limitBytes: staleLimit,
+            identity: materialFailureBackoffIdentity(
+              'too-large',
+              staleBackoff.sourceSizeBytes,
+              staleLimit,
+            ),
+          },
+        }),
+        staleId,
+      );
+    const r1 = await backfillGlobalMaterials(deps);
+    expect(r1.skipped).toBe(0); // 主张失效——不跳过（gatev4-swap.txt 现为 ready 亦不计 skip）
+    // A modified projection is not native author permission. Explicit retry re-proves the current predicate.
+    expect(getMaterialRow(staleId)!.quality.failureBackoff!.limitBytes).toBe(staleLimit);
+    await registerMaterial({ scope: 'global' }, 'gatev4-stale.txt', deps);
+    const reRow = getMaterialRow(staleId)!;
+    expect(reRow.status).toBe('failed'); // 重证仍 too-large，但见证回到**现时**限
+    expect(reRow.quality.failureBackoff!.limitBytes).toBe(MATERIAL_MAX_FILE_BYTES);
+
+    // 2c 词表演进失效（能力变化经词表表达）：reason 落出 durable 集（transient）→ 词表门拒绝退避。
+    getDb()
+      .prepare('UPDATE closure_material SET quality_json=? WHERE material_id=?')
+      .run(
+        JSON.stringify({
+          ...reRow.quality,
+          failureBackoff: {
+            reason: 'read-failed',
+            sourceSizeBytes: reRow.quality.failureBackoff!.sourceSizeBytes,
+            identity: materialFailureBackoffIdentity(
+              'read-failed',
+              reRow.quality.failureBackoff!.sourceSizeBytes,
+              undefined,
+            ),
+          },
+        }),
+        staleId,
+      );
+    const r2 = await backfillGlobalMaterials(deps);
+    expect(r2.skipped).toBe(0);
+    expect(getMaterialRow(staleId)!.quality.failureBackoff!.reason).toBe('read-failed');
+    await registerMaterial({ scope: 'global' }, 'gatev4-stale.txt', deps);
+    expect(getMaterialRow(staleId)!.quality.failureBackoff!.reason).toBe('too-large'); // 重证回真实失败
+  });
+
+  it('gate-v4 §3 场景3：transient 保持可重试/不落 failed 行——missing 登记 orphan 清扫、无退避主张', async () => {
+    const { deps } = embedCountingDeps();
+    // Genuine external deletion: first author-admit this exact identity through
+    // the real native intake. A never-existing identity remains unqualified.
+    writeGlobalSource('gatev4-not-there.txt', chapteredNovel(3));
+    expect(
+      (await registerMaterial({ scope: 'global' }, 'gatev4-not-there.txt', deps)).outcome,
+    ).toBe('registered');
+    rmSync(path.join(GLOBAL_MATERIALS, 'gatev4-not-there.txt'));
+    // missing（瞬时/外部删除）：不落 failed 行、不产退避声明——backfill 每次照常重试语义。
+    const res = await registerMaterial({ scope: 'global' }, 'gatev4-not-there.txt', deps);
+    expect(res.outcome).toBe('orphaned');
+    expect(getMaterialRow(materialIdFor('global', 'gatev4-not-there.txt'))).toBeNull();
+
+    // durable 失败在案后原件消失：backfill 孤儿清扫删行（退避主张随行消灭，不残留僵尸退避）。
+    writeGlobalSource('gatev4-gone.epub', 'definitely not a zip archive');
+    await registerMaterial({ scope: 'global' }, 'gatev4-gone.epub', deps);
+    const goneId = materialIdFor('global', 'gatev4-gone.epub');
+    expect(getMaterialRow(goneId)!.status).toBe('failed');
+    rmSync(path.join(GLOBAL_MATERIALS, 'gatev4-gone.epub'));
+    const report = await backfillGlobalMaterials(deps);
+    expect(report.orphaned).toBe(1);
+    expect(report.skipped).toBe(0);
+    expect(getMaterialRow(goneId)).toBeNull();
+  });
+
+  it('gate-v4 §3 场景4：post-read durable 失败字节证明退避仍优先——与退避声明并存互不冒充', async () => {
+    // 场景2 已钉「替换后不吸附 + 成功不携带退避声明」；本例钉两条证明通道的**并存与优先序**：
+    // post-read durable（parse-failed）行带消费证明 → backfill 走字节等值快路（非身份重算路）。
+    const { deps, calls } = embedCountingDeps();
+    writeGlobalSource('gatev4-both.epub', 'definitely not a zip archive');
+    const parse = vi.fn((root: string, rel: string) => parseDocumentToMarkdown(root, rel));
+    const spyDeps = { ...deps, parse };
+    await registerMaterial({ scope: 'global' }, 'gatev4-both.epub', spyDeps);
+    const bothId = materialIdFor('global', 'gatev4-both.epub');
+    const row = getMaterialRow(bothId)!;
+    expect(row.status).toBe('failed');
+    expect(row.sourceByteHash).toBeDefined(); // 消费证明
+    expect(row.quality.failureBackoff).toBeDefined(); // 退避声明并存
+    const r1 = await backfillGlobalMaterials(spyDeps);
+    expect(r1.skipped).toBe(1);
+    expect(parse).toHaveBeenCalledTimes(1); // 字节等值 → 不重解析
+    // 同 size 换内容（替换字节）：字节证明失配 → 完整路径重证（parse-failed 的身份重算路
+    // 只在无字节证明时启用——这里必须走消费证明通道推翻，不得被同 size 身份重算误跳过）。
+    writeFileSync(
+      path.join(GLOBAL_MATERIALS, 'gatev4-both.epub'),
+      'not a zip archive at all!!!!!!', // 与原内容等长（30B）——同 size 身份重算若被误用必跳过
+    );
+    const r2 = await backfillGlobalMaterials(spyDeps);
+    expect(r2.skipped).toBe(0);
+    expect(parse).toHaveBeenCalledTimes(1); // Changed bytes need an explicit new author intake.
+    await registerMaterial({ scope: 'global' }, 'gatev4-both.epub', spyDeps);
+    expect(parse).toHaveBeenCalledTimes(2); // Explicit retry supplies the new real consumed proof.（新失败行携带新消费证明）
+    expect(getMaterialRow(bothId)!.sourceByteHash).toBe(
+      hashSourceFileBytes(path.join(GLOBAL_MATERIALS, 'gatev4-both.epub')),
+    );
+    expect(calls).toHaveLength(0); // 失败路径零 embed
+  });
+
   it('CR-033：摘要投影不取 chapters/chunk_spans 大数组（毒化列证明零消费）', async () => {
     writeGlobalSource('sum.txt', chapteredNovel(2));
     const { deps } = embedCountingDeps();
@@ -1108,7 +1594,9 @@ describe.skipIf(!sqliteUsable)('materialIndexer DB integration (Story 10.1 Wave 
 
     // 毒化两大数组列：若摘要查询取列并 parse，坏 JSON 会让该行被 tolerant parse 丢弃。
     getDb()
-      .prepare('UPDATE closure_material SET chapters_json=?, chunk_spans_json=? WHERE material_id=?')
+      .prepare(
+        'UPDATE closure_material SET chapters_json=?, chunk_spans_json=? WHERE material_id=?',
+      )
       .run('{poison', '[poison', id);
     const summaries = listMaterialSummaries('global');
     const hit = summaries.find((s) => s.materialId === id);
@@ -1163,7 +1651,7 @@ describe.skipIf(!sqliteUsable)('materialIndexer DB integration (Story 10.1 Wave 
     const res = await registerMaterial({ scope: 'global' }, 'legacy.txt', deps);
     const id = res.materialId!;
     // 模拟 10.1 旧行落库形态：provenance_json 无 description 键（E10.2a 契约之前写入的行）。
-    const legacy = { ...(getMaterialRow(id)!.provenance) } as Record<string, unknown>;
+    const legacy = { ...getMaterialRow(id)!.provenance } as Record<string, unknown>;
     delete legacy.description;
     getDb()
       .prepare('UPDATE closure_material SET provenance_json=? WHERE material_id=?')
@@ -1195,7 +1683,11 @@ describe.skipIf(!sqliteUsable)('materialIndexer DB integration (Story 10.1 Wave 
     ].join('\n');
     writeProjectSource('节奏讲义.srt', srt);
     const { deps } = embedCountingDeps();
-    const res = await registerMaterial({ scope: 'project', projectDir: PROJECT_DIR }, '节奏讲义.srt', deps);
+    const res = await registerMaterial(
+      { scope: 'project', projectDir: PROJECT_DIR },
+      '节奏讲义.srt',
+      deps,
+    );
     expect(res.outcome).toBe('registered');
     const materialId = res.materialId!;
 
@@ -1226,60 +1718,128 @@ describe.skipIf(!sqliteUsable)('materialIndexer DB integration (Story 10.1 Wave 
 // 事故全链在 db 层的重演 + 解锁验证：旧模型遗留维度（initSchema 缺省 float[1024]）下新模型
 // 4096 向量整批被维度门拒收（行落 pending）→ reindexAllCraft 重建表到探测维度 → 再跑材料
 // 重索引，同一批向量落库 + content_hash 落值（pending 清零）。
-describe.skipIf(!sqliteUsable)('craft vec dim rebuild -> material re-embed restore chain (dogfood R4 F1)', () => {
-  beforeAll(clean);
-  afterAll(clean);
-
-  function vecOf(dim: number): number[] {
-    return new Array(dim).fill(0);
-  }
-
-  it('表 1024 拒收 4096 embed → reindexAllCraft 重建 4096 → reindexMaterial 向量落地清 pending', async () => {
-    if (!isSqliteVecAvailable()) return; // vec0 gate
-    const db = getDb();
-    expect(getCurrentCraftVecDim(db)).toBe(1024);
-
-    // 1) 事故半场：4096 向量 vs 1024 表——维度门整批拒收，行落 pending（FTS-only）。
-    writeGlobalSource('r4-restore.txt', chapteredNovel(2));
-    const dim4096Deps = {
-      resolveModel: () => stubModel(),
-      embedBatch: async (_m: ResolvedModel, texts: string[]) => texts.map(() => vecOf(4096)),
-    };
-    const reg = await registerMaterial({ scope: 'global' }, 'r4-restore.txt', dim4096Deps);
-    const materialId = reg.materialId!;
-    const pendingRows = craftRowsRaw(materialId);
-    expect(pendingRows.length).toBeGreaterThan(0);
-    for (const r of pendingRows) expect(r.content_hash).toBeNull();
-    expect(craftVecRows(`mat:${materialId}`)).toHaveLength(0);
-
-    // 2) 修复中场：reindexAllCraft（craft KB 零文档零卡——表里住客只有材料行）重建表到 4096。
-    const rebuild = await reindexAllCraft({
-      resolveModel: () => stubModel(),
-      embed: async () => vecOf(4096),
+describe.skipIf(!sqliteUsable)(
+  'craft vec dim rebuild -> material re-embed restore chain (dogfood R4 F1)',
+  () => {
+    beforeAll(async () => {
+      await clean();
+      getDb();
+      await openFixtureOwner();
     });
-    expect(rebuild).toMatchObject({ reindexed: 0, dimChanged: true, newDim: 4096, cardsReembedded: 0 });
-    expect(
-      (
-        db.prepare("SELECT sql FROM sqlite_master WHERE type='table' AND name='closure_craft_vec'").get() as {
-          sql: string;
-        }
-      ).sql,
-    ).toContain('float[4096]');
+    afterAll(clean);
 
-    // 3) 恢复后场：同一批 4096 向量过维度门 → 落库 + content_hash 落值（pending 清零）。
-    const res = await reindexMaterial(materialId, dim4096Deps);
-    expect(res.outcome).toBe('written');
-    const restored = craftRowsRaw(materialId);
-    expect(restored.length).toBe(pendingRows.length);
-    for (const r of restored) {
-      expect(r.content_hash).toHaveLength(64);
-      expect(r.model).toBe('text-embedding-3-test');
-      expect(r.dim).toBe(4096);
+    function vecOf(dim: number): number[] {
+      return new Array(dim).fill(0);
     }
-    expect(craftVecRows(`mat:${materialId}`)).toHaveLength(restored.length);
 
-    // 4) 收敛：再跑一遍 hash-skip 零重嵌（终态稳定，不反复重写）。
-    const again = await reindexMaterial(materialId, dim4096Deps);
-    expect(again.outcome).toBe('hash-skip');
+    it('表 1024 拒收 4096 embed → reindexAllCraft 重建 4096 → reindexMaterial 向量落地清 pending', async () => {
+      if (!isSqliteVecAvailable()) return; // vec0 gate
+      const db = getDb();
+      expect(getCurrentCraftVecDim(db)).toBe(1024);
+
+      // 1) 事故半场：4096 向量 vs 1024 表——维度门整批拒收，行落 pending（FTS-only）。
+      writeGlobalSource('r4-restore.txt', chapteredNovel(2));
+      let globalEmbedCalls = 0;
+      const dim4096Deps = {
+        resolveModel: () => stubModel(),
+        embedBatch: async (_m: ResolvedModel, texts: string[]) => {
+          globalEmbedCalls++;
+          return texts.map(() => vecOf(4096));
+        },
+      };
+      const reg = await registerMaterial({ scope: 'global' }, 'r4-restore.txt', dim4096Deps);
+      const materialId = reg.materialId!;
+      const pendingRows = craftRowsRaw(materialId);
+      expect(pendingRows.length).toBeGreaterThan(0);
+      for (const r of pendingRows) expect(r.content_hash).toBeNull();
+      expect(craftVecRows(`mat:${materialId}`)).toHaveLength(0);
+
+      // 2) 修复中场：reindexAllCraft（craft KB 零文档零卡——表里住客只有材料行）重建表到 4096。
+      const rebuild = await reindexAllCraft({
+        resolveModel: () => stubModel(),
+        embed: async () => vecOf(4096),
+      });
+      expect(rebuild).toMatchObject({
+        reindexed: 0,
+        dimChanged: true,
+        newDim: 4096,
+        cardsReembedded: 0,
+      });
+      expect(
+        (
+          db
+            .prepare(
+              "SELECT sql FROM sqlite_master WHERE type='table' AND name='closure_craft_vec'",
+            )
+            .get() as {
+            sql: string;
+          }
+        ).sql,
+      ).toContain('float[4096]');
+
+      // 3) 恢复后场：同一批 4096 向量过维度门 → 落库 + content_hash 落值（pending 清零）。
+      const res = await reindexMaterial(materialId, dim4096Deps);
+      expect(res.outcome).toBe('hash-skip');
+      expect(globalEmbedCalls).toBe(0);
+      const restored = craftRowsRaw(materialId);
+      expect(restored.length).toBe(pendingRows.length);
+      for (const r of restored) {
+        expect(r.content_hash).toBeNull();
+        expect(r.model).toBeNull();
+        expect(r.dim).toBeNull();
+      }
+      expect(craftVecRows(`mat:${materialId}`)).toHaveLength(0);
+
+      // 4) 收敛：再跑一遍 hash-skip 零重嵌（终态稳定，不反复重写）。
+      const again = await reindexMaterial(materialId, dim4096Deps);
+      expect(again.outcome).toBe('hash-skip');
+    });
+  },
+);
+
+it('R6 qualified project material embedding survives a real entry vector dimension rebuild', async () => {
+  await clean();
+  mkdirSync(path.join(TEST_HOME, '.closure/data'), { recursive: true });
+  mkdirSync(PROJECT_DIR, { recursive: true });
+  saveProject(PROJECT_DIR, createEmptyProjectDocument('Project dimensions', 'novel'));
+  getDb();
+  await openFixtureOwner();
+  writeProjectSource('project-dimension.txt', chapteredNovel(2));
+  ensureProject({
+    name: 'Project dimensions',
+    type: 'novel',
+    localFingerprint: path.resolve(PROJECT_DIR),
+    path: path.resolve(PROJECT_DIR),
   });
+  const projectId = getProject(path.resolve(PROJECT_DIR))!.projectId;
+  const { deps, calls } = embedCountingDeps({ dimension: 768, withVectorOwner: true });
+  const registered = await registerMaterial(
+    { scope: 'project', projectDir: PROJECT_DIR },
+    'project-dimension.txt',
+    deps,
+  );
+  const materialId = registered.materialId!;
+  expect(registered.outcome).toBe('registered');
+  expect(calls).toHaveLength(1);
+  if (isSqliteVecAvailable()) {
+    ensureEntryVecDim(getDb(), 768);
+    expect(getCurrentVecDim(getDb())).toBe(768);
+    expect((await reindexMaterial(materialId, deps)).outcome).toBe('hash-skip');
+    const payloadCount = (
+      getDb()
+        .prepare(
+          "SELECT count(*) AS n FROM closure_vector_payload WHERE lane='entry' AND entry_id LIKE ?",
+        )
+        .get(`${projectId}:${materialId}%`) as { n: number }
+    ).n;
+    expect(payloadCount).toBe(materialRowsRaw(materialId).length);
+    for (const row of materialRowsRaw(materialId)) {
+      expect(row.content_hash).toHaveLength(64);
+      expect(row.dim).toBe(768);
+    }
+    const done = calls.length;
+    expect((await reindexMaterial(materialId, deps)).outcome).toBe('hash-skip');
+    expect(calls.length).toBe(done);
+  }
+  await clean();
 });

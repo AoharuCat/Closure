@@ -1,4 +1,8 @@
 import {
+  currentNativeChapterOperation,
+  runResearchArchivePreparedRead,
+} from './native-chapter-operation';
+import {
   QUERY_CHAPTER_SUMMARY_EPISODE_CAP,
   buildAppearanceGapStats,
   closureMentionRowSchema,
@@ -6,9 +10,11 @@ import {
   type ClosureMentionRow,
   type EpisodeStoryTimeWindow,
   type MentionSignal,
-} from '@orison/shared-contracts';
+} from '@closure/shared-contracts';
 import { registry } from '../tool/registry';
+import { executeChainToolCall } from '../gateway';
 import { logger } from '../logger';
+import type { NativeTurnReference } from '../types';
 import { fetchWorldPatchesViaTool } from './world-state-query';
 
 // ── Story 8.7 S9（design §2.4）：mention 出场间隔的 agent 侧取数面（单源多暴露面的取数腿）──
@@ -36,12 +42,18 @@ import { fetchWorldPatchesViaTool } from './world-state-query';
 // - Story 8.7 S9：workflow.ts loadMentionSignalsForLeader（fetchRecentMentionSignalsViaTool——leader
 //   议题注入段消费落表信号）。
 
-/** tool.execute 共用 ctx（mirror fetchWorldPatchesViaTool：sessionId 空串 placeholder，handler 只读 projectDir）。 */
-function makeToolContext(projectPath: string) {
+export interface MentionQueryToolContextOptions {
+  readonly sessionId?: string;
+  readonly nativeTurnReference?: NativeTurnReference;
+}
+
+/** tool.execute 共用 ctx（优先透传真实 sessionId 与可用时的 nativeTurnReference）。 */
+function makeToolContext(projectPath: string, opts?: MentionQueryToolContextOptions) {
   return {
-    sessionId: '',
+    sessionId: opts?.sessionId?.trim() ?? '',
     projectPath,
     abort: new AbortController().signal,
+    ...(opts?.nativeTurnReference ? { nativeTurnReference: opts.nativeTurnReference } : {}),
   };
 }
 
@@ -55,9 +67,19 @@ export async function fetchMentionLedgerRowsViaTool(
   projectPath: string,
 ): Promise<ClosureMentionRow[] | undefined> {
   const tool = registry.get('query_mentions');
-  if (!tool) return undefined;
+  if (!tool) {
+    currentNativeChapterOperation()?.recordUnqualifiedResearchArchiveInput();
+    return undefined;
+  }
   try {
-    const result = await tool.execute({ view: 'ledger' }, makeToolContext(projectPath));
+    const result = await runResearchArchivePreparedRead('query_mentions', { view: 'ledger' }, () =>
+      executeChainToolCall({
+        tool,
+        toolId: 'query_mentions',
+        params: { view: 'ledger' },
+        ctx: makeToolContext(projectPath),
+      }),
+    );
     const meta = (result as { metadata?: unknown } | undefined)?.metadata;
     if (!meta || typeof meta !== 'object' || Array.isArray(meta)) return undefined;
     if ((meta as { ok?: unknown }).ok !== true) return undefined;
@@ -94,13 +116,26 @@ export async function fetchEpisodeStoryTimeWindowsViaTool(
 ): Promise<EpisodeStoryTimeWindow[]> {
   if (episodeIds.length === 0) return [];
   const tool = registry.get('query_chapter_summary');
-  if (!tool) return [];
+  if (!tool) {
+    currentNativeChapterOperation()?.recordUnqualifiedResearchArchiveInput();
+    return [];
+  }
   const distinct = [...new Set(episodeIds)];
   const out: EpisodeStoryTimeWindow[] = [];
   for (let i = 0; i < distinct.length; i += QUERY_CHAPTER_SUMMARY_EPISODE_CAP) {
     const chunk = distinct.slice(i, i + QUERY_CHAPTER_SUMMARY_EPISODE_CAP);
     try {
-      const result = await tool.execute({ episodeIds: chunk }, makeToolContext(projectPath));
+      const result = await runResearchArchivePreparedRead(
+        'query_chapter_summary',
+        { episodeIds: chunk },
+        () =>
+          executeChainToolCall({
+            tool,
+            toolId: 'query_chapter_summary',
+            params: { episodeIds: chunk },
+            ctx: makeToolContext(projectPath),
+          }),
+      );
       const meta = (result as { metadata?: unknown } | undefined)?.metadata;
       if (!meta || typeof meta !== 'object' || Array.isArray(meta)) continue;
       if ((meta as { ok?: unknown }).ok !== true) continue;
@@ -196,11 +231,47 @@ function isMentionSignalShape(v: unknown): v is MentionSignal {
   return typeof s.kind === 'string' && s.kind.length > 0 && typeof s.episodeId === 'string';
 }
 
-/** fetchRecentMentionSignals 三态（BMad CR-007 细分——「没项目」常态与「查询失败」降级分离）。 */
+const PREP_NO_SCOPE_MENTION_REASONS = new Set([
+  'read-context-cold-start-no-chapters',
+  'read-context-scope-pending',
+  'read-context-original-required',
+  'read-context-unavailable:ancestor-unavailable',
+  'ancestor-unavailable',
+  'read-context-unavailable:legacy-missing-evidence',
+  'legacy-missing-evidence',
+]);
+
+function classifyPrepNoScopeMentionMeta(meta: Record<string, unknown>): string | undefined {
+  const reason = typeof meta.reason === 'string' ? meta.reason : '';
+  if (reason.includes('source-changed')) return undefined;
+  if (PREP_NO_SCOPE_MENTION_REASONS.has(reason)) return reason;
+  if (meta.coldStartNoChapters === true) return 'read-context-cold-start-no-chapters';
+  if (meta.scopePending === true) return 'read-context-scope-pending';
+  const usage = meta.narrativeReadUsage;
+  if (usage && typeof usage === 'object' && !Array.isArray(usage)) {
+    const rawGaps = (usage as { gaps?: unknown }).gaps;
+    if (Array.isArray(rawGaps) && rawGaps.length > 0) {
+      const gaps = rawGaps.filter((g): g is string => typeof g === 'string');
+      if (
+        gaps.length === rawGaps.length &&
+        gaps.every(
+          (g) => g === 'read-context-cold-start-no-chapters' || g === 'read-context-scope-pending',
+        )
+      ) {
+        return gaps[0];
+      }
+    }
+  }
+  return undefined;
+}
+
+/** fetchRecentMentionSignals 四态（BMad CR-007 + Wave 11：分离「没项目」「0 章/未选范围预探针」与「真降级」）。 */
 export type RecentMentionSignalsFetch =
   | { kind: 'ok'; episodes: MentionSignalsFace[] }
   /** 项目未注册到 db（handler metadata.reason='project_not_registered'）——常态静默，非降级。 */
   | { kind: 'no_project' }
+  /** 0 章节空项目或系统预探针尚未绑定阅读范围（非故障）——常态静默/空信号态，不误报降级。 */
+  | { kind: 'prep_no_scope'; reason: string }
   /** 工具未注册（测试环境 registry 空）/ 调用失败 / metadata 坏形态——真降级，调用方出降级行。 */
   | { kind: 'unavailable' };
 
@@ -208,25 +279,42 @@ export type RecentMentionSignalsFetch =
  * 经 query_mentions（view='signals'）取近期章的申报对拍差异信号（leader 议题注入段数据源，S9）。
  * 信号是**落表值**（closure_mention_signals——重算输入〔申报〕不持久，读表非重算是唯一完整面）。
  *
- * **三态（BMad CR-007）**：项目未注册（无项目的会话/项目未进 db——没有 mention 账是常态非故障）返
- * `{kind:'no_project'}`，与查询失败（`{kind:'unavailable'}`）分离——旧二态把「没项目」也当降级，leader
- * 段每 turn 注入「暂不可用」噪音行且混淆两种语义。
+ * **四态（BMad CR-007 + Wave 11）**：
+ * - 项目未注册（`reason='project_not_registered'`）返 `{kind:'no_project'}`；
+ * - 0 章节空项目（`chapterCount === 0`）或预探针因尚未选定章节阅读范围（`read-context-cold-start-no-chapters` /
+ *   `read-context-scope-pending` / `read-context-original-required` / `ancestor-unavailable` / `legacy-missing-evidence`）
+ *   返 `{kind:'prep_no_scope', reason}`，绝不向模型注入「出场账查询失败或工具未注册」假报错；
+ * - 工具未注册/真实查询失败/源漂移返 `{kind:'unavailable'}`。
  *
- * @returns 三态结果（见 RecentMentionSignalsFetch）；'ok' 的 episodes 已滤零信号章与坏形态条目。
+ * @returns 四态结果（见 RecentMentionSignalsFetch）；'ok' 的 episodes 已滤零信号章与坏形态条目。
  */
 export async function fetchRecentMentionSignalsViaTool(
   projectPath: string,
+  opts?: MentionQueryToolContextOptions & { readonly chapterCount?: number },
 ): Promise<RecentMentionSignalsFetch> {
+  if (opts?.chapterCount === 0) {
+    return { kind: 'prep_no_scope', reason: 'read-context-cold-start-no-chapters' };
+  }
   const tool = registry.get('query_mentions');
   if (!tool) return { kind: 'unavailable' };
   try {
-    const result = await tool.execute({ view: 'signals' }, makeToolContext(projectPath));
+    const result = await executeChainToolCall({
+      tool,
+      toolId: 'query_mentions',
+      params: { view: 'signals' },
+      ctx: makeToolContext(projectPath, opts),
+    });
     const meta = (result as { metadata?: unknown } | undefined)?.metadata;
     if (!meta || typeof meta !== 'object' || Array.isArray(meta)) return { kind: 'unavailable' };
+    const metaRec = meta as Record<string, unknown>;
     // 项目未注册：handler notRegistered 形态（ok:false + reason='project_not_registered'）——常态非降级。
-    if ((meta as { reason?: unknown }).reason === 'project_not_registered') return { kind: 'no_project' };
-    if ((meta as { ok?: unknown }).ok !== true) return { kind: 'unavailable' };
-    const episodes = (meta as { episodes?: unknown }).episodes;
+    if (metaRec.reason === 'project_not_registered') return { kind: 'no_project' };
+    if (metaRec.ok !== true) {
+      const prepReason = classifyPrepNoScopeMentionMeta(metaRec);
+      if (prepReason) return { kind: 'prep_no_scope', reason: prepReason };
+      return { kind: 'unavailable' };
+    }
+    const episodes = metaRec.episodes;
     if (!Array.isArray(episodes)) return { kind: 'unavailable' };
     const out: MentionSignalsFace[] = [];
     for (const e of episodes) {

@@ -7,7 +7,7 @@
  * 临时目录放 os.tmpdir()（mirror gitFirstNode.test.ts——cwd 在 Closure 仓库内会让
  * findRoot 攀到外层 repo）。
  */
-import { mkdirSync, unlinkSync, writeFileSync } from 'node:fs';
+import { mkdirSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs';
 import { rmBestEffort } from './rmBestEffort';
 import os from 'node:os';
 import path from 'node:path';
@@ -20,7 +20,7 @@ vi.mock('electron', () => ({
   BrowserWindow: { getAllWindows: () => [] },
 }));
 
-import { createNode, initRepo } from '../main/ipc/gitIpc';
+import { createNode, initRepo, stageAllChanges } from '../main/ipc/gitIpc';
 
 const TEST_ROOT = path.join(os.tmpdir(), 'closure-git-create-node-del');
 
@@ -43,16 +43,16 @@ describe('createNode 删件暂存（R2 #26）', () => {
 
   it('已删文件（删除对话移走 session jsonl）：快照成功且删除进树', async () => {
     const dir = path.join(TEST_ROOT, 'del-session');
-    mkdirSync(path.join(dir, '.orison', 'sessions'), { recursive: true });
-    writeFileSync(path.join(dir, '.orison', 'sessions', 'gone.jsonl'), '[]', 'utf8');
+    mkdirSync(path.join(dir, '.closure', 'sessions'), { recursive: true });
+    writeFileSync(path.join(dir, '.closure', 'sessions', 'gone.jsonl'), '[]', 'utf8');
     writeFileSync(path.join(dir, 'project.yaml'), 'meta:\n  name: x\n', 'utf8');
-    await initRepo(dir); // 首节点捕获两文件
-    unlinkSync(path.join(dir, '.orison', 'sessions', 'gone.jsonl')); // 「删除对话」
+    await initRepo(dir); // 首节点捕获有效工作区文件（.closure 运行期路径排除）
+    unlinkSync(path.join(dir, '.closure', 'sessions', 'gone.jsonl')); // 「删除对话」
 
     const { oid } = await createNode(dir, 'snapshot: 删了会话');
 
     expect(typeof oid).toBe('string');
-    expect(await headTreeHas(dir, '.orison/sessions/gone.jsonl')).toBe(false);
+    expect(await headTreeHas(dir, '.closure/sessions/gone.jsonl')).toBe(false);
     expect(await headTreeHas(dir, 'project.yaml')).toBe(true);
   });
 
@@ -77,5 +77,58 @@ describe('createNode 删件暂存（R2 #26）', () => {
     const log = await git.log({ fs, dir, depth: 1 });
     const { blob } = await git.readBlob({ fs, dir, oid: log[0].oid, filepath: 'a.md' });
     expect(new TextDecoder().decode(blob)).toBe('v2');
+  });
+
+  it('Linux initRepo sets core.fileMode=false and stageAllChanges skips symlinks/dangling symlinks without ENOENT', async () => {
+    const origPlatform = Object.getOwnPropertyDescriptor(process, 'platform');
+    Object.defineProperty(process, 'platform', { value: 'linux', configurable: true });
+    try {
+      const dir = path.join(TEST_ROOT, 'linux-symlink-filemode');
+      mkdirSync(dir, { recursive: true });
+      writeFileSync(path.join(dir, 'chapter.md'), '# hello', 'utf8');
+      await initRepo(dir);
+      const fileMode = await git.getConfig({ fs, dir, path: 'core.fileMode' });
+      expect(fileMode === false || fileMode === 'false').toBe(true);
+
+      // Test dangling symlink when OS permits creating symlinks; otherwise verify lstatSync symlink skip via spy
+      const linkPath = path.join(dir, 'dangling-link.md');
+      let createdRealSymlink = false;
+      try {
+        symlinkSync(path.join(dir, 'does-not-exist.md'), linkPath);
+        createdRealSymlink = true;
+      } catch {
+        createdRealSymlink = false;
+      }
+      if (createdRealSymlink) {
+        writeFileSync(path.join(dir, 'chapter.md'), '# updated', 'utf8');
+        await expect(stageAllChanges(dir)).resolves.toBe(true);
+        const { oid } = await createNode(dir, 'snapshot: skip dangling symlink');
+        expect(typeof oid).toBe('string');
+        expect(await headTreeHas(dir, 'dangling-link.md')).toBe(false);
+        expect(await headTreeHas(dir, 'chapter.md')).toBe(true);
+      } else {
+        writeFileSync(linkPath, 'simulated-symlink', 'utf8');
+        const origLstat = fs.lstatSync.bind(fs);
+        const spy = vi.spyOn(fs, 'lstatSync').mockImplementation(((
+          p: fs.PathLike,
+          opts?: unknown,
+        ) => {
+          if (String(p).endsWith('dangling-link.md')) {
+            return { isSymbolicLink: () => true, isFile: () => false } as unknown as fs.Stats;
+          }
+          return origLstat(p, opts as Parameters<typeof fs.lstatSync>[1]);
+        }) as typeof fs.lstatSync);
+        try {
+          await expect(stageAllChanges(dir)).resolves.toBe(true);
+          const { oid } = await createNode(dir, 'snapshot: skip simulated symlink');
+          expect(typeof oid).toBe('string');
+          expect(await headTreeHas(dir, 'dangling-link.md')).toBe(false);
+        } finally {
+          spy.mockRestore();
+        }
+      }
+    } finally {
+      if (origPlatform) Object.defineProperty(process, 'platform', origPlatform);
+    }
   });
 });

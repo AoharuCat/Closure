@@ -1,6 +1,6 @@
 import { closeSync, existsSync, openSync, readdirSync, readSync } from 'node:fs';
 import path from 'node:path';
-import { bridgeHomeDirFor } from '@orison/model-protocols';
+import { bridgeHomeDirFor } from '@closure/model-protocols';
 import { getLogger } from '../logger';
 
 // ── agy CLI 日志观测（09-19 agy 工具面修复批 W3 · R9）──
@@ -120,7 +120,10 @@ export function classifyAgyCliLog(text: string): { state: AgyCliAgentState; deta
   const trajectory = lastFlag(text, AGENT_TRAJECTORY_RE);
   if (conversation === 'true' && trajectory === 'true') return { state: 'agent-loaded' };
   if (conversation === 'false' && trajectory === 'false') {
-    return { state: 'agent-not-loaded', detail: 'agent=false 且 agentScript=false（未请求或静默未加载）' };
+    return {
+      state: 'agent-not-loaded',
+      detail: 'agent=false 且 agentScript=false（未请求或静默未加载）',
+    };
   }
   return { state: 'unknown', detail: '未命中 agent 判据行（进程刚起步 / 日志截断 / 文案漂移）' };
 }
@@ -164,12 +167,18 @@ function locateAgyCliLogFile(logDir: string, linkPath: string): string | undefin
   } catch {
     return undefined;
   }
-  const newest = names.filter((n) => LOG_FILE_NAME_RE.test(n)).sort().at(-1);
+  const newest = names
+    .filter((n) => LOG_FILE_NAME_RE.test(n))
+    .sort()
+    .at(-1);
   return newest !== undefined ? path.join(logDir, newest) : undefined;
 }
 
 /** 读一次本会话日志并判 agent 三态（纯观测；**绝不抛穿**）。 */
-export function inspectAgyCliLog(input: { homeRoot: string; sessionId: string }): AgyCliLogInspection {
+export function inspectAgyCliLog(input: {
+  homeRoot: string;
+  sessionId: string;
+}): AgyCliLogInspection {
   let logDir: string;
   let linkPath: string;
   try {

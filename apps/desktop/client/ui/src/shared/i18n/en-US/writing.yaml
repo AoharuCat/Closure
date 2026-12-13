@@ -1,14 +1,70 @@
+# ── writing ──
 writing:
   chapters:
     title: "Chapters"
-    empty: "No chapters yet — outline your story structure first"
-    hint: "Click a chapter to open its manuscript tab; a dot marks chapters with a running/paused chain"
+    hint: "Click a chapter to edit its manuscript here; a dot marks chapters with a running/paused chain"
     # 09-13 子3 W6 (design §6.3): chapter-card derivation state — stale badge + re-extract button.
     staleBadge: "Derivations stale"
-    reExtract: "Re-extract"
-    reExtractBusy: "Extracting"
   chains:
     label: "Chains"
+  # W11a (design §16.2): main-area segmented switch + in-page manuscript area.
+  view:
+    label: "Writing page view"
+    manuscript: "Manuscript"
+    run: "Writing run"
+  manuscript:
+    selectHint: "Pick a chapter on the left to edit its manuscript here"
+    loading: "Opening manuscript…"
+    placeholder: "Start writing…"
+  header:
+    find: "Find"
+    findTooltip: "Find & Replace in manuscript ({shortcut})"
+    outline: "Outline"
+    outlineTooltip: "Chapter heading outline"
+    outlineEmpty: "No section headings in this chapter"
+    drawerReference: "Reference"
+    drawerRescue: "Audit Rescue"
+    drawerReview: "Chapter Review"
+    drawerTabsAria: "Right auxiliary drawer switcher"
+    resizeAuxDrawer: "Drag to resize right auxiliary drawer"
+    reExtractNeeded: "Memory out of sync · Re-extract"
+    reExtractBusy: "Syncing memory…"
+    reExtractTooltip: "Chapter prose changed or lacks summary; click to re-sync character, promise, and plot memory"
+    reExtractSummaryMissing: "Generate summary"
+    reExtractSummaryMissingTooltip: "Chapter prose is synced, but a chapter summary has not been generated yet. Click to generate it"
+    batchSyncTooltip: "Chapters have pending derived updates — click to review and sync"
+  findReplace:
+    toggleReplace: "Toggle replace row"
+    findPlaceholder: "Find…"
+    replacePlaceholder: "Replace with…"
+    caseSensitive: "Match case"
+    previous: "Previous match (Shift+Enter)"
+    next: "Next match (Enter)"
+    close: "Close find bar (Esc)"
+    replace: "Replace"
+    replaceAll: "Replace all"
+    matchCount: "{current}/{total}"
+    noMatches: "0/0"
+  fileTab:
+    pin: "Pin Tab"
+    unpin: "Unpin Tab"
+    splitRight: "Split Right"
+    splitDown: "Split Down"
+    splitOutline: "Split Outline"
+    closeOutlineSplit: "Close Outline Split"
+    closeSplit: "Close Editor Split"
+  editorStatus:
+    toggleDetails: "Toggle word count details"
+    wordsWithGoal: "{chars} / {goal} words"
+    words: "{chars} words"
+    totalChars: "{totalChars} chars"
+    lines: "{lines} lines"
+    paragraphs: "{paragraphs} paragraphs"
+    readingTime: "~{min} min read"
+  docOutline:
+    toggleExpand: "Show document outline"
+    toggleCollapse: "Hide document outline"
+    navAria: "Document heading outline"
   # W6: chain session chips (chapter-number label + awaiting-review badge; fallback reuses writing.run.fallbackTitle).
   chip:
     chapter: "Chapter {n}"
@@ -22,11 +78,16 @@ writing:
       completed: "Completed"
       error: "Failed"
       aborted: "Interrupted"
+      interrupted: "Interrupted"
     modelFallback: "↻ fell back from {from}"
+    modelUnknown: "Model unknown"
+    requestedModel: "Requested model:"
     # 09-18 CR batch B (CR-4②/CR-11): paused-chain "open review" manual re-entry button + persistent
     # "self-review converged in N laps" chip after the loop segment (D-e lap visibility, one of three).
     enterReview: "Open review"
     lapsDone: "Self-review: {n} laps"
+    syncModeCompact: Compact sync · 11 steps
+    syncModeFull: Full 5-axis · 23 steps
   # 09-18 CR batch B (CR-12): empty-timeline idle line copy follows the run status (was always "generating").
   timeline:
     idleRunning: "Generating…"
@@ -35,6 +96,19 @@ writing:
   empty:
     title: "No chapter chain running"
     body: "Chapter writing still starts from the chat panel — tell the AI which chapter to write and in what direction. Once a chain is running, its full timeline (thinking / tools / artifacts / prose stream) shows up here."
+    # F5 (§7.5 contextual empty states — real-data branches): chapters-but-no-run /
+    # zero-chapters-with-outline / zero-chapters-no-outline. Buttons never claim a manuscript
+    # exists or trigger model generation (discuss = prefill workbench draft, author sends).
+    idleTitle: "Your chapters are ready — continue anytime"
+    idleBody: "Manuscripts stay editable. To write a new chapter, tell the AI the direction in the chat panel; once a chain runs, its full timeline shows up here."
+    openRecent: "Open latest manuscript"
+    discussNext: "Discuss next chapter"
+    discussNextDraft: "Let's discuss what the next chapter should cover and how."
+    plannedTitle: "{n} volumes planned, no chapters yet"
+    plannedBody: "The outline structure is in place — create chapters in the outline, or discuss with the AI how to open chapter one."
+    viewOutline: "View outline"
+    discussFirst: "Discuss chapter one"
+    discussFirstDraft: "Let's discuss how to open chapter one."
   noProject:
     title: "No project open"
     body: "Open or create a project — this page becomes the observability surface for chapter-writing chains."
@@ -49,13 +123,6 @@ writing:
       draft: "Draft review"
       stub: "Paused"
       pending: "Preparing review"
-    tlToggle: "▤ Timeline"
-    collapse: "Collapse review"
-    drawerTitle: "Timeline · look back"
-    # 09-18 CR batch B (CR-10): pending placeholder (chapter_review metadata in transit — guards
-    # against the stub card flashing on production chains).
-    pending:
-      body: "Pause payload in transit — the review card will appear here…"
     final:
       title: "Final review"
       docSub: "Final draft — edit freely, or select text to let the AI refine it"
@@ -107,11 +174,18 @@ writing:
       submitCounts: " ({accept} accepted · {revise} revised)"
       submitDisabledHint: "Cannot submit with none picked or all ignored — give a disposition per item"
       abort: "Abort chapter"
-    stub:
-      title: "Chapter chain paused"
-      body: "This chain is paused with no review payload (direct-run lane has no checkpoint event surface). Continue or abort; start chapter writing from the chat panel for the full review flow."
-      resume: "Continue"
-      abort: "Abort"
+    planEscalate:
+      title: "Task-card review"
+      hint: "Review these findings against the task card. Keeping it continues writing; revision picks or additional instructions recompile the task card. This does not approve a chapter draft."
+      itemsTitle: "Planning findings"
+      grounding: "Task-card reference: {grounding}"
+      pick:
+        accept: "Keep current task card"
+        revise: "Revise task card"
+        ignore: "Ignore"
+      supplementPlaceholder: "Additional task-card revision instructions (optional; entering text requests recompilation)"
+      continue: "Continue with task card"
+      revise: "Recompile task card"
   # 09-13 子3 W6 (design §6.2): terminal outcome three-state cards + chapter-card derivation actions.
   outcome:
     completedTitle: "Chain completed"
@@ -125,6 +199,8 @@ writing:
     promises: "Promise registrations"
     unitEvents: "entries"
     unitItems: "items"
+    compactExtract: Compact extract
+    compactSettle: Compact settle
     errorTitle: "Chain failed"
     errorAt: "Failed at {node} — upstream nodes' timeline and artifacts are preserved for inspection."
     errorAtUnknown: "Failed node unknown (terminal frame not reached) — upstream nodes' timeline and artifacts are preserved."
@@ -137,11 +213,1145 @@ writing:
     abortedTitle: "Chain interrupted"
     abortedBody: "The chain run was interrupted — either you aborted it during review, or it was cut passively (stream cut / turn ended)."
     abortedKept: "Produced thinking, investigation and artifact snapshots stay in the timeline above for review."
+    continueFromStep: "Continue chapter (from step {step})"
+    continueChapter: "Continue chapter"
+    abortChapter: "Abandon chapter"
+    resumableHint: "Completed steps are saved on disk — continue from the checkpoint or abandon this chapter."
+    errAuthorityRevoked: "The parent conversation was stopped or execution authority was revoked — restart chapter writing from the chat panel"
+    errHarnessClosed: "The model connection channel closed — check the model connection or retry shortly"
+    errChapterUnresolved: "Could not resolve the target chapter file — verify the chapter list is synced and retry"
   derivation:
     done: "Re-extraction complete: derived state refreshed"
     failed: "Re-extraction failed: {reason}"
-    reviewStaged: "Re-extraction complete: {n} setting patches awaiting review (chat panel)"
     landed: "Re-extraction complete: {fields} landed automatically"
-    # CR-6: staging guards — a different-run pending batch is not overwritten / no active session to carry the review.
-    pendingConflict: "A patch batch is already awaiting review — handle the review card first; this batch was not staged"
-    noSession: "Re-extraction finished, but no active session is available to carry the review — patches not staged"
+  consultationMode:
+    label: "Council Mode"
+    ariaLabel: "Chapter deep research and plot council mode"
+    auto: "Auto"
+    forceOn: "Force On"
+    off: "Off"
+    tooltipAuto: "Auto-triggers pre/post consultation on high/critical chapters (zero cost on normal chapters)"
+    tooltipForceOn: "Always trigger pre-write and post-write deep research and plot council for this chapter"
+    tooltipOff: "Disable automatic consultation triggers for this chapter (writer can still consult on demand)"
+  atlasLocation:
+    hintsToggleLabel: "Place hints"
+    hintsToggleTooltipOn: "Prose place hints enabled: hover or {mod}+click place names to preview location cards (click to disable)"
+    hintsToggleTooltipOff: "Prose stays decoration-free by default; enable to show lightweight location cards on hover or {mod}+click"
+    contextMenuViewCard: "View location card: \"{name}\""
+    cardCloseAria: "Close location card"
+    cardMappedBadge: "On map"
+    cardUnmappedBadge: "Not on map"
+    cardMapPrefix: "Map: {map}"
+    cardStatusIntact: "Status: Intact"
+    cardStatusDamaged: "Status: Damaged / Altered"
+    cardStatusSecret: "Status: Secret (unrevealed)"
+    cardNeighborsSummary: "{count} adjacent location(s)"
+    cardNoDesc: "No description yet. Add details in the location card or World Atlas."
+    cardFocusAtlasBtn: "Locate in World Atlas"
+  characterLore:
+    cardAriaLabel: "Character lore card: {name}"
+    closeAria: "Close character lore card"
+    deprecatedLabel: "Former / Deprecated Names"
+    addressMatrixLabel: "Forms of Address"
+    addressMoreCount: "+{count} more in character card"
+    aliasesLabel: "Aliases & Epithets"
+    fallbackEmptyDesc: "No naming lore or summary yet. Add details in the character card."
+    authorHiddenIdentityBadge: "Author View · Hidden Identity"
+    matchedHiddenAliasNote: "Matched hidden alias \"{alias}\" — guard POV knowledge boundaries"
+    openCardBtn: "Open Character Card"
+  staleLeave:
+    title: "Chapter edits not synced yet"
+    message: "\"{title}\" was modified, and derived story memory (character states, foreshadowing, summaries) is not synced yet. Sync now?"
+    syncAndLeave: "Sync & leave"
+    syncing: "Syncing…"
+    leaveLater: "Later (leave now)"
+    retrySync: "Retry Sync & Leave"
+    syncFailed: "Derived state sync failed. Please retry or choose \"Leave later\"."
+  staleToast:
+    singleMessage: "\"{title}\" has unsynced edits. Sync now so upcoming chapters stay consistent."
+    multiMessage: "{count} chapters (including \"{title}\") have unsynced edits. Sync story memory to stay consistent."
+    syncNow: "Sync now"
+    viewChapter: "View chapter"
+  chapterReview:
+    drawerAriaLabel: "Chapter review drawer"
+    subtitle: "Run a full-chapter check for plot continuity, character consistency, and prose craft directly in the workbench."
+    closeBtn: "Close chapter review drawer"
+    focusLabel: "Review focus (optional)"
+    focusPlaceholder: "e.g., Check mid-chapter pacing, protagonist motivation, and dialogue voice…"
+    startBtn: "Start Chapter Review"
+    prefillBtn: "Prefill in Chat"
+    promptTemplate: "Please run a full chapter review on the existing chapter \"{title}\" (ID: {chapterId}), checking plot continuity, character consistency, pacing, and prose quality with actionable suggestions."
+
+# ── writingReferenceDrawer ──
+writingReferenceDrawer:
+  toggleButton: Chapter Ref
+  toggleTooltip: "Toggle anti-spoiler chapter reference drawer ({shortcut})"
+  drawerAriaLabel: Anti-spoiler chapter reference drawer
+  resizeHandleAria: Drag to resize chapter reference drawer width
+  collapseDrawer: Collapse drawer
+  headerTitle: Chapter Reference
+  noActiveChapterTitle: No chapter open
+  noActiveChapterHint: Select a chapter on the left to align pre-chapter state and filter out future spoilers.
+  horizonGroupAria: Anti-spoiler horizon toggle
+  alignedBannerBaseline: "Aligned through Ch. {ordinal} · Spoilers from Ch. {chapter}+ filtered"
+  alignedBannerZero: Ch. 1 opening baseline · Initial setting state only
+  alignedBannerCurrent: "Includes Ch. {ordinal} draft state · Later chapters remain isolated"
+  dualTrackSanitizedBadge: Dual-track · Unlocked bonus syncs sanitized facts only
+  nativeFullMergeBadge: Full canon · Unlocked details merged
+  askClosureBtn: Ask Closure with Context
+  askClosureDraft: "I am writing \"{chapterTitle}\" (mainline #{ordinal}). Please answer strictly using facts known up to the end of Ch. {maxOrdinal} without spoiling later chapters: "
+  pinToBriefBtn: "Pin to Brief"
+  unpinFromBriefBtn: "Unpin"
+  pinnedToBriefBadge: "Pinned to Brief"
+  cardCharacters:
+    title: Present Characters & Alias Matrix
+    empty: No present characters detected yet; type a character name or alias to surface.
+    inTextBadge: In text
+    inOutlineBadge: In outline
+    lockFull: Full Lock
+    lockCore: Core Lock
+    baselineStateLabel: Current state
+    baselineFallback: At initial card baseline
+    speechBottomlineLabel: Voice / Bottom line
+    masqueradeTitle: "Alias: {codename}"
+    masqueradeExposed: "Revealed by Ch. {ordinal}"
+    masqueradeActive: "Disguise active at Ch. {ordinal}"
+    knownByLabel: Knows
+    unknownToLabel: In the dark
+    noneList: None
+    sanitizedFactTag: Unlocked bonus fact
+    subtextToggleAria: Toggle scene subtext for {name}
+    subtextHeader: Scene Subtext
+    subtextPublicLabel: Surface
+    subtextPrivateLabel: Private
+    subtextBlindSpotsBadge: "{count} blind spot(s)"
+    subtextMisalignmentBadge: Misalignment
+    subtextMisalignmentLabel: Dramatic irony cue
+    subtextSuperiorityLabel: Local edge
+    subtextUnset: Not set
+    subtextBlindSpotsDetail: "Still unaware of: {items}"
+  cardRelations:
+    title: Present Character Relationships
+    empty: No recorded relationships among present characters up to this chapter.
+    chapterSource: "Ch. {ordinal}"
+    jumpEvidence: Jump to source
+    sanitizedNote: From unlocked bonus milestone (sensory details stripped)
+  cardPropsAndPromises:
+    title: Props & Places · Suppression & Foreshadowing
+    suppressionAlertTitle: "Power Suppression Active: {name}"
+    suppressionReason: "Reason: {reason}"
+    suppressionRecovery: "Unlock condition: {condition}"
+    suppressionRange: "Range: {range}"
+    propsSubheading: Locations & Key Props
+    propsEmpty: No highlighted props or locations
+    promisesSubheading: Active Foreshadowing & Promises
+    promisesEmpty: No pending foreshadowing or promises for this chapter
+    promisePlanted: Planted
+    promisePayoff: Payoff due
+  cardGuardrailsAndStyle:
+    title: Core Guardrails & 5-Stage Style
+    expand: Expand
+    collapse: Collapse
+    guardrailsSubheading: "Active World Guardrails ({count})"
+    guardrailsEmpty: No active world guardrails configured
+    severityHard: Hard Gate
+    severityWarn: Warning
+    styleSubheading: Effective Writing Discipline & 5-Stage Style
+    profilePublic: Public Serialized
+    profileDualTrack: Dual-Track Hybrid
+    profileNativeR18: Native R18
+    stageOpening: Opening
+    stageArcTree: Arc Tree
+    stageChapterTitle: Chapter Title
+    stageProse: Prose
+    stagePolish: Polish
+    styleUnset: Default
+    craftCardsSubheading: "Active Craft Cards ({count})"
+    craftCardsEmpty: No verified craft cards active yet; verify or pin craft cards in the Craft tab.
+    playbooksSubheading: "Matched Built-In Playbooks ({count})"
+    wave7TheorySubheading: "Wave 7 Craft & Desire Theory Cues"
+    wave7SellingPointLine: "Core selling point: {point} · Prioritize reader desire payoff and information-gap propulsion."
+    wave7TheoryDefaultHint: "Lead with concrete hooks and sensory action; keep compression → payoff → fresh hook momentum tight."
+  spatialRadar:
+    sectionTitle: "Chapter Spatial Radar"
+    collapsedSummary: "Ch. {chapter} · {location} · {neighbors} adjacent"
+    collapsedSummaryNoLoc: "Ch. {chapter} · Stage not anchored yet"
+    emptyGuide: "No World Atlas yet — auto-grow your map anytime as you write"
+    emptyGuideAction: "Open World Atlas"
+    expandAria: "Expand spatial tactical mini radar"
+    collapseAria: "Collapse spatial tactical mini radar"
+    statusAlertDamaged: "Damaged"
+    statusAlertSealed: "Blocked"
+    statusAlertSecret: "Hidden"
+    retreatRoutesTitle: "1-Hop Routes & Exits"
+    retreatRoutesEmpty: "No adjacent routes linked yet"
+    routeOpen: "Open"
+    routeBlocked: "Blocked"
+    routeSecret: "Secret"
+    routeConditional: "Conditional"
+    nearbyCharactersTitle: "1-Hop Character Radar"
+    nearbyCharactersEmpty: "No nearby characters detected"
+    roleProtagonist: "Lead"
+    roleAlly: "Ally"
+    roleRival: "Rival"
+    roleNeutral: "Present"
+    hereBadge: "Here"
+    oneHopBadge: "1 hop away"
+    collisionAlertPrefix: "Proximity alert: "
+    openInAtlasBtn: "View in World Atlas"
+    svgAriaLabel: "Local spatial topology mini radar for {location}"
+  horizonPriorState: Prior state (no spoilers)
+  horizonIncludeCurrentDraft: Include current draft
+  visualAnchors:
+    ariaLabel: Visual Anchors
+    title: Visual Anchors
+    studioBtn: Studio
+    presentCharacters: Present Characters
+    locationConceptArt: Location Concept Art
+    maskTooltip: "{name} (Current mask: {codename})"
+    opusFreeShort: 0 Anlas
+    boardBtn: Board
+    dismissBtn: Dismiss
+
+chapterRuleCapsule:
+  barAriaLabel: Chapter rule capsule & dual-track toolbar
+  trackInterludeSanitized: "🔓 {displayNumber} Unlocked Bonus · Sanitized Facts"
+  trackInterludeIsolated: "🔓 {displayNumber} Unlocked Bonus · Isolated IF"
+  trackNativeUnlocked: "🔥 {displayNumber} Native Full Canon"
+  titleCandidatesBtn: "Hook Titles ({count})"
+  titleCandidatesMenuAria: Primary & candidate hook titles menu
+  primaryTitleTag: Active Title
+  candidateHookTag: "Hook Option #{index}"
+  swapTitleAction: Use Title
+  editCandidatesPlaceholder: Add candidate hook title...
+  addCandidateBtn: Add
+  noAiCandidatesHint: No AI-suggested hook titles yet. Run the chapter chain or add one below.
+  titleSyncedToOutlineToast: "Synced title \"{title}\" to matching episode outline"
+  overridesBtn: Chapter Rules
+  overridesActiveBtn: "Chapter Rules ({count})"
+  overridesPopoverTitle: Per-Chapter Rule Overrides (This chapter only)
+  overrideInherit: Inherit book default
+  fieldPov: POV Discipline
+  povFirst: First-person limited
+  povThirdLimited: Third-person limited
+  povMulti: Multi-POV rotation
+  povOmniscient: Controlled omniscient
+  fieldCamera: Camera Distance
+  cameraClose: Close visceral
+  cameraMedium: Medium restrained
+  cameraWide: Wide cinematic
+  fieldSpeed: Pacing Speed
+  speedFast: Fast relentless
+  speedBalanced: Balanced wave
+  speedSlow: Slow burn
+  fieldExpansion: Expansion Mode
+  expansionRestrained: Restrained sparse
+  expansionBalanced: Balanced
+  expansionLavish: Lavish sensory
+  fieldEnding: Ending Discipline
+  endingHook: Hard cliffhanger
+  endingLanding: Clean beat landing
+  endingAfterglow: Atmospheric afterglow
+  fieldDistributionMode: "Chapter Distribution Track"
+  distributionModePublic: "Public Mainline"
+  distributionModeUnlocked: "Unlocked Bonus"
+  fieldCanonMemoryPolicy: "Canon Memory Sync"
+  canonPolicyFullMerge: "Full Canon Merge"
+  canonPolicyFactsSanitized: "Sanitized Facts Only"
+  canonPolicyIsolatedBranch: "Isolated Branch"
+  resetOverridesBtn: Reset to book defaults
+  insertInterludeBtn: "+ Insert {nextNumber} Unlocked Bonus"
+  forkSelectionBtn: "Fork Selection to {nextNumber}"
+  copySafeBtn: Copy Text
+  copyInternalGuardNotice: "Copied unlocked bonus Ch. {displayNumber} — do not paste directly to public serial platforms (excluded from public export by default)."
+  copySuccessNotice: "Copied \"{title}\" manuscript to clipboard."
+  interludeCreatedNotice: "Created {displayNumber} unlocked bonus draft (mainline numbering preserved)."
+  dismissNotice: Dismiss
+  spatialConflictPill: "Spatial Span Note"
+  spatialConflictPillCount: "Spatial Span Notes ({count})"
+  spatialConflictPopoverTitle: "Travel Span & Spatial Continuity Note"
+  spatialConflictKindTravel: "Travel span note"
+  spatialConflictKindSecret: "Unrevealed place note"
+  spatialConflictDismissBtn: "Explained in prose / Intentional cut"
+  spatialConflictDismissedToast: "Marked as intentional cut; this spatial note is now muted for this chapter"
+  spatialConflictViewAtlasBtn: "View in World Atlas"
+  moreChapterTools: More chapter tools
+
+auditRescue:
+  drawerAriaLabel: Audit-rescue welfare-preserving micro-revision drawer
+  headerTitle: Audit Rescue · Welfare-Preserving Micro-Revision
+  headerSubtitle: Replaces flagged spans only; non-risk zones stay byte-locked with word count & tension preserved
+  closeBtn: Close audit rescue
+  rejectionLabel: Paste platform rejection note / audit hint (optional)
+  rejectionPlaceholder: e.g. Paragraph 3 flagged for explicit phrasing or sensitive terms...
+  keywordsLabel: Extra target keywords (comma-separated, optional)
+  keywordsPlaceholder: e.g. scorching, gasp
+  strictnessLabel: Platform Strictness
+  strictnessStandard: Standard Serial Platform
+  strictnessStrict: Strict Platform Filter
+  preserveWordCountLabel: "Enforce VIP length ratio guard [0.85, 1.15]"
+  scanBtn: Locate Risk Spans & Generate Dual Options
+  rescanBtn: Re-scan Manuscript
+  cleanStateTitle: No high-risk platform filter spans detected
+  cleanStateHint: Current text passes local filter simulation; paste a specific rejection note or keyword above to target a span.
+  lockedContextTitle: Full-Chapter Lock Preview (Gray zones locked at 0-byte diff)
+  lockedZoneBadge: Non-risk zones locked · 0 diff
+  anchorCountBadge: "{count} risk span(s) located"
+  anchorItemTitle: "Risk Span #{index} (chars {start}–{end})"
+  hitKeywordsTag: "Flagged: {keywords}"
+  originalSpanLabel: Original Span
+  strategyImageryTitle: Option A · Imagery & Metaphor
+  strategyImageryDesc: Translates literal terms into light, breath, warmth, and synesthetic imagery while keeping tension
+  strategyDisplacementTitle: Option B · Safe-Zone Micro-Action
+  strategyDisplacementDesc: Shifts focus to fingertips, wrists, collar, and hair micro-actions while preserving intimacy
+  strategyCurtainTitle: Option C · Curtain Montage
+  strategyViolenceSoftTitle: Option D · Conflict Softening
+  selectCandidateBtn: Select Option
+  selectedCandidateBadge: Selected
+  diffPreviewLabel: Character-Level LCS Diff
+  ratioBadgePass: "Length ratio {ratio} · Within [0.85, 1.15]"
+  ratioBadgeWarn: "Length ratio {ratio} · Outside [0.85, 1.15]"
+  redlineRemainingBadge: "Re-scan: {count} hit(s)"
+  outsideByteZeroBadge: "Outside span: 0B diff"
+  outsideByteFailBadge: "Outside span modified: {bytes}B"
+  saveToBonusBtn: "Save Original Uncut Span(s) to {displayNumber} Unlocked Bonus Draft"
+  applyRescueBtn: Snapshot & Apply Micro-Revision
+  snapshotSavedBanner: "Saved pre-audit uncut snapshot ({snapshotRef}) and applied micro-revision."
+  bonusSavedBanner: "Saved original uncut span(s) to \"{title}\" ({displayNumber} unlocked bonus draft)."
+  guardBlockedBanner: "Guard blocked: length ratio out of bounds or non-anchor text changed."
+  applySingleAnchorBtn: Apply this span
+  applySingleSuccessBanner: "Applied span replacement and rebased remaining offsets; uncut snapshot saved ({snapshotRef})."
+  uncutSnapshotAvailableBadge: "Uncut snapshot available: {snapshotRef}"
+  jumpToBonusBtn: "Open {displayNumber} Unlocked Bonus"
+  transferSnapshotToBonusBtn: "Move to {displayNumber} Unlocked Bonus"
+  snapshotMissingBanner: "No uncut snapshot or risk spans available to transfer."
+  anchorNotFoundBanner: "Span offset drifted; manuscript rescanned against latest buffer."
+  headerSubtitleGeneral: "Locates platform review risk spans with zero changes outside risk zones, preserving your voice and story context."
+  advisoryOnlyBadge: "Advisory only · Manuscript unchanged"
+  advisoryOnlyTitle: "Objective editing guidance only (no live contextual rewrite)"
+  advisoryOnlyBody: "A live context-aware AI rewrite is currently unavailable. Offline boilerplate templates were blocked so unrelated prose never overwrites your chapter. Locate the passage to edit manually or ask AI to rewrite it in context."
+  advisoryTipContext: "Keep your current characters, scene, and pacing while replacing only the flagged trigger phrase."
+  advisoryTipAction: "Use concrete physical action, ambient detail, or restraint instead; safe paragraphs remain untouched."
+  locateInEditorBtn: "Locate & Edit"
+  locateInEditorSuccess: "Located the flagged passage in the editor."
+  locateInEditorFallback: "Opened Find so you can jump to the passage and edit it directly."
+  askAiRewriteBtn: "Ask AI to Rewrite in Context"
+  askAiRewriteDraftPrompt: "Please perform a surgical in-context revision for only the flagged span in chapter \"{title}\" (matched terms: {keywords}), preserving the existing characters, genre tone, and pacing without changing surrounding paragraphs:
+
+
+    \"{excerpt}\""
+  templateBlockedBanner: "Blocked an offline boilerplate template from overwriting the manuscript. Use Locate & Edit or Ask AI to Rewrite in Context."
+  manualInterventionTitle: "Manual adjustment or retry required"
+  dualTrackIsolatedError: "Dual-track isolation guard: this chapter is isolated and Audit Rescue was halted to prevent cross-track leakage."
+  scanFailedBanner: "Audit scan failed. Check chapter permissions or try again shortly."
+  manualInterventionNotice: "No compliant rewrite candidate was produced (the model is unavailable or candidates failed word-count/redline guards). Anchor highlights and the uncut snapshot are preserved—check your model settings to retry or edit manually."
+  projectBannedWordsLabel: "Synced project forbidden words ({count})"
+
+# ── writingRulesStudio ──
+writingRulesStudio:
+  navTitle: Style & Rules
+  page:
+    title: Writing Style & Rules Studio
+    noProjectTitle: Open or Create a Project First
+    noProjectDesc: Writing style and rules are saved automatically with your project, and you can store personal presets to reuse across books.
+    wakeAiBtn: Set Up Style with AI
+    wakeAiPrompt: Help me establish a cohesive writing style and rule set for this book. Recommend 2–3 matching genre styles based on my premise and preferences, and once I pick one, configure the 5-stage style cards, narrative camera craft, and chapter title rules for me.
+    wakeAiToast: Opened AI Workbench for interactive style configuration
+    saveNowBtn: Save Now
+    saveRetryBtn: Retry Save
+    saving: Saving…
+    savedToast: Writing style and rules saved
+    saveFailedToast: Failed to save writing rules; click Retry Save
+    modeSwitchFailedToast: "Failed to switch book distribution track: {reason}"
+    resetDefaultBtn: Reset Defaults
+    saveCrossBookPackBtn: Save Cross-Book Pack
+    crossBookPackSuffix: Style & Rules Pack
+    crossBookPackDesc: Exported 5-stage style templates, narrative craft, and chapter title rules pack
+    crossBookPackSavedToast: "Saved to Cross-Book Preset Hub: {name}"
+    crossBookPackFailedToast: "Failed to save cross-book preset pack: {reason}"
+    distributionLabel: Book Distribution Track
+    distribution:
+      public_serialized: Public Serialization (Platform-Safe)
+      dual_track_hybrid: Dual-Track Hybrid (Public Main + Unlocked Bonus)
+      adult_native_r18: Native R18 Full Book (Unrestricted)
+    styleMd:
+      detected: Macro style profile active · Works alongside your writing rules below
+      openBtn: View Style Profile
+    tavernBoundBadge: "Tavern Preset: {preset}"
+    tavernBoundTooltip: "Tavern compatibility preset \"{preset}\" is active for this project. Click to inspect or adjust it in Settings."
+    tabs:
+      all: All
+      fiveStage: 5-Stage Style
+      camera: Narrative & Camera
+      titles: Chapter Titles
+      intimacy: Tension & Deep Scenes
+      intimacyPublic: Romance Tension & Restraint
+      hindsight: Craft Memory
+    sandboxReadonlyBanner: "Demo sandbox read-only mode: browse genre style templates and writing rules freely; switching suites, changing tracks, editing rules, or saving presets is locked."
+  fiveStage:
+    sectionTitle: 5-Stage Mix-and-Match Style Library
+    sectionDesc: "Apply any of the {count} genre style suites in one click, or freely swap individual stage templates; every writing guideline is directly editable."
+    suiteBarTitle: "Genre Style Suites ({count} available · One-Click Apply)"
+    applyFullSuite: Apply Suite
+    activeSuiteBadge: Active Suite
+    mixedSuiteBadge: Custom Mix
+    unestablishedBadge: Not Set Yet
+    unestablishedTitle: Book Writing Style Not Set Yet
+    unestablishedDesc: Before drafting Chapter 1, choose a genre style suite below or ask AI to recommend and configure a voice tailored to your story.
+    unestablishedWakeAiBtn: Ask AI to Set Style
+    unestablishedCustomBtn: Customize Stages Directly
+    unestablishedCardsHint: Pick a genre style suite above to expand and fine-tune each of the five writing stages below.
+    r18SuiteTag: R18 Suite
+    generalSuiteTag: General
+    recommendedSuiteBadge: Genre Match
+    slots:
+      opening: Opening Hook
+      arcTree: Arc Progression
+      chapterTitle: Chapter Naming
+      proseNarrative: Prose Narrative
+      polishRevision: Polish & Revision
+    slotSwapLabel: Swap Stage Template
+    customizedBadge: Customized
+    directivesLabel: Positive Guidelines (3–5 Concrete Instructions)
+    antiPatternsLabel: Pitfalls to Avoid
+    addDirective: + Add Guideline
+    addAntiPattern: + Add Pitfall
+    removeLine: Remove
+    cardTitleAria: "{slot} card title"
+    directiveItemAria: "{slot} guideline {index}"
+    antiPatternItemAria: "{slot} pitfall {index}"
+    defaultNewDirective: Add a concrete writing guideline
+    defaultNewAntiPattern: Avoid hollow cliché phrasing
+    presetsTitle: Personal Cross-Book Presets
+    presetNamePlaceholder: Enter preset name (e.g., Noir Suspense Mix)
+    savePresetBtn: Save as Personal Preset
+    applyPresetBtn: Apply Preset
+    deletePresetBtn: Delete
+    presetSavedToast: "Saved personal preset: {name}"
+    presetAppliedToast: "Applied personal preset: {name}"
+    presetSaveFailedToast: "Failed to save personal preset: {reason}"
+    presetDeleteFailedToast: "Failed to delete personal preset: {reason}"
+    r18PresetBlockedToast: "Public all-ages track is active; cannot apply an adult-only personal preset"
+    noPresetsYet: No personal presets yet. Save your current mix or edited rules to reuse across books.
+  camera:
+    sectionTitle: Narrative Craft & Camera Discipline
+    budgetLabel: Per-Chapter Rule Load
+    budgetTokens: "{used} / {limit} load"
+    budgetHealthy: Lean & Focused
+    budgetWarning: Heavy rule load — key guidelines will be prioritized automatically
+    conflictBannerTitle: Rule Balance Notices (Conflicting settings resolve automatically)
+    conflictLevelBadge: Auto-balanced
+    d1Title: Point of View & Camera Distance
+    d1ModeLabel: Narrative POV Mode
+    d1Modes:
+      third_person_single: Single Close Third-Person
+      first_person_limited: First-Person Limited
+      third_person_rotating: Scene-Rotating Close Third
+      omniscient_observer: Omniscient Observer
+      second_person_immersive: Second-Person Immersive
+    d1DistanceLabel: Camera Distance
+    d1Distances:
+      close_somatic: Close Sensory Framing
+      medium_natural: Natural Medium Tracking
+      wide_dispatch: Wide Objective Framing
+    d1HardLock: Keep POV strictly locked during automated revision
+    d2Title: Inner Thoughts & Information Boundaries
+    d2IntrospectionLabel: Inner Thought Depth
+    d2Introspections:
+      strict_behavior_blackbox: External Behavior Only (Show Emotion Strictly via Actions & Subtext)
+      anchor_introspection_only: POV Character Inner Thoughts Only
+      marked_inner_monologue: Explicit Inner Monologue
+    d2EpistemicLock: Keep character knowledge boundaries strict (no un-witnessed leaks)
+    d2MilestoneLock: Respect relationship milestones (no premature intimacy jumps)
+    d3Title: Pacing & Chapter Endings
+    d3SpeedLabel: Event Pacing Speed
+    d3Speeds:
+      rapid_dense: Rapid Dense Drive
+      steady_advance: Steady Measured Advance
+      slow_linger: Slow Immersive Linger
+    d3ExpansionLabel: Paragraph Detail Depth
+    d3Expansions:
+      lean_whitespace: Lean & Crisp Whitespace
+      standard_unfold: Standard Balanced Unfolding
+      rich_elaboration: Rich Sensory Elaboration
+    d3EndingLabel: Chapter Ending Style
+    d3Endings:
+      concrete_image_freeze: Concrete Image Freeze (No Summary)
+      cliffhanger_cut: Cliffhanger Cut
+      natural_cadence: Natural Cadence Closure
+    d4Title: Dialogue Balance & Character Voice
+    d4RatioLabel: Dialogue Ratio
+    d4Ratios:
+      sparse: Narrative-Heavy (Sparse Dialogue)
+      balanced: Balanced Narrative & Dialogue
+      dialogue_driven: Dialogue-Driven Interaction
+      pure_dialogue_stage: High-Dialogue Stage Style
+    d4DistinctVoice: Distinct character voice test (distinguishable without name tags)
+    d4BanEmDash: Limit narrative em-dash drawl
+    d4RestraintParticles: Restrain repetitive sentence-final filler particles
+    d5Title: Grounded Details & Micro-Actions
+    d5Mundane: Ground scenes in concrete everyday textures
+    d5BanStatReciting: Avoid reciting raw stat sheets (show physical impact instead)
+    d5MicroAction: Convey emotion through subtle physical actions rather than vague adjectives
+    d5RigidBody: Spatial & posture continuity (prevent impossible movement or teleporting)
+    d6Title: Clean Prose & Anti-Cliché
+    d6StructuralRewrite: Prefer restructuring sentences over mechanical synonym swaps
+    d6BanFinanceMetaphor: Avoid corporate-report tone and mechanical metaphors
+    d6ModifierAusterity: Trim redundant modifiers and stacked adverbs
+    d6MetaphorQuotaLabel: Per-Scene Metaphor Limit (0–10)
+    d6RegisterLabel: Voice & Register Purity
+    d6Registers:
+      modern_clean: Clean Contemporary Vernacular
+      ancient_vernacular: Classical / Period Vernacular (No Modern Slang)
+      light_acg: Agile Light-Novel Cadence
+      unconstrained: Unconstrained Register
+    d6WindowLabel: Cross-Chapter Repetition Check Window (Chapters)
+    d7Title: Base Tone & Scene Flavor Packs
+    d7BasePackLabel: Base Style Tone
+    d7BasePacks:
+      cold_sketch: Cold Minimalist Sketch
+      web_momentum: Web-Serial Momentum
+      cinematic_tension: Cinematic Tension
+      light_ensemble: Light Ensemble Banter
+      classical_vernacular: Classical Vernacular
+    d7Combat: Action & Combat Choreography (physical weight & exchange rhythm)
+    d7Suspense: Suspense & Uncanny Sensory Detail (eerie sounds & perception shifts)
+    d7Mundane: Everyday Hearth & Texture (objects, food, lived-in atmosphere)
+    d7IntimacyLabel: Intimacy Scene Flavor
+    d7IntimacyOptions:
+      platform_safe_edge: Platform-Safe Edge Tension
+      natural_plain: Natural Plain Warmth
+      sensory_literary: Sensory Literary Immersion
+      raw_direct: Intense Direct Close-Up
+    d8Title: Pre-Draft Self-Check & Variety
+    d8PairedCheck: Run pre-draft POV and banned-phrase self-check
+    d8CadenceAntiClone: Vary opening and closing rhythm across chapters
+    d8ForbidFullDraftInThink: Keep planning concise and save prose depth for the manuscript
+  titles:
+    sectionTitle: Chapter Title Rules
+    generalTitle: General Baseline Switches (Book-Wide)
+    minChars: Min Chars
+    maxChars: Max Chars
+    banEmDash: Ban Em-Dash (——)
+    banColon: Ban Colon (：/:)
+    banSubtitles: Ban Em-Dash + Colon Compound Subtitles
+    requireConcrete: Require Concrete Imagery (Object/Action/Time/Place)
+    antiSpoiler: Anti-Spoiler (No Twist Giveaways in Title)
+    antiCloneModeLabel: Cross-Chapter Variety Mode
+    antiCloneModes:
+      diverse_hooks: Diverse Hooks (Rotate Sentence Patterns)
+      fixed_pattern_vary_core: Fixed Pattern · Vary Core Imagery
+    presetStyleLabel: Global Title Style Preset
+    blacklistTitle: Banned Cliché Title Phrases
+    blacklistPlaceholder: Enter banned phrase, e.g., Symphony of Fate
+    addPatternBtn: Add Phrase
+    volumesTitle: Per-Volume Custom Rules & Sample Titles
+    noVolumesHint: No outline volumes yet; add volumes in Outline or create a custom volume rule below.
+    addCustomVolumeBtn: + Add Custom Volume Rule
+    volumeEnabled: Enable Custom Rule for This Volume
+    volumePatternLabel: Volume Pattern Description
+    volumeExamplesLabel: Sample Titles (Auto-detects punctuation & length exemptions)
+    volumeExamplePlaceholder: Enter sample title, e.g., Descent — The Revolution
+    addExampleBtn: Add Sample
+    smartExemptionTitle: Smart Sample Exemptions Active
+    exemptions:
+      banEmDash: Sample uses em-dash · Em-dash ban auto-exempted
+      banColon: Sample uses colon · Colon ban auto-exempted
+      banEmDashAndColonSubtitles: Sample uses subtitle · Subtitle ban auto-exempted
+      lengthRangeWidened: "Sample widens length range to {min}–{max} chars"
+      requireConcreteAnchor: Abstract sample · Concrete imagery rule auto-exempted
+    defaultVolumeTitle: Volume {index}
+    presetOptionFormat: "{label} ({examples})"
+    presets:
+      reversalSlap: Urban Reversal Hook
+      ruleTaboo: Weird Rule Taboo
+      ancientFate: Classical Poetic Fate
+      folkloreEerie: Folklore Eerie Object
+      suspenseParadox: Noir Evidence Paradox
+      lightNovelQuip: Light-Novel Snappy Quip
+      bittersweetHalfline: Delicate Half-Line Resonance
+      r18Undercurrent: Private Tension & Undercurrent
+  intimacy:
+    welfareTitle: Emotional Tension & Platform-Safe Restraint
+    welfareDesc: Designed for public chapters and slow-burn chemistry — maximize tension through sensory detail, atmosphere, and well-timed restraint.
+    welfareEnabled: Enable Tension & Restraint Guidance
+    ceilingLabel: Public Romance Ceiling
+    ceilingOptions:
+      S0: Clean (No romance or suggestive cues)
+      S1: Gentle Romance (Subtle affection & light moments)
+      S2: High Tension (Strong chemistry & subtext, platform-safe)
+    sandwichRelay: Three-Beat Emotional Arc (Atmosphere → Closeness → Afterglow)
+    autoAuditPrecheck: Platform Sensitive-Word Precheck
+    methods:
+      safeZoneDisplacement: Safe-Zone Sensory Focus (wrist, throat, nape, knuckles)
+      objectiveCorrelativeImagery: Atmospheric Mirroring (rain, candlelight, and setting echo rising emotion)
+      draperyTensionFraming: Semi-Concealed Framing (taut fabric, clasps, shifting breath)
+      composureCrack: Composure Slip Moment (trembling fingers, husky voice, cracked restraint)
+      curtainFallMorningAfter: Curtain-Fall Cut & Morning-After Traces
+    r18Title: Deep Intimacy & Adult Scene Controls
+    r18Desc: For dual-track unlocked bonus chapters and native adult books — customize scene pacing triggers, diction style, interaction tone, and spatial continuity.
+    arousalGateLabel: Scene Trigger Pacing
+    arousalGateResolved: "Auto-selected for genre: {resolved}"
+    arousalGateOptions:
+      auto: Auto-Match by Genre
+      strict_narrative: Narrative Threshold (Triggered by Major Conflict or Turning Point)
+      flexible_romance: Organic Escalation (Flows Naturally from Everyday Chemistry)
+      unrestricted_erotica: Open Direct Entry (No Narrative Gate Required)
+    dictionTierLabel: Diction Style
+    dictionOptions:
+      direct_candid: Direct & Vivid (Clear Sensory & Physical Detail)
+      literary_implicit: Literary & Implicit (Atmospheric & Psychological Depth)
+    banCringeLock: Avoid Cringe Clichés & Clinical Detailing (Keep Prose Vivid and Natural)
+    multiBeatLock: Layered Pacing (Never Fast-Forward Past Key Emotional Beats)
+    subtoneLabel: Interaction Tone Preference
+    subtoneOptions:
+      gentle_mutual: Gentle Mutual Resonance (Synced Breath & Tenderness)
+      power_tension_yielding: Dominance & Tension Push-Pull (Commanding Presence, Psychological Tension & Surrender)
+      lush_sensory_gaze: Lush Sensory Gaze (Light, Texture, Heat & Close-Ups)
+      unbridled_passion: Unbridled Intense Passion (High-Velocity Raw Surge)
+    earsideAsmr: Vocal & Breath Micro-Detail (Whispers, Gasps, Pauses)
+    kinematicsTitle: Physical & Spatial Continuity
+    kinematicsEnabled: Enable Physical & Spatial Continuity Check
+    kinematics:
+      heightAndBuildDiff: Height, Build & Sightline Angle Calibration
+      weightBearingSupport: Support & Weight-Bearing Check (No Impossible Floating)
+      fourHandsOccupationLock: Hand Position Continuity (No Phantom Extra Hands)
+      clothingStateContinuity: Clothing State Memory (Consistent Fasteners & Layers)
+    whiteBoxPromptLabel: Custom Scene Preferences (Direct Pacing & Detail Notes)
+    whiteBoxPromptPlaceholder: Write your preferred atmosphere, interaction details, props, or pacing guidance for deep scenes…
+  lint:
+    viewStatic: Static De-Slop
+    viewRadar: Repetition Radar
+    familyFoldTip: Fold or unfold word family
+    candidateCycleTip: Click to cycle shuffled candidates without replacement
+    candidateCycleLabel: "Candidate ({index}/{total}): {word}"
+    applyCandidateBtn: "Use \"{word}\"…"
+    radarWindowLabel: "Last {n} Chapters"
+    radarRescanBtn: Refresh Radar
+    radarScanning: Scanning narrator-layer word frequencies…
+    radarEmpty: No single-chapter spike words or cross-chapter sticky words detected in this window.
+    radarNoChapters: No manuscript chapters available to scan.
+    spikeTitle: Single-Chapter Spike Words
+    spikeDesc: Content words surging in the active chapter's narrator layer (dialogue & character names masked)
+    stickyTitle: Cross-Chapter Sticky Words
+    stickyDesc: "Habitual narrator words recurring across the last {n} chapters"
+    perKiloBadge: "{rate}/1k chars · {count}x"
+    chapterSpreadBadge: "{spread} chs · {total}x total"
+    jumpToFirstHit: Locate
+  export:
+    dualTrackTitle: Dual-Track Export Guard
+    scopePublicOnly: Public Release Export (Default · Auto-excludes Unlocked Bonus Chapters)
+    scopeFullArchive: Full Archive Export (Includes Mainline & Unlocked Bonus Chapters)
+    excludedBadge: "Auto-excluded {count} unlocked bonus chapter(s) ({chapters})"
+    excludedNoneBadge: No unlocked bonus chapters detected; all existing chapters are public
+    r18NativeBadge: "Native R18 Full Book · Unrestricted export ({count} chapters)"
+    allExcludedError: All chapters are marked as unlocked bonus under Public Release mode; switch to Full Archive Export to export them.
+  wordbank:
+    title: Anti-Cliché & Natural Prose Lexicon
+    desc: Tune banned clichés once to guide both AI drafting and post-draft prose checks.
+    savePackBtn: Save Wordbank Pack
+    packSuffix: Anti-Cliché Wordbank
+    packDesc: Reusable cross-book custom anti-cliché lexicon and category configuration
+    packSavedToast: "Saved wordbank pack: {name}"
+    clicheCount: "{count} Clichés"
+    crutchCount: "{count} Filler Adverbs"
+    filterCount: "{count} Distance Words"
+    preWriteCount: "{count} Pre-Draft Avoid List"
+    familiesLabel: Cliché Categories to Avoid
+    families:
+      pie_chart_expression: Formulaic Split-Emotion Expressions
+      industrial_cologne: Generic Fragrance & Scent Clichés
+      somatic_cliche: Stock Physical Reaction Clichés
+      cheap_voice_eyes: Overused Voice & Gaze Phrases
+      predator_territory: Predator & Territory Metaphors
+      pseudo_medical_finance: Stiff Medical & Corporate Jargon
+    customLexiconLabel: Project Custom Avoid Phrases (Synced to Drafting & Checks)
+    customLexiconPlaceholder: Enter project-specific clichés or pet phrases to avoid
+    addTermBtn: Add Phrase
+  arbitration:
+    l1NativeR18RedlineBypassed: Adult full-book track is active, so public-platform sensitive-word prechecks run in non-blocking mode.
+    l1PublicTrackOverridesUnrestricted: Public serialization track is active, so mainline chapters follow platform-safe tension and restraint guidance.
+    l2OmniscientVsAnchorIntrospection: Omniscient Observer has no single close POV character, so POV-only inner thoughts automatically yield to objective observation.
+    l2CoolCameraVsUnrestrictedMind: Wide Objective Framing takes priority over Explicit Inner Monologue, trimming long internal monologues in favor of action and subtext.
+    l3PureDialogueVsRichElaboration: High-Dialogue Stage Style takes priority over Rich Sensory Elaboration, keeping narration focused on concise stage beats.
+    l4ZeroMetaphorAusterityVsElaboration: Zero Metaphors + Trim Modifiers is active, so Rich Elaboration expands through concrete actions and physical details without figurative padding.
+    l5VolumeExemption: Volume "{label}" sample titles activated smart exemptions ({exemptions}), overriding book-wide baseline title rules in this volume.
+  suites:
+    suite01:
+      name: Urban Fast-Paced Reversal
+      tagline: Immediate friction · Visible stakes · Crisp payoff
+    suite02:
+      name: Weird Rules & Folklore Anomaly
+      tagline: Everyday uncanny · Rule paradoxes · Deadpan folklore dread
+    suite03:
+      name: Hardcore Xuanhuan & Classical Xianxia
+      tagline: Mountain-sea grandeur · Karmic stakes · Poised combat craft
+    suite04:
+      name: Hardboiled Crime & Psychological Noir
+      tagline: Cool camera · Razor subtext · Tight evidence chain
+    suite05:
+      name: Light-Novel Ensemble & Agile Fantasy
+      tagline: Distinct character voices · Snappy banter · Vivid chemistry
+    suite06:
+      name: Delicate Romance Tension & Court Push-Pull
+      tagline: Measured push-pull · Unspoken subtext · Grounded affection
+    suite07:
+      name: Slice-of-Life, Kingdom Building & Literary Grounding
+      tagline: Tactile craft & hearth · Grounded ledgers · Literary restraint
+    suite08:
+      name: Infinite-Flow Mind Games & Tactical Arena
+      tagline: Hidden-card bluffs · Realistic tactical choreography · Clutch reversals
+    suite09:
+      name: Hard Sci-Fi, Cyber Wasteland & Epic Fantasy
+      tagline: Tactile worldbuilding · Hard-cost laws · Cinematic ensemble
+    suite10:
+      name: Historical Statecraft, Court & Military
+      tagline: Real logistics & silver · Courtly subtext · Period authenticity
+    suite11:
+      name: R18 Power Tension, Dominance & Yielding
+      tagline: Dominance/yielding push-pull · Composure breakdown · Intense sensory precision
+    suite12:
+      name: R18 Lush Sensory Immersion & Erotic Fantasy
+      tagline: Full sensory immersion · Fantasy physiology synergy · Uninhibited heat
+  proseScale:
+    sectionTitle: Prose Scale Calibration
+    sectionDesc: Calibrate expression light, 1–2 primary craft rulers, and target projection so chapter drafting and inline polish match your prose register.
+    openStyleLearningBtn: Open Style Analysis & Learning
+    expressionLightLabel: Expression Light
+    light_popular_clarity: Popular Clarity
+    light_popular_clarity_desc: Immediate readability, crisp phrasing, and effortless emotional momentum.
+    light_dramatic_immersion: Dramatic Immersion
+    light_dramatic_immersion_desc: Grounded physical staging, sensory anchors, and subtext that place the reader inside the scene.
+    light_literary_resonance: Literary Resonance
+    light_literary_resonance_desc: Measured white space, rhythmic breath, and echoing imagery that linger beyond the line.
+    light_custom: Custom Light
+    light_custom_desc: Define your own bespoke narrative register and prose emphasis.
+    customLightNoteLabel: Custom Expression Light Note
+    customLightNotePlaceholder: "e.g., Spare, cool realism that only opens into heightened synesthesia at emotional breaking points."
+    primaryRulersLabel: Primary Craft Rulers (max 2)
+    primaryRulersCount: "Selected {count} / {max}"
+    ruler_thickness: Textual Thickness
+    ruler_space_camera: Space & Camera
+    ruler_speed_pacing: Speed & Pacing
+    ruler_performability_distance: Performability & Distance
+    ruler_paragraph_clarity: Paragraph Clarity
+    ruler_voice_restraint: Voice Restraint
+    guardrailRulerLabel: Guardrail Ruler (Optional)
+    guardrailNone: No guardrail
+    guardrailHint: Must differ from your primary rulers; acts as a counterbalance against over-indexing.
+    targetProjectionLabel: Target Projection Axes
+    projectionCadence: Cadence
+    cadence_steady_cool: Steady & Cool
+    cadence_dynamic_surge: Dynamic Surge
+    projectionDistance: Narrative Distance
+    distance_close_subjective: Close Subjective
+    distance_panoramic_detached: Panoramic Detached
+    projectionThickness: Layering
+    thickness_single_direct: Single & Direct
+    thickness_layered_subtext: Layered Subtext
+    specimensTitle: Static Specimen Reference (Zero LLM Cost)
+    specimenTab_thickness: 4-Tier Thickness
+    specimenTab_space: Space & Camera
+    specimenTab_speed: Speed & Pacing
+    specimenTab_typographic: Typographic Order
+    specimenTab_diagnosis: 5 Submission Diagnoses
+    typographicOrderToggle: Typographic Order (Masked)
+    typographicOrderGuide: "Word meaning is masked while preserving punctuation, line breaks, and rhythm skeleton—inspect: (1) dialogue vs. description clustering, (2) asymmetric turn-length shifts, (3) clause-node cadence waves & breathless close-ups, and (4) emotional punctuation density."
+    specimenBeforeLabel: Before
+    specimenAfterLabel: Calibrated
+    specThickness_t1_label: T1 · Crisp Minimalist
+    specThickness_t1_sample: "The door opened. Lin leaned his wet umbrella by the entry, kept his eyes down, and asked, \"Where is he?\""
+    specThickness_t2_label: T2 · Active Presence
+    specThickness_t2_sample: "The latch clicked and brought in the smell of rain. Lin shook his umbrella twice over the tile, eyeing the extra pair of leather shoes by the mat. \"Where is he?\""
+    specThickness_t3_label: T3 · Sensory Subtext
+    specThickness_t3_sample: "Rainwater pooled beneath the umbrella tip in a cold sheen, catching the reflection of polished shoes that did not belong there. Lin's hand paused half a second on the brass handle. His voice stayed flat. \"Where is he?\""
+    specThickness_t4_label: T4 · Polyphonic Resonance
+    specThickness_t4_sample: "Hallway damp slipped through the gap like an overdue ledger. The stranger's shoes sat aligned with infuriating neatness; Lin snapped the umbrella ribs shut, letting the sharp click ask \"Where is he?\" before his tongue did."
+    spec_space_before: He walked into the tavern. It was very noisy and full of people drinking and talking. He saw his target in the corner and went over to sit down.
+    spec_space_after: The heavy oak door gave way to sour malt and pine smoke. Past three clinking low tables, in the hearth's back shadow, an iron-ringed hand turned a pewter rim slowly. He slipped past a tray-bearing server and pulled out the opposite chair.
+    spec_speed_before: She picked up the letter on the table, slowly opened the envelope, pulled out the stationery inside, unfolded it carefully, read from the first line down, and when she finished her face turned pale and her hands began to shake.
+    spec_speed_after: The wax seal snapped. Three lines down the sheet, her fingertips dug deep creases into the paper and every trace of color left her lips.
+    spec_typographic_before: |
+      He pushed open the door and entered the quiet teahouse.
+      "You came," the keeper said.
+      He sat down and poured a cup of tea.
+      "Where is the ledger?" he asked.
+      The keeper lowered his head and said nothing.
+    spec_typographic_after: |
+      The door swung inward; hearth embers pulsed, the kettle hissed low, and half the ledger table drowned in lamplight shadow.
+      "The ledger?"
+      "Not here."
+      "Three wax seals, seven debt sheets, stamped by your own thumb two nights ago and still buried under the back-room tile—do you really want me prying it up in front of every clerk here?!"
+      The keeper's knuckles went white, the porcelain lid hit the flagstones and split cleanly in two, and only the hearth crackled in the sudden hush.
+    specDiag_d1_title: Diagnosis 1 · Telling Emotion Instead of Staging
+    specDiag_d1_before: Lin was furious; he felt completely betrayed and was filled with murderous rage.
+    specDiag_d1_after: Lin stared at the private seal on the final ledger page. His throat bobbed once; hairline cracks ticked through the porcelain cup between his fingers.
+    specDiag_d2_title: Diagnosis 2 · Adjective Overload
+    specDiag_d2_before: At the end of the pitch-black, freezing, dead-silent, endless corridor flickered an eerie, sinister, spine-chilling pale light.
+    specDiag_d2_after: The fluorescent tube at the far end blinked every three seconds, turning the puddle on the terrazzo floor into a cracked mirror.
+    specDiag_d3_title: Diagnosis 3 · POV Head-Hopping
+    specDiag_d3_before: Shen watched Gu closely, unaware that Gu was quietly calculating how to silence him half an hour later.
+    specDiag_d3_after: Shen watched Gu; Gu's right hand never rose above the table, and twice in thirty seconds his thumb pressed the watch crown peeking from his cuff.
+    specDiag_d4_title: Diagnosis 4 · Mechanical Stage Directions
+    specDiag_d4_before: He stood up, pushed back his chair, walked to the door, reached out to turn the knob, stepped outside, and closed the door behind him.
+    specDiag_d4_after: The chair scraped hard across the boards. He slammed the door without looking back, shaking dust from the frame.
+    specDiag_d5_title: Diagnosis 5 · On-the-Nose Thesis Dialogue
+    specDiag_d5_before: "\"You must understand that power is never free; whatever you gain you must pay for—that is the iron law of human nature.\""
+    specDiag_d5_after: "\"Before you sit in this chair, strike your brother's name from the Ministry roster. There isn't room up here for two clean reputations.\""
+  hindsight:
+    sectionTitle: Craft Memory & Author Directives (Hindsight)
+    sectionDesc: Manage permanent author directives, reinforced observations, and distilled mental charters; lock rules, promote scope, or retract with anti-relearn protection.
+    addDirectiveBtn: Add Directive
+    reflectNowBtn: Reflect Now
+    reflecting: Reflecting…
+    refreshBtn: Refresh craft memory
+    bridgeUnavailable: Local Hindsight memory bridge is unavailable in this preview; showing read-only empty state.
+    sandboxReadonlyNotice: Demo sandbox or read-only mode is active; craft memory is view-only and mutations are locked.
+    retryBtn: Retry
+    tombstoneNotice: "Retracted \"{label}\" and recorded {count} anti-relearn tombstone(s) so it will not be re-learned automatically."
+    dismissNotice: Dismiss notice
+    directiveContentLabel: Directive Content
+    directiveContentPlaceholder: "e.g., Avoid stock filler openings; keep combat paragraphs in tight close-third short sentences."
+    positiveReplacementLabel: Positive Replacement (Optional)
+    positiveReplacementPlaceholder: "e.g., Anchor emotion through concrete physical cues and tactile verbs."
+    domainLabel: Domain
+    scopeLabel: Scope
+    ratingScopeLabel: Rating Isolation
+    ratingGeneral: General Audience
+    ratingAdult: Adult-Only Track (Cannot Promote to Global)
+    lockOnCreateLabel: Lock immediately (prevent auto-override)
+    contentRequired: Enter directive content before saving.
+    saveDirectiveBtn: Save Directive
+    cancelBtn: Cancel
+    filterDomainLabel: Filter by domain
+    domainAll: All Domains
+    includeGlobalLabel: Include Cross-Book Global Memory
+    domain_prose_style: Prose & Style
+    domain_narrative_craft: Narrative Craft
+    domain_character_voice: Character Voice
+    domain_world_canon: World Canon
+    domain_opening_hook: Opening Hook
+    domain_global_habit: Global Habit
+    scope_chapter: Chapter
+    scope_project: Project
+    scope_global: Global
+    lockedLabel: Locked
+    lockBtn: Lock
+    unlockBtn: Unlock
+    promoteTo_project: Promote to Project
+    promoteTo_global: Promote to Global
+    retractBtn: Retract
+    replacementPrefix: "Use instead: {text}"
+    reinforceCount: "×{count}"
+    subtabDirectives: "Author Directives ({count})"
+    subtabObservations: "Observations ({count})"
+    subtabModels: "Mental Models ({count})"
+    subtabSelfEvolved: "AI Self-Evolved ({count})"
+    subtabHistory: "Conflict & History ({count})"
+    loading: Loading craft memory…
+    emptyDirectivesTitle: No Author Directives Yet
+    emptyDirectivesDesc: Click "Add Directive" above or state a lasting preference in co-creation to pin it permanently.
+    emptyObservationsTitle: No Reinforced Observations Yet
+    emptyObservationsDesc: Repeated prose edits and review feedback automatically crystallize into tracked observations here.
+    emptyModelsTitle: No Distilled Mental Models Yet
+    emptyModelsDesc: Click "Reflect Now" once memory units accumulate to synthesize compact standing craft charters.
+    emptySelfEvolvedTitle: No AI Self-Evolved Lessons Yet
+    emptySelfEvolvedDesc: Craft lessons distilled during autonomous self-revision appear here for review or one-click retraction.
+    emptyHistoryTitle: No Superseded or Retracted History
+    emptyHistoryDesc: Superseded preferences and retracted items stay recorded here so you can inspect or restore superseded rules.
+    model_prose_charter: Prose Charter
+    model_narrative_craft_charter: Narrative Craft Charter
+    model_character_voice_charter: Character Voice Charter
+    model_craft_evolution_ledger: AI Craft Evolution Ledger
+    modelVersion: "v{version}"
+    modelDirtyBadge: Needs Rebuild
+    selfEvolvedSubordinateNotice: Entries below were distilled autonomously during AI self-revision and remain strictly subordinate to your author directives. Retract any entry in one click to prevent re-learning.
+    subordinateBadge: Subordinate to Author Rules
+    status_active: Active
+    status_superseded: Superseded
+    status_retracted: Retracted
+    restoreSupersededBtn: Restore Superseded
+
+# ── chain ──
+# 09-13 子3 W3: writing-page timeline chain.* namespace (node names / segments /
+# phase layers / artifact copy). line-kind strings are pre-rendered Chinese and
+# pass through in both locales (D-f); UI-side enums (severity etc.) localize.
+chain:
+  segment:
+    plan: "Planning"
+    loop: "Self-review loop"
+    extract: "Extraction"
+    planInfo: "brief compile + independent review"
+    loopInfo: "converges in-loop · no chat round-trip"
+    extractInfo: "runs once on the final draft · auto after accept"
+  lap:
+    label: "Lap {n}"
+    historyHint: "Past laps folded by default · click to review"
+    summary: "{count} nodes · {decision}"
+    summaryWithReason: "{count} nodes · {decision} ({reason})"
+  phase:
+    research: "Investigating"
+    writing: "Writing"
+    declaration: "Declaring"
+    other: "Thinking"
+    live: "live"
+    doneReview: "done · reviewable"
+  node:
+    brief-compiler-node: "Brief compiler"
+    brief-reviewer-node: "Brief reviewer"
+    revision-optimizer-node: "Revision intent compiler"
+    draft-writer-agent: "Writer"
+    revision-guard-agent: "Revision guard"
+    lint-node: "AI-flavor lint"
+    multi-review-agent: "14-dim review"
+    completeness-verify-node: "Cross-arc completeness"
+    route-agent: "Route decision"
+    world-extractor-physical: "World extract · physical"
+    world-extractor-cognitive: "World extract · cognitive"
+    world-extractor-emotional: "World extract · emotional"
+    world-extractor-relational: "World extract · relational"
+    world-extractor-factional: "World extract · factional"
+    world-merge-node: "World merge"
+    emotion-verify-node: "Emotion verify"
+    promise-emergence-node: "Promise emergence"
+    arc-emergence-node: "Arc beats"
+    chapter-summary-node: "Chapter summary"
+    storytime-drift-node: "Storytime drift"
+    mention-ledger-node: "Mention ledger"
+    story-sync-agent: "Story sync"
+    feedback-ledger-node: "Feedback ledger"
+    post-write-extract: Compact post-write extract
+    post-write-settle: Compact post-write settle
+  sev:
+    hard: "Hard"
+    soft: "Soft"
+    block: "Hard"
+    warn: "Soft"
+    info: "Info"
+    missing: "Missing"
+    under-developed: "Under-developed"
+  thinking:
+    summary: "Thinking · {n} chars"
+    empty: "Thinking"
+  tools:
+    summary: "{n} tool calls"
+  prose:
+    label: "Prose stream"
+    generating: "Generating…"
+    words: "{n} chars"
+  artifact:
+    briefTitle: "Chapter brief"
+    findingsTitle: "Findings"
+    routeTitle: "Route decision"
+    lineTitle: "Output"
+    count: "{n}"
+    truncated: "truncated · {total} total"
+    briefSummary: "Artifact"
+    findingsSummary: "findings · {n}"
+    itemsSummary: "{label} · {n}"
+    routeSummary: "route · {decision}"
+    empty: "(empty)"
+  chip:
+    pass: "pass"
+    findings: "{hard} hard {soft} soft"
+    findingsHard: "{hard} hard"
+    findingsSoft: "{soft} soft"
+
+# ── lint ──
+lint:
+  # ── Toolbar ──
+  scan: "Scan manuscript"
+  scanning: "Scanning…"
+  classify: "Contextual judgment"
+  classifying: "Judging…"
+  classifyDisabledNoModel: "No model configured — enable a model in Models first (auto-picked when the review-judge slot is unset)"
+  classifyDisabledNoReport: "Run a full scan first"
+  degraded: "Contextual judgment degraded (no model / call failed) — static results remain fully usable"
+  reportAt: "Report at {time}"
+  # ── Severity filter ──
+  severityAll: "All"
+  severityHigh: "High"
+  severityMedium: "Medium"
+  severityLow: "Low"
+  severityEmpty: "No findings at this level"
+  issuesTitle: "Issues ({n})"
+  densityTitle: "Density fingerprints ({n})"
+  densityRow: "{hits} hits ({perKilo}/k chars)"
+  emptyReport: "No scan yet — click \"Scan manuscript\" to start."
+  noProject: "Open a project first."
+  # ── Scan coverage (batch-A field consumption) ──
+  skippedSummary: "Skipped {n} chapters (not scanned): {reasons}"
+  degradedChapters: "{n} chapters scanned in degraded mode (engine failure; results may be incomplete): {chapters}"
+  classifyPartial: "Contextual judgment partially covered (some rule groups unjudged)"
+  # ── Issue rows ──
+  locate: "{chapter} line {line}"
+  verdictBadge: "True positive {ratio}%"
+  groupCount: "×{n}"
+  suggestReplace: "Suggest: change to \"{text}\""
+  suggestDelete: "Suggest: delete"
+  truncated: "Truncated — {n} findings in total, showing the first 300; see the full diagnostic report for filtering and export."
+  openFailed: "Failed to open the chapter file"
+  # ── Mechanical fixes ──
+  fixesTitle: "Mechanical fixes (fixability:auto)"
+  fixPatchCount: "{n} patches ({del} deletions)"
+  fixDelete: "Delete"
+  fixReplace: "Replace"
+  noFixes: "No mechanically fixable findings in this scan."
+  applyFix: "Apply fixes"
+  applying: "Applying…"
+  noFixSelection: "Select at least one chapter to fix."
+  applySuccess: "Fixed {n} chapters."
+  confirmTitle: "Apply mechanical fixes"
+  confirmBody: "The following chapters' prose will be modified (deterministic replacements, no LLM):"
+  confirmChapter: "{chapter}: {n} patch(es)"
+  confirmDeletions: " ({n} deletions — matched text removed outright)"
+  confirm: "Apply"
+  cancel: "Cancel"
+  # ── Error codes (pattern A) ──
+  errorNoProject: "Project path missing."
+  errorProjectNotFound: "Project file unreadable (corrupt or missing) — reopen the project."
+  errorEngine: "Lint rulesets failed to load — retry or reinstall the app."
+  errorInvalidPatches: "Invalid fix patch payload — rescan and retry."
+  errorOperation: "Operation failed: {reason}"
+  flushFailed: "Failed to save pending editor edits before applying fixes (aborted to protect your draft): {reason}"
+
+# ── authorCalendar ──
+authorCalendar:
+  title: Calendar rules
+  description: Keep historical rules. Preview a new version and choose how each existing date should migrate.
+  notReady: Load the current project source before editing calendars.
+  create: New calendar from Gregorian rules
+  existing: Existing calendar version
+  choose: Choose…
+  name: Calendar name
+  domain: Story world / time domain
+  weekLength: Days in a week
+  weekStart: Weekday at day zero (starting at 0)
+  months: Months and festivals
+  segmentName: Name
+  days: Days
+  segmentKind: Kind
+  month: Month
+  festival: Festival
+  outsideWeek: Outside the weekly cycle
+  leapRules: Leap days and recurring months
+  occurrencePeriod: Show this month every N years (optional)
+  period: Recurrence period in years
+  residues: Years within the cycle, separated by commas (starting at 0)
+  addLeap: Add leap-day rule
+  removeLeap: Remove leap-day rule
+  addSegment: Add month or festival
+  removeSegment: Remove month or festival
+  unitsAndEras: Cycle, units and eras
+  cycleYears: Full repeating cycle in years
+  ticksPerDay: Smallest units in one day
+  unitName: Unit name
+  unitSize: Smallest units in this unit
+  addUnit: Add unit
+  removeUnit: Remove unit
+  label: Era name
+  startYear: First astronomical year
+  endYear: Last astronomical year
+  firstLabel: Label of the first year
+  direction: Year labels
+  forward: Count forward
+  backward: Count backward
+  addEra: Add era
+  removeEra: Remove era
+  newRevision: Edit as a new calendar version
+  affected: '{count} dated anchors use this version'
+  applyAll: Choose a migration rule for all affected anchors
+  perAnchor: Adjust each anchor separately
+  mode:
+    keep-old: Keep the old calendar interpretation
+    preserve-date: Keep the written date
+    preserve-coordinate: Keep the time coordinate
+  year: Year
+  day: Day
+  checkDate: Check a date against these rules
+  firstSegment: Check a day in the first month or festival of the draft calendar.
+  validDate: This date is valid under the draft rules.
+  invalidDate: This date is not valid under these rules.
+  previewRequired: A complete calendar preview is required before saving.
+  previewSummary: 'Preview: {calendars} retained calendar versions, {anchors} anchors and {plans} author plans. The project has not changed.'
+  preview: Preview
+  apply: Save previewed change
+  saved: Calendar change saved to the current project.
+  saveFailed: The calendar change was not saved. Your draft is retained.
+  stale: The project source changed. Keep this draft for reference or discard it and reload before previewing again.
+  discard: Discard this form
+  close: Close
+
+chapterSwipes:
+  pillLabel: "Draft {current}/{total}"
+  triggerAria: "View all chapter drafts (currently {current} of {total})"
+  prevTooltip: "Previous draft"
+  nextTooltip: "Next draft"
+  popoverTitle: "Chapter Drafts"
+  countLabel: "{count} drafts"
+  currentBadge: "Current"
+  charCount: "{count} chars"
+  compareBtn: "Compare"
+  hideCompareBtn: "Hide diff"
+  switchBtn: "Switch to draft"
+  diffHeader: "Diff preview vs current draft"
+  diffIdentical: "Identical to current draft"
+  switchedToast: "Switched to draft {current} of {total}"
+  switchFailedToast: "Failed to switch draft"
+  source:
+    pre_revision: "Before revision"
+    revised: "Revised"
+    draw_adopt: "Adopted variant"
+    partial_aborted: "Saved partial draft"
+    manual_snapshot: "Manual snapshot"
+
+conditionalFeedback:
+  sectionTitle: "Targeted Revision Notes"
+  sectionDesc: "Add a one-shot note for the next revision pass, or conditional rules triggered by characters, scene tags, or chapter types."
+  enabledBadge: "{count} active"
+  ephemeralActiveBadge: "One-shot note ready"
+  ephemeralTitle: "One-Shot Immediate Note"
+  ephemeralDesc: "Applied once on the next chapter review or revision pass and then cleared automatically; never consumed by inline edits."
+  ephemeralPlaceholder: "e.g. Tighten the rain-night dialogue by half on the next pass and show the protagonist's trembling hands..."
+  clearBtn: "Clear"
+  rulesTitle: "Conditional Revision Rules"
+  rulesDesc: "Matching rules are automatically injected into the selected writing and revision stages."
+  addRuleBtn: "Add Rule"
+  emptyHint: "No conditional revision rules yet. Click Add Rule to create targeted instructions by character, tag, or chapter type."
+  formTitleLabel: "Rule Title"
+  formTitlePlaceholder: "e.g. Restrained suspense dialogue"
+  formInstructionLabel: "Instruction"
+  formInstructionPlaceholder: "Write a clear, actionable writing or revision instruction..."
+  formScopesLabel: "Apply to Stages"
+  scope:
+    write: "Drafting"
+    review: "Review"
+    revise: "Revision"
+    inline_edit: "Inline Edit"
+  formConditionLabel: "Trigger Condition"
+  conditionAlways: "Always apply to all chapters"
+  conditionCharactersLabel: "Character IDs (comma-separated)"
+  conditionCharactersPlaceholder: "e.g. char-lin, char-shen"
+  conditionTagsLabel: "Scene Tags (comma-separated)"
+  conditionTagsPlaceholder: "e.g. confrontation, mystery, night"
+  conditionChapterKindsLabel: "Chapter Types"
+  chapterKind:
+    normal: "Mainline"
+    interlude: "Interlude"
+    prologue: "Prologue"
+    epilogue: "Epilogue"
+  formRatingScopeLabel: "Rating Scope"
+  ratingScope:
+    general: "General"
+    adult_only: "Adult track only"
+  saveRuleBtn: "Save Rule"
+  cancelBtn: "Cancel"
+  validationRequired: "Please fill in title and instruction, and choose at least one stage and trigger condition."
+  conditionAlwaysTag: "Always"
+  conditionFilteredTag: "Conditional"
+  metaCharacters: "Characters: {value}"
+  metaTags: "Tags: {value}"
+  metaKinds: "Chapters: {value}"
+  toggleRuleAria: "Toggle rule {title}"
+  editRuleAria: "Edit rule {title}"
+  deleteRuleAria: "Delete rule {title}"

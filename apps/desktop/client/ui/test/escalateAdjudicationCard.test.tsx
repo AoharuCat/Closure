@@ -20,6 +20,7 @@ import type { EscalateFindingsEntry } from '../src/shared/store/chainTimeline';
 
 const ENTRY: EscalateFindingsEntry = {
   source: 'reader-audit',
+  runId: 'run-reader-shown',
   route: 'escalate_user',
   chapterId: 'ch_001',
   items: [
@@ -53,11 +54,12 @@ function seed(entry: EscalateFindingsEntry | null = ENTRY) {
   } as any);
 }
 
-const getActions = () => useAppStore.getState() as unknown as {
-  reviewAcceptFinal: ReturnType<typeof vi.fn>;
-  reviewRedo: ReturnType<typeof vi.fn>;
-  reviewAbort: ReturnType<typeof vi.fn>;
-};
+const getActions = () =>
+  useAppStore.getState() as unknown as {
+    reviewAcceptFinal: ReturnType<typeof vi.fn>;
+    reviewRedo: ReturnType<typeof vi.fn>;
+    reviewAbort: ReturnType<typeof vi.fn>;
+  };
 
 beforeEach(() => {
   seed();
@@ -69,8 +71,9 @@ afterEach(() => {
 });
 
 const pickBtn = (itemIdx: number, choice: 'accept' | 'revise' | 'ignore') =>
-  screen.getAllByRole('group')[itemIdx]
-    ?.querySelector(`.writing-escalate-pc-btn--${choice}`) as HTMLElement;
+  screen
+    .getAllByRole('group')
+    [itemIdx]?.querySelector(`.writing-escalate-pc-btn--${choice}`) as HTMLElement;
 
 describe('EscalateAdjudicationCard — 渲染 + 路由（D-d）', () => {
   it('渲染 findings（数据源 = escalateFindingsBySession）+ 空勾选提交禁用', () => {
@@ -105,6 +108,7 @@ describe('EscalateAdjudicationCard — 渲染 + 路由（D-d）', () => {
     const call = getActions().reviewAcceptFinal.mock.calls[0];
     expect(call[0]).toBeUndefined();
     expect(call[1]).toBe('sess-esc');
+    expect(call[3]).toBe(ENTRY);
     expect(String(call[2])).toContain('#1');
     expect(String(call[2])).toContain('接受为真相');
     expect(getActions().reviewRedo).not.toHaveBeenCalled();
@@ -121,6 +125,7 @@ describe('EscalateAdjudicationCard — 渲染 + 路由（D-d）', () => {
     const call = getActions().reviewAcceptFinal.mock.calls[0];
     expect(call[0]).toBeUndefined();
     expect(call[1]).toBe('sess-esc');
+    expect(call[3]).toBe(ENTRY);
     expect(String(call[2])).toContain('以正文为准，翻转线接受');
     expect(String(call[2])).toContain('接受为真相');
   });
@@ -130,15 +135,17 @@ describe('EscalateAdjudicationCard — 渲染 + 路由（D-d）', () => {
 
     await userEvent.click(pickBtn(0, 'accept'));
     await userEvent.click(pickBtn(1, 'revise'));
-    await userEvent.type(
-      screen.getByPlaceholderText(/Supplement/),
-      '维持设定',
-    );
+    await userEvent.type(screen.getByPlaceholderText(/Supplement/), '维持设定');
 
     await userEvent.click(screen.getByRole('button', { name: /Submit picks/ }));
 
     expect(getActions().reviewRedo).toHaveBeenCalledTimes(1);
-    const [feedback, sid] = getActions().reviewRedo.mock.calls[0] as [string, string];
+    const [feedback, sid, source] = getActions().reviewRedo.mock.calls[0] as [
+      string,
+      string,
+      EscalateFindingsEntry,
+    ];
+    expect(source).toBe(ENTRY);
     expect(sid).toBe('sess-esc');
     expect(feedback).toBe(
       '#1 [林晚秋知道保险柜密码] 接受为真相；#2 [瞒了七年的翻转线] 修订\n补充说明：维持设定',
@@ -162,7 +169,7 @@ describe('EscalateAdjudicationCard — 渲染 + 路由（D-d）', () => {
   it('放弃 → reviewAbort(sid)；reviewResuming 在途全钮禁用', async () => {
     render(<EscalateAdjudicationCard sessionId="sess-esc" />);
     await userEvent.click(screen.getByRole('button', { name: /Abort chapter/ }));
-    expect(getActions().reviewAbort).toHaveBeenCalledWith('sess-esc');
+    expect(getActions().reviewAbort).toHaveBeenCalledWith('sess-esc', ENTRY);
 
     // 在途：勾选钮 + 提交 + 放弃全禁用。
     act(() => {

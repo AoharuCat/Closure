@@ -42,45 +42,120 @@ jobs:
           echo "Releasing version $VERSION"
           node scripts/set-version.mjs "$VERSION"
 
-      - name: Build renderer + main
-        run: pnpm --filter @orison/desktop-shell build
+      - name: Build offline visual dictionary
+        shell: bash
+        run: |
+          node scripts/build-visual-dictionary.mjs --offline-only
+          test -s apps/desktop/client/shell/resources/visual-kb/visual-dictionary.sqlite
 
-      # NSIS installer (x64 + arm64, arch single-sourced in electron-builder.yml)
-      # + latest.yml + blockmap, published straight to the GitHub Release
-      # (electron-updater feed). Release must NOT be a draft, or latest.yml is
-      # invisible to the updater. Bare `--win` is load-bearing: an explicit CLI
-      # target/arch list (the old `--win nsis --x64`) makes electron-builder
-      # return the raw CLI map as-is and IGNORE the per-target arch in the
-      # config, silently dropping arm64.
+      - name: Prepare & verify Windows local runtimes (llama.cpp b12676)
+        shell: bash
+        run: |
+          if [ -n "${CLOSURE_LOCAL_EMBEDDING_SOURCE:-}" ] && [ -d "${CLOSURE_LOCAL_EMBEDDING_SOURCE}" ]; then
+            node scripts/prepare-local-runtimes.mjs --stage --mode lite --source "${CLOSURE_LOCAL_EMBEDDING_SOURCE}" --force
+          else
+            echo "[release-windows] CLOSURE_LOCAL_EMBEDDING_SOURCE not set; staging official llama.cpp runtime (--skip-embedding)."
+            node scripts/prepare-local-runtimes.mjs --stage --mode lite --skip-embedding --force
+          fi
+          test -s apps/desktop/client/shell/resources/local-llama/catalog.json
+          test -s apps/desktop/client/shell/resources/local-llama/runtime/llama-server.exe
+
+      - name: Build renderer + main
+        env:
+          CLOSURE_OBSERVABILITY_BUILD_URL: ${{ (github.repository == 'AoharuCat/Closure' || github.repository == 'AoharuCat/Closure-private') && secrets.CLOSURE_OBSERVABILITY_BUILD_URL || '' }}
+          CLOSURE_OBSERVABILITY_INGEST_KEY: ${{ (github.repository == 'AoharuCat/Closure' || github.repository == 'AoharuCat/Closure-private') && secrets.CLOSURE_OBSERVABILITY_INGEST_KEY || '' }}
+        run: pnpm --filter @closure/desktop-shell build
+
+      # NSIS installer (x64 default in electron-builder.lite.yml) + latest.yml,
+      # published straight to the GitHub Release (electron-updater feed).
+      # Release must NOT be a draft, or latest.yml is invisible to the updater.
       - name: Build & publish NSIS installer
         working-directory: apps/desktop/client/shell
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: pnpm exec electron-builder --config electron-builder.yml --win --publish always
+        run: pnpm exec electron-builder --config electron-builder.lite.yml --win --publish always
+
+      # Windows ARM64 experimental installer — built separately with --publish never
+      # so it never collides with x64 Closure-Setup-${version}.exe or overwrites latest.yml.
+      - name: Build Windows ARM64 installer
+        working-directory: apps/desktop/client/shell
+        shell: bash
+        run: pnpm exec electron-builder --config electron-builder.lite.yml --win nsis --arm64 -c.win.artifactName='${productName}-Setup-${version}-win-arm64.${ext}' --publish never
 
       # Portable (green) build — secondary artifact, no self-update.
       - name: Build portable package
-        run: pnpm package:desktop:portable
+        env:
+          CLOSURE_OBSERVABILITY_BUILD_URL: ${{ (github.repository == 'AoharuCat/Closure' || github.repository == 'AoharuCat/Closure-private') && secrets.CLOSURE_OBSERVABILITY_BUILD_URL || '' }}
+          CLOSURE_OBSERVABILITY_INGEST_KEY: ${{ (github.repository == 'AoharuCat/Closure' || github.repository == 'AoharuCat/Closure-private') && secrets.CLOSURE_OBSERVABILITY_INGEST_KEY || '' }}
+        run: pnpm package:desktop:portable:lite
 
       - name: Zip portable build
         shell: pwsh
         run: |
           $version = "${{ github.ref_name }}"
-          $src = "release/portable/win-unpacked"
+          $src = "release/portable-lite/win-unpacked"
           if (-not (Test-Path $src)) { throw "Portable output not found at $src" }
           $zip = "release/Closure-portable-$version-win-x64.zip"
           Compress-Archive -Path "$src/*" -DestinationPath $zip -Force
           Write-Host "Created $zip"
 
-      - name: Attach portable zip to release
+      - name: Attach portable zip and ARM64 installer to release
         uses: softprops/action-gh-release@v2
         with:
-          files: release/Closure-portable-*.zip
+          files: |
+            release/Closure-portable-*.zip
+            release/Closure-Setup-*-win-arm64.exe
           draft: false
           generate_release_notes: true
+          body: |
+            Closure ${{ github.ref_name }} 多平台安装包与首次运行指南。
+
+            ### 安装包选型指南（Lite vs. Full）
+
+            | 安装包 | 适用人群 | 说明 |
+            | :--- | :--- | :--- |
+            | **`Closure-Setup-*.exe`** *(Windows x64 Lite)* | **推荐大多数 Windows 用户** | 标准轻量安装器（含完整创作 IDE、60 张白盒风格卡、20 本流派手册、架空地图与生图工作台，支持应用内自动更新；模型服务启动后按需配置）。 |
+            | **`Closure-Full-Setup-*.exe`** *(Windows x64 Full)* | **离线 / 弱网 / 重度本地资料用户** | 全套离线模型安装包（随包内置本地语义嵌入、重排、本地小模型运行时与离线 MinerU PDF 权重，开箱即用；由完整离线构建附挂）。 |
+            | **`Closure-portable-*-win-x64.zip`** | **Windows 免安装便携版** | 解压即用，不写入系统安装表，不含应用内自动更新。 |
+            | **`*-win-arm64.exe` / `*-mac-*.{dmg,zip}` / `*-linux-*.{AppImage,deb}`** | **macOS · Linux · ARM64 用户** | **实验性构建**：已通过 CI 编译与主进程启动冒烟验证，尚未覆盖全量真机深度实测。 |
+
+            ### 首次安装与升级必读
+
+            - **Windows SmartScreen 提示**：当前安装包暂未附加商业代码签名证书。首次打开若提示「Windows 已保护你的电脑」，请点击 **「更多信息」→「仍要运行」**。
+            - **macOS 未签名打开方式与手动升级**：macOS 产物暂未签名公证。将 `Closure.app` 拖入 `/Applications` 后若提示「已损坏」或无法打开，请在终端执行 `xattr -cr /Applications/Closure.app`；代码签名落地前暂不支持应用内自动更新，升级新版本请手动下载最新 `.dmg` 或 `.zip` 覆盖安装。
+            - **Linux 安装与密钥库提示（AppImage / `.deb`）**：
+              - **AppImage**：赋予可执行权限后直接启动（`chmod +x Closure-*.AppImage && ./Closure-*.AppImage`）。Ubuntu 24.04+ 因 AppArmor 限制非特权用户命名空间（userns），推荐优先安装 `.deb`；若需运行 `.AppImage` 且遇到 `setuid_sandbox_host` 报错，可配置本地 AppArmor profile 或附加 `--no-sandbox` 启动。
+              - **Debian / Ubuntu `.deb`**：执行 `sudo apt install ./Closure-*-linux-amd64.deb`（ARM64 请换用 `-arm64.deb`）安装，系统会自动补齐依赖并注册桌面快捷方式。
+              - **安全密钥存储**：Closure 在 Linux 上通过 `libsecret-1-0` 对接系统密钥环（GNOME Keyring / KWallet）加密 API 密钥；在最小化桌面或无头环境中请先安装并解锁 `gnome-keyring`（或 `kwalletmanager`），否则无法安全持久化 API 密钥。
+            - **升级提示**：升级前请先备份作品与配置。
+            - **官网与完整更新日志**：[Closure 官方网站与指南](https://aoharucat.github.io/Closure/) · [完整更新日志（`CHANGELOG.md`）](https://github.com/AoharuCat/Closure/blob/${{ github.ref_name }}/CHANGELOG.md)
+
+            ---
+
+            Closure ${{ github.ref_name }} release packages, installation notes, and upgrade guidance.
+
+            ### Choosing Your Package (Lite vs. Full)
+
+            | Artifact | Best For | Notes |
+            | :--- | :--- | :--- |
+            | **`Closure-Setup-*.exe`** *(Windows x64 Lite)* | **Recommended for most Windows users** | Standard lightweight installer with the full Narrative IDE, 60 white-box style cards, 20 genre playbooks, World Atlas, Visual Studio, and in-app auto-update; configure models on demand after launch. |
+            | **`Closure-Full-Setup-*.exe`** *(Windows x64 Full)* | **Offline / air-gapped / heavy local PDF workflows** | Full offline model bundle shipping local embedding, reranker, local small-model runtime, and offline MinerU PDF weights out of the box (attached via maintainer offline release builds). |
+            | **`Closure-portable-*-win-x64.zip`** | **Portable Windows workflows** | Unzip and run directly without system installation; does not include in-app auto-update. |
+            | **`*-win-arm64.exe` / `*-mac-*.{dmg,zip}` / `*-linux-*.{AppImage,deb}`** | **macOS · Linux · ARM64 users** | **Experimental builds**: verified via CI compilation and Electron main-process startup smoke tests, pending comprehensive hardware testing. |
+
+            ### Installation & Upgrade Notes
+
+            - **Windows SmartScreen**: Installers are currently unsigned. If Windows SmartScreen appears on first launch, click **More info → Run anyway**.
+            - **macOS Gatekeeper & Manual Updates**: macOS builds are unsigned and unnotarized. After dragging `Closure.app` into `/Applications`, run `xattr -cr /Applications/Closure.app` in Terminal before opening; in-app auto-update is unavailable on macOS until code signing lands — download the latest `.dmg` or `.zip` manually to upgrade.
+            - **Linux Installation & Keyring Notes (AppImage / `.deb`)**:
+              - **AppImage**: Mark executable and launch directly (`chmod +x Closure-*.AppImage && ./Closure-*.AppImage`). On Ubuntu 24.04+ (AppArmor unprivileged userns restrictions), installing the `.deb` package is recommended; if you need to run `.AppImage` and encounter a `setuid_sandbox_host` error, configure a local AppArmor profile or launch with `--no-sandbox`.
+              - **Debian / Ubuntu `.deb`**: Install with `sudo apt install ./Closure-*-linux-amd64.deb` (use `-arm64.deb` on ARM64) to resolve dependencies and register desktop integration automatically.
+              - **Secure Secret Storage**: On Linux, Closure encrypts API keys through `libsecret-1-0` backed by GNOME Keyring or KWallet. On minimal desktops or headless sessions, install and unlock `gnome-keyring` (or `kwalletmanager`) so API keys can be persisted securely.
+            - **Upgrade Notes**: Back up your projects and configuration before upgrading.
+            - **Website & Full Changelog**: [Official Website & Guides](https://aoharucat.github.io/Closure/en/) · [Full Bilingual `CHANGELOG.md`](https://github.com/AoharuCat/Closure/blob/${{ github.ref_name }}/CHANGELOG.md)
 
   # macOS 在单一 runner 上一次性打包 arm64 + x64 的 dmg + zip（zip 备妥 electron-updater
-  # mac 更新所需 feed 形态，latest-mac.yml 引用；target/arch 单源在 electron-builder.yml）。
+  # mac 更新所需 feed 形态，latest-mac.yml 引用；target/arch 单源在 electron-builder.lite.yml）。
   # 产物未签名（identity: null + 下方 CSC 自动发现关闭）——electron-updater 在 macOS
   # 拒绝安装未签名构建，mac 更新链在签名落地前不可用（升级须手动下载），zip 只是
   # feed 形态的必要非充分条件。两架构同次构建产出单份 latest-mac.yml。
@@ -101,10 +176,17 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
-      # See windows job: rebuild the native binding so a warm pnpm cache can't
-      # ship a better-sqlite3 without its compiled .node file.
-      - name: Rebuild native modules (better-sqlite3)
-        run: pnpm rebuild -r better-sqlite3
+      # Do NOT run unconditional `pnpm rebuild -r better-sqlite3` on macos-latest (arm64):
+      # compiling a host-arch build/Release/better_sqlite3.node would poison cross-built
+      # mac-x64 bundles. better-sqlite3 13+ ships N-API prebuilds for both darwin-arm64
+      # and darwin-x64; verify both exist and ensure build/Release is absent.
+      - name: Verify better-sqlite3 N-API prebuilds (arm64 + x64)
+        shell: bash
+        run: |
+          PREBUILDS_DIR="apps/desktop/client/shell/node_modules/better-sqlite3/prebuilds"
+          test -s "${PREBUILDS_DIR}/darwin-arm64.node"
+          test -s "${PREBUILDS_DIR}/darwin-x64.node"
+          rm -rf apps/desktop/client/shell/node_modules/better-sqlite3/build/Release
 
       - name: Inject version from tag
         shell: bash
@@ -113,24 +195,56 @@ jobs:
           echo "Releasing version $VERSION"
           node scripts/set-version.mjs "$VERSION"
 
-      - name: Build renderer + main
-        run: pnpm --filter @orison/desktop-shell build
+      - name: Build offline visual dictionary
+        shell: bash
+        run: |
+          node scripts/build-visual-dictionary.mjs --offline-only
+          test -s apps/desktop/client/shell/resources/visual-kb/visual-dictionary.sqlite
 
-      # Alpha 无 Apple 证书：CSC_IDENTITY_AUTO_DISCOVERY=false 关闭自动签名，
-      # 配合 electron-builder.yml 中 mac.identity=null，产出未签名 dmg/zip。
+      - name: Build renderer + main
+        env:
+          CLOSURE_OBSERVABILITY_BUILD_URL: ${{ (github.repository == 'AoharuCat/Closure' || github.repository == 'AoharuCat/Closure-private') && secrets.CLOSURE_OBSERVABILITY_BUILD_URL || '' }}
+          CLOSURE_OBSERVABILITY_INGEST_KEY: ${{ (github.repository == 'AoharuCat/Closure' || github.repository == 'AoharuCat/Closure-private') && secrets.CLOSURE_OBSERVABILITY_INGEST_KEY || '' }}
+        run: pnpm --filter @closure/desktop-shell build
+
+      # Conditional code signing: if MAC_CSC_LINK is configured, pass CSC_LINK/CSC_KEY_PASSWORD
+      # to sign with Hardened Runtime + build/entitlements.mac*.plist; otherwise explicitly
+      # disable discovery and set mac.identity=null for unsigned dmg/zip artifacts.
       - name: Build & publish macOS app
         working-directory: apps/desktop/client/shell
+        shell: bash
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          CSC_IDENTITY_AUTO_DISCOVERY: "false"
-        run: pnpm exec electron-builder --config electron-builder.yml --mac --publish always
+          MAC_CSC_LINK: ${{ secrets.MAC_CSC_LINK }}
+          MAC_CSC_KEY_PASSWORD: ${{ secrets.MAC_CSC_KEY_PASSWORD }}
+        run: |
+          if [ -n "${MAC_CSC_LINK:-}" ]; then
+            export CSC_LINK="${MAC_CSC_LINK}"
+            export CSC_KEY_PASSWORD="${MAC_CSC_KEY_PASSWORD:-}"
+            pnpm exec electron-builder --config electron-builder.lite.yml --mac --publish always
+          else
+            export CSC_IDENTITY_AUTO_DISCOVERY=false
+            pnpm exec electron-builder --config electron-builder.lite.yml --mac -c.mac.identity=null --publish always
+          fi
 
-  # Linux 在 x64 runner 上打包 AppImage（跨发行版免安装格式；x64 + arm64 单源在
-  # electron-builder.yml，arm64 产物为理论级——预编译原料在位、无真机验证）。
+      - name: Verify packaged macOS .app bundles (arm64 + x64)
+        shell: bash
+        run: |
+          node scripts/verify-mac-app-bundle.mjs --app-dir release/mac-arm64 --arch arm64
+          node scripts/verify-mac-app-bundle.mjs --app-dir release/mac --arch x64
+
+  # Linux 在 x64 runner 上同时打包 AppImage 与 .deb（x64 + arm64 单源在
+  # electron-builder.lite.yml，arm64 产物为理论级——预编译原料在位、无真机验证）。
   release-linux:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+
+      - name: Install Linux packaging tools (fakeroot / dpkg / squashfs-tools)
+        shell: bash
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends fakeroot dpkg squashfs-tools
 
       - name: Setup pnpm
         uses: pnpm/action-setup@v4
@@ -156,11 +270,48 @@ jobs:
           echo "Releasing version $VERSION"
           node scripts/set-version.mjs "$VERSION"
 
-      - name: Build renderer + main
-        run: pnpm --filter @orison/desktop-shell build
+      - name: Build offline visual dictionary
+        shell: bash
+        run: |
+          node scripts/build-visual-dictionary.mjs --offline-only
+          test -s apps/desktop/client/shell/resources/visual-kb/visual-dictionary.sqlite
 
-      - name: Build & publish Linux AppImage
+      - name: Build renderer + main
+        env:
+          CLOSURE_OBSERVABILITY_BUILD_URL: ${{ (github.repository == 'AoharuCat/Closure' || github.repository == 'AoharuCat/Closure-private') && secrets.CLOSURE_OBSERVABILITY_BUILD_URL || '' }}
+          CLOSURE_OBSERVABILITY_INGEST_KEY: ${{ (github.repository == 'AoharuCat/Closure' || github.repository == 'AoharuCat/Closure-private') && secrets.CLOSURE_OBSERVABILITY_INGEST_KEY || '' }}
+        run: pnpm --filter @closure/desktop-shell build
+
+      - name: Build & publish Linux AppImage and deb
         working-directory: apps/desktop/client/shell
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: pnpm exec electron-builder --config electron-builder.yml --linux --publish always
+        run: pnpm exec electron-builder --config electron-builder.lite.yml --linux --publish always
+
+      - name: Verify Linux release artifacts & zero foreign binaries
+        shell: bash
+        run: |
+          set -euo pipefail
+          VERSION="${GITHUB_REF_NAME#v}"
+          for artifact in \
+            "release/Closure-${VERSION}-linux-x86_64.AppImage" \
+            "release/Closure-${VERSION}-linux-arm64.AppImage" \
+            "release/Closure-${VERSION}-linux-amd64.deb" \
+            "release/Closure-${VERSION}-linux-arm64.deb" \
+            "release/latest-linux.yml"; do
+            test -s "${artifact}" || { echo "[release-linux] FAIL: missing or empty artifact ${artifact}"; exit 1; }
+          done
+          dpkg-deb --info "release/Closure-${VERSION}-linux-amd64.deb" | grep -q 'libsecret-1-0'
+          for unpacked in release/linux-unpacked release/linux-arm64-unpacked; do
+            if [ -d "${unpacked}" ]; then
+              FOREIGN=$(find "${unpacked}" -type f \( -iname '*.dll' -o -iname '*.exe' -o -iname '*.dylib' \))
+              if [ -n "${FOREIGN}" ]; then
+                echo "[release-linux] FAIL: foreign binaries found in ${unpacked}:"
+                echo "${FOREIGN}"
+                exit 1
+              fi
+            fi
+          done
+          test -s "release/linux-unpacked/resources/app.asar.unpacked/node_modules/@photostructure/sqlite-vec/dist/linux-x64/vec0.so"
+          test -s "release/linux-arm64-unpacked/resources/app.asar.unpacked/node_modules/@photostructure/sqlite-vec/dist/linux-arm64/vec0.so"
+          echo "[release-linux] PASS: Linux AppImage + deb artifacts and zero-foreign-binary checks succeeded."

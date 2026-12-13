@@ -15,9 +15,24 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { rmBestEffort } from './rmBestEffort';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { researchNetConfigSchema } from '@orison/shared-contracts';
+import { researchNetConfigSchema } from '@closure/shared-contracts';
 
-const { handle, safeStorage, setProxy, defaultSetProxy, fromPartition, reindexAll, reindexAllCraft, reindexAssetCards, reindexAllSettingMd, getProjectById, getProject, getDb, warn, info } = vi.hoisted(() => ({
+const {
+  handle,
+  safeStorage,
+  setProxy,
+  defaultSetProxy,
+  fromPartition,
+  reindexAll,
+  reindexAllCraft,
+  reindexAssetCards,
+  reindexAllSettingMd,
+  getProjectById,
+  getProject,
+  getDb,
+  warn,
+  info,
+} = vi.hoisted(() => ({
   handle: vi.fn(),
   safeStorage: {
     isEncryptionAvailable: vi.fn(() => false),
@@ -99,7 +114,9 @@ describe('researchNetConfigSchema', () => {
   });
 
   it('custom WITH proxyUrl passes; off tolerates a stale proxyUrl', () => {
-    expect(researchNetConfigSchema.parse({ proxyMode: 'custom', proxyUrl: ' http://127.0.0.1:7890 ' })).toEqual({
+    expect(
+      researchNetConfigSchema.parse({ proxyMode: 'custom', proxyUrl: ' http://127.0.0.1:7890 ' }),
+    ).toEqual({
       proxyMode: 'custom',
       proxyUrl: 'http://127.0.0.1:7890',
     });
@@ -118,7 +135,11 @@ describe('research-net.yaml sidecar', () => {
   });
 
   it('write → read round-trips all three tiers', () => {
-    writeResearchNetConfig({ proxyMode: 'custom', proxyUrl: 'socks5://127.0.0.1:1080', proxyBypass: '*.corp.example' });
+    writeResearchNetConfig({
+      proxyMode: 'custom',
+      proxyUrl: 'socks5://127.0.0.1:1080',
+      proxyBypass: '*.corp.example',
+    });
     expect(readResearchNetConfig()).toEqual({
       proxyMode: 'custom',
       proxyUrl: 'socks5://127.0.0.1:1080',
@@ -183,7 +204,11 @@ describe('applyResearchProxy', () => {
   });
 
   it('custom → proxyRules + bypassList = default loopback + custom entries', () => {
-    applyResearchProxy({ proxyMode: 'custom', proxyUrl: 'http://127.0.0.1:7890', proxyBypass: '*.corp.example,10.0.0.0/8' });
+    applyResearchProxy({
+      proxyMode: 'custom',
+      proxyUrl: 'http://127.0.0.1:7890',
+      proxyBypass: '*.corp.example,10.0.0.0/8',
+    });
     expect(setProxy).toHaveBeenCalledWith({
       proxyRules: 'http://127.0.0.1:7890',
       proxyBypassRules: `${DEFAULT_PROXY_BYPASS},*.corp.example,10.0.0.0/8`,

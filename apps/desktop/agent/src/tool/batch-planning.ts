@@ -1,22 +1,11 @@
 import {
   resolveChapterIdForEpisode,
+  shouldExcludeChapterFromTrack,
   type ResolvableChapter,
   type ResolvableEpisode,
   type SceneGraph,
   type SceneNode,
-} from '@orison/shared-contracts';
-
-// ── Story 3.5（design §3.3 / §6）：批量场列表解析 + 场→章分组（纯代码，ADR-3）──
-//
-// 线→锚点有序场解析：沿 lineTag 选线内场 → 前向边（CAUSAL/SUSPENSE）拓扑序 → 截到（含）下一 typed
-// 锚点（core-anchor / secondary-anchor / fork-point）。边界确定性质疑（「写到哪」的创作语义）归
-// leader——工具三选择器（lineTag / targetAnchorSceneId / sceneIds）给 leader 全控空间。
-//
-// 场→章分组（M:N 关键映射，1.8 presentationSpans）：批量按场迭代（判轻重单位），write_chapter 按章写
-// （章是发布单位）——一章只写一次；场无章映射（新场未指派章）→ graceful 上报，leader 作为一次咨询处理。
-//
-// 范式判据（ADR-3）：拓扑排序 / 边界截断 / ref 解析 = 纯代码结构查询（零语义判断——「写到哪算合适」
-// 「这场重不重要」不在此判）。
+} from '@closure/shared-contracts';
 
 /** 单批场数上限（design §6：预算上限，超限 graceful 拒——leader 换更近锚点 / 显式 sceneIds）。 */
 export const BATCH_SCENE_CAP = 8;
@@ -32,6 +21,10 @@ export interface BatchScenePlanInput {
   targetAnchorSceneId?: string;
   /** 显式场列表（全控——顺序仍解析为拓扑序）。 */
   sceneIds?: string[];
+  /** 是否允许成人解限轨（Fail-Closed：false 时排除或拒绝 internal_unlocked 场）。 */
+  allowAdult?: boolean;
+  /** 可选场景级轨道映射（来自外部章元数据），与 SceneNode 自身轨道标记共同生效。 */
+  sceneTrackBySceneId?: ReadonlyMap<string, 'public_platform' | 'internal_unlocked'>;
 }
 
 export type BatchScenePlanFailureReason =
@@ -41,7 +34,8 @@ export type BatchScenePlanFailureReason =
   | 'anchor-not-in-selection'
   | 'scene-not-found'
   | 'empty-selection'
-  | 'cap-exceeded';
+  | 'cap-exceeded'
+  | 'mixed-rating-tracks';
 
 export type BatchScenePlanResult =
   | { ok: true; orderedSceneIds: string[]; targetAnchorSceneId?: string; lineTag?: string }
@@ -111,9 +105,67 @@ function topoSortSelected(graph: SceneGraph, selected: Set<string>): string[] {
  *
  * cap 检查**不在本函数**（调用方 tool 守门——本函数保持纯解析，测试面小）。
  */
+function isSceneInternalUnlocked(
+  node: SceneNode | undefined,
+  sceneTrackBySceneId?: ReadonlyMap<string, 'public_platform' | 'internal_unlocked'>,
+): boolean {
+  if (!node) return false;
+  const mapped = sceneTrackBySceneId?.get(node.id);
+  if (mapped === 'internal_unlocked') return true;
+  if (mapped === 'public_platform') return false;
+  const rec = node as unknown as Record<string, unknown>;
+  return shouldExcludeChapterFromTrack(
+    {
+      distributionMode:
+        typeof rec.distributionMode === 'string'
+          ? rec.distributionMode
+          : typeof rec.distribution_mode === 'string'
+            ? rec.distribution_mode
+            : undefined,
+      canonMemoryPolicy:
+        typeof rec.canonMemoryPolicy === 'string'
+          ? rec.canonMemoryPolicy
+          : typeof rec.canon_memory_policy === 'string'
+            ? rec.canon_memory_policy
+            : undefined,
+      explicitAdult: rec.explicitAdult === true || rec.adultOnly === true,
+      ratingScope:
+        typeof rec.ratingScope === 'string'
+          ? rec.ratingScope
+          : typeof rec.rating_scope === 'string'
+            ? rec.rating_scope
+            : undefined,
+    },
+    'dual_track_public',
+  );
+}
+
 export function resolveBatchScenePlan(input: BatchScenePlanInput): BatchScenePlanResult {
-  const { sceneGraph } = input;
+  const { sceneGraph, allowAdult, sceneTrackBySceneId } = input;
   const nodeById = new Map(sceneGraph.nodes.map((n) => [n.id, n]));
+  const isAdultScene = (id: string) =>
+    isSceneInternalUnlocked(nodeById.get(id), sceneTrackBySceneId);
+  const validateHomogeneousBatch = (
+    ids: string[],
+  ): { ok: false; reason: 'mixed-rating-tracks'; detail: string } | null => {
+    const adultIds = ids.filter(isAdultScene);
+    const publicIds = ids.filter((id) => !isAdultScene(id));
+    if (allowAdult === false && adultIds.length > 0) {
+      return {
+        ok: false,
+        reason: 'mixed-rating-tracks',
+        detail: `公开轨批量计划禁止包含内部解限场：${adultIds.join(', ')}`,
+      };
+    }
+    if (adultIds.length > 0 && publicIds.length > 0) {
+      return {
+        ok: false,
+        reason: 'mixed-rating-tracks',
+        detail: `单次批量计划禁止混排公开轨场（${publicIds.join(', ')}）与内部解限场（${adultIds.join(', ')}）`,
+      };
+    }
+    return null;
+  };
 
   // ── 选择集 ──
   let selected: Set<string>;
@@ -123,27 +175,56 @@ export function resolveBatchScenePlan(input: BatchScenePlanInput): BatchScenePla
     // 显式列表（全控）：逐 id 存在性校验。
     const missing = input.sceneIds.filter((id) => !nodeById.has(id));
     if (missing.length > 0) {
-      return { ok: false, reason: 'scene-not-found', detail: `scene_graph 中不存在这些场：${missing.join(', ')}` };
+      return {
+        ok: false,
+        reason: 'scene-not-found',
+        detail: `scene_graph 中不存在这些场：${missing.join(', ')}`,
+      };
     }
     selected = new Set(input.sceneIds);
   } else if (input.targetAnchorSceneId || input.lineTag) {
     if (input.lineTag) {
       const line = sceneGraph.lines.find((l) => l.id === input.lineTag);
       if (!line) {
-        return { ok: false, reason: 'line-not-found', detail: `scene_graph 中不存在线「${input.lineTag}」（检查 lineTag 拼写，或先建线）` };
+        return {
+          ok: false,
+          reason: 'line-not-found',
+          detail: `scene_graph 中不存在线「${input.lineTag}」（检查 lineTag 拼写，或先建线）`,
+        };
       }
       lineTag = input.lineTag;
-      selected = new Set(sceneGraph.nodes.filter((n) => n.lineTags.includes(input.lineTag!)).map((n) => n.id));
+      selected = new Set(
+        sceneGraph.nodes.filter((n) => n.lineTags.includes(input.lineTag!)).map((n) => n.id),
+      );
     } else {
       // 只有显式锚点、无线 → 全图场为候选（锚点边界仍截断）。
       selected = new Set(sceneGraph.nodes.map((n) => n.id));
     }
   } else {
-    return { ok: false, reason: 'no-selector', detail: 'start_batch 需要 lineTag / targetAnchorSceneId / sceneIds 至少一个' };
+    return {
+      ok: false,
+      reason: 'no-selector',
+      detail: 'start_batch 需要 lineTag / targetAnchorSceneId / sceneIds 至少一个',
+    };
+  }
+
+  if (allowAdult === false && !input.sceneIds) {
+    if (input.targetAnchorSceneId && isAdultScene(input.targetAnchorSceneId)) {
+      return {
+        ok: false,
+        reason: 'mixed-rating-tracks',
+        detail: `公开轨批量计划禁止以内部解限场「${input.targetAnchorSceneId}」为目标锚点`,
+      };
+    }
+    selected = new Set([...selected].filter((id) => !isAdultScene(id)));
   }
 
   if (selected.size === 0) {
-    return { ok: false, reason: 'empty-selection', detail: lineTag ? `线「${lineTag}」上没有场` : '选定范围为空' };
+    return {
+      ok: false,
+      reason: 'empty-selection',
+      detail: lineTag ? `线「${lineTag}」上没有场` : '选定范围为空',
+    };
   }
 
   const ordered = topoSortSelected(sceneGraph, selected);
@@ -159,7 +240,15 @@ export function resolveBatchScenePlan(input: BatchScenePlanInput): BatchScenePla
       };
     }
     const idx = ordered.indexOf(anchorId);
-    return { ok: true, orderedSceneIds: ordered.slice(0, idx + 1), targetAnchorSceneId: anchorId, ...(lineTag ? { lineTag } : {}) };
+    const sliced = ordered.slice(0, idx + 1);
+    const trackError = validateHomogeneousBatch(sliced);
+    if (trackError) return trackError;
+    return {
+      ok: true,
+      orderedSceneIds: sliced,
+      targetAnchorSceneId: anchorId,
+      ...(lineTag ? { lineTag } : {}),
+    };
   }
 
   // lineTag（无显式锚点）→ 截到拓扑序上第一个 typed 锚点（含）。无锚点 → 需澄清（design：无 anchor graceful）。
@@ -174,9 +263,12 @@ export function resolveBatchScenePlan(input: BatchScenePlanInput): BatchScenePla
       detail: `线「${lineTag}」上没有 typed 锚点（core-anchor / secondary-anchor / fork-point），无法确定批量边界——请作者指一个收束点（可用 targetAnchorSceneId 传任意场）`,
     };
   }
+  const sliced = ordered.slice(0, anchorIdx + 1);
+  const trackError = validateHomogeneousBatch(sliced);
+  if (trackError) return trackError;
   return {
     ok: true,
-    orderedSceneIds: ordered.slice(0, anchorIdx + 1),
+    orderedSceneIds: sliced,
     targetAnchorSceneId: ordered[anchorIdx],
     ...(lineTag ? { lineTag } : {}),
   };
@@ -197,8 +289,6 @@ export function resolveSceneEpisodeCandidates(
   }
   return node.episodeId ? [node.episodeId] : [];
 }
-
-// ── 场→章分组（design §3.3 M:N）──
 
 export interface ChapterGroupResult {
   /** sceneId → chapterId（写章目标；一章多场 → write_chapter 一次带该章全部待写场）。 */
@@ -234,7 +324,6 @@ export function groupScenesByChapter(
       unmappedSceneIds.push(sceneId);
       continue;
     }
-    // episode 候选（CR-016：统一用 resolveSceneEpisodeCandidates——非空 spans 优先，空 [] 回退直挂）。
     const episodeCandidates = resolveSceneEpisodeCandidates(node);
     // 按 episode.index 升序（index 缺 / 非数排最后——防御，schema 保证 int nonnegative 但缺字段容错）。
     const withIndex = episodeCandidates

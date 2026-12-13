@@ -1,16 +1,4 @@
-/**
- * Story 5.2（BMad CR Edge-1 fix，mirror 6.3 CR-6a infoReleasePatchRouting）：non-auto mode emotion_curve patch UI surfacing。
- *
- * write_chapter 在 non-auto mode 下 Director 产 emotion_curve 目标弧后不调写工具（D8），在 tool result metadata 挂
- * `emotionCurvePatch = {type:'field_patch', field:'emotion_curve', action:'set', data: mergedCurve}`。
- *
- * agentSessionSlice 的 tool-result 路由原本只读 `meta.infoReleasePatch`（6.3）不读 `meta.emotionCurvePatch`
- * → Director emotion plan 不进 PatchReview（non-auto 模式静默丢失）。本测验证新增 emotionCurvePatch 读取分支
- * （agentSessionSlice.ts:459-470）：surface 成 fieldPatchEntry（field='emotion_curve', action='set'）→ setPendingPatch
- * → PatchReviewPanel 可审阅。复用 creativeFieldsSlice.syncField('emotion_curve') 持久化路径。
- *
- * 照 infoReleasePatchRouting.test.tsx 模式（full appStore + stream event emit）。
- */
+/** Retired envelopes remain exact readable tool history; they do not stage approvals or mutate formal fields. */
 import { act, cleanup, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -19,7 +7,7 @@ const apiMocks = vi.hoisted(() => ({
   fetchAgentSession: vi.fn(),
   setAgentSessionMode: vi.fn(async () => ({ ok: true })),
   setAgentSessionBehaviorMode: vi.fn(async () => ({ ok: true })),
-  deleteAgentSession: vi.fn(async () => true),
+  deleteAgentSession: vi.fn(async (id: string) => ({ ok: true, deleted: [id] })),
   listAgentSessions: vi.fn(async () => []),
   streamAgentMessage: vi.fn(async () => ({ status: 'completed' })),
 }));
@@ -31,15 +19,34 @@ import { handleAgentStreamEvent, __clearAgentEventTracks } from '../src/shared/s
 import type { AgentStreamEvent } from '../src/shared/api/agent';
 
 describe('Story 5.2 - write_chapter emotionCurvePatch metadata 路由（non-auto）', () => {
+  let expectedTool: { id: string; results: unknown[] } | undefined;
+  let beforeTool: ReturnType<typeof useAppStore.getState> | undefined;
+  const assertRetainedTool = () => {
+    if (!expectedTool || !beforeTool) throw new Error('Expected an actual emitted tool event');
+    const current = useAppStore.getState();
+    const sid = current.agentSessionId ?? '';
+    const retained = current.agentMessages.find((message) => message.id === expectedTool!.id);
+    expect(retained?.toolResults).toEqual(expectedTool.results);
+    expect(current.pendingPatchBySession[sid]).toBe(beforeTool.pendingPatchBySession[sid]);
+    expect(current.pausedReviewBySession[sid]).toBe(beforeTool.pausedReviewBySession[sid]);
+    expect(current.creativeFields).toBe(beforeTool.creativeFields);
+    expect(current.fieldMetadata).toBe(beforeTool.fieldMetadata);
+    if (!retained) throw new Error('Original tool history was lost');
+    return retained;
+  };
   const emitStreamEvent = (event: AgentStreamEvent): void => {
-  // dogfood T1 Stage 3：路由测试直驱全局分发器（事件带 sessionId+projectPath 进活跃分支）。
-  const s = useAppStore.getState();
-  handleAgentStreamEvent(useAppStore, {
-    ...event,
-    sessionId: s.agentSessionId ?? '',
-    projectPath: s.currentProject?.path,
-  });
-};
+    if (event.type === 'tool') {
+      expectedTool = structuredClone(event.data as { id: string; results: unknown[] });
+      beforeTool = useAppStore.getState();
+    }
+    // dogfood T1 Stage 3：路由测试直驱全局分发器（事件带 sessionId+projectPath 进活跃分支）。
+    const s = useAppStore.getState();
+    handleAgentStreamEvent(useAppStore, {
+      ...event,
+      sessionId: s.agentSessionId ?? '',
+      projectPath: s.currentProject?.path,
+    });
+  };
 
   beforeEach(() => {
     __clearAgentEventTracks();
@@ -48,7 +55,7 @@ describe('Story 5.2 - write_chapter emotionCurvePatch metadata 路由（non-auto
     apiMocks.createAgentSession.mockResolvedValue({ id: 'session-1', messages: [] });
     apiMocks.streamAgentMessage.mockImplementation(async () => ({ status: 'completed' }));
     (globalThis as any).window = globalThis.window ?? {};
-    (window as any).orisonDesktop = { abortAgentRun: vi.fn() };
+    (window as any).closureDesktop = { agent: { abortAgentRun: vi.fn() } };
 
     useAppStore.setState({
       currentProject: { projectId: 'p1', name: 'P', path: '/proj', type: 'novel' },
@@ -59,7 +66,7 @@ describe('Story 5.2 - write_chapter emotionCurvePatch metadata 路由（non-auto
       agentError: null,
       agentMode: 'suggest',
       pendingPatchBySession: {},
-                  fieldMetadata: {},
+      fieldMetadata: {},
       pausedReviewBySession: {},
       reviewResuming: false,
       resolvedLocale: 'zh-CN',
@@ -71,7 +78,7 @@ describe('Story 5.2 - write_chapter emotionCurvePatch metadata 路由（non-auto
     vi.restoreAllMocks();
   });
 
-  it('write_chapter tool result 带 emotionCurvePatch metadata -> pendingPatch 落 emotion_curve entry（field=set）', async () => {
+  it('retains the entire historical emotion curve without staging or applying it', async () => {
     const sending = useAppStore.getState().sendAgentMessage('请写第 1 章');
     await waitFor(() => expect(useAppStore.getState().agentSessionId).not.toBeNull());
 
@@ -101,7 +108,9 @@ describe('Story 5.2 - write_chapter emotionCurvePatch metadata 路由（non-auto
                       {
                         refId: 'sc_1',
                         sceneMood: '压抑',
-                        characters: [{ characterId: 'char_main', emotion: '恐惧', emotionEnd: '决心' }],
+                        characters: [
+                          { characterId: 'char_main', emotion: '恐惧', emotionEnd: '决心' },
+                        ],
                       },
                     ],
                     emotional_promises: [],
@@ -117,20 +126,10 @@ describe('Story 5.2 - write_chapter emotionCurvePatch metadata 路由（non-auto
     });
     await sending;
 
-    const pending = (useAppStore.getState().pendingPatchBySession[useAppStore.getState().agentSessionId ?? '']?.patch ?? null);
-    expect(pending).not.toBeNull();
-    expect(pending!.patches).toHaveLength(1);
-    const entry = pending!.patches[0];
-    expect(entry.field).toBe('emotion_curve');
-    expect(entry.action).toBe('set');
-    expect(entry.generatedBy).toBe('write_chapter');
-    // data 透传（Director mergedCurve）。
-    expect((entry.data as { points: unknown[] }).points).toHaveLength(1);
-    // fieldVersion = currentVersion(0) + 1（fieldMetadata 无既有 emotion_curve 版本）。
-    expect(entry.fieldVersion).toBe(1);
+    assertRetainedTool();
   });
 
-  it('无 emotionCurvePatch metadata -> 不 surface emotion_curve patch（非回归）', async () => {
+  it('a result without an emotion patch never invents one', async () => {
     const sending = useAppStore.getState().sendAgentMessage('请写第 1 章');
     await waitFor(() => expect(useAppStore.getState().agentSessionId).not.toBeNull());
 
@@ -160,9 +159,6 @@ describe('Story 5.2 - write_chapter emotionCurvePatch metadata 路由（non-auto
     });
     await sending;
 
-    const pending = (useAppStore.getState().pendingPatchBySession[useAppStore.getState().agentSessionId ?? '']?.patch ?? null);
-    // 无 emotionCurvePatch -> pendingPatch 不落 emotion_curve（auto mode Director 已持久化 / 无产出）。
-    const emotionEntry = pending?.patches.find((p) => p.field === 'emotion_curve');
-    expect(emotionEntry).toBeUndefined();
+    assertRetainedTool();
   });
 });

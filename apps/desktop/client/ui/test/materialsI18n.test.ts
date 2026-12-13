@@ -13,11 +13,11 @@
  * 6. **nav.materials 两 locale 在位** + translate 通道冒烟（eager glob 真见到新文件）。
  */
 import { describe, expect, it } from 'vitest';
-import yaml from 'js-yaml';
-import zhRaw from '../src/shared/i18n/zh-CN/materials.yaml?raw';
-import enRaw from '../src/shared/i18n/en-US/materials.yaml?raw';
-import navZhRaw from '../src/shared/i18n/zh-CN/nav.yaml?raw';
-import navEnRaw from '../src/shared/i18n/en-US/nav.yaml?raw';
+import { parse as loadYaml } from 'yaml';
+import zhRaw from '../src/shared/i18n/zh-CN/craft.yaml?raw';
+import enRaw from '../src/shared/i18n/en-US/craft.yaml?raw';
+import navZhRaw from '../src/shared/i18n/zh-CN/workspace.yaml?raw';
+import navEnRaw from '../src/shared/i18n/en-US/workspace.yaml?raw';
 import { translate } from '../src/shared/i18n/useI18n';
 
 function flattenEntries(node: unknown, prefix: string, out: Map<string, unknown>): void {
@@ -30,8 +30,8 @@ function flattenEntries(node: unknown, prefix: string, out: Map<string, unknown>
   }
 }
 
-const zhDoc = yaml.load(zhRaw) as Record<string, unknown>;
-const enDoc = yaml.load(enRaw) as Record<string, unknown>;
+const zhDoc = loadYaml(zhRaw) as Record<string, unknown>;
+const enDoc = loadYaml(enRaw) as Record<string, unknown>;
 const zhEntries = new Map<string, unknown>();
 const enEntries = new Map<string, unknown>();
 flattenEntries(zhDoc.materials, '', zhEntries);
@@ -53,11 +53,38 @@ const SHELL_KEYS = [
   'list.loading',
   'list.error',
   'list.retry',
-  ...(['txt', 'md', 'docx', 'pdf', 'epub', 'srt', 'ass', 'vtt'] as const).map((f) => `format.${f}`),
-  ...([
-    'novel_text', 'lecture', 'interview', 'criticism', 'wiki', 'other',
-    'game_files', 'community_data', 'runtime_hook', 'screen_capture', 'video',
-  ] as const).map((m) => `medium.${m}`),
+  ...(
+    [
+      'txt',
+      'md',
+      'docx',
+      'pdf',
+      'epub',
+      'srt',
+      'ass',
+      'vtt',
+      'mp4',
+      'mkv',
+      'webm',
+      'mov',
+      'm4v',
+    ] as const
+  ).map((f) => `format.${f}`),
+  ...(
+    [
+      'novel_text',
+      'lecture',
+      'interview',
+      'criticism',
+      'wiki',
+      'other',
+      'game_files',
+      'community_data',
+      'runtime_hook',
+      'screen_capture',
+      'video',
+    ] as const
+  ).map((m) => `medium.${m}`),
   ...(['original', 'community', 'criticism', 'unspecified'] as const).map((v) => `tier.${v}`),
   'quality.scanned',
   'quality.nonUtf8',
@@ -77,7 +104,17 @@ const SHELL_KEYS = [
   'action.revealDerived',
   'action.editProvenance',
   'action.refresh',
+  'action.import',
+  'action.importHint',
+  'detail.label',
+  'detail.close',
+  'detail.resize',
+  // F8：材料 → 拆书 预填入口（按拆书资格启用并解释——§7.11）。
+  'action.decon',
+  'action.deconHint',
+  'action.deconNotEligible',
   'import.dropzone',
+  'import.dropzoneGlobal',
   'import.dropzoneActive',
   'import.browse',
   'import.progress',
@@ -86,8 +123,14 @@ const SHELL_KEYS = [
   'import.failedSummary',
   ...(
     [
-      'unsupported-format', 'too-large', 'batch-overflow',
-      'stem-conflict', 'sensitive', 'missing',
+      'unsupported-format',
+      'video-project-only',
+      'too-large',
+      'too-large-video',
+      'batch-overflow',
+      'stem-conflict',
+      'sensitive',
+      'missing',
     ] as const
   ).map((k) => `import.rejectedKind.${k}`),
   'import.failedTitle',
@@ -106,7 +149,9 @@ const SHELL_KEYS = [
   'online.urlPlaceholder',
   'online.categoryLabel',
   'online.categoryHint',
-  ...(['community-wiki', 'criticism', 'author-interview', 'other'] as const).map((c) => `online.category.${c}`),
+  ...(['community-wiki', 'criticism', 'author-interview', 'other'] as const).map(
+    (c) => `online.category.${c}`,
+  ),
   'online.import',
   'online.importing',
   'online.close',
@@ -128,8 +173,14 @@ const SHELL_KEYS = [
   //（MaterialsImportOnlineResult 失败联合全量——UI 分文案照材料页 rejectedKind 形态）。
   ...(
     [
-      'bad-url', 'fetch-failed', 'empty-content', 'oversize',
-      'stem-conflict', 'ingest-failed', 'invalid-input', 'unregistered',
+      'bad-url',
+      'fetch-failed',
+      'empty-content',
+      'oversize',
+      'stem-conflict',
+      'ingest-failed',
+      'invalid-input',
+      'unregistered',
     ] as const
   ).map((k) => `online.failureKind.${k}`),
   'provenance.title',
@@ -155,6 +206,30 @@ const SHELL_KEYS = [
   'toast.derivedMissing',
   'toast.pathCopied',
   'toast.pathUnavailable',
+  'media.sectionTitle',
+  'media.anchorStatus_exact',
+  'media.anchorStatus_approximate',
+  'media.anchorStatus_unanchored',
+  'media.anchorDesc_exact',
+  'media.anchorDesc_approximate',
+  'media.anchorDesc_unanchored',
+  'media.kindLocalVideo',
+  'media.kindSubtitle',
+  'media.audioUnanalyzedBadge',
+  'media.revealSource',
+  'media.openDerivedText',
+  'media.reingestForAnchor',
+  'media.sourcePathLabel',
+  'media.videoEvidenceLabel',
+  'media.manifestPath',
+  'media.viewPath',
+  'media.sourceDigest',
+  'media.transcriptEvidenceLabel',
+  'media.rawCuesPath',
+  'media.mappingPath',
+  'media.mappingAbsent',
+  'media.transcriptDigest',
+  'media.modalityBoundaryNote',
 ];
 
 // CR-012 清理的死键（零消费——表单 blur/change 落盘无 save/close 钮、列表无 format 列、
@@ -175,7 +250,10 @@ describe('materials 页 i18n 齐平（zh/en）', () => {
   });
 
   it('所有叶子值均为非空字符串', () => {
-    for (const [locale, entries] of [['zh-CN', zhEntries], ['en-US', enEntries]] as const) {
+    for (const [locale, entries] of [
+      ['zh-CN', zhEntries],
+      ['en-US', enEntries],
+    ] as const) {
       for (const [key, value] of entries) {
         expect(typeof value, `${locale} ${key} 值须为字符串`).toBe('string');
         expect(String(value).trim().length, `${locale} ${key} 存在空文案值`).toBeGreaterThan(0);
@@ -184,7 +262,10 @@ describe('materials 页 i18n 齐平（zh/en）', () => {
   });
 
   it('页面壳键逐键在位（组件实际消费清单——缺键显裸键名）', () => {
-    for (const [locale, entries] of [['zh-CN', zhEntries], ['en-US', enEntries]] as const) {
+    for (const [locale, entries] of [
+      ['zh-CN', zhEntries],
+      ['en-US', enEntries],
+    ] as const) {
       for (const key of SHELL_KEYS) {
         expect(entries.has(key), `${locale} 缺页面壳键 ${key}`).toBe(true);
       }
@@ -192,9 +273,15 @@ describe('materials 页 i18n 齐平（zh/en）', () => {
   });
 
   it('死键不回流（CR-012 清理的零消费键——只守活键不保死键）', () => {
-    for (const [locale, entries] of [['zh-CN', zhEntries], ['en-US', enEntries]] as const) {
+    for (const [locale, entries] of [
+      ['zh-CN', zhEntries],
+      ['en-US', enEntries],
+    ] as const) {
       for (const key of DEAD_KEYS) {
-        expect(entries.has(key), `${locale} 死键回流入库 ${key}（零消费——若重新启用须先进组件再进此清单）`).toBe(false);
+        expect(
+          entries.has(key),
+          `${locale} 死键回流入库 ${key}（零消费——若重新启用须先进组件再进此清单）`,
+        ).toBe(false);
       }
     }
   });
@@ -203,6 +290,8 @@ describe('materials 页 i18n 齐平（zh/en）', () => {
     const placeholders: Array<[string, string]> = [
       ['chapter.count', '{count}'],
       ['action.deleteConfirmMessage', '{name}'],
+      ['import.dropzone', '{videoMaxMb}'],
+      ['import.rejectedKind.too-large-video', '{maxMb}'],
       ['import.progress', '{done}'],
       ['import.progress', '{total}'],
       ['import.summary', '{count}'],
@@ -223,10 +312,21 @@ describe('materials 页 i18n 齐平（zh/en）', () => {
       ['toast.reingested', '{name}'],
       ['toast.reingestFailed', '{message}'],
       ['toast.pathCopied', '{path}'],
+      ['media.manifestPath', '{path}'],
+      ['media.viewPath', '{path}'],
+      ['media.sourceDigest', '{hash}'],
+      ['media.rawCuesPath', '{path}'],
+      ['media.mappingPath', '{path}'],
+      ['media.transcriptDigest', '{hash}'],
     ];
-    for (const [locale, entries] of [['zh-CN', zhEntries], ['en-US', enEntries]] as const) {
+    for (const [locale, entries] of [
+      ['zh-CN', zhEntries],
+      ['en-US', enEntries],
+    ] as const) {
       for (const [key, placeholder] of placeholders) {
-        expect(String(entries.get(key)), `${locale} ${key} 丢 ${placeholder} 占位`).toContain(placeholder);
+        expect(String(entries.get(key)), `${locale} ${key} 丢 ${placeholder} 占位`).toContain(
+          placeholder,
+        );
       }
     }
   });
@@ -234,9 +334,12 @@ describe('materials 页 i18n 齐平（zh/en）', () => {
 
 describe('nav.materials（icon-rail 新钮）', () => {
   it('两 locale 在位非空（yaml 直读）', () => {
-    const navZh = yaml.load(navZhRaw) as { nav?: Record<string, unknown> };
-    const navEn = yaml.load(navEnRaw) as { nav?: Record<string, unknown> };
-    for (const [locale, doc] of [['zh-CN', navZh], ['en-US', navEn]] as const) {
+    const navZh = loadYaml(navZhRaw) as { nav?: Record<string, unknown> };
+    const navEn = loadYaml(navEnRaw) as { nav?: Record<string, unknown> };
+    for (const [locale, doc] of [
+      ['zh-CN', navZh],
+      ['en-US', navEn],
+    ] as const) {
       const val = doc.nav?.materials;
       expect(typeof val, `${locale} nav.materials 缺失`).toBe('string');
       expect(String(val).trim().length, `${locale} nav.materials 不得为空`).toBeGreaterThan(0);
@@ -247,6 +350,8 @@ describe('nav.materials（icon-rail 新钮）', () => {
     expect(translate('zh-CN', 'nav.materials')).not.toBe('nav.materials');
     expect(translate('en-US', 'nav.materials')).not.toBe('nav.materials');
     expect(translate('zh-CN', 'materials.title')).not.toBe('materials.title');
-    expect(translate('en-US', 'materials.medium.game_files')).not.toBe('materials.medium.game_files');
+    expect(translate('en-US', 'materials.medium.game_files')).not.toBe(
+      'materials.medium.game_files',
+    );
   });
 });

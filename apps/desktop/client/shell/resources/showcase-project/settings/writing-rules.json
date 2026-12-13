@@ -1,0 +1,243 @@
+{
+  "schemaVersion": 1,
+  "styleConfirmed": true,
+  "bookDistributionProfile": "dual_track_hybrid",
+  "publicPlatformCeiling": {
+    "sex": "S1",
+    "violence": "V2"
+  },
+  "fiveStageStyle": {
+    "opening": {
+      "cardId": "showcase-rice-shower:opening",
+      "slot": "opening",
+      "label": "雨夜微光与双生反差切入",
+      "sourceSuiteId": "suite-02-weird-rules-taboo",
+      "isAdultR18Only": false,
+      "actionDirectives": [
+        "开篇以雨夜温室玻璃穹顶、迷迭香泥炭土与怀表逆时针微光锚定五感现场，不堆砌学园百科说明书。",
+        "前两章确立米浴白昼怯生道歉与午夜执剑‘蓝蔷薇’的行动反差，并埋下创可贴与压花书签两处实体伏笔。",
+        "前三章末落定‘23:50 旧钟楼三层备用音叉协防’的明确时间锚与试探张力。"
+      ],
+      "antiPatterns": [
+        "禁止开篇连篇科普十九年前星屑潮汐编年史",
+        "禁止在未铺垫微细节试探前让旁人直接识破双生马甲"
+      ],
+      "userCustomized": true
+    },
+    "arcTree": {
+      "cardId": "showcase-rice-shower:arcTree",
+      "slot": "arcTree",
+      "label": "双卷莲花汇聚与金手指封禁弧",
+      "sourceSuiteId": "suite-02-weird-rules-taboo",
+      "isAdultR18Only": false,
+      "actionDirectives": [
+        "围绕五线场景图推进：守夜主线、白昼室友线、风纪观测线、钟楼残响线与温室祈愿支线按莲花汇聚至破晓重逢。",
+        "严守第 5–7 章祈愿短剑失声封禁期：禁用瞬步斩破局，必须靠地下回音水道测绘、温室冷萃液与波旁音叉协同解题。",
+        "SP 2.5 内部番外仅通过脱敏信物事实（蓝蔷薇书签）单向回流第 3 章，绝不倒灌温室私密独白原文。"
+      ],
+      "antiPatterns": [
+        "禁止第 5 章封禁期机械降神觉醒新外挂硬闯",
+        "禁止第 8 章护花手势触发前无铺垫提前掉马"
+      ],
+      "userCustomized": true
+    },
+    "chapterTitle": {
+      "cardId": "showcase-rice-shower:chapterTitle",
+      "slot": "chapterTitle",
+      "label": "器物光影锚点式轻小说章名",
+      "sourceSuiteId": "suite-02-weird-rules-taboo",
+      "isAdultR18Only": false,
+      "actionDirectives": [
+        "每章标题取 6 至 14 字，锚定具体学园器物、时分刻度或习惯意象（如‘雨夜温室的蓝蔷薇’‘旧钟楼的停摆指针’）。",
+        "严禁使用破折号与冒号副标题结构，保持清澈统一的日系轻小说章名节奏。",
+        "禁止提前剧透后文核心反转，近五章之间主动错开句式外壳防止顺拐。"
+      ],
+      "antiPatterns": [
+        "禁止‘暗流涌动’‘风暴前夕’‘命运的齿轮’等抽象空泛套话",
+        "禁止主线正篇章节标题泄露 SP 番外未寄出信笺隐私"
+      ],
+      "userCustomized": true
+    },
+    "proseNarrative": {
+      "cardId": "showcase-rice-shower:proseNarrative",
+      "slot": "proseNarrative",
+      "label": "清澈五感锚定与克制留白文笔",
+      "sourceSuiteId": "suite-02-weird-rules-taboo",
+      "isAdultR18Only": false,
+      "actionDirectives": [
+        "严格贴合米浴第三人称单一限知感官：景物先于抒情，用雨滴悬停、白霜凝结、洋甘菊茶热气与计时器金属声折射人物心绪。",
+        "严格区分角色声口：米浴白昼轻软微怯、夜晚压低半度简洁果决；星野葵温暖带生活比喻；美浦波旁先报读数而后温和护短。",
+        "物理动线与耗时严格对齐圣翠特学园图册距离（第三宿舍—第三温室 185m，旧钟楼—北防波堤 310m）。"
+      ],
+      "antiPatterns": [
+        "禁止全知旁白直接替配角解释心理动机",
+        "禁止使用‘邪魅一笑’‘眼中闪过一丝杀意’‘恐怖如斯’等网文陈词"
+      ],
+      "userCustomized": true
+    },
+    "polishRevision": {
+      "cardId": "showcase-rice-shower:polishRevision",
+      "slot": "polishRevision",
+      "label": "三层净水隔离与器物连续性精修",
+      "sourceSuiteId": "suite-02-weird-rules-taboo",
+      "isAdultR18Only": false,
+      "actionDirectives": [
+        "逐段复核冷暖光影对照（夜雾银蓝 vs 廊灯与风灯暖黄）及信物状态连续性（创可贴、折耳缎带、诗集第 72 页书签）。",
+        "清除任何脱离日系学园语境的金融/报表隐喻与直白抒情总结句，保留‘点到为止、余韵回甘’的尾声留白。",
+        "核对每章结尾定格在具象画面或未落地的行动邀约上，自然牵引下一章。"
+      ],
+      "antiPatterns": [
+        "禁止同伴对话口癖（如陪伴层比喻）或 SP 隐私独白渗入正篇稿纸",
+        "禁止删去具体微动作而改回抽象心理标签"
+      ],
+      "userCustomized": true
+    }
+  },
+  "chapterTitlePolicy": {
+    "enabled": true,
+    "generalChecks": {
+      "enforceLengthRange": true,
+      "minChars": 6,
+      "maxChars": 14,
+      "banEmDashAndColonSubtitles": true,
+      "banEmDash": true,
+      "banColon": true,
+      "antiSpoilerLock": true,
+      "requireConcreteAnchor": true,
+      "useBannedTitlePatterns": true
+    },
+    "recentTitlesAntiCloneWindow": 5,
+    "candidateCount": 3,
+    "bannedTitlePatterns": [
+      "暗流涌动",
+      "命运的齿轮",
+      "暴风雨前",
+      "新的开始",
+      "新的征程",
+      "未知的挑战",
+      "宿命的对决",
+      "悄然改变",
+      "山雨欲来",
+      "迷雾重重",
+      "余波未平",
+      "初露锋芒",
+      "一触即发",
+      "风暴前夕",
+      "觉醒之时"
+    ],
+    "defaultRule": {
+      "enabled": true,
+      "presetCardId": "rule_taboo",
+      "minChars": 6,
+      "maxChars": 14,
+      "customRulePrompt": "以圣翠特学园具象器物、时分刻度或习惯手势入题（6-14字），禁用冒号与破折号副标题，保持清澈微凉的日系轻小说怪谈质感。",
+      "exampleTitles": ["雨夜温室的蓝蔷薇", "白昼室友与折耳发带", "旧钟楼的停摆指针"],
+      "antiCloneMode": "diverse_hooks"
+    },
+    "volumeOverrides": {
+      "vol-02": {
+        "phaseId": "vol-02",
+        "volumeLabelSnapshot": "第二卷 · 钟楼回响与双生马甲",
+        "enabled": true,
+        "presetCardId": "bittersweet_halfline",
+        "minChars": 6,
+        "maxChars": 14,
+        "customRulePrompt": "第二卷侧重十九年前真相与同伴守望回暖，用海岸刻度、水道回响、护花手势与破晓晨光锚定章节情绪跃迁。",
+        "exampleTitles": ["北防波堤的雾银刻度", "被认出的护花手势", "第十三声校准夜钟"],
+        "antiCloneMode": "diverse_hooks"
+      }
+    }
+  },
+  "cameraDiscipline": {
+    "pov": {
+      "mode": "third_person_single",
+      "cameraDistance": "medium_natural",
+      "hardLockForAutoRevise": true
+    },
+    "mind": {
+      "introspectionMode": "anchor_introspection_only",
+      "epistemicBoundaryLock": true,
+      "relationshipMilestoneLock": true
+    },
+    "pacing": {
+      "eventSpeed": "steady_advance",
+      "expansion": "standard_unfold",
+      "endingDiscipline": "concrete_image_freeze"
+    },
+    "dialogue": {
+      "dialogueRatioTier": "balanced",
+      "distinctVoiceTest": true,
+      "banNarrativeEmDash": false,
+      "restraintModalParticles": true
+    },
+    "grounding": {
+      "mundaneAdaptability": true,
+      "banProfileStatReciting": true,
+      "somaticMicroActionChain": true,
+      "rigidBodyKinematicsLock": true
+    },
+    "rhetoric": {
+      "structuralRewriteOverSynonym": true,
+      "banReportAndFinanceMetaphor": true,
+      "modifierAusterity": true,
+      "inSceneMetaphorQuota": 2,
+      "registerPurityMode": "light_acg",
+      "enabledSlopFamilies": [
+        "pie_chart_expression",
+        "industrial_cologne",
+        "somatic_cliche",
+        "cheap_voice_eyes",
+        "predator_territory",
+        "pseudo_medical_finance"
+      ],
+      "projectCustomLexicon": [
+        "空气仿佛凝固了",
+        "眼中闪过一丝不易察觉",
+        "嘴角勾起一抹弧度",
+        "不祥的预感涌上心头",
+        "仿佛被定格在原地"
+      ],
+      "crossChapterRepetitionWindow": 3
+    },
+    "contextualSubPacks": {
+      "baseStylePack": "light_ensemble",
+      "combatChoreography": true,
+      "suspenseSensory": true,
+      "mundaneFireworks": true,
+      "intimacyWelfare": "platform_safe_edge"
+    },
+    "preflight": {
+      "pairedPhase1SelfCheck": true,
+      "crossChapterCadenceAntiClone": true,
+      "forbidPrematureFullDraftInThink": true
+    }
+  },
+  "platformCompliantWelfare": {
+    "enabled": true,
+    "sandwichRelayS0ToS2": true,
+    "methods": {
+      "safeZoneDisplacement": true,
+      "objectiveCorrelativeImagery": true,
+      "draperyTensionFraming": true,
+      "composureCrack": true,
+      "curtainFallMorningAfter": true
+    },
+    "autoAuditRedlinePrecheck": true
+  },
+  "adultIntimacy": {
+    "arousalGatePolicy": "auto",
+    "dictionTier": "direct_candid",
+    "banCringeEuphemismsAndClinicalList": true,
+    "intimacyTone": "gentle_mutual",
+    "earsideAsmr": false,
+    "multiBeatNoFastForward": true,
+    "whiteBoxPreferencePrompt": "",
+    "physicalKinematicsCheck": {
+      "enabled": true,
+      "heightAndBuildDiff": true,
+      "weightBearingSupport": true,
+      "fourHandsOccupationLock": true,
+      "clothingStateContinuity": true
+    }
+  }
+}

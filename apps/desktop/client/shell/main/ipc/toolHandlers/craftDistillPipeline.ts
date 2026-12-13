@@ -1,3 +1,14 @@
+import {
+  captureVectorSource,
+  captureVectorIntegrationWitness,
+  embedVectorDocument,
+  searchWriterVectors,
+  hasCurrentVectorProjection,
+  VECTOR_POLICIES,
+  vectorIntegrationAvailable,
+  vectorIntegrationDescriptor,
+} from '../../db/vectorIntegration';
+import { prepareCraftCardClaim } from '../../db/closureCraftCardRepository';
 /**
  * E10.2b（task 09-05）Wave 3：经验文档蒸馏管线主体（design §0 管线 / §1.3 台账 / §2.1-2.3 各缝）。
  *
@@ -36,8 +47,8 @@
  *
  * 依赖边界：LLM 生成走 install seam（craftDistillLlmCore 生产装配真身——configIpc/
  * modelGatewayIpc 在既有环上，本模块位于 craftIpc/repository 链上不可静态引入，mirror
- * materialIngest installMaterialLLMCore 先例）；embed 走 DI deps（resolveModel/embed，
- * mirror CraftCardIndexDeps——db 层既有直引面）。
+ * materialIngest installMaterialLLMCore 先例）；embed/query 使用原 owner 显式绑定的 provider、
+ * 完整配方与当前原件读口，旧 resolveModel/embed deps 不授予新向量空间。
  *
  * expected_downstream_consumers:
  * - W3 craftIpc（craft:distill-run 批量入队 / craft:distill-status 台账查询）。
@@ -55,6 +66,7 @@ import path from 'node:path';
 import type {
   CraftCard,
   CraftCardCategory,
+  CraftClaim,
   CraftClaimExtractionItem,
   CraftDistillLedger,
   CraftDistillPhase,
@@ -68,26 +80,36 @@ import type {
   GenerationFinishReason,
   Material,
   ResolvedModel,
-} from '@orison/shared-contracts';
+} from '@closure/shared-contracts';
+import {
+  detectConservativeRatingScope,
+  formatCraftCardCategories,
+  craftTeachingSchema,
+  craftClaimSchema,
+  craftMediaMergeClaimSchema,
+} from '@closure/shared-contracts';
 import {
   craftClaimExtractionItemSchema,
   craftDisputeVerdictOutputSchema,
   craftKnownTermCategorizationSchema,
   craftProposedTermCategorizationSchema,
-  formatCraftCardCategories,
-} from '@orison/shared-contracts';
-import { generateEmbeddings } from '@orison/model-protocols';
+} from '@closure/shared-contracts/server';
+import {
+  assertCraftMediaEvidenceCurrent,
+  mediaTeachingFromNewClaim,
+  mediaTeachingIdFor,
+  type CraftMediaCandidate,
+  type CraftMediaDistillInput,
+  type CraftMediaSourceGuard,
+  type MediaEvidence,
+} from './craftMediaEvidence';
 import { getDb } from '../../db';
-import { isSqliteVecAvailable } from '../../db/sqliteVecLoader';
-import { getCurrentCraftVecDim } from '../../db/craftVecDim';
-import { floatArrayToBuffer, shouldSkipForModelMismatch } from '../../db/closureIndexer';
 import {
   appendCraftTeaching,
-  decodeCardCraftId,
   getCraftCardRow,
   insertCraftCardRowSync,
+  listCraftTeachingIdsByMaterial,
   markCraftTeachingsStaleByMaterial,
-  resolvePrevailingCraftVectorModel,
   type CraftCardRow,
 } from '../../db/closureCraftCardRepository';
 import {
@@ -96,16 +118,23 @@ import {
   insertCraftTerm,
   listCraftTerms,
   proposedCraftTermId,
+  upgradeCraftTermRatingScope,
 } from '../../db/closureCraftTermRepository';
-import { getCraftDistillLedger, upsertCraftDistillLedger } from '../../db/closureCraftDistillRepository';
-import { insertCraftMergeReview } from '../../db/closureCraftMergeReviewRepository';
 import {
+  getCraftDistillLedger,
+  setCraftDistillActiveActionId,
+  upsertCraftDistillLedger,
+} from '../../db/closureCraftDistillRepository';
+import { insertCraftMergeReview } from '../../db/closureCraftMergeReviewRepository';
+import type { CapturedGlobalMaterialAuthorization } from '../../runtime/piDurable/globalMaterialOwner';
+import {
+  assertGlobalMaterialColdCancellation,
   derivedRelPathForMaterial,
   getGlobalMaterialsRoot,
   getMaterialRow,
 } from '../../db/materialIndexer';
 import { getProjectById } from '../../db/projectRepository';
-import { resolveEmbeddingModel } from '../modelGatewayIpc';
+
 import { sendCraftDistillProgress } from '../craftDistillNotify';
 import { splitParagraphBlocks, type MaterialParagraphBlock } from './materialIngest';
 import { getLogger } from '../../logger';
@@ -117,6 +146,27 @@ import { getLogger } from '../../logger';
  * 200 = 两百份语料量级下单材料手艺数的宽松上界（3-8 条/3000 字密度 × 异常长材料护栏）。
  */
 export const MAX_CLAIMS_PER_MATERIAL = 200;
+
+/**
+ * 切条二分拆段最大深度（Wave A1 / M-P1-06 防失控红线）：
+ * 连续遇到 `finishReason === 'length'` 时最多按段落边界二分拆分 3 层（单段最多放大至 2^3=8 份），
+ * 超深即诚实挂起，严禁无限二分放大计费。
+ */
+export const MAX_SPLIT_DEPTH = 3;
+
+/**
+ * 单材料切条 LLM 调用总次数硬上限（Wave A1 / M-P1-06 防失控红线）：
+ * 无论材料分段数或二分拆段次数多少，单次蒸馏切条调用总数绝不超过 `MAX_EXTRACT_CALLS_PER_MATERIAL`
+ * 且受 `computeMaxExtractCallsForMaterial(initialSegments)` 约束。
+ */
+export const MAX_EXTRACT_CALLS_PER_MATERIAL = 64;
+
+/** 计算单材料有效切条调用上限：允许单段完成至多 MAX_SPLIT_DEPTH 层二分，同时对多段材料严控 ≤ 64 次。 */
+export function computeMaxExtractCallsForMaterial(initialSegments: number): number {
+  const normalized =
+    Number.isFinite(initialSegments) && initialSegments > 0 ? Math.floor(initialSegments) : 1;
+  return Math.min(MAX_EXTRACT_CALLS_PER_MATERIAL, Math.max(15, normalized * 3));
+}
 
 /**
  * 切条分段字符预算（超限按块边界分段串行——design §2.1；单块超限保持整段不硬截，mirror
@@ -178,17 +228,26 @@ export type CraftDistillGenerateText = (input: {
   system?: string;
   user: string;
   maxTokens?: number;
+  /** Stable logical call within the captured author operation; retries keep this key. */
+  requestKey?: string;
+  attempt?: number;
+  /**
+   * MR-3 D5（interface-contract §4.3/§5）：消费面身份——project 车道蒸馏生成经
+   * craftDistillLlmCore 的 native one-shot 路由按 (projectPath, subjectKey) 归档。
+   * 这些字段仅定位材料；付费资格来自作者入口捕获的原生 operation 闭包。
+   */
+  projectPath?: string;
+  subjectKey?: string;
 }) => Promise<{
   text: string;
   finishReason?: GenerationFinishReason;
 }>;
 
 export interface CraftDistillLlmCore {
-  /**
-   * 生产装配（craftDistillLlmCore.ts——main/index.ts whenReady 接线）：slot → resolveTaskModel
-   * (slot) 每调用现解析 → resolveModel → model-protocols generateText；温度随档（判别 0 /
-   * 语义裁判 0.2）；思考策略随档（assignmentThinkingControl）。
-   */
+  createOperation?: (
+    options: import('./nativePipelineOperation').NativePipelineOperationOptions,
+  ) => import('./nativePipelineOperation').NativePipelineOperation;
+  /** Bare production calls refuse; the author start injects one captured operation for all slots. */
   generateText: CraftDistillGenerateText;
 }
 
@@ -212,6 +271,16 @@ export function __clearCraftDistillLlmCoreForTest(): void {
 // ── DI deps（mirror MaterialIngestDeps / CraftCardIndexDeps——测试零网络）──
 
 export interface CraftDistillDeps {
+  /** Already consumed and registered media analysis; never run text quote extraction over it. */
+  mediaInput?: CraftMediaDistillInput;
+  /** Observe real query qualification before consuming its hits; grants no source/native authority. */
+  onClaimComparisonQualified?: () => void;
+  /** One captured author operation per material, retained across all phases and repairs. */
+  operationForMaterial?: (
+    materialId: string,
+  ) => import('./nativePipelineOperation').NativePipelineOperation | undefined;
+  /** Optional authorActionId to persist on the running ledger for crash-resilient zero-cost pi-durable replay. */
+  actionIdForMaterial?: (materialId: string) => string | undefined;
   /** 生成注入（优先于 install 装配内核；测试注入 mock）。 */
   generateText?: CraftDistillGenerateText;
   /** 解析 embed 模型；null → 去重不可用（全部新建卡 + 台账诚实 note）。缺省 resolveEmbeddingModel。 */
@@ -224,12 +293,6 @@ export interface CraftDistillDeps {
   progressTickMs?: number;
   /** 时钟注入（createdAt/distilledAt 可测）。 */
   now?: () => Date;
-}
-
-async function defaultEmbedOne(model: ResolvedModel, text: string): Promise<number[]> {
-  // C3.1 计量台账：蒸馏管线去重/claim 向量 embed 标签（拆书·蒸馏族按调用方标，design §9.3）。
-  const res = await generateEmbeddings(model, { input: [text] }, { signal: AbortSignal.timeout(30_000), taskType: 'distill-embed' });
-  return res.embeddings[0] ?? [];
 }
 
 function errMsg(err: unknown): string {
@@ -250,7 +313,11 @@ function stripWhitespace(text: string): string {
  * quote 归一) 前 12 hex——同材料同内容同引文重跑同 id（appendCraftTeaching 幂等 no-op +
  * 批内 pre-landing 去重双保险，F-04）。
  */
-export function teachingIdFor(materialId: string, materialContentHash: string, quote: string): string {
+export function teachingIdFor(
+  materialId: string,
+  materialContentHash: string,
+  quote: string,
+): string {
   return `tea-${createHash('sha256')
     .update(`${materialId}\0${materialContentHash}\0${stripWhitespace(quote)}`)
     .digest('hex')
@@ -270,6 +337,22 @@ function projectMaterialsRoot(projectId: string): string | null {
   return path.join(path.resolve(projectPath), 'materials');
 }
 
+/**
+ * MR-3 D5：project 车道蒸馏生成的消费面身份（interface-contract §4.3）。projectPath 由
+ * registry 行经 projectMaterialsRoot 上溯（`<project>/materials` → `<project>`）；global
+ * 车道 / registry 行缺失 → undefined（W 类：材料定位无项目映射）。subjectKey
+ * = materialId（同材料多 slot/多段各归各 conversation——载荷身份由 craftDistillLlmCore
+ * invocationKey 的 slot + 内容哈希承载）。
+ */
+function craftDistillGenerateSubject(
+  material: Material,
+): { projectPath: string; subjectKey: string } | undefined {
+  if (material.scope !== 'project' || material.projectId === null) return undefined;
+  const root = projectMaterialsRoot(material.projectId);
+  if (root === null) return undefined;
+  return { projectPath: path.dirname(root), subjectKey: material.materialId };
+}
+
 function readDerivedTextForMaterial(material: Material): string | null {
   const derivedRel = derivedRelPathForMaterial(material);
   if (derivedRel === null) return null;
@@ -287,6 +370,75 @@ function readDerivedTextForMaterial(material: Material): string | null {
   } catch {
     return null;
   }
+}
+
+/** Called only by the validated author start, before its batch enters the background queue. */
+export function prepareCraftDistillOperation(
+  materialId: string,
+  allowCreate = true,
+  authorActionId?: string,
+  mediaInput?: CraftMediaDistillInput,
+): import('./nativePipelineOperation').NativePipelineOperation {
+  const material = getMaterialRow(materialId);
+  if (material === null) throw new Error('pi operation: craft-material-missing');
+  const projectRoot =
+    material.scope === 'global'
+      ? getGlobalMaterialsRoot()
+      : material.projectId !== null
+        ? projectMaterialsRoot(material.projectId)
+        : null;
+  if (projectRoot === null) throw new Error('pi operation: craft-workspace-missing');
+  const projectPath = material.scope === 'global' ? projectRoot : path.dirname(projectRoot);
+  const derived = mediaInput
+    ? JSON.stringify(mediaInput.candidates)
+    : readDerivedTextForMaterial(material);
+  const derivedHash = derived === null ? null : sha256Content(derived);
+  const createOperation = llmCore?.createOperation;
+  if (createOperation === undefined)
+    throw new Error('pi operation: craft-operation-core-unavailable');
+  return createOperation({
+    projectPath,
+    source: 'craft-distill',
+    invocationKey: `craft:${materialId}:${material.contentHash}:${derivedHash ?? 'missing'}${authorActionId === undefined ? '' : `:action:${authorActionId}`}`,
+    allowCreate,
+    sourceRevisions: {
+      [`material:${materialId}`]: material.contentHash,
+      [`derived:${materialId}`]: derivedHash ?? 'missing',
+      ...(mediaInput
+        ? Object.fromEntries(
+            mediaInput.candidates.flatMap((candidate) => [
+              [
+                `media-source:${candidate.mediaEvidence.source.sourceId}`,
+                JSON.stringify(candidate.mediaEvidence.source),
+              ],
+              [
+                `media-analysis:${candidate.mediaEvidence.analysis.claimId}`,
+                JSON.stringify(candidate.mediaEvidence.analysis),
+              ],
+            ]),
+          )
+        : {}),
+    },
+    validateSource: () => {
+      const live = getMaterialRow(materialId);
+      if (
+        live === null ||
+        live.contentHash !== material.contentHash ||
+        live.scope !== material.scope ||
+        live.projectId !== material.projectId
+      ) {
+        throw new Error('pi operation: craft-source-stale');
+      }
+      mediaInput?.assertCurrent();
+      if (mediaInput && JSON.stringify(live) !== JSON.stringify(material))
+        throw new Error('pi operation: craft-media-stale');
+      const current = mediaInput
+        ? JSON.stringify(mediaInput.candidates)
+        : readDerivedTextForMaterial(live);
+      if ((current === null ? null : sha256Content(current)) !== derivedHash)
+        throw new Error('pi operation: craft-derived-stale');
+    },
+  });
 }
 
 // ── W3.1 切条缝：分段 + prompt + 约束式解析 + 锚定核验（纯代码）──
@@ -358,7 +510,8 @@ function buildProvenanceBlock(material: Material): string {
   const lines: string[] = [];
   if (material.name.trim()) lines.push(`标题：${material.name.trim()}`);
   if (material.provenance.author?.trim()) lines.push(`作者：${material.provenance.author.trim()}`);
-  if (material.provenance.description?.trim()) lines.push(`简介：${material.provenance.description.trim()}`);
+  if (material.provenance.description?.trim())
+    lines.push(`简介：${material.provenance.description.trim()}`);
   if (lines.length === 0) return '';
   return `【材料信息】\n${lines.join('\n')}\n\n`;
 }
@@ -381,7 +534,7 @@ export function buildClaimExtractionUserPrompt(
     buildProvenanceBlock(material),
     '【正文片段（【P段落号】标记每段开始；段落号是全文档全局编号）】',
     numbered.join('\n\n'),
-    `（本片段段落号范围 P${segment.blockStart}–P${segment.blockEnd - 1}；paraRange 只能引用该范围内实际出现的段落号）`,
+    `（本片段段落号范围 P${segment.blockStart}–P${segment.blockEnd - 1}；paraRange 采用半开区间 [start, end)，例如单段【P${segment.blockStart}】必须写 {"start":${segment.blockStart},"end":${segment.blockStart + 1}}，严禁写 start===end，且只能引用该范围内实际出现的段落号）`,
   ].join('\n');
 }
 
@@ -392,7 +545,7 @@ export const CLAIM_EXTRACTION_SYSTEM_PROMPT = [
   '你是写作经验文档的蒸馏器。把经验文档（讲义/访谈/批评/字幕整理稿等）中的可复用写作手艺切条抽取出来，改写成 AI 可直接消费的手艺卡主张。',
   '切条判据：切条单位 = 一个完整主张（招式）= 主张 + 操作要点 + 适用场景 + 反例四件套；宁大勿碎——同一招式的细节合为一条，覆盖两个不同招式的内容切成两条；参考密度 3-8 条/3000 字（按内容密度自然切，非硬指标）。',
   '每条输出字段：',
-  '- paraRange：{"start":段号,"end":段号}——该主张依据的段落区间（半开区间），只能引用输入中实际出现的段落号；',
+  '- paraRange：{"start":段号,"end":段号}——该主张依据的段落半开区间 [start, end)（例如单段【P7】写 {"start":7,"end":8}，连跨【P7】至【P8】写 {"start":7,"end":9}，严禁 start===end），只能引用输入中实际出现的段落号；',
   '- quote：该区间内的原文引文（逐字摘录关键句即可，不得改写、不得拼接不同位置的文字）；',
   '- condensed：保义浓缩——在保留原文精神与总体经验的前提下，浓缩改写成结构清晰的主张表述。红线：不得引入原文没有的主张或信息，不得丢失原文的关键信息；',
   '- points：操作要点（原文有的才写，没有则空数组）；',
@@ -432,7 +585,7 @@ export const DISPUTE_SYSTEM_PROMPT = [
  * 单源复用，字段缺省整块跳过）。
  */
 export function buildCategorizationUserPrompt(
-  item: CraftClaimExtractionItem,
+  item: CraftClaim,
   activeTerms: readonly CraftTerm[],
   corrective: boolean,
   material: Material,
@@ -491,19 +644,50 @@ function parseCategorizationResponse(raw: string): CategorizationResult {
   }
   const parsed = craftKnownTermCategorizationSchema.safeParse(obj);
   if (!parsed.success) return { kind: 'bad' };
-  return { kind: 'known', category: parsed.data.category, termId: parsed.data.termId, confidence: parsed.data.confidence };
+  return {
+    kind: 'known',
+    category: parsed.data.category,
+    termId: parsed.data.termId,
+    confidence: parsed.data.confidence,
+  };
+}
+
+/** 相位②归类稳定回执键（canonical 键序哈希——忽略对象属性插入顺序，确保跨崩溃恢复 100% 命中 pi-durable replayed）。 */
+export function buildCategorizeRequestKey(
+  item: CraftClaim & { tags: string[]; paraRange?: { start: number; end: number }; quote?: string },
+): string {
+  return `categorize:${sha256Content(
+    JSON.stringify({
+      condensed: item.condensed,
+      points: item.points,
+      scenarios: item.scenarios,
+      counterexamples: item.counterexamples,
+      ...(item.paraRange
+        ? { paraRange: { start: item.paraRange.start, end: item.paraRange.end }, quote: item.quote }
+        : {}),
+      tags: item.tags,
+    }),
+  )}`;
+}
+
+/** 相位③冲突判定稳定回执键（基于新旧 condensed 确定性哈希，跨崩溃恢复零成本命中 replayed）。 */
+export function buildDisputeRequestKey(existingCondensed: string, newCondensed: string): string {
+  return `dispute:${sha256Content(JSON.stringify([existingCondensed, newCondensed]))}`;
 }
 
 /** 归类缝（design §2.2）：越界（termId 不在清单/大类不一致/输出坏）整体重试一次 → 仍坏按 per-claim 丢弃降级（CR-2b-2，不编造提案名）。 */
 async function categorizeClaim(
-  item: CraftClaimExtractionItem,
+  item: CraftClaim & { tags: string[] },
   activeTerms: readonly CraftTerm[],
   generate: CraftDistillGenerateText,
   material: Material,
-): Promise<Extract<CategorizationResult, { kind: 'known' | 'proposal' }> | { kind: 'fail'; message: string }> {
+  requestKey: string = buildCategorizeRequestKey(item),
+): Promise<
+  Extract<CategorizationResult, { kind: 'known' | 'proposal' }> | { kind: 'fail'; message: string }
+> {
   const termIndex = new Map(activeTerms.map((t) => [t.termId, t] as const));
   for (let attempt = 0; attempt < 2; attempt++) {
-    let text = '';
+    let text: string;
     let finishReason: GenerationFinishReason | undefined;
     try {
       const response = await generate({
@@ -511,6 +695,9 @@ async function categorizeClaim(
         system: CATEGORIZATION_SYSTEM_PROMPT,
         user: buildCategorizationUserPrompt(item, activeTerms, attempt > 0, material),
         maxTokens: CATEGORIZATION_MAX_TOKENS,
+        requestKey,
+        attempt: attempt + 1,
+        ...(craftDistillGenerateSubject(material) ?? {}),
       });
       text = (response?.text ?? '').trim();
       finishReason = response?.finishReason;
@@ -519,7 +706,8 @@ async function categorizeClaim(
       continue;
     }
     if (finishReason === 'length') {
-      if (attempt > 0) return { kind: 'fail', message: '归类输出因 token 上限截断（finishReason=length）' };
+      if (attempt > 0)
+        return { kind: 'fail', message: '归类输出因 token 上限截断（finishReason=length）' };
       continue;
     }
     if (!text) {
@@ -528,7 +716,8 @@ async function categorizeClaim(
     }
     const parsed = parseCategorizationResponse(text);
     if (parsed.kind === 'bad') {
-      if (attempt > 0) return { kind: 'fail', message: '归类输出两次不可解析（整体拒收——不硬给归类）' };
+      if (attempt > 0)
+        return { kind: 'fail', message: '归类输出两次不可解析（整体拒收——不硬给归类）' };
       continue;
     }
     if (parsed.kind === 'known') {
@@ -536,7 +725,10 @@ async function categorizeClaim(
       if (term === undefined || term.category !== parsed.category) {
         // 越界/大类不一致 → 重试一次（约束式纪律：集外引用不部分采纳）。
         if (attempt > 0) {
-          return { kind: 'fail', message: `归类 termId 两次越界（${parsed.termId} 不在 active 清单内）` };
+          return {
+            kind: 'fail',
+            message: `归类 termId 两次越界（${parsed.termId} 不在 active 清单内）`,
+          };
         }
         continue;
       }
@@ -552,6 +744,8 @@ async function judgeDispute(
   existingCondensed: string,
   newCondensed: string,
   generate: CraftDistillGenerateText,
+  generateSubject: { projectPath: string; subjectKey: string } | undefined,
+  requestKey: string = buildDisputeRequestKey(existingCondensed, newCondensed),
 ): Promise<{ dispute: boolean; reason: string } | null> {
   try {
     const response = await generate({
@@ -559,13 +753,20 @@ async function judgeDispute(
       system: DISPUTE_SYSTEM_PROMPT,
       user: `【既有卡主张】\n${existingCondensed}\n\n【新主张】\n${newCondensed}`,
       maxTokens: DISPUTE_MAX_TOKENS,
+      requestKey,
+      ...(generateSubject ?? {}),
     });
     if (response.finishReason === 'length') return null;
-    const parsed = craftDisputeVerdictOutputSchema.safeParse(parseJsonLoose((response.text ?? '').trim(), '{', '}'));
+    const parsed = craftDisputeVerdictOutputSchema.safeParse(
+      parseJsonLoose((response.text ?? '').trim(), '{', '}'),
+    );
     if (!parsed.success) return null;
     return { dispute: parsed.data.dispute, reason: parsed.data.reason };
   } catch (err) {
-    getLogger().warn({ err: errMsg(err) }, 'craft distill: dispute judge failed - treating as no dispute');
+    getLogger().warn(
+      { err: errMsg(err) },
+      'craft distill: dispute judge failed - treating as no dispute',
+    );
     return null;
   }
 }
@@ -623,22 +824,97 @@ export { cosineSimilarity };
  * belt 解码）。E10.3b W1 导出——P6 拆书落卡的去重三档分流复用（私有→导出，零行为变更；
  * DEDUP 阈值常量与 teachingIdFor 已导出无需动）。
  */
-export function knnClaimSimilarities(queryVector: number[]): Array<{ cardId: string; similarity: number }> {
-  const rows = getDb()
-    .prepare(
-      `SELECT craft_id, distance FROM closure_craft_vec WHERE embedding MATCH ? AND k = ? AND vector_kind='claim'`,
-    )
-    .all(floatArrayToBuffer(queryVector), DEDUP_KNN_K) as Array<{ craft_id: string; distance: number }>;
-  return rows.flatMap((r) => {
-    const cardId = decodeCardCraftId(r.craft_id);
-    return cardId === null ? [] : [{ cardId, similarity: clamp01(1 - r.distance) }];
+export function knnClaimSimilarities(
+  _queryVector: number[],
+): Array<{ cardId: string; similarity: number }> {
+  throw new Error('craft-dedup/async-exact-recipe-source-required');
+}
+export type ClaimComparisonFence = (permittedMissing?: ReadonlySet<string>) => void;
+export async function searchClaimSimilarities(
+  condensed: string,
+  qualified?: (fence: ClaimComparisonFence) => void,
+): Promise<Array<{ cardId: string; similarity: number; expectedCondensed: string }>> {
+  const assertProviderCurrent = captureVectorIntegrationWitness();
+  if (!assertProviderCurrent) throw new Error('craft-dedup/current-provider-unavailable');
+  const readOriginals = () =>
+    getDb()
+      .prepare('SELECT card_id,claim_json FROM closure_craft_card ORDER BY card_id')
+      .all() as Array<{ card_id: string; claim_json: string }>;
+  const cards = readOriginals(),
+    baseline = JSON.stringify(cards);
+  const assertOriginalsCurrent: ClaimComparisonFence = (permittedMissing) => {
+    assertProviderCurrent();
+    const live = readOriginals();
+    const liveIds = new Set(live.map((row) => row.card_id));
+    const expected = permittedMissing
+      ? cards.filter((row) => !permittedMissing.has(row.card_id) || liveIds.has(row.card_id))
+      : cards;
+    if (JSON.stringify(live) !== (permittedMissing ? JSON.stringify(expected) : baseline))
+      throw new Error('craft-dedup/current-claim-originals-changed');
+  };
+  const requireCompleteCoverage = async () => {
+    // All statuses participate in dedup. A legitimate no-provider NULL claim is still an
+    // original to compare, so an incomplete derived index cannot establish absence.
+    assertOriginalsCurrent();
+    for (const card of cards) {
+      assertProviderCurrent();
+      if (
+        !(await hasCurrentVectorProjection('craft', `card:${card.card_id}`, VECTOR_POLICIES.claims))
+      ) {
+        throw new Error('craft-dedup/current-claim-payload-or-recipe-unavailable');
+      }
+      assertProviderCurrent();
+    }
+    assertOriginalsCurrent();
+  };
+  await requireCompleteCoverage();
+  const identities = new Map(cards.map((row) => [`card:${row.card_id}`, row.card_id]));
+  const hits = await searchWriterVectors(condensed, 'craft', [...identities.keys()], DEDUP_KNN_K, {
+    claims: true,
+  });
+  // Recheck after the query/read await: a disappearing payload or a new pending original
+  // must not turn an otherwise usable provider into a successful no-match.
+  await requireCompleteCoverage();
+  qualified?.(assertOriginalsCurrent);
+  const condensedById = new Map(
+    cards.map((row) => [
+      row.card_id,
+      (JSON.parse(row.claim_json) as { condensed: string }).condensed,
+    ]),
+  );
+  return hits.flatMap((hit) => {
+    const cardId = identities.get(hit.entryId);
+    return cardId === undefined
+      ? []
+      : [
+          {
+            cardId,
+            similarity: clamp01(1 - hit.distance),
+            expectedCondensed: condensedById.get(cardId)!,
+          },
+        ];
   });
 }
-
 // ── 台账门控与编排 ──
 
 /** 在途蒸馏守卫（进程内权威——ledger 'running' 行是崩溃残留的 stale 态，重启后由新运行覆盖自愈）。 */
 const inflightDistills = new Set<string>();
+const activeDistillOperations = new Map<
+  string,
+  import('./nativePipelineOperation').NativePipelineOperation
+>();
+
+export async function cancelCraftDistillNativeOperation(
+  materialId: string,
+  globalCapture?: CapturedGlobalMaterialAuthorization,
+): Promise<void> {
+  const active = activeDistillOperations.get(materialId);
+  if (active !== undefined) await active.cancel('material-delete');
+  else if (getMaterialRow(materialId)?.scope === 'global')
+    await assertGlobalMaterialColdCancellation(globalCapture);
+  else if (llmCore?.createOperation !== undefined)
+    await prepareCraftDistillOperation(materialId, false).cancel('material-delete');
+}
 
 /**
  * 蒸馏资格门（**单源**，CR-2b-15——双 hash 门逻辑曾两处手抄）分三件：
@@ -653,9 +929,12 @@ const inflightDistills = new Set<string>();
 /** 资格检查核心：登记行存在 + 就绪态（ready/low-confidence 可蒸——章界挂起与蒸馏正交，F-09）。 */
 function loadDistillableMaterial(
   materialId: string,
-): { ok: true; material: Material } | { ok: false; reason: 'not-found' | 'not-ready'; message: string } {
+):
+  | { ok: true; material: Material }
+  | { ok: false; reason: 'not-found' | 'not-ready'; message: string } {
   const material = getMaterialRow(materialId);
-  if (material === null) return { ok: false, reason: 'not-found', message: '登记行不存在（或坏行）' };
+  if (material === null)
+    return { ok: false, reason: 'not-found', message: '登记行不存在（或坏行）' };
   if (material.status !== 'ready' && material.status !== 'low-confidence') {
     return {
       ok: false,
@@ -696,7 +975,9 @@ export function decideCraftDistillHashGate(
     : { action: 'derived-changed' };
 }
 
-type CraftDistillGateResult = { ok: true } | { ok: false; reason: CraftDistillSkipReason; message?: string };
+type CraftDistillGateResult =
+  | { ok: true }
+  | { ok: false; reason: CraftDistillSkipReason; message?: string };
 
 /**
  * 蒸馏资格门·便宜档（**零文件 IO**——craft:distill-run invoke 同步循环专用，CR-2b-15）：
@@ -705,9 +986,12 @@ type CraftDistillGateResult = { ok: true } | { ok: false; reason: CraftDistillSk
  * 后跳过（逐材料结果回报；台账徽章读 distill-status 真相源，事件可丢）。
  */
 export function evaluateCraftDistillGateSync(materialId: string): CraftDistillGateResult {
-  if (inflightDistills.has(materialId)) return { ok: false, reason: 'already-running', message: '该材料正在蒸馏中' };
+  if (inflightDistills.has(materialId))
+    return { ok: false, reason: 'already-running', message: '该材料正在蒸馏中' };
   const eligibility = loadDistillableMaterial(materialId);
-  return eligibility.ok ? { ok: true } : { ok: false, reason: eligibility.reason, message: eligibility.message };
+  return eligibility.ok
+    ? { ok: true }
+    : { ok: false, reason: eligibility.reason, message: eligibility.message };
 }
 
 /**
@@ -719,7 +1003,8 @@ export function evaluateCraftDistillGate(materialId: string): CraftDistillGateRe
   const cheap = evaluateCraftDistillGateSync(materialId);
   if (!cheap.ok) return cheap;
   const material = getMaterialRow(materialId);
-  if (material === null) return { ok: false, reason: 'not-found', message: '登记行不存在（或坏行）' };
+  if (material === null)
+    return { ok: false, reason: 'not-found', message: '登记行不存在（或坏行）' };
   const decision = decideCraftDistillHashGate(
     getCraftDistillLedger(materialId),
     material.contentHash,
@@ -735,23 +1020,35 @@ export function claimCraftDistillSlot(materialId: string): void {
   inflightDistills.add(materialId);
 }
 
+/** 探测指定材料是否正处于当前进程内存活跃蒸馏队列中（孤儿对账用）。 */
+export function isCraftDistillInflight(materialId: string): boolean {
+  return inflightDistills.has(materialId) || activeDistillOperations.has(materialId);
+}
+
 /** 测试缝：清在途槽（用例间隔离——spy runBatch 不释放占位的场景）。 */
 export function __clearCraftDistillInflightForTest(): void {
   inflightDistills.clear();
 }
 
 /** 材料级失败档（distillMaterial never-throws 的失败回报面——'hash-unchanged' 是幂等 skip 非失败）。 */
-type DistillFailReason = 'not-found' | 'not-ready' | 'missing-derived' | 'llm-unavailable' | 'failed';
+type DistillFailReason =
+  | 'not-found'
+  | 'not-ready'
+  | 'missing-derived'
+  | 'llm-unavailable'
+  | 'failed';
 
 export type DistillMaterialResult =
   | { ok: true; outcome: 'done'; ledger: CraftDistillLedger }
   | { ok: true; outcome: 'derived-stale-marked' }
-  | { ok: false; reason: DistillFailReason | 'hash-unchanged'; message?: string };
+  | { ok: false; reason: DistillFailReason | CraftDistillSkipReason; message?: string };
 
 /** 锚定通过的切条产物（claim 四件套 + 锚点 + 幂等键）。 */
 interface AnchoredClaim {
-  item: CraftClaimExtractionItem;
-  anchor: CraftTeachingAnchor;
+  item: CraftClaim & { tags: string[]; paraRange?: { start: number; end: number }; quote?: string };
+  source:
+    | { kind: 'text'; quote: string; anchor: CraftTeachingAnchor }
+    | { kind: 'media'; observation: string; mediaEvidence: MediaEvidence };
   teachingId: string;
 }
 
@@ -766,8 +1063,14 @@ interface ClaimEntry {
 /** 落卡动作（单事务内依次执行——F-04）。 */
 type LandAction =
   | { kind: 'new-card'; card: CraftCard; vector: number[] | null; modelId: string | null }
-  | { kind: 'append'; targetCardId: string; teaching: CraftTeaching; dispute: boolean }
-  | { kind: 'review'; review: CraftMergeReview };
+  | {
+      kind: 'append';
+      targetCardId: string;
+      expectedCondensed: string;
+      teaching: CraftTeaching;
+      dispute: boolean;
+    }
+  | { kind: 'review'; review: CraftMergeReview; expectedCondensed: string };
 
 const EMPTY_STATS: CraftDistillStats = {
   claims: 0,
@@ -800,12 +1103,19 @@ export function deriveCardTitle(condensed: string): string {
  * → **讲法 stale 复核不重蒸**（不烧 LLM）；其余（无台账/原件变/前次 failed）→ 全量重蒸（旧
  * 讲法在落卡事务内标 stale）。
  */
-export async function distillMaterial(materialId: string, deps: CraftDistillDeps = {}): Promise<DistillMaterialResult> {
+export async function distillMaterial(
+  materialId: string,
+  deps: CraftDistillDeps = {},
+): Promise<DistillMaterialResult> {
   const notify = deps.notify ?? sendCraftDistillProgress;
   const now = deps.now ?? (() => new Date());
   const startedAt = Date.now();
   let currentPhase: CraftDistillPhase | null = null;
-  const emit = (status: CraftDistillProgressEvent['status'], phase: CraftDistillPhase | null, error?: string): void => {
+  const emit = (
+    status: CraftDistillProgressEvent['status'],
+    phase: CraftDistillPhase | null,
+    error?: string,
+  ): void => {
     // 终态（done/failed）清相位——ticker 不再重发（belt：finally clearInterval 双保险）。
     currentPhase = status === 'running' ? phase : null;
     notify({
@@ -818,17 +1128,17 @@ export async function distillMaterial(materialId: string, deps: CraftDistillDeps
   };
   // CR-2b-5 相位内周期发射：只靠相位切换发事件会让 3 分钟切条全程显示 0s——相位内按 tick
   // 重复发 running 事件（同相位 elapsedMs 递增）；无相位（skip/未开跑段）不发电不空转。
-  const ticker = setInterval(
-    () => {
-      if (currentPhase !== null) emit('running', currentPhase);
-    },
-    deps.progressTickMs ?? CRAFT_DISTILL_PROGRESS_TICK_MS,
-  );
+  const ticker = setInterval(() => {
+    if (currentPhase !== null) emit('running', currentPhase);
+  }, deps.progressTickMs ?? CRAFT_DISTILL_PROGRESS_TICK_MS);
   try {
     return await runDistillMaterial(materialId, deps, now, emit);
   } catch (err) {
     // belt never-throws：out-of-contract 抛错也落 failed 台账（重跑干净起板——落卡单事务未触达）。
-    getLogger().warn({ err: errMsg(err), materialId }, 'craft distill: material threw - landing failed ledger');
+    getLogger().warn(
+      { err: errMsg(err), materialId },
+      'craft distill: material threw - landing failed ledger',
+    );
     const material = getMaterialRow(materialId);
     try {
       upsertCraftDistillLedger({
@@ -851,19 +1161,213 @@ export async function distillMaterial(materialId: string, deps: CraftDistillDeps
   }
 }
 
+/** Real media consumer entry: the existing classify/dedup/review/landing path, without fake extraction. */
+export async function distillMediaCraftCandidates(
+  materialId: string,
+  input: CraftMediaDistillInput,
+  deps: Omit<CraftDistillDeps, 'mediaInput'> = {},
+): Promise<DistillMaterialResult> {
+  const gate = evaluateCraftDistillGateSync(materialId);
+  if (!gate.ok) return { ok: false, reason: gate.reason, message: gate.message ?? gate.reason };
+  claimCraftDistillSlot(materialId);
+  try {
+    const operation = deps.operationForMaterial?.(materialId);
+    if (operation) activeDistillOperations.set(materialId, operation);
+    return await distillMaterial(materialId, { ...deps, mediaInput: input });
+  } finally {
+    activeDistillOperations.delete(materialId);
+    inflightDistills.delete(materialId);
+  }
+}
+
+export interface ClassifiedCraftMediaCandidate extends CraftMediaCandidate {
+  category: CraftCardCategory;
+  termId: string;
+  confidence: number;
+}
+export interface CraftMediaReviewInput {
+  candidates: readonly ClassifiedCraftMediaCandidate[];
+  sourceGuard?: CraftMediaSourceGuard;
+  /** The research owner retains the settled image-delivery witness and exact analysis/source revisions. */
+  assertCurrent(): void;
+}
+export type StageMediaCraftResult =
+  | { ok: true; createdCardIds: string[]; skippedTeachingIds: string[] }
+  | { ok: false; reason: CraftDistillSkipReason | 'invalid-input' | 'failed'; message: string };
+
+/** Stage already analysed/classified evidence for human review. No model call, vector work or author intake. */
+export function stageMediaCraftCandidatesForReview(
+  materialId: string,
+  input: CraftMediaReviewInput,
+): StageMediaCraftResult {
+  const gate = evaluateCraftDistillGateSync(materialId);
+  if (!gate.ok) return { ok: false, reason: gate.reason, message: gate.message ?? gate.reason };
+  claimCraftDistillSlot(materialId);
+  try {
+    if (!input.candidates.length || input.candidates.length > MAX_CLAIMS_PER_MATERIAL) {
+      return { ok: false, reason: 'invalid-input', message: 'craft-media/invalid-candidate-count' };
+    }
+    const material = getMaterialRow(materialId)!; // The synchronous gate above qualified this registered row.
+    const laneRoot =
+      material.scope === 'global'
+        ? getGlobalMaterialsRoot()
+        : material.projectId !== null
+          ? projectMaterialsRoot(material.projectId)
+          : null;
+    if (!laneRoot) throw new Error('craft-media/workspace-missing');
+    const root = material.scope === 'project' ? path.dirname(laneRoot) : laneRoot;
+    const baseline = JSON.stringify(material),
+      candidatesBaseline = JSON.stringify(input.candidates);
+    const assertCurrent = () => {
+      input.assertCurrent();
+      if (
+        JSON.stringify(getMaterialRow(materialId)) !== baseline ||
+        JSON.stringify(input.candidates) !== candidatesBaseline
+      ) {
+        throw new Error('craft-media/source-or-analysis-changed');
+      }
+      for (const candidate of input.candidates)
+        assertCraftMediaEvidenceCurrent(candidate.mediaEvidence, material, root, input.sourceGuard);
+    };
+    assertCurrent();
+    const cards: CraftCard[] = [];
+    const timestamp = new Date().toISOString();
+    for (const candidate of input.candidates) {
+      const parsed = craftMediaMergeClaimSchema.safeParse({
+        claim: candidate.claim,
+        tags: candidate.tags,
+        observation: candidate.observation,
+        mediaEvidence: candidate.mediaEvidence,
+        category: candidate.category,
+        termId: candidate.termId,
+        confidence: candidate.confidence,
+        materialId,
+        materialContentHash: material.contentHash,
+        author: material.provenance.author,
+        evidenceKind: 'media',
+        originKind: 'media_analysis',
+        ...(material.provenance.tier === 'unspecified'
+          ? {}
+          : { originTier: material.provenance.tier }),
+      });
+      if (!parsed.success)
+        return { ok: false, reason: 'invalid-input', message: parsed.error.message };
+      const originalTerm = getCraftTerm(parsed.data.termId),
+        term = resolveTermTombstone(parsed.data.termId);
+      if (
+        !originalTerm ||
+        originalTerm.category !== parsed.data.category ||
+        !term ||
+        term.status === 'merged'
+      ) {
+        return {
+          ok: false,
+          reason: 'invalid-input',
+          message: 'craft-media/classification-term-unavailable',
+        };
+      }
+      cards.push({
+        cardId: `card-${randomBytes(6).toString('hex')}`,
+        category: term.category,
+        termId: term.termId,
+        title: deriveCardTitle(parsed.data.claim.condensed),
+        claim: parsed.data.claim,
+        tags: parsed.data.tags,
+        teachings: [mediaTeachingFromNewClaim(parsed.data, null)],
+        dispute: false,
+        status: 'pending_review',
+        rejectReason: null,
+        confidence: parsed.data.confidence,
+        createdAt: timestamp,
+        updatedAt: timestamp,
+      });
+    }
+    const materialScope = detectConservativeRatingScope({
+      explicitScope: material.ratingScope,
+      name: material.name,
+      filePath: material.provenance.sourcePath,
+      title: material.provenance.description ?? undefined,
+    });
+    return getDb().transaction((): StageMediaCraftResult => {
+      assertCurrent();
+      const seen = new Set(listCraftTeachingIdsByMaterial(materialId));
+      const createdCardIds: string[] = [],
+        skippedTeachingIds: string[] = [];
+      for (const card of cards) {
+        const teaching = card.teachings[0]!;
+        if (seen.has(teaching.teachingId)) {
+          skippedTeachingIds.push(teaching.teachingId);
+          continue;
+        }
+        const cardScope = detectConservativeRatingScope({
+          explicitScope: materialScope,
+          title: card.title,
+          tags: card.tags,
+          text: `${card.claim.condensed}\n${teaching.evidenceKind === 'media' ? teaching.observation : teaching.quote}`,
+        });
+        insertCraftCardRowSync(card, { vector: null, modelId: null, assertCurrent }, cardScope);
+        seen.add(teaching.teachingId);
+        createdCardIds.push(card.cardId);
+      }
+      assertCurrent();
+      return { ok: true, createdCardIds, skippedTeachingIds };
+    })();
+  } catch (error) {
+    getLogger().warn({ materialId, err: errMsg(error) }, 'craft media candidate staging refused');
+    return { ok: false, reason: 'failed', message: errMsg(error) };
+  } finally {
+    inflightDistills.delete(materialId);
+  }
+}
+
 async function runDistillMaterial(
   materialId: string,
   deps: CraftDistillDeps,
   now: () => Date,
-  emit: (status: CraftDistillProgressEvent['status'], phase: CraftDistillPhase | null, error?: string) => void,
+  emit: (
+    status: CraftDistillProgressEvent['status'],
+    phase: CraftDistillPhase | null,
+    error?: string,
+  ) => void,
 ): Promise<DistillMaterialResult> {
   // 资格 + 双 hash 判定全走单源 helper（CR-2b-15——与 gate 链零手抄漂移）。
   const eligibility = loadDistillableMaterial(materialId);
-  if (!eligibility.ok) return { ok: false, reason: eligibility.reason, message: eligibility.message };
+  if (!eligibility.ok)
+    return { ok: false, reason: eligibility.reason, message: eligibility.message };
   const material = eligibility.material;
   const priorLedger = getCraftDistillLedger(materialId);
-  const derived = readDerivedTextForMaterial(material);
-  const hashDecision = decideCraftDistillHashGate(priorLedger, material.contentHash, derived);
+  const mediaInput = deps.mediaInput;
+  if (
+    mediaInput &&
+    (!mediaInput.candidates.length || mediaInput.candidates.length > MAX_CLAIMS_PER_MATERIAL)
+  ) {
+    throw new Error('craft-media/invalid-candidate-count');
+  }
+  const derived = mediaInput
+    ? JSON.stringify(mediaInput.candidates)
+    : readDerivedTextForMaterial(material);
+  const assertMediaCurrent = () => {
+    if (!mediaInput) return;
+    mediaInput.assertCurrent();
+    const laneRoot =
+      material.scope === 'global'
+        ? getGlobalMaterialsRoot()
+        : material.projectId !== null
+          ? projectMaterialsRoot(material.projectId)
+          : null;
+    if (!laneRoot) throw new Error('craft-media/workspace-missing');
+    for (const candidate of mediaInput.candidates)
+      assertCraftMediaEvidenceCurrent(
+        candidate.mediaEvidence,
+        material,
+        material.scope === 'project' ? path.dirname(laneRoot) : laneRoot,
+        mediaInput.sourceGuard,
+      );
+  };
+  assertMediaCurrent();
+  const hashGate = decideCraftDistillHashGate(priorLedger, material.contentHash, derived);
+  const hashDecision =
+    mediaInput && hashGate.action === 'derived-changed' ? { action: 'proceed' as const } : hashGate;
 
   // 双 hash 门控分支①：done + 原件未变 + 派生未变 → 幂等 skip。
   if (hashDecision.action === 'skip-unchanged') {
@@ -882,7 +1386,10 @@ async function runDistillMaterial(
     distilledAt: null,
   };
   const stats = draft.stats;
-  const fail = (reason: DistillFailReason, message: string): { ok: false; reason: DistillFailReason; message: string } => {
+  const fail = (
+    reason: DistillFailReason,
+    message: string,
+  ): { ok: false; reason: DistillFailReason; message: string } => {
     upsertCraftDistillLedger({ ...draft, status: 'failed', phase: null, error: message });
     emit('failed', null, message);
     return { ok: false, reason, message };
@@ -893,7 +1400,8 @@ async function runDistillMaterial(
   //  条件仅为 TS 局部收窄，行为等价。）
   if (hashDecision.action === 'derived-changed' && priorLedger !== null && derived !== null) {
     markCraftTeachingsStaleByMaterial(materialId);
-    const note = '派生 .md 已变更（校对编辑）：旧讲法已标 stale 待人审复核，未重新蒸馏（锚定基面已变，引文快照仍可回看）。';
+    const note =
+      '派生 .md 已变更（校对编辑）：旧讲法已标 stale 待人审复核，未重新蒸馏（锚定基面已变，引文快照仍可回看）。';
     upsertCraftDistillLedger({
       ...draft,
       derivedHash: sha256Content(derived),
@@ -906,15 +1414,21 @@ async function runDistillMaterial(
     return { ok: true, outcome: 'derived-stale-marked' };
   }
 
-  const generate = deps.generateText ?? llmCore?.generateText;
+  const generate =
+    deps.generateText ??
+    deps.operationForMaterial?.(materialId)?.generateText ??
+    llmCore?.generateText;
   if (generate === undefined) {
-    return fail('llm-unavailable', '蒸馏 LLM 内核未装配（craftDistillLlmCore 未接线）——已挂起，装配后重试。');
+    return fail(
+      'llm-unavailable',
+      '蒸馏 LLM 内核未装配（craftDistillLlmCore 未接线）——已挂起，装配后重试。',
+    );
   }
   if (derived === null) {
     return fail('missing-derived', '派生 .md 读取失败（缺失或车道不可解析）——请先重摄取材料。');
   }
   const blocks = splitParagraphBlocks(derived);
-  if (blocks.length === 0) {
+  if (!mediaInput && blocks.length === 0) {
     return fail('failed', '材料无有效段落（派生 .md 全空白）——不可蒸馏。');
   }
   const blockChapter = buildBlockChapterMap(blocks, material.chapters);
@@ -924,33 +1438,119 @@ async function runDistillMaterial(
   // ── 相位①：切条（extracting）──
   draft.phase = 'extracting';
   upsertCraftDistillLedger(draft);
+  const trackedActionId = deps.actionIdForMaterial?.(materialId);
+  if (trackedActionId !== undefined) {
+    setCraftDistillActiveActionId(materialId, trackedActionId);
+  }
   emit('running', 'extracting');
 
   const anchoredList: AnchoredClaim[] = [];
   const seenTeachingIds = new Set<string>();
-  for (const segment of buildExtractSegments(blocks, material.chapters)) {
+  if (mediaInput) {
+    for (const candidate of mediaInput.candidates) {
+      craftClaimSchema.parse(candidate.claim);
+      const teachingId = mediaTeachingIdFor(materialId, candidate.mediaEvidence);
+      craftTeachingSchema.parse({
+        teachingId,
+        materialId,
+        materialContentHash: material.contentHash,
+        author: material.provenance.author,
+        rank: 'normal',
+        note: null,
+        stale: false,
+        evidenceKind: 'media',
+        originKind: 'media_analysis',
+        observation: candidate.observation,
+        mediaEvidence: candidate.mediaEvidence,
+      });
+      stats.claims++;
+      if (seenTeachingIds.has(teachingId)) continue;
+      seenTeachingIds.add(teachingId);
+      anchoredList.push({
+        item: { ...candidate.claim, tags: candidate.tags },
+        teachingId,
+        source: {
+          kind: 'media',
+          observation: candidate.observation,
+          mediaEvidence: candidate.mediaEvidence,
+        },
+      });
+      stats.anchored++;
+    }
+  }
+  const initialSegments = mediaInput ? [] : buildExtractSegments(blocks, material.chapters);
+  const segmentQueue: Array<ExtractSegment & { splitDepth: number }> = initialSegments.map(
+    (seg) => ({
+      ...seg,
+      splitDepth: 0,
+    }),
+  );
+  const maxExtractCalls = computeMaxExtractCallsForMaterial(initialSegments.length);
+  let extractCalls = 0;
+  while (segmentQueue.length > 0) {
+    if (extractCalls >= maxExtractCalls) {
+      return fail(
+        'failed',
+        `切条 LLM 调用次数已达单材料上限（${extractCalls}/${maxExtractCalls}，全局帽 ${MAX_EXTRACT_CALLS_PER_MATERIAL}）——为防止二分拆段失控计费已挂起，不落半程产物。`,
+      );
+    }
+    const segment = segmentQueue.shift()!;
     const user = buildClaimExtractionUserPrompt(derived, blocks, segment, material);
-    let text = '';
+    let text: string;
     let finishReason: GenerationFinishReason | undefined;
     try {
+      extractCalls += 1;
       const response = await generate({
         slot: 'extraction',
         system: CLAIM_EXTRACTION_SYSTEM_PROMPT,
         user,
         maxTokens: CLAIM_EXTRACTION_MAX_TOKENS,
+        requestKey: `extract:${segment.blockStart}:${segment.blockEnd}`,
+        ...(craftDistillGenerateSubject(material) ?? {}),
       });
       text = (response?.text ?? '').trim();
       finishReason = response?.finishReason;
     } catch (err) {
       return fail('failed', `切条调用失败：${errMsg(err)}`);
     }
-    // CR-2 权威停因：'length' = 输出被 token 上限掐断——材料级挂起（不落半程主张，保义红线）。
+    // CR-2 权威停因：'length' = 输出被 token 上限掐断。若该分段含多个段落块（blockEnd - blockStart > 1）
+    // 且拆分深度未超 MAX_SPLIT_DEPTH，自适应按段落边界二分拆小重跑，避免整份材料挂死；
+    // 单块超限或超最大深度立即材料级挂起（保义与防失控双红线）。
     if (finishReason === 'length') {
-      return fail('failed', '切条输出因 token 上限截断（finishReason=length）——已挂起，不落半程产物。');
+      if (segment.blockEnd - segment.blockStart > 1) {
+        if (segment.splitDepth >= MAX_SPLIT_DEPTH) {
+          return fail(
+            'failed',
+            `切条输出因 token 上限截断（finishReason=length），且已达最大二分拆分深度（MAX_SPLIT_DEPTH=${MAX_SPLIT_DEPTH}）——已挂起，不落半程产物。`,
+          );
+        }
+        const mid = Math.floor((segment.blockStart + segment.blockEnd) / 2);
+        const nextDepth = segment.splitDepth + 1;
+        getLogger().warn(
+          {
+            materialId,
+            blockStart: segment.blockStart,
+            blockEnd: segment.blockEnd,
+            mid,
+            splitDepth: nextDepth,
+          },
+          'craft distill: extract segment hit finishReason=length — binary splitting and retrying',
+        );
+        segmentQueue.unshift(
+          { blockStart: segment.blockStart, blockEnd: mid, splitDepth: nextDepth },
+          { blockStart: mid, blockEnd: segment.blockEnd, splitDepth: nextDepth },
+        );
+        continue;
+      }
+      return fail(
+        'failed',
+        '切条输出因 token 上限截断（finishReason=length）——已挂起，不落半程产物。',
+      );
     }
     if (!text) return fail('failed', '切条返回空回复——已挂起。');
     const arr = parseJsonLoose(text, '[', ']');
-    if (!Array.isArray(arr)) return fail('failed', '切条输出不可解析为 JSON 数组——整体拒收（不硬给切条）。');
+    if (!Array.isArray(arr))
+      return fail('failed', '切条输出不可解析为 JSON 数组——整体拒收（不硬给切条）。');
     for (const raw of arr) {
       const parsed = craftClaimExtractionItemSchema.safeParse(raw);
       if (!parsed.success) {
@@ -960,29 +1560,76 @@ async function runDistillMaterial(
         continue;
       }
       stats.claims += 1;
-      const item = parsed.data;
+      const rawItem = parsed.data;
+      const cleanQuote = rawItem.quote.replace(/^【P\d+】\s*/, '').trim() || rawItem.quote;
+      const item = cleanQuote === rawItem.quote ? rawItem : { ...rawItem, quote: cleanQuote };
       const s = item.paraRange.start;
       const e = item.paraRange.end;
       // 约束式核验：paraRange 须落在该片段注入的全局段落范围内（集外 = 幻觉位置，丢该条）。
-      if (!(s >= segment.blockStart && e <= segment.blockEnd && s < e)) {
+      // 兼容模型常见闭区间输出（如单段【P7】输出 {start:7,end:7} 或连跨 P7..P8 输出 {start:7,end:8}），
+      // 前提仍是引文逐字/空白归一存在于真实原文连续段落内（无锚即丢纪律不变）。
+      if (s < segment.blockStart || s > e || e > segment.blockEnd || s >= segment.blockEnd) {
         stats.droppedNoAnchor += 1;
         continue;
       }
-      const spanStart = blocks[s]!.start;
-      const spanEnd = blocks[e - 1]!.end;
-      // 锚定核验：quote 须为 span 内子串（空白归一容忍——LLM 引文空白抖动不误杀）。
-      if (!isQuoteInSpan(item.quote, derived.slice(spanStart, spanEnd))) {
+      let resolvedStart = -1;
+      let resolvedEnd = -1;
+      const candidateRanges: Array<[number, number]> = [];
+      if (s < e) {
+        candidateRanges.push([s, e]);
+      }
+      if (e < segment.blockEnd) {
+        candidateRanges.push([s, e + 1]);
+      }
+      for (const [cs, ce] of candidateRanges) {
+        const candSpan = derived.slice(blocks[cs]!.start, blocks[ce - 1]!.end);
+        if (isQuoteInSpan(item.quote, candSpan)) {
+          resolvedStart = cs;
+          resolvedEnd = ce;
+          break;
+        }
+      }
+      if (resolvedStart < 0) {
+        // 片段内唯一最短连续段落校准（修复模型将段号按 1-based 偏移 ±1 的情形，仍严格要求本片段内唯一原文命中）
+        for (let len = 1; len <= Math.min(4, segment.blockEnd - segment.blockStart); len++) {
+          const matches: Array<[number, number]> = [];
+          for (let ps = segment.blockStart; ps + len <= segment.blockEnd; ps++) {
+            const pe = ps + len;
+            if (isQuoteInSpan(item.quote, derived.slice(blocks[ps]!.start, blocks[pe - 1]!.end))) {
+              matches.push([ps, pe]);
+            }
+          }
+          if (matches.length === 1) {
+            [resolvedStart, resolvedEnd] = matches[0]!;
+            break;
+          }
+          if (matches.length > 1) break;
+        }
+      }
+      if (resolvedStart < 0) {
         stats.droppedNoAnchor += 1;
         continue;
       }
+      const spanStart = blocks[resolvedStart]!.start;
+      const spanEnd = blocks[resolvedEnd - 1]!.end;
       stats.anchored += 1;
       const teachingId = teachingIdFor(materialId, material.contentHash, item.quote);
       // 批内幂等键去重（F-04 belt——同引文两条只落一次）。
       if (seenTeachingIds.has(teachingId)) continue;
       seenTeachingIds.add(teachingId);
       anchoredList.push({
-        item,
-        anchor: { chapterIndex: blockChapter[s]!, charStart: spanStart, charEnd: spanEnd, paraStart: s, paraEnd: e },
+        item: { ...item, paraRange: { start: resolvedStart, end: resolvedEnd } },
+        source: {
+          kind: 'text',
+          quote: item.quote,
+          anchor: {
+            chapterIndex: blockChapter[resolvedStart]!,
+            charStart: spanStart,
+            charEnd: spanEnd,
+            paraStart: resolvedStart,
+            paraEnd: resolvedEnd,
+          },
+        },
         teachingId,
       });
     }
@@ -1001,11 +1648,18 @@ async function runDistillMaterial(
 
   const activeTerms = listCraftTerms({ status: 'active' });
   const pendingTermsToInsert: CraftTerm[] = [];
+  const reusedProposedTermIds = new Set<string>();
   const resolvedProposals = new Map<string, CraftTerm>();
   const claimEntries: ClaimEntry[] = [];
   const droppedNoCategorySummaries: string[] = [];
   for (const anchored of anchoredList) {
-    const categorization = await categorizeClaim(anchored.item, activeTerms, generate, material);
+    const categorization = await categorizeClaim(
+      anchored.item,
+      activeTerms,
+      generate,
+      material,
+      buildCategorizeRequestKey(anchored.item),
+    );
     if (categorization.kind === 'fail') {
       // CR-2b-2 per-claim 降级：单条病理性归类（两次越界/不可解析）只丢该条——不炸整材料
       // （原样材料级 failed 会永久卡死 + 重试重烧全部 LLM），mirror 无锚即丢哲学：不编造
@@ -1027,7 +1681,9 @@ async function runDistillMaterial(
       // 提案 → pending 词目行（find-first 复用：同 (category,name) 既有行不重插；merged 墓碑
       // 链跟随到最终活词目——CR-2b-9 单源 helper，A→B→C 链后命中墓碑 A 挂 C 不挂死词目）。
       const key = `${categorization.category}\0${categorization.name}`;
-      let term = resolvedProposals.get(key) ?? findCraftTermByName(categorization.category, categorization.name);
+      let term =
+        resolvedProposals.get(key) ??
+        findCraftTermByName(categorization.category, categorization.name);
       if (term === null) {
         term = {
           termId: proposedCraftTermId(categorization.category, categorization.name),
@@ -1041,6 +1697,7 @@ async function runDistillMaterial(
         pendingTermsToInsert.push(term);
       } else {
         term = resolveTermTombstone(term.termId) ?? term;
+        if (term.status === 'pending') reusedProposedTermIds.add(term.termId);
       }
       category = term.category;
       termId = term.termId;
@@ -1053,22 +1710,47 @@ async function runDistillMaterial(
   upsertCraftDistillLedger(draft);
   emit('running', 'dedup');
 
-  const resolveModel = deps.resolveModel ?? resolveEmbeddingModel;
-  const embed = deps.embed ?? defaultEmbedOne;
-  const model = resolveModel();
   const db = getDb();
-  const vecAvailable = isSqliteVecAvailable();
-  const vecDim = getCurrentCraftVecDim(db);
-  let dedupOffReason: string | null = null;
-  if (model === null) {
-    dedupOffReason = '去重不可用（未配置 embedding 模型）——全部按新建卡落库，人审时请留意重复主张';
-  } else if (!vecAvailable || vecDim === null) {
-    dedupOffReason = '去重不可用（sqlite-vec 未加载或向量表维度未知）——全部按新建卡落库，人审时请留意重复主张';
-  } else if (shouldSkipForModelMismatch(resolvePrevailingCraftVectorModel(db), model.modelId)) {
-    dedupOffReason = '去重不可用（向量模型与存量不一致——请先运行 craft 索引重建迁移）——全部按新建卡落库';
-  }
-
+  const assertProvider = captureVectorIntegrationWitness();
+  const descriptor = vectorIntegrationDescriptor();
+  const dedupOffReason: string | null = assertProvider
+    ? null
+    : '去重不可用（显式向量 provider/当前配方尚未由原 owner 绑定）——新卡保持 pending embedding';
+  const currentNativeOperation = () =>
+    deps.operationForMaterial?.(materialId) ?? activeDistillOperations.get(materialId);
+  const nativeOperation = currentNativeOperation();
+  if (!nativeOperation) return fail('failed', 'craft-distill/native-author-operation-unavailable');
+  const assertDistillOwnerCurrent = () => {
+    if (currentNativeOperation() !== nativeOperation)
+      throw new Error('craft-distill/native-operation-owner-changed');
+    nativeOperation.assertCurrent();
+    assertMediaCurrent();
+    if (
+      JSON.stringify(getMaterialRow(materialId)) !== JSON.stringify(material) ||
+      (mediaInput
+        ? JSON.stringify(mediaInput.candidates)
+        : readDerivedTextForMaterial(material)) !== derived
+    )
+      throw new Error('craft-distill/source-changed');
+    if (assertProvider) assertProvider();
+    else if (vectorIntegrationAvailable())
+      throw new Error('craft-distill/provider-selection-changed');
+  };
+  assertDistillOwnerCurrent();
+  const source = await captureVectorSource(
+    material.projectId,
+    [{ domain: 'material', sourceId: materialId }],
+    undefined,
+    { includeProjectDocument: false },
+  );
+  const assertDistillSourceCurrent = () => {
+    assertDistillOwnerCurrent();
+    if (!source.current()) throw new Error('craft-distill/source-changed');
+  };
+  assertDistillSourceCurrent();
   const landActions: LandAction[] = [];
+  const comparisonFences: ClaimComparisonFence[] = [];
+  const missingFallbackTargets = new Set<string>();
   /**
    * 批内新建卡向量（同材料相似主张互去重——落卡前卡不在 vec 表，内存比对补盲）+
    * 批内已排程卡登记（CR-2b-8：批内卡未落库时 getCraftCardRow 回查 null ≠ 被删——落卡事务
@@ -1082,44 +1764,62 @@ async function runDistillMaterial(
   const originTier =
     material.provenance.tier === 'unspecified' ? undefined : material.provenance.tier;
   for (const entry of claimEntries) {
-    const { item, anchor, teachingId } = entry.anchored;
+    const { item, source: claimSource, teachingId } = entry.anchored;
     const condensed = item.condensed;
     let vector: number[] | null = null;
-    if (dedupOffReason === null && model !== null) {
+    if (dedupOffReason === null) {
       try {
-        const arr = await embed(model, condensed);
-        if (arr.length === vecDim) vector = arr;
-        else vector = null; // dim 不符——该条按无向量处理（卡 claim 向量 pending）
+        assertDistillSourceCurrent();
+        const arr = await embedVectorDocument(condensed, {
+          projectId: material.projectId ?? 'global',
+          generation: material.contentHash,
+        });
+        assertDistillSourceCurrent();
+        if (!arr || arr.length !== descriptor?.dimension)
+          throw new Error('craft-distill/document-vector-unavailable');
+        vector = arr;
       } catch (err) {
-        getLogger().warn({ err: errMsg(err), materialId }, 'craft distill: claim embed failed - vector pending');
-        vector = null;
+        assertDistillSourceCurrent();
+        throw err;
       }
     }
-    let best: { cardId: string; similarity: number } | null = null;
+    let best: { cardId: string; similarity: number; expectedCondensed: string } | null = null;
     if (vector !== null) {
       for (const b of batchVectors) {
         const sim = cosineSimilarity(vector, b.vector);
-        if (best === null || sim > best.similarity) best = { cardId: b.cardId, similarity: sim };
+        if (best === null || sim > best.similarity)
+          best = {
+            cardId: b.cardId,
+            similarity: sim,
+            expectedCondensed: scheduledBatchCards.get(b.cardId)!.claim.condensed,
+          };
       }
-      if (vecAvailable) {
-        try {
-          for (const hit of knnClaimSimilarities(vector)) {
-            if (best === null || hit.similarity > best.similarity) best = hit;
-          }
-        } catch (err) {
-          getLogger().warn({ err: errMsg(err), materialId }, 'craft distill: claim KNN failed - degrading to new card');
+      assertDistillSourceCurrent();
+      try {
+        const hits = await searchClaimSimilarities(condensed, (fence) => {
+          comparisonFences.push(fence);
+          deps.onClaimComparisonQualified?.();
+        });
+        assertDistillSourceCurrent();
+        for (const hit of hits) {
+          if (best === null || hit.similarity > best.similarity) best = hit;
         }
+      } catch (err) {
+        // Failed/unknown lookup cannot establish absence, even when document staging works.
+        assertDistillSourceCurrent();
+        throw err;
       }
     }
     // CR-2b-8：命中卡回查一次——db 行在（常态）或批内已排程卡（同事务先落，append 可达）；
     // 两者皆无 = 命中卡 mid-run 被删（vec/卡行漂移的罕见竞态）→ 降「新建卡」档，不建指向
     // 已删卡的 review 行（死行 resolve not-found / UI 右栏空转）。
-    let existingRow: CraftCardRow | null = null;
+    const existingRow: CraftCardRow | null = best === null ? null : getCraftCardRow(best.cardId);
     let existingCondensed: string | null = null;
     if (best !== null) {
-      existingRow = getCraftCardRow(best.cardId);
       if (existingRow !== null) {
         existingCondensed = existingRow.card.claim.condensed;
+        if (existingCondensed !== best.expectedCondensed)
+          throw new Error('craft-distill/dedup-target-changed');
       } else {
         const batchCard = scheduledBatchCards.get(best.cardId);
         if (batchCard !== undefined) {
@@ -1129,6 +1829,7 @@ async function runDistillMaterial(
             { materialId, cardId: best.cardId },
             'craft distill: KNN hit card missing (deleted mid-run) - downgrading to new card',
           );
+          missingFallbackTargets.add(best.cardId);
           best = null;
         }
       }
@@ -1138,8 +1839,14 @@ async function runDistillMaterial(
       materialId,
       materialContentHash: material.contentHash,
       author: material.provenance.author,
-      quote: item.quote,
-      anchor,
+      ...(claimSource.kind === 'text'
+        ? { quote: claimSource.quote, anchor: claimSource.anchor }
+        : {
+            evidenceKind: 'media' as const,
+            originKind: 'media_analysis' as const,
+            observation: claimSource.observation,
+            mediaEvidence: claimSource.mediaEvidence,
+          }),
       rank: 'normal' as const,
       stale: false,
       // E10.4 W3：来源三级随讲法落库（新建卡 / auto 档 append 同源——teachingBase 单点）。
@@ -1149,7 +1856,14 @@ async function runDistillMaterial(
       // 冲突判定（review-judge 档）：语义相反 → dispute 标记 + 讲法 note（R4——分歧不裁决）。
       // CR-2b-13：判定失败（LLM 不可用/输出坏）note 诚实标注「分歧判定不可用」——不写暗示
       // 已检查的「自动挂候选」（judgeDispute never-throws 返 null 的三态在此分家）。
-      const verdict = await judgeDispute(existingCondensed, condensed, generate);
+      const verdict = await judgeDispute(
+        existingCondensed,
+        condensed,
+        generate,
+        craftDistillGenerateSubject(material),
+        buildDisputeRequestKey(existingCondensed, condensed),
+      );
+      assertDistillSourceCurrent();
       const dispute = verdict?.dispute === true;
       if (dispute) stats.disputes += 1;
       const teaching: CraftTeaching = {
@@ -1160,12 +1874,24 @@ async function runDistillMaterial(
             ? `相似度 ${best.similarity.toFixed(3)} 自动挂候选（LLM 判定无分歧）`
             : `相似度 ${best.similarity.toFixed(3)} 自动挂候选——分歧判定不可用（LLM 失败），人审请留意语义冲突`,
       };
-      landActions.push({ kind: 'append', targetCardId: best.cardId, teaching, dispute });
+      landActions.push({
+        kind: 'append',
+        targetCardId: best.cardId,
+        expectedCondensed: best.expectedCondensed,
+        teaching,
+        dispute,
+      });
       stats.mergedAuto += 1;
       continue;
     }
     if (best !== null && existingCondensed !== null && best.similarity >= DEDUP_REVIEW_SIMILARITY) {
-      const verdict = await judgeDispute(existingCondensed, condensed, generate);
+      const verdict = await judgeDispute(
+        existingCondensed,
+        condensed,
+        generate,
+        craftDistillGenerateSubject(material),
+        buildDisputeRequestKey(existingCondensed, condensed),
+      );
       if (verdict?.dispute === true) stats.disputes += 1;
       const review: CraftMergeReview = {
         reviewId: `mrev-${randomBytes(6).toString('hex')}`,
@@ -1176,8 +1902,14 @@ async function runDistillMaterial(
             scenarios: item.scenarios,
             counterexamples: item.counterexamples,
           },
-          quote: item.quote,
-          anchor,
+          ...(claimSource.kind === 'text'
+            ? { quote: claimSource.quote, anchor: claimSource.anchor }
+            : {
+                evidenceKind: 'media' as const,
+                originKind: 'media_analysis' as const,
+                observation: claimSource.observation,
+                mediaEvidence: claimSource.mediaEvidence,
+              }),
           materialId,
           materialContentHash: material.contentHash,
           author: material.provenance.author,
@@ -1193,11 +1925,13 @@ async function runDistillMaterial(
         similarity: clamp01(best.similarity),
         // CR-2b-D1（拍板 a 案）：verdict 随 review 行持久化——并排人审可见 LLM 预判提示。
         // 可选键二态：在场 = 判定成功（dispute 真假均可能）；缺省 = 判定不可用（LLM 失败）。
-        ...(verdict !== null ? { disputeHint: { dispute: verdict.dispute, reason: verdict.reason } } : {}),
+        ...(verdict !== null
+          ? { disputeHint: { dispute: verdict.dispute, reason: verdict.reason } }
+          : {}),
         resolution: null,
         createdAt: now().toISOString(),
       };
-      landActions.push({ kind: 'review', review });
+      landActions.push({ kind: 'review', review, expectedCondensed: best.expectedCondensed });
       stats.mergeReviews += 1;
       continue;
     }
@@ -1223,7 +1957,12 @@ async function runDistillMaterial(
       createdAt: nowIso,
       updatedAt: nowIso,
     };
-    landActions.push({ kind: 'new-card', card, vector, modelId: vector !== null && model !== null ? model.modelId : null });
+    landActions.push({
+      kind: 'new-card',
+      card,
+      vector,
+      modelId: vector !== null ? (descriptor?.model ?? null) : null,
+    });
     scheduledBatchCards.set(card.cardId, card);
     if (vector !== null) batchVectors.push({ cardId: card.cardId, vector });
     stats.newCards += 1;
@@ -1234,53 +1973,109 @@ async function runDistillMaterial(
   upsertCraftDistillLedger(draft);
   emit('running', 'landing');
 
-  const landedAt = now().toISOString();
-  // 台账 note 合成（ledger.error 双职——失败/挂起原因 + 诚实 note 落此，W1 契约注记）：
-  // 归类丢条摘要（CR-2b-2，上限 5 条防长材料刷屏）+ 去重不可用降级 note。
-  const ledgerNotes: string[] = [];
-  if (droppedNoCategorySummaries.length > 0) {
-    const shown = droppedNoCategorySummaries.slice(0, 5).join(' / ');
-    const ellipsis = droppedNoCategorySummaries.length > 5 ? ' 等' : '';
-    ledgerNotes.push(
-      `${droppedNoCategorySummaries.length} 条主张归类失败已丢弃（${shown}${ellipsis}）——词表校准后可重蒸找回`,
-    );
-  }
-  if (dedupOffReason !== null) ledgerNotes.push(dedupOffReason);
-  db.transaction(() => {
-    for (const term of pendingTermsToInsert) insertCraftTerm(term);
-    if (reDistill) markCraftTeachingsStaleByMaterial(materialId); // 原件变更重蒸：旧讲法 stale 与新落卡同事务
+  const preparedClaims = new Map<string, Awaited<ReturnType<typeof prepareCraftCardClaim>>>();
+  try {
     for (const action of landActions) {
-      if (action.kind === 'new-card') {
-        // 预嵌向量直落（去重段已 embed——同形状向量即落卡向量，无二次调用）。
-        insertCraftCardRowSync(action.card, { vector: action.vector, modelId: action.modelId });
-      } else if (action.kind === 'append') {
-        const res = appendCraftTeaching(action.targetCardId, action.teaching); // teachingId 幂等键命中 → no-op
-        if (!res.ok) throw new Error(`讲法挂载失败（${action.targetCardId}: ${res.error}）——整体回滚`);
-        if (action.dispute) {
-          // 分歧标记（挂讲法已降级卡回 pending_review——dispute 位随同事务置位，编辑即降级语义不破）。
-          db.prepare('UPDATE closure_craft_card SET dispute=1, updated_at=? WHERE card_id=?').run(
-            now().toISOString(),
-            action.targetCardId,
-          );
-        }
-      } else {
-        insertCraftMergeReview(action.review);
-      }
+      if (action.kind !== 'new-card') continue;
+      assertDistillSourceCurrent();
+      preparedClaims.set(
+        action.card.cardId,
+        await prepareCraftCardClaim(action.card, undefined, { requireCurrentProvider: true }),
+      );
+      assertDistillSourceCurrent();
     }
-    upsertCraftDistillLedger({
-      ...draft,
-      status: 'done',
-      phase: null,
-      error: ledgerNotes.length > 0 ? ledgerNotes.join('；') : null,
-      distilledAt: landedAt,
+    const landedAt = now().toISOString();
+    // 台账 note 合成（ledger.error 双职——失败/挂起原因 + 诚实 note 落此，W1 契约注记）：
+    // 归类丢条摘要（CR-2b-2，上限 5 条防长材料刷屏）+ 去重不可用降级 note。
+    const ledgerNotes: string[] = [];
+    if (droppedNoCategorySummaries.length > 0) {
+      const shown = droppedNoCategorySummaries.slice(0, 5).join(' / ');
+      const ellipsis = droppedNoCategorySummaries.length > 5 ? ' 等' : '';
+      ledgerNotes.push(
+        `${droppedNoCategorySummaries.length} 条主张归类失败已丢弃（${shown}${ellipsis}）——词表校准后可重蒸找回`,
+      );
+    }
+    if (dedupOffReason !== null) ledgerNotes.push(dedupOffReason);
+    const materialRatingScope = detectConservativeRatingScope({
+      explicitScope: material.ratingScope,
+      name: material.name,
+      filePath: material.provenance.sourcePath,
+      title: material.provenance.description ?? undefined,
+      text: derived,
     });
-  })();
+    db.transaction(() => {
+      assertDistillSourceCurrent();
+      for (const id of missingFallbackTargets) {
+        if (getCraftCardRow(id) !== null)
+          throw new Error('craft-distill/missing-fallback-target-reappeared');
+      }
+      for (const fence of comparisonFences) fence(missingFallbackTargets);
+      for (const term of pendingTermsToInsert) insertCraftTerm(term, materialRatingScope);
+      for (const reusedId of reusedProposedTermIds)
+        upgradeCraftTermRatingScope(reusedId, materialRatingScope);
+      if (reDistill) markCraftTeachingsStaleByMaterial(materialId); // 原件变更重蒸：旧讲法 stale 与新落卡同事务
+      for (const action of landActions) {
+        if (action.kind === 'new-card') {
+          const prepared = preparedClaims.get(action.card.cardId);
+          if (!prepared) throw new Error('craft-distill/final-preparation-missing');
+          const cardScope = detectConservativeRatingScope({
+            explicitScope: materialRatingScope,
+            title: action.card.title,
+            tags: action.card.tags,
+            text: action.card.claim.condensed,
+          });
+          insertCraftCardRowSync(action.card, prepared, cardScope);
+        } else if (action.kind === 'append') {
+          if (
+            getCraftCardRow(action.targetCardId)?.card.claim.condensed !== action.expectedCondensed
+          )
+            throw new Error('craft-distill/dedup-target-changed');
+          const appendScope = detectConservativeRatingScope({
+            explicitScope: materialRatingScope,
+            text:
+              action.teaching.evidenceKind === 'media'
+                ? action.teaching.observation
+                : action.teaching.quote,
+          });
+          const res = appendCraftTeaching(action.targetCardId, action.teaching, appendScope); // teachingId 幂等键命中 → no-op
+          if (!res.ok)
+            throw new Error(`讲法挂载失败（${action.targetCardId}: ${res.error}）——整体回滚`);
+          if (action.dispute) {
+            db.prepare('UPDATE closure_craft_card SET dispute=1, updated_at=? WHERE card_id=?').run(
+              now().toISOString(),
+              action.targetCardId,
+            );
+          }
+        } else {
+          if (
+            getCraftCardRow(action.review.existingCardId)?.card.claim.condensed !==
+            action.expectedCondensed
+          )
+            throw new Error('craft-distill/dedup-target-changed');
+          insertCraftMergeReview(action.review);
+        }
+      }
+      upsertCraftDistillLedger({
+        ...draft,
+        status: 'done',
+        phase: null,
+        error: ledgerNotes.length > 0 ? ledgerNotes.join('；') : null,
+        distilledAt: landedAt,
+      });
+    })();
 
-  const finalLedger = getCraftDistillLedger(materialId);
-  emit('done', null);
-  return finalLedger === null
-    ? { ok: true, outcome: 'done', ledger: { ...draft, status: 'done', phase: null, distilledAt: landedAt } }
-    : { ok: true, outcome: 'done', ledger: finalLedger };
+    const finalLedger = getCraftDistillLedger(materialId);
+    emit('done', null);
+    return finalLedger === null
+      ? {
+          ok: true,
+          outcome: 'done',
+          ledger: { ...draft, status: 'done', phase: null, distilledAt: landedAt },
+        }
+      : { ok: true, outcome: 'done', ledger: finalLedger };
+  } finally {
+    for (const prepared of preparedClaims.values()) prepared.dispose?.();
+  }
 }
 
 /** 引文子串判定（空白归一——stripWhitespace 后包含即命中；空引文（全空白）不命中）。 */
@@ -1307,12 +2102,18 @@ export async function runCraftDistillBatch(
       inflightDistills.add(materialId);
     }
     try {
+      const operation = deps.operationForMaterial?.(materialId);
+      if (operation !== undefined) activeDistillOperations.set(materialId, operation);
       results.push(await distillMaterial(materialId, deps));
     } catch (err) {
       // belt（distillMaterial 自身 never-throws——此层防御测试注入 deps 抛错的场景）。
-      getLogger().warn({ err: errMsg(err), materialId }, 'craft distill batch: item threw - continuing');
+      getLogger().warn(
+        { err: errMsg(err), materialId },
+        'craft distill batch: item threw - continuing',
+      );
       results.push({ ok: false, reason: 'failed', message: errMsg(err) });
     } finally {
+      activeDistillOperations.delete(materialId);
       inflightDistills.delete(materialId);
     }
   }

@@ -127,7 +127,8 @@ describe('ripple-impact schema（Story 3.4 Phase 2.2）', () => {
 
 describe('parseRippleImpacts（三路径鲁棒，mirror parseAdjudication）', () => {
   it('路径 1：fenced ```json 块', () => {
-    const content = '这是诊断结果：\n```json\n{"findings":[],"summary":"无影响","degraded":false}\n```';
+    const content =
+      '这是诊断结果：\n```json\n{"findings":[],"summary":"无影响","degraded":false}\n```';
     const parsed = parseRippleImpacts(content);
     expect(parsed).not.toBeNull();
     expect(parsed!.summary).toBe('无影响');
@@ -143,7 +144,8 @@ describe('parseRippleImpacts（三路径鲁棒，mirror parseAdjudication）', (
   });
 
   it('路径 2：brace-match（裸 JSON 带前导文字）', () => {
-    const content = '诊断完成，结果如下：\n{"findings":[],"summary":"无碍","degraded":false}\n以上。';
+    const content =
+      '诊断完成，结果如下：\n{"findings":[],"summary":"无碍","degraded":false}\n以上。';
     const parsed = parseRippleImpacts(content);
     expect(parsed).not.toBeNull();
     expect(parsed!.summary).toBe('无碍');

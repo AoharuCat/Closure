@@ -1,43 +1,149 @@
 /**
  * useToolEvents — listens for tool execution events pushed from Shell
  * and dispatches a custom DOM event so components can react.
- * Also handles file:changed events by reloading affected open tabs, and
- * surfaces a conflict when a file changes on disk under unsaved edits.
+ * Also handles file:changed events by reloading affected open tabs,
+ * surfaces a conflict when a file changes on disk under unsaved edits,
+ * and reloads project memory state on Git branch switches / version restores.
  */
 import { useEffect } from 'react';
 import { useAppStore } from '../store/appStore';
 import { useToastStore } from '../store/toastStore';
 import { translate } from '../i18n/useI18n';
 import { normalizePath } from '../utils/paths';
+import {
+  canonicalProjectPath,
+  normalizeRelativePathForCompare,
+} from '../store/canonicalProjectPath';
+import { flushPendingEditorContent } from '../store/editorContentFlush';
+import { sameProjectPath } from '../store/projectRunBusy';
 import { deriveChaptersFromDisk } from '../store/chapterDiskDerivation';
 import { refreshProjectDocument } from '../store/projectSubscription';
+import { removeTypedStorage, STORAGE_KEYS } from '../store/storage';
+import { gitCurrentBranch } from '../api/git';
+import { clearCachedWritingRules } from '../../features/writing-rules/writingRulesApi';
 
 const MARKDOWN_EXT = /\.md$/i;
-
-/**
- * CLI 凭据判死 toast 的展示时限（09-19 dogfood R4）：toast 体系支持自定义 duration
- *（toastStore.showToast 第三参），warning 默认仅 4s 太短——凭据失效是用户必须看到的
- * 事实，给 30s 长时限；设置页 CLI key 状态行同时常驻同态信息（未看到 toast 也不丢）。
- */
-const CLI_AUTH_DEAD_TOAST_MS = 30_000;
-
-/**
- * 文本 Agent 降级 toast 的展示时限（09-19 CLI 白名单 W4）：比 auth-dead 轻一档——降级
- * 已自愈（本 turn 已用无 agent 车道重跑，γ 提示词硬化兜底），但默认 warning 4s 读不完
- * 一句中文；给 15s 知情窗。设置页文本 Agent 卡片常显同域状态（未看到 toast 也不丢）。
- */
+const WRITING_RULES_REL_PATH = 'settings/writing-rules.json';
+const LEADER_PERSONA_REL_PATH = 'settings/leader-persona.json';
+const CHAPTER_RULE_OVERRIDES_REL_PATH = 'settings/chapter-rule-overrides.json';
+const CHAPTER_CONSULTATION_MODES_REL_PATH = 'settings/chapter-consultation-modes.json';
 const CLI_TEXT_AGENT_FALLBACK_TOAST_MS = 15_000;
+const WINDOWS_DRIVE_ABS_RE = /^[a-zA-Z]:[\\/]/;
+
+export const CHAPTER_SETTINGS_CHANGED_EVENT = 'closure:chapter-settings-changed';
+export type ChapterSettingsChangedKind = 'rule-overrides' | 'consultation-modes' | 'all';
+
+function invalidateChapterSettingsStorage(
+  targetProjectPath: string,
+  kind: ChapterSettingsChangedKind,
+): void {
+  if (kind === 'rule-overrides' || kind === 'all') {
+    removeTypedStorage(STORAGE_KEYS.writingChapterOverrides(targetProjectPath));
+  }
+  if (kind === 'consultation-modes' || kind === 'all') {
+    removeTypedStorage(STORAGE_KEYS.writingConsultationModes(targetProjectPath));
+  }
+}
+
+function dispatchChapterSettingsChanged(
+  projectPath: string,
+  kind: ChapterSettingsChangedKind,
+): void {
+  if (typeof window === 'undefined') return;
+  window.dispatchEvent(
+    new CustomEvent(CHAPTER_SETTINGS_CHANGED_EVENT, {
+      detail: { projectPath, kind },
+    }),
+  );
+}
+
+function collapseNormalizedPath(raw: string): string {
+  const isUnc = raw.startsWith('\\\\') || raw.startsWith('//');
+  const normalized = normalizePath(raw);
+  if (isUnc) {
+    return `//${normalized.replace(/^\/+/, '').replace(/\/{2,}/g, '/')}`;
+  }
+  return normalized.replace(/\/{2,}/g, '/');
+}
+
+/**
+ * Resolve a `file:changed` payload path against `projectPath`:
+ * - Absolute paths (Windows drive `C:\...`, UNC `\\server\...`, or POSIX paths rooted under `projectPath`)
+ *   are normalized with duplicate slashes collapsed without double-prefixing `projectPath`.
+ * - Relative paths (with or without leading `/`, e.g. `'/chapters/ch01.md'` or `'/settings/style.md'`)
+ *   strip trailing slashes from `projectPath` and leading slashes from `rawPath` before joining.
+ */
+export function resolveToolEventFilePath(
+  projectPath: string | null | undefined,
+  rawPath: string,
+): string {
+  if (!rawPath) return '';
+  const collapsedRaw = collapseNormalizedPath(rawPath);
+  if (!projectPath) return collapsedRaw;
+
+  const isUncAbs = rawPath.startsWith('\\\\') || rawPath.startsWith('//');
+  if (WINDOWS_DRIVE_ABS_RE.test(rawPath) || isUncAbs) {
+    return collapsedRaw;
+  }
+
+  const collapsedProject = collapseNormalizedPath(projectPath);
+  const strippedProject =
+    collapsedProject === '/'
+      ? '/'
+      : /^[a-zA-Z]:\/$/.test(collapsedProject)
+        ? collapsedProject.slice(0, 2)
+        : collapsedProject.replace(/\/+$/, '');
+
+  if (
+    strippedProject.startsWith('/') &&
+    !strippedProject.startsWith('//') &&
+    (collapsedRaw === strippedProject ||
+      collapsedRaw.startsWith(strippedProject === '/' ? '/' : `${strippedProject}/`))
+  ) {
+    return collapsedRaw;
+  }
+
+  const rel = collapsedRaw.replace(/^\/+/, '');
+  if (!rel) return strippedProject;
+  if (strippedProject === '/') return `/${rel}`;
+  return `${strippedProject}/${rel}`;
+}
 
 export function useToolEvents() {
   useEffect(() => {
-    const api = (window as any).orisonDesktop;
-    if (!api?.onToolEvent) return;
+    const api = (window as any).closureDesktop;
+    if (!api?.agent?.onToolEvent) return;
 
-    // Coalesce bursts of writes (e.g. auto-mode generating many chapters) into a
-    // single project-wide rescan instead of one full scan per file.
     let wordCountTimer: ReturnType<typeof setTimeout> | null = null;
     let chapterRefreshTimer: ReturnType<typeof setTimeout> | null = null;
     let outlineRefreshTimer: ReturnType<typeof setTimeout> | null = null;
+    let disposed = false;
+    let reconcileSeq = 0;
+    const latestReconcileSeqByPath = new Map<string, number>();
+    const knownBranchByProject = new Map<string, string>();
+
+    const syncKnownBranch = (projectPath: string) => {
+      if (typeof api.git?.gitCurrentBranch !== 'function') return;
+      const norm = canonicalProjectPath(projectPath);
+      void gitCurrentBranch(projectPath)
+        .then((branch) => {
+          if (branch) knownBranchByProject.set(norm, branch);
+        })
+        .catch(() => {});
+    };
+
+    const initialPath = useAppStore.getState().currentProject?.path;
+    if (initialPath) syncKnownBranch(initialPath);
+
+    const unsubscribeStoreProject = useAppStore.subscribe((state) => {
+      const p = state.currentProject?.path;
+      if (!p) return;
+      const norm = canonicalProjectPath(p);
+      if (!knownBranchByProject.has(norm)) {
+        syncKnownBranch(p);
+      }
+    });
+
     const scheduleWordCountRefresh = () => {
       if (wordCountTimer !== null) clearTimeout(wordCountTimer);
       wordCountTimer = setTimeout(() => {
@@ -55,20 +161,14 @@ export function useToolEvents() {
         void deriveChaptersFromDisk(projectPath, state.novelChapters)
           .then((chapters) => {
             const latest = useAppStore.getState();
-            if (latest.currentProject?.path !== projectPath) return;
-            latest.setNovelChapters(chapters);
+            if (!sameProjectPath(latest.currentProject?.path, projectPath)) return;
+            if (latest.chaptersMetaPending) return;
+            latest.setNovelChapters(chapters, { persist: false });
           })
           .catch(() => {});
       }, 300);
     };
 
-    // dogfood R2 #77：agent 写 project.yaml 后 UI 不自愈（要重开项目才见）——盘是单一
-    // 真相源，纯时间序 last-write-wins（不按写入方身份分优先级，用户拍板）。shell 在
-    // saveProject 落盘后推 outline:changed（守卫在上方 project-match 门）；此处 300ms
-    // trailing debounce（同秒多字段写合并成一次文档重拉，mirror scheduleChapterRefresh
-    // 风格）→ refreshProjectDocument 增量刷新（hydrate:false，不动 tab 布局/水合旗标）。
-    // 刻意不碰 pendingPatch 审核卡：接受 = 更晚的用户裁定写，按时间序合法胜出
-    // （syncField REPLACE 幂等），与本刷新是同一 last-write-wins 序，无冲突语义。
     const scheduleOutlineRefresh = () => {
       if (outlineRefreshTimer !== null) clearTimeout(outlineRefreshTimer);
       outlineRefreshTimer = setTimeout(() => {
@@ -79,101 +179,161 @@ export function useToolEvents() {
       }, 300);
     };
 
-    // Reconcile a single open tab against its on-disk file. Reads the file and
-    // compares to the tab's saved content so our OWN writes (disk === saved) are
-    // ignored. Genuine external edits: clean tab → silent reload; dirty tab →
-    // conflict banner. Missing file → external-delete flag.
     const reconcileTab = async (fullPath: string) => {
+      if (typeof api.fs?.readFile !== 'function') return;
+      flushPendingEditorContent();
       const state = useAppStore.getState();
+      const originProjectPath = state.currentProject?.path ?? null;
+      if (!originProjectPath) return;
+      const originOpenEpoch = state.projectOpenEpoch;
       const tab = state.openFiles.find((f) => f.path === fullPath);
       if (!tab || tab.kind !== 'text') return;
+      const capturedTabId = tab.id;
+      const expectedSavedContent = tab.savedContent;
+      const pathKey = canonicalProjectPath(fullPath) || normalizePath(fullPath);
+      const reqSeq = ++reconcileSeq;
+      latestReconcileSeqByPath.set(pathKey, reqSeq);
       let disk: string | null | undefined;
       try {
-        disk = await api.readFile(fullPath);
+        disk = await api.fs.readFile(fullPath);
       } catch {
-        return;
-      }
-      if (typeof disk !== 'string') {
-        // File no longer readable (deleted/moved). Only flag if the tab has
-        // unsaved work worth warning about; otherwise leave it (tree refresh
-        // handles the listing) so a transient read race doesn't nag the user.
-        const latest = useAppStore.getState();
-        const latestTab = latest.openFiles.find((file) => file.path === fullPath);
-        if (latestTab && latestTab.content !== latestTab.savedContent) {
-          latest.markExternalChange(fullPath, 'deleted');
+        if (latestReconcileSeqByPath.get(pathKey) === reqSeq) {
+          latestReconcileSeqByPath.delete(pathKey);
         }
         return;
       }
-      state.reconcileExternalFile(fullPath, disk, tab.savedContent);
+      if (disposed || latestReconcileSeqByPath.get(pathKey) !== reqSeq) {
+        return;
+      }
+      latestReconcileSeqByPath.delete(pathKey);
+      flushPendingEditorContent();
+      const latest = useAppStore.getState();
+      if (
+        !sameProjectPath(latest.currentProject?.path, originProjectPath) ||
+        latest.projectOpenEpoch !== originOpenEpoch
+      ) {
+        return;
+      }
+      const latestTab = latest.openFiles.find(
+        (file) => file.id === capturedTabId && file.path === fullPath && file.kind === 'text',
+      );
+      if (!latestTab) return;
+      if (typeof disk !== 'string') {
+        if (disk !== null) return;
+        latest.reconcileExternalFile(fullPath, null, expectedSavedContent);
+        return;
+      }
+      latest.reconcileExternalFile(fullPath, disk, expectedSavedContent);
     };
 
-    const unsubscribe = api.onToolEvent((event: { type: string; [key: string]: unknown }) => {
-      // CLI 凭据探针判死（09-19 dogfood R4）：机器级事件（无 projectPath），必须先于
-      // 下方的 projectPath 守卫处理（无 projectPath 走守卫会被吞）。shell 侧只在「上一态
-      // 非 auth-dead → auth-dead」转变时推一次（启动自动探 + 手动重测同源判定，内存
-      // 上次结果为准），此处只弹不做二次去重。keys 恒数组：手动重测单元素；启动扫的
-      // 多 key 死票已由 shell 合并成单条事件——这里一条 toast 列全部 key 名，不堆叠。
-      if (event.type === 'cli:auth-dead') {
-        const locale = useAppStore.getState().resolvedLocale ?? 'en-US';
-        const names = (Array.isArray(event.keys) ? event.keys : [])
-          .map((k) => (k && typeof k.keyName === 'string' && k.keyName ? k.keyName : null))
-          .filter((n): n is string => n !== null);
-        const keyName = names.join(locale === 'zh-CN' ? '、' : ', ');
-        useToastStore
-          .getState()
-          .showToast(translate(locale, 'notifications.cliAuthDead', { keyName }), 'warning', CLI_AUTH_DEAD_TOAST_MS);
+    const reloadWorktreeAfterGit = async (targetProjectPath: string) => {
+      clearCachedWritingRules(targetProjectPath);
+      invalidateChapterSettingsStorage(targetProjectPath, 'all');
+      await useAppStore.getState().reloadProjectAfterGitCheckout?.(targetProjectPath);
+      if (
+        disposed ||
+        !sameProjectPath(useAppStore.getState().currentProject?.path, targetProjectPath)
+      ) {
+        return;
+      }
+      void useAppStore.getState().loadLeaderPersonaSettings?.(targetProjectPath);
+      dispatchChapterSettingsChanged(targetProjectPath, 'all');
+    };
+
+    const handleGitChanged = async (event: { [key: string]: unknown }, projectPath: string) => {
+      const state = useAppStore.getState();
+      state.scheduleGitStatusRefresh?.(150);
+
+      const reason = typeof event.reason === 'string' ? event.reason : '';
+      const norm = canonicalProjectPath(projectPath);
+
+      if (reason === 'checkout' || reason === 'restore') {
+        syncKnownBranch(projectPath);
+        await reloadWorktreeAfterGit(projectPath);
         return;
       }
 
-      // 文本 Agent 降级（09-19 CLI 白名单 W4）：机器级事件（无 projectPath），同样先于
-      // projectPath 守卫处理。shell 侧进程级只推一次（agentIpc 事件面单点旗），此处只弹
-      // 不二次去重。toast 文案 = 观察 + 处置（工具 step ≠ agent 未加载——F12 实证纠正，
-      // 见 zh-CN/en-US workspace.yaml 该键上方注）。
-      if (event.type === 'cli:text-agent-fallback') {
+      if (typeof api.git?.gitCurrentBranch === 'function') {
+        try {
+          const nextBranch = await gitCurrentBranch(projectPath);
+          const prevBranch = knownBranchByProject.get(norm);
+          if (nextBranch) knownBranchByProject.set(norm, nextBranch);
+          if (prevBranch && nextBranch && prevBranch !== nextBranch) {
+            await reloadWorktreeAfterGit(projectPath);
+            return;
+          }
+        } catch {
+          // Proceed to clean-buffer reconciliation below
+        }
+      }
+
+      // Check whether external git operations (e.g. CLI checkout/restore) changed disk files.
+      const latest = useAppStore.getState();
+      if (
+        latest.currentProject?.path &&
+        sameProjectPath(latest.currentProject.path, projectPath) &&
+        !latest.hasUnsavedProjectChanges?.()
+      ) {
+        let openTabDrifted = false;
+        for (const tab of latest.openFiles) {
+          if (tab.kind !== 'text' || tab.unloaded) continue;
+          try {
+            const disk = await api.fs?.readFile?.(tab.path);
+            if (typeof disk !== 'string' || disk !== tab.savedContent) {
+              openTabDrifted = true;
+              break;
+            }
+          } catch {
+            // Ignore read failure
+          }
+        }
+        if (openTabDrifted) {
+          await reloadWorktreeAfterGit(projectPath);
+        } else if (typeof api.project?.loadProjectDocument === 'function') {
+          scheduleOutlineRefresh();
+        }
+      }
+    };
+
+    const unsubscribe = api.agent.onToolEvent((event: { type: string; [key: string]: unknown }) => {
+      if (
+        event.type === 'cli:text-agent-fallback' ||
+        event.type === 'cli:text-agent-workspace-write-failed'
+      ) {
         const locale = useAppStore.getState().resolvedLocale ?? 'en-US';
+        const key =
+          event.type === 'cli:text-agent-fallback'
+            ? 'notifications.cliTextAgentFallback'
+            : 'notifications.cliTextAgentWorkspaceWriteFailed';
         useToastStore
           .getState()
-          .showToast(
-            translate(locale, 'notifications.cliTextAgentFallback'),
-            'warning',
-            CLI_TEXT_AGENT_FALLBACK_TOAST_MS,
-          );
+          .showToast(translate(locale, key), 'warning', CLI_TEXT_AGENT_FALLBACK_TOAST_MS);
         return;
       }
 
-      const eventProjectPath = typeof event.projectPath === 'string'
-        ? normalizePath(event.projectPath)
-        : null;
+      const eventProjectPath =
+        typeof event.projectPath === 'string' ? normalizePath(event.projectPath) : null;
       if (!eventProjectPath) return;
 
-      // quarantine-notify（2026-08-27）：loadProject 判腐隔离 → 通知中心持久通知。
-      // 与其他 tool:event 不同，本事件是「某工程的 project.yaml 被改名」的会话级事实，
-      // 必须先于 current-project 匹配守卫处理——冷启动 project:list-registered 的隔离
-      // 发生在任何工程打开之前（currentProject 仍为 null），走守卫会被吞掉（08-27
-      // 事故形态：空白工程零提示）。通知中心按 key（工程路径）去重，AC2 防重。
       if (event.type === 'project:quarantined') {
         pushQuarantineNotification(event, eventProjectPath);
         return;
       }
 
-      // CLI 凭据探针判死的 toast 分支在上方（先于 projectPath 守卫——机器级事件无
-      // projectPath）。
-
       const currentProjectPath = useAppStore.getState().currentProject?.path;
-      if (
-        !currentProjectPath
-        || normalizePath(currentProjectPath) !== eventProjectPath
-      ) {
+      if (!currentProjectPath || !sameProjectPath(currentProjectPath, eventProjectPath)) {
         return;
       }
-      window.dispatchEvent(new CustomEvent('orison:tool-event', { detail: event }));
+      window.dispatchEvent(new CustomEvent('closure:tool-event', { detail: event }));
 
-      // 风格卡片 MVP（08-28 C 路）：leader request_style_input 工具 → 风格片段对话框弹出。
-      // 事件带 projectPath 已过上方 current-project 匹配守卫；store 内幂等（已开不重置）。
+      if (event.type === 'git:changed') {
+        void handleGitChanged(event, currentProjectPath);
+        return;
+      }
+
       if (event.type === 'style_input_requested') {
-        const prompt = typeof event.prompt === 'string' && event.prompt.length > 0
-          ? event.prompt
-          : undefined;
+        const prompt =
+          typeof event.prompt === 'string' && event.prompt.length > 0 ? event.prompt : undefined;
         useAppStore.getState().requestStyleInput(prompt);
         return;
       }
@@ -181,43 +341,63 @@ export function useToolEvents() {
       if (event.type === 'file:changed') {
         const state = useAppStore.getState();
         const projectPath = state.currentProject?.path;
-        // Prefer the concrete changed-path list; fall back to the single `path`.
-        const rels: string[] = Array.isArray(event.paths) && event.paths.length > 0
-          ? (event.paths as string[])
-          : (typeof event.path === 'string' && event.path ? [event.path as string] : []);
+        const rels: string[] =
+          Array.isArray(event.paths) && event.paths.length > 0
+            ? (event.paths as string[])
+            : typeof event.path === 'string' && event.path
+              ? [event.path as string]
+              : [];
         for (const rel of rels) {
-          const fullPath = projectPath ? normalizePath(`${projectPath}/${rel}`) : rel;
-          // Only touch files actually open as tabs.
-          if (state.openFiles.some((f) => f.path === fullPath)) {
-            void reconcileTab(fullPath);
+          const fullPath = resolveToolEventFilePath(projectPath, rel);
+          if (!fullPath) continue;
+          const matchedTab = state.openFiles.find((f) => sameProjectPath(f.path, fullPath));
+          if (matchedTab) {
+            void reconcileTab(matchedTab.path);
           }
         }
         if (projectPath && rels.some((rel) => isChapterMarkdownPath(rel, projectPath))) {
           scheduleChapterRefresh();
+          void useAppStore.getState().refreshStaleChapters?.(projectPath);
+        }
+        if (projectPath && rels.some((rel) => isWritingRulesPath(rel, projectPath))) {
+          clearCachedWritingRules(projectPath);
+          void useAppStore.getState().loadProjectWritingRulesConfig?.(projectPath);
+        }
+        if (projectPath && rels.some((rel) => isLeaderPersonaPath(rel, projectPath))) {
+          void useAppStore.getState().loadLeaderPersonaSettings?.(projectPath);
+        }
+        if (projectPath) {
+          const hasOverridesChange = rels.some((rel) =>
+            isChapterRuleOverridesPath(rel, projectPath),
+          );
+          const hasConsultationModesChange = rels.some((rel) =>
+            isChapterConsultationModesPath(rel, projectPath),
+          );
+          if (hasOverridesChange || hasConsultationModesChange) {
+            const kind: ChapterSettingsChangedKind =
+              hasOverridesChange && hasConsultationModesChange
+                ? 'all'
+                : hasOverridesChange
+                  ? 'rule-overrides'
+                  : 'consultation-modes';
+            invalidateChapterSettingsStorage(projectPath, kind);
+            dispatchChapterSettingsChanged(projectPath, kind);
+          }
         }
       }
 
-      // Any on-disk content change can move the project word count; refresh the
-      // aggregate so the overview stays accurate even while it is mounted.
       if (event.type === 'file:changed' || event.type === 'chapter:changed') {
         scheduleWordCountRefresh();
       }
       if (event.type === 'chapter:changed') {
         scheduleChapterRefresh();
+        void useAppStore.getState().refreshStaleChapters?.(currentProjectPath);
       }
 
-      // dogfood R2 #77：creative fields 文档（project.yaml）落盘后收敛刷新（见上方
-      // scheduleOutlineRefresh 注释——debounce 合并 + refreshProjectDocument 增量模式）。
       if (event.type === 'outline:changed') {
         scheduleOutlineRefresh();
       }
 
-      // Story 2.7 C段: setting-card (asset_cards) backfill / watcher outcome.
-      // The shell emits `closure:indexed` (kind 'asset_cards', project-scoped —
-      // passes the project-match guard above) when the fire-and-forget reindex
-      // completes. success+count>0 → toast; error → toast; count===0 (incremental
-      // save, nothing indexed) stays silent so it never spams on every save.
-      // Manual rebuilds return synchronous typed results handled in the slice.
       if (event.type === 'closure:indexed') {
         const locale = useAppStore.getState().resolvedLocale ?? 'en-US';
         const count = typeof event.count === 'number' ? event.count : 0;
@@ -235,29 +415,59 @@ export function useToolEvents() {
     });
 
     return () => {
+      disposed = true;
+      latestReconcileSeqByPath.clear();
       if (wordCountTimer !== null) clearTimeout(wordCountTimer);
       if (chapterRefreshTimer !== null) clearTimeout(chapterRefreshTimer);
       if (outlineRefreshTimer !== null) clearTimeout(outlineRefreshTimer);
+      unsubscribeStoreProject();
       unsubscribe();
     };
   }, []);
 }
 
 function isChapterMarkdownPath(path: string, projectPath: string): boolean {
-  const normalized = normalizePath(path);
-  const project = normalizePath(projectPath).replace(/\/+$/, '');
-  const relative = normalized.startsWith(`${project}/`)
-    ? normalized.slice(project.length + 1)
-    : normalized.replace(/^\/+/, '');
+  const resolved = canonicalProjectPath(resolveToolEventFilePath(projectPath, path));
+  const project = canonicalProjectPath(projectPath);
+  if (!resolved || !project) return false;
+  const prefix = project === '/' ? '/' : `${project}/`;
+  if (!resolved.startsWith(prefix)) return false;
+  const relative = resolved.slice(prefix.length);
   return relative.startsWith('chapters/') && MARKDOWN_EXT.test(relative);
 }
 
-/**
- * quarantine-notify（2026-08-27）：把 shell 推来的判腐隔离事实写进通知中心
- * （复用既有 pushNotification API；通知持久——读过之前不清失，由用户手动清除）。
- * 文案双语经 i18n（notifications.* 族），备份文件名取 basename 内插。
- * 同一工程一次会话只发一条：通知中心 key 去重（project-quarantine:<路径>）。
- */
+function isProjectRelativePath(
+  path: string,
+  projectPath: string,
+  expectedRelPath: string,
+): boolean {
+  const resolved = canonicalProjectPath(resolveToolEventFilePath(projectPath, path));
+  const project = canonicalProjectPath(projectPath);
+  if (!resolved || !project) return false;
+  const prefix = project === '/' ? '/' : `${project}/`;
+  if (!resolved.startsWith(prefix)) return false;
+  const relative = normalizeRelativePathForCompare(resolved.slice(prefix.length), {
+    basePath: projectPath,
+  });
+  return relative === expectedRelPath;
+}
+
+export function isWritingRulesPath(path: string, projectPath: string): boolean {
+  return isProjectRelativePath(path, projectPath, WRITING_RULES_REL_PATH);
+}
+
+export function isLeaderPersonaPath(path: string, projectPath: string): boolean {
+  return isProjectRelativePath(path, projectPath, LEADER_PERSONA_REL_PATH);
+}
+
+export function isChapterRuleOverridesPath(path: string, projectPath: string): boolean {
+  return isProjectRelativePath(path, projectPath, CHAPTER_RULE_OVERRIDES_REL_PATH);
+}
+
+export function isChapterConsultationModesPath(path: string, projectPath: string): boolean {
+  return isProjectRelativePath(path, projectPath, CHAPTER_CONSULTATION_MODES_REL_PATH);
+}
+
 function pushQuarantineNotification(event: { [key: string]: unknown }, projectPath: string): void {
   const state = useAppStore.getState();
   const locale = state.resolvedLocale ?? 'en-US';
@@ -265,7 +475,6 @@ function pushQuarantineNotification(event: { [key: string]: unknown }, projectPa
   const reason = typeof event.reason === 'string' ? event.reason : '';
   const recovered = event.recovered === true;
   const backupName = backupPath ? backupPath.split(/[\\/]/).pop() : null;
-  // 三态文案：无备份（改名失败，原文件原位）/ 抢救成功打开 / 空工程重建打开（PRD 主文案）。
   const bodyKey =
     backupName == null
       ? 'notifications.quarantineBodyNoBackup'
@@ -277,5 +486,6 @@ function pushQuarantineNotification(event: { [key: string]: unknown }, projectPa
     translate(locale, bodyKey, backupName != null ? { backup: backupName } : { reason }),
     'warning',
     `project-quarantine:${projectPath}`,
+    'project',
   );
 }

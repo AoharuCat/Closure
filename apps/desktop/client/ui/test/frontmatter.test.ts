@@ -58,7 +58,10 @@ describe('splitFrontmatter', () => {
 
   it('returns a null block and passthrough body when there is no front-matter', () => {
     expect(splitFrontmatter('')).toEqual({ frontmatter: null, body: '' });
-    expect(splitFrontmatter('# Title\n\nBody.')).toEqual({ frontmatter: null, body: '# Title\n\nBody.' });
+    expect(splitFrontmatter('# Title\n\nBody.')).toEqual({
+      frontmatter: null,
+      body: '# Title\n\nBody.',
+    });
   });
 
   it('does not treat mid-document --- separators as front-matter (anchored at start)', () => {

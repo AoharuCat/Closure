@@ -1,5 +1,5 @@
 import { useMemo } from 'react';
-import { pacingCurveSchema, type PacingCurve } from '@orison/shared-contracts';
+import { pacingCurveSchema, type PacingCurve } from '@closure/shared-contracts';
 import type { CausalCardData } from './workbenchLayout';
 import { overlayCardBox, type StackBandTable } from './timelineGeometry';
 
@@ -78,7 +78,16 @@ type PacingOverlayProps = {
   measuredBands?: StackBandTable;
 };
 
-export function PacingOverlay({ cells, rowIndex, colIndex, stackSizeAt, rowOffsets, colOffsets, intensityByNode, measuredBands }: PacingOverlayProps) {
+export function PacingOverlay({
+  cells,
+  rowIndex,
+  colIndex,
+  stackSizeAt,
+  rowOffsets,
+  colOffsets,
+  intensityByNode,
+  measuredBands,
+}: PacingOverlayProps) {
   const heats = useMemo(() => {
     if (!intensityByNode || intensityByNode.size === 0) return [];
     const out = [];
@@ -99,7 +108,7 @@ export function PacingOverlay({ cells, rowIndex, colIndex, stackSizeAt, rowOffse
         },
         rowOffsets,
         colOffsets,
-        measuredBands
+        measuredBands,
       );
       out.push({
         key: `${cell.nodeId}|${cell.lineId}|${cell.subIndex}`,
@@ -113,16 +122,31 @@ export function PacingOverlay({ cells, rowIndex, colIndex, stackSizeAt, rowOffse
       });
     }
     return out;
-  }, [cells, intensityByNode, rowIndex, colIndex, stackSizeAt, rowOffsets, colOffsets, measuredBands]);
+  }, [
+    cells,
+    intensityByNode,
+    rowIndex,
+    colIndex,
+    stackSizeAt,
+    rowOffsets,
+    colOffsets,
+    measuredBands,
+  ]);
 
   if (heats.length === 0) return null;
   return (
-    <div className="pacing-overlay" aria-hidden="true">
+    <div className="pacing-overlay closure-structure-overlay-in" aria-hidden="true">
       {heats.map((heat) => (
         <span
           key={heat.key}
           className="pacing-heat"
-          style={{ left: heat.left, top: heat.top, width: heat.width, height: PACING_STRIP_HEIGHT, opacity: heat.opacity }}
+          style={{
+            left: heat.left,
+            top: heat.top,
+            width: heat.width,
+            height: PACING_STRIP_HEIGHT,
+            opacity: heat.opacity,
+          }}
           data-heat-node={heat.nodeId}
         />
       ))}

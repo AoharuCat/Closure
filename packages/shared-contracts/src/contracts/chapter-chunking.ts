@@ -136,7 +136,12 @@ function splitSentences(text: string, para: SourceBlock): TextSpan[] {
  * 超长段递归降级：段内切句后按同一贪心规则（target/max）聚合，产出的 chunk 都落在句读边界、
  * 共享该段的段落区间。单句自身仍超上限（句读也切不开）才按上限字符硬切，标 `degenerate:true`。
  */
-function emitSentenceChunks(text: string, para: SourceBlock, paraIdx: number, out: ChunkSpan[]): void {
+function emitSentenceChunks(
+  text: string,
+  para: SourceBlock,
+  paraIdx: number,
+  out: ChunkSpan[],
+): void {
   let cur: TextSpan | null = null;
   const closeCur = () => {
     if (cur) {

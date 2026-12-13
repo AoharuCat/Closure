@@ -41,11 +41,18 @@ describe('dogfood R2 #93 — notifyLeaderChainCompleted（链完成事件回注 
   };
 
   it('追加 chain_completed_event 消息（jsonl 带 kind）+ 触发一轮 leader LLM 调用（事件即 user 侧输入）', async () => {
-    const { createWorkflowRuntime } = await import('../src/runtime/workflow');
-    const generate = vi.fn(async () => ({ content: '本章已完成，向你汇报……', finishReason: 'stop' }));
+    const { createWorkflowRuntime } = await import('./nativeWorkflowFixture');
+    const generate = vi.fn(async () => ({
+      content: '本章已完成，向你汇报……',
+      finishReason: 'stop',
+    }));
     const onRuntimeEvent = vi.fn();
     const runtime = createWorkflowRuntime({ generate, onRuntimeEvent });
-    const session = runtime.createSession({ agentName: 'writer', projectPath, permissionMode: 'suggest' });
+    const session = runtime.createSession({
+      agentName: 'writer',
+      projectPath,
+      permissionMode: 'suggest',
+    });
 
     const ok = await runtime.notifyLeaderChainCompleted(session.id, PAYLOAD);
     expect(ok).toBe(true);
@@ -59,13 +66,21 @@ describe('dogfood R2 #93 — notifyLeaderChainCompleted（链完成事件回注 
     expect(eventMsg!.content).toContain('2800');
     expect(eventMsg!.content).toContain('accept_as_truth');
     expect(eventMsg!.content).toContain('待作者在审核卡确认');
-    expect(messages.some((m) => m.role === 'assistant' && m.content.includes('向你汇报'))).toBe(true);
+    expect(messages.some((m) => m.role === 'assistant' && m.content.includes('向你汇报'))).toBe(
+      true,
+    );
 
     // 触发一轮：generate 收到的最后一条 user 侧输入即事件正文（system 稳定化后 turn 尾
     // 还有状态注记——同为 user role，按 kind 排除后取真正的作者侧输入）。
     expect(generate).toHaveBeenCalledTimes(1);
-    const llmMessages = generate.mock.calls[0][0] as Array<{ role: string; kind?: string; content: string }>;
-    const lastUser = [...llmMessages].reverse().find((m) => m.role === 'user' && m.kind !== 'session_state_note');
+    const llmMessages = generate.mock.calls[0][0] as Array<{
+      role: string;
+      kind?: string;
+      content: string;
+    }>;
+    const lastUser = [...llmMessages]
+      .reverse()
+      .find((m) => m.role === 'user' && m.kind !== 'session_state_note');
     expect(lastUser!.content).toContain('[链完成事件 · 系统回注]');
 
     // jsonl 落盘带 kind（可审计——非伪造用户消息）。
@@ -80,10 +95,14 @@ describe('dogfood R2 #93 — notifyLeaderChainCompleted（链完成事件回注 
   });
 
   it('幂等：同 runId 二次回注 no-op；不同 runId（新一章）再回注照常', async () => {
-    const { createWorkflowRuntime } = await import('../src/runtime/workflow');
+    const { createWorkflowRuntime } = await import('./nativeWorkflowFixture');
     const generate = vi.fn(async () => ({ content: '汇报', finishReason: 'stop' }));
     const runtime = createWorkflowRuntime({ generate });
-    const session = runtime.createSession({ agentName: 'writer', projectPath, permissionMode: 'suggest' });
+    const session = runtime.createSession({
+      agentName: 'writer',
+      projectPath,
+      permissionMode: 'suggest',
+    });
 
     expect(await runtime.notifyLeaderChainCompleted(session.id, PAYLOAD)).toBe(true);
     const afterFirst = runtime.getSession(session.id)!.messages.length;
@@ -95,24 +114,30 @@ describe('dogfood R2 #93 — notifyLeaderChainCompleted（链完成事件回注 
     expect(generate).toHaveBeenCalledTimes(1);
 
     // 不同 runId（新一章完成）→ 新一轮回注。
-    expect(await runtime.notifyLeaderChainCompleted(session.id, { ...PAYLOAD, runId: 'run-93-2' })).toBe(true);
+    expect(
+      await runtime.notifyLeaderChainCompleted(session.id, { ...PAYLOAD, runId: 'run-93-2' }),
+    ).toBe(true);
     expect(generate).toHaveBeenCalledTimes(2);
-    const eventMsgs = runtime.getSession(session.id)!.messages.filter((m) => m.kind === 'chain_completed_event');
+    const eventMsgs = runtime
+      .getSession(session.id)!
+      .messages.filter((m) => m.kind === 'chain_completed_event');
     expect(eventMsgs.length).toBe(2);
   });
 
   it('会话不存在 → 静默 no-op（不抛）', async () => {
-    const { createWorkflowRuntime } = await import('../src/runtime/workflow');
+    const { createWorkflowRuntime } = await import('./nativeWorkflowFixture');
     const generate = vi.fn(async () => ({ content: 'x', finishReason: 'stop' }));
     const runtime = createWorkflowRuntime({ generate });
 
-    await expect(runtime.notifyLeaderChainCompleted('no-such-session', PAYLOAD)).resolves.toBe(false);
+    await expect(runtime.notifyLeaderChainCompleted('no-such-session', PAYLOAD)).resolves.toBe(
+      false,
+    );
     expect(generate).not.toHaveBeenCalled();
   });
 
   it('sessionRole=child（子代理会话非 leader 对话）→ no-op', async () => {
     const { createSession } = await import('../src/agent/session');
-    const { createWorkflowRuntime } = await import('../src/runtime/workflow');
+    const { createWorkflowRuntime } = await import('./nativeWorkflowFixture');
     const generate = vi.fn(async () => ({ content: 'x', finishReason: 'stop' }));
     const runtime = createWorkflowRuntime({ generate });
     const child = createSession({ agentName: 'sub-role', projectPath, sessionRole: 'child' });
@@ -122,11 +147,15 @@ describe('dogfood R2 #93 — notifyLeaderChainCompleted（链完成事件回注 
   });
 
   it('leader 正在跑（running）→ 丢弃（设计拍板：不排队）', async () => {
-    const { createWorkflowRuntime } = await import('../src/runtime/workflow');
+    const { createWorkflowRuntime } = await import('./nativeWorkflowFixture');
     const { updateStatus } = await import('../src/agent/session');
     const generate = vi.fn(async () => ({ content: 'x', finishReason: 'stop' }));
     const runtime = createWorkflowRuntime({ generate });
-    const session = runtime.createSession({ agentName: 'writer', projectPath, permissionMode: 'suggest' });
+    const session = runtime.createSession({
+      agentName: 'writer',
+      projectPath,
+      permissionMode: 'suggest',
+    });
     updateStatus(session.id, 'running');
 
     await expect(runtime.notifyLeaderChainCompleted(session.id, PAYLOAD)).resolves.toBe(false);
@@ -137,16 +166,22 @@ describe('dogfood R2 #93 — notifyLeaderChainCompleted（链完成事件回注 
   });
 
   it('报告轮失败（LLM 抛错）→ 返 false 不抛；至多一次（同 runId 不重试）', async () => {
-    const { createWorkflowRuntime } = await import('../src/runtime/workflow');
+    const { createWorkflowRuntime } = await import('./nativeWorkflowFixture');
     const generate = vi.fn(async () => {
       throw new Error('llm down');
     });
     const runtime = createWorkflowRuntime({ generate });
-    const session = runtime.createSession({ agentName: 'writer', projectPath, permissionMode: 'suggest' });
+    const session = runtime.createSession({
+      agentName: 'writer',
+      projectPath,
+      permissionMode: 'suggest',
+    });
 
     await expect(runtime.notifyLeaderChainCompleted(session.id, PAYLOAD)).resolves.toBe(false);
     // 事件消息已回注（落历史可读），报告轮失败由 session 状态记录。
-    expect(runtime.getSession(session.id)!.messages.some((m) => m.kind === 'chain_completed_event')).toBe(true);
+    expect(
+      runtime.getSession(session.id)!.messages.some((m) => m.kind === 'chain_completed_event'),
+    ).toBe(true);
     expect(runtime.getSession(session.id)!.status).toBe('error');
     // 同 runId 重发 → 幂等 no-op（标记在尝试前置）。
     await expect(runtime.notifyLeaderChainCompleted(session.id, PAYLOAD)).resolves.toBe(false);
@@ -154,7 +189,7 @@ describe('dogfood R2 #93 — notifyLeaderChainCompleted（链完成事件回注 
   });
 
   it('renderChainCompletedEventMessage：全量事实逐行投影 / 最小 payload 省略可选行 / errors 如实转达', async () => {
-    const { renderChainCompletedEventMessage } = await import('../src/runtime/workflow');
+    const { renderChainCompletedEventMessage } = await import('./nativeWorkflowFixture');
 
     const full = renderChainCompletedEventMessage({
       runId: 'r1',
@@ -186,7 +221,7 @@ describe('dogfood R2 #93 — notifyLeaderChainCompleted（链完成事件回注 
   });
 
   it('W2 完成事实扩展：arcBeatCount 提取统计 / derivationStale 重提取指路 / loopUnconverged 环未收敛上报', async () => {
-    const { renderChainCompletedEventMessage } = await import('../src/runtime/workflow');
+    const { renderChainCompletedEventMessage } = await import('./nativeWorkflowFixture');
 
     const text = renderChainCompletedEventMessage({
       runId: 'r3',

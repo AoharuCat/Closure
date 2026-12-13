@@ -8,8 +8,10 @@ import {
   assetCardTypeSchema,
   assetCardsSchema,
   creativeBriefSchema,
+  relationshipGraphSchema,
   worldSettingSchema,
 } from '../src';
+import { cardSchemaSpecSchema } from '../src/contracts/card-schema';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Story 2.3：设定稳定前缀编译器（compileSettingPrefix）单测。
@@ -22,14 +24,25 @@ import {
 function buildFixture(): SettingPrefixInput {
   const cards = assetCardsSchema.parse([
     {
-      id: 'char_main', type: 'character', name: '林动', tier: 'core', summary: '坚韧的少年',
-      desireAndBottomline: { coreDesire: '变强保护家人', coreFear: '无力感', oocAnchors: ['绝不背叛朋友'] },
+      id: 'char_main',
+      type: 'character',
+      name: '林动',
+      tier: 'core',
+      summary: '坚韧的少年',
+      desireAndBottomline: {
+        coreDesire: '变强保护家人',
+        coreFear: '无力感',
+        oocAnchors: ['绝不背叛朋友'],
+      },
       personality: { coreTraits: ['坚韧', '机敏'] },
       abilities: { core: ['吞噬祖符'] }, // queryable -> 不应进 core 内容
       narrative: { storyFunction: '主角', coreConflict: '平凡vs非凡' },
     },
     {
-      id: 'gf_1', type: 'golden_finger', name: '吞噬祖符', tier: 'core',
+      id: 'gf_1',
+      type: 'golden_finger',
+      name: '吞噬祖符',
+      tier: 'core',
       basics: { type: '器物型' },
       abilitySystem: { coreAbility: '吞噬万物能量', boundaries: '不能吞噬有主意志的生灵' },
       limitations: { hardLimits: '不能突破天道上限', usageCost: '反噬精神力' },
@@ -37,26 +50,35 @@ function buildFixture(): SettingPrefixInput {
     },
     {
       // 无 tier -> location 结构默认 micro（仅目录，无 own item）。
-      id: 'loc_1', type: 'location', name: '雷冲秘境',
+      id: 'loc_1',
+      type: 'location',
+      name: '雷冲秘境',
       environment: { moodKeywords: ['压抑', '危险'] },
       landmarks: ['雷池'],
     },
     {
       // 无 tier -> rule 结构默认 core（有 own item）。
-      id: 'rule_1', type: 'rule', name: '雷劫定律',
+      id: 'rule_1',
+      type: 'rule',
+      name: '雷劫定律',
       definition: { description: '突破境界必引天劫' },
       boundaries: { loopholes: ['散仙无劫'] },
     },
     {
       // 显式 tier='core' 覆盖 location 默认 micro（有 own item）。
-      id: 'loc_core', type: 'location', name: '暗城', tier: 'core',
+      id: 'loc_core',
+      type: 'location',
+      name: '暗城',
+      tier: 'core',
       environment: { moodKeywords: ['阴冷'] },
     },
   ]);
   return {
     creative_brief: creativeBriefSchema.parse({
       rawRequirement: '写一个修真故事',
-      genre: '玄幻', audience: '男频', length: '长篇',
+      genre: '玄幻',
+      audience: '男频',
+      length: '长篇',
       structure_pattern: 'anchor-single',
       genre_tags: ['玄幻', '爽文'],
       commitments: [{ type: 'HE', content: '主角终成大道' }],
@@ -65,7 +87,8 @@ function buildFixture(): SettingPrefixInput {
       shuangdian_preferences: ['打脸'],
     }),
     world_setting: worldSettingSchema.parse({
-      premise: '高魔世界', era: '太古',
+      premise: '高魔世界',
+      era: '太古',
       world_constitution: ['绝无时间旅行', '死者不能复生'],
     }),
     asset_cards: cards,
@@ -209,9 +232,13 @@ describe('compileSettingPrefix（Story 2.3 设定稳定前缀编译器）', () =
 // ─────────────────────────────────────────────────────────────────────────────
 describe('resolveTier（tier 显式优先 + 结构默认）', () => {
   it('显式 tier 优先于结构默认', () => {
-    const [locCore] = assetCardsSchema.parse([{ id: 'l', type: 'location', name: 'L', tier: 'core' }]);
+    const [locCore] = assetCardsSchema.parse([
+      { id: 'l', type: 'location', name: 'L', tier: 'core' },
+    ]);
     expect(resolveTier(locCore)).toBe('core'); // location 默认 micro，显式 core 覆盖
-    const [charMicro] = assetCardsSchema.parse([{ id: 'c', type: 'character', name: 'C', tier: 'micro' }]);
+    const [charMicro] = assetCardsSchema.parse([
+      { id: 'c', type: 'character', name: 'C', tier: 'micro' },
+    ]);
     expect(resolveTier(charMicro)).toBe('micro'); // character 默认 core，显式 micro 覆盖
   });
 
@@ -244,34 +271,66 @@ describe('CORE_FIELD_SPEC（声明式核心/可查字段清单）', () => {
   it('每类 coreField 路径在满字段卡上可解析（防 path 字符串与 schema 漂移）', () => {
     // 每类一张 coreFields 父路径全填的卡（经 schema.parse 校验形态合法）。
     const fullCards = assetCardsSchema.parse([
-      { id: 'c', type: 'character', name: 'C',
+      {
+        id: 'c',
+        type: 'character',
+        name: 'C',
         desireAndBottomline: { coreDesire: 'd', coreFear: 'f', oocAnchors: ['a'] },
-        personality: { coreTraits: ['t'] } },
-      { id: 'g', type: 'golden_finger', name: 'G',
+        personality: { coreTraits: ['t'] },
+      },
+      {
+        id: 'g',
+        type: 'golden_finger',
+        name: 'G',
         basics: { type: '器物型' },
         abilitySystem: { coreAbility: 'ca', boundaries: 'b' },
-        limitations: { hardLimits: 'h', usageCost: 'u' } },
-      { id: 'r', type: 'rule', name: 'R',
+        limitations: { hardLimits: 'h', usageCost: 'u' },
+      },
+      {
+        id: 'r',
+        type: 'rule',
+        name: 'R',
         definition: { description: 'desc' },
-        boundaries: { applicableBoundary: 'ab', loopholes: ['l'] } },
-      { id: 'l', type: 'location', name: 'L',
+        boundaries: { applicableBoundary: 'ab', loopholes: ['l'] },
+      },
+      {
+        id: 'l',
+        type: 'location',
+        name: 'L',
         basics: { type: '秘境', scale: '大' },
         environment: { moodKeywords: ['m'] },
-        landmarks: ['lm'] },
-      { id: 'o', type: 'organization', name: 'O',
+        landmarks: ['lm'],
+      },
+      {
+        id: 'o',
+        type: 'organization',
+        name: 'O',
         basics: { type: '学术' },
-        ideology: { coreBelief: 'cb', publicImage: 'pi', hiddenFace: 'hf', bottomLine: ['bl'] } },
-      { id: 'p', type: 'prop', name: 'P',
+        ideology: { coreBelief: 'cb', publicImage: 'pi', hiddenFace: 'hf', bottomLine: ['bl'] },
+      },
+      {
+        id: 'p',
+        type: 'prop',
+        name: 'P',
         basics: { type: '武器' },
-        mechanics: { coreFunction: 'cf', limitations: 'lim' } },
-      { id: 'v', type: 'visual_motif', name: 'V',
+        mechanics: { coreFunction: 'cf', limitations: 'lim' },
+      },
+      {
+        id: 'v',
+        type: 'visual_motif',
+        name: 'V',
         basics: { type: '视觉' },
         definition: { coreImagery: 'ci', abstractMeaning: 'am' },
-        narrativeFunction: ['nf'] },
-      { id: 'lo', type: 'lore', name: 'LO',
+        narrativeFunction: ['nf'],
+      },
+      {
+        id: 'lo',
+        type: 'lore',
+        name: 'LO',
         basics: { type: '创世神话', credibility: '半信半疑' },
         truth: { levels: 'lv' },
-        storyBody: { coreElements: ['ce'] } },
+        storyBody: { coreElements: ['ce'] },
+      },
     ]);
     for (const card of fullCards) {
       const spec = CORE_FIELD_SPEC[card.type];
@@ -279,10 +338,199 @@ describe('CORE_FIELD_SPEC（声明式核心/可查字段清单）', () => {
         // 路径必须在满字段卡上解析到非空值（防 path 写错指向不存在的字段）。
         let cur: unknown = card;
         for (const key of f.path) {
-          cur = cur == null || typeof cur !== 'object' ? undefined : (cur as Record<string, unknown>)[key];
+          cur =
+            cur == null || typeof cur !== 'object'
+              ? undefined
+              : (cur as Record<string, unknown>)[key];
         }
-        expect(cur, `${card.type} coreField ${f.label} (${f.path.join('.')}) 路径未解析`).not.toBeUndefined();
+        expect(
+          cur,
+          `${card.type} coreField ${f.label} (${f.path.join('.')}) 路径未解析`,
+        ).not.toBeUndefined();
       }
     }
+  });
+});
+
+describe('Wave 7 M4/M5/M10 — setting-prefix 自定义字段注入、防改锁徽章、阶段演化、B/C 级分流与关系网摘要', () => {
+  const customSchema = cardSchemaSpecSchema.parse({
+    customCategories: [
+      { id: 'sword_cultivator', label: '剑修命格', baseType: 'character', defaultTier: 'core' },
+    ],
+    customFields: [
+      {
+        key: 'cultivation_realm',
+        label: '修为境界',
+        appliesTo: ['character'],
+        control: 'text',
+        promptTier: 'core',
+        lockPolicy: 'core_identity',
+        secretScope: 'public',
+      },
+      {
+        key: 'hidden_bloodline',
+        label: '暗藏血脉',
+        appliesTo: ['character'],
+        control: 'text',
+        promptTier: 'core',
+        secretScope: 'author_only',
+      },
+      {
+        key: 'sect_ledger',
+        label: '宗门贡献账册',
+        appliesTo: ['character'],
+        control: 'multiline',
+        promptTier: 'tool_only',
+        secretScope: 'public',
+      },
+    ],
+  });
+
+  it('注入 core 自定义字段、tool_only 指针、锁徽章、阶段演化、声线外貌，并按 POV 剥离私密字段与关系边', () => {
+    const cards = assetCardsSchema.parse([
+      {
+        id: 'c_hero',
+        type: 'character',
+        name: '苏斩',
+        customCategory: 'sword_cultivator',
+        characterTier: 'S',
+        locked: true,
+        lockScope: 'core_identity',
+        basics: { functionalRole: 'protagonist_desire_avatar' },
+        personality: { coreTraits: ['杀伐果断'], personaApproach: '标签反差' },
+        voice: { speechStyle: '言简意赅，冷冽如剑' },
+        appearance: { visualSignature: '右眉一道细白剑痕，背负黑布古匣' },
+        details: {
+          cultivation_realm: '筑基初期',
+          hidden_bloodline: '太古剑魔残魂',
+          sect_ledger: '藏剑峰外门甲等',
+        },
+        evolutionStages: [
+          {
+            stageId: 'st_ch2',
+            label: '剑心通明破境',
+            status: 'planned',
+            effectiveFromChapterId: 'ch_02',
+            customDetailOverrides: { cultivation_realm: '金丹初期' },
+            residualTrace: '左手经脉残留寒毒',
+          },
+        ],
+      },
+      {
+        id: 'c_villain_a',
+        type: 'character',
+        name: '血河老祖',
+        characterTier: 'A',
+        locked: true,
+        lockScope: 'full_card',
+      },
+      {
+        id: 'c_walkon_c',
+        type: 'character',
+        name: '守门执事',
+        characterTier: 'C',
+      },
+    ]);
+
+    expect(resolveTier(cards[2])).toBe('micro');
+
+    const graph = relationshipGraphSchema.parse({
+      nodes: [
+        { id: 'n_hero', assetCardId: 'c_hero', label: '苏斩', type: 'character', locked: true },
+        {
+          id: 'n_boss',
+          assetCardId: 'c_villain_a',
+          label: '血河老祖',
+          type: 'character',
+          locked: false,
+        },
+      ],
+      edges: [
+        {
+          id: 'e_rivalry',
+          from: 'n_hero',
+          to: 'n_boss',
+          relationType: 'rivalry',
+          label: '夺剑死仇',
+          strength: 9,
+          polarity: 'negative',
+          visibility: 'public',
+          locked: true,
+        },
+        {
+          id: 'e_secret',
+          from: 'n_boss',
+          to: 'n_hero',
+          relationType: 'secret',
+          label: '暗中血祭炉鼎计划',
+          strength: 10,
+          visibility: 'secret',
+        },
+      ],
+    });
+
+    const authorItems = compileSettingPrefix(
+      {
+        creative_brief: creativeBriefSchema.parse({
+          rawRequirement: '我想写一本废灵根剑修靠推演词条逆斩元婴的修真爽文',
+          core_selling_point: '废灵根剑修靠推演词条逆斩元婴',
+          reader_desire_substitute: '越阶杀敌与绝对掌控感',
+          primary_plot_modes: ['力量变强与升级', '打脸与身份反转'],
+        }),
+        world_setting: worldSettingSchema.parse({
+          premise: '灵气枯竭末法修真界',
+          society_and_ecology: {
+            power_regime: '伟力归于自身·高阶修士主宰',
+            resource_currencies: ['下品灵石', '寿元丹'],
+          },
+        }),
+        asset_cards: cards,
+        relationship_graph: graph,
+      },
+      {
+        pov: 'author',
+        cardSchema: customSchema,
+        targetChapterId: 'ch_02',
+        targetOrdinal: 1,
+        chapterOrdinalById: { ch_01: 0, ch_02: 1 },
+      },
+    );
+
+    const heroAuthor = authorItems.find((i) => i.label.startsWith('苏斩（'));
+    expect(heroAuthor?.content).toContain('[已锁:核心]');
+    expect(heroAuthor?.content).toContain('剑修命格');
+    expect(heroAuthor?.content).toContain('剑心通明破境');
+    expect(heroAuthor?.content).toContain('修为境界：金丹初期');
+    expect(heroAuthor?.content).toContain('暗藏血脉：太古剑魔残魂');
+    expect(heroAuthor?.content).toContain('说话风格：言简意赅，冷冽如剑');
+    expect(heroAuthor?.content).toContain('标志外貌：右眉一道细白剑痕，背负黑布古匣');
+    expect(heroAuthor?.content).toContain('宗门贡献账册（details.sect_ledger）');
+    expect(authorItems.some((i) => i.label.startsWith('守门执事（'))).toBe(false);
+
+    const bossAuthor = authorItems.find((i) => i.label.startsWith('血河老祖（'));
+    expect(bossAuthor?.content).toContain('[全卡锁定]');
+
+    const relAuthor = authorItems.find((i) => i.label === '核心人物与势力关系网');
+    expect(relAuthor?.content).toContain('夺剑死仇');
+    expect(relAuthor?.content).toContain('暗中血祭炉鼎计划');
+
+    // Reader POV：严格剥离 author_only 自定义字段与暗线关系边
+    const readerItems = compileSettingPrefix(
+      { asset_cards: cards, relationship_graph: graph },
+      {
+        pov: 'reader',
+        cardSchema: customSchema,
+        targetChapterId: 'ch_02',
+        targetOrdinal: 1,
+        chapterOrdinalById: { ch_01: 0, ch_02: 1 },
+      },
+    );
+    const heroReader = readerItems.find((i) => i.label.startsWith('苏斩（'));
+    expect(heroReader?.content).toContain('修为境界：金丹初期');
+    expect(heroReader?.content).not.toContain('太古剑魔残魂');
+
+    const relReader = readerItems.find((i) => i.label === '核心人物与势力关系网');
+    expect(relReader?.content).toContain('夺剑死仇');
+    expect(relReader?.content).not.toContain('暗中血祭炉鼎计划');
   });
 });

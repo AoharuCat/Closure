@@ -1,0 +1,1337 @@
+# ── writing ──
+writing:
+  chapters:
+    title: "章一覧"
+    hint: "章をクリックして右側で原稿を編集できます（●印は実行中・レビュー待ちあり）"
+    staleBadge: "派生データ要更新"
+  chains:
+    label: "チェーン"
+  view:
+    label: "執筆ページの表示"
+    manuscript: "原稿"
+    run: "執筆実行"
+  manuscript:
+    selectHint: "左側から章を選んでここで原稿を編集します"
+    loading: "原稿を開いています…"
+    placeholder: "執筆を始める…"
+  header:
+    find: "検索"
+    findTooltip: "原稿内を検索・置換 ({shortcut})"
+    outline: "見出し"
+    outlineTooltip: "章の見出し一覧"
+    outlineEmpty: "この章にはまだ小見出しがありません"
+    drawerReference: "章別資料"
+    drawerRescue: "推敲レスキュー"
+    drawerReview: "章全体講評"
+    drawerTabsAria: "右側補助パネルの切り替え"
+    resizeAuxDrawer: "ドラッグして右側補助パネルの幅を調整"
+    reExtractNeeded: "記憶が未同期 · 再抽出"
+    reExtractBusy: "記憶を同期中…"
+    reExtractTooltip: "この章の本文が更新されたか要約が未作成です。クリックして人物・伏線・物語記憶を再同期します"
+    reExtractSummaryMissing: "章要約を作成"
+    reExtractSummaryMissingTooltip: "この章の本文は同期済みですが要約が未作成です。クリックして章要約を作成します"
+    batchSyncTooltip: "派生データの更新待ちの章があります。クリックして確認・同期"
+  findReplace:
+    toggleReplace: "置換バーを開閉"
+    findPlaceholder: "検索…"
+    replacePlaceholder: "置換後の文字列…"
+    caseSensitive: "大文字・小文字を区別"
+    previous: "前の一致 (Shift+Enter)"
+    next: "次の一致 (Enter)"
+    close: "検索バーを閉じる (Esc)"
+    replace: "置換"
+    replaceAll: "すべて置換"
+    matchCount: "{current}/{total}"
+    noMatches: "0/0"
+  fileTab:
+    pin: "タブを固定"
+    unpin: "タブの固定を解除"
+    splitRight: "右に分割"
+    splitDown: "下に分割"
+    splitOutline: "プロットと並べて分割"
+    closeOutlineSplit: "プロット分割を閉じる"
+    closeSplit: "エディタ分割を閉じる"
+  editorStatus:
+    toggleDetails: "文字数統計の詳細を切り替え"
+    wordsWithGoal: "{chars} / {goal} 文字"
+    words: "{chars} 文字"
+    totalChars: "全 {totalChars} 文字"
+    lines: "{lines} 行"
+    paragraphs: "{paragraphs} 段落"
+    readingTime: "読了目安 約 {min} 分"
+  docOutline:
+    toggleExpand: "文書の見出し一覧を展開"
+    toggleCollapse: "文書の見出し一覧を折りたたむ"
+    navAria: "文書見出しナビゲーション"
+  chip:
+    chapter: "第 {n} 章"
+    badge: "レビュー待ち"
+  run:
+    fallbackTitle: "章執筆チェーン"
+    chapter: "第 {n} 章 · {title}"
+    status:
+      running: "実行中"
+      paused: "レビュー待ち"
+      completed: "完了"
+      error: "失敗"
+      aborted: "中断"
+      interrupted: "異常中断"
+    modelFallback: "↻ {from} からフォールバック"
+    modelUnknown: "モデル不明"
+    requestedModel: "指定モデル："
+    enterReview: "レビューへ"
+    lapsDone: "自己推敲 {n} 周で収束"
+    syncModeCompact: 簡易同期・11 工程
+    syncModeFull: 完全5軸・23 工程
+  timeline:
+    idleRunning: "生成中…"
+    idlePaused: "一時停止中 — レビュー待ち"
+    idleEmpty: "タイムラインデータなし"
+  empty:
+    title: "実行中の執筆チェーンはありません"
+    body: "章執筆は引き続きチャット欄から開始します。どの章をどの方向性で書くか AI に伝えてください。チェーンが動き出すと、ここに思考・ツール・成果物・本文ストリームの全タイムラインが表示されます。"
+    idleTitle: "章は揃っています — いつでも続けられます"
+    idleBody: "原稿はいつでも編集できます。新しい章を書くときはチャット欄で AI に方向性を伝えてください。実行が始まるとここにタイムラインが表示されます。"
+    openRecent: "最新の原稿を開く"
+    discussNext: "次の章を相談"
+    discussNextDraft: "次の章で何を書くか、どう展開するか相談しましょう。"
+    plannedTitle: "{n} 巻が計画済みですが、まだ章が作成されていません"
+    plannedBody: "プロット構成はすでにあります。先にプロット画面で章を立てるか、AI と第 1 章の書き出しを相談してください。"
+    viewOutline: "プロットを見る"
+    discussFirst: "第 1 章を相談"
+    discussFirstDraft: "第 1 章の書き出しをどうするか相談しましょう。"
+  noProject:
+    title: "プロジェクトが開かれていません"
+    body: "プロジェクトを開くか新規作成すると、ここが執筆チェーンの実行観測パネルになります。"
+  review:
+    pauseKind:
+      final: "最終稿レビュー待ち"
+      escalate: "グレーゾーン裁定"
+      brief: "計画レビュー"
+      suspension: "保留確認"
+      guard: "意味保持ガード"
+      draft: "下書きレビュー"
+      stub: "一時停止"
+      pending: "レビュー準備中"
+    final:
+      title: "最終稿レビュー"
+      docSub: "最終稿 · 直接手直ししたり、選択箇所を AI に洗練させたりできます"
+      summaryTitle: "AI 自己レビュー要約"
+      summaryVerdictLabel: "結論"
+      summaryReasonsLabel: "理由"
+      summaryReasons: "理由 {n} 件"
+      summaryLint: "AI 表現リント結果"
+      loops: "自己推敲 {n} 周で収束 · 上限未達"
+      loopsCapped: "自己推敲 {n} 周 · ループ上限到達"
+      summaryMissing: "（このペイロードには自己レビュー要約が含まれていません）"
+      dirty: "未確定の手直しあり"
+      accept: "採用して続行"
+      acceptWithEdits: "採用して続行（手直し {n} 箇所を含む）"
+      invalidEdit: "手直し後の本文が空になっています。章を破棄する場合は「この章を破棄」を使ってください"
+      redo: "差し戻して書き直す…"
+      abort: "この章を破棄"
+      redoPanelTitle: "差し戻し書き直し · 修正指示"
+      required: "必須"
+      redoHint: "ここでの指示は次の周回のライターへ改稿指令として注入されます"
+      redoRequiredHint: "空欄のままでは差し戻せません — AI の当て推量を防ぐため修正方向を明記してください"
+      redoPlaceholder: "差し戻し理由と希望の方向性を記入してください。AI が指示に沿って書き直します……"
+      redoSubmit: "差し戻しを送信（章全体）"
+      reason1: "動機の掘り下げがまだ足りない"
+      reason2: "後半の展開が駆け足すぎる"
+      reason3: "セリフが硬く書き言葉すぎる"
+      reason4: "情景描写をもう少し足したい"
+      abandonTitle: "この章を破棄しますか？"
+      abandonBody: "破棄するとこのチェーンは中断され、生成された下書きは保存されません（タイムラインは振り返り用に残ります）。"
+      abandonConfirm: "破棄を確定"
+      selectionBar: "選択範囲の操作"
+      selectionRefine: "指示で洗練"
+      intentCardTitle: "選択箇所のピンポイント推敲"
+      escHint: "Esc でキャンセル"
+      intentPlaceholder: "選択した段落への指示を入力（例：躊躇いをもう少し抑制的に描き、「〜のようだ」という直喩を削る……）"
+      compileIntent: "意図をコンパイル → 確認カード"
+    escalate:
+      title: "グレーゾーン裁定 · ループ内"
+      hint: "ルーターが判断を保留したため作者の裁定を求めます。項目ごとに処理を選んでください（選択内容から構造化フィードバックが自動生成され、AI が項目別に対応します）："
+      route: "ルート：{route}"
+      itemsTitle: "裁定対象の問題"
+      itemsCount: "{n} 件"
+      pick:
+        accept: "事実として採用"
+        revise: "修正する"
+        ignore: "無視"
+      supplementPlaceholder: "補足説明（任意 — 「修正する」を選んだ項目には修正方向の明記を推奨）"
+      submit: "選択内容を送信"
+      submitCounts: "（採用 {accept} 件 · 修正 {revise} 件）"
+      submitDisabledHint: "未選択またはすべて無視の状態では送信できません — 各項目に処理を指定してください"
+      abort: "この章を破棄"
+    planEscalate:
+      title: "タスクカードレビュー"
+      hint: "タスクカードと照合してこれらの指摘を処理してください。維持すると執筆を続行し、修正や補足指示を与えるとタスクカードを再生成します（章本文の承認ではありません）。"
+      itemsTitle: "計画レビュー指摘"
+      grounding: "タスクカード照合：{grounding}"
+      pick:
+        accept: "現在のカードを維持"
+        revise: "タスクカードを修正"
+        ignore: "無視"
+      supplementPlaceholder: "タスクカードへの追加修正指示（任意、入力すると再生成を要求）"
+      continue: "現在のカードで続行"
+      revise: "タスクカードを再生成"
+  outcome:
+    completedTitle: "チェーン完了"
+    completedSub: "最終稿に対する抽出フェーズが 1 回で完了し、派生状態の整合性が保たれています。"
+    duration: "総所要時間 {d}"
+    noRows: "（この実行には抽出セグメントの出力フレームがありません — 派生状態は章カードと設定画面をご確認ください）"
+    openProse: "原稿を開く →"
+    openWorld: "ワールドパネル →"
+    openChat: "設定パッチレビュー →"
+    worldEvents: "世界イベント"
+    promises: "伏線登録"
+    unitEvents: "件"
+    unitItems: "項目"
+    compactExtract: 簡易抽出
+    compactSettle: 簡易反映
+    errorTitle: "チェーン失敗"
+    errorAt: "{node} で失敗 — 上流の完了済みノードのタイムラインと出力は調査用に保持されています。"
+    errorAtUnknown: "失敗ノード不明（終了フレーム未到達）— 上流ノードのタイムラインと出力は保持されています。"
+    noErrorDetail: "（エラー詳細フレームなし — 診断情報をコピーしてメインプロセスログをご確認ください）"
+    retryHint: "復旧方法：ディスクに保存済みの章は左側の章一覧から「再抽出」するか、チャット欄から再実行してください。エラー後のスナップショット生存性は未検証のため、中断地点からの再開は保証されません。"
+    copyDiagnostics: "⧉ 診断をコピー"
+    copied: "診断情報をクリップボードにコピーしました"
+    copyFailed: "コピーに失敗しました（クリップボード利用不可）"
+    backToChat: "チャット欄へ戻って再実行"
+    abortedTitle: "チェーン中断"
+    abortedBody: "チェーンが中断されました。レビュー中に自ら破棄した場合を除き、通信切断やターン終了による受動的中断です。"
+    abortedKept: "生成済みの思考・調査・成果物スナップショットは上のタイムラインに残っており振り返り可能です。"
+    continueFromStep: "執筆を続行（ステップ {step} から再開）"
+    continueChapter: "執筆を続行"
+    abortChapter: "この章を破棄"
+    resumableHint: "完了済みステップの成果物はディスクに保存されています。チェックポイントから続行するか、この章を破棄できます。"
+    errAuthorityRevoked: "元の会話が停止されたか実行権限が回収されました。チャット欄から執筆をやり直してください"
+    errHarnessClosed: "モデル接続チャネルが閉じられました。モデル接続を確認してしばらくしてから再試行してください"
+    errChapterUnresolved: "対象の章ファイルを特定できませんでした。章一覧が同期されているか確認して再試行してください"
+  derivation:
+    done: "再抽出完了：派生状態を更新しました"
+    failed: "再抽出に失敗：{reason}"
+    landed: "再抽出完了：{fields} を自動保存しました"
+  consultationMode:
+    label: "難章検討"
+    ariaLabel: "章の高難度推論・プロット会議モード"
+    auto: "自動判定"
+    forceOn: "常に有効"
+    "off": "オフ"
+    tooltipAuto: "重要または高難度な章のみ執筆前後の合同検討を自動発動（通常の章は追加コストゼロ）"
+    tooltipForceOn: "この章で執筆前後の深層調査とプロット会議を強制実行"
+    tooltipOff: "この章の自動検討トリガーを無効化（必要時は執筆者側から手動相談可能）"
+  atlasLocation:
+    hintsToggleLabel: "地名ヒント"
+    hintsToggleTooltipOn: "本文の地名ヒントが有効です：ホバーまたは {mod}+クリックで場所カードを表示（クリックでオフ）"
+    hintsToggleTooltipOff: "本文は既定で装飾なしです。有効にするとホバーまたは {mod}+クリック時のみ簡易場所カードを表示します"
+    contextMenuViewCard: "場所カードを表示：「{name}」"
+    cardCloseAria: "場所カードを閉じる"
+    cardMappedBadge: "マップ配置済み"
+    cardUnmappedBadge: "マップ未配置"
+    cardMapPrefix: "所属図鑑：{map}"
+    cardStatusIntact: "現在状態：健全"
+    cardStatusDamaged: "現在状態：戦災／変化あり"
+    cardStatusSecret: "現在状態：秘密未開示"
+    cardNeighborsSummary: "隣接 {count} 箇所と直結"
+    cardNoDesc: "環境要約がまだありません。設定カードまたは世界図鑑で追記できます。"
+    cardFocusAtlasBtn: "世界図鑑で位置を確認"
+  characterLore:
+    cardAriaLabel: "キャラクター考証カード：{name}"
+    closeAria: "キャラクター考証カードを閉じる"
+    deprecatedLabel: "旧名・廃止名"
+    addressMatrixLabel: "主な呼称"
+    addressMoreCount: "ほか {count} 件の呼称（設定カードで全件表示）"
+    aliasesLabel: "別名・二つ名"
+    fallbackEmptyDesc: "命名考証や要約がまだありません。設定カードで追記できます。"
+    authorHiddenIdentityBadge: "作者ビュー・秘匿身分"
+    matchedHiddenAliasNote: "本文で秘匿名義「{alias}」が一致しました。視点のネタバレに注意"
+    openCardBtn: "設定カードを開く"
+  staleLeave:
+    title: "この章の変更は未同期です"
+    message: "『{title}』の本文が変更されましたが、人物状態・伏線・要約などの派生記憶がまだ同期されていません。今すぐ同期しますか？"
+    syncAndLeave: "同期して移動"
+    syncing: "同期中…"
+    leaveLater: "後で同期（このまま移動）"
+    retrySync: "再試行して移動"
+    syncFailed: "派生状態の同期に失敗しました。再試行するか「後で行う」を選んでください。"
+  staleToast:
+    singleMessage: "『{title}』に未同期の編集があります。後続の整合性を保つため同期をおすすめします。"
+    multiMessage: "{count} 件の章（『{title}』など）に未同期の編集があります。記憶と状態の同期をおすすめします。"
+    syncNow: "今すぐ同期"
+    viewChapter: "確認する"
+  chapterReview:
+    drawerAriaLabel: "章全体講評ワークベンチドロワー"
+    subtitle: "現在の章に対し、展開の整合性・キャラの一貫性・文体品質を多面的にチェックし、ワークベンチへそのまま結果を連携します。"
+    closeBtn: "章全体講評パネルを閉じる"
+    focusLabel: "重点チェック項目（任意）"
+    focusPlaceholder: "例：中盤のテンポが間延びしていないか、主人公の動機の布石や台詞の自然さを確認…"
+    startBtn: "ワンクリックで章全体講評"
+    prefillBtn: "チャット欄へ下書き挿入"
+    promptTemplate: "既存の章「{title}」（ID: {chapterId}）について、展開の整合性・人物の一貫性・テンポと張力・文章表現の観点から章全体の講評を行い、具体的な修正提案を出してください。"
+
+# ── writingReferenceDrawer ──
+writingReferenceDrawer:
+  toggleButton: "章別リファレンス"
+  toggleTooltip: "ネタバレ防止・章別リファレンスドロワーを切り替え ({shortcut})"
+  drawerAriaLabel: "ネタバレ防止・章別リファレンスドロワー"
+  resizeHandleAria: "ドラッグして章別リファレンスドロワーの幅を調整"
+  collapseDrawer: "章別リファレンスを折りたたむ"
+  headerTitle: "章別リファレンス"
+  noActiveChapterTitle: "本文の章が開かれていません"
+  noActiveChapterHint: "左側の目次から章を選択すると、執筆前ベースラインに自動で整合し、以降のネタバレを除外します。"
+  horizonGroupAria: "時系列ネタバレ防止ビューの切り替え"
+  alignedBannerBaseline: "第 {ordinal} 章終了時点に整合 · 第 {chapter} 章以降のネタバレを自動除外済み"
+  alignedBannerZero: "冒頭第 1 章ベースライン · 初期設定と前提状態のみを読み込み"
+  alignedBannerCurrent: "第 {ordinal} 章の現在の下書き状態を含む · 後続の章は引き続き隔離"
+  dualTrackSanitizedBadge: "デュアルトラック隔離 · 解除済み番外編は匿名化関係事実のみ同期"
+  nativeFullMergeBadge: "全編貫通 · 解除済み章の詳細が本編へ直結"
+  askClosureBtn: "ワークベンチで詳しく聞く"
+  askClosureDraft: "現在「{chapterTitle}」（本編番号 #{ordinal}）を執筆中です。第 {maxOrdinal} 章終了時点までに確定している事実のみを厳密に参照し、以降のネタバレを含めずに以下の設定・展開の整合質問に答えてください："
+  pinToBriefBtn: "本章ブリーフに固定"
+  unpinFromBriefBtn: "固定を解除"
+  pinnedToBriefBadge: "ブリーフに固定済み"
+  cardCharacters:
+    title: "登場キャラクター状態・偽装認知マトリクス"
+    empty: "本文と詳細プロットからまだ登場キャラが検出されていません。キャラ名やコードネームを入力すると自動で表示されます。"
+    inTextBadge: "本文で言及"
+    inOutlineBadge: "プロット配置"
+    lockFull: "全カード固定"
+    lockCore: "コア設定固定"
+    baselineStateLabel: "現在状態"
+    baselineFallback: "初期カード設定を維持"
+    speechBottomlineLabel: "口調／行動指針"
+    masqueradeTitle: "別名コードネーム：{codename}"
+    masqueradeExposed: "第 {ordinal} 章までに正体露見"
+    masqueradeActive: "第 {ordinal} 章時点で偽装有効"
+    knownByLabel: "既知の人物"
+    unknownToLabel: "真相を知らない人物"
+    noneList: "なし"
+    sanitizedFactTag: "解除済み番外編の匿名化事実"
+    subtextToggleAria: "「{name}」のこの場面での心の内（サブテキスト）を開閉"
+    subtextHeader: "この場面のサブテキスト"
+    subtextPublicLabel: "表向き"
+    subtextPrivateLabel: "本音・裏側"
+    subtextBlindSpotsBadge: "盲点 {count}"
+    subtextMisalignmentBadge: "劇的ズレ"
+    subtextMisalignmentLabel: "ズレの暗流"
+    subtextSuperiorityLabel: "局所的優位"
+    subtextUnset: "補足なし"
+    subtextBlindSpotsDetail: "未認知：{items}"
+  cardRelations:
+    title: "登場人物の最新関係"
+    empty: "この章の時点で、現在登場中のキャラクター間に記録された関係はありません。"
+    chapterSource: "第 {ordinal} 章"
+    jumpEvidence: "元の文へ"
+    sanitizedNote: "解除済み番外編の関係マイルストーン由来（官能描写は除去済み）"
+  cardPropsAndPromises:
+    title: "小道具・場所 · 特殊能力封印と未回収伏線"
+    suppressionAlertTitle: "特殊能力封印期間アラート：{name}"
+    suppressionReason: "理由：{reason}"
+    suppressionRecovery: "解除条件：{condition}"
+    suppressionRange: "封印区間：{range}"
+    propsSubheading: "関連場所と重要アイテム"
+    propsEmpty: "現在強調されているアイテムや場所はありません"
+    promisesSubheading: "本章に関連する伏線と約束"
+    promisesEmpty: "この章で回収待ちの伏線や強制約はありません"
+    promisePlanted: "回収待ち"
+    promisePayoff: "本章で回収"
+  cardGuardrailsAndStyle:
+    title: "設定崩壊防止ルールと 5 段階文体"
+    expand: "展開"
+    collapse: "折りたたむ"
+    guardrailsSubheading: "有効な世界観の絶対ルール ({count})"
+    guardrailsEmpty: "有効な必須ガードレール項目はありません"
+    severityHard: "厳格ブロック"
+    severityWarn: "強警告"
+    styleSubheading: "本章で有効な執筆規律と 5 段階文体"
+    profilePublic: "一般公開連載版"
+    profileDualTrack: "デュアルトラック版"
+    profileNativeR18: "ネイティブ R18 版"
+    stageOpening: "冒頭の入り"
+    stageArcTree: "巻別構成"
+    stageChapterTitle: "章タイトル"
+    stageProse: "本文描写"
+    stagePolish: "推敲仕上げ"
+    styleUnset: "既定（直接出力）"
+    craftCardsSubheading: "本作で有効な技法カード ({count})"
+    craftCardsEmpty: "検証済みの技法カードがまだ有効化されていません。「技法」ページで確認またはピン留めできます。"
+    playbooksSubheading: "該当ジャンルの内蔵ガイド ({count})"
+    wave7TheorySubheading: "Wave 7 執筆思考と引きのポイント"
+    wave7SellingPointLine: "コア訴求アンカー：{point} · 各章で読者の没入カタルシスと情報格差の推進力を優先して回収する。"
+    wave7TheoryDefaultHint: "まずサスペンスや期待フックを提示し、具体的な行動へ着地させ、「抑圧・溜め→解放・回収→次のフック」の循環を保つ。"
+  spatialRadar:
+    sectionTitle: "本章の空間戦術レーダー"
+    collapsedSummary: "第 {chapter} 章 · {location} · 隣接 {neighbors} 箇所"
+    collapsedSummaryNoLoc: "第 {chapter} 章 · 主舞台未設定"
+    emptyGuide: "世界図鑑がまだありません · 数章書いた後でもワンクリックで拡張可能"
+    emptyGuideAction: "世界図鑑を開く"
+    expandAria: "空間戦術ミニレーダーを展開"
+    collapseAria: "空間戦術ミニレーダーを折りたたむ"
+    statusAlertDamaged: "地形損壊"
+    statusAlertSealed: "経路封鎖"
+    statusAlertSecret: "隠し秘境"
+    retreatRoutesTitle: "1 ホップ経路と退路"
+    retreatRoutesEmpty: "現在の場所に接続された隣接経路がありません"
+    routeOpen: "通行可"
+    routeBlocked: "封鎖中"
+    routeSecret: "隠し通路"
+    routeConditional: "条件付き"
+    nearbyCharactersTitle: "1 ホップ圏内の敵味方レーダー"
+    nearbyCharactersEmpty: "周辺に他の滞在キャラクターは検出されていません"
+    roleProtagonist: "主人公"
+    roleAlly: "味方"
+    roleRival: "敵対接近"
+    roleNeutral: "滞在キャラ"
+    hereBadge: "同地点"
+    oneHopBadge: "1 ホップ先"
+    collisionAlertPrefix: "接近アラート："
+    openInAtlasBtn: "世界図鑑で見る"
+    svgAriaLabel: "{location} の局所空間トポロジー・ミニレーダー"
+  horizonPriorState: 前章までの状態（ネタバレ防止）
+  horizonIncludeCurrentDraft: 本章の下書きを含める
+  visualAnchors:
+    ariaLabel: ビジュアルアンカー
+    title: この場のビジュアルアンカー
+    studioBtn: スタジオ
+    presentCharacters: 登場キャラ立ち絵
+    locationConceptArt: 現在地コンセプト画
+    maskTooltip: "{name}（現在の別名義：{codename}）"
+    opusFreeShort: 0 Anlas
+    boardBtn: 制作ボード
+    dismissBtn: 閉じる
+
+chapterRuleCapsule:
+  barAriaLabel: "単章ルールカプセルとデュアルトラックツールバー"
+  trackInterludeSanitized: "🔓 {displayNumber} 解除済み番外編 · 事実匿名化隔離"
+  trackInterludeIsolated: "🔓 {displayNumber} 解除済み番外編 · IF 平行隔離"
+  trackNativeUnlocked: "🔥 {displayNumber} ネイティブ全貫通"
+  titleCandidatesBtn: "章題候補 ({count})"
+  titleCandidatesMenuAria: "メインタイトルとフック候補切り替えメニュー"
+  primaryTitleTag: "現在のメインタイトル"
+  candidateHookTag: "フック候補 #{index}"
+  swapTitleAction: "章題に設定"
+  editCandidatesPlaceholder: "新しいフックタイトル候補を入力…"
+  addCandidateBtn: "追加"
+  noAiCandidatesHint: "AI 提案のタイトル候補はまだありません（執筆チェーン実行後に反映するか、下から直接追加できます）"
+  titleSyncedToOutlineToast: "章タイトル「{title}」を対応する話別プロットに同期しました"
+  overridesBtn: "本章微調整"
+  overridesActiveBtn: "本章微調整 ({count})"
+  overridesPopoverTitle: "単章一時ルール微調整（この章のみに適用）"
+  overrideInherit: "作品全体の既定を継承"
+  fieldPov: "物語の視点"
+  povFirst: "一人称限定"
+  povThirdLimited: "三人称限定（神視点禁止）"
+  povMulti: "多視点ローテーション"
+  povOmniscient: "全知俯瞰"
+  fieldCamera: "カメラ距離感"
+  cameraClose: "密着クローズアップ"
+  cameraMedium: "ミディアム（抑制）"
+  cameraWide: "ロング（冷徹・客観）"
+  fieldSpeed: "展開スピード"
+  speedFast: "ハイテンポ強推進"
+  speedBalanced: "緩急バランス"
+  speedSlow: "スロー・緻密描写"
+  fieldExpansion: "描写の膨らませ方"
+  expansionRestrained: "抑制・余白重視"
+  expansionBalanced: "バランス描写"
+  expansionLavish: "濃厚詳細描写（高サービス）"
+  fieldEnding: "章末の締め方"
+  endingHook: "強い引き（クリフハンガー）"
+  endingLanding: "区切りのよい着地"
+  endingAfterglow: "余韻を残す締め"
+  fieldDistributionMode: "章の公開トラック"
+  distributionModePublic: "公開本編"
+  distributionModeUnlocked: "解禁番外"
+  fieldCanonMemoryPolicy: "正史メモリ同期"
+  canonPolicyFullMerge: "正史へ完全同期"
+  canonPolicyFactsSanitized: "脱敏事実のみ同期"
+  canonPolicyIsolatedBranch: "完全分離ブランチ"
+  resetOverridesBtn: "作品全体の既定に戻す"
+  insertInterludeBtn: "+ {nextNumber} 解除済み番外編を挿入"
+  forkSelectionBtn: "選択範囲を {nextNumber} へ分岐"
+  copySafeBtn: "本文をコピー"
+  copyInternalGuardNotice: "解除済み番外編 {displayNumber} の本文をコピーしました。一般公開連載プラットフォームへ直接貼り付けないようご注意ください（公開書き出しでは既定で除外されます）。"
+  copySuccessNotice: "「{title}」の本文をクリップボードにコピーしました。"
+  interludeCreatedNotice: "{displayNumber} 解除済み番外編の下書きを作成しました（本編の章番号は変わりません）。"
+  dismissNotice: "了解"
+  spatialConflictPill: "空間移動の注記"
+  spatialConflictPillCount: "空間移動の注記 ({count})"
+  spatialConflictPopoverTitle: "移動距離・空間連続性アラート"
+  spatialConflictKindTravel: "移動距離アラート"
+  spatialConflictKindSecret: "未開示秘境アラート"
+  spatialConflictDismissBtn: "本文で説明済み／意図的な場面転換"
+  spatialConflictDismissedToast: "意図的な場面転換として記録しました。この章では同アラートを表示しません"
+  spatialConflictViewAtlasBtn: "世界図鑑で見る"
+  moreChapterTools: その他の章ツール
+
+auditRescue:
+  drawerAriaLabel: "審査通過レスキュー・魅力保持ピンポイント置換比較ドロワー"
+  headerTitle: "審査通過レスキュー · 魅力保持ピンポイント修正"
+  headerSubtitle: "自動審査で引っかかる表現群のみを置換し、非リスク領域は 1 バイトも変更せずに文字数と緊迫感を維持します"
+  closeBtn: "レスキューパネルを閉じる"
+  rejectionLabel: "プラットフォームの差し戻し理由／審査ヒントを貼り付け（任意）"
+  rejectionPlaceholder: "例：第 3 段落に露骨な身体描写や NG ワードが含まれています…"
+  keywordsLabel: "追加指定する要注意語句（カンマ区切り、任意）"
+  keywordsPlaceholder: "例：灼熱, 引き裂く, 吐息"
+  strictnessLabel: "自動審査の厳格度"
+  strictnessStandard: "通常連載基準"
+  strictnessStrict: "厳格機械審査（高感度フィルター）"
+  preserveWordCountLabel: "文字数比率保護ガード [0.85, 1.15] を有効化"
+  scanBtn: "問題箇所を特定して 2 案を生成"
+  rescanBtn: "再スキャンして位置特定"
+  cleanStateTitle: "章全体で高リスク表現は検出されませんでした"
+  cleanStateHint: "現在の本文はそのまま公開連載に使用できます。上欄に具体的な差し戻し文言や語句を入力して個別指定することも可能です。"
+  lockedContextTitle: "章全体ロックプレビュー（グレー領域は 0 バイト変更保証）"
+  lockedZoneBadge: "非リスク領域ロック · 変更なし"
+  anchorCountBadge: "リスク表現群 {count} 箇所を特定"
+  anchorItemTitle: "リスク表現群 #{index}（文字範囲 {start}–{end}）"
+  hitKeywordsTag: "検出語：{keywords}"
+  originalSpanLabel: "元の表現（変換対象）"
+  strategyImageryTitle: "案 A · 情景・比喩への転化"
+  strategyImageryDesc: "直接的な身体・生理語彙を光影、呼吸、温度、共感覚のイメージへ言い換え、艶めいた高揚感を保ちます"
+  strategyDisplacementTitle: "案 B · 安全部位の微細動作へのシフト"
+  strategyDisplacementDesc: "高リスク部位の描写を指先、手首、襟元、髪などの安全な細部動作へずらし、親密な駆け引きを残します"
+  strategyCurtainTitle: "案 C · 余白・カット切り替え演出"
+  strategyViolenceSoftTitle: "案 D · 暴力・衝突表現の緩和"
+  selectCandidateBtn: "この案を選択"
+  selectedCandidateBadge: "選択中"
+  diffPreviewLabel: "文字単位の赤緑差分 (LCS Diff)"
+  ratioBadgePass: "文字数比 {ratio} · 保護範囲内 [0.85, 1.15]"
+  ratioBadgeWarn: "文字数比 {ratio} · 保護範囲外"
+  redlineRemainingBadge: "再審査残り {count} 件"
+  outsideByteZeroBadge: "対象外領域 0B 変更"
+  outsideByteFailBadge: "対象外領域の異常変更 {bytes}B"
+  saveToBonusBtn: "元の未削除箇所を {displayNumber} 解除済み番外編へ一括退避"
+  applyRescueBtn: "自動スナップショット保存＆ピンポイント置換を適用"
+  snapshotSavedBanner: "無削除版スナップショット（{snapshotRef}）を自動保存し、ピンポイント置換を適用しました。"
+  bonusSavedBanner: "元の無削除箇所を「{title}」（{displayNumber} 解除済み番外編下書き）へ退避しました。"
+  guardBlockedBanner: "ガード作動：文字数比が範囲外か、対象外領域が変更されました。別案を選ぶか文字数比制限を解除してください。"
+  applySingleAnchorBtn: "この箇所のみ適用"
+  applySingleSuccessBanner: "選択箇所を置換し後続の文字範囲を自動更新しました。無削除版スナップショット保存済み（{snapshotRef}）。"
+  uncutSnapshotAvailableBadge: "無削除版スナップショット検出：{snapshotRef}"
+  jumpToBonusBtn: "{displayNumber} 解除済み番外編を開く"
+  transferSnapshotToBonusBtn: "{displayNumber} 解除済み番外編へ移す"
+  snapshotMissingBanner: "退避可能な無削除スナップショットまたはリスク表現群が見つかりません。"
+  anchorNotFoundBanner: "原文の範囲が変化したため、最新の本文で再スキャンしました。"
+  headerSubtitleGeneral: "プラットフォーム審査のリスク箇所のみを特定し、対象外領域は 0 バイト変更で元の文体と文脈を維持します。"
+  advisoryOnlyBadge: "参考ヒントのみ・本文未変更"
+  advisoryOnlyTitle: "客観的な修正ガイドのみ表示（リアルタイム文脈リライト未接続）"
+  advisoryOnlyBody: "現在の章の人物・展開に沿ったリアルタイム AI リライトを取得できなかったため、無関係な定型テンプレートによる上書きを遮断しました。本文の位置へ移動して手修正するか、ワークベンチの AI に文脈リライトを依頼してください。"
+  advisoryTipContext: "現在の人物・場面・テンポを保ったまま、該当した語句のみを自然な表現へ言い換えてください。"
+  advisoryTipAction: "動作の細部や環境描写・余白表現に置き換えるのが有効です。安全な段落は編集不要です。"
+  locateInEditorBtn: "本文へ移動して手修正"
+  locateInEditorSuccess: "エディターで該当箇所へ移動しました。"
+  locateInEditorFallback: "検索バーを開きました。本文内で該当箇所を直接修正してください。"
+  askAiRewriteBtn: "AI に文脈リライトを依頼"
+  askAiRewriteDraftPrompt: "章「{title}」の次のリスク箇所（該当語：{keywords}）のみ、現在の人物・設定・展開に合わせてピンポイントでリライトしてください。作品ジャンルとテンポを維持し、他の段落は変更しないでください：
+
+
+    「{excerpt}」"
+  templateBlockedBanner: "オフライン定型テンプレートによる上書きを遮断しました。「本文へ移動して手修正」または「AI に文脈リライトを依頼」をご利用ください。"
+  manualInterventionTitle: "手動調整または再試行が必要です"
+  dualTrackIsolatedError: "デュアルトラック隔離制限：この章は隔離トラックにあるため、トラック越境漏洩防止のため検収レスキューを中止しました。"
+  scanFailedBanner: "検収スキャンを完了できませんでした。章の権限を確認して再試行してください。"
+  manualInterventionNotice: "モデルが利用できないか、文字数・規制ガードを満たす書き換え候補を生成できませんでした。該当箇所と原稿スナップショットは保持されています。モデル設定を確認して再試行するか、手動で修正してください。"
+  projectBannedWordsLabel: "同期済みの作品禁止語 ({count})"
+
+# ── writingRulesStudio ──
+writingRulesStudio:
+  navTitle: "文体ルール"
+  page:
+    title: "文体・執筆ルールスタジオ"
+    noProjectTitle: "先に作品を開くか新規作成してください"
+    noProjectDesc: "文体と執筆ルールは作品ごとに自動保存され、お気に入りの設定は作品横断プリセットとして何度でも使い回せます。"
+    wakeAiBtn: "AI と文体を決める"
+    wakeAiPrompt: "現在の作品に合う一貫した文体と執筆ルールを固めたいです。物語の前提や好みに合わせて 2〜3 つのジャンル文体を提案し、私が選んだ後に 5 段階文体・語りと視点・章タイトル規約まで一括設定してください。"
+    wakeAiToast: "右側の AI ワークベンチを開きました。対話形式で文体ルールを調整できます"
+    saveNowBtn: "今すぐ保存"
+    saveRetryBtn: "保存を再試行"
+    saving: "保存中…"
+    savedToast: "文体と執筆ルールを保存しました"
+    saveFailedToast: "文体ルールの保存に失敗しました。「保存を再試行」をクリックしてください"
+    modeSwitchFailedToast: "作品全体の配信トラック切り替えに失敗しました：{reason}"
+    resetDefaultBtn: "既定に戻す"
+    saveCrossBookPackBtn: "作品横断スタイルパックとして保存"
+    crossBookPackSuffix: "文体・ルールパック"
+    crossBookPackDesc: "文体・執筆ルールスタジオから書き出した 5 段階文体・語りと視点・章タイトルルールパック"
+    crossBookPackSavedToast: "作品横断プリセットセンターに保存しました：{name}"
+    crossBookPackFailedToast: "作品横断プリセットパックの保存に失敗：{reason}"
+    distributionLabel: "全巻公開トラック"
+    distribution:
+      public_serialized: "一般プラットフォーム連載（規定準拠の抑制描写）"
+      dual_track_hybrid: "デュアルトラック（本編公開 + 解除済み番外編）"
+      adult_native_r18: "純 R18 ネイティブ全巻（全編直接出力）"
+    styleMd:
+      detected: "作品全体の文体ガイドを検出 · 下の執筆ルールと合わせて適用中"
+      openBtn: "文体ガイドを見る"
+    tavernBoundBadge: "酒場プリセット：{preset}"
+    tavernBoundTooltip: "この作品では酒場互換プリセット「{preset}」が有効です。クリックして設定の酒場ワークベンチで確認・調整できます。"
+    tabs:
+      all: "すべて"
+      fiveStage: "5 段階文体"
+      camera: "語りと視点"
+      titles: "章タイトル"
+      intimacy: "張力と深い描写"
+      intimacyPublic: "感情の張力と節度表現"
+      hindsight: 創作メモリ
+    sandboxReadonlyBanner: デモサンドボックスの読み取り専用モード：ジャンル別の文体テンプレートと執筆ルールは自由に閲覧できます（セット切替・公開区分変更・ルール編集・プリセット保存はロックされています）。
+  fiveStage:
+    sectionTitle: "5 段階ミックス＆マッチ文体集"
+    sectionDesc: "用意された {count} 種類のジャンル別スタイルセットを一括適用したり、段階ごとに他セットのテンプレートを自由に組み合わせたりできます。各ガイドラインはいつでも編集可能です。"
+    suiteBarTitle: "ジャンル別スタイルセット（{count} 種 · ワンクリック適用）"
+    applyFullSuite: "セット適用"
+    activeSuiteBadge: "現在適用中"
+    mixedSuiteBadge: "自由ミックス中"
+    unestablishedBadge: "未設定"
+    unestablishedTitle: "作品の文体がまだ決まっていません"
+    unestablishedDesc: "第 1 章を書く前に、下から作品に合うジャンル別スタイルセットを選ぶか、AI におすすめと設定を任せて文体を固めましょう。"
+    unestablishedWakeAiBtn: "AI に文体設定を相談"
+    unestablishedCustomBtn: "5 段階を直接カスタマイズ"
+    unestablishedCardsHint: "上でジャンル別スタイルセットを選ぶと、下に 5 つの執筆段階の細かい調整項目が開きます。"
+    r18SuiteTag: "R18 専用"
+    generalSuiteTag: "汎用ジャンル"
+    recommendedSuiteBadge: "本作ジャンルに適合"
+    slots:
+      opening: "冒頭の導入"
+      arcTree: "巻プロット展開"
+      chapterTitle: "章の命名"
+      proseNarrative: "本文の筆致"
+      polishRevision: "推敲・洗練"
+    slotSwapLabel: "この段階を別セットに置換"
+    customizedBadge: "手動カスタマイズ済み"
+    directivesLabel: "推奨ポイント（3〜5 項目の具体的な指針）"
+    antiPatternsLabel: "避けたい書き方（注意点）"
+    addDirective: "+ 指針を追加"
+    addAntiPattern: "+ 避けたい書き方を追加"
+    removeLine: "この行を削除"
+    cardTitleAria: "{slot} カードタイトル"
+    directiveItemAria: "{slot} 指針 {index}"
+    antiPatternItemAria: "{slot} 避けたい書き方 {index}"
+    defaultNewDirective: "具体的な執筆ガイドラインを追記"
+    defaultNewAntiPattern: "中身のない紋切り型表現を禁止"
+    presetsTitle: "個人用・作品横断プリセット庫"
+    presetNamePlaceholder: "個人プリセット名を入力（例：ハードボイルド×サスペンス配合）"
+    savePresetBtn: "横断プリセットとして保存"
+    applyPresetBtn: "プリセット適用"
+    deletePresetBtn: "削除"
+    presetSavedToast: "個人プリセットを保存しました：{name}"
+    presetAppliedToast: "個人プリセットを読み込みました：{name}"
+    presetSaveFailedToast: "個人プリセットの保存に失敗しました：{reason}"
+    presetDeleteFailedToast: "個人プリセットの削除に失敗しました：{reason}"
+    r18PresetBlockedToast: "現在は全年齢一般公開トラックのため、成人向けの個人プリセットは適用できません"
+    noPresetsYet: "個人プリセットはまだありません。現在の組み合わせや調整済みルールを保存して他の作品でも使い回せます。"
+  camera:
+    sectionTitle: "語りとカメラの規律"
+    budgetLabel: "章ごとのルール負荷"
+    budgetTokens: "{used} / {limit}"
+    budgetHealthy: "簡潔で集中しやすい"
+    budgetWarning: "ルールが多めのため、執筆時に要点を自動優先します"
+    conflictBannerTitle: "ルール調整のお知らせ（競合する設定は主従に沿って自動調和します）"
+    conflictLevelBadge: "自動調和"
+    d1Title: "視点とカメラ距離"
+    d1ModeLabel: "物語の視点モード"
+    d1Modes:
+      third_person_single: "単一主人公密着三人称"
+      first_person_limited: "一人称限定視点"
+      third_person_rotating: "場面交代式・密着三人称"
+      omniscient_observer: "全知俯瞰観察視点"
+      second_person_immersive: "二人称没入視点"
+    d1DistanceLabel: "カメラ距離"
+    d1Distances:
+      close_somatic: "密着体感クローズアップ（強い五感没入）"
+      medium_natural: "自然なミディアム追従（動作と表情の均衡）"
+      wide_dispatch: "広角俯瞰カメラ（冷徹で客観的な描写）"
+    d1HardLock: "自動推敲中に視点人物がブレないように固定する"
+    d2Title: "内面描写と情報の境界"
+    d2IntrospectionLabel: "内面描写の深さ"
+    d2Introspections:
+      strict_behavior_blackbox: "外面の仕草と行動のみ（直接の心情説明を控え、含みで伝える）"
+      anchor_introspection_only: "現在の視点人物のみ内面描写を許可"
+      marked_inner_monologue: "明示的な心の声（モノローグ）モード"
+    d2EpistemicLock: "登場人物の知識境界を守る（目撃していない情報を先取りさせない）"
+    d2MilestoneLock: "関係性の節目を守る（段階を飛ばした急激な親密化を避ける）"
+    d3Title: "展開ペースと章末の締め"
+    d3SpeedLabel: "出来事の進行ペース"
+    d3Speeds:
+      rapid_dense: "ハイテンポ高密度推進"
+      steady_advance: "堅実で段階的な推進"
+      slow_linger: "スローモーション没入余韻"
+    d3ExpansionLabel: "段落の描写密度"
+    d3Expansions:
+      lean_whitespace: "引き締まった余白重視（短文でキレ良く）"
+      standard_unfold: "標準バランスの展開"
+      rich_elaboration: "緻密な描写展開（高密度な質感）"
+    d3EndingLabel: "章末の結び方"
+    d3Endings:
+      concrete_image_freeze: "具象映像で静止フリーズ締め（空虚な総括をしない）"
+      cliffhanger_cut: "引きのあるクリフハンガーカット"
+      natural_cadence: "自然な余韻を残す収束"
+    d4Title: "セリフ配分と語り分け"
+    d4RatioLabel: "セリフの分量配分"
+    d4Ratios:
+      sparse: "地の文主導（少なめセリフ・空気感重視）"
+      balanced: "地の文とセリフ半々"
+      dialogue_driven: "セリフ主導（テンポ良い掛け合い重視）"
+      pure_dialogue_stage: "舞台劇風・高セリフ比率モード"
+    d4DistinctVoice: "名前隠し口調判別テスト（全員が同じ喋り方になるのを防ぐ）"
+    d4BanEmDash: "地の文でのダッシュ引き伸ばし多用を控える"
+    d4RestraintParticles: "文末の終助詞・感嘆詞の反復を控える"
+    d5Title: "生活感と細やかな仕草"
+    d5Mundane: "日常の生活細部やリアルな手触りを地に足をつけて描く"
+    d5BanStatReciting: "設定数値の棒読みを避ける（体感や反応で強弱を表現）"
+    d5MicroAction: "感情は曖昧な形容詞より細かな身体動作で伝える"
+    d5RigidBody: "動作と空間位置の連続性を保つ（不自然な瞬間移動や姿勢矛盾を防止）"
+    d6Title: "澄んだ文体とマンネリ回避"
+    d6StructuralRewrite: "類義語の機械的置換より文構造の書き直しを優先"
+    d6BanFinanceMetaphor: "ビジネス報告書調や機械的な比喩を避ける"
+    d6ModifierAusterity: "過剰な修飾語と連発される副詞を削る"
+    d6MetaphorQuotaLabel: "1 シーンあたりの比喩上限（0〜10 回）"
+    d6RegisterLabel: "文体と語彙の純度"
+    d6Registers:
+      modern_clean: "現代の澄んだ口語・文語"
+      ancient_vernacular: "時代・古風文体（現代ネットスラングの混入を避ける）"
+      light_acg: "ライトノベル的軽快語感"
+      unconstrained: "文体レジスタ自由"
+    d6WindowLabel: "章横断の反復語チェック範囲（章数）"
+    d7Title: "基本トーンと場面別フレーバー"
+    d7BasePackLabel: "基本文体トーン"
+    d7BasePacks:
+      cold_sketch: "冷徹白描ベース"
+      web_momentum: "Web 小説強推進ベース"
+      cinematic_tension: "シネマティック緊張感ベース"
+      light_ensemble: "軽快群像劇ベース"
+      classical_vernacular: "雅俗調和の古典ベース"
+    d7Combat: "アクション・戦闘描写の強化（打撃の重みと攻防リズム）"
+    d7Suspense: "サスペンス・異変感覚の強化（不穏な物音と感覚のズレ）"
+    d7Mundane: "日常の温もり強化（生活道具・食事・暮らしの気配）"
+    d7IntimacyLabel: "親密シーンの表現トーン"
+    d7IntimacyOptions:
+      platform_safe_edge: "規定準拠のギリギリ張力（吐息と衣擦れのズレ）"
+      natural_plain: "自然で素朴な親密さ"
+      sensory_literary: "文学的五感浸潤"
+      raw_direct: "濃密ダイレクト・クローズアップ"
+    d8Title: "執筆前の自己点検と変化づけ"
+    d8PairedCheck: "執筆前に視点と禁止表現を事前点検する"
+    d8CadenceAntiClone: "章ごとの書き出しと結びのリズムに変化をつける"
+    d8ForbidFullDraftInThink: "構想メモは簡潔にとどめ、筆力は本編の執筆に注ぐ"
+  titles:
+    sectionTitle: "章タイトルの付け方"
+    generalTitle: "全巻共通の基本ルール"
+    minChars: "最小文字数"
+    maxChars: "最大文字数"
+    banEmDash: "ダッシュ（——）を禁止"
+    banColon: "コロン（：/:）を禁止"
+    banSubtitles: "ダッシュ＋コロン複合副題を禁止"
+    requireConcrete: "具体的な手掛かり（物・動作・時刻・場所）を必須にする"
+    antiSpoiler: "ネタバレ防止（タイトルで章末の反転を明かさない）"
+    antiCloneModeLabel: "章間の似た命名を回避する方法"
+    antiCloneModes:
+      diverse_hooks: "切り口の多様化（連続で同じ構文を使わない）"
+      fixed_pattern_vary_core: "定型リズム・核語句変更（形式を保ちつつ象徴語の反復を避ける）"
+    presetStyleLabel: "タイトル全体の作風プリセット"
+    blacklistTitle: "避けたい定番フレーズ・構文（禁止リスト）"
+    blacklistPlaceholder: "避けたい語句や構文を入力（例：宿命のシンフォニー）"
+    addPatternBtn: "リストに追加"
+    volumesTitle: "巻ごとの個別ルールと見本タイトル"
+    noVolumesHint: "現在プロットに巻がありません。プロット画面で巻を追加するか、下のボタンから巻別ルールを作成できます。"
+    addCustomVolumeBtn: "+ 巻別ルールを追加"
+    volumeEnabled: "この巻専用の命名ルールを有効にする"
+    volumePatternLabel: "この巻の構文ルール説明"
+    volumeExamplesLabel: "見本タイトル（追加すると記号や文字数の例外を自動判定）"
+    volumeExamplePlaceholder: "見本タイトルを入力（例：沈淪——The Revolution）"
+    addExampleBtn: "見本を追加"
+    smartExemptionTitle: "見本による例外判定が有効"
+    exemptions:
+      banEmDash: "見本にダッシュを含む · ダッシュ禁止を自動免除"
+      banColon: "見本にコロンを含む · コロン禁止を自動免除"
+      banEmDashAndColonSubtitles: "見本に副題構造を含む · 副題制限を自動免除"
+      lengthRangeWidened: "見本の文字数が既定範囲を超過 · {min}〜{max} 文字へ自動拡張"
+      requireConcreteAnchor: "抽象イメージの見本 · 具象語必須を自動免除"
+    defaultVolumeTitle: 第{index}巻
+    presetOptionFormat: "{label}（{examples}）"
+    presets:
+      reversalSlap: 現代逆転・切り札フック風
+      ruleTaboo: 怪談ルール・禁忌条文風
+      ancientFate: 古典風雪・叙情宿命風
+      folkloreEerie: 民俗怪異・器物不気味風
+      suspenseParadox: ハードボイルド証拠逆説風
+      lightNovelQuip: ライトノベル軽快ツッコミ風
+      bittersweetHalfline: 繊細余韻・半句余白風
+      r18Undercurrent: 密やかな張力・暗流風
+  intimacy:
+    welfareTitle: "抑えた距離感と張力の演出（一般公開向け）"
+    welfareDesc: "一般公開される本編の親密シーン向けに、五感のズレ・衣服の陰影・余白を使って上品かつ印象的な緊張感を描きます。"
+    welfareEnabled: "節度ある張力・余白演出を有効にする"
+    ceilingLabel: "公開時の表現上限"
+    ceilingOptions:
+      S0: "爽やか・ほのかな距離感（視線の交錯や無言の気遣い止まり）"
+      S1: "触れ合いと曖昧な張力（手首の接触・近い吐息・軽い抱擁まで）"
+      S2: "濃密な余韻（熱いキスや抱擁から暗転・余白へ切り替える）"
+    sandwichRelay: "「環境の空気 → 至近距離の気配 → 余韻の収束」の 3 段で緩急をつける"
+    autoAuditPrecheck: "公開前の表現チェック（際どい語句を自動で事前点検）"
+    methods:
+      safeZoneDisplacement: "安全な部位への感覚シフト（手首・喉元・うなじ・指関節の質感）"
+      objectiveCorrelativeImagery: "情景や小道具への投影（湿った雨夜・揺れる灯り・張り詰めた器物）"
+      draperyTensionFraming: "衣擦れと半隠し構図（張り詰めた布地・緩む留め具・呼吸の上下）"
+      composureCrack: "自制心のほころびの瞬間（冷静な人物の動揺・掠れた声・指先の震え）"
+      curtainFallMorningAfter: "暗転の余白と翌朝の気配（的確な場面転換・事後の微かな痕跡）"
+    r18Title: "深層親密シーンの表現調整（成人向け領域）"
+    r18Desc: "解除済みの番外編や成人向け作品向けに、場面の導入条件、直接的／叙情的な語彙の傾き、関係性の基調、身体描写の自然さを細かく設定します。"
+    arousalGateLabel: "場面の導入タイミング"
+    arousalGateResolved: "現在のジャンルに基づく適用スタイル：{resolved}"
+    arousalGateOptions:
+      auto: "作品のジャンルに合わせて自動調整"
+      strict_narrative: "物語の山場で発動（核心の対立や感情の転機を経て踏み込む）"
+      flexible_romance: "自然な親密化フロー（日常の駆け引きや距離の縮まりから展開）"
+      unrestricted_erotica: "ダイレクト導入（事前の物語条件なしで濃密な場面へ直入）"
+    dictionTierLabel: "語彙の直接さ・雰囲気"
+    dictionOptions:
+      direct_candid: "率直で熱い描写（鮮明かつ的確な身体と五感の直接描写）"
+      literary_implicit: "文学的・含蓄ある描写（暗流のイメージ、肌理と呼吸、心理の揺れ）"
+    banCringeLock: "陳腐な艶表現・無機質な説明調を禁止（不自然な隠語や羅列を遮断）"
+    multiBeatLock: "段階的な余韻と呼吸の間合い（1 段落での性急な省略を禁止）"
+    subtoneLabel: "親密シーンの空気感・基調"
+    subtoneOptions:
+      gentle_mutual: "優しく通じ合う交感（重なる呼吸・確かめ合い・繊細な触れ合い）"
+      power_tension_yielding: "主導と譲歩の力関係（優位と服従の駆け引き・抵抗と陥落の張力）"
+      lush_sensory_gaze: "濃密な五感クローズアップ（光影・肌理・体温と汗のゆったりした描写）"
+      unbridled_passion: "理性を手放した激しい衝突（切迫した息遣い・止められない衝動）"
+    earsideAsmr: "耳元音声・息遣いのクローズアップ（吐息・途切れる声・囁き・間合い）"
+    kinematicsTitle: "姿勢・距離・動作の自然さ確認"
+    kinematicsEnabled: "動作・姿勢の自然さチェックを有効にする"
+    kinematics:
+      heightAndBuildDiff: "身長・体格差と視線・触れ方の角度を一致させる"
+      weightBearingSupport: "体勢と支点の自然さ（立ち姿・机の縁・寝具での浮遊や矛盾を防止）"
+      fourHandsOccupationLock: "双方の手の配置・動作の整合（不自然な手の重なりや余分な動きを防止）"
+      clothingStateContinuity: "着脱・衣類の乱れの連続性（服装状態の前後矛盾を防止）"
+    whiteBoxPromptLabel: "自由指定メモ（好みの展開・テンポ・細部へのこだわりを直接記入）"
+    whiteBoxPromptPlaceholder: "お好みの場面の雰囲気、やり取りの細部、小道具やテンポのご希望を自由にご記入ください。そのまま執筆指示に反映されます…"
+  lint:
+    viewStatic: "静的マンネリ除去"
+    viewRadar: "章横断反復語レーダー"
+    familyFoldTip: "この語族を折りたたむ／展開"
+    candidateCycleTip: "クリックして復元なしシャッフルで候補語を切り替え"
+    candidateCycleLabel: "候補 ({index}/{total})：{word}"
+    applyCandidateBtn: "「{word}」に置換…"
+    radarWindowLabel: "直近 {n} 章ウィンドウ"
+    radarRescanBtn: "レーダー更新"
+    radarScanning: "地の文の語彙頻度を解析中…"
+    radarEmpty: "現在の章ウィンドウでは顕著な単章急増語や章横断の定着語は検出されませんでした。"
+    radarNoChapters: "スキャン可能な本文の章がまだありません。"
+    spikeTitle: "単章スパイク語（この章で急増）"
+    spikeDesc: "現在の章の地の文で急激に密度が上がった実質語（セリフ引用と固有名詞は自動除外）"
+    stickyTitle: "章横断スティッキー語（複数章で連続反復）"
+    stickyDesc: "直近 {n} 章の地の文で繰り返し現れる癖語です。構文をほぐすか具象動作への言い換えを推奨"
+    perKiloBadge: "{rate}/千字 · {count}回"
+    chapterSpreadBadge: "{spread} 章に跨り計 {total} 回"
+    jumpToFirstHit: "初回箇所へ"
+  export:
+    dualTrackTitle: "デュアルトラック書き出し誤爆防止ガード"
+    scopePublicOnly: "一般公開用書き出し（既定の安全設定 · 解除済み番外編を自動除外）"
+    scopeFullArchive: "完全アーカイブ書き出し（本編と全解除済み番外編を含む）"
+    excludedBadge: "解除済み番外編 {count} 章を自動除外済み（{chapters}）"
+    excludedNoneBadge: "現在解除済み番外編はありません。既存の全章が公開対象です"
+    r18NativeBadge: "純 R18 ネイティブ全巻 · 全 {count} 章を制限なく書き出し可能"
+    allExcludedError: "一般公開モードではすべての章が解除済み番外編として除外され、書き出せる公開章がありません。「完全アーカイブ書き出し」へ切り替えてください。"
+  wordbank:
+    title: "常套句・AI 臭さ除去ワードバンク"
+    desc: "ここで避けたい表現を調整すると、執筆前の下書き指針と執筆後の文章チェックの両方に反映されます。"
+    savePackBtn: "ワードバンクパックを保存"
+    packSuffix: "脱AI臭ワードバンク"
+    packDesc: "作品横断で使い回せるカスタム常套句防止辞書と回避カテゴリ設定"
+    packSavedToast: "ワードバンクパックを保存しました：{name}"
+    clicheCount: "常套句 {count} 件"
+    crutchCount: "不要な副詞 {count} 件"
+    filterCount: "隔靴表現 {count} 件"
+    preWriteCount: "執筆前回避語 {count} 件"
+    familiesLabel: "回避する陳腐表現カテゴリ"
+    families:
+      pie_chart_expression: "割合割り振り式表情（「三割は冷たく…」等）"
+      industrial_cologne: "安っぽい香水・人工的な匂いの決まり文句"
+      somatic_cliche: "赤面や心拍などの定型身体反応"
+      cheap_voice_eyes: "低い声・鋭い視線などのありきたりな描写"
+      predator_territory: "捕食者・縄張り系の押しつけがましい比喩"
+      pseudo_medical_finance: "堅苦しい医学用語・ビジネス報告書調の比喩"
+    customLexiconLabel: "本作で避けたい独自フレーズ（執筆前と推敲チェックに反映）"
+    customLexiconPlaceholder: "本作で使いたくない口癖や定型句を入力（例：口元に冷笑を浮かべた）"
+    addTermBtn: "フレーズを追加"
+  arbitration:
+    l1NativeR18RedlineBypassed: 作品全体が成人向けトラックのため、一般公開向け NG ワードの事前チェックは遮断せず警告のみにとどまります。
+    l1PublicTrackOverridesUnrestricted: 作品全体が一般連載トラックのため、本編の各章は感情の張力と節度ある余白ガイドに従って進行します。
+    l2OmniscientVsAnchorIntrospection: 「全知俯瞰観察視点」では単一の密着視点人物が存在しないため、「現在の視点人物のみ内面描写」は客観的な観察描写優先へ自動調整されます。
+    l2CoolCameraVsUnrestrictedMind: 「広角俯瞰カメラ」が「明示的な心の声」より優先されるため、長い心情独白を抑えて動作や含みで表現します。
+    l3PureDialogueVsRichElaboration: 「舞台劇風・高セリフ比率」と「緻密な描写展開」が同時有効なため、会話比率を優先し情景描写は簡潔なト書きに絞ります。
+    l4ZeroMetaphorAusterityVsElaboration: 「比喩上限ゼロ＋修飾語節制」が有効なため、「緻密な描写」は具体的な動作と物の質感だけで展開し比喩を重ねません。
+    l5VolumeExemption: 巻「{label}」の見本タイトルにより特別免除（{exemptions}）が有効になり、この巻では作品共通の句読点や文字数制限より優先されます。
+  suites:
+    suite01:
+      name: 現代ハイテンポ・痛快逆転
+      tagline: 即断の衝突 · 賭け金の可視化 · 鮮やかな回収
+    suite02:
+      name: ルール怪談・民俗異聞ロジック
+      tagline: 日常の亀裂 · 規則の逆説 · 淡々とした民俗恐怖
+    suite03:
+      name: 本格玄幻・古典仙侠と因果
+      tagline: 雄大な山海 · 重厚な因果 · 勢いと余白の戦闘描写
+    suite04:
+      name: ハードボイルド捜査・心理ノワール
+      tagline: 冷静なカメラ · 鋭い行間 · 緻密な証拠連鎖
+    suite05:
+      name: ライトノベル群像・軽快掛け合い
+      tagline: 際立つ口調 · 軽やかなリズム · 生き生きとした化学反応
+    suite06:
+      name: 繊細ロマンス・駆け引きと宿命
+      tagline: 絶妙な距離感 · 言葉にしない本音 · 丁寧な余韻
+    suite07:
+      name: 日常市井・領地経営と文芸質感
+      tagline: 器物と食の手触り · 現実的な帳簿 · 抑制された筆致
+    suite08:
+      name: デスゲーム頭脳戦・戦術アリーナ
+      tagline: 切り札の心理戦 · リアルな戦術描写 · 絶体絶命の逆転
+    suite09:
+      name: ハード SF・サイバー荒廃・叙事ファンタジー
+      tagline: 重厚な異世界質感 · 等価代償の法則 · 映画的群像カット
+    suite10:
+      name: 歴史権謀・宮廷闘争と戦記筆致
+      tagline: 兵站と財政の実据 · 朝廷の駆け引き · 時代考証の厚み
+    suite11:
+      name: R18 禁忌テンション・掌握と委ね
+      tagline: 掌握と委ねの攻防 · 心理防衛の崩壊 · 鮮烈な緊張感
+    suite12:
+      name: R18 濃密官能ファンタジー・特殊設定特化
+      tagline: 濃密な五感没入 · 幻想設定の融合 · 伸びやかな熱量
+  proseScale:
+    sectionTitle: 文体スケール調整
+    sectionDesc: 表現光源・1〜2 本の主軸ルーラー・目標投影で文章の厚み・空間感・語り速度を調整し、章生成とインライン推敲へ自動反映します。
+    openStyleLearningBtn: 文体分析・学習を開く
+    expressionLightLabel: 表現光源
+    light_popular_clarity: 大衆的明晰さ
+    light_popular_clarity_desc: 情報が一目で届き文節が歯切れよく、読みやすさと感情のカタルシスを最優先にします。
+    light_dramatic_immersion: 劇的没入感
+    light_dramatic_immersion_desc: 動きのカメラワーク・感覚のアンカー・言外の含みで臨場感を築き、読者を場内に引き込みます。
+    light_literary_resonance: 文学的余韻
+    light_literary_resonance_desc: イメージの余白・文体の呼吸・深い照応を重んじ、一文のあとに胸へ残る響きを大切にします。
+    light_custom: カスタム光源
+    light_custom_desc: 本作ならではの表現光源と筆致の方向性を自由に定義します。
+    customLightNoteLabel: カスタム表現光源の説明
+    customLightNotePlaceholder: 例：冷徹で抑制された白描をベースに、感情の爆発点だけで濃厚な共感覚を解放する。
+    primaryRulersLabel: 主軸ルーラー（最大 2 本）
+    primaryRulersCount: "{count} / {max} 選択中"
+    ruler_thickness: 質感の厚み
+    ruler_space_camera: 空間とカメラ
+    ruler_speed_pacing: テンポと流速
+    ruler_performability_distance: 演技感と距離
+    ruler_paragraph_clarity: 段落の明瞭さ
+    ruler_voice_restraint: 語りの抑制
+    guardrailRulerLabel: 安全弁ルーラー（任意）
+    guardrailNone: 設定しない
+    guardrailHint: 主軸ルーラーと重複しない項目を選び、偏りすぎによる文体の破綻を防ぎます。
+    targetProjectionLabel: 目標投影象限
+    projectionCadence: 語りのリズム
+    cadence_steady_cool: 沈着・冷徹
+    cadence_dynamic_surge: 起伏・奔流
+    projectionDistance: 語りの距離
+    distance_close_subjective: 密着主観
+    distance_panoramic_detached: 俯瞰・距離置き
+    projectionThickness: テキストの層
+    thickness_single_direct: 単層ダイレクト
+    thickness_layered_subtext: 複層・言外含み
+    specimensTitle: 静的見本対照ライブラリ（LLM 消費ゼロ · 即参照可）
+    specimenTab_thickness: 4 段階の厚み
+    specimenTab_space: 空間カメラ
+    specimenTab_speed: 語り流速
+    specimenTab_typographic: 書面の整い
+    specimenTab_diagnosis: 5 種の投稿診断
+    typographicOrderToggle: 書面の整い（伏字スケルトン）
+    typographicOrderGuide: 具体的な語義を伏せ、句読点・改行・文段の骨格だけを残して可視化します——① 会話と描写の偏り、② 掛け合い台詞の長短反転、③ 文中句読のリズム波と無酸素クローズアップ文、④ 感情句読点の密度を直感的に確認できます。
+    specimenBeforeLabel: 修正前
+    specimenAfterLabel: 調整後
+    specThickness_t1_label: T1 · 澄明な白描
+    specThickness_t1_sample: ドアが開いた。佐伯は濡れた傘を玄関に立てかけ、顔も上げずに一言だけ尋ねた。「彼は？」
+    specThickness_t2_label: T2 · 動作の臨場
+    specThickness_t2_sample: ラッチが弾け、雨の匂いが流れ込んだ。佐伯は傘を二度振ってタイルに水滴を落とし、玄関に増えた革靴を見据えた。「彼は？」
+    specThickness_t3_label: T3 · 感覚と含み
+    specThickness_t3_sample: 傘先から落ちた雨水が冷たい水溜まりを作り、見知らぬ磨かれた革靴を映していた。ドアノブの上で佐伯の指が半拍止まる。声は平坦だった。「彼は？」
+    specThickness_t4_label: T4 · 複層イメージ
+    specThickness_t4_sample: 廊下中の湿気が扉の隙間から、十年遅れのツケのように押し寄せた。この部屋に似合わぬ革靴だけが痛々しいほど整っている。佐伯が傘を閉じると、骨の弾く乾いた音が言葉より先に「彼は？」と問い詰めた。
+    spec_space_before: 彼は酒場に入った。酒場はとても騒がしく、大勢が飲んで話していた。隅に標的の人物を見つけ、歩いて行って席に着いた。
+    spec_space_after: 重いオークの扉を押し開けると、麦芽の酸味と松煙の匂いが顔を打った。ジョッキを打ち鳴らす低いテーブルを三つ抜け、奥の暖炉の陰で、鉄の指輪をはめた手が錫の杯の縁をゆっくりなぞっている。給仕の盆をすり抜け、彼はその向かいの椅子を引いた。
+    spec_speed_before: 彼女は机の上の手紙を手に取り、ゆっくり封筒を開けて、中の便箋を取り出し、丁寧に広げて一行目から読み始めた。読み終えると彼女の顔色は一気に青ざめ、手も震え始めた。
+    spec_speed_after: 封蝋が乾いた音を立てて割れた。三行も読まぬうちに指先が強張り、紙の角に深い折り目が刻まれ、唇からすっと血の気が引いた。
+    spec_typographic_before: |
+      彼は扉を押して茶屋に入った。茶屋の中はとても静かだった。
+      「来たのか」と店主が言った。
+      彼は歩いていって腰を下ろし、茶を一杯注いだ。
+      「帳簿はどこだ」と彼は尋ねた。
+      店主はうつむいたまま、何も答えなかった。
+    spec_typographic_after: |
+      扉を押し開けると炉の火が小さく跳ね、茶釜が低い沸騰音を押し殺し、暗い卓の半分が灯りの陰に沈んでいる。
+      「帳簿は？」
+      「ここにはない」
+      「一昨夜お前自身が封じた蝋印だ、三つの私印と七枚の借用書、今も奥の敷石の下に押さえ込んであるはずだ——並み居る奉公人の前で俺にこじ開けさせたいのか？！」
+      店主の指がぴたりと凍り、磁器の蓋が床に落ちて真っ二つに割れ、室内はたちまち炭の爆ぜる音だけの静寂に落ちた。
+    specDiag_d1_title: 診断 1 · 結論先出し（感情の説明）
+    specDiag_d1_before: 林は激怒していた。完全に裏切られたと感じ、胸の内に殺意が満ちていた。
+    specDiag_d1_after: 林は帳簿の最終頁に押された私印を睨みつけた。喉仏が一度上下し、指先の湯呑みから微かな磁器の軋みが鳴った。
+    specDiag_d2_title: 診断 2 · 修飾過多（形容詞の渋滞）
+    specDiag_d2_before: 真っ暗で凍りつくように死に絶えた長い廊下の奥で、不気味で陰惨で背筋も凍るような青白い微光が明滅していた。
+    specDiag_d2_after: 廊下の突き当たりの蛍光灯が三秒おきに瞬き、人造石の床の水溜まりを割れた鏡のように照らした。
+    specDiag_d3_title: 診断 3 · 視点ブレ（全知の破綻）
+    specDiag_d3_before: 青木は向かいの黒田を睨みつけていたが、黒田が胸中で三十分後にどう口封じするかを計算していることには気づいていなかった。
+    specDiag_d3_after: 青木は黒田を見据えた。相手の右手はずっとテーブルの下に垂れたままで、袖口から覗く腕時計の竜頭を親指が三十秒に二度押していた。
+    specDiag_d4_title: 診断 4 · 機械的動作の羅列（情報ゼロ）
+    specDiag_d4_before: 彼は立ち上がり、椅子を引き、ドアまで歩いて、ドアノブをひねって開け、外へ出てからドアを閉めた。
+    specDiag_d4_after: 椅子が床板を耳障りに引っ掻いた。振り返りもせず扉を叩き閉めると、枠から細かい埃が落ちた。
+    specDiag_d5_title: 診断 5 · 説教臭い台詞（テーマの直訳）
+    specDiag_d5_before: 「理解しろ、権力にタダはない。得た分だけ失うのが人間の鉄則だ」
+    specDiag_d5_after: 「この椅子に座る前に、まず弟の名を省の名簿から削れ。この席は狭い、二つの体面は載らない」
+  hindsight:
+    sectionTitle: 創作メモリと作者の鉄則（Hindsight）
+    sectionDesc: 推敲や対話の中で定めた恒久ルール・反復観察・執筆憲章を蓄積します。ワンクリックロック、適用範囲の昇格、再学習防止付き取り消しに対応。
+    addDirectiveBtn: 作者の鉄則を追加
+    reflectNowBtn: 今すぐ憲章を抽出
+    reflecting: 抽出中…
+    refreshBtn: 創作メモリを更新
+    bridgeUnavailable: 現在のプレビュー環境ではローカル創作メモリエンジンに接続できないため、読み取り専用の空状態を表示しています。
+    sandboxReadonlyNotice: デモ作品または読み取り専用モードのため、創作メモリは閲覧のみ可能で、追加・ロック・昇格・取り消し・抽出は保護されています。
+    retryBtn: 再試行
+    tombstoneNotice: 「{label}」を取り消し、再学習防止墓標を {count} 件記録しました。今後自動で再学習されません。
+    dismissNotice: 通知を閉じる
+    directiveContentLabel: 鉄則の内容
+    directiveContentPlaceholder: 例：「思わず」「まるで」「一筋の」で文を始めない。戦闘段落は短文の密着視点で保つ。
+    positiveReplacementLabel: 肯定的な代替表現（任意）
+    positiveReplacementPlaceholder: 例：具体的な感覚動詞や筋肉の反応で感情を着地させる。
+    domainLabel: 領域
+    scopeLabel: 適用範囲
+    ratingScopeLabel: レーティング分離
+    ratingGeneral: 全年齢共通
+    ratingAdult: 成人向け専用（全作品への昇格不可）
+    lockOnCreateLabel: 作成後すぐロック（自動上書きを禁止）
+    contentRequired: 保存する前に鉄則の内容を入力してください。
+    saveDirectiveBtn: 鉄則を保存
+    cancelBtn: キャンセル
+    filterDomainLabel: 領域で絞り込み
+    domainAll: すべての領域
+    includeGlobalLabel: 作品横断のグローバルメモリを含める
+    domain_prose_style: 文体・構文
+    domain_narrative_craft: 語りの技法
+    domain_character_voice: 人物の声色
+    domain_world_canon: 世界観考証
+    domain_opening_hook: 冒頭フック
+    domain_global_habit: 全体習慣
+    scope_chapter: 本章
+    scope_project: 本作
+    scope_global: 作品横断
+    lockedLabel: ロック中
+    lockBtn: ロック
+    unlockBtn: ロック解除
+    promoteTo_project: 本作へ昇格
+    promoteTo_global: 全体へ昇格
+    retractBtn: 取り消し
+    replacementPrefix: 代替方針：{text}
+    reinforceCount: ×{count}
+    subtabDirectives: 作者の鉄則 ({count})
+    subtabObservations: 反復観察 ({count})
+    subtabModels: 執筆憲章 ({count})
+    subtabSelfEvolved: AI 自律蓄積 ({count})
+    subtabHistory: 競合・履歴 ({count})
+    loading: 創作メモリを読み込み中…
+    emptyDirectivesTitle: 作者の鉄則はまだありません
+    emptyDirectivesDesc: 上の「作者の鉄則を追加」を押すか、共創チャットで恒久方針を伝えると、以降の執筆に最優先で固定されます。
+    emptyObservationsTitle: 反復観察はまだありません
+    emptyObservationsDesc: 本文の修正や講評フィードバックを重ねるにつれ、繰り返される文体の好みが自動で蓄積されます。
+    emptyModelsTitle: 抽出された執筆憲章はまだありません
+    emptyModelsDesc: 記憶ユニットが十分に溜まったら「今すぐ憲章を抽出」を押し、常駐用のコンパクトな執筆憲章を合成してください。
+    emptySelfEvolvedTitle: AI 自律蓄積の記録はまだありません
+    emptySelfEvolvedDesc: AI が自己推敲の中でまとめた経験則がここに表示され、確認やワンクリック取り消しができます。
+    emptyHistoryTitle: 置換・取り消し履歴はまだありません
+    emptyHistoryDesc: 古いルールが新方針で置き換わったり手動で取り消されたりすると、復元用スナップショットがここに残ります。
+    model_prose_charter: 文体憲章
+    model_narrative_craft_charter: 語り技法憲章
+    model_character_voice_charter: 人物声色憲章
+    model_craft_evolution_ledger: AI 自己進化台帳
+    modelVersion: v{version}
+    modelDirtyBadge: 要再抽出
+    selfEvolvedSubordinateNotice: 以下の項目は AI が自己推敲の過程で自律的にまとめたもので、優先度は作者の鉄則より厳格に下位です。意図と合わない場合はワンクリックで取り消し、再学習を禁止できます。
+    subordinateBadge: 作者鉄則の下位
+    status_active: 有効
+    status_superseded: 置換済み
+    status_retracted: 取り消し済み
+    restoreSupersededBtn: この旧版を復元
+
+# ── chain ──
+chain:
+  segment:
+    plan: "計画"
+    loop: "自己検証ループ"
+    extract: "抽出"
+    planInfo: "ブリーフ生成 + 独立レビュー"
+    loopInfo: "ループ内収束 · チャット往復なし"
+    extractInfo: "最終稿に対し 1 回実行 · 採用後自動起動"
+  lap:
+    label: "周回 {n}"
+    historyHint: "過去の周回は折りたたみ · クリックで確認"
+    summary: "{count} ノード · {decision}"
+    summaryWithReason: "{count} ノード · {decision}（{reason}）"
+  phase:
+    research: "調査思考"
+    writing: "執筆思考"
+    declaration: "宣言思考"
+    other: "思考"
+    live: "ライブ"
+    doneReview: "完了 · 振り返り可"
+  node:
+    brief-compiler-node: "ブリーフ生成"
+    brief-reviewer-node: "計画レビュー"
+    revision-optimizer-node: "改稿意図コンパイル"
+    draft-writer-agent: "ライター"
+    revision-guard-agent: "意味保持ガード"
+    lint-node: "AI 表現リント"
+    multi-review-agent: "14 次元レビュー"
+    completeness-verify-node: "アーク横断完全性"
+    route-agent: "ルート判定"
+    world-extractor-physical: "世界抽出・物理"
+    world-extractor-cognitive: "世界抽出・認知"
+    world-extractor-emotional: "世界抽出・感情"
+    world-extractor-relational: "世界抽出・関係"
+    world-extractor-factional: "世界抽出・陣営"
+    world-merge-node: "世界データ統合"
+    emotion-verify-node: "感情軌跡検証"
+    promise-emergence-node: "伏線出現"
+    arc-emergence-node: "アークビート"
+    chapter-summary-node: "章の要約"
+    storytime-drift-node: "時間軸のずれ"
+    mention-ledger-node: "共起台帳"
+    story-sync-agent: "ストーリー同期"
+    feedback-ledger-node: "経験台帳"
+    post-write-extract: 簡易執筆後抽出
+    post-write-settle: 簡易執筆後反映
+  sev:
+    hard: "必須"
+    soft: "推奨"
+    block: "必須"
+    warn: "推奨"
+    info: "情報"
+    missing: "欠落"
+    under-developed: "展開不足"
+  thinking:
+    summary: "思考ストリーム · {n} 文字"
+    empty: "思考ストリーム"
+  tools:
+    summary: "ツール調査 {n} 回"
+  prose:
+    label: "本文ストリーム"
+    generating: "生成中……"
+    words: "{n} 文字"
+  artifact:
+    briefTitle: "本章ブリーフ"
+    findingsTitle: "レビュー所見"
+    routeTitle: "ルート判定"
+    lineTitle: "出力"
+    count: "{n} 件"
+    truncated: "省略あり · 全 {total} 件"
+    briefSummary: "成果物"
+    findingsSummary: "所見 · {n} 件"
+    itemsSummary: "{label} · {n} 件"
+    routeSummary: "判定 · {decision}"
+    empty: "（空）"
+  chip:
+    pass: "合格"
+    findings: "必須 {hard} 推奨 {soft}"
+    findingsHard: "必須 {hard}"
+    findingsSoft: "推奨 {soft}"
+
+# ── lint ──
+lint:
+  scan: "全文スキャン"
+  scanning: "スキャン中…"
+  classify: "文脈判定"
+  classifying: "判定中…"
+  classifyDisabledNoModel: "モデル未設定 — 先に「モデル」でモデルを有効化してください（review-judge 枠が未設定時は自動選択されます）"
+  classifyDisabledNoReport: "先に全文スキャンを実行してください"
+  degraded: "文脈判定が縮退動作中です（モデル未設定／呼び出し失敗）— 静的解析結果はそのまま利用できます"
+  reportAt: "レポート時刻：{time}"
+  severityAll: "すべて"
+  severityHigh: "高"
+  severityMedium: "中"
+  severityLow: "低"
+  severityEmpty: "このレベルでの検出はありません"
+  issuesTitle: "検出一覧（{n}）"
+  densityTitle: "密度フィンガープリント（{n}）"
+  densityRow: "{hits} 回（千字あたり {perKilo}）"
+  emptyReport: "スキャン結果がまだありません。「全文スキャン」をクリックして開始してください。"
+  noProject: "先にプロジェクトを開いてください。"
+  skippedSummary: "{n} 章をスキップ（スキャン対象外）：{reasons}"
+  degradedChapters: "{n} 章が縮退スキャンとなりました（エンジン異常のため結果が不完全な可能性があります）：{chapters}"
+  classifyPartial: "文脈判定が一部のみ適用されました（一部ルールグループは未判定）"
+  locate: "{chapter} {line} 行目"
+  verdictBadge: "真陽性 {ratio}%"
+  groupCount: "×{n}"
+  suggestReplace: "「{text}」への変更を推奨"
+  suggestDelete: "削除を推奨"
+  truncated: "表示上限を超過 — 全 {n} 件中、先頭 300 件のみ表示しています。全件の絞り込みや書き出しは全文診断レポートをご確認ください。"
+  openFailed: "章ファイルを開けませんでした"
+  fixesTitle: "機械的修正（fixability:auto）"
+  fixPatchCount: "パッチ {n} 件（削除 {del}）"
+  fixDelete: "削除"
+  fixReplace: "置換"
+  noFixes: "今回のスキャンでは機械的に修正できる項目はありません。"
+  applyFix: "修正を適用"
+  applying: "適用中…"
+  noFixSelection: "修正する章を 1 つ以上選択してください。"
+  applySuccess: "{n} 章を修正しました。"
+  confirmTitle: "機械的修正の適用確認"
+  confirmBody: "以下の章の本文を変更します（LLM を使わない決定論的置換）："
+  confirmChapter: "{chapter}：{n} 件"
+  confirmDeletions: "（うち削除 {n} 件 — 一致した文字列を直接削除）"
+  confirm: "適用する"
+  cancel: "キャンセル"
+  errorNoProject: "プロジェクトパスが指定されていません。"
+  errorProjectNotFound: "プロジェクトファイルを読み込めません（破損または欠損）。プロジェクトを開き直してください。"
+  errorEngine: "lint ルールセットの読み込みに失敗しました。再試行するかアプリを再インストールしてください。"
+  errorInvalidPatches: "修正パッチのデータが無効です。再スキャンしてお試しください。"
+  errorOperation: "操作に失敗しました：{reason}"
+  flushFailed: "未保存の本文をディスクへ書き込めなかったため、最新の入力を保護するため修正の適用を中止しました：{reason}"
+
+# ── authorCalendar ──
+authorCalendar:
+  title: "暦法ルール"
+  description: "過去のルールを保持しつつ新バージョンをプレビューし、既存日付の移行方法を選択します。"
+  notReady: "暦法を編集する前に現在のプロジェクトソースを読み込んでください。"
+  create: "西暦ルールから新規暦法を作成"
+  existing: "既存の暦法バージョン"
+  choose: "選択してください…"
+  name: "暦法名"
+  domain: "物語世界／時間領域"
+  weekLength: "1 週間の日数"
+  weekStart: "0 日目の曜日インデックス（0 始まり）"
+  months: "月と祝日・祭日"
+  segmentName: "名称"
+  days: "日数"
+  segmentKind: "種別"
+  month: "月"
+  festival: "祭日"
+  outsideWeek: "曜日サイクル外"
+  leapRules: "閏日と周期的な月"
+  occurrencePeriod: "この月が出現する年周期（任意）"
+  period: "反復周期（年）"
+  residues: "周期内の年番号（カンマ区切り、0 始まり）"
+  addLeap: "閏日ルールを追加"
+  removeLeap: "閏日ルールを削除"
+  addSegment: "月または祭日を追加"
+  removeSegment: "月または祭日を削除"
+  unitsAndEras: "周期・単位・紀元"
+  cycleYears: "完全な反復周期の年数"
+  ticksPerDay: "1 日あたりの最小単位数"
+  unitName: "単位名"
+  unitSize: "この単位に含まれる最小単位数"
+  addUnit: "単位を追加"
+  removeUnit: "単位を削除"
+  label: "紀元名"
+  startYear: "開始天文学年"
+  endYear: "終了天文学年"
+  firstLabel: "開始年の表示年数"
+  direction: "年の数え方"
+  forward: "昇順"
+  backward: "逆順"
+  addEra: "紀元を追加"
+  removeEra: "紀元を削除"
+  newRevision: "新しい暦法バージョンとして編集"
+  affected: "{count} 件の日付アンカーがこのバージョンを使用中"
+  applyAll: "影響を受けるすべてのアンカーの移行ルールを選択"
+  perAnchor: "アンカーごとに個別調整"
+  mode:
+    keep-old: "旧暦法の解釈を維持"
+    preserve-date: "記述された日付を維持"
+    preserve-coordinate: "時間座標を維持"
+  year: "年"
+  day: "日"
+  checkDate: "現在のルールで日付を検証"
+  firstSegment: "下書き暦法の最初の月または祭日内の日付を確認します。"
+  validDate: "この日付は下書きルールに適合しています。"
+  invalidDate: "この日付は現在のルールに適合しません。"
+  previewRequired: "保存前に完全な暦法プレビューが必要です。"
+  previewSummary: "プレビュー：暦法バージョン {calendars} 件、アンカー {anchors} 件、作者プラン {plans} 件を保持。プロジェクトはまだ変更されていません。"
+  preview: "プレビュー"
+  apply: "プレビュー済みの変更を保存"
+  saved: "暦法の変更を現在のプロジェクトに保存しました。"
+  saveFailed: "暦法の変更を保存できませんでした。下書きは保持されています。"
+  stale: "プロジェクトソースが更新されました。この下書きを参考用に残すか、破棄して再読み込みしてから再度プレビューしてください。"
+  discard: "このフォームを破棄"
+  close: "閉じる"
+
+chapterSwipes:
+  pillLabel: "稿 {current}/{total}"
+  triggerAria: "この章のすべての下書き版を表示（現在 {current} / {total}）"
+  prevTooltip: "前の稿へ"
+  nextTooltip: "次の稿へ"
+  popoverTitle: "この章の下書きバージョン"
+  countLabel: "全 {count} 稿"
+  currentBadge: "現在"
+  charCount: "{count} 字"
+  compareBtn: "差分を比較"
+  hideCompareBtn: "比較を閉じる"
+  switchBtn: "この稿へ切替"
+  diffHeader: "現在の稿との差分プレビュー"
+  diffIdentical: "現在の稿と本文が一致しています"
+  switchedToast: "{current}/{total} 稿に切り替えました"
+  switchFailedToast: "下書きバージョンの切り替えに失敗しました"
+  source:
+    pre_revision: "改稿前の原稿"
+    revised: "改稿版"
+    draw_adopt: "バリエーション採用"
+    partial_aborted: "中断時の途中保存"
+    manual_snapshot: "手動スナップショット"
+
+conditionalFeedback:
+  sectionTitle: "条件付き改稿メモと一時指示"
+  sectionDesc: "次の推敲ラウンドのみ有効な一時メモや、登場人物・場面タグ・章種別に応じて自動適用される常設ルールを設定します。"
+  enabledBadge: "有効 {count} 件"
+  ephemeralActiveBadge: "一時メモ待機中"
+  ephemeralTitle: "一回限りの即時メモ"
+  ephemeralDesc: "次回の章全体の査読・改稿時に一度だけ自動適用され、適用直後に消去されます。部分選択のインライン書き換えには影響しません。"
+  ephemeralPlaceholder: "例：次の改稿では雨夜の対話を半分に引き締め、主人公の手の震えを描き足す…"
+  clearBtn: "クリア"
+  rulesTitle: "条件付き改稿ルール"
+  rulesDesc: "条件に一致したルールは対応する執筆・推敲工程へ自動注入され、毎回指示し直す手間を省きます。"
+  addRuleBtn: "ルールを追加"
+  emptyHint: "条件付き改稿ルールはまだありません。右上の「ルールを追加」からキャラクター・タグ・章種別ごとの指示を作成できます。"
+  formTitleLabel: "ルール名"
+  formTitlePlaceholder: "例：抑制の効いたサスペンス対話"
+  formInstructionLabel: "指示内容"
+  formInstructionPlaceholder: "具体的で実行しやすい執筆・修正指示を記入してください…"
+  formScopesLabel: "適用工程"
+  scope:
+    write: "執筆"
+    review: "査読"
+    revise: "改稿"
+    inline_edit: "インライン改稿"
+  formConditionLabel: "発動条件"
+  conditionAlways: "すべての章で常に適用"
+  conditionCharactersLabel: "登場キャラクター ID（カンマ区切り）"
+  conditionCharactersPlaceholder: "例：char-lin, char-shen"
+  conditionTagsLabel: "場面タグ（カンマ区切り）"
+  conditionTagsPlaceholder: "例：雨夜, 対峙, サスペンス"
+  conditionChapterKindsLabel: "章の種別"
+  chapterKind:
+    normal: "本編"
+    interlude: "番外・幕間"
+    prologue: "プロローグ"
+    epilogue: "エピローグ"
+  formRatingScopeLabel: "レーティング適用範囲"
+  ratingScope:
+    general: "全年齢共通"
+    adult_only: "成人向けトラック限定"
+  saveRuleBtn: "ルールを保存"
+  cancelBtn: "キャンセル"
+  validationRequired: "ルール名と指示内容を入力し、適用工程と有効な発動条件をそれぞれ 1 つ以上選択してください。"
+  conditionAlwaysTag: "常時適用"
+  conditionFilteredTag: "条件発動"
+  metaCharacters: "人物：{value}"
+  metaTags: "タグ：{value}"
+  metaKinds: "章種別：{value}"
+  toggleRuleAria: "「{title}」の有効・無効を切り替え"
+  editRuleAria: "「{title}」を編集"
+  deleteRuleAria: "「{title}」を削除"

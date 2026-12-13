@@ -46,7 +46,10 @@ function estimateMap(segments: readonly CompileReportSegment[]): Map<string, num
 }
 
 /** 铁律集断言：降级前后铁律段 token 估算逐一不变（永不裁，AC-8）。 */
-function expectIronSegmentsUnchanged(before: readonly CompileReportSegment[], after: readonly CompileReportSegment[]): void {
+function expectIronSegmentsUnchanged(
+  before: readonly CompileReportSegment[],
+  after: readonly CompileReportSegment[],
+): void {
   const beforeMap = estimateMap(before);
   const afterMap = estimateMap(after);
   for (const name of COMPILE_IRON_BRIEF_SEGMENTS) {
@@ -112,7 +115,9 @@ describe('estimateBriefSegments（brief 侧段估算）', () => {
     expect(map.get('info_control')).toBe(estimateTextTokens(JSON.stringify([brief.mustHide])));
     // plot_points = stateAtT 剥除后的场列表
     expect(map.get('plot_points')).toBe(
-      estimateTextTokens(JSON.stringify([{ sceneId: 's1', continuity: '本章内' }, { sceneId: 's2' }])),
+      estimateTextTokens(
+        JSON.stringify([{ sceneId: 's1', continuity: '本章内' }, { sceneId: 's2' }]),
+      ),
     );
     // plot_points_state = 各场 stateAtT 序列化
     expect(map.get('plot_points_state')).toBe(
@@ -168,7 +173,9 @@ describe('estimateSettingsSegments + assemble 携带（settings 侧编译点）'
       { name: '', token_estimate: 1 },
       { token_estimate: 1 } as unknown as CompileReportSegment,
     ];
-    expect(readSettingsCompileSegments(good)).toEqual([{ name: 'settings:设定目录', token_estimate: 42 }]);
+    expect(readSettingsCompileSegments(good)).toEqual([
+      { name: 'settings:设定目录', token_estimate: 42 },
+    ]);
   });
 });
 
@@ -212,17 +219,24 @@ describe('buildCompileReport — L1 压缩（stateAtT 主体收窄）', () => {
     expect(state).toHaveLength(COMPILE_L1_SNAPSHOT_SUBJECT_CAP);
     expect((state[0] as { subjectId: string }).subjectId).toBe('subj-0'); // first-seen 序保留
     expect(out.report.degraded).toBeDefined();
-    expect(out.report.degraded!.some((d) => d.segment === 'plot_points_state' && d.action.includes('L1 压缩'))).toBe(true);
+    expect(
+      out.report.degraded!.some(
+        (d) => d.segment === 'plot_points_state' && d.action.includes('L1 压缩'),
+      ),
+    ).toBe(true);
     expectIronSegmentsUnchanged(before, out.report.segments);
   });
 
   it('真实初值触发（构造超载 fixture，默认阈值）：stateAtT 膨胀 > 64K tokens → L1 熔断', () => {
     // 20 场 × 12 subject × 1200 字符 state ≈ 288K 字符 ≈ 82K tokens > TH_WARN(64K)，< TH_MOVE(96K)。
-    const fatState = { at: 1, subjects: Array.from({ length: 12 }, (_, i) => ({
-      subjectId: `subj-${i}`,
-      state: { status: '设'.repeat(1200) },
-      issueCount: 0,
-    })) };
+    const fatState = {
+      at: 1,
+      subjects: Array.from({ length: 12 }, (_, i) => ({
+        subjectId: `subj-${i}`,
+        state: { status: '设'.repeat(1200) },
+        issueCount: 0,
+      })),
+    };
     const brief: ChapterBrief = {
       goal: '主角进城',
       plotPoints: Array.from({ length: 20 }, (_, i) => ({ sceneId: `s${i}`, stateAtT: fatState })),
@@ -232,12 +246,16 @@ describe('buildCompileReport — L1 压缩（stateAtT 主体收窄）', () => {
     expect(out.tier).toBe('L1');
     expect(out.report.degraded).toBeDefined();
     for (const p of out.brief.plotPoints ?? []) {
-      expect((p.stateAtT as { subjects: unknown[] }).subjects).toHaveLength(COMPILE_L1_SNAPSHOT_SUBJECT_CAP);
+      expect((p.stateAtT as { subjects: unknown[] }).subjects).toHaveLength(
+        COMPILE_L1_SNAPSHOT_SUBJECT_CAP,
+      );
     }
   });
 
   it('非 snapshot 形态 stateAtT 不动（不猜结构）', () => {
-    const brief: ChapterBrief = { plotPoints: [{ sceneId: 's1', stateAtT: '自由文本' as unknown }] };
+    const brief: ChapterBrief = {
+      plotPoints: [{ sceneId: 's1', stateAtT: '自由文本' as unknown }],
+    };
     const out = buildCompileReport(brief, [], { warn: 1, move: 5000, hard: 10_000 });
     expect(out.brief.plotPoints?.[0].stateAtT).toBe('自由文本');
   });
@@ -269,9 +287,15 @@ describe('buildCompileReport — L2 移出（低优段 → 可查指针）', () 
       goal: '主角进城',
       mustHide: '密道',
       plotPoints: [{ sceneId: 's1', stateAtT: snapshotWithSubjects(2) }],
-      promiseTasks: [{
-        promiseId: 'p1', title: '国王的佩剑', summary: '壁上佩剑将在终章出鞘。'.repeat(150), beatKind: 'plant', sceneRef: 's1',
-      }],
+      promiseTasks: [
+        {
+          promiseId: 'p1',
+          title: '国王的佩剑',
+          summary: '壁上佩剑将在终章出鞘。'.repeat(150),
+          beatKind: 'plant',
+          sceneRef: 's1',
+        },
+      ],
       openDecisions: [{ id: 'd1', summary: '路线未定', risk: '剧情分叉' }],
       readiness: 'ready',
     };
@@ -290,8 +314,12 @@ describe('buildCompileReport — L2 移出（低优段 → 可查指针）', () 
     expect(out.brief.plotPoints).toBeDefined();
     // 降级记录携可查指针文案（design §2.2「想查用 query_story」）
     const actions = (out.report.degraded ?? []).map((d) => `${d.segment}:${d.action}`);
-    expect(actions.some((a) => a.startsWith('plot_points_state:') && a.includes('query_story'))).toBe(true);
-    expect(actions.some((a) => a.startsWith('promise_tasks:') && a.includes('query_story'))).toBe(true);
+    expect(
+      actions.some((a) => a.startsWith('plot_points_state:') && a.includes('query_story')),
+    ).toBe(true);
+    expect(actions.some((a) => a.startsWith('promise_tasks:') && a.includes('query_story'))).toBe(
+      true,
+    );
     // 铁律段估算不变（每档位断言）
     expectIronSegmentsUnchanged(before, out.report.segments);
     // overloaded：finalTotal（goal+plotPoints+openDecisions 小）< hard → false
@@ -300,11 +328,14 @@ describe('buildCompileReport — L2 移出（低优段 → 可查指针）', () 
 
   it('真实初值触发（默认阈值）：stateAtT 膨胀 > 96K tokens → L2 移出 plot_points_state', () => {
     // 25 场 × 12 × 1200 字符 ≈ 360K 字符 ≈ 103K tokens > TH_MOVE(96K) → L2；plot_points_state 居梯首被移。
-    const fatState = { at: 1, subjects: Array.from({ length: 12 }, (_, i) => ({
-      subjectId: `subj-${i}`,
-      state: { status: '设'.repeat(1200) },
-      issueCount: 0,
-    })) };
+    const fatState = {
+      at: 1,
+      subjects: Array.from({ length: 12 }, (_, i) => ({
+        subjectId: `subj-${i}`,
+        state: { status: '设'.repeat(1200) },
+        issueCount: 0,
+      })),
+    };
     const brief: ChapterBrief = {
       goal: '主角进城',
       plotPoints: Array.from({ length: 25 }, (_, i) => ({ sceneId: `s${i}`, stateAtT: fatState })),
@@ -347,11 +378,14 @@ describe('buildCompileReport — L2 移出（低优段 → 可查指针）', () 
 
   it('真实初值 L3（构造超载 fixture）：goal 铁律串 > TH_HARD + stateAtT 膨胀 → 移空梯仍 overloaded', () => {
     // goal（铁律，永不裁）135K tokens + plot_points_state 103K tokens → L2 移空梯后残量 ~135K > 128K。
-    const fatState = { at: 1, subjects: Array.from({ length: 12 }, (_, i) => ({
-      subjectId: `subj-${i}`,
-      state: { status: '设'.repeat(1200) },
-      issueCount: 0,
-    })) };
+    const fatState = {
+      at: 1,
+      subjects: Array.from({ length: 12 }, (_, i) => ({
+        subjectId: `subj-${i}`,
+        state: { status: '设'.repeat(1200) },
+        issueCount: 0,
+      })),
+    };
     const brief: ChapterBrief = {
       goal: '目'.repeat(473_000), // 473K 字符 ≈ 135K tokens（铁律——降级不许碰）
       plotPoints: Array.from({ length: 25 }, (_, i) => ({ sceneId: `s${i}`, stateAtT: fatState })),
@@ -375,9 +409,27 @@ function sumOf(segments: readonly CompileReportSegment[]): number {
 describe('buildStoryPlanSegment — storyPlan 注入通道计量（R2-盲5）', () => {
   const sceneGraph = {
     nodes: [
-      { id: 's1', lineTags: [], storyTime: 30, presentationOrder: { chapter: 2, pos: 0 }, episodeId: 'ep-12' },
-      { id: 's2', lineTags: [], storyTime: 31, presentationOrder: { chapter: 2, pos: 1 }, episodeId: 'ep-12' },
-      { id: 's3', lineTags: [], storyTime: 45, presentationOrder: { chapter: 3, pos: 0 }, episodeId: 'ep-13' },
+      {
+        id: 's1',
+        lineTags: [],
+        storyTime: 30,
+        presentationOrder: { chapter: 2, pos: 0 },
+        episodeId: 'ep-12',
+      },
+      {
+        id: 's2',
+        lineTags: [],
+        storyTime: 31,
+        presentationOrder: { chapter: 2, pos: 1 },
+        episodeId: 'ep-12',
+      },
+      {
+        id: 's3',
+        lineTags: [],
+        storyTime: 45,
+        presentationOrder: { chapter: 3, pos: 0 },
+        episodeId: 'ep-13',
+      },
     ],
     edges: [],
     lines: [],
@@ -394,7 +446,16 @@ describe('buildStoryPlanSegment — storyPlan 注入通道计量（R2-盲5）', 
   it('场元数据膨胀（storyTimeLabel 机械膨胀）→ token 估算随之增大（保险丝对该通道不再失明）', () => {
     const fatLabel = '夜'.repeat(3500); // 3500 字符 ≈ 1000 tokens
     const fat = {
-      nodes: [{ id: 's1', lineTags: [], storyTime: 30, storyTimeLabel: fatLabel, presentationOrder: { chapter: 2, pos: 0 }, episodeId: 'ep-12' }],
+      nodes: [
+        {
+          id: 's1',
+          lineTags: [],
+          storyTime: 30,
+          storyTimeLabel: fatLabel,
+          presentationOrder: { chapter: 2, pos: 0 },
+          episodeId: 'ep-12',
+        },
+      ],
       edges: [],
       lines: [],
     } as unknown as Parameters<typeof buildStoryPlanSegment>[0];
@@ -407,6 +468,8 @@ describe('buildStoryPlanSegment — storyPlan 注入通道计量（R2-盲5）', 
 
   it('scene_graph 缺 / 本章无场 → "[]" 估算（空投影也占稳定前缀字节，如实计量非造假）', () => {
     expect(buildStoryPlanSegment(undefined, 'ep-12').token_estimate).toBe(estimateTextTokens('[]'));
-    expect(buildStoryPlanSegment(sceneGraph, 'ep-none').token_estimate).toBe(estimateTextTokens('[]'));
+    expect(buildStoryPlanSegment(sceneGraph, 'ep-none').token_estimate).toBe(
+      estimateTextTokens('[]'),
+    );
   });
 });

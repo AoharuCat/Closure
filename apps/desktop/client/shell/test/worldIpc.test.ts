@@ -21,14 +21,14 @@
  */
 import { describe, expect, it, vi, beforeEach } from 'vitest';
 import {
-  worldChangedEventSchema,
   type WorldOverview,
   type WorldPatch,
   type WorldPatchAxis,
   type WorldSlice,
   type WorldSliceDetail,
   type WorldSubjectDetail,
-} from '@orison/shared-contracts';
+} from '@closure/shared-contracts';
+import { worldChangedEventSchema } from '@closure/shared-contracts/server';
 
 const electron = vi.hoisted(() => ({
   handle: vi.fn(),
@@ -48,7 +48,19 @@ const repo = vi.hoisted(() => ({
   buildWorldSnapshotCheckpointed: vi.fn(),
   listChapterSummaries: vi.fn(),
   resolveWorldSubjectIdentity: vi.fn(),
+  assertWorldSliceAdmissibleForEpisode: vi.fn(),
+  parseEpisodeIdFromSliceId: vi.fn(),
+  summarizeWorldStateWithAmendmentsForRadar: vi.fn(),
   resetWorldState: vi.fn(),
+}));
+const customTablesRepo = vi.hoisted(() => ({
+  listCustomWorldTables: vi.fn(),
+  getCustomWorldTable: vi.fn(),
+  upsertCustomWorldTable: vi.fn(),
+  mutateCustomWorldTable: vi.fn(),
+  deleteCustomWorldTable: vi.fn(),
+  projectCustomWorldTableAtStoryTime: vi.fn(),
+  summarizeCustomWorldTablesForRadar: vi.fn(),
 }));
 const misc = vi.hoisted(() => ({
   getProject: vi.fn(),
@@ -66,7 +78,11 @@ vi.mock('electron', () => ({
   BrowserWindow: { getAllWindows: electron.getAllWindows },
 }));
 vi.mock('../main/db/worldStateRepository', () => ({ ...repo }));
-vi.mock('../main/db/projectRepository', () => ({ getProject: misc.getProject }));
+vi.mock('../main/db/worldCustomTablesRepository', () => ({ ...customTablesRepo }));
+vi.mock('../main/db/projectRepository', () => ({
+  SHOWCASE_SANDBOX_PROJECT_ID: '00000',
+  getProject: misc.getProject,
+}));
 // worldStateBackfill 静态复用面（mirror worldStateBackfill.test 的 mock 工厂导出集）。
 vi.mock('../main/db/worldStateMaterialize', () => ({
   materializeChapterSummaryCore: misc.materializeChapterSummaryCore,
@@ -75,7 +91,7 @@ vi.mock('../main/db/worldStateMaterialize', () => ({
   waitForSummaryIndexQueue: vi.fn(async () => undefined),
 }));
 // worldStateHandlers 的 project.yaml 三源动态 import 面（mirror worldStateHandlers.test）。
-vi.mock('@orison/desktop-local-bff', () => ({ loadProject: misc.loadProject }));
+vi.mock('../main/sync', () => ({ loadProject: misc.loadProject }));
 vi.mock('../main/logger', () => ({ getLogger: () => ({ warn: misc.warn, info: misc.info }) }));
 // 发射面 mock（三写入口断言 kind+载荷用）；真模块行为经 vi.importActual 单测（见末段 describe）。
 vi.mock('../main/ipc/worldNotify', () => ({
@@ -98,9 +114,15 @@ type IpcHandler<T> = (_e: unknown, input: unknown) => Promise<T>;
 function getWorldHandlers() {
   electron.handle.mockReset();
   registerWorldIpc();
-  const overview = electron.handle.mock.calls.find(([c]) => c === 'world:overview')![1] as IpcHandler<WorldOverview>;
-  const sliceDetail = electron.handle.mock.calls.find(([c]) => c === 'world:slice-detail')![1] as IpcHandler<WorldSliceDetail>;
-  const subjectDetail = electron.handle.mock.calls.find(([c]) => c === 'world:subject-detail')![1] as IpcHandler<WorldSubjectDetail>;
+  const overview = electron.handle.mock.calls.find(
+    ([c]) => c === 'world:overview',
+  )![1] as IpcHandler<WorldOverview>;
+  const sliceDetail = electron.handle.mock.calls.find(
+    ([c]) => c === 'world:slice-detail',
+  )![1] as IpcHandler<WorldSliceDetail>;
+  const subjectDetail = electron.handle.mock.calls.find(
+    ([c]) => c === 'world:subject-detail',
+  )![1] as IpcHandler<WorldSubjectDetail>;
   return { overview, sliceDetail, subjectDetail };
 }
 
@@ -128,7 +150,11 @@ function mkPatch(
 
 const SLICES: Array<WorldSlice & { patches: WorldPatch[] }> = [
   {
-    id: 'ep1-01:1', projectId: '00001', storyTime: 1, title: '荒野舱醒', episodeId: 'ep1-01',
+    id: 'ep1-01:1',
+    projectId: '00001',
+    storyTime: 1,
+    title: '荒野舱醒',
+    episodeId: 'ep1-01',
     patches: [
       mkPatch('p1', 'ep1-01:1', 'character:shen-yan', '/presence_scene', 'physical'),
       mkPatch('p2', 'ep1-01:1', 'character:shen-yan', '/mood', 'emotional'),
@@ -138,7 +164,11 @@ const SLICES: Array<WorldSlice & { patches: WorldPatch[] }> = [
     ],
   },
   {
-    id: 'ep1-06:2', projectId: '00001', storyTime: 2, title: '入住小栗家', episodeId: 'ep1-06',
+    id: 'ep1-06:2',
+    projectId: '00001',
+    storyTime: 2,
+    title: '入住小栗家',
+    episodeId: 'ep1-06',
     patches: [
       mkPatch('p6', 'ep1-06:2', 'character:miya', '/knows/沈砚的伤势', 'cognitive'),
       mkPatch('p7', 'ep1-06:2', 'group:archaeology-team', '/status', 'factional'),
@@ -146,17 +176,29 @@ const SLICES: Array<WorldSlice & { patches: WorldPatch[] }> = [
   },
   {
     // 跨 episode 同 storyTime（一场景跨多章：presentationSpans）——与 ep1-06:2 归并同锚点。
-    id: 'ep1-08:2', projectId: '00001', storyTime: 2, title: '', episodeId: 'ep1-08',
+    id: 'ep1-08:2',
+    projectId: '00001',
+    storyTime: 2,
+    title: '',
+    episodeId: 'ep1-08',
     patches: [mkPatch('p8', 'ep1-08:2', 'character:shen-yan', '/location', 'physical')],
   },
   {
-    id: 'ep1-13:3', projectId: '00001', storyTime: 3, title: '入学首日', episodeId: 'ep1-13',
+    id: 'ep1-13:3',
+    projectId: '00001',
+    storyTime: 3,
+    title: '入学首日',
+    episodeId: 'ep1-13',
     patches: [mkPatch('p9', 'ep1-13:3', 'character:shen-yan', '/suspects/小关的动机', 'cognitive')],
   },
   {
     // CR #13 零 patch slice（登记残留 / 提取器空产物）：**不产出锚点行、不抬 latestT**——对应
     // db 聚合（listWorldAnchorStats）对该 storyTime 无行的真行为（真库对拍见 worldPanelAggregates.test）。
-    id: 'ep1-20:4', projectId: '00001', storyTime: 4, title: '空切片', episodeId: 'ep1-20',
+    id: 'ep1-20:4',
+    projectId: '00001',
+    storyTime: 4,
+    title: '空切片',
+    episodeId: 'ep1-20',
     patches: [],
   },
 ];
@@ -173,22 +215,40 @@ const SUBJECTS = [
 /** db 聚合 fixture（listWorldSubjectActivityStats 真形态——全史口径，与 SLICES 行一致）。 */
 const SUBJECT_STATS = [
   {
-    subjectId: 'character:shen-yan', patchCount: 5, firstStoryTime: 1, lastStoryTime: 3,
+    subjectId: 'character:shen-yan',
+    patchCount: 5,
+    firstStoryTime: 1,
+    lastStoryTime: 3,
     // db GROUP_CONCAT 无序——消费侧 canonical 序归一的输入面（真实形态：出现序任意）。
     axes: ['emotional', 'physical', 'cognitive'],
   },
   {
-    subjectId: 'character:miya', patchCount: 2, firstStoryTime: 1, lastStoryTime: 2,
+    subjectId: 'character:miya',
+    patchCount: 2,
+    firstStoryTime: 1,
+    lastStoryTime: 2,
     axes: ['cognitive', 'physical'],
   },
-  { subjectId: 'item:cryo-pod-01', patchCount: 1, firstStoryTime: 1, lastStoryTime: 1, axes: ['physical'] },
   {
-    subjectId: 'group:archaeology-team', patchCount: 1, firstStoryTime: 2, lastStoryTime: 2,
+    subjectId: 'item:cryo-pod-01',
+    patchCount: 1,
+    firstStoryTime: 1,
+    lastStoryTime: 1,
+    axes: ['physical'],
+  },
+  {
+    subjectId: 'group:archaeology-team',
+    patchCount: 1,
+    firstStoryTime: 2,
+    lastStoryTime: 2,
     axes: ['factional'],
   },
   // 未登记主体（patch 引用但 SUBJECTS 无行——#91 漂移形态）：overview 须合成 entity 哨兵行（CR #6）。
   {
-    subjectId: 'item:orphan-relic', patchCount: 2, firstStoryTime: 1, lastStoryTime: 2,
+    subjectId: 'item:orphan-relic',
+    patchCount: 2,
+    firstStoryTime: 1,
+    lastStoryTime: 2,
     axes: ['physical'],
   },
 ];
@@ -196,15 +256,21 @@ const SUBJECT_STATS = [
 /** db 聚合 fixture（listWorldAnchorStats 真形态——storyTime 升序，零 patch 的 t=4 无行）。 */
 const ANCHOR_STATS = [
   {
-    t: 1, subjectCount: 3, patchCount: 5,
+    t: 1,
+    subjectCount: 3,
+    patchCount: 5,
     axisCounts: { physical: 3, cognitive: 1, emotional: 1, relational: 0, factional: 0 },
   },
   {
-    t: 2, subjectCount: 3, patchCount: 3,
+    t: 2,
+    subjectCount: 3,
+    patchCount: 3,
     axisCounts: { physical: 1, cognitive: 1, emotional: 0, relational: 0, factional: 1 },
   },
   {
-    t: 3, subjectCount: 1, patchCount: 1,
+    t: 3,
+    subjectCount: 1,
+    patchCount: 1,
     axisCounts: { physical: 0, cognitive: 1, emotional: 0, relational: 0, factional: 0 },
   },
 ];
@@ -214,11 +280,8 @@ function seedWorldFixture() {
   repo.listWorldSubjects.mockReturnValue(SUBJECTS);
   repo.listWorldSubjectActivityStats.mockReturnValue(SUBJECT_STATS);
   repo.listWorldAnchorStats.mockReturnValue(ANCHOR_STATS);
-  repo.listWorldSlices.mockImplementation(
-    (_pid: string, opts?: { storyTime?: number }) =>
-      opts?.storyTime === undefined
-        ? SLICES
-        : SLICES.filter((s) => s.storyTime === opts.storyTime),
+  repo.listWorldSlices.mockImplementation((_pid: string, opts?: { storyTime?: number }) =>
+    opts?.storyTime === undefined ? SLICES : SLICES.filter((s) => s.storyTime === opts.storyTime),
   );
 }
 
@@ -245,12 +308,26 @@ beforeEach(() => {
 
 // ── world:overview ──
 
+const WORLD_MAIN_FRAME = { isDestroyed: () => false };
+const WORLD_SUB_FRAME = { isDestroyed: () => false };
+const WORLD_MAIN_EVENT = {
+  sender: { id: 1, mainFrame: WORLD_MAIN_FRAME, isDestroyed: () => false },
+  senderFrame: WORLD_MAIN_FRAME,
+};
+const WORLD_SUBFRAME_EVENT = {
+  sender: { id: 1, mainFrame: WORLD_MAIN_FRAME, isDestroyed: () => false },
+  senderFrame: WORLD_SUB_FRAME,
+};
+
 describe('world:overview 聚合', () => {
   it('主体行：patchCount/lastStoryTime/axes（db 聚合无序输入 → canonical 轴序输出）+ 登记未写主体 0/null/[]', async () => {
     seedWorldFixture();
     const { overview } = getWorldHandlers();
 
-    const res = await overview(null, { projectId: '00001' });
+    await expect(overview(WORLD_SUBFRAME_EVENT, { projectId: '00001' })).rejects.toThrow(
+      'native IPC: untrusted-frame',
+    );
+    const res = await overview(WORLD_MAIN_EVENT, { projectId: '00001' });
 
     const shen = res.subjects.find((s) => s.id === 'character:shen-yan')!;
     expect(shen).toMatchObject({ patchCount: 5, lastStoryTime: 3 });
@@ -260,7 +337,12 @@ describe('world:overview 聚合', () => {
     expect(ghost).toMatchObject({ patchCount: 0, lastStoryTime: null, axes: [] });
     // 未登记主体哨兵行（CR #6）：合成 entity 形态带聚合计数——L1 选择区与 L2/头部计数同口径。
     const orphan = res.subjects.find((s) => s.id === 'item:orphan-relic')!;
-    expect(orphan).toMatchObject({ type: 'entity', patchCount: 2, lastStoryTime: 2, axes: ['physical'] });
+    expect(orphan).toMatchObject({
+      type: 'entity',
+      patchCount: 2,
+      lastStoryTime: 2,
+      axes: ['physical'],
+    });
     expect(res.subjects).toHaveLength(6);
   });
 
@@ -268,24 +350,38 @@ describe('world:overview 聚合', () => {
     seedWorldFixture();
     const { overview } = getWorldHandlers();
 
-    const res = await overview(null, { projectId: '00001' });
+    const res = await overview(WORLD_MAIN_EVENT, { projectId: '00001' });
 
     expect(res.anchors.map((a) => a.t)).toEqual([1, 2, 3]); // 数据层升序（UI 降序渲染）
     const a1 = res.anchors[0];
     expect(a1).toMatchObject({
-      t: 1, label: '荒野舱醒', title: '荒野舱醒', epRange: 'ep1-01',
-      subjectCount: 3, patchCount: 5,
+      t: 1,
+      label: '荒野舱醒',
+      title: '荒野舱醒',
+      epRange: 'ep1-01',
+      subjectCount: 3,
+      patchCount: 5,
     });
     expect(a1.axisCounts).toEqual({
-      physical: 3, cognitive: 1, emotional: 1, relational: 0, factional: 0,
+      physical: 3,
+      cognitive: 1,
+      emotional: 1,
+      relational: 0,
+      factional: 0,
     });
     // t=2：ep1-06:2 + ep1-08:2 归并（subjectCount/patchCount 取 db 聚合行；title 取组内首个非空）。
     const a2 = res.anchors[1];
     expect(a2).toMatchObject({
-      subjectCount: 3, patchCount: 3, title: '入住小栗家',
+      subjectCount: 3,
+      patchCount: 3,
+      title: '入住小栗家',
     });
     expect(a2.axisCounts).toEqual({
-      physical: 1, cognitive: 1, emotional: 0, relational: 0, factional: 1,
+      physical: 1,
+      cognitive: 1,
+      emotional: 0,
+      relational: 0,
+      factional: 1,
     });
     // epRange：{ep1-06, ep1-08} → 公共前缀 + 数字尾紧凑形。
     expect(a2.epRange).toBe('ep1-06..8');
@@ -298,7 +394,7 @@ describe('world:overview 聚合', () => {
     seedWorldFixture();
     const { overview } = getWorldHandlers();
 
-    const res = await overview(null, { projectId: '00001' });
+    const res = await overview(WORLD_MAIN_EVENT, { projectId: '00001' });
 
     // db 聚合（ANCHOR_STATS）对 t=4 无行——即便 slice 行存在（ep1-20:4）也不建锚点。
     expect(res.anchors.some((a) => a.t === 4)).toBe(false);
@@ -313,7 +409,7 @@ describe('world:overview 聚合', () => {
     repo.listWorldAnchorStats.mockReturnValue([]);
     const { overview } = getWorldHandlers();
 
-    const res = await overview(null, { projectId: '00001' });
+    const res = await overview(WORLD_MAIN_EVENT, { projectId: '00001' });
 
     expect(res).toMatchObject({ patchTotal: 0, latestT: null });
     expect(res.anchors).toEqual([]);
@@ -326,26 +422,37 @@ describe('world:overview 聚合', () => {
 
   it('坏参（projectId 缺失）→ zod throw（模式 B，mirror task:upsert parse 形态）', async () => {
     const { overview } = getWorldHandlers();
-    await expect(overview(null, {})).rejects.toThrow();
+    await expect(overview(WORLD_MAIN_EVENT, {})).rejects.toThrow();
   });
 });
 
 // ── epRange 数值尾排序（CR #3+#104——computeEpRange 经 overview 锚点行驱动）──
 
 describe('computeEpRange 数值尾排序', () => {
-  async function anchorEpRangeOf(episodeIds: Array<string | undefined>): Promise<string | undefined> {
+  async function anchorEpRangeOf(
+    episodeIds: Array<string | undefined>,
+  ): Promise<string | undefined> {
     repo.listWorldSubjects.mockReturnValue([]);
     repo.listWorldSubjectActivityStats.mockReturnValue([]);
     repo.listWorldAnchorStats.mockReturnValue([
-      { t: 1, subjectCount: 1, patchCount: 1, axisCounts: { physical: 1, cognitive: 0, emotional: 0, relational: 0, factional: 0 } },
+      {
+        t: 1,
+        subjectCount: 1,
+        patchCount: 1,
+        axisCounts: { physical: 1, cognitive: 0, emotional: 0, relational: 0, factional: 0 },
+      },
     ]);
     repo.listWorldSlices.mockReturnValue(
       episodeIds.map((episodeId, i) => ({
-        id: `${episodeId ?? `x${i}`}:1`, projectId: '00001', storyTime: 1, title: '', episodeId,
+        id: `${episodeId ?? `x${i}`}:1`,
+        projectId: '00001',
+        storyTime: 1,
+        title: '',
+        episodeId,
       })),
     );
     const { overview } = getWorldHandlers();
-    const res = await overview(null, { projectId: '00001' });
+    const res = await overview(WORLD_MAIN_EVENT, { projectId: '00001' });
     return res.anchors[0]?.epRange;
   }
 
@@ -378,7 +485,7 @@ describe('world:slice-detail 时点切片', () => {
     seedWorldFixture();
     const { sliceDetail } = getWorldHandlers();
 
-    const res = await sliceDetail(null, { projectId: '00001', t: 2 });
+    const res = await sliceDetail(WORLD_MAIN_EVENT, { projectId: '00001', t: 2 });
 
     // 取数面：storyTime 精确 opt（repo 侧过滤，非 at 的 <= 累计语义）。
     expect(repo.listWorldSlices).toHaveBeenCalledWith('00001', { withPatches: true, storyTime: 2 });
@@ -386,7 +493,9 @@ describe('world:slice-detail 时点切片', () => {
     expect(res.anchor.patchCount).toBe(3);
     // 组按 subjectId 排序（确定性输出；UI 自行重排）。
     expect(res.groups.map((g) => g.subject.id)).toEqual([
-      'character:miya', 'character:shen-yan', 'group:archaeology-team',
+      'character:miya',
+      'character:shen-yan',
+      'group:archaeology-team',
     ]);
     const miya = res.groups[0];
     expect(miya.patches.map((p) => p.path)).toEqual(['/knows/沈砚的伤势']);
@@ -403,12 +512,16 @@ describe('world:slice-detail 时点切片', () => {
     seedWorldFixture();
     const { sliceDetail } = getWorldHandlers();
 
-    const res = await sliceDetail(null, { projectId: '00001', t: 99 });
+    const res = await sliceDetail(WORLD_MAIN_EVENT, { projectId: '00001', t: 99 });
 
     expect(res.groups).toEqual([]);
     expect(res.anchor).toMatchObject({ t: 99, subjectCount: 0, patchCount: 0 });
     expect(res.anchor.axisCounts).toEqual({
-      physical: 0, cognitive: 0, emotional: 0, relational: 0, factional: 0,
+      physical: 0,
+      cognitive: 0,
+      emotional: 0,
+      relational: 0,
+      factional: 0,
     });
     expect(res.anchor.label).toBeUndefined();
   });
@@ -419,10 +532,15 @@ describe('world:slice-detail 时点切片', () => {
 describe('world:subject-detail 主体详情', () => {
   it('仅 patches 透传 + 零 reduce 计算（CR #4——reduceWorldSubjectCheckpointed 不在调用面）', async () => {
     const { subjectDetail } = getWorldHandlers();
-    const patches = [mkPatch('p1', 'ep1-01:1', 'character:shen-yan', '/presence_scene', 'physical')];
+    const patches = [
+      mkPatch('p1', 'ep1-01:1', 'character:shen-yan', '/presence_scene', 'physical'),
+    ];
     repo.listWorldPatches.mockReturnValue(patches);
 
-    const res = await subjectDetail(null, { projectId: '00001', subjectId: 'character:shen-yan' });
+    const res = await subjectDetail(WORLD_MAIN_EVENT, {
+      projectId: '00001',
+      subjectId: 'character:shen-yan',
+    });
 
     expect(res.patches).toBe(patches);
     expect(Object.keys(res)).toEqual(['patches']); // reduced/issues 已砍
@@ -433,8 +551,10 @@ describe('world:subject-detail 主体详情', () => {
     const { subjectDetail } = getWorldHandlers();
     repo.listWorldPatches.mockReturnValue([]);
 
-    const res = await subjectDetail(null, {
-      projectId: '00001', subjectId: 'character:shen-yan', at: 5,
+    const res = await subjectDetail(WORLD_MAIN_EVENT, {
+      projectId: '00001',
+      subjectId: 'character:shen-yan',
+      at: 5,
     });
 
     expect(res.patches).toEqual([]);
@@ -446,11 +566,22 @@ describe('world:subject-detail 主体详情', () => {
 
 describe('world:changed 三写入口发射', () => {
   function toolCtx(params: Record<string, unknown>) {
-    return { params, projectDir: '/proj/alpha', sessionId: 's1', abort: new AbortController().signal };
+    return {
+      params,
+      projectDir: '/proj/alpha',
+      sessionId: 's1',
+      abort: new AbortController().signal,
+    };
   }
 
   beforeEach(() => {
     misc.getProject.mockReturnValue({ projectId: '00001' });
+    repo.insertWorldSlice.mockImplementation(
+      (_projectId: string, slice: unknown, patches: unknown[], subjects: unknown[]) => ({
+        before: { subjects: [], slices: [], patches: [] },
+        after: { subjects, slices: [slice], patches },
+      }),
+    );
   });
 
   it('write_world_events → kind=slice-written + sliceT + subjectIds（写章链/backfill 落表共用口）', async () => {
@@ -458,9 +589,27 @@ describe('world:changed 三写入口发射', () => {
       toolCtx({
         slice: { id: 'ep1-02:2', storyTime: 2, title: 't' },
         patches: [
-          { subjectId: 'character:shen-yan', path: '/hp', op: 'replace', value: 50, axis: 'physical' },
-          { subjectId: 'character:miya', path: '/mood', op: 'replace', value: '平静', axis: 'emotional' },
-          { subjectId: 'character:shen-yan', path: '/location', op: 'replace', value: 'X', axis: 'physical' },
+          {
+            subjectId: 'character:shen-yan',
+            path: '/hp',
+            op: 'replace',
+            value: 50,
+            axis: 'physical',
+          },
+          {
+            subjectId: 'character:miya',
+            path: '/mood',
+            op: 'replace',
+            value: '平静',
+            axis: 'emotional',
+          },
+          {
+            subjectId: 'character:shen-yan',
+            path: '/location',
+            op: 'replace',
+            value: 'X',
+            axis: 'physical',
+          },
         ],
         subjects: [],
       }),
@@ -505,7 +654,9 @@ describe('world:changed 三写入口发射', () => {
     await writeWorldEventsHandler(
       toolCtx({
         slice: { id: 'ep1-02:2', storyTime: 2, title: 't' },
-        patches: [{ subjectId: 'shenyan', path: '/hp', op: 'replace', value: 50, axis: 'physical' }],
+        patches: [
+          { subjectId: 'shenyan', path: '/hp', op: 'replace', value: 50, axis: 'physical' },
+        ],
         subjects: [],
       }),
     );
@@ -519,7 +670,15 @@ describe('world:changed 三写入口发射', () => {
     await amendWorldStateHandler(
       toolCtx({
         slice: { id: 'am-fix:2', storyTime: 2, title: '修补' },
-        patches: [{ subjectId: 'item:cryo-pod-01', path: '/status', op: 'replace', value: 'sealed', axis: 'physical' }],
+        patches: [
+          {
+            subjectId: 'item:cryo-pod-01',
+            path: '/status',
+            op: 'replace',
+            value: 'sealed',
+            axis: 'physical',
+          },
+        ],
       }),
     );
 
@@ -563,13 +722,23 @@ describe('world:changed 三写入口发射', () => {
   it('发射侧形状拒绝锚（CR #9+#108）：schema 拒 slice-written 缺 sliceT / 拒空 subjectIds——发射器永不产此形', () => {
     // 若未来发射点漂移出这些形状，载荷会在消费侧（renderer 订阅面校验 / 测试）显式炸掉而非静默。
     expect(
-      worldChangedEventSchema.safeParse({ projectId: 'p', kind: 'slice-written', subjectIds: ['a'] }).success,
+      worldChangedEventSchema.safeParse({
+        projectId: 'p',
+        kind: 'slice-written',
+        subjectIds: ['a'],
+      }).success,
     ).toBe(false);
     expect(
-      worldChangedEventSchema.safeParse({ projectId: 'p', kind: 'slice-written', sliceT: 1, subjectIds: [] }).success,
+      worldChangedEventSchema.safeParse({
+        projectId: 'p',
+        kind: 'slice-written',
+        sliceT: 1,
+        subjectIds: [],
+      }).success,
     ).toBe(false);
     expect(
-      worldChangedEventSchema.safeParse({ projectId: 'p', kind: 'amendment', subjectIds: ['a'] }).success,
+      worldChangedEventSchema.safeParse({ projectId: 'p', kind: 'amendment', subjectIds: ['a'] })
+        .success,
     ).toBe(false);
   });
 });
@@ -584,11 +753,15 @@ describe('sendWorldChanged 广播器（真模块）', () => {
       { webContents: { send: send1 } },
       { webContents: { send: send2 } },
     ]);
-    const actual = await vi.importActual<typeof import('../main/ipc/worldNotify')>(
-      '../main/ipc/worldNotify',
-    );
+    const actual =
+      await vi.importActual<typeof import('../main/ipc/worldNotify')>('../main/ipc/worldNotify');
 
-    const payload = { projectId: '00001', kind: 'slice-written' as const, sliceT: 2, subjectIds: ['a'] };
+    const payload = {
+      projectId: '00001',
+      kind: 'slice-written' as const,
+      sliceT: 2,
+      subjectIds: ['a'],
+    };
     expect(() => actual.sendWorldChanged(payload)).not.toThrow();
     expect(send1).toHaveBeenCalledWith('world:changed', payload);
     expect(send2).toHaveBeenCalledWith('world:changed', payload);
@@ -598,9 +771,8 @@ describe('sendWorldChanged 广播器（真模块）', () => {
     electron.getAllWindows.mockImplementation(() => {
       throw new Error('BrowserWindow unavailable');
     });
-    const actual = await vi.importActual<typeof import('../main/ipc/worldNotify')>(
-      '../main/ipc/worldNotify',
-    );
+    const actual =
+      await vi.importActual<typeof import('../main/ipc/worldNotify')>('../main/ipc/worldNotify');
 
     expect(() => actual.sendWorldChanged({ projectId: 'p', kind: 'reset' })).not.toThrow();
     expect(misc.warn).toHaveBeenCalled();
@@ -615,11 +787,205 @@ describe('sendWorldChanged 广播器（真模块）', () => {
       { webContents: { send: send1 } },
       { webContents: { send: send2 } },
     ]);
-    const actual = await vi.importActual<typeof import('../main/ipc/worldNotify')>(
-      '../main/ipc/worldNotify',
-    );
+    const actual =
+      await vi.importActual<typeof import('../main/ipc/worldNotify')>('../main/ipc/worldNotify');
 
     expect(() => actual.sendWorldChanged({ projectId: 'p', kind: 'amendment' })).not.toThrow();
     expect(send2).toHaveBeenCalledWith('world:changed', { projectId: 'p', kind: 'amendment' });
+  });
+});
+
+describe('M6 world:custom-table* IPC 通道校验与变更发射', () => {
+  it('注册 5 个自定义表 IPC 通道，正确解析参数并在 upsert/committed mutate/delete 时广播 world:changed', async () => {
+    electron.handle.mockReset();
+    misc.sendWorldChanged.mockReset();
+    registerWorldIpc();
+
+    const listHandler = electron.handle.mock.calls.find(
+      ([c]) => c === 'world:custom-tables-list',
+    )?.[1] as IpcHandler<unknown>;
+    const detailHandler = electron.handle.mock.calls.find(
+      ([c]) => c === 'world:custom-table-detail',
+    )?.[1] as IpcHandler<unknown>;
+    const upsertHandler = electron.handle.mock.calls.find(
+      ([c]) => c === 'world:custom-table-upsert',
+    )?.[1] as IpcHandler<unknown>;
+    const mutateHandler = electron.handle.mock.calls.find(
+      ([c]) => c === 'world:custom-table-mutate',
+    )?.[1] as IpcHandler<unknown>;
+    const deleteHandler = electron.handle.mock.calls.find(
+      ([c]) => c === 'world:custom-table-delete',
+    )?.[1] as IpcHandler<unknown>;
+
+    expect(listHandler).toBeTypeOf('function');
+    expect(detailHandler).toBeTypeOf('function');
+    expect(upsertHandler).toBeTypeOf('function');
+    expect(mutateHandler).toBeTypeOf('function');
+    expect(deleteHandler).toBeTypeOf('function');
+
+    await expect(listHandler(WORLD_SUBFRAME_EVENT, { projectId: '00001' })).rejects.toThrow(
+      'native IPC: untrusted-frame',
+    );
+    await expect(upsertHandler(WORLD_SUBFRAME_EVENT, { projectId: '00001' })).rejects.toThrow(
+      'native IPC: untrusted-frame',
+    );
+    await expect(listHandler(WORLD_MAIN_EVENT, { projectId: '' })).rejects.toThrow();
+    await expect(
+      mutateHandler(WORLD_MAIN_EVENT, {
+        projectId: '00001',
+        tableId: 'sys',
+        op: { op: 'unknown' },
+      }),
+    ).rejects.toThrow();
+
+    customTablesRepo.listCustomWorldTables.mockReturnValue([{ tableId: 'sys' }]);
+    customTablesRepo.summarizeCustomWorldTablesForRadar.mockReturnValue({
+      projectId: '00001',
+      tableCount: 1,
+    });
+    await expect(listHandler(WORLD_MAIN_EVENT, { projectId: '00001' })).resolves.toMatchObject({
+      tables: [{ tableId: 'sys' }],
+      radar: { tableCount: 1 },
+    });
+
+    const def = {
+      tableId: 'sys',
+      name: '系统面板',
+      category: 'system_panel',
+      mode: 'singleton_kv',
+      ownerSubjectId: 'character:hero',
+      columns: [{ key: 'gold', label: '灵石', type: 'currency', defaultValue: 0 }],
+    };
+    customTablesRepo.upsertCustomWorldTable.mockReturnValue({
+      projectId: '00001',
+      tableId: 'sys',
+      def: {
+        ...def,
+        schemaVersion: 1,
+        primaryKeyColumn: 'id',
+        invariants: [],
+        promptTier: 'scene_brief',
+      },
+      rows: [],
+      recentDeltas: [],
+      updatedAt: '2026-11-19T00:00:00Z',
+    });
+    await upsertHandler(WORLD_MAIN_EVENT, { projectId: '00001', schema: def });
+    expect(misc.sendWorldChanged).toHaveBeenCalledWith({
+      projectId: '00001',
+      kind: 'backfill',
+      subjectIds: ['character:hero'],
+    });
+
+    misc.sendWorldChanged.mockReset();
+    customTablesRepo.mutateCustomWorldTable.mockReturnValue({
+      ok: true,
+      committed: false,
+      dryRun: true,
+      def: {
+        ...def,
+        schemaVersion: 1,
+        primaryKeyColumn: 'id',
+        invariants: [],
+        promptTier: 'scene_brief',
+      },
+      rows: [],
+      previousRows: [],
+      changes: [],
+      violations: [],
+      preview: { applied: false, dryRun: true },
+      renderedFull: '',
+      renderedCompact: '',
+      renderRecommendation: 'compact',
+    });
+    await mutateHandler(WORLD_MAIN_EVENT, {
+      projectId: '00001',
+      tableId: 'sys',
+      op: { op: 'add', column: 'gold', amount: 50 },
+      storyTime: 3,
+      dryRun: true,
+    });
+    expect(misc.sendWorldChanged).not.toHaveBeenCalled();
+
+    customTablesRepo.mutateCustomWorldTable.mockReturnValue({
+      ok: true,
+      committed: true,
+      dryRun: false,
+      def: {
+        ...def,
+        schemaVersion: 1,
+        primaryKeyColumn: 'id',
+        invariants: [],
+        promptTier: 'scene_brief',
+      },
+      rows: [],
+      previousRows: [],
+      changes: [],
+      violations: [],
+      preview: { applied: true, dryRun: false },
+      renderedFull: '',
+      renderedCompact: '',
+      renderRecommendation: 'compact',
+    });
+    await mutateHandler(WORLD_MAIN_EVENT, {
+      projectId: '00001',
+      tableId: 'sys',
+      op: { op: 'add', column: 'gold', amount: 50 },
+      storyTime: 3,
+    });
+    expect(misc.sendWorldChanged).toHaveBeenCalledWith({
+      projectId: '00001',
+      kind: 'slice-written',
+      sliceT: 3,
+      subjectIds: ['character:hero'],
+    });
+
+    customTablesRepo.projectCustomWorldTableAtStoryTime.mockReturnValue({
+      projectId: '00001',
+      tableId: 'sys',
+      atStoryTime: 3,
+      def: {
+        ...def,
+        schemaVersion: 1,
+        primaryKeyColumn: 'id',
+        invariants: [],
+        promptTier: 'scene_brief',
+      },
+      rows: [],
+      deltaCountApplied: 1,
+      latestAppliedStoryTime: 3,
+      latestAppliedDeltaId: 'd1',
+      futureDeltaCount: 1,
+    });
+    customTablesRepo.getCustomWorldTable.mockReturnValue({
+      projectId: '00001',
+      tableId: 'sys',
+      def: {
+        ...def,
+        schemaVersion: 1,
+        primaryKeyColumn: 'id',
+        invariants: [],
+        promptTier: 'scene_brief',
+      },
+      rows: [],
+      recentDeltas: [],
+      updatedAt: '2026-11-19T00:00:00Z',
+    });
+    await expect(
+      detailHandler(WORLD_MAIN_EVENT, { projectId: '00001', tableId: 'sys', atStoryTime: 3 }),
+    ).resolves.toMatchObject({
+      asOf: { atStoryTime: 3, futureDeltaCount: 1 },
+    });
+
+    misc.sendWorldChanged.mockReset();
+    customTablesRepo.deleteCustomWorldTable.mockReturnValue(true);
+    await expect(
+      deleteHandler(WORLD_MAIN_EVENT, { projectId: '00001', tableId: 'sys' }),
+    ).resolves.toEqual({
+      deleted: true,
+      projectId: '00001',
+      tableId: 'sys',
+    });
+    expect(misc.sendWorldChanged).toHaveBeenCalledWith({ projectId: '00001', kind: 'backfill' });
   });
 });

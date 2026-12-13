@@ -5,6 +5,7 @@ import type { ElectronApplication, Locator, Page } from '@playwright/test';
 import { launchApp } from './launch.js';
 import { screenshot, writeLog, artifactsDirFor } from './artifacts.js';
 import { activeTaskStorySlug } from './checklist/parse.js';
+import { DEFAULT_E2E_PORT, resolveE2ePortFromEnv } from './ports.js';
 
 /**
  * Drive server (Phase C core / design §2-§3).
@@ -16,29 +17,16 @@ import { activeTaskStorySlug } from './checklist/parse.js';
  * reading the screenshot + a11y snapshot returned from /snapshot.
  *
  * Lifecycle: `tsx src/drive.ts` launches the app (visible window, real preload +
- * IPC) + listens on localhost:3137. Stdout prints `DRIVE_READY http://...` once
- * the window is ready (Claude greps this line). `/close` or SIGINT tears down
- * Electron + server + exits. The app store is NOT exposed on `window` (only the
- * `window.orisonDesktop` IPC bridge is), so every operation is driven through
- * Playwright Page interactions (clicks / fills / keyboard), not store mutation.
+ * IPC) + listens on localhost:3137 (or `CLOSURE_E2E_PORT`). Stdout prints
+ * `DRIVE_READY http://...` once the window is ready. `/close` or SIGINT tears
+ * down Electron + server + exits. The app store is NOT exposed on `window` (only
+ * the `window.orisonDesktop` / `window.closureDesktop` IPC bridge is), so every
+ * operation is driven through Playwright Page interactions (clicks / fills /
+ * keyboard), not store mutation.
  */
 
-export const DRIVE_PORT = 3137;
+export const DRIVE_PORT = DEFAULT_E2E_PORT;
 export const DEFAULT_TIMEOUT_MS = 10_000;
-
-/**
- * dogfood R2 #98：Windows Hyper-V 动态保留段可吞默认口（本机 3082-3181 含 3137，
- * listen EACCES 而非 EADDRINUSE——保留段随重启漂移，e2e 首撞）。ORISON_DRIVE_PORT
- * env 覆盖（mirror shell 的 ORISON_CDP_PORT 先例），合法 1-65535 才生效。
- */
-function drivePortFromEnv(): number {
-  const raw = process.env.ORISON_DRIVE_PORT;
-  if (raw && /^\d+$/.test(raw)) {
-    const n = Number(raw);
-    if (n >= 1 && n <= 65535) return n;
-  }
-  return DRIVE_PORT;
-}
 
 // ---------------------------------------------------------------------------
 // Selector resolution (pure / easily unit-testable).
@@ -98,10 +86,7 @@ export function locatorFor(window: Page, selector: string): Locator {
  * convenience shortcut for visible-text targeting. Throws if neither is present
  * (dispatchRoute converts the throw into `{ok:false,error}`).
  */
-export function locatorFromBody(
-  window: Page,
-  body: { selector?: string; text?: string },
-): Locator {
+export function locatorFromBody(window: Page, body: { selector?: string; text?: string }): Locator {
   if (body.selector) return locatorFor(window, body.selector);
   if (body.text) return window.getByText(body.text);
   throw new Error('missing "selector" or "text"');
@@ -178,9 +163,7 @@ export function navButtonCssFor(page: string): string | null {
 export function isLikelyKeyField(selector: string): boolean {
   const c = selector.toLowerCase().replace(/[^a-z0-9]/g, '');
   const onKeyPage =
-    c.includes('modelsettings') ||
-    c.includes('profileeditor') ||
-    c.includes('modellibrarypage');
+    c.includes('modelsettings') || c.includes('profileeditor') || c.includes('modellibrarypage');
   return (
     c.includes('apikey') ||
     c.includes('password') ||
@@ -222,16 +205,47 @@ interface ClickBody {
   /** Offset from the element's top-left corner (Playwright `position`). */
   position?: { x: number; y: number };
 }
-interface TypeBody { selector?: string; text?: string; timeout?: number }
-interface SnapshotBody { step?: string }
-interface SendAgentMessageBody { text: string }
-interface AcceptPatchBody { field?: string; timeout?: number }
-interface WaitBody { selector?: string; text?: string; timeout?: number }
-interface SwitchPageBody { page: string; timeout?: number }
-interface HoverBody { selector?: string; text?: string; timeout?: number }
-interface EvalBody { expression: string }
-interface PressKeyBody { key: string }
-interface SetInputFilesBody { selector?: string; text?: string; files: string[]; timeout?: number }
+interface TypeBody {
+  selector?: string;
+  text?: string;
+  timeout?: number;
+}
+interface SnapshotBody {
+  step?: string;
+}
+interface SendAgentMessageBody {
+  text: string;
+}
+interface AcceptPatchBody {
+  field?: string;
+  timeout?: number;
+}
+interface WaitBody {
+  selector?: string;
+  text?: string;
+  timeout?: number;
+}
+interface SwitchPageBody {
+  page: string;
+  timeout?: number;
+}
+interface HoverBody {
+  selector?: string;
+  text?: string;
+  timeout?: number;
+}
+interface EvalBody {
+  expression: string;
+}
+interface PressKeyBody {
+  key: string;
+}
+interface SetInputFilesBody {
+  selector?: string;
+  text?: string;
+  files: string[];
+  timeout?: number;
+}
 
 /**
  * POST /set-input-files {selector?|text?, files, timeout?} -> set files on an
@@ -239,12 +253,16 @@ interface SetInputFilesBody { selector?: string; text?: string; files: string[];
  * Playwright 注入真路径，renderer 侧 `File.path` 有值，与用户从 OS 文件对话框选文件
  * 走的是同一条 change 事件链）。多 input 同 class 时调用方用 `css=X >> nth=i` 消歧。
  */
-export async function handleSetInputFiles(ctx: DriveContext, body: SetInputFilesBody): Promise<DriveResponse> {
+export async function handleSetInputFiles(
+  ctx: DriveContext,
+  body: SetInputFilesBody,
+): Promise<DriveResponse> {
   if (!Array.isArray(body.files) || body.files.length === 0) {
     throw new Error('missing "files" (non-empty string array of absolute paths)');
   }
   for (const f of body.files) {
-    if (typeof f !== 'string' || f.length === 0) throw new Error('"files" must be non-empty strings');
+    if (typeof f !== 'string' || f.length === 0)
+      throw new Error('"files" must be non-empty strings');
   }
   const loc = locatorFromBody(ctx.window, body);
   await loc.setInputFiles(body.files, { timeout: timeoutFromBody(body) });
@@ -316,7 +334,10 @@ export async function handleType(ctx: DriveContext, body: TypeBody): Promise<Dri
  * Windows-illegal chars collapse to `-`, so `step:"planning/scene-1"` cannot
  * escape the artifacts dir or silently fail to write.
  */
-export async function handleSnapshot(ctx: DriveContext, body: SnapshotBody): Promise<DriveResponse> {
+export async function handleSnapshot(
+  ctx: DriveContext,
+  body: SnapshotBody,
+): Promise<DriveResponse> {
   const rawStep = body.step && body.step.trim() ? body.step.trim() : 'snapshot';
   const step = rawStep.replace(/[^A-Za-z0-9_-]+/g, '-').replace(/^-+|-+$/g, '') || 'snapshot';
 
@@ -363,10 +384,15 @@ export async function handleSnapshot(ctx: DriveContext, body: SnapshotBody): Pro
 }
 
 /** GET /read?selector= -> read an element's innerText. Refuses key fields. */
-export async function handleRead(ctx: DriveContext, selector: string | null): Promise<DriveResponse> {
+export async function handleRead(
+  ctx: DriveContext,
+  selector: string | null,
+): Promise<DriveResponse> {
   if (!selector) throw new Error('missing "selector" query param');
   if (isLikelyKeyField(selector)) {
-    throw new Error('refused: selector targets a likely API key field (drive server never reads key values)');
+    throw new Error(
+      'refused: selector targets a likely API key field (drive server never reads key values)',
+    );
   }
   const loc = locatorFor(ctx.window, selector);
   const text = await loc.innerText({ timeout: DEFAULT_TIMEOUT_MS });
@@ -391,7 +417,10 @@ export async function handleSendAgentMessage(
  * (creativeFieldsSlice), so the toggle only fires if the author previously
  * unchecked it. If the field row isn't found, falls through to apply-all.
  */
-export async function handleAcceptPatch(ctx: DriveContext, body: AcceptPatchBody): Promise<DriveResponse> {
+export async function handleAcceptPatch(
+  ctx: DriveContext,
+  body: AcceptPatchBody,
+): Promise<DriveResponse> {
   const timeout = timeoutFromBody(body);
   if (body.field) {
     const cb = ctx.window
@@ -418,7 +447,10 @@ export async function handleWait(ctx: DriveContext, body: WaitBody): Promise<Dri
 }
 
 /** POST /switch-page {page, timeout?} -> click the SideNav button for the page. */
-export async function handleSwitchPage(ctx: DriveContext, body: SwitchPageBody): Promise<DriveResponse> {
+export async function handleSwitchPage(
+  ctx: DriveContext,
+  body: SwitchPageBody,
+): Promise<DriveResponse> {
   if (!body.page) throw new Error('missing "page"');
   const css = navButtonCssFor(body.page);
   if (!css) {
@@ -429,7 +461,10 @@ export async function handleSwitchPage(ctx: DriveContext, body: SwitchPageBody):
 }
 
 /** POST /press-key {key} -> press a keyboard key (e.g. Enter / Escape). */
-export async function handlePressKey(ctx: DriveContext, body: PressKeyBody): Promise<DriveResponse> {
+export async function handlePressKey(
+  ctx: DriveContext,
+  body: PressKeyBody,
+): Promise<DriveResponse> {
   if (!body.key) throw new Error('missing "key"');
   await ctx.window.keyboard.press(body.key);
   return { ok: true };
@@ -554,10 +589,7 @@ function listenPromise(server: Server, port: number): Promise<void> {
  */
 async function closeApp(app: ElectronApplication): Promise<void> {
   try {
-    await Promise.race([
-      app.close(),
-      new Promise<void>((resolve) => setTimeout(resolve, 3000)),
-    ]);
+    await Promise.race([app.close(), new Promise<void>((resolve) => setTimeout(resolve, 3000))]);
   } catch {
     // teardown is best-effort
   }
@@ -661,7 +693,7 @@ const isMain = (() => {
 })();
 
 if (isMain) {
-  startDriveServer(drivePortFromEnv()).catch((e) => {
+  startDriveServer(resolveE2ePortFromEnv()).catch((e) => {
     console.error('drive server failed to start:', e);
     process.exit(1);
   });

@@ -1,6 +1,3 @@
-// CLI 凭据探针配套 UI——shell 推送 cli:auth-dead 事件时弹 warning toast（时限 30s）。
-// 防骚扰去重在 shell 单点（转变判定），renderer 只弹不二次判。
-// 探针状态卡片（AgyProbeSection）自身的四态渲染/按钮/守卫测试见 agyProbeSection.test.tsx。
 import { act, cleanup, render } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useToolEvents } from '../src/shared/hooks/useToolEvents';
@@ -30,11 +27,13 @@ function ToolEventsHarness() {
 beforeEach(() => {
   useToastStore.setState({ toasts: [] });
   dispatchToolEvent = null;
-  (window as unknown as { orisonDesktop: unknown }).orisonDesktop = {
-    onToolEvent: vi.fn((cb: (event: { type: string }) => void) => {
-      dispatchToolEvent = cb;
-      return () => {};
-    }),
+  (window as unknown as { closureDesktop: unknown }).closureDesktop = {
+    agent: {
+      onToolEvent: vi.fn((cb: (event: { type: string }) => void) => {
+        dispatchToolEvent = cb;
+        return () => {};
+      }),
+    },
   };
 });
 
@@ -44,51 +43,30 @@ afterEach(() => {
   useToastStore.setState({ toasts: [] });
 });
 
-describe('useToolEvents：cli:auth-dead 推送弹 toast', () => {
-  it('cli:auth-dead 事件 → warning toast，时限 30s，keyName 经 {keyName} 插值传入', () => {
+describe('retired probe notifications do not masquerade as authentication facts', () => {
+  it('ignores the retired machine-level authentication push, including old multi-key payloads', () => {
     render(<ToolEventsHarness />);
     expect(dispatchToolEvent).not.toBeNull();
-
-    act(() => {
-      dispatchToolEvent!({
-        type: 'cli:auth-dead',
-        keys: [{ keyId: 'agy1', keyName: 'Antigravity' }],
-      });
-    });
-
-    const toasts = useToastStore.getState().toasts;
-    expect(toasts).toHaveLength(1);
-    expect(toasts[0]!.level).toBe('warning');
-    expect(toasts[0]!.message).toBe('notifications.cliAuthDead|{"keyName":"Antigravity"}');
-    expect(toasts[0]!.duration).toBe(30_000);
-  });
-
-  it('启动扫合并事件（keys 多元素）→ 单条 toast 列全部 key 名，不堆叠', () => {
-    render(<ToolEventsHarness />);
-    act(() => {
+    act(() =>
       dispatchToolEvent!({
         type: 'cli:auth-dead',
         keys: [
-          { keyId: 'agy1', keyName: 'A1' },
-          { keyId: 'agy2', keyName: 'A2' },
+          { keyId: 'old-a', keyName: 'Old A' },
+          { keyId: 'old-b', keyName: 'Old B' },
         ],
-      });
-    });
-    const toasts = useToastStore.getState().toasts;
-    expect(toasts).toHaveLength(1);
-    expect(toasts[0]!.message).toContain('A1');
-    expect(toasts[0]!.message).toContain('A2');
+      }),
+    );
+    expect(useToastStore.getState().toasts).toHaveLength(0);
   });
-
-  it('无 projectPath 的 cli:auth-dead 不被 current-project 守卫吞掉（机器级事件先于守卫）', () => {
+  it('retains the unrelated text-agent fallback warning and duration', () => {
     render(<ToolEventsHarness />);
-    act(() => {
-      // 事件刻意不带 projectPath——若走到既有 projectPath 守卫分支会被 return 吞掉。
-      dispatchToolEvent!({
-        type: 'cli:auth-dead',
-        keys: [{ keyId: 'agy1', keyName: 'Antigravity' }],
-      });
-    });
-    expect(useToastStore.getState().toasts).toHaveLength(1);
+    act(() => dispatchToolEvent!({ type: 'cli:text-agent-fallback' }));
+    expect(useToastStore.getState().toasts).toEqual([
+      expect.objectContaining({
+        level: 'warning',
+        message: 'notifications.cliTextAgentFallback',
+        duration: 15_000,
+      }),
+    ]);
   });
 });

@@ -1,0 +1,95 @@
+.notification-icon-btn.notification-icon-btn {
+  min-width: 26px;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border-radius: 6px;
+  color: var(--on-surface-variant);
+}
+
+.notification-icon-btn.notification-icon-btn:hover {
+  color: var(--on-surface);
+  background: var(--hover-overlay);
+}
+
+.notification-clear-btn.notification-clear-btn {
+  min-width: 0;
+  min-height: 26px;
+  height: 26px;
+  padding: 0 8px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--on-surface-variant);
+}
+
+.notification-clear-btn.notification-clear-btn:hover {
+  color: var(--on-surface);
+  background: var(--hover-overlay);
+}
+
+.notification-inline-action.notification-inline-action {
+  min-width: 0;
+  min-height: 24px;
+  height: 24px;
+  padding: 0 8px;
+  border-radius: 6px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--accent);
+}
+
+.notification-inline-action.notification-inline-action:hover {
+  color: var(--accent-strong);
+  background: var(--accent-soft);
+}
+
+.notification-inline-action--subtle.notification-inline-action--subtle {
+  color: var(--on-surface-variant);
+  font-weight: 500;
+}
+
+.notification-inline-action--subtle.notification-inline-action--subtle:hover {
+  color: var(--on-surface);
+  background: var(--hover-overlay);
+}
+
+.notification-inline-action--danger.notification-inline-action--danger {
+  color: var(--error);
+}
+
+.notification-inline-action--danger.notification-inline-action--danger:hover {
+  color: var(--error);
+  background: var(--error-bg);
+}
+
+.notification-tabs.notification-tabs {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: var(--space-3xs) var(--space-md);
+  border-bottom: 1px solid var(--border-subtle);
+  flex-shrink: 0;
+}
+
+.notification-tab.notification-tab {
+  min-width: 0;
+  padding: var(--space-3xs) var(--space-sm);
+  border-radius: var(--radius-2xs);
+  font-size: var(--text-2xs);
+  font-weight: 600;
+  color: var(--on-surface-variant);
+}
+
+.notification-tab.notification-tab .fui-Tab__content {
+  padding: 0;
+  color: inherit;
+}
+.notification-tab.notification-tab:hover {
+  background: var(--menu-item-hover);
+  color: var(--on-surface);
+}
+
+.notification-tab.notification-tab.is-selected {
+  background: var(--active-indicator);
+  color: var(--on-surface);
+}

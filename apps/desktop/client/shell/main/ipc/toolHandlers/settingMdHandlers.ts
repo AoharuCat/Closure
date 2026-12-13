@@ -1,54 +1,49 @@
 /**
- * setting_md_update tool handler (Story 2.2 WP-B, design §3).
- *
- * Long-form setting prose lives at `<project>/settings/*.md` (Story 2.3:
- * storage + settingMdIndexer derived index + query_story retrieval). This
- * handler is the agent WRITE path — a bounded span vocabulary (create_file /
- * replace_span / insert_after / remove_span / update_meta) applied by the
- * pure `applySettingMdActions` (shared-contracts, reuses the 7.1 splice
- * primitives verbatim — zero new location code in the shell).
- *
- * Dual landing (mirror emotionCurveHandlers DW-4 / asset_cards_update):
- * - autoApply === true (leader passes it ONLY under permissionMode 'auto',
- *   KD1): `withProjectLock` + read fresh + apply + atomicWrite + DIRECT
- *   `reindexSettingMd` (deterministic 即刻可检回 — mirror save_craft_doc; the
- *   500ms settingMdWatcher is the backup face). Returns `{ok, applied:true}`.
- * - autoApply absent/false (suggest default): does NOT write. Returns the
- *   dedicated `{type:'setting_md_patch', settingId, actions, before, after}`
- *   envelope (NOT field_patch — setting_md is not a creative field and
- *   PatchReviewPanel's patchFieldSchema cannot carry it, mirror the
- *   chapter_candidate dedicated-routing precedent). The UI renders a dedicated
- *   word-level diff card; accept calls `closure:accept-setting-md`, which
- *   RE-APPLIES the actions against the current file (never persists the stale
- *   proposed `after` — the file may have been edited between proposal and
- *   accept; a drifted anchor fails loudly instead of clobbering user edits).
- *
- * Path safety: derived slugs go through a strict whitelist slugify (no path
- * separator can survive — mirror craftCurationHandlers / Story 3.6 lesson);
- * EXPLICIT settingIds are validated against the same safe charset and
- * REJECTED (not mangled — mangling an id would silently miss the target doc)
- * with a friendly message. Belt-and-suspenders isSafePath against the
- * settings/ root. Never throws (mirror the handler never-throws contract).
- *
- * projectId for the namespaced entry_id (`${projectId}:${settingId}`) is
- * resolved INSIDE reindexSettingMd from the registry (getProject(path)
- * ?.projectId) — do not re-implement it here.
+ * setting_md_update tool handler and accept-IPC persist core for `<project>/settings/*.md`.
+ * Enforces safe slug/path boundaries, dual-track adult isolation, section-lock blind references,
+ * and surgical span guards across suggest, autoApply, and `closure:accept-setting-md` replay.
  */
-import { existsSync, mkdirSync, readFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, realpathSync } from 'node:fs';
+import { createHash } from 'node:crypto';
 import path from 'node:path';
-import { atomicWriteFileSync } from '@orison/shared-contracts/fs/atomicWrite';
+import { atomicWriteFileSync } from '@closure/shared-contracts/fs/atomicWrite';
 import {
-  applySettingMdActions,
+  hasExplicitR18Tag,
   settingMdUpdateRequestSchema,
   type AcceptSettingMdResult,
   type SettingMdAction,
-} from '@orison/shared-contracts';
+  type SurgicalGuardMode,
+} from '@closure/shared-contracts';
+import {
+  applySettingMdActionsGuarded,
+  describeGuardedSettingMdFailure,
+  findForbiddenUpdateMetaKey,
+} from './settingMdSurgicalGuardBridge';
 import { isSafePath } from '../pathGuard';
+import { resolveProjectEffectiveRatingTrack } from '../showcaseExecutionPolicy';
+import { getDb } from '../../db/index';
+import { getProject, listProjects } from '../../db/projectRepository';
+import {
+  collectProjectAdultMaterialRelKeys,
+  collectProjectAdultVisualAssetRelKeys,
+  hasRestrictedFrontmatterDocument,
+  isProjectFileAdultRestricted,
+  stripRestrictedTextBlocks,
+} from './restrictedBlockSanitizer';
 import { getLogger } from '../../logger';
-import { withProjectLock } from '../../fs/projectWriteLock';
 import { listSettingMdFiles } from '../../db/settingMdPaths';
 import { reindexSettingMd } from '../../db/settingMdIndexer';
+import { isNativeSummaryControlError } from '../../db/docSummary';
 import type { ToolHandler } from './types';
+import { readNativeConsumedFile } from '../../runtime/nativeConsumedFiles';
+import { nativeSettingFileMutation } from '../../runtime/nativeChapterSourceReceipt';
+import { applyNativeFormalSource } from './nativeFormalSourceApply';
+import { isProjectLockHeld, withProjectLock } from '../../fs/projectWriteLock';
+import { snapshotToLocalHistory } from '../../fs/localHistory';
+import { registerSelfWrite } from '../../fs/projectWatcher';
+import { scheduleBestEffortSdkNwmPostWriteRefresh } from '../../graphRag/applicationProduction';
+import { notifyUI } from '../toolNotify';
+import type { DocSummaryNativeContext } from '../../db/docSummaryNativeRoute';
 
 /** Slug length cap (Windows MAX_PATH headroom for <project>/settings/<slug>.md). */
 const SETTING_SLUG_MAX_LEN = 80;
@@ -58,9 +53,28 @@ const MAX_CONFLICT_ATTEMPTS = 100;
 
 /** Windows reserved device names — a bare reserved slug would fail/unlink weirdly on win32. */
 const WINDOWS_RESERVED = new Set([
-  'con', 'prn', 'aux', 'nul',
-  'com1', 'com2', 'com3', 'com4', 'com5', 'com6', 'com7', 'com8', 'com9',
-  'lpt1', 'lpt2', 'lpt3', 'lpt4', 'lpt5', 'lpt6', 'lpt7', 'lpt8', 'lpt9',
+  'con',
+  'prn',
+  'aux',
+  'nul',
+  'com1',
+  'com2',
+  'com3',
+  'com4',
+  'com5',
+  'com6',
+  'com7',
+  'com8',
+  'com9',
+  'lpt1',
+  'lpt2',
+  'lpt3',
+  'lpt4',
+  'lpt5',
+  'lpt6',
+  'lpt7',
+  'lpt8',
+  'lpt9',
 ]);
 
 /**
@@ -105,7 +119,7 @@ export function isSafeSettingSlug(input: string): boolean {
   // CR-08-16-013：'.' 不在白名单——派生 slugify 把 '.' 折成 '-'（slugifySettingDoc），显式 id 若
   // 放行 '.' 同一 settingId 会经两路径落到不同文件（magic.system.md vs magic-system.md），身份空间
   // 分叉。两处字符集保持一致（注释「same safe charset」如今为真）。
-  return /^[\w一-鿿][\w一-鿿\-]*$/.test(s);
+  return /^[\w一-鿿][\w一-鿿-]*$/.test(s);
 }
 
 /**
@@ -138,6 +152,29 @@ export function pickConflictFreeSettingSlug(projectDir: string, baseSlug: string
   return `${baseSlug}-${Date.now()}`;
 }
 
+/** Same concrete target algorithm for the native grant boundary and held-lock writer. */
+export function resolveSettingMdTarget(
+  projectDir: string,
+  params: Record<string, unknown>,
+): string {
+  const parsed = settingMdUpdateRequestSchema.parse(params);
+  if (parsed.settingId !== undefined) {
+    if (!isSafeSettingSlug(parsed.settingId)) throw new Error('workbench-setting-id-invalid');
+    const expectedPath = path.resolve(projectDir, 'settings', `${parsed.settingId}.md`);
+    if (
+      listSettingMdFiles(projectDir).some(
+        (file) =>
+          file.settingId === parsed.settingId && path.resolve(file.filePath) !== expectedPath,
+      )
+    )
+      throw new Error('workbench-setting-id-path-conflict');
+    return parsed.settingId;
+  }
+  const create = parsed.actions.find((action) => action.op === 'create_file');
+  if (!create || create.op !== 'create_file') throw new Error('workbench-setting-target-required');
+  return pickConflictFreeSettingSlug(projectDir, slugifySettingDoc(create.title));
+}
+
 /**
  * Read the current doc text. Result-object (CR-08-16-110) — `ok:true` with
  * `content` undefined = the file does not exist (create_file legal); `ok:false`
@@ -145,11 +182,18 @@ export function pickConflictFreeSettingSlug(projectDir: string, baseSlug: string
  * NOT treat that as "doesn't exist" (create_file would then overwrite through
  * a read error). Never throws (mirror the handler never-throws contract).
  */
-type ReadSettingMdResult = { ok: true; content?: string } | { ok: false; reason: string };
+type ReadSettingMdResult =
+  | { ok: true; content?: string; byteSha256?: string }
+  | { ok: false; reason: string };
 function readSettingMdFile(filePath: string): ReadSettingMdResult {
   try {
     if (!existsSync(filePath)) return { ok: true };
-    return { ok: true, content: readFileSync(filePath, 'utf-8') };
+    const bytes = readFileSync(filePath);
+    return {
+      ok: true,
+      content: bytes.toString('utf8'),
+      byteSha256: createHash('sha256').update(bytes).digest('hex'),
+    };
   } catch (err) {
     const reason = err instanceof Error ? err.message : String(err);
     getLogger().warn({ err: reason, filePath }, '[setting_md] settings doc read failed');
@@ -165,7 +209,11 @@ function summarizeActions(actions: readonly SettingMdAction[]): string {
 }
 
 /** Format an applySettingMdActions failure for an LLM-facing output line. */
-export function describeApplyFailure(result: { reason: string; failedIndex: number; action: SettingMdAction }): string {
+export function describeApplyFailure(result: {
+  reason: string;
+  failedIndex: number;
+  action: SettingMdAction;
+}): string {
   return `${result.reason}（第 ${result.failedIndex + 1} 项操作，op=${result.action.op}）`;
 }
 
@@ -176,51 +224,199 @@ export function describeApplyFailure(result: { reason: string; failedIndex: numb
  * manual rebuild recovers it, mirror save_craft_doc). Callers wrap in
  * withProjectLock so read-modify-write is atomic against concurrent edits.
  */
+const SETTING_ADULT_STRIP_OPTS = { stripAuthorOnly: false, stripAdultOnly: true } as const;
+const SETTING_ADULT_TAG_TOKENS = new Set([
+  'adult_only',
+  'adult',
+  'internal_unlocked',
+  'nsfw',
+  'r18',
+  '18+',
+  'dual_adult',
+  'dual_track_adult',
+  'adult_native_r18',
+]);
+
+function hasAdultSettingTag(tags: readonly unknown[]): boolean {
+  const strTags = tags.filter((t): t is string => typeof t === 'string');
+  return (
+    hasExplicitR18Tag(strTags) ||
+    strTags.some((t) => SETTING_ADULT_TAG_TOKENS.has(t.trim().toLowerCase()))
+  );
+}
+
+function hasInlineAdultRestrictedBlock(text: string): boolean {
+  if (!text) return false;
+  const normalized = text.replace(/\r\n/g, '\n');
+  const baseline = normalized.replace(/\n{3,}/g, '\n\n').trim();
+  return stripRestrictedTextBlocks(normalized, SETTING_ADULT_STRIP_OPTS) !== baseline;
+}
+
 export async function applyAndPersistSettingMd(
   projectDir: string,
   settingId: string,
   actions: readonly SettingMdAction[],
+  hooks?: {
+    beforeWrite?: () => Promise<void>;
+    afterWrite?: () => Promise<void>;
+    nativeSummaryContext?: DocSummaryNativeContext;
+    allowAdult?: boolean;
+    guardMode?: SurgicalGuardMode;
+  },
 ): Promise<AcceptSettingMdResult> {
-  const settingsDir = path.join(projectDir, 'settings');
-  const filePath = path.join(settingsDir, `${settingId}.md`);
-  // Belt-and-suspenders (the safe-slug checks upstream make separators
-  // unreachable, but the final target must provably sit inside settings/).
-  if (!isSafePath(settingsDir, filePath)) {
-    return { ok: false, reason: `目标路径越出了设定文档目录（${filePath}）` };
-  }
+  const persist = async (): Promise<AcceptSettingMdResult> => {
+    const settingsDir = path.join(projectDir, 'settings');
+    const filePath = path.join(settingsDir, `${settingId}.md`);
+    if (!isSafePath(settingsDir, filePath)) {
+      return { ok: false, reason: `目标路径越出了设定文档目录（${filePath}）` };
+    }
 
-  const read = readSettingMdFile(filePath);
-  if (!read.ok) {
-    return {
-      ok: false,
-      reason: `无法读取当前文档（${read.reason}）——请检查文件权限，或确认它是常规文件`,
-    };
-  }
-  const current = read.content;
-  const result = applySettingMdActions(current, actions, { settingId });
-  if (!result.ok) {
-    return {
-      ok: false,
-      reason: `${describeApplyFailure(result)}——文档可能与提议时已发生变化；请重新读取后再重新提议`,
-    };
-  }
+    const read = readSettingMdFile(filePath);
+    if (!read.ok) {
+      return {
+        ok: false,
+        reason: `无法读取当前文档（${read.reason}）——请检查文件权限，或确认它是常规文件`,
+      };
+    }
+    const current = read.content;
+    const result = applySettingMdActionsGuarded(current, actions, {
+      settingId,
+      mode: hooks?.guardMode,
+    });
+    if (!result.ok) {
+      return {
+        ok: false,
+        reason: `${describeGuardedSettingMdFailure(result)}——文档可能与提议时已发生变化；请重新读取后再重新提议`,
+      };
+    }
 
-  mkdirSync(settingsDir, { recursive: true });
-  atomicWriteFileSync(filePath, result.content, 'utf-8');
+    const effectiveAllowAdult =
+      hooks?.allowAdult ?? resolveProjectEffectiveRatingTrack(projectDir).allowAdult;
+    if (
+      !effectiveAllowAdult &&
+      (hasRestrictedFrontmatterDocument(result.content, SETTING_ADULT_STRIP_OPTS) ||
+        hasInlineAdultRestrictedBlock(result.content))
+    ) {
+      return {
+        ok: false,
+        reason:
+          'dual-track-adult-write-denied: 目标设定文档包含限制级内容，当前全龄/公开轨道禁止写入',
+      };
+    }
 
-  // CR-08-16-108：reindexSettingMd 返 boolean（false = 项目未注册跳过索引等非 throw 路径）——
-  // 必须消费返回值，否则 indexed:true 谎称「query_story 现在可检回」。
-  let indexed = false;
+    mkdirSync(settingsDir, { recursive: true });
+    await hooks?.beforeWrite?.();
+    snapshotToLocalHistory(projectDir, filePath, result.content);
+    registerSelfWrite(filePath);
+    atomicWriteFileSync(filePath, result.content, 'utf-8');
+    await hooks?.afterWrite?.();
+
+    // CR-08-16-108：reindexSettingMd 返 boolean（false = 项目未注册跳过索引等非 throw 路径）——
+    // 必须消费返回值，否则 indexed:true 谎称「query_story 现在可检回」。
+    let indexed: boolean;
+    try {
+      indexed = await reindexSettingMd(projectDir, filePath, {
+        nativeSummaryContext: hooks?.nativeSummaryContext,
+      });
+    } catch (err) {
+      if (
+        hooks?.nativeSummaryContext?.enhancedArmed ||
+        hooks?.nativeSummaryContext?.abortSignal.aborted ||
+        isNativeSummaryControlError(err)
+      )
+        throw err;
+      indexed = false;
+      getLogger().warn(
+        { err: err instanceof Error ? err.message : String(err), filePath },
+        '[setting_md] direct reindex failed — file saved, watcher will recover the index',
+      );
+    }
+    try {
+      const { publishDerivedSourceFileBestEffort } = await import('../projectFileIpc');
+      await publishDerivedSourceFileBestEffort(projectDir, filePath, result.content);
+    } catch {
+      /* Best-effort derived bus publication */
+    }
+    const relSettingPath = path.relative(projectDir, filePath).replace(/\\/g, '/');
+    try {
+      notifyUI({ type: 'file:changed', projectPath: projectDir, path: relSettingPath });
+    } catch {
+      // non-fatal when running headless without Electron BrowserWindow
+    }
+    try {
+      scheduleBestEffortSdkNwmPostWriteRefresh({
+        projectPath: projectDir,
+        reason: 'setting_md_update',
+      });
+    } catch {
+      // best-effort
+    }
+    return { ok: true, settingId, filePath, appliedCount: result.appliedCount, indexed };
+  };
+
+  return isProjectLockHeld(projectDir) ? persist() : withProjectLock(projectDir, persist);
+}
+
+function isSettingTargetAdultRestricted(
+  projectDir: string,
+  filePath: string,
+  settingId: string,
+  actions: readonly SettingMdAction[],
+): boolean {
+  const resolveReal = (p: string): string => {
+    const abs = path.resolve(p);
+    if (!existsSync(abs)) return abs;
+    try {
+      return typeof realpathSync.native === 'function'
+        ? realpathSync.native(abs)
+        : realpathSync(abs);
+    } catch {
+      return abs;
+    }
+  };
+  const projectRoot = resolveReal(projectDir);
+  let matKeys: ReadonlySet<string> | undefined;
+  let visKeys: ReadonlySet<string> | undefined;
+  const deps = { getDb, getProject, listProjects };
+  const checkPath = (candidatePath: string): boolean =>
+    isProjectFileAdultRestricted({
+      projectDir,
+      projectRoot,
+      fullPath: candidatePath,
+      resolvedPath: resolveReal(candidatePath),
+      getAdultMaterialKeys: () =>
+        (matKeys ??= collectProjectAdultMaterialRelKeys(projectDir, projectRoot, deps)),
+      getAdultVisualKeys: () =>
+        (visKeys ??= collectProjectAdultVisualAssetRelKeys(projectDir, projectRoot, deps)),
+    });
+  if (checkPath(filePath)) return true;
   try {
-    indexed = await reindexSettingMd(projectDir, filePath);
-  } catch (err) {
-    indexed = false;
-    getLogger().warn(
-      { err: err instanceof Error ? err.message : String(err), filePath },
-      '[setting_md] direct reindex failed — file saved, watcher will recover the index',
-    );
+    for (const entry of listSettingMdFiles(projectDir)) {
+      if (entry.settingId === settingId && checkPath(entry.filePath)) return true;
+    }
+  } catch {
+    /* ignore settings dir scan errors */
   }
-  return { ok: true, settingId, filePath, appliedCount: result.appliedCount, indexed };
+  for (const a of actions) {
+    if ('tags' in a && Array.isArray(a.tags) && hasAdultSettingTag(a.tags)) return true;
+    if (
+      'content' in a &&
+      typeof a.content === 'string' &&
+      (hasRestrictedFrontmatterDocument(a.content, SETTING_ADULT_STRIP_OPTS) ||
+        hasInlineAdultRestrictedBlock(a.content))
+    ) {
+      return true;
+    }
+    if (
+      'replacement' in a &&
+      typeof a.replacement === 'string' &&
+      (hasRestrictedFrontmatterDocument(a.replacement, SETTING_ADULT_STRIP_OPTS) ||
+        hasInlineAdultRestrictedBlock(a.replacement))
+    ) {
+      return true;
+    }
+  }
+  return false;
 }
 
 /**
@@ -228,9 +424,18 @@ export async function applyAndPersistSettingMd(
  * setting_md_patch envelope（before/after 全文由 handler 读当前文件 + 纯代码投影算出），
  * 不写盘——accept 时 shell 重放 actions（见 applyAndPersistSettingMd 注释）。
  */
-export const settingMdUpdateHandler: ToolHandler = async ({ params, projectDir }) => {
-  // Trust-boundary: parse the whole request through the schema (mirror
-  // assetCardsHandlers' per-action parse; invalid shapes surface to the LLM).
+export const settingMdUpdateHandler: ToolHandler = async (ctx) => {
+  const { params, projectDir } = ctx;
+  const rawActions = Array.isArray((params as Record<string, unknown>)?.actions)
+    ? ((params as Record<string, unknown>).actions as unknown[])
+    : [];
+  const forbiddenMeta = findForbiddenUpdateMetaKey(rawActions);
+  if (forbiddenMeta) {
+    return {
+      title: 'setting_md_update',
+      output: `设定文档更新被拒：[frontmatter_span_forbidden] update_meta 禁止修改受保护元数据键 "${forbiddenMeta.key}"（第 ${forbiddenMeta.index + 1} 项操作）。`,
+    };
+  }
   const parsed = settingMdUpdateRequestSchema.safeParse(params);
   if (!parsed.success) {
     const issue = parsed.error.issues[0];
@@ -295,45 +500,93 @@ export const settingMdUpdateHandler: ToolHandler = async ({ params, projectDir }
     };
   }
 
+  const ratingTrack = resolveProjectEffectiveRatingTrack(projectDir, {
+    readContext: ctx.readContext,
+  });
+  if (
+    !ratingTrack.allowAdult &&
+    isSettingTargetAdultRestricted(projectDir, filePath, settingId, actions)
+  ) {
+    return {
+      title: 'setting_md_update',
+      output: `设定文档更新被拒：目标设定文档 "${settingId}" 属于限制级轨道内容，当前全龄/公开轨道禁止写入或提议修改。`,
+      metadata: { ok: false, applied: false, reason: 'dual-track-adult-write-denied', settingId },
+    };
+  }
+
   // ── autoApply path: direct persist under the project lock ──
   if (autoApply) {
-    try {
-      return await withProjectLock(projectDir, async () => {
-        const result = await applyAndPersistSettingMd(projectDir, settingId, actions);
+    return applyNativeFormalSource(
+      ctx,
+      'setting_md_update',
+      [{ domain: 'setting', id: settingId }],
+      async (writer) => {
+        if (resolveSettingMdTarget(projectDir, params) !== settingId)
+          throw new Error('workbench-setting-target-drift');
+        const before = readNativeConsumedFile(filePath, projectDir);
+        if (
+          !ratingTrack.allowAdult &&
+          before.bytes &&
+          hasRestrictedFrontmatterDocument(before.bytes.toString('utf8'), {
+            stripAuthorOnly: false,
+            stripAdultOnly: true,
+          })
+        ) {
+          throw new Error('dual-track-adult-write-denied');
+        }
+        const { prepareNativeDocSummaryContextForProject } = await import(
+          '../../runtime/piDurable/dialogueHostRegistry'
+        );
+        const nativeSummaryContext = await prepareNativeDocSummaryContextForProject({
+          context: ctx,
+          toolId: 'setting_md_update',
+          filePath,
+        });
+        const result = await applyAndPersistSettingMd(projectDir, settingId, actions, {
+          nativeSummaryContext,
+          allowAdult: ratingTrack.allowAdult,
+          beforeWrite: async () => {
+            await writer.assertCurrent();
+            const fresh = readNativeConsumedFile(filePath, projectDir);
+            if (JSON.stringify(fresh.source) !== JSON.stringify(before.source))
+              throw new Error('workbench-setting-before-write-drift');
+            writer.markEffectStarted();
+          },
+          afterWrite: async () => {
+            const after = readNativeConsumedFile(filePath, projectDir);
+            await writer.recordMutation(
+              nativeSettingFileMutation(
+                settingId,
+                `settings/${settingId}.md`,
+                before.source,
+                after.source,
+              ),
+            );
+          },
+        });
         if (!result.ok) {
-          return { title: 'setting_md_update', output: `设定文档更新被拒：${result.reason}。未做任何改动。` };
+          const denied = result.reason.startsWith('dual-track-adult-write-denied');
+          return {
+            output: `设定文档更新被拒：${result.reason}。`,
+            noEffect: true,
+            metadata: {
+              ok: false,
+              ...(denied ? { reason: 'dual-track-adult-write-denied', settingId } : {}),
+            },
+          };
         }
         return {
-          title: `setting_md_update: ${settingId}`,
-          output:
-            `设定文档已生效（${summarizeActions(actions)}）→ ${result.filePath}` +
-            (result.indexed
-              ? '。已同步更新检索，现在可检索到该文档。'
-              // CR-08-16-108：false 含「项目未注册跳过索引」与 reindex throw 两态——统一真话：
-              // 已保存但未索引，watcher / 手动 rebuild 兜底。
-              : '。已保存但尚未同步检索（项目未注册或索引重建失败）——设定文档监视器或手动重建会补上，检索可能暂时找不到它。'),
+          output: `设定文档已保存（${summarizeActions(actions)}）→ ${result.filePath}。${result.indexed ? '检索已更新。' : '检索尚未更新，请使用现有重建入口修复索引。'}`,
           metadata: {
-            ok: true,
-            applied: true,
             settingId,
             filePath: result.filePath,
             appliedCount: result.appliedCount,
             indexed: result.indexed,
-            // Batch rows (BatchReportCard L1) read metadata.filePath via toolSummary.
             summary: `settings/${settingId}.md · ${summarizeActions(actions)}`,
           },
         };
-      });
-    } catch (err) {
-      // Graceful (mirror emotionCurveHandlers autoApply catch): a lock/fs
-      // failure never throws out of the handler.
-      const reason = err instanceof Error ? err.message : String(err);
-      getLogger().warn({ err: reason, projectDir }, '[setting_md] autoApply landing failed');
-      return {
-        title: 'setting_md_update',
-        output: `设定文档自动生效失败：${reason}。未做任何改动。`,
-      };
-    }
+      },
+    );
   }
 
   // ── suggest path (default): project only, never write ──
@@ -349,11 +602,22 @@ export const settingMdUpdateHandler: ToolHandler = async ({ params, projectDir }
     };
   }
   const current = read.content;
-  const result = applySettingMdActions(current, actions, { settingId });
+  const result = applySettingMdActionsGuarded(current, actions, { settingId });
   if (!result.ok) {
     return {
       title: 'setting_md_update',
-      output: `设定文档更新被拒：${describeApplyFailure(result)}。未暂存任何改动——请修正操作（重新读取文档、引用精确原文）后重试。`,
+      output: `设定文档更新被拒：${describeGuardedSettingMdFailure(result)}。未暂存任何改动——请修正操作（重新读取文档、引用精确原文）后重试。`,
+    };
+  }
+  if (
+    !ratingTrack.allowAdult &&
+    (hasRestrictedFrontmatterDocument(result.content, SETTING_ADULT_STRIP_OPTS) ||
+      hasInlineAdultRestrictedBlock(result.content))
+  ) {
+    return {
+      title: 'setting_md_update',
+      output: `设定文档更新被拒：目标设定文档 "${settingId}" 属于限制级轨道内容，当前全龄/公开轨道禁止写入或提议修改。`,
+      metadata: { ok: false, applied: false, reason: 'dual-track-adult-write-denied', settingId },
     };
   }
   const created = current === undefined;
@@ -361,7 +625,8 @@ export const settingMdUpdateHandler: ToolHandler = async ({ params, projectDir }
     title: `setting_md_update: ${settingId}`,
     output:
       `设定文档更新已备好（${created ? '新建文档' : '编辑'}：${summarizeActions(actions)}）。` +
-      '请在对话内的对照卡审阅——确认后写入 settings/' + `${settingId}.md 并同步更新检索。`,
+      '请在对话内的对照卡审阅——确认后写入 settings/' +
+      `${settingId}.md 并同步更新检索。`,
     metadata: {
       type: 'setting_md_patch',
       settingId,
@@ -372,6 +637,7 @@ export const settingMdUpdateHandler: ToolHandler = async ({ params, projectDir }
       before: current ?? '',
       after: result.content,
       created,
+      ...(read.byteSha256 === undefined ? {} : { baselineByteSha256: read.byteSha256 }),
       summary: `settings/${settingId}.md · ${created ? '新建' : '编辑'} · ${summarizeActions(actions)}`,
     },
   };

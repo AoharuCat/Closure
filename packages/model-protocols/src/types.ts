@@ -1,10 +1,14 @@
-import type { GenerationLane, ModelProtocol } from '@orison/shared-contracts';
+import type { GenerationLane, ModelProtocol } from '@closure/shared-contracts';
 // type-only：usageSink 零运行时依赖（只 type-import shared-contracts），types 引它
 // 不进任何环（errors.ts↔generate.ts 既有 documented deliberate cycle 勿再挂新边）。
 import type { AttemptMeteringRecord } from './usageSink';
 
 export type ProtocolCallContext = {
   signal?: AbortSignal;
+  /** Native image operations own retry/reconcile; never resend a billable image request internally. */
+  imageAttemptPolicy?: 'single-dispatch';
+  /** Native embedding attempts reserve and settle each physical request themselves. */
+  embeddingAttemptPolicy?: 'single-dispatch';
   /**
    * Dispatch lane (dogfood R2 #7): selects the streaming first-event window
    * (interactive 60s vs background 240s) and gates the bounded non-streaming
@@ -68,4 +72,6 @@ export type ListModelsRequest = {
   headers?: Record<string, string>;
   /** Skip TLS verification for this discovery request (09-12 子3) — per-request undici dispatcher. */
   insecure?: boolean;
+  /** Optional fetch implementation override (e.g. Electron `systemFetch` for OS proxy / Keychain CA support). */
+  fetch?: typeof globalThis.fetch;
 };

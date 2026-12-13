@@ -46,7 +46,7 @@ export const createTasksSlice: StateCreator<
         type: 'outline.rewrite',
         name: 'Rewrite Current Passage',
         description: instruction,
-        input: instruction
+        input: instruction,
       };
 
       const { taskId } = await adapter.submitTask(request);
@@ -77,10 +77,7 @@ export const createTasksSlice: StateCreator<
       if (!task?.result?.outputPayload?.operations) return;
 
       set({
-        acceptedPatches: [
-          ...get().acceptedPatches,
-          ...task.result.outputPayload.operations,
-        ],
+        acceptedPatches: [...get().acceptedPatches, ...task.result.outputPayload.operations],
         currentTask: null,
       });
     },

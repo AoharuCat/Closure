@@ -163,7 +163,14 @@ describe('brief-reviewer 节点', () => {
           verdict: 'revise',
           summary: '第二次给对了',
           // 带 hard finding——verdict 归一（soft-only → pass）不触发，钉「重试产物 canonical revise」。
-          findings: [{ dimension: 'writability', severity: 'hard', grounding: 'chapterBrief.plotPoints', note: 'goal 无场次支撑' }],
+          findings: [
+            {
+              dimension: 'writability',
+              severity: 'hard',
+              grounding: 'chapterBrief.plotPoints',
+              note: 'goal 无场次支撑',
+            },
+          ],
         }),
       );
     const node = createBriefReviewerNode({ generate });
@@ -175,12 +182,14 @@ describe('brief-reviewer 节点', () => {
     expect((result.artifact as { verdict: string }).verdict).toBe('revise');
   });
 
-  it('findings 缺 note / grounding 空串 → schema 拒 → 重试 → graceful skipped pass-through', async () => {
+  it('P1-7 fail-closed: findings 缺 note / grounding 空串 → schema 拒 → 重试 → error artifact 阻塞，不再 skipped 假放行', async () => {
     const generate = vi.fn<GenerateFn>(async () => ({
       content: JSON.stringify({
         verdict: 'revise',
         summary: 'x',
-        findings: [{ dimension: 'red-line', severity: 'hard', grounding: '', note: '缺 grounding' }],
+        findings: [
+          { dimension: 'red-line', severity: 'hard', grounding: '', note: '缺 grounding' },
+        ],
       }),
       finishReason: 'stop',
     }));
@@ -188,19 +197,23 @@ describe('brief-reviewer 节点', () => {
 
     const result = await node.run({ run: makeRun(RUN_FIXTURE), requirement: '' });
 
-    // 两轮均败（MAX_ATTEMPTS=2）→ wrapper 转 skipped pass-through（CR-E3 mirror：不破链）
     expect(generate).toHaveBeenCalledTimes(2);
     expect(result.stateKey).toBe(PLAN_REVIEW_KEY);
     expect(result.artifact).toMatchObject({
-      verdict: 'pass',
-      findings: [],
-      skipped: true,
+      error: true,
+      nodeId: 'brief-reviewer-node',
     });
-    // 永不假 pass 须区分：skipped 标记在场（非 clean pass）
-    expect((result.artifact as { skipped?: true }).skipped).toBe(true);
+    expect((result.artifact as { verdict?: string }).verdict).not.toBe('pass');
+    expect((result.artifact as { skipped?: boolean }).skipped).toBeUndefined();
+    expect(String((result.artifact as { message?: string }).message ?? '')).toContain(
+      'fail-closed',
+    );
+    expect(String((result.artifact as { message?: string }).message ?? '')).toContain(
+      'brief-reviewer-node',
+    );
   });
 
-  it('graceful: LLM 全失败（畸形输出）→ skipped pass-through 直通写作', async () => {
+  it('P1-7 fail-closed: LLM 全失败（畸形输出）→ error artifact 阻断，不放行写作', async () => {
     const generate = vi.fn<GenerateFn>(async () => ({
       content: '不是 JSON',
       finishReason: 'stop',
@@ -210,7 +223,49 @@ describe('brief-reviewer 节点', () => {
     const result = await node.run({ run: makeRun(RUN_FIXTURE), requirement: '' });
 
     expect(result.stateKey).toBe(PLAN_REVIEW_KEY);
-    expect(result.artifact).toMatchObject({ verdict: 'pass', skipped: true, findings: [] });
+    expect(result.artifact).toMatchObject({
+      error: true,
+      nodeId: 'brief-reviewer-node',
+    });
+    expect((result.artifact as { verdict?: string }).verdict).not.toBe('pass');
+    expect((result.artifact as { skipped?: boolean }).skipped).toBeUndefined();
+  });
+
+  it('P1-7 结构化重编修补：revise finding 中的 mustHideAdditions/doNotWriteAdditions/constraintPatches 保留到 plan_review', async () => {
+    const generate = vi.fn<GenerateFn>(async () =>
+      makeOkResult({
+        verdict: 'revise',
+        summary: '需补充隐瞒与禁写边界',
+        findings: [
+          {
+            dimension: 'info-gap-control',
+            severity: 'hard',
+            grounding: 'chapterBrief.mustHide',
+            note: '不得让配角看出主角持有密钥',
+            mustHideAdditions: ['主角持有青铜密钥一事'],
+            doNotWriteAdditions: ['配角直接点破密钥来源'],
+            constraintPatches: ['对话仅限试探，不得摊牌'],
+          },
+        ],
+      }),
+    );
+    const node = createBriefReviewerNode({ generate });
+
+    const result = await node.run({ run: makeRun(RUN_FIXTURE), requirement: '' });
+
+    expect(result.stateKey).toBe(PLAN_REVIEW_KEY);
+    expect(result.artifact).toMatchObject({
+      verdict: 'revise',
+      findings: [
+        {
+          dimension: 'info-gap-control',
+          severity: 'hard',
+          mustHideAdditions: ['主角持有青铜密钥一事'],
+          doNotWriteAdditions: ['配角直接点破密钥来源'],
+          constraintPatches: ['对话仅限试探，不得摊牌'],
+        },
+      ],
+    });
   });
 
   it('buildPrompt: episodeOutlines 机械截取（本章 ±1，远章剔除）+ currentEpisodeId + 其余三 vars 注入', async () => {
@@ -250,11 +305,13 @@ describe('brief-reviewer 节点', () => {
 
     const [messages] = generate.mock.calls[0];
     const userContent = messages[0]?.content ?? '';
-    expect(userContent).toContain('"episodes":[]');
+    expect(userContent).toContain('episodes: []');
   });
 
   it('契约：requiredArtifactKeys=[chapter_brief] + producedArtifactKeys=[plan_review]', () => {
-    const node = createBriefReviewerNode({ generate: vi.fn<GenerateFn>(async () => makeOkResult({})) });
+    const node = createBriefReviewerNode({
+      generate: vi.fn<GenerateFn>(async () => makeOkResult({})),
+    });
     expect(node.contract).toMatchObject({
       nodeId: 'brief-reviewer-node',
       requiredArtifactKeys: ['chapter_brief'],
@@ -273,8 +330,18 @@ describe('brief-reviewer 节点', () => {
         verdict: 'revise',
         summary: '节奏偏紧',
         findings: [
-          { dimension: 'pacing', severity: 'soft', grounding: 'chapterBrief.pacing', note: '连续高潮无喘息' },
-          { dimension: 'drama-quality', severity: 'soft', grounding: 'chapterBrief.goal', note: '目标可欲性一般' },
+          {
+            dimension: 'pacing',
+            severity: 'soft',
+            grounding: 'chapterBrief.pacing',
+            note: '连续高潮无喘息',
+          },
+          {
+            dimension: 'drama-quality',
+            severity: 'soft',
+            grounding: 'chapterBrief.goal',
+            note: '目标可欲性一般',
+          },
         ],
       }),
     );
@@ -304,7 +371,14 @@ describe('brief-reviewer 节点', () => {
       makeOkResult({
         verdict: 'revise',
         summary: '可写性缺陷',
-        findings: [{ dimension: 'writability', severity: 'hard', grounding: 'chapterBrief.plotPoints', note: 'goal 无场次支撑' }],
+        findings: [
+          {
+            dimension: 'writability',
+            severity: 'hard',
+            grounding: 'chapterBrief.plotPoints',
+            note: 'goal 无场次支撑',
+          },
+        ],
       }),
     );
     const nodeHard = createBriefReviewerNode({ generate: hardOnly });
@@ -316,7 +390,14 @@ describe('brief-reviewer 节点', () => {
       makeOkResult({
         verdict: 'escalate',
         summary: '规划与题材根基冲突',
-        findings: [{ dimension: 'book-fit', severity: 'soft', grounding: 'genreContract.commitments[0]', note: '方向冲突两可' }],
+        findings: [
+          {
+            dimension: 'book-fit',
+            severity: 'soft',
+            grounding: 'genreContract.commitments[0]',
+            note: '方向冲突两可',
+          },
+        ],
       }),
     );
     const nodeEsc = createBriefReviewerNode({ generate: esc });

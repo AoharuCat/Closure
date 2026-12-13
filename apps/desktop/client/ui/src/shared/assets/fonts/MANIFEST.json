@@ -1,0 +1,511 @@
+{
+  "schema_version": 1,
+  "conversion": {
+    "script": "scripts/build-bundled-fonts.py",
+    "dependencies": {
+      "fonttools": "4.51.0",
+      "Brotli": "1.0.9"
+    },
+    "woff2_table_transforms": [],
+    "subsetting": false,
+    "font_names_unchanged": true,
+    "timestamp_recalculation": false,
+    "command": "python scripts/build-bundled-fonts.py"
+  },
+  "downloads": {
+    "GoogleSans-v14.000.zip": {
+      "url": "https://github.com/googlefonts/googlesans/releases/download/v14.000/GoogleSans-v14.000.zip",
+      "bytes": 34886516,
+      "sha256": "d338f0e74f5eabead86a85b87edf4cc50cd6561196dbe173d1db4139e95b3ca7"
+    },
+    "NotoSansSC-VF.ttf": {
+      "url": "https://raw.githubusercontent.com/notofonts/noto-cjk/523d033d6cb47f4a80c58a35753646f5c3608a78/Sans/Variable/TTF/Subset/NotoSansSC-VF.ttf",
+      "bytes": 17773132,
+      "sha256": "d68bafcb48a2707749396aa12bbbd833cb70401f3a9a689fd2902c7e0d295964",
+      "git_blob_sha1": "5371a543be5fc670c7cdee9760c03554ee3e9b8e"
+    },
+    "GoogleSansCode-v7.001.zip": {
+      "url": "https://github.com/googlefonts/googlesans-code/releases/download/v7.001/GoogleSansCode-v7.001.zip",
+      "bytes": 248337,
+      "sha256": "eebba2a438882396e8530cad6d6cb80182b0afb6e9e0ad07b7340359a53ba2e9"
+    },
+    "GoogleSans-OFL.txt": {
+      "url": "https://raw.githubusercontent.com/googlefonts/googlesans/5c8f512c5fb42a7be099b951a7c097f96209c78e/OFL.txt",
+      "bytes": 4397,
+      "sha256": "831b6e041705873c3e6efb18c4c96202bc41c8be42a456d3d26c47abf14816d0"
+    },
+    "GoogleSans-TRADEMARKS.txt": {
+      "url": "https://raw.githubusercontent.com/googlefonts/googlesans/5c8f512c5fb42a7be099b951a7c097f96209c78e/TRADEMARKS.txt",
+      "bytes": 1471,
+      "sha256": "9b75a5efcc2de1e1aa214a896c4d58a5544c1d88cb1e3fb7a42281404ff10708"
+    },
+    "NotoSansSC-OFL.txt": {
+      "url": "https://raw.githubusercontent.com/notofonts/noto-cjk/523d033d6cb47f4a80c58a35753646f5c3608a78/LICENSE",
+      "bytes": 4301,
+      "sha256": "6a73f9541c2de74158c0e7cf6b0a58ef774f5a780bf191f2d7ec9cc53efe2bf2"
+    }
+  },
+  "fonts": [
+    {
+      "file": "google-sans.woff2",
+      "family": "Google Sans",
+      "version": "14.000",
+      "style": "normal",
+      "release_tag": "v14.000",
+      "source_commit": "5c8f512c5fb42a7be099b951a7c097f96209c78e",
+      "download": "GoogleSans-v14.000.zip",
+      "member": "build/GoogleSans/variable/GoogleSans[GRAD,opsz,wght].ttf",
+      "source_bytes": 4974940,
+      "source_sha256": "d0a87d835a944b8b40d0e82a5651bb59ab97b936a2aeed5946eb57e7b2a3a90a",
+      "license": "GoogleSans-OFL.txt",
+      "source_url": "https://github.com/googlefonts/googlesans/releases/download/v14.000/GoogleSans-v14.000.zip",
+      "woff2_bytes": 1645788,
+      "woff2_sha256": "d275dc068c3574d66f975155897c1c37e4e9ce8f71dacbab08c43501b436d31f",
+      "names": {
+        "0": ["Copyright 2025 The Google Sans Project Authors (github.com/googlefonts/googlesans)"],
+        "1": ["Google Sans"],
+        "2": ["Regular"],
+        "3": ["14.000;GOOG;GoogleSans-Regular"],
+        "4": ["Google Sans Regular"],
+        "5": ["Version 14.000;[08f2ac800]"],
+        "6": ["GoogleSans-Regular"],
+        "7": ["“Google” and “Google Sans” are trademarks of Google LLC."],
+        "8": ["Google LLC"],
+        "9": ["Google Sans Authors"],
+        "11": ["https://design.google"],
+        "13": [
+          "This Font Software is licensed under the SIL Open Font License, Version 1.1. This license is available with a FAQ at: https://openfontlicense.org"
+        ],
+        "14": ["https://openfontlicense.org"],
+        "16": [],
+        "17": []
+      },
+      "font_revision": 14.0,
+      "units_per_em": 1000,
+      "glyph_count": 8311,
+      "best_cmap_codepoints": 3749,
+      "axes": [
+        {
+          "tag": "opsz",
+          "min": 17.0,
+          "default": 18.0,
+          "max": 18.0
+        },
+        {
+          "tag": "wght",
+          "min": 400.0,
+          "default": 400.0,
+          "max": 700.0
+        },
+        {
+          "tag": "GRAD",
+          "min": -50.0,
+          "default": 0.0,
+          "max": 200.0
+        }
+      ],
+      "verification": {
+        "whole_font_no_subsetting": true,
+        "all_retained_sfnt_tables_byte_identical": [
+          "BASE",
+          "GDEF",
+          "GPOS",
+          "GSUB",
+          "HVAR",
+          "MVAR",
+          "OS/2",
+          "STAT",
+          "avar",
+          "cmap",
+          "fvar",
+          "gasp",
+          "glyf",
+          "gvar",
+          "head",
+          "hhea",
+          "hmtx",
+          "loca",
+          "maxp",
+          "name",
+          "post",
+          "prep"
+        ],
+        "omitted_tables": {},
+        "head_exceptions": ["checkSumAdjustment", "flags bit 11 (WOFF2 compression flag)"],
+        "ascii_default_advances_monospace": false
+      }
+    },
+    {
+      "file": "google-sans-italic.woff2",
+      "family": "Google Sans",
+      "version": "14.000",
+      "style": "italic",
+      "release_tag": "v14.000",
+      "source_commit": "5c8f512c5fb42a7be099b951a7c097f96209c78e",
+      "download": "GoogleSans-v14.000.zip",
+      "member": "build/GoogleSans/variable/GoogleSans-Italic[GRAD,opsz,wght].ttf",
+      "source_bytes": 5079424,
+      "source_sha256": "b6662abd2131cad1b248750149a7f2b644f871ebcc9af7fe4cd1135cd290b6d1",
+      "license": "GoogleSans-OFL.txt",
+      "source_url": "https://github.com/googlefonts/googlesans/releases/download/v14.000/GoogleSans-v14.000.zip",
+      "woff2_bytes": 1793248,
+      "woff2_sha256": "3e1d38fa66ed0002a1bbd3bbcff203c3db94f2d995071f29964e4951e3407625",
+      "names": {
+        "0": ["Copyright 2025 The Google Sans Project Authors (github.com/googlefonts/googlesans)"],
+        "1": ["Google Sans"],
+        "2": ["Italic"],
+        "3": ["14.000;GOOG;GoogleSans-Italic"],
+        "4": ["Google Sans Italic"],
+        "5": ["Version 14.000;[08f2ac800]"],
+        "6": ["GoogleSans-Italic"],
+        "7": ["“Google” and “Google Sans” are trademarks of Google LLC."],
+        "8": ["Google LLC"],
+        "9": ["Google Sans Authors"],
+        "11": ["https://design.google"],
+        "13": [
+          "This Font Software is licensed under the SIL Open Font License, Version 1.1. This license is available with a FAQ at: https://openfontlicense.org"
+        ],
+        "14": ["https://openfontlicense.org"],
+        "16": [],
+        "17": []
+      },
+      "font_revision": 14.0,
+      "units_per_em": 1000,
+      "glyph_count": 7520,
+      "best_cmap_codepoints": 3281,
+      "axes": [
+        {
+          "tag": "opsz",
+          "min": 17.0,
+          "default": 18.0,
+          "max": 18.0
+        },
+        {
+          "tag": "wght",
+          "min": 400.0,
+          "default": 400.0,
+          "max": 700.0
+        },
+        {
+          "tag": "GRAD",
+          "min": -50.0,
+          "default": 0.0,
+          "max": 200.0
+        }
+      ],
+      "verification": {
+        "whole_font_no_subsetting": true,
+        "all_retained_sfnt_tables_byte_identical": [
+          "BASE",
+          "GDEF",
+          "GPOS",
+          "GSUB",
+          "HVAR",
+          "MVAR",
+          "OS/2",
+          "STAT",
+          "avar",
+          "cmap",
+          "fvar",
+          "gasp",
+          "glyf",
+          "gvar",
+          "head",
+          "hhea",
+          "hmtx",
+          "loca",
+          "maxp",
+          "name",
+          "post",
+          "prep"
+        ],
+        "omitted_tables": {},
+        "head_exceptions": ["checkSumAdjustment", "flags bit 11 (WOFF2 compression flag)"],
+        "ascii_default_advances_monospace": false
+      }
+    },
+    {
+      "file": "noto-sans-sc.woff2",
+      "family": "Noto Sans SC",
+      "version": "2.004",
+      "style": "normal",
+      "release_tag": "Sans2.004",
+      "source_commit": "523d033d6cb47f4a80c58a35753646f5c3608a78",
+      "download": "NotoSansSC-VF.ttf",
+      "member": null,
+      "source_bytes": 17773132,
+      "source_sha256": "d68bafcb48a2707749396aa12bbbd833cb70401f3a9a689fd2902c7e0d295964",
+      "license": "NotoSansSC-OFL.txt",
+      "source_url": "https://raw.githubusercontent.com/notofonts/noto-cjk/523d033d6cb47f4a80c58a35753646f5c3608a78/Sans/Variable/TTF/Subset/NotoSansSC-VF.ttf",
+      "woff2_bytes": 8493176,
+      "woff2_sha256": "3e05db7b66f0cc3f9671c6aead3da4af166eae561b8686fb18ed2847b8a5a426",
+      "names": {
+        "0": ["© 2014-2021 Adobe (http://www.adobe.com/), with Reserved Font Name 'Source'."],
+        "1": ["Noto Sans SC"],
+        "2": ["Regular"],
+        "3": ["2.004;ADBO;NotoSansSC-Thin;ADOBE"],
+        "4": ["Noto Sans SC"],
+        "5": ["Version 2.004;hotconv 1.0.118;makeotfexe 2.5.65603"],
+        "6": ["NotoSansSC-Thin"],
+        "7": ["Source is a trademark of Adobe in the United States and/or other countries."],
+        "8": ["Adobe"],
+        "9": [
+          "Ryoko NISHIZUKA 西塚涼子 (kana, bopomofo & ideographs); Paul D. Hunt (Latin, Greek & Cyrillic); Sandoll Communications 산돌커뮤니케이션, Soo-young JANG 장수영 & Joo-yeon KANG 강주연 (hangul elements, letters & syllables)"
+        ],
+        "11": ["http://www.adobe.com/type/"],
+        "13": [
+          "This Font Software is licensed under the SIL Open Font License, Version 1.1. This Font Software is distributed on an \"AS IS\" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied. See the SIL Open Font License for the specific language, permissions and limitations governing your use of this Font Software."
+        ],
+        "14": ["http://scripts.sil.org/OFL"],
+        "16": [],
+        "17": ["Thin"]
+      },
+      "font_revision": 2.003997802734375,
+      "units_per_em": 1000,
+      "glyph_count": 31036,
+      "best_cmap_codepoints": 30890,
+      "axes": [
+        {
+          "tag": "wght",
+          "min": 100.0,
+          "default": 100.0,
+          "max": 900.0
+        }
+      ],
+      "verification": {
+        "whole_font_no_subsetting": true,
+        "all_retained_sfnt_tables_byte_identical": [
+          "BASE",
+          "GDEF",
+          "GPOS",
+          "GSUB",
+          "HVAR",
+          "OS/2",
+          "STAT",
+          "avar",
+          "cmap",
+          "fvar",
+          "glyf",
+          "gvar",
+          "head",
+          "hhea",
+          "hmtx",
+          "loca",
+          "maxp",
+          "name",
+          "post",
+          "vhea",
+          "vmtx"
+        ],
+        "omitted_tables": {
+          "DSIG": "Empty signature table (version 1, zero signatures); dropped by WOFF2 encoder"
+        },
+        "head_exceptions": ["checkSumAdjustment", "flags bit 11 (WOFF2 compression flag)"],
+        "ascii_default_advances_monospace": false
+      }
+    },
+    {
+      "file": "google-sans-code.woff2",
+      "family": "Google Sans Code",
+      "version": "7.001",
+      "style": "normal",
+      "release_tag": "v7.001",
+      "source_commit": "f9e36cea20d34ecc9b61c09609fe02e1438364fc",
+      "download": "GoogleSansCode-v7.001.zip",
+      "member": "GoogleSansCode[MONO,wght].ttf",
+      "source_bytes": 268264,
+      "source_sha256": "74642762fae66d5883077794a763e1086394b8cb72f2623e456e06359dc5c64b",
+      "license": "GoogleSansCode-OFL.txt",
+      "source_url": "https://github.com/googlefonts/googlesans-code/releases/download/v7.001/GoogleSansCode-v7.001.zip",
+      "woff2_bytes": 95588,
+      "woff2_sha256": "e8bf4d8c24de1a23a2abc06860e672de1ab82ee13b87832d765d5110edeadf42",
+      "names": {
+        "0": [
+          "Copyright 2026 The Google Sans Code Project Authors (github.com/googlefonts/googlesans-code)"
+        ],
+        "1": ["Google Sans Code"],
+        "2": ["Regular"],
+        "3": ["7.001;GOOG;GoogleSansCode-Regular"],
+        "4": ["Google Sans Code Regular"],
+        "5": ["Version 7.001"],
+        "6": ["GoogleSansCode-Regular"],
+        "7": ["“Google”, “Google Sans” and “Google Sans Code” are trademarks of Google LLC."],
+        "8": ["Google LLC"],
+        "9": ["Google Sans Code Authors"],
+        "11": ["https://design.google"],
+        "13": [
+          "This Font Software is licensed under the SIL Open Font License, Version 1.1. This license is available with a FAQ at: https://openfontlicense.org"
+        ],
+        "14": ["https://openfontlicense.org"],
+        "16": [],
+        "17": []
+      },
+      "font_revision": 7.001007080078125,
+      "units_per_em": 2000,
+      "glyph_count": 691,
+      "best_cmap_codepoints": 674,
+      "axes": [
+        {
+          "tag": "wght",
+          "min": 300.0,
+          "default": 400.0,
+          "max": 800.0
+        },
+        {
+          "tag": "MONO",
+          "min": 0.0,
+          "default": 1.0,
+          "max": 1.0
+        }
+      ],
+      "verification": {
+        "whole_font_no_subsetting": true,
+        "all_retained_sfnt_tables_byte_identical": [
+          "BASE",
+          "GDEF",
+          "GPOS",
+          "GSUB",
+          "HVAR",
+          "MVAR",
+          "OS/2",
+          "STAT",
+          "cmap",
+          "fvar",
+          "gasp",
+          "glyf",
+          "gvar",
+          "head",
+          "hhea",
+          "hmtx",
+          "loca",
+          "maxp",
+          "name",
+          "post"
+        ],
+        "omitted_tables": {},
+        "head_exceptions": ["checkSumAdjustment", "flags bit 11 (WOFF2 compression flag)"],
+        "ascii_default_advances_monospace": true
+      }
+    },
+    {
+      "file": "google-sans-code-italic.woff2",
+      "family": "Google Sans Code",
+      "version": "7.001",
+      "style": "italic",
+      "release_tag": "v7.001",
+      "source_commit": "f9e36cea20d34ecc9b61c09609fe02e1438364fc",
+      "download": "GoogleSansCode-v7.001.zip",
+      "member": "GoogleSansCode-Italic[MONO,wght].ttf",
+      "source_bytes": 284556,
+      "source_sha256": "57d0d5fb5868b33a5802fed8a36197197f95014dd775836e176045cf81e60dfe",
+      "license": "GoogleSansCode-OFL.txt",
+      "source_url": "https://github.com/googlefonts/googlesans-code/releases/download/v7.001/GoogleSansCode-v7.001.zip",
+      "woff2_bytes": 110456,
+      "woff2_sha256": "e89191f6dba5aec19a715250947ae0a007d1db45097bcb7a4073cc2d2de70299",
+      "names": {
+        "0": [
+          "Copyright 2026 The Google Sans Code Project Authors (github.com/googlefonts/googlesans-code)"
+        ],
+        "1": ["Google Sans Code"],
+        "2": ["Italic"],
+        "3": ["7.001;GOOG;GoogleSansCode-Italic"],
+        "4": ["Google Sans Code Italic"],
+        "5": ["Version 7.001"],
+        "6": ["GoogleSansCode-Italic"],
+        "7": ["“Google”, “Google Sans” and “Google Sans Code” are trademarks of Google LLC."],
+        "8": ["Google LLC"],
+        "9": ["Google Sans Code Authors"],
+        "11": ["https://design.google"],
+        "13": [
+          "This Font Software is licensed under the SIL Open Font License, Version 1.1. This license is available with a FAQ at: https://openfontlicense.org"
+        ],
+        "14": ["https://openfontlicense.org"],
+        "16": [],
+        "17": []
+      },
+      "font_revision": 7.001007080078125,
+      "units_per_em": 2000,
+      "glyph_count": 693,
+      "best_cmap_codepoints": 674,
+      "axes": [
+        {
+          "tag": "wght",
+          "min": 300.0,
+          "default": 400.0,
+          "max": 800.0
+        },
+        {
+          "tag": "MONO",
+          "min": 0.0,
+          "default": 1.0,
+          "max": 1.0
+        }
+      ],
+      "verification": {
+        "whole_font_no_subsetting": true,
+        "all_retained_sfnt_tables_byte_identical": [
+          "BASE",
+          "GDEF",
+          "GPOS",
+          "GSUB",
+          "HVAR",
+          "MVAR",
+          "OS/2",
+          "STAT",
+          "cmap",
+          "fvar",
+          "gasp",
+          "glyf",
+          "gvar",
+          "head",
+          "hhea",
+          "hmtx",
+          "loca",
+          "maxp",
+          "name",
+          "post"
+        ],
+        "omitted_tables": {},
+        "head_exceptions": ["checkSumAdjustment", "flags bit 11 (WOFF2 compression flag)"],
+        "ascii_default_advances_monospace": true
+      }
+    }
+  ],
+  "licenses": [
+    {
+      "file": "LICENSES/fonts/GoogleSans-OFL.txt",
+      "bytes": 4397,
+      "sha256": "831b6e041705873c3e6efb18c4c96202bc41c8be42a456d3d26c47abf14816d0",
+      "source_url": "https://raw.githubusercontent.com/googlefonts/googlesans/5c8f512c5fb42a7be099b951a7c097f96209c78e/OFL.txt"
+    },
+    {
+      "file": "LICENSES/fonts/GoogleSans-TRADEMARKS.txt",
+      "bytes": 1471,
+      "sha256": "9b75a5efcc2de1e1aa214a896c4d58a5544c1d88cb1e3fb7a42281404ff10708",
+      "source_url": "https://raw.githubusercontent.com/googlefonts/googlesans/5c8f512c5fb42a7be099b951a7c097f96209c78e/TRADEMARKS.txt"
+    },
+    {
+      "file": "LICENSES/fonts/NotoSansSC-OFL.txt",
+      "bytes": 4301,
+      "sha256": "6a73f9541c2de74158c0e7cf6b0a58ef774f5a780bf191f2d7ec9cc53efe2bf2",
+      "source_url": "https://raw.githubusercontent.com/notofonts/noto-cjk/523d033d6cb47f4a80c58a35753646f5c3608a78/LICENSE"
+    },
+    {
+      "file": "LICENSES/fonts/GoogleSansCode-OFL.txt",
+      "bytes": 4396,
+      "sha256": "ff8f4fbc4f1a71c7d4c6481c48dc2b21c43f8dc15872536667fee45c15d20928",
+      "source_url": "https://github.com/googlefonts/googlesans-code/releases/download/v7.001/GoogleSansCode-v7.001.zip",
+      "archive_member": "OFL.txt"
+    },
+    {
+      "file": "LICENSES/fonts/FONT-NOTICES.txt",
+      "bytes": 4340,
+      "sha256": "f93217ddba5189a3f6bbed1a22678e7a213089510cc46d7ffedf41936802dad2",
+      "source": "Original fonts' embedded name tables; copied verbatim"
+    }
+  ],
+  "totals": {
+    "selected_ttf_bytes": 28380316,
+    "woff2_bytes": 12138256
+  }
+}

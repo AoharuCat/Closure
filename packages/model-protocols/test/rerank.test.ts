@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { ResolvedModel } from '@orison/shared-contracts';
+import type { ResolvedModel } from '@closure/shared-contracts';
 import { rerank, ProtocolHttpError } from '../src';
 
 const ORIGINAL_FETCH = globalThis.fetch;
@@ -51,10 +51,11 @@ describe('rerank (Story 2.1)', () => {
       usage: { prompt_tokens: 15, total_tokens: 15 },
     });
 
-    const res = await rerank(
-      rerankModel(),
-      { query: 'q', documents: ['doc0', 'doc1', 'doc2'], top_n: 3 },
-    );
+    const res = await rerank(rerankModel(), {
+      query: 'q',
+      documents: ['doc0', 'doc1', 'doc2'],
+      top_n: 3,
+    });
 
     expect(captured[0].url).toBe('https://api.jina.ai/v1/rerank');
     const body = JSON.parse((captured[0].init?.body as string) ?? '{}');
@@ -131,9 +132,9 @@ describe('rerank (Story 2.1)', () => {
 
   it('throws ProtocolHttpError on non-2xx', async () => {
     globalThis.fetch = buildMock(captured, { error: { message: 'bad key' } }, 401);
-    await expect(
-      rerank(rerankModel(), { query: 'q', documents: ['a'] }),
-    ).rejects.toBeInstanceOf(ProtocolHttpError);
+    await expect(rerank(rerankModel(), { query: 'q', documents: ['a'] })).rejects.toBeInstanceOf(
+      ProtocolHttpError,
+    );
   });
 
   it('localhost baseUrl works (self-hosted TEI reranker)', async () => {
@@ -143,5 +144,21 @@ describe('rerank (Story 2.1)', () => {
       documents: ['a'],
     });
     expect(captured[0].url).toBe('http://localhost:8080/v1/rerank');
+  });
+
+  it('Round 24 Micro P2-2: skips out-of-range, negative, non-integer, or malformed explicit index instead of polluting scores[i]', async () => {
+    globalThis.fetch = buildMock(captured, {
+      results: [
+        { index: 99, relevance_score: 0.99 },
+        { index: -1, relevance_score: 0.88 },
+        { index: 1.5, relevance_score: 0.77 },
+        { index: '0' as unknown as number, relevance_score: 0.66 },
+        { index: null as unknown as number, relevance_score: 0.55 },
+        { index: 1, relevance_score: 0.44 },
+      ],
+    });
+    const res = await rerank(rerankModel(), { query: 'q', documents: ['doc0', 'doc1', 'doc2'] });
+    // Only valid integer index=1 applies; malformed entries must NOT fall back to loop index i and overwrite doc0/doc2.
+    expect(res.scores).toEqual([0, 0.44, 0]);
   });
 });

@@ -77,7 +77,9 @@ linked_entities: char-a, char-b
 
   // ── Story 8.7 R2：frontmatter summary 透传解析（策展简述通道）──
   it('parses a curated one-line summary from frontmatter (trims surrounding whitespace)', () => {
-    const { frontmatter } = parseSettingMd(`---\ntype: magic_system\nsummary: 以代价驱动的硬魔法体系  \n---\n# b`);
+    const { frontmatter } = parseSettingMd(
+      `---\ntype: magic_system\nsummary: 以代价驱动的硬魔法体系  \n---\n# b`,
+    );
     expect(frontmatter.summary).toBe('以代价驱动的硬魔法体系');
   });
 

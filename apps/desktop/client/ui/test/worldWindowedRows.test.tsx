@@ -9,18 +9,29 @@
 import { cleanup, fireEvent, render } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
 import { useRef } from 'react';
-import { useWindowedRows } from '../src/features/world-state/useWindowedRows';
+import { useVirtualWindow } from '../src/shared/components/VirtualList';
 
 const ROW_H = 30;
 
-function Probe({ rowCount, scrollTop, clientHeight, rowH = ROW_H }: {
+function Probe({
+  rowCount,
+  scrollTop,
+  clientHeight,
+  rowH = ROW_H,
+}: {
   rowCount: number;
   scrollTop: number;
   clientHeight: number;
   rowH?: number;
 }) {
   const ref = useRef<HTMLDivElement | null>(null);
-  const win = useWindowedRows({ containerRef: ref, rowCount, rowEstimates: rowH });
+  const win = useVirtualWindow({
+    containerRef: ref,
+    count: rowCount,
+    estimateSize: rowH,
+    threshold: 0,
+    minViewportMultiple: 1.5,
+  });
   return (
     <div
       data-testid="host"
@@ -55,7 +66,9 @@ function readWin(container: HTMLElement) {
     end: Number(host.dataset.end),
     padTop: Number(host.dataset.padTop),
     padBottom: Number(host.dataset.padBottom),
-    rows: [...container.querySelectorAll<HTMLElement>('[data-testid="row"]')].map((el) => Number(el.dataset.index)),
+    rows: [...container.querySelectorAll<HTMLElement>('[data-testid="row"]')].map((el) =>
+      Number(el.dataset.index),
+    ),
   };
 }
 
@@ -103,7 +116,9 @@ describe('useWindowedRows（简版窗口化）', () => {
 
   it('number 统一估高对全行生效（#204）——非 FALLBACK 30 死值：垫高按传入行高派生', () => {
     const ROW = 50; // ≠ FALLBACK_ROW_ESTIMATE(30)——死值路径下垫高会按 30 派生，可判别。
-    const { container } = render(<Probe rowCount={200} scrollTop={3000} clientHeight={400} rowH={ROW} />);
+    const { container } = render(
+      <Probe rowCount={200} scrollTop={3000} clientHeight={400} rowH={ROW} />,
+    );
     const host = container.querySelector<HTMLElement>('[data-testid="host"]')!;
     fireEvent.scroll(host);
     const win = readWin(container);
@@ -124,7 +139,9 @@ describe('useWindowedRows（简版窗口化）', () => {
   });
 
   it('列表收窄（过滤）后窗口自愈：rowCount 骤减不出越界窗口', () => {
-    const { container, rerender } = render(<Probe rowCount={200} scrollTop={3000} clientHeight={400} />);
+    const { container, rerender } = render(
+      <Probe rowCount={200} scrollTop={3000} clientHeight={400} />,
+    );
     const host = container.querySelector<HTMLElement>('[data-testid="host"]')!;
     fireEvent.scroll(host);
     expect(readWin(container).virtualized).toBe(true);
@@ -133,5 +150,68 @@ describe('useWindowedRows（简版窗口化）', () => {
     const win = readWin(container);
     expect(win.end).toBeLessThanOrEqual(4);
     expect(win.rows.every((i) => i >= 0 && i < 5)).toBe(true);
+  });
+
+  it('W11d listRef：chrome 与列表同滚时按列表起点换算（offsetParent 链量到容器）', () => {
+    const CHROME = 600;
+    function OffsetProbe({ scrollTop }: { scrollTop: number }) {
+      const ref = useRef<HTMLDivElement | null>(null);
+      const listRef = useRef<HTMLDivElement | null>(null);
+      const win = useVirtualWindow({
+        containerRef: ref,
+        listRef,
+        count: 200,
+        estimateSize: ROW_H,
+        threshold: 0,
+        minViewportMultiple: 1.5,
+      });
+      return (
+        <div
+          data-testid="host"
+          ref={(el) => {
+            ref.current = el;
+            if (el) {
+              Object.defineProperty(el, 'clientHeight', { value: 400, configurable: true });
+              Object.defineProperty(el, 'scrollTop', { value: scrollTop, configurable: true });
+            }
+          }}
+          onScroll={win.onScroll}
+          data-virtualized={String(win.virtualized)}
+          data-start={win.startIndex}
+          data-end={win.endIndex}
+          data-pad-top={win.padTop}
+          data-pad-bottom={win.padBottom}
+        >
+          <div
+            ref={(el) => {
+              listRef.current = el;
+              if (el) {
+                // jsdom 零布局：手设列表在容器内的起点（chrome 高 600）与 offsetParent = 容器。
+                Object.defineProperty(el, 'offsetTop', { value: CHROME, configurable: true });
+                Object.defineProperty(el, 'offsetParent', {
+                  get: () => ref.current,
+                  configurable: true,
+                });
+              }
+            }}
+          />
+        </div>
+      );
+    }
+
+    // 滚到 chrome 之下 3000px（= 列表坐标 3000）→ 与无 chrome 时 scrollTop 3000 同一窗口。
+    const { container, rerender } = render(<OffsetProbe scrollTop={CHROME + 3000} />);
+    fireEvent.scroll(container.querySelector('[data-testid="host"]')!);
+    let win = readWin(container);
+    expect(win.virtualized).toBe(true);
+    expect(win.start).toBe(94);
+    expect(win.padTop).toBe(94 * ROW_H);
+
+    // 还在 chrome 区（列表顶在视口下方）→ 从首行起渲染，不跳窗。
+    rerender(<OffsetProbe scrollTop={100} />);
+    fireEvent.scroll(container.querySelector('[data-testid="host"]')!);
+    win = readWin(container);
+    expect(win.start).toBe(0);
+    expect(win.padTop).toBe(0);
   });
 });

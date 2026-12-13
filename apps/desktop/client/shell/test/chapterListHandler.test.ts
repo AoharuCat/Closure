@@ -19,9 +19,12 @@ vi.mock('electron', () => ({
 vi.mock('../main/db/projectRepository', () => ({ getProject }));
 vi.mock('../main/db/worldStateRepository', () => ({ listChapterSummaries }));
 vi.mock('../main/logger', () => ({ getLogger: () => ({ warn }) }));
-vi.mock('@orison/desktop-local-bff', () => ({ loadProject }));
+vi.mock('../main/sync', () => ({ loadProject }));
 
-import { chapterListHandler, composeChapterCatalogLine } from '../main/ipc/toolHandlers/chapterHandlers';
+import {
+  chapterListHandler,
+  composeChapterCatalogLine,
+} from '../main/ipc/toolHandlers/chapterHandlers';
 
 const TMP = path.join(process.cwd(), 'test-tmp-chapter-list');
 
@@ -72,14 +75,20 @@ describe('composeChapterCatalogLine（纯函数拼行）', () => {
       composeChapterCatalogLine('ch_001.md', '第一章 初雪', { storyTimeWindow: '10-20' }),
     ).toBe('ch_001.md: 第一章 初雪（storyTime 10-20）');
     expect(
-      composeChapterCatalogLine('ch_001.md', '第一章 初雪', { storyTimeWindow: '10-20', synopsis: '初入宗门' }),
+      composeChapterCatalogLine('ch_001.md', '第一章 初雪', {
+        storyTimeWindow: '10-20',
+        synopsis: '初入宗门',
+      }),
     ).toBe('ch_001.md: 第一章 初雪（storyTime 10-20）— 初入宗门');
     expect(
-      composeChapterCatalogLine('ch_001.md', '第一章 初雪', { storyTimeWindow: null, synopsis: '初入宗门' }),
+      composeChapterCatalogLine('ch_001.md', '第一章 初雪', {
+        storyTimeWindow: null,
+        synopsis: '初入宗门',
+      }),
     ).toBe('ch_001.md: 第一章 初雪 — 初入宗门');
-    expect(
-      composeChapterCatalogLine('ch_001.md', '第一章 初雪', { storyTimeWindow: '21' }),
-    ).toBe('ch_001.md: 第一章 初雪（storyTime 21）');
+    expect(composeChapterCatalogLine('ch_001.md', '第一章 初雪', { storyTimeWindow: '21' })).toBe(
+      'ch_001.md: 第一章 初雪（storyTime 21）',
+    );
   });
 });
 
@@ -137,7 +146,12 @@ describe('chapterListHandler 目录行密度升级（Story 8.7 S6：storyTime �
 
   it('graceful 阶梯：未注册 db / 无摘要 / doc 缺字段 / loadProject null / 抛错 → 全退现状行', async () => {
     writeChapter('a.md', '# 甲');
-    const plain = ['a.md: 甲', 'ch_001.md: 第一章 初雪', 'ch_002.md: 第二章', 'ch_999.md: 手写的旧稿'];
+    const plain = [
+      'a.md: 甲',
+      'ch_001.md: 第一章 初雪',
+      'ch_002.md: 第二章',
+      'ch_999.md: 手写的旧稿',
+    ];
 
     // 1) 未注册 db。
     getProject.mockReturnValue(undefined);

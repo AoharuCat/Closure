@@ -1,9 +1,14 @@
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { rmBestEffort } from './rmBestEffort';
+import {
+  bindTestGlobalMaterialOwner,
+  type BoundTestGlobalMaterialOwner,
+} from './helpers/bindTestGlobalMaterialOwner';
+import { requireTextTeaching } from './craftEvidenceAssertions';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { CraftCard } from '@orison/shared-contracts';
-import { deconFindingsSchema } from '@orison/shared-contracts';
+import type { CraftCard } from '@closure/shared-contracts';
+import { deconFindingsSchema } from '@closure/shared-contracts';
 
 // E10.3b W7：decon 集成验收（prd AC1/2/3/4/6/7/8——mock LLM 全链）。
 //   - AC1 三档差异：同 fixture 材料 coarse/fine/deep 三 job——维度数差 / 细批 deep 独有 /
@@ -22,7 +27,9 @@ import { deconFindingsSchema } from '@orison/shared-contracts';
 // AC5（10.2 回归）/AC9（金标，另文件）/AC10（typecheck+全量测试）由全量套件覆盖。
 // ABI 门控 + throwaway home（mirror deconPipelineIpc.test.ts）。
 
-const TEST_HOME = vi.hoisted(() => process.cwd() + (process.platform === 'win32' ? '\\' : '/') + 'test-tmp-decon-integration');
+const TEST_HOME = vi.hoisted(
+  () => process.cwd() + (process.platform === 'win32' ? '\\' : '/') + 'test-tmp-decon-integration',
+);
 const PROJECT_DIR = path.join(TEST_HOME, 'proj-export-target');
 
 // home 单源 = os.homedir()：与 electron getPath mock 同一 TEST_HOME——真 ~/.orison 零触碰。
@@ -48,13 +55,17 @@ vi.mock('../main/ipc/modelGatewayIpc', () => ({
     throw new Error('resolveModel should not be called');
   },
 }));
-vi.mock('@orison/desktop-agent', async (importOriginal) => {
+vi.mock('@closure/desktop-agent', async (importOriginal) => {
   // partial mock：styleExport 消费 agent 包导出的 parseStyleSections（W1 入口补挂）——
   // 保留真实导出，只覆写 LLM 解析面（mirror deconStyleExport.test.ts 同款）。
-  const actual = await importOriginal<typeof import('@orison/desktop-agent')>();
+  const actual = await importOriginal<typeof import('@closure/desktop-agent')>();
   return { ...actual, resolveTaskModel: vi.fn(), assignmentThinkingControl: vi.fn() };
 });
-vi.mock('@orison/model-protocols', () => ({ generateText: vi.fn(), generateEmbeddings: vi.fn() }));
+vi.mock('@closure/model-protocols', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@closure/model-protocols')>()),
+  generateText: vi.fn(),
+  generateEmbeddings: vi.fn(),
+}));
 
 import { closeDb, getDb } from '../main/db/index';
 import { resetSqliteVecState } from '../main/db/sqliteVecLoader';
@@ -76,9 +87,17 @@ import { listCraftTerms } from '../main/db/closureCraftTermRepository';
 import { searchCraft } from '../main/db/closureCraftRetrieval';
 import { ensureProject } from '../main/db/projectRepository';
 import { runDeconPassSequence } from '../main/ipc/deconIpc';
+import { registerDeconNativeOperation } from '../main/decon/deconNativeOperation';
+import type { NativePipelineOperation } from '../main/ipc/toolHandlers/nativePipelineOperation';
 import { allowPath } from '../main/ipc/pathGuard';
 import { isQuoteInSpan } from '../main/decon/p1Extract';
-import { buildChainHandlers, createDeconChainFixture, mkChainGenerate, zeroChainCounts, type ChainMockCounts } from './deconChainFixture';
+import {
+  buildChainHandlers,
+  createDeconChainFixture,
+  mkChainGenerate,
+  zeroChainCounts,
+  type ChainMockCounts,
+} from './deconChainFixture';
 
 let sqliteUsable = true;
 try {
@@ -89,7 +108,10 @@ try {
   sqliteUsable = false;
 }
 
-function clean() {
+let globalOwner: BoundTestGlobalMaterialOwner | undefined;
+async function clean() {
+  await globalOwner?.close();
+  globalOwner = undefined;
   closeDb();
   resetSqliteVecState();
   rmBestEffort(TEST_HOME);
@@ -98,8 +120,18 @@ function clean() {
 const FX = createDeconChainFixture('mat-0000000000f7', '7');
 const NOW = () => new Date('2026-09-05T20:00:00.000Z');
 const ALL_CRAFT_DIMS = [
-  'huoke', 'qidaigan', 'jiegou', 'renshe', 'shijieguan', 'qingxu',
-  'wenbi', 'zaogeng', 'xinxicha', 'shijian', 'fubi', 'duizhao',
+  'huoke',
+  'qidaigan',
+  'jiegou',
+  'renshe',
+  'shijieguan',
+  'qingxu',
+  'wenbi',
+  'zaogeng',
+  'xinxicha',
+  'shijian',
+  'fubi',
+  'duizhao',
 ];
 
 /** 全链跑一档（闸门关——进度/闸门面另有专项用例）。 */
@@ -109,7 +141,12 @@ async function runTier(
   dimensions: string[],
 ): Promise<string> {
   const built = buildChainHandlers(FX, counts, { now: NOW });
-  const created = await built.handlers.createDecon({ materialId: FX.matId, tier, dimensions, reviewCheckpoints: false });
+  const created = await built.handlers.createDecon({
+    materialId: FX.matId,
+    tier,
+    dimensions,
+    reviewCheckpoints: false,
+  });
   expect(created.ok).toBe(true);
   if (!created.ok) throw new Error('createDecon failed');
   await built.handlers.startDecon({ jobId: created.job.jobId });
@@ -127,6 +164,7 @@ maybe('decon 集成验收（E10.3b W7——AC1/2/3/4/6/7/8）', () => {
   beforeAll(async () => {
     rmBestEffort(TEST_HOME);
     getDb();
+    globalOwner = await bindTestGlobalMaterialOwner(TEST_HOME);
     // AC4 教程卡前置：懒种子词目「节奏调剂子型」（与 p6 落卡 mock 同词目——词目下并排）
     // + 一张 verified 教程卡（originKind 缺省 = doc_claim 语义，entry 检索行就位）。
     const term = listCraftTerms({ status: 'active' }).find((t) => t.name === '节奏调剂子型');
@@ -184,7 +222,9 @@ maybe('decon 集成验收（E10.3b W7——AC1/2/3/4/6/7/8）', () => {
     expect(counts.p5chapter).toBe(0);
     expect(counts.p5scene).toBe(0);
     expect(counts.p6).toBe(0);
-    const coarseDetail = await buildChainHandlers(FX, counts, { now: NOW }).handlers.getDecon({ jobId: coarseJob });
+    const coarseDetail = await buildChainHandlers(FX, counts, { now: NOW }).handlers.getDecon({
+      jobId: coarseJob,
+    });
     expect(coarseDetail?.reportCounts).toEqual({ book_reading: 1 });
 
     // ── fine（qidaigan）：P1 复用（事实层 mock 计数零增）+ 单维 p4 行 + 章评。
@@ -194,10 +234,17 @@ maybe('decon 集成验收（E10.3b W7——AC1/2/3/4/6/7/8）', () => {
     expect(counts.facts).toBe(afterCoarse.facts);
     expect(counts.adjudicate).toBe(afterCoarse.adjudicate);
     const fineP4 = listDeconProducts(fineJob).filter((p) => p.pass.startsWith('p4:'));
-    expect(fineP4.map((p) => `${p.pass}:${p.unit}`).sort()).toEqual(['p4:qidaigan:arc:0', 'p4:qidaigan:ch:0', 'p4:qidaigan:ch:1', 'p4:qidaigan:ch:2']);
+    expect(fineP4.map((p) => `${p.pass}:${p.unit}`).sort()).toEqual([
+      'p4:qidaigan:arc:0',
+      'p4:qidaigan:ch:0',
+      'p4:qidaigan:ch:1',
+      'p4:qidaigan:ch:2',
+    ]);
     expect(counts.p5chapter).toBe(3);
     expect(counts.p5scene).toBe(0);
-    const fineDetail = await buildChainHandlers(FX, counts, { now: NOW }).handlers.getDecon({ jobId: fineJob });
+    const fineDetail = await buildChainHandlers(FX, counts, { now: NOW }).handlers.getDecon({
+      jobId: fineJob,
+    });
     expect(fineDetail?.reportCounts).toEqual({ book_reading: 1, chapter_review: 3 });
 
     // ── deep（全 12 + style）：P1 仍复用 + 全维 p4 + style 14 节 + 三 P5 kind（细批独有）+ p6。
@@ -214,7 +261,9 @@ maybe('decon 集成验收（E10.3b W7——AC1/2/3/4/6/7/8）', () => {
     expect(deepP4.length).toBeGreaterThan(fineP4.length);
     expect(counts.style).toBe(1);
     expect(counts.p5scene).toBeGreaterThanOrEqual(1); // 细批 deep 独有
-    const deepDetail = await buildChainHandlers(FX, counts, { now: NOW }).handlers.getDecon({ jobId: deepJob });
+    const deepDetail = await buildChainHandlers(FX, counts, { now: NOW }).handlers.getDecon({
+      jobId: deepJob,
+    });
     expect(deepDetail?.reportCounts).toMatchObject({
       book_reading: 1,
       chapter_review: 3,
@@ -227,7 +276,9 @@ maybe('decon 集成验收（E10.3b W7——AC1/2/3/4/6/7/8）', () => {
 
   it('AC2：计量复算——崩溃模拟（删 p3b 台账）重入管线：LLM pass 全 skip 零重付 + p3b 同输出', async () => {
     const jobId = await runTier(counts, 'coarse', []);
-    const statsBefore = JSON.stringify(listDeconProducts(jobId, 'p3b').map((r) => ({ unit: r.unit, payload: r.payload })));
+    const statsBefore = JSON.stringify(
+      listDeconProducts(jobId, 'p3b').map((r) => ({ unit: r.unit, payload: r.payload })),
+    );
     expect(statsBefore).not.toBe('[]');
 
     // 崩溃模拟：p3b 台账行丢失（产物在、状态行没写成）+ 假 running 残留（CR-1 家族形态）。
@@ -236,16 +287,21 @@ maybe('decon 集成验收（E10.3b W7——AC1/2/3/4/6/7/8）', () => {
     expect(jobRow).not.toBeNull();
     if (jobRow === null) return;
     upsertDeconJob({ ...jobRow, status: 'running' });
-    getDb().prepare(`DELETE FROM closure_decon_pass_state WHERE job_id=? AND pass='p3b'`).run(jobId);
+    getDb()
+      .prepare(`DELETE FROM closure_decon_pass_state WHERE job_id=? AND pass='p3b'`)
+      .run(jobId);
 
     // 重入管线：注入链 mock（A 的 p2 runner 在 per-domain skip 前**前置**解析 LLM 内核
     // ——全 skip 的 job 不注入会撞「内核未装配」误红；p5/p6 已是惰性判定〔CR-10〕，p2 是
     // A 边界遗留，零重付证明由 counts 断言承载）。p3b 纯代码重算只需派生文本。
+    const releaseOp = registerDeconNativeOperation(jobId, {
+      assertCurrent: () => {},
+    } as unknown as NativePipelineOperation);
     const result = await runDeconPassSequence(jobId, {
       generateText: mkChainGenerate(FX, counts),
       readDerivedText: () => FX.derived,
       now: NOW,
-    });
+    }).finally(releaseOp);
     expect(result.status).toBe('done');
     // 全部 LLM pass 台账 skip（p1a/p1b/p1c/p2/p3a/p5 的 output_hash 与产物现值一致）。
     expect(counts.classify).toBe(before.classify);
@@ -255,14 +311,18 @@ maybe('decon 集成验收（E10.3b W7——AC1/2/3/4/6/7/8）', () => {
     expect(counts.labels).toBe(before.labels);
     expect(counts.p5book).toBe(before.p5book);
     // p3b 重算同输出（纯代码复算 AC2——同输入两跑同输出，集成面经管线重入路径）。
-    const statsAfter = JSON.stringify(listDeconProducts(jobId, 'p3b').map((r) => ({ unit: r.unit, payload: r.payload })));
+    const statsAfter = JSON.stringify(
+      listDeconProducts(jobId, 'p3b').map((r) => ({ unit: r.unit, payload: r.payload })),
+    );
     expect(statsAfter).toBe(statsBefore);
     expect(getDeconJob(jobId)?.status).toBe('done');
   });
 
   it('AC3：findings 全带验锚——全链产物遍历 evidence 非空且锚点在派生 .md（无锚即丢红线集成面）', async () => {
     const jobId = await runTier(counts, 'deep', [...ALL_CRAFT_DIMS, 'style']);
-    const findingsRows = listDeconProducts(jobId).filter((p) => p.pass.startsWith('p4:') && p.pass !== 'p4:style');
+    const findingsRows = listDeconProducts(jobId).filter(
+      (p) => p.pass.startsWith('p4:') && p.pass !== 'p4:style',
+    );
     expect(findingsRows.length).toBeGreaterThan(0);
     let totalFindings = 0;
     for (const row of findingsRows) {
@@ -279,7 +339,10 @@ maybe('decon 集成验收（E10.3b W7——AC1/2/3/4/6/7/8）', () => {
           expect(end).toBeGreaterThan(start);
           expect(end).toBeLessThanOrEqual(FX.blocks.length); // paraRange 集内
           const spanText = FX.derived.slice(FX.blocks[start]!.start, FX.blocks[end - 1]!.end);
-          expect(isQuoteInSpan(ev.quote, spanText), `${row.pass}:${row.unit} 引文不在 span 内`).toBe(true); // 引文在派生 .md
+          expect(
+            isQuoteInSpan(ev.quote, spanText),
+            `${row.pass}:${row.unit} 引文不在 span 内`,
+          ).toBe(true); // 引文在派生 .md
         }
       }
     }
@@ -298,7 +361,7 @@ maybe('decon 集成验收（E10.3b W7——AC1/2/3/4/6/7/8）', () => {
     }
     const target = deconCards[0]!;
     const landed = getCraftCard(target.cardId)!;
-    const teaching = landed.teachings[0]!;
+    const teaching = requireTextTeaching(landed.teachings[0]);
     expect(teaching.originKind).toBe('decon_instance'); // AC4 溯源落库
     expect(teaching.bookTitle).toBe('全链集成测试小说');
     expect(teaching.evidence).toBeDefined();
@@ -326,7 +389,11 @@ maybe('decon 集成验收（E10.3b W7——AC1/2/3/4/6/7/8）', () => {
     // captureEvents=false：不注入 notify——生产 sendDeconProgress 广播无订阅者即丢
     //（AC6「progress 广播丢失后 invoke 兜底可恢复」的模拟面；读态全走 getDecon）。
     const built = buildChainHandlers(FX, counts, { now: NOW, captureEvents: false });
-    const created = await built.handlers.createDecon({ materialId: FX.matId, tier: 'deep', dimensions: [...ALL_CRAFT_DIMS, 'style'] });
+    const created = await built.handlers.createDecon({
+      materialId: FX.matId,
+      tier: 'deep',
+      dimensions: [...ALL_CRAFT_DIMS, 'style'],
+    });
     expect(created.ok).toBe(true);
     if (!created.ok) return;
     const jobId = created.job.jobId;
@@ -339,7 +406,9 @@ maybe('decon 集成验收（E10.3b W7——AC1/2/3/4/6/7/8）', () => {
     expect(detail?.reviews?.find((r) => r.checkpoint === 'dictionary')?.status).toBe('pending');
     const countsAfterP1 = { ...counts };
 
-    expect((await built.handlers.approveDeconReview({ jobId, checkpoint: 'dictionary' })).ok).toBe(true);
+    expect((await built.handlers.approveDeconReview({ jobId, checkpoint: 'dictionary' })).ok).toBe(
+      true,
+    );
     result = await built.pipelineDone();
     expect(result.status).toBe('paused'); // canon 闸门
     detail = await built.handlers.getDecon({ jobId });
@@ -372,7 +441,11 @@ maybe('decon 集成验收（E10.3b W7——AC1/2/3/4/6/7/8）', () => {
     ]);
     // AC8 零重付（craft 后）：P4 不重调（approve 续跑只补 P5/P6 尾段）。
     expect(counts.p4).toBe(countsAfterP4.p4);
-    expect(detail?.reportCounts).toMatchObject({ book_reading: 1, chapter_review: 3, scene_annotation: expect.any(Number) });
+    expect(detail?.reportCounts).toMatchObject({
+      book_reading: 1,
+      chapter_review: 3,
+      scene_annotation: expect.any(Number),
+    });
   });
 
   it('AC7：导出映射——p4:style 产物 → export-style 写临时项目（payload 节落位 + 手写节保留）', async () => {
@@ -382,16 +455,32 @@ maybe('decon 集成验收（E10.3b W7——AC1/2/3/4/6/7/8）', () => {
     // 临时项目 + 预写手写卡（作者手记——导出不许动）。
     mkdirSync(PROJECT_DIR, { recursive: true });
     allowPath(PROJECT_DIR); // pick-directory 先例（mirror deconStyleExport.test.ts）
-    const record = ensureProject({ name: '导出目标项目', type: 'novel', localFingerprint: PROJECT_DIR, path: PROJECT_DIR });
+    const record = ensureProject({
+      name: '导出目标项目',
+      type: 'novel',
+      localFingerprint: PROJECT_DIR,
+      path: PROJECT_DIR,
+    });
     const stylePath = path.join(PROJECT_DIR, 'settings', 'style.md');
     mkdirSync(path.join(PROJECT_DIR, 'settings'), { recursive: true });
-    writeFileSync(stylePath, ['# 风格卡片', '', '## 作者手记', '', '我的手写节，导出不许动。', ''].join('\n'), 'utf-8');
+    writeFileSync(
+      stylePath,
+      ['# 风格卡片', '', '## 作者手记', '', '我的手写节，导出不许动。', ''].join('\n'),
+      'utf-8',
+    );
 
     const built = buildChainHandlers(FX, counts, { now: NOW });
     const result = await built.handlers.exportStyleDecon({ jobId, projectId: record.projectId });
     expect(result.ok).toBe(true);
     if (!result.ok) return;
-    expect(result.writtenSections).toEqual(['voice', 'stats', 'syntax', 'prohibitions', 'excerpt', 'appendix']); // 标准节序
+    expect(result.writtenSections).toEqual([
+      'voice',
+      'stats',
+      'syntax',
+      'prohibitions',
+      'excerpt',
+      'appendix',
+    ]); // 标准节序
     const written = readFileSync(stylePath, 'utf-8');
     expect(written).toContain('## 作者手记'); // 手写节保留
     expect(written).toContain('我的手写节，导出不许动。');

@@ -7,7 +7,7 @@ import {
   type SceneGraph,
   type PromiseRegistry,
   type InfoReleaseMap,
-} from '@orison/shared-contracts';
+} from '@closure/shared-contracts';
 import { createBriefCompilerNode } from '../src/nodes/brief-compiler-node';
 import type { RunSnapshot } from '../src/contracts/run';
 
@@ -69,11 +69,36 @@ function buildSceneGraph(): SceneGraph {
     nodes: [
       scene({ id: 's_single', episodeId: TARGET_EPISODE }),
       scene({ id: 's_only', presentationSpans: [{ episodeId: TARGET_EPISODE, pos: 0 }] }),
-      scene({ id: 's_forward', presentationSpans: [{ episodeId: TARGET_EPISODE, pos: 0 }, { episodeId: 'ep3', pos: 0 }] }),
-      scene({ id: 's_backward', presentationSpans: [{ episodeId: 'ep1', pos: 0 }, { episodeId: TARGET_EPISODE, pos: 0 }] }),
-      scene({ id: 's_cross', presentationSpans: [{ episodeId: 'ep1', pos: 0 }, { episodeId: TARGET_EPISODE, pos: 0 }, { episodeId: 'ep3', pos: 0 }] }),
+      scene({
+        id: 's_forward',
+        presentationSpans: [
+          { episodeId: TARGET_EPISODE, pos: 0 },
+          { episodeId: 'ep3', pos: 0 },
+        ],
+      }),
+      scene({
+        id: 's_backward',
+        presentationSpans: [
+          { episodeId: 'ep1', pos: 0 },
+          { episodeId: TARGET_EPISODE, pos: 0 },
+        ],
+      }),
+      scene({
+        id: 's_cross',
+        presentationSpans: [
+          { episodeId: 'ep1', pos: 0 },
+          { episodeId: TARGET_EPISODE, pos: 0 },
+          { episodeId: 'ep3', pos: 0 },
+        ],
+      }),
       scene({ id: 's_other_episode', episodeId: 'ep1' }),
-      scene({ id: 's_spans_miss', presentationSpans: [{ episodeId: 'ep1', pos: 0 }, { episodeId: 'ep3', pos: 0 }] }),
+      scene({
+        id: 's_spans_miss',
+        presentationSpans: [
+          { episodeId: 'ep1', pos: 0 },
+          { episodeId: 'ep3', pos: 0 },
+        ],
+      }),
     ],
     edges: [],
     lines: [],
@@ -156,7 +181,12 @@ describe('brief-compiler-node — LLM 段透传 + #7/8/9 空', () => {
       opening: '黄昏荒野',
       nextHook: '城门后的阴影',
       doNotWrite: '主角的过去回忆',
-      emotionTarget: { emotion: '紧张', emotionEnd: '释然', vad: { v: -0.5, a: 0.8, d: 0.1 }, steer: '制造窒息感再松一口气' },
+      emotionTarget: {
+        emotion: '紧张',
+        emotionEnd: '释然',
+        vad: { v: -0.5, a: 0.8, d: 0.1 },
+        steer: '制造窒息感再松一口气',
+      },
     };
 
     const result = await node.run({
@@ -321,7 +351,14 @@ describe('brief-compiler-node — readiness 就绪阶梯（4.1 §3.2，纯代码
     const result = await node.run({
       run: makeRun({
         chapter_brief_input: { episodeId: TARGET_EPISODE, brief: { goal: 'g' } },
-        scene_graph: { nodes: [], edges: [], lines: [], art_overrides: [], version: 0, updatedBy: 'agent' },
+        scene_graph: {
+          nodes: [],
+          edges: [],
+          lines: [],
+          art_overrides: [],
+          version: 0,
+          updatedBy: 'agent',
+        },
         settings_context: SETTINGS,
       }),
       requirement: '',
@@ -437,12 +474,20 @@ describe('brief-compiler-node — #8 openDecisions 汇编（4.1 Step 3，纯代�
         scene_graph: buildSceneGraph(),
         episode_outlines: EPISODES,
         story_decisions: [
-          decision({ id: 'd1', summary: '本章决策 A', risk: '风险 A', status: 'open', relatedEpisodeId: TARGET_EPISODE }),
+          decision({
+            id: 'd1',
+            summary: '本章决策 A',
+            risk: '风险 A',
+            status: 'open',
+            relatedEpisodeId: TARGET_EPISODE,
+          }),
         ],
       }),
       requirement: '',
     });
-    const brief = result.artifact as { openDecisions: Array<{ id: string; summary: string; risk: string }> };
+    const brief = result.artifact as {
+      openDecisions: Array<{ id: string; summary: string; risk: string }>;
+    };
     expect(brief.openDecisions).toEqual([{ id: 'd1', summary: '本章决策 A', risk: '风险 A' }]);
   });
 
@@ -490,7 +535,12 @@ describe('brief-compiler-node — #8 openDecisions 汇编（4.1 Step 3，纯代�
         episode_outlines: EPISODES,
         story_decisions: [
           decision({ id: 'd_decided', status: 'decided', relatedEpisodeId: TARGET_EPISODE }),
-          decision({ id: 'd_superseded', status: 'superseded', supersededBy: 'd_x', relatedEpisodeId: TARGET_EPISODE }),
+          decision({
+            id: 'd_superseded',
+            status: 'superseded',
+            supersededBy: 'd_x',
+            relatedEpisodeId: TARGET_EPISODE,
+          }),
           decision({ id: 'd_dropped', status: 'dropped', relatedEpisodeId: TARGET_EPISODE }),
           decision({ id: 'd_open', status: 'open', relatedEpisodeId: TARGET_EPISODE }),
         ],
@@ -599,13 +649,25 @@ describe('brief-compiler-node — #7 promiseTasks 汇编（6.5，纯代码）', 
       [promise({ id: 'p1', title: '国王真相', summary: '读者以为明君实为暴君' })],
       [
         // episodeId 命中本章（ep2）→ 进
-        beat({ id: 'b_ep', promiseId: 'p1', sceneRef: 's_other_episode', episodeId: TARGET_EPISODE, kind: 'plant' }),
+        beat({
+          id: 'b_ep',
+          promiseId: 'p1',
+          sceneRef: 's_other_episode',
+          episodeId: TARGET_EPISODE,
+          kind: 'plant',
+        }),
         // sceneRef 命中本章场 s_single（ep2 内）→ 进
         beat({ id: 'b_sc', promiseId: 'p1', sceneRef: 's_single', kind: 'advance' }),
         // sceneRef 命中本章场 s_forward（ep2 内，跨章场）→ 进
         beat({ id: 'b_x', promiseId: 'p1', sceneRef: 's_forward', kind: 'payoff' }),
         // episodeId 他章 + sceneRef 他章场 → 不进
-        beat({ id: 'b_other', promiseId: 'p1', sceneRef: 's_other_episode', episodeId: 'ep1', kind: 'plant' }),
+        beat({
+          id: 'b_other',
+          promiseId: 'p1',
+          sceneRef: 's_other_episode',
+          episodeId: 'ep1',
+          kind: 'plant',
+        }),
       ],
     );
     const result = await node.run({
@@ -617,22 +679,38 @@ describe('brief-compiler-node — #7 promiseTasks 汇编（6.5，纯代码）', 
       }),
       requirement: '',
     });
-    const brief = result.artifact as { promiseTasks: Array<{ sceneRef: string; beatKind: string }> };
+    const brief = result.artifact as {
+      promiseTasks: Array<{ sceneRef: string; beatKind: string }>;
+    };
     // 3 beat 进（b_ep/b_sc/b_x），b_other 排除
-    expect(brief.promiseTasks.map((t) => t.sceneRef).sort()).toEqual(['s_forward', 's_other_episode', 's_single']);
+    expect(brief.promiseTasks.map((t) => t.sceneRef).sort()).toEqual([
+      's_forward',
+      's_other_episode',
+      's_single',
+    ]);
   });
 
   it('join promise 主体：task 含 promiseId/title/summary + 可选 category/payoffExpectation', async () => {
     const node = createBriefCompilerNode();
     const registry = makePromiseRegistry(
-      [promise({
-        id: 'p1',
-        title: '国王真相',
-        summary: '读者以为明君实为暴君',
-        category: 'dramatic_irony',
-        payoffExpectation: '揭露时震撼',
-      })],
-      [beat({ id: 'b1', promiseId: 'p1', sceneRef: 's_single', episodeId: TARGET_EPISODE, kind: 'plant' })],
+      [
+        promise({
+          id: 'p1',
+          title: '国王真相',
+          summary: '读者以为明君实为暴君',
+          category: 'dramatic_irony',
+          payoffExpectation: '揭露时震撼',
+        }),
+      ],
+      [
+        beat({
+          id: 'b1',
+          promiseId: 'p1',
+          sceneRef: 's_single',
+          episodeId: TARGET_EPISODE,
+          kind: 'plant',
+        }),
+      ],
     );
     const result = await node.run({
       run: makeRun({
@@ -656,14 +734,16 @@ describe('brief-compiler-node — #7 promiseTasks 汇编（6.5，纯代码）', 
     const node = createBriefCompilerNode();
     const registry = makePromiseRegistry(
       [promise({ id: 'p1', title: 'T', summary: 'S' })],
-      [beat({
-        id: 'b1',
-        promiseId: 'p1',
-        sceneRef: 's_single',
-        episodeId: TARGET_EPISODE,
-        kind: 'advance',
-        note: '本次只写到发烫，不许发光',
-      })],
+      [
+        beat({
+          id: 'b1',
+          promiseId: 'p1',
+          sceneRef: 's_single',
+          episodeId: TARGET_EPISODE,
+          kind: 'advance',
+          note: '本次只写到发烫，不许发光',
+        }),
+      ],
     );
     const result = await node.run({
       run: makeRun({
@@ -687,8 +767,20 @@ describe('brief-compiler-node — #7 promiseTasks 汇编（6.5，纯代码）', 
         promise({ id: 'p_abandon', title: '弃线', summary: '已弃', status: 'abandoned' }),
       ],
       [
-        beat({ id: 'b_open', promiseId: 'p_open', sceneRef: 's_single', episodeId: TARGET_EPISODE, kind: 'plant' }),
-        beat({ id: 'b_abandon', promiseId: 'p_abandon', sceneRef: 's_single', episodeId: TARGET_EPISODE, kind: 'plant' }),
+        beat({
+          id: 'b_open',
+          promiseId: 'p_open',
+          sceneRef: 's_single',
+          episodeId: TARGET_EPISODE,
+          kind: 'plant',
+        }),
+        beat({
+          id: 'b_abandon',
+          promiseId: 'p_abandon',
+          sceneRef: 's_single',
+          episodeId: TARGET_EPISODE,
+          kind: 'plant',
+        }),
       ],
     );
     const result = await node.run({
@@ -709,9 +801,27 @@ describe('brief-compiler-node — #7 promiseTasks 汇编（6.5，纯代码）', 
     const registry = makePromiseRegistry(
       [promise({ id: 'p1', title: 'T', summary: 'S' })],
       [
-        beat({ id: 'b1', promiseId: 'p1', sceneRef: 's_single', episodeId: TARGET_EPISODE, kind: 'plant' }),
-        beat({ id: 'b2', promiseId: 'p1', sceneRef: 's_forward', episodeId: TARGET_EPISODE, kind: 'advance' }),
-        beat({ id: 'b3', promiseId: 'p1', sceneRef: 's_backward', episodeId: TARGET_EPISODE, kind: 'payoff' }),
+        beat({
+          id: 'b1',
+          promiseId: 'p1',
+          sceneRef: 's_single',
+          episodeId: TARGET_EPISODE,
+          kind: 'plant',
+        }),
+        beat({
+          id: 'b2',
+          promiseId: 'p1',
+          sceneRef: 's_forward',
+          episodeId: TARGET_EPISODE,
+          kind: 'advance',
+        }),
+        beat({
+          id: 'b3',
+          promiseId: 'p1',
+          sceneRef: 's_backward',
+          episodeId: TARGET_EPISODE,
+          kind: 'payoff',
+        }),
       ],
     );
     const result = await node.run({
@@ -724,7 +834,11 @@ describe('brief-compiler-node — #7 promiseTasks 汇编（6.5，纯代码）', 
     });
     const brief = result.artifact as { promiseTasks: Array<{ beatKind: string }> };
     expect(brief.promiseTasks).toHaveLength(3);
-    expect(brief.promiseTasks.map((t) => t.beatKind).sort()).toEqual(['advance', 'payoff', 'plant']);
+    expect(brief.promiseTasks.map((t) => t.beatKind).sort()).toEqual([
+      'advance',
+      'payoff',
+      'plant',
+    ]);
   });
 
   it('graceful：无 promise_registry artifact → promiseTasks=[]（不造假）', async () => {
@@ -771,8 +885,20 @@ describe('brief-compiler-node — #7 promiseTasks 汇编（6.5，纯代码）', 
     const registry = makePromiseRegistry(
       [promise({ id: 'p1', title: 'T', summary: 'S' })],
       [
-        beat({ id: 'b1', promiseId: 'p1', sceneRef: 's_other_episode', episodeId: 'ep1', kind: 'plant' }),
-        beat({ id: 'b2', promiseId: 'p1', sceneRef: 's_spans_miss', episodeId: 'ep3', kind: 'advance' }),
+        beat({
+          id: 'b1',
+          promiseId: 'p1',
+          sceneRef: 's_other_episode',
+          episodeId: 'ep1',
+          kind: 'plant',
+        }),
+        beat({
+          id: 'b2',
+          promiseId: 'p1',
+          sceneRef: 's_spans_miss',
+          episodeId: 'ep3',
+          kind: 'advance',
+        }),
       ],
     );
     const result = await node.run({
@@ -790,8 +916,24 @@ describe('brief-compiler-node — #7 promiseTasks 汇编（6.5，纯代码）', 
     // 纯代码 filter 不按 importance 过滤、不判 category 是否合理——全本章相关非 abandoned beat 都下发。
     const node = createBriefCompilerNode();
     const registry = makePromiseRegistry(
-      [promise({ id: 'p1', title: 'T', summary: 'S', importance: 0.1, category: '自定义奇怪分类' })],
-      [beat({ id: 'b1', promiseId: 'p1', sceneRef: 's_single', episodeId: TARGET_EPISODE, kind: 'setback' })],
+      [
+        promise({
+          id: 'p1',
+          title: 'T',
+          summary: 'S',
+          importance: 0.1,
+          category: '自定义奇怪分类',
+        }),
+      ],
+      [
+        beat({
+          id: 'b1',
+          promiseId: 'p1',
+          sceneRef: 's_single',
+          episodeId: TARGET_EPISODE,
+          kind: 'setback',
+        }),
+      ],
     );
     const result = await node.run({
       run: makeRun({
@@ -953,11 +1095,25 @@ describe('brief-compiler-node — #3 compileInfoRelease mode→字段映射（6.
     const node = createBriefCompilerNode();
     const map = makeInfoReleaseMap([
       // episodeId 命中本章 → 进
-      { id: 'ir_ep', sceneRef: 's_other_episode', episodeId: TARGET_EPISODE, directive: { mode: 'reveal_first', actions: ['release'], target: 'A' } },
+      {
+        id: 'ir_ep',
+        sceneRef: 's_other_episode',
+        episodeId: TARGET_EPISODE,
+        directive: { mode: 'reveal_first', actions: ['release'], target: 'A' },
+      },
       // sceneRef 命中本章场 s_single → 进
-      { id: 'ir_sc', sceneRef: 's_single', directive: { mode: 'reveal_first', actions: ['release'], target: 'B' } },
+      {
+        id: 'ir_sc',
+        sceneRef: 's_single',
+        directive: { mode: 'reveal_first', actions: ['release'], target: 'B' },
+      },
       // 他章 + 他场 → 不进
-      { id: 'ir_other', sceneRef: 's_other_episode', episodeId: 'ep1', directive: { mode: 'reveal_first', actions: ['release'], target: 'C' } },
+      {
+        id: 'ir_other',
+        sceneRef: 's_other_episode',
+        episodeId: 'ep1',
+        directive: { mode: 'reveal_first', actions: ['release'], target: 'C' },
+      },
     ]);
     const result = await node.run({
       run: makeRun({
@@ -977,8 +1133,18 @@ describe('brief-compiler-node — #3 compileInfoRelease mode→字段映射（6.
   it('多 entry fragments per field join with ；', async () => {
     const node = createBriefCompilerNode();
     const map = makeInfoReleaseMap([
-      { id: 'ir1', sceneRef: 's_single', episodeId: TARGET_EPISODE, directive: { mode: 'reveal_first', actions: ['release'], target: 'A' } },
-      { id: 'ir2', sceneRef: 's_forward', episodeId: TARGET_EPISODE, directive: { mode: 'reveal_first', actions: ['release'], target: 'B' } },
+      {
+        id: 'ir1',
+        sceneRef: 's_single',
+        episodeId: TARGET_EPISODE,
+        directive: { mode: 'reveal_first', actions: ['release'], target: 'A' },
+      },
+      {
+        id: 'ir2',
+        sceneRef: 's_forward',
+        episodeId: TARGET_EPISODE,
+        directive: { mode: 'reveal_first', actions: ['release'], target: 'B' },
+      },
     ]);
     const result = await node.run({
       run: makeRun({
@@ -997,7 +1163,12 @@ describe('brief-compiler-node — #3 compileInfoRelease mode→字段映射（6.
   it('无 directive 的 entry 跳过（无操控指令不下发）', async () => {
     const node = createBriefCompilerNode();
     const map = makeInfoReleaseMap([
-      { id: 'ir_nodir', sceneRef: 's_single', episodeId: TARGET_EPISODE, reveal: ['仅 reveal 数组无 directive'] },
+      {
+        id: 'ir_nodir',
+        sceneRef: 's_single',
+        episodeId: TARGET_EPISODE,
+        reveal: ['仅 reveal 数组无 directive'],
+      },
     ]);
     const result = await node.run({
       run: makeRun({
@@ -1216,7 +1387,11 @@ describe('brief-compiler-node - #3 CR-1 malformed directive 守卫（BMad CR，�
       requirement: '',
     });
     expect(result.stateKey).toBe('chapter_brief');
-    const brief = result.artifact as { readerKnows?: string; mustHide?: string; manipulationDirectives?: unknown[] };
+    const brief = result.artifact as {
+      readerKnows?: string;
+      mustHide?: string;
+      manipulationDirectives?: unknown[];
+    };
     expect(brief.readerKnows).toBeUndefined();
     expect(brief.mustHide).toContain('好条目');
     expect(brief.manipulationDirectives).toHaveLength(1);
@@ -1307,7 +1482,11 @@ describe('brief-compiler-node - #3 CR-1 malformed directive 守卫（BMad CR，�
       requirement: '',
     });
     expect(result.stateKey).toBe('chapter_brief');
-    const brief = result.artifact as { readerKnows?: string; mustHide?: string; manipulationDirectives?: unknown[] };
+    const brief = result.artifact as {
+      readerKnows?: string;
+      mustHide?: string;
+      manipulationDirectives?: unknown[];
+    };
     expect(brief.readerKnows).toBeUndefined();
     expect(brief.mustHide).toBeUndefined();
     expect(brief.manipulationDirectives).toBeUndefined();
@@ -1377,7 +1556,10 @@ describe('brief-compiler-node - #3 CR-3 merge 非空 intent 判据（BMad CR，l
     ]);
     const result = await node.run({
       run: makeRun({
-        chapter_brief_input: { episodeId: TARGET_EPISODE, brief: { readerKnows: 'leader 非空 readerKnows' } },
+        chapter_brief_input: {
+          episodeId: TARGET_EPISODE,
+          brief: { readerKnows: 'leader 非空 readerKnows' },
+        },
         scene_graph: buildSceneGraph(),
         info_release_map: map,
       }),
@@ -1403,8 +1585,14 @@ describe('brief-compiler-node — #10 compileEmotionTarget 章级情绪目标（
       }),
       requirement: '',
     });
-    const brief = result.artifact as { emotionTarget?: { emotion?: string; emotionEnd?: string; steer?: string } };
-    expect(brief.emotionTarget).toEqual({ emotion: '恐惧', emotionEnd: '决心', steer: '先压抑后爆发' });
+    const brief = result.artifact as {
+      emotionTarget?: { emotion?: string; emotionEnd?: string; steer?: string };
+    };
+    expect(brief.emotionTarget).toEqual({
+      emotion: '恐惧',
+      emotionEnd: '决心',
+      steer: '先压抑后爆发',
+    });
   });
 
   it('leader 已填优先（Director 同字段不覆盖，人意图硬约束）', async () => {
@@ -1416,11 +1604,17 @@ describe('brief-compiler-node — #10 compileEmotionTarget 章级情绪目标（
           brief: { emotionTarget: { emotion: '紧张', steer: 'leader 的 steer' } },
         },
         scene_graph: buildSceneGraph(),
-        director_emotion_target: { emotion: 'Director 情绪', emotionEnd: 'Director 转变', steer: 'Director steer' },
+        director_emotion_target: {
+          emotion: 'Director 情绪',
+          emotionEnd: 'Director 转变',
+          steer: 'Director steer',
+        },
       }),
       requirement: '',
     });
-    const brief = result.artifact as { emotionTarget?: { emotion?: string; emotionEnd?: string; steer?: string } };
+    const brief = result.artifact as {
+      emotionTarget?: { emotion?: string; emotionEnd?: string; steer?: string };
+    };
     // leader emotion/steer 优先；Director 补 leader 未填的 emotionEnd。
     expect(brief.emotionTarget?.emotion).toBe('紧张');
     expect(brief.emotionTarget?.steer).toBe('leader 的 steer');
@@ -1450,7 +1644,9 @@ describe('brief-compiler-node — #10 compileEmotionTarget 章级情绪目标（
       }),
       requirement: '',
     });
-    const brief = result.artifact as { emotionTarget?: { emotion?: string; vad?: { v: number; a: number; d: number } } };
+    const brief = result.artifact as {
+      emotionTarget?: { emotion?: string; vad?: { v: number; a: number; d: number } };
+    };
     expect(brief.emotionTarget?.emotion).toBe('恐惧');
     expect(brief.emotionTarget?.vad).toEqual({ v: -0.7, a: 0.8, d: -0.3 });
   });
@@ -1465,7 +1661,13 @@ describe('brief-compiler-node — #10 compileEmotionTarget 章级情绪目标（
         scene_graph: buildSceneGraph(),
         emotion_curve: {
           unit: 'scene',
-          points: [{ refId: 's_single', sceneMood: '压抑', characters: [{ characterId: 'c1', emotion: '恐惧' }] }],
+          points: [
+            {
+              refId: 's_single',
+              sceneMood: '压抑',
+              characters: [{ characterId: 'c1', emotion: '恐惧' }],
+            },
+          ],
         },
       }),
       requirement: '',
@@ -1499,13 +1701,21 @@ describe('brief-compiler-node — #10 compileEmotionTarget 章级情绪目标（
     const node = createBriefCompilerNode();
     const result = await node.run({
       run: makeRun({
-        chapter_brief_input: { episodeId: TARGET_EPISODE, brief: { emotionTarget: { emotion: '恐惧' } } }, // leader 无 vad
+        chapter_brief_input: {
+          episodeId: TARGET_EPISODE,
+          brief: { emotionTarget: { emotion: '恐惧' } },
+        }, // leader 无 vad
         scene_graph: buildSceneGraph(),
-        director_emotion_target: { vad: { v: -0.7, a: 0.8, d: -0.3 }, vadEnd: { v: 0.2, a: 0.6, d: 0.4 } },
+        director_emotion_target: {
+          vad: { v: -0.7, a: 0.8, d: -0.3 },
+          vadEnd: { v: 0.2, a: 0.6, d: 0.4 },
+        },
       }),
       requirement: '',
     });
-    const brief = result.artifact as { emotionTarget?: { vad?: { v: number }; vadEnd?: { v: number } } };
+    const brief = result.artifact as {
+      emotionTarget?: { vad?: { v: number }; vadEnd?: { v: number } };
+    };
     expect(brief.emotionTarget?.vad).toEqual({ v: -0.7, a: 0.8, d: -0.3 });
     expect(brief.emotionTarget?.vadEnd).toEqual({ v: 0.2, a: 0.6, d: 0.4 }); // director pair 完整
   });
@@ -1660,7 +1870,9 @@ describe('brief-compiler-node — characterProgressions 编译（8.5 R3，纯代
       }),
       requirement: '',
     });
-    expect((result.artifact as { characterProgressions?: unknown }).characterProgressions).toBeUndefined();
+    expect(
+      (result.artifact as { characterProgressions?: unknown }).characterProgressions,
+    ).toBeUndefined();
   });
 
   it('无 episode_outlines artifact → 字段不设（缺主源）', async () => {
@@ -1674,7 +1886,9 @@ describe('brief-compiler-node — characterProgressions 编译（8.5 R3，纯代
       }),
       requirement: '',
     });
-    expect((result.artifact as { characterProgressions?: unknown }).characterProgressions).toBeUndefined();
+    expect(
+      (result.artifact as { characterProgressions?: unknown }).characterProgressions,
+    ).toBeUndefined();
   });
 
   it('growth_curve 坏形态 → join 降级不抛（episode 源照编译）', async () => {
@@ -1761,7 +1975,9 @@ describe('brief-compiler-node — characterProgressions 编译（8.5 R3，纯代
     const brief = result.artifact as {
       characterProgressions?: Array<Record<string, unknown>>;
     };
-    expect(brief.characterProgressions).toEqual([{ characterId: 'c_lin', characterName: '林昭', from: '隐忍', to: '试探' }]);
+    expect(brief.characterProgressions).toEqual([
+      { characterId: 'c_lin', characterName: '林昭', from: '隐忍', to: '试探' },
+    ]);
   });
 
   it('名字缺失 graceful：asset_cards 无该角色卡 → characterName 不设（characterId 仍 traceable）', async () => {
@@ -1780,7 +1996,12 @@ describe('brief-compiler-node — characterProgressions 编译（8.5 R3，纯代
       characterProgressions?: Array<Record<string, unknown>>;
     };
     expect(brief.characterProgressions?.every((p) => !('characterName' in p))).toBe(true);
-    expect(brief.characterProgressions?.[0]).toEqual({ characterId: 'c_lin', from: '试探', to: '决意反抗', turningPoint: '目睹同袍之死，求生信念崩塌' });
+    expect(brief.characterProgressions?.[0]).toEqual({
+      characterId: 'c_lin',
+      from: '试探',
+      to: '决意反抗',
+      turningPoint: '目睹同袍之死，求生信念崩塌',
+    });
   });
 
   it('坏 progression 条目单独丢好条目保留（raw bypass-parse 路径）；全坏 → 不设字段', async () => {
@@ -1808,9 +2029,9 @@ describe('brief-compiler-node — characterProgressions 编译（8.5 R3，纯代
       }),
       requirement: '',
     });
-    expect((result.artifact as { characterProgressions?: unknown[] }).characterProgressions).toEqual([
-      { characterId: 'c_ok', from: 'A', to: 'B' },
-    ]);
+    expect(
+      (result.artifact as { characterProgressions?: unknown[] }).characterProgressions,
+    ).toEqual([{ characterId: 'c_ok', from: 'A', to: 'B' }]);
 
     // 全坏 → out 空 → undefined（同缺源语义）
     const allBad = await node.run({
@@ -1823,7 +2044,9 @@ describe('brief-compiler-node — characterProgressions 编译（8.5 R3，纯代
       }),
       requirement: '',
     });
-    expect((allBad.artifact as { characterProgressions?: unknown }).characterProgressions).toBeUndefined();
+    expect(
+      (allBad.artifact as { characterProgressions?: unknown }).characterProgressions,
+    ).toBeUndefined();
   });
 
   it('单 producer：leader stray characterProgressions 被编译值覆盖（mirror plotPoints/promiseTasks overwrite）', async () => {
@@ -1855,14 +2078,19 @@ describe('brief-compiler-node — characterProgressions 编译（8.5 R3，纯代
       run: makeRun({
         chapter_brief_input: {
           episodeId: 'ep3', // 本章无 progressions → 编译 undefined
-          brief: { goal: 'g', characterProgressions: [{ characterId: 'stray', from: 'x', to: 'y' }] },
+          brief: {
+            goal: 'g',
+            characterProgressions: [{ characterId: 'stray', from: 'x', to: 'y' }],
+          },
         },
         scene_graph: buildSceneGraph(),
         episode_outlines: PROG_EPISODES,
       }),
       requirement: '',
     });
-    expect((result.artifact as { characterProgressions?: unknown }).characterProgressions).toBeUndefined();
+    expect(
+      (result.artifact as { characterProgressions?: unknown }).characterProgressions,
+    ).toBeUndefined();
   });
 });
 
@@ -1876,8 +2104,18 @@ describe('brief-compiler-node — W2 遗留① recompileHints 注入（规划环
     verdict: 'revise',
     summary: '红线不一致',
     findings: [
-      { dimension: 'red-line', severity: 'hard', grounding: 'chapterBrief.mustHide', note: 'mustHide 与第 2 章已揭露事实矛盾——重编改为 hintOnly' },
-      { dimension: 'pacing', severity: 'soft', grounding: 'chapterBrief.pacing', note: '节奏偏慢（软维度——不触发回环）' },
+      {
+        dimension: 'red-line',
+        severity: 'hard',
+        grounding: 'chapterBrief.mustHide',
+        note: 'mustHide 与第 2 章已揭露事实矛盾——重编改为 hintOnly',
+      },
+      {
+        dimension: 'pacing',
+        severity: 'soft',
+        grounding: 'chapterBrief.pacing',
+        note: '节奏偏慢（软维度——不触发回环）',
+      },
     ],
   };
 
@@ -1892,9 +2130,15 @@ describe('brief-compiler-node — W2 遗留① recompileHints 注入（规划环
       }),
       requirement: '',
     });
-    const brief = result.artifact as { recompileHints?: Array<{ dimension: string; note: string }> };
+    const brief = result.artifact as {
+      recompileHints?: Array<{ dimension: string; note: string }>;
+    };
     expect(brief.recompileHints).toEqual([
-      { dimension: 'red-line', grounding: 'chapterBrief.mustHide', note: 'mustHide 与第 2 章已揭露事实矛盾——重编改为 hintOnly' },
+      {
+        dimension: 'red-line',
+        grounding: 'chapterBrief.mustHide',
+        note: 'mustHide 与第 2 章已揭露事实矛盾——重编改为 hintOnly',
+      },
     ]);
   });
 
@@ -1931,5 +2175,741 @@ describe('brief-compiler-node — W2 遗留① recompileHints 注入（规划环
       const brief = result.artifact as { recompileHints?: unknown };
       expect(brief.recompileHints).toBeUndefined();
     }
+  });
+
+  it('P1-7 二轮 revise 回环真正改变任务边界：hard finding 的 mustHideAdditions/doNotWriteAdditions/constraintPatches 合入 mustHide、doNotWrite 与 compiled_brief_rules', async () => {
+    const node = createBriefCompilerNode();
+    const round1Run = makeRun({
+      chapter_brief_input: {
+        episodeId: TARGET_EPISODE,
+        brief: {
+          goal: '主角潜入城主府',
+          mustHide: '城主已中毒',
+          doNotWrite: '禁止机械降神',
+        },
+      },
+      scene_graph: buildSceneGraph(),
+      episode_outlines: EPISODES,
+    });
+    const round1 = await node.run({ run: round1Run, requirement: '' });
+    const round1Brief = round1.artifact as { mustHide?: string; doNotWrite?: string };
+
+    const round2Run = makeRun({
+      ...round1Run.artifacts,
+      plan_review: {
+        verdict: 'revise',
+        summary: '信息边界不足',
+        findings: [
+          {
+            dimension: 'info-gap-control',
+            severity: 'hard',
+            grounding: 'chapterBrief.mustHide',
+            note: '不得让守卫队长察觉主角持有通行玉佩',
+            mustHideAdditions: ['主角持有青铜通行玉佩'],
+            doNotWriteAdditions: ['守卫队长直接认出玉佩来历'],
+            constraintPatches: ['巡逻盘查只限试探口风'],
+          },
+        ],
+      },
+    });
+    const round2 = await node.run({ run: round2Run, requirement: '' });
+    const round2Brief = round2.artifact as {
+      mustHide?: string;
+      doNotWrite?: string;
+      recompileHints?: Array<{ dimension: string; grounding: string; note: string }>;
+    };
+
+    expect(round2Brief.mustHide).not.toBe(round1Brief.mustHide);
+    expect(round2Brief.mustHide).toContain('城主已中毒');
+    expect(round2Brief.mustHide).toContain('主角持有青铜通行玉佩');
+    expect(round2Brief.doNotWrite).toContain('禁止机械降神');
+    expect(round2Brief.doNotWrite).toContain('守卫队长直接认出玉佩来历');
+    expect(round2Brief.doNotWrite).toContain('巡逻盘查只限试探口风');
+    expect(round2Brief.recompileHints).toHaveLength(1);
+    expect(round2Run.artifacts['compiled_brief_rules']).toMatchObject({
+      mustHideAdditions: ['主角持有青铜通行玉佩'],
+      doNotWriteItems: ['守卫队长直接认出玉佩来历'],
+      constraintPatches: ['巡逻盘查只限试探口风'],
+    });
+  });
+});
+
+describe('brief-compiler-node — Wave 4 冷启动 Omission over Stub 与双轨尺度隔离', () => {
+  it('第 1 章冷启动且无衍生数据时：preloadedSections 与 worldSimulationSheet 全省略，requiredToolCheckSpecs=[]', async () => {
+    const node = createBriefCompilerNode();
+    const ep1Only = [episodeOutlineSchema.parse({ id: 'ep1', index: 0, title: '第一章' })];
+    const sg: SceneGraph = {
+      nodes: [scene({ id: 's1', episodeId: 'ep1', storyTime: 1 })],
+      edges: [],
+      lines: [],
+      art_overrides: [],
+      version: 0,
+      updatedBy: 'agent',
+    };
+    const result = await node.run({
+      run: makeRun({
+        chapter_brief_input: { episodeId: 'ep1', brief: { goal: '开篇立人设' } },
+        scene_graph: sg,
+        episode_outlines: ep1Only,
+        settings_context: '基础人设卡',
+      }),
+      requirement: '',
+    });
+    const brief = result.artifact as Record<string, unknown>;
+    expect(brief.preloadedSections).toBeUndefined();
+    expect(brief.worldSimulationSheet).toBeUndefined();
+    expect(brief.preflightStaleWarnings).toBeUndefined();
+    expect(brief.requiredToolCheckSpecs).toEqual([]);
+  });
+
+  it('有曲线、本集锚点与全书禁忌时确定性预装 preloadedSections 与 worldSimulationSheet', async () => {
+    const node = createBriefCompilerNode();
+    const epOutlines = [
+      episodeOutlineSchema.parse({ id: 'ep1', index: 0, title: '第一章' }),
+      episodeOutlineSchema.parse({
+        id: 'ep2',
+        index: 1,
+        title: '第二章',
+        purpose: '激发阵前猜忌',
+        hook: '城门突然闭锁',
+      }),
+    ];
+    const result = await node.run({
+      run: makeRun({
+        chapter_brief_input: {
+          episodeId: TARGET_EPISODE,
+          brief: { goal: '暗渡陈仓', mustHide: '真令牌藏处' },
+        },
+        scene_graph: buildSceneGraph(),
+        episode_outlines: epOutlines,
+        creative_brief: {
+          rawRequirement: 'req',
+          taboos: ['绝不降智凑巧合'],
+          userConstraints: ['每步伏笔必有物证'],
+        },
+        emotion_curve: {
+          unit: 'scene',
+          points: [
+            {
+              refId: 's_single',
+              sceneMood: '紧绷试探',
+              characters: [{ characterId: 'hero', emotion: '警觉', emotionEnd: '冷沉' }],
+            },
+          ],
+          emotional_promises: [],
+          catharsis_points: [],
+        },
+        creative_preferences: { note: '偏好冷峻写实风' },
+        story_memory_raw:
+          'novelId: n1\nversion: 1\nentries:\n  - id: mem1\n    novelId: n1\n    chapterId: ch1\n    chapterNumber: 1\n    memoryType: plot\n    title: 城门暗记\n    content: 第一章主角在城砖刻下暗号\n    importanceScore: 0.9\n    relatedCharacters: [hero]\n    tags: []\n    isForeshadow: false\n  - id: mem_future\n    novelId: n1\n    chapterId: ch3\n    chapterNumber: 3\n    memoryType: plot\n    title: 未来剧透\n    content: 第三章结局反转不得泄露\n    importanceScore: 0.9\n    relatedCharacters: [hero]\n    tags: []\n    isForeshadow: false\n',
+        world_state_snapshot: {
+          at: 5,
+          subjects: [{ subjectId: 'hero', state: { hp: 85, carrying: ['密信'] }, issueCount: 0 }],
+        },
+      }),
+      requirement: '',
+    });
+
+    const brief = result.artifact as {
+      preloadedSections?: { episodeAnchors?: string; curves?: string; feedbackAndMemory?: string };
+      worldSimulationSheet?: {
+        summaryText?: string;
+        cognitionIsolation?: string[];
+        promiseAndTabooLines?: string[];
+      };
+      requiredToolCheckSpecs?: string[];
+    };
+    expect(brief.preloadedSections?.episodeAnchors).toContain('激发阵前猜忌');
+    expect(brief.preloadedSections?.curves).toContain('紧绷试探');
+    expect(brief.preloadedSections?.feedbackAndMemory).toContain('城门暗记');
+    // 严格遵守反剧透：chapterNumber=3 > targetOrdinal=1 不进预装
+    expect(brief.preloadedSections?.feedbackAndMemory).not.toContain('未来剧透');
+    expect(brief.worldSimulationSheet?.summaryText).toContain('真令牌藏处');
+    expect(brief.worldSimulationSheet?.promiseAndTabooLines?.join('\n')).toContain(
+      '绝不降智凑巧合',
+    );
+    expect(brief.requiredToolCheckSpecs).toContain('world');
+    expect(brief.requiredToolCheckSpecs).toContain('cognition');
+  });
+
+  it('双轨与全年龄尺度隔离：public_serialized 下严禁注入 adult_only / allowAdult=true 的术语与正史拆解条目', async () => {
+    const { registry } = await import('../src/tool/registry');
+    const { z } = await import('zod');
+    registry.__clearForTest();
+    try {
+      registry.register({
+        id: 'craft_terms_read',
+        description: 'mock craft_terms_read',
+        parameters: z.object({}).passthrough(),
+        execute: async () => ({
+          title: 'craft_terms_read',
+          output: '',
+          metadata: {
+            ok: true,
+            allowAdult: false,
+            terms: [
+              { name: '留白转折', definition: '以动作替代直白情绪独白', ratingScope: 'all_ages' },
+              { name: '禁忌拉扯', definition: '成人限定写法', ratingScope: 'adult_only' },
+            ],
+          },
+        }),
+      });
+      registry.register({
+        id: 'decon_canon_read',
+        description: 'mock decon_canon_read',
+        parameters: z.object({}).passthrough(),
+        execute: async () => ({
+          title: 'decon_canon_read',
+          output: '',
+          metadata: {
+            ok: true,
+            allowAdult: false,
+            canonEntries: [
+              {
+                domain: 'world',
+                name: '潮汐规律',
+                payload: { description: '潮汐每百年涨落一次' },
+                ratingScope: 'all_ages',
+              },
+              {
+                domain: 'world',
+                name: '成人秘密设定',
+                payload: { description: '不可漏给全年龄章' },
+                ratingScope: 'r18',
+              },
+            ],
+            reports: [{ kind: 'book_reading', summary: '开篇快节奏锚定世界' }],
+          },
+        }),
+      });
+
+      const node = createBriefCompilerNode();
+      const result = await node.run({
+        run: makeRun({
+          chapter_brief_input: { episodeId: TARGET_EPISODE, brief: { goal: '海港探查' } },
+          scene_graph: buildSceneGraph(),
+          episode_outlines: EPISODES,
+        }),
+        requirement: '',
+      });
+
+      const brief = result.artifact as { preloadedSections?: { canonAndTerms?: string } };
+      expect(brief.preloadedSections?.canonAndTerms).toContain('留白转折');
+      expect(brief.preloadedSections?.canonAndTerms).toContain('潮汐规律');
+      expect(brief.preloadedSections?.canonAndTerms).not.toContain('禁忌拉扯');
+      expect(brief.preloadedSections?.canonAndTerms).not.toContain('成人秘密设定');
+    } finally {
+      registry.__clearForTest();
+    }
+  });
+
+  it('无 control.abort 的 nativeChapterOperation（触发 read-context-chain-cancellation-unavailable）优雅跳过可选工具预取而不炸链；真实 AbortError 照常传播', async () => {
+    const { registry } = await import('../src/tool/registry');
+    const { z } = await import('zod');
+    const { createNativeChapterOperation, runWithNativeChapterOperation } = await import(
+      '../src/nodes/native-chapter-operation'
+    );
+    registry.__clearForTest();
+    try {
+      for (const toolId of ['build_world_snapshot', 'craft_terms_read', 'scene_graph_read']) {
+        registry.register({
+          id: toolId,
+          description: `spy ${toolId}`,
+          parameters: z.object({}).passthrough(),
+          execute: async () => ({
+            title: toolId,
+            output: '',
+            metadata: { ok: true, snapshots: [], terms: [] },
+          }),
+        });
+      }
+
+      const baseOp = createNativeChapterOperation({
+        ports: {} as never,
+        projectPath: '/test',
+        parentSessionId: 'sess-no-abort',
+        artifacts: {},
+        resuming: false,
+      });
+
+      const node = createBriefCompilerNode();
+      const result = await runWithNativeChapterOperation(baseOp, () =>
+        node.run({
+          run: makeRun({
+            chapter_brief_input: {
+              episodeId: TARGET_EPISODE,
+              brief: { goal: '测试无 abort fixture 优雅降级' },
+            },
+            scene_graph: buildSceneGraph(),
+            episode_outlines: EPISODES,
+          }),
+          requirement: '',
+        }),
+      );
+      expect(result.stateKey).toBe('chapter_brief');
+      expect((result.artifact as { goal?: string }).goal).toBe('测试无 abort fixture 优雅降级');
+
+      // 真实 AbortSignal 已中止时：AbortError 必须继续向外传播，绝不静默吞掉取消
+      const ac = new AbortController();
+      ac.abort(new DOMException('user aborted', 'AbortError'));
+      const abortedOp = createNativeChapterOperation({
+        ports: {} as never,
+        projectPath: '/test',
+        parentSessionId: 'sess-aborted',
+        control: { abort: ac.signal },
+        artifacts: {},
+        resuming: false,
+      });
+      await expect(
+        runWithNativeChapterOperation(abortedOp, () =>
+          node.run({
+            run: makeRun({
+              chapter_brief_input: { episodeId: TARGET_EPISODE, brief: { goal: '已取消链路' } },
+              scene_graph: buildSceneGraph(),
+              episode_outlines: EPISODES,
+            }),
+            requirement: '',
+          }),
+        ),
+      ).rejects.toThrow();
+    } finally {
+      registry.__clearForTest();
+    }
+  });
+
+  it('时间视野反剧透门禁：scene_graph_read 已注册但拒答时绝不回退裸读 sceneGraph.narrativeTime', async () => {
+    const { registry } = await import('../src/tool/registry');
+    const { z } = await import('zod');
+    registry.__clearForTest();
+    try {
+      registry.register({
+        id: 'scene_graph_read',
+        description: 'mock refused scene_graph_read',
+        parameters: z.object({}).passthrough(),
+        execute: async () => ({
+          title: 'scene_graph_read',
+          output: '拒绝越权时间视野',
+          metadata: { ok: false, reason: 'horizon-denied' },
+        }),
+      });
+
+      const sgWithCalendar = {
+        ...buildSceneGraph(),
+        nodes: [
+          scene({
+            id: 's_single',
+            episodeId: TARGET_EPISODE,
+            storyTime: 5,
+            storyTimeLabel: '密历第5夜',
+          }),
+        ],
+        narrativeTime: { calendars: [{ id: 'cal1', name: '太初隐秘历' }] },
+      } as unknown as SceneGraph;
+
+      const node = createBriefCompilerNode();
+      const result = await node.run({
+        run: makeRun({
+          chapter_brief_input: { episodeId: TARGET_EPISODE, brief: { goal: '探查夜袭' } },
+          scene_graph: sgWithCalendar,
+          episode_outlines: EPISODES,
+        }),
+        requirement: '',
+      });
+      const brief = result.artifact as { preloadedSections?: { timeHorizon?: string } };
+      expect(brief.preloadedSections?.timeHorizon).toBeUndefined();
+    } finally {
+      registry.__clearForTest();
+    }
+  });
+
+  it('CR-wave6-3：author POV 下所有 asset_cards 被脱敏剔除时绝不回退到未脱敏 rawAssetCardsSource', async () => {
+    const node = createBriefCompilerNode();
+    const result = await node.run({
+      run: makeRun({
+        chapter_brief_input: { episodeId: TARGET_EPISODE, brief: { goal: '防未来卡整卡回退泄漏' } },
+        scene_graph: buildSceneGraph(),
+        episode_outlines: [
+          episodeOutlineSchema.parse({ id: 'ep1', index: 0, title: '第一章' }),
+          episodeOutlineSchema.parse({
+            id: 'ep2',
+            index: 1,
+            title: '第二章',
+            character_progressions: [{ characterId: 'c_future', from: '隐忍', to: '暗线' }],
+          }),
+          episodeOutlineSchema.parse({ id: 'ep3', index: 2, title: '第三章' }),
+        ],
+        read_context: {
+          version: 1,
+          workId: 'w-pov-empty',
+          sessionId: 'sess-pov-empty',
+          originalRequestId: 'req-pov-empty',
+          contextSha256: 'a'.repeat(64),
+          h: { kind: 'chapter-bounded', targetEpisodeId: TARGET_EPISODE, targetOrdinal: 1 },
+          t: { kind: 'ordinal-bound', point: 1 },
+          pov: { kind: 'author' },
+          target: { episodeId: TARGET_EPISODE, targetOrdinal: 1 },
+          presentationOrder: { orderedEpisodeIds: ['ep1', 'ep2', 'ep3'] },
+        },
+        asset_cards: [
+          {
+            id: 'c_future',
+            type: 'character',
+            name: '未来隐藏大佬',
+            visibility: 'future',
+            firstAppearance: 'ep3',
+            masqueradeIdentities: [
+              { identityId: 'mask-future', aliasName: '夜行客', active: true },
+            ],
+          },
+          {
+            id: 'gf_future',
+            type: 'golden_finger',
+            name: '未来圣剑秘术',
+            visibility: 'future',
+            firstAppearance: 'ep3',
+            suppressionArcs: [
+              {
+                arcId: 'arc-future-gf',
+                title: '圣剑封禁',
+                fromEpisodeId: 'ep1',
+                toEpisodeId: 'ep3',
+                forbiddenCapabilities: ['圣剑斩星'],
+              },
+            ],
+          },
+        ],
+      }),
+      requirement: '',
+    });
+    const brief = result.artifact as {
+      characterProgressions?: Array<{ characterId: string; characterName?: string }>;
+      doNotWrite?: string;
+      mustHide?: string;
+      manipulationDirectives?: string[];
+    };
+    expect(brief.characterProgressions?.[0]?.characterId).toBe('c_future');
+    expect(brief.characterProgressions?.[0]?.characterName).toBeUndefined();
+    expect(brief.doNotWrite ?? '').not.toContain('未来圣剑秘术');
+    expect(brief.doNotWrite ?? '').not.toContain('圣剑斩星');
+    expect(brief.mustHide ?? '').not.toContain('夜行客');
+    expect((brief.manipulationDirectives ?? []).join(' ')).not.toContain('夜行客');
+  });
+
+  it('CR-wave6-3：M:N 多集挂载汇总全部 mountedEpisodeIds 的金手指封禁期约束并去重', async () => {
+    const node = createBriefCompilerNode();
+    const result = await node.run({
+      run: makeRun({
+        chapter_brief_input: {
+          episodeId: 'ep1',
+          episodeIds: ['ep1', 'ep2'],
+          brief: { goal: '合章汇总主次集封禁弧' },
+        },
+        scene_graph: buildSceneGraph(),
+        episode_outlines: EPISODES,
+        asset_cards: [
+          {
+            id: 'gf_multi',
+            type: 'golden_finger',
+            name: '宿命罗盘',
+            suppressionArcs: [
+              {
+                arcId: 'arc-shared',
+                title: '全章共禁',
+                fromEpisodeId: 'ep1',
+                toEpisodeId: 'ep2',
+                forbiddenCapabilities: ['逆转因果'],
+              },
+              {
+                arcId: 'arc-secondary',
+                title: '次集专项封禁',
+                fromEpisodeId: 'ep2',
+                toEpisodeId: 'ep2',
+                forbiddenCapabilities: ['推演天机'],
+              },
+            ],
+          },
+        ],
+      }),
+      requirement: '',
+    });
+    const brief = result.artifact as { doNotWrite?: string };
+    expect(brief.doNotWrite).toContain('推演天机');
+    expect(brief.doNotWrite).toContain('逆转因果');
+    expect((brief.doNotWrite ?? '').split('逆转因果').length - 1).toBe(1);
+  });
+
+  it('CR-wave6-3：金手指封禁弧单端可解析 + 另一端未命中 UUID 时仍对已解析端执行区间校验', async () => {
+    const node = createBriefCompilerNode();
+    const cards = [
+      {
+        id: 'gf_uuid',
+        type: 'golden_finger',
+        name: '天枢镜',
+        suppressionArcs: [
+          {
+            arcId: 'arc-from-only-resolved',
+            title: '单端起界封禁',
+            fromEpisodeId: 'ep2',
+            toEpisodeId: 'uuid-missing-to-999',
+            forbiddenCapabilities: ['禁招甲'],
+          },
+          {
+            arcId: 'arc-to-only-resolved',
+            title: '单端止界封禁',
+            fromEpisodeId: 'uuid-missing-from-111',
+            toEpisodeId: 'ep2',
+            forbiddenCapabilities: ['禁招乙'],
+          },
+        ],
+      },
+    ];
+
+    const resEp1 = await node.run({
+      run: makeRun({
+        chapter_brief_input: { episodeId: 'ep1', brief: { goal: '检查 ep1 单端边界' } },
+        scene_graph: buildSceneGraph(),
+        episode_outlines: EPISODES,
+        asset_cards: cards,
+      }),
+      requirement: '',
+    });
+    const doNotWriteEp1 = (resEp1.artifact as { doNotWrite?: string }).doNotWrite ?? '';
+    expect(doNotWriteEp1).not.toContain('禁招甲');
+    expect(doNotWriteEp1).toContain('禁招乙');
+
+    const resEp3 = await node.run({
+      run: makeRun({
+        chapter_brief_input: { episodeId: 'ep3', brief: { goal: '检查 ep3 单端边界' } },
+        scene_graph: buildSceneGraph(),
+        episode_outlines: EPISODES,
+        asset_cards: cards,
+      }),
+      requirement: '',
+    });
+    const doNotWriteEp3 = (resEp3.artifact as { doNotWrite?: string }).doNotWrite ?? '';
+    expect(doNotWriteEp3).toContain('禁招甲');
+    expect(doNotWriteEp3).not.toContain('禁招乙');
+  });
+});
+
+describe('Wave 8B — brief-compiler-node 微观空间战术包（spatialTacticalPacket ≤1400 chars & 0 地图零噪音）', () => {
+  it('0 地图项目返回 spatialTacticalPacket=undefined 且 preloadedSections.atlas=undefined 零噪音', async () => {
+    const node = createBriefCompilerNode();
+    const res = await node.run({
+      run: makeRun({
+        chapter_brief_input: { episodeId: 'ep2', brief: { goal: '室内对手戏' } },
+        scene_graph: {
+          nodes: [scene({ id: 's-no-map', episodeId: 'ep2', storyTime: 5 })],
+          edges: [],
+          lines: [],
+          art_overrides: [],
+          version: 0,
+          updatedBy: 'agent',
+        } satisfies SceneGraph,
+        episode_outlines: EPISODES,
+      }),
+      requirement: '',
+    });
+    const brief = res.artifact as {
+      spatialTacticalPacket?: unknown;
+      preloadedSections?: { atlas?: string };
+    };
+    expect(brief.spatialTacticalPacket).toBeUndefined();
+    expect(brief.preloadedSections?.atlas).toBeUndefined();
+  });
+
+  it('有 Atlas 上下文时编译紧凑 spatialTacticalPacket（≤1400 chars）与 preloadedSections.atlas，并在 character POV 下合并 fogBoundaries 进 mustHide', async () => {
+    const node = createBriefCompilerNode();
+    const atlasWorkspace = {
+      schemaVersion: 1,
+      projectId: 'proj-brief-atlas',
+      revision: 4,
+      history: [],
+      receipts: {},
+      domains: {
+        d1: {
+          domainId: 'd1',
+          version: 0,
+          title: '青云城',
+          geometryKind: 'topology',
+          dimension: 2,
+          capabilities: {
+            read: true,
+            write: true,
+            compute: ['finite-route'],
+            generate: [],
+            render: [],
+          },
+          ruleRefs: [],
+        },
+      },
+      frames: {},
+      floors: {},
+      objects: {
+        obj_inn: {
+          objectId: 'obj_inn',
+          version: 0,
+          domainId: 'd1',
+          kind: 'building',
+          title: '醉仙楼',
+          locationId: 'loc-inn',
+          sourceRefs: [],
+          adoption: 'adopted',
+        },
+        obj_street: {
+          objectId: 'obj_street',
+          version: 0,
+          domainId: 'd1',
+          kind: 'road',
+          title: '青石长街',
+          locationId: 'loc-street',
+          sourceRefs: [],
+          adoption: 'adopted',
+        },
+        obj_cellar: {
+          objectId: 'obj_cellar',
+          version: 0,
+          domainId: 'd1',
+          kind: 'room',
+          title: '暗杀盟地窖密室',
+          sourceRefs: [],
+          adoption: 'adopted',
+          extensions: [
+            {
+              namespace: 'closure:spatial-fog',
+              schemaVersion: 1,
+              payload: {
+                defaultVisibility: 'secret_author_only',
+                linkedPromiseId: 'prm-cellar',
+              },
+            },
+          ],
+        },
+      },
+      connections: {
+        c_inn_street: {
+          connectionId: 'c_inn_street',
+          version: 0,
+          from: { objectId: 'obj_inn' },
+          destination: { kind: 'object', objectId: 'obj_street' },
+          direction: 'bidirectional',
+          passageKind: 'door',
+          distance: { value: 500, unit: 'm' },
+          sourceRefs: [],
+          adoption: 'adopted',
+        },
+        c_inn_cellar: {
+          connectionId: 'c_inn_cellar',
+          version: 0,
+          from: { objectId: 'obj_inn' },
+          destination: { kind: 'object', objectId: 'obj_cellar' },
+          direction: 'bidirectional',
+          passageKind: 'door',
+          sourceRefs: [],
+          adoption: 'adopted',
+          extensions: [
+            {
+              namespace: 'closure:spatial-fog',
+              schemaVersion: 1,
+              payload: {
+                defaultVisibility: 'secret_author_only',
+                linkedPromiseId: 'prm-cellar',
+              },
+            },
+          ],
+        },
+      },
+      maps: {
+        m1: {
+          mapId: 'm1',
+          version: 0,
+          domainId: 'd1',
+          title: '青云城坊图',
+          viewKind: 'topology',
+          submapLinks: [],
+        },
+      },
+      layers: {},
+      features: {},
+      bindings: {},
+      assets: {},
+    };
+
+    const res = await node.run({
+      run: makeRun({
+        chapter_brief_input: { episodeId: 'ep2', brief: { goal: '酒楼试探' } },
+        scene_graph: {
+          nodes: [
+            scene({
+              id: 's-inn',
+              episodeId: 'ep2',
+              storyTime: 10,
+              assetRefs: ['char-lin', 'loc-inn'],
+            }),
+          ],
+          edges: [],
+          lines: [],
+          art_overrides: [],
+          version: 0,
+          updatedBy: 'agent',
+        } satisfies SceneGraph,
+        episode_outlines: EPISODES,
+        asset_cards: [
+          {
+            id: 'loc-inn',
+            type: 'location',
+            name: '醉仙楼',
+            environment: { lighting: '暖黄灯笼', sound: '丝竹喧哗', smell: '陈年花雕酒香' },
+          },
+          { id: 'char-lin', type: 'character', name: '林渊' },
+        ],
+        atlas_context: atlasWorkspace,
+        read_context: {
+          version: 1,
+          projectPath: '/test',
+          sessionId: 'sess-brief-atlas',
+          workId: 'w-1',
+          originalRequestId: 'req-1',
+          h: { kind: 'chapter-bounded', targetOrdinal: 1, includeTargetPreEdit: false },
+          t: { kind: 'ordinal-bound', ceiling: 10 },
+          pov: { kind: 'character', subjectId: 'char-lin', cardId: 'char-lin' },
+        },
+      }),
+      requirement: '',
+    });
+
+    const brief = res.artifact as {
+      error?: boolean;
+      mustHide?: string;
+      preloadedSections?: { atlas?: string };
+      spatialTacticalPacket?: {
+        mapRevision: number;
+        povMode: string;
+        activeLocations: Array<{
+          objectId: string;
+          sensoryAnchor?: string;
+          oneHopNeighbors: Array<{ objectId: string }>;
+        }>;
+        fogBoundaries?: string[];
+      };
+    };
+    expect(brief.error).toBeUndefined();
+    expect(brief.spatialTacticalPacket).toBeDefined();
+    expect(brief.spatialTacticalPacket?.mapRevision).toBe(4);
+    expect(brief.spatialTacticalPacket?.povMode).toBe('character');
+    expect(JSON.stringify(brief.spatialTacticalPacket).length).toBeLessThanOrEqual(1400);
+    expect(brief.spatialTacticalPacket?.activeLocations[0]?.sensoryAnchor).toContain(
+      '陈年花雕酒香',
+    );
+    // character POV 严密过滤未知地窖密道并写入 fogBoundaries 与 mustHide
+    expect(
+      brief.spatialTacticalPacket?.activeLocations[0]?.oneHopNeighbors.some(
+        (n) => n.objectId === 'obj_cellar',
+      ),
+    ).toBe(false);
+    expect(brief.spatialTacticalPacket?.fogBoundaries?.length).toBeGreaterThan(0);
+    expect(brief.mustHide).toContain('未知密道');
+    expect(brief.preloadedSections?.atlas).toContain('醉仙楼');
+    expect(brief.preloadedSections?.atlas).not.toContain('暗杀盟地窖密室');
   });
 });

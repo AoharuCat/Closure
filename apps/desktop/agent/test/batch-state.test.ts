@@ -1,3 +1,4 @@
+import { WORKSPACE_DIRECTORY_NAME } from '@closure/shared-contracts';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { rmBestEffort } from './rmBestEffort';
 import os from 'node:os';
@@ -16,7 +17,7 @@ import {
   upsertBatchRun,
   BATCH_RECORD_CAP,
 } from '../src/tool/batch-state';
-import type { BatchRunState } from '@orison/shared-contracts';
+import type { BatchRunState } from '@closure/shared-contracts';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Story 3.5 Step 3：batches.json 持久（graceful / cap LRU / per-element parse）+
@@ -55,7 +56,7 @@ describe('Story 3.5 — batches.json persistence', () => {
     expect(loaded).toHaveLength(1);
     expect(loaded![0].batchId).toBe('b1');
     expect(loaded![0].status).toBe('running');
-    expect(existsSync(path.join(projectPath, '.orison', 'batches.json'))).toBe(true);
+    expect(existsSync(path.join(projectPath, WORKSPACE_DIRECTORY_NAME, 'batches.json'))).toBe(true);
   });
 
   it('Story 8.4 Step 4：suspendedSceneIds round-trip；旧记录无此字段 → undefined（additive 零 migration）', () => {
@@ -71,16 +72,20 @@ describe('Story 3.5 — batches.json persistence', () => {
   });
 
   it('malformed JSON → null + warn（mirror loadStructureIssuesForLeader 防御；删文件即清态）', () => {
-    mkdirSync(path.join(projectPath, '.orison'), { recursive: true });
-    writeFileSync(path.join(projectPath, '.orison', 'batches.json'), '{not json', 'utf-8');
+    mkdirSync(path.join(projectPath, WORKSPACE_DIRECTORY_NAME), { recursive: true });
+    writeFileSync(
+      path.join(projectPath, WORKSPACE_DIRECTORY_NAME, 'batches.json'),
+      '{not json',
+      'utf-8',
+    );
     expect(loadBatchRuns(projectPath)).toBeNull();
   });
 
   it('BOM 头容忍（Windows 编辑器写入场景）', () => {
     const batch = makeBatch();
-    mkdirSync(path.join(projectPath, '.orison'), { recursive: true });
+    mkdirSync(path.join(projectPath, WORKSPACE_DIRECTORY_NAME), { recursive: true });
     writeFileSync(
-      path.join(projectPath, '.orison', 'batches.json'),
+      path.join(projectPath, WORKSPACE_DIRECTORY_NAME, 'batches.json'),
       '﻿' + JSON.stringify([batch]),
       'utf-8',
     );
@@ -92,9 +97,9 @@ describe('Story 3.5 — batches.json persistence', () => {
   it('per-element parse：单条畸形只丢该条（drop bad keep good）', () => {
     const good = makeBatch();
     const badGear = { ...makeBatch({ batchId: 'b2' }), gear: 'yolo' };
-    mkdirSync(path.join(projectPath, '.orison'), { recursive: true });
+    mkdirSync(path.join(projectPath, WORKSPACE_DIRECTORY_NAME), { recursive: true });
     writeFileSync(
-      path.join(projectPath, '.orison', 'batches.json'),
+      path.join(projectPath, WORKSPACE_DIRECTORY_NAME, 'batches.json'),
       JSON.stringify([good, badGear, { junk: true }]),
       'utf-8',
     );
@@ -104,14 +109,14 @@ describe('Story 3.5 — batches.json persistence', () => {
   });
 
   it('cap 10 LRU：save 超量保最新 10 条（createdAt 降序）', () => {
-    const runs = Array.from({ length: 15 }, (_, i) => makeBatch({ batchId: `b${i}`, createdAt: i }));
+    const runs = Array.from({ length: 15 }, (_, i) =>
+      makeBatch({ batchId: `b${i}`, createdAt: i }),
+    );
     saveBatchRuns(projectPath, runs);
     const loaded = loadBatchRuns(projectPath);
     expect(loaded).toHaveLength(BATCH_RECORD_CAP);
     // 最新保留（createdAt 5..14），最旧（0..4）被 LRU 清。
-    expect(loaded!.map((r) => r.batchId)).toEqual(
-      expect.arrayContaining(['b14', 'b13', 'b5']),
-    );
+    expect(loaded!.map((r) => r.batchId)).toEqual(expect.arrayContaining(['b14', 'b13', 'b5']));
     expect(loaded!.some((r) => r.batchId === 'b0')).toBe(false);
   });
 
@@ -133,7 +138,10 @@ describe('Story 3.5 — batches.json persistence', () => {
     // 对账续跑 / end_batch 收口）。「他 会话 健在 → 不可见」的负例在 batch-tools.test（真 session）覆盖。
     expect(findActiveBatchRun(projectPath, 'sess-2')?.batchId).toBe('b1');
     // 记录无 sessionId（legacy）→ 任意会话命中。
-    upsertBatchRun(projectPath, makeBatch({ batchId: 'legacy', createdAt: 2000, sessionId: undefined, status: 'running' }));
+    upsertBatchRun(
+      projectPath,
+      makeBatch({ batchId: 'legacy', createdAt: 2000, sessionId: undefined, status: 'running' }),
+    );
     expect(findActiveBatchRun(projectPath, 'sess-2')?.batchId).toBe('legacy');
     // 多 running（数据异常）→ newest 胜。
     expect(findActiveBatchRun(projectPath, 'sess-1')?.batchId).toBe('legacy');
@@ -163,7 +171,9 @@ describe('Story 3.5 — 消息盖章 registry', () => {
     const active = syncActiveBatchStamp(projectPath, 'sess-1');
     expect(active?.batchId).toBe('b1');
 
-    const assistantMsg: { role: string; batchId?: string; batchKind?: string } = { role: 'assistant' };
+    const assistantMsg: { role: string; batchId?: string; batchKind?: string } = {
+      role: 'assistant',
+    };
     stampBatchOnMessage(projectPath, 'sess-1', assistantMsg as never);
     expect(assistantMsg.batchId).toBe('b1');
     expect(assistantMsg.batchKind).toBe('progress');

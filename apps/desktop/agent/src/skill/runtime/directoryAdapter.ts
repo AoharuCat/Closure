@@ -27,6 +27,9 @@ export async function loadDirectorySkill(skillDir: string): Promise<NormalizedSk
     allowedTools: parsed.allowedTools,
     visibility: parsed.visibility,
     permission: parsed.permission,
+    kind: parsed.kind,
+    appliesTo: parsed.appliesTo,
+    produces: parsed.produces,
   });
 
   return {
@@ -43,7 +46,7 @@ async function collectFiles(dir: string): Promise<string[]> {
     for (const entry of entries) {
       const fullPath = path.join(dir, entry.name);
       if (entry.isDirectory()) {
-        files.push(...await collectFiles(fullPath));
+        files.push(...(await collectFiles(fullPath)));
       } else if (entry.isFile()) {
         files.push(fullPath);
       }

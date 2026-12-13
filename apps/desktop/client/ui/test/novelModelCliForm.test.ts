@@ -2,11 +2,8 @@
 // 运行时消费者：NovelModelSelector / resolveNovelModelRuntime），includeCli 供任务档
 // 指派面开启；preferredRef 直指 CLI 模型时运行时解析落 null（不构造残缺 HTTP 运行时）。
 import { describe, expect, it } from 'vitest';
-import type { ApiKeyEntry } from '@orison/shared-contracts';
-import {
-  listNovelTextModelRefs,
-  resolveNovelModelRuntime,
-} from '../src/shared/model/novelModel';
+import type { ApiKeyEntry } from '@closure/shared-contracts';
+import { listNovelTextModelRefs, resolveNovelModelRuntime } from '../src/shared/model/novelModel';
 
 const httpKey: ApiKeyEntry = {
   id: 'key_http',
@@ -22,7 +19,14 @@ const cliKey: ApiKeyEntry = {
   name: 'Antigravity',
   protocol: 'antigravity-cli',
   cliExecutable: 'C:/agy/bin/agy.exe',
-  models: [{ id: 'gemini-3.8-pro-high', alias: 'Gemini 3.8 Pro (High)', capability: 'text', enabled: true }],
+  models: [
+    {
+      id: 'gemini-3.8-pro-high',
+      alias: 'Gemini 3.8 Pro (High)',
+      capability: 'text',
+      enabled: true,
+    },
+  ],
 };
 
 describe('novelModel CLI-form semantics（09-12 agy provider W4）', () => {

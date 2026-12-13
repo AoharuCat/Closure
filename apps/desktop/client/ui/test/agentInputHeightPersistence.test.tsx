@@ -5,7 +5,7 @@
  * pointerup 可能先于最后一次重渲染到达，读 ref 持久化到过期值）。
  *
  * 覆盖：
- * - 拖拽（pointerdown → move → up）后 orison_agentInputHeight 落盘。
+ * - 拖拽（pointerdown → move → up）后 closure_agentInputHeight 落盘。
  * - 预置 storage 后挂载 → textarea 高度恢复（auto-grow 下限 = 存储值）。
  *
  * jsdom 两坑（本文件已处理）：Pointer Capture API 未实现（mock 掉）；
@@ -14,7 +14,7 @@
  */
 import { cleanup, fireEvent, render } from '@testing-library/react';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { ModelConfig } from '@orison/shared-contracts';
+import type { ModelConfig } from '@closure/shared-contracts';
 import { AgentInput } from '../src/features/agent-panel/AgentInput';
 import { useAppStore } from '../src/shared/store/appStore';
 
@@ -40,7 +40,7 @@ function seedStore() {
     modelConfig,
     agentSessionId: 'session-1',
     activeSessionRunning: false,
-      agentRunStates: {},
+    agentRunStates: {},
     chapters: [],
     openFiles: [],
     pendingAttachments: [],
@@ -48,7 +48,11 @@ function seedStore() {
 }
 
 /** MouseEvent 载体派发 pointer* 事件（clientY 可用；React 委托按 type 收）。 */
-function firePointer(el: Element, type: 'pointerdown' | 'pointermove' | 'pointerup', clientY: number) {
+function firePointer(
+  el: Element,
+  type: 'pointerdown' | 'pointermove' | 'pointerup',
+  clientY: number,
+) {
   fireEvent(el, new MouseEvent(type, { bubbles: true, clientY }));
 }
 
@@ -65,7 +69,9 @@ function instrumentTextarea() {
 }
 
 function resizeHandle(container: HTMLElement): HTMLElement {
-  const handle = container.querySelector('.agent-input-area .agent-input-resize') as HTMLElement | null;
+  const handle = container.querySelector(
+    '.agent-input-area .agent-input-resize',
+  ) as HTMLElement | null;
   if (!handle) throw new Error('resize handle not found');
   return handle;
 }
@@ -79,7 +85,7 @@ describe('AgentInput 手动高度持久（dogfood #44）', () => {
 
   beforeEach(() => {
     localStorage.clear();
-    (window as any).orisonDesktop = { abortAgentRun: vi.fn() };
+    (window as any).closureDesktop = { agent: { abortAgentRun: vi.fn() } };
     seedStore();
   });
 
@@ -99,7 +105,7 @@ describe('AgentInput 手动高度持久（dogfood #44）', () => {
     firePointer(handle, 'pointermove', 260);
     firePointer(handle, 'pointerup', 260);
 
-    expect(localStorage.getItem('orison_agentInputHeight')).toBe('300');
+    expect(localStorage.getItem('closure_agentInputHeight')).toBe('300');
     expect(el.style.height).toBe('300px');
   });
 
@@ -114,11 +120,11 @@ describe('AgentInput 手动高度持久（dogfood #44）', () => {
     firePointer(handle, 'pointermove', 300);
     firePointer(handle, 'pointerup', 300);
 
-    expect(localStorage.getItem('orison_agentInputHeight')).toBe('260');
+    expect(localStorage.getItem('closure_agentInputHeight')).toBe('260');
   });
 
   it('重挂载（= 重启）从 storage 恢复高度，作为 auto-grow 下限', () => {
-    localStorage.setItem('orison_agentInputHeight', '300');
+    localStorage.setItem('closure_agentInputHeight', '300');
     render(<AgentInput />);
     const el = instrumentTextarea();
     // auto-grow effect：空文本 grown=60 → max(60, 300) = 300。

@@ -16,14 +16,40 @@
  * 类别 → 出处预填提示（纯展示镜像）：**写侧权威 = shell `categoryToProvenanceDefaults`**
  * （main/ipc/toolHandlers/onlineMaterial.ts——W2 落点，落库值以它为准）；本表仅供选择时
  * 预览将预填的 medium/tier，改类别词表/映射时先改 shell 再同步此处。
+ *
+ * F8（Fluent 2 迁移，2026-09-28）：弹窗外壳换共享 Fluent Dialog + DialogSurface 契约
+ * （portal 层级归 --z-confirm-dialog 阶梯）——移除 useOverlayDismiss 自制 Escape/backdrop
+ * 处置（Fluent 接管焦点困置/Escape/焦点返还）；CR-14 busy 期关闭守卫保留（onOpenChange
+ * busy 短路 + 关闭钮 disabled），输入保留/逐条回报/终局 belt 语义零回归。
  */
-import { useState } from 'react';
-import type { MaterialOnlineCategory, OnlineSourceHit } from '@orison/shared-contracts';
-import { MATERIAL_ONLINE_CATEGORIES, MATERIAL_ONLINE_IMPORT_MAX_BATCH } from '@orison/shared-contracts';
+import { useLayoutEffect, useRef, useState } from 'react';
+import type { MaterialOnlineCategory, OnlineSourceHit } from '@closure/shared-contracts';
+import {
+  MATERIAL_ONLINE_CATEGORIES,
+  MATERIAL_ONLINE_IMPORT_MAX_BATCH,
+} from '@closure/shared-contracts';
+import {
+  Button,
+  Checkbox,
+  Dialog,
+  DialogBody,
+  DialogContent,
+  DialogSurface,
+  DialogTitle,
+  FluentIcon,
+  Input,
+  Select,
+  Tab,
+  TabList,
+  Tooltip,
+  useId,
+} from '../../shared/components/fluent';
 import { useI18n } from '../../shared/i18n/useI18n';
+import { useDialogMotion } from '../../shared/components/settings/useDialogMotion';
+import { ContentTransition } from '../../shared/components/motion';
 import { useAppStore } from '../../shared/store/appStore';
+import { useModalStackRegistration } from '../../shared/store/modalStackStore';
 import { useToastStore } from '../../shared/store/toastStore';
-import { useOverlayDismiss } from '../../shared/hooks/useOverlayDismiss';
 import { importOnlineMaterial, searchOnlineSources } from '../../shared/api/materials';
 
 /** 类别 → 预填出处提示（纯展示镜像，权威见模块头注）。 */
@@ -54,7 +80,13 @@ function normalizeUrlInput(raw: string): string | null {
   return /^https?:\/\//i.test(trimmed) ? trimmed : null;
 }
 
-export function OnlineImportDialog({ onClose }: { onClose: () => void }) {
+export function OnlineImportDialog({
+  onClose,
+  globalWritesDisabled = false,
+}: {
+  onClose: () => void;
+  globalWritesDisabled?: boolean;
+}) {
   const resolvedLocale = useAppStore((s) => s.resolvedLocale);
   const { t } = useI18n(resolvedLocale);
   const currentProject = useAppStore((s) => s.currentProject);
@@ -63,16 +95,24 @@ export function OnlineImportDialog({ onClose }: { onClose: () => void }) {
 
   const [tab, setTab] = useState<'url' | 'search'>('url');
   const [scope, setScope] = useState<Scope>('global');
+  const globalWritesDisabledRef = useRef(globalWritesDisabled);
+  useLayoutEffect(() => {
+    globalWritesDisabledRef.current = globalWritesDisabled;
+  }, [globalWritesDisabled]);
+  const globalImportBlocked = scope === 'global' && globalWritesDisabled;
   const [busy, setBusy] = useState(false);
+  useModalStackRegistration('online-import-dialog', true, 'dialog', () => {
+    if (!busy) onClose();
+  });
   const [results, setResults] = useState<OnlineResultRow[]>([]);
+  const titleId = useId('online-import-title');
 
-  // CR-14：busy 期关闭禁用——关闭钮 disabled + backdrop dismiss 不触发（防批中关窗丢结果行
-  // 且重开并发批次；批次只能等终局）。
-  const requestClose = () => {
-    if (busy) return;
+  // CR-14：busy 期关闭禁用——关闭钮 disabled + Fluent dismiss（Escape/backdrop）短路
+  // （防批中关窗丢结果行且重开并发批次；批次只能等终局）。
+  const handleOpenChange = (_event: unknown, data: { open: boolean }) => {
+    if (busy || data.open) return;
     onClose();
   };
-  const overlayDismiss = useOverlayDismiss(requestClose);
 
   // URL 直贴 tab。
   const [urlInput, setUrlInput] = useState('');
@@ -113,9 +153,13 @@ export function OnlineImportDialog({ onClose }: { onClose: () => void }) {
     category: MaterialOnlineCategory,
     onAccepted?: () => void,
   ) => {
-    if (busy || urls.length === 0) return;
+    if (busy || urls.length === 0 || (scope === 'global' && globalWritesDisabledRef.current))
+      return;
     if (urls.length > MATERIAL_ONLINE_IMPORT_MAX_BATCH) {
-      showToast(t('materials.online.batchOverflow', { max: MATERIAL_ONLINE_IMPORT_MAX_BATCH }), 'warning');
+      showToast(
+        t('materials.online.batchOverflow', { max: MATERIAL_ONLINE_IMPORT_MAX_BATCH }),
+        'warning',
+      );
       return;
     }
     const projectId = currentProject?.projectId;
@@ -127,6 +171,8 @@ export function OnlineImportDialog({ onClose }: { onClose: () => void }) {
     onAccepted?.();
     try {
       for (const url of urls) {
+        // Preserve admitted results, but do not start another import after availability changes.
+        if (scope === 'global' && globalWritesDisabledRef.current) break;
         setResults((prev) => [...prev, { url, status: 'pending' }]);
         try {
           const result = await importOnlineMaterial({
@@ -144,7 +190,12 @@ export function OnlineImportDialog({ onClose }: { onClose: () => void }) {
               truncated: result.truncated,
             });
           } else {
-            settleRow(url, { url, status: 'failed', error: result.error, ...(result.message ? { message: result.message } : {}) });
+            settleRow(url, {
+              url,
+              status: 'failed',
+              error: result.error,
+              ...(result.message ? { message: result.message } : {}),
+            });
           }
         } catch (err) {
           // 桥缺失/坏参（模式 B throw）——按 ingest-failed 档呈现，message 承载原因。
@@ -164,6 +215,7 @@ export function OnlineImportDialog({ onClose }: { onClose: () => void }) {
   };
 
   const handleUrlImport = () => {
+    if (globalImportBlocked) return;
     const url = normalizeUrlInput(urlInput);
     if (url === null) {
       showToast(t('materials.online.failureKind.bad-url'), 'warning');
@@ -206,10 +258,14 @@ export function OnlineImportDialog({ onClose }: { onClose: () => void }) {
   const projectLaneDead = scope === 'project' && currentProject === null;
 
   /** 类别下拉 + 预填提示（两 tab 共用渲染）。 */
-  const categoryField = (id: 'url' | 'batch', value: MaterialOnlineCategory, onChange: (c: MaterialOnlineCategory) => void) => (
+  const categoryField = (
+    id: 'url' | 'batch',
+    value: MaterialOnlineCategory,
+    onChange: (c: MaterialOnlineCategory) => void,
+  ) => (
     <label className="materials-online-field">
       <span className="materials-online-label">{t('materials.online.categoryLabel')}</span>
-      <select
+      <Select
         className="materials-online-select"
         value={value}
         disabled={busy}
@@ -217,9 +273,11 @@ export function OnlineImportDialog({ onClose }: { onClose: () => void }) {
         onChange={(e) => onChange(e.target.value as MaterialOnlineCategory)}
       >
         {MATERIAL_ONLINE_CATEGORIES.map((c) => (
-          <option key={c} value={c}>{t(`materials.online.category.${c}`)}</option>
+          <option key={c} value={c}>
+            {t(`materials.online.category.${c}`)}
+          </option>
         ))}
-      </select>
+      </Select>
       <span className="materials-online-hint" data-online-category-hint={id}>
         {t('materials.online.categoryHint', {
           medium: t(`materials.medium.${CATEGORY_PREFILL_HINT[value].medium}`),
@@ -229,217 +287,314 @@ export function OnlineImportDialog({ onClose }: { onClose: () => void }) {
     </label>
   );
 
+  const dialogMotion = useDialogMotion(true);
+
   return (
-    <div className="materials-online-overlay" role="dialog" aria-modal="true" data-online-dialog="true" {...overlayDismiss}>
-      <div className="materials-online-dialog" onClick={(e) => e.stopPropagation()}>
-        <div className="materials-online-header">
-          <h2 className="materials-online-title">{t('materials.online.title')}</h2>
-          <label className="materials-online-field materials-online-field--inline">
-            <span className="materials-online-label">{t('materials.online.scopeLabel')}</span>
-            <select
-              className="materials-online-select"
-              value={scope}
-              disabled={busy}
-              data-online-scope="true"
-              onChange={(e) => setScope(e.target.value as Scope)}
-            >
-              <option value="global">{t('materials.scope.global')}</option>
-              <option value="project" disabled={currentProject === null}>{t('materials.scope.project')}</option>
-            </select>
-          </label>
-          <button
-            type="button"
-            className="materials-iconbtn"
-            aria-label={t('materials.online.close')}
-            disabled={busy}
-            data-online-close="true"
-            onClick={requestClose}
-          >
-            <span className="material-symbols-outlined" aria-hidden="true">close</span>
-          </button>
-        </div>
-
-        <div className="materials-online-tabs" role="tablist">
-          <button
-            type="button"
-            role="tab"
-            aria-selected={tab === 'url'}
-            className={`materials-online-tab${tab === 'url' ? ' is-active' : ''}`}
-            data-online-tab="url"
-            onClick={() => setTab('url')}
-          >
-            {t('materials.online.tabUrl')}
-          </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={tab === 'search'}
-            className={`materials-online-tab${tab === 'search' ? ' is-active' : ''}`}
-            data-online-tab="search"
-            onClick={() => setTab('search')}
-          >
-            {t('materials.online.tabSearch')}
-          </button>
-        </div>
-
-        <div className="materials-online-body">
-          {projectLaneDead && (
-            <div className="materials-online-warn" data-online-project-dead="true">
-              {t('materials.online.needProject')}
-            </div>
-          )}
-
-          {tab === 'url' && (
-            <div className="materials-online-pane" data-online-pane="url">
-              <label className="materials-online-field">
-                <span className="materials-online-label">{t('materials.online.urlLabel')}</span>
-                <input
-                  type="text"
-                  className="materials-online-input"
-                  placeholder={t('materials.online.urlPlaceholder')}
-                  value={urlInput}
+    <Dialog {...dialogMotion.dialog} open modalType="modal" onOpenChange={handleOpenChange}>
+      <DialogSurface
+        {...dialogMotion.surface}
+        className="materials-online-dialog"
+        aria-labelledby={titleId}
+        data-online-dialog="true"
+      >
+        <DialogBody className="materials-online-body-root">
+          <div className="materials-online-header">
+            <DialogTitle className="materials-online-title" id={titleId}>
+              {t('materials.online.title')}
+            </DialogTitle>
+            <label className="materials-online-field materials-online-field--inline">
+              <span className="materials-online-label">{t('materials.online.scopeLabel')}</span>
+              <Select
+                className="materials-online-select"
+                value={scope}
+                disabled={busy}
+                data-online-scope="true"
+                onChange={(e) => setScope(e.target.value as Scope)}
+              >
+                <option value="global">{t('materials.scope.global')}</option>
+                <option value="project" disabled={currentProject === null}>
+                  {t('materials.scope.project')}
+                </option>
+              </Select>
+            </label>
+            {/* F8 CR-14：头部关闭钮是布局件不是弹窗底部动作区——普通容器自持头部布局，
+                不再借 DialogActions 语义 + margin:0 hack 反抗其默认样式。 */}
+            <div className="materials-online-closewrap">
+              <Tooltip label={t('materials.online.close')}>
+                <Button
+                  type="button"
+                  size="small"
+                  appearance="subtle"
+                  icon={<FluentIcon name="close" />}
+                  className="materials-iconbtn"
+                  aria-label={t('materials.online.close')}
                   disabled={busy}
-                  data-online-url-input="true"
-                  onChange={(e) => setUrlInput(e.target.value)}
-                  onKeyDown={(e) => { if (e.key === 'Enter') handleUrlImport(); }}
+                  data-online-close="true"
+                  onClick={onClose}
                 />
-              </label>
-              {categoryField('url', urlCategory, setUrlCategory)}
-              <div className="materials-online-actions">
-                <button
-                  type="button"
-                  className="materials-browsebtn"
-                  disabled={busy || urlInput.trim() === ''}
-                  data-online-import="url"
-                  onClick={handleUrlImport}
-                >
-                  {busy ? t('materials.online.importing') : t('materials.online.import')}
-                </button>
-              </div>
+              </Tooltip>
             </div>
-          )}
+          </div>
 
-          {tab === 'search' && (
-            <div className="materials-online-pane" data-online-pane="search">
-              <div className="materials-online-row">
-                <input
-                  type="text"
-                  className="materials-online-input"
-                  placeholder={t('materials.online.queryPlaceholder')}
-                  value={query}
-                  disabled={searching || busy}
-                  data-online-query="true"
-                  onChange={(e) => setQuery(e.target.value)}
-                  onKeyDown={(e) => { if (e.key === 'Enter') void handleSearch(); }}
-                />
-                <button
-                  type="button"
-                  className="materials-browsebtn"
-                  disabled={searching || busy || query.trim() === ''}
-                  data-online-search="true"
-                  onClick={() => { void handleSearch(); }}
-                >
-                  {searching ? t('materials.online.searching') : t('materials.online.search')}
-                </button>
-              </div>
-              {searchError !== null && (
-                <div className="materials-online-warn" data-online-search-error="true">
-                  {t('materials.online.searchFailed', { message: searchError })}
-                </div>
-              )}
-              {hits.length === 0 && !searching && searchError === null && (
-                <div className="materials-online-hint" data-online-search-empty="true">
-                  {t('materials.online.searchEmpty')}
-                </div>
-              )}
-              {hits.length > 0 && (
-                <>
-                  <div className="materials-online-hits" data-online-hits="true">
-                    {hits.map((hit) => {
-                      const isWiki = hit.source.startsWith('wiki:');
-                      return (
-                        <label
-                          key={hit.url}
-                          className={`materials-online-hit${checked.has(hit.url) ? ' is-checked' : ''}`}
-                          data-online-hit={hit.url}
-                        >
-                          <input
-                            type="checkbox"
-                            checked={checked.has(hit.url)}
-                            disabled={busy}
-                            data-online-hit-check={hit.url}
-                            onChange={() => toggleChecked(hit.url)}
-                          />
-                          <span className="materials-online-hit-main">
-                            <span className="materials-online-hit-head">
-                              <span className="materials-badge" data-online-hit-source={isWiki ? 'wiki' : 'web'}>
-                                {isWiki ? t('materials.online.sourceWiki') : t('materials.online.sourceWeb')}
-                              </span>
-                              <span className="materials-online-hit-title">{hit.title}</span>
-                            </span>
-                            <span className="materials-online-hit-snippet">{hit.snippet}</span>
-                            <span className="materials-online-hit-url">{hit.url}</span>
-                          </span>
-                        </label>
-                      );
-                    })}
-                  </div>
-                  {categoryField('batch', batchCategory, setBatchCategory)}
-                  <div className="materials-online-actions">
-                    <button
-                      type="button"
-                      className="materials-browsebtn"
-                      disabled={busy || checkedUrls.length === 0}
-                      data-online-import="batch"
-                      onClick={() => { void runImportUrls(checkedUrls, batchCategory); }}
-                    >
-                      {busy
-                        ? t('materials.online.importing')
-                        : t('materials.online.importChecked', { count: checkedUrls.length })}
-                    </button>
-                  </div>
-                </>
-              )}
-            </div>
-          )}
+          <DialogContent className="materials-online-content">
+            <TabList
+              size="small"
+              className="materials-online-tabs"
+              selectedValue={tab}
+              onTabSelect={(_, data) => setTab(data.value as 'url' | 'search')}
+            >
+              <Tab value="url" className="materials-online-tab" data-online-tab="url">
+                {t('materials.online.tabUrl')}
+              </Tab>
+              <Tab value="search" className="materials-online-tab" data-online-tab="search">
+                {t('materials.online.tabSearch')}
+              </Tab>
+            </TabList>
 
-          {results.length > 0 && (
-            <div className="materials-online-results" data-online-results="true">
-              <span className="materials-online-label">{t('materials.online.resultTitle')}</span>
-              {results.map((row, idx) => (
+            <div className="materials-online-body">
+              {globalImportBlocked && (
                 <div
-                  key={`${row.url}-${idx}`}
-                  className={`materials-online-result materials-online-result--${row.status}`}
-                  data-online-result={row.url}
-                  data-online-result-status={row.status}
+                  className="materials-online-warn"
+                  role="status"
+                  data-online-global-unavailable="true"
                 >
-                  {row.status === 'pending' && <span className="materials-online-hint">{t('materials.online.importing')}</span>}
-                  {row.status === 'ok' && (
-                    <>
-                      <span className="materials-online-result-state">{t(`materials.online.outcome.${row.outcome}`)}</span>
-                      <span className="materials-online-result-name">{row.name}</span>
-                      {row.truncated && (
-                        <span className="materials-badge materials-badge--amber" data-online-truncated="true">
-                          {t('materials.online.resultTruncated')}
+                  {t('materials.library.importUnavailable')}
+                </div>
+              )}
+              {projectLaneDead && (
+                <div className="materials-online-warn" data-online-project-dead="true">
+                  {t('materials.online.needProject')}
+                </div>
+              )}
+
+              <ContentTransition transitionKey={tab}>
+                {tab === 'url' && (
+                  <div className="materials-online-pane" data-online-pane="url">
+                    <label className="materials-online-field">
+                      <span className="materials-online-label">
+                        {t('materials.online.urlLabel')}
+                      </span>
+                      <Input
+                        size="small"
+                        type="text"
+                        className="materials-online-input-root"
+                        input={
+                          {
+                            className: 'materials-online-input',
+                            'data-online-url-input': 'true',
+                          } as Record<string, unknown>
+                        }
+                        placeholder={t('materials.online.urlPlaceholder')}
+                        value={urlInput}
+                        disabled={busy}
+                        onChange={(e) => setUrlInput(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.nativeEvent.isComposing || e.keyCode === 229) return;
+                          if (e.key === 'Enter') handleUrlImport();
+                        }}
+                      />
+                    </label>
+                    {categoryField('url', urlCategory, setUrlCategory)}
+                    <div className="materials-online-actions">
+                      <Button
+                        type="button"
+                        size="small"
+                        appearance="primary"
+                        className="materials-browsebtn"
+                        disabled={busy || globalImportBlocked || urlInput.trim() === ''}
+                        data-online-import="url"
+                        onClick={handleUrlImport}
+                      >
+                        {busy ? t('materials.online.importing') : t('materials.online.import')}
+                      </Button>
+                    </div>
+                  </div>
+                )}
+
+                {tab === 'search' && (
+                  <div className="materials-online-pane" data-online-pane="search">
+                    <div className="materials-online-row">
+                      <Input
+                        size="small"
+                        type="text"
+                        className="materials-online-input-root"
+                        input={
+                          {
+                            className: 'materials-online-input',
+                            'data-online-query': 'true',
+                          } as Record<string, unknown>
+                        }
+                        placeholder={t('materials.online.queryPlaceholder')}
+                        value={query}
+                        disabled={searching || busy}
+                        onChange={(e) => setQuery(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.nativeEvent.isComposing || e.keyCode === 229) return;
+                          if (e.key === 'Enter') void handleSearch();
+                        }}
+                      />
+                      <Button
+                        type="button"
+                        size="small"
+                        appearance="secondary"
+                        className="materials-browsebtn"
+                        disabled={searching || busy || query.trim() === ''}
+                        data-online-search="true"
+                        onClick={() => {
+                          void handleSearch();
+                        }}
+                      >
+                        {searching ? t('materials.online.searching') : t('materials.online.search')}
+                      </Button>
+                    </div>
+                    {searchError !== null && (
+                      <div className="materials-online-warn" data-online-search-error="true">
+                        {t('materials.online.searchFailed', { message: searchError })}
+                      </div>
+                    )}
+                    {hits.length === 0 && !searching && searchError === null && (
+                      <div className="materials-online-hint" data-online-search-empty="true">
+                        {t('materials.online.searchEmpty')}
+                      </div>
+                    )}
+                    {hits.length > 0 && (
+                      <>
+                        <div className="materials-online-hits" data-online-hits="true">
+                          {hits.map((hit) => {
+                            const isWiki = hit.source.startsWith('wiki:');
+                            return (
+                              <div
+                                key={hit.url}
+                                className={`materials-online-hit${checked.has(hit.url) ? ' is-checked' : ''}`}
+                                data-online-hit={hit.url}
+                                tabIndex={0}
+                                onClick={(e) => {
+                                  if (
+                                    !busy &&
+                                    !(e.target as HTMLElement).closest('.fui-Checkbox')
+                                  ) {
+                                    toggleChecked(hit.url);
+                                  }
+                                }}
+                                onKeyDown={(e) => {
+                                  if (busy) return;
+                                  if (
+                                    (e.key === 'Enter' || e.key === ' ') &&
+                                    !(e.target as HTMLElement).closest('.fui-Checkbox')
+                                  ) {
+                                    e.preventDefault();
+                                    toggleChecked(hit.url);
+                                  }
+                                }}
+                              >
+                                <Checkbox
+                                  size="medium"
+                                  checked={checked.has(hit.url)}
+                                  disabled={busy}
+                                  input={
+                                    { 'data-online-hit-check': hit.url } as Record<string, unknown>
+                                  }
+                                  onChange={() => toggleChecked(hit.url)}
+                                />
+                                <span className="materials-online-hit-main">
+                                  <span className="materials-online-hit-head">
+                                    <span
+                                      className="materials-badge"
+                                      data-online-hit-source={isWiki ? 'wiki' : 'web'}
+                                    >
+                                      {isWiki
+                                        ? t('materials.online.sourceWiki')
+                                        : t('materials.online.sourceWeb')}
+                                    </span>
+                                    <span className="materials-online-hit-title">{hit.title}</span>
+                                  </span>
+                                  <span className="materials-online-hit-snippet">
+                                    {hit.snippet}
+                                  </span>
+                                  <span className="materials-online-hit-url">{hit.url}</span>
+                                </span>
+                              </div>
+                            );
+                          })}
+                        </div>
+                        {categoryField('batch', batchCategory, setBatchCategory)}
+                        <div className="materials-online-actions">
+                          <Button
+                            type="button"
+                            size="small"
+                            appearance="primary"
+                            className="materials-browsebtn"
+                            disabled={busy || globalImportBlocked || checkedUrls.length === 0}
+                            data-online-import="batch"
+                            onClick={() => {
+                              void runImportUrls(checkedUrls, batchCategory);
+                            }}
+                          >
+                            {busy
+                              ? t('materials.online.importing')
+                              : t('materials.online.importChecked', { count: checkedUrls.length })}
+                          </Button>
+                        </div>
+                      </>
+                    )}
+                  </div>
+                )}
+              </ContentTransition>
+
+              {results.length > 0 && (
+                <div className="materials-online-results" data-online-results="true">
+                  <span className="materials-online-label">
+                    {t('materials.online.resultTitle')}
+                  </span>
+                  {results.map((row, idx) => (
+                    <div
+                      key={`${row.url}-${idx}`}
+                      className={`materials-online-result materials-online-result--${row.status}`}
+                      data-online-result={row.url}
+                      data-online-result-status={row.status}
+                    >
+                      {row.status === 'pending' && (
+                        <span className="materials-online-hint">
+                          {t('materials.online.importing')}
                         </span>
                       )}
-                    </>
-                  )}
-                  {row.status === 'failed' && (
-                    <>
-                      <span className="materials-online-result-state materials-online-result-state--fail">
-                        {t('materials.online.resultFailed')}
-                      </span>
-                      <span data-online-failure-kind={row.error}>{t(`materials.online.failureKind.${row.error}`)}</span>
-                      {row.message !== undefined && <span className="materials-online-hint">{row.message}</span>}
-                    </>
-                  )}
+                      {row.status === 'ok' && (
+                        <>
+                          <span className="materials-online-result-state">
+                            {t(`materials.online.outcome.${row.outcome}`)}
+                          </span>
+                          <span className="materials-online-result-name">{row.name}</span>
+                          {row.truncated && (
+                            <span
+                              className="materials-badge materials-badge--amber"
+                              data-online-truncated="true"
+                            >
+                              {t('materials.online.resultTruncated')}
+                            </span>
+                          )}
+                        </>
+                      )}
+                      {row.status === 'failed' && (
+                        <>
+                          <span className="materials-online-result-state materials-online-result-state--fail">
+                            {t('materials.online.resultFailed')}
+                          </span>
+                          <span data-online-failure-kind={row.error}>
+                            {t(`materials.online.failureKind.${row.error}`)}
+                          </span>
+                          {row.message !== undefined && (
+                            <span className="materials-online-hint">{row.message}</span>
+                          )}
+                        </>
+                      )}
+                    </div>
+                  ))}
                 </div>
-              ))}
+              )}
             </div>
-          )}
-        </div>
-      </div>
-    </div>
+          </DialogContent>
+        </DialogBody>
+      </DialogSurface>
+    </Dialog>
   );
 }

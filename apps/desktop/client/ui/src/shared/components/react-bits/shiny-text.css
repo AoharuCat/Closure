@@ -1,0 +1,29 @@
+.closure-shiny-text {
+  background: linear-gradient(
+    110deg,
+    var(--on-surface-variant) 40%,
+    var(--accent) 50%,
+    var(--on-surface-variant) 60%
+  );
+  background-size: 200% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: closure-shiny-sweep 2.6s linear infinite;
+}
+
+.closure-shiny-text.is-disabled,
+html[data-motion="reduced"] .closure-shiny-text {
+  animation: none;
+  background: none;
+  color: inherit;
+}
+
+@keyframes closure-shiny-sweep {
+  from {
+    background-position: 100% 0;
+  }
+  to {
+    background-position: -100% 0;
+  }
+}

@@ -1,0 +1,67 @@
+{
+  "$schema": "https://biomejs.dev/schemas/2.6.10/schema.json",
+  "vcs": {
+    "enabled": true,
+    "clientKind": "git",
+    "useIgnoreFile": true
+  },
+  "files": {
+    "ignoreUnknown": true,
+    "includes": [
+      "**",
+      "!**/node_modules",
+      "!**/dist",
+      "!**/out",
+      "!**/coverage",
+      "!**/release",
+      "!**/.turbo",
+      "!**/.wrangler",
+      "!**/.claude",
+      "!**/.agents",
+      "!.trellis",
+      "!_bmad",
+      "!_bmad-output",
+      "!LICENSES",
+      "!**/openSourceCredits.json",
+      "!scripts/quality/architecture-baseline.json",
+      "!**/designSystemGuards.baseline.json",
+      "!packages/shared-contracts/src/ipc/channelRegistry.ts",
+      "!apps/desktop/agent/src/lint/vendor",
+      "!apps/desktop/client/shell/main/research/vendor",
+      "!**/*.yaml",
+      "!**/*.yml",
+      "!**/*.min.js",
+      "!**/*.min.css"
+    ]
+  },
+  "formatter": {
+    "enabled": true,
+    "indentStyle": "space",
+    "indentWidth": 2,
+    "lineWidth": 100,
+    "lineEnding": "lf"
+  },
+  "javascript": {
+    "formatter": {
+      "quoteStyle": "single",
+      "semicolons": "always",
+      "trailingCommas": "all"
+    }
+  },
+  "yaml": {
+    "formatter": {
+      "enabled": false
+    }
+  },
+  "markdown": {
+    "formatter": {
+      "enabled": false
+    }
+  },
+  "linter": {
+    "enabled": false
+  },
+  "assist": {
+    "enabled": false
+  }
+}

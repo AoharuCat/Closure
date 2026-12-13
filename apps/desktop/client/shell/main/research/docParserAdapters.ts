@@ -31,8 +31,24 @@
  * the SSRF guard exempts it via the research allowlist instead of blocking it.
  */
 import { readFileSync } from 'node:fs';
-import type { DocParserConfig } from '@orison/shared-contracts';
+import type { DocParserConfig } from '@closure/shared-contracts';
 import { netFetch, readTextWithCap } from './netFetch';
+
+// Explicit protocol surface for the MinerU cutover; legacy callers remain unchanged.
+export {
+  submitMineruLocal,
+  resumeMineruLocal,
+  prepareMineruHosted,
+  uploadMineruHosted,
+  resumeMineruHosted,
+  fetchMineruHostedArtifact,
+  type MineruProtocolResult,
+  type MineruRemoteIdentity,
+  type MineruProtocolOptions,
+  type MineruLocalInput,
+  type MineruHostedInput,
+  type MineruHostedUpload,
+} from './mineruProtocol';
 
 // ── Types ──
 
@@ -88,7 +104,11 @@ async function netEndpointFetch(
     { method: init.method, headers: init.headers, body: init.body, signal: opts.signal },
     { timeoutMs: opts.timeoutMs ?? DOC_ENDPOINT_TIMEOUT_MS },
   );
-  return { status: res.status, ok: res.ok, text: await readTextWithCap(res, DOC_ENDPOINT_BODY_MAX_BYTES, url) };
+  return {
+    status: res.status,
+    ok: res.ok,
+    text: await readTextWithCap(res, DOC_ENDPOINT_BODY_MAX_BYTES, url),
+  };
 }
 
 export interface ParseViaEndpointOpts extends DocEndpointFetchOpts {
@@ -122,7 +142,8 @@ export function extractMineruMarkdown(body: unknown): string | undefined {
 
 /** docling-serve v1 `document.md.content` (recorded assumption, module doc). */
 export function extractDoclingMarkdown(body: unknown): string | undefined {
-  const content = (body as { document?: { md?: { content?: unknown } } } | null)?.document?.md?.content;
+  const content = (body as { document?: { md?: { content?: unknown } } } | null)?.document?.md
+    ?.content;
   return typeof content === 'string' && content.trim().length > 0 ? content : undefined;
 }
 
@@ -232,7 +253,13 @@ async function parseDocling(
   const form = new FormData();
   form.append('files', fileBlob(buffer, fileName, mime), fileName);
   form.append('to_formats', 'md');
-  const { json, error } = await fetchJson(fetcher, `${base}/v1/convert/source`, form, opts, 'docling');
+  const { json, error } = await fetchJson(
+    fetcher,
+    `${base}/v1/convert/source`,
+    form,
+    opts,
+    'docling',
+  );
   if (error) return { ok: false, error };
   const md = extractDoclingMarkdown(json);
   return md !== undefined

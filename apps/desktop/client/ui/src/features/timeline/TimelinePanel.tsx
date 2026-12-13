@@ -1,21 +1,99 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { useI18n } from '../../shared/i18n/useI18n';
 import { useAppStore } from '../../shared/store/appStore';
 import { useConfirmStore } from '../../shared/store/confirmStore';
 import { useToastStore } from '../../shared/store/toastStore';
-import type { GitCommitEntry, GitFileDiff } from '@orison/shared-contracts';
 import {
-  gitIsRepo, gitInit, gitLog, gitListBranches, gitCurrentBranch,
-  gitCommitDiff, gitCreateNode, gitCheckoutBranch, gitCreateBranch, gitStatusCount,
-  gitRestoreVersion,
-} from '../../shared/api/git';
+  Button,
+  Checkbox,
+  FluentIcon,
+  Input,
+  MessageBar,
+  MessageBarBody,
+  Select,
+  Spinner,
+  useRestoreFocusTarget,
+} from '../../shared/components/fluent';
+import type { FluentIconName } from '../../shared/components/fluent';
+import { CollapseMotion } from '../../shared/components/motion';
+import { DEFAULT_VIRTUAL_THRESHOLD, VirtualList } from '../../shared/components/VirtualList';
+import {
+  PanelBody,
+  PanelEmpty,
+  PanelError,
+  PanelHeader,
+  PanelHeaderAction,
+  PanelLoading,
+  PanelShell,
+  PanelToolbar,
+} from '../../shared/components/panel';
+import { isProjectRunActive } from '../../shared/store/agentSessionSlice';
+import {
+  sameWorkIdentity,
+  type GitBranchInfo,
+  type GitBranchListResult,
+  type GitCommitEntry,
+  type GitFileAtCommitDetail,
+  type GitFileDiff,
+  type GitRestoreInput,
+} from '@closure/shared-contracts';
+import { useRestoreRequestStore } from '../../shared/store/restoreRequestStore';
+import { sameProjectPath } from '../../shared/store/projectRunBusy';
+import { readSourceRecoveryInventory } from '../../shared/api/sourceLifecycle';
+import { discardCloseSaveParticipants } from '../../shared/hooks/closeSaveParticipants';
+import { flushAllBeforeSaveOrCommit } from '../../shared/hooks/useCloseGuard';
+import { hasPendingEdits } from '../../shared/store/pendingEditCoordinator';
+import { recoveryScopeSummary } from './recoveryScope';
+import { classifyCommitMilestone } from './timelineMilestone';
+import { TimelineFileDiffDrawer } from './TimelineFileDiffDrawer';
+import { isSandboxShowcaseMeta, notifySandboxReadonly } from '../tour/sandboxGuard';
+import * as gitApi from '../../shared/api/git';
+import './timeline-w7.css';
+
+const DEFAULT_OPEN_SWITCHER_EVENT = 'closure:open-timeline-branch-switcher';
 
 function errorReason(err: unknown): string {
   return err instanceof Error ? err.message : String(err);
 }
 
-function formatRelativeTime(timestamp: number, t: (key: string, vars?: Record<string, string | number>) => string): string {
+function checkNonDefaultBranch(branch: string | null | undefined): boolean {
+  if (
+    'isNonDefaultProjectBranch' in gitApi &&
+    typeof gitApi.isNonDefaultProjectBranch === 'function'
+  ) {
+    return gitApi.isNonDefaultProjectBranch(branch);
+  }
+  const trimmed = (branch ?? '').trim();
+  return trimmed.length > 0 && trimmed !== 'main' && trimmed !== 'master' && trimmed !== 'HEAD';
+}
+
+function normalizeIfSlug(raw: string, ensurePrefix: boolean): string {
+  if ('toIfBranchSlug' in gitApi && typeof gitApi.toIfBranchSlug === 'function') {
+    return gitApi.toIfBranchSlug(raw, ensurePrefix);
+  }
+  const trimmed = raw
+    .trim()
+    .replaceAll('\\', '/')
+    .replace(/^\/+|\/+$/g, '')
+    .replace(/\s+/g, '-');
+  if (!trimmed) return '';
+  if (
+    ensurePrefix &&
+    trimmed !== 'main' &&
+    trimmed !== 'master' &&
+    !trimmed.startsWith('if/') &&
+    !trimmed.startsWith('if-')
+  ) {
+    return `if/${trimmed}`;
+  }
+  return trimmed;
+}
+
+function formatRelativeTime(
+  timestamp: number,
+  t: (key: string, vars?: Record<string, string | number>) => string,
+): string {
   const now = Date.now();
   const diff = now - timestamp * 1000;
   const minutes = Math.floor(diff / 60000);
@@ -32,22 +110,24 @@ function formatRelativeTime(timestamp: number, t: (key: string, vars?: Record<st
 
 /* ── Graph layout ── */
 
-type GraphNode = {
+export type GraphLine =
+  | { fromCol: number; toCol: number; type: 'straight'; span: 'full' | 'top' | 'bottom' }
+  | { fromCol: number; toCol: number; type: 'merge' | 'fork' };
+
+export type GraphNode = {
   commit: GitCommitEntry;
   col: number;
-  lines: { fromCol: number; toCol: number; type: 'straight' | 'merge' | 'fork' }[];
+  lines: GraphLine[];
 };
 
-function computeGraph(commits: GitCommitEntry[]): GraphNode[] {
+export function computeGraph(commits: GitCommitEntry[]): GraphNode[] {
   if (commits.length === 0) return [];
 
-  // Active columns: each slot holds the OID that "owns" that column going downward
   const activeCols: (string | null)[] = [];
   const result: GraphNode[] = [];
 
   function findCol(oid: string): number {
-    const idx = activeCols.indexOf(oid);
-    return idx >= 0 ? idx : -1;
+    return activeCols.indexOf(oid);
   }
 
   function allocCol(): number {
@@ -59,22 +139,43 @@ function computeGraph(commits: GitCommitEntry[]): GraphNode[] {
 
   for (const commit of commits) {
     let col = findCol(commit.oid);
-    if (col === -1) {
+    const hadIncoming = col !== -1;
+    if (!hadIncoming) {
       col = allocCol();
       activeCols[col] = commit.oid;
     }
 
-    const lines: GraphNode['lines'] = [];
+    const lines: GraphLine[] = [];
 
-    // First parent continues in the same column
-    if (commit.parents.length > 0) {
-      activeCols[col] = commit.parents[0];
-      lines.push({ fromCol: col, toCol: col, type: 'straight' });
-    } else {
-      activeCols[col] = null;
+    for (let c = 0; c < activeCols.length; c++) {
+      if (c !== col && activeCols[c] === commit.oid) {
+        lines.push({ fromCol: c, toCol: col, type: 'fork' });
+        activeCols[c] = null;
+      }
     }
 
-    // Additional parents = merge lines coming from other columns
+    const passThroughCols: number[] = [];
+    for (let c = 0; c < activeCols.length; c++) {
+      if (c !== col && activeCols[c] !== null) {
+        passThroughCols.push(c);
+      }
+    }
+
+    if (commit.parents.length > 0) {
+      activeCols[col] = commit.parents[0];
+      lines.push({
+        fromCol: col,
+        toCol: col,
+        type: 'straight',
+        span: hadIncoming ? 'full' : 'bottom',
+      });
+    } else {
+      activeCols[col] = null;
+      if (hadIncoming) {
+        lines.push({ fromCol: col, toCol: col, type: 'straight', span: 'top' });
+      }
+    }
+
     for (let i = 1; i < commit.parents.length; i++) {
       const parentOid = commit.parents[i];
       let parentCol = findCol(parentOid);
@@ -82,16 +183,13 @@ function computeGraph(commits: GitCommitEntry[]): GraphNode[] {
         parentCol = allocCol();
         activeCols[parentCol] = parentOid;
       }
-      lines.push({ fromCol: parentCol, toCol: col, type: 'merge' });
+      if (parentCol !== col) {
+        lines.push({ fromCol: parentCol, toCol: col, type: 'merge' });
+      }
     }
 
-    // Check for forks: if a parent appears in multiple active slots, that's a fork visualization
-    // Also draw pass-through lines for other active columns
-    for (let c = 0; c < activeCols.length; c++) {
-      if (c === col) continue;
-      if (activeCols[c] !== null) {
-        lines.push({ fromCol: c, toCol: c, type: 'straight' });
-      }
+    for (const c of passThroughCols) {
+      lines.push({ fromCol: c, toCol: c, type: 'straight', span: 'full' });
     }
 
     result.push({ commit, col, lines });
@@ -104,7 +202,187 @@ function computeGraph(commits: GitCommitEntry[]): GraphNode[] {
 const COL_WIDTH = 18;
 const NODE_RADIUS = 6;
 const ROW_HEIGHT = 52;
-const BRANCH_COLORS = ['var(--accent)', '#4a86c5', '#b07a3d', '#c44444', '#4caf50', '#9c27b0'];
+const LANE_COLOR_COUNT = 6;
+const laneClass = (col: number) => `timeline-lane--c${col % LANE_COLOR_COUNT}`;
+const HEAD_HALO_RADIUS = NODE_RADIUS + 4;
+
+const DIFF_STATUS_ICON: Record<GitFileDiff['status'], FluentIconName> = {
+  added: 'add',
+  modified: 'edit',
+  deleted: 'delete',
+};
+const DIFF_STATUS_LABEL_KEY: Record<GitFileDiff['status'], string> = {
+  added: 'timeline.statusAdded',
+  modified: 'timeline.statusModified',
+  deleted: 'timeline.statusDeleted',
+};
+
+const CREATE_BRANCH_FROM_HEAD_SENTINEL = '__HEAD__';
+
+export interface AtlasCommitDiffSummary {
+  status: GitFileAtCommitDetail['status'];
+  addedLocations: number;
+  removedLocations: number;
+  updatedLocations: number;
+  passageOrStateChanges: number;
+  baseImageChanges: number;
+  parsed: boolean;
+}
+
+function normalizeGitPath(filepath: string): string {
+  return filepath
+    .trim()
+    .replace(/^"(.*)"$/, '$1')
+    .replaceAll('\\', '/')
+    .replace(/^(?:\.\/|\/)+/, '');
+}
+
+function isAtlasMainFile(filepath: string): boolean {
+  return normalizeGitPath(filepath) === 'maps/atlas.json';
+}
+
+function isAtlasAssetFile(filepath: string): boolean {
+  return normalizeGitPath(filepath).startsWith('maps/assets/');
+}
+
+export function isHiddenInternalGitPath(filepath: string): boolean {
+  const norm = normalizeGitPath(filepath);
+  return norm === '.closure' || norm.startsWith('.closure/') || norm === '.gitignore';
+}
+
+function parseJsonRecord(raw: string | null | undefined): Record<string, unknown> | null {
+  if (!raw || !raw.trim()) return null;
+  try {
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === 'object' && !Array.isArray(parsed)
+      ? (parsed as Record<string, unknown>)
+      : null;
+  } catch {
+    return null;
+  }
+}
+
+function extractRecordMap(
+  root: Record<string, unknown> | null,
+  field: 'objects' | 'connections' | 'maps',
+): Record<string, unknown> {
+  const val = root?.[field];
+  return val && typeof val === 'object' && !Array.isArray(val)
+    ? (val as Record<string, unknown>)
+    : {};
+}
+
+function stableJson(value: unknown): string {
+  try {
+    return JSON.stringify(value);
+  } catch {
+    return '';
+  }
+}
+
+export function summarizeAtlasCommitDiff(
+  detail: Pick<GitFileAtCommitDetail, 'content' | 'parentContent' | 'status'> | null,
+  fallbackStatus: GitFileDiff['status'],
+  assetDiffCount = 0,
+): AtlasCommitDiffSummary {
+  const status = detail?.status ?? fallbackStatus;
+  const nextDoc = parseJsonRecord(detail?.content);
+  const prevDoc = parseJsonRecord(detail?.parentContent);
+
+  if (!nextDoc && !prevDoc) {
+    return {
+      status,
+      addedLocations: 0,
+      removedLocations: 0,
+      updatedLocations: 0,
+      passageOrStateChanges: 0,
+      baseImageChanges: assetDiffCount,
+      parsed: false,
+    };
+  }
+
+  const prevObjects = extractRecordMap(prevDoc, 'objects');
+  const nextObjects = extractRecordMap(nextDoc, 'objects');
+  const prevConnections = extractRecordMap(prevDoc, 'connections');
+  const nextConnections = extractRecordMap(nextDoc, 'connections');
+  const prevMaps = extractRecordMap(prevDoc, 'maps');
+  const nextMaps = extractRecordMap(nextDoc, 'maps');
+
+  let addedLocations = 0;
+  let removedLocations = 0;
+  let updatedLocations = 0;
+  for (const key of Object.keys(nextObjects)) {
+    if (!(key in prevObjects)) {
+      addedLocations += 1;
+    } else if (stableJson(nextObjects[key]) !== stableJson(prevObjects[key])) {
+      updatedLocations += 1;
+    }
+  }
+  for (const key of Object.keys(prevObjects)) {
+    if (!(key in nextObjects)) {
+      removedLocations += 1;
+    }
+  }
+
+  let connectionChanges = 0;
+  const connKeys = new Set([...Object.keys(prevConnections), ...Object.keys(nextConnections)]);
+  for (const key of connKeys) {
+    if (stableJson(prevConnections[key]) !== stableJson(nextConnections[key])) {
+      connectionChanges += 1;
+    }
+  }
+
+  let mapChanges = 0;
+  const mapKeys = new Set([...Object.keys(prevMaps), ...Object.keys(nextMaps)]);
+  for (const key of mapKeys) {
+    if (stableJson(prevMaps[key]) !== stableJson(nextMaps[key])) {
+      mapChanges += 1;
+    }
+  }
+
+  const prevHistoryLen = Array.isArray(prevDoc?.history) ? prevDoc.history.length : 0;
+  const nextHistoryLen = Array.isArray(nextDoc?.history) ? nextDoc.history.length : 0;
+  const historyDelta = Math.max(0, nextHistoryLen - prevHistoryLen);
+
+  const structuralPassageOrState = connectionChanges + updatedLocations;
+  const passageOrStateChanges =
+    structuralPassageOrState > 0 ? structuralPassageOrState : historyDelta;
+
+  return {
+    status,
+    addedLocations,
+    removedLocations,
+    updatedLocations,
+    passageOrStateChanges,
+    baseImageChanges: mapChanges + assetDiffCount,
+    parsed: true,
+  };
+}
+
+function formatAtlasCommitDiffText(
+  summary: AtlasCommitDiffSummary,
+  t: (key: string, vars?: Record<string, string | number>) => string,
+): string {
+  if (!summary.parsed) {
+    if (summary.status === 'added') return t('timeline.atlasDiffCreated');
+    if (summary.status === 'deleted') return t('timeline.atlasDiffDeleted');
+    return t('timeline.atlasDiffModifiedFallback');
+  }
+  const parts: string[] = [];
+  if (summary.addedLocations > 0) {
+    parts.push(t('timeline.atlasDiffAddedLocations', { count: summary.addedLocations }));
+  }
+  if (summary.removedLocations > 0) {
+    parts.push(t('timeline.atlasDiffRemovedLocations', { count: summary.removedLocations }));
+  }
+  if (summary.passageOrStateChanges > 0) {
+    parts.push(t('timeline.atlasDiffPassageOrState', { count: summary.passageOrStateChanges }));
+  }
+  if (summary.baseImageChanges > 0) {
+    parts.push(t('timeline.atlasDiffBaseImage', { count: summary.baseImageChanges }));
+  }
+  return parts.length > 0 ? parts.join(' · ') : t('timeline.atlasDiffMetadataUpdated');
+}
 
 export function TimelinePanel() {
   const { currentProject, locale } = useAppStore(
@@ -113,18 +391,41 @@ export function TimelinePanel() {
       locale: s.resolvedLocale,
     })),
   );
+  const isSandboxShowcase = isSandboxShowcaseMeta(currentProject);
   const { t } = useI18n(locale);
   const showToast = useToastStore((s) => s.showToast);
+  const projectRunActive = useAppStore((s) => isProjectRunActive(s));
+  const restoreRequest = useRestoreRequestStore((s) =>
+    s.entries.find((entry) => sameProjectPath(entry.request.projectPath, currentProject?.path)),
+  );
+  const restoreHeld = restoreRequest?.pending === true || restoreRequest?.uncertain === true;
 
   const [isRepo, setIsRepo] = useState(false);
   const [commits, setCommits] = useState<GitCommitEntry[]>([]);
   const [selectedOid, setSelectedOid] = useState<string | null>(null);
   const [diff, setDiff] = useState<GitFileDiff[]>([]);
+  const [diffLoading, setDiffLoading] = useState(false);
+  const [diffError, setDiffError] = useState<string | null>(null);
+  const diffRequest = useRef(0);
+  const restoreFocusTarget = useRestoreFocusTarget();
+  const branchSelectRef = useRef<HTMLSelectElement | null>(null);
+  const listBodyRef = useRef<HTMLDivElement | null>(null);
   const [loading, setLoading] = useState(false);
   const [initializing, setInitializing] = useState(false);
   const [initError, setInitError] = useState(false);
+  const [restoreBusy, setRestoreBusy] = useState(false);
+  const [branchSwitchBusy, setBranchSwitchBusy] = useState(false);
+  const restoreBusyRef = useRef(false);
+  const alive = useRef(true);
+  const refreshRequest = useRef(0);
+  useEffect(() => {
+    alive.current = true;
+    return () => {
+      alive.current = false;
+    };
+  }, []);
 
-  const [branches, setBranches] = useState<string[]>([]);
+  const [branchInfos, setBranchInfos] = useState<GitBranchInfo[]>([]);
   const [currentBranch, setCurrentBranch] = useState('');
 
   const [showCreateNode, setShowCreateNode] = useState(false);
@@ -133,55 +434,300 @@ export function TimelinePanel() {
 
   const [showCreateBranch, setShowCreateBranch] = useState<string | null>(null);
   const [branchName, setBranchName] = useState('');
+  const [ensureIfPrefix, setEnsureIfPrefix] = useState(true);
   const [hoveredCol, setHoveredCol] = useState<number | null>(null);
+
+  // Per-file historical diff / read drawer state (zero checkout)
+  const [inspectTarget, setInspectTarget] = useState<{ oid: string; filepath: string } | null>(
+    null,
+  );
+  const [atlasDiffSummary, setAtlasDiffSummary] = useState<AtlasCommitDiffSummary | null>(null);
 
   const projectDir = currentProject?.path ?? null;
 
+  const clearTimelineState = useCallback(() => {
+    diffRequest.current += 1;
+    setIsRepo(false);
+    setCommits([]);
+    setBranchInfos([]);
+    setCurrentBranch('');
+    setSelectedOid(null);
+    setDiff([]);
+    setDiffLoading(false);
+    setDiffError(null);
+    setHoveredCol(null);
+    setAtlasDiffSummary(null);
+    setInspectTarget(null);
+    setInitializing(false);
+    setInitError(false);
+    setLoading(false);
+    setShowCreateNode(false);
+    setNodeMessage('');
+    setNodeTag('');
+    setShowCreateBranch(null);
+    setBranchName('');
+    setEnsureIfPrefix(true);
+  }, []);
+  useEffect(() => {
+    refreshRequest.current += 1;
+    clearTimelineState();
+  }, [projectDir, clearTimelineState]);
+
   const refresh = useCallback(async () => {
     if (!projectDir) return;
-    const repo = await gitIsRepo(projectDir);
-    setIsRepo(repo);
-    if (!repo) return;
-    setLoading(true);
-    const [log, branchList, branch] = await Promise.all([
-      gitLog(projectDir, 50),
-      gitListBranches(projectDir),
-      gitCurrentBranch(projectDir),
-    ]);
-    setCommits(log);
-    setBranches(branchList);
-    setCurrentBranch(branch);
-    setLoading(false);
-  }, [projectDir]);
-
-  useEffect(() => { void refresh(); }, [refresh]);
+    const original = useAppStore.getState().currentProject;
+    if (original?.path !== projectDir) return;
+    const request = ++refreshRequest.current;
+    let scopeChanged = false;
+    const unsubscribe = useAppStore.subscribe((state) => {
+      if (
+        state.currentProject?.path !== original.path ||
+        state.currentProject?.projectId !== original.projectId
+      ) {
+        scopeChanged = true;
+      }
+    });
+    const current = () => alive.current && !scopeChanged && request === refreshRequest.current;
+    try {
+      const repo = await gitApi.gitIsRepo(projectDir);
+      if (!current()) return;
+      if (!repo) {
+        clearTimelineState();
+        return;
+      }
+      setIsRepo(true);
+      setLoading(true);
+      const listBranchesCall = gitApi.gitListBranches as (
+        dir: string,
+        opts?: { detailed?: boolean },
+      ) => Promise<string[] | GitBranchListResult>;
+      const [log, branchRes, branch] = await Promise.all([
+        gitApi.gitLog(projectDir, 50),
+        listBranchesCall(projectDir, { detailed: true }),
+        gitApi.gitCurrentBranch(projectDir),
+      ]);
+      if (!current()) return;
+      setCommits(log);
+      if (Array.isArray(branchRes)) {
+        setCurrentBranch(branch);
+        setBranchInfos(
+          branchRes.map((name) => ({
+            name,
+            headOid: '',
+            isCurrent: name === branch,
+            isIfBranch: name.startsWith('if/') || name.startsWith('if-'),
+            displayLabel: name,
+          })),
+        );
+      } else {
+        const resolvedBranch = branch && branch !== 'HEAD' ? branch : branchRes.currentBranch;
+        setCurrentBranch(resolvedBranch);
+        setBranchInfos(branchRes.branches);
+      }
+    } catch (cause) {
+      if (current()) showToast(t('timeline.loadFailed', { reason: errorReason(cause) }), 'error');
+    } finally {
+      unsubscribe();
+      if (alive.current && request === refreshRequest.current) setLoading(false);
+    }
+  }, [projectDir, clearTimelineState, showToast, t]);
 
   useEffect(() => {
-    const unsub = window.orisonDesktop?.onToolEvent((data) => {
-      if (data.type === 'git:changed') void refresh();
-    });
-    return () => { unsub?.(); };
+    void refresh();
   }, [refresh]);
 
+  useEffect(() => {
+    const unsub = window.closureDesktop?.agent?.onToolEvent?.((data) => {
+      if (data.type === 'git:changed') void refresh();
+    });
+    return () => {
+      unsub?.();
+    };
+  }, [refresh]);
+
+  // Focus branch switcher when requested from TopBar IF-branch pill
+  useEffect(() => {
+    const focusSwitcher = () => {
+      branchSelectRef.current?.focus();
+    };
+    const eventName =
+      'OPEN_TIMELINE_BRANCH_SWITCHER_EVENT' in gitApi &&
+      typeof gitApi.OPEN_TIMELINE_BRANCH_SWITCHER_EVENT === 'string'
+        ? gitApi.OPEN_TIMELINE_BRANCH_SWITCHER_EVENT
+        : DEFAULT_OPEN_SWITCHER_EVENT;
+    if (
+      'consumePendingTimelineBranchSwitcherRequest' in gitApi &&
+      typeof gitApi.consumePendingTimelineBranchSwitcherRequest === 'function' &&
+      gitApi.consumePendingTimelineBranchSwitcherRequest()
+    ) {
+      focusSwitcher();
+    }
+    window.addEventListener(eventName, focusSwitcher);
+    return () => {
+      window.removeEventListener(eventName, focusSwitcher);
+    };
+  }, [isRepo, loading]);
+
   const graph = useMemo(() => computeGraph(commits), [commits]);
-  const maxCol = useMemo(() => Math.max(0, ...graph.map((n) => n.col)), [graph]);
+  const maxCol = useMemo(
+    () =>
+      graph.reduce(
+        (max, n) => n.lines.reduce((m, l) => Math.max(m, l.fromCol, l.toCol), Math.max(max, n.col)),
+        0,
+      ),
+    [graph],
+  );
   const graphWidth = (maxCol + 1) * COL_WIDTH + 8;
 
-  const handleSelectCommit = useCallback(async (oid: string) => {
-    if (!projectDir) return;
-    setSelectedOid(oid === selectedOid ? null : oid);
-    if (oid !== selectedOid) {
-      const d = await gitCommitDiff(projectDir, oid);
-      setDiff(d);
-    } else {
+  const prevHeadRef = useRef<string | null>(null);
+  const [freshOids, setFreshOids] = useState<ReadonlySet<string>>(() => new Set());
+  useLayoutEffect(() => {
+    const prevHead = prevHeadRef.current;
+    prevHeadRef.current = commits[0]?.oid ?? null;
+    const at = prevHead === null ? -1 : commits.findIndex((c) => c.oid === prevHead);
+    setFreshOids((prev) => {
+      if (at <= 0) return prev.size === 0 ? prev : new Set();
+      return new Set(commits.slice(0, at).map((c) => c.oid));
+    });
+  }, [commits]);
+
+  const visibleDiff = useMemo(
+    () => diff.filter((entry) => !isHiddenInternalGitPath(entry.filepath)),
+    [diff],
+  );
+  const hiddenInternalDiffCount = diff.length - visibleDiff.length;
+  const selectedChangeCount = selectedOid && !diffLoading && !diffError ? visibleDiff.length : null;
+
+  const handleSelectCommit = useCallback(
+    async (oid: string) => {
+      if (!projectDir) return;
+      const request = ++diffRequest.current;
+      if (oid === selectedOid) {
+        setSelectedOid(null);
+        setDiff([]);
+        setAtlasDiffSummary(null);
+        return;
+      }
+      setSelectedOid(oid);
       setDiff([]);
-    }
-  }, [projectDir, selectedOid]);
+      setDiffError(null);
+      setAtlasDiffSummary(null);
+      setDiffLoading(true);
+      try {
+        const next = await gitApi.gitCommitDiff(projectDir, oid);
+        if (
+          request === diffRequest.current &&
+          sameProjectPath(useAppStore.getState().currentProject?.path, projectDir)
+        ) {
+          setDiff(next);
+          const atlasFile = next.find((entry) => isAtlasMainFile(entry.filepath));
+          const atlasAssetCount = next.filter((entry) => isAtlasAssetFile(entry.filepath)).length;
+          if (atlasFile) {
+            setAtlasDiffSummary(summarizeAtlasCommitDiff(null, atlasFile.status, atlasAssetCount));
+            void (async () => {
+              try {
+                const detail =
+                  'gitFileDiffAtCommit' in gitApi &&
+                  typeof gitApi.gitFileDiffAtCommit === 'function'
+                    ? await gitApi.gitFileDiffAtCommit({
+                        projectPath: projectDir,
+                        oid,
+                        filepath: atlasFile.filepath,
+                        contextLines: 0,
+                        maxChars: 256_000,
+                      })
+                    : null;
+                let resolvedDetail: Pick<
+                  GitFileAtCommitDetail,
+                  'content' | 'parentContent' | 'status'
+                > | null = detail;
+                if (
+                  !resolvedDetail &&
+                  'gitFileAtCommit' in gitApi &&
+                  typeof gitApi.gitFileAtCommit === 'function'
+                ) {
+                  const rawContent = await gitApi.gitFileAtCommit(
+                    projectDir,
+                    oid,
+                    atlasFile.filepath,
+                  );
+                  if (rawContent !== null) {
+                    resolvedDetail = {
+                      content: rawContent,
+                      parentContent: null,
+                      status: atlasFile.status,
+                    };
+                  }
+                }
+                if (
+                  alive.current &&
+                  request === diffRequest.current &&
+                  sameProjectPath(useAppStore.getState().currentProject?.path, projectDir)
+                ) {
+                  setAtlasDiffSummary(
+                    summarizeAtlasCommitDiff(resolvedDetail, atlasFile.status, atlasAssetCount),
+                  );
+                }
+              } catch {
+                // Keep non-parsed fallback summary when historical JSON inspection is unavailable.
+              }
+            })();
+          } else if (atlasAssetCount > 0) {
+            setAtlasDiffSummary({
+              status: 'modified',
+              addedLocations: 0,
+              removedLocations: 0,
+              updatedLocations: 0,
+              passageOrStateChanges: 0,
+              baseImageChanges: atlasAssetCount,
+              parsed: true,
+            });
+          }
+        }
+      } catch (cause) {
+        if (request === diffRequest.current) setDiffError(errorReason(cause));
+      } finally {
+        if (request === diffRequest.current) setDiffLoading(false);
+      }
+    },
+    [projectDir, selectedOid],
+  );
+
+  const stillCurrentProject = useCallback(
+    (dir: string) => useAppStore.getState().currentProject?.path === dir,
+    [],
+  );
+
+  const flushAndGuardUnsavedEdits = useCallback(
+    async (isCurrent: () => boolean): Promise<boolean> => {
+      const saved = await flushAllBeforeSaveOrCommit({ restoreFocus: false });
+      if (!isCurrent()) return false;
+      if (
+        saved.failed.length ||
+        saved.participantFailures.length ||
+        saved.pendingEditFailures?.length ||
+        saved.error
+      ) {
+        throw new Error(t('timeline.restoreSaveFailed'));
+      }
+      if (useAppStore.getState().hasUnsavedProjectChanges?.() || hasPendingEdits()) {
+        throw new Error(t('timeline.restoreEditsPending'));
+      }
+      return isCurrent();
+    },
+    [t],
+  );
 
   const handleCreateNode = useCallback(async () => {
+    if (isSandboxShowcase) {
+      notifySandboxReadonly(locale);
+      return;
+    }
     if (!projectDir || !nodeMessage.trim()) return;
     try {
-      await gitCreateNode(projectDir, nodeMessage.trim(), nodeTag.trim() || undefined);
+      if (!(await flushAndGuardUnsavedEdits(() => stillCurrentProject(projectDir)))) return;
+      await gitApi.gitCreateNode(projectDir, nodeMessage.trim(), nodeTag.trim() || undefined);
+      useAppStore.getState().setGitDirtyCount?.(0);
       setNodeMessage('');
       setNodeTag('');
       setShowCreateNode(false);
@@ -189,25 +735,18 @@ export function TimelinePanel() {
     } catch (err) {
       showToast(t('timeline.nodeCreateFailed', { reason: errorReason(err) }), 'error');
     }
-  }, [projectDir, nodeMessage, nodeTag, showToast, t]);
+  }, [
+    isSandboxShowcase,
+    locale,
+    projectDir,
+    nodeMessage,
+    nodeTag,
+    flushAndGuardUnsavedEdits,
+    stillCurrentProject,
+    showToast,
+    t,
+  ]);
 
-  const handleCreateBranch = useCallback(async () => {
-    if (!projectDir || !branchName.trim() || !showCreateBranch) return;
-    try {
-      await gitCreateBranch(projectDir, branchName.trim(), showCreateBranch);
-      setBranchName('');
-      setShowCreateBranch(null);
-      await refresh();
-      showToast(t('timeline.branchCreated'), 'success');
-    } catch (err) {
-      showToast(t('timeline.branchCreateFailed', { reason: errorReason(err) }), 'error');
-    }
-  }, [projectDir, branchName, showCreateBranch, refresh, showToast, t]);
-
-  // dogfood #46：原 window.confirm 是 OS 原生弹窗，与应用自绘确认框不统一——换全局
-  // 自绘确认框（confirmStore + App 级 <ConfirmDialog/>，ProjectsPage/AssetsPanel 同款）。
-  // requestConfirm 的「await 返回 boolean」语义与 window.confirm 一一对应；checkout /
-  // restore 两处共用同一份脏工作区确认。
   const confirmDiscardDirty = useCallback(async () => {
     return useConfirmStore.getState().requestConfirm({
       title: t('timeline.dirtyConfirmTitle'),
@@ -216,270 +755,999 @@ export function TimelinePanel() {
     });
   }, [t]);
 
-  // CR-T2-012（2026-08-25）：确认等待期后置守卫（mirror ProjectTree 的 isCurrentProject）。
-  // 自绘确认框 await 期间用户可能已关闭/切换项目——确认后才校验，通过后仍会对**已离开的
-  // 项目**执行 checkout/restore（闭包里的 projectDir 是旧路径）。确认返回后比对当前项目
-  // 路径，不一致即放弃（用户在新上下文里没说过「丢弃」）。
-  const stillCurrentProject = useCallback((capturedDir: string) => {
-    return useAppStore.getState().currentProject?.path === capturedDir;
-  }, []);
+  const supportsSafeBranchSwitch = () =>
+    'gitSwitchBranch' in gitApi &&
+    typeof gitApi.gitSwitchBranch === 'function' &&
+    (typeof window.closureDesktop?.git?.gitSwitchBranch === 'function' ||
+      typeof window.closureDesktop?.git?.gitCheckoutBranch !== 'function');
 
-  const handleCheckout = useCallback(async (name: string) => {
-    if (!projectDir) return;
-    const dirty = await gitStatusCount(projectDir);
-    if (dirty > 0) {
-      if (!(await confirmDiscardDirty())) return;
-    }
-    if (!stillCurrentProject(projectDir)) return; // CR-T2-012：确认等待期间项目已离开
-    try {
-      await gitCheckoutBranch(projectDir, name);
-    } catch (err) {
-      showToast(t('timeline.checkoutFailed', { reason: errorReason(err) }), 'error');
-    }
-  }, [projectDir, t, showToast, confirmDiscardDirty, stillCurrentProject]);
+  const handleCheckout = useCallback(
+    async (name: string) => {
+      if (isSandboxShowcase) {
+        notifySandboxReadonly(locale);
+        return;
+      }
+      if (!projectDir || !name || name === currentBranch || branchSwitchBusy) return;
+      if (projectRunActive) {
+        showToast(t('timeline.restoreBlockedRun'), 'warning');
+        return;
+      }
 
-  const handleRestoreVersion = useCallback(async (oid: string) => {
-    if (!projectDir) return;
-    const dirty = await gitStatusCount(projectDir);
-    if (dirty > 0) {
-      if (!(await confirmDiscardDirty())) return;
+      if (
+        'gitSwitchBranch' in gitApi &&
+        typeof gitApi.gitSwitchBranch === 'function' &&
+        typeof window.closureDesktop?.git?.gitSwitchBranch === 'function'
+      ) {
+        const confirmed = await useConfirmStore.getState().requestConfirm({
+          title: t('timeline.switchBranchConfirmTitle'),
+          message: t('timeline.switchBranchConfirmMsg', {
+            from: currentBranch || 'HEAD',
+            to: name,
+          }),
+        });
+        if (!confirmed || !stillCurrentProject(projectDir)) return;
+        setBranchSwitchBusy(true);
+        try {
+          if (!(await flushAndGuardUnsavedEdits(() => stillCurrentProject(projectDir)))) return;
+          const result = await gitApi.gitSwitchBranch({
+            projectPath: projectDir,
+            branchName: name,
+            actionId: crypto.randomUUID(),
+            createIfMissing: false,
+          });
+          if (!stillCurrentProject(projectDir)) return;
+          if (!result.ok) {
+            showToast(
+              t('timeline.checkoutFailed', { reason: result.error?.detail ?? 'switch failed' }),
+              'error',
+            );
+            return;
+          }
+          discardCloseSaveParticipants();
+          useAppStore.getState().discardUnsavedChangesForGitCheckout?.(projectDir);
+          await useAppStore.getState().reloadProjectAfterGitCheckout?.(projectDir);
+          await refresh();
+          showToast(
+            t(
+              result.autoSavedPreOid
+                ? 'timeline.branchSwitchedAutoSaved'
+                : 'timeline.branchSwitched',
+              { branch: result.currentBranch },
+            ),
+            'success',
+          );
+        } catch (err) {
+          showToast(t('timeline.checkoutFailed', { reason: errorReason(err) }), 'error');
+        } finally {
+          if (alive.current) setBranchSwitchBusy(false);
+        }
+        return;
+      }
+
+      // Legacy fallback when gitSwitchBranch is not wired (e.g. legacy partial vi.mock)
+      const storeState = useAppStore.getState();
+      const memoryDirty =
+        Boolean(storeState.hasDirtyFiles?.()) || Boolean(storeState.hasUnsavedProjectChanges?.());
+      const diskDirty = await gitApi.gitStatusCount(projectDir);
+      if (!stillCurrentProject(projectDir)) return;
+      if (memoryDirty || diskDirty > 0) {
+        if (!(await confirmDiscardDirty())) return;
+      }
+      if (!stillCurrentProject(projectDir)) return;
+      try {
+        discardCloseSaveParticipants();
+        useAppStore.getState().discardUnsavedChangesForGitCheckout?.(projectDir);
+        await gitApi.gitCheckoutBranch(projectDir, name);
+        if (!stillCurrentProject(projectDir)) return;
+        await useAppStore.getState().reloadProjectAfterGitCheckout?.(projectDir);
+        await refresh();
+      } catch (err) {
+        showToast(t('timeline.checkoutFailed', { reason: errorReason(err) }), 'error');
+      }
+    },
+    [
+      isSandboxShowcase,
+      locale,
+      projectDir,
+      currentBranch,
+      branchSwitchBusy,
+      projectRunActive,
+      t,
+      showToast,
+      confirmDiscardDirty,
+      flushAndGuardUnsavedEdits,
+      stillCurrentProject,
+      refresh,
+    ],
+  );
+
+  const handleCreateBranch = useCallback(async () => {
+    if (isSandboxShowcase) {
+      notifySandboxReadonly(locale);
+      return;
     }
-    if (!stillCurrentProject(projectDir)) return; // CR-T2-012：确认等待期间项目已离开
+    if (!projectDir || !branchName.trim() || !showCreateBranch || branchSwitchBusy) return;
+    if (projectRunActive) {
+      showToast(t('timeline.restoreBlockedRun'), 'warning');
+      return;
+    }
+
+    const fromOid =
+      showCreateBranch === CREATE_BRANCH_FROM_HEAD_SENTINEL
+        ? (commits[0]?.oid ?? undefined)
+        : showCreateBranch;
+    const normalizedTarget = normalizeIfSlug(branchName, ensureIfPrefix);
+    if (!normalizedTarget) return;
+
+    if (
+      supportsSafeBranchSwitch() &&
+      typeof window.closureDesktop?.git?.gitSwitchBranch === 'function'
+    ) {
+      const confirmed = await useConfirmStore.getState().requestConfirm({
+        title: t('timeline.createAndSwitchConfirmTitle'),
+        message: t('timeline.createAndSwitchConfirmMsg', {
+          oid: fromOid ? fromOid.slice(0, 7) : 'HEAD',
+          from: currentBranch || 'HEAD',
+          to: normalizedTarget,
+        }),
+      });
+      if (!confirmed || !stillCurrentProject(projectDir)) return;
+      setBranchSwitchBusy(true);
+      try {
+        if (!(await flushAndGuardUnsavedEdits(() => stillCurrentProject(projectDir)))) return;
+        const result = await gitApi.gitSwitchBranch({
+          projectPath: projectDir,
+          branchName: branchName.trim(),
+          actionId: crypto.randomUUID(),
+          createIfMissing: true,
+          ensureIfPrefix,
+          ...(fromOid ? { fromOid } : {}),
+        });
+        if (!stillCurrentProject(projectDir)) return;
+        if (!result.ok) {
+          showToast(
+            t('timeline.branchCreateFailed', { reason: result.error?.detail ?? 'create failed' }),
+            'error',
+          );
+          return;
+        }
+        setBranchName('');
+        setShowCreateBranch(null);
+        discardCloseSaveParticipants();
+        useAppStore.getState().discardUnsavedChangesForGitCheckout?.(projectDir);
+        await useAppStore.getState().reloadProjectAfterGitCheckout?.(projectDir);
+        await refresh();
+        showToast(
+          t(
+            result.autoSavedPreOid ? 'timeline.branchSwitchedAutoSaved' : 'timeline.branchSwitched',
+            { branch: result.currentBranch },
+          ),
+          'success',
+        );
+      } catch (err) {
+        showToast(t('timeline.branchCreateFailed', { reason: errorReason(err) }), 'error');
+      } finally {
+        if (alive.current) setBranchSwitchBusy(false);
+      }
+      return;
+    }
+
     try {
-      // Restores land as a new node on the current branch (linear history)
-      // instead of permanently creating a restore-* branch per click.
-      await gitRestoreVersion(projectDir, oid, t('timeline.restoreMessage', { id: oid.slice(0, 7) }));
+      await gitApi.gitCreateBranch(projectDir, normalizedTarget, fromOid ?? '');
+      setBranchName('');
+      setShowCreateBranch(null);
       await refresh();
-      showToast(t('timeline.restoreSuccess'), 'success');
+      showToast(t('timeline.branchCreated'), 'success');
     } catch (err) {
-      showToast(t('timeline.restoreFailed', { reason: errorReason(err) }), 'error');
+      showToast(t('timeline.branchCreateFailed', { reason: errorReason(err) }), 'error');
     }
-  }, [projectDir, t, refresh, showToast, confirmDiscardDirty, stillCurrentProject]);
+  }, [
+    isSandboxShowcase,
+    locale,
+    projectDir,
+    branchName,
+    ensureIfPrefix,
+    showCreateBranch,
+    branchSwitchBusy,
+    projectRunActive,
+    commits,
+    currentBranch,
+    flushAndGuardUnsavedEdits,
+    stillCurrentProject,
+    refresh,
+    showToast,
+    t,
+  ]);
+
+  const loadFileDetailForDrawer = useCallback(
+    async (dir: string, oid: string, filepath: string): Promise<GitFileAtCommitDetail | null> => {
+      if ('gitFileDiffAtCommit' in gitApi && typeof gitApi.gitFileDiffAtCommit === 'function') {
+        const res = await gitApi.gitFileDiffAtCommit({
+          projectPath: dir,
+          oid,
+          filepath,
+          contextLines: 3,
+          maxChars: 24_000,
+        });
+        if (res) return res;
+      }
+      const content = await gitApi.gitFileAtCommit(dir, oid, filepath);
+      if (content === null) return null;
+      return {
+        filepath,
+        oid,
+        parentOid: null,
+        status: 'modified',
+        content,
+        parentContent: null,
+        unifiedDiff: '',
+        truncated: false,
+      };
+    },
+    [],
+  );
+
+  const handleRestoreVersion = useCallback(
+    async (oid: string) => {
+      if (isSandboxShowcase) {
+        notifySandboxReadonly(locale);
+        return;
+      }
+      if (
+        !projectDir ||
+        oid !== selectedOid ||
+        diffLoading ||
+        diffError ||
+        restoreBusyRef.current ||
+        restoreHeld
+      )
+        return;
+      if (projectRunActive) {
+        showToast(t('timeline.restoreBlockedRun'), 'warning');
+        return;
+      }
+      const original = useAppStore.getState().currentProject;
+      if (original?.path !== projectDir || !original.projectId) return;
+      const selection = diffRequest.current;
+      let scopeChanged = false;
+      const unsubscribe = useAppStore.subscribe((state) => {
+        if (
+          state.currentProject?.path !== original.path ||
+          state.currentProject?.projectId !== original.projectId ||
+          isProjectRunActive(state)
+        ) {
+          scopeChanged = true;
+        }
+      });
+      const current = () => alive.current && !scopeChanged && selection === diffRequest.current;
+      restoreBusyRef.current = true;
+      setRestoreBusy(true);
+      let dispatched = false;
+      let request: GitRestoreInput | undefined;
+      try {
+        const [dirty, inventory] = await Promise.all([
+          gitApi.gitStatusCount(projectDir),
+          readSourceRecoveryInventory(projectDir),
+        ]);
+        if (!current()) return;
+        if (
+          inventory.work.namespace !== 'project' ||
+          inventory.work.registryId !== original.projectId
+        ) {
+          throw new Error('source-lifecycle:recovery-owner-mismatch');
+        }
+        const confirmed = await useConfirmStore.getState().requestConfirm({
+          title: t('timeline.restoreConfirmTitle'),
+          message: `${t('timeline.restoreScope', { id: oid.slice(0, 7), branch: currentBranch })}\n\n${t('timeline.restoreSaveBefore')}\n\n${recoveryScopeSummary(inventory, t)}${dirty > 0 ? `\n\n${t('timeline.dirtyWarning')}` : ''}`,
+          preserveLineBreaks: true,
+          variant: 'danger',
+        });
+        if (!confirmed || !current()) return;
+        if (!(await flushAndGuardUnsavedEdits(current))) return;
+        request = {
+          projectPath: projectDir,
+          targetOid: oid,
+          actionId: crypto.randomUUID(),
+          message: t('timeline.restoreMessage', { id: oid.slice(0, 7) }),
+        };
+        if (!useRestoreRequestStore.getState().begin(request, original.projectId)) return;
+        dispatched = true;
+        const outcome = await gitApi.gitRestoreVersion(request);
+        if (outcome.work && !sameWorkIdentity(outcome.work, inventory.work))
+          throw new Error('git-restore:work-changed');
+        useRestoreRequestStore.getState().received(request, outcome);
+        if (!current()) return;
+        if (outcome.state === 'restored') {
+          await useAppStore.getState().reloadProjectAfterGitCheckout?.(projectDir);
+          await refresh();
+          if (current()) showToast(t('timeline.restoreSuccess'), 'success');
+        } else {
+          showToast(
+            t(
+              outcome.state === 'partial-or-unknown'
+                ? 'timeline.restorePartial'
+                : 'timeline.restoreNotStarted',
+            ),
+            'warning',
+          );
+        }
+      } catch (err) {
+        if (dispatched && request) useRestoreRequestStore.getState().lost(request);
+        if (current()) {
+          showToast(
+            t(dispatched ? 'timeline.restoreUnknown' : 'timeline.restorePreflightFailed', {
+              reason: errorReason(err),
+            }),
+            'error',
+          );
+        }
+      } finally {
+        unsubscribe();
+        restoreBusyRef.current = false;
+        if (alive.current) setRestoreBusy(false);
+      }
+    },
+    [
+      isSandboxShowcase,
+      locale,
+      projectDir,
+      selectedOid,
+      diffLoading,
+      diffError,
+      currentBranch,
+      t,
+      refresh,
+      showToast,
+      projectRunActive,
+      restoreHeld,
+      flushAndGuardUnsavedEdits,
+    ],
+  );
 
   const handleInit = useCallback(async () => {
+    if (isSandboxShowcase) {
+      notifySandboxReadonly(locale);
+      return;
+    }
     if (!projectDir) return;
     setInitializing(true);
     setInitError(false);
     try {
-      await gitInit(projectDir);
+      await gitApi.gitInit(projectDir);
+      if (
+        !alive.current ||
+        !sameProjectPath(useAppStore.getState().currentProject?.path, projectDir)
+      )
+        return;
       await refresh();
     } catch {
-      setInitError(true);
+      if (alive.current && sameProjectPath(useAppStore.getState().currentProject?.path, projectDir))
+        setInitError(true);
     } finally {
-      setInitializing(false);
+      if (alive.current && sameProjectPath(useAppStore.getState().currentProject?.path, projectDir))
+        setInitializing(false);
     }
-  }, [projectDir, refresh]);
+  }, [isSandboxShowcase, locale, projectDir, refresh]);
 
+  const shellTitle = t('nav.timeline');
   if (!projectDir) {
-    return <div className="timeline-empty">{t('timeline.noProject')}</div>;
+    return (
+      <PanelShell className="timeline-panel">
+        <PanelHeader icon={<FluentIcon name="history" />} title={shellTitle} titleAs="div" />
+        <PanelEmpty iconName="history" title={t('timeline.noProject')} />
+      </PanelShell>
+    );
   }
   if (!isRepo) {
     return (
-      <div className="timeline-onboard">
-        <span className="material-symbols-outlined timeline-onboard-icon" aria-hidden="true">history</span>
-        <h3 className="timeline-onboard-title">{t('timeline.initTitle')}</h3>
-        <p className="timeline-onboard-desc">{t('timeline.initDescription')}</p>
-        <button
-          type="button"
-          className="timeline-onboard-btn"
-          onClick={() => { void handleInit(); }}
-          disabled={initializing}
-        >
-          {initializing ? t('timeline.initializing') : t('timeline.initButton')}
-        </button>
-        {initError && <p className="timeline-onboard-error">{t('timeline.initFailed')}</p>}
-      </div>
+      <PanelShell className="timeline-panel">
+        <PanelHeader icon={<FluentIcon name="history" />} title={shellTitle} titleAs="div" />
+        <PanelEmpty
+          className="timeline-onboard"
+          iconName="history"
+          title={t('timeline.initTitle')}
+          description={
+            isSandboxShowcase ? t('timeline.sandboxReadonlyNotice') : t('timeline.initDescription')
+          }
+          primaryAction={{
+            label: initializing ? t('timeline.initializing') : t('timeline.initButton'),
+            onClick: () => {
+              void handleInit();
+            },
+            disabled: initializing || isSandboxShowcase,
+          }}
+        />
+        {initError && <PanelError role="alert" title={t('timeline.initFailed')} />}
+      </PanelShell>
     );
   }
   if (loading) {
-    return <div className="timeline-empty" role="status" aria-live="polite">{t('timeline.loading')}</div>;
+    return (
+      <PanelShell className="timeline-panel">
+        <PanelHeader icon={<FluentIcon name="history" />} title={shellTitle} titleAs="div" />
+        <PanelLoading rows={6} twoLine label={t('timeline.loading')} />
+      </PanelShell>
+    );
   }
 
+  const isOnParallelBranch = checkNonDefaultBranch(currentBranch);
+  const mainTargetBranch = branchInfos.some((b) => b.name === 'main')
+    ? 'main'
+    : branchInfos.some((b) => b.name === 'master')
+      ? 'master'
+      : null;
+  const previewIfBranchRef = normalizeIfSlug(branchName, ensureIfPrefix);
+
   return (
-    <div className="timeline-panel">
+    <PanelShell className="timeline-panel">
       {/* Branch header */}
-      <div className="timeline-header">
-        <select
+      <PanelHeader
+        icon={<FluentIcon name="history" />}
+        title={shellTitle}
+        titleAs="div"
+        extra={
+          <>
+            <PanelHeaderAction
+              className="timeline-action-btn"
+              icon={<FluentIcon name="branch" />}
+              label={t('timeline.createIfBranch')}
+              pressed={showCreateBranch === CREATE_BRANCH_FROM_HEAD_SENTINEL}
+              disabled={isSandboxShowcase}
+              onClick={() => {
+                if (isSandboxShowcase) {
+                  notifySandboxReadonly(locale);
+                  return;
+                }
+                setShowCreateNode(false);
+                setShowCreateBranch((prev) =>
+                  prev === CREATE_BRANCH_FROM_HEAD_SENTINEL
+                    ? null
+                    : CREATE_BRANCH_FROM_HEAD_SENTINEL,
+                );
+              }}
+              data-testid="timeline-header-create-if-btn"
+            />
+            <PanelHeaderAction
+              className="timeline-action-btn"
+              icon={<FluentIcon name="add" />}
+              label={t('timeline.createNode')}
+              pressed={showCreateNode}
+              disabled={isSandboxShowcase}
+              onClick={() => {
+                if (isSandboxShowcase) {
+                  notifySandboxReadonly(locale);
+                  return;
+                }
+                setShowCreateNode((prev) => {
+                  const next = !prev;
+                  if (next) setShowCreateBranch(null);
+                  return next;
+                });
+              }}
+            />
+          </>
+        }
+      />
+
+      {/* Dedicated full-width branch switcher toolbar so header title never truncates */}
+      <PanelToolbar className="timeline-branch-toolbar">
+        <Select
+          ref={branchSelectRef}
           className="timeline-branch-select"
+          size="small"
           value={currentBranch}
-          onChange={(e) => { void handleCheckout(e.target.value); }}
+          disabled={branchSwitchBusy || isSandboxShowcase}
+          onChange={(e) => {
+            void handleCheckout(e.target.value);
+          }}
+          aria-label={t('timeline.switchBranchLabel')}
+          data-testid="timeline-branch-select"
         >
-          {branches.map((b) => (
-            <option key={b} value={b}>{b}</option>
-          ))}
-        </select>
-        <button
-          type="button"
-          className="timeline-action-btn"
-          onClick={() => setShowCreateNode(!showCreateNode)}
-          title={t('timeline.createNode')}
-        >
-          <span className="material-symbols-outlined">add_circle</span>
-        </button>
-      </div>
+          {branchInfos.map((b) => {
+            const optionLabel =
+              b.name === 'main' || b.name === 'master'
+                ? t('timeline.mainBranchLabel', { branch: b.name })
+                : b.isIfBranch
+                  ? t('timeline.ifBranchOptionLabel', { branch: b.name })
+                  : b.name;
+            return (
+              <option key={b.name} value={b.name}>
+                {optionLabel}
+              </option>
+            );
+          })}
+        </Select>
+      </PanelToolbar>
+
+      {isSandboxShowcase && (
+        <div className="timeline-sandbox-notice" data-testid="timeline-sandbox-readonly-notice">
+          <MessageBar intent="info" layout="multiline">
+            <MessageBarBody>{t('timeline.sandboxReadonlyNotice')}</MessageBarBody>
+          </MessageBar>
+        </div>
+      )}
+
+      {/* Active IF-branch indicator bar */}
+      {isOnParallelBranch && (
+        <div className="timeline-if-banner" data-testid="timeline-if-active-banner">
+          <span className="timeline-if-banner-label" title={currentBranch}>
+            <FluentIcon name="branch" className="timeline-if-banner-icon" />
+            <span className="timeline-if-banner-text">
+              {t('timeline.ifBannerActive', { branch: currentBranch })}
+            </span>
+          </span>
+          {mainTargetBranch && (
+            <Button
+              size="small"
+              appearance="subtle"
+              className="timeline-if-banner-btn"
+              disabled={branchSwitchBusy || isSandboxShowcase}
+              onClick={() => {
+                void handleCheckout(mainTargetBranch);
+              }}
+              data-testid="timeline-switch-back-main-btn"
+            >
+              {t('timeline.switchBackToMain')}
+            </Button>
+          )}
+          <div
+            data-testid="timeline-if-atlas-hint"
+            style={{
+              flexBasis: '100%',
+              fontSize: 'var(--text-xs)',
+              lineHeight: 1.5,
+              color: 'var(--on-surface-variant)',
+            }}
+          >
+            {t('timeline.ifAtlasEvolutionHint')}
+          </div>
+        </div>
+      )}
+
+      {restoreRequest && (
+        <MessageBar intent={restoreRequest.result?.state === 'restored' ? 'success' : 'warning'}>
+          <MessageBarBody>
+            <p>
+              {t(
+                restoreRequest.pending
+                  ? 'timeline.restoreInProgress'
+                  : restoreRequest.uncertain
+                    ? 'timeline.restoreUnknown'
+                    : restoreRequest.result?.state === 'restored'
+                      ? 'timeline.restoreSuccess'
+                      : 'timeline.restoreNotStarted',
+              )}
+            </p>
+            {restoreRequest.result && (
+              <p>{t(`timeline.restorePhases.${restoreRequest.result.phase}`)}</p>
+            )}
+            {restoreRequest.result?.protection && (
+              <p>
+                {t('timeline.restoreProtected', {
+                  path: restoreRequest.result.protection.manifestPath,
+                })}
+              </p>
+            )}
+            {restoreRequest.uncertain && <p>{t('timeline.restoreDoNotRepeat')}</p>}
+          </MessageBarBody>
+        </MessageBar>
+      )}
 
       {/* Create node form */}
       {showCreateNode && (
         <div className="timeline-create-form">
-          <input
+          <Input
             className="timeline-input"
+            size="small"
             placeholder={t('timeline.nodeMessage')}
             value={nodeMessage}
-            onChange={(e) => setNodeMessage(e.target.value)}
-            onKeyDown={(e) => { if (e.key === 'Enter') void handleCreateNode(); }}
+            onChange={(_, data) => setNodeMessage(data.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' && !e.nativeEvent.isComposing) void handleCreateNode();
+              else if (e.key === 'Escape') setShowCreateNode(false);
+            }}
+            autoFocus
           />
-          <input
+          <Input
             className="timeline-input"
+            size="small"
             placeholder={t('timeline.nodeTag')}
             value={nodeTag}
-            onChange={(e) => setNodeTag(e.target.value)}
+            onChange={(_, data) => setNodeTag(data.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' && !e.nativeEvent.isComposing) void handleCreateNode();
+              else if (e.key === 'Escape') setShowCreateNode(false);
+            }}
           />
-          <button
-            type="button"
-            className="timeline-submit-btn"
-            onClick={() => { void handleCreateNode(); }}
-            disabled={!nodeMessage.trim()}
-          >
-            {t('timeline.save')}
-          </button>
+          <div className="timeline-form-actions">
+            <Button
+              appearance="primary"
+              size="small"
+              onClick={() => {
+                void handleCreateNode();
+              }}
+              disabled={!nodeMessage.trim()}
+            >
+              {t('timeline.save')}
+            </Button>
+            <Button size="small" onClick={() => setShowCreateNode(false)}>
+              {t('timeline.cancel')}
+            </Button>
+          </div>
         </div>
       )}
 
-      {/* Create branch form */}
+      {/* Create IF branch form */}
       {showCreateBranch && (
-        <div className="timeline-create-form">
-          <input
+        <div className="timeline-create-form" data-testid="timeline-create-branch-form">
+          <span className="timeline-if-form-title">
+            {showCreateBranch === CREATE_BRANCH_FROM_HEAD_SENTINEL
+              ? t('timeline.createIfBranchFromHead')
+              : t('timeline.createIfBranchFromOid', { id: showCreateBranch.slice(0, 7) })}
+          </span>
+          <Input
             className="timeline-input"
-            placeholder={t('timeline.branchName')}
+            size="small"
+            placeholder={t('timeline.ifBranchSlugPlaceholder')}
+            aria-label={t('timeline.branchName')}
             value={branchName}
-            onChange={(e) => setBranchName(e.target.value)}
-            onKeyDown={(e) => { if (e.key === 'Enter') void handleCreateBranch(); }}
+            onChange={(_, data) => setBranchName(data.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' && !e.nativeEvent.isComposing) void handleCreateBranch();
+              else if (e.key === 'Escape') setShowCreateBranch(null);
+            }}
             autoFocus
+            data-testid="timeline-if-branch-input"
           />
+          <Checkbox
+            label={t('timeline.ifBranchEnsurePrefix')}
+            checked={ensureIfPrefix}
+            onChange={(_, d) => setEnsureIfPrefix(Boolean(d.checked))}
+          />
+          {previewIfBranchRef && (
+            <span className="timeline-if-preview" data-testid="timeline-if-branch-preview">
+              {t('timeline.ifBranchPreview', { branch: previewIfBranchRef })}
+            </span>
+          )}
           <div className="timeline-form-actions">
-            <button
-              type="button"
-              className="timeline-submit-btn"
-              onClick={() => { void handleCreateBranch(); }}
-              disabled={!branchName.trim()}
+            <Button
+              appearance="primary"
+              size="small"
+              onClick={() => {
+                void handleCreateBranch();
+              }}
+              disabled={!previewIfBranchRef || branchSwitchBusy}
+              data-testid="timeline-if-branch-submit"
             >
               {t('timeline.create')}
-            </button>
-            <button
-              type="button"
-              className="timeline-cancel-btn"
-              onClick={() => setShowCreateBranch(null)}
-            >
+            </Button>
+            <Button size="small" onClick={() => setShowCreateBranch(null)}>
               {t('timeline.cancel')}
-            </button>
+            </Button>
           </div>
         </div>
       )}
 
       {/* Commit graph list */}
-      <div className="timeline-list">
-        {graph.map((node, idx) => {
-          const isDimmed = hoveredCol !== null && hoveredCol !== node.col;
-          return (
-          <div
-            key={node.commit.oid}
-            className={`timeline-commit${selectedOid === node.commit.oid ? ' is-selected' : ''}${isDimmed ? ' is-dimmed' : ''}`}
-            onMouseEnter={() => setHoveredCol(node.col)}
-            onMouseLeave={() => setHoveredCol(null)}
-          >
-            {/* SVG graph rail */}
-            <svg
-              className="timeline-graph-svg"
-              width={graphWidth}
-              height={ROW_HEIGHT}
-              aria-hidden="true"
-            >
-              {node.lines.map((line, li) => {
-                const x1 = line.fromCol * COL_WIDTH + COL_WIDTH / 2;
-                const x2 = line.toCol * COL_WIDTH + COL_WIDTH / 2;
-                const midY = ROW_HEIGHT / 2;
-                const color = BRANCH_COLORS[line.fromCol % BRANCH_COLORS.length];
-                if (line.type === 'straight') {
-                  return (
-                    <line
-                      key={li}
-                      x1={x1} y1={0} x2={x2} y2={ROW_HEIGHT}
-                      className="timeline-graph-line"
-                      stroke={color}
-                    />
-                  );
-                }
-                return (
-                  <path
-                    key={li}
-                    d={`M${x1},${ROW_HEIGHT} C${x1},${midY} ${x2},${midY} ${x2},${midY}`}
-                    className="timeline-graph-line timeline-graph-merge"
-                    stroke={color}
-                  />
-                );
-              })}
-              {/* Node dot */}
-              <circle
-                cx={node.col * COL_WIDTH + COL_WIDTH / 2}
-                cy={ROW_HEIGHT / 2}
-                r={NODE_RADIUS}
-                className="timeline-graph-node"
-                fill={BRANCH_COLORS[node.col % BRANCH_COLORS.length]}
-              />
-            </svg>
+      {commits.length === 0 ? (
+        <PanelEmpty
+          className="timeline-empty"
+          iconName="history"
+          title={t('timeline.noCommits')}
+          decorated={false}
+        />
+      ) : (
+        <PanelBody
+          ref={listBodyRef}
+          flush
+          className="timeline-list"
+          stateKey={`branch:${currentBranch}`}
+        >
+          <VirtualList
+            as="none"
+            items={graph}
+            scrollElementRef={listBodyRef}
+            estimateSize={ROW_HEIGHT}
+            overscan={8}
+            threshold={DEFAULT_VIRTUAL_THRESHOLD}
+            getItemKey={(node) => node.commit.oid}
+            renderItem={(node, idx) => {
+              const isDimmed = hoveredCol !== null && hoveredCol !== node.col;
+              const isSelected = selectedOid === node.commit.oid;
+              const isHead = idx === 0;
+              const isMerge = node.commit.parents.length > 1;
+              const isFresh = freshOids.has(node.commit.oid);
+              const nodeCx = node.col * COL_WIDTH + COL_WIDTH / 2;
+              const milestone = classifyCommitMilestone(node.commit);
+              const metaParts = [
+                formatRelativeTime(node.commit.timestamp, t),
+                node.commit.author,
+                ...(isSelected && selectedChangeCount !== null
+                  ? [t('timeline.changeCount', { n: selectedChangeCount })]
+                  : []),
+              ].filter(Boolean);
 
-            {/* Commit info */}
-            <button
-              type="button"
-              className="timeline-commit-main"
-              onClick={() => { void handleSelectCommit(node.commit.oid); }}
-            >
-              <span className="timeline-commit-msg">
-                {node.commit.tag && <span className="timeline-tag">{node.commit.tag}</span>}
-                {node.commit.message.split('\n')[0]}
-              </span>
-              <span className="timeline-commit-meta">
-                {formatRelativeTime(node.commit.timestamp, t)}
-              </span>
-            </button>
-            <button
-              type="button"
-              className="timeline-branch-btn"
-              title={t('timeline.restoreVersion')}
-              onClick={() => { void handleRestoreVersion(node.commit.oid); }}
-            >
-              <span className="material-symbols-outlined">history</span>
-            </button>
-            <button
-              type="button"
-              className="timeline-branch-btn"
-              title={t('timeline.createBranchFrom')}
-              onClick={() => setShowCreateBranch(node.commit.oid)}
-            >
-              <span className="material-symbols-outlined">fork_right</span>
-            </button>
-          </div>
-          );
-        })}
-        {commits.length === 0 && (
-          <div className="timeline-empty">{t('timeline.noCommits')}</div>
-        )}
-      </div>
+              return (
+                <div
+                  key={node.commit.oid}
+                  className={[
+                    'timeline-commit',
+                    isSelected ? 'is-selected' : '',
+                    isDimmed ? 'is-dimmed' : '',
+                    isHead ? 'is-head' : '',
+                    isFresh ? 'closure-timeline-commit--fresh' : '',
+                  ]
+                    .filter(Boolean)
+                    .join(' ')}
+                  data-selected={isSelected ? 'true' : undefined}
+                  onClick={(e) => {
+                    if (
+                      (e.target as HTMLElement | null)?.closest(
+                        'button, a, input, select, textarea',
+                      )
+                    )
+                      return;
+                    void handleSelectCommit(node.commit.oid);
+                  }}
+                  onMouseEnter={() => setHoveredCol(node.col)}
+                  onMouseLeave={() => setHoveredCol(null)}
+                >
+                  <svg
+                    className="timeline-graph-svg"
+                    width={graphWidth}
+                    height={ROW_HEIGHT}
+                    aria-hidden="true"
+                  >
+                    {node.lines.map((line, li) => {
+                      const x1 = line.fromCol * COL_WIDTH + COL_WIDTH / 2;
+                      const x2 = line.toCol * COL_WIDTH + COL_WIDTH / 2;
+                      const midY = ROW_HEIGHT / 2;
+                      if (line.type === 'straight') {
+                        const y1 = line.span === 'bottom' ? midY : 0;
+                        const y2 = line.span === 'top' ? midY : ROW_HEIGHT;
+                        return (
+                          <line
+                            key={li}
+                            x1={x1}
+                            y1={y1}
+                            x2={x2}
+                            y2={y2}
+                            className={`timeline-graph-line ${laneClass(line.fromCol)}`}
+                          />
+                        );
+                      }
+                      const startY = line.type === 'fork' ? 0 : ROW_HEIGHT;
+                      const curveClass =
+                        line.type === 'fork' ? 'timeline-graph-fork' : 'timeline-graph-merge';
+                      return (
+                        <path
+                          key={li}
+                          d={`M${x1},${startY} C${x1},${midY} ${x2},${midY} ${x2},${midY}`}
+                          className={`timeline-graph-line ${curveClass} ${laneClass(line.fromCol)}`}
+                        />
+                      );
+                    })}
+                    {isHead && (
+                      <circle
+                        cx={nodeCx}
+                        cy={ROW_HEIGHT / 2}
+                        r={HEAD_HALO_RADIUS}
+                        className="timeline-graph-halo"
+                      />
+                    )}
+                    <circle
+                      cx={nodeCx}
+                      cy={ROW_HEIGHT / 2}
+                      r={NODE_RADIUS}
+                      className={[
+                        'timeline-graph-node',
+                        laneClass(node.col),
+                        isMerge ? 'timeline-graph-node--merge' : '',
+                        isHead ? 'timeline-graph-node--head' : '',
+                      ]
+                        .filter(Boolean)
+                        .join(' ')}
+                    />
+                  </svg>
+
+                  <button
+                    type="button"
+                    className="timeline-commit-main"
+                    aria-pressed={isSelected}
+                    onClick={() => {
+                      void handleSelectCommit(node.commit.oid);
+                    }}
+                  >
+                    <span className="timeline-commit-msg">
+                      {isHead && currentBranch && (
+                        <span
+                          className={`timeline-branch-pill${isOnParallelBranch ? ' timeline-branch-pill--if' : ''}`}
+                          title={currentBranch}
+                        >
+                          {currentBranch}
+                        </span>
+                      )}
+                      {node.commit.tag && (
+                        <span
+                          className={`timeline-tag${milestone.isChapterTag ? ' timeline-tag--chapter' : ''}`}
+                          data-milestone-tag={node.commit.tag}
+                        >
+                          {node.commit.tag}
+                        </span>
+                      )}
+                      {milestone.category && (
+                        <span
+                          className={`timeline-milestone-badge timeline-milestone-badge--${milestone.category}`}
+                          data-milestone-category={milestone.category}
+                        >
+                          {t(`timeline.milestoneCategories.${milestone.category}`)}
+                        </span>
+                      )}
+                      <span className="timeline-commit-text">
+                        {node.commit.message.split('\n')[0]}
+                      </span>
+                    </span>
+                    <span className="timeline-commit-meta">{metaParts.join(' · ')}</span>
+                  </button>
+
+                  <span className="timeline-commit-actions">
+                    <Button
+                      appearance="subtle"
+                      size="small"
+                      className="timeline-branch-btn"
+                      icon={<FluentIcon name="search" />}
+                      aria-label={t('timeline.compareVersion')}
+                      title={t('timeline.compareVersion')}
+                      onClick={() => {
+                        void handleSelectCommit(node.commit.oid);
+                      }}
+                    />
+                    <Button
+                      appearance="subtle"
+                      size="small"
+                      className="timeline-branch-btn"
+                      icon={<FluentIcon name="splitHorizontal" />}
+                      aria-label={t('timeline.createBranchFrom')}
+                      title={
+                        isSandboxShowcase
+                          ? t('timeline.sandboxReadonlyNotice')
+                          : t('timeline.createBranchFrom')
+                      }
+                      disabled={isSandboxShowcase}
+                      onClick={() => {
+                        if (isSandboxShowcase) {
+                          notifySandboxReadonly(locale);
+                          return;
+                        }
+                        setShowCreateNode(false);
+                        setShowCreateBranch(node.commit.oid);
+                      }}
+                    />
+                  </span>
+                </div>
+              );
+            }}
+          />
+        </PanelBody>
+      )}
 
       {/* Diff section */}
-      {selectedOid && diff.length > 0 && (
-        <div className="timeline-diff">
-          <h4 className="timeline-diff-title">{t('timeline.changedFiles')}</h4>
-          <ul className="timeline-diff-list">
-            {diff.map((d) => (
-              <li key={d.filepath} className={`timeline-diff-item timeline-diff-${d.status}`}>
-                <span className="timeline-diff-status">{d.status[0].toUpperCase()}</span>
-                <span className="timeline-diff-path">{d.filepath.split('/').pop()}</span>
-              </li>
-            ))}
-          </ul>
+      <CollapseMotion visible={selectedOid !== null}>
+        <div className="timeline-diff-collapse">
+          <div className="timeline-diff">
+            <h4 className="timeline-diff-title">
+              {t('timeline.changedFiles')}
+              {selectedChangeCount !== null && selectedChangeCount > 0 && (
+                <span className="timeline-diff-count">{selectedChangeCount}</span>
+              )}
+            </h4>
+            <p className="timeline-diff-hint">{t('timeline.compareLimit')}</p>
+            {selectedOid && diffLoading && <Spinner size="tiny" label={t('timeline.loading')} />}
+            {selectedOid && diffError && (
+              <p role="alert" className="timeline-onboard-error">
+                {diffError}
+              </p>
+            )}
+            {selectedOid && !diffLoading && !diffError && visibleDiff.length === 0 && (
+              <p className="timeline-diff-hint">{t('timeline.noChangedFiles')}</p>
+            )}
+            {selectedOid && !diffLoading && !diffError && atlasDiffSummary && (
+              <div
+                data-testid="timeline-atlas-diff-summary"
+                style={{
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: 'var(--space-3xs)',
+                  padding: 'var(--space-xs) var(--space-sm)',
+                  marginBottom: 'var(--space-xs)',
+                  borderRadius: 'var(--radius-sm)',
+                  border: '1px solid var(--border-subtle)',
+                  background: 'var(--surface-container-low)',
+                  color: 'var(--on-surface)',
+                  fontSize: 'var(--text-xs)',
+                  lineHeight: 1.5,
+                }}
+              >
+                <strong>{t('timeline.atlasDiffTitle')}</strong>
+                <span style={{ color: 'var(--on-surface-variant)' }}>
+                  {formatAtlasCommitDiffText(atlasDiffSummary, t)}
+                </span>
+              </div>
+            )}
+            {visibleDiff.length > 0 && (
+              <ul className="timeline-diff-list">
+                {visibleDiff.map((d) => (
+                  <li key={d.filepath} className={`timeline-diff-item timeline-diff-${d.status}`}>
+                    <div className="timeline-diff-item-top">
+                      <span className="timeline-diff-status">
+                        <FluentIcon name={DIFF_STATUS_ICON[d.status]} aria-hidden="true" />
+                        {t(DIFF_STATUS_LABEL_KEY[d.status])}
+                      </span>
+                      {selectedOid && (
+                        <Button
+                          appearance="subtle"
+                          size="small"
+                          className="timeline-diff-inspect-btn"
+                          icon={<FluentIcon name="documentText" />}
+                          aria-label={`${t('timeline.inspectFileDiff')} ${d.filepath}`}
+                          title={t('timeline.inspectFileDiff')}
+                          onClick={() =>
+                            setInspectTarget({ oid: selectedOid, filepath: d.filepath })
+                          }
+                          data-testid={`timeline-inspect-file-${d.filepath}`}
+                        >
+                          {t('timeline.inspectFileDiff')}
+                        </Button>
+                      )}
+                    </div>
+                    <span className="timeline-diff-path" title={d.filepath}>
+                      {d.filepath}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            )}
+            {selectedOid && !diffLoading && !diffError && hiddenInternalDiffCount > 0 && (
+              <p className="timeline-diff-hint" data-testid="timeline-hidden-internal-hint">
+                {t('timeline.hiddenInternalFilesHint', { count: hiddenInternalDiffCount })}
+              </p>
+            )}
+            {selectedOid && !diffLoading && !diffError && (
+              <>
+                <Button
+                  {...restoreFocusTarget}
+                  className="timeline-restore-btn"
+                  appearance={isSandboxShowcase ? 'secondary' : 'primary'}
+                  size="small"
+                  icon={<FluentIcon name="history" />}
+                  disabled={projectRunActive || restoreBusy || restoreHeld || isSandboxShowcase}
+                  title={isSandboxShowcase ? t('timeline.sandboxReadonlyRestoreHint') : undefined}
+                  onClick={() => void handleRestoreVersion(selectedOid)}
+                >
+                  {t(restoreBusy ? 'timeline.restoreChecking' : 'timeline.restoreVersion')}
+                </Button>
+                {isSandboxShowcase && (
+                  <p className="timeline-diff-hint" data-testid="timeline-restore-readonly-hint">
+                    {t('timeline.sandboxReadonlyRestoreHint')}
+                  </p>
+                )}
+              </>
+            )}
+          </div>
         </div>
+      </CollapseMotion>
+
+      {inspectTarget && projectDir && (
+        <TimelineFileDiffDrawer
+          open={Boolean(inspectTarget)}
+          projectDir={projectDir}
+          oid={inspectTarget.oid}
+          filepath={inspectTarget.filepath}
+          loadFileDetail={loadFileDetailForDrawer}
+          onClose={() => setInspectTarget(null)}
+          t={t}
+        />
       )}
-    </div>
+    </PanelShell>
   );
 }

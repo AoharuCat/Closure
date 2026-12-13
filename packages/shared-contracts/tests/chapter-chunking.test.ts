@@ -1,11 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import {
-  CHUNK_FLOOR_CHARS,
-  CHUNK_MAX_CHARS,
-  buildChunkIndexText,
-  chapterChunkSchema,
-  chunkChapter,
-} from '../src';
+import { CHUNK_FLOOR_CHARS, CHUNK_MAX_CHARS, chapterChunkSchema } from '../src';
+import { buildChunkIndexText, chunkChapter } from '../src/server';
 import type { ChapterChunk } from '../src';
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -132,7 +127,9 @@ function assertParaCoverage(chunks: ChapterChunk[], paraCount: number): void {
     expect(c.paraEnd).toBeLessThanOrEqual(paraCount);
     for (let p = c.paraStart; p < c.paraEnd; p++) covered[p] += 1;
   }
-  covered.forEach((n, i) => expect(n, `正文段落 ${i} 未被任何 chunk 覆盖`).toBeGreaterThanOrEqual(1));
+  covered.forEach((n, i) =>
+    expect(n, `正文段落 ${i} 未被任何 chunk 覆盖`).toBeGreaterThanOrEqual(1),
+  );
 }
 
 /** 组合守门：每个实质测试都全跑。 */
@@ -177,7 +174,13 @@ describe('chunkChapter — 段落贪心聚合（target 到档即收 / max 超限
       charEnd: 374,
     });
     expect(chunks[0].text).toBe(`${plain(100)}\n\n${plain(120)}\n\n${plain(150)}`);
-    expect(chunks[1]).toMatchObject({ index: 1, paraStart: 3, paraEnd: 4, charStart: 376, charEnd: 536 });
+    expect(chunks[1]).toMatchObject({
+      index: 1,
+      paraStart: 3,
+      paraEnd: 4,
+      charStart: 376,
+      charEnd: 536,
+    });
     expect(chunks[1].text).toBe(plain(160));
   });
 
@@ -220,17 +223,20 @@ describe('chunkChapter — 段落贪心聚合（target 到档即收 / max 超限
 });
 
 describe('chunkChapter — 转场标记硬边界（聚合不跨标记，标记行不进内容）', () => {
-  it.each(['---', '***', '___', '* * *', '- - -'])('标记 %s：两侧段落不并块、标记不进任何 chunk', (marker) => {
-    const text = [plain(100), marker, plain(100)].join('\n\n');
-    const chunks = chunkChapter(text);
-    checkAll(text, chunks);
-    expect(chunks).toHaveLength(2); // 无标记时会并成一块（202 ≤ 500）——硬边界生效
-    expect(chunks[0].text).toBe(plain(100));
-    expect(chunks[1].text).toBe(plain(100));
-    expect(chunks[0].paraEnd).toBe(chunks[1].paraStart); // 段落号连续（标记不占号）
-    expect(chunks[1].charStart).toBe(100 + 2 + marker.length + 2);
-    for (const c of chunks) expect(c.text).not.toContain(marker);
-  });
+  it.each(['---', '***', '___', '* * *', '- - -'])(
+    '标记 %s：两侧段落不并块、标记不进任何 chunk',
+    (marker) => {
+      const text = [plain(100), marker, plain(100)].join('\n\n');
+      const chunks = chunkChapter(text);
+      checkAll(text, chunks);
+      expect(chunks).toHaveLength(2); // 无标记时会并成一块（202 ≤ 500）——硬边界生效
+      expect(chunks[0].text).toBe(plain(100));
+      expect(chunks[1].text).toBe(plain(100));
+      expect(chunks[0].paraEnd).toBe(chunks[1].paraStart); // 段落号连续（标记不占号）
+      expect(chunks[1].charStart).toBe(100 + 2 + marker.length + 2);
+      for (const c of chunks) expect(c.text).not.toContain(marker);
+    },
+  );
 
   it('无标记章 = 纯段落聚合（200+200 → 402 一块）', () => {
     const text = [plain(200), plain(200)].join('\n\n');
@@ -350,7 +356,7 @@ describe('chunkChapter — 对话不腰斩（切点只落句读/回合边界）'
 describe('chunkChapter — 空与退化输入（graceful，零 chunk 合法）', () => {
   it.each([
     ['空串', ''],
-    ['纯空白', "   \n\n \t \n"],
+    ['纯空白', '   \n\n \t \n'],
     ['纯转场标记', '---\n\n***'],
     ['只有换行', '\n\n\n'],
   ])('%s → []', (_label, text) => {
@@ -395,7 +401,9 @@ describe('chunkChapter — 中文长文集成（确定性合成 ~2.5k 字章，�
       [8, 11], // P8+P9+P10=339（P11 并入 511>500）
       [11, 14], // P11+P12+P13=394（≥floor 不触发尾块并入）
     ]);
-    expect(chunks.map((c) => c.charEnd - c.charStart)).toEqual([180, 432, 180, 460, 140, 384, 339, 394]);
+    expect(chunks.map((c) => c.charEnd - c.charStart)).toEqual([
+      180, 432, 180, 460, 140, 384, 339, 394,
+    ]);
 
     // 转场标记不进任何 chunk；chunk 序号连续
     for (const c of chunks) {
@@ -408,11 +416,15 @@ describe('chunkChapter — 中文长文集成（确定性合成 ~2.5k 字章，�
 
 describe('buildChunkIndexText — 索引组料 contextual prefix（零编造）', () => {
   it('synopsis 非空：前缀格式钉死 [梗概：…] + 换行 + 原文', () => {
-    expect(buildChunkIndexText('正文段。', '他回到了当铺。')).toBe('[梗概：他回到了当铺。]\n正文段。');
+    expect(buildChunkIndexText('正文段。', '他回到了当铺。')).toBe(
+      '[梗概：他回到了当铺。]\n正文段。',
+    );
   });
 
   it('synopsis 首尾空白 trim 后使用（组料规范化，chunkText 原文不动）', () => {
-    expect(buildChunkIndexText('正文段。', '  前后带空白。\n ')).toBe('[梗概：前后带空白。]\n正文段。');
+    expect(buildChunkIndexText('正文段。', '  前后带空白。\n ')).toBe(
+      '[梗概：前后带空白。]\n正文段。',
+    );
   });
 
   it.each([

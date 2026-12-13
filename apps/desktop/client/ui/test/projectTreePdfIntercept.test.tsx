@@ -31,11 +31,12 @@ describe('ProjectTree pdf 点击拦截', () => {
   });
 
   function seedProject(entries: { name: string; path: string }[]) {
-    (window as any).orisonDesktop = {
-      readDirectory: vi.fn(() => Promise.resolve(entries.map((e) => ({ ...e, isDir: false })))),
-      readFile: vi.fn((p: string) => Promise.resolve(`text-of:${p}`)),
-      watchProject: vi.fn(),
-      unwatchProject: vi.fn(),
+    (window as any).closureDesktop = {
+      fs: {
+        readDirectory: vi.fn(() => Promise.resolve(entries.map((e) => ({ ...e, isDir: false })))),
+        readFile: vi.fn((p: string) => Promise.resolve(`text-of:${p}`)),
+      },
+      project: { watchProject: vi.fn(), unwatchProject: vi.fn() },
     };
     useAppStore.setState({
       currentProject: { projectId: 'p1', name: 'P', path: '/proj', type: 'novel' },
@@ -48,13 +49,16 @@ describe('ProjectTree pdf 点击拦截', () => {
     fireEvent.click(await screen.findByText('outline.pdf'));
 
     // 未落文本读取路径（现状会把二进制按 UTF-8 读成乱码）
-    expect((window as any).orisonDesktop.readFile).not.toHaveBeenCalled();
+    expect((window as any).closureDesktop.fs.readFile).not.toHaveBeenCalled();
     // 不开任何 tab
     expect(useAppStore.getState().openFiles).toEqual([]);
     // 友好提示：i18n 消息（按 store 当前 locale 解析）+ info 档
     const locale = useAppStore.getState().resolvedLocale;
     expect(showToastSpy).toHaveBeenCalledTimes(1);
-    expect(showToastSpy).toHaveBeenCalledWith(translate(locale, 'projectTree.pdfNoPreview'), 'info');
+    expect(showToastSpy).toHaveBeenCalledWith(
+      translate(locale, 'projectTree.pdfNoPreview'),
+      'info',
+    );
   });
 
   it('.md 仍走原文本打开路径（回归）', async () => {
@@ -62,7 +66,7 @@ describe('ProjectTree pdf 点击拦截', () => {
     render(<ProjectTree />);
     fireEvent.click(await screen.findByText('note.md'));
 
-    expect((window as any).orisonDesktop.readFile).toHaveBeenCalledWith('/proj/note.md');
+    expect((window as any).closureDesktop.fs.readFile).toHaveBeenCalledWith('/proj/note.md');
     await waitFor(() => {
       const tabs = useAppStore.getState().openFiles;
       expect(tabs).toHaveLength(1);

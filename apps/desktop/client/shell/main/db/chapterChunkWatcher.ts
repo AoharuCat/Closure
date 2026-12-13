@@ -1,3 +1,5 @@
+import { projectWriteKey } from './projectWriteKey';
+import type { NativeRestoreResourceHold } from '../runtime/piDurable/nativeRestoreAuthorWrite';
 /**
  * Chapter-chunk Watcher — watches the active project directory for `chapters/*.md`
  * changes and triggers a per-chapter `reindexChapter` so chapter prose lands in the
@@ -32,11 +34,18 @@
  * watcher / timer outlives the active project / the process.
  */
 import path from 'node:path';
+import { hasMacosSystemJunkSegment, normalizeUnicodePath } from '@closure/shared-contracts';
 import { watchDir, type DirWatcher } from '../fs/watchFactory';
 import { assertSafePath } from '../ipc/pathGuard';
 import { getProject } from './projectRepository';
 import { reindexChapter, rebuildChapterChunks } from './chapterChunkIndexer';
 import { getLogger } from '../logger';
+import {
+  PROJECT_WATCHER_DEBOUNCE_MS,
+  awaitTrackedWorkForPath,
+  createRestoreHoldFromSealedMap,
+  isSameOrInsidePath,
+} from './projectWatcherCore';
 
 let activeWatcher: DirWatcher | null = null;
 let activeProjectDir: string | null = null;
@@ -47,19 +56,18 @@ const pendingChapterIds = new Set<string>();
 /** 平台省略 filename 的事件（rename 类）→ 保守全量 rebuild（识别不了章，宁多扫不漏索引）。 */
 let pendingFullRebuild = false;
 
-/** Coalesce rapid saves (editor bursts) into one flush. */
-const DEBOUNCE_MS = 500;
-
 /** Per-project in-flight chain（watcher flush 串行化——同 project 前一个 flush settle 后才跑）。 */
-const inflight = new Map<string, Promise<void>>();
+const inflight = new Map<string, Set<Promise<void>>>();
+const sealedProjects = new Map<string, object>();
 
 /**
  * watcher 相对文件名 → chapterId（chapters/ 直接子文件 <stem>.md；mirror
  * mentionLedgerDegrade.chapterIdOfChapterFilePath 的相对路径版）。子目录
  * （chapters/draft/x.md）不是工具层可达章形态，不认；settings/ 等他路径零成本直过。
  */
-function chapterIdOfWatcherFilename(filename: string): string | undefined {
-  const normalized = filename.replace(/\\/g, '/');
+export function chapterIdOfWatcherFilename(filename: string): string | undefined {
+  if (hasMacosSystemJunkSegment(filename)) return undefined;
+  const normalized = normalizeUnicodePath(filename).replace(/\\/g, '/');
   if (!normalized.startsWith('chapters/')) return undefined;
   const rest = normalized.slice('chapters/'.length);
   if (rest.length === 0 || rest.includes('/')) return undefined;
@@ -70,25 +78,26 @@ function chapterIdOfWatcherFilename(filename: string): string | undefined {
 
 /** 链式入队（mirror reindexAllSettingMd inflight 惯例）：work 的错误被吞（warn）保证链不断。 */
 function enqueueWork(projectDir: string, work: () => Promise<void>): void {
-  const resolved = path.resolve(projectDir);
-  const run = () =>
-    work().catch((err) => {
-      getLogger().warn(
-        { err: err instanceof Error ? err.message : String(err), projectDir: resolved },
-        'chapter chunk watcher: reindex work failed - continuing',
-      );
-    });
-  const prior = inflight.get(resolved);
-  const next = prior ? prior.then(run, run) : run();
-  inflight.set(resolved, next);
-  next.finally(() => {
-    if (inflight.get(resolved) === next) inflight.delete(resolved);
-  });
+  const key = projectWriteKey(projectDir);
+  const pending = inflight.get(key) ?? new Set<Promise<void>>();
+  const prior = [...pending].at(-1);
+  const next = prior ? prior.then(work, work) : work();
+  pending.add(next);
+  inflight.set(key, pending);
+  const clear = () => {
+    pending.delete(next);
+    if (!pending.size) inflight.delete(key);
+  };
+  next.then(clear, clear);
+  void next.catch((err) =>
+    getLogger().warn({ err: String(err), projectDir }, 'chapter watcher work failed'),
+  );
 }
 
 function scheduleFlush(): void {
+  if (!activeProjectDir || sealedProjects.has(projectWriteKey(activeProjectDir))) return;
   if (debounceTimer) clearTimeout(debounceTimer);
-  debounceTimer = setTimeout(flush, DEBOUNCE_MS);
+  debounceTimer = setTimeout(flush, PROJECT_WATCHER_DEBOUNCE_MS);
 }
 
 /** debounce 到点：取走 pending 集 → 串行逐章 reindex（或全量 rebuild）。全部 best-effort。 */
@@ -117,16 +126,19 @@ function flush(): void {
       await rebuildChapterChunks(projectId, projectDir);
       return;
     }
+    const errors: unknown[] = [];
     for (const chapterId of chapterIds) {
       try {
         await reindexChapter(projectId, projectDir, chapterId);
       } catch (err) {
+        errors.push(err);
         getLogger().warn(
           { err: err instanceof Error ? err.message : String(err), projectId, chapterId },
           'chapter chunk watcher: per-chapter reindex failed - continuing',
         );
       }
     }
+    if (errors.length) throw new AggregateError(errors, 'chapter-watcher-batch-failed');
   });
 }
 
@@ -141,12 +153,14 @@ function flush(): void {
 export function startChapterChunkWatcher(projectDir: string): void {
   assertSafePath(projectDir);
   const resolved = path.resolve(projectDir);
+  if (sealedProjects.has(projectWriteKey(resolved))) throw new Error('project-restore-in-progress');
   if (activeProjectDir === resolved && activeWatcher) return;
 
   stopChapterChunkWatcher();
 
   try {
     activeWatcher = watchDir(resolved, (_event, filename) => {
+      if (sealedProjects.has(projectWriteKey(resolved))) return;
       try {
         if (filename === null) {
           // 平台省略 filename（rename 类事件，mirror settingMdWatcher F7/EDGE-3 保守分支）：
@@ -207,6 +221,26 @@ export function stopChapterChunkWatcher(): void {
       // ignore close errors
     }
     activeWatcher = null;
-    activeProjectDir = null;
   }
+  activeProjectDir = null;
+}
+
+/**
+ * Stop the chapter chunk watcher if it is watching `projectPath` (or a directory
+ * inside it), and wait for any in-flight flush work for that project to settle.
+ */
+export async function stopChapterChunkWatcherForPath(projectPath: string): Promise<void> {
+  if (activeProjectDir !== null && isSameOrInsidePath(activeProjectDir, projectPath)) {
+    stopChapterChunkWatcher();
+  }
+  await awaitTrackedWorkForPath(inflight, projectPath);
+}
+
+export function sealChapterChunkWatcherForRestore(projectDir: string): NativeRestoreResourceHold {
+  return createRestoreHoldFromSealedMap(sealedProjects, inflight, projectDir, (key) => {
+    if (activeProjectDir && projectWriteKey(activeProjectDir) === key && debounceTimer) {
+      clearTimeout(debounceTimer);
+      flush();
+    }
+  });
 }

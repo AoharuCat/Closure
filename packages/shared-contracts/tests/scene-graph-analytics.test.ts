@@ -6,6 +6,9 @@ import {
   checkReachability,
   checkMeshMapping,
   findIsolatedNodes,
+  findDanglingSceneRefs,
+  infoReleaseMapSchema,
+  promiseRegistrySchema,
   getValidationProfile,
   validateSceneGraph,
   applySceneGraphActions,
@@ -16,9 +19,12 @@ import {
   scenesByAssetRef,
   scenesByLine,
   linesByAssetRef,
+  inferPlotLineFamily,
+  analyzeFiveFamilyPlotLines,
+  PLOT_LINE_FUNCTION_VOCAB,
   type SceneGraph,
   type SceneNode,
-  type LineTopologyRole
+  type LineTopologyRole,
 } from '../src';
 
 // ── helpers ──
@@ -30,19 +36,33 @@ const node = (id: string, lineTags: string[] = []) => ({
   id,
   lineTags,
   storyTime: 0,
-  presentationOrder: { chapter: 0, pos: 0 }
+  presentationOrder: { chapter: 0, pos: 0 },
 });
 
-const causal = (id: string, from: string, to: string) => ({ id, from, to, type: 'CAUSAL' as const });
-const suspense = (id: string, from: string, to: string) => ({ id, from, to, type: 'SUSPENSE' as const });
+const causal = (id: string, from: string, to: string) => ({
+  id,
+  from,
+  to,
+  type: 'CAUSAL' as const,
+});
+const suspense = (id: string, from: string, to: string) => ({
+  id,
+  from,
+  to,
+  type: 'SUSPENSE' as const,
+});
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Step 1 回归：edge 收口（design §6 / D1）
 // ─────────────────────────────────────────────────────────────────────────────
 describe('sceneEdgeTypeSchema 边收口（Story 1.3 §6）', () => {
   it('接受 CAUSAL / SUSPENSE', () => {
-    expect(sceneEdgeSchema.parse({ id: 'e1', from: 's1', to: 's2', type: 'CAUSAL' }).type).toBe('CAUSAL');
-    expect(sceneEdgeSchema.parse({ id: 'e2', from: 's1', to: 's2', type: 'SUSPENSE' }).type).toBe('SUSPENSE');
+    expect(sceneEdgeSchema.parse({ id: 'e1', from: 's1', to: 's2', type: 'CAUSAL' }).type).toBe(
+      'CAUSAL',
+    );
+    expect(sceneEdgeSchema.parse({ id: 'e2', from: 's1', to: 's2', type: 'SUSPENSE' }).type).toBe(
+      'SUSPENSE',
+    );
   });
 
   it('拒绝已裁类型 FORESHADOW / REVERSAL / SHARED-MOTIF / WORLD-COUPLING', () => {
@@ -59,8 +79,8 @@ describe('sceneEdgeTypeSchema 边收口（Story 1.3 §6）', () => {
     const g = parseGraph({
       art_overrides: [
         { check: 'causal-cycle' },
-        { check: 'unreachable-line', scope: 's3', reason: '林奇式故意断链' }
-      ]
+        { check: 'unreachable-line', scope: 's3', reason: '林奇式故意断链' },
+      ],
     });
     expect(g.art_overrides).toHaveLength(2);
     expect(g.art_overrides[1].scope).toBe('s3');
@@ -82,7 +102,7 @@ describe('detectCausalCycle（CAUSAL+SUSPENSE 前向边 DAG 无环，§3.1）', 
   it('无环因果链通过', () => {
     const g = parseGraph({
       nodes: [node('s1'), node('s2'), node('s3')],
-      edges: [causal('e1', 's1', 's2'), causal('e2', 's2', 's3')]
+      edges: [causal('e1', 's1', 's2'), causal('e2', 's2', 's3')],
     });
     expect(detectCausalCycle(g)).toEqual([]);
   });
@@ -90,7 +110,7 @@ describe('detectCausalCycle（CAUSAL+SUSPENSE 前向边 DAG 无环，§3.1）', 
   it('CAUSAL 环 → error', () => {
     const g = parseGraph({
       nodes: [node('s1'), node('s2')],
-      edges: [causal('e1', 's1', 's2'), causal('e2', 's2', 's1')]
+      edges: [causal('e1', 's1', 's2'), causal('e2', 's2', 's1')],
     });
     const issues = detectCausalCycle(g);
     expect(issues).toHaveLength(1);
@@ -104,7 +124,7 @@ describe('detectCausalCycle（CAUSAL+SUSPENSE 前向边 DAG 无环，§3.1）', 
   it('SUSPENSE 环 → error（SUSPENSE 也进 DAG）', () => {
     const g = parseGraph({
       nodes: [node('s1'), node('s2')],
-      edges: [suspense('e1', 's1', 's2'), suspense('e2', 's2', 's1')]
+      edges: [suspense('e1', 's1', 's2'), suspense('e2', 's2', 's1')],
     });
     expect(detectCausalCycle(g)).toHaveLength(1);
     expect(detectCausalCycle(g)[0].code).toBe('causal-cycle');
@@ -113,7 +133,7 @@ describe('detectCausalCycle（CAUSAL+SUSPENSE 前向边 DAG 无环，§3.1）', 
   it('CAUSAL + SUSPENSE 混合环 → error', () => {
     const g = parseGraph({
       nodes: [node('s1'), node('s2')],
-      edges: [causal('e1', 's1', 's2'), suspense('e2', 's2', 's1')]
+      edges: [causal('e1', 's1', 's2'), suspense('e2', 's2', 's1')],
     });
     expect(detectCausalCycle(g)).toHaveLength(1);
   });
@@ -121,7 +141,7 @@ describe('detectCausalCycle（CAUSAL+SUSPENSE 前向边 DAG 无环，§3.1）', 
   it('自环 → error（单节点环）', () => {
     const g = parseGraph({
       nodes: [node('s1')],
-      edges: [causal('e1', 's1', 's1')]
+      edges: [causal('e1', 's1', 's1')],
     });
     const issues = detectCausalCycle(g);
     expect(issues).toHaveLength(1);
@@ -132,9 +152,11 @@ describe('detectCausalCycle（CAUSAL+SUSPENSE 前向边 DAG 无环，§3.1）', 
     const g = parseGraph({
       nodes: [node('s1'), node('s2'), node('s3'), node('s4')],
       edges: [
-        causal('e1', 's1', 's2'), causal('e2', 's2', 's1'),
-        causal('e3', 's3', 's4'), causal('e4', 's4', 's3')
-      ]
+        causal('e1', 's1', 's2'),
+        causal('e2', 's2', 's1'),
+        causal('e3', 's3', 's4'),
+        causal('e4', 's4', 's3'),
+      ],
     });
     expect(detectCausalCycle(g)).toHaveLength(2);
   });
@@ -142,7 +164,7 @@ describe('detectCausalCycle（CAUSAL+SUSPENSE 前向边 DAG 无环，§3.1）', 
   it('叙事语言 message（非图论术语）', () => {
     const g = parseGraph({
       nodes: [node('s1'), node('s2')],
-      edges: [causal('e1', 's1', 's2'), causal('e2', 's2', 's1')]
+      edges: [causal('e1', 's1', 's2'), causal('e2', 's2', 's1')],
     });
     const msg = detectCausalCycle(g)[0].message;
     expect(msg).not.toContain('DAG');
@@ -159,7 +181,7 @@ describe('checkReachability（Type1 converging 多根可达，§3.2）', () => {
   it('无 converging 线时 no-op', () => {
     const g = parseGraph({
       nodes: [node('s1'), node('s2')],
-      edges: [causal('e1', 's1', 's2')]
+      edges: [causal('e1', 's1', 's2')],
     });
     expect(checkReachability(g)).toEqual([]);
   });
@@ -168,7 +190,7 @@ describe('checkReachability（Type1 converging 多根可达，§3.2）', () => {
     const g = parseGraph({
       nodes: [node('s1', ['l1']), node('s2', ['l1']), node('s3', ['l1'])],
       edges: [causal('e1', 's1', 's2'), causal('e2', 's2', 's3')],
-      lines: [{ id: 'l1', name: '主线', topology_role: 'converging', convergence_target: 's3' }]
+      lines: [{ id: 'l1', name: '主线', topology_role: 'converging', convergence_target: 's3' }],
     });
     expect(checkReachability(g)).toEqual([]);
   });
@@ -177,7 +199,7 @@ describe('checkReachability（Type1 converging 多根可达，§3.2）', () => {
     const g = parseGraph({
       nodes: [node('s1', ['l1']), node('s2', ['l1']), node('t', ['l1'])],
       edges: [causal('e1', 's1', 't'), causal('e2', 's2', 't')],
-      lines: [{ id: 'l1', name: '主线', topology_role: 'converging', convergence_target: 't' }]
+      lines: [{ id: 'l1', name: '主线', topology_role: 'converging', convergence_target: 't' }],
     });
     expect(checkReachability(g)).toEqual([]);
   });
@@ -187,7 +209,7 @@ describe('checkReachability（Type1 converging 多根可达，§3.2）', () => {
       nodes: [node('s1', ['l1']), node('s2', ['l1']), node('s3', ['l1']), node('t', ['l1'])],
       // s1/s2 可达 t，s3 无路径接不上 t
       edges: [causal('e1', 's1', 't'), causal('e2', 's2', 't')],
-      lines: [{ id: 'l1', name: '主线', topology_role: 'converging', convergence_target: 't' }]
+      lines: [{ id: 'l1', name: '主线', topology_role: 'converging', convergence_target: 't' }],
     });
     const issues = checkReachability(g);
     expect(issues).toHaveLength(1);
@@ -203,7 +225,7 @@ describe('checkReachability（Type1 converging 多根可达，§3.2）', () => {
         nodes: [node('s1', ['l1']), node('s2', ['l1'])],
         // s1 接不上 s2
         edges: [],
-        lines: [{ id: 'l1', name: '线', topology_role: role, convergence_target: 's2' }]
+        lines: [{ id: 'l1', name: '线', topology_role: role, convergence_target: 's2' }],
       });
       expect(checkReachability(g)).toEqual([]);
     }
@@ -213,7 +235,7 @@ describe('checkReachability（Type1 converging 多根可达，§3.2）', () => {
     const g = parseGraph({
       nodes: [node('s1', ['l1']), node('s2', ['l1'])],
       edges: [],
-      lines: [{ id: 'l1', name: '主线', topology_role: 'converging' }]
+      lines: [{ id: 'l1', name: '主线', topology_role: 'converging' }],
     });
     const issues = checkReachability(g);
     expect(issues).toHaveLength(1);
@@ -227,7 +249,7 @@ describe('checkReachability（Type1 converging 多根可达，§3.2）', () => {
     const g = parseGraph({
       nodes: [node('s1'), node('s2')],
       edges: [causal('e1', 's1', 's2')],
-      lines: [{ id: 'l1', name: '主线', topology_role: 'converging', convergence_target: 's2' }]
+      lines: [{ id: 'l1', name: '主线', topology_role: 'converging', convergence_target: 's2' }],
     });
     expect(checkReachability(g)).toEqual([]);
   });
@@ -240,28 +262,32 @@ describe('checkMeshMapping（Type2 parallel-worldview 映射存在性，§3.3）
   it('无 parallel-worldview 线时 no-op', () => {
     const g = parseGraph({
       nodes: [],
-      lines: [{ id: 'l1', name: '主线', topology_role: 'converging' }]
+      lines: [{ id: 'l1', name: '主线', topology_role: 'converging' }],
     });
     expect(checkMeshMapping(g)).toEqual([]);
   });
 
   it('parallel-worldview 线有 worldEventRef → 无 issue', () => {
     const g = parseGraph({
-      lines: [{ id: 'l1', name: '网状线', topology_role: 'parallel-worldview', worldEventRef: 'event_a' }]
+      lines: [
+        { id: 'l1', name: '网状线', topology_role: 'parallel-worldview', worldEventRef: 'event_a' },
+      ],
     });
     expect(checkMeshMapping(g)).toEqual([]);
   });
 
   it('parallel-worldview 线有 themeRef → 无 issue', () => {
     const g = parseGraph({
-      lines: [{ id: 'l1', name: '网状线', topology_role: 'parallel-worldview', themeRef: 'theme_red' }]
+      lines: [
+        { id: 'l1', name: '网状线', topology_role: 'parallel-worldview', themeRef: 'theme_red' },
+      ],
     });
     expect(checkMeshMapping(g)).toEqual([]);
   });
 
   it('parallel-worldview 线既无 worldEventRef 也无 themeRef → warning missing-mesh-mapping', () => {
     const g = parseGraph({
-      lines: [{ id: 'l1', name: '孤儿网状线', topology_role: 'parallel-worldview' }]
+      lines: [{ id: 'l1', name: '孤儿网状线', topology_role: 'parallel-worldview' }],
     });
     const issues = checkMeshMapping(g);
     expect(issues).toHaveLength(1);
@@ -276,12 +302,17 @@ describe('checkMeshMapping（Type2 parallel-worldview 映射存在性，§3.3）
 // Step 2e：getValidationProfile（design §3.4，1.2 声明 1.3 实现）
 // ─────────────────────────────────────────────────────────────────────────────
 describe('getValidationProfile（topology_role → profile dispatch，§3.4）', () => {
-  const cases: Array<{ role: LineTopologyRole; mainline: boolean; mesh: boolean; exempt: boolean }> = [
+  const cases: Array<{
+    role: LineTopologyRole;
+    mainline: boolean;
+    mesh: boolean;
+    exempt: boolean;
+  }> = [
     { role: 'converging', mainline: true, mesh: false, exempt: false },
     { role: 'parallel-worldview', mainline: false, mesh: true, exempt: false },
     { role: 'offline', mainline: false, mesh: false, exempt: true },
     { role: 'if-branch', mainline: false, mesh: false, exempt: true },
-    { role: 'side', mainline: false, mesh: false, exempt: true }
+    { role: 'side', mainline: false, mesh: false, exempt: true },
   ];
 
   it('5 型 topology_role 各自 profile 正确', () => {
@@ -305,17 +336,19 @@ describe('validateSceneGraph（编排 + art_overrides 降级 + dangling 回归�
   it('汇总因果环 + 不可达 + 缺映射 + dangling（多类 issue 共存）', () => {
     const g = parseGraph({
       nodes: [
-        node('s1', ['l_main']), node('s2', ['l_main']),   // 环 + 主线
-        node('s3', ['l_main']),                             // 不可达 target
-        node('sX', ['ghost'])                              // dangling tag
+        node('s1', ['l_main']),
+        node('s2', ['l_main']), // 环 + 主线
+        node('s3', ['l_main']), // 不可达 target
+        node('sX', ['ghost']), // dangling tag
       ],
       edges: [
-        causal('e1', 's1', 's2'), causal('e2', 's2', 's1')  // s1↔s2 环
+        causal('e1', 's1', 's2'),
+        causal('e2', 's2', 's1'), // s1↔s2 环
       ],
       lines: [
         { id: 'l_main', name: '主线', topology_role: 'converging', convergence_target: 's3' },
-        { id: 'l_mesh', name: '网状线', topology_role: 'parallel-worldview' } // 缺映射
-      ]
+        { id: 'l_mesh', name: '网状线', topology_role: 'parallel-worldview' }, // 缺映射
+      ],
     });
     const issues = validateSceneGraph(g);
     const codes = issues.map((i) => i.code);
@@ -335,7 +368,7 @@ describe('validateSceneGraph（编排 + art_overrides 降级 + dangling 回归�
     const g = parseGraph({
       nodes: [node('s0', ['l1']), node('s1', ['l1', 'ghost'])],
       edges: [causal('e0', 's0', 's1')],
-      lines: [{ id: 'l1', name: '主线', convergence_target: 's1' }]
+      lines: [{ id: 'l1', name: '主线', convergence_target: 's1' }],
     });
     const issues = validateSceneGraph(g);
     expect(issues).toHaveLength(1);
@@ -347,7 +380,7 @@ describe('validateSceneGraph（编排 + art_overrides 降级 + dangling 回归�
     const g = parseGraph({
       nodes: [node('s1'), node('s2')],
       edges: [causal('e1', 's1', 's2'), causal('e2', 's2', 's1')],
-      art_overrides: [{ check: 'causal-cycle', reason: '林奇式故意环' }]
+      art_overrides: [{ check: 'causal-cycle', reason: '林奇式故意环' }],
     });
     const issues = validateSceneGraph(g);
     expect(issues).toHaveLength(1);
@@ -358,10 +391,12 @@ describe('validateSceneGraph（编排 + art_overrides 降级 + dangling 回归�
     const g = parseGraph({
       nodes: [node('s1'), node('s2'), node('s3'), node('s4')],
       edges: [
-        causal('e1', 's1', 's2'), causal('e2', 's2', 's1'),   // 环 A：s1,s2
-        causal('e3', 's3', 's4'), causal('e4', 's4', 's3')    // 环 B：s3,s4
+        causal('e1', 's1', 's2'),
+        causal('e2', 's2', 's1'), // 环 A：s1,s2
+        causal('e3', 's3', 's4'),
+        causal('e4', 's4', 's3'), // 环 B：s3,s4
       ],
-      art_overrides: [{ check: 'causal-cycle', scope: 's1,s2' }]
+      art_overrides: [{ check: 'causal-cycle', scope: 's1,s2' }],
     });
     const issues = validateSceneGraph(g);
     const cycleA = issues.find((i) => i.targets.some((t) => t.id === 's1'));
@@ -374,7 +409,7 @@ describe('validateSceneGraph（编排 + art_overrides 降级 + dangling 回归�
     const g = parseGraph({
       nodes: [node('s1'), node('s2')],
       edges: [causal('e1', 's1', 's2'), causal('e2', 's2', 's1')],
-      art_overrides: [{ check: 'unreachable-line' }] // 不匹配因果环
+      art_overrides: [{ check: 'unreachable-line' }], // 不匹配因果环
     });
     const issues = validateSceneGraph(g);
     expect(issues[0].severity).toBe('error');
@@ -384,7 +419,7 @@ describe('validateSceneGraph（编排 + art_overrides 降级 + dangling 回归�
     const g = parseGraph({
       nodes: [node('s1', ['l1']), node('s2', ['l1']), node('s3', ['l1'])],
       edges: [causal('e1', 's1', 's2'), causal('e2', 's2', 's3')],
-      lines: [{ id: 'l1', name: '主线', topology_role: 'converging', convergence_target: 's3' }]
+      lines: [{ id: 'l1', name: '主线', topology_role: 'converging', convergence_target: 's3' }],
     });
     expect(validateSceneGraph(g)).toEqual(validateSceneGraph(g));
   });
@@ -397,7 +432,7 @@ describe('applySceneGraphActions edit-path 投影（Story 1.3 §1.2）', () => {
   it('add_scene 新增（partial 填机械默认，结果 schema-valid）', () => {
     const g = parseGraph({});
     const out = applySceneGraphActions(g, [
-      { op: 'add_scene', scene: { id: 's1', lineTags: ['l1'] } }
+      { op: 'add_scene', scene: { id: 's1', lineTags: ['l1'] } },
     ]);
     expect(out.nodes).toHaveLength(1);
     expect(out.nodes[0]).toMatchObject({
@@ -405,7 +440,7 @@ describe('applySceneGraphActions edit-path 投影（Story 1.3 §1.2）', () => {
       lineTags: ['l1'],
       storyTime: 0,
       role: 'normal',
-      presentationOrder: { chapter: 0, pos: 0 }
+      presentationOrder: { chapter: 0, pos: 0 },
     });
     // 投影后整体仍 schema-valid（落盘 reload 不 corrupt）
     expect(() => sceneGraphSchema.parse(out)).not.toThrow();
@@ -413,22 +448,44 @@ describe('applySceneGraphActions edit-path 投影（Story 1.3 §1.2）', () => {
 
   it('add_scene 已存在 id = 浅合并（不丢既有字段）', () => {
     const g = parseGraph({
-      nodes: [{ id: 's1', lineTags: ['l1'], storyTime: 5, presentationOrder: { chapter: 2, pos: 1 }, role: 'normal' }]
+      nodes: [
+        {
+          id: 's1',
+          lineTags: ['l1'],
+          storyTime: 5,
+          presentationOrder: { chapter: 2, pos: 1 },
+          role: 'normal',
+        },
+      ],
     });
     const out = applySceneGraphActions(g, [
-      { op: 'add_scene', scene: { id: 's1', role: 'core-anchor' } }
+      { op: 'add_scene', scene: { id: 's1', role: 'core-anchor' } },
     ]);
     expect(out.nodes).toHaveLength(1);
-    expect(out.nodes[0]).toMatchObject({ id: 's1', storyTime: 5, presentationOrder: { chapter: 2, pos: 1 }, role: 'core-anchor', lineTags: ['l1'] });
+    expect(out.nodes[0]).toMatchObject({
+      id: 's1',
+      storyTime: 5,
+      presentationOrder: { chapter: 2, pos: 1 },
+      role: 'core-anchor',
+      lineTags: ['l1'],
+    });
   });
 
   it('update_scene 浅合并 partial；update 不存在 id = no-op', () => {
     const g = parseGraph({
-      nodes: [{ id: 's1', lineTags: ['l1'], storyTime: 3, presentationOrder: { chapter: 0, pos: 0 }, role: 'normal' }]
+      nodes: [
+        {
+          id: 's1',
+          lineTags: ['l1'],
+          storyTime: 3,
+          presentationOrder: { chapter: 0, pos: 0 },
+          role: 'normal',
+        },
+      ],
     });
     const out = applySceneGraphActions(g, [
       { op: 'update_scene', scene: { id: 's1', storyTime: 9 } },
-      { op: 'update_scene', scene: { id: 'ghost', storyTime: 1 } }
+      { op: 'update_scene', scene: { id: 'ghost', storyTime: 1 } },
     ]);
     expect(out.nodes).toHaveLength(1);
     expect(out.nodes[0].storyTime).toBe(9);
@@ -438,11 +495,11 @@ describe('applySceneGraphActions edit-path 投影（Story 1.3 §1.2）', () => {
   it('remove_scene 按 id 过滤；不存在 no-op；不级联（残留 edge 保留）', () => {
     const g = parseGraph({
       nodes: [node('s1'), node('s2')],
-      edges: [causal('e1', 's1', 's2')]
+      edges: [causal('e1', 's1', 's2')],
     });
     const out = applySceneGraphActions(g, [
       { op: 'remove_scene', id: 's1' },
-      { op: 'remove_scene', id: 'ghost' }
+      { op: 'remove_scene', id: 'ghost' },
     ]);
     expect(out.nodes.map((n) => n.id)).toEqual(['s2']);
     // 残留 edge 保留（机械、不级联——校验层暴露）
@@ -454,7 +511,7 @@ describe('applySceneGraphActions edit-path 投影（Story 1.3 §1.2）', () => {
     const out = applySceneGraphActions(g, [
       { op: 'add_edge', edge: { id: 'e2', from: 's2', to: 's1', type: 'SUSPENSE' } },
       { op: 'add_edge', edge: { id: 'e1', type: 'SUSPENSE' } },
-      { op: 'remove_edge', id: 'e2' }
+      { op: 'remove_edge', id: 'e2' },
     ]);
     expect(out.edges).toHaveLength(1);
     expect(out.edges[0].id).toBe('e1');
@@ -464,12 +521,16 @@ describe('applySceneGraphActions edit-path 投影（Story 1.3 §1.2）', () => {
   it('add_line 新增（partial 填默认 topology_role/displacement/visibility）', () => {
     const g = parseGraph({});
     const out = applySceneGraphActions(g, [
-      { op: 'add_line', line: { id: 'l1', name: '主线', convergence_target: 's1' } }
+      { op: 'add_line', line: { id: 'l1', name: '主线', convergence_target: 's1' } },
     ]);
     expect(out.lines).toHaveLength(1);
     expect(out.lines[0]).toMatchObject({
-      id: 'l1', name: '主线', topology_role: 'converging',
-      displacement: 'none', visibility: { status: 'open' }, convergence_target: 's1'
+      id: 'l1',
+      name: '主线',
+      topology_role: 'converging',
+      displacement: 'none',
+      visibility: { status: 'open' },
+      convergence_target: 's1',
     });
     expect(() => sceneGraphSchema.parse(out)).not.toThrow();
   });
@@ -477,13 +538,25 @@ describe('applySceneGraphActions edit-path 投影（Story 1.3 §1.2）', () => {
   it('update_line 浅合并；remove_line 过滤', () => {
     const g = parseGraph({
       lines: [
-        { id: 'l1', name: '主线', topology_role: 'converging', displacement: 'none', visibility: { status: 'open' } },
-        { id: 'l2', name: '支线', topology_role: 'side', displacement: 'none', visibility: { status: 'open' } }
-      ]
+        {
+          id: 'l1',
+          name: '主线',
+          topology_role: 'converging',
+          displacement: 'none',
+          visibility: { status: 'open' },
+        },
+        {
+          id: 'l2',
+          name: '支线',
+          topology_role: 'side',
+          displacement: 'none',
+          visibility: { status: 'open' },
+        },
+      ],
     });
     const out = applySceneGraphActions(g, [
       { op: 'update_line', line: { id: 'l1', topology_role: 'parallel-worldview' } },
-      { op: 'remove_line', id: 'l2' }
+      { op: 'remove_line', id: 'l2' },
     ]);
     expect(out.lines).toHaveLength(1);
     expect(out.lines[0].id).toBe('l1');
@@ -494,10 +567,16 @@ describe('applySceneGraphActions edit-path 投影（Story 1.3 §1.2）', () => {
   it('多 action 序列：投影后跑 validateSceneGraph 形成闭环（环被检出）', () => {
     const g = parseGraph({});
     const out = applySceneGraphActions(g, [
-      { op: 'add_scene', scene: { id: 's1', storyTime: 1, presentationOrder: { chapter: 0, pos: 0 } } },
-      { op: 'add_scene', scene: { id: 's2', storyTime: 2, presentationOrder: { chapter: 0, pos: 1 } } },
+      {
+        op: 'add_scene',
+        scene: { id: 's1', storyTime: 1, presentationOrder: { chapter: 0, pos: 0 } },
+      },
+      {
+        op: 'add_scene',
+        scene: { id: 's2', storyTime: 2, presentationOrder: { chapter: 0, pos: 1 } },
+      },
       { op: 'add_edge', edge: { id: 'e1', from: 's1', to: 's2', type: 'CAUSAL' } },
-      { op: 'add_edge', edge: { id: 'e2', from: 's2', to: 's1', type: 'CAUSAL' } } // 环
+      { op: 'add_edge', edge: { id: 'e2', from: 's2', to: 's1', type: 'CAUSAL' } }, // 环
     ]);
     const issues = validateSceneGraph(out);
     expect(issues.some((i) => i.code === 'causal-cycle' && i.severity === 'error')).toBe(true);
@@ -508,7 +587,7 @@ describe('applySceneGraphActions edit-path 投影（Story 1.3 §1.2）', () => {
       nodes: [node('s1')],
       art_overrides: [{ check: 'causal-cycle' }],
       version: 7,
-      updatedBy: 'user'
+      updatedBy: 'user',
     });
     const out = applySceneGraphActions(g, [{ op: 'remove_scene', id: 'nope' }]);
     expect(out.art_overrides).toEqual([{ check: 'causal-cycle' }]);
@@ -533,9 +612,9 @@ describe('dangling-edge-endpoint + dangling-convergence-target（CR-010/CR-016�
       nodes: [node('s1'), node('s2')],
       edges: [
         causal('e1', 's1', 's2'),
-        causal('e2', 's1', 'ghost'),   // ghost 不存在
+        causal('e2', 's1', 'ghost'), // ghost 不存在
         causal('e3', 'phantom', 's2'), // phantom 不存在
-      ]
+      ],
     });
     const issues = validateSceneGraph(g);
     const dangling = issues.filter((i) => i.code === 'dangling-edge-endpoint');
@@ -549,7 +628,7 @@ describe('dangling-edge-endpoint + dangling-convergence-target（CR-010/CR-016�
   it('remove_scene 不级联 -> 残留 edge 由 dangling-edge-endpoint 暴露', () => {
     const g = parseGraph({
       nodes: [node('s1'), node('s2')],
-      edges: [causal('e1', 's1', 's2')]
+      edges: [causal('e1', 's1', 's2')],
     });
     // 模拟 remove_scene s1 后：node 没了但 edge 还在（不级联，design 选择）
     const after = applySceneGraphActions(g, [{ op: 'remove_scene', id: 's1' }]);
@@ -563,7 +642,7 @@ describe('dangling-edge-endpoint + dangling-convergence-target（CR-010/CR-016�
     const g = parseGraph({
       nodes: [node('s1', ['l1']), node('s2', ['l1'])],
       edges: [causal('e1', 's1', 's2')],
-      lines: [{ id: 'l1', name: '主线', topology_role: 'converging', convergence_target: 'gone' }]
+      lines: [{ id: 'l1', name: '主线', topology_role: 'converging', convergence_target: 'gone' }],
     });
     const issues = checkReachability(g);
     expect(issues).toHaveLength(1);
@@ -577,7 +656,7 @@ describe('dangling-edge-endpoint + dangling-convergence-target（CR-010/CR-016�
   it('edge 端点全解析到 node -> 无 dangling-edge-endpoint', () => {
     const g = parseGraph({
       nodes: [node('s1'), node('s2')],
-      edges: [causal('e1', 's1', 's2')]
+      edges: [causal('e1', 's1', 's2')],
     });
     expect(validateSceneGraph(g).some((i) => i.code === 'dangling-edge-endpoint')).toBe(false);
   });
@@ -611,7 +690,7 @@ describe('isolated-node（#34：无连边节点 → info 提示）', () => {
         causal('e0', 's_src', 's_mid'),
         causal('e1', 's_mid', 's_end'),
         causal('e2', 's_end', 's_both'),
-      ]
+      ],
     });
     expect(validateSceneGraph(g).some((i) => i.code === 'isolated-node')).toBe(false);
   });
@@ -628,7 +707,7 @@ describe('isolated-node（#34：无连边节点 → info 提示）', () => {
     expect(findIsolatedNodes(parseGraph({}))).toEqual([]);
     const connected = parseGraph({
       nodes: [node('s1'), node('s2')],
-      edges: [causal('e1', 's1', 's2')]
+      edges: [causal('e1', 's1', 's2')],
     });
     expect(findIsolatedNodes(connected)).toEqual([]);
   });
@@ -702,24 +781,28 @@ describe('art_overrides 整 target 集合匹配（CR-012）', () => {
     const g = parseGraph({
       nodes: [node('s1'), node('s2'), node('s3')],
       edges: [
-        causal('e1', 's1', 's2'), causal('e2', 's2', 's1'),   // 环 A：s1,s2
-        causal('e3', 's1', 's3'), causal('e4', 's3', 's1')    // 环 B：s1,s3
+        causal('e1', 's1', 's2'),
+        causal('e2', 's2', 's1'), // 环 A：s1,s2
+        causal('e3', 's1', 's3'),
+        causal('e4', 's3', 's1'), // 环 B：s1,s3
       ],
       // scope = 环 A 整 target 集合签名 's1,s2'，只豁免环 A
-      art_overrides: [{ check: 'causal-cycle', scope: 's1,s2' }]
+      art_overrides: [{ check: 'causal-cycle', scope: 's1,s2' }],
     });
     const issues = validateSceneGraph(g);
-    const cycleA = issues.find((i) => i.targets.some((t) => t.id === 's2') && i.targets.some((t) => t.id === 's1'));
+    const cycleA = issues.find(
+      (i) => i.targets.some((t) => t.id === 's2') && i.targets.some((t) => t.id === 's1'),
+    );
     const cycleB = issues.find((i) => i.targets.some((t) => t.id === 's3'));
-    expect(cycleA?.severity).toBe('info');   // 命中 override
-    expect(cycleB?.severity).toBe('error');  // 共享 s1 但 target 集合不同 -> 不连带静音
+    expect(cycleA?.severity).toBe('info'); // 命中 override
+    expect(cycleB?.severity).toBe('error'); // 共享 s1 但 target 集合不同 -> 不连带静音
   });
 
   it('art_overrides 无 scope -> 命中 check 全降级（语义不变）', () => {
     const g = parseGraph({
       nodes: [node('s1'), node('s2')],
       edges: [causal('e1', 's1', 's2'), causal('e2', 's2', 's1')],
-      art_overrides: [{ check: 'causal-cycle' }]
+      art_overrides: [{ check: 'causal-cycle' }],
     });
     expect(validateSceneGraph(g)[0].severity).toBe('info');
   });
@@ -733,15 +816,30 @@ describe('expandForkBranch（IF branch fork expander，Story 1.7 §2.3）', () =
   function mainThreadGraph(): SceneGraph {
     return parseGraph({
       nodes: [
-        { id: 'P', lineTags: ['l_main'], storyTime: 1, presentationOrder: { chapter: 0, pos: 0 }, role: 'fork-point' },
-        { id: 'N2', lineTags: ['l_main'], storyTime: 2, presentationOrder: { chapter: 0, pos: 1 }, role: 'normal' },
-        { id: 'N3', lineTags: ['l_main'], storyTime: 3, presentationOrder: { chapter: 0, pos: 2 }, role: 'normal' },
+        {
+          id: 'P',
+          lineTags: ['l_main'],
+          storyTime: 1,
+          presentationOrder: { chapter: 0, pos: 0 },
+          role: 'fork-point',
+        },
+        {
+          id: 'N2',
+          lineTags: ['l_main'],
+          storyTime: 2,
+          presentationOrder: { chapter: 0, pos: 1 },
+          role: 'normal',
+        },
+        {
+          id: 'N3',
+          lineTags: ['l_main'],
+          storyTime: 3,
+          presentationOrder: { chapter: 0, pos: 2 },
+          role: 'normal',
+        },
       ],
-      edges: [
-        causal('e_P_N2', 'P', 'N2'),
-        causal('e_N2_N3', 'N2', 'N3'),
-      ],
-      lines: [{ id: 'l_main', name: '主线', topology_role: 'converging', is_main_thread: true }]
+      edges: [causal('e_P_N2', 'P', 'N2'), causal('e_N2_N3', 'N2', 'N3')],
+      lines: [{ id: 'l_main', name: '主线', topology_role: 'converging', is_main_thread: true }],
     });
   }
 
@@ -749,7 +847,7 @@ describe('expandForkBranch（IF branch fork expander，Story 1.7 §2.3）', () =
     op: 'fork_branch' as const,
     fork_from_scene_id: 'P',
     branch_line_id: 'br_a',
-    branch_line_name: 'IF：主角接受'
+    branch_line_name: 'IF：主角接受',
   };
 
   it('拷贝 P 之后同主线节点（N2, N3），不含 P 自身', () => {
@@ -762,7 +860,7 @@ describe('expandForkBranch（IF branch fork expander，Story 1.7 §2.3）', () =
   it('origin_ref 指向 canon 源', () => {
     const actions = expandForkBranch(mainThreadGraph(), forkAction);
     const n2Copy = actions.find(
-      (a) => a.op === 'add_scene' && (a as { scene: { id: string } }).scene.id === 'N2__br_a'
+      (a) => a.op === 'add_scene' && (a as { scene: { id: string } }).scene.id === 'N2__br_a',
     ) as { scene: { origin_ref?: string } } | undefined;
     expect(n2Copy?.scene.origin_ref).toBe('N2');
   });
@@ -770,7 +868,7 @@ describe('expandForkBranch（IF branch fork expander，Story 1.7 §2.3）', () =
   it('拷贝节点 lineTags = [branch_line_id] + role 降级 normal', () => {
     const actions = expandForkBranch(mainThreadGraph(), forkAction);
     const n2Copy = actions.find(
-      (a) => a.op === 'add_scene' && (a as { scene: { id: string } }).scene.id === 'N2__br_a'
+      (a) => a.op === 'add_scene' && (a as { scene: { id: string } }).scene.id === 'N2__br_a',
     ) as { scene: { lineTags?: string[]; role?: string } } | undefined;
     expect(n2Copy?.scene.lineTags).toEqual(['br_a']);
     expect(n2Copy?.scene.role).toBe('normal');
@@ -778,7 +876,9 @@ describe('expandForkBranch（IF branch fork expander，Story 1.7 §2.3）', () =
 
   it('ID 确定性：${canonId}__${branchLineId}', () => {
     const actions = expandForkBranch(mainThreadGraph(), forkAction);
-    const ids = actions.filter((a) => a.op === 'add_scene').map((a) => (a as { scene: { id: string } }).scene.id);
+    const ids = actions
+      .filter((a) => a.op === 'add_scene')
+      .map((a) => (a as { scene: { id: string } }).scene.id);
     expect(ids).toContain('N2__br_a');
     expect(ids).toContain('N3__br_a');
     // 同输入再跑一次 → 完全一致（确定性，可重生/可追溯）
@@ -788,9 +888,10 @@ describe('expandForkBranch（IF branch fork expander，Story 1.7 §2.3）', () =
   it('下游集内部边重映到拷贝 id（N2__br_a → N3__br_a）', () => {
     const actions = expandForkBranch(mainThreadGraph(), forkAction);
     const inner = actions.find(
-      (a) => a.op === 'add_edge' &&
+      (a) =>
+        a.op === 'add_edge' &&
         (a as { edge: { from: string; to: string } }).edge.from === 'N2__br_a' &&
-        (a as { edge: { to: string } }).edge.to === 'N3__br_a'
+        (a as { edge: { to: string } }).edge.to === 'N3__br_a',
     ) as { edge: { type: string } } | undefined;
     expect(inner).toBeDefined();
     expect(inner?.edge.type).toBe('CAUSAL');
@@ -799,9 +900,10 @@ describe('expandForkBranch（IF branch fork expander，Story 1.7 §2.3）', () =
   it('fork 入边：P(canon) → 首 branch 拷贝', () => {
     const actions = expandForkBranch(mainThreadGraph(), forkAction);
     const forkInEdge = actions.find(
-      (a) => a.op === 'add_edge' &&
+      (a) =>
+        a.op === 'add_edge' &&
         (a as { edge: { from: string; to: string } }).edge.from === 'P' &&
-        (a as { edge: { to: string } }).edge.to === 'N2__br_a'
+        (a as { edge: { to: string } }).edge.to === 'N2__br_a',
     ) as { edge: { type: string } } | undefined;
     expect(forkInEdge).toBeDefined();
     expect(forkInEdge?.edge.type).toBe('CAUSAL');
@@ -809,7 +911,9 @@ describe('expandForkBranch（IF branch fork expander，Story 1.7 §2.3）', () =
 
   it('add_line：branch_line_id + topology_role if-branch + name', () => {
     const actions = expandForkBranch(mainThreadGraph(), forkAction);
-    const addLine = actions.find((a) => a.op === 'add_line') as { line: { id: string; name?: string; topology_role?: string } } | undefined;
+    const addLine = actions.find((a) => a.op === 'add_line') as
+      | { line: { id: string; name?: string; topology_role?: string } }
+      | undefined;
     expect(addLine?.line.id).toBe('br_a');
     expect(addLine?.line.name).toBe('IF：主角接受');
     expect(addLine?.line.topology_role).toBe('if-branch');
@@ -819,33 +923,55 @@ describe('expandForkBranch（IF branch fork expander，Story 1.7 §2.3）', () =
     const actions = expandForkBranch(mainThreadGraph(), {
       op: 'fork_branch',
       fork_from_scene_id: 'P',
-      branch_line_id: 'br_a'
+      branch_line_id: 'br_a',
     });
-    const addLine = actions.find((a) => a.op === 'add_line') as { line: { name?: string } } | undefined;
+    const addLine = actions.find((a) => a.op === 'add_line') as
+      | { line: { name?: string } }
+      | undefined;
     expect(addLine?.line.name).toBe('br_a');
   });
 
   it('群像退化：无 is_main_thread → fork-point 所在 Line 节点仍拷贝', () => {
     const g = parseGraph({
       nodes: [
-        { id: 'P', lineTags: ['l_a'], storyTime: 1, presentationOrder: { chapter: 0, pos: 0 }, role: 'fork-point' },
-        { id: 'N2', lineTags: ['l_a'], storyTime: 2, presentationOrder: { chapter: 0, pos: 1 }, role: 'normal' },
+        {
+          id: 'P',
+          lineTags: ['l_a'],
+          storyTime: 1,
+          presentationOrder: { chapter: 0, pos: 0 },
+          role: 'fork-point',
+        },
+        {
+          id: 'N2',
+          lineTags: ['l_a'],
+          storyTime: 2,
+          presentationOrder: { chapter: 0, pos: 1 },
+          role: 'normal',
+        },
       ],
       edges: [causal('e1', 'P', 'N2')],
-      lines: [{ id: 'l_a', name: '线A', topology_role: 'converging' }]  // 无 is_main_thread
+      lines: [{ id: 'l_a', name: '线A', topology_role: 'converging' }], // 无 is_main_thread
     });
     const actions = expandForkBranch(g, forkAction);
-    const copyIds = actions.filter((a) => a.op === 'add_scene').map((a) => (a as { scene: { id: string } }).scene.id);
+    const copyIds = actions
+      .filter((a) => a.op === 'add_scene')
+      .map((a) => (a as { scene: { id: string } }).scene.id);
     expect(copyIds).toContain('N2__br_a');
   });
 
   it('空下游：P 无后续 → 仅 add_line（空 branch 合法）', () => {
     const g = parseGraph({
       nodes: [
-        { id: 'P', lineTags: ['l_main'], storyTime: 1, presentationOrder: { chapter: 0, pos: 0 }, role: 'fork-point' },
+        {
+          id: 'P',
+          lineTags: ['l_main'],
+          storyTime: 1,
+          presentationOrder: { chapter: 0, pos: 0 },
+          role: 'fork-point',
+        },
       ],
       edges: [],
-      lines: [{ id: 'l_main', name: '主线', topology_role: 'converging', is_main_thread: true }]
+      lines: [{ id: 'l_main', name: '主线', topology_role: 'converging', is_main_thread: true }],
     });
     const actions = expandForkBranch(g, forkAction);
     expect(actions.filter((a) => a.op === 'add_scene')).toHaveLength(0);
@@ -857,7 +983,7 @@ describe('expandForkBranch（IF branch fork expander，Story 1.7 §2.3）', () =
     const g = parseGraph({
       nodes: [],
       edges: [],
-      lines: [{ id: 'l_main', name: '主线', topology_role: 'converging', is_main_thread: true }]
+      lines: [{ id: 'l_main', name: '主线', topology_role: 'converging', is_main_thread: true }],
     });
     const actions = expandForkBranch(g, forkAction);
     expect(actions).toHaveLength(1);
@@ -877,21 +1003,41 @@ describe('expandForkBranch（IF branch fork expander，Story 1.7 §2.3）', () =
   it('fork-point 之后的非主线节点不拷贝（限 main-thread 子图）', () => {
     const g = parseGraph({
       nodes: [
-        { id: 'P', lineTags: ['l_main'], storyTime: 1, presentationOrder: { chapter: 0, pos: 0 }, role: 'fork-point' },
-        { id: 'N2', lineTags: ['l_main'], storyTime: 2, presentationOrder: { chapter: 0, pos: 1 }, role: 'normal' },
-        { id: 'SIDE', lineTags: ['l_side'], storyTime: 3, presentationOrder: { chapter: 0, pos: 2 }, role: 'normal' },
+        {
+          id: 'P',
+          lineTags: ['l_main'],
+          storyTime: 1,
+          presentationOrder: { chapter: 0, pos: 0 },
+          role: 'fork-point',
+        },
+        {
+          id: 'N2',
+          lineTags: ['l_main'],
+          storyTime: 2,
+          presentationOrder: { chapter: 0, pos: 1 },
+          role: 'normal',
+        },
+        {
+          id: 'SIDE',
+          lineTags: ['l_side'],
+          storyTime: 3,
+          presentationOrder: { chapter: 0, pos: 2 },
+          role: 'normal',
+        },
       ],
       edges: [
         causal('e1', 'P', 'N2'),
-        causal('e2', 'N2', 'SIDE'),  // SIDE 不在主线 → 不拷贝
+        causal('e2', 'N2', 'SIDE'), // SIDE 不在主线 → 不拷贝
       ],
       lines: [
         { id: 'l_main', name: '主线', topology_role: 'converging', is_main_thread: true },
-        { id: 'l_side', name: '旁线', topology_role: 'side' }
-      ]
+        { id: 'l_side', name: '旁线', topology_role: 'side' },
+      ],
     });
     const actions = expandForkBranch(g, forkAction);
-    const copyIds = actions.filter((a) => a.op === 'add_scene').map((a) => (a as { scene: { id: string } }).scene.id);
+    const copyIds = actions
+      .filter((a) => a.op === 'add_scene')
+      .map((a) => (a as { scene: { id: string } }).scene.id);
     expect(copyIds).toContain('N2__br_a');
     expect(copyIds).not.toContain('SIDE__br_a');
   });
@@ -899,16 +1045,27 @@ describe('expandForkBranch（IF branch fork expander，Story 1.7 §2.3）', () =
   it('SUSPENSE 前向边也进 fork 拷贝（同 CAUSAL）', () => {
     const g = parseGraph({
       nodes: [
-        { id: 'P', lineTags: ['l_main'], storyTime: 1, presentationOrder: { chapter: 0, pos: 0 }, role: 'fork-point' },
-        { id: 'N2', lineTags: ['l_main'], storyTime: 2, presentationOrder: { chapter: 0, pos: 1 }, role: 'normal' },
+        {
+          id: 'P',
+          lineTags: ['l_main'],
+          storyTime: 1,
+          presentationOrder: { chapter: 0, pos: 0 },
+          role: 'fork-point',
+        },
+        {
+          id: 'N2',
+          lineTags: ['l_main'],
+          storyTime: 2,
+          presentationOrder: { chapter: 0, pos: 1 },
+          role: 'normal',
+        },
       ],
       edges: [suspense('e1', 'P', 'N2')],
-      lines: [{ id: 'l_main', name: '主线', topology_role: 'converging', is_main_thread: true }]
+      lines: [{ id: 'l_main', name: '主线', topology_role: 'converging', is_main_thread: true }],
     });
     const actions = expandForkBranch(g, forkAction);
     const forkEdge = actions.find(
-      (a) => a.op === 'add_edge' &&
-        (a as { edge: { from: string } }).edge.from === 'P'
+      (a) => a.op === 'add_edge' && (a as { edge: { from: string } }).edge.from === 'P',
     ) as { edge: { type: string } } | undefined;
     expect(forkEdge?.edge.type).toBe('SUSPENSE');
   });
@@ -921,7 +1078,9 @@ describe('expandForkBranch（IF branch fork expander，Story 1.7 §2.3）', () =
     expect(g).toEqual(before);
     // canon 节点 id 在 actions 里只作为 origin_ref / edge.from 出现，无 update_scene 触及 canon id
     const touchesCanon = actions.filter(
-      (a) => (a.op === 'update_scene' || a.op === 'remove_scene') && (a as { id?: string }).id !== undefined
+      (a) =>
+        (a.op === 'update_scene' || a.op === 'remove_scene') &&
+        (a as { id?: string }).id !== undefined,
     );
     expect(touchesCanon).toHaveLength(0);
   });
@@ -930,28 +1089,47 @@ describe('expandForkBranch（IF branch fork expander，Story 1.7 §2.3）', () =
   it('Story 1.8：branch 拷贝继承 canon 的 presentationSpans；canon 无 spans 则拷贝也不带', () => {
     const g = parseGraph({
       nodes: [
-        { id: 'P', lineTags: ['l_main'], storyTime: 1, presentationOrder: { chapter: 0, pos: 0 }, role: 'fork-point' },
         {
-          id: 'N2', lineTags: ['l_main'], storyTime: 2, presentationOrder: { chapter: 0, pos: 1 }, role: 'normal',
-          presentationSpans: [{ episodeId: 'ep_a', pos: 0 }, { episodeId: 'ep_b', pos: 1 }]
+          id: 'P',
+          lineTags: ['l_main'],
+          storyTime: 1,
+          presentationOrder: { chapter: 0, pos: 0 },
+          role: 'fork-point',
         },
-        { id: 'N3', lineTags: ['l_main'], storyTime: 3, presentationOrder: { chapter: 0, pos: 2 }, role: 'normal' },
+        {
+          id: 'N2',
+          lineTags: ['l_main'],
+          storyTime: 2,
+          presentationOrder: { chapter: 0, pos: 1 },
+          role: 'normal',
+          presentationSpans: [
+            { episodeId: 'ep_a', pos: 0 },
+            { episodeId: 'ep_b', pos: 1 },
+          ],
+        },
+        {
+          id: 'N3',
+          lineTags: ['l_main'],
+          storyTime: 3,
+          presentationOrder: { chapter: 0, pos: 2 },
+          role: 'normal',
+        },
       ],
       edges: [causal('e_P_N2', 'P', 'N2'), causal('e_N2_N3', 'N2', 'N3')],
-      lines: [{ id: 'l_main', name: '主线', topology_role: 'converging', is_main_thread: true }]
+      lines: [{ id: 'l_main', name: '主线', topology_role: 'converging', is_main_thread: true }],
     });
     const actions = expandForkBranch(g, forkAction);
     const n2Copy = actions.find(
-      (a) => a.op === 'add_scene' && (a as { scene: { id: string } }).scene.id === 'N2__br_a'
+      (a) => a.op === 'add_scene' && (a as { scene: { id: string } }).scene.id === 'N2__br_a',
     ) as { scene: { presentationSpans?: { episodeId: string; pos: number }[] } } | undefined;
     // canon N2 有 spans → 拷贝继承
     expect(n2Copy?.scene.presentationSpans).toEqual([
       { episodeId: 'ep_a', pos: 0 },
-      { episodeId: 'ep_b', pos: 1 }
+      { episodeId: 'ep_b', pos: 1 },
     ]);
     // canon N3 无 spans → 拷贝也不带（undefined = 单章场 = 1.1 行为）
     const n3Copy = actions.find(
-      (a) => a.op === 'add_scene' && (a as { scene: { id: string } }).scene.id === 'N3__br_a'
+      (a) => a.op === 'add_scene' && (a as { scene: { id: string } }).scene.id === 'N3__br_a',
     ) as { scene: { presentationSpans?: unknown } } | undefined;
     expect(n3Copy?.scene.presentationSpans).toBeUndefined();
 
@@ -964,26 +1142,43 @@ describe('expandForkBranch（IF branch fork expander，Story 1.7 §2.3）', () =
   it('Story 1.9：branch 拷贝继承 canon 的 outcomeType/pacingRole；canon 无则拷贝也不带', () => {
     const g = parseGraph({
       nodes: [
-        { id: 'P', lineTags: ['l_main'], storyTime: 1, presentationOrder: { chapter: 0, pos: 0 }, role: 'fork-point' },
         {
-          id: 'N2', lineTags: ['l_main'], storyTime: 2, presentationOrder: { chapter: 0, pos: 1 }, role: 'normal',
-          outcomeType: '惨胜', pacingRole: '高潮'
+          id: 'P',
+          lineTags: ['l_main'],
+          storyTime: 1,
+          presentationOrder: { chapter: 0, pos: 0 },
+          role: 'fork-point',
         },
-        { id: 'N3', lineTags: ['l_main'], storyTime: 3, presentationOrder: { chapter: 0, pos: 2 }, role: 'normal' },
+        {
+          id: 'N2',
+          lineTags: ['l_main'],
+          storyTime: 2,
+          presentationOrder: { chapter: 0, pos: 1 },
+          role: 'normal',
+          outcomeType: '惨胜',
+          pacingRole: '高潮',
+        },
+        {
+          id: 'N3',
+          lineTags: ['l_main'],
+          storyTime: 3,
+          presentationOrder: { chapter: 0, pos: 2 },
+          role: 'normal',
+        },
       ],
       edges: [causal('e_P_N2', 'P', 'N2'), causal('e_N2_N3', 'N2', 'N3')],
-      lines: [{ id: 'l_main', name: '主线', topology_role: 'converging', is_main_thread: true }]
+      lines: [{ id: 'l_main', name: '主线', topology_role: 'converging', is_main_thread: true }],
     });
     const actions = expandForkBranch(g, forkAction);
     const n2Copy = actions.find(
-      (a) => a.op === 'add_scene' && (a as { scene: { id: string } }).scene.id === 'N2__br_a'
+      (a) => a.op === 'add_scene' && (a as { scene: { id: string } }).scene.id === 'N2__br_a',
     ) as { scene: { outcomeType?: string; pacingRole?: string } } | undefined;
     // canon N2 带两字段 → 拷贝继承
     expect(n2Copy?.scene.outcomeType).toBe('惨胜');
     expect(n2Copy?.scene.pacingRole).toBe('高潮');
     // canon N3 无两字段 → 拷贝也不带（undefined）
     const n3Copy = actions.find(
-      (a) => a.op === 'add_scene' && (a as { scene: { id: string } }).scene.id === 'N3__br_a'
+      (a) => a.op === 'add_scene' && (a as { scene: { id: string } }).scene.id === 'N3__br_a',
     ) as { scene: { outcomeType?: string; pacingRole?: string } } | undefined;
     expect(n3Copy?.scene.outcomeType).toBeUndefined();
     expect(n3Copy?.scene.pacingRole).toBeUndefined();
@@ -1002,11 +1197,43 @@ describe('canonDiff（branch vs canon post-fork 结构 diff，Story 1.7 §2.4）
   function forkedGraph(): SceneGraph {
     return parseGraph({
       nodes: [
-        { id: 'P', lineTags: ['l_main'], storyTime: 1, presentationOrder: { chapter: 0, pos: 0 }, role: 'fork-point' },
-        { id: 'N2', lineTags: ['l_main'], storyTime: 2, presentationOrder: { chapter: 0, pos: 1 }, role: 'normal' },
-        { id: 'N3', lineTags: ['l_main'], storyTime: 3, presentationOrder: { chapter: 0, pos: 2 }, role: 'normal' },
-        { id: 'N2__br_a', lineTags: ['br_a'], storyTime: 2, presentationOrder: { chapter: 0, pos: 1 }, role: 'normal', origin_ref: 'N2' },
-        { id: 'N3__br_a', lineTags: ['br_a'], storyTime: 3, presentationOrder: { chapter: 0, pos: 2 }, role: 'normal', origin_ref: 'N3' },
+        {
+          id: 'P',
+          lineTags: ['l_main'],
+          storyTime: 1,
+          presentationOrder: { chapter: 0, pos: 0 },
+          role: 'fork-point',
+        },
+        {
+          id: 'N2',
+          lineTags: ['l_main'],
+          storyTime: 2,
+          presentationOrder: { chapter: 0, pos: 1 },
+          role: 'normal',
+        },
+        {
+          id: 'N3',
+          lineTags: ['l_main'],
+          storyTime: 3,
+          presentationOrder: { chapter: 0, pos: 2 },
+          role: 'normal',
+        },
+        {
+          id: 'N2__br_a',
+          lineTags: ['br_a'],
+          storyTime: 2,
+          presentationOrder: { chapter: 0, pos: 1 },
+          role: 'normal',
+          origin_ref: 'N2',
+        },
+        {
+          id: 'N3__br_a',
+          lineTags: ['br_a'],
+          storyTime: 3,
+          presentationOrder: { chapter: 0, pos: 2 },
+          role: 'normal',
+          origin_ref: 'N3',
+        },
       ],
       edges: [
         causal('e_P_N2', 'P', 'N2'),
@@ -1016,8 +1243,8 @@ describe('canonDiff（branch vs canon post-fork 结构 diff，Story 1.7 §2.4）
       ],
       lines: [
         { id: 'l_main', name: '主线', topology_role: 'converging', is_main_thread: true },
-        { id: 'br_a', name: 'IF分支', topology_role: 'if-branch' }
-      ]
+        { id: 'br_a', name: 'IF分支', topology_role: 'if-branch' },
+      ],
     });
   }
 
@@ -1057,7 +1284,13 @@ describe('canonDiff（branch vs canon post-fork 结构 diff，Story 1.7 §2.4）
 
   it('added：branch 独有节点（origin_ref 缺省）→ added', () => {
     const g = forkedGraph();
-    g.nodes.push({ id: 'NEW__br_a', lineTags: ['br_a'], storyTime: 4, presentationOrder: { chapter: 0, pos: 3 }, role: 'normal' });
+    g.nodes.push({
+      id: 'NEW__br_a',
+      lineTags: ['br_a'],
+      storyTime: 4,
+      presentationOrder: { chapter: 0, pos: 3 },
+      role: 'normal',
+    });
     const diff = canonDiff(g, 'br_a');
     expect(diff.added.map((n) => n.id)).toEqual(['NEW__br_a']);
   });
@@ -1111,8 +1344,16 @@ describe('canonDiff（branch vs canon post-fork 结构 diff，Story 1.7 §2.4）
 
   it('branch 不存在（无 if-branch 线 / 无拷贝）→ 全空 delta（防御性，不崩）', () => {
     const g = parseGraph({
-      nodes: [{ id: 'P', lineTags: ['l_main'], storyTime: 1, presentationOrder: { chapter: 0, pos: 0 }, role: 'fork-point' }],
-      lines: [{ id: 'l_main', name: '主线', topology_role: 'converging', is_main_thread: true }]
+      nodes: [
+        {
+          id: 'P',
+          lineTags: ['l_main'],
+          storyTime: 1,
+          presentationOrder: { chapter: 0, pos: 0 },
+          role: 'fork-point',
+        },
+      ],
+      lines: [{ id: 'l_main', name: '主线', topology_role: 'converging', is_main_thread: true }],
     });
     const diff = canonDiff(g, 'nonexistent_branch');
     expect(diff.added).toEqual([]);
@@ -1141,7 +1382,10 @@ describe('canonDiff（branch vs canon post-fork 结构 diff，Story 1.7 §2.4）
     const g = forkedGraph();
     const canonN2 = g.nodes.find((n) => n.id === 'N2')!;
     const branchN2 = g.nodes.find((n) => n.id === 'N2__br_a')!;
-    const spans = [{ episodeId: 'ep_1', pos: 0 }, { episodeId: 'ep_2', pos: 1 }];
+    const spans = [
+      { episodeId: 'ep_1', pos: 0 },
+      { episodeId: 'ep_2', pos: 1 },
+    ];
 
     // canon 与 branch 都带相同 spans → 仍 same（shallowNodeEqual 视全同）
     canonN2.presentationSpans = spans;
@@ -1273,7 +1517,7 @@ describe('detectCausalCycle branch-aware（Story 1.7 §3.1）', () => {
   it('回归：无 branch canon 环仍报 error（severity/targets 不变）', () => {
     const g = parseGraph({
       nodes: [node('s1'), node('s2')],
-      edges: [causal('e1', 's1', 's2'), causal('e2', 's2', 's1')]
+      edges: [causal('e1', 's1', 's2'), causal('e2', 's2', 's1')],
     });
     const issues = detectCausalCycle(g);
     expect(issues).toHaveLength(1);
@@ -1285,7 +1529,7 @@ describe('detectCausalCycle branch-aware（Story 1.7 §3.1）', () => {
   it('回归：无 branch 无环 → 空 issue 列表', () => {
     const g = parseGraph({
       nodes: [node('s1'), node('s2'), node('s3')],
-      edges: [causal('e1', 's1', 's2'), causal('e2', 's2', 's3')]
+      edges: [causal('e1', 's1', 's2'), causal('e2', 's2', 's3')],
     });
     expect(detectCausalCycle(g)).toEqual([]);
   });
@@ -1294,9 +1538,11 @@ describe('detectCausalCycle branch-aware（Story 1.7 §3.1）', () => {
     const g = parseGraph({
       nodes: [node('s1'), node('s2'), node('s3'), node('s4')],
       edges: [
-        causal('e1', 's1', 's2'), causal('e2', 's2', 's1'),
-        causal('e3', 's3', 's4'), causal('e4', 's4', 's3')
-      ]
+        causal('e1', 's1', 's2'),
+        causal('e2', 's2', 's1'),
+        causal('e3', 's3', 's4'),
+        causal('e4', 's4', 's3'),
+      ],
     });
     const issues = detectCausalCycle(g);
     expect(issues).toHaveLength(2);
@@ -1309,9 +1555,28 @@ describe('detectCausalCycle branch-aware（Story 1.7 §3.1）', () => {
     // 全图 A→B__br→A 成环，但 canon 子图（仅 A→B）无环 → canon 不报 error。
     const g = parseGraph({
       nodes: [
-        { id: 'A', lineTags: ['l_main'], storyTime: 1, presentationOrder: { chapter: 0, pos: 0 }, role: 'fork-point' },
-        { id: 'B', lineTags: ['l_main'], storyTime: 2, presentationOrder: { chapter: 0, pos: 1 }, role: 'normal' },
-        { id: 'B__br', lineTags: ['br'], storyTime: 2, presentationOrder: { chapter: 0, pos: 1 }, role: 'normal', origin_ref: 'B' },
+        {
+          id: 'A',
+          lineTags: ['l_main'],
+          storyTime: 1,
+          presentationOrder: { chapter: 0, pos: 0 },
+          role: 'fork-point',
+        },
+        {
+          id: 'B',
+          lineTags: ['l_main'],
+          storyTime: 2,
+          presentationOrder: { chapter: 0, pos: 1 },
+          role: 'normal',
+        },
+        {
+          id: 'B__br',
+          lineTags: ['br'],
+          storyTime: 2,
+          presentationOrder: { chapter: 0, pos: 1 },
+          role: 'normal',
+          origin_ref: 'B',
+        },
       ],
       edges: [
         causal('e_ab', 'A', 'B'),
@@ -1320,14 +1585,16 @@ describe('detectCausalCycle branch-aware（Story 1.7 §3.1）', () => {
       ],
       lines: [
         { id: 'l_main', name: '主线', topology_role: 'converging', is_main_thread: true },
-        { id: 'br', name: 'IF', topology_role: 'if-branch' }
-      ]
+        { id: 'br', name: 'IF', topology_role: 'if-branch' },
+      ],
     });
     const issues = detectCausalCycle(g);
     // canon 边（A→B）无环 → 无 error（不因 branch 假环）
     expect(issues.filter((i) => i.severity === 'error')).toHaveLength(0);
     // branch 边（A→B__br→A）成环 → warning（per-branch cycle）
-    const branchCycles = issues.filter((i) => i.severity === 'warning' && i.code === 'causal-cycle');
+    const branchCycles = issues.filter(
+      (i) => i.severity === 'warning' && i.code === 'causal-cycle',
+    );
     expect(branchCycles.length).toBeGreaterThanOrEqual(1);
   });
 
@@ -1335,9 +1602,29 @@ describe('detectCausalCycle branch-aware（Story 1.7 §3.1）', () => {
     // branch: X__br→Y__br→X__br（内部环）
     const g = parseGraph({
       nodes: [
-        { id: 'P', lineTags: ['l_main'], storyTime: 1, presentationOrder: { chapter: 0, pos: 0 }, role: 'fork-point' },
-        { id: 'X__br', lineTags: ['br'], storyTime: 2, presentationOrder: { chapter: 0, pos: 1 }, role: 'normal', origin_ref: 'X' },
-        { id: 'Y__br', lineTags: ['br'], storyTime: 3, presentationOrder: { chapter: 0, pos: 2 }, role: 'normal', origin_ref: 'Y' },
+        {
+          id: 'P',
+          lineTags: ['l_main'],
+          storyTime: 1,
+          presentationOrder: { chapter: 0, pos: 0 },
+          role: 'fork-point',
+        },
+        {
+          id: 'X__br',
+          lineTags: ['br'],
+          storyTime: 2,
+          presentationOrder: { chapter: 0, pos: 1 },
+          role: 'normal',
+          origin_ref: 'X',
+        },
+        {
+          id: 'Y__br',
+          lineTags: ['br'],
+          storyTime: 3,
+          presentationOrder: { chapter: 0, pos: 2 },
+          role: 'normal',
+          origin_ref: 'Y',
+        },
       ],
       edges: [
         causal('e1', 'P', 'X__br'),
@@ -1346,11 +1633,13 @@ describe('detectCausalCycle branch-aware（Story 1.7 §3.1）', () => {
       ],
       lines: [
         { id: 'l_main', name: '主线', topology_role: 'converging', is_main_thread: true },
-        { id: 'br', name: 'IF', topology_role: 'if-branch' }
-      ]
+        { id: 'br', name: 'IF', topology_role: 'if-branch' },
+      ],
     });
     const issues = detectCausalCycle(g);
-    const branchCycles = issues.filter((i) => i.severity === 'warning' && i.code === 'causal-cycle');
+    const branchCycles = issues.filter(
+      (i) => i.severity === 'warning' && i.code === 'causal-cycle',
+    );
     expect(branchCycles).toHaveLength(1);
     expect(branchCycles[0].targets.map((t) => t.id).sort()).toEqual(['X__br', 'Y__br']);
   });
@@ -1358,19 +1647,47 @@ describe('detectCausalCycle branch-aware（Story 1.7 §3.1）', () => {
   it('canon 环 + branch 环共存 → canon 报 error、branch 报 warning（各报各的）', () => {
     const g = parseGraph({
       nodes: [
-        { id: 's1', lineTags: ['l_main'], storyTime: 1, presentationOrder: { chapter: 0, pos: 0 }, role: 'normal' },
-        { id: 's2', lineTags: ['l_main'], storyTime: 2, presentationOrder: { chapter: 0, pos: 1 }, role: 'normal' },
-        { id: 'B1__br', lineTags: ['br'], storyTime: 3, presentationOrder: { chapter: 0, pos: 2 }, role: 'normal', origin_ref: 'B1' },
-        { id: 'B2__br', lineTags: ['br'], storyTime: 4, presentationOrder: { chapter: 0, pos: 3 }, role: 'normal', origin_ref: 'B2' },
+        {
+          id: 's1',
+          lineTags: ['l_main'],
+          storyTime: 1,
+          presentationOrder: { chapter: 0, pos: 0 },
+          role: 'normal',
+        },
+        {
+          id: 's2',
+          lineTags: ['l_main'],
+          storyTime: 2,
+          presentationOrder: { chapter: 0, pos: 1 },
+          role: 'normal',
+        },
+        {
+          id: 'B1__br',
+          lineTags: ['br'],
+          storyTime: 3,
+          presentationOrder: { chapter: 0, pos: 2 },
+          role: 'normal',
+          origin_ref: 'B1',
+        },
+        {
+          id: 'B2__br',
+          lineTags: ['br'],
+          storyTime: 4,
+          presentationOrder: { chapter: 0, pos: 3 },
+          role: 'normal',
+          origin_ref: 'B2',
+        },
       ],
       edges: [
-        causal('ec1', 's1', 's2'), causal('ec2', 's2', 's1'),           // canon cycle
-        causal('eb1', 'B1__br', 'B2__br'), causal('eb2', 'B2__br', 'B1__br'),  // branch cycle
+        causal('ec1', 's1', 's2'),
+        causal('ec2', 's2', 's1'), // canon cycle
+        causal('eb1', 'B1__br', 'B2__br'),
+        causal('eb2', 'B2__br', 'B1__br'), // branch cycle
       ],
       lines: [
         { id: 'l_main', name: '主线', topology_role: 'converging', is_main_thread: true },
-        { id: 'br', name: 'IF', topology_role: 'if-branch' }
-      ]
+        { id: 'br', name: 'IF', topology_role: 'if-branch' },
+      ],
     });
     const issues = detectCausalCycle(g);
     expect(issues.filter((i) => i.severity === 'error')).toHaveLength(1);
@@ -1380,36 +1697,91 @@ describe('detectCausalCycle branch-aware（Story 1.7 §3.1）', () => {
   it('多 branch 各自独立环检测（branch A 环、branch B 无环）', () => {
     const g = parseGraph({
       nodes: [
-        { id: 'P', lineTags: ['l_main'], storyTime: 1, presentationOrder: { chapter: 0, pos: 0 }, role: 'fork-point' },
-        { id: 'A1__br1', lineTags: ['br1'], storyTime: 2, presentationOrder: { chapter: 0, pos: 1 }, role: 'normal', origin_ref: 'A1' },
-        { id: 'A2__br1', lineTags: ['br1'], storyTime: 3, presentationOrder: { chapter: 0, pos: 2 }, role: 'normal', origin_ref: 'A2' },
-        { id: 'B1__br2', lineTags: ['br2'], storyTime: 2, presentationOrder: { chapter: 1, pos: 1 }, role: 'normal', origin_ref: 'B1' },
-        { id: 'B2__br2', lineTags: ['br2'], storyTime: 3, presentationOrder: { chapter: 1, pos: 2 }, role: 'normal', origin_ref: 'B2' },
+        {
+          id: 'P',
+          lineTags: ['l_main'],
+          storyTime: 1,
+          presentationOrder: { chapter: 0, pos: 0 },
+          role: 'fork-point',
+        },
+        {
+          id: 'A1__br1',
+          lineTags: ['br1'],
+          storyTime: 2,
+          presentationOrder: { chapter: 0, pos: 1 },
+          role: 'normal',
+          origin_ref: 'A1',
+        },
+        {
+          id: 'A2__br1',
+          lineTags: ['br1'],
+          storyTime: 3,
+          presentationOrder: { chapter: 0, pos: 2 },
+          role: 'normal',
+          origin_ref: 'A2',
+        },
+        {
+          id: 'B1__br2',
+          lineTags: ['br2'],
+          storyTime: 2,
+          presentationOrder: { chapter: 1, pos: 1 },
+          role: 'normal',
+          origin_ref: 'B1',
+        },
+        {
+          id: 'B2__br2',
+          lineTags: ['br2'],
+          storyTime: 3,
+          presentationOrder: { chapter: 1, pos: 2 },
+          role: 'normal',
+          origin_ref: 'B2',
+        },
       ],
       edges: [
         causal('f1', 'P', 'A1__br1'),
-        causal('a1', 'A1__br1', 'A2__br1'), causal('a2', 'A2__br1', 'A1__br1'),  // br1 cycle
+        causal('a1', 'A1__br1', 'A2__br1'),
+        causal('a2', 'A2__br1', 'A1__br1'), // br1 cycle
         causal('f2', 'P', 'B1__br2'),
-        causal('b1', 'B1__br2', 'B2__br2'),  // br2 无环（链）
+        causal('b1', 'B1__br2', 'B2__br2'), // br2 无环（链）
       ],
       lines: [
         { id: 'l_main', name: '主线', topology_role: 'converging', is_main_thread: true },
         { id: 'br1', name: 'IF1', topology_role: 'if-branch' },
-        { id: 'br2', name: 'IF2', topology_role: 'if-branch' }
-      ]
+        { id: 'br2', name: 'IF2', topology_role: 'if-branch' },
+      ],
     });
     const issues = detectCausalCycle(g);
     const warnings = issues.filter((i) => i.severity === 'warning');
-    expect(warnings).toHaveLength(1);  // 仅 br1 环
+    expect(warnings).toHaveLength(1); // 仅 br1 环
     expect(warnings[0].targets.map((t) => t.id).sort()).toEqual(['A1__br1', 'A2__br1']);
   });
 
   it('branch cycle message 用叙事语言（非图论术语）', () => {
     const g = parseGraph({
       nodes: [
-        { id: 'P', lineTags: ['l_main'], storyTime: 1, presentationOrder: { chapter: 0, pos: 0 }, role: 'fork-point' },
-        { id: 'X__br', lineTags: ['br'], storyTime: 2, presentationOrder: { chapter: 0, pos: 1 }, role: 'normal', origin_ref: 'X' },
-        { id: 'Y__br', lineTags: ['br'], storyTime: 3, presentationOrder: { chapter: 0, pos: 2 }, role: 'normal', origin_ref: 'Y' },
+        {
+          id: 'P',
+          lineTags: ['l_main'],
+          storyTime: 1,
+          presentationOrder: { chapter: 0, pos: 0 },
+          role: 'fork-point',
+        },
+        {
+          id: 'X__br',
+          lineTags: ['br'],
+          storyTime: 2,
+          presentationOrder: { chapter: 0, pos: 1 },
+          role: 'normal',
+          origin_ref: 'X',
+        },
+        {
+          id: 'Y__br',
+          lineTags: ['br'],
+          storyTime: 3,
+          presentationOrder: { chapter: 0, pos: 2 },
+          role: 'normal',
+          origin_ref: 'Y',
+        },
       ],
       edges: [
         causal('e1', 'P', 'X__br'),
@@ -1418,8 +1790,8 @@ describe('detectCausalCycle branch-aware（Story 1.7 §3.1）', () => {
       ],
       lines: [
         { id: 'l_main', name: '主线', topology_role: 'converging', is_main_thread: true },
-        { id: 'br', name: 'IF', topology_role: 'if-branch' }
-      ]
+        { id: 'br', name: 'IF', topology_role: 'if-branch' },
+      ],
     });
     const branchCycle = detectCausalCycle(g).find((i) => i.severity === 'warning')!;
     expect(branchCycle.message).not.toContain('DAG');
@@ -1431,18 +1803,35 @@ describe('detectCausalCycle branch-aware（Story 1.7 §3.1）', () => {
   it('无环 branch（正常 IF 分支）→ 不报任何 cycle issue', () => {
     const g = parseGraph({
       nodes: [
-        { id: 'P', lineTags: ['l_main'], storyTime: 1, presentationOrder: { chapter: 0, pos: 0 }, role: 'fork-point' },
-        { id: 'N2__br', lineTags: ['br'], storyTime: 2, presentationOrder: { chapter: 0, pos: 1 }, role: 'normal', origin_ref: 'N2' },
-        { id: 'N3__br', lineTags: ['br'], storyTime: 3, presentationOrder: { chapter: 0, pos: 2 }, role: 'normal', origin_ref: 'N3' },
+        {
+          id: 'P',
+          lineTags: ['l_main'],
+          storyTime: 1,
+          presentationOrder: { chapter: 0, pos: 0 },
+          role: 'fork-point',
+        },
+        {
+          id: 'N2__br',
+          lineTags: ['br'],
+          storyTime: 2,
+          presentationOrder: { chapter: 0, pos: 1 },
+          role: 'normal',
+          origin_ref: 'N2',
+        },
+        {
+          id: 'N3__br',
+          lineTags: ['br'],
+          storyTime: 3,
+          presentationOrder: { chapter: 0, pos: 2 },
+          role: 'normal',
+          origin_ref: 'N3',
+        },
       ],
-      edges: [
-        causal('e_p', 'P', 'N2__br'),
-        causal('e_in', 'N2__br', 'N3__br'),
-      ],
+      edges: [causal('e_p', 'P', 'N2__br'), causal('e_in', 'N2__br', 'N3__br')],
       lines: [
         { id: 'l_main', name: '主线', topology_role: 'converging', is_main_thread: true },
-        { id: 'br', name: 'IF', topology_role: 'if-branch' }
-      ]
+        { id: 'br', name: 'IF', topology_role: 'if-branch' },
+      ],
     });
     expect(detectCausalCycle(g)).toEqual([]);
   });
@@ -1459,18 +1848,40 @@ describe('validateSceneGraph if-branch 自校验（Story 1.7 §3.2，warning 级
   it('合法 if-branch（fork-point 角色 + 拷贝可达）→ 无 if-branch-* issue', () => {
     const g = parseGraph({
       nodes: [
-        { id: 'P', lineTags: ['l_main'], storyTime: 1, presentationOrder: { chapter: 0, pos: 0 }, role: 'fork-point' },
-        { id: 'N2', lineTags: ['l_main'], storyTime: 2, presentationOrder: { chapter: 0, pos: 1 }, role: 'normal' },
-        { id: 'N2__br', lineTags: ['br'], storyTime: 2, presentationOrder: { chapter: 0, pos: 1 }, role: 'normal', origin_ref: 'N2' },
+        {
+          id: 'P',
+          lineTags: ['l_main'],
+          storyTime: 1,
+          presentationOrder: { chapter: 0, pos: 0 },
+          role: 'fork-point',
+        },
+        {
+          id: 'N2',
+          lineTags: ['l_main'],
+          storyTime: 2,
+          presentationOrder: { chapter: 0, pos: 1 },
+          role: 'normal',
+        },
+        {
+          id: 'N2__br',
+          lineTags: ['br'],
+          storyTime: 2,
+          presentationOrder: { chapter: 0, pos: 1 },
+          role: 'normal',
+          origin_ref: 'N2',
+        },
       ],
-      edges: [
-        causal('e_pn', 'P', 'N2'),
-        causal('fork_in', 'P', 'N2__br'),
-      ],
+      edges: [causal('e_pn', 'P', 'N2'), causal('fork_in', 'P', 'N2__br')],
       lines: [
-        { id: 'l_main', name: '主线', topology_role: 'converging', is_main_thread: true, convergence_target: 'N2' },
-        { id: 'br', name: 'IF', topology_role: 'if-branch' }
-      ]
+        {
+          id: 'l_main',
+          name: '主线',
+          topology_role: 'converging',
+          is_main_thread: true,
+          convergence_target: 'N2',
+        },
+        { id: 'br', name: 'IF', topology_role: 'if-branch' },
+      ],
     });
     expect(ifBranchIssues(g)).toEqual([]);
   });
@@ -1479,10 +1890,16 @@ describe('validateSceneGraph if-branch 自校验（Story 1.7 §3.2，warning 级
     const g = parseGraph({
       nodes: [
         // 无 origin_ref：这条 branch 是孤儿，无任何 canon→branch 边连入（来源不明）。
-        { id: 'N2__br', lineTags: ['br'], storyTime: 2, presentationOrder: { chapter: 0, pos: 1 }, role: 'normal' },
+        {
+          id: 'N2__br',
+          lineTags: ['br'],
+          storyTime: 2,
+          presentationOrder: { chapter: 0, pos: 1 },
+          role: 'normal',
+        },
       ],
       edges: [],
-      lines: [{ id: 'br', name: '孤儿 IF', topology_role: 'if-branch' }]
+      lines: [{ id: 'br', name: '孤儿 IF', topology_role: 'if-branch' }],
     });
     const issues = ifBranchIssues(g);
     expect(issues).toHaveLength(1);
@@ -1494,15 +1911,27 @@ describe('validateSceneGraph if-branch 自校验（Story 1.7 §3.2，warning 级
   it('fork-point 角色非 fork-point（canon 源是 normal）→ warning if-branch-fork-point-role', () => {
     const g = parseGraph({
       nodes: [
-        { id: 'P', lineTags: ['l_main'], storyTime: 1, presentationOrder: { chapter: 0, pos: 0 }, role: 'normal' },
+        {
+          id: 'P',
+          lineTags: ['l_main'],
+          storyTime: 1,
+          presentationOrder: { chapter: 0, pos: 0 },
+          role: 'normal',
+        },
         // 无 origin_ref：本测试聚焦 fork-point 角色检测（P 经 fork_in 边连入），非来源追溯。
-        { id: 'N2__br', lineTags: ['br'], storyTime: 2, presentationOrder: { chapter: 0, pos: 1 }, role: 'normal' },
+        {
+          id: 'N2__br',
+          lineTags: ['br'],
+          storyTime: 2,
+          presentationOrder: { chapter: 0, pos: 1 },
+          role: 'normal',
+        },
       ],
       edges: [causal('fork_in', 'P', 'N2__br')],
       lines: [
         { id: 'l_main', name: '主线', topology_role: 'converging', is_main_thread: true },
-        { id: 'br', name: 'IF', topology_role: 'if-branch' }
-      ]
+        { id: 'br', name: 'IF', topology_role: 'if-branch' },
+      ],
     });
     const issues = ifBranchIssues(g);
     expect(issues).toHaveLength(1);
@@ -1514,16 +1943,34 @@ describe('validateSceneGraph if-branch 自校验（Story 1.7 §3.2，warning 级
   it('孤儿 branch 节点（从 fork-point 不可达）→ warning if-branch-orphan', () => {
     const g = parseGraph({
       nodes: [
-        { id: 'P', lineTags: ['l_main'], storyTime: 1, presentationOrder: { chapter: 0, pos: 0 }, role: 'fork-point' },
+        {
+          id: 'P',
+          lineTags: ['l_main'],
+          storyTime: 1,
+          presentationOrder: { chapter: 0, pos: 0 },
+          role: 'fork-point',
+        },
         // 无 origin_ref：本测试聚焦可达性（N2__br 经 fork_in 可达、ORPHAN__br 不可达），非来源追溯。
-        { id: 'N2__br', lineTags: ['br'], storyTime: 2, presentationOrder: { chapter: 0, pos: 1 }, role: 'normal' },
-        { id: 'ORPHAN__br', lineTags: ['br'], storyTime: 5, presentationOrder: { chapter: 0, pos: 2 }, role: 'normal' },
+        {
+          id: 'N2__br',
+          lineTags: ['br'],
+          storyTime: 2,
+          presentationOrder: { chapter: 0, pos: 1 },
+          role: 'normal',
+        },
+        {
+          id: 'ORPHAN__br',
+          lineTags: ['br'],
+          storyTime: 5,
+          presentationOrder: { chapter: 0, pos: 2 },
+          role: 'normal',
+        },
       ],
-      edges: [causal('fork_in', 'P', 'N2__br')],  // ORPHAN__br 无入边
+      edges: [causal('fork_in', 'P', 'N2__br')], // ORPHAN__br 无入边
       lines: [
         { id: 'l_main', name: '主线', topology_role: 'converging', is_main_thread: true },
-        { id: 'br', name: 'IF', topology_role: 'if-branch' }
-      ]
+        { id: 'br', name: 'IF', topology_role: 'if-branch' },
+      ],
     });
     const issues = ifBranchIssues(g);
     expect(issues).toHaveLength(1);
@@ -1536,28 +1983,66 @@ describe('validateSceneGraph if-branch 自校验（Story 1.7 §3.2，warning 级
     const g = parseGraph({
       nodes: [
         // 无 origin_ref：本测试聚焦 issue message 叙事语言（任何 if-branch-* issue 均可）。
-        { id: 'N2__br', lineTags: ['br'], storyTime: 2, presentationOrder: { chapter: 0, pos: 1 }, role: 'normal' },
+        {
+          id: 'N2__br',
+          lineTags: ['br'],
+          storyTime: 2,
+          presentationOrder: { chapter: 0, pos: 1 },
+          role: 'normal',
+        },
       ],
       edges: [],
-      lines: [{ id: 'br', name: '迷路 IF', topology_role: 'if-branch' }]
+      lines: [{ id: 'br', name: '迷路 IF', topology_role: 'if-branch' }],
     });
     const issue = ifBranchIssues(g)[0];
     expect(issue.message).not.toContain('DAG');
     expect(issue.message).not.toContain('cycle');
     expect(issue.message).not.toContain('topology');
-    expect(issue.message).toContain('迷路 IF');  // 引用 line name（叙事语言）
+    expect(issue.message).toContain('迷路 IF'); // 引用 line name（叙事语言）
     expect(typeof issue.suggestion).toBe('string');
   });
 
   it('branch 内部环经 validateSceneGraph 报 warning（detectCausalCycle per-branch）', () => {
     const g = parseGraph({
       nodes: [
-        { id: 'P', lineTags: ['l_main'], storyTime: 1, presentationOrder: { chapter: 0, pos: 0 }, role: 'fork-point' },
+        {
+          id: 'P',
+          lineTags: ['l_main'],
+          storyTime: 1,
+          presentationOrder: { chapter: 0, pos: 0 },
+          role: 'fork-point',
+        },
         // canon X, Y 存在 → origin_ref 不悬空（本测试聚焦 branch cycle，非 dangling-origin）。
-        { id: 'X', lineTags: ['l_main'], storyTime: 2, presentationOrder: { chapter: 0, pos: 1 }, role: 'normal' },
-        { id: 'Y', lineTags: ['l_main'], storyTime: 3, presentationOrder: { chapter: 0, pos: 2 }, role: 'normal' },
-        { id: 'X__br', lineTags: ['br'], storyTime: 2, presentationOrder: { chapter: 0, pos: 1 }, role: 'normal', origin_ref: 'X' },
-        { id: 'Y__br', lineTags: ['br'], storyTime: 3, presentationOrder: { chapter: 0, pos: 2 }, role: 'normal', origin_ref: 'Y' },
+        {
+          id: 'X',
+          lineTags: ['l_main'],
+          storyTime: 2,
+          presentationOrder: { chapter: 0, pos: 1 },
+          role: 'normal',
+        },
+        {
+          id: 'Y',
+          lineTags: ['l_main'],
+          storyTime: 3,
+          presentationOrder: { chapter: 0, pos: 2 },
+          role: 'normal',
+        },
+        {
+          id: 'X__br',
+          lineTags: ['br'],
+          storyTime: 2,
+          presentationOrder: { chapter: 0, pos: 1 },
+          role: 'normal',
+          origin_ref: 'X',
+        },
+        {
+          id: 'Y__br',
+          lineTags: ['br'],
+          storyTime: 3,
+          presentationOrder: { chapter: 0, pos: 2 },
+          role: 'normal',
+          origin_ref: 'Y',
+        },
       ],
       edges: [
         causal('e1', 'P', 'X__br'),
@@ -1566,11 +2051,11 @@ describe('validateSceneGraph if-branch 自校验（Story 1.7 §3.2，warning 级
       ],
       lines: [
         { id: 'l_main', name: '主线', topology_role: 'converging', is_main_thread: true },
-        { id: 'br', name: 'IF', topology_role: 'if-branch' }
-      ]
+        { id: 'br', name: 'IF', topology_role: 'if-branch' },
+      ],
     });
     const cycleIssue = validateSceneGraph(g).find(
-      (i) => i.code === 'causal-cycle' && i.severity === 'warning'
+      (i) => i.code === 'causal-cycle' && i.severity === 'warning',
     );
     expect(cycleIssue).toBeDefined();
   });
@@ -1578,10 +2063,16 @@ describe('validateSceneGraph if-branch 自校验（Story 1.7 §3.2，warning 级
   it('side 线（番外）不触发 if-branch 自校验（无 fork/origin_ref 要求，stub）', () => {
     const g = parseGraph({
       nodes: [
-        { id: 'SIDE1', lineTags: ['l_side'], storyTime: 1, presentationOrder: { chapter: 0, pos: 0 }, role: 'normal' },
+        {
+          id: 'SIDE1',
+          lineTags: ['l_side'],
+          storyTime: 1,
+          presentationOrder: { chapter: 0, pos: 0 },
+          role: 'normal',
+        },
       ],
       edges: [],
-      lines: [{ id: 'l_side', name: '番外', topology_role: 'side' }]
+      lines: [{ id: 'l_side', name: '番外', topology_role: 'side' }],
     });
     // side 线无 fork-point / origin_ref / 自校验要求 → 无 if-branch-* issue
     expect(ifBranchIssues(g)).toEqual([]);
@@ -1590,7 +2081,7 @@ describe('validateSceneGraph if-branch 自校验（Story 1.7 §3.2，warning 级
   it('空 if-branch 线（无节点）不校验（不报 missing-fork-point）', () => {
     const g = parseGraph({
       nodes: [],
-      lines: [{ id: 'br', name: '空 IF', topology_role: 'if-branch' }]
+      lines: [{ id: 'br', name: '空 IF', topology_role: 'if-branch' }],
     });
     expect(ifBranchIssues(g)).toEqual([]);
   });
@@ -1600,19 +2091,42 @@ describe('validateSceneGraph if-branch 自校验（Story 1.7 §3.2，warning 级
     // 此时 fork-point 仍合法（P→N2__br 边在），可达性也通（N2__br→N3__br），但来源追溯断了。
     const g = parseGraph({
       nodes: [
-        { id: 'P', lineTags: ['l_main'], storyTime: 1, presentationOrder: { chapter: 0, pos: 0 }, role: 'fork-point' },
-        { id: 'N3', lineTags: ['l_main'], storyTime: 3, presentationOrder: { chapter: 0, pos: 2 }, role: 'normal' },
-        { id: 'N2__br', lineTags: ['br'], storyTime: 2, presentationOrder: { chapter: 0, pos: 1 }, role: 'normal', origin_ref: 'N2' },
-        { id: 'N3__br', lineTags: ['br'], storyTime: 3, presentationOrder: { chapter: 0, pos: 2 }, role: 'normal', origin_ref: 'N3' },
+        {
+          id: 'P',
+          lineTags: ['l_main'],
+          storyTime: 1,
+          presentationOrder: { chapter: 0, pos: 0 },
+          role: 'fork-point',
+        },
+        {
+          id: 'N3',
+          lineTags: ['l_main'],
+          storyTime: 3,
+          presentationOrder: { chapter: 0, pos: 2 },
+          role: 'normal',
+        },
+        {
+          id: 'N2__br',
+          lineTags: ['br'],
+          storyTime: 2,
+          presentationOrder: { chapter: 0, pos: 1 },
+          role: 'normal',
+          origin_ref: 'N2',
+        },
+        {
+          id: 'N3__br',
+          lineTags: ['br'],
+          storyTime: 3,
+          presentationOrder: { chapter: 0, pos: 2 },
+          role: 'normal',
+          origin_ref: 'N3',
+        },
       ],
-      edges: [
-        causal('fork_in', 'P', 'N2__br'),
-        causal('inner', 'N2__br', 'N3__br'),
-      ],
+      edges: [causal('fork_in', 'P', 'N2__br'), causal('inner', 'N2__br', 'N3__br')],
       lines: [
         { id: 'l_main', name: '主线', topology_role: 'converging', is_main_thread: true },
-        { id: 'br', name: '断源 IF', topology_role: 'if-branch' }
-      ]
+        { id: 'br', name: '断源 IF', topology_role: 'if-branch' },
+      ],
     });
     const issues = ifBranchIssues(g);
     // 仅悬空 origin_ref 报警；fork-point 合法 + 无孤儿 → 不报其他 if-branch-* issue
@@ -1627,15 +2141,40 @@ describe('validateSceneGraph if-branch 自校验（Story 1.7 §3.2，warning 级
   it('origin_ref 指向现存 canon → 不报 dangling-origin（合法 branch 拷贝）', () => {
     const g = parseGraph({
       nodes: [
-        { id: 'P', lineTags: ['l_main'], storyTime: 1, presentationOrder: { chapter: 0, pos: 0 }, role: 'fork-point' },
-        { id: 'N2', lineTags: ['l_main'], storyTime: 2, presentationOrder: { chapter: 0, pos: 1 }, role: 'normal' },
-        { id: 'N2__br', lineTags: ['br'], storyTime: 2, presentationOrder: { chapter: 0, pos: 1 }, role: 'normal', origin_ref: 'N2' },
+        {
+          id: 'P',
+          lineTags: ['l_main'],
+          storyTime: 1,
+          presentationOrder: { chapter: 0, pos: 0 },
+          role: 'fork-point',
+        },
+        {
+          id: 'N2',
+          lineTags: ['l_main'],
+          storyTime: 2,
+          presentationOrder: { chapter: 0, pos: 1 },
+          role: 'normal',
+        },
+        {
+          id: 'N2__br',
+          lineTags: ['br'],
+          storyTime: 2,
+          presentationOrder: { chapter: 0, pos: 1 },
+          role: 'normal',
+          origin_ref: 'N2',
+        },
       ],
       edges: [causal('fork_in', 'P', 'N2__br')],
       lines: [
-        { id: 'l_main', name: '主线', topology_role: 'converging', is_main_thread: true, convergence_target: 'N2' },
-        { id: 'br', name: '合法 IF', topology_role: 'if-branch' }
-      ]
+        {
+          id: 'l_main',
+          name: '主线',
+          topology_role: 'converging',
+          is_main_thread: true,
+          convergence_target: 'N2',
+        },
+        { id: 'br', name: '合法 IF', topology_role: 'if-branch' },
+      ],
     });
     expect(ifBranchIssues(g)).toEqual([]);
   });
@@ -1644,14 +2183,20 @@ describe('validateSceneGraph if-branch 自校验（Story 1.7 §3.2，warning 级
     const g = parseGraph({
       nodes: [
         // 无 origin_ref：本测试聚焦 override 降级 missing-fork-point（非来源追溯）。
-        { id: 'N2__br', lineTags: ['br'], storyTime: 2, presentationOrder: { chapter: 0, pos: 1 }, role: 'normal' },
+        {
+          id: 'N2__br',
+          lineTags: ['br'],
+          storyTime: 2,
+          presentationOrder: { chapter: 0, pos: 1 },
+          role: 'normal',
+        },
       ],
       edges: [],
       lines: [{ id: 'br', name: '孤儿 IF', topology_role: 'if-branch' }],
-      art_overrides: [{ check: 'if-branch-missing-fork-point' }]
+      art_overrides: [{ check: 'if-branch-missing-fork-point' }],
     });
     const issue = validateSceneGraph(g).find((i) => i.code === 'if-branch-missing-fork-point');
-    expect(issue?.severity).toBe('info');  // 被 override 降级
+    expect(issue?.severity).toBe('info'); // 被 override 降级
   });
 });
 
@@ -1664,8 +2209,10 @@ describe('BMad CR architecture fixes（CR-01 reachability+bridge / CR-04 collisi
   const sceneIdOf = (a: { op: string; scene?: { id?: string } }): string | undefined =>
     a.op === 'add_scene' ? a.scene?.id : undefined;
   // 取 add_edge action 的 {from, to, type}
-  const edgeOf = (a: { op: string; edge?: { from?: string; to?: string; type?: string } }):
-    { from: string; to: string; type: string } | undefined =>
+  const edgeOf = (a: {
+    op: string;
+    edge?: { from?: string; to?: string; type?: string };
+  }): { from: string; to: string; type: string } | undefined =>
     a.op === 'add_edge' && a.edge?.from && a.edge?.to && a.edge?.type
       ? { from: a.edge.from, to: a.edge.to, type: a.edge.type }
       : undefined;
@@ -1673,23 +2220,44 @@ describe('BMad CR architecture fixes（CR-01 reachability+bridge / CR-04 collisi
   // CR-01 核心：canon P(t1,role:fork-point)→X(t1)→Y(t2) 全主线，fork at P
   // 旧 storyTime>P proxy 破裂：X 等故事时不拷、Y 拷贝，Y' 无入边 → orphan/missing-fork-point 假阳性。
   // 修正：下游集改 causal-reachability（前向 BFS、丢 storyTime 过滤）+ 无 branch 内部前驱的拷贝补 P→N' 桥接边。
-  it('CR-01: 等故事时 canon P(t1)→X(t1)→Y(t2) fork 后 X\',Y\' 均拷贝 + P→X\' 桥接 + X\'→Y\' 内部边（无 orphan）', () => {
+  it("CR-01: 等故事时 canon P(t1)→X(t1)→Y(t2) fork 后 X',Y' 均拷贝 + P→X' 桥接 + X'→Y' 内部边（无 orphan）", () => {
     const g = parseGraph({
       nodes: [
-        { id: 'P', lineTags: ['l_main'], storyTime: 1, presentationOrder: { chapter: 0, pos: 0 }, role: 'fork-point' },
-        { id: 'X', lineTags: ['l_main'], storyTime: 1, presentationOrder: { chapter: 0, pos: 1 }, role: 'normal' },
-        { id: 'Y', lineTags: ['l_main'], storyTime: 2, presentationOrder: { chapter: 0, pos: 2 }, role: 'normal' },
+        {
+          id: 'P',
+          lineTags: ['l_main'],
+          storyTime: 1,
+          presentationOrder: { chapter: 0, pos: 0 },
+          role: 'fork-point',
+        },
+        {
+          id: 'X',
+          lineTags: ['l_main'],
+          storyTime: 1,
+          presentationOrder: { chapter: 0, pos: 1 },
+          role: 'normal',
+        },
+        {
+          id: 'Y',
+          lineTags: ['l_main'],
+          storyTime: 2,
+          presentationOrder: { chapter: 0, pos: 2 },
+          role: 'normal',
+        },
       ],
-      edges: [
-        causal('e_P_X', 'P', 'X'),
-        causal('e_X_Y', 'X', 'Y'),
-      ],
-      lines: [{ id: 'l_main', name: '主线', topology_role: 'converging', is_main_thread: true }]
+      edges: [causal('e_P_X', 'P', 'X'), causal('e_X_Y', 'X', 'Y')],
+      lines: [{ id: 'l_main', name: '主线', topology_role: 'converging', is_main_thread: true }],
     });
     const actions = expandForkBranch(g, {
-      op: 'fork_branch', fork_from_scene_id: 'P', branch_line_id: 'br_a', branch_line_name: 'IF'
+      op: 'fork_branch',
+      fork_from_scene_id: 'P',
+      branch_line_id: 'br_a',
+      branch_line_name: 'IF',
     });
-    const addScene = actions.map(sceneIdOf).filter((id): id is string => !!id).sort();
+    const addScene = actions
+      .map(sceneIdOf)
+      .filter((id): id is string => !!id)
+      .sort();
     // X 和 Y 都拷贝（X 等故事时，但 causally 在 P 之后 → 必须拷）
     expect(addScene).toEqual(['X__br_a', 'Y__br_a']);
 
@@ -1708,7 +2276,9 @@ describe('BMad CR architecture fixes（CR-01 reachability+bridge / CR-04 collisi
 
     // 投影后校验：无 orphan / missing-fork-point 假阳性
     const projected = applySceneGraphActions(g, actions);
-    const ifBranchIssues = validateSceneGraph(projected).filter((i) => i.code.startsWith('if-branch'));
+    const ifBranchIssues = validateSceneGraph(projected).filter((i) =>
+      i.code.startsWith('if-branch'),
+    );
     expect(ifBranchIssues).toEqual([]);
   });
 
@@ -1716,34 +2286,72 @@ describe('BMad CR architecture fixes（CR-01 reachability+bridge / CR-04 collisi
   it('CR-01: 桥接边 type 取 canon P→N 直边 type（SUSPENSE 直边 → SUSPENSE 桥接）', () => {
     const g = parseGraph({
       nodes: [
-        { id: 'P', lineTags: ['l_main'], storyTime: 1, presentationOrder: { chapter: 0, pos: 0 }, role: 'fork-point' },
-        { id: 'N2', lineTags: ['l_main'], storyTime: 1, presentationOrder: { chapter: 0, pos: 1 }, role: 'normal' },
+        {
+          id: 'P',
+          lineTags: ['l_main'],
+          storyTime: 1,
+          presentationOrder: { chapter: 0, pos: 0 },
+          role: 'fork-point',
+        },
+        {
+          id: 'N2',
+          lineTags: ['l_main'],
+          storyTime: 1,
+          presentationOrder: { chapter: 0, pos: 1 },
+          role: 'normal',
+        },
       ],
       edges: [suspense('e_P_N2', 'P', 'N2')],
-      lines: [{ id: 'l_main', name: '主线', topology_role: 'converging', is_main_thread: true }]
+      lines: [{ id: 'l_main', name: '主线', topology_role: 'converging', is_main_thread: true }],
     });
     const actions = expandForkBranch(g, {
-      op: 'fork_branch', fork_from_scene_id: 'P', branch_line_id: 'br_a'
+      op: 'fork_branch',
+      fork_from_scene_id: 'P',
+      branch_line_id: 'br_a',
     });
     const bridge = actions.map(edgeOf).find((e) => e?.from === 'P' && e?.to === 'N2__br_a');
     expect(bridge?.type).toBe('SUSPENSE');
   });
 
   // CR-01 回归：严格递增 storyTime 仍正确（原行为不破）
-  it('CR-01 回归：canon P(t1)→A(t2)→B(t3) 严格递增 fork 后 A\',B\' 拷贝 + P→A\' + A\'→B\'', () => {
+  it("CR-01 回归：canon P(t1)→A(t2)→B(t3) 严格递增 fork 后 A',B' 拷贝 + P→A' + A'→B'", () => {
     const g = parseGraph({
       nodes: [
-        { id: 'P', lineTags: ['l_main'], storyTime: 1, presentationOrder: { chapter: 0, pos: 0 }, role: 'fork-point' },
-        { id: 'A', lineTags: ['l_main'], storyTime: 2, presentationOrder: { chapter: 0, pos: 1 }, role: 'normal' },
-        { id: 'B', lineTags: ['l_main'], storyTime: 3, presentationOrder: { chapter: 0, pos: 2 }, role: 'normal' },
+        {
+          id: 'P',
+          lineTags: ['l_main'],
+          storyTime: 1,
+          presentationOrder: { chapter: 0, pos: 0 },
+          role: 'fork-point',
+        },
+        {
+          id: 'A',
+          lineTags: ['l_main'],
+          storyTime: 2,
+          presentationOrder: { chapter: 0, pos: 1 },
+          role: 'normal',
+        },
+        {
+          id: 'B',
+          lineTags: ['l_main'],
+          storyTime: 3,
+          presentationOrder: { chapter: 0, pos: 2 },
+          role: 'normal',
+        },
       ],
       edges: [causal('e_P_A', 'P', 'A'), causal('e_A_B', 'A', 'B')],
-      lines: [{ id: 'l_main', name: '主线', topology_role: 'converging', is_main_thread: true }]
+      lines: [{ id: 'l_main', name: '主线', topology_role: 'converging', is_main_thread: true }],
     });
     const actions = expandForkBranch(g, {
-      op: 'fork_branch', fork_from_scene_id: 'P', branch_line_id: 'br_a', branch_line_name: 'IF'
+      op: 'fork_branch',
+      fork_from_scene_id: 'P',
+      branch_line_id: 'br_a',
+      branch_line_name: 'IF',
     });
-    const addScene = actions.map(sceneIdOf).filter((id): id is string => !!id).sort();
+    const addScene = actions
+      .map(sceneIdOf)
+      .filter((id): id is string => !!id)
+      .sort();
     expect(addScene).toEqual(['A__br_a', 'B__br_a']);
     const bridge = actions.map(edgeOf).find((e) => e?.from === 'P' && e?.to === 'A__br_a');
     expect(bridge).toBeDefined();
@@ -1755,21 +2363,38 @@ describe('BMad CR architecture fixes（CR-01 reachability+bridge / CR-04 collisi
   });
 
   // CR-01 fan-out 保留：canon P→X, P→Y（双 direct downstream，无交叉）→ 桥接保 fan-out（P→X' + P→Y'）
-  it('CR-01 fan-out：canon P→X + P→Y（X,Y 均无 branch 内部前驱）→ 双桥接 P→X\' + P→Y\'', () => {
+  it("CR-01 fan-out：canon P→X + P→Y（X,Y 均无 branch 内部前驱）→ 双桥接 P→X' + P→Y'", () => {
     const g = parseGraph({
       nodes: [
-        { id: 'P', lineTags: ['l_main'], storyTime: 1, presentationOrder: { chapter: 0, pos: 0 }, role: 'fork-point' },
-        { id: 'X', lineTags: ['l_main'], storyTime: 2, presentationOrder: { chapter: 0, pos: 1 }, role: 'normal' },
-        { id: 'Y', lineTags: ['l_main'], storyTime: 2, presentationOrder: { chapter: 0, pos: 2 }, role: 'normal' },
+        {
+          id: 'P',
+          lineTags: ['l_main'],
+          storyTime: 1,
+          presentationOrder: { chapter: 0, pos: 0 },
+          role: 'fork-point',
+        },
+        {
+          id: 'X',
+          lineTags: ['l_main'],
+          storyTime: 2,
+          presentationOrder: { chapter: 0, pos: 1 },
+          role: 'normal',
+        },
+        {
+          id: 'Y',
+          lineTags: ['l_main'],
+          storyTime: 2,
+          presentationOrder: { chapter: 0, pos: 2 },
+          role: 'normal',
+        },
       ],
-      edges: [
-        causal('e_P_X', 'P', 'X'),
-        causal('e_P_Y', 'P', 'Y'),
-      ],
-      lines: [{ id: 'l_main', name: '主线', topology_role: 'converging', is_main_thread: true }]
+      edges: [causal('e_P_X', 'P', 'X'), causal('e_P_Y', 'P', 'Y')],
+      lines: [{ id: 'l_main', name: '主线', topology_role: 'converging', is_main_thread: true }],
     });
     const actions = expandForkBranch(g, {
-      op: 'fork_branch', fork_from_scene_id: 'P', branch_line_id: 'br_a'
+      op: 'fork_branch',
+      fork_from_scene_id: 'P',
+      branch_line_id: 'br_a',
     });
     const bridges = actions.map(edgeOf).filter((e) => e?.from === 'P');
     expect(bridges).toHaveLength(2);
@@ -1781,14 +2406,31 @@ describe('BMad CR architecture fixes（CR-01 reachability+bridge / CR-04 collisi
   it('CR-04: branch_line_id 碰撞既有 converging 线 → 跳过 add_line，topology_role 不被改写为 if-branch', () => {
     const g = parseGraph({
       nodes: [
-        { id: 'P', lineTags: ['l_conv'], storyTime: 1, presentationOrder: { chapter: 0, pos: 0 }, role: 'fork-point' },
-        { id: 'N2', lineTags: ['l_conv'], storyTime: 2, presentationOrder: { chapter: 0, pos: 1 }, role: 'normal' },
+        {
+          id: 'P',
+          lineTags: ['l_conv'],
+          storyTime: 1,
+          presentationOrder: { chapter: 0, pos: 0 },
+          role: 'fork-point',
+        },
+        {
+          id: 'N2',
+          lineTags: ['l_conv'],
+          storyTime: 2,
+          presentationOrder: { chapter: 0, pos: 1 },
+          role: 'normal',
+        },
       ],
       edges: [causal('e1', 'P', 'N2')],
-      lines: [{ id: 'l_conv', name: '收敛主线', topology_role: 'converging', is_main_thread: true }]
+      lines: [
+        { id: 'l_conv', name: '收敛主线', topology_role: 'converging', is_main_thread: true },
+      ],
     });
     const actions = expandForkBranch(g, {
-      op: 'fork_branch', fork_from_scene_id: 'P', branch_line_id: 'l_conv', branch_line_name: '不应覆盖'
+      op: 'fork_branch',
+      fork_from_scene_id: 'P',
+      branch_line_id: 'l_conv',
+      branch_line_name: '不应覆盖',
     });
     // 不发 add_line（避免覆盖既有 converging 线身份）
     expect(actions.filter((a) => a.op === 'add_line')).toHaveLength(0);
@@ -1805,20 +2447,37 @@ describe('BMad CR architecture fixes（CR-01 reachability+bridge / CR-04 collisi
   it('CR-04 边界：branch_line_id 已是 if-branch → add_line 正常发（幂等）', () => {
     const g = parseGraph({
       nodes: [
-        { id: 'P', lineTags: ['l_main'], storyTime: 1, presentationOrder: { chapter: 0, pos: 0 }, role: 'fork-point' },
-        { id: 'N2', lineTags: ['l_main'], storyTime: 2, presentationOrder: { chapter: 0, pos: 1 }, role: 'normal' },
+        {
+          id: 'P',
+          lineTags: ['l_main'],
+          storyTime: 1,
+          presentationOrder: { chapter: 0, pos: 0 },
+          role: 'fork-point',
+        },
+        {
+          id: 'N2',
+          lineTags: ['l_main'],
+          storyTime: 2,
+          presentationOrder: { chapter: 0, pos: 1 },
+          role: 'normal',
+        },
       ],
       edges: [causal('e1', 'P', 'N2')],
       lines: [
         { id: 'l_main', name: '主线', topology_role: 'converging', is_main_thread: true },
-        { id: 'br_a', name: '旧 IF', topology_role: 'if-branch' }
-      ]
+        { id: 'br_a', name: '旧 IF', topology_role: 'if-branch' },
+      ],
     });
     const actions = expandForkBranch(g, {
-      op: 'fork_branch', fork_from_scene_id: 'P', branch_line_id: 'br_a', branch_line_name: '新 IF 名'
+      op: 'fork_branch',
+      fork_from_scene_id: 'P',
+      branch_line_id: 'br_a',
+      branch_line_name: '新 IF 名',
     });
-    const addLine = actions.find((a) => a.op === 'add_line') as { line: { name?: string } } | undefined;
-    expect(addLine).toBeDefined();  // 已是 if-branch，仍发 add_line（幂等更新）
+    const addLine = actions.find((a) => a.op === 'add_line') as
+      | { line: { name?: string } }
+      | undefined;
+    expect(addLine).toBeDefined(); // 已是 if-branch，仍发 add_line（幂等更新）
     expect(addLine?.line.name).toBe('新 IF 名');
   });
 });
@@ -1848,7 +2507,10 @@ describe('isSceneInEpisode（Story 1.8 M:N 单源匹配 helper）', () => {
   it('presentationSpans M:N 命中（跨章场含目标 episode，1.8）', () => {
     const n = scene4({
       id: 's1',
-      presentationSpans: [{ episodeId: 'ep1', pos: 0 }, { episodeId: 'ep2', pos: 0 }],
+      presentationSpans: [
+        { episodeId: 'ep1', pos: 0 },
+        { episodeId: 'ep2', pos: 0 },
+      ],
     });
     expect(isSceneInEpisode(n, 'ep1')).toBe(true);
     expect(isSceneInEpisode(n, 'ep2')).toBe(true);
@@ -1882,11 +2544,52 @@ describe('selectScenesForEpisode（Story 4.1 §3.1 scene 精选，结构面投�
   function buildGraph(): SceneGraph {
     return parseGraph({
       nodes: [
-        { id: 's_direct', episodeId: 'ep2', storyTime: 0, presentationOrder: { chapter: 1, pos: 0 }, role: 'core-anchor', lineTags: ['l_main'], outcomeType: '惨胜', pacingRole: '高潮', actRef: 'act1' },
-        { id: 's_span_hit', storyTime: 1, presentationOrder: { chapter: 1, pos: 1 }, role: 'normal', lineTags: ['l_side'], presentationSpans: [{ episodeId: 'ep1', pos: 0 }, { episodeId: 'ep2', pos: 0 }] },
-        { id: 's_span_only', storyTime: 2, presentationOrder: { chapter: 1, pos: 2 }, role: 'normal', presentationSpans: [{ episodeId: 'ep2', pos: 0 }] },
-        { id: 's_other', episodeId: 'ep1', storyTime: 3, presentationOrder: { chapter: 0, pos: 0 }, role: 'normal' },
-        { id: 's_span_miss', storyTime: 4, presentationOrder: { chapter: 0, pos: 1 }, role: 'normal', presentationSpans: [{ episodeId: 'ep1', pos: 0 }, { episodeId: 'ep3', pos: 0 }] },
+        {
+          id: 's_direct',
+          episodeId: 'ep2',
+          storyTime: 0,
+          presentationOrder: { chapter: 1, pos: 0 },
+          role: 'core-anchor',
+          lineTags: ['l_main'],
+          outcomeType: '惨胜',
+          pacingRole: '高潮',
+          actRef: 'act1',
+        },
+        {
+          id: 's_span_hit',
+          storyTime: 1,
+          presentationOrder: { chapter: 1, pos: 1 },
+          role: 'normal',
+          lineTags: ['l_side'],
+          presentationSpans: [
+            { episodeId: 'ep1', pos: 0 },
+            { episodeId: 'ep2', pos: 0 },
+          ],
+        },
+        {
+          id: 's_span_only',
+          storyTime: 2,
+          presentationOrder: { chapter: 1, pos: 2 },
+          role: 'normal',
+          presentationSpans: [{ episodeId: 'ep2', pos: 0 }],
+        },
+        {
+          id: 's_other',
+          episodeId: 'ep1',
+          storyTime: 3,
+          presentationOrder: { chapter: 0, pos: 0 },
+          role: 'normal',
+        },
+        {
+          id: 's_span_miss',
+          storyTime: 4,
+          presentationOrder: { chapter: 0, pos: 1 },
+          role: 'normal',
+          presentationSpans: [
+            { episodeId: 'ep1', pos: 0 },
+            { episodeId: 'ep3', pos: 0 },
+          ],
+        },
       ],
       edges: [],
       lines: [],
@@ -1973,15 +2676,47 @@ describe('reverse-ref 原语（scenesByAssetRef / scenesByLine / linesByAssetRef
   function buildReverseRefGraph(): SceneGraph {
     return parseGraph({
       nodes: [
-        { id: 's_a', storyTime: 0, presentationOrder: { chapter: 0, pos: 0 }, role: 'core-anchor', lineTags: ['l_main'], assetRefs: ['char_erina', 'loc_tavern'] },
-        { id: 's_b', storyTime: 1, presentationOrder: { chapter: 0, pos: 1 }, role: 'normal', lineTags: ['l_side'], assetRefs: ['char_erina'] },
-        { id: 's_c', storyTime: 2, presentationOrder: { chapter: 1, pos: 0 }, role: 'normal', lineTags: ['l_main', 'l_side'] },
-        { id: 's_d', storyTime: 3, presentationOrder: { chapter: 1, pos: 1 }, role: 'normal', lineTags: [], assetRefs: ['prop_sword'] },
+        {
+          id: 's_a',
+          storyTime: 0,
+          presentationOrder: { chapter: 0, pos: 0 },
+          role: 'core-anchor',
+          lineTags: ['l_main'],
+          assetRefs: ['char_erina', 'loc_tavern'],
+        },
+        {
+          id: 's_b',
+          storyTime: 1,
+          presentationOrder: { chapter: 0, pos: 1 },
+          role: 'normal',
+          lineTags: ['l_side'],
+          assetRefs: ['char_erina'],
+        },
+        {
+          id: 's_c',
+          storyTime: 2,
+          presentationOrder: { chapter: 1, pos: 0 },
+          role: 'normal',
+          lineTags: ['l_main', 'l_side'],
+        },
+        {
+          id: 's_d',
+          storyTime: 3,
+          presentationOrder: { chapter: 1, pos: 1 },
+          role: 'normal',
+          lineTags: [],
+          assetRefs: ['prop_sword'],
+        },
       ],
       edges: [],
       lines: [
         { id: 'l_main', name: '主线', topology_role: 'converging', thread_ref: 'char_erina' },
-        { id: 'l_side', name: '副线', topology_role: 'parallel-worldview', thread_ref: 'loc_tavern' },
+        {
+          id: 'l_side',
+          name: '副线',
+          topology_role: 'parallel-worldview',
+          thread_ref: 'loc_tavern',
+        },
         { id: 'l_float', name: '浮线', topology_role: 'converging' },
       ],
     });
@@ -1993,9 +2728,17 @@ describe('reverse-ref 原语（scenesByAssetRef / scenesByLine / linesByAssetRef
     expect(result.map((d) => d.id)).toEqual(['s_a', 's_b']);
     // 投影为 SceneStructureDigest（含结构字段，非全量 dump）
     expect(result[0]).toEqual({
-      id: 's_a', role: 'core-anchor', lineTags: ['l_main'], storyTime: 0, storyTimeLabel: undefined,
-      presentationOrder: { chapter: 0, pos: 0 }, presentationSpans: undefined, episodeId: undefined,
-      outcomeType: undefined, pacingRole: undefined, actRef: undefined,
+      id: 's_a',
+      role: 'core-anchor',
+      lineTags: ['l_main'],
+      storyTime: 0,
+      storyTimeLabel: undefined,
+      presentationOrder: { chapter: 0, pos: 0 },
+      presentationSpans: undefined,
+      episodeId: undefined,
+      outcomeType: undefined,
+      pacingRole: undefined,
+      actRef: undefined,
     });
   });
 
@@ -2035,15 +2778,23 @@ describe('reverse-ref 原语（scenesByAssetRef / scenesByLine / linesByAssetRef
     expect(result.map((l) => l.id)).toEqual(['l_main']);
     // 投影为 SceneLineDigest（结构子集）
     expect(result[0]).toEqual({
-      id: 'l_main', name: '主线', topology_role: 'converging',
-      thread_ref: 'char_erina', convergence_target: undefined, mice_type: undefined,
+      id: 'l_main',
+      name: '主线',
+      topology_role: 'converging',
+      thread_ref: 'char_erina',
+      convergence_target: undefined,
+      mice_type: undefined,
     });
   });
 
   it('linesByAssetRef：无 thread_ref 的线（floating）不被命中', () => {
     // l_float 无 thread_ref → 不被任何 assetId 命中
-    expect(linesByAssetRef(buildReverseRefGraph(), 'char_erina').map((l) => l.id)).not.toContain('l_float');
-    expect(linesByAssetRef(buildReverseRefGraph(), 'loc_tavern').map((l) => l.id)).toEqual(['l_side']);
+    expect(linesByAssetRef(buildReverseRefGraph(), 'char_erina').map((l) => l.id)).not.toContain(
+      'l_float',
+    );
+    expect(linesByAssetRef(buildReverseRefGraph(), 'loc_tavern').map((l) => l.id)).toEqual([
+      'l_side',
+    ]);
   });
 
   // ── graceful（缺省入参 → []）──
@@ -2064,5 +2815,586 @@ describe('reverse-ref 原语（scenesByAssetRef / scenesByLine / linesByAssetRef
     expect(byAsset).toEqual(['s_a', 's_b']); // s_a 在 s_b 前（nodes 原序）
     const byLine = scenesByLine(buildReverseRefGraph(), 'l_main').map((d) => d.id);
     expect(byLine).toEqual(['s_a', 's_c']);
+  });
+});
+
+// ─────────────────────────────────────────────────────────────────────────────
+// task 09-23-e9-followup-fixes W2 战线 C：findDanglingSceneRefs（cross-field 悬空引用检测，
+// findDangling* 家族——info_release entries + promise beats 的 sceneRef ∉ sceneGraph.nodes[].id）。
+// ─────────────────────────────────────────────────────────────────────────────
+describe('findDanglingSceneRefs（cross-field sceneRef 存在性检查）', () => {
+  const graph = parseGraph({ nodes: [node('s1'), node('s2')], edges: [] });
+
+  const infoEntry = (id: string, sceneRef: string, notes?: string) => ({
+    id,
+    sceneRef,
+    ...(notes !== undefined ? { notes } : {}),
+  });
+  const beat = (id: string, promiseId: string, sceneRef: string, note?: string) => ({
+    id,
+    promiseId,
+    sceneRef,
+    kind: 'plant' as const,
+    ...(note !== undefined ? { note } : {}),
+  });
+
+  it('三态之全对上：所有 sceneRef 都解析到现存场景 → 空数组', () => {
+    expect(
+      findDanglingSceneRefs({
+        infoRelease: { entries: [infoEntry('ir-1', 's1'), infoEntry('ir-2', 's2')] },
+        promiseLedger: { beats: [beat('p1::s1', 'p1', 's1')] },
+        sceneGraph: graph,
+      }),
+    ).toEqual([]);
+  });
+
+  it('三态之部分悬空：只报 ∉ nodes[].id 的条目，field/ownerHint/note 逐条对应', () => {
+    const dangling = findDanglingSceneRefs({
+      infoRelease: {
+        entries: [
+          infoEntry('ir-ok', 's1'),
+          infoEntry('ir-dangling', 'courtyard-confession', '提前透露身世'),
+        ],
+      },
+      promiseLedger: {
+        beats: [beat('p1::s2', 'p1', 's2'), beat('p2::gate-duel', 'p2', 'gate-duel')],
+      },
+      sceneGraph: graph,
+    });
+    expect(dangling).toEqual([
+      {
+        field: 'info_release_map',
+        refId: 'courtyard-confession',
+        ownerHint: 'ir-dangling',
+        note: '提前透露身世',
+      },
+      { field: 'promise_ledger', refId: 'gate-duel', ownerHint: 'p2::gate-duel' },
+    ]);
+  });
+
+  it('三态之空集：零 entries / 零 beats → 空数组（不问 graph 形态）', () => {
+    expect(
+      findDanglingSceneRefs({ infoRelease: {}, promiseLedger: {}, sceneGraph: graph }),
+    ).toEqual([]);
+    expect(findDanglingSceneRefs({ sceneGraph: graph })).toEqual([]);
+  });
+
+  it('promise beat 自然键形态（projector `${promiseId}::${sceneRef}` 生成 id）照常检出，ownerHint = beat.id', () => {
+    const dangling = findDanglingSceneRefs({
+      promiseLedger: { beats: [beat('p9::占位-埋点', 'p9', '占位-埋点')] },
+      sceneGraph: graph,
+    });
+    expect(dangling).toHaveLength(1);
+    expect(dangling[0]).toMatchObject({
+      field: 'promise_ledger',
+      refId: '占位-埋点',
+      ownerHint: 'p9::占位-埋点',
+    });
+  });
+
+  it('scene_graph 读失败/损坏（nodes 非数组）→ [] 不产议题（无从判定 ≠ 全悬空，防假阳性）', () => {
+    const inputs = {
+      infoRelease: { entries: [infoEntry('ir-1', 'nowhere')] },
+      promiseLedger: { beats: [beat('b1', 'p1', 'nowhere')] },
+    };
+    for (const badGraph of [undefined, null, 'corrupt', 42, {}, { nodes: 'not-an-array' }]) {
+      expect(findDanglingSceneRefs({ ...inputs, sceneGraph: badGraph })).toEqual([]);
+    }
+  });
+
+  it('单 field 读失败跳过该 field，另一 field 照判（best-effort 读通道语义）', () => {
+    expect(
+      findDanglingSceneRefs({
+        infoRelease: null, // info_release 读失败
+        promiseLedger: { beats: [beat('b1', 'p1', 'nowhere')] },
+        sceneGraph: graph,
+      }),
+    ).toEqual([{ field: 'promise_ledger', refId: 'nowhere', ownerHint: 'b1' }]);
+    expect(
+      findDanglingSceneRefs({
+        infoRelease: { entries: [infoEntry('ir-1', 'nowhere')] },
+        promiseLedger: undefined, // promise 读失败
+        sceneGraph: graph,
+      }),
+    ).toEqual([{ field: 'info_release_map', refId: 'nowhere', ownerHint: 'ir-1' }]);
+  });
+
+  it('空 nodes 数组是合法判定基线：fresh 项目没建场，占位引用全悬空', () => {
+    const emptyGraph = parseGraph({ nodes: [], edges: [] });
+    const dangling = findDanglingSceneRefs({
+      infoRelease: { entries: [infoEntry('ir-1', '开场-酒馆')] },
+      promiseLedger: { beats: [beat('b1', 'p1', '开场-酒馆')] },
+      sceneGraph: emptyGraph,
+    });
+    expect(dangling).toHaveLength(2);
+    expect(dangling.map((d) => d.field)).toEqual(['info_release_map', 'promise_ledger']);
+  });
+
+  it('同一占位 id 被多条条目引用 → 逐条报（每条都要自己的改写，不去重）', () => {
+    const dangling = findDanglingSceneRefs({
+      infoRelease: { entries: [infoEntry('ir-1', 'x'), infoEntry('ir-2', 'x')] },
+      sceneGraph: graph,
+    });
+    expect(dangling.map((d) => d.ownerHint)).toEqual(['ir-1', 'ir-2']);
+  });
+
+  it('schema 解析后的完整 map / registry 输入同判定（读通道两类形态兼容）', () => {
+    const map = infoReleaseMapSchema.parse({
+      entries: [
+        { id: 'ir-1', sceneRef: 's1' },
+        { id: 'ir-2', sceneRef: 'ghost' },
+      ],
+    });
+    const registry = promiseRegistrySchema.parse({
+      promises: [{ id: 'p1', title: 'T', summary: 'S' }],
+      beats: [{ id: 'p1::ghost', promiseId: 'p1', sceneRef: 'ghost', kind: 'plant' }],
+    });
+    const dangling = findDanglingSceneRefs({
+      infoRelease: map,
+      promiseLedger: registry,
+      sceneGraph: graph,
+    });
+    expect(dangling).toHaveLength(2);
+    expect(dangling.map((d) => d.refId)).toEqual(['ghost', 'ghost']);
+  });
+
+  // ── CR-4：空/空白 sceneRef 跳过 + 缺 id ownerHint 回退（可判定性归一，仍纯存在性）──
+
+  it('CR-4：空串/纯空白 sceneRef 不是引用 → 跳过检测（entry + beat 两态同跳）', () => {
+    const dangling = findDanglingSceneRefs({
+      infoRelease: {
+        entries: [
+          infoEntry('ir-empty', ''), // 空串
+          infoEntry('ir-blank', '   '), // 纯空白
+          infoEntry('ir-ok', 's1'), // 对照组：在场引用
+        ],
+      },
+      promiseLedger: {
+        beats: [
+          beat('b-empty', 'p1', ''), // 空串
+          beat('b-blank', 'p1', ' \t\n '), // 纯空白
+        ],
+      },
+      sceneGraph: graph,
+    });
+    // '' ∉ nodes 恒真——旧实现会把空串产成 refId='' 的假悬空行；修复后全部跳过不判
+    expect(dangling).toEqual([]);
+  });
+
+  it('CR-4：条目缺 id / id 非字符串 / 空串 id → ownerHint 回退「未命名条目」（防空锚渲染）', () => {
+    const dangling = findDanglingSceneRefs({
+      infoRelease: {
+        entries: [
+          { sceneRef: 'ghost-a' }, // 缺 id
+          { sceneRef: 'ghost-b', id: 42 }, // id 非字符串
+          { sceneRef: 'ghost-c', id: '' }, // 空串 id
+        ],
+      },
+      promiseLedger: {
+        beats: [{ promiseId: 'p9', sceneRef: 'ghost-d', kind: 'plant' }], // 缺 id
+      },
+      sceneGraph: graph,
+    });
+    expect(dangling.map((d) => d.ownerHint)).toEqual([
+      '未命名条目',
+      '未命名条目',
+      '未命名条目',
+      '未命名条目',
+    ]);
+    // refId 不受 ownerHint 回退影响（悬空检测本体不变）
+    expect(dangling.map((d) => d.refId)).toEqual(['ghost-a', 'ghost-b', 'ghost-c', 'ghost-d']);
+  });
+});
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Wave 8 V3：五族 22 子型正交图分析（inferPlotLineFamily + analyzeFiveFamilyPlotLines）
+// ─────────────────────────────────────────────────────────────────────────────
+describe('Wave 8 V3 — inferPlotLineFamily（五族 22 子型确定性推导，与 MICE 正交共存）', () => {
+  it('覆盖全部 22 个 PLOT_LINE_FUNCTION_VOCAB 子型，精准映射至 5 大家族', () => {
+    const counts = { continuous: 0, prerequisite: 0, delayed: 0, foreshadowing: 0, pacing_side: 0 };
+    for (const entry of PLOT_LINE_FUNCTION_VOCAB) {
+      const family = inferPlotLineFamily({ line_function: entry.value });
+      expect(family, `line_function=${entry.value}`).toBeDefined();
+      counts[family!] += 1;
+    }
+    expect(counts).toEqual({
+      continuous: 4,
+      prerequisite: 5,
+      delayed: 5,
+      foreshadowing: 3,
+      pacing_side: 5,
+    });
+  });
+
+  it('显式 line_family 优先于 line_function，支持开放前缀自拟值，且绝不从 MICE/topology 猜测', () => {
+    expect(inferPlotLineFamily({ line_family: 'delayed', line_function: '前提线·能力前提' })).toBe(
+      'delayed',
+    );
+    expect(inferPlotLineFamily({ line_function: '前提线·自拟特殊凭证' })).toBe('prerequisite');
+    expect(inferPlotLineFamily({ line_function: 'prerequisite:资源积累' })).toBe('prerequisite');
+    expect(inferPlotLineFamily({ line_function: '节奏支线·酒馆听书' })).toBe('pacing_side');
+    expect(inferPlotLineFamily({ line_function: 'continuous:upgrade' })).toBe('continuous');
+    expect(
+      inferPlotLineFamily({ line_function: undefined, line_family: undefined }),
+    ).toBeUndefined();
+    expect(inferPlotLineFamily({ line_function: '完全自定义的自由标签' })).toBeUndefined();
+    expect(inferPlotLineFamily(null)).toBeUndefined();
+  });
+});
+
+describe('Wave 8 V3 — analyzeFiveFamilyPlotLines（四项前提供能图检 + 沉默步频 + freeform 豁免）', () => {
+  const mkNode = (
+    id: string,
+    lineTags: string[],
+    chapter: number,
+    storyTime = chapter,
+    episodeId?: string,
+  ) => ({
+    id,
+    lineTags,
+    storyTime,
+    presentationOrder: { chapter, pos: 0 },
+    ...(episodeId ? { episodeId } : {}),
+  });
+
+  it('健康五族供能网：零 issue，前提线状态为 supplied，统计分布准确', () => {
+    const g = parseGraph({
+      lines: [
+        {
+          id: 'l_main',
+          name: '主线升级',
+          topology_role: 'converging',
+          mice_type: '事件',
+          line_function: '持续线·递进连续',
+          cadence_chapters: 5,
+          convergence_target: 's_boss',
+        },
+        {
+          id: 'l_prereq',
+          name: '寻宝前提线',
+          topology_role: 'converging',
+          line_function: '前提线·工具前提',
+          supplies_prerequisite_for: ['l_main'],
+          payoff_prerequisite_for_units: ['u_boss'],
+          convergence_target: 's_boss',
+        },
+        {
+          id: 'l_delayed',
+          name: '仇家追杀线',
+          topology_role: 'converging',
+          line_function: '延时线·任务延迟',
+          cadence_chapters: 8,
+          convergence_target: 's_boss',
+        },
+      ],
+      nodes: [
+        mkNode('s_open', ['l_main'], 1, 1, 'ep_1'),
+        mkNode('s_treasure', ['l_prereq'], 3, 3, 'ep_3'),
+        mkNode('s_threat', ['l_delayed'], 4, 4, 'ep_4'),
+        mkNode('s_boss', ['l_main', 'l_prereq', 'l_delayed'], 6, 6, 'ep_6'),
+      ],
+      edges: [
+        causal('e1', 's_open', 's_boss'),
+        causal('e2', 's_treasure', 's_boss'),
+        causal('e3', 's_threat', 's_boss'),
+      ],
+    });
+
+    const report = analyzeFiveFamilyPlotLines({
+      graph: g,
+      outline: { phases: [{ id: 'p1', story_units: [{ id: 'u_boss', title: '宗门决战' }] }] },
+      episodes: [
+        { id: 'ep_1', index: 1 },
+        { id: 'ep_3', index: 3 },
+        { id: 'ep_4', index: 4 },
+        { id: 'ep_6', index: 6, unit_ref: 'u_boss', unit_phase: 'climax' },
+      ],
+      currentEpisodeIndex: 6,
+    });
+
+    expect(report.issues).toEqual([]);
+    expect(report.lines.find((l) => l.lineId === 'l_prereq')?.prerequisiteSupplyStatus).toBe(
+      'supplied',
+    );
+    expect(report.stats.lineCountByFamily.continuous).toBe(1);
+    expect(report.stats.lineCountByFamily.prerequisite).toBe(1);
+    expect(report.stats.lineCountByFamily.delayed).toBe(1);
+    expect(report.stats.totalLines).toBe(3);
+  });
+
+  it('检验 1：prerequisite_dangling_target 捕获悬空线/节点及提供大纲时的悬空单元（无大纲时不误报单元引用）', () => {
+    const g = parseGraph({
+      lines: [
+        {
+          id: 'l_prereq',
+          name: '悬空前提线',
+          topology_role: 'side',
+          line_family: 'prerequisite',
+          supplies_prerequisite_for: ['l_ghost_line'],
+          payoff_prerequisite_for_units: ['u_missing'],
+        },
+      ],
+      nodes: [mkNode('s1', ['l_prereq'], 2)],
+      edges: [],
+    });
+
+    const withoutOutline = analyzeFiveFamilyPlotLines({ graph: g });
+    const withoutOutlineCodes = withoutOutline.issues.map((i) => `${i.code}:${i.targetId}`);
+    expect(withoutOutlineCodes).toEqual(['prerequisite_dangling_target:l_ghost_line']);
+
+    const withOutline = analyzeFiveFamilyPlotLines({
+      graph: g,
+      outline: { phases: [{ id: 'p1', story_units: [{ id: 'u_real', title: '真实单元' }] }] },
+    });
+    const withOutlineCodes = withOutline.issues.map((i) => `${i.code}:${i.targetId}`);
+    expect(withOutlineCodes).toEqual([
+      'prerequisite_dangling_target:l_ghost_line',
+      'prerequisite_dangling_target:u_missing',
+    ]);
+    expect(withOutline.lines[0].prerequisiteSupplyStatus).toBe('dangling');
+  });
+
+  it('检验 2：prerequisite_cycle 捕获两线互锁环与自环（error 级）', () => {
+    const g = parseGraph({
+      lines: [
+        {
+          id: 'l_a',
+          name: '前提A',
+          topology_role: 'side',
+          line_family: 'prerequisite',
+          supplies_prerequisite_for: ['l_b'],
+        },
+        {
+          id: 'l_b',
+          name: '前提B',
+          topology_role: 'side',
+          line_family: 'prerequisite',
+          supplies_prerequisite_for: ['l_a'],
+        },
+        {
+          id: 'l_self',
+          name: '自环前提',
+          topology_role: 'side',
+          line_family: 'prerequisite',
+          supplies_prerequisite_for: ['l_self'],
+        },
+      ],
+      nodes: [],
+      edges: [],
+    });
+
+    const report = analyzeFiveFamilyPlotLines({ graph: g });
+    const cycleIssues = report.issues.filter((i) => i.code === 'prerequisite_cycle');
+    expect(cycleIssues).toHaveLength(2);
+    expect(cycleIssues.every((i) => i.severity === 'error')).toBe(true);
+    expect(report.lines.every((l) => l.prerequisiteSupplyStatus === 'cycle')).toBe(true);
+  });
+
+  it('检验 3：orphan_prerequisite_line 捕获孤立无消费前提线，并遵守线级 freeform_override 豁免', () => {
+    const g = parseGraph({
+      lines: [
+        {
+          id: 'l_orphan',
+          name: '无消费副本线',
+          topology_role: 'side',
+          line_function: '前提线·信息前提',
+        },
+        {
+          id: 'l_orphan_exempt',
+          name: '刻意留白探索线',
+          topology_role: 'side',
+          line_function: '前提线·条件前提',
+          freeform_override: true,
+        },
+      ],
+      nodes: [],
+      edges: [],
+    });
+
+    const report = analyzeFiveFamilyPlotLines({ graph: g });
+    expect(report.issues).toHaveLength(1);
+    expect(report.issues[0].code).toBe('orphan_prerequisite_line');
+    expect(report.issues[0].lineId).toBe('l_orphan');
+    expect(report.lines.find((l) => l.lineId === 'l_orphan')?.prerequisiteSupplyStatus).toBe(
+      'orphan',
+    );
+    expect(report.lines.find((l) => l.lineId === 'l_orphan_exempt')?.freeformExempted).toBe(true);
+  });
+
+  it('检验 4：prerequisite_delivered_too_late 捕获线到线（按章与按 storyTime）及线到单元高潮的时序倒置', () => {
+    const g = parseGraph({
+      lines: [
+        {
+          id: 'l_main',
+          name: '主线决战',
+          topology_role: 'converging',
+          line_family: 'continuous',
+          convergence_target: 's_main_climax',
+        },
+        {
+          id: 'l_late_line',
+          name: '迟到法宝线',
+          topology_role: 'side',
+          line_family: 'prerequisite',
+          supplies_prerequisite_for: ['l_main'],
+        },
+        {
+          id: 'l_late_unit',
+          name: '迟到情报线',
+          topology_role: 'side',
+          line_family: 'prerequisite',
+          payoff_prerequisite_for_units: ['u_exam'],
+        },
+      ],
+      nodes: [
+        mkNode('s_main_climax', ['l_main'], 5, 5, 'ep_5'),
+        mkNode('s_late_item', ['l_late_line'], 8, 8, 'ep_8'),
+        mkNode('s_late_intel', ['l_late_unit'], 7, 7, 'ep_7'),
+      ],
+      edges: [],
+    });
+
+    const report = analyzeFiveFamilyPlotLines({
+      graph: g,
+      outline: { phases: [{ id: 'p1', story_units: [{ id: 'u_exam', title: '宗门考核' }] }] },
+      episodes: [
+        { id: 'ep_5', index: 5, unit_ref: 'u_exam', unit_phase: 'climax' },
+        { id: 'ep_6', index: 6, unit_ref: 'u_exam', unit_phase: 'harvest' },
+        { id: 'ep_7', index: 7 },
+        { id: 'ep_8', index: 8 },
+      ],
+      currentEpisodeIndex: 8,
+    });
+
+    const lateIssues = report.issues.filter((i) => i.code === 'prerequisite_delivered_too_late');
+    expect(lateIssues).toHaveLength(2);
+    expect(lateIssues.map((i) => `${i.lineId}->${i.targetId}`).sort()).toEqual([
+      'l_late_line->l_main',
+      'l_late_unit->u_exam',
+    ]);
+
+    // 纯 storyTime 倒置（章节号均为 0）同样捕获
+    const storyTimeGraph = parseGraph({
+      lines: [
+        { id: 'l_target', name: '目标线', topology_role: 'side', line_family: 'continuous' },
+        {
+          id: 'l_st_late',
+          name: '纯故事时迟到线',
+          topology_role: 'side',
+          line_family: 'prerequisite',
+          supplies_prerequisite_for: 'l_target',
+        },
+      ],
+      nodes: [mkNode('n_t', ['l_target'], 0, 10), mkNode('n_p', ['l_st_late'], 0, 15)],
+      edges: [],
+    });
+    const stReport = analyzeFiveFamilyPlotLines({ graph: storyTimeGraph });
+    expect(stReport.issues.some((i) => i.code === 'prerequisite_delivered_too_late')).toBe(true);
+  });
+
+  it('沉默步频检测：捕获超 cadence_chapters 的 continuous/delayed 线，并严格遵守线级/章级/单元级/文学模式 freeform_override 豁免', () => {
+    const baseGraph = parseGraph({
+      lines: [
+        {
+          id: 'l_cont',
+          name: '核心成长线',
+          topology_role: 'converging',
+          line_family: 'continuous',
+          cadence_chapters: 3,
+          convergence_target: 's1',
+        },
+        {
+          id: 'l_delay',
+          name: '倒计时危机线',
+          topology_role: 'converging',
+          line_family: 'delayed',
+          cadence_chapters: 4,
+          convergence_target: 's2',
+        },
+        {
+          id: 'l_cont_freeform',
+          name: '刻意留白暗线',
+          topology_role: 'converging',
+          line_family: 'continuous',
+          cadence_chapters: 3,
+          freeform_override: true,
+          convergence_target: 's3',
+        },
+        {
+          id: 'l_side',
+          name: '日常调剂支线',
+          topology_role: 'side',
+          line_family: 'pacing_side',
+        },
+      ],
+      nodes: [
+        mkNode('s1', ['l_cont'], 2, 2, 'ep_2'),
+        mkNode('s2', ['l_delay'], 2, 2, 'ep_2'),
+        mkNode('s3', ['l_cont_freeform'], 2, 2, 'ep_2'),
+        mkNode('s_side_5', ['l_side'], 5, 5, 'ep_5'),
+        mkNode('s_side_6', ['l_side'], 6, 6, 'ep_6'),
+        mkNode('s_side_7', ['l_side'], 7, 7, 'ep_7'),
+      ],
+      edges: [],
+    });
+
+    // 1. 常规模式：l_cont (gap=5>3) 与 l_delay (gap=5>4) 告警，l_cont_freeform 豁免，且连续 3 章纯节奏支线触发候选
+    const normalReport = analyzeFiveFamilyPlotLines({
+      graph: baseGraph,
+      currentEpisodeIndex: 7,
+    });
+    const silentIssues = normalReport.issues.filter((i) => i.code === 'line_cadence_silent');
+    const silentLines = silentIssues.map((i) => i.lineId).sort();
+    expect(silentLines).toEqual(['l_cont', 'l_delay']);
+    for (const issue of silentIssues) {
+      expect(issue.suggestion).toContain('刻意破格');
+      expect(issue.suggestion).not.toContain('freeform_override');
+    }
+    expect(normalReport.stats.consecutivePacingSideOnlyChapters).toBe(3);
+    expect(normalReport.stats.pacingSideOvertakeCandidate).toBe(true);
+
+    // 2. 沉默窗口内全部章节标记 freeform_override → 沉默提醒全部豁免
+    const episodeFreeformReport = analyzeFiveFamilyPlotLines({
+      graph: baseGraph,
+      episodes: [
+        { id: 'ep_2', index: 2 },
+        { id: 'ep_3', index: 3, freeform_override: true },
+        { id: 'ep_4', index: 4, freeform_override: true },
+        { id: 'ep_5', index: 5, freeform_override: true },
+        { id: 'ep_6', index: 6, freeform_override: true },
+        { id: 'ep_7', index: 7, freeform_override: true },
+      ],
+      currentEpisodeIndex: 7,
+    });
+    expect(episodeFreeformReport.issues.filter((i) => i.code === 'line_cadence_silent')).toEqual(
+      [],
+    );
+    expect(episodeFreeformReport.stats.pacingSideOvertakeCandidate).toBe(false);
+
+    // 3. literary_freeform 文学探索档 → 沉默提醒与节奏支线超窗候选静音，保留统计数据
+    const literaryReport = analyzeFiveFamilyPlotLines({
+      graph: baseGraph,
+      currentEpisodeIndex: 7,
+      structureStrictness: 'literary_freeform',
+    });
+    expect(literaryReport.issues.filter((i) => i.code === 'line_cadence_silent')).toEqual([]);
+    expect(literaryReport.stats.pacingSideOvertakeCandidate).toBe(false);
+    expect(literaryReport.stats.consecutivePacingSideOnlyChapters).toBe(3);
+  });
+
+  it('尊重 graph.art_overrides（将命中的五族 issue 降级为 info）', () => {
+    const g = parseGraph({
+      lines: [
+        { id: 'l_orphan', name: '留白前提', topology_role: 'side', line_family: 'prerequisite' },
+      ],
+      nodes: [],
+      edges: [],
+      art_overrides: [
+        { check: 'orphan_prerequisite_line', scope: 'l_orphan', reason: '刻意做开放式伏笔' },
+      ],
+    });
+    const report = analyzeFiveFamilyPlotLines({ graph: g });
+    expect(report.issues).toHaveLength(1);
+    expect(report.issues[0].severity).toBe('info');
   });
 });

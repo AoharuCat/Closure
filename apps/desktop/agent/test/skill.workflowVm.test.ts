@@ -14,11 +14,15 @@ describe('skill workflow vm', () => {
     skillDir = path.join(root, 'story-skill');
     referencePath = path.join(skillDir, 'references', 'opening-design.md');
     mkdirSync(path.dirname(referencePath), { recursive: true });
-    writeFileSync(referencePath, `# Opening Design
+    writeFileSync(
+      referencePath,
+      `# Opening Design
 
 hook line
 second line
-`, 'utf-8');
+`,
+      'utf-8',
+    );
   });
 
   afterEach(() => {
@@ -45,10 +49,25 @@ second line
         entryNodeId: 'phase-1',
         nodes: [
           { id: 'phase-1', type: 'instruction', title: 'Phase 1', content: 'Draft an opening.' },
-          { id: 'phase-1-ref', type: 'load_reference', path: 'references/opening-design.md', mode: 'summary' },
-          { id: 'phase-1-skill', type: 'delegate_skill', skillName: 'scene-expander', input: 'Expand scene beats.' },
+          {
+            id: 'phase-1-ref',
+            type: 'load_reference',
+            path: 'references/opening-design.md',
+            mode: 'summary',
+          },
+          {
+            id: 'phase-1-skill',
+            type: 'delegate_skill',
+            skillName: 'scene-expander',
+            input: 'Expand scene beats.',
+          },
           { id: 'phase-1-ask', type: 'ask_user', question: '继续吗？' },
-          { id: 'phase-1-agent', type: 'spawn_agent', agentType: 'narrative-writer', prompt: 'Write the next chapter.' },
+          {
+            id: 'phase-1-agent',
+            type: 'spawn_agent',
+            agentType: 'narrative-writer',
+            prompt: 'Write the next chapter.',
+          },
           { id: 'phase-1-checkpoint', type: 'checkpoint', label: 'phase-1-ready' },
           { id: 'finish', type: 'finish' },
         ],
@@ -110,16 +129,17 @@ second line
     });
 
     expect(result.status).toBe('completed');
-    expect(result.outputs).toEqual(expect.arrayContaining([
-      'prompt:Draft an opening.',
-      'prompt:Expand scene beats.',
-    ]));
+    expect(result.outputs).toEqual(
+      expect.arrayContaining(['prompt:Draft an opening.', 'prompt:Expand scene beats.']),
+    );
     expect(skillContext.resolvedReferences).toHaveLength(1);
     expect(skillContext.resolvedReferences[0]?.content).toContain('Opening Design');
     expect(result.pendingConfirmations).toHaveLength(1);
-    expect(result.nested).toEqual(expect.arrayContaining([
-      expect.objectContaining({ skill: 'scene-expander', status: 'completed' }),
-    ]));
+    expect(result.nested).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ skill: 'scene-expander', status: 'completed' }),
+      ]),
+    );
     expect(result.skillRunState?.currentNodeId).toBe('phase-1-ask');
     expect(result.checkpoints).not.toContain('phase-1-ready');
   });
@@ -144,7 +164,12 @@ second line
         // load_reference now precedes the instruction (compiler emits it first).
         entryNodeId: 'phase-1-ref',
         nodes: [
-          { id: 'phase-1-ref', type: 'load_reference', path: 'references/opening-design.md', mode: 'full' },
+          {
+            id: 'phase-1-ref',
+            type: 'load_reference',
+            path: 'references/opening-design.md',
+            mode: 'full',
+          },
           { id: 'phase-1', type: 'instruction', title: 'Phase 1', content: 'Draft an opening.' },
           { id: 'finish', type: 'finish' },
         ],
@@ -206,9 +231,19 @@ second line
         entryNodeId: 'phase-1',
         nodes: [
           { id: 'phase-1', type: 'instruction', title: 'Phase 1', content: 'Draft an opening.' },
-          { id: 'phase-1-ref', type: 'load_reference', path: 'references/opening-design.md', mode: 'summary' },
+          {
+            id: 'phase-1-ref',
+            type: 'load_reference',
+            path: 'references/opening-design.md',
+            mode: 'summary',
+          },
           { id: 'phase-1-ask', type: 'ask_user', question: '继续吗？' },
-          { id: 'phase-1-agent', type: 'spawn_agent', agentType: 'narrative-writer', prompt: 'Write the next chapter.' },
+          {
+            id: 'phase-1-agent',
+            type: 'spawn_agent',
+            agentType: 'narrative-writer',
+            prompt: 'Write the next chapter.',
+          },
           { id: 'phase-1-checkpoint', type: 'checkpoint', label: 'phase-1-ready' },
           { id: 'finish', type: 'finish' },
         ],
@@ -277,7 +312,9 @@ second line
       artifacts: [],
       references: [],
       resolvedReferences: [...(first.skillRunState?.resolvedReferences ?? [])],
-      referenceCache: new Map((first.skillRunState?.resolvedReferences ?? []).map((item) => [item.key, item])),
+      referenceCache: new Map(
+        (first.skillRunState?.resolvedReferences ?? []).map((item) => [item.key, item]),
+      ),
       skillRunState: first.skillRunState,
     };
 

@@ -22,7 +22,7 @@ function makeInput(extraArtifacts: Record<string, unknown> = {}): NodeRunInput {
     runId: 'run_1',
     artifacts: {
       'draft.initial': { chapterId: 'ch_1', text: '天机阁的守阁人首次现身，亮出玄铁令牌。' },
-      'chapter_brief_input': { episodeId: 'ep1', brief: {} },
+      chapter_brief_input: { episodeId: 'ep1', brief: {} },
       ...extraArtifacts,
     },
   };
@@ -30,19 +30,30 @@ function makeInput(extraArtifacts: Record<string, unknown> = {}): NodeRunInput {
 }
 
 function writeProject(dir: string, fields: Record<string, unknown> = {}): void {
-  writeFileSync(path.join(dir, 'project.yaml'), JSON.stringify({
-    meta: { id: 'p1', name: '测试小说', type: 'novel', version: 1, created_at: '2026-08-16T00:00:00Z', updated_at: '2026-08-16T00:00:00Z' },
-    name: '测试小说',
-    creative_brief: { genre: '都市奇幻', rawRequirement: 'r' },
-    world_setting: { premise: '灵气复苏' },
-    asset_cards: [{ id: 'card-1', type: 'prop', name: '玄铁令' }],
-    relationship_graph: { nodes: [], edges: [], lines: [] },
-    episode_outlines: [{ id: 'ep1', index: 3, title: '第四章' }],
-    field_metadata: {
-      asset_cards: { version: 2, source: 'user', locked: false, dependsOn: [], stale: false },
-    },
-    ...fields,
-  }), 'utf8');
+  writeFileSync(
+    path.join(dir, 'project.yaml'),
+    JSON.stringify({
+      meta: {
+        id: 'p1',
+        name: '测试小说',
+        type: 'novel',
+        version: 1,
+        created_at: '2026-08-16T00:00:00Z',
+        updated_at: '2026-08-16T00:00:00Z',
+      },
+      name: '测试小说',
+      creative_brief: { genre: '都市奇幻', rawRequirement: 'r' },
+      world_setting: { premise: '灵气复苏' },
+      asset_cards: [{ id: 'card-1', type: 'prop', name: '玄铁令' }],
+      relationship_graph: { nodes: [], edges: [], lines: [] },
+      episode_outlines: [{ id: 'ep1', index: 3, title: '第四章' }],
+      field_metadata: {
+        asset_cards: { version: 2, source: 'user', locked: false, dependsOn: [], stale: false },
+      },
+      ...fields,
+    }),
+    'utf8',
+  );
 }
 
 function validLlmJson(patches: unknown[]): string {
@@ -65,12 +76,21 @@ describe('story-sync-agent LLM 提取（Story 2.2 WP-E）', () => {
   it('LLM 成功 → story.sync 携 patches（generatedBy 强制 / chapterId 取 draft）', async () => {
     const generate = vi.fn(async () => ({
       content: validLlmJson([
-        { field: 'asset_cards', action: 'merge', data: { id: 'card-2', type: 'faction', name: '天机阁' }, fieldVersion: 2, generatedBy: 'IMPERSONATOR' },
+        {
+          field: 'asset_cards',
+          action: 'merge',
+          data: { id: 'card-2', type: 'faction', name: '天机阁' },
+          fieldVersion: 2,
+          generatedBy: 'IMPERSONATOR',
+        },
       ]),
       finishReason: 'stop',
     }));
     const { createStorySyncNode } = await import('../src/nodes/story-sync-agent');
-    const node = createStorySyncNode({ llm: { generate: generate as unknown as GenerateFn }, projectPath });
+    const node = createStorySyncNode({
+      llm: { generate: generate as unknown as GenerateFn },
+      projectPath,
+    });
 
     const result = await node.run(makeInput());
     expect(result.stateKey).toBe('story.sync');
@@ -84,7 +104,10 @@ describe('story-sync-agent LLM 提取（Story 2.2 WP-E）', () => {
   it('generate 收到 candidate 正文 + system prompt + context（fieldVersions 从 field_metadata 读出）', async () => {
     const generate = vi.fn(async () => ({ content: validLlmJson([]), finishReason: 'stop' }));
     const { createStorySyncNode } = await import('../src/nodes/story-sync-agent');
-    const node = createStorySyncNode({ llm: { generate: generate as unknown as GenerateFn }, projectPath });
+    const node = createStorySyncNode({
+      llm: { generate: generate as unknown as GenerateFn },
+      projectPath,
+    });
 
     await node.run(makeInput());
     expect(generate).toHaveBeenCalledTimes(1);
@@ -100,13 +123,28 @@ describe('story-sync-agent LLM 提取（Story 2.2 WP-E）', () => {
   it('promise_registry patch 被 CR-E7 belt 过滤（parser 白名单不拦，节点兜底丢）', async () => {
     const generate = vi.fn(async () => ({
       content: validLlmJson([
-        { field: 'promise_registry', action: 'merge', data: { promises: [] }, fieldVersion: 0, generatedBy: 'story-sync-agent' },
-        { field: 'world_setting', action: 'merge', data: { premise: '灵气复苏（修订）' }, fieldVersion: 0, generatedBy: 'story-sync-agent' },
+        {
+          field: 'promise_registry',
+          action: 'merge',
+          data: { promises: [] },
+          fieldVersion: 0,
+          generatedBy: 'story-sync-agent',
+        },
+        {
+          field: 'world_setting',
+          action: 'merge',
+          data: { premise: '灵气复苏（修订）' },
+          fieldVersion: 0,
+          generatedBy: 'story-sync-agent',
+        },
       ]),
       finishReason: 'stop',
     }));
     const { createStorySyncNode } = await import('../src/nodes/story-sync-agent');
-    const node = createStorySyncNode({ llm: { generate: generate as unknown as GenerateFn }, projectPath });
+    const node = createStorySyncNode({
+      llm: { generate: generate as unknown as GenerateFn },
+      projectPath,
+    });
 
     const result = await node.run(makeInput());
     const artifact = result.artifact as any;
@@ -115,9 +153,14 @@ describe('story-sync-agent LLM 提取（Story 2.2 WP-E）', () => {
   });
 
   it('LLM fail（generate 抛）→ graceful 降级 rules 兜底（空 patches），不抛', async () => {
-    const generate = vi.fn(async () => { throw new Error('provider 502'); });
+    const generate = vi.fn(async () => {
+      throw new Error('provider 502');
+    });
     const { createStorySyncNode } = await import('../src/nodes/story-sync-agent');
-    const node = createStorySyncNode({ llm: { generate: generate as unknown as GenerateFn }, projectPath });
+    const node = createStorySyncNode({
+      llm: { generate: generate as unknown as GenerateFn },
+      projectPath,
+    });
 
     const result = await node.run(makeInput());
     const artifact = result.artifact as any;
@@ -128,7 +171,10 @@ describe('story-sync-agent LLM 提取（Story 2.2 WP-E）', () => {
   it('parse fail（非 JSON 输出）→ graceful 空 patches', async () => {
     const generate = vi.fn(async () => ({ content: '抱歉我无法输出 JSON', finishReason: 'stop' }));
     const { createStorySyncNode } = await import('../src/nodes/story-sync-agent');
-    const node = createStorySyncNode({ llm: { generate: generate as unknown as GenerateFn }, projectPath });
+    const node = createStorySyncNode({
+      llm: { generate: generate as unknown as GenerateFn },
+      projectPath,
+    });
 
     const result = await node.run(makeInput());
     const artifact = result.artifact as any;
@@ -139,7 +185,10 @@ describe('story-sync-agent LLM 提取（Story 2.2 WP-E）', () => {
     writeFileSync(path.join(projectPath, 'project.yaml'), ':\n  - [broken', 'utf8');
     const generate = vi.fn(async () => ({ content: validLlmJson([]), finishReason: 'stop' }));
     const { createStorySyncNode } = await import('../src/nodes/story-sync-agent');
-    const node = createStorySyncNode({ llm: { generate: generate as unknown as GenerateFn }, projectPath });
+    const node = createStorySyncNode({
+      llm: { generate: generate as unknown as GenerateFn },
+      projectPath,
+    });
 
     const result = await node.run(makeInput());
     expect(generate).toHaveBeenCalledTimes(1);

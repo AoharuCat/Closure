@@ -14,19 +14,29 @@
  *   - 全部 fixtures 自制样文（AC11 版权红线——epub fixture 为 STORE-method zip 自建）。
  */
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, statSync, utimesSync, writeFileSync } from 'node:fs';
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  statSync,
+  utimesSync,
+  writeFileSync,
+} from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   MATERIAL_CHUNK_STRATEGIES,
-  extractHeadingCandidates,
   materialSchema,
+  type SubtitleParagraph,
+} from '@closure/shared-contracts';
+import {
+  extractHeadingCandidates,
   parseChapterMarkers,
   splitChapters,
-  type SubtitleParagraph,
-} from '@orison/shared-contracts';
-import type { Material } from '@orison/shared-contracts';
+} from '@closure/shared-contracts/server';
+import type { Material } from '@closure/shared-contracts';
 import {
   MATERIAL_ALLOWED_EXTENSIONS,
   MATERIAL_IMPORT_MAX_BATCH,
@@ -103,7 +113,10 @@ function chapteredNovel(chapters = 4, bodyLen = 120): string {
  * blockCount 个块 × ~250 字 → 需 ≥ MATERIAL_LLM_FALLBACK_MIN_CHARS。
  */
 function lowConfidenceLongText(blockCount: number, bodyLen = 240): string {
-  return Array.from({ length: blockCount }, (_, i) => `小节之${i}\n\n${'墨'.repeat(bodyLen)}。`).join('\n\n');
+  return Array.from(
+    { length: blockCount },
+    (_, i) => `小节之${i}\n\n${'墨'.repeat(bodyLen)}。`,
+  ).join('\n\n');
 }
 
 /** 摄取 txt 的真解析依赖（直读路径，零网络零 native）。 */
@@ -132,7 +145,14 @@ describe('常量与路径/身份 helpers', () => {
   it('normalizeMaterialRelPath：归一通过；逃逸/.derived/隐藏段拒绝', () => {
     expect(normalizeMaterialRelPath('sub/foo.txt')).toBe('sub/foo.txt');
     expect(normalizeMaterialRelPath('\\sub\\foo.txt')).toBe('sub/foo.txt');
-    for (const bad of ['../evil.txt', '/abs.txt', '.derived/foo.md', 'sub/.hidden.txt', '.git/config', '']) {
+    for (const bad of [
+      '../evil.txt',
+      '/abs.txt',
+      '.derived/foo.md',
+      'sub/.hidden.txt',
+      '.git/config',
+      '',
+    ]) {
       expect(normalizeMaterialRelPath(bad)).toBeNull();
     }
   });
@@ -140,9 +160,19 @@ describe('常量与路径/身份 helpers', () => {
   it('materialSourcePath 双轨约定 + materialIdFor 格式（F-19 路径身份）', () => {
     expect(materialSourcePath('project', 'foo.txt')).toBe('materials/foo.txt');
     expect(materialSourcePath('global', 'foo.txt')).toBe('foo.txt');
-    const id = materialIdFor('project', 'materials/foo.txt');
+    const id = materialIdFor('project', 'materials/foo.txt', '00042');
     expect(id).toMatch(/^mat-[0-9a-f]{12}$/);
     expect(materialIdFor('global', 'foo.txt')).not.toBe(id);
+    // task2 S1/S2：project 车道哈希输入含 projectId——缺第三参（未注册车道）直接 throw，
+    // 不回落无项目身份派生（跨作品同路径撞车根因）。两作品同 rel 路径 → 不同 id。
+    // （throw 断言绕过 overload 形态检查——运行时 belt 面由实现签名承载。）
+    expect(() =>
+      (materialIdFor as unknown as (s: 'project', p: string) => string)(
+        'project',
+        'materials/foo.txt',
+      ),
+    ).toThrow();
+    expect(materialIdFor('project', 'materials/foo.txt', '00043')).not.toBe(id);
   });
 
   it('derivedRelPathFor：relPath 镜像子目录（F-08：materials/sub/foo.txt → .derived/sub/foo.md）', () => {
@@ -177,17 +207,23 @@ describe('段落基面与标记剥离（chunkChapter 跨层对齐的底座）', 
   });
 
   it('stripChapterMarkerLines：剥标记 + 组合空行，重建 = 原文（composeDerivedText 的逆）', () => {
-    const derived = '<!-- mat-chapter index=0 method=regex -->\n\nH0\n\nB0\n\n<!-- mat-chapter index=1 method=regex -->\n\nH1\n\nB1';
+    const derived =
+      '<!-- mat-chapter index=0 method=regex -->\n\nH0\n\nB0\n\n<!-- mat-chapter index=1 method=regex -->\n\nH1\n\nB1';
     expect(stripChapterMarkerLines(derived)).toBe('H0\n\nB0\n\nH1\n\nB1');
     // 用户手写标记无空行纪律：只删标记行。
-    expect(stripChapterMarkerLines('H0\n<!-- mat-chapter index=0 method=manual -->\nH1')).toBe('H0\nH1');
+    expect(stripChapterMarkerLines('H0\n<!-- mat-chapter index=0 method=manual -->\nH1')).toBe(
+      'H0\nH1',
+    );
   });
 });
 
 describe('LLM 兜底纯函数（约束式）', () => {
   it('buildChapterFallbackPrompt：候选行号+文本+±1 上下文 + 约束指令', () => {
     const candidates = extractHeadingCandidates('卷首语\n\n可能的转折\n\n正文正文正文正文。');
-    const prompt = buildChapterFallbackPrompt(candidates, '卷首语\n\n可能的转折\n\n正文正文正文正文。'.split('\n'));
+    const prompt = buildChapterFallbackPrompt(
+      candidates,
+      '卷首语\n\n可能的转折\n\n正文正文正文正文。'.split('\n'),
+    );
     expect(prompt).toContain('<候选行>');
     expect(prompt).toContain('可能的转折');
     expect(prompt).toContain('卷首语'); // 上一行上下文
@@ -216,7 +252,11 @@ describe('ingestMaterial — 正则高置信主线', () => {
   it('happy path：登记可 parse 的 Material + 派生 .md 落盘（标记带 method/confidence）+ onRegistered', async () => {
     const rel = writeSource('novel.txt', chapteredNovel());
     const onRegistered = vi.fn(async (_material: Material) => {});
-    const result = await ingestMaterial(scope(), rel, { ...realParseDeps(), onRegistered, now: () => new Date('2026-09-02T10:00:00Z') });
+    const result = await ingestMaterial(scope(), rel, {
+      ...realParseDeps(),
+      onRegistered,
+      now: () => new Date('2026-09-02T10:00:00Z'),
+    });
 
     expect(result.ok).toBe(true);
     if (!result.ok) return;
@@ -227,7 +267,10 @@ describe('ingestMaterial — 正则高置信主线', () => {
     expect(result.material.provenance.sourcePath).toBe('materials/novel.txt');
     expect(result.material.provenance.via).toBe('direct-read');
     expect(result.material.provenance.ingestedAt).toBe('2026-09-02T10:00:00.000Z');
-    expect(result.material.quality.chapterDetection).toMatchObject({ method: 'regex', confidence: 'high' });
+    expect(result.material.quality.chapterDetection).toMatchObject({
+      method: 'regex',
+      confidence: 'high',
+    });
     expect(result.material.status).toBe('ready');
     expect(result.material.chapters.length).toBe(4);
     expect(onRegistered).toHaveBeenCalledTimes(1);
@@ -262,7 +305,9 @@ describe('ingestMaterial — 正则高置信主线', () => {
     }
     // 章区间按序不重叠内容（标记行不属于任何章 span）。
     for (let i = 1; i < material.chapters.length; i++) {
-      expect(material.chapters[i].charStart).toBeGreaterThanOrEqual(material.chapters[i - 1].charEnd);
+      expect(material.chapters[i].charStart).toBeGreaterThanOrEqual(
+        material.chapters[i - 1].charEnd,
+      );
     }
     // 剥标记重建 = 归一化原文（幂等判定底座）。
     expect(stripChapterMarkerLines(derived)).toBe(normalizeMaterialText(chapteredNovel()));
@@ -306,7 +351,10 @@ describe('ingestMaterial — 分章分流', () => {
 
     expect(result.ok).toBe(true);
     if (!result.ok) return;
-    expect(result.material.quality.chapterDetection).toMatchObject({ method: 'none', confidence: 'low' });
+    expect(result.material.quality.chapterDetection).toMatchObject({
+      method: 'none',
+      confidence: 'low',
+    });
     expect(result.material.chapters).toHaveLength(1);
     expect(result.material.chapters[0]).toMatchObject({ index: 0, title: null, method: 'none' });
     expect(result.material.status).toBe('ready');
@@ -314,7 +362,9 @@ describe('ingestMaterial — 分章分流', () => {
   });
 
   it('短篇正则命中 ≥1（序章+第一章，命中 2<3 判 low）：保留 regex 章界不伪灭（CR-002）', async () => {
-    const text = ['序章', `${'墨'.repeat(120)}。`, '第一章 风起', `${'雨'.repeat(120)}。`].join('\n\n');
+    const text = ['序章', `${'墨'.repeat(120)}。`, '第一章 风起', `${'雨'.repeat(120)}。`].join(
+      '\n\n',
+    );
     const split = splitChapters(text);
     expect(split.confidence).toBe('low'); // 命中 <3 → low（但章界真实）
     expect(split.matchedFormats.length).toBeGreaterThan(0);
@@ -325,11 +375,16 @@ describe('ingestMaterial — 分章分流', () => {
     expect(result.ok).toBe(true);
     if (!result.ok) return;
     expect(generateText).not.toHaveBeenCalled(); // <2 万字不烧 LLM
-    expect(result.material.quality.chapterDetection).toMatchObject({ method: 'regex', confidence: 'low' });
+    expect(result.material.quality.chapterDetection).toMatchObject({
+      method: 'regex',
+      confidence: 'low',
+    });
     expect(result.material.chapters).toHaveLength(2); // 真实章界未被伪章吞掉
     expect(result.material.chapters[0].title).toBeNull(); // 裸「序章」无标题尾
     expect(result.material.chapters[1].title).toBe('风起');
-    expect(result.material.chapters.every((c) => c.method === 'regex' && c.confidence === 'low')).toBe(true); // 诚实标注不拔高
+    expect(
+      result.material.chapters.every((c) => c.method === 'regex' && c.confidence === 'low'),
+    ).toBe(true); // 诚实标注不拔高
     expect(result.material.quality.parseNotes.join('\n')).toContain('低置信');
     // 派生标记带 confidence=low（章界可寻址，10.3 消费形态不缺位）。
     const markers = parseChapterMarkers(readFileSync(derivedAbs(rel), 'utf-8'));
@@ -356,7 +411,10 @@ describe('ingestMaterial — 分章分流', () => {
     const call = generateText.mock.calls[0][0];
     expect(call.system).toBe(MATERIAL_LLM_FALLBACK_SYSTEM_PROMPT);
     expect(call.user).toContain(`${candidates[0].lineIndex} | ${candidates[0].text}`);
-    expect(result.material.quality.chapterDetection).toMatchObject({ method: 'llm-fallback', confidence: 'low' });
+    expect(result.material.quality.chapterDetection).toMatchObject({
+      method: 'llm-fallback',
+      confidence: 'low',
+    });
     expect(result.material.quality.chapterDetection.llmCapped).toBeUndefined();
     expect(result.material.status).toBe('ready');
     // 前导段 + 3 个选中切点 → 4 章；选中章 title = 候选行文本。
@@ -380,7 +438,10 @@ describe('ingestMaterial — 分章分流', () => {
     if (!result.ok) return;
     expect(result.material.status).toBe('low-confidence');
     expect(result.material.chapters).toEqual([]);
-    expect(result.material.quality.chapterDetection).toMatchObject({ method: 'llm-fallback', confidence: 'low' });
+    expect(result.material.quality.chapterDetection).toMatchObject({
+      method: 'llm-fallback',
+      confidence: 'low',
+    });
     expect(result.material.quality.parseNotes.join('\n')).toContain('LLM 兜底调用失败');
     // 挂起 = 裸文本落盘（无标记——重摄取可自愈重试）。
     const derived = readFileSync(derivedAbs(rel), 'utf-8');
@@ -478,9 +539,14 @@ describe('ingestMaterial — 幂等与人工校对闭环', () => {
     expect(second.ok).toBe(true);
     if (!second.ok) return;
     expect(second.outcome).toBe('reused');
-    expect(second.material.quality.chapterDetection).toMatchObject({ method: 'manual', confidence: 'manual' });
+    expect(second.material.quality.chapterDetection).toMatchObject({
+      method: 'manual',
+      confidence: 'manual',
+    });
     expect(second.material.chapters).toHaveLength(4);
-    expect(second.material.chapters.every((c) => c.method === 'manual' && c.confidence === 'manual')).toBe(true);
+    expect(
+      second.material.chapters.every((c) => c.method === 'manual' && c.confidence === 'manual'),
+    ).toBe(true);
     expect(second.material.chapters[1].title).toBe('亲手改的标题'); // F-14 供给面：标题进章界
     // 未重分章 = 派生件未被覆盖（manual 标记仍在）。
     expect(readFileSync(derivedPath, 'utf-8')).toBe(edited);
@@ -502,7 +568,10 @@ describe('ingestMaterial — 幂等与人工校对闭环', () => {
     const rel = writeSource('novel.txt', chapteredNovel());
     await ingestMaterial(scope(), rel, realParseDeps());
     const derivedPath = derivedAbs(rel);
-    writeFileSync(derivedPath, readFileSync(derivedPath, 'utf-8').replace(/method=regex/g, 'method=manual'));
+    writeFileSync(
+      derivedPath,
+      readFileSync(derivedPath, 'utf-8').replace(/method=regex/g, 'method=manual'),
+    );
     writeSource(rel, chapteredNovel(5));
     const second = await ingestMaterial(scope(), rel, realParseDeps());
     expect(second.ok).toBe(true);
@@ -526,7 +595,10 @@ describe('ingestMaterial — 幂等与人工校对闭环', () => {
     const edited = `${readFileSync(derivedPath, 'utf-8')}\n\n人工补记：本章伏笔在第三章回收。`;
     writeFileSync(derivedPath, edited);
 
-    const second = await ingestMaterial(scope(), rel, { ...realParseDeps(), getRegisteredContentHash });
+    const second = await ingestMaterial(scope(), rel, {
+      ...realParseDeps(),
+      getRegisteredContentHash,
+    });
     expect(second.ok).toBe(true);
     if (!second.ok) return;
     expect(second.outcome).toBe('reingest-skipped-manual');
@@ -561,7 +633,9 @@ describe('ingestMaterial — 幂等与人工校对闭环', () => {
     expect(second.outcome).toBe('reingest-skipped-manual');
     // 🔑 既有章界 + 分章结论整体保留（非 0 章中间行；chapters/chapterDetection 同源，守 F-18）。
     expect(second.material.chapters).toEqual(first.material.chapters);
-    expect(second.material.quality.chapterDetection).toEqual(first.material.quality.chapterDetection);
+    expect(second.material.quality.chapterDetection).toEqual(
+      first.material.quality.chapterDetection,
+    );
     expect(second.material.status).toBe('ready');
     const notes = second.material.quality.parseNotes.join('\n');
     expect(notes).toContain('章标记缺失'); // 诚实标注保留行为（待重索引收敛）
@@ -616,7 +690,10 @@ describe('ingestMaterial — 幂等与人工校对闭环', () => {
     const getRegisteredContentHash = vi.fn(
       async () => 'sha256:0000000000000000000000000000000000000000000000000000000000000000',
     );
-    const second = await ingestMaterial(scope(), rel, { ...realParseDeps(), getRegisteredContentHash });
+    const second = await ingestMaterial(scope(), rel, {
+      ...realParseDeps(),
+      getRegisteredContentHash,
+    });
     expect(second.ok).toBe(true);
     if (!second.ok) return;
     expect(second.outcome).toBe('reingested');
@@ -637,7 +714,10 @@ describe('ingestMaterial — 幂等与人工校对闭环', () => {
     expect(second.ok).toBe(true);
     if (!second.ok) return;
     expect(second.outcome).toBe('reused'); // 行尾差异 ≠ 内容变更
-    expect(second.material.quality.chapterDetection).toMatchObject({ method: 'manual', confidence: 'manual' });
+    expect(second.material.quality.chapterDetection).toMatchObject({
+      method: 'manual',
+      confidence: 'manual',
+    });
     expect(second.material.chapters).toHaveLength(4);
     expect(readFileSync(derivedPath, 'utf-8')).toBe(edited); // 未被重写（CRLF 形态原样保留）
   });
@@ -646,7 +726,8 @@ describe('ingestMaterial — 幂等与人工校对闭环', () => {
 // ── epub e2e（真 jszip + 真 parse 内核）──
 
 describe('ingestMaterial — epub 端到端', () => {
-  const epubChapter = (heading: string) => `<h1>${heading}</h1><p>${'墨'.repeat(90)}。</p><p>${'雨'.repeat(90)}。</p>`;
+  const epubChapter = (heading: string) =>
+    `<h1>${heading}</h1><p>${'墨'.repeat(90)}。</p><p>${'雨'.repeat(90)}。</p>`;
 
   it('好档 epub：format=epub、via=builtin-epub、正文正则分章 + 章可寻址', async () => {
     const rel = writeSource(
@@ -709,7 +790,9 @@ describe('ingestMaterial — epub 端到端', () => {
 describe('ingestMaterial — docx/pdf 材料线全链', () => {
   it('docx：真 mammoth 解析 → 正则分章 → 派生 .md → 登记 Material 全链', async () => {
     // fixture 一行一段（mammoth 段落间空行往返）；3 章 ≥3 命中 + 覆盖 + 均匀 → regex high。
-    const paragraphs = chapteredNovel(3).split('\n').filter((line) => line !== '');
+    const paragraphs = chapteredNovel(3)
+      .split('\n')
+      .filter((line) => line !== '');
     const rel = writeSource('guide.docx', buildDocxFixture(paragraphs.join('\n')));
     const result = await ingestMaterial(scope(), rel, realParseDeps());
 
@@ -718,13 +801,18 @@ describe('ingestMaterial — docx/pdf 材料线全链', () => {
     expect(() => materialSchema.parse(result.material)).not.toThrow();
     expect(result.material.format).toBe('docx');
     expect(result.material.provenance.via).toBe('builtin-mammoth');
-    expect(result.material.quality.chapterDetection).toMatchObject({ method: 'regex', confidence: 'high' });
+    expect(result.material.quality.chapterDetection).toMatchObject({
+      method: 'regex',
+      confidence: 'high',
+    });
     expect(result.material.chapters).toHaveLength(3);
     expect(result.material.chapters[1].title).toBe('风起之1');
     // 派生 .md 落盘 + 章切片含章题与正文（章可寻址，10.3 消费形态）。
     const derived = readFileSync(derivedAbs(rel), 'utf-8');
     expect(parseChapterMarkers(derived)).toHaveLength(3);
-    expect(derived.slice(result.material.chapters[0].charStart, result.material.chapters[0].charEnd)).toContain('墨');
+    expect(
+      derived.slice(result.material.chapters[0].charStart, result.material.chapters[0].charEnd),
+    ).toContain('墨');
   }, 30_000);
 
   it('pdf：真 pdfjs 文本层 → 正则分章（Chapter N 拉丁族）→ 派生 .md → 登记 Material 全链', async () => {
@@ -742,12 +830,17 @@ describe('ingestMaterial — docx/pdf 材料线全链', () => {
     expect(() => materialSchema.parse(result.material)).not.toThrow();
     expect(result.material.format).toBe('pdf');
     expect(result.material.provenance.via).toBe('builtin-pdfjs');
-    expect(result.material.quality.chapterDetection).toMatchObject({ method: 'regex', confidence: 'high' });
+    expect(result.material.quality.chapterDetection).toMatchObject({
+      method: 'regex',
+      confidence: 'high',
+    });
     expect(result.material.chapters).toHaveLength(3);
     expect(result.material.chapters.map((c) => c.title)).toEqual(['Begin', 'Rise', 'End']);
     const derived = readFileSync(derivedAbs(rel), 'utf-8');
     expect(parseChapterMarkers(derived)).toHaveLength(3);
-    expect(derived.slice(result.material.chapters[0].charStart, result.material.chapters[0].charEnd)).toContain('Begin');
+    expect(
+      derived.slice(result.material.chapters[0].charStart, result.material.chapters[0].charEnd),
+    ).toContain('Begin');
   }, 30_000);
 });
 
@@ -761,7 +854,9 @@ describe('ingestMaterial — 拒收与失败路径', () => {
     if (result.ok) return;
     expect(result.reason).toBe('unsupported-format');
     expect(result.rejection).toBe('unsupported-format');
-    expect(result.error).toContain('TXT / MD / DOCX / PDF / EPUB / SRT / ASS / VTT');
+    expect(result.error).toContain(
+      'TXT / MD / DOCX / PDF / EPUB / PPTX / XLSX / CSV / TSV / HTML / SRT / ASS / VTT',
+    );
   });
 
   it('.derived 自派生面与逃逸路径 → invalid-path', async () => {
@@ -917,9 +1012,24 @@ describe('ingestMaterial — 字幕摄取（E10.2a）', () => {
 
   it('三格式端到端（未装配 LLM → 降级）：时间码/样式/控制符全剥离 + 停顿分段生效 + provenance 默认（AC1/AC3）', async () => {
     const cases = [
-      { rel: 'a.srt', fixture: SRT_FIXTURE, format: 'srt', joined: '大家好 今天给大家分享\n\n一个很实用的写作方法' },
-      { rel: 'b.vtt', fixture: VTT_FIXTURE, format: 'vtt', joined: '大家好 今天讲 vtt\n\n内联标签剥离后的正文' },
-      { rel: 'c.ass', fixture: ASS_FIXTURE, format: 'ass', joined: '大家好今天的\n写作方法\n\n剥掉 override 块与 硬空格' },
+      {
+        rel: 'a.srt',
+        fixture: SRT_FIXTURE,
+        format: 'srt',
+        joined: '大家好 今天给大家分享\n\n一个很实用的写作方法',
+      },
+      {
+        rel: 'b.vtt',
+        fixture: VTT_FIXTURE,
+        format: 'vtt',
+        joined: '大家好 今天讲 vtt\n\n内联标签剥离后的正文',
+      },
+      {
+        rel: 'c.ass',
+        fixture: ASS_FIXTURE,
+        format: 'ass',
+        joined: '大家好今天的\n写作方法\n\n剥掉 override 块与 硬空格',
+      },
     ];
     for (const { rel, fixture, format, joined } of cases) {
       writeSource(rel, fixture);
@@ -937,7 +1047,17 @@ describe('ingestMaterial — 字幕摄取（E10.2a）', () => {
       const derived = readFileSync(derivedAbs(rel), 'utf-8');
       const stripped = stripChapterMarkerLines(derived);
       expect(stripped).toBe(joined);
-      for (const noise of ['-->', '{\\i', '\\N', '\\h', '<v', 'WEBVTT', 'NOTE', 'Dialogue', 'Format:']) {
+      for (const noise of [
+        '-->',
+        '{\\i',
+        '\\N',
+        '\\h',
+        '<v',
+        'WEBVTT',
+        'NOTE',
+        'Dialogue',
+        'Format:',
+      ]) {
         expect(stripped).not.toContain(noise);
       }
       // 降级诚实标注（未装配 → 纯拼合 + note），材料照常 ready、检索不断线。
@@ -971,7 +1091,9 @@ describe('ingestMaterial — 字幕摄取（E10.2a）', () => {
     const derived = readFileSync(derivedAbs(rel), 'utf-8');
     expect(stripChapterMarkerLines(derived)).toBe(`【整理一】${para1}\n\n【整理二】${para2}`);
     expect(result.material.quality.parseNotes.join('\n')).toContain('字幕已书面化整理（2 段）');
-    expect(result.material.quality.charCount).toBe(`【整理一】${para1}【整理二】${para2}`.length + 2);
+    expect(result.material.quality.charCount).toBe(
+      `【整理一】${para1}【整理二】${para2}`.length + 2,
+    );
     // contentHash = 确定性拼合身份（幂等门基面——非整理稿 hash）。
     expect(result.material.contentHash).toBe(shaOf(`${para1}\n\n${para2}`));
     expect(result.material.chapters).toHaveLength(1); // 整理后文本无章标 → 伪章（既有行为）
@@ -987,21 +1109,30 @@ describe('ingestMaterial — 字幕摄取（E10.2a）', () => {
     if (!result.ok) return;
     expect(result.material.quality.parseNotes.join('\n')).toContain('字幕未经书面化整理');
     expect(result.material.quality.parseNotes.join('\n')).toContain('整理调用失败');
-    expect(stripChapterMarkerLines(readFileSync(derivedAbs(rel), 'utf-8'))).toBe(`主题一${'甲'.repeat(400)}`);
+    expect(stripChapterMarkerLines(readFileSync(derivedAbs(rel), 'utf-8'))).toBe(
+      `主题一${'甲'.repeat(400)}`,
+    );
     expect(result.material.status).toBe('ready'); // 降级不失败（检索照常）
   });
 
   it('分段超上限（>MAX_POLISH_SEGMENTS）→ 整体降级零整理调用（不静默截断）', async () => {
-    const paragraphs = Array.from({ length: MAX_POLISH_SEGMENTS + 1 }, (_, i) => `第${i}主题${'甲'.repeat(4000)}`);
+    const paragraphs = Array.from(
+      { length: MAX_POLISH_SEGMENTS + 1 },
+      (_, i) => `第${i}主题${'甲'.repeat(4000)}`,
+    );
     const rel = writeSource('long.srt', buildSrt(paragraphs));
     const generateText = vi.fn<MaterialGenerateText>(async (input) => ({ text: input.user })); // 分章兜底若触发安全返回
     const result = await ingestMaterial(scope(), rel, { ...realParseDeps(), generateText });
     expect(result.ok).toBe(true);
     if (!result.ok) return;
-    expect(generateText.mock.calls.filter((c) => c[0].system === SUBTITLE_POLISH_SYSTEM_PROMPT)).toHaveLength(0);
+    expect(
+      generateText.mock.calls.filter((c) => c[0].system === SUBTITLE_POLISH_SYSTEM_PROMPT),
+    ).toHaveLength(0);
     expect(result.material.quality.parseNotes.join('\n')).toContain('超过上限');
     expect(result.material.quality.parseNotes.join('\n')).toContain('字幕未经书面化整理');
-    expect(stripChapterMarkerLines(readFileSync(derivedAbs(rel), 'utf-8'))).toBe(paragraphs.join('\n\n'));
+    expect(stripChapterMarkerLines(readFileSync(derivedAbs(rel), 'utf-8'))).toBe(
+      paragraphs.join('\n\n'),
+    );
   });
 
   it('截断防御：某段响应字数不足输入七成 → 整体降级（不落半截整理稿——保义红线）', async () => {
@@ -1018,23 +1149,34 @@ describe('ingestMaterial — 字幕摄取（E10.2a）', () => {
     expect(generateText).toHaveBeenCalledTimes(2);
     expect(result.material.quality.parseNotes.join('\n')).toContain('疑似截断');
     // 整体降级：纯拼合（第一段的整理成果不保留）。
-    expect(stripChapterMarkerLines(readFileSync(derivedAbs(rel), 'utf-8'))).toBe(`${para1}\n\n${para2}`);
+    expect(stripChapterMarkerLines(readFileSync(derivedAbs(rel), 'utf-8'))).toBe(
+      `${para1}\n\n${para2}`,
+    );
     expect(result.material.quality.parseNotes.join('\n')).toContain('字幕未经书面化整理');
   });
 
   it('幂等：原件未变（登记 hash = 拼合身份）→ reused 不重整理 + 派生不重写（既有语义零破坏）', async () => {
     const rel = writeSource('talk.srt', buildSrt([`主题一${'甲'.repeat(200)}`]));
-    const generateText = vi.fn<MaterialGenerateText>(async (input) => ({ text: `【整理】${input.user}` }));
+    const generateText = vi.fn<MaterialGenerateText>(async (input) => ({
+      text: `【整理】${input.user}`,
+    }));
     const first = await ingestMaterial(scope(), rel, { ...realParseDeps(), generateText });
     expect(first.ok).toBe(true);
-    const polishCalls = () => generateText.mock.calls.filter((c) => c[0].system === SUBTITLE_POLISH_SYSTEM_PROMPT);
+    const polishCalls = () =>
+      generateText.mock.calls.filter((c) => c[0].system === SUBTITLE_POLISH_SYSTEM_PROMPT);
     expect(polishCalls()).toHaveLength(1);
 
     // 派生 mtime 钉到过去——重摄取若重写会推进 mtime。
     const past = new Date(Date.now() - 60_000);
     utimesSync(derivedAbs(rel), past, past);
-    const getRegisteredContentHash = vi.fn(async () => (first.ok ? first.material.contentHash : null));
-    const second = await ingestMaterial(scope(), rel, { ...realParseDeps(), generateText, getRegisteredContentHash });
+    const getRegisteredContentHash = vi.fn(async () =>
+      first.ok ? first.material.contentHash : null,
+    );
+    const second = await ingestMaterial(scope(), rel, {
+      ...realParseDeps(),
+      generateText,
+      getRegisteredContentHash,
+    });
     expect(second.ok).toBe(true);
     if (!second.ok) return;
     expect(second.outcome).toBe('reused');
@@ -1046,25 +1188,36 @@ describe('ingestMaterial — 字幕摄取（E10.2a）', () => {
 
   it('原件内容变更（登记 hash 失配）→ 重新解析整理（reingested）+ 变更 note + 重烧整理调用', async () => {
     const rel = writeSource('talk.srt', buildSrt([`主题一${'甲'.repeat(200)}`]));
-    const generateText = vi.fn<MaterialGenerateText>(async (input) => ({ text: `【整理】${input.user}` }));
+    const generateText = vi.fn<MaterialGenerateText>(async (input) => ({
+      text: `【整理】${input.user}`,
+    }));
     const first = await ingestMaterial(scope(), rel, { ...realParseDeps(), generateText });
     expect(first.ok).toBe(true);
     const firstHash = first.ok ? first.material.contentHash : null;
 
     writeSource(rel, buildSrt([`主题一改${'乙'.repeat(200)}`])); // 原件真变了
     const getRegisteredContentHash = vi.fn(async () => firstHash);
-    const second = await ingestMaterial(scope(), rel, { ...realParseDeps(), generateText, getRegisteredContentHash });
+    const second = await ingestMaterial(scope(), rel, {
+      ...realParseDeps(),
+      generateText,
+      getRegisteredContentHash,
+    });
     expect(second.ok).toBe(true);
     if (!second.ok) return;
     expect(second.outcome).toBe('reingested');
     expect(second.material.quality.parseNotes.join('\n')).toContain('原件内容已变更');
-    expect(generateText.mock.calls.filter((c) => c[0].system === SUBTITLE_POLISH_SYSTEM_PROMPT)).toHaveLength(2);
+    expect(
+      generateText.mock.calls.filter((c) => c[0].system === SUBTITLE_POLISH_SYSTEM_PROMPT),
+    ).toHaveLength(2);
     expect(second.material.contentHash).not.toBe(firstHash);
     expect(readFileSync(derivedAbs(rel), 'utf-8')).toContain('主题一改'); // 新内容已整理落盘
   });
 
   it('坏结构字幕（AC7）：纯时间码/非字幕内容 → durable parse-failed；空文件 → empty（不崩不静默）', async () => {
-    writeSource('timing.srt', '1\n00:00:01,000 --> 00:00:02,000\n\n2\n00:00:03,000 --> 00:00:04,000\n');
+    writeSource(
+      'timing.srt',
+      '1\n00:00:01,000 --> 00:00:02,000\n\n2\n00:00:03,000 --> 00:00:04,000\n',
+    );
     const timing = await ingestMaterial(scope(), 'timing.srt', realParseDeps());
     expect(!timing.ok && timing.reason).toBe('parse-failed');
     expect(!timing.ok && timing.error).toContain('字幕无可提取文本');
@@ -1086,17 +1239,26 @@ describe('ingestMaterial — 字幕摄取（E10.2a）', () => {
     const unit = '讲解要点内容。补充说明。'; // 12 字/句（含两个句末标点）
     const cueCount = 3400; // 40800 字 > 6×6000——旧逻辑塌成单段，输出上限下截断门必降级
     const joined = unit.repeat(cueCount);
-    const rel = writeSource('dense.srt', buildDenseSrt(Array.from({ length: cueCount }, () => unit)));
-    const generateText = vi.fn<MaterialGenerateText>(async (input) => ({ text: input.user, finishReason: 'stop' }));
+    const rel = writeSource(
+      'dense.srt',
+      buildDenseSrt(Array.from({ length: cueCount }, () => unit)),
+    );
+    const generateText = vi.fn<MaterialGenerateText>(async (input) => ({
+      text: input.user,
+      finishReason: 'stop',
+    }));
     const result = await ingestMaterial(scope(), rel, { ...realParseDeps(), generateText });
     expect(result.ok).toBe(true);
     if (!result.ok) return;
 
-    const polishCalls = generateText.mock.calls.filter((c) => c[0].system === SUBTITLE_POLISH_SYSTEM_PROMPT);
+    const polishCalls = generateText.mock.calls.filter(
+      (c) => c[0].system === SUBTITLE_POLISH_SYSTEM_PROMPT,
+    );
     // 二次切分生效：多段（>6 段才能覆盖 40k 字）且每段 ≤ 预算（旧逻辑 = 1 段 40600 字）。
     expect(polishCalls.length).toBeGreaterThan(6);
     expect(polishCalls.length).toBeLessThanOrEqual(MAX_POLISH_SEGMENTS);
-    for (const call of polishCalls) expect(call[0].user.length).toBeLessThanOrEqual(SEGMENT_CHAR_BUDGET);
+    for (const call of polishCalls)
+      expect(call[0].user.length).toBeLessThanOrEqual(SEGMENT_CHAR_BUDGET);
     // 切分无损：各段输入串接 = 原拼合全文。
     expect(polishCalls.reduce((n, c) => n + c[0].user.length, 0)).toBe(joined.length);
     // 全部成功：成功 note + 零降级。
@@ -1113,19 +1275,27 @@ describe('ingestMaterial — 字幕摄取（E10.2a）', () => {
     // ① finishReason='length'：passthrough 等长响应（比值 100%）仍降级——真截断恰留 >70% 时
     //    比值法假阴性，半截稿落盘违保义红线，权威信号兜住。
     const relA = writeSource('a.srt', buildSrt([`主题一${'甲'.repeat(400)}`]));
-    const genA = vi.fn<MaterialGenerateText>(async (input) => ({ text: input.user, finishReason: 'length' }));
+    const genA = vi.fn<MaterialGenerateText>(async (input) => ({
+      text: input.user,
+      finishReason: 'length',
+    }));
     const resultA = await ingestMaterial(scope(), relA, { ...realParseDeps(), generateText: genA });
     expect(resultA.ok).toBe(true);
     if (resultA.ok) {
       const notesA = resultA.material.quality.parseNotes.join('\n');
       expect(notesA).toContain("finishReason='length'");
       expect(notesA).toContain('字幕未经书面化整理');
-      expect(stripChapterMarkerLines(readFileSync(derivedAbs(relA), 'utf-8'))).toBe(`主题一${'甲'.repeat(400)}`); // 降级纯拼合
+      expect(stripChapterMarkerLines(readFileSync(derivedAbs(relA), 'utf-8'))).toBe(
+        `主题一${'甲'.repeat(400)}`,
+      ); // 降级纯拼合
     }
     // ② finishReason='stop' + 浓缩至 ~25%（合法去语气词浓缩——旧比值法假阳性误杀面，权威信号放行）。
     const relB = writeSource('b.srt', buildSrt([`主题一${'甲'.repeat(400)}`]));
     const condensed = `主题一的浓缩版要点。${'乙'.repeat(90)}`;
-    const genB = vi.fn<MaterialGenerateText>(async () => ({ text: condensed, finishReason: 'stop' }));
+    const genB = vi.fn<MaterialGenerateText>(async () => ({
+      text: condensed,
+      finishReason: 'stop',
+    }));
     const resultB = await ingestMaterial(scope(), relB, { ...realParseDeps(), generateText: genB });
     expect(resultB.ok).toBe(true);
     if (resultB.ok) {
@@ -1136,8 +1306,12 @@ describe('ingestMaterial — 字幕摄取（E10.2a）', () => {
 
   it('整理稿输出净化（CR-9）：CRLF/ATX 标题前缀/行尾空白/3+ 连空行不直落派生 .md', async () => {
     const rel = writeSource('talk.srt', buildSrt([`主题一${'甲'.repeat(200)}`]));
-    const dirty = '# 整理小节\r\n\r\n\r\n\r\n正文第一段。\r\n\r\n\r\n\r\n\r\n## 另一小节\r\n正文第二段  ';
-    const generateText = vi.fn<MaterialGenerateText>(async () => ({ text: dirty, finishReason: 'stop' }));
+    const dirty =
+      '# 整理小节\r\n\r\n\r\n\r\n正文第一段。\r\n\r\n\r\n\r\n\r\n## 另一小节\r\n正文第二段  ';
+    const generateText = vi.fn<MaterialGenerateText>(async () => ({
+      text: dirty,
+      finishReason: 'stop',
+    }));
     const result = await ingestMaterial(scope(), rel, { ...realParseDeps(), generateText });
     expect(result.ok).toBe(true);
     if (!result.ok) return;
@@ -1147,7 +1321,9 @@ describe('ingestMaterial — 字幕摄取（E10.2a）', () => {
     expect(derived).not.toMatch(/\n{3,}/); // 3+ 连空行折一段
     // 净化后标题行非章标形态 → 单伪章（章界不被 markdown 残留污染）。
     expect(result.material.chapters).toHaveLength(1);
-    expect(stripChapterMarkerLines(derived)).toBe('整理小节\n\n正文第一段。\n\n另一小节\n正文第二段'); // 行尾空白剥净
+    expect(stripChapterMarkerLines(derived)).toBe(
+      '整理小节\n\n正文第一段。\n\n另一小节\n正文第二段',
+    ); // 行尾空白剥净
     expect(result.material.quality.parseNotes.join('\n')).toContain('字幕已书面化整理');
   });
 
@@ -1161,7 +1337,8 @@ describe('ingestMaterial — 字幕摄取（E10.2a）', () => {
       中: [0xd6, 0xd0],
       国: [0xb9, 0xfa],
     };
-    const gbk = (text: string): Buffer => Buffer.concat([...text].map((ch) => Buffer.from(GBK_BYTES[ch])));
+    const gbk = (text: string): Buffer =>
+      Buffer.concat([...text].map((ch) => Buffer.from(GBK_BYTES[ch])));
     const buffer = Buffer.concat([
       Buffer.from('1\n00:00:01,000 --> 00:00:03,000\n', 'ascii'),
       gbk('大家好大家好大家好'),
@@ -1203,10 +1380,15 @@ describe('ingestMaterial — 字幕摄取（E10.2a）', () => {
   it('保义 plumbing fixture（CR-20）：mock 忠实浓缩（保留全部主句关键词、仅去语气词加标点）→ 主张全在派生稿', async () => {
     // 钉内容不丢的管线面：generate → sanitize → 派生 .md 全链不吞主张。真 LLM 保义抽查仍归
     // 真机验收清单（AC4）——此 fixture 只钉 plumbing。
-    const spoken = '嗯 大家好 啊 就是说 今天给大家分享 一个 很实用的 写作方法 对吧 就是 先写大纲 再填正文 然后 每天保持 两千字';
-    const condensed = '大家好，今天给大家分享一个很实用的写作方法：先写大纲，再填正文，每天保持两千字。';
+    const spoken =
+      '嗯 大家好 啊 就是说 今天给大家分享 一个 很实用的 写作方法 对吧 就是 先写大纲 再填正文 然后 每天保持 两千字';
+    const condensed =
+      '大家好，今天给大家分享一个很实用的写作方法：先写大纲，再填正文，每天保持两千字。';
     const rel = writeSource('method.srt', buildSrt([spoken]));
-    const generateText = vi.fn<MaterialGenerateText>(async () => ({ text: condensed, finishReason: 'stop' }));
+    const generateText = vi.fn<MaterialGenerateText>(async () => ({
+      text: condensed,
+      finishReason: 'stop',
+    }));
     const result = await ingestMaterial(scope(), rel, { ...realParseDeps(), generateText });
     expect(result.ok).toBe(true);
     if (!result.ok) return;
@@ -1232,7 +1414,10 @@ describe('ingestMaterial — 字幕摄取（E10.2a）', () => {
     const joinedHash = first.material.contentHash;
 
     // LLM 配好后重摄取：登记 hash = 拼合身份（未变）+ derived = 纯拼合（从未整理成功）→ 自动重烧。
-    const generateText = vi.fn<MaterialGenerateText>(async (input) => ({ text: `【整理】${input.user}`, finishReason: 'stop' }));
+    const generateText = vi.fn<MaterialGenerateText>(async (input) => ({
+      text: `【整理】${input.user}`,
+      finishReason: 'stop',
+    }));
     const second = await ingestMaterial(scope(), rel, {
       ...realParseDeps(),
       generateText,
@@ -1277,5 +1462,66 @@ describe('ingestMaterial — 字幕摄取（E10.2a）', () => {
     expect(notes).toContain('字幕未经书面化整理'); // 降级 note 重建（不抹除）
     expect(notes).toContain('LLM 整理内核未装配');
     expect(statSync(derivedAbs(rel)).mtimeMs).toBeLessThan(Date.now() - 30_000); // 未重写
+  });
+
+  it('登记读取异常日志纪律：未初始化 DB 静默降级，真实查询异常记录结构化 warn 且外层降级返回值不变', async () => {
+    const { getLogger } = await import('../main/logger');
+    const warnSpy = vi.spyOn(getLogger(), 'warn');
+    const rel = writeSource(
+      'sql-warn.txt',
+      '第一章 开端\n\n正文段落一。\n\n第二章 推进\n\n正文段落二。\n\n第三章 收束\n\n正文段落三。\n',
+    );
+
+    const initial = await ingestMaterial(scope(), rel, realParseDeps());
+    expect(initial.ok).toBe(true);
+    if (!initial.ok) return;
+
+    // 改写派生 .md（制造 existingDerived !== null 且 !unchanged 且 markers=0），使幂等分支依次进入登记读取缝
+    writeFileSync(derivedAbs(rel), '人工微调后的派生正文（无标记）\n', 'utf8');
+    warnSpy.mockClear();
+    const uninit = await ingestMaterial(scope(), rel, {
+      ...realParseDeps(),
+      getRegisteredContentHash: async () => {
+        throw new Error('The database connection is not open');
+      },
+    });
+    expect(uninit.ok).toBe(true);
+    expect(warnSpy).not.toHaveBeenCalled();
+
+    writeFileSync(derivedAbs(rel), '人工微调后的派生正文（无标记）\n', 'utf8');
+    warnSpy.mockClear();
+    const broken = await ingestMaterial(scope(), rel, {
+      ...realParseDeps(),
+      getRegisteredContentHash: async () => {
+        throw new Error('SQLITE_CORRUPT: malformed row');
+      },
+    });
+    expect(broken.ok).toBe(true);
+    expect(warnSpy).toHaveBeenCalledWith(
+      expect.objectContaining({
+        err: expect.stringContaining('SQLITE_CORRUPT'),
+        op: 'getRegisteredContentHash',
+      }),
+      'materialIngest: onRegistered hook failed — registry is DERIVED, watcher/backfill will heal',
+    );
+
+    writeFileSync(derivedAbs(rel), '人工微调后的派生正文（无标记）\n', 'utf8');
+    warnSpy.mockClear();
+    const beltBroken = await ingestMaterial(scope(), rel, {
+      ...realParseDeps(),
+      getRegisteredContentHash: async () => initial.material.contentHash,
+      getRegisteredMaterial: async () => {
+        throw new Error('SQLITE_BUSY: belt read locked');
+      },
+    });
+    expect(beltBroken.ok).toBe(true);
+    expect(warnSpy).toHaveBeenCalledWith(
+      expect.objectContaining({
+        err: expect.stringContaining('SQLITE_BUSY'),
+        op: 'getRegisteredMaterial',
+      }),
+      'materialIngest: onRegistered hook failed — registry is DERIVED, watcher/backfill will heal',
+    );
+    warnSpy.mockRestore();
   });
 });

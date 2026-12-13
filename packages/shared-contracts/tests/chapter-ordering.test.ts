@@ -1,10 +1,42 @@
 import { describe, expect, it } from 'vitest';
 import {
   landingIndexOfChapter,
+  parseChapterFrontmatterOrder,
   sortChapterOrderingEntries,
   wouldChapterLandAtOrder,
   type ChapterOrderingEntry,
 } from '../src/contracts/chapter-ordering';
+import {
+  chapterFrontmatterInner,
+  splitChapterFrontmatter,
+} from '../src/contracts/chapter-frontmatter';
+
+describe('shared frontmatter extraction preserves the existing editor/order syntax', () => {
+  it.each([
+    ['---\norder: 0\n---\n正文', 0],
+    ['---\norder: 003\n---\n正文', 3],
+    ['\uFEFF---  \r\n# comment\r\norder: 12\r\n---\r\n正文', 12],
+    ['---\norder: 7\n---', 7],
+    ['order: 3\n正文', null],
+    ['---\norder: -1\n---\n', null],
+    ['---\norder: "2"\n---\n', null],
+    ['---\n order: 2\n---\n', null],
+    ['---\norder: 1.5\n---\n', null],
+    ['---\norder: 2 # note\n---\n', null],
+    ['---\norder: 2\n正文', null],
+    [`---\norder: ${'9'.repeat(400)}\n---\n`, null],
+  ])('keeps the exact existing order acceptance for %j', (text, expected) => {
+    expect(parseChapterFrontmatterOrder(text as string)).toBe(expected);
+  });
+
+  it('preserves the exact BOM/CRLF block and leaves following prose untouched', () => {
+    const block = '\uFEFF---  \r\n# order metadata\r\norder: 4\r\n---\r\n';
+    const body = '\r\n# 原始标题\r\n正文。';
+    expect(splitChapterFrontmatter(block + body)).toEqual({ frontmatter: block, body });
+    expect(chapterFrontmatterInner(block + body)).toBe('# order metadata\r\norder: 4');
+    expect(splitChapterFrontmatter('原文\r\n')).toEqual({ frontmatter: null, body: '原文\r\n' });
+  });
+});
 
 // ─────────────────────────────────────────────────────────────────────────────
 // dogfood R2 #107 / R1.1：章序单源（原 ui chapterDiskDerivation.sortDiskChapters
@@ -91,7 +123,9 @@ describe('sortChapterOrderingEntries — 派生排序规则（#107 单源）', (
 
 describe('wouldChapterLandAtOrder — 建章落位守卫（R1.1d 防 order 有洞/混排错位）', () => {
   it('空集 + order 0 → 必然落位 0（首章场景，AC1/AC2 的守卫零成本放行）', () => {
-    expect(wouldChapterLandAtOrder([], entry('第01章', '第01章-挖出来的是什么.md', 0), 0)).toBe(true);
+    expect(wouldChapterLandAtOrder([], entry('第01章', '第01章-挖出来的是什么.md', 0), 0)).toBe(
+      true,
+    );
     expect(landingIndexOfChapter([], entry('第01章', '第01章-挖出来的是什么.md', 0))).toBe(0);
   });
 
@@ -137,10 +171,7 @@ describe('wouldChapterLandAtOrder — 建章落位守卫（R1.1d 防 order 有�
   });
 
   it('全裸集 + 新章也裸 → collator 自然序决定落位', () => {
-    const existing = [
-      entry('第1章', '第1章.md', null),
-      entry('第2章', '第2章.md', null),
-    ];
+    const existing = [entry('第1章', '第1章.md', null), entry('第2章', '第2章.md', null)];
     const next = entry('第3章', '第3章.md', null);
     expect(wouldChapterLandAtOrder(existing, next, 2)).toBe(true); // 第1,第2,第3
     expect(wouldChapterLandAtOrder(existing, next, 0)).toBe(false);
@@ -154,10 +185,7 @@ describe('wouldChapterLandAtOrder — 建章落位守卫（R1.1d 防 order 有�
 
   it('newEntry 同引用已在 existingEntries（重跑覆盖形态）→ 不双计，落位按单一计', () => {
     const again = entry('c0', '第1章.md', 0);
-    const existing = [
-      again,
-      entry('c5', '第6章.md', 5),
-    ];
+    const existing = [again, entry('c5', '第6章.md', 5)];
     // 覆盖语义：同一文件不算两章——落位 0（若双计 [c0,c0,c5] 首现同 0，但守卫语义显式单计）。
     expect(landingIndexOfChapter(existing, again)).toBe(0);
     expect(wouldChapterLandAtOrder(existing, again, 0)).toBe(true);

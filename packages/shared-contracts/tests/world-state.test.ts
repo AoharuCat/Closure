@@ -89,11 +89,19 @@ describe('world-state schema parse（契约层基础）', () => {
     });
     expect(r.kind).toBeUndefined();
     expect(r.summary).toBeUndefined();
-    expect(() => worldSliceSchema.parse({ id: 'sl1', projectId: '00001', storyTime: 100 })).toThrow();
+    expect(() =>
+      worldSliceSchema.parse({ id: 'sl1', projectId: '00001', storyTime: 100 }),
+    ).toThrow();
   });
 
   it('WorldPatch：全 required 字段 parse round-trip', () => {
-    const p = mkPatch({ subjectId: 'erina', path: '/hp', op: 'replace', value: 100, storyTime: 10 });
+    const p = mkPatch({
+      subjectId: 'erina',
+      path: '/hp',
+      op: 'replace',
+      value: 100,
+      storyTime: 10,
+    });
     expect(p.subjectId).toBe('erina');
     expect(p.path).toBe('/hp');
     expect(p.op).toBe('replace');
@@ -105,13 +113,39 @@ describe('world-state schema parse（契约层基础）', () => {
   it('WorldPatch：value 可省（普通 remove）/ 可为 null', () => {
     const noValue = mkPatch({ subjectId: 'x', path: '/hp', op: 'remove', storyTime: 0 });
     expect(noValue.value).toBeUndefined();
-    const nullValue = mkPatch({ subjectId: 'x', path: '/items', op: 'remove', value: null, storyTime: 0 });
+    const nullValue = mkPatch({
+      subjectId: 'x',
+      path: '/items',
+      op: 'remove',
+      value: null,
+      storyTime: 0,
+    });
     expect(nullValue.value).toBeNull();
   });
 
   it('WorldPatch：缺 required → reject', () => {
-    expect(() => worldPatchSchema.parse({ id: 'p', sliceId: 's', subjectId: 'x', path: '/hp', op: 'replace', axis: 'physical', source: 'derived' })).toThrow(); // 缺 storyTime
-    expect(() => worldPatchSchema.parse({ id: 'p', sliceId: 's', subjectId: 'x', path: '/hp', op: 'replace', source: 'derived', storyTime: 0 })).toThrow(); // 缺 axis
+    expect(() =>
+      worldPatchSchema.parse({
+        id: 'p',
+        sliceId: 's',
+        subjectId: 'x',
+        path: '/hp',
+        op: 'replace',
+        axis: 'physical',
+        source: 'derived',
+      }),
+    ).toThrow(); // 缺 storyTime
+    expect(() =>
+      worldPatchSchema.parse({
+        id: 'p',
+        sliceId: 's',
+        subjectId: 'x',
+        path: '/hp',
+        op: 'replace',
+        source: 'derived',
+        storyTime: 0,
+      }),
+    ).toThrow(); // 缺 axis
   });
 });
 
@@ -157,7 +191,9 @@ describe('subject ref helper（NeuroBook §5/§10）', () => {
 
   it('worldSubjectRefSchema：合法 ref pass', () => {
     expect(worldSubjectRefSchema.parse('subject://erina')).toBe('subject://erina');
-    expect(worldSubjectRefSchema.parse('subject://cultist-patrol-01')).toBe('subject://cultist-patrol-01');
+    expect(worldSubjectRefSchema.parse('subject://cultist-patrol-01')).toBe(
+      'subject://cultist-patrol-01',
+    );
   });
 
   it('worldSubjectRefSchema：非法 ref reject（无前缀 / 空 id / 含非法字符）', () => {
@@ -180,9 +216,7 @@ describe('amendment 契约（修补 Agent，design §3）', () => {
       currentState: { hp: 100 },
     });
     expect(r.currentState).toEqual({ hp: 100 });
-    expect(() =>
-      amendmentRequestSchema.parse({ subjectId: 'erina', currentState: {} }),
-    ).toThrow();
+    expect(() => amendmentRequestSchema.parse({ subjectId: 'erina', currentState: {} })).toThrow();
   });
 
   it('AmendmentDecision：accept 带 amendmentPatches（WorldPatchInput 形态，无 infra 字段）/ reject 空默认', () => {
@@ -198,7 +232,14 @@ describe('amendment 契约（修补 Agent，design §3）', () => {
       decision: 'accept',
       reason: '修补与正文一致',
       amendmentPatches: [
-        { subjectId: 'erina', path: '/hp', op: 'replace', value: 50, axis: 'physical', summary: '修正 HP' },
+        {
+          subjectId: 'erina',
+          path: '/hp',
+          op: 'replace',
+          value: 50,
+          axis: 'physical',
+          summary: '修正 HP',
+        },
       ],
     });
     expect(accept.decision).toBe('accept');
@@ -243,7 +284,9 @@ describe('reduceSubject — scalar kind', () => {
   });
 
   it('increment：缺基准（无前置 replace）→ broken-relative，跳过该 patch', () => {
-    const patches = [mkPatch({ subjectId: 'h', path: '/hp', op: 'increment', value: -30, storyTime: 10 })];
+    const patches = [
+      mkPatch({ subjectId: 'h', path: '/hp', op: 'increment', value: -30, storyTime: 10 }),
+    ];
     const { state, issues } = reduceSubject(patches, 'h');
     expect(state.hp).toBeUndefined();
     expect(issues).toHaveLength(1);
@@ -264,7 +307,13 @@ describe('reduceSubject — scalar kind', () => {
   it('increment：value 非数值 → invalid-op', () => {
     const patches = [
       mkPatch({ subjectId: 'h', path: '/hp', op: 'replace', value: 100, storyTime: 10 }),
-      mkPatch({ subjectId: 'h', path: '/hp', op: 'increment', value: 'x' as unknown as number, storyTime: 20 }),
+      mkPatch({
+        subjectId: 'h',
+        path: '/hp',
+        op: 'increment',
+        value: 'x' as unknown as number,
+        storyTime: 20,
+      }),
     ];
     const { state, issues } = reduceSubject(patches, 'h');
     expect(state.hp).toBe(100); // 跳过 increment
@@ -286,9 +335,27 @@ describe('reduceSubject — scalar kind', () => {
 describe('reduceSubject — list kind（默认 array 推断）', () => {
   it('replace 整组 + append 末尾追加（不去重，不中间插）', () => {
     const patches = [
-      mkPatch({ subjectId: 'h', path: '/events', op: 'replace', value: [{ text: 'a' }], storyTime: 10 }),
-      mkPatch({ subjectId: 'h', path: '/events', op: 'append', value: { text: 'b' }, storyTime: 20 }),
-      mkPatch({ subjectId: 'h', path: '/events', op: 'append', value: { text: 'a' }, storyTime: 30 }), // list 不去重
+      mkPatch({
+        subjectId: 'h',
+        path: '/events',
+        op: 'replace',
+        value: [{ text: 'a' }],
+        storyTime: 10,
+      }),
+      mkPatch({
+        subjectId: 'h',
+        path: '/events',
+        op: 'append',
+        value: { text: 'b' },
+        storyTime: 20,
+      }),
+      mkPatch({
+        subjectId: 'h',
+        path: '/events',
+        op: 'append',
+        value: { text: 'a' },
+        storyTime: 30,
+      }), // list 不去重
     ];
     const { state, issues } = reduceSubject(patches, 'h');
     expect(state.events).toEqual([{ text: 'a' }, { text: 'b' }, { text: 'a' }]);
@@ -296,7 +363,15 @@ describe('reduceSubject — list kind（默认 array 推断）', () => {
   });
 
   it('append 缺基准（无前置 replace）→ broken-relative', () => {
-    const patches = [mkPatch({ subjectId: 'h', path: '/events', op: 'append', value: { text: 'a' }, storyTime: 10 })];
+    const patches = [
+      mkPatch({
+        subjectId: 'h',
+        path: '/events',
+        op: 'append',
+        value: { text: 'a' },
+        storyTime: 10,
+      }),
+    ];
     const { state, issues } = reduceSubject(patches, 'h');
     expect(state.events).toBeUndefined();
     expect(issues[0].code).toBe('broken-relative');
@@ -314,7 +389,13 @@ describe('reduceSubject — list kind（默认 array 推断）', () => {
 
   it('remove 不带 value 删整个 list path', () => {
     const patches = [
-      mkPatch({ subjectId: 'h', path: '/events', op: 'replace', value: [{ text: 'a' }], storyTime: 10 }),
+      mkPatch({
+        subjectId: 'h',
+        path: '/events',
+        op: 'replace',
+        value: [{ text: 'a' }],
+        storyTime: 10,
+      }),
       mkPatch({ subjectId: 'h', path: '/events', op: 'remove', storyTime: 20 }),
     ];
     const { state } = reduceSubject(patches, 'h');
@@ -323,8 +404,20 @@ describe('reduceSubject — list kind（默认 array 推断）', () => {
 
   it('list 带 value remove → invalid-op（拒绝，NeuroBook §3）', () => {
     const patches = [
-      mkPatch({ subjectId: 'h', path: '/events', op: 'replace', value: [{ text: 'a' }], storyTime: 10 }),
-      mkPatch({ subjectId: 'h', path: '/events', op: 'remove', value: { text: 'a' }, storyTime: 20 }),
+      mkPatch({
+        subjectId: 'h',
+        path: '/events',
+        op: 'replace',
+        value: [{ text: 'a' }],
+        storyTime: 10,
+      }),
+      mkPatch({
+        subjectId: 'h',
+        path: '/events',
+        op: 'remove',
+        value: { text: 'a' },
+        storyTime: 20,
+      }),
     ];
     const { state, issues } = reduceSubject(patches, 'h');
     expect(state.events).toEqual([{ text: 'a' }]); // 跳过非法 remove
@@ -333,7 +426,13 @@ describe('reduceSubject — list kind（默认 array 推断）', () => {
 
   it('list replace value 须数组（非数组 → invalid-op）', () => {
     const patches = [
-      mkPatch({ subjectId: 'h', path: '/events', op: 'replace', value: [{ text: 'a' }], storyTime: 10 }),
+      mkPatch({
+        subjectId: 'h',
+        path: '/events',
+        op: 'replace',
+        value: [{ text: 'a' }],
+        storyTime: 10,
+      }),
       mkPatch({ subjectId: 'h', path: '/events', op: 'replace', value: 'notarray', storyTime: 20 }),
     ];
     const { state, issues } = reduceSubject(patches, 'h');
@@ -347,9 +446,27 @@ describe('reduceSubject — collection kind（需 kindResolver 显式声明）',
 
   it('append 按 stable JSON 去重追加（已存在则跳过）', () => {
     const patches = [
-      mkPatch({ subjectId: 'h', path: '/inventory', op: 'replace', value: ['subject://sword'], storyTime: 10 }),
-      mkPatch({ subjectId: 'h', path: '/inventory', op: 'append', value: 'subject://shield', storyTime: 20 }),
-      mkPatch({ subjectId: 'h', path: '/inventory', op: 'append', value: 'subject://sword', storyTime: 30 }), // 去重
+      mkPatch({
+        subjectId: 'h',
+        path: '/inventory',
+        op: 'replace',
+        value: ['subject://sword'],
+        storyTime: 10,
+      }),
+      mkPatch({
+        subjectId: 'h',
+        path: '/inventory',
+        op: 'append',
+        value: 'subject://shield',
+        storyTime: 20,
+      }),
+      mkPatch({
+        subjectId: 'h',
+        path: '/inventory',
+        op: 'append',
+        value: 'subject://sword',
+        storyTime: 30,
+      }), // 去重
     ];
     const { state, issues } = reduceSubject(patches, 'h', undefined, { kindResolver: resolver });
     expect(state.inventory).toEqual(['subject://sword', 'subject://shield']);
@@ -358,8 +475,20 @@ describe('reduceSubject — collection kind（需 kindResolver 显式声明）',
 
   it('append 去重按 stable JSON（对象元素结构相同即匹配）', () => {
     const patches = [
-      mkPatch({ subjectId: 'h', path: '/inventory', op: 'replace', value: [{ a: 1, b: 2 }], storyTime: 10 }),
-      mkPatch({ subjectId: 'h', path: '/inventory', op: 'append', value: { b: 2, a: 1 }, storyTime: 20 }), // 同结构去重
+      mkPatch({
+        subjectId: 'h',
+        path: '/inventory',
+        op: 'replace',
+        value: [{ a: 1, b: 2 }],
+        storyTime: 10,
+      }),
+      mkPatch({
+        subjectId: 'h',
+        path: '/inventory',
+        op: 'append',
+        value: { b: 2, a: 1 },
+        storyTime: 20,
+      }), // 同结构去重
     ];
     const { state } = reduceSubject(patches, 'h', undefined, { kindResolver: resolver });
     expect(state.inventory).toEqual([{ a: 1, b: 2 }]);
@@ -367,9 +496,27 @@ describe('reduceSubject — collection kind（需 kindResolver 显式声明）',
 
   it('remove 带 value 按 stable JSON 删元素（找不到幂等）', () => {
     const patches = [
-      mkPatch({ subjectId: 'h', path: '/inventory', op: 'replace', value: ['subject://sword', 'subject://shield'], storyTime: 10 }),
-      mkPatch({ subjectId: 'h', path: '/inventory', op: 'remove', value: 'subject://sword', storyTime: 20 }),
-      mkPatch({ subjectId: 'h', path: '/inventory', op: 'remove', value: 'subject://gone', storyTime: 30 }), // 找不到幂等
+      mkPatch({
+        subjectId: 'h',
+        path: '/inventory',
+        op: 'replace',
+        value: ['subject://sword', 'subject://shield'],
+        storyTime: 10,
+      }),
+      mkPatch({
+        subjectId: 'h',
+        path: '/inventory',
+        op: 'remove',
+        value: 'subject://sword',
+        storyTime: 20,
+      }),
+      mkPatch({
+        subjectId: 'h',
+        path: '/inventory',
+        op: 'remove',
+        value: 'subject://gone',
+        storyTime: 30,
+      }), // 找不到幂等
     ];
     const { state, issues } = reduceSubject(patches, 'h', undefined, { kindResolver: resolver });
     expect(state.inventory).toEqual(['subject://shield']);
@@ -399,8 +546,20 @@ describe('reduceSubject — collection kind（需 kindResolver 显式声明）',
 describe('reduceSubject — object kind（子路径 + 整体 replace）', () => {
   it('子路径 replace：set 嵌套 key（自动建中间对象）', () => {
     const patches = [
-      mkPatch({ subjectId: 'h', path: '/equipment/weapon', op: 'replace', value: 'subject://sword', storyTime: 10 }),
-      mkPatch({ subjectId: 'h', path: '/equipment/head', op: 'replace', value: 'subject://helmet', storyTime: 20 }),
+      mkPatch({
+        subjectId: 'h',
+        path: '/equipment/weapon',
+        op: 'replace',
+        value: 'subject://sword',
+        storyTime: 10,
+      }),
+      mkPatch({
+        subjectId: 'h',
+        path: '/equipment/head',
+        op: 'replace',
+        value: 'subject://helmet',
+        storyTime: 20,
+      }),
     ];
     const { state, issues } = reduceSubject(patches, 'h');
     expect(state.equipment).toEqual({ weapon: 'subject://sword', head: 'subject://helmet' });
@@ -409,8 +568,20 @@ describe('reduceSubject — object kind（子路径 + 整体 replace）', () => 
 
   it('整体 replace：换整个 object', () => {
     const patches = [
-      mkPatch({ subjectId: 'h', path: '/equipment', op: 'replace', value: { weapon: 'subject://sword' }, storyTime: 10 }),
-      mkPatch({ subjectId: 'h', path: '/equipment', op: 'replace', value: { head: 'subject://helmet' }, storyTime: 20 }),
+      mkPatch({
+        subjectId: 'h',
+        path: '/equipment',
+        op: 'replace',
+        value: { weapon: 'subject://sword' },
+        storyTime: 10,
+      }),
+      mkPatch({
+        subjectId: 'h',
+        path: '/equipment',
+        op: 'replace',
+        value: { head: 'subject://helmet' },
+        storyTime: 20,
+      }),
     ];
     const { state } = reduceSubject(patches, 'h');
     expect(state.equipment).toEqual({ head: 'subject://helmet' });
@@ -418,8 +589,20 @@ describe('reduceSubject — object kind（子路径 + 整体 replace）', () => 
 
   it('开放字典 by key（如 /memory/师门）', () => {
     const patches = [
-      mkPatch({ subjectId: 'h', path: '/memory/师门', op: 'replace', value: { text: '怀疑' }, storyTime: 10 }),
-      mkPatch({ subjectId: 'h', path: '/memory/家乡', op: 'replace', value: { text: '怀念' }, storyTime: 20 }),
+      mkPatch({
+        subjectId: 'h',
+        path: '/memory/师门',
+        op: 'replace',
+        value: { text: '怀疑' },
+        storyTime: 10,
+      }),
+      mkPatch({
+        subjectId: 'h',
+        path: '/memory/家乡',
+        op: 'replace',
+        value: { text: '怀念' },
+        storyTime: 20,
+      }),
     ];
     const { state } = reduceSubject(patches, 'h');
     expect(state.memory).toEqual({ 师门: { text: '怀疑' }, 家乡: { text: '怀念' } });
@@ -427,7 +610,13 @@ describe('reduceSubject — object kind（子路径 + 整体 replace）', () => 
 
   it('子路径 remove：删嵌套 key', () => {
     const patches = [
-      mkPatch({ subjectId: 'h', path: '/equipment/weapon', op: 'replace', value: 'subject://sword', storyTime: 10 }),
+      mkPatch({
+        subjectId: 'h',
+        path: '/equipment/weapon',
+        op: 'replace',
+        value: 'subject://sword',
+        storyTime: 10,
+      }),
       mkPatch({ subjectId: 'h', path: '/equipment/weapon', op: 'remove', storyTime: 20 }),
     ];
     const { state } = reduceSubject(patches, 'h');
@@ -436,7 +625,13 @@ describe('reduceSubject — object kind（子路径 + 整体 replace）', () => 
 
   it('object increment → invalid-op（object 不接受 increment）', () => {
     const patches = [
-      mkPatch({ subjectId: 'h', path: '/equipment', op: 'replace', value: { weapon: 'x' }, storyTime: 10 }),
+      mkPatch({
+        subjectId: 'h',
+        path: '/equipment',
+        op: 'replace',
+        value: { weapon: 'x' },
+        storyTime: 10,
+      }),
       mkPatch({ subjectId: 'h', path: '/equipment', op: 'increment', value: 1, storyTime: 20 }),
     ];
     const { state, issues } = reduceSubject(patches, 'h');
@@ -452,8 +647,22 @@ describe('reduceSubject — object kind（子路径 + 整体 replace）', () => 
 describe('reduceSubject — 派生 + amendment 两层叠加', () => {
   it('同 storyTime：amendment 应用于 derived 之上（amendment 覆盖层）', () => {
     const patches = [
-      mkPatch({ subjectId: 'h', path: '/hp', op: 'replace', value: 100, storyTime: 10, source: 'derived' }),
-      mkPatch({ subjectId: 'h', path: '/hp', op: 'replace', value: 50, storyTime: 10, source: 'amendment' }),
+      mkPatch({
+        subjectId: 'h',
+        path: '/hp',
+        op: 'replace',
+        value: 100,
+        storyTime: 10,
+        source: 'derived',
+      }),
+      mkPatch({
+        subjectId: 'h',
+        path: '/hp',
+        op: 'replace',
+        value: 50,
+        storyTime: 10,
+        source: 'amendment',
+      }),
     ];
     const { state } = reduceSubject(patches, 'h');
     expect(state.hp).toBe(50); // amendment 胜
@@ -461,8 +670,22 @@ describe('reduceSubject — 派生 + amendment 两层叠加', () => {
 
   it('同 storyTime：amendment increment 叠加在 derived replace 之上', () => {
     const patches = [
-      mkPatch({ subjectId: 'h', path: '/hp', op: 'replace', value: 100, storyTime: 10, source: 'derived' }),
-      mkPatch({ subjectId: 'h', path: '/hp', op: 'increment', value: -30, storyTime: 10, source: 'amendment' }),
+      mkPatch({
+        subjectId: 'h',
+        path: '/hp',
+        op: 'replace',
+        value: 100,
+        storyTime: 10,
+        source: 'derived',
+      }),
+      mkPatch({
+        subjectId: 'h',
+        path: '/hp',
+        op: 'increment',
+        value: -30,
+        storyTime: 10,
+        source: 'amendment',
+      }),
     ];
     const { state } = reduceSubject(patches, 'h');
     expect(state.hp).toBe(70); // amendment 在 derived 之后
@@ -470,8 +693,22 @@ describe('reduceSubject — 派生 + amendment 两层叠加', () => {
 
   it('不同 storyTime：按 storyTime 升序（amendment 晚 → 后应用）', () => {
     const patches = [
-      mkPatch({ subjectId: 'h', path: '/hp', op: 'replace', value: 100, storyTime: 10, source: 'derived' }),
-      mkPatch({ subjectId: 'h', path: '/hp', op: 'increment', value: -30, storyTime: 20, source: 'amendment' }),
+      mkPatch({
+        subjectId: 'h',
+        path: '/hp',
+        op: 'replace',
+        value: 100,
+        storyTime: 10,
+        source: 'derived',
+      }),
+      mkPatch({
+        subjectId: 'h',
+        path: '/hp',
+        op: 'increment',
+        value: -30,
+        storyTime: 20,
+        source: 'amendment',
+      }),
     ];
     const { state } = reduceSubject(patches, 'h');
     expect(state.hp).toBe(70);
@@ -479,8 +716,22 @@ describe('reduceSubject — 派生 + amendment 两层叠加', () => {
 
   it('amendment 早于 derived storyTime：derived 仍后应用（storyTime 主序）', () => {
     const patches = [
-      mkPatch({ subjectId: 'h', path: '/hp', op: 'replace', value: 100, storyTime: 20, source: 'derived' }),
-      mkPatch({ subjectId: 'h', path: '/hp', op: 'replace', value: 50, storyTime: 10, source: 'amendment' }),
+      mkPatch({
+        subjectId: 'h',
+        path: '/hp',
+        op: 'replace',
+        value: 100,
+        storyTime: 20,
+        source: 'derived',
+      }),
+      mkPatch({
+        subjectId: 'h',
+        path: '/hp',
+        op: 'replace',
+        value: 50,
+        storyTime: 10,
+        source: 'amendment',
+      }),
     ];
     const { state } = reduceSubject(patches, 'h');
     expect(state.hp).toBe(100); // derived storyTime 20 晚于 amendment 10 → derived 后应用胜
@@ -490,7 +741,13 @@ describe('reduceSubject — 派生 + amendment 两层叠加', () => {
 describe('reduceSubject — ref 不解引用 + 截断 at + 多 subject', () => {
   it('ref 返 subject://id 字符串本身（reduce 不自动解引用）', () => {
     const patches = [
-      mkPatch({ subjectId: 'h', path: '/equipment/weapon', op: 'replace', value: createSubjectRef('sword-01'), storyTime: 10 }),
+      mkPatch({
+        subjectId: 'h',
+        path: '/equipment/weapon',
+        op: 'replace',
+        value: createSubjectRef('sword-01'),
+        storyTime: 10,
+      }),
     ];
     const { state } = reduceSubject(patches, 'h');
     expect(state.equipment).toEqual({ weapon: 'subject://sword-01' }); // 字符串，非嵌套解引用
@@ -604,7 +861,13 @@ describe('buildWorldStateSnapshot（Phase D 消费端反哺快照）', () => {
       mkPatch({ subjectId: 'erina', path: '/hp', op: 'replace', value: 100, storyTime: 30 }),
       mkPatch({ subjectId: 'sword', path: '/durability', op: 'replace', value: 80, storyTime: 10 }),
       mkPatch({ subjectId: 'villain', path: '/hp', op: 'replace', value: 200, storyTime: 20 }),
-      mkPatch({ subjectId: 'faction', path: '/treasury', op: 'replace', value: 1000, storyTime: 40 }),
+      mkPatch({
+        subjectId: 'faction',
+        path: '/treasury',
+        op: 'replace',
+        value: 1000,
+        storyTime: 40,
+      }),
     ];
     const snap = buildWorldStateSnapshot(patches, undefined, { subjectCap: 2 });
     expect(snap.subjects.map((s) => s.subjectId)).toEqual(['sword', 'villain']);
@@ -622,8 +885,20 @@ describe('buildWorldStateSnapshot（Phase D 消费端反哺快照）', () => {
   it('attrs 投影：只保留顶层 key 在 attrs 的属性', () => {
     const patches = [
       mkPatch({ subjectId: 'erina', path: '/hp', op: 'replace', value: 70, storyTime: 10 }),
-      mkPatch({ subjectId: 'erina', path: '/location', op: 'replace', value: 'subject://altar', storyTime: 10 }),
-      mkPatch({ subjectId: 'erina', path: '/memory', op: 'replace', value: 'secret', storyTime: 10 }),
+      mkPatch({
+        subjectId: 'erina',
+        path: '/location',
+        op: 'replace',
+        value: 'subject://altar',
+        storyTime: 10,
+      }),
+      mkPatch({
+        subjectId: 'erina',
+        path: '/memory',
+        op: 'replace',
+        value: 'secret',
+        storyTime: 10,
+      }),
     ];
     const snap = buildWorldStateSnapshot(patches, undefined, { attrs: ['hp', 'location'] });
     expect(snap.subjects[0].state.hp).toBe(70);
@@ -659,9 +934,23 @@ describe('buildWorldStateSnapshot（Phase D 消费端反哺快照）', () => {
 
   it('派生 + amendment 两层叠加（amendment 应用于 derived 之上）', () => {
     const patches = [
-      mkPatch({ subjectId: 'erina', path: '/hp', op: 'replace', value: 100, storyTime: 10, source: 'derived' }),
+      mkPatch({
+        subjectId: 'erina',
+        path: '/hp',
+        op: 'replace',
+        value: 100,
+        storyTime: 10,
+        source: 'derived',
+      }),
       // amendment 覆盖：hp 改为 50（修补 Agent 裁决后写的覆盖层）。
-      mkPatch({ subjectId: 'erina', path: '/hp', op: 'replace', value: 50, storyTime: 10, source: 'amendment' }),
+      mkPatch({
+        subjectId: 'erina',
+        path: '/hp',
+        op: 'replace',
+        value: 50,
+        storyTime: 10,
+        source: 'amendment',
+      }),
     ];
     const snap = buildWorldStateSnapshot(patches, undefined);
     expect(snap.subjects[0].state.hp).toBe(50); // amendment 覆盖 derived

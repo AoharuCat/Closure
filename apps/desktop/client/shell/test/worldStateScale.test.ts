@@ -4,12 +4,8 @@ import { rmBestEffort } from './rmBestEffort';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import {
   CHECKPOINT_MIN_PATCH_DELTA,
-  buildCognitionSnapshot,
   buildCompileReport,
-  buildPresenceSignal,
   buildWorldStateSnapshot,
-  collectAsOfInvariantViolations,
-  collectChapterWindowViolations,
   DEFAULT_COMPILE_THRESHOLDS,
   estimateSettingsSegments,
   sceneNodeSchema,
@@ -18,7 +14,13 @@ import {
   type SceneNode,
   type WorldPatchInput,
   type WorldSubject,
-} from '@orison/shared-contracts';
+} from '@closure/shared-contracts';
+import {
+  buildCognitionSnapshot,
+  buildPresenceSignal,
+  collectAsOfInvariantViolations,
+  collectChapterWindowViolations,
+} from '@closure/shared-contracts/agent-tools';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Story 8.1 Step 7：合成规模压测——AC「百万字规模成本有界」的证明（implement.md Step 7）。
@@ -75,7 +77,9 @@ import {
 
 // Point the SQLite registry at a throwaway home so the real ~/.orison db is
 // never touched (mirror worldStateCheckpoint.test.ts / worldStateBackfillSummary.test.ts).
-const TEST_HOME = vi.hoisted(() => process.cwd() + (process.platform === 'win32' ? '\\' : '/') + 'test-tmp-world-state-scale');
+const TEST_HOME = vi.hoisted(
+  () => process.cwd() + (process.platform === 'win32' ? '\\' : '/') + 'test-tmp-world-state-scale',
+);
 
 // home 单源 = os.homedir()：与 electron getPath mock 同一 TEST_HOME——真 ~/.orison 零触碰。
 vi.mock('node:os', async (importOriginal) => {
@@ -107,7 +111,28 @@ vi.mock('../main/ipc/modelGatewayIpc', () => ({
 // project.yaml 边界 mock：materializeChapterSummaryCore 经 dynamic import 读 loadProject——
 // 合成 doc（episode_outlines 400 + promise_registry + 空 scene_graph），免写盘整档。
 const { loadProjectMock } = vi.hoisted(() => ({ loadProjectMock: vi.fn() }));
-vi.mock('@orison/desktop-local-bff', () => ({ loadProject: loadProjectMock }));
+vi.mock('../main/sync', () => ({ loadProject: loadProjectMock }));
+vi.mock('../main/runtime/nativeChapterSourceReceipt', async (importOriginal) => {
+  const actual =
+    await importOriginal<typeof import('../main/runtime/nativeChapterSourceReceipt')>();
+  const wrap = (dir: string) => {
+    const doc = loadProjectMock(dir);
+    if (!doc) throw new Error('unit-doc-missing');
+    return {
+      doc,
+      sha256: 'unit-sha',
+      source: {
+        sha256: 'unit-sha',
+        fingerprint: { dev: '0', ino: '0', size: '1', mtimeNs: '0', ctimeNs: '0' },
+      },
+    };
+  };
+  return {
+    ...actual,
+    readNativeChapterProjectDocument: (dir: string) => loadProjectMock(dir),
+    readNativeChapterProjectDocumentWithSha: (dir: string) => wrap(dir),
+  };
+});
 
 import { closeDb, getDb } from '../main/db/index';
 import {
@@ -122,7 +147,10 @@ import {
   reduceWorldSubjectCheckpointed,
 } from '../main/db/worldStateRepository';
 // CR-8（8.1 修复批）：materialize 核心已下潜 db/worldStateMaterialize（原住 worldStateHandlers）。
-import { materializeChapterSummaryCore, waitForSummaryIndexQueue } from '../main/db/worldStateMaterialize';
+import {
+  materializeChapterSummaryCore,
+  waitForSummaryIndexQueue,
+} from '../main/db/worldStateMaterialize';
 
 // better-sqlite3 ABI gate（mirror worldStateCheckpoint.test.ts）：plain-Node vitest 下原生 addon
 // ABI 不匹配时 skip 而非 fail。
@@ -232,7 +260,7 @@ function episodePlan(i: number): Array<{ id: string; count: number }> {
   });
   // 休眠循环：4/12 章在场 → 休眠缺口 ≥ 3 章（B3 oracleDormant 断言数据源）。
   CYCLE_IDS.forEach((id, c) => {
-    if (((i + 2 * (c + 1)) % 12) < 4) out.push({ id, count: 1 + ((i + c) % 2) });
+    if ((i + 2 * (c + 1)) % 12 < 4) out.push({ id, count: 1 + ((i + c) % 2) });
   });
   // 蛰伏实体：全书 1-2 章出场（B3 ④ newEntities 断言数据源）。
   DRAGON_IDS.forEach((id, d) => {
@@ -287,27 +315,80 @@ function pickSliceSizes(rng: () => number, n: number, k: number): number[] {
 function makeProjectDoc(): Record<string, unknown> {
   const promises: Array<Record<string, unknown>> = [];
   for (let k = 1; k <= 24; k += 1) {
-    promises.push({ id: `pm-${String(k).padStart(2, '0')}`, title: `誓约${k}`, summary: `誓约${k}待兑现`, status: 'open' });
+    promises.push({
+      id: `pm-${String(k).padStart(2, '0')}`,
+      title: `誓约${k}`,
+      summary: `誓约${k}待兑现`,
+      status: 'open',
+    });
   }
   // 2 open 带 deadline（⑥ 下章回收清单的 deadline 路径——落在 ep-050 / ep-200）。
-  promises.push({ id: 'dm-01', title: '血债', summary: '血债须偿', status: 'open', deadlineEpisodeId: episodeId(50) });
-  promises.push({ id: 'dm-02', title: '旧约', summary: '旧约将尽', status: 'open', deadlineEpisodeId: episodeId(200) });
+  promises.push({
+    id: 'dm-01',
+    title: '血债',
+    summary: '血债须偿',
+    status: 'open',
+    deadlineEpisodeId: episodeId(50),
+  });
+  promises.push({
+    id: 'dm-02',
+    title: '旧约',
+    summary: '旧约将尽',
+    status: 'open',
+    deadlineEpisodeId: episodeId(200),
+  });
   // 2 终态（⑤ 排除路径 sanity）。
   promises.push({ id: 'fm-01', title: '已了', summary: '已了之约', status: 'fulfilled' });
   promises.push({ id: 'fm-02', title: '已弃', summary: '已弃之约', status: 'abandoned' });
 
   const beats: Array<Record<string, unknown>> = [
     { id: 'bt-001', promiseId: 'pm-01', sceneRef: 'sc-a', episodeId: episodeId(0), kind: 'plant' },
-    { id: 'bt-002', promiseId: 'pm-01', sceneRef: 'sc-b', episodeId: episodeId(50), kind: 'advance' },
-    { id: 'bt-003', promiseId: 'pm-01', sceneRef: 'sc-c', episodeId: episodeId(398), kind: 'payoff' },
+    {
+      id: 'bt-002',
+      promiseId: 'pm-01',
+      sceneRef: 'sc-b',
+      episodeId: episodeId(50),
+      kind: 'advance',
+    },
+    {
+      id: 'bt-003',
+      promiseId: 'pm-01',
+      sceneRef: 'sc-c',
+      episodeId: episodeId(398),
+      kind: 'payoff',
+    },
     { id: 'bt-004', promiseId: 'pm-02', sceneRef: 'sc-d', episodeId: episodeId(10), kind: 'plant' },
-    { id: 'bt-005', promiseId: 'pm-02', sceneRef: 'sc-e', episodeId: episodeId(100), kind: 'advance' },
-    { id: 'bt-006', promiseId: 'pm-02', sceneRef: 'sc-f', episodeId: episodeId(200), kind: 'setback' },
-    { id: 'bt-007', promiseId: 'pm-02', sceneRef: 'sc-g', episodeId: episodeId(390), kind: 'payoff' },
+    {
+      id: 'bt-005',
+      promiseId: 'pm-02',
+      sceneRef: 'sc-e',
+      episodeId: episodeId(100),
+      kind: 'advance',
+    },
+    {
+      id: 'bt-006',
+      promiseId: 'pm-02',
+      sceneRef: 'sc-f',
+      episodeId: episodeId(200),
+      kind: 'setback',
+    },
+    {
+      id: 'bt-007',
+      promiseId: 'pm-02',
+      sceneRef: 'sc-g',
+      episodeId: episodeId(390),
+      kind: 'payoff',
+    },
     { id: 'bt-008', promiseId: 'pm-03', sceneRef: 'sc-h', episodeId: episodeId(30), kind: 'plant' },
   ];
   for (let k = 0; k < 16; k += 1) {
-    beats.push({ id: `bt-a${String(k).padStart(2, '0')}`, promiseId: 'pm-04', sceneRef: 'sc-i', episodeId: episodeId(k * 25), kind: 'advance' });
+    beats.push({
+      id: `bt-a${String(k).padStart(2, '0')}`,
+      promiseId: 'pm-04',
+      sceneRef: 'sc-i',
+      episodeId: episodeId(k * 25),
+      kind: 'advance',
+    });
   }
 
   return {
@@ -323,150 +404,185 @@ function makeProjectDoc(): Record<string, unknown> {
   };
 }
 
-describe.skipIf(!sqliteUsable)('worldState 合成规模压测（Story 8.1 Step 7 — 百万字成本有界）', () => {
-  // ── beforeAll 一次性建 fixture + 逐章物化 + 记录观测（its 复用，控制运行成本）──
-  const numericInitialized = new Set<string>(); // `${subjectId} ${path}` 数值路径首用 replace
-  const registeredStoryTime = new Map<string, number>(); // subjectId → 首现 slice storyTime
-  const subjectEpisodes = new Map<string, number[]>(); // subjectId → 有 patch 的 episode 序列（dormancy 期望计算）
-  const subjectEpisodeCountMax = new Map<string, number>(); // subjectId → 单章最大 patch 数（bound 推导）
-  const episodeEndAt: number[] = []; // 每章末 storyTime（= 末 slice storyTime，materialize 的 storyTimeEnd）
-  const heroObs: Array<{ episode: number; patchesFolded: number; checkpointHit: boolean }> = [];
-  const episodeTokens: number[] = [];
-  let truncatedCount = 0;
-  let batchMs = 0;
+describe.skipIf(!sqliteUsable)(
+  'worldState 合成规模压测（Story 8.1 Step 7 — 百万字成本有界）',
+  () => {
+    // ── beforeAll 一次性建 fixture + 逐章物化 + 记录观测（its 复用，控制运行成本）──
+    const numericInitialized = new Set<string>(); // `${subjectId} ${path}` 数值路径首用 replace
+    const registeredStoryTime = new Map<string, number>(); // subjectId → 首现 slice storyTime
+    const subjectEpisodes = new Map<string, number[]>(); // subjectId → 有 patch 的 episode 序列（dormancy 期望计算）
+    const subjectEpisodeCountMax = new Map<string, number>(); // subjectId → 单章最大 patch 数（bound 推导）
+    const episodeEndAt: number[] = []; // 每章末 storyTime（= 末 slice storyTime，materialize 的 storyTimeEnd）
+    const heroObs: Array<{ episode: number; patchesFolded: number; checkpointHit: boolean }> = [];
+    const episodeTokens: number[] = [];
+    let truncatedCount = 0;
+    let batchMs = 0;
 
-  function writeEpisode(i: number): void {
-    const rng = makeRng((LCG_SEED ^ Math.imul(i + 1, 0x9e3779b1)) >>> 0);
-    const plan = episodePlan(i);
-    const patches: WorldPatchInput[] = [];
-    for (const entry of plan) {
-      for (let k = 0; k < entry.count; k += 1) {
-        const axis = AXES[Math.floor(rng() * AXES.length)]!;
-        const numeric = NUMERIC_PATHS[axis] ?? [];
-        const strings = STRING_PATHS[axis] ?? [];
-        const useNumeric = numeric.length > 0 && (strings.length === 0 || rng() < 0.6);
-        const relationalSummary =
-          axis === 'relational' ? RELATIONAL_SUMMARIES[Math.floor(rng() * RELATIONAL_SUMMARIES.length)]! : undefined;
-        let patch: WorldPatchInput;
-        if (useNumeric) {
-          const p = numeric[Math.floor(rng() * numeric.length)]!;
-          const initKey = `${entry.id} ${p}`;
-          if (!numericInitialized.has(initKey)) {
-            numericInitialized.add(initKey);
-            patch = { subjectId: entry.id, path: p, op: 'replace', value: 40 + Math.floor(rng() * 40), axis };
+    function writeEpisode(i: number): void {
+      const rng = makeRng((LCG_SEED ^ Math.imul(i + 1, 0x9e3779b1)) >>> 0);
+      const plan = episodePlan(i);
+      const patches: WorldPatchInput[] = [];
+      for (const entry of plan) {
+        for (let k = 0; k < entry.count; k += 1) {
+          const axis = AXES[Math.floor(rng() * AXES.length)]!;
+          const numeric = NUMERIC_PATHS[axis] ?? [];
+          const strings = STRING_PATHS[axis] ?? [];
+          const useNumeric = numeric.length > 0 && (strings.length === 0 || rng() < 0.6);
+          const relationalSummary =
+            axis === 'relational'
+              ? RELATIONAL_SUMMARIES[Math.floor(rng() * RELATIONAL_SUMMARIES.length)]!
+              : undefined;
+          let patch: WorldPatchInput;
+          if (useNumeric) {
+            const p = numeric[Math.floor(rng() * numeric.length)]!;
+            const initKey = `${entry.id} ${p}`;
+            if (!numericInitialized.has(initKey)) {
+              numericInitialized.add(initKey);
+              patch = {
+                subjectId: entry.id,
+                path: p,
+                op: 'replace',
+                value: 40 + Math.floor(rng() * 40),
+                axis,
+              };
+            } else {
+              const delta = (rng() < 0.5 ? -1 : 1) * (1 + Math.floor(rng() * 5));
+              patch = { subjectId: entry.id, path: p, op: 'increment', value: delta, axis };
+            }
           } else {
-            const delta = (rng() < 0.5 ? -1 : 1) * (1 + Math.floor(rng() * 5));
-            patch = { subjectId: entry.id, path: p, op: 'increment', value: delta, axis };
+            const p = strings[Math.floor(rng() * strings.length)]!;
+            const vocab = STRING_VALUES[axis] ?? ['值'];
+            patch = {
+              subjectId: entry.id,
+              path: p,
+              op: 'replace',
+              value: vocab[Math.floor(rng() * vocab.length)]!,
+              axis,
+            };
           }
-        } else {
-          const p = strings[Math.floor(rng() * strings.length)]!;
-          const vocab = STRING_VALUES[axis] ?? ['值'];
-          patch = { subjectId: entry.id, path: p, op: 'replace', value: vocab[Math.floor(rng() * vocab.length)]!, axis };
+          patches.push(
+            relationalSummary !== undefined ? { ...patch, summary: relationalSummary } : patch,
+          );
         }
-        patches.push(relationalSummary !== undefined ? { ...patch, summary: relationalSummary } : patch);
+        const eps = subjectEpisodes.get(entry.id) ?? [];
+        eps.push(i);
+        subjectEpisodes.set(entry.id, eps);
+        subjectEpisodeCountMax.set(
+          entry.id,
+          Math.max(subjectEpisodeCountMax.get(entry.id) ?? 0, entry.count),
+        );
       }
-      const eps = subjectEpisodes.get(entry.id) ?? [];
-      eps.push(i);
-      subjectEpisodes.set(entry.id, eps);
-      subjectEpisodeCountMax.set(entry.id, Math.max(subjectEpisodeCountMax.get(entry.id) ?? 0, entry.count));
+
+      // Story 8.4 B6：hero 每章 1 条 /presence_scene（INV-3 presence 信号面非空；hero 本就每章在场，
+      // 计划 patch 之外 +1——B1 界断言用 plan 计数推导，+1 在界内）。
+      patches.push({
+        subjectId: HERO_ID,
+        path: '/presence_scene',
+        op: 'replace',
+        value: heroPresenceSceneFor(i),
+        axis: 'physical',
+      });
+
+      const sliceCount = Math.max(2, Math.min(4, Math.ceil(patches.length / 6)));
+      const sizes = pickSliceSizes(rng, patches.length, sliceCount);
+      const epId = episodeId(i);
+      let pos = 0;
+      let endAt = i * 100 + 10;
+      for (let s = 0; s < sliceCount; s += 1) {
+        const chunk = patches.slice(pos, pos + sizes[s]!);
+        pos += sizes[s]!;
+        const storyTime = i * 100 + (s + 1) * 10;
+        endAt = storyTime;
+        // Story 8.4 B6：cognitive patch 携 evidenceSceneId（证据场 storyTime ≤ 本 slice storyTime——
+        // INV-2 诚实数据；worldPatchInputSchema.evidenceSceneId 落表 round-trip）。
+        const withEvidence = chunk.map((p) =>
+          p.axis === 'cognitive' ? { ...p, evidenceSceneId: evidenceSceneFor(i, storyTime) } : p,
+        );
+        const sliceSubjects: WorldSubject[] = [];
+        for (const patch of chunk) {
+          if (!registeredStoryTime.has(patch.subjectId)) {
+            registeredStoryTime.set(patch.subjectId, storyTime);
+            sliceSubjects.push({
+              id: patch.subjectId,
+              type: SUBJECT_META[patch.subjectId]!.type,
+              name: SUBJECT_META[patch.subjectId]!.name,
+              firstSeenStoryTime: storyTime,
+            });
+          }
+        }
+        insertWorldSlice(
+          PID,
+          {
+            id: `${epId}:${storyTime}`,
+            storyTime,
+            title: `${epId} 切面 ${s + 1}`,
+            episodeId: epId,
+          },
+          withEvidence,
+          sliceSubjects,
+          'derived',
+        );
+      }
+      episodeEndAt[i] = endAt;
     }
 
-    // Story 8.4 B6：hero 每章 1 条 /presence_scene（INV-3 presence 信号面非空；hero 本就每章在场，
-    // 计划 patch 之外 +1——B1 界断言用 plan 计数推导，+1 在界内）。
-    patches.push({
-      subjectId: HERO_ID,
-      path: '/presence_scene',
-      op: 'replace',
-      value: heroPresenceSceneFor(i),
-      axis: 'physical',
-    });
-
-    const sliceCount = Math.max(2, Math.min(4, Math.ceil(patches.length / 6)));
-    const sizes = pickSliceSizes(rng, patches.length, sliceCount);
-    const epId = episodeId(i);
-    let pos = 0;
-    let endAt = i * 100 + 10;
-    for (let s = 0; s < sliceCount; s += 1) {
-      const chunk = patches.slice(pos, pos + sizes[s]!);
-      pos += sizes[s]!;
-      const storyTime = i * 100 + (s + 1) * 10;
-      endAt = storyTime;
-      // Story 8.4 B6：cognitive patch 携 evidenceSceneId（证据场 storyTime ≤ 本 slice storyTime——
-      // INV-2 诚实数据；worldPatchInputSchema.evidenceSceneId 落表 round-trip）。
-      const withEvidence = chunk.map((p) =>
-        p.axis === 'cognitive' ? { ...p, evidenceSceneId: evidenceSceneFor(i, storyTime) } : p,
-      );
-      const sliceSubjects: WorldSubject[] = [];
-      for (const patch of chunk) {
-        if (!registeredStoryTime.has(patch.subjectId)) {
-          registeredStoryTime.set(patch.subjectId, storyTime);
-          sliceSubjects.push({
-            id: patch.subjectId,
-            type: SUBJECT_META[patch.subjectId]!.type,
-            name: SUBJECT_META[patch.subjectId]!.name,
-            firstSeenStoryTime: storyTime,
-          });
-        }
-      }
-      insertWorldSlice(
-        PID,
-        { id: `${epId}:${storyTime}`, storyTime, title: `${epId} 切面 ${s + 1}`, episodeId: epId },
-        withEvidence,
-        sliceSubjects,
-        'derived',
-      );
+    function clean(): void {
+      closeDb();
+      rmBestEffort(TEST_HOME);
     }
-    episodeEndAt[i] = endAt;
-  }
 
-  function clean(): void {
-    closeDb();
-    rmBestEffort(TEST_HOME);
-  }
-
-  /** subject ≤ at 的全史 patch 数（「无 checkpoint 世界」对照——mirror listWorldPatches 过滤语义的 COUNT）。 */
-  function heroCountAt(at: number): number {
-    const row = getDb()
-      .prepare(
-        `SELECT COUNT(*) AS n FROM closure_world_patch p
+    /** subject ≤ at 的全史 patch 数（「无 checkpoint 世界」对照——mirror listWorldPatches 过滤语义的 COUNT）。 */
+    function heroCountAt(at: number): number {
+      const row = getDb()
+        .prepare(
+          `SELECT COUNT(*) AS n FROM closure_world_patch p
          JOIN closure_world_slice s ON s.id = p.slice_id
          WHERE p.project_id = ? AND p.subject_id = ? AND s.story_time <= ?`,
-      )
-      .get(PID, HERO_ID, at) as { n: number };
-    return row.n;
-  }
+        )
+        .get(PID, HERO_ID, at) as { n: number };
+      return row.n;
+    }
 
-  function countRows(table: 'closure_world_checkpoint' | 'closure_chapter_summary' | 'closure_world_patch' | 'closure_world_slice'): number {
-    return (
-      getDb().prepare(`SELECT COUNT(*) AS n FROM ${table} WHERE project_id = ?`).get(PID) as { n: number }
-    ).n;
-  }
+    function countRows(
+      table:
+        | 'closure_world_checkpoint'
+        | 'closure_chapter_summary'
+        | 'closure_world_patch'
+        | 'closure_world_slice',
+    ): number {
+      return (
+        getDb().prepare(`SELECT COUNT(*) AS n FROM ${table} WHERE project_id = ?`).get(PID) as {
+          n: number;
+        }
+      ).n;
+    }
 
-  /** snapshot 形态采样的 per-subject fold 成本（subject 收集 SQL mirror buildWorldSnapshotCheckpointed）。 */
-  function snapshotFoldBreakdown(at: number): Array<{ id: string; folded: number; hit: boolean }> {
-    const rows = getDb()
-      .prepare(
-        `SELECT id FROM closure_world_subject WHERE project_id = ? AND first_seen_story_time <= ?
+    /** snapshot 形态采样的 per-subject fold 成本（subject 收集 SQL mirror buildWorldSnapshotCheckpointed）。 */
+    function snapshotFoldBreakdown(
+      at: number,
+    ): Array<{ id: string; folded: number; hit: boolean }> {
+      const rows = getDb()
+        .prepare(
+          `SELECT id FROM closure_world_subject WHERE project_id = ? AND first_seen_story_time <= ?
          ORDER BY first_seen_story_time ASC, id ASC LIMIT 12`,
-      )
-      .all(PID, at) as Array<{ id: string }>;
-    return rows.map((r) => {
-      const o = reduceWorldSubjectCheckpointed(PID, r.id, at, { writeCheckpoint: false });
-      return { id: r.id, folded: o.patchesFolded, hit: o.checkpointHit };
-    });
-  }
+        )
+        .all(PID, at) as Array<{ id: string }>;
+      return rows.map((r) => {
+        const o = reduceWorldSubjectCheckpointed(PID, r.id, at, { writeCheckpoint: false });
+        return { id: r.id, folded: o.patchesFolded, hit: o.checkpointHit };
+      });
+    }
 
-  /** subject 在 ≤ upToEpisode 内最后一个有 patch 的 episode index（oracleDormant.lastChangedEpisodeId 期望）。 */
-  function lastEpisodeWithPatch(subjectId: string, upToEpisode: number): number | null {
-    let last: number | null = null;
-    for (const e of subjectEpisodes.get(subjectId) ?? []) if (e <= upToEpisode) last = e;
-    return last;
-  }
+    /** subject 在 ≤ upToEpisode 内最后一个有 patch 的 episode index（oracleDormant.lastChangedEpisodeId 期望）。 */
+    function lastEpisodeWithPatch(subjectId: string, upToEpisode: number): number | null {
+      let last: number | null = null;
+      for (const e of subjectEpisodes.get(subjectId) ?? []) if (e <= upToEpisode) last = e;
+      return last;
+    }
 
-  beforeAll(
-    async () => {
+    beforeAll(async () => {
       clean();
-      mkdirSync(path.join(TEST_HOME, '.orison', 'data'), { recursive: true });
+      mkdirSync(path.join(TEST_HOME, '.closure', 'data'), { recursive: true });
       getDb();
       loadProjectMock.mockReturnValue(makeProjectDoc());
 
@@ -478,35 +594,38 @@ describe.skipIf(!sqliteUsable)('worldState 合成规模压测（Story 8.1 Step 7
       for (let i = 0; i < EPISODES; i += 1) {
         writeEpisode(i);
         const res = await materializeChapterSummaryCore(PID, PROJECT_DIR, episodeId(i));
-        const obs = reduceWorldSubjectCheckpointed(PID, HERO_ID, episodeEndAt[i]!, { writeCheckpoint: false });
-        heroObs.push({ episode: i, patchesFolded: obs.patchesFolded, checkpointHit: obs.checkpointHit });
+        const obs = reduceWorldSubjectCheckpointed(PID, HERO_ID, episodeEndAt[i]!, {
+          writeCheckpoint: false,
+        });
+        heroObs.push({
+          episode: i,
+          patchesFolded: obs.patchesFolded,
+          checkpointHit: obs.checkpointHit,
+        });
         episodeTokens.push(res.tokenEstimate);
         if (res.summary.truncated) truncatedCount += 1;
       }
       batchMs = performance.now() - t0;
       await waitForSummaryIndexQueue();
-    },
-    300_000,
-  );
+    }, 300_000);
 
-  afterAll(() => {
-    // 观测汇总（记录性，8.3 评估数据）——真跑时在测试输出可见；plain-Node skip 时本 suite 不执行。
-    const totalPatches = sqliteUsable ? countRows('closure_world_patch') : 0;
-    const avgPatches = (episodeEndAt.length > 0 ? totalPatches / EPISODES : 0).toFixed(1);
-    const heroBoundedMax = heroObs.length > 0 ? Math.max(...heroObs.map((o) => o.patchesFolded)) : 0;
-    console.log(
-      `[worldStateScale] fixture=${EPISODES} episodes / ${countRows('closure_world_slice')} slices / ` +
-        `${totalPatches} patches (~${avgPatches}/ep) / ${subjectEpisodes.size} subjects\n` +
-        `[worldStateScale] materialize batch=${Math.round(batchMs)}ms (~${Math.round(batchMs / EPISODES)}ms/episode，记录性非断言)\n` +
-        `[worldStateScale] hero 章末观测 fold 最大=${heroBoundedMax}（阈值 ${CHECKPOINT_MIN_PATCH_DELTA}）；` +
-        `checkpoint 行=${countRows('closure_world_checkpoint')}（≈O(patches/25)）；summary 行=${countRows('closure_chapter_summary')}`,
-    );
-    clean();
-  });
+    afterAll(() => {
+      // 观测汇总（记录性，8.3 评估数据）——真跑时在测试输出可见；plain-Node skip 时本 suite 不执行。
+      const totalPatches = sqliteUsable ? countRows('closure_world_patch') : 0;
+      const avgPatches = (episodeEndAt.length > 0 ? totalPatches / EPISODES : 0).toFixed(1);
+      const heroBoundedMax =
+        heroObs.length > 0 ? Math.max(...heroObs.map((o) => o.patchesFolded)) : 0;
+      console.log(
+        `[worldStateScale] fixture=${EPISODES} episodes / ${countRows('closure_world_slice')} slices / ` +
+          `${totalPatches} patches (~${avgPatches}/ep) / ${subjectEpisodes.size} subjects\n` +
+          `[worldStateScale] materialize batch=${Math.round(batchMs)}ms (~${Math.round(batchMs / EPISODES)}ms/episode，记录性非断言)\n` +
+          `[worldStateScale] hero 章末观测 fold 最大=${heroBoundedMax}（阈值 ${CHECKPOINT_MIN_PATCH_DELTA}）；` +
+          `checkpoint 行=${countRows('closure_world_checkpoint')}（≈O(patches/25)）；summary 行=${countRows('closure_chapter_summary')}`,
+      );
+      clean();
+    });
 
-  it(
-    'B1 checkpoint 稳态：高频 subject 单次 reduce 的 fold 窗 ≤ 阈值 + 单章增量（与总史规模解耦）',
-    () => {
+    it('B1 checkpoint 稳态：高频 subject 单次 reduce 的 fold 窗 ≤ 阈值 + 单章增量（与总史规模解耦）', () => {
       // (a) 400 章逐章物化后的章末采样：全部命中 checkpoint 且 fold 窗 < 阈值
       //     （≥ 25 会在该章物化时推进清零；未推进则残留 < 25——两分支都 < 25）。
       expect(heroObs).toHaveLength(EPISODES);
@@ -548,13 +667,9 @@ describe.skipIf(!sqliteUsable)('worldState 合成规模压测（Story 8.1 Step 7
           .get(PID, HERO_ID, heroCkpt!.atStoryTime) as { n: number }
       ).n;
       expect(heroCkpt!.patchCountFolded).toBe(heroFoldedCount);
-    },
-    60_000,
-  );
+    }, 60_000);
 
-  it(
-    'B2 成本曲线与总史解耦：第 50 章 vs 第 350 章物化后观测同量级',
-    () => {
+    it('B2 成本曲线与总史解耦：第 50 章 vs 第 350 章物化后观测同量级', () => {
       const maxOf = (from: number, to: number) =>
         Math.max(...heroObs.slice(from, to).map((o) => o.patchesFolded));
       // 两个 50 章带的 checkpointed fold 上限同为一个常数界（不随 episode 数涨）。
@@ -567,13 +682,9 @@ describe.skipIf(!sqliteUsable)('worldState 合成规模压测（Story 8.1 Step 7
       const full50 = heroCountAt(episodeEndAt[49]!);
       const full350 = heroCountAt(episodeEndAt[349]!);
       expect(full350).toBeGreaterThan(full50 * 4);
-    },
-    60_000,
-  );
+    }, 60_000);
 
-  it(
-    'B3 summary 物化完整性：行数 = episode 数 + token 有界 + truncated/dormant/newEntities/⑤⑥ spot',
-    () => {
+    it('B3 summary 物化完整性：行数 = episode 数 + token 有界 + truncated/dormant/newEntities/⑤⑥ spot', () => {
       const rows = listChapterSummaries(PID, { fromIndex: 0, toIndex: EPISODES - 1 });
       expect(rows).toHaveLength(EPISODES);
 
@@ -611,13 +722,9 @@ describe.skipIf(!sqliteUsable)('worldState 合成规模压测（Story 8.1 Step 7
       const nextIds = ep49.summary.nextChapterPayoffs.map((p) => p.promiseId);
       expect(nextIds).toContain('pm-01');
       expect(nextIds).toContain('dm-01');
-    },
-    60_000,
-  );
+    }, 60_000);
 
-  it(
-    'B4 全链等价抽查：3 个 at 点 checkpointed snapshot vs 全量 fold snapshot deep-equal（400 章规模复验）',
-    () => {
+    it('B4 全链等价抽查：3 个 at 点 checkpointed snapshot vs 全量 fold snapshot deep-equal（400 章规模复验）', () => {
       const allPatches = listWorldPatches(PID);
       const ats = [episodeEndAt[49]!, 200 * 100 + 25, episodeEndAt[399]!];
       const byId = (arr: { subjectId: string }[]) =>
@@ -638,18 +745,17 @@ describe.skipIf(!sqliteUsable)('worldState 合成规模压测（Story 8.1 Step 7
           expect(cp.issueCount).toBe(base.issues.length);
         }
       }
-    },
-    60_000,
-  );
+    }, 60_000);
 
-  it(
-    'B5 吞吐观测（记录性）：物化批 fold 总量 + snapshot 采样 + cognition/presence 全 fold 规模（8.3 评估数据）',
-    () => {
+    it('B5 吞吐观测（记录性）：物化批 fold 总量 + snapshot 采样 + cognition/presence 全 fold 规模（8.3 评估数据）', () => {
       const totalPatches = countRows('closure_world_patch');
 
       // snapshot 形态采样（mirror buildWorldSnapshotCheckpointed 的 12-subject 收集）。
       const sampleEpisodes = [49, 149, 249, 349, 399];
-      const samples = sampleEpisodes.map((i) => ({ episode: i, breakdown: snapshotFoldBreakdown(episodeEndAt[i]!) }));
+      const samples = sampleEpisodes.map((i) => ({
+        episode: i,
+        breakdown: snapshotFoldBreakdown(episodeEndAt[i]!),
+      }));
 
       // 🔑 通用界断言（实测校准结论）：阈值判的是「自上一 checkpoint 的累积窗」——任意 subject（含
       // 稀疏 mids / 蛰伏 dragons）在任意 at 的 fold 窗 ≤ 阈值 - 1 + 该 subject 单章窗增量。采样点是
@@ -706,13 +812,9 @@ describe.skipIf(!sqliteUsable)('worldState 合成规模压测（Story 8.1 Step 7
           `\n[worldStateScale] token 分布：max=${Math.max(...episodeTokens)} min=${Math.min(...episodeTokens)} ` +
           `median=${episodeTokens.slice().sort((a, b) => a - b)[Math.floor(EPISODES / 2)]}；truncated=${truncatedCount}/${EPISODES}`,
       );
-    },
-    60_000,
-  );
+    }, 60_000);
 
-  it(
-    'B6 同切点互恰（Story 8.4 C2/C3，design §3.4 断言①）：400 章合成数据抽切点跑 INV-1/2/3/5 全过 + 非空转证明',
-    () => {
+    it('B6 同切点互恰（Story 8.4 C2/C3，design §3.4 断言①）：400 章合成数据抽切点跑 INV-1/2/3/5 全过 + 非空转证明', () => {
       // 对拍器单源：shared collectAsOfInvariantViolations / collectChapterWindowViolations（Step 9 从
       // tests/as-of-invariants.test.ts 提升的纯函数——不复制粘贴断言逻辑；INVARIANT_LIST 登记处不变）。
       // 真面数据：patches 经 listWorldPatches(at) SQL 截断；worldSubjects 按 firstSeenStoryTime <= at
@@ -722,7 +824,13 @@ describe.skipIf(!sqliteUsable)('worldState 合成规模压测（Story 8.1 Step 7
       expect(sceneById.size).toBe(EPISODES * 2);
 
       // 抽 5 个切点（章末 3 + 章中 2——章中切点跨 slice 边界，INV-2 的 evidence 边界形态）。
-      const ats = [episodeEndAt[49]!, 149 * 100 + 25, episodeEndAt[249]!, 349 * 100 + 25, episodeEndAt[399]!];
+      const ats = [
+        episodeEndAt[49]!,
+        149 * 100 + 25,
+        episodeEndAt[249]!,
+        349 * 100 + 25,
+        episodeEndAt[399]!,
+      ];
       const allSubjects = listWorldSubjects(PID);
       let cognitiveEvidencePatches = 0;
       let presenceSignals = 0;
@@ -732,7 +840,9 @@ describe.skipIf(!sqliteUsable)('worldState 合成规模压测（Story 8.1 Step 7
         const worldSubjects = new Set(
           allSubjects.filter((s) => s.firstSeenStoryTime <= at).map((s) => s.id),
         );
-        expect(collectAsOfInvariantViolations({ sceneById, worldSubjects, patches }, at)).toEqual([]);
+        expect(collectAsOfInvariantViolations({ sceneById, worldSubjects, patches }, at)).toEqual(
+          [],
+        );
 
         // 非空转输入面累计（防「空数据恒真过」——三不变量各自的检查对象在合成数据非空）。
         cognitiveEvidencePatches += patches.filter(
@@ -747,7 +857,9 @@ describe.skipIf(!sqliteUsable)('worldState 合成规模压测（Story 8.1 Step 7
 
       // INV-5：早/中/晚 3 章 summary touched subjects × 本章窗 patches 对拍（episode 归属单源）。
       const rows = listChapterSummaries(PID, { fromIndex: 0, toIndex: EPISODES - 1 });
-      const chaptersWithRelationships = rows.filter((r) => r.summary.relationshipChanges.length > 0).length;
+      const chaptersWithRelationships = rows.filter(
+        (r) => r.summary.relationshipChanges.length > 0,
+      ).length;
       expect(chaptersWithRelationships).toBeGreaterThan(0); // INV-5 输入面非空（② 有背书数据）
       for (const i of [49, 199, 399]) {
         const row = rows.find((r) => r.episodeId === episodeId(i))!;
@@ -767,19 +879,26 @@ describe.skipIf(!sqliteUsable)('worldState 合成规模压测（Story 8.1 Step 7
           `${cognitiveEvidencePatches} patches / presence signals ${presenceSignals} / cognition chars ` +
           `${cognitionCharacters}）；INV-5 3 章（${chaptersWithRelationships}/${EPISODES} 章含关系变化）`,
       );
-    },
-    60_000,
-  );
+    }, 60_000);
 
-  it(
-    'B7 总额有界（Story 8.4 B 段，design §3.4 断言②）：满配热层 buildCompileReport total < TH_WARN（正常写作永不触发降级）',
-    () => {
+    it('B7 总额有界（Story 8.4 B 段，design §3.4 断言②）：满配热层 buildCompileReport total < TH_WARN（正常写作永不触发降级）', () => {
       // 满配 brief：12 场（多场景）× 各场 12-subject 真实 400 章末状态快照（stateAtT 是随总史增长的
       // 最大段——规模侧的关键背书对象）+ 20 Promise 任务 + 30 未决决策 + 20 操控指令 + 20 弧走向 +
       // LLM 意图段全填（goal/参数/信息控制/节奏/禁写/情绪目标，每段 ~150-350 CJK 字符的真实体量）。
       // 设定侧：30 core 卡（每卡 ~1100 字符）+ 全书目录（400 章）+ world_setting + creative_brief。
       const fill = (n: number, seed: number): string => {
-        const vocab = ['孤城', '钟声', '旧约', '血债', '渡鸦', '枢机', '蛰伏', '集市', '王座', '密信'];
+        const vocab = [
+          '孤城',
+          '钟声',
+          '旧约',
+          '血债',
+          '渡鸦',
+          '枢机',
+          '蛰伏',
+          '集市',
+          '王座',
+          '密信',
+        ];
         let out = '';
         let k = seed;
         while (out.length < n) {
@@ -835,8 +954,13 @@ describe.skipIf(!sqliteUsable)('worldState 合成规模压测（Story 8.1 Step 7
           risk: fill(60, k + 110),
         })),
         manipulationDirectives: Array.from({ length: 20 }, (_, k) => ({
-          mode: (['reveal_first', 'sustain_unknown', 'method_foreseen', 'subjective_mislead'] as const)[k % 4],
-          actions: (['plant', 'withhold', 'release', 'dramatic_irony'] as const).slice(k % 3, (k % 3) + 1),
+          mode: (
+            ['reveal_first', 'sustain_unknown', 'method_foreseen', 'subjective_mislead'] as const
+          )[k % 4],
+          actions: (['plant', 'withhold', 'release', 'dramatic_irony'] as const).slice(
+            k % 3,
+            (k % 3) + 1,
+          ),
           ...(k % 2 === 0 ? { forbiddenMoves: [fill(40, k + 140), fill(40, k + 150)] } : {}),
           target: `subject://core-0${(k % 5) + 1}`,
         })),
@@ -885,7 +1009,6 @@ describe.skipIf(!sqliteUsable)('worldState 合成规模压测（Story 8.1 Step 7
             .map((s) => `${s.name}:${s.token_estimate}`)
             .join(', ')}`,
       );
-    },
-    60_000,
-  );
-});
+    }, 60_000);
+  },
+);

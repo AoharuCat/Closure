@@ -1,18 +1,19 @@
 import { randomUUID } from 'node:crypto';
-import { ipcMain, BrowserWindow } from 'electron';
-import os from 'node:os';
+import type { BrowserWindow } from 'electron';
+import { defineGuardedIpcDomain } from '../security/guardedIpc';
 import {
   AgyBridgeConsentRequiredError,
   type AgyBridgeModeDecision,
   type AgyBridgeModeResolver,
+  type AgyBridgeNoticeData,
   type AgyBridgeTurnFn,
   type BridgeTurnOutcome,
   type BridgeTurnRequest,
   type ChainStreamEvent,
   type ChildStreamEvent,
   type WorkflowRuntime,
-} from '@orison/desktop-agent';
-import { runAgyBridgeTurn, BRIDGE_MCP_SERVER_NAME } from '@orison/model-protocols';
+} from '@closure/desktop-agent';
+import { runAgyBridgeTurn, BRIDGE_MCP_SERVER_NAME } from '@closure/model-protocols';
 import type {
   AgyBridgeConsentResult,
   AgyBridgeConsentState,
@@ -21,9 +22,10 @@ import type {
   AgyBridgeStatusView,
   ModelRef,
   ResolvedModel,
-} from '@orison/shared-contracts';
+} from '@closure/shared-contracts';
 import { resolveModel } from './modelGatewayIpc';
 import {
+  clearBridgeNonMethodologyActiveSkill,
   defaultAgyBridgeHomeRoot,
   getProductionAgyBridgeConsentStore,
   getProductionAgyBridgeRegistry,
@@ -39,6 +41,8 @@ import {
   type AgyBridgeConsentStore,
 } from './agyBridgeConsent';
 import { isEmptyTurnFailure, observeAgyCliAgentState } from './agyCliLog';
+import { resolveDefaultAgyRealHome } from '../runtime/cliBridge/antigravityHostHome';
+import { disposeAntigravityAcpHostPool } from '../runtime/cliBridge/antigravityAcpHostPool';
 import { getLogger } from '../logger';
 
 // ── agy MCP 工具桥 IPC + 车道生产实现（子4 W4）──
@@ -100,7 +104,7 @@ export interface AgyBridgeProductionDeps {
 function depsRealHome(deps: AgyBridgeProductionDeps): string {
   const v = deps.realHome;
   if (typeof v === 'function') return v();
-  return v ?? os.homedir();
+  return v ?? resolveDefaultAgyRealHome();
 }
 
 function depsHomeRoot(deps: AgyBridgeProductionDeps): string {
@@ -110,7 +114,9 @@ function depsHomeRoot(deps: AgyBridgeProductionDeps): string {
 }
 
 /** 生产 deps（modelGatewayIpc resolveModel + agyBridge 单例；测试注入替身）。 */
-export function agyBridgeProductionDeps(overrides: Partial<AgyBridgeProductionDeps> = {}): AgyBridgeProductionDeps {
+export function agyBridgeProductionDeps(
+  overrides: Partial<AgyBridgeProductionDeps> = {},
+): AgyBridgeProductionDeps {
   return {
     resolveModelRef: resolveModel,
     registry: getProductionAgyBridgeRegistry,
@@ -136,12 +142,15 @@ function readConsentGate(deps: AgyBridgeProductionDeps): ConsentGate {
       settings,
       serverName: BRIDGE_MCP_SERVER_NAME,
     }),
-    conflicts: settings !== undefined ? detectPreauthConflicts(settings, BRIDGE_MCP_SERVER_NAME) : [],
+    conflicts:
+      settings !== undefined ? detectPreauthConflicts(settings, BRIDGE_MCP_SERVER_NAME) : [],
   };
 }
 
 /** 模式判定生产实现（agentIpc setAgyBridgeModeResolver 注入）。 */
-export function createAgyBridgeLaneModeResolver(deps: AgyBridgeProductionDeps): AgyBridgeModeResolver {
+export function createAgyBridgeLaneModeResolver(
+  deps: AgyBridgeProductionDeps,
+): AgyBridgeModeResolver {
   return (input): AgyBridgeModeDecision => {
     let resolved: ResolvedModel | undefined;
     try {
@@ -202,15 +211,16 @@ function isAbortLikeError(err: unknown): boolean {
 // ── 09-20 F17 W3（design §3/§4-2）：桥会话记录的事件发送器 + 本地执行缝 runtime 注入 ──
 
 /**
- * 把 chain/child 事件发送器与 skillExecutor 取件缝挂到桥会话记录上。装配落位说明
- * （design §3「record 装配时注入——按 deps 缝就近落位」）：桥 turn 执行器（本文件
- * createAgyBridgeTurnProduction）是 deps 与记录相遇的唯一缝——workflow 桥分支经
- * runBridgeExecutor → 注入的 turn fn 走到这里，BridgeTurnRequest 无事件字段（协议层
+ * 把 chain/child 事件发送器、skillExecutor 取件缝与 activeSkill turn 入口快照挂到桥会话
+ * 记录上。装配落位说明（design §3「record 装配时注入——按 deps 缝就近落位」）：桥 turn
+ * 执行器（本文件 createAgyBridgeTurnProduction）是 deps 与记录相遇的唯一缝——workflow 桥
+ * 分支经 runBridgeExecutor → 注入的 turn fn 走到这里，BridgeTurnRequest 无事件字段（协议层
  * 契约），记录装配是认可落位。
  *
  * 发送器语义（mirror closureChainIpc makeChainEventSender + agentIpc sendEvent）：
  *   - touch 桥会话 idle 续活（design §4-2）——链内事件不经管道，发送器内 touch 是
- *     「30min 帧口径 idle 清扫误杀在途链」的第二道保险（第一道 = 本地工具执行起止 touch）；
+ *     「30min 帧口径 idle 清扫误杀在途链」的第二道保险（第一道 = 本地工具执行起止 touch；
+ *     F-501 起另有在途计数豁免，清扫直接跳过 in-flight 记录）；
  *   - getWin 广播 `agent:stream-event`，载荷 {...event, sessionId, projectPath}——与
  *     agent 车道同通道同载荷（workflow emitChainEvent → agentIpc sendEvent），写章链
  *     进度/产物/节点卡按 record.sessionId 进 UI 时间线（键位与 HTTP 车道同），dispatch_* /
@@ -222,9 +232,15 @@ function isAbortLikeError(err: unknown): boolean {
 export function attachBridgeRecordEventSenders(
   record: BridgeSessionRecord,
   deps: AgyBridgeProductionDeps,
+  request: BridgeTurnRequest,
 ): void {
   const getWin = deps.getWin;
-  const send = (event: ChainStreamEvent | ChildStreamEvent): void => {
+  const send = (
+    event:
+      | ChainStreamEvent
+      | ChildStreamEvent
+      | { type: 'bridge-notice'; data: AgyBridgeNoticeData },
+  ): void => {
     record.lastActivityAt = Date.now(); // idle 续活（design §4-2）
     if (getWin === undefined) return;
     try {
@@ -239,7 +255,56 @@ export function attachBridgeRecordEventSenders(
   };
   record.emitChainEvent = getWin !== undefined ? send : undefined;
   record.emitChildEvent = getWin !== undefined ? send : undefined;
+  // CR-09-25-…-10：桥执行缝运行期通知（收窄期工具拒绝等）→ bridge-notice 事件面——与
+  // agent 车道 onNotice（workflow emit → sendEvent）同通道同载荷形态。缺席（getWin 缺）
+  // → 不发（拒绝语义照旧经工具结果回模型，通知面只是 UI 可见性 belt）。
+  record.emitNotice =
+    getWin !== undefined ? (notice) => send({ type: 'bridge-notice', data: notice }) : undefined;
   record.agentRuntime = deps.agentRuntime;
+  // F-501：activeSkill turn 入口快照（agent 侧桥分支历史反扫产物，可缺）——闸1b 的
+  // kind/permission 豁免与收窄数据源（@skill 预载激活形态不经本桥 skill 工具执行，
+  // 只能从快照来）。逐 turn 覆写 = 与「面按 turn 装配」同序：turn 内 skill 工具执行 /
+  // end_methodology 仍可即时改写，下一 turn 以新反扫快照为准（收束一致）。
+  record.activeSkillAllowedTools = undefined;
+  record.activeSkillKind = undefined;
+  record.activeSkillPermission = undefined;
+  // R8 时序闸：produces / 已答计数同序覆写（mirror 三键——turn 内 ask_author/skill 增量后，
+  // 下一 turn 以新反扫快照为准，收束一致）。
+  record.activeSkillProduces = undefined;
+  record.suspendedMethodology = undefined;
+  record.answeredAskAuthorCount = 0;
+  // MR-1 AC-01 规则 A：三态同序重置（turn 内增量后，下一 turn 以新快照为准，收束一致）。
+  record.hasPendingQuestion = undefined;
+  record.historyHasUnansweredAskAuthor = undefined;
+  record.turnAskAuthorPending = undefined;
+  if (request.activeSkill !== undefined) {
+    if (request.activeSkill.allowedTools !== undefined) {
+      record.activeSkillAllowedTools = [...request.activeSkill.allowedTools];
+    }
+    if (request.activeSkill.kind !== undefined) {
+      record.activeSkillKind = request.activeSkill.kind;
+    }
+    if (request.activeSkill.permission !== undefined) {
+      record.activeSkillPermission = request.activeSkill.permission;
+    }
+    if (request.activeSkill.produces !== undefined) {
+      record.activeSkillProduces = request.activeSkill.produces;
+    }
+  }
+  // R8 时序闸：已答计数 seed（agent 侧 countAnsweredAskAuthors 单源反扫产物；缺省 0 =
+  // 老 turn 生产者 / 无 skill 轮语义——闸 kind 守卫短路时本值无消费者）。
+  if (request.answeredAskAuthorCount !== undefined) {
+    record.answeredAskAuthorCount = request.answeredAskAuthorCount;
+  }
+  // MR-1 AC-01 规则 A：挂起提问 / 历史缺口 seed（agent 侧 questionChannel 现查 +
+  // hasUnansweredAskAuthor 单源反扫产物；缺省 = false 语义——老 turn 生产者兼容，闸
+  // kind 守卫短路时无消费者）。turn 内 ask_author 结果增量同步（executeBridgeToolCall）。
+  if (request.hasPendingQuestion !== undefined) {
+    record.hasPendingQuestion = request.hasPendingQuestion;
+  }
+  if (request.historyHasUnansweredAskAuthor !== undefined) {
+    record.historyHasUnansweredAskAuthor = request.historyHasUnansweredAskAuthor;
+  }
 }
 
 /**
@@ -260,11 +325,14 @@ export function createAgyBridgeTurnProduction(deps: AgyBridgeProductionDeps): Ag
     }
     const registry = deps.registry();
     if (registry === undefined) {
-      throw new Error('agy bridge runtime not installed — shell must call installShellAgyBridgeCore at startup');
+      throw new Error(
+        'agy bridge runtime not installed — shell must call installShellAgyBridgeCore at startup',
+      );
     }
     bridgeUsed = true;
 
-    // 幂等预开（同输入直接复用管道/token；配置变更 CR-6 语义在 openSession 内）——为
+    // 幂等预开（同输入直接复用管道/token；G5 W2 三分支语义在 openSession 内：权限档∨面
+    // 变更 → 状态更新 + face_update 推帧零重启，projectDir 变更 → revoke 重建）——为
     // live 监听取记录引用。runAgyBridgeTurn 内部的 openBridgeSession 同输入幂等命中。
     const openedNow = registry.getSession(request.sessionId) === undefined;
     registry.openSession({
@@ -301,8 +369,9 @@ export function createAgyBridgeTurnProduction(deps: AgyBridgeProductionDeps): Ag
     // 09-20 F17 W3（design §3）：chain/child 事件发送器 + 本地执行缝 runtime 挂记录——
     // 每次 turn 重挂（幂等；deps getter 形态保持最新），本地工具（write_chapter 整链 /
     // dispatch_* 子代理）在 turn 内经管道 call 帧执行时从记录取事件通道与 runtime。
+    // F-501：activeSkill turn 入口快照随挂覆写（闸1b 对等收窄/豁免的数据源）。
     if (record !== undefined) {
-      attachBridgeRecordEventSenders(record, deps);
+      attachBridgeRecordEventSenders(record, deps, request);
     }
     try {
       if (record !== undefined && listener !== undefined) {
@@ -357,9 +426,32 @@ export function createAgyBridgeTurnProduction(deps: AgyBridgeProductionDeps): Ag
       }
       throw err;
     } finally {
+      if (
+        record !== undefined &&
+        (record.callOwner === undefined || record.callOwner === callOwner)
+      ) {
+        clearBridgeNonMethodologyActiveSkill(record);
+      }
       if (record !== undefined && record.callOwner === callOwner) {
         record.callListener = undefined;
         record.callOwner = undefined;
+      }
+      // F-501（W1 风险③修 B，research/w1-ask-author-bridge.md §1.7）：孤儿提问清扫——
+      // turn 已终（正常完成含 print-timeout 到期 / abort / 失败）而 ask_author 仍挂起时，
+      // 发起该 MCP call 的 agy 进程语境已不在，答案将无处回灌（后续提交会写向已亡管道
+      // 静默丢失）。逐条 aborted 解挂 + meta 清写 + question_resolved 事件（UI 卡收口）。
+      // 正常流（答案已消费后 turn 才终）零 pending = 幂等 no-op。best-effort：runtime
+      // 缺席/方法缺席（测试 stub）不阻 finally 语义。
+      try {
+        const turnRuntime = deps.agentRuntime?.();
+        if (turnRuntime !== undefined && typeof turnRuntime.abortPendingQuestions === 'function') {
+          turnRuntime.abortPendingQuestions(request.sessionId);
+        }
+      } catch (err) {
+        logger.warn(
+          { err: err instanceof Error ? err.message : String(err), sessionId: request.sessionId },
+          'agy-bridge turn finally: orphan pending-question sweep failed (best-effort)',
+        );
       }
     }
   };
@@ -382,39 +474,51 @@ function buildStatusView(deps: AgyBridgeProductionDeps): AgyBridgeStatusView {
 
 let registered = false;
 
-export function registerAgyBridgeIpc(deps: AgyBridgeProductionDeps = agyBridgeProductionDeps()): void {
+export function registerAgyBridgeIpc(
+  deps: AgyBridgeProductionDeps = agyBridgeProductionDeps(),
+): void {
   if (registered) return;
   registered = true;
 
-  ipcMain.handle('agy-bridge:status', (): AgyBridgeStatusView => buildStatusView(deps));
-
-  ipcMain.handle('agy-bridge:consent', (_event, input: { consent: AgyBridgeConsentValue }): AgyBridgeConsentResult => {
-    if (input?.consent !== 'allowed' && input?.consent !== 'declined') {
-      // IPC 边界校验（TS 注解运行时擦除——垃圾值不落盘）。
-      return { ok: false, error: 'operation-failed' };
-    }
-    try {
-      deps.consentStore().set(input.consent);
-      return { ok: true, view: buildStatusView(deps) };
-    } catch (err) {
-      logger.warn(
-        { err: err instanceof Error ? err.message : String(err) },
-        'agy-bridge:consent write failed (consent store error)',
-      );
-      return { ok: false, error: 'operation-failed' };
-    }
+  const domain = defineGuardedIpcDomain({
+    domain: 'cli-bridge',
+    idempotent: false,
+    syncPrecheck: true,
   });
 
-  ipcMain.handle('agy-bridge:revoke', (): AgyBridgeRevokeResult => {
+  domain.handle('agy-bridge:status', (): AgyBridgeStatusView => buildStatusView(deps));
+
+  domain.handle<[{ consent: AgyBridgeConsentValue }], AgyBridgeConsentResult>(
+    'agy-bridge:consent',
+    (_event, input) => {
+      if (input?.consent !== 'allowed' && input?.consent !== 'declined') {
+        // IPC 边界校验（TS 注解运行时擦除——垃圾值不落盘）。
+        return { ok: false, error: 'operation-failed' };
+      }
+      try {
+        deps.consentStore().set(input.consent);
+        return { ok: true, view: buildStatusView(deps) };
+      } catch (err) {
+        logger.warn(
+          { err: err instanceof Error ? err.message : String(err) },
+          'agy-bridge:consent write failed (consent store error)',
+        );
+        return { ok: false, error: 'operation-failed' };
+      }
+    },
+  );
+
+  domain.handle('agy-bridge:revoke', (): AgyBridgeRevokeResult => {
     try {
-      return revokeAgyBridgeConsent({
+      const result = revokeAgyBridgeConsent({
         store: deps.consentStore(),
         activeSessionIds: () => (deps.registry()?.activeSessions() ?? []).map((r) => r.sessionId),
       });
+      if (result.ok) {
+        void disposeAntigravityAcpHostPool().catch(() => {});
+      }
+      return result;
     } catch (err) {
-      // CR-8（子4 CR 批）：存储错误（consent 文件读写炸）≠ 活动会话占用——返回独立
-      // 'operation-failed' 变体（原文已在上方 warn 留痕），不得伪装 'active-sessions'
-      // 空列表误导用户去结束不存在的会话。
       logger.warn(
         { err: err instanceof Error ? err.message : String(err) },
         'agy-bridge:revoke failed (consent store error)',

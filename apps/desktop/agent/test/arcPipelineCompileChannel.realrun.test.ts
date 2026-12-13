@@ -21,13 +21,13 @@ import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { rmBestEffort } from './rmBestEffort';
 import os from 'node:os';
 import path from 'node:path';
-import yaml from 'js-yaml';
+import * as yaml from 'yaml';
 import { afterEach, describe, expect, it } from 'vitest';
 import {
   assembleChapterChainArtifacts,
   type ChapterChainProjectInput,
   type ChapterBrief,
-} from '@orison/shared-contracts';
+} from '@closure/shared-contracts';
 import { createBriefCompilerNode } from '../src/nodes/brief-compiler-node';
 import type { RunSnapshot } from '../src/contracts/run';
 
@@ -123,7 +123,7 @@ async function compileBriefFromDisk(
 ): Promise<Record<string, unknown>> {
   const raw = readFileSync(path.join(projectPath, 'project.yaml'), 'utf8');
   const bomStripped = raw.charCodeAt(0) === 0xfeff ? raw.slice(1) : raw;
-  const obj = yaml.load(bomStripped) as Record<string, unknown>;
+  const obj = yaml.parse(bomStripped) as Record<string, unknown>;
 
   // loadChainProjectInput 逐字段抽取（write-chapter.ts:148-197 同款，本通道消费的字段子集）。
   const input: ChapterChainProjectInput & { growth_curve?: unknown } = {};
@@ -178,7 +178,9 @@ function writeProject(): string {
 describe('真跑：编译通道端到端（project.yaml → assemble → brief-compiler → chapter_brief，Story 8.5 R3）', () => {
   it('三源齐：episode from→to + growth_curve 转折点 join（linked_episode_ids 锚 ep-1）+ character 卡名解析', async () => {
     const projectPath = writeProject();
-    const brief = await compileBriefFromDisk(projectPath, 'ep-1', { goal: '林昭在审判日为同伴作证' });
+    const brief = await compileBriefFromDisk(projectPath, 'ep-1', {
+      goal: '林昭在审判日为同伴作证',
+    });
 
     // 主断言（AC：from→to + turningPoint + characterName 三源齐，经真磁盘数据全链路）
     expect(brief.characterProgressions).toEqual([
@@ -210,11 +212,13 @@ describe('真跑：编译通道端到端（project.yaml → assemble → brief-c
     // growth_curve 字段从 yaml 里拿掉后重写盘，compile 只剩 episode 源 + asset_cards 名字源。
     const projectPath = writeProject();
     const raw = readFileSync(path.join(projectPath, 'project.yaml'), 'utf8');
-    const parsed = yaml.load(raw) as Record<string, unknown>;
+    const parsed = yaml.parse(raw) as Record<string, unknown>;
     delete parsed.growth_curve;
-    writeFileSync(path.join(projectPath, 'project.yaml'), yaml.dump(parsed), 'utf8');
+    writeFileSync(path.join(projectPath, 'project.yaml'), yaml.stringify(parsed), 'utf8');
 
-    const brief = await compileBriefFromDisk(projectPath, 'ep-1', { goal: '林昭在审判日为同伴作证' });
+    const brief = await compileBriefFromDisk(projectPath, 'ep-1', {
+      goal: '林昭在审判日为同伴作证',
+    });
     expect(brief.characterProgressions).toEqual([
       {
         characterId: 'char-lin',

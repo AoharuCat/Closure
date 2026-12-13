@@ -8,8 +8,8 @@ import {
   workflowSyncEventSchema,
   fieldDependencyGraphSchema,
   assetPatchCandidateSchema,
-  reusableAgentNodeContractSchema
-} from '../src';
+  reusableAgentNodeContractSchema,
+} from '../src/agent-tools';
 
 describe('agent-contract schemas', () => {
   it('creativeConstraintsSchema 使用默认值', () => {
@@ -23,7 +23,7 @@ describe('agent-contract schemas', () => {
       contentRating: 'PG-13',
       episodeCount: 12,
       chapterCount: 24,
-      targetLength: '200000字'
+      targetLength: '200000字',
     });
     expect(c.episodeCount).toBe(12);
   });
@@ -45,7 +45,7 @@ describe('agent-contract schemas', () => {
       must: ['明确主题', '核心冲突', '主要转折'],
       mustNot: ['直接写章节正文'],
       outputSchemaName: 'outlineV2Schema',
-      qualityGates: ['has_central_conflict', 'has_major_turning_points']
+      qualityGates: ['has_central_conflict', 'has_major_turning_points'],
     });
     expect(contract.id).toBe('story-planner-agent');
     expect(contract.owns).toContain('outline');
@@ -56,8 +56,8 @@ describe('agent-contract schemas', () => {
     const graph = fieldDependencyGraphSchema.parse({
       edges: [
         { upstream: 'asset_cards', downstream: 'world_setting' },
-        { upstream: 'outline', downstream: 'episode_outlines' }
-      ]
+        { upstream: 'outline', downstream: 'episode_outlines' },
+      ],
     });
     expect(graph.edges).toHaveLength(2);
   });
@@ -71,7 +71,7 @@ describe('agent-contract schemas', () => {
       fromVersion: 1,
       toVersion: 2,
       reason: '新增角色卡',
-      affectedFields: ['world_setting', 'outline', 'episode_outlines']
+      affectedFields: ['world_setting', 'outline', 'episode_outlines'],
     });
     expect(event.field).toBe('asset_cards');
     expect(event.affectedFields).toHaveLength(3);
@@ -87,7 +87,7 @@ describe('agent-contract schemas', () => {
       fromVersion: 0,
       toVersion: 1,
       reason: '用户编辑关系',
-      affectedFields: ['outline']
+      affectedFields: ['outline'],
     });
     expect(event.entityId).toBe('edge_42');
   });
@@ -101,7 +101,7 @@ describe('agent-contract schemas', () => {
       payload: { name: '新角色', type: 'character' },
       sourceRefs: ['draft-writer-agent:run_123'],
       autoApply: false,
-      reason: '正文中发现新角色'
+      reason: '正文中发现新角色',
     });
     expect(patch.action).toBe('add');
     expect(patch.autoApply).toBe(false);
@@ -126,7 +126,7 @@ describe('agent-contract schemas', () => {
   it('creativeRunRequestSchema 校验最小请求', () => {
     const req = creativeRunRequestSchema.parse({
       projectPath: 'I:/workspace/demo',
-      requirement: '写一个悬疑故事'
+      requirement: '写一个悬疑故事',
     });
     expect(req.runIntent).toBe('create');
     expect(req.targetFields).toBeUndefined();
@@ -138,7 +138,7 @@ describe('agent-contract schemas', () => {
       requirement: '扩展第三集',
       runIntent: 'expand',
       targetFields: ['episode_outlines', 'growth_curve'],
-      constraints: { language: 'zh-CN', episodeCount: 12 }
+      constraints: { language: 'zh-CN', episodeCount: 12 },
     });
     expect(req.runIntent).toBe('expand');
     expect(req.targetFields).toHaveLength(2);
@@ -162,13 +162,13 @@ describe('agent-contract schemas', () => {
         pacing_curve: 0,
         emotion_curve: 0,
         asset_cards: 0,
-        relationship_graph: 0
+        relationship_graph: 0,
       },
       dependencyGraph: { edges: [] },
       staleFields: [],
       syncEvents: [],
       constraints: { language: 'zh-CN' },
-      agentPolicy: {}
+      agentPolicy: {},
     });
     expect(ctx.runId).toBe('run_abc');
     expect(ctx.projectDocumentStatus).toBe('missing');

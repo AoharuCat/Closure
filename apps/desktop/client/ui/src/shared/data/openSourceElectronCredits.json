@@ -1,0 +1,6 @@
+{
+  "storage": "main-ipc",
+  "ipcChannel": "credits:read-electron-notice",
+  "originalFile": "LICENSES/electron/LICENSES.chromium.html",
+  "noticesById": {}
+}

@@ -1,14 +1,13 @@
+import { createHash } from 'node:crypto';
 import { describe, expect, it, vi } from 'vitest';
 import {
+  nativeReadContextSchema,
   sceneNodeSchema,
   episodeOutlineSchema,
   type SceneGraph,
-} from '@orison/shared-contracts';
+} from '@closure/shared-contracts';
 import { runChain, summarizeRunSnapshot } from '../src/runtime/chainRunner';
-import {
-  createChapterChainNodes,
-  CHAPTER_CHAIN_LOOPS,
-} from '../src/nodes/chapter-chain';
+import { createChapterChainNodes, CHAPTER_CHAIN_LOOPS } from './nativeChapterChainFixture';
 import type { GenerateFn } from '../src/nodes/llm-node';
 import type { SessionState } from '../src/types';
 import type { ChainLoopConfig, RunSnapshot } from '../src/contracts/run';
@@ -88,6 +87,26 @@ function buildSceneGraph(): SceneGraph {
 
 /** 链段 initialArtifacts（mirror write_chapter tool / dogfood IPC 组装产物）。 */
 function makeInitialArtifacts(): Record<string, unknown> {
+  const orderedEpisodeIds = EPISODES.map((e) => e.id);
+  const rc = nativeReadContextSchema.parse({
+    version: 1,
+    workId: 'E2E-fixture-work',
+    projectPath: '/test/e2e-project',
+    sessionId: 'sess_e2e',
+    originalRequestId: 'E2E-fixture-original',
+    target: { episodeId: TARGET_EPISODE, targetOrdinal: 1 },
+    presentationOrder: {
+      orderedEpisodeIds,
+      witnessSha256: createHash('sha256').update(JSON.stringify(orderedEpisodeIds)).digest('hex'),
+    },
+    h: { kind: 'chapter-bounded', targetOrdinal: 1, includeTargetPreEdit: true },
+    t: { kind: 'unknown', reason: 'E2E-fixture-story-time-not-selected' },
+    pov: { kind: 'author' },
+    provenance: { source: 'native-question', questionEntryId: 'E2E-q', answerEntryId: 'E2E-a' },
+    contextSha256: createHash('sha256')
+      .update(JSON.stringify({ target: TARGET_EPISODE, orderedEpisodeIds }))
+      .digest('hex'),
+  });
   return {
     scene_graph: buildSceneGraph(),
     episode_outlines: EPISODES,
@@ -101,10 +120,16 @@ function makeInitialArtifacts(): Record<string, unknown> {
         readerKnows: '读者知道追兵在后',
         mustHide: '主角的真实身份',
         doNotWrite: '主角的过去回忆',
-        emotionTarget: { emotion: '紧张', emotionEnd: '释然', vad: { v: -0.5, a: 0.8, d: 0.1 }, steer: '窒息感再松一口气' },
+        emotionTarget: {
+          emotion: '紧张',
+          emotionEnd: '释然',
+          vad: { v: -0.5, a: 0.8, d: 0.1 },
+          steer: '窒息感再松一口气',
+        },
       },
     },
     promise_registry: { promises: [], beats: [], version: 0 },
+    read_context: { status: 'qualified', context: rc, delivery: 'prepared' },
   };
 }
 
@@ -146,7 +171,12 @@ const REVIEW_RESULT = {
     {
       name: 'narrative-feature',
       findings: [
-        { severity: 'info', quote: '深吸一口气', location: '句1', explanation: 'cliché 微表情（语境尚可）' },
+        {
+          severity: 'info',
+          quote: '深吸一口气',
+          location: '句1',
+          explanation: 'cliché 微表情（语境尚可）',
+        },
       ],
     },
   ],
@@ -167,8 +197,14 @@ const PLAN_REVIEW_PASS = {
 const OPTIMIZER_INTENT = {
   change: { summary: '补强主角动机（据 Reader-Audit findings 编译）', details: ['进城决策加铺垫'] },
   lockedItems: [{ field: '角色性格', authority: 'hard', evidence: '坚韧少年' }],
-  rationale: { source: 'user-directive', note: 'auto_revise A-trigger 编译（source 由节点机械盖戳）' },
-  provenance: { rawUserInstruction: '据 Reader-Audit 审核发现修订本章明确缺陷（auto_revise route decision）', compilerNote: '环内 C1 编译' },
+  rationale: {
+    source: 'user-directive',
+    note: 'auto_revise A-trigger 编译（source 由节点机械盖戳）',
+  },
+  provenance: {
+    rawUserInstruction: '据 Reader-Audit 审核发现修订本章明确缺陷（auto_revise route decision）',
+    compilerNote: '环内 C1 编译',
+  },
 };
 
 interface GenerateOverrides {
@@ -213,7 +249,10 @@ function makeE2eGenerate(overrides: GenerateOverrides = {}) {
     }
     // completeness-verify L2（「完整性审核」——须在 generic「审核」前匹配）
     if (s.includes('完整性审核')) {
-      return { content: JSON.stringify({ findings: [], summary: '无缺漏', degraded: false }), finishReason: 'stop' };
+      return {
+        content: JSON.stringify({ findings: [], summary: '无缺漏', degraded: false }),
+        finishReason: 'stop',
+      };
     }
     if (s.includes('Reader-Audit') || s.includes('多维度') || s.includes('审核')) {
       return { content: JSON.stringify(REVIEW_RESULT), finishReason: 'stop' };
@@ -227,7 +266,13 @@ function makeE2eGenerate(overrides: GenerateOverrides = {}) {
     }
     // Story 2.2 WP-E：story-sync-agent 提取节点（system 首句「你是 story-sync-agent」）——默认空 patches
     if (s.includes('story-sync-agent')) {
-      return { content: JSON.stringify({ runId: 'r', chapterId: 'ep1', patches: [], summary: '无可提取' }), finishReason: 'stop' };
+      return {
+        content: JSON.stringify({ runId: 'r', chapterId: 'ep1', patches: [], summary: '无可提取' }),
+        finishReason: 'stop',
+      };
+    }
+    if (s.includes('Promise 涌现')) {
+      return { content: JSON.stringify({ actions: [] }), finishReason: 'stop' };
     }
     // draft-writer（默认分支）：首跑整章初稿 / 环回圈改稿轮（revision_intent directive 在 prompt 里）。
     // CR-1 断路器对照：改稿轮 ≥3 在正文尾携轮次标记——每圈草稿真实变化，确定性空转断路器不触发
@@ -327,22 +372,24 @@ describe('chain-e2e — 链内回环（W1d：auto_revise 环内收敛，写手�
     });
 
     // ── 断言 3：route 终态 = accept_as_truth（回环一次收敛后二判）+ status completed（无 auto_revise_pending）──
-    const routeDecision = snapshot.artifacts['route_decision'] as { decision: string; reason: string };
+    const routeDecision = snapshot.artifacts['route_decision'] as {
+      decision: string;
+      reason: string;
+    };
     expect(routeDecision.decision).toBe('accept_as_truth');
     expect(typeof routeDecision.reason).toBe('string');
     expect(snapshot.status).toBe('completed');
 
-    // ── 断言 4：链内回环（环体 7 节点重跑一次，LLM 面 5 节点）：首轮 11（brief-reviewer + draft-writer
-    //    + 5 轴 world-extractor + multi-review + completeness + route + story-sync）+ 回环 5（revision-
-    //    optimizer + draft-writer 改稿轮 + multi-review + completeness + route）= 16。提取段（world×5 +
-    //    story-sync）在环外零重跑（AC5 环瘦身）。draft.initial 被环内改稿落定为修订稿（REVISED_DRAFT）。──
-    expect(generate.mock.calls.length).toBe(16);
+    // ── 断言 4：链内回环（环体 7 节点重跑一次，LLM 面 5 节点）：首轮 12（含 promise-emergence-node）
+    //    + 回环 5（revision-optimizer + draft-writer 改稿轮 + multi-review + completeness + route）= 17。
+    //    提取段在环外零重跑（AC5 环瘦身）。draft.initial 被环内改稿落定为修订稿（REVISED_DRAFT）。──
+    expect(generate.mock.calls.length).toBe(17);
     expect(draft.text).toContain('REVISED_DRAFT_MARKER');
     expect(draft.title).toBe(REVISED_DRAFT.title);
 
     // ── 断言 5：yaml `{{var}}` 渲染（mock generate 收到的 userPrompt 不含字面 `{{...}}` 模板标记）──
     const userPrompts = collectUserPrompts(generate);
-    expect(userPrompts.length).toBe(16);
+    expect(userPrompts.length).toBe(17);
     for (const content of userPrompts) {
       expect(content).not.toMatch(/\{\{[^{}]*\}\}/); // 无残留 `{{key}}` 模板标记
       expect(content).not.toContain('{{'); // JSON 不产 `{{` → 见到就是未渲染模板
@@ -358,11 +405,14 @@ describe('chain-e2e — 链内回环（W1d：auto_revise 环内收敛，写手�
         !s.includes('多维度') &&
         !s.includes('审核') &&
         !s.includes('状态提取') &&
+        !s.includes('Promise 涌现') &&
         !s.includes('story-sync-agent')
       );
     });
     expect(writerCalls.length).toBe(2);
-    expect(generate.mock.calls.filter(([, sys]) => (sys ?? '').includes('状态提取')).length).toBe(5);
+    expect(generate.mock.calls.filter(([, sys]) => (sys ?? '').includes('状态提取')).length).toBe(
+      5,
+    );
     // 额定：验具体 var 真的注入了（非空替换）—— draft-writer user prompt 含 chapter_brief goal + settings
     const draftCall = writerCalls[0];
     expect(draftCall).toBeDefined();
@@ -371,7 +421,9 @@ describe('chain-e2e — 链内回环（W1d：auto_revise 环内收敛，写手�
     expect(draftUserContent).toContain('灵气复苏'); // settings_context 注入 {{projectContext}}
 
     // ── 断言 6：brief #6 汇编（chapter_brief artifact 含 plotPoints from scene_graph）──
-    const chapterBrief = snapshot.artifacts['chapter_brief'] as { plotPoints?: Array<{ sceneId: string; continuity?: string }> };
+    const chapterBrief = snapshot.artifacts['chapter_brief'] as {
+      plotPoints?: Array<{ sceneId: string; continuity?: string }>;
+    };
     expect(chapterBrief).toBeDefined();
     expect(Array.isArray(chapterBrief.plotPoints)).toBe(true);
     // 命中 2 场（s_direct 单章场 + s_cross M:N 跨章场），排除 s_other（他章场）
@@ -431,9 +483,9 @@ describe('chain-e2e — happy-path（accept 首判，无回环）', () => {
     expect(snapshot.status).toBe('completed');
 
     // 无回环：generate 调用 = brief-reviewer(1) + draft-writer(1) + 5 轴 world-extractor(5)
-    // + multi-review(1) + completeness-verify(1) + route(1) + story-sync(1，2.2 WP-E) = 11
+    // + multi-review(1) + completeness-verify(1) + route(1) + promise-emergence(1) + story-sync(1) = 12
     //（revision-optimizer 首圈 no-op 不调 LLM——无 review.latest）
-    expect(generate.mock.calls.length).toBe(11);
+    expect(generate.mock.calls.length).toBe(12);
     // E 段可达（提取后移：route accept 后自然前进）
     expect(snapshot.completedNodes).toContain('world-merge-node');
     expect(snapshot.completedNodes).toContain('feedback-ledger-node');
@@ -462,7 +514,10 @@ describe('chain-e2e — escalate 路径（route 返 escalate_user → escalate-p
     const snapshot = await runChainE2E(generate);
 
     // route 首判 escalate_user → escalate-pause（W1a R4b：灰区链内暂停形态，裁决驱动 resume）
-    const routeDecision = snapshot.artifacts['route_decision'] as { decision: string; reason: string };
+    const routeDecision = snapshot.artifacts['route_decision'] as {
+      decision: string;
+      reason: string;
+    };
     expect(routeDecision.decision).toBe('escalate_user');
     expect(snapshot.status).toBe('paused');
     expect(snapshot.escalatePause).toBe(true);
@@ -496,7 +551,10 @@ describe('chain-e2e — W1a 环 cap 超限强制 escalate-pause', () => {
     const snapshot = await runChainE2E(generate, { cap: 0 });
 
     // cap=0 → 强制 escalate_user（runChain 覆写 route_decision）
-    const routeDecision = snapshot.artifacts['route_decision'] as { decision: string; reason: string };
+    const routeDecision = snapshot.artifacts['route_decision'] as {
+      decision: string;
+      reason: string;
+    };
     expect(routeDecision.decision).toBe('escalate_user');
     expect(routeDecision.reason).toContain('cap');
 

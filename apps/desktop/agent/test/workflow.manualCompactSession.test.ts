@@ -1,9 +1,10 @@
+import { WORKSPACE_DIRECTORY_NAME } from '@closure/shared-contracts';
 import { mkdtempSync, readFileSync } from 'node:fs';
 import { rmBestEffort } from './rmBestEffort';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { createWorkflowRuntime } from '../src/runtime/workflow';
+import { createWorkflowRuntime } from './nativeWorkflowFixture';
 import { RunStateStore } from '../src/runtime/runState';
 import { getSession, addMessage } from '../src/agent/session';
 import { closeDb, overwriteMessagesFile } from '../src/agent/persistence';
@@ -47,7 +48,9 @@ describe('WorkflowRuntime.manualCompactSession（S4a 手动压缩）', () => {
     rmBestEffort(projectPath);
   });
 
-  function makeRuntime(overrides?: { onRuntimeEvent?: (sessionId: string, event: RuntimeStreamEvent) => void }) {
+  function makeRuntime(overrides?: {
+    onRuntimeEvent?: (sessionId: string, event: RuntimeStreamEvent) => void;
+  }) {
     // mock 保持自身类型（断言 .mock 用，参数形态齐全供解构）；直接注入——返回形态结构
     // 满足 GenerateResult（content + finishReason，可选字段缺省）。
     const generate = vi.fn(
@@ -101,15 +104,19 @@ describe('WorkflowRuntime.manualCompactSession（S4a 手动压缩）', () => {
     expect(updated.contextState?.totalCompactedMessages).toBe(6);
     // JSONL 整体重写为保留尾。
     const jsonl = readFileSync(
-      path.join(projectPath, '.orison', 'sessions', `${session.id}.jsonl`),
+      path.join(projectPath, WORKSPACE_DIRECTORY_NAME, 'sessions', `${session.id}.jsonl`),
       'utf-8',
-    ).trim().split('\n');
+    )
+      .trim()
+      .split('\n');
     expect(jsonl).toHaveLength(6);
     // meta 持久化（跨会话恢复 compactedSummary / compactionCount）。
-    const meta = JSON.parse(readFileSync(
-      path.join(projectPath, '.orison', 'sessions', `${session.id}.meta.json`),
-      'utf-8',
-    )) as { contextState?: { compactedSummary?: string } };
+    const meta = JSON.parse(
+      readFileSync(
+        path.join(projectPath, WORKSPACE_DIRECTORY_NAME, 'sessions', `${session.id}.meta.json`),
+        'utf-8',
+      ),
+    ) as { contextState?: { compactedSummary?: string } };
     expect(meta.contextState?.compactedSummary).toContain('手动压缩摘要');
     // compaction 运行时事件（streamMessage onCompaction 同载荷形态）。
     expect(onRuntimeEvent).toHaveBeenCalledWith(session.id, {
@@ -126,6 +133,58 @@ describe('WorkflowRuntime.manualCompactSession（S4a 手动压缩）', () => {
   it('会话不存在（不在内存 LRU）→ false', async () => {
     const { runtime } = makeRuntime();
     await expect(runtime.manualCompactSession('no-such-session')).resolves.toBe(false);
+  });
+
+  it('authority refusal returns false without overwriting messages, meta or a success event', async () => {
+    const onRuntimeEvent = vi.fn();
+    const { runtime } = makeRuntime({ onRuntimeEvent });
+    const session = seedSession(runtime, 12);
+    const jsonl = path.join(
+      projectPath,
+      WORKSPACE_DIRECTORY_NAME,
+      'sessions',
+      `${session.id}.jsonl`,
+    );
+    const beforeMessages = getSession(session.id)!.messages;
+    const before = readFileSync(jsonl);
+    const generate = vi.fn(async (): Promise<{ content: string }> => {
+      throw new Error('pi operation: native-operation-current-bound-unsupported');
+    });
+    expect(await runtime.manualCompactSession(session.id, { generate })).toBe(false);
+    expect(generate).toHaveBeenCalledTimes(1);
+    expect(getSession(session.id)!.messages).toBe(beforeMessages);
+    expect(readFileSync(jsonl)).toEqual(before);
+    expect(onRuntimeEvent).not.toHaveBeenCalled();
+  });
+
+  it('rechecks current source and live cancellation before publishing a maintenance result', async () => {
+    const { runtime } = makeRuntime();
+    const session = seedSession(runtime, 12);
+    const controller = new AbortController();
+    const before = getSession(session.id)!.messages;
+    expect(
+      await runtime.manualCompactSession(session.id, {
+        abort: controller.signal,
+        generate: async () => {
+          controller.abort();
+          return { content: 'must not publish' };
+        },
+      }),
+    ).toBe(false);
+    expect(getSession(session.id)!.messages).toBe(before);
+    let valid = true;
+    expect(
+      await runtime.manualCompactSession(session.id, {
+        validateSource: () => {
+          if (!valid) throw new Error('native-manual-compaction-source-stale');
+        },
+        generate: async () => {
+          valid = false;
+          return { content: 'must not publish' };
+        },
+      }),
+    ).toBe(false);
+    expect(getSession(session.id)!.messages).toBe(before);
   });
 
   it('无可压内容（消息 ≤ 保尾区）→ false', async () => {
@@ -197,7 +256,12 @@ describe('WorkflowRuntime.manualCompactSession（S4a 手动压缩）', () => {
   it('CR-014：持久化失败（JSONL 重写抛错）→ 内存态回滚 + false（不留「内存压了盘上满」半提交）', async () => {
     const { runtime } = makeRuntime();
     const session = seedSession(runtime, 12);
-    const jsonlPath = path.join(projectPath, '.orison', 'sessions', `${session.id}.jsonl`);
+    const jsonlPath = path.join(
+      projectPath,
+      WORKSPACE_DIRECTORY_NAME,
+      'sessions',
+      `${session.id}.jsonl`,
+    );
     const jsonlBefore = readFileSync(jsonlPath, 'utf-8');
 
     vi.mocked(overwriteMessagesFile).mockImplementationOnce(() => {
@@ -231,5 +295,85 @@ describe('WorkflowRuntime.manualCompactSession（S4a 手动压缩）', () => {
     await expect(runtime.manualCompactSession(session.id)).resolves.toBe(false);
     expect(getSession(session.id)!.messages).toHaveLength(12); // 原样未动（无 clobber）
     expect(generate).toHaveBeenCalledTimes(1); // 摘要调用已发生（竞态窗口内），但 mutation 被拒
+  });
+
+  // ── W3（09-23-e9-followup 战线 A）：manual 通道 + 豁免联动（唯一重写 JSONL 的通道不丢方法论载荷）──
+
+  it('W3：方法论预载对经 addMessage 分类 critical → 手动压缩摘回，重写后 JSONL 含豁免内容', async () => {
+    const onRuntimeEvent = vi.fn();
+    const { runtime } = makeRuntime({ onRuntimeEvent });
+    const session = runtime.createSession({ agentName: 'writer', projectPath });
+    // mirror createSkillPreloadMessages 双消息形态：tool 消息带 activeSkill.kind
+    // metadata → addMessage → classifyRetention 分类 critical（分类器 + 消费端全真链）。
+    const skillOutput = '六问方法论全文' + 'x'.repeat(3000);
+    const filler = Array.from({ length: 9 }, (_, i) => ({
+      id: `fill-${i}`,
+      role: (i % 2 === 0 ? 'user' : 'assistant') as SessionMessage['role'],
+      content: `消息 ${i}：` + 'x'.repeat(1000),
+      createdAt: 10 + i,
+    }));
+    const seed: SessionMessage[] = [
+      { id: 'u-0', role: 'user', content: '开始六问', createdAt: 1 },
+      {
+        id: 'a-skill',
+        role: 'assistant',
+        content: '',
+        createdAt: 2,
+        toolCalls: [{ id: 'skill-call', name: 'skill', arguments: '{"name":"six-step-method"}' }],
+      },
+      {
+        id: 't-skill',
+        role: 'tool',
+        content: skillOutput,
+        createdAt: 3,
+        toolResults: [
+          {
+            toolCallId: 'skill-call',
+            toolName: 'skill',
+            output: skillOutput,
+            metadata: {
+              activeSkill: {
+                name: 'six-step-method',
+                kind: 'methodology',
+                allowedTools: [],
+                permission: 'suggest',
+              },
+            },
+          },
+        ],
+      },
+      ...filler, // 12 条 → splitIndex 6 → toCompressRaw = [u-0, a-skill, t-skill, fill-0..2]
+    ];
+    for (const msg of seed) {
+      addMessage(session.id, msg);
+    }
+
+    const ok = await runtime.manualCompactSession(session.id);
+
+    expect(ok).toBe(true);
+    const updated = getSession(session.id)!;
+    // 豁免对摘回时序原位（第 1/2 位）+ 保尾 6 = 8 条；totalCompactedMessages 按实际压缩 4。
+    expect(updated.messages.map((m) => m.id)).toEqual([
+      'a-skill',
+      't-skill',
+      'fill-3',
+      'fill-4',
+      'fill-5',
+      'fill-6',
+      'fill-7',
+      'fill-8',
+    ]);
+    expect(updated.contextState?.totalCompactedMessages).toBe(4);
+    // JSONL 整体重写后豁免内容留盘（重写通道不丢方法论载荷）。
+    const jsonl = readFileSync(
+      path.join(projectPath, WORKSPACE_DIRECTORY_NAME, 'sessions', `${session.id}.jsonl`),
+      'utf-8',
+    );
+    expect(jsonl.trim().split('\n')).toHaveLength(8);
+    expect(jsonl).toContain('六问方法论全文');
+    expect(onRuntimeEvent).toHaveBeenCalledWith(session.id, {
+      type: 'compaction',
+      data: { compactedCount: 4 },
+    });
   });
 });

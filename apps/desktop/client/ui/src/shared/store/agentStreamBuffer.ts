@@ -1,22 +1,14 @@
-import type { AgentMessage } from '../api/agent';
+import type { AgentMessage, AgentTurnTiming, AgentTurnUsage } from '../api/agent';
+import {
+  clearAllSessionRunPhases,
+  endSessionRunPhase,
+  noteSessionRunActivity,
+  readSessionRunPhaseSnapshot,
+  STREAM_STALL_MS,
+} from './agentRunPhaseTracker';
 
-// ─────────────────────────────────────────────────────────────────────────────
-// dogfood T1 Stage 4（design §6.1 / r4 / r7 一致结论）：slice 层 per-session delta 缓冲。
-//
-// delta 高频事件（分钟级数千条）**不进 zustand**——模块级 Map 按 messageId 累积，250ms
-// interval flush 才写 store（更新占位消息 content，新消息对象）。首条 delta 到达即创建
-// 占位消息（id = 预分配 assistantId，streaming:true）；终帧 assistant 事件同 id 整条替换
-//（透传 reasoning/kind/toolCalls）+ 清缓冲项 + streaming:false（AgentMessageItem 双轨收敛）。
-//
-// 占位废弃规则（S2 遗留坑）：plan/discuss 打回丢弃的 response 若已流 delta，其占位永远等
-// 不到终帧——同 session 新 messageId 的首条 delta 到达即废弃旧占位（只删 streaming=true 的
-// 等终帧占位，用户/工具消息不动）。CR-T1-014 补口：同 session 下一条 assistant 终帧也废弃
-// 旧占位（打回后重试走非流式降级成功 → 无新 delta id，首条 delta 规则不触发的逃逸路径）。
-// done/error 事件兜底清位（打回后 run 直接结束等残余）。
-//
-// 仅活跃视图会话落 store（后台会话消息不追——切回 fetch 对账，agentEvents dispatcher 同款
-// 谓词；本模块入口与 flush 双重校验）。测试经 handleAgentStreamEvent 直接驱动（store 透传）。
-// ─────────────────────────────────────────────────────────────────────────────
+// Per-session delta buffer: keeps high-frequency deltas out of Zustand via a module-level Map
+// with 250ms flushes, immediate first-delta placeholders, and active-view scoping.
 
 /**
  * 缓冲写回所需的 store 结构面（appStore 的 AppState 结构满足；结构性类型避免
@@ -32,30 +24,158 @@ export type StreamBufferStore<S extends StreamBufferState = StreamBufferState> =
   setState: (partial: Partial<S> | ((state: S) => Partial<S>)) => void;
 };
 
+type StreamSpeedSample = { at: number; estTokens: number };
+
 type StreamBufferEntry = {
   sessionId: string;
+  childSource?: AgentMessage['childSource'];
   text: string;
   reasoning: string;
-  /**
-   * dogfood T1 Stage 5（design §6.4，D5）：child 条目的分组前缀（`[source:role(:dN)]`）——
-   * flush 重建 content 时必须拼回（占位/终帧都被既有 groupChildTags 前缀分组识别）。
-   * leader 条目无 tag（undefined）。
-   */
   tag?: string;
-  /**
-   * dogfood T1 CR-T1-038a：最近一条 delta 到达时刻——UI stall 看门狗数据源（60s 无增量 →
-   * 占位标停滞，破「caret 永闪」假活；新 delta 到达下一 flush 窗自动摘标）。
-   */
+  firstOutputDeltaAt?: number;
   lastDeltaAt: number;
-  /** R2 #30：tool 通道首块携带的工具名（streamingToolName 标记的缓冲侧源）。 */
+  estTokens: number;
+  outputSamples: StreamSpeedSample[];
+  lastSpeedEvalAt?: number;
+  cachedLiveTokPerSec: number | null;
   toolName?: string;
 };
+
+/** 后端真实 usage + timing 校准后的单轮输出速率（回合结束后跨空闲期保留至下一轮/删会话）。 */
+export interface SessionSpeedMetric {
+  readonly tokPerSec: number;
+  readonly calibrated: true;
+  readonly completionTokens: number;
+  readonly streamDurationMs: number;
+  readonly ttftMs?: number;
+  readonly updatedAt: number;
+}
 
 /** messageId → 累积内容（不进 store；跨 250ms flush 窗存活）。 */
 const streamBuffers = new Map<string, StreamBufferEntry>();
 
 /** sessionId → 当前流式占位 messageId（废弃规则 + 终帧对账用；leader 维度）。 */
 const activeStreamBySession = new Map<string, string>();
+/** sessionId → 最近一次后端 usage+timing 校准的真实输出速率。 */
+const lastCalibratedSpeedBySession = new Map<string, SessionSpeedMetric>();
+
+const LIVE_SPEED_MIN_MS = 500;
+const LIVE_SPEED_WINDOW_MS = 2500;
+const LIVE_SPEED_STEP_MS = 500;
+
+function estimateDeltaTokens(delta: string): number {
+  let est = 0;
+  for (let i = 0; i < delta.length; i += 1) {
+    const code = delta.charCodeAt(i);
+    // CJK / fullwidth / high-plane symbols average ~0.65 tok/char; ASCII/Latin ~0.27 tok/char.
+    est += code >= 0x2e80 ? 0.65 : 0.27;
+  }
+  return est;
+}
+
+function roundSpeed(tokPerSec: number): number {
+  return Math.round(tokPerSec * 10) / 10;
+}
+
+function updateEntryLiveSpeed(entry: StreamBufferEntry, now: number, force = false): void {
+  if (entry.firstOutputDeltaAt === undefined || entry.estTokens <= 0) return;
+  const spanEnd = Math.max(now, entry.lastDeltaAt);
+  const streamingMs = spanEnd - entry.firstOutputDeltaAt;
+  if (streamingMs < LIVE_SPEED_MIN_MS) return;
+  if (
+    !force &&
+    entry.lastSpeedEvalAt !== undefined &&
+    spanEnd - entry.lastSpeedEvalAt < LIVE_SPEED_STEP_MS
+  ) {
+    return;
+  }
+  const cutoff = spanEnd - LIVE_SPEED_WINDOW_MS;
+  while (entry.outputSamples.length > 2 && entry.outputSamples[0].at < cutoff) {
+    entry.outputSamples.shift();
+  }
+  let rate: number;
+  if (entry.outputSamples.length >= 2) {
+    const first = entry.outputSamples[0];
+    const windowMs = spanEnd - first.at;
+    if (windowMs >= LIVE_SPEED_MIN_MS) {
+      let windowTokens = 0;
+      for (let i = 1; i < entry.outputSamples.length; i += 1) {
+        windowTokens += entry.outputSamples[i].estTokens;
+      }
+      rate =
+        windowTokens > 0
+          ? (windowTokens * 1000) / windowMs
+          : (entry.estTokens * 1000) / streamingMs;
+    } else {
+      rate = (entry.estTokens * 1000) / streamingMs;
+    }
+  } else {
+    rate = (entry.estTokens * 1000) / streamingMs;
+  }
+  entry.lastSpeedEvalAt = spanEnd;
+  entry.cachedLiveTokPerSec = Number.isFinite(rate) && rate > 0 ? roundSpeed(rate) : null;
+}
+
+export function computeCalibratedSpeed(
+  usage?: AgentTurnUsage,
+  timing?: AgentTurnTiming,
+  now = Date.now(),
+): SessionSpeedMetric | null {
+  const completionTokens = usage?.completionTokens;
+  if (
+    typeof completionTokens !== 'number' ||
+    !Number.isFinite(completionTokens) ||
+    completionTokens <= 0
+  ) {
+    return null;
+  }
+  let streamDurationMs = timing?.streamDurationMs;
+  if (
+    typeof streamDurationMs !== 'number' ||
+    !Number.isFinite(streamDurationMs) ||
+    streamDurationMs <= 0
+  ) {
+    const totalMs = timing?.durationMs;
+    const ttft =
+      typeof timing?.ttftMs === 'number' && Number.isFinite(timing.ttftMs) && timing.ttftMs > 0
+        ? timing.ttftMs
+        : 0;
+    if (typeof totalMs === 'number' && Number.isFinite(totalMs) && totalMs > 0) {
+      streamDurationMs = totalMs > ttft ? totalMs - ttft : totalMs;
+    }
+  }
+  if (
+    typeof streamDurationMs !== 'number' ||
+    !Number.isFinite(streamDurationMs) ||
+    streamDurationMs <= 0
+  ) {
+    return null;
+  }
+  const tokPerSec = roundSpeed((completionTokens * 1000) / streamDurationMs);
+  if (!Number.isFinite(tokPerSec) || tokPerSec <= 0) return null;
+  return {
+    tokPerSec,
+    calibrated: true,
+    completionTokens,
+    streamDurationMs,
+    ...(typeof timing?.ttftMs === 'number' && Number.isFinite(timing.ttftMs)
+      ? { ttftMs: timing.ttftMs }
+      : {}),
+    updatedAt: now,
+  };
+}
+
+export function recordCalibratedTurnSpeed(
+  sessionId: string,
+  usage?: AgentTurnUsage,
+  timing?: AgentTurnTiming,
+): SessionSpeedMetric | null {
+  const metric = computeCalibratedSpeed(usage, timing);
+  if (!metric) return null;
+  lastCalibratedSpeedBySession.set(sessionId, metric);
+  emitBufferSummaryChange();
+  return metric;
+}
 
 /**
  * dogfood T1 Stage 5：childSessionId → 当前流式占位 messageId。child 占位的废弃规则按
@@ -63,6 +183,8 @@ const activeStreamBySession = new Map<string, string>();
  * assistantId 的首条 delta 废弃旧占位）——与 leader 的 session 维度互不干扰。
  */
 const activeChildStreamByChildSession = new Map<string, string>();
+/** childSessionId → parent leader sessionId (for session-scoped started-child summary counts). */
+const childParentByChildSession = new Map<string, string>();
 
 /**
  * child delta 的分组元数据（事件 child 包装自带，design §6.4「占位消息复用 child assistant
@@ -76,7 +198,11 @@ export type ChildStreamScope = {
 };
 
 /** child 分组前缀（mirror agentEvents 既有 tag 构造，groupChildTags 正则同源）。 */
-export function childTagPrefix(scope: { source: 'subagent' | 'skill'; role: string; depth: number }): string {
+export function childTagPrefix(scope: {
+  source: 'subagent' | 'skill';
+  role: string;
+  depth: number;
+}): string {
   return `[${scope.source}:${scope.role}${scope.depth > 1 ? `:d${scope.depth}` : ''}]`;
 }
 
@@ -85,30 +211,151 @@ let flushTimer: ReturnType<typeof setInterval> | null = null;
 /** flush 间隔（250ms，design §6.1）；测试可调（fake-timer 快进）。 */
 let flushIntervalMs = 250;
 
-/**
- * dogfood T1 CR-T1-038a：流停滞判定窗（60s 无新 delta）——分钟级静默断流时占位标停滞
- * （视觉提示而非永转的假活）；非终态，新 delta 到达自动摘标。
- */
-export const STREAM_STALL_MS = 60_000;
+export { STREAM_STALL_MS };
 
-/** flush 需要写 store——取最近一次 bufferStreamDelta 调用透传的 store（计时器仅在缓冲
- * 非空时运行，非空 ⟹ 已有调用 ⟹ store 已就位）。 */
+/**
+ * Lightweight raw snapshot exposed for `useSyncExternalStore` summary
+ * subscribers (`agentStreamSummary.ts`), keeping high-frequency delta reads
+ * decoupled from Zustand store updates.
+ */
+export interface RawAgentStreamSnapshot {
+  readonly sessionId: string | null;
+  readonly isStreaming: boolean;
+  readonly activeMessageId: string | null;
+  readonly activeChildCount: number;
+  readonly textChars: number;
+  readonly reasoningChars: number;
+  readonly streamingToolName: string | null;
+  readonly stalled: boolean;
+  readonly firstDeltaAt: number | null;
+  readonly lastDeltaAt: number | null;
+  readonly liveTokPerSec: number | null;
+  readonly lastCalibratedSpeed: SessionSpeedMetric | null;
+}
+
+const bufferSummaryListeners = new Set<() => void>();
+
+function emitBufferSummaryChange(): void {
+  for (const listener of [...bufferSummaryListeners]) {
+    try {
+      listener();
+    } catch {
+      // Never let a single subscriber break delta buffering.
+    }
+  }
+}
+
+export function subscribeAgentStreamBuffer(listener: () => void): () => void {
+  bufferSummaryListeners.add(listener);
+  return () => {
+    bufferSummaryListeners.delete(listener);
+  };
+}
+
+export function readAgentStreamSummarySnapshot(
+  sessionId: string | null | undefined,
+  now = Date.now(),
+): RawAgentStreamSnapshot {
+  if (!sessionId) {
+    return {
+      sessionId: null,
+      isStreaming: false,
+      activeMessageId: null,
+      activeChildCount: 0,
+      textChars: 0,
+      reasoningChars: 0,
+      streamingToolName: null,
+      stalled: false,
+      firstDeltaAt: null,
+      lastDeltaAt: null,
+      liveTokPerSec: null,
+      lastCalibratedSpeed: null,
+    };
+  }
+
+  const activeLeaderMessageId = activeStreamBySession.get(sessionId) ?? null;
+  let activeChildCount = 0;
+  let textChars = 0;
+  let reasoningChars = 0;
+  let streamingToolName: string | null = null;
+  let firstDeltaAt: number | null = null;
+  let latestDeltaAt: number | null = null;
+  let liveTokPerSec: number | null = null;
+  let hasEntry = false;
+
+  for (const [messageId, entry] of streamBuffers) {
+    if (entry.sessionId !== sessionId) continue;
+    hasEntry = true;
+    textChars += entry.text.length;
+    reasoningChars += entry.reasoning.length;
+    if (entry.childSource || entry.tag) {
+      activeChildCount += 1;
+    }
+    if (messageId === activeLeaderMessageId) {
+      if (entry.toolName) streamingToolName = entry.toolName;
+      if (entry.firstOutputDeltaAt !== undefined) {
+        firstDeltaAt = entry.firstOutputDeltaAt;
+        updateEntryLiveSpeed(entry, now);
+        liveTokPerSec = entry.cachedLiveTokPerSec;
+      }
+    } else if (!streamingToolName && entry.toolName) {
+      streamingToolName = entry.toolName;
+    }
+    if (latestDeltaAt === null || entry.lastDeltaAt > latestDeltaAt) {
+      latestDeltaAt = entry.lastDeltaAt;
+    }
+  }
+
+  for (const [childSid, mid] of activeChildStreamByChildSession) {
+    if (
+      mid.startsWith(CHILD_START_ID_PREFIX) &&
+      !streamBuffers.has(mid) &&
+      childParentByChildSession.get(childSid) === sessionId
+    ) {
+      activeChildCount += 1;
+    }
+  }
+
+  const isStreaming = hasEntry || activeLeaderMessageId !== null || activeChildCount > 0;
+  const stalled =
+    (hasEntry && latestDeltaAt !== null && now - latestDeltaAt >= STREAM_STALL_MS) ||
+    readSessionRunPhaseSnapshot(sessionId, now).stalled;
+
+  return {
+    sessionId,
+    isStreaming,
+    activeMessageId: activeLeaderMessageId,
+    activeChildCount,
+    textChars,
+    reasoningChars,
+    streamingToolName,
+    stalled,
+    firstDeltaAt,
+    lastDeltaAt: latestDeltaAt,
+    liveTokPerSec,
+    lastCalibratedSpeed: lastCalibratedSpeedBySession.get(sessionId) ?? null,
+  };
+}
+
 let latestStore: StreamBufferStore | null = null;
 
 export function setStreamFlushIntervalMs(ms: number): void {
   flushIntervalMs = ms;
 }
 
-/** 测试 helper：清模块级缓冲 + 停计时器。 */
 export function __clearAgentStreamBuffers(): void {
   streamBuffers.clear();
   activeStreamBySession.clear();
+  lastCalibratedSpeedBySession.clear();
   activeChildStreamByChildSession.clear();
+  childParentByChildSession.clear();
   if (flushTimer !== null) {
     clearInterval(flushTimer);
     flushTimer = null;
   }
+  clearAllSessionRunPhases();
   latestStore = null;
+  emitBufferSummaryChange();
 }
 
 function ensureFlushTimer(store: StreamBufferStore): void {
@@ -146,10 +393,36 @@ function writeState(
   store.setState(partial);
 }
 
+function resolveChildSource(
+  sessionId: string,
+  scope: ChildStreamScope,
+): AgentMessage['childSource'] | undefined {
+  if (scope.source === 'subagent') {
+    return {
+      parentSessionId: sessionId,
+      childSessionId: scope.childSessionId,
+      role: scope.role,
+      depth: scope.depth,
+    };
+  }
+  // Skills carrying an isolated child session ID retain full childSource identity so single
+  // skill messages never escape ChildExecutionGroup. Skills carrying the parent session ID
+  // keep childSource undefined so ChildInspector never registers the parent as its own child.
+  if (scope.source === 'skill' && scope.childSessionId && scope.childSessionId !== sessionId) {
+    return {
+      parentSessionId: sessionId,
+      childSessionId: scope.childSessionId,
+      role: scope.role,
+      depth: scope.depth,
+    };
+  }
+  return undefined;
+}
+
 /**
- * delta 到达：追加进缓冲；新 messageId 首条 delta 时创建占位消息（streaming:true）+
- * 废弃同 session 旧占位（废弃规则）。仅活跃视图会话落 store（调用方 dispatcher 已按
- * 活跃分支路由；此处二次校验防时序漂移——flush 窗内视图可能已切走）。
+ * delta 到达：追加进缓冲；新 messageId 首条 delta 时立即把首条 text/reasoning/tool
+ * 写入占位消息本身（streaming:true，杜绝 0–250ms 空壳占位竞态）+ 废弃同 session 旧占位。
+ * 后续同窗 delta 仍留在模块级缓冲由 250ms flush 合并写入。仅活跃视图会话落 store。
  */
 export function bufferStreamDelta<S extends StreamBufferState>(
   store: StreamBufferStore<S>,
@@ -163,28 +436,57 @@ export function bufferStreamDelta<S extends StreamBufferState>(
   if (base.getState().agentSessionId !== sessionId) return; // 非活跃视图：不建占位（切回 fetch 对账）
 
   let entry = streamBuffers.get(messageId);
+  const now = Date.now();
+  const isNew = !entry;
   if (!entry) {
-    // 废弃规则：同 session 上一占位（等不到终帧的 streaming 消息）随新流到达而废弃。
     const prevId = activeStreamBySession.get(sessionId);
     if (prevId && prevId !== messageId) {
       streamBuffers.delete(prevId);
       removeStreamingPlaceholder(base, sessionId, prevId);
     }
-    entry = { sessionId, text: '', reasoning: '', lastDeltaAt: Date.now() };
+    entry = {
+      sessionId,
+      text: '',
+      reasoning: '',
+      lastDeltaAt: now,
+      estTokens: 0,
+      outputSamples: [],
+      cachedLiveTokPerSec: null,
+    };
     streamBuffers.set(messageId, entry);
     activeStreamBySession.set(sessionId, messageId);
-    createPlaceholder(base, sessionId, messageId);
   }
-  if (channel === 'text') entry.text += delta;
-  else if (channel === 'reasoning') entry.reasoning += delta;
-  // R2 #30：tool 通道不进文本缓冲——只更新活性时钟 + 调用首块把工具名标到流式消息
-  //（「正在准备工具调用：X」指示；每调用恰一次 store 写，参数 delta 不打 store）。
-  else if (toolName && entry.toolName !== toolName) {
+  if (channel === 'text' || channel === 'reasoning') {
+    if (channel === 'text') entry.text += delta;
+    else entry.reasoning += delta;
+    if (delta.length > 0) {
+      const tok = estimateDeltaTokens(delta);
+      if (entry.firstOutputDeltaAt === undefined) entry.firstOutputDeltaAt = now;
+      entry.estTokens += tok;
+      entry.outputSamples.push({ at: now, estTokens: tok });
+      entry.lastDeltaAt = now;
+      updateEntryLiveSpeed(entry, now);
+    }
+  } else if (toolName && entry.toolName !== toolName) {
     entry.toolName = toolName;
-    markStreamingTool(base, sessionId, messageId, toolName);
+    if (!isNew) {
+      markStreamingTool(base, sessionId, messageId, toolName);
+    }
   }
-  entry.lastDeltaAt = Date.now();
+  if (isNew) {
+    createPlaceholder(base, sessionId, messageId, {
+      content: entry.text,
+      reasoning: entry.reasoning || undefined,
+      streamingToolName: entry.toolName,
+    });
+  }
+  entry.lastDeltaAt = now;
+  noteSessionRunActivity(sessionId, {
+    firstDelta: (channel === 'text' || channel === 'reasoning') && delta.length > 0,
+    now,
+  });
   ensureFlushTimer(base);
+  emitBufferSummaryChange();
 }
 
 /**
@@ -203,7 +505,9 @@ function markStreamingTool(
   if (index === -1) return;
   if (state.agentMessages[index].streamingToolName === toolName) return;
   writeState(store, (s) => ({
-    agentMessages: s.agentMessages.map((m, i) => (i === index ? { ...m, streamingToolName: toolName } : m)),
+    agentMessages: s.agentMessages.map((m, i) =>
+      i === index ? { ...m, streamingToolName: toolName } : m,
+    ),
   }));
 }
 
@@ -213,7 +517,7 @@ function markStreamingTool(
  * - 废弃规则按 **childSessionId** 维度跟踪（child loop 每 turn 预分配新 assistantId，旧占位
  *   等不到终帧即废弃——S2 打回坑 child 侧同款）；
  * - 占位 content 带 `[source:role(:dN)]` 前缀（复用 child assistant 消息构造形状，被既有
- *   groupChildTags 分组识别 → ChildExecutionGroup 组内流式）。
+ *   groupChildTags 分组识别 → ChildExecutionGroup 组内流式），首条 delta 同步落入占位避免空壳闪跳。
  */
 export function bufferChildStreamDelta<S extends StreamBufferState>(
   store: StreamBufferStore<S>,
@@ -228,6 +532,9 @@ export function bufferChildStreamDelta<S extends StreamBufferState>(
   if (base.getState().agentSessionId !== sessionId) return; // 非活跃视图：不建占位（切回 fetch 对账）
 
   let entry = streamBuffers.get(messageId);
+  const now = Date.now();
+  const isNew = !entry;
+  const childSource = resolveChildSource(sessionId, scope);
   if (!entry) {
     // 废弃规则（child 维度）：同 childSessionId 上一占位随新流到达而废弃。
     const prevId = activeChildStreamByChildSession.get(scope.childSessionId);
@@ -235,36 +542,63 @@ export function bufferChildStreamDelta<S extends StreamBufferState>(
       streamBuffers.delete(prevId);
       removeStreamingPlaceholder(base, sessionId, prevId);
     }
-    entry = { sessionId, text: '', reasoning: '', tag: childTagPrefix(scope), lastDeltaAt: Date.now() };
+    entry = {
+      sessionId,
+      text: '',
+      reasoning: '',
+      tag: childTagPrefix(scope),
+      lastDeltaAt: now,
+      estTokens: 0,
+      outputSamples: [],
+      cachedLiveTokPerSec: null,
+      ...(childSource ? { childSource } : {}),
+    };
     streamBuffers.set(messageId, entry);
     activeChildStreamByChildSession.set(scope.childSessionId, messageId);
-    createChildPlaceholder(base, sessionId, messageId, scope);
+    childParentByChildSession.set(scope.childSessionId, sessionId);
   }
   if (channel === 'text') entry.text += delta;
   else if (channel === 'reasoning') entry.reasoning += delta;
   // R2 #30：tool 通道同 leader 路径——活性 + 首块工具名标记（组内子代理消息同样渲染指示）。
   else if (toolName && entry.toolName !== toolName) {
     entry.toolName = toolName;
-    markStreamingTool(base, sessionId, messageId, toolName);
+    if (!isNew) {
+      markStreamingTool(base, sessionId, messageId, toolName);
+    }
   }
-  entry.lastDeltaAt = Date.now();
+  if (isNew) {
+    createChildPlaceholder(base, sessionId, messageId, scope, {
+      text: entry.text,
+      reasoning: entry.reasoning || undefined,
+      streamingToolName: entry.toolName,
+    });
+  }
+  entry.lastDeltaAt = now;
+  noteSessionRunActivity(sessionId, { now });
   ensureFlushTimer(base);
+  emitBufferSummaryChange();
 }
 
-/** 首条 child delta 建占位（content = 分组前缀——分组识别 + parseChildTag 剥离后正文为空）。 */
+/** 首条 child delta 或 started 建占位（带分组前缀，首条 delta 同步写入避免 0–250ms 空壳竞态）。 */
 function createChildPlaceholder(
   store: StreamBufferStore,
   sessionId: string,
   messageId: string,
   scope: ChildStreamScope,
+  initial?: { text?: string; reasoning?: string; streamingToolName?: string },
 ): void {
   const state = store.getState();
   if (state.agentSessionId !== sessionId) return;
   if (state.agentMessages.some((m) => m.id === messageId)) return;
+  const tag = childTagPrefix(scope);
+  const childSource = resolveChildSource(sessionId, scope);
   const placeholder: AgentMessage = {
     id: messageId,
     role: 'assistant',
-    content: childTagPrefix(scope),
+    content: initial?.text ? `${tag} ${initial.text}` : tag,
+    ...(childSource ? { childSource } : {}),
+    ...(initial?.reasoning ? { reasoning: initial.reasoning } : {}),
+    ...(initial?.streamingToolName ? { streamingToolName: initial.streamingToolName } : {}),
     streaming: true,
     createdAt: Date.now(),
   };
@@ -309,7 +643,12 @@ export function ensureChildStartedPlaceholder<S extends StreamBufferState>(
   const base = asBaseStore(store);
   if (base.getState().agentSessionId !== sessionId) return; // 非活跃视图：不建占位（切回 fetch 对账）
   createChildPlaceholder(base, sessionId, childStartedPlaceholderId(scope.childSessionId), scope);
-  activeChildStreamByChildSession.set(scope.childSessionId, childStartedPlaceholderId(scope.childSessionId));
+  activeChildStreamByChildSession.set(
+    scope.childSessionId,
+    childStartedPlaceholderId(scope.childSessionId),
+  );
+  childParentByChildSession.set(scope.childSessionId, sessionId);
+  emitBufferSummaryChange();
 }
 
 /**
@@ -325,17 +664,24 @@ export function discardChildStartedPlaceholder<S extends StreamBufferState>(
 ): void {
   const base = asBaseStore(store);
   const syntheticId = childStartedPlaceholderId(childSessionId);
-  if (activeChildStreamByChildSession.get(childSessionId) === syntheticId) {
+  const parentSid = childParentByChildSession.get(childSessionId);
+  if (
+    activeChildStreamByChildSession.get(childSessionId) === syntheticId &&
+    (parentSid === undefined || parentSid === sessionId)
+  ) {
     activeChildStreamByChildSession.delete(childSessionId);
+    childParentByChildSession.delete(childSessionId);
   }
   removeStreamingPlaceholder(base, sessionId, syntheticId);
+  emitBufferSummaryChange();
 }
 
-/** 首条 delta 建占位（幂等：视图切回等场景下同 id 已在列表则不重复插入）。 */
+/** 首条 delta 建占位（幂等：视图切回等场景下同 id 已在列表则不重复插入；立即写入首条 delta 防空壳闪跳）。 */
 function createPlaceholder(
   store: StreamBufferStore,
   sessionId: string,
   messageId: string,
+  initial?: { content?: string; reasoning?: string; streamingToolName?: string },
 ): void {
   const state = store.getState();
   if (state.agentSessionId !== sessionId) return;
@@ -343,7 +689,9 @@ function createPlaceholder(
   const placeholder: AgentMessage = {
     id: messageId,
     role: 'assistant',
-    content: '',
+    content: initial?.content ?? '',
+    ...(initial?.reasoning ? { reasoning: initial.reasoning } : {}),
+    ...(initial?.streamingToolName ? { streamingToolName: initial.streamingToolName } : {}),
     streaming: true,
     createdAt: Date.now(),
   };
@@ -390,9 +738,13 @@ export function settleStreamPlaceholder<S extends StreamBufferState>(
   // dogfood T1 Stage 5：child 终帧同走本对账——child 维度跟踪表按 messageId 反查清理
   //（childSessionId 不在参数面，遍历小表即可；leader/child messageId 互不冲突）。
   for (const [childSid, mid] of activeChildStreamByChildSession) {
-    if (mid === terminal.id) activeChildStreamByChildSession.delete(childSid);
+    if (mid === terminal.id) {
+      activeChildStreamByChildSession.delete(childSid);
+      childParentByChildSession.delete(childSid);
+    }
   }
   if (streamBuffers.size === 0) stopFlushTimer();
+  emitBufferSummaryChange();
 
   const state = base.getState();
   if (state.agentSessionId !== sessionId) return; // 后台终帧：占位不在视图（fetch 对账补）
@@ -413,20 +765,36 @@ export function settleStreamPlaceholder<S extends StreamBufferState>(
   }));
 }
 
+function clearSessionChildStreams(sessionId: string): void {
+  for (const [childSid, mid] of activeChildStreamByChildSession) {
+    const parentSid = childParentByChildSession.get(childSid);
+    const entry = streamBuffers.get(mid);
+    if (parentSid === sessionId || (entry !== undefined && entry.sessionId === sessionId)) {
+      activeChildStreamByChildSession.delete(childSid);
+      childParentByChildSession.delete(childSid);
+    }
+  }
+  for (const [childSid, parentSid] of childParentByChildSession) {
+    if (parentSid === sessionId) {
+      childParentByChildSession.delete(childSid);
+    }
+  }
+}
+
 /**
  * dogfood T1 CR-T1-029：会话删除时修剪模块级缓冲（无 store 面——视图消息若属该会话由
  * deleteAgentSession 的整段清理负责）。清该 session 的全部缓冲条目 + leader/child 跟踪表。
  */
 export function forgetSessionStreams(sessionId: string): void {
+  clearSessionChildStreams(sessionId);
   for (const [messageId, entry] of streamBuffers) {
     if (entry.sessionId === sessionId) streamBuffers.delete(messageId);
   }
   if (activeStreamBySession.has(sessionId)) activeStreamBySession.delete(sessionId);
-  for (const [childSid, mid] of activeChildStreamByChildSession) {
-    const entry = streamBuffers.get(mid);
-    if (!entry || entry.sessionId === sessionId) activeChildStreamByChildSession.delete(childSid);
-  }
+  lastCalibratedSpeedBySession.delete(sessionId);
+  endSessionRunPhase(sessionId);
   if (streamBuffers.size === 0) stopFlushTimer();
+  emitBufferSummaryChange();
 }
 
 /**
@@ -438,24 +806,17 @@ export function purgeSessionStreams<S extends StreamBufferState>(
   store: StreamBufferStore<S>,
   sessionId: string,
 ): void {
+  clearSessionChildStreams(sessionId);
   for (const [messageId, entry] of streamBuffers) {
     if (entry.sessionId === sessionId) streamBuffers.delete(messageId);
   }
   if (activeStreamBySession.get(sessionId) !== undefined) activeStreamBySession.delete(sessionId);
-  // dogfood T1 Stage 5：child 维度跟踪表同步清（该 leader session 的全部 child 占位随
-  // done/error 兜底移除——removeSessionStreamingPlaceholders 按 streaming 标记全清）。
-  for (const [childSid, mid] of activeChildStreamByChildSession) {
-    const entry = streamBuffers.get(mid);
-    if (!entry || entry.sessionId === sessionId) activeChildStreamByChildSession.delete(childSid);
-  }
   if (streamBuffers.size === 0) stopFlushTimer();
   removeSessionStreamingPlaceholders(asBaseStore(store), sessionId);
+  emitBufferSummaryChange();
 }
 
-function removeSessionStreamingPlaceholders(
-  store: StreamBufferStore,
-  sessionId: string,
-): void {
+function removeSessionStreamingPlaceholders(store: StreamBufferStore, sessionId: string): void {
   const state = store.getState();
   if (state.agentSessionId !== sessionId) return;
   const next = state.agentMessages.filter((m) => m.streaming !== true);
@@ -463,36 +824,31 @@ function removeSessionStreamingPlaceholders(
   writeState(store, { agentMessages: next });
 }
 
-/**
- * 250ms flush：缓冲累积 → 占位消息 content/reasoning（新消息对象，memo 友好）。
- * 仅活跃视图条目写 store；无变化跳过写（防空转 set）。缓冲空 → 停计时器。
- *
- * - CR-T1-037：缓冲非空但占位缺失（切走切回 fetch 整体替换 / done 对账整体替换两形态触发）
- *   → 重建占位——否则同 messageId 后续 delta 命中冻结 entry 永跳过（index===-1 continue），
- *   分钟级生成切回后正文冻结到终帧一次性倾倒。终帧已落地的非流式形态不重建（防重复消息）。
- * - CR-T1-038a：60s（STREAM_STALL_MS）无新 delta → 占位标 stalled（AgentMessageItem 停滞
- *   提示）；lastDeltaAt 随新 delta 刷新，停滞恢复后下一窗摘标。
- */
 function flushStreamBuffers(store: StreamBufferStore): void {
   const state = store.getState();
   const activeSessionId = state.agentSessionId;
   const now = Date.now();
   let messages: AgentMessage[] | null = null;
   for (const [messageId, entry] of streamBuffers) {
-    if (entry.sessionId !== activeSessionId) continue; // 视图已切走：占位不在 store，留缓冲待终帧/purge
+    if (entry.sessionId !== activeSessionId) continue;
+    if (messageId === activeStreamBySession.get(activeSessionId)) {
+      updateEntryLiveSpeed(entry, now);
+    }
     const base: AgentMessage[] = messages ?? state.agentMessages;
     const index = base.findIndex((m) => m.id === messageId && m.streaming === true);
     if (index === -1) {
-      // 同 id 消息已以非流式形态存在（终帧已落地）——勿重建（settle 已清缓冲，belt 防重复）。
       if (base.some((m) => m.id === messageId)) continue;
       const revivedContent = entry.tag
-        ? (entry.text ? `${entry.tag} ${entry.text}` : entry.tag)
+        ? entry.text
+          ? `${entry.tag} ${entry.text}`
+          : entry.tag
         : entry.text;
       if (!revivedContent && !entry.reasoning) continue;
       const revived: AgentMessage = {
         id: messageId,
         role: 'assistant',
         content: revivedContent,
+        ...(entry.childSource ? { childSource: entry.childSource } : {}),
         streaming: true,
         ...(entry.reasoning ? { reasoning: entry.reasoning } : {}),
         ...(entry.toolName ? { streamingToolName: entry.toolName } : {}),
@@ -502,17 +858,18 @@ function flushStreamBuffers(store: StreamBufferStore): void {
       continue;
     }
     const current = base[index];
-    // dogfood T1 Stage 5：child 条目 content 拼回分组前缀（占位在组内的分组识别不因
-    // flush 重建而断流；text 空 = 纯前缀，与占位建立时同形）。
     const nextContent = entry.tag
-      ? (entry.text ? `${entry.tag} ${entry.text}` : entry.tag)
+      ? entry.text
+        ? `${entry.tag} ${entry.text}`
+        : entry.tag
       : entry.text;
     const stalled = now - entry.lastDeltaAt >= STREAM_STALL_MS;
     if (
-      current.content === nextContent
-      && (current.reasoning ?? '') === entry.reasoning
-      && (current.stalled === true) === stalled
-    ) continue;
+      current.content === nextContent &&
+      (current.reasoning ?? '') === entry.reasoning &&
+      (current.stalled === true) === stalled
+    )
+      continue;
     const { stalled: _prevStalled, ...rest } = current;
     const updated: AgentMessage = {
       ...rest,
@@ -524,4 +881,5 @@ function flushStreamBuffers(store: StreamBufferStore): void {
   }
   if (messages) writeState(store, { agentMessages: messages });
   if (streamBuffers.size === 0) stopFlushTimer();
+  emitBufferSummaryChange();
 }

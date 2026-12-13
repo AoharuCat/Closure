@@ -1,3 +1,5 @@
+import { projectWriteKey } from './projectWriteKey';
+import type { NativeRestoreResourceHold } from '../runtime/piDurable/nativeRestoreAuthorWrite';
 /**
  * Story 10.1 Wave C：materials/ 双车道 watcher（design §4.3 / prd R7）。
  *
@@ -35,11 +37,16 @@
 import path from 'node:path';
 import { existsSync, mkdirSync } from 'node:fs';
 import {
-  MATERIAL_ALLOWED_EXTENSIONS,
-} from '../ipc/toolHandlers/materialIngest';
+  foldPathForDenyOrKey,
+  hasMacosSystemJunkSegment,
+  normalizeUnicodePath,
+} from '@closure/shared-contracts';
+import { MATERIAL_ALLOWED_EXTENSIONS } from './materialId';
 import {
+  assertGlobalMaterialResourceAdmissionOpen,
   backfillGlobalMaterials,
   backfillProjectMaterials,
+  completePendingMaterialDeletion,
   derivedRelPathForMaterial,
   getGlobalMaterialsRoot,
   listMaterialRowsForLane,
@@ -47,6 +54,8 @@ import {
   reindexMaterial,
   resolveMaterialLane,
   type MaterialSummaryRow,
+  type MaterialLane,
+  withMaterialResourceAdmission,
 } from './materialIndexer';
 import { watchDir, type DirWatcher } from '../fs/watchFactory';
 import { assertSafePath } from '../ipc/pathGuard';
@@ -69,31 +78,74 @@ interface LaneWatcherConfig {
   /** 目录缺席时建空目录（全局车道 mirror craftKbWatcher；项目车道看守项目目录不建）。 */
   ensureDir: boolean;
   /** filename 不可用时的保守 backfill。 */
-  runBackfill: () => Promise<unknown>;
+  runBackfill: (lane: MaterialLane) => Promise<unknown>;
   logLabel: string;
 }
 
-function makeLaneWatcher(cfg: LaneWatcherConfig): { start: () => void; stop: () => void } {
+function normalizeLexicalKey(targetPath: string): string {
+  return foldPathForDenyOrKey(path.resolve(targetPath));
+}
+
+function isSameOrInsidePath(candidate: string, targetRoot: string): boolean {
+  for (const [cand, root] of [
+    [projectWriteKey(candidate), projectWriteKey(targetRoot)],
+    [normalizeLexicalKey(candidate), normalizeLexicalKey(targetRoot)],
+  ] as const) {
+    if (cand === root) return true;
+    const prefix = root.endsWith('/') ? root : `${root}/`;
+    if (cand.startsWith(prefix)) return true;
+  }
+  return false;
+}
+
+function makeLaneWatcher(cfg: LaneWatcherConfig): {
+  start: () => void;
+  stop: () => void;
+  stopForPath: (projectDir: string) => Promise<void>;
+  assertOpen: (projectDir: string) => void;
+  seal: (projectDir: string) => NativeRestoreResourceHold;
+} {
   let activeWatcher: DirWatcher | null = null;
   let activeDir: string | null = null;
   let debounceTimer: NodeJS.Timeout | null = null;
   const pendingRegister = new Set<string>();
   const pendingReindexDerived = new Set<string>();
   let pendingBackfill = false;
+  const sealedProjects = new Map<string, object>();
+  const activeWork = new Map<string, Set<Promise<void>>>();
 
   function schedule(): void {
+    const lane = cfg.lane();
+    if (lane.scope === 'project' && sealedProjects.has(projectWriteKey(lane.projectDir))) return;
     if (debounceTimer) clearTimeout(debounceTimer);
     debounceTimer = setTimeout(() => {
       debounceTimer = null;
       void flush().catch((err) => {
         // trailing catch belt（mirror 家族）：per-item 已吞错，此处兜未预期形态。
-        getLogger().warn({ err: errMsg(err) }, `${cfg.logLabel}: debounced flush failed - continuing`);
+        getLogger().warn(
+          { err: errMsg(err) },
+          `${cfg.logLabel}: debounced flush failed - continuing`,
+        );
       });
     }, DEBOUNCE_MS);
   }
 
-  async function flush(): Promise<void> {
+  function flush(): Promise<void> {
     const lane = cfg.lane();
+    const key = lane.scope === 'global' ? 'global' : projectWriteKey(lane.projectDir);
+    const work = withMaterialResourceAdmission(lane, () => runFlush(lane));
+    const pending = activeWork.get(key) ?? new Set<Promise<void>>();
+    pending.add(work);
+    activeWork.set(key, pending);
+    const clear = () => {
+      pending.delete(work);
+      if (!pending.size) activeWork.delete(key);
+    };
+    work.then(clear, clear);
+    return work;
+  }
+  async function runFlush(lane: MaterialLane): Promise<void> {
+    const failures: unknown[] = [];
     // 广播事件基（Wave D F-23 收尾接线）：watcher 驱动的变更与 IPC 面同走 material:changed，
     // UI 列表实时刷新（reason 映射：register 成功→reingested——不用 imported，避免误增 UI
     // 导入进度计数；orphaned→deleted；重索引/backfill→reindexed）。lane 不可解析（项目未注册）
@@ -114,13 +166,25 @@ function makeLaneWatcher(cfg: LaneWatcherConfig): { start: () => void; stop: () 
         const result = await registerMaterial(lane, rel);
         if (notifyBase !== null && result.materialId !== undefined) {
           if (result.outcome === 'registered' || result.outcome === 'reused') {
-            sendMaterialChanged({ ...notifyBase, materialId: result.materialId, reason: 'reingested' });
+            sendMaterialChanged({
+              ...notifyBase,
+              materialId: result.materialId,
+              reason: 'reingested',
+            });
           } else if (result.outcome === 'orphaned') {
-            sendMaterialChanged({ ...notifyBase, materialId: result.materialId, reason: 'deleted' });
+            sendMaterialChanged({
+              ...notifyBase,
+              materialId: result.materialId,
+              reason: 'deleted',
+            });
           }
         }
       } catch (err) {
-        getLogger().warn({ err: errMsg(err), rel }, `${cfg.logLabel}: register failed - continuing`);
+        failures.push(err);
+        getLogger().warn(
+          { err: errMsg(err), rel },
+          `${cfg.logLabel}: register failed - continuing`,
+        );
       }
     }
     if (derivedRels.length > 0) {
@@ -131,6 +195,7 @@ function makeLaneWatcher(cfg: LaneWatcherConfig): { start: () => void; stop: () 
       try {
         rows = listMaterialRowsForLane(lane);
       } catch (err) {
+        failures.push(err);
         getLogger().warn({ err: errMsg(err) }, `${cfg.logLabel}: derived routing enumerate failed`);
       }
       for (const drel of derivedRels) {
@@ -145,6 +210,7 @@ function makeLaneWatcher(cfg: LaneWatcherConfig): { start: () => void; stop: () 
               reason: 'reindexed',
             });
           } catch (err) {
+            failures.push(err);
             getLogger().warn(
               { err: errMsg(err), materialId: row.materialId },
               `${cfg.logLabel}: derived-triggered reindex failed - continuing`,
@@ -155,19 +221,58 @@ function makeLaneWatcher(cfg: LaneWatcherConfig): { start: () => void; stop: () 
     }
     if (doBackfill) {
       try {
-        await cfg.runBackfill();
+        await cfg.runBackfill(lane);
         if (notifyBase !== null) {
           // scope 级事件（无 materialId）：保守 backfill 后的整列表刷新信号。
           sendMaterialChanged({ ...notifyBase, reason: 'reindexed' });
         }
       } catch (err) {
-        getLogger().warn({ err: errMsg(err) }, `${cfg.logLabel}: conservative backfill failed - continuing`);
+        failures.push(err);
+        getLogger().warn(
+          { err: errMsg(err) },
+          `${cfg.logLabel}: conservative backfill failed - continuing`,
+        );
       }
+    }
+    if (failures.length) throw new AggregateError(failures, 'material-watcher-flush-failed');
+  }
+
+  /**
+   * S7/ACS6（2026-10-21）删除补偿入口④：start 时扫 delete-pending 行重试 unlink。
+   *
+   * 挂在幂等检查与 watchDir 之前——同目录重复 start 与 watcher 不可用（Linux 降级）都照跑
+   * （行存在 = 持久删除意图，行清掉才会复活）。完成后行已清，才补发单条 'deleted' 广播
+   * （pending 期间 materials:delete 未广播，此处是唯一完成通知点）。补偿失败（文件仍被占用）
+   * → 行保持 delete-pending，等下一入口。
+   */
+  function sweepPendingDeletions(): void {
+    try {
+      const lane = cfg.lane();
+      const resolvedLane = resolveMaterialLane(lane);
+      const notifyBase = resolvedLane
+        ? { scope: resolvedLane.scope, projectId: resolvedLane.projectId }
+        : null;
+      const rows = listMaterialRowsForLane(lane).filter((r) => r.status === 'delete-pending');
+      for (const row of rows) {
+        const completion = completePendingMaterialDeletion(row.materialId);
+        if (completion !== null && completion.completed && notifyBase !== null) {
+          sendMaterialChanged({ ...notifyBase, materialId: row.materialId, reason: 'deleted' });
+        }
+      }
+    } catch (err) {
+      getLogger().warn(
+        { err: errMsg(err) },
+        `${cfg.logLabel}: delete-pending sweep failed - rows stay pending`,
+      );
     }
   }
 
   return {
     start() {
+      const lane = cfg.lane();
+      if (lane.scope === 'project' && sealedProjects.has(projectWriteKey(lane.projectDir)))
+        throw new Error('project-restore-in-progress');
+      sweepPendingDeletions();
       const dir = path.resolve(cfg.watchedDir());
       if (activeDir === dir && activeWatcher) return; // 幂等（同目录重复 start）
       stopInternal();
@@ -184,12 +289,17 @@ function makeLaneWatcher(cfg: LaneWatcherConfig): { start: () => void; stop: () 
       }
       try {
         activeWatcher = watchDir(dir, (_event, filename) => {
+          if (activeDir !== dir) return;
+          const lane = cfg.lane();
+          if (lane.scope === 'project' && sealedProjects.has(projectWriteKey(lane.projectDir)))
+            return;
           if (filename === null) {
             pendingBackfill = true; // 平台省略 filename（rename 类）→ 保守整车道扫描
             schedule();
             return;
           }
-          const rel = cfg.toRelInMaterials(filename.replace(/\\/g, '/'));
+          if (hasMacosSystemJunkSegment(filename)) return;
+          const rel = cfg.toRelInMaterials(normalizeUnicodePath(filename).replace(/\\/g, '/'));
           if (rel === null) return;
           const firstSeg = rel.split('/')[0]!;
           // CR-013：dot 首段通用过滤（'.derived' 除外）——.orison/history 快照写盘、编辑器
@@ -226,6 +336,67 @@ function makeLaneWatcher(cfg: LaneWatcherConfig): { start: () => void; stop: () 
       }
     },
     stop: stopInternal,
+    async stopForPath(projectDir) {
+      const lane = cfg.lane();
+      if (
+        (activeDir !== null && isSameOrInsidePath(activeDir, projectDir)) ||
+        (lane.scope === 'project' &&
+          lane.projectDir !== '' &&
+          isSameOrInsidePath(lane.projectDir, projectDir))
+      ) {
+        stopInternal();
+      }
+      const pending: Promise<void>[] = [];
+      for (const [workKey, tasks] of activeWork) {
+        if (workKey !== 'global' && isSameOrInsidePath(workKey, projectDir)) {
+          pending.push(...tasks);
+        }
+      }
+      if (pending.length > 0) {
+        await Promise.allSettled(pending);
+      }
+    },
+    assertOpen(projectDir) {
+      if (sealedProjects.has(projectWriteKey(projectDir)))
+        throw new Error('project-restore-in-progress');
+    },
+    seal(projectDir) {
+      const key = projectWriteKey(projectDir),
+        token = {};
+      if (sealedProjects.has(key)) throw new Error('project-restore-busy');
+      if (activeDir && projectWriteKey(activeDir) === key && debounceTimer) {
+        clearTimeout(debounceTimer);
+        debounceTimer = null;
+        void flush().catch((err) =>
+          getLogger().warn({ err: errMsg(err) }, 'restore material pending flush failed'),
+        );
+      }
+      sealedProjects.set(key, token);
+      const accepted = [...(activeWork.get(key) ?? [])];
+      const assertSealed = () => {
+        if (sealedProjects.get(key) !== token) throw new Error('restore-watcher-owner-changed');
+      };
+      return {
+        assertSealed,
+        async drain() {
+          assertSealed();
+          const settled = await Promise.allSettled(accepted);
+          const failed = settled.filter(
+            (result): result is PromiseRejectedResult => result.status === 'rejected',
+          );
+          if (failed.length)
+            throw new AggregateError(
+              failed.map((result) => result.reason),
+              'restore-watcher-drain-failed',
+            );
+          assertSealed();
+        },
+        release() {
+          assertSealed();
+          sealedProjects.delete(key);
+        },
+      };
+    },
   };
 
   function stopInternal(): void {
@@ -258,13 +429,17 @@ const projectLaneWatcher = makeLaneWatcher({
   toRelInMaterials: (watchedRel) =>
     watchedRel.startsWith('materials/') ? watchedRel.slice('materials/'.length) : null,
   ensureDir: false,
-  runBackfill: () => backfillProjectMaterials(projectLaneDir ?? ''),
+  runBackfill: (lane) => {
+    if (lane.scope !== 'project') throw new Error('material-watcher-lane-mismatch');
+    return backfillProjectMaterials(lane.projectDir);
+  },
   logLabel: 'material watcher (project)',
 });
 
 /** 项目车道看守开始（project:watch 挂点；同项目幂等，切换项目 re-point 旧句柄）。 */
 export function startProjectMaterialWatcher(projectDir: string): void {
   assertSafePath(projectDir);
+  projectLaneWatcher.assertOpen(projectDir);
   projectLaneDir = projectDir;
   projectLaneWatcher.start();
 }
@@ -275,23 +450,40 @@ export function stopProjectMaterialWatcher(): void {
   projectLaneWatcher.stop();
 }
 
+/**
+ * 停止匹配 `projectDir`（或其子目录）的项目车道看守，并等待该项目在途 flush 收敛（不动全局车道）。
+ */
+export async function stopProjectMaterialWatcherForPath(projectDir: string): Promise<void> {
+  if (projectLaneDir !== null && isSameOrInsidePath(projectLaneDir, projectDir)) {
+    projectLaneDir = null;
+  }
+  await projectLaneWatcher.stopForPath(projectDir);
+}
+
 // ── 全局车道（main/index.ts whenReady 启动 + will-quit 清理，craftKbWatcher 全局形态）──
 
 const globalLaneWatcher = makeLaneWatcher({
   lane: () => ({ scope: 'global' }),
   watchedDir: () => getGlobalMaterialsRoot(),
   toRelInMaterials: (watchedRel) => watchedRel,
-  ensureDir: true,
+  ensureDir: false,
   runBackfill: () => backfillGlobalMaterials(),
   logLabel: 'material watcher (global)',
 });
 
 /** 全局车道看守开始（app 启动挂点；幂等）。 */
 export function startGlobalMaterialWatcher(): void {
+  assertGlobalMaterialResourceAdmissionOpen();
   globalLaneWatcher.start();
 }
 
 /** 全局车道看守停止（will-quit 挂点）。 */
 export function stopGlobalMaterialWatcher(): void {
   globalLaneWatcher.stop();
+}
+
+export function sealProjectMaterialWatcherForRestore(
+  projectDir: string,
+): NativeRestoreResourceHold {
+  return projectLaneWatcher.seal(projectDir);
 }

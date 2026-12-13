@@ -1,0 +1,88 @@
+{
+  "version": 1,
+  "entries": [
+    {
+      "file": "pi-agent-core-1.0.0-MIT.txt",
+      "component": "@earendil-works/pi-agent-core 1.0.0（历史打包钩子兼容保留；同仓库同 LICENSE 全文）",
+      "spdx": "MIT",
+      "sourceUrl": "https://raw.githubusercontent.com/earendil-works/pi/a13d35a742c6ef8462812a28fbe1d8c8b7431c32/LICENSE",
+      "commit": "a13d35a742c6ef8462812a28fbe1d8c8b7431c32",
+      "copyright": "Copyright (c) 2025 Mario Zechner",
+      "sha256": "0457f5bcec3b3b211605dfb5d1a49042fd638f3686a410fe099c24a25af13c48",
+      "npmTarballHasLicense": false,
+      "note": "npm 1.0.0 tarball 无 LICENSE/NOTICE/COPYING；本全文取自固定 commit 根 LICENSE，供打包资源钩子与历史兼容保留。"
+    },
+    {
+      "file": "pi-runtime-1.8.0-MIT.txt",
+      "component": "@earendil-works/pi 1.8.0（覆盖 pi-ai / pi-durable / pi-codemode / chord / pi-schema / pi-telemetry 六包）",
+      "spdx": "MIT",
+      "sourceUrl": "https://raw.githubusercontent.com/earendil-works/pi/867444aa64f64a5dd69efe74a620530fa5fd37ea/LICENSE",
+      "commit": "867444aa64f64a5dd69efe74a620530fa5fd37ea",
+      "copyright": "Copyright (c) 2026 Earendil Inc.",
+      "sha256": "4780a6e9d4b2213784027092b8f305d49059728495fab1ddb93f3c6fb8b283c7",
+      "npmTarballHasLicense": true,
+      "note": "Pi 1.8.0 固定上游 commit 867444aa64f64a5dd69efe74a620530fa5fd37ea 根 LICENSE 全文（版权署名为 Earendil Inc. 2026），为六项 Pi 1.8.0 运行时包补充完整 MIT 声明；传递依赖 @earendil-works/pi-images@0.1.1 自身 tarball 已携带同版权 MIT LICENSE。"
+    },
+    {
+      "file": "quickjs-wasi-3.6.3-host-MIT.txt",
+      "component": "quickjs-wasi 3.7.1（宿主 npm 包；历史文件名兼容保留）",
+      "spdx": "MIT",
+      "sourceUrl": "https://raw.githubusercontent.com/vercel-labs/quickjs-wasi/5a7a0eeda87c99542f8cf3095b6d61ecfa755977/LICENSE",
+      "commit": "5a7a0eeda87c99542f8cf3095b6d61ecfa755977",
+      "copyright": "Copyright (c) 2026 Vercel, Inc.",
+      "sha256": "f7735da3b2531ddf451937117343cfadb853fd8054b499e7a70695dc57ffd184",
+      "npmTarballHasLicense": true,
+      "note": "npm tarball 顶层 package/LICENSE 即此 MIT。依赖升级至 3.7.1 实测：顶层 LICENSE 与 3.6.3/3.7.0 逐字节一致（sha256 同上）；文件名保留兼容打包资源钩子。宿主 MIT 不覆盖 quickjs.wasm 内嵌引擎与其余二进制——见另两条。"
+    },
+    {
+      "file": "quickjs-ng-6d46d07-MIT.txt",
+      "component": "quickjs-ng（quickjs.wasm 内嵌引擎，quickjs-wasi 子模块固定 6d46d07d04041b40f4f49eaa7fdebe44c314c699）",
+      "spdx": "MIT",
+      "sourceUrl": "https://raw.githubusercontent.com/quickjs-ng/quickjs/6d46d07d04041b40f4f49eaa7fdebe44c314c699/LICENSE",
+      "commit": "6d46d07d04041b40f4f49eaa7fdebe44c314c699",
+      "copyright": "Copyright (c) 2017-2026 Fabrice Bellard / Charlie Gordon / Ben Noordhuis / Saúl Ibarra Corretgé",
+      "sha256": "96f73f9d2a16c21a36b418f06073be26e7d6d5e7c1bc99756b21a4f2c74ef171",
+      "npmTarballHasLicense": false,
+      "note": "quickjs.wasm 由该引擎编译而来，其 MIT 全文不随 npm tarball 分发，须随发行包主动携带。"
+    },
+    {
+      "file": "quickjs-wasi-crypto-mbedtls-LICENSE.txt",
+      "component": "quickjs-wasi crypto 扩展（crypto.so）内嵌 Mbed TLS",
+      "spdx": "Apache-2.0 OR GPL-2.0-or-later（上游明示二选一；Closure 组合按 Apache-2.0 分支履行）",
+      "sourceUrl": "https://raw.githubusercontent.com/vercel-labs/quickjs-wasi/5a7a0eeda87c99542f8cf3095b6d61ecfa755977/extensions/crypto/mbedtls/LICENSE",
+      "commit": "5a7a0eeda87c99542f8cf3095b6d61ecfa755977",
+      "copyright": "Mbed TLS contributors（文件为 Apache-2.0 与 GPL-2.0 双全文）",
+      "sha256": "9b405ef4c89342f5eae1dd828882f931747f71001cfba7d114801039b52ad09b",
+      "npmTarballHasLicense": false,
+      "note": "29852 字节，含 Apache-2.0 与 GPL-2.0 两份全文；选择 Apache-2.0 分支与 AGPLv3 组合方向一致。"
+    },
+    {
+      "file": "lossless-claw-1.1.1-MIT.txt",
+      "component": "@martian-engineering/lossless-claw 1.1.1",
+      "spdx": "MIT",
+      "sourceUrl": "https://raw.githubusercontent.com/Martian-Engineering/lossless-claw/ed5b088eabd52afdeea09e95959fa2485c1f92d2/LICENSE",
+      "commit": "ed5b088eabd52afdeea09e95959fa2485c1f92d2",
+      "copyright": "Copyright (c) 2026 Josh Lehman / Martian Engineering",
+      "sha256": "b88a085e19252796c5ba424a8bfe8eb0d4a0af3b89e4460a0dc334a634a995c0",
+      "npmTarballHasLicense": true,
+      "note": "npm tarball 自带 LICENSE；copyright 行为上游 LICENSE 原文逐字（「Josh Lehman / Martian Engineering」斜线复合署名是上游原文形态，非本清单改写）。"
+    },
+    {
+      "file": "misaka-0.18.5-Apache-2.0.txt",
+      "component": "Misaka-Agent 0.18.5 / 0.19.29（仅架构与机制参考；Clean-Room TypeScript 独立实现，无源码移植）",
+      "spdx": "Apache-2.0",
+      "sourceUrl": "https://raw.githubusercontent.com/Luciole-Studio/Misaka-Agent/60a1437c6ed0a0c5da0dcda891a7dbda545281a8/LICENSE",
+      "commit": "60a1437c6ed0a0c5da0dcda891a7dbda545281a8",
+      "copyright": "Apache-2.0 标准全文；附录版权栏为未填模板「Copyright [yyyy] [name of copyright owner]」（上游原样）",
+      "sha256": "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4",
+      "npmTarballHasLicense": null,
+      "note": "登记目的：Misaka 为研究机制参考对象（Apache-2.0），非运行时依赖、非源码移植来源。上游 LICENSE 附录版权栏未填，按原样保留。"
+    }
+  ],
+  "mcpOriginal": {
+    "file": "mcp-client-core-2.2.0-LICENSE.txt",
+    "sha256": "0382b0057770ca05e9c350a50aa3b1c1fea84da0bc81d723bf00b9aa841be58a",
+    "approvalSource": "LICENSES/mcp-client-core-2.2.0-LICENSE.txt"
+  },
+  "qualification": "Exact approved original license texts, not current complete shipped-source/dependency proof"
+}

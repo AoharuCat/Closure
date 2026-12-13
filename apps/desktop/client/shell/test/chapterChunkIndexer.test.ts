@@ -1,24 +1,41 @@
 import path from 'node:path';
-import { existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
-import { rmBestEffort } from './rmBestEffort';
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { ResolvedModel } from '@orison/shared-contracts';
-import { buildChunkIndexText, chunkChapter } from '@orison/shared-contracts';
+import { randomUUID } from 'node:crypto';
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  renameSync,
+  writeFileSync,
+} from 'node:fs';
+import { tmpdir } from 'node:os';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { createEmptyProjectDocument, saveProject } from '../main/sync';
+import type { ResolvedModel } from '@closure/shared-contracts';
+import { projectDocumentSchema } from '@closure/shared-contracts';
+import { buildChunkIndexText, chunkChapter } from '@closure/shared-contracts/server';
+import {
+  closeVectorIntegration,
+  deterministicUnitVector,
+  installSyntheticVectorOwner,
+} from './helpers/syntheticVectorOwner';
 
-// Point the SQLite registry at a throwaway home so the real ~/.orison db is never
-// touched (mirror settingMdIndexer.test.ts).
-const TEST_HOME = vi.hoisted(() => process.cwd() + (process.platform === 'win32' ? '\\' : '/') + 'test-tmp-chapter-chunk-indexer');
-const PROJECT_DIR = path.join(TEST_HOME, 'my-project');
+// Every integration case has an independent owned-TEMP home/project/SQLite fixture.
+// Keep all directories and original displaced files; no teardown filesystem cleanup.
+const fixturePaths = vi.hoisted(() => ({
+  home: process.env.HOME ?? process.env.USERPROFILE ?? '',
+}));
+let PROJECT_DIR: string;
 
-// home 单源 = os.homedir()：与 electron getPath mock 同一 TEST_HOME——真 ~/.orison 零触碰。
+// home 单源 = os.homedir()：与 electron getPath mock 同一 fixturePaths.home——真 ~/.orison 零触碰。
 vi.mock('node:os', async (importOriginal) => {
   const actual = await importOriginal<typeof import('node:os')>();
-  const withHome = { ...actual, homedir: () => TEST_HOME };
+  const withHome = { ...actual, homedir: () => fixturePaths.home };
   return { ...withHome, default: withHome };
 });
 vi.mock('electron', () => ({
   app: {
-    getPath: (_: string) => TEST_HOME,
+    getPath: (_: string) => fixturePaths.home,
     isPackaged: false,
   },
   ipcMain: { handle: () => undefined },
@@ -32,10 +49,6 @@ vi.mock('../main/ipc/modelGatewayIpc', () => ({
     throw new Error('resolveModel should not be called');
   },
 }));
-// loadProject mock（mirror mentionLedgerDegrade.test.ts）：episode↔chapter 映射的 canonical 单源
-// 在合成 DOC 上锚定（免写盘整档 project.yaml）；映射失败路径经改 mock 返回值覆盖。
-const { loadProject } = vi.hoisted(() => ({ loadProject: vi.fn() }));
-vi.mock('@orison/desktop-local-bff', () => ({ loadProject }));
 
 import {
   CHAPTER_SOURCE_KIND,
@@ -49,12 +62,17 @@ import { searchClosure } from '../main/db/closureRetrieval';
 import { EMBED_DIM } from '../main/db/closureIndexer';
 import { closeDb, getDb } from '../main/db/index';
 import { ensureProject, getProject } from '../main/db/projectRepository';
-import { isSqliteVecAvailable, resetSqliteVecState } from '../main/db/sqliteVecLoader';
-import { upsertChapterSummary } from '../main/db/worldStateRepository';
+import {
+  isSqliteVecAvailable,
+  loadSqliteVec,
+  resetSqliteVecState,
+} from '../main/db/sqliteVecLoader';
+import { publishWorldGeneration, upsertChapterSummary } from '../main/db/worldStateRepository';
+import { observeSourceLive, resolveProjectWorkIdentity } from '../main/fs/sourceObserver';
+import { readNativeChapterProjectDocumentWithSha } from '../main/runtime/nativeChapterSourceReceipt';
 
-// better-sqlite3 ABI gate（mirror settingMdIndexer.test.ts）：plain-Node vitest 下 skip。Electron
-// 真跑：cd apps/desktop/client/shell && ELECTRON_RUN_AS_NODE=1 ./node_modules/electron/dist/electron.exe
-//   ./node_modules/vitest/vitest.mjs run test/chapterChunkIndexer.test.ts
+// Probe the actual installed addon; native-unavailable cases remain explicit skips.
+// The reviewed Node24 lane must execute every integration case, not claim skips as passes.
 let sqliteUsable = true;
 try {
   // eslint-disable-next-line @typescript-eslint/no-require-imports
@@ -64,10 +82,10 @@ try {
   sqliteUsable = false;
 }
 
-function clean() {
+async function closeFixtureDb() {
+  await closeVectorIntegration();
   closeDb();
   resetSqliteVecState();
-  rmBestEffort(TEST_HOME);
 }
 
 function stubModel(): ResolvedModel {
@@ -87,16 +105,52 @@ function vec1024(slot = 0): number[] {
   return v;
 }
 
-/** canonical 链最小 doc：ep-1(index 0) ↔ ch_001(sort_order 0, content_file chapters/ch_001.md)。 */
-const DOC = {
-  episode_outlines: [{ id: 'ep-1', index: 0 }, { id: 'ep-2', index: 1 }],
-  novel: {
-    chapters: [
-      { id: 'ch_001', sort_order: 0, sections: [{ id: 's1', sort_order: 0, content_file: 'chapters/ch_001.md' }] },
-      { id: 'ch_002', sort_order: 1, sections: [{ id: 's2', sort_order: 0, content_file: 'chapters/ch_002.md' }] },
+/** Genuine schema-valid episode/chapter mapping, saved through the existing project writer. */
+function createFixtureDocument() {
+  return projectDocumentSchema.parse({
+    ...createEmptyProjectDocument('Test', 'novel'),
+    episode_outlines: [
+      { id: 'ep-1', index: 0, title: '第一集' },
+      { id: 'ep-2', index: 1, title: '第二集' },
     ],
-  },
-};
+    novel: {
+      chapters: [
+        {
+          id: 'ch_001',
+          title: '第一章',
+          sort_order: 0,
+          sections: [{ id: 's1', sort_order: 0, content_file: 'chapters/ch_001.md' }],
+        },
+        {
+          id: 'ch_002',
+          title: '第二章',
+          sort_order: 1,
+          sections: [{ id: 's2', sort_order: 0, content_file: 'chapters/ch_002.md' }],
+        },
+      ],
+    },
+  });
+}
+let DOC: ReturnType<typeof createFixtureDocument>;
+
+function saveFixtureDocument(document = DOC): void {
+  const validated = projectDocumentSchema.parse(document);
+  saveProject(PROJECT_DIR, validated);
+  // Exercise the actual readonly parser, not loadProject's migration/quarantine path.
+  expect(
+    projectDocumentSchema.parse(readNativeChapterProjectDocumentWithSha(PROJECT_DIR).doc),
+  ).toEqual(validated);
+}
+
+/** Model a genuinely missing source path while retaining its original bytes. */
+function retainAsMissing(relativePath: string): void {
+  const source = path.join(PROJECT_DIR, relativePath);
+  const retained = source + '.retained-original';
+  const original = readFileSync(source);
+  renameSync(source, retained);
+  expect(existsSync(source)).toBe(false);
+  expect(readFileSync(retained)).toEqual(original);
+}
 
 const SYNOPSIS = '雨夜来客抱着祖传铁盒进当铺，掌柜认出她看死人的眼神。';
 
@@ -104,7 +158,10 @@ const SYNOPSIS = '雨夜来客抱着祖传铁盒进当铺，掌柜认出她看�
 const LONG_PARA =
   '老周打开铁盒的手停在半空。'.padEnd(24, '补') +
   '盒底躺着半枚玉珏。'.padEnd(60, '句。') +
-  Array.from({ length: 14 }, (_, i) => `他想起${i}年前那个同样下雨的夜晚，同样的铁盒，同样的半个玉珏。`).join('');
+  Array.from(
+    { length: 14 },
+    (_, i) => `他想起${i}年前那个同样下雨的夜晚，同样的铁盒，同样的半个玉珏。`,
+  ).join('');
 const CHAPTER_TEXT = [
   '# 第一章 雨夜',
   '',
@@ -133,6 +190,33 @@ function writeChapter(chapterId: string, content: string): void {
 }
 
 function seedSummary(episodeId: string, synopsis: string): void {
+  const work = resolveProjectWorkIdentity(PROJECT_DIR);
+  if (!work.ok) throw new Error('fixture project work identity unavailable');
+  const docObs = observeSourceLive(PROJECT_DIR, {
+    work: work.identity,
+    domain: 'project-document',
+    sourceId: 'project.yaml',
+  });
+  if (!docObs.ok) throw new Error('fixture project document observation unavailable');
+  publishWorldGeneration(
+    PID!,
+    episodeId,
+    [],
+    {
+      cognitive: { outcome: 'not-run' },
+      emotional: { outcome: 'not-run' },
+      factional: { outcome: 'not-run' },
+      physical: { outcome: 'not-run' },
+      relational: { outcome: 'not-run' },
+    },
+    { basis: { sourceRefs: [docObs.observation.ref] } },
+  );
+  const wgObs = observeSourceLive(PROJECT_DIR, {
+    work: work.identity,
+    domain: 'world-generation',
+    sourceId: episodeId,
+  });
+  if (!wgObs.ok) throw new Error('fixture world generation observation unavailable');
   upsertChapterSummary(PID!, {
     episodeId,
     episodeIndex: 0,
@@ -155,6 +239,7 @@ function seedSummary(episodeId: string, synopsis: string): void {
     tokenEstimate: 100,
     truncated: false,
     patchRowidHigh: 0,
+    basis: { sourceRefs: [wgObs.observation.ref] },
   });
 }
 
@@ -184,28 +269,29 @@ function chapterRows(chapterId?: string) {
 }
 
 function vecRows(entryPrefix: string) {
-  // vec0 非 KNN 查询用全量 SELECT（测试库只含本项目行）+ JS 前缀过滤——LIKE 在 vec0 上未验证，
-  // mirror closureSchema.test 的全量 SELECT 形态。
   const all = getDb()
-    .prepare('SELECT vector_id, entry_id, vector_kind, status, visibility FROM entry_vec')
+    .prepare(
+      `SELECT vector_id, entry_id, payload_json, owner_hash FROM closure_vector_payload
+       WHERE lane='entry' AND retired=0 AND owner_hash IS NOT NULL`,
+    )
     .all() as Array<{
     vector_id: string;
     entry_id: string;
-    vector_kind: string;
-    status: string;
-    visibility: string;
+    payload_json: string;
+    owner_hash: string | null;
   }>;
-  return all.filter((r) => r.entry_id.startsWith(entryPrefix));
-}
-
-/** 清 entry_vec（vec0 点删按 vector_id PK——canonical 支持面；测试库全量清）。 */
-function clearVecRows(): void {
-  if (!isSqliteVecAvailable()) return;
-  const ids = getDb().prepare('SELECT vector_id FROM entry_vec').all() as Array<{
-    vector_id: string;
-  }>;
-  const del = getDb().prepare('DELETE FROM entry_vec WHERE vector_id=?');
-  for (const { vector_id } of ids) del.run(vector_id);
+  return all
+    .filter((r) => r.entry_id.startsWith(entryPrefix))
+    .map((r) => {
+      const parsed = JSON.parse(r.payload_json) as { vectorKind?: string };
+      return {
+        vector_id: r.vector_id,
+        entry_id: r.entry_id,
+        vector_kind: parsed.vectorKind ?? '',
+        status: '',
+        visibility: 'known',
+      };
+    });
 }
 
 let PID: string | undefined;
@@ -232,32 +318,23 @@ describe('truncateSynopsisForSummary（E7：160 边界不切 surrogate pair）',
 });
 
 describe.skipIf(!sqliteUsable)('chapterChunkIndexer DB integration (Story 8.3 S3)', () => {
-  beforeAll(() => {
-    clean();
-    mkdirSync(path.join(TEST_HOME, '.orison', 'data'), { recursive: true });
-    mkdirSync(PROJECT_DIR, { recursive: true });
+  afterEach(closeFixtureDb);
+  beforeEach(() => {
+    vi.clearAllMocks();
+    fixturePaths.home = mkdtempSync(path.join(tmpdir(), 'chapter-chunk-indexer-'));
+    mkdirSync(path.join(fixturePaths.home, '.closure', 'data'), { recursive: true });
+    PROJECT_DIR = path.join(fixturePaths.home, 'my-project');
+    mkdirSync(PROJECT_DIR);
+    DOC = createFixtureDocument();
+    saveFixtureDocument();
     ensureProject({
-      name: 'Test',
+      name: DOC.meta.name,
       type: 'novel',
       localFingerprint: path.resolve(PROJECT_DIR),
       path: path.resolve(PROJECT_DIR),
     });
     PID = getProject(path.resolve(PROJECT_DIR))!.projectId;
     getDb();
-  });
-  afterAll(clean);
-
-  beforeEach(() => {
-    vi.clearAllMocks();
-    loadProject.mockReturnValue(DOC);
-    // 清章源行（本 suite 独立 project id；FTS 行随触发器清）+ chapters/ 文件。
-    getDb()
-      .prepare("DELETE FROM closure_entry WHERE project_id=? AND source_kind='chapter'")
-      .run(PID);
-    getDb().prepare('DELETE FROM closure_chapter_summary WHERE project_id=?').run(PID);
-    clearVecRows();
-    const chaptersDir = path.join(PROJECT_DIR, 'chapters');
-    rmBestEffort(chaptersDir);
   });
 
   it('reindexChapter：行/span/index_text/vec 全链 + 批量 embed 单调用（input=chunk 数）', async () => {
@@ -266,18 +343,14 @@ describe.skipIf(!sqliteUsable)('chapterChunkIndexer DB integration (Story 8.3 S3
     const chunks = expectedChunks(CHAPTER_TEXT);
     expect(chunks.length).toBeGreaterThanOrEqual(4); // 标题段聚合 + 对话段 + 转场后段 + 超长段句读块 + 尾段
 
-    const batchCalls: number[] = [];
-    const res = await reindexChapter(PID!, PROJECT_DIR, 'ch_001', {
-      resolveModel: () => stubModel(),
-      embedBatch: async (_m, texts) => {
-        batchCalls.push(texts.length);
-        return texts.map((_, i) => vec1024(i));
-      },
+    const owner = installSyntheticVectorOwner(path.join(fixturePaths.home, `vec-${randomUUID()}`), {
+      dimension: 128,
     });
+    const res = await reindexChapter(PID!, PROJECT_DIR, 'ch_001');
     expect(res.outcome).toBe('written');
     expect(res.chunkCount).toBe(chunks.length);
     // 🔑 批量 embed 单调用断言：一章一次调用、input 数 = chunk 数（design §2.3，非逐 chunk）。
-    expect(batchCalls).toEqual([chunks.length]);
+    expect(owner.calls.map((c) => c.texts.length)).toEqual([chunks.length]);
 
     const rows = chapterRows('ch_001');
     expect(rows).toHaveLength(chunks.length);
@@ -298,21 +371,17 @@ describe.skipIf(!sqliteUsable)('chapterChunkIndexer DB integration (Story 8.3 S3
       // index_text = contextual prefix（梗概+正文）组料——embed/FTS 双臂看 context+chunk。
       expect(row.index_text).toBe(buildChunkIndexText(chunk.text, SYNOPSIS));
       expect(row.content_hash).toHaveLength(64);
-      expect(row.model).toBe('text-embedding-3-test');
-      expect(row.dim).toBe(EMBED_DIM);
+      expect(row.model).toBe(owner.descriptor.model);
+      expect(row.dim).toBe(128);
       // 摘要层三级变焦：chunk 行 summary_text = synopsis 截断。
       expect(row.summary_text).toBe(SYNOPSIS);
     }
 
-    if (isSqliteVecAvailable()) {
-      const vecs = vecRows(`${PID}:ch_001`);
-      expect(vecs).toHaveLength(chunks.length);
-      for (const v of vecs) {
-        expect(v.vector_id).toBe(v.entry_id); // chunk 向量 vector_id = entry_id（#c<n> 即 kind 标记）
-        expect(v.vector_kind).toBe('chunk');
-        expect(v.status).toBe(''); // vec0 TEXT 拒 NULL → '' sentinel（S1 探针）
-        expect(v.visibility).toBe('known');
-      }
+    const vecs = vecRows(`${PID}:ch_001`);
+    expect(vecs).toHaveLength(chunks.length);
+    for (const v of vecs) {
+      expect(v.vector_id).toBe(v.entry_id); // chunk 向量 vector_id = entry_id（#c<n> 即 kind 标记）
+      expect(v.vector_kind).toBe('chunk');
     }
 
     // FTS：正文原句命中 + 梗概语义词经 prefix 命中正文段（contextual prefix 的 FTS 路径）。
@@ -329,39 +398,29 @@ describe.skipIf(!sqliteUsable)('chapterChunkIndexer DB integration (Story 8.3 S3
   it('幂等 hash skip：同内容 + 同 synopsis 重跑 → no-op（零 embed）', async () => {
     writeChapter('ch_001', CHAPTER_TEXT);
     seedSummary('ep-1', SYNOPSIS);
-    let calls = 0;
-    const deps = {
-      resolveModel: () => stubModel(),
-      embedBatch: async (_m: ResolvedModel, texts: string[]) => {
-        calls++;
-        return texts.map(() => vec1024());
-      },
-    };
-    await reindexChapter(PID!, PROJECT_DIR, 'ch_001', deps);
-    expect(calls).toBe(1);
-    const res = await reindexChapter(PID!, PROJECT_DIR, 'ch_001', deps);
+    const owner = installSyntheticVectorOwner(path.join(fixturePaths.home, `vec-${randomUUID()}`), {
+      dimension: 128,
+    });
+    await reindexChapter(PID!, PROJECT_DIR, 'ch_001');
+    expect(owner.calls).toHaveLength(1);
+    const res = await reindexChapter(PID!, PROJECT_DIR, 'ch_001');
     expect(res.outcome).toBe('hash-skip');
-    expect(calls).toBe(1); // 零重嵌
+    expect(owner.calls).toHaveLength(1); // 零重嵌
   });
 
   it('synopsis 变更 → 重嵌（组料 hash 含 synopsis）：embed 恢复 + index_text 换 prefix', async () => {
     writeChapter('ch_001', CHAPTER_TEXT);
     seedSummary('ep-1', SYNOPSIS);
-    let calls = 0;
-    const deps = {
-      resolveModel: () => stubModel(),
-      embedBatch: async (_m: ResolvedModel, texts: string[]) => {
-        calls++;
-        return texts.map(() => vec1024());
-      },
-    };
-    await reindexChapter(PID!, PROJECT_DIR, 'ch_001', deps);
+    const owner = installSyntheticVectorOwner(path.join(fixturePaths.home, `vec-${randomUUID()}`), {
+      dimension: 128,
+    });
+    await reindexChapter(PID!, PROJECT_DIR, 'ch_001');
     // 梗概重写（物化 synopsis 变更——正文未动）。
     const newSynopsis = '铁盒里是半枚玉珏，牵出旧年悬案。';
     seedSummary('ep-1', newSynopsis);
-    const res = await reindexChapter(PID!, PROJECT_DIR, 'ch_001', deps);
+    const res = await reindexChapter(PID!, PROJECT_DIR, 'ch_001');
     expect(res.outcome).toBe('written'); // 正文未变但组料变 → 重嵌（design 复审缺漏 #3）
-    expect(calls).toBe(2);
+    expect(owner.calls).toHaveLength(2);
     const first = chapterRows('ch_001')[0]!;
     expect(first.index_text).toBe(buildChunkIndexText(first.body_text, newSynopsis));
     expect(first.index_text).not.toContain(SYNOPSIS);
@@ -373,7 +432,9 @@ describe.skipIf(!sqliteUsable)('chapterChunkIndexer DB integration (Story 8.3 S3
       resolveModel: () => stubModel(),
       embedBatch: async (_m, texts) => texts.map(() => vec1024()),
     });
-    const newText = ['# 别章', '', '短段。', '', '另一段，也短。', '', '第三段，同样短。'].join('\n');
+    const newText = ['# 别章', '', '短段。', '', '另一段，也短。', '', '第三段，同样短。'].join(
+      '\n',
+    );
     writeChapter('ch_001', newText);
     const res = await reindexChapter(PID!, PROJECT_DIR, 'ch_001', {
       resolveModel: () => stubModel(),
@@ -394,7 +455,7 @@ describe.skipIf(!sqliteUsable)('chapterChunkIndexer DB integration (Story 8.3 S3
       embedBatch: async (_m, texts) => texts.map(() => vec1024()),
     });
     expect(chapterRows('ch_001')).not.toHaveLength(0);
-    rmSync(path.join(PROJECT_DIR, 'chapters', 'ch_001.md'));
+    retainAsMissing('chapters/ch_001.md');
     const res = await reindexChapter(PID!, PROJECT_DIR, 'ch_001', {
       resolveModel: () => stubModel(),
       embedBatch: async (_m, texts) => texts.map(() => vec1024()),
@@ -408,16 +469,11 @@ describe.skipIf(!sqliteUsable)('chapterChunkIndexer DB integration (Story 8.3 S3
 
   it('rebuildChapterChunks：orphan 清理（db 有文件无的章）+ 未变章 hash skip 保留', async () => {
     writeChapter('ch_001', CHAPTER_TEXT);
-    let calls = 0;
-    const deps = {
-      resolveModel: () => stubModel(),
-      embedBatch: async (_m: ResolvedModel, texts: string[]) => {
-        calls++;
-        return texts.map(() => vec1024());
-      },
-    };
-    await reindexChapter(PID!, PROJECT_DIR, 'ch_001', deps);
-    expect(calls).toBe(1);
+    const owner = installSyntheticVectorOwner(path.join(fixturePaths.home, `vec-${randomUUID()}`), {
+      dimension: 128,
+    });
+    await reindexChapter(PID!, PROJECT_DIR, 'ch_001');
+    expect(owner.calls).toHaveLength(1);
     // ghost 章：db 有行、盘上无文件（外部删除章遗留）。
     getDb()
       .prepare(
@@ -425,21 +481,29 @@ describe.skipIf(!sqliteUsable)('chapterChunkIndexer DB integration (Story 8.3 S3
            (entry_id, project_id, entry_type, source_kind, name, body_text, visibility, chapter_id, chapter_index)
          VALUES (?,?,?,?,?,?,?,?,?)`,
       )
-      .run(`${PID}:ghost#c0`, PID, 'chapter', 'chapter', 'ghost·段1', '幽灵章正文', 'known', 'ghost', 7);
+      .run(
+        `${PID}:ghost#c0`,
+        PID,
+        'chapter',
+        'chapter',
+        'ghost·段1',
+        '幽灵章正文',
+        'known',
+        'ghost',
+        7,
+      );
 
-    const report = await rebuildChapterChunks(PID!, PROJECT_DIR, deps);
+    const report = await rebuildChapterChunks(PID!, PROJECT_DIR);
     expect(report.orphaned).toBe(1);
     expect(report.reindexed).toBe(0); // ch_001 hash skip（未重嵌）
-    expect(calls).toBe(1);
+    expect(owner.calls).toHaveLength(1);
     expect(chapterRows('ghost')).toHaveLength(0);
     expect(chapterRows('ch_001')).toHaveLength(expectedChunks(CHAPTER_TEXT).length);
   });
 
   it('pending_embed：无模型 → FTS-only（content_hash NULL）+ 模型恢复补嵌', async () => {
     writeChapter('ch_001', CHAPTER_TEXT);
-    const res = await reindexChapter(PID!, PROJECT_DIR, 'ch_001', {
-      resolveModel: () => null,
-    });
+    const res = await reindexChapter(PID!, PROJECT_DIR, 'ch_001');
     expect(res.outcome).toBe('written');
     const rows = chapterRows('ch_001');
     expect(rows).toHaveLength(expectedChunks(CHAPTER_TEXT).length);
@@ -447,27 +511,23 @@ describe.skipIf(!sqliteUsable)('chapterChunkIndexer DB integration (Story 8.3 S3
       expect(row.content_hash).toBeNull(); // pending_embed：向量未落不写 hash
       expect(row.model).toBeNull();
     }
-    if (isSqliteVecAvailable()) {
-      expect(vecRows(`${PID}:ch_001`)).toHaveLength(0);
-    }
+    expect(vecRows(`${PID}:ch_001`)).toHaveLength(0);
     // FTS 仍可用（body 落 FTS——trigram 3+ 字查询）。
     const ftsHit = getDb()
       .prepare('SELECT entry_id FROM entry_fts WHERE entry_fts MATCH ?')
       .all('当期三个月') as Array<{ entry_id: string }>;
     expect(ftsHit.length).toBeGreaterThan(0);
     // 模型恢复（hash NULL ≠ 新 hash → 不 skip → 补嵌）。
-    const res2 = await reindexChapter(PID!, PROJECT_DIR, 'ch_001', {
-      resolveModel: () => stubModel(),
-      embedBatch: async (_m, texts) => texts.map(() => vec1024()),
+    const owner = installSyntheticVectorOwner(path.join(fixturePaths.home, `vec-${randomUUID()}`), {
+      dimension: 128,
     });
+    const res2 = await reindexChapter(PID!, PROJECT_DIR, 'ch_001');
     expect(res2.outcome).toBe('written');
     for (const row of chapterRows('ch_001')) {
       expect(row.content_hash).toHaveLength(64);
-      expect(row.model).toBe('text-embedding-3-test');
+      expect(row.model).toBe(owner.descriptor.model);
     }
-    if (isSqliteVecAvailable()) {
-      expect(vecRows(`${PID}:ch_001`)).toHaveLength(expectedChunks(CHAPTER_TEXT).length);
-    }
+    expect(vecRows(`${PID}:ch_001`)).toHaveLength(expectedChunks(CHAPTER_TEXT).length);
   });
 
   it('空章（纯空白）→ outcome empty 清行（零 chunk 合法）', async () => {
@@ -502,9 +562,35 @@ describe.skipIf(!sqliteUsable)('chapterChunkIndexer DB integration (Story 8.3 S3
     }
   });
 
-  it('episode 映射失败 graceful：loadProject null → name 回退 chapterId、prefix 退化零编造', async () => {
-    loadProject.mockReturnValue(null);
-    writeChapter('ch_001', '# 章\n\n一段正文，足以成块的内容长度需要超过五十个字符的长度要求，这里补足长度的填充文字继续补足。');
+  it('project.yaml 缺失 → unavailable 保留已发布章行而不调用模型', async () => {
+    writeChapter('ch_001', CHAPTER_TEXT);
+    const owner = installSyntheticVectorOwner(path.join(fixturePaths.home, `vec-${randomUUID()}`), {
+      dimension: 128,
+    });
+    const seeded = await reindexChapter(PID!, PROJECT_DIR, 'ch_001');
+    expect(seeded.outcome).toBe('written');
+    const before = chapterRows('ch_001');
+    expect(before.length).toBeGreaterThan(0);
+    const vectorsBefore = vecRows(`${PID}:ch_001`);
+    expect(vectorsBefore.length).toBeGreaterThan(0);
+    owner.clearCalls();
+    retainAsMissing('project.yaml');
+    expect(await reindexChapter(PID!, PROJECT_DIR, 'ch_001')).toEqual({
+      outcome: 'unavailable',
+      chunkCount: 0,
+    });
+    expect(chapterRows('ch_001')).toEqual(before);
+    expect(vecRows(`${PID}:ch_001`)).toEqual(vectorsBefore);
+    expect(owner.calls).toHaveLength(0);
+  });
+
+  it('episode 映射失败 graceful：有效身份但映射缺失 → name 回退 chapterId、prefix 退化零编造', async () => {
+    DOC.episode_outlines = [];
+    saveFixtureDocument();
+    writeChapter(
+      'ch_001',
+      '# 章\n\n一段正文，足以成块的内容长度需要超过五十个字符的长度要求，这里补足长度的填充文字继续补足。',
+    );
     const res = await reindexChapter(PID!, PROJECT_DIR, 'ch_001', {
       resolveModel: () => stubModel(),
       embedBatch: async (_m, texts) => texts.map(() => vec1024()),
@@ -526,8 +612,21 @@ describe.skipIf(!sqliteUsable)('chapterChunkIndexer DB integration (Story 8.3 S3
            (entry_id, project_id, entry_type, source_kind, name, body_text, visibility, model, dim)
          VALUES (?,?,?,?,?,?,?,?,?)`,
       )
-      .run(`${PID}:prevail`, PID, 'character', 'asset_card', '占位', '占位', 'known', 'other-model', EMBED_DIM);
-    writeChapter('ch_001', '# 章\n\n一段正文，足以成块的内容长度需要超过五十个字符的长度要求，这里补足长度的填充文字继续补足。');
+      .run(
+        `${PID}:prevail`,
+        PID,
+        'character',
+        'asset_card',
+        '占位',
+        '占位',
+        'known',
+        'other-model',
+        EMBED_DIM,
+      );
+    writeChapter(
+      'ch_001',
+      '# 章\n\n一段正文，足以成块的内容长度需要超过五十个字符的长度要求，这里补足长度的填充文字继续补足。',
+    );
     await reindexChapter(PID!, PROJECT_DIR, 'ch_001', {
       resolveModel: () => stubModel(), // 与 prevailing 不同
       embedBatch: async (_m, texts) => texts.map(() => vec1024()),
@@ -542,26 +641,24 @@ describe.skipIf(!sqliteUsable)('chapterChunkIndexer DB integration (Story 8.3 S3
 
   // ── Story 8.3 S4 检索臂端到端：索引器灌库 → searchClosure 查正文（chunk 命中携全字段）──
   it('端到端：reindexChapter 落的 chunk 行经 searchClosure 查回（vec 臂 vectorKind=chunk + span/chapterId 透传 + FTS 正文命中 + status 过滤排除）', async () => {
-    // 清 prevailing-mismatch 测试遗留的他模型行（suite beforeEach 只清章源行——该行是本项目
-    // prevailing model，会让本测试的 reindex 走 model-mismatch FTS-only 降级、向量不落）。
-    getDb()
-      .prepare('DELETE FROM closure_entry WHERE project_id=? AND entry_id=?')
-      .run(PID, `${PID}:prevail`);
     writeChapter('ch_001', CHAPTER_TEXT);
     seedSummary('ep-1', SYNOPSIS);
-    // 每块向量 = 独立 slot（chunk i → vec1024(i)）——查询 embed 到 slot 0 即定向命中 c0。
-    await reindexChapter(PID!, PROJECT_DIR, 'ch_001', {
-      resolveModel: () => stubModel(),
-      embedBatch: async (_m, texts) => texts.map((_, i) => vec1024(i)),
+    installSyntheticVectorOwner(path.join(fixturePaths.home, `vec-${randomUUID()}`), {
+      dimension: 128,
+      embed: (texts, _ctx, inputs) =>
+        texts.map((text, i) => {
+          const v = new Array(128).fill(0);
+          const slot = inputs[i]?.kind === 'query' ? 0 : i % 128;
+          v[slot] = 1.0;
+          return text ? v : deterministicUnitVector(text, 128);
+        }),
     });
+    await reindexChapter(PID!, PROJECT_DIR, 'ch_001');
     const chunkCount = chapterRows('ch_001').length;
     expect(chunkCount).toBeGreaterThanOrEqual(4);
 
     // 1. vec 臂（'*' → vec-only）：query embed slot 0 → 命中 c0，全字段透传。
-    const vecHit = await searchClosure(PID!, '*', { k: 10 }, {
-      resolveModel: () => stubModel(),
-      embed: async () => vec1024(0),
-    });
+    const vecHit = await searchClosure(PID!, '*', { k: 10 });
     const c0 = vecHit.find((h) => h.entryId === chapterEntryId(PID!, 'ch_001', 0));
     expect(c0).toBeDefined();
     expect(c0!.vectorKind).toBe('chunk');
@@ -580,20 +677,18 @@ describe.skipIf(!sqliteUsable)('chapterChunkIndexer DB integration (Story 8.3 S3
     expect(c1!.vectorKind).toBe('chunk');
 
     // 2. FTS 臂：正文原句命中（无模型 → FTS-only）。
-    const ftsHit = await searchClosure(PID!, '当期三个月', { k: 10 }, {
-      resolveModel: () => null,
-      embed: async () => vec1024(0),
-    });
+    await closeVectorIntegration();
+    const ftsHit = await searchClosure(PID!, '当期三个月', { k: 10 });
     expect(ftsHit.length).toBeGreaterThan(0);
     expect(ftsHit.every((h) => h.sourceKind === 'chapter')).toBe(true);
     expect(ftsHit[0].bodyText).not.toContain('梗概'); // 返回原文非组料
 
     // 3. status:'active' 不返正文段（chunk 行 closure status NULL / vec0 '' sentinel
     //    ——「查定稿卡」的过滤语义不含正文段落，S4 CR-005 对齐断言）。
-    const activeOnly = await searchClosure(PID!, '*', { k: 10, status: 'active' }, {
-      resolveModel: () => stubModel(),
-      embed: async () => vec1024(0), // 与 c0 最近——过滤必须仍排除它
+    installSyntheticVectorOwner(path.join(fixturePaths.home, `vec-2-${randomUUID()}`), {
+      dimension: 128,
     });
+    const activeOnly = await searchClosure(PID!, '*', { k: 10, status: 'active' });
     expect(activeOnly).toEqual([]);
   });
 
@@ -602,135 +697,123 @@ describe.skipIf(!sqliteUsable)('chapterChunkIndexer DB integration (Story 8.3 S3
   it('E5：entry 行已删但 vec 行残留（vec 扩展不可用窗口形态）→ reindex 前缀删自愈，不撞 PK', async () => {
     writeChapter('ch_001', CHAPTER_TEXT);
     seedSummary('ep-1', SYNOPSIS);
-    await reindexChapter(PID!, PROJECT_DIR, 'ch_001', {
-      resolveModel: () => stubModel(),
-      embedBatch: async (_m, texts) => texts.map((_, i) => vec1024(i)),
+    installSyntheticVectorOwner(path.join(fixturePaths.home, `vec-${randomUUID()}`), {
+      dimension: 128,
     });
+    await reindexChapter(PID!, PROJECT_DIR, 'ch_001');
     const chunkCount = chapterRows('ch_001').length;
-    if (isSqliteVecAvailable()) {
-      expect(vecRows(`${PID}:ch_001`)).toHaveLength(chunkCount);
-      // 模拟病理残留：entry 行被清而 vec 行存活（旧实现的清理门控扩展可用性 + 依赖
-      // closure_entry 旧行查询的形态）——同 vector_id 重索引 INSERT 即 PK 冲突死循环。
-      getDb()
-        .prepare("DELETE FROM closure_entry WHERE project_id=? AND source_kind='chapter' AND chapter_id=?")
-        .run(PID, 'ch_001');
-      expect(vecRows(`${PID}:ch_001`)).toHaveLength(chunkCount); // 残留在
+    expect(vecRows(`${PID}:ch_001`)).toHaveLength(chunkCount);
+    getDb()
+      .prepare(
+        "DELETE FROM closure_entry WHERE project_id=? AND source_kind='chapter' AND chapter_id=?",
+      )
+      .run(PID, 'ch_001');
 
-      const res = await reindexChapter(PID!, PROJECT_DIR, 'ch_001', {
-        resolveModel: () => stubModel(),
-        embedBatch: async (_m, texts) => texts.map((_, i) => vec1024(i)),
-      });
-      expect(res.outcome).toBe('written'); // 不抛 PK 冲突
-      expect(chapterRows('ch_001')).toHaveLength(chunkCount);
-      expect(vecRows(`${PID}:ch_001`)).toHaveLength(chunkCount); // 残留被前缀删清后重落
-    }
+    const res = await reindexChapter(PID!, PROJECT_DIR, 'ch_001');
+    expect(res.outcome).toBe('written'); // 不抛 PK 冲突
+    expect(chapterRows('ch_001')).toHaveLength(chunkCount);
+    expect(vecRows(`${PID}:ch_001`)).toHaveLength(chunkCount);
   });
 
   it('E5 转义：chapterId 含 `_` 的前缀删不误伤 `chX…` 同形异章（LIKE ESCAPE）', async () => {
-    // `ch_1` 的前缀模式若不转义 `_` 会匹配 `chX1` 的向量行（探针实证形态）。
-    const mk = (chapterId: string) => reindexChapter(PID!, PROJECT_DIR, chapterId, {
-      resolveModel: () => stubModel(),
-      embedBatch: async (_m, texts) => texts.map(() => vec1024()),
+    installSyntheticVectorOwner(path.join(fixturePaths.home, `vec-${randomUUID()}`), {
+      dimension: 128,
     });
+    const mk = (chapterId: string) => reindexChapter(PID!, PROJECT_DIR, chapterId);
     writeChapter('ch_1', '# 章\n\n' + '段落甲。'.repeat(20));
     writeChapter('chX1', '# 章\n\n' + '段落乙。'.repeat(20));
     await mk('ch_1');
     await mk('chX1');
-    if (isSqliteVecAvailable()) {
-      expect(vecRows(`${PID}:ch_1`).length).toBeGreaterThan(0);
-      expect(vecRows(`${PID}:chX1`).length).toBeGreaterThan(0);
-      // 触发 ch_1 的重索引（重写文件 → 非 hash-skip → 事务内前缀删）。
-      writeChapter('ch_1', '# 章\n\n' + '段落丙，改写。'.repeat(20));
-      await mk('ch_1');
-      expect(vecRows(`${PID}:ch_1`).length).toBeGreaterThan(0);
-      expect(vecRows(`${PID}:chX1`).length).toBeGreaterThan(0); // 未被 `_` 通配误删
-      expect(chapterRows('chX1').length).toBeGreaterThan(0);
-    }
+    expect(vecRows(`${PID}:ch_1`).length).toBeGreaterThan(0);
+    expect(vecRows(`${PID}:chX1`).length).toBeGreaterThan(0);
+    // 触发 ch_1 的重索引（重写文件 → 非 hash-skip → 事务内前缀删）。
+    writeChapter('ch_1', '# 章\n\n' + '段落丙，改写。'.repeat(20));
+    await mk('ch_1');
+    expect(vecRows(`${PID}:ch_1`).length).toBeGreaterThan(0);
+    expect(vecRows(`${PID}:chX1`).length).toBeGreaterThan(0); // 未被 `_` 通配误删
+    expect(chapterRows('chX1').length).toBeGreaterThan(0);
   });
 
   it('B3E3：episodeIndex（重排）变更 → hash 维度变化触发重嵌 + name/chapter_index 更新', async () => {
     writeChapter('ch_001', CHAPTER_TEXT);
     seedSummary('ep-1', SYNOPSIS);
-    let calls = 0;
-    const deps = {
-      resolveModel: () => stubModel(),
-      embedBatch: async (_m: ResolvedModel, texts: string[]) => {
-        calls++;
-        return texts.map(() => vec1024());
-      },
-    };
-    await reindexChapter(PID!, PROJECT_DIR, 'ch_001', deps);
-    expect(calls).toBe(1);
+    const owner = installSyntheticVectorOwner(path.join(fixturePaths.home, `vec-${randomUUID()}`), {
+      dimension: 128,
+    });
+    await reindexChapter(PID!, PROJECT_DIR, 'ch_001');
+    expect(owner.calls).toHaveLength(1);
     expect(chapterRows('ch_001')[0]!.name).toBe('第1章·段1'); // index 0
 
     // 大纲重排（插章）：ch_001 前插入 ch_000 → ch_001 的 sort_order 0→1 → 归属 ep-2（index 1）。
-    // synopsis 维度保持恒定（ep-2 预置同一梗概）——hash 变化唯一归因 chapterIndex 维度。
-    seedSummary('ep-2', SYNOPSIS);
-    loadProject.mockReturnValue({
-      episode_outlines: DOC.episode_outlines,
+    // 先保存新大纲，再为 ep-2 写入与新 project.yaml 对齐的同一梗概——hash 变化唯一归因 chapterIndex 维度。
+    saveFixtureDocument({
+      ...DOC,
       novel: {
         chapters: [
-          { id: 'ch_000', sort_order: 0, sections: [{ id: 's0', sort_order: 0, content_file: 'chapters/ch_000.md' }] },
-          { id: 'ch_001', sort_order: 1, sections: [{ id: 's1', sort_order: 0, content_file: 'chapters/ch_001.md' }] },
+          {
+            id: 'ch_000',
+            title: '插入章',
+            sort_order: 0,
+            sections: [{ id: 's0', sort_order: 0, content_file: 'chapters/ch_000.md' }],
+          },
+          {
+            id: 'ch_001',
+            title: '第一章',
+            sort_order: 1,
+            sections: [{ id: 's1', sort_order: 0, content_file: 'chapters/ch_001.md' }],
+          },
         ],
       },
     });
-    const res = await reindexChapter(PID!, PROJECT_DIR, 'ch_001', deps);
+    seedSummary('ep-2', SYNOPSIS);
+    const res = await reindexChapter(PID!, PROJECT_DIR, 'ch_001');
     expect(res.outcome).toBe('written'); // 章序维度入 hash → 不再 stale
-    expect(calls).toBe(2); // 重嵌
+    expect(owner.calls).toHaveLength(2); // 重嵌
     const row = chapterRows('ch_001')[0]!;
     expect(row.name).toBe('第2章·段1'); // 归属 ep-2（index 1）→ 第2章
     expect(row.chapter_index).toBe(1);
   });
 
-  it('E1：entry_vec 旧结构 DROP 迁移清 content_hash → reindexChapter 补回向量（drop 后重索引能恢复）', async () => {
+  it('E1：向量投影失效 / content_hash 清空 → reindexChapter 补回向量（失配后重索引能恢复）', async () => {
     writeChapter('ch_001', CHAPTER_TEXT);
     seedSummary('ep-1', SYNOPSIS);
-    let calls = 0;
-    const deps = {
-      resolveModel: () => stubModel(),
-      embedBatch: async (_m: ResolvedModel, texts: string[]) => {
-        calls++;
-        return texts.map(() => vec1024());
-      },
-    };
-    await reindexChapter(PID!, PROJECT_DIR, 'ch_001', deps);
-    expect(calls).toBe(1);
+    const owner = installSyntheticVectorOwner(path.join(fixturePaths.home, `vec-${randomUUID()}`), {
+      dimension: 128,
+    });
+    await reindexChapter(PID!, PROJECT_DIR, 'ch_001');
+    expect(owner.calls).toHaveLength(1);
     for (const row of chapterRows('ch_001')) expect(row.content_hash).toHaveLength(64);
+    expect(vecRows(`${PID}:ch_001`)).toHaveLength(chapterRows('ch_001').length);
 
-    // 模拟 pre-8.3 旧结构（无 status/visibility metadata 列）→ 重启走 initSchema 迁移。
+    // 模拟向量投影缺失 + content_hash 清 NULL（pending_embed 迁移态）。
     const db = getDb();
-    db.exec('DROP TABLE entry_vec');
-    db.exec(`CREATE VIRTUAL TABLE entry_vec USING vec0(
-      vector_id TEXT PRIMARY KEY,
-      project_id TEXT partition key,
-      entry_id TEXT,
-      entry_type TEXT,
-      source_kind TEXT,
-      vector_kind TEXT,
-      embedding float[1024] distance_metric=cosine
-    )`);
+    db.prepare("DELETE FROM closure_vector_payload WHERE lane='entry' AND entry_id LIKE ?").run(
+      `${PID}:ch_001%`,
+    );
+    db.prepare(
+      "UPDATE closure_entry SET content_hash=NULL WHERE project_id=? AND source_kind='chapter' AND chapter_id=?",
+    ).run(PID, 'ch_001');
+    await closeVectorIntegration();
     closeDb();
     resetSqliteVecState();
-    getDb(); // 重启：initSchema 检测旧结构 → DROP + reCREATE + content_hash 清 NULL（E1）
+    getDb();
 
-    // 迁移点清 hash：model 行全部 pending_embed 语义（修复前 = hash-skip 永久阻断重嵌）。
     for (const row of chapterRows('ch_001')) expect(row.content_hash).toBeNull();
-    if (isSqliteVecAvailable()) {
-      expect(getDb().prepare('SELECT COUNT(*) AS n FROM entry_vec').get()).toMatchObject({ n: 0 });
-    }
+    expect(vecRows(`${PID}:ch_001`)).toHaveLength(0);
 
     // 重索引（无 force）→ NULL !== hash → 重嵌补回。
-    const res = await reindexChapter(PID!, PROJECT_DIR, 'ch_001', deps);
+    const owner2 = installSyntheticVectorOwner(
+      path.join(fixturePaths.home, `vec-e1-${randomUUID()}`),
+      { dimension: 128 },
+    );
+    const res = await reindexChapter(PID!, PROJECT_DIR, 'ch_001');
     expect(res.outcome).toBe('written');
-    expect(calls).toBe(2);
+    expect(owner2.calls).toHaveLength(1);
     for (const row of chapterRows('ch_001')) {
       expect(row.content_hash).toHaveLength(64);
-      expect(row.model).toBe('text-embedding-3-test');
+      expect(row.model).toBe(owner2.descriptor.model);
     }
-    if (isSqliteVecAvailable()) {
-      expect(vecRows(`${PID}:ch_001`)).toHaveLength(chapterRows('ch_001').length);
-    }
+    expect(vecRows(`${PID}:ch_001`)).toHaveLength(chapterRows('ch_001').length);
   });
 
   it('E6：chapter_read 走同款归一（BOM strip + CRLF→LF）——输出与 chunk charSpan 基准同一字符串', async () => {
@@ -738,9 +821,12 @@ describe.skipIf(!sqliteUsable)('chapterChunkIndexer DB integration (Story 8.3 S3
     writeChapter('ch_003', raw);
     await reindexChapter(PID!, PROJECT_DIR, 'ch_003', { resolveModel: () => null });
 
-    const res = await chapterReadHandler(
-      { params: { chapterId: 'ch_003' }, projectDir: PROJECT_DIR, sessionId: 's', abort: new AbortController().signal },
-    );
+    const res = await chapterReadHandler({
+      params: { chapterId: 'ch_003' },
+      projectDir: PROJECT_DIR,
+      sessionId: 's',
+      abort: new AbortController().signal,
+    });
     expect(res.title).toBe('chapter: ch_003');
     // 归一：无 BOM、LF 行尾（裸 readFileSync 会原样带回两者 → span 与 LLM 看到的文本错位）。
     expect(res.output.startsWith('# 第一章 CRLF\n')).toBe(true);
@@ -754,15 +840,24 @@ describe.skipIf(!sqliteUsable)('chapterChunkIndexer DB integration (Story 8.3 S3
   });
 
   it('B7：章源 hit 的 NULL 章序字段键不出现（二态全兑现：有值键在 / 无值键不在）', async () => {
-    loadProject.mockReturnValue(null); // 映射失败 → chapter_index NULL
-    writeChapter('ch_001', '# 章\n\n一段正文，足以成块的内容长度需要超过五十个字符的长度要求，这里补足长度的填充文字继续补足。');
+    DOC.episode_outlines = []; // 有效作品身份，缺少映射 → chapter_index NULL
+    saveFixtureDocument();
+    writeChapter(
+      'ch_001',
+      '# 章\n\n一段正文，足以成块的内容长度需要超过五十个字符的长度要求，这里补足长度的填充文字继续补足。',
+    );
     await reindexChapter(PID!, PROJECT_DIR, 'ch_001', {
       resolveModel: () => stubModel(),
       embedBatch: async (_m, texts) => texts.map(() => vec1024()),
     });
-    const hits = await searchClosure(PID!, '足以成块', { k: 5 }, {
-      resolveModel: () => null, // FTS-only
-    });
+    const hits = await searchClosure(
+      PID!,
+      '足以成块',
+      { k: 5 },
+      {
+        resolveModel: () => null, // FTS-only
+      },
+    );
     expect(hits.length).toBeGreaterThan(0);
     const hit = hits.find((h) => h.sourceKind === 'chapter')!;
     expect(hit.chapterId).toBe('ch_001');

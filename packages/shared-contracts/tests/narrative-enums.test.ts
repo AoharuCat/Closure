@@ -3,6 +3,27 @@ import {
   OUTCOME_TYPE_VOCAB,
   PACING_ROLE_VOCAB,
   MICE_TYPE_VOCAB,
+  PLOT_MODE_VOCAB,
+  FUNCTIONAL_CHARACTER_ROLE_VOCAB,
+  CHARACTER_FUNCTION_VOCAB,
+  CHARACTER_DEPTH_TIER_VOCAB,
+  PERSONA_APPROACH_VOCAB,
+  POWER_REGIME_VOCAB,
+  ORGANIZATION_NARRATIVE_ROLE_VOCAB,
+  PLOT_LINE_FUNCTION_VOCAB,
+  TWIST_MECHANISM_VOCAB,
+  CLIMAX_BUILD_MODE_VOCAB,
+  PAYOFF_SETTLEMENT_VOCAB,
+  PAYOFF_SETTLEMENT_DIMENSIONS,
+  CLIMAX_BUILD_MODE_VALUES,
+  TWIST_MECHANISM_VALUES,
+  PAYOFF_SETTLEMENT_VALUES,
+  CONFLICT_CATEGORY_VOCAB,
+  OBSTACLE_CATEGORY_VOCAB,
+  CAPABILITY_SOLUTION_SOURCE_VOCAB,
+  INFO_SOLUTION_SOURCE_VOCAB,
+  SOLUTION_SOURCE_VOCAB,
+  READER_DESIRE_SUBSTITUTE_PRESETS,
   formatNarrativeEnumGuide,
 } from '../src';
 
@@ -133,5 +154,97 @@ describe('formatNarrativeEnumGuide（Story 1.9 §3.1 prompt 注入文本）', ()
     const guide = formatNarrativeEnumGuide();
     expect(guide).toContain('outcomeType'); // 字段名出现，表明它是结构角色指引
     expect(guide).toContain('mice_type');
+  });
+});
+
+describe('Wave 7 M5/M10 — 写作思维原理十大策展词表与 formatNarrativeEnumGuide 覆盖', () => {
+  const WAVE7_VOCABS = [
+    { name: 'PLOT_MODE_VOCAB', vocab: PLOT_MODE_VOCAB, expectedLen: 9 },
+    {
+      name: 'FUNCTIONAL_CHARACTER_ROLE_VOCAB',
+      vocab: FUNCTIONAL_CHARACTER_ROLE_VOCAB,
+      expectedLen: 8,
+    },
+    { name: 'CHARACTER_DEPTH_TIER_VOCAB', vocab: CHARACTER_DEPTH_TIER_VOCAB, expectedLen: 4 },
+    { name: 'PERSONA_APPROACH_VOCAB', vocab: PERSONA_APPROACH_VOCAB, expectedLen: 3 },
+    { name: 'POWER_REGIME_VOCAB', vocab: POWER_REGIME_VOCAB, expectedLen: 7 },
+    {
+      name: 'ORGANIZATION_NARRATIVE_ROLE_VOCAB',
+      vocab: ORGANIZATION_NARRATIVE_ROLE_VOCAB,
+      expectedLen: 5,
+    },
+    { name: 'PLOT_LINE_FUNCTION_VOCAB', vocab: PLOT_LINE_FUNCTION_VOCAB, expectedLen: 22 },
+    { name: 'TWIST_MECHANISM_VOCAB', vocab: TWIST_MECHANISM_VOCAB, expectedLen: 9 },
+    { name: 'CLIMAX_BUILD_MODE_VOCAB', vocab: CLIMAX_BUILD_MODE_VOCAB, expectedLen: 3 },
+    { name: 'PAYOFF_SETTLEMENT_VOCAB', vocab: PAYOFF_SETTLEMENT_VOCAB, expectedLen: 4 },
+  ];
+
+  it('校验十大词表精确条数、唯一性及 { value, gloss } 纯净双键形态', () => {
+    expect(CHARACTER_FUNCTION_VOCAB).toBe(FUNCTIONAL_CHARACTER_ROLE_VOCAB);
+    const guide = formatNarrativeEnumGuide();
+    for (const { vocab, expectedLen } of WAVE7_VOCABS) {
+      expect(vocab).toHaveLength(expectedLen);
+      const values = vocab.map((e) => e.value);
+      expect(new Set(values).size).toBe(expectedLen);
+      for (const entry of vocab) {
+        expect(Object.keys(entry).sort()).toEqual(['gloss', 'value']);
+        expect(entry.gloss.length).toBeGreaterThan(2);
+        expect(guide).toContain(entry.value);
+      }
+    }
+  });
+});
+
+describe('Wave 8 V3 — 防卡文词表（8矛盾/8阻碍/12能力+4信息解法）、9类读者代入欲望与高潮结算目录', () => {
+  const WAVE8_VOCABS = [
+    { name: 'CONFLICT_CATEGORY_VOCAB', vocab: CONFLICT_CATEGORY_VOCAB, expectedLen: 8 },
+    { name: 'OBSTACLE_CATEGORY_VOCAB', vocab: OBSTACLE_CATEGORY_VOCAB, expectedLen: 8 },
+    {
+      name: 'CAPABILITY_SOLUTION_SOURCE_VOCAB',
+      vocab: CAPABILITY_SOLUTION_SOURCE_VOCAB,
+      expectedLen: 12,
+    },
+    { name: 'INFO_SOLUTION_SOURCE_VOCAB', vocab: INFO_SOLUTION_SOURCE_VOCAB, expectedLen: 4 },
+    { name: 'SOLUTION_SOURCE_VOCAB', vocab: SOLUTION_SOURCE_VOCAB, expectedLen: 16 },
+    {
+      name: 'READER_DESIRE_SUBSTITUTE_PRESETS',
+      vocab: READER_DESIRE_SUBSTITUTE_PRESETS,
+      expectedLen: 9,
+    },
+  ];
+
+  it('校验新增词表条数、唯一性、{ value, gloss } 形态并全部注入 formatNarrativeEnumGuide', () => {
+    const guide = formatNarrativeEnumGuide();
+    for (const { vocab, expectedLen } of WAVE8_VOCABS) {
+      expect(vocab).toHaveLength(expectedLen);
+      const values = vocab.map((e) => e.value);
+      expect(new Set(values).size).toBe(expectedLen);
+      for (const entry of vocab) {
+        expect(Object.keys(entry).sort()).toEqual(['gloss', 'value']);
+        expect(entry.value.length).toBeGreaterThan(0);
+        expect(entry.gloss.length).toBeGreaterThan(4);
+        expect(guide).toContain(entry.value);
+      }
+    }
+    expect(SOLUTION_SOURCE_VOCAB).toEqual([
+      ...CAPABILITY_SOLUTION_SOURCE_VOCAB,
+      ...INFO_SOLUTION_SOURCE_VOCAB,
+    ]);
+  });
+
+  it('校验四重爽点结算结构化维度与高潮三法/九类转折只读值目录，并含反套路精选 1–2 项提示', () => {
+    expect(PAYOFF_SETTLEMENT_DIMENSIONS.map((d) => d.key)).toEqual([
+      'direct_gain',
+      'psychological_release',
+      'layered_reactions',
+      'next_hook',
+    ]);
+    expect(PAYOFF_SETTLEMENT_DIMENSIONS.map((d) => d.value)).toEqual([...PAYOFF_SETTLEMENT_VALUES]);
+    expect(CLIMAX_BUILD_MODE_VALUES).toHaveLength(3);
+    expect(TWIST_MECHANISM_VALUES).toHaveLength(9);
+    expect(PAYOFF_SETTLEMENT_VALUES).toHaveLength(4);
+
+    const guide = formatNarrativeEnumGuide();
+    expect(guide).toContain('精选 1–2 项');
   });
 });

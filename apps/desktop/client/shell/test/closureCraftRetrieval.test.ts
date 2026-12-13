@@ -2,9 +2,14 @@ import path from 'node:path';
 import { mkdirSync } from 'node:fs';
 import { rmBestEffort } from './rmBestEffort';
 import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { ResolvedModel } from '@orison/shared-contracts';
+import type { ResolvedModel } from '@closure/shared-contracts';
 
-const TEST_HOME = vi.hoisted(() => process.cwd() + (process.platform === 'win32' ? '\\' : '/') + 'test-tmp-closure-craft-retrieval');
+const TEST_HOME = vi.hoisted(
+  () =>
+    process.cwd() +
+    (process.platform === 'win32' ? '\\' : '/') +
+    'test-tmp-closure-craft-retrieval',
+);
 
 // home 单源 = os.homedir()：与 electron getPath mock 同一 TEST_HOME——真 ~/.orison 零触碰。
 vi.mock('node:os', async (importOriginal) => {
@@ -27,13 +32,25 @@ vi.mock('../main/ipc/modelGatewayIpc', () => ({
     throw new Error('resolveModel should not be called');
   },
 }));
+vi.mock('../main/db/vectorIntegration', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../main/db/vectorIntegration')>();
+  const { createSyntheticVectorIntegrationOverrides } = await import(
+    './helpers/syntheticRetrievalVectorMock'
+  );
+  return { ...actual, ...createSyntheticVectorIntegrationOverrides() };
+});
 
-import { searchCraft } from '../main/db/closureCraftRetrieval';
+import { searchCraft as rawSearchCraft } from '../main/db/closureCraftRetrieval';
+import {
+  ensureLegacyVecTables,
+  wrapSearchCraftWithDeps,
+} from './helpers/syntheticRetrievalVectorMock';
+const searchCraft = wrapSearchCraftWithDeps(rawSearchCraft);
 import { insertCraftCard, reviewCraftCard } from '../main/db/closureCraftCardRepository';
 import { EMBED_DIM, floatArrayToBuffer } from '../main/db/closureIndexer';
 import { closeDb, getDb } from '../main/db/index';
 import { isSqliteVecAvailable, resetSqliteVecState } from '../main/db/sqliteVecLoader';
-import type { CraftCard } from '@orison/shared-contracts';
+import type { CraftCard } from '@closure/shared-contracts';
 
 let sqliteUsable = true;
 try {
@@ -48,6 +65,12 @@ function clean() {
   closeDb();
   resetSqliteVecState();
   rmBestEffort(TEST_HOME);
+}
+
+function initFreshDb() {
+  clean();
+  mkdirSync(path.join(TEST_HOME, '.closure', 'data'), { recursive: true });
+  ensureLegacyVecTables(getDb());
 }
 
 function stubModel(): ResolvedModel {
@@ -96,7 +119,15 @@ function seedCraft(
   db.prepare(
     `INSERT INTO closure_craft_entry (craft_id, craft_type, source_kind, name, body_text, summary_text, tags)
      VALUES (?, ?, ?, ?, ?, ?, ?)`,
-  ).run(craftId, craftType, 'user', name, body, opts?.summaryText ?? null, opts?.tags ? JSON.stringify(opts.tags) : null);
+  ).run(
+    craftId,
+    craftType,
+    'user',
+    name,
+    body,
+    opts?.summaryText ?? null,
+    opts?.tags ? JSON.stringify(opts.tags) : null,
+  );
   if (!isSqliteVecAvailable()) return;
   const insertVec = db.prepare(
     `INSERT INTO closure_craft_vec (vector_id, craft_id, craft_type, source_kind, vector_kind, embedding)
@@ -124,18 +155,22 @@ describe.skipIf(!sqliteUsable)('closureCraftRetrieval DB integration (Story 2.1)
   // getDb() re-creates the data dir + schema on the next call, so cleaning before
   // every test gives each a fresh derived index (the VS1 closureRetrieval suite
   // uses beforeAll and has the same accumulation latent under a real ABI run).
-  beforeEach(clean);
+  beforeEach(initFreshDb);
   afterAll(clean);
 
   it('FTS-only path (no model): body-term query returns the matching craft doc, no vecDistance', async () => {
-    mkdirSync(path.join(TEST_HOME, '.orison', 'data'), { recursive: true });
+    mkdirSync(path.join(TEST_HOME, '.closure', 'data'), { recursive: true });
     seedCraft('A', 'shuangdian', '爽点目录', '爽点\ntexas ranger silent hunter', VEC_A);
     seedCraft('B', 'shuangdian', '金手指', '金手指\noregon trail', VEC_B);
 
-    const hits = await searchCraft('texas', { k: 10 }, {
-      resolveModel: () => null,
-      embed: async () => VEC_A,
-    });
+    const hits = await searchCraft(
+      'texas',
+      { k: 10 },
+      {
+        resolveModel: () => null,
+        embed: async () => VEC_A,
+      },
+    );
 
     const ids = hits.map((h) => h.craftId);
     expect(ids).toContain('A');
@@ -159,10 +194,14 @@ describe.skipIf(!sqliteUsable)('closureCraftRetrieval DB integration (Story 2.1)
     seedCraft('C', 'playbook', 'Stronghold', 'Stronghold\nmountain pass', VEC_C);
     seedCraft('D', 'shuangdian', 'Sentinel', 'Sentinel\ntexas texas consensus', VEC_B);
 
-    const hits = await searchCraft('texas', { k: 10 }, {
-      resolveModel: () => stubModel(),
-      embed: async () => VEC_B,
-    });
+    const hits = await searchCraft(
+      'texas',
+      { k: 10 },
+      {
+        resolveModel: () => stubModel(),
+        embed: async () => VEC_B,
+      },
+    );
 
     expect(hits.length).toBeGreaterThan(0);
     expect(hits[0].craftId).toBe('D'); // consensus (FTS + vec)
@@ -174,16 +213,24 @@ describe.skipIf(!sqliteUsable)('closureCraftRetrieval DB integration (Story 2.1)
     seedCraft('A', 'shuangdian', 'Ranger', 'Ranger\ntexas ranger', VEC_B);
     seedCraft('L', 'playbook', 'Lone Star', 'Lone Star\ntexas playbook', VEC_B);
 
-    const noFilter = await searchCraft('texas', { k: 10 }, {
-      resolveModel: () => null,
-      embed: async () => VEC_B,
-    });
+    const noFilter = await searchCraft(
+      'texas',
+      { k: 10 },
+      {
+        resolveModel: () => null,
+        embed: async () => VEC_B,
+      },
+    );
     expect(noFilter.map((h) => h.craftId).sort()).toEqual(['A', 'L']);
 
-    const shuangdianOnly = await searchCraft('texas', { k: 10, craftType: 'shuangdian' }, {
-      resolveModel: () => null,
-      embed: async () => VEC_B,
-    });
+    const shuangdianOnly = await searchCraft(
+      'texas',
+      { k: 10, craftType: 'shuangdian' },
+      {
+        resolveModel: () => null,
+        embed: async () => VEC_B,
+      },
+    );
     expect(shuangdianOnly.map((h) => h.craftId)).toEqual(['A']);
     expect(shuangdianOnly.every((h) => h.craftType === 'shuangdian')).toBe(true);
   });
@@ -192,10 +239,14 @@ describe.skipIf(!sqliteUsable)('closureCraftRetrieval DB integration (Story 2.1)
     seedCraft('B', 'shuangdian', 'Scout', 'Scout\noregon trail', VEC_B);
     seedCraft('C', 'playbook', 'Stronghold', 'Stronghold\nmountain pass', VEC_C);
 
-    const hits = await searchCraft('*', { k: 10 }, {
-      resolveModel: () => stubModel(),
-      embed: async () => VEC_B,
-    });
+    const hits = await searchCraft(
+      '*',
+      { k: 10 },
+      {
+        resolveModel: () => stubModel(),
+        embed: async () => VEC_B,
+      },
+    );
 
     expect(hits.length).toBeGreaterThan(0);
     expect(hits[0].craftId).toBe('B');
@@ -207,10 +258,14 @@ describe.skipIf(!sqliteUsable)('closureCraftRetrieval DB integration (Story 2.1)
     seedCraft('A', 'shuangdian', 'Ranger', 'Ranger\ntexas ranger', null);
     seedCraft('B', 'shuangdian', 'Scout', 'Scout\noregon trail', null);
 
-    const hits = await searchCraft('', { k: 10 }, {
-      resolveModel: () => null,
-      embed: async () => VEC_A,
-    });
+    const hits = await searchCraft(
+      '',
+      { k: 10 },
+      {
+        resolveModel: () => null,
+        embed: async () => VEC_A,
+      },
+    );
 
     expect(hits.length).toBe(2);
     expect(hits.every((h) => h.score === 0)).toBe(true);
@@ -219,10 +274,14 @@ describe.skipIf(!sqliteUsable)('closureCraftRetrieval DB integration (Story 2.1)
   it('parent-doc return: hits carry closure_craft_entry fields (no projectId)', async () => {
     seedCraft('A', 'shuangdian', 'Ranger', 'Ranger\ntexas ranger', VEC_A);
 
-    const hits = await searchCraft('texas', { k: 10 }, {
-      resolveModel: () => null,
-      embed: async () => VEC_A,
-    });
+    const hits = await searchCraft(
+      'texas',
+      { k: 10 },
+      {
+        resolveModel: () => null,
+        embed: async () => VEC_A,
+      },
+    );
     const a = hits.find((h) => h.craftId === 'A')!;
     expect(a.craftType).toBe('shuangdian');
     expect(a.sourceKind).toBe('user');
@@ -244,13 +303,16 @@ describe.skipIf(!sqliteUsable)('closureCraftRetrieval DB integration (Story 2.1)
       apiKey: 'stub',
       capability: 'rerank' as const,
     };
-    const hits = await searchCraft('texas', { k: 10 }, {
-      resolveModel: () => null, // FTS-only RRF
-      embed: async () => VEC_A,
-      resolveRerankModel: () => rerankModel,
-      rerank: async (_m, _q, docs) =>
-        docs.map((d) => (d.includes('Ranger') ? 0.99 : 0.1)),
-    });
+    const hits = await searchCraft(
+      'texas',
+      { k: 10 },
+      {
+        resolveModel: () => null, // FTS-only RRF
+        embed: async () => VEC_A,
+        resolveRerankModel: () => rerankModel,
+        rerank: async (_m, _q, docs) => docs.map((d) => (d.includes('Ranger') ? 0.99 : 0.1)),
+      },
+    );
 
     expect(hits[0].craftId).toBe('A');
     expect(hits[0].rerankScore).toBe(0.99);
@@ -262,11 +324,15 @@ describe.skipIf(!sqliteUsable)('closureCraftRetrieval DB integration (Story 2.1)
     seedCraft('A', 'shuangdian', 'Ranger', 'Ranger\ntexas ranger', VEC_A);
     seedCraft('D', 'shuangdian', 'Sentinel', 'Sentinel\ntexas consensus', VEC_B);
 
-    const hits = await searchCraft('texas', { k: 10 }, {
-      resolveModel: () => null,
-      embed: async () => VEC_A,
-      resolveRerankModel: () => null, // no rerank model -> degrade
-    });
+    const hits = await searchCraft(
+      'texas',
+      { k: 10 },
+      {
+        resolveModel: () => null,
+        embed: async () => VEC_A,
+        resolveRerankModel: () => null, // no rerank model -> degrade
+      },
+    );
 
     expect(hits.length).toBeGreaterThan(0);
     expect(hits.every((h) => h.rerankScore === undefined)).toBe(true);
@@ -283,10 +349,14 @@ describe.skipIf(!sqliteUsable)('closureCraftRetrieval DB integration (Story 2.1)
 
     // '*' sanitizes to a null FTS term -> vec-only path (query embeds to VEC_B):
     // IDOC's identity row (distance 0) beats its orthogonal body row.
-    const hits = await searchCraft('*', { k: 10 }, {
-      resolveModel: () => stubModel(),
-      embed: async () => VEC_B,
-    });
+    const hits = await searchCraft(
+      '*',
+      { k: 10 },
+      {
+        resolveModel: () => stubModel(),
+        embed: async () => VEC_B,
+      },
+    );
 
     expect(hits.length).toBeGreaterThanOrEqual(2);
     const idoc = hits.find((h) => h.craftId === 'IDOC')!;
@@ -298,7 +368,9 @@ describe.skipIf(!sqliteUsable)('closureCraftRetrieval DB integration (Story 2.1)
   });
 
   it('rerank doc carries the 【name】summary header before the body (craft mirror)', async () => {
-    seedCraft('A', 'shuangdian', 'Ranger', 'Ranger\ntexas ranger', VEC_A, { summaryText: '游侠指南' });
+    seedCraft('A', 'shuangdian', 'Ranger', 'Ranger\ntexas ranger', VEC_A, {
+      summaryText: '游侠指南',
+    });
     // Second FTS hit: the rerank stage early-returns on a 1-hit pool.
     seedCraft('D', 'shuangdian', 'Sentinel', 'Sentinel\ntexas consensus', VEC_B);
 
@@ -311,15 +383,19 @@ describe.skipIf(!sqliteUsable)('closureCraftRetrieval DB integration (Story 2.1)
       capability: 'rerank' as const,
     };
     const seenDocs: string[] = [];
-    const hits = await searchCraft('texas', { k: 10 }, {
-      resolveModel: () => null, // FTS-only -> RRF surfaces A + D
-      embed: async () => VEC_A,
-      resolveRerankModel: () => rerankModel,
-      rerank: async (_m, _q, docs) => {
-        seenDocs.push(...docs);
-        return docs.map(() => 0.5);
+    const hits = await searchCraft(
+      'texas',
+      { k: 10 },
+      {
+        resolveModel: () => null, // FTS-only -> RRF surfaces A + D
+        embed: async () => VEC_A,
+        resolveRerankModel: () => rerankModel,
+        rerank: async (_m, _q, docs) => {
+          seenDocs.push(...docs);
+          return docs.map(() => 0.5);
+        },
       },
-    });
+    );
 
     expect(hits.length).toBe(2);
     expect(seenDocs).toHaveLength(2);
@@ -339,10 +415,14 @@ describe.skipIf(!sqliteUsable)('closureCraftRetrieval DB integration (Story 2.1)
 
     // No embedding model -> vec arm (identity AND body) skipped: only the FTS
     // hit A surfaces; kind stays undefined though a #identity row exists.
-    const hits = await searchCraft('texas', { k: 10 }, {
-      resolveModel: () => null,
-      embed: async () => VEC_B,
-    });
+    const hits = await searchCraft(
+      'texas',
+      { k: 10 },
+      {
+        resolveModel: () => null,
+        embed: async () => VEC_B,
+      },
+    );
     expect(hits.map((h) => h.craftId)).toEqual(['A']);
     expect(hits.every((h) => h.vectorKind === undefined)).toBe(true);
     // Entry-level summary still passes through on the FTS-only path.
@@ -357,10 +437,14 @@ describe.skipIf(!sqliteUsable)('closureCraftRetrieval DB integration (Story 2.1)
     seedCraft('T2', 'shuangdian', 'NullTag', 'NullTag\ntexas ranger', null);
     seedCraft('T3', 'shuangdian', 'EmptyTag', 'EmptyTag\ntexas ranger', null, { tags: [] });
 
-    const hits = await searchCraft('texas', { tags: ['都市'], k: 10 }, {
-      resolveModel: () => null,
-      embed: async () => VEC_A,
-    });
+    const hits = await searchCraft(
+      'texas',
+      { tags: ['都市'], k: 10 },
+      {
+        resolveModel: () => null,
+        embed: async () => VEC_A,
+      },
+    );
     expect(hits.map((h) => h.craftId)).toEqual(['T1']);
   });
 
@@ -369,20 +453,28 @@ describe.skipIf(!sqliteUsable)('closureCraftRetrieval DB integration (Story 2.1)
     seedCraft('U2', 'shuangdian', 'UB', 'UB\ntexas ranger', null, { tags: ['悬疑'] });
     seedCraft('U3', 'shuangdian', 'UC', 'UC\ntexas ranger', null, { tags: ['仙侠'] });
 
-    const hits = await searchCraft('texas', { tags: ['#都市', '悬疑'], k: 10 }, {
-      resolveModel: () => null,
-      embed: async () => VEC_A,
-    });
+    const hits = await searchCraft(
+      'texas',
+      { tags: ['#都市', '悬疑'], k: 10 },
+      {
+        resolveModel: () => null,
+        embed: async () => VEC_A,
+      },
+    );
     expect(hits.map((h) => h.craftId).sort()).toEqual(['U1', 'U2']);
   });
 
   it('tags 零命中 → 空结果（不抛错）', async () => {
     seedCraft('V1', 'shuangdian', 'VA', 'VA\ntexas ranger', null, { tags: ['都市'] });
 
-    const hits = await searchCraft('texas', { tags: ['不存在的标签'], k: 10 }, {
-      resolveModel: () => null,
-      embed: async () => VEC_A,
-    });
+    const hits = await searchCraft(
+      'texas',
+      { tags: ['不存在的标签'], k: 10 },
+      {
+        resolveModel: () => null,
+        embed: async () => VEC_A,
+      },
+    );
     expect(hits).toEqual([]);
   });
 
@@ -391,10 +483,14 @@ describe.skipIf(!sqliteUsable)('closureCraftRetrieval DB integration (Story 2.1)
     seedCraft('W2', 'shuangdian', 'WB', 'WB\noregon trail', null, { tags: ['都市'] });
 
     // 两条都带标签，但只有 W1 的 body 命中 'texas'——组合 = FTS 命中 ∩ 标签命中。
-    const hits = await searchCraft('texas', { tags: ['都市'], k: 10 }, {
-      resolveModel: () => null,
-      embed: async () => VEC_A,
-    });
+    const hits = await searchCraft(
+      'texas',
+      { tags: ['都市'], k: 10 },
+      {
+        resolveModel: () => null,
+        embed: async () => VEC_A,
+      },
+    );
     expect(hits.map((h) => h.craftId)).toEqual(['W1']);
   });
 
@@ -402,10 +498,14 @@ describe.skipIf(!sqliteUsable)('closureCraftRetrieval DB integration (Story 2.1)
     seedCraft('X1', 'shuangdian', 'XA', 'XA\ntexas ranger', null, { tags: ['都市'] });
     seedCraft('X2', 'playbook', 'XB', 'XB\ntexas ranger', null, { tags: ['都市'] });
 
-    const hits = await searchCraft('texas', { tags: ['都市'], craftType: 'playbook', k: 10 }, {
-      resolveModel: () => null,
-      embed: async () => VEC_A,
-    });
+    const hits = await searchCraft(
+      'texas',
+      { tags: ['都市'], craftType: 'playbook', k: 10 },
+      {
+        resolveModel: () => null,
+        embed: async () => VEC_A,
+      },
+    );
     expect(hits.map((h) => h.craftId)).toEqual(['X2']);
   });
 
@@ -413,10 +513,14 @@ describe.skipIf(!sqliteUsable)('closureCraftRetrieval DB integration (Story 2.1)
     seedCraft('Y1', 'shuangdian', 'YA', 'YA body', null, { tags: ['都市'] });
     seedCraft('Y2', 'shuangdian', 'YB', 'YB body', null);
 
-    const hits = await searchCraft('', { tags: ['都市'], k: 10 }, {
-      resolveModel: () => null,
-      embed: async () => VEC_A,
-    });
+    const hits = await searchCraft(
+      '',
+      { tags: ['都市'], k: 10 },
+      {
+        resolveModel: () => null,
+        embed: async () => VEC_A,
+      },
+    );
     expect(hits.map((h) => h.craftId)).toEqual(['Y1']);
   });
 
@@ -426,23 +530,39 @@ describe.skipIf(!sqliteUsable)('closureCraftRetrieval DB integration (Story 2.1)
     // 在场 ×4 → 160 ≥ 46，标签行进融合集后被 tags 过滤保留。
     // FTS 面：标签行 body 不含 'texas'——不做 vec 补偿时任何臂都捞不回它。
     for (let i = 0; i < 45; i++) {
-      seedCraft(`F${String(i).padStart(2, '0')}`, 'shuangdian', `Filler${i}`, `Filler${i}\ntexas`, VEC_A);
+      seedCraft(
+        `F${String(i).padStart(2, '0')}`,
+        'shuangdian',
+        `Filler${i}`,
+        `Filler${i}\ntexas`,
+        VEC_A,
+      );
     }
-    seedCraft('RARE', 'shuangdian', 'RareTagged', 'RareTagged\nrare lore only', VEC_B, { tags: ['稀有'] });
+    seedCraft('RARE', 'shuangdian', 'RareTagged', 'RareTagged\nrare lore only', VEC_B, {
+      tags: ['稀有'],
+    });
 
     // 无 tags：标签行不可见（FTS 不命中 + 默认 vec 窗口外）。
-    const noTags = await searchCraft('texas', { k: 10 }, {
-      resolveModel: () => stubModel(),
-      embed: async () => VEC_A,
-    });
+    const noTags = await searchCraft(
+      'texas',
+      { k: 10 },
+      {
+        resolveModel: () => stubModel(),
+        embed: async () => VEC_A,
+      },
+    );
     expect(noTags.map((h) => h.craftId)).not.toContain('RARE');
     expect(noTags).toHaveLength(10); // 窗口内 filler 撑满 k
 
     // tags 在场：×4 窗口把标签行捞回，融合后过滤只留标签命中行。
-    const withTags = await searchCraft('texas', { tags: ['稀有'], k: 10 }, {
-      resolveModel: () => stubModel(),
-      embed: async () => VEC_A,
-    });
+    const withTags = await searchCraft(
+      'texas',
+      { tags: ['稀有'], k: 10 },
+      {
+        resolveModel: () => stubModel(),
+        embed: async () => VEC_A,
+      },
+    );
     expect(withTags.map((h) => h.craftId)).toEqual(['RARE']);
     expect(withTags[0].vecDistance).toBeDefined(); // vec 臂参与了该命中
   });
@@ -488,18 +608,26 @@ describe.skipIf(!sqliteUsable)('closureCraftRetrieval DB integration (Story 2.1)
     const card = makeRetrievalCard('pending_review');
     await insertCraftCard(card, { resolveModel: () => null });
 
-    const before = await searchCraft('先抑后扬', { k: 10 }, {
-      resolveModel: () => null,
-      embed: async () => VEC_A,
-    });
+    const before = await searchCraft(
+      '先抑后扬',
+      { k: 10 },
+      {
+        resolveModel: () => null,
+        embed: async () => VEC_A,
+      },
+    );
     expect(before.map((h) => h.craftId)).not.toContain(`card:${card.cardId}`);
 
     await reviewCraftCard(card.cardId, 'verify', {}, { resolveModel: () => null });
 
-    const after = await searchCraft('先抑后扬', { k: 10 }, {
-      resolveModel: () => null,
-      embed: async () => VEC_A,
-    });
+    const after = await searchCraft(
+      '先抑后扬',
+      { k: 10 },
+      {
+        resolveModel: () => null,
+        embed: async () => VEC_A,
+      },
+    );
     expect(after.map((h) => h.craftId)).toContain(`card:${card.cardId}`);
     const hit = after.find((h) => h.craftId === `card:${card.cardId}`)!;
     expect(hit.craftType).toBe('qingxu'); // craft_type = 大类 slug（F-10）

@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { contradictionCategorySchema } from './contradiction-category';
 
 // ── Story 8.4 写手记忆供给体系：调查简报 / 核实判定 / 热层编译报告三契约（design §1.4/§1.5/§2.1）──
 //
@@ -52,13 +53,29 @@ import { z } from 'zod';
 // 简报执行案不当章描述——章摘要（as-built，从实际正文提取）是唯一「发生了什么」；执行案是
 // 「当时打算怎么写」（意图档案）。
 
-/** 简报条目种类：查过什么类型的材料（asset 卡 / 原文章节 / 场 / 伏笔账 / 章·弧摘要）。 */
-export const researchBriefEntryKindSchema = z.enum(['asset', 'chapter', 'scene', 'promise', 'summary']);
+/**
+ * 简报条目种类：查过什么类型的材料（asset 卡 / 原文章节 / 场 / 伏笔账 / 章·弧摘要 / craft 参考条目）。
+ *
+ * E9.6 W2 加 `craft` = 全局 craft 参考库条目（query_craft 检回——考据过的真实细节、原作设定、
+ * 写作手法参考等）。**只引用不复制**（考据条目本体在 craft KB，简报 key_facts 摘录 + source 回查
+ * ——双真相源红线，同 execution_plan 零大纲正文字段族纪律）；key_facts[].source = craft 条目名
+ * （人可读；craft_id 形态不稳不用）。additive：zod enum 加值对旧数据宽容（旧简报无 craft 条目
+ * 照常 parse，零迁移）。
+ */
+export const researchBriefEntryKindSchema = z.enum([
+  'asset',
+  'chapter',
+  'scene',
+  'promise',
+  'summary',
+  'craft',
+]);
 export type ResearchBriefEntryKind = z.infer<typeof researchBriefEntryKindSchema>;
 
 /**
- * 关键事实 + 出处锚定。source = 第几章 / 哪张卡 / 哪个摘要等可复核出处描述（非空强制——
- * 资料员核实判定 ②「关键事实是否带出处」的机械前置线：空串在此拒收，出处**真伪**抽查归 LLM）。
+ * 关键事实 + 出处锚定。source = 第几章 / 哪张卡 / 哪个摘要 / craft 条目名（kind=craft 时，E9.6 W2）
+ * 等可复核出处描述（非空强制——资料员核实判定 ②「关键事实是否带出处」的机械前置线：空串在此拒收，
+ * 出处**真伪**抽查归 LLM）。
  */
 export const researchBriefKeyFactSchema = z.object({
   fact: z.string().min(1),
@@ -74,10 +91,11 @@ export const researchBriefEntrySchema = z.object({
 });
 export type ResearchBriefEntry = z.infer<typeof researchBriefEntrySchema>;
 
-/** 发现的问题。severity=contradiction → 触发 Step 4 暂停链（design §1.4/§1.7）。 */
+/** 发现的问题。severity=contradiction → 触发 Step 4 暂停链（design §1.4/§1.7；Stage 2 支持矛盾四分法分类）。 */
 export const researchBriefIssueSchema = z.object({
   desc: z.string().min(1),
   severity: z.enum(['info', 'warn', 'contradiction']),
+  contradictionCategory: contradictionCategorySchema.optional(),
 });
 export type ResearchBriefIssue = z.infer<typeof researchBriefIssueSchema>;
 
@@ -174,11 +192,21 @@ export const verificationVerdictSchema = z
     archive_issues: z.array(archiveIssueSchema),
     /** 矛盾/偏离升级标记（design §1.5：deviations 非空或 issues 含 contradiction → true，进 Step 4 暂停链）。 */
     escalate: z.boolean().optional(),
+    /** Stage 2 矛盾四分法分类（仅 fact_error 或未分类硬性事实错误强制挂起 escalate，其余转为写作护栏提示）。 */
+    contradictionCategory: contradictionCategorySchema.optional(),
   })
-  .refine((v) => v.pass === (v.checklist.entities_checked && v.checklist.sources_grounded && v.checklist.gaps_cleared && v.checklist.contradictions_zero), {
-    message: 'pass 与 checklist 四判定不一致（许可=清单全过，非主观满足感）',
-    path: ['pass'],
-  })
+  .refine(
+    (v) =>
+      v.pass ===
+      (v.checklist.entities_checked &&
+        v.checklist.sources_grounded &&
+        v.checklist.gaps_cleared &&
+        v.checklist.contradictions_zero),
+    {
+      message: 'pass 与 checklist 四判定不一致（许可=清单全过，非主观满足感）',
+      path: ['pass'],
+    },
+  )
   .refine((v) => !v.pass || v.gaps.length === 0, {
     message: 'pass=true 但缺漏清单非空（gaps_cleared 与 gaps 内容矛盾）',
     path: ['gaps'],
@@ -249,6 +277,73 @@ export const compileReportDegradedSchema = z.object({
 });
 export type CompileReportDegraded = z.infer<typeof compileReportDegradedSchema>;
 
+/** Existing CompileReport projection: hashes and native locators only, never another raw-input store. */
+export const compileReadContextSchema = z.object({
+  version: z.literal(1),
+  context_sha256: z.string().regex(/^[a-f0-9]{64}$/),
+  source_witness_sha256: z
+    .string()
+    .regex(/^[a-f0-9]{64}$/)
+    .optional(),
+  input_entry_id: z.string().optional(),
+  input_sha256: z
+    .string()
+    .regex(/^[a-f0-9]{64}$/)
+    .optional(),
+  presentation_order_sha256: z.string().regex(/^[a-f0-9]{64}$/),
+  source_basis_sha256: z
+    .string()
+    .regex(/^[a-f0-9]{64}$/)
+    .optional(),
+  scope: z.object({ h: z.string(), t: z.string(), pov: z.string() }),
+  prepared_sources: z.array(
+    z.object({
+      artifact: z.string(),
+      purpose: z.string(),
+      state: z.enum(['prepared', 'omitted', 'unavailable']),
+      sha256: z
+        .string()
+        .regex(/^[a-f0-9]{64}$/)
+        .optional(),
+      reason: z.string(),
+    }),
+  ),
+  /** Native history remains the source for subsequent tool rounds, evidence handles and source receipts. */
+  inputs: z.array(
+    z.object({
+      recipe: z.enum(['native-chapter-one-shot-v1', 'native-chapter-child-initial-v1']),
+      run_id: z.string().optional(),
+      node_id: z.string().optional(),
+      role: z.string(),
+      invocation_key: z.string(),
+      attempt: z.number().int().positive(),
+      input_sha256: z.string().regex(/^[a-f0-9]{64}$/),
+      token_estimate: z.number().int().nonnegative(),
+      output_reserve: z.number().int().positive().optional(),
+      source_revisions_sha256: z
+        .string()
+        .regex(/^[a-f0-9]{64}$/)
+        .optional(),
+      status: z.enum([
+        'prepared-delivery-unverified',
+        'native-answer-committed',
+        'native-child-completed',
+      ]),
+      operation: z
+        .object({ projectPath: z.string(), sessionId: z.string(), originalRequestId: z.string() })
+        .optional(),
+      native_entry_id: z.string().optional(),
+      native_conversation_id: z.string().optional(),
+      native_request_id: z.string().optional(),
+      committed_rounds: z.number().int().nonnegative().optional(),
+      model_ref: z.object({ keyId: z.string(), modelId: z.string() }).optional(),
+      replayed: z.boolean().optional(),
+      reason: z.string(),
+    }),
+  ),
+});
+export type CompileReadContext = z.infer<typeof compileReadContextSchema>;
+
 export const compileReportSchema = z.object({
   /** 各编译段估算明细（≥1——报告存在即有段；空报告无意义）。 */
   segments: z.array(compileReportSegmentSchema).min(1),
@@ -261,5 +356,6 @@ export const compileReportSchema = z.object({
   degraded: z.array(compileReportDegradedSchema).min(1).optional(),
   /** 降级后仍超载（L3 复杂场景——标记进编译报告 + leader 注入段，建议拆章，人裁不静默）。 */
   overloaded: z.boolean(),
+  read_context: compileReadContextSchema.optional(),
 });
 export type CompileReport = z.infer<typeof compileReportSchema>;

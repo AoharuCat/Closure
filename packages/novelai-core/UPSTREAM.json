@@ -1,0 +1,21 @@
+{
+  "schemaVersion": 2,
+  "repository": "https://github.com/LBEILC/NovelAIPromptStudio",
+  "release": "v2.0.10",
+  "releasePublishedAt": "2026-11-25T04:51:36Z",
+  "releasePage": "https://github.com/LBEILC/NovelAIPromptStudio/releases/tag/v2.0.10",
+  "tag": "v2.0.10",
+  "tagObject": "f057de404ced431bde7fb3e66fad7e863ceb2ec1",
+  "commit": "582b61638e3aa1599d72e5b0cd708b0ae8ff78d5",
+  "version": "2.0.10",
+  "license": "GPL-3.0-only",
+  "author": "LBEILC",
+  "package": "novelai-prompt-studio@2.0.10",
+  "scope": "Pure TypeScript/JavaScript domain-logic core extracted into @closure/novelai-core (src/shared/{commands,generation,generationSize,inpaint,ipc,materials,nsfw,outpaint,params,types,usage}.ts and src/lib/{prompt,novelaiAutoPrompt,promptStructure,promptOverview,workbenchSession,releaseNotes}.js, {randomPrompt,promptDocument,workbenchConnection,versionTree,versionDiff,duplicateTags,preciseReference,v5Controls}.ts) plus Brotli-compressed DanbooruSearchOnline seed dictionaries (third_party/DanbooruSearchOnline/**) for fork-reproducible offline visual-dictionary builds. All upstream React UI, standalone Electron shell, icon fonts, stylesheets, and preview fixtures have been removed.",
+  "retainedNotices": [
+    "LICENSE",
+    "LICENSES/README.md",
+    "third_party/DanbooruSearchOnline/LICENSE",
+    "third_party/DanbooruSearchOnline/README.md"
+  ]
+}

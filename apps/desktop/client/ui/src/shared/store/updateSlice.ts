@@ -1,5 +1,5 @@
 import type { StateCreator } from 'zustand';
-import type { UpdateCheckResult, UpdateEvent } from '@orison/shared-contracts';
+import type { UpdateCheckResult, UpdateEvent } from '@closure/shared-contracts';
 
 export type UpdatePhase =
   | 'idle'
@@ -34,14 +34,14 @@ export const createUpdateSlice: StateCreator<UpdateSlice, [], [], UpdateSlice> =
   updateSubscribed: false,
 
   async checkForUpdate() {
-    if (!window.orisonDesktop?.checkForUpdate) {
+    if (!window.closureDesktop?.system?.checkForUpdate) {
       const result: UpdateCheckResult = { status: 'not-configured' };
       set({ updateLastResult: result, updateDialogOpen: true });
       return result;
     }
     set({ updateChecking: true, updatePhase: 'checking' });
     try {
-      const result = await window.orisonDesktop.checkForUpdate();
+      const result = await window.closureDesktop.system.checkForUpdate();
       set({
         updateLastResult: result,
         updateChecking: false,
@@ -54,16 +54,21 @@ export const createUpdateSlice: StateCreator<UpdateSlice, [], [], UpdateSlice> =
         status: 'error',
         message: err instanceof Error ? err.message : 'Unknown error',
       };
-      set({ updateLastResult: result, updateChecking: false, updateDialogOpen: true, updatePhase: 'error' });
+      set({
+        updateLastResult: result,
+        updateChecking: false,
+        updateDialogOpen: true,
+        updatePhase: 'error',
+      });
       return result;
     }
   },
 
   async downloadUpdate() {
-    if (!window.orisonDesktop?.downloadUpdate) return;
+    if (!window.closureDesktop?.system?.downloadUpdate) return;
     set({ updatePhase: 'downloading', downloadPercent: 0 });
     try {
-      await window.orisonDesktop.downloadUpdate();
+      await window.closureDesktop.system.downloadUpdate();
     } catch (err) {
       set({
         updatePhase: 'error',
@@ -76,7 +81,7 @@ export const createUpdateSlice: StateCreator<UpdateSlice, [], [], UpdateSlice> =
   },
 
   async installUpdate() {
-    await window.orisonDesktop?.installUpdate?.();
+    await window.closureDesktop?.system?.installUpdate?.();
   },
 
   dismissUpdateDialog() {
@@ -84,9 +89,9 @@ export const createUpdateSlice: StateCreator<UpdateSlice, [], [], UpdateSlice> =
   },
 
   subscribeUpdateEvents() {
-    if (get().updateSubscribed || !window.orisonDesktop?.onUpdateEvent) return;
+    if (get().updateSubscribed || !window.closureDesktop?.system?.onUpdateEvent) return;
     set({ updateSubscribed: true });
-    window.orisonDesktop.onUpdateEvent((event: UpdateEvent) => {
+    window.closureDesktop.system.onUpdateEvent((event: UpdateEvent) => {
       switch (event.type) {
         case 'checking':
           set({ updatePhase: 'checking' });

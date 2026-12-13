@@ -1,37 +1,54 @@
-import type { BinaryFilePayload, FileTreeEntry, ProjectSearchResult, SaveBase64ImageInput, SavedImageFile } from '@orison/shared-contracts';
+import type {
+  BinaryFilePayload,
+  FileTreeEntry,
+  ProjectSearchResult,
+  ReadFileChunkInput,
+  ReadFileChunkResult,
+  SaveBase64ImageInput,
+  SavedImageFile,
+} from '@closure/shared-contracts';
+import { bindDesktop, callDesktopOptional } from './callDesktop';
 
-export type { FileTreeEntry, BinaryFilePayload, SavedImageFile, ProjectSearchResult };
+export type {
+  FileTreeEntry,
+  BinaryFilePayload,
+  SavedImageFile,
+  ProjectSearchResult,
+  ReadFileChunkInput,
+  ReadFileChunkResult,
+};
 
-/** Read the preload bridge at call time (not module load) so tests that install a
- *  fake `window.orisonDesktop` per-case see it. Mirrors shared/api/lint.ts. */
-function api() {
-  return window.orisonDesktop;
-}
-
-export async function readDirectory(dir: string, depth?: number): Promise<FileTreeEntry[]> {
-  return (await api()?.readDirectory(dir, depth)) ?? [];
-}
-
-export async function readFile(fullPath: string): Promise<string | null> {
-  return (await api()?.readFile(fullPath)) ?? null;
-}
-
-export async function searchProject(projectDir: string, query: string, maxResults?: number): Promise<ProjectSearchResult[]> {
-  return (await api()?.searchProject(projectDir, query, maxResults)) ?? [];
-}
-
-export async function readFileBinary(filePath: string): Promise<BinaryFilePayload | null> {
-  return (await api()?.readFileBinary(filePath)) ?? null;
-}
-
-export async function saveBase64Image(projectPath: string, opts: SaveBase64ImageInput): Promise<SavedImageFile> {
-  return api()!.saveBase64Image(projectPath, opts);
-}
-
-export async function moveProjectFile(projectPath: string, src: string, dest: string): Promise<void> {
-  await api()?.moveProjectFile(projectPath, src, dest);
-}
-
-export async function deleteProjectFile(projectPath: string, relativePath: string): Promise<void> {
-  await api()?.deleteProjectFile(projectPath, relativePath);
-}
+export const readDirectory = async (dir: string, depth?: number): Promise<FileTreeEntry[]> =>
+  (await callDesktopOptional('fs', 'readDirectory', dir, depth)) ?? [];
+export const readFile = async (fullPath: string): Promise<string | null> =>
+  (await callDesktopOptional('fs', 'readFile', fullPath)) ?? null;
+export const readFileChunk = async (
+  input: ReadFileChunkInput,
+): Promise<ReadFileChunkResult | null> =>
+  (await callDesktopOptional('fs', 'readFileChunk', input)) ?? null;
+export const importDocx = async (projectPath: string): Promise<string | null> =>
+  (await callDesktopOptional('fs', 'importDocx', projectPath)) ?? null;
+export const createEntry = bindDesktop('fs', 'createEntry');
+export const writeFile = bindDesktop('fs', 'writeFile');
+export const searchProject = async (
+  projectDir: string,
+  query: string,
+  maxResults?: number,
+): Promise<ProjectSearchResult[]> =>
+  (await callDesktopOptional('fs', 'searchProject', projectDir, query, maxResults)) ?? [];
+export const readFileBinary = async (filePath: string): Promise<BinaryFilePayload | null> =>
+  (await callDesktopOptional('fs', 'readFileBinary', filePath)) ?? null;
+export const saveBase64Image = bindDesktop('fs', 'saveBase64Image');
+export const moveProjectFile = async (
+  projectPath: string,
+  src: string,
+  dest: string,
+): Promise<void> => {
+  await callDesktopOptional('fs', 'moveProjectFile', projectPath, src, dest);
+};
+export const deleteProjectFile = async (
+  projectPath: string,
+  relativePath: string,
+): Promise<void> => {
+  await callDesktopOptional('fs', 'deleteProjectFile', projectPath, relativePath);
+};

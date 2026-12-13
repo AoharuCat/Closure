@@ -48,7 +48,11 @@ describe('TextFileEditor front-matter routing (#109)', () => {
   });
 
   it('accepts a CRLF front-matter chapter in the rich editor', () => {
-    const tab = makeTab('tab-2', '第02章.md', '---\r\norder: 1\r\n---\r\n\r\n# 第二章\r\n\r\n正文。\r\n');
+    const tab = makeTab(
+      'tab-2',
+      '第02章.md',
+      '---\r\norder: 1\r\n---\r\n\r\n# 第二章\r\n\r\n正文。\r\n',
+    );
     const { container } = render(<TextFileEditor file={tab} />);
     expect(container.querySelector('[aria-label="Mock Tiptap"]')).toBeTruthy();
     expect(container.querySelector('.file-conflict-banner--info')).toBeNull();

@@ -1,7 +1,14 @@
 import { createHash } from 'node:crypto';
+import { mkdirSync } from 'node:fs';
+import path from 'node:path';
 import { rmBestEffort } from './rmBestEffort';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { DeconChapterLabels, DeconFacts, DeconSpan, Material } from '@orison/shared-contracts';
+import type {
+  DeconChapterLabels,
+  DeconFacts,
+  DeconSpan,
+  Material,
+} from '@closure/shared-contracts';
 import {
   DECON_ARC_BOUNDARY_CONFIDENCE,
   DECON_ARC_MAX_CHARS,
@@ -13,7 +20,9 @@ import {
 // 章字数两指针）+ db 编排面（两 unit 落库/断点 skip/边界停走/stale）。零 LLM——无 mock
 // generateText 面。ABI 门控 + throwaway home（mirror deconP1Extract.test.ts）。
 
-const TEST_HOME = vi.hoisted(() => process.cwd() + (process.platform === 'win32' ? '\\' : '/') + 'test-tmp-decon-p3b');
+const TEST_HOME = vi.hoisted(
+  () => process.cwd() + (process.platform === 'win32' ? '\\' : '/') + 'test-tmp-decon-p3b',
+);
 
 // home 单源 = os.homedir()：与 electron getPath mock 同一 TEST_HOME——真 ~/.orison 零触碰。
 vi.mock('node:os', async (importOriginal) => {
@@ -36,8 +45,14 @@ vi.mock('../main/ipc/modelGatewayIpc', () => ({
     throw new Error('resolveModel should not be called');
   },
 }));
-vi.mock('@orison/desktop-agent', () => ({ resolveTaskModel: vi.fn(), assignmentThinkingControl: vi.fn() }));
-vi.mock('@orison/model-protocols', () => ({ generateText: vi.fn(), generateEmbeddings: vi.fn() }));
+vi.mock('@closure/desktop-agent', () => ({
+  resolveTaskModel: vi.fn(),
+  assignmentThinkingControl: vi.fn(),
+}));
+vi.mock('@closure/model-protocols', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@closure/model-protocols')>();
+  return { ...actual, generateText: vi.fn(), generateEmbeddings: vi.fn() };
+});
 
 import { closeDb, getDb } from '../main/db/index';
 import { resetSqliteVecState } from '../main/db/sqliteVecLoader';
@@ -49,7 +64,8 @@ import {
   upsertDeconChapterFacts,
   upsertDeconProduct,
 } from '../main/db/closure-decon';
-import { upsertMaterialRow } from '../main/db/materialIndexer';
+import { bindGlobalMaterialOwner, upsertMaterialRow } from '../main/db/materialIndexer';
+import { boot } from './piDurable/globalMaterialOwnerFixture';
 import { createDeconJob, startDeconJob, transitionDeconJob } from '../main/decon/deconJob';
 import {
   DECON_VOLUME_TITLE_RE,
@@ -72,7 +88,30 @@ try {
   sqliteUsable = false;
 }
 
-function clean() {
+const MATERIALS_ROOT = path.join(TEST_HOME, '.orison', 'materials');
+let fixtureOwner: Awaited<ReturnType<typeof boot>> | undefined;
+
+async function openFixtureOwner(): Promise<void> {
+  const registryStateRoot = path.join(TEST_HOME, '.orison', 'data');
+  const nativeDirectory = path.resolve(registryStateRoot, 'native', 'global-materials');
+  rmBestEffort(nativeDirectory);
+  mkdirSync(registryStateRoot, { recursive: true });
+  mkdirSync(MATERIALS_ROOT, { recursive: true });
+  fixtureOwner = await boot({
+    registryStateRoot,
+    materialsRoot: MATERIALS_ROOT,
+  });
+  bindGlobalMaterialOwner(fixtureOwner);
+}
+
+async function closeFixtureOwner(): Promise<void> {
+  const owner = fixtureOwner;
+  fixtureOwner = undefined;
+  if (owner) await owner.closeForMaintenance();
+}
+
+async function clean() {
+  await closeFixtureOwner();
   closeDb();
   resetSqliteVecState();
   rmBestEffort(TEST_HOME);
@@ -102,7 +141,10 @@ const P3B_BODIES = [
   ].join('\n\n'),
 ];
 
-function composeFixture(bodies: readonly string[]): { derived: string; chapters: Material['chapters'] } {
+function composeFixture(bodies: readonly string[]): {
+  derived: string;
+  chapters: Material['chapters'];
+} {
   const normalized = bodies.join('');
   let off = 0;
   const boundaries = bodies.map((body, i) => {
@@ -214,15 +256,22 @@ describe('chapterCharCounts（章字数两指针——干净文本口径）', ()
       expect(counts[c]).toBe(expected);
     }
     // 空章（区间与块不相交）→ 0。
-    expect(chapterCharCounts(BLOCKS, [{ charStart: DERIVED.length, charEnd: DERIVED.length }])).toEqual([0]);
+    expect(
+      chapterCharCounts(BLOCKS, [{ charStart: DERIVED.length, charEnd: DERIVED.length }]),
+    ).toEqual([0]);
   });
 });
 
 describe('segmentDeconArcs（弧切分守卫族）', () => {
-  const mkChapters = (n: number, titles?: (string | null)[]): Array<{ index: number; title: string | null }> =>
+  const mkChapters = (
+    n: number,
+    titles?: (string | null)[],
+  ): Array<{ index: number; title: string | null }> =>
     Array.from({ length: n }, (_, i) => ({ index: i, title: titles?.[i] ?? `第${i + 1}章` }));
   const flat = (n: number, per: number): number[] => Array.from({ length: n }, () => per);
-  const labelsWith = (entries: Record<number, { isCandidate: boolean; confidence: number }>): Map<number, DeconChapterLabels> => {
+  const labelsWith = (
+    entries: Record<number, { isCandidate: boolean; confidence: number }>,
+  ): Map<number, DeconChapterLabels> => {
     const map = new Map<number, DeconChapterLabels>();
     const empty = (): DeconChapterLabels => ({
       hooks: [],
@@ -240,25 +289,71 @@ describe('segmentDeconArcs（弧切分守卫族）', () => {
   };
 
   it('卷界优先：两卷题切两弧（origin=volume、卷名取章题、无并拆）', () => {
-    const chapters = mkChapters(10, ['第一卷 风起', '第2章', '第3章', '第4章', '第5章', '第二卷 潮涌', '第7章', '第8章', '第9章', '第10章']);
+    const chapters = mkChapters(10, [
+      '第一卷 风起',
+      '第2章',
+      '第3章',
+      '第4章',
+      '第5章',
+      '第二卷 潮涌',
+      '第7章',
+      '第8章',
+      '第9章',
+      '第10章',
+    ]);
     const payload = segmentDeconArcs(chapters, flat(10, 10_000), new Map());
     expect(payload.arcs).toHaveLength(2);
-    expect(payload.arcs[0]).toMatchObject({ title: '第一卷 风起', fromChapter: 0, toChapter: 4, origin: 'volume', charCount: 50_000 });
-    expect(payload.arcs[1]).toMatchObject({ title: '第二卷 潮涌', fromChapter: 5, toChapter: 9, origin: 'volume', charCount: 50_000 });
+    expect(payload.arcs[0]).toMatchObject({
+      title: '第一卷 风起',
+      fromChapter: 0,
+      toChapter: 4,
+      origin: 'volume',
+      charCount: 50_000,
+    });
+    expect(payload.arcs[1]).toMatchObject({
+      title: '第二卷 潮涌',
+      fromChapter: 5,
+      toChapter: 9,
+      origin: 'volume',
+      charCount: 50_000,
+    });
     expect(payload.audit).toMatchObject({ source: 'volume', arcsMerged: 0, arcsSplit: 0 });
   });
 
   it('卷界过小并弧：两卷各 25K（< 30K）→ 并成单弧（审计计数）+ 卷名取弧首章题', () => {
-    const chapters = mkChapters(10, ['第一卷 风起', '第2章', '第3章', '第4章', '第5章', '第二卷 潮涌', '第7章', '第8章', '第9章', '第10章']);
+    const chapters = mkChapters(10, [
+      '第一卷 风起',
+      '第2章',
+      '第3章',
+      '第4章',
+      '第5章',
+      '第二卷 潮涌',
+      '第7章',
+      '第8章',
+      '第9章',
+      '第10章',
+    ]);
     const payload = segmentDeconArcs(chapters, flat(10, 5_000), new Map());
     expect(payload.arcs).toHaveLength(1);
-    expect(payload.arcs[0]).toMatchObject({ title: '第一卷 风起', fromChapter: 0, toChapter: 9, charCount: 50_000 });
+    expect(payload.arcs[0]).toMatchObject({
+      title: '第一卷 风起',
+      fromChapter: 0,
+      toChapter: 9,
+      charCount: 50_000,
+    });
     expect(payload.audit.arcsMerged).toBe(1);
   });
 
   it('无卷界 → 候选聚合：两个强候选切三弧（origin=boundary、审计候选数）', () => {
     const chapters = mkChapters(10);
-    const payload = segmentDeconArcs(chapters, flat(10, 12_000), labelsWith({ 4: { isCandidate: true, confidence: 0.9 }, 7: { isCandidate: true, confidence: 0.8 } }));
+    const payload = segmentDeconArcs(
+      chapters,
+      flat(10, 12_000),
+      labelsWith({
+        4: { isCandidate: true, confidence: 0.9 },
+        7: { isCandidate: true, confidence: 0.8 },
+      }),
+    );
     expect(payload.arcs).toHaveLength(3);
     expect(payload.arcs.map((a) => [a.fromChapter, a.toChapter])).toEqual([
       [0, 3],
@@ -266,12 +361,23 @@ describe('segmentDeconArcs（弧切分守卫族）', () => {
       [7, 9],
     ]);
     expect(payload.arcs.every((a) => a.origin === 'boundary' && a.title === null)).toBe(true);
-    expect(payload.audit).toMatchObject({ source: 'boundary', candidatesTotal: 2, candidatesUsed: 2 });
+    expect(payload.audit).toMatchObject({
+      source: 'boundary',
+      candidatesTotal: 2,
+      candidatesUsed: 2,
+    });
   });
 
   it('相邻候选合并：ch4/ch5 两强候选 → 单切点留先者', () => {
     const chapters = mkChapters(10);
-    const payload = segmentDeconArcs(chapters, flat(10, 12_000), labelsWith({ 4: { isCandidate: true, confidence: 0.9 }, 5: { isCandidate: true, confidence: 0.8 } }));
+    const payload = segmentDeconArcs(
+      chapters,
+      flat(10, 12_000),
+      labelsWith({
+        4: { isCandidate: true, confidence: 0.9 },
+        5: { isCandidate: true, confidence: 0.8 },
+      }),
+    );
     expect(payload.audit.candidatesTotal).toBe(2);
     expect(payload.audit.candidatesUsed).toBe(1);
     expect(payload.arcs.map((a) => [a.fromChapter, a.toChapter])).toEqual([
@@ -282,8 +388,16 @@ describe('segmentDeconArcs（弧切分守卫族）', () => {
 
   it('置信阈值门：弱候选（< 0.6）不作切点 → 单弧（80K 守卫带内不拆）', () => {
     const chapters = mkChapters(10);
-    const payload = segmentDeconArcs(chapters, flat(10, 8_000), labelsWith({ 4: { isCandidate: true, confidence: 0.5 } }));
-    expect(payload.audit).toMatchObject({ source: 'single', candidatesTotal: 1, candidatesUsed: 0 });
+    const payload = segmentDeconArcs(
+      chapters,
+      flat(10, 8_000),
+      labelsWith({ 4: { isCandidate: true, confidence: 0.5 } }),
+    );
+    expect(payload.audit).toMatchObject({
+      source: 'single',
+      candidatesTotal: 1,
+      candidatesUsed: 0,
+    });
     expect(payload.arcs).toHaveLength(1);
     expect(payload.arcs[0]).toMatchObject({ origin: 'single', fromChapter: 0, toChapter: 9 });
   });
@@ -291,7 +405,13 @@ describe('segmentDeconArcs（弧切分守卫族）', () => {
   it('无卷无候选 → 单弧兜底（origin=single）', () => {
     const payload = segmentDeconArcs(mkChapters(5), flat(5, 8_000), new Map());
     expect(payload.arcs).toHaveLength(1);
-    expect(payload.arcs[0]).toMatchObject({ origin: 'single', fromChapter: 0, toChapter: 4, charCount: 40_000, title: null });
+    expect(payload.arcs[0]).toMatchObject({
+      origin: 'single',
+      fromChapter: 0,
+      toChapter: 4,
+      charCount: 40_000,
+      title: null,
+    });
     expect(payload.audit.source).toBe('single');
   });
 
@@ -307,19 +427,39 @@ describe('segmentDeconArcs（弧切分守卫族）', () => {
   });
 
   it('过大拆弧（有弱候选）：120K 单弧在候选点（ch8 conf 0.4 ≥ 0.3）拆', () => {
-    const payload = segmentDeconArcs(mkChapters(20), flat(20, 6_000), labelsWith({ 8: { isCandidate: true, confidence: 0.4 } }));
+    const payload = segmentDeconArcs(
+      mkChapters(20),
+      flat(20, 6_000),
+      labelsWith({ 8: { isCandidate: true, confidence: 0.4 } }),
+    );
     // 弱候选不作切点（< 0.6）→ 单弧 120K；拆点池含 ch8（≥ 0.3）→ 恰半量 60K 在 ch10，
     // 候选 ch8（48K 处）距半量 12K；普通章 ch10 距 0——无候选才走普通章，有候选走候选点。
     expect(payload.arcs.map((a) => [a.fromChapter, a.toChapter])).toEqual([
       [0, 7],
       [8, 19],
     ]);
-    expect(payload.audit).toMatchObject({ source: 'single', arcsSplit: 1, candidatesTotal: 1, candidatesUsed: 0 });
+    expect(payload.audit).toMatchObject({
+      source: 'single',
+      arcsSplit: 1,
+      candidatesTotal: 1,
+      candidatesUsed: 0,
+    });
     expect(DECON_ARC_SPLIT_CONFIDENCE).toBeLessThan(DECON_ARC_BOUNDARY_CONFIDENCE);
   });
 
   it('复算一致（AC2）：同输入两跑同输出', () => {
-    const chapters = mkChapters(10, ['第一卷 风起', '第2章', '第3章', '第4章', '第5章', '第二卷 潮涌', '第7章', '第8章', '第9章', '第10章']);
+    const chapters = mkChapters(10, [
+      '第一卷 风起',
+      '第2章',
+      '第3章',
+      '第4章',
+      '第5章',
+      '第二卷 潮涌',
+      '第7章',
+      '第8章',
+      '第9章',
+      '第10章',
+    ]);
     const labels = labelsWith({ 3: { isCandidate: true, confidence: 0.7 } });
     const one = segmentDeconArcs(chapters, flat(10, 9_000), labels);
     const two = segmentDeconArcs(chapters, flat(10, 9_000), labels);
@@ -336,7 +476,13 @@ describe('segmentDeconArcs（弧切分守卫族）', () => {
 
 describe('deconDistribution（分布摘要）', () => {
   it('min/avg/max/σ（总体）；空集全 0', () => {
-    expect(deconDistribution([2, 4, 6])).toEqual({ count: 3, min: 2, avg: 4, max: 6, sigma: Math.sqrt(8 / 3) });
+    expect(deconDistribution([2, 4, 6])).toEqual({
+      count: 3,
+      min: 2,
+      avg: 4,
+      max: 6,
+      sigma: Math.sqrt(8 / 3),
+    });
     expect(deconDistribution([5])).toEqual({ count: 1, min: 5, avg: 5, max: 5, sigma: 0 });
     expect(deconDistribution([])).toEqual({ count: 0, min: 0, avg: 0, max: 0, sigma: 0 });
   });
@@ -387,19 +533,49 @@ describe('computeDeconStats（统计族——AC2 可复算）', () => {
       [2, labels({ hooks: [{ type: 'other', span: SPAN(2, 0, 10) }], plotPhase: '释放' })],
     ]),
     factsByChapter: new Map<number, DeconFacts>([
-      [0, facts({ infoGap: [{ type: '悬疑未知', span: SPAN(0, 0, 10) }], foreshadowPlanted: [{ hint: 'x', span: SPAN(0, 0, 10) }, { hint: 'y', span: SPAN(0, 0, 10) }], events: [{ what: 'e', kernel: true, span: SPAN(0, 0, 10) }] })],
+      [
+        0,
+        facts({
+          infoGap: [{ type: '悬疑未知', span: SPAN(0, 0, 10) }],
+          foreshadowPlanted: [
+            { hint: 'x', span: SPAN(0, 0, 10) },
+            { hint: 'y', span: SPAN(0, 0, 10) },
+          ],
+          events: [{ what: 'e', kernel: true, span: SPAN(0, 0, 10) }],
+        }),
+      ],
       [1, facts({ infoGap: [{ type: '悬疑未知', span: SPAN(1, 0, 10) }] })],
       [2, facts({ events: [{ what: 'e2', span: SPAN(2, 0, 10) }] })],
     ]),
-    arcs: [{ index: 0, title: null, fromChapter: 0, toChapter: 2, chapterCount: 3, charCount: 3000, origin: 'single' }],
-    derivedText: ['他推开门。「你来了。」她说道。', '雨还在下，山路的尽头一片模糊。', '「走吧。」他说。'].join('\n\n'),
+    arcs: [
+      {
+        index: 0,
+        title: null,
+        fromChapter: 0,
+        toChapter: 2,
+        chapterCount: 3,
+        charCount: 3000,
+        origin: 'single',
+      },
+    ],
+    derivedText: [
+      '他推开门。「你来了。」她说道。',
+      '雨还在下，山路的尽头一片模糊。',
+      '「走吧。」他说。',
+    ].join('\n\n'),
   };
 
   it('书级：章字数分布 / by 型全键列齐 / infoGap 消费 P1b / 伏笔密度 / 铺垫-高潮跨度', () => {
     const payload = computeDeconStats(input);
     expect(payload.book.chapterCount).toBe(3);
     expect(payload.book.charCount).toBe(3000);
-    expect(payload.book.chapterChars).toEqual({ count: 3, min: 800, avg: 1000, max: 1200, sigma: deconDistribution([1000, 1200, 800]).sigma });
+    expect(payload.book.chapterChars).toEqual({
+      count: 3,
+      min: 800,
+      avg: 1000,
+      max: 1200,
+      sigma: deconDistribution([1000, 1200, 800]).sigma,
+    });
     // by 型全键列齐（11+other=12 / 9+other=10 / 7 / 6——零计型在场面）。
     expect(Object.keys(payload.book.hooksByType)).toHaveLength(12);
     expect(Object.keys(payload.book.transitionsByType)).toHaveLength(10);
@@ -416,11 +592,29 @@ describe('computeDeconStats（统计族——AC2 可复算）', () => {
     // 爽点：2 段同在 ch0 → 间隔 [0]；字数 [100, 100]。
     expect(payload.book.highlightCount).toBe(2);
     expect(payload.book.highlightChars).toMatchObject({ count: 2, min: 100, max: 100 });
-    expect(payload.book.highlightIntervalChapters).toEqual({ count: 1, min: 0, avg: 0, max: 0, sigma: 0 });
+    expect(payload.book.highlightIntervalChapters).toEqual({
+      count: 1,
+      min: 0,
+      avg: 0,
+      max: 0,
+      sigma: 0,
+    });
     // 设定段字数分布（ch0 一段 200 字）。
-    expect(payload.book.expositionChars).toEqual({ count: 1, min: 200, avg: 200, max: 200, sigma: 0 });
+    expect(payload.book.expositionChars).toEqual({
+      count: 1,
+      min: 200,
+      avg: 200,
+      max: 200,
+      sigma: 0,
+    });
     // 铺垫-高潮跨度：ch0 钩子 → ch0 kernel（同章兑现=0）；ch2 钩子无后续 kernel 不计。
-    expect(payload.book.hookToKernelChapterSpan).toEqual({ count: 1, min: 0, avg: 0, max: 0, sigma: 0 });
+    expect(payload.book.hookToKernelChapterSpan).toEqual({
+      count: 1,
+      min: 0,
+      avg: 0,
+      max: 0,
+      sigma: 0,
+    });
   });
 
   it('弧级：聚合计数 + 相位分布；style_stats：句长/段落/对话行占比', () => {
@@ -456,7 +650,17 @@ describe('computeDeconStats（统计族——AC2 可复算）', () => {
       chapterChars: [500],
       labelsByChapter: new Map(),
       factsByChapter: new Map(),
-      arcs: [{ index: 0, title: null, fromChapter: 0, toChapter: 0, chapterCount: 1, charCount: 500, origin: 'single' }],
+      arcs: [
+        {
+          index: 0,
+          title: null,
+          fromChapter: 0,
+          toChapter: 0,
+          chapterCount: 1,
+          charCount: 500,
+          origin: 'single',
+        },
+      ],
       derivedText: '只有一句话。',
     });
     expect(payload.book.chapterChars).toEqual({ count: 1, min: 500, avg: 500, max: 500, sigma: 0 });
@@ -478,7 +682,13 @@ maybeDb('runDeconP3b（db 编排——零 LLM 两 unit）', () => {
   });
 
   function seedFacts(): void {
-    const span = (chapterIndex: number): DeconSpan => ({ chapterIndex, charStart: 0, charEnd: 10, paraStart: 0, paraEnd: 1 });
+    const span = (chapterIndex: number): DeconSpan => ({
+      chapterIndex,
+      charStart: 0,
+      charEnd: 10,
+      paraStart: 0,
+      paraEnd: 1,
+    });
     for (let ci = 0; ci < 3; ci++) {
       upsertDeconChapterFacts({
         materialRef: MAT_REF,
@@ -511,14 +721,25 @@ maybeDb('runDeconP3b（db 编排——零 LLM 两 unit）', () => {
       jobId,
       pass: 'p3a',
       unit: '0',
-      payload: { ...empty(), hooks: [{ type: '人物情感钩', span: { chapterIndex: 0, charStart: 0, charEnd: 12, paraStart: 0, paraEnd: 1 } }] },
+      payload: {
+        ...empty(),
+        hooks: [
+          {
+            type: '人物情感钩',
+            span: { chapterIndex: 0, charStart: 0, charEnd: 12, paraStart: 0, paraEnd: 1 },
+          },
+        ],
+      },
       updatedAt: t,
     });
     upsertDeconProduct({
       jobId,
       pass: 'p3a',
       unit: '2',
-      payload: { ...empty(), arcBoundary: { isCandidate: true, confidence: 0.9, signal: '新地图' } },
+      payload: {
+        ...empty(),
+        arcBoundary: { isCandidate: true, confidence: 0.9, signal: '新地图' },
+      },
       updatedAt: t,
     });
   }
@@ -542,15 +763,23 @@ maybeDb('runDeconP3b（db 编排——零 LLM 两 unit）', () => {
     expect(arcsRow?.payload).toMatchObject({
       audit: { source: 'boundary', candidatesTotal: 1, candidatesUsed: 1, arcsMerged: 1 },
     });
-    const arcsPayload = arcsRow?.payload as { arcs: Array<{ fromChapter: number; toChapter: number; origin: string }> };
-    expect(arcsPayload.arcs).toEqual([expect.objectContaining({ fromChapter: 0, toChapter: 2, origin: 'boundary' })]);
+    const arcsPayload = arcsRow?.payload as {
+      arcs: Array<{ fromChapter: number; toChapter: number; origin: string }>;
+    };
+    expect(arcsPayload.arcs).toEqual([
+      expect.objectContaining({ fromChapter: 0, toChapter: 2, origin: 'boundary' }),
+    ]);
     expect(result.stats.arcs).toBe(1);
     expect(result.stats.arcSource).toBe('boundary');
 
     // stats：infoGap 消费 P1b / 伏笔密度 / 钩子计数。
     const statsRow = getDeconProduct(jobId, 'p3b', 'stats');
     const statsPayload = statsRow?.payload as {
-      book: { hooksByType: Record<string, number>; infoGapByType: Record<string, number>; foreshadowPlantedCount: number };
+      book: {
+        hooksByType: Record<string, number>;
+        infoGapByType: Record<string, number>;
+        foreshadowPlantedCount: number;
+      };
       styleStats: { paragraphChars: { count: number } };
     };
     expect(statsPayload.book.hooksByType['人物情感钩']).toBe(1);
@@ -559,8 +788,14 @@ maybeDb('runDeconP3b（db 编排——零 LLM 两 unit）', () => {
     expect(statsPayload.styleStats.paragraphChars.count).toBe(9);
 
     // pass_state 两行 done（outputRef 契约形）。
-    expect(getDeconPassState(jobId, 'p3b', 'arcs')).toMatchObject({ status: 'done', outputRef: 'product:p3b:arcs' });
-    expect(getDeconPassState(jobId, 'p3b', 'stats')).toMatchObject({ status: 'done', outputRef: 'product:p3b:stats' });
+    expect(getDeconPassState(jobId, 'p3b', 'arcs')).toMatchObject({
+      status: 'done',
+      outputRef: 'product:p3b:arcs',
+    });
+    expect(getDeconPassState(jobId, 'p3b', 'stats')).toMatchObject({
+      status: 'done',
+      outputRef: 'product:p3b:stats',
+    });
   });
 
   it('断点重入：全 done 再跑 → skip 零重算（updatedAt 不动）+ done', async () => {
@@ -597,8 +832,12 @@ maybeDb('runDeconP3b（db 编排——零 LLM 两 unit）', () => {
     const stats1 = JSON.stringify(getDeconProduct(jobId, 'p3b', 'stats')?.payload);
 
     // 清产物 + 状态行 → 全重算。
-    getDb().prepare('DELETE FROM closure_decon_product WHERE job_id=? AND pass=?').run(jobId, 'p3b');
-    getDb().prepare('DELETE FROM closure_decon_pass_state WHERE job_id=? AND pass=?').run(jobId, 'p3b');
+    getDb()
+      .prepare('DELETE FROM closure_decon_product WHERE job_id=? AND pass=?')
+      .run(jobId, 'p3b');
+    getDb()
+      .prepare('DELETE FROM closure_decon_pass_state WHERE job_id=? AND pass=?')
+      .run(jobId, 'p3b');
     const rerun = await runDeconP3b(jobId, { readDerivedText: () => DERIVED, now: () => LATER });
     expect(rerun.status).toBe('done');
     expect(JSON.stringify(getDeconProduct(jobId, 'p3b', 'arcs')?.payload)).toBe(arcs1);
@@ -618,7 +857,11 @@ maybeDb('runDeconP3b（db 编排——零 LLM 两 unit）', () => {
       // arcs unit 开跑时翻 pause——同步计算完成落库，stats unit 边界感知停。
       transitionDeconJob(jobId, 'pause');
     });
-    const paused = await runDeconP3b(jobId, { readDerivedText: () => DERIVED, now: () => NOW, notify });
+    const paused = await runDeconP3b(jobId, {
+      readDerivedText: () => DERIVED,
+      now: () => NOW,
+      notify,
+    });
     expect(paused.status).toBe('paused');
     expect(getDeconPassState(jobId, 'p3b', 'arcs')?.status).toBe('done');
     expect(getDeconProduct(jobId, 'p3b', 'stats')).toBeNull();
@@ -653,13 +896,14 @@ maybeDb('runDeconP3b（db 编排——零 LLM 两 unit）', () => {
   });
 });
 
-beforeAll(() => {
+beforeAll(async () => {
   if (sqliteUsable) {
     rmBestEffort(TEST_HOME);
     getDb();
+    await openFixtureOwner();
   }
 });
 
-afterAll(() => {
-  clean();
+afterAll(async () => {
+  await clean();
 });

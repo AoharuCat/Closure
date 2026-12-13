@@ -1,7 +1,20 @@
 import { z } from 'zod';
-import { type SceneGraph, promiseBeatKindSchema, manipulationDirectiveSchema, vadTripleSchema } from './creative-fields';
+import {
+  type SceneGraph,
+  promiseBeatKindSchema,
+  manipulationDirectiveSchema,
+  vadTripleSchema,
+  spatialTransitionSchema,
+} from './creative-fields';
+import { sceneAuthoredBySchema, sceneCraftBlueprintSchema } from './screenwritingBlueprint';
 import { isSceneInEpisode } from './scene-graph-analytics';
 import { storyDecisionSchema } from './story-decision';
+import {
+  preflightStaleWarningSchema,
+  requiredToolCheckSpecSchema,
+  worldSimulationSheetSchema,
+} from './world-sim-precheck';
+import { sceneAgendaSubtextItemSchema, undercurrentCollisionItemSchema } from './world-sim-v2';
 
 // ── Story 4.0 写章战术链段：ChapterBrief 10 段 schema（design §3 / conclusions §3.9）──
 //
@@ -37,7 +50,18 @@ import { storyDecisionSchema } from './story-decision';
 // state-at-T 占位（状态引擎 6.6 未建——shape 待 6.6，此处 unknown 不造假）。
 export const briefPlotPointSchema = z.object({
   sceneId: z.string(),
+  title: z.string().optional(),
+  summary: z.string().optional(),
   continuity: z.string().optional(),
+  spanRole: z.enum(['start', 'continue', 'close']).optional(),
+  outcomeType: z.string().optional(),
+  pacingRole: z.string().optional(),
+  role: z.enum(['normal', 'core-anchor', 'secondary-anchor', 'fork-point']).optional(),
+  assetRefs: z.array(z.string().min(1)).optional(),
+  location_refs: z.array(z.string().min(1)).optional(),
+  spatialTransition: spatialTransitionSchema.optional(),
+  craftBlueprint: sceneCraftBlueprintSchema.optional(),
+  authoredBy: sceneAuthoredBySchema.optional(),
   stateAtT: z.unknown().optional(),
 });
 export type BriefPlotPoint = z.infer<typeof briefPlotPointSchema>;
@@ -100,12 +124,87 @@ export type BriefEmotionTarget = z.infer<typeof briefEmotionTargetSchema>;
 // 自动直达 draft-writer（schema 字段路线，mirror emotionTarget）+ arc-emergence {{chapterBrief}} 对照位。
 export const briefCharacterProgressionSchema = z.object({
   characterId: z.string().min(1),
-  characterName: z.string().optional(),   // join asset_cards 解析显示名（写手可读）
+  characterName: z.string().optional(), // join asset_cards 解析显示名（写手可读）
   from: z.string(),
   to: z.string(),
-  turningPoint: z.string().optional(),    // 本章命中的 growth_curve 转折点原文（设计语境）
+  turningPoint: z.string().optional(), // 本章命中的 growth_curve 转折点原文（设计语境）
 });
 export type BriefCharacterProgression = z.infer<typeof briefCharacterProgressionSchema>;
+
+/** 高潮/反转后的结局反馈四重奏（直接收益 / 精神破质疑 / 分层失态烘托 / 伏笔延续）。 */
+export const briefPayoffSettlementSchema = z.object({
+  directGain: z.string().optional(),
+  spiritualFeedback: z.string().optional(),
+  reactionTiers: z.array(z.string().min(1)).optional(),
+  residualThread: z.string().optional(),
+});
+export type BriefPayoffSettlement = z.infer<typeof briefPayoffSettlementSchema>;
+
+/** M10 中观高潮与转折落点规划（100% additive optional，向后兼容既有 brief）。 */
+export const briefClimaxAndTwistPlanSchema = z.object({
+  buildMode: z.string().optional(),
+  accumulatedChips: z.array(z.string().min(1)).optional(),
+  twistMechanism: z.string().optional(),
+  solutionForeshadowRef: z.string().optional(),
+  payoffSettlement: briefPayoffSettlementSchema.optional(),
+});
+export type BriefClimaxAndTwistPlan = z.infer<typeof briefClimaxAndTwistPlanSchema>;
+
+// ── Wave 8B：微观空间战术包（Micro Spatial Tactical Packet，默认 ≤ 1400 chars，0 地图项目为 undefined）──
+export const MICRO_SPATIAL_TACTICAL_PACKET_DEFAULT_MAX_CHARS = 1400;
+
+export const microSpatialNeighborSchema = z.object({
+  objectId: z.string().min(1),
+  title: z.string().min(1),
+  passageKind: z.string().min(1),
+  direction: z.enum(['forward', 'bidirectional']),
+  passableStatus: z.enum(['open', 'conditional', 'sealed_or_destroyed', 'unknown']),
+  conditionNote: z.string().optional(),
+  travelEstimate: z.string().optional(),
+});
+export type MicroSpatialNeighbor = z.infer<typeof microSpatialNeighborSchema>;
+
+export const microSpatialNearbyCharacterSchema = z.object({
+  characterId: z.string().min(1),
+  name: z.string().min(1),
+  distanceHops: z.number().int().nonnegative(),
+  relationHint: z.string().optional(),
+});
+export type MicroSpatialNearbyCharacter = z.infer<typeof microSpatialNearbyCharacterSchema>;
+
+export const microSpatialActiveLocationSchema = z.object({
+  objectId: z.string().min(1),
+  locationId: z.string().optional(),
+  title: z.string().min(1),
+  kind: z.string().min(1),
+  hierarchyPath: z.array(z.string()),
+  sensoryAnchor: z.string().optional(),
+  tacticalTraits: z.array(z.string()).optional(),
+  controllingFaction: z.string().optional(),
+  damageOrStoryState: z.string().optional(),
+  customTableMetrics: z.array(z.string()).optional(),
+  oneHopNeighbors: z.array(microSpatialNeighborSchema).max(8),
+  nearbyCharacters: z.array(microSpatialNearbyCharacterSchema).max(8),
+});
+export type MicroSpatialActiveLocation = z.infer<typeof microSpatialActiveLocationSchema>;
+
+export const microSpatialArrivalTransitionSchema = z.object({
+  fromTitle: z.string(),
+  toTitle: z.string(),
+  routeSummary: z.string(),
+  alertLevel: z.enum(['ok', 'info_override', 'warning_teleport']),
+  note: z.string().optional(),
+});
+export type MicroSpatialArrivalTransition = z.infer<typeof microSpatialArrivalTransitionSchema>;
+
+export const microSpatialTacticalPacketSchema = z.object({
+  mapRevision: z.number().int().nonnegative(),
+  povMode: z.enum(['author', 'reader', 'character']),
+  activeLocations: z.array(microSpatialActiveLocationSchema).max(4),
+  arrivalTransitions: z.array(microSpatialArrivalTransitionSchema).max(4),
+  fogBoundaries: z.array(z.string()).max(6).optional(),
+});
+export type MicroSpatialTacticalPacket = z.infer<typeof microSpatialTacticalPacketSchema>;
 
 // ── #readiness status 就绪阶梯（Story 4.1 §3.2 / conclusions §3.9）──
 //
@@ -195,7 +294,9 @@ export const chapterBriefSchema = z.object({
   promiseTasks: z.array(briefPromiseTaskSchema).optional(),
   // #8 未决决策警告（2.6 StoryDecision ADR open；4.1 Step 3 收紧 shape——storyDecisionSchema.pick
   //   {id,summary,risk}：brief-compiler filter status:'open' + relatedEpisodeId 命中本章 / 全局 open）
-  openDecisions: z.array(storyDecisionSchema.pick({ id: true, summary: true, risk: true })).optional(),
+  openDecisions: z
+    .array(storyDecisionSchema.pick({ id: true, summary: true, risk: true }))
+    .optional(),
   // #10 情绪目标（charter #2，Closure 独有；E5 深化）
   emotionTarget: briefEmotionTargetSchema.optional(),
   // #manipulationDirectives（Story 6.3：Director 产 via InfoReleaseMap → brief-compiler compileInfoRelease 注入；
@@ -226,10 +327,38 @@ export const chapterBriefSchema = z.object({
     )
     .min(1)
     .optional(),
+  // ── Wave 4 Block 1（L0/L1/L2 写前预装、局势推演门与 Phase 1 必查清单）──
+  // Omission over Stub：全空工程或第 1 章冷启无数据时省略，避免占位废话；每项均有紧缩字符预算。
+  preloadedSections: z
+    .object({
+      atlas: z.string().min(1).optional(),
+      timeHorizon: z.string().min(1).optional(),
+      episodeAnchors: z.string().min(1).optional(),
+      curves: z.string().min(1).optional(),
+      canonAndTerms: z.string().min(1).optional(),
+      namingContext: z.string().min(1).optional(),
+      feedbackAndMemory: z.string().min(1).optional(),
+    })
+    .optional(),
+  worldSimulationSheet: worldSimulationSheetSchema.optional(),
+  spatialTacticalPacket: microSpatialTacticalPacketSchema.optional(),
+  // ── Wave 9A（世界模拟系统 V2：写前暗流碰撞与在场活棋手潜台词卡）──
+  // Omission over Stub + 二态 .min(1).optional()：缺失 = 无命中碰撞/无在场 S/A 棋手；拒收空 `[]`。
+  /** 世界暗流碰撞简报（纯代码筛选预计撞击本章的 Top 4 活跃暗流/将抵涟漪，字符预算 ≤ 900 字）。 */
+  undercurrentCollisions: z.array(undercurrentCollisionItemSchema).min(1).optional(),
+  /** 在场 S/A 活棋手明暗潜台词卡（含优势筹码、认知盲区与戏剧错位，字符预算 ≤ 1200 字）。 */
+  sceneAgendaSubtexts: z.array(sceneAgendaSubtextItemSchema).min(1).optional(),
+  requiredToolCheckSpecs: z.array(requiredToolCheckSpecSchema).optional(),
+  preflightStaleWarnings: z.array(preflightStaleWarningSchema).min(1).optional(),
+  climaxAndTwistPlan: briefClimaxAndTwistPlanSchema.optional(),
   // #readiness 就绪阶梯（4.1 §3.2）：brief-compiler 产 chapter_brief 时填；运行时 gate 据此阻断交接。
   // additive optional——4.0 既有 brief（无 readiness）仍合法（gate 入口调 computeReadiness 现算补上）。
   readiness: briefReadinessSchema.optional(),
 });
+
+export type ChapterBriefPreloadedSections = NonNullable<
+  z.infer<typeof chapterBriefSchema>['preloadedSections']
+>;
 
 export type ChapterBrief = z.infer<typeof chapterBriefSchema>;
 
@@ -248,7 +377,10 @@ export type ChapterBrief = z.infer<typeof chapterBriefSchema>;
 // brief-compiler `compilePlotPoints` + 本处 readiness `episodeHasScenes` + `selectScenesForEpisode` 三处共用。
 
 /** 本章 episode 是否在 scene_graph 中有匹配场（episodeId 直挂或 presentationSpans M:N 命中）。 */
-function episodeHasScenes(sceneGraph: SceneGraph | undefined, episodeId: string | undefined): boolean {
+function episodeHasScenes(
+  sceneGraph: SceneGraph | undefined,
+  episodeId: string | undefined,
+): boolean {
   if (!sceneGraph || !episodeId) return false;
   return sceneGraph.nodes.some((n) => isSceneInEpisode(n, episodeId));
 }

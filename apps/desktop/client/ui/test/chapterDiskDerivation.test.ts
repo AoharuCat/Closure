@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { deriveChaptersFromDisk } from '../src/shared/store/chapterDiskDerivation';
-import type { FileTreeEntry } from '@orison/shared-contracts';
+import type { FileTreeEntry } from '@closure/shared-contracts';
 
 /**
  * dogfood R2 #107 / R1.1：磁盘派生排序提取至 shared-contracts `chapter-ordering.ts`
@@ -30,11 +30,14 @@ function makeTree(files: Array<{ name: string; content: string }>): FileTreeEntr
 }
 
 function mockApi(files: Array<{ name: string; content: string }>): void {
-  (window as any).orisonDesktop = {
-    readDirectory: vi.fn(async () => makeTree(files)),
-    readFile: vi.fn(async (fullPath: string) =>
-      files.find((f) => fullPath.endsWith(`/${f.name}`))?.content ?? null,
-    ),
+  (window as any).closureDesktop = {
+    fs: {
+      readDirectory: vi.fn(async () => makeTree(files)),
+      readFile: vi.fn(
+        async (fullPath: string) =>
+          files.find((f) => fullPath.endsWith(`/${f.name}`))?.content ?? null,
+      ),
+    },
   };
 }
 
@@ -47,7 +50,7 @@ function sortOrders(chapters: Awaited<ReturnType<typeof deriveChaptersFromDisk>>
 }
 
 afterEach(() => {
-  delete (window as any).orisonDesktop;
+  delete (window as any).closureDesktop;
   vi.restoreAllMocks();
 });
 
@@ -55,7 +58,10 @@ describe('deriveChaptersFromDisk — 排序契约（chapter-ordering 单源提�
   it('顺序密集 order 0,1,2 → 位置===order', async () => {
     mockApi([
       { name: '第02章-夜行.md', content: '---\norder: 1\n---\n\n# 夜行\n\n正文。' },
-      { name: '第01章-挖出来的是什么.md', content: '---\norder: 0\n---\n\n# 挖出来的是什么\n\n正文。' },
+      {
+        name: '第01章-挖出来的是什么.md',
+        content: '---\norder: 0\n---\n\n# 挖出来的是什么\n\n正文。',
+      },
       { name: '第03章-回声.md', content: '---\norder: 2\n---\n\n# 回声\n\n正文。' },
     ]);
     const chapters = await deriveChaptersFromDisk('/proj');
@@ -124,7 +130,9 @@ describe('deriveChaptersFromDisk — 排序契约（chapter-ordering 单源提�
         status: 'final' as const,
         summary: '已有摘要',
         summarySource: 'user' as const,
-        sections: [{ id: '第1章_main', sortOrder: 0, contentFile: 'chapters/第1章.md', wordCount: 99 }],
+        sections: [
+          { id: '第1章_main', sortOrder: 0, contentFile: 'chapters/第1章.md', wordCount: 99 },
+        ],
       },
     ];
     const chapters = await deriveChaptersFromDisk('/proj', existing);
@@ -139,12 +147,13 @@ describe('deriveChaptersFromDisk — 排序契约（chapter-ordering 单源提�
   });
 
   it('chapters 目录不存在 → []（空项目态，#107 首章场景的起点）', async () => {
-    (window as any).orisonDesktop = {
-      readDirectory: vi.fn(async () => []),
-      readFile: vi.fn(async () => null),
+    (window as any).closureDesktop = {
+      fs: { readDirectory: vi.fn(async () => []), readFile: vi.fn(async () => null) },
     };
-    expect(await deriveChaptersFromDisk('/proj', [
-      { id: '旧章', title: 'T', sortOrder: 0, status: 'draft', sections: [] },
-    ] as any)).toEqual([]);
+    expect(
+      await deriveChaptersFromDisk('/proj', [
+        { id: '旧章', title: 'T', sortOrder: 0, status: 'draft', sections: [] },
+      ] as any),
+    ).toEqual([]);
   });
 });

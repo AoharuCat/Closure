@@ -4,7 +4,7 @@ import {
   castDeclarationSchema,
   castMentionedEntrySchema,
   castPresentEntrySchema,
-} from '../src';
+} from '../src/agent-tools';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Story 8.7 S1：写手出场申报契约（design §2.1）。三态覆盖：合法（含归属字段/最简空名单）/
@@ -16,14 +16,8 @@ describe('castDeclarationSchema', () => {
   it('合法申报：梗概 + 登场（含归属卡）+ 提及（含新称呼归属）', () => {
     const parsed = castDeclarationSchema.parse({
       synopsis: '李玄在藏经阁发现三师叔的私印，决定夜探师门档案房。',
-      present: [
-        { name: '李玄' },
-        { name: '三师叔', card: '李慕山' },
-      ],
-      mentioned: [
-        { name: '老祖' },
-        { name: '小师妹', belongsTo: '苏晚晴' },
-      ],
+      present: [{ name: '李玄' }, { name: '三师叔', card: '李慕山' }],
+      mentioned: [{ name: '老祖' }, { name: '小师妹', belongsTo: '苏晚晴' }],
     });
     expect(parsed.synopsis).toContain('藏经阁');
     expect(parsed.present).toHaveLength(2);

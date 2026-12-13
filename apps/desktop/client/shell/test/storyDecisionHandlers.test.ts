@@ -1,20 +1,112 @@
 /**
- * Story 2.6 story_decisions_update shell handler tests (mirror genreContractHandlers.test.ts).
+ * Story 2.6 story_decisions_update shell handler tests.
  *
- * Locks：三档落盘（autoApply 直写走 applyFieldPatchesWithSkipped 单写路径 / 缺省产 field_patch
- * envelope 人审）+ staging dry-run 守卫早反馈（supersede 目标不存在 / user-source 无 force）+
- * dangling supersededBy warnings 回 tool output + corrupt refuse。
+ * Locks: native formal source apply path (applyFieldPatchesWithSkipped),
+ * author-only protection (refusing source:'user' and force:true from model tool),
+ * staging dry-run guards (missing supersede target / dropping user-source decision),
+ * dangling supersededBy warnings in output, corrupt-project refusal, and schema rejection.
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-vi.mock('@orison/desktop-local-bff', () => ({
+import { createHash } from 'node:crypto';
+vi.mock('../main/runtime/nativeChapterSourceReceipt', async (importOriginal) => {
+  const actual =
+    await importOriginal<typeof import('../main/runtime/nativeChapterSourceReceipt')>();
+  const bff = await import('../main/sync');
+  const readDoc = (projectDir: string) => {
+    const doc = bff.loadProject(projectDir);
+    if (!doc) throw new Error('无法读取项目文档');
+    return doc;
+  };
+  return {
+    ...actual,
+    readNativeChapterProjectDocument: (projectDir: string) => readDoc(projectDir),
+    readNativeChapterProjectDocumentWithSha: (projectDir: string) => {
+      const doc = readDoc(projectDir);
+      const text = JSON.stringify(doc);
+      const sha256 = createHash('sha256').update(text).digest('hex');
+      return {
+        doc,
+        sha256,
+        source: {
+          sha256,
+          fingerprint: {
+            dev: '0',
+            ino: '0',
+            size: String(Buffer.byteLength(text)),
+            mtimeNs: '0',
+            ctimeNs: '0',
+          },
+        },
+      };
+    },
+  };
+});
+
+vi.mock('../main/ipc/toolHandlers/nativeFormalSourceApply', () => ({
+  applyNativeFormalSource: async (
+    ctx: { projectDir: string },
+    toolId: string,
+    _targets: unknown,
+    perform: (writer: {
+      before: { doc: unknown; sha256: string; source: unknown };
+      assertCurrent: () => Promise<void>;
+      markEffectStarted: () => void;
+      recordMutation: (m: unknown) => Promise<void>;
+    }) => Promise<{ output: string; metadata?: Record<string, unknown>; noEffect?: true }>,
+  ) => {
+    let started = false;
+    try {
+      const { readNativeChapterProjectDocumentWithSha } = await import(
+        '../main/runtime/nativeChapterSourceReceipt'
+      );
+      const before = readNativeChapterProjectDocumentWithSha(ctx.projectDir);
+      const result = await perform({
+        before,
+        assertCurrent: async () => undefined,
+        markEffectStarted: () => {
+          started = true;
+        },
+        recordMutation: async () => undefined,
+      });
+      if (result.noEffect && !started) {
+        return {
+          title: toolId,
+          output: result.output,
+          metadata: { ok: true, ...result.metadata, applied: false },
+        };
+      }
+      return {
+        title: toolId,
+        output: result.output,
+        metadata: { ...result.metadata, ok: true, applied: true },
+      };
+    } catch (error) {
+      const reason = error instanceof Error ? error.message : String(error);
+      return {
+        title: toolId,
+        output: started
+          ? `写入结果尚未完整确认：${reason}。`
+          : `写入被拒，尚未修改内容：${reason}。`,
+        metadata: {
+          ok: false,
+          applied: false,
+          reason,
+          ...(started ? { possiblePartialEffect: true } : {}),
+        },
+      };
+    }
+  },
+}));
+
+vi.mock('../main/sync', () => ({
   loadProject: vi.fn(() => ({ meta: { name: 'P' }, novel: { chapters: [] } })),
   applyFieldPatchesWithSkipped: vi.fn(() => {
     throw new Error('unexpected: tests override per-case');
   }),
 }));
 
-import { loadProject, applyFieldPatchesWithSkipped } from '@orison/desktop-local-bff';
+import { loadProject, applyFieldPatchesWithSkipped } from '../main/sync';
 import { storyDecisionsUpdateHandler } from '../main/ipc/toolHandlers/storyDecisionHandlers';
 
 const ctx = (params: Record<string, unknown>, projectDir = '/proj') => ({
@@ -26,93 +118,167 @@ const ctx = (params: Record<string, unknown>, projectDir = '/proj') => ({
 
 const REGISTER_ACTION = {
   op: 'register',
-  decision: { id: 'd1', summary: '女主真背叛', reason: '妹妹被挟持', risk: '铺垫不足读者弃书', status: 'open', source: 'user' },
+  decision: {
+    id: 'd1',
+    summary: '女主真背叛',
+    reason: '妹妹被挟持',
+    risk: '铺垫不足读者弃书',
+    status: 'open',
+  },
 };
 
-function docWithDecisions(decisions: unknown[] | undefined) {
+function docWithDecisions(decisions: unknown[] | undefined, version = 1) {
   return {
-    meta: { name: 'P' },
-    novel: decisions === undefined ? { chapters: [] } : { chapters: [], story_decisions: decisions },
+    meta: { name: 'P', version },
+    novel:
+      decisions === undefined ? { chapters: [] } : { chapters: [], story_decisions: decisions },
   };
 }
 
 describe('storyDecisionsUpdateHandler (Story 2.6)', () => {
   beforeEach(() => {
-    vi.mocked(loadProject).mockReturnValue(docWithDecisions([]) as any);
+    vi.mocked(loadProject).mockReturnValue(docWithDecisions([], 1) as any);
     vi.mocked(applyFieldPatchesWithSkipped).mockReset();
   });
 
-  it('缺省（suggest 档）：register -> 产 story_decisions field_patch envelope（actions 重放语义）', async () => {
-    const res = await storyDecisionsUpdateHandler(ctx({ actions: [REGISTER_ACTION] }));
-    expect(res.metadata?.type).toBe('field_patch');
-    expect(res.metadata?.field).toBe('story_decisions');
-    expect(res.metadata?.action).toBe('set');
-    const data = res.metadata?.data as { actions: unknown[]; force?: boolean };
-    // request schema parse 后 decision 带 zod defaults（alternatives: [] 等），比较解析后 shape。
-    expect(data.actions).toHaveLength(1);
-    expect((data.actions[0] as { op: string; decision: { id: string; status: string; source: string; alternatives: string[] } })).toMatchObject({
-      op: 'register',
-      decision: { id: 'd1', status: 'open', source: 'user', alternatives: [] },
+  it('agent source register -> 经 applyFieldPatchesWithSkipped 落盘并回 actionCount', async () => {
+    vi.mocked(applyFieldPatchesWithSkipped).mockImplementation(() => {
+      vi.mocked(loadProject).mockReturnValue(
+        docWithDecisions(
+          [{ ...REGISTER_ACTION.decision, createdAt: '2026-08-16T00:00:00Z' }],
+          2,
+        ) as any,
+      );
+      return { applied: docWithDecisions([], 2), skipped: [] } as any;
     });
-    expect(data.force).toBeUndefined();
-    expect(applyFieldPatchesWithSkipped).not.toHaveBeenCalled();
-  });
-
-  it('autoApply=true：走 applyFieldPatchesWithSkipped 单写路径（field story_decisions + actions 透传）', async () => {
-    vi.mocked(applyFieldPatchesWithSkipped).mockReturnValue({
-      applied: docWithDecisions([{ ...REGISTER_ACTION.decision, createdAt: '2026-08-16T00:00:00Z' }]),
-      skipped: [],
-    } as any);
-    const res = await storyDecisionsUpdateHandler(ctx({ actions: [REGISTER_ACTION], autoApply: true }));
+    const res = await storyDecisionsUpdateHandler(ctx({ actions: [REGISTER_ACTION] }));
     expect(applyFieldPatchesWithSkipped).toHaveBeenCalledTimes(1);
     const call = vi.mocked(applyFieldPatchesWithSkipped).mock.calls[0];
     expect(call[1].patches[0].field).toBe('story_decisions');
-    const passed = (call[1].patches[0].data as { actions: Array<{ op: string; decision: { id: string } }> }).actions;
-    expect(passed).toHaveLength(1);
-    expect(passed[0].op).toBe('register');
-    expect(passed[0].decision.id).toBe('d1');
+    const passed = call[1].patches[0].data as {
+      actions: Array<{ op: string; decision: { id: string; source: string } }>;
+      force: boolean;
+    };
+    expect(passed.actions).toHaveLength(1);
+    expect(passed.actions[0].op).toBe('register');
+    expect(passed.actions[0].decision.id).toBe('d1');
+    expect(passed.actions[0].decision.source).not.toBe('user');
+    expect(passed.force).toBe(false);
     expect(res.metadata?.applied).toBe(true);
+    expect(res.metadata?.actionCount).toBe(1);
   });
 
-  it('staging dry-run 守卫早反馈：supersede 目标不存在 -> rejected（不产 envelope 不写盘）', async () => {
-    const res = await storyDecisionsUpdateHandler(ctx({
-      actions: [{ op: 'supersede', oldId: 'ghost', decision: { id: 'd2', summary: 's', reason: 'r', risk: 'k', status: 'decided' } }],
-    }));
-    expect(res.metadata?.type).toBeUndefined();
+  it('模型工具自授 source:user -> 拒绝（genuine-author-entry-required）且不写盘', async () => {
+    const res = await storyDecisionsUpdateHandler(
+      ctx({
+        actions: [{ op: 'register', decision: { ...REGISTER_ACTION.decision, source: 'user' } }],
+      }),
+    );
+    expect(res.metadata).toMatchObject({
+      ok: false,
+      applied: false,
+      reason: 'genuine-author-entry-required',
+    });
+    expect(res.output).toContain('不能自授作者身份');
+    expect(applyFieldPatchesWithSkipped).not.toHaveBeenCalled();
+  });
+
+  it('staging dry-run 守卫早反馈：supersede 目标不存在 -> rejected（不写盘）', async () => {
+    const res = await storyDecisionsUpdateHandler(
+      ctx({
+        actions: [
+          {
+            op: 'supersede',
+            oldId: 'ghost',
+            decision: { id: 'd2', summary: 's', reason: 'r', risk: 'k', status: 'decided' },
+          },
+        ],
+      }),
+    );
+    expect(res.metadata?.applied).toBe(false);
     expect(res.output).toContain('被守卫拒绝');
     expect(applyFieldPatchesWithSkipped).not.toHaveBeenCalled();
   });
 
   it('user-source 保护：drop 作者拍板决策无 force -> 守卫拒', async () => {
-    vi.mocked(loadProject).mockReturnValue(docWithDecisions([
-      { id: 'd1', summary: '作者拍板', reason: 'r', risk: 'k', status: 'decided', source: 'user', createdAt: '2026-08-01T00:00:00Z' },
-    ]) as any);
-    const res = await storyDecisionsUpdateHandler(ctx({
-      actions: [{ op: 'drop', id: 'd1', reason: 'AI 擅自弃' }],
-    }));
+    vi.mocked(loadProject).mockReturnValue(
+      docWithDecisions([
+        {
+          id: 'd1',
+          summary: '作者拍板',
+          reason: 'r',
+          risk: 'k',
+          status: 'decided',
+          source: 'user',
+          createdAt: '2026-08-01T00:00:00Z',
+        },
+      ]) as any,
+    );
+    const res = await storyDecisionsUpdateHandler(
+      ctx({
+        actions: [{ op: 'drop', id: 'd1', reason: 'AI 擅自弃' }],
+      }),
+    );
     expect(res.output).toContain('被守卫拒绝');
+    expect(applyFieldPatchesWithSkipped).not.toHaveBeenCalled();
   });
 
-  it('user-source 保护：force=true -> dry-run 过 -> 产 envelope（force 随 data 走）', async () => {
-    vi.mocked(loadProject).mockReturnValue(docWithDecisions([
-      { id: 'd1', summary: '作者拍板', reason: 'r', risk: 'k', status: 'decided', source: 'user', createdAt: '2026-08-01T00:00:00Z' },
-    ]) as any);
-    const res = await storyDecisionsUpdateHandler(ctx({
-      actions: [{ op: 'drop', id: 'd1', reason: '作者本人确认放弃' }],
-      force: true,
-    }));
-    expect(res.metadata?.type).toBe('field_patch');
-    expect((res.metadata?.data as { force?: boolean }).force).toBe(true);
+  it('user-source 保护：模型工具传 force=true -> 拒绝（genuine-author-entry-required）', async () => {
+    vi.mocked(loadProject).mockReturnValue(
+      docWithDecisions([
+        {
+          id: 'd1',
+          summary: '作者拍板',
+          reason: 'r',
+          risk: 'k',
+          status: 'decided',
+          source: 'user',
+          createdAt: '2026-08-01T00:00:00Z',
+        },
+      ]) as any,
+    );
+    const res = await storyDecisionsUpdateHandler(
+      ctx({
+        actions: [{ op: 'drop', id: 'd1', reason: '试图提权' }],
+        force: true,
+      }),
+    );
+    expect(res.metadata).toMatchObject({
+      ok: false,
+      applied: false,
+      reason: 'genuine-author-entry-required',
+    });
+    expect(applyFieldPatchesWithSkipped).not.toHaveBeenCalled();
   });
 
   it('dangling supersededBy（盘上遗留）-> warnings 回 tool output', async () => {
-    vi.mocked(loadProject).mockReturnValue(docWithDecisions([
-      { id: 'd1', summary: 's', reason: 'r', risk: 'k', status: 'superseded', supersededBy: 'ghost', createdAt: '2026-08-01T00:00:00Z' },
-    ]) as any);
-    const res = await storyDecisionsUpdateHandler(ctx({
-      actions: [{ op: 'register', decision: { id: 'd2', summary: '新决策', reason: 'r', risk: 'k', status: 'open' } }],
-    }));
-    expect(res.output).toContain('警告');
+    const existing = [
+      {
+        id: 'd1',
+        summary: 's',
+        reason: 'r',
+        risk: 'k',
+        status: 'superseded',
+        supersededBy: 'ghost',
+        createdAt: '2026-08-01T00:00:00Z',
+      },
+    ];
+    vi.mocked(loadProject).mockReturnValue(docWithDecisions(existing, 1) as any);
+    vi.mocked(applyFieldPatchesWithSkipped).mockImplementation(() => {
+      vi.mocked(loadProject).mockReturnValue(docWithDecisions(existing, 2) as any);
+      return { applied: docWithDecisions(existing, 2), skipped: [] } as any;
+    });
+    const res = await storyDecisionsUpdateHandler(
+      ctx({
+        actions: [
+          {
+            op: 'register',
+            decision: { id: 'd2', summary: '新决策', reason: 'r', risk: 'k', status: 'open' },
+          },
+        ],
+      }),
+    );
+    expect(res.output).toContain('悬空引用');
     expect(res.output).toContain('ghost');
   });
 
@@ -120,21 +286,22 @@ describe('storyDecisionsUpdateHandler (Story 2.6)', () => {
     vi.mocked(loadProject).mockReturnValue(null);
     const res = await storyDecisionsUpdateHandler(ctx({ actions: [REGISTER_ACTION] }));
     expect(res.output).toContain('被拒');
-    expect(res.output).toContain('无法读取');
+    expect(applyFieldPatchesWithSkipped).not.toHaveBeenCalled();
   });
 
-  it('schema 拒：空 actions -> invalid request shape', async () => {
+  it('schema 拒：空 actions -> 被拒', async () => {
     const res = await storyDecisionsUpdateHandler(ctx({ actions: [] }));
-    expect(res.output).toContain('请求格式无效');
+    expect(res.output).toContain('创作决策更新被拒');
   });
 
-  it('auto 档 applyFieldPatchesWithSkipped 抛（守卫在写路径重判拒）-> 不崩，错误文案回 output', async () => {
+  it('applyFieldPatchesWithSkipped 抛 -> 不崩，错误文案回 output', async () => {
     vi.mocked(applyFieldPatchesWithSkipped).mockImplementation(() => {
       throw new Error('决策 d1 是作者拍板--放弃须显式 force');
     });
-    const res = await storyDecisionsUpdateHandler(ctx({ actions: [REGISTER_ACTION], autoApply: true }));
+    const res = await storyDecisionsUpdateHandler(
+      ctx({ actions: [REGISTER_ACTION], autoApply: true }),
+    );
     expect(res.metadata?.applied).toBe(false);
-    expect(res.output).toContain('失败');
     expect(res.output).toContain('force');
   });
 });

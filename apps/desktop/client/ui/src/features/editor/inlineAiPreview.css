@@ -1,0 +1,287 @@
+/* Scoped styles for BubbleToolbar inline AI actions & Tiptap inline AI preview bar.
+ * Strictly uses design tokens from shared/styles/tokens.css (0 raw colors, 0 bare z-index). */
+
+.bubble-toolbar-shell {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2xs);
+  padding: var(--space-2xs) var(--space-xs);
+  background: var(--surface-container-highest);
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-sm);
+  box-shadow: var(--shadow-soft);
+}
+
+.bubble-toolbar-shell.closure-bubble-toolbar {
+  animation: closure-scale-fade var(--duration-faster) var(--curve-decelerate-max) both;
+}
+
+.bubble-toolbar-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-3xs);
+}
+
+.bubble-toolbar-divider {
+  width: 1px;
+  height: 18px;
+  margin-inline: var(--space-3xs);
+  background: var(--outline-variant);
+  flex-shrink: 0;
+}
+
+.bubble-toolbar-ai-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 26px;
+  padding-inline: var(--space-xs);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-2xs);
+  background: var(--surface-container-low);
+  color: var(--on-surface);
+  font-size: var(--fontSizeBase200, 12px);
+  font-weight: 500;
+  cursor: pointer;
+  white-space: nowrap;
+  transition:
+    background var(--duration-faster) var(--curve-decelerate-max),
+    border-color var(--duration-faster) var(--curve-decelerate-max);
+}
+
+.bubble-toolbar-ai-btn:hover:not(:disabled) {
+  background: var(--hover-overlay);
+  border-color: var(--accent);
+}
+
+.bubble-toolbar-ai-btn.is-active {
+  background: var(--active-indicator);
+  border-color: var(--accent);
+  color: var(--accent-strong);
+}
+
+.bubble-toolbar-ai-btn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.bubble-toolbar-custom-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2xs);
+  padding-top: var(--space-3xs);
+  border-top: 1px solid var(--border-faint);
+}
+
+.bubble-toolbar-custom-input {
+  flex: 1 1 200px;
+  min-width: 160px;
+  height: 26px;
+  padding: 2px var(--space-xs);
+  border: 1px solid var(--input-border);
+  border-radius: var(--radius-2xs);
+  background: var(--input-bg-focus);
+  color: var(--input-text);
+  font-size: var(--fontSizeBase200, 12px);
+}
+
+.bubble-toolbar-custom-input:focus {
+  outline: none;
+  border-color: var(--input-border-focus);
+}
+
+.tiptap-toolbar-ai-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 26px;
+  padding-inline: var(--space-xs);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-2xs);
+  background: var(--surface-container-lowest);
+  color: var(--on-surface);
+  font-size: var(--fontSizeBase200, 12px);
+  font-weight: 500;
+  cursor: pointer;
+  white-space: nowrap;
+  transition:
+    background var(--duration-faster) var(--curve-decelerate-max),
+    border-color var(--duration-faster) var(--curve-decelerate-max);
+}
+
+.tiptap-toolbar-ai-btn:hover:not(:disabled) {
+  background: var(--hover-overlay);
+  border-color: var(--accent);
+}
+.tiptap-toolbar-ai-btn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.inline-ai-preview-bar {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xs);
+  padding: var(--space-xs) var(--space-md);
+  border-bottom: 1px solid var(--border-default);
+  background: var(--notice-bg);
+}
+
+.inline-ai-preview-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--space-xs);
+}
+
+.inline-ai-preview-title {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2xs);
+  font-size: var(--fontSizeBase200, 12px);
+  font-weight: 600;
+  color: var(--on-surface);
+}
+
+.inline-ai-preview-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2xs);
+}
+
+.inline-ai-preview-diff {
+  padding: var(--space-xs) var(--space-sm);
+  border-radius: var(--radius-sm);
+  background: var(--surface-container-lowest);
+  border: 1px solid var(--border-subtle);
+  font-family: var(--reading-font-family);
+  font-size: var(--fontSizeBase300, 13px);
+  line-height: 1.65;
+  color: var(--on-surface);
+  white-space: pre-wrap;
+  max-height: 180px;
+  overflow-y: auto;
+}
+
+.inline-ai-diff-del {
+  background: var(--diff-remove-bg-strong);
+  color: var(--error);
+  text-decoration: line-through;
+  border-radius: var(--radius-2xs);
+  padding-inline: 2px;
+}
+
+.inline-ai-diff-ins {
+  background: var(--diff-add-bg-strong);
+  color: var(--success);
+  text-decoration: none;
+  border-radius: var(--radius-2xs);
+  padding-inline: 2px;
+}
+
+.inline-ai-preview-status {
+  margin: 0;
+  font-size: var(--fontSizeBase200, 12px);
+  color: var(--on-surface-variant);
+}
+
+.inline-ai-preview-error {
+  margin: 0;
+  font-size: var(--fontSizeBase200, 12px);
+  color: var(--error);
+}
+
+.tiptap-toolbar-ai-fluent-btn.fui-Button {
+  height: 26px;
+  min-height: 26px;
+  font-size: var(--fontSizeBase200, 12px);
+  white-space: nowrap;
+}
+
+.next-beat-cards-bar {
+  gap: var(--space-xs);
+}
+
+.next-beat-cards-loading {
+  align-items: center;
+}
+
+.next-beat-cards-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: var(--space-xs);
+  max-height: 240px;
+  overflow-y: auto;
+}
+
+.next-beat-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2xs);
+  padding: var(--space-xs) var(--space-sm);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  background: var(--surface-container-lowest);
+  min-width: 0;
+}
+
+.next-beat-card__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-xs);
+  min-width: 0;
+}
+
+.next-beat-card__title {
+  font-size: var(--fontSizeBase200, 12px);
+  font-weight: 600;
+  color: var(--on-surface);
+  overflow-wrap: anywhere;
+}
+
+.next-beat-card__summary {
+  margin: 0;
+  font-size: var(--fontSizeBase200, 12px);
+  line-height: 1.5;
+  color: var(--on-surface-variant);
+  overflow-wrap: anywhere;
+}
+
+.next-beat-card__meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3xs);
+  min-width: 0;
+}
+
+.next-beat-card__emotion-meta,
+.next-beat-card__meta-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  font-size: var(--fontSizeBase200, 12px);
+  line-height: 1.4;
+  color: var(--on-surface-variant);
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+
+.next-beat-card__meta-item {
+  padding: 1px var(--space-2xs);
+  border-radius: var(--radius-2xs);
+  background: var(--surface-container-low);
+  border: 1px solid var(--border-faint);
+}
+
+.next-beat-card__actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-2xs);
+  padding-top: var(--space-3xs);
+  margin-top: auto;
+}

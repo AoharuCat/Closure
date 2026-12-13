@@ -21,7 +21,11 @@ afterEach(() => {
 
 describe('registry 注册形态标记（design §1.1 分派判据单源）', () => {
   it('remoteToolProxy 件 → proxy 标记 + getLocalToolDefinition 不命中（代理执行留 shell 统一通道）', () => {
-    const proxy = remoteToolProxy({ id: 'stub_proxy_tool', description: '代理件', parameters: z.object({}) });
+    const proxy = remoteToolProxy({
+      id: 'stub_proxy_tool',
+      description: '代理件',
+      parameters: z.object({}),
+    });
     registry.register(proxy);
     expect(isRemoteProxyTool(proxy)).toBe(true);
     expect(getLocalToolDefinition('stub_proxy_tool')).toBeUndefined();
@@ -48,7 +52,7 @@ describe('registry 注册形态标记（design §1.1 分派判据单源）', () 
     expect(getLocalToolDefinition('no_such_tool')).toBeUndefined();
   });
 
-  it('registerBuiltinTools 后：本地件恰 20 件（G6 枚举基准 + outline_update 勘正 + 后台派发族）/ 代理件全不命中', () => {
+  it('registerBuiltinTools 后：本地件恰 41 件（G6 基准 + 后台/方法论/议会/AtlasSync/Stage2/Wave6/Workbench 本地编排件）/ 代理件（含 Wave 7 11 件）全不命中', () => {
     registry.__clearForTest();
     registerBuiltinTools();
     const localIds = registry
@@ -56,25 +60,41 @@ describe('registry 注册形态标记（design §1.1 分派判据单源）', () 
       .filter((t) => !isRemoteProxyTool(t))
       .map((t) => t.id)
       .sort();
-    // G6 §1.1 枚举基准 15 件 + outline_update 勘正：其注册是 quality-gate 委托包装
-    //（outline-quality-gates.ts defineTool + executeRemoteTool 转发——G6 误归代理件）。
-    // 判据下为本地件是**正确语义**：桥车道本地分支执行包装 → 质量门警示段与 HTTP 车道
-    // 同样生效（转发零变，经注入缝直达 shell handler）。新增本地工具漏带/多带即刻红。
-    // 09-21-subagent-bg-decouple W1：后台派发族四件（spawn_agent_bg + status/result/cancel）
-    // 均为 defineTool 直建件（bg 记账直读模块级 BgTaskRegistry，mirror batch_status 先例）。
+    // 全部 41 件均为进程内 defineTool 本地执行件：原 24 件基准 + atlas_sync(3) + bg_task_resume(1)
+    // + card_board(2) + chain_consultation(2) + unified_retrieval(6) + request_world_amendment(1)
+    // + workbench_plan_discussion / workbench_request_execution(2)。Wave 7 新增 11 件全为 remoteToolProxy。
     expect(localIds).toEqual([
+      'ask_author',
+      'atlas_sync_apply',
+      'atlas_sync_propose',
+      'atlas_sync_review',
       'batch_status',
       'bg_task_cancel',
       'bg_task_result',
+      'bg_task_resume',
       'bg_tasks_status',
-      'diagnose_impacts',
+      'card_board_consult',
+      'card_board_dispatch',
+      'consult_plot_council',
+      'discover_tools',
+      'dispatch_council_member',
       'dispatch_episode_planner',
       'dispatch_researcher',
       'dispatch_story_planner',
       'dispatch_style_analyzer',
       'end_batch',
+      'end_methodology',
+      'inspect_atlas',
+      'inspect_plot',
+      'inspect_world',
       'outline_update',
       'present_result',
+      'read_chapters',
+      'recall_story',
+      'request_deep_research',
+      'request_world_amendment',
+      'scene_graph_update',
+      'search_craft',
       'set_participation_gear',
       'skill',
       'skill_resource_list',
@@ -82,16 +102,24 @@ describe('registry 注册形态标记（design §1.1 分派判据单源）', () 
       'spawn_agent',
       'spawn_agent_bg',
       'start_batch',
+      'workbench_plan_discussion',
+      'workbench_request_execution',
       'write_chapter',
     ]);
     // 主缺口件命中（G1：write_chapter 面内断路 / dispatch_* 面外的执行缝判据）。
     expect(getLocalToolDefinition('write_chapter')?.id).toBe('write_chapter');
     expect(getLocalToolDefinition('dispatch_story_planner')?.id).toBe('dispatch_story_planner');
-    // 代理件不命中（走 shell 统一通道——桥车道不得经 registry 绕一圈 remoteToolProxy）。
+    // 代理件不命中（走 shell 统一通道——桥车道不得经 registry 绕一圈 remoteToolProxy；含 Wave 7 新代理件）。
     expect(getLocalToolDefinition('read_file')).toBeUndefined();
     expect(getLocalToolDefinition('chapter_write')).toBeUndefined();
-    expect(getLocalToolDefinition('scene_graph_update')).toBeUndefined();
-    // outline_update 命中（quality-gate 委托包装——本地件，见上注）。
+    expect(getLocalToolDefinition('query_world_tables')).toBeUndefined();
+    expect(getLocalToolDefinition('propose_safe_delete')).toBeUndefined();
+    expect(getLocalToolDefinition('propose_chapter_rollback')).toBeUndefined();
+    expect(getLocalToolDefinition('propose_git_restore')).toBeUndefined();
+    expect(getLocalToolDefinition('draw_variants')).toBeUndefined();
+    expect(getLocalToolDefinition('safe_entity_rename')).toBeUndefined();
+    // outline_update / scene_graph_update 命中（quality-gate/悬空对账委托包装——本地件，见上注）。
     expect(getLocalToolDefinition('outline_update')?.id).toBe('outline_update');
+    expect(getLocalToolDefinition('scene_graph_update')?.id).toBe('scene_graph_update');
   });
 });

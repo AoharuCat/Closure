@@ -1,13 +1,19 @@
 import { createHash } from 'node:crypto';
 import { rmBestEffort } from './rmBestEffort';
+import {
+  bindTestGlobalMaterialOwner,
+  type BoundTestGlobalMaterialOwner,
+} from './helpers/bindTestGlobalMaterialOwner';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { DeconChapterFacts, DeconFacts, Material } from '@orison/shared-contracts';
+import type { DeconChapterFacts, DeconFacts, Material } from '@closure/shared-contracts';
 
 // E10.3a W5：P1c 跨章聚合消歧测试——纯函数面（观测构建/聚类三档/桥接阻断/约束式裁决解析）
 // + db 编排面（别名归并/类型投票/幻觉过滤 audit 行/集体词丢弃/断点 skip/capped/stale/缺 facts）。
 // ABI 门控 + throwaway home（mirror deconP1Extract.test.ts）。
 
-const TEST_HOME = vi.hoisted(() => process.cwd() + (process.platform === 'win32' ? '\\' : '/') + 'test-tmp-decon-p1c');
+const TEST_HOME = vi.hoisted(
+  () => process.cwd() + (process.platform === 'win32' ? '\\' : '/') + 'test-tmp-decon-p1c',
+);
 
 // home 单源 = os.homedir()：与 electron getPath mock 同一 TEST_HOME——真 ~/.orison 零触碰。
 vi.mock('node:os', async (importOriginal) => {
@@ -30,8 +36,15 @@ vi.mock('../main/ipc/modelGatewayIpc', () => ({
     throw new Error('resolveModel should not be called');
   },
 }));
-vi.mock('@orison/desktop-agent', () => ({ resolveTaskModel: vi.fn(), assignmentThinkingControl: vi.fn() }));
-vi.mock('@orison/model-protocols', () => ({ generateText: vi.fn(), generateEmbeddings: vi.fn() }));
+vi.mock('@closure/desktop-agent', () => ({
+  resolveTaskModel: vi.fn(),
+  assignmentThinkingControl: vi.fn(),
+}));
+vi.mock('@closure/model-protocols', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@closure/model-protocols')>()),
+  generateText: vi.fn(),
+  generateEmbeddings: vi.fn(),
+}));
 
 import { closeDb, getDb } from '../main/db/index';
 import { resetSqliteVecState } from '../main/db/sqliteVecLoader';
@@ -69,7 +82,10 @@ try {
   sqliteUsable = false;
 }
 
-function clean() {
+let globalOwner: BoundTestGlobalMaterialOwner | undefined;
+async function clean() {
+  await globalOwner?.close();
+  globalOwner = undefined;
   closeDb();
   resetSqliteVecState();
   rmBestEffort(TEST_HOME);
@@ -99,7 +115,10 @@ const P1C_BODIES = [
   ].join('\n\n'),
 ];
 
-function composeFixture(bodies: readonly string[]): { derived: string; chapters: Material['chapters'] } {
+function composeFixture(bodies: readonly string[]): {
+  derived: string;
+  chapters: Material['chapters'];
+} {
   const normalized = bodies.join('');
   let off = 0;
   const boundaries = bodies.map((body, i) => {
@@ -175,14 +194,30 @@ function mkMaterial(chapters: Material['chapters'] = FIXTURE.chapters): Material
 /** 章内块区间 span（真实锚定——块坐标取自派生 .md）。 */
 function blockSpan(chapterIndex: number, k: number) {
   const i = chapterIndex * 3 + k;
-  return { chapterIndex, charStart: BLOCKS[i]!.start, charEnd: BLOCKS[i]!.end, paraStart: i, paraEnd: i + 1 };
+  return {
+    chapterIndex,
+    charStart: BLOCKS[i]!.start,
+    charEnd: BLOCKS[i]!.end,
+    paraStart: i,
+    paraEnd: i + 1,
+  };
 }
 
 function mkFacts(chapterIndex: number, entityNames: Array<[string, string]>): DeconFacts {
   return {
     synopsis: `第${chapterIndex}章概要。`,
-    entities: entityNames.map(([name, type]) => ({ name, type: type as DeconFacts['entities'][number]['type'], span: blockSpan(chapterIndex, 0) })),
-    events: [{ what: `第${chapterIndex}章事件`, span: blockSpan(chapterIndex, 1), kernel: chapterIndex === 1 }],
+    entities: entityNames.map(([name, type]) => ({
+      name,
+      type: type as DeconFacts['entities'][number]['type'],
+      span: blockSpan(chapterIndex, 0),
+    })),
+    events: [
+      {
+        what: `第${chapterIndex}章事件`,
+        span: blockSpan(chapterIndex, 1),
+        kernel: chapterIndex === 1,
+      },
+    ],
     relationshipEdges: [],
     foreshadowPlanted: [],
     infoGap: [],
@@ -191,28 +226,58 @@ function mkFacts(chapterIndex: number, entityNames: Array<[string, string]>): De
 
 function seedFacts(): void {
   const rows: Array<[number, Array<[string, string]>]> = [
-    [0, [['李逍遥', 'person'], ['赵灵儿', 'person'], ['青云观', 'place'], ['幻影真人', 'person'], ['众人', 'person']]],
-    [1, [['李逍遥', 'person'], ['赵灵儿', 'person'], ['灵儿', 'person'], ['古碑', 'item']]],
-    [2, [['李逍遥', 'person'], ['赵灵兒', 'person'], ['老道人', 'person']]],
+    [
+      0,
+      [
+        ['李逍遥', 'person'],
+        ['赵灵儿', 'person'],
+        ['青云观', 'place'],
+        ['幻影真人', 'person'],
+        ['众人', 'person'],
+      ],
+    ],
+    [
+      1,
+      [
+        ['李逍遥', 'person'],
+        ['赵灵儿', 'person'],
+        ['灵儿', 'person'],
+        ['古碑', 'item'],
+      ],
+    ],
+    [
+      2,
+      [
+        ['李逍遥', 'person'],
+        ['赵灵兒', 'person'],
+        ['老道人', 'person'],
+      ],
+    ],
   ];
   for (const [ci, names] of rows) {
     const facts = mkFacts(ci, names);
-    const row: DeconChapterFacts = { materialRef: MAT_REF, derivedHash: DERIVED_HASH, chapterIndex: ci, facts };
+    const row: DeconChapterFacts = {
+      materialRef: MAT_REF,
+      derivedHash: DERIVED_HASH,
+      chapterIndex: ci,
+      facts,
+    };
     upsertDeconChapterFacts(row);
   }
 }
 
 /** 裁决 mock：对输入候选对全部判 same（赵灵儿/赵灵兒 型异体写法）。 */
 
-beforeAll(() => {
+beforeAll(async () => {
   if (sqliteUsable) {
     rmBestEffort(TEST_HOME);
     getDb();
+    globalOwner = await bindTestGlobalMaterialOwner(TEST_HOME);
   }
 });
 
-afterAll(() => {
-  clean();
+afterAll(async () => {
+  await clean();
 });
 
 const maybe = sqliteUsable ? describe : describe.skip;
@@ -233,9 +298,30 @@ describe('isDeconEditDistanceAtMostOne（编辑距离 ≤1）', () => {
 describe('buildDeconEntityObservations（观测聚合）', () => {
   it('集体引用词观测整条丢弃 + 跨章条目数/类型票合并', () => {
     const rows = [
-      { materialRef: MAT_REF, derivedHash: DERIVED_HASH, chapterIndex: 0, facts: mkFacts(0, [['李逍遥', 'person'], ['众人', 'person']]) },
-      { materialRef: MAT_REF, derivedHash: DERIVED_HASH, chapterIndex: 1, facts: mkFacts(1, [['李逍遥', 'person'], ['李逍遥', 'person']]) },
-      { materialRef: MAT_REF, derivedHash: DERIVED_HASH, chapterIndex: 2, facts: mkFacts(2, [['李逍遥', 'place']]) },
+      {
+        materialRef: MAT_REF,
+        derivedHash: DERIVED_HASH,
+        chapterIndex: 0,
+        facts: mkFacts(0, [
+          ['李逍遥', 'person'],
+          ['众人', 'person'],
+        ]),
+      },
+      {
+        materialRef: MAT_REF,
+        derivedHash: DERIVED_HASH,
+        chapterIndex: 1,
+        facts: mkFacts(1, [
+          ['李逍遥', 'person'],
+          ['李逍遥', 'person'],
+        ]),
+      },
+      {
+        materialRef: MAT_REF,
+        derivedHash: DERIVED_HASH,
+        chapterIndex: 2,
+        facts: mkFacts(2, [['李逍遥', 'place']]),
+      },
     ] as DeconChapterFacts[];
     const { observations, droppedCollective } = buildDeconEntityObservations(rows);
     expect(droppedCollective).toBe(1);
@@ -266,20 +352,32 @@ describe('clusterDeconAliasCandidates（三档 + 共现复审 + 同位语通道�
     const decision = (x: string, y: string) =>
       candidates.decisions.find((d) => (d.a === x && d.b === y) || (d.a === y && d.b === x));
     expect(decision('灵儿', '赵灵儿')).toMatchObject({ tier: 'high', reason: 'containment' });
-    expect(decision('赵灵兒', '赵灵儿')).toMatchObject({ tier: 'medium', reason: 'edit-distance-1' });
+    expect(decision('赵灵兒', '赵灵儿')).toMatchObject({
+      tier: 'medium',
+      reason: 'edit-distance-1',
+    });
     expect(candidates.autoPairs).toContainEqual({ a: '灵儿', b: '赵灵儿' });
     expect(candidates.pendingAdjudication.map((p) => p.pairId)).toEqual(['0']);
   });
 
   it('类型冲突阻断（相似名但归属类型不同 → low 不并——仅存硬阻断之一）', () => {
-    const candidates = clusterDeconAliasCandidates([obs('青云观', [0, 1], 'place'), obs('青云观人', [2], 'person')]);
+    const candidates = clusterDeconAliasCandidates([
+      obs('青云观', [0, 1], 'place'),
+      obs('青云观人', [2], 'person'),
+    ]);
     expect(candidates.decisions[0]).toMatchObject({ tier: 'low', reason: 'type-conflict' });
     expect(candidates.autoPairs).toHaveLength(0);
   });
 
   it('CR-11：高频同场共现的相似名对改走裁决（medium co-occurrence-review——不再硬阻断）', () => {
-    const candidates = clusterDeconAliasCandidates([obs('沙僧', [0, 1, 2]), obs('沙僧八', [0, 1, 2])]);
-    expect(candidates.decisions[0]).toMatchObject({ tier: 'medium', reason: 'co-occurrence-review' });
+    const candidates = clusterDeconAliasCandidates([
+      obs('沙僧', [0, 1, 2]),
+      obs('沙僧八', [0, 1, 2]),
+    ]);
+    expect(candidates.decisions[0]).toMatchObject({
+      tier: 'medium',
+      reason: 'co-occurrence-review',
+    });
     expect(candidates.autoPairs).toHaveLength(0); // 不自动并——裁判定
     expect(candidates.pendingAdjudication).toHaveLength(1);
   });
@@ -301,16 +399,20 @@ describe('clusterDeconAliasCandidates（三档 + 共现复审 + 同位语通道�
   });
 
   it('不相似名对不满足通道条件时无判定（天然分离）', () => {
-    const candidates = clusterDeconAliasCandidates([obs('李逍遥', [0]), obs('青云观', [0], 'place')]);
+    const candidates = clusterDeconAliasCandidates([
+      obs('李逍遥', [0]),
+      obs('青云观', [0], 'place'),
+    ]);
     expect(candidates.decisions).toHaveLength(0);
   });
 });
 
 describe('mergeDeconAliasGroups（并查集）', () => {
   it('approved 对并组 + 单名独立组；组内/组间字典序', () => {
-    const groups = mergeDeconAliasGroups(['李逍遥', '赵灵儿', '灵儿', '古碑'], [
-      { a: '灵儿', b: '赵灵儿' },
-    ]);
+    const groups = mergeDeconAliasGroups(
+      ['李逍遥', '赵灵儿', '灵儿', '古碑'],
+      [{ a: '灵儿', b: '赵灵儿' }],
+    );
     expect(groups).toEqual([['古碑'], ['李逍遥'], ['灵儿', '赵灵儿']]);
   });
 });
@@ -319,18 +421,28 @@ describe('parseDeconAdjudicationResponse（约束式解析）', () => {
   const pairIds = new Set(['0', '1']);
 
   it('合法数组 → Map（漏答对缺省 false 由调用方处理）', () => {
-    const verdicts = parseDeconAdjudicationResponse('[{"pairId":"0","sameEntity":true},{"pairId":"1","sameEntity":false}]', pairIds);
+    const verdicts = parseDeconAdjudicationResponse(
+      '[{"pairId":"0","sameEntity":true},{"pairId":"1","sameEntity":false}]',
+      pairIds,
+    );
     expect(verdicts).not.toBeNull();
     expect(verdicts!.get('0')).toBe(true);
     expect(verdicts!.get('1')).toBe(false);
   });
 
   it('集外编号 / 坏形状 / 非 JSON / **重复 pairId**（CR-11：重复即裁判错乱）→ null 整体拒收（不部分采纳）', () => {
-    expect(parseDeconAdjudicationResponse('[{"pairId":"9","sameEntity":true}]', pairIds)).toBeNull();
-    expect(parseDeconAdjudicationResponse('[{"pairId":"0","sameEntity":"yes"}]', pairIds)).toBeNull();
+    expect(
+      parseDeconAdjudicationResponse('[{"pairId":"9","sameEntity":true}]', pairIds),
+    ).toBeNull();
+    expect(
+      parseDeconAdjudicationResponse('[{"pairId":"0","sameEntity":"yes"}]', pairIds),
+    ).toBeNull();
     expect(parseDeconAdjudicationResponse('不是 JSON', pairIds)).toBeNull();
     expect(
-      parseDeconAdjudicationResponse('[{"pairId":"0","sameEntity":true},{"pairId":"0","sameEntity":false}]', pairIds),
+      parseDeconAdjudicationResponse(
+        '[{"pairId":"0","sameEntity":true},{"pairId":"0","sameEntity":false}]',
+        pairIds,
+      ),
     ).toBeNull(); // 重复编号静默 last-wins 已废——整体拒收
   });
 });
@@ -356,7 +468,11 @@ maybe('runDeconP1c（db 编排）', () => {
       users.push(input.user ?? '');
       return { text: '[{"pairId":"0","sameEntity":true}]' };
     };
-    const result = await runDeconP1c(jobId, { generateText: gen, readDerivedText: () => DERIVED, now: () => NOW });
+    const result = await runDeconP1c(jobId, {
+      generateText: gen,
+      readDerivedText: () => DERIVED,
+      now: () => NOW,
+    });
 
     expect(result.status).toBe('done');
     if (result.status !== 'done') return;
@@ -396,7 +512,10 @@ maybe('runDeconP1c（db 编排）', () => {
     // 集体词被丢弃（观测面）。
     expect(entities.some((e) => e.canonicalName === '众人')).toBe(false);
     // pass_state done 同事务落库。
-    expect(getDeconPassState(jobId, 'p1c', 'all')).toMatchObject({ status: 'done', outputRef: 'entity:all' });
+    expect(getDeconPassState(jobId, 'p1c', 'all')).toMatchObject({
+      status: 'done',
+      outputRef: 'entity:all',
+    });
     expect(getDeconJob(jobId)?.cost.byPass.p1c?.calls).toBe(1);
   });
 
@@ -411,7 +530,11 @@ maybe('runDeconP1c（db 编排）', () => {
     expect(gen).toHaveBeenCalledTimes(1);
 
     // 二次跑（新 job 同指纹——F-07 继承面在 createDeconJob，此处直跑同 job 模拟重入）。
-    const second = await runDeconP1c(jobId, { generateText: gen, readDerivedText: () => DERIVED, now: () => NOW });
+    const second = await runDeconP1c(jobId, {
+      generateText: gen,
+      readDerivedText: () => DERIVED,
+      now: () => NOW,
+    });
     expect(second.status).toBe('done');
     if (second.status === 'done') expect(second.skipped).toBe(true);
     expect(gen).toHaveBeenCalledTimes(1); // 零重调（AC8 断点判定面）
@@ -419,15 +542,33 @@ maybe('runDeconP1c（db 编排）', () => {
 
   it('capped：小预算裁决挂起（预算门前置不烧 token）→ 调预算续跑完成', async () => {
     // 预算 = 裁决调用预估的确定小值（est 恒数千级）——首调用前必超限，不烧 token。
-    const est = estimateDeconCallTokens(DECON_P1C_ADJUDICATE_SYSTEM_PROMPT, 'x', DECON_P1C_ADJUDICATE_MAX_TOKENS);
-    const created = createDeconJob({ materialId: MAT_ID, tier: 'coarse', budget: { totalTokens: Math.max(1, est - DECON_P1C_ADJUDICATE_MAX_TOKENS + 1), perPass: {} } }, jobDeps());
+    const est = estimateDeconCallTokens(
+      DECON_P1C_ADJUDICATE_SYSTEM_PROMPT,
+      'x',
+      DECON_P1C_ADJUDICATE_MAX_TOKENS,
+    );
+    const created = createDeconJob(
+      {
+        materialId: MAT_ID,
+        tier: 'coarse',
+        budget: {
+          totalTokens: Math.max(1, est - DECON_P1C_ADJUDICATE_MAX_TOKENS + 1),
+          perPass: {},
+        },
+      },
+      jobDeps(),
+    );
     expect(created.ok).toBe(true);
     if (!created.ok) return;
     const jobId = created.job.jobId;
     expect(startDeconJob(jobId, jobDeps()).ok).toBe(true);
 
     const gen = vi.fn(async () => ({ text: '[{"pairId":"0","sameEntity":true}]' }));
-    const first = await runDeconP1c(jobId, { generateText: gen, readDerivedText: () => DERIVED, now: () => NOW });
+    const first = await runDeconP1c(jobId, {
+      generateText: gen,
+      readDerivedText: () => DERIVED,
+      now: () => NOW,
+    });
     expect(first.status).toBe('capped');
     expect(gen).toHaveBeenCalledTimes(0); // 不烧 token
     expect(getDeconJob(jobId)?.status).toBe('capped');
@@ -439,7 +580,11 @@ maybe('runDeconP1c（db 编排）', () => {
     if (jobRow === null) return;
     upsertDeconJob({ ...jobRow, budget: { totalTokens: 100_000_000, perPass: {} } });
     expect(startDeconJob(jobId, jobDeps()).ok).toBe(true);
-    const second = await runDeconP1c(jobId, { generateText: gen, readDerivedText: () => DERIVED, now: () => NOW });
+    const second = await runDeconP1c(jobId, {
+      generateText: gen,
+      readDerivedText: () => DERIVED,
+      now: () => NOW,
+    });
     expect(second.status).toBe('done');
     expect(gen).toHaveBeenCalledTimes(1);
     expect(listDeconEntities(MAT_REF, DERIVED_HASH).length).toBeGreaterThan(0);
@@ -452,7 +597,11 @@ maybe('runDeconP1c（db 编排）', () => {
     const jobId = created.job.jobId;
     expect(startDeconJob(jobId, jobDeps()).ok).toBe(true);
     const gen = vi.fn(async () => ({ text: '[{"pairId":"999","sameEntity":true}]' }));
-    const result = await runDeconP1c(jobId, { generateText: gen, readDerivedText: () => DERIVED, now: () => NOW });
+    const result = await runDeconP1c(jobId, {
+      generateText: gen,
+      readDerivedText: () => DERIVED,
+      now: () => NOW,
+    });
     expect(result.status).toBe('failed');
     expect(gen).toHaveBeenCalledTimes(2); // 重试一次
     expect(getDeconJob(jobId)?.status).toBe('failed');
@@ -466,7 +615,11 @@ maybe('runDeconP1c（db 编排）', () => {
     const jobId = created.job.jobId;
     expect(startDeconJob(jobId, jobDeps(OTHER_HASH)).ok).toBe(true);
     const gen = vi.fn(async () => ({ text: '[]' }));
-    const result = await runDeconP1c(jobId, { generateText: gen, readDerivedText: () => DERIVED, now: () => NOW });
+    const result = await runDeconP1c(jobId, {
+      generateText: gen,
+      readDerivedText: () => DERIVED,
+      now: () => NOW,
+    });
     expect(result.status).toBe('stale');
     expect(gen).toHaveBeenCalledTimes(0);
     expect(getDeconJob(jobId)?.status).toBe('stale');
@@ -481,7 +634,11 @@ maybe('runDeconP1c（db 编排）', () => {
     const jobId = created.job.jobId;
     expect(startDeconJob(jobId, jobDeps()).ok).toBe(true);
     const gen = vi.fn(async () => ({ text: '[]' }));
-    const result = await runDeconP1c(jobId, { generateText: gen, readDerivedText: () => DERIVED, now: () => NOW });
+    const result = await runDeconP1c(jobId, {
+      generateText: gen,
+      readDerivedText: () => DERIVED,
+      now: () => NOW,
+    });
     expect(result.status).toBe('failed');
     if (result.status === 'failed') expect(result.message).toContain('P1b');
     expect(gen).toHaveBeenCalledTimes(0);
@@ -494,7 +651,11 @@ maybe('runDeconP1c（db 编排）', () => {
     const jobId = created.job.jobId;
     expect(startDeconJob(jobId, jobDeps()).ok).toBe(true);
     expect(transitionDeconJob(jobId, 'pause').ok).toBe(true);
-    const result = await runDeconP1c(jobId, { generateText: vi.fn(), readDerivedText: () => DERIVED, now: () => NOW });
+    const result = await runDeconP1c(jobId, {
+      generateText: vi.fn(),
+      readDerivedText: () => DERIVED,
+      now: () => NOW,
+    });
     expect(result.status).toBe('paused'); // 非 running 门拒绝（paused 须先 start/resume；job 行保持 paused 不误翻）
   });
 });

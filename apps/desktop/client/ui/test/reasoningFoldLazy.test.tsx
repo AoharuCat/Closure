@@ -28,13 +28,23 @@ class MockIntersectionObserver {
     this.cb = cb;
     instances.push(this);
   }
-  observe(el: Element) { this.el = el; }
+  observe(el: Element) {
+    this.el = el;
+  }
   unobserve() {}
   disconnect() {}
-  takeRecords() { return []; }
-  get root() { return null; }
-  get rootMargin() { return '200px'; }
-  get thresholds() { return [0]; }
+  takeRecords() {
+    return [];
+  }
+  get root() {
+    return null;
+  }
+  get rootMargin() {
+    return '200px';
+  }
+  get thresholds() {
+    return [0];
+  }
 }
 
 function fireIntersect(index: number): void {
@@ -48,13 +58,16 @@ function fireIntersect(index: number): void {
   });
 }
 
-function msg(partial: Partial<AgentMessage> & { id: string; role: AgentMessage['role'] }): AgentMessage {
+function msg(
+  partial: Partial<AgentMessage> & { id: string; role: AgentMessage['role'] },
+): AgentMessage {
   return { content: '', createdAt: 1700000000, ...partial } as AgentMessage;
 }
 
 beforeEach(() => {
   instances.length = 0;
-  (globalThis as unknown as { IntersectionObserver?: unknown }).IntersectionObserver = MockIntersectionObserver;
+  (globalThis as unknown as { IntersectionObserver?: unknown }).IntersectionObserver =
+    MockIntersectionObserver;
   useAppStore.setState({
     resolvedLocale: 'zh-CN',
     activeSessionRunning: false,
@@ -75,9 +88,17 @@ describe('ReasoningFold 正文懒渲染（CR-2 A 方案：默认展开 + 懒渲�
   it('视口外历史消息：只挂摘要头，不挂正文（几百 KB 文本节点不随装载挂出）', async () => {
     const messages = [
       msg({ id: 'u1', role: 'user', content: '写一段' }),
-      msg({ id: 'a1', role: 'assistant', content: '正文', reasoning: '很长的思考过程'.repeat(200), streaming: false }),
+      msg({
+        id: 'a1',
+        role: 'assistant',
+        content: '正文',
+        reasoning: '很长的思考过程'.repeat(200),
+        streaming: false,
+      }),
     ];
-    const { container } = render(<AgentMessages messages={messages} loading={false} error={null} />);
+    const { container } = render(
+      <AgentMessages messages={messages} loading={false} error={null} />,
+    );
     await act(async () => {});
     // 摘要头在（标题 + 字数）；正文未挂（IO 已 observe、尚未 isIntersecting）。
     expect(container.querySelector('.agent-reasoning')).not.toBeNull();
@@ -89,45 +110,71 @@ describe('ReasoningFold 正文懒渲染（CR-2 A 方案：默认展开 + 懒渲�
   it('进入视口（IO 回调 isIntersecting）→ 闩锁挂载位；R2 #23 历史块默认收起，点开后正文可见且闩锁不闪卸', async () => {
     const messages = [
       msg({ id: 'u1', role: 'user', content: '写一段' }),
-      msg({ id: 'a1', role: 'assistant', content: '正文', reasoning: '初始思考', streaming: false }),
+      msg({
+        id: 'a1',
+        role: 'assistant',
+        content: '正文',
+        reasoning: '初始思考',
+        streaming: false,
+      }),
     ];
-    const { container, rerender } = render(<AgentMessages messages={messages} loading={false} error={null} />);
+    const { container, rerender } = render(
+      <AgentMessages messages={messages} loading={false} error={null} />,
+    );
     await act(async () => {});
     expect(container.querySelector('.agent-reasoning-body')).toBeNull();
 
     fireIntersect(0);
     // R2 #23：历史块（非流式）默认收起——进视口只解锁挂载位，正文仍需点开。
-    expect(container.querySelector('.agent-reasoning-header')!.getAttribute('aria-expanded')).toBe('false');
+    expect(container.querySelector('.agent-reasoning-header')!.getAttribute('aria-expanded')).toBe(
+      'false',
+    );
     expect(container.querySelector('.agent-reasoning-body')).toBeNull();
-    act(() => { fireEvent.click(container.querySelector('.agent-reasoning-header') as HTMLElement); });
+    act(() => {
+      fireEvent.click(container.querySelector('.agent-reasoning-header') as HTMLElement);
+    });
     const body = container.querySelector('.agent-reasoning-body') as HTMLElement;
     expect(body).not.toBeNull();
     expect(body.textContent).toContain('初始思考');
 
     // 闩锁：reasoning 增长（重放更长历史）正文保持挂载。
-    rerender(<AgentMessages
-      messages={[
-        messages[0],
-        msg({ id: 'a1', role: 'assistant', content: '正文', reasoning: '初始思考+更多', streaming: false }),
-      ]}
-      loading={false}
-      error={null}
-    />);
+    rerender(
+      <AgentMessages
+        messages={[
+          messages[0],
+          msg({
+            id: 'a1',
+            role: 'assistant',
+            content: '正文',
+            reasoning: '初始思考+更多',
+            streaming: false,
+          }),
+        ]}
+        loading={false}
+        error={null}
+      />,
+    );
     await act(async () => {});
-    expect(container.querySelector('.agent-reasoning-body')?.textContent).toContain('初始思考+更多');
+    expect(container.querySelector('.agent-reasoning-body')?.textContent).toContain(
+      '初始思考+更多',
+    );
   });
 
-  it('流式中的当前消息豁免：正文即时渲染（不建 IO——必须立即挂）', async () => {
+  it('流式中的当前消息豁免：不建 IO，点击展开后正文即时渲染', async () => {
     const messages = [
       msg({ id: 'u1', role: 'user', content: '写一段' }),
       msg({ id: 'a1', role: 'assistant', content: '', reasoning: '思考流进行中', streaming: true }),
     ];
     const { container } = render(<AgentMessages messages={messages} loading={true} error={null} />);
     await act(async () => {});
-    // 流式消息：正文直接挂载（无 IO 等待）；无任何视口观察注册。
+    // 工作台 v2：过程流内思考步骤默认收起（点击才展开），但流式消息豁免 IO 观察注册。
+    expect(instances.length).toBe(0);
+    expect(container.querySelector('.agent-reasoning-body')).toBeNull();
+    act(() => {
+      fireEvent.click(container.querySelector('.agent-reasoning-header') as HTMLElement);
+    });
     const body = container.querySelector('.agent-reasoning-body') as HTMLElement;
     expect(body).not.toBeNull();
     expect(body.textContent).toContain('思考流进行中');
-    expect(instances.length).toBe(0);
   });
 });

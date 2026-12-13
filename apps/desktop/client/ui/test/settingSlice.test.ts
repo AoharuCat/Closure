@@ -51,7 +51,10 @@ function seedProject(project: { path: string } | null) {
 }
 
 function storedView(projectPath: string): unknown {
-  return storage.get<unknown>(`setting_view_state:${normalizeProjectPathForCompare(projectPath)}`, null);
+  return storage.get<unknown>(
+    `setting_view_state:${normalizeProjectPathForCompare(projectPath)}`,
+    null,
+  );
 }
 
 beforeEach(() => {
@@ -212,7 +215,11 @@ describe('项目隔离（state-management spec）', () => {
     useTestStore.getState().hydrateSettingViewState();
     expect(useTestStore.getState().settingView).toEqual(DEFAULT_VIEW);
     // A 项目的快照仍在自己的键下（不被 reset 破坏）。
-    expect(storedView(PROJECT_A.path)).toEqual({ selectedCardId: 'protagonist', tab: 'cards', typeFilter: 'all' });
+    expect(storedView(PROJECT_A.path)).toEqual({
+      selectedCardId: 'protagonist',
+      tab: 'cards',
+      typeFilter: 'all',
+    });
   });
 
   it('同项目重开（路径归一差异形态）读回同一键', () => {

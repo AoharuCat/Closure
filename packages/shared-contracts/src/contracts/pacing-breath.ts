@@ -88,7 +88,9 @@ const INTENSE_ROLES: ReadonlySet<string> = new Set(['推进', '高潮']);
  * @param scenes 本章场序列（每场至少有 id + 可选 pacingRole）。调用方传 selectScenesForEpisode 结果。
  * @returns      PacingBreathSignal（pacingBreath var 序列化注入 Reader-Audit prompt）。
  */
-export function computePacingBreathHotspot(scenes: readonly PacingBreathScene[]): PacingBreathSignal {
+export function computePacingBreathHotspot(
+  scenes: readonly PacingBreathScene[],
+): PacingBreathSignal {
   // graceful：scenes 空 → 无 pacing 数据。
   if (!scenes || scenes.length === 0) {
     return {
@@ -121,8 +123,7 @@ export function computePacingBreathHotspot(scenes: readonly PacingBreathScene[])
   let currentCount = 0;
 
   for (const scene of scenes) {
-    const isIntense =
-      typeof scene.pacingRole === 'string' && INTENSE_ROLES.has(scene.pacingRole);
+    const isIntense = typeof scene.pacingRole === 'string' && INTENSE_ROLES.has(scene.pacingRole);
     if (isIntense) {
       // 累积连续 intense 段。
       if (currentStart === null) {
@@ -136,7 +137,11 @@ export function computePacingBreathHotspot(scenes: readonly PacingBreathScene[])
     } else {
       // 非 intense（relief/unknown/缺）→ 断开当前段，flush 已累积段。
       if (currentStart !== null && currentEnd !== null) {
-        intenseRuns.push({ startSceneRef: currentStart, endSceneRef: currentEnd, count: currentCount });
+        intenseRuns.push({
+          startSceneRef: currentStart,
+          endSceneRef: currentEnd,
+          count: currentCount,
+        });
       }
       currentStart = null;
       currentEnd = null;

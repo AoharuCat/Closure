@@ -1,0 +1,687 @@
+[
+  {
+    "id": "closure.ai-vocab.guoxie",
+    "namespace": "cliche.ai-vocabulary",
+    "title": "AI高频词“裹挟”",
+    "level": "medium",
+    "review": "agent",
+    "fixability": "manual",
+    "enabled": true,
+    "scope": { "layer": "narrative" },
+    "note": "“裹挟”是中文大模型最高频抽象动词之一，建议改为具体风势、水势或人群推挤动作。",
+    "source": {
+      "version": "1.0.0",
+      "canonicalKey": "ai-vocab:裹挟",
+      "importedFrom": "MIT:0xtresser/cn-humanizer+closure-curated"
+    },
+    "detector": {
+      "type": "regex",
+      "targets": ["裹挟着", "被[^，。！？!?\\n]{1,8}裹挟"]
+    },
+    "action": {
+      "type": "replace",
+      "replacements": [
+        "夹杂着",
+        "卷着",
+        "携着寒气扑来",
+        "被人群推着往前走",
+        "混着风声灌进来",
+        "身不由己被卷进去"
+      ]
+    },
+    "suggestions": [
+      "夹杂着",
+      "卷着",
+      "携着寒气扑来",
+      "被人群推着往前走",
+      "混着风声灌进来",
+      "身不由己被卷进去"
+    ]
+  },
+  {
+    "id": "closure.ai-vocab.jiaozhi",
+    "namespace": "cliche.ai-vocabulary",
+    "title": "AI高频词“交织”",
+    "level": "medium",
+    "review": "agent",
+    "fixability": "manual",
+    "enabled": true,
+    "scope": { "layer": "narrative" },
+    "note": "避免用“情绪/光影交织”做笼统概括，直接写出哪两种声音、光影或念头撞在一处。",
+    "source": {
+      "version": "1.0.0",
+      "canonicalKey": "ai-vocab:交织",
+      "importedFrom": "MIT:ruodou233/de-ai-taste+closure-curated"
+    },
+    "detector": {
+      "type": "regex",
+      "targets": ["交织在一起", "交织成(?:一片|一张|一曲)"]
+    },
+    "action": {
+      "type": "replace",
+      "replacements": [
+        "混作一团",
+        "缠在一块分不开",
+        "叠在一处",
+        "拧成一股劲",
+        "前脚接后脚撞上来",
+        "乱成一锅粥"
+      ]
+    },
+    "suggestions": [
+      "混作一团",
+      "缠在一块分不开",
+      "叠在一处",
+      "拧成一股劲",
+      "前脚接后脚撞上来",
+      "乱成一锅粥"
+    ]
+  },
+  {
+    "id": "closure.ai-vocab.goule",
+    "namespace": "cliche.ai-vocabulary",
+    "title": "AI高频词“勾勒出”",
+    "level": "low",
+    "review": "agent",
+    "fixability": "manual",
+    "enabled": true,
+    "scope": { "layer": "narrative" },
+    "note": "减少摄影棚式“勾勒出轮廓”套话，落到具体光线落在哪一截衣角或鼻梁。",
+    "source": {
+      "version": "1.0.0",
+      "canonicalKey": "ai-vocab:勾勒出",
+      "importedFrom": "MIT:LifelongLazyLearner/qu-ai-wei+closure-curated"
+    },
+    "detector": {
+      "type": "regex",
+      "targets": ["勾勒出"]
+    },
+    "action": {
+      "type": "replace",
+      "replacements": ["映出", "衬出", "照见", "拉出一道瘦长影子", "显出清晰的边角", "描出半边侧影"]
+    },
+    "suggestions": ["映出", "衬出", "照见", "拉出一道瘦长影子", "显出清晰的边角", "描出半边侧影"]
+  },
+  {
+    "id": "closure.ai-vocab.jinrun",
+    "namespace": "cliche.ai-vocabulary",
+    "title": "AI文艺壳“浸润”",
+    "level": "low",
+    "review": "agent",
+    "fixability": "manual",
+    "enabled": true,
+    "scope": { "layer": "narrative" },
+    "source": {
+      "version": "1.0.0",
+      "canonicalKey": "ai-vocab:浸润",
+      "importedFrom": "MIT:shenxianpeng/no-ai-slop-zh+closure-curated"
+    },
+    "detector": {
+      "type": "regex",
+      "targets": ["浸润着", "浸润在[^，。！？!?\\n]{1,10}之中"]
+    },
+    "action": {
+      "type": "replace",
+      "replacements": ["浸透了", "濡湿了", "渗进骨子里", "透着股潮气", "泡在温水里似的", "染上了"]
+    },
+    "suggestions": ["浸透了", "濡湿了", "渗进骨子里", "透着股潮气", "泡在温水里似的", "染上了"]
+  },
+  {
+    "id": "closure.ai-vocab.bianzhi",
+    "namespace": "cliche.ai-vocabulary",
+    "title": "AI抽象壳“编织出”",
+    "level": "medium",
+    "review": "agent",
+    "fixability": "manual",
+    "enabled": true,
+    "scope": { "layer": "narrative" },
+    "source": {
+      "version": "1.0.0",
+      "canonicalKey": "ai-vocab:编织",
+      "importedFrom": "MIT:0xtresser/cn-humanizer+closure-curated"
+    },
+    "detector": {
+      "type": "regex",
+      "targets": ["编织出(?:一张|一场|一个)", "精心编织的(?:谎言|大网|幻梦)"]
+    },
+    "action": {
+      "type": "replace",
+      "replacements": [
+        "设下的圈套",
+        "一句接一句圆出来的谎",
+        "早早铺开的局",
+        "亲手搭起来的假象",
+        "严丝合缝凑出来的说辞"
+      ]
+    },
+    "suggestions": [
+      "设下的圈套",
+      "一句接一句圆出来的谎",
+      "早早铺开的局",
+      "亲手搭起来的假象",
+      "严丝合缝凑出来的说辞"
+    ]
+  },
+  {
+    "id": "closure.ai-vocab.zheshe",
+    "namespace": "cliche.ai-vocabulary",
+    "title": "AI总结词“折射出”",
+    "level": "medium",
+    "review": "agent",
+    "fixability": "manual",
+    "enabled": true,
+    "scope": { "layer": "narrative" },
+    "note": "非物理光学描写时，“折射出人性/困境”属议论文腔，小说应让动作自证。",
+    "source": {
+      "version": "1.0.0",
+      "canonicalKey": "ai-vocab:折射出",
+      "importedFrom": "MIT:ruodou233/de-ai-taste+closure-curated"
+    },
+    "detector": {
+      "type": "regex",
+      "targets": ["折射出(?:一种|某种|人性|时代|内心)"]
+    },
+    "action": {
+      "type": "replace",
+      "replacements": ["暴露出", "透出", "一眼就能看出", "藏不住那点心思", "把底细全露了出来"]
+    },
+    "suggestions": ["暴露出", "透出", "一眼就能看出", "藏不住那点心思", "把底细全露了出来"]
+  },
+  {
+    "id": "closure.ai-vocab.mouzhong-yiyi",
+    "namespace": "cliche.ai-vocabulary",
+    "title": "翻译腔“某种意义上”",
+    "level": "medium",
+    "review": "agent",
+    "fixability": "manual",
+    "enabled": true,
+    "scope": { "layer": "narrative" },
+    "source": {
+      "version": "1.0.0",
+      "canonicalKey": "ai-vocab:某种意义上",
+      "importedFrom": "MIT:0xtresser/cn-humanizer+closure-curated"
+    },
+    "detector": {
+      "type": "regex",
+      "targets": ["(?:从|在)?某种意义上(?:来说|而言|讲)?"]
+    },
+    "action": {
+      "type": "replace",
+      "replacements": ["说白了", "真要算起来", "说到底", "换句话说", "平心而论"]
+    },
+    "suggestions": ["说白了", "真要算起来", "说到底", "换句话说", "平心而论"]
+  },
+  {
+    "id": "closure.ai-vocab.named-emotion-shell",
+    "namespace": "cliche.ai-vocabulary",
+    "title": "“名为…的情绪”壳",
+    "level": "high",
+    "review": "agent",
+    "fixability": "manual",
+    "enabled": true,
+    "scope": { "layer": "narrative" },
+    "note": "典型大模型翻译腔命名句式，直接用动作或生理体感替代贴标签。",
+    "source": {
+      "version": "1.0.0",
+      "canonicalKey": "ai-vocab:名为X的",
+      "importedFrom": "MIT:LifelongLazyLearner/qu-ai-wei+closure-curated"
+    },
+    "detector": {
+      "type": "regex",
+      "targets": [
+        "(?:一种|一股)?名为[“「『]?[^”」』，。！？\\n]{1,6}[”」』]?的(?:情绪|感觉|冲动|寒意|火焰|嫉妒|恐惧)"
+      ]
+    },
+    "action": {
+      "type": "replace",
+      "replacements": [
+        "压不住的火气",
+        "说不出的寒意",
+        "一阵直往上涌的嫉恨",
+        "藏不住的心慌",
+        "突如其来的危机感"
+      ]
+    },
+    "suggestions": [
+      "压不住的火气",
+      "说不出的寒意",
+      "一阵直往上涌的嫉恨",
+      "藏不住的心慌",
+      "突如其来的危机感"
+    ]
+  },
+  {
+    "id": "closure.ai-vocab.air-permeates",
+    "namespace": "cliche.ai-vocabulary",
+    "title": "“空气中弥漫着”套话",
+    "level": "medium",
+    "review": "agent",
+    "fixability": "manual",
+    "enabled": true,
+    "scope": { "layer": "narrative" },
+    "source": {
+      "version": "1.0.0",
+      "canonicalKey": "ai-vocab:空气中弥漫着",
+      "importedFrom": "MIT:shenxianpeng/no-ai-slop-zh+closure-curated"
+    },
+    "detector": {
+      "type": "regex",
+      "targets": ["空气(?:中|里)弥漫着(?:一股|一种|令人窒息的)?"]
+    },
+    "action": {
+      "type": "replace",
+      "replacements": [
+        "屋里飘着股",
+        "迎面扑来一阵",
+        "风里夹着",
+        "鼻端冷不丁窜进",
+        "满屋子都是",
+        "推门就闻见"
+      ]
+    },
+    "suggestions": [
+      "屋里飘着股",
+      "迎面扑来一阵",
+      "风里夹着",
+      "鼻端冷不丁窜进",
+      "满屋子都是",
+      "推门就闻见"
+    ]
+  },
+  {
+    "id": "closure.ai-vocab.concretized-moment",
+    "namespace": "cliche.ai-vocabulary",
+    "title": "“在此刻具象化”套话",
+    "level": "high",
+    "review": "agent",
+    "fixability": "manual",
+    "enabled": true,
+    "scope": { "layer": "narrative" },
+    "source": {
+      "version": "1.0.0",
+      "canonicalKey": "ai-vocab:在这一刻具象化",
+      "importedFrom": "MIT:ruodou233/de-ai-taste+closure-curated"
+    },
+    "detector": {
+      "type": "regex",
+      "targets": ["在这一刻(?:彻底)?具象化(?:了)?", "在此刻具象化"]
+    },
+    "action": {
+      "type": "replace",
+      "replacements": [
+        "一下落到了实处",
+        "真切地砸在了眼前",
+        "再不是纸面上的空话",
+        "明明白白摆在了台面上",
+        "让人避无可避地撞上了"
+      ]
+    },
+    "suggestions": [
+      "一下落到了实处",
+      "真切地砸在了眼前",
+      "再不是纸面上的空话",
+      "明明白白摆在了台面上",
+      "让人避无可避地撞上了"
+    ]
+  },
+  {
+    "id": "closure.ai-vocab.silent-scream-sigh",
+    "namespace": "cliche.ai-vocabulary",
+    "title": "“发出无声叹息”病句",
+    "level": "medium",
+    "review": "agent",
+    "fixability": "manual",
+    "enabled": true,
+    "scope": { "layer": "narrative" },
+    "source": {
+      "version": "1.0.0",
+      "canonicalKey": "ai-vocab:无声的叹息",
+      "importedFrom": "MIT:0xtresser/cn-humanizer+closure-curated"
+    },
+    "detector": {
+      "type": "regex",
+      "targets": ["发出(?:了一声)?无声的(?:叹息|呐喊|抗议|咆哮|嘲弄)"]
+    },
+    "action": {
+      "type": "replace",
+      "replacements": [
+        "把到嘴边的话咽了回去",
+        "暗自叹了口气",
+        "抿紧嘴角没吭声",
+        "胸口起伏了下终究没开口",
+        "眼底掠过一抹冷嘲"
+      ]
+    },
+    "suggestions": [
+      "把到嘴边的话咽了回去",
+      "暗自叹了口气",
+      "抿紧嘴角没吭声",
+      "胸口起伏了下终究没开口",
+      "眼底掠过一抹冷嘲"
+    ]
+  },
+  {
+    "id": "closure.ai-vocab.scroll-painting",
+    "namespace": "cliche.ai-vocabulary",
+    "title": "“宛如画卷”景物套话",
+    "level": "medium",
+    "review": "agent",
+    "fixability": "manual",
+    "enabled": true,
+    "scope": { "layer": "narrative" },
+    "source": {
+      "version": "1.0.0",
+      "canonicalKey": "ai-vocab:宛如一幅画卷",
+      "importedFrom": "MIT:LifelongLazyLearner/qu-ai-wei+closure-curated"
+    },
+    "detector": {
+      "type": "regex",
+      "targets": ["(?:宛如|就像|好似)一幅[^，。！？!?\\n]{2,12}的画卷"]
+    },
+    "action": {
+      "type": "replace",
+      "replacements": [
+        "一眼望不到头",
+        "层层叠叠铺到天边",
+        "放眼看去全是",
+        "推窗便撞见满目",
+        "错落排开"
+      ]
+    },
+    "suggestions": [
+      "一眼望不到头",
+      "层层叠叠铺到天边",
+      "放眼看去全是",
+      "推窗便撞见满目",
+      "错落排开"
+    ]
+  },
+  {
+    "id": "closure.ai-vocab.gears-of-fate",
+    "namespace": "cliche.ai-vocabulary",
+    "title": "“命运齿轮转动”陈词",
+    "level": "high",
+    "review": "agent",
+    "fixability": "manual",
+    "enabled": true,
+    "scope": { "layer": "narrative" },
+    "source": {
+      "version": "1.0.0",
+      "canonicalKey": "ai-vocab:命运的齿轮",
+      "importedFrom": "MIT:shenxianpeng/no-ai-slop-zh+closure-curated"
+    },
+    "detector": {
+      "type": "regex",
+      "targets": ["命运的齿轮(?:悄然|开始|在这一刻)?(?:转动|咬合)"]
+    },
+    "action": {
+      "type": "replace",
+      "replacements": [
+        "祸根就从这天埋下了",
+        "事情自此彻底拐了弯",
+        "谁也没料到后来的变故",
+        "这桩小事日后掀起了滔天大浪",
+        "局势从这一刻起再难回头"
+      ]
+    },
+    "suggestions": [
+      "祸根就从这天埋下了",
+      "事情自此彻底拐了弯",
+      "谁也没料到后来的变故",
+      "这桩小事日后掀起了滔天大浪",
+      "局势从这一刻起再难回头"
+    ]
+  },
+  {
+    "id": "closure.ai-vocab.heavy-hammer-heart",
+    "namespace": "cliche.ai-vocabulary",
+    "title": "“重锤砸在心头”套喻",
+    "level": "medium",
+    "review": "agent",
+    "fixability": "manual",
+    "enabled": true,
+    "scope": { "layer": "narrative" },
+    "source": {
+      "version": "1.0.0",
+      "canonicalKey": "ai-vocab:重锤砸心",
+      "importedFrom": "MIT:ruodou233/de-ai-taste+closure-curated"
+    },
+    "detector": {
+      "type": "regex",
+      "targets": ["像(?:一记|一把)?重锤(?:狠狠)?(?:砸|敲|击)在[^，。！？!?\\n]{0,6}心(?:头|上|口)"]
+    },
+    "action": {
+      "type": "replace",
+      "replacements": [
+        "听得他心头猛地一沉",
+        "震得他耳膜嗡嗡作响",
+        "一句话堵得他半天喘不上气",
+        "让他当场变了脸色",
+        "惊得他指尖一阵发凉"
+      ]
+    },
+    "suggestions": [
+      "听得他心头猛地一沉",
+      "震得他耳膜嗡嗡作响",
+      "一句话堵得他半天喘不上气",
+      "让他当场变了脸色",
+      "惊得他指尖一阵发凉"
+    ]
+  },
+  {
+    "id": "closure.ai-vocab.ripples-in-heart",
+    "namespace": "cliche.ai-vocabulary",
+    "title": "“心底泛起涟漪”套话",
+    "level": "low",
+    "review": "agent",
+    "fixability": "manual",
+    "enabled": true,
+    "scope": { "layer": "narrative" },
+    "source": {
+      "version": "1.0.0",
+      "canonicalKey": "ai-vocab:泛起涟漪",
+      "importedFrom": "MIT:LifelongLazyLearner/qu-ai-wei+closure-curated"
+    },
+    "detector": {
+      "type": "regex",
+      "targets": ["在心(?:底|湖|中)泛起(?:了)?(?:层层|阵阵|圈圈)?涟漪"]
+    },
+    "action": {
+      "type": "replace",
+      "replacements": [
+        "听得心里微微一动",
+        "心头乱了一拍",
+        "半晌没能平复下来",
+        "面上不显，心里却松动了几分",
+        "暗暗把这话记在了心上"
+      ]
+    },
+    "suggestions": [
+      "听得心里微微一动",
+      "心头乱了一拍",
+      "半晌没能平复下来",
+      "面上不显，心里却松动了几分",
+      "暗暗把这话记在了心上"
+    ]
+  },
+  {
+    "id": "closure.ai-vocab.tangible-pressure",
+    "namespace": "cliche.ai-vocabulary",
+    "title": "“化作实质压迫”套话",
+    "level": "medium",
+    "review": "agent",
+    "fixability": "manual",
+    "enabled": true,
+    "scope": { "layer": "narrative" },
+    "source": {
+      "version": "1.0.0",
+      "canonicalKey": "ai-vocab:化作实质",
+      "importedFrom": "MIT:shenxianpeng/no-ai-slop-zh+closure-curated"
+    },
+    "detector": {
+      "type": "regex",
+      "targets": ["(?:仿佛)?化作(?:了)?实质(?:般)?的(?:压迫感|杀意|寒意|目光)"]
+    },
+    "action": {
+      "type": "replace",
+      "replacements": [
+        "盯得人后背发毛",
+        "压得满座无人敢抬头",
+        "杀气几乎不加掩饰",
+        "逼得旁人下意识退了半步",
+        "冷得屋里没人敢接茬"
+      ]
+    },
+    "suggestions": [
+      "盯得人后背发毛",
+      "压得满座无人敢抬头",
+      "杀气几乎不加掩饰",
+      "逼得旁人下意识退了半步",
+      "冷得屋里没人敢接茬"
+    ]
+  },
+  {
+    "id": "closure.ai-vocab.time-froze",
+    "namespace": "cliche.ai-vocabulary",
+    "title": "“时间仿佛静止”套话",
+    "level": "medium",
+    "review": "agent",
+    "fixability": "manual",
+    "enabled": true,
+    "scope": { "layer": "narrative" },
+    "source": {
+      "version": "1.0.0",
+      "canonicalKey": "ai-vocab:时间静止",
+      "importedFrom": "MIT:0xtresser/cn-humanizer+closure-curated"
+    },
+    "detector": {
+      "type": "regex",
+      "targets": ["仿佛(?:连)?时间都(?:在这一刻)?(?:静止|凝固|停滞)了"]
+    },
+    "action": {
+      "type": "replace",
+      "replacements": [
+        "四周静得能听见彼此的呼吸",
+        "两人谁也没先动一下",
+        "堂上一时落针可闻",
+        "半晌没人敢先开口",
+        "连窗外风声都清晰可辨"
+      ]
+    },
+    "suggestions": [
+      "四周静得能听见彼此的呼吸",
+      "两人谁也没先动一下",
+      "堂上一时落针可闻",
+      "半晌没人敢先开口",
+      "连窗外风声都清晰可辨"
+    ]
+  },
+  {
+    "id": "closure.ai-vocab.indescribable-aura",
+    "namespace": "cliche.ai-vocabulary",
+    "title": "“难以言喻的”偷懒词",
+    "level": "low",
+    "review": "agent",
+    "fixability": "manual",
+    "enabled": true,
+    "scope": { "layer": "narrative" },
+    "source": {
+      "version": "1.0.0",
+      "canonicalKey": "ai-vocab:难以言喻",
+      "importedFrom": "MIT:ruodou233/de-ai-taste+closure-curated"
+    },
+    "detector": {
+      "type": "regex",
+      "targets": ["充斥着(?:一种)?难以言喻的", "带着(?:一种|一丝)难以名状的"]
+    },
+    "action": {
+      "type": "replace",
+      "replacements": [
+        "透着股说不出的古怪",
+        "处处显得不对劲",
+        "让人心里直犯怵",
+        "压着股闷雷似的不安",
+        "说不清哪儿别扭"
+      ]
+    },
+    "suggestions": [
+      "透着股说不出的古怪",
+      "处处显得不对劲",
+      "让人心里直犯怵",
+      "压着股闷雷似的不安",
+      "说不清哪儿别扭"
+    ]
+  },
+  {
+    "id": "closure.ai-vocab.curtain-opened",
+    "namespace": "cliche.ai-vocabulary",
+    "title": "“拉开序幕”新闻公文腔",
+    "level": "medium",
+    "review": "agent",
+    "fixability": "manual",
+    "enabled": true,
+    "scope": { "layer": "narrative" },
+    "source": {
+      "version": "1.0.0",
+      "canonicalKey": "ai-vocab:拉开序幕",
+      "importedFrom": "MIT:0xtresser/cn-humanizer+closure-curated"
+    },
+    "detector": {
+      "type": "regex",
+      "targets": ["拉开了[^，。！？!?\\n]{1,10}的序幕", "吹响了[^，。！？!?\\n]{1,10}的号角"]
+    },
+    "action": {
+      "type": "replace",
+      "replacements": [
+        "把这盘棋正式摆上了台面",
+        "头一仗就此打响",
+        "乱子从这儿彻底闹开了",
+        "双方的梁子自此挑明",
+        "头一回真正撕破了脸"
+      ]
+    },
+    "suggestions": [
+      "把这盘棋正式摆上了台面",
+      "头一仗就此打响",
+      "乱子从这儿彻底闹开了",
+      "双方的梁子自此挑明",
+      "头一回真正撕破了脸"
+    ]
+  },
+  {
+    "id": "closure.ai-vocab.vividly-interpreted",
+    "namespace": "cliche.ai-vocabulary",
+    "title": "“演绎得淋漓尽致”评语",
+    "level": "medium",
+    "review": "agent",
+    "fixability": "manual",
+    "enabled": true,
+    "scope": { "layer": "narrative" },
+    "source": {
+      "version": "1.0.0",
+      "canonicalKey": "ai-vocab:演绎得淋漓尽致",
+      "importedFrom": "MIT:LifelongLazyLearner/qu-ai-wei+closure-curated"
+    },
+    "detector": {
+      "type": "regex",
+      "targets": ["将[^，。！？!?\\n]{1,10}(?:演绎|展现|诠释)得淋漓尽致"]
+    },
+    "action": {
+      "type": "replace",
+      "replacements": [
+        "把那副做派摆了个十足",
+        "装得滴水不漏",
+        "半点破绽都没露",
+        "把骨子里的傲慢全写在了脸上",
+        "做戏做到了十足十"
+      ]
+    },
+    "suggestions": [
+      "把那副做派摆了个十足",
+      "装得滴水不漏",
+      "半点破绽都没露",
+      "把骨子里的傲慢全写在了脸上",
+      "做戏做到了十足十"
+    ]
+  }
+]

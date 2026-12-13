@@ -2,10 +2,7 @@ import path from 'node:path';
 import { mkdirSync } from 'node:fs';
 import { rmBestEffort } from './rmBestEffort';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
-import {
-  buildAppearanceGapStats,
-  type ChapterStateSummary,
-} from '@orison/shared-contracts';
+import { buildAppearanceGapStats, type ChapterStateSummary } from '@closure/shared-contracts';
 
 // Story 8.3 S5（8.7 CR-014）：gap_stats 取数下推对拍——**旧全量组装 vs 新 SQL 聚合投影组装**，
 // buildAppearanceGapStats 输出 deep-equal（行为零变化硬门）。旧路径的三个全量 repo 函数
@@ -15,7 +12,9 @@ import {
 
 // Point the SQLite registry at a throwaway home so the real ~/.orison db is
 // never touched (mirror worldStateRepository.test.ts).
-const TEST_HOME = vi.hoisted(() => process.cwd() + (process.platform === 'win32' ? '\\' : '/') + 'test-tmp-gap-stats-parity');
+const TEST_HOME = vi.hoisted(
+  () => process.cwd() + (process.platform === 'win32' ? '\\' : '/') + 'test-tmp-gap-stats-parity',
+);
 
 // home 单源 = os.homedir()：与 electron getPath mock 同一 TEST_HOME——真 ~/.orison 零触碰。
 vi.mock('node:os', async (importOriginal) => {
@@ -45,7 +44,10 @@ import {
   upsertEpisodeMentions,
   type MentionRowInsert,
 } from '../main/db/mentionLedgerRepository';
-import { assembleGapStatsInput, resolveAnchorStoryTime } from '../main/ipc/toolHandlers/catalogHandlers';
+import {
+  assembleGapStatsInput,
+  resolveAnchorStoryTime,
+} from '../main/ipc/toolHandlers/catalogHandlers';
 
 // better-sqlite3 ABI gate (mirror worldStateRepository.test.ts): skip the SQL
 // suite instead of failing when the native addon cannot load under plain-Node
@@ -139,7 +141,10 @@ function oldGapStatsAssembly(pid: string, entryId?: string) {
   const patches = listWorldPatches(pid)
     .filter((p) => (entryId !== undefined ? p.subjectId === entryId : true))
     .map((p) => ({ subjectId: p.subjectId, storyTime: p.storyTime, sliceId: p.sliceId }));
-  const anchor = resolveAnchorStoryTime(windows, patches.map((p) => p.storyTime));
+  const anchor = resolveAnchorStoryTime(
+    windows,
+    patches.map((p) => p.storyTime),
+  );
   const mentions = queryMentionLedger(pid, entryId !== undefined ? { entryId } : {});
   return { mentions, patches, windows, anchor };
 }
@@ -153,7 +158,12 @@ function expectParity(pid: string, entryId?: string) {
     return { old, neu, oldStats: null, newStats: null };
   }
   const oldStats = buildAppearanceGapStats(old.mentions, old.patches, old.windows, old.anchor);
-  const newStats = buildAppearanceGapStats(neu.mentions, neu.patches, neu.windows, neu.anchorStoryTime!);
+  const newStats = buildAppearanceGapStats(
+    neu.mentions,
+    neu.patches,
+    neu.windows,
+    neu.anchorStoryTime!,
+  );
   expect(newStats).toEqual(oldStats);
   return { old, neu, oldStats, newStats };
 }
@@ -217,10 +227,14 @@ function seedFullFixture(): void {
   seedSummary(PID_FULL, 'ep-11', 11, 35, null);
   // 手改库形态（对拍硬门——坏行须与旧路径同门跳过，且 SQL json 函数不得抛错炸查询）：
   getDb()
-    .prepare("UPDATE closure_chapter_summary SET summary = 'not-json' WHERE project_id = ? AND episode_id = 'ep-7'")
+    .prepare(
+      "UPDATE closure_chapter_summary SET summary = 'not-json' WHERE project_id = ? AND episode_id = 'ep-7'",
+    )
     .run(PID_FULL); // 坏 JSON：两路径都无窗
   getDb()
-    .prepare("UPDATE closure_chapter_summary SET summary = '[1,2]' WHERE project_id = ? AND episode_id = 'ep-8'")
+    .prepare(
+      "UPDATE closure_chapter_summary SET summary = '[1,2]' WHERE project_id = ? AND episode_id = 'ep-8'",
+    )
     .run(PID_FULL); // 合法 JSON 非 object：两路径都无窗
   getDb()
     .prepare(
@@ -231,7 +245,10 @@ function seedFullFixture(): void {
 
   // ── mention 账（6 实体 × 多形态）──
   upsertEpisodeMentions(PID_FULL, 'ep-1', [ins('entryA')]);
-  upsertEpisodeMentions(PID_FULL, 'ep-2', [ins('entryA'), ins('entryB', { presence: 'mentioned' })]);
+  upsertEpisodeMentions(PID_FULL, 'ep-2', [
+    ins('entryA'),
+    ins('entryB', { presence: 'mentioned' }),
+  ]);
   upsertEpisodeMentions(PID_FULL, 'ep-9', [ins('entryA')]);
   upsertEpisodeMentions(PID_FULL, 'ep-10', [ins('entryA')]); // entryA 并列 end=60 → best=ep-10（episode_id 升序首）
   upsertEpisodeMentions(PID_FULL, 'ep-4', [ins('entryB')]); // entryB：ep-2 可解析 + ep-4 全缺窗 → 降档
@@ -258,11 +275,41 @@ describe.skipIf(!sqliteUsable)('gap_stats 取数下推对拍（Story 8.3 S5 / 8.
 
     // 手算 ground truth（锚点 = max(窗 60, patches 80) = 80；gap 0 的锚点持有者 solo 被 minGap 滤除）：
     expect(newStats).toEqual([
-      { entryId: 'entryE', basis: 'mention', lastEpisodeId: 'ep-3', lastStoryTime: 31, storyTimeGap: 49 }, // start-only 窗
-      { entryId: 'entryB', basis: 'patches', lastEpisodeId: 'ep-9', lastStoryTime: 50, storyTimeGap: 30 }, // 窗缺降档 + 并列取 derived
-      { entryId: 'entryD', basis: 'mention', lastEpisodeId: 'ep-5', lastStoryTime: 50, storyTimeGap: 30 }, // 坏 JSON 章降档 + 无 patches → best-effort
-      { entryId: 'entryA', basis: 'mention', lastEpisodeId: 'ep-10', lastStoryTime: 60, storyTimeGap: 20 }, // 并列 end=60 → ep-10（升序首）
-      { entryId: 'entryC', basis: 'patches', lastEpisodeId: 'ep-7', lastStoryTime: 70, storyTimeGap: 10 }, // 无窗章 → patches 口径
+      {
+        entryId: 'entryE',
+        basis: 'mention',
+        lastEpisodeId: 'ep-3',
+        lastStoryTime: 31,
+        storyTimeGap: 49,
+      }, // start-only 窗
+      {
+        entryId: 'entryB',
+        basis: 'patches',
+        lastEpisodeId: 'ep-9',
+        lastStoryTime: 50,
+        storyTimeGap: 30,
+      }, // 窗缺降档 + 并列取 derived
+      {
+        entryId: 'entryD',
+        basis: 'mention',
+        lastEpisodeId: 'ep-5',
+        lastStoryTime: 50,
+        storyTimeGap: 30,
+      }, // 坏 JSON 章降档 + 无 patches → best-effort
+      {
+        entryId: 'entryA',
+        basis: 'mention',
+        lastEpisodeId: 'ep-10',
+        lastStoryTime: 60,
+        storyTimeGap: 20,
+      }, // 并列 end=60 → ep-10（升序首）
+      {
+        entryId: 'entryC',
+        basis: 'patches',
+        lastEpisodeId: 'ep-7',
+        lastStoryTime: 70,
+        storyTimeGap: 10,
+      }, // 无窗章 → patches 口径
     ]);
   });
 
@@ -271,7 +318,13 @@ describe.skipIf(!sqliteUsable)('gap_stats 取数下推对拍（Story 8.3 S5 / 8.
     // 收窄锚点 = max(窗 60, entryB patches 50) = 60（旧路径同款——patch 过滤先于锚点计算，保持）。
     expect(neu.anchorStoryTime).toBe(60);
     expect(newStats).toEqual([
-      { entryId: 'entryB', basis: 'patches', lastEpisodeId: 'ep-9', lastStoryTime: 50, storyTimeGap: 10 },
+      {
+        entryId: 'entryB',
+        basis: 'patches',
+        lastEpisodeId: 'ep-9',
+        lastStoryTime: 50,
+        storyTimeGap: 10,
+      },
     ]);
   });
 

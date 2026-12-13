@@ -1,18 +1,37 @@
 export * from './types';
 export * from './errors';
+export * from './decision';
 export { normalizeImageResponse } from './imageNormalize';
 export { listModels } from './listModels';
 export {
-  generateText,
-  generateTextStream,
   generateImage,
   generateEmbeddings,
-  createProvider,
-  applyThinkingControls,
-  // 09-12 子3：per-key 超时窗口值源（纯函数，单测直测 + shell 网关后续消费）。
-  streamWindowMs,
-} from './generate';
-export type { GenerationDelta } from './generate';
+  NON_IDEMPOTENT_MEDIA_MAX_ATTEMPTS,
+} from './nonTextGeneration';
+export {
+  requestNovelAiImageBytes,
+  requestNovelAiVibeBytes,
+  requestNovelAiAugmentImageBytes,
+  requestNovelAiUpscaleBytes,
+  mapAspectDimensionsForProvider,
+} from './novelAiImage';
+export type {
+  NovelAiImageRequest,
+  NovelAiVibeRequest,
+  NovelAiAugmentImageRequest,
+  NovelAiUpscaleRequest,
+  MappedProviderImageDimensions,
+} from './novelAiImage';
+export { applyThinkingControls, streamWindowMs } from './textControls';
+export {
+  generateAntigravityCliText,
+  generateAntigravityCliTextStream,
+} from './antigravityCli/generate';
+export {
+  applyCliLine,
+  createCliTurnAccumulator,
+  stripAntigravityPlaceholderTags,
+} from './antigravityCli/events';
 export { rerank } from './rerank';
 // 09-12 usage-panel：生成调用计量 sink——两公共入口 wrapper 组装 GenerationCallRecord
 // 后经 dispatchGenerationCallRecord 分发（缺省 no-op）；shell main whenReady 装配
@@ -26,36 +45,36 @@ export type {
   GenerationCallRecord,
   GenerationUsageSink,
 } from './usageSink';
-// C3.2 W3 月度预算硬线门：setBudgetGate shell main whenReady 装配（usageIpc
-// installBudgetGateProduction——全仓唯一装配点）；checkBudgetGate 仅 wrapper 入口族消费
-// （W4 grep 守门）。BudgetExceededError / budgetExceededMessage 经 errors.ts 转出
-// （`export * from './errors'` 载出——错误类出口单一来源）。
 export {
-  setBudgetGate,
-  checkBudgetGate,
-} from './budgetGate';
-export type { BudgetGate, BudgetGateResult } from './budgetGate';
-// 09-12 agy provider：CLI 形态驱动器（generate.ts 两分派点经 antigravityCliGenerateText
-// 早退分派；setAntigravityCliGenerateForTest 是 generate.ts 分派的测试覆写缝；
-// disposeAntigravityCliDriver 供 Electron main 退出关停单例会话池（W4 接线）；
-// isAuthError 是 CLI 未登录短语族单源——driver 错误分类与 shell models 发现共用）。
+  normalizeBaseUrl,
+  getInsecureDispatcher,
+  setProtocolFetch,
+  setProtocolHttpProxyResolver,
+  resolveProxyDispatcherForUrl,
+  resolveEffectiveDispatcherForUrl,
+  resolveActiveFetch,
+} from './http';
+export type { ProtocolHttpProxyDecision, ProtocolHttpProxyResolver } from './http';
+export { mergeHeadersCaseInsensitive } from './headers';
+export { usageToLedgerTokenFields, truncateForLedger } from './usageSink';
 export {
   antigravityCliGenerateText,
   setAntigravityCliGenerateForTest,
-  createAntigravityCliDriver,
   classifyCliError,
-  disposeAntigravityCliDriver,
+  mapCliUsage,
   isAuthError,
-  // 09-19 CLI 白名单（W3）：纯文本车道零工具 agent 解析器注入缝（shell agentIpc 装配；
-  // 生产单例驱动器每 turn 消费；wiring 测试经 __get 探针钉死漏装配）。
-  setAntigravityCliTextAgentResolver,
-  __getAntigravityCliTextAgentResolverForTest,
+  isBuiltinToolAutoDeny,
+  isCliEmptySuccessError,
+  readCliAttemptUsage,
+  treeKillDispatch,
+  spawnRealCli,
+  defaultAgyPoolDeps,
+  TextAgentWorkspaceWriteError,
 } from './antigravityCli/driver';
 export type {
-  AntigravityCliDriver,
   AntigravityCliGenerateFn,
   ResolveTextAgentFn,
-  AntigravityCliDriverOptions,
+  TextAgentResolution,
 } from './antigravityCli/driver';
 // 09-12 子4 agy MCP 工具桥：桥 turn 编排（W4 executor 经注入 seam 消费；shell
 // installShellAgyBridgeCore 装配内核——wiring 测试钉死漏装配）。桥 turn 不经 generate
@@ -67,7 +86,6 @@ export {
   disposeAgyBridgeRuntime,
   __getAgyBridgeCoreForTest,
   bridgePoolSessionKey,
-  bridgeFaceHash,
   bridgeHomeDirFor,
   BRIDGE_MCP_SERVER_NAME,
   BRIDGE_OUTPUT_DIRECTIVE,
@@ -104,5 +122,110 @@ export type {
 // 与版本检测）。内容常量归协议层、fs 归 shell（module-boundaries）：shell 消费
 // renderAgentMarkdown + 布局常量做假宿（W2）/ 真实全局（W3）落盘——协议层不管 fs。
 export * from './antigravityCli/agents';
-export { defaultAgyPoolDeps } from './antigravityCli/driver';
 
+export {
+  prepareAgyInputImages,
+  createAgyInputImageLease,
+  AGY_INPUT_IMAGE_TOOL_NAME,
+} from './antigravityCli/inputMedia';
+export type { AgyInputImageDescriptor, AgyImageContent } from './antigravityCli/inputMedia';
+
+// ── W2A Unified Model Transport Foundation (Closure 0.5.0) ──
+export {
+  DEFAULT_TRANSIENT_RETRY_DELAYS_MS,
+  DEFAULT_TRANSIENT_MAX_RETRIES,
+  DEFAULT_TRANSIENT_MAX_ATTEMPTS,
+  DEFAULT_TRANSIENT_IDEMPOTENT_RETRY_POLICY,
+  CLOUDFLARE_RETRYABLE_STATUS_CODES,
+  POLICY_RETRYABLE_HTTP_STATUS_CODES,
+  POLICY_RETRYABLE_NETWORK_ERROR_CODES,
+  NON_IDEMPOTENT_SINGLE_DISPATCH_POLICY,
+  isPolicyRetryableError,
+  sleepWithAbort,
+  withPolicyRetry,
+  withPolicyStreamRetry,
+} from './withPolicyRetry';
+export type {
+  RetryAttemptInfo,
+  RetryAttemptContext,
+  RetrySleepFn,
+  NonIdempotentRetryPolicy,
+  IdempotentRetryPolicy,
+  RetryPolicy,
+} from './withPolicyRetry';
+export {
+  StreamReasoningExhaustedError,
+  SilentStreamDropError,
+  MaskedHttp200StreamError,
+  parseEmbeddedStreamErrorPayload,
+  classifyStreamOutcome,
+  createStreamAnomalyError,
+  isToolResultError,
+} from './streamErrorClassifier';
+export type {
+  StreamErrorState,
+  StreamErrorClassification,
+  EmbeddedStreamError,
+  StreamOutcomeInput,
+} from './streamErrorClassifier';
+export {
+  DEFAULT_REASONING_TAG_NAMES,
+  stripReasoningBlocks,
+  stripReasoningBlocksWithDetails,
+} from './reasoningStripper';
+export type {
+  StripReasoningOptions,
+  StripReasoningResult,
+} from './reasoningStripper';
+export {
+  WEAK_ENGINE_STRIPPED_SCHEMA_KEYWORDS,
+  isWeakSchemaEngine,
+  sanitizePortableToolSchema,
+  sanitizePortableToolsForEngine,
+} from './portableToolSchema';
+export type {
+  SanitizePortableToolSchemaOptions,
+  WeakSchemaEngineTarget,
+  PortableToolShape,
+} from './portableToolSchema';
+export { createHandoffGate } from './handoffGate';
+export type {
+  HandoffRejectReason,
+  HandoffDecision,
+  HandoffTicket,
+  HandoffGateSnapshot,
+  HandoffGate,
+} from './handoffGate';
+export {
+  UNIFIED_PROTOCOLS,
+  UNIFIED_KEEP_ALIVE_POOL_CONFIG,
+  adaptUndiciDispatcherForRuntimeFetch,
+  createLifoKeepAliveAgent,
+  createNodeLifoKeepAliveAgents,
+  getUnifiedKeepAliveDispatcher,
+  createOneShotTurnRequest,
+  DeveloperRoleCompatibilityCache,
+  defaultDeveloperRoleCache,
+  hasDeveloperRoleMessage,
+  rewriteDeveloperMessagesToSystem,
+  isUnsupportedDeveloperRoleError,
+  registerPiAiTransportDrivers,
+  clearPiAiTransportDriversForTest,
+  UnifiedModelTransport,
+  createUnifiedModelTransport,
+} from './unifiedTransport';
+export type {
+  UnifiedProtocol,
+  KeepAlivePoolOptions,
+  UnifiedMessageRole,
+  UnifiedToolCall,
+  UnifiedMessage,
+  UnifiedToolDefinition,
+  TurnEvent,
+  UnifiedTurnRequest,
+  CollectedTurnResult,
+  PiAiAssistantStreamEvent,
+  PiAiProtocolDriver,
+  PiAiDriverRegistry,
+  UnifiedModelTransportOptions,
+} from './unifiedTransport';

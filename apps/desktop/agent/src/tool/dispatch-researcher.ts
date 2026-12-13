@@ -1,6 +1,17 @@
+import { existsSync } from 'node:fs';
+import path from 'node:path';
 import { z } from 'zod';
+import { compileSharedStoryContext, formatRadarWatermark } from '../context/sharedStoryContext';
 import { defineTool } from './define';
 import { logger } from '../logger';
+import {
+  researchTaskKey,
+  rethrowResearchControlError,
+  runSearchBoostParallel,
+  runSearchBoostParallelNormal,
+  type SearchBoostParallelInput,
+} from './searchBoostParallel';
+import type { ToolContext, ToolResult } from '../types';
 
 // ── Story 3.6 WP8（R4 / design D12）：researcher 深研究派发 leader tool ──
 //
@@ -40,11 +51,25 @@ export const RESEARCHER_ALLOWED_TOOLS: readonly string[] = [
   'web_search',
   'web_fetch',
   'render_page',
+  'browser_start',
+  'browser_action',
+  'browser_observe',
+  'browser_list',
+  'browser_close',
+  'media_observe',
+  'media_subtitles',
+  'research_media_candidate',
   'parse_document',
   'analyze_image',
-  'query_story',
-  'query_craft',
-  'project_meta',
+  'promote_research_cache',
+  'query_world_tables',
+  'card_schema_read',
+  'recall_story',
+  'read_chapters',
+  'inspect_world',
+  'inspect_plot',
+  'inspect_atlas',
+  'search_craft',
 ];
 
 /** researcher 契约文件（prompts/ 下，ADR-4 单契约源；runAgentWithExplicitSystem 按此名加载）。 */
@@ -71,8 +96,10 @@ export interface ResearchBriefInput {
  */
 export function renderResearchBrief(input: ResearchBriefInput): string {
   const lines: string[] = [`研究问题（要澄清什么）：${input.researchQuestion.trim()}`];
-  if (input.creativeContext?.trim()) lines.push(`创作背景（服务什么决定）：${input.creativeContext.trim()}`);
-  if (input.knownAndHypotheses?.trim()) lines.push(`已知与假设：${input.knownAndHypotheses.trim()}`);
+  if (input.creativeContext?.trim())
+    lines.push(`创作背景（服务什么决定）：${input.creativeContext.trim()}`);
+  if (input.knownAndHypotheses?.trim())
+    lines.push(`已知与假设：${input.knownAndHypotheses.trim()}`);
   if (input.constraints?.trim()) lines.push(`约束（原则、采信偏好）：${input.constraints.trim()}`);
   if (input.expectedOutput?.trim()) lines.push(`期望产出：${input.expectedOutput.trim()}`);
   return lines.join('\n');
@@ -82,23 +109,83 @@ export function renderResearchBrief(input: ResearchBriefInput): string {
 
 const dispatchResearcherParams = z.object({
   researchQuestion: z.string().min(1).describe('研究问题（要澄清什么）——一段话说清'),
-  creativeContext: z.string().optional().describe('创作背景（这次研究服务什么创作决定，如「主角金手指选型」「OOC 判定基准」）'),
-  knownAndHypotheses: z.string().optional().describe('已知与假设（项目已有设定/你已知道的前提，避免 researcher 重查）'),
-  constraints: z.string().optional().describe('约束（原则、采信偏好，如「只认官方设定集」「二创设定仅参考」）'),
-  expectedOutput: z.string().optional().describe('期望产出（报告侧重什么，如「能力对照表」「时间线梳理」）'),
+  creativeContext: z
+    .string()
+    .optional()
+    .describe('创作背景（这次研究服务什么创作决定，如「主角金手指选型」「OOC 判定基准」）'),
+  knownAndHypotheses: z
+    .string()
+    .optional()
+    .describe('已知与假设（项目已有设定/你已知道的前提，避免 researcher 重查）'),
+  constraints: z
+    .string()
+    .optional()
+    .describe('约束（原则、采信偏好，如「只认官方设定集」「二创设定仅参考」）'),
+  expectedOutput: z
+    .string()
+    .optional()
+    .describe('期望产出（报告侧重什么，如「能力对照表」「时间线梳理」）'),
+  workflow: z
+    .enum(['fast', 'complex'])
+    .optional()
+    .describe(
+      'fast：一轮并行网页取证后由当前助手总结；complex：评估实际缺口，最多三轮。省略保留单研究员。',
+    ),
+  tasks: z
+    .array(z.string().trim().min(1).max(4000))
+    .min(2)
+    .max(4)
+    .optional()
+    .describe('并行模式的2–4项独立、有明确结束条件的网页研究任务；省略按问题拆成互补角度。'),
 });
+
+function parallelInput(params: unknown): SearchBoostParallelInput | undefined {
+  const parsed = dispatchResearcherParams.safeParse(params);
+  if (
+    !parsed.success ||
+    !parsed.data.workflow ||
+    !parsed.data.researchQuestion.trim() ||
+    parsed.data.researchQuestion.length > 8000 ||
+    renderResearchBrief(parsed.data).length > 16_000 ||
+    (parsed.data.tasks &&
+      new Set(parsed.data.tasks.map(researchTaskKey)).size !== parsed.data.tasks.length)
+  )
+    return;
+  return {
+    mode: parsed.data.workflow,
+    question: parsed.data.researchQuestion,
+    brief: renderResearchBrief(parsed.data),
+    tasks: parsed.data.tasks,
+  };
+}
+
+/** Rebuild only the original aggregate closure; constructing it performs no dispatch. */
+export function createSearchBoostReportNormal(
+  params: unknown,
+  ctx: ToolContext,
+): () => Promise<ToolResult> {
+  const input = parallelInput(params);
+  if (!input) throw new Error('native-enhanced-research-report-params-invalid');
+  return () => runSearchBoostParallelNormal(input, ctx);
+}
 
 export const dispatchResearcherTool = defineTool({
   id: 'dispatch_researcher',
   description:
-    '派发研究员（researcher 子 agent）做深研究：多源交叉查证外部世界（原作设定/wiki/web/文档/图片），'
-    + '返回带出处的蒸馏报告（开头含「简要理解」供判偏、结论带置信度、canon 多版本冲突列候选留给作者采信）。'
-    + '适用：多源/多步/需要综合的研究（如「阿米娅的能力设定在不同版本有什么差异」）。'
-    + '单点快查（查某词条/抓某页面）请直接调 wiki_search/web_fetch 等工具，不必派发。'
-    + 'brief 有歧义时 researcher 会返回「需要澄清」——转告用户补足后再派。'
-    + '研究报告有留存价值时，主动建议用户策展（save_craft_doc 写作技法 / asset_cards_update 设定卡）。',
+    'Dispatch the dedicated researcher agent for multi-source, multi-step external verification across canon wikis, web sources, documents, and images, returning a cited distilled report with confidence levels and conflicting canon candidates. For single-item lookups, call wiki_search or web_fetch directly. If the brief is ambiguous, the researcher returns a clarification request. When findings are worth keeping, suggest curating them via save_craft_doc or asset_cards_update.',
   parameters: dispatchResearcherParams,
   async execute(params, ctx) {
+    if (params.workflow !== undefined || params.tasks !== undefined) {
+      const input = parallelInput(params);
+      if (!input) {
+        return {
+          title: 'dispatch_researcher',
+          output: '并行研究参数无效：需要明确问题、fast/complex模式及2–4项不重复的有限任务。',
+          metadata: { ok: false, reason: 'invalid-params' },
+        };
+      }
+      return runSearchBoostParallel(input, ctx);
+    }
     if (!ctx.skillExecutor?.runAgentWithExplicitSystem) {
       logger.warn(
         { sessionId: ctx.sessionId },
@@ -106,12 +193,42 @@ export const dispatchResearcherTool = defineTool({
       );
       return {
         title: 'dispatch_researcher',
-        output: '研究员派发通道不可用（当前 runtime 未注入子 agent 执行器）。可改直接调研究工具（wiki_search / web_search / web_fetch 等）完成这次查询。',
+        output:
+          '研究员派发通道不可用（当前 runtime 未注入子 agent 执行器）。可改直接调研究工具（wiki_search / web_search / web_fetch 等）完成这次查询。',
       };
     }
 
-    const brief = renderResearchBrief(params);
+    let brief = renderResearchBrief(params);
+    if (
+      !ctx.nativeTurnReference &&
+      ctx.projectPath &&
+      existsSync(path.join(ctx.projectPath, 'project.yaml'))
+    ) {
+      try {
+        const shared = await compileSharedStoryContext({
+          projectPath: ctx.projectPath,
+          sessionId: ctx.sessionId,
+          scope: ctx.readContext ? { readContext: ctx.readContext } : undefined,
+          toolContext: ctx,
+        });
+        const radarAppendix = [
+          `[项目全景锚点 · ${formatRadarWatermark(shared.watermark)}]`,
+          shared.l0StaticBookBone.overviewSummary,
+          shared.l1LiveStoryRadar.progressAndUnitSummary,
+          shared.l1LiveStoryRadar.worldStateAndDirtyWarning,
+          shared.l1LiveStoryRadar.customWorldTablesSummary,
+        ]
+          .filter(Boolean)
+          .join('\n');
+        if (radarAppendix.trim()) {
+          brief = `${brief}\n\n${radarAppendix}`;
+        }
+      } catch {
+        // Graceful fallback
+      }
+    }
     try {
+      ctx.abort.throwIfAborted();
       const result = await ctx.skillExecutor.runAgentWithExplicitSystem(
         ctx.sessionId,
         RESEARCHER_ROLE,
@@ -120,13 +237,31 @@ export const dispatchResearcherTool = defineTool({
           ...(ctx.abort ? { abort: ctx.abort } : {}),
           ...(ctx.spawnDepth !== undefined ? { spawnDepth: ctx.spawnDepth } : {}),
           ...(ctx.emitChildEvent ? { emitChildEvent: ctx.emitChildEvent } : {}), // R2 #3 二段：child 事件透传
+          ...(ctx.nativeTurnReference
+            ? {
+                researchDispatch: {
+                  original: Object.freeze({
+                    ...ctx.nativeTurnReference,
+                    ...(ctx.nativeTurnReference.toolOccurrence
+                      ? {
+                          toolOccurrence: Object.freeze({
+                            ...ctx.nativeTurnReference.toolOccurrence,
+                          }),
+                        }
+                      : {}),
+                  }),
+                },
+              }
+            : {}),
           allowedTools: [...RESEARCHER_ALLOWED_TOOLS],
         },
       );
+      ctx.abort.throwIfAborted();
       if (!result.content || !result.content.trim()) {
         return {
           title: 'dispatch_researcher',
-          output: '研究员返回了空报告（可能被中断或超时）。请重试，或改直接调研究工具完成这次查询。',
+          output:
+            '研究员返回了空报告（可能被中断或超时）。请重试，或改直接调研究工具完成这次查询。',
           metadata: { ok: false, reason: 'empty-report' },
         };
       }
@@ -136,6 +271,9 @@ export const dispatchResearcherTool = defineTool({
         metadata: { ok: true, researchQuestion: params.researchQuestion },
       };
     } catch (err) {
+      // Preserve the original cancellation cause and native control state. A
+      // pending goal is not an ordinary failed report or permission to retry it.
+      rethrowResearchControlError(err, ctx.abort);
       logger.warn(
         { sessionId: ctx.sessionId, err: err instanceof Error ? err.message : String(err) },
         'dispatch_researcher: dispatch failed → graceful degrade',

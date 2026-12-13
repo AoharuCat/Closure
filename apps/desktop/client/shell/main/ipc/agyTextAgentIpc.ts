@@ -1,44 +1,47 @@
-import { ipcMain } from 'electron';
+import { mkdirSync } from 'node:fs';
 import os from 'node:os';
+import path from 'node:path';
+import { defineGuardedIpcDomain } from '../security/guardedIpc';
+import { atomicWriteFileSync } from '@closure/shared-contracts/fs/atomicWrite';
 import {
   CLOSURE_TEXT_AGENT_LAYOUT,
+  TextAgentWorkspaceWriteError,
+  textAgentWorkspaceRelPath,
   type ResolveTextAgentFn,
-} from '@orison/model-protocols';
+  type TextAgentResolution,
+} from '@closure/model-protocols';
 import type {
   AgyTextAgentDisableResult,
   AgyTextAgentEnableResult,
-  AgyTextAgentFileState,
   AgyTextAgentStatusView,
-} from '@orison/shared-contracts';
-import { readModelConfigFromDisk } from './configIpc';
+} from '@closure/shared-contracts';
+import { readRedactedModelConfigFromDisk } from './configIpc';
 import { getLogger } from '../logger';
 import {
   buildTextAgentStatusView,
   getProductionAgyTextAgentConsentStore,
-  reconcileTextAgentAtStartup,
-  removeTextAgentFileIfOurs,
-  resolveTextAgentFileState,
-  textAgentFilePath,
+  migrateLegacyGlobalTextAgent,
   textAgentMarkdownCached,
   textAgentConsentEnabled,
-  writeTextAgentFile,
   type AgyTextAgentConsentStore,
 } from './agyTextAgentConsent';
 
-// ── Closure 文本 Agent α 生命周期 IPC + 生产实现（09-19 CLI 白名单 W3，design §1.2）──
+// ── Closure 文本 Agent IPC + 生产实现（09-19 CLI 白名单 W3；09-25 工作区通道切换收官）──
 //
 // 本文件 owns：
 //   - `createTextAgentResolverProduction`：agentIpc 注入 model-protocols 驱动器的零工具
-//     agent 解析器（mirror createAgyBridgeLaneModeResolver 注入形态——agent 运行时不读
-//     盘，shell 注入现读闭包）。启用前提两半（无 declined 记录 + 存在 agy CLI key）+
-//     文件 current 才返回布局常量激活值；否则 undefined（γ 反工具硬化兜底路径）。
-//   - `reconcileTextAgentAtStartupProduction`：whenReady 启动对账（注入/更新/一致/冲突
-//     各一行日志——运行阶段可见性）。
-//   - `registerAgyTextAgentIpc`：status / enable / disable 三通道（四处同步：ipc.ts enum
-//     + 接口 + preload + 本 handler + registerAllIpc 行）。
+//     agent 解析器（工作区注入通道）：两道门（无 declined 记录 + 存在 agy CLI key）→
+//     返回 { agentName, prepareCwd }——prepareCwd 闭包逐 spawn 现写临时 cwd 内
+//     `.agents/agents/<布局段>/agent.md`（mkdir recursive + 原子写；构造上恒 current，
+//     无文件态门；失败包 typed 上抛走 driver 软降级）。
+//   - `migrateLegacyGlobalTextAgentProduction`：whenReady 一次性迁移（α 全局通道遗留
+//     文件清理——验 Closure 尾标记才删；替换旧启动对账）。
+//   - `registerAgyTextAgentIpc`：status / enable / disable 三通道（enable/disable = 纯
+//     同意翻转，无文件副作用；四处同步：ipc.ts enum + 接口 + preload + 本 handler +
+//     registerAllIpc 行）。
 //
 // 测试缝：deps（consentStore / cliKeyPresent / realHome）全注入——单测零真实 ~/.gemini
-// 写（consent store 与 agent 文件全落 temp 根）。
+// 写（consent store 落 temp 根；工作区注入落在池临时 cwd）。
 
 const logger = getLogger();
 
@@ -50,7 +53,7 @@ export interface AgyTextAgentProductionDeps {
    */
   cliKeyPresent: () => boolean;
   /**
-   * 真实用户 home（agent 文件/consent 落点；测试传 temp 根）。getter 形态供 register-once
+   * 真实用户 home（迁移遗留文件落点；测试传 temp 根）。getter 形态供 register-once
    * 场景逐用例换根（mirror agyBridgeIpc depsRealHome 先例）。
    */
   realHome?: string | (() => string);
@@ -62,15 +65,10 @@ function depsRealHome(deps: AgyTextAgentProductionDeps): string {
   return v ?? os.homedir();
 }
 
-/** 我方 agent.md 落点（日志行/呈报用——与写入口同一布局常量拼接）。 */
-function writeTargetPath(deps: AgyTextAgentProductionDeps): string {
-  return textAgentFilePath(depsRealHome(deps));
-}
-
 /** 磁盘现读：存在任一 antigravity-cli provider key（读失败视同无 key——γ 兜底方向）。 */
 export function hasConfiguredCliKeyFromDisk(): boolean {
   try {
-    return readModelConfigFromDisk().keys.some((k) => k.protocol === 'antigravity-cli');
+    return readRedactedModelConfigFromDisk().keys.some((k) => k.protocol === 'antigravity-cli');
   } catch {
     return false;
   }
@@ -87,54 +85,58 @@ export function agyTextAgentProductionDeps(
   };
 }
 
-// CR-10：resolver 非 current 态 warn 进程级一次（模块级旗）——长蒸馏链逐 spawn 的
-// 「手删/陈旧/外来」exceptional 态不再刷屏（自愈挂启动对账；warn 只负责把存在性钉进日志）。
-let resolverNonCurrentWarned = false;
-
-/** 测试缝：复位 resolver 非 current warn 单次旗（module-level state 不得跨测试泄漏）。 */
-export function __resetTextAgentNonCurrentWarnForTest(): void {
-  resolverNonCurrentWarned = false;
-}
-
 /**
- * 零工具 agent 解析器生产实现（agentIpc setAntigravityCliTextAgentResolver 注入）。
- * 每 spawn 前现读三道门：无 CLI key → undefined（静默——无 CLI 车道本就无事可做）；
- * declined / corrupt（CR-5 坏状态文件视同 declined）→ undefined（静默——用户 deliberate
- * 态，不刷屏）；文件非 current → undefined + warn（exceptional 态——手删/陈旧/外来压住，
- * CR-10 进程级一次，下次启动对账自愈，γ 硬化兜底）。
+ * 零工具 agent 解析器生产实现（agentIpc setAntigravityCliTextAgentResolver 注入；09-25
+ * 通道切换后 = 工作区注入通道）。每 spawn 前现读两道门：无 CLI key → undefined（静默
+ * ——无 CLI 车道本就无事可做）；declined / corrupt（CR-5 坏状态文件视同 declined）→
+ * undefined（静默——用户 deliberate 态，不刷屏）。通过 → 返回 { agentName, prepareCwd }：
+ * prepareCwd 闭包逐 spawn 现写 `<cwd>/.agents/agents/<布局段>/agent.md`（布局段经协议层
+ * textAgentWorkspaceRelPath 单源；mkdir recursive + 原子写；每 spawn 现写 = 构造上恒
+ * current，无陈旧/外来态）。任何异常包成 TextAgentWorkspaceWriteError 上抛——driver
+ * 判型走软降级（无 agent 重跑恰一次）。
  */
 export function createTextAgentResolverProduction(
   deps: AgyTextAgentProductionDeps = agyTextAgentProductionDeps(),
 ): ResolveTextAgentFn {
-  return (): string | undefined => {
+  return (): TextAgentResolution | undefined => {
     if (!deps.cliKeyPresent()) return undefined;
     if (!textAgentConsentEnabled(deps.consentStore().read())) return undefined;
-    const realHome = depsRealHome(deps);
-    const state = resolveTextAgentFileState({
-      realHome,
-      expectedMarkdown: textAgentMarkdownCached(),
-    });
-    if (state === 'current') return CLOSURE_TEXT_AGENT_LAYOUT.agentName;
-    if (!resolverNonCurrentWarned) {
-      resolverNonCurrentWarned = true;
-      logger.warn(
-        { component: 'agy-text-agent', state },
-        'agy-text-agent: enabled but agent file not current — falling back to the no-agent lane (gamma hardening stays)',
-      );
-    }
-    return undefined;
+    return {
+      agentName: CLOSURE_TEXT_AGENT_LAYOUT.agentName,
+      prepareCwd: async (cwd: string): Promise<void> => {
+        // render 在 try 外（CR P15）：textAgentMarkdownCached 的 fail-fast（常量漂移
+        // throw——frontmatter 纪律/渲染纪律用例的编程错误防线）不得被包成
+        // TextAgentWorkspaceWriteError 每 turn 静默降级——按编程错误原样上抛（炸响可见）。
+        const markdown = textAgentMarkdownCached();
+        try {
+          const file = path.join(cwd, textAgentWorkspaceRelPath());
+          mkdirSync(path.dirname(file), { recursive: true });
+          atomicWriteFileSync(file, markdown, 'utf8');
+        } catch (err) {
+          // cause 携带底层原因（CR P18）：写入期的用户 abort 等真因被包装后 name 已非
+          // AbortError——driver 的 abort 判型沿 cause 链辨真因，命中直接上抛不降级。
+          throw new TextAgentWorkspaceWriteError(
+            `failed to write the workspace agent file under ${cwd}: ${err instanceof Error ? err.message : String(err)}`,
+            { cause: err },
+          );
+        }
+      },
+    };
   };
 }
 
-/** whenReady 启动对账生产实现（main/index.ts 装配段调用；best-effort——失败不阻启动）。 */
-export function reconcileTextAgentAtStartupProduction(
+/**
+ * whenReady 一次性迁移生产实现（main/index.ts 装配段调用；替换旧启动对账——09-25 工作
+ * 区通道切换后无版本对账面，只剩 α 遗留全局文件清理）。best-effort——失败不阻启动。
+ * 与 consent/CLI key 无关（declined 也清——遗留文件是旧通道写的，新通道永不写全局）。
+ */
+export function migrateLegacyGlobalTextAgentProduction(
   deps: AgyTextAgentProductionDeps = agyTextAgentProductionDeps(),
-): AgyTextAgentFileState {
-  return reconcileTextAgentAtStartup({
+): void {
+  migrateLegacyGlobalTextAgent({
     realHome: depsRealHome(deps),
-    markdown: textAgentMarkdownCached(),
-    enabled: textAgentConsentEnabled(deps.consentStore().read()) && deps.cliKeyPresent(),
-    log: (message) => logger.info({ component: 'agy-text-agent' }, message),
+    info: (message) => logger.info({ component: 'agy-text-agent' }, message),
+    warn: (message) => logger.warn({ component: 'agy-text-agent' }, message),
   });
 }
 
@@ -142,7 +144,9 @@ export function reconcileTextAgentAtStartupProduction(
 
 let registered = false;
 
-export function registerAgyTextAgentIpc(deps: AgyTextAgentProductionDeps = agyTextAgentProductionDeps()): void {
+export function registerAgyTextAgentIpc(
+  deps: AgyTextAgentProductionDeps = agyTextAgentProductionDeps(),
+): void {
   if (registered) return;
   registered = true;
 
@@ -153,16 +157,21 @@ export function registerAgyTextAgentIpc(deps: AgyTextAgentProductionDeps = agyTe
       //（enable 的 clearDeclined 覆写新 store 文件）。
       declined: !textAgentConsentEnabled(store.read()),
       cliKeyPresent: deps.cliKeyPresent(),
-      realHome: depsRealHome(deps),
       consentFilePath: store.filePath(),
     });
   };
 
-  ipcMain.handle('agy-text-agent:status', (): AgyTextAgentStatusView => statusView());
+  const domain = defineGuardedIpcDomain({
+    domain: 'cli-bridge',
+    idempotent: false,
+    syncPrecheck: true,
+  });
 
-  ipcMain.handle('agy-text-agent:enable', (): AgyTextAgentEnableResult => {
-    // 先清 declined（用户意图 = 开）再写文件：外来冲突时开关维已开、文件态由 status 呈报
-    // foreign-conflict（卡片可见、不代删）——语义 honest（design §4 失败模式）。
+  domain.handle('agy-text-agent:status', (): AgyTextAgentStatusView => statusView());
+
+  domain.handle('agy-text-agent:enable', (): AgyTextAgentEnableResult => {
+    // 纯同意翻转（09-25 通道切换 R5）：无文件副作用——工作区注入由 resolver 在每次
+    // spawn 前现写，开关即刻对新 spawn 生效。
     try {
       deps.consentStore().clearDeclined();
     } catch (err) {
@@ -172,43 +181,19 @@ export function registerAgyTextAgentIpc(deps: AgyTextAgentProductionDeps = agyTe
       );
       return { ok: false, error: 'operation-failed' };
     }
-    const written = writeTextAgentFile({
-      realHome: depsRealHome(deps),
-      markdown: textAgentMarkdownCached(),
-    });
-    if (!written.ok) {
-      logger.warn(
-        { component: 'agy-text-agent', error: written.error, detail: written.message },
-        'agy-text-agent:enable agent file write failed',
-      );
-      return { ok: false, error: written.error };
-    }
-    logger.info(
-      { component: 'agy-text-agent' },
-      `文本 Agent 已开启并写入：${writeTargetPath(deps)}`,
-    );
+    logger.info({ component: 'agy-text-agent' }, '文本 Agent 已开启（工作区注入随下次调用生效）');
     return { ok: true, view: statusView() };
   });
 
-  ipcMain.handle('agy-text-agent:disable', (): AgyTextAgentDisableResult => {
-    // declined 记住（AC5——后续 spawn 恒走降级）；存储失败即整体失败（防「忘了 declined
-    // 却删了文件」的半态，下次启动对账会重写）。
+  domain.handle('agy-text-agent:disable', (): AgyTextAgentDisableResult => {
+    // 纯同意翻转：记 declined（后续 spawn 恒走无 agent 车道——γ 反工具硬化兜底）。
+    // 存储失败即整体失败（防「忘了 declined」半态）。
     try {
       deps.consentStore().markDeclined();
     } catch (err) {
       logger.warn(
         { err: err instanceof Error ? err.message : String(err) },
         'agy-text-agent:disable consent store write failed',
-      );
-      return { ok: false, error: 'operation-failed' };
-    }
-    try {
-      // 验 Closure 尾标记才删；外来文件/缺失绝不动（removeIfOurs 返回 false 即无事可删）。
-      removeTextAgentFileIfOurs(depsRealHome(deps));
-    } catch (err) {
-      logger.warn(
-        { err: err instanceof Error ? err.message : String(err) },
-        'agy-text-agent:disable agent file removal failed',
       );
       return { ok: false, error: 'operation-failed' };
     }

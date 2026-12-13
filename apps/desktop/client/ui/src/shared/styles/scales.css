@@ -25,20 +25,20 @@
 
   /* ── Radius scale ── */
   --radius-2xs: 0.25rem; /* small chips / inner controls */
-  --radius-sm: 0.35rem;  /* buttons (most common) */
-  --radius-md: 0.45rem;  /* cards (per design spec) */
-  --radius-lg: 0.5rem;   /* panels / large cards */
-  --radius-xl: 0.6rem;   /* dialogs / palette */
-  --radius-2xl: 1rem;    /* hero / welcome card */
-  --radius-pill: 999px;  /* chips / badges */
-  --radius-circle: 50%;  /* avatars / dots */
+  --radius-sm: 0.35rem; /* buttons (most common) */
+  --radius-md: 0.45rem; /* cards (per design spec) */
+  --radius-lg: 0.5rem; /* panels / large cards */
+  --radius-xl: 0.6rem; /* dialogs / palette */
+  --radius-2xl: 1rem; /* hero / welcome card */
+  --radius-pill: 999px; /* chips / badges */
+  --radius-circle: 50%; /* avatars / dots */
 
-  /* ── Type scale ── */
-  --text-3xs: 0.65rem;
-  --text-2xs: 0.7rem;
-  --text-xs: 0.72rem;
+  /* ── Type scale (global floor >= 12px / 0.75rem) ── */
+  --text-3xs: 0.75rem;
+  --text-2xs: 0.75rem;
+  --text-xs: 0.75rem;
   --text-sm: 0.78rem;
-  --text-base: 0.82rem;  /* default body in dense UI */
+  --text-base: 0.82rem; /* default body in dense UI */
   --text-md: 0.85rem;
   --text-lg: 1rem;
   --text-xl: 1.2rem;
@@ -49,25 +49,22 @@
    * Replaces scattered magic numbers (1..9999). Ordered low → high so
    * later layers always render above earlier ones. */
   --z-base: 0;
-  --z-sticky: 20;          /* status bar, sticky toolbars, doc outline */
-  /* 08-27 结构页 T13（#69 同族·层叠面）：页级恒驻 chrome 带（结构页 zoombar/minimap）
-   * 独立档——高于全部页内 sticky 内容（同 z-sticky 平级时后序 DOM 按序压顶：滚动
-   * 穿带期间 legend/骨架标题/工具栏/corner 盖住 zoombar 使其不可点），低于
-   * panel-overlay 族真浮层（popover/menu 须盖住 chrome 带）。 */
-  --z-page-chrome: 50;     /* page-level persistent chrome band (structure page) */
-  --z-panel-overlay: 100;  /* in-panel popovers (topbar, attach menu, rail) */
-  --z-dropdown: 1000;      /* free-floating dropdowns / menus */
+  --z-sticky: 20; /* status bar, sticky toolbars, doc outline */
+  --z-panel-overlay: 100; /* in-panel popovers (topbar, attach menu, rail) */
+  --z-dropdown: 1000; /* free-floating dropdowns / menus */
   --z-image-overlay: 1100; /* image preview / edit modals */
-  --z-confirm-dialog: 1200; /* app modals (settings / confirm overlay) */
-  --z-notification: 1300;  /* toasts — above modals: transient feedback fired from a
+  --z-announcement-dialog: 1180; /* non-blocking announcements / WhatsNew (below business dialogs) */
+  --z-confirm-dialog: 1200; /* app modals (settings / business dialogs & drawers) */
+  --z-confirm-alert: 1250; /* high-priority confirm / alert / consent modals (above business dialogs, below toasts) */
+  --z-notification: 1300; /* toasts — above modals: transient feedback fired from a
                               dialog (e.g. model-config validation) must stay readable,
                               else the dialog mask hides it entirely (dogfood R4
                               residue a: toast invisible under settings dialog on
                               short windows); toast clicks also land on the toast
                               instead of leaking to the overlay beneath */
   --z-command-palette: 1400;
-  --z-context-menu: 1500;  /* above modals (right-click inside a dialog) */
-  --z-tooltip: 1600;       /* always on top */
+  --z-context-menu: 1500; /* above modals (right-click inside a dialog) */
+  --z-tooltip: 1600; /* always on top */
 
   /* ── Focus ring (keyboard a11y) ──
    * Applied via :focus-visible only, so mouse clicks keep custom :focus
@@ -81,20 +78,78 @@
    *   0.15s (27 uses) → base   | standard toggle, border change
    *   0.2–0.3s (6 uses) → slow | layout dimension, collapse/expand
    *
-   * Easing curves follow Material 3 motion tokens. */
-  --duration-fast: 0.12s;
-  --duration-base: 0.15s;
-  --duration-slow: 0.25s;
+   * Static bridge values match the approved Fluent roles. The provider's
+   * scoped tokens cannot resolve from :root where these legacy vars live. */
+  --duration-fast: 100ms;
+  --duration-base: 200ms;
+  --duration-slow: 250ms;
 
-  --ease-standard: cubic-bezier(0.2, 0, 0, 1);
+  --ease-standard: cubic-bezier(0.33, 0, 0.67, 1);
   --ease-enter: cubic-bezier(0, 0, 0, 1);
-  --ease-exit: cubic-bezier(0.2, 0, 1, 1);
-  --ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+  --ease-exit: cubic-bezier(1, 0, 1, 1);
+  --ease-spring: cubic-bezier(0.33, 0, 0.67, 1);
+
+  /* ── Fluent motion scale（W1 动效体系，与 Fluent motionTokens 同值）──
+   * 旧名 --duration-fast/base/slow 与 --ease-* 保留为兼容别名、值不变（124 处
+   * 既有消费者零位移）。注意同名冲突：Fluent 的 fast=150ms / slow=300ms，但旧
+   * --duration-fast（100ms）/ --duration-slow（250ms）语义优先保留——新代码按
+   * 需选 --duration-faster(100) / normal(200) / gentle(250) / slower(400) 等无歧义档。 */
+  --duration-ultra-fast: 50ms;
+  --duration-faster: 100ms;
+  --duration-normal: 200ms;
+  --duration-gentle: 250ms;
+  --duration-slower: 400ms;
+  --duration-ultra-slow: 500ms;
+
+  --curve-decelerate-max: cubic-bezier(0.1, 0.9, 0.2, 1);
+  --curve-decelerate-mid: cubic-bezier(0, 0, 0, 1);
+  --curve-accelerate-mid: cubic-bezier(1, 0, 1, 1);
+  --curve-easy-ease: cubic-bezier(0.33, 0, 0.67, 1);
+  /* 近似欠阻尼弹簧（约 8% 过冲后回落）：星芒迸发 / 选中指示条回弹 */
+  --curve-spring: linear(
+    0,
+    0.009,
+    0.035 2.1%,
+    0.141 4.4%,
+    0.723 12.9%,
+    0.938 16.7%,
+    1.017 19.4%,
+    1.067 22.5%,
+    1.08 25%,
+    1.071 28.2%,
+    1.018 36.8%,
+    0.997 42.2%,
+    0.991 47.1%,
+    1.001 63.2%,
+    1
+  );
+
+  /* ── Material scale（模糊 / 圆角 / 高度；颜色走 YAML slot）── */
+  --blur-acrylic: 30px;
+  --blur-glass: 18px;
+  --saturate-acrylic: 1.25;
+  --saturate-glass: 1.6;
+  --radius-layer: 8px;
+  --radius-card: 8px;
+  --radius-glass: 14px;
+  /* 立绘背景不透明度（R12 / design §6.1）：侧边低透明背景，亮/暗分档。 */
+  --portrait-backdrop-opacity: 0.12;
+  --portrait-backdrop-opacity-dark: 0.1;
+  /* 高度阴影 --elevation-2/4/8/16/28 含颜色且亮暗不同 → 在 slots YAML（tokens.css），不在此处。 */
+
+  /* New surfaces consume these roles; legacy spacing/type stops remain stable. */
+  --ui-control-height: 32px;
+  --ui-control-height-compact: 24px;
+  --ui-reading-font: var(--reading-font-family);
+  --ui-reading-size: calc(17px * var(--reading-font-scale, 1));
+  --ui-reading-line-height: var(--editor-line-height, 1.8);
+  --ui-message-size: calc(15px * var(--reading-font-scale, 1));
+  --ui-message-line-height: 1.6;
 
   /* ── Reading typography (user-customizable) ──
    * Scoped to editor body + agent panel body text ONLY (not global UI chrome).
    * Overridden at runtime via documentElement.style by settingsSlice.
-   * Defaults reproduce the built-in look exactly (zero visual shift). */
+   * An absent user preference follows the bundled application default. */
   --reading-font-family: var(--font-display);
   --reading-font-weight: 400;
   --reading-font-scale: 1;

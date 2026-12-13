@@ -84,12 +84,21 @@ export type IndexStatus = z.infer<typeof indexStatusSchema>;
  * - `no-embedding-model`：未配置 embedding model（reindexAll 要求 model，非可选降级）。
  * - `no-project-path`：projectId 在 projects 表查不到 path（注册库与文件失配）。
  * - `operation-failed`：reindex 过程异常（embed probe 失败 / db 写错等）。
+ * - `verification-pending`：本次处理未报告已知失败，但尚无完整源发布凭据确认全部完成。
  * - `sweep-in-progress`（CR-T2-005，2026-08-25）：后台 embedding 重建扫在途（启动 reconcile
  *   / save-model 迁移）——并发重嵌会竞争 entry_vec 的 DROP/重建，拒绝并提示稍后重试。
  */
 export type StoryRebuildResult =
   | { ok: true; reindexed: number; dimChanged: boolean; newDim: number | null }
-  | { ok: false; error: 'no-embedding-model' | 'no-project-path' | 'operation-failed' | 'sweep-in-progress' };
+  | {
+      ok: false;
+      error:
+        | 'no-embedding-model'
+        | 'no-project-path'
+        | 'operation-failed'
+        | 'sweep-in-progress'
+        | 'verification-pending';
+    };
 
 /**
  * dogfood #39（T2 Batch C，2026-08-25）——向量臂降级判定（纯谓词，shell 两处消费的单源）。

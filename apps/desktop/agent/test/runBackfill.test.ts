@@ -45,7 +45,14 @@ function makeBackfillGenerate(storyTime = 5): ReturnType<typeof vi.fn<GenerateFn
       title: 'backfill-extract',
       subjects: [{ id: 'erina', type: 'character', name: '艾莉娜', sourceCardId: 'char_erina' }],
       patches: [
-        { subjectId: 'erina', path: '/hp', op: 'increment', value: -10, summary: '受伤', axis: 'physical' },
+        {
+          subjectId: 'erina',
+          path: '/hp',
+          op: 'increment',
+          value: -10,
+          summary: '受伤',
+          axis: 'physical',
+        },
       ],
     });
     return { content, toolCalls: [], usage: null };
@@ -71,7 +78,7 @@ describe('WorkflowRuntime.runBackfill（Story 3.4 C-A1 backfill 接线）', () =
   });
 
   async function makeRuntime(generate: ReturnType<typeof vi.fn<GenerateFn>>) {
-    const { createWorkflowRuntime } = await import('../src/runtime/workflow');
+    const { createWorkflowRuntime } = await import('./nativeWorkflowFixture');
     return createWorkflowRuntime({ generate });
   }
 
@@ -94,8 +101,19 @@ describe('WorkflowRuntime.runBackfill（Story 3.4 C-A1 backfill 接线）', () =
     }
 
     const doc: Record<string, unknown> = {
-      meta: { id: 'p1', name: 'test', type: 'novel', version: 1, created_at: '2026-01-01T00:00:00Z', updated_at: '2026-01-01T00:00:00Z' },
-      episode_outlines: opts.episodes.map((ep) => ({ id: ep.id, index: ep.index, title: `第${ep.index + 1}章` })),
+      meta: {
+        id: 'p1',
+        name: 'test',
+        type: 'novel',
+        version: 1,
+        created_at: '2026-01-01T00:00:00Z',
+        updated_at: '2026-01-01T00:00:00Z',
+      },
+      episode_outlines: opts.episodes.map((ep) => ({
+        id: ep.id,
+        index: ep.index,
+        title: `第${ep.index + 1}章`,
+      })),
       novel: {
         chapters: opts.chapters.map((ch) => ({
           id: ch.id,
@@ -116,10 +134,17 @@ describe('WorkflowRuntime.runBackfill（Story 3.4 C-A1 backfill 接线）', () =
     const parent = await makeParent(runtime);
 
     const writeCalls: unknown[] = [];
-    mockTool = { execute: vi.fn().mockImplementation(async (req: unknown) => { writeCalls.push(req); }) };
+    mockTool = {
+      execute: vi.fn().mockImplementation(async (req: unknown) => {
+        writeCalls.push(req);
+      }),
+    };
 
     writeProject({
-      episodes: [{ id: 'ep1', index: 0 }, { id: 'ep2', index: 1 }],
+      episodes: [
+        { id: 'ep1', index: 0 },
+        { id: 'ep2', index: 1 },
+      ],
       chapters: [
         { id: 'ch1', sort_order: 0, contentFile: 'chapters/ch1.md', prose: '艾莉娜走进酒馆。' },
         { id: 'ch2', sort_order: 1, contentFile: 'chapters/ch2.md', prose: '次日她离开小镇。' },
@@ -135,7 +160,10 @@ describe('WorkflowRuntime.runBackfill（Story 3.4 C-A1 backfill 接线）', () =
     // writer 被调 2 次（每 episode 1 write——5 轴同 storyTime 归同 slice）
     expect(mockTool.execute).toHaveBeenCalledTimes(2);
     // slice.id = `${episodeId}:${storyTime}`（稳定，幂等键）
-    expect(writeCalls.map((c) => (c as { slice: { id: string } }).slice.id)).toEqual(['ep1:5', 'ep2:5']);
+    expect(writeCalls.map((c) => (c as { slice: { id: string } }).slice.id)).toEqual([
+      'ep1:5',
+      'ep2:5',
+    ]);
     // generate 被调 10 次（2 episode × 5 轴）
     expect(generate).toHaveBeenCalledTimes(10);
   });
@@ -147,14 +175,21 @@ describe('WorkflowRuntime.runBackfill（Story 3.4 C-A1 backfill 接线）', () =
     const parent = await makeParent(runtime);
 
     const writeCalls: unknown[] = [];
-    mockTool = { execute: vi.fn().mockImplementation(async (req: unknown) => { writeCalls.push(req); }) };
+    mockTool = {
+      execute: vi.fn().mockImplementation(async (req: unknown) => {
+        writeCalls.push(req);
+      }),
+    };
 
     writeProject({
-      // episode index 不连续（0, 2）——映射到 sort_order=0 和 sort_order=2
-      episodes: [{ id: 'ep-a', index: 0 }, { id: 'ep-c', index: 2 }],
+      // Raw indices stay sparse (0, 2); the complete ordered list occupies disk ranks 0, 1.
+      episodes: [
+        { id: 'ep-a', index: 0 },
+        { id: 'ep-c', index: 2 },
+      ],
       chapters: [
         { id: 'ch-a', sort_order: 0, contentFile: 'chapters/ch-a.md', prose: '第一章。' },
-        { id: 'ch-c', sort_order: 2, contentFile: 'chapters/ch-c.md', prose: '第三章。' },
+        { id: 'ch-c', sort_order: 1, contentFile: 'chapters/ch-c.md', prose: '第三章。' },
       ],
     });
 
@@ -163,28 +198,44 @@ describe('WorkflowRuntime.runBackfill（Story 3.4 C-A1 backfill 接线）', () =
     expect(result.ok).toBe(true);
     expect(result.episodesWritten).toBe(2);
     // slice.id 按 episodeId（ep-a / ep-c），不按章号
-    expect(writeCalls.map((c) => (c as { slice: { id: string } }).slice.id)).toEqual(['ep-a:3', 'ep-c:3']);
+    expect(writeCalls.map((c) => (c as { slice: { id: string } }).slice.id)).toEqual([
+      'ep-a:3',
+      'ep-c:3',
+    ]);
   });
 
-  // ── 3. 幂等：重跑同 episode → 同 slice.id（per-slice idempotency）──
+  // ── 3. 幂等：重跑同 episode 默认跳过未变章，force 重跑产同 slice.id（per-slice idempotency）──
   it('重跑同 episode → 同 slice.id（per-slice idempotency，替换不累积）', async () => {
     const generate = makeBackfillGenerate(7);
     const runtime = await makeRuntime(generate);
     const parent = await makeParent(runtime);
 
     const writeCalls: unknown[] = [];
-    mockTool = { execute: vi.fn().mockImplementation(async (req: unknown) => { writeCalls.push(req); }) };
+    mockTool = {
+      execute: vi.fn().mockImplementation(async (req: unknown) => {
+        writeCalls.push(req);
+      }),
+    };
 
     writeProject({
       episodes: [{ id: 'ep1', index: 0 }],
-      chapters: [{ id: 'ch1', sort_order: 0, contentFile: 'chapters/ch1.md', prose: '艾莉娜走进酒馆。' }],
+      chapters: [
+        { id: 'ch1', sort_order: 0, contentFile: 'chapters/ch1.md', prose: '艾莉娜走进酒馆。' },
+      ],
     });
 
     await runtime.runBackfill(parent.id);
-    await runtime.runBackfill(parent.id);
+    // 默认二次重跑自动跳过已完成且正文未变的章节（0 额外 LLM 调用）
+    const skippedRes = await runtime.runBackfill(parent.id);
+    expect(skippedRes.ok).toBe(true);
+    expect(skippedRes.episodesProcessed).toBe(0);
+    // 强制重跑（或正文变更重提取）两次产同 slice.id（mergeWorldEvents 稳定 slice.id；insertWorldSlice source='derived' 替换不累积）
+    await runtime.runBackfill(parent.id, { force: true });
 
-    // 两次产同 slice.id（mergeWorldEvents 稳定 slice.id；insertWorldSlice source='derived' 替换不累积）
-    expect(writeCalls.map((c) => (c as { slice: { id: string } }).slice.id)).toEqual(['ep1:7', 'ep1:7']);
+    expect(writeCalls.map((c) => (c as { slice: { id: string } }).slice.id)).toEqual([
+      'ep1:7',
+      'ep1:7',
+    ]);
   });
 
   // ── 4. graceful：session 不存在 ──
@@ -245,11 +296,24 @@ describe('WorkflowRuntime.runBackfill（Story 3.4 C-A1 backfill 接线）', () =
     writeFileSync(
       path.join(projectPath, 'project.yaml'),
       JSON.stringify({
-        episode_outlines: [{ id: 'ep1', index: 0, title: '第一章' }, { id: 'ep2', index: 1, title: '第二章' }],
+        episode_outlines: [
+          { id: 'ep1', index: 0, title: '第一章' },
+          { id: 'ep2', index: 1, title: '第二章' },
+        ],
         novel: {
           chapters: [
-            { id: 'ch1', title: '第一章', sort_order: 0, sections: [{ id: 's1', sort_order: 0, content_file: 'chapters/ch1.md' }] },
-            { id: 'ch2', title: '第二章', sort_order: 1, sections: [{ id: 's2', sort_order: 0, content_file: 'chapters/ch2.md' }] }, // 文件不存在
+            {
+              id: 'ch1',
+              title: '第一章',
+              sort_order: 0,
+              sections: [{ id: 's1', sort_order: 0, content_file: 'chapters/ch1.md' }],
+            },
+            {
+              id: 'ch2',
+              title: '第二章',
+              sort_order: 1,
+              sections: [{ id: 's2', sort_order: 0, content_file: 'chapters/ch2.md' }],
+            }, // 文件不存在
           ],
         },
       }),
@@ -321,7 +385,15 @@ describe('WorkflowRuntime.runBackfill（Story 3.4 C-A1 backfill 接线）', () =
       episodes: [{ id: 'ep1', index: 0 }],
       chapters: [{ id: 'ch1', sort_order: 0, contentFile: 'chapters/ch1.md', prose: '正文。' }],
       sceneGraph: {
-        nodes: [{ id: 's1', episodeId: 'ep1', storyTime: 5, presentationOrder: { chapter: 0, pos: 0 }, lineTags: ['l1'] }],
+        nodes: [
+          {
+            id: 's1',
+            episodeId: 'ep1',
+            storyTime: 5,
+            presentationOrder: { chapter: 0, pos: 0 },
+            lineTags: ['l1'],
+          },
+        ],
         edges: [],
         lines: [{ id: 'l1', name: '主线', topology_role: 'converging' }],
         art_overrides: [],
@@ -352,7 +424,12 @@ describe('WorkflowRuntime.runBackfill（Story 3.4 C-A1 backfill 接线）', () =
         episode_outlines: [{ id: 'ep1', index: 0, title: '第一章' }],
         novel: {
           chapters: [
-            { id: 'ch1', title: '第一章', sort_order: 0, sections: [{ id: 's1', sort_order: 0, content_file: '../secret.md' }] },
+            {
+              id: 'ch1',
+              title: '第一章',
+              sort_order: 0,
+              sections: [{ id: 's1', sort_order: 0, content_file: '../secret.md' }],
+            },
           ],
         },
       }),
@@ -410,13 +487,20 @@ describe('WorkflowRuntime.runBackfill（Story 3.4 C-A1 backfill 接线）', () =
         materializeCalls.push(params);
         // mirror shell handler never-throws：失败进 metadata.ok:false 非异常（ep2 模拟失败路径）。
         return params.episodeId === 'ep2'
-          ? { title: 'materialize', output: '物化失败', metadata: { ok: false, error: 'db locked' } }
+          ? {
+              title: 'materialize',
+              output: '物化失败',
+              metadata: { ok: false, error: 'db locked' },
+            }
           : { title: 'materialize', output: '已物化', metadata: { ok: true } };
       }),
     };
 
     writeProject({
-      episodes: [{ id: 'ep1', index: 0 }, { id: 'ep2', index: 1 }],
+      episodes: [
+        { id: 'ep1', index: 0 },
+        { id: 'ep2', index: 1 },
+      ],
       chapters: [
         { id: 'ch1', sort_order: 0, contentFile: 'chapters/ch1.md', prose: '正文一。' },
         { id: 'ch2', sort_order: 1, contentFile: 'chapters/ch2.md', prose: '正文二。' },

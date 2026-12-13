@@ -1,11 +1,9 @@
 import path from 'node:path';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { rmBestEffort } from './rmBestEffort';
+import { requireTextTeaching } from './craftEvidenceAssertions';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type {
-  CraftDistillProgressEvent,
-  ResolvedModel,
-} from '@orison/shared-contracts';
+import type { CraftDistillProgressEvent, ResolvedModel } from '@closure/shared-contracts';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // E10.2b CR-2b-21：字幕材料全链 e2e（AC9——e10-2a 软依赖已激活后的端到端验证）。
@@ -20,7 +18,9 @@ import type {
 // 全部 fixture 自制样文（AC11 版权红线）。
 // ─────────────────────────────────────────────────────────────────────────────
 
-const TEST_HOME = vi.hoisted(() => process.cwd() + (process.platform === 'win32' ? '\\' : '/') + 'test-tmp-craft-subtitle-e2e');
+const TEST_HOME = vi.hoisted(
+  () => process.cwd() + (process.platform === 'win32' ? '\\' : '/') + 'test-tmp-craft-subtitle-e2e',
+);
 const MATERIALS_ROOT = path.join(TEST_HOME, '.orison', 'materials');
 
 const state = vi.hoisted(() => ({ embedModel: null as ResolvedModel | null }));
@@ -62,12 +62,18 @@ import {
   normalizeMaterialText,
   stripChapterMarkerLines,
 } from '../main/ipc/toolHandlers/materialIngest';
-import { getMaterialRow, registerMaterial } from '../main/db/materialIndexer';
+import {
+  bindGlobalMaterialOwner,
+  getMaterialRow,
+  registerMaterial,
+} from '../main/db/materialIndexer';
+import { boot, mainFrame } from './piDurable/globalMaterialOwnerFixture';
 import { insertCraftTerm } from '../main/db/closureCraftTermRepository';
 import { getCraftCard, listCraftCards } from '../main/db/closureCraftCardRepository';
 import { getCraftDistillLedger } from '../main/db/closureCraftDistillRepository';
 import { closeDb, getDb } from '../main/db/index';
 import { resetSqliteVecState } from '../main/db/sqliteVecLoader';
+import type { NativePipelineOperation } from '../main/ipc/toolHandlers/nativePipelineOperation';
 
 // better-sqlite3 ABI gate（mirror craftDistillPipeline.test.ts）：plain-Node vitest 下 skip。
 let sqliteUsable = true;
@@ -124,14 +130,16 @@ const generateMock: CraftDistillGenerateText = async (input) => {
   }
   if (input.system === CATEGORIZATION_SYSTEM_PROMPT) {
     const next = categorizationQueue.shift();
-    if (next === undefined) throw new Error('categorizationQueue exhausted — fixture 未配置归类响应');
+    if (next === undefined)
+      throw new Error('categorizationQueue exhausted — fixture 未配置归类响应');
     return { text: next };
   }
   throw new Error(`unexpected system prompt: ${(input.system ?? '(none)').slice(0, 30)}`);
 };
 
+let fixtureOwner: Awaited<ReturnType<typeof boot>> | undefined;
 describe.skipIf(!sqliteUsable)('字幕材料全链 e2e（CR-2b-21——AC9）', () => {
-  beforeEach(() => {
+  beforeEach(async () => {
     genCalls = [];
     extractionPayload = '[]';
     categorizationQueue = [];
@@ -144,6 +152,11 @@ describe.skipIf(!sqliteUsable)('字幕材料全链 e2e（CR-2b-21——AC9）', 
     rmBestEffort(TEST_HOME);
     mkdirSync(path.join(TEST_HOME, '.orison', 'data'), { recursive: true });
     mkdirSync(MATERIALS_ROOT, { recursive: true }); // 全局车道根（srt 原件落此）
+    fixtureOwner = await boot({
+      registryStateRoot: path.join(TEST_HOME, '.orison', 'data'),
+      materialsRoot: MATERIALS_ROOT,
+    });
+    bindGlobalMaterialOwner(fixtureOwner);
     getDb(); // 触发 schema init + vec 扩展装载
     insertCraftTerm({
       termId: TERM_QINGXU,
@@ -155,7 +168,9 @@ describe.skipIf(!sqliteUsable)('字幕材料全链 e2e（CR-2b-21——AC9）', 
     });
   });
 
-  afterEach(() => {
+  afterEach(async () => {
+    await fixtureOwner?.closeForMaintenance();
+    fixtureOwner = undefined;
     closeDb();
     resetSqliteVecState();
     rmBestEffort(TEST_HOME);
@@ -164,7 +179,9 @@ describe.skipIf(!sqliteUsable)('字幕材料全链 e2e（CR-2b-21——AC9）', 
   it('srt → 摄取（LLM 不可用降级拼合）→ 蒸馏（mock LLM）→ 落卡（锚定基面=降级拼合派生 .md + provenance 形状）', async () => {
     // ── 1) 摄取：自制 srt 经生产入口（全局车道 registerMaterial）——LLM 整理不可用 → 降级。──
     writeFileSync(path.join(MATERIALS_ROOT, `${MATERIAL_NAME}.srt`), SRT_FILE, 'utf-8');
-    const reg = await registerMaterial({ scope: 'global' }, `${MATERIAL_NAME}.srt`);
+    const reg = await registerMaterial({ scope: 'global' }, `${MATERIAL_NAME}.srt`, {
+      globalCapture: fixtureOwner!.captureAuthorizationForMainFrame(mainFrame().event),
+    });
     expect(reg.outcome).toBe('registered');
     const materialId = reg.materialId!;
     expect(materialId).toMatch(/^mat-[0-9a-f]{12}$/);
@@ -176,7 +193,8 @@ describe.skipIf(!sqliteUsable)('字幕材料全链 e2e（CR-2b-21——AC9）', 
     expect(row!.provenance.author).toBeNull(); // 摄取期缺省——author 是 provenance 表单后补面
     expect(row!.status).toBe('ready'); // 降级不失败（检索照常）
     expect(row!.quality.parseNotes.join('\n')).toContain('字幕未经书面化整理');
-    expect(row!.quality.parseNotes.join('\n')).toContain('LLM 整理内核未装配');
+    // The real global owner refuses model work without a qualified plan; pure cue joining remains available.
+    expect(row!.quality.parseNotes.join('\n')).toContain('global-llm-plan-unqualified');
 
     // 派生 .md = 降级拼合（剥 mat-chapter 标记后 = 两段拼合文本——本测试的锚定基面即此文件）。
     const derived = normalizeMaterialText(
@@ -212,9 +230,17 @@ describe.skipIf(!sqliteUsable)('字幕材料全链 e2e（CR-2b-21——AC9）', 
     const events: CraftDistillProgressEvent[] = [];
     const deps: CraftDistillDeps = {
       generateText: generateMock,
+      operationForMaterial: () => operation,
       resolveModel: () => state.embedModel, // null → 去重关（全部新建卡 + 诚实 note）
       notify: (e) => events.push(e),
       now: () => new Date('2026-09-05T12:00:00.000Z'),
+    };
+    const operation: NativePipelineOperation = {
+      async generateText() {
+        throw new Error('This fixture uses the injected generateText seam');
+      },
+      assertCurrent() {},
+      cancel: async () => undefined,
     };
     const result = await distillMaterial(materialId, deps);
     expect(result.ok).toBe(true);
@@ -251,7 +277,7 @@ describe.skipIf(!sqliteUsable)('字幕材料全链 e2e（CR-2b-21——AC9）', 
       expect(card.status).toBe('pending_review'); // 蒸馏产物待人审（F-06——无 entry 检索行）
       expect(card.termId).toBe(TERM_QINGXU);
       expect(card.teachings).toHaveLength(1);
-      for (const t of card.teachings) {
+      for (const t of card.teachings.map(requireTextTeaching)) {
         expect(t.materialId).toBe(materialId);
         expect(t.materialContentHash).toBe(row!.contentHash); // 字幕身份 = 确定性拼合 hash
         expect(t.author).toBeNull(); // provenance.author 透传（摄取期 null）
@@ -262,7 +288,9 @@ describe.skipIf(!sqliteUsable)('字幕材料全链 e2e（CR-2b-21——AC9）', 
     }
     // 两条主张各挂一段（para 0 / para 1——停顿分节与锚定段落对齐）。
     const paras = cards
-      .flatMap((c) => getCraftCard(c.cardId)!.teachings.map((t) => t.anchor.paraStart))
+      .flatMap((c) =>
+        getCraftCard(c.cardId)!.teachings.map((t) => requireTextTeaching(t).anchor.paraStart),
+      )
       .sort();
     expect(paras).toEqual([0, 1]);
   });

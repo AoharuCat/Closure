@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
+import { type EntryHit, type EvalCase, type EvalExpected } from '../src';
 import {
   EVAL_DEFAULT_K,
   evalCaseSchema,
@@ -6,10 +7,7 @@ import {
   evalSetFromCases,
   evalSetSchema,
   scoreEvalCases,
-  type EntryHit,
-  type EvalCase,
-  type EvalExpected,
-} from '../src';
+} from '../src/agent-tools';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Story 8.3 S8：fiction eval 契约 + 打分纯函数（design §6b）。三个面：
@@ -147,7 +145,12 @@ describe('scoreEvalCases — recall@k / MRR / perCase', () => {
     expect(result.recallAtK).toBe(1);
     expect(result.mrr).toBe(1);
     expect(result.perCase.map((p) => p.caseId)).toEqual(['a', 'b']);
-    expect(result.perCase[0]).toEqual({ caseId: 'a', hit: true, firstRank: 1, matchedExpected: cases[0]!.expected[0] });
+    expect(result.perCase[0]).toEqual({
+      caseId: 'a',
+      hit: true,
+      firstRank: 1,
+      matchedExpected: cases[0]!.expected[0],
+    });
   });
 
   it('混合命中（rank1 / rank3 / rank2 / miss）→ recall 3/4，MRR = (1 + 1/3 + 1/2 + 0)/4', () => {
@@ -183,7 +186,11 @@ describe('scoreEvalCases — recall@k / MRR / perCase', () => {
 
   it('章级锚：章源 hit 的 chapterId 命中期望；非章源 hit 无 chapterId 不误命中', () => {
     const cases = [mkCase('ch', [{ chapterId: 'ch_012' }])];
-    const chapterHit = mkHit({ entryId: '00042:ch_012#c1', sourceKind: 'chapter', chapterId: 'ch_012' });
+    const chapterHit = mkHit({
+      entryId: '00042:ch_012#c1',
+      sourceKind: 'chapter',
+      chapterId: 'ch_012',
+    });
     const cardHit = mkHit({ entryId: '00042:card-x' }); // 卡行：chapterId 键不存在
     const result = scoreEvalCases(cases, new Map([['ch', [cardHit, chapterHit]]]));
     expect(result.perCase[0]!.hit).toBe(true);
@@ -192,32 +199,50 @@ describe('scoreEvalCases — recall@k / MRR / perCase', () => {
   });
 
   it('any-of 多期望：命中任一即算，matchedExpected = 实际兑现的那条', () => {
-    const cases = [mkCase('multi', [{ entryId: 'e-a' }, { chapterId: 'ch_9' }, { entryId: 'e-c' }])];
-    const result = scoreEvalCases(
-      cases,
-      new Map([['multi', [mkHit({ entryId: 'e-c' })]]]),
-    );
+    const cases = [
+      mkCase('multi', [{ entryId: 'e-a' }, { chapterId: 'ch_9' }, { entryId: 'e-c' }]),
+    ];
+    const result = scoreEvalCases(cases, new Map([['multi', [mkHit({ entryId: 'e-c' })]]]));
     expect(result.recallAtK).toBe(1);
     expect(result.perCase[0]!.matchedExpected).toEqual({ entryId: 'e-c' });
   });
 
   it('spanBonus：区间交集非空 → true；相离 → false；不可算（任一侧无区间）→ 键不出现', () => {
-    const spanCase = (span: [number, number]) => mkCase('s', [{ chapterId: 'ch_1', charSpan: span }]);
+    const spanCase = (span: [number, number]) =>
+      mkCase('s', [{ chapterId: 'ch_1', charSpan: span }]);
     const chapterHit = (start: number, end: number): EntryHit =>
-      mkHit({ entryId: '00042:ch_1#c0', sourceKind: 'chapter', chapterId: 'ch_1', charStart: start, charEnd: end });
+      mkHit({
+        entryId: '00042:ch_1#c0',
+        sourceKind: 'chapter',
+        chapterId: 'ch_1',
+        charStart: start,
+        charEnd: end,
+      });
 
-    const overlap = scoreEvalCases([spanCase([150, 250])], new Map([['s', [chapterHit(100, 200)]]]));
+    const overlap = scoreEvalCases(
+      [spanCase([150, 250])],
+      new Map([['s', [chapterHit(100, 200)]]]),
+    );
     expect(overlap.perCase[0]!.spanBonus).toBe(true); // [100,200) ∩ [150,250) = [150,200) 非空
 
-    const disjoint = scoreEvalCases([spanCase([300, 400])], new Map([['s', [chapterHit(100, 200)]]]));
+    const disjoint = scoreEvalCases(
+      [spanCase([300, 400])],
+      new Map([['s', [chapterHit(100, 200)]]]),
+    );
     expect(disjoint.perCase[0]!.spanBonus).toBe(false);
 
     // 期望无 charSpan → 不算加分（键不出现）。
-    const noExpSpan = scoreEvalCases([mkCase('s', [{ chapterId: 'ch_1' }])], new Map([['s', [chapterHit(100, 200)]]]));
+    const noExpSpan = scoreEvalCases(
+      [mkCase('s', [{ chapterId: 'ch_1' }])],
+      new Map([['s', [chapterHit(100, 200)]]]),
+    );
     expect('spanBonus' in noExpSpan.perCase[0]!).toBe(false);
 
     // 命中非章源（无区间）→ 不可算（键不出现）。
-    const noHitSpan = scoreEvalCases([spanCase([0, 50])], new Map([['s', [mkHit({ entryId: 'card' })]]]));
+    const noHitSpan = scoreEvalCases(
+      [spanCase([0, 50])],
+      new Map([['s', [mkHit({ entryId: 'card' })]]]),
+    );
     expect(noHitSpan.recallAtK).toBe(0); // 且不误命中（chapterId 锚对卡行不匹配）
     expect('spanBonus' in noHitSpan.perCase[0]!).toBe(false);
   });

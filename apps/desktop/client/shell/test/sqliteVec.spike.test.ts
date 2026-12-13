@@ -5,7 +5,9 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
 // Point the SQLite registry at a throwaway home so the real ~/.orison db is
 // never touched. The db module derives its path from os.homedir() (node:os mock below).
-const TEST_HOME = vi.hoisted(() => process.cwd() + (process.platform === 'win32' ? '\\' : '/') + 'test-tmp-sqlite-vec-spike');
+const TEST_HOME = vi.hoisted(
+  () => process.cwd() + (process.platform === 'win32' ? '\\' : '/') + 'test-tmp-sqlite-vec-spike',
+);
 
 // home 单源 = os.homedir()：与 electron getPath mock 同一 TEST_HOME——真 ~/.orison 零触碰。
 vi.mock('node:os', async (importOriginal) => {
@@ -24,7 +26,11 @@ vi.mock('electron', () => ({
 }));
 
 import { closeDb, getDb } from '../main/db/index';
-import { isSqliteVecAvailable, resetSqliteVecState } from '../main/db/sqliteVecLoader';
+import {
+  isSqliteVecAvailable,
+  loadSqliteVec,
+  resetSqliteVecState,
+} from '../main/db/sqliteVecLoader';
 
 // better-sqlite3 is a native addon rebuilt against Electron's ABI for the app;
 // under plain-Node vitest its ABI may not match (NODE_MODULE_VERSION mismatch),
@@ -53,9 +59,10 @@ describe.skipIf(!sqliteUsable)('sqlite-vec extension load + vec0 round-trip', ()
 
   it('loads the extension when getDb() opens the connection', () => {
     // Ensure the data dir exists so the db file can be created.
-    mkdirSync(path.join(TEST_HOME, '.orison', 'data'), { recursive: true });
+    mkdirSync(path.join(TEST_HOME, '.closure', 'data'), { recursive: true });
 
     const db = getDb();
+    loadSqliteVec(db);
     expect(isSqliteVecAvailable()).toBe(true);
 
     // vec_version() is a sqlite-vec scalar; only resolvable if the extension
@@ -87,9 +94,7 @@ describe.skipIf(!sqliteUsable)('sqlite-vec extension load + vec0 round-trip', ()
       return f32(v);
     };
 
-    const ins = db.prepare(
-      'INSERT INTO vec_spike_test(project_id, embedding) VALUES (?, ?)',
-    );
+    const ins = db.prepare('INSERT INTO vec_spike_test(project_id, embedding) VALUES (?, ?)');
     ins.run('p', unit(1.0, 0.0));
     ins.run('p', unit(0.0, 1.0));
     ins.run('p', unit(0.7, 0.7));

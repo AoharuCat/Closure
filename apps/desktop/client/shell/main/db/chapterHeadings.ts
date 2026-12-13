@@ -6,10 +6,11 @@
 //
 // 章标行判定复用 shared-contracts CHAPTER_HEADING_PATTERNS 分章正则库（同源防漂移）。
 
-import { CHAPTER_HEADING_PATTERNS } from '@orison/shared-contracts';
+import { CHAPTER_HEADING_PATTERNS } from '@closure/shared-contracts/server';
 
 /** 章号域汉字数字字符集（含大写变体——万级以内）。 */
-export const CHAPTER_HEADING_NUMERALS = '一二三四五六七八九十百千万亿零〇两壹贰叁肆伍陆柒捌玖拾佰仟萬';
+export const CHAPTER_HEADING_NUMERALS =
+  '一二三四五六七八九十百千万亿零〇两壹贰叁肆伍陆柒捌玖拾佰仟萬';
 
 /** 章标行长度帽（超帽首行视为正文不判章标——防 prose 误命中弱格式族）。 */
 const HEADING_LINE_MAX_CHARS = 40;
@@ -37,11 +38,37 @@ export interface ChapterHeadingInfo {
 }
 
 const CN_DIGITS: Readonly<Record<string, number>> = {
-  零: 0, 〇: 0, 一: 1, 壹: 1, 二: 2, 两: 2, 贰: 2, 三: 3, 叁: 3, 四: 4, 肆: 4,
-  五: 5, 伍: 5, 六: 6, 陆: 6, 七: 7, 柒: 7, 八: 8, 捌: 8, 九: 9, 玖: 9,
+  零: 0,
+  〇: 0,
+  一: 1,
+  壹: 1,
+  二: 2,
+  两: 2,
+  贰: 2,
+  三: 3,
+  叁: 3,
+  四: 4,
+  肆: 4,
+  五: 5,
+  伍: 5,
+  六: 6,
+  陆: 6,
+  七: 7,
+  柒: 7,
+  八: 8,
+  捌: 8,
+  九: 9,
+  玖: 9,
 };
 const CN_UNITS: Readonly<Record<string, number>> = {
-  十: 10, 拾: 10, 百: 100, 佰: 100, 千: 1000, 仟: 1000, 万: 10_000, 萬: 10_000,
+  十: 10,
+  拾: 10,
+  百: 100,
+  佰: 100,
+  千: 1000,
+  仟: 1000,
+  万: 10_000,
+  萬: 10_000,
 };
 
 /**
@@ -49,7 +76,9 @@ const CN_UNITS: Readonly<Record<string, number>> = {
  * 阿拉伯 0 保留（可参与核验——简介伪章书里「第0章」是不存在的章号）；汉字「零」解析为 null。
  */
 export function parseChapterHeadingNumber(raw: string): number | null {
-  const normalized = raw.replace(/[０-９]/g, (ch) => String.fromCharCode(ch.charCodeAt(0) - 0xfee0));
+  const normalized = raw.replace(/[０-９]/g, (ch) =>
+    String.fromCharCode(ch.charCodeAt(0) - 0xfee0),
+  );
   if (/^[0-9]+$/.test(normalized)) {
     const n = Number(normalized);
     return Number.isSafeInteger(n) && n >= 0 ? n : null;
@@ -106,21 +135,34 @@ function firstLineOf(derived: string, charStart: number, charEnd: number): strin
  */
 export function buildChapterHeadings(
   derived: string,
-  chapters: ReadonlyArray<{ index: number; title: string | null; charStart: number; charEnd: number }>,
+  chapters: ReadonlyArray<{
+    index: number;
+    title: string | null;
+    charStart: number;
+    charEnd: number;
+  }>,
 ): Map<number, ChapterHeadingInfo> {
   const map = new Map<number, ChapterHeadingInfo>();
   for (const ch of chapters) {
-    const title = typeof ch.title === 'string' && ch.title.trim().length > 0 ? ch.title.trim() : null;
+    const title =
+      typeof ch.title === 'string' && ch.title.trim().length > 0 ? ch.title.trim() : null;
     const firstLine = firstLineOf(derived, ch.charStart, ch.charEnd);
     let headingLine: string | null = null;
     if (firstLine.length > 0 && firstLine.length <= HEADING_LINE_MAX_CHARS) {
       // title 含字 belt 带 CR-9 最短长度守卫——单字 title 在 prose 行内子串命中过泛（「上」类）。
-      if (matchHeadingLine(firstLine) || (title !== null && title.length >= HEADING_TITLE_BELT_MIN_CHARS && firstLine.includes(title)))
+      if (
+        matchHeadingLine(firstLine) ||
+        (title !== null &&
+          title.length >= HEADING_TITLE_BELT_MIN_CHARS &&
+          firstLine.includes(title))
+      )
         headingLine = firstLine;
     }
     if (headingLine === null && title !== null && matchHeadingLine(title)) headingLine = title;
     const numMatch =
-      headingLine === null ? null : (CHAPTER_HEADING_NUM_RE.exec(headingLine) ?? HEADING_NUM_EN_RE.exec(headingLine));
+      headingLine === null
+        ? null
+        : (CHAPTER_HEADING_NUM_RE.exec(headingLine) ?? HEADING_NUM_EN_RE.exec(headingLine));
     const number = numMatch === null ? null : parseChapterHeadingNumber(numMatch[1]!);
     const label =
       headingLine ??

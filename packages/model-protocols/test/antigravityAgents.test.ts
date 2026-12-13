@@ -1,9 +1,11 @@
 import { createHash } from 'node:crypto';
+import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
   AGY_BUILTIN_TOOL_REGISTRY,
   AGY_UNRESOLVABLE_TOOLS,
   AGY_GLOBAL_AGENTS_ROOT_SEGMENTS,
+  AGY_WORKSPACE_AGENTS_ROOT_SEGMENTS,
   BRIDGE_MCP_SERVER_NAME,
   CLOSURE_TEXT_AGENT,
   CLOSURE_BRIDGE_AGENT,
@@ -15,6 +17,7 @@ import {
   renderAgentMarkdown,
   isClosureAgentFile,
   closureAgentContentHash,
+  textAgentWorkspaceRelPath,
 } from '../src/antigravityCli/agents';
 
 /** 渲染输出 → frontmatter 行（`---` 围栏之间；围栏形态不对直接红）。 */
@@ -76,7 +79,7 @@ describe('antigravityCli agents — 注册表名单（AC4，研究报告 §3.1 �
     ]);
   });
 
-  it('AGY_UNRESOLVABLE_TOOLS 与研究报告 §3.1 末的 13 禁项逐一相等（含顺序）', () => {
+  it('AGY_UNRESOLVABLE_TOOLS 与研究报告 §3.1 末的 13 名单逐一相等（含顺序；1.2.11 起构造期 fail-fast 已死——锚语义见常量注）', () => {
     expect([...AGY_UNRESOLVABLE_TOOLS]).toEqual([
       'ask_custom_permission',
       'ask_permission',
@@ -116,8 +119,20 @@ describe('antigravityCli agents — 布局常量节（探针定谳后只改常�
     }
   });
 
-  it('agy 全局 agent 发现根（研究报告 §4 定谳：仅 ~/.gemini/config/agents/ 加载）', () => {
+  it('agy 全局 agent 发现根（桥假宿落点 / 遮蔽扫描根——text 车道 09-25 起走工作区通道）', () => {
     expect(AGY_GLOBAL_AGENTS_ROOT_SEGMENTS).toEqual(['.gemini', 'config', 'agents']);
+  });
+
+  it('agy 工作区 agent 发现根（1.2.11 W1 §4.1 定谳——cwd 相对发现加载）+ text agent 工作区相对路径单源（布局段逐字相等）', () => {
+    expect(AGY_WORKSPACE_AGENTS_ROOT_SEGMENTS).toEqual(['.agents', 'agents']);
+    // relPath = 工作区根段 + text 布局段 + agent.md（纯拼接零 fs；shell prepareCwd 消费）。
+    expect(textAgentWorkspaceRelPath()).toBe(
+      [
+        ...AGY_WORKSPACE_AGENTS_ROOT_SEGMENTS,
+        ...CLOSURE_TEXT_AGENT_LAYOUT.dirSegments,
+        'agent.md',
+      ].join(path.sep),
+    );
   });
 
   it('定义 name 取自布局常量（单一出口——探针定谳/扁平回退改一处即全链生效）', () => {
@@ -127,35 +142,82 @@ describe('antigravityCli agents — 布局常量节（探针定谳后只改常�
 });
 
 describe('antigravityCli agents — frontmatter 纪律（AC12，R9：只写已验证字段）', () => {
-  it('text agent：keys 恰为 name/description/inheritMcp，inheritMcp: false；name 取布局常量', () => {
+  it('text agent：keys 恰为 name/description/inheritMcp/tools/excludeDefaultComponents，inheritMcp: false + tools 空表 + P4 旗标 true；name 取布局常量', () => {
     const fm = frontmatterLines(renderAgentMarkdown(CLOSURE_TEXT_AGENT));
     expect(fm.map((line) => line.slice(0, line.indexOf(':')))).toEqual([
       'name',
       'description',
       'inheritMcp',
+      'tools',
+      'excludeDefaultComponents',
     ]);
     expect(fm[0]).toBe(`name: ${CLOSURE_TEXT_AGENT_LAYOUT.agentName}`);
     expect(fm[2]).toBe('inheritMcp: false');
+    expect(fm[3]).toBe('tools: []');
+    // P4（W0 探针采纳 2026-09-25，agy 1.2.11）：true 旗标插在 tools 行之后——face 零 +
+    // persona 保真 + 加载正常实证（research/workspace-probe-results.md P4）。
+    expect(fm[4]).toBe('excludeDefaultComponents: true');
   });
 
-  it('bridge agent：keys 恰为 name/description——无 inheritMcp（桥命脉）、无 tools（R9）', () => {
+  it('bridge agent：keys 恰为 name/description/tools——无 inheritMcp（桥命脉）；tools 空表（Gate A 面清零）；无 excludeDefaultComponents（探针未验桥语境）', () => {
     const fm = frontmatterLines(renderAgentMarkdown(CLOSURE_BRIDGE_AGENT));
-    expect(fm.map((line) => line.slice(0, line.indexOf(':')))).toEqual(['name', 'description']);
+    expect(fm.map((line) => line.slice(0, line.indexOf(':')))).toEqual([
+      'name',
+      'description',
+      'tools',
+    ]);
     expect(fm[0]).toBe(`name: ${CLOSURE_BRIDGE_AGENT_LAYOUT.agentName}`);
+    expect(fm[2]).toBe('tools: []');
+    expect(fm.join('\n')).not.toMatch(/^excludeDefaultComponents:/m);
+    expect('excludeDefaultComponents' in CLOSURE_BRIDGE_AGENT).toBe(false);
   });
 
-  it('双 agent frontmatter 均无未验证字段 model/hidden/tools（R9 禁令）', () => {
+  it('双 agent frontmatter：model/hidden 仍禁写（R9）；tools 恰为空表形态 `tools: []`（W1 实证版本锚 agy 1.2.11）', () => {
     for (const def of [CLOSURE_TEXT_AGENT, CLOSURE_BRIDGE_AGENT]) {
       const fm = frontmatterLines(renderAgentMarkdown(def)).join('\n');
       expect(fm).not.toMatch(/^model:/m);
       expect(fm).not.toMatch(/^hidden:/m);
-      expect(fm).not.toMatch(/^tools:/m);
+      // tools 已升「已验证字段」（W2 Gate A，W1 §2 于 agy 1.2.11 行为级实证：空表 = 面清零
+      // + MCP 派发正交存活），但**仅空表形态**有装机验证（非空白名单语义未验，W1 Caveat 2）
+      // ——钉死恰为 `tools: []` 单行，任何名单形态回潮即红。
+      expect(fm).toMatch(/^tools: \[\]$/m);
+      expect(fm.match(/^tools:.*$/m)).toHaveLength(1);
     }
   });
 
+  it('Gate A fail-fast：tools 非空数组（未验证形态）→ 渲染期 throw（CR-7 同款纪律）', () => {
+    expect(() => renderAgentMarkdown({ ...CLOSURE_TEXT_AGENT, tools: ['view_file'] })).toThrow(
+      /empty-list/,
+    );
+    // 空表 = 唯一合法形态，照常渲染。
+    expect(() => renderAgentMarkdown({ ...CLOSURE_TEXT_AGENT, tools: [] })).not.toThrow();
+  });
+
+  it('P4 fail-fast：excludeDefaultComponents 非 true 字面量（类型外垃圾形态）→ 渲染期 throw；true 照常渲染', () => {
+    // 字段类型 `?: true` 已排除非真值——但运行时垃圾形状可经 as-any 缝抵达（CR-9 同款
+    // 先例），渲染期兜底 fail-fast（纪律同 tools 空表分支）。
+    expect(() =>
+      renderAgentMarkdown({
+        ...CLOSURE_TEXT_AGENT,
+        excludeDefaultComponents: 'yes' as unknown as true,
+      }),
+    ).toThrow(/excludeDefaultComponents/);
+    expect(() =>
+      renderAgentMarkdown({
+        ...CLOSURE_TEXT_AGENT,
+        excludeDefaultComponents: false as unknown as true,
+      }),
+    ).toThrow(/only supports the verified literal `true`/);
+    // 定义现值（true）照常渲染——上方 keys 用例已断言行形态。
+    expect(() => renderAgentMarkdown(CLOSURE_TEXT_AGENT)).not.toThrow();
+  });
+
   it('CR-11：text agent description 不写工具面断言（写入用户全局 agent.md 的用户可见文案）', () => {
-    // 该串经 renderAgentMarkdown 落 `~/.gemini/config/agents/closure-text/agent.md` 并在
-    // `agy agents` 可见。旧文案「零工具，纯文本直出」断言的工具面事实已被 F8 真机证伪
+    // 暴露面注（09-25 通道切换澄清）：「落 `~/.gemini/config/agents/closure-text/agent.md`
+    // 并在 `agy agents` 可见」是**全局通道时代**语义（该文案纪律的确立语境）——text
+    // agent 现每 spawn 落临时 cwd 工作区（AGY_WORKSPACE_AGENTS_ROOT_SEGMENTS）、用户
+    // agent 列表零暴露；文案纪律本身与落盘通道无关，断言原样保持。旧文案「零工具，
+    // 纯文本直出」断言的工具面事实已被 F8 真机证伪
     // （不写 `tools` 收窄但**未清零**内置工具面），「收窄工具面」这类未定谳推断同样不写
     // ——「宁可不写，不写错」：只描述有实证支撑的机制（正文作为系统提示）。
     expect(CLOSURE_TEXT_AGENT.description).not.toContain('零工具');
@@ -193,10 +255,22 @@ describe('antigravityCli agents — 正文共享块（字面同源）', () => {
     expect(body).toContain('忠实执行用户消息中的写作任务');
   });
 
-  it('桥正文含 novel-writing 工具纪律 + 通道分工 + present_result 协议常驻段（W5 上移 + F16 补正的正守卫）', () => {
+  it('桥正文含 novel-writing 工具纪律 + 需求映射 + 点名禁用 + 通道分工 + present_result 协议常驻段（W5 上移 + F16 补正 + W3 增量的正守卫）', () => {
     const body = CLOSURE_BRIDGE_AGENT.body;
     // 工具纪律段（自 BRIDGE_OUTPUT_DIRECTIVE 常驻段上移——R5 分工：常驻纪律归 system）。
     expect(body).toContain(`一律使用 ${BRIDGE_MCP_SERVER_NAME} 桥提供的工具族`);
+    // W3 需求映射句（通指形态，CR-3 订正为零具体工具名——硬编码名与通指注释自相矛盾且
+    // skill 收窄期会指路到面外工具；只落 agent 正文，BRIDGE_OUTPUT_DIRECTIVE 保持
+    // face-agnostic——SF-1 落点表裁决）。
+    expect(body).toContain(
+      `需求映射：写作域需求一律先查 ${BRIDGE_MCP_SERVER_NAME} 工具族清单并使用其中对应工具`,
+    );
+    // W3 点名禁用句：只点 W1 普查实证在面的泄漏型主敌三名（agy 1.2.11 默认面，
+    // research/declaration-surface-1.2.11.md §1.2；grep_search 等已面外不点名——点名
+    // 过时面 = 噪音）。
+    expect(body).toContain('view_file、search_web、read_url_content 等内置工具不属于本会话工具');
+    // W3 确认后续推指令（F-505 停摆形态——与 BRIDGE_OUTPUT_DIRECTIVE 尾句双站点同文核心）。
+    expect(body).toContain('确认本身不是任务，不得以确认收尾');
     // F16 通道分工句（dogfood-round4 findings F16：旧「面向用户的最终正文直接以纯文本写出」
     // 与工具纪律互相拆台，真机 write_chapter 零调用）。两句双写在案（CR-1 用户拍板 2026-09-19）：
     // 此句与 BRIDGE_OUTPUT_DIRECTIVE 逐字同在——桥车道无行为级降级带，directive 侧保留本句
@@ -226,8 +300,9 @@ describe('antigravityCli agents — 正文共享块（字面同源）', () => {
     expect(body.indexOf(SHARED_WEBNOVEL_DISCIPLINE_BLOCK)).toBeLessThan(
       body.indexOf(`一律使用 ${BRIDGE_MCP_SERVER_NAME} 桥提供的工具族`),
     );
-    // frontmatter 禁项不受 v2 影响：正文点名 server 与工具是纪律文本，frontmatter 仍
-    // 无 inheritMcp / 无 tools（keys 断言在 frontmatter 纪律组钉死）。
+    // frontmatter 禁项不受 v2/W3 影响：正文点名 server 与具体工具名是纪律文本（W3 需求
+    // 映射/点名句），frontmatter 工具面只经 `tools: []` 空表声明（keys 断言在 frontmatter
+    // 纪律组钉死）；bridge 仍无 inheritMcp。
   });
 });
 
@@ -245,7 +320,10 @@ describe('antigravityCli agents — 渲染 + 尾标记（自有认定 + 版本�
   it('内容变更 → hash 变（陈旧检测的生成侧前提）', () => {
     const base = closureAgentContentHash(renderAgentMarkdown(CLOSURE_TEXT_AGENT));
     const bodyChanged = closureAgentContentHash(
-      renderAgentMarkdown({ ...CLOSURE_TEXT_AGENT, body: `${CLOSURE_TEXT_AGENT.body}\n追加一段。` }),
+      renderAgentMarkdown({
+        ...CLOSURE_TEXT_AGENT,
+        body: `${CLOSURE_TEXT_AGENT.body}\n追加一段。`,
+      }),
     );
     const fmChanged = closureAgentContentHash(
       renderAgentMarkdown({ ...CLOSURE_TEXT_AGENT, description: '换一个描述。' }),
@@ -279,9 +357,9 @@ describe('antigravityCli agents — 渲染 + 尾标记（自有认定 + 版本�
     expect(() =>
       renderAgentMarkdown({ ...CLOSURE_TEXT_AGENT, description: '第一行\n第二行' }),
     ).toThrow(/single-line/);
-    expect(() =>
-      renderAgentMarkdown({ ...CLOSURE_TEXT_AGENT, name: 'a\r\nb' }),
-    ).toThrow(/single-line/);
+    expect(() => renderAgentMarkdown({ ...CLOSURE_TEXT_AGENT, name: 'a\r\nb' })).toThrow(
+      /single-line/,
+    );
     // 正文换行合法（body 非 frontmatter 标量）——渲染照常成功。
     expect(() =>
       renderAgentMarkdown({ ...CLOSURE_TEXT_AGENT, body: `${CLOSURE_TEXT_AGENT.body}\n多一段。` }),
@@ -309,7 +387,9 @@ describe('antigravityCli agents — 尾标记版本前向兼容（CR-13）', () 
       isClosureAgentFile('---\nname: x\n---\nbody\n<!-- closure-agent-content-v1:zz -->\n'),
     ).toBe(false);
     expect(
-      isClosureAgentFile('---\nname: x\n---\nbody\n<!-- closure-agent-content-v:0123456789ab -->\n'),
+      isClosureAgentFile(
+        '---\nname: x\n---\nbody\n<!-- closure-agent-content-v:0123456789ab -->\n',
+      ),
     ).toBe(false);
   });
 });

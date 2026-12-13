@@ -12,10 +12,7 @@
 import { cleanup, render } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
 import { useRef } from 'react';
-import {
-  computeRowOffsets,
-  useGridGeometry,
-} from '../src/features/structure/useGridGeometry';
+import { computeRowOffsets, useGridGeometry } from '../src/features/structure/useGridGeometry';
 
 describe('computeRowOffsets（纯函数：累计查表）', () => {
   it('前缀和 + 首位 0（第 i 行顶边 = offsets[i]、底边 = offsets[i+1]）', () => {
@@ -54,13 +51,19 @@ describe('useGridGeometry（jsdom smoke：clientHeight=0 → 全 0 不崩）', (
     const { container } = render(<GeometryProbe rowCount={3} rows={3} />);
     expect(container.querySelector('[data-geometry-host]')).not.toBeNull();
     expect(container.querySelector('[data-testid="heights"]')!.getAttribute('value')).toBe('0,0,0');
-    expect(container.querySelector('[data-testid="offsets"]')!.getAttribute('value')).toBe('0,0,0,0');
+    expect(container.querySelector('[data-testid="offsets"]')!.getAttribute('value')).toBe(
+      '0,0,0,0',
+    );
   });
 
   it('DOM 行数少于 rowCount → 缺位记 0（过渡/残缺 DOM 不崩，长度仍对齐）', () => {
     const { container } = render(<GeometryProbe rowCount={5} rows={2} />);
-    expect(container.querySelector('[data-testid="heights"]')!.getAttribute('value')).toBe('0,0,0,0,0');
-    expect(container.querySelector('[data-testid="offsets"]')!.getAttribute('value')).toBe('0,0,0,0,0,0');
+    expect(container.querySelector('[data-testid="heights"]')!.getAttribute('value')).toBe(
+      '0,0,0,0,0',
+    );
+    expect(container.querySelector('[data-testid="offsets"]')!.getAttribute('value')).toBe(
+      '0,0,0,0,0,0',
+    );
   });
 
   it('rowCount 收缩 → 返回数组长度跟随（渲染期垫 0，不残留旧行）', () => {

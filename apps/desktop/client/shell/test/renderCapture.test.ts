@@ -13,7 +13,8 @@
  * electron mocked down to a BrowserWindow stub — the default factory is never
  * exercised here.
  */
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { allowPath, revokePath } from '../main/ipc/pathGuard';
 
 vi.mock('electron', () => ({ BrowserWindow: vi.fn() }));
 
@@ -49,20 +50,38 @@ interface FakeWindowCalls {
   destroyed: boolean;
   stopped: boolean;
   listeners: Record<string, (event: { preventDefault(): void }, url?: string) => void>;
+  sessionDownloadListeners: Array<
+    (event: { preventDefault(): void }, item?: { cancel(): void }) => void
+  >;
+  permissionRequestHandler?: (
+    webContents: unknown,
+    permission: string,
+    callback: (granted: boolean) => void,
+  ) => void;
+  permissionCheckHandler?: () => boolean;
 }
 
-function createFakeWindow(opts: {
-  text?: string;
-  scrollHeight?: number;
-  /** Second+ scrollHeight probe (P19 lazy-growth: pages that expand while scrolling). */
-  scrollHeightAfter?: number;
-  loadError?: Error;
-  png?: Buffer;
-  abortController?: AbortController;
-  /** Final URL reported after load ('' / undefined = same as entry → no re-guard). */
-  finalUrl?: string;
-} = {}) {
-  const calls: FakeWindowCalls = { scripts: [], registered: [], destroyed: false, stopped: false, listeners: {} };
+function createFakeWindow(
+  opts: {
+    text?: string;
+    scrollHeight?: number;
+    /** Second+ scrollHeight probe (P19 lazy-growth: pages that expand while scrolling). */
+    scrollHeightAfter?: number;
+    loadError?: Error;
+    png?: Buffer;
+    abortController?: AbortController;
+    /** Final URL reported after load ('' / undefined = same as entry → no re-guard). */
+    finalUrl?: string;
+  } = {},
+) {
+  const calls: FakeWindowCalls = {
+    scripts: [],
+    registered: [],
+    destroyed: false,
+    stopped: false,
+    listeners: {},
+    sessionDownloadListeners: [],
+  };
   let scrollProbes = 0;
   const win: RenderWindow = {
     webContents: {
@@ -91,7 +110,9 @@ function createFakeWindow(opts: {
         if (code === RENDER_TEXT_CONTENT_SCRIPT) return opts.text ?? '页面文本内容';
         if (code === RENDER_SCROLL_HEIGHT_SCRIPT) {
           scrollProbes += 1;
-          return scrollProbes > 1 ? (opts.scrollHeightAfter ?? opts.scrollHeight ?? 800) : (opts.scrollHeight ?? 800);
+          return scrollProbes > 1
+            ? (opts.scrollHeightAfter ?? opts.scrollHeight ?? 800)
+            : (opts.scrollHeight ?? 800);
         }
         if (code === RENDER_EXPAND_SCRIPT) return true;
         if (code.startsWith('window.scrollTo')) return true;
@@ -105,14 +126,27 @@ function createFakeWindow(opts: {
         calls.registered.push('open-handler-deny');
       },
       session: {
-        setPermissionRequestHandler: () => {
+        setPermissionRequestHandler: (handler) => {
           calls.registered.push('permission-deny');
+          calls.permissionRequestHandler = handler;
+        },
+        setPermissionCheckHandler: (handler) => {
+          calls.registered.push('permission-check-deny');
+          calls.permissionCheckHandler = handler;
+        },
+        on: (event, listener) => {
+          calls.registered.push(`session:${event}`);
+          calls.sessionDownloadListeners.push(listener);
+        },
+        removeListener: (_event, listener) => {
+          const idx = calls.sessionDownloadListeners.indexOf(listener);
+          if (idx >= 0) calls.sessionDownloadListeners.splice(idx, 1);
         },
       },
-      on: (event, listener) => {
+      on: ((event: string, listener: (event: { preventDefault(): void }, url?: string) => void) => {
         calls.registered.push(`on:${event}`);
         calls.listeners[event] = listener;
-      },
+      }) as RenderWindow['webContents']['on'],
     },
     destroy: () => {
       calls.destroyed = true;
@@ -140,7 +174,12 @@ function createFakeFs() {
       mtimes.delete(file);
     },
   };
-  return { fs, mtimes, removed, setMtime: (file: string, mtime: number) => mtimes.set(file, mtime) };
+  return {
+    fs,
+    mtimes,
+    removed,
+    setMtime: (file: string, mtime: number) => mtimes.set(file, mtime),
+  };
 }
 
 function instantDeps(
@@ -154,19 +193,30 @@ function instantDeps(
     // 8s load-budget race NEVER resolves — models "the budget hasn't elapsed"
     // so the race is won by loadURL, not by its own timeout rejection.
     sleep: (ms: number) =>
-      ms >= 8_000 ? new Promise<void>(() => { /* never — budget not elapsed */ }) : Promise.resolve(),
+      ms >= 8_000
+        ? new Promise<void>(() => {
+            /* never — budget not elapsed */
+          })
+        : Promise.resolve(),
     fs,
     now: () => 1_700_000_000_000,
     guard: overrides.guard ?? (async () => {}),
   };
 }
 
+import { WORKSPACE_DIRECTORY_NAME } from '../../../../../packages/shared-contracts/src/contracts/workspace-paths';
+
 const PROJECT = '/proj/alpha';
-const MEDIA_DIR = path.join(PROJECT, '.orison', 'research-media');
+const MEDIA_DIR = path.join(PROJECT, WORKSPACE_DIRECTORY_NAME, 'research-media');
 const baseOptions = { projectDir: PROJECT };
 
 beforeEach(() => {
   vi.clearAllMocks();
+  allowPath(PROJECT);
+});
+
+afterEach(() => {
+  revokePath(PROJECT);
 });
 
 // ── Guard ordering ──
@@ -175,18 +225,18 @@ describe('captureRenderedPage — SSRF guard', () => {
   it('a blocked URL → ok:false with the guard message; NO window is ever created', async () => {
     const { win, calls } = createFakeWindow();
     const factory = vi.fn(() => win);
-    const outcome = await captureRenderedPage(
-      'http://127.0.0.1:8080/admin',
-      baseOptions,
-      {
-        createWindow: factory,
-        sleep: async () => {},
-        fs: createFakeFs().fs,
-        guard: async () => {
-          throw new SsrfBlockedError('http://127.0.0.1:8080/admin', 'private-ip', '目标 IP 是私网地址');
-        },
+    const outcome = await captureRenderedPage('http://127.0.0.1:8080/admin', baseOptions, {
+      createWindow: factory,
+      sleep: async () => {},
+      fs: createFakeFs().fs,
+      guard: async () => {
+        throw new SsrfBlockedError(
+          'http://127.0.0.1:8080/admin',
+          'private-ip',
+          '目标 IP 是私网地址',
+        );
       },
-    );
+    });
 
     expect(outcome).toMatchObject({ ok: false, error: '目标 IP 是私网地址' });
     expect(factory).not.toHaveBeenCalled();
@@ -230,7 +280,11 @@ describe('captureRenderedPage — SSRF guard', () => {
   });
 
   it('redirect re-guard: a public final URL passes and capture proceeds', async () => {
-    const fake = createFakeWindow({ text: '重定向后的正文', scrollHeight: 1200, finalUrl: 'https://mirror.example.com/scp-173' });
+    const fake = createFakeWindow({
+      text: '重定向后的正文',
+      scrollHeight: 1200,
+      finalUrl: 'https://mirror.example.com/scp-173',
+    });
     const guard = vi.fn(async () => {});
     const outcome = await captureRenderedPage(
       PUBLIC_URL,
@@ -249,7 +303,11 @@ describe('captureRenderedPage — sandbox wiring + dual channels', () => {
   it('loads a short page: text via textContent, single capture, all sandbox locks installed', async () => {
     const fake = createFakeWindow({ text: '基金会文档正文', scrollHeight: 1200 });
     const fakeFs = createFakeFs();
-    const outcome = await captureRenderedPage(PUBLIC_URL, baseOptions, instantDeps(fake, fakeFs.fs));
+    const outcome = await captureRenderedPage(
+      PUBLIC_URL,
+      baseOptions,
+      instantDeps(fake, fakeFs.fs),
+    );
 
     expect(outcome).toEqual({
       ok: true,
@@ -263,10 +321,26 @@ describe('captureRenderedPage — sandbox wiring + dual channels', () => {
     expect(fake.calls.scripts).toContain(RENDER_TEXT_CONTENT_SCRIPT);
     // Single capture: no scroll scripts.
     expect(fake.calls.scripts.some((s) => s.startsWith('window.scrollTo'))).toBe(false);
-    // Sandbox wiring: navigation lock + download cancel + open-deny + permission-deny.
+    // Sandbox wiring: navigation lock + webview deny + session download cancel + open-deny + 4-arg permission-deny.
     expect(fake.calls.registered).toEqual(
-      expect.arrayContaining(['on:will-navigate', 'on:will-download', 'open-handler-deny', 'permission-deny']),
+      expect.arrayContaining([
+        'on:will-navigate',
+        'on:will-attach-webview',
+        'session:will-download',
+        'open-handler-deny',
+        'permission-deny',
+        'permission-check-deny',
+      ]),
     );
+    // Verify real Electron 3-arg permission callback signature does not throw on (webContents, permission, cb)
+    let grantedResult: boolean | undefined;
+    fake.calls.permissionRequestHandler?.({ fakeWebContents: true }, 'notifications', (granted) => {
+      grantedResult = granted;
+    });
+    expect(grantedResult).toBe(false);
+    expect(fake.calls.permissionCheckHandler?.()).toBe(false);
+    // Session will-download listener is cleaned up on destroyWindow to avoid leaks on shared partition
+    expect(fake.calls.sessionDownloadListeners).toHaveLength(0);
     expect(fake.calls.destroyed).toBe(true);
   });
 
@@ -277,16 +351,18 @@ describe('captureRenderedPage — sandbox wiring + dual channels', () => {
       ...instantDeps(fake, createFakeFs().fs),
       createWindow: factory,
     });
-    expect(factory).toHaveBeenCalledWith(expect.objectContaining({
-      show: false,
-      webPreferences: expect.objectContaining({
-        sandbox: true,
-        contextIsolation: true,
-        nodeIntegration: false,
-        webSecurity: true,
-        partition: RESEARCH_PARTITION,
+    expect(factory).toHaveBeenCalledWith(
+      expect.objectContaining({
+        show: false,
+        webPreferences: expect.objectContaining({
+          sandbox: true,
+          contextIsolation: true,
+          nodeIntegration: false,
+          webSecurity: true,
+          partition: RESEARCH_PARTITION,
+        }),
       }),
-    }));
+    );
   });
 
   it('will-navigate lock cancels nav to a DIFFERENT url but allows the same url', async () => {
@@ -296,7 +372,11 @@ describe('captureRenderedPage — sandbox wiring + dual channels', () => {
     const listener = fake.calls.listeners['will-navigate'];
     expect(listener).toBeDefined();
     let prevented = 0;
-    const event = { preventDefault: () => { prevented += 1; } };
+    const event = {
+      preventDefault: () => {
+        prevented += 1;
+      },
+    };
     listener(event, 'https://evil.example.com/');
     expect(prevented).toBe(1);
     listener(event, PUBLIC_URL);
@@ -332,43 +412,70 @@ describe('captureRenderedPage — segmented scroll capture', () => {
   it('exactly 2400px stays a single capture (threshold is strictly greater)', async () => {
     const fake = createFakeWindow({ scrollHeight: 2400 });
     const fakeFs = createFakeFs();
-    const outcome = await captureRenderedPage(PUBLIC_URL, baseOptions, instantDeps(fake, fakeFs.fs));
+    const outcome = await captureRenderedPage(
+      PUBLIC_URL,
+      baseOptions,
+      instantDeps(fake, fakeFs.fs),
+    );
     expect(outcome.ok && outcome.images.length).toBe(1);
     expect(fake.calls.scripts.some((s) => s.startsWith('window.scrollTo'))).toBe(false);
   });
 
-  it('3000px page → 3 segments at 0/800/1600 + 超长 note (needed 4 > cap 3)', async () => {
+  it('3000px page → 4 segments at 0/800/1600/2400 (within generous cap 24)', async () => {
     const fake = createFakeWindow({ scrollHeight: 3000 });
     const fakeFs = createFakeFs();
-    const outcome = await captureRenderedPage(PUBLIC_URL, baseOptions, instantDeps(fake, fakeFs.fs));
+    const outcome = await captureRenderedPage(
+      PUBLIC_URL,
+      baseOptions,
+      instantDeps(fake, fakeFs.fs),
+    );
 
     const scrollScripts = fake.calls.scripts.filter((s) => s.startsWith('window.scrollTo'));
-    expect(scrollScripts).toEqual([renderScrollScript(0), renderScrollScript(800), renderScrollScript(1600)]);
-    expect(outcome.ok && outcome.images.length).toBe(3);
-    expect(outcome.ok && outcome.notes.some((n) => n.includes('超长') && n.includes('4 段'))).toBe(true);
+    expect(scrollScripts).toEqual([
+      renderScrollScript(0),
+      renderScrollScript(800),
+      renderScrollScript(1600),
+      renderScrollScript(2400),
+    ]);
+    expect(outcome.ok && outcome.images.length).toBe(4);
+    expect(outcome.ok && outcome.notes.some((n) => n.includes('超长'))).toBe(false);
   });
 
-  it('2480px page → 4 segments needed → capped at 3 + 超长 note', async () => {
-    const fake = createFakeWindow({ scrollHeight: 2480 });
-    const outcome = await captureRenderedPage(PUBLIC_URL, baseOptions, instantDeps(fake, createFakeFs().fs));
-    expect(outcome.ok && outcome.images.length).toBe(3);
-    expect(outcome.ok && outcome.notes.some((n) => n.includes('超长'))).toBe(true);
+  it('20000px page → 25 segments needed → capped at 24 + 超长 note', async () => {
+    const fake = createFakeWindow({ scrollHeight: 20_000 });
+    const outcome = await captureRenderedPage(
+      PUBLIC_URL,
+      baseOptions,
+      instantDeps(fake, createFakeFs().fs),
+    );
+    expect(outcome.ok && outcome.images.length).toBe(24);
+    expect(outcome.ok && outcome.notes.some((n) => n.includes('超长') && n.includes('25 段'))).toBe(
+      true,
+    );
   });
 
   it('P19: a page that KEEPS GROWING during the scroll gets the incomplete-capture note', async () => {
-    // 4000px initially (5 segments > cap 3); the re-measure after the scroll
-    // answers 5200 (> initial + one viewport) → the bottom was silently missed.
-    const fake = createFakeWindow({ scrollHeight: 4000, scrollHeightAfter: 5200 });
-    const outcome = await captureRenderedPage(PUBLIC_URL, baseOptions, instantDeps(fake, createFakeFs().fs));
-    expect(outcome.ok && outcome.images.length).toBe(3);
+    // 20000px initially (25 segments > cap 24); the re-measure after the scroll
+    // answers 21200 (> initial + one viewport) → the bottom was silently missed.
+    const fake = createFakeWindow({ scrollHeight: 20_000, scrollHeightAfter: 21_200 });
+    const outcome = await captureRenderedPage(
+      PUBLIC_URL,
+      baseOptions,
+      instantDeps(fake, createFakeFs().fs),
+    );
+    expect(outcome.ok && outcome.images.length).toBe(24);
     expect(outcome.ok && outcome.notes.some((n) => n.includes('继续增长'))).toBe(true);
     expect(outcome.ok && outcome.notes.some((n) => n.includes('未完整捕获'))).toBe(true);
   });
 
   it('P19: a page whose height is STABLE gets no growth note', async () => {
-    // Same 4000px on the re-measure → only the plain 超长 note.
-    const fake = createFakeWindow({ scrollHeight: 4000, scrollHeightAfter: 4000 });
-    const outcome = await captureRenderedPage(PUBLIC_URL, baseOptions, instantDeps(fake, createFakeFs().fs));
+    // Same 20000px on the re-measure → only the plain 超长 note.
+    const fake = createFakeWindow({ scrollHeight: 20_000, scrollHeightAfter: 20_000 });
+    const outcome = await captureRenderedPage(
+      PUBLIC_URL,
+      baseOptions,
+      instantDeps(fake, createFakeFs().fs),
+    );
     expect(outcome.ok && outcome.notes.some((n) => n.includes('继续增长'))).toBe(false);
     expect(outcome.ok && outcome.notes.some((n) => n.includes('超长'))).toBe(true);
   });
@@ -376,7 +483,11 @@ describe('captureRenderedPage — segmented scroll capture', () => {
   it('an EMPTY capture (0-byte PNG) → skipped image + note, run still ok', async () => {
     const fake = createFakeWindow({ png: Buffer.alloc(0) });
     const fakeFs = createFakeFs();
-    const outcome = await captureRenderedPage(PUBLIC_URL, baseOptions, instantDeps(fake, fakeFs.fs));
+    const outcome = await captureRenderedPage(
+      PUBLIC_URL,
+      baseOptions,
+      instantDeps(fake, fakeFs.fs),
+    );
     expect(outcome).toMatchObject({ ok: true, text: '页面文本内容', images: [] });
     expect(outcome.ok && outcome.notes.some((n) => n.includes('截图为空'))).toBe(true);
   });
@@ -387,7 +498,11 @@ describe('captureRenderedPage — segmented scroll capture', () => {
     fakeFs.fs.writeFile = () => {
       throw new Error('disk full');
     };
-    const outcome = await captureRenderedPage(PUBLIC_URL, baseOptions, instantDeps(fake, fakeFs.fs));
+    const outcome = await captureRenderedPage(
+      PUBLIC_URL,
+      baseOptions,
+      instantDeps(fake, fakeFs.fs),
+    );
     expect(outcome).toMatchObject({ ok: true, images: [] });
     expect(outcome.ok && outcome.notes.some((n) => n.includes('截图失败'))).toBe(true);
   });
@@ -398,7 +513,11 @@ describe('captureRenderedPage — segmented scroll capture', () => {
 describe('captureRenderedPage — failures', () => {
   it('loadURL rejection → ok:false friendly message, window destroyed', async () => {
     const fake = createFakeWindow({ loadError: new Error('ERR_NAME_NOT_RESOLVED') });
-    const outcome = await captureRenderedPage(PUBLIC_URL, baseOptions, instantDeps(fake, createFakeFs().fs));
+    const outcome = await captureRenderedPage(
+      PUBLIC_URL,
+      baseOptions,
+      instantDeps(fake, createFakeFs().fs),
+    );
     expect(outcome.ok).toBe(false);
     if (!outcome.ok) {
       expect(outcome.error).toContain('渲染捕获失败');
@@ -449,7 +568,7 @@ describe('captureRenderedPage — failures', () => {
     }
   });
 
-  it('P7: a HUNG page (stability never settles) is cut by the TRUE 20s total budget', async () => {
+  it('P7: a HUNG page (stability never settles) is cut by the TRUE 90s total budget', async () => {
     const fake = createFakeWindow();
     const win = fake.win;
     const originalExec = win.webContents.executeJavaScript.bind(win.webContents);
@@ -457,28 +576,28 @@ describe('captureRenderedPage — failures', () => {
     // the total-budget race.
     win.webContents.executeJavaScript = (code: string) =>
       code === RENDER_READ_MUTATIONS_SCRIPT
-        ? new Promise(() => { /* never */ })
+        ? new Promise(() => {
+            /* never */
+          })
         : originalExec(code);
 
-    const outcome = await captureRenderedPage(
-      PUBLIC_URL,
-      baseOptions,
-      {
-        ...instantDeps(fake, createFakeFs().fs),
-        // Short waits resolve instantly; the LOAD stage (8s) never elapses;
-        // the TOTAL budget (20s) DOES — the race kills the hung capture.
-        sleep: (ms: number) =>
-          ms === RENDER_CAPTURE_TOTAL_BUDGET_MS
-            ? Promise.resolve()
-            : ms >= RENDER_LOAD_TIMEOUT_MS
-              ? new Promise<void>(() => { /* never */ })
-              : Promise.resolve(),
-      },
-    );
+    const outcome = await captureRenderedPage(PUBLIC_URL, baseOptions, {
+      ...instantDeps(fake, createFakeFs().fs),
+      // Short waits resolve instantly; the LOAD stage (20s) never elapses;
+      // the TOTAL budget (90s) DOES — the race kills the hung capture.
+      sleep: (ms: number) =>
+        ms === RENDER_CAPTURE_TOTAL_BUDGET_MS
+          ? Promise.resolve()
+          : ms >= RENDER_LOAD_TIMEOUT_MS
+            ? new Promise<void>(() => {
+                /* never */
+              })
+            : Promise.resolve(),
+    });
     expect(outcome.ok).toBe(false);
     if (!outcome.ok) {
       expect(outcome.error).toContain('渲染超时');
-      expect(outcome.error).toContain('20000');
+      expect(outcome.error).toContain(String(RENDER_CAPTURE_TOTAL_BUDGET_MS));
     }
     expect(fake.calls.destroyed).toBe(true); // the finally always tears the window down
   });
@@ -494,7 +613,11 @@ describe('research-media retention', () => {
       fakeFs.setMtime(path.join(MEDIA_DIR, `keep-${String(i).padStart(2, '0')}.png`), i);
     }
     const fake = createFakeWindow();
-    const outcome = await captureRenderedPage(PUBLIC_URL, baseOptions, instantDeps(fake, fakeFs.fs));
+    const outcome = await captureRenderedPage(
+      PUBLIC_URL,
+      baseOptions,
+      instantDeps(fake, fakeFs.fs),
+    );
 
     expect(outcome.ok && outcome.images.length).toBe(1);
     // 51 files > 50 → exactly one eviction, and it is the oldest (keep-01).

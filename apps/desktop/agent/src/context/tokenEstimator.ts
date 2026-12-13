@@ -1,5 +1,5 @@
 import type { SessionMessage } from '../types';
-import { estimateTextTokens } from '@orison/shared-contracts';
+import { estimateTextTokens } from '@closure/shared-contracts';
 
 /**
  * Context window constants.
@@ -17,7 +17,7 @@ export const CONTEXT_WINDOW = 1_000_000;
  * 引用与既有测试锚点（旧值语义：75% 即压）。
  */
 export const COMPACTION_TRIGGER_RATIO = 0.75;
-export const COMPACTION_TARGET_RATIO = 0.50;
+export const COMPACTION_TARGET_RATIO = 0.5;
 
 /**
  * 缺省红线百分比（95 = 「顶满即压」语义落地——预留回复空间）。S4a 起的缺省值，
@@ -71,9 +71,6 @@ export function estimateMessagesTokens(messages: SessionMessage[]): number {
   let total = 0;
   for (const msg of messages) {
     total += estimateTokens(msg.content);
-    // dogfood T1 Stage 4（design §6.3 / r3）：reasoning 计入预算——深度思考可与正文等长，
-    // 不计会低估 compaction 触发线（summarizer 决策漂移）。S4b 起 reasoning 多轮回传
-    //（messagesToPayload 以 reasoning_content 附带），计入口径与实际载荷一致。
     if (msg.reasoning) {
       total += estimateTokens(msg.reasoning);
     }

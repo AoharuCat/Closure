@@ -1,37 +1,45 @@
+import {
+  Badge,
+  Button,
+  DangerButton,
+  FluentIcon,
+  Input,
+  Spinner,
+} from '../../shared/components/fluent';
+import { AnimatedMetric } from '../../shared/components/motion';
+import { SettingsPageHeader } from '../../shared/components/settings/SettingsCard';
 /**
- * 「用量」settings page（09-12 子5 W3，design §5 七区块）。Mirror
- * ResearchSettingsPage 形态（mount 拉取 + 组件本地 state + shared/api wrapper；
- * **不建 zustand slice**——machine 级瞬态读面、无项目态、无 push 事件，slice 三要件
- * 一个不占）。刷新模型 = 打开拉取 + 手动刷新钮 + 清空后重拉（新鲜度兜底走打开时
- * force 同哲学；无事件源即无事件刷新三件套义务）。
- *
- * 七区块：①聚合瓦片（今日/近7日/累计=保留窗内，¥ 小字恒带「仅供参考」）②per-model
- * 分解表（近7日，无单价行金额 cell 空——不硬造 0）③按档位分解 ④最近调用 20 条
- * （NULL token cell =「—」，CR-18 未上报 ≠ 0）⑤治理区（保留天数可编辑输入 blur 落盘
- * + 清空）⑥配额外链组（纯合规，URL 常量本页唯一定义）⑦ToS 备注（共享组件，文案
- * 单源 = settings.cliTosRiskNote）。
+ * 「用量」settings page（09-12 子5 W3，design §5；2026-11-21 分支 2 共识：移除文本大模型
+ * 月度预算配置/拦截，仅保留纯只读本地 Token/费用统计展示与记录治理）。
  */
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   USAGE_RETENTION_DAYS_MAX,
   USAGE_RETENTION_DAYS_MIN,
   clampUsageRetentionDays,
-  type BudgetStatus,
+  type UsageBillingSummary,
+  type UsageCurrencyCost,
   type UsageOverview,
   type UsageRecentCall,
   type UsageWindowTotals,
-} from '@orison/shared-contracts';
+} from '@closure/shared-contracts';
 import {
   fetchUsageOverview,
   clearUsage,
   openExternalLink,
-  saveBudgetCaps,
   saveUsageRetentionDays,
 } from '../../shared/api/usagePanel';
+import { useAppStore } from '../../shared/store/appStore';
 import { useToastStore } from '../../shared/store/toastStore';
 import { useConfirmStore } from '../../shared/store/confirmStore';
 import { AgyTosRiskNote } from '../../shared/components/AgyTosRiskNote';
 import { formatTokenCount } from '../../shared/utils/numberFormat';
+import {
+  formatNonTokenBillableUnits,
+  hasBillingSummary,
+  UsageBillingSummaryBlock,
+  UsageCurrencyCostItem,
+} from './UsageBillingSummary';
 
 type Props = { t: (key: string, vars?: Record<string, string | number>) => string };
 
@@ -71,12 +79,18 @@ export function formatTime(ts: number): string {
 /** 协议 → 既有 i18n 键（settings.protocol*，两 locale 已有）；未知协议回落原文。 */
 function protocolLabel(protocol: string, t: Props['t']): string {
   switch (protocol) {
+    case 'openai-chatgpt':
+      return t('settings.protocolChatgptPlan');
     case 'openai-compatible':
       return t('settings.protocolOpenAICompatible');
     case 'anthropic-compatible':
       return t('settings.protocolAnthropicCompatible');
     case 'antigravity-cli':
       return t('settings.protocolAntigravityCli');
+    case 'codex-cli':
+      return t('settings.protocolCodexCli');
+    case 'claude-code-cli':
+      return t('settings.protocolClaudeCodeCli');
     default:
       return protocol;
   }
@@ -84,27 +98,54 @@ function protocolLabel(protocol: string, t: Props['t']): string {
 
 // ── 行渲染零件 ──
 
-/** 聚合 NULL 形态符号（CR-2：窗口/行组「有调用未上报」的瓦片主数字与细分区段标记）。 */
-const UNREPORTED_MARK = '?';
+/**
+ * 「档位」列（W9 design §14.1）：已知 taskType（写作环节 id 与各调用点的流程标签，词表见
+ * `modelRoles.taskTypes`）显示中文环节名，原始 id 留在 tooltip；未收录的值（taskType 是自由
+ * 字符串，词表随调用点演进）原样显示。NULL = 未标注。
+ */
+export function TaskTypeCell({ t, taskType }: { t: Props['t']; taskType: string | null }) {
+  if (taskType === null) {
+    return <span className="usage-cell-null">{t('usagePanel.taskUnlabeled')}</span>;
+  }
+  if (taskType.startsWith('enhanced-decision:')) {
+    const purpose = taskType.slice('enhanced-decision:'.length);
+    if (purpose.length > 0 && !purpose.includes('.')) {
+      const decisionKey = `usageBilling.taskTypes.${purpose}`;
+      const decisionLabel = t(decisionKey);
+      if (decisionLabel !== decisionKey) {
+        return (
+          <span className="usage-task-label" title={taskType}>
+            {decisionLabel}
+          </span>
+        );
+      }
+    }
+  }
+  const key = `modelRoles.taskTypes.${taskType}`;
+  const label = taskType.includes('.') ? key : t(key);
+  if (label === key) return <>{taskType}</>;
+  return (
+    <span className="usage-task-label" title={taskType}>
+      {label}
+    </span>
+  );
+}
 
 /**
- * token 计数 NULL cell（CR-18/CR-2）：null → mark（默认「—」行级未上报；聚合面传
- * 「?」——窗口/行组内有调用但全程未上报）+ title 说明；数字 → 千分位。
+ * NULL means the provider did not report tokens; it is never displayed as zero.
  */
-function TokenCell({ t, value, mark = '—' }: { t: Props['t']; value: number | null; mark?: string }) {
+function TokenCell({ t, value }: { t: Props['t']; value: number | null }) {
   if (value === null) {
-    return (
-      <span className="usage-cell-null" title={t('usagePanel.tokensUnreported')}>{mark}</span>
-    );
+    return <span className="usage-cell-null">{t('usagePanel.tokensUnreported')}</span>;
   }
   return <>{formatTokenCount(value)}</>;
 }
 
-/** tokens 细分行（瓦片内次行：输入/输出/思考/缓存读 四段小字；NULL 分量 → 「?」+ title）。 */
+/** Token components retain the same null semantics as the total. */
 function TokenBreakdown({ t, totals }: { t: Props['t']; totals: UsageWindowTotals }) {
   const part = (label: string, value: number | null) =>
     value === null ? (
-      <span title={t('usagePanel.tokensUnreported')}>{`${label} ${UNREPORTED_MARK}`}</span>
+      <span>{`${label} ${t('usagePanel.tokensUnreported')}`}</span>
     ) : (
       <span>{`${label} ${formatTokenCount(value)}`}</span>
     );
@@ -119,18 +160,20 @@ function TokenBreakdown({ t, totals }: { t: Props['t']; totals: UsageWindowTotal
 }
 
 /** 聚合瓦片（kb-index 瓦片语汇：大数字 + 小标签；口径备注作标签行内弱化后缀；
- * 金额行虚线分隔后置 + 「仅供参考」chip 降权）。CR-2：全 NULL 窗口主数字「?」
- * + 未上报 title（不显示假 0）。 */
+ * 金额行虚线分隔后置 + 「仅供参考」chip 降权）。 */
 function UsageTile({
   t,
   windowLabel,
   totals,
   windowNote,
+  partialKnown,
 }: {
   t: Props['t'];
   windowLabel: string;
   totals: UsageWindowTotals;
   windowNote?: string;
+  /** 窗口内有未上报行：合计只覆盖已上报部分，不得冒充全量（§7.16）。 */
+  partialKnown?: boolean;
 }) {
   return (
     <div className="usage-tile" data-testid="usage-tile">
@@ -140,9 +183,9 @@ function UsageTile({
       </span>
       <span className="usage-tile-value-row">
         {totals.totalTokens === null ? (
-          <span className="usage-tile-value" title={t('usagePanel.tokensUnreported')}>{UNREPORTED_MARK}</span>
+          <span className="usage-tile-value">{t('usagePanel.tokensUnreported')}</span>
         ) : (
-          <span className="usage-tile-value">{formatTokenCount(totals.totalTokens)}</span>
+          <AnimatedMetric className="usage-tile-value" value={totals.totalTokens} locales="en-US" />
         )}
         <span className="usage-tile-unit">{t('usagePanel.tokens')}</span>
       </span>
@@ -150,10 +193,71 @@ function UsageTile({
         {`${t('usagePanel.calls', { n: totals.calls })} · ${t('usagePanel.failedCalls', { n: totals.failedCalls })}`}
       </span>
       <TokenBreakdown t={t} totals={totals} />
-      {totals.estimatedCost !== undefined ? (
+      {hasBillingSummary(totals.billing) ? (
+        <div className="usage-tile-cost usage-tile-cost--structured">
+          {totals.estimatedCost !== undefined ? (
+            <div className="usage-billing-legacy-row">
+              <span className="usage-billing-legacy-amount">
+                {(() => {
+                  const marker = '__AMT__';
+                  const raw = t('usagePanel.costEstimate', { amount: marker });
+                  const idx = raw.indexOf(marker);
+                  if (idx < 0)
+                    return t('usagePanel.costEstimate', {
+                      amount: formatCost(totals.estimatedCost),
+                    });
+                  return (
+                    <>
+                      {raw.slice(0, idx)}
+                      <AnimatedMetric
+                        value={totals.estimatedCost}
+                        locales="en-US"
+                        format={{ useGrouping: false, maximumFractionDigits: 4 }}
+                      />
+                      {raw.slice(idx + marker.length)}
+                    </>
+                  );
+                })()}
+              </span>
+              <span className="usage-billing-badge is-neutral">
+                {t('usageBilling.legacyTokenTag')}
+              </span>
+              <span className="usage-cost-tag">{t('usagePanel.costNoteShort')}</span>
+            </div>
+          ) : null}
+          <UsageBillingSummaryBlock
+            t={t}
+            billing={totals.billing}
+            formatAmount={formatCost}
+            showHeader
+          />
+        </div>
+      ) : totals.estimatedCost !== undefined ? (
         <span className="usage-tile-cost">
-          {t('usagePanel.costEstimate', { amount: formatCost(totals.estimatedCost) })}
+          {(() => {
+            const marker = '__AMT__';
+            const raw = t('usagePanel.costEstimate', { amount: marker });
+            const idx = raw.indexOf(marker);
+            if (idx < 0)
+              return t('usagePanel.costEstimate', { amount: formatCost(totals.estimatedCost) });
+            return (
+              <>
+                {raw.slice(0, idx)}
+                <AnimatedMetric
+                  value={totals.estimatedCost}
+                  locales="en-US"
+                  format={{ useGrouping: false, maximumFractionDigits: 4 }}
+                />
+                {raw.slice(idx + marker.length)}
+              </>
+            );
+          })()}
           <span className="usage-cost-tag">{t('usagePanel.costNoteShort')}</span>
+        </span>
+      ) : null}
+      {partialKnown ? (
+        <span className="usage-tile-partial" title={t('usagePanel.partialKnownTitle')}>
+          {t('usagePanel.partialKnown')}
         </span>
       ) : null}
     </div>
@@ -178,250 +282,6 @@ function StatusCell({ t, row }: { t: Props['t']; row: UsageRecentCall }) {
 
 function openExternal(url: string): void {
   openExternalLink(url);
-}
-
-// ── 预算区（C3.2 W3：软警硬拦）──
-
-/**
- * 过线一次性通知（渲染端最小形态）：localStorage 键 `budgetNotified:<YYYY-MM>:<state>:<cap>`
- * ——月切（月份段变）或阈值改（cap 值进键）自动重置；每线每月至多一次。同一载荷双线
- * 皆过时只报当前最严态（soft 线或已在早前载荷提醒过，或由面板状态常显——双 toast 噪声）。
- * localStorage 不可用（隐私模式等）→ 静默跳过（通知是 best-effort 面）。
- */
-export function notifyBudgetOnce(
-  budget: BudgetStatus,
-  t: Props['t'],
-  showToast: (message: string, level?: 'info' | 'success' | 'error') => void,
-): void {
-  if (budget.state === 'ok') return;
-  const cap = budget.state === 'hard' ? budget.hardCny : budget.softCny;
-  const d = new Date();
-  const monthKey = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
-  const key = `budgetNotified:${monthKey}:${budget.state}:${cap ?? ''}`;
-  try {
-    if (window.localStorage.getItem(key) !== null) return;
-    window.localStorage.setItem(key, '1');
-  } catch {
-    return;
-  }
-  showToast(
-    budget.state === 'hard'
-      ? t('usagePanel.budgetHardToast', { amount: formatCost(budget.monthSpentCny) })
-      : t('usagePanel.budgetSoftToast', { amount: formatCost(budget.monthSpentCny) }),
-    budget.state === 'hard' ? 'error' : 'info',
-  );
-}
-
-/** 单线进度条（spent/cap 比例填充；过线填充转警示色——soft 线 warning / hard 线 error，
- * 由 data-crossed 区分；状态文字色语义在 chip 同态）。 */
-function BudgetBar({ t, label, kind, cap, spent, crossed }: {
-  t: Props['t'];
-  label: string;
-  kind: 'soft' | 'hard';
-  cap: number;
-  spent: number;
-  crossed: boolean;
-}) {
-  const pct = Math.max(0, Math.min(100, (spent / cap) * 100));
-  return (
-    <div className="usage-budget-line" data-testid="usage-budget-line" data-crossed={crossed ? kind : undefined}>
-      <span className="usage-budget-line-label">{label}</span>
-      <span className="usage-budget-bar">
-        <span className="usage-budget-bar-fill" style={{ width: `${pct}%` }} />
-      </span>
-      <span className="usage-budget-line-amount">
-        {t('usagePanel.budgetOf', { spent: formatCost(spent), cap: formatCost(cap) })}
-      </span>
-    </div>
-  );
-}
-
-/**
- * 双线输入（blur 落盘，mirror RetentionField 草稿/回声抑制/失败回滚纪律）：空 = 清线
- * （键不设）；soft > hard 响亮拒写（内联 warn 常显 + 不提交——shell save handler
- * validateBudgetCapsForSave 拒写是绕过表单面的兜底）；非法数字回显不落盘。
- * CR-13：0/负数同样内联拒——shell clamp 侧把非正数当「未设」静默清线，「硬线全拦」
- * 的意图会无声变「无执行」，必须在表单面拦下。
- */
-function BudgetCapsFields({ t, soft, hard, onSaved }: {
-  t: Props['t'];
-  soft: number | undefined;
-  hard: number | undefined;
-  onSaved: () => void;
-}) {
-  const showToast = useToastStore((s) => s.showToast);
-  const [softDraft, setSoftDraft] = useState(soft === undefined ? '' : String(soft));
-  const [hardDraft, setHardDraft] = useState(hard === undefined ? '' : String(hard));
-  const [saving, setSaving] = useState(false);
-  const focusedRef = useRef(false);
-  const lastSyncedRef = useRef({ soft, hard });
-
-  useEffect(() => {
-    if (focusedRef.current) return;
-    if (soft !== lastSyncedRef.current.soft || hard !== lastSyncedRef.current.hard) {
-      lastSyncedRef.current = { soft, hard };
-      setSoftDraft(soft === undefined ? '' : String(soft));
-      setHardDraft(hard === undefined ? '' : String(hard));
-    }
-  }, [soft, hard]);
-
-  const softEmpty = softDraft.trim() === '';
-  const hardEmpty = hardDraft.trim() === '';
-  const parsedSoft = softEmpty ? undefined : Number(softDraft);
-  const parsedHard = hardEmpty ? undefined : Number(hardDraft);
-  const invalid = (softEmpty ? false : !Number.isFinite(parsedSoft)) ||
-    (hardEmpty ? false : !Number.isFinite(parsedHard));
-  const nonPositive = (!softEmpty && parsedSoft !== undefined && parsedSoft <= 0) ||
-    (!hardEmpty && parsedHard !== undefined && parsedHard <= 0);
-  const crossViolation =
-    parsedSoft !== undefined && parsedHard !== undefined && parsedSoft > parsedHard;
-
-  function draftOf(v: number | undefined): string {
-    return v === undefined ? '' : String(v);
-  }
-
-  async function commit() {
-    focusedRef.current = false;
-    if (invalid || nonPositive) {
-      // 非法数字 / 0·负数 → 回存量显示不落盘（RetentionField 同款；CR-13 拒 0/负——
-      // 落盘面会把它 clamp 成「未设」，静默清掉用户刚设的线）。
-      setSoftDraft(draftOf(soft));
-      setHardDraft(draftOf(hard));
-      return;
-    }
-    if (crossViolation) return; // 响亮拒写：warn 已内联常显，改到合法再保存。
-    // 金额两位小数归一（元——分位精度与 ¥ 口径一致）。
-    const nextSoft = parsedSoft !== undefined ? Math.round(parsedSoft * 100) / 100 : undefined;
-    const nextHard = parsedHard !== undefined ? Math.round(parsedHard * 100) / 100 : undefined;
-    if (nextSoft === lastSyncedRef.current.soft && nextHard === lastSyncedRef.current.hard) return;
-    setSaving(true);
-    const saved = await saveBudgetCaps(nextSoft, nextHard);
-    setSaving(false);
-    if (saved === null) {
-      showToast(t('usagePanel.budgetSaveFailed'), 'error');
-      return;
-    }
-    lastSyncedRef.current = { soft: nextSoft, hard: nextHard };
-    onSaved();
-  }
-
-  return (
-    <div className="usage-budget-fields">
-      <span className="usage-retention-field">
-        <label className="usage-retention-label" htmlFor="usage-budget-soft-input">
-          {t('usagePanel.budgetSoftLabel')}
-        </label>
-        <input
-          id="usage-budget-soft-input"
-          type="number"
-          className="usage-retention-input"
-          min={0}
-          step={1}
-          value={softDraft}
-          disabled={saving}
-          onChange={(e) => setSoftDraft(e.target.value)}
-          onFocus={() => {
-            focusedRef.current = true;
-          }}
-          onBlur={() => void commit()}
-        />
-        <span className="usage-retention-unit">{t('usagePanel.budgetUnit')}</span>
-      </span>
-      <span className="usage-retention-field">
-        <label className="usage-retention-label" htmlFor="usage-budget-hard-input">
-          {t('usagePanel.budgetHardLabel')}
-        </label>
-        <input
-          id="usage-budget-hard-input"
-          type="number"
-          className="usage-retention-input"
-          min={0}
-          step={1}
-          value={hardDraft}
-          disabled={saving}
-          onChange={(e) => setHardDraft(e.target.value)}
-          onFocus={() => {
-            focusedRef.current = true;
-          }}
-          onBlur={() => void commit()}
-        />
-        <span className="usage-retention-unit">{t('usagePanel.budgetUnit')}</span>
-      </span>
-      {invalid ? (
-        <span className="usage-retention-warn" role="status">
-          {t('usagePanel.budgetInvalidWarn')}
-        </span>
-      ) : nonPositive ? (
-        // CR-13：非正数先于 soft>hard 判定显示（非正值本身必拒——修掉它才轮到跨字段校验）。
-        <span className="usage-retention-warn" role="status">
-          {t('usagePanel.budgetPositiveWarn')}
-        </span>
-      ) : crossViolation ? (
-        <span className="usage-retention-warn" role="alert">
-          {t('usagePanel.budgetSoftRangeWarn')}
-        </span>
-      ) : null}
-    </div>
-  );
-}
-
-/** 预算区块：状态 chip（状态色）+ 本月已用 + 双线进度 + 截断守卫文案 + 双线输入。 */
-export function BudgetSection({ t, budget, onCapsSaved }: {
-  t: Props['t'];
-  budget: BudgetStatus | undefined;
-  onCapsSaved: () => void;
-}) {
-  const stateLabel = budget === undefined
-    ? null
-    : budget.state === 'hard'
-      ? t('usagePanel.budgetStateHard')
-      : budget.state === 'soft'
-        ? t('usagePanel.budgetStateSoft')
-        : t('usagePanel.budgetStateOk');
-  return (
-    <section className="usage-budget" aria-label={t('usagePanel.budget')} data-testid="usage-budget-section">
-      <h3 className="settings-page-title">{t('usagePanel.budget')}</h3>
-      {budget === undefined ? (
-        <p className="usage-hint">{t('usagePanel.budgetNotSet')}</p>
-      ) : (
-        <div className="usage-budget-status" data-state={budget.state}>
-          <span className="usage-budget-status-row">
-            <span className={`usage-budget-chip is-${budget.state}`}>{stateLabel}</span>
-            <span className="usage-budget-spent">
-              {t('usagePanel.budgetMonthSpent', { amount: formatCost(budget.monthSpentCny) })}
-            </span>
-          </span>
-          {budget.softCny !== undefined ? (
-            <BudgetBar
-              t={t}
-              label={t('usagePanel.budgetSoftLine')}
-              kind="soft"
-              cap={budget.softCny}
-              spent={budget.monthSpentCny}
-              crossed={budget.state !== 'ok'}
-            />
-          ) : null}
-          {budget.hardCny !== undefined ? (
-            <BudgetBar
-              t={t}
-              label={t('usagePanel.budgetHardLine')}
-              kind="hard"
-              cap={budget.hardCny}
-              spent={budget.monthSpentCny}
-              crossed={budget.state === 'hard'}
-            />
-          ) : null}
-          {budget.windowTruncated ? (
-            <span className="usage-budget-truncated" role="status">
-              {t('usagePanel.budgetTruncatedNote')}
-            </span>
-          ) : null}
-        </div>
-      )}
-      <BudgetCapsFields t={t} soft={budget?.softCny} hard={budget?.hardCny} onSaved={onCapsSaved} />
-      <p className="usage-hint">{t('usagePanel.budgetHint')}</p>
-    </section>
-  );
 }
 
 // ── 治理区：保留天数输入 ──
@@ -504,7 +364,7 @@ function RetentionField({
         <label className="usage-retention-label" htmlFor="usage-retention-days-input">
           {t('usagePanel.retentionLabel')}
         </label>
-        <input
+        <Input
           id="usage-retention-days-input"
           type="number"
           className="usage-retention-input"
@@ -530,11 +390,269 @@ function RetentionField({
   );
 }
 
+export function isEnhancedUsageTaskType(taskType: string | null): boolean {
+  if (!taskType) return false;
+  return (
+    taskType.startsWith('enhanced-decision:') ||
+    taskType.startsWith('enhanced-') ||
+    taskType.startsWith('enhanced:') ||
+    taskType.startsWith('tvd-') ||
+    taskType === 'tvd'
+  );
+}
+
+export type EnhancedVsRegularBucket = {
+  calls: number;
+  failedCalls: number;
+  decisionCalls: number;
+  totalTokens: number | null;
+  billing: UsageBillingSummary;
+};
+
+export type EnhancedVsRegularUsageSummary = {
+  enhanced: EnhancedVsRegularBucket;
+  regular: EnhancedVsRegularBucket;
+  totalCalls: number;
+  totalReportedTokens: number;
+};
+
+function mergeRecentBilling(rows: readonly UsageRecentCall[]): UsageBillingSummary {
+  const byKey = new Map<string, UsageCurrencyCost>();
+  let unpricedCalls = 0;
+  for (const row of rows) {
+    if (row.billing) {
+      const key = `${row.billing.currency}::${row.billing.usageMeasurement}`;
+      const existing = byKey.get(key);
+      if (!existing) {
+        byKey.set(key, {
+          ...row.billing,
+          missingUnits: [...row.billing.missingUnits],
+        });
+      } else {
+        const missingSet = new Set([...existing.missingUnits, ...row.billing.missingUnits]);
+        byKey.set(key, {
+          currency: existing.currency,
+          usageMeasurement: existing.usageMeasurement,
+          calls: existing.calls + row.billing.calls,
+          knownSubtotal: existing.knownSubtotal + row.billing.knownSubtotal,
+          complete: existing.complete && row.billing.complete,
+          missingUnits: Array.from(missingSet),
+        });
+      }
+    } else if (row.billableUsage !== undefined) {
+      unpricedCalls += 1;
+    }
+  }
+  const byCurrency = Array.from(byKey.values()).sort(
+    (a, b) =>
+      a.currency.localeCompare(b.currency) || a.usageMeasurement.localeCompare(b.usageMeasurement),
+  );
+  return { byCurrency, unpricedCalls };
+}
+
+export function aggregateEnhancedVsRegularUsage(
+  overview: UsageOverview,
+): EnhancedVsRegularUsageSummary {
+  const enhancedRows = overview.byTask.filter((r) => isEnhancedUsageTaskType(r.taskType));
+  const regularRows = overview.byTask.filter((r) => !isEnhancedUsageTaskType(r.taskType));
+
+  const sumBucket = (rows: typeof overview.byTask) => {
+    let calls = 0;
+    let failedCalls = 0;
+    let decisionCalls = 0;
+    let reportedTokens = 0;
+    let hasReported = false;
+    for (const row of rows) {
+      calls += row.calls;
+      failedCalls += row.failedCalls;
+      if (row.taskType?.startsWith('enhanced-decision:')) {
+        decisionCalls += row.calls;
+      }
+      if (row.totalTokens !== null) {
+        reportedTokens += row.totalTokens;
+        hasReported = true;
+      }
+    }
+    const totalTokens = calls === 0 ? 0 : hasReported ? reportedTokens : null;
+    return { calls, failedCalls, decisionCalls, totalTokens };
+  };
+
+  const enhStats = sumBucket(enhancedRows);
+  const regStats = sumBucket(regularRows);
+  const recentEnhanced = overview.recent.filter((r) => isEnhancedUsageTaskType(r.taskType));
+  const recentRegular = overview.recent.filter((r) => !isEnhancedUsageTaskType(r.taskType));
+
+  const enhancedBilling = mergeRecentBilling(recentEnhanced);
+  const regularBilling = mergeRecentBilling(recentRegular);
+
+  return {
+    enhanced: { ...enhStats, billing: enhancedBilling },
+    regular: { ...regStats, billing: regularBilling },
+    totalCalls: enhStats.calls + regStats.calls,
+    totalReportedTokens: (enhStats.totalTokens ?? 0) + (regStats.totalTokens ?? 0),
+  };
+}
+
+function EnhancedUsageComparisonSection({
+  t,
+  overview,
+}: {
+  t: Props['t'];
+  overview: UsageOverview;
+}) {
+  const summary = useMemo(() => aggregateEnhancedVsRegularUsage(overview), [overview]);
+
+  const pct = (part: number, whole: number): number =>
+    whole > 0 ? Math.round((part / whole) * 100) : 0;
+
+  const renderCard = (
+    testId: string,
+    titleKey: string,
+    badgeColor: 'brand' | 'subtle',
+    bucket: EnhancedVsRegularBucket,
+  ) => {
+    const callShare = pct(bucket.calls, summary.totalCalls);
+    const tokenShare =
+      bucket.totalTokens !== null ? pct(bucket.totalTokens, summary.totalReportedTokens) : null;
+    const hasBilling = hasBillingSummary(bucket.billing);
+    return (
+      <div
+        data-testid={testId}
+        style={{
+          display: 'flex',
+          flexDirection: 'column',
+          gap: 'var(--space-xs)',
+          padding: 'var(--space-md)',
+          borderRadius: 'var(--radius-md)',
+          border: '1px solid var(--border-subtle)',
+          background: 'var(--surface-container-low)',
+        }}
+      >
+        <div
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: 'var(--space-xs)',
+            flexWrap: 'wrap',
+          }}
+        >
+          <strong style={{ fontSize: 'var(--fontSizeBase300, 14px)' }}>{t(titleKey)}</strong>
+          <Badge appearance="tint" color={badgeColor} size="small">
+            {t('usagePanel.enhancedCompareCallsShare', { pct: callShare })}
+          </Badge>
+        </div>
+
+        <div
+          style={{
+            display: 'flex',
+            alignItems: 'baseline',
+            gap: 'var(--space-sm)',
+            flexWrap: 'wrap',
+          }}
+        >
+          <span style={{ fontSize: 'var(--fontSizeBase500, 20px)', fontWeight: 600 }}>
+            {bucket.totalTokens === null
+              ? t('usagePanel.tokensUnreported')
+              : formatTokenCount(bucket.totalTokens)}
+          </span>
+          <span
+            style={{ fontSize: 'var(--fontSizeBase200, 12px)', color: 'var(--on-surface-variant)' }}
+          >
+            {t('usagePanel.tokens')}
+            {tokenShare !== null
+              ? ` · ${t('usagePanel.enhancedCompareTokensShare', { pct: tokenShare })}`
+              : ''}
+          </span>
+        </div>
+
+        <span
+          style={{ fontSize: 'var(--fontSizeBase200, 12px)', color: 'var(--on-surface-variant)' }}
+        >
+          {`${t('usagePanel.calls', { n: bucket.calls })} · ${t('usagePanel.failedCalls', { n: bucket.failedCalls })}`}
+        </span>
+
+        {bucket.decisionCalls > 0 ? (
+          <span
+            data-testid={`${testId}-decisions`}
+            style={{ fontSize: 'var(--fontSizeBase200, 12px)', color: 'var(--on-surface-variant)' }}
+          >
+            {t('usagePanel.enhancedCompareDecisionSub', { calls: bucket.decisionCalls })}
+          </span>
+        ) : null}
+
+        <div
+          style={{
+            marginTop: 'var(--space-xs)',
+            paddingTop: 'var(--space-xs)',
+            borderTop: '1px dashed var(--border-subtle)',
+            fontSize: 'var(--fontSizeBase200, 12px)',
+          }}
+        >
+          <div style={{ color: 'var(--on-surface-variant)', marginBottom: 'var(--space-xs)' }}>
+            {t('usagePanel.enhancedCompareRecentCostLabel')}
+          </div>
+          {hasBilling ? (
+            <UsageBillingSummaryBlock
+              t={t}
+              billing={bucket.billing}
+              formatAmount={formatCost}
+              compact
+            />
+          ) : (
+            <span style={{ color: 'var(--on-surface-variant)' }}>
+              {t('usagePanel.enhancedCompareNoCost')}
+            </span>
+          )}
+        </div>
+      </div>
+    );
+  };
+
+  return (
+    <section
+      aria-label={t('usagePanel.enhancedCompareTitle')}
+      data-testid="usage-enhanced-comparison"
+    >
+      <h3 className="settings-page-title">{t('usagePanel.enhancedCompareTitle')}</h3>
+      <p className="usage-hint">{t('usagePanel.enhancedCompareDesc')}</p>
+      {summary.enhanced.calls === 0 && !hasBillingSummary(summary.enhanced.billing) ? (
+        <p className="usage-hint" data-testid="usage-enhanced-empty-note">
+          {t('usagePanel.enhancedCompareNoEnhanced')}
+        </p>
+      ) : null}
+      <div
+        style={{
+          display: 'grid',
+          gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))',
+          gap: 'var(--space-sm)',
+          marginTop: 'var(--space-xs)',
+        }}
+      >
+        {renderCard(
+          'usage-enhanced-card',
+          'usagePanel.enhancedCompareEnhancedLabel',
+          'brand',
+          summary.enhanced,
+        )}
+        {renderCard(
+          'usage-regular-card',
+          'usagePanel.enhancedCompareRegularLabel',
+          'subtle',
+          summary.regular,
+        )}
+      </div>
+      <p className="usage-hint">{t('usagePanel.enhancedCompareScopeNote')}</p>
+    </section>
+  );
+}
+
 // ── 页面 ──
 
 export function UsageSettingsPage({ t }: Props) {
   const showToast = useToastStore((s) => s.showToast);
   const requestConfirm = useConfirmStore((s) => s.requestConfirm);
+  const modelKeys = useAppStore((s) => s.modelConfig.keys);
 
   const [overview, setOverview] = useState<UsageOverview | null>(null);
   const [loadFailed, setLoadFailed] = useState(false);
@@ -556,11 +674,6 @@ export function UsageSettingsPage({ t }: Props) {
   useEffect(() => {
     void load();
   }, [load]);
-
-  // C3.2 W3：过线一次性通知（键含月份段 + cap 值——月切/阈值改自动重置；见 helper 注记）。
-  useEffect(() => {
-    if (overview?.budget) notifyBudgetOnce(overview.budget, t, showToast);
-  }, [overview, t, showToast]);
 
   async function onClear() {
     const confirmed = await requestConfirm({
@@ -584,19 +697,17 @@ export function UsageSettingsPage({ t }: Props) {
   if (loadFailed) {
     return (
       <div className="settings-page usage-settings-page">
-        <header className="settings-page-header">
-          <div>
-            <h3 className="settings-page-title">{t('settings.usage')}</h3>
-            <p className="settings-page-subtitle">{t('usagePanel.pageSubtitle')}</p>
-          </div>
-        </header>
+        <SettingsPageHeader
+          title={t('settings.usage')}
+          description={t('usagePanel.pageSubtitle')}
+        />
         <div className="usage-state-block" role="alert">
-          <span className="material-symbols-outlined" aria-hidden="true">cloud_off</span>
+          <FluentIcon name="cloudOff" />
           <p className="usage-hint">{t('usagePanel.loadFailed')}</p>
-          <button type="button" className="usage-retry-button" onClick={() => void load()}>
-            <span className="material-symbols-outlined" aria-hidden="true">refresh</span>
+          <Button type="button" className="usage-retry-button" onClick={() => void load()}>
+            <FluentIcon name="refresh" />
             {t('usagePanel.refresh')}
-          </button>
+          </Button>
         </div>
       </div>
     );
@@ -606,9 +717,7 @@ export function UsageSettingsPage({ t }: Props) {
     return (
       <div className="settings-page usage-settings-page">
         <div className="usage-state-block">
-          <span className="material-symbols-outlined is-spinning" aria-hidden="true">
-            progress_activity
-          </span>
+          <Spinner size="tiny" />
           <p className="usage-hint">{t('usagePanel.loading')}</p>
         </div>
       </div>
@@ -616,34 +725,54 @@ export function UsageSettingsPage({ t }: Props) {
   }
 
   const isEmpty = overview.total.calls === 0;
+  const showMonthBilling = hasBillingSummary(overview.month.billing);
+  const showByModelBilling = overview.byModel.some((row) => hasBillingSummary(row.billing));
+  const showRecentBilling = overview.recent.some(
+    (row) => row.billing !== undefined || row.billableUsage !== undefined,
+  );
+  const hasAntigravityQuotaContext =
+    modelKeys.some((key) => key.protocol === 'antigravity-cli') ||
+    overview.byModel.some((row) => row.protocol === 'antigravity-cli') ||
+    overview.recent.some((row) => row.protocol === 'antigravity-cli');
 
   return (
     <div className="settings-page usage-settings-page">
-      <header className="settings-page-header">
-        <div>
-          <h3 className="settings-page-title">{t('settings.usage')}</h3>
-          <p className="settings-page-subtitle">{t('usagePanel.pageSubtitle')}</p>
-        </div>
-        <button
-          type="button"
-          className="settings-save-button"
-          onClick={() => void load()}
-          disabled={refreshing}
-        >
-          <span
-            className={`material-symbols-outlined${refreshing ? ' is-spinning' : ''}`}
-            aria-hidden="true"
+      <SettingsPageHeader
+        title={t('settings.usage')}
+        description={t('usagePanel.pageSubtitle')}
+        actions={
+          <Button
+            type="button"
+            appearance="secondary"
+            icon={refreshing ? <Spinner size="tiny" /> : <FluentIcon name="refresh" />}
+            onClick={() => void load()}
+            disabled={refreshing}
           >
-            refresh
-          </span>
-          {t('usagePanel.refresh')}
-        </button>
-      </header>
+            {t('usagePanel.refresh')}
+          </Button>
+        }
+      />
 
-      {/* ① 聚合瓦片（CR-13：section 标签用中性「用量概览」——三窗聚合非「累计」单窗） */}
-      <section className="usage-tiles" aria-label={t('usagePanel.tilesSection')}>
+      {/* ① 聚合瓦片（CR-13：section 标签用中性「用量概览」——无本月新域计费时保持 3 窗不变） */}
+      <section
+        className={showMonthBilling ? 'usage-tiles usage-tiles--with-month' : 'usage-tiles'}
+        aria-label={t('usagePanel.tilesSection')}
+      >
         <UsageTile t={t} windowLabel={t('usagePanel.today')} totals={overview.today} />
-        <UsageTile t={t} windowLabel={t('usagePanel.last7d')} totals={overview.last7d} />
+        {/* 已批准方案 §7.16：部分可用合计标「已知用量」。窗口级 partial 信号仅 last7d
+            可从 byModel 行推导（today/total/month 需契约扩展，超出 F3 边界）。 */}
+        <UsageTile
+          t={t}
+          windowLabel={t('usagePanel.last7d')}
+          totals={overview.last7d}
+          partialKnown={
+            overview.last7d.totalTokens !== null &&
+            overview.byModel.some((row) => row.totalTokens === null)
+          }
+        />
+        {showMonthBilling ? (
+          <UsageTile t={t} windowLabel={t('usageBilling.monthWindow')} totals={overview.month} />
+        ) : null}
         <UsageTile
           t={t}
           windowLabel={t('usagePanel.total')}
@@ -652,13 +781,10 @@ export function UsageSettingsPage({ t }: Props) {
         />
       </section>
 
-      {/* ①′ 月度预算（C3.2 W3：软警硬拦——配置面 + 状态条；空台账也渲染，先设线后用量合法） */}
-      <BudgetSection t={t} budget={overview.budget} onCapsSaved={() => void load()} />
-
       {isEmpty ? (
         <p className="usage-empty">
           {t('usagePanel.empty')}
-          <span className="material-symbols-outlined" aria-hidden="true">monitoring</span>
+          <FluentIcon name="dataUsage" />
         </p>
       ) : (
         <>
@@ -670,57 +796,106 @@ export function UsageSettingsPage({ t }: Props) {
               <p className="usage-hint">{t('usagePanel.recentEmpty')}</p>
             ) : (
               <>
-                <table className="usage-table">
-                  <thead>
-                    <tr>
-                      <th>{t('settings.modelName')}</th>
-                      <th className="usage-table-num">{t('usagePanel.callsColumn')}</th>
-                      <th className="usage-table-num">{t('usagePanel.input')}</th>
-                      <th className="usage-table-num">{t('usagePanel.output')}</th>
-                      <th className="usage-table-num">{t('usagePanel.thinking')}</th>
-                      <th className="usage-table-num">{t('usagePanel.cacheRead')}</th>
-                      <th className="usage-table-num">{t('usagePanel.tokens')}</th>
-                      <th className="usage-table-num">
-                        {t('usagePanel.costEstimateHeader')}
-                        <span className="usage-cost-tag">{t('usagePanel.costNoteShort')}</span>
-                      </th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {overview.byModel.map((row) => (
-                      <tr key={`${row.modelId}:${row.protocol}`}>
-                        <td>
-                          <span className="usage-model-cell">
-                            <span
-                              className="usage-model-id"
-                              title={`${row.keyIds.join(' · ')} · ${row.modelId}`}
-                            >
-                              {row.modelId}
-                            </span>
-                            <span
-                              className="usage-model-sub"
-                              title={`${row.keyIds.join(' · ')} · ${protocolLabel(row.protocol, t)}`}
-                            >
-                              {`${row.keyIds.length === 1
-                                ? row.keyIds[0]
-                                : t('usagePanel.modelMultiKeys', { n: row.keyIds.length })} · ${protocolLabel(row.protocol, t)}${row.failedCalls > 0 ? ` · ${t('usagePanel.failedCalls', { n: row.failedCalls })}` : ''}`}
-                            </span>
-                          </span>
-                        </td>
-                        <td className="usage-table-num">{formatTokenCount(row.calls)}</td>
-                        <td className="usage-table-num"><TokenCell t={t} value={row.inputTokens} mark="?" /></td>
-                        <td className="usage-table-num"><TokenCell t={t} value={row.outputTokens} mark="?" /></td>
-                        <td className="usage-table-num"><TokenCell t={t} value={row.thinkingTokens} mark="?" /></td>
-                        <td className="usage-table-num"><TokenCell t={t} value={row.cacheReadTokens} mark="?" /></td>
-                        <td className="usage-table-num"><TokenCell t={t} value={row.totalTokens} mark="?" /></td>
-                        <td className="usage-table-num">
-                          {row.estimatedCost !== undefined ? formatCost(row.estimatedCost) : null}
-                        </td>
+                <div
+                  className="usage-table-scroll"
+                  role="region"
+                  tabIndex={0}
+                  aria-label={t('usagePanel.tableScrollByModel')}
+                >
+                  <table className="usage-table">
+                    <thead>
+                      <tr>
+                        <th>{t('settings.modelName')}</th>
+                        <th className="usage-table-num">{t('usagePanel.callsColumn')}</th>
+                        <th className="usage-table-num">{t('usagePanel.input')}</th>
+                        <th className="usage-table-num">{t('usagePanel.output')}</th>
+                        <th className="usage-table-num">{t('usagePanel.thinking')}</th>
+                        <th className="usage-table-num">{t('usagePanel.cacheRead')}</th>
+                        <th className="usage-table-num">{t('usagePanel.tokens')}</th>
+                        <th className="usage-table-num">
+                          {t('usagePanel.costEstimateHeader')}
+                          <span className="usage-cost-tag">{t('usagePanel.costNoteShort')}</span>
+                        </th>
                       </tr>
-                    ))}
-                  </tbody>
-                </table>
+                    </thead>
+                    <tbody>
+                      {overview.byModel.map((row) => (
+                        <tr key={`${row.modelId}:${row.protocol}`}>
+                          <td>
+                            <span className="usage-model-cell">
+                              <span
+                                className="usage-model-id"
+                                title={`${row.keyIds.join(' · ')} · ${row.modelId}`}
+                              >
+                                {row.modelId}
+                              </span>
+                              <span
+                                className="usage-model-sub"
+                                title={`${row.keyIds.join(' · ')} · ${protocolLabel(row.protocol, t)}`}
+                              >
+                                {`${
+                                  row.keyIds.length === 1
+                                    ? row.keyIds[0]
+                                    : t('usagePanel.modelMultiKeys', { n: row.keyIds.length })
+                                } · ${protocolLabel(row.protocol, t)}${row.failedCalls > 0 ? ` · ${t('usagePanel.failedCalls', { n: row.failedCalls })}` : ''}`}
+                              </span>
+                            </span>
+                          </td>
+                          <td className="usage-table-num">{formatTokenCount(row.calls)}</td>
+                          <td className="usage-table-num">
+                            <TokenCell t={t} value={row.inputTokens} />
+                          </td>
+                          <td className="usage-table-num">
+                            <TokenCell t={t} value={row.outputTokens} />
+                          </td>
+                          <td className="usage-table-num">
+                            <TokenCell t={t} value={row.thinkingTokens} />
+                          </td>
+                          <td className="usage-table-num">
+                            <TokenCell t={t} value={row.cacheReadTokens} />
+                          </td>
+                          <td className="usage-table-num">
+                            <TokenCell t={t} value={row.totalTokens} />
+                          </td>
+                          {hasBillingSummary(row.billing) ? (
+                            <td className="usage-table-num usage-table-billing-cell">
+                              <div className="usage-cell-billing-stack">
+                                {row.estimatedCost !== undefined ? (
+                                  <span className="usage-billing-legacy-inline">
+                                    <span>
+                                      {t('usageBilling.legacyRowEstimate', {
+                                        amount: formatCost(row.estimatedCost),
+                                      })}
+                                    </span>
+                                    <span className="usage-billing-badge is-neutral">
+                                      {t('usageBilling.legacyTokenShort')}
+                                    </span>
+                                  </span>
+                                ) : null}
+                                <UsageBillingSummaryBlock
+                                  t={t}
+                                  billing={row.billing}
+                                  formatAmount={formatCost}
+                                  compact
+                                />
+                              </div>
+                            </td>
+                          ) : (
+                            <td className="usage-table-num">
+                              {row.estimatedCost !== undefined
+                                ? formatCost(row.estimatedCost)
+                                : null}
+                            </td>
+                          )}
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
                 <p className="usage-hint">{t('usagePanel.costNote')}</p>
+                {showByModelBilling ? (
+                  <p className="usage-hint">{t('usageBilling.costNote')}</p>
+                ) : null}
               </>
             )}
           </section>
@@ -731,32 +906,40 @@ export function UsageSettingsPage({ t }: Props) {
             {overview.byTask.length === 0 ? (
               <p className="usage-hint">{t('usagePanel.recentEmpty')}</p>
             ) : (
-              <table className="usage-table">
-                <thead>
-                  <tr>
-                    <th>{t('usagePanel.taskColumn')}</th>
-                    <th className="usage-table-num">{t('usagePanel.callsColumn')}</th>
-                    <th className="usage-table-num">{t('usagePanel.tokens')}</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {overview.byTask.map((row, i) => (
-                    <tr key={row.taskType ?? `__unlabeled_${i}`}>
-                      <td>
-                        {row.taskType === null ? (
-                          <span className="usage-cell-null">{t('usagePanel.taskUnlabeled')}</span>
-                        ) : (
-                          row.taskType
-                        )}
-                      </td>
-                      <td className="usage-table-num">{formatTokenCount(row.calls)}</td>
-                      <td className="usage-table-num"><TokenCell t={t} value={row.totalTokens} mark="?" /></td>
+              <div
+                className="usage-table-scroll"
+                role="region"
+                tabIndex={0}
+                aria-label={t('usagePanel.tableScrollByTask')}
+              >
+                <table className="usage-table">
+                  <thead>
+                    <tr>
+                      <th>{t('usagePanel.taskColumn')}</th>
+                      <th className="usage-table-num">{t('usagePanel.callsColumn')}</th>
+                      <th className="usage-table-num">{t('usagePanel.tokens')}</th>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
+                  </thead>
+                  <tbody>
+                    {overview.byTask.map((row, i) => (
+                      <tr key={row.taskType ?? `__unlabeled_${i}`}>
+                        <td>
+                          <TaskTypeCell t={t} taskType={row.taskType} />
+                        </td>
+                        <td className="usage-table-num">{formatTokenCount(row.calls)}</td>
+                        <td className="usage-table-num">
+                          <TokenCell t={t} value={row.totalTokens} />
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
             )}
           </section>
+
+          {/* ③′ 增强生成（含 enhanced-decision:*）vs 常规生成聚合对比（P2-6） */}
+          <EnhancedUsageComparisonSection t={t} overview={overview} />
 
           {/* ④ 最近调用列表（20 条；sessionKey 进 title 不占列；CR-4：tokens 细分四列
               ——NULL cell「—」与 byModel 表头同族，行级未上报形态） */}
@@ -765,69 +948,112 @@ export function UsageSettingsPage({ t }: Props) {
             {overview.recent.length === 0 ? (
               <p className="usage-hint">{t('usagePanel.recentEmpty')}</p>
             ) : (
-              <table className="usage-table">
-                <thead>
-                  <tr>
-                    <th>{t('usagePanel.timeColumn')}</th>
-                    <th>{t('usagePanel.protocolColumn')}</th>
-                    <th>{t('settings.modelName')}</th>
-                    <th>{t('usagePanel.taskColumn')}</th>
-                    <th className="usage-table-num">{t('usagePanel.input')}</th>
-                    <th className="usage-table-num">{t('usagePanel.output')}</th>
-                    <th className="usage-table-num">{t('usagePanel.thinking')}</th>
-                    <th className="usage-table-num">{t('usagePanel.cacheRead')}</th>
-                    <th className="usage-table-num">{t('usagePanel.tokens')}</th>
-                    <th className="usage-table-num">{t('usagePanel.latency')}</th>
-                    <th>{t('usagePanel.statusColumn')}</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {overview.recent.map((row) => (
-                    <tr key={row.id}>
-                      <td className="usage-table-time" title={new Date(row.ts).toISOString()}>
-                        {formatTime(row.ts)}
-                      </td>
-                      <td>{protocolLabel(row.protocol, t)}</td>
-                      <td>
-                        <span
-                          className="usage-model-id"
-                          title={row.sessionKey ? `${row.keyId} · ${row.sessionKey}` : row.keyId}
-                        >
-                          {row.modelId}
-                        </span>
-                        {/* C3.1 M3：生图张数（有值才显示——非生图行 NULL 不渲染；
-                            token 列该行如实全「—」，张数是唯一量纲）。 */}
-                        {row.imageCount !== null ? (
-                          <span className="usage-model-sub">
-                            {t('usagePanel.imageCount', { n: row.imageCount })}
-                          </span>
-                        ) : null}
-                      </td>
-                      <td>
-                        {row.taskType === null ? (
-                          <span className="usage-cell-null">{t('usagePanel.taskUnlabeled')}</span>
-                        ) : (
-                          row.taskType
-                        )}
-                      </td>
-                      <td className="usage-table-num"><TokenCell t={t} value={row.inputTokens} /></td>
-                      <td className="usage-table-num"><TokenCell t={t} value={row.outputTokens} /></td>
-                      <td className="usage-table-num"><TokenCell t={t} value={row.thinkingTokens} /></td>
-                      <td className="usage-table-num"><TokenCell t={t} value={row.cacheReadTokens} /></td>
-                      <td className="usage-table-num">
-                        <TokenCell t={t} value={row.totalTokens} />
-                      </td>
-                      <td className="usage-table-num">
-                        {formatLatency(row.latencyMs)}
-                        {row.stream && row.firstDeltaMs !== null
-                          ? ` · ${t('usagePanel.firstDelta', { ms: formatLatency(row.firstDeltaMs) })}`
-                          : ''}
-                      </td>
-                      <td><StatusCell t={t} row={row} /></td>
+              <div
+                className="usage-table-scroll"
+                role="region"
+                tabIndex={0}
+                aria-label={t('usagePanel.tableScrollRecent')}
+              >
+                <table className="usage-table">
+                  <thead>
+                    <tr>
+                      <th>{t('usagePanel.timeColumn')}</th>
+                      <th>{t('usagePanel.protocolColumn')}</th>
+                      <th>{t('settings.modelName')}</th>
+                      <th>{t('usagePanel.taskColumn')}</th>
+                      <th className="usage-table-num">{t('usagePanel.input')}</th>
+                      <th className="usage-table-num">{t('usagePanel.output')}</th>
+                      <th className="usage-table-num">{t('usagePanel.thinking')}</th>
+                      <th className="usage-table-num">{t('usagePanel.cacheRead')}</th>
+                      <th className="usage-table-num">{t('usagePanel.tokens')}</th>
+                      {showRecentBilling ? (
+                        <th className="usage-table-num">{t('usageBilling.recentCostColumn')}</th>
+                      ) : null}
+                      <th className="usage-table-num">{t('usagePanel.latency')}</th>
+                      <th>{t('usagePanel.statusColumn')}</th>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
+                  </thead>
+                  <tbody>
+                    {overview.recent.map((row) => {
+                      const nonTokenUnits = formatNonTokenBillableUnits(row.billableUsage, t);
+                      return (
+                        <tr key={row.id}>
+                          <td className="usage-table-time" title={new Date(row.ts).toISOString()}>
+                            {formatTime(row.ts)}
+                          </td>
+                          <td>{protocolLabel(row.protocol, t)}</td>
+                          <td>
+                            <span
+                              className="usage-model-id"
+                              title={
+                                row.sessionKey ? `${row.keyId} · ${row.sessionKey}` : row.keyId
+                              }
+                            >
+                              {row.modelId}
+                            </span>
+                            {/* C3.1 M3：生图张数（有值才显示——非生图行 NULL 不渲染；
+                              token 列该行如实全「—」，张数是唯一量纲）。 */}
+                            {row.imageCount !== null ? (
+                              <span className="usage-model-sub">
+                                {t('usagePanel.imageCount', { n: row.imageCount })}
+                              </span>
+                            ) : null}
+                            {nonTokenUnits !== null ? (
+                              <span className="usage-model-sub usage-model-units">
+                                {nonTokenUnits}
+                              </span>
+                            ) : null}
+                          </td>
+                          <td>
+                            <TaskTypeCell t={t} taskType={row.taskType} />
+                          </td>
+                          <td className="usage-table-num">
+                            <TokenCell t={t} value={row.inputTokens} />
+                          </td>
+                          <td className="usage-table-num">
+                            <TokenCell t={t} value={row.outputTokens} />
+                          </td>
+                          <td className="usage-table-num">
+                            <TokenCell t={t} value={row.thinkingTokens} />
+                          </td>
+                          <td className="usage-table-num">
+                            <TokenCell t={t} value={row.cacheReadTokens} />
+                          </td>
+                          <td className="usage-table-num">
+                            <TokenCell t={t} value={row.totalTokens} />
+                          </td>
+                          {showRecentBilling ? (
+                            <td className="usage-table-num usage-table-billing-cell">
+                              {row.billing !== undefined ? (
+                                <UsageCurrencyCostItem
+                                  t={t}
+                                  cost={row.billing}
+                                  formatAmount={formatCost}
+                                  showCalls={false}
+                                  compact
+                                />
+                              ) : row.billableUsage !== undefined ? (
+                                <span className="usage-billing-unpriced">
+                                  {t('usageBilling.recentUnpriced')}
+                                </span>
+                              ) : null}
+                            </td>
+                          ) : null}
+                          <td className="usage-table-num">
+                            {formatLatency(row.latencyMs)}
+                            {row.stream && row.firstDeltaMs !== null
+                              ? ` · ${t('usagePanel.firstDelta', { ms: formatLatency(row.firstDeltaMs) })}`
+                              : ''}
+                          </td>
+                          <td>
+                            <StatusCell t={t} row={row} />
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
             )}
           </section>
         </>
@@ -842,55 +1068,57 @@ export function UsageSettingsPage({ t }: Props) {
             <RetentionField t={t} value={overview.retentionDays} onSaved={() => void load()} />
             <span className="usage-hint">{t('usagePanel.retentionHint')}</span>
           </div>
-          <button
+          <DangerButton
             type="button"
             className="usage-clear-button"
             onClick={() => void onClear()}
             disabled={clearing}
           >
-            <span className="material-symbols-outlined" aria-hidden="true">delete_forever</span>
+            <FluentIcon name="delete" />
             {t('usagePanel.clear')}
-          </button>
+          </DangerButton>
         </div>
       </section>
 
-      {/* ⑥ 配额外链组（R3 纯合规；标注如实——零灰色通道） */}
-      <section className="usage-links" aria-label={t('usagePanel.linksTitle')}>
-        <h3 className="settings-page-title">{t('usagePanel.linksTitle')}</h3>
-        <div className="usage-link-row">
-          <button
-            type="button"
-            className="usage-link-button"
-            onClick={() => openExternal(GOOGLE_ONE_AI_ACTIVITY_URL)}
-          >
-            <span className="material-symbols-outlined" aria-hidden="true">open_in_new</span>
-            {t('usagePanel.linkCredits')}
-          </button>
-          <span className="usage-link-note">{t('usagePanel.linkCreditsNote')}</span>
-        </div>
-        <div className="usage-link-row">
-          <button
-            type="button"
-            className="usage-link-button"
-            onClick={() => openExternal(AGY_USAGE_GUIDE_URL)}
-          >
-            <span className="material-symbols-outlined" aria-hidden="true">open_in_new</span>
-            {t('usagePanel.linkUsageGuide')}
-          </button>
-          <span className="usage-link-note">{t('usagePanel.linkUsageGuideNote')}</span>
-        </div>
-        <div className="usage-link-row">
-          <button
-            type="button"
-            className="usage-link-button"
-            onClick={() => openExternal(GEMINI_SETTINGS_URL)}
-          >
-            <span className="material-symbols-outlined" aria-hidden="true">open_in_new</span>
-            {t('usagePanel.linkGemini')}
-          </button>
-          <span className="usage-link-note">{t('usagePanel.linkGeminiNote')}</span>
-        </div>
-      </section>
+      {/* ⑥ 配额外链组（仅实际配置或使用过 Antigravity CLI 时展示，不向无关用户强推 Google One 外链） */}
+      {hasAntigravityQuotaContext ? (
+        <section className="usage-links" aria-label={t('usagePanel.linksTitle')}>
+          <h3 className="settings-page-title">{t('usagePanel.linksTitle')}</h3>
+          <div className="usage-link-row">
+            <Button
+              type="button"
+              className="usage-link-button"
+              onClick={() => openExternal(GOOGLE_ONE_AI_ACTIVITY_URL)}
+            >
+              <FluentIcon name="openInNew" />
+              {t('usagePanel.linkCredits')}
+            </Button>
+            <span className="usage-link-note">{t('usagePanel.linkCreditsNote')}</span>
+          </div>
+          <div className="usage-link-row">
+            <Button
+              type="button"
+              className="usage-link-button"
+              onClick={() => openExternal(AGY_USAGE_GUIDE_URL)}
+            >
+              <FluentIcon name="openInNew" />
+              {t('usagePanel.linkUsageGuide')}
+            </Button>
+            <span className="usage-link-note">{t('usagePanel.linkUsageGuideNote')}</span>
+          </div>
+          <div className="usage-link-row">
+            <Button
+              type="button"
+              className="usage-link-button"
+              onClick={() => openExternal(GEMINI_SETTINGS_URL)}
+            >
+              <FluentIcon name="openInNew" />
+              {t('usagePanel.linkGemini')}
+            </Button>
+            <span className="usage-link-note">{t('usagePanel.linkGeminiNote')}</span>
+          </div>
+        </section>
+      ) : null}
 
       {/* ⑦ ToS 风险备注行（共享组件；文案单源 = settings.cliTosRiskNote） */}
       <AgyTosRiskNote t={t} />

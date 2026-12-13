@@ -1,0 +1,405 @@
+/* Panel family (design §11.2): PanelShell / Header / Toolbar / Body / Section /
+ * Row / Footer / Loading / Empty / Error.
+ *
+ * Geometry defaults are panel-local custom properties (override per panel):
+ *   --panel-header-height 40px · --panel-toolbar-height 36px
+ *   --panel-row-height 32px · --panel-row-height-compact 28px
+ *   --panel-body-padding 8px 12px · --panel-row-radius 4px
+ * Colours: tokens.css only (or color-mix() over tokens). Surfaces reuse the
+ * shared .closure-layer / .closure-acrylic classes from materials.css.
+ * Imported from global.css by the main session — do not import directly. */
+
+.closure-panel {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  color: var(--on-surface);
+}
+
+.closure-panel--fill {
+  height: 100%;
+}
+.closure-panel--chrome,
+.closure-panel-section__toggle--static:hover {
+  background: transparent;
+}
+.closure-panel--layer,
+.closure-panel--floating {
+  overflow: hidden;
+}
+
+.closure-panel--floating {
+  border-radius: var(--radius-xl);
+  border: 1px solid var(--border-subtle);
+  box-shadow: var(--elevation-16);
+}
+
+.closure-panel__header {
+  display: flex;
+  align-items: center;
+  gap: var(--space-md);
+  flex-shrink: 0;
+  min-height: var(--panel-header-height, 40px);
+  padding: 0 var(--space-md) 0 12px;
+}
+
+.closure-panel__heading {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.closure-panel__icon,
+.closure-panel-row__icon {
+  display: inline-flex;
+  flex-shrink: 0;
+  font-size: 16px;
+  color: var(--on-surface-variant);
+}
+
+.closure-panel__title {
+  margin: 0;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 20px;
+  color: var(--on-surface);
+}
+
+.closure-panel__count {
+  flex-shrink: 0;
+  min-width: 18px;
+  padding: 0 5px;
+  border-radius: var(--radius-pill);
+  font-size: 12px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  line-height: 18px;
+  text-align: center;
+  color: var(--on-surface-variant);
+  background: var(--active-indicator);
+}
+
+.closure-panel__subtitle {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--on-surface-variant);
+}
+
+.closure-panel__actions {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  flex-shrink: 0;
+}
+
+/* 28px subtle icon buttons. Doubled class: Griffel injects single-class Button
+ * geometry after our stylesheet (spec ui/testing "Fluent 宿主上的布局 CSS"). */
+
+.closure-panel__action.closure-panel__action {
+  min-width: 28px;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border-radius: var(--radius-2xs);
+}
+
+.closure-panel__toolbar {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+  flex-shrink: 0;
+  min-height: var(--panel-toolbar-height, 36px);
+  padding: 0 12px var(--space-2xs);
+}
+
+.closure-panel__body {
+  --panel-fade-size: 16px;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+  padding: var(--panel-body-padding, 8px 12px);
+}
+
+.closure-panel__body--flush {
+  padding: 0;
+}
+
+.closure-panel__body[data-scroll-top="true"] {
+  mask-image: linear-gradient(to bottom, transparent, var(--primary) var(--panel-fade-size));
+}
+
+.closure-panel__body[data-scroll-bottom="true"] {
+  mask-image: linear-gradient(to top, transparent, var(--primary) var(--panel-fade-size));
+}
+
+.closure-panel__body[data-scroll-top="true"][data-scroll-bottom="true"] {
+  mask-image: linear-gradient(
+    to bottom,
+    transparent,
+    var(--primary) var(--panel-fade-size),
+    var(--primary) calc(100% - var(--panel-fade-size)),
+    transparent
+  );
+}
+
+.closure-panel-section + .closure-panel-section {
+  margin-top: var(--space-2xs);
+}
+
+.closure-panel-section__header {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2xs);
+  min-height: 28px;
+}
+
+.closure-panel-section__toggle {
+  display: flex;
+  align-items: center;
+  gap: var(--space-xs);
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 28px;
+  padding: 0 var(--space-2xs);
+  border: 0;
+  border-radius: var(--panel-row-radius, 4px);
+  background: transparent;
+  color: var(--on-surface-variant);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 16px;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color var(--duration-faster) var(--curve-easy-ease);
+}
+
+.closure-panel-section__toggle:hover {
+  background: var(--hover-overlay);
+}
+.closure-panel-section__toggle--static {
+  cursor: default;
+}
+
+.closure-panel-section__title,
+.closure-panel-row__label,
+.closure-panel-row__description {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.closure-panel-section__chevron {
+  flex-shrink: 0;
+  font-size: 12px;
+  transition: transform var(--duration-faster) var(--curve-decelerate-max);
+}
+
+.closure-panel-section[data-open="true"] .closure-panel-section__chevron {
+  transform: rotate(90deg);
+}
+
+.closure-panel-section__actions {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  flex-shrink: 0;
+}
+
+.closure-panel-section__content {
+  padding: 2px 0 var(--space-2xs);
+}
+
+.closure-panel-row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: var(--space-md);
+  box-sizing: border-box;
+  width: 100%;
+  min-height: var(--panel-row-height, 32px);
+  padding: 0 var(--space-md) 0 12px;
+  border: 0;
+  border-radius: var(--panel-row-radius, 4px);
+  background: transparent;
+  color: var(--on-surface);
+  font: inherit;
+  font-size: 13px;
+  line-height: 18px;
+  text-align: left;
+  text-decoration: none;
+  transition: background-color var(--duration-faster) var(--curve-easy-ease);
+}
+
+.closure-panel-row[data-compact="true"] {
+  min-height: var(--panel-row-height-compact, 28px);
+}
+.closure-panel-row--two-line {
+  padding-top: 6px;
+  padding-bottom: 6px;
+}
+
+.closure-panel-row:is(
+  [role="button"],
+  button,
+  a[href],
+  [role="option"],
+  [role="treeitem"],
+  [role="tab"],
+  [role="menuitem"]
+) {
+  cursor: pointer;
+}
+
+.closure-panel-row:hover {
+  background: var(--hover-overlay);
+}
+.closure-panel-row[data-selected="true"] {
+  background: var(--active-indicator);
+}
+
+.closure-panel-row[data-selected="true"]::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 50%;
+  width: 3px;
+  height: 16px;
+  border-radius: var(--radius-pill);
+  background: linear-gradient(180deg, var(--accent), var(--accent-2));
+  transform: translateY(-50%);
+}
+
+.closure-panel-row[aria-disabled="true"],
+.closure-panel-row:disabled {
+  color: color-mix(in srgb, var(--on-surface) 45%, transparent);
+  cursor: default;
+}
+
+.closure-panel-row[aria-disabled="true"]:hover,
+.closure-panel-row:disabled:hover {
+  background: transparent;
+}
+
+/* Inset ring so scroll containers never clip it; doubled class beats the
+ * global :focus-visible baseline (0,2,0). */
+
+.closure-panel-row.closure-panel-row:focus-visible {
+  outline: var(--focus-ring-width) solid var(--accent);
+  outline-offset: calc(-1 * var(--focus-ring-width));
+  border-radius: var(--panel-row-radius, 4px);
+}
+
+.closure-panel-row__text {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.closure-panel-row__description {
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--on-surface-variant);
+}
+.closure-panel-row__meta {
+  flex-shrink: 0;
+  font-size: 12px;
+  color: var(--on-surface-variant);
+}
+
+.closure-panel-row__actions {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  flex-shrink: 0;
+  opacity: 0;
+  transition: opacity var(--duration-faster) var(--curve-easy-ease);
+}
+
+.closure-panel-row:is(:hover, :focus-within, [data-selected="true"]) .closure-panel-row__actions {
+  opacity: 1;
+}
+
+.closure-panel__footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-md);
+  flex-shrink: 0;
+  min-height: 36px;
+  padding: var(--space-2xs) 12px;
+  border-top: 1px solid var(--border-subtle);
+  font-size: 12px;
+  color: var(--on-surface-variant);
+}
+
+.closure-panel-loading {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: var(--space-2xs) 0;
+}
+
+.closure-panel-loading__row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-md);
+  min-height: var(--panel-row-height, 32px);
+  padding: 0 var(--space-md) 0 12px;
+}
+
+.closure-panel-loading__lines {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.closure-panel-skeleton {
+  display: block;
+  border-radius: var(--radius-2xs);
+  background-color: var(--surface-container);
+  background-image: linear-gradient(
+    90deg,
+    transparent 0%,
+    color-mix(in srgb, var(--surface-container-highest) 70%, transparent) 50%,
+    transparent 100%
+  );
+  background-size: 200% 100%;
+  background-repeat: no-repeat;
+  animation: closure-shimmer 1.6s var(--curve-easy-ease) infinite;
+}
+
+.closure-panel-skeleton--icon {
+  flex-shrink: 0;
+  width: 16px;
+  height: 16px;
+}
+.closure-panel-skeleton--line {
+  height: 10px;
+}
+.closure-panel-skeleton--short {
+  width: 40%;
+}
+html[data-motion="reduced"] .closure-panel-skeleton {
+  animation: none;
+}
+
+.closure-panel-error {
+  padding: var(--space-md) 12px;
+  animation: closure-fade-in 120ms var(--curve-decelerate-max) both;
+}

@@ -15,21 +15,52 @@ import { rmBestEffort } from './rmBestEffort';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-const { nativeImage, clipboard, readModelConfigFromDisk, resolveModel, generateText, warn } = vi.hoisted(() => ({
-  nativeImage: { createFromBuffer: vi.fn() },
-  clipboard: { writeImage: vi.fn() },
-  readModelConfigFromDisk: vi.fn(),
-  resolveModel: vi.fn(),
-  generateText: vi.fn(),
-  warn: vi.fn(),
-}));
+const {
+  nativeImage,
+  clipboard,
+  ClipboardItem,
+  readModelConfigFromDisk,
+  resolveModel,
+  generateText,
+  runRoutedNativeOneShot,
+  runRoutedNativeVisionOneShot,
+  warn,
+} = vi.hoisted(() => {
+  // Electron 44：同步 clipboard.writeImage 已移除——main 侧走 async
+  // `clipboard.write([new ClipboardItem({ 'image/png': Blob })])`（与
+  // visionAnalysis.ts 的 Electron 44 迁移同步，2026-10-20 依赖现代化）。
+  class ClipboardItem {
+    // 产品侧传 `{ 'image/png': Blob }` 对象字面量；真实 ClipboardItem 呈 map 语义
+    // （types/get），mock 归一为 Map 以便断言读取。
+    public readonly data: Map<string, Blob>;
+    constructor(data: Record<string, Blob>) {
+      this.data = new Map(Object.entries(data));
+    }
+  }
+  return {
+    nativeImage: { createFromBuffer: vi.fn() },
+    clipboard: { write: vi.fn((_items: ClipboardItem[]) => Promise.resolve()) },
+    ClipboardItem,
+    readModelConfigFromDisk: vi.fn(),
+    resolveModel: vi.fn(),
+    generateText: vi.fn(),
+    runRoutedNativeOneShot: vi.fn(),
+    runRoutedNativeVisionOneShot: vi.fn(),
+    warn: vi.fn(),
+  };
+});
 
-vi.mock('electron', () => ({ nativeImage, clipboard }));
+vi.mock('electron', () => ({ nativeImage, clipboard, ClipboardItem }));
 vi.mock('../main/ipc/configIpc', () => ({ readModelConfigFromDisk }));
 vi.mock('../main/ipc/modelGatewayIpc', () => ({ resolveModel }));
-vi.mock('@orison/model-protocols', () => ({ generateText }));
+vi.mock('@closure/model-protocols', () => ({ generateText }));
+vi.mock('../main/runtime/piDurable/nativeOneShotRouting', () => ({
+  runRoutedNativeOneShot,
+  runRoutedNativeVisionOneShot,
+}));
 vi.mock('../main/logger', () => ({ getLogger: () => ({ warn, info: vi.fn() }) }));
 
+import { allowPath, revokePath } from '../main/ipc/pathGuard';
 import {
   CANARY_EXPECTED_CHAR,
   CANARY_IMAGE_B64,
@@ -80,10 +111,12 @@ const TEST_PROJECT_DIR = path.join(process.cwd(), 'test-tmp-vision-media');
 beforeEach(() => {
   vi.clearAllMocks();
   nativeImage.createFromBuffer.mockReset().mockReturnValue(makeImage());
+  allowPath(TEST_PROJECT_DIR);
   rmBestEffort(TEST_PROJECT_DIR);
 });
 
 afterEach(() => {
+  revokePath(TEST_PROJECT_DIR);
   rmBestEffort(TEST_PROJECT_DIR);
 });
 
@@ -94,7 +127,9 @@ describe('sniffImageFormat', () => {
     expect(sniffImageFormat(pngBytes())).toBe('png');
     expect(sniffImageFormat(jpegBytes())).toBe('jpeg');
     expect(sniffImageFormat(Buffer.from('GIF89a rest-of-gif'))).toBe('gif');
-    expect(sniffImageFormat(Buffer.concat([Buffer.from('RIFF'), Buffer.alloc(4), Buffer.from('WEBP')]))).toBe('webp');
+    expect(
+      sniffImageFormat(Buffer.concat([Buffer.from('RIFF'), Buffer.alloc(4), Buffer.from('WEBP')])),
+    ).toBe('webp');
   });
 
   it('returns null for non-whitelisted / unknown / truncated bytes', () => {
@@ -187,13 +222,22 @@ describe('prepareVisionImage', () => {
 // ── Three-layer dispatch (R9b) ──
 
 describe('runVisionAnalysis', () => {
+  const nativeContext = () => ({
+    origin: {
+      sessionId: 'fixture-session',
+      originalRequestId: 'fixture-original',
+      requireNativeParent: true as const,
+    },
+    runPlan: { planId: 'fixture-finite-plan' },
+    abortSignal: new AbortController().signal,
+  });
   it('layer 1: configured visionModel → parts message via the model, corrected mimeType on the wire', async () => {
     readModelConfigFromDisk.mockReturnValue({
       keys: [],
       visionModel: { keyId: 'k1', modelId: 'qwen-vl-max' },
     });
     resolveModel.mockReturnValue(RESOLVED_VISION_MODEL);
-    generateText.mockResolvedValue({ model: 'qwen-vl-max', text: '一只戴着兜帽的猫' });
+    runRoutedNativeVisionOneShot.mockResolvedValue({ content: '一只戴着兜帽的猫' });
 
     // declared mimeType deliberately mismatches the png bytes — the wire part
     // must carry the sniffed/corrected media_type (Anthropic-400 guard).
@@ -202,25 +246,30 @@ describe('runVisionAnalysis', () => {
       mimeType: 'image/webp',
       prompt: '这张图里是什么？',
       projectDir: TEST_PROJECT_DIR,
+      nativeContext: nativeContext(),
     });
 
     expect(result).toEqual({ mode: 'vision', text: '一只戴着兜帽的猫' });
-    expect(resolveModel).toHaveBeenCalledWith(
-      { keyId: 'k1', modelId: 'qwen-vl-max' },
-      expect.objectContaining({ visionModel: { keyId: 'k1', modelId: 'qwen-vl-max' } }),
-    );
-    expect(generateText).toHaveBeenCalledTimes(1);
-    const [, request] = generateText.mock.calls[0];
-    expect(request.messages).toEqual([{
-      role: 'user',
-      content: [
-        { type: 'text', text: '这张图里是什么？' },
-        { type: 'image', image: { b64Json: pngBytes().toString('base64'), mimeType: 'image/png' } },
-      ],
-    }]);
+    expect(resolveModel).not.toHaveBeenCalled();
+    expect(readModelConfigFromDisk).not.toHaveBeenCalled();
+    expect(runRoutedNativeVisionOneShot).toHaveBeenCalledTimes(1);
+    expect(generateText).not.toHaveBeenCalled();
+    const [request] = runRoutedNativeVisionOneShot.mock.calls[0];
+    expect(request.userContent).toEqual([
+      { type: 'text', text: '这张图里是什么？' },
+      { type: 'image', image: { b64Json: pngBytes().toString('base64'), mimeType: 'image/png' } },
+    ]);
+    expect(request).toMatchObject({
+      source: 'vision-analysis',
+      origin: nativeContext().origin,
+      abort: expect.any(AbortSignal),
+    });
   });
 
-  it('layer 2: no visionModel → manual export (never blind-calls the main model)', async () => {
+  it('missing original frozen vision grant → manual export (never blind-calls the main model)', async () => {
+    runRoutedNativeVisionOneShot.mockRejectedValue(
+      new Error('native-vision:frozen-role-unavailable'),
+    );
     readModelConfigFromDisk.mockReturnValue({ keys: [] });
 
     const result = await runVisionAnalysis({
@@ -228,6 +277,7 @@ describe('runVisionAnalysis', () => {
       mimeType: 'image/png',
       prompt: '这张图里是什么？',
       projectDir: TEST_PROJECT_DIR,
+      nativeContext: nativeContext(),
     });
 
     expect(result.mode).toBe('manual');
@@ -235,11 +285,19 @@ describe('runVisionAnalysis', () => {
     expect(result.suggestedPrompt).toBe('这张图里是什么？');
     expect(result.images).toHaveLength(1);
     const saved = result.images[0];
-    expect(saved.startsWith(path.join(TEST_PROJECT_DIR, '.orison', 'research-media'))).toBe(true);
+    expect(saved.startsWith(path.join(TEST_PROJECT_DIR, '.closure', 'research-media'))).toBe(true);
     expect(saved.endsWith('.png')).toBe(true);
     expect(existsSync(saved)).toBe(true);
-    expect(clipboard.writeImage).toHaveBeenCalledTimes(1);
-    expect(generateText).not.toHaveBeenCalled(); // red line: main model never tried
+    // Electron 44 async ClipboardItem 写入（write 调用本身同步，仅其 Promise 异步），
+    // image/png 载荷 = 重编码后的 PNG 字节（REENCODED_PNG）。
+    expect(clipboard.write).toHaveBeenCalledTimes(1);
+    const items = clipboard.write.mock.calls[0][0] as InstanceType<typeof ClipboardItem>[];
+    expect(items).toHaveLength(1);
+    const blob = items[0].data.get('image/png');
+    expect(blob).toBeInstanceOf(Blob);
+    expect(Buffer.from(await blob!.arrayBuffer())).toEqual(REENCODED_PNG);
+    expect(generateText).not.toHaveBeenCalled();
+    expect(runRoutedNativeVisionOneShot).toHaveBeenCalledTimes(1); // red line: main model never tried
   });
 
   it('unresolvable visionModel ref degrades to manual export (graceful, R8)', async () => {
@@ -247,8 +305,11 @@ describe('runVisionAnalysis', () => {
       keys: [],
       visionModel: { keyId: 'gone', modelId: 'qwen-vl-max' },
     });
+    runRoutedNativeVisionOneShot.mockRejectedValue(
+      new Error('native-vision:frozen-model-unsupported'),
+    );
     resolveModel.mockImplementation(() => {
-      throw new Error("Model ref points to unknown key 'gone'");
+      throw new Error('Current config must not be reselected');
     });
 
     const result = await runVisionAnalysis({
@@ -256,10 +317,12 @@ describe('runVisionAnalysis', () => {
       mimeType: 'image/png',
       prompt: '分析',
       projectDir: TEST_PROJECT_DIR,
+      nativeContext: nativeContext(),
     });
 
     expect(result.mode).toBe('manual');
     expect(generateText).not.toHaveBeenCalled();
+    expect(runRoutedNativeVisionOneShot).toHaveBeenCalledTimes(1);
     expect(warn).toHaveBeenCalled();
   });
 
@@ -269,13 +332,14 @@ describe('runVisionAnalysis', () => {
       visionModel: { keyId: 'k1', modelId: 'qwen-vl-max' },
     });
     resolveModel.mockReturnValue(RESOLVED_VISION_MODEL);
-    generateText.mockRejectedValue(new Error('endpoint 502'));
+    runRoutedNativeVisionOneShot.mockRejectedValue(new Error('endpoint 502'));
 
     const result = await runVisionAnalysis({
       imageB64: pngBytes().toString('base64'),
       mimeType: 'image/png',
       prompt: '分析',
       projectDir: TEST_PROJECT_DIR,
+      nativeContext: nativeContext(),
     });
 
     expect(result.mode).toBe('manual');
@@ -296,35 +360,65 @@ describe('runVisionAnalysis', () => {
       mimeType: 'image/bmp',
       prompt: '分析',
       projectDir: TEST_PROJECT_DIR,
+      nativeContext: nativeContext(),
     });
 
     expect(result).toEqual({ mode: 'vision', text: expect.stringContaining('预处理失败') });
     expect(generateText).not.toHaveBeenCalled();
+    expect(runRoutedNativeVisionOneShot).not.toHaveBeenCalled();
   });
 
   it('manual export saves raw bytes under the sniffed extension when nativeImage cannot decode', async () => {
     readModelConfigFromDisk.mockReturnValue({ keys: [] });
     nativeImage.createFromBuffer.mockReturnValue(makeImage({ empty: true }));
 
-    const webpBytes = Buffer.concat([Buffer.from('RIFF'), Buffer.alloc(4), Buffer.from('WEBP'), Buffer.alloc(32, 5)]);
+    const webpBytes = Buffer.concat([
+      Buffer.from('RIFF'),
+      Buffer.alloc(4),
+      Buffer.from('WEBP'),
+      Buffer.alloc(32, 5),
+    ]);
     const result = await runVisionAnalysis({
       imageB64: webpBytes.toString('base64'),
       mimeType: 'image/webp',
       prompt: '分析',
       projectDir: TEST_PROJECT_DIR,
+      nativeContext: nativeContext(),
     });
 
     expect(result.mode).toBe('manual');
     if (result.mode !== 'manual') return;
     expect(result.images[0].endsWith('.webp')).toBe(true);
     expect(existsSync(result.images[0])).toBe(true);
-    expect(clipboard.writeImage).not.toHaveBeenCalled();
+    expect(clipboard.write).not.toHaveBeenCalled();
+  });
+  it('missing original context has no native or raw model dispatch', async () => {
+    readModelConfigFromDisk.mockReturnValue({
+      keys: [],
+      visionModel: { keyId: 'k1', modelId: 'qwen-vl-max' },
+    });
+    resolveModel.mockReturnValue(RESOLVED_VISION_MODEL);
+    const result = await runVisionAnalysis({
+      imageB64: pngBytes().toString('base64'),
+      mimeType: 'image/png',
+      prompt: '分析',
+      projectDir: TEST_PROJECT_DIR,
+    });
+    expect(result.mode).toBe('manual');
+    expect(runRoutedNativeVisionOneShot).not.toHaveBeenCalled();
+    expect(generateText).not.toHaveBeenCalled();
   });
 });
 
 // ── Canary probe (D4): silent-strip detection ──
 
 describe('canaryProbeVision', () => {
+  const context = () => ({
+    projectPath: TEST_PROJECT_DIR,
+    invocationKey: 'fixture-intentional-canary',
+    runPlan: { planId: 'fixture-finite-plan' },
+    abortSignal: new AbortController().signal,
+  });
   it('canary constant is a valid 64×64 PNG (guards against constant corruption)', () => {
     const buffer = Buffer.from(CANARY_IMAGE_B64, 'base64');
     // PNG magic + IHDR width/height big-endian at bytes 16..23
@@ -335,26 +429,30 @@ describe('canaryProbeVision', () => {
 
   it('answer containing the expected character → ok', async () => {
     resolveModel.mockReturnValue(RESOLVED_VISION_MODEL);
-    generateText.mockResolvedValue({ model: 'qwen-vl-max', text: '闭' });
+    runRoutedNativeOneShot.mockResolvedValue({ content: '闭' });
 
-    const result = await canaryProbeVision({ keyId: 'k1', modelId: 'qwen-vl-max' });
+    const result = await canaryProbeVision({ keyId: 'k1', modelId: 'qwen-vl-max' }, context());
 
     expect(result).toEqual({ ok: true, answer: '闭' });
-    const [, request] = generateText.mock.calls[0];
-    expect(request.messages).toEqual([{
-      role: 'user',
-      content: [
-        { type: 'text', text: CANARY_PROMPT },
-        { type: 'image', image: { b64Json: CANARY_IMAGE_B64, mimeType: 'image/png' } },
-      ],
-    }]);
+    const [request] = runRoutedNativeOneShot.mock.calls[0];
+    expect(request).toMatchObject({
+      source: 'vision-canary',
+      attempt: 1,
+      runPlan: { planId: 'fixture-finite-plan' },
+      maxOutputTokens: 128,
+    });
+    expect(request.user).toEqual([
+      { type: 'text', text: CANARY_PROMPT },
+      { type: 'image', image: { b64Json: CANARY_IMAGE_B64, mimeType: 'image/png' } },
+    ]);
+    expect(generateText).not.toHaveBeenCalled();
   });
 
   it('answer WITHOUT the character → silent-strip verdict (middleman stripped the image)', async () => {
     resolveModel.mockReturnValue(RESOLVED_VISION_MODEL);
-    generateText.mockResolvedValue({ model: 'qwen-vl-max', text: '抱歉，我没有收到任何图片。' });
+    runRoutedNativeOneShot.mockResolvedValue({ content: '抱歉，我没有收到任何图片。' });
 
-    const result = await canaryProbeVision({ keyId: 'k1', modelId: 'qwen-vl-max' });
+    const result = await canaryProbeVision({ keyId: 'k1', modelId: 'qwen-vl-max' }, context());
 
     expect(result.ok).toBe(false);
     if (result.ok) return;
@@ -364,9 +462,9 @@ describe('canaryProbeVision', () => {
 
   it('generation failure → generate-failed verdict (transport, not silent-strip)', async () => {
     resolveModel.mockReturnValue(RESOLVED_VISION_MODEL);
-    generateText.mockRejectedValue(new Error('401 unauthorized'));
+    runRoutedNativeOneShot.mockRejectedValue(new Error('401 unauthorized'));
 
-    const result = await canaryProbeVision({ keyId: 'k1', modelId: 'qwen-vl-max' });
+    const result = await canaryProbeVision({ keyId: 'k1', modelId: 'qwen-vl-max' }, context());
 
     expect(result.ok).toBe(false);
     if (result.ok) return;
@@ -383,6 +481,18 @@ describe('canaryProbeVision', () => {
     expect(result.ok).toBe(false);
     if (result.ok) return;
     expect(result.reason).toBe('resolve-failed');
+    expect(generateText).not.toHaveBeenCalled();
+  });
+  it('missing operation or aborted signal starts neither native nor legacy I/O', async () => {
+    resolveModel.mockReturnValue(RESOLVED_VISION_MODEL);
+    const ref = { keyId: 'k1', modelId: 'qwen-vl-max' };
+    expect(await canaryProbeVision(ref)).toMatchObject({ ok: false, reason: 'generate-failed' });
+    const controller = new AbortController();
+    controller.abort();
+    expect(
+      await canaryProbeVision(ref, { ...context(), abortSignal: controller.signal }),
+    ).toMatchObject({ ok: false, reason: 'generate-failed' });
+    expect(runRoutedNativeOneShot).not.toHaveBeenCalled();
     expect(generateText).not.toHaveBeenCalled();
   });
 });

@@ -1,0 +1,233 @@
+/**
+ * Closure Shared CSS Primitives (Zero Tailwind, @layer + :where() zero-specificity safe).
+ * High-frequency layout, surface, header, badge, empty-state, and text primitives
+ * aligned with Fluent UI v9 tokens (Light & Dark themes + custom themes).
+ */
+@layer closure-primitives {
+  /* ── Fluent Icon base (matches @fluentui/react-icons runtime styles) ── */
+  :where(.closure-fui-icon) {
+    display: inline;
+    line-height: 0;
+    flex-shrink: 0;
+  }
+
+  @media (forced-colors: active) {
+    :where(.closure-fui-icon) {
+      forced-color-adjust: auto;
+    }
+  }
+
+  /* ── Flex Stack & Row Layout Primitives ── */
+  :where(.closure-stack) {
+    display: flex;
+    flex-direction: column;
+    gap: var(--spacingVerticalS, var(--space-xs));
+    min-width: 0;
+  }
+
+  :where(.closure-stack--tight) {
+    display: flex;
+    flex-direction: column;
+    gap: var(--spacingVerticalXS, var(--space-2xs));
+    min-width: 0;
+  }
+
+  :where(.closure-stack--md) {
+    display: flex;
+    flex-direction: column;
+    gap: var(--spacingVerticalM, var(--space-sm));
+    min-width: 0;
+  }
+
+  :where(.closure-stack--lg) {
+    display: flex;
+    flex-direction: column;
+    gap: var(--spacingVerticalL, var(--space-md));
+    min-width: 0;
+  }
+
+  :where(.closure-row) {
+    display: flex;
+    align-items: center;
+    gap: var(--spacingHorizontalS, var(--space-xs));
+    min-width: 0;
+  }
+
+  :where(.closure-row--tight) {
+    display: flex;
+    align-items: center;
+    gap: var(--spacingHorizontalXS, var(--space-2xs));
+    min-width: 0;
+  }
+
+  :where(.closure-row--wrap) {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: var(--spacingHorizontalS, var(--space-xs));
+    min-width: 0;
+  }
+
+  :where(.closure-row--between) {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--spacingHorizontalS, var(--space-xs));
+    min-width: 0;
+  }
+
+  :where(.closure-flex-1) {
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+
+  /* ── Surface & Card Primitives (Fluent v9 Light/Dark token backed) ── */
+  :where(.closure-surface) {
+    background: var(--surface-container-low, var(--colorNeutralBackground2));
+    border: 1px solid var(--border-subtle, var(--colorNeutralStroke2));
+    border-radius: var(--borderRadiusXLarge, var(--radius-card, 8px));
+    color: var(--on-surface, var(--colorNeutralForeground1));
+  }
+
+  :where(.closure-surface--subtle) {
+    background: var(--surface-container, var(--colorNeutralBackground3));
+    border: 1px solid var(--border-subtle, var(--colorNeutralStroke2));
+    border-radius: var(--borderRadiusLarge, var(--radius-sm, 6px));
+    color: var(--on-surface, var(--colorNeutralForeground1));
+  }
+
+  :where(.closure-surface--elevated) {
+    background: var(--surface-container-lowest, var(--colorNeutralBackground1));
+    border: 1px solid var(--border-default, var(--colorNeutralStroke1));
+    border-radius: var(--borderRadiusXLarge, var(--radius-card, 8px));
+    box-shadow: var(--elevation-4, var(--shadow4));
+    color: var(--on-surface, var(--colorNeutralForeground1));
+  }
+
+  :where(.closure-surface--interactive) {
+    transition:
+      background-color var(--duration-faster, 100ms) var(--curve-easy-ease),
+      border-color var(--duration-faster, 100ms) var(--curve-easy-ease);
+  }
+
+  :where(.closure-surface--interactive:hover) {
+    background: var(--hover-overlay, var(--colorNeutralBackground1Hover));
+    border-color: var(--border-default, var(--colorNeutralStroke1Hover));
+  }
+
+  /* ── Header & Toolbar Primitives ── */
+  :where(.closure-section-header) {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--spacingHorizontalS, var(--space-xs));
+    min-width: 0;
+  }
+
+  :where(.closure-section-title) {
+    margin: 0;
+    font-size: var(--fontSizeBase300, var(--text-sm));
+    font-weight: 600;
+    color: var(--on-surface, var(--colorNeutralForeground1));
+    min-width: 0;
+  }
+
+  :where(.closure-section-subtitle) {
+    margin: 0;
+    font-size: var(--fontSizeBase200, var(--text-xs));
+    color: var(--on-surface-variant, var(--colorNeutralForeground2));
+    line-height: 1.45;
+  }
+
+  :where(.closure-toolbar) {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: var(--spacingHorizontalXS, var(--space-2xs));
+    padding: var(--spacingVerticalXS, var(--space-2xs)) var(--spacingHorizontalS, var(--space-xs));
+    min-width: 0;
+  }
+
+  /* ── Badge & Status Chip Primitives (Fluent 2 4px radius, >= 12px floor) ── */
+  :where(.closure-chip) {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--spacingHorizontalXXS, var(--space-3xs));
+    padding: var(--spacingVerticalXXS, 2px) var(--spacingHorizontalS, var(--space-xs));
+    border-radius: var(--borderRadiusMedium, 4px);
+    font-size: var(--fontSizeBase200, var(--text-xs));
+    line-height: 1.3;
+    background: var(--surface-container, var(--colorNeutralBackground3));
+    color: var(--on-surface-variant, var(--colorNeutralForeground2));
+    border: 1px solid var(--border-subtle, var(--colorNeutralStroke2));
+    white-space: nowrap;
+  }
+
+  :where(.closure-chip--accent) {
+    background: var(--accent-soft);
+    color: var(--accent-strong);
+    border-color: color-mix(in srgb, var(--accent) 28%, transparent);
+  }
+
+  :where(.closure-chip--success) {
+    background: var(--success-bg);
+    color: var(--success);
+    border-color: color-mix(in srgb, var(--success) 28%, transparent);
+  }
+
+  :where(.closure-chip--warning) {
+    background: var(--warning-bg);
+    color: var(--warning);
+    border-color: color-mix(in srgb, var(--warning) 28%, transparent);
+  }
+
+  :where(.closure-chip--danger) {
+    background: var(--error-bg);
+    color: var(--error);
+    border-color: color-mix(in srgb, var(--error) 28%, transparent);
+  }
+
+  /* ── Empty-State, Typography & Scroll Primitives ── */
+  :where(.closure-empty-inline) {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: var(--spacingVerticalS, var(--space-xs));
+    padding: var(--spacingVerticalXXL, var(--space-xl)) var(--spacingHorizontalL, var(--space-md));
+    text-align: center;
+    color: var(--on-surface-variant, var(--colorNeutralForeground2));
+    font-size: var(--fontSizeBase200, var(--text-xs));
+  }
+
+  :where(.closure-muted) {
+    color: var(--on-surface-variant, var(--colorNeutralForeground2));
+    font-size: var(--fontSizeBase200, var(--text-xs));
+  }
+
+  :where(.closure-truncate) {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  :where(.closure-line-clamp-2) {
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+
+  :where(.closure-scroll-y) {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+    overflow-x: hidden;
+  }
+
+  :where(.closure-mono) {
+    font-family: var(--font-mono);
+    font-variant-numeric: tabular-nums;
+  }
+}

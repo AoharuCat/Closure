@@ -1,13 +1,4 @@
-/**
- * Story 8.6（B01 三处同步 checklist 测试断言点）：冷启动引导写工具 envelope 捕获层测试。
- *
- * mirror arcPipelineEnvelopeRouting.test.tsx（Story 8.5 B01 形态）——suggest 档（缺省档）
- * leader 调 creative_brief_update / creative_preferences_update 的主路径依赖
- * agentSessionSlice results 循环的 WRITE_TOOLS toolId 门 → 泛化 field_patch 路由 →
- * setPendingPatch。WRITE_TOOLS 漏登任一工具时该 tool result 被静默丢弃，PatchReview 卡
- * 永不出现（CR-B01 断链形态）。author_profile_update 走专用分流不进 WRITE_TOOLS
- * （AuthorProfilePatchCard 位）——集合断言锚定它不混入。
- */
+/** Retired envelopes remain exact readable tool history; they do not stage approvals or mutate formal fields. */
 import { act, cleanup, render, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -16,7 +7,7 @@ const apiMocks = vi.hoisted(() => ({
   fetchAgentSession: vi.fn(),
   setAgentSessionMode: vi.fn(async () => ({ ok: true })),
   setAgentSessionBehaviorMode: vi.fn(async () => ({ ok: true })),
-  deleteAgentSession: vi.fn(async () => true),
+  deleteAgentSession: vi.fn(async (id: string) => ({ ok: true, deleted: [id] })),
   listAgentSessions: vi.fn(async () => []),
   streamAgentMessage: vi.fn(async () => ({ status: 'completed' })),
 }));
@@ -31,15 +22,34 @@ import type { AgentStreamEvent } from '../src/shared/api/agent';
 import type { AgentMessage } from '../src/shared/store/agentSlice';
 
 describe('Story 8.6 B01 - 冷启动写工具 envelope 捕获（suggest 档主路径）', () => {
+  let expectedTool: { id: string; results: unknown[] } | undefined;
+  let beforeTool: ReturnType<typeof useAppStore.getState> | undefined;
+  const assertRetainedTool = () => {
+    if (!expectedTool || !beforeTool) throw new Error('Expected an actual emitted tool event');
+    const current = useAppStore.getState();
+    const sid = current.agentSessionId ?? '';
+    const retained = current.agentMessages.find((message) => message.id === expectedTool!.id);
+    expect(retained?.toolResults).toEqual(expectedTool.results);
+    expect(current.pendingPatchBySession[sid]).toBe(beforeTool.pendingPatchBySession[sid]);
+    expect(current.pausedReviewBySession[sid]).toBe(beforeTool.pausedReviewBySession[sid]);
+    expect(current.creativeFields).toBe(beforeTool.creativeFields);
+    expect(current.fieldMetadata).toBe(beforeTool.fieldMetadata);
+    if (!retained) throw new Error('Original tool history was lost');
+    return retained;
+  };
   const emitStreamEvent = (event: AgentStreamEvent): void => {
-  // dogfood T1 Stage 3：路由测试直驱全局分发器（事件带 sessionId+projectPath 进活跃分支）。
-  const s = useAppStore.getState();
-  handleAgentStreamEvent(useAppStore, {
-    ...event,
-    sessionId: s.agentSessionId ?? '',
-    projectPath: s.currentProject?.path,
-  });
-};
+    if (event.type === 'tool') {
+      expectedTool = structuredClone(event.data as { id: string; results: unknown[] });
+      beforeTool = useAppStore.getState();
+    }
+    // dogfood T1 Stage 3：路由测试直驱全局分发器（事件带 sessionId+projectPath 进活跃分支）。
+    const s = useAppStore.getState();
+    handleAgentStreamEvent(useAppStore, {
+      ...event,
+      sessionId: s.agentSessionId ?? '',
+      projectPath: s.currentProject?.path,
+    });
+  };
 
   beforeEach(() => {
     __clearAgentEventTracks();
@@ -48,7 +58,7 @@ describe('Story 8.6 B01 - 冷启动写工具 envelope 捕获（suggest 档主路
     apiMocks.createAgentSession.mockResolvedValue({ id: 'session-1', messages: [] });
     apiMocks.streamAgentMessage.mockImplementation(async () => ({ status: 'completed' }));
     (globalThis as any).window = globalThis.window ?? {};
-    (window as any).orisonDesktop = { abortAgentRun: vi.fn() };
+    (window as any).closureDesktop = { agent: { abortAgentRun: vi.fn() } };
 
     useAppStore.setState({
       currentProject: { projectId: 'p1', name: 'P', path: '/proj', type: 'novel' },
@@ -59,7 +69,7 @@ describe('Story 8.6 B01 - 冷启动写工具 envelope 捕获（suggest 档主路
       agentError: null,
       agentMode: 'suggest',
       pendingPatchBySession: {},
-                  fieldMetadata: {},
+      fieldMetadata: {},
       pausedReviewBySession: {},
       reviewResuming: false,
       resolvedLocale: 'zh-CN',
@@ -71,7 +81,7 @@ describe('Story 8.6 B01 - 冷启动写工具 envelope 捕获（suggest 档主路
     vi.restoreAllMocks();
   });
 
-  it('leader 调 creative_brief_update（field_patch field=creative_brief）-> pendingPatch surface', async () => {
+  it('leader 调 creative_brief_update（field_patch field=creative_brief）-> exact tool history without approval', async () => {
     const sending = useAppStore.getState().sendAgentMessage('我想写一个关于审判日的故事');
     await waitFor(() => expect(useAppStore.getState().agentSessionId).not.toBeNull());
 
@@ -84,7 +94,8 @@ describe('Story 8.6 B01 - 冷启动写工具 envelope 捕获（suggest 档主路
             {
               toolCallId: 'call_cb_1',
               toolName: 'creative_brief_update',
-              output: 'Creative-brief update prepared (raw_requirement, genre). Awaiting user review.',
+              output:
+                'Creative-brief update prepared (raw_requirement, genre). Awaiting user review.',
               metadata: {
                 type: 'field_patch',
                 field: 'creative_brief',
@@ -103,17 +114,10 @@ describe('Story 8.6 B01 - 冷启动写工具 envelope 捕获（suggest 档主路
     });
     await sending;
 
-    const pending = (useAppStore.getState().pendingPatchBySession[useAppStore.getState().agentSessionId ?? '']?.patch ?? null);
-    expect(pending).not.toBeNull();
-    expect(pending!.patches).toHaveLength(1);
-    const entry = pending!.patches[0];
-    expect(entry.field).toBe('creative_brief');
-    expect(entry.action).toBe('set');
-    expect(entry.generatedBy).toBe('creative_brief_update');
-    expect((entry.data as { rawRequirement: string }).rawRequirement).toContain('审判日');
+    assertRetainedTool();
   });
 
-  it('leader 调 creative_preferences_update（field_patch field=creative_preferences）-> pendingPatch surface', async () => {
+  it('leader 调 creative_preferences_update（field_patch field=creative_preferences）-> exact tool history without approval', async () => {
     const sending = useAppStore.getState().sendAgentMessage('我习惯先写大纲骨架');
     await waitFor(() => expect(useAppStore.getState().agentSessionId).not.toBeNull());
 
@@ -145,12 +149,7 @@ describe('Story 8.6 B01 - 冷启动写工具 envelope 捕获（suggest 档主路
     });
     await sending;
 
-    const pending = (useAppStore.getState().pendingPatchBySession[useAppStore.getState().agentSessionId ?? '']?.patch ?? null);
-    expect(pending).not.toBeNull();
-    const entry = pending!.patches[0];
-    expect(entry.field).toBe('creative_preferences');
-    expect(entry.generatedBy).toBe('creative_preferences_update');
-    expect((entry.data as { outline_depth: string }).outline_depth).toBe('skeleton');
+    assertRetainedTool();
   });
 });
 
@@ -218,7 +217,7 @@ describe('CR-003 — autoApply 直落结果不进 DiffCard（AgentMessageItem �
     }
   });
 
-  it('field_patch envelope 结果照旧走 WRITE_TOOLS diff 路径进 DiffCard（人审卡呈现位不变）', () => {
+  it('field_patch envelope keeps a factual tool card without a DiffCard', () => {
     const msg = toolMessage('m-envelope', [
       {
         toolCallId: 'call-env',
@@ -234,8 +233,8 @@ describe('CR-003 — autoApply 直落结果不进 DiffCard（AgentMessageItem �
     ]);
     const { container } = render(<AgentMessageItem message={msg} />);
     // envelope 是人审 patch——DiffCard 呈现位保留（CR-003 只拦「非 field_patch 结果」）。
-    expect(container.querySelector('.agent-diff-card')).toBeTruthy();
-    expect(container.querySelector('.agent-tool-card')).toBeNull();
+    expect(container.querySelector('.agent-diff-card')).toBeNull();
+    expect(container.querySelector('.agent-tool-card')).toBeTruthy();
   });
 
   it('autoApply 失败无 metadata 的结果同样不进 DiffCard（步骤卡）', () => {
@@ -243,7 +242,8 @@ describe('CR-003 — autoApply 直落结果不进 DiffCard（AgentMessageItem �
       {
         toolCallId: 'call-fail',
         toolName: 'creative_preferences_update',
-        output: 'Creative-preferences auto-apply failed: locked. Updates were validated but nothing was persisted.',
+        output:
+          'Creative-preferences auto-apply failed: locked. Updates were validated but nothing was persisted.',
       },
     ]);
     const { container } = render(<AgentMessageItem message={msg} />);

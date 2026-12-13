@@ -61,7 +61,10 @@ export type LocateResult =
 /**
  * 在 content 中定位所有 needle 的精确出现范围（mirror agentDiffSlice.findExactOccurrenceRanges）。
  */
-function findExactOccurrenceRanges(haystack: string, needle: string): { from: number; to: number }[] {
+function findExactOccurrenceRanges(
+  haystack: string,
+  needle: string,
+): { from: number; to: number }[] {
   const out: { from: number; to: number }[] = [];
   if (!needle) return out;
   let from = 0;
@@ -79,7 +82,12 @@ function findExactOccurrenceRanges(haystack: string, needle: string): { from: nu
  *
  * 精确 prefix/suffix 匹配 +2 各；不精确走 dice 兜底（微漂容错）；邻近 rangeHint.from 越近分越高（小 tie-breaker）。
  */
-function scoreOccurrence(content: string, idx: number, len: number, anchor?: SelectionAnchor): number {
+function scoreOccurrence(
+  content: string,
+  idx: number,
+  len: number,
+  anchor?: SelectionAnchor,
+): number {
   if (!anchor) return 0;
   let score = 0;
   if (anchor.prefix) {

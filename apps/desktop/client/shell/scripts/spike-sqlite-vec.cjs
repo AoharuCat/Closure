@@ -69,9 +69,7 @@ app.whenReady().then(() => {
     `);
     log('CREATE vec0 float[1024] cosine: OK');
 
-    const ins = db.prepare(
-      'INSERT INTO vec_test(project_id, embedding) VALUES (?, ?)',
-    );
+    const ins = db.prepare('INSERT INTO vec_test(project_id, embedding) VALUES (?, ?)');
     ins.run('proj-A', vec1024(1.0, 0.0)); // identical to query
     ins.run('proj-A', vec1024(0.0, 1.0)); // orthogonal
     ins.run('proj-A', vec1024(0.7, 0.7)); // halfway

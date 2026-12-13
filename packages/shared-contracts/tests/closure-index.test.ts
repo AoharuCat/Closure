@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { indexStatusSchema, isVectorArmDegraded } from '../src';
+import { indexStatusSchema, isVectorArmDegraded } from '../src/server';
 
 // dogfood #39（T2 Batch C，2026-08-25）：向量臂降级判定的纯谓词测试——该谓词同时驱动
 // shell 启动 reconcile（自动重建触发）与 closure:index-status 状态面（UI 降级横幅），
@@ -12,9 +12,9 @@ describe('isVectorArmDegraded (dogfood #39 T2)', () => {
   });
 
   it('已配置 + pending 积压 → 降级（台账 #39 实录形态：重建失败后全行改写为 pending、provenance 归 NULL）', () => {
-    expect(
-      isVectorArmDegraded({ configuredModelId: 'm-new', pending: 1, storedModels: [] }),
-    ).toBe(true);
+    expect(isVectorArmDegraded({ configuredModelId: 'm-new', pending: 1, storedModels: [] })).toBe(
+      true,
+    );
   });
 
   it('已配置 + 存量含其他模型 → 降级（即使零 pending——几何空间失效）', () => {
@@ -25,7 +25,11 @@ describe('isVectorArmDegraded (dogfood #39 T2)', () => {
 
   it('混合存量（部分已迁部分未迁）→ 降级', () => {
     expect(
-      isVectorArmDegraded({ configuredModelId: 'm-new', pending: 0, storedModels: ['m-new', 'm-old'] }),
+      isVectorArmDegraded({
+        configuredModelId: 'm-new',
+        pending: 0,
+        storedModels: ['m-new', 'm-old'],
+      }),
     ).toBe(true);
   });
 
@@ -36,7 +40,9 @@ describe('isVectorArmDegraded (dogfood #39 T2)', () => {
   });
 
   it('已配置 + 无任何存量 + 零 pending → 健康（尚无东西可索引）', () => {
-    expect(isVectorArmDegraded({ configuredModelId: 'm', pending: 0, storedModels: [] })).toBe(false);
+    expect(isVectorArmDegraded({ configuredModelId: 'm', pending: 0, storedModels: [] })).toBe(
+      false,
+    );
   });
 });
 

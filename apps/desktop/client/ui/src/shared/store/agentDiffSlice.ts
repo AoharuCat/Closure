@@ -1,10 +1,20 @@
 import type { StateCreator } from 'zustand';
 import type { SelectionAnchor } from '../types/attachment';
-import { resolveAgentConfirmation } from '../api/agent';
+// 9.3 强制选择（W3）：resolveAgentQuestion（提问回传 IPC）+ AuthorQuestionCandidate（候选
+// 形态镜像）；ResolveQuestionAnswer 契约单源在 shared-contracts。
+import { resolveAgentQuestion, type AuthorQuestionCandidate } from '../api/agent';
+import type {
+  ResolveQuestionAnswer,
+  WorkbenchDiscussionPlanRef,
+  ReadOrdinalDomainOptions,
+  ReadContextQuestionRef,
+  ReadContextChoice,
+} from '@closure/shared-contracts';
 import { registerProjectReset } from './resetRegistry';
 import { normalizePath } from '../utils/paths';
+import { isSameCanonicalProjectPath } from './canonicalProjectPath';
 import { recoverSelectionAnchorFromMessages, type PassageAnchorMessage } from './passageAnchor';
-import { getSessionProject } from './agentEvents';
+import { getSessionProject, type AgentRunState } from './agentEvents';
 import { useToastStore } from './toastStore';
 import { translate } from '../i18n/useI18n';
 
@@ -51,24 +61,49 @@ export type PendingDiff = ChapterPendingDiff | PassagePendingDiff;
 export type PendingToolConfirm = { callId: string; name: string; input: unknown };
 
 /**
- * Tools whose result produces an editable diff instead of a plain tool card.
- * `rewrite_passage` carries passage-level metadata; the others carry whole-chapter
- * `content`. Single source of truth — consumed by both the event dispatcher (which
- * builds the pending diff) and AgentMessageItem (which routes the render).
- *
- * `write_chapter` (Story 4.1 Step 5) does not build a passage/chapter diff — its
- * result carries a `field_patch` metadata of field `chapter_candidate` (the drafted
- * chapter). Including it here lets the dispatcher route that metadata into the
- * patch-review flow (PatchReviewPanel), where accept persists via applyFieldPatches
- * (acceptChapterCandidateCore writes chapters/*.md + project.yaml + story_decisions).
+ * 9.3 强制选择互动（task 09-22-e9-3 W3 / design §4）：待答提问视图——agent 包
+ * PendingQuestionState 的 UI 投影（去 sessionId/projectPath 路由字段：会话归属在本 slice
+ * 键控，项目归属在 agentEvents 的 sessionProject 映射）。multi-slot：agent 通道 questionId
+ * 键、同 turn 多问并存（w1-probe T1④），故每会话持数组而非单值。
  */
-export const WRITE_TOOLS = ['chapter_write', 'write_chapter', 'write_file', 'outline_update', 'overview_update', 'scene_graph_update', 'rewrite_passage', 'genre_contract_update', 'asset_cards_update',
-  // Story 2.2 WP-B: setting_md_update routes its own dedicated `setting_md_patch`
-  // envelope (extracted in AgentMessageItem BEFORE the WRITE_TOOLS render branch,
-  // mirror the findings tier) — listed here so the tool's metadata participates in
-  // the write-tool surface (design §7 three-place sync: shell register + agent
-  // toolPolicy.DIFF_TOOLS + this list).
+export type PendingQuestionView = {
+  questionId: string;
+  question: string;
+  candidates?: AuthorQuestionCandidate[];
+  discussionPlan?: WorkbenchDiscussionPlanRef;
+  ordinalDomains?: ReadOrdinalDomainOptions;
+  readContextChoices?: ReadContextChoice[];
+  readContextQuestion?: ReadContextQuestionRef;
+  createdAt: number;
+  nativeRecovery?: {
+    kind: string;
+    reference?: Record<string, unknown>;
+  };
+};
+
+/**
+ * Historical write-tool catalog retained for legacy diff-card / message-item
+ * compatibility and contract tests.
+ *
+ * NOTE (Wave 10 / S4-P1-6): Live renderer staging into `pendingDiffsBySession`
+ * and `pendingToolConfirmBySession` was retired in favor of Native Author Proposals
+ * (`workbenchReviewRetirement.behavior.test.ts`); `handleAgentStreamEvent` no longer
+ * calls `pushPendingDiff` or `setPendingToolConfirm`. Those retained slice slots are
+ * preserved strictly for historical retained-record inspection (`WorkbenchRetainedRecordsView`)
+ * and existing passage-diff resolution flows.
+ */
+export const WRITE_TOOLS = [
+  'chapter_write',
+  'write_chapter',
+  'write_file',
+  'outline_update',
+  'overview_update',
+  'scene_graph_update',
+  'rewrite_passage',
+  'genre_contract_update',
+  'asset_cards_update',
   'setting_md_update',
+  'story_sync_apply',
   // Story 2.6: story_decisions_update emits a generic `field_patch` envelope
   // (field 'story_decisions') in suggest mode. It MUST be listed here — the
   // toolId gate at the top of the results loop drops the whole result otherwise
@@ -111,7 +146,29 @@ export const WRITE_TOOLS = ['chapter_write', 'write_chapter', 'write_file', 'out
   // three-place sync as above (B01 checklist)。
   'info_release_map_update',
   'promise_ledger_update',
-  'creative_preferences_update'];
+  'creative_preferences_update',
+  // Wave 7 Batch 4C: card schema, relationship graph, custom world system tables, and semantic Git checkpoints.
+  // NOTE: `propose_safe_delete`, `propose_chapter_rollback`, and `propose_git_restore` are strictly read-only
+  // author-confirmation proposal emitters (`SAFE_DELETE_PROPOSAL_TOOLS`) and are intentionally NOT in `WRITE_TOOLS`.
+  'card_schema_update',
+  'relationship_graph_update',
+  'world_table_define',
+  'world_table_mutate',
+  'git_create_checkpoint',
+  'safe_entity_rename',
+  'draw_variants',
+  'promote_research_cache',
+  'start_batch',
+  'end_batch',
+];
+
+/** Wave 7 M8/M9: Read-only author-confirmation proposal tools rendered via `SafeDeleteProposalCard`. */
+export const SAFE_DELETE_PROPOSAL_TOOLS = [
+  'propose_safe_delete',
+  'propose_chapter_rollback',
+  'propose_git_restore',
+] as const;
+export type SafeDeleteProposalToolId = (typeof SAFE_DELETE_PROPOSAL_TOOLS)[number];
 
 /** A possible target location for an unresolved passage rewrite. */
 export type PassageCandidate = {
@@ -162,8 +219,32 @@ export type AgentDiffSlice = {
   cancelPassageResolve: (sessionId: string) => void;
 
   pendingToolConfirmBySession: Record<string, PendingToolConfirm | undefined>;
-  confirmPendingTool: (sessionId: string) => void;
-  rejectPendingTool: (sessionId: string) => void;
+
+  /**
+   * 9.3 强制选择（W3）：per-session 待答提问（数组 = multi-slot，questionId 键去重 upsert）。
+   * 键控纪律 mirror pendingToolConfirmBySession（后台会话的提问落自己的键，切回再现；前台
+   * 卡只读当前视图会话的键）。挂起键语义：按 owner 归属跨项目存活（registerProjectReset
+   * dropUnattributed 同款），随 clearSessionPending（cancelAgent / deleteAgentSession）清。
+   */
+  pendingQuestionsBySession: Record<string, PendingQuestionView[] | undefined>;
+  /** 提交在途标记（questionId 键——双击防抖 + 提交-解挂竞态窗防重入；提交成功/失败都清）。 */
+  submittingQuestionIds: Record<string, true | undefined>;
+  /** 事件路由层写入面（agentEvents dispatcher `question_pending` 消费）：questionId 幂等 upsert。 */
+  upsertPendingQuestion: (sessionId: string, view: PendingQuestionView) => void;
+  /** 事件路由层写入面（`question_resolved` 消费）：answered/aborted 两态均移卡（如实收起）。 */
+  removePendingQuestion: (sessionId: string, questionId: string) => void;
+  /**
+   * 提交作者答案（候选 index / 自写文本；契约 ResolveQuestionAnswer）：条件乐观翻转
+   * （CR-1 批 B / D15——仅当该会话已有活路 run 态才翻 running，mirror confirmPendingTool）
+   * → resolveAgentQuestion IPC → 成功本地移卡（resolved 事件幂等兜底）；无活 run 或 fallback
+   * 响应（重启兜底：答案落会话历史）→ 不翻 + 引导 toast。失败回滚 + 保卡可重试 + toast
+   * （mirror CR-T1-028 回滚纪律）。
+   */
+  submitQuestionAnswer: (
+    sessionId: string,
+    questionId: string,
+    answer: ResolveQuestionAnswer,
+  ) => void;
 
   /** 事件路由层写入面（agentEvents dispatcher 消费）：append diff / set confirm。 */
   pushPendingDiff: (sessionId: string, diff: PendingDiff) => void;
@@ -175,12 +256,22 @@ export type AgentDiffSlice = {
 type Deps = AgentDiffSlice & {
   agentSessionId: string | null;
   activeSessionRunning: boolean;
+  /** per-session run 态（agentSessionSlice）——submitQuestionAnswer 的活路 run 判据读它。 */
+  agentRunStates: Record<string, AgentRunState>;
   /** agentSessionSlice 的 run 态写入面——确认/拒绝后 run 续跑（原 agentLoading:true 键控版）。 */
-  setAgentRunState: (sessionId: string, patch: { phase?: 'running' | 'idle' | 'error'; projectPath?: string; activity?: string }) => void;
+  setAgentRunState: (
+    sessionId: string,
+    patch: { phase?: 'running' | 'idle' | 'error'; projectPath?: string; activity?: string },
+  ) => void;
   openFiles: { path: string; content: string }[];
   updateFileContent: (path: string, content: string) => void;
   saveFile: (path: string) => Promise<boolean>;
-  openFile: (path: string, name: string, content: string, options?: { kind?: 'text' | 'image' | 'docx' }) => void;
+  openFile: (
+    path: string,
+    name: string,
+    content: string,
+    options?: { kind?: 'text' | 'image' | 'docx' },
+  ) => void;
   closeFilesUnder?: (pathOrDir: string) => void;
   currentProject: { path?: string } | null;
   novelChapters: { id: string; sections: { contentFile: string }[] }[];
@@ -194,7 +285,11 @@ type Deps = AgentDiffSlice & {
  * records an explicit `contentFile` for the chapter we honour that instead.
  * Returns an absolute, normalized path, or null if it can't be resolved.
  */
-function resolveChapterFilePath(state: Deps, chapterId: string | undefined, fileName: string | undefined): string | null {
+function resolveChapterFilePath(
+  state: Deps,
+  chapterId: string | undefined,
+  fileName: string | undefined,
+): string | null {
   const projectPath = state.currentProject?.path;
   if (!projectPath) return null;
 
@@ -227,14 +322,15 @@ function resolveFileTabPath(state: Deps, filePath: string | undefined): string |
   return normalizePath(`${projectPath}/${normalized.replace(/^\.\//, '')}`);
 }
 
-function findOpenFileByPath(state: Deps, filePath: string | undefined): { path: string; content: string } | undefined {
+function findOpenFileByPath(
+  state: Deps,
+  filePath: string | undefined,
+): { path: string; content: string } | undefined {
   const abs = resolveFileTabPath(state, filePath);
   if (!abs) return undefined;
   const exact = state.openFiles.find((f) => normalizePath(f.path) === abs);
   if (exact) return exact;
-  // Case-insensitive fallback (Windows paths).
-  const lower = abs.toLowerCase();
-  return state.openFiles.find((f) => normalizePath(f.path).toLowerCase() === lower);
+  return state.openFiles.find((f) => isSameCanonicalProjectPath(f.path, abs));
 }
 
 /**
@@ -286,7 +382,11 @@ function findExactOccurrenceRanges(haystack: string, needle: string): TextRange[
   return out;
 }
 
-function normalizeLineEndingsWithMap(text: string): { text: string; starts: number[]; ends: number[] } {
+function normalizeLineEndingsWithMap(text: string): {
+  text: string;
+  starts: number[];
+  ends: number[];
+} {
   const chars: string[] = [];
   const starts: number[] = [];
   const ends: number[] = [];
@@ -319,7 +419,11 @@ function normalizeLineEndings(text: string): string {
  * between blocks) can match markdown source which uses blank lines (`\n\n`).
  * Maps each character in the collapsed string back to the original index range.
  */
-function normalizeParagraphBreaksWithMap(text: string): { text: string; starts: number[]; ends: number[] } {
+function normalizeParagraphBreaksWithMap(text: string): {
+  text: string;
+  starts: number[];
+  ends: number[];
+} {
   const chars: string[] = [];
   const starts: number[] = [];
   const ends: number[] = [];
@@ -420,7 +524,11 @@ function findAllOccurrenceRanges(haystack: string, needle: string): TextRange[] 
   return findParagraphBreakNormalizedRanges(haystack, needle);
 }
 
-function locateExactText(content: string, text: string, anchor?: SelectionAnchor): LocateResult | null {
+function locateExactText(
+  content: string,
+  text: string,
+  anchor?: SelectionAnchor,
+): LocateResult | null {
   const occurrences = findAllOccurrenceRanges(content, text);
 
   if (occurrences.length === 1) {
@@ -429,7 +537,10 @@ function locateExactText(content: string, text: string, anchor?: SelectionAnchor
 
   if (occurrences.length > 1) {
     const scored = occurrences
-      .map((range) => ({ range, score: scoreOccurrence(content, range.from, range.to - range.from, anchor) }))
+      .map((range) => ({
+        range,
+        score: scoreOccurrence(content, range.from, range.to - range.from, anchor),
+      }))
       .sort((a, b) => b.score - a.score);
     const [best, second] = scored;
     // Clear winner only if an anchor produced a meaningfully higher score.
@@ -438,7 +549,11 @@ function locateExactText(content: string, text: string, anchor?: SelectionAnchor
     }
     return {
       status: 'ambiguous',
-      candidates: occurrences.map((range) => ({ from: range.from, to: range.to, excerpt: makeExcerpt(content, range.from, range.to) })),
+      candidates: occurrences.map((range) => ({
+        from: range.from,
+        to: range.to,
+        excerpt: makeExcerpt(content, range.from, range.to),
+      })),
     };
   }
 
@@ -488,7 +603,7 @@ function diceSimilarity(a: string, b: string): number {
     const other = bb.get(g);
     if (other) overlap += Math.min(count, other);
   }
-  const total = (a.length - 1) + (b.length - 1);
+  const total = a.length - 1 + (b.length - 1);
   return total > 0 ? (2 * overlap) / total : 0;
 }
 
@@ -498,7 +613,12 @@ type LocateResult =
   | { status: 'not-found'; candidates: PassageCandidate[] };
 
 /** Score an occurrence by anchor context (prefix/suffix) and proximity to rangeHint. */
-function scoreOccurrence(content: string, idx: number, len: number, anchor?: SelectionAnchor): number {
+function scoreOccurrence(
+  content: string,
+  idx: number,
+  len: number,
+  anchor?: SelectionAnchor,
+): number {
   if (!anchor) return 0;
   let score = 0;
   if (anchor.prefix) {
@@ -524,7 +644,11 @@ function scoreOccurrence(content: string, idx: number, len: number, anchor?: Sel
  *   otherwise ambiguous with all occurrences as candidates
  * - no exact match → not-found with best-effort fuzzy paragraph candidates
  */
-function locatePassage(content: string, originalText: string, anchor?: SelectionAnchor): LocateResult {
+function locatePassage(
+  content: string,
+  originalText: string,
+  anchor?: SelectionAnchor,
+): LocateResult {
   const originalMatch = locateExactText(content, originalText, anchor);
   if (originalMatch) return originalMatch;
 
@@ -586,237 +710,340 @@ export const createAgentDiffSlice: StateCreator<Deps, [], [], AgentDiffSlice> = 
       return next;
     };
     set({
-      pendingDiffsBySession: dropUnattributed(get().pendingDiffsBySession) as Record<string, PendingDiff[] | undefined>,
-      pendingPassageResolveBySession: dropUnattributed(get().pendingPassageResolveBySession) as Record<string, PendingPassageResolve | undefined>,
-      pendingToolConfirmBySession: dropUnattributed(get().pendingToolConfirmBySession) as Record<string, PendingToolConfirm | undefined>,
+      pendingDiffsBySession: dropUnattributed(get().pendingDiffsBySession) as Record<
+        string,
+        PendingDiff[] | undefined
+      >,
+      pendingPassageResolveBySession: dropUnattributed(
+        get().pendingPassageResolveBySession,
+      ) as Record<string, PendingPassageResolve | undefined>,
+      pendingToolConfirmBySession: dropUnattributed(get().pendingToolConfirmBySession) as Record<
+        string,
+        PendingToolConfirm | undefined
+      >,
+      // 9.3 强制选择（W3）：提问是第六个「等待用户」挂起键——同款按 owner 归属保留
+      //（主进程 runLoop 阻塞在 ask_author 上死等答案，销毁键 = 卡没了 run 还挂着）。
+      pendingQuestionsBySession: dropUnattributed(get().pendingQuestionsBySession) as Record<
+        string,
+        PendingQuestionView[] | undefined
+      >,
     });
   });
 
   return {
-  pendingDiffsBySession: {},
-  pendingToolConfirmBySession: {},
-  pendingPassageResolveBySession: {},
+    pendingDiffsBySession: {},
+    pendingToolConfirmBySession: {},
+    pendingPassageResolveBySession: {},
+    pendingQuestionsBySession: {},
+    submittingQuestionIds: {},
 
-  pushPendingDiff(sessionId, diff) {
-    set((s) => ({
-      pendingDiffsBySession: {
-        ...s.pendingDiffsBySession,
-        [sessionId]: [...(s.pendingDiffsBySession[sessionId] ?? EMPTY_PENDING_DIFFS), diff],
-      },
-    }));
-  },
-
-  setPendingToolConfirm(sessionId, value) {
-    set((s) => {
-      if (!value) {
-        if (!(sessionId in s.pendingToolConfirmBySession)) return s;
-        const next = { ...s.pendingToolConfirmBySession };
-        delete next[sessionId];
-        return { pendingToolConfirmBySession: next };
-      }
-      return { pendingToolConfirmBySession: { ...s.pendingToolConfirmBySession, [sessionId]: value } };
-    });
-  },
-
-  clearSessionPending(sessionId) {
-    set((s) => {
-      const diffs = { ...s.pendingDiffsBySession };
-      const resolves = { ...s.pendingPassageResolveBySession };
-      const confirms = { ...s.pendingToolConfirmBySession };
-      delete diffs[sessionId];
-      delete resolves[sessionId];
-      delete confirms[sessionId];
-      return {
-        pendingDiffsBySession: diffs,
-        pendingPassageResolveBySession: resolves,
-        pendingToolConfirmBySession: confirms,
-      };
-    });
-  },
-
-  acceptDiff(sessionId, id) {
-    const state = get();
-    const diff = (state.pendingDiffsBySession[sessionId] ?? EMPTY_PENDING_DIFFS).find((d) => d.id === id);
-    if (!diff) return;
-
-    if (diff.kind === 'chapter') {
-      // Persist to the manuscript .md file (the source of truth). If the file is
-      // open as a tab the write routes through it so the editor view stays in
-      // sync; otherwise it goes straight to disk.
-      const filePath = resolveChapterFilePath(state, diff.chapterId, diff.fileName);
-      if (filePath) {
-        persistChapterContent(state, filePath, diff.content);
-      }
+    pushPendingDiff(sessionId, diff) {
       set((s) => ({
         pendingDiffsBySession: {
           ...s.pendingDiffsBySession,
-          [sessionId]: (s.pendingDiffsBySession[sessionId] ?? EMPTY_PENDING_DIFFS).filter((d) => d.id !== id),
+          [sessionId]: [...(s.pendingDiffsBySession[sessionId] ?? EMPTY_PENDING_DIFFS), diff],
         },
       }));
-      return;
-    }
+    },
 
-    // passage: relocate in the latest content at accept time
-    const current = diff.sourceType === 'chapter'
-      ? readChapterContent(state, diff.chapterId)
-      : findOpenFileByPath(state, diff.filePath)?.content;
+    setPendingToolConfirm(sessionId, value) {
+      set((s) => {
+        if (!value) {
+          if (!(sessionId in s.pendingToolConfirmBySession)) return s;
+          const next = { ...s.pendingToolConfirmBySession };
+          delete next[sessionId];
+          return { pendingToolConfirmBySession: next };
+        }
+        return {
+          pendingToolConfirmBySession: { ...s.pendingToolConfirmBySession, [sessionId]: value },
+        };
+      });
+    },
 
-    if (current == null) {
-      // Source no longer open/available — drop the stale diff.
-      set((s) => ({
-        pendingDiffsBySession: {
-          ...s.pendingDiffsBySession,
-          [sessionId]: (s.pendingDiffsBySession[sessionId] ?? EMPTY_PENDING_DIFFS).filter((d) => d.id !== id),
-        },
-      }));
-      return;
-    }
+    clearSessionPending(sessionId) {
+      set((s) => {
+        const diffs = { ...s.pendingDiffsBySession };
+        const resolves = { ...s.pendingPassageResolveBySession };
+        const confirms = { ...s.pendingToolConfirmBySession };
+        const questions = { ...s.pendingQuestionsBySession };
+        delete diffs[sessionId];
+        delete resolves[sessionId];
+        delete confirms[sessionId];
+        delete questions[sessionId];
+        return {
+          pendingDiffsBySession: diffs,
+          pendingPassageResolveBySession: resolves,
+          pendingToolConfirmBySession: confirms,
+          pendingQuestionsBySession: questions,
+        };
+      });
+    },
 
-    // 锚回补只在视图会话可靠（agentMessages 是视图消息；后台会话的消息不在 store，
-    // 切回后 fetch 对账也不重建锚）。非视图会话落到纯文本精确匹配定位。
-    const anchor = state.agentSessionId === sessionId
-      ? diff.anchor ?? recoverSelectionAnchorFromMessages(
-          state.agentMessages,
-          diff.originalText,
+    // ── 9.3 强制选择（W3 / design §4）：提问通道 UI 侧 ──
+
+    upsertPendingQuestion(sessionId, view) {
+      set((s) => {
+        const current = s.pendingQuestionsBySession[sessionId] ?? [];
+        // questionId 幂等（断点恢复重发同 id 不重复；覆盖 = 载荷刷新）。
+        const next = current.some((q) => q.questionId === view.questionId)
+          ? current.map((q) => (q.questionId === view.questionId ? view : q))
+          : [...current, view];
+        return { pendingQuestionsBySession: { ...s.pendingQuestionsBySession, [sessionId]: next } };
+      });
+    },
+
+    removePendingQuestion(sessionId, questionId) {
+      set((s) => {
+        const current = s.pendingQuestionsBySession[sessionId];
+        if (!current?.some((q) => q.questionId === questionId)) return s;
+        const next = current.filter((q) => q.questionId !== questionId);
+        const record = { ...s.pendingQuestionsBySession };
+        if (next.length === 0) delete record[sessionId];
+        else record[sessionId] = next;
+        return { pendingQuestionsBySession: record };
+      });
+    },
+
+    /**
+     * 提交答案（W3 / D5 两态）：候选（只传 index，headline 由 shell 单源查回）或自写（选后
+     * 改写按自写计也走此）。乐观翻转 mirror confirmPendingTool（CR-T1-028）但**条件化**（CR-1
+     * 批 B / D15）：仅当该会话已有活路 run 态（runLoop 阻塞在 ask_author 上）才翻 running——
+     * 断点恢复路径（重启后 run 已亡、问题卡自 meta 快照重显）无 run 可续，翻转 = spinner
+     * 永挂；此路径答案由 runtime 落会话历史（resolve 响应带 fallback 标记），续跑 = 用户发送
+     * 下一条消息（toast 引导）。IPC 失败回滚 + 保卡可重试 + toast；成功本地移卡（resolved
+     * 事件幂等兜底——事件可丢是设计内行为，读侧不留孤儿卡）。
+     */
+    submitQuestionAnswer(sessionId, questionId, answer) {
+      if (get().submittingQuestionIds[questionId]) return;
+      set((s) => ({ submittingQuestionIds: { ...s.submittingQuestionIds, [questionId]: true } }));
+      // CR-1（批 B）：乐观翻 running 仅当该会话已有活路 run 态。
+      const hasLiveRun = get().agentRunStates[sessionId]?.phase === 'running';
+      if (hasLiveRun) {
+        get().setAgentRunState(sessionId, { phase: 'running' });
+        if (get().agentSessionId === sessionId) set({ activeSessionRunning: true });
+      }
+      // projectPath 取事件面归属映射（agentEvents 单源，send/switch/事件均登记）——重启兜底
+      // 路径 shell 候选查回 + runtime loadSession 定位用；内存通道有真相时 no-op。
+      void resolveAgentQuestion(sessionId, questionId, answer, getSessionProject(sessionId))
+        .then((result) => {
+          set((s) => {
+            const { [questionId]: _cleared, ...rest } = s.submittingQuestionIds;
+            return { submittingQuestionIds: rest };
+          });
+          get().removePendingQuestion(sessionId, questionId);
+          const fallback = (result as { fallback?: unknown } | null | undefined)?.fallback === true;
+          if (!hasLiveRun || fallback) {
+            // D15：答案已记录但无活 run 续跑——不留在 running 相位，引导用户发下一条消息
+            // 继续（prompt 模式对话驱动，历史可见即续跑）。
+            if (fallback && get().agentSessionId === sessionId)
+              set({ activeSessionRunning: false });
+            const locale =
+              (get() as unknown as { resolvedLocale?: string }).resolvedLocale ?? 'zh-CN';
+            useToastStore
+              .getState()
+              .showToast(translate(locale, 'agent.questionAnswerRecorded'), 'info', 5000);
+          }
+        })
+        .catch(() => {
+          set((s) => {
+            const { [questionId]: _cleared, ...rest } = s.submittingQuestionIds;
+            return { submittingQuestionIds: rest };
+          });
+          if (hasLiveRun) {
+            // 回滚到提交前相位：活路 run 仍阻塞在提问上等待作者（不是 idle）——viewed 会话
+            // spinner 停回「等待作者选择」。
+            get().setAgentRunState(sessionId, { phase: 'running' });
+            if (get().agentSessionId === sessionId) set({ activeSessionRunning: false });
+          }
+          const locale =
+            (get() as unknown as { resolvedLocale?: string }).resolvedLocale ?? 'zh-CN';
+          useToastStore
+            .getState()
+            .showToast(translate(locale, 'agent.questionResolveFailed'), 'error', 5000);
+        });
+    },
+
+    acceptDiff(sessionId, id) {
+      const state = get();
+      const diff = (state.pendingDiffsBySession[sessionId] ?? EMPTY_PENDING_DIFFS).find(
+        (d) => d.id === id,
+      );
+      if (!diff) return;
+
+      if (diff.kind === 'chapter') {
+        // Persist to the manuscript .md file (the source of truth). If the file is
+        // open as a tab the write routes through it so the editor view stays in
+        // sync; otherwise it goes straight to disk.
+        const filePath = resolveChapterFilePath(state, diff.chapterId, diff.fileName);
+        if (filePath) {
+          persistChapterContent(state, filePath, diff.content);
+        }
+        set((s) => ({
+          pendingDiffsBySession: {
+            ...s.pendingDiffsBySession,
+            [sessionId]: (s.pendingDiffsBySession[sessionId] ?? EMPTY_PENDING_DIFFS).filter(
+              (d) => d.id !== id,
+            ),
+          },
+        }));
+        return;
+      }
+
+      // passage: relocate in the latest content at accept time
+      const current =
+        diff.sourceType === 'chapter'
+          ? readChapterContent(state, diff.chapterId)
+          : findOpenFileByPath(state, diff.filePath)?.content;
+
+      if (current == null) {
+        // Source no longer open/available — drop the stale diff.
+        set((s) => ({
+          pendingDiffsBySession: {
+            ...s.pendingDiffsBySession,
+            [sessionId]: (s.pendingDiffsBySession[sessionId] ?? EMPTY_PENDING_DIFFS).filter(
+              (d) => d.id !== id,
+            ),
+          },
+        }));
+        return;
+      }
+
+      // 锚回补只在视图会话可靠（agentMessages 是视图消息；后台会话的消息不在 store，
+      // 切回后 fetch 对账也不重建锚）。非视图会话落到纯文本精确匹配定位。
+      const anchor =
+        state.agentSessionId === sessionId
+          ? (diff.anchor ??
+            recoverSelectionAnchorFromMessages(
+              state.agentMessages,
+              diff.originalText,
+              diff.chapterId,
+              diff.filePath,
+            ))
+          : diff.anchor;
+      const located = locatePassage(current, diff.originalText, anchor);
+      if (located.status === 'unique') {
+        applyPassage(
+          state,
+          diff.sourceType,
           diff.chapterId,
           diff.filePath,
-        )
-      : diff.anchor;
-    const located = locatePassage(current, diff.originalText, anchor);
-    if (located.status === 'unique') {
-      applyPassage(state, diff.sourceType, diff.chapterId, diff.filePath, current, located.from, located.to, diff.replacement);
-      set((s) => ({
-        pendingDiffsBySession: {
-          ...s.pendingDiffsBySession,
-          [sessionId]: (s.pendingDiffsBySession[sessionId] ?? EMPTY_PENDING_DIFFS).filter((d) => d.id !== id),
+          current,
+          located.from,
+          located.to,
+          diff.replacement,
+        );
+        set((s) => ({
+          pendingDiffsBySession: {
+            ...s.pendingDiffsBySession,
+            [sessionId]: (s.pendingDiffsBySession[sessionId] ?? EMPTY_PENDING_DIFFS).filter(
+              (d) => d.id !== id,
+            ),
+          },
+        }));
+        return;
+      }
+
+      // 0 or ambiguous matches → hand off to UI candidate-confirm flow; keep the diff.
+      set({
+        pendingPassageResolveBySession: {
+          ...state.pendingPassageResolveBySession,
+          [sessionId]: {
+            diffId: diff.id,
+            sourceType: diff.sourceType,
+            chapterId: diff.chapterId,
+            filePath: diff.filePath,
+            originalText: diff.originalText,
+            replacement: diff.replacement,
+            reason: located.status === 'ambiguous' ? 'ambiguous' : 'not-found',
+            candidates: located.candidates,
+          },
         },
-      }));
-      return;
-    }
+      });
+    },
 
-    // 0 or ambiguous matches → hand off to UI candidate-confirm flow; keep the diff.
-    set({
-      pendingPassageResolveBySession: {
-        ...state.pendingPassageResolveBySession,
-        [sessionId]: {
-          diffId: diff.id,
-          sourceType: diff.sourceType,
-          chapterId: diff.chapterId,
-          filePath: diff.filePath,
-          originalText: diff.originalText,
-          replacement: diff.replacement,
-          reason: located.status === 'ambiguous' ? 'ambiguous' : 'not-found',
-          candidates: located.candidates,
-        },
-      },
-    });
-  },
+    resolvePassageAt(sessionId, diffId, chosenIndex) {
+      const state = get();
+      const resolve = state.pendingPassageResolveBySession[sessionId];
+      if (!resolve || resolve.diffId !== diffId) return;
+      const candidate = resolve.candidates[chosenIndex];
+      if (!candidate) return;
 
-  resolvePassageAt(sessionId, diffId, chosenIndex) {
-    const state = get();
-    const resolve = state.pendingPassageResolveBySession[sessionId];
-    if (!resolve || resolve.diffId !== diffId) return;
-    const candidate = resolve.candidates[chosenIndex];
-    if (!candidate) return;
+      const current =
+        resolve.sourceType === 'chapter'
+          ? readChapterContent(state, resolve.chapterId)
+          : findOpenFileByPath(state, resolve.filePath)?.content;
+      if (current == null) {
+        set((s) => ({
+          pendingPassageResolveBySession: omitKey(s.pendingPassageResolveBySession, sessionId),
+          pendingDiffsBySession: {
+            ...s.pendingDiffsBySession,
+            [sessionId]: (s.pendingDiffsBySession[sessionId] ?? EMPTY_PENDING_DIFFS).filter(
+              (d) => d.id !== diffId,
+            ),
+          },
+        }));
+        return;
+      }
 
-    const current = resolve.sourceType === 'chapter'
-      ? readChapterContent(state, resolve.chapterId)
-      : findOpenFileByPath(state, resolve.filePath)?.content;
-    if (current == null) {
+      applyPassage(
+        state,
+        resolve.sourceType,
+        resolve.chapterId,
+        resolve.filePath,
+        current,
+        candidate.from,
+        candidate.to,
+        resolve.replacement,
+      );
       set((s) => ({
         pendingPassageResolveBySession: omitKey(s.pendingPassageResolveBySession, sessionId),
         pendingDiffsBySession: {
           ...s.pendingDiffsBySession,
-          [sessionId]: (s.pendingDiffsBySession[sessionId] ?? EMPTY_PENDING_DIFFS).filter((d) => d.id !== diffId),
+          [sessionId]: (s.pendingDiffsBySession[sessionId] ?? EMPTY_PENDING_DIFFS).filter(
+            (d) => d.id !== diffId,
+          ),
         },
       }));
-      return;
-    }
+    },
 
-    applyPassage(state, resolve.sourceType, resolve.chapterId, resolve.filePath, current, candidate.from, candidate.to, resolve.replacement);
-    set((s) => ({
-      pendingPassageResolveBySession: omitKey(s.pendingPassageResolveBySession, sessionId),
-      pendingDiffsBySession: {
-        ...s.pendingDiffsBySession,
-        [sessionId]: (s.pendingDiffsBySession[sessionId] ?? EMPTY_PENDING_DIFFS).filter((d) => d.id !== diffId),
-      },
-    }));
-  },
+    cancelPassageResolve(sessionId) {
+      // Keep the pending diff so the user can retry or reject it explicitly.
+      set((s) => ({
+        pendingPassageResolveBySession: omitKey(s.pendingPassageResolveBySession, sessionId),
+      }));
+    },
 
-  cancelPassageResolve(sessionId) {
-    // Keep the pending diff so the user can retry or reject it explicitly.
-    set((s) => ({ pendingPassageResolveBySession: omitKey(s.pendingPassageResolveBySession, sessionId) }));
-  },
-
-  rejectDiff(sessionId, id) {
-    const state = get();
-    const diff = (state.pendingDiffsBySession[sessionId] ?? EMPTY_PENDING_DIFFS).find((d) => d.id === id);
-    // A chapter/file write already hit disk at tool-execution time (suggest
-    // mode reviews after the fact). Rejecting must undo that write, otherwise
-    // "reject" silently keeps the agent's change.
-    if (diff && diff.kind === 'chapter') {
-      void restoreRejectedWrite(state, diff);
-    }
-    set((s) => ({
-      pendingDiffsBySession: {
-        ...s.pendingDiffsBySession,
-        [sessionId]: (s.pendingDiffsBySession[sessionId] ?? EMPTY_PENDING_DIFFS).filter((d) => d.id !== id),
-      },
-      pendingPassageResolveBySession: s.pendingPassageResolveBySession[sessionId]?.diffId === id
-        ? omitKey(s.pendingPassageResolveBySession, sessionId)
-        : s.pendingPassageResolveBySession,
-    }));
-  },
-
-  /**
-   * dogfood T1 CR-T1-028：确认/拒绝的乐观态翻转（run 态 running + 视图 spinner）后
-   * resolveAgentConfirmation 若 throw（permission.ts resolvePending 对过期确认抛
-   * `pending confirmation not found`——run 已 abort/收尾清了 pending），void 调用无 catch
-   * 会双永卡（spinner + run 态 running）。回滚 run 态/视图 loading + toast 提示。
-   */
-  confirmPendingTool(sessionId) {
-    const pending = get().pendingToolConfirmBySession[sessionId];
-    if (!pending) return;
-    get().setPendingToolConfirm(sessionId, null);
-    // r8 设计要点 3：确认按卡所属会话发 + 该会话 run 态续跑（原 agentLoading:true）。
-    // 所属会话若是后台（徽标上直接确认的形态预留），视图 loading 不动。
-    get().setAgentRunState(sessionId, { phase: 'running' });
-    if (get().agentSessionId === sessionId) set({ activeSessionRunning: true });
-    void resolveAgentConfirmation(sessionId, pending.callId, true)
-      .catch(() => rollbackConfirmResolve(get, set, sessionId));
-  },
-
-  rejectPendingTool(sessionId) {
-    const pending = get().pendingToolConfirmBySession[sessionId];
-    if (!pending) return;
-    get().setPendingToolConfirm(sessionId, null);
-    get().setAgentRunState(sessionId, { phase: 'running' });
-    if (get().agentSessionId === sessionId) set({ activeSessionRunning: true });
-    void resolveAgentConfirmation(sessionId, pending.callId, false)
-      .catch(() => rollbackConfirmResolve(get, set, sessionId));
-  },
+    rejectDiff(sessionId, id) {
+      const state = get();
+      const diff = (state.pendingDiffsBySession[sessionId] ?? EMPTY_PENDING_DIFFS).find(
+        (d) => d.id === id,
+      );
+      // A chapter/file write already hit disk at tool-execution time (suggest
+      // mode reviews after the fact). Rejecting must undo that write, otherwise
+      // "reject" silently keeps the agent's change.
+      if (diff && diff.kind === 'chapter') {
+        void restoreRejectedWrite(state, diff);
+      }
+      set((s) => ({
+        pendingDiffsBySession: {
+          ...s.pendingDiffsBySession,
+          [sessionId]: (s.pendingDiffsBySession[sessionId] ?? EMPTY_PENDING_DIFFS).filter(
+            (d) => d.id !== id,
+          ),
+        },
+        pendingPassageResolveBySession:
+          s.pendingPassageResolveBySession[sessionId]?.diffId === id
+            ? omitKey(s.pendingPassageResolveBySession, sessionId)
+            : s.pendingPassageResolveBySession,
+      }));
+    },
   };
 };
 
-/** CR-T1-028：resolve 失败（确认已过期/会话已终局）→ 回滚乐观 run 态 + 提示。 */
-type ConfirmResolveDeps = AgentDiffSlice & {
-  agentSessionId: string | null;
-  activeSessionRunning: boolean;
-  setAgentRunState: (sessionId: string, patch: { phase?: 'running' | 'idle' | 'error'; projectPath?: string; activity?: string }) => void;
-};
-
-function rollbackConfirmResolve(
-  get: () => ConfirmResolveDeps & { resolvedLocale?: string },
-  set: (partial: Partial<ConfirmResolveDeps>) => void,
-  sessionId: string,
-): void {
-  get().setAgentRunState(sessionId, { phase: 'idle', activity: undefined });
-  if (get().agentSessionId === sessionId) set({ activeSessionRunning: false });
-  const locale = get().resolvedLocale ?? 'zh-CN';
-  useToastStore.getState().showToast(translate(locale, 'agent.confirmResolveFailed'), 'error', 5000);
-}
-
-function omitKey<T>(record: Record<string, T | undefined>, key: string): Record<string, T | undefined> {
+function omitKey<T>(
+  record: Record<string, T | undefined>,
+  key: string,
+): Record<string, T | undefined> {
   if (!(key in record)) return record;
   const next = { ...record };
   delete next[key];
@@ -854,14 +1081,15 @@ function applyPassage(
  * or deletes the file if the write created it. Keeps any open editor tab in sync.
  */
 async function restoreRejectedWrite(state: Deps, diff: ChapterPendingDiff): Promise<void> {
-  const api = window.orisonDesktop;
+  const api = window.closureDesktop;
   if (!api) return;
   // write_file targets an arbitrary path (diff.filePath); chapter writes resolve
   // to chapters/<id>.md.
   const projectPath = state.currentProject?.path;
-  const absPath = diff.filePath && projectPath
-    ? normalizePath(`${projectPath}/${diff.filePath}`)
-    : resolveChapterFilePath(state, diff.chapterId, diff.fileName);
+  const absPath =
+    diff.filePath && projectPath
+      ? normalizePath(`${projectPath}/${diff.filePath}`)
+      : resolveChapterFilePath(state, diff.chapterId, diff.fileName);
   if (!absPath) return;
 
   // No snapshot info → can't safely restore; leave disk as-is.
@@ -869,7 +1097,11 @@ async function restoreRejectedWrite(state: Deps, diff: ChapterPendingDiff): Prom
 
   if (!diff.existedBefore) {
     // The write created the file — delete it and close any ghost tab.
-    try { await api.deleteEntry?.(absPath); } catch { /* best effort */ }
+    try {
+      await api.fs.deleteEntry?.(absPath);
+    } catch {
+      /* best effort */
+    }
     state.closeFilesUnder?.(absPath);
     return;
   }
@@ -882,6 +1114,10 @@ async function restoreRejectedWrite(state: Deps, diff: ChapterPendingDiff): Prom
     state.updateFileContent(tabPath, previous);
     void state.saveFile(tabPath);
   } else {
-    try { await api.writeFile?.(absPath, previous); } catch { /* best effort */ }
+    try {
+      await api.fs.writeFile?.(absPath, previous);
+    } catch {
+      /* best effort */
+    }
   }
 }

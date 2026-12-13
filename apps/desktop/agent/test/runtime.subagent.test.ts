@@ -20,7 +20,7 @@ describe('runtime subagent dispatch', () => {
   });
 
   it('starts a child session with narrowed permissions and bubbles result to parent', async () => {
-    const { createWorkflowRuntime } = await import('../src/runtime/workflow');
+    const { createWorkflowRuntime } = await import('./nativeWorkflowFixture');
     const { createSubagentRuntime } = await import('../src/runtime/subagent');
 
     const parentPermission = createPermissionService({
@@ -41,12 +41,13 @@ describe('runtime subagent dispatch', () => {
 
     const subagents = createSubagentRuntime({
       runtime,
-      narrowPermission: () => createPermissionService({
-        rules: [
-          { action: 'allow', class: 'read', pattern: /^read_/ },
-          { action: 'deny', class: 'dangerous', pattern: /^write_/ },
-        ],
-      }),
+      narrowPermission: () =>
+        createPermissionService({
+          rules: [
+            { action: 'allow', class: 'read', pattern: /^read_/ },
+            { action: 'deny', class: 'dangerous', pattern: /^write_/ },
+          ],
+        }),
     });
 
     const dispatched = await subagents.dispatch({
@@ -62,18 +63,22 @@ describe('runtime subagent dispatch', () => {
     expect(dispatched.session.sessionRole).toBe('child');
     expect(runtime.getSession(parent.id)?.children).toContain(dispatched.session.id);
 
-    expect(dispatched.permission.evaluate({
-      sessionId: dispatched.session.id,
-      toolName: 'read_file',
-    })).toMatchObject({
+    expect(
+      dispatched.permission.evaluate({
+        sessionId: dispatched.session.id,
+        toolName: 'read_file',
+      }),
+    ).toMatchObject({
       action: 'allow',
       class: 'read',
     });
 
-    expect(dispatched.permission.evaluate({
-      sessionId: dispatched.session.id,
-      toolName: 'write_file',
-    })).toMatchObject({
+    expect(
+      dispatched.permission.evaluate({
+        sessionId: dispatched.session.id,
+        toolName: 'write_file',
+      }),
+    ).toMatchObject({
       action: 'deny',
       class: 'dangerous',
     });

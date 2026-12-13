@@ -2,10 +2,12 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   episodeOutlineSchema,
   infoReleaseMapSchema,
+  nativeReadContextSchema,
   sceneNodeSchema,
   type InfoReleaseMap,
+  type NativeReadContext,
   type SceneGraph,
-} from '@orison/shared-contracts';
+} from '@closure/shared-contracts';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Story 8.4 C1/C2（design §3.1 路径 4/6 + §3.2 INV-4）：agent 侧 as-of 审计。
@@ -28,16 +30,39 @@ import {
 
 // mock registry：每个测试设置 mockGet（undefined = 工具未注册）。
 let mockGet: ((id: string) => unknown) | undefined;
+let readContext: NativeReadContext | undefined;
 vi.mock('../src/tool/registry', () => ({
   registry: {
     get: (id: string) => mockGet?.(id),
   },
 }));
+vi.mock('../src/gateway', () => ({
+  executeChainToolCall: ({
+    tool,
+    params,
+  }: {
+    tool: { execute: (params: Record<string, unknown>) => Promise<unknown> };
+    params: Record<string, unknown>;
+  }) => tool.execute(params),
+}));
+vi.mock('../src/nodes/native-chapter-operation', () => ({
+  currentNativeChapterOperation: () =>
+    readContext
+      ? {
+          readToolContext: () => ({
+            sessionId: readContext!.sessionId,
+            readContext,
+            nativeTurnReference: {
+              sessionId: readContext!.sessionId,
+              originalRequestId: readContext!.originalRequestId,
+            },
+            abort: new AbortController().signal,
+          }),
+        }
+      : undefined,
+}));
 
-import {
-  createBriefCompilerNode,
-  collectChapterSceneIds,
-} from '../src/nodes/brief-compiler-node';
+import { createBriefCompilerNode, collectChapterSceneIds } from '../src/nodes/brief-compiler-node';
 import type { RunSnapshot } from '../src/contracts/run';
 
 function makeRun(artifacts: Record<string, unknown>): RunSnapshot {
@@ -73,6 +98,7 @@ function scene(partial: Record<string, unknown>) {
 
 beforeEach(() => {
   mockGet = undefined; // 默认无工具（路径 4 隔离：stateAtT 走 graceful undefined）
+  readContext = undefined;
 });
 
 // ── 路径 4 + INV-4：compileInfoRelease episode 过滤（非本章零泄漏） ──
@@ -106,18 +132,47 @@ describe('as-of 审计：compileInfoRelease 非本章 entries 零泄漏（C1 路
     const sceneGraph = chapterSceneGraph();
     const map = makeInfoReleaseMap([
       // 正例①：episodeId + sceneRef 双锚全中本章 → 进。
-      { id: 'ir_cur', sceneRef: 's_cur', episodeId: TARGET_EPISODE, directive: { mode: 'reveal_first', actions: ['release'], target: 'T-cur' } },
+      {
+        id: 'ir_cur',
+        sceneRef: 's_cur',
+        episodeId: TARGET_EPISODE,
+        directive: { mode: 'reveal_first', actions: ['release'], target: 'T-cur' },
+      },
       // 正例②：sceneRef 直判路径（无 episodeId）——sceneRef ∈ 本章场集（s_span spans 命中）→ 进。
-      { id: 'ir_span', sceneRef: 's_span', directive: { mode: 'reveal_first', actions: ['release'], target: 'T-span' } },
+      {
+        id: 'ir_span',
+        sceneRef: 's_span',
+        directive: { mode: 'reveal_first', actions: ['release'], target: 'T-span' },
+      },
       // 正例③：episodeId 直挂本章（sceneRef 指他章场）→ 进（episodeId 是合法归属锚，
       // mirror 既有锚 brief-compiler-node.test.ts ir_ep；sceneRef 一致性归 Director 数据面非过滤面）。
-      { id: 'ir_ep_direct', sceneRef: 's_other', episodeId: TARGET_EPISODE, directive: { mode: 'reveal_first', actions: ['release'], target: 'T-ep-direct' } },
+      {
+        id: 'ir_ep_direct',
+        sceneRef: 's_other',
+        episodeId: TARGET_EPISODE,
+        directive: { mode: 'reveal_first', actions: ['release'], target: 'T-ep-direct' },
+      },
       // 反例①：episodeId 他章 + sceneRef 他章直挂场 → 拒。
-      { id: 'ir_other_ep', sceneRef: 's_other', episodeId: 'ep1', directive: { mode: 'reveal_first', actions: ['release'], target: 'T-out-1' } },
+      {
+        id: 'ir_other_ep',
+        sceneRef: 's_other',
+        episodeId: 'ep1',
+        directive: { mode: 'reveal_first', actions: ['release'], target: 'T-out-1' },
+      },
       // 反例②：episodeId 他章 + sceneRef 悬空（graph 外）→ 拒。
-      { id: 'ir_dangling', sceneRef: 's_ghost_scene', episodeId: 'ep1', directive: { mode: 'reveal_first', actions: ['release'], target: 'T-out-2' } },
+      {
+        id: 'ir_dangling',
+        sceneRef: 's_ghost_scene',
+        episodeId: 'ep1',
+        directive: { mode: 'reveal_first', actions: ['release'], target: 'T-out-2' },
+      },
       // 反例③：episodeId 他章 + sceneRef 指他章 spans 场（s_future_span 仅 ep3）→ 拒。
-      { id: 'ir_future_span', sceneRef: 's_future_span', episodeId: 'ep3', directive: { mode: 'reveal_first', actions: ['release'], target: 'T-out-3' } },
+      {
+        id: 'ir_future_span',
+        sceneRef: 's_future_span',
+        episodeId: 'ep3',
+        directive: { mode: 'reveal_first', actions: ['release'], target: 'T-out-3' },
+      },
     ]);
 
     const node = createBriefCompilerNode();
@@ -170,9 +225,26 @@ describe('as-of 审计：brief #6 stateAtT 批量 ats 主路径映射（C1 路�
   }
 
   /** mock build_world_snapshot：捕获请求 params + 按预设 snapshots 返回。 */
-  function mockBuildWorldSnapshot(
-    snapshots: unknown[],
-  ): { paramsList: Array<Record<string, unknown>> } {
+  function mockBuildWorldSnapshot(snapshots: unknown[]): {
+    paramsList: Array<Record<string, unknown>>;
+  } {
+    readContext = nativeReadContextSchema.parse({
+      version: 1,
+      projectPath: '/test',
+      sessionId: 'TEST-asOf',
+      workId: 'TEST-work',
+      originalRequestId: 'TEST-original',
+      target: { episodeId: TARGET_EPISODE, chapterId: 'chapter2', targetOrdinal: 1 },
+      presentationOrder: {
+        orderedEpisodeIds: ['ep1', 'ep2', 'ep3'],
+        witnessSha256: 'b'.repeat(64),
+      },
+      h: { kind: 'chapter-bounded', targetOrdinal: 1, includeTargetPreEdit: false },
+      t: { kind: 'ordinal-bound', ceiling: 20 },
+      pov: { kind: 'author' },
+      provenance: { source: 'native-question', questionEntryId: 'q1', answerEntryId: 'a1' },
+      contextSha256: 'c'.repeat(64),
+    });
     const paramsList: Array<Record<string, unknown>> = [];
     mockGet = (id: string) =>
       id === 'build_world_snapshot'
@@ -214,7 +286,10 @@ describe('as-of 审计：brief #6 stateAtT 批量 ats 主路径映射（C1 路�
     const brief = result.artifact as {
       plotPoints: Array<{
         sceneId: string;
-        stateAtT?: { at: number; subjects: Array<{ subjectId: string; state: Record<string, unknown> }> };
+        stateAtT?: {
+          at: number;
+          subjects: Array<{ subjectId: string; state: Record<string, unknown> }>;
+        };
       }>;
     };
     const byId = Object.fromEntries(brief.plotPoints.map((p) => [p.sceneId, p.stateAtT]));

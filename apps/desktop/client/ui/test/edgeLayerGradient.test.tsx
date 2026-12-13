@@ -15,11 +15,19 @@
  */
 import { cleanup, render } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
-import { EdgeLayer, buildEdgeArrowhead, type ResolvedEdge } from '../src/features/structure/EdgeLayer';
+import {
+  EdgeLayer,
+  buildEdgeArrowhead,
+  type ResolvedEdge,
+} from '../src/features/structure/EdgeLayer';
 import { assocGradientId } from '../src/features/structure/AssocLayer';
 import { LINE_PALETTE_SIZE } from '../src/features/structure/linePalette';
 
 const pt = (x: number, y: number) => ({ x, y });
+
+// CSSOM may serialize a local paint URL with quotes (jsdom 30) or without.
+// Assert the actual referenced definition, including 1:1 identity, in both forms.
+const paintId = (style: string | null) => style?.match(/url\((['"]?)#([^'")]+)\1\)/)?.[2];
 
 const edge = (id: string, fromHue: number, toHue?: number): ResolvedEdge => ({
   edgeId: id,
@@ -35,9 +43,7 @@ afterEach(() => cleanup());
 
 describe('EdgeLayer #75 gradient paint', () => {
   it('mixed-hue edge renders exactly one defs gradient with per-end stops and url stroke', () => {
-    const { container } = render(
-      <EdgeLayer edges={[edge('e1', 0, 5)]} width={400} height={300} />
-    );
+    const { container } = render(<EdgeLayer edges={[edge('e1', 0, 5)]} width={400} height={300} />);
     const svg = container.querySelector('svg')!;
     const grads = svg.querySelectorAll('linearGradient');
     expect(grads).toHaveLength(1);
@@ -54,15 +60,13 @@ describe('EdgeLayer #75 gradient paint', () => {
       'lane-hue--c5 assoc-stop',
     ]);
     const path = svg.querySelector('path.narrative-edge')!;
-    expect(path.getAttribute('style')).toContain('url(#');
+    expect(paintId(path.getAttribute('style'))).toBe(g.id);
     // data 锚（lineHover 聚焦面）不受渐变影响。
     expect(path.getAttribute('data-line-id')).toBe('l-from');
   });
 
   it('same-hue edge stays solid: no defs, no inline stroke', () => {
-    const { container } = render(
-      <EdgeLayer edges={[edge('e2', 3)]} width={400} height={300} />
-    );
+    const { container } = render(<EdgeLayer edges={[edge('e2', 3)]} width={400} height={300} />);
     const svg = container.querySelector('svg')!;
     expect(svg.querySelectorAll('linearGradient')).toHaveLength(0);
     const path = svg.querySelector('path.narrative-edge')!;
@@ -72,11 +76,7 @@ describe('EdgeLayer #75 gradient paint', () => {
 
   it('missing toHueIndex falls back to from hue (solid) and explicit null-ish pairs do not collide ids', () => {
     const { container } = render(
-      <EdgeLayer
-        edges={[edge('e3/a?x', 2), edge('e4', 4, 4)]}
-        width={400}
-        height={300}
-      />
+      <EdgeLayer edges={[edge('e3/a?x', 2), edge('e4', 4, 4)]} width={400} height={300} />,
     );
     const svg = container.querySelector('svg')!;
     // 旧构造点缺 toHueIndex → 回退纯色；显式同 hue → 纯色。全程零 defs。
@@ -92,14 +92,14 @@ describe('EdgeLayer #75 gradient paint', () => {
     const { container } = render(
       <EdgeLayer
         edges={[
-          edge('x1', 2, LINE_PALETTE_SIZE),      // 恰越上界
+          edge('x1', 2, LINE_PALETTE_SIZE), // 恰越上界
           edge('x2', 2, LINE_PALETTE_SIZE * 99), // 远越上界
-          edge('x3', 2, -1),                     // 负值
-          edge('x4', 2, 2.5),                    // 小数
+          edge('x3', 2, -1), // 负值
+          edge('x4', 2, 2.5), // 小数
         ]}
         width={400}
         height={300}
-      />
+      />,
     );
     const svg = container.querySelector('svg')!;
     expect(svg.querySelectorAll('linearGradient')).toHaveLength(0);
@@ -108,7 +108,7 @@ describe('EdgeLayer #75 gradient paint', () => {
     }
     // 合法界内值（0..SIZE-1）不受影响：恰上界-1 仍走渐变。
     const ok = render(
-      <EdgeLayer edges={[edge('x5', 2, LINE_PALETTE_SIZE - 1)]} width={400} height={300} />
+      <EdgeLayer edges={[edge('x5', 2, LINE_PALETTE_SIZE - 1)]} width={400} height={300} />,
     );
     expect(ok.container.querySelector('linearGradient')).not.toBeNull();
   });
@@ -118,7 +118,7 @@ describe('EdgeLayer #75 gradient paint', () => {
     // 一个 gradientId（React key 重复 + url(#…) 全局解析取首个 def，第二条边
     // 错画首色）。单射转义 + owner 域 + 渲染序后各引各自。
     const { container } = render(
-      <EdgeLayer edges={[edge('a.b', 0, 5), edge('a_2e_b', 1, 6)]} width={400} height={300} />
+      <EdgeLayer edges={[edge('a.b', 0, 5), edge('a_2e_b', 1, 6)]} width={400} height={300} />,
     );
     const svg = container.querySelector('svg')!;
     const grads = [...svg.querySelectorAll('linearGradient')];
@@ -126,9 +126,11 @@ describe('EdgeLayer #75 gradient paint', () => {
     const ids = grads.map((g) => g.getAttribute('id'));
     expect(new Set(ids).size).toBe(2);
     // path 的 url 引用与 def id 一一对应（每个 def 恰被一条边引用——无双引错画）。
-    const styles = [...svg.querySelectorAll('path.narrative-edge')].map((p) => p.getAttribute('style') ?? '');
+    const styles = [...svg.querySelectorAll('path.narrative-edge')].map(
+      (p) => p.getAttribute('style') ?? '',
+    );
     for (const id of ids) {
-      expect(styles.filter((s) => s.includes(`url(#${id})`))).toHaveLength(1);
+      expect(styles.filter((s) => paintId(s) === id)).toHaveLength(1);
     }
     // 跨层域前缀：本层 id 恒以 assoc-grad-edge- 起头，与 AssocLayer 的 node 域
     // （assoc-grad-node-…）互斥——nodeId="edge-e1" 不再与本层种子撞名。
@@ -150,9 +152,7 @@ describe('EdgeLayer #75 gradient paint', () => {
 
 describe('EdgeLayer T19 causal arrowheads', () => {
   it('CAUSAL edge gets a filled arrowhead path at the to endpoint (tip lands on to)', () => {
-    const { container } = render(
-      <EdgeLayer edges={[edge('a1', 0)]} width={400} height={300} />
-    );
+    const { container } = render(<EdgeLayer edges={[edge('a1', 0)]} width={400} height={300} />);
     const svg = container.querySelector('svg')!;
     const arrows = svg.querySelectorAll('.narrative-edge-arrowhead');
     expect(arrows).toHaveLength(1);
@@ -172,7 +172,7 @@ describe('EdgeLayer T19 causal arrowheads', () => {
 
   it('SUSPENSE edges stay arrow-less (suspense direction semantics weak)', () => {
     const { container } = render(
-      <EdgeLayer edges={[{ ...edge('s1', 1), type: 'SUSPENSE' }]} width={400} height={300} />
+      <EdgeLayer edges={[{ ...edge('s1', 1), type: 'SUSPENSE' }]} width={400} height={300} />,
     );
     expect(container.querySelector('.narrative-edge-arrowhead')).toBeNull();
   });
@@ -184,16 +184,15 @@ describe('EdgeLayer T19 causal arrowheads', () => {
   });
 
   it('gradient CAUSAL edge: arrowhead rides the SAME url(#id) fill — no second def', () => {
-    const { container } = render(
-      <EdgeLayer edges={[edge('g1', 0, 5)]} width={400} height={300} />
-    );
+    const { container } = render(<EdgeLayer edges={[edge('g1', 0, 5)]} width={400} height={300} />);
     const a = container.querySelector('.narrative-edge-arrowhead') as SVGElement;
-    expect(a.getAttribute('style')).toContain('url(#');
+    expect(paintId(a.getAttribute('style'))).toBe(container.querySelector('linearGradient')!.id);
     // 箭头与线共用同一枚渐变 def（userSpaceOnUse 在箭头坐标处即取终端色）。
     expect(container.querySelectorAll('linearGradient')).toHaveLength(1);
-    const urlOf = (style: string | null) => style?.match(/url\(#([^)]+)\)/)?.[1];
-    const lineId = urlOf((container.querySelector('path.narrative-edge') as SVGElement).getAttribute('style'));
-    const arrowId = urlOf(a.getAttribute('style'));
+    const lineId = paintId(
+      (container.querySelector('path.narrative-edge') as SVGElement).getAttribute('style'),
+    );
+    const arrowId = paintId(a.getAttribute('style'));
     expect(arrowId).toBe(lineId);
   });
 
@@ -203,7 +202,7 @@ describe('EdgeLayer T19 causal arrowheads', () => {
         edges={[edge('c1', 0), { ...edge('s2', 1), type: 'SUSPENSE' }, edge('c3', 2)]}
         width={400}
         height={300}
-      />
+      />,
     );
     expect(container.querySelectorAll('.narrative-edge-arrowhead')).toHaveLength(2);
   });

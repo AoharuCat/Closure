@@ -1,0 +1,480 @@
+guide:
+  contentVersion: "2026-11-06.1"
+  appVersion: "0.5.0"
+  title: "Closure を始める"
+  reopen: "初回起動設定ウィザードを再度開く"
+  introduction: "お好みの順にご覧ください。すべての設定はスキップでき、モデルをダウンロードしなくても執筆を始められます。"
+  welcomeNew: "好みに合う表示を選び、最初の執筆手順を確認します。"
+  welcomeExisting: "新機能のツアーをご覧ください。既存の設定はそのまま保持されます。"
+  welcomeUnknown: "必要なときにいつでもガイドを開いて機能を確認できます。"
+  open: "開く"
+  settings: "設定へ"
+  defer: "あとで"
+  seen: "既読にする"
+  skip: "今はスキップ"
+  complete: "導入を完了"
+  completed: "導入が完了しました。追加リソースはいつでも設定から追加できます。"
+  close: "ガイドを閉じる"
+  dismiss: "ツアーを閉じる"
+  refresh: "状態を更新"
+  progressLabel: "閲覧の進捗"
+  readinessLabel: "現在の機能状態"
+  read: "既読"
+  deferred: "保留"
+  unread: "未読"
+  versionChanged: "導入ガイドが更新されました。今回の内容を確認できます。"
+  version: "ヘルプ {version} · Closure {appVersion}"
+  saved: "閲覧の進捗を保存しました"
+  saving: "閲覧の進捗を保存中"
+  preferencesUnavailable: "環境設定を読み込めませんでした。ガイドはそのまま閲覧でき、読み込みが復旧した後に進捗が保存されます。"
+  saveFailed: "進捗を保存できませんでした。もう一度お試しください。既存の設定と機能状態には影響しません。"
+  independent: "ガイドを読んでも、アカウント認証やリソースのダウンロード、AI への改稿権限付与は行われません。"
+  optional: "これらのリソースは特定機能を支援するもので、基本編集の前提条件ではありません。"
+  resourceHelp: "既存のリソース設定で、現在のマニフェスト、推奨ハードウェア、ライセンス、ディスク要件、ダウンロード・キャンセル・復旧操作を確認できます。ガイドに戻ると元のタスクとキャッシュが再利用されます。"
+  configuredNotice: "設定済みは保存された接続があることを意味し、リクエスト成功やアカウント利用権の検証済みを示すものではありません。"
+  googleNotice: "Antigravity と Studio の Web サブスクリプション、Developer API 課金、選択した Vertex Cloud プロジェクトはそれぞれ別のチャネルです。サービスから返されない限り、クレジットの適用範囲・残高・有効期限は不明のままであり、API Key は Web サブスクリプション権限を証明しません。"
+  mineruNotice: "MinerU の初回既定はローカルモードです。どのデバイスでもオンライン API を設定できますが、Key を保存しただけではモード切替や文書アップロードは行われません。ハードウェア案内は推奨値です。"
+  imageNotice: "ローカル画像・テキスト埋め込みは検索専用であり、画像生成モデルではありません。生成と参照編集は画像スタジオで選択した先と実アカウントを使用します。任意の Codex 画像専用チャネルは廃止された旧 Codex 執筆とは分離されています。"
+  codexNotice: "アップグレード前から Codex 執筆設定を保持している方のみ対象：汎用 Codex 執筆は廃止されましたが接続と履歴は保持されます。「モデル役割」で代替モデルを手動指定してください。画像専用チャネルは独立しており、新規ユーザーの設定は不要です。"
+  migrationNotice: "公開済みの移行状態読み取りポートが接続されていないため、移行状態は利用できません。このガイドは作品フォルダーのスキャンや名前変更を行いません。既存の作品を開く・復旧する手順をご利用ください。"
+  projectRequired: "執筆機能を利用するには作品を作成または開いてください。任意リソースはすべてスキップできます。"
+  newProject: "新規作品"
+  openProject: "作品を開く"
+  bytes: "{received} / {total} バイト"
+  totalBytes: "マニフェスト容量：{total} バイト"
+  sizeUnknown: "マニフェスト容量が報告されていません。推奨ハードウェアはリソース設定で確認してください。"
+  platformSupport: "ローカル環境対応：{state}"
+  runtimeSupport: "ランタイム利用可否：{state}"
+  supported: "利用可能"
+  unsupported: "利用不可"
+  model: "リソースモデルまたはモード：{model}"
+  reason: "サービス状態：{reason}"
+  capability: "生成：{generation} · 参照編集：{reference} · アカウント認証：{verification}"
+  status:
+    loading: "読み込み中"
+    unavailable: "利用不可"
+    unknown: "不明"
+    unconfigured: "未設定"
+    configured: "設定済み（未検証）"
+    retired: "廃止済み"
+    downloading: "ダウンロード中"
+    verifying: "検証中"
+    verified: "ファイル検証済み"
+    ready: "準備完了"
+    failed: "要対応"
+    cancelled: "キャンセル済み"
+    missing: "未ダウンロード"
+    unloaded: "未読み込み"
+    unverified: "未検証"
+  sections:
+    preferences: "表示設定"
+    connections: "執筆モデル接続"
+    resources: "任意リソース"
+    images: "画像生成"
+    features: "機能ツアー"
+  entries:
+    preferences:
+      sectionId: "preferences"
+      title: "ワークスペースを調整"
+      body: "外観設定でテーマ、カラーパレット、閲覧フォント、文字サイズ、UI 倍率、視覚効果を調整します。既存のコントロールで即時プレビューでき、現在の環境設定に保存されます。"
+      route: "settings:appearance"
+    language:
+      sectionId: "preferences"
+      title: "言語と一般設定"
+      body: "一般設定で表示言語を選択します。既存の設定は保持され、ガイドが推奨プリセットを自動適用することはありません。"
+      route: "settings:general"
+    privacy:
+      sectionId: "preferences"
+      title: "プライバシーと診断"
+      body: "匿名の基本稼働統計は既定でオンです（バージョン・OS・大まかな操作回数のみで、原稿・プロンプト・パスは含まず、確認前には送信されません）。エラー診断とレポート送信は既定でオフです。この場で調整するか、プライバシーと診断設定を開いて変更できます。"
+      route: "settings:privacy"
+    chatGPT:
+      sectionId: "connections"
+      title: "ネイティブ ChatGPT プラン"
+      body: "モデル設定の既存 ChatGPT 接続から、ログイン・明示的なプラン認可・モデル選択・エラー対処を行えます。API Key 課金や画像生成とは分離されており、接続を保存しただけではリクエスト成功の証明にはなりません。"
+      route: "settings:model"
+    api:
+      sectionId: "connections"
+      title: "API Key 接続"
+      body: "モデル設定でプロバイダーと対応プロトコルを設定します。利用料金は各プロバイダーの課金体系に従います。Closure は外部中継を内蔵せず、アカウントを無断で切り替えることもありません。"
+      route: "settings:model"
+    antigravity:
+      sectionId: "connections"
+      title: "Antigravity アドバンスド CLI"
+      body: "既存のアドバンスド CLI 設定と、その認証・同意・実際の機能状態を使用します。Antigravity サブスクリプションや任意の AI クレジットは、Vertex や Developer API クレジットの充当対象であることを意味しません。"
+      route: "settings:model"
+    claude:
+      sectionId: "connections"
+      title: "Claude アドバンスド CLI"
+      body: "既存の Claude CLI 接続およびプロバイダー側が管理するログイン・権限操作を使用します。ガイドを読んでも自動ログインや実行ファイルの検出は行われません。"
+      route: "settings:model"
+    googleStudio:
+      sectionId: "connections"
+      title: "Google Studio Web チャネル"
+      body: "Studio Web アクセスは、構成済みかつ利用資格が確認された外部デプロイを使用します。Google API Key や Ultra プラン名だけでは、そのデプロイの資格や Web 利用枠は成立しません。"
+      route: "settings:model"
+    googleDeveloper:
+      sectionId: "connections"
+      title: "Google Developer API"
+      body: "Developer API は API Key と API 課金を使用します。Web サブスクリプションと Cloud クレジットは別管理となり、残高・有効期限・適用範囲は不明のままです。"
+      route: "settings:model"
+    googleVertex:
+      sectionId: "connections"
+      title: "Google Vertex Cloud プロジェクト"
+      body: "Vertex は明示的に選択した ID、Cloud プロジェクト、リージョンを使用します。付与クレジットと自己負担残高を推測・合算することはできません。実際のチャネルの課金情報をご確認ください。"
+      route: "settings:model"
+    codex:
+      sectionId: "connections"
+      title: "旧 Codex 執筆からの移行案内（既存設定のみ対象）"
+      body: "アップグレード前に Codex 執筆接続を保存していた場合のみ影響します。汎用 Codex 執筆は廃止済みのため「モデル役割」で代替モデルを手動選択してください。新規ユーザーは設定不要で、画像チャネルは独立稼働します。"
+      route: "settings:model"
+    sqliteGraph:
+      sectionId: "resources"
+      title: "内蔵 SQLite ストーリー世界グラフ"
+      body: "アプリに同梱された物語世界状態グラフおよび章別変化ストアです。既定で自動的に有効化され、外部データベース不要で伏線・設定変化・認識境界を追跡します。"
+      route: "settings:kb-index"
+    embedding:
+      sectionId: "resources"
+      title: "テキスト・画像検索用埋め込み"
+      body: "埋め込みモデルはテキスト・画像・スキャンページの意味検索を支えます。モデル選択、実際のリソース一覧、ダウンロード、検証、読み込みはモデル設定が管理し、ナレッジベース索引ページが索引準備状況を個別に報告します。"
+      route: "settings:model"
+    reranker:
+      sectionId: "resources"
+      title: "検索リランカー"
+      body: "リランカーは検索されたテキスト候補を再順位付けするモデルであり、チャットや画像生成のモデルではありません。リソース状態、ダウンロード、キャンセル、読み込み、復旧は既存のモデル設定が管理し、利用不可時は従来のフォールバック動作を維持します。"
+      route: "settings:model"
+    localLlama:
+      sectionId: "resources"
+      title: "H2O-Lightning-4B ローカル判断軽量モデル"
+      body: "ローカルの llama.cpp 上で動作する軽量なルーティング・分類モデルです。高頻度の検索振り分けや意図判定をローカルで API コストゼロのまま処理でき、同梱重みのワンクリック連携や必要に応じた GGUF インポートに対応します。"
+      route: "settings:model"
+    mineru:
+      sectionId: "resources"
+      title: "MinerU 文書解析"
+      body: "MinerU は PDF とスキャン画像を解析します。リサーチ設定でローカルまたは明示選択のオンラインモードを管理し、初回既定はローカルです。オンライン API 設定はハードウェアに依存せず、Key を保存しただけではモード切替やファイル送信は行われません。"
+      route: "settings:research:doc-parser"
+    images:
+      sectionId: "images"
+      title: "ネイティブ画像スタジオと視覚アセット"
+      body: "3 タブ構成の画像生成ワークベンチ（作成とディレクター / キューとバッチ / 納品と公開・複数画像タブ並列対応）、バイリンガル辞書、ビジュアルディレクターで挿絵や表紙を制作。ローカル埋め込みは検索専用です。"
+      route: "page:image_gen"
+    overview:
+      sectionId: "features"
+      title: "作品概要、ジャンル連携と執筆ガードレール"
+      body: "概要ページで企画立ち上げ情報、題材ジャンルのワンクリック連携、公開本編と独立番外編のデュアルトラック連載規約、世界観崩壊防止ガードレールを設定し、作品全体のトーンと章境界を一元管理します。"
+      route: "page:overview"
+    editing:
+      sectionId: "features"
+      title: "執筆、14 軸推敲と書き出し"
+      body: "執筆ページで 14 次元レビュー、コスト 0 のローカル AI 臭除去（台詞や口癖を保護）、意味保持推敲、前章基準のみ参照（ネタバレ防止）を活用でき、挿絵付き EPUB 3/DOCX/PDF/Markdown 書き出しや履歴復元に対応します。"
+      route: "page:writing"
+    discussion:
+      sectionId: "features"
+      title: "AI ワークベンチ、マルチモデル評議会と DeepInquiry"
+      body: "右ワークベンチでの多ターン協業に加え、マルチモデル評議会や真マルチオープン対応の深層推論・共読ワークベンチ（並列タブ・独立シャドウブランチ統合・中断復帰）を明確な承認境界のもとで活用できます。"
+      route: "workbench"
+    retrieval:
+      sectionId: "features"
+      title: "参考素材、技法カードと作品分析蒸留"
+      body: "資料や作品分解からクラフトカードを抽出し、クラフトページの公式知識・プリセットセンター（公式クラフトガイド 39 篇・10 言語計 390 篇＋自動呼出スキル 19 種・作品横断パック）を随時参照できます。"
+      route: "page:craft"
+    timeline:
+      sectionId: "features"
+      title: "プロット構成 V3 と伏線レーダー"
+      body: "構成ページは同型因果骨格、感情リザーバー、伏線配置・回収レーダー、どんでん返し公平性チェックを統合し、長編連載の各巻テンポ管理を支援します。"
+      route: "page:structure"
+    subagents:
+      sectionId: "features"
+      title: "サブエージェントとモデル役割"
+      body: "ワークベンチでサブエージェント連携を確認し、「設定 › モデル役割」で主力モデル、評議会プール、SillyTavern プリセット互換とデュアルトラック生成を設定できます。"
+      route: "settings:agent"
+    characters:
+      sectionId: "features"
+      title: "設定ランク、保護ロックと人物相関図"
+      body: "設定ページでは S/A/B/C キャラクターランク、項目単位の AuthorLock 改変防止、カスタムシステム表を利用でき、人物相関図ページで章ごとの認識テンションを追跡し、執筆後の 5 軸世界状態自動抽出と連携します。"
+      route: "page:character_graph"
+    atlas:
+      sectionId: "features"
+      title: "世界図鑑 Atlas と世界シミュレーション V2"
+      body: "世界図鑑で空間アンカー、移動ルート、陣営の霧を管理し、世界シミュレーション V2 の自律キャラスケジュールと勢力クロックで長編の裏の流れを推論します。"
+      route: "page:world_map"
+    migration:
+      sectionId: "features"
+      title: "安全削除・バージョン履歴・既存作品の復旧"
+      body: "削除前の全関連参照スキャンとゴミ箱保護を備え、バージョン履歴からの復元や既存ローカル平文プロジェクトの安全な読み込みに対応します。"
+      route: "settings:about"
+  v2:
+    reopenWizard: "初回起動設定ウィザードを再度開く"
+    openShowcaseTour: "『魔法少女ライスシャワー』実地ツアーを開く"
+    defaultBadge: "既定"
+    sandbox:
+      bannerTitle: "✨ 仮想サンプルプロジェクト ·『魔法少女ライスシャワー』"
+      bannerSubtitle: "サンドボックス体験は実書棚に混入せず、モデル利用枠も一切消費しません"
+      restartTour: "🎯 6 ステーションツアーをやり直す"
+      resetSandbox: "↺ サンプルサンドボックスをリセット"
+      exitAndCreate: "🚀 終了して自分の作品を作成"
+      readOnlyPromptNotice: "現在は読み取り専用・コストゼロのサンプルサンドボックスです。ご自身の作品を作成するとモデルと自由にチャットできます。"
+    tour:
+      stepCounter: "第 {current} / {total} ステーション"
+      prev: "前へ"
+      next: "次へ"
+      skip: "ツアーをスキップ"
+      finishCreate: "🚀 サンプルを終了し、最初の作品を作成"
+      finishStay: "サンプル作品に残って自由に閲覧"
+      switchCharacterGraph: "人物相関図も覗いてみる"
+      stop1Title: "企画設定と崩壊防止ガードレール"
+      stop1Body: "『魔法少女ライスシャワー』で有効な「公開本編＋独立番外編デュアルトラック」と 6 大世界観崩壊防止ガードレールを確認し、キャラ崩壊や設定矛盾を根本から防ぎます。"
+      stop2Title: "同型構成コックピット"
+      stop2Body: "第 4 章の合流ノードや色付きストーリーラインレーンをクリックまたはホバーし、話別詳細プロットと因果骨格の同期ハイライトおよび伏線リンクを体験しましょう。"
+      stop3Title: "設定資料集と別名義保護ロック"
+      stop3Body: "ライスシャワーの「夜警・青い薔薇」二重名義認知ホワイトリスト、章ごとの時制変化アーク、AI による無断改変を防ぐ「中核設定の保護」ロックを確認します。"
+      stop4Title: "世界図鑑と人物相関図"
+      stop4Body: "「セントストレイト学園都市」マップで空間アンカーと移動経路を確認し、章別認知相関図と連携して瞬間移動や章を跨いだネタバレを厳密に防ぎます。"
+      stop5Title: "執筆デスクと前章基準のみ参照（ネタバレ防止）"
+      stop5Body: "第 3 章執筆時は第 2 章末の世界基準を自動ロックし、番外編は一方向の脱敏要約で本編への逆流を遮断。コスト 0 のローカル AI 臭除去でキャラクターの台詞と口癖を守ります。"
+      stop6Title: "二層浄水ディレクター作業台と出航"
+      stop6Body: "「Closure」と「琉璃幻夢」の会話トーンを切り替えてみましょう。雑談がどれだけ人間味にあふれていても、生成されるプロット診断・引用付き推敲・語単位の本文推敲は常に 100% 純粋でブレません。"
+  v3:
+    openWhatsNew: "全機能クイックツアーを開く（新機能ガイド）"
+    helpMenuOnboarding: "初心者ガイド"
+    helpMenuWhatsNew: "全機能クイックツアー"
+    helpMenuShowcase: "サンプル作品『魔法少女ライスシャワー』を体験"
+    header:
+      fullBadge: "初心者ガイド · {current}/{total}"
+      whatsNewBadge: "Closure 0.5.0 · 全機能クイックツアー"
+      localeSwitchAria: "表示言語を切り替え"
+      localeZh: "中"
+      localeEn: "EN"
+      closeAria: "ガイドウィンドウを閉じる"
+      refreshStatus: "検出状態を更新"
+      steps:
+        step1: "外観と相棒"
+        step2: "モデル接続"
+        step3: "全機能一覧"
+        step4: "体験開始"
+    footer:
+      skipGuide: "ガイドをスキップ"
+      prevStep: "前へ"
+      nextStep: "次へ"
+      skipModelConnect: "今は設定せず体験する"
+      browseShelf: "まず書棚を見る"
+      whatsNewDismiss: "了解、今後は表示しない"
+      whatsNewShowcase: "『魔法少女ライスシャワー』を体験"
+      whatsNewReopenFull: "完全な初心者ガイドをやり直す"
+    step1:
+      title: "外観と伴走パートナー"
+      subtitle: "選択すると背後のワークスペースに即座に反映されます。設定画面からいつでも調整できます。"
+      appearanceLabel: "ライト/ダークとカラーパレット"
+      themeLight: "ライト"
+      themeDark: "ダーク"
+      themeSystem: "システムに従う"
+      paletteLabel: "カラーパレット"
+      paletteSakura: "桜霞"
+      paletteSerene: "素雅"
+      paletteSkyline: "晴空"
+      personaLabel: "ワークベンチの伴走パートナー"
+      purifierBadge: "右側チャット専用 · 本文混入 0"
+      defaultBadge: "既定"
+      personaClosureName: "Closure エンジニア"
+      personaClosureDesc: "機転の利く設計者。伏線整理とテンポ診断が得意"
+      personaLiuliName: "猫耳娘・琉璃幻夢"
+      personaLiuliDesc: "閃き豊かな相棒。五感描写と緊張感のある会話が得意"
+      personaEditorName: "冷静な編集者"
+      personaEditorDesc: "理知的な査読役。巻構成の負荷と引きの強化に注力"
+      personaGentleName: "優しい共作者"
+      personaGentleDesc: "丁寧に寄り添い、執筆の詰まりや感情の機微を整理"
+      privacyTitle: "原稿は 100% ローカル平文保存"
+      privacyBasicSwitch: "匿名基本統計"
+      privacyBasicAria: "匿名の基本稼働統計（原稿・プロンプト・パスは一切含みません）"
+      privacyDetailsBtn: "詳細"
+    step2:
+      title: "最初の AI テキストモデルを接続"
+      subtitle: "いずれかのテキストモデルを接続すると AI 執筆が有効になります。未設定でもオフライン執筆やサンプル作品の体験が可能です。"
+      statusReady: "準備完了：{channels}（メイン執筆スロットを自動設定済み）"
+      statusOffline: "オフライン編集とサンプル作品はすぐ利用可能。テキストモデルを接続すると AI 執筆を有効化できます"
+      statusLoading: "ローカル CLI と保存済みモデルチャネルを検出しています…"
+      rowCliTitle: "Key 不要ローカル CLI"
+      rowCliDesc: "ローカルの Antigravity CLI または Claude Code CLI のログイン状態を再利用し、API Key の貼り付けは不要です"
+      rowCliReady: "準備完了"
+      rowCliUnconfigured: "未接続"
+      rowCliAgyBtn: "Antigravity"
+      rowCliClaudeBtn: "Claude CLI"
+      rowSubTitle: "公式サブスクリプションアカウント（OAuth）"
+      rowSubDesc: "ChatGPT プランログインまたは Google Gemini / Vertex 公式チャネルに直接接続"
+      rowSubReady: "接続済み"
+      rowSubAttention: "認証要確認"
+      rowSubUnconfigured: "未設定"
+      rowSubChatGptBtn: "ChatGPT"
+      rowSubGoogleBtn: "Google"
+      rowApiTitle: "API Key とローカルモデルサーバー"
+      rowApiDesc: "DeepSeek、OpenRouter、OpenAI、Anthropic、ローカル Ollama 互換サービス"
+      rowApiReady: "設定済み"
+      rowApiUnconfigured: "未設定"
+      rowApiAction: "設定へ"
+      codexRetiredTitle: "保持されている旧 Codex 執筆設定（廃止済み）"
+      codexRetiredDesc: "元の接続と履歴はそのまま保持されています。「モデル役割」で代替モデルを指定してください。"
+      codexRetiredAction: "モデル役割"
+      budgetFootnote: "モデルの呼び出し回数や利用コストを確認したいですか？いつでも開けます："
+      budgetSettingsLink: "設定 › 使用量"
+      localDecisionNotice: "組み込みのローカル補助判定モデルを検出しました（ルーティング／評価専用）。AI執筆を始めるには、執筆用モデル API または CLI を少なくとも 1 つ設定してください。"
+    step3:
+      title: "Closure 全機能クイックツアーと案内"
+      subtitle: "創作フロー全体の機能と設定場所を網羅。すぐ使える状態または必要なときに有効化でき、今すぐ入力する必要はありません。"
+      whatsNewTitle: "Closure 0.5.0 全機能クイックツアー"
+      whatsNewPreservedBanner: "すべての既存設定とモデル構成を保持したまま、アプリの主要機能と入口をご案内します。"
+      optionalHint: "各機能は該当ページまたは設定からいつでも有効化でき、現在の環境設定は変更されません。"
+      tabs:
+        writing: "作業台と執筆"
+        world: "設定と推論"
+        research: "研究と拡張"
+        studio: "画像と保護"
+      cards:
+        writing_1:
+          title: "作品立ち上げ・プロット・章執筆"
+          entry: "概要 / プロット / 執筆"
+          desc: "企画ガードレールや巻構成から本文執筆まで一貫接続し、前章基準のみ参照（ネタバレ防止）で過去状態を即確認できます。"
+        writing_2:
+          title: "AI ワークベンチの多ターン協調と執筆ライン"
+          entry: "右側 AI ワークベンチ"
+          desc: "相棒とアイデアを練りながら章単位で生成を進められます。チャット口調と保存される本文は厳密に分離され、改稿の最終決定は常に作者が行います。"
+        writing_3:
+          title: "14 軸推敲・AI 感除去・意味保持リライト"
+          entry: "執筆 / 推敲パネル"
+          desc: "14 項目の物語・文体チェックに加え、意味保持推敲とコスト 0 のローカル AI 臭除去（台詞・口癖保護）に対応します。"
+        writing_4:
+          title: "共通ナレッジとプリセットセンター · ジャンル連携"
+          entry: "技法 / 概要"
+          desc: "公式クラフトガイド 39 篇（10 言語計 390 篇）と自動呼出スキル 19 種を内蔵。ジャンル選択で文体・ガードレール・設定テンプレを一括連動します。"
+        world_1:
+          title: "設定カード（S/A/B/C ランク · 保護ロック · システム表）"
+          entry: "設定資料"
+          desc: "重要度別にキャラを階層管理し、項目単位の AuthorLock 改変防止や独自の境界・経済・勢力表を作成できます。"
+        world_2:
+          title: "人物相関図と 5 軸世界状態抽出"
+          entry: "相関図 / サイドバー・世界"
+          desc: "章ごとに人物関係や主観的認識のズレを絞り込み、執筆後に物理・関係・認識・感情・勢力の 5 軸変化を自動抽出します。"
+        world_3:
+          title: "プロット構成 V3（因果骨格と伏線レーダー）"
+          entry: "構成"
+          desc: "因果骨格と話別プロットを同型連動させ、感情リザーバー・伏線配置回収レーダー・どんでん返し公平性を一画面で確認できます。"
+        world_4:
+          title: "世界図鑑 Atlas と世界シミュレーション V2"
+          entry: "世界図鑑 / タイムライン"
+          desc: "拠点・移動ルート・陣営の霧を固定して空間矛盾を防ぎ、自律キャラスケジュールと勢力クロックで長編の裏の流れを推論します。"
+        research_1:
+          title: "参考素材・技法カード・作品分析蒸留"
+          entry: "素材 / 作品分析 / 技法"
+          desc: "資料の取り込みや見本章の分解から技法カード・作品横断パックを抽出し、執筆参照ドロワーやチャット @ メンションで即座に引用できます。"
+        research_2:
+          title: "マルチモデル評議会と真マルチオープン深層推論（DeepInquiry）"
+          entry: "作業台ヘッダー / 研究"
+          desc: "ワンクリックでマルチモデル評議会を開き、真マルチオープン対応の深層推論・共読ワークベンチで並列タブ、独立シャドウブランチ統合、中断復帰を活用できます。"
+        research_3:
+          title: "Web 考証検索と文書解析"
+          entry: "設定 › リサーチ"
+          desc: "執筆前に必要に応じて史実や資料を Web 検索で確認し、MinerU で PDF やスキャン画像をローカルまたはオンライン解析できます。"
+        research_4:
+          title: "SillyTavern プリセット互換とデュアルトラック生成"
+          entry: "設定 › モデル役割"
+          desc: "全年齢トラックは拒否時に無検閲モデル直出力へ自動フォールバック。R18 トラックはユーザー自身の SillyTavern プリセット＆スクリプトを隔離実行（内蔵資産ゼロ）。TVD は厳格判定モードとして任意利用できます。"
+        studio_1:
+          title: "ネイティブ画像スタジオとスマートビジュアルディレクター"
+          entry: "画像生成 / 設定 › 辞典"
+          desc: "3 タブ画像生成ワークベンチ（作成とディレクター / キューとバッチ / 納品と公開・並列タブ対応）、バイリンガルプロンプト辞書、表紙安全領域、ページ横断の視覚アンカー同期を備えます。"
+        studio_2:
+          title: "図版付き EPUB 3 / DOCX / PDF / Markdown 書き出し"
+          entry: "メニュー › ファイル › 書き出し"
+          desc: "挿絵付きの電子書籍や提出用原稿をワンクリックで組版・書き出しでき、ローカルプロジェクトは常に UTF-8 平文で保存されます。"
+        studio_3:
+          title: "安全削除（削除前の全関連参照スキャン）とバージョン履歴"
+          entry: "タイムラインサイドバー / ゴミ箱"
+          desc: "削除前に全関連参照を自動スキャンしてゴミ箱で保護し、いつでもバージョン履歴からワンクリック復元できます。"
+        studio_4:
+          title: "軽量ローカル AI スタックと透明な使用量台帳"
+          entry: "設定 › 使用量 / モデル"
+          desc: "sqlite-vec に統合しローカル補助モデルはアイドル時に自動アンロードして省メモリ化。使用量ページは読み取り専用の透明統計で、NovelAI は実 Anlas 残高ハードストップに対応します。"
+    step4:
+      title: "出航：実地サンプル作品へ"
+      subtitle: "まずは消費ゼロのサンプル作品で操作感を巡るか、そのまま最初の作品を始めましょう。"
+      pillAppearance: "外観準備完了：{theme} · {palette}"
+      pillModelReady: "AI モデル準備完了"
+      pillModelOffline: "オフラインモード（いつでも設定から接続可能）"
+      showcaseBadge: "おすすめ · 消費ゼロ · 独立サンドボックス"
+      showcaseTitle: "『魔法少女ライスシャワー』実地サンプル作品"
+      showcaseDesc: "内蔵の読み取り専用ライトノベル見本を開き、6 箇所のスポットライトで因果骨格・AuthorLock・世界図鑑・コストゼロのディレクター再生を体験できます。実書棚には混入しません。"
+      showcaseCta: "『魔法少女ライスシャワー』サンプルに入る"
+      showcaseLaunching: "サンプル作品を開いています…"
+      launchFailed: "サンプル作品を開けませんでした。再試行するか、最初の作品を直接作成・書棚を閲覧してください。"
+      createTitle: "最初の作品を直接作成"
+      createDesc: "サンプルをスキップし、ローカルに空の小説または脚本プロジェクトをすぐ作成します。"
+      createCta: "作品を作成"
+  tour:
+    stepCounter: "ステップ {current} / {total}"
+    prev: "前へ"
+    next: "次へ"
+    skip: "ガイドをスキップ"
+    switchToCharacterGraph: "「人物相関図」を表示"
+    switchToWorldAtlas: "「世界図鑑」に戻る"
+    finishPrimaryCta: "デモを終了して最初の作品を作成"
+    finishSecondaryCta: "このままデモ作品を自由に閲覧"
+    dialogAriaLabel: "『魔法少女ライスシャワー』スポットライトツアー"
+    bannerTitle: "仮想デモサンドボックス ·『魔法少女ライスシャワー』"
+    bannerSubtitle: "本棚には混ざらず、モデル利用枠も一切消費しません"
+    bannerRestartTour: "6段階ツアーを再開"
+    bannerResetSandbox: "サンドボックス初期化"
+    bannerExitCreate: "終了して作品を作成"
+    welcomeOpenShowcase: "『魔法少女ライスシャワー』実地デモを体験"
+    welcomeOpenWizard: "初期設定ウィザード"
+    welcomeResumeWizard: "初期ガイドを再開（{step}/{total}）"
+    welcomeOpenWhatsNew: "機能ダイジェスト"
+    aboutReopenWizard: "初期設定ウィザードを再度開く"
+    aboutOpenWhatsNew: "機能ダイジェストを表示"
+    aboutOpenShowcaseTour: "『魔法少女ライスシャワー』実地ツアーを開く"
+    topBarHelpOnboarding: "スタートガイド"
+    topBarHelpWhatsNew: "機能ダイジェスト"
+    topBarHelpShowcase: "デモ作品『魔法少女ライスシャワー』を体験"
+    paletteReopenWizard: "初期設定ウィザードを再度開く"
+    paletteOpenWhatsNew: "機能ダイジェスト（新機能案内）を開く"
+    paletteOpenShowcaseTour: "『魔法少女ライスシャワー』実地ツアーを開く"
+    sandboxReadonlyIntercept: "読み取り専用・課金ゼロのデモサンドボックスです。自分の作品を作成するとモデル連携や会話が利用できます。"
+    sandboxReadonlyToast: "『魔法少女ライスシャワー』は読み取り専用のデモサンドボックスです。上部バーの「終了して作品を作成」から自由に創作を始められます。"
+    preparingView: ワークスペース画面を準備しています…
+    bridgeUnavailable: この環境ではデモサンドボックスのブリッジが利用できません。
+    openSandboxFailed: デモサンドボックスを開けませんでした：{detail}
+    resetSandboxSuccess: デモサンドボックスを初期状態にリセットしました。
+    resetSandboxFailed: デモサンドボックスのリセットに失敗しました：{detail}
+    steps:
+      overviewGuardrails:
+        title: 企画概要・ジャンル連動・破綻防止ガードレール
+        body: 『魔法少女ライスシャワー』のデュアルトラック設定と6つの破綻防止ガードレール（戦力・経済上限、世界法則、NG語、巻構成）を確認できます。新作ではジャンルテンプレートの一括適用や左欄「クラフト」のプリセット集と連携できます。
+        hint: ハイライト内をクリックして企画カード・ジャンル連動・巻バーを確認できます。
+      structureCockpit:
+        title: プロット構造 V3 と同期コックピット
+        body: 上段の因果骨格と下段の章ワークベンチが共通の時間軸で連動し、プロット構造 V3 の緊張度リザーバー・伏線レーダー・どんでん返し公平性チェックを一画面で追えます。第4章『時計塔の交差』へ複数ラインが集束する流れを体感できます。
+        hint: 第4章ノードや左のストーリーラインレーンにカーソルを合わせると上下連動で強調表示されます。
+      settingLocks:
+        title: 設定集・S/A/B/C ランクと執筆ロック
+        body: 設定カードは S/A/B/C ランク、項目単位の AuthorLock 保護、カスタム境界・経済・勢力表に対応。ライスシャワーの二重正体「夜警・青い薔薇」の認知ホワイトリストと章別変化を管理し、ネタバレ漏れや AI の勝手な改変を防ぎます。
+        hint: 一覧からキャラや場所カードをクリックして、認知範囲と保護ロックを確認できます。
+      worldAtlas:
+        title: ワールドアトラス・相関図・世界シミュレーション
+        body: 聖ストレイト学園都市のアトラスで拠点・移動経路・勢力霧を管理し、不自然な瞬間移動を防止。章時点フィルター付きの人物相関図へ切り替えたり、左の「世界」「タイムライン」と合わせて世界シミュレーションや分岐比較も行えます。
+        hint: 下のクイック切替ボタンで「ワールドアトラス」と「人物相関図」を即座に見比べられます。
+      writingK1Drawer:
+        title: 執筆画面・ネタバレ防止参照ドロワーと画像連動
+        body: "第 3 章執筆時は第 2 章末の前章基準（ネタバレ防止）を自動ロックし、番外編ネタバレを遮断しつつコスト 0 のローカル AI 臭除去で台詞と口癖を保護します。完了後は五軸の世界状態を自動抽出し、左の「画像生成」と視覚アンカーを同期できます。"
+        hint: 上部ツールバーから「参照ドロワー」を開いて前章までの事実境界を確認したり、左ナビの「画像生成」を試せます。
+      workbenchDirector:
+        title: ディレクター作業台・根拠付き推敲と創作開始
+        body: "右ディレクターワークベンチで相棒トーンを切り替えながら 11 次元プロット診断・引用付きレビュー・語単位 Diff を確認可能（チャットと本文は完全分離）。実作品ではマルチモデル評議会や真マルチオープン深層推論・共読ワークベンチ（並列タブ・独立シャドウブランチ統合・中断復帰）と作品分解も随時使えます。"
+        hint: 体験が終わったらワンクリックでサンドボックスを終了して最初の作品を作成するか、このまま自由に閲覧できます。
+    replay:
+      panelTitle: 課金ゼロ・ディレクター収録リプレイ
+      personaTabsAria: パートナー口調の切替
+      purifierPill: 二層浄化隔離 · 本文混入ゼロ
+      chatToneOnly: 右チャット口調のみ反映
+      zeroPersonaBleed: 本文 100% 純粋・口調混入なし
+      createMyWorkBtn: 自分の作品を作成
+      composerPlaceholder: 読み取り専用・課金ゼロのデモモードです。送信を押して誤課金ガードを体験できます…
+      composerAria: デモサンドボックスのメッセージ入力
+      sendBtn: 送信

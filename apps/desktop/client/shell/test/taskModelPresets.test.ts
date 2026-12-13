@@ -2,16 +2,32 @@ import path from 'node:path';
 import { existsSync, mkdirSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { rmBestEffort } from './rmBestEffort';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { parseFlatYaml, stringifyFlatYaml, type ModelConfig } from '@orison/shared-contracts';
+import { parseFlatYaml, stringifyFlatYaml, type ModelConfig } from '@closure/shared-contracts';
 
 // Mirror modelConfigIpc.test.ts harness: configIpc pulls db/indexers/loggers —
 // mock the whole family so the preset handlers can be driven without Electron/db.
-const { handle, safeStorage, reindexAll, reindexAllCraft, reindexAssetCards, reindexAllSettingMd, rebuildChapterChunks, listChapterSummaries, reindexChapterSummaryEntry, getProjectById, getProject, getDb, warn, info } = vi.hoisted(() => ({
+const {
+  handle,
+  safeStorage,
+  reindexAll,
+  reindexAllCraft,
+  reindexAssetCards,
+  reindexAllSettingMd,
+  rebuildChapterChunks,
+  listChapterSummaries,
+  reindexChapterSummaryEntry,
+  getProjectById,
+  getProject,
+  getDb,
+  warn,
+  info,
+} = vi.hoisted(() => ({
   handle: vi.fn(),
   safeStorage: {
-    isEncryptionAvailable: vi.fn(() => false),
-    encryptString: vi.fn(),
-    decryptString: vi.fn(),
+    isEncryptionAvailable: vi.fn(() => true),
+    getSelectedStorageBackend: vi.fn(() => 'dpapi'),
+    encryptString: vi.fn((value: string) => Buffer.from(value, 'utf8')),
+    decryptString: vi.fn((buf: Buffer) => buf.toString('utf8')),
   },
   reindexAll: vi.fn(),
   reindexAllCraft: vi.fn(),
@@ -44,7 +60,13 @@ vi.mock('../main/db/projectRepository', () => ({ getProjectById, getProject }));
 vi.mock('../main/db/index', () => ({ getDb }));
 vi.mock('../main/logger', () => ({ getLogger: () => ({ warn, info }) }));
 
-import { _setModelConfigDirForTest, registerConfigIpc, readActiveTaskPreset, readTaskModelSlots } from '../main/ipc/configIpc';
+import {
+  _setModelConfigDirForTest,
+  registerConfigIpc,
+  readActiveTaskPreset,
+  readTaskModelSlots,
+  readTaskModelPools,
+} from '../main/ipc/configIpc';
 
 const TEST_MODEL_DIR = path.join(process.cwd(), 'test-tmp-task-presets');
 const SIDECAR = () => path.join(TEST_MODEL_DIR, 'task-models.yaml');
@@ -70,11 +92,23 @@ function pinMtime(file: string, ms: number) {
   utimesSync(file, at, at);
 }
 
+function makeMainFrameEvent() {
+  const mainFrame = { isDestroyed: () => false };
+  return { sender: { id: 1, mainFrame, isDestroyed: () => false }, senderFrame: mainFrame };
+}
+
 function handlerFor(channel: string): (event: unknown, input?: unknown) => unknown {
   registerConfigIpc();
   const call = handle.mock.calls.find(([c]) => c === channel);
   if (!call) throw new Error(`channel not registered: ${channel}`);
-  return call[1] as (event: unknown, input?: unknown) => unknown;
+  const fn = call[1] as (event: unknown, input?: unknown) => unknown;
+  return (ev: unknown, input?: unknown) => {
+    const normalized =
+      ev && typeof ev === 'object' && 'senderFrame' in (ev as Record<string, unknown>)
+        ? ev
+        : makeMainFrameEvent();
+    return fn(normalized, input);
+  };
 }
 
 beforeEach(() => {
@@ -170,7 +204,88 @@ describe('taskPresets handlers (C3.2 W2 多套预设)', () => {
     await handlerFor('config:save-model')({}, payload);
 
     expect(readActiveTaskPreset()).toBeUndefined();
-    expect(readTaskModelSlots()).toEqual({ dialogue: { keyId: 'key_001', modelId: 'hand-picked' } });
+    expect(readTaskModelSlots()).toEqual({
+      dialogue: { keyId: 'key_001', modelId: 'hand-picked' },
+    });
+  });
+
+  // ── 9.8 创作模式 W1：池与预设的边界（design §1.2——预设 = 档位快照，刻意不含池，
+  // mirror embed/rerank/vision 排除先例；apply 整组写回主 sidecar，池必须原样存活）。──
+
+  it('preset save snapshots slots only (no pool keys in the preset file); apply preserves the on-disk pools (9.8 W1)', () => {
+    mkdirSync(TEST_MODEL_DIR, { recursive: true });
+    writeFileSync(
+      SIDECAR(),
+      [
+        ...FULL_SIDECAR_LINES,
+        'pools.council.0.keyId: key_001',
+        'pools.council.0.modelId: qwen-max',
+        'pools.council.1.keyId: key_001',
+        'pools.council.1.modelId: qwen-flash',
+      ].join('\n') + '\n',
+      'utf-8',
+    );
+
+    expect(handlerFor('taskPresets:save')({}, { name: 'cloud-quality' })).toEqual({ ok: true });
+    // Preset file = slot snapshot only — pools deliberately excluded.
+    const presetFlat = parseFlatYaml(readFileSync(presetPath('cloud-quality'), 'utf-8'));
+    expect(Object.keys(presetFlat).some((k) => k.startsWith('pools.'))).toBe(false);
+
+    // Apply rewrites the WHOLE primary sidecar — pools must survive it.
+    expect(handlerFor('taskPresets:apply')({}, { name: 'cloud-quality' })).toEqual({ ok: true });
+    expect(readTaskModelPools()).toEqual({
+      council: [
+        { keyId: 'key_001', modelId: 'qwen-max' },
+        { keyId: 'key_001', modelId: 'qwen-flash' },
+      ],
+    });
+    expect(readActiveTaskPreset()).toBe('cloud-quality');
+  });
+
+  it('deleting the ACTIVE preset preserves pools through the marker-clearing rewrite (9.8 W1)', () => {
+    mkdirSync(TEST_MODEL_DIR, { recursive: true });
+    writeFileSync(
+      SIDECAR(),
+      [...FULL_SIDECAR_LINES, 'pools.灵感.0.keyId: key_001', 'pools.灵感.0.modelId: qwen-max'].join(
+        '\n',
+      ) + '\n',
+      'utf-8',
+    );
+    expect(handlerFor('taskPresets:save')({}, { name: 'cloud-quality' })).toEqual({ ok: true });
+    expect(handlerFor('taskPresets:apply')({}, { name: 'cloud-quality' })).toEqual({ ok: true });
+
+    expect(handlerFor('taskPresets:delete')({}, { name: 'cloud-quality' })).toEqual({ ok: true });
+    expect(readActiveTaskPreset()).toBeUndefined();
+    expect(readTaskModelSlots()).toEqual(readTaskModelSlots()); // assignments untouched
+    expect(readTaskModelPools()).toEqual({ 灵感: [{ keyId: 'key_001', modelId: 'qwen-max' }] });
+  });
+
+  it('active preset deleted with every slot cleared but pools left → the sidecar survives pools-only (marker drops) (9.8 W1)', async () => {
+    mkdirSync(TEST_MODEL_DIR, { recursive: true });
+    // Seed via the save path: slots + pools, then snapshot + apply a preset.
+    await handlerFor('config:save-model')({}, {
+      ...SAVE_CONFIG,
+      taskModels: { dialogue: { keyId: 'key_001', modelId: 'qwen-max' } },
+      pools: { council: [{ keyId: 'key_001', modelId: 'qwen-flash' }] },
+    } satisfies ModelConfig);
+    expect(handlerFor('taskPresets:save')({}, { name: 'cloud-quality' })).toEqual({ ok: true });
+    expect(handlerFor('taskPresets:apply')({}, { name: 'cloud-quality' })).toEqual({ ok: true });
+
+    // User clears every slot back to Auto while the preset is active, then
+    // deletes the preset — the marker-clearing rewrite must keep pools alive.
+    await handlerFor('config:save-model')({}, {
+      ...SAVE_CONFIG,
+      taskModels: {},
+      pools: { council: [{ keyId: 'key_001', modelId: 'qwen-flash' }] },
+    } satisfies ModelConfig);
+    expect(handlerFor('taskPresets:delete')({}, { name: 'cloud-quality' })).toEqual({ ok: true });
+
+    expect(readActiveTaskPreset()).toBeUndefined();
+    expect(readTaskModelSlots()).toBeUndefined();
+    expect(readTaskModelPools()).toEqual({
+      council: [{ keyId: 'key_001', modelId: 'qwen-flash' }],
+    });
+    expect(existsSync(SIDECAR())).toBe(true);
   });
 
   it('list returns name/slotCount/hasFallbacks and skips corrupt presets', () => {
@@ -197,7 +312,11 @@ describe('taskPresets handlers (C3.2 W2 多套预设)', () => {
       'utf-8',
     );
 
-    const list = handlerFor('taskPresets:list')({}) as Array<{ name: string; slotCount: number; hasFallbacks: boolean }>;
+    const list = handlerFor('taskPresets:list')({}) as Array<{
+      name: string;
+      slotCount: number;
+      hasFallbacks: boolean;
+    }>;
     expect(list.map((p) => p.name)).toEqual(['plain', 'with-chain']);
     expect(list[0]).toEqual({ name: 'plain', slotCount: 1, hasFallbacks: false });
     expect(list[1]).toEqual({ name: 'with-chain', slotCount: 1, hasFallbacks: true });
@@ -233,7 +352,11 @@ describe('taskPresets handlers (C3.2 W2 多套预设)', () => {
     // (out-of-band delete / rollback left the key behind).
     writeFileSync(
       SIDECAR(),
-      stringifyFlatYaml({ activePreset: 'ghost-preset', 'dialogue.keyId': 'key_001', 'dialogue.modelId': 'm' }),
+      stringifyFlatYaml({
+        activePreset: 'ghost-preset',
+        'dialogue.keyId': 'key_001',
+        'dialogue.modelId': 'm',
+      }),
       'utf-8',
     );
     warn.mockClear();
@@ -298,11 +421,7 @@ describe('taskPresets handlers (C3.2 W2 多套预设)', () => {
 
   it('apply accepts a directly hand-seeded preset file — a scalar `fallbacks: []` never poisons the write (CR-18 preset face)', () => {
     mkdirSync(PRESETS_DIR(), { recursive: true });
-    writeFileSync(
-      SIDECAR(),
-      'dialogue.keyId: key_001\ndialogue.modelId: current-model\n',
-      'utf-8',
-    );
+    writeFileSync(SIDECAR(), 'dialogue.keyId: key_001\ndialogue.modelId: current-model\n', 'utf-8');
     writeFileSync(
       presetPath('hand-seeded'),
       [
@@ -320,7 +439,9 @@ describe('taskPresets handlers (C3.2 W2 多套预设)', () => {
     });
 
     expect(handlerFor('taskPresets:apply')({}, { name: 'hand-seeded' })).toEqual({ ok: true });
-    expect(readTaskModelSlots()).toEqual({ 'writer-draft': { keyId: 'key_001', modelId: 'qwen-max' } });
+    expect(readTaskModelSlots()).toEqual({
+      'writer-draft': { keyId: 'key_001', modelId: 'qwen-max' },
+    });
     expect(readActiveTaskPreset()).toBe('hand-seeded');
   });
 
@@ -430,7 +551,11 @@ describe('taskPresets handlers (C3.2 W2 多套预设)', () => {
     // The marker key is invisible to readTaskModelSlots (slot-enum-only reader).
     writeFileSync(
       SIDECAR(),
-      stringifyFlatYaml({ activePreset: 'some-preset', 'dialogue.keyId': 'key_001', 'dialogue.modelId': 'm' }),
+      stringifyFlatYaml({
+        activePreset: 'some-preset',
+        'dialogue.keyId': 'key_001',
+        'dialogue.modelId': 'm',
+      }),
       'utf-8',
     );
     expect(readTaskModelSlots()).toEqual({ dialogue: { keyId: 'key_001', modelId: 'm' } });

@@ -35,7 +35,11 @@ function capabilityOnly(system: string): string {
 
 /** 合法 character 卡（过 assetCardsSchema discriminatedUnion）。 */
 const CHAR_CARD = {
-  id: 'char-1', type: 'character', name: '林动', tier: 'core', summary: '坚韧少年',
+  id: 'char-1',
+  type: 'character',
+  name: '林动',
+  tier: 'core',
+  summary: '坚韧少年',
   narrative: { storyFunction: '主角' },
   desireAndBottomline: { coreDesire: '变强' },
   personality: { coreTraits: ['坚韧'] },
@@ -74,12 +78,33 @@ describe('Story 2.2 — 设定深化引导段 + coverage 三态段注入', { tim
   /** runLoop generate 捕获投影：1 参 messages（取注记）+ 2 参 system（取能力段隔离段）。 */
   type TurnMessage = { kind?: string; content: string };
 
-  async function runTurn(expectTurn: (system: string, note: TurnMessage | undefined) => void): Promise<void> {
-    const { createWorkflowRuntime } = await import('../src/runtime/workflow');
-    const generate = vi.fn(async (messages: TurnMessage[], system: string) => {
-      expectTurn(system, messages.find((m) => m.kind === 'session_state_note'));
-      return { content: 'ok', finishReason: 'stop' };
-    });
+  async function runTurn(
+    expectTurn: (system: string, note: TurnMessage | undefined) => void,
+  ): Promise<void> {
+    const { createWorkflowRuntime } = await import('./nativeWorkflowFixture');
+    // 9.6 W4：研究预检判定车道（taskType='research-precheck'）先于 runLoop——回非 JSON 降级
+    //（零占位），不进 expectTurn 捕获；计数锚对话车道（dialogueCalls）非 generate 总调用
+    //（methodology-judge 车道零候选本就不触发）。
+    let dialogueCalls = 0;
+    const generate = vi.fn(
+      async (
+        messages: TurnMessage[],
+        system: string,
+        _tools: unknown,
+        _abort: unknown,
+        opts?: { taskType?: string },
+      ) => {
+        if (opts?.taskType === 'research-precheck') {
+          return { content: 'not-json', finishReason: 'stop' };
+        }
+        dialogueCalls += 1;
+        expectTurn(
+          system,
+          messages.find((m) => m.content.includes('<session_state readonly=\"true\">')),
+        );
+        return { content: 'ok', finishReason: 'stop' };
+      },
+    );
     const runtime = createWorkflowRuntime({ generate });
     const session = runtime.createSession({ agentName: 'writer', projectPath });
     await runtime.sendMessage({
@@ -87,7 +112,7 @@ describe('Story 2.2 — 设定深化引导段 + coverage 三态段注入', { tim
       content: 'Deepen setting.',
       abortSignal: new AbortController().signal,
     });
-    expect(generate).toHaveBeenCalledOnce();
+    expect(dialogueCalls).toBe(1);
   }
 
   // ── WP-A 深化引导段（system 恒定区常驻，九条协议文案）──
@@ -104,8 +129,8 @@ describe('Story 2.2 — 设定深化引导段 + coverage 三态段注入', { tim
       expect(seg).toContain('设定深化能力（设定助手）');
       expect(seg).toContain('needs_world_anchor');
       // craft 域路由表（CRAFT_TYPE_VOCAB 8 类 slug）+ 查空降级明示。
-      expect(seg).toContain('query_craft');
-      expect(seg).toContain("'jinzhishao'");
+      expect(seg).toContain('search_craft');
+      expect(seg).toContain("'jinshouzhi'");
       expect(seg).toContain("'playbook'");
       expect(seg).toContain('无此域参考');
       // 用途锚（宁缺毋滥）。
@@ -176,7 +201,17 @@ describe('Story 2.2 — 设定深化引导段 + coverage 三态段注入', { tim
     writeProjectYaml({
       name: 'Test',
       scene_graph: {
-        nodes: [scene('s1', ['missing-1', 'missing-2', 'missing-3', 'missing-4', 'missing-5', 'missing-6', 'missing-7'])],
+        nodes: [
+          scene('s1', [
+            'missing-1',
+            'missing-2',
+            'missing-3',
+            'missing-4',
+            'missing-5',
+            'missing-6',
+            'missing-7',
+          ]),
+        ],
         edges: [],
         lines: [],
       },
@@ -223,8 +258,18 @@ describe('Story 2.2 — 设定深化引导段 + coverage 三态段注入', { tim
     });
   });
 
-  it('degraded（scene_graph 缺）→「设定覆盖检查暂不可用」（mirror 结构健康度缺 scene_graph 三态）', async () => {
+  it('合法空项目（scene_graph 缺省）→ 返回筹备空态无假报错；仅非对象损坏态触发「设定覆盖检查暂不可用」', async () => {
     writeProjectYaml({ name: 'Test', asset_cards: [CHAR_CARD] });
+    await runTurn((_system, note) => {
+      expect(note?.content).toContain('无已知设定覆盖缺口');
+      expect(note?.content).not.toContain('设定覆盖检查暂不可用');
+    });
+
+    writeProjectYaml({
+      name: 'Test',
+      scene_graph: 'corrupted-non-object',
+      asset_cards: [CHAR_CARD],
+    });
     await runTurn((_system, note) => {
       expect(note?.content).toContain('设定覆盖检查暂不可用');
     });

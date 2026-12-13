@@ -19,29 +19,33 @@ describe('useToolEvents 章节磁盘派生', () => {
       novelChapters: [],
       openFiles: [],
     } as any);
-    (window as any).orisonDesktop = {
-      onToolEvent: vi.fn((callback) => {
-        emitToolEvent = callback;
-        return vi.fn();
-      }),
-      readDirectory: vi.fn(async () => [
-        {
-          name: 'chapters',
-          path: '/chapters',
-          isDir: true,
-          children: [
-            { name: '第1章.md', path: '/chapters/第1章.md', isDir: false },
-            { name: '第2章.md', path: '/chapters/第2章.md', isDir: false },
-          ],
-        },
-      ]),
-      readFile: vi.fn(async (fullPath: string) => {
-        if (fullPath.endsWith('/第1章.md')) return '# 磁盘标题\n\n第一章正文';
-        if (fullPath.endsWith('/第2章.md')) return '# 新章节\n\n第二章正文';
-        return null;
-      }),
-      syncChaptersMeta: vi.fn(async () => ({ ok: true })),
-      wordCount: vi.fn(async () => 0),
+    (window as any).closureDesktop = {
+      agent: {
+        onToolEvent: vi.fn((callback) => {
+          emitToolEvent = callback;
+          return vi.fn();
+        }),
+      },
+      fs: {
+        readDirectory: vi.fn(async () => [
+          {
+            name: 'chapters',
+            path: '/chapters',
+            isDir: true,
+            children: [
+              { name: '第1章.md', path: '/chapters/第1章.md', isDir: false },
+              { name: '第2章.md', path: '/chapters/第2章.md', isDir: false },
+            ],
+          },
+        ]),
+        readFile: vi.fn(async (fullPath: string) => {
+          if (fullPath.endsWith('/第1章.md')) return '# 磁盘标题\n\n第一章正文';
+          if (fullPath.endsWith('/第2章.md')) return '# 新章节\n\n第二章正文';
+          return null;
+        }),
+        wordCount: vi.fn(async () => 0),
+      },
+      project: { syncChaptersMeta: vi.fn(async () => ({ ok: true })) },
     };
     useAppStore.setState({
       currentProject: { projectId: 'p1', name: 'Manual', path: '/manual-project', type: 'novel' },
@@ -55,7 +59,9 @@ describe('useToolEvents 章节磁盘派生', () => {
           status: 'final',
           summary: '已有摘要',
           summarySource: 'user',
-          sections: [{ id: '第1章_main', sortOrder: 0, contentFile: 'chapters/第1章.md', wordCount: 99 }],
+          sections: [
+            { id: '第1章_main', sortOrder: 0, contentFile: 'chapters/第1章.md', wordCount: 99 },
+          ],
         },
       ],
     } as any);
@@ -83,17 +89,22 @@ describe('useToolEvents 章节磁盘派生', () => {
       await Promise.resolve();
     });
 
-    expect(useAppStore.getState().novelChapters.map((chapter) => chapter.id)).toEqual(['第1章', '第2章']);
+    expect(useAppStore.getState().novelChapters.map((chapter) => chapter.id)).toEqual([
+      '第1章',
+      '第2章',
+    ]);
     expect(useAppStore.getState().novelChapters[0]).toMatchObject({
       title: '用户标题',
       status: 'final',
       summary: '已有摘要',
-      sections: [{ contentFile: 'chapters/第1章.md', wordCount: 10 }],
+      sections: [{ contentFile: 'chapters/第1章.md', wordCount: 9 }],
     });
     expect(useAppStore.getState().novelChapters[1]).toMatchObject({
       title: '新章节',
       status: 'draft',
-      sections: [{ contentFile: 'chapters/第2章.md', wordCount: 9 }],
+      sections: [{ contentFile: 'chapters/第2章.md', wordCount: 8 }],
     });
+    // [D3 #3] file:changed 磁盘派生回写内存时只更新状态而不反向 persist 覆盖 project.yaml
+    expect((window as any).closureDesktop.project.syncChaptersMeta).not.toHaveBeenCalled();
   });
 });

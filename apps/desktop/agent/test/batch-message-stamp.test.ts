@@ -45,11 +45,15 @@ describe('Story 3.5 — batch message stamping（streamMessage/sendMessage）', 
   });
 
   it('活跃批量存在 → assistant 消息盖 batchId=progress（session.messages + 流事件 data）', async () => {
-    const { createWorkflowRuntime } = await import('../src/runtime/workflow');
+    const { createWorkflowRuntime } = await import('./nativeWorkflowFixture');
     const events: Array<{ type: string; data: Record<string, unknown> }> = [];
     const generate = vi.fn(async () => ({ content: '走向单通报', finishReason: 'stop' }));
     const runtime = createWorkflowRuntime({ generate });
-    const session = runtime.createSession({ agentName: 'writer', projectPath, permissionMode: 'auto' });
+    const session = runtime.createSession({
+      agentName: 'writer',
+      projectPath,
+      permissionMode: 'auto',
+    });
     await writeRunningBatch(projectPath, session.id);
 
     await runtime.streamMessage({
@@ -81,10 +85,14 @@ describe('Story 3.5 — batch message stamping（streamMessage/sendMessage）', 
   });
 
   it('无活跃批量 → 消息不盖章（零回归）', async () => {
-    const { createWorkflowRuntime } = await import('../src/runtime/workflow');
+    const { createWorkflowRuntime } = await import('./nativeWorkflowFixture');
     const generate = vi.fn(async () => ({ content: 'ok', finishReason: 'stop' }));
     const runtime = createWorkflowRuntime({ generate });
-    const session = runtime.createSession({ agentName: 'writer', projectPath, permissionMode: 'auto' });
+    const session = runtime.createSession({
+      agentName: 'writer',
+      projectPath,
+      permissionMode: 'auto',
+    });
 
     await runtime.sendMessage({
       sessionId: session.id,
@@ -98,10 +106,14 @@ describe('Story 3.5 — batch message stamping（streamMessage/sendMessage）', 
   });
 
   it('批量 sessionId 不匹配（他 会话）→ 不盖章', async () => {
-    const { createWorkflowRuntime } = await import('../src/runtime/workflow');
+    const { createWorkflowRuntime } = await import('./nativeWorkflowFixture');
     const generate = vi.fn(async () => ({ content: 'ok', finishReason: 'stop' }));
     const runtime = createWorkflowRuntime({ generate });
-    const session = runtime.createSession({ agentName: 'writer', projectPath, permissionMode: 'auto' });
+    const session = runtime.createSession({
+      agentName: 'writer',
+      projectPath,
+      permissionMode: 'auto',
+    });
     await writeRunningBatch(projectPath, 'another-session');
 
     await runtime.sendMessage({

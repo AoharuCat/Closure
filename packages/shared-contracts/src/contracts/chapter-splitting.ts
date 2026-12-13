@@ -49,7 +49,20 @@ const TITLED_TAIL = '(?:(?:[ \\t　]+|[：:、，,·・.．（][ \\t　]*)(?<tit
 const DIRECT_TAIL = '(?:[ \\t　]*(?<title>\\S.*))?$';
 
 /** 第X量词族的量词字表（卷部章回节集话幕场篇辑册——中文主族全覆盖）。 */
-const UNIT_CHARS = ['卷', '部', '章', '回', '节', '集', '话', '幕', '场', '篇', '辑', '册'] as const;
+const UNIT_CHARS = [
+  '卷',
+  '部',
+  '章',
+  '回',
+  '节',
+  '集',
+  '话',
+  '幕',
+  '场',
+  '篇',
+  '辑',
+  '册',
+] as const;
 
 /** 数字系统 × 量词的交叉表（格式族计数主来源）。 */
 const NUMERAL_SYSTEMS = [
@@ -79,9 +92,21 @@ for (const unit of UNIT_CHARS) {
  */
 export const CHAPTER_HEADING_PATTERNS: readonly ChapterHeadingPattern[] = [
   ...UNIT_PATTERNS,
-  { id: 'unit-first', format: '卷一·量词前置', regex: new RegExp(`^[卷部册集辑][0-9０-９${HANZI_NUMERAL_CLASS}]+${TITLED_TAIL}`) },
-  { id: 'bracket-cn', format: '【第X章】', regex: new RegExp(`^【第[${HANZI_NUMERAL_CLASS}0-9０-９]+[卷部章回节]】${DIRECT_TAIL}`) },
-  { id: 'bracket-ascii', format: '[第X章]', regex: new RegExp(`^\\[第[${HANZI_NUMERAL_CLASS}0-9０-９]+[卷部章回节]\\]${DIRECT_TAIL}`) },
+  {
+    id: 'unit-first',
+    format: '卷一·量词前置',
+    regex: new RegExp(`^[卷部册集辑][0-9０-９${HANZI_NUMERAL_CLASS}]+${TITLED_TAIL}`),
+  },
+  {
+    id: 'bracket-cn',
+    format: '【第X章】',
+    regex: new RegExp(`^【第[${HANZI_NUMERAL_CLASS}0-9０-９]+[卷部章回节]】${DIRECT_TAIL}`),
+  },
+  {
+    id: 'bracket-ascii',
+    format: '[第X章]',
+    regex: new RegExp(`^\\[第[${HANZI_NUMERAL_CLASS}0-9０-９]+[卷部章回节]\\]${DIRECT_TAIL}`),
+  },
   // ── 特殊章名族（独立词 + 可选标题尾）──
   { id: 'xuzhang', format: '序章', regex: new RegExp(`^序章${TITLED_TAIL}`) },
   { id: 'xuyan', format: '序言', regex: new RegExp(`^序言${TITLED_TAIL}`) },
@@ -95,24 +120,78 @@ export const CHAPTER_HEADING_PATTERNS: readonly ChapterHeadingPattern[] = [
   { id: 'houji', format: '后记', regex: new RegExp(`^后记${TITLED_TAIL}`) },
   { id: 'zhongzhang', format: '终章', regex: new RegExp(`^终章${TITLED_TAIL}`) },
   { id: 'zuizhongzhang', format: '最终章', regex: new RegExp(`^最终章${TITLED_TAIL}`) },
-  { id: 'fanwai', format: '番外（含番外N/番外篇）', regex: new RegExp(`^番外(?:[0-9０-９一二三四五六七八九十百]*(?:篇|章)?)?${TITLED_TAIL}`) },
-  { id: 'waizhuan', format: '外传', regex: new RegExp(`^外传(?:[0-9０-９一二三四五六七八九十百]*(?:篇|章)?)?${TITLED_TAIL}`) },
-  { id: 'fulu', format: '附录（含附录A/附录三）', regex: new RegExp(`^附录[0-9A-Za-z０-９一二三四五六七八九十]*${TITLED_TAIL}`) },
+  {
+    id: 'fanwai',
+    format: '番外（含番外N/番外篇）',
+    regex: new RegExp(`^番外(?:[0-9０-９一二三四五六七八九十百]*(?:篇|章)?)?${TITLED_TAIL}`),
+  },
+  {
+    id: 'waizhuan',
+    format: '外传',
+    regex: new RegExp(`^外传(?:[0-9０-９一二三四五六七八九十百]*(?:篇|章)?)?${TITLED_TAIL}`),
+  },
+  {
+    id: 'fulu',
+    format: '附录（含附录A/附录三）',
+    regex: new RegExp(`^附录[0-9A-Za-z０-９一二三四五六七八九十]*${TITLED_TAIL}`),
+  },
   { id: 'zhengwen', format: '正文（正文起卷标记）', regex: new RegExp(`^正文${TITLED_TAIL}`) },
   // ── 拉丁/序号族 ──
-  { id: 'chapter-en', format: 'Chapter N', regex: new RegExp(`^(?:[Cc]hapter|CHAPTER)[ \\t]+[0-9０-９IVXivx]+${TITLED_TAIL}`) },
-  { id: 'paren-hanzi', format: '（一）标题', regex: new RegExp(`^[（(][${HANZI_NUMERAL_CLASS}]+[)）]${DIRECT_TAIL}`) },
-  { id: 'paren-arabic', format: '（1）标题', regex: new RegExp(`^[（(][0-9０-９]+[)）]${DIRECT_TAIL}`) },
-  { id: 'cn-dunhao', format: '一、标题（汉字数字加顿号）', regex: new RegExp(`^[一二三四五六七八九十百]+、${DIRECT_TAIL}`) },
-  { id: 'cn-standalone', format: '汉字数字独立行', regex: /^[一二三四五六七八九十百千零〇两]{1,6}$/ },
+  {
+    id: 'chapter-en',
+    format: 'Chapter N',
+    regex: new RegExp(`^(?:[Cc]hapter|CHAPTER)[ \\t]+[0-9０-９IVXivx]+${TITLED_TAIL}`),
+  },
+  {
+    id: 'paren-hanzi',
+    format: '（一）标题',
+    regex: new RegExp(`^[（(][${HANZI_NUMERAL_CLASS}]+[)）]${DIRECT_TAIL}`),
+  },
+  {
+    id: 'paren-arabic',
+    format: '（1）标题',
+    regex: new RegExp(`^[（(][0-9０-９]+[)）]${DIRECT_TAIL}`),
+  },
+  {
+    id: 'cn-dunhao',
+    format: '一、标题（汉字数字加顿号）',
+    regex: new RegExp(`^[一二三四五六七八九十百]+、${DIRECT_TAIL}`),
+  },
+  {
+    id: 'cn-standalone',
+    format: '汉字数字独立行',
+    regex: /^[一二三四五六七八九十百千零〇两]{1,6}$/,
+  },
   { id: 'num-standalone', format: '纯数字独立行', regex: /^[0-9０-９]{1,4}$/ },
   { id: 'shang-zhong-xia', format: '上/中/下', regex: /^[上中下]$/ },
-  { id: 'shang-pian', format: '上篇/中篇/下篇', regex: new RegExp(`^[上中下][篇部卷册集辑]${TITLED_TAIL}`) },
+  {
+    id: 'shang-pian',
+    format: '上篇/中篇/下篇',
+    regex: new RegExp(`^[上中下][篇部卷册集辑]${TITLED_TAIL}`),
+  },
   // ── 日期体/日记体（先于数字加点：dotted 日期「1998.12.1」归日期族，不落 1. 序号族）──
-  { id: 'date-cn', format: '2024年3月5日', regex: new RegExp(`^[0-9０-９]{4}年[0-9０-９]{1,2}月[0-9０-９]{1,2}日${TITLED_TAIL}`) },
-  { id: 'date-iso', format: '2024-03-05', regex: /^[0-9０-９]{4}[-/／．.][0-9０-９]{1,2}[-/／．.][0-9０-９]{1,2}$/ },
-  { id: 'date-diary', format: '3月5日（日记体）', regex: new RegExp(`^[0-9０-９]{1,2}月[0-9０-９]{1,2}日(?:[ \\t\u3000]*(?:星期|周|礼拜)[一二三四五六日天])?${TITLED_TAIL}`) },
-  { id: 'num-dot', format: '1. 标题（数字加点/顿号独立行）', regex: new RegExp(`^[0-9０-９]+[．.、]${DIRECT_TAIL}`) },
+  {
+    id: 'date-cn',
+    format: '2024年3月5日',
+    regex: new RegExp(`^[0-9０-９]{4}年[0-9０-９]{1,2}月[0-9０-９]{1,2}日${TITLED_TAIL}`),
+  },
+  {
+    id: 'date-iso',
+    format: '2024-03-05',
+    regex: /^[0-9０-９]{4}[-/／．.][0-9０-９]{1,2}[-/／．.][0-9０-９]{1,2}$/,
+  },
+  {
+    id: 'date-diary',
+    format: '3月5日（日记体）',
+    regex: new RegExp(
+      `^[0-9０-９]{1,2}月[0-9０-９]{1,2}日(?:[ \\t\u3000]*(?:星期|周|礼拜)[一二三四五六日天])?${TITLED_TAIL}`,
+    ),
+  },
+  {
+    id: 'num-dot',
+    format: '1. 标题（数字加点/顿号独立行）',
+    regex: new RegExp(`^[0-9０-９]+[．.、]${DIRECT_TAIL}`),
+  },
   // ── 罗马数字 ──
   { id: 'roman-latin', format: '罗马数字 I/II/III', regex: /^[IVXLCDM]{1,6}$/ },
   { id: 'roman-unicode', format: '罗马数字 Ⅰ/Ⅱ/Ⅲ', regex: /^[ⅠⅡⅢⅣⅤⅥⅦⅧⅨⅩⅪⅫ]{1,3}$/ },
@@ -155,9 +234,7 @@ function stripAtx(line: string): string {
  * 整行章标匹配：对 trim + 剥 ATX 后的行按表序首个命中返回格式族与标题（标题尾命名组提取，
  * 无标题 = null）。表序即优先级——通用族在前，专形族在后。
  */
-function matchHeadingLine(
-  line: string,
-): { format: string; title: string | null } | null {
+function matchHeadingLine(line: string): { format: string; title: string | null } | null {
   const stripped = stripAtx(line);
   for (const pattern of CHAPTER_HEADING_PATTERNS) {
     const m = pattern.regex.exec(stripped);
@@ -282,7 +359,8 @@ function assessConfidence(text: string, headingStarts: readonly number[]): Split
   for (let i = 1; i < headingStarts.length; i++) gaps.push(headingStarts[i] - headingStarts[i - 1]);
   gaps.push(text.length - headingStarts[hits - 1]);
   const sorted = [...gaps].sort((a, b) => a - b);
-  const median = (sorted[Math.floor(sorted.length / 2)] + sorted[Math.floor((sorted.length - 1) / 2)]) / 2;
+  const median =
+    (sorted[Math.floor(sorted.length / 2)] + sorted[Math.floor((sorted.length - 1) / 2)]) / 2;
   if (gaps.some((g) => g > median * SPLIT_DRIFT_RATIO)) return 'low'; // 大段游离（漏检信号）
   const coverage = 1 - headingStarts[0] / text.length; // 首标题前游离正文占比的补数
   if (coverage < SPLIT_HIGH_COVERAGE) return 'medium';
@@ -298,7 +376,24 @@ function assessConfidence(text: string, headingStarts: readonly number[]): Split
 export const HEADING_CANDIDATE_MAX_CHARS = 30;
 
 /** 行尾是这些字 = 叙述句/引文而非标题（「？」「！」允许——问句/感叹式章题常见，宁多留 LLM 裁）。 */
-const NOT_TITLE_ENDINGS = new Set(['。', '；', '，', '、', '…', '—', '：', ':', ',', ';', '.', '）', ')', '」', '』', '】']);
+const NOT_TITLE_ENDINGS = new Set([
+  '。',
+  '；',
+  '，',
+  '、',
+  '…',
+  '—',
+  '：',
+  ':',
+  ',',
+  ';',
+  '.',
+  '）',
+  ')',
+  '」',
+  '』',
+  '】',
+]);
 
 /** 转场标记（mirror chapter-chunking THEMATIC_BREAK_RE——候选行排除，非章标）。 */
 const THEMATIC_BREAK_RE = /^([-_*])(?:[ \t]*\1){2,}$/;
@@ -329,7 +424,8 @@ export function extractHeadingCandidates(text: string): HeadingCandidate[] {
     const line = lines[i];
     if (line.trimmed === '') continue;
     const stripped = stripAtx(line.trimmed);
-    if (stripped === '' || stripped.startsWith('<!--') || THEMATIC_BREAK_RE.test(stripped)) continue;
+    if (stripped === '' || stripped.startsWith('<!--') || THEMATIC_BREAK_RE.test(stripped))
+      continue;
     if (matchHeadingLine(line.trimmed)) {
       out.push({ lineIndex: line.index, text: stripped });
       continue;

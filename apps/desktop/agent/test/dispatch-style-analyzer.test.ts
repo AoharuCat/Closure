@@ -3,9 +3,10 @@ import { rmBestEffort } from './rmBestEffort';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import yaml from 'js-yaml';
+import * as yaml from 'yaml';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { buildStyleInputMessage, computeStyleStats, renderStyleStatsBlock } from '@orison/shared-contracts';
+import { buildStyleInputMessage } from '@closure/shared-contracts';
+import { computeStyleStats, renderStyleStatsBlock } from '@closure/shared-contracts/agent-tools';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // 风格卡片 MVP A 路（task 08-28-style-card-mvp）：dispatch_style_analyzer 测试
@@ -43,7 +44,6 @@ import { registry } from '../src/tool/registry';
 import { loadAgentPrompt } from '../src/prompt/agentPrompt';
 import { classifyTool, filterToolsForPolicy } from '../src/runtime/toolPolicy';
 import { YAML_AGENT_SLOT } from '../src/runtime/taskModelRouting';
-import { getAgentContract } from '../src/engine/agentContracts';
 import type { SessionMessage, ToolContext } from '../src/types';
 
 registerBuiltinTools();
@@ -58,11 +58,13 @@ function templateVarsOf(template: string): string[] {
 
 /** ≥300 字的片段（非空白字符过 MIN_FRAGMENT_CHARS——工具侧短路不触发）。 */
 const LONG_FRAGMENT =
-  '  夜色像铁。他站在门口，没有进去……\n「你来了。」她说着——灯芯还在抖。' + '雨停了又下，灯灭了又亮。'.repeat(40);
+  '  夜色像铁。他站在门口，没有进去……\n「你来了。」她说着——灯芯还在抖。' +
+  '雨停了又下，灯灭了又亮。'.repeat(40);
 
 /** 第二段结构化片段（两取最近用例）。 */
 const LONG_FRAGMENT_2 =
-  '  雪落了一整夜。他推门进来，抖掉肩上的白。\n「吃了吗。」她问——灶上的火还温着。' + '风停了又起，柴添了又烧。'.repeat(40);
+  '  雪落了一整夜。他推门进来，抖掉肩上的白。\n「吃了吗。」她问——灶上的火还温着。' +
+  '风停了又起，柴添了又烧。'.repeat(40);
 
 /** 分析者返回的典型卡（②节只写标题——统计块由工具机械注入）。 */
 const ANALYZER_CARD = [
@@ -94,8 +96,17 @@ function makeMessage(id: string, role: SessionMessage['role'], content: string):
   return { id, role, content, createdAt: Date.now() };
 }
 
-function makeCtx(sessionId: string, projectPath: string, skillExecutor?: ToolContext['skillExecutor']): ToolContext {
-  return { sessionId, projectPath, abort: new AbortController().signal, ...(skillExecutor ? { skillExecutor } : {}) };
+function makeCtx(
+  sessionId: string,
+  projectPath: string,
+  skillExecutor?: ToolContext['skillExecutor'],
+): ToolContext {
+  return {
+    sessionId,
+    projectPath,
+    abort: new AbortController().signal,
+    ...(skillExecutor ? { skillExecutor } : {}),
+  };
 }
 
 describe('dispatch_style_analyzer — 派发接线 + D4 原文直传（AC5，零参数倒序取最近）', () => {
@@ -122,7 +133,9 @@ describe('dispatch_style_analyzer — 派发接线 + D4 原文直传（AC5，零
     const session = createSession({
       agentName: 'writer',
       projectPath,
-      messages: [makeMessage('msg-fragment-1', 'user', buildStyleInputMessage(LONG_FRAGMENT, notes))],
+      messages: [
+        makeMessage('msg-fragment-1', 'user', buildStyleInputMessage(LONG_FRAGMENT, notes)),
+      ],
     });
     const runAgentWithExplicitSystem = vi.fn().mockResolvedValue({ content: ANALYZER_CARD });
 
@@ -155,9 +168,14 @@ describe('dispatch_style_analyzer — 派发接线 + D4 原文直传（AC5，零
 
     // envelope：create 路径（无既有卡）。
     const meta = result.metadata as {
-      ok: boolean; type: string; settingId: string; created: boolean;
+      ok: boolean;
+      type: string;
+      settingId: string;
+      created: boolean;
       actions: Array<{ op: string; title?: string; content?: string }>;
-      before: string; after: string; summary: string;
+      before: string;
+      after: string;
+      summary: string;
     };
     expect(meta.ok).toBe(true);
     expect(meta.type).toBe('setting_md_patch');
@@ -191,7 +209,10 @@ describe('dispatch_style_analyzer — 派发接线 + D4 原文直传（AC5，零
     });
     const runAgentWithExplicitSystem = vi.fn().mockResolvedValue({ content: ANALYZER_CARD });
 
-    await dispatchStyleAnalyzerTool.execute({}, makeCtx(session.id, projectPath, { runAgentWithExplicitSystem }));
+    await dispatchStyleAnalyzerTool.execute(
+      {},
+      makeCtx(session.id, projectPath, { runAgentWithExplicitSystem }),
+    );
 
     const [, , vars] = runAgentWithExplicitSystem.mock.calls[0]!;
     expect(vars.sourceMaterial).toBe(LONG_FRAGMENT_2);
@@ -207,13 +228,20 @@ describe('dispatch_style_analyzer — 派发接线 + D4 原文直传（AC5，零
       agentName: 'writer',
       projectPath,
       messages: [
-        makeMessage('msg-plain', 'user', `${LONG_FRAGMENT}\n（作者直接在输入框贴的片段——不是结构化提交，不认）`),
+        makeMessage(
+          'msg-plain',
+          'user',
+          `${LONG_FRAGMENT}\n（作者直接在输入框贴的片段——不是结构化提交，不认）`,
+        ),
         makeMessage('msg-assistant-2', 'assistant', ANALYZER_CARD),
       ],
     });
     const dispatch = vi.fn();
 
-    const result = await dispatchStyleAnalyzerTool.execute({}, makeCtx(session.id, projectPath, { runAgentWithExplicitSystem: dispatch }));
+    const result = await dispatchStyleAnalyzerTool.execute(
+      {},
+      makeCtx(session.id, projectPath, { runAgentWithExplicitSystem: dispatch }),
+    );
 
     expect(dispatch).not.toHaveBeenCalled();
     expect(result.output).toContain('request_style_input');
@@ -232,11 +260,17 @@ describe('dispatch_style_analyzer — 派发接线 + D4 原文直传（AC5，零
     const runAgentWithExplicitSystem = vi.fn().mockResolvedValue({ content: ANALYZER_CARD });
     const emit = vi.fn();
 
-    await dispatchStyleAnalyzerTool.execute({}, { ...makeCtx(session.id, projectPath, { runAgentWithExplicitSystem }), emitChildEvent: emit });
+    await dispatchStyleAnalyzerTool.execute(
+      {},
+      { ...makeCtx(session.id, projectPath, { runAgentWithExplicitSystem }), emitChildEvent: emit },
+    );
     expect(runAgentWithExplicitSystem.mock.calls[0]![3]!.emitChildEvent).toBe(emit);
 
     const runAgent2 = vi.fn().mockResolvedValue({ content: ANALYZER_CARD });
-    await dispatchStyleAnalyzerTool.execute({}, makeCtx(session.id, projectPath, { runAgentWithExplicitSystem: runAgent2 }));
+    await dispatchStyleAnalyzerTool.execute(
+      {},
+      makeCtx(session.id, projectPath, { runAgentWithExplicitSystem: runAgent2 }),
+    );
     expect('emitChildEvent' in runAgent2.mock.calls[0]![3]!).toBe(false);
 
     deleteSession(session.id);
@@ -255,7 +289,10 @@ describe('dispatch_style_analyzer — setting_md_patch envelope（既有卡分�
     vi.clearAllMocks();
   });
 
-  function setupSession(messages: SessionMessage[]): { sessionId: string; dispatch: ReturnType<typeof vi.fn> } {
+  function setupSession(messages: SessionMessage[]): {
+    sessionId: string;
+    dispatch: ReturnType<typeof vi.fn>;
+  } {
     const session = createSession({ agentName: 'writer', projectPath, messages });
     const dispatch = vi.fn().mockResolvedValue({ content: ANALYZER_CARD });
     return { sessionId: session.id, dispatch };
@@ -266,12 +303,20 @@ describe('dispatch_style_analyzer — setting_md_patch envelope（既有卡分�
     mkdirSync(path.join(projectPath, 'settings'), { recursive: true });
     writeFileSync(path.join(projectPath, 'settings', 'style.md'), oldCard, 'utf8');
 
-    const { sessionId, dispatch } = setupSession([makeMessage('msg-replace-1', 'user', buildStyleInputMessage(LONG_FRAGMENT))]);
-    const result = await dispatchStyleAnalyzerTool.execute({}, makeCtx(sessionId, projectPath, { runAgentWithExplicitSystem: dispatch }));
+    const { sessionId, dispatch } = setupSession([
+      makeMessage('msg-replace-1', 'user', buildStyleInputMessage(LONG_FRAGMENT)),
+    ]);
+    const result = await dispatchStyleAnalyzerTool.execute(
+      {},
+      makeCtx(sessionId, projectPath, { runAgentWithExplicitSystem: dispatch }),
+    );
     deleteSession(sessionId);
 
     const meta = result.metadata as {
-      type: string; created: boolean; before: string; after: string;
+      type: string;
+      created: boolean;
+      before: string;
+      after: string;
       actions: Array<{ op: string; anchor: { quote: string }; replacement: string }>;
     };
     expect(meta.type).toBe('setting_md_patch');
@@ -294,11 +339,21 @@ describe('dispatch_style_analyzer — setting_md_patch envelope（既有卡分�
     mkdirSync(path.join(projectPath, 'settings'), { recursive: true });
     writeFileSync(path.join(projectPath, 'settings', 'style.md'), oldCard, 'utf8');
 
-    const { sessionId, dispatch } = setupSession([makeMessage('msg-crlf-1', 'user', buildStyleInputMessage(LONG_FRAGMENT))]);
-    const result = await dispatchStyleAnalyzerTool.execute({}, makeCtx(sessionId, projectPath, { runAgentWithExplicitSystem: dispatch }));
+    const { sessionId, dispatch } = setupSession([
+      makeMessage('msg-crlf-1', 'user', buildStyleInputMessage(LONG_FRAGMENT)),
+    ]);
+    const result = await dispatchStyleAnalyzerTool.execute(
+      {},
+      makeCtx(sessionId, projectPath, { runAgentWithExplicitSystem: dispatch }),
+    );
     deleteSession(sessionId);
 
-    const meta = result.metadata as { created: boolean; before: string; after: string; actions: Array<{ op: string; anchor: { quote: string } }> };
+    const meta = result.metadata as {
+      created: boolean;
+      before: string;
+      after: string;
+      actions: Array<{ op: string; anchor: { quote: string } }>;
+    };
     expect(meta.created).toBe(false);
     expect(meta.actions[0]!.op).toBe('replace_span');
     // 锚 = 归一后旧正文（LF）——applySettingMdActions 内部同口径归一，精确命中。
@@ -315,11 +370,20 @@ describe('dispatch_style_analyzer — setting_md_patch envelope（既有卡分�
     mkdirSync(path.join(projectPath, 'settings'), { recursive: true });
     writeFileSync(path.join(projectPath, 'settings', 'style.md'), oldCard, 'utf8');
 
-    const { sessionId, dispatch } = setupSession([makeMessage('msg-empty-body-1', 'user', buildStyleInputMessage(LONG_FRAGMENT))]);
-    const result = await dispatchStyleAnalyzerTool.execute({}, makeCtx(sessionId, projectPath, { runAgentWithExplicitSystem: dispatch }));
+    const { sessionId, dispatch } = setupSession([
+      makeMessage('msg-empty-body-1', 'user', buildStyleInputMessage(LONG_FRAGMENT)),
+    ]);
+    const result = await dispatchStyleAnalyzerTool.execute(
+      {},
+      makeCtx(sessionId, projectPath, { runAgentWithExplicitSystem: dispatch }),
+    );
     deleteSession(sessionId);
 
-    const meta = result.metadata as { created: boolean; after: string; actions: Array<{ op: string; anchor: { quote: string }; insertion: string }> };
+    const meta = result.metadata as {
+      created: boolean;
+      after: string;
+      actions: Array<{ op: string; anchor: { quote: string }; insertion: string }>;
+    };
     expect(meta.created).toBe(false);
     expect(meta.actions[0]!.op).toBe('insert_after');
     expect(meta.actions[0]!.anchor.quote).toBe(oldCard);
@@ -331,12 +395,21 @@ describe('dispatch_style_analyzer — setting_md_patch envelope（既有卡分�
     mkdirSync(path.join(projectPath, 'settings'), { recursive: true });
     writeFileSync(path.join(projectPath, 'settings', 'style.md'), '', 'utf8');
 
-    const { sessionId, dispatch } = setupSession([makeMessage('msg-empty-file-1', 'user', buildStyleInputMessage(LONG_FRAGMENT))]);
-    const result = await dispatchStyleAnalyzerTool.execute({}, makeCtx(sessionId, projectPath, { runAgentWithExplicitSystem: dispatch }));
+    const { sessionId, dispatch } = setupSession([
+      makeMessage('msg-empty-file-1', 'user', buildStyleInputMessage(LONG_FRAGMENT)),
+    ]);
+    const result = await dispatchStyleAnalyzerTool.execute(
+      {},
+      makeCtx(sessionId, projectPath, { runAgentWithExplicitSystem: dispatch }),
+    );
     deleteSession(sessionId);
 
     const meta = result.metadata as {
-      ok: boolean; type: string; created: boolean; before: string; after: string;
+      ok: boolean;
+      type: string;
+      created: boolean;
+      before: string;
+      after: string;
       actions: Array<{ op: string }>;
     };
     expect(meta.ok).toBe(true);
@@ -352,7 +425,12 @@ describe('dispatch_style_analyzer — setting_md_patch envelope（既有卡分�
 
   it('零参 schema：空对象过；LLM 幻觉多传的参数被 strip（片段文本不进参数面）', () => {
     expect(dispatchStyleAnalyzerTool.parameters.safeParse({}).success).toBe(true);
-    expect(dispatchStyleAnalyzerTool.parameters.parse({ sourceMessageId: 'x', fragment: '不该出现的字段' })).toEqual({});
+    expect(
+      dispatchStyleAnalyzerTool.parameters.parse({
+        sourceMessageId: 'x',
+        fragment: '不该出现的字段',
+      }),
+    ).toEqual({});
   });
 });
 
@@ -369,10 +447,17 @@ describe('dispatch_style_analyzer — 材料不足双分支 + 超长上限门（
   });
 
   it('短片段：工具侧短路（零派发）+ 提示 leader 回问', async () => {
-    const session = createSession({ agentName: 'writer', projectPath, messages: [makeMessage('msg-short-1', 'user', buildStyleInputMessage('太短了。'))] });
+    const session = createSession({
+      agentName: 'writer',
+      projectPath,
+      messages: [makeMessage('msg-short-1', 'user', buildStyleInputMessage('太短了。'))],
+    });
     const dispatch = vi.fn();
 
-    const result = await dispatchStyleAnalyzerTool.execute({}, makeCtx(session.id, projectPath, { runAgentWithExplicitSystem: dispatch }));
+    const result = await dispatchStyleAnalyzerTool.execute(
+      {},
+      makeCtx(session.id, projectPath, { runAgentWithExplicitSystem: dispatch }),
+    );
     deleteSession(session.id);
 
     expect(dispatch).not.toHaveBeenCalled();
@@ -384,10 +469,17 @@ describe('dispatch_style_analyzer — 材料不足双分支 + 超长上限门（
   it('超长片段（>100_000 字）：工具侧短路回「片段过长」（零派发，CR-019）', async () => {
     // 11 非空白字符 × 20_000 = 220_000 字（过上限；computeStyleStats 先算——reduce 修复后超大输入安全）。
     const giant = '夜色像铁，灯灭了又亮。'.repeat(20_000);
-    const session = createSession({ agentName: 'writer', projectPath, messages: [makeMessage('msg-long-1', 'user', buildStyleInputMessage(giant))] });
+    const session = createSession({
+      agentName: 'writer',
+      projectPath,
+      messages: [makeMessage('msg-long-1', 'user', buildStyleInputMessage(giant))],
+    });
     const dispatch = vi.fn();
 
-    const result = await dispatchStyleAnalyzerTool.execute({}, makeCtx(session.id, projectPath, { runAgentWithExplicitSystem: dispatch }));
+    const result = await dispatchStyleAnalyzerTool.execute(
+      {},
+      makeCtx(session.id, projectPath, { runAgentWithExplicitSystem: dispatch }),
+    );
     deleteSession(session.id);
 
     expect(dispatch).not.toHaveBeenCalled();
@@ -401,11 +493,24 @@ describe('dispatch_style_analyzer — 材料不足双分支 + 超长上限门（
     const session = createSession({
       agentName: 'writer',
       projectPath,
-      messages: [makeMessage('msg-analyzer-insuff-1', 'user', buildStyleInputMessage(`${LONG_FRAGMENT}\n（作者误贴进正文框的大段说明文字，分析者判定剔除后正文不足。）`))],
+      messages: [
+        makeMessage(
+          'msg-analyzer-insuff-1',
+          'user',
+          buildStyleInputMessage(
+            `${LONG_FRAGMENT}\n（作者误贴进正文框的大段说明文字，分析者判定剔除后正文不足。）`,
+          ),
+        ),
+      ],
     });
-    const dispatch = vi.fn().mockResolvedValue({ content: '材料不足：剔除说明后正文只有 60 字，不足 300——建议提交更长的连续片段。' });
+    const dispatch = vi.fn().mockResolvedValue({
+      content: '材料不足：剔除说明后正文只有 60 字，不足 300——建议提交更长的连续片段。',
+    });
 
-    const result = await dispatchStyleAnalyzerTool.execute({}, makeCtx(session.id, projectPath, { runAgentWithExplicitSystem: dispatch }));
+    const result = await dispatchStyleAnalyzerTool.execute(
+      {},
+      makeCtx(session.id, projectPath, { runAgentWithExplicitSystem: dispatch }),
+    );
     deleteSession(session.id);
 
     expect(result.output).toContain(INSUFFICIENT_MATERIAL_PREFIX);
@@ -450,7 +555,10 @@ describe('dispatch_style_analyzer — 提取失败分支（零参数倒序契约
   it('execute 侧：零命中零派发 + 引导输出（含 request_style_input 指引）', async () => {
     const session = createSession({ agentName: 'writer', projectPath });
     const dispatch = vi.fn();
-    const result = await dispatchStyleAnalyzerTool.execute({}, makeCtx(session.id, projectPath, { runAgentWithExplicitSystem: dispatch }));
+    const result = await dispatchStyleAnalyzerTool.execute(
+      {},
+      makeCtx(session.id, projectPath, { runAgentWithExplicitSystem: dispatch }),
+    );
     expect(dispatch).not.toHaveBeenCalled();
     expect(result.metadata).toMatchObject({ ok: false, reason: 'no-style-input' });
     expect(result.output).toContain('request_style_input');
@@ -471,7 +579,11 @@ describe('dispatch_style_analyzer — graceful（mirror dispatch-planners 降级
   });
 
   it('skillExecutor 缺 → dispatch-unavailable（零派发）', async () => {
-    const session = createSession({ agentName: 'writer', projectPath, messages: [makeMessage('msg-g1', 'user', buildStyleInputMessage(LONG_FRAGMENT))] });
+    const session = createSession({
+      agentName: 'writer',
+      projectPath,
+      messages: [makeMessage('msg-g1', 'user', buildStyleInputMessage(LONG_FRAGMENT))],
+    });
     const result = await dispatchStyleAnalyzerTool.execute({}, makeCtx(session.id, projectPath));
     expect(result.output).toContain('不可用');
     expect(result.metadata).toMatchObject({ ok: false, reason: 'dispatch-unavailable' });
@@ -479,9 +591,16 @@ describe('dispatch_style_analyzer — graceful（mirror dispatch-planners 降级
   });
 
   it('dispatch 抛错 → dispatch-failed（不假成功）', async () => {
-    const session = createSession({ agentName: 'writer', projectPath, messages: [makeMessage('msg-g2', 'user', buildStyleInputMessage(LONG_FRAGMENT))] });
+    const session = createSession({
+      agentName: 'writer',
+      projectPath,
+      messages: [makeMessage('msg-g2', 'user', buildStyleInputMessage(LONG_FRAGMENT))],
+    });
     const dispatch = vi.fn().mockRejectedValue(new Error('network down'));
-    const result = await dispatchStyleAnalyzerTool.execute({}, makeCtx(session.id, projectPath, { runAgentWithExplicitSystem: dispatch }));
+    const result = await dispatchStyleAnalyzerTool.execute(
+      {},
+      makeCtx(session.id, projectPath, { runAgentWithExplicitSystem: dispatch }),
+    );
     expect(result.output).toContain('派发失败');
     expect(result.output).toContain('network down');
     expect(result.metadata).toMatchObject({ ok: false, reason: 'dispatch-failed' });
@@ -489,9 +608,16 @@ describe('dispatch_style_analyzer — graceful（mirror dispatch-planners 降级
   });
 
   it('空返回 → empty-output（不把空串当卡）', async () => {
-    const session = createSession({ agentName: 'writer', projectPath, messages: [makeMessage('msg-g3', 'user', buildStyleInputMessage(LONG_FRAGMENT))] });
+    const session = createSession({
+      agentName: 'writer',
+      projectPath,
+      messages: [makeMessage('msg-g3', 'user', buildStyleInputMessage(LONG_FRAGMENT))],
+    });
     const dispatch = vi.fn().mockResolvedValue({ content: '   ' });
-    const result = await dispatchStyleAnalyzerTool.execute({}, makeCtx(session.id, projectPath, { runAgentWithExplicitSystem: dispatch }));
+    const result = await dispatchStyleAnalyzerTool.execute(
+      {},
+      makeCtx(session.id, projectPath, { runAgentWithExplicitSystem: dispatch }),
+    );
     expect(result.metadata).toMatchObject({ ok: false, reason: 'empty-output' });
     deleteSession(session.id);
   });
@@ -499,7 +625,8 @@ describe('dispatch_style_analyzer — graceful（mirror dispatch-planners 降级
 
 describe('统计块机械注入（第②节——LLM 复述数字漂移防线）', () => {
   it('有标题：该节内容整段替换为注入块（分析者写的杂质被清掉）', () => {
-    const card = '# 风格卡片\n\n## ① 声音画像\n\n画像内容。\n\n## ② 机械统计\n\n分析者不该抄的数字 12345\n\n## ⑬ 节选（few-shot）\n\n```text\n原文\n```\n';
+    const card =
+      '# 风格卡片\n\n## ① 声音画像\n\n画像内容。\n\n## ② 机械统计\n\n分析者不该抄的数字 12345\n\n## ⑬ 节选（few-shot）\n\n```text\n原文\n```\n';
     const stats = '- 字数（非空白字符）：42';
     const injected = injectStyleStatsBlock(card, stats);
     expect(injected).toContain('## ② 机械统计\n\n- 字数（非空白字符）：42');
@@ -511,7 +638,8 @@ describe('统计块机械注入（第②节——LLM 复述数字漂移防线）
   });
 
   it('无②节标题：插在首个节标题之前（卡头之后）——不落卡尾破 14 节序（CR-020）', () => {
-    const card = '# 风格卡片\n\n> 分工注记。\n\n## ① 声音画像\n\n只有画像。\n\n## ⑬ 节选（few-shot）\n\n```text\n原文\n```\n';
+    const card =
+      '# 风格卡片\n\n> 分工注记。\n\n## ① 声音画像\n\n只有画像。\n\n## ⑬ 节选（few-shot）\n\n```text\n原文\n```\n';
     const stats = '- 字数（非空白字符）：7';
     const injected = injectStyleStatsBlock(card, stats);
     expect(injected).toContain('## ② 机械统计（代码预计算）\n\n- 字数（非空白字符）：7');
@@ -531,7 +659,9 @@ describe('统计块机械注入（第②节——LLM 复述数字漂移防线）
   it('无②节标题且无任何节标题：插卡头（# H1）之后（CR-020 兜底第二级）', () => {
     const injected = injectStyleStatsBlock('# 风格卡片\n\n只有一段引言没有节。', 'S');
     expect(injected.indexOf('## ② 机械统计')).toBeGreaterThan(injected.indexOf('# 风格卡片'));
-    expect(injected.indexOf('## ② 机械统计')).toBeLessThan(injected.indexOf('只有一段引言没有节。'));
+    expect(injected.indexOf('## ② 机械统计')).toBeLessThan(
+      injected.indexOf('只有一段引言没有节。'),
+    );
     expect(injected).toContain('只有一段引言没有节。');
   });
 
@@ -620,7 +750,12 @@ describe('统计块机械注入（第②节——LLM 复述数字漂移防线）
   });
 
   it('标题变体（## 2. 机械统计 / ## ②机械统计 / ##②机械统计 无空格形态）同样命中（CR-009 零空白容忍，与 B 路统一）', () => {
-    for (const heading of ['## 2. 机械统计', '## ②机械统计', '##②机械统计', '##②、机械统计（代码）']) {
+    for (const heading of [
+      '## 2. 机械统计',
+      '## ②机械统计',
+      '##②机械统计',
+      '##②、机械统计（代码）',
+    ]) {
       const injected = injectStyleStatsBlock(`# 风格卡片\n\n${heading}\n\n## ⑬ 节选\n`, 'S');
       expect(injected).toContain('S');
       // 命中既有标题走替换路径（保留原标题文本），非兜底补节。
@@ -644,7 +779,11 @@ describe('buildStyleCardActions（action 组装纯函数）', () => {
       expect(plan.ok).toBe(true);
       if (!plan.ok) return;
       expect(plan.created).toBe(true);
-      expect(plan.actions[0]).toMatchObject({ op: 'create_file', title: '风格卡片', type: 'style' });
+      expect(plan.actions[0]).toMatchObject({
+        op: 'create_file',
+        title: '风格卡片',
+        type: 'style',
+      });
     }
   });
 });
@@ -654,10 +793,16 @@ describe('yaml 契约 + CONTRACTS 镜像 + 注册与分类', () => {
     const { system, userTemplate } = await loadAgentPrompt(STYLE_ANALYZER_ROLE);
     expect(system.length).toBeGreaterThan(200);
     expect(userTemplate.length).toBeGreaterThan(50);
-    expect(new Set(templateVarsOf(userTemplate)))
-      .toEqual(new Set(['sourceMaterial', 'styleStats', 'userNote']));
-    expect(new Set(templateVarsOf(userTemplate)))
-      .toEqual(new Set(Object.keys(buildStyleAnalyzerVars({ sourceMaterial: 'x', styleStats: 'y', userNote: 'z' }))));
+    expect(new Set(templateVarsOf(userTemplate))).toEqual(
+      new Set(['sourceMaterial', 'styleStats', 'userNote']),
+    );
+    expect(new Set(templateVarsOf(userTemplate))).toEqual(
+      new Set(
+        Object.keys(
+          buildStyleAnalyzerVars({ sourceMaterial: 'x', styleStats: 'y', userNote: 'z' }),
+        ),
+      ),
+    );
   });
 
   it('system 含方法论要点：九遍扫描 / 宁缺毋滥 / 三段式 / 材料不足 300 字 / 节选 800-2000 / 无工具声明', async () => {
@@ -672,20 +817,10 @@ describe('yaml 契约 + CONTRACTS 镜像 + 注册与分类', () => {
     expect(system).toContain('你没有任何工具可用');
   });
 
-  it('CONTRACTS[] 镜像：条目在、owns/reads 空（mirror route-agent——自由 markdown 卡非链段 state key）', () => {
-    const contract = getAgentContract('style-analyzer-agent');
-    expect(contract).toBeDefined();
-    expect(contract!.owns).toEqual([]);
-    expect(contract!.reads).toEqual([]);
-    expect(contract!.qualityGates).toContain('quotes_verbatim');
-    expect(contract!.must.join(' ')).toContain('三段式');
-    expect(contract!.must.join(' ')).toContain('300');
-  });
-
   it('yaml outputs 无 state_key（CR-017：leader 侧派发子 agent 非链段 state——不指向不存在的 state）', () => {
     const raw = readFileSync(path.join(PROMPTS_DIR, `${STYLE_ANALYZER_ROLE}.yaml`), 'utf8');
     const bomStripped = raw.charCodeAt(0) === 0xfeff ? raw.slice(1) : raw;
-    const contract = yaml.load(bomStripped) as Record<string, unknown>;
+    const contract = yaml.parse(bomStripped) as Record<string, unknown>;
     const outputs = contract.outputs as Record<string, unknown> | undefined;
     expect(outputs).toBeDefined();
     expect(outputs && Object.hasOwn(outputs, 'state_key')).toBe(false);
@@ -697,13 +832,24 @@ describe('yaml 契约 + CONTRACTS 镜像 + 注册与分类', () => {
     expect(YAML_AGENT_SLOT['style-analyzer-agent']).toBe('review-judge');
   });
 
-  it('builtin 注册 + classifyTool=diff（readonly 拦 / suggest 可见）', () => {
+  it('builtin 注册 + classifyTool=diff（非 execution 拦 / execution 可见）', () => {
     expect(registry.get('dispatch_style_analyzer')?.id).toBe('dispatch_style_analyzer');
     expect(classifyTool('dispatch_style_analyzer')).toBe('diff');
-    const readonlyVisible = filterToolsForPolicy({ tools: registry.all(), sessionMode: 'readonly' }).map((t) => t.id);
-    const suggestVisible = filterToolsForPolicy({ tools: registry.all(), sessionMode: 'suggest' }).map((t) => t.id);
+    const readonlyVisible = filterToolsForPolicy({
+      tools: registry.all(),
+      sessionMode: 'readonly',
+    }).map((t) => t.id);
+    const suggestVisible = filterToolsForPolicy({
+      tools: registry.all(),
+      sessionMode: 'suggest',
+    }).map((t) => t.id);
+    const executionVisible = filterToolsForPolicy({
+      tools: registry.all(),
+      sessionMode: 'execution',
+    }).map((t) => t.id);
     expect(readonlyVisible).not.toContain('dispatch_style_analyzer');
-    expect(suggestVisible).toContain('dispatch_style_analyzer');
+    expect(suggestVisible).not.toContain('dispatch_style_analyzer');
+    expect(executionVisible).toContain('dispatch_style_analyzer');
   });
 
   it('MIN_FRAGMENT_CHARS = 300 / MAX_FRAGMENT_CHARS = 100_000（PRD 口径 + CR-019 上限；联动点见常量注记）', () => {
@@ -720,8 +866,9 @@ describe('request_style_input — prompt 参数截断语义（CR-025，C 路同�
     const parsed = tool!.parameters.parse({ prompt: 'a'.repeat(400) }) as { prompt?: string };
     expect(parsed.prompt).toHaveLength(300);
     // 短值原样过。
-    expect((tool!.parameters.parse({ prompt: '请贴一段带对话的原文。' }) as { prompt?: string }).prompt)
-      .toBe('请贴一段带对话的原文。');
+    expect(
+      (tool!.parameters.parse({ prompt: '请贴一段带对话的原文。' }) as { prompt?: string }).prompt,
+    ).toBe('请贴一段带对话的原文。');
     // 空串仍拒（min(1)——空 prompt 是无效值非截断事）。
     expect(tool!.parameters.safeParse({ prompt: '' }).success).toBe(false);
     // 不传可选。

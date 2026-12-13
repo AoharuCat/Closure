@@ -1,50 +1,54 @@
 /**
- * 应用内用量面 IPC（09-12 usage-panel 子5 W3，design §3）。
+ * 应用内用量面 IPC（`usage:overview` / `usage:clear`）与全仓唯一计量 sink 装配点。
  *
- * 两通道（四处同步：ipc.ts enum + OrisonDesktopApi → preload → 本 handler →
- * registerAllIpc 聚合 + securitySurface 白名单）：
- *
- *   usage:overview  聚合读面（单载荷：今日/近7日/累计三窗 + byModel(7日,按
- *                   (modelId,protocol) 折叠) + byTask(7日) + 最近 20 条 +
- *                   retentionDays）。窗口边界 = 本地时区自然日（epoch ms 列 +
- *                   查询侧 JS 算日界——design §2 偏离注记①）。
- *   usage:clear     手动清空全表（确认语义在 UI 侧；模式 A 类型化结果）。
- *
- * 本文件同时是计量 sink 的生产装配点：`installUsageMeteringProduction()`（main/index.ts
- * whenReady 调用，db 打开后 / registerAllIpc 之前——mirror installDeconLlmCoreProduction
- * 时序先例）把协议层 wrapper（model-protocols 两公共入口，先行批已落）的
- * GenerationCallRecord 接到 repository `insertUsageLog` 落行；C3.1 W2b 起同点装配 agent
- * 包桥 turn 计量缝（setBridgeUsageSink → dispatchGenerationCallRecord 适配——B1 桥车道
- * 第 4 计量面，同落本表）。**全仓唯一 sink 装配点**（W4 grep 守门：插桩无第二落点）。
- * C3.2 W3 起同点并列装配月度预算硬线门 `installBudgetGateProduction()`（紧随 sink——
- * setBudgetGate 注入缝，gate 查月累计比对硬线）。
- *
- * ¥ 估算（R2）：单价源 = 子3 per-model `pricing`（readModelConfigFromDisk 与 resolveModel
- * 同一配置面），按 (keyId, modelId) 行组查价——同 modelId 在不同 key 下单价可不同；
- * 折算单源 = shared-contracts `estimateUsageCost`（thinking 按 output 价 / cache_read 回退
- * input 价 / 无价分量不计——本文件不重复口径）。无价行组 estimatedCost ABSENT（不硬造 0，
- * CR-18 同族纪律），UI 隐藏金额列。CR-6：折算结果非有限（手改 pricing 1e999/.inf）同
- * ABSENT——该行不计成本，不渲染 Infinity。
- *
- * retention 治理（R5）：启动期 prune 归 main/index.ts whenReady；本 handler 读面**懒触发**
- * 一次同款 prune（configIpc 保存侧触发点暂缺——读侧懒触发是 implement.md W3 明列的等价
- * 形态：改小 retention 后下次打开面板即生效；clamp 单源 clampUsageRetentionDays）。
+ * - `usage:overview`：今日 / 近7日 / 月 / 累计四窗聚合（本地自然日边界）+ byModel / byTask / 最近 20 条 + 读侧懒 prune。
+ * - `usage:clear`：清空账本（模式 A 类型化返回，db 错误记 warn 不上抛）。
+ * - `installUsageMeteringProduction()`：连接协议层 wrapper 与 agent 桥 turn 计量到 `insertUsageLog`、
+ *   `notifyProviderUsageOutcome` 与 `observeProviderCall`。
+ * - ¥ 估算单源：`readModelConfigFromDisk` 按 `(keyId, modelId)` 查价 + `@closure/shared-contracts:estimateUsageCost`
+ *   （无价或非有限值 ABSENT，不硬造 0 或 Infinity）。
  */
-import { ipcMain } from 'electron';
-import type { BudgetCapsPair, BudgetState, BudgetStatus, ModelConfig, ModelPricing, UsageClearResult, UsageModelBreakdown, UsageModelKeyRow, UsageOverview, UsageWindowTotals } from '@orison/shared-contracts';
-import { clampUsageRetentionDays, estimateUsageCost, normalizeBudgetCaps } from '@orison/shared-contracts';
-import { setBridgeUsageSink } from '@orison/desktop-agent';
-import { dispatchGenerationCallRecord, setBudgetGate, setGenerationUsageSink } from '@orison/model-protocols';
-import type { BudgetGateResult } from '@orison/model-protocols';
+import { BrowserWindow } from 'electron';
+import { observeProviderCall } from '../observability/events';
+import {
+  classifyProviderFailureCategory,
+  emitRuntimeIncident,
+} from '../observability/incidentSink';
+import { getRuntimeIncidentInbox } from '../observability/runtimeIncidentInbox';
+import { defineGuardedIpcDomain } from '../security/guardedIpc';
+import type {
+  ModelConfig,
+  ModelPricing,
+  ModelProtocol,
+  UsageBillingSummary,
+  UsageClearResult,
+  UsageCurrencyCost,
+  UsageModelBreakdown,
+  UsageModelKeyRow,
+  UsageOverview,
+  UsageRecentCall,
+  UsageWindowTotals,
+} from '@closure/shared-contracts';
+import {
+  clampUsageRetentionDays,
+  estimateBillableUsageCost,
+  estimateUsageCost,
+  isCliProtocol,
+} from '@closure/shared-contracts';
+import { setBridgeUsageSink } from '@closure/desktop-agent';
+import type { GenerationCallRecord } from '@closure/model-protocols';
+import { dispatchGenerationCallRecord, setGenerationUsageSink } from '@closure/model-protocols';
 import {
   clearLedger,
   insertUsageLog,
   pruneExpiredLedger,
   recentUsageLogs,
   usageByKeyModelSince,
+  usageBillableByKeyModelSince,
   usageByTaskSince,
 } from '../db/llmUsageLedgerRepository';
-import { readModelConfigFromDisk, readUserPreferencesFromDisk } from './configIpc';
+import type { UsageBillableGroup } from '../db/llmUsageLedgerRepository';
+import { readRedactedModelConfigFromDisk, readUserPreferencesFromDisk } from './configIpc';
 import { getLogger } from '../logger';
 
 /** 最近调用列表缺省条数（design §3：缺省 20；UI 后续要分页再扩参数面）。 */
@@ -71,22 +75,10 @@ export function usageWindowBoundaries(now: number): { today: number; last7d: num
   return { today, last7d: d.getTime() };
 }
 
-/** 本地自然月一日零点 epoch ms（C3.2 W3 月界单源——mirror localMidnightMs，导出供测试锚定）。 */
+/** 本地自然月一日零点 epoch ms（月窗统计单源——mirror localMidnightMs，导出供测试锚定）。 */
 export function localMonthStartMs(now: number): number {
   const d = new Date(now);
   return new Date(d.getFullYear(), d.getMonth(), 1).getTime();
-}
-
-/**
- * 保留窗 × 月窗截断守卫（C3.2 W3）：retention 裁剪口（**mirror pruneExpiredLedger 同一
- * 算术**——`now − days×86400000`，两处同式即同源）晚于本月一日零点 → 月初至裁剪口之间
- * 的行已删，月累计只覆盖保留窗 → 假低（硬线拦截可能偏松）。gate 与面板同源判定本函数；
- * 标注 `windowTruncated: true` + UI 文案「仅覆盖近 N 天」，不静默。裁剪口恰等于月界
- * （=）不算截断（`ts >= monthStart` 全行在窗内）。
- */
-export function isMonthWindowTruncated(retentionDays: number, now: number): boolean {
-  const cutoff = now - clampUsageRetentionDays(retentionDays) * 24 * 60 * 60 * 1000;
-  return cutoff > localMonthStartMs(now);
 }
 
 // ── 聚合组装（窗口汇总 + byModel 折叠 + ¥）──
@@ -95,7 +87,10 @@ export function isMonthWindowTruncated(retentionDays: number, now: number): bool
  * token 分量 null-aware 求和（CR-2）：有任一上报值 → 非空和（NULL 行不贡献）；
  * 行组非空但全程未上报 → null（未知 ≠ 0）；零行 → 0（真零）。
  */
-function sumTokenField(rows: UsageModelKeyRow[], pick: (r: UsageModelKeyRow) => number | null): number | null {
+function sumTokenField(
+  rows: UsageModelKeyRow[],
+  pick: (r: UsageModelKeyRow) => number | null,
+): number | null {
   let sum = 0;
   let reported = false;
   for (const row of rows) {
@@ -117,9 +112,7 @@ function roundToCent(v: number): number {
  * 行组 → 窗口合计（calls/failedCalls 求和；tokens null-aware——见 sumTokenField；
  * ¥ 行组各自精确计价后求和取整——任一行组有价窗口即有 estimatedCost，全无价 → ABSENT）。
  */
-export function foldWindowTotals(
-  rows: UsageModelKeyRow[],
-): UsageWindowTotals {
+export function foldWindowTotals(rows: UsageModelKeyRow[]): UsageWindowTotals {
   const totals: UsageWindowTotals = {
     calls: rows.reduce((n, r) => n + r.calls, 0),
     failedCalls: rows.reduce((n, r) => n + r.failedCalls, 0),
@@ -128,6 +121,7 @@ export function foldWindowTotals(
     thinkingTokens: sumTokenField(rows, (r) => r.thinkingTokens),
     cacheReadTokens: sumTokenField(rows, (r) => r.cacheReadTokens),
     totalTokens: sumTokenField(rows, (r) => r.totalTokens),
+    ...billingField(mergeBilling(rows.flatMap((row) => (row.billing ? [row.billing] : [])))),
   };
   let costSum = 0;
   let hasCost = false;
@@ -179,15 +173,102 @@ export function foldModelRows(rows: UsageModelKeyRow[]): UsageModelBreakdown[] {
  * 静默降级为「全无价」（¥ 面隐藏而非整页红——mirror readModelConfigFromDisk 的
  * lenient 语义）；单次 overview 调用内查一次建 Map。
  */
-function buildPricingLookup(): (keyId: string, modelId: string) => ModelPricing | undefined {
+function buildPricingLookup(): (
+  keyId: string,
+  modelId: string,
+  protocol: ModelProtocol,
+) => ModelPricing | undefined {
   let config: ModelConfig;
   try {
-    config = readModelConfigFromDisk();
+    config = readRedactedModelConfigFromDisk();
   } catch {
     return () => undefined;
   }
   const keyById = new Map(config.keys.map((k) => [k.id, k]));
-  return (keyId, modelId) => keyById.get(keyId)?.models.find((m) => m.id === modelId)?.pricing;
+  return (keyId, modelId, protocol) => {
+    const key = keyById.get(keyId);
+    return key?.protocol === protocol
+      ? key.models.find((m) => m.id === modelId)?.pricing
+      : undefined;
+  };
+}
+
+function billingField(billing: UsageBillingSummary | undefined): { billing?: UsageBillingSummary } {
+  return billing === undefined ? {} : { billing };
+}
+
+function mergeBilling(summaries: UsageBillingSummary[]): UsageBillingSummary | undefined {
+  if (summaries.length === 0) return undefined;
+  const currencies = new Map<string, UsageCurrencyCost>();
+  let unpricedCalls = 0;
+  for (const summary of summaries) {
+    unpricedCalls += summary.unpricedCalls;
+    for (const cost of summary.byCurrency) {
+      const key = `${cost.currency}:${cost.usageMeasurement}`;
+      const previous = currencies.get(key);
+      currencies.set(
+        key,
+        previous
+          ? {
+              ...cost,
+              calls: previous.calls + cost.calls,
+              knownSubtotal: previous.knownSubtotal + cost.knownSubtotal,
+              complete: previous.complete && cost.complete,
+              missingUnits: [...new Set([...previous.missingUnits, ...cost.missingUnits])],
+            }
+          : { ...cost },
+      );
+    }
+  }
+  return {
+    byCurrency: [...currencies.values()].sort(
+      (a, b) =>
+        a.currency.localeCompare(b.currency) ||
+        a.usageMeasurement.localeCompare(b.usageMeasurement),
+    ),
+    unpricedCalls,
+  };
+}
+
+export function priceBillableGroup(
+  row: UsageBillableGroup,
+  pricing: ModelPricing | undefined,
+): UsageBillingSummary | undefined {
+  if (isCliProtocol(row.protocol)) return undefined;
+  // Pure legacy records stay exclusively in the historical token/¥ projection.
+  if (!pricing?.components || !pricing.currency) {
+    return row.measurement === null ? undefined : { byCurrency: [], unpricedCalls: row.calls };
+  }
+  // The estimator needs a measurement discriminator; for the all-NULL group its
+  // counters remain absent and the output explicitly retains 'unknown'.
+  const estimate = estimateBillableUsageCost(
+    { measurement: row.measurement ?? 'actual', ...row.counts },
+    {
+      currency: pricing.currency,
+      components: pricing.components,
+    },
+  );
+  const missingUnits = pricing.components
+    .filter(
+      (component) =>
+        component.amount !== 0 &&
+        (row.missingUnits.includes(component.unit) ||
+          estimate.missingUnits.includes(component.unit)),
+    )
+    .map((component) => component.unit);
+  return {
+    unpricedCalls: 0,
+    byCurrency: [
+      {
+        currency: estimate.currency,
+        usageMeasurement: row.measurement ?? 'unknown',
+        calls: row.calls,
+        knownSubtotal: estimate.knownSubtotal,
+        complete: missingUnits.length === 0,
+        missingUnits,
+      },
+    ],
+  };
 }
 
 /**
@@ -195,12 +276,58 @@ function buildPricingLookup(): (keyId: string, modelId: string) => ModelPricing 
  * CR-6：折算结果非有限（手改 pricing 1e999/.inf → Infinity/NaN）同 ABSENT——该行
  * 不计成本，不向下游渲染 Infinity。
  */
-function attachRowCosts(rows: UsageModelKeyRow[]): UsageModelKeyRow[] {
-  const pricingFor = buildPricingLookup();
+function attachRowCosts(
+  rows: UsageModelKeyRow[],
+  pricingFor = buildPricingLookup(),
+): UsageModelKeyRow[] {
   return rows.map((row) => {
-    const cost = estimateUsageCost(row, pricingFor(row.keyId, row.modelId));
+    const pricing = pricingFor(row.keyId, row.modelId, row.protocol);
+    const cost = pricing?.components ? undefined : estimateUsageCost(row, pricing);
     return cost !== undefined && Number.isFinite(cost) ? { ...row, estimatedCost: cost } : row;
   });
+}
+
+function windowRows(
+  since: number,
+  pricingFor: ReturnType<typeof buildPricingLookup>,
+): UsageModelKeyRow[] {
+  const grouped = new Map<string, UsageBillingSummary[]>();
+  const identity = (row: { keyId: string; modelId: string; protocol: ModelProtocol }) =>
+    JSON.stringify([row.keyId, row.modelId, row.protocol]);
+  for (const group of usageBillableByKeyModelSince(since)) {
+    const billing = priceBillableGroup(
+      group,
+      pricingFor(group.keyId, group.modelId, group.protocol),
+    );
+    if (billing) {
+      const key = identity(group);
+      grouped.set(key, [...(grouped.get(key) ?? []), billing]);
+    }
+  }
+  return attachRowCosts(usageByKeyModelSince(since), pricingFor).map((row) => ({
+    ...row,
+    ...billingField(mergeBilling(grouped.get(identity(row)) ?? [])),
+  }));
+}
+
+function recentWithBilling(
+  row: UsageRecentCall,
+  pricingFor: ReturnType<typeof buildPricingLookup>,
+): UsageRecentCall {
+  const summary = priceBillableGroup(
+    {
+      keyId: row.keyId,
+      modelId: row.modelId,
+      protocol: row.protocol,
+      calls: 1,
+      measurement: row.billableUsage?.measurement ?? null,
+      counts: row.billableUsage ?? {},
+      missingUnits: [],
+    },
+    pricingFor(row.keyId, row.modelId, row.protocol),
+  );
+  const cost = summary?.byCurrency[0];
+  return cost ? { ...row, billing: cost } : row;
 }
 
 /** 当前 retention（读侧 lenient：preferences 键缺席/带外 → clamp 回默认带内值）。 */
@@ -212,77 +339,26 @@ export function currentUsageRetentionDays(): number {
   }
 }
 
-/** overview 组装核心（handler 与测试共用同一实现——零复制粘贴）。 */
+/** overview 组装核心（handler 与测试共用同一实现——零复制粘贴）。纯只读本地用量/Token 统计。 */
 export function buildUsageOverview(): UsageOverview {
   // 懒触发 prune（R5 读侧形态，见文件头注记）：typically 0 行删除，幂等无害。
   pruneExpiredLedger(currentUsageRetentionDays());
   const now = Date.now();
   const { today, last7d } = usageWindowBoundaries(now);
-  const todayRows = attachRowCosts(usageByKeyModelSince(today));
-  const last7dRows = attachRowCosts(usageByKeyModelSince(last7d));
-  const totalRows = attachRowCosts(usageByKeyModelSince(0));
-  const monthRows = attachRowCosts(usageByKeyModelSince(localMonthStartMs(now)));
-  const budget = buildBudgetStatus(now);
+  const pricingFor = buildPricingLookup();
+  const todayRows = windowRows(today, pricingFor);
+  const last7dRows = windowRows(last7d, pricingFor);
+  const totalRows = windowRows(0, pricingFor);
+  const monthRows = windowRows(localMonthStartMs(now), pricingFor);
   return {
     today: foldWindowTotals(todayRows),
     last7d: foldWindowTotals(last7dRows),
     total: foldWindowTotals(totalRows),
-    // C3.2 W3 additive：月窗合计 + 预算状态（无双线配置 → budget 键 ABSENT——CR-4
-    // 条件展开，「键不在 = 未设」单一形态，旧渲染端零崩）。
     month: foldWindowTotals(monthRows),
-    ...(budget !== undefined ? { budget } : {}),
     byModel: foldModelRows(last7dRows),
     byTask: usageByTaskSince(last7d),
-    recent: recentUsageLogs(USAGE_RECENT_LIMIT),
+    recent: recentUsageLogs(USAGE_RECENT_LIMIT).map((row) => recentWithBilling(row, pricingFor)),
     retentionDays: currentUsageRetentionDays(),
-  };
-}
-
-// ── 月度预算（C3.2 W3：软警硬拦——口径与面板同管线零第二口径）──
-
-/**
- * 月累计 ¥（与 overview 同管线：usageByKeyModelSince(月界) → attachRowCosts → 行组
- * estimatedCost 求和取整）。无价行不计入（无价即不可估，不硬造——CR-18 同族）；
- * CLI/未配价调用因此自然不推动累计、不被拦（零特判）。
- */
-export function monthSpentCny(now: number): number {
-  const rows = attachRowCosts(usageByKeyModelSince(localMonthStartMs(now)));
-  let sum = 0;
-  for (const row of rows) {
-    if (row.estimatedCost !== undefined) sum += row.estimatedCost;
-  }
-  return roundToCent(sum);
-}
-
-/**
- * 预算状态组装（overview.budget 与 gate 判定同源）：双线全未配置 → undefined。
- * 偏好读失败 = 不设（gate 侧同款放行语义）。state：spent ≥ hard → 'hard'（hard 优先——
- * 同刻过两线只报最严态）；≥ soft → 'soft'；else 'ok'。soft > hard 病态已由读路径钳平，
- * 此处 normalizeBudgetCaps 再钳一道（防御手改直读盘面绕过 readUserPreferences 的消费面）。
- */
-export function buildBudgetStatus(now: number): BudgetStatus | undefined {
-  let caps: BudgetCapsPair;
-  try {
-    const prefs = readUserPreferencesFromDisk();
-    caps = normalizeBudgetCaps(prefs.budgetSoftCny, prefs.budgetHardCny);
-  } catch {
-    return undefined;
-  }
-  if (caps.softCny === undefined && caps.hardCny === undefined) return undefined;
-  const spent = monthSpentCny(now);
-  const state: BudgetState =
-    caps.hardCny !== undefined && spent >= caps.hardCny
-      ? 'hard'
-      : caps.softCny !== undefined && spent >= caps.softCny
-        ? 'soft'
-        : 'ok';
-  const retentionDays = currentUsageRetentionDays();
-  return {
-    ...(caps.softCny !== undefined ? { softCny: caps.softCny } : {}),
-    ...(caps.hardCny !== undefined ? { hardCny: caps.hardCny } : {}),
-    state,
-    monthSpentCny: spent,
-    ...(isMonthWindowTruncated(retentionDays, now) ? { windowTruncated: true } : {}),
   };
 }
 
@@ -298,45 +374,92 @@ export function buildBudgetStatus(now: number): BudgetStatus | undefined {
  * 缺字段/类型漂移 typecheck 即红）。桥行与协议层行同走 dispatch → insertUsageLog →
  * closure_llm_log 单一落库面——无平行发射点、无第二落库写入方。
  */
-export function installUsageMeteringProduction(): void {
-  setGenerationUsageSink(insertUsageLog);
-  setBridgeUsageSink(dispatchGenerationCallRecord);
-}
+const INTERNAL_OVERFLOW_COMPACTION_HANDOFF_RE =
+  /(?:cli-acp-input-transfer-unqualified|cli-acp-native-compaction-required|cli-acp-context-reset|native\s+compaction\s+required)/i;
 
 /**
- * C3.2 W3：月度预算硬线 gate 生产装配（main/index.ts whenReady **紧随 sink 装配**；
- * 全仓唯一装配点——W4 grep 守门同族）。闭包每次现读偏好（改上限即时生效——mirror
- * taskModelRouting per-call fresh read 语义）+ hardCny 有值才查月累计比对。gate 自身
- * 任何错误（偏好读失败 / db 读失败）→ 放行 + 结构化 warn（best-effort 降级——gate 故障
- * 不得杀生成；checkBudgetGate 侧另有一层兜底 catch）。未装配 = wrapper 前置门恒放行
- * （字节级无 gate 现行为，回滚形态见 design §4）。
+ * 识别 Closure 本地主动中断以交由 PiDurable 自动溢出压缩后重试的内部交接信号。
+ * 仅限未归入具体外部故障族（auth/quota/timeout/network/server/budget/program/interrupted）
+ * 的记录，严禁吞掉真实外部服务或未知异常。
  */
-export function installBudgetGateProduction(): void {
-  setBudgetGate((): BudgetGateResult => {
-    try {
-      const prefs = readUserPreferencesFromDisk();
-      const { hardCny } = normalizeBudgetCaps(prefs.budgetSoftCny, prefs.budgetHardCny);
-      if (hardCny === undefined) return { allowed: true };
-      const spent = monthSpentCny(Date.now());
-      if (spent >= hardCny) return { allowed: false, spentCny: spent, hardCapCny: hardCny };
-      return { allowed: true };
-    } catch (err) {
-      getLogger().warn(
-        { err: err instanceof Error ? err.message : String(err) },
-        'budget gate evaluation failed (allowing call — best-effort enforcement)',
-      );
-      return { allowed: true };
-    }
+export function isInternalOverflowCompactionHandoffRecord(
+  record: Pick<GenerationCallRecord, 'success' | 'errorKind' | 'errorMessage'>,
+): boolean {
+  if (record.success) return false;
+  if (
+    record.errorKind !== undefined &&
+    record.errorKind !== 'other' &&
+    record.errorKind !== 'overflow'
+  ) {
+    return false;
+  }
+  return (
+    typeof record.errorMessage === 'string' &&
+    INTERNAL_OVERFLOW_COMPACTION_HANDOFF_RE.test(record.errorMessage)
+  );
+}
+
+function hasLiveRendererWindow(): boolean {
+  if (typeof BrowserWindow?.getAllWindows !== 'function') return false;
+  return BrowserWindow.getAllWindows().some(
+    (win) => !win.isDestroyed() && !win.webContents.isDestroyed(),
+  );
+}
+
+export function notifyProviderUsageOutcome(record: GenerationCallRecord): boolean {
+  const internalHandoff = isInternalOverflowCompactionHandoffRecord(record);
+  const health = getRuntimeIncidentInbox().recordProviderOutcome({
+    success: record.success,
+    errorKind: record.errorKind,
+    errorMessage: record.errorMessage,
+    internalCompactionHandoff: internalHandoff,
   });
+  if (record.success || internalHandoff) return false;
+  const category = classifyProviderFailureCategory(record.errorKind, record.errorMessage, false);
+  if (!category) return false;
+  const isImmediate = category !== 'provider' && category !== 'timeout';
+  if (!isImmediate && record.errorKind !== 'server' && !health.open) return false;
+  const tier = isImmediate || health.open ? 'D' : 'C';
+  const emitted = emitRuntimeIncident({
+    subsystem: 'provider',
+    category,
+    tier,
+    title: `模型服务异常（${category}）`,
+    summary: record.errorMessage?.trim() || `模型调用失败（${record.errorKind ?? category}）`,
+    ...(record.errorKind ? { errorCode: record.errorKind } : {}),
+    ...(record.errorMessage ? { errorMessage: record.errorMessage } : {}),
+    ...(record.sessionId ? { sessionId: record.sessionId } : {}),
+    providerId: record.protocol,
+    modelId: record.modelId,
+  });
+  return tier === 'D' && emitted && hasLiveRendererWindow();
+}
+
+export function installUsageMeteringProduction(): void {
+  setGenerationUsageSink((record) => {
+    insertUsageLog(record);
+    const internalHandoff = isInternalOverflowCompactionHandoffRecord(record);
+    const handledInline = notifyProviderUsageOutcome(record) && Boolean(record.sessionId?.trim());
+    observeProviderCall({
+      success: record.success,
+      errorKind: record.errorKind,
+      errorMessage: record.errorMessage,
+      latencyMs: record.latencyMs,
+      ...(internalHandoff ? { internalCompactionHandoff: true } : {}),
+      ...(handledInline ? { handledInline: true } : {}),
+    });
+  });
+  setBridgeUsageSink(dispatchGenerationCallRecord);
 }
 
 // ── 注册（registerAllIpc 恰一次；纯 machine 级读写，无窗口面无 pathGuard 面）──
 
 export function registerUsageIpc(): void {
+  const domain = defineGuardedIpcDomain({ domain: 'usage', idempotent: false, syncPrecheck: true });
   // CR-8（09-12 子5 CR 批）：overview 读路径内含懒 prune **写**——db 锁/损坏时守卫
   // 对齐 usage:clear（catch + warn 留日志，不留零日志 generic 错误）。上抛保持 renderer
   // 契约不变（fetchUsageOverview 的 catch 把 rejection 归 null → 错误态）。
-  ipcMain.handle('usage:overview', (): UsageOverview => {
+  domain.handle('usage:overview', (): UsageOverview => {
     try {
       return buildUsageOverview();
     } catch (err) {
@@ -348,7 +471,7 @@ export function registerUsageIpc(): void {
     }
   });
 
-  ipcMain.handle('usage:clear', (): UsageClearResult => {
+  domain.handle('usage:clear', (): UsageClearResult => {
     try {
       return { ok: true, deleted: clearLedger() };
     } catch (err) {

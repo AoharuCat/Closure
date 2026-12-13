@@ -1,16 +1,22 @@
 import { createHash } from 'node:crypto';
 import { rmBestEffort } from './rmBestEffort';
+import {
+  bindTestGlobalMaterialOwner,
+  type BoundTestGlobalMaterialOwner,
+} from './helpers/bindTestGlobalMaterialOwner';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { Material } from '@orison/shared-contracts';
-import { deconStylePayloadSchema } from '@orison/shared-contracts';
-import { parseStyleSections } from '@orison/desktop-agent';
+import type { Material } from '@closure/shared-contracts';
+import { deconStylePayloadSchema } from '@closure/shared-contracts';
+import { parseStyleSections } from '@closure/desktop-agent';
 
 // E10.3b W3b：P4 风格维测试——纯函数面（stats 渲染数字单源 / 节选 800-2000 选段 / 抽样段
 // 首中尾+高潮对照 / 节解析容错 / 14 节标题与 agent parseStyleSections 键对齐）+ db 编排面
 // （payload+report 双落 / 契约往返 / 断点零重调 / p3b 原料缺失诚实挂起）。ABI 门控 +
 // throwaway home（mirror deconP3Label.test.ts）。
 
-const TEST_HOME = vi.hoisted(() => process.cwd() + (process.platform === 'win32' ? '\\' : '/') + 'test-tmp-decon-p4style');
+const TEST_HOME = vi.hoisted(
+  () => process.cwd() + (process.platform === 'win32' ? '\\' : '/') + 'test-tmp-decon-p4style',
+);
 
 // home 单源 = os.homedir()：与 electron getPath mock 同一 TEST_HOME——真 ~/.orison 零触碰。
 vi.mock('node:os', async (importOriginal) => {
@@ -33,11 +39,15 @@ vi.mock('../main/ipc/modelGatewayIpc', () => ({
     throw new Error('resolveModel should not be called');
   },
 }));
-vi.mock('@orison/model-protocols', () => ({ generateText: vi.fn(), generateEmbeddings: vi.fn() }));
+vi.mock('@closure/model-protocols', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@closure/model-protocols')>()),
+  generateText: vi.fn(),
+  generateEmbeddings: vi.fn(),
+}));
 // 注意：@orison/desktop-agent 的 parseStyleSections 是真实现消费（键对齐断言）——只 mock
 // resolveTaskModel/assignmentThinkingControl（deconLlmCore 依赖面）。
-vi.mock('@orison/desktop-agent', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('@orison/desktop-agent')>();
+vi.mock('@closure/desktop-agent', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@closure/desktop-agent')>();
   return { ...actual, resolveTaskModel: vi.fn(), assignmentThinkingControl: vi.fn() };
 });
 
@@ -71,7 +81,12 @@ import {
   runDeconP4Style,
   selectDeconStyleExcerpt,
 } from '../main/decon/p4Style';
-import type { DeconArc, DeconChapterLabels, DeconStatsPayload, DeconStylePayload } from '@orison/shared-contracts';
+import type {
+  DeconArc,
+  DeconChapterLabels,
+  DeconStatsPayload,
+  DeconStylePayload,
+} from '@closure/shared-contracts';
 
 let sqliteUsable = true;
 try {
@@ -82,7 +97,10 @@ try {
   sqliteUsable = false;
 }
 
-function clean() {
+let globalOwner: BoundTestGlobalMaterialOwner | undefined;
+async function clean() {
+  await globalOwner?.close();
+  globalOwner = undefined;
   closeDb();
   resetSqliteVecState();
   rmBestEffort(TEST_HOME);
@@ -112,7 +130,10 @@ const STYLE_BODIES = [
   ].join('\n\n'),
 ];
 
-function composeFixture(bodies: readonly string[]): { derived: string; chapters: Material['chapters'] } {
+function composeFixture(bodies: readonly string[]): {
+  derived: string;
+  chapters: Material['chapters'];
+} {
   const normalized = bodies.join('\n\n');
   let off = 0;
   const boundaries = bodies.map((body, i) => {
@@ -144,7 +165,10 @@ function sha(content: string): string {
 
 const DERIVED_HASH = sha(DERIVED);
 const NOW = new Date('2026-09-05T15:00:00.000Z');
-const jobDeps = () => ({ readCurrentFingerprints: () => ({ materialContentHash: CONTENT_HASH, derivedHash: DERIVED_HASH }), now: () => NOW });
+const jobDeps = () => ({
+  readCurrentFingerprints: () => ({ materialContentHash: CONTENT_HASH, derivedHash: DERIVED_HASH }),
+  now: () => NOW,
+});
 
 function mkMaterial(): Material {
   return {
@@ -188,13 +212,27 @@ function blockOf(chapterIndex: number, k: number): number {
 
 function spanOf(chapterIndex: number, k: number) {
   const bi = blockOf(chapterIndex, k);
-  return { chapterIndex, charStart: BLOCKS[bi]!.start, charEnd: BLOCKS[bi]!.end, paraStart: bi, paraEnd: bi + 1 };
+  return {
+    chapterIndex,
+    charStart: BLOCKS[bi]!.start,
+    charEnd: BLOCKS[bi]!.end,
+    paraStart: bi,
+    paraEnd: bi + 1,
+  };
 }
 
 const LABELS_BY_CHAPTER = new Map<number, DeconChapterLabels>([
   [
     0,
-    { hooks: [], transitions: [], emotionalBeats: [], plotPhase: null, highlightSpans: [spanOf(0, 1)], expositionSpans: [], arcBoundary: null },
+    {
+      hooks: [],
+      transitions: [],
+      emotionalBeats: [],
+      plotPhase: null,
+      highlightSpans: [spanOf(0, 1)],
+      expositionSpans: [],
+      arcBoundary: null,
+    },
   ],
   [
     1,
@@ -237,7 +275,17 @@ const STATS_PAYLOAD: DeconStatsPayload = {
   styleStats: STYLE_STATS,
 };
 
-const ARCS: DeconArc[] = [{ index: 0, title: null, fromChapter: 0, toChapter: 2, chapterCount: 3, charCount: DERIVED.length, origin: 'single' }];
+const ARCS: DeconArc[] = [
+  {
+    index: 0,
+    title: null,
+    fromChapter: 0,
+    toChapter: 2,
+    chapterCount: 3,
+    charCount: DERIVED.length,
+    origin: 'single',
+  },
+];
 
 /** 全空打标（零爽点/零钩/零拍——合法 P3a 输出形态）。 */
 const EMPTY_LABELS: DeconChapterLabels = {
@@ -258,15 +306,16 @@ const LLM_SECTIONS_JSON = JSON.stringify({
   },
 });
 
-beforeAll(() => {
+beforeAll(async () => {
   if (sqliteUsable) {
     rmBestEffort(TEST_HOME);
     getDb();
+    globalOwner = await bindTestGlobalMaterialOwner(TEST_HOME);
   }
 });
 
-afterAll(() => {
-  clean();
+afterAll(async () => {
+  await clean();
 });
 
 const maybe = sqliteUsable ? describe : describe.skip;
@@ -347,9 +396,21 @@ describe('collectDeconStyleSamples（抽样段——每弧首/中/尾 + 高潮�
   const chShort = (ci: number): string => deconChapterShortLabel(HEADINGS.get(ci), ci);
 
   it('单弧 → 首/中/尾章样本 + 高潮对照段；总上限裁剪计数', () => {
-    const { samples, droppedForCap } = collectDeconStyleSamples(DERIVED, BLOCKS, FIXTURE.chapters, ARCS, LABELS_BY_CHAPTER, chShort);
+    const { samples, droppedForCap } = collectDeconStyleSamples(
+      DERIVED,
+      BLOCKS,
+      FIXTURE.chapters,
+      ARCS,
+      LABELS_BY_CHAPTER,
+      chShort,
+    );
     expect(samples.map((s) => s.label)).toEqual(
-      expect.arrayContaining(['弧 0-2 章 · 第 1 章（弧首）', '弧 0-2 章 · 第 2 章（弧中）', '弧 0-2 章 · 第 3 章（弧尾）', '高潮对照 · 第 1 章（爽点段峰值章）']),
+      expect.arrayContaining([
+        '弧 0-2 章 · 第 1 章（弧首）',
+        '弧 0-2 章 · 第 2 章（弧中）',
+        '弧 0-2 章 · 第 3 章（弧尾）',
+        '高潮对照 · 第 1 章（爽点段峰值章）',
+      ]),
     );
     expect(droppedForCap).toBe(0);
     expect(samples[0]?.text.length).toBeGreaterThan(0);
@@ -379,7 +440,14 @@ describe('collectDeconStyleSamples（抽样段——每弧首/中/尾 + 高潮�
       origin: 'single',
     }));
     // 合成章无 title/章标行——标签函数本测试不断言，给确定性占位即可。
-    const { samples, droppedForCap } = collectDeconStyleSamples(longDerived, longBlocks, chapters, manyArcs, LABELS_BY_CHAPTER, (ci) => `第 ${ci + 1} 章`);
+    const { samples, droppedForCap } = collectDeconStyleSamples(
+      longDerived,
+      longBlocks,
+      chapters,
+      manyArcs,
+      LABELS_BY_CHAPTER,
+      (ci) => `第 ${ci + 1} 章`,
+    );
     const total = samples.reduce((s, x) => s + x.text.length, 0);
     expect(total).toBeLessThanOrEqual(DECON_P4_STYLE_SAMPLES_TOTAL_CAP);
     expect(samples.length).toBeGreaterThan(0);
@@ -387,8 +455,17 @@ describe('collectDeconStyleSamples（抽样段——每弧首/中/尾 + 高潮�
   });
 
   it('全书零爽点段打标（合法 P3a 输入）→ 高潮对照诚实跳过不崩（W7 集成验收发现的空 reduce 修复）', () => {
-    const emptyLabels = new Map<number, DeconChapterLabels>(FIXTURE.chapters.map((c) => [c.index, EMPTY_LABELS]));
-    const { samples, droppedForCap } = collectDeconStyleSamples(DERIVED, BLOCKS, FIXTURE.chapters, ARCS, emptyLabels, chShort);
+    const emptyLabels = new Map<number, DeconChapterLabels>(
+      FIXTURE.chapters.map((c) => [c.index, EMPTY_LABELS]),
+    );
+    const { samples, droppedForCap } = collectDeconStyleSamples(
+      DERIVED,
+      BLOCKS,
+      FIXTURE.chapters,
+      ARCS,
+      emptyLabels,
+      chShort,
+    );
     // 弧首/中/尾样本照出；高潮对照段无峰值可取——跳过（无「高潮对照」标签），不 throw。
     expect(samples.map((s) => s.label)).toEqual(
       expect.arrayContaining(['弧 0-2 章 · 第 1 章（弧首）', '弧 0-2 章 · 第 3 章（弧尾）']),
@@ -407,24 +484,70 @@ describe('collectDeconStyleSamples（抽样段——每弧首/中/尾 + 高潮�
     ];
     const derived = parts.join('');
     const blocks = splitParagraphBlocks(derived);
-    const chapters: Array<{ index: number; title: string | null; charStart: number; charEnd: number }> = [];
+    const chapters: Array<{
+      index: number;
+      title: string | null;
+      charStart: number;
+      charEnd: number;
+    }> = [];
     let off = 0;
     parts.forEach((p, i) => {
-      chapters.push({ index: i, title: i === 0 ? null : parts[i]!.split(' ')[1] ?? null, charStart: off, charEnd: off + p.length });
+      chapters.push({
+        index: i,
+        title: i === 0 ? null : (parts[i]!.split(' ')[1] ?? null),
+        charStart: off,
+        charEnd: off + p.length,
+      });
       off += p.length;
     });
     const headings = buildDeconChapterHeadings(derived, chapters);
     const chShortReal = (ci: number): string => deconChapterShortLabel(headings.get(ci), ci);
-    const arcs: DeconArc[] = [{ index: 0, title: null, fromChapter: 1, toChapter: 3, chapterCount: 3, charCount: derived.length, origin: 'single' }];
+    const arcs: DeconArc[] = [
+      {
+        index: 0,
+        title: null,
+        fromChapter: 1,
+        toChapter: 3,
+        chapterCount: 3,
+        charCount: derived.length,
+        origin: 'single',
+      },
+    ];
     // 爽点峰值在 index 3（真·第3章）——高潮对照标签必须用真章号。
     const labels = new Map<number, DeconChapterLabels>([
       [1, EMPTY_LABELS],
       [2, EMPTY_LABELS],
-      [3, { ...EMPTY_LABELS, highlightSpans: [{ chapterIndex: 3, charStart: chapters[3]!.charStart + 5, charEnd: chapters[3]!.charStart + 25, paraStart: 0, paraEnd: 1 }] }],
+      [
+        3,
+        {
+          ...EMPTY_LABELS,
+          highlightSpans: [
+            {
+              chapterIndex: 3,
+              charStart: chapters[3]!.charStart + 5,
+              charEnd: chapters[3]!.charStart + 25,
+              paraStart: 0,
+              paraEnd: 1,
+            },
+          ],
+        },
+      ],
     ]);
-    const { samples } = collectDeconStyleSamples(derived, blocks, chapters, arcs, labels, chShortReal);
+    const { samples } = collectDeconStyleSamples(
+      derived,
+      blocks,
+      chapters,
+      arcs,
+      labels,
+      chShortReal,
+    );
     expect(samples.map((s) => s.label)).toEqual(
-      expect.arrayContaining(['弧 1-3 章 · 第 1 章（弧首）', '弧 1-3 章 · 第 2 章（弧中）', '弧 1-3 章 · 第 3 章（弧尾）', '高潮对照 · 第 3 章（爽点段峰值章）']),
+      expect.arrayContaining([
+        '弧 1-3 章 · 第 1 章（弧首）',
+        '弧 1-3 章 · 第 2 章（弧中）',
+        '弧 1-3 章 · 第 3 章（弧尾）',
+        '高潮对照 · 第 3 章（爽点段峰值章）',
+      ]),
     );
     // 错位章号（index+1 旧算术的产物——弧首会错成「第 2 章」）绝不出现在标签里。
     expect(samples.some((s) => s.label.includes('第 4 章'))).toBe(false);
@@ -434,7 +557,9 @@ describe('collectDeconStyleSamples（抽样段——每弧首/中/尾 + 高潮�
 describe('parseDeconStyleSectionsResponse（节解析容错）', () => {
   it('合法节解析 + 键集外/空串丢弃计数', () => {
     const parsed = parseDeconStyleSectionsResponse(
-      JSON.stringify({ sections: { voice: 'v', syntax: '', bogus: 'x', stats: '不该出现的代码节' } }),
+      JSON.stringify({
+        sections: { voice: 'v', syntax: '', bogus: 'x', stats: '不该出现的代码节' },
+      }),
     );
     expect(parsed).not.toBeNull();
     if (parsed === null) return;
@@ -451,9 +576,13 @@ describe('parseDeconStyleSectionsResponse（节解析容错）', () => {
 
 describe('DECON_STYLE_SECTION_HEADINGS ↔ agent parseStyleSections（14 节键对齐——防漂移）', () => {
   it('标准 14 节标题经 agent 解析全命中且键序一致', () => {
-    const keys = Object.keys(DECON_STYLE_SECTION_HEADINGS) as Array<keyof typeof DECON_STYLE_SECTION_HEADINGS>;
+    const keys = Object.keys(DECON_STYLE_SECTION_HEADINGS) as Array<
+      keyof typeof DECON_STYLE_SECTION_HEADINGS
+    >;
     expect(keys).toHaveLength(14);
-    const body = keys.map((k) => `${DECON_STYLE_SECTION_HEADINGS[k]}\n\n${k} 节内容。`).join('\n\n');
+    const body = keys
+      .map((k) => `${DECON_STYLE_SECTION_HEADINGS[k]}\n\n${k} 节内容。`)
+      .join('\n\n');
     const sections = parseStyleSections(body);
     expect(sections.map((s) => s.key)).toEqual(keys);
   });
@@ -466,7 +595,9 @@ describe('DECON_P4_STYLE_SYSTEM_PROMPT（网文语境 + 三代码节不进 LLM �
     }
     expect(DECON_P4_STYLE_SYSTEM_PROMPT).toContain('机械统计、节选、附录三节由系统生成');
     // 反工具硬化行：纯文本车道调内置工具会被无头权限拒收，整回合拖成空响应。
-    expect(DECON_P4_STYLE_SYSTEM_PROMPT).toContain('不要使用任何工具（联网搜索、命令执行、浏览器等）');
+    expect(DECON_P4_STYLE_SYSTEM_PROMPT).toContain(
+      '不要使用任何工具（联网搜索、命令执行、浏览器等）',
+    );
     // 网文语境 grep 守卫（feedback-webnovel-framing-no-classical）——标题声明的守卫实体化：
     // 零古典例零学院名号零反向禁令（mirror deconP5Output.test 的 corpus 守卫）。
     expect(DECON_P4_STYLE_SYSTEM_PROMPT).not.toMatch(
@@ -481,7 +612,12 @@ describe('DECON_P4_STYLE_SYSTEM_PROMPT（网文语境 + 三代码节不进 LLM �
 describe('renderDeconStyleReportMd（报告渲染）', () => {
   it('标准 14 节标题序渲染——存在的节才出', () => {
     const md = renderDeconStyleReportMd('测试书', {
-      sections: { voice: '声音内容。', stats: '- 统计', excerpt: '```text\n原文\n```', appendix: '来源注记。' },
+      sections: {
+        voice: '声音内容。',
+        stats: '- 统计',
+        excerpt: '```text\n原文\n```',
+        appendix: '来源注记。',
+      },
       excerptAnchors: [spanOf(0, 0)],
       bookTitle: '测试书',
       materialId: MAT_ID,
@@ -503,20 +639,45 @@ maybe('runDeconP4Style（db 编排）', () => {
   });
 
   it('happy path：payload（14 节结构化）+ report（style_report md）双落同事务 + 契约往返', async () => {
-    const created = createDeconJob({ materialId: MAT_ID, tier: 'coarse', dimensions: ['style'] }, jobDeps());
+    const created = createDeconJob(
+      { materialId: MAT_ID, tier: 'coarse', dimensions: ['style'] },
+      jobDeps(),
+    );
     expect(created.ok).toBe(true);
     if (!created.ok) return;
     const jobId = created.job.jobId;
     expect(startDeconJob(jobId, jobDeps()).ok).toBe(true);
-    upsertDeconProduct({ jobId, pass: 'p3b', unit: 'stats', payload: STATS_PAYLOAD, updatedAt: NOW.toISOString() });
+    upsertDeconProduct({
+      jobId,
+      pass: 'p3b',
+      unit: 'stats',
+      payload: STATS_PAYLOAD,
+      updatedAt: NOW.toISOString(),
+    });
     upsertDeconProduct({
       jobId,
       pass: 'p3b',
       unit: 'arcs',
-      payload: { arcs: ARCS, audit: { source: 'single', volumeBoundaries: [], candidatesTotal: 0, candidatesUsed: 0, arcsMerged: 0, arcsSplit: 0 } },
+      payload: {
+        arcs: ARCS,
+        audit: {
+          source: 'single',
+          volumeBoundaries: [],
+          candidatesTotal: 0,
+          candidatesUsed: 0,
+          arcsMerged: 0,
+          arcsSplit: 0,
+        },
+      },
       updatedAt: NOW.toISOString(),
     });
-    upsertDeconProduct({ jobId, pass: 'p3a', unit: '1', payload: LABELS_BY_CHAPTER.get(1)!, updatedAt: NOW.toISOString() });
+    upsertDeconProduct({
+      jobId,
+      pass: 'p3a',
+      unit: '1',
+      payload: LABELS_BY_CHAPTER.get(1)!,
+      updatedAt: NOW.toISOString(),
+    });
     replaceDeconCanonEntries(jobId, 'tone', [
       {
         jobId,
@@ -535,7 +696,11 @@ maybe('runDeconP4Style（db 编排）', () => {
       users.push(input.user);
       return { text: LLM_SECTIONS_JSON };
     };
-    const result = await runDeconP4Style(jobId, { generateText: gen, readDerivedText: () => DERIVED, now: () => NOW });
+    const result = await runDeconP4Style(jobId, {
+      generateText: gen,
+      readDerivedText: () => DERIVED,
+      now: () => NOW,
+    });
     expect(result.status).toBe('done');
     if (result.status !== 'done') return;
     expect(result.stats.llmSections).toBe(3);
@@ -572,12 +737,21 @@ maybe('runDeconP4Style（db 编排）', () => {
   });
 
   it('断点续跑：重入 skip 零重调', async () => {
-    const created = createDeconJob({ materialId: MAT_ID, tier: 'coarse', dimensions: ['style'] }, jobDeps());
+    const created = createDeconJob(
+      { materialId: MAT_ID, tier: 'coarse', dimensions: ['style'] },
+      jobDeps(),
+    );
     expect(created.ok).toBe(true);
     if (!created.ok) return;
     const jobId = created.job.jobId;
     expect(startDeconJob(jobId, jobDeps()).ok).toBe(true);
-    upsertDeconProduct({ jobId, pass: 'p3b', unit: 'stats', payload: STATS_PAYLOAD, updatedAt: NOW.toISOString() });
+    upsertDeconProduct({
+      jobId,
+      pass: 'p3b',
+      unit: 'stats',
+      payload: STATS_PAYLOAD,
+      updatedAt: NOW.toISOString(),
+    });
 
     let calls = 0;
     const gen: DeconGenerateText = async () => {
@@ -592,15 +766,24 @@ maybe('runDeconP4Style（db 编排）', () => {
   });
 
   it('p3b 统计产物缺失 → 诚实挂起 failed（不编数字）', async () => {
-    const created = createDeconJob({ materialId: MAT_ID, tier: 'coarse', dimensions: ['style'] }, jobDeps());
+    const created = createDeconJob(
+      { materialId: MAT_ID, tier: 'coarse', dimensions: ['style'] },
+      jobDeps(),
+    );
     expect(created.ok).toBe(true);
     if (!created.ok) return;
     const jobId = created.job.jobId;
     expect(startDeconJob(jobId, jobDeps()).ok).toBe(true);
-    const result = await runDeconP4Style(jobId, { generateText: async () => ({ text: LLM_SECTIONS_JSON }), readDerivedText: () => DERIVED, now: () => NOW });
+    const result = await runDeconP4Style(jobId, {
+      generateText: async () => ({ text: LLM_SECTIONS_JSON }),
+      readDerivedText: () => DERIVED,
+      now: () => NOW,
+    });
     expect(result.status).toBe('failed');
     if (result.status === 'failed') expect(result.message).toContain('p3b');
     expect(getDeconProduct(jobId, 'p4:style', 'all')).toBeNull();
-    expect(getDb().prepare('SELECT status FROM closure_decon_job WHERE job_id=?').get(jobId)).toMatchObject({ status: 'failed' });
+    expect(
+      getDb().prepare('SELECT status FROM closure_decon_job WHERE job_id=?').get(jobId),
+    ).toMatchObject({ status: 'failed' });
   });
 });

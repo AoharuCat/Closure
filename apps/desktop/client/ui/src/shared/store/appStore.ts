@@ -1,4 +1,5 @@
 import { create } from 'zustand';
+import { createObservabilitySlice, type ObservabilitySlice } from './observabilitySlice';
 import { createProjectSlice, type ProjectSlice } from './projectSlice';
 import { createSettingsSlice, type SettingsSlice } from './settingsSlice';
 import { createPanelsSlice, type PanelsSlice } from './panelsSlice';
@@ -9,7 +10,6 @@ import { createFileTabsSlice, type FileTabsSlice } from './fileTabsSlice';
 import { createNovelChapterSlice, type NovelChapterSlice } from './novelChapterSlice';
 import { createOutputSlice, type OutputSlice } from './outputSlice';
 import { createRecentProjectsSlice, type RecentProjectsSlice } from './recentProjectsSlice';
-import { createImageGenSlice, type ImageGenSlice } from './imageGenSlice';
 import { createBackgroundTasksSlice, type BackgroundTasksSlice } from './backgroundTasksSlice';
 import { createUpdateSlice, type UpdateSlice } from './updateSlice';
 import { createCommandPaletteSlice, type CommandPaletteSlice } from './commandPaletteSlice';
@@ -21,26 +21,62 @@ import { createNotificationSlice, type NotificationSlice } from './notificationS
 import { createAgentSettingsSlice, type AgentSettingsSlice } from './agentSettingsSlice';
 import { createAutoSaveSlice, type AutoSaveSlice } from './autoSaveSlice';
 import { createEditorCommandSlice, type EditorCommandSlice } from './editorCommandSlice';
+import { createLocalEmbeddingSlice, type LocalEmbeddingSlice } from './localEmbeddingSlice';
+import { createRerankerResourceSlice, type RerankerResourceSlice } from './rerankerResourceSlice';
 import { createKbIndexSlice, type KbIndexSlice } from './kbIndexSlice';
-import { createInsightInteractionSlice, type InsightInteractionSlice } from './insightInteractionSlice';
+import {
+  createInsightInteractionSlice,
+  type InsightInteractionSlice,
+} from './insightInteractionSlice';
 import { createSettingMdPatchSlice, type SettingMdPatchSlice } from './settingMdPatchSlice';
-import { createAuthorProfilePatchSlice, type AuthorProfilePatchSlice } from './authorProfilePatchSlice';
+import {
+  createAuthorProfilePatchSlice,
+  type AuthorProfilePatchSlice,
+} from './authorProfilePatchSlice';
 import { createLintSlice, type LintSlice } from './lintSlice';
 import { createStyleInputSlice, type StyleInputSlice } from './styleInputSlice';
 import { createWorldStateSlice, type WorldStateSlice } from './worldStateSlice';
 import { createSettingSlice, type SettingSlice } from './settingSlice';
+import { createOutlineViewSlice, type OutlineViewSlice } from './outlineViewSlice';
 import { createMaterialsSlice, type MaterialsSlice } from './materialsSlice';
 import { createCraftSlice, type CraftSlice } from './craftSlice';
 import { createDeconSlice, type DeconSlice } from './deconSlice';
 import { createWritingPageSlice, type WritingPageSlice } from './writingPageSlice';
-import { createChapterDerivationSlice, type ChapterDerivationSlice } from './chapterDerivationSlice';
+import {
+  createChapterDerivationSlice,
+  type ChapterDerivationSlice,
+} from './chapterDerivationSlice';
+import {
+  createDeepInquirySlice,
+  ensureDeepInquiryEventSubscription,
+  type DeepInquirySlice,
+} from './deepInquirySlice';
+import { createSourceUpdatesSlice, type SourceUpdatesSlice } from './sourceUpdatesSlice';
+import { createAtlasEcosystemSlice, type AtlasEcosystemSlice } from './atlasEcosystemSlice';
+import {
+  createVisualStudioSlice,
+  ensureVisualStudioEventSubscription,
+  type VisualStudioSlice,
+} from './visualStudioSlice';
 import { installProjectSubscription } from './projectSubscription';
 import { initAgentEvents } from './agentEvents';
 
-export type { WorkspaceModule, WorkspacePanel, ActivePage, SidebarPanel, BottomPanelTab, ThemeSetting, LocaleSetting, ProjectMeta, TaskAdapter, AgentMode } from './types';
+export type {
+  WorkspaceModule,
+  WorkspacePanel,
+  ActivePage,
+  SidebarPanel,
+  BottomPanelTab,
+  ThemeSetting,
+  LocaleSetting,
+  ProjectMeta,
+  TaskAdapter,
+  AgentMode,
+} from './types';
 export type { MainView } from './panelsSlice';
 
-type AppState = ProjectSlice &
+type AppState = ObservabilitySlice &
+  ProjectSlice &
   SettingsSlice &
   PanelsSlice &
   TasksSlice &
@@ -50,7 +86,6 @@ type AppState = ProjectSlice &
   NovelChapterSlice &
   OutputSlice &
   RecentProjectsSlice &
-  ImageGenSlice &
   BackgroundTasksSlice &
   UpdateSlice &
   CommandPaletteSlice &
@@ -63,6 +98,8 @@ type AppState = ProjectSlice &
   EditorCommandSlice &
   NotificationSlice &
   KbIndexSlice &
+  LocalEmbeddingSlice &
+  RerankerResourceSlice &
   InsightInteractionSlice &
   SettingMdPatchSlice &
   AuthorProfilePatchSlice &
@@ -70,13 +107,19 @@ type AppState = ProjectSlice &
   StyleInputSlice &
   WorldStateSlice &
   SettingSlice &
+  OutlineViewSlice &
   MaterialsSlice &
   CraftSlice &
   DeconSlice &
   WritingPageSlice &
-  ChapterDerivationSlice;
+  ChapterDerivationSlice &
+  DeepInquirySlice &
+  SourceUpdatesSlice &
+  AtlasEcosystemSlice &
+  VisualStudioSlice;
 
 export const useAppStore = create<AppState>()((...a) => ({
+  ...createObservabilitySlice(...a),
   ...createProjectSlice(...a),
   ...createSettingsSlice(...a),
   ...createPanelsSlice(...a),
@@ -87,7 +130,6 @@ export const useAppStore = create<AppState>()((...a) => ({
   ...createNovelChapterSlice(...a),
   ...createOutputSlice(...a),
   ...createRecentProjectsSlice(...a),
-  ...createImageGenSlice(...a),
   ...createBackgroundTasksSlice(...a),
   ...createUpdateSlice(...a),
   ...createCommandPaletteSlice(...a),
@@ -100,6 +142,8 @@ export const useAppStore = create<AppState>()((...a) => ({
   ...createEditorCommandSlice(...a),
   ...createNotificationSlice(...a),
   ...createKbIndexSlice(...a),
+  ...createLocalEmbeddingSlice(...a),
+  ...createRerankerResourceSlice(...a),
   ...createInsightInteractionSlice(...a),
   ...createSettingMdPatchSlice(...a),
   ...createAuthorProfilePatchSlice(...a),
@@ -107,11 +151,16 @@ export const useAppStore = create<AppState>()((...a) => ({
   ...createStyleInputSlice(...a),
   ...createWorldStateSlice(...a),
   ...createSettingSlice(...a),
+  ...createOutlineViewSlice(...a),
   ...createMaterialsSlice(...a),
   ...createCraftSlice(...a),
   ...createDeconSlice(...a),
   ...createWritingPageSlice(...a),
   ...createChapterDerivationSlice(...a),
+  ...createDeepInquirySlice(...a),
+  ...createSourceUpdatesSlice(...a),
+  ...createAtlasEcosystemSlice(...a),
+  ...createVisualStudioSlice(...a),
 }));
 
 installProjectSubscription(useAppStore);
@@ -120,3 +169,5 @@ installProjectSubscription(useAppStore);
 // 实例幂等，StrictMode 双挂载 / HMR 重执行免疫），按 sessionId+projectPath 分发活跃视图 /
 // 后台态。必须在 store 组装完成后挂（分发器经 getState 读全量 state）。
 initAgentEvents(useAppStore);
+ensureDeepInquiryEventSubscription(useAppStore);
+ensureVisualStudioEventSubscription(useAppStore);

@@ -1,4 +1,5 @@
 import { useRef } from 'react';
+import { Input } from '../../shared/components/fluent';
 
 type InlineInputProps = {
   defaultValue: string;
@@ -24,9 +25,10 @@ export function InlineInput({ defaultValue, onConfirm, onCancel }: InlineInputPr
   };
 
   return (
-    <input
+    <Input
       ref={ref}
       className="ptree-inline-input"
+      size="small"
       defaultValue={defaultValue}
       autoFocus
       onBlur={confirmOrCancel}

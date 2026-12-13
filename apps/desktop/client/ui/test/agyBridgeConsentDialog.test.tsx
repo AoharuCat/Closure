@@ -1,7 +1,7 @@
 /**
  * 子4 W6（design §4.3/§8 E2E 清单）：知情同意对话框——三态组件测试。
  *
- * - 征询态（missing-consent）：披露四件（拷贝内容含凭据 / 落点 + homeRoot 实显 /
+ * - 征询态（missing-consent）：披露必要登录凭据 / 临时隔离环境 /
  *   生命周期 / 全局零写入）+ ToS 备注（共享组件，文案单源 settings.cliTosRiskNote）
  *   + 「立即授权」/「暂不启用」两路。
  * - 「暂不启用」= 记住拒绝（declined 落盘 + 关闭）——dispatch 拍板：关闭路径不可绕过。
@@ -12,10 +12,14 @@
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { AgyBridgeConsentDialog, AGY_GEMINI_COPY_SIZE_HINT_MB } from '../src/features/agent-panel/AgyBridgeConsentDialog';
+import { AgyBridgeConsentDialog } from '../src/features/agent-panel/AgyBridgeConsentDialog';
+import { translate } from '../src/shared/i18n/useI18n';
 import { useAppStore } from '../src/shared/store/appStore';
-import { __resetAgyBridgeStoreForTest, useAgyBridgeStore } from '../src/shared/store/agyBridgeStore';
-import type { AgyBridgeConsentResult, AgyBridgeStatusView } from '@orison/shared-contracts';
+import {
+  __resetAgyBridgeStoreForTest,
+  useAgyBridgeStore,
+} from '../src/shared/store/agyBridgeStore';
+import type { AgyBridgeConsentResult, AgyBridgeStatusView } from '@closure/shared-contracts';
 
 const bridgeMocks = vi.hoisted(() => ({
   agyBridgeStatus: vi.fn(),
@@ -36,47 +40,88 @@ function view(overrides: Partial<AgyBridgeStatusView> = {}): AgyBridgeStatusView
 
 beforeEach(() => {
   __resetAgyBridgeStoreForTest();
-  (window as unknown as { orisonDesktop: unknown }).orisonDesktop = bridgeMocks;
-  bridgeMocks.agyBridgeStatus.mockReset().mockResolvedValue(view({ state: 'missing-consent', consent: undefined }));
-  bridgeMocks.agyBridgeSetConsent.mockReset();
+  // F5（迁 Fluent Dialog）：Fluent 运行时需要这两个浏览器 API（mirror deleteConfirmDialogFluent 谱）。
+  vi.stubGlobal('matchMedia', () => ({
+    matches: false,
+    addEventListener() {},
+    removeEventListener() {},
+  }));
+  vi.stubGlobal(
+    'ResizeObserver',
+    class {
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    },
+  );
+  (window as unknown as { closureDesktop: unknown }).closureDesktop = bridgeMocks;
+  bridgeMocks.models.agyBridgeStatus
+    .mockReset()
+    .mockResolvedValue(view({ state: 'missing-consent', consent: undefined }));
+  bridgeMocks.models.agyBridgeSetConsent.mockReset();
   useAppStore.setState({ resolvedLocale: 'zh-CN' } as ReturnType<typeof useAppStore.getState>);
 });
 
-afterEach(() => cleanup());
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
 
 function openAsk(state: 'missing-consent' | 'conflict', conflicts: string[] = []): void {
   useAgyBridgeStore.getState().openAsk({ state, conflicts });
 }
 
 describe('知情同意对话框 - 征询态', () => {
-  it('披露四件 + 副本根路径实显 + ToS 备注（单源键文案在场）', async () => {
-    openAsk('missing-consent');
-    render(<AgyBridgeConsentDialog />);
-    const dialog = screen.getByRole('dialog');
-    const text = dialog.textContent!;
-    expect(text).toContain('会复制什么');
-    // CR-18：MB 数走探测常量插值（单源注明来源——测试锚同步引用常量，不手抄字面量）。
-    expect(text).toContain(`${AGY_GEMINI_COPY_SIZE_HINT_MB}MB`);
-    expect(text).toContain('登录凭据');
-    expect(text).toContain('存放在哪里');
-    // homeRoot 来自打开时的状态面拉取（异步）——等待到位。
-    await waitFor(() => expect(dialog.textContent).toContain('C:/Users/reader/.orison/agy-bridge/home'));
-    expect(dialog.textContent).toContain('何时清理');
-    expect(dialog.textContent).toContain('不会被改动');
-    // ToS 备注 = 共享组件消费 settings.cliTosRiskNote（zh 文案锚点）。
-    expect(dialog.textContent).toContain('服务条款');
-    // 两路：立即授权 / 暂不启用。
-    expect(screen.getByRole('button', { name: '立即授权' })).toBeTruthy();
-    expect(screen.getByRole('button', { name: '暂不启用' })).toBeTruthy();
-  });
+  it.each(['zh-CN', 'en-US'] as const)(
+    '%s discloses minimal authentication/isolation without a legacy copy size or runtime path',
+    async (locale) => {
+      useAppStore.setState({ resolvedLocale: locale });
+      openAsk('missing-consent');
+      render(<AgyBridgeConsentDialog />);
+      const dialog = screen.getByRole('dialog');
+      const text = dialog.textContent!;
+      for (const key of [
+        'disclosureCopies',
+        'disclosureWhere',
+        'disclosureLifecycle',
+        'disclosureNoGlobalWrite',
+      ]) {
+        expect(translate(locale, `agyBridge.${key}`)).not.toBe(`agyBridge.${key}`);
+      }
+      expect(translate(locale, 'settings.cliConsentIsolationHint')).not.toBe(
+        'settings.cliConsentIsolationHint',
+      );
+      expect(text).toContain(translate(locale, 'agyBridge.disclosureCopies'));
+      expect(text).toContain(translate(locale, 'agyBridge.disclosureWhere'));
+      expect(text).toContain(translate(locale, 'agyBridge.disclosureLifecycle'));
+      expect(text).toContain(translate(locale, 'agyBridge.disclosureNoGlobalWrite'));
+      await waitFor(() => expect(bridgeMocks.models.agyBridgeStatus).toHaveBeenCalled());
+      expect(dialog.textContent).not.toMatch(/17MB|17 MB|sizeMb|整体复制|entire agy configuration/);
+      expect(dialog.textContent).not.toContain('C:/Users/reader/.orison/agy-bridge/home');
+      // ToS 备注 = 共享组件消费 settings.cliTosRiskNote（zh 文案锚点）。
+      expect(dialog.textContent).toContain(translate(locale, 'settings.cliTosRiskNote'));
+      // 两路：立即授权 / 暂不启用。
+      expect(
+        screen.getByRole('button', { name: translate(locale, 'agyBridge.authorize') }),
+      ).toBeTruthy();
+      expect(
+        screen.getByRole('button', { name: translate(locale, 'agyBridge.decline') }),
+      ).toBeTruthy();
+    },
+  );
 
   it('「立即授权」→ consent 写 allowed + 写后视图 ok → 对话框关闭', async () => {
     openAsk('missing-consent');
     render(<AgyBridgeConsentDialog />);
-    bridgeMocks.agyBridgeSetConsent.mockResolvedValue({ ok: true, view: view() } as AgyBridgeConsentResult);
+    bridgeMocks.models.agyBridgeSetConsent.mockResolvedValue({
+      ok: true,
+      view: view(),
+    } as AgyBridgeConsentResult);
 
     fireEvent.click(screen.getByRole('button', { name: '立即授权' }));
-    await waitFor(() => expect(bridgeMocks.agyBridgeSetConsent).toHaveBeenCalledWith({ consent: 'allowed' }));
+    await waitFor(() =>
+      expect(bridgeMocks.models.agyBridgeSetConsent).toHaveBeenCalledWith({ consent: 'allowed' }),
+    );
     await waitFor(() => expect(useAgyBridgeStore.getState().ask).toBeNull());
     expect(useAgyBridgeStore.getState().status?.state).toBe('ok');
   });
@@ -84,7 +129,7 @@ describe('知情同意对话框 - 征询态', () => {
   it('「立即授权」→ 写后视图 conflict（用户 deny/ask 压制）→ 对话框翻冲突态（规则原文 + 无授权钮）', async () => {
     openAsk('missing-consent');
     render(<AgyBridgeConsentDialog />);
-    bridgeMocks.agyBridgeSetConsent.mockResolvedValue({
+    bridgeMocks.models.agyBridgeSetConsent.mockResolvedValue({
       ok: true,
       view: view({ state: 'conflict', consent: 'allowed', conflicts: ['mcp(novel-writing/*)'] }),
     } as AgyBridgeConsentResult);
@@ -103,13 +148,15 @@ describe('知情同意对话框 - 征询态', () => {
   it('「暂不启用」→ consent 写 declined（记住选择）+ 关闭', async () => {
     openAsk('missing-consent');
     render(<AgyBridgeConsentDialog />);
-    bridgeMocks.agyBridgeSetConsent.mockResolvedValue({
+    bridgeMocks.models.agyBridgeSetConsent.mockResolvedValue({
       ok: true,
       view: view({ state: 'declined', consent: 'declined' }),
     } as AgyBridgeConsentResult);
 
     fireEvent.click(screen.getByRole('button', { name: '暂不启用' }));
-    await waitFor(() => expect(bridgeMocks.agyBridgeSetConsent).toHaveBeenCalledWith({ consent: 'declined' }));
+    await waitFor(() =>
+      expect(bridgeMocks.models.agyBridgeSetConsent).toHaveBeenCalledWith({ consent: 'declined' }),
+    );
     await waitFor(() => expect(useAgyBridgeStore.getState().ask).toBeNull());
   });
 
@@ -117,22 +164,25 @@ describe('知情同意对话框 - 征询态', () => {
     openAsk('missing-consent');
     render(<AgyBridgeConsentDialog />);
     let release!: (value: AgyBridgeConsentResult) => void;
-    bridgeMocks.agyBridgeSetConsent.mockImplementation(
-      () => new Promise<AgyBridgeConsentResult>((resolve) => {
-        release = resolve;
-      }),
+    bridgeMocks.models.agyBridgeSetConsent.mockImplementation(
+      () =>
+        new Promise<AgyBridgeConsentResult>((resolve) => {
+          release = resolve;
+        }),
     );
     fireEvent.click(screen.getByRole('button', { name: '立即授权' }));
-    // 在途窗口：三个关闭出口（Esc / 遮罩 / 头部 X）都不得并发写 declined。
-    fireEvent.keyDown(document, { key: 'Escape' });
-    fireEvent.click(document.querySelector('.agybridge-consent-overlay') as HTMLElement);
+    // 在途窗口：三个关闭出口（Esc / 头部 X）都不得并发写 declined。F5 迁 Fluent Dialog 后
+    // 遮罩轻关闭与 Esc 走同一 onOpenChange → handleDismiss 路径，busy ref 守卫同源覆盖。
+    fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' });
     fireEvent.click(screen.getByRole('button', { name: '关闭' }));
-    expect(bridgeMocks.agyBridgeSetConsent).toHaveBeenCalledTimes(1); // 仅 authorize 那一次
-    expect(bridgeMocks.agyBridgeSetConsent).not.toHaveBeenCalledWith({ consent: 'declined' });
+    expect(bridgeMocks.models.agyBridgeSetConsent).toHaveBeenCalledTimes(1); // 仅 authorize 那一次
+    expect(bridgeMocks.models.agyBridgeSetConsent).not.toHaveBeenCalledWith({
+      consent: 'declined',
+    });
     // authorize 完成：allowed 落定 + 对话框正常关闭（在途期间未被 dismiss 抢跑）。
     release({ ok: true, view: view() } as AgyBridgeConsentResult);
     await waitFor(() => expect(useAgyBridgeStore.getState().ask).toBeNull());
-    expect(bridgeMocks.agyBridgeSetConsent).toHaveBeenCalledWith({ consent: 'allowed' });
+    expect(bridgeMocks.models.agyBridgeSetConsent).toHaveBeenCalledWith({ consent: 'allowed' });
   });
 });
 
@@ -151,13 +201,14 @@ describe('知情同意对话框 - 冲突态', () => {
     const footerClose = document.querySelector('.agybridge-consent-footer button') as HTMLElement;
     fireEvent.click(footerClose);
     await waitFor(() => expect(useAgyBridgeStore.getState().ask).toBeNull());
-    expect(bridgeMocks.agyBridgeSetConsent).not.toHaveBeenCalled();
+    expect(bridgeMocks.models.agyBridgeSetConsent).not.toHaveBeenCalled();
   });
 });
 
 describe('知情同意对话框 - 挂载门', () => {
   it('无 ask → 不渲染', () => {
-    const { container } = render(<AgyBridgeConsentDialog />);
-    expect(container.querySelector('.agybridge-consent-overlay')).toBeNull();
+    render(<AgyBridgeConsentDialog />);
+    // F5 迁 Fluent Dialog：表面经 portal 挂 body，container 内必空——以 dialog role 全局探。
+    expect(screen.queryByRole('dialog')).toBeNull();
   });
 });

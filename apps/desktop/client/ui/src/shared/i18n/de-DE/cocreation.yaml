@@ -1,0 +1,460 @@
+# W4B Co-Creation Suite (#1 Style Learning, #2 0-LLM Recall & FinalContext, #3 Steering & Overlay, #4 Foreshadow Gantt & Volume Retro/POV, #6 Draw Mode, #7 Safe Rename & Turn Undo)
+
+cocreation:
+  common:
+    actionFailed: Aktion fehlgeschlagen. Bitte später erneut versuchen.
+    back: Zurück
+    bridgeUnavailableDesc: Öffne zuerst ein lokales Buchprojekt, um diese Co-Creation-Funktion zu nutzen.
+    bridgeUnavailableTitle: Co-Creation-Kern nicht verfügbar
+    cancel: Abbrechen
+    chapterNumber: Kap. {order}
+    close: Schließen
+    collapse: Einklappen
+    delete: Löschen
+    expand: Ausklappen
+    loadFailed: Laden fehlgeschlagen
+    loading: Wird geladen…
+    openModelSettings: Modelleinstellungen öffnen
+    refresh: Aktualisieren
+    save: Speichern
+    saving: Speichert…
+    track:
+      adult_only: Erwachsenen-Spur
+      all_ages: Alle Altersgruppen
+      dual_track_adult: Doppelspur (Erwachsene)
+      dual_track_public: Doppelspur (Öffentlich)
+  entry:
+    drawMode: Draw-Modus (Mehrvarianten)
+    finalContextInspector: 5-Slot-Kontextinspektor
+    foreshadowGantt: Spannungs-Gantt-Diagramm
+    recallPreview: 0-LLM-Abrufvorschau
+    safeRename: Sicheres Umbenennen
+    safeRenameTooltip: Benennt Entitäten kapitel- und datenübergreifend mit Konfliktschutz und 1-Klick-Undo um
+    styleLearning: Stil-Lernen
+    volumeRetrospective: Band-Rückblick & POV-Audit
+    writingMenu: Co-Creation
+    writingMenuTooltip: Stil-Lernen, 0-LLM-Abrufvorschau, Spannungs-Gantt, Band-Rückblick & Draw-Modus öffnen
+  style:
+    afterTextLabel: Autorenfassung
+    afterTextPlaceholder: Überarbeitete Endfassung hier einfügen oder eingeben…
+    approve: Übernehmen
+    authorNoteLabel: Autorennotiz (optional)
+    authorNotePlaceholder: z. B. Abstrakte Zusammenfassung streichen, durch Handlung zeigen
+    beforeTextLabel: KI-Entwurf
+    beforeTextPlaceholder: Ursprünglichen KI-Entwurf hier einfügen oder eingeben…
+    chapterTitleLabel: Quellkapitel
+    chapterTitlePlaceholder: "z. B. Kapitel 12: Konfrontation im Regen"
+    charRatioBadge: Länge {ratio}x
+    deleteConfirmMessage: Dieses Beispiel wird dauerhaft aus der Stilbibliothek des Projekts entfernt.
+    deleteConfirmTitle: Stilbeispiel löschen?
+    emptyDesc: Erfasse Vorher/Nachher-Korrekturen von KI-Entwürfen, um dein Tempo und deine Erzählstimme abzuleiten.
+    emptyTitle: Noch keine Stilbeispiele
+    filter:
+      all: Alle
+      approved: Übernommen
+      pending: Ausstehend
+      rejected: Abgelehnt
+    formValidationEmpty: Bitte sowohl den KI-Entwurf als auch die Autorenfassung eingeben.
+    hideFewShot: Injektions-Prompt ausblenden
+    kpi:
+      approved: Übernommen
+      charRatio: Ø Längenverhältnis
+      pending: Ausstehend
+      slopReduction: KI-Floskel-Abnahme
+    modelStandbyHint: Noch kein Textmodell aktiviert. Du kannst Beispiele lokal kostenlos erfassen und prüfen; sie wirken automatisch nach der Modellkonfiguration.
+    notePrefix: "Autorennotiz: {note}"
+    previewFewShot: Injektions-Prompt ansehen
+    profileTitle: Stilprofil des Buches
+    recordButton: Beispiel erfassen
+    recordFormTitle: Korrekturvergleich manuell erfassen
+    recordHint: Extrahiert geänderte Passagen und Stilmerkmale lokal ohne Tokenkosten.
+    reject: Verwerfen
+    sampleCount: "{count} Beispiel(e)"
+    slopDropBadge: KI-Ton -{value}
+    status:
+      approved: Übernommen
+      pending: Ausstehend
+      rejected: Abgelehnt
+    submitRecord: Als ausstehend speichern
+    subtitle: Stilpräferenzen aus echten Korrektur-Diffs ableiten und freigegebene Beispiele künftig einbinden
+    title: Stil-Lernen aus Korrekturen
+    toast:
+      approve: Beispiel für künftige Stilinjektion übernommen
+      delete: Stilbeispiel gelöscht
+      noDiff: Kein Unterschied zwischen Entwurf und Endfassung erkannt
+      note: Beispielnotiz aktualisiert
+      recorded: Korrekturbeispiel zur Prüfung erfasst
+      reject: Beispiel verworfen
+    trait:
+      crispSentences: Bevorzugt kurze Sätze und zügiges Tempo
+      expandedDetail: Bevorzugt sinnliche Details und konkrete Handlungen
+      flowingSentences: Bevorzugt fließende, ruhige Langsätze
+      moreDialogue: Treibt Szenen bevorzugt über Dialoge voran
+      reducedAiSlop: Entfernt gezielt KI-Floskeln und Erklärschlüsse
+      restrainedNarration: Bevorzugt zurückhaltende Erzählung mit Subtext
+      tighterProse: Bevorzugt straffe Prosa ohne Füllwörter
+    untitledSample: Unbenanntes Beispiel
+  recall:
+    assembledPromptTitle: Vorschau des 4-Stufen-Kontexts
+    backfilledTitle: Nachgefüllte Lücken ({count})
+    budgetLabel: Token-Budget
+    budgetOption: "{tokens} Tokens"
+    channel:
+      fts5: FTS5 Lexikalisch
+      storyGraph: StoryGraph
+      vecPrimary: Primärvektor
+      vecResidual: Residualvektor
+    channelsTitle: 3-Wege-Abrufverteilung
+    delimitersBalanced: Trennzeichen ausgeglichen
+    delimitersUnbalanced: Trennzeichen prüfen
+    excludedBadge: "Horizont/Spur gefiltert: {count}"
+    graphFallback: Graph-Fallback aktiv
+    hitsTitle: Gefundene Treffer ({count})
+    horizonChapterOption: Kap. {order} · {title}
+    horizonLabel: Kapitel-Zeithorizont (Spoiler-Schutz)
+    idleDesc: Gib Figur, Gegenstand oder Handlungsmotiv ein, um 3-Wege-Abruf und 4-Stufen-Budget ohne LLM-Kosten zu prüfen.
+    idleTitle: Bereit für die Abrufvorschau
+    llmCallsCount: "{count} LLM-Aufrufe"
+    noHits: Keine Treffer für diese Anfrage im gewählten Kapitelhorizont.
+    queryLabel: Suchanfrage
+    queryPlaceholder: Figurenname, Requisit, Vorausdeutung oder Szenen-Stichwort…
+    rrfScore: RRF {score}
+    runPreview: 0-LLM-Vorschau starten
+    subtitle: FTS5-, Vektor- und StoryGraph-Abruf mit Spoiler-Horizont in Echtzeit prüfen
+    tier:
+      L0: L0 Kern
+      L1: L1 Karten
+      L2: L2 Aktuell
+      L3: L3 Abruf
+    tiersTitle: 4-Stufen-Tokenbudget
+    title: 0-LLM-Abrufvorschau
+    totalTokensBadge: Ca. {tokens} Tokens
+    trackBadge: "Spur: {track}"
+    truncated: Gekürzt
+    zeroCostHint: Läuft rein auf lokalen Indizes ohne Modellaufrufe oder Kosten.
+    zeroLlmBadge: 0-LLM Gratis
+  inspector:
+    clearAction: Slots leeren
+    clearConfirmMessage: Leert die zwischengespeicherten Kontext-Snapshots dieser Sitzung; der Chatverlauf bleibt erhalten.
+    clearConfirmTitle: Kontext-Snapshots leeren?
+    emptyDesc: Sobald der Assistent läuft, werden die letzten {maxSlots} bereinigten Endkontexte hier im Speicher gehalten.
+    emptyTitle: Noch keine Kontext-Snapshots
+    kpi:
+      compaction: Verdichtungsrunde
+      redactions: Schwärzungen
+      tokens: Schätzung / Fenster
+      utilization: Auslastung
+    noSessionDesc: Bitte zuerst ein Projekt mit aktiver Assistentensitzung öffnen.
+    noSessionTitle: Keine aktive Sitzung
+    payloadTitle: Bereinigte Endkontext-Nutzlast an das Modell
+    prunedTitle: Gekürzte Einträge dieser Runde ({count})
+    sanitizedBadge: Zugangsdaten geschwärzt
+    savedTokens: "{tokens} Tokens gespart"
+    slotLabel: "Platz #{seq} · {percent}%"
+    slotsAria: Aktuelle Kontext-Snapshot-Slots
+    subtitle: Ringpuffer im Speicher für die letzten {maxSlots} Modellkontexte samt Stufenbudget
+    tierBreakdownTitle: 4-Stufen-Anteil & Details
+    tierStat: "{tokens} Tokens ({percent}%) · {items} Eintr."
+    title: 5-Slot-FinalContext-Inspektor
+    toast:
+      cleared: Kontext-Snapshot-Slots dieser Sitzung geleert
+    turnMeta: Runde {turnId} · SHA {sha}
+  foreshadow:
+    addButton: Faden hinzufügen
+    badge:
+      dueSoon: Bald fällig {count}
+      infoGap: Wissenslücke {count}
+      overdue: Überfällig {count}
+    currentCursor: Aktuell Kap. {order}
+    deadlineNote: "Auflösungsziel: Kap. {chapter}"
+    detailLine: Kap. {start} → Kap. {end} ({span} Kap.)
+    emptyDesc: Verfolge Vorausdeutungen, Leserversprechen und Wissenslücken zwischen Figuren auf einer klaren Zeitachse.
+    emptyTitle: Noch keine Vorausdeutungen erfasst
+    field:
+      deadlineChapter: Geplantes Auflösungskapitel (optional)
+      deadlinePlaceholder: z. B. 25
+      holderCharacter: Wissende Figur (Wissenslücke)
+      holderPlaceholder: Wer kennt dieses Geheimnis?
+      kind: Typ
+      plantedChapter: "Gesetzt in Kapitel #"
+      status: Aktueller Status
+      summary: Kurzbeschreibung (optional)
+      summaryPlaceholder: Kontext der Anlage oder geplante Auflösung notieren…
+      title: Titel
+      titlePlaceholder: z. B. Siegel im Gifttee / Verlorener Silberschlüssel
+    footer:
+      clear: Keine dringenden Vorausdeutungen oder überfälligen Versprechen in diesem Kapitel
+      dueSoonPart: "{count} bald fällig"
+      infoGapPart: "{count} aktive Wissenslücke(n)"
+      openTooltip: Klicken, um das Spannungs-Gantt-Diagramm zu öffnen
+      overduePart: "{count} überfällig"
+      withTop: "{summary} · Fokus: {title}"
+      withTopAndHolder: "{summary} · Fokus: {title} (Wissend: {holder})"
+    formHint: Wird im SQLite-Kontinuitätsbuch mit Spur- und Feldsperrenschutz gespeichert.
+    formTitle: Vorausdeutung / Wissenslücke erfassen
+    ganttSubtitle: Reine CSS-Kapitelbahnen für überfällige Auflösungen und Figuren-Wissenslücken
+    ganttTitle: Spannungs-Gantt-Diagramm
+    holderBadge: "Wissend: {name}"
+    kind:
+      foreshadow: Vorausdeutung
+      info_gap: Wissenslücke
+      mystery: Rätsel
+      promise: Versprechen
+    legend:
+      infoGap: Wissenslücke
+      overdue: Überfällig
+      planted: Gesetzt
+      resolved: Aufgelöst
+    spanLabel: Kap.{start}–{end}
+    status:
+      abandoned: Verworfen
+      echoed: Aufgegriffen
+      overdue: Überfällig
+      planted: Gesetzt
+      resolved: Aufgelöst
+    threadColumn: Spannungsfaden
+    toast:
+      saved: Spannungsfaden gespeichert
+  retro:
+    buildButton: Band-Rückblick erstellen
+    carryOverCount: "{count} offene Fäden"
+    field:
+      endChapter: Endkapitel
+      startChapter: Startkapitel
+      volumeIndex: "Band #"
+      volumeTitle: Bandtitel (optional)
+      volumeTitlePlaceholder: "z. B. Band 1: Aufziehende Schatten"
+    growthTitle: Figurenentwicklungen im Band
+    handoffTitle: Vorschau Übergabepaket für nächsten Band
+    kpi:
+      fulfillment: Erfüllungsquote
+      growthCount: Figurensprünge
+      infoGaps: Offene Lücken
+      unresolved: Offene Fäden
+    loadNextOpening: Nächsten Bandstart ansehen
+    nextOpeningTitle: Eröffnungskontext für Band {volume}
+    pacing:
+      empty: Für diesen Kapitelbereich liegen noch keine archivierten Wortzahlen vor.
+      summary: "{chapterCount} Kapitel, Ø {avgWordCountPerChapter} Wörter ({minWordCount}–{maxWordCount}), {unresolvedThreadCount} offene Fäden."
+    pacingTitle: Strukturierte Tempo-Auswertung
+    subtitle: Bündelt offene Vorausdeutungen, Figurensprünge, Erfüllungsquote und Übergabe an den nächsten Band
+    title: Band-Rückblick & Kontinuität
+    toast:
+      built: Band-Rückblick erstellt und gespeichert
+      noOpeningContext: Kein Übergabepaket aus dem vorherigen Band gefunden
+    unresolvedListTitle: In den nächsten Band übernommene Fäden
+  pov:
+    chapterTextLabel: Zu prüfender Kapiteltext
+    chapterTextPlaceholder: Kapiteltext zur Prüfung auf Allwissend-Leaks einfügen…
+    characterLabel: Figurenname
+    characterPlaceholder: z. B. Lin Mo
+    checkedSummary: "{checked} Wissensaussage(n) geprüft; {skipped} nicht verortete Zitate übersprungen."
+    knowledgeKeyLabel: Wissensschlüssel
+    knowledgeKeyPlaceholder: z. B. poison_source
+    leakTitle: "{count} POV-Allwissend-Verstoß/-Verstöße erkannt"
+    leakType:
+      mistaken-belief-violation: Widerspruch zu Irrglauben
+      unacquired-knowledge: Vorzeitiges Wissen geleakt
+    passTitle: Keine POV-Allwissend-Leaks gefunden
+    quoteLabel: Wörtliches Zitat (optional)
+    quotePlaceholder: Leer lassen für automatische Stichprobe aus dem Kapiteltext
+    runButton: 4-Verb-POV-Audit starten
+    subtitle: Prüft Wissensgrenzen (bekannt/unbekannt/Irrglaube) am Kapitelhorizont gegen Perspektivbrüche.
+    title: 4-Verb-POV-Spoiler-Audit
+  draw:
+    addDirection: Richtung hinzufügen
+    adoptAction: Übernehmen & schreiben
+    adoptConfirmMessage: „{label}“ übernehmen und ins Zielkapitel schreiben? Andere Varianten werden verworfen.
+    adoptConfirmTitle: Variante übernehmen?
+    adoptedLabel: Übernommen
+    avgSentence: Ø {value} Z./Satz
+    basePromptLabel: Szenen-Kernanweisung
+    basePromptPlaceholder: Beschreibe Hauptkonflikt, beteiligte Figuren und Szenenpunkte…
+    charsBadge: "{count} Z."
+    defaultChapterPrompt: Erstelle mehrere Textvarianten für „{title}“ unter Wahrung von Kontinuität und Figurenton.
+    dialogueRatio: Dialog {percent}%
+    directionLabelAria: Name Richtung {index}
+    directionLabelPlaceholder: Richtungsname
+    directionStyleAria: Stilanweisung Richtung {index}
+    directionStylePlaceholder: Stil- und Tempoanweisungen…
+    directionsTitle: Varianten-Richtungen ({count}/10)
+    errorBadge: Fehlgeschlagen
+    generating: Varianten werden erzeugt…
+    generatingDesc: "{count} reine Textrichtungen werden parallel erzeugt…"
+    latencyMs: "{ms} ms"
+    noModelBadge: Textmodell erforderlich
+    noModelDesc: Aktiviere mindestens ein Textmodell in den Modelleinstellungen, um den Draw-Modus zu nutzen.
+    noModelTitle: Kein aktives Textmodell gefunden
+    preset:
+      atmosphereLabel: Atmosphärische Tiefe
+      atmospherePrompt: Sinnliche Details, Stimmung und Subtext betonen; direkte Erklärungen vermeiden.
+      dialogueLabel: Scharfer Dialog
+      dialoguePrompt: Szene über spannungsgeladene Dialoge und Zwischentöne tragen, Handlungen knapp halten.
+      extraLabel: Richtung {index}
+      extraPrompt: Einen alternativen Erzählblickwinkel oder ein anderes Tempo erproben.
+      tensionLabel: Hohe Spannung
+      tensionPrompt: Tempo mit kürzeren Sätzen straffen und auf unmittelbare Konfrontation fokussieren.
+    removeDirection: Richtung entfernen
+    resultsTitle: Variantenvergleich ({count})
+    runButton: "{count} Varianten ziehen"
+    subtitle: 2–10 Prosa-Varianten erzeugen, im Auftakt-Vergleich blind ranken oder als 3-Szenen-Schwenk inszenieren – dann übernehmen, mischen oder neu ziehen
+    textOnlyBadge: Nur Text · Keine Bildgen.
+    title: "Draw-Modus: Variantenvergleich"
+    toast:
+      adopted: „{label}“ übernommen ({chars} Zeichen geschrieben)
+    winnerBadge: Gewählt
+    targetChapterLabel: Zielkapitel
+    targetChapterPlaceholder: Zielkapitel auswählen
+    noTargetChapterHint: In diesem Projekt existiert noch keine Kapiteldatei. Lege zuerst ein Kapitel an, bevor du eine Variante übernimmst.
+    arena:
+      modeAria: Draw-Modus wählen
+      modeStandard: Standard-Draw
+      modeOpening: Auftakt-Arena
+      modeScenarioPivot: 3-Szenen-Schwenk
+      variantCountLabel: Varianten
+      variantCountOption: "{count} Varianten"
+      openingModeHint: Nutzt 5 orthogonale Auftaktstrategien samt Klischee-Filter, Buchkontext, Blind-Ranking und Vertrags-Rubrik-Wertung für Kap. 1–3.
+      antiClicheLabel: Zusätzliche Anti-Klischee-Phrasen (optional, kommagetrennt)
+      antiClichePlaceholder: z. B. ließ den Atem aus, den er unbewusst angehalten hatte, weitete die Augen…
+      directorPresetsTitle: Regie-Vorgaben (optional)
+      selectedCount: "{count}/4 aktiv"
+      preset:
+        lower_volume_undercurrent: Leise Unterströmung
+        zero_psych_pure_action: Ohne Innensicht, reine Handlung
+        foil_noise_buffer: Nebenfiguren-Grundrauschen
+        moving_stage: Bewegte Bühne
+      optionalConstraintsToggle: Szenen-Anker (Zeit/Raum, Spannung, Requisit, Sensorik)
+      optionalConstraintsHeader: Anker für 3-Szenen-Schwenk
+      optTimeSpace: Zeit & Raum
+      optTimeSpacePlaceholder: z. B. Regennasse Bahnhofshalle, zehn Minuten vor dem letzten Zug
+      optRelationshipPressure: Beziehungsdruck
+      optRelationshipPressurePlaceholder: z. B. Höfliche Ex-Partner, die jeweils ein verdecktes Ass im Ärmel haben
+      optCorePropOrSecret: Schlüsselrequisit oder Geheimnis
+      optCorePropOrSecretPlaceholder: z. B. Eine stehen gebliebene Messing-Taschenuhr in der Manteltasche
+      optSensoryAnchor: Sensorischer Anker
+      optSensoryAnchorPlaceholder: z. B. Geruch nach nassem Rost und tiefes Brummen der Leuchtstoffröhre
+      cancelRun: Lauf abbrechen
+      cancelledToast: Aktive Variantengenerierung abgebrochen
+      autoCreateCh1Hint: Es existiert noch kein Kapitel; beim Übernehmen aus der Auftakt-Arena wird automatisch Kapitel 1 angelegt und mit dem Exposé verknüpft.
+      adoptCreateCh1Action: Übernehmen & Kap. 1 anlegen
+      rankingBlindPairwise: Blindes Paar-Ranking
+      rankingRubricRank: Vertrags- & Stil-Ranking
+      groundedBadge: Mit Buchwelt & Stil verankert
+      sortByRank: Nach Blind-Rang sortieren
+      sideBySideCompare: Nebeneinander vergleichen
+      pickForCompareOrHybrid: „{label}“ für Vergleich oder Mix auswählen
+      rankBadge: "Rang #{rank}"
+      signingScoreBadge: Wertung {score}
+      hybridAction: Hybrid-Mix ({count})
+      hybridTitle: Hybride Varianten-Synthese
+      hybridSelectedBadge: "{count} gewählt (min. 2)"
+      hybridInstructionsLabel: Mix- & Takt-Anweisungen (optional)
+      hybridInstructionsPlaceholder: z. B. Den Spannungs-Einstieg von Variante 1 behalten und mit dem trockenen Dialogtempo aus Variante 3 verbinden…
+      hybridHint: Wähle mindestens 2 Entwürfe, um daraus eine gemeinsame Fassung zu synthetisieren und atomar zu schreiben.
+      hybridSubmit: Synthetisieren & schreiben
+      hybridSuccessToast: Hybrid-Entwurf synthetisiert und geschrieben ({chars} Zeichen)
+      critiqueAction: Kritisieren & neu ziehen
+      critiqueTitle: Kritik → Präferenz merken & neu generieren
+      critiqueLabel: Was in der nächsten Runde korrigiert werden soll
+      critiquePlaceholder: z. B. Langatmige Einleitung und zu viel innerer Monolog – steig direkt mit Handlung ein…
+      positiveReplacementLabel: Bevorzugte Richtung (optional)
+      positiveReplacementPlaceholder: z. B. Die ersten 150 Wörter in konkreter Körperaktion und Sinneskontrast verankern
+      critiqueHint: Speichert dieses Feedback in deinem Autorengedächtnis und startet sofort eine neue Runde.
+      critiqueSubmit: Merken & neu ziehen
+      critiqueRegenToast: Präferenz gespeichert und neue Runde generiert
+      critiqueSavedNotice: "Autorenpräferenz gespeichert: {summary}"
+  rename:
+    blockersTitle: Blockierende Konflikte erkannt
+    committedSummary: „{oldName}“ transaktional in „{newName}“ umbenannt ({files} Datei(en) aktualisiert).
+    committedTitle: Sicheres Umbenennen abgeschlossen
+    currentNameBadge: "Aktuell: {name}"
+    diag:
+      emptyName: Der neue Name darf nicht leer sein.
+      lockedCard: Entitätskarte „{oldName}“ ist gesperrt und vor Umbenennung geschützt.
+      lockedGraphNode: Beziehungsgraph-Knoten ({nodeId}) ist gesperrt.
+      manualReviewItems: "{count} andere Kartenbeschreibung(en) erwähnen den alten Namen und sollten manuell geprüft werden."
+      newNameCollision: Der neue Name „{newName}“ kollidiert mit {count} bestehenden Entitätskarte(n).
+      oldNameCollision: Der alte Name „{oldName}“ kommt auf {count} weiteren Karte(n) vor; automatische Ersetzung zum Schutz blockiert.
+      sameName: Der neue Name entspricht dem aktuellen Namen „{name}“.
+      sandboxReadonly: Die Demo-Sandbox ist schreibgeschützt; globales Umbenennen ist deaktiviert.
+      siblingCardMention: In Beschreibung einer anderen Karte erwähnt
+      snapshotsKeepHistory: Historische Snapshots und Prüfprotokolle behalten aus Integritätsgründen den ursprünglichen Namen.
+    entitySelectLabel: Zielentität
+    executeAction: Transaktional umbenennen
+    fileChangesTitle: Betroffene Dateien ({count})
+    hitsCount: "{count} Treffer"
+    kpi:
+      chapterHits: Kapiteltreffer
+      files: Dateien
+      manualReview: Manuelle Prüfung
+    newNameLabel: Neuer Name
+    newNamePlaceholder: Neuen kanonischen Namen eingeben…
+    noEntitiesDesc: Lege zuerst mindestens eine Figuren-, Orts- oder Objektkarte in den Einstellungen an.
+    noEntitiesTitle: Keine umbenennbaren Entitäten
+    patchIdLabel: "Hauptprozess-Undo-Patch: {patchId}"
+    previewAction: Auswirkung prüfen
+    scanning: Kapitel und Einstellungsindizes werden durchsucht…
+    step:
+      committed: Fertig & Rückgängig
+      configure: Konfigurieren
+      preview: Auswirkungsvorschau
+    step1Hint: Die Vorschau ist rein lesend; die Ausführung nutzt CAS-Prüfung und 1-Klick-Rückgängig.
+    stepperAria: Schritte für sicheres Umbenennen
+    subtitle: Transaktionales Ersetzen über Kapitel, Karten und Graphen mit Wortgrenzschutz und 1-Klick-Undo
+    title: Sicheres globales Umbenennen
+    toast:
+      executed: "{files} Datei(en) aktualisiert ({replacements} Ersetzung(en))"
+      undoComplete: Umbenennen rückgängig gemacht; {restored} Datei(en) wiederhergestellt
+      undoPartial: "{restored} Datei(en) wiederhergestellt; {skipped} manuell bearbeitete sicher übersprungen"
+    undoAction: Umbenennen rückgängig machen
+    undoCardTitle: 1-Klick-Transaktions-Undo
+    undoResultSummary: "Ergebnis: {restored} wiederhergestellt, {skipped} sicher übersprungen."
+    warningsTitle: Hinweise
+  turnUndo:
+    button: Runden-Änderungen rückgängig ({count})
+    confirmAction: Umgekehrt rückgängig
+    confirmMessage: "{count} Dateiänderung(en) dieser Runde in umgekehrter Reihenfolge rückgängig machen? Später manuell geänderte Dateien werden automatisch geschützt."
+    confirmTitle: Diese Runde umgekehrt rückgängig machen?
+    skipNoticeDesc: "Folgende Dateien wurden nach dieser Runde geändert und zum Schutz deiner Bearbeitung übersprungen:"
+    skipNoticeTitle: "{skipped} Datei(en) vor Überschreiben geschützt ({restored} wiederhergestellt)"
+    skipReason:
+      target-missing-on-disk: Datei fehlt auf Datenträger
+      user-modified-after-turn: Nach der Runde manuell bearbeitet
+    toast:
+      allRestored: Alle {count} Schreibvorgänge dieser Runde umgekehrt wiederhergestellt
+      failed: Wiederherstellung bei {count} Datei(en) fehlgeschlagen; Rechte prüfen
+      partialWithSkips: "{restored} Datei(en) wiederhergestellt; {skipped} geänderte sicher übersprungen"
+    tooltip: "{count} Schreibvorgänge dieser Runde sicher rückgängig machen"
+  errors:
+    permissionDenied: Die aktuelle Sitzungsberechtigung erlaubt diesen Schreibvorgang nicht. Wechsle in einen Schreibmodus oder versuche es im Autorenbereich erneut.
+    showcaseWriteDenied: Die Demo-Sandbox (00000) ist schreibgeschützt. Dieser Schreibvorgang wurde blockiert.
+    showcaseBillingDenied: Die Demo-Sandbox (00000) blockiert kostenpflichtige Modellaufrufe.
+    ratingTrackBlocked: Diese Aktion wurde durch die Sicherheitsgrenze der aktiven Altersfreigabe-Spur blockiert.
+    drawTargetRequired: Wähle zuerst eine gültige Zielkapiteldatei aus, bevor du diesen Entwurf übernimmst.
+    bridgeUnavailable: Die lokale Co-Creation-Kernel-Brücke ist nicht verfügbar. Stelle sicher, dass ein Projekt geöffnet ist.
+  enums:
+    entityKind:
+      character: Figur
+      location: Ort
+      prop: Requisit
+      organization: Organisation
+      lore: Weltwissen
+      rule: Regel
+      codex: Kodex-Eintrag
+      unknown: Entität
+    targetKind:
+      projectYaml: Projekt-Metadaten
+      chapterMd: Kapiteltext
+      settingMd: Einstellungsdokument
+      chapter: Kapitel
+      memory: Story-Gedächtnis
+      other: Projektdatei
+    pruneReason:
+      budget: Token-Budget überschritten
+      horizon: Jenseits des Spoiler-Horizonts
+      ratingTrack: Durch Altersfreigabe-Spur gefiltert
+      duplicate: Duplikat entfernt
+      covered: Bereits im Kontext abgedeckt
+      stale: Veralteter Kontext entfernt
+      compacted: Verdichtet
+      other: Nach Richtlinie gekürzt

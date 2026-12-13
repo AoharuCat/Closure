@@ -2,8 +2,10 @@ import path from 'node:path';
 import { mkdirSync } from 'node:fs';
 import { rmBestEffort } from './rmBestEffort';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { ModelConfig, UserPreferencesConfig } from '@orison/shared-contracts';
-import type { GenerationCallRecord } from '@orison/model-protocols';
+import type { ModelConfig, UserPreferencesConfig } from '@closure/shared-contracts';
+import type { GenerationCallRecord } from '@closure/model-protocols';
+import { WORKSPACE_DIRECTORY_NAME } from '../../../../../packages/shared-contracts/src/contracts/workspace-paths';
+import { dispatchGenerationCallRecord, setGenerationUsageSink } from '@closure/model-protocols';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // 09-12 usage-panel W3：usageIpc overview 载荷组装 + ¥ 换算矩阵 + clear 模式 A
@@ -11,7 +13,9 @@ import type { GenerationCallRecord } from '@orison/model-protocols';
 // 可控——¥ 矩阵的取数面）；repository 部分包装（clearLedger 可注入失败）。
 // ─────────────────────────────────────────────────────────────────────────────
 
-const TEST_HOME = vi.hoisted(() => process.cwd() + (process.platform === 'win32' ? '\\' : '/') + 'test-tmp-usage-ipc');
+const TEST_HOME = vi.hoisted(
+  () => process.cwd() + (process.platform === 'win32' ? '\\' : '/') + 'test-tmp-usage-ipc',
+);
 
 const { handle } = vi.hoisted(() => ({ handle: vi.fn() }));
 const configMocks = vi.hoisted(() => ({
@@ -19,6 +23,10 @@ const configMocks = vi.hoisted(() => ({
   preferences: {} as Partial<UserPreferencesConfig>,
   clearShouldThrow: false,
   prefsShouldThrow: false,
+  liveWindows: [] as Array<{
+    isDestroyed: () => boolean;
+    webContents: { isDestroyed: () => boolean };
+  }>,
 }));
 
 // home 单源 = os.homedir()：与 electron getPath mock 同一 TEST_HOME——真 ~/.orison 零触碰。
@@ -30,7 +38,24 @@ vi.mock('node:os', async (importOriginal) => {
 vi.mock('electron', () => ({
   ipcMain: { handle },
   app: { getPath: (_: string) => TEST_HOME, isPackaged: false },
+  BrowserWindow: { getAllWindows: () => configMocks.liveWindows },
 }));
+
+// Keep real registry initialization/SQLite/usage SQL; only the unrelated GraphRAG
+// schema service is isolated. GraphRAG migration is not accepted by this suite.
+vi.mock('../main/graphRag/generationRepository', () => ({ initSdkNwmGenerationSchema: () => {} }));
+vi.mock('../main/db/vectorIntegration', () => ({ initVectorProjection: () => {} }));
+vi.mock('../main/ipc/toolHandlers/materialIngest', () => ({
+  materialIdFor: () => {
+    throw new Error('fee fixture unexpectedly contains project materials');
+  },
+}));
+// Exercise the real protocol sink without loading unrelated transports.
+vi.mock('@closure/model-protocols', async () => ({
+  ...(await import('../../../../../packages/model-protocols/src/usageSink')),
+}));
+// Bridge transport wiring has its own suite; this suite emits native fee records.
+vi.mock('@closure/desktop-agent', () => ({ setBridgeUsageSink: vi.fn() }));
 
 // configIpc 只 mock 本文件消费的两个读面（usageIpc 依赖面仅此二者）。
 vi.mock('../main/ipc/configIpc', () => ({
@@ -43,9 +68,7 @@ vi.mock('../main/ipc/configIpc', () => ({
 
 // repository 包装 clearLedger（失败注入——模式 A catch 分支）；其余真跑 throwaway db。
 vi.mock('../main/db/llmUsageLedgerRepository', async (importOriginal) => {
-  const actual = await importOriginal<
-    typeof import('../main/db/llmUsageLedgerRepository')
-  >();
+  const actual = await importOriginal<typeof import('../main/db/llmUsageLedgerRepository')>();
   return {
     ...actual,
     clearLedger: () => {
@@ -57,18 +80,21 @@ vi.mock('../main/db/llmUsageLedgerRepository', async (importOriginal) => {
 
 import { closeDb, getDb } from '../main/db/index';
 import { clearLedger, insertUsageLog, recentUsageLogs } from '../main/db/llmUsageLedgerRepository';
-import { checkBudgetGate, setBudgetGate } from '@orison/model-protocols';
+import { installObservationEvents } from '../main/observability/events';
+import {
+  clearRuntimeIncidentListenersForTests,
+  registerRuntimeIncidentListener,
+} from '../main/observability/incidentSink';
+import { getRuntimeIncidentInbox } from '../main/observability/runtimeIncidentInbox';
 import {
   USAGE_RECENT_LIMIT,
-  buildBudgetStatus,
   buildUsageOverview,
   foldModelRows,
   foldWindowTotals,
-  installBudgetGateProduction,
-  isMonthWindowTruncated,
+  installUsageMeteringProduction,
+  isInternalOverflowCompactionHandoffRecord,
   localMidnightMs,
   localMonthStartMs,
-  monthSpentCny,
   registerUsageIpc,
   usageWindowBoundaries,
 } from '../main/ipc/usageIpc';
@@ -102,29 +128,37 @@ function rec(over: Partial<GenerationCallRecord> = {}): GenerationCallRecord {
   };
 }
 
-type OverviewHandler = () => import('@orison/shared-contracts').UsageOverview;
-type ClearHandler = () => import('@orison/shared-contracts').UsageClearResult;
+type OverviewHandler = () => import('@closure/shared-contracts').UsageOverview;
+type ClearHandler = () => import('@closure/shared-contracts').UsageClearResult;
 
 function capturedHandlers(): { overview: OverviewHandler; clear: ClearHandler } {
-  const overview = handle.mock.calls.find(([ch]) => ch === 'usage:overview')?.[1] as
-    | OverviewHandler
+  const mainFrame = { isDestroyed: () => false };
+  const trustedEvent = {
+    sender: { id: 1, mainFrame, isDestroyed: () => false },
+    senderFrame: mainFrame,
+  };
+  const rawOverview = handle.mock.calls.find(([ch]) => ch === 'usage:overview')?.[1] as
+    | ((ev: unknown) => ReturnType<OverviewHandler>)
     | undefined;
-  const clear = handle.mock.calls.find(([ch]) => ch === 'usage:clear')?.[1] as
-    | ClearHandler
+  const rawClear = handle.mock.calls.find(([ch]) => ch === 'usage:clear')?.[1] as
+    | ((ev: unknown) => ReturnType<ClearHandler>)
     | undefined;
-  if (!overview || !clear) throw new Error('usage handlers not registered');
-  return { overview, clear };
+  if (!rawOverview || !rawClear) throw new Error('usage handlers not registered');
+  return { overview: () => rawOverview(trustedEvent), clear: () => rawClear(trustedEvent) };
 }
 
 describe.skipIf(!sqliteUsable)('usageIpc（09-12 usage-panel W3）', () => {
   beforeAll(() => {
     clean();
-    mkdirSync(path.join(TEST_HOME, '.orison', 'data'), { recursive: true });
+    mkdirSync(path.join(TEST_HOME, WORKSPACE_DIRECTORY_NAME, 'data'), { recursive: true });
     getDb();
     registerUsageIpc();
     capturedHandlers(); // 注册面在位（缺一即红）
   });
-  afterAll(clean);
+  afterAll(() => {
+    setGenerationUsageSink(undefined);
+    clean();
+  });
 
   beforeEach(() => {
     clearLedger();
@@ -132,6 +166,7 @@ describe.skipIf(!sqliteUsable)('usageIpc（09-12 usage-panel W3）', () => {
     configMocks.preferences = {};
     configMocks.clearShouldThrow = false;
     configMocks.prefsShouldThrow = false;
+    configMocks.liveWindows = [];
   });
 
   // ── 窗口边界纯函数（本地时区自然日单源）──
@@ -153,9 +188,36 @@ describe.skipIf(!sqliteUsable)('usageIpc（09-12 usage-panel W3）', () => {
     const now = Date.now();
     const today = localMidnightMs(now);
     // 按时间正序插入（recent 按 id DESC = 插入序倒序——两序对齐，断言即时间倒序）。
-    insertUsageLog(rec({ ts: today - 10 * 24 * 3_600_000, taskType: 'writer-draft', keyId: 'k-old', success: false, errorKind: 'quota', inputTokens: 1, outputTokens: 1, totalTokens: 2 }));
-    insertUsageLog(rec({ ts: today - 26 * 3_600_000, taskType: 'writer-draft', inputTokens: 100, outputTokens: 50, totalTokens: 150 }));
-    insertUsageLog(rec({ ts: today + 3_600_000, taskType: 'dialogue', inputTokens: 10, outputTokens: 5, totalTokens: 15 }));
+    insertUsageLog(
+      rec({
+        ts: today - 10 * 24 * 3_600_000,
+        taskType: 'writer-draft',
+        keyId: 'k-old',
+        success: false,
+        errorKind: 'quota',
+        inputTokens: 1,
+        outputTokens: 1,
+        totalTokens: 2,
+      }),
+    );
+    insertUsageLog(
+      rec({
+        ts: today - 26 * 3_600_000,
+        taskType: 'writer-draft',
+        inputTokens: 100,
+        outputTokens: 50,
+        totalTokens: 150,
+      }),
+    );
+    insertUsageLog(
+      rec({
+        ts: today + 3_600_000,
+        taskType: 'dialogue',
+        inputTokens: 10,
+        outputTokens: 5,
+        totalTokens: 15,
+      }),
+    );
 
     const overview = buildUsageOverview();
     expect(overview.today.calls).toBe(1);
@@ -242,6 +304,193 @@ describe.skipIf(!sqliteUsable)('usageIpc（09-12 usage-panel W3）', () => {
     // 3 + 6 + 0.5×6(thinking 按输出价) + 2×0.5 = 13
     expect(overview.today.estimatedCost).toBeCloseTo(13, 9);
     expect(overview.byModel[0]!.estimatedCost).toBeCloseTo(13, 9);
+    expect(overview.today).not.toHaveProperty('billing');
+    expect(overview.byModel[0]).not.toHaveProperty('billing');
+    expect(overview.recent[0]).not.toHaveProperty('billing');
+  });
+
+  it('physical decision sink → real SQLite → component costs separate currency, measurement and unknown', () => {
+    configMocks.modelConfig = {
+      keys: [
+        {
+          id: 'k1',
+          name: 'Prices',
+          protocol: 'openai-compatible',
+          models: [
+            {
+              id: 'model-a',
+              alias: 'USD mixed',
+              capability: 'text',
+              enabled: true,
+              pricing: {
+                currency: 'USD',
+                components: [
+                  { unit: 'input-tokens', per: 100, amount: 1 },
+                  { unit: 'requests', per: 1, amount: 2 },
+                  { unit: 'decisions', per: 1, amount: 3 },
+                ],
+              },
+            },
+            {
+              id: 'eur',
+              alias: 'EUR',
+              capability: 'text',
+              enabled: true,
+              pricing: { currency: 'EUR', components: [{ unit: 'decisions', per: 1, amount: 4 }] },
+            },
+            {
+              id: 'legacy',
+              alias: 'Legacy',
+              capability: 'text',
+              enabled: true,
+              pricing: { inputPerMillion: 5 },
+            },
+          ],
+        },
+      ],
+    };
+    installUsageMeteringProduction();
+    const first = rec({
+      budgetAttemptId: 'b1',
+      callId: 'one-logical-request',
+      success: false,
+      inputTokens: 999_000, // Inclusive legacy columns are not the component billing source.
+      billableUsage: { measurement: 'actual', inputTokens: 100, requests: 1, decisions: 2 },
+    });
+    dispatchGenerationCallRecord(first);
+    dispatchGenerationCallRecord(first);
+    dispatchGenerationCallRecord(
+      rec({
+        budgetAttemptId: 'b2',
+        callId: 'one-logical-request',
+        billableUsage: { measurement: 'actual', inputTokens: 0, decisions: 1 },
+      }),
+    );
+    dispatchGenerationCallRecord(
+      rec({
+        budgetAttemptId: 'b3',
+        billableUsage: { measurement: 'estimated', inputTokens: 200, requests: 0, decisions: 1 },
+      }),
+    );
+    dispatchGenerationCallRecord(rec({ budgetAttemptId: 'b4', success: false })); // All counts unknown.
+    dispatchGenerationCallRecord(
+      rec({ modelId: 'eur', billableUsage: { measurement: 'actual', decisions: 1 } }),
+    );
+    dispatchGenerationCallRecord(
+      rec({ modelId: 'unpriced', billableUsage: { measurement: 'actual' } }),
+    );
+    dispatchGenerationCallRecord(rec({ modelId: 'legacy', inputTokens: 1_000_000 }));
+    const overview = buildUsageOverview();
+    expect(overview.today.calls).toBe(7);
+    expect(overview.today.failedCalls).toBe(2);
+    expect(overview.today.estimatedCost).toBe(5); // Only legacy ¥ enters this projection.
+    expect(overview.month.estimatedCost).toBe(5);
+    expect(overview.today.billing).toEqual({
+      unpricedCalls: 1,
+      byCurrency: [
+        {
+          currency: 'EUR',
+          usageMeasurement: 'actual',
+          calls: 1,
+          knownSubtotal: 4,
+          complete: true,
+          missingUnits: [],
+        },
+        {
+          currency: 'USD',
+          usageMeasurement: 'actual',
+          calls: 2,
+          knownSubtotal: 12,
+          complete: false,
+          missingUnits: ['requests'],
+        },
+        {
+          currency: 'USD',
+          usageMeasurement: 'estimated',
+          calls: 1,
+          knownSubtotal: 5,
+          complete: true,
+          missingUnits: [],
+        },
+        {
+          currency: 'USD',
+          usageMeasurement: 'unknown',
+          calls: 1,
+          knownSubtotal: 0,
+          complete: false,
+          missingUnits: ['input-tokens', 'requests', 'decisions'],
+        },
+      ],
+    });
+    expect(overview.month.billing).toEqual(overview.today.billing);
+    expect(overview.last7d.billing).toEqual(overview.today.billing);
+    expect(overview.total.billing).toEqual(overview.today.billing);
+    expect(overview.byModel.find((row) => row.modelId === 'legacy')).not.toHaveProperty('billing');
+    const actual = overview.recent.find((row) => row.budgetAttemptId === 'b1')!;
+    expect(actual.success).toBe(false);
+    expect(actual.billableUsage).toEqual(first.billableUsage);
+    expect(actual.billing).toMatchObject({ currency: 'USD', knownSubtotal: 9, complete: true });
+    const unknown = overview.recent.find((row) => row.budgetAttemptId === 'b4')!;
+    expect(unknown).not.toHaveProperty('billableUsage');
+    expect(unknown.billing).toMatchObject({
+      usageMeasurement: 'unknown',
+      complete: false,
+      knownSubtotal: 0,
+    });
+    expect(overview.byTask.reduce((n, row) => n + row.calls, 0)).toBe(7);
+  });
+
+  it('reported zero is complete, missing requests never inferred from physical calls, exact protocol required', () => {
+    configMocks.modelConfig = {
+      keys: [
+        {
+          id: 'k1',
+          name: 'Requests',
+          protocol: 'openai-compatible',
+          models: [
+            {
+              id: 'model-a',
+              alias: 'Requests',
+              capability: 'text',
+              enabled: true,
+              pricing: { currency: 'CNY', components: [{ unit: 'requests', per: 1, amount: 2 }] },
+            },
+          ],
+        },
+      ],
+    };
+    insertUsageLog(
+      rec({ budgetAttemptId: 'zero', billableUsage: { measurement: 'actual', requests: 0 } }),
+    );
+    let overview = buildUsageOverview();
+    expect(overview.today.billing!.byCurrency[0]).toMatchObject({
+      knownSubtotal: 0,
+      complete: true,
+      calls: 1,
+    });
+    expect(overview.today.estimatedCost).toBeUndefined();
+    expect(overview.month.estimatedCost).toBeUndefined(); // Even component CNY is outside legacy ¥.
+    insertUsageLog(rec({ billableUsage: { measurement: 'actual' } }));
+    insertUsageLog(
+      rec({
+        protocol: 'anthropic-compatible',
+        billableUsage: { measurement: 'actual', requests: 9 },
+      }),
+    );
+    overview = buildUsageOverview();
+    expect(overview.today.billing).toEqual({
+      unpricedCalls: 1,
+      byCurrency: [
+        {
+          currency: 'CNY',
+          usageMeasurement: 'actual',
+          calls: 2,
+          knownSubtotal: 0,
+          complete: false,
+          missingUnits: ['requests'],
+        },
+      ],
+    });
   });
 
   it('¥：无专门价回退（thinking→output 价 / cacheRead→input 价）+ NULL 分量不计', () => {
@@ -306,8 +555,24 @@ describe.skipIf(!sqliteUsable)('usageIpc（09-12 usage-panel W3）', () => {
         },
       ],
     };
-    insertUsageLog(rec({ ts: today, keyId: 'k-priced', modelId: 'm-priced', inputTokens: 2_000_000, totalTokens: 2_000_000 }));
-    insertUsageLog(rec({ ts: today, keyId: 'k-bare', modelId: 'm-bare', inputTokens: 9_000_000, totalTokens: 9_000_000 }));
+    insertUsageLog(
+      rec({
+        ts: today,
+        keyId: 'k-priced',
+        modelId: 'm-priced',
+        inputTokens: 2_000_000,
+        totalTokens: 2_000_000,
+      }),
+    );
+    insertUsageLog(
+      rec({
+        ts: today,
+        keyId: 'k-bare',
+        modelId: 'm-bare',
+        inputTokens: 9_000_000,
+        totalTokens: 9_000_000,
+      }),
+    );
     const overview = buildUsageOverview();
     expect(overview.byModel).toHaveLength(2);
     const bare = overview.byModel.find((r) => r.keyIds.includes('k-bare'))!;
@@ -354,22 +619,69 @@ describe.skipIf(!sqliteUsable)('usageIpc（09-12 usage-panel W3）', () => {
     configMocks.modelConfig = {
       keys: [
         {
-          id: 'k1', name: 'A', protocol: 'openai-compatible',
-          models: [{ id: 'm-a', alias: 'MA', capability: 'text' as const, enabled: true, pricing: { inputPerMillion: 1 } }],
+          id: 'k1',
+          name: 'A',
+          protocol: 'openai-compatible',
+          models: [
+            {
+              id: 'm-a',
+              alias: 'MA',
+              capability: 'text' as const,
+              enabled: true,
+              pricing: { inputPerMillion: 1 },
+            },
+          ],
         },
         {
-          id: 'k2', name: 'B', protocol: 'openai-compatible',
-          models: [{ id: 'm-a', alias: 'MA', capability: 'text' as const, enabled: true, pricing: { inputPerMillion: 3 } }],
+          id: 'k2',
+          name: 'B',
+          protocol: 'openai-compatible',
+          models: [
+            {
+              id: 'm-a',
+              alias: 'MA',
+              capability: 'text' as const,
+              enabled: true,
+              pricing: { inputPerMillion: 3 },
+            },
+          ],
         },
         {
-          id: 'k3', name: 'C', protocol: 'anthropic-compatible',
+          id: 'k3',
+          name: 'C',
+          protocol: 'anthropic-compatible',
           models: [{ id: 'm-a', alias: 'MA', capability: 'text' as const, enabled: true }],
         },
       ],
     };
-    insertUsageLog(rec({ ts: today, keyId: 'k1', modelId: 'm-a', inputTokens: 1_000_000, totalTokens: 1_000_000 }));
-    insertUsageLog(rec({ ts: today, keyId: 'k2', modelId: 'm-a', inputTokens: 1_000_000, totalTokens: 1_000_000 }));
-    insertUsageLog(rec({ ts: today, keyId: 'k3', modelId: 'm-a', protocol: 'anthropic-compatible', inputTokens: 7, totalTokens: 7 }));
+    insertUsageLog(
+      rec({
+        ts: today,
+        keyId: 'k1',
+        modelId: 'm-a',
+        inputTokens: 1_000_000,
+        totalTokens: 1_000_000,
+      }),
+    );
+    insertUsageLog(
+      rec({
+        ts: today,
+        keyId: 'k2',
+        modelId: 'm-a',
+        inputTokens: 1_000_000,
+        totalTokens: 1_000_000,
+      }),
+    );
+    insertUsageLog(
+      rec({
+        ts: today,
+        keyId: 'k3',
+        modelId: 'm-a',
+        protocol: 'anthropic-compatible',
+        inputTokens: 7,
+        totalTokens: 7,
+      }),
+    );
 
     const overview = buildUsageOverview();
     // (m-a, openai) 折叠一行（k1+k2）；(m-a, anthropic) 另一行。
@@ -394,17 +706,53 @@ describe.skipIf(!sqliteUsable)('usageIpc（09-12 usage-panel W3）', () => {
     configMocks.modelConfig = {
       keys: [
         {
-          id: 'k-inf', name: 'Inf', protocol: 'openai-compatible',
-          models: [{ id: 'm-inf', alias: 'MI', capability: 'text' as const, enabled: true, pricing: { inputPerMillion: Infinity } }],
+          id: 'k-inf',
+          name: 'Inf',
+          protocol: 'openai-compatible',
+          models: [
+            {
+              id: 'm-inf',
+              alias: 'MI',
+              capability: 'text' as const,
+              enabled: true,
+              pricing: { inputPerMillion: Infinity },
+            },
+          ],
         },
         {
-          id: 'k-ok', name: 'Ok', protocol: 'openai-compatible',
-          models: [{ id: 'm-ok', alias: 'MO', capability: 'text' as const, enabled: true, pricing: { inputPerMillion: 1 } }],
+          id: 'k-ok',
+          name: 'Ok',
+          protocol: 'openai-compatible',
+          models: [
+            {
+              id: 'm-ok',
+              alias: 'MO',
+              capability: 'text' as const,
+              enabled: true,
+              pricing: { inputPerMillion: 1 },
+            },
+          ],
         },
       ],
     };
-    insertUsageLog(rec({ ts: today, keyId: 'k-inf', modelId: 'm-inf', inputTokens: 1_000_000, totalTokens: 1_000_000 }));
-    insertUsageLog(rec({ ts: today, keyId: 'k-ok', modelId: 'm-ok', inputTokens: 2_000_000, totalTokens: 2_000_000 }));
+    insertUsageLog(
+      rec({
+        ts: today,
+        keyId: 'k-inf',
+        modelId: 'm-inf',
+        inputTokens: 1_000_000,
+        totalTokens: 1_000_000,
+      }),
+    );
+    insertUsageLog(
+      rec({
+        ts: today,
+        keyId: 'k-ok',
+        modelId: 'm-ok',
+        inputTokens: 2_000_000,
+        totalTokens: 2_000_000,
+      }),
+    );
 
     const overview = buildUsageOverview();
     const infRow = overview.byModel.find((r) => r.modelId === 'm-inf')!;
@@ -417,8 +765,32 @@ describe.skipIf(!sqliteUsable)('usageIpc（09-12 usage-panel W3）', () => {
 
   it('CR-13：金额累加取整（分位）——浮点噪声归位', () => {
     const rows = [
-      { keyId: 'a', modelId: 'm', protocol: 'openai-compatible' as const, calls: 1, failedCalls: 0, inputTokens: 1, outputTokens: 0, thinkingTokens: 0, cacheReadTokens: 0, totalTokens: 1, estimatedCost: 0.1 },
-      { keyId: 'b', modelId: 'm', protocol: 'openai-compatible' as const, calls: 1, failedCalls: 0, inputTokens: 1, outputTokens: 0, thinkingTokens: 0, cacheReadTokens: 0, totalTokens: 1, estimatedCost: 0.2 },
+      {
+        keyId: 'a',
+        modelId: 'm',
+        protocol: 'openai-compatible' as const,
+        calls: 1,
+        failedCalls: 0,
+        inputTokens: 1,
+        outputTokens: 0,
+        thinkingTokens: 0,
+        cacheReadTokens: 0,
+        totalTokens: 1,
+        estimatedCost: 0.1,
+      },
+      {
+        keyId: 'b',
+        modelId: 'm',
+        protocol: 'openai-compatible' as const,
+        calls: 1,
+        failedCalls: 0,
+        inputTokens: 1,
+        outputTokens: 0,
+        thinkingTokens: 0,
+        cacheReadTokens: 0,
+        totalTokens: 1,
+        estimatedCost: 0.2,
+      },
     ];
     const totals = foldWindowTotals(rows);
     expect(totals.estimatedCost).toBe(0.3); // 0.1+0.2 的浮点噪声在 fold 层取整归位
@@ -490,128 +862,262 @@ describe.skipIf(!sqliteUsable)('usageIpc（09-12 usage-panel W3）', () => {
     };
   }
 
-  describe('C3.2 W3 月度预算', () => {
+  describe('Wave A1 月度纯只读用量统计（已移除文本大模型月度预算硬线）', () => {
     /** 合成「now」：本地 2026-09-20 12:00（本月第 20 天——不依赖真实钟面，全天可跑）。 */
     const NOW = new Date(2026, 8, 20, 12, 0, 0).getTime();
 
-    // CR-8：installBudgetGateProduction 装的是协议层模块级 gate——用例收尾卸载，
-    // 防闭包（引用本文件 mock 的偏好读面）泄漏到同文件后续用例。
-    afterAll(() => setBudgetGate(undefined));
-
     it('localMonthStartMs：本地自然月一日零点（月中/月界当天/月末深夜/跨年一月）', () => {
       expect(localMonthStartMs(NOW)).toBe(new Date(2026, 8, 1, 0, 0, 0, 0).getTime());
-      // 月界当天零点即月界（恒等）；月界当天任意时刻同样归一日。
-      expect(localMonthStartMs(new Date(2026, 8, 1, 17, 33).getTime())).toBe(new Date(2026, 8, 1, 0, 0, 0, 0).getTime());
-      // 月末 23:59 → 本月一日（跨月边界）。
-      expect(localMonthStartMs(new Date(2026, 8, 30, 23, 59).getTime())).toBe(new Date(2026, 8, 1, 0, 0, 0, 0).getTime());
-      // 跨年：次年一月 → 一月一日（年份归位）。
-      expect(localMonthStartMs(new Date(2027, 0, 15, 8, 0).getTime())).toBe(new Date(2027, 0, 1, 0, 0, 0, 0).getTime());
+      expect(localMonthStartMs(new Date(2026, 8, 1, 17, 33).getTime())).toBe(
+        new Date(2026, 8, 1, 0, 0, 0, 0).getTime(),
+      );
+      expect(localMonthStartMs(new Date(2026, 8, 30, 23, 59).getTime())).toBe(
+        new Date(2026, 8, 1, 0, 0, 0, 0).getTime(),
+      );
+      expect(localMonthStartMs(new Date(2027, 0, 15, 8, 0).getTime())).toBe(
+        new Date(2027, 0, 1, 0, 0, 0, 0).getTime(),
+      );
     });
 
-    it('isMonthWindowTruncated：retention 裁剪口（mirror prune 同式）晚于月界才截断；= 边界不截断', () => {
-      // 90 天窗覆盖整月 → 不截断；30 天窗裁剪口 8-21 早于月界 9-1 → 不截断。
-      expect(isMonthWindowTruncated(90, NOW)).toBe(false);
-      expect(isMonthWindowTruncated(30, NOW)).toBe(false);
-      // 7 天窗裁剪口 9-13 12:00 晚于月界 9-1 → 截断（月初至 9-13 的行已删——假低）。
-      expect(isMonthWindowTruncated(7, NOW)).toBe(true);
-      // 边界：裁剪口恰等于月界（19.5 天前 = 9-1 00:00）→ 不截断（ts >= monthStart 全行在窗）。
-      expect(isMonthWindowTruncated(19.5, NOW)).toBe(false);
-      // 带外 retention clamp 单源（3 → 7）同判定。
-      expect(isMonthWindowTruncated(3, NOW)).toBe(true);
-    });
-
-    it('monthSpentCny：月窗行组 ¥ 求和 + 上月行不进 + 无价行不计入（无价即不可估）', () => {
-      withPricing();
-      insertUsageLog(rec({ ts: new Date(2026, 7, 15).getTime(), keyId: 'k-priced', modelId: 'm-priced', inputTokens: 5_000_000, totalTokens: 5_000_000 })); // 上月
-      insertUsageLog(rec({ ts: new Date(2026, 8, 10).getTime(), keyId: 'k-priced', modelId: 'm-priced', inputTokens: 2_000_000, totalTokens: 2_000_000 })); // 月窗 2 元
-      insertUsageLog(rec({ ts: new Date(2026, 8, 11).getTime(), keyId: 'k-bare', modelId: 'm-bare', inputTokens: 9_000_000, totalTokens: 9_000_000 })); // 无价
-      expect(monthSpentCny(NOW)).toBe(2);
-    });
-
-    it('buildBudgetStatus：无配置 undefined + soft/hard 三态（hard 优先）+ 仅软线合法 + 病态 soft>hard 钳平', () => {
-      withPricing();
-      insertUsageLog(rec({ ts: new Date(2026, 8, 10).getTime(), keyId: 'k-priced', modelId: 'm-priced', inputTokens: 2_000_000, totalTokens: 2_000_000 })); // spent = 2
-      // 无双线配置 → undefined（旧渲染端零崩的 ABSENT 形态）。
-      expect(buildBudgetStatus(NOW)).toBeUndefined();
-      // spent 2：过软线 1.5 不过硬线 20 → soft。
-      configMocks.preferences = { budgetSoftCny: 1.5, budgetHardCny: 20 };
-      let status = buildBudgetStatus(NOW)!;
-      expect(status.state).toBe('soft');
-      expect(status.softCny).toBe(1.5);
-      expect(status.hardCny).toBe(20);
-      expect(status.monthSpentCny).toBe(2);
-      expect(status.windowTruncated).toBeUndefined(); // retention 缺省 90 覆盖整月
-      // spent ≥ hard → hard（同刻过双线只报最严态）。
-      configMocks.preferences = { budgetSoftCny: 1.5, budgetHardCny: 2 };
-      expect(buildBudgetStatus(NOW)!.state).toBe('hard');
-      // 双线皆未过 → ok。
-      configMocks.preferences = { budgetSoftCny: 5, budgetHardCny: 20 };
-      expect(buildBudgetStatus(NOW)!.state).toBe('ok');
-      // 仅软线（无 hard）合法。
-      configMocks.preferences = { budgetSoftCny: 1.5 };
-      status = buildBudgetStatus(NOW)!;
-      expect(status.state).toBe('soft');
-      expect('hardCny' in status).toBe(false);
-      // 病态 soft>hard（手改直读绕过 readUserPreferences 的防御面）→ 以 hard 为准钳平。
-      configMocks.preferences = { budgetSoftCny: 30, budgetHardCny: 2 };
-      status = buildBudgetStatus(NOW)!;
-      expect(status.softCny).toBe(2);
-      expect(status.hardCny).toBe(2);
-      expect(status.state).toBe('hard');
-    });
-
-    it('buildBudgetStatus：保留窗 × 月窗截断守卫——windowTruncated 标注（gate 与面板同源判定，不静默）', () => {
-      withPricing();
-      insertUsageLog(rec({ ts: new Date(2026, 8, 10).getTime(), keyId: 'k-priced', modelId: 'm-priced', inputTokens: 2_000_000, totalTokens: 2_000_000 }));
-      configMocks.preferences = { budgetHardCny: 20, usageRetentionDays: 7 };
-      expect(buildBudgetStatus(NOW)!.windowTruncated).toBe(true); // 裁剪口 9-13 > 月界 9-1
-      configMocks.preferences = { budgetHardCny: 20, usageRetentionDays: 90 };
-      expect('windowTruncated' in buildBudgetStatus(NOW)!).toBe(false); // 条件展开——不截断键不在
-    });
-
-    it('buildBudgetStatus：偏好读失败 = 不设（undefined——gate 侧同款放行语义）', () => {
-      configMocks.prefsShouldThrow = true;
-      expect(buildBudgetStatus(NOW)).toBeUndefined();
-    });
-
-    it('installBudgetGateProduction：hard 有值查月累计比对 + 闭包现读偏好即时生效 + 读失败降级放行', () => {
-      withPricing();
-      // CR-2：gate 闭包内部用真实 Date.now()（无 DI 缝）——插入行必须落在**真实当月**
-      // 窗内才会被 monthSpentCny 计入。曾钉 2026-09-20 固定日期 = 十月起的定时炸弹；
-      // ts=Date.now() 恒在当下月窗内（usageByKeyModelSince 只按 ts >= 月界收行）。
-      insertUsageLog(rec({ ts: Date.now(), keyId: 'k-priced', modelId: 'm-priced', inputTokens: 25_000_000, totalTokens: 25_000_000 }));
-      configMocks.preferences = { budgetHardCny: 20 };
-      installBudgetGateProduction();
-      // spent 25 ≥ hard 20 → 拦截（verdict 原样透传给协议层 checkBudgetGate）。
-      expect(checkBudgetGate()).toEqual({ allowed: false, spentCny: 25, hardCapCny: 20 });
-      // 上限调大即时生效（闭包 per-call 现读——mirror taskModelRouting fresh read）。
-      configMocks.preferences = { budgetHardCny: 30 };
-      expect(checkBudgetGate()).toEqual({ allowed: true });
-      // 仅软线：gate 只认 hard（soft 只警不拦）。
-      configMocks.preferences = { budgetSoftCny: 1 };
-      expect(checkBudgetGate()).toEqual({ allowed: true });
-      configMocks.preferences = { budgetHardCny: 20 };
-      clearLedger();
-      expect(checkBudgetGate()).toEqual({ allowed: true });
-      // 偏好读失败 → gate 降级放行 + warn（best-effort——gate 故障不得杀生成）。
-      configMocks.prefsShouldThrow = true;
-      expect(checkBudgetGate()).toEqual({ allowed: true });
-    });
-
-    it('overview additive：month 窗就位 + 无配置 budget 键 ABSENT（旧渲染端零崩）+ 有配置 budget 就位', () => {
+    it('overview 仅暴露纯只读本地月窗统计，永不返回文本预算硬线 budget 字段', () => {
       const now = Date.now();
       const today = localMidnightMs(now);
       withPricing();
-      insertUsageLog(rec({ ts: today, keyId: 'k-priced', modelId: 'm-priced', inputTokens: 2_000_000, totalTokens: 2_000_000 }));
-      const bare = buildUsageOverview();
-      expect(bare.month.calls).toBe(1);
-      expect(bare.month.estimatedCost).toBe(2);
-      expect('budget' in bare).toBe(false);
+      insertUsageLog(
+        rec({
+          ts: today,
+          keyId: 'k-priced',
+          modelId: 'm-priced',
+          inputTokens: 2_000_000,
+          totalTokens: 2_000_000,
+        }),
+      );
       configMocks.preferences = { budgetSoftCny: 1.5, budgetHardCny: 20 };
-      const withBudget = buildUsageOverview();
-      expect(withBudget.budget).toBeDefined();
-      expect(withBudget.budget!.state).toBe('soft');
-      expect(withBudget.budget!.monthSpentCny).toBe(2);
+      const overview = buildUsageOverview();
+      expect(overview.month.calls).toBe(1);
+      expect(overview.month.estimatedCost).toBe(2);
+      expect('budget' in overview).toBe(false);
+    });
+  });
+
+  describe('usage sink → observability 投影（内部溢出压缩交接不误报红点）', () => {
+    it.each([
+      'cli-acp-input-transfer-unqualified',
+      'cli-acp-native-compaction-required',
+      'cli-acp-context-reset',
+      'request_too_large: cli-acp-input-transfer-unqualified; native compaction required',
+      'request_too_large: cli-acp-native-compaction-required; native compaction required',
+    ])('内部溢出压缩交接信号 %s 落账但绝不触发 provider_failed 红点通知', (errorMessage) => {
+      const operation = vi.fn();
+      const capture = vi.fn();
+      const uninstallObserver = installObservationEvents({ operation, capture });
+      try {
+        installUsageMeteringProduction();
+        dispatchGenerationCallRecord(
+          rec({
+            protocol: 'antigravity-cli',
+            success: false,
+            errorKind: 'other',
+            errorMessage,
+            latencyMs: 255,
+          }),
+        );
+        expect(capture).not.toHaveBeenCalled();
+        expect(operation).toHaveBeenLastCalledWith('generate', 'cancelled', 255);
+        expect(recentUsageLogs(5)[0]).toMatchObject({
+          success: false,
+          errorKind: 'other',
+          errorMessage,
+        });
+      } finally {
+        uninstallObserver();
+        setGenerationUsageSink(undefined);
+      }
+    });
+
+    it('真实外部 unknown/other 或已分类网络/认证错误仍正常触发 provider_failed / network_failed', () => {
+      const operation = vi.fn();
+      const capture = vi.fn();
+      const uninstallObserver = installObservationEvents({ operation, capture });
+      try {
+        installUsageMeteringProduction();
+
+        dispatchGenerationCallRecord(
+          rec({
+            protocol: 'antigravity-cli',
+            success: false,
+            errorKind: 'other',
+            errorMessage: 'upstream unexpected EOF',
+            latencyMs: 180,
+          }),
+        );
+        expect(capture).toHaveBeenNthCalledWith(1, {
+          code: 'provider_failed',
+          source: 'provider',
+          severity: 'error',
+          outcome: 'failed',
+          failureKind: 'unknown',
+        });
+
+        // Bare upstream request_too_large without internal compaction handoff marker is a real error.
+        dispatchGenerationCallRecord(
+          rec({
+            protocol: 'openai-compatible',
+            success: false,
+            errorKind: 'other',
+            errorMessage: 'request_too_large',
+            latencyMs: 90,
+          }),
+        );
+        expect(capture).toHaveBeenNthCalledWith(2, {
+          code: 'provider_failed',
+          source: 'provider',
+          severity: 'error',
+          outcome: 'failed',
+          failureKind: 'unknown',
+        });
+
+        // Classified external errors are never suppressed even if their text echoes handoff phrases.
+        dispatchGenerationCallRecord(
+          rec({
+            protocol: 'antigravity-cli',
+            success: false,
+            errorKind: 'network',
+            errorMessage: 'native compaction required',
+            latencyMs: 310,
+          }),
+        );
+        expect(capture).toHaveBeenNthCalledWith(3, {
+          code: 'network_failed',
+          source: 'provider',
+          severity: 'error',
+          outcome: 'failed',
+          failureKind: 'network',
+        });
+        expect(
+          isInternalOverflowCompactionHandoffRecord({
+            success: true,
+            errorKind: 'other',
+            errorMessage: 'cli-acp-input-transfer-unqualified',
+          }),
+        ).toBe(false);
+      } finally {
+        uninstallObserver();
+        setGenerationUsageSink(undefined);
+      }
+    });
+
+    it('会话内联承接（Tier-D + 活窗）的模型失败不重复写入铃铛；Tier-C 首次 5xx、无活窗或无会话全局失败均降级写铃铛', () => {
+      const operation = vi.fn();
+      const capture = vi.fn();
+      const inlineIncidents: unknown[] = [];
+      const uninstallObserver = installObservationEvents({ operation, capture });
+      const offListener = registerRuntimeIncidentListener((inc) => inlineIncidents.push(inc));
+      getRuntimeIncidentInbox().resetForTests();
+      const liveWin = { isDestroyed: () => false, webContents: { isDestroyed: () => false } };
+      try {
+        installUsageMeteringProduction();
+
+        // 1) Session-scoped Tier-C (first 5xx server error before circuit opens) with live window:
+        //    RuntimeIncidentCoordinator only queues Tier-C into session_state (no card), so bell MUST capture.
+        configMocks.liveWindows = [liveWin];
+        dispatchGenerationCallRecord(
+          rec({
+            sessionId: 'sess-dialogue-1',
+            protocol: 'openai-compatible',
+            success: false,
+            errorKind: 'server',
+            errorMessage: 'HTTP 502 Bad Gateway',
+            latencyMs: 95,
+          }),
+        );
+        expect(inlineIncidents).toHaveLength(1);
+        expect(inlineIncidents[0]).toMatchObject({ tier: 'C', sessionId: 'sess-dialogue-1' });
+        expect(capture).toHaveBeenCalledTimes(1);
+        expect(capture).toHaveBeenLastCalledWith({
+          code: 'provider_failed',
+          source: 'provider',
+          severity: 'error',
+          outcome: 'failed',
+          failureKind: 'server',
+        });
+
+        // 2) Session-scoped Tier-D (auth) with live window & active listener:
+        //    Handled inline by RuntimeIncidentCard -> no duplicate bell incident, basic count & ledger preserved.
+        dispatchGenerationCallRecord(
+          rec({
+            sessionId: 'sess-dialogue-1',
+            protocol: 'openai-compatible',
+            success: false,
+            errorKind: 'auth',
+            errorMessage: '401 Unauthorized',
+            latencyMs: 120,
+          }),
+        );
+        expect(inlineIncidents).toHaveLength(2);
+        expect(inlineIncidents[1]).toMatchObject({
+          tier: 'D',
+          sessionId: 'sess-dialogue-1',
+          category: 'auth',
+        });
+        expect(capture).toHaveBeenCalledTimes(1);
+        expect(operation).toHaveBeenCalledWith('generate', 'started');
+        expect(operation).toHaveBeenLastCalledWith('generate', 'failed', 120);
+        expect(recentUsageLogs(5)[0]).toMatchObject({
+          success: false,
+          errorKind: 'auth',
+          errorMessage: '401 Unauthorized',
+        });
+
+        // 3) Session-scoped Tier-D (auth) when NO live renderer window exists:
+        //    Degrades to bell capture so the failure is never silently lost.
+        configMocks.liveWindows = [];
+        dispatchGenerationCallRecord(
+          rec({
+            sessionId: 'sess-dialogue-1',
+            protocol: 'openai-compatible',
+            success: false,
+            errorKind: 'auth',
+            errorMessage: '401 Unauthorized (window closed)',
+            latencyMs: 85,
+          }),
+        );
+        expect(capture).toHaveBeenCalledTimes(2);
+        expect(capture).toHaveBeenLastCalledWith({
+          code: 'provider_failed',
+          source: 'provider',
+          severity: 'warning',
+          outcome: 'failed',
+          failureKind: 'auth',
+        });
+
+        // 4) Global failure without sessionId (even with live window): still captured into bell.
+        configMocks.liveWindows = [liveWin];
+        dispatchGenerationCallRecord(
+          rec({
+            protocol: 'antigravity-cli',
+            success: false,
+            errorKind: 'other',
+            errorMessage: 'SQLITE_BUSY: database is locked',
+            latencyMs: 65,
+          }),
+        );
+        expect(capture).toHaveBeenCalledTimes(3);
+        expect(capture).toHaveBeenLastCalledWith({
+          code: 'provider_failed',
+          source: 'provider',
+          severity: 'error',
+          outcome: 'failed',
+          failureKind: 'storage',
+        });
+      } finally {
+        configMocks.liveWindows = [];
+        offListener();
+        clearRuntimeIncidentListenersForTests();
+        getRuntimeIncidentInbox().resetForTests();
+        uninstallObserver();
+        setGenerationUsageSink(undefined);
+      }
     });
   });
 });

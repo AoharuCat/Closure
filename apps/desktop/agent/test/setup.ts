@@ -26,11 +26,21 @@ try {
 }
 
 afterAll(async () => {
+  const startedAt = performance.now();
   const { closeAllDbs } = await import('../src/agent/persistence');
+  const importedAt = performance.now();
   closeAllDbs();
   const gc = (globalThis as { gc?: () => void }).gc;
   if (typeof gc === 'function') {
     gc();
     gc();
   }
-});
+  const elapsedMs = Math.round(performance.now() - startedAt);
+  if (elapsedMs > 2_000)
+    console.warn('owned fixture teardown', {
+      pid: process.pid,
+      importMs: Math.round(importedAt - startedAt),
+      cleanupMs: Math.round(performance.now() - importedAt),
+      elapsedMs,
+    });
+}, 30_000);

@@ -1,3 +1,4 @@
+import { fixtureChapterTool } from './chapterToolFixture';
 import { mkdtempSync, writeFileSync } from 'node:fs';
 import { rmBestEffort } from './rmBestEffort';
 import os from 'node:os';
@@ -51,15 +52,43 @@ describe('write_chapter tool 无 #9 路径（Story 8.4 A10 退役回归）', () 
   }
 
   function writeReadyProject(): void {
-    writeFileSync(path.join(projectPath, 'project.yaml'), JSON.stringify({
-      meta: { id: 'proj-1', name: 'demo', type: 'novel', version: 1, created_at: '2026-07-31T00:00:00Z', updated_at: '2026-07-31T00:00:00Z' },
-      creative_brief: { genre: '都市奇幻', genre_tags: ['都市'] },
-      world_setting: { premise: '灵气复苏都市' },
-      asset_cards: [{ id: 'char-1', type: 'character', name: '林动', tier: 'core', summary: '坚韧少年', narrative: { storyFunction: '主角' }, desireAndBottomline: { coreDesire: '变强' }, personality: { coreTraits: ['坚韧'] } }],
-      scene_graph: { nodes: [{ id: 's1', episodeId: 'ep1', storyTime: 0, presentationOrder: { chapter: 0, pos: 0 } }], edges: [], lines: [] },
-      promise_registry: { promises: [], beats: [], version: 0 },
-      episode_outlines: [{ id: 'ep1', index: 0, title: '开篇' }],
-    }), 'utf8');
+    writeFileSync(
+      path.join(projectPath, 'project.yaml'),
+      JSON.stringify({
+        meta: {
+          id: 'proj-1',
+          name: 'demo',
+          type: 'novel',
+          version: 1,
+          created_at: '2026-07-31T00:00:00Z',
+          updated_at: '2026-07-31T00:00:00Z',
+        },
+        creative_brief: { genre: '都市奇幻', genre_tags: ['都市'] },
+        world_setting: { premise: '灵气复苏都市' },
+        asset_cards: [
+          {
+            id: 'char-1',
+            type: 'character',
+            name: '林动',
+            tier: 'core',
+            summary: '坚韧少年',
+            narrative: { storyFunction: '主角' },
+            desireAndBottomline: { coreDesire: '变强' },
+            personality: { coreTraits: ['坚韧'] },
+          },
+        ],
+        scene_graph: {
+          nodes: [
+            { id: 's1', episodeId: 'ep1', storyTime: 0, presentationOrder: { chapter: 0, pos: 0 } },
+          ],
+          edges: [],
+          lines: [],
+        },
+        promise_registry: { promises: [], beats: [], version: 0 },
+        episode_outlines: [{ id: 'ep1', index: 0, title: '开篇' }],
+      }),
+      'utf8',
+    );
   }
 
   const SUMMARY_OK: RunSnapshotSummary = {
@@ -78,12 +107,9 @@ describe('write_chapter tool 无 #9 路径（Story 8.4 A10 退役回归）', () 
   it('write_chapter 不派 retrieval-agent；chapter_brief_input.brief = leader brief 原样（无 #9）', async () => {
     writeReadyProject();
     runChapterChain.mockResolvedValue(SUMMARY_OK);
-    const { writeChapterTool } = await import('../src/tool/write-chapter');
+    const writeChapterTool = await fixtureChapterTool();
 
-    await writeChapterTool.execute(
-      { episodeId: 'ep1', chapterBrief: { goal: '抵达 B 城' } },
-      ctx,
-    );
+    await writeChapterTool.execute({ episodeId: 'ep1', chapterBrief: { goal: '抵达 B 城' } }, ctx);
 
     // retrieval-agent 零派发（#9 退役——写手自查取代，资料员核实走 writer 节点内子循环）
     expect(retrievalCallCount()).toBe(0);
@@ -91,7 +117,10 @@ describe('write_chapter tool 无 #9 路径（Story 8.4 A10 退役回归）', () 
     expect(runChapterChain).toHaveBeenCalledTimes(1);
     // leader brief 原样直通 assemble（chapter_brief_input.brief 即 leader 传的 brief）
     const [, artifacts] = runChapterChain.mock.calls[0];
-    const briefInput = artifacts['chapter_brief_input'] as { episodeId: string; brief: Record<string, unknown> };
+    const briefInput = artifacts['chapter_brief_input'] as {
+      episodeId: string;
+      brief: Record<string, unknown>;
+    };
     expect(briefInput.episodeId).toBe('ep1');
     expect(briefInput.brief.goal).toBe('抵达 B 城');
     expect('suggestedReads' in briefInput.brief).toBe(false);
@@ -111,12 +140,9 @@ describe('write_chapter tool 无 #9 路径（Story 8.4 A10 退役回归）', () 
       },
     };
     runChapterChain.mockResolvedValue(SUMMARY_OK);
-    const { writeChapterTool } = await import('../src/tool/write-chapter');
+    const writeChapterTool = await fixtureChapterTool();
 
-    await writeChapterTool.execute(
-      { episodeId: 'ep1', chapterBrief: { goal: '抵达 B 城' } },
-      ctx,
-    );
+    await writeChapterTool.execute({ episodeId: 'ep1', chapterBrief: { goal: '抵达 B 城' } }, ctx);
 
     expect(runChapterChain).toHaveBeenCalledTimes(1);
     const [, artifacts] = runChapterChain.mock.calls[0];
@@ -131,7 +157,7 @@ describe('write_chapter tool 无 #9 路径（Story 8.4 A10 退役回归）', () 
   it('P1 gate-first：brief 未就绪（缺 goal → needs_world_context）→ 零子 agent 派发 + 不跑链段', async () => {
     writeReadyProject();
     runChapterChain.mockResolvedValue(SUMMARY_OK);
-    const { writeChapterTool } = await import('../src/tool/write-chapter');
+    const writeChapterTool = await fixtureChapterTool();
 
     // chapterBrief 缺 goal（其余 ready：scene_graph 1 node + settings 渲染非空）→ needs_world_context
     const result = await writeChapterTool.execute(

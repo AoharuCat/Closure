@@ -1,14 +1,4 @@
-/**
- * Story 2.6 CR-B01/A01（BMad CR）：story_decisions_update envelope 捕获层测试。
- *
- * 盲区补齐：storyDecisionPatch.test.ts 从「已含 story_decisions patch 的 pendingPatch」起测
- * creativeFieldsSlice 持久化路由，从未覆盖 envelope 捕获层（agentSessionSlice results 循环的
- * WRITE_TOOLS toolId 门 → 泛化 field_patch 路由 → setPendingPatch）。suggest 档（缺省档）leader
- * 调 story_decisions_update 的主路径依赖此层——WRITE_TOOLS 漏登该工具时整条 result 被静默丢弃，
- * PatchReview 卡永不出现。
- *
- * 照 genreContractPatchRouting.test.tsx 模式（full appStore + stream event emit）。
- */
+/** Retired envelopes remain exact readable tool history; they do not stage approvals or mutate formal fields. */
 import { act, cleanup, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -17,7 +7,7 @@ const apiMocks = vi.hoisted(() => ({
   fetchAgentSession: vi.fn(),
   setAgentSessionMode: vi.fn(async () => ({ ok: true })),
   setAgentSessionBehaviorMode: vi.fn(async () => ({ ok: true })),
-  deleteAgentSession: vi.fn(async () => true),
+  deleteAgentSession: vi.fn(async (id: string) => ({ ok: true, deleted: [id] })),
   listAgentSessions: vi.fn(async () => []),
   streamAgentMessage: vi.fn(async () => ({ status: 'completed' })),
 }));
@@ -29,15 +19,34 @@ import { handleAgentStreamEvent, __clearAgentEventTracks } from '../src/shared/s
 import type { AgentStreamEvent } from '../src/shared/api/agent';
 
 describe('Story 2.6 CR-B01 - story_decisions_update envelope 捕获（suggest 档主路径）', () => {
+  let expectedTool: { id: string; results: unknown[] } | undefined;
+  let beforeTool: ReturnType<typeof useAppStore.getState> | undefined;
+  const assertRetainedTool = () => {
+    if (!expectedTool || !beforeTool) throw new Error('Expected an actual emitted tool event');
+    const current = useAppStore.getState();
+    const sid = current.agentSessionId ?? '';
+    const retained = current.agentMessages.find((message) => message.id === expectedTool!.id);
+    expect(retained?.toolResults).toEqual(expectedTool.results);
+    expect(current.pendingPatchBySession[sid]).toBe(beforeTool.pendingPatchBySession[sid]);
+    expect(current.pausedReviewBySession[sid]).toBe(beforeTool.pausedReviewBySession[sid]);
+    expect(current.creativeFields).toBe(beforeTool.creativeFields);
+    expect(current.fieldMetadata).toBe(beforeTool.fieldMetadata);
+    if (!retained) throw new Error('Original tool history was lost');
+    return retained;
+  };
   const emitStreamEvent = (event: AgentStreamEvent): void => {
-  // dogfood T1 Stage 3：路由测试直驱全局分发器（事件带 sessionId+projectPath 进活跃分支）。
-  const s = useAppStore.getState();
-  handleAgentStreamEvent(useAppStore, {
-    ...event,
-    sessionId: s.agentSessionId ?? '',
-    projectPath: s.currentProject?.path,
-  });
-};
+    if (event.type === 'tool') {
+      expectedTool = structuredClone(event.data as { id: string; results: unknown[] });
+      beforeTool = useAppStore.getState();
+    }
+    // dogfood T1 Stage 3：路由测试直驱全局分发器（事件带 sessionId+projectPath 进活跃分支）。
+    const s = useAppStore.getState();
+    handleAgentStreamEvent(useAppStore, {
+      ...event,
+      sessionId: s.agentSessionId ?? '',
+      projectPath: s.currentProject?.path,
+    });
+  };
 
   beforeEach(() => {
     __clearAgentEventTracks();
@@ -46,7 +55,7 @@ describe('Story 2.6 CR-B01 - story_decisions_update envelope 捕获（suggest �
     apiMocks.createAgentSession.mockResolvedValue({ id: 'session-1', messages: [] });
     apiMocks.streamAgentMessage.mockImplementation(async () => ({ status: 'completed' }));
     (globalThis as any).window = globalThis.window ?? {};
-    (window as any).orisonDesktop = { abortAgentRun: vi.fn() };
+    (window as any).closureDesktop = { agent: { abortAgentRun: vi.fn() } };
 
     useAppStore.setState({
       currentProject: { projectId: 'p1', name: 'P', path: '/proj', type: 'novel' },
@@ -57,7 +66,7 @@ describe('Story 2.6 CR-B01 - story_decisions_update envelope 捕获（suggest �
       agentError: null,
       agentMode: 'suggest',
       pendingPatchBySession: {},
-                  fieldMetadata: {},
+      fieldMetadata: {},
       pausedReviewBySession: {},
       reviewResuming: false,
       resolvedLocale: 'zh-CN',
@@ -69,7 +78,7 @@ describe('Story 2.6 CR-B01 - story_decisions_update envelope 捕获（suggest �
     vi.restoreAllMocks();
   });
 
-  it('leader 调 story_decisions_update（suggest 档 field_patch envelope）-> pendingPatch surface（WRITE_TOOLS 门放行）', async () => {
+  it('keeps complete story-decision evidence without creating a pending approval', async () => {
     const sending = useAppStore.getState().sendAgentMessage('把女主背叛线登记为 open 决策');
     await waitFor(() => expect(useAppStore.getState().agentSessionId).not.toBeNull());
 
@@ -91,7 +100,14 @@ describe('Story 2.6 CR-B01 - story_decisions_update envelope 捕获（suggest �
                   actions: [
                     {
                       op: 'register',
-                      decision: { id: 'd1', summary: '女主真背叛', reason: '妹妹被挟持', risk: '铺垫不足弃书', status: 'open', source: 'user' },
+                      decision: {
+                        id: 'd1',
+                        summary: '女主真背叛',
+                        reason: '妹妹被挟持',
+                        risk: '铺垫不足弃书',
+                        status: 'open',
+                        source: 'user',
+                      },
                     },
                   ],
                 },
@@ -104,14 +120,6 @@ describe('Story 2.6 CR-B01 - story_decisions_update envelope 捕获（suggest �
     });
     await sending;
 
-    // WRITE_TOOLS 漏登时 :632 toolId 门 continue 整条 result——pendingPatch 恒 null（CR-B01 断链形态）。
-    const pending = (useAppStore.getState().pendingPatchBySession[useAppStore.getState().agentSessionId ?? '']?.patch ?? null);
-    expect(pending).not.toBeNull();
-    expect(pending!.patches).toHaveLength(1);
-    const entry = pending!.patches[0];
-    expect(entry.field).toBe('story_decisions');
-    expect(entry.action).toBe('set');
-    expect(entry.generatedBy).toBe('story_decisions_update');
-    expect((entry.data as { actions: Array<{ op: string }> }).actions).toHaveLength(1);
+    assertRetainedTool();
   });
 });

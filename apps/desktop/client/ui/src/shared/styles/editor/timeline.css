@@ -1,182 +1,154 @@
-/* ── Timeline Panel (sidebar) ── */
+/* ── Version history panel (sidebar) ──
+ * W2：外壳 / 头部 / 三态由共享 PanelShell / PanelHeader / PanelEmpty / PanelLoading 提供
+ * （panel.css）。W6（design §12.1）：提交图配色、双行提交行、hover 操作、分支胶囊、
+ * 变更列表、新提交入场。chrome 面板不铺填充——侧栏容器已铺 --chrome-fill。
+ *
+ * 几何常量（TimelinePanel.tsx）：列宽 18 / 行高 52 / 节点半径 6——行高同时是 SVG 高，
+ * .timeline-commit 的 height 必须与 ROW_HEIGHT 一致（改一处同步另一处）。 */
+
 .timeline-panel {
-  display: flex;
-  flex-direction: column;
-  height: 100%;
   overflow: hidden;
-}
-
-.timeline-header {
-  display: flex;
-  align-items: center;
-  gap: var(--space-xs);
-  padding: var(--space-md) var(--space-md) var(--space-xs);
-  border-bottom: 1px solid var(--outline-variant);
-}
-
-.timeline-branch-select {
-  flex: 1;
-  min-width: 0;
-  height: 28px;
-  padding: 0 0.4rem;
-  border: 1px solid var(--outline-variant);
-  border-radius: var(--radius-2xs);
-  background: var(--surface-container-lowest);
-  color: var(--on-surface);
-  font: inherit;
-  font-size: 0.75rem;
-}
-
-.timeline-branch-select:focus {
-  border-color: var(--accent);
-  outline: none;
-}
-
-.timeline-action-btn {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 26px;
-  height: 26px;
-  border: none;
-  border-radius: var(--radius-2xs);
   background: transparent;
-  color: var(--on-surface-variant);
-  cursor: pointer;
+}
+.timeline-panel .closure-panel__actions {
+  flex: 0 0 auto;
+  min-width: 0;
+}
+.timeline-branch-toolbar {
+  border-bottom: 1px solid var(--border-subtle);
 }
 
-.timeline-action-btn:hover {
-  background: var(--hover-overlay);
-  color: var(--on-surface);
+.timeline-branch-select.timeline-branch-select {
+  flex: 1 1 auto;
+  width: 100%;
+  min-width: 0;
+  max-width: none;
 }
 
-.timeline-action-btn .material-symbols-outlined {
-  font-size: 18px;
-}
-
-/* Create node / branch form */
 .timeline-create-form {
   display: flex;
   flex-direction: column;
-  gap: 0.3rem;
-  padding: var(--space-md);
-  border-bottom: 1px solid var(--outline-variant);
+  gap: var(--space-xs);
+  flex-shrink: 0;
+  padding: var(--space-xs) 12px var(--space-sm);
+  border-bottom: 1px solid var(--border-subtle);
 }
 
-.timeline-input {
+.timeline-input.timeline-input {
   width: 100%;
-  min-height: 26px;
-  padding: 0.25rem 0.4rem;
-  border: 1px solid var(--outline-variant);
-  border-radius: var(--radius-2xs);
-  background: var(--surface-container-lowest);
-  color: var(--on-surface);
-  font: inherit;
-  font-size: 0.75rem;
+  min-width: 0;
 }
-
-.timeline-input:focus {
-  border-color: var(--accent);
-  outline: none;
-}
-
 .timeline-form-actions {
   display: flex;
-  gap: 0.3rem;
+  gap: var(--space-2xs);
+}
+.timeline-lane--c0 {
+  --timeline-lane-color: var(--accent);
+}
+.timeline-lane--c1 {
+  --timeline-lane-color: var(--accent-2);
+}
+.timeline-lane--c2 {
+  --timeline-lane-color: color-mix(in srgb, var(--accent) 55%, var(--accent-2));
+}
+.timeline-lane--c3 {
+  --timeline-lane-color: var(--accent-strong);
+}
+.timeline-lane--c4 {
+  --timeline-lane-color: var(--on-surface-variant);
 }
 
-.timeline-submit-btn {
-  padding: 0.25rem 0.6rem;
-  border: 1px solid var(--accent);
-  border-radius: var(--radius-2xs);
-  background: var(--accent);
-  color: var(--surface-container-lowest);
-  font: inherit;
-  font-size: var(--text-xs);
-  font-weight: 600;
-  cursor: pointer;
+.timeline-lane--c5 {
+  --timeline-lane-color: color-mix(in srgb, var(--accent-2) 55%, var(--on-surface-variant));
 }
 
-.timeline-submit-btn:disabled {
-  opacity: 0.5;
-  cursor: default;
-}
-
-.timeline-cancel-btn {
-  padding: 0.25rem 0.6rem;
-  border: 1px solid var(--outline-variant);
-  border-radius: var(--radius-2xs);
-  background: transparent;
-  color: var(--on-surface-variant);
-  font: inherit;
-  font-size: var(--text-xs);
-  cursor: pointer;
-}
-
-.timeline-cancel-btn:hover {
-  background: var(--hover-overlay);
-}
-
-/* Commit list */
 .timeline-list {
-  flex: 1;
   display: flex;
   flex-direction: column;
-  gap: 0;
-  overflow-y: auto;
-  padding: var(--space-xs);
+  min-width: 0;
+  overflow-x: hidden;
+  padding: var(--space-2xs) var(--space-xs);
 }
 
+/* 提交行：PanelRow 同款视觉（hover 填充 / 选中 = 填充 + 左侧 3×16 渐变指示条），
+ * 保留自有 DOM（左侧图轨 + 主按钮 + 行尾浮层操作）。高度 = ROW_HEIGHT（SVG 同高）。 */
+
 .timeline-commit {
+  position: relative;
   display: flex;
   align-items: center;
-  gap: 0;
+  flex-shrink: 0;
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
   height: 52px;
-  padding: 0 0.5rem 0 0;
-  border: none;
-  border-radius: 0.3rem;
+  padding: 0 var(--space-2xs) 0 0;
+  border-radius: var(--panel-row-radius, 4px);
+  overflow: hidden;
   background: transparent;
-  text-align: left;
-  cursor: pointer;
-  font: inherit;
   color: var(--on-surface);
+  transition: background-color var(--duration-faster) var(--curve-easy-ease);
 }
 
 .timeline-commit:hover {
   background: var(--hover-overlay);
 }
-
 .timeline-commit.is-selected {
   background: var(--active-indicator);
 }
 
-/* Graph SVG rail */
+.timeline-commit.is-selected::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 50%;
+  width: 3px;
+  height: 16px;
+  border-radius: var(--radius-pill);
+  background: linear-gradient(180deg, var(--accent), var(--accent-2));
+  transform: translateY(-50%);
+}
+
 .timeline-graph-svg {
+  display: block;
   flex-shrink: 0;
+  overflow: visible;
 }
 
 .timeline-graph-line {
-  stroke-width: 1.5;
   fill: none;
-  transition: opacity 0.15s;
-}
-
-.timeline-graph-merge {
-  stroke-width: 1.5;
+  stroke: var(--timeline-lane-color, var(--on-surface-variant));
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  transition: opacity var(--duration-faster) var(--curve-easy-ease);
 }
 
 .timeline-graph-node {
+  fill: var(--timeline-lane-color, var(--on-surface-variant));
   stroke: var(--surface-container-lowest);
+  stroke-width: 2;
+  transition: opacity var(--duration-faster) var(--curve-easy-ease);
+}
+
+.timeline-graph-node--merge {
+  fill: var(--surface-container-lowest);
+  stroke: var(--timeline-lane-color, var(--on-surface-variant));
+}
+
+.timeline-graph-halo {
+  fill: color-mix(in srgb, var(--accent) 16%, transparent);
+  stroke: color-mix(in srgb, var(--accent) 55%, transparent);
   stroke-width: 1.5;
-  transition: opacity 0.15s;
 }
 
 .timeline-commit.is-selected .timeline-graph-node {
-  stroke-width: 2.5;
+  stroke: var(--accent);
 }
 
 .timeline-commit.is-dimmed .timeline-graph-line,
-.timeline-commit.is-dimmed .timeline-graph-node {
+.timeline-commit.is-dimmed .timeline-graph-node,
+.timeline-commit.is-dimmed .timeline-graph-halo {
   opacity: 0.3;
 }
 
@@ -187,11 +159,15 @@
 .timeline-commit-main {
   flex: 1;
   min-width: 0;
+  overflow: hidden;
   display: flex;
   flex-direction: column;
-  gap: 0.1rem;
-  padding: 0.3rem 0.4rem;
+  justify-content: center;
+  gap: 2px;
+  align-self: stretch;
+  padding: 0 var(--space-2xs);
   border: none;
+  border-radius: var(--panel-row-radius, 4px);
   background: transparent;
   text-align: left;
   cursor: pointer;
@@ -199,168 +175,242 @@
   color: inherit;
 }
 
+.timeline-commit-main.timeline-commit-main:focus-visible {
+  outline: var(--focus-ring-width) solid var(--accent);
+  outline-offset: calc(-1 * var(--focus-ring-width));
+}
+
 .timeline-commit-msg {
-  flex: 1;
-  font-size: var(--text-sm);
-  font-weight: 500;
-  white-space: nowrap;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2xs);
+  min-width: 0;
   overflow: hidden;
+  font-size: 13px;
+  line-height: 18px;
+  font-weight: 500;
+}
+
+.timeline-commit-text {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
   text-overflow: ellipsis;
 }
 
-.timeline-tag {
+.timeline-commit-meta {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--on-surface-variant);
+}
+
+.timeline-tag,
+.timeline-branch-pill {
   flex-shrink: 0;
-  padding: 0.05rem 0.35rem;
+  max-width: 72px;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  padding: 0 var(--space-2xs);
   border-radius: var(--radius-pill);
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+}
+
+.timeline-tag {
   background: var(--accent-soft);
   color: var(--accent-strong);
-  font-size: var(--text-3xs);
-  font-weight: 600;
-  margin-right: var(--space-2xs);
 }
 
-.timeline-commit-meta {
-  font-size: 0.68rem;
-  color: var(--on-surface-variant);
+.timeline-branch-pill {
+  background: transparent;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 55%, transparent);
+  color: var(--accent-strong);
 }
 
-.timeline-branch-btn {
+/* 行尾操作：右对齐浮层锚定在 .timeline-commit 内，绝不溢出侧栏右边界或与
+ * .closure-resize-handle 撞车；未展开时不拦截指针，仍在 Tab 序里，聚焦即浮出。 */
+
+.timeline-commit-actions {
+  position: absolute;
+  right: 4px;
+  top: 50%;
+  transform: translateY(-50%);
+  z-index: 1;
   display: flex;
   align-items: center;
-  gap: var(--space-3xs);
-  padding: 0.1rem 0.35rem;
-  border: 1px solid var(--outline-variant);
-  border-radius: 0.2rem;
-  background: transparent;
-  color: var(--on-surface-variant);
-  font: inherit;
-  font-size: var(--text-3xs);
-  cursor: pointer;
+  gap: 2px;
+  padding: 2px;
+  border-radius: var(--radius-sm);
+  background: color-mix(in srgb, var(--surface-container-high) 94%, transparent);
+  box-shadow: var(--elevation-2);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--duration-faster) var(--curve-easy-ease);
 }
 
-.timeline-branch-btn:hover {
-  background: var(--hover-overlay);
-  color: var(--on-surface);
+.timeline-commit:is(:hover, :focus-within, .is-selected) .timeline-commit-actions {
+  opacity: 1;
+  pointer-events: auto;
 }
 
-.timeline-branch-btn .material-symbols-outlined {
-  font-size: 12px;
+.timeline-commit:is(:hover, :focus-within, .is-selected) .timeline-commit-main {
+  padding-right: 58px;
 }
 
-/* Diff section */
+.timeline-branch-btn.timeline-branch-btn {
+  min-width: 24px;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+}
+
+@keyframes closure-timeline-commit-enter {
+  from {
+    opacity: 0;
+    transform: translateY(-8px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes closure-timeline-commit-flash {
+  0%,
+  35% {
+    background-color: color-mix(in srgb, var(--accent) 22%, transparent);
+  }
+  100% {
+    background-color: transparent;
+  }
+}
+
+.closure-timeline-commit--fresh {
+  animation:
+    closure-timeline-commit-enter var(--duration-slower) var(--curve-decelerate-mid) both,
+    closure-timeline-commit-flash calc(var(--duration-ultra-slow) * 2) var(--curve-easy-ease);
+}
+
+.timeline-diff-collapse {
+  flex-shrink: 0;
+}
+
 .timeline-diff {
-  border-top: 1px solid var(--outline-variant);
-  padding: var(--space-md) var(--space-md);
+  border-top: 1px solid var(--border-subtle);
+  padding: var(--space-md) 12px;
   overflow-y: auto;
-  max-height: 180px;
+  max-height: min(330px, 46vh);
+}
+
+.timeline-diff-hint {
+  margin: 0 0 var(--space-sm);
+  color: var(--on-surface-variant);
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.timeline-restore-btn.timeline-restore-btn {
+  width: 100%;
+  margin-top: var(--space-sm);
 }
 
 .timeline-diff-title {
-  margin: 0 0 0.35rem;
-  font-size: var(--text-xs);
+  display: flex;
+  align-items: center;
+  gap: var(--space-2xs);
+  margin: 0 0 var(--space-2xs);
+  font-size: 12px;
   font-weight: 600;
   color: var(--on-surface-variant);
+}
+
+.timeline-diff-count {
+  min-width: 18px;
+  padding: 0 var(--space-2xs);
+  border-radius: var(--radius-pill);
+  background: var(--surface-container-high);
+  color: var(--on-surface);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 16px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
 }
 
 .timeline-diff-list {
   list-style: none;
   margin: 0;
-  padding: 0;
+  padding: 0 0 var(--space-2xs);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2xs);
 }
 
 .timeline-diff-item {
   display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 2px;
+  padding: var(--space-2xs) var(--space-xs);
+  border-radius: var(--radius-sm);
+  background: var(--surface-container-low);
+  font-size: 12px;
+  min-width: 0;
+}
+
+.timeline-diff-item-top {
+  display: flex;
   align-items: center;
+  justify-content: space-between;
   gap: var(--space-xs);
-  padding: 0.15rem 0;
-  font-size: var(--text-xs);
+  min-width: 0;
 }
 
 .timeline-diff-status {
-  width: 1.1em;
-  text-align: center;
-  font-weight: 700;
-  font-size: var(--text-3xs);
-  border-radius: 0.15rem;
-}
-
-.timeline-diff-added .timeline-diff-status { color: var(--accent-strong); }
-.timeline-diff-modified .timeline-diff-status { color: var(--accent); }
-.timeline-diff-deleted .timeline-diff-status { color: var(--error); }
-
-.timeline-diff-path {
-  min-width: 0;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.timeline-empty {
-  padding: var(--space-xl);
-  font-size: var(--text-sm);
-  color: var(--on-surface-variant);
-  text-align: center;
-}
-
-/* ── Onboarding empty state (project not yet under version management) ── */
-.timeline-onboard {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  text-align: center;
-  gap: var(--space-md);
-  padding: var(--space-3xl) var(--space-xl);
-}
-
-.timeline-onboard-icon {
-  font-size: 32px;
-  color: var(--accent);
-  opacity: 0.9;
-}
-
-.timeline-onboard-title {
-  margin: var(--space-2xs) 0 0;
-  font-family: var(--font-display);
-  font-size: var(--text-lg);
-  font-weight: 600;
-  color: var(--on-surface);
-}
-
-.timeline-onboard-desc {
-  margin: 0;
-  max-width: 30ch;
-  font-size: var(--text-sm);
-  line-height: 1.6;
-  color: var(--on-surface-variant);
-}
-
-.timeline-onboard-btn {
-  margin-top: var(--space-sm);
   display: inline-flex;
   align-items: center;
-  justify-content: center;
-  padding: 0.5rem 1.1rem;
-  border: 0;
-  border-radius: var(--radius-lg);
-  background: var(--accent);
-  color: var(--on-accent);
-  font: inherit;
-  font-weight: 500;
-  cursor: pointer;
-  transition: background 0.15s, opacity 0.15s;
+  gap: 4px;
+  flex-shrink: 0;
+  color: var(--on-surface-variant);
+  font-weight: 600;
 }
 
-.timeline-onboard-btn:hover:not(:disabled) {
-  background: var(--accent-strong);
+.timeline-diff-status svg {
+  flex-shrink: 0;
+  font-size: 14px;
+}
+.timeline-diff-added .timeline-diff-status svg {
+  color: var(--success);
+}
+.timeline-diff-modified .timeline-diff-status svg {
+  color: var(--warning);
+}
+.timeline-diff-deleted .timeline-diff-status svg {
+  color: var(--error);
 }
 
-.timeline-onboard-btn:disabled {
-  opacity: 0.6;
-  cursor: default;
+.timeline-diff-path {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--on-surface);
 }
 
 .timeline-onboard-error {
   margin: 0;
-  font-size: var(--text-xs);
+  font-size: 12px;
   color: var(--error);
 }

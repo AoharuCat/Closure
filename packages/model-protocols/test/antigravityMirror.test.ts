@@ -6,7 +6,11 @@ describe('antigravityCli mirror（内容锚定，design §3.2）', () => {
     expect(hashSegment('A')).toBe(hashSegment('A'));
     expect(hashSegment('A')).not.toBe(hashSegment('B'));
     expect(hashSegment('A')).toMatch(/^[0-9a-f]{64}$/);
-    expect(hashSegments(['A', 'B', 'A'])).toEqual([hashSegment('A'), hashSegment('B'), hashSegment('A')]);
+    expect(hashSegments(['A', 'B', 'A'])).toEqual([
+      hashSegment('A'),
+      hashSegment('B'),
+      hashSegment('A'),
+    ]);
   });
 
   it('分支 1 冷启动：mirror undefined / 空数组', () => {
@@ -21,7 +25,10 @@ describe('antigravityCli mirror（内容锚定，design §3.2）', () => {
   });
 
   it('分支 3 分歧：前缀不一致 / 序列收缩', () => {
-    expect(diffMirror(['a', 'x'], ['a', 'b', 'c'])).toEqual({ kind: 'diverge', reason: 'prefix-mismatch' });
+    expect(diffMirror(['a', 'x'], ['a', 'b', 'c'])).toEqual({
+      kind: 'diverge',
+      reason: 'prefix-mismatch',
+    });
     expect(diffMirror(['a', 'b', 'c'], ['a', 'b'])).toEqual({ kind: 'diverge', reason: 'shrunk' });
   });
 

@@ -1,79 +1,48 @@
-/**
- * Story 10.1 Wave D（design §5.1）：材料库管理面 IPC——七 invoke 通道 + material:changed
- * 广播埋点（registerAllIpc 恰一次，spec/shell/ipc-handlers.md 注册纪律）。
- *
- * 通道与职责（载荷契约单源 packages/shared-contracts/src/ipc.ts「Story 10.1 Wave D」段）：
- * - `materials:list {scope, projectId?}` → MaterialSummary[]（listMaterialRows 裁剪投影——
- *   剥 chapters/chunkSpans 大数组，保留徽章/表单字段；模式 B 坏参 throw，mirror worldIpc）。
- * - `materials:get {materialId}` → MaterialDetail（全行 + 派生/原件绝对路径——打开派生 .md
- *   校对入口用）| null。
- * - `materials:delete {materialId}` → **D8 四清**：原件 + 派生 .md + 登记行（deleteMaterialRows
- *   = 登记行 + 双车道 chunk 行单事务）+ 删除前 `.orison/history` 快照兜底（localHistory 先例；
- *   全局车道快照落 materials 根下 `.orison/history/`——同「根下 .orison 安全网」形态，watcher
- *   对 dot 段路径由 ingest 路径守卫拒收、backfill walkMaterialSources 剪枝，无自触发环）。
- *   **二进制原件（docx/pdf/epub 等 TEXT_EXT_RE 外扩展）原字节直拷快照**（CR-024——确认弹窗
- *   承诺的快照兜底对二进制同样成立，localHistory 的文本闸由本文件补齐）。**确认弹窗归 UI，
- *   IPC 层不二次确认**（D8 拍板）。
- * - `materials:reingest {materialId}` → registerMaterial 完整管线（解析→质量诊断→两段式分章→
- *   派生 .md→登记→索引；内部已入 per-scope 串行队列防 watcher 风暴），回执 outcome。
- * - `materials:import {scope, projectId?, absolutePaths[]}` → 批量拖入：白名单/50MB/批量 250
- *   shell 侧强制（AC7 独立上限〔F-06〕，常量单源 materialIngest）+ uniquePath 重名序号
- *   （projectFileIpc 先例）+ **同 stem 异扩展拒收**（CR-001——派生 .md 镜像同路径互覆写，
- *   后到者拒 stem-conflict 档）+ **敏感源 realpath 解析后过门**（CR-023——path.resolve 不
- *   解析 symlink/junction）+ 逐份 registerMaterial + 逐份 material:changed 广播（UI 进度可见）；
- *   拒收分类六档回报（部分成功语义：CR-011 细化 sensitive/missing 真实原因可见）+ failed
- *   （拷入成功摄取失败——文件已在 materials/，watcher/backfill 自愈，非拒收档）。
- * - `materials:update-provenance {materialId, patch}` → F-05 五字段后补（medium/tier/author/
- *   lang/originDate + E10.2a description；缺省不动、nullable 字段显式 null = 清空；description
- *   ≤ MATERIAL_DESCRIPTION_MAX_CHARS〔CR-6：schema max + handler + UI maxLength 三处齐〕，超限
- *   → invalid-input，mirror update-name 超长档）。
- * - `materials:update-name {materialId, name}` → E10.2a 材料显示名（视频标题）编辑：name 是
- *   display 列（materialId 路径身份不变，design §3.1）——trim + 非空 + ≤
- *   MATERIAL_NAME_MAX_CHARS（shared-contracts 单源，UI maxlength 同源消费），落库后广播
- *   reason='name-updated'（列表名刷新既有事件面）。
- * - `materials:import-online {url, scope, category, projectId?}` / `materials:search-online
- *   {query, limit?}` → E10.4 在线解析生态（载荷契约单源 shared-contracts ipc.ts「E10.4」段）。
- *   **W2 实现**（design §1）：import-online = research session 拉取（onlineMaterial
- *   fetchOnlinePageAsMarkdown——MoeSkin 预解包 + htmlToMarkdown 抽取 + 2MB body cap）→
- *   materials/online/<stem>-<sha8(url)>.md 落盘（抽取文本即原件）→ registerMaterial 管线
- *   （P2 seam provenance 预填 medium/tier/url/via='web-fetch'）→ 失败分类六档模式 A 回报；
- *   search-online = web/wiki 既有核心并发合并去重（零 LLM，onlineMaterial
- *   searchOnlineSourcesCore），空 query 模式 B throw（mirror materials:list 坏参形态）。
- *
- * 🔑 update-provenance 为何**直写 UPDATE 而非 upsertMaterialRow**：upsert 的
- * preserveCuratedProvenance（F-05 COALESCE）以**既有行**值优先——重摄取不清用户策展值正是
- * 依赖该语义；但显式用户 patch 也走它会被「old ?? fresh」原值吞掉。故此处对 provenance_json
- * 做定点 UPDATE（同理此后任何重摄取经 COALESCE 保留新值——写路单向不冲突）。
- *
- * 广播（F-23）：materialNotify.sendMaterialChanged（mirror worldNotify 全窗 best-effort）。
- * 本文件埋点 = import（逐份）/ reingest / delete / update-provenance / update-name（E10.2a）；
- * watcher 触发点（materials/ 目录事件）归 Wave C materialWatcher——materialNotify 独立薄文件
- * 即为其预留接线面（不引整个 IPC 注册模块）。
- *
- * 错误模式（ipc-handlers spec）：读面（list/get）坏参 = 模式 B throw（不变量，mirror
- * worldIpc Zod-at-boundary 形态）；写面（delete/reingest/import/update-provenance）= 模式 A
- * 判别联合 + 稳定 error code。路径安全：project 车道 projectDir 经注册库解析后过
- * assertSafePath（模式 B）；导入源路径过敏感目录门（mirror projectFileIpc import-files）。
- *
- * expected_downstream_consumers:
- * - ui 材料页 + materialsSlice（本面唯一设计消费者）。
- * - 10.2/10.3 接入时经 materials:list/get 取材料清单与章界（管理面；检索消费走既有
- *   query_craft/query_story 天然含材料 chunk，design §7 消费缝——勿为此扩通道）。
- */
-import { ipcMain } from 'electron';
+import { WORKSPACE_DIRECTORY_NAME } from '@closure/shared-contracts';
 import {
+  observeLocalMaterialSource,
+  type LocalMaterialFileObservation,
+} from '../runtime/piDurable/globalMaterialLocalOutcome';
+import { withMaterialResourceAdmission } from '../db/materialIndexer';
+/** 材料库管理面 IPC（11 invoke 通道 + material:changed 广播），含权威双轨、跨项目隔离与安全导入/删除。 */
+import type { IpcMainInvokeEvent } from 'electron';
+import { registerGuardedIpc } from '../security/guardedIpc';
+import {
+  assertNotShowcaseSandboxBilling,
+  assertNotShowcaseSandboxWrite,
+  assertSenderBoundToProject,
+  isShowcaseSandboxReadonlyError,
+  resolveExecutionPolicy,
+  resolveProjectEffectiveRatingTrack,
+  resolveSenderWatchedProjectDirSafe,
+} from './showcaseExecutionPolicy';
+import { canManageAuthorDualTrackProject } from './dualTrackShellHelpers';
+import type { CapturedGlobalMaterialAuthorization } from '../runtime/piDurable/globalMaterialOwner';
+import { createHash, randomUUID } from 'node:crypto';
+import {
+  closeSync,
   copyFileSync,
   existsSync,
+  fstatSync,
+  lstatSync,
   mkdirSync,
+  openSync,
   readdirSync,
+  readFileSync,
   realpathSync,
+  readSync,
+  renameSync,
   rmSync,
   statSync,
+  type BigIntStats,
 } from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
-import { atomicWriteFileSync } from '@orison/shared-contracts/fs/atomicWrite';
+import { foldPathForDenyOrKey } from '@closure/shared-contracts';
+import { atomicWriteFileSync } from '@closure/shared-contracts/fs/atomicWrite';
+import { findDiskNameViolation } from '@closure/shared-contracts/fs/naming';
 import type {
+  GlobalMaterialLibraryStatus,
+  GlobalMaterialLibraryInitializationResult,
   Material,
   MaterialChangedEvent,
   MaterialDeleteResult,
@@ -88,14 +57,38 @@ import type {
   MaterialProvenancePatchResult,
   MaterialUpdateNameResult,
   OnlineSourceHit,
-} from '@orison/shared-contracts';
-import { MATERIAL_DESCRIPTION_MAX_CHARS, MATERIAL_NAME_MAX_CHARS, MATERIAL_ONLINE_CATEGORIES, materialProvenanceSchema } from '@orison/shared-contracts';
-import type { MaterialOnlineCategory } from '@orison/shared-contracts';
-import { assertSafePath } from './pathGuard';
+  MaterialOnlineCategory,
+} from '@closure/shared-contracts';
+import {
+  MATERIAL_DESCRIPTION_MAX_CHARS,
+  MATERIAL_NAME_MAX_CHARS,
+  MATERIAL_ONLINE_CATEGORIES,
+  derivedTranscriptMappingSchema,
+  detectConservativeRatingScope,
+  materialProvenanceSchema,
+  transcriptRevisionSchema,
+} from '@closure/shared-contracts';
+import {
+  assertSafePath,
+  assertWithinProject,
+  assertWritableSafePath,
+  consumeTransientFileGrant,
+  consumeTransientFileGrantForPath,
+  isDangerousExecutableExtension,
+  isInternalProjectMetadataPath,
+} from './pathGuard';
+import {
+  hasValidBufferMagicForExtension,
+  isBinaryExecutableMagic,
+  isSensitiveImportSource as isBaseSensitiveImportSource,
+  type ImportFileBufferEntry,
+} from './projectFileIpc';
+import { cancelCraftDistillNativeOperation } from './toolHandlers/craftDistillPipeline';
+import { getScopePrefs } from '../imageStudio/communityDictionaryDownloader';
 import { snapshotToLocalHistory } from '../fs/localHistory';
 import { getLogger } from '../logger';
 import { getDb } from '../db';
-import { getProjectById } from '../db/projectRepository';
+import { getProject, getProjectById, listProjects } from '../db/projectRepository';
 import {
   MATERIAL_ALLOWED_EXTENSIONS,
   MATERIAL_IMPORT_MAX_BATCH,
@@ -114,14 +107,21 @@ import {
   searchOnlineSourcesCore,
 } from './toolHandlers/onlineMaterial';
 import {
+  captureGlobalMaterialAuthorizationForMainFrame,
+  captureMaterialDeleteProof,
   deleteMaterialRows,
   derivedRelPathForMaterial,
   getGlobalMaterialsRoot,
   getMaterialRow,
   listMaterialRows,
+  pendingDeletionSourcePathsForLane,
+  qualifyMaterialSideUnlink,
   registerMaterial,
+  prepareMaterialAuthorGeneration,
   relInMaterialsOfSourcePath,
+  setMaterialDeletePending,
   type MaterialLane,
+  type ResolvedLane,
 } from '../db/materialIndexer';
 import {
   deleteDeconProductsByMaterial,
@@ -129,7 +129,31 @@ import {
   listDeconJobsByMaterial,
 } from '../db/closure-decon';
 import { cancelInflightDeconPipeline } from '../decon/deconInflight';
+import { cancelDeconNativeOperation } from '../decon/deconNativeOperation';
 import { sendMaterialChanged } from './materialNotify';
+import {
+  LOCAL_VIDEO_FORMATS,
+  LOCAL_VIDEO_MAX_FILE_BYTES,
+} from '@closure/shared-contracts/contracts/media-evidence';
+import { cancelMaterialMediaOperations } from '../research/media/localMediaRuntime';
+
+function allowedMaterialImportExtension(ext: string, scope: 'project' | 'global'): boolean {
+  return (
+    (MATERIAL_ALLOWED_EXTENSIONS as readonly string[]).includes(ext) ||
+    (scope === 'project' && (LOCAL_VIDEO_FORMATS as readonly string[]).includes(ext.slice(1)))
+  );
+}
+
+function materialSourceByteLimit(
+  file: string,
+  scope: 'project' | 'global',
+  videoMaxBytes = LOCAL_VIDEO_MAX_FILE_BYTES,
+): number {
+  return scope === 'project' &&
+    (LOCAL_VIDEO_FORMATS as readonly string[]).includes(path.extname(file).slice(1).toLowerCase())
+    ? Math.min(videoMaxBytes, LOCAL_VIDEO_MAX_FILE_BYTES)
+    : MATERIAL_MAX_FILE_BYTES;
+}
 
 // ── 入参宽容归一（mirror parseDocumentHandlers coerceInboxInput——renderer 传错形态是
 //    预期输入而非攻击面；严校验在各 handler 内按字段判）──
@@ -146,7 +170,10 @@ function cancelInflightDeconPipelinesForMaterial(materialId: string): void {
       cancelInflightDeconPipeline(job.jobId);
     }
   } catch (err) {
-    getLogger().warn({ err: errMsg(err), materialId }, 'materials:delete decon inflight cancel failed - continuing (cost writeback sentinel is the backstop)');
+    getLogger().warn(
+      { err: errMsg(err), materialId },
+      'materials:delete decon inflight cancel failed - continuing (cost writeback sentinel is the backstop)',
+    );
   }
 }
 
@@ -162,26 +189,248 @@ function coerceScopeInput(raw: unknown): { scope?: 'project' | 'global'; project
 function coerceMaterialIdInput(raw: unknown): { materialId?: string } {
   if (raw === null || typeof raw !== 'object') return {};
   const { materialId } = raw as { materialId?: unknown };
-  return { materialId: typeof materialId === 'string' && materialId.trim() ? materialId.trim() : undefined };
+  return {
+    materialId: typeof materialId === 'string' && materialId.trim() ? materialId.trim() : undefined,
+  };
 }
 
-/** `materials:import-online` 入参归一（url/scope/category 三必填收窄；projectId 可选）。 */
-function coerceOnlineImportInput(
-  raw: unknown,
-): { url: string; scope: 'project' | 'global'; category: MaterialOnlineCategory; projectId?: string } | null {
+/** `materials:import-online` 入参归一（url/scope/category 三必填收窄；projectId/ratingScope 可选）。 */
+function coerceOnlineImportInput(raw: unknown): {
+  url: string;
+  scope: 'project' | 'global';
+  category: MaterialOnlineCategory;
+  projectId?: string;
+  ratingScope?: 'general' | 'adult_only';
+} | null {
   if (raw === null || typeof raw !== 'object') return null;
   const source = raw as Record<string, unknown>;
   const url = typeof source.url === 'string' && source.url.trim() ? source.url.trim() : null;
   if (url === null) return null;
   const scope = source.scope === 'project' || source.scope === 'global' ? source.scope : null;
   if (scope === null) return null;
-  const category = (MATERIAL_ONLINE_CATEGORIES as readonly string[]).includes(source.category as string)
+  const category = (MATERIAL_ONLINE_CATEGORIES as readonly string[]).includes(
+    source.category as string,
+  )
     ? (source.category as MaterialOnlineCategory)
     : null;
   if (category === null) return null;
   const projectId =
-    typeof source.projectId === 'string' && source.projectId.trim() ? source.projectId.trim() : undefined;
-  return { url, scope, category, ...(projectId !== undefined ? { projectId } : {}) };
+    typeof source.projectId === 'string' && source.projectId.trim()
+      ? source.projectId.trim()
+      : undefined;
+  const ratingScope =
+    source.ratingScope === 'general' || source.ratingScope === 'adult_only'
+      ? source.ratingScope
+      : undefined;
+  return {
+    url,
+    scope,
+    category,
+    ...(projectId !== undefined ? { projectId } : {}),
+    ...(ratingScope !== undefined ? { ratingScope } : {}),
+  };
+}
+
+// Single validation contract shared by handlers and pre-admission intake.
+function prepareDeleteMaterialInput(rawInput: unknown) {
+  const result = (():
+    | { ok: false; error: 'invalid-input'; message: string }
+    | { ok: true; materialId: string } => {
+    const { materialId } = coerceMaterialIdInput(rawInput);
+    if (materialId === undefined) {
+      return { ok: false, error: 'invalid-input', message: '需要 materialId' };
+    }
+    return { ok: true, materialId };
+  })();
+  return result.ok ? { ok: true as const, value: result } : { ok: false as const, result };
+}
+
+function prepareImportMaterialsInput(rawInput: unknown) {
+  const result = (():
+    | { ok: false; error: 'invalid-input'; message: string }
+    | {
+        ok: true;
+        input: {
+          scope: 'global' | 'project';
+          projectId?: string;
+          absolutePaths: string[];
+          buffers: ImportFileBufferEntry[];
+          ratingScope?: 'general' | 'adult_only';
+        };
+      } => {
+    const rec =
+      rawInput !== null && typeof rawInput === 'object'
+        ? (rawInput as Record<string, unknown>)
+        : null;
+    const coerced = coerceScopeInput(rawInput);
+    const rawPaths = rec?.absolutePaths;
+    const rawBuffers = rec?.buffers;
+    const rawRating = rec?.ratingScope;
+    if (rawRating !== undefined && rawRating !== 'general' && rawRating !== 'adult_only') {
+      return { ok: false, error: 'invalid-input', message: 'ratingScope 须为 general|adult_only' };
+    }
+    const absolutePaths = Array.isArray(rawPaths)
+      ? rawPaths.filter((p): p is string => typeof p === 'string')
+      : [];
+    const buffers = Array.isArray(rawBuffers)
+      ? rawBuffers.filter(
+          (b): b is ImportFileBufferEntry =>
+            b !== null &&
+            typeof b === 'object' &&
+            typeof (b as ImportFileBufferEntry).name === 'string',
+        )
+      : [];
+    if (coerced.scope === undefined || (absolutePaths.length === 0 && buffers.length === 0)) {
+      return {
+        ok: false,
+        error: 'invalid-input',
+        message: '需要 scope 与非空 absolutePaths 或 buffers',
+      };
+    }
+    return {
+      ok: true,
+      input: {
+        scope: coerced.scope,
+        ...(coerced.projectId !== undefined ? { projectId: coerced.projectId } : {}),
+        absolutePaths,
+        buffers,
+        ...(rawRating !== undefined ? { ratingScope: rawRating } : {}),
+      },
+    };
+  })();
+  return result.ok ? { ok: true as const, value: result } : { ok: false as const, result };
+}
+
+function prepareImportOnlineMaterialInput(rawInput: unknown) {
+  const result = (():
+    | { ok: false; error: 'invalid-input'; message: string }
+    | { ok: true; input: NonNullable<ReturnType<typeof coerceOnlineImportInput>> } => {
+    const rawRating =
+      rawInput !== null && typeof rawInput === 'object'
+        ? (rawInput as Record<string, unknown>).ratingScope
+        : undefined;
+    if (rawRating !== undefined && rawRating !== 'general' && rawRating !== 'adult_only') {
+      return { ok: false, error: 'invalid-input', message: 'ratingScope 须为 general|adult_only' };
+    }
+    const input = coerceOnlineImportInput(rawInput);
+    if (input === null) {
+      return {
+        ok: false,
+        error: 'invalid-input',
+        message: '需要 url、scope（project|global）与 category（四档类别）',
+      };
+    }
+    if (input.scope === 'project' && input.projectId === undefined) {
+      return { ok: false, error: 'invalid-input', message: '项目车道需要 projectId' };
+    }
+    return { ok: true, input };
+  })();
+  return result.ok ? { ok: true as const, value: result } : { ok: false as const, result };
+}
+
+function prepareUpdateNameInput(rawInput: unknown) {
+  const result = (():
+    | { ok: false; error: 'invalid-input'; message: string }
+    | { ok: true; materialId: string; name: string } => {
+    const coerced = coerceMaterialIdInput(rawInput);
+    const rawName = (rawInput as { name?: unknown } | null)?.name;
+    if (coerced.materialId === undefined || typeof rawName !== 'string') {
+      return { ok: false, error: 'invalid-input', message: '需要 materialId 与 name 字符串' };
+    }
+    const materialId = coerced.materialId;
+    const name = rawName.trim();
+    if (name.length === 0) {
+      return { ok: false, error: 'invalid-input', message: '标题不能为空' };
+    }
+    if (name.length > MATERIAL_NAME_MAX_CHARS) {
+      return {
+        ok: false,
+        error: 'invalid-input',
+        message: `标题长度超上限（>${MATERIAL_NAME_MAX_CHARS} 字）`,
+      };
+    }
+    return { ok: true, materialId, name };
+  })();
+  return result.ok ? { ok: true as const, value: result } : { ok: false as const, result };
+}
+
+function prepareUpdateProvenanceInput(rawInput: unknown) {
+  const result = (():
+    | Extract<MaterialProvenancePatchResult, { ok: false }>
+    | { ok: true; materialId: string; material: Material; provenance: Material['provenance'] } => {
+    const coerced = coerceMaterialIdInput(rawInput);
+    const rawPatch = (rawInput as { patch?: unknown } | null)?.patch;
+    if (coerced.materialId === undefined || rawPatch === null || typeof rawPatch !== 'object') {
+      return { ok: false, error: 'invalid-input', message: '需要 materialId 与 patch 对象' };
+    }
+    const materialId = coerced.materialId;
+
+    // patch 归一（区分「缺省不动」与「null 清空」——in 判定是关键）。
+    const source = rawPatch as Record<string, unknown>;
+    const patch: MaterialProvenancePatchInput['patch'] = {};
+    if ('medium' in source) {
+      if (typeof source.medium !== 'string' || source.medium.trim().length === 0) {
+        return { ok: false, error: 'invalid-patch', message: 'medium 须为非空字符串' };
+      }
+      patch.medium = source.medium.trim();
+    }
+    if ('tier' in source) {
+      const tier = source.tier;
+      if (
+        tier !== 'original' &&
+        tier !== 'community' &&
+        tier !== 'criticism' &&
+        tier !== 'unspecified'
+      ) {
+        return {
+          ok: false,
+          error: 'invalid-patch',
+          message: 'tier 须为 original|community|criticism|unspecified',
+        };
+      }
+      patch.tier = tier;
+    }
+    for (const field of ['author', 'lang', 'originDate', 'description'] as const) {
+      if (!(field in source)) continue;
+      const value = source[field];
+      let normalized: string | null;
+      if (value === null || value === '') {
+        normalized = null; // 显式清空（空串归一 null——表单空输入语义）。
+      } else if (typeof value === 'string') {
+        normalized = value.trim() || null;
+      } else {
+        return { ok: false, error: 'invalid-patch', message: `${field} 须为字符串或 null` };
+      }
+      // 简介长度上限（单源常量校验，超限拒绝）
+      if (
+        field === 'description' &&
+        normalized !== null &&
+        normalized.length > MATERIAL_DESCRIPTION_MAX_CHARS
+      ) {
+        return {
+          ok: false,
+          error: 'invalid-input',
+          message: `简介长度超上限（>${MATERIAL_DESCRIPTION_MAX_CHARS} 字）`,
+        };
+      }
+      patch[field] = normalized;
+    }
+
+    const material = getMaterialRow(materialId);
+    if (material === null) return { ok: false, error: 'not-found' };
+    const nextProvenance = { ...material.provenance, ...patch };
+    // schema 守形（medium 词表开放性/字段类型——IPC 边界校验后再落库）。
+    const parsed = materialProvenanceSchema.safeParse(nextProvenance);
+    if (!parsed.success) {
+      return {
+        ok: false,
+        error: 'invalid-patch',
+        message: parsed.error.issues.map((i) => i.message).join('; '),
+      };
+    }
+    return { ok: true, materialId, material, provenance: parsed.data };
+  })();
+  return result.ok ? { ok: true as const, value: result } : { ok: false as const, result };
 }
 
 // ── 车道解析（登记行/入参两入口共用）──
@@ -195,17 +444,29 @@ interface ResolvedLaneRoot {
   projectId: string | null;
 }
 
-/**
- * project 车道 projectDir 解析（registry 权威）+ assertSafePath。解析不出（未注册/路径越界）
- * 返回 null——调用方按稳定 error code 回报（unregistered / operation-failed）。
- */
-function resolveProjectLane(projectId: string): ResolvedLaneRoot | null {
+/** 解析项目车道 projectDir 并做 assertSafePath；未注册或越界返回 null。 */
+function resolveProjectLane(
+  projectId: string,
+  opts?: { writable?: boolean; operation?: 'write' | 'billing'; event?: IpcMainInvokeEvent },
+): ResolvedLaneRoot | null {
   const record = getProjectById(projectId);
   const projectDir = record?.path;
+  if (opts?.writable) {
+    if (opts.operation === 'billing') {
+      assertNotShowcaseSandboxBilling({ projectId, projectPath: projectDir, event: opts.event });
+    } else {
+      assertNotShowcaseSandboxWrite({ projectId, projectPath: projectDir, event: opts.event });
+    }
+  }
   if (typeof projectDir !== 'string' || projectDir.length === 0) return null;
   try {
-    assertSafePath(projectDir);
-  } catch {
+    if (opts?.writable) {
+      assertWritableSafePath(projectDir);
+    } else {
+      assertSafePath(projectDir);
+    }
+  } catch (err) {
+    if (isShowcaseSandboxReadonlyError(err)) throw err;
     return null;
   }
   return {
@@ -224,6 +485,167 @@ function resolveGlobalLane(): ResolvedLaneRoot {
     historyRoot: getGlobalMaterialsRoot(),
     projectId: null,
   };
+}
+
+function materialSourceHash(file: string, maxBytes: number): string {
+  const fd = openSync(file, 'r');
+  try {
+    if (fstatSync(fd).size > maxBytes) throw new Error('pi operation: material-source-too-large');
+    const hash = createHash('sha256'),
+      buffer = Buffer.allocUnsafe(64 * 1024);
+    let total = 0;
+    for (;;) {
+      const length = readSync(fd, buffer, 0, buffer.length, null);
+      if (!length) break;
+      total += length;
+      if (total > maxBytes) throw new Error('pi operation: material-source-too-large');
+      hash.update(buffer.subarray(0, length));
+    }
+    return hash.digest('hex');
+  } finally {
+    closeSync(fd);
+  }
+}
+
+const activeMaterialAuthorActions = new Map<string, Set<(reason: string) => Promise<void>>>();
+
+/** Snapshot the validated action and configured roles before any fetch/parse/queue await. */
+function prepareMaterialAuthorIntake(
+  resolved: ResolvedLaneRoot,
+  inputPaths: readonly string[],
+  sourceKey = '',
+  globalCapture?: CapturedGlobalMaterialAuthorization,
+  videoMaxBytes = LOCAL_VIDEO_MAX_FILE_BYTES,
+  isBlockedSource: (resolvedPath: string) => boolean = isBaseSensitiveImportSource,
+) {
+  const sourceBudget = (file: string) =>
+    materialSourceByteLimit(file, resolved.lane.scope, videoMaxBytes);
+  const inputReads = materialInputReads(sourceBudget, isBlockedSource);
+  const inputs = new Map<string, string>();
+  const seenInputs = new Set<string>();
+  for (const file of inputPaths) {
+    if (seenInputs.has(file)) continue;
+    seenInputs.add(file); // First capture is final for this action, even on failure.
+    try {
+      if (!path.isAbsolute(file) || isBlockedSource(file) || isBlockedSource(realpathSync(file)))
+        continue;
+      if (!allowedMaterialImportExtension(path.extname(file).toLowerCase(), resolved.lane.scope))
+        continue;
+      const info = statSync(file);
+      if (!info.isFile() || info.size > sourceBudget(file)) continue;
+      inputs.set(file, inputReads.hash(realpathSync.native(file), sourceBudget(file)));
+    } catch {
+      /* The existing per-item import gate reports inaccessible/rejected files. */
+    }
+  }
+  const revisions: Record<string, string> = {};
+  for (const [file, hash] of inputs)
+    revisions[`input:${createHash('sha256').update(file).digest('hex')}`] = hash;
+  if (sourceKey) revisions['author-source'] = sourceKey;
+  const copied = new Map<string, string | LocalMaterialFileObservation>();
+  let inputValidationFailure: { error: unknown } | undefined;
+  let generate: ReturnType<typeof prepareMaterialAuthorGeneration>;
+  try {
+    generate = prepareMaterialAuthorGeneration(
+      resolved.lane,
+      `material:${createHash('sha256')
+        .update(JSON.stringify([sourceKey, [...inputs]]))
+        .digest('hex')}`,
+      revisions,
+      (ownedCopy?: string) => {
+        if (inputValidationFailure) throw inputValidationFailure.error;
+        try {
+          validateMaterialInputBatch(inputs, inputReads.observe, isBlockedSource);
+          for (const [file, hash] of copied) {
+            // Only the active global copy is checked by registration against its
+            // captured revision. All originals and other copied members stay here.
+            if (file === ownedCopy) continue;
+            assertWithinProject(resolved.materialsRoot, file);
+            if (
+              typeof hash === 'string'
+                ? materialSourceHash(file, sourceBudget(file)) !== hash
+                : JSON.stringify(
+                    observeLocalMaterialSource(
+                      resolved.materialsRoot,
+                      path.relative(resolved.materialsRoot, file).split(path.sep).join('/'),
+                    ),
+                  ) !== JSON.stringify(hash)
+            )
+              throw new Error('pi operation: material-source-stale');
+          }
+        } catch (error) {
+          // A caught parser error cannot revive an action whose source-current
+          // guard already refused. This retains refusal only, never byte truth.
+          inputValidationFailure = { error };
+          throw error;
+        }
+      },
+      globalCapture,
+    );
+  } catch (error) {
+    try {
+      inputReads.close();
+    } catch (cleanup) {
+      throw new AggregateError([error, cleanup], 'material-author-preparation-and-close-failed', {
+        cause: cleanup,
+      });
+    }
+    throw error;
+  }
+  const releases: Array<() => void> = [];
+  const generationFor = (rel: string) => {
+    const file = path.join(resolved.materialsRoot, rel);
+    assertWithinProject(resolved.materialsRoot, file);
+    const cancel = (reason: string) => generate.cancel(reason);
+    const actions = activeMaterialAuthorActions.get(file) ?? new Set();
+    actions.add(cancel);
+    activeMaterialAuthorActions.set(file, actions);
+    releases.push(() => {
+      actions.delete(cancel);
+      if (actions.size === 0) activeMaterialAuthorActions.delete(file);
+    });
+    let sourceError: unknown;
+    try {
+      const observation =
+        resolved.lane.scope === 'global'
+          ? observeLocalMaterialSource(resolved.materialsRoot, rel)
+          : undefined;
+      if (observation?.kind === 'file' && observation.sizeBytes > sourceBudget(file)) {
+        copied.set(file, observation); // Stat-only refusal guard, never a consumed hash or model revision.
+      } else {
+        const hash = materialSourceHash(file, sourceBudget(file));
+        copied.set(file, hash);
+        revisions[`material:${rel}`] = hash;
+      }
+    } catch (error) {
+      sourceError = error;
+    }
+    const boundGenerate = (input: Parameters<typeof generate>[0]) => {
+      if (sourceError !== undefined) throw sourceError;
+      return generate({ ...input, requestKey: `${rel}:${input.requestKey ?? 'generate'}` });
+    };
+    const copyWitness = copied.get(file);
+    const indexedCopy = resolved.lane.scope === 'global' && typeof copyWitness === 'string';
+    return Object.assign(boundGenerate, {
+      assertCurrent: generate.assertCurrent,
+      assertSourceCurrent: () => generate.assertSourceCurrent(indexedCopy ? file : undefined),
+      expectedSourceByteHash: indexedCopy ? `sha256:${copyWitness}` : undefined,
+    });
+  };
+  // A later-readable file cannot acquire authority that initial capture lacked.
+  generationFor.hasQualifiedInput = (file: string) => inputs.has(file);
+  generationFor.capture = globalCapture;
+  generationFor.release = () => {
+    try {
+      inputReads.close();
+    } finally {
+      for (const release of releases) release();
+    }
+  };
+  generationFor.complete = (rel: string) => {
+    copied.delete(path.join(resolved.materialsRoot, rel));
+  };
+  return generationFor;
 }
 
 // ── MaterialSummary 投影（materials:list 裁剪——剥 chapters/chunkSpans 大数组）──
@@ -254,29 +676,307 @@ function toSummary(m: Material): MaterialSummary {
   };
 }
 
-// ── 导入源敏感目录门（mirror projectFileIpc.isSensitiveImportSource——降「renderer 被攻破
-//    借导入-再读批量外泄」爆炸半径；本文件独立持有因彼处未导出）──
+// ── 单源导入源安全门（复用 projectFileIpc.isSensitiveImportSource + 拦截所有其他已登记项目目录）──
 
-function isSensitiveImportSource(resolved: string): boolean {
-  const lower = resolved.replace(/\\/g, '/').toLowerCase();
-  const home = path.resolve(os.homedir()).replace(/\\/g, '/').toLowerCase();
-  const denyExact = [
-    `${home}/.ssh`,
-    `${home}/.gnupg`,
-    `${home}/.aws`,
-    `${home}/.orison/model/keys`,
-    `${home}/.orison/model`,
-  ];
-  for (const d of denyExact) {
-    if (lower === d || lower.startsWith(`${d}/`)) return true;
+function isInsideOtherRegisteredProject(
+  resolvedPath: string,
+  allowedProjectId: string | null,
+): boolean {
+  const targetNorm = normalizeMaterialProjectPath(resolvedPath);
+  let projects: ReturnType<typeof listProjects>;
+  try {
+    projects = listProjects();
+  } catch {
+    return false;
   }
-  if (process.platform === 'win32') {
-    return lower.startsWith('c:/windows') || lower.startsWith('c:/program files');
+  for (const p of projects) {
+    if (!p.path) continue;
+    if (allowedProjectId !== null && p.projectId === allowedProjectId) continue;
+    const candidates = [p.path];
+    try {
+      candidates.push(realpathSync.native(p.path));
+    } catch {
+      /* ignore */
+    }
+    for (const dir of candidates) {
+      const projNorm = normalizeMaterialProjectPath(dir);
+      if (targetNorm === projNorm || targetNorm.startsWith(`${projNorm}/`)) return true;
+    }
   }
-  return ['/etc/', '/usr/', '/bin/', '/sbin/', '/root/'].some((p) => lower.startsWith(p));
+  return false;
 }
 
-/** 重名序号避让（mirror projectFileIpc.uniquePath——`foo.txt` → `foo-1.txt`）。 */
+function createBlockedMaterialImportSourceGuard(
+  allowedProjectId: string | null,
+  allowedProjectDir?: string,
+): (resolved: string) => boolean {
+  return (resolved: string) =>
+    isBaseSensitiveImportSource(resolved) ||
+    isInsideOtherRegisteredProject(resolved, allowedProjectId) ||
+    (allowedProjectDir !== undefined && isInternalProjectMetadataPath(resolved, allowedProjectDir));
+}
+
+function toMaterialImportBuffer(raw: unknown): Buffer | null {
+  if (Buffer.isBuffer(raw)) return raw;
+  if (raw instanceof Uint8Array) return Buffer.from(raw.buffer, raw.byteOffset, raw.byteLength);
+  if (ArrayBuffer.isView(raw)) return Buffer.from(raw.buffer, raw.byteOffset, raw.byteLength);
+  if (raw instanceof ArrayBuffer) return Buffer.from(raw);
+  return null;
+}
+
+/** Observations live only in the current synchronous validation pass. */
+interface MaterialInputObservation {
+  readonly hash: string;
+  qualifyName(): MaterialInputObservation;
+  assertCurrent(): void;
+}
+function validateMaterialInputBatch(
+  inputs: ReadonlyMap<string, string>,
+  observeCurrent: (file: string) => MaterialInputObservation,
+  isBlockedSource: (resolved: string) => boolean = isBaseSensitiveImportSource,
+): void {
+  const sensitive = isBlockedSource;
+  const entries = (parent: string) => {
+    try {
+      return new Map(
+        readdirSync(parent, { withFileTypes: true }).map((entry) => [
+          entry.name,
+          entry.isFile() ? 'file' : entry.isSymbolicLink() ? 'link' : 'other',
+        ]),
+      );
+    } catch (error) {
+      const code = (error as NodeJS.ErrnoException).code;
+      if (code !== 'EACCES' && code !== 'EPERM') throw error;
+      return undefined;
+    }
+  };
+  const kindAt = (file: string) => {
+    const info = lstatSync(file);
+    return info.isFile() ? 'file' : info.isSymbolicLink() ? 'link' : 'other';
+  };
+  // An exact spelling has its own entry. A missing exact spelling is resolved
+  // by the actual filesystem, preserving supported aliases without case folding.
+  const kindOf = (kinds: ReturnType<typeof entries>, name: string, file: string) =>
+    kinds?.get(name) ?? kindAt(file);
+  const directoryIdentity = (parent: string) => {
+    const info = lstatSync(parent, { bigint: true });
+    if (!info.isDirectory() || info.ino <= 0n || info.birthtimeNs <= 0n)
+      throw new Error('pi operation: material-input-stale');
+    return `${info.dev}:${info.ino}:${info.birthtimeNs}`;
+  };
+  type SourceObservation = { current: MaterialInputObservation };
+  const parents = new Map<
+    string,
+    {
+      real: string;
+      identity: string;
+      kinds: ReturnType<typeof entries>;
+      used: {
+        name: string;
+        file: string;
+        kind: string;
+        realSource: string;
+        hash: string;
+        source: SourceObservation;
+      }[];
+    }
+  >();
+  const observations = new Map<string, SourceObservation>();
+  for (const [file, hash] of inputs) {
+    const parent = path.dirname(file);
+    let observed = parents.get(parent);
+    if (!observed) {
+      const real = realpathSync.native(parent),
+        identity = directoryIdentity(real),
+        kinds = entries(real);
+      observed = { real, kinds, identity, used: [] };
+      parents.set(parent, observed);
+    }
+    const name = path.basename(file),
+      kind = kindOf(observed.kinds, name, file);
+    if (kind !== 'file' && kind !== 'link') throw new Error('pi operation: material-input-stale');
+    const realSource = kind === 'link' ? realpathSync.native(file) : path.join(observed.real, name);
+    if (sensitive(realSource)) throw new Error('pi operation: material-input-stale');
+    // Distinct input names can share one canonical source and retained handle.
+    // Read it freshly once in THIS pass, while retaining every input's own seals.
+    let source = observations.get(realSource);
+    if (!source) {
+      source = { current: observeCurrent(realSource) };
+      observations.set(realSource, source);
+    }
+    observed.used.push({ name, file, kind, realSource, hash, source });
+  }
+  // Qualify each physical source once before comparing digests and sealing descriptors.
+  for (const source of observations.values()) source.current = source.current.qualifyName();
+  for (const observed of parents.values())
+    for (const used of observed.used) {
+      if (used.source.current.hash !== used.hash)
+        throw new Error('pi operation: material-input-stale');
+    }
+  for (const [parent, observed] of parents) {
+    if (
+      realpathSync.native(parent) !== observed.real ||
+      directoryIdentity(observed.real) !== observed.identity
+    )
+      throw new Error('pi operation: material-input-stale');
+    const current = entries(observed.real);
+    for (const used of observed.used) {
+      const kind = kindOf(current, used.name, used.file);
+      if (
+        kind !== used.kind ||
+        (kind === 'link' && realpathSync.native(used.file) !== used.realSource)
+      )
+        throw new Error('pi operation: material-input-stale');
+    }
+  }
+  // Actual retained objects: identity, size, mtime, ctime and link count, after
+  // ALL reads/name checks. This is a finite OS observation, not atomic isolation.
+  for (const source of observations.values()) source.current.assertCurrent();
+}
+
+/** Retain safe handles, never successful observations. Initial capture seals
+ * immediately; batch observations are sealed only within that synchronous pass. */
+function materialInputReads(
+  fallbackMaxBytes: (file: string) => number,
+  isBlockedSource: (resolved: string) => boolean = isBaseSensitiveImportSource,
+) {
+  type Identity = Pick<BigIntStats, 'dev' | 'ino' | 'birthtimeNs'>;
+  const sameFile = (a: Identity, b: Identity) =>
+    a.dev === b.dev && a.ino === b.ino && a.birthtimeNs === b.birthtimeNs;
+  const sameRevision = (a: BigIntStats, b: BigIntStats) =>
+    sameFile(a, b) &&
+    a.size === b.size &&
+    a.mtimeNs === b.mtimeNs &&
+    a.ctimeNs === b.ctimeNs &&
+    a.nlink === b.nlink;
+  const handles = new Map<string, { fd: number; identity: Identity }>();
+  const byteLimits = new Map<string, number>();
+  const buffer = Buffer.allocUnsafe(64 * 1024);
+  function observe(file: string, canReopen = true): MaterialInputObservation {
+    let held = handles.get(file);
+    const retained = held !== undefined;
+    const current = held ? fstatSync(held.fd, { bigint: true }) : lstatSync(file, { bigint: true });
+    const limit = byteLimits.get(file) ?? fallbackMaxBytes(file);
+    if (
+      !current.isFile() ||
+      current.ino <= 0n ||
+      current.birthtimeNs <= 0n ||
+      current.size > BigInt(limit) ||
+      (held && !sameFile(held.identity, current))
+    )
+      throw new Error('pi operation: material-input-stale');
+    if (!held) {
+      if (isBlockedSource(realpathSync.native(file)))
+        throw new Error('pi operation: material-input-stale');
+      const named = lstatSync(file, { bigint: true });
+      if (!named.isFile() || !sameRevision(current, named))
+        throw new Error('pi operation: material-input-stale');
+      const fd = openSync(file, 'r');
+      try {
+        const actual = fstatSync(fd, { bigint: true });
+        if (!actual.isFile() || !sameRevision(actual, current))
+          throw new Error('pi operation: material-input-stale');
+        held = {
+          fd,
+          identity: { dev: actual.dev, ino: actual.ino, birthtimeNs: actual.birthtimeNs },
+        };
+        handles.set(file, held);
+      } catch (error) {
+        closeSync(fd);
+        throw error;
+      }
+    }
+    const opened = held,
+      hash = createHash('sha256');
+    let position = 0;
+    while (position < Number(current.size)) {
+      const length = readSync(
+        opened.fd,
+        buffer,
+        0,
+        Math.min(buffer.length, Number(current.size) - position),
+        position,
+      );
+      if (!length) throw new Error('pi operation: material-input-stale');
+      hash.update(buffer.subarray(0, length));
+      position += length;
+    }
+    const digest = hash.digest('hex');
+    const assertCurrent = () => {
+      const actual = fstatSync(opened.fd, { bigint: true });
+      if (!actual.isFile() || !sameRevision(current, actual))
+        throw new Error('pi operation: material-input-stale');
+    };
+    const observation: MaterialInputObservation = {
+      hash: digest,
+      assertCurrent,
+      qualifyName() {
+        const named = lstatSync(file, { bigint: true });
+        if (named.isFile() && sameFile(opened.identity, named)) {
+          if (!sameRevision(current, named)) throw new Error('pi operation: material-input-stale');
+          return observation;
+        }
+        // Name mismatch must not bless a change to the captured object during this pass.
+        assertCurrent();
+        if (!retained || !canReopen || !named.isFile())
+          throw new Error('pi operation: material-input-stale');
+        // A replacement predating this pass may be fully qualified once. Its
+        // bytes and identity are never inferred from the previously read file.
+        closeSync(opened.fd);
+        handles.delete(file);
+        return observe(file, false).qualifyName();
+      },
+    };
+    return observation;
+  }
+  return {
+    observe(file: string) {
+      return observe(file);
+    },
+    hash(file: string, maxBytes: number): string {
+      byteLimits.set(file, Math.min(byteLimits.get(file) ?? maxBytes, maxBytes));
+      const actual = observe(file).qualifyName();
+      actual.assertCurrent();
+      return actual.hash;
+    },
+    close(): void {
+      const errors: unknown[] = [];
+      for (const { fd } of handles.values()) {
+        try {
+          closeSync(fd);
+        } catch (error) {
+          errors.push(error);
+        }
+      }
+      handles.clear();
+      byteLimits.clear();
+      if (errors.length) throw new AggregateError(errors, 'material-input-read-close-failed');
+    },
+  };
+}
+
+/** uniquePath + 挂起路径避让（Windows 大小写折叠比较保留集）。 */
+function uniquePathAvoidingPending(
+  dir: string,
+  name: string,
+  reserved: ReadonlySet<string>,
+): string {
+  const ext = path.extname(name);
+  const stem = ext ? name.slice(0, -ext.length) : name;
+  const reservedFolded = new Set([...reserved].map((p) => p.toLowerCase()));
+  let candidateName = name;
+  let i = 1;
+  while (
+    reservedFolded.has(candidateName.toLowerCase()) ||
+    existsSync(path.join(dir, candidateName))
+  ) {
+    candidateName = `${stem}-${i}${ext}`;
+    i += 1;
+    if (i > 10_000) return uniquePath(dir, name);
+  }
+  return path.join(dir, candidateName);
+}
+
 function uniquePath(dir: string, name: string): string {
   const ext = path.extname(name);
   const stem = ext ? name.slice(0, -ext.length) : name;
@@ -289,65 +989,38 @@ function uniquePath(dir: string, name: string): string {
   return candidate;
 }
 
-// ── 删除快照：二进制原件补齐（CR-024）──
-
-/**
- * mirror `localHistory.TEXT_EXT_RE`（模块私有未导出——两处须同步维护）：localHistory 对
- * 此正则不匹配的扩展（docx/pdf/epub/markdown 等）静默跳过快照，二进制补拷面即「非此正则」。
- */
 const LOCAL_HISTORY_TEXT_EXT_RE = /\.(md|txt|text|ya?ml)$/i;
-
-/** 快照环容量（mirror localHistory.KEEP_PER_FILE——二进制快照同环纪律）。 */
 const HISTORY_KEEP_PER_FILE = 20;
 
-/**
- * 二进制原件删除快照：**原字节拷贝**进 `<root>/.orison/history/<rel>/<stamp>.<ext>`
- * （mirror snapshotToLocalHistory 布局 + 环清理 + .gitignore 安全网）。D8 删除确认弹窗对
- * 二进制原件同样承诺「快照兜底」，但 localHistory 的文本闸把它们静默排除——本函数补齐承诺。
- * best-effort 全吞错（绝不阻删除，mirror snapshotToLocalHistory 吞错纪律）；上限随导入闸
- * 50MB（超限件本就非合法材料）。
- */
+/** 二进制原件删除快照（原字节拷贝进 `<root>/.orison/history/<rel>/<stamp>.<ext>`，best-effort）。 */
 function snapshotBinaryToLocalHistory(historyRoot: string, abs: string): void {
   try {
     const resolved = path.resolve(abs);
     const rel = path.relative(path.resolve(historyRoot), resolved);
     if (!rel || rel.startsWith('..') || path.isAbsolute(rel)) return;
     const stat = statSync(resolved);
-    if (!stat.isFile() || stat.size > MATERIAL_MAX_FILE_BYTES) return;
-    const orisonDir = path.join(historyRoot, '.orison');
-    // mirror localHistory.ensureHistoryBase：history 树不进版本快照（iso-git .gitignore=*）。
+    if (!stat.isFile() || stat.size > materialSourceByteLimit(abs, 'project')) return;
+    const orisonDir = path.join(historyRoot, WORKSPACE_DIRECTORY_NAME);
     const ignorePath = path.join(orisonDir, '.gitignore');
     if (!existsSync(ignorePath)) atomicWriteFileSync(ignorePath, '*\n', 'utf-8');
     const destDir = path.join(orisonDir, 'history', rel);
     mkdirSync(destDir, { recursive: true });
-    const stamp = new Date().toISOString().replace(/[:.]/g, '-'); // Windows-safe 文件名
+    const stamp = new Date().toISOString().replace(/[:.]/g, '-');
     copyFileSync(resolved, path.join(destDir, `${stamp}${path.extname(resolved)}`));
-    // 环清理（ISO 戳字典序即时间序——mirror localHistory）。
     const all = readdirSync(destDir).sort();
     for (const name of all.slice(0, Math.max(0, all.length - HISTORY_KEEP_PER_FILE))) {
       try {
         rmSync(path.join(destDir, name), { force: true });
       } catch {
-        // best effort
+        /* best effort */
       }
     }
   } catch {
-    // best-effort 保险：绝不阻删除路径。
+    /* best effort */
   }
 }
 
-// ── 导入 stem 冲突拒收（CR-001 import 面；reuse/hash 判定半归 materialIngest）──
-
-/**
- * 同 stem 异扩展冲突判定。派生 .md 镜像规则（materialIngest.derivedRelPathForMaterial）：
- * `materials/<dir>/<stem>.<ext>` → `.derived/<dir>/<stem>.md`——同 stem 异扩展互覆写
- * （materialIngest 内已知边界注记在案）。导入落点恒在 materials/ 根，冲突基线取**磁盘现实**：
- * - 同批已落件（batchStems：stem → 实际落盘扩展名——uniquePath 重命名后按落盘名记账）；
- * - 既有 `<stem>.<异扩展>` 原件在盘（覆盖「拷入成功但登记失败/watcher 待自愈」窗口与手工
- *   放入件——比登记行读取更稳；登记行/派生残留的库内深防线归 materialIngest 协同）。
- * stem 归一小写：Windows/macOS 文件系统大小写不敏感，大小写异形同 stem 同样覆写（宁拒勿覆）。
- * 同 stem **同**扩展不冲突（走 uniquePath 重名序号，非本档）。
- */
+/** 同 stem 异扩展冲突判定（派生 .md 镜像同路径互覆写，宁拒勿覆）。 */
 function stemConflictsInLane(
   materialsRoot: string,
   stemLower: string,
@@ -364,9 +1037,81 @@ function stemConflictsInLane(
 
 // ── IPC 工厂（deps 注入，零网络可测——mirror createInboxAttachmentIpc）──
 
+const MAX_TRANSCRIPT_ARTIFACT_BYTES = 16 * 1024 * 1024;
+
+function readSafeMaterialArtifactJson(
+  materialsRoot: string,
+  relArtifact: string,
+): { found: boolean; data: unknown } {
+  const trimmed = relArtifact.trim().replace(/\\/g, '/');
+  if (
+    !trimmed ||
+    /^(?:[a-zA-Z]:|\/)/.test(trimmed) ||
+    trimmed.split('/').some((p) => p === '..' || p === '.' || p === '')
+  ) {
+    return { found: true, data: null };
+  }
+  const abs = path.resolve(materialsRoot, trimmed);
+  try {
+    assertWithinProject(materialsRoot, abs);
+    const st = lstatSync(abs);
+    if (!st.isFile() || st.isSymbolicLink() || st.size > MAX_TRANSCRIPT_ARTIFACT_BYTES)
+      return { found: true, data: null };
+    const realRoot = realpathSync(materialsRoot);
+    const realAbs = realpathSync(abs);
+    assertWithinProject(realRoot, realAbs);
+    return { found: true, data: JSON.parse(readFileSync(realAbs, 'utf8')) };
+  } catch (err) {
+    return (err as NodeJS.ErrnoException)?.code === 'ENOENT'
+      ? { found: false, data: null }
+      : { found: true, data: null };
+  }
+}
+
+function readTranscriptMappingDataForMaterial(
+  materialsRoot: string,
+  material: Material,
+): Record<string, unknown> | null | undefined {
+  const te = material.quality?.transcriptEvidence;
+  if (!te?.mappingArtifact) return undefined;
+  const mappingRes = readSafeMaterialArtifactJson(materialsRoot, te.mappingArtifact);
+  if (!mappingRes.found || mappingRes.data === null) return null;
+  const parsedMapping = derivedTranscriptMappingSchema.safeParse(mappingRes.data);
+  if (
+    !parsedMapping.success ||
+    parsedMapping.data.transcriptRevisionId !== te.transcriptRevisionId ||
+    parsedMapping.data.derivedHash !== te.derivedHash
+  ) {
+    return null;
+  }
+  if (!te.rawArtifact) return null;
+  const rawRes = readSafeMaterialArtifactJson(materialsRoot, te.rawArtifact);
+  if (!rawRes.found || rawRes.data === null) return null;
+  const parsedRaw = transcriptRevisionSchema.safeParse(rawRes.data);
+  if (
+    !parsedRaw.success ||
+    parsedRaw.data.revisionId !== te.transcriptRevisionId ||
+    parsedRaw.data.sourceByteHash !== te.sourceByteHash ||
+    parsedRaw.data.transcriptHash !== te.transcriptHash
+  ) {
+    return null;
+  }
+  return {
+    ...parsedMapping.data,
+    calibrated: parsedRaw.data.calibrated,
+    cueIds: parsedRaw.data.cues.map((c) => c.cueId),
+  };
+}
+
+export type MaterialDetailWithTranscriptMapping = MaterialDetail & {
+  transcriptMappingData?: Record<string, unknown> | null;
+};
+
 export interface MaterialIpcHandlers {
+  getGlobalMaterialLibraryStatus(): Promise<GlobalMaterialLibraryStatus>;
+  initializeGlobalMaterialLibrary(raw: unknown): Promise<GlobalMaterialLibraryInitializationResult>;
   listMaterials(rawInput: unknown): Promise<MaterialSummary[]>;
-  getMaterial(rawInput: unknown): Promise<MaterialDetail | null>;
+  getMaterial(rawInput: unknown): Promise<MaterialDetailWithTranscriptMapping | null>;
   deleteMaterial(rawInput: unknown): Promise<MaterialDeleteResult>;
   reingestMaterial(rawInput: unknown): Promise<MaterialReingestResult>;
   importMaterials(rawInput: unknown): Promise<MaterialsImportResult>;
@@ -379,157 +1124,287 @@ export interface MaterialIpcHandlers {
 }
 
 export interface MaterialIpcDeps {
+  media?: Pick<
+    import('../db/materialIndexer').MaterialIndexerDeps,
+    'mediaExecutables' | 'mediaLimits' | 'mediaSignal'
+  >;
+  readonly getGlobalLibraryStatus?: (event: IpcMainInvokeEvent) => GlobalMaterialLibraryStatus;
+  readonly initializeLegacyGlobalLibrary?: (
+    event: IpcMainInvokeEvent,
+    snapshotKey: string,
+  ) => Promise<void>;
+  event?: IpcMainInvokeEvent;
+  /** Synchronously captures this author before returning its pending native open. */
+  initializeGlobalOwner?: (event: IpcMainInvokeEvent) => Promise<() => void>;
+  /** Main-only parser consumer; global production uses the existing local kernel with no model or endpoint grant. */
+  parse?: import('../db/materialIndexer').MaterialIndexerDeps['parse'];
   /** 广播面（默认 sendMaterialChanged；测试 spy 注入）。 */
   notify?: (event: MaterialChangedEvent) => void;
 }
 
+async function initializeLegacyLibrary(
+  deps: MaterialIpcDeps,
+  raw: unknown,
+): Promise<GlobalMaterialLibraryInitializationResult> {
+  const input = raw as { snapshotKey?: unknown } | null;
+  if (
+    typeof input?.snapshotKey !== 'string' ||
+    !input.snapshotKey ||
+    deps.event === undefined ||
+    deps.initializeLegacyGlobalLibrary === undefined
+  ) {
+    return {
+      ok: false as const,
+      error: 'not-initializable' as const,
+      message: 'global-material-legacy-not-initializable',
+    };
+  }
+  try {
+    await deps.initializeLegacyGlobalLibrary(deps.event, input.snapshotKey);
+    return { ok: true as const };
+  } catch (error) {
+    const message = errMsg(error);
+    const code = message.includes('global-material-legacy-stale-preview')
+      ? ('stale-preview' as const)
+      : message.startsWith('global-material-legacy-')
+        ? ('not-initializable' as const)
+        : ('initialization-failed' as const);
+    return { ok: false as const, error: code, message };
+  }
+}
+
+function normalizeMaterialProjectPath(rawPath: string): string {
+  const folded = foldPathForDenyOrKey(path.resolve(rawPath.trim()));
+  return /^[a-z]:/i.test(folded) ? folded.toLowerCase() : folded;
+}
+
+function resolveMaterialProjectByPath(
+  projectPath: string,
+): { projectId: string; path: string } | null {
+  const trimmed = projectPath.trim();
+  if (!trimmed) return null;
+  const resolved = path.resolve(trimmed);
+  try {
+    const direct = [getProject(trimmed), getProject(resolved)].find((p) => p && !p.deletedAt);
+    if (direct) return { projectId: direct.projectId, path: direct.path ?? resolved };
+    const targetKey = normalizeMaterialProjectPath(resolved);
+    const matched = listProjects().find(
+      (p) => !p.deletedAt && p.path && normalizeMaterialProjectPath(p.path) === targetKey,
+    );
+    return matched ? { projectId: matched.projectId, path: matched.path ?? resolved } : null;
+  } catch {
+    return null;
+  }
+}
+
+function readGlobalMaterialAllowAdult(): boolean {
+  try {
+    return getScopePrefs().includeLocalAdultRail === true;
+  } catch {
+    return false;
+  }
+}
+
+export interface AuthoritativeMaterialReadContext {
+  ok: boolean;
+  allowedProjectId: string | null;
+  activeProjectDir: string | null;
+  allowAdult: boolean;
+}
+
+export function isMaterialAdultRestricted(material: Material): boolean {
+  return (
+    detectConservativeRatingScope({
+      explicitScope: material.ratingScope,
+      name: material.name,
+      filePath: material.provenance.sourcePath,
+      title: material.provenance.description ?? undefined,
+    }) === 'adult_only'
+  );
+}
+
+export function isMaterialAuthorizedForContext(
+  material: Material,
+  ctx: AuthoritativeMaterialReadContext,
+): boolean {
+  if (!ctx.ok) return false;
+  if (material.scope === 'project') {
+    if (!material.projectId || ctx.allowedProjectId !== material.projectId) return false;
+    const ownerProject = getProjectById(material.projectId);
+    if (!ownerProject || ownerProject.deletedAt) return false;
+  }
+  if (!ctx.allowAdult && isMaterialAdultRestricted(material)) return false;
+  return true;
+}
+
+export function resolveAuthoritativeMaterialReadContext(
+  event: IpcMainInvokeEvent | undefined,
+  rawInput: unknown,
+): AuthoritativeMaterialReadContext {
+  const deny = (
+    allowedProjectId: string | null = null,
+    activeProjectDir: string | null = null,
+  ) => ({ ok: false, allowedProjectId, activeProjectDir, allowAdult: false });
+  const rec =
+    rawInput !== null && typeof rawInput === 'object' && !Array.isArray(rawInput)
+      ? (rawInput as Record<string, unknown>)
+      : {};
+  const explicitScope = typeof rec.scope === 'string' ? rec.scope.trim() : undefined;
+  const explicitProjectId =
+    typeof rec.projectId === 'string' && rec.projectId.trim() ? rec.projectId.trim() : undefined;
+  const explicitProjectDir =
+    typeof rec.projectPath === 'string' && rec.projectPath.trim()
+      ? rec.projectPath.trim()
+      : typeof rec.projectDir === 'string' && rec.projectDir.trim()
+        ? rec.projectDir.trim()
+        : undefined;
+  const watchedDir = resolveSenderWatchedProjectDirSafe(event);
+  if (watchedDir) {
+    const activeDir = path.resolve(watchedDir);
+    const watchedProj = resolveMaterialProjectByPath(activeDir);
+    const isShowcase =
+      resolveExecutionPolicy({ event, projectDir: activeDir }).mode === 'showcase-readonly';
+    const watchedProjectId = watchedProj?.projectId ?? (isShowcase ? '00000' : null);
+    if (explicitProjectDir) {
+      try {
+        assertSafePath(path.resolve(explicitProjectDir));
+      } catch {
+        return deny(watchedProjectId, activeDir);
+      }
+    }
+    if (explicitProjectId || explicitProjectDir) {
+      try {
+        assertSenderBoundToProject(event, {
+          ...(explicitProjectId ? { projectId: explicitProjectId } : {}),
+          ...(explicitProjectDir ? { projectDir: explicitProjectDir } : {}),
+          channel: 'materials',
+        });
+      } catch {
+        return deny(watchedProjectId, activeDir);
+      }
+    }
+    return {
+      ok: true,
+      allowedProjectId: watchedProjectId,
+      activeProjectDir: activeDir,
+      allowAdult:
+        !isShowcase &&
+        canManageAuthorDualTrackProject(
+          activeDir,
+          resolveProjectEffectiveRatingTrack(activeDir).allowAdult,
+        ),
+    };
+  }
+  if (
+    event !== undefined &&
+    (explicitScope === 'project' || explicitProjectDir || explicitProjectId)
+  )
+    return deny();
+  if (explicitProjectDir || explicitProjectId) {
+    let resolvedExplicit: string | null = null;
+    let projByPath: { projectId: string; path: string } | null = null;
+    if (explicitProjectDir) {
+      resolvedExplicit = path.resolve(explicitProjectDir);
+      try {
+        assertSafePath(resolvedExplicit);
+      } catch {
+        return deny();
+      }
+      projByPath = resolveMaterialProjectByPath(resolvedExplicit);
+    }
+    let projById: ReturnType<typeof getProjectById>;
+    if (explicitProjectId) {
+      projById = getProjectById(explicitProjectId);
+      if (!projById || projById.deletedAt) return deny();
+      if (
+        resolvedExplicit &&
+        ((projByPath && projByPath.projectId !== explicitProjectId) ||
+          (projById.path &&
+            normalizeMaterialProjectPath(projById.path) !==
+              normalizeMaterialProjectPath(resolvedExplicit)))
+      )
+        return deny();
+    }
+    const allowedProjectId = explicitProjectId ?? projByPath?.projectId ?? null;
+    const activeDir = projById?.path ? path.resolve(projById.path) : resolvedExplicit;
+    if (!activeDir) return deny();
+    const isShowcase =
+      resolveExecutionPolicy({
+        event,
+        projectId: allowedProjectId ?? undefined,
+        projectDir: activeDir,
+      }).mode === 'showcase-readonly';
+    const track = resolveProjectEffectiveRatingTrack(activeDir);
+    const allowAdult = !isShowcase && canManageAuthorDualTrackProject(activeDir, track.allowAdult);
+    return { ok: true, allowedProjectId, activeProjectDir: activeDir, allowAdult };
+  }
+  const decision = resolveProjectEffectiveRatingTrack(undefined, {
+    globalExplicitAllowAdult: readGlobalMaterialAllowAdult(),
+  });
+  const allowAdult =
+    decision.allowAdult && (rec.allowAdult === undefined || rec.allowAdult === true);
+  return { ok: true, allowedProjectId: null, activeProjectDir: null, allowAdult };
+}
+
+function markMaterialAndCraftChunksAdultOnly(materialId: string): void {
+  const db = getDb();
+  const chunkPrefix = `mat:${materialId}.ch%`;
+  db.transaction(() => {
+    db.prepare("UPDATE closure_material SET rating_scope='adult_only' WHERE material_id=?").run(
+      materialId,
+    );
+    db.prepare(
+      "UPDATE closure_craft_entry SET rating_scope='adult_only' WHERE source_kind='material_chunk' AND craft_id LIKE ?",
+    ).run(chunkPrefix);
+  })();
+}
+
 export function createMaterialIpcHandlers(deps: MaterialIpcDeps = {}): MaterialIpcHandlers {
   const notify = deps.notify ?? sendMaterialChanged;
+  const captureGlobal = (resolved: ResolvedLaneRoot) => {
+    if (resolved.lane.scope !== 'global') return undefined;
+    if (deps.event === undefined) throw new Error('global-material-main-frame-required');
+    return captureGlobalMaterialAuthorizationForMainFrame(deps.event);
+  };
 
-  return {
-    /** `materials:list`——scope 车道登记行枚举 → 摘要投影。坏参 throw（模式 B，mirror worldIpc）。 */
+  const handlers: MaterialIpcHandlers = {
+    async getGlobalMaterialLibraryStatus() {
+      if (deps.event === undefined || deps.getGlobalLibraryStatus === undefined)
+        return {
+          state: 'recovery-required' as const,
+          message: 'global-material-status-unavailable',
+        };
+      return deps.getGlobalLibraryStatus(deps.event);
+    },
+    initializeGlobalMaterialLibrary: (raw) => initializeLegacyLibrary(deps, raw),
+    /** `materials:list`——scope 车道登记行枚举 → 摘要投影（叠加主进程权威双轨与项目归属过滤）。 */
     async listMaterials(rawInput: unknown): Promise<MaterialSummary[]> {
       const input = coerceScopeInput(rawInput);
       if (input.scope === undefined) throw new Error('materials:list 需要 scope（project|global）');
+      if (input.scope === 'project' && input.projectId === undefined)
+        throw new Error('materials:list 项目车道需要 projectId');
+      const ctx = resolveAuthoritativeMaterialReadContext(deps.event, rawInput);
+      if (!ctx.ok) return [];
       if (input.scope === 'project') {
-        if (input.projectId === undefined) throw new Error('materials:list 项目车道需要 projectId');
-        return listMaterialRows('project', input.projectId).map(toSummary);
+        if (!ctx.allowedProjectId || ctx.allowedProjectId !== input.projectId) return [];
+        return listMaterialRows('project', input.projectId!)
+          .filter((m) => ctx.allowAdult || !isMaterialAdultRestricted(m))
+          .map(toSummary);
       }
-      return listMaterialRows('global').map(toSummary);
+      return listMaterialRows('global')
+        .filter((m) => ctx.allowAdult || !isMaterialAdultRestricted(m))
+        .map(toSummary);
     },
 
-    /** `materials:get`——全行 + 派生/原件绝对路径（打开派生 .md / reveal 用）。 */
-    async getMaterial(rawInput: unknown): Promise<MaterialDetail | null> {
+    /** `materials:get`——全行 + 派生/原件绝对路径 + 字幕映射数据（叠加跨项目与权威双轨拦截）。 */
+    async getMaterial(rawInput: unknown): Promise<MaterialDetailWithTranscriptMapping | null> {
       const { materialId } = coerceMaterialIdInput(rawInput);
       if (materialId === undefined) throw new Error('materials:get 需要 materialId');
       const material = getMaterialRow(materialId);
       if (material === null) return null;
-      const resolved =
-        material.scope === 'global'
-          ? resolveGlobalLane()
-          : material.projectId !== null
-            ? resolveProjectLane(material.projectId)
-            : null;
-      if (resolved === null) return { material, derivedAbsPath: null, sourceAbsPath: null };
-      const rel = relInMaterialsOfSourcePath(material);
-      const derivedRel = derivedRelPathForMaterial(material);
-      return {
-        material,
-        derivedAbsPath: derivedRel === null ? null : path.join(resolved.materialsRoot, derivedRel),
-        sourceAbsPath: rel === null ? null : path.join(resolved.materialsRoot, rel),
-      };
-    },
-
-    /**
-     * `materials:delete`——D8 四清（原件 + 派生 .md + 登记行 + 双车道 chunk 行），删除前
-     * .orison/history 快照兜底（localHistory 先例；二进制原件 docx/pdf/epub 等 TEXT_EXT_RE
-     * 外扩展由本文件原字节直拷补齐——CR-024，确认弹窗承诺的快照对二进制同样成立）。IPC 层
-     * 不二次确认（确认弹窗归 UI）。
-     */
-    async deleteMaterial(rawInput: unknown): Promise<MaterialDeleteResult> {
-      const { materialId } = coerceMaterialIdInput(rawInput);
-      if (materialId === undefined) {
-        return { ok: false, error: 'invalid-input', message: '需要 materialId' };
-      }
-      const material = getMaterialRow(materialId);
-      if (material === null) return { ok: false, error: 'not-found' };
-      const resolved =
-        material.scope === 'global'
-          ? resolveGlobalLane()
-          : material.projectId !== null
-            ? resolveProjectLane(material.projectId)
-            : null;
-
-      let removedSourceFile = false;
-      let removedDerivedFile = false;
-      if (resolved !== null) {
-        const rel = relInMaterialsOfSourcePath(material);
-        const derivedRel = derivedRelPathForMaterial(material);
-        const sourceAbs = rel === null ? null : path.join(resolved.materialsRoot, rel);
-        const derivedAbs = derivedRel === null ? null : path.join(resolved.materialsRoot, derivedRel);
-        // 快照兜底（best-effort——localHistory 内部全吞错，绝不阻删除）。CR-024：二进制
-        // 原件（TEXT_EXT_RE 外扩展）被 localHistory 静默排除——原字节直拷补齐承诺。
-        for (const target of [sourceAbs, derivedAbs]) {
-          if (target !== null && existsSync(target)) {
-            snapshotToLocalHistory(resolved.historyRoot, target);
-            if (!LOCAL_HISTORY_TEXT_EXT_RE.test(target)) {
-              snapshotBinaryToLocalHistory(resolved.historyRoot, target);
-            }
-          }
-        }
-        // rmBestEffort 语义（rmSync force：缺席不抛）；单文件失败不阻 db 清理（登记行
-        // 清掉后 watcher orphan 路径不再复活，遗留文件由用户在文件树自删——warn 可见）。
-        if (sourceAbs !== null) {
-          try {
-            rmSync(sourceAbs, { force: true });
-            removedSourceFile = true;
-          } catch (err) {
-            getLogger().warn({ err: errMsg(err), materialId, sourceAbs }, 'materials:delete source unlink failed - continuing');
-          }
-        }
-        if (derivedAbs !== null) {
-          try {
-            rmSync(derivedAbs, { force: true });
-            removedDerivedFile = true;
-          } catch (err) {
-            getLogger().warn({ err: errMsg(err), materialId, derivedAbs }, 'materials:delete derived unlink failed - continuing');
-          }
-        }
-      }
-
-      // 登记行 + 双车道 chunk 行（单事务——Wave C deleteMaterialRows 即本面 db 清理复用点）。
-      try {
-        deleteMaterialRows(materialId);
-      } catch (err) {
-        getLogger().warn({ err: errMsg(err), materialId }, 'materials:delete rows cleanup failed');
-        return { ok: false, error: 'operation-failed', message: errMsg(err) };
-      }
-      // E10.3a W6 + CR-1/CR-2 + E10.3b W1：拆解产物级联四清扩展（F-02——本族八表 + canon 单
-      // 事务：job/pass_state/facts/entity/dictionary + child B 三表 product/report/review〔job
-      // 键控，经 job 集反查〕；材料是事实层三表的唯一键源，随材料走）。
-      // - **在途管线取消握手**（CR-1）：在途拆解管线先经注册表置取消旗标——管线在下一章/域
-      //   边界停（job 行级联删除后 cost 回写抛哨兵静默退出，不复活行）。
-      // - **失败补偿**（CR-2）：级联失败时材料登记行已删——重删材料不可再触发本清理（旧注释
-      //   失实）。补偿 = 受影响 job 翻 failed + 指引 note（用户经 decon:delete per-job 级联
-      //   重入清理 job/pass_state/B 三表/canon 残留；canon 谓词含 job_id 反查兜底 malformed 行）。
-      cancelInflightDeconPipelinesForMaterial(materialId);
-      try {
-        deleteDeconProductsByMaterial(materialId);
-      } catch (err) {
-        getLogger().warn({ err: errMsg(err), materialId }, 'materials:delete decon products cleanup failed - compensating');
-        try {
-          const flipped = failDeconJobsByMaterialForCleanup(
-            materialId,
-            '材料删除级联清理失败（残留拆书产物）——请逐个删除本拆解会话以完成清理',
-            new Date().toISOString(),
-          );
-          if (flipped > 0) {
-            getLogger().warn({ materialId, flipped }, 'materials:delete decon cleanup compensation flipped jobs to failed');
-          }
-        } catch (compErr) {
-          getLogger().warn({ err: errMsg(compErr), materialId }, 'materials:delete decon cleanup compensation failed (orphans remain - see decon:list)');
-        }
-      }
-      notify({ scope: material.scope, projectId: material.projectId, materialId, reason: 'deleted' });
-      return { ok: true, removedSourceFile, removedDerivedFile };
-    },
-
-    /**
-     * `materials:reingest`——registerMaterial 完整管线（解析→质量诊断→两段式分章→派生 .md→
-     * 登记→索引；幂等：原件未变沿用存档章界/人工标记，内容变更 shingle 差分重分章——AC4/AC6）。
-     * 内部 per-scope 串行队列（enqueueLaneWork）天然防批量并发风暴；本 await 即队列执行完毕回执。
-     */
-    async reingestMaterial(rawInput: unknown): Promise<MaterialReingestResult> {
-      const { materialId } = coerceMaterialIdInput(rawInput);
-      if (materialId === undefined) {
-        return { ok: false, error: 'invalid-input', message: '需要 materialId' };
-      }
-      const material = getMaterialRow(materialId);
-      if (material === null) return { ok: false, error: 'not-found' };
-      const rel = relInMaterialsOfSourcePath(material);
-      if (rel === null) {
-        return { ok: false, error: 'operation-failed', message: `登记行 source_path 形态异常：${material.provenance.sourcePath}` };
-      }
+      const ctx = resolveAuthoritativeMaterialReadContext(deps.event, rawInput);
+      if (!isMaterialAuthorizedForContext(material, ctx)) return null;
+      const hasMapping = Boolean(material.quality?.transcriptEvidence?.mappingArtifact);
       const resolved =
         material.scope === 'global'
           ? resolveGlobalLane()
@@ -537,20 +1412,354 @@ export function createMaterialIpcHandlers(deps: MaterialIpcDeps = {}): MaterialI
             ? resolveProjectLane(material.projectId)
             : null;
       if (resolved === null) {
-        return { ok: false, error: 'unregistered', message: '项目车道材料的项目未在注册库（重开项目后自愈）' };
+        return {
+          material,
+          derivedAbsPath: null,
+          sourceAbsPath: null,
+          ...(hasMapping ? { transcriptMappingData: null } : {}),
+        };
+      }
+      const rel = relInMaterialsOfSourcePath(material);
+      const derivedRel = derivedRelPathForMaterial(material);
+      const transcriptMappingData = readTranscriptMappingDataForMaterial(
+        resolved.materialsRoot,
+        material,
+      );
+      return {
+        material,
+        derivedAbsPath: derivedRel === null ? null : path.join(resolved.materialsRoot, derivedRel),
+        sourceAbsPath: rel === null ? null : path.join(resolved.materialsRoot, rel),
+        ...(transcriptMappingData !== undefined ? { transcriptMappingData } : {}),
+      };
+    },
+
+    /** `materials:delete`——D8 四清（原件 + 派生 .md + 登记行 + 双车道 chunk 行），前置权威跨项目/双轨校验。 */
+    async deleteMaterial(rawInput: unknown): Promise<MaterialDeleteResult> {
+      const prepared = prepareDeleteMaterialInput(rawInput);
+      if (!prepared.ok) return prepared.result;
+      const { materialId } = prepared.value;
+      const material = getMaterialRow(materialId);
+      if (material === null) return { ok: false, error: 'not-found' };
+      assertNotShowcaseSandboxWrite({ projectId: material.projectId, event: deps.event });
+      if (
+        !isMaterialAuthorizedForContext(
+          material,
+          resolveAuthoritativeMaterialReadContext(deps.event, rawInput),
+        )
+      ) {
+        return { ok: false, error: 'not-found' };
+      }
+      const resolved =
+        material.scope === 'global'
+          ? resolveGlobalLane()
+          : material.projectId !== null
+            ? resolveProjectLane(material.projectId, {
+                writable: true,
+                operation: 'write',
+                event: deps.event,
+              })
+            : null;
+
+      const deleteCapture = resolved ? captureGlobal(resolved) : undefined;
+      let removedSourceFile = false;
+      let removedDerivedFile = false;
+      // S7 挂起判定位：文件本应删除（路径可解析且存在）但 unlink 失败时置位（见下方挂起分支）。
+      let sourceUnlinkFailed = false;
+      let derivedUnlinkFailed = false;
+      try {
+        if (material.projectId)
+          await cancelMaterialMediaOperations(material.projectId, material.materialId);
+        if (resolved !== null) {
+          const rel = relInMaterialsOfSourcePath(material);
+          if (rel !== null) {
+            for (const cancel of activeMaterialAuthorActions.get(
+              path.join(resolved.materialsRoot, rel),
+            ) ?? [])
+              await cancel('material-delete');
+          }
+        }
+        for (const job of listDeconJobsByMaterial(materialId))
+          await cancelDeconNativeOperation(job, 'material-delete', deleteCapture);
+        await cancelCraftDistillNativeOperation(materialId, deleteCapture);
+      } catch (error) {
+        return { ok: false, error: 'operation-failed', message: errMsg(error) };
+      }
+      deleteCapture?.assertCurrent();
+      const deleteProof = captureMaterialDeleteProof(materialId);
+      if (resolved && (material.quality.mediaEvidence || material.quality.transcriptEvidence)) {
+        try {
+          const evidence = path.join(
+            resolved.materialsRoot,
+            '.derived',
+            '.media',
+            material.materialId,
+          );
+          assertWithinProject(resolved.materialsRoot, evidence);
+          if (existsSync(evidence)) {
+            if (lstatSync(evidence).isSymbolicLink())
+              throw new Error('media-evidence-directory-link');
+            const archived = path.join(
+              resolved.historyRoot,
+              WORKSPACE_DIRECTORY_NAME,
+              'history',
+              'material-media',
+              material.materialId + '-' + randomUUID(),
+            );
+            assertWithinProject(resolved.historyRoot, archived);
+            deleteCapture?.assertCurrent();
+            mkdirSync(path.dirname(archived), { recursive: true });
+            assertWithinProject(resolved.materialsRoot, evidence);
+            assertWithinProject(resolved.historyRoot, archived);
+            deleteCapture?.assertCurrent();
+            renameSync(evidence, archived);
+          }
+        } catch (error) {
+          return { ok: false, error: 'operation-failed', message: errMsg(error) };
+        }
+      }
+      if (resolved !== null) {
+        const rel = relInMaterialsOfSourcePath(material);
+        const derivedRel = derivedRelPathForMaterial(material);
+        const sourceAbs = rel === null ? null : path.join(resolved.materialsRoot, rel);
+        const derivedAbs =
+          derivedRel === null ? null : path.join(resolved.materialsRoot, derivedRel);
+        for (const target of [sourceAbs, derivedAbs]) {
+          if (target !== null && existsSync(target)) {
+            snapshotToLocalHistory(resolved.historyRoot, target);
+            if (!LOCAL_HISTORY_TEXT_EXT_RE.test(target))
+              snapshotBinaryToLocalHistory(resolved.historyRoot, target);
+          }
+        }
+        const deletionLane: ResolvedLane = {
+          scope: resolved.lane.scope,
+          materialsRoot: resolved.materialsRoot,
+          projectId: resolved.projectId,
+        };
+        const unlinkSide = (
+          side: 'source' | 'derived',
+        ): { landed: boolean; sparedReason?: string } => {
+          if (rel === null) return { landed: true };
+          const decision = qualifyMaterialSideUnlink(
+            material,
+            deletionLane,
+            rel,
+            side,
+            deleteProof,
+          );
+          if (decision.absent) return { landed: true };
+          if (!decision.unlink) return { landed: false, sparedReason: decision.reason };
+          try {
+            rmSync(decision.abs, { force: true });
+            return { landed: true };
+          } catch (err) {
+            return { landed: false, sparedReason: `unlink failed: ${errMsg(err)}` };
+          }
+        };
+        if (rel !== null) {
+          const sourceOutcome = unlinkSide('source');
+          if (sourceOutcome.landed) removedSourceFile = true;
+          else {
+            sourceUnlinkFailed = true;
+            getLogger().warn(
+              { materialId, sourceRel: rel, reason: sourceOutcome.sparedReason },
+              'materials:delete source side spared (unqualified/replaced) - delete-pending',
+            );
+          }
+          const derivedOutcome = unlinkSide('derived');
+          if (derivedOutcome.landed) removedDerivedFile = true;
+          else {
+            derivedUnlinkFailed = true;
+            getLogger().warn(
+              {
+                materialId,
+                derivedRel: derivedRelPathForMaterial(material),
+                reason: derivedOutcome.sparedReason,
+              },
+              'materials:delete derived side spared (unqualified/replaced) - delete-pending',
+            );
+          }
+        }
+      }
+      if (resolved === null && relInMaterialsOfSourcePath(material) !== null) {
+        try {
+          setMaterialDeletePending(materialId, deleteProof);
+          getLogger().warn(
+            { materialId, scope: material.scope, projectId: material.projectId },
+            'materials:delete lane unresolvable - row set delete-pending (compensation on re-registration)',
+          );
+          return { ok: true, removedSourceFile: false, removedDerivedFile: false };
+        } catch (err) {
+          getLogger().warn(
+            { err: errMsg(err), materialId },
+            'materials:delete delete-pending set failed (lane unresolvable) - failing honestly',
+          );
+          return {
+            ok: false,
+            error: 'operation-failed',
+            message: `删除挂起失败（车道不可解析），行保留待重试：${errMsg(err)}`,
+          };
+        }
+      }
+      if (sourceUnlinkFailed || derivedUnlinkFailed) {
+        try {
+          setMaterialDeletePending(materialId, deleteProof);
+          getLogger().warn(
+            { materialId, sourceUnlinkFailed, derivedUnlinkFailed },
+            'materials:delete unlink failed - row set delete-pending (compensation entries will retry)',
+          );
+          return { ok: true, removedSourceFile, removedDerivedFile };
+        } catch (err) {
+          getLogger().warn(
+            { err: errMsg(err), materialId },
+            'materials:delete delete-pending set failed - failing honestly (rows kept, no clear, no broadcast)',
+          );
+          return {
+            ok: false,
+            error: 'operation-failed',
+            message: `删除挂起失败，行保留待重试：${errMsg(err)}`,
+          };
+        }
+      }
+      try {
+        deleteMaterialRows(materialId);
+      } catch (err) {
+        getLogger().warn({ err: errMsg(err), materialId }, 'materials:delete rows cleanup failed');
+        return { ok: false, error: 'operation-failed', message: errMsg(err) };
+      }
+      cancelInflightDeconPipelinesForMaterial(materialId);
+      try {
+        deleteDeconProductsByMaterial(materialId);
+      } catch (err) {
+        getLogger().warn(
+          { err: errMsg(err), materialId },
+          'materials:delete decon products cleanup failed - compensating',
+        );
+        try {
+          const flipped = failDeconJobsByMaterialForCleanup(
+            materialId,
+            '材料删除级联清理失败（残留拆书产物）——请逐个删除本拆解会话以完成清理',
+            new Date().toISOString(),
+          );
+          if (flipped > 0)
+            getLogger().warn(
+              { materialId, flipped },
+              'materials:delete decon cleanup compensation flipped jobs to failed',
+            );
+        } catch (compErr) {
+          getLogger().warn(
+            { err: errMsg(compErr), materialId },
+            'materials:delete decon cleanup compensation failed (orphans remain - see decon:list)',
+          );
+        }
+      }
+      notify({
+        scope: material.scope,
+        projectId: material.projectId,
+        materialId,
+        reason: 'deleted',
+      });
+      return { ok: true, removedSourceFile, removedDerivedFile };
+    },
+
+    /** `materials:reingest`——registerMaterial 重摄取，前置权威跨项目/双轨校验。 */
+    async reingestMaterial(rawInput: unknown): Promise<MaterialReingestResult> {
+      const prepared = prepareDeleteMaterialInput(rawInput);
+      if (!prepared.ok) return prepared.result;
+      const { materialId } = prepared.value;
+      const material = getMaterialRow(materialId);
+      if (material === null) return { ok: false, error: 'not-found' };
+      assertNotShowcaseSandboxBilling({ projectId: material.projectId, event: deps.event });
+      if (
+        !isMaterialAuthorizedForContext(
+          material,
+          resolveAuthoritativeMaterialReadContext(deps.event, rawInput),
+        )
+      ) {
+        return { ok: false, error: 'not-found' };
+      }
+      const rel = relInMaterialsOfSourcePath(material);
+      if (rel === null) {
+        return {
+          ok: false,
+          error: 'operation-failed',
+          message: `登记行 source_path 形态异常：${material.provenance.sourcePath}`,
+        };
+      }
+      const resolved =
+        material.scope === 'global'
+          ? resolveGlobalLane()
+          : material.projectId !== null
+            ? resolveProjectLane(material.projectId, {
+                writable: true,
+                operation: 'billing',
+                event: deps.event,
+              })
+            : null;
+      if (resolved === null) {
+        return {
+          ok: false,
+          error: 'unregistered',
+          message: '项目车道材料的项目未在注册库（重开项目后自愈）',
+        };
       }
       let result;
+      let generationFor: ReturnType<typeof prepareMaterialAuthorIntake> | undefined;
       try {
-        result = await registerMaterial(resolved.lane, rel);
+        const reingestBlocked = (p: string) => {
+          if (resolved.lane.scope === 'global') {
+            const normRoot = normalizeMaterialProjectPath(resolved.materialsRoot);
+            if (normalizeMaterialProjectPath(p).startsWith(`${normRoot}/`)) return false;
+          }
+          return isBaseSensitiveImportSource(p);
+        };
+        generationFor = prepareMaterialAuthorIntake(
+          resolved,
+          [path.join(resolved.materialsRoot, rel)],
+          '',
+          captureGlobal(resolved),
+          deps.media?.mediaLimits?.maxBytes,
+          reingestBlocked,
+        );
+        const generateText = generationFor(rel);
+        result = await registerMaterial(resolved.lane, rel, {
+          ...deps.media,
+          generateText,
+          assertSourceCurrent: generateText.assertSourceCurrent,
+          expectedSourceByteHash: generateText.expectedSourceByteHash,
+          globalCapture: generationFor.capture,
+          parse: deps.parse,
+        });
+        generationFor.complete(rel);
       } catch (err) {
         getLogger().warn({ err: errMsg(err), materialId }, 'materials:reingest register threw');
         return { ok: false, error: 'operation-failed', message: errMsg(err) };
+      } finally {
+        generationFor?.release();
       }
       if (result.outcome === 'unregistered') {
         return { ok: false, error: 'unregistered' };
       }
       if (result.outcome === 'rejected') {
-        return { ok: false, error: 'operation-failed', message: `摄取失败：${result.reason ?? 'unknown'}` };
+        if (result.materialId)
+          notify({
+            scope: material.scope,
+            projectId: material.projectId,
+            materialId: result.materialId,
+            reason: 'reingested',
+          });
+        return {
+          ok: false,
+          error: 'operation-failed',
+          message: `摄取失败：${result.reason ?? 'unknown'}`,
+        };
+      }
+      // 删除挂起行若原件仍占用则拒绝复活；补偿完成后转 orphaned 按删除语义广播。
+      if (result.outcome === 'delete-pending') {
+        return {
+          ok: false,
+          error: 'operation-failed',
+          message: '材料处于删除挂起（原件仍被占用）——删除补偿完成后可重新导入',
+        };
       }
       notify({
         scope: material.scope,
@@ -562,138 +1771,177 @@ export function createMaterialIpcHandlers(deps: MaterialIpcDeps = {}): MaterialI
       return { ok: true, outcome: result.outcome, materialId };
     },
 
-    /**
-     * `materials:import`——批量拖入：白名单/50MB/批量 250 shell 侧强制（三档拒收分类回报）
-     * + uniquePath 重名避让 + 逐份 registerMaterial + 逐份 material:changed 广播（进度可见）。
-     * 部分成功语义：拒收项回报文件名 + 分类；拷入成功但摄取失败入 failed（watcher/backfill
-     * 自愈，非拒收档）。
-     */
+    /** `materials:import`——主进程 TransientFileGrant 授权路径 + 拖拽 buffers 安全导入 + 单源敏感源/跨书隔离 + 权威项目与双轨校验。 */
     async importMaterials(rawInput: unknown): Promise<MaterialsImportResult> {
-      const input = (() => {
-        const coerced = coerceScopeInput(rawInput);
-        const paths = (rawInput as { absolutePaths?: unknown } | null)?.absolutePaths;
-        return {
-          scope: coerced.scope,
-          projectId: coerced.projectId,
-          absolutePaths: Array.isArray(paths) ? paths.filter((p): p is string => typeof p === 'string') : [],
-        };
-      })();
-      if (input.scope === undefined || input.absolutePaths.length === 0) {
-        return { ok: false, error: 'invalid-input', message: '需要 scope 与非空 absolutePaths' };
-      }
+      const prepared = prepareImportMaterialsInput(rawInput);
+      if (!prepared.ok) return prepared.result;
+      const { input } = prepared.value;
+      assertNotShowcaseSandboxBilling({
+        projectId: input.scope === 'project' ? input.projectId : undefined,
+        event: deps.event,
+      });
       const resolved =
         input.scope === 'global'
           ? resolveGlobalLane()
           : input.projectId !== undefined
-            ? resolveProjectLane(input.projectId)
+            ? resolveProjectLane(input.projectId, {
+                writable: true,
+                operation: 'billing',
+                event: deps.event,
+              })
             : null;
       if (resolved === null) {
-        return { ok: false, error: 'unregistered', message: '项目车道需要有效 projectId（注册库可解析）' };
+        return {
+          ok: false,
+          error: 'unregistered',
+          message: '项目车道需要有效 projectId（注册库可解析）',
+        };
+      }
+      const ctx = resolveAuthoritativeMaterialReadContext(deps.event, rawInput);
+      if (
+        !ctx.ok ||
+        (input.scope === 'project' &&
+          (!input.projectId || ctx.allowedProjectId !== input.projectId))
+      ) {
+        return {
+          ok: false,
+          error: 'operation-failed',
+          message: 'material-import-project-mismatch',
+        };
+      }
+      if (input.ratingScope === 'adult_only' && !ctx.allowAdult) {
+        return { ok: false, error: 'operation-failed', message: 'adult-rail-restricted' };
       }
 
       const imported: MaterialImportedItem[] = [];
       const rejected: MaterialImportRejectedItem[] = [];
       const failed: Array<{ name: string; relPath: string; reason: string }> = [];
-      // CR-001 stem 查重账（stem → 实际落盘扩展名——uniquePath 重命名后按落盘名记账）。
       const batchStems = new Map<string, string>();
-
-      // 批量闸（250 独立上限，F-06）：溢出整批回报 batch-overflow。
-      const batch = input.absolutePaths.slice(0, MATERIAL_IMPORT_MAX_BATCH);
+      const pathBatch = input.absolutePaths.slice(0, MATERIAL_IMPORT_MAX_BATCH);
       for (const src of input.absolutePaths.slice(MATERIAL_IMPORT_MAX_BATCH)) {
-        const name = path.basename(src);
-        rejected.push({ name: name || src, kind: 'batch-overflow' });
+        rejected.push({ name: path.basename(src) || src, kind: 'batch-overflow' });
+      }
+      const remainingBudget = Math.max(0, MATERIAL_IMPORT_MAX_BATCH - pathBatch.length);
+      const bufferBatch = input.buffers.slice(0, remainingBudget);
+      for (const entry of input.buffers.slice(remainingBudget)) {
+        rejected.push({ name: path.basename(entry.name) || entry.name, kind: 'batch-overflow' });
       }
 
-      try {
-        if (!existsSync(resolved.materialsRoot)) mkdirSync(resolved.materialsRoot, { recursive: true });
-      } catch (err) {
-        return { ok: false, error: 'operation-failed', message: `materials 目录创建失败：${errMsg(err)}` };
-      }
-
-      for (const src of batch) {
-        const name = path.basename(src);
-        // 单文件闸链（先廉价后贵）：绝对路径 → 敏感源 → 扩展名白名单 → 大小。
-        if (!path.isAbsolute(src) || name.startsWith('.') || name === 'node_modules') {
-          rejected.push({ name: name || src, kind: 'unsupported-format' });
-          continue;
-        }
-        let size: number;
-        try {
-          const stats = statSync(src);
-          if (!stats.isFile()) {
-            rejected.push({ name, kind: 'unsupported-format' });
+      const isBlockedSource = createBlockedMaterialImportSourceGuard(
+        resolved.projectId,
+        resolved.lane.scope === 'project' ? resolved.lane.projectDir : undefined,
+      );
+      const senderId = deps.event?.sender?.id;
+      const authorizedPaths: string[] = [];
+      for (const rawSrc of pathBatch) {
+        if (rawSrc.startsWith('grant_')) {
+          let grantedPath: string | null = null;
+          for (const purpose of ['material-import', 'import-file'] as const) {
+            try {
+              grantedPath = consumeTransientFileGrant(rawSrc, { senderId, purpose });
+              break;
+            } catch {
+              /* next */
+            }
+          }
+          if (grantedPath === null) {
+            rejected.push({ name: path.basename(rawSrc) || rawSrc, kind: 'sensitive' });
             continue;
           }
-          size = stats.size;
-        } catch {
-          // 不可访问/不存在（拖拽列表与拷入间的 TOCTOU）——CR-011 独立档：真实原因可见。
-          rejected.push({ name, kind: 'missing' });
+          authorizedPaths.push(grantedPath);
           continue;
         }
-        // CR-023：敏感检查先 realpath——path.resolve 不解析 symlink/junction，链接指向敏感
-        // 目录的源不得凭「链接自身路径不在清单」绕过门。
-        let realSrc: string;
-        try {
-          realSrc = realpathSync(src);
-        } catch {
-          rejected.push({ name, kind: 'missing' }); // stat 已过但 realpath 失败（TOCTOU 消失）
-          continue;
-        }
-        if (isSensitiveImportSource(realSrc)) {
-          rejected.push({ name, kind: 'sensitive' });
-          continue;
-        }
-        const ext = path.extname(name).toLowerCase();
-        if (!(MATERIAL_ALLOWED_EXTENSIONS as readonly string[]).includes(ext)) {
+        const name = path.basename(rawSrc) || rawSrc;
+        if (
+          !path.isAbsolute(rawSrc) ||
+          rawSrc.includes('\0') ||
+          name.startsWith('.') ||
+          name === 'node_modules'
+        ) {
           rejected.push({ name, kind: 'unsupported-format' });
           continue;
         }
-        if (size > MATERIAL_MAX_FILE_BYTES) {
-          rejected.push({ name, kind: 'too-large' });
+        const hasGrant =
+          consumeTransientFileGrantForPath(rawSrc, { senderId, purpose: 'material-import' }) ||
+          consumeTransientFileGrantForPath(rawSrc, { senderId, purpose: 'import-file' });
+        if (!hasGrant) {
+          rejected.push({ name, kind: 'sensitive' });
           continue;
         }
-        // CR-001（stem 拒收半）：同 stem 异扩展 → 派生 .md 镜像同路径互覆写——后到者拒收
-        //（同 stem 同扩展走下方 uniquePath 重名序号，非本档）。
-        const stemLower = (ext ? name.slice(0, -ext.length) : name).toLowerCase();
-        if (stemConflictsInLane(resolved.materialsRoot, stemLower, ext, batchStems)) {
-          rejected.push({ name, kind: 'stem-conflict' });
-          continue;
-        }
+        authorizedPaths.push(rawSrc);
+      }
 
-        // 拷入（uniquePath 重名序号）。
-        const dest = uniquePath(resolved.materialsRoot, name);
-        try {
-          copyFileSync(src, dest);
-        } catch (err) {
-          getLogger().warn({ err: errMsg(err), src }, 'materials:import copy failed');
-          failed.push({ name, relPath: '', reason: `拷入失败：${errMsg(err)}` });
-          continue;
-        }
-        // stem 账按**落盘名**记（uniquePath 重命名后 stem 变——foo-1.txt 的 stem 是 foo-1）：
-        // 后续同批 foo-1.<异扩展> 才是覆写风险。拷入即记（register 失败件也在盘，watcher
-        // 自愈后同样占派生路径）。
+      const generationFor = prepareMaterialAuthorIntake(
+        resolved,
+        authorizedPaths,
+        '',
+        captureGlobal(resolved),
+        deps.media?.mediaLimits?.maxBytes,
+        isBlockedSource,
+      );
+      const finishImportRegistration = async (name: string, dest: string) => {
         const destName = path.basename(dest);
         const destExt = path.extname(destName).toLowerCase();
-        batchStems.set((destExt ? destName.slice(0, -destExt.length) : destName).toLowerCase(), destExt);
+        batchStems.set(
+          (destExt ? destName.slice(0, -destExt.length) : destName).toLowerCase(),
+          destExt,
+        );
         const relPath = path.relative(resolved.materialsRoot, dest).split(path.sep).join('/');
-
-        // 逐份登记（registerMaterial 内部 per-scope 串行队列；watcher 同步收事件被
-        // hash-skip/登记 UNIQUE 吸收——F-12 三道闸）。
         let registerOutcome;
         try {
-          registerOutcome = await registerMaterial(resolved.lane, relPath);
+          const generateText = generationFor(relPath);
+          registerOutcome = await registerMaterial(resolved.lane, relPath, {
+            ...deps.media,
+            generateText,
+            assertSourceCurrent: generateText.assertSourceCurrent,
+            expectedSourceByteHash: generateText.expectedSourceByteHash,
+            globalCapture: generationFor.capture,
+            parse: deps.parse,
+          });
+          generationFor.complete(relPath);
         } catch (err) {
           getLogger().warn({ err: errMsg(err), relPath }, 'materials:import register threw');
           failed.push({ name, relPath, reason: `登记失败：${errMsg(err)}` });
-          continue;
+          return;
         }
         if (registerOutcome.outcome === 'rejected') {
-          failed.push({ name, relPath, reason: `摄取失败：${registerOutcome.reason ?? 'unknown'}` });
-          continue;
+          if (registerOutcome.materialId)
+            notify({
+              scope: input.scope,
+              projectId: resolved.projectId,
+              materialId: registerOutcome.materialId,
+              reason: 'imported',
+            });
+          failed.push({
+            name,
+            relPath,
+            reason: `摄取失败：${registerOutcome.reason ?? 'unknown'}`,
+          });
+          return;
         }
         if (registerOutcome.outcome === 'unregistered') {
           failed.push({ name, relPath, reason: '项目未注册（重开项目后 watcher 自愈登记）' });
-          continue;
+          return;
+        }
+        if (registerOutcome.outcome === 'delete-pending') {
+          failed.push({
+            name,
+            relPath,
+            reason: '材料处于删除挂起（原件仍被占用）——删除补偿完成后可重新导入',
+          });
+          return;
+        }
+        if (input.ratingScope === 'adult_only' && registerOutcome.materialId) {
+          try {
+            markMaterialAndCraftChunksAdultOnly(registerOutcome.materialId);
+          } catch (err) {
+            getLogger().warn(
+              { err: errMsg(err), materialId: registerOutcome.materialId },
+              'materials:import adult rating_scope sync failed',
+            );
+            failed.push({ name, relPath, reason: `分级落库失败：${errMsg(err)}` });
+            return;
+          }
         }
         imported.push({
           name,
@@ -701,81 +1949,195 @@ export function createMaterialIpcHandlers(deps: MaterialIpcDeps = {}): MaterialI
           materialId: registerOutcome.materialId ?? null,
           outcome: registerOutcome.outcome === 'orphaned' ? 'orphaned' : registerOutcome.outcome,
         });
-        // 进度可见：逐份广播（UI materialsSlice 事件刷新三件套——debounce 聚合窗吸收批量风暴）。
         notify({
           scope: input.scope,
           projectId: resolved.projectId,
           materialId: registerOutcome.materialId,
           reason: 'imported',
         });
+      };
+
+      try {
+        try {
+          if (!existsSync(resolved.materialsRoot))
+            mkdirSync(resolved.materialsRoot, { recursive: true });
+        } catch (err) {
+          return {
+            ok: false,
+            error: 'operation-failed',
+            message: `materials 目录创建失败：${errMsg(err)}`,
+          };
+        }
+        const reservedPendingPaths = pendingDeletionSourcePathsForLane(
+          resolved.lane.scope,
+          resolved.lane.scope === 'project' ? (input.projectId ?? null) : null,
+        );
+
+        for (const src of authorizedPaths) {
+          const name = path.basename(src);
+          if (!path.isAbsolute(src) || name.startsWith('.') || name === 'node_modules') {
+            rejected.push({ name: name || src, kind: 'unsupported-format' });
+            continue;
+          }
+          if (isBlockedSource(src)) {
+            rejected.push({ name, kind: 'sensitive' });
+            continue;
+          }
+          let size: number;
+          try {
+            const stats = statSync(src);
+            if (!stats.isFile()) {
+              rejected.push({ name, kind: 'unsupported-format' });
+              continue;
+            }
+            size = stats.size;
+          } catch {
+            rejected.push({ name, kind: 'missing' });
+            continue;
+          }
+          let realSrc: string;
+          try {
+            realSrc = realpathSync(src);
+          } catch {
+            rejected.push({ name, kind: 'missing' });
+            continue;
+          }
+          if (isBlockedSource(realSrc)) {
+            rejected.push({ name, kind: 'sensitive' });
+            continue;
+          }
+          const ext = path.extname(name).toLowerCase();
+          if (
+            isDangerousExecutableExtension(name) ||
+            !allowedMaterialImportExtension(ext, resolved.lane.scope)
+          ) {
+            rejected.push({ name, kind: 'unsupported-format' });
+            continue;
+          }
+          if (
+            size >
+            materialSourceByteLimit(src, resolved.lane.scope, deps.media?.mediaLimits?.maxBytes)
+          ) {
+            rejected.push({ name, kind: 'too-large' });
+            continue;
+          }
+          if (!generationFor.hasQualifiedInput(src)) {
+            failed.push({ name, relPath: '', reason: '原件初始物理/字节资格未通过（请重新导入）' });
+            continue;
+          }
+          const stemLower = (ext ? name.slice(0, -ext.length) : name).toLowerCase();
+          if (stemConflictsInLane(resolved.materialsRoot, stemLower, ext, batchStems)) {
+            rejected.push({ name, kind: 'stem-conflict' });
+            continue;
+          }
+          const dest = uniquePathAvoidingPending(
+            resolved.materialsRoot,
+            name,
+            reservedPendingPaths,
+          );
+          try {
+            copyFileSync(src, dest);
+          } catch (err) {
+            getLogger().warn({ err: errMsg(err), src }, 'materials:import copy failed');
+            failed.push({ name, relPath: '', reason: `拷入失败：${errMsg(err)}` });
+            continue;
+          }
+          await finishImportRegistration(name, dest);
+        }
+
+        for (const entry of bufferBatch) {
+          const trimmed = entry.name.trim();
+          const name = path.basename(trimmed) || entry.name;
+          if (
+            !trimmed ||
+            trimmed.includes('\0') ||
+            trimmed.includes('/') ||
+            trimmed.includes('\\') ||
+            trimmed === '.' ||
+            trimmed === '..' ||
+            trimmed.startsWith('.') ||
+            trimmed === 'node_modules' ||
+            findDiskNameViolation(trimmed)
+          ) {
+            rejected.push({ name, kind: 'unsupported-format' });
+            continue;
+          }
+          const ext = path.extname(trimmed).toLowerCase();
+          if (
+            isDangerousExecutableExtension(trimmed) ||
+            !allowedMaterialImportExtension(ext, resolved.lane.scope)
+          ) {
+            rejected.push({ name: trimmed, kind: 'unsupported-format' });
+            continue;
+          }
+          const buf = toMaterialImportBuffer(entry.bytes);
+          const declaredSize =
+            typeof entry.declaredSize === 'number' && Number.isFinite(entry.declaredSize)
+              ? entry.declaredSize
+              : 0;
+          const effectiveSize = Math.max(buf?.byteLength ?? 0, declaredSize);
+          if (
+            effectiveSize >
+            materialSourceByteLimit(trimmed, resolved.lane.scope, deps.media?.mediaLimits?.maxBytes)
+          ) {
+            rejected.push({ name: trimmed, kind: 'too-large' });
+            continue;
+          }
+          if (!buf || isBinaryExecutableMagic(buf) || !hasValidBufferMagicForExtension(ext, buf)) {
+            rejected.push({ name: trimmed, kind: 'unsupported-format' });
+            continue;
+          }
+          const stemLower = (ext ? trimmed.slice(0, -ext.length) : trimmed).toLowerCase();
+          if (stemConflictsInLane(resolved.materialsRoot, stemLower, ext, batchStems)) {
+            rejected.push({ name: trimmed, kind: 'stem-conflict' });
+            continue;
+          }
+          const dest = uniquePathAvoidingPending(
+            resolved.materialsRoot,
+            trimmed,
+            reservedPendingPaths,
+          );
+          try {
+            assertWithinProject(resolved.materialsRoot, dest);
+            atomicWriteFileSync(dest, buf);
+          } catch (err) {
+            getLogger().warn(
+              { err: errMsg(err), name: trimmed },
+              'materials:import buffer write failed',
+            );
+            failed.push({ name: trimmed, relPath: '', reason: `写入失败：${errMsg(err)}` });
+            continue;
+          }
+          await finishImportRegistration(trimmed, dest);
+        }
+      } finally {
+        generationFor.release();
       }
       return { ok: true, imported, rejected, failed };
     },
 
-    /**
-     * `materials:update-provenance`——F-05 五字段 + E10.2a description 后补。patch 字段缺省
-     * = 不动；author/lang/originDate/description 显式 null = 清空（空串归一为 null）；medium
-     * 须非空串；tier 四值枚举。直写 UPDATE 的理由见文件头（upsertMaterialRow 的 COALESCE 以
-     * 既有值优先，显式 patch 无法经它落地）；写后任何重摄取经 preserveCuratedProvenance 保留
-     * 新值——防清闭环（description 同列，F-03）。
-     */
+    /** `materials:update-provenance`——六字段 partial patch，前置权威跨项目/双轨校验。 */
     async updateProvenance(rawInput: unknown): Promise<MaterialProvenancePatchResult> {
-      const coerced = coerceMaterialIdInput(rawInput);
-      const rawPatch = (rawInput as { patch?: unknown } | null)?.patch;
-      if (coerced.materialId === undefined || rawPatch === null || typeof rawPatch !== 'object') {
-        return { ok: false, error: 'invalid-input', message: '需要 materialId 与 patch 对象' };
+      const prepared = prepareUpdateProvenanceInput(rawInput);
+      if (!prepared.ok) return prepared.result;
+      const { materialId, material, provenance } = prepared.value;
+      assertNotShowcaseSandboxWrite({
+        projectId: material.projectId,
+        projectPath: material.projectId ? getProjectById(material.projectId)?.path : undefined,
+        event: deps.event,
+      });
+      const ctx = resolveAuthoritativeMaterialReadContext(deps.event, rawInput);
+      if (!isMaterialAuthorizedForContext(material, ctx)) return { ok: false, error: 'not-found' };
+      if (
+        !ctx.allowAdult &&
+        detectConservativeRatingScope({
+          name: material.name,
+          filePath: material.provenance.sourcePath,
+          title: provenance.description ?? undefined,
+        }) === 'adult_only'
+      ) {
+        return { ok: false, error: 'operation-failed', message: 'adult-rail-restricted' };
       }
-      const materialId = coerced.materialId;
-
-      // patch 归一（区分「缺省不动」与「null 清空」——in 判定是关键）。
-      const source = rawPatch as Record<string, unknown>;
-      const patch: MaterialProvenancePatchInput['patch'] = {};
-      if ('medium' in source) {
-        if (typeof source.medium !== 'string' || source.medium.trim().length === 0) {
-          return { ok: false, error: 'invalid-patch', message: 'medium 须为非空字符串' };
-        }
-        patch.medium = source.medium.trim();
-      }
-      if ('tier' in source) {
-        const tier = source.tier;
-        if (tier !== 'original' && tier !== 'community' && tier !== 'criticism' && tier !== 'unspecified') {
-          return { ok: false, error: 'invalid-patch', message: 'tier 须为 original|community|criticism|unspecified' };
-        }
-        patch.tier = tier;
-      }
-      for (const field of ['author', 'lang', 'originDate', 'description'] as const) {
-        if (!(field in source)) continue;
-        const value = source[field];
-        let normalized: string | null;
-        if (value === null || value === '') {
-          normalized = null; // 显式清空（空串归一 null——表单空输入语义）。
-        } else if (typeof value === 'string') {
-          normalized = value.trim() || null;
-        } else {
-          return { ok: false, error: 'invalid-patch', message: `${field} 须为字符串或 null` };
-        }
-        // CR-6：简介长度上限（schema max + handler 校验 + UI maxLength 三处齐，单源常量
-        // shared-contracts）。超限 → invalid-input（mirror update-name 超长档——textarea
-        // maxLength 是 UX 面，paste/程序调用仍可超，handler 是权威闸）。
-        if (field === 'description' && normalized !== null && normalized.length > MATERIAL_DESCRIPTION_MAX_CHARS) {
-          return {
-            ok: false,
-            error: 'invalid-input',
-            message: `简介长度超上限（>${MATERIAL_DESCRIPTION_MAX_CHARS} 字）`,
-          };
-        }
-        patch[field] = normalized;
-      }
-
-      const material = getMaterialRow(materialId);
-      if (material === null) return { ok: false, error: 'not-found' };
-      const nextProvenance = { ...material.provenance, ...patch };
-      // schema 守形（medium 词表开放性/字段类型——IPC 边界校验后再落库）。
-      const parsed = materialProvenanceSchema.safeParse(nextProvenance);
-      if (!parsed.success) {
-        return { ok: false, error: 'invalid-patch', message: parsed.error.issues.map((i) => i.message).join('; ') };
-      }
-
       try {
         getDb()
           .prepare(
@@ -783,12 +2145,20 @@ export function createMaterialIpcHandlers(deps: MaterialIpcDeps = {}): MaterialI
                SET provenance_json=?, updated_at=datetime('now')
              WHERE material_id=?`,
           )
-          .run(JSON.stringify(parsed.data), materialId);
+          .run(JSON.stringify(provenance), materialId);
       } catch (err) {
-        getLogger().warn({ err: errMsg(err), materialId }, 'materials:update-provenance UPDATE failed');
+        getLogger().warn(
+          { err: errMsg(err), materialId },
+          'materials:update-provenance UPDATE failed',
+        );
         return { ok: false, error: 'operation-failed', message: errMsg(err) };
       }
-      notify({ scope: material.scope, projectId: material.projectId, materialId, reason: 'provenance-updated' });
+      notify({
+        scope: material.scope,
+        projectId: material.projectId,
+        materialId,
+        reason: 'provenance-updated',
+      });
       const refreshed = getMaterialRow(materialId);
       if (refreshed === null) {
         return { ok: false, error: 'operation-failed', message: '回读登记行失败（并发删除？）' };
@@ -796,33 +2166,30 @@ export function createMaterialIpcHandlers(deps: MaterialIpcDeps = {}): MaterialI
       return { ok: true, material: refreshed };
     },
 
-    /**
-     * `materials:update-name`——E10.2a 材料显示名（视频标题）编辑（design §3.1）。name 是
-     * display 列：materialId 路径身份不受影响（重命名不影响幂等/锚定）。校验 trim + 非空 +
-     * ≤ MATERIAL_NAME_MAX_CHARS（shared-contracts 单源，越界/空白 → invalid-input，模式 A）。
-     * 与 update-provenance 同理直写 UPDATE（name 非 provenance 域，语义分离——design §3.1
-     * 「不并入 provenance patch」）。
-     */
+    /** `materials:update-name`——材料显示名编辑，前置权威跨项目/双轨校验。 */
     async updateName(rawInput: unknown): Promise<MaterialUpdateNameResult> {
-      const coerced = coerceMaterialIdInput(rawInput);
-      const rawName = (rawInput as { name?: unknown } | null)?.name;
-      if (coerced.materialId === undefined || typeof rawName !== 'string') {
-        return { ok: false, error: 'invalid-input', message: '需要 materialId 与 name 字符串' };
-      }
-      const materialId = coerced.materialId;
-      const name = rawName.trim();
-      if (name.length === 0) {
-        return { ok: false, error: 'invalid-input', message: '标题不能为空' };
-      }
-      if (name.length > MATERIAL_NAME_MAX_CHARS) {
-        return {
-          ok: false,
-          error: 'invalid-input',
-          message: `标题长度超上限（>${MATERIAL_NAME_MAX_CHARS} 字）`,
-        };
-      }
+      const prepared = prepareUpdateNameInput(rawInput);
+      if (!prepared.ok) return prepared.result;
+      const { materialId, name } = prepared.value;
       const material = getMaterialRow(materialId);
       if (material === null) return { ok: false, error: 'not-found' };
+      assertNotShowcaseSandboxWrite({
+        projectId: material.projectId,
+        projectPath: material.projectId ? getProjectById(material.projectId)?.path : undefined,
+        event: deps.event,
+      });
+      const ctx = resolveAuthoritativeMaterialReadContext(deps.event, rawInput);
+      if (!isMaterialAuthorizedForContext(material, ctx)) return { ok: false, error: 'not-found' };
+      if (
+        !ctx.allowAdult &&
+        detectConservativeRatingScope({
+          name,
+          filePath: material.provenance.sourcePath,
+          title: material.provenance.description ?? undefined,
+        }) === 'adult_only'
+      ) {
+        return { ok: false, error: 'operation-failed', message: 'adult-rail-restricted' };
+      }
       try {
         getDb()
           .prepare(
@@ -835,7 +2202,12 @@ export function createMaterialIpcHandlers(deps: MaterialIpcDeps = {}): MaterialI
         getLogger().warn({ err: errMsg(err), materialId }, 'materials:update-name UPDATE failed');
         return { ok: false, error: 'operation-failed', message: errMsg(err) };
       }
-      notify({ scope: material.scope, projectId: material.projectId, materialId, reason: 'name-updated' });
+      notify({
+        scope: material.scope,
+        projectId: material.projectId,
+        materialId,
+        reason: 'name-updated',
+      });
       const refreshed = getMaterialRow(materialId);
       if (refreshed === null) {
         return { ok: false, error: 'operation-failed', message: '回读登记行失败（并发删除？）' };
@@ -843,60 +2215,62 @@ export function createMaterialIpcHandlers(deps: MaterialIpcDeps = {}): MaterialI
       return { ok: true, material: refreshed };
     },
 
-    /**
-     * `materials:import-online`——E10.4 W2（design §1.1）：research session 拉取 + MoeSkin
-     * template 预解包 + htmlToMarkdown 抽取（onlineMaterial.fetchOnlinePageAsMarkdown——
-     * bad-url/fetch-failed/empty-content/oversize 四档拉取半分类）→ 类别→medium/tier 映射 →
-     * `materials/online/<stem>-<sha-n(url)>.md` 落盘（抽取文本即原件，P3 stem 规则；sha 宽度
-     * 8→12→16 撞库加宽见下）→ registerMaterial 管线（P2 seam provenanceOverrides：medium/
-     * tier/url/via='web-fetch'/author/originDate 预填 + nameOverride 页面标题 + 截断
-     * extraParseNotes）→ 模式 A 六档失败分类回报 + 同 URL 幂等（stem 稳定 = 路径身份；
-     * content 未变 reused / 变更 reingest，AC4）。失败分类 stem-conflict/ingest-failed 两档
-     * 属登记半。批量面注记（CR-12）：本通道单 URL 逐条，批量 ≤ MATERIAL_ONLINE_IMPORT_MAX_BATCH
-     * （20）由 UI 以 shared 常量执行拦截。
-     */
+    /** `materials:import-online`——在线拉取导入（SSRF 守卫 + stem 冲突 + registerMaterial）。 */
     async importOnlineMaterial(rawInput: unknown): Promise<MaterialsImportOnlineResult> {
-      const input = coerceOnlineImportInput(rawInput);
-      if (input === null) {
-        return { ok: false, error: 'invalid-input', message: '需要 url、scope（project|global）与 category（四档类别）' };
-      }
-      if (input.scope === 'project' && input.projectId === undefined) {
-        return { ok: false, error: 'invalid-input', message: '项目车道需要 projectId' };
-      }
+      const prepared = prepareImportOnlineMaterialInput(rawInput);
+      if (!prepared.ok) return prepared.result;
+      const { input } = prepared.value;
+      assertNotShowcaseSandboxBilling({
+        projectId: input.scope === 'project' ? input.projectId : undefined,
+        event: deps.event,
+      });
       const resolved =
         input.scope === 'global'
           ? resolveGlobalLane()
           : input.projectId !== undefined
-            ? resolveProjectLane(input.projectId)
+            ? resolveProjectLane(input.projectId, {
+                writable: true,
+                operation: 'billing',
+                event: deps.event,
+              })
             : null;
       if (resolved === null) {
-        return { ok: false, error: 'unregistered', message: '项目车道需要有效 projectId（注册库可解析）' };
+        return {
+          ok: false,
+          error: 'unregistered',
+          message: '项目车道需要有效 projectId（注册库可解析）',
+        };
+      }
+      const ctx = resolveAuthoritativeMaterialReadContext(deps.event, rawInput);
+      if (
+        !ctx.ok ||
+        (input.scope === 'project' &&
+          (!input.projectId || ctx.allowedProjectId !== input.projectId))
+      ) {
+        return { ok: false, error: 'ingest-failed', message: 'material-import-project-mismatch' };
+      }
+      if (input.ratingScope === 'adult_only' && !ctx.allowAdult) {
+        return { ok: false, error: 'ingest-failed', message: 'adult-rail-restricted' };
       }
       const onlineDir = path.join(resolved.materialsRoot, ONLINE_SOURCE_DIR);
-
-      // P3 stem 规则：`<URL 末段 sanitize 截 64>-<sha-n(归一 url)>`——同 URL stem 稳定（幂等
-      // 路径身份），异 URL 同标题词条不派生同 stem（同 stem 第二条会以 reingest 语义静默覆写
-      // 第一条）。stem-conflict：online/ 目录内同 stem 异扩展（派生 .md 镜像同路径互覆写——
-      // CR-001 同族；同 stem 同扩展 .md = 幂等/reingest 路径，不落冲突档）。stem 只依赖 URL——
-      // 先于拉取判，冲突早退不烧网络。
-      if (stemConflictsInLane(onlineDir, onlineStemForUrl(input.url).toLowerCase(), '.md', new Map())) {
+      if (
+        stemConflictsInLane(onlineDir, onlineStemForUrl(input.url).toLowerCase(), '.md', new Map())
+      ) {
         return {
           ok: false,
           error: 'stem-conflict',
           message: `同名异扩展材料已存在（${ONLINE_SOURCE_DIR}/${onlineStemForUrl(input.url)}.*）——派生 .md 路径冲突`,
         };
       }
-
-      // 拉取半（SSRF 守卫/2MB cap/MoeSkin 解包/抽取/截断——onlineMaterial 单源）。
+      const generationFor = prepareMaterialAuthorIntake(
+        resolved,
+        [],
+        input.url,
+        captureGlobal(resolved),
+      );
       const extraction = await fetchOnlinePageAsMarkdown(input.url);
-      if (!extraction.ok) {
+      if (!extraction.ok)
         return { ok: false, error: extraction.error, message: extraction.message };
-      }
-
-      // CR-4/CR-5：落盘名解析（拉取后、写盘前——TOCTOU 复查）。宽度阶梯 8→12→16：目标
-      // `.md` 在且登记行 provenance.url 异源（真 sha 撞库/同 stem 异页）→ 加宽重试；url 同源
-      // （入参 URL 或重定向终址）→ 沿用该 stem（幂等/reingest 路径）。选定的 stem 再复查异扩
-      // 展冲突（拉取窗口内新出现的占位件在本步接住）。
       const sameSource = (rowUrl: string | null): boolean =>
         rowUrl === input.url || (extraction.finalUrl !== '' && rowUrl === extraction.finalUrl);
       let fileName: string | null = null;
@@ -907,13 +2281,16 @@ export function createMaterialIpcHandlers(deps: MaterialIpcDeps = {}): MaterialI
           break;
         }
         const row = getMaterialRow(
-          materialIdFor(input.scope, materialSourcePath(input.scope, `${ONLINE_SOURCE_DIR}/${candidate}`)),
+          materialIdFor(
+            input.scope,
+            materialSourcePath(input.scope, `${ONLINE_SOURCE_DIR}/${candidate}`),
+            resolved.projectId ?? '',
+          ),
         );
         if (row !== null && sameSource(row.provenance.url)) {
           fileName = candidate;
           break;
         }
-        // 占位件异源（或登记行已删）→ 加宽重试。
       }
       const chosenStem = fileName !== null ? path.basename(fileName, '.md') : null;
       if (fileName === null || chosenStem === null) {
@@ -931,24 +2308,28 @@ export function createMaterialIpcHandlers(deps: MaterialIpcDeps = {}): MaterialI
         };
       }
       const relPath = `${ONLINE_SOURCE_DIR}/${fileName}`;
-
-      // 落盘（抽取文本即原件——D4 拍板；md 直读管线零新 parser）。
       try {
         mkdirSync(onlineDir, { recursive: true });
         atomicWriteFileSync(path.join(onlineDir, fileName), extraction.content, 'utf-8');
       } catch (err) {
         return { ok: false, error: 'ingest-failed', message: `在线材料落盘失败：${errMsg(err)}` };
       }
-
-      // P2 竞态防护（落盘 → 登记零 await）：写盘与 registerMaterial 入队之间无挂起点，本注册
-      // 恒先于 watcher 对该文件的 500ms debounce flush 进 per-scope 串行队列；watcher 随后的
-      // 默认 provenance 重登记经 preserveCuratedProvenance COALESCE 保留预填值——「登记先于
-      // watcher 可见」+「COALESCE 保预填」两半合起来闭环（restart 后 backfill 抢登记的残窗口
-      // 接受：用户经 UI 后补通道修复）。
       const mapped = categoryToProvenanceDefaults(input.category);
+      const extractionNotes = [
+        ...(extraction.truncated
+          ? [onlineTruncationNote(extraction.originalChars, extraction.retainedChars)]
+          : []),
+        ...(extraction.retrievalNotes ?? []),
+      ];
       let registerResult;
       try {
+        const generateText = generationFor(relPath);
         registerResult = await registerMaterial(resolved.lane, relPath, {
+          generateText,
+          assertSourceCurrent: generateText.assertSourceCurrent,
+          expectedSourceByteHash: generateText.expectedSourceByteHash,
+          globalCapture: generationFor.capture,
+          parse: deps.parse,
           provenanceOverrides: {
             medium: mapped.medium,
             tier: mapped.tier,
@@ -957,34 +2338,61 @@ export function createMaterialIpcHandlers(deps: MaterialIpcDeps = {}): MaterialI
             ...(extraction.author !== null ? { author: extraction.author } : {}),
             ...(extraction.originDate !== null ? { originDate: extraction.originDate } : {}),
           },
-          ...(extraction.truncated ? { extraParseNotes: [onlineTruncationNote(extraction.originalChars)] } : {}),
+          ...(extractionNotes.length ? { extraParseNotes: extractionNotes } : {}),
           nameOverride: extraction.title,
         });
+        generationFor.complete(relPath);
       } catch (err) {
-        getLogger().warn({ err: errMsg(err), url: input.url }, 'materials:import-online register threw');
-        return { ok: false, error: 'ingest-failed', message: `登记失败：${errMsg(err)}（文件已保留，watcher/backfill 稍后自愈登记）` };
+        getLogger().warn(
+          { err: errMsg(err), url: input.url },
+          'materials:import-online register threw',
+        );
+        return {
+          ok: false,
+          error: 'ingest-failed',
+          message: `登记失败：${errMsg(err)}（文件已保留，watcher/backfill 稍后自愈登记）`,
+        };
+      } finally {
+        generationFor.release();
       }
-      if (registerResult.outcome === 'unregistered') {
-        return { ok: false, error: 'unregistered', message: '项目未注册（重开项目后 watcher 自愈登记）' };
-      }
+      if (registerResult.outcome === 'unregistered')
+        return {
+          ok: false,
+          error: 'unregistered',
+          message: '项目未注册（重开项目后 watcher 自愈登记）',
+        };
       if (registerResult.outcome === 'rejected') {
-        // 文件已落盘——watcher/backfill 自愈登记（mirror importMaterials failed 语义，非拒收档）。
         return {
           ok: false,
           error: 'ingest-failed',
           message: `摄取失败：${registerResult.reason ?? 'unknown'}（文件已保留，watcher/backfill 稍后自愈登记）`,
         };
       }
+      if (registerResult.outcome === 'delete-pending') {
+        return {
+          ok: false,
+          error: 'ingest-failed',
+          message: '材料处于删除挂起（原件仍被占用）——删除补偿完成后可重新导入',
+        };
+      }
       const materialId = registerResult.materialId;
-      if (materialId === undefined) {
+      if (materialId === undefined)
         return { ok: false, error: 'ingest-failed', message: '登记回执缺 materialId' };
+      if (input.ratingScope === 'adult_only') {
+        try {
+          markMaterialAndCraftChunksAdultOnly(materialId);
+        } catch (err) {
+          getLogger().warn(
+            { err: errMsg(err), materialId },
+            'materials:import-online adult rating_scope sync failed',
+          );
+          return { ok: false, error: 'ingest-failed', message: `分级落库失败：${errMsg(err)}` };
+        }
       }
       notify({
         scope: input.scope,
         projectId: resolved.projectId,
         materialId,
-        // CR-15：reused（幂等 skip）如实广播——'reingested' 对未变内容语义误导（additive
-        // enum，UI refresh-only 消费面零分支）。
         reason: registerResult.outcome === 'reused' ? 'reused' : 'imported',
       });
       return {
@@ -997,34 +2405,197 @@ export function createMaterialIpcHandlers(deps: MaterialIpcDeps = {}): MaterialI
       };
     },
 
-    /**
-     * `materials:search-online`——E10.4 W2（design §1.2）：web_search + wiki_search 既有核心
-     * 并发合并去重（onlineMaterial.searchOnlineSourcesCore，零 LLM）；读面坏参 = 模式 B throw
-     * （mirror materials:list）。
-     */
+    /** `materials:search-online`——并发合并 web_search + wiki_search（零 LLM），坏参直接 throw。 */
     async searchOnlineSources(rawInput: unknown): Promise<OnlineSourceHit[]> {
+      assertNotShowcaseSandboxBilling({ event: deps.event });
       const source = rawInput as { query?: unknown; limit?: unknown } | null;
       const query = typeof source?.query === 'string' ? source.query.trim() : '';
       if (!query) throw new Error('materials:search-online 需要 query（关键词）');
-      const limit = typeof source?.limit === 'number' && Number.isFinite(source.limit) ? source.limit : undefined;
+      const limit =
+        typeof source?.limit === 'number' && Number.isFinite(source.limit)
+          ? source.limit
+          : undefined;
       return searchOnlineSourcesCore({ query, ...(limit !== undefined ? { limit } : {}) });
     },
   };
+  function admit<T>(
+    raw: unknown,
+    byId: boolean,
+    prepared: { ok: true } | { ok: false; result: T },
+    run: () => Promise<T>,
+  ): Promise<T> {
+    if (!prepared.ok) return Promise.resolve(prepared.result);
+    let lane: MaterialLane | undefined;
+    if (byId) {
+      const { materialId } = coerceMaterialIdInput(raw);
+      const material = materialId ? getMaterialRow(materialId) : null;
+      if (material) {
+        if (material.scope === 'global') lane = { scope: 'global' };
+        else {
+          const projectPath = material.projectId
+            ? getProjectById(material.projectId)?.path
+            : undefined;
+          assertNotShowcaseSandboxWrite({
+            projectId: material.projectId,
+            projectPath,
+            event: deps.event,
+          });
+          if (!projectPath) return Promise.reject(new Error('material-project-unregistered'));
+          lane = { scope: 'project', projectDir: projectPath };
+        }
+      }
+    } else {
+      const input = coerceScopeInput(raw);
+      if (input.scope === 'global') lane = { scope: 'global' };
+      else if (input.scope === 'project' && input.projectId) {
+        const projectPath = getProjectById(input.projectId)?.path;
+        assertNotShowcaseSandboxWrite({
+          projectId: input.projectId,
+          projectPath,
+          event: deps.event,
+        });
+        // Import handlers return their typed unregistered/invalid-input response
+        // before any effect. No valid project lane means no admission to grant.
+        if (!projectPath) return run();
+        lane = { scope: 'project', projectDir: projectPath };
+      }
+    }
+    let capture: CapturedGlobalMaterialAuthorization | undefined;
+    if (lane?.scope === 'global') {
+      if (deps.event === undefined)
+        return Promise.reject(new Error('global-material-main-frame-required'));
+      if (deps.initializeGlobalOwner !== undefined) {
+        const event = deps.event;
+        const initialized = deps.initializeGlobalOwner(event);
+        const globalLane = lane;
+        return initialized.then((assertInitializedCurrent) => {
+          assertInitializedCurrent();
+          capture = captureGlobalMaterialAuthorizationForMainFrame(event);
+          capture.assertCurrent();
+          return withMaterialResourceAdmission(globalLane, run, capture);
+        });
+      }
+      capture = captureGlobalMaterialAuthorizationForMainFrame(deps.event);
+      capture.assertCurrent();
+    }
+    return lane ? withMaterialResourceAdmission(lane, run, capture) : run();
+  }
+  return {
+    ...handlers,
+    deleteMaterial: (raw) =>
+      admit(raw, true, prepareDeleteMaterialInput(raw), () => handlers.deleteMaterial(raw)),
+    reingestMaterial: (raw) =>
+      admit(raw, true, prepareDeleteMaterialInput(raw), () => handlers.reingestMaterial(raw)),
+    importMaterials: (raw) =>
+      admit(raw, false, prepareImportMaterialsInput(raw), () => handlers.importMaterials(raw)),
+    importOnlineMaterial: (raw) =>
+      admit(raw, false, prepareImportOnlineMaterialInput(raw), () =>
+        handlers.importOnlineMaterial(raw),
+      ),
+    updateProvenance: (raw) =>
+      admit(raw, true, prepareUpdateProvenanceInput(raw), () => handlers.updateProvenance(raw)),
+    updateName: (raw) =>
+      admit(raw, true, prepareUpdateNameInput(raw), () => handlers.updateName(raw)),
+  };
 }
 
-/**
- * 注册材料库九通道（七既有 + E10.4 在线导入/搜索两通道；registerAllIpc 恰调一次；同 channel
- * 二次 ipcMain.handle 会抛错——spec/shell/ipc-handlers.md 注册纪律，mirror registerInboxAttachmentIpc）。
- */
-export function registerMaterialIpc(): void {
-  const handlers = createMaterialIpcHandlers();
-  ipcMain.handle('materials:list', (_e, input: unknown) => handlers.listMaterials(input));
-  ipcMain.handle('materials:get', (_e, input: unknown) => handlers.getMaterial(input));
-  ipcMain.handle('materials:delete', (_e, input: unknown) => handlers.deleteMaterial(input));
-  ipcMain.handle('materials:reingest', (_e, input: unknown) => handlers.reingestMaterial(input));
-  ipcMain.handle('materials:import', (_e, input: unknown) => handlers.importMaterials(input));
-  ipcMain.handle('materials:update-provenance', (_e, input: unknown) => handlers.updateProvenance(input));
-  ipcMain.handle('materials:update-name', (_e, input: unknown) => handlers.updateName(input));
-  ipcMain.handle('materials:import-online', (_e, input: unknown) => handlers.importOnlineMaterial(input));
-  ipcMain.handle('materials:search-online', (_e, input: unknown) => handlers.searchOnlineSources(input));
+function extractMaterialIdSandboxTarget(raw: unknown) {
+  const { materialId } = coerceMaterialIdInput(raw);
+  if (!materialId) return undefined;
+  try {
+    const row = getMaterialRow(materialId);
+    if (row?.scope === 'project' && row.projectId) {
+      return { projectId: row.projectId, projectPath: getProjectById(row.projectId)?.path };
+    }
+  } catch {
+    // Ignore DB errors in partial mocks.
+  }
+  return undefined;
+}
+
+function extractMaterialScopeSandboxTarget(raw: unknown) {
+  const input = coerceScopeInput(raw);
+  if (input.scope === 'project' && input.projectId) {
+    let projectPath: string | undefined;
+    try {
+      projectPath = getProjectById(input.projectId)?.path;
+    } catch {
+      // Ignore DB errors in partial mocks.
+    }
+    return { projectId: input.projectId, projectPath };
+  }
+  return undefined;
+}
+
+/** 注册材料库十一通道（经 registerGuardedIpc 强制主帧门禁 + 00000 示范书防写/防计费总闸）。 */
+export function registerMaterialIpc(
+  deps: Pick<
+    MaterialIpcDeps,
+    'initializeGlobalOwner' | 'getGlobalLibraryStatus' | 'initializeLegacyGlobalLibrary'
+  > = {},
+): void {
+  const handlers = (event: IpcMainInvokeEvent) => createMaterialIpcHandlers({ ...deps, event });
+  registerGuardedIpc('materials:global-library-status', {
+    frame: 'main',
+    syncPrecheck: true,
+    handler: (event) => handlers(event).getGlobalMaterialLibraryStatus(),
+  });
+  registerGuardedIpc('materials:initialize-global-library', {
+    frame: 'main',
+    syncPrecheck: true,
+    handler: (event, input: unknown) => handlers(event).initializeGlobalMaterialLibrary(input),
+  });
+  registerGuardedIpc('materials:list', {
+    frame: 'main',
+    syncPrecheck: true,
+    handler: (event, input: unknown) => handlers(event).listMaterials(input),
+  });
+  registerGuardedIpc('materials:get', {
+    frame: 'main',
+    syncPrecheck: true,
+    handler: (event, input: unknown) => handlers(event).getMaterial(input),
+  });
+  registerGuardedIpc('materials:delete', {
+    frame: 'main',
+    syncPrecheck: true,
+    extractSandboxTarget: extractMaterialIdSandboxTarget,
+    handler: (event, input: unknown) => handlers(event).deleteMaterial(input),
+  });
+  registerGuardedIpc('materials:reingest', {
+    frame: 'main',
+    syncPrecheck: true,
+    sandboxPolicy: 'deny-showcase-billing',
+    extractSandboxTarget: extractMaterialIdSandboxTarget,
+    handler: (event, input: unknown) => handlers(event).reingestMaterial(input),
+  });
+  registerGuardedIpc('materials:import', {
+    frame: 'main',
+    syncPrecheck: true,
+    sandboxPolicy: 'deny-showcase-billing',
+    extractSandboxTarget: extractMaterialScopeSandboxTarget,
+    handler: (event, input: unknown) => handlers(event).importMaterials(input),
+  });
+  registerGuardedIpc('materials:update-provenance', {
+    frame: 'main',
+    syncPrecheck: true,
+    extractSandboxTarget: extractMaterialIdSandboxTarget,
+    handler: (event, input: unknown) => handlers(event).updateProvenance(input),
+  });
+  registerGuardedIpc('materials:update-name', {
+    frame: 'main',
+    syncPrecheck: true,
+    extractSandboxTarget: extractMaterialIdSandboxTarget,
+    handler: (event, input: unknown) => handlers(event).updateName(input),
+  });
+  registerGuardedIpc('materials:import-online', {
+    frame: 'main',
+    syncPrecheck: true,
+    extractSandboxTarget: extractMaterialScopeSandboxTarget,
+    handler: (event, input: unknown) => handlers(event).importOnlineMaterial(input),
+  });
+  registerGuardedIpc('materials:search-online', {
+    frame: 'main',
+    syncPrecheck: true,
+    handler: (event, input: unknown) => handlers(event).searchOnlineSources(input),
+  });
 }

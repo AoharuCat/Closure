@@ -23,7 +23,10 @@ const inflightDeconPipelines = new Map<string, DeconPipelineHandle>();
  * 管线注册（runDeconPassSequence 专用——返回 release；同 jobId 已有在途返回 null，
  * 调用方拒绝派第二条管线）。
  */
-export function registerInflightDeconPipeline(jobId: string, handle: DeconPipelineHandle): (() => void) | null {
+export function registerInflightDeconPipeline(
+  jobId: string,
+  handle: DeconPipelineHandle,
+): (() => void) | null {
   if (inflightDeconPipelines.has(jobId)) return null;
   inflightDeconPipelines.set(jobId, handle);
   return () => {

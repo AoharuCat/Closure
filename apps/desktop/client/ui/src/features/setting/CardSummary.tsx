@@ -7,13 +7,7 @@
  * 「默认」角标）+ 只读 JSON pretty + 提示文案——不给编辑面（编辑写路对越界 type 会
  * parse 拒，research §3.5）。
  */
-import {
-  cardGroupKey,
-  cardStatus,
-  cardTier,
-  typeLabelKey,
-  type AssetCardRow,
-} from './cardList';
+import { cardGroupKey, cardStatus, cardTier, typeLabelKey, type AssetCardRow } from './cardList';
 
 type Translate = (key: string, vars?: Record<string, string | number>) => string;
 
@@ -29,7 +23,9 @@ export function CardSummary({ card, t }: { card: AssetCardRow | null; t: Transla
       <header className="setting-summary-head">
         <h2 className="setting-summary-name">{card.name}</h2>
         <span className="setting-summary-id">id: {card.id}</span>
-        <span className="setting-badge setting-badge--type">{t(typeLabelKey(cardGroupKey(card.type)))}</span>
+        <span className="setting-badge setting-badge--type">
+          {t(typeLabelKey(cardGroupKey(card.type)))}
+        </span>
         <span className={`setting-badge setting-badge--tier setting-badge--tier-${tier}`}>
           {t(`settingPage.tier.${tier}`)}
           {!explicit && (
@@ -39,9 +35,7 @@ export function CardSummary({ card, t }: { card: AssetCardRow | null; t: Transla
         <span className={`setting-badge setting-badge--status setting-badge--status-${status}`}>
           {t(`settingPage.status.${status}`)}
         </span>
-        {card.type.length > 0 && (
-          <span className="setting-summary-rawtype">type: {card.type}</span>
-        )}
+        {card.type.length > 0 && <span className="setting-summary-rawtype">type: {card.type}</span>}
       </header>
 
       <div className="setting-readonly">

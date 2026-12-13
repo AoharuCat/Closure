@@ -2,6 +2,7 @@ import { z } from 'zod';
 import {
   craftCardCategorySchema,
   craftClaimSchema,
+  craftMediaMergeClaimSchema,
   craftTeachingAnchorSchema,
   craftTeachingEvidenceSchema,
 } from './closure-craft-card';
@@ -32,7 +33,13 @@ import {
  * 台账状态。`material-deleted`：材料四清删除联动标注（讲法 stale + 卡保留快照仍在，
  * F-07 触发③）。`pending`：排队中；`running`：在途（phase 非 null）。
  */
-export const CRAFT_DISTILL_STATUSES = ['pending', 'running', 'done', 'failed', 'material-deleted'] as const;
+export const CRAFT_DISTILL_STATUSES = [
+  'pending',
+  'running',
+  'done',
+  'failed',
+  'material-deleted',
+] as const;
 export type CraftDistillStatus = (typeof CRAFT_DISTILL_STATUSES)[number];
 export const craftDistillStatusSchema = z.enum(CRAFT_DISTILL_STATUSES);
 
@@ -217,35 +224,39 @@ export type CraftMergeReviewResolution = z.infer<typeof craftMergeReviewResoluti
  */
 export const craftMergeReviewSchema = z.object({
   reviewId: z.string().regex(/^mrev-[0-9a-f]{12}$/),
-  newClaim: z.object({
-    claim: craftClaimSchema,
-    quote: z.string().min(1),
-    anchor: craftTeachingAnchorSchema,
-    materialId: z.string().regex(/^mat-[0-9a-f]{12}$/),
-    materialContentHash: z.string().regex(/^sha256:[0-9a-f]{64}$/),
-    author: z.string().nullable(),
-    /** 蒸馏时归类结论（independent 建卡时沿用；termId 可指 pending 词目提案行）。 */
-    category: craftCardCategorySchema,
-    termId: z.string().regex(/^term-[0-9a-f]{8}$/),
-    tags: z.array(z.string().min(1)),
-    confidence: z.number().min(0).max(1),
-    /**
-     * 来源类型 + 书名（E10.3b W7 additive，mirror craftTeachingSchema additive 形态——
-     * absent = 10.2 蒸馏语义〔doc_claim〕，旧行零迁移）。newClaim 是**未落卡的完整讲法
-     * 载荷**：decon 实例进并排任务时带上，resolve 成卡（merge 挂讲法 / independent 建卡）
-     * 时透传进 teaching——AC4「originKind=decon_instance+书名落库」在裁决路径不丢。
-     */
-    originKind: z.enum(['doc_claim', 'decon_instance']).optional(),
-    bookTitle: z.string().nullable().optional(),
-    /**
-     * 来源三级（E10.4 additive，mirror craftTeachingSchema.originTier——newClaim 是未落卡
-     * 的完整讲法载荷，resolve 成卡〔merge 挂讲法 / independent 建卡〕时透传不丢；absent =
-     * 旧行零迁移 / unspecified 材料蒸馏语义）。
-     */
-    originTier: z.enum(['original', 'community', 'criticism']).optional(),
-    /** 呼应证据族（同上 additive——craftTeachingEvidenceSchema 同形状单源）。 */
-    evidence: craftTeachingEvidenceSchema.optional(),
-  }),
+  newClaim: z.union([
+    craftMediaMergeClaimSchema,
+    z.object({
+      evidenceKind: z.literal('text').optional(),
+      claim: craftClaimSchema,
+      quote: z.string().min(1),
+      anchor: craftTeachingAnchorSchema,
+      materialId: z.string().regex(/^mat-[0-9a-f]{12}$/),
+      materialContentHash: z.string().regex(/^sha256:[0-9a-f]{64}$/),
+      author: z.string().nullable(),
+      /** 蒸馏时归类结论（independent 建卡时沿用；termId 可指 pending 词目提案行）。 */
+      category: craftCardCategorySchema,
+      termId: z.string().regex(/^term-[0-9a-f]{8}$/),
+      tags: z.array(z.string().min(1)),
+      confidence: z.number().min(0).max(1),
+      /**
+       * 来源类型 + 书名（E10.3b W7 additive，mirror craftTeachingSchema additive 形态——
+       * absent = 10.2 蒸馏语义〔doc_claim〕，旧行零迁移）。newClaim 是**未落卡的完整讲法
+       * 载荷**：decon 实例进并排任务时带上，resolve 成卡（merge 挂讲法 / independent 建卡）
+       * 时透传进 teaching——AC4「originKind=decon_instance+书名落库」在裁决路径不丢。
+       */
+      originKind: z.enum(['doc_claim', 'decon_instance']).optional(),
+      bookTitle: z.string().nullable().optional(),
+      /**
+       * 来源三级（E10.4 additive，mirror craftTeachingSchema.originTier——newClaim 是未落卡
+       * 的完整讲法载荷，resolve 成卡〔merge 挂讲法 / independent 建卡〕时透传不丢；absent =
+       * 旧行零迁移 / unspecified 材料蒸馏语义）。
+       */
+      originTier: z.enum(['original', 'community', 'criticism']).optional(),
+      /** 呼应证据族（同上 additive——craftTeachingEvidenceSchema 同形状单源）。 */
+      evidence: craftTeachingEvidenceSchema.optional(),
+    }),
+  ]),
   existingCardId: z.string().regex(/^card-[0-9a-f]{12}$/),
   similarity: z.number().min(0).max(1),
   /**

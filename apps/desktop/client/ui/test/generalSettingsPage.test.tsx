@@ -10,18 +10,23 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { create } from 'zustand';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { GeneralSettingsPage } from '../src/shared/components/settings/GeneralSettingsPage';
+import { LOCALE_REGISTRY } from '../src/shared/i18n/useI18n';
 import { createSettingsSlice, type SettingsSlice } from '../src/shared/store/settingsSlice';
+import type { LocaleSetting } from '../src/shared/store/types';
 
-const tFake = (key: string) => key;
+const tFake = (key: string, vars?: Record<string, string | number>) =>
+  vars ? `${key}:${JSON.stringify(vars)}` : key;
 
-function renderGeneralPage(redline: number, setRedline: (v: number) => void) {
+function renderGeneralPage(
+  redline: number,
+  setRedline: (v: number) => void,
+  options?: { locale?: LocaleSetting; setLocale?: (locale: LocaleSetting) => void },
+) {
   return render(
     <GeneralSettingsPage
       t={tFake}
-      theme="system"
-      setTheme={vi.fn()}
-      locale="system"
-      setLocale={vi.fn()}
+      locale={options?.locale ?? 'system'}
+      setLocale={options?.setLocale ?? vi.fn()}
       autoCheckUpdates
       setAutoCheckUpdates={vi.fn()}
       appVersion="1.0.0"
@@ -36,10 +41,12 @@ afterEach(() => cleanup());
 
 describe('GeneralSettingsPage 上下文压缩红线（thinking adapters task S5）', () => {
   beforeEach(() => {
-    (window as any).orisonDesktop = {
-      saveUserPreferences: vi.fn().mockResolvedValue(undefined),
-      loadUserPreferences: vi.fn(),
-      listImportedFonts: vi.fn().mockResolvedValue([]),
+    (window as any).closureDesktop = {
+      settings: {
+        saveUserPreferences: vi.fn().mockResolvedValue(undefined),
+        loadUserPreferences: vi.fn(),
+        listImportedFonts: vi.fn().mockResolvedValue([]),
+      },
     };
   });
 
@@ -63,6 +70,71 @@ describe('GeneralSettingsPage 上下文压缩红线（thinking adapters task S5�
   });
 });
 
+describe('GeneralSettingsPage 10 语语言选择器', () => {
+  beforeEach(() => {
+    (window as any).closureDesktop = {
+      system: { getLocale: vi.fn(() => 'zh-CN') },
+      settings: {
+        saveUserPreferences: vi.fn().mockResolvedValue(undefined),
+        loadUserPreferences: vi.fn(),
+        listImportedFonts: vi.fn().mockResolvedValue([]),
+      },
+    };
+  });
+
+  it('renders system (with detected native language) plus all 10 locales from LOCALE_REGISTRY', () => {
+    renderGeneralPage(95, vi.fn(), { locale: 'system' });
+    const select = screen.getByLabelText('settings.language') as HTMLSelectElement;
+    const options = Array.from(select.options);
+
+    expect(options).toHaveLength(11);
+    expect(options[0].value).toBe('system');
+    expect(options[0].textContent).toBe(
+      'settings.languageSystemWithDetected:{"language":"简体中文"}',
+    );
+
+    const localeValues = options.slice(1).map((opt) => ({
+      code: opt.value,
+      label: opt.textContent,
+    }));
+    expect(localeValues).toEqual(
+      LOCALE_REGISTRY.map((entry) => ({ code: entry.code, label: entry.nativeName })),
+    );
+    expect(select.value).toBe('system');
+  });
+
+  it('switches to ja-JP, de-DE, and back to system via setLocale and normalizes non-canonical tags', () => {
+    const setLocale = vi.fn();
+    const { rerender } = renderGeneralPage(95, vi.fn(), { locale: 'zh-Hant-HK', setLocale });
+    const select = screen.getByLabelText('settings.language') as HTMLSelectElement;
+    expect(select.value).toBe('zh-TW');
+
+    fireEvent.change(select, { target: { value: 'ja-JP' } });
+    expect(setLocale).toHaveBeenLastCalledWith('ja-JP');
+
+    fireEvent.change(select, { target: { value: 'de-DE' } });
+    expect(setLocale).toHaveBeenLastCalledWith('de-DE');
+
+    rerender(
+      <GeneralSettingsPage
+        t={tFake}
+        locale="de-DE"
+        setLocale={setLocale}
+        autoCheckUpdates
+        setAutoCheckUpdates={vi.fn()}
+        appVersion="1.0.0"
+        onCheckForUpdate={() => {}}
+        contextRedlinePercent={95}
+        setContextRedlinePercent={vi.fn()}
+      />,
+    );
+    expect(select.value).toBe('de-DE');
+
+    fireEvent.change(select, { target: { value: 'system' } });
+    expect(setLocale).toHaveBeenLastCalledWith('system');
+  });
+});
+
 describe('settingsSlice 红线持久化（thinking adapters task S5）', () => {
   // 最小组合 store（本包测试纪律）：只装被测 slice。
   const useTestStore = create<SettingsSlice>()((...args) => ({
@@ -71,17 +143,19 @@ describe('settingsSlice 红线持久化（thinking adapters task S5）', () => {
 
   beforeEach(() => {
     vi.restoreAllMocks();
-    (window as any).orisonDesktop = {
-      saveUserPreferences: vi.fn().mockResolvedValue(undefined),
-      loadUserPreferences: vi.fn(),
-      listImportedFonts: vi.fn().mockResolvedValue([]),
+    (window as any).closureDesktop = {
+      settings: {
+        saveUserPreferences: vi.fn().mockResolvedValue(undefined),
+        loadUserPreferences: vi.fn(),
+        listImportedFonts: vi.fn().mockResolvedValue([]),
+      },
     };
   });
 
   it('setter 即存快照，payload 携带 contextCompaction.redlinePercent', () => {
     useTestStore.getState().setContextRedlinePercent(80);
     expect(useTestStore.getState().contextRedlinePercent).toBe(80);
-    expect((window as any).orisonDesktop.saveUserPreferences).toHaveBeenCalledWith(
+    expect((window as any).closureDesktop.settings.saveUserPreferences).toHaveBeenCalledWith(
       expect.objectContaining({ contextCompaction: { redlinePercent: 80 } }),
     );
   });
@@ -96,7 +170,7 @@ describe('settingsSlice 红线持久化（thinking adapters task S5）', () => {
   });
 
   it('loadUserPreferences 水合红线（盘上越界值防御性钳回）', async () => {
-    (window as any).orisonDesktop.loadUserPreferences.mockResolvedValue({
+    (window as any).closureDesktop.settings.loadUserPreferences.mockResolvedValue({
       theme: 'system',
       locale: 'system',
       contextCompaction: { redlinePercent: 75 },
@@ -104,7 +178,7 @@ describe('settingsSlice 红线持久化（thinking adapters task S5）', () => {
     await useTestStore.getState().loadUserPreferences();
     expect(useTestStore.getState().contextRedlinePercent).toBe(75);
 
-    (window as any).orisonDesktop.loadUserPreferences.mockResolvedValue({
+    (window as any).closureDesktop.settings.loadUserPreferences.mockResolvedValue({
       theme: 'system',
       locale: 'system',
       contextCompaction: { redlinePercent: 500 },
@@ -113,7 +187,7 @@ describe('settingsSlice 红线持久化（thinking adapters task S5）', () => {
     expect(useTestStore.getState().contextRedlinePercent).toBe(100);
 
     // 无 contextCompaction 字段（存量偏好文件）→ 默认 95。
-    (window as any).orisonDesktop.loadUserPreferences.mockResolvedValue({
+    (window as any).closureDesktop.settings.loadUserPreferences.mockResolvedValue({
       theme: 'system',
       locale: 'system',
     });
@@ -123,10 +197,10 @@ describe('settingsSlice 红线持久化（thinking adapters task S5）', () => {
 
   it('他处偏好 setter 的快照同样携带红线（整文件覆盖写不丢字段）', () => {
     useTestStore.getState().setContextRedlinePercent(88);
-    (window as any).orisonDesktop.saveUserPreferences.mockClear();
+    (window as any).closureDesktop.settings.saveUserPreferences.mockClear();
     // 任意其它偏好变更（如 showWordCount）触发 buildPrefs 基座快照。
     useTestStore.getState().setShowWordCount(false);
-    expect((window as any).orisonDesktop.saveUserPreferences).toHaveBeenCalledWith(
+    expect((window as any).closureDesktop.settings.saveUserPreferences).toHaveBeenCalledWith(
       expect.objectContaining({ contextCompaction: { redlinePercent: 88 } }),
     );
   });

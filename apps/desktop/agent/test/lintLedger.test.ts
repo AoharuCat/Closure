@@ -3,12 +3,10 @@ import { existsSync, mkdtempSync, readFileSync, readdirSync } from 'node:fs';
 import { rmBestEffort } from './rmBestEffort';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { lintChapterReportSchema } from '@orison/shared-contracts';
+import { WORKSPACE_DIRECTORY_NAME } from '@closure/shared-contracts';
+import { lintChapterReportSchema } from '@closure/shared-contracts/server';
 import type { LintEngine } from '../src/lint/lintEngine';
-import {
-  lintChapterLedgerPath,
-  writeLintChapterLedger,
-} from '../src/lint/lintLedger';
+import { lintChapterLedgerPath, writeLintChapterLedger } from '../src/lint/lintLedger';
 
 // ── C1.2 Step 6：post-settle 终稿 lint 账测试（implement.md Step 6）──
 //
@@ -40,7 +38,11 @@ describe('writeLintChapterLedger 落文件', () => {
   it('终稿重扫落 .orison/lint/<chapterId>.json（schema 契约面 + 全量桶语义）', async () => {
     const projectPath = makeTmpProject();
 
-    const written = await writeLintChapterLedger({ projectPath, chapterId: 'ch_1', text: DIRTY_TEXT });
+    const written = await writeLintChapterLedger({
+      projectPath,
+      chapterId: 'ch_1',
+      text: DIRTY_TEXT,
+    });
 
     expect(written).toBe(true);
     const filePath = lintChapterLedgerPath(projectPath, 'ch_1');
@@ -55,7 +57,11 @@ describe('writeLintChapterLedger 落文件', () => {
   it('缺省引擎 = getLintEngine 单例（真实 vendored rulesets 装载）', async () => {
     const projectPath = makeTmpProject();
     // 不注入 getEngine——走缺省 getLintEngine（引擎单例装载成功路径）。
-    const written = await writeLintChapterLedger({ projectPath, chapterId: 'ch_default', text: CLEAN_TEXT });
+    const written = await writeLintChapterLedger({
+      projectPath,
+      chapterId: 'ch_default',
+      text: CLEAN_TEXT,
+    });
     expect(written).toBe(true);
     expect(existsSync(lintChapterLedgerPath(projectPath, 'ch_default'))).toBe(true);
   });
@@ -78,7 +84,7 @@ describe('writeLintChapterLedger last-write-wins 幂等', () => {
     expect(second.issues).toEqual([]); // 覆写非追加：净稿零命中
     expect(second.chapterId).toBe('ch_1');
 
-    const lintDir = join(projectPath, '.orison', 'lint');
+    const lintDir = join(projectPath, WORKSPACE_DIRECTORY_NAME, 'lint');
     expect(readdirSync(lintDir)).toEqual(['ch_1.json']); // 单章单文件（last-write-wins）
   });
 
@@ -88,7 +94,7 @@ describe('writeLintChapterLedger last-write-wins 幂等', () => {
     await writeLintChapterLedger({ projectPath, chapterId: 'ch_1', text: DIRTY_TEXT });
     await writeLintChapterLedger({ projectPath, chapterId: 'ch_2', text: CLEAN_TEXT });
 
-    const lintDir = join(projectPath, '.orison', 'lint');
+    const lintDir = join(projectPath, WORKSPACE_DIRECTORY_NAME, 'lint');
     expect(readdirSync(lintDir).sort()).toEqual(['ch_1.json', 'ch_2.json']);
   });
 });
@@ -105,7 +111,7 @@ describe('writeLintChapterLedger 降级 skip（不破章结算）', () => {
     });
 
     expect(written).toBe(false);
-    expect(existsSync(join(projectPath, '.orison', 'lint'))).toBe(false);
+    expect(existsSync(join(projectPath, WORKSPACE_DIRECTORY_NAME, 'lint'))).toBe(false);
   });
 
   it('引擎扫描抛错 → false 不落文件（try/catch 兜底）', async () => {
@@ -124,42 +130,56 @@ describe('writeLintChapterLedger 降级 skip（不破章结算）', () => {
     });
 
     expect(written).toBe(false);
-    expect(existsSync(join(projectPath, '.orison', 'lint'))).toBe(false);
+    expect(existsSync(join(projectPath, WORKSPACE_DIRECTORY_NAME, 'lint'))).toBe(false);
   });
 
   it('chapterId / text 缺位 → false（无结算载荷不落账）', async () => {
     const projectPath = makeTmpProject();
 
-    expect(await writeLintChapterLedger({ projectPath, chapterId: undefined, text: DIRTY_TEXT })).toBe(false);
-    expect(await writeLintChapterLedger({ projectPath, chapterId: 'ch_1', text: undefined })).toBe(false);
+    expect(
+      await writeLintChapterLedger({ projectPath, chapterId: undefined, text: DIRTY_TEXT }),
+    ).toBe(false);
+    expect(await writeLintChapterLedger({ projectPath, chapterId: 'ch_1', text: undefined })).toBe(
+      false,
+    );
     expect(await writeLintChapterLedger({ projectPath, chapterId: 'ch_1', text: '' })).toBe(false);
-    expect(existsSync(join(projectPath, '.orison'))).toBe(false);
+    expect(existsSync(join(projectPath, WORKSPACE_DIRECTORY_NAME))).toBe(false);
   });
 });
 
 describe('lintChapterLedgerPath 路径单源 + 消毒单射性（CR-019）', () => {
   it('percent-encode 非法字符（不再折叠为 _）：分隔符/保留字符各自独立编码', () => {
     // 非法字符 → %XX；合法字符（含中文/下划线）原样保留——常规 chapterId 文件名可读。
-    expect(lintChapterLedgerPath('/p', 'a/b')).toBe(join('/p', '.orison', 'lint', 'a%2Fb.json'));
-    expect(lintChapterLedgerPath('/p', 'a:b')).toBe(join('/p', '.orison', 'lint', 'a%3Ab.json'));
+    expect(lintChapterLedgerPath('/p', 'a/b')).toBe(
+      join('/p', WORKSPACE_DIRECTORY_NAME, 'lint', 'a%2Fb.json'),
+    );
+    expect(lintChapterLedgerPath('/p', 'a:b')).toBe(
+      join('/p', WORKSPACE_DIRECTORY_NAME, 'lint', 'a%3Ab.json'),
+    );
     // `*`：encodeURIComponent 原样透传（RFC unreserved）但 Win32 文件名非法——须显式 %2A，
     // 否则含 `*` 的 chapterId 产出永远写不成的文件名。
-    expect(lintChapterLedgerPath('/p', 'a*b')).toBe(join('/p', '.orison', 'lint', 'a%2Ab.json'));
-    expect(lintChapterLedgerPath('/p', 'ch_1')).toBe(join('/p', '.orison', 'lint', 'ch_1.json'));
-    expect(lintChapterLedgerPath('/p', '第一章')).toBe(join('/p', '.orison', 'lint', '第一章.json'));
+    expect(lintChapterLedgerPath('/p', 'a*b')).toBe(
+      join('/p', WORKSPACE_DIRECTORY_NAME, 'lint', 'a%2Ab.json'),
+    );
+    expect(lintChapterLedgerPath('/p', 'ch_1')).toBe(
+      join('/p', WORKSPACE_DIRECTORY_NAME, 'lint', 'ch_1.json'),
+    );
+    expect(lintChapterLedgerPath('/p', '第一章')).toBe(
+      join('/p', WORKSPACE_DIRECTORY_NAME, 'lint', '第一章.json'),
+    );
   });
 
   it('单射性：不同 chapterId 不同文件名（a/b vs a:b vs a_b 互不撞车——旧实现三方同投 a_b）', () => {
-    const names = ['a/b', 'a:b', 'a_b', 'a%2Fb', 'a*b', 'a?b', 'a<b', 'a|b'].map(
-      (id) => lintChapterLedgerPath('/p', id),
+    const names = ['a/b', 'a:b', 'a_b', 'a%2Fb', 'a*b', 'a?b', 'a<b', 'a|b'].map((id) =>
+      lintChapterLedgerPath('/p', id),
     );
     expect(new Set(names).size).toBe(names.length); // 两两互异（单射）
   });
 
   it('逃逸防御：路径分隔符被编码，文件恒落 lint 目录内（不产生额外层级）', () => {
     const p = lintChapterLedgerPath('/p', '../../etc/passwd');
-    expect(p.startsWith(join('/p', '.orison', 'lint'))).toBe(true);
-    expect(p.slice(join('/p', '.orison', 'lint').length + 1)).toBe(
+    expect(p.startsWith(join('/p', WORKSPACE_DIRECTORY_NAME, 'lint'))).toBe(true);
+    expect(p.slice(join('/p', WORKSPACE_DIRECTORY_NAME, 'lint').length + 1)).toBe(
       '..%2F..%2Fetc%2Fpasswd.json', // 分隔符全部编码 → 单层文件名，零目录穿越
     );
   });

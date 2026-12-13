@@ -3,23 +3,8 @@ import {
   parseSubjectRef,
   type WorldPatchInput,
   type WorldSubject,
-} from '@orison/shared-contracts';
-
-// ── Story 6.6 Phase C1：世界状态 merge 纯函数（design §3 / ADR-3 纯代码机械组装）──
-//
-// mergeWorldEvents = 把 5 轴提取器的输出**机械组装**成可写入的 slice + patches + subjects（**非语义对账**）。
-// 范式判据（ADR-3 / .trellis/spec/core/creative-vs-mechanical）：merge 只做查询/汇编/去重/链接——
-//   - storyTime 窗对齐：同 storyTime 跨轴 patches 归同 slice。
-//   - 跨轴引用链接：扫描 patch value 内 `subject://` ref，确保被引用的主体登记。
-//   - 收集涉及 subjects：首次提取建主体，firstSeenStoryTime = 该主体出现的最早 storyTime。
-//   - 保留 objective/reader_perceived 分层不消解（分层由 patch value 结构承载，merge 不合并 value）。
-// 不判「这条 patch 对不对」「主体重不重要」（归提取器 LLM + Reader-Audit）。
-//
-// C1 仅 physical 轴（perAxis.physical）；接口接受多轴（C2 扩 cognitive/emotional/relational/factional）。
-// 单轴时 mergeWorldEvents 退化为直通（一个 AxisExtraction → 一个 MergedWorldWrite），逻辑同多轴。
-//
-// 稳定 slice.id = `${episodeId}:${storyTime}`（per-slice idempotency，Phase B insertWorldSlice 要求：
-// 重提取同 slice.id 时替换其 patches 不累积）。跨轴同 storyTime 共享一个 slice.id → patches 合并写入。
+  type SourceAnnotationCandidate,
+} from '@closure/shared-contracts';
 
 // ── 提取器输出类型（提取器 LLM 产；subjects 无 firstSeenStoryTime——merge 按 storyTime 赋）──
 
@@ -60,6 +45,7 @@ export interface AxisExtraction {
   title: string;
   patches: ExtractedPatch[];
   subjects: ExtractedSubject[];
+  sourceAnnotations?: SourceAnnotationCandidate[];
 }
 
 /**
@@ -123,7 +109,6 @@ export interface MergedWorldWrite {
  * @returns         MergedWorldWrite[]（按 storyTime 升序；空输入/缺 episodeId/全空 patches → []）。
  */
 export function mergeWorldEvents(perAxis: PerAxisEvents, episodeId: string): MergedWorldWrite[] {
-  // CR-2：episodeId 缺省不写（避 'unknown:storyTime' 跨章节 slice.id 撞 → 误替换他章 patches）。
   if (!episodeId) return [];
 
   const extractions = collectExtractions(perAxis);
@@ -131,7 +116,15 @@ export function mergeWorldEvents(perAxis: PerAxisEvents, episodeId: string): Mer
 
   // 按 storyTime 分组（Map 保插入序；同 storyTime 跨轴归同组）。
   // 每组聚合：title（首个非空）+ patches（跨轴 concat）+ subjectStubs（跨轴 concat，去重在 buildSubjects）。
-  const groups = new Map<number, { storyTime: number; title: string; patches: ExtractedPatch[]; subjectStubs: ExtractedSubject[] }>();
+  const groups = new Map<
+    number,
+    {
+      storyTime: number;
+      title: string;
+      patches: ExtractedPatch[];
+      subjectStubs: ExtractedSubject[];
+    }
+  >();
   for (const ext of extractions) {
     const existing = groups.get(ext.storyTime);
     if (existing) {
@@ -151,8 +144,6 @@ export function mergeWorldEvents(perAxis: PerAxisEvents, episodeId: string): Mer
 
   const writes: MergedWorldWrite[] = [];
   for (const group of groups.values()) {
-    // CR-E8：组 patches 全空 → 跳过（NeuroBook subject-lifecycle §3「不存在没有 patch 的切面」；
-    // 空 patches 不写 slice + 不登记 subjects——纯空提取轴不污染 timeline）。
     if (group.patches.length === 0) continue;
 
     const subjects = buildSubjects(group.subjectStubs, group.storyTime);
@@ -205,6 +196,8 @@ function buildSubjects(stubs: ExtractedSubject[], storyTime: number): WorldSubje
   for (const stub of stubs) {
     const existing = byId.get(stub.id);
     if (existing) {
+      if (existing.sourceCardId && stub.sourceCardId && existing.sourceCardId !== stub.sourceCardId)
+        throw new Error('world-subject-card-identity-conflict');
       // COALESCE：name / sourceCardId 首次非空优先（不 clobber 已有非空值）。
       if (!existing.name && stub.name) existing.name = stub.name;
       if (!existing.sourceCardId && stub.sourceCardId) existing.sourceCardId = stub.sourceCardId;
@@ -292,6 +285,8 @@ function toWorldPatchInput(patch: ExtractedPatch): WorldPatchInput {
   };
   if (patch.value !== undefined) out.value = patch.value;
   if (patch.summary !== undefined) out.summary = patch.summary;
+  if (patch.evidenceSceneId !== undefined) out.evidenceSceneId = patch.evidenceSceneId;
+  if (patch.epistemicMeta !== undefined) out.epistemicMeta = patch.epistemicMeta;
   // grounding 刻意不传（WorldPatchInput schema 无此字段，DB 不存；审计用，留在提取器 artifact 内）。
   return out;
 }

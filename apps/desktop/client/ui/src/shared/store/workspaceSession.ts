@@ -53,12 +53,18 @@ function normalizeSnapshot(value: unknown): ProjectSessionSnapshot | null {
     .map(normalizeFileTab)
     .filter((tab): tab is PersistedFileTab => tab !== null);
   const openPathSet = new Set(openFiles.map((tab) => tab.path));
+  // W11a：显式 null = 只有页内打开的文件、没有激活标签——保持 null（恢复时留在页面视图）；
+  // 缺字段 / 失效路径才回落首个标签（旧快照语义）。
   const activeFilePath =
-    typeof snapshot.activeFilePath === 'string' && openPathSet.has(snapshot.activeFilePath)
-      ? snapshot.activeFilePath
-      : openFiles[0]?.path ?? null;
+    snapshot.activeFilePath === null
+      ? null
+      : typeof snapshot.activeFilePath === 'string' && openPathSet.has(snapshot.activeFilePath)
+        ? snapshot.activeFilePath
+        : (openFiles[0]?.path ?? null);
   const pinnedPaths = Array.isArray(snapshot.pinnedPaths)
-    ? snapshot.pinnedPaths.filter((path): path is string => typeof path === 'string' && openPathSet.has(path))
+    ? snapshot.pinnedPaths.filter(
+        (path): path is string => typeof path === 'string' && openPathSet.has(path),
+      )
     : [];
   return { version: 1, openFiles, activeFilePath, pinnedPaths };
 }
@@ -68,12 +74,15 @@ export function loadProjectSession(projectPath: string): ProjectSessionSnapshot 
 }
 
 export function persistProjectSession(projectPath: string, snapshot: ProjectSessionSnapshot): void {
-  storage.set(projectSessionStorageKey(projectPath), normalizeSnapshot(snapshot) ?? {
-    version: 1,
-    openFiles: [],
-    activeFilePath: null,
-    pinnedPaths: [],
-  });
+  storage.set(
+    projectSessionStorageKey(projectPath),
+    normalizeSnapshot(snapshot) ?? {
+      version: 1,
+      openFiles: [],
+      activeFilePath: null,
+      pinnedPaths: [],
+    },
+  );
 }
 
 export function persistLastProject(project: ProjectMeta): void {

@@ -1,3 +1,4 @@
+import { WORKSPACE_DIRECTORY_NAME } from '@closure/shared-contracts';
 /**
  * C1.2 llmlint IPC（design §4 / implement.md Step 7）：全稿静态扫描 + LLM 语境判断 + 机械修复应用。
  *
@@ -38,25 +39,29 @@
  * rulesets 生产路径：vendored 引擎默认 `import.meta.url` 解析在 bundle 下指向 `dist/rulesets`
  * ——由 electron.vite.config.ts lintRulesetsCopyPlugin 静态拷贝兜住（vendor README「已知注意点」）。
  */
-import { ipcMain } from 'electron';
 import { existsSync, mkdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
+import { createDomainActionRegistrar } from '../security/domainAction';
+import {
+  isShowcaseSandboxTarget,
+  resolveProjectEffectiveRatingTrack,
+} from './showcaseExecutionPolicy';
 import type {
+  BookDistributionProfile,
+  DistributionMode,
   LintApplyFixChapterResult,
   LintApplyFixResult,
   LintChapterFile,
   LintClassifyResult,
   LintFixPatch,
   LintFullReport,
+  LintIssue,
   LintModelProbeResult,
   LintScanFullResult,
   LintSkippedChapter,
-} from '@orison/shared-contracts';
-import {
-  lintFixPatchSchema,
-  lintFullReportSchema,
-} from '@orison/shared-contracts';
-import { atomicWriteFileSync } from '@orison/shared-contracts/fs/atomicWrite';
+} from '@closure/shared-contracts';
+import { lintFixPatchSchema, lintFullReportSchema } from '@closure/shared-contracts/server';
+import { atomicWriteFileSync } from '@closure/shared-contracts/fs/atomicWrite';
 import {
   aggregateFullReport,
   assignmentFallbackChain,
@@ -65,17 +70,81 @@ import {
   projectLintReportForL2,
   resolveTaskModel,
   writeLintChapterLedger,
-} from '@orison/desktop-agent';
+} from '@closure/desktop-agent';
 import { readModelConfigFromDisk } from './configIpc';
-import { handleGenerateText, ModelResolutionError, resolveModel } from './modelGatewayIpc';
-import { assertSafePath } from './pathGuard';
+import { runOptionalDecision } from '../model/optionalDecisionRunner';
+import { ProtocolNotImplementedError } from '@closure/model-protocols';
+import { ModelResolutionError, resolveModel } from './modelGatewayIpc';
+// MR-3 D5：classify 的 native one-shot 路由（eligibility 单源收口；接线点 interface-contract §4.3）。
+import {
+  deriveOneShotRequestId,
+  mapThinkingControlToNative,
+  oneShotResultToTextResponse,
+  runRoutedNativeOneShot,
+} from '../runtime/piDurable/nativeOneShotRouting';
+import { resolveOrdinaryRunPlan } from '../runtime/piDurable/dialogueHostRegistry';
+import { randomUUID } from 'node:crypto';
+import { assertSafePath, assertWritableSafePath } from './pathGuard';
 import { decodeFileToUtf8 } from '../fs/decodeText';
 import { withProjectLock } from '../fs/projectWriteLock';
+import {
+  commitChapterWriteUnlocked,
+  emitChapterDiskWrittenEffects,
+} from '../fs/chapterCommitKernel';
 import { getLogger } from '../logger';
+
+interface IpcChapterLintRoutingOptions {
+  bookDistributionProfile?: BookDistributionProfile;
+  distributionMode?: DistributionMode;
+  assetCards?: unknown;
+}
+
+function loadIpcProjectLintContext(
+  projectPath: string,
+  doc: Record<string, unknown>,
+): {
+  forChapter: (chapterId: string, _chapterText?: string) => IpcChapterLintRoutingOptions;
+} {
+  const assetCards = doc.asset_cards;
+  const isShowcase = isShowcaseSandboxTarget(projectPath);
+
+  return {
+    forChapter(chapterId: string): IpcChapterLintRoutingOptions {
+      let bookDistributionProfile: BookDistributionProfile = 'public_serialized';
+      let distributionMode: DistributionMode = 'public_platform';
+
+      // Authoritative single-source rating track adjudication (Fail-Closed):
+      // - `00000` showcase sandbox, `public_serialized` (even with partially invalid unrelated
+      //   writing-rules.json fields or stale chapter overrides), and unconfigured legacy all-ages
+      //   projects with stale overrides all resolve to `all_ages` -> `public_serialized` / `public_platform`.
+      if (!isShowcase) {
+        const decision = resolveProjectEffectiveRatingTrack(projectPath, {
+          targetChapterId: chapterId,
+        });
+        if (decision.track === 'adult_only') {
+          bookDistributionProfile = 'adult_native_r18';
+          distributionMode = 'internal_unlocked';
+        } else if (decision.track === 'dual_track_adult') {
+          bookDistributionProfile = 'dual_track_hybrid';
+          distributionMode = 'internal_unlocked';
+        } else if (decision.track === 'dual_track_public') {
+          bookDistributionProfile = 'dual_track_hybrid';
+          distributionMode = 'public_platform';
+        }
+      }
+
+      return {
+        bookDistributionProfile,
+        distributionMode,
+        ...(assetCards !== undefined ? { assetCards } : {}),
+      };
+    },
+  };
+}
 
 /** 全稿报告落盘路径（单源——scan-full 写 / classify 与 apply-fix 读刷新共用）。 */
 function lintFullReportPath(projectPath: string): string {
-  return path.join(projectPath, '.orison', 'lint', 'full-report.json');
+  return path.join(projectPath, WORKSPACE_DIRECTORY_NAME, 'lint', 'full-report.json');
 }
 
 /** project.yaml 章结构最小子集（novel.chapters[] 元素；mirror runBackfill 的 Landable 读取）。 */
@@ -155,7 +224,8 @@ function enumerateChapterFiles(
     }
     out.push({
       chapterId,
-      title: typeof chapter.title === 'string' && chapter.title.length > 0 ? chapter.title : chapterId,
+      title:
+        typeof chapter.title === 'string' && chapter.title.length > 0 ? chapter.title : chapterId,
       filePath: resolvedContent,
     });
   }
@@ -222,7 +292,10 @@ function parseClassifyVerdicts(
   text: string,
   knownRuleIds: Set<string>,
 ): { verdicts: LintClassifyResult['verdicts'] } | null {
-  const stripped = text.replace(/```json/gi, '').replace(/```/g, '').trim();
+  const stripped = text
+    .replace(/```json/gi, '')
+    .replace(/```/g, '')
+    .trim();
   const start = stripped.indexOf('{');
   const end = stripped.lastIndexOf('}');
   if (start === -1 || end <= start) return null;
@@ -253,20 +326,28 @@ function parseClassifyVerdicts(
 /** callLintClassify 结果三态：成功 / 可重试（仅 JSON 不可解析）/ 终态失败（调用失败/截断）。 */
 type ClassifyCallResult =
   | { kind: 'ok'; verdicts: LintClassifyResult['verdicts'] }
-  | { kind: 'unparseable' }
+  | { kind: 'unparseable'; originalRequestId: string }
   | { kind: 'terminal' };
 
-/** 单次 classify 调用（ref 驱动——经网关环入口 handleGenerateText，链/无链同路）。 */
+interface ClassifyOperation {
+  readonly projectPath: string;
+  readonly invocationKey: string;
+  readonly runPlan: { readonly planId: string };
+  readonly abortSignal: AbortSignal;
+}
+
+/** 单次 native classify 调用；调用失败/截断降级，只有 JSON 解析失败可重试。 */
 async function callLintClassify(
-  ref: import('@orison/shared-contracts').ModelRef,
+  ref: import('@closure/shared-contracts').ModelRef,
   userPrompt: string,
   knownRuleIds: Set<string>,
-  withRetryNudge: boolean,
-  thinking?: import('@orison/shared-contracts').ThinkingControl,
-  fallbacks?: Array<import('@orison/shared-contracts').GenerateFallbackEntry>,
-  /** CR-19：降级日志上下文（原预检 try/catch 持有的 projectPath 随预检撤除移入本参）。 */
-  projectPath?: string,
+  operation: ClassifyOperation,
+  thinking?: import('@closure/shared-contracts').ThinkingControl,
+  fallbacks?: Array<import('@closure/shared-contracts').GenerateFallbackEntry>,
+  originalRequestId?: string,
 ): Promise<ClassifyCallResult> {
+  const { projectPath, invocationKey, abortSignal } = operation;
+  const withRetryNudge = originalRequestId !== undefined;
   const messages = [
     { role: 'system' as const, content: LINT_CLASSIFY_SYSTEM_PROMPT },
     {
@@ -277,27 +358,37 @@ async function callLintClassify(
   let text: string;
   let finishReason: unknown;
   try {
-    // 09-12 子2（复核 H1 重接）：classify 直调面改经网关环入口（in-process handleGenerateText）
-    // ——无链快径字节级现行为；配链时 review-judge 档回退链生效。resolveModel 上移进环
-    //（per-attempt 解析，配置腐化可跳家）。
-    const response = await handleGenerateText({
-      ref,
-      request: {
-        model: ref.modelId,
-        messages,
-        temperature: 0.2,
-        maxTokens: LINT_CLASSIFY_MAX_TOKENS,
-        // 09-12 usage-panel：lint 语境判断 = review-judge 档（与路由同 slot 名，design §0 表）。
-        taskType: 'review-judge',
-        // S4c（task 08-25 design「lintIpc review-judge 同链」）：思考策略随档——agent 链的
-        // review-judge 档节点经 assignmentThinkingControl 归一注入，本直调面同链同源；
-        // 未配 → undefined 不带字段 = auto（字节级不变）。
-        ...(thinking ? { thinking } : {}),
+    // A nudge is an attached native child; its completed producer supplies the exact original domain.
+    const routed = await runRoutedNativeOneShot({
+      projectPath,
+      source: 'lint-classify',
+      invocationKey: withRetryNudge ? `${invocationKey}:json-nudge` : invocationKey,
+      attempt: withRetryNudge ? 2 : 1,
+      modelRef: ref,
+      system: messages[0].content,
+      history: undefined,
+      user: messages[1].content,
+      thinkingLevel: mapThinkingControlToNative(thinking),
+      fallbacks,
+      maxOutputTokens: undefined,
+      apiDefaults: { maxOutputTokens: LINT_CLASSIFY_MAX_TOKENS, generation: { temperature: 0.2 } },
+      generation: {
+        ...(thinking !== undefined ? { thinking } : {}),
       },
-      ...(fallbacks?.length ? { fallbacks } : {}),
+      onDelta: undefined,
+      origin: withRetryNudge
+        ? {
+            sessionId: `oneshot:lint-classify:${invocationKey}`,
+            originalRequestId,
+            requireNativeParent: true,
+          }
+        : undefined,
+      ...(withRetryNudge ? {} : { runPlan: operation.runPlan }),
+      abortSignal,
     });
-    text = response.text ?? '';
-    finishReason = (response as { finishReason?: unknown }).finishReason;
+    const mapped = oneShotResultToTextResponse(routed);
+    text = mapped.text;
+    finishReason = mapped.finishReason;
   } catch (err) {
     // CR-19（09-12 子2 CR 批）：「没配模型」distinct 降级日志收编到失败点——预检已撤
     //（原预检 resolveModel 结果丢弃 + 双解析双读盘 TOCTOU），ModelResolutionError
@@ -327,14 +418,205 @@ async function callLintClassify(
     return { kind: 'terminal' };
   }
   const parsed = parseClassifyVerdicts(text, knownRuleIds);
-  return parsed ? { kind: 'ok', verdicts: parsed.verdicts } : { kind: 'unparseable' };
+  return parsed
+    ? { kind: 'ok', verdicts: parsed.verdicts }
+    : {
+        kind: 'unparseable',
+        // The reference is exposed only after runRoutedNativeOneShot returns its admitted native answer.
+        originalRequestId:
+          originalRequestId ??
+          deriveOneShotRequestId({
+            source: 'lint-classify',
+            invocationKey,
+            attempt: 1,
+          }),
+      };
+}
+
+function buildUtf16LineStarts(content: string): number[] {
+  const lineStarts = [0];
+  for (let i = 0; i < content.length; i += 1) {
+    if (content[i] === '\n') {
+      lineStarts.push(i + 1);
+    }
+  }
+  return lineStarts;
+}
+
+function resolveLintSpanOffsets(
+  content: string,
+  lineStarts: number[],
+  span: LintFixPatch['span'],
+): { start: number; end: number } | null {
+  if (
+    !Number.isInteger(span.line) ||
+    !Number.isInteger(span.column) ||
+    !Number.isInteger(span.endLine) ||
+    !Number.isInteger(span.endColumn) ||
+    span.line < 1 ||
+    span.endLine < span.line ||
+    span.endLine > lineStarts.length ||
+    span.column < 1 ||
+    span.endColumn < 1
+  ) {
+    return null;
+  }
+
+  const startLineIdx = span.line - 1;
+  const startLineBegin = lineStarts[startLineIdx]!;
+  const startHasNl = span.line < lineStarts.length;
+  const startLineEndBeforeNl = startHasNl ? lineStarts[startLineIdx + 1]! - 1 : content.length;
+  const startLineCps = Array.from(content.slice(startLineBegin, startLineEndBeforeNl));
+  const startCpIdx = span.column - 1;
+  if (startCpIdx > startLineCps.length || (!startHasNl && startCpIdx === startLineCps.length)) {
+    return null;
+  }
+  const startOffset = startLineBegin + startLineCps.slice(0, startCpIdx).join('').length;
+
+  const endLineIdx = span.endLine - 1;
+  const endLineBegin = lineStarts[endLineIdx]!;
+  const endHasNl = span.endLine < lineStarts.length;
+  const endLineEndBeforeNl = endHasNl ? lineStarts[endLineIdx + 1]! - 1 : content.length;
+  const endLineCps = Array.from(content.slice(endLineBegin, endLineEndBeforeNl));
+  if (span.endLine === span.line && span.endColumn < span.column) {
+    return null;
+  }
+
+  let endOffset: number;
+  if (span.endColumn <= endLineCps.length) {
+    endOffset = endLineBegin + endLineCps.slice(0, span.endColumn).join('').length;
+  } else if (endHasNl && span.endColumn === endLineCps.length + 1) {
+    endOffset = endLineEndBeforeNl + 1;
+  } else {
+    return null;
+  }
+
+  if (endOffset < startOffset) return null;
+  return { start: startOffset, end: endOffset };
+}
+
+function sameLintIssueSpan(issue: LintIssue, patch: LintFixPatch): boolean {
+  return (
+    issue.ruleId === patch.ruleId &&
+    issue.line === patch.span.line &&
+    issue.column === patch.span.column &&
+    issue.endLine === patch.span.endLine &&
+    issue.endColumn === patch.span.endColumn
+  );
+}
+
+function loadCachedChapterIssues(projectPath: string, chapterId: string): LintIssue[] | undefined {
+  try {
+    const reportPath = lintFullReportPath(projectPath);
+    if (!existsSync(reportPath)) return undefined;
+    const parsed = lintFullReportSchema.safeParse(JSON.parse(readFileSync(reportPath, 'utf-8')));
+    if (!parsed.success) return undefined;
+    return parsed.data.chapters.find((c) => c.chapterId === chapterId)?.issues;
+  } catch {
+    return undefined;
+  }
+}
+
+interface SurgicalPlanOutcome {
+  kind: 'surgical' | 'batch' | 'abort';
+  fixedText?: string;
+  changes?: number;
+  abortNote?: 'span-mismatch' | 'nothing-to-fix';
+}
+
+function planChapterSurgicalOrBatch(params: {
+  text: string;
+  chapterId: string;
+  chapterPatches: readonly LintFixPatch[];
+  preScanIssues: readonly LintIssue[];
+  cachedIssues: readonly LintIssue[] | undefined;
+}): SurgicalPlanOutcome {
+  const { text, chapterPatches, preScanIssues, cachedIssues } = params;
+  const isCollapsedDeletionMarker = (patch: LintFixPatch): boolean =>
+    patch.replacements.length === 1 &&
+    patch.replacements[0] === '' &&
+    patch.span.line === patch.span.endLine &&
+    patch.span.column === patch.span.endColumn &&
+    !preScanIssues.some((issue) => sameLintIssueSpan(issue, patch));
+
+  if (chapterPatches.every(isCollapsedDeletionMarker)) {
+    return { kind: 'batch' };
+  }
+
+  // 多候选模板或含 $1/$& 正则捕获回引模板的 patch 均来自 projectAutoFixes 规则模板；交批量引擎。
+  if (
+    chapterPatches.some(
+      (p) => p.replacements.length !== 1 || /\$(?:\d+|&)/.test(p.replacements[0]!),
+    )
+  ) {
+    return { kind: 'batch' };
+  }
+
+  const lineStarts = buildUtf16LineStarts(text);
+  const resolvedSplices: Array<{ start: number; end: number; replacement: string }> = [];
+
+  for (const patch of chapterPatches) {
+    const offsets = resolveLintSpanOffsets(text, lineStarts, patch.span);
+    if (!offsets) {
+      // 多条 batch fixPatches 中，第 2+ 条 span 坐标基于 fixedText 而非原正文，交批量分支重放。
+      if (chapterPatches.length > 1) return { kind: 'batch' };
+      return { kind: 'abort', abortNote: 'span-mismatch' };
+    }
+
+    const selectedSlice = text.slice(offsets.start, offsets.end);
+    const liveMatch = preScanIssues.find((issue) => sameLintIssueSpan(issue, patch));
+    const cachedMatch = cachedIssues?.find((issue) => sameLintIssueSpan(issue, patch));
+
+    if (liveMatch) {
+      if (liveMatch.match !== selectedSlice) {
+        if (chapterPatches.length > 1) return { kind: 'batch' };
+        return { kind: 'abort', abortNote: 'span-mismatch' };
+      }
+    } else if (preScanIssues.length > 0) {
+      if (chapterPatches.length > 1) return { kind: 'batch' };
+      return { kind: 'abort', abortNote: 'span-mismatch' };
+    } else if (!cachedMatch || cachedMatch.match !== selectedSlice) {
+      if (chapterPatches.length > 1) return { kind: 'batch' };
+      return { kind: 'abort', abortNote: 'span-mismatch' };
+    }
+
+    const replacement = patch.replacements[0]!;
+    if (selectedSlice !== replacement) {
+      resolvedSplices.push({ start: offsets.start, end: offsets.end, replacement });
+    }
+  }
+
+  if (resolvedSplices.length === 0) {
+    return { kind: 'abort', abortNote: 'nothing-to-fix' };
+  }
+
+  // 防区间重叠污染；若重叠交错则保守拒绝。
+  const sorted = [...resolvedSplices].sort((a, b) => a.start - b.start || a.end - b.end);
+  for (let i = 1; i < sorted.length; i += 1) {
+    if (sorted[i]!.start < sorted[i - 1]!.end) {
+      return { kind: 'abort', abortNote: 'span-mismatch' };
+    }
+  }
+
+  let fixedText = text;
+  for (let i = sorted.length - 1; i >= 0; i -= 1) {
+    const s = sorted[i]!;
+    fixedText = `${fixedText.slice(0, s.start)}${s.replacement}${fixedText.slice(s.end)}`;
+  }
+  return {
+    kind: 'surgical',
+    fixedText,
+    changes: sorted.length,
+  };
 }
 
 export function registerLintIpc(): void {
-  // ── lint:scan-full（R2 全稿扫描）──
-  ipcMain.handle(
-    'lint:scan-full',
-    async (_, input: { projectPath?: string }): Promise<LintScanFullResult> => {
+  const registrar = createDomainActionRegistrar({ frame: 'main' });
+
+  registrar.action<[{ projectPath?: string }], LintScanFullResult>({
+    channel: 'lint:scan-full',
+    auth: 'optional-project-bound',
+    handler: async (_ctx, input): Promise<LintScanFullResult> => {
       const projectPath = typeof input?.projectPath === 'string' ? input.projectPath : '';
       if (!projectPath) return { ok: false, error: 'no-project' };
       try {
@@ -346,7 +628,7 @@ export function registerLintIpc(): void {
 
       let doc: Record<string, unknown> | null;
       try {
-        const { loadProject } = await import('@orison/desktop-local-bff');
+        const { loadProject } = await import('../sync');
         doc = loadProject(projectPath) as Record<string, unknown> | null;
       } catch (err) {
         const msg = err instanceof Error ? err.message : String(err);
@@ -370,6 +652,7 @@ export function registerLintIpc(): void {
       // 其余章级异常全部章内 try/catch 兜住（CR-010 模式 A：单章失败入 skipped，不吞前章结果、
       // handler 永不 reject）。
       const enumerated = enumerateChapterFiles(projectPath, doc);
+      const projectLintCtx = loadIpcProjectLintContext(projectPath, doc);
       const chapterFiles = enumerated.chapters;
       const skipped: LintSkippedChapter[] = [...enumerated.skipped];
       const chapterReports: LintFullReport['chapters'] = [];
@@ -389,12 +672,16 @@ export function registerLintIpc(): void {
           continue;
         }
         try {
-          chapterReports.push(engine.scanText(text, { chapterId: chapter.chapterId }));
+          const chapterLintOpts = projectLintCtx.forChapter(chapter.chapterId, text);
+          chapterReports.push(
+            engine.scanText(text, { chapterId: chapter.chapterId, ...chapterLintOpts }),
+          );
           // dry-run 机械修复投影（fixability:auto；不落盘——应用归 lint:apply-fix + 作者确认，D6）。
           const projection = engine.projectAutoFixes({
             text,
             chapterId: chapter.chapterId,
             filePath: chapter.filePath,
+            ...chapterLintOpts,
           });
           fixPatches.push(...projection.patches);
         } catch (err) {
@@ -408,16 +695,18 @@ export function registerLintIpc(): void {
       }
 
       const report = aggregateFullReport(chapterReports);
-      try {
-        // CR-009 锁纪律：与 apply-fix 的章文件写/报告刷新同锁串行（防并发留 stale 报告）。
-        await withProjectLock(projectPath, () => {
-          persistFullReport(projectPath, report);
-        });
-      } catch (err) {
-        getLogger().warn(
-          { err: err instanceof Error ? err.message : String(err), projectPath },
-          'lintIpc scan-full: full-report persist failed (report still returned; rescan rebuilds)',
-        );
+      if (!isShowcaseSandboxTarget(projectPath)) {
+        try {
+          // CR-009 锁纪律：与 apply-fix 的章文件写/报告刷新同锁串行（防并发留 stale 报告）。
+          await withProjectLock(projectPath, () => {
+            persistFullReport(projectPath, report);
+          });
+        } catch (err) {
+          getLogger().warn(
+            { err: err instanceof Error ? err.message : String(err), projectPath },
+            'lintIpc scan-full: full-report persist failed (report still returned; rescan rebuilds)',
+          );
+        }
       }
       getLogger().info(
         {
@@ -432,12 +721,13 @@ export function registerLintIpc(): void {
       );
       return { ok: true, report, chapterFiles, fixPatches, skipped };
     },
-  );
+  });
 
-  // ── lint:classify（R3 LLM 语境判断，可选增强——降级不阻塞）──
-  ipcMain.handle(
-    'lint:classify',
-    async (_, input: { projectPath?: string }): Promise<LintClassifyResult> => {
+  registrar.action<[{ projectPath?: string }], LintClassifyResult>({
+    channel: 'lint:classify',
+    auth: 'optional-project-bound',
+    sandboxWrite: 'billing',
+    handler: async ({ event }, input): Promise<LintClassifyResult> => {
       const projectPath = typeof input?.projectPath === 'string' ? input.projectPath : '';
       if (!projectPath) return LINT_CLASSIFY_DEGRADED;
       try {
@@ -446,115 +736,265 @@ export function registerLintIpc(): void {
         return LINT_CLASSIFY_DEGRADED;
       }
 
-      // 读最近一次全稿扫描产物（classify 是扫描后的跟进动作；无报告 = 无可判对象 → degraded）。
-      let report: LintFullReport | null = null;
-      try {
-        const raw = readFileSync(lintFullReportPath(projectPath), 'utf-8');
-        const parsed = lintFullReportSchema.safeParse(JSON.parse(raw));
-        if (parsed.success) report = parsed.data;
-      } catch {
-        // 缺文件/坏 JSON → 下方 report null 分支统一 degraded
-      }
-      if (!report) {
-        getLogger().info(
-          { projectPath },
-          'lintIpc classify: no full-report on disk → degraded (run a scan first)',
-        );
-        return LINT_CLASSIFY_DEGRADED;
-      }
-
-      // agent 桶跨章合并 → 聚合封顶投影（projectLintReportForL2 单源——与 L2 prompt 注入同口径，
-      // 25 规则/3 引文/40 字上限防 prompt 膨胀；投影内再过滤 review==='agent' 是防御）。
-      const merged = {
-        issues: report.chapters.flatMap((c) => c.issues),
-        densityIssues: report.chapters.flatMap((c) => c.densityIssues),
-      };
-      const projection = projectLintReportForL2(merged);
-      if (
-        !projection ||
-        (projection.findings.length === 0 && projection.densityIssues.length === 0)
-      ) {
-        // 无 agent 桶命中且无密度指纹 = 无可判对象（诚实空，非降级——LLM 通道未失败）。
-        // CR-013：空判据含 density——density-only 稿（零 issue 命中但密度超标）同样有可判对象。
-        return { verdicts: [], degraded: false };
-      }
-
-      // 模型解析（C3.2 任务档语义，CR-026 单源）：resolveTaskModel = agent 包导出的 slot 解析
-      // 函数（agentIpc setTaskSlotResolver 注入同一函数——手写复刻已撤，防语义 drift）。
-      // review-judge 档显式配置优先；缺档/未注入 resolver → undefined → default 哨兵 →
-      // resolveModel 自动选择（首个启用模型）。
-      // S4c：assignment 单次解析——ref 与思考策略同源（thinking 未配 → undefined = auto）。
-      // 09-12 子2：ref + 回退链透传给环入口（callLintClassify 内 handleGenerateText）。
-      // CR-19（09-12 子2 CR 批）：可用性预检撤除——原预检跑完整 resolveModel 后丢弃结果
-      //（双解析 + 双读盘 TOCTOU）；真实解析在环内 per-attempt 权威进行，「没配模型」的
-      // distinct 降级日志改由失败点按 ModelResolutionError 甄别（callLintClassify catch），
-      // 语义等价且零二次解析。
-      const assignment = resolveTaskModel('review-judge');
-      const classifyRef = assignment ?? { keyId: 'default', modelId: 'default' };
-      const classifyThinking = assignmentThinkingControl(assignment);
-      const classifyFallbacks = assignmentFallbackChain(assignment);
-
-      // 幻觉防线白名单含 density 规则 id（CR-013：density-only 稿的 verdict 不被当幻觉丢弃）。
-      const knownRuleIds = new Set([
-        ...projection.findings.map((f) => f.ruleId),
-        ...projection.densityIssues.map((d) => d.ruleId),
-      ]);
-      const userPrompt = [
-        '以下是静态 lint 工具在全稿扫描中的命中清单（按规则聚合，含去重引文样例）与密度指纹。',
-        '',
-        JSON.stringify({
-          findings: projection.findings,
-          densityIssues: projection.densityIssues,
-          truncated: projection.truncated,
-        }),
-        '',
-        '请按系统指令逐规则组输出 verdicts JSON（清单与密度指纹中的每个规则 id 都须覆盖）。',
-      ].join('\n');
-
-      // 单次判定；仅 **不可解析** 一次重试（design §4——重试只针对 JSON 解析；调用失败/截断
-      // 是终态失败，同输入重跑无意义，直接降级）。
-      let outcome = await callLintClassify(classifyRef, userPrompt, knownRuleIds, false, classifyThinking, classifyFallbacks, projectPath);
-      if (outcome.kind === 'unparseable') {
-        outcome = await callLintClassify(classifyRef, userPrompt, knownRuleIds, true, classifyThinking, classifyFallbacks, projectPath);
-      }
-      if (outcome.kind !== 'ok') {
+      const sender = event?.sender;
+      if (!sender || sender.isDestroyed()) {
         getLogger().warn(
-          { projectPath, outcome: outcome.kind },
-          'lintIpc classify: no usable output (unparseable after retry / call failed / truncated) → degraded',
+          {
+            err: new ProtocolNotImplementedError(
+              'pi one-shot: lint-classify-cancel-scope-unsupported',
+            ).message,
+            projectPath,
+          },
+          'lintIpc classify: author operation unavailable → degraded',
         );
         return LINT_CLASSIFY_DEGRADED;
       }
-      if (outcome.verdicts.length === 0) {
-        // CR-012：解析成功但零有效 verdict（诚实空判/全部 ruleId 幻觉被滤）= 诚实空成功——
-        // 不重试（重试已成功解析的输出是误重试）、不降级（LLM 通道未失败）。
-        getLogger().info(
-          { projectPath, knownRuleIds: knownRuleIds.size },
-          'lintIpc classify: parsed with zero valid verdicts → honest empty',
-        );
-        return { verdicts: [], degraded: false };
-      }
-      // 覆盖不足标记（CR-012）：verdicts 非空但未覆盖全部输入规则组 → partial=true（additive）。
-      const covered = new Set(outcome.verdicts.map((v) => v.ruleId));
-      const partial = [...knownRuleIds].some((id) => !covered.has(id));
-      getLogger().info(
-        { projectPath, verdicts: outcome.verdicts.length, known: knownRuleIds.size, partial },
-        'lintIpc classify: verdicts parsed',
-      );
-      return {
-        verdicts: outcome.verdicts,
-        degraded: false,
-        ...(partial ? { partial: true } : {}),
+      const invocationKey = randomUUID();
+      const controller = new AbortController();
+      const cancel = (): void => {
+        controller.abort();
       };
-    },
-  );
+      sender.once('destroyed', cancel);
+      try {
+        // 读最近一次全稿扫描产物（classify 是扫描后的跟进动作；无报告 = 无可判对象 → degraded）。
+        let report: LintFullReport | null = null;
+        try {
+          const raw = readFileSync(lintFullReportPath(projectPath), 'utf-8');
+          const parsed = lintFullReportSchema.safeParse(JSON.parse(raw));
+          if (parsed.success) report = parsed.data;
+        } catch {
+          // 缺文件/坏 JSON → 下方 report null 分支统一 degraded
+        }
+        if (!report) {
+          getLogger().info(
+            { projectPath },
+            'lintIpc classify: no full-report on disk → degraded (run a scan first)',
+          );
+          return LINT_CLASSIFY_DEGRADED;
+        }
 
-  // ── lint:apply-fix（R4 机械修复——确认流后的应用，不静默改稿）──
-  // patches 校验用 lintFixPatchSchema.array().min(1)（schema 方法组合——shell 无 zod 直依赖，
-  // schema 单源在 shared-contracts，mirror closureChainIpc 复用 shared schema 的姿态）。
+        // agent 桶跨章合并 → 聚合封顶投影（projectLintReportForL2 单源——与 L2 prompt 注入同口径，
+        // 25 规则/3 引文/40 字上限防 prompt 膨胀；投影内再过滤 review==='agent' 是防御）。
+        const merged = {
+          issues: report.chapters.flatMap((c) => c.issues),
+          densityIssues: report.chapters.flatMap((c) => c.densityIssues),
+        };
+        const projection = projectLintReportForL2(merged);
+        if (
+          !projection ||
+          (projection.findings.length === 0 && projection.densityIssues.length === 0)
+        ) {
+          // 无 agent 桶命中且无密度指纹 = 无可判对象（诚实空，非降级——LLM 通道未失败）。
+          // CR-013：空判据含 density——density-only 稿（零 issue 命中但密度超标）同样有可判对象。
+          return { verdicts: [], degraded: false };
+        }
+
+        // 幻觉防线白名单含 density 规则 id（CR-013：density-only 稿的 verdict 不被当幻觉丢弃）。
+        const allKnownRuleIds = new Set([
+          ...projection.findings.map((f) => f.ruleId),
+          ...projection.densityIssues.map((d) => d.ruleId),
+        ]);
+        const ruleOrder = [...allKnownRuleIds];
+
+        // 可选决策小模型快速初筛（lintClassify）：未配置/关闭/超时/本地未加载/HTTP 异常一律 100%
+        // 静默返回 fallback，零感知回退至下方 review-judge 完整路径。
+        const optionalTriage = await runOptionalDecision({
+          stage: 'lintClassify',
+          input: [
+            {
+              type: 'text',
+              text: JSON.stringify({
+                findings: projection.findings,
+                densityIssues: projection.densityIssues,
+                truncated: projection.truncated,
+              }),
+            },
+          ],
+          questions: ruleOrder.map((ruleId, index) => ({
+            id: `q_${index}`,
+            type: 'choice' as const,
+            choices: ['true_positive', 'false_positive'],
+            instructions: `判断静态扫描规则「${ruleId}」在本稿引文语境中是否属于需要审校复核的真实问题（true_positive），还是正常文学表达/机械误报（false_positive）。`,
+          })),
+          readModelConfig: () => readModelConfigFromDisk(),
+          signal: controller.signal,
+        });
+
+        let effectiveFindings = projection.findings;
+        let effectiveDensityIssues = projection.densityIssues;
+        let knownRuleIds = allKnownRuleIds;
+        const fastFalsePositiveVerdicts: LintClassifyResult['verdicts'] = [];
+        const fastFallbackTruePositiveVerdicts: LintClassifyResult['verdicts'] = [];
+
+        if (optionalTriage.status === 'ok') {
+          const uncertainRuleIds = new Set<string>();
+          const answerByQuestionId = new Map(
+            optionalTriage.result.answers.map((answer) => [answer.id, answer]),
+          );
+          ruleOrder.forEach((ruleId, index) => {
+            const answer = answerByQuestionId.get(`q_${index}`);
+            if (answer?.type === 'choice' && answer.value === 'false_positive') {
+              fastFalsePositiveVerdicts.push({
+                ruleId,
+                truePositiveRatio: 0,
+                note: '决策模型快速初筛：判定为正常语境表达（机械误报）',
+              });
+              return;
+            }
+            uncertainRuleIds.add(ruleId);
+            const tpProb =
+              answer?.type === 'choice'
+                ? answer.distribution?.find((d) => d.choice === 'true_positive')?.probability
+                : undefined;
+            fastFallbackTruePositiveVerdicts.push({
+              ruleId,
+              truePositiveRatio:
+                typeof tpProb === 'number' && Number.isFinite(tpProb)
+                  ? Math.min(1, Math.max(0, Number(tpProb.toFixed(4))))
+                  : 1,
+              note: '决策模型快速初筛：建议复核该规则命中',
+            });
+          });
+
+          if (uncertainRuleIds.size === 0) {
+            getLogger().info(
+              {
+                projectPath,
+                verdicts: fastFalsePositiveVerdicts.length,
+                backend: optionalTriage.backend,
+              },
+              'lintIpc classify: all candidates screened as false_positive by optional decision model',
+            );
+            return { verdicts: fastFalsePositiveVerdicts, degraded: false };
+          }
+
+          effectiveFindings = projection.findings.filter((f) => uncertainRuleIds.has(f.ruleId));
+          effectiveDensityIssues = projection.densityIssues.filter((d) =>
+            uncertainRuleIds.has(d.ruleId),
+          );
+          knownRuleIds = uncertainRuleIds;
+        }
+
+        // 模型解析（C3.2 任务档语义，CR-026 单源）：resolveTaskModel = agent 包导出的 slot 解析
+        // 函数（agentIpc setTaskSlotResolver 注入同一函数——手写复刻已撤，防语义 drift）。
+        // review-judge 档显式配置优先；缺档/未注入 resolver → undefined → default 哨兵 →
+        // resolveModel 自动选择（首个启用模型）。
+        // S4c：assignment 单次解析——ref 与思考策略同源（thinking 未配 → undefined = auto）。
+        // ref 与回退链进入同一 native classify 调用。
+        // CR-19（09-12 子2 CR 批）：可用性预检撤除——原预检跑完整 resolveModel 后丢弃结果
+        //（双解析 + 双读盘 TOCTOU）；真实解析在环内 per-attempt 权威进行，「没配模型」的
+        // distinct 降级日志改由失败点按 ModelResolutionError 甄别（callLintClassify catch），
+        // 语义等价且零二次解析。
+        const assignment = resolveTaskModel('review-judge');
+        const classifyRef = assignment ?? { keyId: 'default', modelId: 'default' };
+        const classifyThinking = assignmentThinkingControl(assignment);
+        const classifyFallbacks = assignmentFallbackChain(assignment);
+
+        const userPrompt = [
+          '以下是静态 lint 工具在全稿扫描中的命中清单（按规则聚合，含去重引文样例）与密度指纹。',
+          '',
+          JSON.stringify({
+            findings: effectiveFindings,
+            densityIssues: effectiveDensityIssues,
+            truncated: projection.truncated,
+          }),
+          '',
+          '请按系统指令逐规则组输出 verdicts JSON（清单与密度指纹中的每个规则 id 都须覆盖）。',
+        ].join('\n');
+
+        // 单次判定；仅 **不可解析** 一次重试（design §4——重试只针对 JSON 解析；调用失败/截断
+        // 是终态失败，同输入重跑无意义，直接降级）。
+        const runPlan = resolveOrdinaryRunPlan(projectPath);
+        if (runPlan === undefined) {
+          if (optionalTriage.status === 'ok') {
+            return {
+              verdicts: [...fastFalsePositiveVerdicts, ...fastFallbackTruePositiveVerdicts],
+              degraded: true,
+            };
+          }
+          getLogger().warn(
+            {
+              err: new ProtocolNotImplementedError(
+                'pi one-shot: lint-classify-run-plan-unconfigured',
+              ).message,
+              projectPath,
+            },
+            'lintIpc classify: finite author operation plan unavailable → degraded',
+          );
+          return LINT_CLASSIFY_DEGRADED;
+        }
+        const operation: ClassifyOperation = {
+          projectPath,
+          invocationKey,
+          runPlan,
+          abortSignal: controller.signal,
+        };
+        let outcome = await callLintClassify(
+          classifyRef,
+          userPrompt,
+          knownRuleIds,
+          operation,
+          classifyThinking,
+          classifyFallbacks,
+        );
+        if (outcome.kind === 'unparseable') {
+          outcome = await callLintClassify(
+            classifyRef,
+            userPrompt,
+            knownRuleIds,
+            operation,
+            classifyThinking,
+            classifyFallbacks,
+            outcome.originalRequestId,
+          );
+        }
+        if (outcome.kind !== 'ok') {
+          if (optionalTriage.status === 'ok') {
+            return {
+              verdicts: [...fastFalsePositiveVerdicts, ...fastFallbackTruePositiveVerdicts],
+              degraded: true,
+            };
+          }
+          getLogger().warn(
+            { projectPath, outcome: outcome.kind },
+            'lintIpc classify: no usable output (unparseable after retry / call failed / truncated) → degraded',
+          );
+          return LINT_CLASSIFY_DEGRADED;
+        }
+        const combinedVerdicts = [...fastFalsePositiveVerdicts, ...outcome.verdicts];
+        if (combinedVerdicts.length === 0) {
+          // CR-012：解析成功但零有效 verdict（诚实空判/全部 ruleId 幻觉被滤）= 诚实空成功——
+          // 不重试（重试已成功解析的输出是误重试）、不降级（LLM 通道未失败）。
+          getLogger().info(
+            { projectPath, knownRuleIds: allKnownRuleIds.size },
+            'lintIpc classify: parsed with zero valid verdicts → honest empty',
+          );
+          return { verdicts: [], degraded: false };
+        }
+        // 覆盖不足标记（CR-012）：verdicts 非空但未覆盖全部输入规则组 → partial=true（additive）。
+        const covered = new Set(combinedVerdicts.map((v) => v.ruleId));
+        const partial = [...allKnownRuleIds].some((id) => !covered.has(id));
+        getLogger().info(
+          { projectPath, verdicts: combinedVerdicts.length, known: allKnownRuleIds.size, partial },
+          'lintIpc classify: verdicts parsed',
+        );
+        return {
+          verdicts: combinedVerdicts,
+          degraded: false,
+          ...(partial ? { partial: true } : {}),
+        };
+      } finally {
+        sender.removeListener('destroyed', cancel);
+      }
+    },
+  });
+
   const applyFixPatchesSchema = lintFixPatchSchema.array().min(1);
-  ipcMain.handle(
-    'lint:apply-fix',
-    async (_, input: unknown): Promise<LintApplyFixResult> => {
+  registrar.action<[unknown], LintApplyFixResult>({
+    channel: 'lint:apply-fix',
+    auth: 'optional-project-bound',
+    sandboxWrite: 'write',
+    handler: async (_ctx, input): Promise<LintApplyFixResult> => {
       const projectPath =
         input && typeof (input as { projectPath?: unknown }).projectPath === 'string'
           ? (input as { projectPath: string }).projectPath
@@ -574,8 +1014,9 @@ export function registerLintIpc(): void {
       }
       const patches: LintFixPatch[] = parsedPatches.data;
       try {
-        assertSafePath(projectPath);
+        assertWritableSafePath(projectPath);
       } catch (err) {
+        if (err instanceof Error && err.message === 'showcase-sandbox-readonly') throw err;
         const msg = err instanceof Error ? err.message : String(err);
         return { ok: false, error: 'operation-failed', message: `projectPath rejected: ${msg}` };
       }
@@ -587,7 +1028,7 @@ export function registerLintIpc(): void {
 
       let doc: Record<string, unknown> | null;
       try {
-        const { loadProject } = await import('@orison/desktop-local-bff');
+        const { loadProject } = await import('../sync');
         doc = loadProject(projectPath) as Record<string, unknown> | null;
       } catch (err) {
         const msg = err instanceof Error ? err.message : String(err);
@@ -598,6 +1039,7 @@ export function registerLintIpc(): void {
       }
 
       // 文件路径权威源 = project.yaml（renderer 载荷里的 filePath 只是扫描时点信息，不作写坐标）。
+      const projectLintCtx = loadIpcProjectLintContext(projectPath, doc);
       const chapterFileById = new Map(
         enumerateChapterFiles(projectPath, doc).chapters.map((cf) => [cf.chapterId, cf]),
       );
@@ -625,8 +1067,7 @@ export function registerLintIpc(): void {
               });
               continue;
             }
-            // 章级 try/catch 全覆盖（CR-010 模式 A）：单章任何抛错（读/重放/写/重扫）只落该章
-            // result（note 标因），前章已写结果照常返回，handler 永不 reject。
+            // 章级 try/catch 全覆盖（CR-010 模式 A）：单章任何抛错只落该章 result，前章已写结果照常返回。
             try {
               let text: string;
               try {
@@ -646,24 +1087,65 @@ export function registerLintIpc(): void {
                 });
                 continue;
               }
-              // 幂等重放：按当前正文重推导确定性修复（正文可能在扫描后被编辑）。
-              const projection = engine.projectAutoFixes({
+              const preFixLintOpts = projectLintCtx.forChapter(chapterId, text);
+              const preScanIssues = engine.scanText(text, { chapterId, ...preFixLintOpts }).issues;
+              const cachedIssues = loadCachedChapterIssues(projectPath, chapterId);
+              const surgicalPlan = planChapterSurgicalOrBatch({
                 text,
                 chapterId,
-                filePath: chapter.filePath,
+                chapterPatches,
+                preScanIssues,
+                cachedIssues,
               });
-              if (!projection.changed) {
+
+              let nextFixedText: string;
+              let changeCount: number;
+              if (surgicalPlan.kind === 'abort') {
                 results.push({
                   chapterId,
                   filePath: chapter.filePath,
                   changes: 0,
                   written: false,
-                  note: 'nothing-to-fix',
+                  note: surgicalPlan.abortNote ?? 'nothing-to-fix',
                 });
                 continue;
+              } else if (surgicalPlan.kind === 'surgical') {
+                nextFixedText = surgicalPlan.fixedText!;
+                changeCount = surgicalPlan.changes!;
+              } else {
+                // 批量无精准单条候选指定时：按当前正文重推导确定性修复。
+                const projection = engine.projectAutoFixes({
+                  text,
+                  chapterId,
+                  filePath: chapter.filePath,
+                  ...preFixLintOpts,
+                });
+                if (!projection.changed) {
+                  results.push({
+                    chapterId,
+                    filePath: chapter.filePath,
+                    changes: 0,
+                    written: false,
+                    note: 'nothing-to-fix',
+                  });
+                  continue;
+                }
+                nextFixedText = projection.fixedText;
+                changeCount = projection.patches.length;
               }
               try {
-                atomicWriteFileSync(chapter.filePath, projection.fixedText, 'utf-8');
+                await commitChapterWriteUnlocked({
+                  projectPath,
+                  chapterId,
+                  absPath: chapter.filePath,
+                  existingContent: text,
+                  incomingContent: nextFixedText,
+                  mode: 'lint_fix',
+                  reason: `lint_apply_fix:${chapterId}`,
+                  preserveFrontmatter: false,
+                  captureSwipes: false,
+                  deferPostWriteEffects: true,
+                });
               } catch (err) {
                 getLogger().warn(
                   { err: err instanceof Error ? err.message : String(err), chapterId },
@@ -678,10 +1160,22 @@ export function registerLintIpc(): void {
                 });
                 continue;
               }
-              // 章账刷新（writeLintChapterLedger 单源——last-write-wins + graceful，与 post-settle 同语义）。
-              await writeLintChapterLedger({ projectPath, chapterId, text: projection.fixedText });
+              await writeLintChapterLedger({ projectPath, chapterId, text: nextFixedText });
+              await emitChapterDiskWrittenEffects({
+                projectPath,
+                chapterId,
+                absPath: chapter.filePath,
+                writtenContent: nextFixedText,
+                mode: 'lint_fix',
+                syncExplicitTitle: true,
+                reason: `lint_apply_fix:${chapterId}`,
+              });
               try {
-                rescanned.set(chapterId, engine.scanText(projection.fixedText, { chapterId }));
+                const postFixLintOpts = projectLintCtx.forChapter(chapterId, nextFixedText);
+                rescanned.set(
+                  chapterId,
+                  engine.scanText(nextFixedText, { chapterId, ...postFixLintOpts }),
+                );
               } catch (err) {
                 getLogger().warn(
                   { err: err instanceof Error ? err.message : String(err), chapterId },
@@ -691,7 +1185,7 @@ export function registerLintIpc(): void {
               results.push({
                 chapterId,
                 filePath: chapter.filePath,
-                changes: projection.patches.length,
+                changes: changeCount,
                 written: true,
               });
             } catch (err) {
@@ -735,7 +1229,11 @@ export function registerLintIpc(): void {
           }
 
           getLogger().info(
-            { projectPath, chapters: results.length, written: results.filter((r) => r.written).length },
+            {
+              projectPath,
+              chapters: results.length,
+              written: results.filter((r) => r.written).length,
+            },
             'lintIpc apply-fix: fixes applied',
           );
           return { ok: true, results };
@@ -746,20 +1244,20 @@ export function registerLintIpc(): void {
         return { ok: false, error: 'operation-failed', message: msg };
       }
     },
-  );
+  });
 
-  // ── lint:model-probe（CR-014：语境判断模型可用性探测——shell 单源）──
-  // 与 lint:classify 的模型解析同链（resolveTaskModel('review-judge') → 缺省 default 哨兵 →
-  // resolveModel），纯配置解析零网络调用。解析成功即 available——真连通性由 classify 自身
-  // 的 graceful degraded 兜底（R3），probe 只回答「按钮该不该亮」。
-  ipcMain.handle('lint:model-probe', (): LintModelProbeResult => {
-    try {
-      const config = readModelConfigFromDisk();
-      const ref = resolveTaskModel('review-judge') ?? { keyId: 'default', modelId: 'default' };
-      resolveModel(ref, config);
-      return { available: true };
-    } catch {
-      return { available: false };
-    }
+  registrar.action<[], LintModelProbeResult>({
+    channel: 'lint:model-probe',
+    auth: 'frame-only',
+    handler: (): LintModelProbeResult => {
+      try {
+        const config = readModelConfigFromDisk();
+        const ref = resolveTaskModel('review-judge') ?? { keyId: 'default', modelId: 'default' };
+        resolveModel(ref, config);
+        return { available: true };
+      } catch {
+        return { available: false };
+      }
+    },
   });
 }

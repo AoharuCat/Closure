@@ -35,7 +35,11 @@ vi.mock('../src/shared/i18n/useI18n', () => ({
 import { ProvenanceForm } from '../src/features/materials/ProvenanceForm';
 import { useAppStore } from '../src/shared/store/appStore';
 import { useToastStore } from '../src/shared/store/toastStore';
-import { MATERIAL_DESCRIPTION_MAX_CHARS, MATERIAL_NAME_MAX_CHARS, type Material } from '@orison/shared-contracts';
+import {
+  MATERIAL_DESCRIPTION_MAX_CHARS,
+  MATERIAL_NAME_MAX_CHARS,
+  type Material,
+} from '@closure/shared-contracts';
 
 const MATERIAL_ID = 'mat-aaaaaaaaaaaa';
 
@@ -93,18 +97,27 @@ const updateNameSpy = vi.fn(async () => ({ ok: true, material: materialFixture()
 const updateProvenanceSpy = vi.fn(async () => ({ ok: true, material: materialFixture() }));
 
 function installBridge() {
-  (window as any).orisonDesktop = {
-    listMaterials: listMaterialsSpy,
-    getMaterial: getMaterialSpy,
-    deleteMaterial: vi.fn(async () => ({ ok: true, removedSourceFile: true, removedDerivedFile: true })),
-    reingestMaterial: vi.fn(async () => ({ ok: true, outcome: 'reused', materialId: MATERIAL_ID })),
-    importMaterials: vi.fn(),
-    updateMaterialProvenance: updateProvenanceSpy,
-    updateMaterialName: updateNameSpy,
-    onMaterialChanged: () => () => {},
-    pathForFile: vi.fn(() => ''),
-    readFile: vi.fn(async () => null),
-    showItemInFolder: vi.fn(),
+  (window as any).closureDesktop = {
+    assets: {
+      listMaterials: listMaterialsSpy,
+      getMaterial: getMaterialSpy,
+      deleteMaterial: vi.fn(async () => ({
+        ok: true,
+        removedSourceFile: true,
+        removedDerivedFile: true,
+      })),
+      reingestMaterial: vi.fn(async () => ({
+        ok: true,
+        outcome: 'reused',
+        materialId: MATERIAL_ID,
+      })),
+      importMaterials: vi.fn(),
+      updateMaterialProvenance: updateProvenanceSpy,
+      updateMaterialName: updateNameSpy,
+      onMaterialChanged: () => () => {},
+    },
+    fs: { pathForFile: vi.fn(() => ''), readFile: vi.fn(async () => null) },
+    system: { showItemInFolder: vi.fn() },
   };
 }
 
@@ -141,10 +154,12 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup();
-  delete (window as any).orisonDesktop;
+  delete (window as any).closureDesktop;
 });
 
-async function renderFormAndGetField(field: string): Promise<HTMLInputElement | HTMLTextAreaElement> {
+async function renderFormAndGetField(
+  field: string,
+): Promise<HTMLInputElement | HTMLTextAreaElement> {
   const { container } = render(<ProvenanceForm materialId={MATERIAL_ID} />);
   const el = await waitFor(() => {
     const node = container.querySelector(`[data-provenance-field="${field}"]`) as
@@ -272,10 +287,12 @@ describe('简介（provenance.description——既有 patch 面）', () => {
 
   it('清空 blur 归一 null（清空语义——「未知」即 null）', async () => {
     seedState(); // 清残留 detail（上一测遗留会让 mount 装载去重——once-mock 不被消费）
-    getMaterialSpy.mockImplementationOnce(
-      async () => detailFixture(materialFixture({
-        provenance: { ...materialFixture().provenance, description: '旧简介文本' },
-      })),
+    getMaterialSpy.mockImplementationOnce(async () =>
+      detailFixture(
+        materialFixture({
+          provenance: { ...materialFixture().provenance, description: '旧简介文本' },
+        }),
+      ),
     );
     const descField = (await renderFormAndGetField('description')) as HTMLTextAreaElement;
     await waitFor(() => {

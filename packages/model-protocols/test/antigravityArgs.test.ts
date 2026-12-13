@@ -12,14 +12,21 @@ import { CLOSURE_TEXT_AGENT_LAYOUT } from '../src/antigravityCli/agents';
 describe('antigravityCli args', () => {
   it('snapshot: background lane + thinking low → full arg array (no -p ever)', () => {
     expect(
-      buildCliArgs({ model: 'gemini-3.8-pro-high', lane: 'background', thinking: { level: 'low' } }),
+      buildCliArgs({
+        model: 'gemini-3.8-pro-high',
+        lane: 'background',
+        thinking: { level: 'low' },
+      }),
     ).toEqual([
-      '--input-format', 'stream-json',
-      '--output-format', 'stream-json',
+      '--input-format',
+      'stream-json',
+      '--output-format',
+      'stream-json',
       '--disable-slash-commands',
-      '--model', 'gemini-3.8-pro-high',
-      '--print-timeout', '12m',
-      '--effort', 'low',
+      '--model',
+      'gemini-3.8-pro-high',
+      '--effort',
+      'low',
     ]);
   });
 
@@ -27,22 +34,27 @@ describe('antigravityCli args', () => {
     expect(
       buildCliArgs({ model: 'claude-sonnet-4-6', lane: 'dialogue', thinking: { level: 'medium' } }),
     ).toEqual([
-      '--input-format', 'stream-json',
-      '--output-format', 'stream-json',
+      '--input-format',
+      'stream-json',
+      '--output-format',
+      'stream-json',
       '--disable-slash-commands',
-      '--model', 'claude-sonnet-4-6',
-      '--print-timeout', '3m',
-      '--effort', 'medium',
+      '--model',
+      'claude-sonnet-4-6',
+      '--effort',
+      'medium',
     ]);
   });
 
-  it('snapshot: lane absent → default 5m print-timeout', () => {
+  it('snapshot: lane absent keeps generation deadline observational', () => {
     expect(buildCliArgs({ model: 'gpt-oss-120b-medium' })).toEqual([
-      '--input-format', 'stream-json',
-      '--output-format', 'stream-json',
+      '--input-format',
+      'stream-json',
+      '--output-format',
+      'stream-json',
       '--disable-slash-commands',
-      '--model', 'gpt-oss-120b-medium',
-      '--print-timeout', '5m',
+      '--model',
+      'gpt-oss-120b-medium',
     ]);
   });
 
@@ -61,11 +73,13 @@ describe('antigravityCli args', () => {
     const args = buildCliArgs({ model: 'm', lane: 'background', thinking: { level: 'max' } });
     expect(args).not.toContain('--effort');
     expect(args).toEqual([
-      '--input-format', 'stream-json',
-      '--output-format', 'stream-json',
+      '--input-format',
+      'stream-json',
+      '--output-format',
+      'stream-json',
       '--disable-slash-commands',
-      '--model', 'm',
-      '--print-timeout', '12m',
+      '--model',
+      'm',
     ]);
   });
 
@@ -87,7 +101,12 @@ describe('antigravityCli args', () => {
   it('枚举外 lane 安全回落默认 5m（agent 缝 as any 直调豁免 parse——CR-35 垃圾 lane 防崩）', () => {
     // 裸查表会返 undefined，调用方 printTimeout.arg 即 TypeError——本用例钉回落不崩。
     expect(printTimeoutForLane('backgroundx' as never)).toEqual({ arg: '5m', ms: 300_000 });
-    expect(buildCliArgs({ model: 'm', lane: 'backgroundx' as never })).toContain('--print-timeout');
+    expect(buildCliArgs({ model: 'm', lane: 'backgroundx' as never })).not.toContain(
+      '--print-timeout',
+    );
+    expect(buildCliArgs({ model: 'm', printTimeout: BRIDGE_PRINT_TIMEOUT })).not.toContain(
+      '--print-timeout',
+    );
   });
 
   it('agentName 传入 → 尾部追加 --agent <激活值>（白名单 W1；布局常量取值不钉字面）', () => {

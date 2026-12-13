@@ -1,6 +1,5 @@
 import { z } from 'zod';
-import { storyMemoryEntrySchema } from './story-memory';
-import { fieldPatchEntrySchema } from './project-patch';
+import { fieldPatchEntrySchema, storySyncSettingMdPatchSchema } from './project-patch';
 import { storyDecisionSchema } from './story-decision';
 
 export const novelModelRefSchema = z.object({
@@ -60,96 +59,32 @@ export const novelChapterRunResultSchema = z.object({
     summary: z.string().min(1).optional(),
     wordCount: z.number().int().nonnegative().optional(),
   }),
-  artifacts: z.object({
-    reviewNotes: z.string().optional(),
-    bridgeOutput: z.string().optional(),
-  }).optional(),
+  artifacts: z
+    .object({
+      reviewNotes: z.string().optional(),
+      bridgeOutput: z.string().optional(),
+    })
+    .optional(),
 });
 
 export type NovelChapterRunResult = z.infer<typeof novelChapterRunResultSchema>;
 
 // ── 故事同步输出 ──
 
+export const storySyncSettingMdPatchFailureSchema = z.object({
+  settingId: z.string().min(1),
+  code: z.string().min(1),
+  reason: z.string().min(1),
+  failedIndex: z.number().int().nonnegative().optional(),
+});
+
 export const novelStorySyncPayloadSchema = z.object({
   runId: z.string().min(1),
   chapterId: z.string().min(1),
   patches: z.array(fieldPatchEntrySchema),
   summary: z.string().min(1),
+  settingMdPatches: z.array(storySyncSettingMdPatchSchema).optional(),
+  failedSettingMdPatches: z.array(storySyncSettingMdPatchFailureSchema).optional(),
 });
 
 export type NovelStorySyncPayload = z.infer<typeof novelStorySyncPayloadSchema>;
-
-// ── 记忆提取输出 ──
-
-export const novelMemoryExtractionPayloadSchema = z.object({
-  runId: z.string().min(1),
-  chapterId: z.string().min(1),
-  entries: z.array(storyMemoryEntrySchema),
-});
-
-export type NovelMemoryExtractionPayload = z.infer<typeof novelMemoryExtractionPayloadSchema>;
-
-// ── Auto Mode ──
-
-export const novelAutoModeStatusSchema = z.enum([
-  'idle',
-  'planning',
-  'awaiting_approval',
-  'running',
-  'paused',
-  'completed',
-  'cancelled',
-  'failed',
-]);
-
-export type NovelAutoModeStatus = z.infer<typeof novelAutoModeStatusSchema>;
-
-export const novelAutoModePlanningSchema = z.object({
-  status: z.enum(['not_started', 'generated', 'approved']).default('not_started'),
-  bundlePath: z.string().min(1).optional(),
-  artifactKeys: z.array(z.string().min(1)).default([]),
-  generatedAt: z.string().datetime().optional(),
-  approvedAt: z.string().datetime().optional(),
-});
-
-export type NovelAutoModePlanning = z.infer<typeof novelAutoModePlanningSchema>;
-
-export const novelAutoModeStateSchema = z.object({
-  autoModeId: z.string().min(1),
-  projectPath: z.string().min(1),
-  status: novelAutoModeStatusSchema,
-  pendingChapterIds: z.array(z.string().min(1)),
-  completedChapterIds: z.array(z.string().min(1)),
-  currentChapterId: z.string().nullable(),
-  currentRunId: z.string().nullable(),
-  totalChapters: z.number().int().nonnegative(),
-  startedAt: z.string().datetime().optional(),
-  updatedAt: z.string().datetime().optional(),
-  finishedAt: z.string().datetime().optional(),
-  lastError: z.string().nullable().default(null),
-  mode: z.enum(['generate', 'continue', 'polish']).optional(),
-  reviewMode: z.enum(['pass', 'revise', 'escalate']).optional(),
-  plotSummary: z.string().optional(),
-  modelRef: novelModelRefSchema.optional(),
-  planning: novelAutoModePlanningSchema.optional(),
-  schemaVersion: z.number().int().nonnegative().optional(),
-});
-
-export type NovelAutoModeState = z.infer<typeof novelAutoModeStateSchema>;
-
-export const novelAutoModeStartRequestSchema = z.object({
-  projectPath: z.string().min(1),
-  chapterIds: z.array(z.string().min(1)).optional(),
-  plotSummary: z.string().optional(),
-  mode: z.enum(['generate', 'continue', 'polish']).default('generate'),
-  modelRuntime: novelModelRuntimeSchema.optional(),
-});
-
-export type NovelAutoModeStartRequest = z.infer<typeof novelAutoModeStartRequestSchema>;
-
-export const novelAutoModeActionSchema = z.object({
-  autoModeId: z.string().min(1),
-  action: z.enum(['approve_plan', 'pause', 'resume', 'cancel']),
-});
-
-export type NovelAutoModeAction = z.infer<typeof novelAutoModeActionSchema>;

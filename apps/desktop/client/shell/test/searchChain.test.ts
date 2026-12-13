@@ -15,7 +15,11 @@ vi.mock('electron', () => ({ net: { fetch: vi.fn() } }));
 
 import { ResearchNetworkError } from '../main/research/netFetch';
 import { EngineGate, LruTtlCache, createSearchResultCache } from '../main/research/netGuard';
-import { EngineUnavailableError, type EngineAdapter, type SearchHit } from '../main/research/searchEngines';
+import {
+  EngineUnavailableError,
+  type EngineAdapter,
+  type SearchHit,
+} from '../main/research/searchEngines';
 import {
   PER_ENGINE_RESULT_CAP,
   describeEngineFailure,
@@ -23,7 +27,7 @@ import {
   searchChainCacheKey,
   type SearchChainOutcome,
 } from '../main/research/searchChain';
-import type { SearchConfig } from '@orison/shared-contracts';
+import type { SearchConfig } from '@closure/shared-contracts';
 
 const signal = new AbortController().signal;
 
@@ -45,10 +49,24 @@ function adapter(
 }
 
 /** Adapter that throws a typed engine failure. */
-function failing(id: string, reason: 'timeout' | 'anti-bot' | 'empty' | 'http' | 'network' | 'transport-timeout' | 'transport-network' | 'transport-abort', hosts?: string[]): EngineAdapter {
+function failing(
+  id: string,
+  reason:
+    | 'timeout'
+    | 'anti-bot'
+    | 'empty'
+    | 'http'
+    | 'network'
+    | 'transport-timeout'
+    | 'transport-network'
+    | 'transport-abort',
+  hosts?: string[],
+): EngineAdapter {
   const impl = async () => {
-    if (reason === 'transport-timeout') throw new ResearchNetworkError('timeout', '请求超时（10000ms）：x');
-    if (reason === 'transport-network') throw new ResearchNetworkError('network', '网络请求失败：x');
+    if (reason === 'transport-timeout')
+      throw new ResearchNetworkError('timeout', '请求超时（10000ms）：x');
+    if (reason === 'transport-network')
+      throw new ResearchNetworkError('network', '网络请求失败：x');
     if (reason === 'transport-abort') throw new ResearchNetworkError('abort', '请求已取消：x');
     throw new EngineUnavailableError(id, reason, `${id}-${reason}`);
   };
@@ -76,16 +94,15 @@ describe('runSearchChain — degrade matrix', () => {
 
   it('timeout on engine 1 → degrades to engine 2 (failure recorded with reason)', async () => {
     const outcome = await runSearchChain('q', config(), {
-      adapters: [
-        failing('bing', 'transport-timeout'),
-        adapter('baidu', async () => hit('baidu')),
-      ],
+      adapters: [failing('bing', 'transport-timeout'), adapter('baidu', async () => hit('baidu'))],
       gate: new EngineGate(0),
       cache: freshCache(),
       signal,
     });
     expect(outcome.engine).toBe('baidu');
-    expect(outcome.failures).toEqual([{ engine: 'bing', reason: 'timeout', detail: '请求超时（10000ms）：x' }]);
+    expect(outcome.failures).toEqual([
+      { engine: 'bing', reason: 'timeout', detail: '请求超时（10000ms）：x' },
+    ]);
   });
 
   it('anti-bot and empty degrade too; engine-specific failures keep their taxonomy', async () => {
@@ -100,7 +117,10 @@ describe('runSearchChain — degrade matrix', () => {
       signal,
     });
     expect(outcome.engine).toBe('ddg');
-    expect(outcome.failures.map((f) => `${f.engine}:${f.reason}`)).toEqual(['bing:anti-bot', 'baidu:empty']);
+    expect(outcome.failures.map((f) => `${f.engine}:${f.reason}`)).toEqual([
+      'bing:anti-bot',
+      'baidu:empty',
+    ]);
   });
 
   it('http-status transport error maps to http; plain Error maps to network', async () => {
@@ -121,7 +141,11 @@ describe('runSearchChain — degrade matrix', () => {
 
   it('ALL engines fail → {hits: [], failures} graceful summary — never throws', async () => {
     const outcome = await runSearchChain('q', config(), {
-      adapters: [failing('bing', 'transport-timeout'), failing('baidu', 'anti-bot'), failing('ddg', 'transport-network')],
+      adapters: [
+        failing('bing', 'transport-timeout'),
+        failing('baidu', 'anti-bot'),
+        failing('ddg', 'transport-network'),
+      ],
       gate: new EngineGate(0),
       cache: freshCache(),
       signal,
@@ -133,6 +157,7 @@ describe('runSearchChain — degrade matrix', () => {
         { engine: 'baidu', reason: 'anti-bot', detail: 'baidu-anti-bot' },
         { engine: 'ddg', reason: 'network', detail: '网络请求失败：x' },
       ],
+      mode: 'sequential',
     });
   });
 
@@ -148,7 +173,10 @@ describe('runSearchChain — degrade matrix', () => {
   });
 
   it('dedups repeated urls within an engine result list', async () => {
-    const dup = [{ title: 'a', url: 'https://x.example.com/1', snippet: '', engine: 'bing' }, { title: 'b', url: 'https://x.example.com/1', snippet: '', engine: 'bing' }];
+    const dup = [
+      { title: 'a', url: 'https://x.example.com/1', snippet: '', engine: 'bing' },
+      { title: 'b', url: 'https://x.example.com/1', snippet: '', engine: 'bing' },
+    ];
     const outcome = await runSearchChain('q', config(), {
       adapters: [adapter('bing', async () => dup)],
       gate: new EngineGate(0),
@@ -175,10 +203,12 @@ describe('runSearchChain — cache', () => {
     let calls = 0;
     const cache = freshCache();
     const deps = {
-      adapters: [adapter('bing', async () => {
-        calls += 1;
-        return hit('bing');
-      })],
+      adapters: [
+        adapter('bing', async () => {
+          calls += 1;
+          return hit('bing');
+        }),
+      ],
       gate: new EngineGate(0),
       cache,
       signal,
@@ -192,41 +222,89 @@ describe('runSearchChain — cache', () => {
     expect(second.hits).toEqual(first.hits);
   });
 
-  it('cache key fingerprint: different searxngUrls → different cache entries', async () => {
+  it('cache key fingerprint: different adapter lists → different cache entries', async () => {
     let calls = 0;
     const cache = freshCache();
-    const deps = {
-      adapters: [adapter('searxng', async () => {
-        calls += 1;
-        return hit('searxng');
-      }, ['searxng.example.com'])],
+    const bingAdapter = adapter('bing', async () => {
+      calls += 1;
+      return hit('bing');
+    }, ['www.bing.com']);
+    const ddgAdapter = adapter('ddg', async () => hit('ddg'), ['html.duckduckgo.com']);
+    const baseDeps = {
       gate: new EngineGate(0),
       cache,
       signal,
     };
-    await runSearchChain('q', config({ searxngUrls: ['https://a.example'] }), deps);
-    await runSearchChain('q', config({ searxngUrls: ['https://b.example'] }), deps);
+    await runSearchChain('q', config({ engineOrder: ['bing'] }), {
+      ...baseDeps,
+      adapters: [bingAdapter],
+    });
+    await runSearchChain('q', config({ engineOrder: ['bing', 'ddg'] }), {
+      ...baseDeps,
+      adapters: [bingAdapter, ddgAdapter],
+    });
     expect(calls).toBe(2); // different fingerprint → real run both times
 
-    await runSearchChain('q', config({ searxngUrls: ['https://b.example'] }), deps);
+    await runSearchChain('q', config({ engineOrder: ['bing', 'ddg'] }), {
+      ...baseDeps,
+      adapters: [bingAdapter, ddgAdapter],
+    });
     expect(calls).toBe(2); // same fingerprint again → cache
   });
 
-  it('searchChainCacheKey excludes API keys (secrets never enter cache keys)', () => {
+  it('cache keys carry the credential GENERATION, never plaintext secrets (root follow-up #2)', () => {
+    // Explicit order makes the stored key legitimately keyed (engineSpecFromConfig
+    // force-enables explicit ids) — the fabricated adapter matches the config.
     const adapters = [adapter('tavily', async () => [])];
-    const a = searchChainCacheKey('q', adapters, config({ tavilyApiKey: 'secret-a' }));
-    const b = searchChainCacheKey('q', adapters, config({ tavilyApiKey: 'secret-b' }));
-    expect(a).toBe(b);
+    const a = searchChainCacheKey(
+      'q',
+      adapters,
+      config({ engineOrder: ['tavily'], tavilyApiKey: 'secret-a' }),
+    );
+    const b = searchChainCacheKey(
+      'q',
+      adapters,
+      config({ engineOrder: ['tavily'], tavilyApiKey: 'secret-b' }),
+    );
+    // Same adapter ids, different account → different cache identity:
+    // rotating a key must never serve the previous account's cached results.
+    expect(a).not.toBe(b);
+    // …and neither key leaks as plaintext.
+    expect(a).not.toContain('secret-a');
+    expect(b).not.toContain('secret-b');
+
+    // Same key material → same identity (stable, cache-friendly).
+    const a2 = searchChainCacheKey(
+      'q',
+      adapters,
+      config({ engineOrder: ['tavily'], tavilyApiKey: 'secret-a' }),
+    );
+    expect(a2).toBe(a);
+
+    // An INERT key (engine not in this chain) does not rotate the identity.
+    const inert = searchChainCacheKey(
+      'q',
+      [adapter('bing', async () => [])],
+      config({ engineOrder: ['bing'], bochaApiKey: 'inert' }),
+    );
+    const inertB = searchChainCacheKey(
+      'q',
+      [adapter('bing', async () => [])],
+      config({ engineOrder: ['bing'], bochaApiKey: 'inert-rotated' }),
+    );
+    expect(inert).toBe(inertB);
   });
 
   it('all-fail outcomes are NOT cached (transient outages must not go sticky)', async () => {
     let calls = 0;
     const cache = freshCache();
     const deps = {
-      adapters: [adapter('bing', async () => {
-        calls += 1;
-        throw new EngineUnavailableError('bing', 'timeout', 'x');
-      })],
+      adapters: [
+        adapter('bing', async () => {
+          calls += 1;
+          throw new EngineUnavailableError('bing', 'timeout', 'x');
+        }),
+      ],
       gate: new EngineGate(0),
       cache,
       signal,
@@ -267,6 +345,77 @@ describe('runSearchChain — cache', () => {
     expect(cache.size).toBe(1);
   });
 
+  // ── 10-11 pools child: waiter-isolated in-flight cancellation ──
+
+  it('one caller aborting does NOT kill the shared run — the other caller keeps the result', async () => {
+    let release!: () => void;
+    const gate = new EngineGate(0);
+    const cache = freshCache();
+    const slow = adapter('bing', async () => {
+      await new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      return hit('bing', 2);
+    });
+    const callerA = runSearchChain('q', config(), { adapters: [slow], gate, cache, signal });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    const controllerB = new AbortController();
+    const callerB = runSearchChain('q', config(), {
+      adapters: [slow],
+      gate,
+      cache,
+      signal: controllerB.signal,
+    });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    controllerB.abort(); // B leaves — A must be unaffected
+    const b = await callerB;
+    expect(b.cancelled).toBe(true);
+    expect(b.hits).toEqual([]);
+    release();
+    const a = await callerA;
+    expect(a.cancelled).toBeUndefined();
+    expect(a.engine).toBe('bing');
+    expect(a.hits.length).toBe(2);
+  });
+
+  it('ALL callers aborting kills the shared run — everyone gets cancelled, nothing is cached', async () => {
+    let release!: () => void;
+    const gate = new EngineGate(0);
+    const cache = freshCache();
+    const slow = adapter('bing', async (q, sig) => {
+      void q;
+      await new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      void sig;
+      return hit('bing');
+    });
+    const controllerA = new AbortController();
+    const controllerB = new AbortController();
+    const callerA = runSearchChain('q', config(), {
+      adapters: [slow],
+      gate,
+      cache,
+      signal: controllerA.signal,
+    });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    const callerB = runSearchChain('q', config(), {
+      adapters: [slow],
+      gate,
+      cache,
+      signal: controllerB.signal,
+    });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    controllerA.abort();
+    controllerB.abort();
+    const [a, b] = await Promise.all([callerA, callerB]);
+    expect(a.cancelled).toBe(true);
+    expect(b.cancelled).toBe(true);
+    expect(cache.size).toBe(0);
+    release(); // let the killed run drain without an unhandled rejection
+    await new Promise((resolve) => setTimeout(resolve, 0));
+  });
+
   it('empty query short-circuits (no adapter runs)', async () => {
     const impl = vi.fn(async () => hit('bing'));
     const outcome = await runSearchChain('   ', config(), {
@@ -292,10 +441,7 @@ describe('runSearchChain — EngineGate + abort', () => {
     };
 
     await runSearchChain('q', config(), {
-      adapters: [
-        failing('bing', 'empty'),
-        adapter('baidu', async () => hit('baidu')),
-      ],
+      adapters: [failing('bing', 'empty'), adapter('baidu', async () => hit('baidu'))],
       gate,
       cache: freshCache(),
       signal,
@@ -333,16 +479,30 @@ describe('describeEngineFailure', () => {
   });
 
   it('ResearchNetworkError maps: timeout→timeout, http-status→http, abort/network→network; unknown → network', () => {
-    expect(describeEngineFailure('b', new ResearchNetworkError('timeout', 't')).reason).toBe('timeout');
-    expect(describeEngineFailure('b', new ResearchNetworkError('http-status', 'h')).reason).toBe('http');
-    expect(describeEngineFailure('b', new ResearchNetworkError('abort', 'a')).reason).toBe('network');
-    expect(describeEngineFailure('b', new Error('boom'))).toEqual({ engine: 'b', reason: 'network', detail: 'boom' });
-    expect(describeEngineFailure('b', 'raw string')).toEqual({ engine: 'b', reason: 'network', detail: 'raw string' });
+    expect(describeEngineFailure('b', new ResearchNetworkError('timeout', 't')).reason).toBe(
+      'timeout',
+    );
+    expect(describeEngineFailure('b', new ResearchNetworkError('http-status', 'h')).reason).toBe(
+      'http',
+    );
+    expect(describeEngineFailure('b', new ResearchNetworkError('abort', 'a')).reason).toBe(
+      'network',
+    );
+    expect(describeEngineFailure('b', new Error('boom'))).toEqual({
+      engine: 'b',
+      reason: 'network',
+      detail: 'boom',
+    });
+    expect(describeEngineFailure('b', 'raw string')).toEqual({
+      engine: 'b',
+      reason: 'network',
+      detail: 'raw string',
+    });
   });
 });
 
 function config(overrides: Partial<SearchConfig> = {}): SearchConfig {
-  return { searxngLocalhostProbe: true, ...overrides };
+  return { ...overrides };
 }
 
 function freshCache(): LruTtlCache<SearchChainOutcome> {

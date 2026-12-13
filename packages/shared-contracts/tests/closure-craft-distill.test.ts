@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
+import { CRAFT_DISTILL_PROGRESS_CHANNEL, desktopIpcSchema } from '../src';
 import {
   CRAFT_DISTILL_PHASES,
-  CRAFT_DISTILL_PROGRESS_CHANNEL,
   CRAFT_DISTILL_STATUSES,
   CRAFT_MERGE_REVIEW_ACTIONS,
   craftClaimExtractionOutputSchema,
@@ -10,8 +10,7 @@ import {
   craftDistillLedgerSchema,
   craftDistillStatsSchema,
   craftMergeReviewSchema,
-  desktopIpcSchema,
-} from '../src';
+} from '../src/server';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // E10.2b Wave 1（W1.3/W1.4/W1.5）：蒸馏管线 schema（切条约束式输出 / 归类两态 /
@@ -50,23 +49,35 @@ describe('craftClaimExtractionOutputSchema — 切条约束式输出', () => {
 
   it('paraRange 引用全局段落号：负数 / 非整数均拒', () => {
     expect(() =>
-      craftClaimExtractionOutputSchema.parse([{ ...SAMPLE_EXTRACTION[0], paraRange: { start: -1, end: 5 } }]),
+      craftClaimExtractionOutputSchema.parse([
+        { ...SAMPLE_EXTRACTION[0], paraRange: { start: -1, end: 5 } },
+      ]),
     ).toThrow();
     expect(() =>
-      craftClaimExtractionOutputSchema.parse([{ ...SAMPLE_EXTRACTION[0], paraRange: { start: 0.5, end: 5 } }]),
+      craftClaimExtractionOutputSchema.parse([
+        { ...SAMPLE_EXTRACTION[0], paraRange: { start: 0.5, end: 5 } },
+      ]),
     ).toThrow();
   });
 
   it('quote / condensed 非空（引文与保义浓缩都是硬底——无锚即丢闸门的输入面）', () => {
-    expect(() => craftClaimExtractionOutputSchema.parse([{ ...SAMPLE_EXTRACTION[0], quote: '' }])).toThrow();
-    expect(() => craftClaimExtractionOutputSchema.parse([{ ...SAMPLE_EXTRACTION[0], condensed: '' }])).toThrow();
+    expect(() =>
+      craftClaimExtractionOutputSchema.parse([{ ...SAMPLE_EXTRACTION[0], quote: '' }]),
+    ).toThrow();
+    expect(() =>
+      craftClaimExtractionOutputSchema.parse([{ ...SAMPLE_EXTRACTION[0], condensed: '' }]),
+    ).toThrow();
   });
 
   it('tags 自由标签：任意字符串维度不受控（R10 红线只约束类目不约束标签）', () => {
     expect(() =>
-      craftClaimExtractionOutputSchema.parse([{ ...SAMPLE_EXTRACTION[0], tags: ['题材:都市', '强度#高', '任意'] }]),
+      craftClaimExtractionOutputSchema.parse([
+        { ...SAMPLE_EXTRACTION[0], tags: ['题材:都市', '强度#高', '任意'] },
+      ]),
     ).not.toThrow();
-    expect(() => craftClaimExtractionOutputSchema.parse([{ ...SAMPLE_EXTRACTION[0], tags: [''] }])).toThrow();
+    expect(() =>
+      craftClaimExtractionOutputSchema.parse([{ ...SAMPLE_EXTRACTION[0], tags: [''] }]),
+    ).toThrow();
   });
 
   it('空数组合法（一份材料零主张——锚定核验后可为空，计数落台账）', () => {
@@ -78,7 +89,11 @@ describe('craftClaimExtractionOutputSchema — 切条约束式输出', () => {
 
 describe('craftCategorizationOutputSchema — 受控词表内选 / pending 提案', () => {
   it('已知词目形态 parse 通过（category + termId + confidence）', () => {
-    const out = craftCategorizationOutputSchema.parse({ category: 'qidaigan', termId: 'term-abcd1234', confidence: 0.9 });
+    const out = craftCategorizationOutputSchema.parse({
+      category: 'qidaigan',
+      termId: 'term-abcd1234',
+      confidence: 0.9,
+    });
     expect(out).toMatchObject({ category: 'qidaigan', termId: 'term-abcd1234' });
   });
 
@@ -92,17 +107,33 @@ describe('craftCategorizationOutputSchema — 受控词表内选 / pending 提�
 
   it('提案形态大类仍受控：doc 级 slug 泄漏 / 自造大类均拒（R2 红线）', () => {
     expect(() =>
-      craftCategorizationOutputSchema.parse({ proposedTerm: { category: 'character', name: 'x' }, confidence: 0.4 }),
+      craftCategorizationOutputSchema.parse({
+        proposedTerm: { category: 'character', name: 'x' },
+        confidence: 0.4,
+      }),
     ).toThrow();
     expect(() =>
-      craftCategorizationOutputSchema.parse({ proposedTerm: { category: '自造大类', name: 'x' }, confidence: 0.4 }),
+      craftCategorizationOutputSchema.parse({
+        proposedTerm: { category: '自造大类', name: 'x' },
+        confidence: 0.4,
+      }),
     ).toThrow();
   });
 
   it('已知形态 termId 格式钉死 + confidence 越界拒', () => {
-    expect(() => craftCategorizationOutputSchema.parse({ category: 'fubi', termId: 'term-xyz', confidence: 0.5 })).toThrow();
     expect(() =>
-      craftCategorizationOutputSchema.parse({ category: 'fubi', termId: 'term-abcd1234', confidence: 1.2 }),
+      craftCategorizationOutputSchema.parse({
+        category: 'fubi',
+        termId: 'term-xyz',
+        confidence: 0.5,
+      }),
+    ).toThrow();
+    expect(() =>
+      craftCategorizationOutputSchema.parse({
+        category: 'fubi',
+        termId: 'term-abcd1234',
+        confidence: 1.2,
+      }),
     ).toThrow();
   });
 });
@@ -111,8 +142,15 @@ describe('craftCategorizationOutputSchema — 受控词表内选 / pending 提�
 
 describe('craftDisputeVerdictOutputSchema — 冲突判定', () => {
   it('两态均要求 reason（无论 dispute 真假——LLM 判断可解释）', () => {
-    expect(() => craftDisputeVerdictOutputSchema.parse({ dispute: true, reason: '两位作者对回报密度结论相反' })).not.toThrow();
-    expect(() => craftDisputeVerdictOutputSchema.parse({ dispute: false, reason: '同一手法不同侧重' })).not.toThrow();
+    expect(() =>
+      craftDisputeVerdictOutputSchema.parse({
+        dispute: true,
+        reason: '两位作者对回报密度结论相反',
+      }),
+    ).not.toThrow();
+    expect(() =>
+      craftDisputeVerdictOutputSchema.parse({ dispute: false, reason: '同一手法不同侧重' }),
+    ).not.toThrow();
     expect(() => craftDisputeVerdictOutputSchema.parse({ dispute: true, reason: '' })).toThrow();
     expect(() => craftDisputeVerdictOutputSchema.parse({ dispute: true })).toThrow();
   });
@@ -155,14 +193,20 @@ describe('craftDistillLedgerSchema — 材料级台账', () => {
 
   it('运行态带相位（四相位全 parse）；终态 phase=null', () => {
     for (const phase of CRAFT_DISTILL_PHASES) {
-      expect(() => craftDistillLedgerSchema.parse(sampleLedger({ status: 'running', phase }))).not.toThrow();
+      expect(() =>
+        craftDistillLedgerSchema.parse(sampleLedger({ status: 'running', phase })),
+      ).not.toThrow();
     }
     expect(() => craftDistillLedgerSchema.parse(sampleLedger({ phase: 'polishing' }))).toThrow();
   });
 
   it('双 hash 格式钉死（原件 + 派生各一枚 sha256）', () => {
-    expect(() => craftDistillLedgerSchema.parse(sampleLedger({ derivedHash: 'not-a-hash' }))).toThrow();
-    expect(() => craftDistillLedgerSchema.parse(sampleLedger({ contentHash: `sha256:${'c'.repeat(63)}` }))).toThrow();
+    expect(() =>
+      craftDistillLedgerSchema.parse(sampleLedger({ derivedHash: 'not-a-hash' })),
+    ).toThrow();
+    expect(() =>
+      craftDistillLedgerSchema.parse(sampleLedger({ contentHash: `sha256:${'c'.repeat(63)}` })),
+    ).toThrow();
   });
 
   it('stats 计数非负整数；camelCase 键必填（snake_case 换算归 W2 行映射）', () => {
@@ -183,8 +227,12 @@ describe('craftDistillLedgerSchema — 材料级台账', () => {
     const noNoCategory = { ...SAMPLE_STATS } as Record<string, unknown>;
     delete noNoCategory.droppedNoCategory;
     expect(() => craftDistillStatsSchema.parse(noNoCategory)).toThrow();
-    expect(() => craftDistillStatsSchema.parse({ ...SAMPLE_STATS, droppedNoCategory: -1 })).toThrow();
-    expect(() => craftDistillStatsSchema.parse({ ...SAMPLE_STATS, droppedMalformed: 0.5 })).toThrow();
+    expect(() =>
+      craftDistillStatsSchema.parse({ ...SAMPLE_STATS, droppedNoCategory: -1 }),
+    ).toThrow();
+    expect(() =>
+      craftDistillStatsSchema.parse({ ...SAMPLE_STATS, droppedMalformed: 0.5 }),
+    ).toThrow();
   });
 
   it('error / distilledAt nullable（never-throws 失败态落台账 / 未完成 null）', () => {
@@ -228,13 +276,17 @@ describe('craftMergeReviewSchema — 并排对比任务', () => {
     for (const action of CRAFT_MERGE_REVIEW_ACTIONS) {
       expect(() =>
         craftMergeReviewSchema.parse(
-          sampleReview({ resolution: { action, resolvedAt: '2026-09-05T12:00:00.000Z', note: null } }),
+          sampleReview({
+            resolution: { action, resolvedAt: '2026-09-05T12:00:00.000Z', note: null },
+          }),
         ),
       ).not.toThrow();
     }
     expect(() =>
       craftMergeReviewSchema.parse(
-        sampleReview({ resolution: { action: 'skip', resolvedAt: '2026-09-05T12:00:00.000Z', note: null } }),
+        sampleReview({
+          resolution: { action: 'skip', resolvedAt: '2026-09-05T12:00:00.000Z', note: null },
+        }),
       ),
     ).toThrow();
   });
@@ -248,7 +300,9 @@ describe('craftMergeReviewSchema — 并排对比任务', () => {
 
   it('id 格式钉死：reviewId mrev-<12hex> / existingCardId card-<12hex>', () => {
     expect(() => craftMergeReviewSchema.parse(sampleReview({ reviewId: 'mrev-abc' }))).toThrow();
-    expect(() => craftMergeReviewSchema.parse(sampleReview({ existingCardId: 'card-abc' }))).toThrow();
+    expect(() =>
+      craftMergeReviewSchema.parse(sampleReview({ existingCardId: 'card-abc' })),
+    ).toThrow();
   });
 
   it('newClaim.category 受控 13 类（doc 级 slug 拒）', () => {
@@ -270,18 +324,26 @@ describe('craftMergeReviewSchema — 并排对比任务', () => {
       ),
     ).not.toThrow();
     expect(() =>
-      craftMergeReviewSchema.parse(sampleReview({ disputeHint: { dispute: false, reason: '同一手法不同侧重' } })),
+      craftMergeReviewSchema.parse(
+        sampleReview({ disputeHint: { dispute: false, reason: '同一手法不同侧重' } }),
+      ),
     ).not.toThrow();
     // 坏形态拒：reason 空 / 缺 dispute / hint 非对象。
     expect(() =>
       craftMergeReviewSchema.parse(sampleReview({ disputeHint: { dispute: true, reason: '' } })),
     ).toThrow();
-    expect(() => craftMergeReviewSchema.parse(sampleReview({ disputeHint: { reason: '缺 dispute' } }))).toThrow();
+    expect(() =>
+      craftMergeReviewSchema.parse(sampleReview({ disputeHint: { reason: '缺 dispute' } })),
+    ).toThrow();
     expect(() => craftMergeReviewSchema.parse(sampleReview({ disputeHint: '疑似分歧' }))).toThrow();
   });
   it('newClaim additive 三字段（E10.3b W7——decon 实例经并排裁决不丢身份）：缺省合法（10.2 语义零迁移）/ 在场形整 / 坏形拒', () => {
     // 缺省 = 10.2 蒸馏语义（doc_claim），旧行零迁移。
     const baseline = craftMergeReviewSchema.parse(sampleReview());
+    expect(baseline.newClaim.evidenceKind).toBeUndefined();
+    if (baseline.newClaim.evidenceKind === 'media') {
+      throw new Error('expected text newClaim');
+    }
     expect(baseline.newClaim.originKind).toBeUndefined();
     expect(baseline.newClaim.bookTitle).toBeUndefined();
     expect(baseline.newClaim.evidence).toBeUndefined();
@@ -297,6 +359,10 @@ describe('craftMergeReviewSchema — 并排对比任务', () => {
       },
     };
     const parsed = craftMergeReviewSchema.parse(sampleReview({ newClaim: deconClaim }));
+    expect(parsed.newClaim.evidenceKind).toBeUndefined();
+    if (parsed.newClaim.evidenceKind === 'media') {
+      throw new Error('expected text newClaim');
+    }
     expect(parsed.newClaim.originKind).toBe('decon_instance');
     expect(parsed.newClaim.bookTitle).toBe('拆书来源小说');
     expect(parsed.newClaim.evidence?.level).toBe('strong');
@@ -308,12 +374,16 @@ describe('craftMergeReviewSchema — 并排对比任务', () => {
     ).toThrow();
     expect(() =>
       craftMergeReviewSchema.parse(
-        sampleReview({ newClaim: { ...deconClaim, evidence: { ...deconClaim.evidence, anchors: [] } } }),
+        sampleReview({
+          newClaim: { ...deconClaim, evidence: { ...deconClaim.evidence, anchors: [] } },
+        }),
       ),
     ).toThrow();
     expect(() =>
       craftMergeReviewSchema.parse(
-        sampleReview({ newClaim: { ...deconClaim, evidence: { ...deconClaim.evidence, derivedHash: 'md5:x' } } }),
+        sampleReview({
+          newClaim: { ...deconClaim, evidence: { ...deconClaim.evidence, derivedHash: 'md5:x' } },
+        }),
       ),
     ).toThrow();
   });
@@ -336,7 +406,9 @@ describe('craftMergeReviewSchema — 并排对比任务', () => {
     }
     // 越枚举拒（unspecified 不入讲法级——absent 表达）。
     expect(() =>
-      craftMergeReviewSchema.parse(sampleReview({ newClaim: { ...tieredClaim, originTier: 'unspecified' } })),
+      craftMergeReviewSchema.parse(
+        sampleReview({ newClaim: { ...tieredClaim, originTier: 'unspecified' } }),
+      ),
     ).toThrow();
   });
 });
@@ -372,6 +444,8 @@ describe('craft:* IPC 契约 — desktopIpcSchema channel 枚举', () => {
 
   it('push 通道 craft:distill-progress 不进 enum（mirror material:changed 先例——名单源 channels.ts）', () => {
     expect(CRAFT_DISTILL_PROGRESS_CHANNEL).toBe('craft:distill-progress');
-    expect(desktopIpcSchema.safeParse({ channel: CRAFT_DISTILL_PROGRESS_CHANNEL }).success).toBe(false);
+    expect(desktopIpcSchema.safeParse({ channel: CRAFT_DISTILL_PROGRESS_CHANNEL }).success).toBe(
+      false,
+    );
   });
 });

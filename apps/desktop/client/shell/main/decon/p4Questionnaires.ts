@@ -7,7 +7,7 @@ import {
   DECON_TRANSITION_TYPES,
   type DeconCraftDimensionId,
   type DeconDimensionId,
-} from '@orison/shared-contracts';
+} from '@closure/shared-contracts';
 
 // ── E10.3b（task 09-05）W3a：P4 手艺层问题单（纯函数 prompt 构建器——B 的文学内容面）──
 //
@@ -90,15 +90,18 @@ export const DECON_TRANSITION_VOCAB: readonly DeconVocabEntry[] = zipVocab(DECON
 ]);
 
 /** 情绪动态 7 拍（词形 = 契约 DECON_EMOTIONAL_BEATS）。 */
-export const DECON_EMOTIONAL_BEAT_VOCAB: readonly DeconVocabEntry[] = zipVocab(DECON_EMOTIONAL_BEATS, [
-  '两难与来回撕扯',
-  '事件推着情绪往前走',
-  '情绪走高、渐入爽感',
-  '情绪压低、积蓄憋屈',
-  '先扬后抑或先抑后扬的波动',
-  '倒计时、数量、距离带来的持续紧张感',
-  '一步比一步紧的阶梯式加码',
-]);
+export const DECON_EMOTIONAL_BEAT_VOCAB: readonly DeconVocabEntry[] = zipVocab(
+  DECON_EMOTIONAL_BEATS,
+  [
+    '两难与来回撕扯',
+    '事件推着情绪往前走',
+    '情绪走高、渐入爽感',
+    '情绪压低、积蓄憋屈',
+    '先扬后抑或先抑后扬的波动',
+    '倒计时、数量、距离带来的持续紧张感',
+    '一步比一步紧的阶梯式加码',
+  ],
+);
 
 /** 剧情段四相位（词形 = 契约 DECON_PLOT_PHASES——单元四步的情绪相位）。 */
 export const DECON_PLOT_PHASE_VOCAB: readonly DeconVocabEntry[] = zipVocab(DECON_PLOT_PHASES, [
@@ -184,10 +187,19 @@ export const DECON_OBSTACLE_TYPES: readonly DeconVocabEntry[] = [
 /** 剧情线 5 族（原文核对原理 txt:899-933、1084-1088——子型记入 gloss）。 */
 export const DECON_PLOT_LINE_FAMILIES: readonly DeconVocabEntry[] = [
   { value: '持续线', gloss: '主线的延续方式——递进连续、目标转续、搁置断续、悬疑拼续' },
-  { value: '前提线', gloss: '为主线的解决提前铺条件——信息前提、能力前提、工具前提、任务前提、条件前提' },
-  { value: '延时线', gloss: '把目标暂时挂起、垫节奏——信息延迟、前提延迟、任务延迟、阶梯延迟、拼图延迟' },
+  {
+    value: '前提线',
+    gloss: '为主线的解决提前铺条件——信息前提、能力前提、工具前提、任务前提、条件前提',
+  },
+  {
+    value: '延时线',
+    gloss: '把目标暂时挂起、垫节奏——信息延迟、前提延迟、任务延迟、阶梯延迟、拼图延迟',
+  },
   { value: '伏笔线', gloss: '提前埋、关键时刻回收——信息解决、规则解决、工具解决' },
-  { value: '支线', gloss: '单元事件补充色彩与节奏——情感支线、职业支线、日常支线、成长支线、工具支线' },
+  {
+    value: '支线',
+    gloss: '单元事件补充色彩与节奏——情感支线、职业支线、日常支线、成长支线、工具支线',
+  },
 ];
 
 /** 线路组织 3 法（原文核对原理 txt:934-958、1081）。 */
@@ -274,7 +286,10 @@ export const DECON_CONTRAST_AXES: readonly DeconVocabEntry[] = [
 /** 获客漏斗四件（R2 维 1 + wuhang 提问族轴）。 */
 export const DECON_FUNNEL_AXES: readonly DeconVocabEntry[] = [
   { value: '耐心值', gloss: '读者肯继续读的意愿余额——消耗在无聊与困惑上，补充在小爽点与期待上' },
-  { value: '开篇任务清单', gloss: '开篇章要完成的任务（记住主角、看到处境、看到亮点、看到冲突、知道书讲什么）' },
+  {
+    value: '开篇任务清单',
+    gloss: '开篇章要完成的任务（记住主角、看到处境、看到亮点、看到冲突、知道书讲什么）',
+  },
   { value: '承诺-兑现', gloss: '书名简介立的承诺与开篇兑现程度的对照' },
   { value: '黄金三章', gloss: '开篇前三章决定读者去留的窗口' },
 ];
@@ -345,21 +360,22 @@ export type DeconP4Granularity = 'chapter' | 'arc';
  * min(12, 章数) 章）；wenbi 的章面 = 抽查面（deep 档主战场在 P5 名场面细批）；书级面
  * （huoke/jiegou/shijieguan）住 P5 读法注入——不建 unit='all' 的 pass 行（契约同源）。
  */
-export const DECON_P4_GRANULARITY: Readonly<Record<DeconCraftDimensionId, readonly DeconP4Granularity[]>> =
-  {
-    huoke: ['chapter'],
-    qidaigan: ['chapter', 'arc'],
-    jiegou: ['arc'],
-    renshe: ['arc'],
-    shijieguan: ['arc'],
-    qingxu: ['chapter', 'arc'],
-    wenbi: ['chapter'],
-    zaogeng: ['chapter', 'arc'],
-    xinxicha: ['chapter', 'arc'],
-    shijian: ['chapter', 'arc'],
-    fubi: ['arc'],
-    duizhao: ['arc'],
-  };
+export const DECON_P4_GRANULARITY: Readonly<
+  Record<DeconCraftDimensionId, readonly DeconP4Granularity[]>
+> = {
+  huoke: ['chapter'],
+  qidaigan: ['chapter', 'arc'],
+  jiegou: ['arc'],
+  renshe: ['arc'],
+  shijieguan: ['arc'],
+  qingxu: ['chapter', 'arc'],
+  wenbi: ['chapter'],
+  zaogeng: ['chapter', 'arc'],
+  xinxicha: ['chapter', 'arc'],
+  shijian: ['chapter', 'arc'],
+  fubi: ['arc'],
+  duizhao: ['arc'],
+};
 
 // ── 问题单拼装（内部）──
 
@@ -404,7 +420,8 @@ function buildChapterQuestionnaire(dim: DeconCraftDimensionId): string {
       return assembleQuestionnaire({
         dim,
         face: '开篇章级',
-        purpose: '获客漏斗的开篇章面：新读者点进来、决定追不追，就看开头这几章——站在新读者的第一印象角度拆。',
+        purpose:
+          '获客漏斗的开篇章面：新读者点进来、决定追不追，就看开头这几章——站在新读者的第一印象角度拆。',
         usage:
           '输入用法：本章是开篇章之一（全书开头的若干章）。结合输入里附的本章正文（带段落号标记）、本章事实提取与本章打标解读；书名和简介在输入的材料信息里带了才对照，没带就只看正文。',
         questions: [
@@ -459,7 +476,8 @@ function buildChapterQuestionnaire(dim: DeconCraftDimensionId): string {
       return assembleQuestionnaire({
         dim,
         face: '章级抽查',
-        purpose: '文笔与画面感的章级抽查面：看作者写具体段落的功夫——同一处内容为什么这么写而不那么写。',
+        purpose:
+          '文笔与画面感的章级抽查面：看作者写具体段落的功夫——同一处内容为什么这么写而不那么写。',
         usage: CHAPTER_USAGE,
         questions: [
           '信息展现选型：本章几处关键信息的给出方式各是哪一法？为什么这处信息选这种方式给——换成别的方式会丢什么？',
@@ -492,7 +510,8 @@ function buildChapterQuestionnaire(dim: DeconCraftDimensionId): string {
       return assembleQuestionnaire({
         dim,
         face: '章级',
-        purpose: '信息控制的章级面：看作者在本章怎么安排谁知道什么——读者、主角、其他人物各自的信息位置。',
+        purpose:
+          '信息控制的章级面：看作者在本章怎么安排谁知道什么——读者、主角、其他人物各自的信息位置。',
         usage: CHAPTER_USAGE,
         questions: [
           '信息差解读（核心）：本章事实提取里标好的各处信息差分别是哪一型？作者用这型落差拿到了什么——期待、悬念还是看戏的爽感？只解读既有标注，不要自己重新标注。',
@@ -645,7 +664,8 @@ function buildArcQuestionnaire(dim: DeconCraftDimensionId): string {
       return assembleQuestionnaire({
         dim,
         face: '弧级（读者知识曲线）',
-        purpose: '信息控制的弧级面：沿各章概要走一遍读者的知识曲线，看作者怎么经营「读者比角色多知道什么、少知道什么」。',
+        purpose:
+          '信息控制的弧级面：沿各章概要走一遍读者的知识曲线，看作者怎么经营「读者比角色多知道什么、少知道什么」。',
         usage: ARC_USAGE,
         questions: [
           '读者知识曲线：沿弧内各章概要逐章过——每章末读者比主角多知道什么、少知道什么？曲线的高点（读者知道最多时）和交叉点（主角追上读者认知时）各在哪？作者拿这些落差做了什么（攒悬念、攒爽感、带偏方向）？',
@@ -662,7 +682,8 @@ function buildArcQuestionnaire(dim: DeconCraftDimensionId): string {
       return assembleQuestionnaire({
         dim,
         face: '弧级（频率面）',
-        purpose: '时间的弧级面（以重讲频率为主）：看这一弧里哪些事被讲了几遍、跳过了什么、时间跨度怎么管。',
+        purpose:
+          '时间的弧级面（以重讲频率为主）：看这一弧里哪些事被讲了几遍、跳过了什么、时间跨度怎么管。',
         usage: ARC_USAGE,
         questions: [
           '重讲盘点：本弧哪些事被讲了不止一遍（沿各章概要找同一事件的多次出现）？每次重讲的取景差在哪（换视角、只补一角新信息、纯强调）？重讲是在攒拼图还是在抬情绪？',
@@ -676,7 +697,8 @@ function buildArcQuestionnaire(dim: DeconCraftDimensionId): string {
       return assembleQuestionnaire({
         dim,
         face: '弧级',
-        purpose: '伏笔形态学的弧级面：本维核心任务是把埋下的伏笔逐条配对——形态、收法、隔距，回收点必须指得到。',
+        purpose:
+          '伏笔形态学的弧级面：本维核心任务是把埋下的伏笔逐条配对——形态、收法、隔距，回收点必须指得到。',
         usage: ARC_USAGE,
         questions: [
           '埋收配对（核心）：把截至本弧埋下的伏笔逐条配对——每条什么形态、怎么收（明收——直接点破；暗收——不点破、融进剧情）、隔距多少（埋到收隔了几章、大约多少字）。每条「已回收」结论的 evidence 必须包含回收点的原文位置——只指得出埋点、指不出回收点的，归到未回收清单，不要当成已回收来讲；',
@@ -735,7 +757,9 @@ export function buildDeconP4SystemPrompt(input: DeconP4SystemPromptInput): strin
       ? buildChapterQuestionnaire(input.dimensionId)
       : buildArcQuestionnaire(input.dimensionId);
   const outputContract =
-    input.granularity === 'chapter' ? DECON_P4_CHAPTER_OUTPUT_CONTRACT : DECON_P4_ARC_OUTPUT_CONTRACT;
+    input.granularity === 'chapter'
+      ? DECON_P4_CHAPTER_OUTPUT_CONTRACT
+      : DECON_P4_ARC_OUTPUT_CONTRACT;
   return [DECON_P4_STANCE_PROMPT, questionnaire, outputContract].join('\n\n');
 }
 
@@ -769,7 +793,8 @@ export function buildDeconP4BookQuestionnaire(dimensionId: DeconP4BookDimensionI
         dim,
         face: '书级（读法注入）',
         purpose: '结构与多线的书级面：全书骨架判定 + 核心节奏公式独立产出 + 换地图全书盘点。',
-        usage: '输入用法：结合输入里附的弧级概要聚合与全书计量统计（章字数、剧情段切分、各弧统计）。',
+        usage:
+          '输入用法：结合输入里附的弧级概要聚合与全书计量统计（章字数、剧情段切分、各弧统计）。',
         questions: [
           '整体结构判定：全书属于哪种结构式？混合的话各占多少、怎么拼接？',
           '全书骨架：起结框架（全书从什么起、到什么结）；冷热节奏分半（前半后半的节奏对比、在哪一章换挡）；固定调度模式全书盘点（贯穿全书的重复调度有哪些）；',

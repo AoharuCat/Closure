@@ -1,54 +1,28 @@
 /**
- * Agent 对话图片附件的 generate 缝统一处理（task 09-01 B3 / dogfood #45，design §2.3）。
- *
- * agent 侧 messagesToPayload 把带图 user 消息组为**指针 parts**（`{type:'image',
- * image:{path, b64hash, projectPath?}}`，path=项目相对路径——agent 是纯编排层零 FS
- * （ADR-2），线上指针非 b64；projectPath = CR-001b 决议 b 的可选精确项目根）。本模块是
- * 指针的 shell 侧半边：handleGenerateText / handleGenerateTextStream 在 resolveModel
- * 之后第一件事调 {@link resolveImageParts}，对每枚指针 part：
- *
- *   1. **读盘**（CR-001b）：指针带 `projectPath` → **精确项目根**解析（buildProjectPath +
- *      assertWithinProject，不扫注册库；**精确指针失效即失效**——项目不存在/文件缺失直接
- *      降级，不回退扫描）；缺席 → 机器项目注册库候选根扫描（generate 载荷不携带项目
- *      身份），优先 b64hash（落盘字节 sha256）命中（跨项目同名消歧 + 陈旧指针检测），
- *      无命中回退唯一/首个存在匹配（warn 可查）。
- *   2. **`prepareVisionImage` 归一**（5MB 闸 / 长边 1568 / magic-byte mime 校正，
- *      never-throws——visionAnalysis 既有内核，不复制逻辑）。🔑 复查 M1：归一在直传与
- *      转述**两路共用**——渲染层 10MB 进件闸与 Anthropic 每图 5MB 硬限之间有 5-10MB
- *      窗口，跳过归一的大图直传必 400。
- *   3. `resolvedModel.vision === true`（B1 registry 派生标记）→ part 改写为 b64 形态
- *      `{type:'image', image:{b64Json, mimeType}}`（协议层 OpenAI/Anthropic 双格式已通）。
- *   4. 否则 **visionModel sidecar 串行转述**（API 并发纪律）：miss 时 mirror
- *      runVisionAnalysis 三层派发形态——未配 visionModel → 降级文本（**绝不盲试主文本
- *      模型**——中转站静默剥图 = 幻觉红线）；成功 → part 替换为 `[图片转述] …` 文本。
- *   5. **归一缓存（CR-019，R2.5/D-E）**：key = sha256(归一后字节) → `{b64, mimeType,
- *      transcription?}`（直传/转述两路同条目共享，模型切换互复用）；另有指针身份
- *      （relPath|b64hash）→ 归一哈希的二级映射——历史每轮全量重放**零读盘/零哈希/零归一**。
- *      进程内存级，盘缓存 Deferred。旧「纯 string 转述文本」值形态随 CR-019 整体替换——
- *      缓存无持久化，不存在跨版本旧值，零迁移。
- *   6. **CR-007**：调用方 AbortSignal 贯穿转述 generateText（停止钮对转述生效），转述
- *      调用独立包 600s 硬上限（{@link IMAGE_RELAY_CEILING_MS}——挂死端点有界失败）。
- *   7. **CR-003a**：转述车道每图开始/完成各广播一次 `image-relay-progress`
- *      `{current, total}`（agentIpc 注入全窗 webContents.send；直传路/缓存全命中不发）。
- *
- * NEVER throws：任何单图失败降级为占位文本 part，消息继续流（B 波 fail-friendly 契约）。
- * 无图快径：messages 引用原样返回，调用方零重打包（既有载荷逐字节不变）。
- *
- * 依赖注入（防环，depcruise no-circular）：本模块被 modelGatewayIpc 静态引入，而
- * visionAnalysis（prepareImage）、modelGatewayIpc（resolveModelRef）、configIpc
- * （readModelConfig——configIpc→db indexers→modelGatewayIpc 亦成环）都在环上，故三者
- * 全部经 {@link installAgentImagePartsCore} 由 agentIpc 注册期装配（mirror setGenerateTextFn
- * 注入形态）。其余依赖（model-protocols / projectIpcHelpers）为叶子，静态引入。读盘/归一
- * 在主进程同步做：单图 ≤10MB 量级 + 1568 长边归一毫秒级，可接受（未观察到卡顿风险，
- * 未做 setImmediate 分片）。
+ * Shell-owned image preparation for both text gateway paths.
+ * Native input carries content locators; the admitted in-process preparation
+ * context proves the original task and actual held host attempt. A nonvision
+ * target relays through the host's frozen vision assignment in the same domain.
+ * Native source/authority/cancellation failures propagate before physical I/O.
+ * Unassociated images may degrade, but never dispatch a parentless paid relay.
  */
 import { createHash } from 'node:crypto';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readFileSync, statSync } from 'node:fs';
 import path from 'node:path';
-import type { ModelConfig, ModelRef, ResolvedModel, TextGenerationResponse } from '@orison/shared-contracts';
-import { generateText } from '@orison/model-protocols';
+import type {
+  ModelConfig,
+  ModelRef,
+  PiNativePreparationWitness,
+  ResolvedModel,
+  TextGenerationRequest,
+  TextGenerationResponse,
+} from '@closure/shared-contracts';
+import { foldPathForDenyOrKey, isCliProtocol } from '@closure/shared-contracts';
+import { ProtocolCapabilityError, ProtocolSchemaError } from '@closure/model-protocols';
+import type { PiTextCarrierContext } from '../runtime/piDurable/piTextCarrier';
 import { buildProjectPath, mimeTypeFromExt } from './projectIpcHelpers';
 import { getLogger } from '../logger';
+import { NATIVE_ORIGINAL_IMAGE_BYTES } from '../research/imagePayloadLimits';
 
 /**
  * prepareVisionImage（visionAnalysis）返回形态的本地结构镜像——防环不 import 原模块；
@@ -64,8 +38,6 @@ export const IMAGE_RELAY_PROMPT =
 
 /** 转述文本 part 前缀（与 B2 指针块 `[图片引用 · name]` 对应的图义文本锚）。 */
 const RELAY_TEXT_PREFIX = '[图片转述] ';
-
-const NOT_CONFIGURED_REASON = '未配置识图模型，可在设置「研究与视觉」配置';
 
 /**
  * CR-007：转述 generateText 调用的硬总时长上限（ms）——mirror modelGatewayIpc 的
@@ -107,11 +79,21 @@ function errMsg(err: unknown): string {
  */
 interface PointerImagePart {
   type: 'image';
-  image: { path: string; b64hash: string; projectPath?: string };
+  image: {
+    path: string;
+    b64hash: string;
+    projectPath?: string;
+    expectedBytes?: number;
+    nativeParentBusinessId?: string;
+  };
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null;
+}
+
+function sameProjectPath(left: string, right: string): boolean {
+  return foldPathForDenyOrKey(path.resolve(left)) === foldPathForDenyOrKey(path.resolve(right));
 }
 
 /**
@@ -143,7 +125,6 @@ function isMalformedImagePart(part: unknown): boolean {
 interface PreparedImageCacheEntry {
   b64: string;
   mimeType: string;
-  transcription?: string;
 }
 
 /**
@@ -169,8 +150,19 @@ const pointerPreparedKey = new Map<string, string>();
  * error 日志（wiring 由 agentIpcStreamDispatch.test 钉死，不会静默）。
  */
 export interface AgentImagePartsCore {
+  /** The host derives the original request and frozen vision assignment from this admitted witness. */
+  nativeRelay?: (input: {
+    projectPath: string;
+    witness: PiNativePreparationWitness;
+    imageHash: string;
+    targetRef: ModelRef;
+    request: TextGenerationRequest;
+    signal: AbortSignal;
+  }) => Promise<TextGenerationResponse>;
   /** 字节归一（5MB/1568/magic-byte mime，never-throws）。生产 = visionAnalysis.prepareVisionImage。 */
   prepareImage(imageB64: string, declaredMimeType: string): PreparedImageInput;
+  /** Validation-only preparation for an admitted native CLI vision target. */
+  prepareOriginalImage?(imageB64: string, declaredMimeType: string): PreparedImageInput;
   /** ModelRef → ResolvedModel（visionModel 转述用）。生产 = modelGatewayIpc.resolveModel。 */
   resolveModelRef(ref: ModelRef, config: ModelConfig): ResolvedModel;
   /** 读模型配置（visionModel 判定）。生产 = configIpc.readModelConfigFromDisk。 */
@@ -193,6 +185,9 @@ export function installAgentImagePartsCore(next: AgentImagePartsCore): void {
 export function __getAgentImagePartsCoreForTest(): AgentImagePartsCore | null {
   return core;
 }
+export function __setAgentImagePartsCoreForTest(next: AgentImagePartsCore | null): void {
+  core = next;
+}
 
 /** 测试缝：清归一/转述缓存（用例间独立断言缓存命中/未命中与调用计数）。 */
 export function __clearImageRelayCacheForTest(): void {
@@ -200,11 +195,33 @@ export function __clearImageRelayCacheForTest(): void {
   pointerPreparedKey.clear();
 }
 
+/** A frozen role selection is local to its exact target, not global model metadata. */
+export function assertImageTargetKnown(
+  model: Pick<ResolvedModel, 'keyId' | 'modelId' | 'vision'>,
+  directVisionModel?: ModelRef,
+): void {
+  const direct =
+    directVisionModel !== undefined &&
+    directVisionModel.keyId === model.keyId &&
+    directVisionModel.modelId === model.modelId;
+  if (direct && model.vision === false)
+    throw new ProtocolCapabilityError('native image: declared-nonvision-target');
+  if (model.vision === undefined && !direct) {
+    throw new ProtocolCapabilityError(
+      'native image: model-vision-unverified — declare image capability in Settings or select a known vision model',
+    );
+  }
+}
+
 // ── 字节解析（项目根定位 + 指纹校验） ──
 
 type BytesResult = { ok: true; buffer: Buffer } | { ok: false; reason: string };
 
-async function resolveImageBytes(relPath: string, b64hash: string, projectDirs: string[]): Promise<BytesResult> {
+async function resolveImageBytes(
+  relPath: string,
+  b64hash: string,
+  projectDirs: string[],
+): Promise<BytesResult> {
   const wantHash = b64hash.trim().toLowerCase();
   // 只留首个存在匹配的字节（多候选不再逐个持有——同路径 10MB 图 × N 项目的病态面）。
   let fallback: Buffer | null = null;
@@ -254,7 +271,12 @@ async function resolveImageBytes(relPath: string, b64hash: string, projectDirs: 
  * miss（盘上字节被外部改动）mirror 扫描路存在匹配语义：warn + 用现存字节（精确根落点
  * 唯一，无跨项目消歧需求）。never-throws。
  */
-function resolveImageBytesPrecise(projectPath: string, relPath: string, b64hash: string): BytesResult {
+function resolveImageBytesPrecise(
+  projectPath: string,
+  relPath: string,
+  b64hash: string,
+  maxBytes?: number,
+): BytesResult {
   const wantHash = b64hash.trim().toLowerCase();
   if (!existsSync(projectPath)) {
     return { ok: false, reason: `项目目录不存在（${projectPath}）` };
@@ -270,7 +292,11 @@ function resolveImageBytesPrecise(projectPath: string, relPath: string, b64hash:
   }
   let bytes: Buffer;
   try {
+    if (maxBytes !== undefined && statSync(absPath).size > maxBytes)
+      return { ok: false, reason: 'original image byte limit exceeded' };
     bytes = readFileSync(absPath);
+    if (maxBytes !== undefined && bytes.length > maxBytes)
+      return { ok: false, reason: 'original image byte limit exceeded' };
   } catch (err) {
     return { ok: false, reason: `图片读取失败（${errMsg(err)}）` };
   }
@@ -291,7 +317,9 @@ async function defaultListProjectDirs(): Promise<string[]> {
   try {
     const { listProjects } = await import('../db/projectRepository');
     return listProjects()
-      .filter((p): p is typeof p & { path: string } => typeof p.path === 'string' && p.path.length > 0)
+      .filter(
+        (p): p is typeof p & { path: string } => typeof p.path === 'string' && p.path.length > 0,
+      )
       .map((p) => p.path);
   } catch {
     return [];
@@ -302,7 +330,6 @@ async function defaultListProjectDirs(): Promise<string[]> {
 
 type RelayOutcome =
   | { ok: true; description: string }
-  | { ok: false; kind: 'not-configured' }
   | { ok: false; kind: 'failed'; message: string };
 
 /**
@@ -314,7 +341,9 @@ type RelayOutcome =
 function relaySignalWithCeiling(outer: AbortSignal | undefined, ms: number): AbortSignal {
   const controller = new AbortController();
   const fire = () => {
-    controller.abort(new DOMException('image relay generation exceeded its total ceiling', 'TimeoutError'));
+    controller.abort(
+      new DOMException('image relay generation exceeded its total ceiling', 'TimeoutError'),
+    );
   };
   const timer = setTimeout(fire, ms);
   (timer as { unref?: () => void }).unref?.();
@@ -338,56 +367,47 @@ function relaySignalWithCeiling(outer: AbortSignal | undefined, ms: number): Abo
 async function relayImageDescription(
   b64Json: string,
   mimeType: string,
-  coreFns: Pick<AgentImagePartsCore, 'resolveModelRef' | 'readModelConfig'>,
+  coreFns: Pick<AgentImagePartsCore, 'nativeRelay'>,
   signal: AbortSignal | undefined,
+  preparation: PiTextCarrierContext['preparation'],
+  imageHash: string,
+  targetRef: ModelRef,
 ): Promise<RelayOutcome> {
-  // CR-007：已取消的 run 不再发起识图调用（主调用随后同样以取消收场）。
-  if (signal?.aborted) {
-    return { ok: false, kind: 'failed', message: '生成已取消' };
+  if (preparation === undefined || preparation.kind === 'compaction-summary') {
+    return { ok: false, kind: 'failed', message: '缺少已准入的原生图片准备上下文' };
   }
-  let config: ModelConfig;
-  try {
-    config = coreFns.readModelConfig();
-  } catch (err) {
-    return { ok: false, kind: 'failed', message: `读取模型配置失败（${errMsg(err)}）` };
-  }
-  // R9b 红线 mirror（runVisionAnalysis :198-199）：未配 visionModel 绝不盲试主文本模型
-  //（中转站静默剥 image part = 幻觉，不是降级）→ 调用方替换为降级说明文本。
-  if (!config.visionModel) {
-    return { ok: false, kind: 'not-configured' };
-  }
-  let resolved: ResolvedModel;
-  try {
-    resolved = coreFns.resolveModelRef(config.visionModel, config);
-  } catch (err) {
-    return { ok: false, kind: 'failed', message: `识图模型配置无法解析（${errMsg(err)}）` };
-  }
-  try {
-    const response: TextGenerationResponse = await generateText(
-      resolved,
+  if (signal?.aborted) throw new ProtocolSchemaError('native image relay: aborted');
+  if (coreFns.nativeRelay === undefined)
+    throw new ProtocolSchemaError('native image relay: attachment-unconfigured');
+  await preparation.assertCurrent();
+  const request: TextGenerationRequest = {
+    model: targetRef.modelId,
+    taskType: 'vision-relay',
+    messages: [
       {
-        model: resolved.modelId,
-        // 09-12 usage-panel：识图转述 = vision-relay 流程标签（design §0 表）。
-        taskType: 'vision-relay',
-        messages: [{
-          role: 'user',
-          content: [
-            { type: 'text' as const, text: IMAGE_RELAY_PROMPT },
-            { type: 'image' as const, image: { b64Json, mimeType } },
-          ],
-        }],
+        role: 'user',
+        content: [
+          { type: 'text', text: IMAGE_RELAY_PROMPT },
+          { type: 'image', image: { b64Json, mimeType } },
+        ],
       },
-      // CR-007：signal 贯穿（停止钮生效）+ 600s 硬上限（挂死端点有界失败）。
-      { signal: relaySignalWithCeiling(signal, IMAGE_RELAY_CEILING_MS) },
-    );
-    const description = (response.text ?? '').trim();
-    if (!description) {
-      return { ok: false, kind: 'failed', message: '识图模型返回了空回复' };
-    }
-    return { ok: true, description };
-  } catch (err) {
-    return { ok: false, kind: 'failed', message: errMsg(err) };
-  }
+    ],
+  };
+  const response = await coreFns.nativeRelay({
+    projectPath: preparation.projectPath,
+    witness: preparation.witness,
+    imageHash,
+    targetRef,
+    request,
+    signal: relaySignalWithCeiling(signal, IMAGE_RELAY_CEILING_MS),
+  });
+  if (signal?.aborted) throw new ProtocolSchemaError('native image relay: aborted');
+  await preparation.assertCurrent();
+  if (response.finishReason === 'length')
+    throw new ProtocolSchemaError('native image relay: response-truncated');
+  const description = (response.text ?? '').trim();
+  if (!description) throw new ProtocolSchemaError('native image relay: response-empty');
+  return { ok: true, description };
 }
 
 // ── 主入口 ──
@@ -406,149 +426,263 @@ export async function resolveImageParts(
   resolvedModel: ResolvedModel,
   deps: {
     listProjectDirs?: () => Promise<string[]> | string[];
-    /** CR-007：贯穿转述 generateText 的取消信号（内部再包 600s ceiling）。 */
     signal?: AbortSignal;
-    /** CR-003a：转述进度发射（逐调用覆写；缺省回落 core.notifyRelayProgress）。 */
     onRelayProgress?: (progress: ImageRelayProgress) => void;
+    preparation?: PiTextCarrierContext['preparation'];
+    onSourceCheck?: (check: () => void) => void;
   } = {},
 ): Promise<unknown[]> {
-  // Pass 1 — 扫描含待处理 image part 的消息（string content / 无图载荷零触碰）。
   const targets: Array<{ msgIndex: number; partIndices: number[] }> = [];
   for (let mi = 0; mi < messages.length; mi += 1) {
     const message = messages[mi];
     if (!isRecord(message) || !Array.isArray(message.content)) continue;
-    const content = message.content as unknown[];
     const partIndices: number[] = [];
-    for (let pi = 0; pi < content.length; pi += 1) {
-      if (isPointerImagePart(content[pi]) || isMalformedImagePart(content[pi])) partIndices.push(pi);
+    for (let pi = 0; pi < message.content.length; pi += 1) {
+      const part = message.content[pi];
+      if (
+        isPointerImagePart(part) ||
+        isMalformedImagePart(part) ||
+        (isRecord(part) &&
+          part.type === 'image' &&
+          (deps.preparation !== undefined || resolvedModel.vision !== true))
+      )
+        partIndices.push(pi);
     }
     if (partIndices.length > 0) targets.push({ msgIndex: mi, partIndices });
   }
   if (targets.length === 0) return messages;
+  if (
+    deps.preparation?.directVision &&
+    (deps.preparation.directVisionModel?.keyId !== resolvedModel.keyId ||
+      deps.preparation.directVisionModel?.modelId !== resolvedModel.modelId)
+  )
+    throw new ProtocolSchemaError('native image: vision-target-assignment-mismatch');
+  assertImageTargetKnown(
+    resolvedModel,
+    deps.preparation?.directVision ? deps.preparation.directVisionModel : undefined,
+  );
+  if (deps.preparation?.supportsImagePreparation === false) {
+    throw new ProtocolSchemaError('native image: exact-preparation-unsupported');
+  }
 
   if (!core) {
-    getLogger().error('agentImageParts: core not installed (agentIpc wiring missing) — degrading image parts');
+    if (deps.preparation !== undefined)
+      throw new ProtocolSchemaError('native image: attachment-unconfigured');
+    getLogger().error('agentImageParts: core not installed — degrading image parts');
     return rewriteTargets(messages, targets, () => degradeTextPart('图片暂无法处理，请稍后重试'));
   }
-  // 捕获为 const：闭包（treatPart/relay）内不再受模块级 let 的可变性影响（TS 收窄）。
-  const installedCore: AgentImagePartsCore = core;
+  const installedCore = core;
+  const preparation = deps.preparation;
+  const directVision = preparation?.directVision === true;
+  const originalVision =
+    preparation !== undefined &&
+    isCliProtocol(resolvedModel.protocol) &&
+    (resolvedModel.vision === true || directVision);
+  if (originalVision && installedCore.prepareOriginalImage === undefined) {
+    throw new ProtocolSchemaError('native image: original-preparation-unconfigured');
+  }
+  if (
+    directVision &&
+    (preparation?.directVisionModel?.keyId !== resolvedModel.keyId ||
+      preparation.directVisionModel?.modelId !== resolvedModel.modelId)
+  ) {
+    throw new ProtocolSchemaError('native image: vision-target-assignment-mismatch');
+  }
+  const sourceChecks: Array<() => void> = [];
+  const assertCurrent = async (): Promise<void> => {
+    if (preparation === undefined) return;
+    if (deps.signal?.aborted) throw new ProtocolSchemaError('native image relay: aborted');
+    await preparation.assertCurrent();
+    for (const check of sourceChecks) check();
+  };
+  await assertCurrent();
 
-  let projectDirs: string[] | null = null;
+  let projectDirs: string[] | undefined;
   const getProjectDirs = async (): Promise<string[]> => {
-    if (projectDirs === null) {
-      const lister = deps.listProjectDirs ?? defaultListProjectDirs;
-      projectDirs = (await lister()).filter((d): d is string => typeof d === 'string' && d.length > 0);
-    }
+    projectDirs ??= (await (deps.listProjectDirs ?? defaultListProjectDirs)()).filter(
+      (d) => typeof d === 'string' && d.length > 0,
+    );
     return projectDirs;
   };
-
-  // 同一 (path, b64hash) 一条载荷内重复出现（历史重放同图多消息）——结果复用，免重复读盘/转述。
   const partMemo = new Map<string, unknown>();
-
-  // CR-003a 进度计数：total = 本载荷指针图总数（畸形 part 不计——不进转述车道）；
-  // ordinal 按串行处理序递增（memo 命中静默消费位次——同图重复不重发进度）。广播
-  // best-effort：发射异常不阻断生成（进度是可见性增强，不是生成依赖）。
-  const totalPointerParts = targets.reduce((sum, { msgIndex, partIndices }) => {
-    const content = (messages[msgIndex] as { content: unknown[] }).content;
-    return sum + partIndices.filter((pi) => isPointerImagePart(content[pi])).length;
-  }, 0);
-  let pointerOrdinal = 0;
+  let originalBytes = 0;
+  const countOriginal = (entry: PreparedImageCacheEntry): void => {
+    if (!originalVision) return;
+    originalBytes += Buffer.byteLength(entry.b64, 'base64');
+    if (originalBytes > NATIVE_ORIGINAL_IMAGE_BYTES)
+      throw new ProtocolSchemaError('native image: original-byte-limit-exceeded');
+  };
+  const total = targets.reduce((sum, item) => sum + item.partIndices.length, 0);
+  let ordinal = 0;
   const emitRelayProgress = (progress: ImageRelayProgress): void => {
-    const emit = deps.onRelayProgress ?? installedCore.notifyRelayProgress;
-    if (!emit) return;
     try {
-      emit(progress);
+      (deps.onRelayProgress ?? installedCore.notifyRelayProgress)?.(progress);
     } catch {
-      // 静默（见上）。
+      /* Visibility does not grant or prevent dispatch. */
     }
   };
 
   const treatPart = async (part: unknown): Promise<unknown> => {
-    if (!isPointerImagePart(part)) {
+    ordinal += 1;
+    if (!isRecord(part) || !isRecord(part.image) || isMalformedImagePart(part)) {
+      if (preparation !== undefined)
+        throw new ProtocolSchemaError('native image: invalid-image-part');
       return degradeTextPart('图片消息格式异常');
     }
-    const { path: relPath, b64hash } = part.image;
-    // CR-001b：精确项目根（非 string / 空串视为缺席——回落既有扫描路，语义不变）。
+    const nativeReference = typeof part.image.nativeParentBusinessId === 'string';
+    if (nativeReference && preparation === undefined)
+      throw new ProtocolSchemaError('native image: preparation-context-missing');
+    const native = preparation !== undefined;
+    const pointer = isPointerImagePart(part);
     const preciseRoot =
       typeof part.image.projectPath === 'string' && part.image.projectPath.length > 0
         ? part.image.projectPath
         : undefined;
-    pointerOrdinal += 1;
-    const ordinal = pointerOrdinal;
-    const memoKey = `${relPath}|${b64hash}`;
-    if (partMemo.has(memoKey)) return partMemo.get(memoKey);
-
-    // CR-019 零 IO 快路：指针身份 → 归一哈希 → 缓存条目（历史重放免读盘/哈希/归一）。
-    const hasContentIdentity = typeof b64hash === 'string' && b64hash.trim().length > 0;
-    let entry: PreparedImageCacheEntry | undefined;
-    if (hasContentIdentity) {
-      const preparedKey = pointerPreparedKey.get(memoKey);
-      if (preparedKey !== undefined) entry = preparedImageCache.get(preparedKey);
+    if (
+      native &&
+      preciseRoot !== undefined &&
+      !sameProjectPath(preciseRoot, preparation.projectPath)
+    ) {
+      throw new ProtocolSchemaError('native image: source-project-mismatch');
     }
-
-    if (entry === undefined) {
-      let prepared: PreparedImageInput | undefined;
-      try {
-        const bytes: BytesResult =
-          preciseRoot !== undefined
-            ? resolveImageBytesPrecise(preciseRoot, relPath, b64hash)
-            : await resolveImageBytes(relPath, b64hash, await getProjectDirs());
-        if (!bytes.ok) {
-          const degraded = degradeTextPart(`图片读取失败，${bytes.reason}`);
-          partMemo.set(memoKey, degraded);
-          return degraded;
-        }
-        const declaredMime = mimeTypeFromExt(path.extname(relPath)) ?? '';
-        prepared = installedCore.prepareImage(bytes.buffer.toString('base64'), declaredMime);
-        if (!prepared.ok) {
-          const degraded = degradeTextPart(`图片处理失败，${prepared.reason}`);
-          partMemo.set(memoKey, degraded);
-          return degraded;
-        }
-      } catch (err) {
-        // resolveImageBytes/prepareImage 均 never-throws 契约——此层兜底未知异常，仍不断流。
-        const degraded = degradeTextPart(`图片处理失败，${errMsg(err)}`);
-        partMemo.set(memoKey, degraded);
-        return degraded;
+    const relPath = pointer ? part.image.path : '';
+    const expectedHash =
+      pointer && typeof part.image.b64hash === 'string'
+        ? part.image.b64hash.trim().toLowerCase()
+        : '';
+    const memoKey = pointer
+      ? `${preciseRoot ?? preparation?.projectPath ?? ''}|${relPath}|${expectedHash}`
+      : `${part.image.mimeType}|${part.image.b64Json}`;
+    if (partMemo.has(memoKey)) {
+      const cached = partMemo.get(memoKey);
+      if (
+        originalVision &&
+        isRecord(cached) &&
+        isRecord(cached.image) &&
+        typeof cached.image.b64Json === 'string'
+      ) {
+        countOriginal({ b64: cached.image.b64Json, mimeType: String(cached.image.mimeType) });
       }
-      const preparedKey = createHash('sha256').update(prepared.buffer).digest('hex');
-      // 同内容跨路径/跨项目共享条目（内容寻址）；已存在则复用（保住既有 transcription）。
-      entry =
-        preparedImageCache.get(preparedKey) ?? {
+      await assertCurrent();
+      return cached;
+    }
+    let entry: PreparedImageCacheEntry | undefined;
+    let imageHash = '';
+    if (!native && pointer && expectedHash) {
+      const key = pointerPreparedKey.get(memoKey);
+      if (key !== undefined) entry = preparedImageCache.get(key);
+    }
+    if (entry === undefined) {
+      try {
+        let bytes: Buffer;
+        let declaredMime: string;
+        let encoded: string;
+        if (pointer) {
+          const sourceRoot = preciseRoot ?? preparation?.projectPath;
+          const result =
+            sourceRoot !== undefined
+              ? resolveImageBytesPrecise(
+                  sourceRoot,
+                  relPath,
+                  expectedHash,
+                  originalVision ? NATIVE_ORIGINAL_IMAGE_BYTES : undefined,
+                )
+              : await resolveImageBytes(relPath, expectedHash, await getProjectDirs());
+          if (!result.ok) {
+            if (native) throw new ProtocolSchemaError('native image: source-unavailable');
+            return degradeTextPart(`图片读取失败，${result.reason}`);
+          }
+          bytes = result.buffer;
+          if (native) {
+            const expectedBytes = part.image.expectedBytes;
+            const check = (): void => {
+              const current = resolveImageBytesPrecise(
+                preparation.projectPath,
+                relPath,
+                expectedHash,
+                originalVision ? NATIVE_ORIGINAL_IMAGE_BYTES : undefined,
+              );
+              if (
+                !current.ok ||
+                !/^[0-9a-f]{64}$/.test(expectedHash) ||
+                createHash('sha256').update(current.buffer).digest('hex') !== expectedHash ||
+                (expectedBytes !== undefined && expectedBytes !== current.buffer.length)
+              ) {
+                throw new ProtocolSchemaError('native image: source-identity-mismatch');
+              }
+            };
+            check();
+            sourceChecks.push(check);
+            deps.onSourceCheck?.(check);
+          }
+          declaredMime = mimeTypeFromExt(path.extname(relPath)) ?? '';
+          encoded = bytes.toString('base64');
+        } else {
+          if (typeof part.image.b64Json !== 'string' || typeof part.image.mimeType !== 'string') {
+            if (native) throw new ProtocolSchemaError('native image: invalid-image-part');
+            return degradeTextPart('图片消息格式异常');
+          }
+          const b64 = part.image.b64Json.includes('base64,')
+            ? part.image.b64Json.split('base64,')[1]
+            : part.image.b64Json;
+          bytes = Buffer.from(b64, 'base64');
+          declaredMime = part.image.mimeType;
+          encoded = part.image.b64Json;
+        }
+        imageHash = createHash('sha256').update(bytes).digest('hex');
+        const prepared = originalVision
+          ? installedCore.prepareOriginalImage!(encoded, declaredMime)
+          : installedCore.prepareImage(bytes.toString('base64'), declaredMime);
+        if (!prepared.ok) {
+          if (native) throw new ProtocolSchemaError('native image: invalid-image-bytes');
+          return degradeTextPart(`图片处理失败，${prepared.reason}`);
+        }
+        if (originalVision && !prepared.buffer.equals(bytes))
+          throw new ProtocolSchemaError('native image: original-bytes-mutated');
+        const preparedKey = createHash('sha256').update(prepared.buffer).digest('hex');
+        entry = (!native ? preparedImageCache.get(preparedKey) : undefined) ?? {
           b64: prepared.buffer.toString('base64'),
           mimeType: prepared.mimeType,
         };
-      preparedImageCache.set(preparedKey, entry);
-      if (hasContentIdentity) pointerPreparedKey.set(memoKey, preparedKey);
-    }
-
-    let result: unknown;
-    if (resolvedModel.vision === true) {
-      // B1 registry vision=true → 归一后 b64 直传（协议层 OpenAI/Anthropic 双格式已通）。
-      result = { type: 'image', image: { b64Json: entry.b64, mimeType: entry.mimeType } };
-    } else if (entry.transcription !== undefined) {
-      // CR-019 转述缓存命中：同图跨轮/跨消息/模型切换后互复用，零重复计费。
-      result = textRelayPart(entry.transcription);
-    } else {
-      // 转述车道：CR-003a 进度（开始/完成各一发）+ CR-007 signal 贯穿。
-      emitRelayProgress({ current: ordinal, total: totalPointerParts });
-      const relay = await relayImageDescription(entry.b64, entry.mimeType, installedCore, deps.signal);
-      emitRelayProgress({ current: ordinal, total: totalPointerParts });
-      if (relay.ok) {
-        entry.transcription = relay.description;
-        result = textRelayPart(relay.description);
-      } else if (relay.kind === 'not-configured') {
-        result = degradeTextPart(NOT_CONFIGURED_REASON); // 不入缓存：配置识图模型后即愈
-      } else {
-        result = degradeTextPart(`识图转述失败，${relay.message}`); // 不入缓存：下一轮自动重试
+        if (!native) {
+          preparedImageCache.set(preparedKey, entry);
+          if (pointer && expectedHash) pointerPreparedKey.set(memoKey, preparedKey);
+        }
+      } catch (error) {
+        if (native || nativeReference) throw error;
+        return degradeTextPart(`图片处理失败，${errMsg(error)}`);
       }
     }
 
+    countOriginal(entry);
+    await assertCurrent();
+    let result: unknown;
+    if (resolvedModel.vision === true || directVision) {
+      result = { type: 'image', image: { b64Json: entry.b64, mimeType: entry.mimeType } };
+    } else {
+      emitRelayProgress({ current: ordinal, total });
+      const relay = await relayImageDescription(
+        entry.b64,
+        entry.mimeType,
+        installedCore,
+        deps.signal,
+        preparation,
+        imageHash,
+        { keyId: resolvedModel.keyId, modelId: resolvedModel.modelId },
+      );
+      emitRelayProgress({ current: ordinal, total });
+      result = relay.ok
+        ? textRelayPart(relay.description)
+        : degradeTextPart(`识图转述失败，${relay.message}`);
+    }
+    await assertCurrent();
     partMemo.set(memoKey, result);
     return result;
   };
 
-  return rewriteTargets(messages, targets, treatPart);
+  const prepared = await rewriteTargets(messages, targets, treatPart);
+  await assertCurrent();
+  return prepared;
 }
 
 /** Pass 2 — 只重建受影响消息（浅拷贝消息对象 + content 数组），逐 part **串行** await

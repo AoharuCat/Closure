@@ -1,6 +1,13 @@
 import type { ReducedState, WorldPatch } from './world-state';
 import { applyPatches, reduceSubject } from './world-state-reduce';
 import type { SceneNode } from './creative-fields';
+import { isPlainRecord } from '../utils/pureHelpers';
+import {
+  extractConflictRumorsFromReducedState,
+  extractEpistemicTiersFromReducedState,
+  type ConflictRumorEntry,
+  type EpistemicAcquisitionTier,
+} from './epistemic-gating';
 
 // ── Story 6.1：CognitionGraph 查询层 + perspective 层（design §2/§3 / ADR-3 / ADR-14 / conclusions §3.6/§3.7）──
 //
@@ -122,9 +129,7 @@ export interface PerspectiveGap {
 
 // ── 内部 helper（read-only JSON Pointer 寻址 + layered 判定 + stable JSON 比较）──
 
-function isPlainObject(v: unknown): v is Record<string, unknown> {
-  return typeof v === 'object' && v !== null && !Array.isArray(v);
-}
+const isPlainObject = isPlainRecord;
 
 /**
  * 判 value 是否承载 perspective 分层。reader_perceived 是强信号（非常用词）；
@@ -140,7 +145,10 @@ function isLayeredValue(v: unknown): boolean {
 function parsePointer(path: string): string[] | null {
   if (path === '') return [];
   if (!path.startsWith('/')) return null;
-  return path.split('/').slice(1).map((tok) => tok.replace(/~1/g, '/').replace(/~0/g, '~'));
+  return path
+    .split('/')
+    .slice(1)
+    .map((tok) => tok.replace(/~1/g, '/').replace(/~0/g, '~'));
 }
 
 /** 按 JSON Pointer 从 reduced state read-only 取值（mirror world-state-reduce getState；无写入）。 */
@@ -170,7 +178,9 @@ function stableJsonStringify(value: unknown): string {
   return (
     '{' +
     keys
-      .map((k) => JSON.stringify(k) + ':' + stableJsonStringify((value as Record<string, unknown>)[k]))
+      .map(
+        (k) => JSON.stringify(k) + ':' + stableJsonStringify((value as Record<string, unknown>)[k]),
+      )
       .join(',') +
     '}'
   );
@@ -208,7 +218,10 @@ export function projectPerspective(cognition: ReducedState, factPath: string): P
  * @param views    projectPerspective 产或调用方跨轴 fact-join 组装的三视角。
  * @param factPath 该 gap 所属的 fact（JSON Pointer，供 6.5 Promise 登记 + 6.2 定位）。
  */
-export function detectPerspectiveGap(views: PerspectiveViews, factPath: string): PerspectiveGap | null {
+export function detectPerspectiveGap(
+  views: PerspectiveViews,
+  factPath: string,
+): PerspectiveGap | null {
   const hasObjective = views.objective !== undefined;
   const hasReader = views.readerPerceived !== undefined;
   const hasCharacter = views.characterPerceived !== undefined;
@@ -242,38 +255,21 @@ export function detectPerspectiveGap(views: PerspectiveViews, factPath: string):
 // 机械预筛 DW-1）+ L2 Reader-Audit 读结构化认知（cognition_snapshot → cognitionContext）。**不动认知轴自由 JSON
 // 本体**（投影层 additive，design D2）。
 //
-// 🔑 范式判据（ADR-3 / creative-vs-mechanical）：path key 前缀 → status 是**结构性映射**（key 名即分类，纯代码可判）
-// ——knows/believes→believes_true / suspects→suspects / misunderstands→believes_false / absent key→unaware（消费侧
-// 语义：fact 不在视图 = 角色不知道 = unaware）。**灰区不细分归 L2**：believes key 的 value 若含强怀疑语义，纯代码
-// 不判（归 believes_true，是否真怀疑归 L2 语义，design §11 风险 D2）。违规「是否真表现知情」= 语义归 L2，不在投影里判。
-//
-// expected_downstream_consumers:
-// - Story 6.2：cognition_snapshot（caller chain 启动前取）= per-character CharacterBeliefView 投影 → Reader-Audit
-//   L2 判 KNOWLEDGE_VIOLATION（视图无/transmit 场未在场却表现知情）/ FORGOTTEN_REVEAL（前章 believes_true 本章写不知）。
-// - Story 4.4（cross-arc 完整性）：BeliefStatus 投影视图可被 4.4 消费做 cross-arc 认知一致性（接口预留，blocked E5）。
-// - Story 8.1：ChapterStateSummary 物化含认知终态（per-character CharacterBeliefView 形态）。
-// - 同人 OOC 维（未来）：BeliefStatus + 认知状态机是 OOC 检测基底（角色行为 vs 既定认知）。
+// path key 前缀 → status 是结构性映射：knows/believes→believes_true / suspects→suspects / misunderstands→believes_false / absent→unaware。
+// 语义灰区与违规判定归审稿 LLM，本投影层只保留原始自由 JSON 本体并按需挂接分级与冲突谣言元数据。
 
-/** typed BeliefStatus（FR-311 BeliefStatus 半边，PlotLens R3 §2.1 4 值；认知轴自由 JSON 的投影目标）。 */
+/** typed BeliefStatus（4 值结构分类）。 */
 export const BELIEF_STATUSES = ['believes_true', 'unaware', 'suspects', 'believes_false'] as const;
 export type BeliefStatus = (typeof BELIEF_STATUSES)[number];
 
-/**
- * 单个角色对单个 fact 的 typed 认知投影项。
- *
- * - path：JSON Pointer（如 '/believes/国王'），对齐 projectPerspective/detectPerspectiveGap 的 factPath 约定，
- *   供 L2 定位 + 跨轴 fact-join（6.5 Promise 涌现 / 6.2 transmit 场查）。
- * - status：path key 前缀推断的结构分类（knows/believes→believes_true / suspects→suspects /
- *   misunderstands→believes_false）。**absent key → unaware**（消费侧：fact 不在 facts[] = 角色 unaware）。
- * - value：原始 value（投影不改变认知轴数据；可能为分层 {objective, reader_perceived}）。
- * - hasReaderPerceivedLayer：value 是否承载 perspective 分层（reader_perceived 键在场 = 角色表象 vs 真实分歧，
- *   白名单信号——KNOWLEDGE_VIOLATION 可能是叙述视角差/伪装，不报）。
- */
+/** 单个角色对单个 fact 的 typed 认知投影项（无分级/谣言元数据时保持原四键结构）。 */
 export interface CharacterFactBelief {
   path: string;
   status: BeliefStatus;
   value: unknown;
   hasReaderPerceivedLayer: boolean;
+  acquisitionTier?: EpistemicAcquisitionTier;
+  conflictRumors?: ConflictRumorEntry[];
 }
 
 /**
@@ -315,17 +311,23 @@ export function projectBeliefStatus(
   cognition: ReducedState,
   characterSubjectId: string,
 ): CharacterBeliefView {
+  const tiers = extractEpistemicTiersFromReducedState(cognition);
+  const rumors = extractConflictRumorsFromReducedState(cognition);
   const facts: CharacterFactBelief[] = [];
   for (const [key, bucket] of Object.entries(cognition)) {
     const status = COGNITION_KEY_TO_STATUS[key];
-    if (!status) continue; // 未识别顶层 key → 跳过（自由 JSON，不强制枚举）
-    if (!isPlainObject(bucket)) continue; // 防御畸形提取
+    if (!status || !isPlainObject(bucket)) continue;
     for (const [factId, value] of Object.entries(bucket)) {
+      const path = `/${key}/${factId}`;
+      const tier = tiers.get(path);
+      const conflictRumors = rumors.get(path);
       facts.push({
-        path: `/${key}/${factId}`,
+        path,
         status,
         value,
         hasReaderPerceivedLayer: isLayeredValue(value),
+        ...(tier ? { acquisitionTier: tier } : {}),
+        ...(conflictRumors?.length ? { conflictRumors } : {}),
       });
     }
   }
@@ -505,7 +507,10 @@ export function buildPresenceSignal(patches: readonly WorldPatch[]): PresenceSig
     if (group === undefined) continue;
     presenceBySubjectAt.set(
       subjectId,
-      foldPresenceSnapshots(group, [...ats].sort((a, b) => a - b)),
+      foldPresenceSnapshots(
+        group,
+        [...ats].sort((a, b) => a - b),
+      ),
     );
   }
 
@@ -525,4 +530,3 @@ export function buildPresenceSignal(patches: readonly WorldPatch[]): PresenceSig
   }
   return signals;
 }
-

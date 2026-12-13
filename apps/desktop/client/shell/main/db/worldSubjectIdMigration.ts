@@ -4,7 +4,7 @@ import {
   parseSubjectRef,
   worldSubjectId,
   worldSubjectMatchKey,
-} from '@orison/shared-contracts';
+} from '@closure/shared-contracts';
 import { getLogger } from '../logger';
 
 // ── dogfood R2 #91：存量 world subject 分身归一迁移（幂等数据迁移）──
@@ -174,7 +174,9 @@ function migrateProject(db: Database.Database, projectId: string): WorldSubjectI
     );
     const preferred = sorted[0];
     const canonical =
-      cardIds.size === 1 ? (cardIds.values().next().value as string) : worldSubjectId(preferred.type, preferred.id);
+      cardIds.size === 1
+        ? (cardIds.values().next().value as string)
+        : worldSubjectId(preferred.type, preferred.id);
     // 跨组 canonical 撞车防线（理论不可达——canonical 与成员同 matchKey 必同组；防御性跳过后写组）。
     if (canonicalSeen.has(canonical)) {
       getLogger().warn(
@@ -203,7 +205,9 @@ function migrateProject(db: Database.Database, projectId: string): WorldSubjectI
     const renameSubject = db.prepare(
       'UPDATE closure_world_subject SET id = ? WHERE project_id = ? AND id = ?',
     );
-    const deleteSubject = db.prepare('DELETE FROM closure_world_subject WHERE project_id = ? AND id = ?');
+    const deleteSubject = db.prepare(
+      'DELETE FROM closure_world_subject WHERE project_id = ? AND id = ?',
+    );
     const coalesceSubject = db.prepare(
       `UPDATE closure_world_subject SET name = ?, source_card_id = ?, first_seen_story_time = ?
        WHERE project_id = ? AND id = ?`,
@@ -211,7 +215,11 @@ function migrateProject(db: Database.Database, projectId: string): WorldSubjectI
     const rewritePatchSubject = db.prepare(
       `UPDATE closure_world_patch SET subject_id = ? WHERE project_id = ? AND subject_id = ?`,
     );
-    const updatePatchValue = db.prepare('UPDATE closure_world_patch SET value = ? WHERE id = ?');
+    // task2 S1/S2 belt：patch.id 机器级唯一，但 WHERE 显式带 project_id（SELECT 行已按 project 圈定，
+    // 同值 id 双写防御——mirror 本函数内其它语句的 project 维度纪律）。
+    const updatePatchValue = db.prepare(
+      'UPDATE closure_world_patch SET value = ? WHERE id = ? AND project_id = ?',
+    );
     const renameCheckpoint = db.prepare(
       'UPDATE closure_world_checkpoint SET subject_id = ? WHERE project_id = ? AND subject_id = ?',
     );
@@ -291,7 +299,7 @@ function migrateProject(db: Database.Database, projectId: string): WorldSubjectI
         }
         const rewritten = rewriteSubjectRefsInValue(parsed, (refId) => rewriteMap.get(refId));
         if (rewritten.changed) {
-          updatePatchValue.run(JSON.stringify(rewritten.value), row.id);
+          updatePatchValue.run(JSON.stringify(rewritten.value), row.id, projectId);
           delta.patchValuesRewritten += 1;
         }
       }
@@ -364,7 +372,11 @@ function migrateProject(db: Database.Database, projectId: string): WorldSubjectI
           let fieldTouched = false;
           const next: unknown[] = [];
           for (const entry of arr) {
-            if (!entry || typeof entry !== 'object' || typeof (entry as Record<string, unknown>).subjectId !== 'string') {
+            if (
+              !entry ||
+              typeof entry !== 'object' ||
+              typeof (entry as Record<string, unknown>).subjectId !== 'string'
+            ) {
               next.push(entry);
               continue;
             }

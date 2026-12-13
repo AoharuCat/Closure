@@ -1,12 +1,5 @@
 import { describe, expect, it } from 'vitest';
 import {
-  getCognitionAtTime,
-  compileCognitionForScene,
-  projectPerspective,
-  detectPerspectiveGap,
-  projectBeliefStatus,
-  buildCognitionSnapshot,
-  buildPresenceSignal,
   reduceSubject,
   infoReleaseMapSchema,
   infoReleaseEntrySchema,
@@ -20,6 +13,15 @@ import {
   type SceneNode,
   type PresenceSignal,
 } from '../src';
+import {
+  getCognitionAtTime,
+  compileCognitionForScene,
+  projectPerspective,
+  detectPerspectiveGap,
+  projectBeliefStatus,
+  buildCognitionSnapshot,
+  buildPresenceSignal,
+} from '../src/agent-tools';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Story 6.1：CognitionGraph 查询层 + perspective 层 + InfoReleaseMap schema。
@@ -64,7 +66,7 @@ describe('getCognitionAtTime（AC1：认知轴查询，复用 reduceSubject）',
       cogPatch(A, 3, '/believes/国王', '怀疑'), // t=3，at=2 应忽略
     ];
     const state = getCognitionAtTime(patches, A, 2);
-    expect(state).toEqual({ knows: { '秘密X': true }, believes: { 国王: '忠诚' } });
+    expect(state).toEqual({ knows: { 秘密X: true }, believes: { 国王: '忠诚' } });
   });
 
   it('at 缺省取最新（全叠加）', () => {
@@ -77,12 +79,9 @@ describe('getCognitionAtTime（AC1：认知轴查询，复用 reduceSubject）',
   });
 
   it('多角色隔离（只 reduce 该角色）', () => {
-    const patches = [
-      cogPatch(A, 1, '/knows/秘密X', true),
-      cogPatch(B, 1, '/knows/秘密Y', true),
-    ];
-    expect(getCognitionAtTime(patches, A, 1)).toEqual({ knows: { '秘密X': true } });
-    expect(getCognitionAtTime(patches, B, 1)).toEqual({ knows: { '秘密Y': true } });
+    const patches = [cogPatch(A, 1, '/knows/秘密X', true), cogPatch(B, 1, '/knows/秘密Y', true)];
+    expect(getCognitionAtTime(patches, A, 1)).toEqual({ knows: { 秘密X: true } });
+    expect(getCognitionAtTime(patches, B, 1)).toEqual({ knows: { 秘密Y: true } });
   });
 
   it('非 cognitive 轴 patch 被过滤（axis 预过滤）', () => {
@@ -91,7 +90,7 @@ describe('getCognitionAtTime（AC1：认知轴查询，复用 reduceSubject）',
       cogPatch(A, 1, '/位置', '王座厅', 'replace', 'physical'), // 物理 axis，应被忽略
     ];
     const state = getCognitionAtTime(patches, A, 1);
-    expect(state).toEqual({ knows: { '秘密X': true } });
+    expect(state).toEqual({ knows: { 秘密X: true } });
     expect(state).not.toHaveProperty('位置');
   });
 
@@ -117,7 +116,7 @@ describe('compileCognitionForScene（AC2：per-scene 物化）', () => {
     ];
     const result = compileCognitionForScene(scene(2), patches);
     expect(result).toEqual({
-      [A]: { knows: { '秘密X': true } },
+      [A]: { knows: { 秘密X: true } },
       [B]: { believes: { A: '盟友' } },
     });
   });
@@ -336,7 +335,10 @@ describe('detectPerspectiveGap（AC3：纯结构分歧检测，不命名叙事�
   });
 
   it('readerPerceived ≠ characterPerceived → reader_vs_character 分歧（戏剧反讽方向信号）', () => {
-    const gap = detectPerspectiveGap({ readerPerceived: 'B 是叛徒', characterPerceived: 'B 是盟友' }, '/f/2');
+    const gap = detectPerspectiveGap(
+      { readerPerceived: 'B 是叛徒', characterPerceived: 'B 是盟友' },
+      '/f/2',
+    );
     expect(gap).not.toBeNull();
     expect(gap!.divergences).toEqual(['reader_vs_character']);
   });
@@ -354,7 +356,9 @@ describe('detectPerspectiveGap（AC3：纯结构分歧检测，不命名叙事�
   });
 
   it('全等 → null（无 gap）', () => {
-    expect(detectPerspectiveGap({ objective: 'x', readerPerceived: 'x', characterPerceived: 'x' }, '/f')).toBeNull();
+    expect(
+      detectPerspectiveGap({ objective: 'x', readerPerceived: 'x', characterPerceived: 'x' }, '/f'),
+    ).toBeNull();
   });
 
   it('单视图 → null（无对比对象）', () => {
@@ -364,10 +368,7 @@ describe('detectPerspectiveGap（AC3：纯结构分歧检测，不命名叙事�
 
   it('stable JSON 相等（{a:1,b:2} === {b:2,a:1}）→ 无分歧', () => {
     expect(
-      detectPerspectiveGap(
-        { objective: { a: 1, b: 2 }, readerPerceived: { b: 2, a: 1 } },
-        '/f',
-      ),
+      detectPerspectiveGap({ objective: { a: 1, b: 2 }, readerPerceived: { b: 2, a: 1 } }, '/f'),
     ).toBeNull();
   });
 
@@ -385,14 +386,20 @@ describe('InfoReleaseMap schema（AC5：additive creative field）', () => {
       sceneRef: 'scene-banquet',
       reveal: ['国王的疑心'],
       withhold: ['主角的真实身份'],
-      directive: { mode: 'sustain_unknown', actions: ['withhold', 'plant'], forbiddenMoves: ['直接提及身份'] },
+      directive: {
+        mode: 'sustain_unknown',
+        actions: ['withhold', 'plant'],
+        forbiddenMoves: ['直接提及身份'],
+      },
     });
     expect(entry.sceneRef).toBe('scene-banquet');
     expect(entry.directive?.mode).toBe('sustain_unknown');
   });
 
   it('manipulationDirectiveSchema：actions 至少 1', () => {
-    expect(() => manipulationDirectiveSchema.parse({ mode: 'reveal_first', actions: [] })).toThrow();
+    expect(() =>
+      manipulationDirectiveSchema.parse({ mode: 'reveal_first', actions: [] }),
+    ).toThrow();
     expect(
       manipulationDirectiveSchema.parse({ mode: 'reveal_first', actions: ['release'] }).actions,
     ).toEqual(['release']);
@@ -407,9 +414,20 @@ describe('InfoReleaseMap schema（AC5：additive creative field）', () => {
 
   it('projectDocumentSchema：含 info_release_map 通过', () => {
     const doc = {
-      meta: { id: 'proj-1', name: 't', type: 'novel', version: 0, created_at: '2026-01-01T00:00:00Z', updated_at: '2026-01-01T00:00:00Z' },
+      meta: {
+        id: 'proj-1',
+        name: 't',
+        type: 'novel',
+        version: 0,
+        created_at: '2026-01-01T00:00:00Z',
+        updated_at: '2026-01-01T00:00:00Z',
+      },
       storyboard: { shots: [] },
-      info_release_map: { entries: [{ id: 'ir-1', sceneRef: 's1' }], version: 1, updatedBy: 'user' },
+      info_release_map: {
+        entries: [{ id: 'ir-1', sceneRef: 's1' }],
+        version: 1,
+        updatedBy: 'user',
+      },
     };
     const parsed = projectDocumentSchema.parse(doc);
     expect(parsed.info_release_map?.entries[0].sceneRef).toBe('s1');
@@ -417,7 +435,14 @@ describe('InfoReleaseMap schema（AC5：additive creative field）', () => {
 
   it('projectDocumentSchema：不含 info_release_map 仍通过（additive 零 migration）', () => {
     const doc = {
-      meta: { id: 'proj-1', name: 't', type: 'novel', version: 0, created_at: '2026-01-01T00:00:00Z', updated_at: '2026-01-01T00:00:00Z' },
+      meta: {
+        id: 'proj-1',
+        name: 't',
+        type: 'novel',
+        version: 0,
+        created_at: '2026-01-01T00:00:00Z',
+        updated_at: '2026-01-01T00:00:00Z',
+      },
       storyboard: { shots: [] },
     };
     const parsed = projectDocumentSchema.parse(doc);
@@ -426,7 +451,8 @@ describe('InfoReleaseMap schema（AC5：additive creative field）', () => {
 });
 
 describe('applyInfoReleaseActions（InfoReleaseMap bounded action 投影，mirror applySceneGraphActions）', () => {
-  const entry = (id: string, sceneRef = 's1') => infoReleaseEntrySchema.parse({ id, sceneRef, reveal: [id] });
+  const entry = (id: string, sceneRef = 's1') =>
+    infoReleaseEntrySchema.parse({ id, sceneRef, reveal: [id] });
   const emptyMap = infoReleaseMapSchema.parse({ entries: [] });
 
   it('add_entry：新 id 追加', () => {
@@ -436,34 +462,27 @@ describe('applyInfoReleaseActions（InfoReleaseMap bounded action 投影，mirro
   });
 
   it('add_entry：id 已存在 → 覆盖（幂等）', () => {
-    const out = applyInfoReleaseActions(
-      { ...emptyMap, entries: [entry('ir-1', 's1')] },
-      [{ op: 'add_entry', entry: entry('ir-1', 's2') }],
-    );
+    const out = applyInfoReleaseActions({ ...emptyMap, entries: [entry('ir-1', 's1')] }, [
+      { op: 'add_entry', entry: entry('ir-1', 's2') },
+    ]);
     expect(out.entries).toHaveLength(1);
     expect(out.entries[0].sceneRef).toBe('s2');
   });
 
   it('update_entry：id 已存在 → 覆盖；不存在 → 追加（容错）', () => {
-    const out = applyInfoReleaseActions(
-      { ...emptyMap, entries: [entry('ir-1')] },
-      [
-        { op: 'update_entry', entry: entry('ir-1', 's9') },
-        { op: 'update_entry', entry: entry('ir-2', 's2') },
-      ],
-    );
+    const out = applyInfoReleaseActions({ ...emptyMap, entries: [entry('ir-1')] }, [
+      { op: 'update_entry', entry: entry('ir-1', 's9') },
+      { op: 'update_entry', entry: entry('ir-2', 's2') },
+    ]);
     expect(out.entries.map((e) => e.id).sort()).toEqual(['ir-1', 'ir-2']);
     expect(out.entries.find((e) => e.id === 'ir-1')?.sceneRef).toBe('s9');
   });
 
   it('remove_entry：存在 → 删；不存在 → 幂等跳过', () => {
-    const out = applyInfoReleaseActions(
-      { ...emptyMap, entries: [entry('ir-1'), entry('ir-2')] },
-      [
-        { op: 'remove_entry', entryId: 'ir-1' },
-        { op: 'remove_entry', entryId: '不存在' },
-      ],
-    );
+    const out = applyInfoReleaseActions({ ...emptyMap, entries: [entry('ir-1'), entry('ir-2')] }, [
+      { op: 'remove_entry', entryId: 'ir-1' },
+      { op: 'remove_entry', entryId: '不存在' },
+    ]);
     expect(out.entries).toHaveLength(1);
     expect(out.entries[0].id).toBe('ir-2');
   });
@@ -474,7 +493,9 @@ describe('applyInfoReleaseActions（InfoReleaseMap bounded action 投影，mirro
   });
 
   it('infoReleaseActionSchema：discriminatedUnion op 校验', () => {
-    expect(infoReleaseActionSchema.parse({ op: 'remove_entry', entryId: 'x' }).op).toBe('remove_entry');
+    expect(infoReleaseActionSchema.parse({ op: 'remove_entry', entryId: 'x' }).op).toBe(
+      'remove_entry',
+    );
     expect(() => infoReleaseActionSchema.parse({ op: 'remove_entry' })).toThrow(); // 缺 entryId
     expect(() => infoReleaseActionSchema.parse({ op: 'add_entry', entry: { id: 'x' } })).toThrow(); // entry 缺 sceneRef
   });
@@ -638,10 +659,7 @@ function referenceCognitionSnapshot(
 }
 
 /** 构造带 source 覆盖的 patch 工厂（amendment 叠加序 fixture 用）。 */
-function patchWith(
-  base: WorldPatch,
-  overrides: Partial<WorldPatch> & { id?: string },
-): WorldPatch {
+function patchWith(base: WorldPatch, overrides: Partial<WorldPatch> & { id?: string }): WorldPatch {
   return { ...base, ...overrides, id: overrides.id ?? `${base.id}-v2` };
 }
 

@@ -12,15 +12,20 @@
  * Run: `cd apps/desktop/client/ui && pnpm test NarrativeTimelinePanel`
  * (never repo-root npx vitest — jsdom env lost — testing-discipline)
  */
-import { cleanup, fireEvent, render } from '@testing-library/react';
+import { cleanup, fireEvent, render, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { episodeOutlinesSchema, sceneGraphSchema } from '@orison/shared-contracts';
+import {
+  episodeOutlinesSchema,
+  retainScenePlanState,
+  sceneGraphSchema,
+} from '@closure/shared-contracts';
 import { NarrativeTimelinePanel } from '../src/features/structure/NarrativeTimelinePanel';
 import { StructurePage } from '../src/features/structure/StructurePage';
 import { TIMELINE_GEOMETRY } from '../src/features/structure/timelineGeometry';
 import { lineHueIndex } from '../src/features/structure/linePalette';
 import { useAppStore } from '../src/shared/store/appStore';
-import type { SceneGraph } from '@orison/shared-contracts';
+import { runProjectResets } from '../src/shared/store/resetRegistry';
+import type { SceneGraph, SourceRef } from '@closure/shared-contracts';
 
 const EPISODES = () =>
   episodeOutlinesSchema.parse([
@@ -58,9 +63,27 @@ function multiLineGraph(): SceneGraph {
       },
     ],
     nodes: [
-      { id: 's1', lineTags: ['l_main'], storyTime: 1, role: 'normal', presentationOrder: { chapter: 0, pos: 0 } },
-      { id: 's2', lineTags: ['l_main', 'l_mem'], storyTime: 2, role: 'core-anchor', presentationOrder: { chapter: 0, pos: 0 } },
-      { id: 's3', lineTags: ['l_mem'], storyTime: 3, role: 'normal', presentationOrder: { chapter: 0, pos: 0 } },
+      {
+        id: 's1',
+        lineTags: ['l_main'],
+        storyTime: 1,
+        role: 'normal',
+        presentationOrder: { chapter: 0, pos: 0 },
+      },
+      {
+        id: 's2',
+        lineTags: ['l_main', 'l_mem'],
+        storyTime: 2,
+        role: 'core-anchor',
+        presentationOrder: { chapter: 0, pos: 0 },
+      },
+      {
+        id: 's3',
+        lineTags: ['l_mem'],
+        storyTime: 3,
+        role: 'normal',
+        presentationOrder: { chapter: 0, pos: 0 },
+      },
     ],
     edges: [
       { id: 'e1', from: 's1', to: 's2', type: 'CAUSAL' },
@@ -111,9 +134,15 @@ describe('NarrativeTimelinePanel', () => {
     // 08-26 批 2（implement 2.4）：线色左条 + 线名着线色（lane-hue 单源挂法）+
     // 场景数第二行（l_main 2 卡：s1+s2；l_mem 2 卡：s2+s3——多线场景各线各计）。
     expect(labels[0]?.querySelector('.narrative-timeline-lane-bar')).not.toBeNull();
-    expect((labels[0] as HTMLElement).classList.contains(`lane-hue--c${lineHueIndex('l_main')}`)).toBe(true);
-    expect(labels[0]?.querySelector('.narrative-timeline-lane-count')?.textContent).toBe('2 scenes');
-    expect(labels[1]?.querySelector('.narrative-timeline-lane-count')?.textContent).toBe('2 scenes');
+    expect(
+      (labels[0] as HTMLElement).classList.contains(`lane-hue--c${lineHueIndex('l_main')}`),
+    ).toBe(true);
+    expect(labels[0]?.querySelector('.narrative-timeline-lane-count')?.textContent).toBe(
+      '2 scenes',
+    );
+    expect(labels[1]?.querySelector('.narrative-timeline-lane-count')?.textContent).toBe(
+      '2 scenes',
+    );
     // 行高实测锚（implement 2.2）：泳道标签落 data-grid-row。
     expect((labels[0] as HTMLElement).getAttribute('data-grid-row')).toBe('0');
   });
@@ -121,18 +150,19 @@ describe('NarrativeTimelinePanel', () => {
   it('renders a chapter column header per existing episode (batch 7 chapter axis)', () => {
     const { container } = render(<NarrativeTimelinePanel />);
     // 列头只对实际存在的 episode（gap 章不造头——空轨诚实）；章号人读 1-based。
-    const headers = [...container.querySelectorAll('[data-col-value]')]
-      .filter((el) => el.getAttribute('data-col-value') !== 'pending');
+    const headers = [...container.querySelectorAll('[data-col-value]')].filter(
+      (el) => el.getAttribute('data-col-value') !== 'pending',
+    );
     expect(headers).toHaveLength(3);
     const values = headers.map(
-      (h) => h.querySelector('.narrative-timeline-col-value')?.textContent ?? h.textContent
+      (h) => h.querySelector('.narrative-timeline-col-value')?.textContent ?? h.textContent,
     );
     expect(values).toEqual(['Chapter 1', 'Chapter 2', 'Chapter 3']);
     // 待编排虚拟列头常驻（dangling 镜像收纳，哨兵值列）。
     expect(container.querySelector('[data-col-value="pending"]')).not.toBeNull();
     // drop 载荷按稠密轨道 index（data-drop-col = 章 index）。
     const drops = [...container.querySelectorAll('[data-drop-col]')].map((el) =>
-      (el as HTMLElement).getAttribute('data-drop-col')
+      (el as HTMLElement).getAttribute('data-drop-col'),
     );
     expect(drops).toEqual(expect.arrayContaining(['0', '1', '2']));
   });
@@ -193,7 +223,14 @@ describe('NarrativeTimelinePanel', () => {
     // nodes-but-no-lines: an episode pool keeps tracks/rulers alive while rows/cells
     // stay empty. Panel must render the rulers + defensive empty body without throwing.
     const graph = parseGraph({
-      nodes: [{ id: 'orphan', lineTags: ['ghost'], storyTime: 5, presentationOrder: { chapter: 0, pos: 0 } }],
+      nodes: [
+        {
+          id: 'orphan',
+          lineTags: ['ghost'],
+          storyTime: 5,
+          presentationOrder: { chapter: 0, pos: 0 },
+        },
+      ],
     });
     useAppStore.setState({
       creativeFields: { scene_graph: graph, episode_outlines: EPISODES() },
@@ -224,8 +261,20 @@ function reverseChronologyGraph(): SceneGraph {
   return parseGraph({
     lines: [{ id: 'l1', name: '主线', topology_role: 'converging', is_main_thread: true }],
     nodes: [
-      { id: 's_late', lineTags: ['l1'], storyTime: 3, role: 'normal', presentationOrder: { chapter: 0, pos: 0 } },
-      { id: 's_early', lineTags: ['l1'], storyTime: 1, role: 'normal', presentationOrder: { chapter: 1, pos: 0 } },
+      {
+        id: 's_late',
+        lineTags: ['l1'],
+        storyTime: 3,
+        role: 'normal',
+        presentationOrder: { chapter: 0, pos: 0 },
+      },
+      {
+        id: 's_early',
+        lineTags: ['l1'],
+        storyTime: 1,
+        role: 'normal',
+        presentationOrder: { chapter: 1, pos: 0 },
+      },
     ],
     edges: [],
   });
@@ -270,7 +319,11 @@ describe('StructurePage stacking (08-26 批 3 + 批 7 章轴)', () => {
     const { container } = render(<StructurePage />);
     // 两区**章列头**集合一致（真实 episode；gapped/虚轨道不造头）。fixture：两章。
     // 因果侧列头额外落 data-grid-col（列宽实测锚），待编排头挂末位 = trackCount。
-    const causalCols = [...container.querySelectorAll('[data-skeleton="causal"] .narrative-timeline-col-header[data-col-value]')]
+    const causalCols = [
+      ...container.querySelectorAll(
+        '[data-skeleton="causal"] .narrative-timeline-col-header[data-col-value]',
+      ),
+    ]
       .filter((el) => el.getAttribute('data-col-value') !== 'pending')
       .map((el) => el.getAttribute('data-grid-col'));
     const workbenchCols = [...container.querySelectorAll('.workbench [data-col-index]')]
@@ -280,7 +333,9 @@ describe('StructurePage stacking (08-26 批 3 + 批 7 章轴)', () => {
     expect(workbenchCols.sort()).toEqual(['0', '1']);
     // 待编排哨兵轨在因果侧的 slot index = 章轨道数（2）。
     expect(
-      container.querySelector('[data-skeleton="causal"] [data-col-value="pending"]')?.getAttribute('data-grid-col')
+      container
+        .querySelector('[data-skeleton="causal"] [data-col-value="pending"]')
+        ?.getAttribute('data-grid-col'),
     ).toBe('2');
   });
 
@@ -412,13 +467,37 @@ describe('R8/R11/D-1 (08-27 B2): NTP blank-menu guard + insert chapter + ghost g
     return parseGraph({
       lines: [{ id: 'l1', name: '主线', topology_role: 'converging', is_main_thread: true }],
       nodes: [
-        { id: 's0', lineTags: ['l1'], storyTime: 1, role: 'normal', presentationOrder: { chapter: 0, pos: 0 } },
-        { id: 's1', lineTags: ['l1'], storyTime: 2, role: 'normal', presentationOrder: { chapter: 1, pos: 3 } },
-        { id: 'sSent', lineTags: ['l1'], storyTime: 9, role: 'normal', presentationOrder: { chapter: 999999, pos: 0 } },
         {
-          id: 'ss', lineTags: ['l1'], storyTime: 4, role: 'normal',
+          id: 's0',
+          lineTags: ['l1'],
+          storyTime: 1,
+          role: 'normal',
+          presentationOrder: { chapter: 0, pos: 0 },
+        },
+        {
+          id: 's1',
+          lineTags: ['l1'],
+          storyTime: 2,
+          role: 'normal',
+          presentationOrder: { chapter: 1, pos: 3 },
+        },
+        {
+          id: 'sSent',
+          lineTags: ['l1'],
+          storyTime: 9,
+          role: 'normal',
+          presentationOrder: { chapter: 999999, pos: 0 },
+        },
+        {
+          id: 'ss',
+          lineTags: ['l1'],
+          storyTime: 4,
+          role: 'normal',
           presentationOrder: { chapter: 0, pos: 2 },
-          presentationSpans: [{ episodeId: 'e0', pos: 2 }, { episodeId: 'e2', pos: 0 }],
+          presentationSpans: [
+            { episodeId: 'e0', pos: 2 },
+            { episodeId: 'e2', pos: 0 },
+          ],
         },
       ],
       edges: [],
@@ -433,19 +512,73 @@ describe('R8/R11/D-1 (08-27 B2): NTP blank-menu guard + insert chapter + ghost g
       { id: 'e3', index: 3, title: '第四章' },
     ]);
 
+  const makeSource = (version: number): SourceRef => ({
+    work: { namespace: 'project', workId: 'ntp-work', registryId: '99999' },
+    domain: 'project-document',
+    sourceId: 'project.yaml',
+    clock: 'project-document-version',
+    revision: String(version),
+    contentHash: String(version % 10).repeat(64),
+  });
+
+  let diskGraph: SceneGraph;
+  let diskEpisodes: ReturnType<typeof EPS4>;
+  let diskRev: number;
+  let spyCleanup: (() => void) | null = null;
+
   function seed(graph: SceneGraph, episodes = EPS4()) {
+    diskGraph = structuredClone(graph);
+    diskEpisodes = structuredClone(episodes);
+    diskRev = 1;
+    useAppStore.setState({ currentProject: null });
+    runProjectResets();
+    (window as any).closureDesktop = {
+      setting: {
+        syncField: vi.fn(async (_projectDir: string, field: string, data: unknown) => {
+          if (field === 'episode_outlines') {
+            diskEpisodes = structuredClone(data as ReturnType<typeof EPS4>);
+            diskRev += 1;
+          }
+        }),
+        readScenePlanDocument: vi.fn(async () => ({
+          ok: true as const,
+          status: 'read' as const,
+          source: makeSource(diskRev),
+          graph: structuredClone(diskGraph),
+          episodeOutlines: structuredClone(diskEpisodes),
+        })),
+        commitSceneGraphStructure: vi.fn(async (input: { next: SceneGraph }) => {
+          diskGraph = retainScenePlanState(diskGraph, input.next);
+          diskRev += 1;
+          return {
+            ok: true as const,
+            status: 'committed' as const,
+            source: makeSource(diskRev),
+            graph: structuredClone(diskGraph),
+            episodeOutlines: structuredClone(diskEpisodes),
+          };
+        }),
+      },
+    };
+    // 两步落种：currentProject 切换会触发 projectSubscription -> runProjectResets，
+    // 先完成项目路径归位，再注入本测例的 sceneGraphCommitted 与 creativeFields。
     useAppStore.setState({
+      currentProject: { path: '/ntp-test', name: 'NTP', type: 'novel' },
+    } as any);
+    useAppStore.setState({
+      sceneGraphCommitted: {
+        graph: structuredClone(graph),
+        source: makeSource(diskRev),
+        episodeOutlines: structuredClone(episodes),
+      },
       creativeFields: { scene_graph: graph, episode_outlines: episodes },
       overlayToggles: { validation: false, displacement: false, visibility: false },
       resolvedLocale: 'en-US',
       selectedNodeId: null,
       focusedLineId: null,
       drawerTitleFocus: false,
-      currentProject: null,
     } as any);
   }
-
-  let updateSpy: ReturnType<typeof vi.spyOn>;
 
   beforeEach(() => {
     seed(insertFixtureGraph());
@@ -453,7 +586,9 @@ describe('R8/R11/D-1 (08-27 B2): NTP blank-menu guard + insert chapter + ghost g
 
   afterEach(() => {
     cleanup();
-    updateSpy?.mockRestore();
+    spyCleanup?.();
+    spyCleanup = null;
+    delete (window as any).closureDesktop;
   });
 
   it('首列左侧（local<0：角格/标签带坐标）右键 → 无菜单（不再钳回章 0 出错位承诺）', () => {
@@ -469,20 +604,30 @@ describe('R8/R11/D-1 (08-27 B2): NTP blank-menu guard + insert chapter + ghost g
     expect(container.querySelector('[data-testid="timeline-ctx-menu"]')).not.toBeNull();
   });
 
-  it('R11 批3 列头菜单 insert-chapter：双字段落盘（章表 k 位新章 + 裸章号右移 + 哨兵/spans 不动）', () => {
-    updateSpy = vi.spyOn(useAppStore.getState(), 'updateField');
+  it('R11 批3 列头菜单 insert-chapter：双字段落盘（章表 k 位新章 + 裸章号右移 + 哨兵/spans 不动）', async () => {
+    const insertSpy = vi.spyOn(useAppStore.getState(), 'saveSceneGraphChapterInsertion');
+    spyCleanup = () => insertSpy.mockRestore();
     const { container } = render(<NarrativeTimelinePanel />);
     fireEvent.contextMenu(container.querySelector('[data-col-value="1"]') as HTMLElement);
     const item = container.querySelector('[data-menu-key="insert-chapter"]') as HTMLButtonElement;
     expect(item).not.toBeNull();
     expect(item.disabled).toBe(false);
     fireEvent.click(item);
-    expect(updateSpy).toHaveBeenCalledTimes(2);
-    expect(updateSpy.mock.calls[0][0]).toBe('episode_outlines');
-    expect(updateSpy.mock.calls[1][0]).toBe('scene_graph');
+    expect(insertSpy).toHaveBeenCalledTimes(1);
+    await waitFor(() => {
+      expect(useAppStore.getState().sceneGraphWritePending).toBe(false);
+      const eps = useAppStore.getState().creativeFields.episode_outlines as ReturnType<typeof EPS4>;
+      expect(eps).toHaveLength(5);
+    });
     const eps = useAppStore.getState().creativeFields.episode_outlines as ReturnType<typeof EPS4>;
     expect(new Map(eps.map((e) => [e.index, e.id]))).toEqual(
-      new Map([[0, 'e0'], [1, 'ep-1'], [2, 'e1'], [3, 'e2'], [4, 'e3']])
+      new Map([
+        [0, 'e0'],
+        [1, 'ep-1'],
+        [2, 'e1'],
+        [3, 'e2'],
+        [4, 'e3'],
+      ]),
     );
     const g = useAppStore.getState().creativeFields.scene_graph as SceneGraph;
     const ch = (id: string) => g.nodes.find((n) => n.id === id)!.presentationOrder!.chapter;
@@ -491,37 +636,49 @@ describe('R8/R11/D-1 (08-27 B2): NTP blank-menu guard + insert chapter + ghost g
     expect(ch('sSent')).toBe(999999);
     // 宽卡裸章号 0（< k）不动 + spans 零触碰（byId 引用随章表安全漂移）。
     expect(ch('ss')).toBe(0);
-    expect(g.nodes.find((n) => n.id === 'ss')!.presentationSpans)
-      .toEqual([{ episodeId: 'e0', pos: 2 }, { episodeId: 'e2', pos: 0 }]);
+    expect(g.nodes.find((n) => n.id === 'ss')!.presentationSpans).toEqual([
+      { episodeId: 'e0', pos: 2 },
+      { episodeId: 'e2', pos: 0 },
+    ]);
   });
 
-  it('ghost drawer 守卫：写通道未落图（updateField 失效注入）→ 列头 ＋ 建后不选 ghost 不开抽屉', () => {
-    updateSpy = vi
-      .spyOn(useAppStore.getState(), 'updateField')
-      .mockImplementation(() => {});
+  it('ghost drawer 守卫：写通道未落图（saveSceneGraph 失效注入）→ 列头 ＋ 建后不选 ghost 不开抽屉', async () => {
+    const saveSpy = vi.spyOn(useAppStore.getState(), 'saveSceneGraph').mockResolvedValue(false);
+    spyCleanup = () => saveSpy.mockRestore();
     const { container } = render(<NarrativeTimelinePanel />);
-    fireEvent.click(container.querySelector('[data-col-value="1"] [data-action="add-scene"]') as HTMLElement);
+    fireEvent.click(
+      container.querySelector('[data-col-value="1"] [data-action="add-scene"]') as HTMLElement,
+    );
+    expect(saveSpy).toHaveBeenCalledTimes(1);
     expect(useAppStore.getState().selectedNodeId).toBeNull();
     expect(useAppStore.getState().drawerTitleFocus).not.toBe(true);
   });
 
   it('D-1 统一取消式：宽卡（spans e0..e2 → 区间 [0..2]）投回自身覆盖区间内列（中段 ch1/尾段 ch2）= 零写、spans 完整', () => {
-    updateSpy = vi.spyOn(useAppStore.getState(), 'updateField');
+    const saveSpy = vi.spyOn(useAppStore.getState(), 'saveSceneGraph');
+    spyCleanup = () => saveSpy.mockRestore();
     const { container } = render(<NarrativeTimelinePanel />);
     dragTo(container, '.scene-card[data-node-id="ss"]', '[data-col-value="1"]');
     dragTo(container, '.scene-card[data-node-id="ss"]', '[data-col-value="2"]');
-    expect(updateSpy).not.toHaveBeenCalled();
+    expect(saveSpy).not.toHaveBeenCalled();
     const g = useAppStore.getState().creativeFields.scene_graph as SceneGraph;
     const ss = g.nodes.find((n) => n.id === 'ss')!;
     expect(ss.presentationOrder!.chapter).toBe(0);
-    expect(ss.presentationSpans).toEqual([{ episodeId: 'e0', pos: 2 }, { episodeId: 'e2', pos: 0 }]);
+    expect(ss.presentationSpans).toEqual([
+      { episodeId: 'e0', pos: 2 },
+      { episodeId: 'e2', pos: 0 },
+    ]);
   });
 
-  it('D-1 对照：区间外落点（ch3）照常真移（applyChapterDrop 剥 spans 写章——守卫不过界）', () => {
-    updateSpy = vi.spyOn(useAppStore.getState(), 'updateField');
+  it('D-1 对照：区间外落点（ch3）照常真移（applyChapterDrop 剥 spans 写章——守卫不过界）', async () => {
+    const saveSpy = vi.spyOn(useAppStore.getState(), 'saveSceneGraph');
+    spyCleanup = () => saveSpy.mockRestore();
     const { container } = render(<NarrativeTimelinePanel />);
     dragTo(container, '.scene-card[data-node-id="ss"]', '[data-col-value="3"]');
-    expect(updateSpy).toHaveBeenCalledTimes(1);
+    expect(saveSpy).toHaveBeenCalledTimes(1);
+    await waitFor(() => {
+      expect(useAppStore.getState().sceneGraphWritePending).toBe(false);
+    });
     const g = useAppStore.getState().creativeFields.scene_graph as SceneGraph;
     const ss = g.nodes.find((n) => n.id === 'ss')!;
     expect(ss.presentationOrder!.chapter).toBe(3);
@@ -545,10 +702,34 @@ function pendingEdgeGraph(): SceneGraph {
   return parseGraph({
     lines: [{ id: 'l_main', name: '主线', topology_role: 'converging', is_main_thread: true }],
     nodes: [
-      { id: 'ok1', lineTags: ['l_main'], storyTime: 1, role: 'normal', presentationOrder: { chapter: 0, pos: 0 } },
-      { id: 'ok2', lineTags: ['l_main'], storyTime: 2, role: 'normal', presentationOrder: { chapter: 1, pos: 0 } },
-      { id: 'dang1', lineTags: ['l_main'], storyTime: 3, role: 'normal', presentationOrder: { chapter: 90, pos: 0 } },
-      { id: 'dang2', lineTags: ['l_main'], storyTime: 4, role: 'normal', presentationOrder: { chapter: 91, pos: 0 } },
+      {
+        id: 'ok1',
+        lineTags: ['l_main'],
+        storyTime: 1,
+        role: 'normal',
+        presentationOrder: { chapter: 0, pos: 0 },
+      },
+      {
+        id: 'ok2',
+        lineTags: ['l_main'],
+        storyTime: 2,
+        role: 'normal',
+        presentationOrder: { chapter: 1, pos: 0 },
+      },
+      {
+        id: 'dang1',
+        lineTags: ['l_main'],
+        storyTime: 3,
+        role: 'normal',
+        presentationOrder: { chapter: 90, pos: 0 },
+      },
+      {
+        id: 'dang2',
+        lineTags: ['l_main'],
+        storyTime: 4,
+        role: 'normal',
+        presentationOrder: { chapter: 91, pos: 0 },
+      },
     ],
     edges: [
       { id: 'e_ok', from: 'ok1', to: 'ok2', type: 'CAUSAL' },
@@ -597,9 +778,7 @@ describe('T7: causal edges with a pending endpoint render ZERO (no selected exem
 
   it('render-only filter: pending cards still render in the mirror rail (data face untouched)', () => {
     const { container } = render(<NarrativeTimelinePanel />);
-    const rail = container.querySelector(
-      '.narrative-timeline-cell-stack--pending'
-    ) as HTMLElement;
+    const rail = container.querySelector('.narrative-timeline-cell-stack--pending') as HTMLElement;
     expect(rail.querySelector('.scene-card[data-node-id="dang1"]')).not.toBeNull();
     expect(rail.querySelector('.scene-card[data-node-id="dang2"]')).not.toBeNull();
   });

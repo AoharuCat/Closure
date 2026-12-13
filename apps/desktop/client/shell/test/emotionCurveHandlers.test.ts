@@ -1,4 +1,37 @@
+import { createHash } from 'node:crypto';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+// This is the existing in-memory business fixture, not physical writer proof.
+vi.mock('../main/runtime/nativeChapterSourceReceipt', async (importOriginal) => {
+  const actual =
+    await importOriginal<typeof import('../main/runtime/nativeChapterSourceReceipt')>();
+  const bff = await import('../main/sync');
+  const { readMockChapterProjectSource } = await import('./nativeChapterRawSourceMock');
+  return {
+    ...actual,
+    readNativeChapterProjectDocument: (projectDir: string) =>
+      readMockChapterProjectSource(bff, projectDir),
+    readNativeChapterProjectDocumentWithSha: (projectDir: string) => {
+      const doc = readMockChapterProjectSource(bff, projectDir);
+      const text = JSON.stringify(doc);
+      const sha256 = createHash('sha256').update(text).digest('hex');
+      return {
+        doc,
+        sha256,
+        source: {
+          sha256,
+          fingerprint: {
+            dev: '0',
+            ino: '0',
+            size: String(Buffer.byteLength(text)),
+            mtimeNs: '0',
+            ctimeNs: '0',
+          },
+        },
+      };
+    },
+  };
+});
 
 // Story 5.2 EmotionCurve tool handlers（mirror infoReleaseHandlers.test.ts）。
 // Locks the creative-field write pattern (bounded action → autoApply dual-mode / field_patch envelope)。
@@ -8,12 +41,12 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 // loadProject / onFieldEdited 动态 import（handler 内）；top-level mock，per-test vi.mocked 控制。
 // Default loadProject = valid project doc 无 emotion_curve 字段（absent -> fresh empty curve 是正确基底）。
-vi.mock('@orison/desktop-local-bff', () => ({
+vi.mock('../main/sync', () => ({
   loadProject: vi.fn(() => ({ meta: { name: 'P' }, storyboard: { shots: [] } })),
   onFieldEdited: vi.fn(() => ({ syncEvent: { id: 'evt' }, staleFields: [] })),
 }));
 
-import { loadProject, onFieldEdited } from '@orison/desktop-local-bff';
+import { loadProject, onFieldEdited } from '../main/sync';
 import {
   emotionCurveReadHandler,
   emotionCurveUpdateHandler,
@@ -31,7 +64,14 @@ const ABSENT_DOC = { meta: { name: 'P' }, storyboard: { shots: [] } };
 const FULL_POINT = {
   refId: 's_court',
   sceneMood: '压抑',
-  characters: [{ characterId: 'char_main', emotion: '恐惧', emotionEnd: '决心', vad: { v: -0.7, a: 0.8, d: -0.3 } }],
+  characters: [
+    {
+      characterId: 'char_main',
+      emotion: '恐惧',
+      emotionEnd: '决心',
+      vad: { v: -0.7, a: 0.8, d: -0.3 },
+    },
+  ],
 };
 
 describe('emotionCurveUpdateHandler (Story 5.2，non-autoApply field_patch 路径)', () => {
@@ -41,7 +81,9 @@ describe('emotionCurveUpdateHandler (Story 5.2，non-autoApply field_patch 路�
   });
 
   it('合法 add_point → 投影 schema-valid → 产 field_patch metadata', async () => {
-    const res = await emotionCurveUpdateHandler(ctx({ actions: [{ op: 'add_point', point: FULL_POINT }] }));
+    const res = await emotionCurveUpdateHandler(
+      ctx({ actions: [{ op: 'add_point', point: FULL_POINT }] }),
+    );
 
     expect(res.metadata).toBeDefined();
     expect(res.metadata?.type).toBe('field_patch');
@@ -54,7 +96,9 @@ describe('emotionCurveUpdateHandler (Story 5.2，non-autoApply field_patch 路�
   });
 
   it('absent emotion_curve（项目无该字段）→ 当空 curve 投影（fresh unit:scene 基底），产 field_patch', async () => {
-    const res = await emotionCurveUpdateHandler(ctx({ actions: [{ op: 'add_point', point: FULL_POINT }] }));
+    const res = await emotionCurveUpdateHandler(
+      ctx({ actions: [{ op: 'add_point', point: FULL_POINT }] }),
+    );
     expect(res.metadata?.type).toBe('field_patch');
     expect((res.metadata?.data as any).points).toHaveLength(1);
   });
@@ -64,14 +108,18 @@ describe('emotionCurveUpdateHandler (Story 5.2，non-autoApply field_patch 路�
       ...ABSENT_DOC,
       emotion_curve: { points: 'not-an-array' },
     } as any);
-    const res = await emotionCurveUpdateHandler(ctx({ actions: [{ op: 'add_point', point: FULL_POINT }] }));
+    const res = await emotionCurveUpdateHandler(
+      ctx({ actions: [{ op: 'add_point', point: FULL_POINT }] }),
+    );
     expect(res.metadata?.type).toBeUndefined(); // 非 field_patch
     expect(res.output).toContain('被拒');
   });
 
   it('loadProject 返 null（整文档 corrupt/missing）→ 拒绝 update（跨字段污染防护）', async () => {
     vi.mocked(loadProject).mockReturnValue(null);
-    const res = await emotionCurveUpdateHandler(ctx({ actions: [{ op: 'add_point', point: FULL_POINT }] }));
+    const res = await emotionCurveUpdateHandler(
+      ctx({ actions: [{ op: 'add_point', point: FULL_POINT }] }),
+    );
     expect(res.metadata?.type).toBeUndefined();
     expect(res.output).toContain('被拒');
     expect(res.output).toContain('无法读取');
@@ -82,7 +130,13 @@ describe('emotionCurveUpdateHandler (Story 5.2，non-autoApply field_patch 路�
       ...ABSENT_DOC,
       emotion_curve: {
         unit: 'scene',
-        points: [{ refId: 's_court', sceneMood: '旧氛围', characters: [{ characterId: 'char_main', emotion: '焦虑' }] }],
+        points: [
+          {
+            refId: 's_court',
+            sceneMood: '旧氛围',
+            characters: [{ characterId: 'char_main', emotion: '焦虑' }],
+          },
+        ],
       },
     };
     vi.mocked(loadProject).mockReturnValue(existing as any);
@@ -90,7 +144,10 @@ describe('emotionCurveUpdateHandler (Story 5.2，non-autoApply field_patch 路�
       ctx({
         actions: [
           { op: 'update_point', point: FULL_POINT }, // 既有 s_court 覆盖
-          { op: 'add_point', point: { refId: 's_new', characters: [{ characterId: 'char_main', emotion: '愤怒' }] } }, // 新追加
+          {
+            op: 'add_point',
+            point: { refId: 's_new', characters: [{ characterId: 'char_main', emotion: '愤怒' }] },
+          }, // 新追加
         ],
       }),
     );
@@ -148,7 +205,7 @@ describe('emotionCurveReadHandler (Story 5.2)', () => {
     } as any);
     const res = await emotionCurveReadHandler(ctx({}));
     expect(res.metadata?.count).toBe(2);
-    expect((res.metadata?.points as any[])).toHaveLength(2);
+    expect(res.metadata?.points as any[]).toHaveLength(2);
   });
 
   it('按 sceneId（refId）filter', async () => {

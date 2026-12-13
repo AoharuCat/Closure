@@ -27,6 +27,7 @@ function makeOutcome(overrides: Partial<BridgeTurnOutcome> = {}): BridgeTurnOutc
     presentResultAwaiting: undefined,
     sentBack: false,
     secondPassMissedPresentResult: false,
+    stallNudged: false,
     mcpSoftDenied: false,
     bridgeToolCalls: 0,
     ...overrides,
@@ -59,7 +60,8 @@ describe('桥 turn 计量发射缝（C3.1 W2b）', () => {
     const records: BridgeUsageRecord[] = [];
     setBridgeUsageSink((rec) => records.push(rec));
     setBridgeTurnFn(async () =>
-      makeOutcome({ usage: { promptTokens: 11, completionTokens: 7, totalTokens: 18 } }));
+      makeOutcome({ usage: { promptTokens: 11, completionTokens: 7, totalTokens: 18 } }),
+    );
     const result = await runBridgeExecutor(executorOpts({ taskType: 'bridge-dialogue' }));
 
     expect(result.map((m) => m.role)).toEqual(['assistant']); // turn 结果零变化
@@ -141,7 +143,12 @@ describe('桥 turn 计量发射缝（C3.1 W2b）', () => {
       { err: new Error('no status shape'), want: 'other' },
       // CR-3（C3.1 复核）补族：timeout = ProtocolTimeoutError name duck 判（零
       // model-protocols import）；network = TypeError 本体 / cause 链保守判。
-      { err: Object.assign(new Error('first-event window elapsed'), { name: 'ProtocolTimeoutError' }), want: 'timeout' },
+      {
+        err: Object.assign(new Error('first-event window elapsed'), {
+          name: 'ProtocolTimeoutError',
+        }),
+        want: 'timeout',
+      },
       { err: new TypeError('fetch failed'), want: 'network' },
       {
         // cause 链形态：外层包装 Error（消息无签名）→ 内层 TypeError('fetch failed')。
@@ -195,7 +202,9 @@ describe('桥 turn 计量发射缝（C3.1 W2b）', () => {
     setBridgeTurnFn(async () => {
       throw new Error('流式车道桥失败');
     });
-    await expect(runBridgeExecutor(executorOpts({ emitDelta: () => {} }))).rejects.toThrow('流式车道桥失败');
+    await expect(runBridgeExecutor(executorOpts({ emitDelta: () => {} }))).rejects.toThrow(
+      '流式车道桥失败',
+    );
     expect(records[2]!.success).toBe(false);
     expect(records[2]!.stream).toBe(true);
   });
@@ -232,8 +241,12 @@ describe('桥 turn 计量发射缝（C3.1 W2b）', () => {
     setBridgeUsageSink((rec) => records.push(rec));
     setBridgeTurnFn(async () => makeOutcome());
 
-    await runBridgeExecutor(executorOpts({ taskType: 'bridge-dialogue', sessionKey: 'dialogue:sess-1' }));
-    await runBridgeExecutor(executorOpts({ taskType: 'bridge-chain', sessionKey: 'chain:abc1:writer' }));
+    await runBridgeExecutor(
+      executorOpts({ taskType: 'bridge-dialogue', sessionKey: 'dialogue:sess-1' }),
+    );
+    await runBridgeExecutor(
+      executorOpts({ taskType: 'bridge-chain', sessionKey: 'chain:abc1:writer' }),
+    );
 
     expect(records.map((r) => r.taskType)).toEqual(['bridge-dialogue', 'bridge-chain']);
     expect(records.map((r) => r.sessionKey)).toEqual(['dialogue:sess-1', 'chain:abc1:writer']);

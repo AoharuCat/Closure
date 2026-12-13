@@ -3,7 +3,7 @@ import type {
   MentionPresence,
   MentionSignal,
   MentionSource,
-} from '@orison/shared-contracts';
+} from '@closure/shared-contracts';
 import { getLogger } from '../logger';
 import { getDb } from './index';
 
@@ -81,8 +81,11 @@ export function upsertEpisodeMentions(
   episodeId: string,
   rows: readonly MentionRowInsert[],
   signals?: readonly MentionSignal[],
+  basisJson?: string,
 ): void {
   const db = getDb();
+  // The existing episode product carries the generation witness, including zero rows.
+  // No old row is upgraded by discovering current source bytes on a read.
   const insert = db.prepare(
     `INSERT INTO closure_mention
        (project_id, episode_id, entry_id, presence, declared, presence_shot, coarse_hit,
@@ -90,6 +93,22 @@ export function upsertEpisodeMentions(
      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now'))`,
   );
   db.transaction(() => {
+    const hasBasis = (db.pragma('table_info(closure_mention_signals)') as { name: string }[]).some(
+      (column) => column.name === 'basis_json',
+    );
+    if (basisJson !== undefined && (!hasBasis || signals === undefined))
+      throw new Error('mention-basis-storage-unavailable');
+    // Re-read after acquiring the original writer's reservation. A caller's
+    // earlier legacy precheck cannot authorize replacing another connection's generation.
+    if (basisJson === undefined && hasBasis) {
+      const current = db
+        .prepare(
+          'SELECT basis_json FROM closure_mention_signals WHERE project_id = ? AND episode_id = ?',
+        )
+        .get(projectId, episodeId) as { basis_json: string | null } | undefined;
+      if (current?.basis_json != null)
+        throw new Error('mention-native-generation-replacement-required');
+    }
     db.prepare('DELETE FROM closure_mention WHERE project_id = ? AND episode_id = ?').run(
       projectId,
       episodeId,
@@ -118,7 +137,11 @@ export function upsertEpisodeMentions(
            updated_at = datetime('now')`,
       ).run(projectId, episodeId, JSON.stringify(signals));
     }
-  })();
+    if (hasBasis)
+      db.prepare(
+        'UPDATE closure_mention_signals SET basis_json = ? WHERE project_id = ? AND episode_id = ?',
+      ).run(basisJson ?? null, projectId, episodeId);
+  }).immediate();
 }
 
 /**
@@ -168,14 +191,18 @@ export function queryMentionLedger(
  */
 export function degradeEpisodeToConservative(projectId: string, episodeId: string): number {
   const db = getDb();
-  const result = db
-    .prepare(
-      `UPDATE closure_mention
+  return db.transaction(() => {
+    // Degrading any channel invalidates the original generation as a whole.
+    deleteEpisodeMentionSignals(projectId, episodeId);
+    const result = db
+      .prepare(
+        `UPDATE closure_mention
        SET declared = 0, source = 'conservative', updated_at = datetime('now')
        WHERE project_id = ? AND episode_id = ?`,
-    )
-    .run(projectId, episodeId);
-  return result.changes;
+      )
+      .run(projectId, episodeId);
+    return result.changes;
+  })();
 }
 
 /** getMentionAggregates 单实体聚合行。 */
@@ -310,10 +337,33 @@ export function aggregateMentionAppearance(projectId: string): MentionAppearance
  */
 export function deleteEpisodeMentions(projectId: string, episodeId: string): number {
   const db = getDb();
-  const result = db
-    .prepare('DELETE FROM closure_mention WHERE project_id = ? AND episode_id = ?')
-    .run(projectId, episodeId);
-  return result.changes;
+  return db.transaction(() => {
+    deleteEpisodeMentionSignals(projectId, episodeId);
+    const result = db
+      .prepare('DELETE FROM closure_mention WHERE project_id = ? AND episode_id = ?')
+      .run(projectId, episodeId);
+    return result.changes;
+  })();
+}
+
+/** Raw episode witness for source qualification; not a source or write grant. */
+export function readMentionBasisJson(projectId: string, episodeId: string): string | null {
+  const db = getDb();
+  if (
+    !(db.pragma('table_info(closure_mention_signals)') as { name: string }[]).some(
+      (column) => column.name === 'basis_json',
+    )
+  )
+    return null;
+  return (
+    (
+      db
+        .prepare(
+          'SELECT basis_json FROM closure_mention_signals WHERE project_id = ? AND episode_id = ?',
+        )
+        .get(projectId, episodeId) as { basis_json: string | null } | undefined
+    )?.basis_json ?? null
+  );
 }
 
 // ── Story 8.7 S8（design §2.3）：修订/重写失效复合降档（mention 行 + synopsis stale 标注）──
@@ -345,7 +395,10 @@ export interface DegradeEpisodeMentionsResult {
  *
  * **降档不删行**——mention 纯代码通道可随时重扫；重提取（world redo）后重跑汇账自然重建 full 账。
  */
-export function degradeEpisodeMentions(projectId: string, episodeId: string): DegradeEpisodeMentionsResult {
+export function degradeEpisodeMentions(
+  projectId: string,
+  episodeId: string,
+): DegradeEpisodeMentionsResult {
   const db = getDb();
   let changedRows = 0;
   let synopsisMarked = false;
@@ -354,7 +407,9 @@ export function degradeEpisodeMentions(projectId: string, episodeId: string): De
     deleteEpisodeMentionSignals(projectId, episodeId);
 
     const row = db
-      .prepare('SELECT summary FROM closure_chapter_summary WHERE project_id = ? AND episode_id = ?')
+      .prepare(
+        'SELECT summary FROM closure_chapter_summary WHERE project_id = ? AND episode_id = ?',
+      )
       .get(projectId, episodeId) as { summary?: string | null } | undefined;
     if (row === undefined || row.summary == null) return; // 无行/NULL → 无梗概可标（幂等 no-op）
 
@@ -382,12 +437,12 @@ export function degradeEpisodeMentions(projectId: string, episodeId: string): De
       return;
     }
     summary.degradedNote =
-      existingNote.length > 0 ? `${existingNote}；${MENTION_SYNOPSIS_STALE_NOTE}` : MENTION_SYNOPSIS_STALE_NOTE;
-    db.prepare('UPDATE closure_chapter_summary SET summary = ? WHERE project_id = ? AND episode_id = ?').run(
-      JSON.stringify(summary),
-      projectId,
-      episodeId,
-    );
+      existingNote.length > 0
+        ? `${existingNote}；${MENTION_SYNOPSIS_STALE_NOTE}`
+        : MENTION_SYNOPSIS_STALE_NOTE;
+    db.prepare(
+      'UPDATE closure_chapter_summary SET summary = ? WHERE project_id = ? AND episode_id = ?',
+    ).run(JSON.stringify(summary), projectId, episodeId);
     synopsisMarked = true;
   })();
   return { changedRows, synopsisMarked };

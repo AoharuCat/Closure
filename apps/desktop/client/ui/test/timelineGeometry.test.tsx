@@ -17,10 +17,21 @@
  */
 import { cleanup, render } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { episodeOutlinesSchema, sceneGraphSchema, type SceneGraph } from '@orison/shared-contracts';
+import {
+  episodeOutlinesSchema,
+  sceneGraphSchema,
+  type SceneGraph,
+} from '@closure/shared-contracts';
 import { NarrativeTimelinePanel } from '../src/features/structure/NarrativeTimelinePanel';
 import { buildEdgePath } from '../src/features/structure/EdgeLayer';
-import { MAX_CHAPTER_TRACKS, WORKBENCH_GEOMETRY } from '../src/features/structure/workbenchLayout';
+import {
+  deriveWorkbenchLayout,
+  MAX_CHAPTER_TRACKS,
+  PENDING_CHAPTER_SENTINEL,
+  pendingColumnWidthFor,
+  pendingSceneCountOf,
+  WORKBENCH_GEOMETRY,
+} from '../src/features/structure/workbenchLayout';
 import {
   colIndexAtX,
   collectStackBands,
@@ -46,7 +57,13 @@ function oneRowGraph(): SceneGraph {
   return parseGraph({
     lines: [{ id: 'l1', name: '主线', topology_role: 'converging', is_main_thread: true }],
     nodes: [
-      { id: 's1', lineTags: ['l1'], storyTime: 1, role: 'normal', presentationOrder: { chapter: 0, pos: 0 } },
+      {
+        id: 's1',
+        lineTags: ['l1'],
+        storyTime: 1,
+        role: 'normal',
+        presentationOrder: { chapter: 0, pos: 0 },
+      },
     ],
     edges: [],
   });
@@ -64,11 +81,11 @@ const EPISODES = () =>
 describe('shared track template single source (batch 7 locks)', () => {
   it('sharedColumnTracks mirrors the chapter template lane + repeat(minmax) + fixed pending', () => {
     expect(sharedColumnTracks(3)).toBe(
-      `${TIMELINE_GEOMETRY.laneLabelWidth}px repeat(3, minmax(${WORKBENCH_GEOMETRY.chapterMinWidth}px, max-content)) ${WORKBENCH_GEOMETRY.pendingColumnWidth}px`
+      `${TIMELINE_GEOMETRY.laneLabelWidth}px repeat(3, minmax(${WORKBENCH_GEOMETRY.chapterMinWidth}px, max-content)) ${WORKBENCH_GEOMETRY.pendingColumnWidth}px`,
     );
     // 零章退化「仅待编排列」（§11 定案 5）——repeat(0,…) 非法构造被跳过。
     expect(sharedColumnTracks(0)).toBe(
-      `${TIMELINE_GEOMETRY.laneLabelWidth}px ${WORKBENCH_GEOMETRY.pendingColumnWidth}px`
+      `${TIMELINE_GEOMETRY.laneLabelWidth}px ${WORKBENCH_GEOMETRY.pendingColumnWidth}px`,
     );
     // 守门沿用批 3：minmax 内不得嵌 min()（整条模板失效坑——mockup 钉住）。
     const template = sharedColumnTracks(4);
@@ -85,8 +102,72 @@ describe('shared track template single source (batch 7 locks)', () => {
   it('nominalTimelineRegionWidth = pad×2 + lane + Σ nominal widths（minimap jsdom 回退单源）', () => {
     const lane = TIMELINE_GEOMETRY.laneLabelWidth;
     expect(nominalTimelineRegionWidth(2)).toBe(
-      2 * TIMELINE_GEOMETRY.timelineScrollPadding + lane + 108 * 2 + 220
+      2 * TIMELINE_GEOMETRY.timelineScrollPadding + lane + 108 * 2 + 220,
     );
+  });
+
+  it('W10 §15.5: pending width is a parameter of the single-source template (narrow 56 / fixed 220)', () => {
+    expect(WORKBENCH_GEOMETRY.pendingColumnCollapsedWidth).toBe(56);
+    // 单源选择函数：零待编排收窄、否则定宽；非有限/负计数按 0（收窄态仍是拖放目标）。
+    expect(pendingColumnWidthFor(0)).toBe(56);
+    expect(pendingColumnWidthFor(1)).toBe(220);
+    expect(pendingColumnWidthFor(37)).toBe(220);
+    expect(pendingColumnWidthFor(Number.NaN)).toBe(56);
+    expect(pendingColumnWidthFor(-3)).toBe(56);
+    // 模板 / 名义表 / 名义内容宽三面同参同源。
+    expect(sharedColumnTracks(3, 56)).toBe(
+      `${TIMELINE_GEOMETRY.laneLabelWidth}px repeat(3, minmax(${WORKBENCH_GEOMETRY.chapterMinWidth}px, max-content)) 56px`,
+    );
+    expect(sharedColumnTracks(0, 56)).toBe(`${TIMELINE_GEOMETRY.laneLabelWidth}px 56px`);
+    expect(nominalChapterWidths(2, 56)).toEqual([108, 108, 56]);
+    expect(nominalTimelineRegionWidth(2, 56)).toBe(
+      2 * TIMELINE_GEOMETRY.timelineScrollPadding + TIMELINE_GEOMETRY.laneLabelWidth + 108 * 2 + 56,
+    );
+    // 缺省参数 = 定宽（旧调用点语义不变）；坏值回落定宽（模板里出现 NaN/负值会整条失效）。
+    expect(sharedColumnTracks(3)).toBe(sharedColumnTracks(3, 220));
+    expect(sharedColumnTracks(3, Number.NaN)).toBe(sharedColumnTracks(3, 220));
+    expect(nominalChapterWidths(1, -1)).toEqual([108, 220]);
+  });
+
+  it('W10 §15.5: pendingSceneCountOf counts unique pending scenes (multi-line copies once)', () => {
+    const graph = sceneGraphSchema.parse({
+      lines: [
+        { id: 'a', name: 'A', topology_role: 'converging', is_main_thread: true },
+        { id: 'b', name: 'B', topology_role: 'side' },
+      ],
+      nodes: [
+        {
+          id: 'p1',
+          lineTags: ['a', 'b'],
+          storyTime: 1,
+          role: 'normal',
+          presentationOrder: { chapter: PENDING_CHAPTER_SENTINEL, pos: 0 },
+        },
+        {
+          id: 'p2',
+          lineTags: ['b'],
+          storyTime: 2,
+          role: 'normal',
+          presentationOrder: { chapter: PENDING_CHAPTER_SENTINEL, pos: 1 },
+        },
+        {
+          id: 'c1',
+          lineTags: ['a'],
+          storyTime: 3,
+          role: 'normal',
+          presentationOrder: { chapter: 0, pos: 0 },
+        },
+      ],
+      edges: [],
+    });
+    const layout = deriveWorkbenchLayout(graph, EPISODES());
+    expect(pendingSceneCountOf(layout)).toBe(2);
+    expect(pendingSceneCountOf(null)).toBe(0);
+    const scheduled = deriveWorkbenchLayout(
+      sceneGraphSchema.parse({ ...graph, nodes: [graph.nodes[2]] }),
+      EPISODES(),
+    );
+    expect(pendingSceneCountOf(scheduled)).toBe(0);
   });
 
   it('批 1 保留带恒定：skeletonGapHeight 46（design §1.1）', () => {
@@ -109,12 +190,16 @@ describe('cumulative offset tables', () => {
     const rowOffsets = computeRowOffsets([80, 50]);
     const colOffsets = computeColOffsets([108, 212]);
     // row0 y = header(32)+40；x = lane(160) + 表[0]=0 + 列宽 108/2。
-    expect(resolveEndpointPixel(ep, { rowIndex: 0, colIndex: 0, stackSize: 1, rowOffsets, colOffsets })).toEqual({
+    expect(
+      resolveEndpointPixel(ep, { rowIndex: 0, colIndex: 0, stackSize: 1, rowOffsets, colOffsets }),
+    ).toEqual({
       x: 160 + 54,
       y: 32 + 40,
     });
     // row1 y = 32+80+25；col1 x = 160+108+106。
-    expect(resolveEndpointPixel(ep, { rowIndex: 1, colIndex: 1, stackSize: 1, rowOffsets, colOffsets })).toEqual({
+    expect(
+      resolveEndpointPixel(ep, { rowIndex: 1, colIndex: 1, stackSize: 1, rowOffsets, colOffsets }),
+    ).toEqual({
       x: 160 + 108 + 106,
       y: 32 + 80 + 25,
     });
@@ -131,8 +216,9 @@ describe('cumulative offset tables', () => {
     expect(resolveEndpointPixel({ lineId: 'l1', colValue: 0, subIndex: 0 }, ctx)!.y).toBe(32 + 25);
     expect(resolveEndpointPixel({ lineId: 'l1', colValue: 0, subIndex: 1 }, ctx)!.y).toBe(32 + 75);
     // 同列同 x（纵向平铺）。
-    expect(resolveEndpointPixel({ lineId: 'l1', colValue: 0, subIndex: 0 }, ctx)!.x)
-      .toBe(resolveEndpointPixel({ lineId: 'l1', colValue: 0, subIndex: 1 }, ctx)!.x);
+    expect(resolveEndpointPixel({ lineId: 'l1', colValue: 0, subIndex: 0 }, ctx)!.x).toBe(
+      resolveEndpointPixel({ lineId: 'l1', colValue: 0, subIndex: 1 }, ctx)!.x,
+    );
   });
 
   it('CR 组1 #123: short/out-of-range tables return NULL (skip-draw) instead of a zero-size point', () => {
@@ -144,15 +230,15 @@ describe('cumulative offset tables', () => {
     expect(
       resolveEndpointPixel(
         { lineId: 'l1', colValue: 0, subIndex: 0 },
-        { rowIndex: 0, colIndex: 0, stackSize: 1, rowOffsets: [0], colOffsets: [0] }
-      )
+        { rowIndex: 0, colIndex: 0, stackSize: 1, rowOffsets: [0], colOffsets: [0] },
+      ),
     ).toBeNull();
     // 完整表内恒非空。
     expect(
       resolveEndpointPixel(
         { lineId: 'l1', colValue: 0, subIndex: 0 },
-        { rowIndex: 0, colIndex: 0, stackSize: 1, rowOffsets: [0, 64], colOffsets: [0, 108] }
-      )
+        { rowIndex: 0, colIndex: 0, stackSize: 1, rowOffsets: [0, 64], colOffsets: [0, 108] },
+      ),
     ).not.toBeNull();
   });
 
@@ -160,7 +246,7 @@ describe('cumulative offset tables', () => {
     const box = overlayCardBox(
       { rowIndex: 0, colIndex: 1, stackSize: 1, subIndex: 0 },
       computeRowOffsets([64]),
-      computeColOffsets([108, 212])
+      computeColOffsets([108, 212]),
     );
     const { laneLabelWidth, cellStackPadding } = TIMELINE_GEOMETRY;
     expect(box.left).toBe(laneLabelWidth + 108 + cellStackPadding);
@@ -181,8 +267,14 @@ describe('cumulative offset tables', () => {
   it('buildEdgePath carries the table-resolved points into the SVG path d', () => {
     const rowOffsets = computeRowOffsets([80, 50]);
     const colOffsets = computeColOffsets([108, 212]);
-    const from = resolveEndpointPixel({ lineId: 'l1', colValue: 0, subIndex: 0 }, { rowIndex: 0, colIndex: 0, stackSize: 1, rowOffsets, colOffsets })!;
-    const to = resolveEndpointPixel({ lineId: 'l1', colValue: 1, subIndex: 0 }, { rowIndex: 1, colIndex: 1, stackSize: 1, rowOffsets, colOffsets })!;
+    const from = resolveEndpointPixel(
+      { lineId: 'l1', colValue: 0, subIndex: 0 },
+      { rowIndex: 0, colIndex: 0, stackSize: 1, rowOffsets, colOffsets },
+    )!;
+    const to = resolveEndpointPixel(
+      { lineId: 'l1', colValue: 1, subIndex: 0 },
+      { rowIndex: 1, colIndex: 1, stackSize: 1, rowOffsets, colOffsets },
+    )!;
     const d = buildEdgePath(from, to);
     expect(d).toContain(`M ${from.x} ${from.y}`);
     expect(d).toContain(`${to.x} ${to.y}`);
@@ -196,7 +288,9 @@ describe('cumulativeOffsets NaN/Infinity defense (CR 组1 #124b)', () => {
   it('non-finite entries are treated as 0 — one bad cell no longer poisons the tail', () => {
     // 原 Math.max(0, NaN) === NaN 直进累加链，坏项之后全部偏移被污染。
     expect(computeRowOffsets([80, Number.NaN, 50])).toEqual([0, 80, 80, 130]);
-    expect(computeColOffsets([Number.NaN, -5, Number.POSITIVE_INFINITY, 40])).toEqual([0, 0, 0, 0, 40]);
+    expect(computeColOffsets([Number.NaN, -5, Number.POSITIVE_INFINITY, 40])).toEqual([
+      0, 0, 0, 0, 40,
+    ]);
     expect(computeRowOffsets([])).toEqual([0]);
   });
 
@@ -220,10 +314,13 @@ describe('resolveEndpointPixel subIndex clamp (CR 组1 #124c)', () => {
     // 越界曾按原值进分位公式冲出行带；现在钳边界。
     expect(resolveEndpointPixel({ lineId: 'l1', colValue: 0, subIndex: -3 }, ctx)!.y).toBe(32 + 25);
     expect(resolveEndpointPixel({ lineId: 'l1', colValue: 0, subIndex: 7 }, ctx)!.y).toBe(32 + 75);
-    expect(resolveEndpointPixel({ lineId: 'l1', colValue: 0, subIndex: Number.NaN }, ctx)!.y).toBe(32 + 25);
+    expect(resolveEndpointPixel({ lineId: 'l1', colValue: 0, subIndex: Number.NaN }, ctx)!.y).toBe(
+      32 + 25,
+    );
     // x 维不受 subIndex 影响。
-    expect(resolveEndpointPixel({ lineId: 'l1', colValue: 0, subIndex: 7 }, ctx)!.x)
-      .toBe(resolveEndpointPixel({ lineId: 'l1', colValue: 0, subIndex: 0 }, ctx)!.x);
+    expect(resolveEndpointPixel({ lineId: 'l1', colValue: 0, subIndex: 7 }, ctx)!.x).toBe(
+      resolveEndpointPixel({ lineId: 'l1', colValue: 0, subIndex: 0 }, ctx)!.x,
+    );
   });
 });
 
@@ -232,7 +329,7 @@ describe('overlayCardBox negative-size guards (CR 组1 #124d)', () => {
     const box = overlayCardBox(
       { rowIndex: 0, colIndex: 0, stackSize: 1, subIndex: 0 },
       computeRowOffsets([64]),
-      computeColOffsets([6]) // 列宽 6 < 2×cellStackPadding(4)
+      computeColOffsets([6]), // 列宽 6 < 2×cellStackPadding(4)
     );
     expect(box.width).toBe(0);
     expect(box.height).toBeGreaterThanOrEqual(0);
@@ -242,14 +339,11 @@ describe('overlayCardBox negative-size guards (CR 组1 #124d)', () => {
     const box = overlayCardBox(
       { rowIndex: 0, colIndex: 0, stackSize: 2, subIndex: 9 },
       computeRowOffsets([64]),
-      computeColOffsets([108])
+      computeColOffsets([108]),
     );
     // subIndex 钳到 1 → 卡顶落在下半分位。
     expect(box.top).toBe(TIMELINE_GEOMETRY.headerHeight + 32 + TIMELINE_GEOMETRY.cellStackPadding);
-    const empty = overlayCardBox(
-      { rowIndex: 4, colIndex: 7, stackSize: 3, subIndex: 0 },
-      [0], [0]
-    );
+    const empty = overlayCardBox({ rowIndex: 4, colIndex: 7, stackSize: 3, subIndex: 0 }, [0], [0]);
     expect(empty.width).toBe(0);
     expect(empty.height).toBe(0);
     expect(Number.isFinite(empty.top)).toBe(true);
@@ -262,24 +356,36 @@ describe('measured stack bands (CR 组1 #119 / 裁决 1A)', () => {
   const colOffsets = computeColOffsets([108]);
   const ctx = { rowIndex: 0, colIndex: 0, stackSize: 2, rowOffsets, colOffsets };
   const bands: StackBandTable = new Map([
-    ['l1|0', [{ top: 200.5, height: 42 }, { top: 250, height: 38 }]],
+    [
+      'l1|0',
+      [
+        { top: 200.5, height: 42 },
+        { top: 250, height: 38 },
+      ],
+    ],
   ]);
 
   it('endpoint y takes the REAL band vertical centre when measured bands are available', () => {
     const p = resolveEndpointPixel(ep, ctx, bands)!;
     expect(p.y).toBe(200.5 + 21); // 真卡缘中心，非 (subIndex+0.5)/S × 行高近似
-    expect(p.x).toBe(160 + 54);   // x 无堆叠语义，仍走列查表
+    expect(p.x).toBe(160 + 54); // x 无堆叠语义，仍走列查表
     const p1 = resolveEndpointPixel({ ...ep, subIndex: 1 }, ctx, bands)!;
     expect(p1.y).toBe(269);
   });
 
   it('invalid measured bands (NaN/negative height/missing bucket) fall back to the table formula', () => {
     const junk: StackBandTable = new Map([
-      ['l1|0', [{ top: Number.NaN, height: 42 }, { top: 250, height: -1 }]],
+      [
+        'l1|0',
+        [
+          { top: Number.NaN, height: 42 },
+          { top: 250, height: -1 },
+        ],
+      ],
     ]);
-    expect(resolveEndpointPixel(ep, ctx, junk)!.y).toBe(32 + 25);        // band[0] 无效 → 回退
+    expect(resolveEndpointPixel(ep, ctx, junk)!.y).toBe(32 + 25); // band[0] 无效 → 回退
     expect(resolveEndpointPixel({ ...ep, subIndex: 1 }, ctx, junk)!.y).toBe(32 + 75); // band[1] 负高 → 回退
-    expect(resolveEndpointPixel(ep, ctx, new Map())!.y).toBe(32 + 25);   // 空表 → 回退
+    expect(resolveEndpointPixel(ep, ctx, new Map())!.y).toBe(32 + 25); // 空表 → 回退
   });
 
   it('overlay box uses the real card edge as its top (节奏细条贴真实卡缘)', () => {
@@ -288,10 +394,10 @@ describe('measured stack bands (CR 组1 #119 / 裁决 1A)', () => {
       { rowIndex: 0, colIndex: 0, stackSize: 2, subIndex: 1, lineId: 'l1', colValue: 0 },
       rowOffsets,
       colOffsets,
-      bands
+      bands,
     );
-    expect(box.top).toBe(250);                    // 实测真顶缘（旧公式是 header+50+pad）
-    expect(box.height).toBe(38);                  // 实测真高
+    expect(box.top).toBe(250); // 实测真顶缘（旧公式是 header+50+pad）
+    expect(box.height).toBe(38); // 实测真高
     expect(box.left).toBe(laneLabelWidth + cellStackPadding); // 水平仍查表口径
   });
 
@@ -300,7 +406,7 @@ describe('measured stack bands (CR 组1 #119 / 裁决 1A)', () => {
       { rowIndex: 0, colIndex: 0, stackSize: 1, subIndex: 0 },
       rowOffsets,
       colOffsets,
-      bands
+      bands,
     );
     expect(box.top).toBe(TIMELINE_GEOMETRY.headerHeight + TIMELINE_GEOMETRY.cellStackPadding);
   });
@@ -345,7 +451,10 @@ describe('measured stack bands (CR 组1 #119 / 裁决 1A)', () => {
     const zoomFactor = 2;
     const table = collectStackBands(grid, zoomFactor);
     // ÷zoom 归一：(top-baseTop)/zoom、height/zoom。
-    expect(table.get('l1|0')).toEqual([{ top: 15, height: 15 }, { top: 32, height: 13 }]);
+    expect(table.get('l1|0')).toEqual([
+      { top: 15, height: 15 },
+      { top: 32, height: 13 },
+    ]);
     expect(table.get('l2|-1')).toEqual([{ top: 55, height: 14 }]); // pending → 哨兵 -1 键
     expect(table.size).toBe(2);
   });
@@ -362,7 +471,15 @@ describe('measured stack bands (CR 组1 #119 / 裁决 1A)', () => {
     const t1: StackBandTable = new Map([['a|0', [{ top: 1, height: 2 }]]]);
     const t2: StackBandTable = new Map([['a|0', [{ top: 1, height: 2 }]]]);
     const t3: StackBandTable = new Map([['a|0', [{ top: 1.0001, height: 2 }]]]);
-    const t4: StackBandTable = new Map([['a|0', [{ top: 1, height: 2 }, { top: 3, height: 4 }]]]);
+    const t4: StackBandTable = new Map([
+      [
+        'a|0',
+        [
+          { top: 1, height: 2 },
+          { top: 3, height: 4 },
+        ],
+      ],
+    ]);
     const t5: StackBandTable = new Map([['b|0', [{ top: 1, height: 2 }]]]);
     expect(stackBandsEqual(t1, t1)).toBe(true); // 同引用短路
     expect(stackBandsEqual(t1, t2)).toBe(true);
@@ -377,7 +494,9 @@ describe('dense track cap (CR 组1 #125 配套：模板生成侧同界钳)', () 
   it('sharedColumnTracks / sharedTrackCount / nominalChapterWidths clamp to MAX_CHAPTER_TRACKS', () => {
     const huge = MAX_CHAPTER_TRACKS + 5000;
     // 封顶域内形态正确（重复 N 段 + 待编排尾轨）：
-    expect(sharedColumnTracks(2)).toContain(`repeat(2, minmax(${WORKBENCH_GEOMETRY.chapterMinWidth}px, max-content))`);
+    expect(sharedColumnTracks(2)).toContain(
+      `repeat(2, minmax(${WORKBENCH_GEOMETRY.chapterMinWidth}px, max-content))`,
+    );
     // 超界 → repeat 段数被钳到上限（解析 repeat(N,) 计数——'max-content' 字面在
     // 模板里只出现一次，不能当段数锚）。
     const repeated = Number(/repeat\((\d+),/.exec(sharedColumnTracks(huge))?.[1] ?? -1);
@@ -395,7 +514,13 @@ describe('EdgeLayer y through NarrativeTimelinePanel (jsdom fallback integration
   beforeEach(() => {
     useAppStore.setState({
       creativeFields: { scene_graph: oneRowGraph(), episode_outlines: EPISODES() },
-      overlayToggles: { validation: true, displacement: true, visibility: true, emotion: false, pacing: false },
+      overlayToggles: {
+        validation: true,
+        displacement: true,
+        visibility: true,
+        emotion: false,
+        pacing: false,
+      },
       resolvedLocale: 'en-US',
     } as any);
   });
@@ -407,18 +532,32 @@ describe('EdgeLayer y through NarrativeTimelinePanel (jsdom fallback integration
     const twoNodes = sceneGraphSchema.parse({
       lines: [{ id: 'l1', name: '主线', topology_role: 'converging', is_main_thread: true }],
       nodes: [
-        { id: 's1', lineTags: ['l1'], storyTime: 1, role: 'normal', presentationOrder: { chapter: 0, pos: 0 } },
-        { id: 's2', lineTags: ['l1'], storyTime: 2, role: 'normal', presentationOrder: { chapter: 0, pos: 1 } },
+        {
+          id: 's1',
+          lineTags: ['l1'],
+          storyTime: 1,
+          role: 'normal',
+          presentationOrder: { chapter: 0, pos: 0 },
+        },
+        {
+          id: 's2',
+          lineTags: ['l1'],
+          storyTime: 2,
+          role: 'normal',
+          presentationOrder: { chapter: 0, pos: 1 },
+        },
       ],
       edges: [{ id: 'e1', from: 's1', to: 's2', type: 'CAUSAL' }],
     });
-    useAppStore.setState({ creativeFields: { scene_graph: twoNodes, episode_outlines: EPISODES() } } as any);
+    useAppStore.setState({
+      creativeFields: { scene_graph: twoNodes, episode_outlines: EPISODES() },
+    } as any);
     const { container } = render(<NarrativeTimelinePanel />);
     const path = container.querySelector('path[data-edge-id="e1"]') as SVGPathElement;
     expect(path).not.toBeNull();
     const header = TIMELINE_GEOMETRY.headerHeight;
     const quarter = TIMELINE_GEOMETRY.rowHeight / 4;
-    expect(path.getAttribute('d')).toContain(` ${header + quarter} `);   // subIndex 0 → .25
+    expect(path.getAttribute('d')).toContain(` ${header + quarter} `); // subIndex 0 → .25
     expect(path.getAttribute('d')).toContain(` ${header + 3 * quarter}`); // subIndex 1 → .75
     // 线色挂法：path 带 from 线的 lane-hue 类（线内边上线色，批 2 先例沿袭）。
     const { lineHueIndex } = await import('../src/features/structure/linePalette');
@@ -435,7 +574,13 @@ describe('add-line row renders (integration premise for the fixed height)', () =
   beforeEach(() => {
     useAppStore.setState({
       creativeFields: { scene_graph: oneRowGraph(), episode_outlines: EPISODES() },
-      overlayToggles: { validation: true, displacement: true, visibility: true, emotion: false, pacing: false },
+      overlayToggles: {
+        validation: true,
+        displacement: true,
+        visibility: true,
+        emotion: false,
+        pacing: false,
+      },
       resolvedLocale: 'en-US',
     } as any);
   });

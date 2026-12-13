@@ -22,29 +22,26 @@
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { create } from 'zustand';
-import { createChapterReviewSlice, metadataFromPausedSummary } from '../src/shared/store/chapterReviewSlice';
+import {
+  createChapterReviewSlice,
+  metadataFromPausedSummary,
+} from '../src/shared/store/chapterReviewSlice';
 import { runProjectResets } from '../src/shared/store/resetRegistry';
 import { __clearAgentEventTracks, rememberSessionProject } from '../src/shared/store/agentEvents';
 import { useToastStore } from '../src/shared/store/toastStore';
 import type {
   ChapterReviewMetadata,
-  CompileRevisionIntentResult,
   RevisionIntent,
   RunChapterChainSummary,
-} from '@orison/shared-contracts';
+} from '@closure/shared-contracts';
 
 // Mock the agent api module（slice 经 shared/api 分层约束，不直连 window——照 writeChapterTrigger 模式 vi.mock）。
 const apiMocks = vi.hoisted(() => ({
-  resumeChapterChain: vi.fn(async () => ({ status: 'completed', errors: [] }) as RunChapterChainSummary),
-  compileRevisionIntent: vi.fn(async () => ({ intent: null }) as CompileRevisionIntentResult),
+  resumeChapterChain: vi.fn<typeof import('../src/shared/api/agent').resumeChapterChain>(
+    async () => ({ status: 'completed', errors: [] }),
+  ),
 }));
 vi.mock('../src/shared/api/agent', () => apiMocks);
-
-declare global {
-  interface Window {
-    orisonDesktop: any;
-  }
-}
 
 type TestState = import('../src/shared/store/chapterReviewSlice').ChapterReviewSlice & {
   currentProject: { path?: string } | null;
@@ -52,9 +49,15 @@ type TestState = import('../src/shared/store/chapterReviewSlice').ChapterReviewS
   resolvedLocale: string;
   /** dogfood T1 CR-T1-027：busy 拒绝 toast 的一键跳转（占用者会话）。 */
   switchAgentSession: (sessionId: string) => Promise<void>;
-  setPendingPatch: (sessionId: string, patch: import('@orison/shared-contracts').ProjectFieldPatch | null) => void;
+  setPendingPatch: (
+    sessionId: string,
+    patch: import('@closure/shared-contracts').ProjectFieldPatch | null,
+  ) => void;
   /** CR-3：escalate 裁决卡失效清键的读写面（Deps 可选面——测试持真键验证消费失效）。 */
-  escalateFindingsBySession: Record<string, import('../src/shared/store/chainTimeline').EscalateFindingsEntry>;
+  escalateFindingsBySession: Record<
+    string,
+    import('../src/shared/store/chainTimeline').EscalateFindingsEntry
+  >;
 };
 
 const pendingPatchSpy = vi.fn();
@@ -100,25 +103,33 @@ const SAMPLE_INTENT: RevisionIntent = {
     compilerNote: '锁定角色性格',
   },
   scope: {
-    anchor: { quote: '战斗开始了', prefix: '前文。', suffix: '。后文', rangeHint: { from: 3, to: 8 } },
+    anchor: {
+      quote: '战斗开始了',
+      prefix: '前文。',
+      suffix: '。后文',
+      rangeHint: { from: 3, to: 8 },
+    },
     chapterId: 'ch_001',
   },
 };
 
 // ── W4 键控读 helper（五本地态键缺席 = 缺省态） ──
-const resuming = (sid = 'session-1') => useTestStore.getState().reviewResumingBySession[sid] === true;
-const selection = (sid = 'session-1') => useTestStore.getState().reviewSelectionBySession[sid] ?? null;
-const compiled = (sid = 'session-1') => useTestStore.getState().compiledIntentBySession[sid] ?? null;
-const compiling = (sid = 'session-1') => useTestStore.getState().intentCompilingBySession[sid] === true;
-const compileError = (sid = 'session-1') => useTestStore.getState().intentCompileErrorBySession[sid] ?? null;
+const resuming = (sid = 'session-1') =>
+  useTestStore.getState().reviewResumingBySession[sid] === true;
+const selection = (sid = 'session-1') =>
+  useTestStore.getState().reviewSelectionBySession[sid] ?? null;
+const compiled = (sid = 'session-1') =>
+  useTestStore.getState().compiledIntentBySession[sid] ?? null;
+const compiling = (sid = 'session-1') =>
+  useTestStore.getState().intentCompilingBySession[sid] === true;
+const compileError = (sid = 'session-1') =>
+  useTestStore.getState().intentCompileErrorBySession[sid] ?? null;
 
 beforeEach(() => {
   __clearAgentEventTracks(); // CR-T1-025 用例间隔离（rememberSessionProject 模块级 Map）
   toastSpy.mockClear(); // 文件级 spy 计数按测清
   apiMocks.resumeChapterChain.mockReset();
   apiMocks.resumeChapterChain.mockResolvedValue({ status: 'completed', errors: [] });
-  apiMocks.compileRevisionIntent.mockReset();
-  apiMocks.compileRevisionIntent.mockResolvedValue({ intent: null });
   pendingPatchSpy.mockReset();
   switchAgentSessionSpy.mockReset();
   useToastStore.setState({ toasts: [] });
@@ -139,13 +150,19 @@ beforeEach(() => {
 describe('chapterReviewSlice — setPausedReview', () => {
   it('落 metadata 到 pausedReview', () => {
     useTestStore.getState().setPausedReview('session-1', draftMeta);
-    expect((useTestStore.getState().pausedReviewBySession[useTestStore.getState().agentSessionId ?? ''] ?? null)).toEqual(draftMeta);
+    expect(
+      useTestStore.getState().pausedReviewBySession[useTestStore.getState().agentSessionId ?? ''] ??
+        null,
+    ).toEqual(draftMeta);
   });
 
   it('null 清空 pausedReview', () => {
     useTestStore.getState().setPausedReview('session-1', draftMeta);
     useTestStore.getState().setPausedReview('session-1', null);
-    expect((useTestStore.getState().pausedReviewBySession[useTestStore.getState().agentSessionId ?? ''] ?? null)).toBeNull();
+    expect(
+      useTestStore.getState().pausedReviewBySession[useTestStore.getState().agentSessionId ?? ''] ??
+        null,
+    ).toBeNull();
   });
 });
 
@@ -164,7 +181,10 @@ describe('chapterReviewSlice — reviewContinue', () => {
       action: 'continue',
     });
     // completed → 清 pausedReview。
-    expect((useTestStore.getState().pausedReviewBySession[useTestStore.getState().agentSessionId ?? ''] ?? null)).toBeNull();
+    expect(
+      useTestStore.getState().pausedReviewBySession[useTestStore.getState().agentSessionId ?? ''] ??
+        null,
+    ).toBeNull();
     expect(resuming()).toBe(false);
   });
 
@@ -174,7 +194,10 @@ describe('chapterReviewSlice — reviewContinue', () => {
 
     await useTestStore.getState().reviewContinue();
 
-    expect((useTestStore.getState().pausedReviewBySession[useTestStore.getState().agentSessionId ?? ''] ?? null)).toBeNull();
+    expect(
+      useTestStore.getState().pausedReviewBySession[useTestStore.getState().agentSessionId ?? ''] ??
+        null,
+    ).toBeNull();
   });
 
   it('aborted summary（continue 被动中断）→ 保留 pausedReview + 中断 toast（R2 #105 缓①）', async () => {
@@ -200,7 +223,9 @@ describe('chapterReviewSlice — reviewContinue', () => {
 
     await useTestStore.getState().reviewContinue();
 
-    const next = (useTestStore.getState().pausedReviewBySession[useTestStore.getState().agentSessionId ?? ''] ?? null);
+    const next =
+      useTestStore.getState().pausedReviewBySession[useTestStore.getState().agentSessionId ?? ''] ??
+      null;
     expect(next).not.toBeNull();
     expect(next?.stage).toBe('verdict');
     // chapterId 保留透传（resume summary 不回传；前一轮的避免丢失追踪）。
@@ -247,7 +272,9 @@ describe('chapterReviewSlice — reviewContinue', () => {
 describe('chapterReviewSlice — reviewRedo', () => {
   it('调 IPC（action=redo + feedback 透传，仅 redo 带 feedback）', async () => {
     useTestStore.getState().setPausedReview('session-1', draftMeta);
-    apiMocks.resumeChapterChain.mockResolvedValue(makeSummary({ status: 'paused', pausedStage: 'draft' }));
+    apiMocks.resumeChapterChain.mockResolvedValue(
+      makeSummary({ status: 'paused', pausedStage: 'draft' }),
+    );
 
     await useTestStore.getState().reviewRedo('把开头改得更紧张');
 
@@ -275,7 +302,9 @@ describe('chapterReviewSlice — reviewRedo', () => {
 
     await useTestStore.getState().reviewRedo('改');
 
-    const next = (useTestStore.getState().pausedReviewBySession[useTestStore.getState().agentSessionId ?? ''] ?? null);
+    const next =
+      useTestStore.getState().pausedReviewBySession[useTestStore.getState().agentSessionId ?? ''] ??
+      null;
     expect(next?.stage).toBe('draft');
     expect(next?.draftContent).toBe('改后的草稿…');
   });
@@ -293,7 +322,10 @@ describe('chapterReviewSlice — reviewAbort', () => {
     });
     expect(apiMocks.resumeChapterChain.mock.calls[0][0].feedback).toBeUndefined();
     // aborted → 清 pausedReview。
-    expect((useTestStore.getState().pausedReviewBySession[useTestStore.getState().agentSessionId ?? ''] ?? null)).toBeNull();
+    expect(
+      useTestStore.getState().pausedReviewBySession[useTestStore.getState().agentSessionId ?? ''] ??
+        null,
+    ).toBeNull();
   });
 });
 
@@ -337,7 +369,12 @@ describe('chapterReviewSlice — reviewAcceptFinal（W5 终稿 accept slice 化�
   it('accept 置 reviewResuming flight 键（#105 done-probe 守卫同享——interim 本地 inFlight 无此覆盖）', async () => {
     useTestStore.getState().setPausedReview('session-1', finalMeta);
     let release!: (v: RunChapterChainSummary) => void;
-    apiMocks.resumeChapterChain.mockImplementation(() => new Promise((resolve) => { release = resolve; }));
+    apiMocks.resumeChapterChain.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          release = resolve;
+        }),
+    );
 
     const p = useTestStore.getState().reviewAcceptFinal();
     expect(resuming()).toBe(true);
@@ -348,12 +385,14 @@ describe('chapterReviewSlice — reviewAcceptFinal（W5 终稿 accept slice 化�
 
   it('completed + chapterPersisted（F1a 直落）→ 清面板 + agent.reviewFinalAccepted 文案（en locale 真翻译）', async () => {
     useTestStore.getState().setPausedReview('session-1', finalMeta);
-    apiMocks.resumeChapterChain.mockResolvedValue(makeSummary({
-      status: 'completed',
-      chapterPersisted: true,
-      draftTitle: '第八章',
-      chapter_accept: ACCEPT,
-    }));
+    apiMocks.resumeChapterChain.mockResolvedValue(
+      makeSummary({
+        status: 'completed',
+        chapterPersisted: true,
+        draftTitle: '第八章',
+        chapter_accept: ACCEPT,
+      }),
+    );
 
     await useTestStore.getState().reviewAcceptFinal();
 
@@ -366,19 +405,26 @@ describe('chapterReviewSlice — reviewAcceptFinal（W5 终稿 accept slice 化�
 
   it('completed + chapter_accept 未直落 → envelope 进 setPendingPatch（chapter_candidate）+ 待审阅文案', async () => {
     useTestStore.getState().setPausedReview('session-1', finalMeta);
-    apiMocks.resumeChapterChain.mockResolvedValue(makeSummary({
-      status: 'completed',
-      draftTitle: '第八章',
-      chapter_accept: { ...ACCEPT, storyDecisions: [{ id: 'd1', summary: 's' }] as never },
-    }));
+    apiMocks.resumeChapterChain.mockResolvedValue(
+      makeSummary({
+        status: 'completed',
+        draftTitle: '第八章',
+        chapter_accept: { ...ACCEPT, storyDecisions: [{ id: 'd1', summary: 's' }] as never },
+      }),
+    );
 
     await useTestStore.getState().reviewAcceptFinal();
 
     expect(pendingPatchSpy).toHaveBeenCalledTimes(1);
-    const [sid, patch] = pendingPatchSpy.mock.calls[0] as [string, import('@orison/shared-contracts').ProjectFieldPatch];
+    const [sid, patch] = pendingPatchSpy.mock.calls[0] as [
+      string,
+      import('@closure/shared-contracts').ProjectFieldPatch,
+    ];
     expect(sid).toBe('session-1');
     expect(patch.patches[0].field).toBe('chapter_candidate');
-    expect((patch.patches[0].data as { storyDecisions?: unknown[] }).storyDecisions).toHaveLength(1);
+    expect((patch.patches[0].data as { storyDecisions?: unknown[] }).storyDecisions).toHaveLength(
+      1,
+    );
     expect(String(toastSpy.mock.calls[0][0])).toContain('第八章');
   });
 
@@ -447,7 +493,9 @@ describe('chapterReviewSlice — CR-3/CR-13/CR-8（escalate 失效 + fallback �
   it('CR-3②：escalate 裁决卡在位 + reviewAcceptFinal 返 completed → 键清（裁决消费失效）', async () => {
     useTestStore.setState({ escalateFindingsBySession: { 'session-1': escalateEntry() } });
     useTestStore.getState().setPausedReview('session-1', finalMeta);
-    apiMocks.resumeChapterChain.mockResolvedValue(makeSummary({ status: 'completed', chapterPersisted: true }));
+    apiMocks.resumeChapterChain.mockResolvedValue(
+      makeSummary({ status: 'completed', chapterPersisted: true }),
+    );
 
     await useTestStore.getState().reviewAcceptFinal();
 
@@ -479,7 +527,19 @@ describe('chapterReviewSlice — CR-3/CR-13/CR-8（escalate 失效 + fallback �
         pausedStage: 'draft',
         escalateFindings: [{ severity: 'warn', quote: 'q2', location: 'l2', explanation: 'e2' }],
       }),
-      planEscalate: { verdict: 'escalate', loopLabel: '第 2 圈', summary: 's', findings: [] },
+      planEscalate: {
+        verdict: 'escalate',
+        loopLabel: 'plan',
+        summary: 's',
+        findings: [
+          {
+            severity: 'hard',
+            dimension: 'info-gap-control',
+            grounding: 'chapterBrief.mustHide',
+            note: '重编任务卡限制',
+          },
+        ],
+      },
     } as RunChapterChainSummary);
 
     await useTestStore.getState().reviewRedo('改', 'session-1');
@@ -487,17 +547,53 @@ describe('chapterReviewSlice — CR-3/CR-13/CR-8（escalate 失效 + fallback �
     const entry = useTestStore.getState().escalateFindingsBySession['session-1'];
     expect(entry?.source).toBe('plan-review');
     expect(entry?.route).toBe('escalate');
-    expect(entry?.items.map((i) => i.quote)).toEqual(['q2']); // 清旧后重写新载荷
+    expect(entry?.items).toEqual([
+      {
+        severity: 'hard',
+        dimension: 'info-gap-control',
+        grounding: 'chapterBrief.mustHide',
+        note: '重编任务卡限制',
+      },
+    ]); // 不拿 reader-shaped fallback 代替任务卡证据
+    expect(useTestStore.getState().pausedReviewBySession['session-1']).toBeUndefined();
+  });
+
+  it('plan-only resume summary restores task-card findings without a reader-shaped fallback or draft card', async () => {
+    useTestStore.getState().setPausedReview('session-1', draftMeta);
+    const finding = {
+      severity: 'hard',
+      dimension: 'info-gap-control',
+      grounding: 'chapterBrief.manipulationDirectives[0].forbiddenMoves[0]',
+      note: '只限制第一场。',
+    };
+    const summary = {
+      ...makeSummary({ status: 'paused' }),
+      planEscalate: { verdict: 'escalate', loopLabel: 'plan', findings: [finding] },
+    };
+    apiMocks.resumeChapterChain.mockResolvedValue(summary);
+    await useTestStore.getState().reviewRedo('限定第一场', 'session-1');
+    expect(useTestStore.getState().escalateFindingsBySession['session-1']).toMatchObject({
+      source: 'plan-review',
+      items: [finding],
+    });
+    expect(useTestStore.getState().pausedReviewBySession['session-1']).toBeUndefined();
+    expect(apiMocks.resumeChapterChain).toHaveBeenCalledWith(
+      expect.objectContaining({ action: 'redo', feedback: '限定第一场' }),
+    );
   });
 
   it('CR-13：fallback + routeDecision 在场 → source=reader-audit / route=decision（mirror metadata 通道取值）', async () => {
     useTestStore.getState().setPausedReview('session-1', draftMeta);
-    apiMocks.resumeChapterChain.mockResolvedValue(makeSummary({
-      status: 'paused',
-      pausedStage: 'draft',
-      routeDecision: { decision: 'escalate_user', reason: '灰区' },
-      escalateFindings: [{ severity: 'block', quote: 'q', location: 'l', explanation: 'e' }],
-    }));
+    const summary = {
+      ...makeSummary({
+        status: 'paused',
+        pausedStage: 'draft',
+        routeDecision: { decision: 'escalate_user', reason: '灰区' },
+        escalateFindings: [{ severity: 'block', quote: 'q', location: 'l', explanation: 'e' }],
+      }),
+      escalatePause: true,
+    };
+    apiMocks.resumeChapterChain.mockResolvedValue(summary);
 
     await useTestStore.getState().reviewContinue();
 
@@ -508,11 +604,13 @@ describe('chapterReviewSlice — CR-3/CR-13/CR-8（escalate 失效 + fallback �
 
   it('CR-13：fallback 两推断字段都缺 → source/route 省略（可选字段不造数据），items 照写', async () => {
     useTestStore.getState().setPausedReview('session-1', draftMeta);
-    apiMocks.resumeChapterChain.mockResolvedValue(makeSummary({
-      status: 'paused',
-      pausedStage: 'draft',
-      escalateFindings: [{ severity: 'warn', quote: 'q', location: 'l', explanation: 'e' }],
-    }));
+    apiMocks.resumeChapterChain.mockResolvedValue(
+      makeSummary({
+        status: 'paused',
+        pausedStage: 'draft',
+        escalateFindings: [{ severity: 'warn', quote: 'q', location: 'l', explanation: 'e' }],
+      }),
+    );
 
     await useTestStore.getState().reviewContinue();
 
@@ -537,10 +635,14 @@ describe('chapterReviewSlice — CR-3/CR-13/CR-8（escalate 失效 + fallback �
 
   it('CR-5：reviewAcceptFinal 第三参 feedback → IPC action=accept 载荷透传；缺省不带字段', async () => {
     useTestStore.getState().setPausedReview('session-1', finalMeta);
-    apiMocks.resumeChapterChain.mockResolvedValue(makeSummary({ status: 'completed', chapterPersisted: true }));
+    apiMocks.resumeChapterChain.mockResolvedValue(
+      makeSummary({ status: 'completed', chapterPersisted: true }),
+    );
 
     // escalate 全接受裁决的勾选意见随 accept 透传（feedback 通道无 action 限制）。
-    await useTestStore.getState().reviewAcceptFinal(undefined, 'session-1', '#1 [q] 接受为真相\n补充说明：以正文为准');
+    await useTestStore
+      .getState()
+      .reviewAcceptFinal(undefined, 'session-1', '#1 [q] 接受为真相\n补充说明：以正文为准');
     expect(apiMocks.resumeChapterChain.mock.calls[0][0]).toMatchObject({
       action: 'accept',
       feedback: '#1 [q] 接受为真相\n补充说明：以正文为准',
@@ -561,7 +663,9 @@ describe('chapterReviewSlice — CR-3/CR-13/CR-8（escalate 失效 + fallback �
       resumeOptions: ['accept', 'redo', 'abort'],
     };
     useTestStore.getState().setPausedReview('session-1', anonMeta);
-    apiMocks.resumeChapterChain.mockResolvedValue(makeSummary({ status: 'completed', chapterPersisted: true }));
+    apiMocks.resumeChapterChain.mockResolvedValue(
+      makeSummary({ status: 'completed', chapterPersisted: true }),
+    );
 
     await useTestStore.getState().reviewAcceptFinal();
 
@@ -650,24 +754,6 @@ describe('chapterReviewSlice — W4 双会话键控隔离', () => {
     expect(compiled('session-1')).toEqual(SAMPLE_INTENT);
     expect(selection('session-1')).toEqual({ text: '战斗开始了', from: 0, to: 5 });
     expect(compileError('session-1')).toBe('boom');
-
-    // clearCompiledIntent 尾参只清目标会话。
-    useTestStore.getState().clearCompiledIntent('session-2');
-    expect(compiled('session-1')).toEqual(SAMPLE_INTENT);
-    useTestStore.getState().clearCompiledIntent('session-1');
-    expect(compiled('session-1')).toBeNull();
-    expect(compileError('session-1')).toBeNull();
-  });
-
-  it('compileIntent 尾参 sessionId → intent 态落目标会话键', async () => {
-    apiMocks.compileRevisionIntent.mockResolvedValue({ intent: SAMPLE_INTENT });
-
-    await useTestStore.getState().compileIntent('战斗开始了', '改紧张点', 0, 5, '前文。战斗开始了。后文。', undefined, 'session-2');
-
-    expect(apiMocks.compileRevisionIntent.mock.calls[0][0]).toMatchObject({ sessionId: 'session-2' });
-    expect(compiled('session-2')).toEqual(SAMPLE_INTENT);
-    expect(compiling('session-2')).toBe(false);
-    expect(compiled('session-1')).toBeNull();
   });
 
   it('clearReviewLocalStateFor 清目标会话五键（deleteAgentSession 清理链）', () => {
@@ -696,7 +782,10 @@ describe('chapterReviewSlice — CR-002 项目切换 mid-resume 丢弃老结果'
   function deferred<T>() {
     let resolve!: (value: T) => void;
     let reject!: (reason?: unknown) => void;
-    const promise = new Promise<T>((res, rej) => { resolve = res; reject = rej; });
+    const promise = new Promise<T>((res, rej) => {
+      resolve = res;
+      reject = rej;
+    });
     return { promise, resolve, reject };
   }
 
@@ -714,7 +803,10 @@ describe('chapterReviewSlice — CR-002 项目切换 mid-resume 丢弃老结果'
     await inflight;
 
     // CR-002：老结果丢弃——新项目不该见老链段 pausedReview。
-    expect((useTestStore.getState().pausedReviewBySession[useTestStore.getState().agentSessionId ?? ''] ?? null)).toBeNull();
+    expect(
+      useTestStore.getState().pausedReviewBySession[useTestStore.getState().agentSessionId ?? ''] ??
+        null,
+    ).toBeNull();
     // guard 释放。
     expect(resuming()).toBe(false);
   });
@@ -730,7 +822,10 @@ describe('chapterReviewSlice — CR-002 项目切换 mid-resume 丢弃老结果'
     await inflight;
 
     // CR-002：error 也不 toast 到新项目（静默丢弃）。
-    expect((useTestStore.getState().pausedReviewBySession[useTestStore.getState().agentSessionId ?? ''] ?? null)).toBeNull();
+    expect(
+      useTestStore.getState().pausedReviewBySession[useTestStore.getState().agentSessionId ?? ''] ??
+        null,
+    ).toBeNull();
     expect(resuming()).toBe(false);
     expect(toastSpy).not.toHaveBeenCalled();
   });
@@ -745,31 +840,51 @@ describe('chapterReviewSlice — CR-002 项目切换 mid-resume 丢弃老结果'
     reject(new Error('IPC 下线'));
     await inflight;
 
-    expect((useTestStore.getState().pausedReviewBySession[useTestStore.getState().agentSessionId ?? ''] ?? null)).toBeNull();
+    expect(
+      useTestStore.getState().pausedReviewBySession[useTestStore.getState().agentSessionId ?? ''] ??
+        null,
+    ).toBeNull();
     expect(resuming()).toBe(false);
     expect(toastSpy).not.toHaveBeenCalled();
   });
 
   it('未切项目（await 前后同 path）→ paused summary 正常写回（CR-002 不误伤 happy path）', async () => {
     useTestStore.getState().setPausedReview('session-1', draftMeta);
-    apiMocks.resumeChapterChain.mockResolvedValue(makeSummary({ status: 'paused', pausedStage: 'verdict' }));
+    apiMocks.resumeChapterChain.mockResolvedValue(
+      makeSummary({ status: 'paused', pausedStage: 'verdict' }),
+    );
 
     await useTestStore.getState().reviewContinue();
 
     // 同项目 → paused summary 正常更新 pausedReview（happy path 不丢）。
-    expect((useTestStore.getState().pausedReviewBySession[useTestStore.getState().agentSessionId ?? ''] ?? null)).not.toBeNull();
-    expect((useTestStore.getState().pausedReviewBySession[useTestStore.getState().agentSessionId ?? ''] ?? null)?.stage).toBe('verdict');
+    expect(
+      useTestStore.getState().pausedReviewBySession[useTestStore.getState().agentSessionId ?? ''] ??
+        null,
+    ).not.toBeNull();
+    expect(
+      (
+        useTestStore.getState().pausedReviewBySession[
+          useTestStore.getState().agentSessionId ?? ''
+        ] ?? null
+      )?.stage,
+    ).toBe('verdict');
   });
 });
 
 describe('chapterReviewSlice — 项目隔离 reset', () => {
   it('runProjectResets 清无归属的 pausedReview 残键（跨项目不泄漏）', () => {
     useTestStore.getState().setPausedReview('session-1', draftMeta);
-    expect((useTestStore.getState().pausedReviewBySession[useTestStore.getState().agentSessionId ?? ''] ?? null)).not.toBeNull();
+    expect(
+      useTestStore.getState().pausedReviewBySession[useTestStore.getState().agentSessionId ?? ''] ??
+        null,
+    ).not.toBeNull();
 
     runProjectResets();
 
-    expect((useTestStore.getState().pausedReviewBySession[useTestStore.getState().agentSessionId ?? ''] ?? null)).toBeNull();
+    expect(
+      useTestStore.getState().pausedReviewBySession[useTestStore.getState().agentSessionId ?? ''] ??
+        null,
+    ).toBeNull();
     expect(resuming()).toBe(false);
   });
 
@@ -839,211 +954,6 @@ describe('chapterReviewSlice — setReviewSelection', () => {
   });
 });
 
-describe('chapterReviewSlice — compileIntent', () => {
-  it('调 compileRevisionIntent IPC（selectedPassage + userInstruction + chapterContext 透传）', async () => {
-    apiMocks.compileRevisionIntent.mockResolvedValue({ intent: SAMPLE_INTENT });
-
-    await useTestStore.getState().compileIntent('战斗开始了', '改紧张点', 0, 5, '前文。战斗开始了。后文。', '{"goal":"x"}');
-
-    expect(apiMocks.compileRevisionIntent).toHaveBeenCalledTimes(1);
-    expect(apiMocks.compileRevisionIntent.mock.calls[0][0]).toMatchObject({
-      projectPath: '/proj',
-      sessionId: 'session-1',
-      selectedPassage: '战斗开始了',
-      userInstruction: '改紧张点',
-      chapterContext: '{"goal":"x"}',
-    });
-  });
-
-  it('IPC 不传 chapterContext（缺省 undefined）', async () => {
-    apiMocks.compileRevisionIntent.mockResolvedValue({ intent: SAMPLE_INTENT });
-
-    await useTestStore.getState().compileIntent('战斗开始了', '改紧张点', 0, 5, '前文。战斗开始了。后文。');
-
-    const call = apiMocks.compileRevisionIntent.mock.calls[0][0];
-    expect(call.chapterContext).toBeUndefined();
-  });
-
-  it('返 intent 非空 → 落 compiledIntent + 清 error + intentCompiling=false', async () => {
-    apiMocks.compileRevisionIntent.mockResolvedValue({ intent: SAMPLE_INTENT });
-
-    await useTestStore.getState().compileIntent('战斗开始了', '改紧张点', 0, 5, '前文。战斗开始了。后文。');
-
-    expect(compiled()).toEqual(SAMPLE_INTENT);
-    expect(compileError()).toBeNull();
-    expect(compiling()).toBe(false);
-  });
-
-  it('返 intent=null + error → 落 intentCompileError（graceful，不假信心不静默）', async () => {
-    apiMocks.compileRevisionIntent.mockResolvedValue({ intent: null, error: 'optimizer timeout' });
-
-    await useTestStore.getState().compileIntent('战斗开始了', '改紧张点', 0, 5, '前文。战斗开始了。后文。');
-
-    expect(compiled()).toBeNull();
-    expect(compileError()).toBe('optimizer timeout');
-    expect(compiling()).toBe(false);
-  });
-
-  it('返 intent=null 无 error → 用默认兜底文案（不静默）', async () => {
-    apiMocks.compileRevisionIntent.mockResolvedValue({ intent: null });
-
-    await useTestStore.getState().compileIntent('战斗开始了', '改紧张点', 0, 5, '前文。战斗开始了。后文。');
-
-    expect(compiled()).toBeNull();
-    expect(compileError()).toBeTruthy();
-    expect(compileError()).not.toBe('');
-  });
-
-  it('IPC throw → 落 intentCompileError（graceful，不抛）', async () => {
-    apiMocks.compileRevisionIntent.mockRejectedValue(new Error('IPC 下线'));
-
-    await expect(
-      useTestStore.getState().compileIntent('战斗开始了', '改紧张点', 0, 5, '前文。战斗开始了。后文。'),
-    ).resolves.toBeUndefined();
-
-    expect(compiled()).toBeNull();
-    expect(compileError()).toBe('IPC 下线');
-    expect(compiling()).toBe(false);
-  });
-
-  it('intentCompiling=true 时再调 → no-op（防双触发）', async () => {
-    useTestStore.setState({ intentCompilingBySession: { 'session-1': true } });
-    apiMocks.compileRevisionIntent.mockClear();
-
-    await useTestStore.getState().compileIntent('战斗开始了', '改紧张点', 0, 5, '前文。战斗开始了。后文。');
-
-    expect(apiMocks.compileRevisionIntent).not.toHaveBeenCalled();
-  });
-
-  it('无 project / sessionId → no-op', async () => {
-    useTestStore.setState({ currentProject: null });
-
-    await useTestStore.getState().compileIntent('战斗开始了', '改紧张点', 0, 5, '前文。战斗开始了。后文。');
-
-    expect(apiMocks.compileRevisionIntent).not.toHaveBeenCalled();
-  });
-
-  it('await 期间切项目 → IPC 返 intent 不写回新项目 compiledIntent（丢弃 + 释放 guard）', async () => {
-    /** deferred：控制 IPC resolve 时序，模拟 await 期间切项目。 */
-    function deferred<T>() {
-      let resolve!: (value: T) => void;
-      const promise = new Promise<T>((res) => { resolve = res; });
-      return { promise, resolve };
-    }
-    const { promise, resolve } = deferred<CompileRevisionIntentResult>();
-    apiMocks.compileRevisionIntent.mockReturnValue(promise);
-
-    const inflight = useTestStore.getState().compileIntent('战斗开始了', '改紧张点', 0, 5, '前文。战斗开始了。后文。');
-    useTestStore.setState({ currentProject: { path: '/other-proj' } });
-    resolve({ intent: SAMPLE_INTENT });
-    await inflight;
-
-    // CR-002 同款：老结果丢弃——新项目不该见老 compiledIntent。
-    expect(compiled()).toBeNull();
-    expect(compiling()).toBe(false);
-  });
-});
-
-describe('chapterReviewSlice — confirmRedoWithIntent', () => {
-  it('调 resumeChapterChain IPC（action=redo + revisionIntent 透传 + 清 B1 state）', async () => {
-    useTestStore.getState().setPausedReview('session-1', draftMeta);
-    useTestStore.setState({
-      reviewSelectionBySession: { 'session-1': { text: '战斗开始了', from: 0, to: 5 } },
-      compiledIntentBySession: { 'session-1': SAMPLE_INTENT },
-      intentCompileErrorBySession: { 'session-1': 'stale error' },
-    });
-    apiMocks.resumeChapterChain.mockResolvedValue(makeSummary({ status: 'completed' }));
-
-    await useTestStore.getState().confirmRedoWithIntent(SAMPLE_INTENT);
-
-    expect(apiMocks.resumeChapterChain).toHaveBeenCalledTimes(1);
-    expect(apiMocks.resumeChapterChain.mock.calls[0][0]).toMatchObject({
-      projectPath: '/proj',
-      sessionId: 'session-1',
-      chapterId: 'ch_001',
-      action: 'redo',
-      revisionIntent: SAMPLE_INTENT,
-    });
-    // B1 state 清空。
-    expect(compiled()).toBeNull();
-    expect(selection()).toBeNull();
-    expect(compileError()).toBeNull();
-  });
-
-  it('不传 feedback（intent 单独触发，C-trigger feedback 路径不混）', async () => {
-    useTestStore.getState().setPausedReview('session-1', draftMeta);
-    apiMocks.resumeChapterChain.mockResolvedValue(makeSummary({ status: 'completed' }));
-
-    await useTestStore.getState().confirmRedoWithIntent(SAMPLE_INTENT);
-
-    expect(apiMocks.resumeChapterChain.mock.calls[0][0].feedback).toBeUndefined();
-    expect(apiMocks.resumeChapterChain.mock.calls[0][0].revisionIntent).toEqual(SAMPLE_INTENT);
-  });
-
-  it('paused summary → 更新 pausedReview（链段在下一 checkpoint 又停，B1 state 已清）', async () => {
-    useTestStore.getState().setPausedReview('session-1', draftMeta);
-    useTestStore.setState({
-      compiledIntentBySession: { 'session-1': SAMPLE_INTENT },
-    });
-    apiMocks.resumeChapterChain.mockResolvedValue(
-      makeSummary({ status: 'paused', pausedStage: 'draft', draftContent: '改后正文…' }),
-    );
-
-    await useTestStore.getState().confirmRedoWithIntent(SAMPLE_INTENT);
-
-    const next = (useTestStore.getState().pausedReviewBySession[useTestStore.getState().agentSessionId ?? ''] ?? null);
-    expect(next?.stage).toBe('draft');
-    expect(next?.draftContent).toBe('改后正文…');
-    // B1 state 已清（避免下一 checkpoint 残留旧 intent card）。
-    expect(compiled()).toBeNull();
-    expect(resuming()).toBe(false);
-  });
-
-  it('completed summary → 清 pausedReview', async () => {
-    useTestStore.getState().setPausedReview('session-1', draftMeta);
-    apiMocks.resumeChapterChain.mockResolvedValue(makeSummary({ status: 'completed' }));
-
-    await useTestStore.getState().confirmRedoWithIntent(SAMPLE_INTENT);
-
-    expect((useTestStore.getState().pausedReviewBySession[useTestStore.getState().agentSessionId ?? ''] ?? null)).toBeNull();
-  });
-
-  it('reviewResuming=true 时再调 → no-op（防重入）', async () => {
-    useTestStore.getState().setPausedReview('session-1', draftMeta);
-    useTestStore.setState({ reviewResumingBySession: { 'session-1': true } });
-    apiMocks.resumeChapterChain.mockClear();
-
-    await useTestStore.getState().confirmRedoWithIntent(SAMPLE_INTENT);
-
-    expect(apiMocks.resumeChapterChain).not.toHaveBeenCalled();
-  });
-
-  it('W4 尾参 sessionId：confirmRedoWithIntent(intent, sid) → 目标会话的 intent 键清理 + IPC sid', async () => {
-    useTestStore.getState().setPausedReview('session-2', { ...draftMeta, chapterId: 'ch_002' });
-    useTestStore.setState({ compiledIntentBySession: { 'session-2': SAMPLE_INTENT } });
-    apiMocks.resumeChapterChain.mockResolvedValue(makeSummary({ status: 'completed' }));
-
-    await useTestStore.getState().confirmRedoWithIntent(SAMPLE_INTENT, 'session-2');
-
-    expect(apiMocks.resumeChapterChain.mock.calls[0][0]).toMatchObject({ sessionId: 'session-2', chapterId: 'ch_002' });
-    expect(compiled('session-2')).toBeNull();
-  });
-});
-
-describe('chapterReviewSlice — clearCompiledIntent', () => {
-  it('清 compiledIntent + intentCompileError', () => {
-    useTestStore.setState({
-      compiledIntentBySession: { 'session-1': SAMPLE_INTENT },
-      intentCompileErrorBySession: { 'session-1': 'stale' },
-    });
-
-    useTestStore.getState().clearCompiledIntent();
-
-    expect(compiled()).toBeNull();
-    expect(compileError()).toBeNull();
-  });
-});
-
 // ═══════════════════════════════════════════════════════════════════════════
 // 09-13 子3 W4（design §4.3）：metadataFromPausedSummary final 扩展——stage='final' →
 // reviewSummary + lintReport + resumeOptions 注入 'accept'（interim 版缺 accept 注入，单源收敛）。
@@ -1051,19 +961,31 @@ describe('chapterReviewSlice — clearCompiledIntent', () => {
 describe('chapterReviewSlice — metadataFromPausedSummary final 扩展（W4）', () => {
   it('paused final summary → stage=final + reviewSummary + lintReport + resumeOptions 含 accept', async () => {
     useTestStore.getState().setPausedReview('session-1', draftMeta);
-    apiMocks.resumeChapterChain.mockResolvedValue(makeSummary({
-      status: 'paused',
-      pausedStage: 'final',
-      draftContent: '终稿正文…',
-      reviewSummary: { verdict: 'pass', reasons: ['去味干净'], loopCount: 2, capExhausted: false },
-      lintReport: '去味终态：0 命中（干净）。',
-    }));
+    apiMocks.resumeChapterChain.mockResolvedValue(
+      makeSummary({
+        status: 'paused',
+        pausedStage: 'final',
+        draftContent: '终稿正文…',
+        reviewSummary: {
+          verdict: 'pass',
+          reasons: ['去味干净'],
+          loopCount: 2,
+          capExhausted: false,
+        },
+        lintReport: '去味终态：0 命中（干净）。',
+      }),
+    );
 
     await useTestStore.getState().reviewContinue();
 
     const next = useTestStore.getState().pausedReviewBySession['session-1'];
     expect(next?.stage).toBe('final');
-    expect(next?.reviewSummary).toEqual({ verdict: 'pass', reasons: ['去味干净'], loopCount: 2, capExhausted: false });
+    expect(next?.reviewSummary).toEqual({
+      verdict: 'pass',
+      reasons: ['去味干净'],
+      loopCount: 2,
+      capExhausted: false,
+    });
     expect(next?.lintReport).toBe('去味终态：0 命中（干净）。');
     // accept 注入（终稿审阅卡动作依赖——interim 版缺，本版补）。
     expect(next?.resumeOptions).toEqual(['accept', 'redo', 'abort']);
@@ -1080,22 +1002,28 @@ describe('chapterReviewSlice — metadataFromPausedSummary final 扩展（W4）'
   });
 
   it('非 final paused（draft/verdict）→ resumeOptions 照旧三钮（零回归）', () => {
-    expect(metadataFromPausedSummary(makeSummary({ status: 'paused', pausedStage: 'draft' })).resumeOptions)
-      .toEqual(['continue', 'redo', 'abort']);
-    expect(metadataFromPausedSummary(makeSummary({ status: 'paused', pausedStage: 'verdict' })).resumeOptions)
-      .toEqual(['continue', 'redo', 'abort']);
+    expect(
+      metadataFromPausedSummary(makeSummary({ status: 'paused', pausedStage: 'draft' }))
+        .resumeOptions,
+    ).toEqual(['continue', 'redo', 'abort']);
+    expect(
+      metadataFromPausedSummary(makeSummary({ status: 'paused', pausedStage: 'verdict' }))
+        .resumeOptions,
+    ).toEqual(['continue', 'redo', 'abort']);
   });
 
   it('挂起（researchSuspension）→ resumeOptions 无 continue 无 accept（#83/#84 语义保持）', () => {
-    const meta = metadataFromPausedSummary(makeSummary({
-      status: 'paused',
-      pausedStage: 'draft',
-      researchSuspension: {
-        kind: 'research_contradiction',
-        rounds: 1,
-        evidence: { contradictions: [], deviations: [] },
-      },
-    }));
+    const meta = metadataFromPausedSummary(
+      makeSummary({
+        status: 'paused',
+        pausedStage: 'draft',
+        researchSuspension: {
+          kind: 'research_contradiction',
+          rounds: 1,
+          evidence: { contradictions: [], deviations: [] },
+        },
+      }),
+    );
     expect(meta.resumeOptions).toEqual(['redo', 'abort']);
     expect(meta.researchSuspension?.kind).toBe('research_contradiction');
   });
@@ -1119,17 +1047,22 @@ describe('chapterReviewSlice — #93 P0-2/P0-3 resume 终态 chapter_accept enve
 
   it('completed + chapter_accept + 未直落 → setPendingPatch（chapter_candidate entry，mirror leader metadata 形态）+ 完成 toast', async () => {
     useTestStore.getState().setPausedReview('session-1', draftMeta);
-    apiMocks.resumeChapterChain.mockResolvedValue(makeSummary({
-      draftTitle: '第二章 B 城',
-      draftWordCount: 2800,
-      routeDecision: { decision: 'accept_as_truth', reason: '正文升级' },
-      chapter_accept: ACCEPT,
-    }));
+    apiMocks.resumeChapterChain.mockResolvedValue(
+      makeSummary({
+        draftTitle: '第二章 B 城',
+        draftWordCount: 2800,
+        routeDecision: { decision: 'accept_as_truth', reason: '正文升级' },
+        chapter_accept: ACCEPT,
+      }),
+    );
 
     await useTestStore.getState().reviewContinue();
 
     expect(pendingPatchSpy).toHaveBeenCalledTimes(1);
-    const [sid, patch] = pendingPatchSpy.mock.calls[0] as [string, import('@orison/shared-contracts').ProjectFieldPatch];
+    const [sid, patch] = pendingPatchSpy.mock.calls[0] as [
+      string,
+      import('@closure/shared-contracts').ProjectFieldPatch,
+    ];
     expect(sid).toBe('session-1');
     expect(patch.runId).toBe('session-1');
     expect(patch.patches).toHaveLength(1);
@@ -1139,69 +1072,79 @@ describe('chapterReviewSlice — #93 P0-2/P0-3 resume 终态 chapter_accept enve
     expect(patch.patches[0].data).toMatchObject({ chapterId: 'ch_001', runId: 'run_mock' });
     // P0-3 完成回报：toast 含标题 + 字数 + 下一步动作（去审阅）。
     const toastText = String(toastSpy.mock.calls[0][0]);
-    expect(toastText).toContain('写章完成');
+    expect(toastText).toContain('Chapter complete');
     expect(toastText).toContain('第二章 B 城');
     expect(toastText).toContain('2800');
-    expect(toastText).toContain('待审阅');
+    expect(toastText).toContain('pending review');
   });
 
   it('completed + escalate 路由 + chapter_accept → 同样 stage + 灰区裁决 toast（PatchReview accept=接受为真相）', async () => {
     useTestStore.getState().setPausedReview('session-1', draftMeta);
-    apiMocks.resumeChapterChain.mockResolvedValue(makeSummary({
-      routeDecision: { decision: 'escalate_user', reason: '灰区' },
-      chapter_accept: ACCEPT,
-    }));
+    apiMocks.resumeChapterChain.mockResolvedValue(
+      makeSummary({
+        routeDecision: { decision: 'escalate_user', reason: '灰区' },
+        chapter_accept: ACCEPT,
+      }),
+    );
 
     await useTestStore.getState().reviewContinue();
 
     expect(pendingPatchSpy).toHaveBeenCalledTimes(1);
-    expect(String(toastSpy.mock.calls[0][0])).toContain('灰区裁决');
+    expect(String(toastSpy.mock.calls[0][0])).toContain('decision required');
   });
 
   it('completed + chapterPersisted（auto 档 shell 已直落）→ 不 stage（防双写）+ 落盘 toast', async () => {
     useTestStore.getState().setPausedReview('session-1', draftMeta);
-    apiMocks.resumeChapterChain.mockResolvedValue(makeSummary({
-      draftTitle: '第二章 B 城',
-      routeDecision: { decision: 'accept_as_truth', reason: 'r' },
-      chapter_accept: ACCEPT,
-      chapterPersisted: true,
-    }));
+    apiMocks.resumeChapterChain.mockResolvedValue(
+      makeSummary({
+        draftTitle: '第二章 B 城',
+        routeDecision: { decision: 'accept_as_truth', reason: 'r' },
+        chapter_accept: ACCEPT,
+        chapterPersisted: true,
+      }),
+    );
 
     await useTestStore.getState().reviewContinue();
 
     expect(pendingPatchSpy).not.toHaveBeenCalled();
     const toastText = String(toastSpy.mock.calls[0][0]);
-    expect(toastText).toContain('写章完成');
-    expect(toastText).toContain('已直接落盘');
+    expect(toastText).toContain('Chapter complete');
+    expect(toastText).toContain('saved directly');
   });
 
   it('completed + accept 路由但无 envelope（章映射失败 skip）→ 不 stage + error toast 透传 errors（不静默）', async () => {
     useTestStore.getState().setPausedReview('session-1', draftMeta);
-    apiMocks.resumeChapterChain.mockResolvedValue(makeSummary({
-      routeDecision: { decision: 'accept_as_truth', reason: 'r' },
-      errors: ['accept 未持久化——章未在 project.yaml 注册或映射歧义'],
-    }));
+    apiMocks.resumeChapterChain.mockResolvedValue(
+      makeSummary({
+        routeDecision: { decision: 'accept_as_truth', reason: 'r' },
+        errors: ['accept 未持久化——章未在 project.yaml 注册或映射歧义'],
+      }),
+    );
 
     await useTestStore.getState().reviewContinue();
 
     expect(pendingPatchSpy).not.toHaveBeenCalled();
     const toastText = String(toastSpy.mock.calls[0][0]);
-    expect(toastText).toContain('未生成章节候选');
+    expect(toastText).toContain('without a candidate');
     expect(toastText).toContain('accept 未持久化');
   });
 
   it('completed + escalate 路由但无 envelope（灰区无候选——shell review 档 errors 文案）→ 不 stage + error toast 消费（check 补：escalate 分支不静默）', async () => {
     useTestStore.getState().setPausedReview('session-1', draftMeta);
-    apiMocks.resumeChapterChain.mockResolvedValue(makeSummary({
-      routeDecision: { decision: 'escalate_user', reason: '灰区' },
-      errors: ['灰区上发：无章节候选（章未在 project.yaml 注册或映射歧义）——无法落盘，请在对话中裁决处理'],
-    }));
+    apiMocks.resumeChapterChain.mockResolvedValue(
+      makeSummary({
+        routeDecision: { decision: 'escalate_user', reason: '灰区' },
+        errors: [
+          '灰区上发：无章节候选（章未在 project.yaml 注册或映射歧义）——无法落盘，请在对话中裁决处理',
+        ],
+      }),
+    );
 
     await useTestStore.getState().reviewContinue();
 
     expect(pendingPatchSpy).not.toHaveBeenCalled();
     const toastText = String(toastSpy.mock.calls[0][0]);
-    expect(toastText).toContain('未生成章节候选');
+    expect(toastText).toContain('without a candidate');
     expect(toastText).toContain('灰区上发');
     expect(toastText).toContain('请在对话中裁决处理');
   });
@@ -1229,18 +1172,20 @@ describe('chapterReviewSlice — #93 P0-2/P0-3 resume 终态 chapter_accept enve
 describe('chapterReviewSlice — #83/#84 挂起 pause 载荷透传（metadataFromPausedSummary）', () => {
   it('paused summary 带 researchSuspension → meta 透传挂起载荷 + resumeOptions 无 continue', async () => {
     useTestStore.getState().setPausedReview('session-1', draftMeta);
-    apiMocks.resumeChapterChain.mockResolvedValue(makeSummary({
-      status: 'paused',
-      pausedStage: 'draft',
-      researchSuspension: {
-        kind: 'research_contradiction',
-        rounds: 1,
-        evidence: {
-          contradictions: [{ desc: '爽点底线 vs 女主第一章未登场', severity: 'contradiction' }],
-          deviations: [],
+    apiMocks.resumeChapterChain.mockResolvedValue(
+      makeSummary({
+        status: 'paused',
+        pausedStage: 'draft',
+        researchSuspension: {
+          kind: 'research_contradiction',
+          rounds: 1,
+          evidence: {
+            contradictions: [{ desc: '爽点底线 vs 女主第一章未登场', severity: 'contradiction' }],
+            deviations: [],
+          },
         },
-      },
-    }));
+      }),
+    );
 
     await useTestStore.getState().reviewContinue();
 
@@ -1269,14 +1214,22 @@ describe('chapterReviewSlice — #83/#84 挂起 pause 载荷透传（metadataFro
 describe('chapterReviewSlice — resume 终态反哺路由（storySyncReview / storySyncLanded）', () => {
   it('storySyncReview（suggest 人审档）→ setPendingPatch 进 PatchReview + info toast（非静默）', async () => {
     useTestStore.getState().setPausedReview('session-1', draftMeta);
-    apiMocks.resumeChapterChain.mockResolvedValue(makeSummary({
-      storySyncReview: {
-        note: '章节 ch_001 story-sync 提取',
-        patches: [
-          { field: 'world_setting', action: 'set', data: { premise: 'x' }, fieldVersion: 1, generatedBy: 'story-sync-agent' },
-        ],
-      },
-    }));
+    apiMocks.resumeChapterChain.mockResolvedValue(
+      makeSummary({
+        storySyncReview: {
+          note: '章节 ch_001 story-sync 提取',
+          patches: [
+            {
+              field: 'world_setting',
+              action: 'set',
+              data: { premise: 'x' },
+              fieldVersion: 1,
+              generatedBy: 'story-sync-agent',
+            },
+          ],
+        },
+      }),
+    );
 
     await useTestStore.getState().reviewContinue();
 
@@ -1285,19 +1238,24 @@ describe('chapterReviewSlice — resume 终态反哺路由（storySyncReview / s
     expect(patch.patches).toHaveLength(1);
     expect(patch.patches[0].field).toBe('world_setting');
     expect(patch.patches[0].generatedBy).toBe('story-sync-agent');
-    expect(String(toastSpy.mock.calls[0][0])).toContain('待审阅');
+    expect(String(toastSpy.mock.calls[0][0])).toContain('pending review');
   });
 
   it('storySyncLanded（auto 直落档）→ success toast，不 stage patch', async () => {
     useTestStore.getState().setPausedReview('session-1', draftMeta);
-    apiMocks.resumeChapterChain.mockResolvedValue(makeSummary({
-      storySyncLanded: { note: '章节 ch_001 story-sync 提取', fields: ['world_setting', 'asset_cards'] },
-    }));
+    apiMocks.resumeChapterChain.mockResolvedValue(
+      makeSummary({
+        storySyncLanded: {
+          note: '章节 ch_001 story-sync 提取',
+          fields: ['world_setting', 'asset_cards'],
+        },
+      }),
+    );
 
     await useTestStore.getState().reviewContinue();
 
     expect(pendingPatchSpy).not.toHaveBeenCalled();
-    expect(String(toastSpy.mock.calls[0][0])).toContain('已自动落盘');
+    expect(String(toastSpy.mock.calls[0][0])).toContain('saved automatically');
     expect(String(toastSpy.mock.calls[0][0])).toContain('world_setting');
   });
 
@@ -1312,6 +1270,131 @@ describe('chapterReviewSlice — resume 终态反哺路由（storySyncReview / s
   });
 });
 
+describe.each(['en-US', 'zh-CN'])('chapter resume terminal messages in %s', (locale) => {
+  const candidate = {
+    chapterId: 'ch_001',
+    runId: 'run_locale',
+    candidate: { title: 'Harbor', content: 'Original prose', wordCount: 2800 },
+  };
+  const cases: Array<{
+    name: string;
+    summary: Partial<RunChapterChainSummary>;
+    english: string;
+    chinese: string;
+    patchCount: number;
+  }> = [
+    {
+      name: 'candidate awaiting review',
+      summary: { chapter_accept: candidate, draftTitle: 'Harbor', draftWordCount: 2800 },
+      english:
+        'Chapter complete: "Harbor" (2800 characters) — chapter candidate pending review before saving',
+      chinese: '写章完成：《Harbor》（2800 字）——章节候选待审阅后落盘',
+      patchCount: 1,
+    },
+    {
+      name: 'author decision with chapter ID fallback',
+      summary: {
+        chapter_accept: candidate,
+        routeDecision: { decision: 'escalate_user', reason: 'review' },
+      },
+      english:
+        'Chapter complete: chapter ch_001 — decision required: accept the review card as canon or reject for revision',
+      chinese: '写章完成：章节 ch_001——灰区裁决：审阅卡 accept=接受为真相 / reject=改稿',
+      patchCount: 1,
+    },
+    {
+      name: 'already saved candidate',
+      summary: {
+        chapter_accept: candidate,
+        chapterPersisted: true,
+        draftTitle: 'Harbor',
+        draftWordCount: 2800,
+      },
+      english:
+        'Chapter complete: "Harbor" (2800 characters) — saved directly to chapters/ (automatic mode)',
+      chinese: '写章完成：《Harbor》（2800 字）——已直接落盘 chapters/（全自动档）',
+      patchCount: 0,
+    },
+    {
+      name: 'completed without a candidate',
+      summary: {
+        routeDecision: { decision: 'accept_as_truth', reason: 'review' },
+        errors: ['Original failure'],
+      },
+      english: 'Chapter completed without a candidate: Original failure',
+      chinese: '写章完成但未生成章节候选：Original failure',
+      patchCount: 0,
+    },
+    {
+      name: 'story updates awaiting review',
+      summary: {
+        storySyncReview: {
+          note: 'Original note',
+          patches: [
+            {
+              field: 'world_setting',
+              action: 'set',
+              data: { premise: 'same' },
+              fieldVersion: 1,
+              generatedBy: 'story-sync-agent',
+            },
+          ],
+        },
+      },
+      english: 'Story updates (Original note): 1 setting patches pending review',
+      chinese: '正文反哺（Original note）：1 个设定补丁待审阅',
+      patchCount: 1,
+    },
+    {
+      name: 'already saved story updates',
+      summary: {
+        storySyncLanded: { note: 'Original note', fields: ['world_setting', 'asset_cards'] },
+      },
+      english: 'Story updates (Original note): world_setting, asset_cards saved automatically',
+      chinese: '正文反哺（Original note）：world_setting、asset_cards 已自动落盘',
+      patchCount: 0,
+    },
+  ];
+  it.each(cases)(
+    '$name preserves its result and localized message',
+    async ({ summary, english, chinese, patchCount }) => {
+      useTestStore.setState({ resolvedLocale: locale });
+      useTestStore.getState().setPausedReview('session-1', draftMeta);
+      apiMocks.resumeChapterChain.mockResolvedValue(makeSummary(summary));
+
+      await useTestStore.getState().reviewContinue();
+
+      expect(apiMocks.resumeChapterChain).toHaveBeenCalledExactlyOnceWith(
+        expect.objectContaining({ action: 'continue', sessionId: 'session-1' }),
+      );
+      expect(useTestStore.getState().pausedReviewBySession['session-1']).toBeUndefined();
+      expect(pendingPatchSpy).toHaveBeenCalledTimes(patchCount);
+      expect(toastSpy).toHaveBeenCalledTimes(1);
+      expect(toastSpy.mock.calls[0][0]).toBe(locale === 'en-US' ? english : chinese);
+      if (summary.chapter_accept && !summary.chapterPersisted) {
+        expect(pendingPatchSpy.mock.calls[0][1].patches[0].data).toMatchObject(candidate);
+      }
+    },
+  );
+
+  it('an abort transport failure clears the card and keeps the original error', async () => {
+    useTestStore.setState({ resolvedLocale: locale });
+    useTestStore.getState().setPausedReview('session-1', draftMeta);
+    apiMocks.resumeChapterChain.mockRejectedValue(new Error('Original failure'));
+
+    await useTestStore.getState().reviewAbort();
+
+    expect(useTestStore.getState().pausedReviewBySession['session-1']).toBeUndefined();
+    expect(pendingPatchSpy).not.toHaveBeenCalled();
+    expect(toastSpy).toHaveBeenCalledExactlyOnceWith(
+      locale === 'en-US'
+        ? 'Chapter resume failed: Original failure'
+        : '链段续跑失败: Original failure',
+      'error',
+    );
+  });
+});
+
 // ═══════════════════════════════════════════════════════════════════════════
 // dogfood T1 CR-T1-027：链 IPC busy 拒绝（机器串）消费——project_run_active / chain_run_active
 // 前缀解析为人话 + 跳转；pausedReview 保留（run 未启动，busy run 结束后可重试——旧实现
@@ -1320,10 +1403,12 @@ describe('chapterReviewSlice — resume 终态反哺路由（storySyncReview / s
 describe('chapterReviewSlice — CR-T1-027 busy 拒绝（机器串解析）', () => {
   it('project_run_active → pausedReview 保留 + reviewResuming 复位 + busy toast 带跳转（占用会话）', async () => {
     useTestStore.getState().setPausedReview('session-1', draftMeta);
-    apiMocks.resumeChapterChain.mockResolvedValue(makeSummary({
-      status: 'error',
-      errors: ['project_run_active|heldBy=sess-other|project=/proj'],
-    }));
+    apiMocks.resumeChapterChain.mockResolvedValue(
+      makeSummary({
+        status: 'error',
+        errors: ['project_run_active|heldBy=sess-other|project=/proj'],
+      }),
+    );
 
     await useTestStore.getState().reviewContinue();
 
@@ -1340,10 +1425,12 @@ describe('chapterReviewSlice — CR-T1-027 busy 拒绝（机器串解析）', ()
 
   it('chain_run_active（agent 层链守卫，批2 前缀）→ pausedReview 保留 + 提示等待（无跳转钮）', async () => {
     useTestStore.getState().setPausedReview('session-1', draftMeta);
-    apiMocks.resumeChapterChain.mockResolvedValue(makeSummary({
-      status: 'error',
-      errors: ['chain_run_active|heldBy=sess-leader'],
-    }));
+    apiMocks.resumeChapterChain.mockResolvedValue(
+      makeSummary({
+        status: 'error',
+        errors: ['chain_run_active|heldBy=sess-leader'],
+      }),
+    );
 
     await useTestStore.getState().reviewContinue();
 
@@ -1357,10 +1444,12 @@ describe('chapterReviewSlice — CR-T1-027 busy 拒绝（机器串解析）', ()
 
   it('占用者为链租约 id（chain-run:closure:*）→ 换文案无跳转（CR-T1-030——stub 会话不可跳）', async () => {
     useTestStore.getState().setPausedReview('session-1', draftMeta);
-    apiMocks.resumeChapterChain.mockResolvedValue(makeSummary({
-      status: 'error',
-      errors: ['project_run_active|heldBy=chain-run:closure:9f0e|project=/proj'],
-    }));
+    apiMocks.resumeChapterChain.mockResolvedValue(
+      makeSummary({
+        status: 'error',
+        errors: ['project_run_active|heldBy=chain-run:closure:9f0e|project=/proj'],
+      }),
+    );
 
     await useTestStore.getState().reviewContinue();
 
@@ -1372,10 +1461,12 @@ describe('chapterReviewSlice — CR-T1-027 busy 拒绝（机器串解析）', ()
 
   it('非 busy error（无前缀）→ 不走 busy 路径：被动中断分流保留面板 + 中断 toast 透传原因（无跳转钮）', async () => {
     useTestStore.getState().setPausedReview('session-1', draftMeta);
-    apiMocks.resumeChapterChain.mockResolvedValue(makeSummary({
-      status: 'error',
-      errors: ['chapter chain failed: boom'],
-    }));
+    apiMocks.resumeChapterChain.mockResolvedValue(
+      makeSummary({
+        status: 'error',
+        errors: ['chapter chain failed: boom'],
+      }),
+    );
 
     await useTestStore.getState().reviewContinue();
 
@@ -1408,10 +1499,12 @@ describe('chapterReviewSlice — #105 缓① 被动中断保留审阅卡（actio
 
   it('redo 返 error（带 errors）→ 保留 + toast 含原因（WithReason 键）', async () => {
     useTestStore.getState().setPausedReview('session-1', draftMeta);
-    apiMocks.resumeChapterChain.mockResolvedValue(makeSummary({
-      status: 'error',
-      errors: ['zen gateway timeout'],
-    }));
+    apiMocks.resumeChapterChain.mockResolvedValue(
+      makeSummary({
+        status: 'error',
+        errors: ['zen gateway timeout'],
+      }),
+    );
 
     await useTestStore.getState().reviewRedo();
 
@@ -1459,5 +1552,43 @@ describe('chapterReviewSlice — #105 缓① 被动中断保留审阅卡（actio
     expect(text).not.toContain('{reason}');
     expect(text).not.toContain('（）');
     expect(text).not.toContain('()');
+  });
+});
+
+describe('chapterReviewSlice — checkpoint 续跑守卫阻断走纯 10 语本地化文案（无半英文硬编码）', () => {
+  it('zh-CN 下无项目 / 审阅不可用 / 跨项目守卫均输出纯中文，不泄露英文原串', async () => {
+    useTestStore.setState({ resolvedLocale: 'zh-CN', currentProject: null });
+    await useTestStore.getState().reviewContinue('session-1');
+    const noProjErr = useTestStore.getState().reviewResumeErrorBySession['session-1'];
+    expect(noProjErr?.code).toBe('unavailable');
+    expect(noProjErr?.message).toBe(
+      '章节任务尚未准备完成。本步骤不能继续，请检查输入、来源和权限。',
+    );
+    expect(noProjErr?.message).not.toMatch(
+      /project unavailable|review presentation unavailable|belongs to another project/i,
+    );
+
+    useTestStore.setState({ resolvedLocale: 'zh-CN', currentProject: { path: '/proj' } });
+    useTestStore.getState().setReviewPresentationUnavailable('session-1', {
+      projectPath: '/proj',
+      runId: 'run-unavail',
+    });
+    await useTestStore.getState().reviewContinue('session-1');
+    const unavailErr = useTestStore.getState().reviewResumeErrorBySession['session-1'];
+    expect(unavailErr?.code).toBe('unavailable');
+    expect(unavailErr?.message).toBe(
+      '当前调用的原始授权或状态需要核对。本步骤不能继续，请检查运行记录和权限。',
+    );
+    expect(unavailErr?.message).not.toMatch(/review presentation unavailable/i);
+
+    useTestStore.getState().setReviewPresentationUnavailable('session-1', null);
+    rememberSessionProject('session-1', '/other-proj');
+    await useTestStore.getState().reviewContinue('session-1');
+    const crossProjErr = useTestStore.getState().reviewResumeErrorBySession['session-1'];
+    expect(crossProjErr?.code).toBe('unavailable');
+    expect(crossProjErr?.message).toBe(
+      '当前调用的原始授权或状态需要核对。本步骤不能继续，请检查运行记录和权限。',
+    );
+    expect(crossProjErr?.message).not.toMatch(/session belongs to another project/i);
   });
 });

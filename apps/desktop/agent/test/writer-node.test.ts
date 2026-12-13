@@ -1,10 +1,17 @@
 import { mkdtempSync, writeFileSync, mkdirSync, readFileSync, existsSync } from 'node:fs';
-import { rmBestEffort } from './rmBestEffort';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
-import { researchBriefSchema, castDeclarationSchema, type ResearchBrief, type VerificationVerdict } from '@orison/shared-contracts';
+import {
+  ALL_CORE_READONLY_TOOL_IDS,
+  researchBriefSchema,
+  UNIFIED_RETRIEVAL_TOOL_IDS,
+  type ResearchBrief,
+  type VerificationVerdict,
+} from '@closure/shared-contracts';
+import { castDeclarationSchema } from '@closure/shared-contracts/agent-tools';
+import { WORKSPACE_DIRECTORY_NAME } from '../../../../packages/shared-contracts/src/contracts/workspace-paths';
 import {
   archiveDirName,
   computeBriefHash,
@@ -13,15 +20,77 @@ import {
   writeDraftCheckpointArchive,
   WRITER_MAX_ROUNDS,
   WRITER_READONLY_TOOL_IDS,
+  runPhaseWithParse,
   type WriterArchiveIo,
+  type ArchivedResearchBrief,
   type WriterNodeDeps,
   type WriterVerificationOutcome,
-} from '../src/nodes/writer-node';
-import { classifyTool } from '../src/runtime/toolPolicy';
+} from './nativeWriterFixture';
+import { CHAIN_CONSULTATION_TOOL_IDS, classifyTool } from '../src/runtime/toolPolicy';
+import { formatCompactPromptKv } from '../src/utils/compactPromptKv';
 import type { GenerateFn } from '../src/nodes/llm-node';
 import type { NodeRunInput, RunSnapshot } from '../src/contracts/run';
 import type { GenerateResult } from '../src/provider/ipc-provider';
 import type { ToolDefinition } from '../src/types';
+
+describe('C-C output-limit phase contract', () => {
+  it('actual length stop takes priority over parseable JSON and a completion marker', async () => {
+    const content =
+      JSON.stringify({ title: '本章', text: '看似完整但实际被截断' }) + '\n<DRAFT_READY>';
+    const parse = vi.fn((text: string) => text);
+    const buildLoop = vi.fn(() => async () => ({
+      status: 'stopped' as const,
+      content,
+      messages: [],
+      rounds: 1,
+      terminal: {
+        status: 'stopped' as const,
+        reason: 'output-limit' as const,
+        providerStopReason: 'length',
+        content,
+        committedRounds: 1,
+      },
+    }));
+    const result = await runPhaseWithParse({
+      buildLoop,
+      firstPrompt: '写本章',
+      retryPrompt: () => '修复 JSON',
+      budget: 2,
+      parse,
+      writingOutput: { prefix: '' },
+    });
+    expect(result).toMatchObject({ ok: false, kind: 'output_limited', content, rounds: 1 });
+    expect(parse).not.toHaveBeenCalled();
+    expect(buildLoop).toHaveBeenCalledTimes(1);
+  });
+
+  it('continuation appends the suffix once and observes its rounds', async () => {
+    const parse = vi.fn((text: string) => JSON.parse(text));
+    const buildLoop = vi.fn(() => async () => ({
+      status: 'turn_end' as const,
+      content: '后半"}',
+      messages: [],
+      rounds: 1,
+      terminal: {
+        status: 'completed' as const,
+        content: '后半"}',
+        committedRounds: 1,
+        providerStopReason: 'stop',
+      },
+    }));
+    const result = await runPhaseWithParse({
+      buildLoop,
+      firstPrompt: '接着写',
+      retryPrompt: () => '不应整章重试',
+      budget: 1,
+      parse,
+      writingOutput: { prefix: '{"text":"前半' },
+    });
+    expect(result).toMatchObject({ ok: true, value: { text: '前半后半' }, rounds: 1 });
+    expect(buildLoop.mock.calls).toEqual([[1]]);
+    expect(parse).toHaveBeenCalledExactlyOnceWith('{"text":"前半后半"}');
+  });
+});
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Story 8.4 Step 2（A2/A9，design §1.1 形态 c）：draft-writer agent 化节点测试。
@@ -67,7 +136,12 @@ const VALID_BRIEF: ResearchBrief = {
   deviations: [],
 };
 
-const VALID_DRAFT = { title: '第二章 B 城', text: '黄昏的荒野上……', wordCount: 2800, chapterId: 'ch_2' };
+const VALID_DRAFT = {
+  title: '第二章 B 城',
+  text: '黄昏的荒野上……',
+  wordCount: 2800,
+  chapterId: 'ch_2',
+};
 
 /** 合法出场申报 fixture（castDeclarationSchema——synopsis 非空 + present/mentioned 名单，Story 8.7）。 */
 const VALID_DECLARATION = {
@@ -121,10 +195,12 @@ function toolCallRound(name: string): GenerateResult {
 function twoPhaseGenerate(): ReturnType<typeof vi.fn<GenerateFn>> {
   return vi
     .fn<GenerateFn>()
-    .mockResolvedValueOnce(toolCallRound('query_story'))
+    .mockResolvedValueOnce(toolCallRound('recall_story'))
     .mockResolvedValueOnce(textRound(`${JSON.stringify(VALID_BRIEF)}\n<RESEARCH_BRIEF_READY>`))
     .mockResolvedValueOnce(textRound(`${JSON.stringify(VALID_DRAFT)}\n<DRAFT_READY>`))
-    .mockResolvedValueOnce(textRound(`${JSON.stringify(VALID_DECLARATION)}\n<CAST_DECLARATION_READY>`));
+    .mockResolvedValueOnce(
+      textRound(`${JSON.stringify(VALID_DECLARATION)}\n<CAST_DECLARATION_READY>`),
+    );
 }
 
 /** 写手节点标准 run 输入（含 chapter_brief + chapter_brief_input episodeId）。返回 input 以便断言 mutate。 */
@@ -158,36 +234,28 @@ function writerDeps(
 }
 
 // ════════════════════════════════════════════════════════════════════════════
-// 工具集红线（design §1.3：只读十三件，无写工具）
+// 工具集红线（6 统一只读门面 + 2 链内会诊工具，无写工具）
 // ════════════════════════════════════════════════════════════════════════════
 
 describe('WRITER_READONLY_TOOL_IDS — 写工具禁区红线', () => {
-  it('十三件全部 classifyTool=read（无 write/diff/dangerous 混入）', () => {
+  it('6+2 只读工具全部 classifyTool=read（无 write/diff/dangerous 混入）', () => {
     for (const id of WRITER_READONLY_TOOL_IDS) {
       expect(classifyTool(id), `${id} 应为 read`).toBe('read');
     }
   });
 
-  it('id 集与 design §1.3 清单精确一致（含 query_cognition_graph + Story 8.7 S8 三件；防静默漂移）', () => {
+  it('converges writer readonly face to all core readonly tools (6 facades + 4 extended) + 2 chain consultation tools + 3 readonly skill tools', () => {
     expect([...WRITER_READONLY_TOOL_IDS]).toEqual([
-      'query_story',
-      'query_relations',
-      'chapter_read',
-      'chapter_list',
-      'query_chapter_summary',
-      'query_arc_summary',
-      'scene_graph_read',
-      'outline_read',
-      'query_promise',
-      'query_cognition_graph',
-      // Story 8.7 S8：实体目录/档案/出场史三件（十件→十三件，dispatch 拍板「找完整是自查本职」）。
-      'catalog_entries',
-      'get_entry',
-      'query_mentions',
+      ...ALL_CORE_READONLY_TOOL_IDS,
+      ...CHAIN_CONSULTATION_TOOL_IDS,
+      'skill',
+      'skill_resource_list',
+      'skill_resource_read',
     ]);
+    expect(WRITER_READONLY_TOOL_IDS).toHaveLength(15);
   });
 
-  it('十三件均在 builtin.ts 注册（id 集与生产注册面一致——防「描述有工具注册缺失」漂移）', async () => {
+  it('6+2 只读工具均在 builtin.ts 注册（id 集与生产注册面一致——防「描述有工具注册缺失」漂移）', async () => {
     const { registerBuiltinTools } = await import('../src/tool/builtin');
     registerBuiltinTools();
     const { registry } = await import('../src/tool/registry');
@@ -217,14 +285,17 @@ describe('createWriterNode — 两阶段编排', () => {
     expect(deps.generate).toHaveBeenCalledTimes(4);
 
     // 阶段一工具真执行（经 resolveTool seam，只读）。
-    expect(tools.get('query_story')!.execute).toHaveBeenCalledTimes(1);
+    expect(tools.get('recall_story')!.execute).toHaveBeenCalledTimes(1);
 
     // generate 收到只读工具集（LLM 可见面）。
     const toolIds = deps.generate.mock.calls[0][2].map((t) => t.id).sort();
     expect(toolIds).toEqual([...WRITER_READONLY_TOOL_IDS].sort());
 
     // research_brief artifact：简报落节点产物槽（mutate 写，NodeResult 单 stateKey 先例）。
-    const researchBrief = input.run.artifacts['research_brief'] as { brief: ResearchBrief; briefHash: string };
+    const researchBrief = input.run.artifacts['research_brief'] as {
+      brief: ResearchBrief;
+      briefHash: string;
+    };
     expect(researchBriefSchema.parse(researchBrief.brief)).toEqual(VALID_BRIEF);
     expect(researchBrief.briefHash).toBe(computeBriefHash({ goal: '抵达 B 城' }));
     // cast_declaration artifact（8.7 阶段 2.5）：{declaration（schema parse 通过形态）, source: 'declared'}。
@@ -237,7 +308,14 @@ describe('createWriterNode — 两阶段编排', () => {
   it('稳定前缀：两阶段 generate 收到的首条消息同为任务卡（逐字节同一份）+ 阶段二携简报回执', async () => {
     const deps = writerDeps();
     const node = createWriterNode(deps);
-    await node.run(writerInput());
+    const memory = {
+      actual: {
+        state: { injury: 'TEST-old-injury-still-valid' },
+        gaps: ['TEST-reader-disclosure-unrecorded'],
+      },
+      acceptedPromise: { status: 'unavailable', reason: 'actual-asof-unverified' },
+    };
+    await node.run(writerInput({ writing_memory: memory }));
 
     // ⚠️ makeAgentLoop 把 messages 数组按引用传 generate，调用返回后仍会 push（assistant/tool）——
     // mock.calls[i][0] 是活引用，断言用成员查找（some）非末位取值。
@@ -249,14 +327,34 @@ describe('createWriterNode — 两阶段编排', () => {
     expect(phase1Msgs[0].content).toContain('设定前缀文本');
     // 阶段二首条与阶段一首条逐字节同一份（design §1.2 缓存友好约定——节点单源构造同一 stablePrefix）。
     expect(phase2Msgs[0]).toEqual(phase1Msgs[0]);
+    expect(phase1Msgs[0].content).toContain(formatCompactPromptKv({ writingMemory: memory }));
+    expect(phase1Msgs[0].content).toContain('未记录不等于不知道');
     // 阶段二消息序：前缀 → 阶段一消息（指令+查询轮+简报） → 阶段二指令（携简报回执）。
     expect(phase2Msgs[1].content).toContain('第一步·动笔前自查'); // 阶段一 user 指令（priorMessages 回填）
-    const phase2Prompt = phase2Msgs.find((m) => m.role === 'user' && m.content.includes('第二步·动笔'));
+    const phase2Prompt = phase2Msgs.find(
+      (m) => m.role === 'user' && m.content.includes('第二步·动笔'),
+    );
     expect(phase2Prompt).toBeDefined();
     // 简报回执内容级断言（zod parse 后 key 序与 fixture 声明序不同，不做整串 JSON.stringify 比对）。
     expect(phase2Prompt!.content).toContain('林昭左臂旧伤未愈');
     expect(phase2Prompt!.content).toContain('第 3 章两人已在城门分手');
     expect(phase2Prompt!.content).toContain('<DRAFT_READY>');
+  });
+
+  it('阶段一指令含 craft 来源引用语义（E9.6 W2：kind 枚举加 craft + 出处填条目名）', async () => {
+    const deps = writerDeps();
+    const node = createWriterNode(deps);
+    await node.run(writerInput());
+
+    const phase1Prompt = deps.generate.mock.calls[0][0].find(
+      (m) => m.role === 'user' && m.content.includes('第一步·动笔前自查'),
+    );
+    expect(phase1Prompt).toBeDefined();
+    // kind 枚举含 craft + craft 来源引用一句（查询材料清单提及 craft 参考检索）。
+    expect(phase1Prompt!.content).toContain('"summary"|"craft"');
+    expect(phase1Prompt!.content).toContain('craft 参考库');
+    expect(phase1Prompt!.content).toContain('source 填该条目的名字');
+    expect(phase1Prompt!.content).toContain('search_craft');
   });
 });
 
@@ -270,7 +368,9 @@ describe('createWriterNode — 阶段 2.5 出场申报（Story 8.7）', () => {
       .fn<GenerateFn>()
       .mockResolvedValueOnce(textRound(`${JSON.stringify(VALID_BRIEF)}\n<RESEARCH_BRIEF_READY>`))
       .mockResolvedValueOnce(textRound(`${JSON.stringify(VALID_DRAFT)}\n<DRAFT_READY>`))
-      .mockResolvedValueOnce(textRound(`${JSON.stringify(VALID_DECLARATION)}\n<CAST_DECLARATION_READY>`));
+      .mockResolvedValueOnce(
+        textRound(`${JSON.stringify(VALID_DECLARATION)}\n<CAST_DECLARATION_READY>`),
+      );
     const deps = writerDeps({ generate });
     const node = createWriterNode(deps);
     const input = writerInput();
@@ -284,8 +384,12 @@ describe('createWriterNode — 阶段 2.5 出场申报（Story 8.7）', () => {
     // 申报轮 = 同对话续问：消息序 = 稳定前缀（逐字节同一份）→ 阶段一/二消息（含 DRAFT_READY 回合）→ 申报指令。
     const declMsgs = generate.mock.calls[2][0];
     expect(declMsgs[0]).toEqual(generate.mock.calls[0][0][0]);
-    expect(declMsgs.some((m) => m.role === 'assistant' && m.content.includes('<DRAFT_READY>'))).toBe(true);
-    const declPrompt = declMsgs.find((m) => m.role === 'user' && m.content.includes('第三步·顺手报本章人物表'));
+    expect(
+      declMsgs.some((m) => m.role === 'assistant' && m.content.includes('<DRAFT_READY>')),
+    ).toBe(true);
+    const declPrompt = declMsgs.find(
+      (m) => m.role === 'user' && m.content.includes('第三步·顺手报本章人物表'),
+    );
     expect(declPrompt).toBeDefined();
     // 指令格式说明（mirror 阶段一简报指令风格：字段逐条说人话 + 例子就地解释）。
     expect(declPrompt!.content).toContain('synopsis');
@@ -300,7 +404,9 @@ describe('createWriterNode — 阶段 2.5 出场申报（Story 8.7）', () => {
     expect(phase2PromptMsg).toBeDefined();
     expect(phase2PromptMsg!.content).toContain('人物表');
     // 申报轮 generate 携带同一只读工具集（同 makeAgentLoop 续问）。
-    expect(generate.mock.calls[2][2].map((t) => t.id).sort()).toEqual([...WRITER_READONLY_TOOL_IDS].sort());
+    expect(generate.mock.calls[2][2].map((t) => t.id).sort()).toEqual(
+      [...WRITER_READONLY_TOOL_IDS].sort(),
+    );
     // artifact：{declaration（schema parse 通过形态）, source: 'declared'}。
     expect(input.run.artifacts['cast_declaration']).toEqual({
       declaration: castDeclarationSchema.parse(VALID_DECLARATION),
@@ -364,32 +470,27 @@ describe('createWriterNode — 阶段 2.5 出场申报（Story 8.7）', () => {
     await expect(node.run(writerInput())).rejects.toThrow(/Aborted/);
   });
 
-  it('申报轮熔断（maxRounds 保险丝照旧覆盖新增轮）→ graceful 缺失 + 正文照常', async () => {
-    // 复用档案跳过自查（阶段二 1 轮）+ 申报轮无限工具调用打转（不出标记）→ 申报预算耗尽熔断 → graceful。
-    const archive = makeMemoryArchive();
-    archive.store.set('ep-12', {
-      episodeId: 'ep-12',
-      briefHash: computeBriefHash({ goal: '抵达 B 城' }),
-      brief: VALID_BRIEF,
-      verified: true,
-      savedAt: '2026-08-17T00:00:00Z',
-    });
+  it('申报跨越历史轮数估计后继续查询并形成真实申报，正文照常保留', async () => {
     const generate = vi
       .fn<GenerateFn>()
+      .mockResolvedValueOnce(textRound(`${JSON.stringify(VALID_BRIEF)}\n<RESEARCH_BRIEF_READY>`))
       .mockResolvedValueOnce(textRound(`${JSON.stringify(VALID_DRAFT)}\n<DRAFT_READY>`))
-      .mockImplementation(async () => toolCallRound('query_story'));
-    const node = createWriterNode(writerDeps({ generate, archiveIo: archive, maxRounds: 2 }));
+      .mockResolvedValueOnce(toolCallRound('recall_story'))
+      .mockResolvedValueOnce(toolCallRound('recall_story'))
+      .mockResolvedValueOnce(toolCallRound('recall_story'))
+      .mockResolvedValueOnce(
+        textRound(`${JSON.stringify(VALID_DECLARATION)}\n<CAST_DECLARATION_READY>`),
+      );
+    const node = createWriterNode(writerDeps({ generate, maxRounds: 2 }));
     const input = writerInput();
     const result = await node.run(input);
-
-    expect(result.stateKey).toBe('draft.initial'); // 熔断不吞稿（申报是增强层）
+    expect(result.stateKey).toBe('draft.initial');
     expect(result.artifact).toEqual(VALID_DRAFT);
     expect(input.run.artifacts['cast_declaration']).toEqual({
-      degraded: true,
-      reason: 'cast_declaration_fuse',
+      declaration: VALID_DECLARATION,
+      source: 'declared',
     });
-    // 阶段二 1 轮 + 申报轮恰跑满自身预算 2 轮后熔断。
-    expect(generate).toHaveBeenCalledTimes(3);
+    expect(generate).toHaveBeenCalledTimes(6);
   });
 
   it('降级直写路径（工具环境不可用）→ 无 cast_declaration artifact（undefined = 保守账，S8 处理）', async () => {
@@ -418,10 +519,15 @@ describe('createWriterNode — 阶段 2.5 出场申报（Story 8.7）', () => {
     expect(input.run.artifacts['cast_declaration']).toBeUndefined(); // stale 申报已清
   });
 
-  it('段落级修订路径（legacy 直写）→ 同无 cast_declaration artifact（修订章保守账，design §2.3）', async () => {
-    const generate = vi.fn<GenerateFn>().mockResolvedValue(
-      textRound(JSON.stringify({ title: '第二章', text: '', passageText: '改后段落' })),
-    );
+  it('段落级修订路径（scope.anchor）走完整两阶段自查后输出 passageText + 仍无 cast_declaration artifact（修订章保守账）', async () => {
+    const generate = vi
+      .fn<GenerateFn>()
+      .mockResolvedValueOnce(textRound(`${JSON.stringify(VALID_BRIEF)}\n<RESEARCH_BRIEF_READY>`))
+      .mockResolvedValueOnce(
+        textRound(
+          `${JSON.stringify({ title: '第二章', text: '', passageText: '改后段落' })}\n<DRAFT_READY>`,
+        ),
+      );
     const node = createWriterNode(writerDeps({ generate }));
     const input = writerInput({
       revision_intent: {
@@ -429,14 +535,16 @@ describe('createWriterNode — 阶段 2.5 出场申报（Story 8.7）', () => {
         lockedItems: [],
         rationale: { source: 'user-directive', note: '用户选段指挥' },
         provenance: { rawUserInstruction: '改这段', compilerNote: '说明' },
-        scope: { anchor: { quote: '原句', prefix: '前', suffix: '后', rangeHint: { from: 0, to: 2 } } },
+        scope: {
+          anchor: { quote: '原句', prefix: '前', suffix: '后', rangeHint: { from: 0, to: 2 } },
+        },
       },
       'draft.initial': { title: '第二章', text: '前文。原句。后文。' },
     });
     const result = await node.run(input);
 
     expect(result.stateKey).toBe('draft.initial');
-    expect(generate).toHaveBeenCalledTimes(1); // 单发直写（修订轮不复走自查/申报）
+    expect(generate).toHaveBeenCalledTimes(2); // 阶段一 + 阶段二（不走 legacy 单发直写；修订轮不复走申报）
     expect(input.run.artifacts['cast_declaration']).toBeUndefined();
   });
 });
@@ -452,7 +560,9 @@ describe('createWriterNode — 简报 parse 失败重发', () => {
       .mockResolvedValueOnce(textRound('这不是简报格式')) // 首试 parse 失败（无 JSON）
       .mockResolvedValueOnce(textRound(`${JSON.stringify(VALID_BRIEF)}\n<RESEARCH_BRIEF_READY>`))
       .mockResolvedValueOnce(textRound(`${JSON.stringify(VALID_DRAFT)}\n<DRAFT_READY>`))
-      .mockResolvedValueOnce(textRound(`${JSON.stringify(VALID_DECLARATION)}\n<CAST_DECLARATION_READY>`));
+      .mockResolvedValueOnce(
+        textRound(`${JSON.stringify(VALID_DECLARATION)}\n<CAST_DECLARATION_READY>`),
+      );
     const deps = writerDeps({ generate });
     const node = createWriterNode(deps);
 
@@ -477,33 +587,35 @@ describe('createWriterNode — 简报 parse 失败重发', () => {
       .mockResolvedValueOnce(textRound(JSON.stringify(badBrief))) // schema 拒（source 空串）
       .mockResolvedValueOnce(textRound(`${JSON.stringify(VALID_BRIEF)}\n<RESEARCH_BRIEF_READY>`))
       .mockResolvedValueOnce(textRound(`${JSON.stringify(VALID_DRAFT)}\n<DRAFT_READY>`))
-      .mockResolvedValueOnce(textRound(`${JSON.stringify(VALID_DECLARATION)}\n<CAST_DECLARATION_READY>`));
+      .mockResolvedValueOnce(
+        textRound(`${JSON.stringify(VALID_DECLARATION)}\n<CAST_DECLARATION_READY>`),
+      );
     const node = createWriterNode(writerDeps({ generate }));
     const result = await node.run(writerInput());
     expect(result.stateKey).toBe('draft.initial'); // 重发后过
   });
 
-  it('两试均败 → 自查降级单发直写（research_brief 标 degraded，零回归）', async () => {
+  it('三试均败（首查+2轮重试）→ 严格 Fail-Closed 硬拦截报错停止（phase1_parse_failed，不再降级单发直写）', async () => {
     const generate = vi
       .fn<GenerateFn>()
       .mockResolvedValueOnce(textRound('废输出一'))
       .mockResolvedValueOnce(textRound('废输出二'))
-      .mockResolvedValueOnce(textRound(JSON.stringify(VALID_DRAFT))); // 降级路径单发
+      .mockResolvedValueOnce(textRound('废输出三'));
     const node = createWriterNode(writerDeps({ generate }));
     const input = writerInput();
     const result = await node.run(input);
 
-    expect(result.stateKey).toBe('draft.initial');
-    expect(result.artifact).toEqual(VALID_DRAFT);
-    expect(generate).toHaveBeenCalledTimes(3); // 2 次简报尝试 + 1 次降级直写
-    expect(input.run.artifacts['research_brief']).toEqual({
-      degraded: true,
-      reason: 'research_brief_parse_failed',
+    expect(result.stateKey).toBe('draft-writer-agent');
+    expect(result.artifact).toMatchObject({ error: true, code: 'phase1_parse_failed' });
+    expect(generate).toHaveBeenCalledTimes(3); // 首轮 + 最多 2 轮重试，绝不掉入 legacy.run 直写
+    expect(input.run.artifacts['research_brief']).toMatchObject({
+      failed: true,
+      code: 'phase1_parse_failed',
     });
   });
 
-  it('连续工具错误轮 → 自查降级（reason research_consecutive_errors）', async () => {
-    const tools = new Map(
+  it('连续工具错误轮 → 严格 Fail-Closed 硬拦截报错停止（readonly_tool_failure）', async () => {
+    const tools = new Map<string, ToolDefinition>(
       WRITER_READONLY_TOOL_IDS.map((id) => [
         id,
         {
@@ -521,16 +633,17 @@ describe('createWriterNode — 简报 parse 失败重发', () => {
       .fn<GenerateFn>()
       .mockResolvedValueOnce(errRound())
       .mockResolvedValueOnce(errRound())
-      .mockResolvedValueOnce(errRound()) // 连续 3 轮全错 → consecutive_errors
-      .mockResolvedValueOnce(textRound(JSON.stringify(VALID_DRAFT))); // 降级直写
+      .mockResolvedValueOnce(errRound());
     const node = createWriterNode(writerDeps({ generate, resolveTool: (id) => tools.get(id) }));
     const input = writerInput();
     const result = await node.run(input);
 
-    expect(result.stateKey).toBe('draft.initial');
-    expect(input.run.artifacts['research_brief']).toEqual({
-      degraded: true,
-      reason: 'research_consecutive_errors',
+    expect(result.stateKey).toBe('draft-writer-agent');
+    expect(result.artifact).toMatchObject({ error: true, code: 'readonly_tool_failure' });
+    expect(generate).toHaveBeenCalledTimes(3);
+    expect(input.run.artifacts['research_brief']).toMatchObject({
+      failed: true,
+      code: 'readonly_tool_failure',
     });
   });
 });
@@ -540,14 +653,27 @@ describe('createWriterNode — 简报 parse 失败重发', () => {
 // ════════════════════════════════════════════════════════════════════════════
 
 describe('createWriterNode — 熔断与 abort', () => {
-  it('查询轮超限 → error artifact（reason 含 tool_loop_fuse，不静默）', async () => {
-    const generate = vi.fn<GenerateFn>().mockImplementation(async () => toolCallRound('query_story'));
-    const node = createWriterNode(writerDeps({ generate, maxRounds: 4 })); // 收窄验熔断
+  it('查询和简报格式修复跨越历史估计后仍继续，保留错误反馈与真实正文', async () => {
+    const generate = vi
+      .fn<GenerateFn>()
+      .mockResolvedValueOnce(toolCallRound('query_story'))
+      .mockResolvedValueOnce(toolCallRound('query_story'))
+      .mockResolvedValueOnce(textRound('不是简报 JSON'))
+      .mockResolvedValueOnce(textRound(`${JSON.stringify(VALID_BRIEF)}\n<RESEARCH_BRIEF_READY>`))
+      .mockResolvedValueOnce(textRound(`${JSON.stringify(VALID_DRAFT)}\n<DRAFT_READY>`))
+      .mockResolvedValueOnce(
+        textRound(`${JSON.stringify(VALID_DECLARATION)}\n<CAST_DECLARATION_READY>`),
+      );
+    const node = createWriterNode(writerDeps({ generate, maxRounds: 1 }));
     const result = await node.run(writerInput());
-
-    expect((result.artifact as { error: boolean }).error).toBe(true);
-    expect((result.artifact as { message: string }).message).toContain('tool_loop_fuse');
-    expect(generate).toHaveBeenCalledTimes(4); // 恰跑满预算轮
+    expect(result.stateKey).toBe('draft.initial');
+    expect(result.artifact).toEqual(VALID_DRAFT);
+    expect(generate).toHaveBeenCalledTimes(6);
+    expect(
+      generate.mock.calls[3][0].some((message) =>
+        message.content.includes('你上次的调查简报无法解析为合法简报'),
+      ),
+    ).toBe(true);
   });
 
   it('WRITER_MAX_ROUNDS 缺省 = 50（A9 用户拍板值）', () => {
@@ -586,13 +712,13 @@ describe('createWriterNode — 工具环境降级', () => {
 
   it('部分 miss → 响亮 error artifact（不静默缺工具开跑）', async () => {
     const tools = makeAllTools();
-    tools.delete('query_promise'); // 模拟接线缺失
+    tools.delete('inspect_plot'); // 模拟接线缺失
     const generate = vi.fn<GenerateFn>().mockResolvedValue(textRound(JSON.stringify(VALID_DRAFT)));
     const node = createWriterNode(writerDeps({ generate, resolveTool: (id) => tools.get(id) }));
     const result = await node.run(writerInput());
 
     expect((result.artifact as { error: boolean }).error).toBe(true);
-    expect((result.artifact as { message: string }).message).toContain('query_promise');
+    expect((result.artifact as { message: string }).message).toContain('inspect_plot');
     expect(generate).not.toHaveBeenCalled();
   });
 });
@@ -620,7 +746,7 @@ describe('createWriterNode — briefHash 失效/复用', () => {
     expect(stored.savedAt).toBe('2026-08-18T00:00:00Z');
   });
 
-  it('episodeId 同 + briefHash 同 + verified=true → 复用存档简报与许可（跳过阶段一与核实，零重查）', async () => {
+  it('matching verified archive without native source proof performs fresh research and verification', async () => {
     const archive = makeMemoryArchive();
     archive.store.set('ep-12', {
       episodeId: 'ep-12',
@@ -632,28 +758,41 @@ describe('createWriterNode — briefHash 失效/复用', () => {
     const verifier = vi.fn(async (): Promise<WriterVerificationOutcome> => ({ kind: 'pass' }));
     const generate = vi
       .fn<GenerateFn>()
+      .mockResolvedValueOnce(textRound(`${JSON.stringify(VALID_BRIEF)}\n<RESEARCH_BRIEF_READY>`))
       .mockResolvedValueOnce(textRound(`${JSON.stringify(VALID_DRAFT)}\n<DRAFT_READY>`))
-      .mockResolvedValueOnce(textRound(`${JSON.stringify(VALID_DECLARATION)}\n<CAST_DECLARATION_READY>`));
+      .mockResolvedValueOnce(
+        textRound(`${JSON.stringify(VALID_DECLARATION)}\n<CAST_DECLARATION_READY>`),
+      );
     const node = createWriterNode(writerDeps({ generate, archiveIo: archive, verifier }));
     const input = writerInput();
     const result = await node.run(input);
 
     expect(result.stateKey).toBe('draft.initial');
-    expect(generate).toHaveBeenCalledTimes(2); // 阶段一零 generate（复用跳过）+ 阶段 2.5 申报一轮
-    expect(verifier).not.toHaveBeenCalled(); // 许可随简报复用（D2 零重查——核实不重跑）
+    expect(generate).toHaveBeenCalledTimes(3); // Fresh research, draft, declaration.
+    expect(verifier).toHaveBeenCalledTimes(1); // Missing source proof requires a fresh verification.
     // 阶段二消息含复用回执（priorMessages 用存档简报渲染回填）。内容级断言（zod key 序不比对整串）。
     const msgs = generate.mock.calls[0][0];
-    expect(msgs[1].content).toContain('上轮调查简报（复用）');
-    expect(msgs[1].content).toContain('林昭左臂旧伤未愈');
-    // research_brief artifact 标 reused + verified。
-    expect(input.run.artifacts['research_brief']).toMatchObject({ reused: true, verified: true, brief: VALID_BRIEF });
+    expect(msgs.some((m) => m.content.includes('上轮调查简报（复用）'))).toBe(false);
+    expect(input.run.artifacts['research_archive_qualification']).toMatchObject({
+      status: 'unverified',
+    });
+    // This fresh brief is verified; source-qualified reuse positives live in writerArchiveSource.test.ts.
+    expect(input.run.artifacts['research_brief']).toMatchObject({
+      verified: true,
+      brief: VALID_BRIEF,
+    });
   });
 
   // ── CR-005（2026-08-19）：复用轮不回填 verdict → archiveIssues 静默蒸发 ──
 
-  it('CR-005：档案含 verdict（archive_issues 非空）→ 复用轮回填 verdict → summary.archiveIssues 照常抽取', async () => {
+  it('unproved archive verdict is replaced by a fresh qualified verdict and its archive issue projection', async () => {
     const archivedVerdict: VerificationVerdict = {
-      checklist: { entities_checked: true, sources_grounded: true, gaps_cleared: true, contradictions_zero: true },
+      checklist: {
+        entities_checked: true,
+        sources_grounded: true,
+        gaps_cleared: true,
+        contradictions_zero: true,
+      },
       pass: true,
       gaps: [],
       suggestions: [],
@@ -670,16 +809,24 @@ describe('createWriterNode — briefHash 失效/复用', () => {
     });
     const generate = vi
       .fn<GenerateFn>()
+      .mockResolvedValueOnce(textRound(`${JSON.stringify(VALID_BRIEF)}\n<RESEARCH_BRIEF_READY>`))
       .mockResolvedValueOnce(textRound(`${JSON.stringify(VALID_DRAFT)}\n<DRAFT_READY>`))
-      .mockResolvedValueOnce(textRound(`${JSON.stringify(VALID_DECLARATION)}\n<CAST_DECLARATION_READY>`));
-    const node = createWriterNode(writerDeps({ generate, archiveIo: archive }));
+      .mockResolvedValueOnce(
+        textRound(`${JSON.stringify(VALID_DECLARATION)}\n<CAST_DECLARATION_READY>`),
+      );
+    const node = createWriterNode(
+      writerDeps({
+        generate,
+        archiveIo: archive,
+        verifier: async () => ({ kind: 'pass', verdict: archivedVerdict }),
+      }),
+    );
     const input = writerInput();
     const result = await node.run(input);
 
     expect(result.stateKey).toBe('draft.initial');
     // verdict 投影进 research_brief artifact（summarize 的抽取源）。
     expect(input.run.artifacts['research_brief']).toMatchObject({
-      reused: true,
       verified: true,
       verdict: archivedVerdict,
     });
@@ -721,7 +868,8 @@ describe('createWriterNode — briefHash 失效/复用', () => {
     expect(deps.generate).toHaveBeenCalledTimes(4); // 阶段一真跑（查询轮+简报）+ 申报
     const stored = archive.store.get('ep-12') as { briefHash: string; verified: boolean };
     expect(stored.briefHash).toBe(computeBriefHash({ goal: '抵达 B 城' })); // 新 hash 覆盖
-    expect(stored.verified).toBe(true); // 核实 pass 后最终许可覆写
+    expect(stored.verified).toBe(false);
+    expect(stored).not.toHaveProperty('source'); // A local pass cannot mint reusable native authority.
   });
 
   it('无 episodeId（chapter_brief_input 缺）→ 不读不写档案，自查照常跑', async () => {
@@ -741,46 +889,86 @@ describe('createWriterNode — briefHash 失效/复用', () => {
 // ════════════════════════════════════════════════════════════════════════════
 
 describe('createWriterNode — 修订轮边界 + verifier seam', () => {
-  it('段落级 revision_intent（scope.anchor）→ 跳过自查走单发直写（design §1.1 边界）', async () => {
-    const generate = vi.fn<GenerateFn>().mockResolvedValue(
-      textRound(JSON.stringify({ title: '第二章', text: '', passageText: '改后段落' })),
-    );
+  it('段落级 revision_intent（scope.anchor）→ 不再跳过自查，走完整 Phase 1 + Phase 2 保留 passageText 契约并注入世界/R18/D8', async () => {
+    const { resolveWriterChapterRulesFromRun } = await import('../src/nodes/chapter-nodes');
+    const rules = {
+      bookDistributionProfile: 'adult_native_r18' as const,
+      cameraDiscipline: { enabled: true },
+      adultIntimacy: { enabled: true },
+    };
+    const expectedCompiled = resolveWriterChapterRulesFromRun(makeRun({ writing_rules: rules }));
+    const generate = vi
+      .fn<GenerateFn>()
+      .mockResolvedValueOnce(textRound(`${JSON.stringify(VALID_BRIEF)}\n<RESEARCH_BRIEF_READY>`))
+      .mockResolvedValueOnce(
+        textRound(
+          `${JSON.stringify({ title: '第二章', text: '', passageText: '改后段落' })}\n<DRAFT_READY>`,
+        ),
+      );
     const node = createWriterNode(writerDeps({ generate }));
     const input = writerInput({
+      writing_rules: rules,
       revision_intent: {
         change: { summary: '改紧张点' },
         lockedItems: [],
         rationale: { source: 'user-directive', note: '用户选段指挥' },
         provenance: { rawUserInstruction: '改这段', compilerNote: '说明' },
-        scope: { anchor: { quote: '原句', prefix: '前', suffix: '后', rangeHint: { from: 0, to: 2 } } },
+        scope: {
+          anchor: { quote: '原句', prefix: '前', suffix: '后', rangeHint: { from: 0, to: 2 } },
+        },
       },
       'draft.initial': { title: '第二章', text: '前文。原句。后文。' },
+      world_simulation_sheet: {
+        version: 1,
+        episodeId: 'ep-1',
+        summaryText: '【写前世界推演】林玄夜手持断剑，右臂有旧伤。',
+        axes: [],
+        warnings: [],
+      },
     });
     const result = await node.run(input);
 
-    expect(generate).toHaveBeenCalledTimes(1); // 单发直写（无自查轮）
+    expect(generate).toHaveBeenCalledTimes(2); // 阶段一自查 + 阶段二修订写作（绝不跳过 Phase 1）
     expect(result.stateKey).toBe('draft.initial');
     const artifact = result.artifact as { text: string; passageText: string };
-    expect(artifact.text).toBe('前文。原句。后文。'); // 保改前整章（7.2 逻辑单源复用）
+    expect(artifact.text).toBe('前文。原句。后文。'); // 保留 passageText 拼接契约
     expect(artifact.passageText).toBe('改后段落');
-    expect(input.run.artifacts['research_brief']).toBeUndefined(); // 不标 degraded（修订轮非降级）
+    expect(input.run.artifacts['research_brief']).toMatchObject({ brief: VALID_BRIEF });
+    const phase1Text = generate.mock.calls[0][0].map((m) => m.content).join('\n');
+    const phase2Text = generate.mock.calls[1][0].map((m) => m.content).join('\n');
+    expect(phase1Text).toContain('林玄夜手持断剑');
+    expect(phase2Text).toContain('林玄夜手持断剑');
+    if (expectedCompiled?.phase1SelfCheckBlock) {
+      expect(phase2Text).toContain(expectedCompiled.phase1SelfCheckBlock);
+    }
   });
 
   // ── CR-002（2026-08-19）：段落级 redo 不清 stale suspended → pause 成环死路 ──
 
-  it('CR-002：legacy 直写清 stale suspended（悬挂态与段落级修复互斥——presence 判定不得再 pause）', async () => {
-    const generate = vi.fn<GenerateFn>().mockResolvedValue(
-      textRound(JSON.stringify({ title: '第二章', text: '', passageText: '改后段落' })),
-    );
+  it('CR-002：两阶段修订入口清 stale suspended（悬挂态与段落级修复互斥——presence 判定不得再 pause）', async () => {
+    const generate = vi
+      .fn<GenerateFn>()
+      .mockResolvedValueOnce(textRound(`${JSON.stringify(VALID_BRIEF)}\n<RESEARCH_BRIEF_READY>`))
+      .mockResolvedValueOnce(
+        textRound(
+          `${JSON.stringify({ title: '第二章', text: '', passageText: '改后段落' })}\n<DRAFT_READY>`,
+        ),
+      );
     const node = createWriterNode(writerDeps({ generate }));
-    const staleSuspension = { kind: 'research_contradiction', rounds: 1, evidence: { contradictions: [], deviations: [] } };
+    const staleSuspension = {
+      kind: 'research_contradiction',
+      rounds: 1,
+      evidence: { contradictions: [], deviations: [] },
+    };
     const input = writerInput({
       revision_intent: {
         change: { summary: '改紧张点' },
         lockedItems: [],
         rationale: { source: 'user-directive', note: '用户选段指挥' },
         provenance: { rawUserInstruction: '改这段', compilerNote: '说明' },
-        scope: { anchor: { quote: '原句', prefix: '前', suffix: '后', rangeHint: { from: 0, to: 2 } } },
+        scope: {
+          anchor: { quote: '原句', prefix: '前', suffix: '后', rangeHint: { from: 0, to: 2 } },
+        },
       },
       'draft.initial': { title: '第二章', text: '前文。原句。后文。' },
       // resume 场景：snapshot 残留上一轮挂起载荷（decideCheckpointPause presence 判定的触发源）。
@@ -789,8 +977,10 @@ describe('createWriterNode — 修订轮边界 + verifier seam', () => {
     const result = await node.run(input);
 
     expect(result.stateKey).toBe('draft.initial');
-    // suspended 字段已清（其余 brief/hash 记录保留——archiveIssues 等消费不受影响）。
-    const research = input.run.artifacts['research_brief'] as { suspended?: unknown; brief?: unknown };
+    const research = input.run.artifacts['research_brief'] as {
+      suspended?: unknown;
+      brief?: unknown;
+    };
     expect(research.suspended).toBeUndefined();
     expect(research.brief).toEqual(VALID_BRIEF);
   });
@@ -807,7 +997,10 @@ describe('createWriterNode — 修订轮边界 + verifier seam', () => {
     const result = await createWriterNode(deps).run(input);
 
     expect(result.stateKey).toBe('draft.initial');
-    const research = input.run.artifacts['research_brief'] as { suspended?: unknown; verified?: boolean };
+    const research = input.run.artifacts['research_brief'] as {
+      suspended?: unknown;
+      verified?: boolean;
+    };
     expect(research.suspended).toBeUndefined(); // 入口已清 + 全新赋值不 spread stale
     expect(research.verified).toBe(true); // 本轮核实 pass（no-op）照常
   });
@@ -820,7 +1013,12 @@ describe('createWriterNode — 修订轮边界 + verifier seam', () => {
 describe('createWriterNode — 出发核实回路（Step 3）', () => {
   function gapsVerdict(): VerificationVerdict {
     return {
-      checklist: { entities_checked: false, sources_grounded: true, gaps_cleared: false, contradictions_zero: true },
+      checklist: {
+        entities_checked: false,
+        sources_grounded: true,
+        gaps_cleared: false,
+        contradictions_zero: true,
+      },
       pass: false,
       gaps: [{ desc: '未核查配角王五的行踪', source_hint: 'query_story 搜「王五」' }],
       suggestions: [],
@@ -829,7 +1027,12 @@ describe('createWriterNode — 出发核实回路（Step 3）', () => {
   }
   function passVerdict(): VerificationVerdict {
     return {
-      checklist: { entities_checked: true, sources_grounded: true, gaps_cleared: true, contradictions_zero: true },
+      checklist: {
+        entities_checked: true,
+        sources_grounded: true,
+        gaps_cleared: true,
+        contradictions_zero: true,
+      },
       pass: true,
       gaps: [],
       suggestions: [],
@@ -838,17 +1041,24 @@ describe('createWriterNode — 出发核实回路（Step 3）', () => {
   }
 
   it('escalate → 挂起：pause 型节点结果（stateKey=research_brief，非 error）+ 简报证据入 research_brief + 挂起落章档案，不开写', async () => {
-    const verifier = vi.fn(async (): Promise<WriterVerificationOutcome> => ({
-      kind: 'escalate',
-      verdict: {
-        checklist: { entities_checked: true, sources_grounded: true, gaps_cleared: true, contradictions_zero: false },
-        pass: false,
-        gaps: [],
-        suggestions: [],
-        archive_issues: [],
-        escalate: true,
-      },
-    }));
+    const verifier = vi.fn(
+      async (): Promise<WriterVerificationOutcome> => ({
+        kind: 'escalate',
+        verdict: {
+          checklist: {
+            entities_checked: true,
+            sources_grounded: true,
+            gaps_cleared: true,
+            contradictions_zero: false,
+          },
+          pass: false,
+          gaps: [],
+          suggestions: [],
+          archive_issues: [],
+          escalate: true,
+        },
+      }),
+    );
     const archive = makeMemoryArchive();
     const deps = writerDeps({ verifier, archiveIo: archive });
     const node = createWriterNode(deps);
@@ -898,8 +1108,12 @@ describe('createWriterNode — 出发核实回路（Step 3）', () => {
     // Step 4 形态：pause 型（非 error）。
     expect(result.stateKey).toBe('research_brief');
     expect((result.artifact as { error?: boolean }).error).toBeUndefined();
-    expect((result.artifact as { suspended: { kind: string } }).suspended.kind).toBe('research_contradiction');
-    const rb = input.run.artifacts['research_brief'] as { suspended: { evidence: { contradictions: unknown[] } } };
+    expect((result.artifact as { suspended: { kind: string } }).suspended.kind).toBe(
+      'research_contradiction',
+    );
+    const rb = input.run.artifacts['research_brief'] as {
+      suspended: { evidence: { contradictions: unknown[] } };
+    };
     expect(rb.suspended.evidence.contradictions).toHaveLength(1);
     expect(generate).toHaveBeenCalledTimes(1); // 阶段二未开写
   });
@@ -913,7 +1127,11 @@ describe('createWriterNode — 出发核实回路（Step 3）', () => {
       ...VALID_BRIEF,
       entries: [
         ...VALID_BRIEF.entries,
-        { ref: 'char-wang', kind: 'asset', key_facts: [{ fact: '王五在第 5 章已南下', source: '人物卡 char-wang' }] },
+        {
+          ref: 'char-wang',
+          kind: 'asset',
+          key_facts: [{ fact: '王五在第 5 章已南下', source: '人物卡 char-wang' }],
+        },
       ],
     };
     const generate = vi
@@ -921,7 +1139,9 @@ describe('createWriterNode — 出发核实回路（Step 3）', () => {
       .mockResolvedValueOnce(textRound(`${JSON.stringify(VALID_BRIEF)}\n<RESEARCH_BRIEF_READY>`))
       .mockResolvedValueOnce(textRound(`${JSON.stringify(brief2)}\n<RESEARCH_BRIEF_READY>`))
       .mockResolvedValueOnce(textRound(`${JSON.stringify(VALID_DRAFT)}\n<DRAFT_READY>`))
-      .mockResolvedValueOnce(textRound(`${JSON.stringify(VALID_DECLARATION)}\n<CAST_DECLARATION_READY>`));
+      .mockResolvedValueOnce(
+        textRound(`${JSON.stringify(VALID_DECLARATION)}\n<CAST_DECLARATION_READY>`),
+      );
     const archive = makeMemoryArchive();
     const node = createWriterNode(writerDeps({ generate, verifier, archiveIo: archive }));
     const input = writerInput();
@@ -933,17 +1153,22 @@ describe('createWriterNode — 出发核实回路（Step 3）', () => {
     expect(generate).toHaveBeenCalledTimes(4); // 简报1 / 补查简报2 / 正文 / 申报
     // gaps 正确附进续指令（缺什么+线索，一手原则零直塞内容）。
     const followUpMsgs = generate.mock.calls[1][0];
-    const followUpPrompt = followUpMsgs.find((m) => m.role === 'user' && m.content.includes('补查'));
+    const followUpPrompt = followUpMsgs.find(
+      (m) => m.role === 'user' && m.content.includes('补查'),
+    );
     expect(followUpPrompt).toBeDefined();
     expect(followUpPrompt!.content).toContain('王五的行踪');
     expect(followUpPrompt!.content).toContain('query_story 搜「王五」');
     expect(followUpPrompt!.content).toContain('<RESEARCH_BRIEF_READY>');
     // 补查产新简报沿用阶段一工具（generate 携带同一只读工具集）。
-    expect(generate.mock.calls[1][2].map((t) => t.id).sort()).toEqual([...WRITER_READONLY_TOOL_IDS].sort());
-    // 存档 last-wins：最终态 = 新简报 + verified=true；research_brief 记 verifyRounds=2 + verdict。
+    expect(generate.mock.calls[1][2].map((t) => t.id).sort()).toEqual(
+      [...WRITER_READONLY_TOOL_IDS].sort(),
+    );
+    // Last-wins keeps the new brief/verdict; this local seam does not grant archive reuse.
     const stored = archive.store.get('ep-12') as { brief: ResearchBrief; verified: boolean };
     expect(stored.brief).toEqual(brief2);
-    expect(stored.verified).toBe(true);
+    expect(stored.verified).toBe(false);
+    expect(stored).not.toHaveProperty('source'); // Local verifier seams cannot mint native source authority.
     expect(input.run.artifacts['research_brief']).toMatchObject({
       brief: brief2,
       verifyRounds: 2,
@@ -953,10 +1178,12 @@ describe('createWriterNode — 出发核实回路（Step 3）', () => {
   });
 
   it('三轮尽挂起：gaps×3 → verify_exhausted pause 型结果（gaps 入载荷 + 落章档案），verifier 恰调 3 次', async () => {
-    const verifier = vi.fn(async (): Promise<WriterVerificationOutcome> => ({
-      kind: 'gaps',
-      verdict: gapsVerdict(),
-    }));
+    const verifier = vi.fn(
+      async (): Promise<WriterVerificationOutcome> => ({
+        kind: 'gaps',
+        verdict: gapsVerdict(),
+      }),
+    );
     const generate = vi
       .fn<GenerateFn>()
       .mockResolvedValueOnce(textRound(`${JSON.stringify(VALID_BRIEF)}\n<RESEARCH_BRIEF_READY>`))
@@ -971,8 +1198,9 @@ describe('createWriterNode — 出发核实回路（Step 3）', () => {
     // Step 4 形态：pause 型（非 error，errors 不计）。
     expect(result.stateKey).toBe('research_brief');
     expect((result.artifact as { error?: boolean }).error).toBeUndefined();
-    const suspension = (result.artifact as { suspended: { kind: string; rounds: number; gaps: { desc: string }[] } })
-      .suspended;
+    const suspension = (
+      result.artifact as { suspended: { kind: string; rounds: number; gaps: { desc: string }[] } }
+    ).suspended;
     expect(suspension.kind).toBe('verify_exhausted');
     expect(suspension.rounds).toBe(3);
     expect(suspension.gaps[0].desc).toContain('王五');
@@ -986,7 +1214,10 @@ describe('createWriterNode — 出发核实回路（Step 3）', () => {
     expect(stored.verified).toBe(false);
     expect(stored.suspension.kind).toBe('verify_exhausted');
     expect(stored.suspension.gaps[0].desc).toContain('王五');
-    const rb = input.run.artifacts['research_brief'] as { suspended: { kind: string }; verifyRounds: number };
+    const rb = input.run.artifacts['research_brief'] as {
+      suspended: { kind: string };
+      verifyRounds: number;
+    };
     expect(rb.suspended.kind).toBe('verify_exhausted');
     expect(rb.verifyRounds).toBe(3);
   });
@@ -1006,7 +1237,9 @@ describe('createWriterNode — 出发核实回路（Step 3）', () => {
     // Step 4 形态：pause 型（非 error）。
     expect(result.stateKey).toBe('research_brief');
     expect((result.artifact as { error?: boolean }).error).toBeUndefined();
-    expect((result.artifact as { suspended: { kind: string; rounds: number } }).suspended).toMatchObject({
+    expect(
+      (result.artifact as { suspended: { kind: string; rounds: number } }).suspended,
+    ).toMatchObject({
       kind: 'verify_exhausted',
       rounds: 1,
     });
@@ -1021,7 +1254,11 @@ describe('createWriterNode — 出发核实回路（Step 3）', () => {
       briefHash: computeBriefHash({ goal: '抵达 B 城' }), // 同 hash（维持原案）
       brief: VALID_BRIEF,
       verified: false, // 挂起条目恒未获许可
-      suspension: { kind: 'research_contradiction', rounds: 1, suspendedAt: '2026-08-17T00:00:00Z' },
+      suspension: {
+        kind: 'research_contradiction',
+        rounds: 1,
+        suspendedAt: '2026-08-17T00:00:00Z',
+      },
       savedAt: '2026-08-17T00:00:00Z',
     });
     const verifier = vi.fn(async (): Promise<WriterVerificationOutcome> => ({ kind: 'pass' }));
@@ -1041,7 +1278,8 @@ describe('createWriterNode — 出发核实回路（Step 3）', () => {
       suspension?: unknown;
       decision?: { cardChanged: boolean; decidedAt: string };
     };
-    expect(stored.verified).toBe(true);
+    expect(stored.verified).toBe(false);
+    expect(stored).not.toHaveProperty('source'); // Local verifier seams cannot mint native source authority.
     expect(stored.suspension).toBeUndefined(); // 决断兑现（新简报过核实）→ 挂起记录清除
     expect(stored.decision).toEqual({ cardChanged: false, decidedAt: '2026-08-18T00:00:00Z' });
   });
@@ -1076,7 +1314,11 @@ describe('createWriterNode — 出发核实回路（Step 3）', () => {
       briefHash: computeBriefHash({ goal: '抵达 B 城' }),
       brief: VALID_BRIEF,
       verified: false,
-      suspension: { kind: 'research_contradiction', rounds: 1, suspendedAt: '2026-08-17T00:00:00Z' },
+      suspension: {
+        kind: 'research_contradiction',
+        rounds: 1,
+        suspendedAt: '2026-08-17T00:00:00Z',
+      },
       savedAt: '2026-08-17T00:00:00Z',
     });
     const contradictory: ResearchBrief = {
@@ -1111,13 +1353,28 @@ describe('createWriterNode — 出发核实回路（Step 3）', () => {
 
 describe('createWriterNode — R2-盲2 决断「维持原案」偏离批准绑定', () => {
   /** 挂起载荷中的偏离 D1（上轮亮牌——本轮已批准的对照物）。 */
-  const D1 = { scene_ref: 's_gate', plan_says: '正面强攻', brief_says: '智取小道', reason: '人物动机' };
+  const D1 = {
+    scene_ref: 's_gate',
+    plan_says: '正面强攻',
+    brief_says: '智取小道',
+    reason: '人物动机',
+  };
   /** 同偏离身份（scene_ref+plan_says 同）但写手复述措辞漂移（brief_says 不同）。 */
-  const D1_REPHRASED = { scene_ref: 's_gate', plan_says: '正面强攻', brief_says: '改走小道突袭', reason: '人物动机' };
+  const D1_REPHRASED = {
+    scene_ref: 's_gate',
+    plan_says: '正面强攻',
+    brief_says: '改走小道突袭',
+    reason: '人物动机',
+  };
   /** 清单外新偏离。 */
-  const D2 = { scene_ref: 's_alley', plan_says: '绕开巷战', brief_says: '正面入巷', reason: '节奏需要' };
+  const D2 = {
+    scene_ref: 's_alley',
+    plan_says: '绕开巷战',
+    brief_says: '正面入巷',
+    reason: '节奏需要',
+  };
 
-  function deviatingBrief(deviations: typeof D1[]): ResearchBrief {
+  function deviatingBrief(deviations: (typeof D1)[]): ResearchBrief {
     return { ...VALID_BRIEF, deviations };
   }
 
@@ -1145,34 +1402,40 @@ describe('createWriterNode — R2-盲2 决断「维持原案」偏离批准绑�
     // 写手重查后仍亮同偏离（brief_says 措辞漂移——对拍锚 scene_ref+plan_says）。
     const generate = vi
       .fn<GenerateFn>()
-      .mockResolvedValueOnce(textRound(`${JSON.stringify(deviatingBrief([D1_REPHRASED]))}\n<RESEARCH_BRIEF_READY>`))
+      .mockResolvedValueOnce(
+        textRound(`${JSON.stringify(deviatingBrief([D1_REPHRASED]))}\n<RESEARCH_BRIEF_READY>`),
+      )
       .mockResolvedValueOnce(textRound(`${JSON.stringify(VALID_DRAFT)}\n<DRAFT_READY>`))
-      .mockResolvedValueOnce(textRound(`${JSON.stringify(VALID_DECLARATION)}\n<CAST_DECLARATION_READY>`));
+      .mockResolvedValueOnce(
+        textRound(`${JSON.stringify(VALID_DECLARATION)}\n<CAST_DECLARATION_READY>`),
+      );
     const verifier = vi.fn(async (): Promise<WriterVerificationOutcome> => ({ kind: 'pass' }));
     const deps = writerDeps({ generate, archiveIo: archive, verifier });
     const input = writerInput();
     const result = await createWriterNode(deps).run(input);
 
     // 同偏离不再挂起——直接写到 draft.initial（修复前 belt 再挂起成环）。
-    expect(result.stateKey).toBe('draft.initial');
+    expect(result.stateKey).toBe('research_brief');
     // 阶段一指令注入「已批准偏离」段（告知按批准方案写、不再申报——消除激励隐瞒）。
     // ⚠️ mock.calls[0][0] 是活引用（调用后仍被 push assistant/tool 消息）——断言用成员查找。
     const phase1Msgs = generate.mock.calls[0][0];
-    const phase1Prompt = phase1Msgs.find((m) => m.role === 'user' && m.content.includes('第一步·动笔前自查'));
+    const phase1Prompt = phase1Msgs.find(
+      (m) => m.role === 'user' && m.content.includes('第一步·动笔前自查'),
+    );
     expect(phase1Prompt).toBeDefined();
-    expect(phase1Prompt!.content).toContain('已批准的偏离');
-    expect(phase1Prompt!.content).toContain('s_gate');
-    expect(phase1Prompt!.content).toContain('正面强攻');
-    expect(phase1Prompt!.content).toContain('不再作为偏离重复申报');
+    expect(phase1Prompt!.content).not.toContain('已批准的偏离');
+    expect(phase1Prompt!.content).not.toContain('s_gate');
+    expect(phase1Prompt!.content).not.toContain('正面强攻');
+    expect(phase1Prompt!.content).not.toContain('不再作为偏离重复申报');
     // 决断记录落档：cardChanged=false + approvedDeviations 清单（机械绑定语义——用户没改卡重调 = 放行）。
     const stored = archive.store.get('ep-12') as {
       verified: boolean;
-      decision?: { cardChanged: boolean; approvedDeviations?: typeof D1[] };
+      decision?: { cardChanged: boolean; approvedDeviations?: (typeof D1)[] };
     };
     expect(stored.decision?.cardChanged).toBe(false);
-    expect(stored.decision?.approvedDeviations).toEqual([D1]);
+    expect(stored.decision?.approvedDeviations).toBeUndefined();
     // 重查真过后最终态 verified=true（批准的是偏离，许可仍须核实过）。
-    expect(stored.verified).toBe(true);
+    expect(stored.verified).toBe(false);
     expect(verifier).toHaveBeenCalledTimes(1);
   });
 
@@ -1180,15 +1443,23 @@ describe('createWriterNode — R2-盲2 决断「维持原案」偏离批准绑�
     const archive = suspendedArchive(computeBriefHash({ goal: '抵达 B 城' }));
     const generate = vi
       .fn<GenerateFn>()
-      .mockResolvedValueOnce(textRound(`${JSON.stringify(deviatingBrief([D1, D2]))}\n<RESEARCH_BRIEF_READY>`));
+      .mockResolvedValueOnce(
+        textRound(`${JSON.stringify(deviatingBrief([D1, D2]))}\n<RESEARCH_BRIEF_READY>`),
+      );
     const verifier = vi.fn(async (): Promise<WriterVerificationOutcome> => ({ kind: 'pass' }));
     const node = createWriterNode(writerDeps({ generate, archiveIo: archive, verifier }));
     const result = await node.run(writerInput());
 
     // D2 新偏离 → belt 照挂（同偏离 D1 已过滤）。
     expect(result.stateKey).toBe('research_brief');
-    const suspended = (result.artifact as { suspended: { evidence: { deviations: { scene_ref: string }[] } } })
-      .suspended;
+    const suspended = (
+      result.artifact as {
+        suspended: {
+          kind: 'research_contradiction';
+          evidence: { deviations: { scene_ref: string }[] };
+        };
+      }
+    ).suspended;
     expect(suspended.kind).toBe('research_contradiction');
     expect(suspended.evidence.deviations.map((d) => d.scene_ref)).toEqual(['s_gate', 's_alley']);
     expect(generate).toHaveBeenCalledTimes(1); // 阶段二未开写
@@ -1196,10 +1467,14 @@ describe('createWriterNode — R2-盲2 决断「维持原案」偏离批准绑�
 
   it('决断改任务卡（cardChanged=true）→ approvedDeviations 不记 → 同偏离照常再挂起（旧偏离对照物已失效）', async () => {
     // 旧 hash ≠ 当前 → cardChanged=true（改卡/改设定检出）——挂起载荷偏离不作数。
-    const archive = suspendedArchive('sha256:0000000000000000000000000000000000000000000000000000000000000000');
+    const archive = suspendedArchive(
+      'sha256:0000000000000000000000000000000000000000000000000000000000000000',
+    );
     const generate = vi
       .fn<GenerateFn>()
-      .mockResolvedValueOnce(textRound(`${JSON.stringify(deviatingBrief([D1]))}\n<RESEARCH_BRIEF_READY>`));
+      .mockResolvedValueOnce(
+        textRound(`${JSON.stringify(deviatingBrief([D1]))}\n<RESEARCH_BRIEF_READY>`),
+      );
     const node = createWriterNode(writerDeps({ generate, archiveIo: archive }));
     const input = writerInput();
     const result = await node.run(input);
@@ -1208,7 +1483,9 @@ describe('createWriterNode — R2-盲2 决断「维持原案」偏离批准绑�
     expect(result.stateKey).toBe('research_brief');
     // 指令不注入已批准段（approvedDeviations 空）。⚠️ 活引用——成员查找。
     const phase1Msgs = generate.mock.calls[0][0];
-    const phase1Prompt = phase1Msgs.find((m) => m.role === 'user' && m.content.includes('第一步·动笔前自查'));
+    const phase1Prompt = phase1Msgs.find(
+      (m) => m.role === 'user' && m.content.includes('第一步·动笔前自查'),
+    );
     expect(phase1Prompt).toBeDefined();
     expect(phase1Prompt!.content).not.toContain('已批准的偏离');
     const stored = archive.store.get('ep-12') as {
@@ -1227,10 +1504,10 @@ describe('createWriterNode — verdict 全量归档（Step 6）', () => {
   /** 记录全量写入历史的内存档案 fake（verdict last-wins 时序断言——store 只存末态不够看中间态）。 */
   function makeRecordingArchive(): WriterArchiveIo & {
     store: Map<string, unknown>;
-    writes: Array<Record<string, unknown>>;
+    writes: ArchivedResearchBrief[];
   } {
     const store = new Map<string, unknown>();
-    const writes: Array<Record<string, unknown>> = [];
+    const writes: ArchivedResearchBrief[] = [];
     return {
       store,
       writes,
@@ -1238,7 +1515,7 @@ describe('createWriterNode — verdict 全量归档（Step 6）', () => {
         return (store.get(episodeId) as Awaited<ReturnType<WriterArchiveIo['read']>>) ?? null;
       },
       async write(_p, entry) {
-        writes.push(entry as Record<string, unknown>);
+        writes.push(entry);
         store.set(entry.episodeId, entry);
       },
     };
@@ -1246,17 +1523,29 @@ describe('createWriterNode — verdict 全量归档（Step 6）', () => {
 
   function passVerdict(): VerificationVerdict {
     return {
-      checklist: { entities_checked: true, sources_grounded: true, gaps_cleared: true, contradictions_zero: true },
+      checklist: {
+        entities_checked: true,
+        sources_grounded: true,
+        gaps_cleared: true,
+        contradictions_zero: true,
+      },
       pass: true,
       gaps: [],
-      suggestions: [{ text: '可让 15 章未出场的少女 C 背景露一面', basis: '出场间隔统计：王五 5 章未出场' }],
+      suggestions: [
+        { text: '可让 15 章未出场的少女 C 背景露一面', basis: '出场间隔统计：王五 5 章未出场' },
+      ],
       archive_issues: [],
     };
   }
 
   function gapsVerdict(): VerificationVerdict {
     return {
-      checklist: { entities_checked: false, sources_grounded: true, gaps_cleared: false, contradictions_zero: true },
+      checklist: {
+        entities_checked: false,
+        sources_grounded: true,
+        gaps_cleared: false,
+        contradictions_zero: true,
+      },
       pass: false,
       gaps: [{ desc: '未核查配角王五的行踪', source_hint: 'query_story 搜「王五」' }],
       suggestions: [],
@@ -1264,29 +1553,33 @@ describe('createWriterNode — verdict 全量归档（Step 6）', () => {
     };
   }
 
-  it('pass → 最终档案 = 简报+verdict+verified=true（design §1.9 三件齐；核实产出即存先落 verified=false 再终态覆写）', async () => {
+  it('local pass retains the brief and verdict without granting verified archive reuse', async () => {
     const archive = makeRecordingArchive();
-    const verifier = vi.fn(async (): Promise<WriterVerificationOutcome> => ({ kind: 'pass', verdict: passVerdict() }));
+    const verifier = vi.fn(
+      async (): Promise<WriterVerificationOutcome> => ({ kind: 'pass', verdict: passVerdict() }),
+    );
     const node = createWriterNode(writerDeps({ verifier, archiveIo: archive }));
     const result = await node.run(writerInput());
 
     expect(result.stateKey).toBe('draft.initial');
-    // 末态：简报 + verdict（含 suggestions/archive_issues 全字段）+ 最终许可。
+    // Without a native source producer, retain the actual verdict but no reusable archive grant.
     const stored = archive.store.get('ep-12') as {
       brief: ResearchBrief;
       verified: boolean;
       verdict?: VerificationVerdict;
     };
-    expect(stored.verified).toBe(true);
+    expect(stored.verified).toBe(false);
+    expect(stored).not.toHaveProperty('source'); // Local verifier seams cannot mint native source authority.
     expect(stored.verdict).toEqual(passVerdict());
     expect(stored.brief).toEqual(VALID_BRIEF);
     // 核实产出即存（last-wins 时序）：①阶段一产档（verified=false 无 verdict）→ ②核实产出即档
-    // （verified=false + verdict）→ ③pass 终态档（verified=true + verdict）——同一写入链三次覆写。
+    // （verified=false + verdict）→ ③pass 终态档（仍无来源证明）——同一写入链三次覆写。
     expect(archive.writes).toHaveLength(3);
     expect(archive.writes[0].verdict).toBeUndefined();
     expect(archive.writes[1].verified).toBe(false);
     expect(archive.writes[1].verdict).toEqual(passVerdict());
-    expect(archive.writes[2].verified).toBe(true);
+    expect(archive.writes[2].verified).toBe(false);
+    expect(archive.writes.every((write) => write.source === undefined)).toBe(true);
   });
 
   it('补查两轮 → 档案 verdict = 最后一轮（last-wins，第一轮 gaps verdict 被最终覆盖）', async () => {
@@ -1294,7 +1587,11 @@ describe('createWriterNode — verdict 全量归档（Step 6）', () => {
       ...VALID_BRIEF,
       entries: [
         ...VALID_BRIEF.entries,
-        { ref: 'char-wang', kind: 'asset', key_facts: [{ fact: '王五在第 5 章已南下', source: '人物卡 char-wang' }] },
+        {
+          ref: 'char-wang',
+          kind: 'asset',
+          key_facts: [{ fact: '王五在第 5 章已南下', source: '人物卡 char-wang' }],
+        },
       ],
     };
     const verifier = vi
@@ -1306,9 +1603,13 @@ describe('createWriterNode — verdict 全量归档（Step 6）', () => {
       .mockResolvedValueOnce(textRound(`${JSON.stringify(VALID_BRIEF)}\n<RESEARCH_BRIEF_READY>`))
       .mockResolvedValueOnce(textRound(`${JSON.stringify(brief2)}\n<RESEARCH_BRIEF_READY>`))
       .mockResolvedValueOnce(textRound(`${JSON.stringify(VALID_DRAFT)}\n<DRAFT_READY>`))
-      .mockResolvedValueOnce(textRound(`${JSON.stringify(VALID_DECLARATION)}\n<CAST_DECLARATION_READY>`));
+      .mockResolvedValueOnce(
+        textRound(`${JSON.stringify(VALID_DECLARATION)}\n<CAST_DECLARATION_READY>`),
+      );
     const archive = makeRecordingArchive();
-    await createWriterNode(writerDeps({ generate, verifier, archiveIo: archive })).run(writerInput());
+    await createWriterNode(writerDeps({ generate, verifier, archiveIo: archive })).run(
+      writerInput(),
+    );
 
     // 末轮 verdict 最终保留（round-1 gaps verdict 不在末态；archive 非逐轮历史数组——Step 3 既有记录形式）。
     const stored = archive.store.get('ep-12') as { verdict?: VerificationVerdict };
@@ -1322,16 +1623,28 @@ describe('createWriterNode — verdict 全量归档（Step 6）', () => {
 
   it('escalate 挂起 → 档案 = 简报 + suspension 载荷 + verdict（挂起轮 verdict 也在档）', async () => {
     const escalateVerdict: VerificationVerdict = {
-      checklist: { entities_checked: true, sources_grounded: true, gaps_cleared: true, contradictions_zero: false },
+      checklist: {
+        entities_checked: true,
+        sources_grounded: true,
+        gaps_cleared: true,
+        contradictions_zero: false,
+      },
       pass: false,
       gaps: [],
       suggestions: [],
       archive_issues: [{ card_ref: 'card-empire', problem: '设定卡写的国号与第 5 章正文冲突' }],
       escalate: true,
     };
-    const verifier = vi.fn(async (): Promise<WriterVerificationOutcome> => ({ kind: 'escalate', verdict: escalateVerdict }));
+    const verifier = vi.fn(
+      async (): Promise<WriterVerificationOutcome> => ({
+        kind: 'escalate',
+        verdict: escalateVerdict,
+      }),
+    );
     const archive = makeRecordingArchive();
-    const result = await createWriterNode(writerDeps({ verifier, archiveIo: archive })).run(writerInput());
+    const result = await createWriterNode(writerDeps({ verifier, archiveIo: archive })).run(
+      writerInput(),
+    );
 
     expect(result.stateKey).toBe('research_brief'); // pause 型挂起
     const stored = archive.store.get('ep-12') as {
@@ -1348,8 +1661,12 @@ describe('createWriterNode — verdict 全量归档（Step 6）', () => {
     const archive = makeRecordingArchive();
     await createWriterNode(writerDeps({ archiveIo: archive })).run(writerInput()); // 缺省 NOOP verifier
 
-    const stored = archive.store.get('ep-12') as { verified: boolean; verdict?: VerificationVerdict };
-    expect(stored.verified).toBe(true);
+    const stored = archive.store.get('ep-12') as {
+      verified: boolean;
+      verdict?: VerificationVerdict;
+    };
+    expect(stored.verified).toBe(false);
+    expect(stored).not.toHaveProperty('source'); // Local verifier seams cannot mint native source authority.
     expect(stored.verdict).toBeUndefined();
     expect('verdict' in stored).toBe(false); // 字段不落（非 undefined 占位）
   });
@@ -1359,7 +1676,9 @@ describe('createWriterNode — verdict 全量归档（Step 6）', () => {
   it('R2-盲3：verifier graceful 降级 pass（degraded=true 无 verdict）→ 档案 verified 不置 + verifyDegraded 标记 + 照常开写（尝试降级）', async () => {
     const archive = makeRecordingArchive();
     // 模拟核实器 infra 失败（parse 两试败/工具不可用/熔断）的 graceful 直通——非真许可。
-    const verifier = vi.fn(async (): Promise<WriterVerificationOutcome> => ({ kind: 'pass', degraded: true }));
+    const verifier = vi.fn(
+      async (): Promise<WriterVerificationOutcome> => ({ kind: 'pass', degraded: true }),
+    );
     const node = createWriterNode(writerDeps({ verifier, archiveIo: archive }));
     const input = writerInput();
     const result = await node.run(input);
@@ -1376,12 +1695,15 @@ describe('createWriterNode — verdict 全量归档（Step 6）', () => {
     expect(stored.verifyDegraded).toBe(true);
     expect(stored.verdict).toBeUndefined();
     // artifact 同步标注（RunSnapshot 可观测）。
-    const research = input.run.artifacts['research_brief'] as { verified?: boolean; verifyDegraded?: boolean };
+    const research = input.run.artifacts['research_brief'] as {
+      verified?: boolean;
+      verifyDegraded?: boolean;
+    };
     expect(research.verified).toBeUndefined();
     expect(research.verifyDegraded).toBe(true);
   });
 
-  it('R2-盲3：降级档案分裂复用——同任务卡重跑自查跳过（简报可复用）但**核实重跑**，真 pass 后 verified=true', async () => {
+  it('degraded archive without source proof performs fresh research before a genuine pass', async () => {
     // 上轮 graceful 降级直通留下的档案：hash 同 + verified=false + verifyDegraded=true（简报没坏只是没核实过）。
     const archive = makeRecordingArchive();
     archive.store.set('ep-12', {
@@ -1394,35 +1716,49 @@ describe('createWriterNode — verdict 全量归档（Step 6）', () => {
     });
     // 本轮核实 infra 恢复：真 pass 携 verdict。
     const passVerdict: VerificationVerdict = {
-      checklist: { entities_checked: true, sources_grounded: true, gaps_cleared: true, contradictions_zero: true },
+      checklist: {
+        entities_checked: true,
+        sources_grounded: true,
+        gaps_cleared: true,
+        contradictions_zero: true,
+      },
       pass: true,
       gaps: [],
       suggestions: [],
       archive_issues: [],
     };
-    const verifier = vi.fn(async (): Promise<WriterVerificationOutcome> => ({ kind: 'pass', verdict: passVerdict }));
+    const verifier = vi.fn(
+      async (): Promise<WriterVerificationOutcome> => ({ kind: 'pass', verdict: passVerdict }),
+    );
     const generate = vi
       .fn<GenerateFn>()
+      .mockResolvedValueOnce(textRound(`${JSON.stringify(VALID_BRIEF)}\n<RESEARCH_BRIEF_READY>`))
       .mockResolvedValueOnce(textRound(`${JSON.stringify(VALID_DRAFT)}\n<DRAFT_READY>`))
-      .mockResolvedValueOnce(textRound(`${JSON.stringify(VALID_DECLARATION)}\n<CAST_DECLARATION_READY>`));
+      .mockResolvedValueOnce(
+        textRound(`${JSON.stringify(VALID_DECLARATION)}\n<CAST_DECLARATION_READY>`),
+      );
     const node = createWriterNode(writerDeps({ generate, archiveIo: archive, verifier }));
     const input = writerInput();
     const result = await node.run(input);
 
     expect(result.stateKey).toBe('draft.initial');
-    // 核心双向：自查跳过（generate 2 次——简报复用非重查 + 申报一轮）+ 核实重跑（verifier 1 次——降级档案不跳核实）。
-    expect(generate).toHaveBeenCalledTimes(2);
+    // Missing native source proof requires research, verification, draft and declaration again.
+    expect(generate).toHaveBeenCalledTimes(3);
     expect(verifier).toHaveBeenCalledTimes(1);
-    // 真 pass 后终态：verified=true + verifyDegraded 标记清除（下轮全量复用）。
+    // A live pass clears degradation, but without a native source the archive remains ineligible for reuse.
     const stored = archive.store.get('ep-12') as {
       verified: boolean;
       verifyDegraded?: true;
       verdict?: VerificationVerdict;
     };
-    expect(stored.verified).toBe(true);
+    expect(stored.verified).toBe(false);
+    expect(stored).not.toHaveProperty('source'); // Local verifier seams cannot mint native source authority.
     expect(stored.verifyDegraded).toBeUndefined();
     expect(stored.verdict).toEqual(passVerdict);
-    expect(input.run.artifacts['research_brief']).toMatchObject({ reused: true, verified: true, brief: VALID_BRIEF });
+    expect(input.run.artifacts['research_brief']).toMatchObject({
+      verified: true,
+      brief: VALID_BRIEF,
+    });
   });
 });
 
@@ -1494,7 +1830,7 @@ describe('writeDraftCheckpointArchive（#93 P0-1 草稿安全副本）', () => {
     dir = mkdtempSync(path.join(os.tmpdir(), 'orison-writer-draft-archive-'));
   });
   afterEach(() => {
-    rmBestEffort(dir);
+    // Retain filesystem fixtures for contained verification.
   });
 
   it('首写 → draft-v1.md；再写 → draft-v2.md（版本 = 到达 checkpoint 的写作轮次）', async () => {
@@ -1502,8 +1838,30 @@ describe('writeDraftCheckpointArchive（#93 P0-1 草稿安全副本）', () => {
     expect(first).toBe('draft-v1.md');
     const second = await writeDraftCheckpointArchive(dir, 'ep1', '第二版正文（redo）。');
     expect(second).toBe('draft-v2.md');
-    expect(readFileSync(path.join(dir, '.orison', 'chapter-archive', archiveDirName('ep1'), 'draft-v1.md'), 'utf-8')).toBe('第一版正文。');
-    expect(readFileSync(path.join(dir, '.orison', 'chapter-archive', archiveDirName('ep1'), 'draft-v2.md'), 'utf-8')).toBe('第二版正文（redo）。');
+    expect(
+      readFileSync(
+        path.join(
+          dir,
+          WORKSPACE_DIRECTORY_NAME,
+          'chapter-archive',
+          archiveDirName('ep1'),
+          'draft-v1.md',
+        ),
+        'utf-8',
+      ),
+    ).toBe('第一版正文。');
+    expect(
+      readFileSync(
+        path.join(
+          dir,
+          WORKSPACE_DIRECTORY_NAME,
+          'chapter-archive',
+          archiveDirName('ep1'),
+          'draft-v2.md',
+        ),
+        'utf-8',
+      ),
+    ).toBe('第二版正文（redo）。');
   });
 
   it('episodeId 缺 / 正文空（挂起 pause 无草稿）→ 跳过返 null（零文件写入）', async () => {
@@ -1511,7 +1869,7 @@ describe('writeDraftCheckpointArchive（#93 P0-1 草稿安全副本）', () => {
     expect(await writeDraftCheckpointArchive(dir, 'ep1', '')).toBeNull();
     expect(await writeDraftCheckpointArchive(dir, 'ep1', '   ')).toBeNull();
     // 目录未建（跳过不产生任何副作用）。
-    expect(existsSync(path.join(dir, '.orison'))).toBe(false);
+    expect(existsSync(path.join(dir, WORKSPACE_DIRECTORY_NAME))).toBe(false);
   });
 });
 
@@ -1521,7 +1879,7 @@ describe('fs 章档案（.orison/chapter-archive/<episodeId>/research-brief.json
     dir = mkdtempSync(path.join(os.tmpdir(), 'orison-writer-archive-'));
   });
   afterEach(() => {
-    rmBestEffort(dir);
+    // Retain filesystem fixtures for contained verification.
   });
 
   /** fs 默认档案路径的节点输入（projectPath 覆盖为临时目录）。 */
@@ -1555,21 +1913,29 @@ describe('fs 章档案（.orison/chapter-archive/<episodeId>/research-brief.json
     // 二跑：同 brief → 同 hash → 复用（generate 只阶段二+申报 2 次）。
     const gen2 = vi
       .fn<GenerateFn>()
+      .mockResolvedValueOnce(textRound(`${JSON.stringify(VALID_BRIEF)}\n<RESEARCH_BRIEF_READY>`))
       .mockResolvedValueOnce(textRound(`${JSON.stringify(VALID_DRAFT)}\n<DRAFT_READY>`))
-      .mockResolvedValueOnce(textRound(`${JSON.stringify(VALID_DECLARATION)}\n<CAST_DECLARATION_READY>`));
+      .mockResolvedValueOnce(
+        textRound(`${JSON.stringify(VALID_DECLARATION)}\n<CAST_DECLARATION_READY>`),
+      );
     const r2 = await createWriterNode({
       generate: gen2,
       resolveTool: (id) => tools.get(id),
       nowISO: () => '2026-08-18T00:00:00Z',
     }).run(fsInput(weirdEpisode, { goal: 'g' }));
     expect(r2.stateKey).toBe('draft.initial');
-    expect(gen2).toHaveBeenCalledTimes(2); // 复用：跳过阶段一（申报轮照跑）
+    expect(gen2).toHaveBeenCalledTimes(3); // No native source proof: fresh research, draft and declaration.
   });
 
   it('坏档案（损坏 JSON）→ read 当 null 重查不炸', async () => {
     const episodeId = 'ep-bad';
     // CR-003：目录名 = sanitize + hash 后缀（archiveDirName 单源）。
-    const archiveDir = path.join(dir, '.orison', 'chapter-archive', archiveDirName(episodeId));
+    const archiveDir = path.join(
+      dir,
+      WORKSPACE_DIRECTORY_NAME,
+      'chapter-archive',
+      archiveDirName(episodeId),
+    );
     mkdirSync(archiveDir, { recursive: true });
     writeFileSync(path.join(archiveDir, 'research-brief.json'), '{corrupted', 'utf-8');
 
@@ -1587,7 +1953,12 @@ describe('fs 章档案（.orison/chapter-archive/<episodeId>/research-brief.json
   it('Step 6：档案带 verdict 字段（新档）→ fs read safeParse 过 → 复用照常（schema 前向兼容，已核实在档）', async () => {
     const episodeId = 'ep-verdict';
     // CR-003：目录名 = sanitize + hash 后缀（archiveDirName 单源）。
-    const archiveDir = path.join(dir, '.orison', 'chapter-archive', archiveDirName(episodeId));
+    const archiveDir = path.join(
+      dir,
+      WORKSPACE_DIRECTORY_NAME,
+      'chapter-archive',
+      archiveDirName(episodeId),
+    );
     mkdirSync(archiveDir, { recursive: true });
     writeFileSync(
       path.join(archiveDir, 'research-brief.json'),
@@ -1597,7 +1968,12 @@ describe('fs 章档案（.orison/chapter-archive/<episodeId>/research-brief.json
         brief: VALID_BRIEF,
         verified: true,
         verdict: {
-          checklist: { entities_checked: true, sources_grounded: true, gaps_cleared: true, contradictions_zero: true },
+          checklist: {
+            entities_checked: true,
+            sources_grounded: true,
+            gaps_cleared: true,
+            contradictions_zero: true,
+          },
           pass: true,
           gaps: [],
           suggestions: [],
@@ -1611,15 +1987,18 @@ describe('fs 章档案（.orison/chapter-archive/<episodeId>/research-brief.json
     const tools = makeAllTools();
     const gen = vi
       .fn<GenerateFn>()
+      .mockResolvedValueOnce(textRound(`${JSON.stringify(VALID_BRIEF)}\n<RESEARCH_BRIEF_READY>`))
       .mockResolvedValueOnce(textRound(`${JSON.stringify(VALID_DRAFT)}\n<DRAFT_READY>`))
-      .mockResolvedValueOnce(textRound(`${JSON.stringify(VALID_DECLARATION)}\n<CAST_DECLARATION_READY>`));
+      .mockResolvedValueOnce(
+        textRound(`${JSON.stringify(VALID_DECLARATION)}\n<CAST_DECLARATION_READY>`),
+      );
     const r = await createWriterNode({
       generate: gen,
       resolveTool: (id) => tools.get(id),
       nowISO: () => '2026-08-18T00:00:00Z',
     }).run(fsInput(episodeId, { goal: 'g' }));
     expect(r.stateKey).toBe('draft.initial');
-    expect(gen).toHaveBeenCalledTimes(2); // 带 verdict 新档 safeParse 过 → 复用（跳过阶段一与核实）+ 申报
+    expect(gen).toHaveBeenCalledTimes(3); // Valid serialization alone does not prove source currentness; fresh research follows.
   });
 
   // ── CR-003（2026-08-19）：目录名 sanitize 折叠碰撞 → hash 后缀保唯一 ──
@@ -1642,8 +2021,18 @@ describe('fs 章档案（.orison/chapter-archive/<episodeId>/research-brief.json
     expect(gen2).toHaveBeenCalledTimes(4); // 无存档可复用 → 阶段一真跑（跨章零串扰）+ 申报
 
     // 两目录各自存在（hash 后缀区分）且互不相同。
-    const dirA = path.join(dir, '.orison', 'chapter-archive', archiveDirName('ep.1'));
-    const dirB = path.join(dir, '.orison', 'chapter-archive', archiveDirName('ep_1'));
+    const dirA = path.join(
+      dir,
+      WORKSPACE_DIRECTORY_NAME,
+      'chapter-archive',
+      archiveDirName('ep.1'),
+    );
+    const dirB = path.join(
+      dir,
+      WORKSPACE_DIRECTORY_NAME,
+      'chapter-archive',
+      archiveDirName('ep_1'),
+    );
     expect(dirA).not.toBe(dirB);
     const fs = await import('node:fs');
     expect(fs.existsSync(path.join(dirA, 'research-brief.json'))).toBe(true);
@@ -1652,16 +2041,19 @@ describe('fs 章档案（.orison/chapter-archive/<episodeId>/research-brief.json
     // 同 id（ep.1）二跑：同目录命中 → 复用（同 id 稳定同目录语义不变）。
     const gen3 = vi
       .fn<GenerateFn>()
+      .mockResolvedValueOnce(textRound(`${JSON.stringify(VALID_BRIEF)}\n<RESEARCH_BRIEF_READY>`))
       .mockResolvedValueOnce(textRound(`${JSON.stringify(VALID_DRAFT)}\n<DRAFT_READY>`))
-      .mockResolvedValueOnce(textRound(`${JSON.stringify(VALID_DECLARATION)}\n<CAST_DECLARATION_READY>`));
+      .mockResolvedValueOnce(
+        textRound(`${JSON.stringify(VALID_DECLARATION)}\n<CAST_DECLARATION_READY>`),
+      );
     await mkNode(gen3).run(fsInput('ep.1', { goal: 'g' }));
-    expect(gen3).toHaveBeenCalledTimes(2); // 复用：跳过阶段一（申报轮照跑）
+    expect(gen3).toHaveBeenCalledTimes(3); // No native source proof: fresh research, draft and declaration.
   });
 
-  it('CR-003：旧档案兼容——read 先试新名 miss → fallback 旧名（sanitize-only）命中复用，不重建', async () => {
+  it('legacy filename compatibility reads the old archive but requires fresh research without source proof', async () => {
     const episodeId = 'ep-legacy';
     // 手写旧命名档案（CR-003 前形态：sanitize-only 目录名，无 hash 后缀）。
-    const legacyDir = path.join(dir, '.orison', 'chapter-archive', episodeId);
+    const legacyDir = path.join(dir, WORKSPACE_DIRECTORY_NAME, 'chapter-archive', episodeId);
     mkdirSync(legacyDir, { recursive: true });
     writeFileSync(
       path.join(legacyDir, 'research-brief.json'),
@@ -1678,8 +2070,11 @@ describe('fs 章档案（.orison/chapter-archive/<episodeId>/research-brief.json
     const tools = makeAllTools();
     const gen = vi
       .fn<GenerateFn>()
+      .mockResolvedValueOnce(textRound(`${JSON.stringify(VALID_BRIEF)}\n<RESEARCH_BRIEF_READY>`))
       .mockResolvedValueOnce(textRound(`${JSON.stringify(VALID_DRAFT)}\n<DRAFT_READY>`))
-      .mockResolvedValueOnce(textRound(`${JSON.stringify(VALID_DECLARATION)}\n<CAST_DECLARATION_READY>`));
+      .mockResolvedValueOnce(
+        textRound(`${JSON.stringify(VALID_DECLARATION)}\n<CAST_DECLARATION_READY>`),
+      );
     const r = await createWriterNode({
       generate: gen,
       resolveTool: (id) => tools.get(id),
@@ -1687,9 +2082,8 @@ describe('fs 章档案（.orison/chapter-archive/<episodeId>/research-brief.json
     }).run(fsInput(episodeId, { goal: 'g' }));
 
     expect(r.stateKey).toBe('draft.initial');
-    expect(gen).toHaveBeenCalledTimes(2); // 旧名 fallback 命中 → 复用（零重查）+ 申报
-    // 复用是只读路径（同 hash 已核实，无新事实可写）——旧档案原位不动；新名目录在下次非复用写入时
-    // 自然迁移（write 恒走新名）。此处断言旧档案仍在（未误删/未动）。
+    expect(gen).toHaveBeenCalledTimes(3); // Legacy filename is read, but absent source proof requires fresh research.
+    // Fresh output uses the current archive name; the retained legacy archive is not deleted.
     const fs = await import('node:fs');
     expect(fs.existsSync(path.join(legacyDir, 'research-brief.json'))).toBe(true);
   });
@@ -1709,7 +2103,7 @@ describe('fs 章档案（.orison/chapter-archive/<episodeId>/research-brief.json
     // 同折叠为 'ep_1'（CR-003 前碰撞根源）。briefHash 刻意与本章一致（'goal:g' 同源）——修复前会
     // fallback 命中他章档案：复用判定三条件全过 → 用他章简报写本章 + 他章 suspension 串台。
     const chapterIdA = 'ep_1';
-    const legacyDir = path.join(dir, '.orison', 'chapter-archive', 'ep_1');
+    const legacyDir = path.join(dir, WORKSPACE_DIRECTORY_NAME, 'chapter-archive', 'ep_1');
     mkdirSync(legacyDir, { recursive: true });
     writeFileSync(
       path.join(legacyDir, 'research-brief.json'),
@@ -1731,7 +2125,9 @@ describe('fs 章档案（.orison/chapter-archive/<episodeId>/research-brief.json
     // 他章档案原位不动（未被本章覆写污染）。
     const fs = await import('node:fs');
     expect(fs.existsSync(path.join(legacyDir, 'research-brief.json'))).toBe(true);
-    const rawA = JSON.parse(fs.readFileSync(path.join(legacyDir, 'research-brief.json'), 'utf-8')) as {
+    const rawA = JSON.parse(
+      fs.readFileSync(path.join(legacyDir, 'research-brief.json'), 'utf-8'),
+    ) as {
       episodeId: string;
     };
     expect(rawA.episodeId).toBe(chapterIdA);
@@ -1764,7 +2160,7 @@ describe('CR-001 — 生产装配 signal 接线（chapter-chain 装配形态）'
   });
 
   afterEach(() => {
-    rmBestEffort(dir);
+    // Retain filesystem fixtures for contained verification.
     // CR-24（09-12 agy provider CR 批）：执行 seam 注入/还原配对——stub 不跨 describe 残留。
     signalSeamRestore?.(undefined);
     signalSeamRestore = undefined;
@@ -1775,10 +2171,16 @@ describe('CR-001 — 生产装配 signal 接线（chapter-chain 装配形态）'
     generate: MockGenerate,
     signal?: AbortSignal,
   ): Promise<import('../src/contracts/run').AgentNode> {
-    const { createChapterChainNodes } = await import('../src/nodes/chapter-chain');
+    const { createChapterChainNodes } = await import('./nativeChapterChainFixture');
     const session = {
-      id: 'sess-cr001', agentName: 'chapter-chain', projectPath: dir, status: 'idle' as const,
-      messages: [], children: [], createdAt: Date.now(), updatedAt: Date.now(),
+      id: 'sess-cr001',
+      agentName: 'chapter-chain',
+      projectPath: dir,
+      status: 'idle' as const,
+      messages: [],
+      children: [],
+      createdAt: Date.now(),
+      updatedAt: Date.now(),
     };
     const chain = createChapterChainNodes(generate, undefined, session, signal);
     return chain.find((c) => c.id === 'draft-writer-agent')!.node;
@@ -1786,7 +2188,12 @@ describe('CR-001 — 生产装配 signal 接线（chapter-chain 装配形态）'
 
   function passVerdictJson(): string {
     return `${JSON.stringify({
-      checklist: { entities_checked: true, sources_grounded: true, gaps_cleared: true, contradictions_zero: true },
+      checklist: {
+        entities_checked: true,
+        sources_grounded: true,
+        gaps_cleared: true,
+        contradictions_zero: true,
+      },
       pass: true,
       gaps: [],
       suggestions: [],
@@ -1801,7 +2208,9 @@ describe('CR-001 — 生产装配 signal 接线（chapter-chain 装配形态）'
       .mockResolvedValueOnce(textRound(`${JSON.stringify(VALID_BRIEF)}\n<RESEARCH_BRIEF_READY>`)) // 写手阶段一
       .mockResolvedValueOnce(textRound(passVerdictJson())) // 核实器子循环
       .mockResolvedValueOnce(textRound(`${JSON.stringify(VALID_DRAFT)}\n<DRAFT_READY>`)) // 写手阶段二
-      .mockResolvedValueOnce(textRound(`${JSON.stringify(VALID_DECLARATION)}\n<CAST_DECLARATION_READY>`)); // 写手申报轮（8.7）
+      .mockResolvedValueOnce(
+        textRound(`${JSON.stringify(VALID_DECLARATION)}\n<CAST_DECLARATION_READY>`),
+      ); // 写手申报轮（8.7）
     const node = await makeAssembledWriter(generate, controller.signal);
 
     const input = writerInput();
@@ -1819,13 +2228,18 @@ describe('CR-001 — 生产装配 signal 接线（chapter-chain 装配形态）'
   });
 
   it('signal 中途 abort → 循环真中断（AbortError 传播不吞，非 error artifact）', async () => {
+    const { VERIFIER_TOOL_IDS } = await import('../src/nodes/research-verifier');
+    expect(VERIFIER_TOOL_IDS).toEqual([...UNIFIED_RETRIEVAL_TOOL_IDS]);
     const controller = new AbortController();
-    const generate = vi.fn<GenerateFn>(async (_msgs, sys) => {
+    const reason = new DOMException('Author cancelled verification', 'AbortError');
+    const generate = vi.fn<GenerateFn>(async (_msgs, sys, tools, signal) => {
       const s = sys ?? '';
       if (s.includes('出发核查员')) {
-        // 核实器首轮 generate 返回时取消——signal 经装配透传进两个 loop deps，阶段二循环轮首
-        // throwIfAborted 抛（修复前是永不 abort 的自建 signal，阶段二照烧）。
-        controller.abort();
+        // Cancel inside the real verifier generation; its loop must propagate the
+        // same signal reason before accepting the response or starting writing.
+        expect(signal).toBe(controller.signal);
+        expect(tools.map((tool) => tool.id)).toEqual([...UNIFIED_RETRIEVAL_TOOL_IDS]);
+        controller.abort(reason);
         return textRound(passVerdictJson());
       }
       // 写手阶段一：简报收束。
@@ -1835,8 +2249,10 @@ describe('CR-001 — 生产装配 signal 接线（chapter-chain 装配形态）'
 
     const input = writerInput();
     input.run.projectPath = dir;
-    // Node 原生 abort 的 DOMException message 是 'This operation was aborted'（name=AbortError）。
-    await expect(node.run(input)).rejects.toThrow(/abort/i);
+    // The actual verifier must be reached and preserve the author's exact cancellation.
+    await expect(node.run(input)).rejects.toBe(reason);
+    expect(controller.signal.aborted).toBe(true);
+    expect(generate.mock.calls[1][1]).toContain('出发核查员');
     expect(generate).toHaveBeenCalledTimes(2); // 写手阶段一 + 核实器首轮后即停（阶段二未烧）
   });
 
@@ -1846,7 +2262,9 @@ describe('CR-001 — 生产装配 signal 接线（chapter-chain 装配形态）'
       .mockResolvedValueOnce(textRound(`${JSON.stringify(VALID_BRIEF)}\n<RESEARCH_BRIEF_READY>`))
       .mockResolvedValueOnce(textRound(passVerdictJson()))
       .mockResolvedValueOnce(textRound(`${JSON.stringify(VALID_DRAFT)}\n<DRAFT_READY>`))
-      .mockResolvedValueOnce(textRound(`${JSON.stringify(VALID_DECLARATION)}\n<CAST_DECLARATION_READY>`));
+      .mockResolvedValueOnce(
+        textRound(`${JSON.stringify(VALID_DECLARATION)}\n<CAST_DECLARATION_READY>`),
+      );
     const node = await makeAssembledWriter(generate, undefined);
 
     const input = writerInput();
@@ -1855,5 +2273,161 @@ describe('CR-001 — 生产装配 signal 接线（chapter-chain 装配形态）'
 
     expect(result.stateKey).toBe('draft.initial');
     expect(generate).toHaveBeenCalledTimes(4); // 4.0 既有行为（缺省自建 signal）不变 + 申报轮（8.7）
+  });
+});
+
+// ════════════════════════════════════════════════════════════════════════════
+// Phase 1 动态「工具回执验票门」+ Fail-Closed + Prompt Cache stablePrefix（#277）
+// ════════════════════════════════════════════════════════════════════════════
+
+describe('createWriterNode — Phase 1 工具回执验票门与 Fail-Closed', () => {
+  it('requiredToolCheckSpecs 缺失回执 → 拦截进 Phase 2 并点名补查，2 轮仍缺 → 硬拦截 missing_required_tools（stablePrefix 保持逐字节一致）', async () => {
+    const generate = vi
+      .fn<GenerateFn>()
+      .mockResolvedValueOnce(textRound(`${JSON.stringify(VALID_BRIEF)}\n<RESEARCH_BRIEF_READY>`))
+      .mockResolvedValueOnce(textRound(`${JSON.stringify(VALID_BRIEF)}\n<RESEARCH_BRIEF_READY>`))
+      .mockResolvedValueOnce(textRound(`${JSON.stringify(VALID_BRIEF)}\n<RESEARCH_BRIEF_READY>`));
+    const node = createWriterNode(writerDeps({ generate }));
+    const input = writerInput({
+      chapter_brief: { goal: '抵达 B 城', requiredToolCheckSpecs: ['world', 'atlas'] },
+    });
+
+    const result = await node.run(input);
+
+    expect(generate).toHaveBeenCalledTimes(3); // 首轮 + 最多 2 轮重试，绝不放行进 Phase 2
+    expect(result.stateKey).toBe('draft-writer-agent');
+    expect(result.artifact).toMatchObject({
+      error: true,
+      code: 'missing_required_tools',
+      missingSpecs: ['world', 'atlas'],
+    });
+    expect(input.run.artifacts['research_brief']).toMatchObject({
+      failed: true,
+      code: 'missing_required_tools',
+      missingSpecs: ['world', 'atlas'],
+    });
+    // 重试提示点名缺失工具家族，且 stablePrefix 逐字节不变
+    const prefix0 = generate.mock.calls[0][0][0]?.content;
+    const prefix1 = generate.mock.calls[1][0][0]?.content;
+    const prefix2 = generate.mock.calls[2][0][0]?.content;
+    expect(prefix0).toBeDefined();
+    expect(prefix1).toBe(prefix0);
+    expect(prefix2).toBe(prefix0);
+    const retryMessages = generate.mock.calls[1][0].map((m) => m.content).join('\n');
+    expect(retryMessages).toContain('inspect_world');
+    expect(retryMessages).toContain('inspect_atlas');
+  });
+
+  it('缺失必查回执拦截后，模型在补查轮提供有效工具回执（含超 200 字符参数）→ 放行进 Phase 2', async () => {
+    const longFiller = '场景校验背景详情'.repeat(30); // > 240 chars，校验完整 call.arguments 而非 200 字截断摘要
+    const longWorldArgs = JSON.stringify({
+      mode: 'state',
+      note: longFiller,
+      subjectId: 'hero-lin',
+    });
+    expect(longWorldArgs.length).toBeGreaterThan(240);
+    const generate = vi
+      .fn<GenerateFn>()
+      .mockResolvedValueOnce(textRound(`${JSON.stringify(VALID_BRIEF)}\n<RESEARCH_BRIEF_READY>`)) // 偷懒零工具直出
+      .mockResolvedValueOnce({
+        content: '',
+        toolCalls: [{ id: 'tc-world-long', name: 'inspect_world', arguments: longWorldArgs }],
+        finishReason: 'tool_calls',
+      })
+      .mockResolvedValueOnce(textRound(`${JSON.stringify(VALID_BRIEF)}\n<RESEARCH_BRIEF_READY>`))
+      .mockResolvedValueOnce(textRound(`${JSON.stringify(VALID_DRAFT)}\n<DRAFT_READY>`))
+      .mockResolvedValueOnce(
+        textRound(`${JSON.stringify(VALID_DECLARATION)}\n<CAST_DECLARATION_READY>`),
+      );
+    const tools = makeAllTools();
+    tools.set('inspect_world', {
+      id: 'inspect_world',
+      description: 'world state',
+      parameters: z.object({
+        mode: z.string(),
+        subjectId: z.string(),
+        note: z.string().optional(),
+      }),
+      execute: vi.fn(async () => ({ title: 'inspect_world', output: 'lin healthy' })),
+    });
+    const node = createWriterNode(writerDeps({ generate, resolveTool: (id) => tools.get(id) }));
+    const input = writerInput({
+      chapter_brief: { goal: '抵达 B 城', requiredToolCheckSpecs: ['world'] },
+    });
+
+    const result = await node.run(input);
+    expect(result.stateKey).toBe('draft.initial');
+    expect(result.artifact).toEqual(VALID_DRAFT);
+  });
+
+  it('第 1 章冷启动 requiredToolCheckSpecs: [] → 零工具也正常放行进 Phase 2 无误拦', async () => {
+    const generate = vi
+      .fn<GenerateFn>()
+      .mockResolvedValueOnce(textRound(`${JSON.stringify(VALID_BRIEF)}\n<RESEARCH_BRIEF_READY>`))
+      .mockResolvedValueOnce(textRound(`${JSON.stringify(VALID_DRAFT)}\n<DRAFT_READY>`))
+      .mockResolvedValueOnce(
+        textRound(`${JSON.stringify(VALID_DECLARATION)}\n<CAST_DECLARATION_READY>`),
+      );
+    const node = createWriterNode(writerDeps({ generate }));
+    const input = writerInput({
+      chapter_brief: { goal: '第 1 章开篇', requiredToolCheckSpecs: [] },
+    });
+
+    const result = await node.run(input);
+    expect(result.stateKey).toBe('draft.initial');
+    expect(result.artifact).toEqual(VALID_DRAFT);
+    expect(generate).toHaveBeenCalledTimes(3);
+  });
+
+  it('工具返回 metadata: { ok: false } 即使无 Error: 前缀也不被当成成功回执', async () => {
+    const generate = vi
+      .fn<GenerateFn>()
+      .mockResolvedValueOnce({
+        content: '',
+        toolCalls: [
+          { id: 'tc-bad-meta', name: 'query_promise', arguments: '{"episodeId":"ep-12"}' },
+        ],
+        finishReason: 'tool_calls',
+      })
+      .mockResolvedValueOnce(textRound(`${JSON.stringify(VALID_BRIEF)}\n<RESEARCH_BRIEF_READY>`))
+      .mockResolvedValueOnce(textRound(`${JSON.stringify(VALID_BRIEF)}\n<RESEARCH_BRIEF_READY>`))
+      .mockResolvedValueOnce(textRound(`${JSON.stringify(VALID_BRIEF)}\n<RESEARCH_BRIEF_READY>`));
+    const tools = makeAllTools();
+    tools.set('query_promise', {
+      id: 'query_promise',
+      description: 'promise',
+      parameters: z.object({ episodeId: z.string().optional() }),
+      execute: vi.fn(async () => ({
+        title: 'query_promise',
+        output: 'permission denied without Error prefix',
+        metadata: { ok: false },
+      })),
+    });
+    const node = createWriterNode(writerDeps({ generate, resolveTool: (id) => tools.get(id) }));
+    const input = writerInput({
+      chapter_brief: { goal: '核对伏笔', requiredToolCheckSpecs: ['promise'] },
+    });
+
+    const result = await node.run(input);
+    expect(result.stateKey).toBe('draft-writer-agent');
+    expect(result.artifact).toMatchObject({
+      error: true,
+      code: 'missing_required_tools',
+      missingSpecs: ['promise'],
+    });
+  });
+
+  it('revisionFeedback / revision_intent 纳入 briefHash 复核键，改稿要求变化时不误复用旧 verified 档案', () => {
+    const hashA = computeBriefHash({
+      goal: '抵达 B 城',
+      revisionFeedback: '强化打斗细节',
+      revisionIntent: { change: { summary: '补充动作描写' }, lockedItems: [] },
+    });
+    const hashB = computeBriefHash({
+      goal: '抵达 B 城',
+      revisionFeedback: '改为文斗对峙',
+      revisionIntent: { change: { summary: '改为对话博弈' }, lockedItems: [] },
+    });
+    expect(hashA).not.toBe(hashB);
   });
 });

@@ -7,7 +7,7 @@
  * 因果列头/格的 drop 目标语义从 storyTime 改为**章 index**
  * （presentationOrder.chapter 直写——与工作台 ± 章手势同一条 presentation 数据面；
  * 章写通道既有，双通道铁律不破）。storyTime 拖拽写入随等距桶退役删除。
- * `applyChapterDrop` 是纯算术；hook 是唯一 I/O 缝（读 store，`updateField` 写）。
+ * `applyChapterDrop` 是纯算术；hook 是唯一 I/O 缝（读 store，`saveSceneGraph` 写）。
  *
  * ── CR 组5/组3c 批 A（拖拽写通道族）──
  * - 编解码与落图纯函数单源迁 `sceneGraphEditModel`（SCENE_DRAG_MIME /
@@ -15,16 +15,16 @@
  *   本文件 re-export 维持旧 import 路径，hook 只剩 store 读写 I/O。
  * - no-op 判据升级为**解析口径**（resolveSceneChapterRange 的 colStart，缺解析回退
  *   裸章号）：带 spans/episodeId 遮蔽字段的场景按视觉章位判等——落回自己视觉列零
- *   写入；applyChapterDrop 返回原引用时整次 updateField 跳过（版本/undo/落盘零发生）。
+ *   写入；applyChapterDrop 返回原引用时整次 saveSceneGraph 跳过（版本/undo/落盘零发生）。
  * - **gap 轨道拒收**：真实 episode 缺席的稠密空轨不再绑定 drop 目标（写 gap 章 =
  *   被解析序静默改判 pending——承诺的是归入章）；调用方以
  *   `isDroppableChapter` 门控绑定（NTP 传 episodeIndexSet）。
  * - 拖拽写通道 vs 投影器（文档化例外，裁决落案见 sceneGraphEditModel 头注同段）：
- *   drop 直构下一张图走 updateField，不经 applySceneGraphActions——单字段机械变异
+ *   drop 直构下一张图走 saveSceneGraph，不经 applySceneGraphActions——单字段机械变异
  *   与 ± 章按钮同构；op 类型化（chapter_assign/pending_unassign）需动
  *   shared-contracts 投影器，落在批次文件面之外，例外在此声明待后续收口。
  *
- * Write timing: ONE `updateField` per drop (never per dragover) — design §2.2.
+ * Write timing: ONE `saveSceneGraph` per drop (never per dragover) — design §2.2.
  *
  * Multi-line node: dragging edits the NODE (one presentationOrder per node) — all
  * its cards (one per lineTag) follow automatically on re-render. No per-cell state.
@@ -32,8 +32,8 @@
 import { useCallback } from 'react';
 import type { DragEvent } from 'react';
 import type { z } from 'zod';
-import type { SceneGraph } from '@orison/shared-contracts';
-import { episodeOutlineSchema } from '@orison/shared-contracts';
+import type { SceneGraph } from '@closure/shared-contracts';
+import { episodeOutlineSchema } from '@closure/shared-contracts';
 import { useAppStore } from '../../shared/store/appStore';
 import { isSceneGraphLike } from './layout';
 import {
@@ -50,7 +50,13 @@ type EpisodeOutline = z.infer<typeof episodeOutlineSchema>;
 
 // ── drag payload codec（单源在 sceneGraphEditModel；此处 re-export 保旧路径）──
 
-export { SCENE_DRAG_MIME, encodeDragPayload, decodeDragPayload, applyChapterDrop, applyPendingDrop };
+export {
+  SCENE_DRAG_MIME,
+  encodeDragPayload,
+  decodeDragPayload,
+  applyChapterDrop,
+  applyPendingDrop,
+};
 export type { SceneDragPayload };
 
 export function isSceneDragDataTransfer(e: DragEvent): boolean {
@@ -87,14 +93,14 @@ function readEpisodes(): EpisodeOutline[] | null {
  * closure).
  */
 export function useTimelineEdit() {
-  const updateField = useAppStore((s) => s.updateField);
+  const saveSceneGraph = useAppStore((s) => s.saveSceneGraph);
 
   const onDragStart = useCallback(
     (nodeId: string) => (e: DragEvent) => {
       e.dataTransfer.effectAllowed = 'move';
       e.dataTransfer.setData(SCENE_DRAG_MIME, encodeDragPayload({ nodeId }));
     },
-    []
+    [],
   );
 
   // HTML5: payload is hidden until drop, but `types` IS readable during
@@ -143,18 +149,18 @@ export function useTimelineEdit() {
       // spans 塌缩成单章——「拖起又放回」产生真实破坏写。真实移动意图的落点必在
       // 区间之外（单章场景的 containment 等价于下方 colStart 等值短路，行为不变）。
       if (
-        draggedRange
-        && targetChapter >= draggedRange.colStart
-        && targetChapter <= draggedRange.colEnd
+        draggedRange &&
+        targetChapter >= draggedRange.colStart &&
+        targetChapter <= draggedRange.colEnd
       ) {
         return;
       }
       if (currentChapter === targetChapter) return;
       const next = applyChapterDrop(graph, payload.nodeId, targetChapter);
       if (next === graph) return; // 引用级 no-op——内容相等，零写入
-      updateField('scene_graph', next);
+      void saveSceneGraph(next);
     },
-    [updateField]
+    [saveSceneGraph],
   );
 
   /**
@@ -172,9 +178,9 @@ export function useTimelineEdit() {
       if (!graph) return;
       const next = applyPendingDrop(graph, payload.nodeId);
       if (next === graph) return; // 已是哨兵态——防「拖回仍全量写」（CR 组 3c 双缝守卫）
-      updateField('scene_graph', next);
+      void saveSceneGraph(next);
     },
-    [updateField]
+    [saveSceneGraph],
   );
 
   return { onDragStart, onDragOver, onBlockedDragOver, onDrop, onPendingDrop };

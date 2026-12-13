@@ -83,7 +83,8 @@ function captureAnchor(body: string, from: number): { anchorAfter: string; ancho
     // Line content without its ending (a CRLF line keeps no trailing `\r` —
     // anchorLine must match LF-serialized bodies too).
     const lineText = body.slice(lineStart, nl === -1 ? body.length : nl).replace(/\r$/, '');
-    if (lineText.trim() !== '') return { anchorAfter: body.slice(from, lineEnd), anchorLine: lineText };
+    if (lineText.trim() !== '')
+      return { anchorAfter: body.slice(from, lineEnd), anchorLine: lineText };
     lineStart = lineEnd;
   }
 }

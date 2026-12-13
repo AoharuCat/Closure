@@ -1,3 +1,4 @@
+import { fixtureChapterTool } from './chapterToolFixture';
 import { mkdtempSync, writeFileSync } from 'node:fs';
 import { rmBestEffort } from './rmBestEffort';
 import os from 'node:os';
@@ -74,21 +75,40 @@ describe('write_chapter Director 决策登记段（Story 2.6）', () => {
   });
 
   function writeReadyProject(existingDecisions?: unknown[]): void {
-    writeFileSync(path.join(projectPath, 'project.yaml'), JSON.stringify({
-      meta: { id: 'proj-1', name: 'demo', type: 'novel', version: 1, created_at: '2026-07-31T00:00:00Z', updated_at: '2026-07-31T00:00:00Z' },
-      creative_brief: { genre: '都市奇幻' },
-      world_setting: { premise: '灵气复苏都市' },
-      scene_graph: {
-        nodes: [
-          { id: 's1', episodeId: 'ep1', storyTime: 0, presentationOrder: { chapter: 0, pos: 0 }, role: 'core-anchor' },
-        ],
-        edges: [],
-        lines: [],
-      },
-      promise_registry: { promises: [], beats: [], version: 0 },
-      episode_outlines: [{ id: 'ep1', index: 0, title: '开篇' }],
-      ...(existingDecisions ? { novel: { chapters: [], story_decisions: existingDecisions } } : {}),
-    }), 'utf8');
+    writeFileSync(
+      path.join(projectPath, 'project.yaml'),
+      JSON.stringify({
+        meta: {
+          id: 'proj-1',
+          name: 'demo',
+          type: 'novel',
+          version: 1,
+          created_at: '2026-07-31T00:00:00Z',
+          updated_at: '2026-07-31T00:00:00Z',
+        },
+        creative_brief: { genre: '都市奇幻' },
+        world_setting: { premise: '灵气复苏都市' },
+        scene_graph: {
+          nodes: [
+            {
+              id: 's1',
+              episodeId: 'ep1',
+              storyTime: 0,
+              presentationOrder: { chapter: 0, pos: 0 },
+              role: 'core-anchor',
+            },
+          ],
+          edges: [],
+          lines: [],
+        },
+        promise_registry: { promises: [], beats: [], version: 0 },
+        episode_outlines: [{ id: 'ep1', index: 0, title: '开篇' }],
+        ...(existingDecisions
+          ? { novel: { chapters: [], story_decisions: existingDecisions } }
+          : {}),
+      }),
+      'utf8',
+    );
   }
 
   const SUMMARY_OK: RunSnapshotSummary = {
@@ -120,7 +140,8 @@ describe('write_chapter Director 决策登记段（Story 2.6）', () => {
 
   function mockSubAgents(directorResponse: unknown): void {
     runAgentWithExplicitSystem.mockImplementation((_sid, role) => {
-      if (role === 'director-agent') return Promise.resolve({ content: JSON.stringify(directorResponse) });
+      if (role === 'director-agent')
+        return Promise.resolve({ content: JSON.stringify(directorResponse) });
       return Promise.resolve({ content: '{}' });
     });
   }
@@ -128,17 +149,33 @@ describe('write_chapter Director 决策登记段（Story 2.6）', () => {
   /** 动态注册 mock story_decisions_update tool（mirror atomic-edit test 注册模式）。 */
   async function registerStoryDecisionsUpdateTool(): Promise<ReturnType<typeof vi.fn>> {
     const { registry } = await import('../src/tool/registry');
-    const execute = vi.fn().mockImplementation(async (params: { autoApply?: boolean; actions?: unknown[] }) => {
-      if (params.autoApply) {
-        return { title: 'story_decisions_update: mock', output: '已落盘', metadata: { ok: true, applied: true, actionCount: params.actions?.length ?? 0 } };
-      }
-      return {
-        title: 'story_decisions_update: mock',
-        output: '已准备',
-        metadata: { type: 'field_patch', field: 'story_decisions', action: 'set', data: { actions: params.actions } },
-      };
+    const execute = vi
+      .fn()
+      .mockImplementation(async (params: { autoApply?: boolean; actions?: unknown[] }) => {
+        if (params.autoApply) {
+          return {
+            title: 'story_decisions_update: mock',
+            output: '已落盘',
+            metadata: { ok: true, applied: true, actionCount: params.actions?.length ?? 0 },
+          };
+        }
+        return {
+          title: 'story_decisions_update: mock',
+          output: '已准备',
+          metadata: {
+            type: 'field_patch',
+            field: 'story_decisions',
+            action: 'set',
+            data: { actions: params.actions },
+          },
+        };
+      });
+    registry.register({
+      id: 'story_decisions_update',
+      description: 'mock for test',
+      parameters: z.object({}),
+      execute,
     });
-    registry.register({ id: 'story_decisions_update', description: 'mock for test', parameters: z.object({}), execute });
     return execute;
   }
 
@@ -153,21 +190,35 @@ describe('write_chapter Director 决策登记段（Story 2.6）', () => {
     mockSubAgents(DIRECTOR_WITH_DECISIONS);
     runChapterChain.mockResolvedValue(SUMMARY_OK);
     const execute = await registerStoryDecisionsUpdateTool();
-    const { writeChapterTool } = await import('../src/tool/write-chapter');
+    const writeChapterTool = await fixtureChapterTool();
 
-    const res = await writeChapterTool.execute({ episodeId: 'ep1', chapterBrief: { goal: '抵达 B 城' } }, ctx);
+    const res = await writeChapterTool.execute(
+      { episodeId: 'ep1', chapterBrief: { goal: '抵达 B 城' } },
+      ctx,
+    );
 
     expect(execute).toHaveBeenCalledTimes(1);
-    const params = execute.mock.calls[0][0] as { autoApply?: boolean; actions: Array<{ op: string; decision: { source: string; id: string } }> };
+    const params = execute.mock.calls[0][0] as {
+      autoApply?: boolean;
+      actions: Array<{ op: string; decision: { source: string; id: string } }>;
+    };
     expect(params.autoApply).toBeFalsy();
     expect(params.actions).toHaveLength(1);
     expect(params.actions[0].op).toBe('register');
     expect(params.actions[0].decision.source).toBe('director'); // 信任边界：强制
-    const patch = (res.metadata as Record<string, unknown>).storyDecisionsPatch as { field: string; data: { actions: unknown[] } };
+    const drafts = (
+      res.metadata as {
+        contextDrafts?: Array<{
+          field: string;
+          value: { field: string; data: { actions: unknown[] } };
+        }>;
+      }
+    ).contextDrafts;
+    const patch = drafts?.find((d) => d.field === 'story_decisions')?.value;
     expect(patch).toBeDefined();
-    expect(patch.field).toBe('story_decisions');
-    expect(patch.data.actions).toHaveLength(1);
-    expect(res.output).toContain('导演创作决策');
+    expect(patch!.field).toBe('story_decisions');
+    expect(patch!.data.actions).toHaveLength(1);
+    expect(res.output).toContain('草稿材料');
   });
 
   it('(b) auto：autoApply=true 被调 + applied 响应 + 不 surface patch', async () => {
@@ -176,9 +227,12 @@ describe('write_chapter Director 决策登记段（Story 2.6）', () => {
     mockSubAgents(DIRECTOR_WITH_DECISIONS);
     runChapterChain.mockResolvedValue(SUMMARY_OK);
     const execute = await registerStoryDecisionsUpdateTool();
-    const { writeChapterTool } = await import('../src/tool/write-chapter');
+    const writeChapterTool = await fixtureChapterTool();
 
-    const res = await writeChapterTool.execute({ episodeId: 'ep1', chapterBrief: { goal: '抵达 B 城' } }, ctx);
+    const res = await writeChapterTool.execute(
+      { episodeId: 'ep1', chapterBrief: { goal: '抵达 B 城' } },
+      ctx,
+    );
 
     const params = execute.mock.calls[0][0] as { autoApply?: boolean };
     expect(params.autoApply).toBe(true);
@@ -187,12 +241,20 @@ describe('write_chapter Director 决策登记段（Story 2.6）', () => {
 
   it('(c) Director 无 storyDecisions → 工具不调（零回归）', async () => {
     writeReadyProject();
-    mockSubAgents({ entries: [], emotionPoints: [], emotionTarget: { emotion: '平静' }, atomicEditProposals: [] });
+    mockSubAgents({
+      entries: [],
+      emotionPoints: [],
+      emotionTarget: { emotion: '平静' },
+      atomicEditProposals: [],
+    });
     runChapterChain.mockResolvedValue(SUMMARY_OK);
     const execute = await registerStoryDecisionsUpdateTool();
-    const { writeChapterTool } = await import('../src/tool/write-chapter');
+    const writeChapterTool = await fixtureChapterTool();
 
-    const res = await writeChapterTool.execute({ episodeId: 'ep1', chapterBrief: { goal: '抵达 B 城' } }, ctx);
+    const res = await writeChapterTool.execute(
+      { episodeId: 'ep1', chapterBrief: { goal: '抵达 B 城' } },
+      ctx,
+    );
     expect(execute).not.toHaveBeenCalled();
     expect((res.metadata as Record<string, unknown>).storyDecisionsPatch).toBeUndefined();
   });
@@ -202,40 +264,61 @@ describe('write_chapter Director 决策登记段（Story 2.6）', () => {
     mockSubAgents(DIRECTOR_WITH_DECISIONS);
     runChapterChain.mockResolvedValue(SUMMARY_OK);
     // 不注册 story_decisions_update。
-    const { writeChapterTool } = await import('../src/tool/write-chapter');
+    const writeChapterTool = await fixtureChapterTool();
 
-    const res = await writeChapterTool.execute({ episodeId: 'ep1', chapterBrief: { goal: '抵达 B 城' } }, ctx);
+    const res = await writeChapterTool.execute(
+      { episodeId: 'ep1', chapterBrief: { goal: '抵达 B 城' } },
+      ctx,
+    );
     expect(res.output).not.toContain('Chapter chain failed');
   });
 
   it('(e) Director vars 含 existingDecisions 投影（既有决策 idempotent 参考）', async () => {
     writeReadyProject([
-      { id: 'director-betrayal-arc', summary: '既有同 id 决策', reason: 'r', risk: 'k', status: 'decided', source: 'director', createdAt: '2026-08-01T00:00:00Z' },
+      {
+        id: 'director-betrayal-arc',
+        summary: '既有同 id 决策',
+        reason: 'r',
+        risk: 'k',
+        status: 'decided',
+        source: 'director',
+        createdAt: '2026-08-01T00:00:00Z',
+      },
     ]);
     mockSubAgents(DIRECTOR_WITH_DECISIONS);
     runChapterChain.mockResolvedValue(SUMMARY_OK);
     await registerStoryDecisionsUpdateTool();
-    const { writeChapterTool } = await import('../src/tool/write-chapter');
+    const writeChapterTool = await fixtureChapterTool();
 
     await writeChapterTool.execute({ episodeId: 'ep1', chapterBrief: { goal: '抵达 B 城' } }, ctx);
 
     const vars = directorVars();
     expect(vars.existingDecisions).toBeDefined();
-    const existing = JSON.parse(vars.existingDecisions) as Array<{ id: string; status: string }>;
-    expect(existing).toHaveLength(1);
-    expect(existing[0].id).toBe('director-betrayal-arc');
+    expect(vars.existingDecisions).toContain('id: director-betrayal-arc');
+    expect(vars.existingDecisions).toContain('status: decided');
   });
 
   it('(f) 既有 id 被 parse 过滤 → 工具收到的 actions 为空则不调（idempotent）', async () => {
     writeReadyProject([
-      { id: 'director-betrayal-arc', summary: '既有同 id 决策', reason: 'r', risk: 'k', status: 'decided', source: 'director', createdAt: '2026-08-01T00:00:00Z' },
+      {
+        id: 'director-betrayal-arc',
+        summary: '既有同 id 决策',
+        reason: 'r',
+        risk: 'k',
+        status: 'decided',
+        source: 'director',
+        createdAt: '2026-08-01T00:00:00Z',
+      },
     ]);
     mockSubAgents(DIRECTOR_WITH_DECISIONS); // storyDecisions 只含同 id 一条 → 全被滤
     runChapterChain.mockResolvedValue(SUMMARY_OK);
     const execute = await registerStoryDecisionsUpdateTool();
-    const { writeChapterTool } = await import('../src/tool/write-chapter');
+    const writeChapterTool = await fixtureChapterTool();
 
-    const res = await writeChapterTool.execute({ episodeId: 'ep1', chapterBrief: { goal: '抵达 B 城' } }, ctx);
+    const res = await writeChapterTool.execute(
+      { episodeId: 'ep1', chapterBrief: { goal: '抵达 B 城' } },
+      ctx,
+    );
     expect(execute).not.toHaveBeenCalled(); // 滤空 → 不落盘
     expect((res.metadata as Record<string, unknown>).storyDecisionsPatch).toBeUndefined();
   });
@@ -251,10 +334,18 @@ describe('write_chapter Director 决策登记段（Story 2.6）', () => {
       output: "story_decisions_update rejected by guard: 决策 'x' 不允许 decided->decided。",
       metadata: { ok: false, applied: false },
     }));
-    registry.register({ id: 'story_decisions_update', description: 'mock for test', parameters: z.object({}), execute });
-    const { writeChapterTool } = await import('../src/tool/write-chapter');
+    registry.register({
+      id: 'story_decisions_update',
+      description: 'mock for test',
+      parameters: z.object({}),
+      execute,
+    });
+    const writeChapterTool = await fixtureChapterTool();
 
-    const res = await writeChapterTool.execute({ episodeId: 'ep1', chapterBrief: { goal: '抵达 B 城' } }, ctx);
+    const res = await writeChapterTool.execute(
+      { episodeId: 'ep1', chapterBrief: { goal: '抵达 B 城' } },
+      ctx,
+    );
 
     expect(execute).toHaveBeenCalledTimes(1);
     expect((res.metadata as Record<string, unknown>).storyDecisionsPatch).toBeUndefined();
@@ -269,9 +360,12 @@ describe('write_chapter Director 决策登记段（Story 2.6）', () => {
     mockSubAgents(DIRECTOR_WITH_DECISIONS);
     runChapterChain.mockResolvedValue(SUMMARY_OK);
     const execute = await registerStoryDecisionsUpdateTool();
-    const { writeChapterTool } = await import('../src/tool/write-chapter');
+    const writeChapterTool = await fixtureChapterTool();
 
-    const res = await writeChapterTool.execute({ episodeId: 'ep1', chapterBrief: { goal: '抵达 B 城' } }, ctx);
+    const res = await writeChapterTool.execute(
+      { episodeId: 'ep1', chapterBrief: { goal: '抵达 B 城' } },
+      ctx,
+    );
 
     // 程序化 execute 绕过 toolPolicy readonly 门 → 此处必须自守（mirror story-sync R6 文字降级）。
     expect(execute).not.toHaveBeenCalled();
@@ -284,31 +378,85 @@ describe('write_chapter Director 决策登记段（Story 2.6）', () => {
     // 9 decided + 5 open + 2 终态：decided 取 newest 8、open 取 newest 4、终态全不进。
     const seed: Array<Record<string, unknown>> = [];
     for (let i = 0; i < 9; i++) {
-      seed.push({ id: `dec-${i}`, summary: `决策 ${i}`, reason: 'r', risk: 'k', status: 'decided', source: 'director', createdAt: `2026-08-0${i + 1}T00:00:00Z` });
+      seed.push({
+        id: `dec-${i}`,
+        summary: `决策 ${i}`,
+        reason: 'r',
+        risk: 'k',
+        status: 'decided',
+        source: 'director',
+        createdAt: `2026-08-0${i + 1}T00:00:00Z`,
+      });
     }
     for (let i = 0; i < 5; i++) {
-      seed.push({ id: `open-${i}`, summary: `悬置 ${i}`, reason: 'r', risk: 'k', status: 'open', source: 'director', createdAt: `2026-08-1${i}T00:00:00Z` });
+      seed.push({
+        id: `open-${i}`,
+        summary: `悬置 ${i}`,
+        reason: 'r',
+        risk: 'k',
+        status: 'open',
+        source: 'director',
+        createdAt: `2026-08-1${i}T00:00:00Z`,
+      });
     }
-    seed.push({ id: 'sup-1', summary: '被取代', reason: 'r', risk: 'k', status: 'superseded', supersededBy: 'dec-0', source: 'director', createdAt: '2026-08-02T00:00:00Z' });
-    seed.push({ id: 'drop-1', summary: '已放弃', reason: 'r', risk: 'k', status: 'dropped', source: 'director', createdAt: '2026-08-02T00:00:00Z' });
+    seed.push({
+      id: 'sup-1',
+      summary: '被取代',
+      reason: 'r',
+      risk: 'k',
+      status: 'superseded',
+      supersededBy: 'dec-0',
+      source: 'director',
+      createdAt: '2026-08-02T00:00:00Z',
+    });
+    seed.push({
+      id: 'drop-1',
+      summary: '已放弃',
+      reason: 'r',
+      risk: 'k',
+      status: 'dropped',
+      source: 'director',
+      createdAt: '2026-08-02T00:00:00Z',
+    });
     writeReadyProject(seed);
     mockSubAgents(DIRECTOR_WITH_DECISIONS);
     // escalate_user 触发 dispatchAdjudicator。
-    runChapterChain.mockResolvedValue({ ...SUMMARY_OK, routeDecision: { decision: 'escalate_user', reason: '灰区' } });
+    runChapterChain.mockResolvedValue({
+      ...SUMMARY_OK,
+      routeDecision: { decision: 'escalate_user', reason: '灰区' },
+    });
     await registerStoryDecisionsUpdateTool();
-    const { writeChapterTool } = await import('../src/tool/write-chapter');
+    const writeChapterTool = await fixtureChapterTool();
 
-    await writeChapterTool.execute({ episodeId: 'ep1', chapterBrief: { goal: '抵达 B 城' } }, ctx);
+    const firstRes = await writeChapterTool.execute(
+      { episodeId: 'ep1', chapterBrief: { goal: '抵达 B 城' }, skipReadinessValve: true },
+      ctx,
+    );
+    const skipToken = String(
+      (firstRes.metadata as Record<string, unknown> | undefined)?.confirmToken ?? '',
+    );
+    const res = skipToken
+      ? await writeChapterTool.execute(
+          {
+            episodeId: 'ep1',
+            chapterBrief: { goal: '抵达 B 城' },
+            skipReadinessValve: true,
+            skipReadinessConfirmToken: skipToken,
+            skipReadinessConfirmReason: '测试裁决器已有决策窗口，确认跳过写前未决决策门禁',
+          },
+          ctx,
+        )
+      : firstRes;
 
     const call = runAgentWithExplicitSystem.mock.calls.find((c) => c[1] === 'adjudicator-agent');
-    expect(call).toBeDefined();
+    expect(call, `output=${res.output}`).toBeDefined();
     const vars = call![2] as Record<string, string>;
-    const existing = JSON.parse(vars.existingDecisions) as Array<{ id: string; status: string }>;
-    expect(existing).toHaveLength(12); // 8 decided + 4 open
-    expect(existing.filter((d) => d.status === 'decided')).toHaveLength(8);
-    expect(existing.filter((d) => d.status === 'open')).toHaveLength(4);
-    expect(existing.some((d) => d.id === 'sup-1' || d.id === 'drop-1')).toBe(false); // 终态不进
-    expect(existing.some((d) => d.id === 'dec-0')).toBe(false); // decided newestFirst 取 8：dec-0 最旧被截
-    expect(existing.some((d) => d.id === 'open-4')).toBe(true); // open 最新保留
+    const existingStr = vars.existingDecisions;
+    expect(existingStr.match(/status:\s*decided/g)?.length).toBe(8);
+    expect(existingStr.match(/status:\s*open/g)?.length).toBe(4);
+    expect(existingStr).not.toContain('sup-1'); // 终态不进
+    expect(existingStr).not.toContain('drop-1'); // 终态不进
+    expect(existingStr).not.toContain('dec-0'); // decided newestFirst 取 8：dec-0 最旧被截
+    expect(existingStr).toContain('open-4'); // open 最新保留
   });
 });

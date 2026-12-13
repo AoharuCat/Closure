@@ -1,0 +1,5 @@
+.dev.vars*
+.env*
+.wrangler/
+wrangler.local.jsonc
+coverage/

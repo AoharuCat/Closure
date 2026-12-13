@@ -2,11 +2,13 @@ import path from 'node:path';
 import { mkdirSync } from 'node:fs';
 import { rmBestEffort } from './rmBestEffort';
 import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { ResolvedModel } from '@orison/shared-contracts';
+import type { ResolvedModel } from '@closure/shared-contracts';
 
 // Point the SQLite registry at a throwaway home so the real ~/.orison db is
 // never touched. Distinct dir from the other suites so they never collide.
-const TEST_HOME = vi.hoisted(() => process.cwd() + (process.platform === 'win32' ? '\\' : '/') + 'test-tmp-closure-retrieval');
+const TEST_HOME = vi.hoisted(
+  () => process.cwd() + (process.platform === 'win32' ? '\\' : '/') + 'test-tmp-closure-retrieval',
+);
 
 // home 单源 = os.homedir()：与 electron getPath mock 同一 TEST_HOME——真 ~/.orison 零触碰。
 vi.mock('node:os', async (importOriginal) => {
@@ -39,14 +41,26 @@ vi.mock('../main/ipc/modelGatewayIpc', () => ({
     throw new Error('resolveModel should not be called in this suite');
   },
 }));
+vi.mock('../main/db/vectorIntegration', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../main/db/vectorIntegration')>();
+  const { createSyntheticVectorIntegrationOverrides } = await import(
+    './helpers/syntheticRetrievalVectorMock'
+  );
+  return { ...actual, ...createSyntheticVectorIntegrationOverrides() };
+});
 
 import {
   computeRrfScore,
   sanitizeFtsTerm,
-  searchClosure,
+  searchClosure as rawSearchClosure,
   shouldRetryFtsOnly,
   RRF_K,
 } from '../main/db/closureRetrieval';
+import {
+  ensureLegacyVecTables,
+  wrapSearchClosureWithDeps,
+} from './helpers/syntheticRetrievalVectorMock';
+const searchClosure = wrapSearchClosureWithDeps(rawSearchClosure);
 import { buildRerankDoc } from '../main/db/closureRerank';
 import { EMBED_DIM, floatArrayToBuffer } from '../main/db/closureIndexer';
 import { closeDb, getDb } from '../main/db/index';
@@ -71,6 +85,12 @@ function clean() {
   closeDb();
   resetSqliteVecState();
   rmBestEffort(TEST_HOME);
+}
+
+function initFreshDb() {
+  clean();
+  mkdirSync(path.join(TEST_HOME, '.closure', 'data'), { recursive: true });
+  ensureLegacyVecTables(getDb());
 }
 
 // A stub ResolvedModel used by the DI seam. The stubbed `embed` below returns a
@@ -179,9 +199,9 @@ describe('closureRetrieval pure logic (VS1 R4)', () => {
 
   describe('buildRerankDoc (Story 8.7 rerank doc prefix)', () => {
     it('prefixes the 【name】summary header before the body', () => {
-      expect(
-        buildRerankDoc({ name: '李玄', summaryText: '青云峰大师兄', bodyText: '正文' }),
-      ).toBe('【李玄】青云峰大师兄\n正文');
+      expect(buildRerankDoc({ name: '李玄', summaryText: '青云峰大师兄', bodyText: '正文' })).toBe(
+        '【李玄】青云峰大师兄\n正文',
+      );
     });
 
     it('name only / summary only / neither degrade gracefully to the pre-8.7 body', () => {
@@ -203,7 +223,7 @@ describe.skipIf(!sqliteUsable)('closureRetrieval DB integration (VS1 R4)', () =>
   // (UNIQUE constraint on re-seed + stale hits). getDb() re-creates the data dir
   // + schema on the next call, so cleaning before every test gives each a fresh
   // derived index. (Story 2.1: also makes the new rerank-stage tests hermetic.)
-  beforeEach(clean);
+  beforeEach(initFreshDb);
   afterAll(clean);
 
   // Story 8.7 multi-vector seeding (S5 fix for the S4 schema change): one
@@ -231,7 +251,15 @@ describe.skipIf(!sqliteUsable)('closureRetrieval DB integration (VS1 R4)', () =>
     db.prepare(
       `INSERT INTO closure_entry (entry_id, project_id, entry_type, name, body_text, summary_text, status)
        VALUES (?, ?, ?, ?, ?, ?, ?)`,
-    ).run(entryId, projectId, entryType, name, body, opts?.summaryText ?? null, opts?.status ?? null);
+    ).run(
+      entryId,
+      projectId,
+      entryType,
+      name,
+      body,
+      opts?.summaryText ?? null,
+      opts?.status ?? null,
+    );
     if (!isSqliteVecAvailable()) return;
     // Story 8.3: entry_vec carries the status/visibility metadata columns — they
     // are NOT optional in vec0 (omitting/NULL-ing a TEXT metadata column throws
@@ -334,15 +362,20 @@ describe.skipIf(!sqliteUsable)('closureRetrieval DB integration (VS1 R4)', () =>
   }
 
   it('FTS-only path (no model): body-term query returns the matching entry, no vecDistance', async () => {
-    mkdirSync(path.join(TEST_HOME, '.orison', 'data'), { recursive: true });
+    mkdirSync(path.join(TEST_HOME, '.closure', 'data'), { recursive: true });
     const pid = 'ret-fts';
     seedEntry('A', pid, 'character', 'Ranger', 'Ranger\ntexas ranger silent hunter', VEC_A);
     seedEntry('B', pid, 'character', 'Scout', 'Scout\noregon trail', VEC_B);
 
-    const hits = await searchClosure(pid, 'texas', { k: 10 }, {
-      resolveModel: () => null, // offline: no embedding model -> vec arm skipped
-      embed: async () => VEC_A, // must NOT be called when model is null
-    });
+    const hits = await searchClosure(
+      pid,
+      'texas',
+      { k: 10 },
+      {
+        resolveModel: () => null, // offline: no embedding model -> vec arm skipped
+        embed: async () => VEC_A, // must NOT be called when model is null
+      },
+    );
 
     const ids = hits.map((h) => h.entryId);
     expect(ids).toContain('A'); // body contains "texas"
@@ -367,10 +400,15 @@ describe.skipIf(!sqliteUsable)('closureRetrieval DB integration (VS1 R4)', () =>
     // D: consensus (body has "texas" AND vec = VEC_B = query).
     seedEntry('D', pid, 'character', 'Sentinel', 'Sentinel\ntexas consensus guard', VEC_B);
 
-    const hits = await searchClosure(pid, 'texas', { k: 10 }, {
-      resolveModel: () => stubModel(),
-      embed: async () => VEC_B, // query embeds to VEC_B -> vec arm hits B and D
-    });
+    const hits = await searchClosure(
+      pid,
+      'texas',
+      { k: 10 },
+      {
+        resolveModel: () => stubModel(),
+        embed: async () => VEC_B, // query embeds to VEC_B -> vec arm hits B and D
+      },
+    );
 
     expect(hits.length).toBeGreaterThan(0);
     // Consensus hit D ranks first (matches both arms -> highest RRF score).
@@ -397,18 +435,28 @@ describe.skipIf(!sqliteUsable)('closureRetrieval DB integration (VS1 R4)', () =>
     seedEntry('L', pid, 'location', 'Lone Star', 'Lone Star\ntexas location', VEC_B);
 
     // No filter: both A (character) and L (location) match "texas" via FTS.
-    const noFilter = await searchClosure(pid, 'texas', { k: 10 }, {
-      resolveModel: () => null,
-      embed: async () => VEC_B,
-    });
+    const noFilter = await searchClosure(
+      pid,
+      'texas',
+      { k: 10 },
+      {
+        resolveModel: () => null,
+        embed: async () => VEC_B,
+      },
+    );
     expect(noFilter.map((h) => h.entryId).sort()).toEqual(['A', 'L']);
 
     // Filter to character: L (location) excluded by the final closure_entry
     // WHERE (and by the vec0 metadata filter when the vec arm runs).
-    const charOnly = await searchClosure(pid, 'texas', { k: 10, entryType: 'character' }, {
-      resolveModel: () => null,
-      embed: async () => VEC_B,
-    });
+    const charOnly = await searchClosure(
+      pid,
+      'texas',
+      { k: 10, entryType: 'character' },
+      {
+        resolveModel: () => null,
+        embed: async () => VEC_B,
+      },
+    );
     expect(charOnly.map((h) => h.entryId)).toEqual(['A']);
     expect(charOnly.every((h) => h.entryType === 'character')).toBe(true);
   });
@@ -420,10 +468,15 @@ describe.skipIf(!sqliteUsable)('closureRetrieval DB integration (VS1 R4)', () =>
 
     // Query "*" -> query.trim() is "*" (truthy -> embed runs) but sanitizeFtsTerm
     // strips "*" -> null -> FTS arm skipped -> vec-only path.
-    const hits = await searchClosure(pid, '*', { k: 10 }, {
-      resolveModel: () => stubModel(),
-      embed: async () => VEC_B,
-    });
+    const hits = await searchClosure(
+      pid,
+      '*',
+      { k: 10 },
+      {
+        resolveModel: () => stubModel(),
+        embed: async () => VEC_B,
+      },
+    );
 
     // Vec arm returns B (distance 0) and C (orthogonal, distance 1). B ranks
     // first. No ftsRank on any hit (FTS arm skipped).
@@ -439,10 +492,15 @@ describe.skipIf(!sqliteUsable)('closureRetrieval DB integration (VS1 R4)', () =>
     seedEntry('A', pid, 'character', 'Ranger', 'Ranger\ntexas ranger', null);
     seedEntry('B', pid, 'character', 'Scout', 'Scout\noregon trail', null);
 
-    const hits = await searchClosure(pid, '', { k: 10 }, {
-      resolveModel: () => null,
-      embed: async () => VEC_A,
-    });
+    const hits = await searchClosure(
+      pid,
+      '',
+      { k: 10 },
+      {
+        resolveModel: () => null,
+        embed: async () => VEC_A,
+      },
+    );
 
     expect(hits.length).toBe(2);
     expect(hits.every((h) => h.score === 0)).toBe(true);
@@ -455,10 +513,15 @@ describe.skipIf(!sqliteUsable)('closureRetrieval DB integration (VS1 R4)', () =>
     const pid = 'ret-parent';
     seedEntry('A', pid, 'character', 'Ranger', 'Ranger\ntexas ranger silent hunter', VEC_A);
 
-    const hits = await searchClosure(pid, 'texas', { k: 10 }, {
-      resolveModel: () => null,
-      embed: async () => VEC_A,
-    });
+    const hits = await searchClosure(
+      pid,
+      'texas',
+      { k: 10 },
+      {
+        resolveModel: () => null,
+        embed: async () => VEC_A,
+      },
+    );
     const a = hits.find((h) => h.entryId === 'A')!;
     expect(a.projectId).toBe(pid);
     expect(a.entryType).toBe('character');
@@ -487,12 +550,17 @@ describe.skipIf(!sqliteUsable)('closureRetrieval DB integration (VS1 R4)', () =>
     const rerankStub = async (_m: ResolvedModel, _q: string, docs: string[]) =>
       docs.map((d) => (d.includes('Ranger') ? 0.99 : 0.1));
 
-    const hits = await searchClosure(pid, 'texas', { k: 10 }, {
-      resolveModel: () => null, // FTS-only (no embed model) -> RRF surfaces A + D
-      embed: async () => VEC_A,
-      resolveRerankModel: () => rerankModel,
-      rerank: rerankStub,
-    });
+    const hits = await searchClosure(
+      pid,
+      'texas',
+      { k: 10 },
+      {
+        resolveModel: () => null, // FTS-only (no embed model) -> RRF surfaces A + D
+        embed: async () => VEC_A,
+        resolveRerankModel: () => rerankModel,
+        rerank: rerankStub,
+      },
+    );
 
     // RRF would rank D first (consensus), but rerank flips A to the top.
     expect(hits[0].entryId).toBe('A');
@@ -518,14 +586,19 @@ describe.skipIf(!sqliteUsable)('closureRetrieval DB integration (VS1 R4)', () =>
       capability: 'rerank' as const,
     };
 
-    const hits = await searchClosure(pid, 'texas', { k: 10 }, {
-      resolveModel: () => null,
-      embed: async () => VEC_A,
-      resolveRerankModel: () => rerankModel,
-      rerank: async () => {
-        throw new Error('rerank endpoint down');
+    const hits = await searchClosure(
+      pid,
+      'texas',
+      { k: 10 },
+      {
+        resolveModel: () => null,
+        embed: async () => VEC_A,
+        resolveRerankModel: () => rerankModel,
+        rerank: async () => {
+          throw new Error('rerank endpoint down');
+        },
       },
-    });
+    );
 
     // Degrade: RRF order preserved, no rerankScore attached.
     expect(hits.length).toBeGreaterThan(0);
@@ -551,10 +624,15 @@ describe.skipIf(!sqliteUsable)('closureRetrieval DB integration (VS1 R4)', () =>
 
     // '*' sanitizes to a null FTS term -> vec-only path, so every hit is a vec
     // hit with a defined kind (query embeds to VEC_B).
-    const hits = await searchClosure(pid, '*', { k: 10 }, {
-      resolveModel: () => stubModel(),
-      embed: async () => VEC_B,
-    });
+    const hits = await searchClosure(
+      pid,
+      '*',
+      { k: 10 },
+      {
+        resolveModel: () => stubModel(),
+        embed: async () => VEC_B,
+      },
+    );
 
     expect(hits.length).toBeGreaterThanOrEqual(3);
     const idoc = hits.find((h) => h.entryId === 'IDOC')!;
@@ -589,15 +667,20 @@ describe.skipIf(!sqliteUsable)('closureRetrieval DB integration (VS1 R4)', () =>
       capability: 'rerank' as const,
     };
     const seenDocs: string[] = [];
-    const hits = await searchClosure(pid, 'texas', { k: 10 }, {
-      resolveModel: () => null, // FTS-only -> RRF surfaces A + D
-      embed: async () => VEC_A,
-      resolveRerankModel: () => rerankModel,
-      rerank: async (_m, _q, docs) => {
-        seenDocs.push(...docs);
-        return docs.map(() => 0.5);
+    const hits = await searchClosure(
+      pid,
+      'texas',
+      { k: 10 },
+      {
+        resolveModel: () => null, // FTS-only -> RRF surfaces A + D
+        embed: async () => VEC_A,
+        resolveRerankModel: () => rerankModel,
+        rerank: async (_m, _q, docs) => {
+          seenDocs.push(...docs);
+          return docs.map(() => 0.5);
+        },
       },
-    });
+    );
 
     expect(hits.length).toBe(2);
     expect(seenDocs).toHaveLength(2);
@@ -614,45 +697,74 @@ describe.skipIf(!sqliteUsable)('closureRetrieval DB integration (VS1 R4)', () =>
 
   it('status / visibility pre-filter: closure_entry WHERE (post-KNN belt); NULL status never matches', async () => {
     const pid = 'ret-status';
-    seedEntry('D1', pid, 'character', 'Draftling', 'Draftling\ntexas draft', VEC_A, { status: 'draft' });
-    seedEntry('A1', pid, 'character', 'Activeson', 'Activeson\ntexas active', VEC_B, { status: 'active' });
+    seedEntry('D1', pid, 'character', 'Draftling', 'Draftling\ntexas draft', VEC_A, {
+      status: 'draft',
+    });
+    seedEntry('A1', pid, 'character', 'Activeson', 'Activeson\ntexas active', VEC_B, {
+      status: 'active',
+    });
     // N1 seeds no status (long-doc-style row) — never matches a status filter.
     seedEntry('N1', pid, 'setting', 'Nulla Shrine', 'Nulla Shrine\ntexas null', VEC_A);
 
     // FTS arm, no filter: all three match "texas".
-    const base = await searchClosure(pid, 'texas', { k: 10 }, {
-      resolveModel: () => null,
-      embed: async () => VEC_A,
-    });
+    const base = await searchClosure(
+      pid,
+      'texas',
+      { k: 10 },
+      {
+        resolveModel: () => null,
+        embed: async () => VEC_A,
+      },
+    );
     expect(base.map((h) => h.entryId).sort()).toEqual(['A1', 'D1', 'N1']);
 
     // status filter (FTS arm): only the active row; NULL-status N1 excluded.
-    const activeOnly = await searchClosure(pid, 'texas', { k: 10, status: 'active' }, {
-      resolveModel: () => null,
-      embed: async () => VEC_A,
-    });
+    const activeOnly = await searchClosure(
+      pid,
+      'texas',
+      { k: 10, status: 'active' },
+      {
+        resolveModel: () => null,
+        embed: async () => VEC_A,
+      },
+    );
     expect(activeOnly.map((h) => h.entryId)).toEqual(['A1']);
 
     // status filter on the VEC arm too (post-KNN belt — status is not a vec0
     // metadata column, so it filters the JOINed closure_entry rows): '*' forces
     // vec-only; the query vec hits A1 (0) + D1/N1 (1), then status keeps A1.
-    const vecActive = await searchClosure(pid, '*', { k: 10, status: 'active' }, {
-      resolveModel: () => stubModel(),
-      embed: async () => VEC_B,
-    });
+    const vecActive = await searchClosure(
+      pid,
+      '*',
+      { k: 10, status: 'active' },
+      {
+        resolveModel: () => stubModel(),
+        embed: async () => VEC_B,
+      },
+    );
     expect(vecActive.map((h) => h.entryId)).toEqual(['A1']);
     expect(vecActive[0].vectorKind).toBe('body');
 
     // visibility filter: seeds default to 'known' (schema default).
-    const visKnown = await searchClosure(pid, 'texas', { k: 10, visibility: 'known' }, {
-      resolveModel: () => null,
-      embed: async () => VEC_A,
-    });
+    const visKnown = await searchClosure(
+      pid,
+      'texas',
+      { k: 10, visibility: 'known' },
+      {
+        resolveModel: () => null,
+        embed: async () => VEC_A,
+      },
+    );
     expect(visKnown.map((h) => h.entryId).sort()).toEqual(['A1', 'D1', 'N1']);
-    const visSecret = await searchClosure(pid, 'texas', { k: 10, visibility: 'secret' }, {
-      resolveModel: () => null,
-      embed: async () => VEC_A,
-    });
+    const visSecret = await searchClosure(
+      pid,
+      'texas',
+      { k: 10, visibility: 'secret' },
+      {
+        resolveModel: () => null,
+        embed: async () => VEC_A,
+      },
+    );
     expect(visSecret).toEqual([]);
   });
 
@@ -668,16 +780,23 @@ describe.skipIf(!sqliteUsable)('closureRetrieval DB integration (VS1 R4)', () =>
     // them ALL in the final WHERE -> 0 hits. Structural fix: the 11 deprecated
     // rows never consume k, the active row IS the KNN pool -> surfaces.
     for (let i = 0; i < 11; i += 1) {
-      seedEntry(`Dep${i}`, pid, 'character', `Deprecated ${i}`, `draft body ${i}`, VEC_A, { status: 'draft' });
+      seedEntry(`Dep${i}`, pid, 'character', `Deprecated ${i}`, `draft body ${i}`, VEC_A, {
+        status: 'draft',
+      });
     }
     seedEntry('Act0', pid, 'character', 'Active One', 'active body', VEC_B, { status: 'active' });
 
     // '*' sanitizes to a null FTS term -> Case 3 (vec-only): the vec arm alone
     // decides, isolating the pre-prune effect from any FTS rescue.
-    const hits = await searchClosure(pid, '*', { k: 5, topN: 5, status: 'active' }, {
-      resolveModel: () => stubModel(),
-      embed: async () => VEC_A,
-    });
+    const hits = await searchClosure(
+      pid,
+      '*',
+      { k: 5, topN: 5, status: 'active' },
+      {
+        resolveModel: () => stubModel(),
+        embed: async () => VEC_A,
+      },
+    );
     expect(hits.map((h) => h.entryId)).toEqual(['Act0']);
     expect(hits[0].vecDistance).toBeDefined(); // surfaced by the vec arm
 
@@ -685,10 +804,15 @@ describe.skipIf(!sqliteUsable)('closureRetrieval DB integration (VS1 R4)', () =>
     // entries crowd out the active one (k=5 keeps only the nearest 5). The
     // filtered query BEATING its own unfiltered baseline is the whole point:
     // filtering must lose nothing that is eligible, not merely rank it lower.
-    const unfiltered = await searchClosure(pid, '*', { k: 5, topN: 5 }, {
-      resolveModel: () => stubModel(),
-      embed: async () => VEC_A,
-    });
+    const unfiltered = await searchClosure(
+      pid,
+      '*',
+      { k: 5, topN: 5 },
+      {
+        resolveModel: () => stubModel(),
+        embed: async () => VEC_A,
+      },
+    );
     expect(unfiltered).toHaveLength(5);
     expect(unfiltered.every((h) => h.entryId.startsWith('Dep'))).toBe(true);
   });
@@ -701,14 +825,21 @@ describe.skipIf(!sqliteUsable)('closureRetrieval DB integration (VS1 R4)', () =>
     // metadata pre-prune the KNN candidate set excludes the deprecated rows
     // entirely, so the active row is reachable regardless of depth.
     for (let i = 0; i < 25; i += 1) {
-      seedEntry(`Dep${i}`, pid, 'character', `Deprecated ${i}`, `draft body ${i}`, VEC_A, { status: 'draft' });
+      seedEntry(`Dep${i}`, pid, 'character', `Deprecated ${i}`, `draft body ${i}`, VEC_A, {
+        status: 'draft',
+      });
     }
     seedEntry('Act0', pid, 'character', 'Active One', 'active body', VEC_B, { status: 'active' });
 
-    const hits = await searchClosure(pid, '*', { k: 5, topN: 5, status: 'active' }, {
-      resolveModel: () => stubModel(),
-      embed: async () => VEC_A,
-    });
+    const hits = await searchClosure(
+      pid,
+      '*',
+      { k: 5, topN: 5, status: 'active' },
+      {
+        resolveModel: () => stubModel(),
+        embed: async () => VEC_A,
+      },
+    );
     expect(hits.map((h) => h.entryId)).toEqual(['Act0']);
   });
 
@@ -720,26 +851,59 @@ describe.skipIf(!sqliteUsable)('closureRetrieval DB integration (VS1 R4)', () =>
     // orthogonal (slot 2). A dual-vector CARD shares the pool to prove the
     // per-entry dedupe keeps BOTH semantics: card = one slot, chunks = one
     // slot EACH (design §2.4 — chunk entries own a single vector row).
-    seedChunk(pid, 'ch_001', 0, { vec: VEC_A, charStart: 0, charEnd: 120, paraStart: 0, paraEnd: 2, chapterIndex: 3 });
-    seedChunk(pid, 'ch_001', 1, { vec: VEC_B, charStart: 120, charEnd: 260, paraStart: 2, paraEnd: 5, chapterIndex: 3 });
-    seedChunk(pid, 'ch_001', 2, { vec: VEC_C, charStart: 260, charEnd: 380, paraStart: 5, paraEnd: 7, chapterIndex: 3 });
-    seedEntry('CARD', pid, 'character', 'Ranger', 'Ranger\ncard body', VEC_A, { identityVec: VEC_B });
+    seedChunk(pid, 'ch_001', 0, {
+      vec: VEC_A,
+      charStart: 0,
+      charEnd: 120,
+      paraStart: 0,
+      paraEnd: 2,
+      chapterIndex: 3,
+    });
+    seedChunk(pid, 'ch_001', 1, {
+      vec: VEC_B,
+      charStart: 120,
+      charEnd: 260,
+      paraStart: 2,
+      paraEnd: 5,
+      chapterIndex: 3,
+    });
+    seedChunk(pid, 'ch_001', 2, {
+      vec: VEC_C,
+      charStart: 260,
+      charEnd: 380,
+      paraStart: 5,
+      paraEnd: 7,
+      chapterIndex: 3,
+    });
+    seedEntry('CARD', pid, 'character', 'Ranger', 'Ranger\ncard body', VEC_A, {
+      identityVec: VEC_B,
+    });
 
     // '*' -> vec-only path; query embeds to VEC_A: hits chunk#0 + CARD (body
     // row VEC_A). Embedding to VEC_B in the same test: chunk#1 + CARD's
     // identity row. Both runs keep per-chunk and per-entry slots distinct.
-    const byA = await searchClosure(pid, '*', { k: 10 }, {
-      resolveModel: () => stubModel(),
-      embed: async () => VEC_A,
-    });
+    const byA = await searchClosure(
+      pid,
+      '*',
+      { k: 10 },
+      {
+        resolveModel: () => stubModel(),
+        embed: async () => VEC_A,
+      },
+    );
     expect(byA.map((h) => h.entryId)).toContain(`${pid}:ch_001#c0`);
     expect(byA.map((h) => h.entryId)).toContain('CARD'); // deduped to its #body row
     expect(byA.filter((h) => h.entryId === 'CARD')).toHaveLength(1);
 
-    const byB = await searchClosure(pid, '*', { k: 10 }, {
-      resolveModel: () => stubModel(),
-      embed: async () => VEC_B,
-    });
+    const byB = await searchClosure(
+      pid,
+      '*',
+      { k: 10 },
+      {
+        resolveModel: () => stubModel(),
+        embed: async () => VEC_B,
+      },
+    );
     // chunk#1 surfaces as its own hit; CARD dedupes to the nearer identity row.
     const c1 = byB.find((h) => h.entryId === `${pid}:ch_001#c1`)!;
     expect(c1).toBeDefined();
@@ -763,10 +927,15 @@ describe.skipIf(!sqliteUsable)('closureRetrieval DB integration (VS1 R4)', () =>
     // construct one by seeding an extra chunk of the SAME chapter near VEC_A
     // and querying VEC_A: two chunks of ch_001 must BOTH hold slots.
     seedChunk(pid, 'ch_001', 3, { vec: VEC_A, chapterIndex: 3 });
-    const both = await searchClosure(pid, '*', { k: 10 }, {
-      resolveModel: () => stubModel(),
-      embed: async () => VEC_A,
-    });
+    const both = await searchClosure(
+      pid,
+      '*',
+      { k: 10 },
+      {
+        resolveModel: () => stubModel(),
+        embed: async () => VEC_A,
+      },
+    );
     const chunkIds = both.filter((h) => h.sourceKind === 'chapter').map((h) => h.entryId);
     expect(chunkIds).toContain(`${pid}:ch_001#c0`);
     expect(chunkIds).toContain(`${pid}:ch_001#c3`);
@@ -780,7 +949,8 @@ describe.skipIf(!sqliteUsable)('closureRetrieval DB integration (VS1 R4)', () =>
     // context material in the BM25 arm). Body-only word hits as usual.
     seedChunk(pid, 'ch_001', 0, {
       body: '雨下了整夜，当铺的木门被敲响三下，掌柜从柜台后抬起头。',
-      indexText: '[梗概：祖传铁盒牵出旧年悬案]\n雨下了整夜，当铺的木门被敲响三下，掌柜从柜台后抬起头。',
+      indexText:
+        '[梗概：祖传铁盒牵出旧年悬案]\n雨下了整夜，当铺的木门被敲响三下，掌柜从柜台后抬起头。',
       vec: null,
     });
     seedChunk(pid, 'ch_002', 0, {
@@ -789,16 +959,26 @@ describe.skipIf(!sqliteUsable)('closureRetrieval DB integration (VS1 R4)', () =>
       vec: null,
     });
 
-    const bodyHit = await searchClosure(pid, '敲响三下', { k: 10 }, {
-      resolveModel: () => null,
-      embed: async () => VEC_A,
-    });
+    const bodyHit = await searchClosure(
+      pid,
+      '敲响三下',
+      { k: 10 },
+      {
+        resolveModel: () => null,
+        embed: async () => VEC_A,
+      },
+    );
     expect(bodyHit.map((h) => h.entryId)).toEqual([`${pid}:ch_001#c0`]);
 
-    const prefixHit = await searchClosure(pid, '祖传铁盒', { k: 10 }, {
-      resolveModel: () => null,
-      embed: async () => VEC_A,
-    });
+    const prefixHit = await searchClosure(
+      pid,
+      '祖传铁盒',
+      { k: 10 },
+      {
+        resolveModel: () => null,
+        embed: async () => VEC_A,
+      },
+    );
     expect(prefixHit.map((h) => h.entryId)).toEqual([`${pid}:ch_001#c0`]); // prefix-only word
     // The prefix word must NOT leak into the hit's returned text: bodyText is
     // the ORIGINAL prose (回答 LLM 看原文), never the index material.
@@ -812,38 +992,62 @@ describe.skipIf(!sqliteUsable)('closureRetrieval DB integration (VS1 R4)', () =>
 
     // status:'active' — chunk rows carry NULL closure status (vec0 '' sentinel):
     // they must be excluded in BOTH the KNN pre-prune and the closure belt.
-    const activeOnly = await searchClosure(pid, '*', { k: 10, status: 'active' }, {
-      resolveModel: () => stubModel(),
-      embed: async () => VEC_A, // nearer to the chunk — the filter must still drop it
-    });
+    const activeOnly = await searchClosure(
+      pid,
+      '*',
+      { k: 10, status: 'active' },
+      {
+        resolveModel: () => stubModel(),
+        embed: async () => VEC_A, // nearer to the chunk — the filter must still drop it
+      },
+    );
     expect(activeOnly.map((h) => h.entryId)).toEqual(['Act0']);
 
     // No filter: the chunk (distance 0) outranks Act0 (distance 1).
-    const noFilter = await searchClosure(pid, '*', { k: 10 }, {
-      resolveModel: () => stubModel(),
-      embed: async () => VEC_A,
-    });
+    const noFilter = await searchClosure(
+      pid,
+      '*',
+      { k: 10 },
+      {
+        resolveModel: () => stubModel(),
+        embed: async () => VEC_A,
+      },
+    );
     expect(noFilter.map((h) => h.entryId)).toEqual([`${pid}:ch_001#c0`, 'Act0']);
 
     // visibility:'known' — chunks are always-written prose ('known' literal):
     // they match a visibility filter like any other visible entry.
-    const visKnown = await searchClosure(pid, '*', { k: 10, visibility: 'known' }, {
-      resolveModel: () => stubModel(),
-      embed: async () => VEC_A,
-    });
+    const visKnown = await searchClosure(
+      pid,
+      '*',
+      { k: 10, visibility: 'known' },
+      {
+        resolveModel: () => stubModel(),
+        embed: async () => VEC_A,
+      },
+    );
     expect(visKnown.map((h) => h.entryId)).toEqual([`${pid}:ch_001#c0`, 'Act0']);
   });
 
   it('both-arms + status filter (Case 1 × filter): active consensus hit carries BOTH ftsRank and vecDistance; deprecated dropped in both arms', async () => {
     const pid = 'ret-both-status';
     // A(active) + D(deprecated): identical two-arm shape (body term + query vec).
-    seedEntry('A', pid, 'character', 'Activeson', 'texas consensus guard', VEC_B, { status: 'active' });
-    seedEntry('D', pid, 'character', 'Deprecatotron', 'texas consensus guard too', VEC_B, { status: 'deprecated' });
-
-    const hits = await searchClosure(pid, 'texas', { k: 10, status: 'active' }, {
-      resolveModel: () => stubModel(),
-      embed: async () => VEC_B,
+    seedEntry('A', pid, 'character', 'Activeson', 'texas consensus guard', VEC_B, {
+      status: 'active',
     });
+    seedEntry('D', pid, 'character', 'Deprecatotron', 'texas consensus guard too', VEC_B, {
+      status: 'deprecated',
+    });
+
+    const hits = await searchClosure(
+      pid,
+      'texas',
+      { k: 10, status: 'active' },
+      {
+        resolveModel: () => stubModel(),
+        embed: async () => VEC_B,
+      },
+    );
     // Filter applied in BOTH arms: FTS surfaces only A (belt), vec KNN pool
     // holds only A's rows (pre-prune) -> single consensus hit.
     expect(hits.map((h) => h.entryId)).toEqual(['A']);
@@ -856,10 +1060,15 @@ describe.skipIf(!sqliteUsable)('closureRetrieval DB integration (VS1 R4)', () =>
     seedEntry('A', pid, 'character', 'Ranger', 'Ranger body', null);
     seedEntry('L', pid, 'location', 'Lone Star', 'Lone Star body', null);
 
-    const locOnly = await searchClosure(pid, '', { k: 10, entryType: 'location' }, {
-      resolveModel: () => null,
-      embed: async () => VEC_A,
-    });
+    const locOnly = await searchClosure(
+      pid,
+      '',
+      { k: 10, entryType: 'location' },
+      {
+        resolveModel: () => null,
+        embed: async () => VEC_A,
+      },
+    );
     expect(locOnly.map((h) => h.entryId)).toEqual(['L']);
     expect(locOnly.every((h) => h.score === 0)).toBe(true);
   });
@@ -876,21 +1085,31 @@ describe.skipIf(!sqliteUsable)('closureRetrieval DB integration (VS1 R4)', () =>
 
     // 1. No embedding model -> vec arm (identity AND body) skipped entirely:
     //    only the FTS hit C1 surfaces; vectorKind undefined on every hit.
-    const ftsOnly = await searchClosure(pid, 'texas', { k: 10 }, {
-      resolveModel: () => null,
-      embed: async () => VEC_B,
-    });
+    const ftsOnly = await searchClosure(
+      pid,
+      'texas',
+      { k: 10 },
+      {
+        resolveModel: () => null,
+        embed: async () => VEC_B,
+      },
+    );
     expect(ftsOnly.map((h) => h.entryId)).toEqual(['C1']);
     expect(ftsOnly.every((h) => h.vectorKind === undefined)).toBe(true);
 
     // 2. Vec arm on (L1's identity row matches), rerank unavailable -> the
     //    RRF-of-FTS+vec conditional structure holds: L1 surfaces via its
     //    identity vector with kind + distance, no rerankScore anywhere.
-    const rrf = await searchClosure(pid, 'texas', { k: 10 }, {
-      resolveModel: () => stubModel(),
-      embed: async () => VEC_B,
-      resolveRerankModel: () => null,
-    });
+    const rrf = await searchClosure(
+      pid,
+      'texas',
+      { k: 10 },
+      {
+        resolveModel: () => stubModel(),
+        embed: async () => VEC_B,
+        resolveRerankModel: () => null,
+      },
+    );
     const l1 = rrf.find((h) => h.entryId === 'L1');
     expect(l1?.vectorKind).toBe('identity');
     expect(l1?.vecDistance).toBeDefined();

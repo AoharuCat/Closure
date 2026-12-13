@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { creativeFieldKeySchema } from './creative-fields';
+import { settingMdActionSchema } from './setting-md-edit';
 
 /**
  * Patch target. Either a structured creative field, or 'overview' — the
@@ -25,13 +26,13 @@ export const fieldPatchEntrySchema = z.object({
   action: z.enum(['set', 'merge', 'delete']),
   data: z.unknown(),
   fieldVersion: z.number().int().nonnegative(),
-  generatedBy: z.string().min(1)
+  generatedBy: z.string().min(1),
 });
 
 export const projectFieldPatchSchema = z.object({
   runId: z.string().min(1),
   createdAt: z.string().datetime(),
-  patches: z.array(fieldPatchEntrySchema)
+  patches: z.array(fieldPatchEntrySchema),
 });
 
 export type ProjectFieldPatch = z.infer<typeof projectFieldPatchSchema>;
@@ -47,11 +48,24 @@ export type FieldPatchEntry = z.infer<typeof fieldPatchEntrySchema>;
  * 工具参数面共享单源，防两入口 shape 漂移。patch 逐条经 fieldPatchEntrySchema（field 白名单
  * 含 'overview'——handler 侧 creative-field 门再收窄，story-sync 永不产 overview）。
  */
-export const storySyncApplyRequestSchema = z.object({
-  runId: z.string().min(1),
-  patches: z.array(fieldPatchEntrySchema).min(1),
-  autoApply: z.boolean().optional(),
-  chapterNote: z.string().optional(),
+export const storySyncSettingMdPatchSchema = z.object({
+  settingId: z.string().min(1),
+  actions: z.array(settingMdActionSchema).min(1),
 });
+
+export type StorySyncSettingMdPatch = z.infer<typeof storySyncSettingMdPatchSchema>;
+
+export const storySyncApplyRequestSchema = z
+  .object({
+    runId: z.string().min(1),
+    patches: z.array(fieldPatchEntrySchema),
+    settingMdPatches: z.array(storySyncSettingMdPatchSchema).optional(),
+    autoApply: z.boolean().optional(),
+    chapterNote: z.string().optional(),
+  })
+  .refine((v) => v.patches.length > 0 || (v.settingMdPatches?.length ?? 0) > 0, {
+    message: 'At least one patch or settingMdPatch is required',
+    path: ['patches'],
+  });
 
 export type StorySyncApplyRequest = z.infer<typeof storySyncApplyRequestSchema>;

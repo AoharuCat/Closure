@@ -1,12 +1,25 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
 import { marked } from 'marked';
 import DOMPurify from 'dompurify';
 import { useI18n } from '../../shared/i18n/useI18n';
 import { useAppStore } from '../../shared/store/appStore';
-import type { ChainNodeArtifactSummary, ChainRunState } from '../../shared/store/chainStreamBuffer';
+import { Badge, FluentIcon } from '../../shared/components/fluent';
+import { CollapseMotion } from '../../shared/components/motion';
+import {
+  resolveObservedChainPostWriteMode,
+  type ChainNodeArtifactSummary,
+  type ChainRunState,
+} from '../../shared/store/chainStreamBuffer';
 import type { ChainTimelineState, TimelineNodeEntry } from '../../shared/store/chainTimeline';
 import { extractChainDraftView } from '../agent-panel/chainEnvelope';
 import { nodeCatalogEntry, type ChainNodeSegment } from './nodeCatalog';
+import { ChainNodeIcon } from './chainNodeIcons';
+
+export {
+  hasChainNodeIconMapping,
+  resolveChainNodeIcon,
+  type ChainNodeIconResolution,
+} from './chainNodeIcons';
 import {
   artifactChipView,
   countChars,
@@ -58,9 +71,18 @@ function renderMarkdown(content: string): string {
 }
 
 /** 受控折叠块（summary 点击翻转；defaultOpen 变化时跟随——用户手动操作后不再跟随）。 */
-function Fold({ defaultOpen, summary, children }: { defaultOpen: boolean; summary: ReactNode; children: ReactNode }) {
+function Fold({
+  defaultOpen,
+  summary,
+  children,
+}: {
+  defaultOpen: boolean;
+  summary: ReactNode;
+  children: ReactNode;
+}) {
   const [open, setOpen] = useState(defaultOpen);
   const [userTouched, setUserTouched] = useState(false);
+  const bodyId = useId();
   useEffect(() => {
     if (!userTouched) setOpen(defaultOpen);
   }, [defaultOpen, userTouched]);
@@ -70,15 +92,23 @@ function Fold({ defaultOpen, summary, children }: { defaultOpen: boolean; summar
         type="button"
         className="writing-fold-summary"
         aria-expanded={open}
+        aria-controls={open ? bodyId : undefined}
         onClick={() => {
           setUserTouched(true);
           setOpen((prev) => !prev);
         }}
       >
-        <span className="writing-fold-tw" aria-hidden="true">▶</span>
+        <FluentIcon
+          name="chevronRight"
+          className={`writing-fold-tw writing-chevron--right${open ? ' is-open' : ''}`}
+        />
         <span className="writing-fold-summary-text">{summary}</span>
       </button>
-      {open ? <div className="writing-fold-body">{children}</div> : null}
+      <CollapseMotion visible={open}>
+        <div id={bodyId} className="writing-collapse-host">
+          <div className="writing-fold-body">{children}</div>
+        </div>
+      </CollapseMotion>
     </div>
   );
 }
@@ -104,7 +134,7 @@ function ArtifactCard({ summary }: { summary: ChainNodeArtifactSummary }) {
   if (summary.kind === 'brief-card') {
     const rows = Object.entries(summary.brief).slice(0, 30); // agent 侧超限已降级 line——防御截断
     return (
-      <div className="writing-artifact" data-artifact-kind="brief-card">
+      <div className="writing-artifact closure-card" data-artifact-kind="brief-card">
         <div className="writing-artifact-title">{t('chain.artifact.briefTitle')}</div>
         {rows.length > 0 ? (
           <dl className="writing-kv">
@@ -125,7 +155,7 @@ function ArtifactCard({ summary }: { summary: ChainNodeArtifactSummary }) {
   if (summary.kind === 'items') {
     const truncated = summary.total > summary.items.length;
     return (
-      <div className="writing-artifact" data-artifact-kind="items">
+      <div className="writing-artifact closure-card" data-artifact-kind="items">
         <div className="writing-artifact-title">
           {summary.label || t('chain.artifact.lineTitle')}
           <span className="writing-artifact-count">
@@ -137,22 +167,30 @@ function ArtifactCard({ summary }: { summary: ChainNodeArtifactSummary }) {
         {summary.items.length > 0 ? (
           <ul className="writing-artifact-items">
             {summary.items.map((item, i) => (
-              <li className="writing-itemline" key={`${i}-${item.slice(0, 24)}`}>{item}</li>
+              <li className="writing-itemline" key={`${i}-${item.slice(0, 24)}`}>
+                {item}
+              </li>
             ))}
           </ul>
         ) : null}
-        {truncated ? <div className="writing-artifact-truncated">{t('chain.artifact.truncated', { total: summary.total })}</div> : null}
+        {truncated ? (
+          <div className="writing-artifact-truncated">
+            {t('chain.artifact.truncated', { total: summary.total })}
+          </div>
+        ) : null}
       </div>
     );
   }
 
   if (summary.kind === 'findings') {
     return (
-      <div className="writing-artifact" data-artifact-kind="findings">
+      <div className="writing-artifact closure-card" data-artifact-kind="findings">
         <div className="writing-artifact-title">
           {t('chain.artifact.findingsTitle')}
           {summary.findings.length > 0 ? (
-            <span className="writing-artifact-count">{t('chain.artifact.count', { n: summary.total })}</span>
+            <span className="writing-artifact-count">
+              {t('chain.artifact.count', { n: summary.total })}
+            </span>
           ) : null}
         </div>
         {summary.verdict ? <div className="writing-artifact-verdict">{summary.verdict}</div> : null}
@@ -161,7 +199,9 @@ function ArtifactCard({ summary }: { summary: ChainNodeArtifactSummary }) {
           const tone = findingToneOf(f.severity);
           return (
             <div className="writing-finding" key={`${i}-${f.label}`}>
-              <span className={`writing-finding-sev writing-finding-sev--${tone}`}>{severityLabel(f.severity, t)}</span>
+              <span className={`writing-finding-sev writing-finding-sev--${tone}`}>
+                {severityLabel(f.severity, t)}
+              </span>
               <span className="writing-finding-fx">
                 {f.label ? <b>{f.label}</b> : null}
                 {f.label && f.note ? ' —— ' : ''}
@@ -177,7 +217,7 @@ function ArtifactCard({ summary }: { summary: ChainNodeArtifactSummary }) {
 
   if (summary.kind === 'route-decision') {
     return (
-      <div className="writing-artifact" data-artifact-kind="route-decision">
+      <div className="writing-artifact closure-card" data-artifact-kind="route-decision">
         <div className="writing-route">
           <span className="writing-route-d">{summary.decision}</span>
         </div>
@@ -187,7 +227,7 @@ function ArtifactCard({ summary }: { summary: ChainNodeArtifactSummary }) {
   }
 
   return (
-    <div className="writing-artifact" data-artifact-kind="line">
+    <div className="writing-artifact closure-card" data-artifact-kind="line">
       <p className="writing-artifact-line">{summary.line}</p>
     </div>
   );
@@ -196,7 +236,8 @@ function ArtifactCard({ summary }: { summary: ChainNodeArtifactSummary }) {
 // ── 思考流（phase 分层） ──
 
 function phaseLabel(phase: string | null, t: (key: string) => string): string {
-  if (phase === 'research' || phase === 'writing' || phase === 'declaration') return t(`chain.phase.${phase}`);
+  if (phase === 'research' || phase === 'writing' || phase === 'declaration')
+    return t(`chain.phase.${phase}`);
   return t('chain.phase.other');
 }
 
@@ -213,9 +254,13 @@ function ReasoningGroup({ group, live }: { group: ReasoningPhaseGroup; live: boo
     <div className="writing-think" data-think-phase={group.phase ?? 'other'}>
       <div className="writing-think-head">
         <span className="writing-think-k">{phaseLabel(group.phase, t)}</span>
-        <span className="writing-think-state">{live ? t('chain.phase.live') : t('chain.phase.doneReview')}</span>
+        <span className="writing-think-state">
+          {live ? t('chain.phase.live') : t('chain.phase.doneReview')}
+        </span>
       </div>
-      <div ref={bodyRef} className={`writing-think-body${live ? '' : ' writing-think-body--dim'}`}>{text}</div>
+      <div ref={bodyRef} className={`writing-think-body${live ? '' : ' writing-think-body--dim'}`}>
+        {text}
+      </div>
     </div>
   );
 }
@@ -231,7 +276,11 @@ function ToolRows({ tools }: { tools: TimelineNodeEntry['tools'] }) {
           <span className="writing-tool-tn">{tool.toolName}</span>
           {tool.inputSummary ? <span className="writing-tool-arg">{tool.inputSummary}</span> : null}
           <span className={`writing-tool-ts writing-tool-ts--${tool.status}`}>
-            {tool.status === 'ok' ? (tool.resultCount !== undefined ? `✓ ${tool.resultCount}` : '✓') : '✗'}
+            {tool.status === 'ok'
+              ? tool.resultCount !== undefined
+                ? `✓ ${tool.resultCount}`
+                : '✓'
+              : '✗'}
           </span>
         </div>
       ))}
@@ -249,7 +298,9 @@ function ProseStream({ streamText, streaming }: { streamText: string; streaming:
       <div className="writing-prose-head">
         <span>{t('chain.prose.label')}</span>
         <span aria-hidden="true">·</span>
-        <span className="writing-prose-words">{t('chain.prose.words', { n: countChars(proseText).toLocaleString() })}</span>
+        <span className="writing-prose-words">
+          {t('chain.prose.words', { n: countChars(proseText).toLocaleString() })}
+        </span>
       </div>
       {bodyHtml ? (
         <div
@@ -257,7 +308,9 @@ function ProseStream({ streamText, streaming }: { streamText: string; streaming:
           dangerouslySetInnerHTML={{ __html: bodyHtml }}
         />
       ) : (
-        <div className="writing-prose-body writing-prose-body--pending">{t('chain.prose.generating')}</div>
+        <div className="writing-prose-body writing-prose-body--pending">
+          {t('chain.prose.generating')}
+        </div>
       )}
     </div>
   );
@@ -289,9 +342,11 @@ function NodeRow({ entry, tier, entries, entryIndex, endFallback, liveProse }: N
 
   // quick 档行中 meta：line 单行摘要（产出卡只在 brief-card 紧凑展开）。
   const inlineMeta =
-    tier === 'quick' && entry.summary?.kind === 'line' ? entry.summary.line
-    : tier === 'writer' && liveProse ? t('chain.prose.words', { n: countChars(liveProse.text).toLocaleString() })
-    : null;
+    tier === 'quick' && entry.summary?.kind === 'line'
+      ? entry.summary.line
+      : tier === 'writer' && liveProse
+        ? t('chain.prose.words', { n: countChars(liveProse.text).toLocaleString() })
+        : null;
 
   // 折叠 summary 部件（writer：思考｜调查｜正文流；analysis：思考｜产出卡；brief-compiler：产出卡）。
   const summaryParts: string[] = [];
@@ -306,16 +361,30 @@ function NodeRow({ entry, tier, entries, entryIndex, endFallback, liveProse }: N
   }
   if (entry.summary) {
     const s = entry.summary;
-    if (s.kind === 'findings') summaryParts.push(t('chain.artifact.findingsSummary', { n: s.total }));
+    if (s.kind === 'findings')
+      summaryParts.push(t('chain.artifact.findingsSummary', { n: s.total }));
     else if (s.kind === 'brief-card') summaryParts.push(t('chain.artifact.briefSummary'));
-    else if (s.kind === 'route-decision') summaryParts.push(t('chain.artifact.routeSummary', { decision: s.decision }));
-    else if (s.kind === 'items') summaryParts.push(t('chain.artifact.itemsSummary', { label: s.label, n: s.total }));
+    else if (s.kind === 'route-decision')
+      summaryParts.push(t('chain.artifact.routeSummary', { decision: s.decision }));
+    else if (s.kind === 'items')
+      summaryParts.push(t('chain.artifact.itemsSummary', { label: s.label, n: s.total }));
+    else if (s.kind === 'line') {
+      summaryParts.push(
+        entry.status === 'error' || entry.status === 'blocked'
+          ? t('enhancedRuntime.actions.openDetails')
+          : t('chain.artifact.lineTitle'),
+      );
+    }
   }
 
   const hasDetail =
-    (tier === 'writer' && (reasoningChars > 0 || entry.tools.length > 0 || liveProse !== null))
-    || (tier === 'analysis' && (reasoningChars > 0 || entry.summary !== undefined))
-    || (tier === 'quick' && entry.summary?.kind === 'brief-card');
+    (tier === 'writer' && (reasoningChars > 0 || entry.tools.length > 0 || liveProse !== null)) ||
+    (tier === 'analysis' && (reasoningChars > 0 || entry.summary !== undefined)) ||
+    (tier === 'quick' && entry.summary?.kind === 'brief-card');
+
+  if (hasDetail && summaryParts.length === 0) {
+    summaryParts.push(t('enhancedRuntime.actions.openDetails'));
+  }
 
   return (
     <div
@@ -324,18 +393,25 @@ function NodeRow({ entry, tier, entries, entryIndex, endFallback, liveProse }: N
       data-node-status={entry.status}
       data-node-tier={tier}
     >
-      <span className="writing-node-pip" aria-hidden="true" />
+      <span className="writing-node-pip closure-writing-pip" aria-hidden="true" />
       <div className="writing-node-row">
-        {catalog ? <span className="material-symbols-outlined writing-node-icon" aria-hidden="true">{catalog.icon}</span> : null}
+        {catalog ? <ChainNodeIcon name={catalog.icon} className="writing-node-icon" /> : null}
         <span className="writing-node-name">{nodeDisplayName(entry.nodeId, t)}</span>
         {inlineMeta ? <span className="writing-node-meta">{inlineMeta}</span> : null}
         <span className="writing-node-right">
-          {chip ? <span className={`writing-verdict writing-verdict--${chip.tone}`}>{chip.text}</span> : null}
-          {duration > 0 ? <span className="writing-node-time">{formatNodeDuration(duration)}</span> : null}
+          {chip ? (
+            <span className={`writing-verdict writing-verdict--${chip.tone}`}>{chip.text}</span>
+          ) : null}
+          {duration > 0 ? (
+            <span className="writing-node-time">{formatNodeDuration(duration)}</span>
+          ) : null}
         </span>
       </div>
       {hasDetail ? (
-        <Fold defaultOpen={running} summary={<span className="writing-fold-parts">{summaryParts.join(' ｜ ')}</span>}>
+        <Fold
+          defaultOpen={running}
+          summary={<span className="writing-fold-parts">{summaryParts.join(' ｜ ')}</span>}
+        >
           <div className="writing-node-detail">
             {tier !== 'quick' && reasoningGroups.length > 0 ? (
               <div className="writing-sub-block">
@@ -357,7 +433,9 @@ function NodeRow({ entry, tier, entries, entryIndex, endFallback, liveProse }: N
               <ProseStream streamText={liveProse.text} streaming={liveProse.streaming} />
             ) : null}
             {tier === 'analysis' && entry.summary ? <ArtifactCard summary={entry.summary} /> : null}
-            {tier === 'quick' && entry.summary?.kind === 'brief-card' ? <ArtifactCard summary={entry.summary} /> : null}
+            {tier === 'quick' && entry.summary?.kind === 'brief-card' ? (
+              <ArtifactCard summary={entry.summary} />
+            ) : null}
           </div>
         </Fold>
       ) : null}
@@ -370,10 +448,14 @@ function PendingNodeRow({ nodeId }: { nodeId: string }) {
   const { t } = useI18n(resolvedLocale);
   const catalog = nodeCatalogEntry(nodeId);
   return (
-    <div className="writing-node writing-node--pending" data-node-id={nodeId} data-node-status="pending">
-      <span className="writing-node-pip" aria-hidden="true" />
+    <div
+      className="writing-node writing-node--pending"
+      data-node-id={nodeId}
+      data-node-status="pending"
+    >
+      <span className="writing-node-pip closure-writing-pip" aria-hidden="true" />
       <div className="writing-node-row">
-        {catalog ? <span className="material-symbols-outlined writing-node-icon" aria-hidden="true">{catalog.icon}</span> : null}
+        {catalog ? <ChainNodeIcon name={catalog.icon} className="writing-node-icon" /> : null}
         <span className="writing-node-name">{nodeDisplayName(nodeId, t)}</span>
       </div>
     </div>
@@ -416,11 +498,19 @@ function LapBlock({ lap, children }: { lap: TimelineLap; children: ReactNode }) 
   const rd = lap.routeDecision;
   const summary = rd
     ? rd.reason
-      ? t('chain.lap.summaryWithReason', { count: lap.entries.length, decision: rd.decision, reason: rd.reason })
+      ? t('chain.lap.summaryWithReason', {
+          count: lap.entries.length,
+          decision: rd.decision,
+          reason: rd.reason,
+        })
       : t('chain.lap.summary', { count: lap.entries.length, decision: rd.decision })
     : t('chain.lap.summary', { count: lap.entries.length, decision: '—' });
   return (
-    <div className="writing-lap writing-lap--history" data-timeline-lap={lap.index} data-lap-state="historical">
+    <div
+      className="writing-lap writing-lap--history"
+      data-timeline-lap={lap.index}
+      data-lap-state="historical"
+    >
       <Fold
         defaultOpen={false}
         summary={
@@ -459,10 +549,15 @@ export function ChainTimelineFeed({ timeline, run, now: nowProp }: FeedProps) {
 
   const entries = timeline?.entries ?? EMPTY_TIMELINE_ENTRIES;
   // 三段恒出块（空 entries = 全目录灰预览——「跑到哪亮到哪」的全貌）。
-  const blocks = useMemo<TimelineFeedBlock[]>(() => projectTimelineFeed(entries), [entries]);
+  const blocks = useMemo<TimelineFeedBlock[]>(
+    () => projectTimelineFeed(entries, run?.totalNodeCount),
+    [entries, run?.totalNodeCount],
+  );
 
   // 终态停表参照（末条 entry 耗时不随墙钟无限生长）。
-  const terminal = run !== undefined && (run.status === 'completed' || run.status === 'error' || run.status === 'aborted');
+  const terminal =
+    run !== undefined &&
+    (run.status === 'completed' || run.status === 'error' || run.status === 'aborted');
   const endFallback = terminal ? run.updatedAt : now;
 
   // entry → 全 feed 下标（耗时区间投影用；引用同一数组元素，Map 键 = 对象恒等）。
@@ -481,12 +576,13 @@ export function ChainTimelineFeed({ timeline, run, now: nowProp }: FeedProps) {
   }, [entries]);
   const liveProseFor = (entry: TimelineNodeEntry): { text: string; streaming: boolean } | null => {
     if (
-      run === undefined
-      || entry !== lastWriterEntry
-      || run.streamNodeId !== 'draft-writer-agent'
-      || !(run.streaming || run.status === 'aborted' || run.status === 'error')
-      || run.streamText === ''
-    ) return null;
+      run === undefined ||
+      entry !== lastWriterEntry ||
+      run.streamNodeId !== 'draft-writer-agent' ||
+      !(run.streaming || run.status === 'aborted' || run.status === 'error') ||
+      run.streamText === ''
+    )
+      return null;
     return { text: run.streamText, streaming: run.streaming };
   };
 
@@ -552,7 +648,14 @@ type MetaBarProps = {
   enterReview?: { label: string; onClick: () => void } | null;
 };
 
-export function ChainRunMetaBar({ run, timeline, chapterTitle, modelChip, now: nowProp, enterReview }: MetaBarProps) {
+export function ChainRunMetaBar({
+  run,
+  timeline,
+  chapterTitle,
+  modelChip,
+  now: nowProp,
+  enterReview,
+}: MetaBarProps) {
   const resolvedLocale = useAppStore((s) => s.resolvedLocale);
   const { t } = useI18n(resolvedLocale);
   const [tickNow, setTickNow] = useState(() => Date.now());
@@ -564,8 +667,19 @@ export function ChainRunMetaBar({ run, timeline, chapterTitle, modelChip, now: n
     return () => clearInterval(timer);
   }, [running]);
   const now = nowProp ?? tickNow;
+  const terminal = status === 'completed' || status === 'error' || status === 'aborted';
+  const elapsedEnd = terminal && run !== undefined ? run.updatedAt : now;
 
   const meta = useMemo(() => projectTimelineFeedMeta(timeline?.entries ?? []), [timeline]);
+  const syncMode = useMemo(() => {
+    const ids: Array<string | null | undefined> = [];
+    for (const e of timeline?.entries ?? EMPTY_TIMELINE_ENTRIES) ids.push(e.nodeId);
+    if (run) {
+      for (const id of run.completedNodes ?? []) ids.push(id);
+      ids.push(run.currentNodeId, run.streamNodeId, run.errorNodeId, run.failedNodeId);
+    }
+    return resolveObservedChainPostWriteMode(ids, run?.totalNodeCount);
+  }, [timeline, run]);
   const title = chapterTitle ?? t('writing.run.fallbackTitle');
 
   return (
@@ -575,7 +689,9 @@ export function ChainRunMetaBar({ run, timeline, chapterTitle, modelChip, now: n
         <span className="writing-runmeta-phase">
           {t(`chain.segment.${meta.activeSegment}`)}
           {meta.activeSegment === 'loop' && meta.currentLap !== null ? (
-            <em className="writing-runmeta-lap">· {t('chain.lap.label', { n: meta.currentLap })}</em>
+            <em className="writing-runmeta-lap">
+              · {t('chain.lap.label', { n: meta.currentLap })}
+            </em>
           ) : null}
         </span>
       ) : null}
@@ -586,13 +702,35 @@ export function ChainRunMetaBar({ run, timeline, chapterTitle, modelChip, now: n
           {t('writing.run.lapsDone', { n: meta.completedLaps })}
         </span>
       ) : null}
-      <span className={`writing-runmeta-status writing-runmeta-status--${status}`}>{t(`writing.run.status.${status}`)}</span>
+      <span className={`writing-runmeta-status writing-runmeta-status--${status}`}>
+        {t(`writing.run.status.${status}`)}
+      </span>
+      {syncMode !== null ? (
+        <Badge
+          appearance="tint"
+          color={syncMode === 'compact' ? 'informative' : 'brand'}
+          size="small"
+          shape="rounded"
+          className="writing-runmeta-sync-mode"
+          data-chain-sync-mode={syncMode}
+        >
+          {t(syncMode === 'compact' ? 'writing.run.syncModeCompact' : 'writing.run.syncModeFull')}
+        </Badge>
+      ) : null}
       {meta.startedAt !== null ? (
-        <span className="writing-runmeta-elapsed">⏱ {formatElapsed(now - meta.startedAt)}</span>
+        <span className="writing-runmeta-elapsed">
+          ⏱ {formatElapsed(elapsedEnd - meta.startedAt)}
+        </span>
       ) : null}
       {modelChip ? (
         <span className="writing-runmeta-model">
-          {modelChip.name}
+          {modelChip.name === null ? (
+            t('writing.run.modelUnknown')
+          ) : (
+            <>
+              {t('writing.run.requestedModel')} {modelChip.name}
+            </>
+          )}
           {modelChip.fallbackFrom ? (
             <span className="writing-runmeta-model-fb" title={modelChip.reason ?? undefined}>
               {t('writing.run.modelFallback', { from: modelChip.fallbackFrom })}

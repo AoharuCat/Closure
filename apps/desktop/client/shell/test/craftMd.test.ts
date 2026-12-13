@@ -64,7 +64,9 @@ tags: 都市, 玄幻, 科幻
 
   // ── Story 8.7 R2：frontmatter summary 透传解析（策展简述通道）──
   it('parses a curated one-line summary from frontmatter (trims surrounding whitespace)', () => {
-    const { frontmatter } = parseCraftMd(`---\ncraft_type: shuangdian\nsummary: 爽点先抑后扬的节奏手册  \n---\n# b`);
+    const { frontmatter } = parseCraftMd(
+      `---\ncraft_type: shuangdian\nsummary: 爽点先抑后扬的节奏手册  \n---\n# b`,
+    );
     expect(frontmatter.summary).toBe('爽点先抑后扬的节奏手册');
   });
 

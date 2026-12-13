@@ -1,19 +1,54 @@
 /**
  * Chapter tool handlers — chapter_list, chapter_read, chapter_write
  */
-import { existsSync, readFileSync, mkdirSync, readdirSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import path from 'node:path';
-import { assertWithinProject } from '../pathGuard';
-import { notifyUI } from '../toolNotify';
-import { snapshotToLocalHistory } from '../../fs/localHistory';
+import { createHash } from 'node:crypto';
+import {
+  assertNotInternalProjectMetadataPath,
+  assertStrictlyInside,
+  assertWithinProject,
+  assertWritableSafePath,
+} from '../pathGuard';
+import {
+  assertChapterWritableOnTrack,
+  commitChapterWriteUnlocked,
+} from '../../fs/chapterCommitKernel';
 import type { ToolHandler } from './types';
-import { atomicWriteFileSync } from '@orison/shared-contracts/fs/atomicWrite';
-import { preserveChapterFrontmatter, resolveChapterIdForEpisode } from '@orison/shared-contracts';
+import {
+  formatChapterDisplayLabel,
+  normalizeChapterIdParam,
+  preserveChapterFrontmatter,
+  resolveChapterIdForEpisode,
+  shouldExcludeChapterFromTrack,
+  stripChapterFrontmatter,
+} from '@closure/shared-contracts';
 import { getProject } from '../../db/projectRepository';
 import { listChapterSummaries } from '../../db/worldStateRepository';
 import { readChapterSource } from '../../db/chapterChunkIndexer';
-import { degradeMentionLedgerForChapterFile } from '../../db/mentionLedgerDegrade';
+import { readNativeConsumedFile } from '../../runtime/nativeConsumedFiles';
+import { effectApplied } from './effectEvidence';
 import { getLogger } from '../../logger';
+import { isProjectLockHeld, withProjectLock } from '../../fs/projectWriteLock';
+import {
+  assertNativeChapterSourceCurrent,
+  nativeChapterCandidateMutation,
+  readNativeChapterProjectDocumentWithSha,
+} from '../../runtime/nativeChapterSourceReceipt';
+import { extractChapterH1Title } from '../chapterTitleSync';
+import {
+  buildProjectChapterTrackMap,
+  readProjectChapterTrackMetadata,
+  resolveProjectEffectiveRatingTrack,
+} from '../showcaseExecutionPolicy';
+import {
+  hasRestrictedFrontmatterDocument,
+  isRestrictedAdultRelativePath,
+  stripRestrictedTextBlocks,
+} from './restrictedBlockSanitizer';
+import { computeChapterGateFromReadContext } from './closureHandlers';
+import { enrichFactsWithEpisodeRefs } from '../../db/narrativeReadQualification';
+import { readReadContextProjectFacts } from '../../runtime/piDurable/readContextProjectFacts';
 
 const CHAPTERS_DIR = 'chapters';
 
@@ -35,7 +70,10 @@ interface ChapterLineEnrichment {
 }
 
 /** storyTime 窗格式化：闭区间 `${start}-${end}`；单点/半缺退单值；全缺 → null。 */
-function formatStoryTimeWindow(start: number | null | undefined, end: number | null | undefined): string | null {
+function formatStoryTimeWindow(
+  start: number | null | undefined,
+  end: number | null | undefined,
+): string | null {
   const s = typeof start === 'number' && Number.isFinite(start) ? start : null;
   const e = typeof end === 'number' && Number.isFinite(end) ? end : null;
   if (s !== null && e !== null) return s === e ? `${s}` : `${s}-${e}`;
@@ -58,7 +96,9 @@ export function composeChapterCatalogLine(
     enrich.storyTimeWindow !== null ? `${base}（storyTime ${enrich.storyTimeWindow}）` : base;
   if (enrich.synopsis === undefined) return withWindow;
   // 窗后紧跟 —（design §4.1 格式 `标题（storyTime 窗）— 梗概`）；无窗时用空格隔开。
-  return enrich.storyTimeWindow !== null ? `${withWindow}— ${enrich.synopsis}` : `${base} — ${enrich.synopsis}`;
+  return enrich.storyTimeWindow !== null
+    ? `${withWindow}— ${enrich.synopsis}`
+    : `${base} — ${enrich.synopsis}`;
 }
 
 /** content_file（相对路径）→ 章文件 stem（chapters/ 目录 listing 的 key 形态）。 */
@@ -76,7 +116,9 @@ function stemOfContentFile(contentFile: string): string {
  * （episode.index 重复等数据歧义）先到先得跳过（目录行显示增强，歧义宁缺毋错）。
  * 读路径零持久化副作用（纯读 project.yaml + closure_chapter_summary）。
  */
-async function loadChapterListEnrichment(projectDir: string): Promise<Map<string, ChapterLineEnrichment>> {
+async function loadChapterListEnrichment(
+  projectDir: string,
+): Promise<Map<string, ChapterLineEnrichment>> {
   const empty = new Map<string, ChapterLineEnrichment>();
   try {
     const projectId = getProject(path.resolve(projectDir))?.projectId;
@@ -85,7 +127,7 @@ async function loadChapterListEnrichment(projectDir: string): Promise<Map<string
     const summaries = listChapterSummaries(projectId);
     if (summaries.length === 0) return empty;
 
-    const { loadProject } = await import('@orison/desktop-local-bff');
+    const { loadProject } = await import('../../sync');
     const doc = (await loadProject(projectDir)) as Record<string, unknown> | null;
     if (doc === null) return empty;
 
@@ -96,12 +138,20 @@ async function loadChapterListEnrichment(projectDir: string): Promise<Map<string
     if (!Array.isArray(rawEpisodes) || !Array.isArray(rawChapters)) return empty;
     const episodes = rawEpisodes
       .map((ep) => ep as { id?: unknown; index?: unknown })
-      .filter((ep): ep is { id: string; index: number } => typeof ep.id === 'string' && typeof ep.index === 'number');
+      .filter(
+        (ep): ep is { id: string; index: number } =>
+          typeof ep.id === 'string' && typeof ep.index === 'number',
+      );
     const chapters = rawChapters
       .map((ch) => ch as { id?: unknown; sort_order?: unknown; sections?: unknown })
       .filter(
-        (ch): ch is { id: string; sort_order?: number; sections?: Array<{ content_file?: unknown }> } =>
-          typeof ch.id === 'string',
+        (
+          ch,
+        ): ch is {
+          id: string;
+          sort_order?: number;
+          sections?: Array<{ content_file?: unknown }>;
+        } => typeof ch.id === 'string',
       );
 
     // episodeId → 章摘要（同 id 多行 last-wins 不发生——PK 唯一；防御取首行）。
@@ -122,8 +172,13 @@ async function loadChapterListEnrichment(projectDir: string): Promise<Map<string
       const summary = summaryByEpisode.get(episode.id);
       if (summary === undefined) continue;
       enrichment.set(stem, {
-        storyTimeWindow: formatStoryTimeWindow(summary.summary?.storyTimeStart, summary.storyTimeEnd),
-        ...(typeof summary.summary?.synopsis === 'string' ? { synopsis: summary.summary.synopsis } : {}),
+        storyTimeWindow: formatStoryTimeWindow(
+          summary.summary?.storyTimeStart,
+          summary.storyTimeEnd,
+        ),
+        ...(typeof summary.summary?.synopsis === 'string'
+          ? { synopsis: summary.summary.synopsis }
+          : {}),
       });
     }
     return enrichment;
@@ -144,108 +199,377 @@ async function loadChapterListEnrichment(projectDir: string): Promise<Map<string
  * ——不猜测序号语义（mirror agent 侧 write-chapter `formatStorySyncChapterLabel` 的
  * CR-08-16-010 纪律：非模板形态不硬套模板）。
  */
-function chapterOrdinalLabel(chapterId: string): string {
-  const m = /^ch-(\d+)$/.exec(chapterId);
-  return m ? String(Number(m[1])) : chapterId;
+/**
+ * BUG-P2-05 / P2-3: 复用 `@closure/shared-contracts` 单源 `formatChapterDisplayLabel`，
+ * 避免对 `第02章`/`第01回`/`序章` 拼出重复量词；`ch-0003` 仍渲染为「第 3 章」。
+ */
+function formatChapterWrittenHeading(chapterId: string): string {
+  return formatChapterDisplayLabel(chapterId);
 }
 
-export const chapterListHandler: ToolHandler = async ({ projectDir }) => {
+export const chapterListHandler: ToolHandler = async ({ projectDir, readContext }) => {
   const dir = path.join(projectDir, CHAPTERS_DIR);
-  if (!existsSync(dir)) return { title: 'chapter_list', output: '尚未创建章节目录（还没有任何章节）。', metadata: { count: 0 } };
+  if (!existsSync(dir))
+    return {
+      title: 'chapter_list',
+      output: '尚未创建章节目录（还没有任何章节）。',
+      metadata: { count: 0 },
+    };
 
-  const files = readdirSync(dir).filter((f) => f.endsWith('.md')).sort();
-  const enrichment = await loadChapterListEnrichment(projectDir);
-  const summaries = files.map((f) => {
-    const content = readFileSync(path.join(dir, f), 'utf-8');
-    const firstLine = (content.split('\n')[0] || f).replace(/^#+\s*/, '');
+  const allFiles = readdirSync(dir)
+    .filter((f) => f.endsWith('.md'))
+    .sort();
+  if (readContext) {
+    if (readContext.pov.kind === 'character') {
+      return {
+        title: 'chapter_list',
+        output: '当前阅读范围（角色视角）不支持列举全书章节目录。',
+        metadata: {
+          count: 0,
+          filteredCount: allFiles.length,
+          reason: 'read-context-character-unverified',
+        },
+      };
+    }
+    if (readContext.h.kind === 'whole-book-author-plan' && readContext.pov.kind !== 'author') {
+      return {
+        title: 'chapter_list',
+        output: '整书章节目录仅支持作者视角读取。',
+        metadata: {
+          count: 0,
+          filteredCount: allFiles.length,
+          reason: 'author-plan-scope-required',
+        },
+      };
+    }
+  }
+
+  const ratingTrack = resolveProjectEffectiveRatingTrack(projectDir, { readContext });
+  const chapterTrackMap = !ratingTrack.allowAdult
+    ? buildProjectChapterTrackMap(projectDir)
+    : undefined;
+  const gate = readContext
+    ? computeChapterGateFromReadContext(
+        readContext,
+        enrichFactsWithEpisodeRefs(projectDir, readReadContextProjectFacts(projectDir)) ?? {
+          episodeOutlines: undefined,
+          novelChapters: undefined,
+        },
+        {
+          projectDir,
+          effectiveRatingTrack: ratingTrack.track,
+          ...(chapterTrackMap ? { chapterTrackMap } : {}),
+        },
+      )
+    : undefined;
+  const allowedSet =
+    gate?.allowedChapterIds !== undefined ? new Set(gate.allowedChapterIds) : undefined;
+
+  const visibleEntries: Array<{ file: string; stem: string; content: string }> = [];
+  let filteredCount = 0;
+  for (const f of allFiles) {
     // stem = 文件名去 .md（chapter_read/chapter_write 的 chapterId 形态，现状注释）。
     const stem = f.endsWith('.md') ? f.slice(0, -3) : f;
+    const chapterMeta = !ratingTrack.allowAdult
+      ? (chapterTrackMap?.get(stem) ?? readProjectChapterTrackMetadata(projectDir, stem))
+      : undefined;
+    if (
+      !ratingTrack.allowAdult &&
+      (shouldExcludeChapterFromTrack(chapterMeta, ratingTrack.track) ||
+        isRestrictedAdultRelativePath(`${CHAPTERS_DIR}/${f}`))
+    ) {
+      filteredCount += 1;
+      continue;
+    }
+    if (allowedSet !== undefined && !allowedSet.has(stem)) {
+      filteredCount += 1;
+      continue;
+    }
+    const content = readFileSync(path.join(dir, f), 'utf-8');
+    if (
+      !ratingTrack.allowAdult &&
+      hasRestrictedFrontmatterDocument(content, { stripAuthorOnly: false, stripAdultOnly: true })
+    ) {
+      filteredCount += 1;
+      continue;
+    }
+    visibleEntries.push({ file: f, stem, content });
+  }
+
+  if (visibleEntries.length === 0 && filteredCount > 0) {
+    return {
+      title: 'chapter_list',
+      output: '当前阅读范围或分级轨道下暂无可显示的章节。',
+      metadata: { count: 0, filteredCount },
+    };
+  }
+
+  const enrichment = await loadChapterListEnrichment(projectDir);
+  const summaries = visibleEntries.map(({ file: f, stem, content }) => {
+    const body = stripChapterFrontmatter(content);
+    const firstNonEmptyLine = body.split(/\r?\n/).find((line) => line.trim().length > 0);
+    const firstLine =
+      extractChapterH1Title(content) ?? (firstNonEmptyLine || f).trim().replace(/^#+\s*/, '');
     return composeChapterCatalogLine(f, firstLine, enrichment.get(stem));
   });
 
   return {
     title: 'chapter_list',
     output: summaries.join('\n'),
-    metadata: { count: files.length },
+    metadata: {
+      count: visibleEntries.length,
+      ...(filteredCount > 0 ? { filteredCount } : {}),
+    },
   };
 };
 
-export const chapterReadHandler: ToolHandler = async ({ params, projectDir }) => {
-  const { chapterId } = params as { chapterId: string };
+export const chapterReadHandler: ToolHandler = async ({ params, projectDir, readContext }) => {
+  const native = await assertNativeChapterSourceCurrent(projectDir);
+  const rawChapterId = (params as { chapterId: string }).chapterId;
+  const chapterId = normalizeChapterIdParam(String(rawChapterId ?? ''));
   const filePath = path.join(projectDir, CHAPTERS_DIR, `${chapterId}.md`);
   assertWithinProject(projectDir, filePath);
+
+  const ratingTrack = resolveProjectEffectiveRatingTrack(projectDir, { readContext });
+  if (!ratingTrack.allowAdult) {
+    const chapterMeta = readProjectChapterTrackMetadata(projectDir, chapterId);
+    if (
+      shouldExcludeChapterFromTrack(chapterMeta, ratingTrack.track) ||
+      isRestrictedAdultRelativePath(`${CHAPTERS_DIR}/${chapterId}.md`)
+    ) {
+      throw new Error(`未找到章节：${chapterId}`);
+    }
+  }
+
   if (!existsSync(filePath)) throw new Error(`未找到章节：${chapterId}`);
 
   // E6（CR 2026-08-20）：读走 readChapterSource（BOM strip + CRLF→LF 归一）——与 chunk 索引器的
   // 分块基准**同一字符串**。此前裸 readFileSync 使 Windows 外部编辑器写的 CRLF/BOM 章在
   // chapter_read 输出与 chunk charSpan 基准间错位（段级出处锚对不上 LLM 看到的文本）。读取竞态
   //（existsSync 后文件消失）由 undefined 分支兜回同款 not-found 错。
-  const content = readChapterSource(projectDir, chapterId);
+  let sourceRead:
+    | {
+        version: 2;
+        chapterId: string;
+        relativePath: string;
+        sha256: string;
+        source: import('@closure/shared-contracts').PiNativeConsumedFileState;
+      }
+    | undefined;
+  const content = readChapterSource(projectDir, chapterId, (bytes, source) => {
+    sourceRead = {
+      version: 2,
+      chapterId,
+      relativePath: `${CHAPTERS_DIR}/${chapterId}.md`,
+      sha256: createHash('sha256').update(bytes).digest('hex'),
+      source,
+    };
+  });
   if (content === undefined) throw new Error(`未找到章节：${chapterId}`);
+  if (
+    !ratingTrack.allowAdult &&
+    hasRestrictedFrontmatterDocument(content, { stripAuthorOnly: false, stripAdultOnly: true })
+  ) {
+    throw new Error(`未找到章节：${chapterId}`);
+  }
+  let deliveredContent = content;
+  if (!ratingTrack.allowAdult) {
+    const stripped = stripRestrictedTextBlocks(content, {
+      stripAuthorOnly: false,
+      stripAdultOnly: true,
+    });
+    if (stripped !== content.replace(/\n{3,}/g, '\n\n').trim()) {
+      deliveredContent = stripped;
+    }
+  }
   return {
     title: `chapter: ${chapterId}`,
-    output: content,
+    output: deliveredContent,
+    metadata: {
+      nativeChapterSourceRead: sourceRead,
+      ...(native?.toolId === 'chapter_read'
+        ? {
+            nativeLeafDisposition: {
+              status: 'confirmed',
+              evidence: {
+                kind: 'native-chapter-source-read',
+                version: 1,
+                operation: native.operation,
+                occurrenceKey: native.occurrenceKey,
+                toolId: native.toolId,
+                paramsHash: native.paramsHash,
+                manifestRevision: native.manifestRevision,
+                read: sourceRead,
+                delivered: {
+                  sha256: createHash('sha256').update(deliveredContent, 'utf8').digest('hex'),
+                  bytes: Buffer.byteLength(deliveredContent, 'utf8'),
+                },
+              },
+            },
+          }
+        : {}),
+    },
   };
 };
 
-export const chapterWriteHandler: ToolHandler = async ({ params, projectDir }) => {
-  const { chapterId, content } = params as { chapterId: string; content: string };
-  const dir = path.join(projectDir, CHAPTERS_DIR);
-  if (!existsSync(dir)) mkdirSync(dir, { recursive: true });
-
-  const filePath = path.join(dir, `${chapterId}.md`);
-  assertWithinProject(projectDir, filePath);
-
-  // Snapshot the pre-write content so suggest-mode "reject" can restore it
-  // (the tool writes to disk now; the diff is reviewed afterwards). null marks
-  // a brand-new file, which reject should delete rather than blank out.
-  const existedBefore = existsSync(filePath);
-  const previousContent = existedBefore ? readFileSync(filePath, 'utf-8') : null;
-
-  // #107 check 批补缝（dogfood R2）：body-only 覆写不得抹掉登记载体 frontmatter——#107 后
-  // 章文件 frontmatter `order:` 是磁盘派生排序键，而本 handler 的 body-only 写入方
-  // （auto_revise splice / targeted-revision 正文）整体覆盖会把已注册章的 order 物理删掉 →
-  // 派生重排错位。旧文件有 frontmatter 且新内容无 → 原样回拼（全形态写入——#107 自动建章——
-  // 自带 frontmatter 不受影响；body-only 旧文件零行为变化）。规则单源见 shared-contracts
-  // preserveChapterFrontmatter（与 local-bff accept 两写点同一 invariant：「保存即丢 order」不得发生）。
-  const effectiveContent = preserveChapterFrontmatter(previousContent, content);
-
-  if (existedBefore) {
-    const existing = previousContent as string;
-    if (existing === effectiveContent) {
-      const wordCount = effectiveContent.replace(/\s+/g, '').length;
-      return {
-        title: `chapter_write: ${chapterId}`,
-        output: `第 ${chapterOrdinalLabel(chapterId)} 章内容已是最新（约 ${wordCount} 字），无需改动——可以继续下一章了。`,
-        metadata: { wordCount, previousContent, existedBefore },
-      };
+export const chapterWriteHandler: ToolHandler = async ({ params, projectDir, readContext }) => {
+  const write = async () => {
+    const native = await assertNativeChapterSourceCurrent(projectDir);
+    const { chapterId: rawChapterId, content } = params as { chapterId: string; content: string };
+    const rawIdStr = String(rawChapterId ?? '');
+    const chapterId = normalizeChapterIdParam(rawIdStr);
+    if (
+      !chapterId ||
+      chapterId === '.' ||
+      /[\\/]|\.\.|[:\x00-\x1f\x7f]|[. ]$/.test(rawIdStr) ||
+      /[\\/]|\.\.|[:\x00-\x1f\x7f]|[. ]$/.test(chapterId)
+    ) {
+      throw new Error(`invalid-chapter-id: 非法章节标识「${rawIdStr}」`);
     }
-  }
+    const dir = path.join(projectDir, CHAPTERS_DIR);
 
-  // Agent chapter rewrites are the highest-risk overwrite path — snapshot first.
-  snapshotToLocalHistory(projectDir, filePath, effectiveContent);
-  atomicWriteFileSync(filePath, effectiveContent, 'utf-8');
-  // Notify both chapter-level listeners (word count) and file-level listeners
-  // (open-tab reload). Without file:changed, an editor showing this chapter
-  // won't refresh until manually closed and reopened (issue #4). Path is
-  // project-relative, matching writeFileHandler's convention.
-  notifyUI({ type: 'chapter:changed', projectPath: projectDir, chapterId });
-  notifyUI({ type: 'file:changed', projectPath: projectDir, path: `${CHAPTERS_DIR}/${chapterId}.md` });
-  // Story 8.7 BMad CR-001：章正文被重写 → mention 账 best-effort 降档（对话侧修订失效语义，
-  // design §2.3；永不抛不阻写盘——账失败可下次重收）。幂等：链内 targeted-revision 已降档的章
-  // （7.4 splice 落盘经此）再触发为 no-op。
-  await degradeMentionLedgerForChapterFile(projectDir, chapterId);
-  const wordCount = effectiveContent.replace(/\s+/g, '').length;
-  return {
-    title: `chapter_write: ${chapterId}`,
-    output: `第 ${chapterOrdinalLabel(chapterId)} 章已写入并保存（约 ${wordCount} 字），可以继续下一章了。`,
-    metadata: { wordCount, previousContent, existedBefore },
+    const filePath = path.join(dir, `${chapterId}.md`);
+    assertWithinProject(projectDir, filePath);
+    assertStrictlyInside(dir, filePath);
+    assertWritableSafePath(filePath);
+    assertNotInternalProjectMetadataPath(filePath, projectDir);
+
+    // Snapshot the pre-write content so suggest-mode "reject" can restore it
+    // (the tool writes to disk now; the diff is reviewed afterwards). null marks
+    // a brand-new file, which reject should delete rather than blank out.
+    const existedBefore = existsSync(filePath);
+    const beforeFile =
+      native === undefined ? undefined : readNativeConsumedFile(filePath, projectDir);
+    const beforeFileBytes =
+      beforeFile === undefined ? (existedBefore ? readFileSync(filePath) : null) : beforeFile.bytes;
+    const previousContent = beforeFileBytes === null ? null : beforeFileBytes.toString('utf-8');
+
+    // Preserve existing YAML frontmatter (`order:` etc.) when body-only overwrite arrives.
+    const effectiveContent = preserveChapterFrontmatter(previousContent, content);
+    const trackDecision = await assertChapterWritableOnTrack({
+      projectPath: projectDir,
+      chapterId,
+      relativePath: `${CHAPTERS_DIR}/${chapterId}.md`,
+      absPath: filePath,
+      existingContent: previousContent,
+      incomingContent: effectiveContent,
+      readContext,
+      checkInlineAdultContent: true,
+    });
+    const safePreviousContent =
+      !trackDecision.allowAdult && typeof previousContent === 'string'
+        ? stripRestrictedTextBlocks(previousContent, {
+            stripAuthorOnly: false,
+            stripAdultOnly: true,
+          })
+        : previousContent;
+    const beforeDocument =
+      native === undefined ? undefined : readNativeChapterProjectDocumentWithSha(projectDir);
+    const beforeProject = beforeDocument?.doc;
+
+    if (existedBefore) {
+      const existing = previousContent as string;
+      if (existing === effectiveContent) {
+        const wordCount = effectiveContent.replace(/\s+/g, '').length;
+        return {
+          title: `chapter_write: ${chapterId}`,
+          output: `${formatChapterWrittenHeading(chapterId)}内容已是最新（约 ${wordCount} 字），无需改动——可以继续下一章了。`,
+          metadata: {
+            wordCount,
+            previousContent: safePreviousContent,
+            existedBefore,
+            ...(native?.toolId === 'chapter_write'
+              ? {
+                  nativeLeafDisposition: {
+                    status: 'failed-no-effect',
+                    evidence: {
+                      kind: 'native-tool-no-effect',
+                      operation: native.operation,
+                      occurrenceKey: native.occurrenceKey,
+                      toolId: native.toolId,
+                      paramsHash: native.paramsHash,
+                      manifestRevision: native.manifestRevision,
+                    },
+                  },
+                }
+              : {}),
+          },
+        };
+      }
+    }
+
+    let mutation: ReturnType<typeof nativeChapterCandidateMutation> | undefined;
+    await commitChapterWriteUnlocked({
+      projectPath: projectDir,
+      chapterId,
+      relativePath: `${CHAPTERS_DIR}/${chapterId}.md`,
+      absPath: filePath,
+      existingContent: previousContent,
+      incomingContent: effectiveContent,
+      mode: 'agent_write',
+      reason: `chapter_write:${chapterId}`,
+      preserveFrontmatter: false,
+      skipTrackCheck: true,
+      swipePostSource: 'revised',
+      beforeDiskWrite: () => {
+        native?.markEffectStarted();
+      },
+      afterMetaAndStaleSynced: async () => {
+        const afterDocument =
+          beforeDocument === undefined
+            ? undefined
+            : readNativeChapterProjectDocumentWithSha(projectDir);
+        const afterFile =
+          beforeProject === undefined ? undefined : readNativeConsumedFile(filePath, projectDir);
+        if (
+          afterFile !== undefined &&
+          (afterFile.bytes === null ||
+            !afterFile.bytes.equals(Buffer.from(effectiveContent, 'utf8')))
+        )
+          throw new Error('native-chapter-source-written-file-mismatch');
+        mutation =
+          beforeProject === undefined
+            ? undefined
+            : nativeChapterCandidateMutation({
+                chapterId,
+                relativePath: `${CHAPTERS_DIR}/${chapterId}.md`,
+                before: {
+                  project: beforeProject,
+                  fileBytes: beforeFileBytes,
+                  ...(beforeFile ? { fileSource: beforeFile.source } : {}),
+                },
+                after: {
+                  project: afterDocument!.doc,
+                  fileBytes: afterFile?.bytes ?? readFileSync(filePath),
+                  ...(afterFile ? { fileSource: afterFile.source } : {}),
+                },
+                document: { before: beforeDocument!, after: afterDocument! },
+              });
+        if (mutation !== undefined) await native?.recordSourceMutation(mutation);
+      },
+    });
+    const wordCount = effectiveContent.replace(/\s+/g, '').length;
+    return {
+      title: `chapter_write: ${chapterId}`,
+      output: `${formatChapterWrittenHeading(chapterId)}已写入并保存（约 ${wordCount} 字），可以继续下一章了。`,
+      metadata: {
+        wordCount,
+        previousContent: safePreviousContent,
+        existedBefore,
+        ...(mutation === undefined ? {} : { nativeChapterSourceMutation: mutation }),
+      },
+      ...effectApplied('chapter_write'),
+    };
   };
+  return isProjectLockHeld(projectDir) ? write() : withProjectLock(projectDir, write);
 };
 
 export const rewritePassageHandler: ToolHandler = async ({ params }) => {
   const { chapterId, filePath, originalText, replacement } = params as {
-    chapterId?: string; filePath?: string; originalText: string; replacement: string;
+    chapterId?: string;
+    filePath?: string;
+    originalText: string;
+    replacement: string;
   };
   return {
     title: 'rewrite_passage',

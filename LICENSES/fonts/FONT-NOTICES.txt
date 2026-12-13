@@ -1,0 +1,115 @@
+Closure bundled fonts: upstream embedded notices
+===============================================
+
+All font software is distributed under SIL Open Font License 1.1.
+Complete upstream license files and Google Sans trademark terms are in this directory.
+Name-table text below is copied verbatim from the selected original fonts.
+Upstream notices are preserved even where copyright headers differ.
+Closure converts the complete TTFs to WOFF2; no glyph subsetting, renaming,
+axis instancing, outline edits, or layout/metric changes are performed.
+Noto's empty digital-signature table is omitted by the WOFF2 encoder.
+Noto Sans SC retains the entire upstream SC regional font, not the full CJK collection.
+
+google-sans.woff2 — Google Sans 14.000 (normal)
+------------------------------------------------------------------------
+Copyright (name ID 0):
+Copyright 2025 The Google Sans Project Authors (github.com/googlefonts/googlesans)
+
+Trademark (name ID 7):
+“Google” and “Google Sans” are trademarks of Google LLC.
+
+Manufacturer (name ID 8):
+Google LLC
+
+Designer (name ID 9):
+Google Sans Authors
+
+License (name ID 13):
+This Font Software is licensed under the SIL Open Font License, Version 1.1. This license is available with a FAQ at: https://openfontlicense.org
+
+License URL (name ID 14):
+https://openfontlicense.org
+
+
+google-sans-italic.woff2 — Google Sans 14.000 (italic)
+------------------------------------------------------------------------
+Copyright (name ID 0):
+Copyright 2025 The Google Sans Project Authors (github.com/googlefonts/googlesans)
+
+Trademark (name ID 7):
+“Google” and “Google Sans” are trademarks of Google LLC.
+
+Manufacturer (name ID 8):
+Google LLC
+
+Designer (name ID 9):
+Google Sans Authors
+
+License (name ID 13):
+This Font Software is licensed under the SIL Open Font License, Version 1.1. This license is available with a FAQ at: https://openfontlicense.org
+
+License URL (name ID 14):
+https://openfontlicense.org
+
+
+noto-sans-sc.woff2 — Noto Sans SC 2.004 (normal)
+------------------------------------------------------------------------
+Copyright (name ID 0):
+© 2014-2021 Adobe (http://www.adobe.com/), with Reserved Font Name 'Source'.
+
+Trademark (name ID 7):
+Source is a trademark of Adobe in the United States and/or other countries.
+
+Manufacturer (name ID 8):
+Adobe
+
+Designer (name ID 9):
+Ryoko NISHIZUKA 西塚涼子 (kana, bopomofo & ideographs); Paul D. Hunt (Latin, Greek & Cyrillic); Sandoll Communications 산돌커뮤니케이션, Soo-young JANG 장수영 & Joo-yeon KANG 강주연 (hangul elements, letters & syllables)
+
+License (name ID 13):
+This Font Software is licensed under the SIL Open Font License, Version 1.1. This Font Software is distributed on an "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied. See the SIL Open Font License for the specific language, permissions and limitations governing your use of this Font Software.
+
+License URL (name ID 14):
+http://scripts.sil.org/OFL
+
+
+google-sans-code.woff2 — Google Sans Code 7.001 (normal)
+------------------------------------------------------------------------
+Copyright (name ID 0):
+Copyright 2026 The Google Sans Code Project Authors (github.com/googlefonts/googlesans-code)
+
+Trademark (name ID 7):
+“Google”, “Google Sans” and “Google Sans Code” are trademarks of Google LLC.
+
+Manufacturer (name ID 8):
+Google LLC
+
+Designer (name ID 9):
+Google Sans Code Authors
+
+License (name ID 13):
+This Font Software is licensed under the SIL Open Font License, Version 1.1. This license is available with a FAQ at: https://openfontlicense.org
+
+License URL (name ID 14):
+https://openfontlicense.org
+
+
+google-sans-code-italic.woff2 — Google Sans Code 7.001 (italic)
+------------------------------------------------------------------------
+Copyright (name ID 0):
+Copyright 2026 The Google Sans Code Project Authors (github.com/googlefonts/googlesans-code)
+
+Trademark (name ID 7):
+“Google”, “Google Sans” and “Google Sans Code” are trademarks of Google LLC.
+
+Manufacturer (name ID 8):
+Google LLC
+
+Designer (name ID 9):
+Google Sans Code Authors
+
+License (name ID 13):
+This Font Software is licensed under the SIL Open Font License, Version 1.1. This license is available with a FAQ at: https://openfontlicense.org
+
+License URL (name ID 14):
+https://openfontlicense.org

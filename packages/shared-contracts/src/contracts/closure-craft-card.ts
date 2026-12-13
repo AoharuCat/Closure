@@ -15,7 +15,7 @@ import { z } from 'zod';
 //   转换 / 台账记账。本文件是纯 zod 契约层（零 fs/db）。
 //
 // 红线注记：
-// - **大类受控（与 craft_type 刻意相反）**：craft_type（craft-type-vocab.ts 8 类）是
+// - **大类受控（与 craft_type 刻意相反）**：craft_type（craft-type-vocab.ts 9 类）是
 //   doc 级 open string 先验非门禁；手艺卡大类是**封闭 13 类**——R2 红线「禁 LLM 自由
 //   生成类目」。schema 层 zod 单源校验（F-20：DDL 不进 CHECK，未来加大类免表重建迁移，
 //   只改本常量）；词表外命中走 pending 词目提案（term 级可增长，大类级永不自由增长）。
@@ -30,8 +30,9 @@ import { z } from 'zod';
 // expected_downstream_consumers:
 // - Story 9.7 methodology skill / brief-compiler 注入缝（epics 规划链 10.2→9.7→2.1；
 //   词目 + tags 字段即注入过滤键——write-chapter 链工具收窄 by-design，注入缝 defer 9.7）。
-// - Story 9.4 multi-review「套路陈旧」维（multi-review-agent.yaml:208 自注 defer「需查
-//   playbook 精确判」——卡 + tags + 大类的语义查询面届时即齐）。
+// - Story 9.4 multi-review「套路陈旧」判定（已接：multi-review-agent.yaml 叙事特征维
+//   trope-staleness 任务，代码侧注入 playbookRefs 对照——当前对照面是 doc 级 playbook；
+//   卡 + tags + 大类的语义查询面是后续深化通道，query_craft 同管线可查）。
 // - llmlint 反 slop 未来入口（9.4 立起后自然汇合）。
 // - W2 卡/词目 repository（closure_craft_card / closure_craft_term 表行往返——
 //   claim_json / teachings_json 列 JSON 序列化，行映射归 repository）。
@@ -69,7 +70,7 @@ export type CraftCardCategory = (typeof CRAFT_CARD_CATEGORY_VALUES)[number];
 
 /**
  * 受控大类词表（封闭 13 类——craftCardCategorySchema zod 单源校验；DDL 不进
- * CHECK，F-20）。与 CRAFT_TYPE_VOCAB（8 类 open 先验）刻意相反：条目级分类禁
+ * CHECK，F-20）。与 CRAFT_TYPE_VOCAB（9 类 open 先验）刻意相反：条目级分类禁
  * 自由生成（R2 红线），词表外主张走 pending 词目提案。
  */
 export const CRAFT_CARD_CATEGORIES: ReadonlyArray<{ value: CraftCardCategory; gloss: string }> = [
@@ -178,7 +179,8 @@ export const craftTeachingEvidenceSchema = z.object({
 
 export type CraftTeachingEvidence = z.infer<typeof craftTeachingEvidenceSchema>;
 
-export const craftTeachingSchema = z.object({
+export const craftTextTeachingSchema = z.object({
+  evidenceKind: z.literal('text').optional(),
   teachingId: z.string().regex(/^tea-[0-9a-f]{12}$/),
   materialId: z.string().regex(/^mat-[0-9a-f]{12}$/),
   materialContentHash: z.string().regex(/^sha256:[0-9a-f]{64}$/),
@@ -216,6 +218,131 @@ export const craftTeachingSchema = z.object({
   evidence: craftTeachingEvidenceSchema.optional(),
 });
 
+const craftDigest = z.string().regex(/^sha256:[0-9a-f]{64}$/);
+const craftRecipeSchema = z.object({ id: z.string().min(1), version: z.string().min(1) });
+
+/** Immutable source identity; original bytes, derived view and analysis are separate axes. */
+export const craftMediaSourceSchema = z.object({
+  kind: z.enum(['web_snapshot', 'video']),
+  sourceId: z.string().min(1),
+  revisionId: z.string().min(1),
+  originalHash: craftDigest,
+  derivedHash: craftDigest,
+  recipe: craftRecipeSchema,
+});
+export const craftMediaAnchorSchema = z.discriminatedUnion('kind', [
+  z.object({
+    kind: z.literal('web_screenshot'),
+    observationId: z.string().min(1),
+    artifactPath: z.string().min(1),
+    imageHash: craftDigest,
+    width: z.number().int().positive().optional(),
+    height: z.number().int().positive().optional(),
+    clip: z
+      .object({
+        x: z.number().nonnegative(),
+        y: z.number().nonnegative(),
+        width: z.number().positive(),
+        height: z.number().positive(),
+      })
+      .optional(),
+  }),
+  z.object({
+    kind: z.literal('video_frame'),
+    frameId: z.string().min(1),
+    sourceRevisionId: craftDigest,
+    actualMs: z.number().int().nonnegative(),
+    decodedPtsSeconds: z.number().finite(),
+    timestampBasis: z.literal('decoded-pts'),
+    artifactPath: z.string().min(1),
+    imageHash: craftDigest,
+    requestedMs: z.number().int().nonnegative().optional(),
+    width: z.number().int().positive().optional(),
+    height: z.number().int().positive().optional(),
+    crop: z
+      .object({
+        x: z.number().int().nonnegative(),
+        y: z.number().int().nonnegative(),
+        width: z.number().int().positive(),
+        height: z.number().int().positive(),
+      })
+      .optional(),
+  }),
+  z
+    .object({
+      kind: z.literal('subtitle_cues'),
+      transcriptRevisionId: craftDigest,
+      sourceByteHash: craftDigest,
+      transcriptHash: craftDigest,
+      artifactPath: z.string().min(1),
+      cueIds: z.array(z.string().min(1)).min(1),
+      startMs: z.number().int().nonnegative(),
+      endMs: z.number().int().nonnegative(),
+      calibrated: z.boolean(),
+      offsetMs: z.number().int(),
+    })
+    .refine((v) => v.endMs >= v.startMs, 'Invalid cue interval'),
+]);
+export const craftMediaEvidenceSchema = z
+  .object({
+    source: craftMediaSourceSchema,
+    analysis: z.object({
+      artifactPath: z.string().min(1),
+      artifactHash: craftDigest,
+      revisionId: z.string().min(1),
+      recipe: craftRecipeSchema,
+      claimId: z.string().min(1),
+      kind: z.literal('craft_candidate'),
+      /** These are consumed modalities, never merely produced files. */
+      actualModalities: z.array(z.enum(['screenshots', 'frames', 'subtitles'])).min(1),
+      limitations: z.array(z.string()),
+    }),
+    anchors: z.array(craftMediaAnchorSchema).min(1),
+  })
+  .superRefine((value, ctx) => {
+    for (const anchor of value.anchors) {
+      const modality =
+        anchor.kind === 'web_screenshot'
+          ? 'screenshots'
+          : anchor.kind === 'video_frame'
+            ? 'frames'
+            : 'subtitles';
+      if (
+        !value.analysis.actualModalities.includes(modality) ||
+        (value.source.kind === 'web_snapshot') !== (anchor.kind === 'web_screenshot') ||
+        (anchor.kind === 'video_frame' && anchor.sourceRevisionId !== value.source.revisionId)
+      ) {
+        ctx.addIssue({
+          code: 'custom',
+          message: 'Anchor is outside the consumed modality/source revision',
+          path: ['anchors'],
+        });
+      }
+    }
+  });
+export const craftMediaTeachingSchema = craftTextTeachingSchema
+  .omit({
+    quote: true,
+    anchor: true,
+    evidence: true,
+    evidenceKind: true,
+    originKind: true,
+    bookTitle: true,
+  })
+  .extend({
+    evidenceKind: z.literal('media'),
+    originKind: z.literal('media_analysis'),
+    /** Researcher's observation/interpretation, explicitly not a verbatim source quote. */
+    observation: z.string().min(1),
+    mediaEvidence: craftMediaEvidenceSchema,
+  })
+  .strict();
+/** Missing evidenceKind preserves legacy text rows; media never carries fictitious text coordinates. */
+export const craftTeachingSchema = z.union([craftMediaTeachingSchema, craftTextTeachingSchema]);
+export type CraftTextTeaching = z.infer<typeof craftTextTeachingSchema>;
+export type CraftMediaTeaching = z.infer<typeof craftMediaTeachingSchema>;
+export type CraftMediaEvidence = z.infer<typeof craftMediaEvidenceSchema>;
+export type CraftMediaSource = z.infer<typeof craftMediaSourceSchema>;
 export type CraftTeaching = z.infer<typeof craftTeachingSchema>;
 
 // ── 主张四件套（R3 切条判据：一个完整主张 = 主张 + 操作要点 + 适用场景 + 反例）──
@@ -240,6 +367,18 @@ export const craftClaimSchema = z.object({
 });
 
 export type CraftClaim = z.infer<typeof craftClaimSchema>;
+
+/** Media branch for the existing merge-review payload; legacy text remains a separate branch. */
+export const craftMediaMergeClaimSchema = craftMediaTeachingSchema
+  .omit({ teachingId: true, rank: true, note: true, stale: true })
+  .extend({
+    claim: craftClaimSchema,
+    category: craftCardCategorySchema,
+    termId: z.string().regex(/^term-[0-9a-f]{8}$/),
+    tags: z.array(z.string().min(1)),
+    confidence: z.number().min(0).max(1),
+  });
+export type CraftMediaMergeClaim = z.infer<typeof craftMediaMergeClaimSchema>;
 
 // ── 手艺卡（closure_craft_card 表行——条目层真相源，design §1.1）──
 
@@ -325,7 +464,10 @@ export const craftTermSchema = z.object({
   /** 词目名（中文，如「先抑后扬」）。 */
   name: z.string().min(1),
   status: craftTermStatusSchema,
-  mergedInto: z.string().regex(/^term-[0-9a-f]{8}$/).nullable(),
+  mergedInto: z
+    .string()
+    .regex(/^term-[0-9a-f]{8}$/)
+    .nullable(),
   note: z.string().nullable(),
 });
 

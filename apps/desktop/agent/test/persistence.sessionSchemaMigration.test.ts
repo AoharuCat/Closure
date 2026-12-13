@@ -3,6 +3,7 @@ import { rmBestEffort } from './rmBestEffort';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { WORKSPACE_DIRECTORY_NAME } from '@closure/shared-contracts';
 
 let sqliteUsable = true;
 try {
@@ -19,7 +20,7 @@ describe.skipIf(!sqliteUsable)('session persistence schema migration', () => {
 
   beforeEach(() => {
     projectPath = mkdtempSync(path.join(os.tmpdir(), 'orison-session-migration-'));
-    mkdirSync(path.join(projectPath, '.orison', 'sessions'), { recursive: true });
+    mkdirSync(path.join(projectPath, WORKSPACE_DIRECTORY_NAME, 'sessions'), { recursive: true });
   });
 
   afterEach(async () => {
@@ -34,7 +35,7 @@ describe.skipIf(!sqliteUsable)('session persistence schema migration', () => {
     const require = createRequire(import.meta.url);
     const Database = require('better-sqlite3') as typeof import('better-sqlite3');
 
-    const dbPath = path.join(projectPath, '.orison', 'sessions', 'index.db');
+    const dbPath = path.join(projectPath, WORKSPACE_DIRECTORY_NAME, 'sessions', 'index.db');
     const db = new Database(dbPath);
     db.exec(`
       CREATE TABLE sessions (
@@ -62,11 +63,17 @@ describe.skipIf(!sqliteUsable)('session persistence schema migration', () => {
     expect(session.parentId).toBe('parent-session');
 
     const verifyDb = new Database(dbPath, { readonly: true });
-    const row = verifyDb.prepare(`
+    const row = verifyDb
+      .prepare(`
       SELECT parent_id as parentId, session_role as sessionRole, children_json as childrenJson
       FROM sessions
       WHERE id = ?
-    `).get(session.id) as { parentId: string | null; sessionRole: string | null; childrenJson: string };
+    `)
+      .get(session.id) as {
+      parentId: string | null;
+      sessionRole: string | null;
+      childrenJson: string;
+    };
     verifyDb.close();
 
     expect(row.parentId).toBe('parent-session');

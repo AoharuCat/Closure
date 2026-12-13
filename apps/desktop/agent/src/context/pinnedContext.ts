@@ -26,11 +26,8 @@ export function createPinnedItem(
   };
 }
 
-export function removePinnedItem(
-  items: PinnedContextItem[],
-  id: string,
-): PinnedContextItem[] {
-  return items.filter(item => item.id !== id);
+export function removePinnedItem(items: PinnedContextItem[], id: string): PinnedContextItem[] {
+  return items.filter((item) => item.id !== id);
 }
 
 export function updatePinnedItem(
@@ -38,9 +35,7 @@ export function updatePinnedItem(
   id: string,
   updates: Partial<Pick<PinnedContextItem, 'label' | 'content' | 'priority' | 'type'>>,
 ): PinnedContextItem[] {
-  return items.map(item =>
-    item.id === id ? { ...item, ...updates } : item,
-  );
+  return items.map((item) => (item.id === id ? { ...item, ...updates } : item));
 }
 
 /**

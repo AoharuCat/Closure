@@ -1,6 +1,33 @@
 import { useShallow } from 'zustand/react/shallow';
 import { useAppStore } from '../store/appStore';
 import { useI18n } from '../i18n/useI18n';
+import {
+  Button,
+  Dialog,
+  DialogActions,
+  DialogBody,
+  DialogContent,
+  DialogSurface,
+  DialogTitle,
+  FluentIcon,
+  ProgressBar,
+} from './fluent';
+import { useDialogMotion } from './settings/useDialogMotion';
+import { useModalStackRegistration } from '../store/modalStackStore';
+import { isMacPlatform } from '../platform/macosShortcuts';
+
+/** Renderer-side fail-closed guard: only allow explicit `https:` release download URLs. */
+export function isSafeHttpsDownloadUrl(url: string | null | undefined): url is string {
+  if (typeof url !== 'string') return false;
+  const trimmed = url.trim();
+  if (!trimmed) return false;
+  try {
+    const parsed = new URL(trimmed);
+    return parsed.protocol === 'https:' && parsed.hostname.length > 0;
+  } catch {
+    return false;
+  }
+}
 
 export function UpdateAvailableDialog() {
   const { open, result, phase, percent, locale, dismiss, download, install } = useAppStore(
@@ -16,155 +43,159 @@ export function UpdateAvailableDialog() {
     })),
   );
   const { t } = useI18n(locale);
-
+  const motion = useDialogMotion(open && !!result);
+  useModalStackRegistration('update-available-dialog', open && !!result, 'dialog', () => {
+    if (phase !== 'downloading') dismiss();
+  });
   if (!open || !result) return null;
 
   const openDownload = (url: string) => {
-    if (window.orisonDesktop?.openPath) window.orisonDesktop.openPath(url);
-    else window.open(url, '_blank', 'noopener,noreferrer');
+    if (!isSafeHttpsDownloadUrl(url)) return;
+    const safeUrl = url.trim();
+    if (window.closureDesktop?.system?.openExternal) {
+      try {
+        void Promise.resolve(window.closureDesktop.system.openExternal(safeUrl)).catch(() => {});
+      } catch {
+        /* best-effort */
+      }
+    } else {
+      window.open(safeUrl, '_blank', 'noopener,noreferrer');
+    }
   };
+  const showMacManualGuide =
+    result.status === 'available' && Boolean(result.manual) && isMacPlatform();
+  const safeDownloadUrl =
+    result.status === 'available' && isSafeHttpsDownloadUrl(result.downloadUrl)
+      ? result.downloadUrl.trim()
+      : null;
 
-  let body: React.ReactNode;
   let title = t('update.title');
-
+  let description: string;
+  let actions: React.ReactNode;
   if (result.status === 'available') {
     title = result.isMajor ? t('update.newMajor') : t('update.available');
-    const desc = t('update.availableDesc')
-      .replace('{current}', result.currentVersion)
-      .replace('{latest}', result.latestVersion);
-
-    let actions: React.ReactNode;
+    description = t('update.availableDesc', {
+      current: result.currentVersion,
+      latest: result.latestVersion,
+    });
     if (result.manual) {
-      // Portable build: no in-app download. Send the user to the releases page.
-      // 未发布占位（release-prep-naming）：无 downloadUrl 时只留「稍后」。
-      const url = result.downloadUrl ?? '';
       actions = (
-        <div className="update-actions">
-          <button type="button" className="update-btn-secondary" onClick={dismiss}>
-            {t('update.later')}
-          </button>
-          {url && (
-            <button
-              type="button"
-              className="update-btn-primary"
+        <>
+          <Button onClick={dismiss}>{t('update.later')}</Button>
+          {safeDownloadUrl && (
+            <Button
+              appearance="primary"
               onClick={() => {
-                openDownload(url);
+                openDownload(safeDownloadUrl);
                 dismiss();
               }}
             >
               {t('update.download')}
-            </button>
+            </Button>
           )}
-        </div>
+        </>
       );
     } else if (phase === 'downloaded') {
       actions = (
-        <div className="update-actions">
-          <button type="button" className="update-btn-secondary" onClick={dismiss}>
-            {t('update.installLater')}
-          </button>
-          <button type="button" className="update-btn-primary" onClick={() => void install()}>
+        <>
+          <Button onClick={dismiss}>{t('update.installLater')}</Button>
+          <Button appearance="primary" onClick={() => void install()}>
             {t('update.restartInstall')}
-          </button>
-        </div>
+          </Button>
+        </>
       );
     } else if (phase === 'downloading') {
       actions = (
-        <div className="update-progress">
-          <div className="update-progress-track">
-            <div className="update-progress-bar" style={{ width: `${percent}%` }} />
-          </div>
-          <span className="update-progress-label">
-            {t('update.downloadProgress').replace('{percent}', String(percent))}
-          </span>
+        <div className="update-progress" role="status">
+          <ProgressBar
+            value={Math.max(0, Math.min(1, percent / 100))}
+            aria-label={t('update.downloadProgress', { percent })}
+          />
+          <span>{t('update.downloadProgress', { percent })}</span>
         </div>
       );
     } else {
       actions = (
-        <div className="update-actions">
-          <button type="button" className="update-btn-secondary" onClick={dismiss}>
-            {t('update.later')}
-          </button>
-          <button type="button" className="update-btn-primary" onClick={() => void download()}>
+        <>
+          <Button onClick={dismiss}>{t('update.later')}</Button>
+          <Button appearance="primary" onClick={() => void download()}>
             {t('update.download')}
-          </button>
-        </div>
+          </Button>
+        </>
       );
     }
-
-    body = (
-      <>
-        {result.isMajor && <div className="update-major-banner">{t('update.majorHint')}</div>}
-        <p className="about-dialog-desc">{desc}</p>
-        {result.releaseNotes && <pre className="update-release-notes">{result.releaseNotes}</pre>}
-        {actions}
-      </>
-    );
   } else if (result.status === 'up-to-date') {
     title = t('update.upToDate');
-    body = (
-      <>
-        <p className="about-dialog-desc">
-          {t('update.upToDateDesc').replace('{current}', result.currentVersion)}
-        </p>
-        <div className="update-actions">
-          <button type="button" className="update-btn-primary" onClick={dismiss}>
-            {t('update.ok')}
-          </button>
-        </div>
-      </>
+    description = t('update.upToDateDesc', { current: result.currentVersion });
+    actions = (
+      <Button appearance="primary" onClick={dismiss}>
+        {t('update.ok')}
+      </Button>
     );
   } else if (result.status === 'dev') {
-    title = t('update.title');
-    body = (
-      <>
-        <p className="about-dialog-desc">
-          {t('update.devDesc').replace('{current}', result.currentVersion)}
-        </p>
-        <div className="update-actions">
-          <button type="button" className="update-btn-primary" onClick={dismiss}>
-            {t('update.ok')}
-          </button>
-        </div>
-      </>
+    description = t('update.devDesc', { current: result.currentVersion });
+    actions = (
+      <Button appearance="primary" onClick={dismiss}>
+        {t('update.ok')}
+      </Button>
     );
   } else if (result.status === 'not-configured') {
     title = t('update.notConfigured');
-    body = (
-      <>
-        <p className="about-dialog-desc">{t('update.notConfiguredDesc')}</p>
-        <div className="update-actions">
-          <button type="button" className="update-btn-primary" onClick={dismiss}>
-            {t('update.ok')}
-          </button>
-        </div>
-      </>
+    description = t('update.notConfiguredDesc');
+    actions = (
+      <Button appearance="primary" onClick={dismiss}>
+        {t('update.ok')}
+      </Button>
     );
   } else {
     title = t('update.error');
-    body = (
-      <>
-        <p className="about-dialog-desc">{result.message}</p>
-        <div className="update-actions">
-          <button type="button" className="update-btn-primary" onClick={dismiss}>
-            {t('update.ok')}
-          </button>
-        </div>
-      </>
+    description = result.message;
+    actions = (
+      <Button appearance="primary" onClick={dismiss}>
+        {t('update.ok')}
+      </Button>
     );
   }
 
   return (
-    <div className="topbar-new-dialog-overlay" onClick={dismiss}>
-      <div className="settings-dialog settings-dialog-sm" onClick={(e) => e.stopPropagation()}>
-        <div className="settings-dialog-header">
-          <h2 className="settings-dialog-title">{title}</h2>
-          <button type="button" className="settings-dialog-close" onClick={dismiss} aria-label="Close">
-            <span className="material-symbols-outlined">close</span>
-          </button>
-        </div>
-        <div className="settings-dialog-body about-dialog-body">{body}</div>
-      </div>
-    </div>
+    <Dialog
+      open
+      onOpenChange={(_, data) => {
+        if (!data.open && phase !== 'downloading') dismiss();
+      }}
+      {...motion.dialog}
+    >
+      <DialogSurface
+        className="closure-global-dialog closure-global-dialog--md"
+        {...motion.surface}
+      >
+        <DialogBody>
+          <DialogTitle>{title}</DialogTitle>
+          <DialogContent className="update-dialog-body">
+            {result.status === 'available' && result.isMajor && (
+              <p className="update-major-banner">{t('update.majorHint')}</p>
+            )}
+            <p className="closure-dialog-description">{description}</p>
+            {showMacManualGuide && (
+              <div className="update-macos-manual-guide" data-macos-manual-guide="true">
+                <div className="update-macos-manual-guide__header">
+                  <FluentIcon name="info" />
+                  <span>{t('update.macosManualTitle')}</span>
+                </div>
+                <ol className="update-macos-manual-guide__steps">
+                  <li>{t('update.macosManualStep1')}</li>
+                  <li>{t('update.macosManualStep2')}</li>
+                  <li>{t('update.macosManualStep3')}</li>
+                </ol>
+              </div>
+            )}
+            {result.status === 'available' && result.releaseNotes && (
+              <pre className="update-release-notes">{result.releaseNotes}</pre>
+            )}
+          </DialogContent>
+          <DialogActions>{actions}</DialogActions>
+        </DialogBody>
+      </DialogSurface>
+    </Dialog>
   );
 }

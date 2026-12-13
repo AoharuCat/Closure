@@ -1,16 +1,22 @@
-import { describe, expect, it, vi, beforeEach } from 'vitest';
+import { createHash } from 'node:crypto';
+import { describe, expect, it, vi, beforeEach, afterEach } from 'vitest';
 import { z } from 'zod';
 import {
+  nativeReadContextSchema,
   sceneNodeSchema,
   episodeOutlineSchema,
   type SceneGraph,
-} from '@orison/shared-contracts';
+} from '@closure/shared-contracts';
 import { runChain } from '../src/runtime/chainRunner';
 import {
-  createChapterChainNodes,
-  CHAPTER_CHAIN_LOOPS,
-} from '../src/nodes/chapter-chain';
+  runWithNativeChapterOperation,
+  type NativeChapterOperation,
+} from '../src/nodes/native-chapter-operation';
+import { createChapterChainNodes, CHAPTER_CHAIN_LOOPS } from './nativeChapterChainFixture';
 import { registry } from '../src/tool/registry';
+import { canonicalJsonString } from '../src/gateway/canonical';
+import { installGatewayServices, __clearGatewayServicesForTest } from '../src/gateway/seam';
+import { SHELL_EFFECT_EVIDENCE_ADAPTER } from '../src/types';
 import type { GenerateFn } from '../src/nodes/llm-node';
 import type { SessionState } from '../src/types';
 import type { RunSnapshot } from '../src/contracts/run';
@@ -48,7 +54,12 @@ registry.register({
   }),
   execute: async (params: { episodeId: string; artifactKey: string }) => {
     feedbackLedgerWriteCalls.push({ episodeId: params.episodeId, artifactKey: params.artifactKey });
-    return { title: 'feedback_ledger_write', output: 'ok' };
+    return {
+      title: 'feedback_ledger_write',
+      output: 'ok',
+      metadata: { ok: true },
+      effectEvidence: { applied: true, adapter: SHELL_EFFECT_EVIDENCE_ADAPTER },
+    };
   },
 });
 
@@ -107,6 +118,26 @@ function buildSceneGraph(): SceneGraph {
 }
 
 function makeInitialArtifacts(): Record<string, unknown> {
+  const orderedEpisodeIds = EPISODES.map((e) => e.id);
+  const rc = nativeReadContextSchema.parse({
+    version: 1,
+    workId: 'CR-fixture-work',
+    projectPath: '/test/cr-findings-project',
+    sessionId: 'sess-cr-findings',
+    originalRequestId: 'CR-fixture-original',
+    target: { episodeId: TARGET_EPISODE, targetOrdinal: 1 },
+    presentationOrder: {
+      orderedEpisodeIds,
+      witnessSha256: createHash('sha256').update(JSON.stringify(orderedEpisodeIds)).digest('hex'),
+    },
+    h: { kind: 'chapter-bounded', targetOrdinal: 1, includeTargetPreEdit: true },
+    t: { kind: 'unknown', reason: 'CR-fixture-story-time-not-selected' },
+    pov: { kind: 'author' },
+    provenance: { source: 'native-question', questionEntryId: 'CR-q', answerEntryId: 'CR-a' },
+    contextSha256: createHash('sha256')
+      .update(JSON.stringify({ target: TARGET_EPISODE, orderedEpisodeIds }))
+      .digest('hex'),
+  });
   return {
     scene_graph: buildSceneGraph(),
     episode_outlines: EPISODES,
@@ -123,6 +154,7 @@ function makeInitialArtifacts(): Record<string, unknown> {
       },
     },
     promise_registry: { promises: [], beats: [], version: 0 },
+    read_context: { status: 'qualified', context: rc, delivery: 'prepared' },
   };
 }
 
@@ -165,16 +197,18 @@ const REVIEW_RESULT = {
 };
 
 const COMPLETENESS_RESULT = {
-  findings: [{
-    category: 'arc',
-    verdict: 'under-developed',
-    entityId: 'char-1',
-    entityLabel: '主角成长弧',
-    quote: '主角深吸一口气',
-    location: '段1句1',
-    explanation: '角色弧起点未充分铺垫',
-    suggestedFix: '补强开篇动机',
-  }],
+  findings: [
+    {
+      category: 'arc',
+      verdict: 'under-developed',
+      entityId: 'char-1',
+      entityLabel: '主角成长弧',
+      quote: '主角深吸一口气',
+      location: '段1句1',
+      explanation: '角色弧起点未充分铺垫',
+      suggestedFix: '补强开篇动机',
+    },
+  ],
   summary: '有缺漏',
   degraded: false,
 };
@@ -218,11 +252,17 @@ function makeGenerate(opts: MakeGenerateOpts = {}): ReturnType<typeof vi.fn<Gene
     if (s.includes('路由判决')) {
       const decision = routeDecisions[Math.min(routeIdx, routeDecisions.length - 1)];
       routeIdx += 1;
-      return { content: JSON.stringify({ decision, reason: `mock ${decision}` }), finishReason: 'stop' };
+      return {
+        content: JSON.stringify({ decision, reason: `mock ${decision}` }),
+        finishReason: 'stop',
+      };
     }
     // revision-guard L2（保义裁判员）—— 须在 multi-review「审核」前匹配
     if (s.includes('保义裁判员')) {
-      return { content: JSON.stringify({ verdict: 'clean', findings: [], summary: '保义通过' }), finishReason: 'stop' };
+      return {
+        content: JSON.stringify({ verdict: 'clean', findings: [], summary: '保义通过' }),
+        finishReason: 'stop',
+      };
     }
     // revision-optimizer（C1 环回圈编译）—— anchorless intent（yaml 契约不产 scope）
     if (s.includes('改稿意图编译器')) {
@@ -236,19 +276,33 @@ function makeGenerate(opts: MakeGenerateOpts = {}): ReturnType<typeof vi.fn<Gene
       return { content: JSON.stringify(REVIEW_RESULT), finishReason: 'stop' };
     }
     if (s.includes('状态提取')) {
-      return { content: JSON.stringify({ storyTime: 5, title: '状态切面', subjects: [], patches: [] }), finishReason: 'stop' };
+      return {
+        content: JSON.stringify({ storyTime: 5, title: '状态切面', subjects: [], patches: [] }),
+        finishReason: 'stop',
+      };
     }
     // Story 2.2 WP-E：story-sync-agent 提取节点（system 首句「你是 story-sync-agent」）——默认空 patches。
     // **须在「涌现登记」前匹配**：story-sync system 的防线规则 7 明文提及「涌现登记」（禁止项），
     // 后匹配会被 promise-emergence 抢路由（mirror「完整性审核」在「审核」前的顺序约束）。
     if (s.includes('story-sync-agent')) {
-      return { content: JSON.stringify({ runId: 'r', chapterId: 'ep1', patches: [], summary: '无可提取' }), finishReason: 'stop' };
+      return {
+        content: JSON.stringify({ runId: 'r', chapterId: 'ep1', patches: [], summary: '无可提取' }),
+        finishReason: 'stop',
+      };
     }
     if (s.includes('涌现登记')) {
       return { content: JSON.stringify({ promises: [], beats: [] }), finishReason: 'stop' };
     }
     // draft-writer（默认分支）
-    return { content: JSON.stringify({ title: '第二章', text: 'DRAFT_WRITER_MARKER 正文内容。', wordCount: 2800, chapterId: TARGET_EPISODE }), finishReason: 'stop' };
+    return {
+      content: JSON.stringify({
+        title: '第二章',
+        text: 'DRAFT_WRITER_MARKER 正文内容。',
+        wordCount: 2800,
+        chapterId: TARGET_EPISODE,
+      }),
+      finishReason: 'stop',
+    };
   });
 }
 
@@ -260,7 +314,8 @@ function classifyCall(sys: unknown): string {
   if (s.includes('保义裁判员')) return 'revision-guard';
   if (s.includes('改稿意图编译器')) return 'revision-optimizer';
   if (s.includes('完整性审核')) return 'completeness-verify';
-  if (s.includes('Reader-Audit') || s.includes('多维度') || s.includes('审核')) return 'multi-review';
+  if (s.includes('Reader-Audit') || s.includes('多维度') || s.includes('审核'))
+    return 'multi-review';
   if (s.includes('状态提取')) return 'world-extractor';
   // 须在「涌现登记」前：story-sync system 防线规则 7 明文提及「涌现登记」（禁止项）。
   if (s.includes('story-sync-agent')) return 'story-sync';
@@ -285,19 +340,70 @@ async function runChainFull(
   } = {},
 ): Promise<RunSnapshot> {
   const session = makeSession();
-  return runChain(
-    {
-      chain: createChapterChainNodes(generate, undefined, session),
-      initialArtifacts: overrides.initialArtifacts ?? makeInitialArtifacts(),
-      requirement: '',
-      loops: overrides.loops ?? CHAPTER_CHAIN_LOOPS,
-      ...(overrides.resumedCompletedNodes ? { resumedCompletedNodes: overrides.resumedCompletedNodes } : {}),
-    },
-    {
-      generate,
-      sessionContext: session,
-      signal: new AbortController().signal,
-    },
+  const initialArtifacts = overrides.initialArtifacts ?? makeInitialArtifacts();
+  const rc = (
+    initialArtifacts.read_context as
+      | { context?: import('@closure/shared-contracts').NativeReadContext }
+      | undefined
+  )?.context;
+  const abort = new AbortController().signal;
+  const unitOp = {
+    projectPath: session.projectPath,
+    readToolContext: () => ({
+      sessionId: session.id,
+      projectPath: session.projectPath,
+      abort,
+      readContext: rc!,
+      nativeTurnReference: { sessionId: session.id, originalRequestId: 'CR-fixture-original' },
+    }),
+    derivativeToolContext: () => ({
+      sessionId: session.id,
+      projectPath: session.projectPath,
+      abort,
+    }),
+    runTool: <T>(_req: { toolId: string; params: unknown }, exec: (occ: unknown) => Promise<T>) =>
+      exec({
+        operation: {
+          projectPath: session.projectPath,
+          sessionId: session.id,
+          originalRequestId: 'CR-fixture-original',
+        },
+        occurrenceKey: `unit:${_req.toolId}`,
+        toolId: _req.toolId,
+        paramsHash: createHash('sha256')
+          .update(canonicalJsonString(_req.params), 'utf8')
+          .digest('hex'),
+        manifestRevision: 'v1',
+        conversationId: session.id,
+        requestId: 'CR-fixture-original',
+        assertCurrent: async () => {},
+      }),
+    runResearchArchivePreparedRead: <T>(
+      _toolId: string,
+      _params: unknown,
+      exec: () => Promise<T>,
+    ) => exec(),
+    recordUnqualifiedResearchArchiveInput: () => {},
+    prepareResearchArchiveAmmo: <T>(_input: unknown, prepare: () => Promise<T>) => prepare(),
+  } as unknown as NativeChapterOperation;
+  return runWithNativeChapterOperation(unitOp, () =>
+    runChain(
+      {
+        chain: createChapterChainNodes(generate, undefined, session),
+        initialArtifacts,
+        requirement: '',
+        loops: overrides.loops ?? CHAPTER_CHAIN_LOOPS,
+        durableChainScope: { parentSessionId: session.id },
+        ...(overrides.resumedCompletedNodes
+          ? { resumedCompletedNodes: overrides.resumedCompletedNodes }
+          : {}),
+      },
+      {
+        generate,
+        sessionContext: session,
+        signal: abort,
+      },
+    ),
   );
 }
 
@@ -308,6 +414,35 @@ async function runChainFull(
 describe('HIGH-1 FIXED: feedback-ledger-node 在生产链可达（BMad CR-001 fix；W1d 挪 E10 终态一次写）', () => {
   beforeEach(() => {
     feedbackLedgerWriteCalls.length = 0;
+    __clearGatewayServicesForTest();
+    let seq = 0;
+    const states = new Map<
+      string,
+      { state: 'dispatching' | 'confirmed' | 'failed'; ok?: boolean }
+    >();
+    installGatewayServices({
+      gatewayMode: 'legacy',
+      durableMode: 'record',
+      occurrenceBootId: 'cr-findings-unit-boot',
+      applicationEvidenceAdapters: [SHELL_EFFECT_EVIDENCE_ADAPTER],
+      beginInvocation: async () => {
+        const invocationId = `cr-inv-${++seq}`;
+        states.set(invocationId, { state: 'dispatching' });
+        return { status: 'started', invocationId };
+      },
+      recordEffectIntent: async () => {},
+      settleEffect: async (req) => {
+        states.set(req.invocationId, { state: req.ok ? 'confirmed' : 'failed', ok: req.ok });
+      },
+      readInvocation: ({ invocationId }) => {
+        const entry = states.get(invocationId);
+        return entry ? { state: entry.state } : null;
+      },
+    });
+  });
+
+  afterEach(() => {
+    __clearGatewayServicesForTest();
   });
 
   it('route=accept_as_truth（终态）→ feedback_ledger_write 被调用（E10 在 route 后自然前进可达）', async () => {
@@ -436,7 +571,12 @@ describe('HIGH-3 lineage（W1d 新链 redo 语义）：写手位重跑到链尾 
     // 1. 从 snapshot1.completedNodes 移除 redo 目标节点（写手 + guard + multi-review + route）
     // 2. 清 review.latest（CR-003 lineage：过期 review 不喂环）
     // 3. 清 stale revision_intent（W1d：redo 不注入新意图时 C1 上圈编译产物不残留喂写手）
-    const loopNodes = ['draft-writer-agent', 'revision-guard-agent', 'multi-review-agent', 'route-agent'];
+    const loopNodes = [
+      'draft-writer-agent',
+      'revision-guard-agent',
+      'multi-review-agent',
+      'route-agent',
+    ];
     const resumedCompletedNodes = snapshot1.completedNodes.filter((id) => !loopNodes.includes(id));
 
     const redoArtifacts = { ...snapshot1.artifacts };
@@ -475,7 +615,12 @@ describe('HIGH-3 lineage（W1d 新链 redo 语义）：写手位重跑到链尾 
     const baseline = await runChainFull(generate);
     expect(baseline.status).toBe('completed');
 
-    const loopNodes = ['draft-writer-agent', 'revision-guard-agent', 'multi-review-agent', 'route-agent'];
+    const loopNodes = [
+      'draft-writer-agent',
+      'revision-guard-agent',
+      'multi-review-agent',
+      'route-agent',
+    ];
     const resumedCompletedNodes = baseline.completedNodes.filter((id) => !loopNodes.includes(id));
     const redoArtifacts = { ...baseline.artifacts };
     delete redoArtifacts['review.latest'];
@@ -487,11 +632,11 @@ describe('HIGH-3 lineage（W1d 新链 redo 语义）：写手位重跑到链尾 
     expect(redoSnapshot.status).toBe('completed');
 
     // 首次：brief-reviewer(1) + draft(1) + multi-review(1) + completeness(1) + route(1)
-    //      + world-ext(5) + story-sync(1) = 11（C1 首圈 no-op 零调用）
-    // redo：draft(1) + multi-review(1) + completeness(1) + route(1) + world-ext(5) + story-sync(1) = 10
+    //      + world-ext(5) + promise-emergence(1) + story-sync(1) = 12（C1 首圈 no-op 零调用）
+    // redo：draft(1) + multi-review(1) + completeness(1) + route(1) + world-ext(5) + promise-emergence(1) + story-sync(1) = 11
     //      （C1/brief-reviewer 前缀保留不重跑；guard 无 anchored 意图 skip 零调用）
-    expect(generate.mock.calls.length).toBe(21);
-    const redoCalls = getCallSequence(generate).slice(11);
+    expect(generate.mock.calls.length).toBe(23);
+    const redoCalls = getCallSequence(generate).slice(12);
     expect(redoCalls.filter((c) => c === 'story-sync')).toHaveLength(1);
   });
 });

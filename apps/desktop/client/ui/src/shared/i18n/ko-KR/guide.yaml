@@ -1,0 +1,480 @@
+guide:
+  contentVersion: "2026-11-06.1"
+  appVersion: "0.5.0"
+  title: "Closure 시작하기"
+  reopen: "초기 설정 마법사 다시 열기"
+  introduction: "원하는 순서대로 살펴보세요. 모든 설정은 건너뛸 수 있으며, 모델을 다운로드하지 않고도 글을 쓸 수 있습니다."
+  welcomeNew: "나에게 맞는 인터페이스를 고르고 첫 집필 진입점을 확인하세요."
+  welcomeExisting: "새 버전 기능 가이드를 둘러보세요. 기존 설정은 그대로 유지됩니다."
+  welcomeUnknown: "필요할 때 언제든 가이드를 열어 기능을 살펴보세요."
+  open: "열기"
+  settings: "설정으로 이동"
+  defer: "나중에"
+  seen: "읽음으로 표시"
+  skip: "일단 건너뛰기"
+  complete: "입문 완료"
+  completed: "입문을 완료했습니다. 선택 리소스는 언제든 설정에서 추가할 수 있습니다."
+  close: "가이드 닫기"
+  dismiss: "둘러보기 닫기"
+  refresh: "상태 새로고침"
+  progressLabel: "읽기 진행률"
+  readinessLabel: "현재 기능 상태"
+  read: "읽음"
+  deferred: "보류됨"
+  unread: "읽지 않음"
+  versionChanged: "입문 안내가 업데이트되었습니다. 최신 내용을 다시 확인할 수 있습니다."
+  version: "도움말 {version} · Closure {appVersion}"
+  saved: "읽기 진행률을 저장했습니다"
+  saving: "읽기 진행률 저장 중"
+  preferencesUnavailable: "설정을 일시적으로 읽지 못했습니다. 먼저 가이드를 둘러보시면 복구 후 진행률이 저장됩니다."
+  saveFailed: "진행률 저장에 실패했습니다. 다시 시도하세요. 기존 설정과 기능 상태는 변하지 않았습니다."
+  independent: "가이드를 읽는 것만으로는 계정을 검증하거나 리소스를 다운로드하거나 AI에게 편집 권한을 부여하지 않습니다."
+  optional: "이 리소스들은 특정 기능을 지원하며 기본 편집의 필수 조건은 아닙니다."
+  resourceHelp: "기존 리소스 설정에서 현재 매니페스트, 하드웨어 권장 사항, 라이선스, 디스크 요구 사항 및 다운로드·취소·복구 작업을 확인하세요. 가이드로 돌아와도 기존 작업과 캐시가 재사용됩니다."
+  configuredNotice: "구성됨은 저장된 연결이 있음을 뜻할 뿐 요청 성공이나 계정 자격을 보증하지는 않습니다."
+  googleNotice: "Antigravity 및 Studio 웹 구독, Developer API 결제, 선택한 Vertex Cloud 프로젝트는 각각 독립된 채널입니다. 서비스가 정보를 제공하지 않으면 크레딧 적용 범위, 잔액, 만료일은 미상으로 남으며 API Key가 웹 구독 자격을 대신하지 않습니다."
+  mineruNotice: "MinerU는 처음 사용할 때 로컬 모드가 기본값입니다. 어떤 기기에서도 온라인 API를 설정할 수 있지만 Key만 저장해서는 모드가 바뀌거나 문서가 업로드되지 않습니다. 하드웨어 안내는 권장 사항입니다."
+  imageNotice: "로컬 이미지-텍스트 임베딩은 검색 전용이며 이미지 생성 모델이 아닙니다. 생성과 참조 편집은 비주얼 스튜디오에서 선택한 대상과 실제 계정을 사용하며, 선택형 Codex 이미지 전용 채널은 종료된 구 Codex 집필 채널과 분리되어 있습니다."
+  codexNotice: "업그레이드 전 기존 Codex 집필 설정을 보유한 경우에만 해당합니다: 일반 Codex 집필은 종료되었으며 기존 연결과 기록은 유지됩니다. 「모델 역할」에서 대체 모델을 수동 지정하세요. 이미지 채널은 독립적으로 동작하며 신규 사용자는 설정할 필요가 없습니다."
+  migrationNotice: "현재 공식 마이그레이션 상태 읽기 포트가 연결되지 않아 마이그레이션 상태를 확인할 수 없습니다. 가이드는 작품 폴더를 스캔하거나 이름을 바꾸지 않으니 기존 작품 열기 및 복구 흐름을 이용하세요."
+  projectRequired: "작품을 만들거나 열면 집필 기능을 사용할 수 있으며 모든 선택 리소스는 건너뛸 수 있습니다."
+  newProject: "새 작품"
+  openProject: "작품 열기"
+  bytes: "{received} / {total} 바이트"
+  totalBytes: "매니페스트 크기: {total} 바이트"
+  sizeUnknown: "서비스가 아직 매니페스트 크기를 보고하지 않았습니다. 리소스 설정에서 하드웨어 권장 사항을 확인하세요."
+  platformSupport: "로컬 플랫폼 지원: {state}"
+  runtimeSupport: "런타임 가용성: {state}"
+  supported: "사용 가능"
+  unsupported: "사용 불가"
+  model: "리소스 모델 또는 모드: {model}"
+  reason: "서비스 보고: {reason}"
+  capability: "생성: {generation} · 참조 편집: {reference} · 계정 검증: {verification}"
+  status:
+    loading: "불러오는 중"
+    unavailable: "사용 불가"
+    unknown: "알 수 없음"
+    unconfigured: "미구성"
+    configured: "구성됨 · 미검증"
+    retired: "퇴역됨"
+    downloading: "다운로드 중"
+    verifying: "검증 중"
+    verified: "파일 검증됨"
+    ready: "서비스 준비 보고됨"
+    failed: "조치 필요"
+    cancelled: "취소됨"
+    missing: "미다운로드"
+    unloaded: "로드 안 됨"
+    unverified: "미검증"
+  sections:
+    preferences: "인터페이스 환경설정"
+    connections: "집필 모델 연결"
+    resources: "선택 리소스"
+    images: "이미지 생성"
+    features: "기능 둘러보기"
+  entries:
+    preferences:
+      sectionId: "preferences"
+      title: "작업 공간 나에게 맞추기"
+      body: "모양 설정에서 테마, 색상 팔레트, 읽기 글꼴, 글자 크기, 화면 배율과 시각 효과를 조정하세요. 기존 컨트롤로 즉시 미리 보고 현재 환경설정에 저장합니다."
+      route: "settings:appearance"
+    language:
+      sectionId: "preferences"
+      title: "언어 및 일반 환경설정"
+      body: "일반 설정에서 인터페이스 언어를 선택합니다. 기존 선택이 유지되며 가이드가 권장 프리셋을 자동으로 덮어쓰지 않습니다."
+      route: "settings:general"
+    privacy:
+      sectionId: "preferences"
+      title: "개인정보 및 진단 안내"
+      body: "익명 기본 실행 통계는 기본 켜짐 상태입니다(버전, 플랫폼, 대략적 작업 횟수만 포함되며 원고, 프롬프트, 경로는 미포함 · 확인 전 미전송). 오류 진단과 보고서 업로드는 기본 꺼짐입니다. 아래에서 바로 조정하거나 개인정보 및 진단 설정을 여세요."
+      route: "settings:privacy"
+    chatGPT:
+      sectionId: "connections"
+      title: "네이티브 ChatGPT 요금제"
+      body: "모델 설정의 기존 ChatGPT 연결로 로그인, 명시적 요금제 인증, 모델 선택 및 오류 처리를 진행하세요. API Key 과금 및 이미지 생성과는 별개이며, 연결 저장이 요청 성공을 의미하지는 않습니다."
+      route: "settings:model"
+    api:
+      sectionId: "connections"
+      title: "API Key 연결"
+      body: "모델 설정에서 공급자와 지원 프로토콜을 구성해 해당 공급자 요금 체계로 이용합니다. Closure는 외부 중계 서버를 내장하거나 몰래 계정을 바꾸지 않습니다."
+      route: "settings:model"
+    antigravity:
+      sectionId: "connections"
+      title: "Antigravity 고급 CLI"
+      body: "기존 고급 CLI 설정과 자체 인증, 동의 및 보고된 기능 상태를 사용합니다. Antigravity 구독이나 선택 AI 크레딧이 Vertex 또는 Developer API 크레딧 차감 자격을 증명하지는 않습니다."
+      route: "settings:model"
+    claude:
+      sectionId: "connections"
+      title: "Claude 고급 CLI"
+      body: "기존 Claude CLI 연결 및 공급자 자체 로그인·권한 제어를 사용합니다. 가이드를 읽는 것만으로는 로그인하거나 실행 파일을 탐색하지 않습니다."
+      route: "settings:model"
+    googleStudio:
+      sectionId: "connections"
+      title: "Google Studio 웹 채널"
+      body: "Studio 웹 액세스는 구성되고 자격이 검증된 외부 배포를 사용합니다. Google API Key나 Ultra 요금제 이름이 해당 배포 자격이나 웹 할당량을 보장하지는 않습니다."
+      route: "settings:model"
+    googleDeveloper:
+      sectionId: "connections"
+      title: "Google Developer API"
+      body: "Developer API는 자체 API Key와 API 과금을 사용합니다. 웹 구독 액세스와 Cloud 크레딧은 분리되어 처리되며 잔액, 만료일, 적용 범위는 미상으로 유지됩니다."
+      route: "settings:model"
+    googleVertex:
+      sectionId: "connections"
+      title: "Google Vertex Cloud 프로젝트"
+      body: "Vertex는 명시적으로 선택한 신원, Cloud 프로젝트와 리전을 사용합니다. 크레딧과 자비 잔액을 추론하거나 합산하지 않으니 실제 채널의 결제 정보를 확인하세요."
+      route: "settings:model"
+    codex:
+      sectionId: "connections"
+      title: "구 Codex 집필 마이그레이션 안내(기존 설정만 해당)"
+      body: "업그레이드 전 Codex 집필 연결을 저장한 사용자에게만 해당합니다. 일반 Codex 집필이 종료되었으므로 「모델 역할」에서 대체 모델을 수동 지정하세요. 신규 사용자는 설정이 필요 없으며 이미지 채널은 독립 실행됩니다."
+      route: "settings:model"
+    sqliteGraph:
+      sectionId: "resources"
+      title: "내장 SQLite 스토리 세계 그래프"
+      body: "앱에 기본 내장된 스토리 세계 상태 그래프 및 챕터별 진화 저장소입니다. 외부 DB 의존성 없이 자동 활성화되어 복선, 설정 변화, 인지 경계를 추적합니다."
+      route: "settings:kb-index"
+    embedding:
+      sectionId: "resources"
+      title: "텍스트·이미지 검색 벡터"
+      body: "벡터 모델은 텍스트, 이미지, 스캔 페이지의 의미 검색을 지원합니다. 모델 설정이 모델 선택, 리소스 매니페스트, 다운로드·검증·로드를 담당하며 지식 베이스 인덱스 페이지에서 인덱스 준비 상태를 별도로 보고합니다."
+      route: "settings:model"
+    reranker:
+      sectionId: "resources"
+      title: "검색 재정렬"
+      body: "재정렬 모델은 회수된 텍스트 후보의 순위를 정밀 재조정하며 채팅이나 이미지 생성 모델이 아닙니다. 기존 모델 설정이 리소스 상태, 다운로드, 취소, 로드 및 복구를 관리하며 미사용 시 기존 폴백 검색이 유지됩니다."
+      route: "settings:model"
+    localLlama:
+      sectionId: "resources"
+      title: "H2O-Lightning-4B 로컬 판정 소형 모델"
+      body: "로컬 llama.cpp에서 실행되는 경량 라우팅 및 분류 모델로, 고빈도 검색 분기와 의도 판별을 로컬에서 API 비용 0으로 처리합니다. 내장 가중치 원클릭 바인딩과 필요 시 GGUF 가져오기를 지원합니다."
+      route: "settings:model"
+    mineru:
+      sectionId: "resources"
+      title: "MinerU 문서 파싱"
+      body: "MinerU는 PDF와 스캔본을 파싱합니다. 리서치 설정이 로컬 또는 명시적으로 선택한 온라인 모드를 관리하며 첫 사용 기본값은 로컬입니다. 온라인 API 설정은 하드웨어 제한이 없으며 Key 저장만으로 모드가 바뀌거나 파일이 업로드되지 않습니다."
+      route: "settings:research:doc-parser"
+    images:
+      sectionId: "images"
+      title: "네이티브 비주얼 스튜디오 및 시각 에셋"
+      body: "3탭 이미지 생성 워크벤치(창작 및 디렉터 / 대기열 및 일괄 / 납품 및 게시, 다중 이미지 병렬 탭 지원), 이중 언어 프롬프트 사전, 스마트 비주얼 디렉터로 표지와 삽화를 제작합니다. 로컬 임베딩은 검색 전용입니다."
+      route: "page:image_gen"
+    overview:
+      sectionId: "features"
+      title: "작품 개요, 장르 연동 및 창작 가드레일"
+      body: "개요 페이지에서 기획 정보, 장르 프리셋 원클릭 연동, 공개 본편+독립 번외 이중 궤도 연재 규범, 세계관 붕괴 방지 가드레일을 설정해 전권 기조와 챕터 경계를 통합 관리합니다."
+      route: "page:overview"
+    editing:
+      sectionId: "features"
+      title: "집필, 14차원 심독 및 내보내기"
+      body: "집필 페이지에서 14차원 검수, 비용 0 로컬 AI 투 제거(대사와 말버릇 보호), 의미 보존 퇴고, 이전 장 기준선만 참조(스포일러 방지)를 활용하고 삽화 포함 EPUB 3/DOCX/PDF/Markdown 내보내기와 버전 복원을 지원합니다."
+      route: "page:writing"
+    discussion:
+      sectionId: "features"
+      title: "AI 작업대, 다중 모델 의회 및 심층 연구"
+      body: "우측 워크벤치에서 다중 턴 협업으로 집필하거나 멀티모델 평의회 및 진정한 멀티오픈 심층 추론·공독 워크벤치(다중 탭 병렬, 독립 섀도 브랜치 병합, 중단 복구)를 명확한 승인 경계 아래 실행할 수 있습니다."
+      route: "workbench"
+    retrieval:
+      sectionId: "features"
+      title: "참고 자료, 작법 카드 및 작품 분석 증류"
+      body: "자료와 작품 분해로 크래프트 카드를 추출하고, 크래프트 페이지의 공식 지식·프리셋 센터(공식 작법 가이드 39편·10개 언어 총 390편 및 자동 호출 스킬 19종, 교차 작품 팩)를 즉시 인용할 수 있습니다."
+      route: "page:craft"
+    timeline:
+      sectionId: "features"
+      title: "플롯 구조 V3 및 복선 레이더"
+      body: "구조 페이지는 동형 인과 뼈대, 감정 저수지, 복선 매설·회수 레이더, 반전 공정성 점검을 결합해 장편 연재에서 매 권의 호흡을 장악하게 해 줍니다."
+      route: "page:structure"
+    subagents:
+      sectionId: "features"
+      title: "하위 에이전트 및 모델 역할"
+      body: "워크벤치에서 서브에이전트 협업을 확인하거나 「설정 › 모델 역할」에서 주력 모델, 평의회 풀, SillyTavern 프리셋 호환 및 듀얼 트랙 생성을 설정하세요."
+      route: "settings:agent"
+    characters:
+      sectionId: "features"
+      title: "설정 카드 등급, AuthorLock 및 인물 관계 그래프"
+      body: "설정 페이지에서 S/A/B/C 인물 등급, 필드 단위 AuthorLock 수정 방지, 사용자 지정 시스템 표를 지원합니다. 인물 관계 페이지는 챕터별 인지 긴장을 추적하며 집필 후 5축 세계 상태 자동 추출과 연동됩니다."
+      route: "page:character_graph"
+    atlas:
+      sectionId: "features"
+      title: "세계 도감 Atlas 및 세계 시뮬레이션 V2"
+      body: "세계 도감에서 공간 앵커, 이동 경로, 진영 안개를 관리하고, 세계 시뮬레이션 V2의 활약 인물 일정과 세력 시계로 장편의 막후 암류를 추론하세요."
+      route: "page:world_map"
+    migration:
+      sectionId: "features"
+      title: "안전 삭제, 버전 기록 및 기존 작품 복구"
+      body: "삭제 전 전체 연관 참조 스캔과 휴지통 보호를 제공하며, 버전 이력에서 언제든 복원하거나 기존 로컬 평문 작품을 안전하게 열 수 있습니다."
+      route: "settings:about"
+  v2:
+    reopenWizard: "초기 설정 마법사 다시 열기"
+    openShowcaseTour: "《마법소녀 라이스 샤워》 실전 둘러보기 열기"
+    defaultBadge: "기본값"
+    sandbox:
+      bannerTitle: "✨ 가상 시범 프로젝트 · 《마법소녀 라이스 샤워》"
+      bannerSubtitle: "샌드박스 체험은 실제 서가에 섞이지 않으며 모델 할당량도 전혀 소모하지 않습니다"
+      restartTour: "🎯 6개 스톱 투어 다시 시작"
+      resetSandbox: "↺ 시범 샌드박스 초기화"
+      exitAndCreate: "🚀 나가서 내 작품 만들기"
+      readOnlyPromptNotice: "현재 읽기 전용 무과금 시범 샌드박스입니다. 내 작품을 만들면 연결된 모델과 자유롭게 대화할 수 있습니다."
+    tour:
+      stepCounter: "{current} / {total} 스톱"
+      prev: "이전"
+      next: "다음"
+      skip: "투어 건너뛰기"
+      finishCreate: "🚀 시범 종료하고 내 첫 작품 만들기"
+      finishStay: "시범 도서에 머물러 자유롭게 둘러보기"
+      switchCharacterGraph: "인물 관계망도 잠깐 보기"
+      stop1Title: "기획 입안과 붕괴 방지 가드레일"
+      stop1Body: "《마법소녀 라이스 샤워》에 켜져 있는 「공개 본편 + 독립 번외 이중 궤도」와 6대 세계관 붕괴 방지 가드레일을 살펴보며 캐붕과 설정 충돌을 원천 차단하는 방식을 확인하세요."
+      stop2Title: "동형 구조 콕핏"
+      stop2Body: "4장 합류 노드와 컬러 스토리라인 레인을 클릭하거나 마우스를 올려, 회차 세부 구성과 인과 뼈대가 동기화 강조되고 복선 선이 연결되는 모습을 체험해 보세요."
+      stop3Title: "설정집과 다중 정체성 보호 잠금"
+      stop3Body: "라이스 샤워의 「야경꾼 · 블루 로즈」 이중 신분 인지도 화이트리스트, 챕터 연동 시계열 아크, AI의 핵심 설정 임의 수정을 막는 「핵심 인물상 보호」 잠금을 확인하세요."
+      stop4Title: "세계 도감과 인물 관계망"
+      stop4Body: "「세인트 스트레이트 학원도시」 지도에서 공간 앵커와 이동 경로를 보고, 챕터별 인지 관계망과 결합해 순간이동 오류와 챕터 간 스포일러를 방지하는 구조를 확인하세요."
+      stop5Title: "집필 데스크와 이전 장 기준선만 참조(스포일러 방지)"
+      stop5Body: "3장 집필 시 2장 말 세계 기준선을 자동 고정하고, 외전은 단방향 비식별 요약으로 본편 역류를 차단하며, 비용 0 로컬 AI 투 제거로 캐릭터 대사와 말버릇을 지킵니다."
+      stop6Title: "이중 정화 디렉터 작업대와 출항"
+      stop6Body: "「Closure」와 「유리환몽」의 말투를 전환해 보세요 — 채팅 대화가 아무리 생동감 넘쳐도 생성되는 세부 구성 진단, 근거 첨부 심독, 단어 단위 윤문 본문은 100% 순수하게 격리됩니다!"
+  v3:
+    openWhatsNew: "전체 기능 빠르게 보기 (새 버전 투어)"
+    helpMenuOnboarding: "입문 가이드"
+    helpMenuWhatsNew: "전체 기능 빠르게 보기"
+    helpMenuShowcase: "시범 도서 《마법소녀 라이스 샤워》 체험"
+    header:
+      fullBadge: "입문 가이드 · {current}/{total}"
+      whatsNewBadge: "Closure 0.5.0 · 전체 기능 빠르게 보기"
+      localeSwitchAria: "인터페이스 언어 전환"
+      localeZh: "中"
+      localeEn: "EN"
+      closeAria: "가이드 창 닫기"
+      refreshStatus: "감지 상태 새로고침"
+      steps:
+        step1: "외관 및 파트너"
+        step2: "모델 연결"
+        step3: "기능 빠르게 보기"
+        step4: "출항 체험"
+    footer:
+      skipGuide: "가이드 건너뛰기"
+      prevStep: "이전 단계"
+      nextStep: "다음 단계"
+      skipModelConnect: "지금은 건너뛰기"
+      browseShelf: "먼저 서가 둘러보기"
+      whatsNewDismiss: "확인, 다시 표시 안 함"
+      whatsNewShowcase: "《마법소녀 라이스 샤워》 시범 도서 체험"
+      whatsNewReopenFull: "전체 입문 마법사 다시 실행"
+    step1:
+      title: "외관과 동행 파트너"
+      subtitle: "선택 즉시 적용되어 뒤쪽 작업 공간에 반영되며, 언제든 설정에서 바꿀 수 있습니다."
+      appearanceLabel: "조명 및 테마 팔레트"
+      themeLight: "라이트"
+      themeDark: "다크"
+      themeSystem: "시스템 설정"
+      paletteLabel: "테마 색상 팔레트"
+      paletteSakura: "사쿠라"
+      paletteSerene: "세린"
+      paletteSkyline: "스카이라인"
+      personaLabel: "작업대 동행 파트너"
+      purifierBadge: "오른쪽 채팅 전용 · 본문 말투 혼입 0%"
+      defaultBadge: "기본값"
+      personaClosureName: "Closure 엔지니어"
+      personaClosureDesc: "기민한 플롯 설계자 · 플롯 배선과 호흡 진단에 능숙"
+      personaLiuliName: "네코미미 유리환몽"
+      personaLiuliDesc: "기발한 아이디어 파트너 · 오감 묘사와 긴장감 있는 대사에 특화"
+      personaEditorName: "차분한 편집자"
+      personaEditorDesc: "냉철한 원고 검수자 · 권별 하중과 기대감 흐름에 집중"
+      personaGentleName: "다정한 공저자"
+      personaGentleDesc: "차분히 경청하고 응원하며 글막힘과 감정선 정리를 함께 고민"
+      privacyTitle: "원고 100% 로컬 평문 저장"
+      privacyBasicSwitch: "익명 기본 통계"
+      privacyBasicAria: "익명 기본 실행 통계 (원고, 프롬프트, 경로는 절대 미포함)"
+      privacyDetailsBtn: "상세"
+    step2:
+      title: "첫 AI 텍스트 모델 연결"
+      subtitle: "아무 텍스트 모델이나 연결하면 AI 창작을 바로 쓸 수 있습니다. 설정 없이도 오프라인 집필과 시범 도서 체험이 가능합니다."
+      statusReady: "준비됨: {channels} (주력 집필 슬롯이 자동 배정됨)"
+      statusOffline: "오프라인 편집과 시범 도서는 바로 사용 가능합니다. 텍스트 모델을 연결하면 AI 창작이 열립니다"
+      statusLoading: "로컬 CLI 및 저장된 모델 채널 감지 중…"
+      rowCliTitle: "API Key 없는 로컬 CLI"
+      rowCliDesc: "PC의 Antigravity CLI 또는 Claude Code CLI 로그인 상태를 그대로 재사용하며 키를 붙여넣을 필요가 없습니다"
+      rowCliReady: "준비됨"
+      rowCliUnconfigured: "미연결"
+      rowCliAgyBtn: "Antigravity"
+      rowCliClaudeBtn: "Claude CLI"
+      rowSubTitle: "공식 구독 계정 (OAuth)"
+      rowSubDesc: "ChatGPT 요금제 로그인 또는 Google Gemini / Vertex 공식 채널 직접 연결"
+      rowSubReady: "연결됨"
+      rowSubAttention: "인증 확인 필요"
+      rowSubUnconfigured: "미구성"
+      rowSubChatGptBtn: "ChatGPT"
+      rowSubGoogleBtn: "Google"
+      rowApiTitle: "API Key 및 로컬 모델 서버"
+      rowApiDesc: "DeepSeek, OpenRouter, OpenAI, Anthropic 및 로컬 Ollama 호환 서비스"
+      rowApiReady: "구성됨"
+      rowApiUnconfigured: "미구성"
+      rowApiAction: "설정하기"
+      codexRetiredTitle: "보존된 구 Codex 집필 설정 감지됨 (퇴역됨)"
+      codexRetiredDesc: "기존 연결과 기록은 온전히 보존되었으니 「모델 역할」에서 대체 모델을 지정하세요."
+      codexRetiredAction: "모델 역할"
+      budgetFootnote: "모델 호출 횟수와 사용량·비용 통계를 확인하고 싶으신가요? 언제든 확인 가능:"
+      budgetSettingsLink: "설정 › 사용량"
+      localDecisionNotice: "내장 로컬 보조 의사결정 모델이 감지되었습니다(라우팅/평가 전용). AI 집필을 시작하려면 집필용 모델 API 또는 CLI를 하나 이상 설정하세요."
+    step3:
+      title: "Closure 전체 기능 및 진입점 안내"
+      subtitle: "핵심 집필부터 Wave 6–12 기능까지 모두 즉시 사용 가능하거나 설정에서 필요 시 켤 수 있습니다(지금 입력할 필요 없음)."
+      whatsNewTitle: "Closure 0.5.0 전체 기능 빠르게 보기"
+      whatsNewPreservedBanner: "기존 설정과 모델 구성은 모두 온전히 유지되었습니다. 전체 기능과 주요 진입 위치를 둘러보세요."
+      optionalHint: "위 기능들은 각 페이지나 설정에서 원할 때 켜면 되며 현재 환경설정은 바뀌지 않습니다."
+      tabs:
+        writing: "작업대 및 집필"
+        world: "설정 및 추론"
+        research: "리서치 및 강화"
+        studio: "비주얼 및 보호"
+      cards:
+        writing_1:
+          title: "작품 입안, 아웃라인 및 챕터 집필"
+          entry: "개요 / 아웃라인 / 집필"
+          desc: "기획 가드레일과 권별 개요부터 본문 집필까지 하나로 연결하며, 이전 장 기준선만 참조(스포일러 방지)해 앞선 상태를 즉시 확인합니다."
+        writing_2:
+          title: "AI 작업대 다회차 협업 및 집필 메인 체인"
+          entry: "오른쪽 AI 작업대"
+          desc: "파트너와 아이디어를 조율한 뒤 챕터 단위로 생성을 진행하며, 채팅 말투와 저장 본문은 엄격히 분리되고 모든 수정은 작가가 결정합니다."
+        writing_3:
+          title: "14차원 심독, AI 문투 제거 및 의미 보존 개고"
+          entry: "집필 / 검토 패널"
+          desc: "14개 서사·문체 차원을 점검하고 원의 보존 퇴고와 비용 0 로컬 AI 투 제거(캐릭터 대사와 말버릇 보호)를 지원합니다."
+        writing_4:
+          title: "전역 지식 및 프리셋 허브 · 장르 원클릭 연동"
+          entry: "작법 / 개요"
+          desc: "공식 작법 가이드 39편(10개 언어 총 390편)과 자동 호출 스킬 19종을 내장해 장르 선택만으로 문체·가드레일·설정 템플릿을 일괄 연동합니다."
+        world_1:
+          title: "설정 카드 (S/A/B/C 등급 · AuthorLock · 시스템 표)"
+          entry: "설정집"
+          desc: "인물 중요도에 따라 계층별로 카드를 관리하고 필드 단위 AuthorLock 잠금과 경지·경제·세력 시스템 표를 자유롭게 구성합니다."
+        world_2:
+          title: "인물 관계 그래프 및 5축 세계 상태 추출"
+          entry: "인물 관계 / 사이드바·세계"
+          desc: "챕터별 인물 관계와 주관적 인지 차이를 필터링하며 집필 후 물리·관계·인지·감정·세력 5축 변화를 자동 추출합니다."
+        world_3:
+          title: "플롯 구조 V3 (인과 뼈대 및 복선 레이더)"
+          entry: "구조"
+          desc: "인과 뼈대와 회차 아웃라인이 동형 연동되어 감정 저수지, 복선 매설·회수 레이더, 반전 공정성을 한 화면에서 점검합니다."
+        world_4:
+          title: "세계 도감 Atlas 및 세계 시뮬레이션 V2"
+          entry: "세계 도감 / 타임라인"
+          desc: "장소 앵커, 이동 경로, 진영 안개를 고정해 공간 모순을 막고, 활약 인물 암류와 세력 시계로 장편 전개를 시뮬레이션합니다."
+        research_1:
+          title: "참고 자료, 작법 카드 및 작품 분석 증류"
+          entry: "자료 / 작품 분석 / 작법"
+          desc: "자료를 가져오거나 샘플 작품을 분해해 작법 카드와 다작품 레시피 팩을 추출하고 집필 서랍이나 채팅 @ 멘션으로 즉시 호출합니다."
+        research_2:
+          title: "멀티모델 평의회 및 멀티오픈 심층 추론(DeepInquiry)"
+          entry: "작업대 상단 / 연구"
+          desc: "원클릭 멀티모델 평의회로 전개 분기를 토론하거나 진정한 멀티오픈 심층 추론·공독 워크벤치에서 병렬 탭, 독립 섀도 브랜치 병합, 중단 복구를 활용합니다."
+        research_3:
+          title: "웹 고증 검색 및 문서 파싱"
+          entry: "설정 › 리서치"
+          desc: "집필 전 웹과 백과사전으로 사실을 고증하고, MinerU로 로컬 또는 온라인에서 PDF와 스캔본을 정밀 파싱합니다."
+        research_4:
+          title: "SillyTavern 프리셋 호환 및 듀얼 트랙 생성"
+          entry: "설정 › 모델 역할"
+          desc: "전연령 트랙은 거절 시 무검열 모델 직출력으로 자동 폴백합니다. R18 트랙은 사용자 준비 SillyTavern 프리셋·스크립트를 격리 실행하며(내장 자산 없음), TVD는 선택형 엄격 판정 모드로 쓸 수 있습니다."
+        studio_1:
+          title: "네이티브 비주얼 스튜디오 및 스마트 비주얼 디렉터"
+          entry: "이미지 생성 / 설정 › 사전"
+          desc: "3탭 이미지 생성 워크벤치(창작 및 디렉터 / 대기열 및 일괄 / 납품 및 게시, 병렬 탭 지원), 이중 언어 사전, 표지 안전 영역, 페이지 간 시각 앵커 동기화를 제공합니다."
+        studio_2:
+          title: "EPUB 3 / DOCX / PDF / Markdown 삽화 포함 내보내기"
+          entry: "메뉴 › 파일 › 내보내기"
+          desc: "삽화를 유지한 채 전자책과 원고를 원클릭 조판해 내보내며, 로컬 프로젝트 원본은 항상 UTF-8 평문으로 보존됩니다."
+        studio_3:
+          title: "안전 삭제(삭제 전 전체 연관 참조 스캔) 및 버전 이력"
+          entry: "사이드바·타임라인 / 휴지통"
+          desc: "삭제 전 전체 연관 참조를 자동 스캔하고 휴지통으로 보호하며, 언제든 버전 이력에서 원클릭 복원할 수 있습니다."
+        studio_4:
+          title: "경량 로컬 AI 스택 및 투명한 사용량 원장"
+          entry: "설정 › 사용량 / 모델"
+          desc: "sqlite-vec으로 통합하고 로컬 보조 모델은 유휴 시 자동 언로드해 메모리를 절약합니다. 사용량 페이지는 읽기 전용 투명 통계를 제공하며 NovelAI 실제 Anlas 잔액 하드 스톱을 지원합니다."
+    step4:
+      title: "출항: 실전 시범 도서로 들어가기"
+      subtitle: "먼저 할당량 소모 없는 시범 도서로 가볍게 둘러보거나, 바로 나만의 첫 작품을 시작하세요."
+      pillAppearance: "인터페이스 준비됨: {theme} · {palette}"
+      pillModelReady: "AI 모델 준비됨"
+      pillModelOffline: "순수 오프라인 모드 (언제든 설정에서 연결 가능)"
+      showcaseBadge: "추천 체험 · 모델 소모 0 · 독립 샌드박스"
+      showcaseTitle: "《마법소녀 라이스 샤워》 실전 시범 도서"
+      showcaseDesc: "내장 읽기 전용 라이트노벨 시범 프로젝트를 열어 6개 스톱 가이드와 함께 인과 뼈대, AuthorLock, 세계 도감, 무과금 디렉터 리플레이를 체험하세요(실제 서가에 섞이지 않습니다)."
+      showcaseCta: "《마법소녀 라이스 샤워》 시범 도서 입장"
+      showcaseLaunching: "시범 도서 여는 중…"
+      launchFailed: "시범 도서를 열지 못했습니다. 다시 시도하거나 첫 작품을 바로 만들고 서가를 둘러볼 수 있습니다."
+      createTitle: "바로 첫 작품 만들기"
+      createDesc: "시범 도서를 건너뛰고 로컬에 빈 소설 또는 대본 프로젝트를 즉시 생성합니다."
+      createCta: "작품 만들기"
+  tour:
+    stepCounter: "{current} / {total}단계"
+    prev: "이전"
+    next: "다음"
+    skip: "투어 건너뛰기"
+    switchToCharacterGraph: "「인물 관계도」 보기"
+    switchToWorldAtlas: "「세계 도감」으로 돌아가기"
+    finishPrimaryCta: "데모 종료 후 첫 작품 만들기"
+    finishSecondaryCta: "데모 도서 계속 둘러보기"
+    dialogAriaLabel: "《마법소녀 라이스 샤워》 실전 스포트라이트 투어"
+    bannerTitle: "가상 데모 샌드박스 · 《마법소녀 라이스 샤워》"
+    bannerSubtitle: "실제 서재에 섞이지 않으며 모델 할당량도 전혀 소모되지 않습니다"
+    bannerRestartTour: "6단계 투어 다시 시작"
+    bannerResetSandbox: "샌드박스 초기화"
+    bannerExitCreate: "종료 후 작품 만들기"
+    welcomeOpenShowcase: "《마법소녀 라이스 샤워》 실전 데모 체험"
+    welcomeOpenWizard: "초기 설정 마법사"
+    welcomeResumeWizard: "온보딩 이어하기 ({step}/{total}단계)"
+    welcomeOpenWhatsNew: "전체 기능 둘러보기"
+    aboutReopenWizard: "초기 설정 마법사 다시 열기"
+    aboutOpenWhatsNew: "전체 기능 둘러보기"
+    aboutOpenShowcaseTour: "《마법소녀 라이스 샤워》 실전 투어 열기"
+    topBarHelpOnboarding: "시작 가이드"
+    topBarHelpWhatsNew: "전체 기능 둘러보기"
+    topBarHelpShowcase: "데모 도서 《마법소녀 라이스 샤워》 체험"
+    paletteReopenWizard: "초기 설정 마법사 다시 열기"
+    paletteOpenWhatsNew: "전체 기능 둘러보기 (새 기능 안내)"
+    paletteOpenShowcaseTour: "《마법소녀 라이스 샤워》 실전 투어 열기"
+    sandboxReadonlyIntercept: "읽기 전용·과금 없음 데모 샌드박스입니다. 내 작품을 만들면 모델을 연결해 자유롭게 대화할 수 있습니다."
+    sandboxReadonlyToast: "《마법소녀 라이스 샤워》는 읽기 전용 데모 샌드박스입니다. 상단 배너의 「종료 후 작품 만들기」를 눌러 자유롭게 창작해 보세요."
+    preparingView: 작업 공간 화면을 준비하는 중입니다…
+    bridgeUnavailable: 이 환경에서는 데모 샌드박스 브리지를 사용할 수 없습니다.
+    openSandboxFailed: "데모 샌드박스를 열지 못했습니다: {detail}"
+    resetSandboxSuccess: 데모 샌드박스를 초기 상태로 되돌렸습니다.
+    resetSandboxFailed: "데모 샌드박스 초기화에 실패했습니다: {detail}"
+    steps:
+      overviewGuardrails:
+        title: 기획 개요, 장르 연동 및 붕괴 방지 가드레일
+        body: 《마법소녀 라이스 샤워》의 듀얼 트랙 설정과 6대 붕괴 방지 가드레일(전투력/경제 상한, 세계 철칙, 금칙어, 권별 페이싱)을 살펴보세요. 새 작품에서는 원클릭 장르 프리셋과 좌측 「작법」 전역 지식·프리셋 센터를 함께 활용할 수 있습니다.
+        hint: 강조 영역 안을 클릭해 기획 카드, 장르 연동, 권별 막대를 직접 확인해 보세요.
+      structureCockpit:
+        title: 플롯 구조 V3 및 동기화 조종석
+        body: 상단 인과 골격과 하단 챕터 작업대가 하나의 시간축을 공유하며, 플롯 구조 V3의 긴장 저수지·복선 레이더·반전 공정성 점검을 한 화면에서 대조할 수 있습니다. 4화 《시계탑의 교차》로 복선과 암선이 수렴하는 흐름을 확인해 보세요.
+        hint: 4화 노드나 좌측 스토리라인 레인에 마우스를 올리면 상하 동기화 하이라이트가 작동합니다.
+      settingLocks:
+        title: 설정집, S/A/B/C 등급 및 작성 잠금
+        body: 설정 카드는 S/A/B/C 캐릭터 등급, 필드 단위 AuthorLock 보호, 커스텀 경지/경제/세력 시스템을 지원합니다. 라이스 샤워의 이중 정체성 「파수꾼·푸른 장미」 인지 허용 목록과 화별 변화 이력을 확인해 보세요.
+        hint: 목록에서 캐릭터나 장소 카드를 클릭해 인지 경계와 핵심 보호 잠금을 확인해 보세요.
+      worldAtlas:
+        title: 월드 아틀라스, 인물 관계도 및 세계 시뮬레이션
+        body: 성 스트레이트 학원도시 아틀라스에서 랜드마크·이동 경로·세력 안개를 관리해 공간 순간이동 오류를 방지합니다. 화별 필터링 관계도로 전환하거나 좌측 「세계」·「타임라인」에서 세계 시뮬레이션과 분기 비교도 함께 진행할 수 있습니다.
+        hint: 아래 빠른 전환 버튼으로 「월드 아틀라스」와 「인물 관계도」를 즉시 비교해 보세요.
+      writingK1Drawer:
+        title: 집필실, 스포일러 차단 참조 서랍 및 비주얼 연동
+        body: "3장 집필 시 2장 말 이전 장 기준선(스포일러 방지)을 자동 고정하고 외전 스포일러를 격리하며, 비용 0 로컬 AI 투 제거로 대사와 말버릇을 지킵니다. 완료 후 5축 세계 상태를 자동 추출하고 좌측 이미지 스튜디오와 시각 앵커를 동기화합니다."
+        hint: 상단 도구 모음에서 「참조 서랍」을 열어 이전 화 사실 경계를 확인하거나 좌측 「이미지 생성」을 살펴보세요.
+      workbenchDirector:
+        title: 디렉터 작업대, 근거 인용 검수 및 창작 시작
+        body: "우측 디렉터 워크벤치에서 파트너 어조를 전환하며 11차원 개요 진단·인용 리뷰·단어 단위 Diff를 확인하세요(채팅과 본문 완전 분리). 실제 작품에서는 멀티모델 평의회와 진정한 멀티오픈 심층 추론·공독 워크벤치(병렬 탭, 독립 섀도 브랜치 병합, 중단 복구) 및 작품 분해를 언제든 실행할 수 있습니다."
+        hint: 체험을 마쳤다면 샌드박스를 종료해 첫 작품을 만들거나, 데모 북에 남아 자유롭게 둘러보세요.
+    replay:
+      panelTitle: 무과금 디렉터 사전 녹화 리플레이
+      personaTabsAria: 파트너 말투 전환
+      purifierPill: 이중 정화 격리 · 본문 말투 혼입 0%
+      chatToneOnly: 우측 채팅 말투에만 적용
+      zeroPersonaBleed: 본문 100% 순수 · 말투 혼입 없음
+      createMyWorkBtn: 내 작품 만들기
+      composerPlaceholder: 읽기 전용 무과금 데모 모드입니다. 전송을 눌러 오작동 방지 가드를 체험해 보세요…
+      composerAria: 데모 샌드박스 메시지 입력
+      sendBtn: 전송

@@ -1,24 +1,123 @@
-/**
- * Tool Execution Layer — unified entry point for all tool calls from the Agent.
- *
- * In dev mode: exposed as POST /tool/execute on the HTTP gateway.
- * In prod mode: invoked via WebSocket reverse channel.
- */
+import {
+  handleAtlasAgentOperation,
+  readAtlasAgentOperationResult,
+  captureAtlasAgentOperationParent,
+} from '../atlas/agentOperation';
+import {
+  assertNativeEnhancedToolVisible,
+  currentNativeEnhancedSolverVisibility,
+} from '../runtime/piDurable/nativeEnhancedVisibility';
+import {
+  readCurrentRootAtlasGate,
+  hasCurrentRootAtlasStep,
+  isAtlasBootstrapOperationInput,
+} from '../atlas/agentOperationProof';
+/** Tool Execution Layer — unified entry point for all Agent tool calls. */
+import { acceptNativeChapterCandidateHandler } from './nativeChapterCandidateApply';
+import { currentRetrievalQuerySession } from '../db/retrievalQuerySession';
+import {
+  classifyTool,
+  currentChainNodeScope,
+  currentNativeChapterOperation,
+  type NativeTurnReference,
+} from '@closure/desktop-agent';
+import { existsSync, realpathSync } from 'node:fs';
+import path from 'node:path';
+import {
+  ALL_DEEP_INQUIRY_TOOL_IDS,
+  DEEP_INQUIRY_COMMAND_TOOL_IDS,
+  doesEffectiveRatingTrackAllowAdult,
+  foldPathForDenyOrKey,
+  isConditionalReadonlyToolInvocation,
+  isToolAllowedInShadowBranch,
+  shouldExcludeChapterFromTrack,
+  type NativeReadContext,
+  type ChapterAcceptArtifact,
+  type NarrativeReadUsage,
+} from '@closure/shared-contracts';
+import {
+  assertNotShowcaseSandboxBilling,
+  assertNotShowcaseSandboxWrite,
+  readProjectChapterTrackMetadata,
+  resolveProjectEffectiveRatingTrack,
+  runWithShadowRatingTrackClamp,
+} from './showcaseExecutionPolicy';
+import { chapterIdOfChapterFilePath } from '../db/mentionLedgerDegrade';
+import { narrativeReadUsage } from '../graphRag/narrativeReadUsage';
+import { readReadContextProjectFacts } from '../runtime/piDurable/readContextProjectFacts';
+import { resolveSessionTrackScope } from './dualTrackShellHelpers';
+import { applyWorkbenchDescription, usesWorkbenchDescription } from './workbenchApply';
+import { assertWorkbenchSourceEffectSupported, workbenchEffectTargets } from './workbenchEffects';
+import { withWorkbenchWriteGuard } from '../runtime/piDurable/workbenchWriteGuard';
 import { assertSafePath } from './pathGuard';
+import { browserResearchHost } from '../research/browserHost';
 import { getLogger } from '../logger';
+import {
+  workbenchReadDiscussionHandler,
+  workbenchReadHandler,
+  workbenchRequestExecutionHandler,
+  workbenchWriteDraftHandler,
+  workbenchReadDraftHandler,
+  workbenchDiscoverDraftsHandler,
+} from './toolHandlers/workbenchHandlers';
 
+import { queryAppHelpHandler } from './toolHandlers/appHelpHandlers';
 // Handlers
-import { readFileHandler, writeFileHandler, listFilesHandler, searchHandler } from './toolHandlers/fileHandlers';
-import { chapterListHandler, chapterReadHandler, chapterWriteHandler, rewritePassageHandler } from './toolHandlers/chapterHandlers';
+import {
+  readFileHandler,
+  writeFileHandler,
+  listFilesHandler,
+  searchHandler,
+  chapterArchiveReadHandler,
+  materialLibraryReadHandler,
+} from './toolHandlers/fileHandlers';
+import {
+  chapterListHandler,
+  chapterReadHandler,
+  chapterWriteHandler,
+  rewritePassageHandler,
+} from './toolHandlers/chapterHandlers';
 import { outlineReadHandler, outlineUpdateHandler } from './toolHandlers/outlineHandlers';
 import { sceneGraphReadHandler, sceneGraphUpdateHandler } from './toolHandlers/sceneGraphHandlers';
 import { overviewUpdateHandler } from './toolHandlers/overviewHandlers';
 import { genreContractUpdateHandler } from './toolHandlers/genreContractHandlers';
-import { generateImageHandler, editImageHandler } from './toolHandlers/imageHandlers';
-import { gitStatusHandler, gitLogHandler, gitCommitHandler, gitDiffHandler } from './toolHandlers/gitHandlers';
-import { projectMetaHandler, memoryQueryHandler, memoryUpdateHandler, skillHandler, listStaleFieldsHandler, dismissStaleFieldsHandler } from './toolHandlers/projectHandlers';
+import {
+  assessVisualOpportunitiesHandler,
+  proposeVisualGenerationHandler,
+  generateImageHandler,
+  editImageHandler,
+} from './toolHandlers/imageHandlers';
+import {
+  gitStatusHandler,
+  gitLogHandler,
+  gitCommitHandler,
+  gitDiffHandler,
+  gitCreateCheckpointHandler,
+  proposeGitRestoreHandler,
+} from './toolHandlers/gitHandlers';
+import {
+  deleteImpactPreviewHandler,
+  proposeSafeDeleteHandler,
+  proposeChapterRollbackHandler,
+} from './toolHandlers/safeDeleteHandlers';
+import {
+  projectMetaHandler,
+  projectStructuredReadHandler,
+  memoryQueryHandler,
+  memoryUpdateHandler,
+  skillHandler,
+  listStaleFieldsHandler,
+  dismissStaleFieldsHandler,
+} from './toolHandlers/projectHandlers';
+import { sessionHistoryReadHandler } from './toolHandlers/sessionRecallHandlers';
 import { queryStoryHandler, queryRelationsHandler } from './toolHandlers/closureHandlers';
-import { queryCraftHandler } from './toolHandlers/closureCraftHandlers';
+import {
+  craftCatalogReadHandler,
+  craftDocReadHandler,
+  craftTermsReadHandler,
+  deconCanonReadHandler,
+  queryCraftHandler,
+} from './toolHandlers/closureCraftHandlers';
 import {
   catalogEntriesHandler,
   getEntryHandler,
@@ -35,6 +134,8 @@ import {
 import {
   emotionCurveReadHandler,
   emotionCurveUpdateHandler,
+  growthCurveReadHandler,
+  pacingCurveReadHandler,
 } from './toolHandlers/emotionCurveHandlers';
 import {
   promiseLedgerUpdateHandler,
@@ -46,6 +147,7 @@ import {
   queryArcSummaryHandler,
   recordArcAuditHandler,
 } from './toolHandlers/arcLedgerHandlers';
+import { fitSourceOccurrenceOutputBudget } from './toolHandlers/groundedBeatOccurrences';
 import {
   amendWorldStateHandler,
   buildWorldSnapshotHandler,
@@ -57,7 +159,17 @@ import {
   queryWorldSliceHandler,
   queryWorldStateHandler,
   writeWorldEventsHandler,
+  worldTableDefineHandler,
+  worldTableMutateHandler,
+  worldTableQueryHandler,
+  worldSimReadHandler,
 } from './toolHandlers/worldStateHandlers';
+import {
+  cardSchemaReadHandler,
+  cardSchemaUpdateHandler,
+  relationshipGraphApplyHandler,
+  relationshipGraphUpdateHandler,
+} from './toolHandlers/cardSchemaAndGraphHandlers';
 import {
   feedbackLedgerReadHandler,
   feedbackLedgerWriteHandler,
@@ -65,27 +177,79 @@ import {
 import { wikiReadHandler, wikiSearchHandler } from './toolHandlers/wikiHandlers';
 import { webSearchHandler } from './toolHandlers/searchHandlers';
 import { renderPageHandler, webFetchHandler } from './toolHandlers/fetchHandlers';
-import { parseDocumentHandler } from './toolHandlers/parseDocumentHandlers';
+import { createParseDocumentHandler } from './toolHandlers/parseDocumentHandlers';
+import { parseNativeInboxDocumentFromMain } from '../runtime/piDurable/nativeInboxDocumentParser';
 import { analyzeImageHandler } from './toolHandlers/analyzeImageHandlers';
+import { promoteResearchCacheHandler } from './toolHandlers/researchCacheHandlers';
 import { saveCraftDocHandler } from './toolHandlers/craftCurationHandlers';
 import { assetCardsUpdateHandler } from './toolHandlers/assetCardsHandlers';
 import { settingMdUpdateHandler } from './toolHandlers/settingMdHandlers';
 import { requestStyleInputHandler } from './toolHandlers/styleInputHandlers';
 import { storySyncApplyHandler } from './toolHandlers/storySyncHandlers';
 import { storyDecisionsUpdateHandler } from './toolHandlers/storyDecisionHandlers';
-import {
-  growthCurveUpdateHandler,
-  pacingCurveUpdateHandler,
-} from './toolHandlers/curveHandlers';
+import { growthCurveUpdateHandler, pacingCurveUpdateHandler } from './toolHandlers/curveHandlers';
 import { episodeOutlinesUpdateHandler } from './toolHandlers/episodeOutlinesHandlers';
 import { creativeBriefUpdateHandler } from './toolHandlers/creativeBriefHandlers';
 import { creativePreferencesUpdateHandler } from './toolHandlers/creativePreferencesHandlers';
 import { authorProfileUpdateHandler } from './toolHandlers/authorProfileHandlers';
+import {
+  configureWritingStyleAndRulesHandler,
+  reviewEpisodeBatchHandler,
+  runAuditRescueHandler,
+} from './toolHandlers/writingRulesAndBatchHandlers';
+import {
+  deepInquiryApplyHandler,
+  deepInquiryControlHandler,
+  deepInquiryDecideHandler,
+  deepInquiryPlanChangeHandler,
+  deepInquiryReadHandler,
+  deepInquiryStartHandler,
+  deepInquirySteerHandler,
+  handleDeepInquiryDiscardBranch,
+  handleDeepInquiryMerge,
+} from './toolHandlers/deepInquiryHandlers';
+import {
+  safeEntityRenameHandler,
+  drawVariantsHandler,
+} from './toolHandlers/cocreationToolHandlers';
+import { studioPromptEditHandler } from './toolHandlers/studioPromptEditHandlers';
+import { screenwritingBlueprintCommitHandler } from './toolHandlers/screenwritingBlueprintHandlers';
+import {
+  handleRecordAuthorOpinionTool,
+  queryHindsightSummaryForReadFacade,
+} from './toolHandlers/hindsightToolHandlers';
+import { isShowcaseSandboxReadonlyError } from './showcaseExecutionPolicy';
+import { effectApplied } from './toolHandlers/effectEvidence';
+import { wrapToolExecutionWithCocreationHooks } from '../runtime/cocreationRuntimeHooks';
+import {
+  resolveShadowWorkspaceContext,
+  type ShadowWorkspaceRegistration,
+} from '../runtime/deepInquiry/branchShadowWorkspace';
+import {
+  applyShadowPatchResponse,
+  assertShadowWriteFileAllowed,
+  buildShadowReadContext,
+  executeShadowInterceptedTool,
+  isShadowPayloadDualTrackBlocked,
+  verifyShadowContextForProject,
+} from './shadowToolExecution';
+import {
+  getActiveShadowBridgeContext,
+  resolveShadowReadOnlyProjectDir,
+} from './shadowUnifiedReadBridge';
 
 export type { ToolExecuteResponse, ToolHandlerContext, ToolHandler } from './toolHandlers/types';
-import type { ToolHandler, ToolExecuteResponse } from './toolHandlers/types';
+import type { ToolHandler, ToolHandlerContext, ToolExecuteResponse } from './toolHandlers/types';
+import { ATLAS_READ_TOOL_IDS } from '@closure/desktop-agent';
+import { handleAtlasAgentRead } from '../atlas/agentConsumer';
+import {
+  captureAtlasAgentEditParent,
+  handleAtlasAgentEdit,
+  readAtlasAgentEditResult,
+} from '../atlas/agentEdit';
 
 const logger = getLogger();
+const AUTHORITATIVE_ALLOW_ADULT_SYMBOL = Symbol.for('closure.authoritativeAllowAdult');
 
 // ─── Types ───
 
@@ -96,21 +260,54 @@ export interface ToolExecuteRequest {
   sessionId: string;
   abort: AbortSignal;
   requestId?: string;
+  nativeTurnReference?: NativeTurnReference;
+  /**
+   * 2026-10-22 read-context：write_chapter 消费点冻结的请求局部阅读上下文（agent 缝透传）。
+   * 边界 safeParse 复核（nativeReadContextSchema）——坏形态丢弃 + warn，绝不信任 IPC 输入直接进检索闸。
+   */
+  readContext?: import('@closure/shared-contracts').NativeReadContext;
+  /**
+   * Wave 20B: Verified shadow branch workspace registration for DeepInquiry branch writers.
+   * NEVER trusted blindly — `handleToolExecuteInner` re-verifies against `resolveShadowWorkspaceContext(projectDir)`.
+   */
+  shadowContext?: ShadowWorkspaceRegistration;
 }
 
 // ─── Registry ───
 
 const handlers = new Map<string, ToolHandler>();
+browserResearchHost.register(handlers);
 
 function register(toolId: string, handler: ToolHandler) {
   handlers.set(toolId, handler);
 }
+
+register('workbench_read_discussion', workbenchReadDiscussionHandler);
+register('workbench_read', workbenchReadHandler);
+register('workbench_request_execution', workbenchRequestExecutionHandler);
+register('workbench_write_draft', workbenchWriteDraftHandler);
+register('workbench_read_draft', workbenchReadDraftHandler);
+register('workbench_discover_drafts', workbenchDiscoverDraftsHandler);
+for (const id of ATLAS_READ_TOOL_IDS) register(id, (ctx) => handleAtlasAgentRead(id, ctx));
+register('atlas_edit', (ctx) =>
+  hasCurrentRootAtlasStep(ctx) ? handleAtlasAgentOperation(ctx) : handleAtlasAgentEdit(ctx),
+);
+register('atlas_operation', handleAtlasAgentOperation);
 
 // File operations
 register('read_file', readFileHandler);
 register('write_file', writeFileHandler);
 register('list_files', listFilesHandler);
 register('search', searchHandler);
+// Internal read-only handlers for unified facades (recall_story(chapter_archive) / inspect_world(world_sim));
+// never exposed as standalone top-level LLM tools.
+register('chapter_archive_read', chapterArchiveReadHandler);
+register('material_library_read', materialLibraryReadHandler);
+register('world_sim_read', worldSimReadHandler);
+register('project_structured_read', projectStructuredReadHandler);
+register('session_history_read', sessionHistoryReadHandler);
+register('craft_catalog_read', craftCatalogReadHandler);
+register('craft_doc_read', craftDocReadHandler);
 
 // Chapter
 register('chapter_list', chapterListHandler);
@@ -135,7 +332,10 @@ register('genre_contract_update', genreContractUpdateHandler);
 // autoApply=true 直落 novel.story_decisions（applyFieldPatches story_decisions 分支单写路径）。
 register('story_decisions_update', storyDecisionsUpdateHandler);
 
-// Image
+// Image (Wave 9B: compliant deterministic read-only assessment + author-approval proposal;
+// legacy direct generate_image/edit_image shims refuse silently-billed disk bypasses)
+register('assess_visual_opportunities', assessVisualOpportunitiesHandler);
+register('propose_visual_generation', proposeVisualGenerationHandler);
 register('generate_image', generateImageHandler);
 register('edit_image', editImageHandler);
 
@@ -171,6 +371,8 @@ register('query_relations', queryRelationsHandler);
 // Mirrors query_story: unified toolExecution channel, no dedicated IPC/preload.
 // Global scope - the handler does NOT resolve a projectId from projectDir.
 register('query_craft', queryCraftHandler);
+register('craft_terms_read', craftTermsReadHandler);
+register('decon_canon_read', deconCanonReadHandler);
 
 // Story 8.7 S6（R3/R1，design §4.1）：扫描层统一目录 + 出场账三只读工具（mirror query_story
 // 经 unified toolExecution channel；projectId 从 projectDir 解析 5 位 registry id）。
@@ -179,6 +381,7 @@ register('query_craft', queryCraftHandler);
 // - query_mentions：出场账双向查询（ledger / gap_stats 间隔统计视图——buildAppearanceGapStats
 //   单源纯函数，handler 取数组装）。全 read 工具（classifyTool 默认 read，零 toolPolicy 登记——
 //   mirror query_world_state 读工具零登记先例；无 envelope 无 B01 面）。读路径零持久化副作用。
+register('query_app_help', queryAppHelpHandler);
 register('catalog_entries', catalogEntriesHandler);
 register('get_entry', getEntryHandler);
 register('query_mentions', queryMentionsHandler);
@@ -312,7 +515,10 @@ register('render_page', renderPageHandler);
 // 返回视觉路径提示（analyze_image 或配置端点）。filePath 项目内相对路径 +
 // assertWithinProject 防任意文件读取（mirror imageHandlers）。EPUB 砍掉
 // （implement.md 最后实现可砍）。never-throws（R8）；classifyTool 默认 'read'。
-register('parse_document', parseDocumentHandler);
+register(
+  'parse_document',
+  createParseDocumentHandler({ parseMineruPdf: parseNativeInboxDocumentFromMain }),
+);
 
 // Story 3.6 WP7（R11 / design D5）：analyze_image 研究 read 工具——单图视觉分析。
 // imagePath（项目内相对路径，assertWithinProject 防任意文件读取，mirror parse_document）
@@ -323,6 +529,8 @@ register('parse_document', parseDocumentHandler);
 // 分析，结果贴回对话续跑；绝不编造图片内容）。declared mimeType 按扩展名/Content-Type，
 // 内核魔数嗅探纠正（D3 字节严格匹配）。never-throws（R8）；classifyTool 默认 'read'。
 register('analyze_image', analyzeImageHandler);
+// Wave 6B（方案 C）：项目级考据缓存池转正至 materials/online/ + 自动入库索引
+register('promote_research_cache', promoteResearchCacheHandler);
 
 // Story 3.6 WP9（R5/R6 / design D13）：策展两工具——研究产出双向落地。
 // save_craft_doc：leader/researcher 研究后策展入**全局** craft KB（~/.orison/craft-kb/research/
@@ -359,36 +567,12 @@ register('setting_md_update', settingMdUpdateHandler);
 // 自动 reindex（query_story 检回）。classifyTool='diff'（toolPolicy DIFF_TOOLS）。
 register('story_sync_apply', storySyncApplyHandler);
 
-// Story 8.5 R1/R2（design §2.1/§3.2）：角色弧生产线 + 集纲挂钩的独立设计轨写工具三件。
-// growth_curve_update：bounded action（add_curve/update_curve/remove_curve by character_id 自然键，
-// add 已存在 = partial merge 防 defaults 覆盖 B1）投影 full array（D2 array canonical，宽容读旧单条/
-// Record 经 growthCurveFieldSchema 归一）→ autoApply 双档（auto=onFieldEdited source:'agent' 直落 /
-// 缺省=field_patch envelope 走 PatchReview 人审）。pacing_curve_update：逐字段 mirror
-// emotion_curve_update（add/update/remove_point by refId，pacing_curve 顶层维持单条）。
-// episode_outlines_update：bounded action（add/update/remove_episode by id，8.5 前该 field 零生产
-// 工具——单一写通道两驱动：episode-planner 主产 + leader 直改，mirror scene_graph_update）；
-// phase_ref 存在性校验 warn 透传不拒（design §3.1，mirror Line.phase_ref 宽容先例——硬拒会挡
-// LLM 先排章后补 phase 的合法顺序）。
-// 三工具 classifyTool='diff'（toolPolicy DIFF_TOOLS + UI agentDiffSlice.WRITE_TOOLS 同 commit 登记，
-// B01 三处同步 checklist——本文件是第 1 处）。
+// Story 8.5/8.6: 角色弧/集纲与冷启动引导写工具（diff 语义，B01 三处同步第 1 处）。
+register('growth_curve_read', growthCurveReadHandler);
 register('growth_curve_update', growthCurveUpdateHandler);
+register('pacing_curve_read', pacingCurveReadHandler);
 register('pacing_curve_update', pacingCurveUpdateHandler);
 register('episode_outlines_update', episodeOutlinesUpdateHandler);
-
-// Story 8.6（design D2/D3/D6 §3.1）：冷启动引导三写工具。
-// creative_brief_update：partial merge bounded 字段级 set（genre/theme/tone/audience/length/
-// structure_pattern/rawRequirement/taboos/userConstraints——**不含** genre_tags/commitments/
-// world_constitution，那是 genre_contract_update 领地）→ creativeBriefSchema 全量校验 →
-// autoApply 双档（auto=onFieldEdited source:'agent' 直落 / 缺省=field_patch envelope 人审；
-// locked 拒→降级 envelope 提议不丢）。此前 rawRequirement（真灵感）等字段零 leader 写通道。
-// creative_preferences_update：同族——四轴（outline_depth/arc_timing/world_depth/
-// character_depth）+ note partial merge → creative_preferences（Step 1 已进 creativeFieldKeys）
-// envelope 走既有 generic PatchReview 链零 UI 改动。
-// author_profile_update：作者档案（~/.orison/author_profile.md，机器级文件非 creative field）
-// append dated entry（永不整文件重写）；autoApply=true 直接追加 / 缺省=专用 author_profile_patch
-// envelope（before/after + note）→ UI 专用卡片 → accept 走 author-profile:apply IPC 重新追加。
-// 三工具 classifyTool='diff'（toolPolicy DIFF_TOOLS + UI agentDiffSlice.WRITE_TOOLS 登记——
-// author_profile 走专用分流不进 WRITE_TOOLS——归 Step 3/5；B01 三处同步 checklist，本文件第 1 处）。
 register('creative_brief_update', creativeBriefUpdateHandler);
 register('creative_preferences_update', creativePreferencesUpdateHandler);
 register('author_profile_update', authorProfileUpdateHandler);
@@ -397,18 +581,449 @@ register('author_profile_update', authorProfileUpdateHandler);
 // 纯 UI 请求（notifyUI 轻事件 → renderer 弹风格片段对话框），读类零写，无 B01 面。
 register('request_style_input', requestStyleInputHandler);
 
-// ─── Execution ───
+// Wave 2E：文风规则配置（含全年龄 <-> R18 跨档二次确认硬门禁 + 全局预设库）、
+// 动笔前连排细纲批量体检、过审急救保福利微创转译。
+register('configure_writing_style_and_rules', configureWritingStyleAndRulesHandler);
+register('review_episode_batch', reviewEpisodeBatchHandler);
+register('run_audit_rescue', runAuditRescueHandler);
+
+// Wave 6 Macro-Block 6B Part 1 (Plan B) + Wave 18B: DeepInquiry v2 Leader dialogue & live command tools.
+register('deep_inquiry_start', deepInquiryStartHandler);
+register('deep_inquiry_read', deepInquiryReadHandler);
+register('deep_inquiry_apply', deepInquiryApplyHandler);
+register('deep_inquiry_steer', deepInquirySteerHandler);
+register('deep_inquiry_plan_change', deepInquiryPlanChangeHandler);
+register('deep_inquiry_decide', deepInquiryDecideHandler);
+register('deep_inquiry_control', deepInquiryControlHandler);
+register('deep_inquiry_merge', handleDeepInquiryMerge);
+register('deep_inquiry_discard_branch', handleDeepInquiryDiscardBranch);
+
+// Wave 7 Batch 2: World Custom System Tables, Card Schema & Relationship Graph, Git Timeline & SafeDelete.
+// Destructive proposal tools (`propose_git_restore`, `propose_safe_delete`, `propose_chapter_rollback`)
+// are strictly read-only author-confirmation proposal emitters and MUST NEVER enter mutating autoApply sets.
+register('world_table_define', worldTableDefineHandler);
+register('world_table_mutate', worldTableMutateHandler);
+register('query_world_tables', worldTableQueryHandler);
+register('card_schema_read', cardSchemaReadHandler);
+register('card_schema_update', cardSchemaUpdateHandler);
+register('relationship_graph_update', relationshipGraphUpdateHandler);
+register('relationship_graph_apply', relationshipGraphApplyHandler);
+register('sync_chapter_state', async (ctx) => {
+  const { executeSyncChapterStateForTool } = await import('./closureChainIpc');
+  const { getAgentRuntime } = await import('./agentIpc');
+  const chapterId =
+    typeof ctx.params.chapterId === 'string' && ctx.params.chapterId.trim()
+      ? ctx.params.chapterId.trim()
+      : undefined;
+  const episodeId =
+    typeof ctx.params.episodeId === 'string' && ctx.params.episodeId.trim()
+      ? ctx.params.episodeId.trim()
+      : undefined;
+  const autoApply = ctx.params.autoApply === true;
+  let permissionMode: import('@closure/desktop-agent').SessionPermissionMode | undefined;
+  try {
+    permissionMode = getAgentRuntime().getSession(ctx.sessionId, ctx.projectDir)?.permissionMode;
+  } catch {
+    permissionMode = undefined;
+  }
+  const res = await executeSyncChapterStateForTool({
+    projectPath: ctx.projectDir,
+    sessionId: ctx.sessionId,
+    ...(chapterId ? { chapterId } : {}),
+    ...(episodeId ? { episodeId } : {}),
+    autoApply,
+    ...(permissionMode ? { permissionMode } : {}),
+    signal: ctx.abort,
+  });
+  if (!res.ok) {
+    return {
+      title: `sync_chapter_state${res.chapterId ? `: ${res.chapterId}` : ''}`,
+      output: res.reason ?? '章节状态同步未完成，请核对章节 ID 或稍后重试。',
+      metadata: {
+        ok: false,
+        isError: true,
+        ...(res.chapterId ? { chapterId: res.chapterId } : {}),
+        ...(res.episodeId ? { episodeId: res.episodeId } : {}),
+        ...(res.staleChapters ? { staleChapters: res.staleChapters } : {}),
+        ...(res.result ? { result: res.result } : {}),
+      },
+    };
+  }
+  const stats = res.result?.stats;
+  const summaryParts: string[] = [
+    `已完成章节 ${res.chapterId} 的衍生状态同步，并清除该章的过期待同步标记。`,
+  ];
+  if (stats) {
+    summaryParts.push(
+      `统计：世界写入 ${stats.worldWrites} 条（补丁 ${stats.worldPatches}）、伏笔动作 ${stats.promiseActions}、弧节拍 ${stats.arcBeats}、时间漂移告警 ${stats.driftWarnings}。`,
+    );
+  }
+  if (res.result?.storySyncDraft) {
+    summaryParts.push('同步同时产出了设定反哺草稿，已呈交作者审阅。');
+  }
+  return {
+    title: `sync_chapter_state: ${res.chapterId}`,
+    output: summaryParts.join('\n'),
+    metadata: {
+      ok: true,
+      chapterId: res.chapterId,
+      ...(res.episodeId ? { episodeId: res.episodeId } : {}),
+      staleCleared: true,
+      ...(res.result ? { result: res.result } : {}),
+    },
+    ...effectApplied('sync_chapter_state'),
+  };
+});
+register('review_existing_chapter', async (ctx) => {
+  const { reviewExistingChapterForProject } = await import('./closureChainIpc');
+  const rawChId = typeof ctx.params.chapterId === 'string' ? ctx.params.chapterId : '';
+  const chapterId = rawChId.trim().replace(/\.md$/i, '');
+  const invalidCh = /[\\/]|\.\.|[:\x00-\x1f\x7f]|[. ]$/;
+  if (!chapterId || chapterId === '.' || invalidCh.test(rawChId) || invalidCh.test(chapterId)) {
+    return {
+      title: 'review_existing_chapter',
+      output: '请提供有效的 chapterId（例如 ch-0001）后再执行独立重审。',
+      metadata: { ok: false, isError: true, reason: 'invalid-chapter-id' },
+    };
+  }
+  const episodeId = typeof ctx.params.episodeId === 'string' ? ctx.params.episodeId.trim() : '';
+  const rs = ctx.params.revisionScope;
+  const revisionScope = rs === 'whole_chapter_reshape' || rs === 'surgical' ? rs : undefined;
+  const res = await reviewExistingChapterForProject({
+    projectPath: ctx.projectDir,
+    sessionId: ctx.sessionId,
+    chapterId,
+    ...(episodeId ? { episodeId } : {}),
+    ...(revisionScope ? { revisionScope } : {}),
+    ...(ctx.readContext ? { readContext: ctx.readContext } : {}),
+    signal: ctx.abort,
+  });
+  return {
+    title: `review_existing_chapter: ${chapterId}`,
+    output: res.output,
+    metadata: {
+      ok: res.ok,
+      ...(!res.ok ? { isError: true, error: res.error } : {}),
+      chapterId: res.chapterId,
+      ...(res.episodeId ? { episodeId: res.episodeId } : {}),
+      ...(res.lintSummary ? { lintSummary: res.lintSummary } : {}),
+      complianceRedlines: res.complianceRedlines,
+      recommendAuditRescue: res.recommendAuditRescue,
+      ...(res.revisionScope ? { revisionScope: res.revisionScope } : {}),
+      ...(res.consumedEphemeralNote ? { consumedEphemeralNote: true } : {}),
+      ...(res.recommendAuditRescue ? { suggestedTool: 'run_audit_rescue' } : {}),
+      ...(res.readerAuditText ? { readerAuditText: res.readerAuditText } : {}),
+      ...(res.readerAuditDegraded
+        ? {
+            readerAuditDegraded: true,
+            ...(res.readerAuditError ? { readerAuditError: res.readerAuditError } : {}),
+          }
+        : {}),
+    },
+  };
+});
+register('git_create_checkpoint', gitCreateCheckpointHandler);
+register('propose_git_restore', proposeGitRestoreHandler);
+register('delete_impact_preview', deleteImpactPreviewHandler);
+register('propose_safe_delete', proposeSafeDeleteHandler);
+register('propose_chapter_rollback', proposeChapterRollbackHandler);
+register('safe_entity_rename', safeEntityRenameHandler);
+register('draw_variants', drawVariantsHandler);
+register('studio_prompt_edit', studioPromptEditHandler);
+register('screenwriting_blueprint_commit', async (ctx) => {
+  const res = await screenwritingBlueprintCommitHandler(ctx);
+  const meta = res.metadata;
+  const didMutate =
+    meta?.ok === true &&
+    (meta.projectSaved === true ||
+      meta.writingRulesUpdated === true ||
+      (Array.isArray(meta.retainedPreferences) && meta.retainedPreferences.length > 0));
+  return didMutate ? { ...res, ...effectApplied('screenwriting_blueprint_commit') } : res;
+});
+function normalizeProjectDirForSessionMatch(dir: string): string {
+  const resolved = path.resolve(dir);
+  const canonical = existsSync(resolved) ? realpathSync.native(resolved) : resolved;
+  return process.platform === 'win32' ? canonical.toLowerCase() : canonical;
+}
 
 /**
- * Execute a tool by id. This is the single entry point for all tool calls.
+ * Wave 19B-2 Finding #6(a): Fail-Closed session permission resolution for `record_author_opinion`.
+ * - Missing session, missing `session.projectPath`, or cross-project mismatch MUST fail-close to `'discussion'`.
  */
+export function resolveBoundSessionPermissionMode(
+  projectDir: string,
+  session:
+    | {
+        readonly projectPath?: string;
+        readonly permissionMode?: 'discussion' | 'execution' | 'readonly' | 'suggest' | 'auto';
+      }
+    | null
+    | undefined,
+): 'discussion' | 'execution' | 'readonly' | 'suggest' | 'auto' {
+  if (!session || typeof session.projectPath !== 'string' || !session.projectPath.trim()) {
+    return 'discussion';
+  }
+  try {
+    if (
+      normalizeProjectDirForSessionMatch(session.projectPath) !==
+      normalizeProjectDirForSessionMatch(projectDir)
+    ) {
+      return 'discussion';
+    }
+  } catch {
+    return 'discussion';
+  }
+  return session.permissionMode ?? 'discussion';
+}
+
+register('record_author_opinion', async (ctx) => {
+  try {
+    let liveSession:
+      | {
+          readonly projectPath?: string;
+          readonly permissionMode?: 'discussion' | 'execution' | 'readonly' | 'suggest' | 'auto';
+        }
+      | undefined;
+    try {
+      const { getAgentRuntime } = await import('./agentIpc');
+      liveSession = getAgentRuntime().getSession(ctx.sessionId);
+    } catch {
+      liveSession = undefined;
+    }
+    // Fail-Closed (Finding #6a / R1): missing or cross-project session ALWAYS falls back to 'discussion';
+    // NEVER copy untrusted ctx.params.chapterId into opinionCtx.chapterId (handleRecordAuthorOpinionTool parses
+    // params.chapterId into parsed.chapterId while readContext stays the pure authoritative session context).
+    const permissionMode = resolveBoundSessionPermissionMode(ctx.projectDir, liveSession);
+    const opinionCtx: Parameters<typeof handleRecordAuthorOpinionTool>[2] & {
+      readonly readContext?: NativeReadContext;
+    } = {
+      permissionMode,
+      sessionId: ctx.sessionId,
+      ...(ctx.readContext !== undefined ? { readContext: ctx.readContext } : {}),
+    };
+    const res = handleRecordAuthorOpinionTool(ctx.projectDir, ctx.params, opinionCtx);
+    return {
+      title: 'record_author_opinion',
+      output: res.receiptPill.summary,
+      metadata: { ...res },
+      ...effectApplied('record_author_opinion'),
+    };
+  } catch (err) {
+    if (isShowcaseSandboxReadonlyError(err)) {
+      return {
+        title: 'record_author_opinion',
+        output: '00000 示范书处于只读沙盒模式，禁止记录或修改作者偏好。',
+        isError: true,
+        metadata: { ok: false, reason: 'showcase-sandbox-readonly' },
+      };
+    }
+    const msg = err instanceof Error ? err.message : String(err);
+    const reason =
+      err &&
+      typeof err === 'object' &&
+      'code' in err &&
+      typeof (err as { code?: unknown }).code === 'string'
+        ? String((err as { code: string }).code)
+        : err instanceof Error
+          ? err.name
+          : 'record-author-opinion-error';
+    return {
+      title: 'record_author_opinion',
+      output: `记录作者偏好失败：${msg}`,
+      isError: true,
+      metadata: { ok: false, reason, error: msg },
+    };
+  }
+});
+
+// Internal-only read helper used by unified-retrieval (`inspect_world(writing_rules)` / `recall_story(memory)`)
+// and Leader `sessionStateNote` — deliberately excluded from public `handlers` / `listRegisteredTools()`.
+const hindsightReadSummaryHandler: ToolHandler = async (ctx) => {
+  const query =
+    typeof ctx.params.query === 'string' && ctx.params.query.trim()
+      ? ctx.params.query.trim()
+      : undefined;
+  const chapterId =
+    typeof ctx.params.chapterId === 'string' && ctx.params.chapterId.trim()
+      ? ctx.params.chapterId.trim()
+      : undefined;
+  const maxChars =
+    typeof ctx.params.maxChars === 'number' && Number.isFinite(ctx.params.maxChars)
+      ? Math.max(200, Math.min(8000, Math.floor(ctx.params.maxChars)))
+      : undefined;
+  const rawDomain = ctx.params.domain;
+  const domain =
+    typeof rawDomain === 'string' && rawDomain.trim()
+      ? (rawDomain.trim() as Parameters<typeof queryHindsightSummaryForReadFacade>[1]['domain'])
+      : Array.isArray(rawDomain)
+        ? (rawDomain.filter(
+            (v): v is string => typeof v === 'string' && v.trim().length > 0,
+          ) as Parameters<typeof queryHindsightSummaryForReadFacade>[1]['domain'])
+        : undefined;
+  const shadowReg = resolveShadowWorkspaceContext(ctx.projectDir);
+  const { trackScope } = resolveSessionTrackScope(ctx.projectDir, ctx.sessionId);
+  const allowFor = (targetChapterId?: string) =>
+    resolveProjectEffectiveRatingTrack(ctx.projectDir, {
+      readContext: ctx.readContext,
+      sessionTrackScope: trackScope,
+      ...(targetChapterId ? { targetChapterId } : {}),
+    }).allowAdult;
+  const allowAdult = shadowReg
+    ? doesEffectiveRatingTrackAllowAdult(shadowReg.effectiveRatingTrack)
+    : allowFor() && (!chapterId || allowFor(chapterId));
+  const facadeOpts: Parameters<typeof queryHindsightSummaryForReadFacade>[1] & {
+    readonly readContext?: NativeReadContext;
+  } = {
+    allowAdult,
+    ...(query ? { query } : {}),
+    ...(domain ? { domain } : {}),
+    ...(chapterId ? { chapterId } : {}),
+    ...(maxChars !== undefined ? { maxChars } : {}),
+    ...(ctx.readContext !== undefined ? { readContext: ctx.readContext } : {}),
+  };
+  const summary = await queryHindsightSummaryForReadFacade(ctx.projectDir, facadeOpts);
+  let output = summary.compiledBlock.markdown.trim();
+  if (!output && summary.selfEvolutionLedger.length > 0) {
+    const ledgerLines = summary.selfEvolutionLedger
+      .slice(0, 6)
+      .map((item) => `- [${item.domain}] ${item.content} (验证×${item.proofCount})`);
+    output = `【自我进化经验台账】\n${ledgerLines.join('\n')}`;
+  }
+  return {
+    title: 'hindsight_read_summary',
+    output,
+    metadata: {
+      ok: true,
+      hasHindsightData: summary.hasHindsightData,
+      sandboxShortCircuited: summary.sandboxShortCircuited,
+      effectiveAllowAdult: summary.effectiveAllowAdult,
+      directiveCount: summary.directives.length,
+      mentalModelCount: summary.mentalModels.length,
+      recalledUnitCount: summary.recalledUnits.length,
+      selfEvolutionCount: summary.selfEvolutionLedger.length,
+    },
+  };
+};
+
+const WORKBENCH_DERIVED_WRITES = new Set([
+  'materialize_chapter_summary',
+  'build_world_snapshot',
+  'record_arc_audit',
+  'feedback_ledger_write',
+  'promote_research_cache',
+]);
+const DIRECT_PARAMS_MUTATING_TOOLS = new Set([
+  'write_world_events',
+  'atlas_edit',
+  'atlas_operation',
+  'deep_inquiry_apply',
+  'deep_inquiry_merge',
+  'deep_inquiry_discard_branch',
+  'promote_research_cache',
+  'world_table_define',
+  'world_table_mutate',
+  'card_schema_update',
+  'relationship_graph_update',
+  'relationship_graph_apply',
+  'sync_chapter_state',
+  'git_create_checkpoint',
+  'safe_entity_rename',
+  'draw_variants',
+  'studio_prompt_edit',
+  'screenwriting_blueprint_commit',
+  'record_author_opinion',
+  'media_transcribe',
+  'video_fetch_evidence',
+]);
+const NON_MUTATING_PROPOSAL_OR_READ_TOOLS = new Set([
+  'propose_git_restore',
+  'propose_safe_delete',
+  'propose_chapter_rollback',
+  'delete_impact_preview',
+  'card_schema_read',
+  'query_world_tables',
+  'chapter_archive_read',
+  'material_library_read',
+  'world_sim_read',
+  'project_structured_read',
+  'session_history_read',
+  'craft_catalog_read',
+  'craft_doc_read',
+  'hindsight_read_summary',
+  'review_existing_chapter',
+  'deep_inquiry_start',
+  ...DEEP_INQUIRY_COMMAND_TOOL_IDS,
+]);
+const CRAFT_BEST_EFFORT_READ_TOOLS = new Set(
+  'craft_catalog_read craft_doc_read query_craft craft_terms_read decon_canon_read'.split(' '),
+);
+const READ_CONTEXT_SOURCE_CHANGED_REASON = 'read-context-unavailable:source-changed';
+const READ_CONTEXT_SOURCE_CHANGED_GUIDANCE =
+  '项目元数据已更新，当前旧会话的阅读范围已作废；请勿继续并行重试其他读工具，立即调用 ask_author（传 readContextChoices）重新确认阅读范围。';
+const READ_CONTEXT_MISSING_GUIDANCE =
+  '本次阅读范围尚未确定或依据已变化。请通过作者问题选择目标章、视角与时间后再查证。';
+const READ_CONTEXT_COLD_START_NO_CHAPTERS_GUIDANCE =
+  '当前项目尚无已写章节（0 章节冷启动筹备态），暂无可检索的章节正文范围，无需为此追问作者选定章节范围；如需查看项目设定、考据参考材料、大纲或写作规则，请直接读取对应静态域。';
+
+function isReadContextSourceChangedError(reason: unknown): boolean {
+  const text = reason instanceof Error ? reason.message : typeof reason === 'string' ? reason : '';
+  return (
+    text === READ_CONTEXT_SOURCE_CHANGED_REASON ||
+    text === 'read-context-source-changed' ||
+    text.includes('source-changed')
+  );
+}
+
+// Turn-scoped memo of last qualified narrative read context per session (keyed by session +
+// originalRequestId; FIFO-capped at QUALIFIED_READ_CONTEXT_MEMO_LIMIT). Only genuinely qualified
+// resolve() results are stored and re-proven via occurrence.assertCurrent() before reuse.
+const QUALIFIED_READ_CONTEXT_MEMO_LIMIT = 256;
+const qualifiedReadContexts = new Map<
+  string,
+  { originalRequestId: string; context: NativeReadContext }
+>();
+
+// ─── Execution ───
+
+/** Execute a tool by id (single entry point wrapped with W3B co-creation snapshot/steering/journal hooks). */
 export async function handleToolExecute(req: ToolExecuteRequest): Promise<ToolExecuteResponse> {
+  const bridgeShadow = req.shadowContext === undefined ? getActiveShadowBridgeContext() : undefined;
+  const effectiveShadowReq =
+    req.shadowContext ??
+    (bridgeShadow &&
+    foldPathForDenyOrKey(path.resolve(req.projectDir)) ===
+      foldPathForDenyOrKey(path.resolve(bridgeShadow.shadowWorkspacePath))
+      ? bridgeShadow
+      : undefined);
+  if (effectiveShadowReq !== undefined) {
+    return runWithShadowRatingTrackClamp(effectiveShadowReq.effectiveRatingTrack, () =>
+      handleToolExecuteInner({ ...req, shadowContext: effectiveShadowReq }),
+    );
+  }
+  return wrapToolExecutionWithCocreationHooks(req, () => handleToolExecuteInner(req));
+}
+async function handleToolExecuteInner(req: ToolExecuteRequest): Promise<ToolExecuteResponse> {
   const { toolId, params, projectDir, sessionId, abort } = req;
+  await assertNativeEnhancedToolVisible(toolId);
 
   // Validate project directory is within allowed scope
   assertSafePath(projectDir);
 
-  const handler = handlers.get(toolId);
+  let verifiedShadowContext: ShadowWorkspaceRegistration | undefined;
+  if (req.shadowContext !== undefined) {
+    verifiedShadowContext = verifyShadowContextForProject(projectDir, req.shadowContext);
+    if (!isToolAllowedInShadowBranch(toolId)) {
+      throw new Error(`shadow-tool-forbidden:${toolId}`);
+    }
+  }
+
+  // Internal programmatic transport is deliberately absent from public capabilities.
+  const handler =
+    toolId === 'accept_chapter_candidate'
+      ? acceptNativeChapterCandidateHandler
+      : toolId === 'hindsight_read_summary'
+        ? hindsightReadSummaryHandler
+        : handlers.get(toolId);
   if (!handler) {
     throw new Error(`Unknown tool: ${toolId}`);
   }
@@ -416,16 +1031,1222 @@ export async function handleToolExecute(req: ToolExecuteRequest): Promise<ToolEx
   logger.info({ toolId, sessionId, projectDir }, 'tool:execute');
 
   throwIfAborted(abort);
-  const result = await handler({ params, projectDir, sessionId, abort });
-  throwIfAborted(abort);
-  return result;
+  // Only the native original/input/question/answer resolver can qualify a scope.
+  // A transported context supplies an expected hash, never authority.
+  let readContext: NativeReadContext | undefined = verifiedShadowContext
+    ? buildShadowReadContext(verifiedShadowContext)
+    : undefined;
+  const narrativeRead =
+    [
+      'query_story',
+      'query_relations',
+      'query_world_state',
+      'query_world_slice',
+      'query_cognition',
+      'query_cognition_graph',
+      'build_world_snapshot',
+      'query_chapter_summary',
+      'query_mentions',
+      'query_promise',
+      'query_arc',
+      'query_arc_summary',
+      'find_world_refs',
+      'catalog_entries',
+      'get_entry',
+      'chapter_archive_read',
+      'review_existing_chapter',
+      'review_episode_batch',
+      'outline_read',
+      'emotion_curve_read',
+      'info_release_map_read',
+      'feedback_ledger_read',
+      'memory_query',
+      'growth_curve_read',
+      'pacing_curve_read',
+    ].includes(toolId) ||
+    // Author-plan surface (wiring macro 2026-10-23, root grant message227): plan reads/previews on
+    // scene_graph_read and plan commits on scene_graph_update join the same native read-context
+    // acquisition/revalidation as the narrative query tools. scene_graph_update remains a mutating
+    // tool below — the commit still needs the native workbench write authority path.
+    // Raw-read scope macro (2026-10-23): the DEFAULT scene_graph_read projection exposes the whole
+    // scene graph (summaries/edges/counts of every episode incl. the future) — it joins the same
+    // blanket acquisition/refusal; the handler's default branch then derives the bounded projection.
+    // BUG-P1-02: `atlas_capabilities` only queries whether the project has an atlas & tool capabilities;
+    // it runs via `bestEffortScopeRead` below so it is never blocked before story-time readContext is bound.
+    ((ATLAS_READ_TOOL_IDS as readonly string[]).includes(toolId) &&
+      toolId !== 'atlas_capabilities') ||
+    toolId === 'scene_graph_read' ||
+    (toolId === 'scene_graph_update' && params?.planChange !== undefined);
+  const validateReadContext = async () => {
+    abort.throwIfAborted();
+    if (verifiedShadowContext) {
+      verifyShadowContextForProject(projectDir, verifiedShadowContext);
+      readContext ??= buildShadowReadContext(verifiedShadowContext);
+      return;
+    }
+    const ref = req.nativeTurnReference;
+    if (!ref?.originalRequestId) throw new Error('read-context-original-required');
+    // Native operation tools (scene_graph_update planChange commit, chapter_read) execute inside
+    // their own live source occurrence. Since the granted exact-live-occurrence host branch
+    // (native-ownership release 2026-10-23), the ordinary leg of the host's validateSource routes
+    // the occurrence through its own assertCurrent() — the real armed validator scoped by the
+    // occurrence's sourceGuard — so a genuine mid-occurrence resolve() replay no longer trips over
+    // its own unsettled row. The context itself is resolved LIVE through the real port below: the
+    // newest answered selection for this operation wins, and the expected hash (this turn's own
+    // memo/request hash) turns a superseded scope into an honest 'source-changed' refusal. Only a
+    // genuinely qualified resolve() result is ever stored; a memo alone is never authority.
+    const { currentNativeToolOccurrence } = await import(
+      '../runtime/piDurable/nativeOperationTool'
+    );
+    const occurrence = currentNativeToolOccurrence();
+    if (occurrence) {
+      await occurrence.assertCurrent();
+      abort.throwIfAborted();
+      const memo = qualifiedReadContexts.get(ref.sessionId ?? sessionId);
+      const expected =
+        readContext?.contextSha256 ??
+        req.readContext?.contextSha256 ??
+        (memo && memo.originalRequestId === ref.originalRequestId
+          ? memo.context.contextSha256
+          : undefined);
+      const { nativeDialoguePorts } = await import('../runtime/piDurable/dialogueHostRegistry');
+      const resolved = await nativeDialoguePorts.readNativeReadContext?.({
+        projectPath: projectDir,
+        sessionId: ref.sessionId ?? sessionId,
+        source: 'ordinary',
+        originalRequestId: ref.originalRequestId,
+        toolOccurrence: ref.toolOccurrence,
+        ...(expected !== undefined ? { expectedContextSha256: expected } : {}),
+      });
+      abort.throwIfAborted();
+      if (resolved?.status !== 'qualified')
+        throw new Error(
+          `read-context-unavailable:${resolved?.reason ?? 'legacy-missing-evidence'}`,
+        );
+      readContext = resolved.context;
+      // Delete-before-set refreshes insertion order; trim the oldest session key at the cap.
+      qualifiedReadContexts.delete(ref.sessionId ?? sessionId);
+      if (qualifiedReadContexts.size >= QUALIFIED_READ_CONTEXT_MEMO_LIMIT) {
+        const oldest = qualifiedReadContexts.keys().next().value;
+        if (oldest !== undefined) qualifiedReadContexts.delete(oldest);
+      }
+      qualifiedReadContexts.set(ref.sessionId ?? sessionId, {
+        originalRequestId: ref.originalRequestId,
+        context: resolved.context,
+      });
+      return;
+    }
+    const { nativeDialoguePorts } = await import('../runtime/piDurable/dialogueHostRegistry');
+    const resolved = await nativeDialoguePorts.readNativeReadContext?.({
+      projectPath: projectDir,
+      sessionId: ref.sessionId ?? sessionId,
+      source: 'ordinary',
+      originalRequestId: ref.originalRequestId,
+      toolOccurrence: ref.toolOccurrence,
+      expectedContextSha256: readContext?.contextSha256 ?? req.readContext?.contextSha256,
+    });
+    abort.throwIfAborted();
+    if (resolved?.status !== 'qualified')
+      throw new Error(`read-context-unavailable:${resolved?.reason ?? 'legacy-missing-evidence'}`);
+    readContext = resolved.context;
+    // Delete-before-set refreshes insertion order; trim the oldest session key at the cap.
+    qualifiedReadContexts.delete(ref.sessionId ?? sessionId);
+    if (qualifiedReadContexts.size >= QUALIFIED_READ_CONTEXT_MEMO_LIMIT) {
+      const oldest = qualifiedReadContexts.keys().next().value;
+      if (oldest !== undefined) qualifiedReadContexts.delete(oldest);
+    }
+    qualifiedReadContexts.set(ref.sessionId ?? sessionId, {
+      originalRequestId: ref.originalRequestId,
+      context: resolved.context,
+    });
+  };
+  const readGuidanceRefusal = (reason: unknown) => {
+    // This is an actual attempted read refused by the native gate. Do not echo
+    // exception prose into the public usage summary or claim an acquired scope.
+    const kinds: Partial<Record<string, NarrativeReadUsage['kind']>> = {
+      query_story: 'story',
+      query_relations: 'relations',
+      query_world_state: 'world',
+      query_world_slice: 'world',
+      query_cognition: 'cognition',
+      query_cognition_graph: 'cognition',
+      query_promise: 'promise',
+      find_world_refs: 'world',
+      query_chapter_summary: 'world',
+      build_world_snapshot: params.projection === 'cognition' ? 'cognition' : 'world',
+    };
+    const kind = kinds[toolId];
+    const sourceChanged = isReadContextSourceChangedError(reason);
+    const normalizedReason = sourceChanged
+      ? READ_CONTEXT_SOURCE_CHANGED_REASON
+      : reason instanceof Error
+        ? reason.message
+        : typeof reason === 'string' && reason
+          ? reason
+          : 'read-context-unavailable';
+    const isScopeUnselectedReason =
+      !sourceChanged &&
+      (normalizedReason === 'read-context-unavailable:ancestor-unavailable' ||
+        normalizedReason === 'ancestor-unavailable' ||
+        normalizedReason === 'read-context-unavailable:legacy-missing-evidence' ||
+        normalizedReason === 'legacy-missing-evidence');
+    let coldStartNoChapters = false;
+    let scopePending = false;
+    let gap = 'read-context-unavailable';
+    if (sourceChanged) {
+      gap = 'read-context-source-changed';
+    } else if (isScopeUnselectedReason) {
+      const facts = readReadContextProjectFacts(projectDir);
+      coldStartNoChapters = facts !== undefined && (facts.novelChapters?.length ?? 0) === 0;
+      scopePending = !coldStartNoChapters;
+      gap = coldStartNoChapters
+        ? 'read-context-cold-start-no-chapters'
+        : 'read-context-scope-pending';
+    }
+    const output = sourceChanged
+      ? READ_CONTEXT_SOURCE_CHANGED_GUIDANCE
+      : coldStartNoChapters
+        ? READ_CONTEXT_COLD_START_NO_CHAPTERS_GUIDANCE
+        : READ_CONTEXT_MISSING_GUIDANCE;
+    return {
+      title: toolId,
+      output,
+      metadata: {
+        ok: false,
+        reason: normalizedReason,
+        readContextStatus: 'unavailable',
+        coldStartNoChapters,
+        scopePending,
+        ...(kind
+          ? {
+              narrativeReadUsage: narrativeReadUsage(kind, undefined, {
+                status: 'unavailable',
+                gaps: [gap],
+              }),
+            }
+          : {}),
+      },
+    };
+  };
+  if (narrativeRead) {
+    try {
+      await validateReadContext();
+    } catch (error) {
+      abort.throwIfAborted();
+      return readGuidanceRefusal(error);
+    }
+  }
+  // ── Raw narrative operand tools (raw-read scope macro 2026-10-23, required behaviors 1–3) ──
+  // read_file / search touch raw bytes by path; chapter_read reads whole chapters by id;
+  // list_files lists names (r4 P7: silent eligible-only listing — the leak is the name itself).
+  // They are NOT blanket narrativeRead: eligibility is per-operand in the handlers
+  // (fileHandlers classify + sceneGraphHandlers default projection), with chapter_read gated
+  // here because its operand IS the chapter itself — so acquisition here is best-effort and
+  // a scope-less call still reaches the handler's own per-operand refusal. r6: no operand
+  // domain is scope-free (settings/** reclassified as narrative material by root ruling —
+  // settingMdPaths indexes project long-form setting prose); best-effort acquisition only
+  // means "don't fail the call at the wrapper", never "eligibility without a live check".
+  // list_files joins the same best-effort acquisition (a derivable scope makes the listing
+  // eligible-set bigger, not smaller) and never refuses at the wrapper — it is a silent
+  // filter tool.
+  const rawRead =
+    toolId === 'read_file' ||
+    toolId === 'search' ||
+    toolId === 'chapter_read' ||
+    toolId === 'list_files' ||
+    toolId === 'parse_document' ||
+    toolId === 'git_status' ||
+    toolId === 'git_log' ||
+    toolId === 'git_diff' ||
+    toolId === 'propose_git_restore';
+  const solverRawReadScope = rawRead ? currentNativeEnhancedSolverVisibility() : undefined;
+  let rawAcquireError: unknown;
+  if (rawRead && readContext === undefined) {
+    try {
+      await validateReadContext();
+    } catch (error) {
+      abort.throwIfAborted();
+      rawAcquireError = error;
+    }
+  }
+  if (
+    rawRead &&
+    readContext === undefined &&
+    toolId !== 'chapter_read' &&
+    isReadContextSourceChangedError(rawAcquireError)
+  ) {
+    if (
+      toolId === 'read_file' ||
+      toolId === 'parse_document' ||
+      toolId === 'git_status' ||
+      toolId === 'git_log' ||
+      toolId === 'git_diff' ||
+      toolId === 'propose_git_restore'
+    ) {
+      return readGuidanceRefusal(rawAcquireError);
+    }
+    return {
+      title: toolId,
+      output: READ_CONTEXT_SOURCE_CHANGED_GUIDANCE,
+      metadata: {
+        ok: false,
+        count: 0,
+        skipped: 0,
+        reason: READ_CONTEXT_SOURCE_CHANGED_REASON,
+        readContextStatus: 'unavailable',
+        filteredNotice: READ_CONTEXT_SOURCE_CHANGED_GUIDANCE,
+        filteredReasons: [READ_CONTEXT_SOURCE_CHANGED_REASON],
+      },
+    };
+  }
+  if (rawRead && readContext === undefined && toolId === 'chapter_read') {
+    const { currentNativeToolOccurrence, nativeSourceHash } = await import(
+      '../runtime/piDurable/nativeOperationTool'
+    );
+    const { resolveDelegatedReadChaptersParams } = await import(
+      '../runtime/piDurable/nativeResearchManifest'
+    );
+    // Inside a live native operation occurrence with no derivable scope, the native operation /
+    // receipt / replay channel governs the read (writer chains; no answered scope exists to bypass);
+    // outside one, a chapter read with no qualified scope fails closed with question guidance.
+    // The occurrence vouches ONLY for THIS read — same toolId (or read_chapters full_text delegation
+    // for a listed chapterId with exact forwarded params), same project, same params
+    // (nativeSourceHash, the identity comparator the native lane itself pins at its live
+    // params-mismatch check): an unrelated occurrence (other tool / other chapter) never
+    // vouches for a scope-less chapter read. Same identity discipline as the workbench-effect
+    // path below (r4 P1).
+    const occurrence = currentNativeToolOccurrence();
+    const directMatch =
+      occurrence?.toolId === 'chapter_read' &&
+      occurrence.operation.projectPath === projectDir &&
+      occurrence.paramsHash === nativeSourceHash(params);
+    const delegatedMatch = (() => {
+      if (
+        !occurrence ||
+        occurrence.toolId !== 'read_chapters' ||
+        occurrence.operation.projectPath !== projectDir
+      )
+        return false;
+      const requestedChapterId =
+        typeof params?.chapterId === 'string' ? params.chapterId : undefined;
+      if (!requestedChapterId || !requestedChapterId.trim()) return false;
+      const verifiedParent = resolveDelegatedReadChaptersParams(occurrence);
+      if (verifiedParent !== undefined) {
+        if (
+          typeof verifiedParent !== 'object' ||
+          verifiedParent === null ||
+          Array.isArray(verifiedParent)
+        )
+          return false;
+        const occParams = verifiedParent as Record<string, unknown>;
+        if (occParams.mode !== undefined && occParams.mode !== 'full_text') return false;
+        const inChapterId = occParams.chapterId === requestedChapterId;
+        const inChapterIds =
+          Array.isArray(occParams.chapterIds) && occParams.chapterIds.includes(requestedChapterId);
+        if (!inChapterId && !inChapterIds) return false;
+        const rawExtra = occParams.params;
+        if (
+          rawExtra !== undefined &&
+          (typeof rawExtra !== 'object' || rawExtra === null || Array.isArray(rawExtra))
+        )
+          return false;
+        const expectedForwarded = {
+          ...(rawExtra as Record<string, unknown> | undefined),
+          chapterId: requestedChapterId,
+        };
+        return nativeSourceHash(params) === nativeSourceHash(expectedForwarded);
+      }
+      if (!params || typeof params !== 'object' || Array.isArray(params)) return false;
+      if (nativeSourceHash(params) !== nativeSourceHash({ chapterId: requestedChapterId }))
+        return false;
+      return (
+        occurrence.paramsHash ===
+          nativeSourceHash({ mode: 'full_text', chapterId: requestedChapterId }) ||
+        occurrence.paramsHash === nativeSourceHash({ chapterId: requestedChapterId }) ||
+        occurrence.paramsHash ===
+          nativeSourceHash({ mode: 'full_text', chapterIds: [requestedChapterId] })
+      );
+    })();
+    if (!directMatch && !delegatedMatch) return readGuidanceRefusal(rawAcquireError);
+  }
+  if (toolId === 'chapter_read' && readContext !== undefined) {
+    // Behavior 3: chapter_read qualifies the exact source chapter at H/T/POV before full text.
+    // A character POV has no verified disclosure span here — it never reads a narrator's whole
+    // chapter; a whole-book author plan is an author-plan structure readable only at author POV
+    // (r4 P3, mirroring the sceneGraph predicate); a chapter-bounded scope admits exactly the
+    // eligible chapters (author target-pre-edit included, bounded readers excluded — no
+    // inheritance). T (story-time ceiling) is deliberately NOT enforced on raw chapter reads:
+    // the traced ceiling semantics are story-time (never ordinal-comparable to chapter
+    // ordinals), and chapter→story-time mapping needs the closure_chapter_summary window
+    // producer integration — honest unsupported at this layer, H carries the chapter bound.
+    if (readContext.pov.kind === 'character')
+      return readGuidanceRefusal(new Error('read-context-character-unverified'));
+    if (readContext.h.kind === 'whole-book-author-plan' && readContext.pov.kind !== 'author') {
+      return readGuidanceRefusal(new Error('author-plan-scope-required'));
+    }
+    const { computeChapterGateFromReadContext } = await import('./toolHandlers/closureHandlers');
+    const { enrichFactsWithEpisodeRefs } = await import('../db/narrativeReadQualification');
+    const { readReadContextProjectFacts } = await import(
+      '../runtime/piDurable/readContextProjectFacts'
+    );
+    const gate = computeChapterGateFromReadContext(
+      readContext,
+      enrichFactsWithEpisodeRefs(projectDir, readReadContextProjectFacts(projectDir)) ?? {
+        episodeOutlines: undefined,
+        novelChapters: undefined,
+      },
+      { projectDir },
+    );
+    const chapterId = String(params?.chapterId ?? '')
+      .trim()
+      .replace(/\.md$/i, '');
+    if (!chapterId) return readGuidanceRefusal(new Error('chapter-read-chapter-id-required'));
+    const chapterReadTrack = resolveProjectEffectiveRatingTrack(projectDir, { readContext });
+    if (
+      !chapterReadTrack.allowAdult &&
+      shouldExcludeChapterFromTrack(
+        readProjectChapterTrackMetadata(projectDir, chapterId),
+        chapterReadTrack.track,
+      )
+    )
+      return readGuidanceRefusal(
+        new Error('chapter-not-eligible:not-eligible:dual-track-isolated'),
+      );
+    if (gate.allowedChapterIds !== undefined && !gate.allowedChapterIds.includes(chapterId))
+      return readGuidanceRefusal(
+        new Error(
+          `chapter-not-eligible:${gate.byChapterId.get(chapterId) ?? gate.fallbackChapterLabel}`,
+        ),
+      );
+  }
+  if (toolId === 'review_existing_chapter' && readContext !== undefined) {
+    if (readContext.pov.kind !== 'author')
+      return readGuidanceRefusal(new Error('author-plan-scope-required'));
+    const { computeChapterGateFromReadContext } = await import('./toolHandlers/closureHandlers');
+    const { enrichFactsWithEpisodeRefs } = await import('../db/narrativeReadQualification');
+    const { readReadContextProjectFacts } = await import(
+      '../runtime/piDurable/readContextProjectFacts'
+    );
+    const gate = computeChapterGateFromReadContext(
+      readContext,
+      enrichFactsWithEpisodeRefs(projectDir, readReadContextProjectFacts(projectDir)) ?? {
+        episodeOutlines: undefined,
+        novelChapters: undefined,
+      },
+      { projectDir },
+    );
+    const rawReviewChId = typeof params?.chapterId === 'string' ? params.chapterId : '';
+    const reviewChapterId = rawReviewChId.trim().replace(/\.md$/i, '');
+    if (!reviewChapterId) return readGuidanceRefusal(new Error('chapter-read-chapter-id-required'));
+    if (
+      reviewChapterId === '.' ||
+      /[\\/]|\.\.|[:\x00-\x1f\x7f]|[. ]$/.test(rawReviewChId) ||
+      /[\\/]|\.\.|[:\x00-\x1f\x7f]|[. ]$/.test(reviewChapterId)
+    )
+      return readGuidanceRefusal(new Error('invalid-chapter-id'));
+    const reviewTrack = resolveProjectEffectiveRatingTrack(projectDir, { readContext });
+    if (
+      !reviewTrack.allowAdult &&
+      shouldExcludeChapterFromTrack(
+        readProjectChapterTrackMetadata(projectDir, reviewChapterId),
+        reviewTrack.track,
+      )
+    )
+      return readGuidanceRefusal(
+        new Error('chapter-not-eligible:not-eligible:dual-track-isolated'),
+      );
+    if (gate.allowedChapterIds !== undefined && !gate.allowedChapterIds.includes(reviewChapterId))
+      return readGuidanceRefusal(
+        new Error(
+          `chapter-not-eligible:${gate.byChapterId.get(reviewChapterId) ?? gate.fallbackChapterLabel}`,
+        ),
+      );
+  }
+  if (
+    toolId === 'review_episode_batch' &&
+    readContext !== undefined &&
+    readContext.pov.kind !== 'author'
+  )
+    return readGuidanceRefusal(new Error('author-plan-scope-required'));
+  const bestEffortScopeRead =
+    CRAFT_BEST_EFFORT_READ_TOOLS.has(toolId) ||
+    toolId === 'query_world_tables' ||
+    toolId === 'atlas_capabilities' ||
+    toolId === 'chapter_list' ||
+    toolId === 'review_episode_batch' ||
+    toolId === 'project_structured_read' ||
+    toolId === 'session_history_read' ||
+    toolId === 'project_meta' ||
+    toolId === 'world_sim_read' ||
+    toolId === 'material_library_read' ||
+    toolId === 'deep_inquiry_read' ||
+    (toolId === 'deep_inquiry_control' && params?.action === 'living_tree_snapshot') ||
+    toolId === 'web_fetch' ||
+    toolId === 'wiki_read' ||
+    (toolId === 'draw_variants' && params?.action === 'inspect') ||
+    toolId === 'studio_prompt_edit' ||
+    toolId === 'hindsight_read_summary';
+  const bestEffortWriteScope =
+    toolId === 'chapter_write' ||
+    toolId === 'rewrite_passage' ||
+    toolId === 'setting_md_update' ||
+    toolId === 'write_file' ||
+    toolId === 'run_audit_rescue' ||
+    toolId === 'propose_visual_generation' ||
+    toolId === 'deep_inquiry_apply' ||
+    toolId === 'deep_inquiry_merge' ||
+    toolId === 'deep_inquiry_discard_branch' ||
+    toolId === 'deep_inquiry_start' ||
+    toolId === 'deep_inquiry_steer' ||
+    toolId === 'deep_inquiry_plan_change' ||
+    toolId === 'deep_inquiry_decide' ||
+    (toolId === 'deep_inquiry_control' && params?.action !== 'living_tree_snapshot') ||
+    toolId === 'promote_research_cache' ||
+    toolId === 'outline_update' ||
+    toolId === 'episode_outlines_update' ||
+    toolId === 'scene_graph_update' ||
+    toolId === 'promise_ledger_update' ||
+    toolId === 'story_decisions_update' ||
+    toolId === 'genre_contract_update' ||
+    toolId === 'creative_brief_update' ||
+    toolId === 'creative_preferences_update' ||
+    toolId === 'overview_update' ||
+    toolId === 'emotion_curve_update' ||
+    toolId === 'growth_curve_update' ||
+    toolId === 'pacing_curve_update' ||
+    toolId === 'info_release_map_update' ||
+    toolId === 'arc_ledger_update' ||
+    toolId === 'story_sync_apply' ||
+    toolId === 'memory_update' ||
+    toolId === 'world_table_define' ||
+    toolId === 'world_table_mutate' ||
+    toolId === 'screenwriting_blueprint_commit' ||
+    toolId === 'record_author_opinion';
+  let bestEffortAcquireError: unknown;
+  if (
+    (bestEffortScopeRead || bestEffortWriteScope || toolId === 'draw_variants') &&
+    readContext === undefined &&
+    req.nativeTurnReference?.originalRequestId
+  ) {
+    try {
+      await validateReadContext();
+    } catch (error) {
+      abort.throwIfAborted();
+      bestEffortAcquireError = error;
+    }
+  }
+  if (
+    (CRAFT_BEST_EFFORT_READ_TOOLS.has(toolId) ||
+      toolId === 'project_structured_read' ||
+      toolId === 'session_history_read' ||
+      toolId === 'world_sim_read' ||
+      toolId === 'deep_inquiry_read' ||
+      (toolId === 'deep_inquiry_control' && params?.action === 'living_tree_snapshot')) &&
+    readContext === undefined &&
+    isReadContextSourceChangedError(bestEffortAcquireError)
+  ) {
+    return readGuidanceRefusal(bestEffortAcquireError);
+  }
+  if (
+    CRAFT_BEST_EFFORT_READ_TOOLS.has(toolId) &&
+    readContext !== undefined &&
+    readContext.pov.kind !== 'author'
+  ) {
+    return readGuidanceRefusal(new Error('author-plan-scope-required'));
+  }
+  const executeHandler = async (): Promise<ToolExecuteResponse> => {
+    // Read-context acquisition may await native qualification. The original solver
+    // owner must still be current when the handler starts consuming raw operands.
+    if (solverRawReadScope) {
+      await solverRawReadScope.assertCurrent();
+      throwIfAborted(abort);
+    }
+    if (verifiedShadowContext) {
+      if (toolId === 'write_file') {
+        const writeCheck = assertShadowWriteFileAllowed(verifiedShadowContext, params);
+        if (!writeCheck.ok) {
+          return {
+            title: toolId,
+            output: writeCheck.output,
+            metadata: {
+              ok: false,
+              blockedReason: writeCheck.blockedReason,
+              reason: writeCheck.blockedReason,
+            },
+          };
+        }
+      }
+      const intercepted = await executeShadowInterceptedTool(
+        verifiedShadowContext,
+        toolId,
+        params,
+        readContext ?? buildShadowReadContext(verifiedShadowContext),
+        abort,
+      );
+      if (intercepted !== null) return intercepted;
+      if (mutating && isShadowPayloadDualTrackBlocked(verifiedShadowContext, params)) {
+        return {
+          title: toolId,
+          output: `影子分支处于非成人轨（${verifiedShadowContext.effectiveRatingTrack}），禁止在 ${toolId} 中写入成人向受限内容。`,
+          metadata: {
+            ok: false,
+            blockedReason: 'shadow-dual-track-denied',
+            reason: 'shadow-dual-track-denied',
+          },
+        };
+      }
+    }
+    let effectiveProjectDir = projectDir;
+    if (verifiedShadowContext && !mutating) {
+      const readDirResolution = resolveShadowReadOnlyProjectDir(
+        verifiedShadowContext,
+        toolId,
+        params,
+      );
+      if (!readDirResolution.ok) {
+        return {
+          title: toolId,
+          output: readDirResolution.output,
+          metadata: {
+            ok: false,
+            blockedReason: readDirResolution.blockedReason,
+            reason: readDirResolution.blockedReason,
+          },
+        };
+      }
+      effectiveProjectDir = readDirResolution.effectiveProjectDir;
+      if (effectiveProjectDir !== projectDir) assertSafePath(effectiveProjectDir);
+    }
+    const effectiveParams = verifiedShadowContext
+      ? mutating && !DIRECT_PARAMS_MUTATING_TOOLS.has(toolId) && toolId !== 'write_file'
+        ? { ...params, autoApply: false }
+        : params
+      : mutating && !DIRECT_PARAMS_MUTATING_TOOLS.has(toolId)
+        ? { ...params, autoApply: true }
+        : params;
+    const context: ToolHandlerContext = {
+      params: effectiveParams,
+      projectDir: effectiveProjectDir,
+      sessionId,
+      abort,
+      ...(req.nativeTurnReference !== undefined
+        ? { nativeTurnReference: req.nativeTurnReference }
+        : {}),
+      ...(readContext !== undefined ? { readContext } : {}),
+      ...(narrativeRead || (toolId === 'atlas_capabilities' && readContext !== undefined)
+        ? { validateReadContext }
+        : {}),
+      retrievalQuerySession: currentRetrievalQuerySession(),
+    };
+    const rawResult = verifiedShadowContext
+      ? await handler(context)
+      : usesWorkbenchDescription(toolId)
+        ? await applyWorkbenchDescription(toolId, context, handler)
+        : await handler(context);
+    const result =
+      verifiedShadowContext && mutating
+        ? await applyShadowPatchResponse(verifiedShadowContext, toolId, rawResult)
+        : rawResult;
+    if (toolId === 'accept_chapter_candidate' && result.metadata?.applied === true) {
+      void import('../graphRag/applicationProduction')
+        .then((m) =>
+          m.scheduleBestEffortSdkNwmPostWriteRefresh({
+            projectPath: projectDir,
+            reason: 'accept_chapter_candidate',
+            signal: abort,
+          }),
+        )
+        .catch(() => undefined);
+    }
+    const assertSourceOccurrenceDelivery = context.assertSourceOccurrenceDelivery;
+    throwIfAborted(abort);
+    if (narrativeRead) await validateReadContext();
+    // Raw operands revalidate the same scope/source before the result escapes (behavior 2):
+    // a scope that drifted mid-read never leaks its output. r6: revalidation covers EVERY raw
+    // operand whose eligibility depends on the captured reference context — settings and
+    // unknown operands included (root ruling 2); a transported readContext or unchanged lexical
+    // filename is not a substitute for the live check. A drifted revalidation surfaces as the
+    // guidance refusal shape (metadata.reason carries the drift code), not a raw throw.
+    // Scope-less reads (readContext undefined — no scope qualified them) skip as before; their
+    // per-operand refusal already happened in the handler.
+    if (rawRead && readContext !== undefined) {
+      try {
+        await validateReadContext();
+      } catch (error) {
+        abort.throwIfAborted();
+        return readGuidanceRefusal(error);
+      }
+    }
+    if (!narrativeRead && bestEffortScopeRead && readContext !== undefined) {
+      try {
+        await validateReadContext();
+      } catch (error) {
+        abort.throwIfAborted();
+        return readGuidanceRefusal(error);
+      }
+    }
+    // Requalification also awaits. Never release bytes, names or counts after the
+    // actual solver owner/source has changed, even if the H/T/POV still qualifies.
+    if (solverRawReadScope) {
+      await solverRawReadScope.assertCurrent();
+      throwIfAborted(abort);
+    }
+    // A computed change description is never a successful application or a new approval queue.
+    if (
+      mutating &&
+      ['field_patch', 'setting_md_patch', 'author_profile_patch', 'passage'].includes(
+        String(result.metadata?.type),
+      )
+    ) {
+      return {
+        title: result.title,
+        output: `修改尚未落盘：${result.output}`,
+        metadata: {
+          type: 'workbench-effect-refused',
+          reason: 'unapplied-change-description',
+          applied: false,
+        },
+      };
+    }
+    // The handler's captured witnesses must survive the caller's final asynchronous validation.
+    try {
+      assertSourceOccurrenceDelivery?.();
+    } catch (error) {
+      abort.throwIfAborted();
+      return fitSourceOccurrenceOutputBudget(toolId, params, readGuidanceRefusal(error));
+    }
+    try {
+      const { trackScope: sessionTrackScope } = resolveSessionTrackScope(projectDir, sessionId);
+      let allowAdult = verifiedShadowContext
+        ? doesEffectiveRatingTrackAllowAdult(verifiedShadowContext.effectiveRatingTrack)
+        : doesEffectiveRatingTrackAllowAdult(
+            resolveProjectEffectiveRatingTrack(projectDir, { readContext, sessionTrackScope })
+              .track,
+          );
+      if (allowAdult && !verifiedShadowContext) {
+        const explicitCh =
+          typeof params?.chapterId === 'string' && params.chapterId.trim()
+            ? params.chapterId.trim().replace(/\.md$/i, '')
+            : undefined;
+        const rawTargetPath =
+          typeof params?.filePath === 'string' && params.filePath.trim()
+            ? params.filePath.trim()
+            : typeof params?.filepath === 'string' && params.filepath.trim()
+              ? params.filepath.trim()
+              : undefined;
+        const realProjectRoot = existsSync(projectDir)
+          ? realpathSync.native(path.resolve(projectDir))
+          : path.resolve(projectDir);
+        const resolvedTargetPath = rawTargetPath
+          ? (() => {
+              const full = path.resolve(projectDir, rawTargetPath);
+              return existsSync(full) ? realpathSync.native(full) : full;
+            })()
+          : undefined;
+        const relTargetPath = resolvedTargetPath
+          ? path.relative(realProjectRoot, resolvedTargetPath).replace(/\\/g, '/')
+          : undefined;
+        const queriedCh =
+          explicitCh ??
+          (resolvedTargetPath
+            ? (chapterIdOfChapterFilePath(resolvedTargetPath, realProjectRoot) ??
+              /^chapters\/([^/]+)\.md$/i.exec(relTargetPath ?? '')?.[1])
+            : undefined);
+        if (queriedCh)
+          allowAdult = doesEffectiveRatingTrackAllowAdult(
+            resolveProjectEffectiveRatingTrack(projectDir, {
+              targetChapterId: queriedCh,
+              sessionTrackScope,
+            }).track,
+          );
+      }
+      if (result && typeof result === 'object')
+        Object.defineProperty(result, AUTHORITATIVE_ALLOW_ADULT_SYMBOL, {
+          value: allowAdult,
+          enumerable: false,
+          configurable: true,
+        });
+    } catch {
+      /* Fail-Closed: omitting symbol defaults unified-retrieval to allowAdult=false. */
+    }
+    return result;
+  };
+  const execute = async (): Promise<ToolExecuteResponse> => {
+    if (toolId !== 'read_file' || !solverRawReadScope?.readFile) return executeHandler();
+    const ref = req.nativeTurnReference;
+    if (!ref?.toolOccurrence || !ref.originalRequestId)
+      throw new Error('native-enhanced-material-original-required');
+    if (typeof params.filePath !== 'string' || params.filePath.trim().length === 0)
+      throw new Error('native-enhanced-material-path-invalid');
+    if (
+      (params.offset !== undefined &&
+        (typeof params.offset !== 'number' ||
+          !Number.isSafeInteger(params.offset) ||
+          params.offset < 0)) ||
+      (params.limit !== undefined &&
+        (typeof params.limit !== 'number' ||
+          !Number.isSafeInteger(params.limit) ||
+          params.limit < 1))
+    )
+      throw new Error('native-enhanced-material-pagination-invalid');
+    return solverRawReadScope.readFile(
+      {
+        operation: {
+          projectPath: projectDir,
+          sessionId: ref.sessionId ?? sessionId,
+          originalRequestId: ref.originalRequestId,
+        },
+        toolOccurrence: ref.toolOccurrence,
+        path: params.filePath,
+        ...(params.offset === undefined ? {} : { offset: params.offset }),
+        ...(params.limit === undefined ? {} : { limit: params.limit }),
+      },
+      executeHandler,
+    );
+  };
+  if (
+    (ALL_DEEP_INQUIRY_TOOL_IDS.includes(toolId as (typeof ALL_DEEP_INQUIRY_TOOL_IDS)[number]) ||
+      toolId === 'deep_inquiry_merge' ||
+      toolId === 'deep_inquiry_discard_branch') &&
+    currentChainNodeScope() != null
+  ) {
+    throw new Error('deep-inquiry-tools-forbidden-in-chapter-chain');
+  }
+  const mutating =
+    !NON_MUTATING_PROPOSAL_OR_READ_TOOLS.has(toolId) &&
+    !isConditionalReadonlyToolInvocation(toolId, params) &&
+    (classifyTool(toolId) !== 'read' ||
+      WORKBENCH_DERIVED_WRITES.has(toolId) ||
+      toolId === 'deep_inquiry_merge' ||
+      toolId === 'deep_inquiry_discard_branch');
+  if (
+    toolId === 'run_audit_rescue' ||
+    toolId === 'review_episode_batch' ||
+    toolId === 'review_existing_chapter' ||
+    toolId === 'analyze_image'
+  )
+    assertNotShowcaseSandboxBilling({ projectDir });
+  if (!mutating) return execute();
+  assertNotShowcaseSandboxWrite(projectDir);
+  if (verifiedShadowContext) {
+    return execute();
+  }
+  const isAtlasBootstrap = toolId === 'atlas_operation' && isAtlasBootstrapOperationInput(params);
+  if (toolId === 'atlas_operation' || toolId === 'atlas_edit') {
+    const hasRootStep = hasCurrentRootAtlasStep(req);
+    if (!isAtlasBootstrap || hasRootStep) {
+      const retained = await readAtlasAgentOperationResult(req);
+      if (retained !== undefined) return retained;
+    }
+    if ((toolId === 'atlas_operation' && !isAtlasBootstrap) || hasRootStep) {
+      await captureAtlasAgentOperationParent(req);
+    }
+  }
+  if (toolId === 'atlas_edit' && !hasCurrentRootAtlasStep(req)) {
+    const retained = await readAtlasAgentEditResult(req);
+    if (retained !== undefined) return retained;
+    await captureAtlasAgentEditParent(req);
+  }
+  if (toolId === 'atlas_edit' || toolId === 'atlas_operation') {
+    const gate = readCurrentRootAtlasGate(req);
+    if (gate !== undefined) return execute();
+    if (toolId === 'atlas_operation' && !isAtlasBootstrap)
+      throw new Error('atlas-operation-root-gate-required');
+  }
+  assertWorkbenchSourceEffectSupported(toolId, params, projectDir);
+  const { nativeDialoguePorts } = await import('../runtime/piDurable/dialogueHostRegistry');
+  let origin = req.nativeTurnReference?.originalRequestId;
+  let authoritySessionId = sessionId;
+  let qualifyManualSummary: (() => Promise<void>) | undefined;
+  let qualifyLedger: (() => Promise<void>) | undefined;
+  let assertLedgerCurrent: (() => void) | undefined;
+  if (toolId === 'record_episode_mentions' || toolId === 'feedback_ledger_write') {
+    const operation = currentNativeChapterOperation(),
+      scope = currentChainNodeScope();
+    if (
+      !operation ||
+      !scope ||
+      operation.projectPath !== projectDir ||
+      scope.projectPath !== projectDir ||
+      (toolId === 'feedback_ledger_write'
+        ? !scope.effectSessionId || sessionId !== scope.effectSessionId
+        : sessionId !== scope.parentSessionId && sessionId !== operation.operation?.sessionId)
+    )
+      throw new Error('workbench-ledger-current-operation-required');
+    const { nativeSourceHash, currentNativeToolOccurrence } = await import(
+      '../runtime/piDurable/nativeOperationTool'
+    );
+    const { readNativeChapterAcceptedInputDetached } = await import(
+      '../runtime/piDurable/dialogueHost'
+    );
+    const { assertNativeChapterLedgerScope } = await import(
+      '../runtime/piDurable/nativeChapterAcceptedInput'
+    );
+    const runId = scope.chainRunId,
+      execution = scope.nativeExecution;
+    let originalIdentity: string | undefined;
+    let parentIdentity: string | undefined;
+    qualifyLedger = async () => {
+      throwIfAborted(abort);
+      const currentExecution = scope.nativeExecution;
+      if (
+        currentNativeChapterOperation() !== operation ||
+        currentChainNodeScope() !== scope ||
+        scope.chainRunId !== runId ||
+        !execution ||
+        !currentExecution ||
+        currentExecution.runId !== execution.runId ||
+        currentExecution.nodeId !== execution.nodeId ||
+        currentExecution.attempt !== execution.attempt
+      )
+        throw new Error('workbench-ledger-current-node-changed');
+      const occurrence = currentNativeToolOccurrence();
+      if (toolId === 'record_episode_mentions') {
+        if (
+          !operation.operation ||
+          !occurrence ||
+          occurrence.toolId !== toolId ||
+          occurrence.paramsHash !== nativeSourceHash(params) ||
+          occurrence.operation.projectPath !== projectDir ||
+          nativeSourceHash(occurrence.operation) !== nativeSourceHash(operation.operation)
+        )
+          throw new Error('workbench-ledger-native-occurrence-required');
+        await occurrence.assertCurrent();
+      }
+      // A native mention occurrence already performs source validation in its self-scoped
+      // guard. Feedback uses the actual chapter operation, not a source-mutation occurrence.
+      const original =
+        toolId === 'record_episode_mentions'
+          ? occurrence!.operation
+          : await operation.checkpointOperation();
+      if (!original || original.projectPath !== projectDir)
+        throw new Error('workbench-ledger-original-required');
+      const accepted = readNativeChapterAcceptedInputDetached(original);
+      assertNativeChapterLedgerScope(accepted, scope, toolId, params);
+      const parent =
+        accepted.original.kind === 'manual-chapter'
+          ? accepted.original.author.operation
+          : accepted.original.parent;
+      const transported = req.nativeTurnReference;
+      if (
+        transported &&
+        !(
+          (transported.sessionId ?? sessionId) === original.sessionId &&
+          transported.originalRequestId === original.originalRequestId &&
+          !transported.toolOccurrence
+        ) &&
+        !(
+          (transported.sessionId ?? sessionId) === parent.sessionId &&
+          transported.originalRequestId === parent.originalRequestId &&
+          accepted.original.kind === 'ordinary-chapter' &&
+          nativeSourceHash(transported.toolOccurrence ?? null) ===
+            nativeSourceHash(accepted.original.occurrence)
+        )
+      )
+        throw new Error('workbench-ledger-transported-original-mismatch');
+      const identity = nativeSourceHash({
+        operation: original,
+        original: accepted.original,
+        historical: accepted.historical,
+        episodeId: accepted.episodeId,
+      });
+      const authority = nativeSourceHash(parent);
+      if (
+        (originalIdentity !== undefined && originalIdentity !== identity) ||
+        (parentIdentity !== undefined && parentIdentity !== authority)
+      )
+        throw new Error('workbench-ledger-original-changed');
+      originalIdentity = identity;
+      parentIdentity = authority;
+      origin = parent.originalRequestId;
+      authoritySessionId = parent.sessionId;
+      // Keep the exact body/checkpoint/payload proof current after awaited
+      // Workbench admission as well, including the installed writer guard.
+      assertLedgerCurrent = () => {
+        throwIfAborted(abort);
+        if (currentNativeChapterOperation() !== operation || currentChainNodeScope() !== scope)
+          throw new Error('workbench-ledger-current-node-changed');
+        const current = readNativeChapterAcceptedInputDetached(original);
+        assertNativeChapterLedgerScope(current, scope, toolId, params);
+        if (
+          nativeSourceHash({
+            operation: original,
+            original: current.original,
+            historical: current.historical,
+            episodeId: current.episodeId,
+          }) !== identity
+        )
+          throw new Error('workbench-ledger-original-changed');
+      };
+      throwIfAborted(abort);
+    };
+    await qualifyLedger();
+  } else if (toolId === 'materialize_chapter_summary' && !req.nativeTurnReference?.toolOccurrence) {
+    const operation = currentNativeChapterOperation(),
+      scope = currentChainNodeScope();
+    const execution = scope?.nativeExecution;
+    if (
+      !operation ||
+      !scope ||
+      !execution ||
+      scope.chainNodeId !== 'chapter-summary-node' ||
+      execution.nodeId !== scope.chainNodeId ||
+      scope.projectPath !== projectDir ||
+      operation.projectPath !== projectDir ||
+      scope.parentSessionId !== sessionId ||
+      execution.runId !== operation.executionKey ||
+      !scope.chainRunId ||
+      !Number.isSafeInteger(execution.attempt) ||
+      execution.attempt < 1 ||
+      !nativeDialoguePorts.readNativeManualChapter ||
+      !nativeDialoguePorts.readNativeChapterCheckpoint ||
+      !nativeDialoguePorts.readNativeManualChapterLanding
+    )
+      throw new Error('workbench-summary-current-chain-required');
+    const runId = scope.chainRunId,
+      attempt = execution.attempt;
+    const original = await operation.checkpointOperation();
+    if (
+      !original ||
+      original.projectPath !== projectDir ||
+      original.sessionId !== sessionId ||
+      origin !== original.originalRequestId ||
+      req.nativeTurnReference?.sessionId !== sessionId
+    )
+      throw new Error('workbench-summary-original-required');
+    const { nativeSourceHash } = await import('../runtime/piDurable/nativeOperationTool');
+    const { withNativeReadonlySnapshot } = await import(
+      '../runtime/piDurable/nativeReadonlySnapshot'
+    );
+    qualifyManualSummary = async () => {
+      throwIfAborted(abort);
+      if (
+        currentNativeChapterOperation() !== operation ||
+        currentChainNodeScope() !== scope ||
+        scope.chainRunId !== runId ||
+        scope.nativeExecution?.attempt !== attempt ||
+        scope.nativeExecution.runId !== operation.executionKey ||
+        scope.nativeExecution.nodeId !== 'chapter-summary-node'
+      )
+        throw new Error('workbench-summary-current-chain-changed');
+      const actual = await operation.checkpointOperation();
+      if (nativeSourceHash(actual) !== nativeSourceHash(original))
+        throw new Error('workbench-summary-original-changed');
+      const manual = await nativeDialoguePorts.readNativeManualChapter!({ operation: original });
+      if (
+        manual.cancelled ||
+        manual.result ||
+        manual.author.operation.projectPath !== projectDir ||
+        manual.author.operation.sessionId !== sessionId ||
+        manual.author.operation.originalRequestId !== origin ||
+        params.episodeId !== manual.request.episodeId
+      )
+        throw new Error('workbench-summary-manual-original-required');
+      // Read the current running/claimed checkpoint as evidence only. The active
+      // operation above still performs normal source, cancellation and budget checks.
+      const checkpoint = await nativeDialoguePorts.readNativeChapterCheckpoint!({
+        projectPath: projectDir,
+        parentSessionId: sessionId,
+        forCancellation: true,
+      });
+      const snapshot = checkpoint?.snapshot as
+        | {
+            runId: string;
+            status: string;
+            currentNodeId: string | null;
+            artifacts: Record<string, unknown>;
+          }
+        | undefined;
+      const candidate = snapshot?.artifacts.chapter_accept as ChapterAcceptArtifact | undefined;
+      const landing = snapshot?.artifacts.native_manual_pre_extraction_landing as
+        | { candidate?: unknown; result?: { metadata?: { type?: string; applied?: boolean } } }
+        | undefined;
+      const native = snapshot?.artifacts.native_chain_execution as
+        | {
+            executionKey: string;
+            parentSessionId: string;
+            nodes: Record<string, { attempt: number; completed: boolean }>;
+          }
+        | undefined;
+      const previous = native?.nodes['chapter-summary-node'];
+      const stopped = snapshot?.currentNodeId;
+      // A later presentation run retains the original accepted body. Only the
+      // exact consumed native checkpoint can qualify that explicit derived retry.
+      const retry =
+        !!checkpoint &&
+        snapshot?.status === 'paused' &&
+        runId !== snapshot.runId &&
+        (stopped === 'world-merge-node' || stopped === 'chapter-summary-node') &&
+        native?.nodes[stopped]?.completed === false &&
+        withNativeReadonlySnapshot(projectDir, (tx) => {
+          const row = tx.getSync<{
+            status: string;
+            claim_id: string | null;
+            run_id: string;
+            revision: number;
+            snapshot_hash: string;
+          }>(
+            'SELECT status,claim_id,run_id,revision,snapshot_hash FROM closure_pi_chapter_current WHERE project_path=? AND parent_session_id=?',
+            projectDir,
+            sessionId,
+          );
+          return (
+            row?.status === 'consumed' &&
+            !!row.claim_id &&
+            row.run_id === checkpoint.ref.runId &&
+            row.revision === checkpoint.ref.revision &&
+            row.snapshot_hash === checkpoint.ref.snapshotHash
+          );
+        });
+      const resumedFromBodyRun =
+        !!checkpoint &&
+        !!candidate &&
+        snapshot?.status === 'running' &&
+        snapshot.runId === runId &&
+        candidate.runId !== snapshot.runId &&
+        native?.nodes['route-agent']?.completed === true &&
+        withNativeReadonlySnapshot(projectDir, (tx) => {
+          const prior = tx.getSync<{ operation_json: string }>(
+            'SELECT operation_json FROM closure_pi_chapter_checkpoints WHERE project_path=? AND parent_session_id=? AND run_id=? ORDER BY revision DESC LIMIT 1',
+            projectDir,
+            sessionId,
+            candidate.runId,
+          );
+          return (
+            !!prior &&
+            nativeSourceHash(JSON.parse(prior.operation_json)) === nativeSourceHash(original)
+          );
+        });
+      if (
+        !checkpoint ||
+        !snapshot ||
+        !candidate ||
+        !native ||
+        !['running', 'paused'].includes(snapshot.status) ||
+        nativeSourceHash(checkpoint.operation) !== nativeSourceHash(original) ||
+        checkpoint.ref.runId !== snapshot.runId ||
+        (candidate.runId !== snapshot.runId && !retry && !resumedFromBodyRun) ||
+        candidate.chapterId !== manual.chapterId ||
+        native.executionKey !== execution.runId ||
+        native.parentSessionId !== sessionId ||
+        attempt !==
+          (previous
+            ? previous.attempt +
+              (previous.completed || (retry && stopped === 'chapter-summary-node') ? 1 : 0)
+            : 1) ||
+        nativeSourceHash(landing?.candidate ?? null) !== nativeSourceHash(candidate) ||
+        landing?.result?.metadata?.type !== 'workbench-chapter-landed' ||
+        landing.result.metadata.applied !== true ||
+        nativeSourceHash(snapshot.artifacts.chapter_creation_plan ?? null) !==
+          nativeSourceHash(manual.createPlan ?? null)
+      )
+        throw new Error('workbench-summary-current-candidate-required');
+      const receipt = await nativeDialoguePorts.readNativeManualChapterLanding!({
+        author: manual.author,
+        params: {
+          chapterId: candidate.chapterId,
+          runId: candidate.runId,
+          candidate: candidate.candidate,
+          ...(candidate.storyDecisions?.length ? { storyDecisions: candidate.storyDecisions } : {}),
+          ...(manual.createPlan
+            ? { createPlan: manual.createPlan, episodeId: manual.request.episodeId }
+            : {}),
+        },
+      });
+      if (!receipt) throw new Error('workbench-summary-body-receipt-required');
+    };
+    await qualifyManualSummary();
+  } else if (!origin || !req.nativeTurnReference?.toolOccurrence) {
+    const { currentNativeToolOccurrence, nativeSourceHash } = await import(
+      '../runtime/piDurable/nativeOperationTool'
+    );
+    const { parseNativeOperationSnapshot } = await import('../runtime/piDurable/nativeOperation');
+    const current = currentNativeToolOccurrence();
+    if (
+      ![
+        'accept_chapter_candidate',
+        'story_sync_apply',
+        'write_world_events',
+        'amend_world_state',
+        'promise_ledger_update',
+        'arc_ledger_update',
+        'record_episode_mentions',
+        'record_arc_audit',
+        'relationship_graph_update',
+        'relationship_graph_apply',
+      ].includes(toolId) ||
+      !current ||
+      current.toolId !== toolId ||
+      current.paramsHash !== nativeSourceHash(params) ||
+      current.operation.projectPath !== projectDir ||
+      (toolId !== 'write_world_events' && current.operation.sessionId !== sessionId) ||
+      !nativeDialoguePorts.readNativeOperationSourceRevisions ||
+      !nativeDialoguePorts.readNativeManualChapter
+    )
+      throw new Error('workbench-effect-native-operation-required');
+    await current.assertCurrent();
+    const revisions = await nativeDialoguePorts.readNativeOperationSourceRevisions({
+      operation: current.operation,
+    });
+    const snap = parseNativeOperationSnapshot(revisions['closure.operation']);
+    if (snap.rootKind === 'manual-chapter') {
+      const manual = await nativeDialoguePorts.readNativeManualChapter({
+        operation: current.operation,
+      });
+      if (
+        (toolId !== 'write_world_events' && manual.author.operation.sessionId !== sessionId) ||
+        manual.author.operation.projectPath !== projectDir ||
+        manual.cancelled ||
+        manual.result
+      )
+        throw new Error('workbench-effect-manual-original-required');
+      origin = manual.author.operation.originalRequestId;
+      authoritySessionId = manual.author.operation.sessionId;
+    } else if (
+      snap.rootKind === 'child' &&
+      snap.rootSource === 'chapter-chain' &&
+      snap.parentOperation?.toolOccurrence?.toolName === 'write_chapter' &&
+      snap.parentOperation.operation.projectPath === projectDir
+    ) {
+      origin = snap.parentOperation.operation.originalRequestId;
+      authoritySessionId = snap.parentOperation.operation.sessionId;
+    } else {
+      throw new Error('workbench-effect-manual-purpose-required');
+    }
+  }
+  if (!origin) throw new Error('workbench-effect-original-required');
+  const targets = workbenchEffectTargets(toolId, params, projectDir);
+  const effect = { taskId: origin, toolId, targets };
+  const input = {
+    projectPath: projectDir,
+    sessionId: authoritySessionId,
+    originalRequestId: origin,
+    effect,
+  };
+  const qualify = async (): Promise<void> => {
+    throwIfAborted(abort);
+    if (!nativeDialoguePorts.assertNativeWorkbenchEffect)
+      throw new Error('workbench-effect-authority-unavailable');
+    await qualifyLedger?.();
+    await qualifyManualSummary?.();
+    await nativeDialoguePorts.assertNativeWorkbenchEffect(input);
+    assertLedgerCurrent?.();
+  };
+  await qualify();
+  if (!nativeDialoguePorts.prepareNativeWorkbenchEffect)
+    throw new Error('workbench-effect-checkpoint-unavailable');
+  // Checkpoint happens before installing the writer guard: it records saved author content,
+  // while actual project writers requalify inside the existing project lock immediately before work.
+  await nativeDialoguePorts.prepareNativeWorkbenchEffect(input);
+  return withWorkbenchWriteGuard(projectDir, qualify, async () => {
+    await qualify();
+    return execute();
+  });
 }
 
 function throwIfAborted(signal: AbortSignal): void {
   if (!signal.aborted) return;
-  throw signal.reason instanceof Error
-    ? signal.reason
-    : new DOMException('Aborted', 'AbortError');
+  throw signal.reason instanceof Error ? signal.reason : new DOMException('Aborted', 'AbortError');
 }
 
 /**

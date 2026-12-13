@@ -50,7 +50,7 @@ function chip(
   colStart: number,
   colEnd: number,
   readIndex: number,
-  extra: Partial<PackChipInput> = {}
+  extra: Partial<PackChipInput> = {},
 ): PackChipInput {
   return { nodeId, colStart, colEnd, readIndex, title: '一', ...extra };
 }
@@ -66,10 +66,7 @@ describe('packLaneChips (reading-order first-fit skyline)', () => {
   });
 
   it('宽卡让位（用户拍板案①②）：W[0..1] read0、S[1..1] read1 → 单卡恒在宽卡下；跨列宽=列数×colWidth', () => {
-    const { byNode, laneHeight } = packLaneChips(
-      [chip('w', 0, 1, 0), chip('s', 1, 1, 1)],
-      GEO
-    );
+    const { byNode, laneHeight } = packLaneChips([chip('w', 0, 1, 0), chip('s', 1, 1, 1)], GEO);
     expect(byNode.get('w')!.y).toBe(2);
     expect(byNode.get('w')!.width).toBe(200); // 名义跨列宽 = 2 × colWidth（无列 gap）
     expect(byNode.get('s')!.y).toBe(30); // 宽卡底 28 + gap 2——撞到上方已放卡就下放
@@ -79,7 +76,7 @@ describe('packLaneChips (reading-order first-fit skyline)', () => {
   it('链式跨章两行收完（first-fit 修正案）：[1-2][2-3][3-4] → C 回填 y0 顶带（顺延规则的阶梯从构造上消失）', () => {
     const { byNode, laneHeight } = packLaneChips(
       [chip('a', 1, 2, 0), chip('b', 2, 3, 1), chip('c', 3, 4, 2)],
-      GEO
+      GEO,
     );
     expect(byNode.get('a')!.y).toBe(2); // 首卡顶带
     expect(byNode.get('b')!.y).toBe(30); // 撞 a（col2）→ 下放
@@ -90,7 +87,7 @@ describe('packLaneChips (reading-order first-fit skyline)', () => {
   it('多宽卡交错：A[0..2]/B[1..3] 依阅读序让位；C[4..5] 不同列共享首行（行内左右序=章序=阅读序）', () => {
     const { byNode } = packLaneChips(
       [chip('a', 0, 2, 0), chip('b', 1, 3, 1), chip('c', 4, 5, 2)],
-      GEO
+      GEO,
     );
     expect(byNode.get('a')!.y).toBe(2);
     expect(byNode.get('b')!.y).toBe(30); // 与 a 交叠 col1-2 → 下放
@@ -128,14 +125,15 @@ describe('packLaneChips (reading-order first-fit skyline)', () => {
     expect(packLaneChips([], GEO).laneHeight).toBe(40);
     expect(packLaneChips([chip('a', 0, 0, 0)], GEO).laneHeight).toBe(40); // 2+26+2=30 < 40
     expect(
-      packLaneChips([chip('a', 0, 0, 0), chip('b', 0, 0, 1), chip('c', 0, 0, 2)], GEO).laneHeight
+      packLaneChips([chip('a', 0, 0, 0), chip('b', 0, 0, 1), chip('c', 0, 0, 2)], GEO).laneHeight,
     ).toBe(86);
   });
 
   it('measured 覆盖（两遍法第二遍输入）：实测高/宽替换估算；xCols 恒 0（chip 恒渲染于归属章槽）', () => {
-    const { byNode } = packLaneChips([
-      chip('a', 0, 1, 0, { measuredHeight: 40, measuredWidth: 250 }),
-    ], GEO);
+    const { byNode } = packLaneChips(
+      [chip('a', 0, 1, 0, { measuredHeight: 40, measuredWidth: 250 })],
+      GEO,
+    );
     const a = byNode.get('a')!;
     expect(a.height).toBe(40);
     expect(a.width).toBe(250);

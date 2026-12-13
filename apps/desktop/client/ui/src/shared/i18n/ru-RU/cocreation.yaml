@@ -1,0 +1,460 @@
+# W4B Co-Creation Suite (#1 Style Learning, #2 0-LLM Recall & FinalContext, #3 Steering & Overlay, #4 Foreshadow Gantt & Volume Retro/POV, #6 Draw Mode, #7 Safe Rename & Turn Undo)
+
+cocreation:
+  common:
+    actionFailed: Операция не удалась. Повторите попытку позже.
+    back: Назад
+    bridgeUnavailableDesc: Сначала откройте локальный проект книги, чтобы использовать функции соавторства.
+    bridgeUnavailableTitle: Ядро соавторства недоступно
+    cancel: Отмена
+    chapterNumber: Гл. {order}
+    close: Закрыть
+    collapse: Свернуть
+    delete: Удалить
+    expand: Развернуть
+    loadFailed: Ошибка загрузки
+    loading: Загрузка…
+    openModelSettings: Открыть настройки моделей
+    refresh: Обновить
+    save: Сохранить
+    saving: Сохранение…
+    track:
+      adult_only: Взрослый трек
+      all_ages: Все возрасты
+      dual_track_adult: Двойной трек (Взрослый)
+      dual_track_public: Двойной трек (Общий)
+  entry:
+    drawMode: Режим Draw (варианты)
+    finalContextInspector: Инспектор контекста (5 слотов)
+    foreshadowGantt: Диаграмма Ганта саспенса
+    recallPreview: Предпросмотр выборки 0-LLM
+    safeRename: Безопасное переименование
+    safeRenameTooltip: Безопасное переименование сущности по главам и карточкам с защитой от конфликтов и отменой в один клик
+    styleLearning: Обучение стилю по правкам
+    volumeRetrospective: Итоги тома и аудит POV
+    writingMenu: Соавторство
+    writingMenuTooltip: Открыть Обучение стилю, Выборку 0-LLM, Гант саспенса, Итоги тома и Режим Draw
+  style:
+    afterTextLabel: Авторская редакция
+    afterTextPlaceholder: Вставьте или введите отредактированный вами фрагмент…
+    approve: Принять
+    authorNoteLabel: Заметка автора (необязательно)
+    authorNotePlaceholder: "Напр.: Убрать абстрактный итог, показать через действие"
+    beforeTextLabel: Черновик ИИ
+    beforeTextPlaceholder: Вставьте или введите исходный черновик ИИ…
+    chapterTitleLabel: Исходная глава
+    chapterTitlePlaceholder: "Напр.: Глава 12. Противостояние под дождём"
+    charRatioBadge: Длина {ratio}x
+    deleteConfirmMessage: Образец будет безвозвратно удалён из библиотеки стиля этого проекта.
+    deleteConfirmTitle: Удалить образец стиля?
+    emptyDesc: Сохраняйте пары «до/после» ваших правок черновиков ИИ, чтобы извлечь ритм и авторский голос.
+    emptyTitle: Образцов стиля пока нет
+    filter:
+      all: Все
+      approved: Принятые
+      pending: На проверке
+      rejected: Отклонённые
+    formValidationEmpty: Заполните и черновик ИИ, и авторскую редакцию.
+    hideFewShot: Скрыть внедряемый промпт
+    kpi:
+      approved: Принято
+      charRatio: Ср. коэф. длины
+      pending: На проверке
+      slopReduction: Снижение клише ИИ
+    modelStandbyHint: Текстовая модель пока не включена. Вы можете бесплатно собирать и проверять образцы локально; они подключатся после настройки модели.
+    notePrefix: "Заметка автора: {note}"
+    previewFewShot: Просмотр внедряемого промпта
+    profileTitle: Стилевой профиль книги
+    recordButton: Записать образец
+    recordFormTitle: Записать сравнение правок вручную
+    recordHint: Извлекает изменённые фрагменты и метрики локально, без расхода токенов.
+    reject: Отклонить
+    sampleCount: "Образцов: {count}"
+    slopDropBadge: Клише ИИ -{value}
+    status:
+      approved: Принят
+      pending: На проверке
+      rejected: Отклонён
+    submitRecord: Сохранить на проверку
+    subtitle: Извлекает стилевые предпочтения из ваших реальных правок и внедряет одобренные образцы в дальнейшее письмо
+    title: Обучение стилю по правкам
+    toast:
+      approve: Образец принят для дальнейшего внедрения стиля
+      delete: Образец стиля удалён
+      noDiff: Различий между черновиком и редакцией не найдено
+      note: Заметка к образцу обновлена
+      recorded: Образец правок сохранён и ожидает проверки
+      reject: Образец отклонён
+    trait:
+      crispSentences: Предпочитает короткие фразы и динамичный темп
+      expandedDetail: Предпочитает чувственные детали и конкретные действия
+      flowingSentences: Предпочитает плавные, развёрнутые предложения
+      moreDialogue: Предпочитает двигать сюжет диалогами
+      reducedAiSlop: Активно убирает штампы ИИ и резюмирующие концовки
+      restrainedNarration: Предпочитает сдержанное повествование с подтекстом
+      tighterProse: Предпочитает сжатую прозу без «воды»
+    untitledSample: Образец без названия
+  recall:
+    assembledPromptTitle: Предпросмотр 4-уровневого контекста
+    backfilledTitle: Дозаполненные пробелы ({count})
+    budgetLabel: Бюджет токенов
+    budgetOption: "{tokens} токенов"
+    channel:
+      fts5: FTS5 лексика
+      storyGraph: Граф StoryGraph
+      vecPrimary: Основной вектор
+      vecResidual: Остаточный вектор
+    channelsTitle: 3-канальная ортогональная выборка
+    delimitersBalanced: Разделители сбалансированы
+    delimitersUnbalanced: Проверьте разделители
+    excludedBadge: "Отфильтровано горизонтом/треком: {count}"
+    graphFallback: Активен резерв графа
+    hitsTitle: Найденные фрагменты ({count})
+    horizonChapterOption: Гл. {order} · {title}
+    horizonLabel: Временной горизонт главы (антиспойлер)
+    idleDesc: Введите имя персонажа, предмет или сюжетный мотив для мгновенной проверки 3-канальной выборки и 4-уровневого бюджета без затрат на LLM.
+    idleTitle: Готово к предпросмотру выборки
+    llmCallsCount: "Вызовов LLM: {count}"
+    noHits: В рамках выбранного горизонта совпадений не найдено.
+    queryLabel: Поисковый запрос
+    queryPlaceholder: Введите персонажа, предмет, ружьё или ключевое слово сцены…
+    rrfScore: RRF {score}
+    runPreview: Предпросмотр без затрат LLM
+    subtitle: Проверка FTS5, семантических векторов и StoryGraph в реальном времени с антиспойлер-горизонтом
+    tier:
+      L0: L0 Ядро
+      L1: L1 Карточки
+      L2: L2 Недавние
+      L3: L3 Выборка
+    tiersTitle: Распределение бюджета (4 уровня)
+    title: Предпросмотр выборки 0-LLM
+    totalTokensBadge: Оценка {tokens} токенов
+    trackBadge: "Трек: {track}"
+    truncated: Обрезано
+    zeroCostHint: Выполняется строго по локальным индексам без вызовов моделей и списаний.
+    zeroLlmBadge: 0-LLM Бесплатно
+  inspector:
+    clearAction: Очистить слоты
+    clearConfirmMessage: Очищает кэшированные снимки контекста в памяти для этой сессии; история чата не затрагивается.
+    clearConfirmTitle: Очистить снимки контекста?
+    emptyDesc: После запуска ассистента последние {maxSlots} очищенных итоговых контекстов сохраняются здесь в памяти.
+    emptyTitle: Снимков контекста пока нет
+    kpi:
+      compaction: Цикл сжатия
+      redactions: Скрыто секретов
+      tokens: Оценка / Окно
+      utilization: Заполнение
+    noSessionDesc: Сначала откройте проект и активную сессию ассистента.
+    noSessionTitle: Нет активной сессии
+    payloadTitle: Очищенная итоговая нагрузка, отправленная в модель
+    prunedTitle: Отсечённые элементы хода ({count})
+    sanitizedBadge: Секреты скрыты
+    savedTokens: -{tokens} токенов
+    slotLabel: "Слот #{seq} · {percent}%"
+    slotsAria: Недавние слоты снимков контекста
+    subtitle: Кольцевой буфер в памяти для последних {maxSlots} итоговых контекстов и долей бюджета
+    tierBreakdownTitle: Разбивка 4 уровней бюджета
+    tierStat: "{tokens} ток. ({percent}%) · {items} элем."
+    title: Инспектор FinalContext (5 слотов)
+    toast:
+      cleared: Слоты снимков контекста текущей сессии очищены
+    turnMeta: Ход {turnId} · SHA {sha}
+  foreshadow:
+    addButton: Добавить линию
+    badge:
+      dueSoon: "Скоро срок: {count}"
+      infoGap: "Разрыв знаний: {count}"
+      overdue: "Просрочено: {count}"
+    currentCursor: Текущая гл. {order}
+    deadlineNote: "Срок развязки: гл. {chapter}"
+    detailLine: Гл. {start} → Гл. {end} (протяжённость {span} гл.)
+    emptyDesc: Ведите учёт чеховских ружей, обещаний читателю и разрывов информированности на наглядной шкале.
+    emptyTitle: Линий саспенса пока нет
+    field:
+      deadlineChapter: Целевая глава развязки (необяз.)
+      deadlinePlaceholder: "Напр.: 25"
+      holderCharacter: Осведомлённый персонаж (разрыв знаний)
+      holderPlaceholder: Кто знает эту тайну?
+      kind: Тип
+      plantedChapter: Глава закладки
+      status: Текущий статус
+      summary: Кратко (необязательно)
+      summaryPlaceholder: Опишите детали закладки или план развязки…
+      title: Название
+      titlePlaceholder: "Напр.: Печать на отравленном чае / Пропавший ключ"
+    footer:
+      clear: Нет срочных ружей или просроченных обещаний в этой главе
+      dueSoonPart: "скоро срок: {count}"
+      infoGapPart: "активных разрывов знаний: {count}"
+      openTooltip: Нажмите, чтобы открыть диаграмму Ганта саспенса
+      overduePart: "просрочено: {count}"
+      withTop: "{summary} · Фокус: {title}"
+      withTopAndHolder: "{summary} · Фокус: {title} (Знает: {holder})"
+    formHint: Сохраняется в SQLite-журнал связности проекта с защитой трека и блокировок.
+    formTitle: Добавить ружьё / разрыв знаний
+    ganttSubtitle: CSS-дорожки по главам с подсветкой просроченных развязок и разрывов знаний
+    ganttTitle: Диаграмма Ганта саспенса
+    holderBadge: "Знает: {name}"
+    kind:
+      foreshadow: Намёк / ружьё
+      info_gap: Разрыв знаний
+      mystery: Загадка
+      promise: Обещание
+    legend:
+      infoGap: Разрыв знаний
+      overdue: Просрочено
+      planted: Заложено
+      resolved: Разрешено
+    spanLabel: Гл.{start}–{end}
+    status:
+      abandoned: Сброшено
+      echoed: Упомянуто
+      overdue: Просрочено
+      planted: Заложено
+      resolved: Разрешено
+    threadColumn: Линия саспенса
+    toast:
+      saved: Линия саспенса сохранена
+  retro:
+    buildButton: Сформировать итоги тома
+    carryOverCount: "Переносится линий: {count}"
+    field:
+      endChapter: Конечная глава
+      startChapter: Начальная глава
+      volumeIndex: Том №
+      volumeTitle: Название тома (необязательно)
+      volumeTitlePlaceholder: "Напр.: Том 1. Сгущающиеся тени"
+    growthTitle: Переходы состояний персонажей за том
+    handoffTitle: Предпросмотр стартового пакета следующего тома
+    kpi:
+      fulfillment: Выполнение обещаний
+      growthCount: Сдвиги персонажей
+      infoGaps: Открытые разрывы
+      unresolved: Незакрытые линии
+    loadNextOpening: Пакет открытия след. тома
+    nextOpeningTitle: Стартовый контекст тома {volume}
+    pacing:
+      empty: В этом диапазоне глав пока нет архивной статистики по объёму.
+      summary: "Глав: {chapterCount}, в среднем {avgWordCountPerChapter} сл. ({minWordCount}–{maxWordCount}), открытых линий: {unresolvedThreadCount}."
+    pacingTitle: Структурированная сводка темпа
+    subtitle: Сводит незакрытые ружья, эволюцию персонажей, выполнение обещаний и передачу в следующий том
+    title: Итоги тома и аудит связности
+    toast:
+      built: Итоги тома сформированы и сохранены
+      noOpeningContext: Не найден пакет передачи из предыдущего тома
+    unresolvedListTitle: Открытые линии, переносимые далее
+  pov:
+    chapterTextLabel: Текст главы для аудита
+    chapterTextPlaceholder: Вставьте фрагмент главы для проверки утечек всезнания…
+    characterLabel: Имя персонажа
+    characterPlaceholder: "Напр.: Линь Мо"
+    checkedSummary: "Проверено утверждений: {checked}; пропущено ненайденных цитат: {skipped}."
+    knowledgeKeyLabel: Ключ знания
+    knowledgeKeyPlaceholder: "Напр.: poison_source"
+    leakTitle: "Обнаружено утечек всезнания POV: {count}"
+    leakType:
+      mistaken-belief-violation: Противоречие ложному убеждению
+      unacquired-knowledge: Утечка неполученного знания
+    passTitle: Утечек всезнания POV не обнаружено
+    quoteLabel: Точная цитата (необязательно)
+    quotePlaceholder: Оставьте пустым для автоматической выборки из текста главы
+    runButton: Запустить 4-глагольный аудит POV
+    subtitle: Проверяет границы знания персонажа (известно/неизвестно/заблуждение) на горизонте главы против спойлеров POV.
+    title: 4-глагольный аудит утечек POV
+  draw:
+    addDirection: Добавить направление
+    adoptAction: Принять и записать
+    adoptConfirmMessage: Принять вариант «{label}» и записать в целевую главу? Остальные варианты будут отброшены.
+    adoptConfirmTitle: Принять этот вариант?
+    adoptedLabel: Принят
+    avgSentence: Ср. {value} симв./предл.
+    basePromptLabel: Базовая задача сцены
+    basePromptPlaceholder: Опишите основной конфликт, участников и ключевые повороты сцены…
+    charsBadge: "{count} симв."
+    defaultChapterPrompt: Создайте несколько вариантов текста для «{title}», сохраняя связность и голоса персонажей.
+    dialogueRatio: Диалоги {percent}%
+    directionLabelAria: Название направления {index}
+    directionLabelPlaceholder: Название направления
+    directionStyleAria: Стилевая инструкция направления {index}
+    directionStylePlaceholder: Указания по стилю и темпу…
+    directionsTitle: Направления генерации ({count}/10)
+    errorBadge: Ошибка
+    generating: Параллельная генерация…
+    generatingDesc: Параллельно генерируются текстовые направления ({count})…
+    latencyMs: "{ms} ms"
+    noModelBadge: Нужна текстовая модель
+    noModelDesc: Включите хотя бы одну текстовую модель в настройках моделей, чтобы использовать режим Draw.
+    noModelTitle: Активная текстовая модель не найдена
+    preset:
+      atmosphereLabel: Глубина атмосферы
+      atmospherePrompt: Усильте чувственные детали, настроение и подтекст; избегайте прямых пояснений.
+      dialogueLabel: Острый диалог
+      dialoguePrompt: Ведите сцену через напряжённый диалог и подтекст с лаконичными ремарками.
+      extraLabel: Направление {index}
+      extraPrompt: Опробуйте иной ракурс повествования или темп.
+      tensionLabel: Высокое напряжение
+      tensionPrompt: Ускорьте темп короткими фразами и сосредоточьтесь на прямом столкновении.
+    removeDirection: Удалить направление
+    resultsTitle: Сравнение вариантов ({count})
+    runButton: Сгенерировать {count} вар.
+    subtitle: Создавайте 2–10 вариантов текста, запускайте слепой рейтинг «Арены завязок» или «3 ракурса сцены», затем принимайте, смешивайте или перегенерируйте
+    textOnlyBadge: Только текст · Без генерации изображений
+    title: "Режим Draw: сравнение вариантов"
+    toast:
+      adopted: Вариант «{label}» принят и записан ({chars} симв.)
+    winnerBadge: Выбран
+    targetChapterLabel: Целевая глава
+    targetChapterPlaceholder: Выберите целевую главу
+    noTargetChapterHint: В этом проекте ещё нет файлов глав. Создайте главу, прежде чем принимать вариант.
+    arena:
+      modeAria: Переключатель режима Draw
+      modeStandard: Обычный Draw
+      modeOpening: Арена завязок
+      modeScenarioPivot: 3 ракурса сцены
+      variantCountLabel: Варианты
+      variantCountOption: "{count} вар."
+      openingModeHint: По умолчанию запускает 5 ортогональных стратегий старта с фильтром штампов, контекстом книги, слепым рейтингом и оценкой первых 1–3 глав.
+      antiClicheLabel: Доп. анти-штамп фразы (по желанию, через запятую)
+      antiClichePlaceholder: "напр.: выдохнул воздух, который сам не заметил, как задержал, глаза расширились…"
+      directorPresetsTitle: Режиссёрские ограничения (по желанию)
+      selectedCount: Выбрано {count}/4
+      preset:
+        lower_volume_undercurrent: Приглушённый подтекст
+        zero_psych_pure_action: Без интроспекции — чистое действие
+        foil_noise_buffer: Фоновый шум второстепенных лиц
+        moving_stage: Подвижная сцена
+      optionalConstraintsToggle: Якоря сцены (время/место, напряжение, предмет, сенсорика)
+      optionalConstraintsHeader: Якоря для «3 ракурсов сцены»
+      optTimeSpace: Время и место
+      optTimeSpacePlaceholder: "напр.: Дождливый зал ожидания вокзала, за десять минут до последнего поезда"
+      optRelationshipPressure: Напряжение отношений
+      optRelationshipPressurePlaceholder: "напр.: Вежливые бывшие напарники, у каждого припрятан свой козырь"
+      optCorePropOrSecret: Ключевой предмет или тайна
+      optCorePropOrSecretPlaceholder: "напр.: Остановившиеся латунные карманные часы в кармане плаща"
+      optSensoryAnchor: Сенсорный якорь
+      optSensoryAnchorPlaceholder: "напр.: Запах сырой ржавчины и низкий гул люминесцентной лампы"
+      cancelRun: Отменить раунд
+      cancelledToast: Генерация вариантов отменена
+      autoCreateCh1Hint: В проекте ещё нет глав; принятие варианта из «Арены завязок» автоматически создаст Главу 1 и привяжет план.
+      adoptCreateCh1Action: Принять и создать Гл. 1
+      rankingBlindPairwise: Слепое парное сравнение
+      rankingRubricRank: Рейтинг завязки и стиля
+      groundedBadge: С учётом мира и стиля книги
+      sortByRank: Сортировать по слепому рейтингу
+      sideBySideCompare: Сравнить рядом
+      pickForCompareOrHybrid: Выбрать «{label}» для сравнения или гибридного синтеза
+      rankBadge: "Ранг #{rank}"
+      signingScoreBadge: Балл {score}
+      hybridAction: Гибридный синтез ({count})
+      hybridTitle: Гибридный синтез вариантов
+      hybridSelectedBadge: Выбрано {count} (нужно от 2)
+      hybridInstructionsLabel: Указания по слиянию и ритму (по желанию)
+      hybridInstructionsPlaceholder: "напр.: Взять завязку из Варианта 1 и перейти к сухому темпу диалогов Варианта 3…"
+      hybridHint: Отметьте минимум 2 варианта, чтобы объединить их лучшие части в один черновик и записать атомарно.
+      hybridSubmit: Синтезировать и записать
+      hybridSuccessToast: Гибридный черновик синтезирован и записан ({chars} симв.)
+      critiqueAction: Критика и повтор
+      critiqueTitle: Критика → Сохранить предпочтение и перегенерировать
+      critiqueLabel: Что исправить в следующем раунде
+      critiquePlaceholder: "напр.: Медленная экспозиция в начале и слишком много внутреннего монолога — начинайте сразу с действия…"
+      positiveReplacementLabel: Желаемое направление (по желанию)
+      positiveReplacementPlaceholder: "напр.: Закрепить первые 150 слов на конкретном физическом действии и сенсорном контрасте"
+      critiqueHint: Сохранит этот отзыв в вашей памяти автора и сразу запустит новый раунд генерации.
+      critiqueSubmit: Сохранить и повторить
+      critiqueRegenToast: Предпочтение сохранено, новый раунд сгенерирован
+      critiqueSavedNotice: "Предпочтение автора сохранено: {summary}"
+  rename:
+    blockersTitle: Обнаружены блокирующие конфликты
+    committedSummary: "«{oldName}» транзакционно переименовано в «{newName}» (обновлено файлов: {files})."
+    committedTitle: Безопасное переименование завершено
+    currentNameBadge: "Текущее: {name}"
+    diag:
+      emptyName: Новое имя не может быть пустым.
+      lockedCard: Карточка «{oldName}» заблокирована и защищена от переименования.
+      lockedGraphNode: Узел графа связей ({nodeId}) заблокирован.
+      manualReviewItems: Ещё в {count} карточках упоминается старое имя — рекомендуется ручная проверка.
+      newNameCollision: Новое имя «{newName}» конфликтует с существующими карточками ({count}).
+      oldNameCollision: Старое имя «{oldName}» встречается в других карточках ({count}); автозамена заблокирована во избежание ошибок.
+      sameName: Новое имя совпадает с текущим «{name}».
+      sandboxReadonly: Демо-песочница доступна только для чтения; глобальное переименование отключено.
+      siblingCardMention: Упомянуто в описании другой карточки
+      snapshotsKeepHistory: Исторические снимки и журналы аудита сохраняют прежнее имя для целостности.
+    entitySelectLabel: Целевая сущность
+    executeAction: Выполнить транзакционную замену
+    fileChangesTitle: Затронутые файлы ({count})
+    hitsCount: "Совпадений: {count}"
+    kpi:
+      chapterHits: В тексте глав
+      files: Файлов
+      manualReview: Ручная проверка
+    newNameLabel: Новое имя
+    newNamePlaceholder: Введите новое каноническое имя…
+    noEntitiesDesc: Сначала создайте хотя бы одну карточку персонажа, локации или предмета в разделе настроек.
+    noEntitiesTitle: Нет сущностей для переименования
+    patchIdLabel: "Патч отмены главного процесса: {patchId}"
+    previewAction: Предпросмотр влияния
+    scanning: Сканирование глав и индексов карточек…
+    step:
+      committed: Готово и отмена
+      configure: Настройка
+      preview: Предпросмотр влияния
+    step1Hint: Предпросмотр работает только на чтение; выполнение использует проверку CAS и отмену в один клик.
+    stepperAria: Шаги безопасного переименования
+    subtitle: Транзакционная замена по главам, карточкам и графам с защитой границ слов и откатом в один клик
+    title: Безопасное глобальное переименование
+    toast:
+      executed: "Обновлено файлов: {files} (замен: {replacements})"
+      undoComplete: "Переименование отменено; восстановлено файлов: {restored}"
+      undoPartial: "Восстановлено файлов: {restored}; безопасно пропущено изменённых вручную: {skipped}"
+    undoAction: Отменить это переименование
+    undoCardTitle: Транзакционная отмена в один клик
+    undoResultSummary: "Итог: восстановлено {restored}, безопасно пропущено {skipped}."
+    warningsTitle: Предупреждения
+  turnUndo:
+    button: Отменить записи хода ({count})
+    confirmAction: Обратная отмена
+    confirmMessage: Безопасно отменить {count} записей файлов этого хода в обратном порядке? Файлы, отредактированные вами позже вручную, будут пропущены для защиты вашей работы.
+    confirmTitle: Отменить этот ход в обратном порядке?
+    skipNoticeDesc: "Следующие файлы были изменены после этого хода и безопасно пропущены, чтобы сохранить ваши правки:"
+    skipNoticeTitle: "Защищено от перезаписи файлов: {skipped} (восстановлено: {restored})"
+    skipReason:
+      target-missing-on-disk: Файл отсутствует на диске
+      user-modified-after-turn: Изменён вручную после хода
+    toast:
+      allRestored: Все записи файлов этого хода ({count}) отменены в обратном порядке
+      failed: "Не удалось восстановить файлов: {count}; проверьте права доступа"
+      partialWithSkips: "Восстановлено: {restored}; безопасно пропущено изменённых: {skipped}"
+    tooltip: Безопасно отменить в обратном порядке {count} записей файлов этого хода
+  errors:
+    permissionDenied: Текущие права сессии не позволяют выполнить запись. Переключитесь в режим с правом записи или повторите из рабочей области автора.
+    showcaseWriteDenied: Демо-песочница (00000) защищена от записи. Операция записи заблокирована.
+    showcaseBillingDenied: Демо-песочница (00000) запрещает платные вызовы моделей.
+    ratingTrackBlocked: Операция заблокирована правилами безопасности активного возрастного трека.
+    drawTargetRequired: Выберите действительный файл целевой главы, прежде чем принимать черновик.
+    bridgeUnavailable: Мост локального ядра соавторства недоступен. Убедитесь, что проект открыт.
+  enums:
+    entityKind:
+      character: Персонаж
+      location: Локация
+      prop: Предмет
+      organization: Организация
+      lore: Лор
+      rule: Правило
+      codex: Кодекс
+      unknown: Сущность
+    targetKind:
+      projectYaml: Метаданные проекта
+      chapterMd: Текст главы
+      settingMd: Документ настроек
+      chapter: Глава
+      memory: Память сюжета
+      other: Файл проекта
+    pruneReason:
+      budget: Превышен бюджет токенов
+      horizon: За пределами антиспойлер-горизонта
+      ratingTrack: Отфильтровано возрастным треком
+      duplicate: Дубликат удалён
+      covered: Уже покрыто основным контекстом
+      stale: Устаревший контекст исключён
+      compacted: Сжато и объединено
+      other: Исключено по политике

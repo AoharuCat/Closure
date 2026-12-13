@@ -1,3 +1,4 @@
+import { fixtureChapterTool } from './chapterToolFixture';
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { rmBestEffort } from './rmBestEffort';
 import os from 'node:os';
@@ -22,7 +23,8 @@ import { renderTemplate } from '../src/prompt/template';
 // 3. 无①-⑫节但有⑬ fenced 的卡：style_context 走节选路径仍注入（纯增益不挑卡形态）。
 // ─────────────────────────────────────────────────────────────────────────────
 
-const SHORT_EXCERPT = '他推门进来，风先到。桌上的茶凉了半盏，他没有喝，只是站着看了一会儿，然后转身走了。';
+const SHORT_EXCERPT =
+  '他推门进来，风先到。桌上的茶凉了半盏，他没有喝，只是站着看了一会儿，然后转身走了。';
 
 /** 完整卡 fixture（①-⑭；节选短于 cap）。 */
 function fullCardBody(): string {
@@ -126,19 +128,32 @@ describe('write_chapter：风格卡消费侧装配（B 路 R5）', () => {
 
   function writeProjectYaml(): void {
     const doc = {
-      meta: { id: 'proj-1', name: 'demo', type: 'novel', version: 1, created_at: '2026-07-31T00:00:00Z', updated_at: '2026-07-31T00:00:00Z' },
+      meta: {
+        id: 'proj-1',
+        name: 'demo',
+        type: 'novel',
+        version: 1,
+        created_at: '2026-07-31T00:00:00Z',
+        updated_at: '2026-07-31T00:00:00Z',
+      },
       creative_brief: { genre: '都市奇幻', genre_tags: ['都市', '奇幻'] },
       world_setting: { premise: '灵气复苏的现代都市' },
       asset_cards: [
         {
-          id: 'char-1', type: 'character', name: '林动', tier: 'core', summary: '坚韧少年',
+          id: 'char-1',
+          type: 'character',
+          name: '林动',
+          tier: 'core',
+          summary: '坚韧少年',
           narrative: { storyFunction: '主角' },
           desireAndBottomline: { coreDesire: '变强守护家族' },
           personality: { coreTraits: ['坚韧'] },
         },
       ],
       scene_graph: {
-        nodes: [{ id: 's1', episodeId: 'ep1', storyTime: 0, presentationOrder: { chapter: 0, pos: 0 } }],
+        nodes: [
+          { id: 's1', episodeId: 'ep1', storyTime: 0, presentationOrder: { chapter: 0, pos: 0 } },
+        ],
         edges: [],
         lines: [{ id: 'l1', name: '主线', topology_role: 'converging' }],
       },
@@ -150,13 +165,17 @@ describe('write_chapter：风格卡消费侧装配（B 路 R5）', () => {
 
   function writeStyleCard(body: string): void {
     mkdirSync(path.join(projectPath, 'settings'), { recursive: true });
-    writeFileSync(path.join(projectPath, 'settings', 'style.md'), `---\nid: style\ntype: style\n---\n${body}`, 'utf8');
+    writeFileSync(
+      path.join(projectPath, 'settings', 'style.md'),
+      `---\nid: style\ntype: style\n---\n${body}`,
+      'utf8',
+    );
   }
 
   it('无卡零回归：initialArtifacts 键集与旧版逐字节一致（无 style_* key，AC3 快照）+ 值级断言（CR-018）', async () => {
     writeProjectYaml();
     runChapterChain.mockResolvedValue(SUMMARY_OK);
-    const { writeChapterTool } = await import('../src/tool/write-chapter');
+    const writeChapterTool = await fixtureChapterTool();
 
     await writeChapterTool.execute({ episodeId: 'ep1', chapterBrief: { goal: 'G' } }, ctx);
 
@@ -164,15 +183,25 @@ describe('write_chapter：风格卡消费侧装配（B 路 R5）', () => {
     const artifacts = runChapterChain.mock.calls[0]![1] as Record<string, unknown>;
     // B 路前旧版键集逐字节钉死（assemble 9 键 + episode_outlines + asset_cards post-assemble）——
     // 无卡时本任务不得新增/删除任何 key（风格卡纯增益，AC3）。
+    // 2026-10-22 read-context（backend macro）：write_chapter seam 起无条件注入 read_context
+    // artifact（Q1/Q12/CR6 消费合同，writeChapterReadContext.test.ts 钉行为）——该键为后续
+    // 合同新增，非风格卡任务越界；快照同步补录，其余键集继续守护 AC3 意图（任何其它意外键仍会红）。
     expect(Object.keys(artifacts).sort()).toMatchInlineSnapshot(`
       [
         "asset_cards",
+        "chapter_actual_inputs",
         "chapter_brief_input",
+        "chapter_creation_plan",
+        "chapter_importance",
+        "creative_brief",
         "emotion_curve",
         "episode_outlines",
         "genreContract",
         "info_release_map",
+        "native_chapter_source_basis",
+        "native_enhanced_chapter_target",
         "promise_registry",
+        "read_context",
         "scene_graph",
         "settings_context",
         "settings_context_report",
@@ -190,12 +219,19 @@ describe('write_chapter：风格卡消费侧装配（B 路 R5）', () => {
     //（生产 parseAgentPromptYaml + renderTemplate，js-yaml 剥块缩进）+ 空 styleContext 渲染——
     // 断言渲染产物无 /^[ \t]+$/ 行。
     {
-      const raw = readFileSync(path.join(__dirname, '..', 'prompts', 'draft-writer-agent.yaml'), 'utf8');
+      const raw = readFileSync(
+        path.join(__dirname, '..', 'prompts', 'draft-writer-agent.yaml'),
+        'utf8',
+      );
       const { userTemplate } = parseAgentPromptYaml(raw);
       const rendered = renderTemplate(userTemplate, {
         // 模板 slot 全给占位值，可选块（styleContext/revisionFeedback/revisionIntent）空串。
-        chapterTask: 'T', storyPlan: 'S', projectContext: 'P',
-        styleContext: '', revisionFeedback: '', revisionIntent: '',
+        chapterTask: 'T',
+        storyPlan: 'S',
+        projectContext: 'P',
+        styleContext: '',
+        revisionFeedback: '',
+        revisionIntent: '',
       });
       expect(rendered).not.toMatch(/^[ \t]+$/m);
     }
@@ -205,7 +241,7 @@ describe('write_chapter：风格卡消费侧装配（B 路 R5）', () => {
     writeProjectYaml();
     writeStyleCard(fullCardBody());
     runChapterChain.mockResolvedValue(SUMMARY_OK);
-    const { writeChapterTool } = await import('../src/tool/write-chapter');
+    const writeChapterTool = await fixtureChapterTool();
 
     await writeChapterTool.execute({ episodeId: 'ep1', chapterBrief: { goal: 'G' } }, ctx);
 
@@ -231,12 +267,23 @@ describe('write_chapter：风格卡消费侧装配（B 路 R5）', () => {
   it('无①-⑫节但有⑬ fenced 的卡：style_context 走节选路径仍注入（纯增益不挑卡形态）', async () => {
     writeProjectYaml();
     // 只有文字层节的卡（无 ①-⑫——mainParts 仅 ③；⑬ fenced 在 → 全量走正常节选路径）。
-    writeStyleCard([
-      '# 风格卡片', '', '## ③ 句法与文字节奏', '长短交替。', '',
-      '## ⑬ 节选（few-shot）', '', '```text', SHORT_EXCERPT, '```', '',
-    ].join('\n'));
+    writeStyleCard(
+      [
+        '# 风格卡片',
+        '',
+        '## ③ 句法与文字节奏',
+        '长短交替。',
+        '',
+        '## ⑬ 节选（few-shot）',
+        '',
+        '```text',
+        SHORT_EXCERPT,
+        '```',
+        '',
+      ].join('\n'),
+    );
     runChapterChain.mockResolvedValue(SUMMARY_OK);
-    const { writeChapterTool } = await import('../src/tool/write-chapter');
+    const writeChapterTool = await fixtureChapterTool();
 
     await writeChapterTool.execute({ episodeId: 'ep1', chapterBrief: { goal: 'G' } }, ctx);
 

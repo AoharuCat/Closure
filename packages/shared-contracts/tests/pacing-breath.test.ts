@@ -1,9 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import {
-  computePacingBreathHotspot,
-  BREATH_THRESHOLD,
-  type PacingBreathScene,
-} from '../src';
+import { computePacingBreathHotspot, BREATH_THRESHOLD, type PacingBreathScene } from '../src';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Story 5.4 R1：节奏喘息纯代码 hotspot（pacingRole vocab 精确匹配计数）。
@@ -31,9 +27,7 @@ describe('computePacingBreathHotspot：基本计数', () => {
     expect(r.breached).toBe(true);
     expect(r.maxConsecutiveIntense).toBe(3);
     expect(r.threshold).toBe(BREATH_THRESHOLD);
-    expect(r.intenseRuns).toEqual([
-      { startSceneRef: 's1', endSceneRef: 's3', count: 3 },
-    ]);
+    expect(r.intenseRuns).toEqual([{ startSceneRef: 's1', endSceneRef: 's3', count: 3 }]);
     expect(r.note).toBeUndefined();
   });
 
@@ -41,9 +35,7 @@ describe('computePacingBreathHotspot：基本计数', () => {
     const r = computePacingBreathHotspot(scenes('推进', '推进'));
     expect(r.breached).toBe(false);
     expect(r.maxConsecutiveIntense).toBe(2);
-    expect(r.intenseRuns).toEqual([
-      { startSceneRef: 's1', endSceneRef: 's2', count: 2 },
-    ]);
+    expect(r.intenseRuns).toEqual([{ startSceneRef: 's1', endSceneRef: 's2', count: 2 }]);
   });
 
   it('[推进,推进,高潮,推进] → maxConsecutive=4（intense set 含高潮，连续不中断）', () => {
@@ -51,9 +43,7 @@ describe('computePacingBreathHotspot：基本计数', () => {
     const r = computePacingBreathHotspot(scenes('推进', '推进', '高潮', '推进'));
     expect(r.breached).toBe(true);
     expect(r.maxConsecutiveIntense).toBe(4);
-    expect(r.intenseRuns).toEqual([
-      { startSceneRef: 's1', endSceneRef: 's4', count: 4 },
-    ]);
+    expect(r.intenseRuns).toEqual([{ startSceneRef: 's1', endSceneRef: 's4', count: 4 }]);
   });
 
   it('[高潮,高潮,高潮] → breached（高潮单类连续也算高强度）', () => {
@@ -112,9 +102,7 @@ describe('computePacingBreathHotspot：unknown pacingRole 不计 intense', () =>
     const r = computePacingBreathHotspot(scenes('未知', '推进', '推进', '推进'));
     expect(r.breached).toBe(true);
     expect(r.maxConsecutiveIntense).toBe(3);
-    expect(r.intenseRuns).toEqual([
-      { startSceneRef: 's2', endSceneRef: 's4', count: 3 },
-    ]);
+    expect(r.intenseRuns).toEqual([{ startSceneRef: 's2', endSceneRef: 's4', count: 3 }]);
   });
 
   it('unknown 在段间断开：[推进,推进,未知,推进] → maxConsecutive=2（unknown 不计 intense 不断 relief，但非 intense 即断计数）', () => {
@@ -175,10 +163,7 @@ describe('computePacingBreathHotspot：graceful 降级', () => {
   });
 
   it('全场无 pacingRole（全 undefined）→ not breached + note=no-pacing-data', () => {
-    const r = computePacingBreathHotspot([
-      { id: 's1' },
-      { id: 's2' },
-    ]);
+    const r = computePacingBreathHotspot([{ id: 's1' }, { id: 's2' }]);
     expect(r.breached).toBe(false);
     expect(r.maxConsecutiveIntense).toBe(0);
     expect(r.note).toBe('no-pacing-data');

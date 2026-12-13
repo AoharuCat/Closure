@@ -75,7 +75,15 @@ export const lockedItemSchema = z.object({
  * - `audit-finding`：A 入口（auto_revise findings 触发，7.4 复用）。
  * - `redo-feedback`：C 入口（redo 反馈升级，defer）。
  */
-export const REVISION_INTENT_SOURCES = ['user-directive', 'audit-finding', 'redo-feedback'] as const;
+export const REVISION_SCOPES = ['surgical', 'whole_chapter_reshape'] as const;
+export type RevisionScope = (typeof REVISION_SCOPES)[number];
+export const revisionScopeSchema = z.enum(REVISION_SCOPES);
+
+export const REVISION_INTENT_SOURCES = [
+  'user-directive',
+  'audit-finding',
+  'redo-feedback',
+] as const;
 export type RevisionIntentSource = (typeof REVISION_INTENT_SOURCES)[number];
 
 /** Zod schema for {@link RevisionIntentSource}. */
@@ -135,6 +143,8 @@ export interface RevisionIntent {
    * L2 真跑放行码。
    */
   structuralEdit?: boolean;
+  /** Optional revision breadth (`'surgical'` default; `'whole_chapter_reshape'` widens edit ratio under the same canon/epistemic guards). */
+  revisionScope?: RevisionScope;
 }
 
 /**
@@ -166,6 +176,7 @@ export const revisionIntentSchema = z.object({
     .optional(),
   // Story 7.4 §1.6：结构编辑触发标记（详见 RevisionIntent.structuralEdit docstring）。
   structuralEdit: z.boolean().optional(),
+  revisionScope: revisionScopeSchema.optional(),
 });
 
 /**

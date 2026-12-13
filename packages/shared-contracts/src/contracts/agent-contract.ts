@@ -8,7 +8,7 @@ export const creativeConstraintsSchema = z.object({
   contentRating: z.string().optional(),
   episodeCount: z.number().int().positive().optional(),
   chapterCount: z.number().int().positive().optional(),
-  targetLength: z.string().optional()
+  targetLength: z.string().optional(),
 });
 
 export type CreativeConstraints = z.infer<typeof creativeConstraintsSchema>;
@@ -22,7 +22,7 @@ export const agentPolicySchema = z.object({
   explicitDegradeOnMissing: z.boolean().default(true),
   traceableSourceRefs: z.boolean().default(true),
   defaultLanguage: z.enum(['zh-CN', 'en-US']).default('zh-CN'),
-  fieldNameCase: z.literal('snake_case').default('snake_case')
+  fieldNameCase: z.literal('snake_case').default('snake_case'),
 });
 
 export type AgentPolicy = z.infer<typeof agentPolicySchema>;
@@ -38,7 +38,7 @@ export const agentContractSchema = z.object({
   must: z.array(z.string()),
   mustNot: z.array(z.string()),
   outputSchemaName: z.string().min(1),
-  qualityGates: z.array(z.string())
+  qualityGates: z.array(z.string()),
 });
 
 export type AgentContract = z.infer<typeof agentContractSchema>;
@@ -50,7 +50,9 @@ export const reusableAgentNodeContractSchema = z.object({
   outputSchemaName: z.string().min(1),
   requiredArtifactKeys: z.array(z.string().min(1)).default([]),
   producedArtifactKeys: z.array(z.string().min(1)).default([]),
-  sideEffects: z.array(z.enum(['persist_artifact', 'apply_patch', 'call_model', 'write_project'])).default([]),
+  sideEffects: z
+    .array(z.enum(['persist_artifact', 'apply_patch', 'call_model', 'write_project']))
+    .default([]),
 });
 
 export type ReusableAgentNodeContract = z.infer<typeof reusableAgentNodeContractSchema>;
@@ -59,11 +61,11 @@ export type ReusableAgentNodeContract = z.infer<typeof reusableAgentNodeContract
 
 export const fieldDependencyEdgeSchema = z.object({
   upstream: creativeFieldKeySchema,
-  downstream: creativeFieldKeySchema
+  downstream: creativeFieldKeySchema,
 });
 
 export const fieldDependencyGraphSchema = z.object({
-  edges: z.array(fieldDependencyEdgeSchema)
+  edges: z.array(fieldDependencyEdgeSchema),
 });
 
 export type FieldDependencyGraph = z.infer<typeof fieldDependencyGraphSchema>;
@@ -79,7 +81,7 @@ export const workflowSyncEventSchema = z.object({
   fromVersion: z.number().int().nonnegative(),
   toVersion: z.number().int().nonnegative(),
   reason: z.string(),
-  affectedFields: z.array(creativeFieldKeySchema)
+  affectedFields: z.array(creativeFieldKeySchema),
 });
 
 export type WorkflowSyncEvent = z.infer<typeof workflowSyncEventSchema>;
@@ -94,7 +96,7 @@ export const assetPatchCandidateSchema = z.object({
   payload: z.record(z.string(), z.unknown()),
   sourceRefs: z.array(z.string()).default([]),
   autoApply: z.boolean().default(false),
-  reason: z.string().optional()
+  reason: z.string().optional(),
 });
 
 export type AssetPatchCandidate = z.infer<typeof assetPatchCandidateSchema>;
@@ -108,7 +110,7 @@ export const creativeRunRequestSchema = z.object({
   runIntent: z.enum(['create', 'expand', 'revise', 'review']).default('create'),
   targetFields: z.array(creativeFieldKeySchema).optional(),
   configRoot: z.string().optional(),
-  constraints: creativeConstraintsSchema.optional()
+  constraints: creativeConstraintsSchema.optional(),
 });
 
 export type CreativeRunRequest = z.infer<typeof creativeRunRequestSchema>;
@@ -123,7 +125,7 @@ export const creativeRunContextSchema = z.object({
   targetFields: z.array(creativeFieldKeySchema),
   projectDocument: z.record(z.string(), z.unknown()).nullable(),
   projectDocumentStatus: z.enum(['loaded', 'missing', 'partial']).default('missing'),
-  fieldVersions: z.record(creativeFieldKeySchema, z.number().int().nonnegative()),
+  fieldVersions: z.partialRecord(creativeFieldKeySchema, z.number().int().nonnegative()),
   dependencyGraph: fieldDependencyGraphSchema,
   staleFields: z.array(creativeFieldKeySchema),
   syncEvents: z.array(workflowSyncEventSchema),
@@ -139,7 +141,7 @@ export const creativeRunContextSchema = z.object({
   // contextBuilder 调 formatNarrativeEnumGuide() 静态生成（零 projectDocument 依赖，恒在）。
   // mustache `{{narrativeEnumGuide}}` 注入 story-planner user prompt。词表是先验非门禁
   // （§3.10）：schema 收任意 string，词表只抬 craft 上限不锁死。optional 零 migration。
-  narrativeEnumGuide: z.string().optional()
+  narrativeEnumGuide: z.string().optional(),
 });
 
 export type CreativeRunContext = z.infer<typeof creativeRunContextSchema>;

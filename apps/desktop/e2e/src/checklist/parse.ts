@@ -90,7 +90,10 @@ function parseLine(rawLine: string, onWarn: ChecklistWarnFn): ChecklistItem | nu
  * Malformed lines are skipped with a warning (via `onWarn`, defaults to
  * `console.warn`) rather than throwing.
  */
-export function parseChecklist(markdown: string, onWarn: ChecklistWarnFn = defaultWarn): ChecklistItem[] {
+export function parseChecklist(
+  markdown: string,
+  onWarn: ChecklistWarnFn = defaultWarn,
+): ChecklistItem[] {
   const lines = markdown.split(/\r?\n/);
   const items: ChecklistItem[] = [];
   let inSection = false;

@@ -1,25 +1,60 @@
+import {
+  qualifyWriterEntries,
+  captureVectorSource,
+  prepareWriterVectors,
+  hasCurrentVectorProjection,
+  VECTOR_POLICIES,
+} from './vectorIntegration';
+import { vectorDigest } from './vectorStore';
 import { createHash } from 'node:crypto';
-import { readFileSync } from 'node:fs';
+import { setImmediate as yieldToEventLoop } from 'node:timers/promises';
 import path from 'node:path';
-import type { ResolvedModel } from '@orison/shared-contracts';
-import { generateEmbeddings } from '@orison/model-protocols';
-import { getDb } from './index';
-import { isSqliteVecAvailable } from './sqliteVecLoader';
+import type { ResolvedModel } from '@closure/shared-contracts';
+
+import { vectorWriterDb as getDb } from './vectorIntegration';
+
 import {
-  floatArrayToBuffer,
-  shouldSkipForModelMismatch,
-  getCurrentVecDim,
-  ensureEntryVecDim,
-} from './closureIndexer';
-import {
-  defaultGenerateSummary,
   buildIdentityText,
+  createDocSummaryIndexPublication,
+  isNativeSummaryControlError,
   resolveDocSummary,
+  type ResolvedDocSummary,
 } from './docSummary';
+import type {
+  DocSummaryIndexBaseline,
+  DocSummaryIndexPublication,
+  DocSummaryNativeContext,
+  DocSummaryTarget,
+} from './docSummaryNativeRoute';
 import { getProject } from './projectRepository';
-import { resolveEmbeddingModel, resolveSummaryModel } from '../ipc/modelGatewayIpc';
-import { parseSettingMd, extractSettingName, deriveSettingId } from './settingMd';
-import { listSettingMdFiles } from './settingMdPaths';
+import { ensureClosureEntryRatingScopeColumn } from './chapterChunkIndexer';
+import {
+  extractSettingName,
+  hasDocumentAdultFrontmatter,
+  hasDocumentAuthorOnlyFrontmatter,
+  isSettingAuthorOnly,
+  resolveSettingMdRatingScope,
+  sanitizeIndexableTextForScope,
+} from './settingMd';
+import { resolveSettingLinkTargets } from './settingLinks';
+import {
+  readSettingLinkSource,
+  assembleSettingLinkBasis,
+  assertSettingLinkSourceCurrent,
+  settingLinkRowsMatch,
+  serializeSettingLinkBasis,
+  readSettingLinkRows,
+  readSettingLinkProject,
+  MAX_SETTING_LINK_PROOF_BYTES,
+} from './settingLinkSource';
+import { observeSourceLive } from '../fs/sourceObserver';
+import { scanSettingMdInventory, type SettingMdInventory } from './settingMdPaths';
+import {
+  publishSettingLinkDocument,
+  readSettingLinkDocuments,
+  settingLinkCompletionIssue,
+  settingLinkDocumentMatches,
+} from './settingLinkCompletion';
 import { getLogger } from '../logger';
 
 /**
@@ -85,11 +120,13 @@ export type SettingReindexDeps = {
   /** Resolve the summary model (Story 8.7 §3.1); null -> no LLM summary (graceful).
    *  Defaults to resolveSummaryModel. */
   resolveSummaryModel?: () => ResolvedModel | null;
-  /** Generate a one-line summary for a body (Story 8.7 §3.1). Defaults to a
-   *  generateText wrapper. */
-  generateSummary?: (model: ResolvedModel, body: string) => Promise<string>;
+  /** Original native run context supplied by the invoking operation. Watcher
+   *  indexing without it preserves curated/cached summaries and degrades. */
+  nativeSummaryContext?: DocSummaryNativeContext;
   /** Bypass the content-hash skip (reindexAllSettingMd on a model/dim swap). Default false. */
   force?: boolean;
+  /** Optional cancellation signal for Stage 2B background indexing. */
+  signal?: AbortSignal;
 };
 
 /**
@@ -97,11 +134,6 @@ export type SettingReindexDeps = {
  * `AbortSignal.timeout` (mirror closureIndexer.defaultEmbed CR-06) so a hung
  * embed endpoint never hangs a save / backfill forever.
  */
-async function defaultEmbed(model: ResolvedModel, body: string): Promise<number[]> {
-  // C3.1 计量台账：story KB 设定 md 索引重嵌标签（同族 kb-index-embed）。
-  const res = await generateEmbeddings(model, { input: [body] }, { signal: AbortSignal.timeout(30_000), taskType: 'kb-index-embed' });
-  return res.embeddings[0] ?? [];
-}
 
 /** Build the namespaced entry_id (`${projectId}:${settingId}`). Exported for the
  *  watcher / tests + to document the namespace convention in one place. */
@@ -119,31 +151,6 @@ export function settingEntryId(projectId: string, settingId: string): string {
  * only (mirror assetCardsIndexer's AssetCard cast — loadProject already
  * validated the doc).
  */
-async function buildCardLookup(projectDir: string): Promise<Map<string, string>> {
-  const lookup = new Map<string, string>();
-  try {
-    const { loadProject } = await import('@orison/desktop-local-bff');
-    const doc = loadProject(projectDir);
-    const cards = (doc?.asset_cards ?? []) as Array<{
-      id: string;
-      name?: string;
-      basics?: { aliases?: string[] };
-    }>;
-    for (const card of cards) {
-      lookup.set(card.id, card.id);
-      if (card.name?.trim()) lookup.set(card.name.trim(), card.id);
-      for (const alias of card.basics?.aliases ?? []) {
-        if (alias.trim()) lookup.set(alias.trim(), card.id);
-      }
-    }
-  } catch (err) {
-    getLogger().warn(
-      { err: err instanceof Error ? err.message : String(err), projectDir },
-      'setting_md reindex: cannot load project.yaml for linked_entities resolution - links left unresolved',
-    );
-  }
-  return lookup;
-}
 
 /**
  * Resolve frontmatter linked_entities refs to card entry_ids. Unresolvable
@@ -156,27 +163,12 @@ export function resolveSettingLinks(
   lookup: Map<string, string>,
   logCtx: { projectId: string; entryId: string },
 ): string[] {
-  if (!linked || linked.length === 0) return [];
-  const resolved: string[] = [];
-  for (const raw of linked) {
-    const target = lookup.get(raw);
-    if (target) {
-      if (!resolved.includes(target)) resolved.push(target);
-    } else {
-      getLogger().warn(
-        { ...logCtx, ref: raw },
-        'setting_md reindex: linked_entities entry unresolved (not a card id/name/alias) - skipped',
-      );
-    }
-  }
-  return resolved;
-}
-
-/** Deterministic relation_id for a setting_link edge (`setting_link:<src>:<tgt>`).
- *  src already contains the projectId prefix, so the id is globally unique +
- *  stable across reindexes (delete-then-insert idempotency). */
-function settingLinkRelationId(srcEntryId: string, tgtEntryId: string): string {
-  return `setting_link:${srcEntryId}:${tgtEntryId}`;
+  return resolveSettingLinkTargets(linked, lookup, (raw) => {
+    getLogger().warn(
+      { ...logCtx, ref: raw },
+      'setting_md reindex: linked_entities entry unresolved (not a card id/name/alias) - skipped',
+    );
+  });
 }
 
 /**
@@ -185,10 +177,18 @@ function settingLinkRelationId(srcEntryId: string, tgtEntryId: string): string {
  * relationIndexer's source-scoped replacement). Used by reindexSettingMd (full
  * replacement before insert) + reindexSettingMdDelete (doc removed from disk).
  */
-function deleteSettingLinks(db: ReturnType<typeof getDb>, projectId: string, entryId: string): void {
+function deleteSettingLinks(
+  db: ReturnType<typeof getDb>,
+  projectId: string,
+  entryId: string,
+): void {
   db.prepare(
     "DELETE FROM closure_relation WHERE project_id=? AND src_entry_id=? AND source='setting_link'",
   ).run(projectId, entryId);
+  db.prepare('DELETE FROM closure_setting_link_document WHERE project_id=? AND entry_id=?').run(
+    projectId,
+    entryId,
+  );
 }
 
 /**
@@ -217,12 +217,50 @@ export async function reindexSettingMd(
   filePath: string,
   deps: SettingReindexDeps = {},
 ): Promise<boolean> {
-  const resolveModel = deps.resolveModel ?? resolveEmbeddingModel;
-  const embed = deps.embed ?? defaultEmbed;
-  const resolveSummary = deps.resolveSummaryModel ?? resolveSummaryModel;
-  const generateSummary = deps.generateSummary ?? defaultGenerateSummary;
+  return reindexSettingMdDocument(projectDir, filePath, deps);
+}
+
+/** A sweep inventory selects work; every document still captures and guards its own current source. */
+async function reindexSettingMdDocument(
+  projectDir: string,
+  filePath: string,
+  deps: SettingReindexDeps,
+  sweepInventory?: SettingMdInventory,
+): Promise<boolean> {
+  const prepared = await prepareSettingMdDocument(projectDir, filePath, deps, sweepInventory);
+  return prepared ? prepared.index() : false;
+}
+
+/** Reconstruct only the original writer. The host must requalify its authority. */
+export async function prepareSettingMdSummaryPublication(
+  target: Extract<DocSummaryTarget, { kind: 'setting-md' }>,
+  context: DocSummaryNativeContext,
+): Promise<DocSummaryIndexPublication> {
+  const prepared = await prepareSettingMdDocument(
+    context.projectPath,
+    target.filePath,
+    { nativeSummaryContext: context },
+    undefined,
+    target,
+  );
+  if (!prepared) throw new Error('doc-summary:setting-target-unavailable');
+  prepared.assertSourceCurrent();
+  return prepared.indexPublication;
+}
+
+async function prepareSettingMdDocument(
+  projectDir: string,
+  filePath: string,
+  deps: SettingReindexDeps,
+  sweepInventory?: SettingMdInventory,
+  savedTarget?: Extract<DocSummaryTarget, { kind: 'setting-md' }>,
+) {
+  deps.nativeSummaryContext?.abortSignal.throwIfAborted();
+
+  const resolveSummary =
+    deps.resolveSummaryModel ?? (await import('../ipc/modelGatewayIpc')).resolveSummaryModel;
   const db = getDb();
-  const vecDim = getCurrentVecDim(db);
+  ensureClosureEntryRatingScopeColumn(db);
 
   // 1. Resolve the REGISTRY project_id (mirror 2.7 as-built: getProject(path)
   //    ?.projectId, the namespace query_story / reindexAsset / reindexAssetCards
@@ -235,14 +273,14 @@ export async function reindexSettingMd(
       { projectDir, filePath },
       'setting_md reindex: project not registered - skipping (no registry projectId)',
     );
-    return false;
+    return undefined;
   }
 
   // 2. Read + parse the setting md doc (source of truth).
-  const fileName = path.basename(filePath);
-  const content = readFileSync(filePath, 'utf-8');
-  const { frontmatter, body } = parseSettingMd(content);
-  const settingId = deriveSettingId(fileName, frontmatter);
+  const capturedLinks = readSettingLinkSource(db, projectDir, filePath, projectId);
+  const content = capturedLinks.content;
+  const { frontmatter, body } = capturedLinks.parsed;
+  const settingId = capturedLinks.input.settingId;
   // CR-craft-kb-007 (mirrored): an empty settingId (`.md` filename + no
   // frontmatter id) namespaces to `${projectId}:` with an empty suffix, colliding
   // with every other empty-id doc in the project. The scan path filters these,
@@ -252,32 +290,36 @@ export async function reindexSettingMd(
       { filePath },
       'setting_md reindex: doc derives to an empty settingId - skipping (no stable PK suffix)',
     );
-    return false;
+    return undefined;
+  }
+  if (isSettingAuthorOnly(frontmatter) || hasDocumentAuthorOnlyFrontmatter(content)) {
+    reindexSettingMdDelete(projectId, settingId);
+    return undefined;
   }
   const entryId = settingEntryId(projectId, settingId);
   const entryType = frontmatter.type ?? DEFAULT_SETTING_TYPE;
-  const name = extractSettingName(body) ?? settingId;
-  const bodyText = body;
+  const ratingScope = hasDocumentAdultFrontmatter(content)
+    ? 'adult_only'
+    : resolveSettingMdRatingScope(frontmatter, body, filePath);
+  const bodyText = sanitizeIndexableTextForScope(body, ratingScope);
+  const curatedSummary =
+    frontmatter.summary !== undefined
+      ? sanitizeIndexableTextForScope(frontmatter.summary, ratingScope) || undefined
+      : undefined;
+  const name = extractSettingName(bodyText) ?? settingId;
 
   // 3. Content hash for diff/skip (BMad CR B2). Includes ONLY fields that affect
   //    the STORED derived state: id (entry_id PK suffix), type (entry_type,
-  //    query_story entry_type filter), body (body_text + FTS + vec) — plus, as
+  //    query_story entry_type filter), body (body_text + FTS + vec), rating_scope — plus, as
   //    of Story 8.7 §3.1, summary (stored summary_text / identity vector) and
-  //    linked_entities (materialized closure_relation setting_link edges), so a
-  //    curated-summary or link edit triggers a reindex instead of leaving stale
-  //    derived rows (mirror craft CR-craft-kb-005 intent). tags / source remain
-  //    parsed-but-unstored (no columns / no consumers) and stay OUT of the hash —
-  //    including them would spurious-re-embed on an edit that changes nothing
-  //    indexed (wasted API call).
-  //    Story 8.3 hashPayload 核实：无需为 vec0 metadata 列扩 hash——setting_md 行物化进
-  //    entry_vec 的 metadata 无源数据派生字段（status 恒 '' sentinel——entry 侧本就 NULL；
-  //    visibility 硬编码 'known' 常量），无可 stale 维度。
+  //    linked_entities (materialized closure_relation setting_link edges).
   const hashPayload = JSON.stringify({
     id: settingId,
     type: entryType,
     body: bodyText,
-    summary: frontmatter.summary ?? null,
+    summary: curatedSummary ?? null,
     linked_entities: frontmatter.linked_entities ?? [],
+    rating_scope: ratingScope,
   });
   const hash = createHash('sha256').update(hashPayload).digest('hex');
 
@@ -289,218 +331,370 @@ export async function reindexSettingMd(
   //    doc upsert.
   const existing = db
     .prepare(
-      'SELECT content_hash, source_kind, summary_text, summary_source, summary_hash FROM closure_entry WHERE entry_id=?',
+      'SELECT project_id, body_text, content_hash, source_kind, summary_text, summary_source, summary_hash, rating_scope FROM closure_entry WHERE entry_id=?',
     )
     .get(entryId) as
     | {
         content_hash: string | null;
+        project_id: string;
+        body_text: string;
         source_kind: string;
         summary_text: string | null;
         summary_source: string | null;
         summary_hash: string | null;
+        rating_scope?: string | null;
       }
     | undefined;
-  if (existing && existing.source_kind !== SETTING_MD_SOURCE_KIND) {
+  if (
+    existing &&
+    (existing.source_kind !== SETTING_MD_SOURCE_KIND || existing.project_id !== projectId)
+  ) {
     getLogger().warn(
       { entryId, projectId, sourceKind: existing.source_kind },
       'setting_md reindex: entry_id collides with a non-setting_md row - skipping to avoid clobbering',
     );
-    return false;
+    return undefined;
   }
-  if (!deps.force && existing?.content_hash === hash) return false;
-
-  // 5. Summary resolution (Story 8.7 §3.1) — ASYNC, OUTSIDE any transaction,
-  //    best-effort (mirror the embed call): curated frontmatter value → cached
-  //    generated value (body-hash fingerprint) → one LLM generate. No model /
-  //    failure → columns empty (retrieval unaffected).
-  const summary = await resolveDocSummary({
-    curated: frontmatter.summary,
-    body: bodyText,
-    existing,
-    resolveModel: resolveSummary,
-    generateSummary,
-    logLabel: 'setting_md reindex',
+  // Capture the resolver inputs before every summary/vector/readback await.
+  resolveSettingLinks(frontmatter.linked_entities, capturedLinks.lookup, { projectId, entryId });
+  const observed = observeSourceLive(projectDir, {
+    work: { namespace: 'project', registryId: projectId, workId: capturedLinks.input.workId },
+    domain: 'project-document',
+    sourceId: 'project.yaml',
   });
-
-  // 6. linked_entities resolution (Story 8.7 §1.4) — card id/name/alias →
-  //    card entry_id. The project.yaml lookup is built lazily (only when the
-  //    doc actually declares links) so link-less docs pay zero yaml-parse cost.
-  const linkTargets =
-    frontmatter.linked_entities && frontmatter.linked_entities.length > 0
-      ? resolveSettingLinks(
-          frontmatter.linked_entities,
-          await buildCardLookup(projectDir),
-          { projectId, entryId },
+  if (!observed.ok) throw new Error('setting-link-project-source-unavailable');
+  const linkBasis = assembleSettingLinkBasis(capturedLinks, observed.observation.ref);
+  const serializedLinkBasis = serializeSettingLinkBasis(linkBasis);
+  const inventory =
+    sweepInventory ??
+    scanSettingMdInventory(
+      capturedLinks.input.physicalProjectPath,
+      deps.nativeSummaryContext?.abortSignal,
+    );
+  const inventoryBaseline = JSON.stringify(inventory);
+  const inventoryDocument = inventory.documents.find(
+    (document) => document.relativePath === capturedLinks.input.relativePath,
+  );
+  const complete =
+    inventory.complete &&
+    !!inventoryDocument &&
+    !inventoryDocument.issue &&
+    inventoryDocument.settingId === settingId &&
+    JSON.stringify(inventoryDocument.source) === JSON.stringify(capturedLinks.input.settingFile) &&
+    !settingLinkCompletionIssue(capturedLinks);
+  const assertLinksCurrent = () => {
+    deps.nativeSummaryContext?.abortSignal.throwIfAborted();
+    assertSettingLinkSourceCurrent(db, projectDir, linkBasis);
+  };
+  const assertDirectInventoryCurrent = () => {
+    if (sweepInventory) return;
+    if (
+      JSON.stringify(
+        scanSettingMdInventory(
+          capturedLinks.input.physicalProjectPath,
+          deps.nativeSummaryContext?.abortSignal,
+        ),
+      ) !== inventoryBaseline
+    )
+      throw new Error('setting-link-inventory-changed');
+  };
+  assertLinksCurrent();
+  const readProjection = () =>
+    db.prepare('SELECT * FROM closure_entry WHERE entry_id=?').get(entryId);
+  const readRelations = () => {
+    const snapshot = readSettingLinkRows(db, projectId, entryId);
+    if (snapshot.proofBytes > MAX_SETTING_LINK_PROOF_BYTES)
+      throw new Error('setting-link-basis-limit');
+    if (snapshot.rows.length > 4096) throw new Error('setting-link-work-limit');
+    return snapshot;
+  };
+  const relationSnapshot = readRelations();
+  const readDocument = () => readSettingLinkDocuments(db, projectId, entryId);
+  const documentBaseline = JSON.stringify(readDocument());
+  const baseline = JSON.stringify(readProjection()),
+    relationBaseline = JSON.stringify(relationSnapshot);
+  if (
+    !savedTarget &&
+    !(deps.nativeSummaryContext?.enhancedArmed && curatedSummary === undefined) &&
+    !deps.force &&
+    complete &&
+    existing?.content_hash === hash &&
+    existing.body_text === bodyText &&
+    (existing.rating_scope ?? 'general') === ratingScope &&
+    settingLinkRowsMatch(db, linkBasis, serializedLinkBasis) &&
+    settingLinkDocumentMatches(db, linkBasis, serializedLinkBasis) &&
+    (await hasCurrentVectorProjection('entry', entryId, VECTOR_POLICIES.settings)) &&
+    (await qualifyWriterEntries('entry', [entryId])).length === 1
+  ) {
+    assertLinksCurrent();
+    assertDirectInventoryCurrent();
+    if (
+      JSON.stringify(readProjection()) !== baseline ||
+      JSON.stringify(readRelations()) !== relationBaseline ||
+      JSON.stringify(readDocument()) !== documentBaseline
+    )
+      throw new Error('setting-link-index-changed-during-skip');
+    return undefined;
+  }
+  const readBaseline = (): DocSummaryIndexBaseline => ({
+    projection: JSON.stringify(readProjection() ?? null),
+    relations: JSON.stringify(readRelations()),
+    document: JSON.stringify(readDocument()),
+    vectors: JSON.stringify(
+      db
+        .prepare(
+          "SELECT * FROM closure_vector_payload WHERE lane='entry' AND owner_kind='entry' AND entry_id=? AND owner_hash IS NOT NULL AND retired=0 ORDER BY payload_key",
         )
-      : [];
-
-  // 7. Embeds — body + identity dual vector (Story 8.7 §3.2 / design §1.3),
-  //    ASYNC, OUTSIDE any transaction, best-effort. Mirror the
-  //    model-consistency gate (CR-02): refuse to embed under a model that differs
-  //    from the project's prevailing vector-space model (setting_md shares the
-  //    project's entry_vec, so it must share the project's model space). `force`
-  //    bypasses (it IS the authorized migration).
-  //
-  //    两向量同生共死: the body embed must land BEFORE the identity embed is
-  //    attempted, and a failure of EITHER clears both (pending_embed semantics
-  //    unchanged — content_hash is written only when the full vector set
-  //    landed). Without this, a half-landed entry would KNN-match via one stale
-  //    vector JOINed to NEW content.
-  let bodyVec: number[] | null = null;
-  let identityVec: number[] | null = null;
-  let modelId: string | null = null;
-  const model = resolveModel();
-  const identityText = buildIdentityText(name, entryType, summary.text);
-
-  let modelMismatch = false;
-  if (model && bodyText.trim() && !deps.force) {
-    const prevailingRow = db
-      .prepare('SELECT model FROM closure_entry WHERE project_id=? AND model IS NOT NULL LIMIT 1')
-      .get(projectId) as { model: string } | undefined;
-    const prevailingModel = prevailingRow?.model ?? null;
-    if (shouldSkipForModelMismatch(prevailingModel, model.modelId)) {
-      modelMismatch = true;
-      getLogger().warn(
-        { entryId, projectId, prevailingModel, resolvedModel: model.modelId },
-        'setting_md reindex: model mismatch (prevailing vs resolved) - FTS-only; run rebuild to migrate',
-      );
-    }
-  }
-
-  if (model && bodyText.trim() && !modelMismatch) {
+        .all(entryId),
+    ),
+  });
+  const indexBaseline = readBaseline();
+  const source = await captureVectorSource(projectId, [], {
+    kind: 'file',
+    root: path.dirname(filePath),
+    relative: path.basename(filePath),
+    digest: vectorDigest(content),
+  });
+  const assertSourceCurrent = () => {
+    deps.nativeSummaryContext?.abortSignal.throwIfAborted();
+    assertLinksCurrent();
+    assertDirectInventoryCurrent();
+    if (!source.current()) throw new Error('doc-summary:setting-source-changed');
+  };
+  const target: Extract<DocSummaryTarget, { kind: 'setting-md' }> = {
+    version: 1,
+    kind: 'setting-md',
+    projectId,
+    settingId,
+    filePath: path.resolve(filePath),
+    relativePath: capturedLinks.input.relativePath,
+    fileSha256: capturedLinks.input.settingFile.sha256!,
+    bodySha256: createHash('sha256').update(bodyText).digest('hex'),
+    assemblyHash: hash,
+    baseline: savedTarget?.baseline ?? indexBaseline,
+    baselineSha256: vectorDigest(savedTarget?.baseline ?? indexBaseline),
+    source: JSON.stringify({ links: linkBasis, vector: source, inventory }),
+  };
+  if (savedTarget && vectorDigest(target) !== vectorDigest(savedTarget))
+    throw new Error('doc-summary:setting-target-changed');
+  assertSourceCurrent();
+  const writeIndex = async (
+    summary: ResolvedDocSummary,
+    expected: DocSummaryIndexBaseline,
+  ): Promise<boolean> => {
+    const identityText = buildIdentityText(name, entryType, summary.text);
+    assertLinksCurrent();
+    const prepared = await prepareWriterVectors(source, VECTOR_POLICIES.settings, hash, [
+      {
+        entryId: entryId,
+        vectorId: `${entryId}#body`,
+        kind: 'body',
+        title: '',
+        text: bodyText,
+        occurrence: 'body',
+      },
+      {
+        entryId: entryId,
+        vectorId: `${entryId}#identity`,
+        kind: 'identity',
+        title: '',
+        text: identityText,
+        occurrence: 'identity',
+      },
+    ]);
     try {
-      const bodyArr = await embed(model, bodyText);
-      if (vecDim !== null && bodyArr.length === vecDim) {
-        bodyVec = bodyArr;
-      } else {
-        getLogger().warn(
-          { entryId, expected: vecDim, got: bodyArr.length, model: model.modelId },
-          'setting_md reindex: body embedding dim mismatch - FTS-only',
-        );
-      }
-      if (bodyVec && identityText.trim()) {
-        const idArr = await embed(model, identityText);
-        if (vecDim !== null && idArr.length === vecDim) {
-          identityVec = idArr;
-        } else {
-          getLogger().warn(
-            { entryId, expected: vecDim, got: idArr.length, model: model.modelId },
-            'setting_md reindex: identity embedding dim mismatch - FTS-only',
+      assertLinksCurrent();
+      assertDirectInventoryCurrent();
+      const publishLinks = () => {
+        assertLinksCurrent();
+        deleteSettingLinks(db, projectId, entryId);
+        const insert = db.prepare(`INSERT INTO closure_relation
+          (relation_id,project_id,src_entry_id,tgt_entry_id,relation_type,polarity,visibility,strength,source_refs,source,basis_json,updated_at)
+          VALUES(?,?,?,?,?,?,?,?,?,?,?,datetime('now'))`);
+        for (const edge of linkBasis.edges)
+          insert.run(
+            edge.relation_id,
+            edge.project_id,
+            edge.src_entry_id,
+            edge.tgt_entry_id,
+            edge.relation_type,
+            edge.polarity,
+            edge.visibility,
+            edge.strength,
+            edge.source_refs,
+            edge.source,
+            serializedLinkBasis,
           );
-          bodyVec = null; // all-or-nothing (同生共死)
+        publishSettingLinkDocument(db, linkBasis, complete, serializedLinkBasis);
+        assertLinksCurrent();
+      };
+      let published = false;
+      const bodyVec = prepared.vectors?.[0] ?? null;
+      const identityVec = prepared.vectors?.[1] ?? null;
+      const modelId = prepared.modelId;
+      // 8. Single WAL transaction: closure_entry upsert (trigger syncs entry_fts) +
+      //    entry_vec delete-then-insert (both vector kinds) + closure_relation
+      //    setting_link replacement. CR-craft-kb-009 pattern: ALWAYS delete the
+      //    existing entry_vec rows for this entry_id (even when the vectors failed /
+      //    mismatched), THEN insert only when fresh vectors landed - without the
+      //    unconditional delete, a transient embed failure on an EDITED doc would
+      //    leave a stale vector that KNN-matches OLD content JOINed to the NEW
+      //    body_text just written above. The setting_link delete-then-insert is the
+      //    doc's self-managed orphan cleanup (targets no longer listed are dropped);
+      //    it is scoped to source='setting_link' so the graph indexer's rows are
+      //    never touched.
+      db.transaction(() => {
+        prepared.assertCurrent();
+        assertLinksCurrent();
+        if (
+          db
+            .prepare(
+              'SELECT 1 FROM closure_entry WHERE entry_id=? AND (project_id<>? OR source_kind<>?)',
+            )
+            .get(entryId, projectId, SETTING_MD_SOURCE_KIND)
+        )
+          return;
+        if (
+          JSON.stringify(readProjection() ?? null) !== expected.projection ||
+          JSON.stringify(readRelations()) !== expected.relations ||
+          JSON.stringify(readDocument()) !== expected.document ||
+          readBaseline().vectors !== expected.vectors
+        )
+          return;
+        if (!prepared.vectors && existing?.content_hash === hash) {
+          db.prepare(`UPDATE closure_entry SET entry_type=?,name=?,body_text=?,summary_text=?,summary_source=?,summary_hash=?,rating_scope=?
+            WHERE project_id=? AND entry_id=? AND source_kind=?`).run(
+            entryType,
+            name,
+            bodyText,
+            summary.text,
+            summary.source,
+            summary.hash,
+            ratingScope,
+            projectId,
+            entryId,
+            SETTING_MD_SOURCE_KIND,
+          );
+          prepared.publish(hash);
+          publishLinks();
+          published = true;
+          return;
         }
-      }
-      if (bodyVec && identityVec) modelId = model.modelId;
-    } catch (err) {
-      getLogger().warn(
-        { err: err instanceof Error ? err.message : String(err), entryId },
-        'setting_md reindex: embed failed - FTS-only',
+
+        db.prepare(
+          `INSERT INTO closure_entry
+             (entry_id, project_id, entry_type, source_kind, name, body_text, visibility,
+              summary_text, summary_source, summary_hash, content_hash, model, dim, rating_scope, updated_at)
+           VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,datetime('now'))
+           ON CONFLICT(entry_id) DO UPDATE SET
+             entry_type=excluded.entry_type,
+             source_kind=excluded.source_kind,
+             name=excluded.name,
+             body_text=excluded.body_text,
+             summary_text=excluded.summary_text,
+             summary_source=excluded.summary_source,
+             summary_hash=excluded.summary_hash,
+             content_hash=excluded.content_hash,
+             model=excluded.model,
+             dim=excluded.dim,
+             rating_scope=excluded.rating_scope,
+             updated_at=datetime('now')`,
+        ).run(
+          entryId,
+          projectId,
+          entryType,
+          SETTING_MD_SOURCE_KIND,
+          name,
+          bodyText,
+          'known',
+          summary.text,
+          summary.source,
+          summary.hash,
+          // pending_embed: write the hash ONLY when the full vector set landed
+          // (mirror CR-03; dual-vector = both vectors, all-or-nothing).
+          bodyVec && identityVec ? hash : null,
+          modelId,
+          bodyVec && identityVec ? bodyVec.length : null,
+          ratingScope,
+        );
+
+        prepared.publish(hash);
+
+        publishLinks();
+        published = true;
+      })();
+      assertLinksCurrent();
+      return published;
+    } finally {
+      prepared.dispose();
+    }
+  };
+  const indexPublication = createDocSummaryIndexPublication({
+    target,
+    assertSourceCurrent,
+    readBaseline,
+    readSummary: () => {
+      const row = readProjection() as
+        | {
+            body_text: string;
+            summary_text: string | null;
+            summary_source: string | null;
+            summary_hash: string | null;
+          }
+        | undefined;
+      return (
+        row && {
+          body: row.body_text,
+          text: row.summary_text,
+          source: row.summary_source,
+          hash: row.summary_hash,
+        }
       );
-      bodyVec = null;
-      identityVec = null;
-    }
-  }
-
-  // 8. Single WAL transaction: closure_entry upsert (trigger syncs entry_fts) +
-  //    entry_vec delete-then-insert (both vector kinds) + closure_relation
-  //    setting_link replacement. CR-craft-kb-009 pattern: ALWAYS delete the
-  //    existing entry_vec rows for this entry_id (even when the vectors failed /
-  //    mismatched), THEN insert only when fresh vectors landed - without the
-  //    unconditional delete, a transient embed failure on an EDITED doc would
-  //    leave a stale vector that KNN-matches OLD content JOINed to the NEW
-  //    body_text just written above. The setting_link delete-then-insert is the
-  //    doc's self-managed orphan cleanup (targets no longer listed are dropped);
-  //    it is scoped to source='setting_link' so the graph indexer's rows are
-  //    never touched.
-  db.transaction(() => {
-    db.prepare(
-      `INSERT INTO closure_entry
-         (entry_id, project_id, entry_type, source_kind, name, body_text, visibility,
-          summary_text, summary_source, summary_hash, content_hash, model, dim, updated_at)
-       VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,datetime('now'))
-       ON CONFLICT(entry_id) DO UPDATE SET
-         entry_type=excluded.entry_type,
-         source_kind=excluded.source_kind,
-         name=excluded.name,
-         body_text=excluded.body_text,
-         summary_text=excluded.summary_text,
-         summary_source=excluded.summary_source,
-         summary_hash=excluded.summary_hash,
-         content_hash=excluded.content_hash,
-         model=excluded.model,
-         dim=excluded.dim,
-         updated_at=datetime('now')`,
-    ).run(
-      entryId,
-      projectId,
-      entryType,
-      SETTING_MD_SOURCE_KIND,
-      name,
-      bodyText,
-      'known',
-      summary.text,
-      summary.source,
-      summary.hash,
-      // pending_embed: write the hash ONLY when the full vector set landed
-      // (mirror CR-03; dual-vector = both vectors, all-or-nothing).
-      bodyVec && identityVec ? hash : null,
-      modelId,
-      bodyVec && identityVec ? bodyVec.length : null,
-    );
-
-    if (isSqliteVecAvailable()) {
-      db.prepare('DELETE FROM entry_vec WHERE entry_id=?').run(entryId);
-      if (bodyVec && identityVec) {
-        // Story 8.3 CR-005: status/visibility vec0 metadata columns mirror the
-        // closure_entry values for this row. setting_md rows carry NO closure
-        // status (NULL on the entry side — no card-status materialization, 8.7
-        // §1.2 "cards only"), so the vec metadata gets the EMPTY-STRING sentinel:
-        // vec0 TEXT metadata columns REJECT NULL (probe-proven), and '' behaves
-        // like SQL NULL under `= 'value'` (never matches a concrete filter — same
-        // rows the closure_entry belt's `c.status = ?` drops). visibility is the
-        // same 'known' literal the closure_entry INSERT writes. Both vectors of
-        // the doc carry identical metadata (kind differs only in vector_kind).
-        const insertVec = db.prepare(
-          `INSERT INTO entry_vec (vector_id, project_id, entry_id, entry_type, source_kind, vector_kind, status, visibility, embedding)
-           VALUES (?,?,?,?,?,?,?,?,?)`,
-        );
-        insertVec.run(
-          `${entryId}#body`,
-          projectId,
-          entryId,
-          entryType,
-          SETTING_MD_SOURCE_KIND,
-          'body',
-          '',
-          'known',
-          floatArrayToBuffer(bodyVec),
-        );
-        insertVec.run(
-          `${entryId}#identity`,
-          projectId,
-          entryId,
-          entryType,
-          SETTING_MD_SOURCE_KIND,
-          'identity',
-          '',
-          'known',
-          floatArrayToBuffer(identityVec),
-        );
-      }
-    }
-
-    // setting_link edges: per-doc full replacement (self-managed orphan cleanup).
-    deleteSettingLinks(db, projectId, entryId);
-    const insertLink = db.prepare(
-      `INSERT INTO closure_relation
-         (relation_id, project_id, src_entry_id, tgt_entry_id, relation_type, source, updated_at)
-       VALUES (?,?,?,?,?,'setting_link',datetime('now'))`,
-    );
-    for (const tgt of linkTargets) {
-      insertLink.run(settingLinkRelationId(entryId, tgt), projectId, entryId, tgt, 'setting_link');
-    }
-  })();
-  return true;
+    },
+    write: writeIndex,
+    async qualifyReadback() {
+      assertSourceCurrent();
+      if (
+        !settingLinkRowsMatch(db, linkBasis, serializedLinkBasis) ||
+        !settingLinkDocumentMatches(db, linkBasis, serializedLinkBasis)
+      )
+        return false;
+      const row = readProjection() as { content_hash: string | null } | undefined;
+      if (
+        !row ||
+        (await qualifyWriterEntries('entry', [entryId], deps.nativeSummaryContext?.abortSignal))
+          .length !== 1
+      )
+        return false;
+      return (
+        row.content_hash === null ||
+        (await hasCurrentVectorProjection('entry', entryId, VECTOR_POLICIES.settings))
+      );
+    },
+  });
+  return {
+    target,
+    indexPublication,
+    assertSourceCurrent,
+    async index() {
+      const summary = await resolveDocSummary({
+        curated: curatedSummary,
+        body: bodyText,
+        existing,
+        resolveModel: resolveSummary,
+        nativeRoute: {
+          projectPath: path.resolve(projectDir),
+          docKey: settingId,
+          context: deps.nativeSummaryContext,
+          target,
+          indexPublication,
+        },
+        logLabel: 'setting_md reindex',
+      });
+      if (summary.publication) return true;
+      return writeIndex(summary, indexBaseline);
+    },
+  };
 }
 
 /**
@@ -518,10 +712,16 @@ export function reindexSettingMdDelete(projectId: string, settingId: string): vo
   const entryId = settingEntryId(projectId, settingId);
   const db = getDb();
   db.transaction(() => {
-    db.prepare('DELETE FROM closure_entry WHERE entry_id=?').run(entryId);
-    if (isSqliteVecAvailable()) {
-      db.prepare('DELETE FROM entry_vec WHERE entry_id=?').run(entryId);
-    }
+    const row = db
+      .prepare('SELECT project_id,source_kind FROM closure_entry WHERE entry_id=?')
+      .get(entryId) as { project_id: string; source_kind: string } | undefined;
+    if (row && (row.project_id !== projectId || row.source_kind !== SETTING_MD_SOURCE_KIND)) return;
+    db.prepare('DELETE FROM closure_entry WHERE entry_id=? AND project_id=? AND source_kind=?').run(
+      entryId,
+      projectId,
+      SETTING_MD_SOURCE_KIND,
+    );
+
     deleteSettingLinks(db, projectId, entryId);
   })();
 }
@@ -569,7 +769,28 @@ async function runReindexAllSettingMd(
     return { reindexed: 0, orphaned: 0 };
   }
 
-  const files = listSettingMdFiles(projectDir);
+  const sweepSignal = deps.signal ?? deps.nativeSummaryContext?.abortSignal;
+  sweepSignal?.throwIfAborted();
+  const project = readSettingLinkProject(db, projectDir, projectId);
+  const projectBaseline = JSON.stringify(project);
+  const inventory = scanSettingMdInventory(project.physicalProjectPath, sweepSignal);
+  if (!inventory.complete)
+    getLogger().warn(
+      {
+        projectId,
+        documentCount: inventory.documents.length,
+        issueCount: inventory.issues.length,
+        issues: inventory.issues.slice(0, 8),
+      },
+      'setting_md reindex: incomplete settings inventory',
+    );
+  const inventoryBaseline = JSON.stringify(inventory);
+  const seen = new Set<string>();
+  const files = inventory.documents.filter((document) => {
+    if (!document.settingId || !document.source || seen.has(document.settingId)) return false;
+    seen.add(document.settingId);
+    return true;
+  });
   const scannedEntryIds = new Set(files.map((f) => settingEntryId(projectId, f.settingId)));
 
   // 2. Orphan cleanup (project + setting_md scope only). entry_id is namespaced
@@ -581,9 +802,11 @@ async function runReindexAllSettingMd(
   try {
     indexed = db
       .prepare(
-        "SELECT entry_id FROM closure_entry WHERE project_id=? AND source_kind='setting_md'",
+        `SELECT entry_id FROM closure_entry WHERE project_id=? AND source_kind='setting_md'
+         UNION SELECT entry_id FROM closure_setting_link_document WHERE project_id=?
+         UNION SELECT src_entry_id AS entry_id FROM closure_relation WHERE project_id=? AND source='setting_link'`,
       )
-      .all(projectId) as Array<{ entry_id: string }>;
+      .all(projectId, projectId, projectId) as Array<{ entry_id: string }>;
   } catch (err) {
     getLogger().warn(
       { err: err instanceof Error ? err.message : String(err), projectId },
@@ -591,19 +814,41 @@ async function runReindexAllSettingMd(
     );
     indexed = [];
   }
-  for (const { entry_id } of indexed) {
-    if (!scannedEntryIds.has(entry_id)) {
-      const settingId = entry_id.slice(projectId.length + 1);
-      try {
-        reindexSettingMdDelete(projectId, settingId);
+  const orphans = indexed.filter(
+    ({ entry_id }) => entry_id.startsWith(`${projectId}:`) && !scannedEntryIds.has(entry_id),
+  );
+  if (inventory.complete && orphans.length) {
+    const assertCleanupCurrent = () => {
+      deps.nativeSummaryContext?.abortSignal.throwIfAborted();
+      if (JSON.stringify(readSettingLinkProject(db, projectDir, projectId)) !== projectBaseline)
+        throw new Error('setting-link-work-changed-during-cleanup');
+      if (
+        JSON.stringify(
+          scanSettingMdInventory(
+            project.physicalProjectPath,
+            deps.nativeSummaryContext?.abortSignal,
+          ),
+        ) !== inventoryBaseline
+      )
+        throw new Error('setting-link-inventory-changed-during-cleanup');
+      deps.nativeSummaryContext?.abortSignal.throwIfAborted();
+    };
+    db.transaction(() => {
+      assertCleanupCurrent();
+      for (const { entry_id } of orphans) {
+        const owner = db
+          .prepare('SELECT project_id,source_kind FROM closure_entry WHERE entry_id=?')
+          .get(entry_id) as { project_id: string; source_kind: string } | undefined;
+        if (
+          owner &&
+          (owner.project_id !== projectId || owner.source_kind !== SETTING_MD_SOURCE_KIND)
+        )
+          continue;
+        reindexSettingMdDelete(projectId, entry_id.slice(projectId.length + 1));
         orphaned++;
-      } catch (err) {
-        getLogger().warn(
-          { err: err instanceof Error ? err.message : String(err), entryId: entry_id },
-          'setting_md reindex: orphan delete failed - continuing',
-        );
       }
-    }
+      assertCleanupCurrent();
+    })();
   }
 
   // 3. Force-path dim probe (mirror assetCardsIndexer F2 / BLIND-3=ACCEPT-3): on
@@ -617,31 +862,17 @@ async function runReindexAllSettingMd(
   //    Idempotent `ensureEntryVecDim` no-ops when the dim already matches, so the
   //    rebuild sweep (reindexAll -> reindexAssetCards -> reindexAllSettingMd)
   //    does not double-DROP.
-  if (deps.force && files.length > 0) {
-    const resolveModel = deps.resolveModel ?? resolveEmbeddingModel;
-    const embed = deps.embed ?? defaultEmbed;
-    const model = resolveModel();
-    if (model) {
-      const sampleBody =
-        files.map((f) => readSettingBody(f.filePath)).find((b) => b.trim()) ?? 'probe';
-      try {
-        const probeVec = await embed(model, sampleBody);
-        ensureEntryVecDim(db, probeVec.length);
-      } catch (err) {
-        getLogger().warn(
-          { err: err instanceof Error ? err.message : String(err), projectDir },
-          'setting_md reindex: dim probe failed - entry_vec left as-is',
-        );
-      }
-    }
-  }
-
   // 4. Per-doc reindex (hash skip makes unchanged docs a cheap no-op).
   let reindexed = 0;
-  for (const { filePath } of files) {
+  for (const { relativePath } of files) {
+    await yieldToEventLoop(undefined, sweepSignal ? { signal: sweepSignal } : undefined);
+    sweepSignal?.throwIfAborted();
+    const filePath = path.join(projectDir, relativePath);
     try {
-      if (await reindexSettingMd(projectDir, filePath, deps)) reindexed++;
+      if (await reindexSettingMdDocument(projectDir, filePath, deps, inventory)) reindexed++;
     } catch (err) {
+      sweepSignal?.throwIfAborted();
+      if (deps.nativeSummaryContext?.enhancedArmed || isNativeSummaryControlError(err)) throw err;
       getLogger().warn(
         { err: err instanceof Error ? err.message : String(err), filePath },
         'setting_md reindex: per-doc reindex failed - continuing',
@@ -649,20 +880,31 @@ async function runReindexAllSettingMd(
     }
   }
 
+  sweepSignal?.throwIfAborted();
+  if (JSON.stringify(readSettingLinkProject(db, projectDir, projectId)) !== projectBaseline)
+    throw new Error('setting-link-work-changed-during-sweep');
+  const finalInventory = scanSettingMdInventory(
+    project.physicalProjectPath,
+    deps.nativeSummaryContext?.abortSignal,
+  );
+  if (JSON.stringify(finalInventory) !== inventoryBaseline) {
+    getLogger().warn(
+      {
+        projectId,
+        documentCount: finalInventory.documents.length,
+        issueCount: finalInventory.issues.length,
+        issues: finalInventory.issues.slice(0, 8),
+      },
+      'setting_md reindex: settings inventory changed during incremental sweep',
+    );
+    throw new Error('setting-link-inventory-changed-during-sweep');
+  }
+
   return { reindexed, orphaned };
 }
 
 /** Read a setting md doc's body for the force-path dim probe (best-effort:
  *  unreadable -> empty string). */
-function readSettingBody(filePath: string): string {
-  try {
-    const content = readFileSync(filePath, 'utf-8');
-    return parseSettingMd(content).body;
-  } catch {
-    return '';
-  }
-}
-
 /**
  * Per-project serialization wrapper (mirror assetCardsIndexer F5 / EDGE-2). A
  * concurrent backfill + watcher reindex on the same project can race: the
@@ -688,24 +930,16 @@ export async function reindexAllSettingMd(
 ): Promise<{ reindexed: number; orphaned: number }> {
   const resolved = path.resolve(projectDir);
   const prior = inflightReindexes.get(resolved);
-  if (prior) {
-    // Chain: run AGAIN after the in-flight one settles so this call re-reads the
-    // latest docs (the caller's save may have changed them mid-prior-scan). Runs
-    // on both fulfillment and rejection so a failed prior never blocks the queue.
-    const chained = prior.then(
-      () => runReindexAllSettingMd(resolved, deps),
-      () => runReindexAllSettingMd(resolved, deps),
-    );
-    inflightReindexes.set(resolved, chained);
-    chained.finally(() => {
-      if (inflightReindexes.get(resolved) === chained) inflightReindexes.delete(resolved);
-    });
-    return chained;
-  }
-  const current = runReindexAllSettingMd(resolved, deps);
+  const current = prior
+    ? prior.then(
+        () => runReindexAllSettingMd(resolved, deps),
+        () => runReindexAllSettingMd(resolved, deps),
+      )
+    : runReindexAllSettingMd(resolved, deps);
   inflightReindexes.set(resolved, current);
-  current.finally(() => {
+  const clear = () => {
     if (inflightReindexes.get(resolved) === current) inflightReindexes.delete(resolved);
-  });
+  };
+  void current.then(clear, clear);
   return current;
 }

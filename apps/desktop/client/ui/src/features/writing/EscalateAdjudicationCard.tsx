@@ -1,10 +1,11 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { useAppStore } from '../../shared/store/appStore';
 import { useI18n } from '../../shared/i18n/useI18n';
+import { GlidingTextareaOverlay } from '../../shared/components/motion';
 import type { EscalateFindingsEntry } from '../../shared/store/chainTimeline';
 import { findingToneOf, severityLabel } from './chainTimelineView';
-import { synthesizeEscalateFeedback } from './reviewPhase';
+import { synthesizeEscalateFeedback, synthesizePlanEscalateFeedback } from './reviewPhase';
 
 /**
  * 09-13 子3 W5（design §4.2 / D-d）：escalate 灰区裁决卡——写作页审阅相位的 escalate 形态。
@@ -20,6 +21,7 @@ import { synthesizeEscalateFeedback } from './reviewPhase';
  *   ——escalate-pause 下 shell 侧 isFinalAccept 直落 + StoryDecision 自动登记 escalate_accepted〔deviation
  *   =true 时，buildAcceptStoryDecisions 单源——实测核实，UI 零登记代码〕）；全部未勾或全忽略 →
  *   提交禁用（不给 AI 任何处置信息 = 无效裁决）。
+ * - plan-review 使用任务卡原字段；接受只 continue，修改只 redo，不批准正文。
  * - **无「信任自决」钮**（D-h 拍板：handleEscalateAutoTrust 是 auto 档链内自动逻辑，无 UI 通道——
  *   defer 记档）。另有放弃（abort）。
  */
@@ -30,24 +32,31 @@ export function EscalateAdjudicationCard({ sessionId }: { sessionId: string }) {
     entry,
     reviewResuming,
     reviewAcceptFinal,
+    reviewContinue,
     reviewRedo,
     reviewAbort,
     resolvedLocale,
-  } = useAppStore(useShallow((s) => ({
-    entry: s.escalateFindingsBySession[sessionId] as EscalateFindingsEntry | undefined,
-    reviewResuming: s.reviewResumingBySession[sessionId] === true,
-    reviewAcceptFinal: s.reviewAcceptFinal,
-    reviewRedo: s.reviewRedo,
-    reviewAbort: s.reviewAbort,
-    resolvedLocale: s.resolvedLocale,
-  })));
+  } = useAppStore(
+    useShallow((s) => ({
+      entry: s.escalateFindingsBySession[sessionId] as EscalateFindingsEntry | undefined,
+      reviewResuming: s.reviewResumingBySession[sessionId] === true,
+      reviewAcceptFinal: s.reviewAcceptFinal,
+      reviewContinue: s.reviewContinue,
+      reviewRedo: s.reviewRedo,
+      reviewAbort: s.reviewAbort,
+      resolvedLocale: s.resolvedLocale,
+    })),
+  );
   const { t } = useI18n(resolvedLocale);
   const [picks, setPicks] = useState<Record<number, EscalatePick | undefined>>({});
   const [supplement, setSupplement] = useState('');
+  const supplementRef = useRef<HTMLTextAreaElement>(null);
 
   if (!entry || entry.items.length === 0) return null;
 
   const items = entry.items;
+  const isPlan = entry.source === 'plan-review';
+  const keyBase = isPlan ? 'writing.review.planEscalate' : 'writing.review.escalate';
   const acceptCount = items.filter((_, i) => picks[i] === 'accept').length;
   const reviseCount = items.filter((_, i) => picks[i] === 'revise').length;
   const decided = acceptCount + reviseCount;
@@ -65,45 +74,66 @@ export function EscalateAdjudicationCard({ sessionId }: { sessionId: string }) {
 
   const handleSubmit = () => {
     if (decided === 0 || inFlight) return;
-    // CR-5：合成 feedback 无条件先行——含修订走 redo；全接受也携带（supplement 非空时并入了
-    // 用户补充说明，不接受静默丢输入；空勾选全接受时 feedback 为空串 → 载荷不带）。
+    if (entry.source === 'plan-review') {
+      // Supplement is a change request: preserve it through redo, never silently discard it on continue.
+      if (reviseCount > 0 || supplement.trim()) {
+        void reviewRedo(
+          synthesizePlanEscalateFeedback(
+            entry.items,
+            items.map((_, i) => picks[i]),
+            supplement,
+          ),
+          sessionId,
+          entry,
+        );
+      } else {
+        void reviewContinue(sessionId, entry);
+      }
+      return;
+    }
     const feedback = synthesizeEscalateFeedback(
-      items,
+      entry.items,
       items.map((_, i) => picks[i]),
       supplement,
     );
-    if (reviseCount > 0) {
-      void reviewRedo(feedback, sessionId);
-    } else {
-      // 全接受：resume accept（无 editedDraft——escalate 无终稿编辑面）+ feedback（含 supplement）。
-      void reviewAcceptFinal(undefined, sessionId, feedback || undefined);
-    }
+    if (reviseCount > 0) void reviewRedo(feedback, sessionId, entry);
+    else void reviewAcceptFinal(undefined, sessionId, feedback || undefined, entry);
   };
 
   return (
     <section
       className="writing-escalate"
       role="region"
-      aria-label={t('writing.review.escalate.title')}
+      aria-label={t(`${keyBase}.title`)}
       data-escalate-review
     >
       <header className="writing-escalate-head">
         <span className="writing-escalate-tag">ESCALATE</span>
-        <strong className="writing-escalate-title">{t('writing.review.escalate.title')}</strong>
-        {inFlight ? <span className="writing-escalate-resuming">{t('agent.reviewResuming')}</span> : null}
+        <strong className="writing-escalate-title">{t(`${keyBase}.title`)}</strong>
+        {inFlight ? (
+          <span className="writing-escalate-resuming">{t('agent.reviewResuming')}</span>
+        ) : null}
       </header>
-      <p className="writing-escalate-hint">{t('writing.review.escalate.hint')}</p>
-      {entry.route ? <p className="writing-escalate-route">{t('writing.review.escalate.route', { route: entry.route })}</p> : null}
+      <p className="writing-escalate-hint">{t(`${keyBase}.hint`)}</p>
+      {entry.route ? (
+        <p className="writing-escalate-route">
+          {t('writing.review.escalate.route', { route: entry.route })}
+        </p>
+      ) : null}
 
-      <div className="writing-escalate-items">
+      <div className="writing-escalate-items closure-card">
         <div className="writing-escalate-items-title">
-          {t('writing.review.escalate.itemsTitle')}
-          <span className="writing-escalate-count">{t('writing.review.escalate.itemsCount', { n: items.length })}</span>
+          {t(`${keyBase}.itemsTitle`)}
+          <span className="writing-escalate-count">
+            {t('writing.review.escalate.itemsCount', { n: items.length })}
+          </span>
         </div>
         <ul className="writing-escalate-list">
           {items.map((item, idx) => {
             const tone = findingToneOf(item.severity);
             const current = picks[idx];
+            const plan = 'grounding' in item ? item : undefined;
+            const reader = 'quote' in item ? item : undefined;
             return (
               <li key={idx} className="writing-escalate-pick" data-pick={current ?? 'none'}>
                 <div className="writing-escalate-fx">
@@ -111,11 +141,28 @@ export function EscalateAdjudicationCard({ sessionId }: { sessionId: string }) {
                     {severityLabel(item.severity, t)}
                   </span>
                   <span className="writing-escalate-note">
-                    {item.subClass ? <b>{item.subClass}</b> : null}
-                    {item.subClass && item.explanation ? ' —— ' : ''}
-                    {item.explanation}
-                    <span className="writing-finding-quote">「{item.quote}」</span>
-                    {item.location ? <span className="writing-escalate-loc">{item.location}</span> : null}
+                    {plan ? (
+                      <>
+                        <b>{plan.dimension}</b>
+                        {' —— '}
+                        {plan.note}
+                        <span className="writing-escalate-loc">
+                          {t('writing.review.planEscalate.grounding', {
+                            grounding: plan.grounding,
+                          })}
+                        </span>
+                      </>
+                    ) : reader ? (
+                      <>
+                        {reader.subClass ? <b>{reader.subClass}</b> : null}
+                        {reader.subClass && reader.explanation ? ' —— ' : ''}
+                        {reader.explanation}
+                        <span className="writing-finding-quote">「{reader.quote}」</span>
+                        {reader.location ? (
+                          <span className="writing-escalate-loc">{reader.location}</span>
+                        ) : null}
+                      </>
+                    ) : null}
                   </span>
                 </div>
                 <div className="writing-escalate-pc" role="group" aria-label={`#${idx + 1}`}>
@@ -128,7 +175,7 @@ export function EscalateAdjudicationCard({ sessionId }: { sessionId: string }) {
                       disabled={inFlight}
                       aria-pressed={current === choice}
                     >
-                      {t(`writing.review.escalate.pick.${choice}`)}
+                      {t(`${keyBase}.pick.${choice}`)}
                     </button>
                   ))}
                 </div>
@@ -139,23 +186,27 @@ export function EscalateAdjudicationCard({ sessionId }: { sessionId: string }) {
       </div>
 
       <textarea
+        ref={supplementRef}
         className="writing-escalate-supplement"
         value={supplement}
         onChange={(e) => setSupplement(e.target.value)}
-        placeholder={t('writing.review.escalate.supplementPlaceholder')}
+        placeholder={t(`${keyBase}.supplementPlaceholder`)}
         disabled={inFlight}
         rows={2}
       />
+      <GlidingTextareaOverlay textareaRef={supplementRef} value={supplement} disabled={inFlight} />
 
       <footer className="writing-escalate-actions">
         {decided === 0 ? (
-          <span className="writing-escalate-hint-note">{t('writing.review.escalate.submitDisabledHint')}</span>
+          <span className="writing-escalate-hint-note">
+            {t('writing.review.escalate.submitDisabledHint')}
+          </span>
         ) : null}
         <span className="writing-final-grow" />
         <button
           type="button"
           className="writing-final-btn writing-final-btn--danger"
-          onClick={() => void reviewAbort(sessionId)}
+          onClick={() => void reviewAbort(sessionId, entry)}
           disabled={inFlight}
         >
           {t('writing.review.escalate.abort')}
@@ -166,7 +217,11 @@ export function EscalateAdjudicationCard({ sessionId }: { sessionId: string }) {
           onClick={handleSubmit}
           disabled={inFlight || decided === 0}
         >
-          {t('writing.review.escalate.submit')}
+          {isPlan
+            ? t(
+                `writing.review.planEscalate.${reviseCount > 0 || supplement.trim() ? 'revise' : 'continue'}`,
+              )
+            : t('writing.review.escalate.submit')}
           {t('writing.review.escalate.submitCounts', { accept: acceptCount, revise: reviseCount })}
         </button>
       </footer>

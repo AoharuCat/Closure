@@ -1,83 +1,381 @@
-import { memo, useMemo, useRef, useState, useEffect } from 'react';
+import { recallNativeEntryId } from './useWorkbenchRecall';
+import {
+  Fragment,
+  memo,
+  useCallback,
+  useId,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  useEffect,
+  createContext,
+  useContext,
+  type MouseEvent as ReactMouseEvent,
+  type ReactNode,
+} from 'react';
 import { useShallow } from 'zustand/react/shallow';
+import { Button, FluentIcon } from '../../shared/components/fluent';
+import { AlertBanner, InlineNotice, StatusIndicator } from '../../shared/components/feedback';
+import { CopyIconButton, GlidingStreamCaret, SpringCollapse } from '../../shared/components/motion';
 import { useAppStore } from '../../shared/store/appStore';
+import { sameProjectPath } from '../../shared/store/projectRunBusy';
+import { useToastStore } from '../../shared/store/toastStore';
 import { useI18n } from '../../shared/i18n/useI18n';
+import { openExternalLink } from '../../shared/api/usagePanel';
+import { readFile } from '../../shared/api/filesystem';
+import { normalizePath } from '../../shared/utils/paths';
+import { parseSafeAgentMarkdownHref } from './agentMarkdownLinks';
 import type { AgentMessage } from '../../shared/store/agentSlice';
-import type { ImageAttachment } from '@orison/shared-contracts';
-import { WRITE_TOOLS } from '../../shared/store/agentDiffSlice';
+import { nativeForkTarget } from '../../shared/store/agentSessionSlice';
+import type { ImageAttachment } from '@closure/shared-contracts';
 import type { Attachment, SelectionAttachment } from '../../shared/types/attachment';
-// 09-01 B4（R2.6）：气泡 image 缩略图的盘读路径拼接 + 绝对路径归一（ProjectTree.tsx:230 同款）。
 import { chatImageAbsolutePath } from '../../shared/api/chatImages';
-// 09-12 子2（design §8③）：终态徽标的模型显示名单源（与通知条/chip 同一查表）。
 import { modelDisplayName } from '../../shared/model/modelDisplay';
+import { renderNativeOutcomeErrorMessage } from '../../shared/utils/agentErrorDisplay';
+import {
+  extractBakedUserAttachmentPrefix,
+  mergeUserMessageReferences,
+} from '../../shared/utils/userAttachmentPrefix';
 import { AgentToolCard } from './AgentToolCard';
-import { DiffCard } from './DiffCard';
-// dogfood R2 #12：三派发工具的成功产出（大纲/分集草案、调研报告）专用产出卡——
-// 草案是核心交付物，默认展开 + MD 渲染（mirror findings/settingMd 拦截先例）。
+export const ManuscriptOriginContext = createContext<string | undefined>(undefined);
 import { DispatchDraftCard, dispatchDraftBadgeKey } from './DispatchDraftCard';
-// dogfood R2 #81：child 链内结构化指令 JSON（导演五段产出）折叠卡——机器产出不裸奔
-// 正文通道（mirror #12 拦截先例；拦截面在 UI 渲染层，agent 数据零改动）。
 import { ChainDirectiveCard, parseChainDirectiveJson } from './ChainDirectiveCard';
-// Story 3.7 #2：write_chapter tool result 的 reader-audit findings 结构化卡组（D5/D5b）。
 import { ReviewFindingsCard, extractReaderAuditFindings } from './ReviewFindingsCard';
-// Story 2.2 WP-B：setting_md_update 的专用审阅卡（setting_md_patch envelope 专用分流）。
-import { SettingMdPatchCard, extractSettingMdPatch, isSettingMdPatchResolved } from './SettingMdPatchCard';
-// Story 8.6 R4：author_profile_update 的专用审阅卡（author_profile_patch envelope 专用分流，
-// mirror setting_md 先例——机器级档案文件非 creative field，不进 WRITE_TOOLS/PatchReview）。
-import { AuthorProfilePatchCard, extractAuthorProfilePatch, isAuthorProfilePatchResolved } from './AuthorProfilePatchCard';
 import { Collapsible } from '../../shared/components/Collapsible';
-import { toolPresentation, toolLabel, roleLabel, parseChildTag, isToolErrorOutput } from './toolMeta';
-// 子4 W6：「桥」徽标——本会话对话车道经桥运行（childTag 消费侧排除——桥只接 leader）。
+import { toolPresentation, toolLabel, roleLabel, parseChildTag } from './toolMeta';
 import { useAgyBridgeLaneActive } from './useAgyBridgeLane';
 import { useTypewriter } from './useTypewriter';
-// dogfood R2 #11（findings #11④）：MD 渲染单源（R2 #12 提出供 DispatchDraftCard 复用）。
-import { renderMarkdown } from './markdown';
-// dogfood R2 #11（findings #11④）：流式出字平滑过渡的 displayLen 动画轨（grow-only）。
+import {
+  appendActiveStreamTextInPlace,
+  closeIncompleteMarkdownForStream,
+  extractPureTrailingTextAppend,
+  injectActiveBlockStreamAnchor,
+  pruneSettledStreamSpans,
+  renderAgentMessageMarkdown,
+  sanitizeAgentDisplayContent,
+  snapshotLiveFreshSpans,
+  splitStreamingMarkdownBlocks,
+  syncCaretAnchorInPlace,
+  type ActiveFreshSpanSpec,
+} from './markdown';
 import { useSmoothReveal } from './useSmoothReveal';
+import { AgentFluentIcon } from './fluentAgentIcons';
+import {
+  STREAM_CHUNK_LIFETIME_MS,
+  useStreamChunks,
+  type StreamChunk,
+  type StreamChunkEffect,
+  type StreamFreshTiming,
+} from './useStreamChunks';
+import { useLeaderDisplayName } from './useLeaderDisplayName';
+import type { TurnNarrativeReadSummary } from './narrativeReadUsage';
+import { NarrativeTurnReadSummaryView } from './NarrativeReadUsageView';
+import { DeepInquiryProposalCard, extractDeepInquiryProposals } from './DeepInquiryProposalCard';
+import { InlineCardOwnerBoard, extractCardBoardView } from './InlineCardOwnerBoard';
+import { SafeDeleteProposalCard, extractSafeDeleteProposal } from './SafeDeleteProposalCard';
+import {
+  AuthorOpinionReceiptPill,
+  extractMessageOpinionReceipt,
+  type AuthorOpinionReceiptPayload,
+} from './AuthorOpinionReceiptPill';
+import {
+  hasSafeRenameAndUndoBridge,
+  listTurnWriteJournals,
+  type TurnWriteEntryDto,
+} from '../../shared/api/cocreationKernel';
+import { AgentMessageUndoSlot } from '../cocreation/AgentCocreationSlot';
 
 type Props = {
+  manuscriptSessionId?: string;
   message: AgentMessage;
+  onOpenRecall?: (entryId: string, trigger?: HTMLButtonElement | null) => void;
   isLatest?: boolean;
-  /** 从此截断亲和性（dogfood 2026-08-21）：仅纯对话尾巴的消息为 true（AgentMessages 尾扫计算）。 */
+  /** Leader prose-only mode: process steps live in turn trace; child messages still render full steps. */
+  proseOnly?: boolean;
+  /** True only for trailing pure-dialogue messages eligible for truncation. */
   canTruncateFrom?: boolean;
-  /** CR-T1-042：按 messageId 参数化——AgentMessages 传 useCallback 稳定引用（旧 `() => void`
-   * 每 render 新闭包，顶层 single 分支全部 memo 失效，250ms flush 全量重渲）。 */
+  /** Parameterized by messageId so AgentMessages passes a stable callback reference. */
   onTruncateFrom?: (messageId: string) => void;
-  /** dogfood R2 #9（2026-08-25）：已有结果卡的 toolCallId 集——对应调用徽标隐去（一次动作
-   * 不再「徽标 + 结果卡」双打）。徽标由此只承载「执行中」语义：结果未到时可见（进行时
-   * 指示，#3 的可见性诉求顺带落地），结果卡落地即退场。缺省 undefined = 全显示（旧渲染）。 */
+  /** Tool call IDs already rendered as result cards; matching pending badges are hidden. */
   resolvedToolCallIds?: ReadonlySet<string>;
+  /** Play a one-shot enter animation for newly appended messages (skipped on initial/batch load). */
+  enter?: boolean;
+  turnNarrativeRead?: TurnNarrativeReadSummary;
+  suppressDeepInquiryProposal?: boolean;
+  suppressNativeOutcome?: boolean;
+  opinionReceipt?: AuthorOpinionReceiptPayload | null;
 };
 
-/** 从此截断按钮——悬停显现，剪刀图标，挂在消息气泡右上角。回调按 messageId 参数化
- * （CR-T1-042：caller 传稳定引用，memo 不被每渲染新闭包击穿）。 */
-function TruncateFromHereButton({ onClick, t }: { onClick: () => void; t: (k: string) => string }) {
-  return (
-    <button
-      type="button"
-      className="agent-msg-truncate"
-      onClick={onClick}
-      title={t('agent.truncateFromHere')}
-      aria-label={t('agent.truncateFromHere')}
-    >
-      <span className="material-symbols-outlined">content_cut</span>
-    </button>
+/** Render settled tail text as plain nodes and fresh chunks inside animated reveal spans. */
+function renderStreamChunks(chunks: StreamChunk[], effect?: StreamChunkEffect) {
+  const useRevealMask =
+    effect !== undefined && effect !== 'none' && effect !== 'fade' && effect !== 'glow-soft';
+  const freshClass = useRevealMask
+    ? 'stream-chunk closure-stream-reveal is-fresh'
+    : 'stream-chunk is-fresh';
+  return chunks.map((c) =>
+    c.fresh ? (
+      <span key={`f${c.key}`} className={freshClass}>
+        {c.text}
+      </span>
+    ) : (
+      <Fragment key={`s${c.key}`}>{c.text}</Fragment>
+    ),
   );
+}
+
+const ACTIVE_STREAM_MAX_FRESH_SPANS = 24;
+const STARDUST_SPARK_INTERVAL_MS = 140;
+
+function streamNowMs(): number {
+  return typeof performance !== 'undefined' && typeof performance.now === 'function'
+    ? performance.now()
+    : Date.now();
+}
+
+/**
+ * Incremental active-block streaming markdown host.
+ *
+ * When a new frame only appends plain text to the deepest trailing text node
+ * (proven by `extractPureTrailingTextAppend`), appends a fresh
+ * `<span class="stream-chunk closure-stream-reveal is-fresh">` in place right
+ * before the caret anchor without rebuilding DOM — so every 220ms L->R wipe
+ * plays smoothly from 0% to 100% behind the gliding caret. When Markdown syntax
+ * structure changes require rebuilding HTML, surviving fresh spans resume
+ * seamlessly via negative `animation-delay`.
+ */
+const ActiveStreamingBlock = memo(function ActiveStreamingBlock({
+  activeBlock,
+  effect,
+  includeCaretAnchor,
+  freshTimings,
+}: {
+  activeBlock: string;
+  effect: StreamChunkEffect;
+  includeCaretAnchor: boolean;
+  freshTimings: readonly StreamFreshTiming[];
+}) {
+  const containerRef = useRef<HTMLDivElement>(null);
+  const prevBaseHtmlRef = useRef<string | null>(null);
+  const prevActiveBlockRef = useRef<string>('');
+  const prevEffectRef = useRef<StreamChunkEffect>(effect);
+  const lastSparkAtRef = useRef<number>(-Infinity);
+  const pruneTimerRef = useRef<number | null>(null);
+
+  const schedulePrune = useCallback((lifetimeMs: number) => {
+    if (pruneTimerRef.current !== null) {
+      window.clearTimeout(pruneTimerRef.current);
+      pruneTimerRef.current = null;
+    }
+    const el = containerRef.current;
+    if (!el || lifetimeMs <= 0) return;
+    const nextDelay = pruneSettledStreamSpans(
+      el,
+      streamNowMs(),
+      lifetimeMs,
+      ACTIVE_STREAM_MAX_FRESH_SPANS,
+    );
+    if (nextDelay > 0) {
+      pruneTimerRef.current = window.setTimeout(() => {
+        pruneTimerRef.current = null;
+        schedulePrune(lifetimeMs);
+      }, nextDelay + 12);
+    }
+  }, []);
+
+  useEffect(
+    () => () => {
+      if (pruneTimerRef.current !== null) {
+        window.clearTimeout(pruneTimerRef.current);
+        pruneTimerRef.current = null;
+      }
+    },
+    [],
+  );
+
+  useLayoutEffect(() => {
+    const el = containerRef.current;
+    if (!el) return;
+
+    const closed = closeIncompleteMarkdownForStream(activeBlock);
+    const nextBaseHtml = renderAgentMessageMarkdown(closed);
+    const now = streamNowMs();
+    const lifetimeMs = STREAM_CHUNK_LIFETIME_MS[effect] ?? 0;
+    const animate = effect !== 'none' && lifetimeMs > 0;
+    const useRevealMask = effect !== 'none' && effect !== 'fade';
+
+    const prevBaseHtml = prevBaseHtmlRef.current;
+    const prevBlock = prevActiveBlockRef.current;
+    const effectChanged = prevEffectRef.current !== effect;
+
+    if (prevBaseHtml !== null && !effectChanged) {
+      if (nextBaseHtml === prevBaseHtml) {
+        syncCaretAnchorInPlace(el, includeCaretAnchor);
+        if (!animate) {
+          pruneSettledStreamSpans(el, now, 0, 0);
+        } else {
+          schedulePrune(lifetimeMs);
+        }
+        prevActiveBlockRef.current = activeBlock;
+        return;
+      }
+
+      const pureAppend = extractPureTrailingTextAppend(prevBaseHtml, nextBaseHtml);
+      if (pureAppend !== null) {
+        const shouldSpark =
+          animate &&
+          effect === 'stardust' &&
+          now - lastSparkAtRef.current >= STARDUST_SPARK_INTERVAL_MS;
+        const ok = appendActiveStreamTextInPlace(el, {
+          text: pureAppend,
+          now,
+          animate,
+          useRevealMask,
+          withSpark: shouldSpark,
+          includeCaretAnchor,
+        });
+        if (ok) {
+          if (shouldSpark) lastSparkAtRef.current = now;
+          prevBaseHtmlRef.current = nextBaseHtml;
+          prevActiveBlockRef.current = activeBlock;
+          if (animate) {
+            schedulePrune(lifetimeMs);
+          } else {
+            pruneSettledStreamSpans(el, now, 0, 0);
+          }
+          return;
+        }
+      }
+    }
+
+    // Structural rebuild path (initial mount, Markdown construct open/close, block change, or effect switch).
+    let freshSpans: ActiveFreshSpanSpec[] = [];
+    if (animate) {
+      if (prevBaseHtml !== null && !effectChanged) {
+        // Carry over live playing spans with their exact elapsed time so negative delay resumes seamlessly.
+        const live = snapshotLiveFreshSpans(el, now, lifetimeMs);
+        const rawDelta = activeBlock.startsWith(prevBlock)
+          ? activeBlock.slice(prevBlock.length)
+          : '';
+        if (rawDelta.length > 0 && rawDelta.length <= 48) {
+          const shouldSpark =
+            effect === 'stardust' && now - lastSparkAtRef.current >= STARDUST_SPARK_INTERVAL_MS;
+          if (shouldSpark) lastSparkAtRef.current = now;
+          live.push({ text: rawDelta, bornAt: now, elapsedMs: 0, withSpark: shouldSpark });
+        }
+        freshSpans = live;
+      } else if (freshTimings.length > 0) {
+        freshSpans = freshTimings
+          .filter((item) => item.elapsedMs < lifetimeMs)
+          .map((item, idx, arr) => ({
+            text: item.text,
+            bornAt: item.bornAt,
+            elapsedMs: item.elapsedMs,
+            withSpark: effect === 'stardust' && idx === arr.length - 1 && item.elapsedMs < 60,
+          }));
+      }
+    }
+
+    el.innerHTML = injectActiveBlockStreamAnchor(nextBaseHtml, {
+      includeCaretAnchor,
+      freshSpans,
+      useRevealMask,
+    });
+    prevBaseHtmlRef.current = nextBaseHtml;
+    prevActiveBlockRef.current = activeBlock;
+    prevEffectRef.current = effect;
+    if (animate) {
+      schedulePrune(lifetimeMs);
+    }
+  }, [activeBlock, effect, includeCaretAnchor, freshTimings, schedulePrune]);
+
+  return <div ref={containerRef} className="agent-msg-md-active" data-effect={effect} />;
+});
+
+const SettledMarkdownBlock = memo(function SettledMarkdownBlock({ content }: { content: string }) {
+  const html = useMemo(() => renderAgentMessageMarkdown(content), [content]);
+  return <div className="agent-msg-md-block" dangerouslySetInnerHTML={{ __html: html }} />;
+});
+
+/** 消息时间（hover 显示）：createdAt 兼容秒/毫秒两种口径；无效值不渲染。 */
+function formatMessageTime(
+  createdAt: number | undefined,
+  locale: string | undefined,
+): { label: string; iso: string } | null {
+  if (typeof createdAt !== 'number' || !Number.isFinite(createdAt) || createdAt <= 0) return null;
+  const ms = createdAt < 1e12 ? createdAt * 1000 : createdAt;
+  const date = new Date(ms);
+  if (Number.isNaN(date.getTime())) return null;
+  try {
+    return {
+      label: date.toLocaleTimeString(locale ?? undefined, { hour: '2-digit', minute: '2-digit' }),
+      iso: date.toISOString(),
+    };
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * 工作台 v2：悬停才出现的一行元信息（`模型 · 时间 · 本次依据 · 复制 · 从此分支 · 从此截断`）。
+ * 信息项之间以「·」分隔，动作项为文字按钮；`:hover` / `:focus-within` 显现（CSS）。
+ */
+function MessageMetaLine({
+  info,
+  actions,
+  className,
+}: {
+  info: ReactNode[];
+  actions: ReactNode[];
+  className?: string;
+}) {
+  if (info.length === 0 && actions.length === 0) return null;
+  return (
+    <div className={`agent-msg-meta${className ? ` ${className}` : ''}`}>
+      {info.map((node, i) => (
+        <Fragment key={`info-${i}`}>
+          {i > 0 && (
+            <span className="agent-msg-meta-sep" aria-hidden="true">
+              {'·'}
+            </span>
+          )}
+          {node}
+        </Fragment>
+      ))}
+      {info.length > 0 && actions.length > 0 && (
+        <span className="agent-msg-meta-sep" aria-hidden="true">
+          {'·'}
+        </span>
+      )}
+      {actions}
+    </div>
+  );
+}
+
+async function copyMessageText(text: string, t: (k: string) => string): Promise<boolean> {
+  const { showToast } = useToastStore.getState();
+  if (typeof navigator === 'undefined' || typeof navigator.clipboard?.writeText !== 'function') {
+    showToast(t('agent.meta.copyFailed'), 'error');
+    return false;
+  }
+  try {
+    await navigator.clipboard.writeText(text);
+    showToast(t('agent.meta.copied'), 'success', 1500);
+    return true;
+  } catch {
+    showToast(t('agent.meta.copyFailed'), 'error');
+    return false;
+  }
 }
 
 function attachmentIcon(type: Attachment['type']): string {
   if (type === 'chapter') return 'description';
+  if (type === 'session') return 'history';
   return 'insert_drive_file';
 }
 
-/**
- * 09-01 B4（R2.6 / dogfood #45）：user 气泡 references 的 image 分支缩略图。两态：
- * - attachment 带 `dataUrl`（发送时刻 uploadStates 里的压缩后 dataUrl，乐观消息直显）→ 直接渲染；
- * - 无（重载会话 / 重启 jsonl 读回——references 是 UI 内存态从不落盘）→ useEffect 经
- *   `readFileBinary`（ProjectTree.tsx:231-245 同款 IPC）按项目相对指针读盘转 dataUrl 渲染，
- *   加载中占位框；读失败保持占位（文件被移动/删除不炸气泡）。效果 cleanup 的 cancelled
- *   旗防在途读盘落到已卸载/已切项目的消息上。
- */
+/** Image attachment thumbnail: uses optimistic dataUrl or lazy-loads from project path. */
 function ImageReferenceThumb({
   image,
   dataUrl,
@@ -103,7 +401,7 @@ function ImageReferenceThumb({
     const fullPath = chatImageAbsolutePath(projectPath, image.path);
     void (async () => {
       try {
-        const payload = await window.orisonDesktop?.readFileBinary?.(fullPath);
+        const payload = await window.closureDesktop?.fs?.readFileBinary?.(fullPath);
         if (cancelled) return;
         if (payload?.base64) {
           setLoadedUrl(`data:${payload.mimeType};base64,${payload.base64}`);
@@ -114,7 +412,9 @@ function ImageReferenceThumb({
         if (!cancelled) setFailed(true);
       }
     })();
-    return () => { cancelled = true; };
+    return () => {
+      cancelled = true;
+    };
   }, [dataUrl, projectPath, image.path]);
 
   return (
@@ -123,12 +423,15 @@ function ImageReferenceThumb({
         <img src={loadedUrl} alt={image.label} />
       ) : failed ? (
         <span className="agent-msg-image-thumb-fallback">
-          <span className="material-symbols-outlined" aria-hidden="true">broken_image</span>
+          <AgentFluentIcon name="broken_image" />
           {t('agent.imageThumbLoadFailed')}
         </span>
       ) : (
         <span className="agent-msg-image-thumb-loading">
-          <span className="material-symbols-outlined agent-upload-spin" aria-hidden="true">progress_activity</span>
+          <AgentFluentIcon
+            name="progress_activity"
+            className="agent-upload-spin closure-agent-spin"
+          />
           {t('agent.imageThumbLoading')}
         </span>
       )}
@@ -157,39 +460,38 @@ function SelectionReferenceChip({ ref }: { ref: SelectionAttachment }) {
   );
 }
 
-/** Small leading badge for a nested skill / subagent execution step. */
-function ChildBadge({ source, role, depth, t }: { source: 'skill' | 'subagent'; role: string; depth: number; t: (k: string) => string }) {
-  const icon = source === 'skill' ? 'extension' : 'smart_toy';
-  const sourceLabel = source === 'skill' ? t('agent.childSkill') : t('agent.childSubagent');
-  return (
-    <span className="agent-child-badge">
-      <span className="material-symbols-outlined" aria-hidden="true">{icon}</span>
-      {sourceLabel} · {roleLabel(role, t)}{depth > 1 ? ` · d${depth}` : ''}
-    </span>
-  );
-}
-
-/**
- * dogfood T1 Stage 4（design §6.3 / §7.2，#27②）：深度思考折叠块。
- * dogfood R2 #11（findings #11①②，2026-08-25）：**默认展开**（收起态让思考流不可见，
- * 用户否决了原默认收起）；流式期展开态下 body 内滚贴底跟随（reasoning 增长即 scrollTop
- * 拉底），但用户上翻（距底 >40px）即暂停跟随、滚回底部自动恢复——不抢用户的滚动。
- * 字体跟随全局（R2 #11③：等宽渲染中文丑，CSS 侧改 inherit）；流式收起态仍有 shimmer
- * 活动指示。透传链三处（AgentStreamEvent 类型 / assistant 事件 append / switch 重映射）
- * 保证重载会话仍在（AC）。
- * CR-2（dogfood R2 BMad CR，用户拍板 A 方案：默认展开 + 懒渲染）：默认展开语义不动
- *（#11①），懒的是**正文挂载**——reasoning 流可到 MB 级 + 项目切换自动接续拉全量历史，
- * 装载即挂几百 KB 文本节点会卡。视口外历史消息只保留摘要头（reasoningSummary 摘要不
- * 变），进入视口（IntersectionObserver，rootMargin 预挂）才挂正文；流式中的当前消息
- * 豁免（必须即时渲染）。inView 单向闩锁——见过即保持挂载（settle 后不闪卸）。
- * dogfood R2 #23（2026-08-26）：展开语义精化——**只有正在流式的自动展开**；settle
- *（streaming true→false）自动收起；历史块装载即收起（摘要头在，点开可查）。用户手动
- * 开关过的豁免自动收起（显式选择优先）。「思考流可见」（#11① 拍板核心）不回退——
- * 流式期照旧展开 + 贴底跟随。
- */
-function ReasoningFold({ reasoning, streaming, revealed, t }: { reasoning: string; streaming: boolean; revealed?: boolean; t: (key: string, vars?: Record<string, string | number>) => string }) {
-  // #23：open 初值 = streaming——正在进行的展开（思考流可见），历史/已收尾的装载即收起。
-  const [open, setOpen] = useState(streaming);
+/** Collapsible reasoning trace: auto-expands while streaming, lazy-mounts history in viewport. */
+export function ReasoningFold({
+  reasoning,
+  streaming,
+  defaultOpen,
+  revealed: revealedProp,
+  effect: effectProp,
+  t: tProp,
+}: {
+  reasoning: string;
+  streaming: boolean;
+  defaultOpen?: boolean;
+  revealed?: boolean;
+  effect?: StreamChunkEffect;
+  t?: (key: string, vars?: Record<string, string | number>) => string;
+}) {
+  const resolvedLocale = useAppStore((s) => s.resolvedLocale);
+  const storeEffect = useAppStore((s) => s.streamTextEffect);
+  const streamCursorBlink = useAppStore((s) => s.streamCursorBlink !== false);
+  const streamRevealTick = useAppStore((s) => s.streamRevealTick);
+  const lastRevealTickRef = useRef(streamRevealTick);
+  const localRevealRef = useRef(false);
+  if (streamRevealTick !== lastRevealTickRef.current) {
+    lastRevealTickRef.current = streamRevealTick;
+    if (streaming) localRevealRef.current = true;
+  }
+  const { t: i18nT } = useI18n(resolvedLocale);
+  const t = tProp ?? i18nT;
+  const effect = effectProp ?? storeEffect ?? 'glow';
+  const revealed = revealedProp ?? localRevealRef.current;
+  // #23：open 初值 = defaultOpen ?? streaming——可显式指定默认收起，未指定时流式展开、历史收起。
+  const [open, setOpen] = useState(defaultOpen ?? streaming);
   // #23：settle 自动收起——仅当用户从未手动开关过（显式选择优先于默认策略）。
   const userToggledRef = useRef(false);
   const wasStreamingRef = useRef(streaming);
@@ -229,6 +531,13 @@ function ReasoningFold({ reasoning, streaming, revealed, t }: { reasoning: strin
   // reduced-motion 由 useSmoothReveal 的拉满路径收敛（与正文轨同语义）。
   const displayLen = useSmoothReveal(reasoning, { active: streaming, revealed });
   const visibleReasoning = streaming ? reasoning.slice(0, displayLen) : reasoning;
+  // 推理区与全局出字特效（glow / ink / stardust / none）统一，不占并行名额（track:false）。
+  const reasoningStream = useStreamChunks(visibleReasoning, 0, {
+    effect,
+    active: streaming,
+    revealed,
+    track: false,
+  });
   useEffect(() => {
     if (!streaming || !open || !followRef.current) return;
     const el = bodyRef.current;
@@ -240,15 +549,19 @@ function ReasoningFold({ reasoning, streaming, revealed, t }: { reasoning: strin
     if (!el) return;
     followRef.current = el.scrollHeight - el.scrollTop - el.clientHeight <= 40;
   };
+  const bodyId = useId();
   const showBody = open && (streaming || inView);
   return (
     <div
       ref={hostRef}
       className={[
         'agent-reasoning',
+        'agent-card',
         streaming ? 'agent-reasoning--streaming' : '',
         open ? 'agent-reasoning--open' : '',
-      ].filter(Boolean).join(' ')}
+      ]
+        .filter(Boolean)
+        .join(' ')}
     >
       <button
         type="button"
@@ -259,33 +572,164 @@ function ReasoningFold({ reasoning, streaming, revealed, t }: { reasoning: strin
           setOpen((v) => !v);
         }}
         aria-expanded={open}
+        aria-controls={showBody ? bodyId : undefined}
       >
-        <span className="material-symbols-outlined" aria-hidden="true">psychology</span>
-        <span className="agent-reasoning-title">{t('agent.reasoningSummary', { count: reasoning.length })}</span>
-        {streaming && <span className="agent-reasoning-shimmer" aria-hidden="true" />}
-        <span className="material-symbols-outlined agent-reasoning-chevron" aria-hidden="true">
-          {open ? 'expand_less' : 'expand_more'}
+        <StatusIndicator
+          status={streaming ? 'running' : 'success'}
+          static
+          className="agent-trace-status"
+        />
+        <span className="agent-reasoning-title">
+          {t('agent.reasoningSummary', { count: reasoning.length })}
         </span>
+        {streaming && streamCursorBlink && (
+          <span
+            className="agent-reasoning-shimmer closure-agent-reasoning-shimmer"
+            aria-hidden="true"
+          />
+        )}
+        <FluentIcon name="chevronRight" className="agent-reasoning-chevron" />
       </button>
-      {showBody && (
-        <div ref={bodyRef} className="agent-reasoning-body" onScroll={handleBodyScroll}>{visibleReasoning}</div>
-      )}
+      <SpringCollapse open={showBody} id={bodyId} className="agent-collapse-host">
+        <div
+          ref={bodyRef}
+          className={`agent-reasoning-body${streaming ? ' agent-msg-md--streaming' : ''}`}
+          data-effect={streaming ? reasoningStream.effect : undefined}
+          onScroll={handleBodyScroll}
+        >
+          <span
+            className="agent-stream-tail closure-stream-tail"
+            data-effect={reasoningStream.effect}
+          >
+            {renderStreamChunks(reasoningStream.chunks, reasoningStream.effect)}
+          </span>
+        </div>
+      </SpringCollapse>
     </div>
   );
 }
 
-function AgentMessageItemImpl({ message, isLatest, canTruncateFrom, onTruncateFrom, resolvedToolCallIds }: Props) {
-  const { resolvedLocale, resolvedAuthorProfilePatches, resolvedSettingMdPatches, modelConfigForBadge } = useAppStore(useShallow((s) => ({
-    resolvedLocale: s.resolvedLocale,
-    // dogfood R2 #25：suggest 档审阅卡未决时不内联（run 继续会被后续消息顶出视野）——
-    // 钉底渲染在 AgentPanel（mirror PatchReviewPanel 位）；resolved 后回内联原位存档。
-    resolvedAuthorProfilePatches: s.resolvedAuthorProfilePatches,
-    resolvedSettingMdPatches: s.resolvedSettingMdPatches,
-    // 09-12 子2（design §8③）：终态徽标「实际模型 B · 回退自 A」的显示名查表源。
-    modelConfigForBadge: s.modelConfig as import('@orison/shared-contracts').ModelConfig | undefined,
-  })));
+export function ReasoningBody({ reasoning, streaming }: { reasoning: string; streaming: boolean }) {
+  const streamTextEffect = useAppStore((s) => s.streamTextEffect);
+  const streamRevealTick = useAppStore((s) => s.streamRevealTick);
+  const lastRevealTickRef = useRef(streamRevealTick);
+  const revealRef = useRef(false);
+  if (streamRevealTick !== lastRevealTickRef.current) {
+    lastRevealTickRef.current = streamRevealTick;
+    if (streaming) revealRef.current = true;
+  }
+  const bodyRef = useRef<HTMLDivElement>(null);
+  const followRef = useRef(true);
+  const displayLen = useSmoothReveal(reasoning, { active: streaming, revealed: revealRef.current });
+  const visibleReasoning = streaming ? reasoning.slice(0, displayLen) : reasoning;
+  const reasoningStream = useStreamChunks(visibleReasoning, 0, {
+    effect: streamTextEffect ?? 'glow',
+    active: streaming,
+    revealed: revealRef.current,
+    track: false,
+  });
+  useEffect(() => {
+    if (!streaming || !followRef.current) return;
+    const el = bodyRef.current;
+    if (el) el.scrollTop = el.scrollHeight;
+  }, [visibleReasoning, streaming]);
+  const handleBodyScroll = () => {
+    const el = bodyRef.current;
+    if (!el) return;
+    followRef.current = el.scrollHeight - el.scrollTop - el.clientHeight <= 40;
+  };
+  return (
+    <div
+      ref={bodyRef}
+      className={`agent-reasoning-body${streaming ? ' agent-msg-md--streaming' : ''}`}
+      data-effect={streaming ? reasoningStream.effect : undefined}
+      onScroll={handleBodyScroll}
+    >
+      <span className="agent-stream-tail closure-stream-tail" data-effect={reasoningStream.effect}>
+        {renderStreamChunks(reasoningStream.chunks, reasoningStream.effect)}
+      </span>
+    </div>
+  );
+}
+
+function AgentMessageItemImpl({
+  message,
+  isLatest,
+  proseOnly,
+  canTruncateFrom,
+  onTruncateFrom,
+  resolvedToolCallIds,
+  enter,
+  onOpenRecall,
+  manuscriptSessionId,
+  turnNarrativeRead,
+  suppressDeepInquiryProposal = false,
+  suppressNativeOutcome = false,
+  opinionReceipt,
+}: Props) {
+  const groupedManuscriptSessionId = useContext(ManuscriptOriginContext);
+  const originSessionId = manuscriptSessionId ?? groupedManuscriptSessionId;
+  const {
+    resolvedLocale,
+    modelConfigForBadge,
+    streamTextEffect,
+    streamCursorBlink,
+    agentCreationMode,
+    currentProjectPath,
+    agentSessionId,
+  } = useAppStore(
+    useShallow((s) => ({
+      resolvedLocale: s.resolvedLocale,
+      streamTextEffect: s.streamTextEffect,
+      streamCursorBlink: s.streamCursorBlink !== false,
+      modelConfigForBadge: s.modelConfig as
+        | import('@closure/shared-contracts').ModelConfig
+        | undefined,
+      agentCreationMode: s.agentCreationMode === true,
+      currentProjectPath: s.currentProject?.path ?? '',
+      agentSessionId: s.agentSessionId ?? '',
+    })),
+  );
   const { t } = useI18n(resolvedLocale);
-  const mountedAtRef = useRef(Date.now());
+  const leaderDisplayName = useLeaderDisplayName(t);
+  const forkAgentMessage = useAppStore((state) => state.forkAgentMessage);
+  const forking = useAppStore((state) => state.forkingSessionId !== null);
+  const canFork = useAppStore((state) => nativeForkTarget(state, message).ok);
+  const forkButton = canFork ? (
+    <button
+      key="fork"
+      type="button"
+      className="agent-msg-meta-btn agent-msg-fork"
+      disabled={forking}
+      title={t('agent.forkFromHereHint')}
+      aria-label={t('agent.forkFromHere')}
+      onClick={() => {
+        void forkAgentMessage(message.id);
+      }}
+    >
+      {t(forking ? 'agent.forkCreating' : 'agent.meta.fork')}
+    </button>
+  ) : null;
+  const truncateButton =
+    canTruncateFrom && onTruncateFrom ? (
+      <button
+        key="truncate"
+        type="button"
+        className="agent-msg-meta-btn agent-msg-truncate"
+        title={t('agent.truncateFromHereHint')}
+        aria-label={t('agent.truncateFromHere')}
+        onClick={() => onTruncateFrom(message.id)}
+      >
+        {t('agent.meta.truncate')}
+      </button>
+    ) : null;
+  const requestedModelName = message.generatedBy
+    ? modelDisplayName(modelConfigForBadge, message.generatedBy)
+    : '';
+  const requestedModelLabel =
+    message.generatedBy && requestedModelName !== message.generatedBy.modelId
+      ? `${requestedModelName} (${message.generatedBy.modelId})`
+      : requestedModelName;
   // 子4 W6：桥车道派生（徽标用；childTag 消息在下方各消费点排除）。
   const bridgeLaneActive = useAgyBridgeLaneActive();
 
@@ -293,116 +737,75 @@ function AgentMessageItemImpl({ message, isLatest, canTruncateFrom, onTruncateFr
   // content so it renders as an indented, labelled step instead of leaking the
   // raw tag into prose. The slice keeps injecting the tag; we only parse it here.
   const childTag = message.role === 'assistant' ? parseChildTag(message.content ?? '') : null;
-  const assistantContent = childTag ? childTag.rest : (message.content ?? '');
+  const rawAssistantContent = childTag ? childTag.rest : (message.content ?? '');
+  const { cleanText: assistantContent, proposals: deepInquiryProposals } = useMemo(() => {
+    if (message.role !== 'assistant') {
+      return { cleanText: rawAssistantContent, proposals: [] };
+    }
+    const extracted = extractDeepInquiryProposals(rawAssistantContent);
+    return {
+      cleanText: sanitizeAgentDisplayContent(extracted.cleanText),
+      proposals: extracted.proposals,
+    };
+  }, [message.role, rawAssistantContent]);
 
-  // dogfood R2 #81：child 正文整体形态为链内结构化指令 JSON（导演五段键族，纯形态判断
-  // 见 parseChainDirectiveJson）→ 折叠小卡替代正文通道。仅 child 消息（childTag 在）——
-  // leader 引用 JSON 讲解等场景不受影响（零误伤）。流式期不完整 JSON 判不过，照旧正文
-  // 流式；完整（含终帧）即收敛成卡。
+  // Render structured chain-directive JSON from child agents as a collapsible directive card.
   const chainDirective = childTag ? parseChainDirectiveJson(assistantContent) : null;
 
-  // Typewriter: only animate the latest assistant message that arrived recently.
-  // dogfood T1 Stage 4（design §6.2 / r4 方案 a）：streaming 消息**绝不**走 typewriter——
-  // growing content 会触发 targetText 变化 = index 归零全量重放（r4 实证必炸）；改走下方
-  // 250ms MD 快照轨（animatedHtml 路径原样复用——本就是为渐进文本设计的节流解析器）。
-  // aborted_partial（abort 部分落盘终帧）直出跳过动画（design §3.3）。typewriter 保留给
-  // 历史回放 / 对账补齐（500ms 窗 + isLatest 门不动）。
-  // dogfood T1 CR-T1-040：`{ enabled: shouldAnimate }` 真禁 hook（旧死三元两臂同值，streaming
-  // 全程 rAF 空转 + 终帧后按 15ms/字追平全文的废弃时钟）；快照轨启动条件同步显式化
-  //（snapshotActive，不依赖 hook 的 isAnimating——hook 禁用不断流）。
-  // dogfood R2 #50：settledHistory（autoResume 重开项目/刷新的已落定历史）不进打字机——
-  // 重开是回到现场非主动浏览，末条重播是噪音；且回放空泡首帧会打断 [agentSessionId]
-  // 跳底量高（AgentMessages 落底时末条内容还是空的）。手动切会话不盖章，回放保留。
+  // Typewriter: latch eligibility once at mount so non-streaming replies animate cleanly
+  // to completion without an arbitrary 500ms mid-flight hard cutoff, while settled history
+  // messages and previously mounted older messages never replay.
   const isStreaming = message.role === 'assistant' && message.streaming === true;
-  // CR-T1-040 收尾：本组件生命周期内流式过的消息**终帧不进打字机**（latch）——否则 settle
-  // 时 enabled false→true 翻转会 index 归零全量重放（用户刚看完流式又重播一遍）；终帧直接
-  // renderedHtml 收敛（r4「streaming 绕过 typewriter」的完整语义）。
   const everStreamedRef = useRef(isStreaming);
   if (isStreaming) everStreamedRef.current = true;
-  const shouldAnimate = !everStreamedRef.current
-    && !isStreaming
-    && message.kind !== 'aborted_partial'
-    && message.settledHistory !== true
-    && isLatest
-    && message.role === 'assistant'
-    && (Date.now() - mountedAtRef.current) < 500;
-  const { displayedText, isAnimating, skip } = useTypewriter(
-    assistantContent,
-    15,
-    { enabled: shouldAnimate },
-  );
+  const initialTypewriterEligibleRef = useRef<boolean | null>(null);
+  if (initialTypewriterEligibleRef.current === null) {
+    initialTypewriterEligibleRef.current =
+      !everStreamedRef.current &&
+      !isStreaming &&
+      message.kind !== 'aborted_partial' &&
+      message.settledHistory !== true &&
+      Boolean(isLatest) &&
+      message.role === 'assistant';
+  }
+  const shouldAnimate =
+    Boolean(initialTypewriterEligibleRef.current) &&
+    !everStreamedRef.current &&
+    !isStreaming &&
+    message.kind !== 'aborted_partial' &&
+    message.settledHistory !== true &&
+    Boolean(isLatest) &&
+    message.role === 'assistant' &&
+    streamCursorBlink;
+  const { displayedText, isAnimating, skip } = useTypewriter(assistantContent, 15, {
+    enabled: shouldAnimate,
+  });
   const textToRender = shouldAnimate ? displayedText : assistantContent;
 
-  /** CR-T1-040：MD 快照轨独立启动条件——streaming（绕过 hook 的增量轨）或打字机动画在途
-   *（历史回放）。此前快照轨寄生在 hook 的 isAnimating 上，hook 真禁后 streaming 会断流。 */
   const snapshotActive = isStreaming || isAnimating;
 
-  // Parse markdown once, when NOT animating. Running marked+DOMPurify over the
-  // whole (growing) message on every typewriter rAF tick was a CPU sink during
-  // streaming; instead show the in-progress text as plain text and render the
-  // sanitized markdown only after the animation settles.
   const renderedHtml = useMemo(() => {
     if (message.role === 'assistant' && !snapshotActive && assistantContent) {
-      return renderMarkdown(assistantContent);
+      return renderAgentMessageMarkdown(assistantContent);
     }
     return null;
   }, [message.role, snapshotActive, assistantContent]);
 
-  // dogfood 2026-08-21 实录修正：动画期间纯文本、结束才弹 MD——观感割裂（「MD 样式
-  // 几秒后才生效」）。改为节流增量解析：每 250ms 快照一次部分文本过 marked+DOMPurify
-  // （非每 rAF tick，CPU 坑不回潮）；未闭合的 markdown 语法在补全前按原文渲染，流式
-  // 聊天 UI 的通行形态。动画结束 renderedHtml 接管收敛到全量。
-  // dogfood R2 #11（findings #11④，2026-08-25）：250ms 整段跳变升级为**两层渐进渲染**——
-  // 头部 = 250ms 节流的已定型 MD 块（CPU 不变量：解析频率 ≤ 旧整段快照），尾部 = 头部
-  // 边界到 displayLen 之间逐字生长的纯文本轨（每 rAF 更新，零解析开销）。**不回潮
-  // useTypewriter**——displayLen grow-only，target 变化绝不重置/回退（r4 不变式）。
-  const liveTextRef = useRef(textToRender);
-  liveTextRef.current = textToRender;
-  // CR-T1-043：「直出」激活标记——激活期间 displayLen 恒贴 target（useSmoothReveal 渲染期
-  // 覆写）+ 头部快照不再等 250ms interval tick，每次 content 变化（flush）立即对齐。
   const revealRef = useRef(false);
-  // R2 #11④：displayLen 动画轨（自适应速率向 target 收敛；终帧/reveal/reduced-motion 拉满）。
-  const displayLen = useSmoothReveal(textToRender, { active: snapshotActive, revealed: revealRef.current });
-  const displayLenRef = useRef(displayLen);
-  displayLenRef.current = displayLen;
+  const [, setRevealVersion] = useState(0);
+  const displayLen = useSmoothReveal(textToRender, {
+    active: snapshotActive,
+    revealed: revealRef.current,
+  });
+  const visibleText = snapshotActive ? textToRender.slice(0, displayLen) : assistantContent;
+  const mdContainerRef = useRef<HTMLDivElement>(null);
 
-  // 头部 MD 快照：250ms 节流捕获 target.slice(0, 当次 displayLen)——边界取动画轨当前位置，
-  // 尾轨从该边界起逐字生长（渐进 MD 的通行形态：头为已定型块、尾为生长中的当前行）。
-  const [mdHead, setMdHead] = useState<{ text: string; len: number } | null>(null);
   useEffect(() => {
     if (!snapshotActive) {
-      setMdHead(null);
       revealRef.current = false;
-      return;
     }
-    const capture = () => {
-      const len = Math.min(displayLenRef.current, liveTextRef.current.length);
-      setMdHead({ text: liveTextRef.current.slice(0, len), len });
-    };
-    capture();
-    const id = setInterval(capture, 250);
-    return () => clearInterval(id);
   }, [snapshotActive]);
-  // CR-T1-043：直出激活后随每次 flush 即时对齐（store 本身 250ms 节流——直出的最大
-  // 即时度 = flush 落地即渲，不再叠加 interval 相位差）。
-  useEffect(() => {
-    if (snapshotActive && revealRef.current) {
-      const text = liveTextRef.current;
-      setMdHead({ text, len: text.length });
-    }
-  }, [snapshotActive, textToRender]);
-  const animatedHtml = useMemo(
-    () => (mdHead !== null && message.role === 'assistant' ? renderMarkdown(mdHead.text) : null),
-    [mdHead, message.role],
-  );
-  // R2 #11④ 尾轨：头部边界 → displayLen 的纯文本生长段（流式 caret 经 CSS 落在本轨末尾）。
-  const tailText = snapshotActive
-    ? textToRender.slice(mdHead?.len ?? 0, displayLen)
-    : '';
 
-  // R2 #11⑤（findings #11⑤，E4）：跨组件直出信号——直出钮挪到输入行（AgentInput）后经
-  // store 的 streamRevealTick 通知本组件拉满（CR-T1-043 reveal 语义的按钮搬家版）。
-  // 初始值跳过（挂载不误触发）；只对正在流式的消息生效（历史/终帧消息无轨可拉）。
   const streamRevealTick = useAppStore((s) => s.streamRevealTick);
   const lastRevealTickRef = useRef(streamRevealTick);
   useEffect(() => {
@@ -410,28 +813,162 @@ function AgentMessageItemImpl({ message, isLatest, canTruncateFrom, onTruncateFr
     lastRevealTickRef.current = streamRevealTick;
     if (!isStreaming) return;
     revealRef.current = true;
-    const text = liveTextRef.current;
-    setMdHead({ text, len: text.length });
+    setRevealVersion((v) => v + 1);
   }, [streamRevealTick, isStreaming]);
 
-  // dogfood R2 #16：intent-confirm 快捷按钮删除（用户拍板——与输入框冲突、quick reply 价值薄；
-  // 「改意图」字面消息是哑弹，leader 还得反问一轮）。作者直接在输入框打字回应。kind:'intent_restate'
-  // 停止产生（agent 侧盖章已删），类型字面量保留读旧会话 jsonl。
+  const activeStreamChunks = useStreamChunks(visibleText, 0, {
+    effect: streamTextEffect ?? 'glow',
+    active: snapshotActive,
+    revealed: revealRef.current,
+  });
+
+  const streamingSplit = useMemo(() => {
+    if (message.role !== 'assistant' || !snapshotActive || !visibleText) {
+      return null;
+    }
+    return splitStreamingMarkdownBlocks(visibleText);
+  }, [message.role, snapshotActive, visibleText]);
+
+  const undoSessionId = originSessionId || agentSessionId;
+  const undoTurnId = message.turnRequestId ?? message.nativeEntryId ?? message.id;
+  const canProbeTurnUndo =
+    message.role === 'assistant' &&
+    !isStreaming &&
+    !childTag &&
+    Boolean(currentProjectPath && undoSessionId && undoTurnId) &&
+    hasSafeRenameAndUndoBridge();
+  const [turnUndoEntries, setTurnUndoEntries] = useState<readonly TurnWriteEntryDto[]>([]);
+
+  useEffect(() => {
+    setTurnUndoEntries([]);
+    if (!canProbeTurnUndo) return;
+    let active = true;
+    void listTurnWriteJournals({
+      projectPath: currentProjectPath,
+      sessionId: undoSessionId,
+      turnId: undoTurnId,
+    })
+      .then((res) => {
+        if (active) setTurnUndoEntries(res.entries);
+      })
+      .catch(() => {
+        if (active) setTurnUndoEntries([]);
+      });
+    return () => {
+      active = false;
+    };
+  }, [canProbeTurnUndo, currentProjectPath, undoSessionId, undoTurnId]);
+
+  const handleMarkdownLinkClick = useCallback(
+    (event: ReactMouseEvent<HTMLDivElement>) => {
+      const target = event.target as HTMLElement | null;
+      const anchor = target?.closest?.('a[href]') as HTMLAnchorElement | null;
+      if (!anchor || !event.currentTarget.contains(anchor)) return;
+      const rawHref = anchor.getAttribute('href');
+      event.preventDefault();
+      event.stopPropagation();
+
+      const parsed = parseSafeAgentMarkdownHref(rawHref);
+      if (!parsed) return;
+
+      if (parsed.type === 'external-https') {
+        openExternalLink(parsed.url);
+        return;
+      }
+
+      if (parsed.type === 'closure-inquiry') {
+        useAppStore.getState().diRequestOpenWorkbench({
+          mode: 'inquiry',
+          runId: parsed.runId,
+          ...(parsed.tab ? { tab: parsed.tab } : {}),
+          ...(parsed.cardId ? { cardId: parsed.cardId } : {}),
+        });
+        return;
+      }
+
+      if (parsed.type === 'closure-doc') {
+        const originProjectPath = useAppStore.getState().currentProject?.path ?? null;
+        if (!originProjectPath) {
+          useToastStore.getState().showToast(t('agent.linkDocUnavailable'), 'warning');
+          return;
+        }
+        const normalizedRoot = normalizePath(originProjectPath).replace(/\/+$/, '');
+        const absPath = `${normalizedRoot}/${parsed.relativePath}`;
+        const anchorTitle = (anchor.textContent ?? '').trim();
+        const fallbackName = parsed.relativePath.split('/').pop() ?? parsed.relativePath;
+        const title =
+          anchorTitle.length > 0 && anchorTitle.length <= 64 ? anchorTitle : fallbackName;
+
+        void (async () => {
+          try {
+            const content = await readFile(absPath);
+            const liveProjectPath = useAppStore.getState().currentProject?.path ?? null;
+            if (!sameProjectPath(liveProjectPath, originProjectPath)) return;
+            if (content === null) {
+              useToastStore.getState().showToast(t('agent.linkDocUnavailable'), 'warning');
+              return;
+            }
+            useAppStore.getState().openFile(absPath, title, content, { activate: true });
+          } catch {
+            const liveProjectPath = useAppStore.getState().currentProject?.path ?? null;
+            if (sameProjectPath(liveProjectPath, originProjectPath)) {
+              useToastStore.getState().showToast(t('agent.linkDocUnavailable'), 'warning');
+            }
+          }
+        })();
+      }
+    },
+    [t],
+  );
+
+  const messageTime = formatMessageTime(message.createdAt, resolvedLocale);
 
   if (message.role === 'user') {
+    const parsedPrefix = extractBakedUserAttachmentPrefix(message.content);
+    const displayUserContent = parsedPrefix.stripped ? parsedPrefix.content : message.content;
+    const displayReferences = parsedPrefix.stripped
+      ? mergeUserMessageReferences(parsedPrefix.references, message.references)
+      : (message.references ?? []);
+
+    const userInfo: ReactNode[] = [];
+    if (messageTime) {
+      userInfo.push(
+        <time key="time" className="agent-msg-time" dateTime={messageTime.iso}>
+          {messageTime.label}
+        </time>,
+      );
+    }
+    const userActions: ReactNode[] = [];
+    if (forkButton) userActions.push(forkButton);
+    if (displayUserContent) {
+      userActions.push(
+        <CopyIconButton
+          key="copy"
+          className="agent-msg-meta-btn agent-msg-copy"
+          label={t('agent.meta.copy')}
+          copiedLabel={t('agent.meta.copied')}
+          iconOnly={false}
+          tooltip={false}
+          iconSize={12}
+          onCopy={() => copyMessageText(displayUserContent, t)}
+        />,
+      );
+    }
+    if (truncateButton) userActions.push(truncateButton);
+
     return (
-      <div className="agent-msg agent-msg-user">
+      <div
+        className={`agent-msg agent-msg-user${enter ? ' closure-agent-msg-enter' : ''}`}
+        data-turn-msg-id={message.id}
+      >
         <div className="agent-msg-label">{t('agent.you')}</div>
-        {canTruncateFrom && onTruncateFrom && <TruncateFromHereButton onClick={() => onTruncateFrom(message.id)} t={t} />}
-        <div className="agent-msg-content">{message.content}</div>
-        {message.references && message.references.length > 0 && (
+        <div className="agent-msg-content">{displayUserContent}</div>
+        {displayReferences.length > 0 && (
           <div className="agent-msg-references">
-            {message.references.map((ref) =>
+            {displayReferences.map((ref) =>
               ref.type === 'selection' ? (
                 <SelectionReferenceChip key={`selection-${ref.id}`} ref={ref} />
               ) : ref.type === 'image' ? (
-                // 09-01 B4（R2.6）：image 引用缩略图——dataUrl 直显（乐观消息）或盘读还原
-                //（重载会话）。`dataUrl` 是 UI 内存态扩展（AgentMessageReference），非契约字段。
                 <ImageReferenceThumb
                   key={`image-${ref.id}`}
                   image={ref}
@@ -439,117 +976,79 @@ function AgentMessageItemImpl({ message, isLatest, canTruncateFrom, onTruncateFr
                   t={t}
                 />
               ) : (
-                <span key={`${ref.type}-${ref.id}`} className="agent-attachment-chip">
-                  <span className="material-symbols-outlined" style={{ fontSize: '0.7rem' }}>
-                    {attachmentIcon(ref.type)}
-                  </span>
+                <span
+                  key={`${ref.type}-${ref.id}`}
+                  className={`agent-attachment-chip${ref.type === 'session' ? ' agent-attachment-chip-session' : ''}`}
+                  data-attachment-type={ref.type}
+                  title={ref.label}
+                >
+                  <AgentFluentIcon
+                    name={attachmentIcon(ref.type)}
+                    className="agent-attachment-ref-icon"
+                  />
                   {ref.label}
                 </span>
               ),
             )}
           </div>
         )}
+        <MessageMetaLine info={userInfo} actions={userActions} className="agent-msg-meta--user" />
       </div>
     );
   }
 
   if (message.role === 'tool') {
     const results = message.toolResults ?? [];
-    // Story 3.7 #2（design D5 + CR-001 修正）：findings 档最先判——write_chapter 的 reader-audit findings
-    // metadata（items 非空）平铺替换该 result 的默认呈现位。⚠ write_chapter 在 WRITE_TOOLS
-    // （agentDiffSlice.ts 注释：chapter_accept → field_patch 路由），故 findings 档在 WRITE_TOOLS
-    // 判定之前拦截。替换语义：findings 路径本就无 pending diff（field_patch 走 PatchReviewPanel），
-    // 且 result.output（裁决依据/警示/指引，CR-001）由 ReviewFindingsCard 卡组尾逐字呈现——
-    // 卡片是结构化摘要非双源；无 findings 的 write_chapter（accept 落盘路径）行为零变更（仍走 DiffCard）。
     const findingsResults: typeof results = [];
-    // dogfood R2 #12：三派发工具的成功产出（整段草案/调研报告）——专用产出卡拦截档。
     const draftResults: typeof results = [];
-    const settingMdResults: typeof results = [];
-    const authorProfileResults: typeof results = [];
-    const diffResults: typeof results = [];
+    const cardBoardViews: NonNullable<ReturnType<typeof extractCardBoardView>>[] = [];
+    const safeDeleteProposals: NonNullable<ReturnType<typeof extractSafeDeleteProposal>>[] = [];
     const stepResults: typeof results = [];
     for (const r of results) {
-      // dogfood R2 #13：present_result 结果卡抑制——收尾声明的可见产物是 assistant 正文本身
-      //（#8 契约「呈现正文与调用同一条消息」），结果卡只复述 summary 纯冗余（用户：「末尾这里
-      // 多了」）。工具的信号职能（loop plan/discuss 校验 + intent_restate 盖章）不经 UI，不受影响。
-      // CR-42（dogfood R2 BMad CR）：仅**成功形**抑制——`ok !== false` 才 continue（mirror 相邻
-      // DispatchDraftCard 拦截对 ok:false 的穿透先例，极性相反：present_result 成功的 metadata
-      // 无 ok 键，非 false 即成功形）；错误形（metadata.ok === false）穿透落 AgentToolCard
-      // 结果卡，工具失败 UI 不再零痕迹。
       if (
-        (r.toolName ?? r.toolId ?? '') === 'present_result'
-        && (r.metadata as { ok?: unknown } | undefined)?.ok !== false
-      ) continue;
-      // R2 #12：派发产出**最先**拦截（mirror findings 档次序）——草案是核心交付物，
-      // 默认展开 + MD 渲染；ok:false 不拦（错误/降级提示照走 AgentToolCard，不被误当草案）。
-      if (dispatchDraftBadgeKey(r) !== null) draftResults.push(r);
-      else if ((extractReaderAuditFindings(r.metadata)?.items.length ?? 0) > 0) findingsResults.push(r);
-      // Story 2.2：setting_md_patch 在 WRITE_TOOLS 判定之前拦截（mirror findings 档）——
-      // 该 envelope 无 pending diff / field_patch，落 DiffCard 会渲染成误导性的「已处理」壳。
-      else if (extractSettingMdPatch(r.metadata)) settingMdResults.push(r);
-      // setting_md_update 的非 envelope 结果（autoApply 档已直落）同样不走 DiffCard
-      // （无 pending diff 可匹配 → 误导壳）——落普通 AgentToolCard 呈现 output 摘要。
-      else if ((r.toolName ?? r.toolId ?? '') === 'setting_md_update') stepResults.push(r);
-      // CR-003（8.6 BMad CR HIGH）：creative_brief/preferences 两工具 autoApply 直落结果（非
-      // envelope，metadata {ok, applied}）同 mirror setting_md 理由不落 DiffCard（WRITE_TOOLS
-      // fallthrough 会渲染「已处理」误导壳——无 pending diff 可匹配）。与 setting_md 不同处：
-      // 这两工具的 envelope 是 field_patch（走 WRITE_TOOLS diff 路径进 DiffCard 呈现人审卡），
-      // 故条件必须是「非 field_patch 结果」才拦截——envelope 照旧走 DiffCard。
-      else if (
-        ((r.toolName ?? r.toolId ?? '') === 'creative_brief_update'
-          || (r.toolName ?? r.toolId ?? '') === 'creative_preferences_update')
-        && (r.metadata as { type?: unknown } | undefined)?.type !== 'field_patch'
-      ) stepResults.push(r);
-      // Story 8.6：author_profile_patch 同位拦截（mirror setting_md 档）。author_profile_update
-      // 不在 WRITE_TOOLS（专用分流），非 envelope 结果（autoApply 档已直落）天然落 stepResults
-      // 呈现 output 摘要，无需专门分支。
-      else if (extractAuthorProfilePatch(r.metadata)) authorProfileResults.push(r);
-      // 09-20 F17 W4（design §5 / AC4 / G3=F18）：失败调用（Error 前缀 tool 结果——
-      // runLoop 与桥 persistToolCallPair 同形约定，见 isToolErrorOutput）不得进 DiffCard。
-      // DiffCard 对无 pending diff 的结果呈「✓ 已应用（auto）」/「✓ 已处理（suggest）」
-      // 误导壳——真机实证：桥车道 write_chapter 抛 Unknown tool、零产出，卡片却显
-      // 「✓ 已应用」。失败结果落 stepResults → AgentToolCard 失败态（⚠ + 错误类 +
-      // 展开可读错误原文），与 HTTP 车道工具卡失败呈现同构。
-      else if (WRITE_TOOLS.includes(r.toolName ?? r.toolId ?? '') && !isToolErrorOutput(r.output)) diffResults.push(r);
-      else stepResults.push(r);
+        (r.toolName ?? r.toolId ?? '') === 'present_result' &&
+        (r.metadata as { ok?: unknown } | undefined)?.ok !== false
+      )
+        continue;
+      const boardView = extractCardBoardView(r);
+      if (boardView) cardBoardViews.push(boardView);
+      else if (dispatchDraftBadgeKey(r) !== null) draftResults.push(r);
+      else if ((extractReaderAuditFindings(r.metadata)?.items.length ?? 0) > 0)
+        findingsResults.push(r);
+      else {
+        const delProp = extractSafeDeleteProposal(r);
+        if (delProp) safeDeleteProposals.push(delProp);
+        else stepResults.push(r);
+      }
     }
     const childTagOnTool = parseChildTag(message.content ?? '');
-    // 子4 W6：桥徽标 = 本会话 leader 车道经桥运行（子代理工具卡不标——桥只接 dialogue）。
     const bridgeOnTool = bridgeLaneActive && !childTagOnTool;
+    const manuscriptContext = (callId: string | undefined) =>
+      originSessionId && message.nativeEntryId && callId && !childTagOnTool
+        ? { sessionId: originSessionId, entryId: message.nativeEntryId, callId }
+        : undefined;
 
     return (
       <div className="agent-msg agent-msg-tool">
-        {childTagOnTool && (
-          <ChildBadge source={childTagOnTool.source} role={childTagOnTool.role} depth={childTagOnTool.depth} t={t} />
-        )}
-        {/* R2 #12：派发产出卡置顶（拦截档 = 最先呈现）——子代理组完成即收起后，
-            草案仍有独立可见落点。 */}
+        {cardBoardViews.map((board, i) => (
+          <InlineCardOwnerBoard key={`board-${board.runId}-${i}`} board={board} />
+        ))}
+        {safeDeleteProposals.map((p, i) => (
+          <SafeDeleteProposalCard key={`delprop-${p.proposalId}-${i}`} proposal={p} />
+        ))}
         {draftResults.map((r, i) => (
           <DispatchDraftCard key={`draft-${i}`} result={r} />
         ))}
         {findingsResults.map((r, i) => (
-          <ReviewFindingsCard key={`findings-${i}`} result={r} messageId={message.id} />
+          <ReviewFindingsCard
+            key={`findings-${i}`}
+            result={r}
+            messageId={message.id}
+            manuscriptContext={manuscriptContext(r.toolCallId)}
+          />
         ))}
-        {settingMdResults.map((r, i) =>
-          // R2 #25：未决卡钉底不内联（run 继续会被后续消息顶出视野——AgentPanel 在
-          // 消息滚动区外钉底）；resolved 后在此存档展示。
-          isSettingMdPatchResolved(r, resolvedSettingMdPatches) ? (
-            <SettingMdPatchCard key={`setting-md-${i}`} result={r} />
-          ) : null,
-        )}
-        {authorProfileResults.map((r, i) =>
-          // R2 #25：同上——未决钉底，resolved 回内联。
-          isAuthorProfilePatchResolved(r, resolvedAuthorProfilePatches) ? (
-            <AuthorProfilePatchCard key={`author-profile-${i}`} result={r} />
-          ) : null,
-        )}
-        {diffResults.map((r, i) => <DiffCard key={`diff-${i}`} result={r} />)}
-        {stepResults.length > 0 && (
-          // Story 3.5 Step 7: the work-steps header idiom moved into the shared
-          // <Collapsible> (the Collapsible IS the .agent-work-steps wrapper in
-          // the multi-step branch). Default stays OPEN — these are the current
-          // turn's visible steps, unlike the collapsed-by-default batch groups.
-          stepResults.length > 1 ? (
+        {stepResults.length > 0 &&
+          (stepResults.length > 1 ? (
             <Collapsible
               defaultOpen
               className="agent-work-steps"
@@ -560,123 +1059,277 @@ function AgentMessageItemImpl({ message, isLatest, canTruncateFrom, onTruncateFr
               header={
                 <>
                   <span className="agent-work-steps-title">{t('agent.workSteps')}</span>
-                  <span className="agent-work-steps-count">{t('agent.workStepsCount', { count: stepResults.length })}</span>
+                  <span className="agent-work-steps-count">
+                    {t('agent.workStepsCount', { count: stepResults.length })}
+                  </span>
                 </>
               }
             >
-              {stepResults.map((r, i) => <AgentToolCard key={`step-${i}`} result={r} bridge={bridgeOnTool} />)}
+              {stepResults.map((r, i) => (
+                <AgentToolCard
+                  key={`step-${i}`}
+                  result={r}
+                  bridge={bridgeOnTool}
+                  manuscriptContext={manuscriptContext(r.toolCallId)}
+                />
+              ))}
             </Collapsible>
           ) : (
             <div className="agent-work-steps">
-              {stepResults.map((r, i) => <AgentToolCard key={`step-${i}`} result={r} bridge={bridgeOnTool} />)}
+              {stepResults.map((r, i) => (
+                <AgentToolCard
+                  key={`step-${i}`}
+                  result={r}
+                  bridge={bridgeOnTool}
+                  manuscriptContext={manuscriptContext(r.toolCallId)}
+                />
+              ))}
             </div>
-          )
-        )}
+          ))}
+        {turnNarrativeRead && <NarrativeTurnReadSummaryView summary={turnNarrativeRead} />}
+        {forkButton && <div className="agent-msg-footer-actions">{forkButton}</div>}
       </div>
     );
   }
 
+  const recallEntryId = onOpenRecall ? recallNativeEntryId(message) : undefined;
+  const recallButton =
+    onOpenRecall && recallEntryId ? (
+      <button
+        key="recall"
+        type="button"
+        className="agent-msg-meta-btn workbench-recall-entry"
+        onClick={() => onOpenRecall(recallEntryId)}
+      >
+        {t('workbench.recall.title')}
+      </button>
+    ) : null;
+
+  const assistantInfo: ReactNode[] = [];
+  if (message.role === 'assistant' && message.generatedBy) {
+    assistantInfo.push(
+      <span key="model" className="agent-msg-generated-by">
+        {t('agent.messageGeneratedBy', { model: requestedModelLabel })}
+        {message.generatedBy.reportedModelIds?.length ? (
+          <span
+            className="agent-msg-generated-by-from"
+            title={t('agent.messageProviderReportedHint')}
+          >
+            {' · '}
+            {t('agent.messageProviderReportedModel', {
+              models: message.generatedBy.reportedModelIds.join(', '),
+            })}
+          </span>
+        ) : null}
+        {message.generatedBy.fallbackFrom?.length ? (
+          <span className="agent-msg-generated-by-from">
+            {' · '}
+            {t('agent.messageGeneratedByFallback', {
+              from: message.generatedBy.fallbackFrom
+                .map((failed) => modelDisplayName(modelConfigForBadge, failed))
+                .join(['zh-CN', 'zh-TW', 'ja-JP'].includes(resolvedLocale) ? '、' : ', '), // i18n-guard-allow: CJK ideographic comma separator (zh-CN/zh-TW/ja-JP)
+            })}
+          </span>
+        ) : null}
+      </span>,
+    );
+  }
+  if (messageTime) {
+    assistantInfo.push(
+      <time key="time" className="agent-msg-time" dateTime={messageTime.iso}>
+        {messageTime.label}
+      </time>,
+    );
+  }
+
+  const assistantActions: ReactNode[] = [];
+  if (recallButton) assistantActions.push(recallButton);
+  if (forkButton) assistantActions.push(forkButton);
+  if (!isStreaming && assistantContent && !chainDirective) {
+    assistantActions.push(
+      <CopyIconButton
+        key="copy"
+        className="agent-msg-meta-btn agent-msg-copy"
+        label={t('agent.meta.copy')}
+        copiedLabel={t('agent.meta.copied')}
+        iconOnly={false}
+        tooltip={false}
+        iconSize={12}
+        onCopy={() => copyMessageText(assistantContent, t)}
+      />,
+    );
+  }
+  if (truncateButton) assistantActions.push(truncateButton);
+  if (!isStreaming && !childTag && turnUndoEntries.length > 0) {
+    assistantActions.push(
+      <AgentMessageUndoSlot
+        key="turn-reverse-undo"
+        sessionId={undoSessionId}
+        turnId={undoTurnId}
+        disabled={isStreaming || Boolean(childTag)}
+        initialEntries={turnUndoEntries}
+        onUndone={(result) => {
+          if (result.status === 'all_restored') setTurnUndoEntries([]);
+        }}
+      />,
+    );
+  }
+
+  const hasCouncilToolCall = Boolean(
+    message.toolCalls?.some(
+      (tc) =>
+        tc.name === 'workbench_plan_discussion' ||
+        tc.name === 'dispatch_council_member' ||
+        tc.name === 'workbench_read_discussion' ||
+        tc.name === 'workbench_update_draft',
+    ),
+  );
+  const isCouncilHost =
+    !childTag &&
+    (agentCreationMode || hasCouncilToolCall) &&
+    Boolean(assistantContent || hasCouncilToolCall);
+  const effectiveOpinionReceipt = opinionReceipt ?? extractMessageOpinionReceipt(message);
+
   return (
-    <div className="agent-msg agent-msg-assistant">
-      {/* dogfood R2 #29：说话者标签分化——leader 显「Leader」，子代理显
-          「Sub Agent · 具体名称」（名称随 locale 翻译，roleLabel 词表外回落原文）。
-          旧态全员「Agent」+ 子代理再叠一枚 ChildBadge——身份重复且无法区分谁在说话。 */}
-      <div className={`agent-msg-label${childTag ? ' agent-msg-label--child' : ''}`}>
+    <div
+      className={`agent-msg agent-msg-assistant${childTag ? ' agent-msg-assistant--child' : ''}${enter ? ' closure-agent-msg-enter' : ''}`}
+    >
+      <div
+        className={`agent-msg-label${childTag ? ' agent-msg-label--child' : isCouncilHost ? ' agent-msg-label--council-host' : ''}`}
+        title={childTag ? undefined : t('agent.leader')}
+      >
         {childTag ? (
           <>
-            <span className="material-symbols-outlined" aria-hidden="true">
-              {childTag.source === 'skill' ? 'extension' : 'smart_toy'}
-            </span>
             {childTag.source === 'skill' ? t('agent.childSkill') : t('agent.subAgent')}
             {' · '}
             {roleLabel(childTag.role, t)}
             {childTag.depth > 1 ? ` · d${childTag.depth}` : ''}
           </>
+        ) : isCouncilHost ? (
+          <>
+            <span className="agent-council-host-name">{leaderDisplayName}</span>
+            <span className="agent-council-host-badge">
+              <FluentIcon name="sparkle" />
+              {t('agent.councilHostBadge')}
+            </span>
+            {requestedModelLabel ? (
+              <span className="agent-council-host-model">
+                <FluentIcon name="bot" />
+                {requestedModelLabel}
+              </span>
+            ) : null}
+          </>
         ) : (
-          t('agent.leader')
+          leaderDisplayName
         )}
       </div>
-      {/* 09-12 子2（design §8③）：终态标注实际模型（成本/质量预期不错位）。只在
-          generatedBy 在场（档位配了链 + fetch 对账/历史装载路径）时渲染——旧消息零变化；
-          回退发生时追加「回退自 A、B」（CR-24：逐家失败全列，不只 [0]——链上每家都
-          烧过一次 attempt，漏显会让用户误判失败面）。 */}
-      {message.role === 'assistant' && message.generatedBy ? (
-        <span className="agent-msg-generated-by">
-          <span className="material-symbols-outlined" aria-hidden="true">neurology</span>
-          {t('agent.messageGeneratedBy', { model: modelDisplayName(modelConfigForBadge, message.generatedBy) })}
-          {message.generatedBy.fallbackFrom?.length ? (
-            <span className="agent-msg-generated-by-from">
-              {' · '}
-              {t('agent.messageGeneratedByFallback', {
-                from: message.generatedBy.fallbackFrom
-                  .map((failed) => modelDisplayName(modelConfigForBadge, failed))
-                  .join(resolvedLocale === 'zh-CN' ? '、' : ', '),
-              })}
-            </span>
-          ) : null}
-        </span>
+      {message.nativeOutcome && !suppressNativeOutcome && (
+        <AlertBanner
+          intent={message.nativeOutcome.status === 'failed' ? 'error' : 'warning'}
+          compact
+          title={t(
+            message.nativeOutcome.status === 'failed'
+              ? 'agent.nativeResponseFailed'
+              : message.nativeOutcome.status === 'aborted'
+                ? 'agent.nativeResponseAborted'
+                : 'agent.nativeResponseUnavailable',
+          )}
+          className="agent-message-native-outcome"
+        >
+          {message.nativeOutcome.status !== 'unavailable'
+            ? renderNativeOutcomeErrorMessage(message.nativeOutcome.errorMessage, t)
+            : null}
+        </AlertBanner>
+      )}
+      {!proseOnly && message.reasoning ? (
+        <ReasoningFold
+          reasoning={message.reasoning}
+          streaming={isStreaming}
+          defaultOpen={false}
+          revealed={revealRef.current}
+          effect={streamTextEffect ?? 'glow'}
+          t={t}
+        />
       ) : null}
-      {canTruncateFrom && onTruncateFrom && <TruncateFromHereButton onClick={() => onTruncateFrom(message.id)} t={t} />}
-      {message.reasoning ? (
-        <ReasoningFold reasoning={message.reasoning} streaming={isStreaming} revealed={revealRef.current} t={t} />
-      ) : null}
-      {/* R2 #81：链指令 JSON 整体命中 → 折叠卡替代正文通道（不进 MD/打字机/流式轨）。 */}
       {chainDirective ? (
         <ChainDirectiveCard payload={chainDirective} />
-      ) : (renderedHtml ?? animatedHtml) ? (
+      ) : !snapshotActive && renderedHtml ? (
         <div
-          className={`agent-msg-content agent-msg-md${isStreaming ? ' agent-msg-md--streaming' : ''}`}
+          className="agent-msg-content agent-msg-md agent-msg-md--chat"
+          onClick={handleMarkdownLinkClick}
+          dangerouslySetInnerHTML={{ __html: renderedHtml }}
+        />
+      ) : snapshotActive &&
+        streamingSplit &&
+        (streamingSplit.settledBlocks.length > 0 || streamingSplit.activeBlock) ? (
+        <div
+          ref={mdContainerRef}
+          className="agent-msg-content agent-msg-md agent-msg-md--chat agent-msg-md--streaming"
+          data-gliding-caret="true"
+          data-effect={activeStreamChunks.effect}
+          onClick={handleMarkdownLinkClick}
         >
-          {/* R2 #11④ 头部：250ms 节流的已定型 MD 块 */}
-          <div className="agent-msg-md-head" dangerouslySetInnerHTML={{ __html: (renderedHtml ?? animatedHtml)! }} />
-          {/* R2 #11④ 尾轨：逐字生长的纯文本（当前行）——零解析开销，每 rAF 更新 */}
-          {tailText.length > 0 && <span className="agent-stream-tail">{tailText}</span>}
+          {streamingSplit.settledBlocks.map((block, idx) => (
+            <SettledMarkdownBlock key={idx} content={block} />
+          ))}
+          {streamingSplit.activeBlock && (
+            <ActiveStreamingBlock
+              activeBlock={streamingSplit.activeBlock}
+              effect={activeStreamChunks.effect}
+              includeCaretAnchor={snapshotActive && streamCursorBlink}
+              freshTimings={activeStreamChunks.freshTimings ?? []}
+            />
+          )}
+          <GlidingStreamCaret
+            containerRef={mdContainerRef}
+            active={snapshotActive}
+            disabled={!streamCursorBlink}
+            effect={activeStreamChunks.effect === 'glow-soft' ? 'glow' : activeStreamChunks.effect}
+            measureKey={visibleText.length}
+          />
         </div>
-      ) : (
-        // While the snapshot track is active (pre-first-snapshot window), show the
-        // in-progress text as plain text (no per-tick markdown parse).
-        snapshotActive && textToRender && (
-          <div className={`agent-msg-content agent-msg-md${isStreaming ? ' agent-msg-md--streaming' : ''}`}>
-            {textToRender.slice(0, displayLen)}
-          </div>
-        )
+      ) : null}
+      {!proseOnly && isStreaming && message.stalled && (
+        <InlineNotice intent="warning" compact className="agent-stream-stalled">
+          {t('agent.streamStalled')}
+        </InlineNotice>
       )}
-      {isStreaming && !assistantContent && (
-        // dogfood T1 Stage 4（design §7.1 生成中容器态）：首条正文 delta 前的三点 loading
-        //（复用既有样式）——占位建立（首 delta 建位，reasoning 常先于正文到达）到正文出现
-        // 之间无空窗闪跳。
-        <div className="agent-message-loading" aria-label={t('agent.generating')}>
-          <span className="agent-loading-dot" />
-          <span className="agent-loading-dot" />
-          <span className="agent-loading-dot" />
-        </div>
-      )}
-      {isStreaming && message.stalled && (
-        // dogfood T1 CR-T1-038a：60s 无新 delta 的停滞提示（agentStreamBuffer 看门狗置标）——
-        // 静默断流下 caret 永闪是假活，标停滞让用户知道「卡了/在等」；非终态，新 delta 到达
-        // 下一 flush 窗自动摘标。
-        <div className="agent-stream-stalled" role="status">
-          <span className="material-symbols-outlined" aria-hidden="true">hourglass_top</span>
-          <span>{t('agent.streamStalled')}</span>
-        </div>
-      )}
-      {/* R2 #11⑤（findings #11⑤）：流式期直出钮挪到输入行（AgentInput，经 store
-          streamRevealTick 跨组件信号）——不再悬在消息正文底部、不可按时不残影；
-          历史回放 skip 钮（跳打字机动画）原位原样保留。R2 #81：拦截成折叠卡的消息
-          无正文轨可跳，skip 钮不挂。 */}
       {shouldAnimate && isAnimating && !chainDirective && (
-        <button type="button" className="agent-typewriter-skip" onClick={skip}>
+        <Button
+          type="button"
+          appearance="subtle"
+          size="small"
+          shape="circular"
+          className="agent-typewriter-skip"
+          icon={<FluentIcon name="lastPage" />}
+          onClick={skip}
+        >
           {t('agent.skipAnimation')}
-        </button>
+        </Button>
       )}
-      {/* R2 #30：工具参数流指示——正文输出毕、tool-call JSON 参数仍在流的静默窗
-          （该窗口流式标志压着全局三点 loading，旧态完全无信号，用户分不清卡死/网络）。
-          终帧替换整条消息即消失（streamingToolName 不再带上）。 */}
-      {isStreaming && message.streamingToolName && (
+      {!isStreaming && turnNarrativeRead && (
+        <NarrativeTurnReadSummaryView
+          summary={turnNarrativeRead}
+          recallEntryId={recallNativeEntryId(message)}
+          onOpenRecall={onOpenRecall}
+        />
+      )}
+      {!isStreaming &&
+        !childTag &&
+        !suppressDeepInquiryProposal &&
+        deepInquiryProposals.map((proposal) => (
+          <DeepInquiryProposalCard
+            key={proposal.proposalId}
+            proposal={proposal}
+            messageId={message.id}
+          />
+        ))}
+      {!isStreaming && !childTag && effectiveOpinionReceipt && (
+        <AuthorOpinionReceiptPill receipt={effectiveOpinionReceipt} />
+      )}
+      {!proseOnly && isStreaming && message.streamingToolName && (
         <div className="agent-tool-call-badge agent-tool-call-badge--live" role="status">
-          <span className="material-symbols-outlined agent-tool-call-live-icon" aria-hidden="true">
-            progress_activity
-          </span>
+          <StatusIndicator status="running" />
           {t('agent.toolCalling', { name: toolLabel(message.streamingToolName, t) })}
           {bridgeLaneActive && !childTag ? (
             <span className="agent-tool-call-bridge-chip" title={t('agent.bridgeToolBadgeTitle')}>
@@ -685,18 +1338,19 @@ function AgentMessageItemImpl({ message, isLatest, canTruncateFrom, onTruncateFr
           ) : null}
         </div>
       )}
-      {/* R2 #9：结果卡已落地的调用徽标隐去（徽标 = 执行中指示，卡片 = 完成态）。 */}
-      {message.toolCalls
-        ?.filter((tc) => !resolvedToolCallIds?.has(tc.id))
-        .map((tc) => {
-        const { icon } = toolPresentation(tc.name);
-        return (
-          <div key={tc.id} className="agent-tool-call-badge">
-            <span className="material-symbols-outlined">{icon}</span>
-            {toolLabel(tc.name, t)}
-          </div>
-        );
-      })}
+      {!proseOnly &&
+        message.toolCalls
+          ?.filter((tc) => !resolvedToolCallIds?.has(tc.id))
+          .map((tc) => {
+            const { icon } = toolPresentation(tc.name);
+            return (
+              <div key={tc.id} className="agent-tool-call-badge">
+                <AgentFluentIcon name={icon} />
+                {toolLabel(tc.name, t)}
+              </div>
+            );
+          })}
+      <MessageMetaLine info={assistantInfo} actions={assistantActions} />
     </div>
   );
 }

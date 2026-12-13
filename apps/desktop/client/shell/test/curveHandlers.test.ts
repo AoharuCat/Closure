@@ -7,18 +7,24 @@
  * + B1 partial-merge（add_curve 已存在角色不填 defaults 覆盖）trust boundary。
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+vi.mock('../main/db/index', () => ({
+  closeDb: () => undefined,
+  getDb: () => {
+    throw new Error('pure projection test has no DB');
+  },
+}));
 
 // loadProject / onFieldEdited are imported dynamically inside the handler; mock at top level and
 // control per-test via vi.mocked. Default loadProject = a valid project doc with NO curve fields
 // （absent -> fresh base 是正确基底）。Default onFieldEdited = no-op spy（autoApply 路径用）。
-vi.mock('@orison/desktop-local-bff', () => ({
+vi.mock('../main/sync', () => ({
   loadProject: vi.fn(() => ({ meta: { name: 'P' }, storyboard: { shots: [] } })),
   onFieldEdited: vi.fn(() => ({ syncEvent: { id: 'evt' }, staleFields: [] })),
 }));
 
 vi.mock('../main/logger', () => ({ getLogger: () => ({ warn: vi.fn() }) }));
 
-import { loadProject, onFieldEdited } from '@orison/desktop-local-bff';
+import { loadProject, onFieldEdited } from '../main/sync';
 import {
   growthCurveUpdateHandler,
   pacingCurveUpdateHandler,
@@ -75,7 +81,9 @@ describe('growthCurveUpdateHandler (Story 8.5 R1，non-autoApply field_patch 路
   });
 
   it('合法 add_curve（absent 基底）→ 投影 schema-valid → 产 field_patch（field growth_curve，array canonical）', async () => {
-    const res = await growthCurveUpdateHandler(ctx({ actions: [{ op: 'add_curve', curve: NEW_CURVE }] }));
+    const res = await growthCurveUpdateHandler(
+      ctx({ actions: [{ op: 'add_curve', curve: NEW_CURVE }] }),
+    );
 
     expect(res.metadata).toBeDefined();
     expect(res.metadata?.type).toBe('field_patch');
@@ -89,7 +97,9 @@ describe('growthCurveUpdateHandler (Story 8.5 R1，non-autoApply field_patch 路
 
   it('add_curve 缺 defaulted 字段 → parse 填 defaults（turning_points/regressions/linked_episode_ids）', async () => {
     const res = await growthCurveUpdateHandler(
-      ctx({ actions: [{ op: 'add_curve', curve: { character_id: 'char-2', start_state: '起点' } }] }),
+      ctx({
+        actions: [{ op: 'add_curve', curve: { character_id: 'char-2', start_state: '起点' } }],
+      }),
     );
     const data = res.metadata?.data as any;
     expect(data[0].turning_points).toEqual([]);
@@ -112,7 +122,14 @@ describe('growthCurveUpdateHandler (Story 8.5 R1，non-autoApply field_patch 路
     } as any);
     // 只显式改 desire——不携 turning_points/regressions（growthCurveWriteSchema optional 不填 default）。
     const res = await growthCurveUpdateHandler(
-      ctx({ actions: [{ op: 'add_curve', curve: { character_id: 'char-lin', start_state: '旧起点', desire: '新欲望' } }] }),
+      ctx({
+        actions: [
+          {
+            op: 'add_curve',
+            curve: { character_id: 'char-lin', start_state: '旧起点', desire: '新欲望' },
+          },
+        ],
+      }),
     );
     const data = res.metadata?.data as any;
     expect(data).toHaveLength(1);
@@ -127,7 +144,9 @@ describe('growthCurveUpdateHandler (Story 8.5 R1，non-autoApply field_patch 路
       growth_curve: { character_id: 'char-old', start_state: '旧单条形态' }, // 旧 yaml 单条对象
     } as any);
     const res = await growthCurveUpdateHandler(
-      ctx({ actions: [{ op: 'add_curve', curve: { character_id: 'char-new', start_state: '新角色' } }] }),
+      ctx({
+        actions: [{ op: 'add_curve', curve: { character_id: 'char-new', start_state: '新角色' } }],
+      }),
     );
     const data = res.metadata?.data as any;
     expect(data).toHaveLength(2); // 单条包成数组 + 新增
@@ -137,11 +156,21 @@ describe('growthCurveUpdateHandler (Story 8.5 R1，non-autoApply field_patch 路
   it('update_curve 浅合并 patch + identity character_id 不可改（patch 内 character_id 被 omit strip）', async () => {
     vi.mocked(loadProject).mockReturnValue({
       ...ABSENT_DOC,
-      growth_curve: [{ character_id: 'char-lin', start_state: '旧起点', turning_points: [], regressions: [], linked_episode_ids: [] }],
+      growth_curve: [
+        {
+          character_id: 'char-lin',
+          start_state: '旧起点',
+          turning_points: [],
+          regressions: [],
+          linked_episode_ids: [],
+        },
+      ],
     } as any);
     const res = await growthCurveUpdateHandler(
       // patch schema omit character_id——zod 默认 strip 未知键，注入的 character_id 被剥。
-      ctx({ actions: [{ op: 'update_curve', character_id: 'char-lin', patch: { end_state: '新终点' } }] }),
+      ctx({
+        actions: [{ op: 'update_curve', character_id: 'char-lin', patch: { end_state: '新终点' } }],
+      }),
     );
     const data = res.metadata?.data as any;
     expect(data).toHaveLength(1);
@@ -152,13 +181,21 @@ describe('growthCurveUpdateHandler (Story 8.5 R1，non-autoApply field_patch 路
   it('remove_curve 不存在 character_id → 幂等跳过（仍产 envelope，data 不变）', async () => {
     vi.mocked(loadProject).mockReturnValue({
       ...ABSENT_DOC,
-      growth_curve: [{ character_id: 'char-lin', start_state: 's', turning_points: [], regressions: [], linked_episode_ids: [] }],
+      growth_curve: [
+        {
+          character_id: 'char-lin',
+          start_state: 's',
+          turning_points: [],
+          regressions: [],
+          linked_episode_ids: [],
+        },
+      ],
     } as any);
     const res = await growthCurveUpdateHandler(
       ctx({ actions: [{ op: 'remove_curve', character_id: 'ghost' }] }),
     );
     expect(res.metadata?.type).toBe('field_patch');
-    expect((res.metadata?.data as any[])).toHaveLength(1);
+    expect(res.metadata?.data as any[]).toHaveLength(1);
   });
 
   it('坏 action（add_curve 缺 character_id）→ schema 层拒 + surfaced，不产 field_patch', async () => {
@@ -178,7 +215,9 @@ describe('growthCurveUpdateHandler (Story 8.5 R1，non-autoApply field_patch 路
 
   it('corrupt growth_curve（字段为 string）→ 拒绝 update（防 action:set 覆盖不可读数据）', async () => {
     vi.mocked(loadProject).mockReturnValue({ ...ABSENT_DOC, growth_curve: 'not-an-object' } as any);
-    const res = await growthCurveUpdateHandler(ctx({ actions: [{ op: 'add_curve', curve: NEW_CURVE }] }));
+    const res = await growthCurveUpdateHandler(
+      ctx({ actions: [{ op: 'add_curve', curve: NEW_CURVE }] }),
+    );
     expect(res.metadata?.type).toBeUndefined();
     expect(res.output).toContain('被拒');
     expect(res.output).toContain('形态坏');
@@ -186,7 +225,9 @@ describe('growthCurveUpdateHandler (Story 8.5 R1，non-autoApply field_patch 路
 
   it('loadProject 返 null（整文档 corrupt/missing）→ 拒绝 update（跨字段污染防护）', async () => {
     vi.mocked(loadProject).mockReturnValue(null);
-    const res = await growthCurveUpdateHandler(ctx({ actions: [{ op: 'add_curve', curve: NEW_CURVE }] }));
+    const res = await growthCurveUpdateHandler(
+      ctx({ actions: [{ op: 'add_curve', curve: NEW_CURVE }] }),
+    );
     expect(res.metadata).toBeUndefined();
     expect(res.output).toContain('无法读取');
   });
@@ -197,12 +238,20 @@ describe('growthCurveUpdateHandler (Story 8.5 R1，non-autoApply field_patch 路
     vi.mocked(loadProject).mockReturnValue({
       ...ABSENT_DOC,
       growth_curve: [
-        { character_id: 'char-good', start_state: '好弧', turning_points: [], regressions: [], linked_episode_ids: [] },
+        {
+          character_id: 'char-good',
+          start_state: '好弧',
+          turning_points: [],
+          regressions: [],
+          linked_episode_ids: [],
+        },
         { character_id: 'char-bad' }, // 缺 start_state → 坏条目
       ],
     } as any);
     const res = await growthCurveUpdateHandler(
-      ctx({ actions: [{ op: 'update_curve', character_id: 'char-good', patch: { desire: '新欲望' } }] }),
+      ctx({
+        actions: [{ op: 'update_curve', character_id: 'char-good', patch: { desire: '新欲望' } }],
+      }),
     );
     // 好弧照常服务编辑（非整字段 corrupt 拒）。
     expect(res.metadata?.type).toBe('field_patch');
@@ -220,7 +269,9 @@ describe('growthCurveUpdateHandler (Story 8.5 R1，non-autoApply field_patch 路
       ...ABSENT_DOC,
       growth_curve: [{ character_id: 'char-bad' }, 'garbage'],
     } as any);
-    const res = await growthCurveUpdateHandler(ctx({ actions: [{ op: 'add_curve', curve: NEW_CURVE }] }));
+    const res = await growthCurveUpdateHandler(
+      ctx({ actions: [{ op: 'add_curve', curve: NEW_CURVE }] }),
+    );
     expect(res.metadata?.type).toBeUndefined();
     expect(res.output).toContain('被拒');
     expect(res.output).toContain('2 条坏形态');
@@ -235,7 +286,9 @@ describe('growthCurveUpdateHandler (Story 8.5 R1，non-autoApply field_patch 路
       },
     } as any);
     const res = await growthCurveUpdateHandler(
-      ctx({ actions: [{ op: 'add_curve', curve: { character_id: 'char-new', start_state: '新角色' } }] }),
+      ctx({
+        actions: [{ op: 'add_curve', curve: { character_id: 'char-new', start_state: '新角色' } }],
+      }),
     );
     expect(res.metadata?.type).toBe('field_patch');
     const data = res.metadata?.data as any;
@@ -244,21 +297,27 @@ describe('growthCurveUpdateHandler (Story 8.5 R1，non-autoApply field_patch 路
     expect(res.metadata?.droppedBadCurveCount).toBe(1);
   });
 
-  it('autoApply 路径同样透出坏条目提示（droppedBadCurves 随落盘摘要可见）', async () => {
-    vi.mocked(loadProject).mockReturnValue({
-      ...ABSENT_DOC,
-      growth_curve: [
-        { character_id: 'char-good', start_state: '好弧' },
-        { character_id: 'char-bad' },
-      ],
-    } as any);
-    const res = await growthCurveUpdateHandler(
-      ctx({ autoApply: true, actions: [{ op: 'update_curve', character_id: 'char-good', patch: { desire: '新' } }] }),
-    );
-    expect(onFieldEdited).toHaveBeenCalledTimes(1);
-    expect(res.metadata?.applied).toBe(true);
-    expect(res.output).toContain('1 条坏形态条目未读入');
-    expect(res.metadata?.droppedBadCurveCount).toBe(1);
+  it('growthCurveUpdateHandler: model flags and claimed authority never grant a formal write', async () => {
+    const res = await growthCurveUpdateHandler({
+      params: {
+        ...{ actions: [{ op: 'add_curve', curve: NEW_CURVE }] },
+        autoApply: true,
+        selfReviewConfirmed: true,
+        source: 'user',
+        workbenchAuthority: { state: 'execution' },
+      },
+      projectDir: '/proj',
+      sessionId: 's1',
+      abort: new AbortController().signal,
+    });
+    expect(onFieldEdited).not.toHaveBeenCalled();
+    expect(res.metadata).toMatchObject({
+      ok: false,
+      applied: false,
+      type: 'workbench-effect-refused',
+    });
+    expect(res.metadata?.type).not.toBe('field_patch');
+    expect(res.effectEvidence).toBeUndefined();
   });
 
   // ── CR-008（8.5 BMad CR）：params null/undefined 头部归一守卫（never-throws 契约）。──
@@ -282,42 +341,12 @@ describe('growthCurveUpdateHandler autoApply (Story 8.5 — auto 档直落)', ()
     vi.mocked(onFieldEdited).mockReturnValue(onFieldEditedOk());
   });
 
-  it('autoApply=true → 调 onFieldEdited（source=agent，canonical array）→ 返 applied metadata（非 field_patch）', async () => {
-    const res = await growthCurveUpdateHandler(
-      ctx({ autoApply: true, actions: [{ op: 'add_curve', curve: NEW_CURVE }] }),
-    );
-
-    expect(onFieldEdited).toHaveBeenCalledTimes(1);
-    const [pDir, field, data, options] = vi.mocked(onFieldEdited).mock.calls[0];
-    expect(pDir).toBe('/proj');
-    expect(field).toBe('growth_curve');
-    expect(Array.isArray(data)).toBe(true);
-    expect((data as any[])).toHaveLength(1);
-    expect((options as { source?: string }).source).toBe('agent');
-    expect(typeof (options as { reason?: string }).reason).toBe('string');
-
-    expect(res.metadata).toMatchObject({ ok: true, applied: true, curveCount: 1 });
-    expect(res.metadata?.type).toBeUndefined(); // 非 field_patch
-    expect(res.output).toContain('角色成长弧已生效');
-    expect(res.output).toContain('已写入项目设定');
-  });
-
   it('autoApply 缺省 false → 不调 onFieldEdited，走 field_patch envelope（suggest 档主路径）', async () => {
-    const res = await growthCurveUpdateHandler(ctx({ actions: [{ op: 'add_curve', curve: NEW_CURVE }] }));
+    const res = await growthCurveUpdateHandler(
+      ctx({ actions: [{ op: 'add_curve', curve: NEW_CURVE }] }),
+    );
     expect(onFieldEdited).not.toHaveBeenCalled();
     expect(res.metadata?.type).toBe('field_patch');
-  });
-
-  it('graceful：onFieldEdited 抛错（locked field / save fail）→ 不破 handler，返失败提示', async () => {
-    vi.mocked(onFieldEdited).mockImplementation(() => {
-      throw new Error('Field growth_curve is locked and cannot be edited');
-    });
-    const res = await growthCurveUpdateHandler(
-      ctx({ autoApply: true, actions: [{ op: 'add_curve', curve: NEW_CURVE }] }),
-    );
-    expect(res.metadata?.applied).toBeUndefined();
-    expect(res.output).toContain('自动生效失败');
-    expect(res.output).toContain('locked');
   });
 });
 
@@ -330,7 +359,9 @@ describe('pacingCurveUpdateHandler (Story 8.5 R1，mirror emotion_curve_update)'
 
   it('absent 基底 add_point → fresh curve（unit episode）+ 产 field_patch（field pacing_curve）', async () => {
     const res = await pacingCurveUpdateHandler(
-      ctx({ actions: [{ op: 'add_point', point: { refId: 'ep-3', intensity: 7, note: '审判日开庭' } }] }),
+      ctx({
+        actions: [{ op: 'add_point', point: { refId: 'ep-3', intensity: 7, note: '审判日开庭' } }],
+      }),
     );
 
     expect(res.metadata?.type).toBe('field_patch');
@@ -379,7 +410,10 @@ describe('pacingCurveUpdateHandler (Story 8.5 R1，mirror emotion_curve_update)'
   });
 
   it('corrupt pacing_curve → 拒绝 update（不投影到 fresh curve）', async () => {
-    vi.mocked(loadProject).mockReturnValue({ ...ABSENT_DOC, pacing_curve: { points: 'nope' } } as any);
+    vi.mocked(loadProject).mockReturnValue({
+      ...ABSENT_DOC,
+      pacing_curve: { points: 'nope' },
+    } as any);
     const res = await pacingCurveUpdateHandler(
       ctx({ actions: [{ op: 'add_point', point: { refId: 'ep-1', intensity: 5 } }] }),
     );
@@ -387,16 +421,26 @@ describe('pacingCurveUpdateHandler (Story 8.5 R1，mirror emotion_curve_update)'
     expect(res.output).toContain('被拒');
   });
 
-  it('autoApply=true → onFieldEdited（pacing_curve，source=agent）→ applied metadata；缺省不调', async () => {
-    const res = await pacingCurveUpdateHandler(
-      ctx({ autoApply: true, actions: [{ op: 'add_point', point: { refId: 'ep-2', intensity: 6 } }] }),
-    );
-    expect(onFieldEdited).toHaveBeenCalledTimes(1);
-    const [, field, data, options] = vi.mocked(onFieldEdited).mock.calls[0];
-    expect(field).toBe('pacing_curve');
-    expect((data as any).points).toHaveLength(1);
-    expect((options as { source?: string }).source).toBe('agent');
-    expect(res.metadata).toMatchObject({ ok: true, applied: true, pointCount: 1 });
-    expect(res.metadata?.type).toBeUndefined();
+  it('pacingCurveUpdateHandler: model flags and claimed authority never grant a formal write', async () => {
+    const res = await pacingCurveUpdateHandler({
+      params: {
+        ...{ actions: [{ op: 'add_point', point: { refId: 'ep-2', intensity: 6 } }] },
+        autoApply: true,
+        selfReviewConfirmed: true,
+        source: 'user',
+        workbenchAuthority: { state: 'execution' },
+      },
+      projectDir: '/proj',
+      sessionId: 's1',
+      abort: new AbortController().signal,
+    });
+    expect(onFieldEdited).not.toHaveBeenCalled();
+    expect(res.metadata).toMatchObject({
+      ok: false,
+      applied: false,
+      type: 'workbench-effect-refused',
+    });
+    expect(res.metadata?.type).not.toBe('field_patch');
+    expect(res.effectEvidence).toBeUndefined();
   });
 });

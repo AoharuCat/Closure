@@ -8,9 +8,9 @@ import { useAppStore } from '../src/shared/store/appStore';
 
 describe('agent state reset on project switch', () => {
   beforeEach(() => {
-    (window as any).orisonDesktop = {
-      abortAgentRun: vi.fn(),
-      loadProjectDocument: vi.fn().mockResolvedValue(null),
+    (window as any).closureDesktop = {
+      agent: { abortAgentRun: vi.fn() },
+      project: { loadProjectDocument: vi.fn().mockResolvedValue(null) },
     };
     useAppStore.setState({
       currentProject: null,
@@ -35,7 +35,11 @@ describe('agent state reset on project switch', () => {
     useAppStore.setState({
       agentSessionId: 'session-A',
       agentMessages: [{ id: 'm1', role: 'user', content: 'hi', createdAt: 1 }],
-      pendingDiffsBySession: { 'sess-a': [{ kind: 'chapter', id: 'd1', toolId: 'chapter_write', fileName: 'c1.md', content: 'x' }] },
+      pendingDiffsBySession: {
+        'sess-a': [
+          { kind: 'chapter', id: 'd1', toolId: 'chapter_write', fileName: 'c1.md', content: 'x' },
+        ],
+      },
       pendingToolConfirmBySession: { 'sess-a': { callId: 'c1', name: 'write_file', input: {} } },
     } as any);
 
@@ -50,6 +54,6 @@ describe('agent state reset on project switch', () => {
     expect(s.pendingDiffsBySession).toEqual({});
     expect(s.pendingToolConfirmBySession).toEqual({});
     // A running stream, if any, is aborted on switch.
-    expect((window as any).orisonDesktop.abortAgentRun).toBeDefined();
+    expect((window as any).closureDesktop.agent.abortAgentRun).toBeDefined();
   });
 });

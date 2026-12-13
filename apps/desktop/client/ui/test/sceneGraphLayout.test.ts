@@ -13,8 +13,17 @@
  * (never repo-root npx vitest — jsdom env lost — testing-discipline)
  */
 import { describe, expect, it } from 'vitest';
-import { sceneGraphSchema, type SceneGraph, type SceneNodeRole, type LineTopologyRole } from '@orison/shared-contracts';
-import { deriveReadIndexByNode, isSceneGraphLike, orderLinesByPriority } from '../src/features/structure/layout';
+import {
+  sceneGraphSchema,
+  type SceneGraph,
+  type SceneNodeRole,
+  type LineTopologyRole,
+} from '@closure/shared-contracts';
+import {
+  deriveReadIndexByNode,
+  isSceneGraphLike,
+  orderLinesByPriority,
+} from '../src/features/structure/layout';
 import {
   deriveWorkbenchLayout,
   episodeTrackCountOf,
@@ -30,13 +39,23 @@ function parseGraph(raw: unknown): SceneGraph {
 // episode 池夹具单源（曾与 volumeBands.test 逐字节复制——CR 组 1 测试卫生抽共享；
 // 含 legacy episodeId 兼容）。
 
-const causal = (id: string, from: string, to: string) => ({ id, from, to, type: 'CAUSAL' as const });
-const suspense = (id: string, from: string, to: string) => ({ id, from, to, type: 'SUSPENSE' as const });
+const causal = (id: string, from: string, to: string) => ({
+  id,
+  from,
+  to,
+  type: 'CAUSAL' as const,
+});
+const suspense = (id: string, from: string, to: string) => ({
+  id,
+  from,
+  to,
+  type: 'SUSPENSE' as const,
+});
 
 const line = (id: string, name: string, topology_role: LineTopologyRole = 'converging') => ({
   id,
   name,
-  topology_role
+  topology_role,
 });
 
 /** 场景简写：归属章 = 列语义（storyTime 只参与桶内故事时序排序）。 */
@@ -44,7 +63,7 @@ const node = (
   id: string,
   lineTags: string[],
   chapter: number,
-  opts: { pos?: number; storyTime?: number; role?: SceneNodeRole } = {}
+  opts: { pos?: number; storyTime?: number; role?: SceneNodeRole } = {},
 ) => ({
   id,
   lineTags,
@@ -87,22 +106,34 @@ describe('causal mirror: empty graph', () => {
 // ─────────────────────────────────────────────────────────────────────────────
 describe('causal mirror: card placement on the chapter axis', () => {
   it('single scene → one card carrying role, keyed by its chapter', () => {
-    const wb = derive(parseGraph({
-      nodes: [node('s1', ['l1'], 1, { role: 'core-anchor', storyTime: 4 })],
-      lines: [line('l1', '主线')]
-    }));
+    const wb = derive(
+      parseGraph({
+        nodes: [node('s1', ['l1'], 1, { role: 'core-anchor', storyTime: 4 })],
+        lines: [line('l1', '主线')],
+      }),
+    );
     expect(wb.rows).toEqual([{ lineId: 'l1', name: '主线' }]);
     expect(wb.causalSlots.get('l1|1')).toEqual([
       // multiline 单线恒 false（T26 ②：valid lineTags 数 >1 才真——运行时恒写入）。
-      { nodeId: 's1', lineId: 'l1', colValue: 1, role: 'core-anchor', title: undefined, subIndex: 0, multiline: false },
+      {
+        nodeId: 's1',
+        lineId: 'l1',
+        colValue: 1,
+        role: 'core-anchor',
+        title: undefined,
+        subIndex: 0,
+        multiline: false,
+      },
     ]);
   });
 
   it('multi-line node emits one card per valid lineTag (all subIndex 0 in their own buckets)', () => {
-    const wb = derive(parseGraph({
-      nodes: [node('s1', ['l1', 'l2'], 1)],
-      lines: [line('l1', '主线'), line('l2', '副线', 'parallel-worldview')]
-    }));
+    const wb = derive(
+      parseGraph({
+        nodes: [node('s1', ['l1', 'l2'], 1)],
+        lines: [line('l1', '主线'), line('l2', '副线', 'parallel-worldview')],
+      }),
+    );
     const l1 = wb.causalSlots.get('l1|1')!;
     const l2 = wb.causalSlots.get('l2|1')!;
     expect(l1).toHaveLength(1);
@@ -116,11 +147,23 @@ describe('causal mirror: card placement on the chapter axis', () => {
       nodes: [
         // spans e0..e2 的跨章场景。
         {
-          id: 's_span', lineTags: ['l1'], storyTime: 1, role: 'normal',
+          id: 's_span',
+          lineTags: ['l1'],
+          storyTime: 1,
+          role: 'normal',
           presentationOrder: { chapter: 0, pos: 0 },
-          presentationSpans: [{ episodeId: 'e0', pos: 0 }, { episodeId: 'e2', pos: 1 }],
+          presentationSpans: [
+            { episodeId: 'e0', pos: 0 },
+            { episodeId: 'e2', pos: 1 },
+          ],
         },
-        { id: 's_next', lineTags: ['l1'], storyTime: 2, role: 'normal', presentationOrder: { chapter: 3, pos: 0 } },
+        {
+          id: 's_next',
+          lineTags: ['l1'],
+          storyTime: 2,
+          role: 'normal',
+          presentationOrder: { chapter: 3, pos: 0 },
+        },
       ],
       lines: [line('l1', '主线')],
     });
@@ -147,7 +190,7 @@ describe('causal mirror: bucket collision ordered by story chronology', () => {
         node('s_mid', ['l1'], 1, { storyTime: 5 }),
         node('s_other_ch', ['l1'], 2, { storyTime: 0 }),
       ],
-      lines: [line('l1', '主线')]
+      lines: [line('l1', '主线')],
     });
     const wb = derive(g);
     const bucket = wb.causalSlots.get('l1|1')!;
@@ -160,7 +203,7 @@ describe('causal mirror: bucket collision ordered by story chronology', () => {
   it('same storyTime tie falls back to original array order', () => {
     const g = parseGraph({
       nodes: [node('s1', ['l1'], 1), node('s2', ['l1'], 1)],
-      lines: [line('l1', '主线')]
+      lines: [line('l1', '主线')],
     });
     const wb = derive(g);
     expect(wb.causalSlots.get('l1|1')!.map((c) => c.nodeId)).toEqual(['s1', 's2']);
@@ -178,13 +221,13 @@ describe('lane ordering (shared by both zones)', () => {
         line('l_conv_b', '汇聚B', 'converging'),
         line('l_main', '主线', 'converging'),
         line('l_conv_a', '汇聚A', 'converging'),
-        line('l_mesh', '网状', 'parallel-worldview')
-      ]
+        line('l_mesh', '网状', 'parallel-worldview'),
+      ],
     });
     const g2 = parseGraph({
       lines: (parsed.lines as { is_main_thread?: boolean }[]).map((l) =>
-        l.id === 'l_main' ? { ...l, is_main_thread: true } : l
-      )
+        l.id === 'l_main' ? { ...l, is_main_thread: true } : l,
+      ),
     });
     const rows = deriveWorkbenchLayout(g2, undefined).rows.map((r) => r.lineId);
     expect(rows).toEqual(['l_main', 'l_conv_b', 'l_conv_a', 'l_mesh', 'l_side']);
@@ -197,8 +240,8 @@ describe('lane ordering (shared by both zones)', () => {
         line('l_if', 'i', 'if-branch'),
         line('l_off', 'o', 'offline'),
         line('l_mesh', 'm', 'parallel-worldview'),
-        line('l_conv', 'c', 'converging')
-      ]
+        line('l_conv', 'c', 'converging'),
+      ],
     });
     const rows = deriveWorkbenchLayout(g, undefined).rows.map((r) => r.lineId);
     expect(rows).toEqual(['l_conv', 'l_mesh', 'l_off', 'l_if', 'l_side']);
@@ -210,10 +253,12 @@ describe('lane ordering (shared by both zones)', () => {
 // ─────────────────────────────────────────────────────────────────────────────
 describe('causal mirror: dangling tolerance', () => {
   it('drops cards whose lineTag resolves to no line, keeps resolvable ones', () => {
-    const wb = derive(parseGraph({
-      nodes: [node('s1', ['l1', 'ghost'], 1)],
-      lines: [line('l1', '主线')]
-    }));
+    const wb = derive(
+      parseGraph({
+        nodes: [node('s1', ['l1', 'ghost'], 1)],
+        lines: [line('l1', '主线')],
+      }),
+    );
     expect(wb.causalSlots.size).toBe(1);
     expect(wb.causalSlots.get('l1|1')).toHaveLength(1);
   });
@@ -221,7 +266,13 @@ describe('causal mirror: dangling tolerance', () => {
   it('never throws when every lineTag is dangling; chapterless scenes only hit pending', () => {
     const g = parseGraph({
       nodes: [
-        { id: 's1', lineTags: ['ghost1', 'ghost2'], storyTime: 1, role: 'normal', presentationOrder: { chapter: 42, pos: 0 } },
+        {
+          id: 's1',
+          lineTags: ['ghost1', 'ghost2'],
+          storyTime: 1,
+          role: 'normal',
+          presentationOrder: { chapter: 42, pos: 0 },
+        },
       ],
       lines: [],
     });
@@ -239,7 +290,7 @@ describe('causal mirror: dangling tolerance', () => {
         causal('e_orphan', 's1', 's_orphan'),
         causal('e_ok', 's1', 's1'),
       ],
-      lines: [line('l1', '主线')]
+      lines: [line('l1', '主线')],
     });
     const wb = derive(g);
     expect(wb.edges.map((e) => e.edgeId)).toEqual(['e_ok']);
@@ -249,7 +300,7 @@ describe('causal mirror: dangling tolerance', () => {
     const g = parseGraph({
       nodes: [node('s1', ['l1'], 1), node('s2', ['l1'], 2)],
       edges: [causal('e1', 's1', 's2'), suspense('e2', 's1', 's2')],
-      lines: [line('l1', '主线')]
+      lines: [line('l1', '主线')],
     });
     expect(derive(g).edges.map((e) => [e.edgeId, e.type])).toEqual([
       ['e1', 'CAUSAL'],
@@ -261,7 +312,7 @@ describe('causal mirror: dangling tolerance', () => {
     const g = parseGraph({
       nodes: [node('s1', ['l1'], 1)],
       edges: [causal('e_self', 's1', 's1')],
-      lines: [line('l1', '主线')]
+      lines: [line('l1', '主线')],
     });
     const wb = derive(g);
     expect(wb.edges).toHaveLength(1);
@@ -271,9 +322,17 @@ describe('causal mirror: dangling tolerance', () => {
   it('待编排场景的端点走哨兵列（关联线 anchoring 的 pending 镜像前提）', () => {
     const g = parseGraph({
       // 章 42 无对应 episode（池显式给空——裁剪池会把它解析成真章）→ pending。
-      nodes: [{ id: 's1', lineTags: ['l1'], storyTime: 1, role: 'normal', presentationOrder: { chapter: 42, pos: 0 } }],
+      nodes: [
+        {
+          id: 's1',
+          lineTags: ['l1'],
+          storyTime: 1,
+          role: 'normal',
+          presentationOrder: { chapter: 42, pos: 0 },
+        },
+      ],
       edges: [],
-      lines: [line('l1', '主线')]
+      lines: [line('l1', '主线')],
     });
     const wb = deriveWorkbenchLayout(g, []);
     expect(wb.primaryCellByNode.get('s1')).toMatchObject({
@@ -292,7 +351,7 @@ describe('primaryCellByNode lookup maps (CR-004 carry-over)', () => {
   it('maps each node to its first VALID lineTag cell', () => {
     const g = parseGraph({
       nodes: [node('s1', ['ghost', 'l_main'], 1)],
-      lines: [line('l_main', '主线'), line('l_side', '副线', 'side')]
+      lines: [line('l_main', '主线'), line('l_side', '副线', 'side')],
     });
     expect(derive(g).primaryCellByNode.get('s1')).toMatchObject({ lineId: 'l_main' });
   });
@@ -304,7 +363,7 @@ describe('primaryCellByNode lookup maps (CR-004 carry-over)', () => {
         node('s_slow', ['l1'], 1, { storyTime: 9 }),
         node('s_fast', ['l1'], 1, { storyTime: 1 }),
       ],
-      lines: [line('l1', '主线')]
+      lines: [line('l1', '主线')],
     });
     const wb = derive(g);
     expect(wb.primaryCellByNode.get('s_slow')?.subIndex).toBe(1);
@@ -319,7 +378,7 @@ describe('duplicate lineTags deduped (CR-010)', () => {
   it('emits ONE card per (node, unique lineTag)', () => {
     const g = parseGraph({
       nodes: [node('s1', ['l1', 'l1'], 1)],
-      lines: [line('l1', '主线')]
+      lines: [line('l1', '主线')],
     });
     const wb = derive(g);
     expect(wb.causalSlots.get('l1|1')).toHaveLength(1);
@@ -329,7 +388,7 @@ describe('duplicate lineTags deduped (CR-010)', () => {
   it('dedupes per-tag across a multi-tag node', () => {
     const g = parseGraph({
       nodes: [node('s1', ['l_main', 'l_main', 'l_side', 'l_side'], 1)],
-      lines: [line('l_main', '主线'), line('l_side', '副线', 'side')]
+      lines: [line('l_main', '主线'), line('l_side', '副线', 'side')],
     });
     const cards = [...derive(g).causalSlots.values()].flat();
     expect(cards).toHaveLength(2);
@@ -344,7 +403,7 @@ describe('pure-function invariants + track-count single source', () => {
     const g = parseGraph({
       nodes: [node('s1', ['l1', 'l2'], 1), node('s2', ['l1'], 1, { storyTime: 2 })],
       edges: [causal('e1', 's1', 's2')],
-      lines: [line('l1', '主线'), line('l2', '副线', 'side')]
+      lines: [line('l1', '主线'), line('l2', '副线', 'side')],
     });
     const snapshotA = JSON.stringify(mapSnap(derive(g)));
     const snapshotB = JSON.stringify(mapSnap(derive(g)));
@@ -355,7 +414,7 @@ describe('pure-function invariants + track-count single source', () => {
     const g = parseGraph({
       nodes: [node('s1', ['l1'], 1), node('s2', ['l1'], 2)],
       edges: [causal('e1', 's1', 's2')],
-      lines: [line('l1', '主线')]
+      lines: [line('l1', '主线')],
     });
     const snapshot = JSON.parse(JSON.stringify(g)) as typeof g;
     derive(g);
@@ -404,11 +463,29 @@ describe('layout.ts retained helpers', () => {
   it('deriveReadIndexByNode: global ordinal by (chapter,pos) stable order', () => {
     const g = parseGraph({
       nodes: [
-        { id: 'a', lineTags: ['l1'], storyTime: 3, role: 'normal', presentationOrder: { chapter: 1, pos: 0 } },
-        { id: 'b', lineTags: ['l1'], storyTime: 1, role: 'normal', presentationOrder: { chapter: 0, pos: 1 } },
-        { id: 'c', lineTags: ['l1'], storyTime: 2, role: 'normal', presentationOrder: { chapter: 0, pos: 0 } },
+        {
+          id: 'a',
+          lineTags: ['l1'],
+          storyTime: 3,
+          role: 'normal',
+          presentationOrder: { chapter: 1, pos: 0 },
+        },
+        {
+          id: 'b',
+          lineTags: ['l1'],
+          storyTime: 1,
+          role: 'normal',
+          presentationOrder: { chapter: 0, pos: 1 },
+        },
+        {
+          id: 'c',
+          lineTags: ['l1'],
+          storyTime: 2,
+          role: 'normal',
+          presentationOrder: { chapter: 0, pos: 0 },
+        },
       ],
-      lines: [line('l1', '主线')]
+      lines: [line('l1', '主线')],
     });
     const m = deriveReadIndexByNode(g.nodes);
     expect(m.get('c')).toBe(0); // ch0/pos0

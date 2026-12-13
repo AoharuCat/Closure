@@ -1,65 +1,104 @@
-import { useRef, useEffect } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useConfirmStore } from '../store/confirmStore';
 import { useAppStore } from '../store/appStore';
 import { useI18n } from '../i18n/useI18n';
+import {
+  Button,
+  Dialog,
+  DialogActions,
+  DialogBody,
+  DialogContent,
+  DialogTitle,
+  Field,
+  Radio,
+  RadioGroup,
+  useId,
+} from '@fluentui/react-components';
+import { DangerButton, DialogSurface } from './fluent/overlays';
+import { useDialogMotion } from './settings/useDialogMotion';
+import { useModalStackRegistration } from '../store/modalStackStore';
 
 export function ConfirmDialog() {
-  const confirmOpen = useConfirmStore((s) => s.confirmOpen);
+  const open = useConfirmStore((s) => s.confirmOpen);
   const options = useConfirmStore((s) => s.confirmOptions);
-  const resolveConfirm = useConfirmStore((s) => s.resolveConfirm);
-  const resolvedLocale = useAppStore((s) => s.resolvedLocale);
-  const { t } = useI18n(resolvedLocale);
-  const dialogRef = useRef<HTMLDivElement>(null);
+  const lastOptions = useRef(options);
+  if (options) lastOptions.current = options;
+  const visibleOptions = options ?? lastOptions.current;
+  const resolve = useConfirmStore((s) => s.resolveConfirm);
+  const locale = useAppStore((s) => s.resolvedLocale);
+  const { t } = useI18n(locale);
+  const titleId = useId('confirm-title');
+  const descriptionId = useId('confirm-description');
+  const ConfirmButton = visibleOptions?.variant === 'danger' ? DangerButton : Button;
+  const dialogOpen = open && !!options;
+  const motion = useDialogMotion(dialogOpen);
+  const [selectedChoice, setSelectedChoice] = useState<string>('');
+  useModalStackRegistration('confirm-dialog', dialogOpen, 'confirm');
 
   useEffect(() => {
-    if (!confirmOpen) return;
-    dialogRef.current?.focus();
-    const handler = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') resolveConfirm(false);
-    };
-    document.addEventListener('keydown', handler);
-    return () => document.removeEventListener('keydown', handler);
-  }, [confirmOpen, resolveConfirm]);
+    if (!open || !options?.choice) {
+      setSelectedChoice('');
+      return;
+    }
+    setSelectedChoice(options.choice.defaultValue);
+  }, [open, options]);
 
-  if (!confirmOpen || !options) return null;
-
-  const isDanger = options.variant === 'danger';
+  const activeChoice = visibleOptions?.choice
+    ? visibleOptions.choice.options.some((opt) => opt.value === selectedChoice)
+      ? selectedChoice
+      : visibleOptions.choice.defaultValue
+    : undefined;
 
   return (
-    <div
-      className="confirm-dialog-overlay"
-      role="alertdialog"
-      aria-modal="true"
-      aria-labelledby="confirm-dialog-title"
-      onClick={() => resolveConfirm(false)}
+    <Dialog
+      open={dialogOpen}
+      modalType="alert"
+      onOpenChange={(_, data) => {
+        if (!data.open) resolve(false);
+      }}
+      {...motion.dialog}
     >
-      <div
-        className="confirm-dialog"
-        ref={dialogRef}
-        tabIndex={-1}
-        onClick={(e) => e.stopPropagation()}
+      <DialogSurface
+        layer="confirm"
+        className="closure-global-dialog closure-global-dialog--sm closure-confirm-dialog"
+        aria-labelledby={titleId}
+        aria-describedby={descriptionId}
+        {...motion.surface}
       >
-        <h3 className="confirm-dialog-title" id="confirm-dialog-title">
-          {options.title}
-        </h3>
-        <p className="confirm-dialog-message">{options.message}</p>
-        <div className="confirm-dialog-actions">
-          <button
-            type="button"
-            className="confirm-dialog-btn"
-            onClick={() => resolveConfirm(false)}
+        <DialogBody>
+          <DialogTitle id={titleId}>{visibleOptions?.title}</DialogTitle>
+          <DialogContent
+            id={descriptionId}
+            className="closure-dialog-description"
+            style={visibleOptions?.preserveLineBreaks ? { whiteSpace: 'pre-line' } : undefined}
           >
-            {options.cancelLabel || t('common.cancel') || '取消'}
-          </button>
-          <button
-            type="button"
-            className={`confirm-dialog-btn${isDanger ? ' confirm-dialog-btn--danger' : ' confirm-dialog-btn--primary'}`}
-            onClick={() => resolveConfirm(true)}
-          >
-            {options.confirmLabel || t('common.confirm') || '确认'}
-          </button>
-        </div>
-      </div>
-    </div>
+            <div>{visibleOptions?.message}</div>
+            {visibleOptions?.choice && (
+              <Field label={visibleOptions.choice.label} style={{ marginTop: 12 }}>
+                <RadioGroup
+                  value={activeChoice}
+                  onChange={(_, data) => setSelectedChoice(data.value)}
+                >
+                  {visibleOptions.choice.options.map((opt) => (
+                    <Radio key={opt.value} value={opt.value} label={opt.label} />
+                  ))}
+                </RadioGroup>
+              </Field>
+            )}
+          </DialogContent>
+          <DialogActions>
+            <Button onClick={() => resolve(false)}>
+              {visibleOptions?.cancelLabel || t('common.cancel')}
+            </Button>
+            <ConfirmButton
+              appearance={visibleOptions?.variant === 'danger' ? 'secondary' : 'primary'}
+              onClick={() => resolve(true, activeChoice)}
+            >
+              {visibleOptions?.confirmLabel || t('common.confirm')}
+            </ConfirmButton>
+          </DialogActions>
+        </DialogBody>
+      </DialogSurface>
+    </Dialog>
   );
 }

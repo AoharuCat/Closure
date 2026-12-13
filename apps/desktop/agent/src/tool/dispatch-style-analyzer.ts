@@ -3,12 +3,11 @@ import path from 'node:path';
 import { z } from 'zod';
 import {
   applySettingMdActions,
-  computeStyleStats,
   normalizeSettingMdContent,
   parseStyleInputMessage,
-  renderStyleStatsBlock,
   type SettingMdAction,
-} from '@orison/shared-contracts';
+} from '@closure/shared-contracts';
+import { computeStyleStats, renderStyleStatsBlock } from '@closure/shared-contracts/agent-tools';
 import { defineTool } from './define';
 import { logger } from '../logger';
 import { getSession } from '../agent/session';
@@ -111,10 +110,10 @@ export interface StyleSourcePayload {
 export type StyleSourceExtraction =
   | { ok: true; payload: StyleSourcePayload }
   | {
-    ok: false;
-    reason: 'session-missing' | 'no-style-input' | 'empty-fragment';
-    message: string;
-  };
+      ok: false;
+      reason: 'session-missing' | 'no-style-input' | 'empty-fragment';
+      message: string;
+    };
 
 /**
  * 从会话历史机械提取风格片段载荷（D4：非文本引用——Leader 零转述）。
@@ -153,8 +152,8 @@ export function extractStyleSourcePayload(sessionId: string): StyleSourceExtract
     ok: false,
     reason: 'no-style-input',
     message:
-      '本对话里还没有作者提交的文风片段。先用 request_style_input 请作者在弹出的对话框里粘贴想模仿的小说片段'
-      + '（至少 300 字，可附备注），作者提交后再调用本工具分析。',
+      '本对话里还没有作者提交的文风片段。先用 request_style_input 请作者在弹出的对话框里粘贴想模仿的小说片段' +
+      '（至少 300 字，可附备注），作者提交后再调用本工具分析。',
   };
 }
 
@@ -228,11 +227,12 @@ export function injectStyleStatsBlock(cardBody: string, statsBlock: string): str
     if (firstSection) {
       const before = cardBody.slice(0, firstSection.start);
       const after = cardBody.slice(firstSection.start);
-      const sep = firstSection.start === 0 || before.endsWith('\n\n')
-        ? ''
-        : before.endsWith('\n')
-          ? '\n'
-          : '\n\n';
+      const sep =
+        firstSection.start === 0 || before.endsWith('\n\n')
+          ? ''
+          : before.endsWith('\n')
+            ? '\n'
+            : '\n\n';
       return `${before}${sep}${section}\n\n${after}`;
     }
     const h1 = findHeadingOutsideFence(cardBody, H1_HEADING_LINE_RE);
@@ -311,8 +311,6 @@ export function buildStyleCardActions(
   }
   const normalized = normalizeStyleCard(currentRaw);
   if (normalized.trim().length === 0) {
-    // CR-016：空文件无内容冲突——当无卡 create_file（覆盖一个空文件没有任何可丢失的内容，
-    // whole-file replace 反模式防线针对的是有内容的文档）。
     return {
       ok: true,
       created: true,
@@ -348,25 +346,17 @@ export function buildStyleCardActions(
 export const dispatchStyleAnalyzerTool = defineTool({
   id: 'dispatch_style_analyzer',
   description:
-    '把作者最近一次提交的文风片段样本交给专门的风格分析师做深度分析：分析师通读原文做九遍扫描'
-    + '（叙述者人格、句法节奏、叙事节奏、对话、描写取舍、意象与比喻、情绪手法、信息处理、'
-    + '人物呈现与期待管理），产出一张风格卡草案——卡内每条观察都带原文引证和写手可执行的'
-    + '模仿指令，并附最能代表这个声音的连续节选与完整原文附录。草案回来呈作者审阅，采纳后'
-    + '成为项目的风格卡（settings/style.md），之后写章、精修都会参考它对齐文风；作者换一段'
-    + '片段重新提交后再调本工具即可重做（整卡替换）。'
-    + '本工具不需要参数：自动取作者在本对话里最近一次提交的文风片段（经风格片段对话框提交的那条，'
-    + '系统原样转交分析师，你不需要也不应该转述原文）。'
-    + '本对话还没有作者提交过片段时，工具会提示你先收集——用 request_style_input 请作者在弹出的'
-    + '对话框里粘贴片段（原文至少 300 字，可附备注），作者提交后再调本工具。'
-    + '片段太短时工具或分析师会返回「材料不足」——请作者补一段更长的重新提交。',
-  // 零参数（契约修订 2026-08-28）：材料引用 = 最近一条结构化提交（倒序扫），非 LLM 填参——
-  // zod 缺省 strip：LLM 幻觉多传的参数被静默剥掉，不炸 schema。
+    "Analyze the author's most recently submitted writing sample with the dedicated style analyst across nine dimensions (narrator voice, syntax rhythm, pacing, dialogue, descriptive selection, imagery, emotional technique, information handling, and character/expectation management) to produce a cited style card draft with actionable imitation guidelines. Takes no parameters (reads the latest sample submitted via request_style_input); if no sample exists or it is shorter than 300 characters, prompts to collect a longer excerpt first.",
   parameters: z.object({}),
   async execute(_params, ctx): Promise<ToolResult> {
     // ── 1. 机械提取（D4：最近一条结构化提交，倒序扫）──
     const extraction = extractStyleSourcePayload(ctx.sessionId);
     if (!extraction.ok) {
-      return { title: 'dispatch_style_analyzer', output: extraction.message, metadata: { ok: false, reason: extraction.reason } };
+      return {
+        title: 'dispatch_style_analyzer',
+        output: extraction.message,
+        metadata: { ok: false, reason: extraction.reason },
+      };
     }
     const { fragment, notes } = extraction.payload;
 
@@ -380,33 +370,39 @@ export const dispatchStyleAnalyzerTool = defineTool({
       return {
         title: 'dispatch_style_analyzer',
         output:
-          `材料不足——提交的片段只有 ${stats.totalChars} 字（不足 ${MIN_FRAGMENT_CHARS} 字），分析师无法从中读出稳定的文风习惯。`
-          + '请作者补一段更长的连续正文（建议 300 字以上、最好 800 字以上）重新提交，然后再次派发。',
+          `材料不足——提交的片段只有 ${stats.totalChars} 字（不足 ${MIN_FRAGMENT_CHARS} 字），分析师无法从中读出稳定的文风习惯。` +
+          '请作者补一段更长的连续正文（建议 300 字以上、最好 800 字以上）重新提交，然后再次派发。',
         metadata: { ok: false, reason: 'insufficient-material' },
       };
     }
 
-    // CR-019 上限门：超大片段不派发（⑭ 附录全量进卡会撑爆分析者上下文）——回问请作者精选。
     if (stats.totalChars > MAX_FRAGMENT_CHARS) {
       return {
         title: 'dispatch_style_analyzer',
         output:
-          `片段过长——提交的片段有 ${stats.totalChars} 字（上限 ${MAX_FRAGMENT_CHARS} 字），超出风格分析的有效范围。`
-          + '风格分析不需要整部作品——请作者精选一段最能代表目标文风的连续正文（建议 800-5000 字）重新提交，然后再次派发。',
+          `片段过长——提交的片段有 ${stats.totalChars} 字（上限 ${MAX_FRAGMENT_CHARS} 字），超出风格分析的有效范围。` +
+          '风格分析不需要整部作品——请作者精选一段最能代表目标文风的连续正文（建议 800-5000 字）重新提交，然后再次派发。',
         metadata: { ok: false, reason: 'fragment-too-long' },
       };
     }
 
     // ── 3. 派发分析者 ──
     if (!ctx.skillExecutor?.runAgentWithExplicitSystem) {
-      logger.warn({ sessionId: ctx.sessionId }, 'dispatch_style_analyzer: runAgentWithExplicitSystem unavailable → graceful degrade');
+      logger.warn(
+        { sessionId: ctx.sessionId },
+        'dispatch_style_analyzer: runAgentWithExplicitSystem unavailable → graceful degrade',
+      );
       return {
         title: 'dispatch_style_analyzer',
         output: '风格分析派发通道不可用（当前会话未注入子 agent 执行器）。请稍后重试。',
         metadata: { ok: false, reason: 'dispatch-unavailable' },
       };
     }
-    const vars = buildStyleAnalyzerVars({ sourceMaterial: fragment, styleStats: statsBlock, userNote: notes });
+    const vars = buildStyleAnalyzerVars({
+      sourceMaterial: fragment,
+      styleStats: statsBlock,
+      userNote: notes,
+    });
     let content: string;
     try {
       const result = await ctx.skillExecutor.runAgentWithExplicitSystem(
@@ -447,8 +443,8 @@ export const dispatchStyleAnalyzerTool = defineTool({
       return {
         title: 'dispatch_style_analyzer',
         output:
-          '材料不足——分析师未产卡。请作者补一段更长的文风片段（建议 300 字以上、最好 800 字以上的连续正文）重新提交后再派发。'
-          + `分析师说明：${trimmed}`,
+          '材料不足——分析师未产卡。请作者补一段更长的文风片段（建议 300 字以上、最好 800 字以上的连续正文）重新提交后再派发。' +
+          `分析师说明：${trimmed}`,
         metadata: { ok: false, reason: 'insufficient-material' },
       };
     }
@@ -471,7 +467,9 @@ export const dispatchStyleAnalyzerTool = defineTool({
         metadata: { ok: false, reason: 'card-shape-invalid' },
       };
     }
-    const applied = applySettingMdActions(read.content, plan.actions, { settingId: STYLE_CARD_SETTING_ID });
+    const applied = applySettingMdActions(read.content, plan.actions, {
+      settingId: STYLE_CARD_SETTING_ID,
+    });
     if (!applied.ok) {
       // 机械锚（代码自取自读）理论不可达；防御分支照实说——永不静默。
       return {
@@ -485,9 +483,9 @@ export const dispatchStyleAnalyzerTool = defineTool({
     return {
       title: `dispatch_style_analyzer: ${STYLE_CARD_SETTING_ID}`,
       output:
-        `风格卡草案已备好（${plan.created ? '新建风格卡' : '替换既有风格卡'}，settings/${STYLE_CARD_SETTING_ID}.md）。`
-        + `请在对话内的对照卡审阅——确认后写入 settings/${STYLE_CARD_SETTING_ID}.md 并同步更新检索；`
-        + '拒绝则丢弃草案（未做任何改动），换一段片段重新提交即可重做。',
+        `风格卡草案已备好（${plan.created ? '新建风格卡' : '替换既有风格卡'}，settings/${STYLE_CARD_SETTING_ID}.md）。` +
+        `请在对话内的对照卡审阅——确认后写入 settings/${STYLE_CARD_SETTING_ID}.md 并同步更新检索；` +
+        '拒绝则丢弃草案（未做任何改动），换一段片段重新提交即可重做。',
       metadata: {
         ok: true,
         // setting_md_patch envelope（mirror settingMdHandlers suggest 档形态；UI 按元数据 type
@@ -496,8 +494,6 @@ export const dispatchStyleAnalyzerTool = defineTool({
         settingId: STYLE_CARD_SETTING_ID,
         filePath,
         actions: plan.actions,
-        // CR-015：before 与 after 同口径归一（normalizeSettingMdContent 单源）——CRLF 存量卡的
-        // 人审 diff 不再全线飘红（归一本就是 apply 语义：落盘写 LF，before 呈现同形态）。
         before: read.content !== undefined ? normalizeStyleCard(read.content) : '',
         after: applied.content,
         created: plan.created,

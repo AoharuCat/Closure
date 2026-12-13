@@ -43,7 +43,7 @@ import type {
   CraftMergeReview,
   CraftTerm,
   MaterialSummary,
-} from '@orison/shared-contracts';
+} from '@closure/shared-contracts';
 
 // ── fixtures ──
 
@@ -75,7 +75,12 @@ function fullCardFixture(over: Partial<CraftCard> = {}): CraftCard {
     category: 'qingxu',
     termId: 'term-aaaaaaaa',
     title: '先抑后扬',
-    claim: { condensed: '压低再抬高的回报模式', points: ['要点一'], scenarios: [], counterexamples: [] },
+    claim: {
+      condensed: '压低再抬高的回报模式',
+      points: ['要点一'],
+      scenarios: [],
+      counterexamples: [],
+    },
     tags: ['都市'],
     teachings: [
       {
@@ -102,9 +107,30 @@ function fullCardFixture(over: Partial<CraftCard> = {}): CraftCard {
 
 function termFixtures(): CraftTerm[] {
   return [
-    { termId: 'term-aaaaaaaa', category: 'qingxu', name: '先抑后扬', status: 'active', mergedInto: null, note: null },
-    { termId: 'term-bbbbbbbb', category: 'qingxu', name: '情绪反差', status: 'active', mergedInto: null, note: null },
-    { termId: 'term-cccccccc', category: 'renshe', name: '新提案词目', status: 'pending', mergedInto: null, note: null },
+    {
+      termId: 'term-aaaaaaaa',
+      category: 'qingxu',
+      name: '先抑后扬',
+      status: 'active',
+      mergedInto: null,
+      note: null,
+    },
+    {
+      termId: 'term-bbbbbbbb',
+      category: 'qingxu',
+      name: '情绪反差',
+      status: 'active',
+      mergedInto: null,
+      note: null,
+    },
+    {
+      termId: 'term-cccccccc',
+      category: 'renshe',
+      name: '新提案词目',
+      status: 'pending',
+      mergedInto: null,
+      note: null,
+    },
   ];
 }
 
@@ -140,7 +166,12 @@ function reviewFixture(reviewId = 'mrev-aaaaaaaaaaaa'): CraftMergeReview {
   return {
     reviewId,
     newClaim: {
-      claim: { condensed: '新主张：压抑越久回报越爽', points: ['铺垫期'], scenarios: [], counterexamples: [] },
+      claim: {
+        condensed: '新主张：压抑越久回报越爽',
+        points: ['铺垫期'],
+        scenarios: [],
+        counterexamples: [],
+      },
       quote: '新主张引文',
       anchor: { chapterIndex: 0, charStart: 0, charEnd: 8, paraStart: 1, paraEnd: 1 },
       materialId: 'mat-bbbbbbbbbbbb',
@@ -189,7 +220,10 @@ function ledgerFixture(
 
 const listCardsSpy = vi.fn(async (): Promise<CraftCardSummary[]> => []);
 const getCardSpy = vi.fn(async (): Promise<CraftCard | null> => fullCardFixture());
-const patchCardSpy = vi.fn(async (_input: CraftCardPatchInput) => ({ ok: true as const, card: fullCardFixture() }));
+const patchCardSpy = vi.fn(async (_input: CraftCardPatchInput) => ({
+  ok: true as const,
+  card: fullCardFixture(),
+}));
 const reviewCardSpy = vi.fn(async () => ({ ok: true as const, card: fullCardFixture() }));
 const listMergeReviewsSpy = vi.fn(async (): Promise<CraftMergeReview[]> => []);
 const resolveMergeReviewSpy = vi.fn(async () => ({
@@ -216,20 +250,22 @@ const distillRunSpy = vi.fn(
 const listMaterialsSpy = vi.fn(async (): Promise<MaterialSummary[]> => [materialFixture()]);
 
 function installBridge() {
-  (window as any).orisonDesktop = {
-    craftCardList: listCardsSpy,
-    craftCardGet: getCardSpy,
-    craftCardPatch: patchCardSpy,
-    craftCardReview: reviewCardSpy,
-    craftMergeReviewList: listMergeReviewsSpy,
-    craftMergeReviewResolve: resolveMergeReviewSpy,
-    craftTermList: listTermsSpy,
-    craftTermApprove: approveTermSpy,
-    craftTermMerge: mergeTermSpy,
-    craftDistillRun: distillRunSpy,
-    craftDistillStatus: distillStatusSpy,
-    onCraftDistillProgress: () => () => {},
-    listMaterials: listMaterialsSpy,
+  (window as any).closureDesktop = {
+    craft: {
+      craftCardList: listCardsSpy,
+      craftCardGet: getCardSpy,
+      craftCardPatch: patchCardSpy,
+      craftCardReview: reviewCardSpy,
+      craftMergeReviewList: listMergeReviewsSpy,
+      craftMergeReviewResolve: resolveMergeReviewSpy,
+      craftTermList: listTermsSpy,
+      craftTermApprove: approveTermSpy,
+      craftTermMerge: mergeTermSpy,
+      craftDistillRun: distillRunSpy,
+      craftDistillStatus: distillStatusSpy,
+      onCraftDistillProgress: () => () => {},
+    },
+    assets: { listMaterials: listMaterialsSpy },
   };
 }
 
@@ -264,7 +300,7 @@ function seedState(craft: Record<string, unknown> = {}) {
     craftDistillLedgersLoaded: true,
     craftDistillLedgers: [],
     craftDistillProgress: {},
-    craftMaterialNamesLoaded: true,
+    craftMaterialNamesLoadedForProjectId: '00001',
     craftMaterialNames: { 'mat-aaaaaaaaaaaa': '讲义一', 'mat-bbbbbbbbbbbb': '讲义二' },
     ...craft,
   } as any);
@@ -292,28 +328,69 @@ afterEach(() => {
 });
 
 describe('队列渲染（视图 1）', () => {
-  it('统计头 + 按材料分组组头 + 状态徽章 + 置信三档 chip', async () => {
+  it('统计头（仅非零待办）+ 按材料分组组头 + 异常状态徽章 + 纯文字置信度（已核态静默）', async () => {
     seedState({
       craftCards: [
         // verified + 分歧——纯 verified 不进队列，dispute 卡进（成员判定归 craftView 测试）。
-        summaryFixture({ cardId: 'card-000000000001', status: 'verified', dispute: true, confidence: 0.95, materialIds: ['mat-aaaaaaaaaaaa'] }),
-        summaryFixture({ cardId: 'card-000000000002', confidence: 0.3, materialIds: ['mat-bbbbbbbbbbbb'], tags: ['都市'] }),
+        summaryFixture({
+          cardId: 'card-000000000001',
+          status: 'verified',
+          dispute: true,
+          confidence: 0.95,
+          materialIds: ['mat-aaaaaaaaaaaa'],
+        }),
+        summaryFixture({
+          cardId: 'card-000000000002',
+          confidence: 0.3,
+          materialIds: ['mat-bbbbbbbbbbbb'],
+          tags: ['都市'],
+        }),
       ],
     });
     await act(async () => {
       render(<CraftPage />);
     });
 
-    // 统计头（card-list + term-list 聚合）。
-    expect(query('[data-craft-stats]')).toBeTruthy();
+    // 统计头仅展示非零行动待办（待审/待并词目/分歧），不渲染已核/驳回与 0 项。
+    const statsBar = query('[data-craft-stats]');
+    expect(statsBar.querySelector('[data-craft-stat="pending"]')).toBeTruthy();
+    expect(statsBar.querySelector('[data-craft-stat="dispute"]')).toBeTruthy();
+    expect(statsBar.querySelector('[data-craft-stat="pendingTerms"]')).toBeTruthy();
+    expect(statsBar.textContent).not.toContain('craft.stats.verified');
+    expect(statsBar.textContent).not.toContain('craft.stats.rejected');
     // 组头按材料（讲义一/讲义二两组）。
     expect(query('[data-craft-group-material="mat-aaaaaaaaaaaa"]')).toBeTruthy();
     expect(query('[data-craft-group-material="mat-bbbbbbbbbbbb"]')).toBeTruthy();
-    // 状态徽章 + 置信三档 chip（0.95 → high；0.3 → low）。
-    expect(query('[data-craft-card="card-000000000001"] [data-craft-status="verified"]')).toBeTruthy();
-    expect(query('[data-craft-card="card-000000000002"] [data-craft-status="pending_review"]')).toBeTruthy();
-    expect(query('[data-craft-card="card-000000000001"] [data-craft-confidence="high"]')).toBeTruthy();
-    expect(query('[data-craft-card="card-000000000002"] [data-craft-confidence="low"]')).toBeTruthy();
+    // 正常/已核态静默不挂状态标（保留分歧标）；待审卡保留状态标；置信度沉入纯文字元信息行。
+    expect(
+      document.querySelector(
+        '[data-craft-card="card-000000000001"] [data-craft-status="verified"]',
+      ),
+    ).toBeNull();
+    expect(query('[data-craft-card="card-000000000001"] [data-craft-dispute="true"]')).toBeTruthy();
+    expect(
+      query('[data-craft-card="card-000000000002"] [data-craft-status="pending_review"]'),
+    ).toBeTruthy();
+    expect(
+      query('[data-craft-card="card-000000000001"] [data-craft-confidence="high"]'),
+    ).toBeTruthy();
+    expect(
+      query('[data-craft-card="card-000000000002"] [data-craft-confidence="low"]'),
+    ).toBeTruthy();
+  });
+
+  it('全 0 行动待办时隐藏工具栏统计墙', async () => {
+    seedState({
+      craftTab: 'all',
+      craftCards: [
+        summaryFixture({ cardId: 'card-000000000001', status: 'verified', dispute: false }),
+      ],
+      craftTerms: [],
+    });
+    await act(async () => {
+      render(<CraftPage />);
+    });
+    expect(document.querySelector('[data-craft-stats]')).toBeNull();
   });
 
   it('并排待决段置顶（重复候选行 + 相似度原值）', async () => {
@@ -356,7 +433,9 @@ describe('卡编辑表单（视图 2——blur 落盘/回声抑制/Pattern 3b/�
   async function openCard(card: CraftCard = fullCardFixture()) {
     getCardSpy.mockResolvedValue(card);
     seedState({
-      craftCards: [summaryFixture({ cardId: card.cardId, status: card.status, dispute: card.dispute })],
+      craftCards: [
+        summaryFixture({ cardId: card.cardId, status: card.status, dispute: card.dispute }),
+      ],
     });
     await act(async () => {
       render(<CraftPage />);
@@ -364,7 +443,9 @@ describe('卡编辑表单（视图 2——blur 落盘/回声抑制/Pattern 3b/�
     fireEvent.click(query('[data-craft-card="' + card.cardId + '"]'));
     // 等表单落场（detail 容器在 detailId 置位即渲染——card 异步回读晚一拍，勿只等容器）。
     await waitFor(() => {
-      expect(document.querySelector(`[data-craft-detail="${card.cardId}"] [data-craft-field="title"]`)).not.toBeNull();
+      expect(
+        document.querySelector(`[data-craft-detail="${card.cardId}"] [data-craft-field="title"]`),
+      ).not.toBeNull();
     });
   }
 
@@ -413,7 +494,9 @@ describe('卡编辑表单（视图 2——blur 落盘/回声抑制/Pattern 3b/�
     });
     await waitFor(() => {
       // slice 直写 result.card（detail 翻新）——points 草稿不被基线重置吞掉。
-      expect((query('[data-craft-field="points"]') as HTMLTextAreaElement).value).toContain('要点二（未 blur 草稿）');
+      expect((query('[data-craft-field="points"]') as HTMLTextAreaElement).value).toContain(
+        '要点二（未 blur 草稿）',
+      );
     });
   });
 
@@ -464,7 +547,9 @@ describe('卡编辑表单（视图 2——blur 落盘/回声抑制/Pattern 3b/�
       expect(reviewCardSpy).toHaveBeenCalledWith({ cardId: 'card-aaaaaaaaaaaa', action: 'verify' });
     });
     fireEvent.click(query('[data-craft-action="reject"]'));
-    fireEvent.change(query('[data-craft-field="rejectReason"]'), { target: { value: '主张不成立' } });
+    fireEvent.change(query('[data-craft-field="rejectReason"]'), {
+      target: { value: '主张不成立' },
+    });
     fireEvent.click(query('[data-craft-action="reject-confirm"]'));
     await waitFor(() => {
       expect(reviewCardSpy).toHaveBeenCalledWith({
@@ -501,7 +586,10 @@ describe('卡编辑表单（视图 2——blur 落盘/回声抑制/Pattern 3b/�
     // 手动控制第一次 resolve——未回读前发第二次；第二次挂起（不回读）。
     let resolveFirst: ((v: { ok: true; card: CraftCard }) => void) | undefined;
     patchCardSpy.mockImplementationOnce(
-      () => new Promise((r) => { resolveFirst = r; }),
+      () =>
+        new Promise((r) => {
+          resolveFirst = r;
+        }),
     );
     patchCardSpy.mockImplementationOnce(() => new Promise(() => {}));
     fireEvent.click(query('[data-craft-action="tag-remove"]')); // 移除 '都市'
@@ -605,7 +693,9 @@ describe('并排对比边界（CR-2b-8 既有卡已删 / CR-2b-D1 分歧预判�
     });
     fireEvent.click(query('[data-craft-review="' + review.reviewId + '"]'));
     await waitFor(() => {
-      expect(document.querySelector(`[data-craft-review-view="${review.reviewId}"]`)).not.toBeNull();
+      expect(
+        document.querySelector(`[data-craft-review-view="${review.reviewId}"]`),
+      ).not.toBeNull();
     });
   }
 
@@ -697,6 +787,76 @@ describe('批量蒸馏入口（CR-2b-20——distill-status 清单驱动）', ()
   });
 });
 
+describe('F8 队列空态（§7.12——按真实池/清单/运行态派生，不假称已处理完）', () => {
+  function emptyAnchor(): HTMLElement {
+    const el = document.querySelector('[data-craft-empty="queue"]');
+    if (el === null) throw new Error('missing [data-craft-empty="queue"]');
+    return el;
+  }
+
+  it('池已知 + 有可蒸馏材料 → 解释「材料 → 蒸馏 → 待阅」下一步（with-targets）', async () => {
+    listMaterialsSpy.mockResolvedValue([materialFixture()]); // ready 未蒸馏 → 目标
+    seedState({ craftCards: [] });
+    await act(async () => {
+      render(<CraftPage />);
+    });
+    await waitFor(() => {
+      expect(emptyAnchor().getAttribute('data-craft-empty-kind')).toBe('with-targets');
+    });
+    expect(emptyAnchor().textContent).toContain('craft.queue.emptyWithTargets');
+    // F8 CR-7：池/清单就绪时批量头呈真实计数 chip。
+    expect(query('[data-craft-batch-count="1"]')).toBeTruthy();
+  });
+
+  it('池已知 + 无待审无并排无可蒸馏 → 「已处理完」（done）', async () => {
+    // F8 CR-11：显式自设池 mock——不骑前测 mockResolvedValue 跨测残留（clearAllMocks 不清
+    // implementation），order-fragile 根治。
+    listMaterialsSpy.mockResolvedValue([materialFixture()]);
+    seedState({
+      craftCards: [],
+      craftDistillLedgers: [ledgerFixture('mat-aaaaaaaaaaaa', 'done')],
+    });
+    await act(async () => {
+      render(<CraftPage />);
+    });
+    await waitFor(() => {
+      expect(emptyAnchor().getAttribute('data-craft-empty-kind')).toBe('done');
+    });
+    expect(emptyAnchor().textContent).toContain('craft.queue.emptyDone');
+  });
+
+  it('F8 CR-2：池已知 + 台账 running（无卡无并排）→ 「进行中」而非「已处理完」', async () => {
+    listMaterialsSpy.mockResolvedValue([materialFixture()]);
+    seedState({
+      craftCards: [],
+      craftDistillLedgers: [ledgerFixture('mat-aaaaaaaaaaaa', 'running')],
+    });
+    await act(async () => {
+      render(<CraftPage />);
+    });
+    // 蒸馏运行中不显「已处理完」（与同屏运行条矛盾）；呈 running 态文案。
+    await waitFor(() => {
+      expect(emptyAnchor().getAttribute('data-craft-empty-kind')).toBe('running');
+    });
+    expect(emptyAnchor().textContent).toContain('craft.queue.emptyRunning');
+  });
+
+  it('池读取失败 → 「池未知」（unknown——不假称全部处理完，给刷新路径）', async () => {
+    listMaterialsSpy.mockRejectedValueOnce(new Error('bridge-gone'));
+    seedState({ craftCards: [] });
+    await act(async () => {
+      render(<CraftPage />);
+    });
+    await waitFor(() => {
+      expect(emptyAnchor().getAttribute('data-craft-empty-kind')).toBe('unknown');
+    });
+    expect(emptyAnchor().textContent).toContain('craft.queue.emptyUnknown');
+    // F8 CR-7：池未知时批量头不呈「0 份待蒸馏」矛盾态——未知计数 chip + 按钮置灰。
+    expect(document.querySelector('[data-craft-batch-count-unknown="true"]')).not.toBeNull();
+    expect((query('[data-craft-action="batch-distill"]') as HTMLButtonElement).disabled).toBe(true);
+  });
+});
+
 describe('键盘可达（CR-2b-29——卡行/审阅行 Enter/Space 打开）', () => {
   it('卡行 role=button + tabIndex + Enter 开详情', async () => {
     seedState({ craftCards: [summaryFixture()] });
@@ -749,14 +909,21 @@ describe('废弃区（视图 3——救回）', () => {
     fireEvent.click(row);
     // 等表单落场（card 异步回读晚一拍）。
     await waitFor(() => {
-      expect(document.querySelector('[data-craft-detail="card-aaaaaaaaaaaa"] [data-craft-field="title"]')).not.toBeNull();
+      expect(
+        document.querySelector(
+          '[data-craft-detail="card-aaaaaaaaaaaa"] [data-craft-field="title"]',
+        ),
+      ).not.toBeNull();
     });
     // 理由回见 + 编辑禁用（rejected 编辑入口禁用——F-15）。
     expect(query('[data-craft-reject-reason="重复主张"]')).toBeTruthy();
     expect((query('[data-craft-field="title"]') as HTMLInputElement).disabled).toBe(true);
     fireEvent.click(query('[data-craft-action="recover"]'));
     await waitFor(() => {
-      expect(reviewCardSpy).toHaveBeenCalledWith({ cardId: 'card-aaaaaaaaaaaa', action: 'recover' });
+      expect(reviewCardSpy).toHaveBeenCalledWith({
+        cardId: 'card-aaaaaaaaaaaa',
+        action: 'recover',
+      });
     });
   });
 });
@@ -767,17 +934,120 @@ describe('词表管理（pending 词目核准/归并）', () => {
     await act(async () => {
       render(<CraftPage />);
     });
-    fireEvent.click(query('[data-craft-pending-term="term-cccccccc"] [data-craft-action="term-approve"]'));
+    fireEvent.click(
+      query('[data-craft-pending-term="term-cccccccc"] [data-craft-action="term-approve"]'),
+    );
     await waitFor(() => {
       expect(approveTermSpy).toHaveBeenCalledWith({ termId: 'term-cccccccc' });
     });
-    fireEvent.change(query('[data-craft-term-target="term-cccccccc"]'), { target: { value: 'term-aaaaaaaa' } });
-    fireEvent.click(query('[data-craft-pending-term="term-cccccccc"] [data-craft-action="term-merge"]'));
+    fireEvent.change(query('[data-craft-term-target="term-cccccccc"]'), {
+      target: { value: 'term-aaaaaaaa' },
+    });
+    fireEvent.click(
+      query('[data-craft-pending-term="term-cccccccc"] [data-craft-action="term-merge"]'),
+    );
     await waitFor(() => {
-      expect(mergeTermSpy).toHaveBeenCalledWith({ termId: 'term-cccccccc', mergeIntoTermId: 'term-aaaaaaaa' });
+      expect(mergeTermSpy).toHaveBeenCalledWith({
+        termId: 'term-cccccccc',
+        mergeIntoTermId: 'term-aaaaaaaa',
+      });
     });
     await waitFor(() => {
       expect(lastToast()?.message).toBe('craft.toast.termMerged');
     });
+  });
+});
+
+describe('F8 CR-check：§7.12 卡面来源/待审原因（已有字段如实呈现，不造平行数据源）', () => {
+  it('卡行来源行 = summary.materialIds → 材料名并陈（查无名回落 id 短形）', async () => {
+    seedState({
+      craftCards: [summaryFixture({ materialIds: ['mat-aaaaaaaaaaaa', 'mat-dddddddddddd'] })],
+    });
+    await act(async () => {
+      render(<CraftPage />);
+    });
+    const row = query('[data-craft-card="card-aaaaaaaaaaaa"]');
+    // 来源行锚计数 = 真实 materialIds 数（本文件 t() mock 不插值，名称并陈经 deconCraftBadge
+    // 等插值谱覆盖；数据面断言 = 锚 + 计数）。
+    const sources = row.querySelector('[data-craft-sources="2"]');
+    expect(sources).not.toBeNull();
+    expect(sources!.textContent).toBe('craft.card.sourceMaterials');
+  });
+
+  it('驳回卡行状态徽章携驳回理由（rejectReason 已有字段——tooltip 载荷 + 原值锚）', async () => {
+    seedState({
+      // 驳回卡只在废弃区 tab 成行（queue 成员判定不含 rejected——craftView 单源）。
+      craftTab: 'rejected',
+      craftCards: [summaryFixture({ status: 'rejected', rejectReason: '重复主张' })],
+    });
+    await act(async () => {
+      render(<CraftPage />);
+    });
+    const badge = query(
+      '[data-craft-card="card-aaaaaaaaaaaa"] [data-craft-reject-reason="重复主张"]',
+    );
+    expect(badge.getAttribute('data-craft-status')).toBe('rejected');
+  });
+});
+
+describe('WP-6 统一库页面外壳与 Master-Detail 右栏（PanelShell + Fluent TabList + DetailPane）', () => {
+  it('PanelHeader 计数与批量蒸馏主按钮 + Fluent TabList 单行工具栏 + 右侧 DetailPane 与左列队列并存', async () => {
+    seedState({ craftCards: [summaryFixture()], craftMergeReviews: [reviewFixture()] });
+    const { container } = render(<CraftPage />);
+    expect(
+      container.querySelector('.closure-panel.materials-page--shell.craft-page'),
+    ).not.toBeNull();
+    expect(
+      container.querySelector('.closure-panel__header [data-craft-action="batch-distill"]'),
+    ).not.toBeNull();
+    expect(container.querySelector('.closure-panel__toolbar .fui-TabList')).not.toBeNull();
+
+    fireEvent.click(query('[data-craft-card="card-aaaaaaaaaaaa"]'));
+    await waitFor(() => {
+      expect(
+        container.querySelector('[data-craft-detail-pane="card:card-aaaaaaaaaaaa"]'),
+      ).not.toBeNull();
+      expect(
+        container.querySelector('.closure-detail-pane [data-craft-detail="card-aaaaaaaaaaaa"]'),
+      ).not.toBeNull();
+    });
+    expect(container.querySelector('[data-craft-card="card-aaaaaaaaaaaa"]')).not.toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: 'craft.detail.close' }));
+    await waitFor(() => {
+      expect(container.querySelector('[data-craft-detail-pane]')).toBeNull();
+    });
+  });
+
+  it('二级 Tab 栏在语言切换与切换页签时精准锁定唯一激活 Tab，且 CSS 禁用飘移滑块与双线残留', async () => {
+    const fs = await import('node:fs');
+    const path = await import('node:path');
+    const craftCss = fs.readFileSync(
+      path.resolve(process.cwd(), 'src/features/craft/craft.css'),
+      'utf8',
+    );
+    expect(craftCss).toMatch(
+      /\.craft-hub-tabs\.fui-TabList\s+\.fui-Tab\.fui-Tab::after[\s\S]*transform:\s*none;/,
+    );
+    expect(craftCss).toMatch(
+      /\.craft-hub-tabs\.fui-TabList\s+\.fui-Tab\.fui-Tab\[aria-selected="true"\]::before[\s\S]*display:\s*none;/,
+    );
+
+    seedState({ craftCards: [summaryFixture()] });
+    const { container, rerender } = render(<CraftPage />);
+    fireEvent.click(query('[data-craft-tab="guides"]'));
+    expect(
+      container.querySelectorAll('.craft-hub-tabs [role="tab"][aria-selected="true"]'),
+    ).toHaveLength(1);
+    expect(query('[data-craft-tab="guides"]').getAttribute('aria-selected')).toBe('true');
+
+    act(() => {
+      useAppStore.setState({ resolvedLocale: 'de-DE' });
+    });
+    rerender(<CraftPage />);
+    expect(
+      container.querySelectorAll('.craft-hub-tabs [role="tab"][aria-selected="true"]'),
+    ).toHaveLength(1);
+    expect(query('[data-craft-tab="guides"]').getAttribute('aria-selected')).toBe('true');
   });
 });

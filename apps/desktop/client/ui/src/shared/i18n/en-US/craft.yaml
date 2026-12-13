@@ -1,9 +1,13 @@
+# ── craft ──
 # Craft page (E10.2b W5) i18n — full vocabulary, key-parity with zh-CN.
 # Vocabulary sources mirror zh-CN: 13 categories = CRAFT_CARD_CATEGORIES (closed);
 # status/rank/phase enums as-is from contracts.
 craft:
   title: "Craft"
   tabs:
+    guides: "Official Guides & Genres"
+    skills: "Writing Skills"
+    packs: "Cross-Book Presets"
     queue: "Review queue"
     all: "All cards"
     rejected: "Rejected"
@@ -14,7 +18,7 @@ craft:
     rejected: "Rejected"
   badge:
     stale: "Stale teachings"
-    staleHint: "Source material changed/edited/deleted — {count} teachings need re-check (card status unchanged)"
+    staleHint: "Source pending recheck or may have changed/edited/deleted — {count} teachings need review (card status unchanged)"
     dispute: "Disputed"
     disputeHint: "Teachings from different sources disagree — kept side by side, filter by rank"
     mergeCandidate: "Duplicate candidate"
@@ -55,11 +59,19 @@ craft:
   list:
     loading: "Loading…"
     error: "Failed to load: {message}"
-    empty: "No craft cards yet — trigger distillation on the Materials page"
+    empty: "No craft cards yet — trigger distillation on the Materials page or click New Craft Card"
+    searchPlaceholder: "Search craft cards by title, tag, claim, or term…"
+    clearSearch: "Clear"
+    searchEmpty: "No craft cards or terms match the current search"
   queue:
     unlinkedMaterial: "Unlinked material"
     groupCount: "{count} cards"
-    empty: "Queue clear — pending/disputed/stale cards and merge reviews appear here"
+    # F8 queue-empty four states (real-pool derived: next-step / running / all-done / unknown pool).
+    emptyWithTargets: "{count} materials can be distilled — Material → Distill → Review: run the batch above, or trigger per material on the Materials page"
+    emptyRunning: "Distillation is running — pending cards will appear here when it finishes"
+    emptyDone: "All caught up — no cards pending review, no side-by-side tasks, and no un-distilled materials"
+    importMaterialsCta: "Import Reference Materials"
+    emptyUnknown: "The material pool is not ready yet (not loaded or failed to load), so remaining distillable materials are unknown — refresh to retry"
   rejected:
     empty: "Rejected bin is empty — rejected cards are kept here and recoverable"
   card:
@@ -80,6 +92,9 @@ craft:
     tagAdd: "Add"
     tagRemove: "Remove tag {tag}"
     condensed: "Claim (condensed)"
+    # §7.12 row source line (CraftCardRow — summary contract already carries materialIds; no
+    # scenarios field in the contract, honestly absent rather than fabricated).
+    sourceMaterials: "Sources: {names}"
     points: "Key points (one per line)"
     scenarios: "Applicable scenes (one per line)"
     counterexamples: "Counterexamples (one per line)"
@@ -97,13 +112,42 @@ craft:
     tierOriginal: "Original"
     tierCommunity: "Community"
     tierCriticism: "Criticism"
-    staleHint: "Source material changed/edited/deleted — quote snapshot remains valid, anchor may drift"
+    staleHint: "Source material pending recheck or changed/edited/deleted — quote snapshot stays valid, anchor may drift"
+    mediaStaleBadge: "Pending source recheck"
+    mediaStaleHint: "Source media was not re-verified in this view or may have changed/moved — saved observation and anchors remain, recheck source before relying on them"
     anchorJump: "Open source at anchor"
     anchorHint: "Paragraph {para} · chars {chars} (derived .md base)"
     anchorOpened: "Opened source material (paragraph {para})"
     anchorMissing: "Material or derived .md missing (deleted?) — quote snapshot stays on the card"
     anchorOpenFailed: "Failed to open source"
     anchorPathCopied: "Global-lane material path copied, open in a system editor: {path}"
+    originMediaWeb: "Web snapshot analysis"
+    originMediaVideo: "Local video analysis"
+    mediaSourceJump: "Reveal source media"
+    mediaSourceJumpHint: "Reveal source media in folder or copy path (source: {sourceId})"
+    mediaSourceMissing: "Source media file missing (moved or deleted?) — observation record stays on the card"
+    mediaSourceRevealed: "Revealed source media in folder"
+    observationLabel: "Researcher media observation"
+    observationNotQuote: "Visual/media observation (not a verbatim quote)"
+    consumedModalitiesLabel: "Consumed modalities"
+    modality_screenshots: "Web screenshots"
+    modality_frames: "Decoded video frames"
+    modality_subtitles: "Subtitle cues"
+    modalityNoAudio: "Audio not consumed"
+    anchorWebScreenshot: "Web screenshot #{id}"
+    anchorVideoFrame: "Video frame {time} (PTS {pts}s)"
+    anchorBasisExact: "Exact frame anchor"
+    anchorSubtitleCues: "Subtitle cues {range} ({count} cues)"
+    anchorCueCalibrated: "Calibrated timeline"
+    anchorCueApproximate: "Approximate timeline (offset {offset} ms)"
+    mediaExpandImage: "Expand image"
+    mediaCollapseImage: "Collapse image"
+    mediaPreviewUnavailable: "Anchor image unavailable: {path}"
+    mediaPreviewLoading: "Loading anchor image…"
+    mediaLimitationsLabel: "Evidence limitations"
+    delete: "Delete"
+    deleteTitle: "Delete Craft Card"
+    deleteConfirm: "Permanently delete craft card \"{title}\"? This action cannot be undone."
   tagFilterHint: "Click to filter by this tag"
   merge:
     title: "Side-by-side compare"
@@ -157,6 +201,10 @@ craft:
     batchRunHint: "Queue {count} un-distilled/failed materials (running phases in the strip above)"
     batchEmpty: "No distillable materials (not ready, or already distilled/running)"
     batchQueuedToast: "Queued {count} materials for distillation"
+    # F8 CR-7: while pool/lists are not ready the batch header must not show a contradictory
+    # "0 to distill" — unknown count + aligned tooltip.
+    batchCountUnknown: "Distillable count unknown"
+    batchPoolUnknown: "Material pool is not ready yet — refresh to retry"
     skip:
       not-found: "Material not found"
       not-ready: "Material not ready (pending/failed cannot be distilled)"
@@ -164,6 +212,267 @@ craft:
       hash-unchanged: "Already distilled and source unchanged — skipped"
   action:
     refresh: "Refresh"
+    newCard: "New Craft Card"
+  detail:
+    label: "Craft details"
+    close: "Close details"
+    resize: "Resize details pane"
+  hub:
+    docType:
+      shuangdian: "Payoff Devices"
+      jinshouzhi: "Golden Finger"
+      playbook: "Genre Playbooks"
+      qiaoduan: "Plot Beats"
+      jiezou: "Pacing"
+      liliang: "Power Systems"
+      pattern: "Structure Patterns"
+      character: "Character Craft"
+      kaogu: "Research & Fact"
+      uncategorized: "Uncategorized"
+    source:
+      bundled: "Official"
+      user_overlay: "My Overlay"
+      user_research: "AI Research"
+      decon: "Book Study"
+    guides:
+      detailLabel: "Official Guide & Craft Doc Details"
+      searchPlaceholder: "Search guides by title, summary, tag, or genre…"
+      filterType: "Filter by craft type"
+      filterSource: "Filter by source"
+      allTypes: "All types"
+      allSources: "All sources"
+      pinnedOnly: "Pinned to book ({count})"
+      summaryCount: "Showing {shown} / {total} ({overlays} customized)"
+      empty: "No guide documents available in the knowledge base yet"
+      filterEmpty: "No documents match the current filters"
+      overlayBadge: "Customized"
+      adultBadge: "Adult (R18)"
+      recommendedBadge: "Genre Match"
+      pinnedBadge: "Pinned to Book"
+      pinAction: "Pin to current book"
+      unpinAction: "Unpin from book"
+      pinNeedsProject: "Open a project first to pin guides to it"
+      pinLimitReached: "Up to {max} guides can be pinned per book. Unpin one first to add another."
+      pinnedToast: "Pinned to the current book for quick reference"
+      unpinnedToast: "Unpinned from the current book"
+      quoteInChatAction: "Quote in chat"
+      quoteInChatPrompt: "Use craft guide \"{title}\" (ID: {id}) as reference for the current writing task:{summary}"
+      quotedInChatToast: "Quoted \"{title}\" into Closure chat"
+      editOverlay: "Edit Global Overlay"
+      cancelEdit: "Cancel"
+      saveOverlay: "Save Global Overlay"
+      savingOverlay: "Saving…"
+      resetDefault: "Reset to Official Default"
+      deleteCustom: "Delete Custom Doc"
+      overlayEmptyError: "Document body cannot be empty"
+      overlaySavedToast: "Saved as your global overlay"
+      overlaySaveFailed: "Failed to save overlay: {message}"
+      overlayResetToast: "Reset to the official default version"
+      customDeletedToast: "Removed custom document"
+      overlayResetFailed: "Failed to reset: {message}"
+      fieldTitle: "Document title"
+      fieldType: "Craft type"
+      fieldSummary: "Summary"
+      fieldTags: "Tags (comma-separated)"
+      fieldBody: "Body (Markdown)"
+      sourceUrlLabel: "Reference source: {url}"
+    skills:
+      detailLabel: "Writing Methodology Details"
+      searchPlaceholder: "Search skills by name, purpose, or reference…"
+      summaryCount: "{count} methodologies"
+      empty: "No built-in writing skills found"
+      filterEmpty: "No writing skills match your search"
+      refsCount: "{count} reference files"
+      mainDocTab: "Main Guide (SKILL.md)"
+      copyAction: "Copy Markdown"
+      copiedToast: "Copied methodology text to clipboard"
+      copyFailedToast: "Could not copy — please select and copy manually"
+      launchInChatAction: "Launch in chat (@{skillId})"
+      launchInChatPrompt: "@{skillId} Apply the \"{title}\" methodology to analyze and advance my current project:"
+      launchedInChatToast: "Loaded \"{title}\" into Closure chat"
+      categories:
+        screenwriting: "Screenwriting & Revision Studio"
+        methodology: "Story & Narrative Methodologies"
+        craftOverlay: "Single-Turn Craft Overlays"
+        coldStart: "Cold-Start Onboarding Guides"
+        custom: "Project & Custom Skills"
+      displayNames:
+        screenwritingCraft: "Screenwriting Craft & Scenario Pivot"
+        openingThreeChaptersOptimizer: "Opening Three-Chapter Optimizer"
+        writersRoomRevisionCoach: "Writers' Room Revision Coach"
+        antiCollapseGuardrailsMethod: "Anti-Collapse Story Guardrails"
+        characterArchitect: "Character Architecture"
+        desireEmotionMethod: "Desire & Emotion Tension"
+        fourCausesMethod: "Four-Causes Narrative Causality"
+        informationGapMethod: "Information Gap & Suspense"
+        pacingRhythmMethod: "Pacing & Rhythm Design"
+        sceneDramaMethod: "Scene Drama Construction"
+        sixStepMethod: "Six-Step Long-Form Arc Method"
+        storyPremiseMethod: "Story Premise & High Concept"
+        worldBuildingMethod: "Worldbuilding Systems"
+        worldSystemArchitect: "World & System Tables Architect"
+        characterNaming: "Character Naming Specialist"
+        narrativeDepthArchitect: "Narrative Depth & Subtext"
+        sceneStorycraftDirector: "Scene Staging & Blocking Director"
+        characterCraftArchitect: "Character Voice & Arc Consistency"
+        coldStartThorough: "Cold Start: Thorough World & Cast"
+        coldStartBackbone: "Cold Start: Core Story Backbone"
+        coldStartLightweight: "Cold Start: Lightweight Fast Draft"
+      descriptions:
+        screenwritingCraft: "Design high-tension scenes with polarity turns, subtext blocking, and 3-scenario pivot tests."
+        openingThreeChaptersOptimizer: "Audit chapters 1–3 against signing standards for hooks, payoff delivery, and map transitions."
+        writersRoomRevisionCoach: "Run a simulated writers' room critique to diagnose flat drafts and target surgical rewrites."
+        antiCollapseGuardrailsMethod: "Establish bounded villain rationality, power ceilings, and anti-collapse rules for long serials."
+        characterArchitect: "Build protagonists and ensembles with clear desire chains, flaws, agendas, and relationship tension."
+        desireEmotionMethod: "Map outer goals, inner needs, and emotional escalation beats across scenes."
+        fourCausesMethod: "Stress-test plot inevitability across material, formal, efficient, and final narrative causes."
+        informationGapMethod: "Orchestrate reader-character knowledge asymmetries for crisp suspense and reversals."
+        sixStepMethod: "Drive long-form progression across six escalating phases, crises, and payoff loops."
+        worldSystemArchitect: "Architect coherent world rules, faction incentives, and trackable system tables."
+        characterNaming: "Generate distinctive, era-appropriate names calibrated to lineage, role, and cadence."
+        narrativeDepthArchitect: "Elevate subtext density, motif echoes, and layered dramatic resonance in key scenes."
+        sceneStorycraftDirector: "Direct concrete staging, sensory anchors, and beat-by-beat scene rhythm."
+        characterCraftArchitect: "Keep character dialogue voice, motivation, and growth arc strictly consistent."
+        coldStartThorough: "Deep-build a long-form book across brief, world, cast, and volume outlines."
+        coldStartBackbone: "Rapidly lock in the high-concept hook, protagonist goal, and first three chapters."
+        coldStartLightweight: "Set only minimal essentials and jump straight into drafting Chapter 1."
+      producesLabels:
+        worldGuardrails: World Guardrails
+        characterEnsemble: Character Ensemble
+        characterDesign: Character Design
+        storyPremise: Story Premise
+        informationGap: Information Gap
+        pacingRhythm: Pacing & Rhythm
+        sceneDrama: Scene Drama
+        outlineArchitecture: Outline Architecture
+        writingRules: Writing Rules
+    packs:
+      detailLabel: "Cross-Book Preset Pack Details"
+      searchPlaceholder: "Search preset packs by name, description, or project…"
+      filterKind: "Filter by preset pack kind"
+      allKinds: "All kinds"
+      summaryCount: "{count} preset packs"
+      empty: "No cross-book preset packs yet — save one from Writing Rules, Pacing, or Book Study"
+      filterEmpty: "No preset packs match the current filters"
+      fromProject: "From \"{project}\""
+      payloadLabel: "Preset payload preview (JSON)"
+      copyAction: "Copy JSON"
+      exportAction: "Export JSON"
+      deleteAction: "Delete Pack"
+      copiedToast: "Copied preset JSON to clipboard"
+      copyFailedToast: "Copy failed"
+      exportedToast: "Exported preset pack \"{name}\""
+      deleteConfirmTitle: "Delete Cross-Book Preset Pack"
+      deleteConfirmMessage: "Permanently delete preset pack \"{name}\"? Existing projects that already applied it will not be modified."
+      deletedToast: "Deleted preset pack \"{name}\""
+      deleteFailedToast: "Failed to delete preset pack: {message}"
+      kind:
+        writing_rules: "Writing Rules & Style"
+        guardrails: "Guardrails"
+        plot_ruler: "Plot Pacing Ruler"
+        card_schema: "Card Schema"
+        custom_table: "Custom System Table"
+        world_sim: "World Simulation"
+        atlas: "Atlas Preset"
+        genre_bundle: "Genre Bundle"
+        anti_cliche_wordbank: "Anti-Cliché Wordbank"
+        decon_bundle: "Book Study Recipe"
+      reuseHint:
+        writing_rules: "Apply this pack from any project's Writing Rules page to reuse its prose style and constraints."
+        guardrails: "Apply from project Guardrails settings to sync boundaries and forbidden terms across books."
+        plot_ruler: "Use this pacing ruler in the Outline & Structure views to calibrate arc and chapter rhythm."
+        card_schema: "Reuse these custom field templates when configuring setting cards in a new project."
+        custom_table: "Initialize custom system tables with this schema in any new book."
+        world_sim: "Reuse these faction and simulation presets when creating a new World Sim sandbox."
+        atlas: "Reuse this map legend and layer preset in the World Atlas."
+        genre_bundle: "Apply as a starter blueprint when launching a new book in the same genre."
+        anti_cliche_wordbank: "Enable in Writing Rules and style checks to filter out overused clichés."
+        decon_bundle: "Bundles study dimensions, canon summary, and style metrics for calibrating new books."
+      openWritingRules: Open Writing Rules
+      openDecon: Open Deconstruction
+    manualCard:
+      dialogTitle: "Create Craft Card Manually"
+      titlePlaceholder: "e.g. Three-Step Escalating Payoff"
+      summaryPlaceholder: "One-line summary of what writing problem this solves…"
+      condensedPlaceholder: "Explain the core technique and actionable method…"
+      tagsPlaceholder: "e.g. payoff, setup, suspense (comma-separated)"
+      ratingScopeLabel: "Content scope"
+      scopeGeneral: "All ages"
+      scopeAdult: "Adult only (R18)"
+      sectionClaim: "Core Claim"
+      sectionPoints: "Actionable Points"
+      sectionScenarios: "Applicable Scenarios"
+      sectionCounterexamples: "Counterexamples"
+      cancel: "Cancel"
+      submit: "Save to Global Craft Library"
+      saving: "Saving…"
+      createdToast: "Created craft card \"{title}\" in the global knowledge base"
+      createFailedToast: "Failed to create craft card: {message}"
+    terms:
+      preWriteReadiness: pre-write readiness check
+      cognitionGraph: character cognition
+      independentAgenda: independent agenda
+      syncIntoStoryFiles: and syncs into story files
+      storyUnits: story units
+      settingArchive: story setting archive
+    experts:
+      sectionTitle: Deep-inquiry expert profiles (Built-in & Project)
+      countSummary: "{builtin} built-in · {project} project custom"
+      loadError: "Failed to load expert profiles: {message}"
+      layerBuiltin: Built-in
+      layerProject: Project custom
+      securityWarn: Security warning
+      securityWarnHint: This expert profile triggered a security review warning; inspect its instruction boundaries.
+      securityBlocked: Blocked by security
+      securityBlockedHint: This expert profile was blocked by high-risk security rules and will not be loaded during deep inquiry.
+    learn:
+      openBtn: Crystallize skill (/learn)
+      dialogTitle: Crystallize project skill (/learn)
+      dialogSubtitle: Turn proven writing lessons into a project skill file; once security-checked, Closure can reuse it automatically.
+      needsProject: Open a project first to save a crystallized skill to that project.
+      requiredFieldsError: Please fill in the skill name, short description, and methodology body.
+      bridgeUnavailable: The desktop skill crystallization bridge is currently unavailable. Restart the app or try again later.
+      savedToast: Crystallized project skill "{slug}"
+      saveFailedGeneric: Failed to crystallize skill. Check your inputs and try again.
+      successTitle: "Saved project skill: {slug}"
+      savedPathLabel: "Saved to:"
+      descriptionTruncatedHint: "Note: The short description exceeded the limit and was automatically trimmed."
+      securityWarningsTitle: Saved with security review warnings
+      securityBlockedTitle: Blocked by security scanner (not written)
+      alreadyExistsHint: A skill named "{slug}" already exists. Enable "Overwrite existing skill" below to replace it.
+      reasonInvalidSlug: The skill name could not produce a valid identifier. Try a clearer name.
+      reasonEmptyBody: Methodology body cannot be empty.
+      reasonSecurityBlocked: Content matched a high-risk security block rule (such as prompt override or exfiltration). Remove the flagged lines and retry.
+      reasonAlreadyExists: Project skill already exists
+      reasonSandboxReadonly: The showcase sandbox project is read-only and cannot save project skills.
+      reasonPathEscape: Target path escaped the project skill directory boundary and was rejected.
+      reasonRatingTrackBlocked: The current project rating track does not allow saving this content.
+      reasonInvalidInput: Invalid input fields. Please review your entries and try again.
+      fieldName: Skill name
+      fieldNamePlaceholder: e.g. faction-info-gap-pacing
+      fieldPermission: Permission mode
+      permission_discussion: Discussion
+      permission_execution: Execution
+      permission_readonly: Read-only
+      permission_suggest: Suggest
+      permission_auto: Auto
+      fieldDescription: Short trigger description
+      fieldDescriptionHint: One sentence describing when Closure should invoke this skill.
+      fieldDescriptionPlaceholder: e.g. Use when a chapter balances 3+ factions with asymmetric knowledge before a twist
+      fieldBody: Methodology body (Markdown)
+      fieldBodyPlaceholder: Write reusable diagnostic steps, anti-patterns to avoid, and execution rules…
+      fieldAppliesTo: Applies to (optional)
+      fieldAppliesToPlaceholder: e.g. court intrigue, pre-climax reveal
+      fieldProduces: Produces (optional)
+      fieldProducesPlaceholder: e.g. scene-drama, information-gap
+      fieldSourceSummary: Source summary (optional)
+      fieldSourceSummaryPlaceholder: e.g. Chapter 12 revision retrospective & gap inquiry round 3
+      fieldOverwrite: Overwrite existing project skill with the same name
+      createAnother: Crystallize another
+      cancelBtn: Cancel
+      doneBtn: Done
+      submitBtn: Validate & save skill
+      submittingBtn: Scanning & saving…
   toast:
     saved: "Saved"
     savedDowngraded: "Saved — verified card returned to pending review"
@@ -180,3 +489,583 @@ craft:
     termApproved: "Term \"{name}\" approved"
     termMerged: "Term \"{name}\" merged — {count} cards re-pointed"
     termFailed: "Vocabulary action failed: {message}"
+    deleted: "Craft card deleted"
+    deleteFailed: "Failed to delete craft card: {message}"
+
+# ── materials ──
+# Materials page (Story 10.1 Wave D) i18n — full vocabulary, key-parity with zh-CN.
+materials:
+  parser:
+    jobSummary: "{status} · {mode}"
+    historyEntry: "{status} · {mode} · {created}"
+    stoppedLocalNotice: "Local waiting has stopped. Check the original task to see its execution state; cancellation has not been confirmed."
+    taskRevision: "Settings revision captured by this task: {revision}"
+    settings: "Parsing settings"
+    title: "Document parsing · {name}"
+    refresh: "Check parsing progress"
+    loading: "Reading parsing records…"
+    readFailed: "Could not read parsing records: {message}"
+    unavailable: "Parsing is unavailable: {message}"
+    notStarted: "This PDF has no parsing record yet."
+    startLocal: "Start local parsing"
+    startOnline: "Upload and start official online parsing"
+    uploadNotice: "This PDF will be uploaded to the official MinerU service. See its current quota and limits."
+    localNotice: "Parse on this computer. A failure will not upload the file automatically."
+    frozenSettings: "This task keeps the location and settings captured at its start. Changes apply to later tasks."
+    stages: "Parsing and import progress"
+    working: "Processing the document"
+    retrySuffix: "Continue unfinished stages"
+    stopWaiting: "Stop waiting"
+    stoppedNotice: "Local waiting has stopped. The online task may still be running. Checking or continuing uses the original task."
+    source: "View source page"
+    sourcePage: "Page {page}"
+    noPageText: "No extracted text is available for this page."
+    region: "Source region in PDF points: {bounds}"
+    normalizedRegion: "Source region in normalized coordinates: {bounds}"
+    pageOnly: "No reliable region was supplied. Only the source page is identified."
+    confidence: "Parser-supplied confidence: {value}"
+    viewFigure: "View figure or table image"
+    viewPageImage: "View full source page image"
+    noPageImage: "No verified full page image was supplied. A figure image does not represent the entire page."
+    loadingImage: "Reading the saved image"
+    imageFailed: "Could not read the image. Select the resource again to retry."
+    sourceImage: "Full image of source page {page}"
+    figureImage: "Figure or table resource from page {page}"
+    detailsTruncated: "Some pages or content are omitted from this view. This does not indicate missing extraction."
+    history: "Parsing records"
+    mode:
+      local: "Local MinerU"
+      online: "Official online MinerU"
+    status:
+      pending: "Waiting"
+      running: "Processing"
+      completed: "Parsing and import completed"
+      failed: "Not completed"
+      partial: "Partially completed"
+      unknown: "Upstream outcome needs reconciliation"
+      stopped: "Waiting stopped"
+      stale: "The source or settings changed; the old result was not published"
+    stage:
+      execution: "Parse"
+      fetch: "Retrieve results"
+      persist: "Save structure and resources"
+      import: "Import material"
+      index: "Prepare retrieval index"
+      notify: "Update notification"
+    stageState:
+      pending: "Not started"
+      running: "In progress"
+      done: "Completed"
+      failed: "Failed; check recovery options"
+      unknown: "Needs reconciliation"
+    coverage:
+      partial: "Only part of the requested pages was retrieved. This is not a complete extraction."
+      unknown: "Page coverage has not been confirmed. This is not a complete extraction."
+  library:
+    metadataUnavailable: "The global library is unavailable. Your edits remain in this form; check the library before saving."
+    importUnavailable: "The global library is unavailable. Your input and results are kept here. Check the library before importing, or choose this project."
+    title: "Enable global material library"
+    loading: "Checking the global library…"
+    unavailable: "Your existing materials remain readable. Enable the global library to continue processing them."
+    enable: "Enable global material library"
+    busy: "Enabling…"
+    ready: "Global library available"
+    confirm: "This library contains {count} materials. Existing materials, corrections and source information will be preserved. New processing history starts when you enable the library; earlier processing history cannot be recovered. Materials will not be reprocessed in this step."
+    failed: "Could not enable or check the global library: {message}. Refresh to check its current state."
+    recovery: "The global library requires recovery: {message}"
+  title: "Materials"
+  scope:
+    project: "This project"
+    global: "Global library"
+    projectDisabledHint: "No project open — switch to the global library or open a project"
+  list:
+    name: "Name"
+    medium: "Source"
+    quality: "Quality"
+    chapters: "Chapters"
+    chars: "Chars"
+    time: "Ingested"
+    empty: "No materials yet — drop files here or choose files to ingest"
+    searchPlaceholder: "Search materials by name, author, format, or source…"
+    clearSearch: "Clear"
+    searchEmpty: "No materials match the current search"
+    loading: "Loading…"
+    error: "Failed to load: {message}"
+    retry: "Retry"
+    emptyGuide: Drop reference novels, world notes, research docs, or sample chapters (Markdown, TXT, PDF, DOCX, EPUB) for AI retrieval, deconstruction, and craft distillation.
+    emptyBrowse: Choose Local Files
+  preview:
+    paneLabel: "Global material text preview"
+    readOnlyBadge: "Global read-only preview"
+    charsInfo: "Showing {shown} / {total} chars"
+    copyPath: "Copy path"
+    loading: "Loading global material text…"
+    error: "Failed to load preview: {message}"
+    truncatedHint: "Loaded first {shown} of {total} chars"
+    loadMore: "Load more"
+    loadingMore: "Loading…"
+    loadMoreFailed: "Failed to load more text: {message}"
+  format:
+    txt: "TXT"
+    md: "MD"
+    docx: "DOCX"
+    pdf: "PDF"
+    epub: "EPUB"
+    srt: "SRT"
+    ass: "ASS"
+    vtt: "VTT"
+    mp4: "MP4"
+    mkv: "MKV"
+    webm: "WEBM"
+    mov: "MOV"
+    m4v: "M4V"
+  medium:
+    novel_text: "Novel text"
+    lecture: "Lecture"
+    interview: "Interview"
+    criticism: "Criticism"
+    wiki: "Wiki / community"
+    other: "Other"
+    game_files: "Game files"
+    community_data: "Community transcript"
+    runtime_hook: "Runtime hook"
+    screen_capture: "Screen capture"
+    video: "Video"
+  tier:
+    original: "Original"
+    community: "Community"
+    criticism: "Criticism"
+    unspecified: "Unlabeled"
+  quality:
+    scanned: "Scanned"
+    nonUtf8: "Encoding suspect"
+    ok: "Quality OK"
+    failed: "Ingest failed"
+  chapter:
+    separator: "·"
+    count: "{count} chapters"
+    method:
+      regex: "Regex split"
+      llm-fallback: "AI fallback split"
+      manual: "Manual curation"
+      none: "No chapters"
+    confidence:
+      high: "High confidence"
+      medium: "Medium confidence"
+      low: "Low confidence"
+      manual: "Manual"
+    lowConfidenceBadge: "Chapters pending review"
+    lowConfidenceHint: "Chapter boundaries are unreliable (pending manual curation); retrieval is unaffected. Edit the chapter markers in the derived .md and re-ingest to curate."
+  action:
+    delete: "Delete"
+    deletePending: "Deletion pending"
+    deletePendingHint: "Deletion is not complete. Retained files and the original request are being kept for verification. Refresh to check its status."
+    deleteConfirmTitle: "Delete material"
+    deleteConfirmMessage: "Delete \"{name}\"? The source file, derived .md, and retrieval index will be removed."
+    deleteConfirmLabel: "Delete"
+    deleteAgain: "Confirm deletion again"
+    deleteAgainTitle: "Confirm material deletion again"
+    deleteAgainMessage: "The previous deletion of \"{name}\" did not finish. The current files may have changed or been replaced.
+
+      Source path: {path}
+
+      Confirming starts a new request to delete the source and derived .md at their current registered paths, and the retrieval index."
+    reingest: "Re-ingest"
+    openDerived: "Open derived .md"
+    revealDerived: "Reveal in folder"
+    revealInFinder: Reveal in Finder
+    editProvenance: "Provenance"
+    refresh: "Refresh"
+    import: "Import files"
+    importHint: "Choose local files to ingest"
+    # F8: material → book-study prefill entry (enabled by study eligibility, with explanation).
+    decon: "Book study"
+    deconHint: "Start a new study from this material — pick tier and dimensions on the Book study page"
+    deconNotEligible: "Not studyable: material not ready, zero chapters, or low-confidence chapter split (re-ingest or curate first)"
+    deepRead: Deep-read in Reading DAG
+    deepReadHint: Open this material in the Reading DAG workspace for guided deep reading with Closure
+    deepReadNotReady: Material is not ready yet; finish ingestion before opening it in the Reading DAG
+  detail:
+    label: "Material details & provenance"
+    close: "Close detail pane"
+    resize: "Drag to resize detail pane"
+  import:
+    entrySeparator: " — "
+    dropzone: "Drop files here or choose files to ingest — documents & subtitles TXT / MD / DOCX / PDF / EPUB / SRT / ASS / VTT up to 50MB each; local video MP4 / MKV / WEBM / MOV / M4V up to {videoMaxMb}MB each (up to 250 per batch)"
+    dropzoneGlobal: "Drop files here or choose files for the global library — TXT / MD / DOCX / PDF / EPUB / SRT / ASS / VTT (up to 250 per batch, 50MB each; local video is supported in This project only)"
+    dropzoneActive: "Drop to import"
+    browse: "Browse files…"
+    progress: "Importing {done}/{total}…"
+    summary: "Imported {count}"
+    rejectedSummary: "Rejected {count}"
+    failedSummary: "Failed to ingest {count} (files copied; check the files and retry)"
+    rejectedKind:
+      unsupported-format: "Unsupported format"
+      video-project-only: "Local video is supported in This project only"
+      too-large: "Over 50MB"
+      too-large-video: "Over {maxMb}MB local video limit"
+      batch-overflow: "Over 250 per batch"
+      stem-conflict: "Same name with a different extension (would overwrite the derived .md)"
+      sensitive: "Source in a sensitive directory"
+      missing: "Source file unavailable"
+    failedTitle: "Import failed: {message}"
+    source:
+      title: "Label the source (optional — feeds list badges, retrieval, and book study)"
+      skipMedium: "Skip (defaults to Other)"
+      skipTier: "Skip (defaults to Unlabeled)"
+      saved: "Saved"
+    sourceSaveFailed: "Failed to save source label: {message}"
+  provenance:
+    title: "Provenance"
+    nameLabel: "Title"
+    medium: "Source category"
+    tier: "Source tier"
+    author: "Author"
+    lang: "Language"
+    originDate: "Era"
+    description: "Description"
+    mediumPlaceholder: "Pick a category"
+    tierPlaceholder: "Pick a tier"
+    saved: "Provenance updated"
+    nameSaved: "Title updated"
+    saveFailed: "Save failed: {message}"
+    loading: "Loading…"
+    loadFailed: "Failed to load: {message}"
+  # Online import dialog (E10.4 W4): paste-URL / keyword-search tabs. Key-parity with zh-CN.
+  online:
+    open: "Import online"
+    title: "Import online"
+    tabUrl: "Paste URL"
+    tabSearch: "Keyword search"
+    scopeLabel: "Import to"
+    urlLabel: "Web address"
+    urlPlaceholder: "https://…"
+    categoryLabel: "Source category"
+    categoryHint: "Prefilled provenance: {medium} · {tier} (editable later)"
+    category:
+      community-wiki: "Wiki / community"
+      criticism: "Criticism"
+      author-interview: "Author interview"
+      other: "Other"
+    import: "Import"
+    importing: "Importing…"
+    close: "Close"
+    queryPlaceholder: "Search the web and wiki communities"
+    search: "Search"
+    searching: "Searching…"
+    searchFailed: "Search failed: {message}"
+    searchEmpty: "No results — try different keywords"
+    importChecked: "Import {count} selected"
+    batchOverflow: "At most {max} per batch"
+    needProject: "The project lane needs an open project — switch to the global library"
+    sourceWeb: "Web"
+    sourceWiki: "Wiki"
+    resultTitle: "Import results"
+    outcome:
+      registered: "Imported"
+      reused: "Already present (unchanged; skipped)"
+      orphaned: "Source vanished during processing; not kept"
+    resultTruncated: "Truncated"
+    resultFailed: "Failed"
+    failureKind:
+      bad-url: "Invalid URL — must be an http/https link"
+      fetch-failed: "Fetch failed — network error or blocked by the security policy"
+      empty-content: "No readable content — the page may be a template shell or script-rendered"
+      oversize: "Page too large to import"
+      stem-conflict: "Conflicts with an existing material name"
+      ingest-failed: "Ingest failed"
+      invalid-input: "Invalid input"
+      unregistered: "Project not registered — reopen the project and retry"
+  toast:
+    deletePending: "Deletion of \"{name}\" is pending. Retained files have not been reported as deleted."
+    deleted: "Deleted \"{name}\""
+    deleteFailed: "Delete failed: {message}"
+    reingested: "Re-ingested \"{name}\""
+    reingestFailed: "Re-ingest failed: {message}"
+    openDerivedFailed: "Failed to open the derived file"
+    derivedMissing: "Derived .md not generated yet — re-ingest first"
+    pathCopied: "Path copied — open it with your system editor: {path}"
+    pathUnavailable: "Could not resolve file paths — try the \"Browse files…\" picker instead"
+  media:
+    sectionTitle: "Media & time-anchor evidence"
+    anchorStatus_exact: "Exact time anchor"
+    anchorStatus_approximate: "Approximate time anchor"
+    anchorStatus_unanchored: "Unanchored"
+    anchorDesc_exact: "Backed by decoded frame timestamps or calibrated subtitle mappings for exact clip verification."
+    anchorDesc_approximate: "Backed by raw subtitle cues or storyboard overviews only; timestamps are approximate."
+    anchorDesc_unanchored: "Only derived text is present without managed media or timeline mappings; fake timestamp jumps are hidden."
+    kindLocalVideo: "Local video"
+    kindSubtitle: "Subtitle track"
+    audioUnanalyzedBadge: "Audio track unanalyzed"
+    revealSource: "Reveal source media"
+    openDerivedText: "Open derived .md"
+    reingestForAnchor: "Re-ingest for anchors"
+    sourcePathLabel: "Registered source path"
+    videoEvidenceLabel: "Managed video evidence"
+    manifestPath: "Media manifest: {path}"
+    viewPath: "Overview artifact: {path}"
+    sourceDigest: "Source digest: {hash}"
+    transcriptEvidenceLabel: "Managed subtitle evidence"
+    rawCuesPath: "Raw subtitle cues: {path}"
+    mappingPath: "Timeline mapping: {path}"
+    mappingAbsent: "No calibrated paragraph-to-timeline mapping yet"
+    transcriptDigest: "Transcript digest: {hash}"
+    modalityBoundaryNote: "Storyboards provide coarse browsing and frame inspection covers sampled clips only; music, ambience, and vocal tone are not analyzed."
+
+# ── kbIndex ──
+kbIndex:
+  pageSubtitle: "Inspect the derived retrieval index state and trigger manual rebuilds. The index is derived data and can always be rebuilt from source files."
+  loading: "Loading index state…"
+  # ── Craft (global) section ──
+  craftTitle: "Global Knowledge & Preset Hub"
+  craftSubtitle: "Cross-project official craft guides, AI research docs, personal overlays, and reusable preset packs stored in the global knowledge base directory."
+  openPresetHub: "Open Global Knowledge & Preset Hub"
+  overviewBundled: "Built-in guides"
+  overviewResearch: "AI research docs"
+  overviewOverlays: "Personal overlays"
+  overviewPacks: "Cross-book preset packs"
+  # ── Story (per-project) section ──
+  storyTitle: "Current Project Setting Index"
+  storySubtitle: "Derived index of the current project's assets (images, etc.) and setting cards (character/location/…/golden finger)."
+  noProjectHint: "Open a project first to inspect or rebuild its setting index."
+  # ── Meta cells ──
+  count: "Entries"
+  projectAssets: "Assets (images)"
+  assetCards: "Setting cards"
+  settingMd: "Setting prose (settings/*.md)"
+  chapterChunks: "Chapter chunks"
+  chapterSummaries: "Chapter summaries"
+  pending: "Pending vectors"
+  pendingHint: "pending {n}"
+  model: "Embedding model"
+  modelNone: "No indexed vector model"
+  modelPending: "Pending embed ({n})"
+  # dogfood #39 (T2 C2): make vector degradation visible — banner shown when an
+  # embedding model is configured but the derived index is degraded.
+  degradedTitle: "Vector retrieval degraded"
+  degradedPending: "{n} entries are missing vectors — they match via text search only for now."
+  degradedModel: "Existing vectors were built by \"{stored}\", which differs from the configured \"{configured}\". Rebuild to apply."
+  # CR-T2-006: mixed state (stored DISTINCT models > 1) — the single-model line can't describe it.
+  degradedMixed: "Existing vectors come from {n} different model versions — mixed vector spaces. A full rebuild is required."
+  degradedAction: "Check the active retrieval backend, then rebuild this index. Load the model or connect first if needed."
+  # ── Rebuild buttons ──
+  rebuildCraft: "Rebuild Craft KB"
+  rebuildStory: "Rebuild Setting Index"
+  rebuilding: "Rebuilding…"
+  # ── Toasts ──
+  rebuildCraftSuccess: "Craft knowledge base rebuilt — {n} entries."
+  rebuildStorySuccess: "Setting index rebuilt — {n} entries."
+  indexedSuccess: "Setting-card index ready — {n} cards."
+  indexedError: "Setting-card indexing failed: {reason}"
+  statusLoadFailed: "Failed to load index state: {reason}"
+  # ── Rebuild error codes (模式 A) ──
+  errorNoEmbeddingModel: "No embedding model configured. Choose one on the \"Model roles\" page (enable an embedding-capable model on the \"Models\" page first)."
+  errorNoProjectPath: "Could not resolve the current project path. Please reopen the project and try again."
+  # CR-T2-005: a background rebuild sweep is in flight — concurrent re-embeds race the vector table.
+  errorSweepInProgress: "A background index rebuild (startup reconciliation) is in progress. Please try again once it finishes — this page refreshes automatically."
+  errorOperationFailed: "Rebuild encountered an error. Check the logs for details."
+  rebuildStoryVerificationPending: "Index verification is pending. Check the current index status; rebuild completion is not yet confirmed."
+  maintenanceTitle: "Global Index Maintenance & Budget"
+  maintenanceSubtitle: "Configure the per-run token budget guardrail for global material rebuilds."
+
+# ── sourceUpdates ──
+sourceUpdates:
+  title: Project sources
+  details: Source details
+  source: Source
+  task: Update task
+  detailTabs: Source and task
+  close: Close details
+  resize: Resize details
+  refresh: Refresh
+  back: Back to writing
+  loading: Checking
+  scanning: Checking sources in the filtered range, one page at a time…
+  preparing: Saving and checking sources…
+  awaitingReceipt: Waiting for the actual request receipt…
+  search: Search chapters
+  statusFilter: Status
+  from: From chapter
+  to: To chapter
+  selected: '{n} selected'
+  clear: Clear
+  viewScope: View scope
+  selectedScope: Selected sources
+  updateSelected: Update selected sources · {n}
+  updateOne: Update this chapter’s sources
+  viewAll: View all project sources
+  selectionCleared: Filters or stages changed. The previous selection was cleared.
+  selectPage: Select eligible sources on this page
+  selectChapter: Select chapter {n}
+  chapter: Chapter {n}
+  remaining: Remaining stages
+  none: None
+  page: Page {page} of {total}
+  previous: Previous
+  next: Next
+  noSources: No chapter sources yet
+  noMatches: No matching sources
+  selectSource: Select a source to inspect
+  sourceUnavailable: The current manuscript cannot be verified. No update will start.
+  diagnosticsReadOnly: Diagnostics are viewed separately and are not rebuilt by this action.
+  actionIdentity: 'Original operation: {id}'
+  scopeCount: '{n} sources'
+  scopeLabelsNote: Current chapter numbers and titles are navigation labels. The original task sources are unchanged.
+  unmappedChapter: Original chapter (no current mapping)
+  actualStatus: Only recorded host facts are shown. In-flight results still need verification after stopping.
+  continue: Start this update
+  resume: Continue unfinished stages
+  resend: Resend original request
+  stop: Stop further updates
+  check: Verify result
+  pendingNotice: This request is not fully verified. Check its original operation before starting another.
+  noSelectedTask: Select an update task
+  recent: Update history
+  lastReceipt: Last stage receipt
+  receiptIdentity: 'Receipt request: {id}'
+  previousReceipt: This request is unfinished. The previous acknowledged receipt is retained below.
+  historicalQualification: Qualification was recorded at execution time. Refresh source details to check current data.
+  absentReceipt: Only recorded stages are listed. An omitted stage does not mean it was not executed.
+  noStageReceipt: No stage receipt is available yet; the execution result remains unconfirmed.
+  resultDetail: Stage details
+  axisUsage:
+    title: Axis source qualification and historical usage
+    readOnly: Current source qualification and original accounting are shown separately. Historical settled usage is retained after source changes. Refresh only reads existing records.
+    chapterScope: 'Axis diagnostics cover only original chapter: {id}'
+    rows: Per-axis diagnostics
+    qualification: Current source qualification
+    accounting: Historical accounting
+    gaps: 'Diagnostic gaps: '
+    noGaps: No gaps reported
+    unavailable: Diagnostics or usage need verification. Missing records do not mean zero usage or current sources.
+    pending: Needs verification
+    callsDetail: 'Native call details ({n} groups)'
+    step: 'Original step: {id}'
+    callKey: 'Call group: {id}'
+    callUsage: 'This call group · {tokens} recorded tokens · {calls} calls · {held} held tokens · Unknown usage: {unknown}'
+    attempt: 'Attempt: {id} · Conversation: {conversation} · Task: {task} · Native status: {status}'
+    attemptUsage: 'This attempt · {tokens} recorded tokens · {held} held tokens'
+    operationTotal: Original operation total usage
+    operationScope: Covers all chapters and calls in the original operation. Per-axis call details are already included in this total; do not add or charge them again.
+    tokens: Recorded tokens
+    calls: Calls
+    held: Held tokens
+    hasUnknown: Includes unknown usage
+    reported: Native recorded usage is not an actual bill or measured tokenization. Unknown usage is not treated as zero.
+    estimated: Native usage includes estimates. It is not an actual bill or measured tokenization. Unknown usage is not treated as zero.
+    violation: Native usage has a budget violation record. Check the original operation.
+    unattributed: Call groups not attributed to this chapter’s axes
+    unknown:
+      'yes': Yes, needs verification
+      'no': 'No'
+    coverage:
+      qualified: This chapter’s axis diagnostics and source qualification are complete.
+      incomplete: This chapter’s axes are not all qualified. Check each axis and its gaps.
+      no-axis-steps: The original operation has no axis steps for this chapter. This does not establish current sources or zero usage.
+    qualifications:
+      current: Current
+      stale: Source or recipe changed (stale)
+      unverified: Unverified
+      cancelled: Cancelled
+      partial: Partly qualified
+      missing: Missing
+    accountings:
+      settled: Settled
+      unknown: Unknown, needs verification
+      not-recorded: Not recorded
+      unavailable: Unavailable, needs verification
+    gapLabels:
+      native-read-unavailable: Native facts could not be read
+      native-usage-unavailable: Native usage could not be read
+      native-usage-owner-mismatch: Native usage does not match the original operation
+      native-completed-axis-proof-unavailable: Axis completion proof is unavailable
+      native-completed-axis-proof-rejected: Axis completion proof was rejected
+      native-completed-axis-proof-mismatch: Axis completion proof does not match
+      native-facts-changed: Native facts changed during verification
+      operation-not-completed: Original operation is not completed
+      operation-cancelled: Original operation was cancelled
+      source-not-current: Source changed
+      recipe-not-current: Recipe changed
+      recipe-unavailable: Recipe could not be verified
+      axis-usage-not-recorded: Axis usage was not recorded
+      axis-usage-unsettled: Axis usage is not settled
+      unattributed-native-calls: Some native calls are unattributed
+  outcomes:
+    current-reused: Existing result reused
+    rebuilt: Rebuild executed
+    host-required: Configuration or host support needed
+    cancelled: Stop signal received
+    failed: Execution did not succeed
+  moreTasks: Next history page
+  previousTasks: Previous history page
+  stages:
+    world: World events
+    summary: Chapter summary
+    index: Search index
+    promise: "Foreshadowing"
+    arc: "Character arcs"
+    mention: "Mentions"
+    story-sync: "Story sync"
+    atlas: "Atlas"
+    world-sim: "World simulation"
+  states:
+    current: Current
+    stale: Needs update
+    partial: Partly complete
+    missing: Not built
+    unverified: Needs verification
+    unavailable: Unavailable
+    not-applicable: "Not applicable"
+  filters:
+    all: All statuses
+    needs: Needs update
+    current: Current
+    blocked: Needs verification
+  taskStates:
+    prepared: Prepared
+    running: Updating
+    completed: Completed
+    stopped: Further updates stopped
+    recovery: Result needs verification
+    blocked: Partly complete or needs attention
+  errors:
+    historyReadFailed: Update history could not be read. Please retry.
+    readFailed: Sources could not be verified. Refresh to retry.
+    saveFailed: Selected sources were not fully saved. Edits and selection are retained; no update task was created.
+    sourceChanged: Source content or chapter mapping changed. Verify the original operation before continuing.
+    existingAction: These sources already have an update task. Its original task is now open.
+    unknown: The request result is not verified. Inspect its original operation first.
+    scopeChanged: Project identity changed. Old sources and selection were cleared. Open this view again.
+    selectionLimit: Select up to 128 sources at a time, or narrow the range.
+  focusedRepair:
+    title: "Fine-tune chapter world state"
+    subtitle: "Patch specific details in the extracted world state with a one-line note instead of re-extracting the whole chapter. Preview diffs before saving, with one-click undo afterward."
+    instructionLabel: "Repair instruction"
+    instructionPlaceholder: "e.g. The protagonist has arrived at the tavern, and the left arm injury is still healing…"
+    sandboxReadonly: "This is a read-only showcase sandbox project. Focused state repair cannot be run or saved."
+    previewButton: "Preview changes"
+    previewing: "Running preview…"
+    commitButton: "Apply selected"
+    committing: "Applying…"
+    cancelButton: "Discard preview"
+    undoButton: "Undo repair"
+    undoing: "Undoing…"
+    repreviewButton: "Preview again"
+    previewTitle: "Proposed changes"
+    diffCount: "{n} changes"
+    selectedCount: "{n} selected"
+    beforeLabel: "Before"
+    afterLabel: "After"
+    emptyValue: "(empty)"
+    attemptsNote: "Automatically rechecked and verified on attempt {n}"
+    committedNotice: "Applied {n} state adjustments."
+    undoneNotice: "Reverted the recent state repair and restored the previous state."
+    errors:
+      zero_effective_change: "The preview produced no effective state changes; nothing was modified."
+      dry_run_rejected: "The preview did not pass consistency validation. Refine your instruction and try again."
+      cas_conflict: "World state changed since the preview or the preview expired. Run a fresh preview."
+      undo_cas_conflict: "World state changed after this repair was saved, so it cannot be undone automatically."
+      rating_track_blocked: "The current content rating mode does not allow repairing this chapter’s state."
+      sandbox_blocked: "State repair cannot be run or saved in the showcase sandbox project."
+      model_unavailable: "No extraction model is available. Configure and enable a model in Model Settings first."
+      unknown: "State repair could not be completed. Please try again."

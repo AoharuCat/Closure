@@ -1,15 +1,16 @@
 {
   "extends": "../../../../tsconfig.base.json",
   "compilerOptions": {
-    "outDir": "dist",
+    "incremental": true,
+    "tsBuildInfoFile": "./dist/.tsbuildinfo.typecheck",
     "rootDir": "../../../..",
     "jsx": "react-jsx",
-    "types": [
-      "node"
-    ]
+    "types": ["node"],
+    "allowJs": true,
+    "checkJs": false,
+    "rewriteRelativeImportExtensions": true
   },
-  "include": [
-    "src/**/*.ts",
-    "src/**/*.tsx"
-  ]
+  "include": ["src/**/*.ts", "src/**/*.tsx"],
+  "exclude": ["src/**/*.test.ts", "src/**/*.test.tsx"],
+  "references": [{ "path": "../../../../packages/shared-contracts/tsconfig.build.json" }]
 }

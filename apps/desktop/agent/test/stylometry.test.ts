@@ -8,7 +8,7 @@ import {
   FILTER_WORDS_ZH,
   type L1SignalReport,
   type SceneGraph,
-} from '@orison/shared-contracts';
+} from '@closure/shared-contracts';
 import { isPosTaggerAvailable, tagChinese } from '../src/audit/pos-tagger';
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -190,20 +190,36 @@ describe('computeL1SignalReport — storyTime fold（一致性 L1，诚实 scope
   const sceneGraph: SceneGraph = {
     nodes: [
       {
-        id: 'scene-c', lineTags: ['main'], storyTime: 3,
-        presentationOrder: { chapter: 0, pos: 2 }, role: 'normal', episodeId: 'ep1',
+        id: 'scene-c',
+        lineTags: ['main'],
+        storyTime: 3,
+        presentationOrder: { chapter: 0, pos: 2 },
+        role: 'normal',
+        episodeId: 'ep1',
       },
       {
-        id: 'scene-a', lineTags: ['main'], storyTime: 1,
-        presentationOrder: { chapter: 0, pos: 0 }, role: 'normal', episodeId: 'ep1',
+        id: 'scene-a',
+        lineTags: ['main'],
+        storyTime: 1,
+        presentationOrder: { chapter: 0, pos: 0 },
+        role: 'normal',
+        episodeId: 'ep1',
       },
       {
-        id: 'scene-b', lineTags: ['main'], storyTime: 2,
-        presentationOrder: { chapter: 0, pos: 1 }, role: 'normal', episodeId: 'ep1',
+        id: 'scene-b',
+        lineTags: ['main'],
+        storyTime: 2,
+        presentationOrder: { chapter: 0, pos: 1 },
+        role: 'normal',
+        episodeId: 'ep1',
       },
       {
-        id: 'scene-other', lineTags: ['main'], storyTime: 5,
-        presentationOrder: { chapter: 0, pos: 5 }, role: 'normal', episodeId: 'ep2',
+        id: 'scene-other',
+        lineTags: ['main'],
+        storyTime: 5,
+        presentationOrder: { chapter: 0, pos: 5 },
+        role: 'normal',
+        episodeId: 'ep2',
       },
     ],
     edges: [],
@@ -215,7 +231,10 @@ describe('computeL1SignalReport — storyTime fold（一致性 L1，诚实 scope
 
   it('scene_graph + episodeId 提供 → storyTimeContext 产出（结构查询）', () => {
     const report = computeL1SignalReport({
-      draftText: AI_SLOP_PROSE, sceneGraph, episodeId: 'ep1', deps,
+      draftText: AI_SLOP_PROSE,
+      sceneGraph,
+      episodeId: 'ep1',
+      deps,
     });
     expect(report.storyTimeContext).toBeDefined();
     expect(report.storyTimeContext!.episodeId).toBe('ep1');
@@ -225,7 +244,10 @@ describe('computeL1SignalReport — storyTime fold（一致性 L1，诚实 scope
 
   it('expectedOrder 按 storyTime 升序排序（机械结构排序，非语义）', () => {
     const report = computeL1SignalReport({
-      draftText: AI_SLOP_PROSE, sceneGraph, episodeId: 'ep1', deps,
+      draftText: AI_SLOP_PROSE,
+      sceneGraph,
+      episodeId: 'ep1',
+      deps,
     });
     const order = report.storyTimeContext!.expectedOrder.map((s) => s.id);
     // fixture 故意打乱（c/a/b），排序后应为 a(1) → b(2) → c(3)
@@ -234,7 +256,10 @@ describe('computeL1SignalReport — storyTime fold（一致性 L1，诚实 scope
 
   it('fullFoldDeferred=true + note 明示 defer（诚实公平——不造假机械检查）', () => {
     const report = computeL1SignalReport({
-      draftText: AI_SLOP_PROSE, sceneGraph, episodeId: 'ep1', deps,
+      draftText: AI_SLOP_PROSE,
+      sceneGraph,
+      episodeId: 'ep1',
+      deps,
     });
     expect(report.storyTimeContext!.fullFoldDeferred).toBe(true);
     expect(report.storyTimeContext!.note).toMatch(/defer|场景切分|全 fold/i);
@@ -250,7 +275,10 @@ describe('computeL1SignalReport — storyTime fold（一致性 L1，诚实 scope
 
   it('storyTime fold 不造假 BLOCK——context 是 hint 非 verdict（范式判据）', () => {
     const report = computeL1SignalReport({
-      draftText: AI_SLOP_PROSE, sceneGraph, episodeId: 'ep1', deps,
+      draftText: AI_SLOP_PROSE,
+      sceneGraph,
+      episodeId: 'ep1',
+      deps,
     });
     // storyTimeContext 无 flagged/severity 字段（纯 context hint，L2 判）
     expect(report.storyTimeContext).not.toHaveProperty('flagged');
@@ -296,7 +324,9 @@ describe('computeL1SignalReport — 边界 / 退化', () => {
     expect(report).toHaveProperty('signals');
     expect(report).toHaveProperty('hotspots');
     // storyTimeContext optional
-    expect(report.storyTimeContext === undefined || typeof report.storyTimeContext === 'object').toBe(true);
+    expect(
+      report.storyTimeContext === undefined || typeof report.storyTimeContext === 'object',
+    ).toBe(true);
   });
 
   // ── 回归：PUNCTUATION_CHARS_RE 不带 g flag（防 .test() stateful 致连续标点误计 prose）──

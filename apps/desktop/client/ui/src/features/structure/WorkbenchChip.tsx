@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import type { DragEvent, PointerEvent } from 'react';
-import type { SceneGraphIssue } from '@orison/shared-contracts';
+import type { SceneGraphIssue } from '@closure/shared-contracts';
 import type { PendingChipData, WorkbenchChipData } from './workbenchLayout';
 import { WORKBENCH_GEOMETRY } from './workbenchLayout';
 import {
@@ -234,32 +234,30 @@ export function WorkbenchChip({
   // 边界态零说明（孤立测试形态）。
   const leftDisabled = !canLeft;
   const rightDisabled = !canRight;
-  const leftTitle =
-    !handleHint
-      ? undefined
-      : leftDisabled
-        ? handleHint.leftSingle
-        : !pending && chip.colStart <= builtMinCol
-          ? handleHint.leftAtFirst
-          : undefined;
-  const rightTitle =
-    !handleHint
-      ? undefined
-      : rightDisabled
+  const leftTitle = !handleHint
+    ? undefined
+    : leftDisabled
+      ? handleHint.leftSingle
+      : !pending && chip.colStart <= builtMinCol
+        ? handleHint.leftAtFirst
+        : undefined;
+  const rightTitle = !handleHint
+    ? undefined
+    : rightDisabled
+      ? handleHint.rightAtEnd
+      : spansChapters && chip.colEnd >= builtMaxCol
         ? handleHint.rightAtEnd
-        : spansChapters && chip.colEnd >= builtMaxCol
-          ? handleHint.rightAtEnd
-          : undefined;
+        : undefined;
 
   const endResize = (commit: boolean) => (e?: { pointerId?: number }) => {
     const st = gestureRef.current;
     if (!st) return;
     // 他指 up/cancel（G-F6 配对纪律）：本手势等配对指针收手，不误吞。
     if (
-      e
-      && typeof e.pointerId === 'number'
-      && typeof st.pointerId === 'number'
-      && e.pointerId !== st.pointerId
+      e &&
+      typeof e.pointerId === 'number' &&
+      typeof st.pointerId === 'number' &&
+      e.pointerId !== st.pointerId
     ) {
       return;
     }
@@ -353,7 +351,7 @@ export function WorkbenchChip({
       if (gestureRef.current) clearNodePreview(chip.nodeId);
       clearNodeHover({ nodeId: chip.nodeId, lineId: chip.lineId });
     },
-    [chip.nodeId, chip.lineId]
+    [chip.nodeId, chip.lineId],
   );
 
   const beginResize = (edge: 'left' | 'right') => (e: PointerEvent<HTMLSpanElement>) => {
@@ -365,10 +363,10 @@ export function WorkbenchChip({
     // （jsdom 合成 MouseEvent）= 通配不设防。
     const st = gestureRef.current;
     if (
-      st
-      && typeof e.pointerId === 'number'
-      && typeof st.pointerId === 'number'
-      && e.pointerId !== st.pointerId
+      st &&
+      typeof e.pointerId === 'number' &&
+      typeof st.pointerId === 'number' &&
+      e.pointerId !== st.pointerId
     ) {
       return;
     }
@@ -406,9 +404,9 @@ export function WorkbenchChip({
     const st = gestureRef.current;
     if (!st || pending) return;
     if (
-      typeof e.pointerId === 'number'
-      && typeof st.pointerId === 'number'
-      && e.pointerId !== st.pointerId
+      typeof e.pointerId === 'number' &&
+      typeof st.pointerId === 'number' &&
+      e.pointerId !== st.pointerId
     ) {
       return; // 他指 move（G-F6）——不混写本手势预览
     }
@@ -426,11 +424,11 @@ export function WorkbenchChip({
     // 盒值也参与刷新判定：同列但几何漂移（手势中页面滚动/缩放使 rect 平移）时
     // 预览盒须跟上，否则变宽卡与列界错位到下次跨列才纠正。
     if (
-      !prev
-      || prev.start !== next.start
-      || prev.end !== next.end
-      || prev.box?.marginLeft !== next.box?.marginLeft
-      || prev.box?.width !== next.box?.width
+      !prev ||
+      prev.start !== next.start ||
+      prev.end !== next.end ||
+      prev.box?.marginLeft !== next.box?.marginLeft ||
+      prev.box?.width !== next.box?.width
     ) {
       st.preview = next;
       setPreview(next);
@@ -445,8 +443,9 @@ export function WorkbenchChip({
   //    否则吃兄弟实例发布的共享区间（数据级列号 → 本实例视图换算像素盒；几何
   //    seam 不可用 → box=null 纯虚线轮廓回退，同 T15 回退形态）。pending 实例
   //    无章语义，不消费共享预览。──
-  const activePreview: ResizePreview | null = preview
-    ?? (sharedPreview && !pending
+  const activePreview: ResizePreview | null =
+    preview ??
+    (sharedPreview && !pending
       ? {
           start: sharedPreview.start,
           end: sharedPreview.end,
@@ -529,7 +528,12 @@ export function WorkbenchChip({
       /* T26 ②：多线拷贝静态标记（状态位恒串纪律——单线 false 非缺省）。 */
       data-multiline={chip.multiline ? 'true' : 'false'}
       data-resizing={activePreview ? 'true' : 'false'}
-      {...(activePreview ? { 'data-resize-start': String(activePreview.start), 'data-resize-end': String(activePreview.end) } : {})}
+      {...(activePreview
+        ? {
+            'data-resize-start': String(activePreview.start),
+            'data-resize-end': String(activePreview.end),
+          }
+        : {})}
       /* T25/T26：悬停键发布（(nodeId, lineId) 对——弧逐实例锚定的身份源 + 兄弟柔光
           的触发源）。React 由 mouseout/mouseover 合成 enter/leave——离场即条件清。 */
       onMouseEnter={() => setNodeHover({ nodeId: chip.nodeId, lineId: chip.lineId })}
@@ -542,7 +546,20 @@ export function WorkbenchChip({
           swallowedClickRef.current = false;
         }
       }}
+      role={clickable ? 'button' : undefined}
+      tabIndex={clickable ? 0 : undefined}
       onClick={clickable ? () => onSceneClick(chip.nodeId) : undefined}
+      onKeyDown={
+        clickable
+          ? (e) => {
+              if (e.target !== e.currentTarget) return;
+              if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault();
+                onSceneClick(chip.nodeId);
+              }
+            }
+          : undefined
+      }
       draggable={!!onSceneDragStart}
       onDragStart={onSceneDragStart ? dragStartGuard : undefined}
       onDragEnd={onSceneDragEnd}

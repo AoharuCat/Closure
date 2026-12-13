@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import yaml from 'js-yaml';
+import * as yaml from 'yaml';
 import { describe, expect, it } from 'vitest';
 import { loadAgentPrompt } from '../src/prompt/agentPrompt';
 
@@ -19,7 +19,7 @@ const PROMPTS_DIR = path.resolve(__dirname, '..', 'prompts');
 function loadPromptYaml(role: string): Record<string, unknown> {
   const raw = readFileSync(path.join(PROMPTS_DIR, `${role}.yaml`), 'utf-8');
   const bomStripped = raw.charCodeAt(0) === 0xfeff ? raw.slice(1) : raw;
-  return yaml.load(bomStripped) as Record<string, unknown>;
+  return yaml.parse(bomStripped) as Record<string, unknown>;
 }
 
 describe('episode-planner-agent.yaml 契约（Story 8.5 修真后）', () => {
@@ -74,7 +74,11 @@ describe('story-planner-agent.yaml 结构三型段（Story 8.5 Step 4）', () =>
     const { userTemplate } = await loadAgentPrompt('story-planner-agent');
     expect(userTemplate).toContain('{{craftGuide}}');
     // 位次锁：pattern 指引段之后（任务拍板的模板位——mirror patternGuide/narrativeEnumGuide 资料行）。
-    expect(userTemplate.indexOf('{{craftGuide}}')).toBeGreaterThan(userTemplate.indexOf('{{patternGuide}}'));
-    expect(userTemplate.indexOf('{{craftGuide}}')).toBeGreaterThan(userTemplate.indexOf('{{narrativeEnumGuide}}'));
+    expect(userTemplate.indexOf('{{craftGuide}}')).toBeGreaterThan(
+      userTemplate.indexOf('{{patternGuide}}'),
+    );
+    expect(userTemplate.indexOf('{{craftGuide}}')).toBeGreaterThan(
+      userTemplate.indexOf('{{narrativeEnumGuide}}'),
+    );
   });
 });

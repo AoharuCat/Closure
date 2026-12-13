@@ -13,6 +13,12 @@ import {
   assetCardSchema,
   TAU_MIN,
   DEFAULT_TAU,
+  RESERVOIR_DECAY_FACTOR,
+  createCompressionReservoir,
+  compressionReservoirSchema,
+  compressionReboundMetricsSchema,
+  resolveEmotionVerifyThresholds,
+  INTENTIONAL_VARIANCE_BADGE_PREFIX,
   type VadTriple,
   type EmotionPoint,
   type EmotionCurve,
@@ -115,13 +121,17 @@ describe('emotionElasticity schema（R1.1：角色卡 personality.emotionElastic
   it('emotionElasticity 拒越界（<0 / >1）', () => {
     expect(() =>
       assetCardSchema.parse({
-        id: 'c1', type: 'character', name: 'X',
+        id: 'c1',
+        type: 'character',
+        name: 'X',
         personality: { emotionElasticity: -0.1 },
       }),
     ).toThrow();
     expect(() =>
       assetCardSchema.parse({
-        id: 'c1', type: 'character', name: 'X',
+        id: 'c1',
+        type: 'character',
+        name: 'X',
         personality: { emotionElasticity: 1.1 },
       }),
     ).toThrow();
@@ -129,10 +139,20 @@ describe('emotionElasticity schema（R1.1：角色卡 personality.emotionElastic
 
   it('边界 0（冻结创伤）与 1（极弹性）合法', () => {
     expect(() =>
-      assetCardSchema.parse({ id: 'c1', type: 'character', name: 'X', personality: { emotionElasticity: 0 } }),
+      assetCardSchema.parse({
+        id: 'c1',
+        type: 'character',
+        name: 'X',
+        personality: { emotionElasticity: 0 },
+      }),
     ).not.toThrow();
     expect(() =>
-      assetCardSchema.parse({ id: 'c1', type: 'character', name: 'X', personality: { emotionElasticity: 1 } }),
+      assetCardSchema.parse({
+        id: 'c1',
+        type: 'character',
+        name: 'X',
+        personality: { emotionElasticity: 1 },
+      }),
     ).not.toThrow();
   });
 });
@@ -611,7 +631,9 @@ describe('runEmotionVerify（R1.3 aggregator：两层验证 + DTW + payoff setpo
   });
 
   it('DTW actual patches present → chapterDtwDistance 计算 + 超阈值 flag', () => {
-    const curve = makeCurve([emotionPoint('s1', { characters: [{ characterId: A, vad: vad(0.2) }] })]);
+    const curve = makeCurve([
+      emotionPoint('s1', { characters: [{ characterId: A, vad: vad(0.2) }] }),
+    ]);
     const patches = [emotionalPatch(A, 1, { '/mood': '镇定', vad: vad(0.9) })];
     const r = runEmotionVerify({ emotionCurve: curve, emotionalPatches: patches });
     expect(r.chapterDtwDistance).toBeDefined();
@@ -621,7 +643,9 @@ describe('runEmotionVerify（R1.3 aggregator：两层验证 + DTW + payoff setpo
   });
 
   it('DTW actual 与 target 接近 → 不 flag', () => {
-    const curve = makeCurve([emotionPoint('s1', { characters: [{ characterId: A, vad: vad(0.5) }] })]);
+    const curve = makeCurve([
+      emotionPoint('s1', { characters: [{ characterId: A, vad: vad(0.5) }] }),
+    ]);
     const patches = [emotionalPatch(A, 1, { vad: vad(0.5) })];
     const r = runEmotionVerify({ emotionCurve: curve, emotionalPatches: patches });
     expect(r.chapterDtwDistance).toBeCloseTo(0, 5);
@@ -629,7 +653,9 @@ describe('runEmotionVerify（R1.3 aggregator：两层验证 + DTW + payoff setpo
   });
 
   it('emotional patches 缺 → 跳过 DTW（chapterDtwDistance undefined，不崩）', () => {
-    const curve = makeCurve([emotionPoint('s1', { characters: [{ characterId: A, vad: vad(0.5) }] })]);
+    const curve = makeCurve([
+      emotionPoint('s1', { characters: [{ characterId: A, vad: vad(0.5) }] }),
+    ]);
     const r = runEmotionVerify({ emotionCurve: curve });
     expect(r.chapterDtwDistance).toBeUndefined();
     expect(r.flags).not.toContain('dtw_distance_high');
@@ -661,7 +687,9 @@ describe('runEmotionVerify（R1.3 aggregator：两层验证 + DTW + payoff setpo
   });
 
   it('payoff 联动 setpoint（兑现上调 / 未兑现压低）', () => {
-    const curve = makeCurve([emotionPoint('s1', { characters: [{ characterId: A, vad: vad(0.5) }] })]);
+    const curve = makeCurve([
+      emotionPoint('s1', { characters: [{ characterId: A, vad: vad(0.5) }] }),
+    ]);
     const rFulfilled = runEmotionVerify({
       emotionCurve: curve,
       payoffEvents: [{ fulfilled: true }],
@@ -720,7 +748,9 @@ describe('runEmotionVerify（R1.3 aggregator：两层验证 + DTW + payoff setpo
   });
 
   it('角色卡缺 emotionElasticity → 用 defaultTau（不崩，elasticityMissing 不影响结果结构）', () => {
-    const curve = makeCurve([emotionPoint('s1', { characters: [{ characterId: A, vad: vad(0.5) }] })]);
+    const curve = makeCurve([
+      emotionPoint('s1', { characters: [{ characterId: A, vad: vad(0.5) }] }),
+    ]);
     const r = runEmotionVerify({
       emotionCurve: curve,
       characterCards: [{ id: A, personality: {} }], // 无 emotionElasticity
@@ -808,8 +838,538 @@ describe('emotionVerifyResultSchema（R1.2：链段 artifact，mirror routeDecis
         flags: ['character_setpoint_violation', 'reader_topology_violation', 'dtw_distance_high'],
       }).flags,
     ).toHaveLength(3);
-    expect(() =>
-      emotionVerifyResultSchema.parse({ ...base, flags: ['unknown_flag'] }),
-    ).toThrow();
+    expect(() => emotionVerifyResultSchema.parse({ ...base, flags: ['unknown_flag'] })).toThrow();
+  });
+});
+
+describe('Wave 7 M10 — emotion-verify 双轴读者情绪拓扑（压抑反弹黄金弧与四类细粒度诊断）', () => {
+  it('负效价危机升级（v < 0）+ 深蹲反弹大高潮 → 绝不误报 reader_topology_violation 或 consecutive_climax_fatigue', () => {
+    const crisisReboundCurve = makeCurve([
+      emotionPoint('s1', { sceneVad: { v: -0.15, a: 0.25, d: -0.1 } }),
+      emotionPoint('s2', { sceneVad: { v: -0.5, a: 0.52, d: -0.45 } }),
+      emotionPoint('s3', { sceneVad: { v: -0.82, a: 0.78, d: -0.75 } }),
+      emotionPoint('s4', { sceneVad: { v: 0.88, a: 0.95, d: 0.85 } }),
+    ]);
+
+    const res = runEmotionVerify({ emotionCurve: crisisReboundCurve });
+    expect(res.readerTopology.maxConsecutiveRise).toBe(3);
+    expect(res.readerTopology.maxConsecutiveClimaxRise).toBe(1);
+    expect(res.readerTopology.compressionReboundDetected).toBe(true);
+    expect(res.readerTopology.unearnedPayoffDetected).toBe(false);
+    expect(res.flags).toEqual([]);
+  });
+
+  it('连续正效价高潮拉升无缓冲 → 触发 consecutive_climax_fatigue 与 reader_topology_violation', () => {
+    const fatigueCurve = makeCurve([
+      emotionPoint('s1', { sceneVad: { v: -0.3, a: 0.2, d: -0.25 } }),
+      emotionPoint('s2', { sceneVad: { v: 0.45, a: 0.45, d: 0.4 } }),
+      emotionPoint('s3', { sceneVad: { v: 0.65, a: 0.7, d: 0.6 } }),
+      emotionPoint('s4', { sceneVad: { v: 0.85, a: 0.92, d: 0.85 } }),
+    ]);
+
+    const res = runEmotionVerify({ emotionCurve: fatigueCurve });
+    expect(res.flags).toContain('reader_topology_violation');
+    expect(res.flags).toContain('consecutive_climax_fatigue');
+  });
+
+  it('无蓄力下潜直接冲高爽点（浅水打水漂）→ 触发 unearned_payoff_shallow_dip', () => {
+    const shallowCurve = makeCurve([
+      emotionPoint('s1', { sceneVad: { v: 0.1, a: 0.3, d: 0.1 } }),
+      emotionPoint('s2', { sceneVad: { v: 0.78, a: 0.85, d: 0.75 } }),
+    ]);
+
+    const res = runEmotionVerify({ emotionCurve: shallowCurve });
+    expect(res.readerTopology.unearnedPayoffDetected).toBe(true);
+    expect(res.flags).toContain('unearned_payoff_shallow_dip');
+  });
+
+  it('连续 4 场深压抑无微光希望 → 触发 over_suppression_no_hope；有微光回升则清零计数', () => {
+    const hopelessCurve = makeCurve([
+      emotionPoint('s1', { sceneVad: { v: -0.5, a: 0.6, d: -0.4 } }),
+      emotionPoint('s2', { sceneVad: { v: -0.65, a: 0.7, d: -0.55 } }),
+      emotionPoint('s3', { sceneVad: { v: -0.75, a: 0.75, d: -0.7 } }),
+      emotionPoint('s4', { sceneVad: { v: -0.85, a: 0.82, d: -0.8 } }),
+    ]);
+    const hopelessRes = runEmotionVerify({ emotionCurve: hopelessCurve });
+    expect(hopelessRes.readerTopology.overSuppressionDetected).toBe(true);
+    expect(hopelessRes.flags).toContain('over_suppression_no_hope');
+
+    const hopeGlimmerCurve = makeCurve([
+      emotionPoint('s1', { sceneVad: { v: -0.7, a: 0.6, d: -0.7 } }),
+      emotionPoint('s2', { sceneVad: { v: -0.75, a: 0.7, d: -0.75 } }),
+      emotionPoint('s3', { sceneVad: { v: -0.45, a: 0.65, d: -0.4 } }), // payoff 从 -0.75 回升至 -0.425 (> +0.15 微光)
+      emotionPoint('s4', { sceneVad: { v: -0.5, a: 0.68, d: -0.48 } }),
+    ]);
+    const glimmerRes = runEmotionVerify({ emotionCurve: hopeGlimmerCurve });
+    expect(glimmerRes.flags).not.toContain('over_suppression_no_hope');
+  });
+
+  it('双轴停滞触发 reader_stagnation_flat，且全部 7 枚合法 flag 通过 schema 校验', () => {
+    const flatCurve = makeCurve([
+      emotionPoint('s1', { sceneVad: { v: 0.1, a: 0.4, d: 0.1 } }),
+      emotionPoint('s2', { sceneVad: { v: 0.11, a: 0.41, d: 0.1 } }),
+      emotionPoint('s3', { sceneVad: { v: 0.1, a: 0.4, d: 0.1 } }),
+    ]);
+    const res = runEmotionVerify({ emotionCurve: flatCurve });
+    expect(res.flags).toContain('reader_stagnation_flat');
+    expect(res.flags).toContain('reader_topology_violation');
+
+    const parsed = emotionVerifyResultSchema.parse({
+      flags: [
+        'character_setpoint_violation',
+        'reader_topology_violation',
+        'dtw_distance_high',
+        'unearned_payoff_shallow_dip',
+        'over_suppression_no_hope',
+        'consecutive_climax_fatigue',
+        'reader_stagnation_flat',
+      ],
+      readerTopology: res.readerTopology,
+      degraded: false,
+    });
+    expect(parsed.flags).toHaveLength(7);
+  });
+});
+
+describe('Wave 8 P0-06 — 分段挤压蓄水池 CompressionReservoir 与跨章滑窗 carry-in', () => {
+  it('爽点释放后立即重置蓄水池：首轮深蹲反弹通过，后续无蓄势二次冲高精准触发 unearned_payoff_shallow_dip', () => {
+    const res = runEmotionVerify({
+      emotionCurve: makeCurve([
+        emotionPoint('s1', { sceneVad: { v: -0.65, a: 0.6, d: -0.6 } }),
+        emotionPoint('s2', { sceneVad: { v: 0.78, a: 0.9, d: 0.75 } }), // 第一轮有效爽点 → 结算并重置蓄水池
+        emotionPoint('s3', { sceneVad: { v: 0.1, a: 0.35, d: 0.1 } }), // 缓冲回落（无新压抑）
+        emotionPoint('s4', { sceneVad: { v: 0.82, a: 0.92, d: 0.8 } }), // 第二轮无蓄势爽点 → 必须检出
+      ]),
+    });
+
+    expect(res.readerTopology.compressionReboundDetected).toBe(true);
+    expect(res.readerTopology.unearnedPayoffDetected).toBe(true);
+    expect(res.flags).toContain('unearned_payoff_shallow_dip');
+    expect(res.readerTopology.reboundEvents).toHaveLength(2);
+    expect(res.readerTopology.reboundEvents?.[0].band).toBe('balanced');
+    expect(res.readerTopology.reboundEvents?.[1].band).toBe('under_compressed');
+    expect(res.readerTopology.reboundEvents?.[1].compressionDepth).toBe(0);
+    expect(res.readerTopology.reservoirState?.reservoirDepth).toBe(0);
+  });
+
+  it('0.92 步衰减：早期一次委屈经多场平淡过渡后衰减耗尽，后续冲高不再失明', () => {
+    const points: EmotionPoint[] = [
+      emotionPoint('s0', { sceneVad: { v: -0.6, a: 0.65, d: -0.6 } }),
+    ];
+    for (let i = 1; i <= 25; i++) {
+      // 交替微幅起伏避免触发 flat 停滞，同时不提供新的负效价下压
+      const a = i % 2 === 0 ? 0.3 : 0.45;
+      points.push(emotionPoint(`n${i}`, { sceneVad: { v: 0.05, a, d: 0.05 } }));
+    }
+    points.push(emotionPoint('climax', { sceneVad: { v: 0.82, a: 0.92, d: 0.8 } }));
+
+    const res = runEmotionVerify({ emotionCurve: makeCurve(points) });
+    // 0.6 * 0.92^25 ≈ 0.0746 < 0.15
+    expect(0.6 * Math.pow(RESERVOIR_DECAY_FACTOR, 25)).toBeLessThan(0.15);
+    expect(res.readerTopology.unearnedPayoffDetected).toBe(true);
+    expect(res.flags).toContain('unearned_payoff_shallow_dip');
+    expect(res.readerTopology.reboundEvents?.[0].compressionDepth).toBeCloseTo(
+      0.6 * Math.pow(RESERVOIR_DECAY_FACTOR, 25),
+      4,
+    );
+  });
+
+  it('跨章 reservoirCarryIn 衔接：前章深蓄压带入高潮章首场爆发不误报；空蓄水池带入则精准检出', () => {
+    const ch1 = runEmotionVerify({
+      emotionCurve: makeCurve([
+        emotionPoint('c1_s1', { sceneVad: { v: -0.4, a: 0.5, d: -0.35 } }),
+        emotionPoint('c1_s2', { sceneVad: { v: -0.78, a: 0.78, d: -0.72 } }),
+      ]),
+    });
+    expect(ch1.readerTopology.reservoirState?.reservoirDepth).toBeCloseTo(0.78, 4);
+    expect(ch1.readerTopology.reservoirState?.compressionSpan).toBe(2);
+
+    // 第 2 章开局即高潮爆发，传入第 1 章末尾蓄水池快照 → 绝不误报 unearned_payoff_shallow_dip
+    const ch2Balanced = runEmotionVerify({
+      emotionCurve: makeCurve([
+        emotionPoint('c2_s1', { sceneVad: { v: 0.85, a: 0.94, d: 0.82 } }),
+        emotionPoint('c2_s2', { sceneVad: { v: 0.2, a: 0.35, d: 0.2 } }),
+      ]),
+      reservoirCarryIn: ch1.readerTopology.reservoirState,
+    });
+    expect(ch2Balanced.readerTopology.compressionReboundDetected).toBe(true);
+    expect(ch2Balanced.readerTopology.unearnedPayoffDetected).toBe(false);
+    expect(ch2Balanced.flags).not.toContain('unearned_payoff_shallow_dip');
+    expect(ch2Balanced.readerTopology.reservoirState?.reservoirDepth).toBe(0);
+
+    // 若第 3 章紧接着传入已重置的空蓄水池再次首场爆发 → 精准检出无蓄势
+    const ch3Unearned = runEmotionVerify({
+      emotionCurve: makeCurve([emotionPoint('c3_s1', { sceneVad: { v: 0.84, a: 0.9, d: 0.8 } })]),
+      reservoirCarryIn: ch2Balanced.readerTopology.reservoirState,
+    });
+    expect(ch3Unearned.readerTopology.unearnedPayoffDetected).toBe(true);
+    expect(ch3Unearned.flags).toContain('unearned_payoff_shallow_dip');
+  });
+
+  it('蓄压过深却弱释放回落 → 触发 under_released_payoff；章末微光上行不误报', () => {
+    const deflated = runEmotionVerify({
+      emotionCurve: makeCurve([
+        emotionPoint('s1', { sceneVad: { v: -0.85, a: 0.8, d: -0.85 } }),
+        emotionPoint('s2', { sceneVad: { v: 0.2, a: 0.5, d: 0.2 } }),
+        emotionPoint('s3', { sceneVad: { v: 0.05, a: 0.2, d: 0.05 } }),
+      ]),
+    });
+    expect(deflated.readerTopology.underReleasedPayoffDetected).toBe(true);
+    expect(deflated.flags).toContain('under_released_payoff');
+    expect(deflated.readerTopology.reboundEvents?.[0].band).toBe('over_compressed_under_released');
+    expect(deflated.readerTopology.reboundEvents?.[0].compressionToReboundRatio).toBeCloseTo(
+      4.25,
+      2,
+    );
+
+    // 章末留微光希望（无后续回落）→ 留待下章爆发，不误报 under_released_payoff
+    const hopefulEnding = runEmotionVerify({
+      emotionCurve: makeCurve([
+        emotionPoint('s1', { sceneVad: { v: -0.85, a: 0.8, d: -0.85 } }),
+        emotionPoint('s2', { sceneVad: { v: 0.2, a: 0.5, d: 0.2 } }),
+      ]),
+    });
+    expect(hopefulEnding.readerTopology.underReleasedPayoffDetected).toBe(false);
+    expect(hopefulEnding.flags).not.toContain('under_released_payoff');
+    expect(hopefulEnding.readerTopology.reservoirState?.reservoirDepth).toBeCloseTo(0.85 * 0.92, 4);
+
+    // Schema 往返校验：含 under_released_payoff + reboundEvents + reservoirState
+    const parsed = emotionVerifyResultSchema.parse(deflated);
+    expect(parsed.flags).toContain('under_released_payoff');
+    expect(
+      compressionReservoirSchema.parse(createCompressionReservoir({ reservoirDepth: 0.5 }))
+        .reservoirDepth,
+    ).toBe(0.5);
+    expect(
+      compressionReboundMetricsSchema.parse(deflated.readerTopology.reboundEvents?.[0]).band,
+    ).toBe('over_compressed_under_released');
+  });
+
+  it('m-3 回归：多章连续压抑计数递增 → 高潮释放清零压抑并递增连续高潮计数 → 再次压抑重置高潮计数', () => {
+    // 第 1 章：压抑蓄压（无 carry-in）→ suppression=1, climax=0
+    const ch1 = verifyReaderTopology([
+      { v: -0.45, a: 0.55, d: -0.4 },
+      { v: -0.68, a: 0.72, d: -0.65 },
+    ]);
+    expect(ch1.reservoirState?.consecutiveSuppressionChapters).toBe(1);
+    expect(ch1.reservoirState?.consecutiveClimaxChapters).toBe(0);
+
+    // 第 2 章：延续压抑（透传第 1 章 carry-in）→ suppression=2, climax=0
+    const ch2 = verifyReaderTopology(
+      [
+        { v: -0.55, a: 0.65, d: -0.5 },
+        { v: -0.78, a: 0.8, d: -0.75 },
+      ],
+      { reservoirCarryIn: ch1.reservoirState },
+    );
+    expect(ch2.reservoirState?.consecutiveSuppressionChapters).toBe(2);
+    expect(ch2.reservoirState?.consecutiveClimaxChapters).toBe(0);
+
+    // 第 3 章：连续第 3 章压抑 → suppression=3, climax=0
+    const ch3 = verifyReaderTopology([{ v: -0.72, a: 0.76, d: -0.7 }], {
+      reservoirCarryIn: ch2.reservoirState,
+    });
+    expect(ch3.reservoirState?.consecutiveSuppressionChapters).toBe(3);
+    expect(ch3.reservoirState?.consecutiveClimaxChapters).toBe(0);
+
+    // 第 4 章：高潮释放 → suppression 重置为 0，climax 递增为 1
+    const ch4 = verifyReaderTopology(
+      [
+        { v: 0.85, a: 0.94, d: 0.82 },
+        { v: 0.15, a: 0.35, d: 0.15 },
+      ],
+      { reservoirCarryIn: ch3.reservoirState },
+    );
+    expect(ch4.compressionReboundDetected).toBe(true);
+    expect(ch4.reservoirState?.reservoirDepth).toBe(0);
+    expect(ch4.reservoirState?.consecutiveSuppressionChapters).toBe(0);
+    expect(ch4.reservoirState?.consecutiveClimaxChapters).toBe(1);
+
+    // 第 5 章：连续第 2 章高潮 → suppression=0, climax=2
+    const ch5 = verifyReaderTopology([{ v: 0.82, a: 0.9, d: 0.8 }], {
+      reservoirCarryIn: ch4.reservoirState,
+    });
+    expect(ch5.reservoirState?.consecutiveSuppressionChapters).toBe(0);
+    expect(ch5.reservoirState?.consecutiveClimaxChapters).toBe(2);
+
+    // 第 6 章：转回新压抑章 → suppression=1, climax 重置为 0
+    const ch6 = verifyReaderTopology([{ v: -0.5, a: 0.62, d: -0.45 }], {
+      reservoirCarryIn: ch5.reservoirState,
+    });
+    expect(ch6.reservoirState?.consecutiveSuppressionChapters).toBe(1);
+    expect(ch6.reservoirState?.consecutiveClimaxChapters).toBe(0);
+  });
+
+  it('m-3 回归：高潮后章末钩子再压抑、泄气弱释放、中性过渡与空/全 null 降级边界', () => {
+    // 1. 高潮释放打破旧 2 章压抑连击，章末再压抑重起 1 章压抑且本章计入高潮
+    const climaxThenCliffhanger = verifyReaderTopology(
+      [
+        { v: 0.84, a: 0.92, d: 0.8 },
+        { v: -0.62, a: 0.7, d: -0.58 },
+      ],
+      {
+        reservoirCarryIn: {
+          setpoint: 0,
+          reservoirDepth: 0.75,
+          compressionSpan: 3,
+          hopeSparkPresent: false,
+          consecutiveSuppressionChapters: 2,
+          consecutiveClimaxChapters: 0,
+        },
+      },
+    );
+    expect(climaxThenCliffhanger.compressionReboundDetected).toBe(true);
+    expect(climaxThenCliffhanger.reservoirState?.consecutiveSuppressionChapters).toBe(1);
+    expect(climaxThenCliffhanger.reservoirState?.consecutiveClimaxChapters).toBe(1);
+    expect(climaxThenCliffhanger.reservoirState?.reservoirDepth).toBeCloseTo(0.62, 4);
+
+    // 2. 弱释放泄气清空蓄水池：打破压抑连击，不误计入连续高潮
+    const deflated = verifyReaderTopology(
+      [
+        { v: 0.2, a: 0.5, d: 0.2 },
+        { v: 0.05, a: 0.2, d: 0.05 },
+      ],
+      {
+        reservoirCarryIn: {
+          setpoint: 0,
+          reservoirDepth: 0.85,
+          compressionSpan: 2,
+          hopeSparkPresent: false,
+          consecutiveSuppressionChapters: 2,
+          consecutiveClimaxChapters: 0,
+        },
+      },
+    );
+    expect(deflated.underReleasedPayoffDetected).toBe(true);
+    expect(deflated.reservoirState?.consecutiveSuppressionChapters).toBe(0);
+    expect(deflated.reservoirState?.consecutiveClimaxChapters).toBe(0);
+
+    // 3. 中性缓冲过渡章：清零两项跨章连击计数，但保留衰减中的蓄压深度
+    const neutral = verifyReaderTopology(
+      [
+        { v: 0.05, a: 0.3, d: 0.05 },
+        { v: 0.05, a: 0.42, d: 0.05 },
+      ],
+      {
+        reservoirCarryIn: {
+          setpoint: 0,
+          reservoirDepth: 0.6,
+          compressionSpan: 2,
+          hopeSparkPresent: false,
+          consecutiveSuppressionChapters: 2,
+          consecutiveClimaxChapters: 0,
+        },
+      },
+    );
+    expect(neutral.reservoirState?.consecutiveSuppressionChapters).toBe(0);
+    expect(neutral.reservoirState?.consecutiveClimaxChapters).toBe(0);
+    expect(neutral.reservoirState?.reservoirDepth).toBeCloseTo(
+      0.6 * RESERVOIR_DECAY_FACTOR * RESERVOIR_DECAY_FACTOR,
+      4,
+    );
+
+    // 4. 空序列或全 null 降级：保留既有 carry-in 计数，不虚增
+    const allNull = verifyReaderTopology([null, null], {
+      reservoirCarryIn: {
+        setpoint: 0,
+        reservoirDepth: 0.5,
+        compressionSpan: 1,
+        hopeSparkPresent: false,
+        consecutiveSuppressionChapters: 2,
+        consecutiveClimaxChapters: 1,
+      },
+    });
+    expect(allNull.degraded).toBe(true);
+    expect(allNull.reservoirState?.consecutiveSuppressionChapters).toBe(2);
+    expect(allNull.reservoirState?.consecutiveClimaxChapters).toBe(1);
+  });
+});
+
+describe('Wave 8A.1 — 分布区间标尺 PlotRulerBand、三档松紧度、自由破格豁免与写后防泄气', () => {
+  it('plotRuler 分布区间 { min, p25, p75, max }：balanced_organic 用外区间 [min, max]，commercial_tight 收窄至内区间 [p25, p75]', () => {
+    // 蓄压 0.25，高潮 0.80 → 压爽比 = 0.25 / 0.80 = 0.3125
+    // 默认硬编码下界 0.35 会报错；传入标尺区间 { min: 0.2, p25: 0.45, p75: 1.5, max: 2.5 } 后：
+    // - balanced_organic 使用 [0.2, 2.5] → 0.3125 落入健康区间（balanced，零报警）
+    // - commercial_tight 收窄至 [0.45, 1.5] → 0.3125 < 0.45 精准检出 unearned_payoff_shallow_dip
+    const curve = makeCurve([
+      emotionPoint('s1', { sceneVad: { v: -0.25, a: 0.45, d: -0.25 } }),
+      emotionPoint('s2', { sceneVad: { v: 0.8, a: 0.9, d: 0.8 } }),
+    ]);
+    const plotRuler = {
+      compressionToReboundRatioBand: {
+        min: 0.2,
+        p25: 0.45,
+        p75: 1.5,
+        max: 2.5,
+        variance_note: '快爽流派允许偶发短蓄压爆发',
+      },
+      presetKey: 'system-fast-payoff',
+    };
+
+    const balanced = runEmotionVerify(
+      { emotionCurve: curve },
+      { plotRuler, structureStrictness: 'balanced_organic' },
+    );
+    expect(balanced.flags).not.toContain('unearned_payoff_shallow_dip');
+    expect(balanced.readerTopology.compressionReboundDetected).toBe(true);
+    expect(balanced.appliedRatioBand).toMatchObject({
+      min: 0.2,
+      p25: 0.45,
+      p75: 1.5,
+      max: 2.5,
+      effectiveMin: 0.2,
+      effectiveMax: 2.5,
+      varianceNote: '快爽流派允许偶发短蓄压爆发',
+    });
+
+    const tight = runEmotionVerify(
+      { emotionCurve: curve },
+      { plotRuler, structureStrictness: 'commercial_tight' },
+    );
+    expect(tight.flags).toContain('unearned_payoff_shallow_dip');
+    expect(tight.readerTopology.unearnedPayoffDetected).toBe(true);
+    expect(tight.appliedRatioBand).toMatchObject({
+      effectiveMin: 0.45,
+      effectiveMax: 1.5,
+    });
+    expect(emotionVerifyResultSchema.parse(tight).structureStrictness).toBe('commercial_tight');
+  });
+
+  it('plotRulerBand 简写直传与显式 min/max 覆盖优先级正确（显式 > plotRulerBand > 档位默认），且原生兼容 PlotRulerProfile 顶层阈值键', () => {
+    const resolvedBand = resolveEmotionVerifyThresholds({
+      plotRulerBand: { min: 0.25, p25: 0.4, p75: 1.4, max: 2.2 },
+      structureStrictness: 'commercial_tight',
+    });
+    expect(resolvedBand.minRatio).toBe(0.4);
+    expect(resolvedBand.maxRatio).toBe(1.4);
+
+    const resolvedTopLevel = resolveEmotionVerifyThresholds({
+      plotRuler: {
+        compressionToReboundRatioBand: { min: 0.3, p25: 0.5, p75: 1.4, max: 2.0 },
+        minCompressionDip: -0.22,
+        maxConsecutiveSuppressionChapters: 5,
+        maxConsecutiveClimaxChapters: 2,
+      },
+    });
+    expect(resolvedTopLevel.minCompressionDepth).toBeCloseTo(0.22, 5);
+    expect(resolvedTopLevel.maxConsecutiveSuppressionThreshold).toBe(5);
+    expect(resolvedTopLevel.consecutiveRiseThreshold).toBe(2);
+
+    const resolvedOverride = resolveEmotionVerifyThresholds({
+      plotRulerBand: { min: 0.25, p25: 0.4, p75: 1.4, max: 2.2 },
+      minCompressionToReboundRatio: 0.1,
+      maxCompressionToReboundRatio: 3.0,
+      structureStrictness: 'commercial_tight',
+    });
+    expect(resolvedOverride.minRatio).toBe(0.1);
+    expect(resolvedOverride.maxRatio).toBe(3.0);
+  });
+
+  it('开启 freeformOverride 时抑制未蓄势/软泄气/平线报警，透传「🕊️ 刻意破格/留白」标记并保留实测蓄水池数据', () => {
+    // 蓄压过深 + 弱释放泄气曲线（正常必报 under_released_payoff）
+    const deflatedCurve = makeCurve([
+      emotionPoint('s1', { sceneVad: { v: -0.85, a: 0.8, d: -0.85 } }),
+      emotionPoint('s2', { sceneVad: { v: 0.2, a: 0.5, d: 0.2 } }),
+      emotionPoint('s3', { sceneVad: { v: 0.05, a: 0.2, d: 0.05 } }),
+    ]);
+
+    const res = runEmotionVerify({
+      emotionCurve: deflatedCurve,
+      structureStrictness: 'commercial_tight',
+      freeformOverride: true,
+      intentionalVarianceReason: '刻意用反高潮冷处理表现主角大仇得报后的虚无感',
+    });
+
+    expect(res.flags).toEqual([]);
+    expect(res.readerTopology.underReleasedPayoffDetected).toBe(false);
+    expect(res.freeformOverrideApplied).toBe(true);
+    expect(res.freeformExemptSource).toBe('freeform_override');
+    expect(res.intentionalVarianceReason).toBe('刻意用反高潮冷处理表现主角大仇得报后的虚无感');
+    expect(res.intentionalVarianceLabel).toContain(INTENTIONAL_VARIANCE_BADGE_PREFIX);
+    expect(res.suppressedFlags).toContain('under_released_payoff');
+    // 实测数学指标完整保留供前端蓄水池带展示，不抹除事实
+    expect(res.readerTopology.reboundEvents).toHaveLength(1);
+    expect(res.readerTopology.reboundEvents?.[0].band).toBe('over_compressed_under_released');
+    // Schema 往返保真
+    const parsed = emotionVerifyResultSchema.parse(res);
+    expect(parsed.freeformOverrideApplied).toBe(true);
+    expect(parsed.suppressedFlags).toContain('under_released_payoff');
+  });
+
+  it('structureStrictness=literary_freeform 静默抑制未蓄势/软泄气/平线报警并透传文学留白标记', () => {
+    const shallowAndFlat = makeCurve([
+      emotionPoint('s1', { sceneVad: { v: 0.1, a: 0.3, d: 0.1 } }),
+      emotionPoint('s2', { sceneVad: { v: 0.8, a: 0.88, d: 0.78 } }),
+    ]);
+    const res = runEmotionVerify(
+      { emotionCurve: shallowAndFlat },
+      { structureStrictness: 'literary_freeform' },
+    );
+    expect(res.flags).toEqual([]);
+    expect(res.readerTopology.unearnedPayoffDetected).toBe(false);
+    expect(res.freeformOverrideApplied).toBe(true);
+    expect(res.freeformExemptSource).toBe('literary_freeform');
+    expect(res.intentionalVarianceLabel).toContain(INTENTIONAL_VARIANCE_BADGE_PREFIX);
+    expect(res.suppressedFlags).toContain('unearned_payoff_shallow_dip');
+  });
+
+  it('仅声明 intentionalVarianceReason（未显式设 freeformOverride）同样抑制商业模板报警并透传理由', () => {
+    const topo = verifyReaderTopology(
+      [
+        { v: 0.1, a: 0.3, d: 0.1 },
+        { v: 0.82, a: 0.9, d: 0.8 },
+      ],
+      { intentionalVarianceReason: '群像群戏开篇直入名场面' },
+    );
+    expect(topo.unearnedPayoffDetected).toBe(false);
+    expect(topo.freeformOverrideApplied).toBe(true);
+    expect(topo.freeformExemptSource).toBe('intentional_variance_reason');
+    expect(topo.intentionalVarianceReason).toBe('群像群戏开篇直入名场面');
+    expect(topo.intentionalVarianceLabel).toContain('群像群戏开篇直入名场面');
+  });
+
+  it('写后防贤者时间：高权重期待兑现且无续命锚触发 premature_desire_deflation；有续命锚或 freeform 豁免则不报', () => {
+    const curve = makeCurve([
+      emotionPoint('s1', { sceneVad: { v: -0.6, a: 0.7, d: -0.55 } }),
+      emotionPoint('s2', { sceneVad: { v: 0.85, a: 0.92, d: 0.82 } }),
+    ]);
+
+    const deflated = runEmotionVerify({
+      emotionCurve: curve,
+      payoffEvents: [{ fulfilled: true, importance: 0.85, promiseId: 'p-revenge' }],
+      desireRenewalContext: {
+        hasNextDesireSeed: false,
+        hasOpenContinuationLine: false,
+        remainingOpenHighImportanceCount: 0,
+        newHighSuspenseAnchorCount: 0,
+      },
+    });
+    expect(deflated.flags).toContain('premature_desire_deflation');
+    expect(deflated.prematureDesireDeflation?.triggered).toBe(true);
+    expect(deflated.prematureDesireDeflation?.fulfilledHighImportanceIds).toEqual(['p-revenge']);
+    expect(emotionVerifyResultSchema.parse(deflated).flags).toContain('premature_desire_deflation');
+
+    // 有 next_desire_seed 续命 → 不报
+    const renewed = runEmotionVerify({
+      emotionCurve: curve,
+      payoffEvents: [{ fulfilled: true, importance: 0.85, promiseId: 'p-revenge' }],
+      desireRenewalContext: {
+        hasNextDesireSeed: true,
+        hasOpenContinuationLine: false,
+      },
+    });
+    expect(renewed.flags).not.toContain('premature_desire_deflation');
+    expect(renewed.prematureDesireDeflation?.triggered).toBe(false);
+
+    // literary_freeform 下静默抑制
+    const literary = runEmotionVerify({
+      emotionCurve: curve,
+      structureStrictness: 'literary_freeform',
+      payoffEvents: [{ fulfilled: true, importance: 0.9, promiseId: 'p-revenge' }],
+      desireRenewalContext: { hasNextDesireSeed: false, hasOpenContinuationLine: false },
+    });
+    expect(literary.flags).not.toContain('premature_desire_deflation');
+    expect(literary.suppressedFlags).toContain('premature_desire_deflation');
+    expect(literary.prematureDesireDeflation?.suppressedByFreeform).toBe(true);
   });
 });

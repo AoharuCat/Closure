@@ -1,42 +1,7 @@
 /**
- * Story 8.5 R1 curve tool handlers — growth_curve_update / pacing_curve_update
- * （mirror emotionCurveHandlers.ts / assetCardsHandlers.ts，ADR-3 / design §2.1）。
- *
- * growth_curve / pacing_curve 是**设计轨** creative field（作者意图的目标弧，8.5 前生产端断线——
- * 唯一生产入口 = leader 对话引导段（Step 7）经本工具 bounded action 写入）。
- * 弧内容（角色缺什么/想要什么/转折点设计）= LLM 语义创作判断；投影/落盘 = 纯代码机械（ADR-3）。
- *
- * Neither writes to disk directly（mirror emotionCurveHandlers 创作字段写模式）：
- * - growth_curve_update 收 bounded action enum（add_curve / update_curve / remove_curve，by character_id
- *   自然键），经 applyGrowthCurveActions（纯代码投影，add 已存在 = partial merge 防 defaults 覆盖 B1）
- *   → growthCurveFieldSchema revalidate（array canonical，D2——宽容读旧单条/Record 归一为 array）
- *   → autoApply 双落盘：
- *   · autoApply=true（auto 档 leader 自动 authoring，KD1 复用档位）：withProjectLock +
- *     onFieldEdited(source:'agent') 直接落盘（返 applied metadata，非 field_patch）。
- *   · autoApply 缺省/false（suggest 档 leader PatchReview 路径，默认）：返 field_patch envelope
- *     （field:'growth_curve', action:'set', data: fullCurves）→ UI patch-review → syncField →
- *     onFieldEdited(source:'user')。
- * - pacing_curve_update 收 bounded action enum（add_point / update_point / remove_point，by refId），
- *   经 applyPacingCurveActions 投影 → pacingCurveSchema revalidate → autoApply 双落盘（逐字段 mirror
- *   emotion_curve_update——同为 refId+points 扁平曲线；pacing_curve 顶层维持单条，design §2.1）。
- *
- * Trust-boundary defense（interface-contracts / data-flow spec）：LLM 输出经 action schema parse 后投影；
- * 投影再经 field schema revalidate。非法 action shape / 非法投影 surfaced 给 LLM 非持久化。corrupt-project
- * guard（mirror readEmotionCurve）：拒向 fresh empty 数据投影增量编辑——否则 action:'set' 覆盖真实不可读
- * 数据（cross-field pollution）。CR-004：array/Record 形态**逐条 drop-bad-keep-good**——好条目继续作投影
- * 基底（一条坏弧不砖整字段写通道），坏条目 reason 随 handler 返回可见（落盘全量 set 会移除坏条目，须知情）；
- * 全条目坏 / 整体非对象维持 corrupt 拒。CR-008：params null/undefined 头部归一守卫（never-throws）。
- *
- * Crosses processes via the UNIFIED `toolExecution` channel（remoteToolProxy → handleToolExecute → these
- * handlers）。NO dedicated IPC channel / preload / OrisonDesktopApi entry——同 emotion_curve_* / asset_cards_update。
- * agent 侧 builtin（remoteToolProxy 两件）+ toolPolicy.DIFF_TOOLS / UI agentDiffSlice.WRITE_TOOLS 登记
- * 同 commit（B01 三处同步 checklist——toolExecution.ts register 是第 1 处）。
- *
- * Handlers NEVER throw on bad input（mirror「never throws」契约）：malformed param / missing project /
- * repo failure 降级为友好消息，agent runLoop turn 永不收 rejection。
- *
- * ⚠ 区分 storySyncHandlers 的 growth_curve 专属分支（Story 8.5 Step 2）：那是 story-sync 管线
- * （正文→设定反哺 merge 语义）；本文件是**独立设计轨写工具**（leader 对话 bounded action 写通道）。
+ * Bounded creative-field projection. Formal landing uses the native occurrence,
+ * immutable source basis, actual author grant and held project lock. Model flags
+ * select no authority; post-write failures remain possible partial effects.
  */
 import type { ToolHandler } from './types';
 import {
@@ -51,8 +16,9 @@ import {
   type GrowthCurveAction,
   type PacingCurve,
   type PacingCurveAction,
-} from '@orison/shared-contracts';
-import { withProjectLock } from '../../fs/projectWriteLock';
+} from '@closure/shared-contracts';
+import { applyNativeCreativeField } from './nativeCreativeFieldApply';
+import { checkCreativeFieldWriteAllowedForTrack } from './creativeFieldDualTrackGuard';
 import { getLogger } from '../../logger';
 
 /**
@@ -75,7 +41,7 @@ async function readGrowthCurvesField(
 > {
   let doc: Record<string, unknown> | null;
   try {
-    const { loadProject } = await import('@orison/desktop-local-bff');
+    const { loadProject } = await import('../../sync');
     doc = loadProject(projectDir) as Record<string, unknown> | null;
   } catch (err) {
     const reason = err instanceof Error ? err.message : String(err);
@@ -88,8 +54,7 @@ async function readGrowthCurvesField(
   if (doc === null) {
     return {
       status: 'corrupt',
-      reason:
-        '项目设定文件无法读取（可能损坏或缺失）；为安全起见拒绝暂存角色成长弧的增量编辑',
+      reason: '项目设定文件无法读取（可能损坏或缺失）；为安全起见拒绝暂存角色成长弧的增量编辑',
     };
   }
 
@@ -109,11 +74,14 @@ async function readGrowthCurvesField(
       if (parsed.success) curves.push(parsed.data);
       else {
         // reason 携 character_id（有则报）——坏条目可定位（mirror Record 分支的键名可见）。
-        const cid = item && typeof item === 'object' && !Array.isArray(item)
-          ? (item as { character_id?: unknown }).character_id
-          : undefined;
+        const cid =
+          item && typeof item === 'object' && !Array.isArray(item)
+            ? (item as { character_id?: unknown }).character_id
+            : undefined;
         const who = typeof cid === 'string' && cid.length > 0 ? `（角色 ${cid}）` : '';
-        droppedBadCurves.push(`第 ${idx + 1} 条${who}：${parsed.error.issues[0]?.message ?? 'invalid'}`);
+        droppedBadCurves.push(
+          `第 ${idx + 1} 条${who}：${parsed.error.issues[0]?.message ?? 'invalid'}`,
+        );
       }
     });
   } else if (typeof raw === 'object') {
@@ -132,11 +100,14 @@ async function readGrowthCurvesField(
         const parsed = candidate
           ? growthCurveSchema.safeParse({
               ...candidate,
-              ...(typeof inValueId === 'string' && inValueId.length > 0 ? {} : { character_id: key }),
+              ...(typeof inValueId === 'string' && inValueId.length > 0
+                ? {}
+                : { character_id: key }),
             })
           : undefined;
         if (parsed?.success) curves.push(parsed.data);
-        else droppedBadCurves.push(`键 ${key}：${parsed?.error.issues[0]?.message ?? '值非曲线对象'}`);
+        else
+          droppedBadCurves.push(`键 ${key}：${parsed?.error.issues[0]?.message ?? '值非曲线对象'}`);
       }
     }
   } else {
@@ -148,14 +119,20 @@ async function readGrowthCurvesField(
   }
   if (curves.length === 0 && droppedBadCurves.length > 0) {
     // 全条目坏：无好基底——corrupt 拒（增量编辑会整字段覆盖掉全部坏数据，须先手修）。
-    getLogger().warn({ projectDir, badCount: droppedBadCurves.length }, '[growth_curve] all entries schema-invalid');
+    getLogger().warn(
+      { projectDir, badCount: droppedBadCurves.length },
+      '[growth_curve] all entries schema-invalid',
+    );
     return {
       status: 'corrupt',
       reason: `growth_curve 有 ${droppedBadCurves.length} 条坏形态条目且无可读条目；请先在项目设定文件中修复这些条目，再提交增量编辑`,
     };
   }
   if (droppedBadCurves.length > 0) {
-    getLogger().warn({ projectDir, badCount: droppedBadCurves.length }, '[growth_curve] some entries schema-invalid (dropped from projection base)');
+    getLogger().warn(
+      { projectDir, badCount: droppedBadCurves.length },
+      '[growth_curve] some entries schema-invalid (dropped from projection base)',
+    );
   }
   return { status: 'ok', curves, droppedBadCurves };
 }
@@ -173,8 +150,7 @@ async function computeProjectedCurves(
   projectDir: string,
   actions: GrowthCurveAction[],
 ): Promise<
-  | { ok: true; curves: GrowthCurve[]; droppedBadCurves: string[] }
-  | { ok: false; message: string }
+  { ok: true; curves: GrowthCurve[]; droppedBadCurves: string[] } | { ok: false; message: string }
 > {
   const readResult = await readGrowthCurvesField(projectDir);
   if (readResult.status === 'corrupt') {
@@ -206,18 +182,20 @@ async function computeProjectedCurves(
  */
 function formatDroppedBadCurves(dropped: readonly string[]): string {
   if (dropped.length === 0) return '';
-  const listed = dropped.slice(0, 5).map((d) => `· ${d}`).join('\n');
+  const listed = dropped
+    .slice(0, 5)
+    .map((d) => `· ${d}`)
+    .join('\n');
   const more = dropped.length > 5 ? `\n· …等共 ${dropped.length} 条` : '';
-  return (
-    `\n⚠ 既有 growth_curve 有 ${dropped.length} 条坏形态条目未读入（本次编辑基于可读条目投影，落盘后这些坏条目将被移除；如需保留请先手动修复项目设定文件）：\n${listed}${more}`
-  );
+  return `\n⚠ 既有 growth_curve 有 ${dropped.length} 条坏形态条目未读入（本次编辑基于可读条目投影，落盘后这些坏条目将被移除；如需保留请先手动修复项目设定文件）：\n${listed}${more}`;
 }
 
 /** One line per action for the autoApply landing summary（机械汇编，不判语义，op 与 id 保留原样）。 */
 function summarizeGrowthCurveActions(actions: readonly GrowthCurveAction[]): string {
   return actions
     .map((a) => {
-      if (a.op === 'add_curve') return `+ 弧 ${a.curve.character_id}（${a.curve.desire ?? 'desire 未设'}）`;
+      if (a.op === 'add_curve')
+        return `+ 弧 ${a.curve.character_id}（${a.curve.desire ?? 'desire 未设'}）`;
       if (a.op === 'update_curve') {
         const fields = Object.keys(a.patch).join(', ') || '无字段';
         return `~ 弧 ${a.character_id}（${fields}）`;
@@ -227,22 +205,9 @@ function summarizeGrowthCurveActions(actions: readonly GrowthCurveAction[]): str
     .join('\n');
 }
 
-/**
- * growth_curve_update：bounded action enum（add/update/remove curve by character_id 自然键）→ 纯代码投影
- * full array。**两种落盘模式**（mirror arc_ledger_update / asset_cards_update DW-4）：
- *
- * 1. **autoApply=true（auto 档 leader 自动落盘，仅 permissionMode 'auto' 才传——KD1 复用档位）**：
- *    withProjectLock 内 fresh read + project + onFieldEdited(source:'agent') 直接写盘（version bump +
- *    markStaleFields + parse + saveProject 全走既有 onFieldEdited 作用链）。返 applied metadata。
- *    onFieldEdited throw（locked field / save fail）→ graceful error 返（提议不落盘不破 tool）。
- * 2. **autoApply 缺省/false（suggest 档 PatchReview 路径，默认）**：返 field_patch envelope →
- *    UI patch-review → syncField → onFieldEdited(source:'user') 落盘。
- *
- * add_curve 对已存在 character_id 走 partial merge（只合并显式提供字段，不填 defaults 覆盖真实字段——
- * B1 教训，mirror promiseEntryWriteSchema）；update_curve 浅合并 patch（identity 键 character_id 不可改）；
- * remove_curve 幂等。
- */
-export const growthCurveUpdateHandler: ToolHandler = async ({ params, projectDir }) => {
+/** Current projections are retained; the native adapter owns formal persistence. */
+export const growthCurveUpdateHandler: ToolHandler = async (ctx) => {
+  const { params, projectDir } = ctx;
   // CR-008：宽松 provider / 畸形 arguments 可送达 null/undefined params（IPC 面类型 Record 但线缆无契约）——
   // 头部归一守卫，never-throws 契约（头注释）不被 TypeError 击穿。
   const p = (params ?? {}) as { actions?: unknown; autoApply?: unknown };
@@ -275,47 +240,59 @@ export const growthCurveUpdateHandler: ToolHandler = async ({ params, projectDir
     };
   }
 
-  // ── autoApply 路径：直接落盘（mirror arcLedgerUpdateHandler，withProjectLock 串行化 read-modify-write）──
+  let growthDocForTrack: Record<string, unknown> | null = null;
+  try {
+    const { loadProject } = await import('../../sync');
+    growthDocForTrack = (loadProject(projectDir) as Record<string, unknown> | null) ?? null;
+  } catch {
+    growthDocForTrack = null;
+  }
+  const growthTargetIds = actions.map((a) =>
+    a.op === 'add_curve' ? a.curve.character_id : a.character_id,
+  );
+  const growthTrackGuard = checkCreativeFieldWriteAllowedForTrack({
+    projectDir,
+    doc: growthDocForTrack,
+    payload: actions,
+    readContext: ctx.readContext,
+    targetIds: growthTargetIds,
+    fieldLabel: 'growth_curve_update',
+  });
+  if (!growthTrackGuard.allowed) {
+    return {
+      title: 'growth_curve_update',
+      output: growthTrackGuard.message!,
+      isError: true,
+      metadata: {
+        ok: false,
+        applied: false,
+        reason: growthTrackGuard.reason,
+        ...(autoApply ? { nativeLeafDisposition: { status: 'failed-no-effect' } } : {}),
+      },
+    };
+  }
+
+  // Native formal landing; the central shell path selects this branch after authorization.
   if (autoApply) {
-    try {
-      return await withProjectLock(projectDir, async () => {
-        const result = await computeProjectedCurves(projectDir, actions);
-        if (!result.ok) {
-          return { title: 'growth_curve_update', output: result.message };
-        }
-        const curves = result.curves;
-        // dynamic import local-bff（mirror readGrowthCurvesField，避 shell 静态依赖）。
-        const { onFieldEdited } = await import('@orison/desktop-local-bff');
-        onFieldEdited(projectDir, 'growth_curve', curves, {
-          source: 'agent',
-          reason: '角色弧生产线自动落盘（auto 档）',
-        });
-        return {
-          title: 'growth_curve_update',
-          output:
-            `角色成长弧已生效（${actions.length} 项操作 → 调整后共 ${curves.length} 条弧，已写入项目设定）。\n` +
-            summarizeGrowthCurveActions(actions) +
-            formatDroppedBadCurves(result.droppedBadCurves),
-          metadata: {
-            ok: true,
-            applied: true,
-            actionCount: actions.length,
-            curveCount: curves.length,
-            droppedBadCurveCount: result.droppedBadCurves.length,
-            summary: `角色成长弧 · ${actions.length} 项操作已生效（自动应用）`,
-          },
-        };
-      });
-    } catch (err) {
-      // onFieldEdited throws on locked field（用户锁 growth_curve 拒自动改）/ save failure → graceful
-      // （不破 tool；leader 收失败提示可转 suggest 档重发走人审）。
-      const reason = err instanceof Error ? err.message : String(err);
-      getLogger().warn({ err: reason, projectDir }, '[growth_curve] autoApply landing failed');
+    return applyNativeCreativeField(ctx, 'growth_curve_update', async () => {
+      const result = await computeProjectedCurves(projectDir, actions);
+      if (!result.ok) return { ok: false, output: result.message };
+      const data = result.curves;
       return {
-        title: 'growth_curve_update',
-        output: `角色成长弧自动生效失败：${reason}。操作已通过校验，但未做任何改动。`,
+        ok: true,
+        data,
+        output:
+          `角色成长弧已生效（${actions.length} 项操作 → 调整后共 ${data.length} 条弧，已写入项目设定）。\n` +
+          summarizeGrowthCurveActions(actions) +
+          formatDroppedBadCurves(result.droppedBadCurves),
+        metadata: {
+          actionCount: actions.length,
+          curveCount: data.length,
+          droppedBadCurveCount: result.droppedBadCurves.length,
+          summary: `角色成长弧 · ${actions.length} 项操作已生效`,
+        },
       };
-    }
+    });
   }
 
   // ── PatchReview 路径（默认）：field_patch envelope → UI patch-review → syncField ──
@@ -358,7 +335,7 @@ type PacingCurveReadResult =
 async function readPacingCurve(projectDir: string): Promise<PacingCurveReadResult> {
   let doc: Record<string, unknown> | null;
   try {
-    const { loadProject } = await import('@orison/desktop-local-bff');
+    const { loadProject } = await import('../../sync');
     doc = loadProject(projectDir) as Record<string, unknown> | null;
   } catch (err) {
     const reason = err instanceof Error ? err.message : String(err);
@@ -369,8 +346,7 @@ async function readPacingCurve(projectDir: string): Promise<PacingCurveReadResul
   if (doc === null) {
     return {
       status: 'corrupt',
-      reason:
-        '项目设定文件无法读取（可能损坏或缺失）；为安全起见拒绝暂存节奏曲线的增量编辑',
+      reason: '项目设定文件无法读取（可能损坏或缺失）；为安全起见拒绝暂存节奏曲线的增量编辑',
     };
   }
 
@@ -417,19 +393,9 @@ async function computeProjectedPacingCurve(
   return { ok: true, curve: validated.data };
 }
 
-/**
- * pacing_curve_update：bounded action enum（add/update/remove point by refId）→ 纯代码投影 full curve。
- * **两种落盘模式**（mirror emotion_curve_update DW-4 / arc_ledger_update）：
- *
- * 1. **autoApply=true（auto 档 leader 自动落盘）**：withProjectLock + onFieldEdited(source:'agent')
- *    直接落盘，返 applied metadata。
- * 2. **autoApply 缺省/false（PatchReview 路径，默认）**：返 field_patch envelope（field:'pacing_curve',
- *    action:'set', data: fullCurve）→ UI patch-review → syncField → onFieldEdited(source:'user')。
- *
- * add_point/update_point 按 refId 覆盖或追加（幂等，容错——LLM 可能误判存在性）；remove_point 幂等。
- * unit/target_shape/risks 透传不动（projector 只管 points；unit 变更走 outline 草稿/手编，非本工具域）。
- */
-export const pacingCurveUpdateHandler: ToolHandler = async ({ params, projectDir }) => {
+/** Current projections are retained; the native adapter owns formal persistence. */
+export const pacingCurveUpdateHandler: ToolHandler = async (ctx) => {
+  const { params, projectDir } = ctx;
   // CR-008：params null/undefined 头部归一守卫（mirror growthCurveUpdateHandler，never-throws 契约）。
   const p = (params ?? {}) as { actions?: unknown; autoApply?: unknown };
   const rawActions = p.actions;
@@ -457,41 +423,56 @@ export const pacingCurveUpdateHandler: ToolHandler = async ({ params, projectDir
     };
   }
 
-  // ── autoApply 路径：直接落盘（withProjectLock 串行化 read-modify-write）──
+  let pacingDocForTrack: Record<string, unknown> | null = null;
+  try {
+    const { loadProject } = await import('../../sync');
+    pacingDocForTrack = (loadProject(projectDir) as Record<string, unknown> | null) ?? null;
+  } catch {
+    pacingDocForTrack = null;
+  }
+  const pacingTargetIds = actions.map((a) => (a.op === 'remove_point' ? a.refId : a.point.refId));
+  const pacingTrackGuard = checkCreativeFieldWriteAllowedForTrack({
+    projectDir,
+    doc: pacingDocForTrack,
+    payload: actions,
+    readContext: ctx.readContext,
+    targetIds: pacingTargetIds,
+    fieldLabel: 'pacing_curve_update',
+  });
+  if (!pacingTrackGuard.allowed) {
+    return {
+      title: 'pacing_curve_update',
+      output: pacingTrackGuard.message!,
+      isError: true,
+      metadata: {
+        ok: false,
+        applied: false,
+        reason: pacingTrackGuard.reason,
+        ...(autoApply ? { nativeLeafDisposition: { status: 'failed-no-effect' } } : {}),
+      },
+    };
+  }
+
+  // Native formal landing; the central shell path selects this branch after authorization.
   if (autoApply) {
-    try {
-      return await withProjectLock(projectDir, async () => {
-        const result = await computeProjectedPacingCurve(projectDir, actions);
-        if (!result.ok) {
-          return { title: 'pacing_curve_update', output: result.message };
-        }
-        const curve = result.curve;
-        const { onFieldEdited } = await import('@orison/desktop-local-bff');
-        onFieldEdited(projectDir, 'pacing_curve', curve, {
-          source: 'agent',
-          reason: '节奏曲线自动落盘（auto 档）',
-        });
-        return {
-          title: 'pacing_curve_update',
-          output:
-            `节奏曲线已生效（共 ${curve.points.length} 个节奏点，已写入项目设定）。\n` +
-            actions.map((a) => (a.op === 'remove_point' ? `- ${a.refId}` : `${a.op} ${a.point.refId}`)).join('\n'),
-          metadata: {
-            ok: true,
-            applied: true,
-            pointCount: curve.points.length,
-            summary: `节奏曲线 · ${actions.length} 项操作已生效（自动应用）`,
-          },
-        };
-      });
-    } catch (err) {
-      const reason = err instanceof Error ? err.message : String(err);
-      getLogger().warn({ err: reason, projectDir }, '[pacing_curve] autoApply landing failed');
+    return applyNativeCreativeField(ctx, 'pacing_curve_update', async () => {
+      const result = await computeProjectedPacingCurve(projectDir, actions);
+      if (!result.ok) return { ok: false, output: result.message };
+      const data = result.curve;
       return {
-        title: 'pacing_curve_update',
-        output: `节奏曲线自动生效失败：${reason}。操作已通过校验，但未做任何改动。`,
+        ok: true,
+        data,
+        output:
+          `节奏曲线已生效（共 ${data.points.length} 个节奏点，已写入项目设定）。\n` +
+          actions
+            .map((a) => (a.op === 'remove_point' ? `- ${a.refId}` : `${a.op} ${a.point.refId}`))
+            .join('\n'),
+        metadata: {
+          pointCount: data.points.length,
+          summary: `节奏曲线 · ${actions.length} 项操作已生效`,
+        },
       };
-    }
+    });
   }
 
   // ── PatchReview 路径（默认）：field_patch envelope → UI patch-review → syncField ──

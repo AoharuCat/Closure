@@ -1,0 +1,340 @@
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import type { RuntimeIncidentCardPayload } from '@closure/shared-contracts';
+import { useShallow } from 'zustand/react/shallow';
+import { Button, FluentIcon } from '../../shared/components/fluent';
+import { AlertBanner, InlineNotice } from '../../shared/components/feedback';
+import { SpringCollapse } from '../../shared/components/motion';
+import {
+  deriveEnhancedGoalState,
+  dismissEnhancedGoalId,
+  EnhancedGoalStatusStrip,
+  EnhancedRuntimeErrorBanner,
+  getEnhancedGoalIdentity,
+  selectInlineEnhancedGoals,
+  useDismissedEnhancedGoalIds,
+  type EnhancedGoalStripEntry,
+} from '../../shared/components/enhanced';
+import { useAppStore } from '../../shared/store/appStore';
+import { sameProjectPath } from '../../shared/store/projectRunBusy';
+import { renderAgentErrorMessage } from '../../shared/utils/agentErrorDisplay';
+import { AgentFluentIcon } from './fluentAgentIcons';
+import { RuntimeIncidentCard } from './RuntimeIncidentCard';
+
+const EMPTY_INCIDENTS: RuntimeIncidentCardPayload[] = [];
+
+export interface AgentAttentionRailProps {
+  resolvedLocale: string;
+  projectPath?: string;
+  sessionId?: string | null;
+  enhancedStatus: string;
+  enhancedGoals: readonly EnhancedGoalStripEntry[];
+  onRetryEnhanced: () => void;
+  hasLiveChatEnhancedGoal: boolean;
+  isDialoguePendingError: boolean;
+  showNativeResponseUnavailable: boolean;
+  showTurnStoppedLine: boolean;
+  hasSessionTailError: boolean;
+  error: string | null;
+  generating: boolean;
+  retryScope: {
+    sessionId: string | null;
+    projectPath: string | null | undefined;
+    disabled: boolean;
+  };
+  retryMessage: { id: string; content: string } | null;
+  hasTurnCheckpoint: boolean;
+  onRetryMessage: () => void;
+  onResumeContinue: () => void;
+  onResumeRerun: () => void;
+  onClearAgentError: () => void;
+  onResumeChapterChain?: () => void;
+  onRetryIncidentManual?: (card: RuntimeIncidentCardPayload) => void;
+  t: (key: string, params?: Record<string, string | number>) => string;
+}
+
+interface AttentionSlotItem {
+  id: string;
+  node: ReactNode;
+}
+
+/**
+ * Single-slot bottom attention rail for AgentMessages:
+ * - Filters enhanced goals through `selectInlineEnhancedGoals` (zero terminal failed cards).
+ * - Renders at most 1 primary blocking/alert card at a time; additional items collapse behind `+N`.
+ * - Guarantees every author-facing failure card carries an explicit dismiss action.
+ */
+export function AgentAttentionRail({
+  resolvedLocale,
+  projectPath,
+  sessionId,
+  enhancedStatus,
+  enhancedGoals,
+  onRetryEnhanced,
+  hasLiveChatEnhancedGoal,
+  isDialoguePendingError,
+  showNativeResponseUnavailable,
+  showTurnStoppedLine,
+  hasSessionTailError,
+  error,
+  generating,
+  retryScope,
+  retryMessage,
+  onRetryMessage,
+  onResumeContinue,
+  onResumeRerun,
+  onClearAgentError,
+  onResumeChapterChain,
+  onRetryIncidentManual,
+  t,
+}: AgentAttentionRailProps) {
+  const [expanded, setExpanded] = useState(false);
+  const [dismissedReadError, setDismissedReadError] = useState(false);
+  const [dismissedUnavailable, setDismissedUnavailable] = useState(false);
+  const dismissedGoalIds = useDismissedEnhancedGoalIds(projectPath);
+
+  const runtimeIncidentCards = useAppStore(
+    useShallow((s) => s.runtimeIncidentCards ?? EMPTY_INCIDENTS),
+  );
+
+  useEffect(() => {
+    setExpanded(false);
+    setDismissedReadError(false);
+    setDismissedUnavailable(false);
+  }, [projectPath, sessionId]);
+
+  useEffect(() => {
+    if (enhancedStatus !== 'error') setDismissedReadError(false);
+  }, [enhancedStatus]);
+
+  useEffect(() => {
+    if (!showNativeResponseUnavailable) setDismissedUnavailable(false);
+  }, [showNativeResponseUnavailable]);
+
+  const inlineEnhancedGoals = useMemo(
+    () => selectInlineEnhancedGoals(enhancedGoals, dismissedGoalIds),
+    [enhancedGoals, dismissedGoalIds],
+  );
+
+  const visibleIncidentCount = useMemo(
+    () =>
+      runtimeIncidentCards.filter(
+        (c) =>
+          (!c.sessionId || !sessionId || c.sessionId === sessionId) &&
+          (!c.projectPath || !projectPath || sameProjectPath(c.projectPath, projectPath)),
+      ).length,
+    [runtimeIncidentCards, sessionId, projectPath],
+  );
+
+  const items: AttentionSlotItem[] = [];
+
+  if (enhancedStatus === 'error' && !dismissedReadError) {
+    items.push({
+      id: 'enhanced-read-error',
+      node: (
+        <EnhancedRuntimeErrorBanner
+          onRetry={onRetryEnhanced}
+          onDismiss={() => setDismissedReadError(true)}
+          locale={resolvedLocale}
+        />
+      ),
+    });
+  }
+
+  for (const entry of inlineEnhancedGoals) {
+    const state = deriveEnhancedGoalState(entry.goal, entry.busy);
+    const identity = getEnhancedGoalIdentity(entry.goal);
+    items.push({
+      id: `enhanced:${identity}`,
+      node: (
+        <EnhancedGoalStatusStrip
+          entry={entry}
+          locale={resolvedLocale}
+          onDismiss={
+            !state.isRunning ? () => dismissEnhancedGoalId(projectPath, identity) : undefined
+          }
+        />
+      ),
+    });
+  }
+
+  if (visibleIncidentCount > 0) {
+    items.push({
+      id: 'runtime-incidents',
+      node: (
+        <RuntimeIncidentCard
+          maxVisible={expanded ? undefined : 1}
+          onResumeChapterChain={onResumeChapterChain}
+          onRetryManual={onRetryIncidentManual}
+        />
+      ),
+    });
+  }
+
+  if (hasSessionTailError) {
+    items.push({
+      id: 'session-tail-error',
+      node: (
+        <AlertBanner
+          intent={error ? 'error' : 'warning'}
+          politeness="polite"
+          role="status"
+          className={`agent-message-error${!error ? ' agent-message-error--warning' : ''}`}
+          extraActions={
+            <>
+              {retryScope.sessionId && retryScope.projectPath ? (
+                <>
+                  <Button
+                    appearance="primary"
+                    size="small"
+                    className="agent-message-error-continue"
+                    icon={<AgentFluentIcon name="play_arrow" />}
+                    disabled={generating || retryScope.disabled}
+                    onClick={onResumeContinue}
+                  >
+                    {t('agent.turnResume.continueFromCheckpoint')}
+                  </Button>
+                  {!error && retryMessage ? (
+                    <Button
+                      appearance="secondary"
+                      size="small"
+                      className="agent-message-error-rerun"
+                      disabled={generating || retryScope.disabled}
+                      onClick={onResumeRerun}
+                    >
+                      {t('agent.turnResume.rerunTurn')}
+                    </Button>
+                  ) : null}
+                  {error && retryMessage ? (
+                    <Button
+                      appearance="secondary"
+                      size="small"
+                      className="agent-message-error-retry"
+                      disabled={generating || retryScope.disabled}
+                      onClick={onRetryMessage}
+                    >
+                      {t('agent.retry')}
+                    </Button>
+                  ) : null}
+                </>
+              ) : null}
+              <Button
+                appearance="subtle"
+                size="small"
+                className="agent-message-error-dismiss"
+                onClick={onClearAgentError}
+              >
+                {t('agent.turnResume.dismissNotice')}
+              </Button>
+            </>
+          }
+        >
+          <span className="agent-message-error-text">
+            {error ? renderAgentErrorMessage(error, t) : t('agent.turnResume.interruptedNotice')}
+          </span>
+        </AlertBanner>
+      ),
+    });
+  }
+
+  if (isDialoguePendingError && !hasLiveChatEnhancedGoal) {
+    items.push({
+      id: 'dialogue-pending',
+      node: (
+        <InlineNotice
+          intent="info"
+          compact
+          role="status"
+          className="enhanced-dialogue-pending-notice"
+          data-testid="enhanced-dialogue-pending-notice"
+          action={{
+            label: t('enhancedRuntime.actions.retryRead'),
+            onClick: onRetryEnhanced,
+          }}
+          onDismiss={onClearAgentError}
+          dismissLabel={t('agent.turnResume.dismissNotice')}
+        >
+          <span className="enhanced-dialogue-pending-notice__text">
+            {t('enhancedRuntime.backendErrors.dialogueGoalPending')}
+          </span>
+        </InlineNotice>
+      ),
+    });
+  }
+
+  if (showNativeResponseUnavailable && !dismissedUnavailable) {
+    items.push({
+      id: 'native-unavailable',
+      node: (
+        <AlertBanner
+          intent="warning"
+          politeness="polite"
+          role="status"
+          className="agent-message-error agent-message-error--warning"
+          onDismiss={() => setDismissedUnavailable(true)}
+          extraActions={
+            retryMessage && retryScope.sessionId && retryScope.projectPath ? (
+              <Button
+                appearance="secondary"
+                size="small"
+                className="agent-message-error-retry"
+                disabled={generating || retryScope.disabled}
+                onClick={onRetryMessage}
+              >
+                {t('agent.retry')}
+              </Button>
+            ) : undefined
+          }
+        >
+          <span className="agent-message-error-text">{t('agent.nativeResponseUnavailable')}</span>
+        </AlertBanner>
+      ),
+    });
+  }
+
+  if (items.length === 0 && !showTurnStoppedLine) return null;
+
+  const primaryItem = items[0] ?? null;
+  const overflowItems = items.slice(1);
+  const extraIncidentCount = visibleIncidentCount > 1 ? visibleIncidentCount - 1 : 0;
+  const overflowCount = overflowItems.length + extraIncidentCount;
+
+  return (
+    <div className="agent-attention-rail" data-testid="agent-attention-rail">
+      {primaryItem && <div className="agent-attention-rail__primary">{primaryItem.node}</div>}
+      {overflowCount > 0 && (
+        <div className="agent-attention-rail__overflow">
+          <Button
+            appearance="subtle"
+            size="small"
+            className="agent-attention-rail__overflow-btn"
+            data-testid="agent-attention-rail-overflow"
+            aria-expanded={expanded}
+            icon={<FluentIcon name={expanded ? 'chevronUp' : 'chevronDown'} />}
+            onClick={() => setExpanded((prev) => !prev)}
+          >
+            {expanded
+              ? t('agent.attentionRail.collapseItems')
+              : t('agent.attentionRail.moreItems', { count: overflowCount })}
+          </Button>
+          {overflowItems.length > 0 && (
+            <SpringCollapse open={expanded}>
+              <div className="agent-attention-rail__overflow-list">
+                {overflowItems.map((item) => (
+                  <div key={item.id}>{item.node}</div>
+                ))}
+              </div>
+            </SpringCollapse>
+          )}
+        </div>
+      )}
+      {showTurnStoppedLine && (
+        <div className="agent-turn-stopped-line" role="note" data-testid="agent-turn-stopped-line">
+          <FluentIcon name="info" className="agent-turn-stopped-line__icon" />
+          <span className="agent-turn-stopped-line__label">
+            {t('agent.turnResume.stoppedLabel')}
+          </span>
+        </div>
+      )}
+    </div>
+  );
+}

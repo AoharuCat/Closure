@@ -1,0 +1,460 @@
+# W4B Co-Creation Suite (#1 Style Learning, #2 0-LLM Recall & FinalContext, #3 Steering & Overlay, #4 Foreshadow Gantt & Volume Retro/POV, #6 Draw Mode, #7 Safe Rename & Turn Undo)
+
+cocreation:
+  common:
+    actionFailed: L’opération a échoué. Veuillez réessayer.
+    back: Retour
+    bridgeUnavailableDesc: Ouvrez d’abord un projet local pour utiliser cette fonction de cocréation.
+    bridgeUnavailableTitle: Noyau de cocréation indisponible
+    cancel: Annuler
+    chapterNumber: Chap. {order}
+    close: Fermer
+    collapse: Replier
+    delete: Supprimer
+    expand: Déplier
+    loadFailed: Échec du chargement
+    loading: Chargement…
+    openModelSettings: Ouvrir les réglages de modèles
+    refresh: Actualiser
+    save: Enregistrer
+    saving: Enregistrement…
+    track:
+      adult_only: Piste adulte
+      all_ages: Tout public
+      dual_track_adult: Double piste (Adulte)
+      dual_track_public: Double piste (Public)
+  entry:
+    drawMode: Mode Draw multi-versions
+    finalContextInspector: Inspecteur de contexte (5 empl.)
+    foreshadowGantt: Diagramme Gantt du suspense
+    recallPreview: Aperçu de rappel 0-LLM
+    safeRename: Renommage global sécurisé
+    safeRenameTooltip: Renomme une entité dans les chapitres et fiches avec garde-fous et annulation en un clic
+    styleLearning: Apprentissage du style
+    volumeRetrospective: Bilan de tome & audit POV
+    writingMenu: Cocréation
+    writingMenuTooltip: Ouvrir Apprentissage du style, Rappel 0-LLM, Gantt du suspense, Bilan de tome et Mode Draw
+  style:
+    afterTextLabel: Version finale de l’auteur
+    afterTextPlaceholder: Collez ou saisissez votre extrait final révisé…
+    approve: Approuver
+    authorNoteLabel: Note d’auteur (optionnel)
+    authorNotePlaceholder: "Ex. : Supprimer le résumé psychologique, montrer par l’action"
+    beforeTextLabel: Brouillon IA
+    beforeTextPlaceholder: Collez ou saisissez le brouillon initial généré par l’IA…
+    chapterTitleLabel: Chapitre source
+    chapterTitlePlaceholder: "Ex. : Chapitre 12 : Face-à-face sous la pluie"
+    charRatioBadge: Longueur {ratio}x
+    deleteConfirmMessage: Cet échantillon sera définitivement supprimé de la bibliothèque de style du projet.
+    deleteConfirmTitle: Supprimer cet échantillon de style ?
+    emptyDesc: Enregistrez vos révisions avant/après de brouillons IA pour extraire votre rythme et votre voix.
+    emptyTitle: Aucun échantillon de style
+    filter:
+      all: Tous
+      approved: Approuvés
+      pending: En attente
+      rejected: Écartés
+    formValidationEmpty: Veuillez renseigner le brouillon IA ainsi que votre version révisée.
+    hideFewShot: Masquer le prompt injecté
+    kpi:
+      approved: Approuvés
+      charRatio: Ratio moyen
+      pending: En attente
+      slopReduction: Baisse clichés IA
+    modelStandbyHint: Aucun modèle texte n’est encore activé. Vous pouvez enregistrer et valider des échantillons hors ligne ; ils seront injectés dès qu’un modèle sera configuré.
+    notePrefix: "Note d’auteur : {note}"
+    previewFewShot: Prévisualiser le prompt injecté
+    profileTitle: Profil stylistique du livre
+    recordButton: Enregistrer un échantillon
+    recordFormTitle: Enregistrer une comparaison
+    recordHint: Extrait uniquement les différences et signaux quantitatifs en local, sans coût en jetons.
+    reject: Écarter
+    sampleCount: "{count} échantillon(s)"
+    slopDropBadge: Cliché IA -{value}
+    status:
+      approved: Approuvé
+      pending: En attente
+      rejected: Écarté
+    submitRecord: Enregistrer en attente
+    subtitle: Distillez vos préférences de voix depuis vos corrections réelles et injectez les échantillons validés
+    title: Apprentissage du style
+    toast:
+      approve: Échantillon approuvé pour les prochaines injections de style
+      delete: Échantillon de style supprimé
+      noDiff: Aucune différence détectée entre le brouillon et la version finale
+      note: Note de l’échantillon mise à jour
+      recorded: Échantillon enregistré et prêt à être vérifié
+      reject: Échantillon écarté
+    trait:
+      crispSentences: Privilégie les phrases courtes et un rythme nerveux
+      expandedDetail: Privilégie les détails sensoriels et les gestes précis
+      flowingSentences: Privilégie les phrases amples et une narration posée
+      moreDialogue: Fait avancer l’intrigue par les dialogues et réparties
+      reducedAiSlop: Supprime activement les clichés IA et conclusions résumées
+      restrainedNarration: Privilégie une narration sobre riche en sous-texte
+      tighterProse: Privilégie une prose resserrée sans remplissage
+    untitledSample: Échantillon sans titre
+  recall:
+    assembledPromptTitle: Aperçu du contexte assemblé (4 niveaux)
+    backfilledTitle: Compléments de lacunes ({count})
+    budgetLabel: Budget de jetons
+    budgetOption: "{tokens} jetons"
+    channel:
+      fts5: FTS5 lexical
+      storyGraph: Graphe StoryGraph
+      vecPrimary: Vecteur principal
+      vecResidual: Vecteur résiduel
+    channelsTitle: Rappel orthogonal à 3 voies
+    delimitersBalanced: Délimiteurs équilibrés
+    delimitersUnbalanced: Délimiteurs à vérifier
+    excludedBadge: "Filtrés horizon/piste : {count}"
+    graphFallback: Repli graphe actif
+    hitsTitle: Extraits trouvés ({count})
+    horizonChapterOption: Chap. {order} · {title}
+    horizonLabel: Horizon temporel du chapitre (anti-spoiler)
+    idleDesc: Saisissez un personnage, objet ou indice pour inspecter le rappel à 3 voies et les budgets sur 4 niveaux sans appel LLM.
+    idleTitle: Prêt à prévisualiser le rappel
+    llmCallsCount: "{count} appels LLM"
+    noHits: Aucun extrait ne correspond à cette requête dans l’horizon choisi.
+    queryLabel: Requête de rappel
+    queryPlaceholder: Nom de personnage, objet clé, présage ou mot-clé de scène…
+    rrfScore: RRF {score}
+    runPreview: Aperçu 0-LLM
+    subtitle: Examinez en direct FTS5, vecteurs sémantiques et StoryGraph avec horizon anti-spoiler
+    tier:
+      L0: L0 Noyau
+      L1: L1 Fiches
+      L2: L2 Récents
+      L3: L3 Rappel
+    tiersTitle: Répartition du budget (4 niveaux)
+    title: Aperçu de rappel 0-LLM
+    totalTokensBadge: Est. {tokens} jetons
+    trackBadge: "Piste : {track}"
+    truncated: Tronqué
+    zeroCostHint: Simulation locale sur index uniquement, sans appel modèle ni facturation.
+    zeroLlmBadge: 0-LLM Gratuit
+  inspector:
+    clearAction: Vider les emplacements
+    clearConfirmMessage: Efface les instantanés de contexte en mémoire pour cette session sans toucher à l’historique.
+    clearConfirmTitle: Vider les instantanés de contexte ?
+    emptyDesc: Dès que l’assistant s’exécute, les {maxSlots} derniers contextes finaux expurgés sont conservés en mémoire ici.
+    emptyTitle: Aucun instantané de contexte
+    kpi:
+      compaction: Cycle de compaction
+      redactions: Éléments masqués
+      tokens: Est. / Fenêtre
+      utilization: Occupation
+    noSessionDesc: Ouvrez d’abord un projet contenant une session active de l’assistant.
+    noSessionTitle: Aucune session active
+    payloadTitle: Charge finale expurgée envoyée au modèle
+    prunedTitle: Éléments élagués ce tour ({count})
+    sanitizedBadge: Secrets masqués
+    savedTokens: -{tokens} jetons
+    slotLabel: "Empl. #{seq} · {percent}%"
+    slotsAria: Emplacements récents d’instantanés de contexte
+    subtitle: Tampon circulaire en mémoire des {maxSlots} derniers contextes finaux et budgets par niveau
+    tierBreakdownTitle: Répartition des 4 niveaux de budget
+    tierStat: "{tokens} jetons ({percent}%) · {items} élém."
+    title: Inspecteur FinalContext (5 empl.)
+    toast:
+      cleared: Emplacements d’instantanés de la session vidés
+    turnMeta: Tour {turnId} · SHA {sha}
+  foreshadow:
+    addButton: Ajouter un fil
+    badge:
+      dueSoon: Bientôt dû {count}
+      infoGap: Écart info {count}
+      overdue: En retard {count}
+    currentCursor: Actuel Ch. {order}
+    deadlineNote: "Échéance prévue : Ch. {chapter}"
+    detailLine: Ch. {start} → Ch. {end} ({span} ch.)
+    emptyDesc: Suivez vos présages, promesses au lecteur et écarts d’information entre personnages sur une frise claire.
+    emptyTitle: Aucun fil de présage enregistré
+    field:
+      deadlineChapter: Chapitre de résolution prévu (optionnel)
+      deadlinePlaceholder: "Ex. : 25"
+      holderCharacter: Personnage détenteur (écart d’info)
+      holderPlaceholder: Qui détient ce secret ?
+      kind: Type
+      plantedChapter: Chapitre de pose
+      status: Statut actuel
+      summary: Résumé (optionnel)
+      summaryPlaceholder: Décrivez la mise en place ou le plan de résolution…
+      title: Titre
+      titlePlaceholder: "Ex. : Sceau du thé empoisonné / Clé d’argent perdue"
+    footer:
+      clear: Aucun présage urgent ni promesse en retard pour ce chapitre
+      dueSoonPart: "{count} bientôt dû(s)"
+      infoGapPart: "{count} écart(s) d’info actif(s)"
+      openTooltip: Cliquer pour ouvrir le diagramme Gantt du suspense
+      overduePart: "{count} en retard"
+      withTop: "{summary} · Priorité : {title}"
+      withTopAndHolder: "{summary} · Priorité : {title} (Sait : {holder})"
+    formHint: Enregistré dans le registre SQLite de continuité avec garde-fous de piste et verrous.
+    formTitle: Enregistrer un présage / écart d’information
+    ganttSubtitle: Couloirs CSS par chapitre mettant en évidence les retards et écarts d’information
+    ganttTitle: Diagramme Gantt du suspense
+    holderBadge: "Sait : {name}"
+    kind:
+      foreshadow: Présage
+      info_gap: Écart d’info
+      mystery: Mystère
+      promise: Promesse
+    legend:
+      infoGap: Écart d’info
+      overdue: En retard
+      planted: Posé
+      resolved: Résolu
+    spanLabel: Ch.{start}–{end}
+    status:
+      abandoned: Abandonné
+      echoed: Rappelé
+      overdue: En retard
+      planted: Posé
+      resolved: Résolu
+    threadColumn: Fil narratif
+    toast:
+      saved: Fil de présage enregistré
+  retro:
+    buildButton: Générer le bilan du tome
+    carryOverCount: "{count} fil(s) reporté(s)"
+    field:
+      endChapter: Chapitre final
+      startChapter: Chapitre initial
+      volumeIndex: Tome n°
+      volumeTitle: Titre du tome (optionnel)
+      volumeTitlePlaceholder: "Ex. : Tome 1 : L’ombre qui monte"
+    growthTitle: Évolutions des personnages du tome
+    handoffTitle: Aperçu du pack d’ouverture du tome suivant
+    kpi:
+      fulfillment: Taux de résolution
+      growthCount: Évolutions persos
+      infoGaps: Écarts ouverts
+      unresolved: Fils non clos
+    loadNextOpening: Prévisualiser l’ouverture suivante
+    nextOpeningTitle: Contexte d’ouverture du tome {volume}
+    pacing:
+      empty: Aucune statistique archivée de longueur de chapitre dans cette plage.
+      summary: "{chapterCount} chapitres, moy. {avgWordCountPerChapter} mots ({minWordCount}–{maxWordCount}), {unresolvedThreadCount} fil(s) ouvert(s)."
+    pacingTitle: Synthèse structurée du rythme
+    subtitle: Agrège présages ouverts, évolutions des personnages, promesses tenues et relais au tome suivant
+    title: Bilan de tome & continuité
+    toast:
+      built: Bilan de tome généré et enregistré
+      noOpeningContext: Aucun pack de relais trouvé depuis le tome précédent
+    unresolvedListTitle: Fils ouverts reportés au tome suivant
+  pov:
+    chapterTextLabel: Texte du chapitre à auditer
+    chapterTextPlaceholder: Collez un extrait de chapitre pour détecter les fuites omniscientes…
+    characterLabel: Personnage
+    characterPlaceholder: "Ex. : Lin Mo"
+    checkedSummary: "{checked} assertion(s) vérifiée(s) ; {skipped} citation(s) non localisée(s) ignorée(s)."
+    knowledgeKeyLabel: Clé de connaissance
+    knowledgeKeyPlaceholder: "Ex. : poison_source"
+    leakTitle: "{count} fuite(s) omnisciente(s) POV détectée(s)"
+    leakType:
+      mistaken-belief-violation: Contradiction avec une croyance erronée
+      unacquired-knowledge: Fuite d’information non acquise
+    passTitle: Aucune fuite omnisciente POV détectée
+    quoteLabel: Citation exacte (optionnel)
+    quotePlaceholder: Laissez vide pour échantillonner automatiquement le chapitre
+    runButton: Lancer l’audit POV (4 verbes)
+    subtitle: Vérifie les limites de savoir (su / inconnu / erroné) au chapitre courant pour bloquer les spoilers de point de vue.
+    title: Audit POV 4 verbes anti-omniscience
+  draw:
+    addDirection: Ajouter une piste
+    adoptAction: Adopter et écrire
+    adoptConfirmMessage: Adopter « {label} » et l’écrire dans le chapitre cible ? Les autres variantes seront écartées.
+    adoptConfirmTitle: Adopter cette variante ?
+    adoptedLabel: Adoptée
+    avgSentence: Moy. {value} car./phrase
+    basePromptLabel: Consigne de scène
+    basePromptPlaceholder: Décrivez le conflit principal, les personnages présents et les temps forts…
+    charsBadge: "{count} car."
+    defaultChapterPrompt: Rédige plusieurs pistes narratives pour « {title} » en préservant la continuité et la voix des personnages.
+    dialogueRatio: Dialogues {percent}%
+    directionLabelAria: Nom de la piste {index}
+    directionLabelPlaceholder: Nom de la piste
+    directionStyleAria: Consigne de style de la piste {index}
+    directionStylePlaceholder: Consignes de style et de rythme…
+    directionsTitle: Pistes candidates ({count}/10)
+    errorBadge: Échec
+    generating: Génération parallèle…
+    generatingDesc: Génération en parallèle de {count} pistes textuelles…
+    latencyMs: "{ms} ms"
+    noModelBadge: Modèle texte requis
+    noModelDesc: Activez au moins un modèle texte dans les réglages de modèles pour utiliser le Mode Draw.
+    noModelTitle: Aucun modèle texte actif détecté
+    preset:
+      atmosphereLabel: Atmosphère immersive
+      atmospherePrompt: Renforcez les détails sensoriels, l’ambiance et le non-dit ; évitez l’explication directe.
+      dialogueLabel: Joute verbale
+      dialoguePrompt: Portez la scène par des dialogues tendus et du sous-texte, avec des gestes sobres.
+      extraLabel: Piste {index}
+      extraPrompt: Explorez un autre angle narratif ou un rythme différent.
+      tensionLabel: Haute tension
+      tensionPrompt: Accélérez le rythme avec des phrases courtes, un conflit immédiat et une pression tangible.
+    removeDirection: Retirer la piste
+    resultsTitle: Comparaison des candidats ({count})
+    runButton: Tirer {count} variantes
+    subtitle: Générez 2 à 10 variantes, lancez le classement aveugle Arène d’ouverture ou Pivot en 3 scènes, puis adoptez, fusionnez ou régénérez
+    textOnlyBadge: Texte seul · 0 image
+    title: "Mode Draw : comparaison multi-candidats"
+    toast:
+      adopted: « {label} » adoptée et écrite ({chars} caractères)
+    winnerBadge: Retenue
+    targetChapterLabel: Chapitre cible
+    targetChapterPlaceholder: Sélectionnez un chapitre cible
+    noTargetChapterHint: Aucun fichier de chapitre n’est encore disponible dans ce projet. Créez un chapitre avant d’adopter une variante.
+    arena:
+      modeAria: Sélecteur de mode Draw
+      modeStandard: Draw standard
+      modeOpening: Arène d’ouverture
+      modeScenarioPivot: Pivot en 3 scènes
+      variantCountLabel: Variantes
+      variantCountOption: "{count} variantes"
+      openingModeHint: Active 5 stratégies d’ouverture orthogonales avec filtre anti-clichés, contexte du livre, classement aveugle et score éditorial chap. 1–3.
+      antiClicheLabel: Formules anti-clichés en plus (optionnel, séparées par virgule)
+      antiClichePlaceholder: "ex. : relâcha un souffle qu’il ignorait retenir, les yeux écarquillés…"
+      directorPresetsTitle: Contraintes de mise en scène (optionnel)
+      selectedCount: "{count}/4 actives"
+      preset:
+        lower_volume_undercurrent: Sous-texte feutré
+        zero_psych_pure_action: Zéro introspection, action pure
+        foil_noise_buffer: Bruit de fond des figurants
+        moving_stage: Décor en mouvement
+      optionalConstraintsToggle: Ancrages de scène (temps/lieu, tension, objet, sensoriel)
+      optionalConstraintsHeader: Ancrages du pivot en 3 scènes
+      optTimeSpace: Temps & lieu
+      optTimeSpacePlaceholder: "ex. : Hall de gare sous la pluie, dix minutes avant le dernier train"
+      optRelationshipPressure: Tension relationnelle
+      optRelationshipPressurePlaceholder: "ex. : Anciens partenaires courtois cachant chacun un atout décisif"
+      optCorePropOrSecret: Objet clé ou secret
+      optCorePropOrSecretPlaceholder: "ex. : Une montre à gousset en laiton arrêtée dans la poche du manteau"
+      optSensoryAnchor: Ancrage sensoriel
+      optSensoryAnchorPlaceholder: "ex. : Odeur de rouille mouillée et bourdonnement grave d’un néon"
+      cancelRun: Annuler le tirage
+      cancelledToast: Génération des variantes annulée
+      autoCreateCh1Hint: Aucun chapitre n’existe encore ; adopter un jet de l’Arène d’ouverture créera le Chapitre 1 et liera le plan.
+      adoptCreateCh1Action: Adopter et créer Chap. 1
+      rankingBlindPairwise: Classement aveugle par paires
+      rankingRubricRank: Score éditorial & prose
+      groundedBadge: Univers & style intégrés
+      sortByRank: Trier par rang aveugle
+      sideBySideCompare: Comparer côte à côte
+      pickForCompareOrHybrid: Sélectionner « {label} » pour comparer ou fusionner
+      rankBadge: "Rang #{rank}"
+      signingScoreBadge: Éditorial {score}
+      hybridAction: Fusion hybride ({count})
+      hybridTitle: Synthèse hybride multi-variantes
+      hybridSelectedBadge: "{count} choisies (min. 2)"
+      hybridInstructionsLabel: Consignes de fusion et de rythme (optionnel)
+      hybridInstructionsPlaceholder: "ex. : Garder l’accroche de la Variante 1 et enchaîner sur la cadence sèche des dialogues de la Variante 3…"
+      hybridHint: Cochez au moins 2 candidates pour synthétiser un seul jet et l’écrire atomiquement.
+      hybridSubmit: Synthétiser et écrire
+      hybridSuccessToast: Jet hybride synthétisé et écrit ({chars} caractères)
+      critiqueAction: Critiquer et relancer
+      critiqueTitle: Critique → Mémoriser la préférence et relancer
+      critiqueLabel: Points à corriger au prochain tirage
+      critiquePlaceholder: "ex. : Exposition trop lente et trop de monologue intérieur — ouvrez directement par l’action…"
+      positiveReplacementLabel: Direction souhaitée (optionnel)
+      positiveReplacementPlaceholder: "ex. : Ancrer les 150 premiers mots dans un geste concret et un contraste sensoriel"
+      critiqueHint: Enregistre ce retour dans votre mémoire d’auteur et relance immédiatement une nouvelle série.
+      critiqueSubmit: Mémoriser et relancer
+      critiqueRegenToast: Préférence enregistrée et nouvelle série générée
+      critiqueSavedNotice: "Préférence d’auteur enregistrée : {summary}"
+  rename:
+    blockersTitle: Conflits bloquants détectés
+    committedSummary: « {oldName} » renommé transactionnellement en « {newName} » dans {files} fichier(s).
+    committedTitle: Renommage global sécurisé terminé
+    currentNameBadge: "Nom actuel : {name}"
+    diag:
+      emptyName: Le nouveau nom ne peut pas être vide.
+      lockedCard: La fiche « {oldName} » est verrouillée et protégée contre le renommage.
+      lockedGraphNode: Le nœud du graphe relationnel ({nodeId}) est verrouillé.
+      manualReviewItems: "{count} autre(s) fiche(s) mentionnent l’ancien nom et méritent une revue manuelle."
+      newNameCollision: Le nouveau nom « {newName} » entre en collision avec {count} fiche(s) existante(s).
+      oldNameCollision: L’ancien nom « {oldName} » apparaît sur {count} autre(s) fiche(s) ; remplacement bloqué par précaution.
+      sameName: Le nouveau nom est identique au nom actuel « {name} ».
+      sandboxReadonly: Le bac à sable de démonstration est en lecture seule ; le renommage global est désactivé.
+      siblingCardMention: Mentionné dans la description d’une autre fiche
+      snapshotsKeepHistory: Les instantanés historiques et journaux d’audit conservent l’ancien nom par intégrité.
+    entitySelectLabel: Entité cible
+    executeAction: Exécuter le renommage
+    fileChangesTitle: Fichiers concernés ({count})
+    hitsCount: "{count} occurrence(s)"
+    kpi:
+      chapterHits: Occurrences chapitres
+      files: Fichiers touchés
+      manualReview: Revue manuelle
+    newNameLabel: Nouveau nom
+    newNamePlaceholder: Saisissez le nouveau nom canonique…
+    noEntitiesDesc: Créez d’abord au moins une fiche de personnage, lieu ou objet dans l’onglet Fiches.
+    noEntitiesTitle: Aucune entité renommable
+    patchIdLabel: "Correctif d’annulation processus principal : {patchId}"
+    previewAction: Prévisualiser l’impact
+    scanning: Analyse des chapitres et des fiches…
+    step:
+      committed: Terminé & Annuler
+      configure: Configurer
+      preview: Aperçu d’impact
+    step1Hint: L’aperçu est strictement en lecture seule ; l’exécution applique un contrôle CAS avec annulation en un clic.
+    stepperAria: Étapes du renommage sécurisé
+    subtitle: Remplacement transactionnel dans chapitres, fiches et graphes avec protection de frontières de mots et retour arrière
+    title: Renommage global sécurisé d’entité
+    toast:
+      executed: "{files} fichier(s) mis à jour ({replacements} remplacement(s))"
+      undoComplete: Renommage annulé ; {restored} fichier(s) restauré(s)
+      undoPartial: "{restored} fichier(s) restauré(s) ; {skipped} fichier(s) modifié(s) manuellement préservé(s)"
+    undoAction: Annuler ce renommage
+    undoCardTitle: Annulation transactionnelle en un clic
+    undoResultSummary: "Résultat : {restored} restauré(s), {skipped} ignoré(s) en sécurité."
+    warningsTitle: Avertissements
+  turnUndo:
+    button: Annuler les écritures du tour ({count})
+    confirmAction: Annuler en ordre inverse
+    confirmMessage: Annuler en ordre inverse les {count} écriture(s) de ce tour ? Tout fichier modifié manuellement ensuite sera ignoré pour préserver votre travail.
+    confirmTitle: Annuler ce tour en ordre inverse ?
+    skipNoticeDesc: "Les fichiers suivants ont été modifiés après ce tour et ont été ignorés afin de protéger vos éditions :"
+    skipNoticeTitle: "{skipped} fichier(s) protégé(s) contre l’écrasement ({restored} restauré(s))"
+    skipReason:
+      target-missing-on-disk: Absent du disque
+      user-modified-after-turn: Modifié manuellement après le tour
+    toast:
+      allRestored: Les {count} écriture(s) de ce tour ont été restaurées en ordre inverse
+      failed: Échec de restauration sur {count} fichier(s) ; vérifiez les permissions
+      partialWithSkips: "{restored} fichier(s) restauré(s) ; {skipped} modifié(s) ignoré(s) en sécurité"
+    tooltip: Annuler en ordre inverse les {count} écriture(s) de ce tour
+  errors:
+    permissionDenied: Les autorisations de la session actuelle ne permettent pas cette écriture. Passez en mode écriture ou réessayez depuis l’espace auteur.
+    showcaseWriteDenied: Le bac à sable de démonstration (00000) est en lecture seule. Cette écriture a été bloquée.
+    showcaseBillingDenied: Le bac à sable de démonstration (00000) bloque les appels à des modèles payants.
+    ratingTrackBlocked: Cette action a été bloquée par la limite de sécurité de la piste de classification active.
+    drawTargetRequired: Sélectionnez un fichier de chapitre cible valide avant d’adopter ce brouillon.
+    bridgeUnavailable: Le pont du noyau de cocréation est indisponible. Vérifiez qu’un projet est ouvert.
+  enums:
+    entityKind:
+      character: Personnage
+      location: Lieu
+      prop: Accessoire
+      organization: Organisation
+      lore: Univers
+      rule: Règle
+      codex: Entrée de codex
+      unknown: Entité
+    targetKind:
+      projectYaml: Métadonnées projet
+      chapterMd: Texte de chapitre
+      settingMd: Document de fiche
+      chapter: Chapitre
+      memory: Mémoire narrative
+      other: Fichier du projet
+    pruneReason:
+      budget: Limite de budget de jetons
+      horizon: Hors de l’horizon anti-spoiler
+      ratingTrack: Filtré par piste de classification
+      duplicate: Doublon supprimé
+      covered: Déjà couvert dans le contexte
+      stale: Contexte obsolète élagué
+      compacted: Compacté
+      other: Élagué par règle

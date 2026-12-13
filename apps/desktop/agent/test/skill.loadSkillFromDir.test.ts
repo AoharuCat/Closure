@@ -19,13 +19,17 @@ describe('loadSkillFromDir', () => {
   it('loads a standard directory skill', async () => {
     const dir = path.join(root, 'my-skill');
     mkdirSync(dir, { recursive: true });
-    writeFileSync(path.join(dir, 'SKILL.md'), `---
+    writeFileSync(
+      path.join(dir, 'SKILL.md'),
+      `---
 name: my-skill
 description: A skill
 ---
 
 Do the thing.
-`, 'utf-8');
+`,
+      'utf-8',
+    );
 
     const { loadSkillFromDir } = await import('../src/skill/loadSkillFromDir');
     const outcome = await loadSkillFromDir(dir, 'external');
@@ -39,12 +43,16 @@ Do the thing.
   it('loads a manifest skill when no SKILL.md is present', async () => {
     const dir = path.join(root, 'manifest-skill');
     mkdirSync(dir, { recursive: true });
-    writeFileSync(path.join(dir, 'skill.json'), JSON.stringify({
-      name: 'manifest-skill',
-      description: 'Manifest',
-      prompt: 'Run it.',
-      workflowMode: 'inline',
-    }), 'utf-8');
+    writeFileSync(
+      path.join(dir, 'skill.json'),
+      JSON.stringify({
+        name: 'manifest-skill',
+        description: 'Manifest',
+        prompt: 'Run it.',
+        workflowMode: 'inline',
+      }),
+      'utf-8',
+    );
 
     const { loadSkillFromDir } = await import('../src/skill/loadSkillFromDir');
     const outcome = await loadSkillFromDir(dir);
@@ -55,13 +63,17 @@ Do the thing.
   it('loads authored story skills without adapter blocking', async () => {
     const dir = path.join(root, 'story-setup');
     mkdirSync(dir, { recursive: true });
-    writeFileSync(path.join(dir, 'SKILL.md'), `---
+    writeFileSync(
+      path.join(dir, 'SKILL.md'),
+      `---
 name: story-setup
 description: authored setup skill
 ---
 
 setup.
-`, 'utf-8');
+`,
+      'utf-8',
+    );
 
     const { loadSkillFromDir } = await import('../src/skill/loadSkillFromDir');
     const outcome = await loadSkillFromDir(dir);

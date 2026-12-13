@@ -11,8 +11,9 @@ function repoPath(p: string) {
 describe('repository shape', () => {
   it('uses apps and packages instead of the old layout', () => {
     expect(existsSync(repoPath('apps/desktop/client/shell'))).toBe(true);
+    expect(existsSync(repoPath('apps/desktop/client/shell/main/sync'))).toBe(true);
     expect(existsSync(repoPath('apps/desktop/client/ui'))).toBe(true);
-    expect(existsSync(repoPath('apps/desktop/local-bff'))).toBe(true);
+    expect(existsSync(repoPath('apps/desktop/local-bff'))).toBe(false);
     expect(existsSync(repoPath('packages/shared-contracts'))).toBe(true);
     expect(existsSync(repoPath('packages/model-protocols'))).toBe(true);
     expect(existsSync(repoPath('packages/story-sync'))).toBe(true);

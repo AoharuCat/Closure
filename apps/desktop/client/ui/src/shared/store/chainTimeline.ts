@@ -33,7 +33,8 @@
 // metadata 松散通道 + resume IPC summary fallback 两路写入）。
 // ─────────────────────────────────────────────────────────────────────────────
 
-import { REVIEW_ATTRIBUTION_VALUES } from '@orison/shared-contracts';
+import { REVIEW_ATTRIBUTION_VALUES } from '@closure/shared-contracts';
+import type { AgentMessage } from '../api/agent';
 import {
   CHAIN_RUN_SENTINEL_NODE_ID,
   REASONING_TAIL_CAP,
@@ -93,13 +94,19 @@ export type EscalateFindingsItem = {
  * CR-13：source/route 可选——resume IPC fallback 通道在 summary 无可推断字段（routeDecision /
  * planEscalate 都缺）时不造数据省略两键；metadata 通道两键恒在（extract 侧枚举校验）。
  */
-export type EscalateFindingsEntry = {
-  source?: 'reader-audit' | 'plan-review';
-  route?: string;
-  chapterId?: string;
-  items: EscalateFindingsItem[];
-  at: number;
+export type PlanEscalateFindingsItem = {
+  dimension: string;
+  severity: 'hard' | 'soft';
+  grounding: string;
+  note: string;
 };
+
+type EscalateFindingsContext = { route?: string; chapterId?: string; runId?: string; at: number };
+export type EscalateFindingsEntry = EscalateFindingsContext &
+  (
+    | { source?: 'reader-audit'; items: EscalateFindingsItem[] }
+    | { source: 'plan-review'; items: PlanEscalateFindingsItem[] }
+  );
 
 /**
  * 时间线写回所需的 store 结构面（appStore 的 AppState 结构满足；结构性类型避免
@@ -110,6 +117,7 @@ export type EscalateFindingsEntry = {
 export type ChainTimelineStateFace = {
   chainTimelineBySession?: Record<string, ChainTimelineState>;
   escalateFindingsBySession?: Record<string, EscalateFindingsEntry>;
+  reviewResumeErrorBySession?: Record<string, unknown>;
   chainRunBySession?: Record<string, { status: string }>;
   /**
    * 写作页观察链指针（writingPageSlice——CR-19 全局量控保护面：当前观察链不降级）。
@@ -192,7 +200,9 @@ function lastEntryIndexForNode(entries: TimelineNodeEntry[], nodeId: string): nu
 }
 
 /** 泛型 store → 基面 store（mirror chainStreamBuffer asBaseStore：单一写面收口，避泛型 Partial 赋值不可证）。 */
-function asTimelineBaseStore<S extends ChainTimelineStateFace>(store: ChainTimelineStore<S>): ChainTimelineStore {
+function asTimelineBaseStore<S extends ChainTimelineStateFace>(
+  store: ChainTimelineStore<S>,
+): ChainTimelineStore {
   return store as unknown as ChainTimelineStore;
 }
 
@@ -231,14 +241,24 @@ function resetIfNewRun<S extends ChainTimelineStateFace>(
   if (timelinePendingReasoning.size === 0) stopTimelineFlushTimer();
   const escalate = base.getState().escalateFindingsBySession;
   const hadStaleEscalate = escalate !== undefined && sessionId in escalate;
-  const nextTimelines = { ...timelines, [sessionId]: { sessionId, entries: [], updatedAt: Date.now() } };
+  const resumeErrors = base.getState().reviewResumeErrorBySession;
+  const hadStaleResumeError = resumeErrors !== undefined && sessionId in resumeErrors;
+  const nextTimelines = {
+    ...timelines,
+    [sessionId]: { sessionId, entries: [], updatedAt: Date.now() },
+  };
+  const patch: Partial<ChainTimelineStateFace> = { chainTimelineBySession: nextTimelines };
   if (hadStaleEscalate) {
     const nextEscalate = { ...escalate };
     delete nextEscalate[sessionId];
-    base.setState({ chainTimelineBySession: nextTimelines, escalateFindingsBySession: nextEscalate });
-    return;
+    patch.escalateFindingsBySession = nextEscalate;
   }
-  base.setState({ chainTimelineBySession: nextTimelines });
+  if (hadStaleResumeError) {
+    const nextResumeErrors = { ...resumeErrors };
+    delete nextResumeErrors[sessionId];
+    patch.reviewResumeErrorBySession = nextResumeErrors;
+  }
+  base.setState(patch);
 }
 
 /**
@@ -354,34 +374,41 @@ function commitTimelineReasoning<S extends ChainTimelineStateFace>(
       const lastSeg = target.reasoning[target.reasoning.length - 1];
       // 等值跳过（mirror 链缓冲 streamText 节流纪律——空转 flush 窗不产 store 写）。
       if (
-        lastSeg
-        && lastSeg.messageId === pending.messageId
-        && lastSeg.text === pending.text
-        && (lastSeg.phase ?? undefined) === (pending.phase ?? undefined)
-      ) return tl;
-      const reasoning = lastSeg?.messageId === pending.messageId
-        ? [...target.reasoning.slice(0, -1), seg]
-        : [...target.reasoning, seg];
+        lastSeg &&
+        lastSeg.messageId === pending.messageId &&
+        lastSeg.text === pending.text &&
+        (lastSeg.phase ?? undefined) === (pending.phase ?? undefined)
+      )
+        return tl;
+      const reasoning =
+        lastSeg?.messageId === pending.messageId
+          ? [...target.reasoning.slice(0, -1), seg]
+          : [...target.reasoning, seg];
       const entries = [...tl.entries];
       entries[idx] = { ...target, reasoning };
       return { ...tl, entries: enforceReasoningTotalCap(entries), updatedAt: Date.now() };
     }
     return {
       ...tl,
-      entries: enforceReasoningTotalCap([...tl.entries, {
-        nodeId: pending.nodeId,
-        seq: pending.seq,
-        status: 'running',
-        tools: [],
-        reasoning: [seg],
-        at: Date.now(),
-      }]),
+      entries: enforceReasoningTotalCap([
+        ...tl.entries,
+        {
+          nodeId: pending.nodeId,
+          seq: pending.seq,
+          status: 'running',
+          tools: [],
+          reasoning: [seg],
+          at: Date.now(),
+        },
+      ]),
       updatedAt: Date.now(),
     };
   });
 }
 
-function ensureTimelineFlushTimer<S extends ChainTimelineStateFace>(store: ChainTimelineStore<S>): void {
+function ensureTimelineFlushTimer<S extends ChainTimelineStateFace>(
+  store: ChainTimelineStore<S>,
+): void {
   timelineLatestStore = asTimelineBaseStore(store); // 泛型方差不可证——经基面收口（asBaseStore 同款）
   if (timelineFlushTimer !== null) return;
   timelineFlushTimer = setTimeout(() => {
@@ -405,7 +432,15 @@ function ensureTimelineFlushTimer<S extends ChainTimelineStateFace>(store: Chain
 export function applyTimelineChainDelta<S extends ChainTimelineStateFace>(
   store: ChainTimelineStore<S>,
   sessionId: string,
-  data: { nodeId: string; role?: string; phase?: string; channel?: 'text' | 'reasoning'; messageId: string; delta: string; seq: number },
+  data: {
+    nodeId: string;
+    role?: string;
+    phase?: string;
+    channel?: 'text' | 'reasoning';
+    messageId: string;
+    delta: string;
+    seq: number;
+  },
 ): void {
   if (store.getState().chainTimelineBySession === undefined) return;
   resetIfNewRun(store, sessionId);
@@ -417,7 +452,14 @@ export function applyTimelineChainDelta<S extends ChainTimelineStateFace>(
   if (!pending || pending.key !== key) {
     // 新流（新节点 / redo 新 seq）——旧段落 store（换流低频，直写），另起 pending。
     if (pending) commitTimelineReasoning(store, sessionId, pending);
-    pending = { key, nodeId: data.nodeId, seq: data.seq, messageId: data.messageId, ...(data.phase !== undefined ? { phase: data.phase } : {}), text: '' };
+    pending = {
+      key,
+      nodeId: data.nodeId,
+      seq: data.seq,
+      messageId: data.messageId,
+      ...(data.phase !== undefined ? { phase: data.phase } : {}),
+      text: '',
+    };
     timelinePendingReasoning.set(sessionId, pending);
   } else if (pending.messageId !== data.messageId) {
     // 同流换 generate 轮——旧轮段落 store，新轮另起（「点开实时滚动」关心当前轮思考）。
@@ -456,14 +498,17 @@ export function applyTimelineTool<S extends ChainTimelineStateFace>(
     }
     return {
       ...tl,
-      entries: [...tl.entries, {
-        nodeId: data.nodeId,
-        seq: -1, // tool 载荷无流计数——artifact/delta 到达时覆写
-        status: 'running',
-        tools: [data],
-        reasoning: [],
-        at: Date.now(),
-      }],
+      entries: [
+        ...tl.entries,
+        {
+          nodeId: data.nodeId,
+          seq: -1, // tool 载荷无流计数——artifact/delta 到达时覆写
+          status: 'running',
+          tools: [data],
+          reasoning: [],
+          at: Date.now(),
+        },
+      ],
       updatedAt: Date.now(),
     };
   });
@@ -491,15 +536,18 @@ export function applyTimelineArtifact<S extends ChainTimelineStateFace>(
     }
     return {
       ...tl,
-      entries: [...tl.entries, {
-        nodeId: data.nodeId,
-        seq: data.seq,
-        status: 'running',
-        summary: data.summary,
-        tools: [],
-        reasoning: [],
-        at: Date.now(),
-      }],
+      entries: [
+        ...tl.entries,
+        {
+          nodeId: data.nodeId,
+          seq: data.seq,
+          status: 'running',
+          summary: data.summary,
+          tools: [],
+          reasoning: [],
+          at: Date.now(),
+        },
+      ],
       updatedAt: Date.now(),
     };
   });
@@ -555,7 +603,10 @@ export function applyTimelineNodeDone<S extends ChainTimelineStateFace>(
     // 无 entry（纯代码节点事件丢失 / done-only 路径）——建终态 entry。
     return {
       ...tl,
-      entries: [...tl.entries, { nodeId: data.nodeId, seq: -1, status, tools: [], reasoning: [], at: Date.now() }],
+      entries: [
+        ...tl.entries,
+        { nodeId: data.nodeId, seq: -1, status, tools: [], reasoning: [], at: Date.now() },
+      ],
       updatedAt: Date.now(),
     };
   });
@@ -624,25 +675,121 @@ export function projectEscalateFindingItems(rawItems: unknown): EscalateFindings
   return items;
 }
 
+/** Plan grounding names task-card fields; it is never a manuscript quotation. */
+export function projectPlanEscalateFindingItems(rawItems: unknown): PlanEscalateFindingsItem[] {
+  if (!Array.isArray(rawItems)) return [];
+  const items: PlanEscalateFindingsItem[] = [];
+  for (const raw of rawItems) {
+    const item = recordOf(raw);
+    if (
+      !item ||
+      (item.severity !== 'hard' && item.severity !== 'soft') ||
+      typeof item.dimension !== 'string' ||
+      !item.dimension.trim() ||
+      typeof item.grounding !== 'string' ||
+      !item.grounding.trim() ||
+      typeof item.note !== 'string' ||
+      !item.note.trim()
+    )
+      continue;
+    items.push({
+      dimension: item.dimension,
+      severity: item.severity,
+      grounding: item.grounding,
+      note: item.note,
+    });
+  }
+  return items;
+}
+
+export function extractPlanEscalateFromSummary(
+  value: unknown,
+  chapterId?: string,
+): Extract<EscalateFindingsEntry, { source: 'plan-review' }> | null {
+  const summary = recordOf(value);
+  const plan = recordOf(summary?.planEscalate);
+  if (
+    !plan ||
+    plan.verdict !== 'escalate' ||
+    plan.loopLabel !== 'plan' ||
+    !Array.isArray(plan.findings)
+  )
+    return null;
+  return {
+    source: 'plan-review',
+    route: 'escalate',
+    ...(chapterId ? { chapterId } : {}),
+    ...(typeof summary?.runId === 'string' && summary.runId.trim() ? { runId: summary.runId } : {}),
+    items: projectPlanEscalateFindingItems(plan.findings),
+    at: Date.now(),
+  };
+}
+
+/** Exact committed pause shared by the separate plan and chapter-review projections. */
+export function projectCommittedChapterPause(
+  messages: readonly AgentMessage[],
+  run: { runId?: string; status: string; updatedAt: number } | undefined,
+): { metadata: Record<string, unknown>; at: number } | null {
+  if (!run?.runId?.trim() || run.status !== 'paused' || !Number.isFinite(run.updatedAt))
+    return null;
+  let latest: { metadata: unknown; at: number; committed: boolean } | undefined;
+  for (const message of messages) {
+    if (message.role !== 'tool' || message.childSource !== undefined) continue;
+    for (const result of message.toolResults ?? []) {
+      if ((result.toolName ?? result.toolId) !== 'write_chapter') continue;
+      latest = {
+        metadata: result.metadata,
+        at: message.createdAt,
+        committed: typeof message.nativeEntryId === 'string' && message.nativeEntryId.length > 0,
+      };
+    }
+  }
+  if (!latest?.committed || !Number.isFinite(latest.at) || run.updatedAt > latest.at) return null;
+  const metadata = recordOf(latest.metadata);
+  const summary = recordOf(metadata?.summary);
+  if (
+    metadata?.chainRunId !== run.runId ||
+    summary?.runId !== run.runId ||
+    summary.status !== 'paused'
+  )
+    return null;
+  return { metadata, at: latest.at };
+}
+
+/** Restore only an unconsumed, exact committed plan pause. */
+export function projectPlanReviewHistory(
+  messages: readonly AgentMessage[],
+  run: { runId?: string; status: string; updatedAt: number } | undefined,
+): EscalateFindingsEntry | null {
+  const pause = projectCommittedChapterPause(messages, run);
+  if (!pause) return null;
+  const entry = extractEscalateFindingsFromMetadata(pause.metadata);
+  return entry?.source === 'plan-review' ? { ...entry, at: pause.at } : null;
+}
+
 /**
  * leader 消息 tool metadata 松散通道抽取（write-chapter.ts 裁决载荷
  * `metadata.findings {source, route, chapterId?, items}`）。source 两值外 / items 非数组 →
  * null（不认）；条目级坏形态由 projectEscalateFindingItems 单独丢。
  */
-export function extractEscalateFindingsFromMetadata(metadata: unknown): EscalateFindingsEntry | null {
+export function extractEscalateFindingsFromMetadata(
+  metadata: unknown,
+): EscalateFindingsEntry | null {
   const meta = recordOf(metadata);
   if (!meta) return null;
   const findings = recordOf(meta.findings);
   if (!findings) return null;
   if (findings.source !== 'reader-audit' && findings.source !== 'plan-review') return null;
   if (!Array.isArray(findings.items)) return null;
-  return {
-    source: findings.source,
+  const context = {
+    ...(typeof meta.chainRunId === 'string' ? { runId: meta.chainRunId } : {}),
     route: typeof findings.route === 'string' ? findings.route : '',
     ...(typeof findings.chapterId === 'string' ? { chapterId: findings.chapterId } : {}),
-    items: projectEscalateFindingItems(findings.items),
     at: Date.now(),
   };
+  return findings.source === 'plan-review'
+    ? { ...context, source: 'plan-review', items: projectPlanEscalateFindingItems(findings.items) }
+    : { ...context, source: 'reader-audit', items: projectEscalateFindingItems(findings.items) };
 }
 
 /**

@@ -15,7 +15,12 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 //     ./node_modules/vitest/vitest.mjs run test/chapterChunkIndexerFailLoud.test.ts
 // ─────────────────────────────────────────────────────────────────────────────
 
-const TEST_HOME = vi.hoisted(() => process.cwd() + (process.platform === 'win32' ? '\\' : '/') + 'test-tmp-chapter-chunk-fail-loud');
+const TEST_HOME = vi.hoisted(
+  () =>
+    process.cwd() +
+    (process.platform === 'win32' ? '\\' : '/') +
+    'test-tmp-chapter-chunk-fail-loud',
+);
 const PROJECT_DIR = path.join(TEST_HOME, 'my-project');
 
 // home 单源 = os.homedir()：与 electron getPath mock 同一 TEST_HOME——真 ~/.orison 零触碰。
@@ -41,18 +46,22 @@ vi.mock('../main/ipc/modelGatewayIpc', () => ({
   },
 }));
 const { loadProject } = vi.hoisted(() => ({ loadProject: vi.fn() }));
-vi.mock('@orison/desktop-local-bff', () => ({ loadProject }));
+vi.mock('../main/sync', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../main/sync')>();
+  return { ...actual, loadProject };
+});
 
 // B5 本体：chunkChapter 被劫持产 schema-invalid chunk（缺 span 字段）——真实现自产恒过，
 // 只有 mock 能构造该契约破坏形态。其余导出保持真实现（chapterChunkSchema 校验面真实）。
-vi.mock('@orison/shared-contracts', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('@orison/shared-contracts')>();
+vi.mock('@closure/shared-contracts', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@closure/shared-contracts')>();
   return {
     ...actual,
     chunkChapter: () => [{ index: 0, text: '缺 span 字段的坏 chunk' }],
   };
 });
 
+import { createEmptyProjectDocument, saveProject } from '../main/sync';
 import { reindexChapter } from '../main/db/chapterChunkIndexer';
 import { closeDb, getDb } from '../main/db/index';
 import { ensureProject, getProject } from '../main/db/projectRepository';
@@ -78,8 +87,9 @@ let PID: string | undefined;
 describe.skipIf(!sqliteUsable)('chapterChunkIndexer fail-loud（CR B5）', () => {
   beforeAll(() => {
     clean();
-    mkdirSync(path.join(TEST_HOME, '.orison', 'data'), { recursive: true });
+    mkdirSync(path.join(TEST_HOME, '.closure', 'data'), { recursive: true });
     mkdirSync(path.join(PROJECT_DIR, 'chapters'), { recursive: true });
+    saveProject(PROJECT_DIR, createEmptyProjectDocument('Test', 'novel'));
     ensureProject({
       name: 'Test',
       type: 'novel',
@@ -103,7 +113,9 @@ describe.skipIf(!sqliteUsable)('chapterChunkIndexer fail-loud（CR B5）', () =>
     );
     // 无半写状态：fail-loud 发生在 embed/事务之前，零 chunk 行落库。
     const rows = getDb()
-      .prepare("SELECT COUNT(*) AS n FROM closure_entry WHERE project_id=? AND source_kind='chapter'")
+      .prepare(
+        "SELECT COUNT(*) AS n FROM closure_entry WHERE project_id=? AND source_kind='chapter'",
+      )
       .get(PID!) as { n: number };
     expect(rows.n).toBe(0);
   });

@@ -4,7 +4,7 @@ import os from 'os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
-import type { ResearchBrief } from '@orison/shared-contracts';
+import type { ResearchBrief } from '@closure/shared-contracts';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // dogfood T1 Stage 6（design §4 / r1）：链节点流式测试。
@@ -44,12 +44,30 @@ const VALID_BRIEF: ResearchBrief = {
   deviations: [],
 };
 
-const VALID_DRAFT = { title: '第二章 B 城', text: '黄昏的荒野上……', wordCount: 2800, chapterId: 'ch_2' };
+const VALID_DRAFT = {
+  title: '第二章 B 城',
+  text: '黄昏的荒野上……',
+  wordCount: 2800,
+  chapterId: 'ch_2',
+};
 
 const VALID_DECLARATION = {
   synopsis: '林昭与江白在城门分手后各自遇袭。',
   present: [{ name: '林昭' }],
   mentioned: [],
+};
+
+const VALID_VERIFIER_VERDICT = {
+  checklist: {
+    entities_checked: true,
+    sources_grounded: true,
+    gaps_cleared: true,
+    contradictions_zero: true,
+  },
+  pass: true,
+  gaps: [],
+  suggestions: [],
+  archive_issues: [],
 };
 
 vi.mock('../src/skill/discovery', () => ({
@@ -60,82 +78,31 @@ vi.mock('../src/skill/discovery', () => ({
 // 1. makeAgentLoop onDelta 穿线
 // ════════════════════════════════════════════════════════════════════════════
 
-describe('makeAgentLoop — onDelta 穿线（dogfood T1 Stage 6）', () => {
-  it('deps.onDelta 在 → generate 收 opts.onDelta + 预分配轮 assistantId（delta 与该轮消息同 id）', async () => {
-    const { makeAgentLoop } = await import('../src/nodes/agent-loop');
-    const seenOpts: Array<{ onDelta?: unknown }> = [];
-    const generate = vi.fn(async (_msgs, _sys, _tls, _abort, opts?: { onDelta?: (d: { type: 'text' | 'reasoning'; delta: string }) => void }) => {
-      seenOpts.push(opts ?? {});
-      opts?.onDelta?.({ type: 'text', delta: '你好' });
-      return { content: `正文<STOP>`, finishReason: 'stop' };
-    });
-    const deltas: Array<{ messageId: string; channel: string; delta: string }> = [];
-    const loop = makeAgentLoop(
-      { generate: generate as never, onDelta: (d) => deltas.push(d) },
-      {
-        toolIds: [],
-        systemPrompt: 'sys',
-        stablePrefix: [{ id: 'u1', role: 'user', content: '任务卡', createdAt: 0 }],
-        stopMarkers: ['<STOP>'],
-        maxRounds: 3,
-        projectPath: '/test',
-      },
-    );
-    const result = await loop({ userPrompt: '写' });
-    expect(result.status).toBe('stopped');
-    // generate 收到 onDelta 回调；包装后事件带预分配 id + channel。
-    expect(typeof seenOpts[0]?.onDelta).toBe('function');
-    expect(deltas).toEqual([{ messageId: expect.any(String), channel: 'text', delta: '你好' }]);
-    // 同 id：该轮 assistant 消息复用预分配 id（UI 轮次分段无漂移）。
-    const lastAssistant = [...result.messages].reverse().find((m) => m.role === 'assistant');
-    expect(lastAssistant?.id).toBe(deltas[0]?.messageId);
-  });
-
-  it('deps.onDelta 缺省 → generate 第 5 参不含 onDelta（零回归：不传回调走非流式路径）', async () => {
-    const { makeAgentLoop } = await import('../src/nodes/agent-loop');
-    const seenOpts: Array<{ onDelta?: unknown }> = [];
-    const generate = vi.fn(async (_msgs, _sys, _tls, _abort, opts?: unknown) => {
-      seenOpts.push(opts as { onDelta?: unknown });
-      return { content: '正文<STOP>', finishReason: 'stop' };
-    });
-    const loop = makeAgentLoop(
-      { generate: generate as never, modelRef: { keyId: 'k', modelId: 'm' } },
-      {
-        toolIds: [],
-        systemPrompt: 'sys',
-        stablePrefix: [],
-        stopMarkers: ['<STOP>'],
-        maxRounds: 3,
-        projectPath: '/test',
-      },
-    );
-    await loop({ userPrompt: '写' });
-    // modelRef 在但 onDelta 不在 → opts 只含 modelRef（既有调用形态，S1 分派点走非流式）。
-    expect(seenOpts[0]).toEqual({ modelRef: { keyId: 'k', modelId: 'm' } });
-  });
-});
-
-// ════════════════════════════════════════════════════════════════════════════
-// 1b. createLlmNode onDelta 透传（09-13 子2 W1：createLlmNode 路线先例的节点侧机制）
-// ════════════════════════════════════════════════════════════════════════════
-
 describe('createLlmNode — onDelta 透传（09-13 子2 W1）', () => {
   it('deps.onDelta 在 → generate 收 opts.onDelta；tool 通道滤除；同 attempt 共享预分配 messageId', async () => {
     const { createLlmNode } = await import('../src/nodes/llm-node');
     const seenOpts: Array<{ onDelta?: unknown }> = [];
-    const generate = vi.fn(async (
-      _msgs: unknown[],
-      _sys: string,
-      _tls: unknown,
-      _abort: AbortSignal,
-      opts?: { onDelta?: (d: { type: 'text' | 'reasoning' | 'tool'; delta: string; toolName?: string }) => void },
-    ) => {
-      seenOpts.push(opts ?? {});
-      opts?.onDelta?.({ type: 'reasoning', delta: '先想' });
-      opts?.onDelta?.({ type: 'tool', delta: '{"q"', toolName: 'query_story' }); // 工具参数流——滤除
-      opts?.onDelta?.({ type: 'text', delta: '{"ok"' });
-      return { content: '{"ok":true}', finishReason: 'stop' };
-    });
+    const generate = vi.fn(
+      async (
+        _msgs: unknown[],
+        _sys: string,
+        _tls: unknown,
+        _abort: AbortSignal,
+        opts?: {
+          onDelta?: (d: {
+            type: 'text' | 'reasoning' | 'tool';
+            delta: string;
+            toolName?: string;
+          }) => void;
+        },
+      ) => {
+        seenOpts.push(opts ?? {});
+        opts?.onDelta?.({ type: 'reasoning', delta: '先想' });
+        opts?.onDelta?.({ type: 'tool', delta: '{"q"', toolName: 'query_story' }); // 工具参数流——滤除
+        opts?.onDelta?.({ type: 'text', delta: '{"ok"' });
+        return { content: '{"ok":true}', finishReason: 'stop' };
+      },
+    );
     const deltas: Array<{ messageId: string; channel: string; delta: string }> = [];
     const node = createLlmNode(
       {
@@ -165,16 +132,18 @@ describe('createLlmNode — onDelta 透传（09-13 子2 W1）', () => {
   it('deps.onDelta 缺省 → generate opts 不含 onDelta 键（零回归——非流式路径）', async () => {
     const { createLlmNode } = await import('../src/nodes/llm-node');
     const seenOpts: Array<Record<string, unknown>> = [];
-    const generate = vi.fn(async (
-      _msgs: unknown[],
-      _sys: string,
-      _tls: unknown,
-      _abort: AbortSignal,
-      opts?: Record<string, unknown>,
-    ) => {
-      seenOpts.push(opts ?? {});
-      return { content: '{"ok":true}', finishReason: 'stop' };
-    });
+    const generate = vi.fn(
+      async (
+        _msgs: unknown[],
+        _sys: string,
+        _tls: unknown,
+        _abort: AbortSignal,
+        opts?: Record<string, unknown>,
+      ) => {
+        seenOpts.push(opts ?? {});
+        return { content: '{"ok":true}', finishReason: 'stop' };
+      },
+    );
     const node = createLlmNode(
       {
         nodeId: 'test-llm-node',
@@ -197,7 +166,7 @@ describe('createLlmNode — onDelta 透传（09-13 子2 W1）', () => {
 
 describe('createWriterNode — 全相位开流甄别（reasoning 全放行 / text 仅阶段二）', () => {
   it('阶段一/申报 reasoning 带 phase=research/declaration 上行；阶段二 text+reasoning 双通道带 phase=writing；JSON 阶段 text 滤除', async () => {
-    const { createWriterNode, WRITER_READONLY_TOOL_IDS } = await import('../src/nodes/writer-node');
+    const { createWriterNode, WRITER_READONLY_TOOL_IDS } = await import('./nativeWriterFixture');
     const { registry } = await import('../src/tool/registry');
     registry.__clearForTest();
     for (const id of WRITER_READONLY_TOOL_IDS) {
@@ -213,41 +182,47 @@ describe('createWriterNode — 全相位开流甄别（reasoning 全放行 / tex
     const calls: Array<{ phase: Phase; assistantId: string }> = [];
     // generate mock：按最后一条 user 消息的阶段指令路由；每轮主动调 opts.onDelta（模拟
     // provider 流式输出——text 与 reasoning 都到达，验证甄别政策）。
-    const generate = vi.fn(async (
-      msgs: Array<{ role: string; content: string }>,
-      _sys: string,
-      _tls: unknown,
-      _abort: AbortSignal,
-      opts?: { onDelta?: (d: { type: 'text' | 'reasoning'; delta: string }) => void },
-    ) => {
-      const lastUser = [...msgs].reverse().find((m) => m.role === 'user')?.content ?? '';
-      let phase: Phase;
-      let content: string;
-      if (lastUser.includes('第三步')) {
-        phase = 'cast';
-        content = `${JSON.stringify(VALID_DECLARATION)}\n<CAST_DECLARATION_READY>`;
-      } else if (lastUser.includes('第二步') || lastUser.includes('<DRAFT_READY>')) {
-        phase = 'phase2';
-        content = `${JSON.stringify(VALID_DRAFT)}\n<DRAFT_READY>`;
-      } else {
-        phase = 'phase1';
-        content = `${JSON.stringify(VALID_BRIEF)}\n<RESEARCH_BRIEF_READY>`;
-      }
-      const assistantId = `${phase}-assistant`;
-      calls.push({ phase, assistantId });
-      if (opts?.onDelta) {
-        opts.onDelta({ type: 'text', delta: `[${phase}]` });
-        opts.onDelta({ type: 'reasoning', delta: `[${phase}-think]` });
-      }
-      return { content, finishReason: 'stop' };
-    });
+    const generate = vi.fn(
+      async (
+        msgs: Array<{ role: string; content: string }>,
+        _sys: string,
+        _tls: unknown,
+        _abort: AbortSignal,
+        opts?: { onDelta?: (d: { type: 'text' | 'reasoning'; delta: string }) => void },
+      ) => {
+        const lastUser = [...msgs].reverse().find((m) => m.role === 'user')?.content ?? '';
+        let phase: Phase;
+        let content: string;
+        if (lastUser.includes('第三步')) {
+          phase = 'cast';
+          content = `${JSON.stringify(VALID_DECLARATION)}\n<CAST_DECLARATION_READY>`;
+        } else if (lastUser.includes('第二步') || lastUser.includes('<DRAFT_READY>')) {
+          phase = 'phase2';
+          content = `${JSON.stringify(VALID_DRAFT)}\n<DRAFT_READY>`;
+        } else {
+          phase = 'phase1';
+          content = `${JSON.stringify(VALID_BRIEF)}\n<RESEARCH_BRIEF_READY>`;
+        }
+        const assistantId = `${phase}-assistant`;
+        calls.push({ phase, assistantId });
+        if (opts?.onDelta) {
+          opts.onDelta({ type: 'text', delta: `[${phase}]` });
+          opts.onDelta({ type: 'reasoning', delta: `[${phase}-think]` });
+        }
+        return { content, finishReason: 'stop' };
+      },
+    );
 
     const deltas: Array<{ phase: string; channel: string; messageId: string; delta: string }> = [];
     const node = createWriterNode({
       generate: generate as never,
       archiveIo: {
-        async read() { return null; },
-        async write() { /* 内存 no-op */ },
+        async read() {
+          return null;
+        },
+        async write() {
+          /* 内存 no-op */
+        },
       },
       nowISO: () => '2026-08-22T00:00:00Z',
       onNodeDelta: (d) => deltas.push(d),
@@ -283,13 +258,30 @@ describe('createWriterNode — 全相位开流甄别（reasoning 全放行 / tex
     // text 仅阶段二（phase1/cast 的裸 JSON text 滤除）。messageId 是 makeAgentLoop 预分配的
     // 轮 assistantId（真 randomUUID——此处只断言非空字符串）。
     expect(deltas).toEqual([
-      { phase: 'research', channel: 'reasoning', messageId: expect.any(String), delta: '[phase1-think]' },
+      {
+        phase: 'research',
+        channel: 'reasoning',
+        messageId: expect.any(String),
+        delta: '[phase1-think]',
+      },
       { phase: 'writing', channel: 'text', messageId: expect.any(String), delta: '[phase2]' },
-      { phase: 'writing', channel: 'reasoning', messageId: expect.any(String), delta: '[phase2-think]' },
-      { phase: 'declaration', channel: 'reasoning', messageId: expect.any(String), delta: '[cast-think]' },
+      {
+        phase: 'writing',
+        channel: 'reasoning',
+        messageId: expect.any(String),
+        delta: '[phase2-think]',
+      },
+      {
+        phase: 'declaration',
+        channel: 'reasoning',
+        messageId: expect.any(String),
+        delta: '[cast-think]',
+      },
     ]);
     // text 通道零 JSON 泄漏：draft-writer 的 text 增量只出现在 phase='writing'。
-    expect(deltas.filter((d) => d.channel === 'text').every((d) => d.phase === 'writing')).toBe(true);
+    expect(deltas.filter((d) => d.channel === 'text').every((d) => d.phase === 'writing')).toBe(
+      true,
+    );
   });
 });
 
@@ -307,35 +299,53 @@ function makeStreamingChainGenerate(): ReturnType<typeof vi.fn> {
   const extractor = { storyTime: 5, title: '状态切面', subjects: [], patches: [] };
   const completeness = { findings: [], summary: '无缺漏', degraded: false };
   const storySync = { runId: 'r', chapterId: 'ep1', patches: [], summary: '无可提取' };
-  return vi.fn(async (
-    msgs: Array<{ role: string; content: string }>,
-    sys: string,
-    _tls: unknown,
-    _abort: AbortSignal,
-    opts?: { onDelta?: (d: { type: 'text' | 'reasoning'; delta: string }) => void },
-  ) => {
-    const lastUser = [...msgs].reverse().find((m) => m.role === 'user')?.content ?? '';
-    const s = sys ?? '';
-    // 写手三阶段（阶段指令在最后一条 user 消息；判定先于 system 标记——写手 system 无其他标记）。
-    if (lastUser.includes('第三步')) {
-      return { content: `${JSON.stringify(VALID_DECLARATION)}\n<CAST_DECLARATION_READY>`, finishReason: 'stop' };
-    }
-    if (lastUser.includes('第二步') || lastUser.includes('<DRAFT_READY>')) {
-      // 阶段二开流：两段 text delta（模拟 provider 分片）。
-      opts?.onDelta?.({ type: 'text', delta: '{"title":"第二章' });
-      opts?.onDelta?.({ type: 'text', delta: ' B 城"' });
-      return { content: `${JSON.stringify(VALID_DRAFT)}\n<DRAFT_READY>`, finishReason: 'stop' };
-    }
-    if (lastUser.includes('第一步')) {
-      return { content: `${JSON.stringify(VALID_BRIEF)}\n<RESEARCH_BRIEF_READY>`, finishReason: 'stop' };
-    }
-    if (s.includes('路由判决')) return { content: JSON.stringify(route), finishReason: 'stop' };
-    if (s.includes('完整性审核')) return { content: JSON.stringify(completeness), finishReason: 'stop' };
-    if (s.includes('Reader-Audit') || s.includes('多维度') || s.includes('审核')) return { content: JSON.stringify(review), finishReason: 'stop' };
-    if (s.includes('状态提取')) return { content: JSON.stringify(extractor), finishReason: 'stop' };
-    if (s.includes('story-sync-agent')) return { content: JSON.stringify(storySync), finishReason: 'stop' };
-    return { content: '{}', finishReason: 'stop' };
-  });
+  return vi.fn(
+    async (
+      msgs: Array<{ role: string; content: string }>,
+      sys: string,
+      _tls: unknown,
+      _abort: AbortSignal,
+      opts?: { onDelta?: (d: { type: 'text' | 'reasoning'; delta: string }) => void },
+    ) => {
+      const lastUser = [...msgs].reverse().find((m) => m.role === 'user')?.content ?? '';
+      const s = sys ?? '';
+      // 写手三阶段（阶段指令在最后一条 user 消息；判定先于 system 标记——写手 system 无其他标记）。
+      if (lastUser.includes('第三步')) {
+        return {
+          content: `${JSON.stringify(VALID_DECLARATION)}\n<CAST_DECLARATION_READY>`,
+          finishReason: 'stop',
+        };
+      }
+      if (lastUser.includes('第二步') || lastUser.includes('<DRAFT_READY>')) {
+        // 阶段二开流：两段 text delta（模拟 provider 分片）。
+        opts?.onDelta?.({ type: 'text', delta: '{"title":"第二章' });
+        opts?.onDelta?.({ type: 'text', delta: ' B 城"' });
+        return { content: `${JSON.stringify(VALID_DRAFT)}\n<DRAFT_READY>`, finishReason: 'stop' };
+      }
+      if (lastUser.includes('第一步')) {
+        return {
+          content: `${JSON.stringify(VALID_BRIEF)}\n<RESEARCH_BRIEF_READY>`,
+          finishReason: 'stop',
+        };
+      }
+      if (lastUser.includes('核查')) {
+        return {
+          content: `${JSON.stringify(VALID_VERIFIER_VERDICT)}\n<VERIFICATION_VERDICT_READY>`,
+          finishReason: 'stop',
+        };
+      }
+      if (s.includes('路由判决')) return { content: JSON.stringify(route), finishReason: 'stop' };
+      if (s.includes('完整性审核'))
+        return { content: JSON.stringify(completeness), finishReason: 'stop' };
+      if (s.includes('Reader-Audit') || s.includes('多维度') || s.includes('审核'))
+        return { content: JSON.stringify(review), finishReason: 'stop' };
+      if (s.includes('状态提取'))
+        return { content: JSON.stringify(extractor), finishReason: 'stop' };
+      if (s.includes('story-sync-agent'))
+        return { content: JSON.stringify(storySync), finishReason: 'stop' };
+      return { content: '{}', finishReason: 'stop' };
+    },
+  );
 }
 
 describe('WorkflowRuntime.runChapterChain — 链事件（chain-delta / chain-node-done）', () => {
@@ -351,13 +361,13 @@ describe('WorkflowRuntime.runChapterChain — 链事件（chain-delta / chain-no
     rmBestEffort(projectPath);
     const { registry } = await import('../src/tool/registry');
     registry.__clearForTest();
-    const workflow = await import('../src/runtime/workflow');
+    const workflow = await import('./nativeWorkflowFixture');
     workflow.__resetChainNodeSeqCounters();
     vi.resetModules();
   });
 
   async function registerWriterTools() {
-    const { WRITER_READONLY_TOOL_IDS } = await import('../src/nodes/writer-node');
+    const { WRITER_READONLY_TOOL_IDS } = await import('./nativeWriterFixture');
     const { registry } = await import('../src/tool/registry');
     for (const id of WRITER_READONLY_TOOL_IDS) {
       registry.register({
@@ -380,7 +390,7 @@ describe('WorkflowRuntime.runChapterChain — 链事件（chain-delta / chain-no
 
   it('emitChainEvent 收 chain-delta（seq=0、nodeId/role/phase 标注）+ 每节点 chain-node-done + 哨兵终态帧 completed', async () => {
     await registerWriterTools();
-    const workflow = await import('../src/runtime/workflow');
+    const workflow = await import('./nativeWorkflowFixture');
     workflow.__resetChainNodeSeqCounters();
     const generate = makeStreamingChainGenerate();
     const runtime = workflow.createWorkflowRuntime({ generate: generate as never });
@@ -409,17 +419,25 @@ describe('WorkflowRuntime.runChapterChain — 链事件（chain-delta / chain-no
     const dones = events.filter((e) => e.type === 'chain-node-done');
     const nodeDones = dones.filter((e) => e.data.nodeId !== '__chain_run__');
     expect(nodeDones.length).toBeGreaterThanOrEqual(3);
-    expect(nodeDones[0]?.data).toEqual({ nodeId: 'brief-compiler-node', status: 'done' });
+    expect(nodeDones[0]?.data).toEqual({
+      runId: runtime.getChainSnapshot(parent.id)!.runId,
+      nodeId: 'brief-compiler-node',
+      status: 'done',
+    });
     expect(nodeDones.map((e) => e.data.nodeId)).toContain('draft-writer-agent');
     expect(nodeDones.map((e) => e.data.nodeId)).toContain('route-agent');
     for (const e of nodeDones) expect(e.data.status).toBe('done');
     // 哨兵终态帧在最后（run 终态 completed）。
-    expect(dones[dones.length - 1]?.data).toEqual({ nodeId: '__chain_run__', status: 'completed' });
+    expect(dones[dones.length - 1]?.data).toEqual({
+      runId: runtime.getChainSnapshot(parent.id)!.runId,
+      nodeId: '__chain_run__',
+      status: 'completed',
+    });
   });
 
   it('同会话第二次 run：同 nodeId（draft-writer）seq+1——redo 重跑不与旧流混淆（r1 坑）', async () => {
     await registerWriterTools();
-    const workflow = await import('../src/runtime/workflow');
+    const workflow = await import('./nativeWorkflowFixture');
     workflow.__resetChainNodeSeqCounters();
     const generate = makeStreamingChainGenerate();
     const runtime = workflow.createWorkflowRuntime({ generate: generate as never });
@@ -442,7 +460,7 @@ describe('WorkflowRuntime.runChapterChain — 链事件（chain-delta / chain-no
 
   it('abort（signal 预 abort）→ 哨兵终态帧 aborted（UI 侧「已中断」数据源）', async () => {
     await registerWriterTools();
-    const workflow = await import('../src/runtime/workflow');
+    const workflow = await import('./nativeWorkflowFixture');
     workflow.__resetChainNodeSeqCounters();
     const generate = makeStreamingChainGenerate();
     const runtime = workflow.createWorkflowRuntime({ generate: generate as never });
@@ -457,12 +475,16 @@ describe('WorkflowRuntime.runChapterChain — 链事件（chain-delta / chain-no
     });
     expect(summary.status).toBe('aborted');
     const dones = events.filter((e) => e.type === 'chain-node-done');
-    expect(dones[dones.length - 1]?.data).toEqual({ nodeId: '__chain_run__', status: 'aborted' });
+    expect(dones[dones.length - 1]?.data).toEqual({
+      runId: summary.runId,
+      nodeId: '__chain_run__',
+      status: 'aborted',
+    });
   });
 
   it('emitChainEvent 缺省 → 零链事件（链段行为零回归）', async () => {
     await registerWriterTools();
-    const workflow = await import('../src/runtime/workflow');
+    const workflow = await import('./nativeWorkflowFixture');
     workflow.__resetChainNodeSeqCounters();
     const generate = makeStreamingChainGenerate();
     const runtime = workflow.createWorkflowRuntime({ generate: generate as never });
@@ -474,11 +496,16 @@ describe('WorkflowRuntime.runChapterChain — 链事件（chain-delta / chain-no
 
   it('09-13 子2 W1 双先例开流：brief-reviewer（createLlmNode 路线）+ draft-writer（composite 路线）reasoning → chain-delta channel 断言', async () => {
     await registerWriterTools();
-    const workflow = await import('../src/runtime/workflow');
+    const workflow = await import('./nativeWorkflowFixture');
     workflow.__resetChainNodeSeqCounters();
     const planReview = { verdict: 'pass', summary: '卡面成立', findings: [] };
     const verifyVerdict = {
-      checklist: { entities_checked: true, sources_grounded: true, gaps_cleared: true, contradictions_zero: true },
+      checklist: {
+        entities_checked: true,
+        sources_grounded: true,
+        gaps_cleared: true,
+        contradictions_zero: true,
+      },
       pass: true,
       gaps: [],
       suggestions: [],
@@ -486,46 +513,77 @@ describe('WorkflowRuntime.runChapterChain — 链事件（chain-delta / chain-no
     };
     // reasoning 开流 mock：brief-reviewer（system「规划审核」）与写手三相位 + 核实子循环
     // 主动调 opts.onDelta 吐 reasoning（phase1 额外吐裸 JSON text——断言被滤除不进 text 车道）。
-    const generate = vi.fn(async (
-      msgs: Array<{ role: string; content: string }>,
-      sys: string,
-      _tls: unknown,
-      _abort: AbortSignal,
-      opts?: { onDelta?: (d: { type: 'text' | 'reasoning'; delta: string }) => void },
-    ) => {
-      const lastUser = [...msgs].reverse().find((m) => m.role === 'user')?.content ?? '';
-      const s = sys ?? '';
-      if (s.includes('规划审核')) {
-        opts?.onDelta?.({ type: 'reasoning', delta: '[reviewer-think]' });
-        return { content: JSON.stringify(planReview), finishReason: 'stop' };
-      }
-      if (lastUser.includes('第三步')) {
-        opts?.onDelta?.({ type: 'reasoning', delta: '[cast-think]' });
-        return { content: `${JSON.stringify(VALID_DECLARATION)}\n<CAST_DECLARATION_READY>`, finishReason: 'stop' };
-      }
-      if (lastUser.includes('第二步') || lastUser.includes('<DRAFT_READY>')) {
-        opts?.onDelta?.({ type: 'text', delta: '{"title":"第二章' });
-        opts?.onDelta?.({ type: 'reasoning', delta: '[write-think]' });
-        return { content: `${JSON.stringify(VALID_DRAFT)}\n<DRAFT_READY>`, finishReason: 'stop' };
-      }
-      if (lastUser.includes('第一步')) {
-        opts?.onDelta?.({ type: 'text', delta: '{"plan":"先' }); // 裸 JSON text——滤除
-        opts?.onDelta?.({ type: 'reasoning', delta: '[research-think]' });
-        return { content: `${JSON.stringify(VALID_BRIEF)}\n<RESEARCH_BRIEF_READY>`, finishReason: 'stop' };
-      }
-      if (lastUser.includes('核查')) {
-        // 资料员核实子循环（chapter-chain verifier 接线——phase 静态标 'research'）。
-        opts?.onDelta?.({ type: 'reasoning', delta: '[verify-think]' });
-        return { content: `${JSON.stringify(verifyVerdict)}\n<VERIFICATION_VERDICT_READY>`, finishReason: 'stop' };
-      }
-      if (s.includes('路由判决')) return { content: JSON.stringify({ decision: 'accept_as_truth', reason: '正文升级' }), finishReason: 'stop' };
-      if (s.includes('完整性审核')) return { content: JSON.stringify({ findings: [], summary: '无缺漏', degraded: false }), finishReason: 'stop' };
-      if (s.includes('Reader-Audit') || s.includes('多维度') || s.includes('审核')) {
-        return { content: JSON.stringify({ verdict: 'pass', summary: '节奏合理', dimensions: [], reasons: [] }), finishReason: 'stop' };
-      }
-      if (s.includes('状态提取')) return { content: JSON.stringify({ storyTime: 5, title: '状态切面', subjects: [], patches: [] }), finishReason: 'stop' };
-      return { content: '{}', finishReason: 'stop' };
-    });
+    const generate = vi.fn(
+      async (
+        msgs: Array<{ role: string; content: string }>,
+        sys: string,
+        _tls: unknown,
+        _abort: AbortSignal,
+        opts?: { onDelta?: (d: { type: 'text' | 'reasoning'; delta: string }) => void },
+      ) => {
+        const lastUser = [...msgs].reverse().find((m) => m.role === 'user')?.content ?? '';
+        const s = sys ?? '';
+        if (s.includes('规划审核')) {
+          opts?.onDelta?.({ type: 'reasoning', delta: '[reviewer-think]' });
+          return { content: JSON.stringify(planReview), finishReason: 'stop' };
+        }
+        if (lastUser.includes('第三步')) {
+          opts?.onDelta?.({ type: 'reasoning', delta: '[cast-think]' });
+          return {
+            content: `${JSON.stringify(VALID_DECLARATION)}\n<CAST_DECLARATION_READY>`,
+            finishReason: 'stop',
+          };
+        }
+        if (lastUser.includes('第二步') || lastUser.includes('<DRAFT_READY>')) {
+          opts?.onDelta?.({ type: 'text', delta: '{"title":"第二章' });
+          opts?.onDelta?.({ type: 'reasoning', delta: '[write-think]' });
+          return { content: `${JSON.stringify(VALID_DRAFT)}\n<DRAFT_READY>`, finishReason: 'stop' };
+        }
+        if (lastUser.includes('第一步')) {
+          opts?.onDelta?.({ type: 'text', delta: '{"plan":"先' }); // 裸 JSON text——滤除
+          opts?.onDelta?.({ type: 'reasoning', delta: '[research-think]' });
+          return {
+            content: `${JSON.stringify(VALID_BRIEF)}\n<RESEARCH_BRIEF_READY>`,
+            finishReason: 'stop',
+          };
+        }
+        if (lastUser.includes('核查')) {
+          // 资料员核实子循环（chapter-chain verifier 接线——phase 静态标 'research'）。
+          opts?.onDelta?.({ type: 'reasoning', delta: '[verify-think]' });
+          return {
+            content: `${JSON.stringify(verifyVerdict)}\n<VERIFICATION_VERDICT_READY>`,
+            finishReason: 'stop',
+          };
+        }
+        if (s.includes('路由判决'))
+          return {
+            content: JSON.stringify({ decision: 'accept_as_truth', reason: '正文升级' }),
+            finishReason: 'stop',
+          };
+        if (s.includes('完整性审核'))
+          return {
+            content: JSON.stringify({ findings: [], summary: '无缺漏', degraded: false }),
+            finishReason: 'stop',
+          };
+        if (s.includes('Reader-Audit') || s.includes('多维度') || s.includes('审核')) {
+          return {
+            content: JSON.stringify({
+              verdict: 'pass',
+              summary: '节奏合理',
+              dimensions: [],
+              reasons: [],
+            }),
+            finishReason: 'stop',
+          };
+        }
+        if (s.includes('状态提取'))
+          return {
+            content: JSON.stringify({ storyTime: 5, title: '状态切面', subjects: [], patches: [] }),
+            finishReason: 'stop',
+          };
+        return { content: '{}', finishReason: 'stop' };
+      },
+    );
     const runtime = workflow.createWorkflowRuntime({ generate: generate as never });
     const parent = runtime.createSession({ agentName: 'creative-director', projectPath });
 
@@ -538,20 +596,52 @@ describe('WorkflowRuntime.runChapterChain — 链事件（chain-delta / chain-no
     const deltas = events.filter((e) => e.type === 'chain-delta');
     // 双先例 + 核实子循环的全 reasoning 事件（序 = brief-reviewer → 写手阶段一 → 核实 →
     // 阶段二（text+reasoning）→ 申报）。
-    expect(deltas.map((d) => ({
-      nodeId: d.data.nodeId,
-      phase: d.data.phase,
-      channel: d.data.channel,
-      delta: d.data.delta,
-    }))).toEqual([
+    expect(
+      deltas.map((d) => ({
+        nodeId: d.data.nodeId,
+        phase: d.data.phase,
+        channel: d.data.channel,
+        delta: d.data.delta,
+      })),
+    ).toEqual([
       // createLlmNode 路线先例：brief-reviewer 思考流（JSON 节点无 phase 标注）。
-      { nodeId: 'brief-reviewer-node', phase: undefined, channel: 'reasoning', delta: '[reviewer-think]' },
+      {
+        nodeId: 'brief-reviewer-node',
+        phase: undefined,
+        channel: 'reasoning',
+        delta: '[reviewer-think]',
+      },
       // composite 路线先例：写手全相位 phase union 投影。
-      { nodeId: 'draft-writer-agent', phase: 'research', channel: 'reasoning', delta: '[research-think]' },
-      { nodeId: 'draft-writer-agent', phase: 'research', channel: 'reasoning', delta: '[verify-think]' },
-      { nodeId: 'draft-writer-agent', phase: 'writing', channel: 'text', delta: '{"title":"第二章' },
-      { nodeId: 'draft-writer-agent', phase: 'writing', channel: 'reasoning', delta: '[write-think]' },
-      { nodeId: 'draft-writer-agent', phase: 'declaration', channel: 'reasoning', delta: '[cast-think]' },
+      {
+        nodeId: 'draft-writer-agent',
+        phase: 'research',
+        channel: 'reasoning',
+        delta: '[research-think]',
+      },
+      {
+        nodeId: 'draft-writer-agent',
+        phase: 'research',
+        channel: 'reasoning',
+        delta: '[verify-think]',
+      },
+      {
+        nodeId: 'draft-writer-agent',
+        phase: 'writing',
+        channel: 'text',
+        delta: '{"title":"第二章',
+      },
+      {
+        nodeId: 'draft-writer-agent',
+        phase: 'writing',
+        channel: 'reasoning',
+        delta: '[write-think]',
+      },
+      {
+        nodeId: 'draft-writer-agent',
+        phase: 'declaration',
+        channel: 'reasoning',
+        delta: '[cast-think]',
+      },
     ]);
     // 阶段一裸 JSON text 被滤除：全事件流中无 text 出现在 writing 相位之外。
     expect(
@@ -601,7 +691,7 @@ describe('WorkflowRuntime.runChapterChain — 链事件（chain-delta / chain-no
         };
       },
     });
-    const workflow = await import('../src/runtime/workflow');
+    const workflow = await import('./nativeWorkflowFixture');
     workflow.__resetChainNodeSeqCounters();
     const optimizerIntent = {
       change: { summary: '补强主角动机', details: ['进城决策加铺垫'] },
@@ -615,63 +705,105 @@ describe('WorkflowRuntime.runChapterChain — 链事件（chain-delta / chain-no
     // accept 后 E 段（world×5/promise/arc）自然前进。
     const routeDecisions = ['auto_revise', 'accept_as_truth'];
     let routeIdx = 0;
-    const generate = vi.fn(async (
-      msgs: Array<{ role: string; content: string }>,
-      sys: string,
-      _tls: unknown,
-      _abort: AbortSignal,
-      opts?: { onDelta?: (d: { type: 'text' | 'reasoning'; delta: string }) => void },
-    ) => {
-      const lastUser = [...msgs].reverse().find((m) => m.role === 'user')?.content ?? '';
-      const s = sys ?? '';
-      if (s.includes('规划审核')) {
-        return { content: JSON.stringify({ verdict: 'pass', summary: '卡面成立', findings: [] }), finishReason: 'stop' };
-      }
-      if (s.includes('路由判决')) {
-        opts?.onDelta?.({ type: 'reasoning', delta: '[route-think]' });
-        const decision = routeDecisions[Math.min(routeIdx, routeDecisions.length - 1)];
-        routeIdx += 1;
-        return { content: JSON.stringify({ decision, reason: `mock (${decision})` }), finishReason: 'stop' };
-      }
-      if (s.includes('改稿意图编译器')) {
-        opts?.onDelta?.({ type: 'reasoning', delta: '[optimizer-think]' });
-        return { content: JSON.stringify(optimizerIntent), finishReason: 'stop' };
-      }
-      // story-sync SYSTEM_PROMPT 兼含「Promise 涌现」字样（提取规则引用）——本分支须在
-      // Promise 涌现判定**前**，否则 story-sync 的 generate 被误路由（W2b 开流后会误发 delta）。
-      if (s.includes('story-sync-agent')) {
-        return { content: JSON.stringify({ runId: 'r', chapterId: 'ep1', patches: [], summary: '无可提取' }), finishReason: 'stop' };
-      }
-      if (s.includes('完整性审核')) {
-        return { content: JSON.stringify({ findings: [], summary: '无缺漏', degraded: false }), finishReason: 'stop' };
-      }
-      if (s.includes('Reader-Audit') || s.includes('多维度') || s.includes('审核')) {
-        return { content: JSON.stringify({ verdict: 'pass', summary: '节奏合理', dimensions: [], reasons: [] }), finishReason: 'stop' };
-      }
-      if (s.includes('状态提取')) {
-        opts?.onDelta?.({ type: 'reasoning', delta: '[extract-think]' });
-        return { content: JSON.stringify({ storyTime: 5, title: '状态切面', subjects: [], patches: [] }), finishReason: 'stop' };
-      }
-      if (s.includes('Promise 涌现')) {
-        opts?.onDelta?.({ type: 'reasoning', delta: '[promise-think]' });
-        return { content: JSON.stringify({ actions: [] }), finishReason: 'stop' };
-      }
-      if (s.includes('弧节拍登记')) {
-        opts?.onDelta?.({ type: 'reasoning', delta: '[arc-think]' });
-        return { content: JSON.stringify({ actions: [] }), finishReason: 'stop' };
-      }
-      // 写手三阶段（本测不发 delta——W1 测试已覆盖）+ 核实子循环（'{}' graceful，同 makeStreamingChainGenerate）。
-      if (lastUser.includes('第三步')) {
-        return { content: `${JSON.stringify(VALID_DECLARATION)}\n<CAST_DECLARATION_READY>`, finishReason: 'stop' };
-      }
-      if (lastUser.includes('第二步') || lastUser.includes('<DRAFT_READY>')) {
-        return { content: `${JSON.stringify(VALID_DRAFT)}\n<DRAFT_READY>`, finishReason: 'stop' };
-      }
-      if (lastUser.includes('第一步')) {
-        return { content: `${JSON.stringify(VALID_BRIEF)}\n<RESEARCH_BRIEF_READY>`, finishReason: 'stop' };
-      }
-      return { content: '{}', finishReason: 'stop' };
-    });
+    const generate = vi.fn(
+      async (
+        msgs: Array<{ role: string; content: string }>,
+        sys: string,
+        _tls: unknown,
+        _abort: AbortSignal,
+        opts?: { onDelta?: (d: { type: 'text' | 'reasoning'; delta: string }) => void },
+      ) => {
+        const lastUser = [...msgs].reverse().find((m) => m.role === 'user')?.content ?? '';
+        const s = sys ?? '';
+        if (s.includes('规划审核')) {
+          return {
+            content: JSON.stringify({ verdict: 'pass', summary: '卡面成立', findings: [] }),
+            finishReason: 'stop',
+          };
+        }
+        if (s.includes('路由判决')) {
+          opts?.onDelta?.({ type: 'reasoning', delta: '[route-think]' });
+          const decision = routeDecisions[Math.min(routeIdx, routeDecisions.length - 1)];
+          routeIdx += 1;
+          return {
+            content: JSON.stringify({ decision, reason: `mock (${decision})` }),
+            finishReason: 'stop',
+          };
+        }
+        if (s.includes('改稿意图编译器')) {
+          opts?.onDelta?.({ type: 'reasoning', delta: '[optimizer-think]' });
+          return { content: JSON.stringify(optimizerIntent), finishReason: 'stop' };
+        }
+        // story-sync SYSTEM_PROMPT 兼含「Promise 涌现」字样（提取规则引用）——本分支须在
+        // Promise 涌现判定**前**，否则 story-sync 的 generate 被误路由（W2b 开流后会误发 delta）。
+        if (s.includes('story-sync-agent')) {
+          return {
+            content: JSON.stringify({
+              runId: 'r',
+              chapterId: 'ep1',
+              patches: [],
+              summary: '无可提取',
+            }),
+            finishReason: 'stop',
+          };
+        }
+        if (s.includes('完整性审核')) {
+          return {
+            content: JSON.stringify({ findings: [], summary: '无缺漏', degraded: false }),
+            finishReason: 'stop',
+          };
+        }
+        if (s.includes('Reader-Audit') || s.includes('多维度') || s.includes('审核')) {
+          return {
+            content: JSON.stringify({
+              verdict: 'pass',
+              summary: '节奏合理',
+              dimensions: [],
+              reasons: [],
+            }),
+            finishReason: 'stop',
+          };
+        }
+        if (s.includes('状态提取')) {
+          opts?.onDelta?.({ type: 'reasoning', delta: '[extract-think]' });
+          return {
+            content: JSON.stringify({ storyTime: 5, title: '状态切面', subjects: [], patches: [] }),
+            finishReason: 'stop',
+          };
+        }
+        if (s.includes('Promise 涌现')) {
+          opts?.onDelta?.({ type: 'reasoning', delta: '[promise-think]' });
+          return { content: JSON.stringify({ actions: [] }), finishReason: 'stop' };
+        }
+        if (s.includes('弧节拍登记')) {
+          opts?.onDelta?.({ type: 'reasoning', delta: '[arc-think]' });
+          return { content: JSON.stringify({ actions: [] }), finishReason: 'stop' };
+        }
+        // 写手三阶段（本测不发 delta——W1 测试已覆盖）+ 核实子循环。
+        if (lastUser.includes('第三步')) {
+          return {
+            content: `${JSON.stringify(VALID_DECLARATION)}\n<CAST_DECLARATION_READY>`,
+            finishReason: 'stop',
+          };
+        }
+        if (lastUser.includes('第二步') || lastUser.includes('<DRAFT_READY>')) {
+          return { content: `${JSON.stringify(VALID_DRAFT)}\n<DRAFT_READY>`, finishReason: 'stop' };
+        }
+        if (lastUser.includes('第一步')) {
+          return {
+            content: `${JSON.stringify(VALID_BRIEF)}\n<RESEARCH_BRIEF_READY>`,
+            finishReason: 'stop',
+          };
+        }
+        if (lastUser.includes('核查')) {
+          return {
+            content: `${JSON.stringify(VALID_VERIFIER_VERDICT)}\n<VERIFICATION_VERDICT_READY>`,
+            finishReason: 'stop',
+          };
+        }
+        return { content: '{}', finishReason: 'stop' };
+      },
+    );
     const runtime = workflow.createWorkflowRuntime({ generate: generate as never });
     const parent = runtime.createSession({ agentName: 'creative-director', projectPath });
 
@@ -680,7 +812,10 @@ describe('WorkflowRuntime.runChapterChain — 链事件（chain-delta / chain-no
     const initialArtifacts = {
       ...makeInitialArtifacts(),
       episode_outlines: [{ id: 'ep1', index: 0 }],
-      scene_graph: { nodes: [{ id: 's1', episodeId: 'ep1' }], lines: [{ id: 'line-main', name: '主线' }] },
+      scene_graph: {
+        nodes: [{ id: 's1', episodeId: 'ep1' }],
+        lines: [{ id: 'line-main', name: '主线' }],
+      },
     };
     const events: Array<{ type: string; data: Record<string, unknown> }> = [];
     const summary = await runtime.runChapterChain(parent.id, initialArtifacts, {
@@ -692,23 +827,85 @@ describe('WorkflowRuntime.runChapterChain — 链事件（chain-delta / chain-no
     // 全序断言（10 事件 = route×2 圈 + optimizer 环回圈 + world×5 + promise + arc）：
     // 每事件 channel='reasoning'、nodeId/role 按装配行各归各位（5 轴各自身 nodeId——
     // 防五实例共享一个包装的接线错）、JSON 单发位无 phase 标注。
-    expect(deltas.map((d) => ({
-      nodeId: d.data.nodeId,
-      role: d.data.role,
-      channel: d.data.channel,
-      phase: d.data.phase,
-      delta: d.data.delta,
-    }))).toEqual([
-      { nodeId: 'route-agent', role: 'route-agent', channel: 'reasoning', phase: undefined, delta: '[route-think]' },
-      { nodeId: 'revision-optimizer-node', role: 'revision-optimizer-agent', channel: 'reasoning', phase: undefined, delta: '[optimizer-think]' },
-      { nodeId: 'route-agent', role: 'route-agent', channel: 'reasoning', phase: undefined, delta: '[route-think]' },
-      { nodeId: 'world-extractor-physical', role: 'event-extractor-physical', channel: 'reasoning', phase: undefined, delta: '[extract-think]' },
-      { nodeId: 'world-extractor-cognitive', role: 'event-extractor-cognitive', channel: 'reasoning', phase: undefined, delta: '[extract-think]' },
-      { nodeId: 'world-extractor-emotional', role: 'event-extractor-emotional', channel: 'reasoning', phase: undefined, delta: '[extract-think]' },
-      { nodeId: 'world-extractor-relational', role: 'event-extractor-relational', channel: 'reasoning', phase: undefined, delta: '[extract-think]' },
-      { nodeId: 'world-extractor-factional', role: 'event-extractor-factional', channel: 'reasoning', phase: undefined, delta: '[extract-think]' },
-      { nodeId: 'promise-emergence-node', role: 'promise-emergence-agent', channel: 'reasoning', phase: undefined, delta: '[promise-think]' },
-      { nodeId: 'arc-emergence-node', role: 'arc-emergence-agent', channel: 'reasoning', phase: undefined, delta: '[arc-think]' },
+    expect(
+      deltas.map((d) => ({
+        nodeId: d.data.nodeId,
+        role: d.data.role,
+        channel: d.data.channel,
+        phase: d.data.phase,
+        delta: d.data.delta,
+      })),
+    ).toEqual([
+      {
+        nodeId: 'route-agent',
+        role: 'route-agent',
+        channel: 'reasoning',
+        phase: undefined,
+        delta: '[route-think]',
+      },
+      {
+        nodeId: 'revision-optimizer-node',
+        role: 'revision-optimizer-agent',
+        channel: 'reasoning',
+        phase: undefined,
+        delta: '[optimizer-think]',
+      },
+      {
+        nodeId: 'route-agent',
+        role: 'route-agent',
+        channel: 'reasoning',
+        phase: undefined,
+        delta: '[route-think]',
+      },
+      {
+        nodeId: 'world-extractor-physical',
+        role: 'event-extractor-physical',
+        channel: 'reasoning',
+        phase: undefined,
+        delta: '[extract-think]',
+      },
+      {
+        nodeId: 'world-extractor-cognitive',
+        role: 'event-extractor-cognitive',
+        channel: 'reasoning',
+        phase: undefined,
+        delta: '[extract-think]',
+      },
+      {
+        nodeId: 'world-extractor-emotional',
+        role: 'event-extractor-emotional',
+        channel: 'reasoning',
+        phase: undefined,
+        delta: '[extract-think]',
+      },
+      {
+        nodeId: 'world-extractor-relational',
+        role: 'event-extractor-relational',
+        channel: 'reasoning',
+        phase: undefined,
+        delta: '[extract-think]',
+      },
+      {
+        nodeId: 'world-extractor-factional',
+        role: 'event-extractor-factional',
+        channel: 'reasoning',
+        phase: undefined,
+        delta: '[extract-think]',
+      },
+      {
+        nodeId: 'promise-emergence-node',
+        role: 'promise-emergence-agent',
+        channel: 'reasoning',
+        phase: undefined,
+        delta: '[promise-think]',
+      },
+      {
+        nodeId: 'arc-emergence-node',
+        role: 'arc-emergence-agent',
+        channel: 'reasoning',
+        phase: undefined,
+        delta: '[arc-think]',
+      },
     ]);
     // 9 位全覆盖核对（防全序断言外的静默漏接）：9 个目标 nodeId 各 ≥1 事件。
     const byNode = new Set(deltas.map((d) => d.data.nodeId as string));
@@ -770,7 +967,7 @@ describe('WorkflowRuntime.runChapterChain — 链事件（chain-delta / chain-no
         };
       },
     });
-    const workflow = await import('../src/runtime/workflow');
+    const workflow = await import('./nativeWorkflowFixture');
     workflow.__resetChainNodeSeqCounters();
     // 15 位全开流形态（CR-4 更新）：multi-review 产**可定位 quote 的 finding**（'黄昏的荒野' ⊂
     // VALID_DRAFT.text）→ C1 环回圈编译 intent 时**机械构造** scope.anchor（LLM 自报 scope 被
@@ -783,9 +980,20 @@ describe('WorkflowRuntime.runChapterChain — 链事件（chain-delta / chain-no
       rationale: { source: 'audit-finding', note: '环内 C1 编译（锚定选区）' },
       provenance: { rawUserInstruction: 'auto_revise', compilerNote: '环内 C1 编译' },
     };
-    const passageDraft = { title: '第二章 B 城', text: '', passageText: '黄昏的荒野上，风更紧了。', wordCount: 2800, chapterId: 'ch_2' };
+    const passageDraft = {
+      title: '第二章 B 城',
+      text: '',
+      passageText: '黄昏的荒野上，风更紧了。',
+      wordCount: 2800,
+      chapterId: 'ch_2',
+    };
     const verifyVerdict = {
-      checklist: { entities_checked: true, sources_grounded: true, gaps_cleared: true, contradictions_zero: true },
+      checklist: {
+        entities_checked: true,
+        sources_grounded: true,
+        gaps_cleared: true,
+        contradictions_zero: true,
+      },
       pass: true,
       gaps: [],
       suggestions: [],
@@ -793,105 +1001,154 @@ describe('WorkflowRuntime.runChapterChain — 链事件（chain-delta / chain-no
     };
     const routeDecisions = ['auto_revise', 'accept_as_truth'];
     let routeIdx = 0;
-    const generate = vi.fn(async (
-      msgs: Array<{ role: string; content: string }>,
-      sys: string,
-      _tls: unknown,
-      _abort: AbortSignal,
-      opts?: { onDelta?: (d: { type: 'text' | 'reasoning'; delta: string }) => void },
-    ) => {
-      const lastUser = [...msgs].reverse().find((m) => m.role === 'user')?.content ?? '';
-      const s = sys ?? '';
-      // 写手四形态（段落级 legacy 直写判定在阶段指令前——legacy user prompt 含【段落级改稿指令】
-      // 不含阶段词）。
-      if (lastUser.includes('段落级改稿指令')) {
-        return { content: JSON.stringify(passageDraft), finishReason: 'stop' };
-      }
-      if (lastUser.includes('第三步')) {
-        opts?.onDelta?.({ type: 'reasoning', delta: '[cast-think]' });
-        return { content: `${JSON.stringify(VALID_DECLARATION)}\n<CAST_DECLARATION_READY>`, finishReason: 'stop' };
-      }
-      if (lastUser.includes('第二步') || lastUser.includes('<DRAFT_READY>')) {
-        opts?.onDelta?.({ type: 'text', delta: '{"title":"第二章' });
-        opts?.onDelta?.({ type: 'reasoning', delta: '[write-think]' });
-        return { content: `${JSON.stringify(VALID_DRAFT)}\n<DRAFT_READY>`, finishReason: 'stop' };
-      }
-      if (lastUser.includes('第一步')) {
-        opts?.onDelta?.({ type: 'reasoning', delta: '[research-think]' });
-        return { content: `${JSON.stringify(VALID_BRIEF)}\n<RESEARCH_BRIEF_READY>`, finishReason: 'stop' };
-      }
-      if (lastUser.includes('核查')) {
-        opts?.onDelta?.({ type: 'reasoning', delta: '[verify-think]' });
-        return { content: `${JSON.stringify(verifyVerdict)}\n<VERIFICATION_VERDICT_READY>`, finishReason: 'stop' };
-      }
-      if (s.includes('规划审核')) {
-        opts?.onDelta?.({ type: 'reasoning', delta: '[plan-think]' });
-        return { content: JSON.stringify({ verdict: 'pass', summary: '卡面成立', findings: [] }), finishReason: 'stop' };
-      }
-      if (s.includes('路由判决')) {
-        opts?.onDelta?.({ type: 'reasoning', delta: '[route-think]' });
-        const decision = routeDecisions[Math.min(routeIdx, routeDecisions.length - 1)];
-        routeIdx += 1;
-        return { content: JSON.stringify({ decision, reason: `mock (${decision})` }), finishReason: 'stop' };
-      }
-      if (s.includes('改稿意图编译器')) {
-        opts?.onDelta?.({ type: 'reasoning', delta: '[optimizer-think]' });
-        return { content: JSON.stringify(anchoredIntent), finishReason: 'stop' };
-      }
-      if (s.includes('保义裁判员')) {
-        opts?.onDelta?.({ type: 'reasoning', delta: '[guard-think]' });
-        return { content: JSON.stringify({ verdict: 'clean', findings: [], summary: '保义通过' }), finishReason: 'stop' };
-      }
-      // story-sync SYSTEM_PROMPT 兼含「Promise 涌现」字样（提取规则引用）——本分支须在
-      // Promise 涌现判定**前**，否则 story-sync 的 generate 被误路由。
-      if (s.includes('story-sync-agent')) {
-        opts?.onDelta?.({ type: 'reasoning', delta: '[storysync-think]' });
-        return { content: JSON.stringify({ runId: 'r', chapterId: 'ep1', patches: [], summary: '无可提取' }), finishReason: 'stop' };
-      }
-      if (s.includes('完整性审核')) {
-        opts?.onDelta?.({ type: 'reasoning', delta: '[completeness-think]' });
-        return { content: JSON.stringify({ findings: [], summary: '无缺漏', degraded: false }), finishReason: 'stop' };
-      }
-      if (s.includes('Reader-Audit') || s.includes('多维度') || s.includes('审核')) {
-        opts?.onDelta?.({ type: 'reasoning', delta: '[review-think]' });
-        // CR-4：产可定位 quote 的 finding（'黄昏的荒野' ⊂ VALID_DRAFT.text '黄昏的荒野上……'）——
-        // C1 环回圈机械定位构造 scope.anchor，revision-guard 走 anchored L2 真跑路径。
-        return {
-          content: JSON.stringify({
-            verdict: 'revise',
-            summary: '开篇意象重复',
-            dimensions: [
-              {
-                name: 'consistency',
-                findings: [{ severity: 'block', quote: '黄昏的荒野', location: '句1', explanation: '开篇意象重复' }],
-              },
-            ],
-            reasons: [],
-          }),
-          finishReason: 'stop',
-        };
-      }
-      if (s.includes('状态提取')) {
-        opts?.onDelta?.({ type: 'reasoning', delta: '[extract-think]' });
-        return { content: JSON.stringify({ storyTime: 5, title: '状态切面', subjects: [], patches: [] }), finishReason: 'stop' };
-      }
-      if (s.includes('Promise 涌现')) {
-        opts?.onDelta?.({ type: 'reasoning', delta: '[promise-think]' });
-        return { content: JSON.stringify({ actions: [] }), finishReason: 'stop' };
-      }
-      if (s.includes('弧节拍登记')) {
-        opts?.onDelta?.({ type: 'reasoning', delta: '[arc-think]' });
-        return { content: JSON.stringify({ actions: [] }), finishReason: 'stop' };
-      }
-      return { content: '{}', finishReason: 'stop' };
-    });
+    const generate = vi.fn(
+      async (
+        msgs: Array<{ role: string; content: string }>,
+        sys: string,
+        _tls: unknown,
+        _abort: AbortSignal,
+        opts?: { onDelta?: (d: { type: 'text' | 'reasoning'; delta: string }) => void },
+      ) => {
+        const lastUser = [...msgs].reverse().find((m) => m.role === 'user')?.content ?? '';
+        const s = sys ?? '';
+        // 写手四形态（段落级 legacy 直写判定在阶段指令前——legacy user prompt 含【段落级改稿指令】
+        // 不含阶段词）。
+        if (lastUser.includes('段落级改稿指令') || lastUser.includes('局部选区修订契约')) {
+          opts?.onDelta?.({ type: 'text', delta: '{"title":"第二章' });
+          opts?.onDelta?.({ type: 'reasoning', delta: '[write-think]' });
+          return {
+            content: `${JSON.stringify(passageDraft)}\n<DRAFT_READY>`,
+            finishReason: 'stop',
+          };
+        }
+        if (lastUser.includes('第三步')) {
+          opts?.onDelta?.({ type: 'reasoning', delta: '[cast-think]' });
+          return {
+            content: `${JSON.stringify(VALID_DECLARATION)}\n<CAST_DECLARATION_READY>`,
+            finishReason: 'stop',
+          };
+        }
+        if (lastUser.includes('第二步') || lastUser.includes('<DRAFT_READY>')) {
+          opts?.onDelta?.({ type: 'text', delta: '{"title":"第二章' });
+          opts?.onDelta?.({ type: 'reasoning', delta: '[write-think]' });
+          return { content: `${JSON.stringify(VALID_DRAFT)}\n<DRAFT_READY>`, finishReason: 'stop' };
+        }
+        if (lastUser.includes('第一步')) {
+          opts?.onDelta?.({ type: 'reasoning', delta: '[research-think]' });
+          return {
+            content: `${JSON.stringify(VALID_BRIEF)}\n<RESEARCH_BRIEF_READY>`,
+            finishReason: 'stop',
+          };
+        }
+        if (lastUser.includes('核查')) {
+          opts?.onDelta?.({ type: 'reasoning', delta: '[verify-think]' });
+          return {
+            content: `${JSON.stringify(verifyVerdict)}\n<VERIFICATION_VERDICT_READY>`,
+            finishReason: 'stop',
+          };
+        }
+        if (s.includes('规划审核')) {
+          opts?.onDelta?.({ type: 'reasoning', delta: '[plan-think]' });
+          return {
+            content: JSON.stringify({ verdict: 'pass', summary: '卡面成立', findings: [] }),
+            finishReason: 'stop',
+          };
+        }
+        if (s.includes('路由判决')) {
+          opts?.onDelta?.({ type: 'reasoning', delta: '[route-think]' });
+          const decision = routeDecisions[Math.min(routeIdx, routeDecisions.length - 1)];
+          routeIdx += 1;
+          return {
+            content: JSON.stringify({ decision, reason: `mock (${decision})` }),
+            finishReason: 'stop',
+          };
+        }
+        if (s.includes('改稿意图编译器')) {
+          opts?.onDelta?.({ type: 'reasoning', delta: '[optimizer-think]' });
+          return { content: JSON.stringify(anchoredIntent), finishReason: 'stop' };
+        }
+        if (s.includes('保义裁判员')) {
+          opts?.onDelta?.({ type: 'reasoning', delta: '[guard-think]' });
+          return {
+            content: JSON.stringify({ verdict: 'clean', findings: [], summary: '保义通过' }),
+            finishReason: 'stop',
+          };
+        }
+        // story-sync SYSTEM_PROMPT 兼含「Promise 涌现」字样（提取规则引用）——本分支须在
+        // Promise 涌现判定**前**，否则 story-sync 的 generate 被误路由。
+        if (s.includes('story-sync-agent')) {
+          opts?.onDelta?.({ type: 'reasoning', delta: '[storysync-think]' });
+          return {
+            content: JSON.stringify({
+              runId: 'r',
+              chapterId: 'ep1',
+              patches: [],
+              summary: '无可提取',
+            }),
+            finishReason: 'stop',
+          };
+        }
+        if (s.includes('完整性审核')) {
+          opts?.onDelta?.({ type: 'reasoning', delta: '[completeness-think]' });
+          return {
+            content: JSON.stringify({ findings: [], summary: '无缺漏', degraded: false }),
+            finishReason: 'stop',
+          };
+        }
+        if (s.includes('Reader-Audit') || s.includes('多维度') || s.includes('审核')) {
+          opts?.onDelta?.({ type: 'reasoning', delta: '[review-think]' });
+          // CR-4：产可定位 quote 的 finding（'黄昏的荒野' ⊂ VALID_DRAFT.text '黄昏的荒野上……'）——
+          // C1 环回圈机械定位构造 scope.anchor，revision-guard 走 anchored L2 真跑路径。
+          return {
+            content: JSON.stringify({
+              verdict: 'revise',
+              summary: '开篇意象重复',
+              dimensions: [
+                {
+                  name: 'consistency',
+                  findings: [
+                    {
+                      severity: 'block',
+                      quote: '黄昏的荒野',
+                      location: '句1',
+                      explanation: '开篇意象重复',
+                    },
+                  ],
+                },
+              ],
+              reasons: [],
+            }),
+            finishReason: 'stop',
+          };
+        }
+        if (s.includes('状态提取')) {
+          opts?.onDelta?.({ type: 'reasoning', delta: '[extract-think]' });
+          return {
+            content: JSON.stringify({ storyTime: 5, title: '状态切面', subjects: [], patches: [] }),
+            finishReason: 'stop',
+          };
+        }
+        if (s.includes('Promise 涌现')) {
+          opts?.onDelta?.({ type: 'reasoning', delta: '[promise-think]' });
+          return { content: JSON.stringify({ actions: [] }), finishReason: 'stop' };
+        }
+        if (s.includes('弧节拍登记')) {
+          opts?.onDelta?.({ type: 'reasoning', delta: '[arc-think]' });
+          return { content: JSON.stringify({ actions: [] }), finishReason: 'stop' };
+        }
+        return { content: '{}', finishReason: 'stop' };
+      },
+    );
     const runtime = workflow.createWorkflowRuntime({ generate: generate as never });
     const parent = runtime.createSession({ agentName: 'creative-director', projectPath });
 
     const initialArtifacts = {
       ...makeInitialArtifacts(),
       episode_outlines: [{ id: 'ep1', index: 0 }],
-      scene_graph: { nodes: [{ id: 's1', episodeId: 'ep1' }], lines: [{ id: 'line-main', name: '主线' }] },
+      scene_graph: {
+        nodes: [{ id: 's1', episodeId: 'ep1' }],
+        lines: [{ id: 'line-main', name: '主线' }],
+      },
     };
     const events: Array<{ type: string; data: Record<string, unknown> }> = [];
     const summary = await runtime.runChapterChain(parent.id, initialArtifacts, {
@@ -923,12 +1180,18 @@ describe('WorkflowRuntime.runChapterChain — 链事件（chain-delta / chain-no
       'story-sync-agent',
     ];
     for (const id of ALL_15_LLM_NODES) {
-      expect(reasoningNodes.has(id), `nodeId ${id} 应有 reasoning 事件（15 位全开流漏接）`).toBe(true);
+      expect(reasoningNodes.has(id), `nodeId ${id} 应有 reasoning 事件（15 位全开流漏接）`).toBe(
+        true,
+      );
     }
     // 集合恰为 15——无计划外节点混入（接线面 = 15 LLM 位整，纯代码节点零事件）。
     expect(reasoningNodes.size).toBe(ALL_15_LLM_NODES.length);
     // guard L2 真跑（anchored 圈）+ splice 落地（终稿正文含改后段——guard 事件非孤立）。
-    expect(deltas.some((d) => d.data.nodeId === 'revision-guard-agent' && d.data.delta === '[guard-think]')).toBe(true);
+    expect(
+      deltas.some(
+        (d) => d.data.nodeId === 'revision-guard-agent' && d.data.delta === '[guard-think]',
+      ),
+    ).toBe(true);
     // text 通道语义不变：仅 draft-writer writing 相位（正文流），其余全 reasoning。
     const textDeltas = deltas.filter((d) => d.data.channel === 'text');
     expect(textDeltas.length).toBeGreaterThan(0);
@@ -975,25 +1238,49 @@ describe('runChain — onNodeDone 节点边界三态（dogfood T1 Stage 6）', (
       },
       {
         generate: (async () => ({ content: '', finishReason: 'stop' })) as never,
-        sessionContext: { id: 's', agentName: 'a', projectPath: '/t', status: 'idle', messages: [], children: [], createdAt: 0, updatedAt: 0 },
+        sessionContext: {
+          id: 's',
+          agentName: 'a',
+          projectPath: '/t',
+          status: 'idle',
+          messages: [],
+          children: [],
+          createdAt: 0,
+          updatedAt: 0,
+        },
         signal: new AbortController().signal,
       },
     );
     expect(snap1.status).toBe('completed');
-    expect(calls1).toEqual([['a', 'done'], ['b', 'done']]);
+    expect(calls1).toEqual([
+      ['a', 'done'],
+      ['b', 'done'],
+    ]);
 
     // 2) error artifact → 该节点 (error)，后续节点不跑。
     const calls2: Array<[string, string]> = [];
     const snap2 = await runChain(
       {
-        chain: [mkNode('a', { artifact: { error: true, nodeId: 'a', message: 'x' } }), mkNode('b')] as never,
+        chain: [
+          mkNode('a', { artifact: { error: true, nodeId: 'a', message: 'x' } }),
+          mkNode('b'),
+        ] as never,
         initialArtifacts: {},
         requirement: '',
         onNodeDone: (nodeId, status) => calls2.push([nodeId, status]),
       },
       {
         generate: (async () => ({ content: '', finishReason: 'stop' })) as never,
-        sessionContext: { id: 's', agentName: 'a', projectPath: '/t', status: 'idle', messages: [], children: [], createdAt: 0, updatedAt: 0 },
+        sessionContext: {
+          id: 's',
+          agentName: 'a',
+          projectPath: '/t',
+          status: 'idle',
+          messages: [],
+          children: [],
+          createdAt: 0,
+          updatedAt: 0,
+        },
         signal: new AbortController().signal,
       },
     );
@@ -1004,20 +1291,33 @@ describe('runChain — onNodeDone 节点边界三态（dogfood T1 Stage 6）', (
     const calls3: Array<[string, string]> = [];
     const snap3 = await runChain(
       {
-        chain: [{
-          id: 'needful',
-          node: {
-            contract: { requiredArtifactKeys: ['missing_key'], producedArtifactKeys: [] },
-            async run() { return { stateKey: 'needful', artifact: {} }; },
+        chain: [
+          {
+            id: 'needful',
+            node: {
+              contract: { requiredArtifactKeys: ['missing_key'], producedArtifactKeys: [] },
+              async run() {
+                return { stateKey: 'needful', artifact: {} };
+              },
+            },
           },
-        }] as never,
+        ] as never,
         initialArtifacts: {},
         requirement: '',
         onNodeDone: (nodeId, status) => calls3.push([nodeId, status]),
       },
       {
         generate: (async () => ({ content: '', finishReason: 'stop' })) as never,
-        sessionContext: { id: 's', agentName: 'a', projectPath: '/t', status: 'idle', messages: [], children: [], createdAt: 0, updatedAt: 0 },
+        sessionContext: {
+          id: 's',
+          agentName: 'a',
+          projectPath: '/t',
+          status: 'idle',
+          messages: [],
+          children: [],
+          createdAt: 0,
+          updatedAt: 0,
+        },
         signal: new AbortController().signal,
       },
     );
@@ -1036,7 +1336,17 @@ describe('runChain — onNodeDone 节点边界三态（dogfood T1 Stage 6）', (
       },
       {
         generate: (async () => ({ content: '', finishReason: 'stop' })) as never,
-        sessionContext: { id: 's', agentName: 'a', projectPath: '/t', status: 'idle', messages: [], children: [], createdAt: 0, updatedAt: 0, _runId: randomUUID() } as never,
+        sessionContext: {
+          id: 's',
+          agentName: 'a',
+          projectPath: '/t',
+          status: 'idle',
+          messages: [],
+          children: [],
+          createdAt: 0,
+          updatedAt: 0,
+          _runId: randomUUID(),
+        } as never,
         signal: new AbortController().signal,
       },
     );
@@ -1051,24 +1361,35 @@ describe('runChain — onNodeDone 节点边界三态（dogfood T1 Stage 6）', (
 
 describe('createChapterChainNodes — W2a 重试轮 messageId 分层（route-agent 位）', () => {
   it('parse 失败重试：两轮 reasoning delta 各持独立预分配 messageId（轮间分层，UI 按轮分段防重试混流）', async () => {
-    const { createChapterChainNodes } = await import('../src/nodes/chapter-chain');
+    const { createChapterChainNodes } = await import('./nativeChapterChainFixture');
     let call = 0;
-    const generate = vi.fn(async (
-      _msgs: unknown[],
-      _sys: string,
-      _tls: unknown,
-      _abort: AbortSignal,
-      opts?: { onDelta?: (d: { type: 'text' | 'reasoning'; delta: string }) => void },
-    ) => {
-      call += 1;
-      if (call === 1) {
-        opts?.onDelta?.({ type: 'reasoning', delta: '[route-think-1]' });
-        return { content: '这不是 JSON', finishReason: 'stop' }; // parse 抛 → createLlmNode 重试
-      }
-      opts?.onDelta?.({ type: 'reasoning', delta: '[route-think-2]' });
-      return { content: JSON.stringify({ decision: 'accept_as_truth', reason: 'ok' }), finishReason: 'stop' };
-    });
-    const deltas: Array<{ nodeId: string; role: string; channel: string; messageId: string; delta: string }> = [];
+    const generate = vi.fn(
+      async (
+        _msgs: unknown[],
+        _sys: string,
+        _tls: unknown,
+        _abort: AbortSignal,
+        opts?: { onDelta?: (d: { type: 'text' | 'reasoning'; delta: string }) => void },
+      ) => {
+        call += 1;
+        if (call === 1) {
+          opts?.onDelta?.({ type: 'reasoning', delta: '[route-think-1]' });
+          return { content: '这不是 JSON', finishReason: 'stop' }; // parse 抛 → createLlmNode 重试
+        }
+        opts?.onDelta?.({ type: 'reasoning', delta: '[route-think-2]' });
+        return {
+          content: JSON.stringify({ decision: 'accept_as_truth', reason: 'ok' }),
+          finishReason: 'stop',
+        };
+      },
+    );
+    const deltas: Array<{
+      nodeId: string;
+      role: string;
+      channel: string;
+      messageId: string;
+      delta: string;
+    }> = [];
     const session = {
       id: 'sess_w2a_retry',
       agentName: 'chapter-chain',
@@ -1086,7 +1407,10 @@ describe('createChapterChainNodes — W2a 重试轮 messageId 分层（route-age
       undefined,
       session as never,
       undefined,
-      (d) => deltas.push(d as { nodeId: string; role: string; channel: string; messageId: string; delta: string }),
+      (d) =>
+        deltas.push(
+          d as { nodeId: string; role: string; channel: string; messageId: string; delta: string },
+        ),
     );
     const routeDef = chain.find((n) => n.id === 'route-agent');
     expect(routeDef).toBeDefined();
@@ -1102,9 +1426,21 @@ describe('createChapterChainNodes — W2a 重试轮 messageId 分层（route-age
     });
     expect(result.stateKey).toBe('route_decision');
     expect(generate.mock.calls.length).toBe(2); // 初试 + 错误反馈重试
-    expect(deltas.map(({ nodeId, role, channel, delta }) => ({ nodeId, role, channel, delta }))).toEqual([
-      { nodeId: 'route-agent', role: 'route-agent', channel: 'reasoning', delta: '[route-think-1]' },
-      { nodeId: 'route-agent', role: 'route-agent', channel: 'reasoning', delta: '[route-think-2]' },
+    expect(
+      deltas.map(({ nodeId, role, channel, delta }) => ({ nodeId, role, channel, delta })),
+    ).toEqual([
+      {
+        nodeId: 'route-agent',
+        role: 'route-agent',
+        channel: 'reasoning',
+        delta: '[route-think-1]',
+      },
+      {
+        nodeId: 'route-agent',
+        role: 'route-agent',
+        channel: 'reasoning',
+        delta: '[route-think-2]',
+      },
     ]);
     // 重试轮换 id：两轮 delta 的 messageId 互异（每 attempt 预分配——同 attempt 内共享，跨 attempt 分层）。
     expect(deltas[0]!.messageId).not.toBe(deltas[1]!.messageId);
@@ -1117,32 +1453,61 @@ describe('createChapterChainNodes — W2a 重试轮 messageId 分层（route-age
 // ════════════════════════════════════════════════════════════════════════════
 
 describe('createChapterChainNodes — W2b composite 4 位开流（装配面逐位）', () => {
-  type WireDelta = { nodeId: string; role: string; channel?: string; phase?: string; messageId: string; delta: string };
+  type WireDelta = {
+    nodeId: string;
+    role: string;
+    channel?: string;
+    phase?: string;
+    messageId: string;
+    delta: string;
+  };
 
   it('multi-review 位：L2 reasoning → chain-delta（nodeId/role/channel）；tool 通道滤除；重试轮 messageId 分层', async () => {
-    const { createChapterChainNodes } = await import('../src/nodes/chapter-chain');
+    const { createChapterChainNodes } = await import('./nativeChapterChainFixture');
     let call = 0;
-    const generate = vi.fn(async (
-      _msgs: unknown[],
-      _sys: string,
-      _tls: unknown,
-      _abort: AbortSignal,
-      opts?: { onDelta?: (d: { type: 'text' | 'reasoning' | 'tool'; delta: string; toolName?: string }) => void },
-    ) => {
-      call += 1;
-      opts?.onDelta?.({ type: 'reasoning', delta: `[review-think-${call}]` });
-      opts?.onDelta?.({ type: 'tool', delta: '{"q"', toolName: 'query_story' }); // 工具参数流——滤除
-      if (call === 1) return { content: '这不是 JSON', finishReason: 'stop' }; // parse 抛 → 重试
-      return {
-        content: JSON.stringify({ verdict: 'pass', summary: '节奏合理', dimensions: [], reasons: [] }),
-        finishReason: 'stop',
-      };
-    });
+    const generate = vi.fn(
+      async (
+        _msgs: unknown[],
+        _sys: string,
+        _tls: unknown,
+        _abort: AbortSignal,
+        opts?: {
+          onDelta?: (d: {
+            type: 'text' | 'reasoning' | 'tool';
+            delta: string;
+            toolName?: string;
+          }) => void;
+        },
+      ) => {
+        call += 1;
+        opts?.onDelta?.({ type: 'reasoning', delta: `[review-think-${call}]` });
+        opts?.onDelta?.({ type: 'tool', delta: '{"q"', toolName: 'query_story' }); // 工具参数流——滤除
+        if (call === 1) return { content: '这不是 JSON', finishReason: 'stop' }; // parse 抛 → 重试
+        return {
+          content: JSON.stringify({
+            verdict: 'pass',
+            summary: '节奏合理',
+            dimensions: [],
+            reasons: [],
+          }),
+          finishReason: 'stop',
+        };
+      },
+    );
     const deltas: WireDelta[] = [];
     const chain = createChapterChainNodes(
       generate as never,
       undefined,
-      { id: 'sess_w2b_review', agentName: 'chapter-chain', projectPath: '/test/w2b', status: 'idle', messages: [], children: [], createdAt: 0, updatedAt: 0 } as never,
+      {
+        id: 'sess_w2b_review',
+        agentName: 'chapter-chain',
+        projectPath: '/test/w2b',
+        status: 'idle',
+        messages: [],
+        children: [],
+        createdAt: 0,
+        updatedAt: 0,
+      } as never,
       undefined,
       (d) => deltas.push(d as WireDelta),
     );
@@ -1160,9 +1525,21 @@ describe('createChapterChainNodes — W2b composite 4 位开流（装配面逐�
     });
     expect(result.stateKey).toBe('review.latest');
     expect(generate.mock.calls.length).toBe(2); // 初试 + 错误反馈重试（MAX_ATTEMPTS 语义不变）
-    expect(deltas.map(({ nodeId, role, channel, delta }) => ({ nodeId, role, channel, delta }))).toEqual([
-      { nodeId: 'multi-review-agent', role: 'multi-review-agent', channel: 'reasoning', delta: '[review-think-1]' },
-      { nodeId: 'multi-review-agent', role: 'multi-review-agent', channel: 'reasoning', delta: '[review-think-2]' },
+    expect(
+      deltas.map(({ nodeId, role, channel, delta }) => ({ nodeId, role, channel, delta })),
+    ).toEqual([
+      {
+        nodeId: 'multi-review-agent',
+        role: 'multi-review-agent',
+        channel: 'reasoning',
+        delta: '[review-think-1]',
+      },
+      {
+        nodeId: 'multi-review-agent',
+        role: 'multi-review-agent',
+        channel: 'reasoning',
+        delta: '[review-think-2]',
+      },
     ]);
     // tool 通道不透传（R2 #30 同款）+ 重试轮换 id（每 attempt 预分配）。
     expect(deltas.every((d) => d.channel !== 'tool')).toBe(true);
@@ -1171,26 +1548,43 @@ describe('createChapterChainNodes — W2b composite 4 位开流（装配面逐�
   });
 
   it('revision-guard 位：anchored intent 圈 L2 reasoning → chain-delta + clean splice 落地；tool 通道滤除', async () => {
-    const { createChapterChainNodes } = await import('../src/nodes/chapter-chain');
-    const generate = vi.fn(async (
-      _msgs: unknown[],
-      _sys: string,
-      _tls: unknown,
-      _abort: AbortSignal,
-      opts?: { onDelta?: (d: { type: 'text' | 'reasoning' | 'tool'; delta: string; toolName?: string }) => void },
-    ) => {
-      opts?.onDelta?.({ type: 'reasoning', delta: '[guard-think]' });
-      opts?.onDelta?.({ type: 'tool', delta: '{"q"', toolName: 'query_story' }); // 滤除
-      return {
-        content: JSON.stringify({ verdict: 'clean', findings: [], summary: '保义通过' }),
-        finishReason: 'stop',
-      };
-    });
+    const { createChapterChainNodes } = await import('./nativeChapterChainFixture');
+    const generate = vi.fn(
+      async (
+        _msgs: unknown[],
+        _sys: string,
+        _tls: unknown,
+        _abort: AbortSignal,
+        opts?: {
+          onDelta?: (d: {
+            type: 'text' | 'reasoning' | 'tool';
+            delta: string;
+            toolName?: string;
+          }) => void;
+        },
+      ) => {
+        opts?.onDelta?.({ type: 'reasoning', delta: '[guard-think]' });
+        opts?.onDelta?.({ type: 'tool', delta: '{"q"', toolName: 'query_story' }); // 滤除
+        return {
+          content: JSON.stringify({ verdict: 'clean', findings: [], summary: '保义通过' }),
+          finishReason: 'stop',
+        };
+      },
+    );
     const deltas: WireDelta[] = [];
     const chain = createChapterChainNodes(
       generate as never,
       undefined,
-      { id: 'sess_w2b_guard', agentName: 'chapter-chain', projectPath: '/test/w2b', status: 'idle', messages: [], children: [], createdAt: 0, updatedAt: 0 } as never,
+      {
+        id: 'sess_w2b_guard',
+        agentName: 'chapter-chain',
+        projectPath: '/test/w2b',
+        status: 'idle',
+        messages: [],
+        children: [],
+        createdAt: 0,
+        updatedAt: 0,
+      } as never,
       undefined,
       (d) => deltas.push(d as WireDelta),
     );
@@ -1210,9 +1604,17 @@ describe('createChapterChainNodes — W2b composite 4 位开流（装配面逐�
             change: { summary: '补写起手铺垫' },
             lockedItems: [],
             rationale: { source: 'user-directive', note: '终稿 redo 选区精修' },
-            provenance: { rawUserInstruction: '把开头改得更有压迫感', compilerNote: '选区精修编译' },
+            provenance: {
+              rawUserInstruction: '把开头改得更有压迫感',
+              compilerNote: '选区精修编译',
+            },
             scope: {
-              anchor: { quote: '黄昏的荒野上', prefix: '', suffix: '', rangeHint: { from: 0, to: 6 } },
+              anchor: {
+                quote: '黄昏的荒野上',
+                prefix: '',
+                suffix: '',
+                rangeHint: { from: 0, to: 6 },
+              },
             },
           },
           chapter_brief: { goal: '抵达 B 城' },
@@ -1225,32 +1627,56 @@ describe('createChapterChainNodes — W2b composite 4 位开流（装配面逐�
     expect((result.artifact as { text: string }).text).toBe('黄昏的荒野上，风更紧了。……');
     expect((result.artifact as { passageText?: string }).passageText).toBeUndefined();
     expect(generate.mock.calls.length).toBe(1); // L2 单轮 clean（条件执行位——anchored 才调）
-    expect(deltas.map(({ nodeId, role, channel, delta }) => ({ nodeId, role, channel, delta }))).toEqual([
-      { nodeId: 'revision-guard-agent', role: 'revision-guard-agent', channel: 'reasoning', delta: '[guard-think]' },
+    expect(
+      deltas.map(({ nodeId, role, channel, delta }) => ({ nodeId, role, channel, delta })),
+    ).toEqual([
+      {
+        nodeId: 'revision-guard-agent',
+        role: 'revision-guard-agent',
+        channel: 'reasoning',
+        delta: '[guard-think]',
+      },
     ]);
     expect(deltas.every((d) => d.channel !== 'tool')).toBe(true);
   });
 
   it('completeness 位：L2 reasoning → chain-delta（nodeId=节点 id / role=yaml 名有意区分）', async () => {
-    const { createChapterChainNodes } = await import('../src/nodes/chapter-chain');
-    const generate = vi.fn(async (
-      _msgs: unknown[],
-      _sys: string,
-      _tls: unknown,
-      _abort: AbortSignal,
-      opts?: { onDelta?: (d: { type: 'text' | 'reasoning' | 'tool'; delta: string; toolName?: string }) => void },
-    ) => {
-      opts?.onDelta?.({ type: 'reasoning', delta: '[completeness-think]' });
-      return {
-        content: JSON.stringify({ findings: [], summary: '无缺漏', degraded: false }),
-        finishReason: 'stop',
-      };
-    });
+    const { createChapterChainNodes } = await import('./nativeChapterChainFixture');
+    const generate = vi.fn(
+      async (
+        _msgs: unknown[],
+        _sys: string,
+        _tls: unknown,
+        _abort: AbortSignal,
+        opts?: {
+          onDelta?: (d: {
+            type: 'text' | 'reasoning' | 'tool';
+            delta: string;
+            toolName?: string;
+          }) => void;
+        },
+      ) => {
+        opts?.onDelta?.({ type: 'reasoning', delta: '[completeness-think]' });
+        return {
+          content: JSON.stringify({ findings: [], summary: '无缺漏', degraded: false }),
+          finishReason: 'stop',
+        };
+      },
+    );
     const deltas: WireDelta[] = [];
     const chain = createChapterChainNodes(
       generate as never,
       undefined,
-      { id: 'sess_w2b_comp', agentName: 'chapter-chain', projectPath: '/test/w2b', status: 'idle', messages: [], children: [], createdAt: 0, updatedAt: 0 } as never,
+      {
+        id: 'sess_w2b_comp',
+        agentName: 'chapter-chain',
+        projectPath: '/test/w2b',
+        status: 'idle',
+        messages: [],
+        children: [],
+        createdAt: 0,
+        updatedAt: 0,
+      } as never,
       undefined,
       (d) => deltas.push(d as WireDelta),
     );
@@ -1266,7 +1692,9 @@ describe('createChapterChainNodes — W2b composite 4 位开流（装配面逐�
       requirement: '',
     });
     expect(result.stateKey).toBe('completeness_verify_result');
-    expect(deltas.map(({ nodeId, role, channel, delta }) => ({ nodeId, role, channel, delta }))).toEqual([
+    expect(
+      deltas.map(({ nodeId, role, channel, delta }) => ({ nodeId, role, channel, delta })),
+    ).toEqual([
       {
         nodeId: 'completeness-verify-node',
         role: 'completeness-verify-agent',
@@ -1277,25 +1705,47 @@ describe('createChapterChainNodes — W2b composite 4 位开流（装配面逐�
   });
 
   it('story-sync 位：LLM 路径 reasoning → chain-delta（单发一次预分配 messageId）', async () => {
-    const { createChapterChainNodes } = await import('../src/nodes/chapter-chain');
-    const generate = vi.fn(async (
-      _msgs: unknown[],
-      _sys: string,
-      _tls: unknown,
-      _abort: AbortSignal,
-      opts?: { onDelta?: (d: { type: 'text' | 'reasoning' | 'tool'; delta: string; toolName?: string }) => void },
-    ) => {
-      opts?.onDelta?.({ type: 'reasoning', delta: '[storysync-think]' });
-      return {
-        content: JSON.stringify({ runId: 'r', chapterId: 'ch_2', patches: [], summary: '无可提取' }),
-        finishReason: 'stop',
-      };
-    });
+    const { createChapterChainNodes } = await import('./nativeChapterChainFixture');
+    const generate = vi.fn(
+      async (
+        _msgs: unknown[],
+        _sys: string,
+        _tls: unknown,
+        _abort: AbortSignal,
+        opts?: {
+          onDelta?: (d: {
+            type: 'text' | 'reasoning' | 'tool';
+            delta: string;
+            toolName?: string;
+          }) => void;
+        },
+      ) => {
+        opts?.onDelta?.({ type: 'reasoning', delta: '[storysync-think]' });
+        return {
+          content: JSON.stringify({
+            runId: 'r',
+            chapterId: 'ch_2',
+            patches: [],
+            summary: '无可提取',
+          }),
+          finishReason: 'stop',
+        };
+      },
+    );
     const deltas: WireDelta[] = [];
     const chain = createChapterChainNodes(
       generate as never,
       undefined,
-      { id: 'sess_w2b_sync', agentName: 'chapter-chain', projectPath: '/test/w2b', status: 'idle', messages: [], children: [], createdAt: 0, updatedAt: 0 } as never,
+      {
+        id: 'sess_w2b_sync',
+        agentName: 'chapter-chain',
+        projectPath: '/test/w2b',
+        status: 'idle',
+        messages: [],
+        children: [],
+        createdAt: 0,
+        updatedAt: 0,
+      } as never,
       undefined,
       (d) => deltas.push(d as WireDelta),
     );
@@ -1307,7 +1757,12 @@ describe('createChapterChainNodes — W2b composite 4 位开流（装配面逐�
         // 否则 envelope schema 失败 → rules fallback（走不到 LLM 成功路径）。
         runId: 'run_w2b_sync',
         artifacts: {
-          'draft.initial': { title: '第二章 B 城', text: '黄昏的荒野上……', wordCount: 2800, chapterId: 'ch_2' },
+          'draft.initial': {
+            title: '第二章 B 城',
+            text: '黄昏的荒野上……',
+            wordCount: 2800,
+            chapterId: 'ch_2',
+          },
         },
       } as never,
       requirement: '',
@@ -1315,49 +1770,79 @@ describe('createChapterChainNodes — W2b composite 4 位开流（装配面逐�
     expect(result.stateKey).toBe('story.sync');
     // LLM 成功路径（非 rules fallback——summary 判别：fallback 是 "N patches from rules"）。
     expect((result.artifact as { summary: string }).summary).toBe('无可提取');
-    expect(deltas.map(({ nodeId, role, channel, delta }) => ({ nodeId, role, channel, delta }))).toEqual([
-      { nodeId: 'story-sync-agent', role: 'story-sync-agent', channel: 'reasoning', delta: '[storysync-think]' },
+    expect(
+      deltas.map(({ nodeId, role, channel, delta }) => ({ nodeId, role, channel, delta })),
+    ).toEqual([
+      {
+        nodeId: 'story-sync-agent',
+        role: 'story-sync-agent',
+        channel: 'reasoning',
+        delta: '[storysync-think]',
+      },
     ]);
   });
 
   it('4 位 onDelta 缺省 → generate opts 无 onDelta 键（零回归——非流式路径）', async () => {
-    const { createChapterChainNodes } = await import('../src/nodes/chapter-chain');
+    const { createChapterChainNodes } = await import('./nativeChapterChainFixture');
     // 标记词分布核实：multi-review yaml 含「完整性」×2（非「完整性审核」完整串）——区分 completeness
     // 须用精确开场标记「创作完整性审核员」；multi-review 用「双层审核员」；guard 用「保义裁判员」。
     const seenOpts: Array<Record<string, unknown>> = [];
-    const generate = vi.fn(async (
-      _msgs: unknown[],
-      sys: string,
-      _tls: unknown,
-      _abort: AbortSignal,
-      opts?: Record<string, unknown>,
-    ) => {
-      seenOpts.push(opts ?? {});
-      const s = sys ?? '';
-      if (s.includes('保义裁判员')) {
-        return { content: JSON.stringify({ verdict: 'clean', findings: [], summary: '保义通过' }), finishReason: 'stop' };
-      }
-      if (s.includes('创作完整性审核员')) {
-        return { content: JSON.stringify({ findings: [], summary: '无缺漏', degraded: false }), finishReason: 'stop' };
-      }
-      if (s.includes('双层审核员')) {
+    const generate = vi.fn(
+      async (
+        _msgs: unknown[],
+        sys: string,
+        _tls: unknown,
+        _abort: AbortSignal,
+        opts?: Record<string, unknown>,
+      ) => {
+        seenOpts.push(opts ?? {});
+        const s = sys ?? '';
+        if (s.includes('保义裁判员')) {
+          return {
+            content: JSON.stringify({ verdict: 'clean', findings: [], summary: '保义通过' }),
+            finishReason: 'stop',
+          };
+        }
+        if (s.includes('创作完整性审核员')) {
+          return {
+            content: JSON.stringify({ findings: [], summary: '无缺漏', degraded: false }),
+            finishReason: 'stop',
+          };
+        }
+        if (s.includes('Reader-Audit') || s.includes('双层审核员')) {
+          return {
+            content: JSON.stringify({
+              verdict: 'pass',
+              summary: '节奏合理',
+              dimensions: [],
+              reasons: [],
+            }),
+            finishReason: 'stop',
+          };
+        }
+        // story-sync SYSTEM_PROMPT（story-sync 包单源）——兜底分支。
         return {
-          content: JSON.stringify({ verdict: 'pass', summary: '节奏合理', dimensions: [], reasons: [] }),
+          content: JSON.stringify({
+            runId: 'r',
+            chapterId: 'ch_2',
+            patches: [],
+            summary: '无可提取',
+          }),
           finishReason: 'stop',
         };
-      }
-      // story-sync SYSTEM_PROMPT（story-sync 包单源）——兜底分支。
-      return {
-        content: JSON.stringify({ runId: 'r', chapterId: 'ch_2', patches: [], summary: '无可提取' }),
-        finishReason: 'stop',
-      };
-    });
-    // 不传 onNodeDelta（第 5 参缺省）→ withNodeStreaming 原样返回 deps → 节点内 onDelta undefined。
-    const chain = createChapterChainNodes(
-      generate as never,
-      undefined,
-      { id: 'sess_w2b_none', agentName: 'chapter-chain', projectPath: '/test/w2b', status: 'idle', messages: [], children: [], createdAt: 0, updatedAt: 0 } as never,
+      },
     );
+    // 不传 onNodeDelta（第 5 参缺省）→ withNodeStreaming 原样返回 deps → 节点内 onDelta undefined。
+    const chain = createChapterChainNodes(generate as never, undefined, {
+      id: 'sess_w2b_none',
+      agentName: 'chapter-chain',
+      projectPath: '/test/w2b',
+      status: 'idle',
+      messages: [],
+      children: [],
+      createdAt: 0,
+      updatedAt: 0,
+    } as never);
     const artifacts = {
       'draft.initial': {
         title: '第二章 B 城',
@@ -1371,16 +1856,26 @@ describe('createChapterChainNodes — W2b composite 4 位开流（装配面逐�
         lockedItems: [],
         rationale: { source: 'user-directive', note: '终稿 redo 选区精修' },
         provenance: { rawUserInstruction: '把开头改得更有压迫感', compilerNote: '选区精修编译' },
-        scope: { anchor: { quote: '黄昏的荒野上', prefix: '', suffix: '', rangeHint: { from: 0, to: 6 } } },
+        scope: {
+          anchor: { quote: '黄昏的荒野上', prefix: '', suffix: '', rangeHint: { from: 0, to: 6 } },
+        },
       },
       scene_graph: { nodes: [] },
       chapter_brief: { goal: '抵达 B 城' },
     };
-    for (const id of ['multi-review-agent', 'revision-guard-agent', 'completeness-verify-node', 'story-sync-agent']) {
+    for (const id of [
+      'multi-review-agent',
+      'revision-guard-agent',
+      'completeness-verify-node',
+      'story-sync-agent',
+    ]) {
       const def = chain.find((n) => n.id === id);
       expect(def, `装配应含 ${id}`).toBeDefined();
       // runId 在场（story-sync parse 从 run.runId 强灌 envelope runId——缺则走 rules fallback）。
-      const result = await def!.node.run({ run: { runId: 'run_w2b_none', artifacts } as never, requirement: '' });
+      const result = await def!.node.run({
+        run: { runId: 'run_w2b_none', artifacts } as never,
+        requirement: '',
+      });
       expect((result.artifact as { error?: boolean }).error).not.toBe(true);
     }
     // 4 位各恰一次 generate；全部 opts 不含 onDelta 键（缺省走非流式路径，字节级零回归）。

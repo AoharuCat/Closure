@@ -2,11 +2,13 @@ import path from 'node:path';
 import { mkdirSync } from 'node:fs';
 import { rmBestEffort } from './rmBestEffort';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { ChapterStateSummary } from '@orison/shared-contracts';
+import type { ChapterStateSummary } from '@closure/shared-contracts';
 
 // Point the SQLite registry at a throwaway home so the real ~/.orison db is
 // never touched (mirror mentionLedgerRepository.test.ts).
-const TEST_HOME = vi.hoisted(() => process.cwd() + (process.platform === 'win32' ? '\\' : '/') + 'test-tmp-mention-degrade');
+const TEST_HOME = vi.hoisted(
+  () => process.cwd() + (process.platform === 'win32' ? '\\' : '/') + 'test-tmp-mention-degrade',
+);
 
 // home 单源 = os.homedir()：与 electron getPath mock 同一 TEST_HOME——真 ~/.orison 零触碰。
 vi.mock('node:os', async (importOriginal) => {
@@ -28,14 +30,18 @@ const { getProject, loadProject } = vi.hoisted(() => ({
   loadProject: vi.fn(),
 }));
 vi.mock('../main/db/projectRepository', () => ({ getProject }));
-vi.mock('@orison/desktop-local-bff', () => ({ loadProject }));
+vi.mock('../main/sync', () => ({ loadProject, readCachedRawProjectYamlWithSha: () => null }));
 
 import { closeDb, getDb } from '../main/db/index';
 import {
   chapterIdOfChapterFilePath,
   degradeMentionLedgerForChapterFile,
 } from '../main/db/mentionLedgerDegrade';
-import { queryMentionLedger, upsertEpisodeMentions, type MentionRowInsert } from '../main/db/mentionLedgerRepository';
+import {
+  queryMentionLedger,
+  upsertEpisodeMentions,
+  type MentionRowInsert,
+} from '../main/db/mentionLedgerRepository';
 import { upsertChapterSummary } from '../main/db/worldStateRepository';
 
 // better-sqlite3 ABI gate (mirror mentionLedgerRepository.test.ts): skip under
@@ -64,7 +70,11 @@ const DOC = {
   episode_outlines: [{ id: 'ep-1', index: 0 }],
   novel: {
     chapters: [
-      { id: 'ch_001', sort_order: 0, sections: [{ id: 's1', sort_order: 0, content_file: 'chapters/ch_001.md' }] },
+      {
+        id: 'ch_001',
+        sort_order: 0,
+        sections: [{ id: 's1', sort_order: 0, content_file: 'chapters/ch_001.md' }],
+      },
     ],
   },
 };
@@ -105,13 +115,15 @@ function readSummary(episodeId: string): { synopsis?: string; degradedNote?: str
   const row = getDb()
     .prepare('SELECT summary FROM closure_chapter_summary WHERE project_id = ? AND episode_id = ?')
     .get(PID, episodeId) as { summary: string } | undefined;
-  return row === undefined ? undefined : (JSON.parse(row.summary) as { synopsis?: string; degradedNote?: string });
+  return row === undefined
+    ? undefined
+    : (JSON.parse(row.summary) as { synopsis?: string; degradedNote?: string });
 }
 
 describe.skipIf(!sqliteUsable)('mentionLedgerDegrade（Story 8.7 BMad CR-001 方案 A）', () => {
   beforeAll(() => {
     clean();
-    mkdirSync(path.join(TEST_HOME, '.orison', 'data'), { recursive: true });
+    mkdirSync(path.join(TEST_HOME, '.closure', 'data'), { recursive: true });
     getDb();
   });
   afterAll(clean);
@@ -133,9 +145,12 @@ describe.skipIf(!sqliteUsable)('mentionLedgerDegrade（Story 8.7 BMad CR-001 方
       truncated: false,
       patchRowidHigh: 0,
     });
-    upsertEpisodeMentions(PID, 'ep-1', [ins('card-a')], [
-      { kind: 'hard_miss', episodeId: 'ep-1', entryId: 'card-a' },
-    ]);
+    upsertEpisodeMentions(
+      PID,
+      'ep-1',
+      [ins('card-a')],
+      [{ kind: 'hard_miss', episodeId: 'ep-1', entryId: 'card-a' }],
+    );
   });
 
   it('注册项目 + canonical 反向映射命中 → 降档（行 conservative + synopsis 标 stale + 删信号行）', async () => {
@@ -156,7 +171,9 @@ describe.skipIf(!sqliteUsable)('mentionLedgerDegrade（Story 8.7 BMad CR-001 方
 
   it('项目未注册 → 静默 no-op（不降档不抛）', async () => {
     getProject.mockReturnValue(undefined);
-    await expect(degradeMentionLedgerForChapterFile(PROJECT_DIR, 'ch_001')).resolves.toBeUndefined();
+    await expect(
+      degradeMentionLedgerForChapterFile(PROJECT_DIR, 'ch_001'),
+    ).resolves.toBeUndefined();
     expect(loadProject).not.toHaveBeenCalled(); // 未注册短路（不读 yaml）
     expect(queryMentionLedger(PID, { episodeId: 'ep-1' })[0]).toMatchObject({ source: 'full' });
   });
@@ -171,7 +188,9 @@ describe.skipIf(!sqliteUsable)('mentionLedgerDegrade（Story 8.7 BMad CR-001 方
     loadProject.mockImplementation(() => {
       throw new Error('yaml boom');
     });
-    await expect(degradeMentionLedgerForChapterFile(PROJECT_DIR, 'ch_001')).resolves.toBeUndefined();
+    await expect(
+      degradeMentionLedgerForChapterFile(PROJECT_DIR, 'ch_001'),
+    ).resolves.toBeUndefined();
     expect(queryMentionLedger(PID, { episodeId: 'ep-1' })[0]).toMatchObject({ source: 'full' });
   });
 
@@ -188,15 +207,25 @@ describe('chapterIdOfChapterFilePath（chapters/ 目录路径检测）', () => {
   const root = path.join('/', 'p', 'proj');
 
   it('chapters/<stem>.md → stem（正反斜杠归一）；带 .md 后缀剥离', () => {
-    expect(chapterIdOfChapterFilePath(path.join(root, 'chapters', 'ch_001.md'), root)).toBe('ch_001');
+    expect(chapterIdOfChapterFilePath(path.join(root, 'chapters', 'ch_001.md'), root)).toBe(
+      'ch_001',
+    );
     expect(chapterIdOfChapterFilePath(`${root}\\chapters\\ch_002.md`, root)).toBe('ch_002');
   });
 
   it('非章路径 → undefined（settings/手稿根/子目录/非 md/其他项目根）', () => {
-    expect(chapterIdOfChapterFilePath(path.join(root, 'settings', 'magic.md'), root)).toBeUndefined();
-    expect(chapterIdOfChapterFilePath(path.join(root, 'chapters', 'draft', 'a.md'), root)).toBeUndefined(); // 子目录非工具层形态
-    expect(chapterIdOfChapterFilePath(path.join(root, 'chapters', 'notes.txt'), root)).toBeUndefined();
-    expect(chapterIdOfChapterFilePath(path.join('/other', 'chapters', 'a.md'), root)).toBeUndefined();
+    expect(
+      chapterIdOfChapterFilePath(path.join(root, 'settings', 'magic.md'), root),
+    ).toBeUndefined();
+    expect(
+      chapterIdOfChapterFilePath(path.join(root, 'chapters', 'draft', 'a.md'), root),
+    ).toBeUndefined(); // 子目录非工具层形态
+    expect(
+      chapterIdOfChapterFilePath(path.join(root, 'chapters', 'notes.txt'), root),
+    ).toBeUndefined();
+    expect(
+      chapterIdOfChapterFilePath(path.join('/other', 'chapters', 'a.md'), root),
+    ).toBeUndefined();
     expect(chapterIdOfChapterFilePath(path.join(root, 'chapters'), root)).toBeUndefined();
   });
 });
@@ -206,21 +235,33 @@ describe('chapterIdOfChapterFilePath（chapters/ 目录路径检测）', () => {
 // 非 linux 门测试在 Windows 本机/win CI 与 mac CI 跑；linux 门测试在 ubuntu CI 跑，
 // 两侧合起来钉死「非 linux 归一 / linux 敏感」的完整语义。
 
-describe.skipIf(process.platform === 'linux')('chapterIdOfChapterFilePath — 非 linux（win32/APFS）大小写归一比较', () => {
-  it('chapters 目录大小写漂移（Chapters）仍命中，降档不再静默跳过', () => {
-    const root = 'C:\\proj';
-    expect(chapterIdOfChapterFilePath('C:\\proj\\Chapters\\ch_001.md', root)).toBe('ch_001');
-  });
+describe.skipIf(process.platform === 'linux')(
+  'chapterIdOfChapterFilePath — 非 linux（win32/APFS）大小写归一比较',
+  () => {
+    it('chapters 目录大小写漂移（Chapters）仍命中，降档不再静默跳过', () => {
+      const root = 'C:\\proj';
+      expect(chapterIdOfChapterFilePath('C:\\proj\\Chapters\\ch_001.md', root)).toBe('ch_001');
+    });
 
-  it('projectRoot 大小写漂移（c:\\PROJ）同样命中；stem 保持原大小写（不随比较归一小写化）', () => {
-    expect(chapterIdOfChapterFilePath('C:\\proj\\chapters\\Ch_001.md', 'c:\\PROJ')).toBe('Ch_001');
-  });
-});
+    it('projectRoot 大小写漂移（c:\\PROJ）同样命中；stem 保持原大小写（不随比较归一小写化）', () => {
+      expect(chapterIdOfChapterFilePath('C:\\proj\\chapters\\Ch_001.md', 'c:\\PROJ')).toBe(
+        'Ch_001',
+      );
+    });
+  },
+);
 
-describe.skipIf(process.platform !== 'linux')('chapterIdOfChapterFilePath — linux 保持大小写敏感', () => {
-  it('Chapters ≠ chapters（大小写敏感语义不随非 linux 修复漂移）', () => {
-    const root = path.join('/', 'p', 'proj');
-    expect(chapterIdOfChapterFilePath(path.join(root, 'Chapters', 'ch_001.md'), root)).toBeUndefined();
-    expect(chapterIdOfChapterFilePath(path.join(root, 'chapters', 'ch_001.md'), root)).toBe('ch_001');
-  });
-});
+describe.skipIf(process.platform !== 'linux')(
+  'chapterIdOfChapterFilePath — linux 保持大小写敏感',
+  () => {
+    it('Chapters ≠ chapters（大小写敏感语义不随非 linux 修复漂移）', () => {
+      const root = path.join('/', 'p', 'proj');
+      expect(
+        chapterIdOfChapterFilePath(path.join(root, 'Chapters', 'ch_001.md'), root),
+      ).toBeUndefined();
+      expect(chapterIdOfChapterFilePath(path.join(root, 'chapters', 'ch_001.md'), root)).toBe(
+        'ch_001',
+      );
+    });
+  },
+);

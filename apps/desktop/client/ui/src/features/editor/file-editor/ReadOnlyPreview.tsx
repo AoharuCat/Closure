@@ -1,5 +1,6 @@
 import { useAppStore } from '../../../shared/store/appStore';
 import { useI18n } from '../../../shared/i18n/useI18n';
+import { FluentIcon } from '../../../shared/components/fluent';
 import type { FileTab } from '../../../shared/store/fileTabsSlice';
 
 export function ReadOnlyPreview({ file }: { file: FileTab }) {
@@ -8,7 +9,7 @@ export function ReadOnlyPreview({ file }: { file: FileTab }) {
 
   return (
     <div className="file-editor-readonly">
-      <span className="material-symbols-outlined" aria-hidden="true">visibility</span>
+      <FluentIcon name="eye" />
       <p>{t('fileEditor.readOnly')}</p>
       <pre className="file-editor-readonly-content">{file.content}</pre>
     </div>

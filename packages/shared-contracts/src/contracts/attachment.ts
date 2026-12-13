@@ -45,6 +45,8 @@ export const selectionAnchorSchema = z.object({
  * provenance (chapter or file) and anchor.
  */
 export interface SelectionAttachment {
+  /** Locator only; main requalifies and replaces quoted source at the ordinary send boundary. */
+  recallEvidence?: import('./workbench-recall').WorkbenchRecallAttachment;
   type: 'selection';
   id: string;
   label: string;
@@ -110,5 +112,23 @@ export interface ImageAttachment {
   b64hash: string;
 }
 
+/**
+ * 跨会话引用附件（Wave 17）：用户在对话框中 @引用本项目内其他历史/分叉会话，
+ * 以便让主 Agent 接续上下文或汇总多会话结论。仅携带轻量指针，内容由主进程校验同项目归属后
+ * 注入受限 digest 摘要（绝不信任渲染端伪造正文）。
+ */
+export interface SessionAttachment {
+  type: 'session';
+  id: string;
+  label: string;
+  messageCount?: number;
+  updatedAt?: number;
+}
+
 /** Any attachment that can be pinned to a message. */
-export type Attachment = ChapterAttachment | FileAttachment | SelectionAttachment | ImageAttachment;
+export type Attachment =
+  | ChapterAttachment
+  | FileAttachment
+  | SelectionAttachment
+  | ImageAttachment
+  | SessionAttachment;

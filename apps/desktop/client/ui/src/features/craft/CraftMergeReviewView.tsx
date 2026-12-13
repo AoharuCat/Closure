@@ -21,15 +21,25 @@
  * mirror MaterialsPage 直调 api 先例）。
  */
 import { useEffect, useState } from 'react';
-import type { CraftCard, CraftMergeReview } from '@orison/shared-contracts';
+import type { CraftCard, CraftMergeReview } from '@closure/shared-contracts';
+import { Button, FluentIcon, Tooltip } from '../../shared/components/fluent';
+import { PanelEmpty } from '../../shared/components/panel';
 import { useI18n } from '../../shared/i18n/useI18n';
 import { useAppStore } from '../../shared/store/appStore';
 import { useToastStore } from '../../shared/store/toastStore';
-import { Tooltip } from '../../shared/components/Tooltip';
 import { getCraftCard } from '../../shared/api/craft';
+import { CRAFT_MEDIA_ORIGIN_TIER_BADGE, CraftMediaEvidenceBody } from './CraftMediaTeachingView';
 import { craftConfidenceTier, craftRankLabelKey, termDisplay } from './craftView';
 
-function ClaimList({ titleKey, items, t }: { titleKey: string; items: string[]; t: (k: string) => string }) {
+function ClaimList({
+  titleKey,
+  items,
+  t,
+}: {
+  titleKey: string;
+  items: string[];
+  t: (k: string) => string;
+}) {
   if (items.length === 0) return null;
   return (
     <div>
@@ -84,13 +94,25 @@ export function CraftMergeReviewView({ reviewId }: { reviewId: string }) {
 
   if (review === undefined) {
     return (
-      <div className="materials-page">
+      <div className="craft-detail-content">
         <div className="materials-toolbar">
-          <button type="button" className="materials-iconbtn" aria-label={t('craft.card.back')} onClick={closeCraftMergeReview}>
-            <span className="material-symbols-outlined" aria-hidden="true">arrow_back</span>
-          </button>
+          <Button
+            type="button"
+            size="small"
+            appearance="subtle"
+            icon={<FluentIcon name="back" />}
+            className="materials-iconbtn"
+            aria-label={t('craft.card.back')}
+            onClick={closeCraftMergeReview}
+          />
         </div>
-        <div className="materials-empty" data-craft-empty="review-gone">{t('craft.merge.reviewGone')}</div>
+        <PanelEmpty
+          className="materials-state"
+          data-craft-empty="review-gone"
+          iconName="info"
+          decorated={false}
+          title={t('craft.merge.reviewGone')}
+        />
       </div>
     );
   }
@@ -113,50 +135,86 @@ export function CraftMergeReviewView({ reviewId }: { reviewId: string }) {
         showToast(t(toastKey), 'success');
         closeCraftMergeReview();
       } else {
-        showToast(t('craft.toast.mergeFailed', { message: result.message ?? result.error }), 'error');
+        showToast(
+          t('craft.toast.mergeFailed', { message: result.message ?? result.error }),
+          'error',
+        );
       }
     } catch (err) {
-      showToast(t('craft.toast.mergeFailed', { message: err instanceof Error ? err.message : String(err) }), 'error');
+      showToast(
+        t('craft.toast.mergeFailed', { message: err instanceof Error ? err.message : String(err) }),
+        'error',
+      );
     } finally {
       setBusy(false);
     }
   };
 
   return (
-    <div className="materials-page" data-craft-review-view={reviewId}>
+    <div className="craft-detail-content" data-craft-review-view={reviewId}>
       <div className="materials-toolbar">
         <Tooltip label={t('craft.card.back')} placement="top">
-          <button type="button" className="materials-iconbtn" aria-label={t('craft.card.back')} onClick={closeCraftMergeReview}>
-            <span className="material-symbols-outlined" aria-hidden="true">arrow_back</span>
-          </button>
+          <Button
+            type="button"
+            size="small"
+            appearance="subtle"
+            icon={<FluentIcon name="back" />}
+            className="materials-iconbtn"
+            aria-label={t('craft.card.back')}
+            onClick={closeCraftMergeReview}
+          />
         </Tooltip>
-        <h2 className="materials-title">{t('craft.merge.title')}</h2>
+        <h3 className="materials-subtitle">{t('craft.merge.title')}</h3>
         {/* 相似度原值（纯代码测量值——保留原值显示，mockup 修订注记）。 */}
         <Tooltip label={t('craft.merge.similarityHint')} placement="top">
           <span className="materials-chip" data-craft-similarity={review.similarity.toFixed(2)}>
             {t('craft.merge.similarity', { value: review.similarity.toFixed(2) })}
           </span>
         </Tooltip>
-        <span style={{ flex: 1 }} />
+        <span className="materials-toolbar-spacer" />
         {/* 并入需既有卡在位（CR-2b-8：卡已删时服务端必返 not-found——禁用引导分立/驳回）。 */}
-        <button
+        <Button
           type="button"
+          size="small"
+          appearance="primary"
           className="materials-browsebtn"
           disabled={busy || existingMissing}
           data-craft-action="merge"
-          onClick={() => { void resolve('merge'); }}
+          onClick={() => {
+            void resolve('merge');
+          }}
         >
           {t('craft.merge.merge')}
-        </button>
-        <button type="button" className="materials-browsebtn" disabled={busy} data-craft-action="independent" onClick={() => { void resolve('independent'); }}>
+        </Button>
+        <Button
+          type="button"
+          size="small"
+          appearance="secondary"
+          className="materials-browsebtn"
+          disabled={busy}
+          data-craft-action="independent"
+          onClick={() => {
+            void resolve('independent');
+          }}
+        >
           {t('craft.merge.independent')}
-        </button>
-        <button type="button" className="materials-browsebtn" disabled={busy} data-craft-action="dismiss" onClick={() => { void resolve('dismiss'); }}>
+        </Button>
+        <Button
+          type="button"
+          size="small"
+          appearance="secondary"
+          className="materials-browsebtn"
+          disabled={busy}
+          data-craft-action="dismiss"
+          onClick={() => {
+            void resolve('dismiss');
+          }}
+        >
           {t('craft.merge.dismiss')}
-        </button>
+        </Button>
       </div>
 
-      <div className="materials-listwrap">
+      <div className="craft-detail-body">
         {/* LLM 分歧预判（CR-2b-D1）：在场 dispute=true 置顶警示块；在场 false 次要行；
             缺席 = 判定不可用灰色小字（可选键二态纪律——不写暗示已检查的标记）。 */}
         {review.disputeHint !== undefined && review.disputeHint.dispute && (
@@ -187,18 +245,50 @@ export function CraftMergeReviewView({ reviewId }: { reviewId: string }) {
           {/* 左：新主张（全载荷——三动作裁决依据）。 */}
           <div className="craft-compare-col craft-compare-col--new" data-craft-compare-side="new">
             <div className="materials-cell">
-              <span className="materials-form-title">{t('craft.merge.newClaim')}</span>
-              <span style={{ flex: 1 }} />
-              <Tooltip label={t('craft.confidence.tooltip', { value: review.newClaim.confidence.toFixed(2) })} placement="top">
+              <span className="materials-subtitle">{t('craft.merge.newClaim')}</span>
+              <span className="materials-toolbar-spacer" />
+              <Tooltip
+                label={t('craft.confidence.tooltip', {
+                  value: review.newClaim.confidence.toFixed(2),
+                })}
+                placement="top"
+              >
                 <span className="materials-chip" data-craft-confidence={tier}>
                   {t(`craft.confidence.${tier}`)}
                 </span>
               </Tooltip>
             </div>
             <div className="materials-cell">
-              <span className="materials-chip materials-chip--muted">{t(`craft.category.${review.newClaim.category}`)}</span>
-              <span className="materials-chip materials-chip--tier">{termDisplay(review.newClaim.termId, terms)}</span>
-              <span className="materials-chip">{review.newClaim.author ?? t('craft.card.unknownAuthor')}</span>
+              <span className="materials-chip materials-chip--muted">
+                {t(`craft.category.${review.newClaim.category}`)}
+              </span>
+              <span className="materials-chip materials-chip--tier">
+                {termDisplay(review.newClaim.termId, terms)}
+              </span>
+              <span className="materials-chip">
+                {review.newClaim.author ?? t('craft.card.unknownAuthor')}
+              </span>
+              {review.newClaim.evidenceKind === 'media' && (
+                <span
+                  className="materials-badge materials-badge--info"
+                  data-craft-origin="media_analysis"
+                  data-craft-media-source={review.newClaim.mediaEvidence.source.kind}
+                >
+                  {t(
+                    review.newClaim.mediaEvidence.source.kind === 'web_snapshot'
+                      ? 'craft.card.originMediaWeb'
+                      : 'craft.card.originMediaVideo',
+                  )}
+                </span>
+              )}
+              {review.newClaim.originTier !== undefined && (
+                <span
+                  className={`materials-badge ${CRAFT_MEDIA_ORIGIN_TIER_BADGE[review.newClaim.originTier].cls}`}
+                  data-craft-origin-tier={review.newClaim.originTier}
+                >
+                  {t(CRAFT_MEDIA_ORIGIN_TIER_BADGE[review.newClaim.originTier].labelKey)}
+                </span>
+              )}
             </div>
             <blockquote className="craft-compare-quote">{claim.condensed}</blockquote>
             <ClaimList titleKey="craft.card.points" items={claim.points} t={t} />
@@ -206,17 +296,35 @@ export function CraftMergeReviewView({ reviewId }: { reviewId: string }) {
             <ClaimList titleKey="craft.card.counterexamples" items={claim.counterexamples} t={t} />
             <div className="materials-cell">
               {review.newClaim.tags.map((tag) => (
-                <span key={tag} className="materials-chip">#{tag}</span>
+                <span key={tag} className="materials-chip">
+                  #{tag}
+                </span>
               ))}
             </div>
-            <blockquote className="craft-compare-quote" data-craft-new-quote={true}>{review.newClaim.quote}</blockquote>
+            {review.newClaim.evidenceKind === 'media' ? (
+              <div
+                className="craft-teaching craft-teaching--media"
+                data-craft-new-media-claim="true"
+                data-craft-evidence-kind="media"
+              >
+                <CraftMediaEvidenceBody
+                  observation={review.newClaim.observation}
+                  mediaEvidence={review.newClaim.mediaEvidence}
+                  t={t}
+                />
+              </div>
+            ) : (
+              <blockquote className="craft-compare-quote" data-craft-new-quote={true}>
+                {review.newClaim.quote}
+              </blockquote>
+            )}
           </div>
 
           {/* 右：既有卡（摘要 + 讲法展开——合并后新讲法与这些并列）。 */}
           <div className="craft-compare-col" data-craft-compare-side="existing">
             <div className="materials-cell">
-              <span className="materials-form-title">{t('craft.merge.existing')}</span>
-              <span style={{ flex: 1 }} />
+              <span className="materials-subtitle">{t('craft.merge.existing')}</span>
+              <span className="materials-toolbar-spacer" />
               {existingCard !== null && (
                 <span
                   className={`materials-badge ${
@@ -233,7 +341,9 @@ export function CraftMergeReviewView({ reviewId }: { reviewId: string }) {
               )}
             </div>
             {existingError !== null && (
-              <div className="materials-form-error">{t('craft.list.error', { message: existingError })}</div>
+              <div className="materials-form-error">
+                {t('craft.list.error', { message: existingError })}
+              </div>
             )}
             {/* CR-2b-8：既有卡已删——错误态替代永久转圈（读左栏新主张改判分立/驳回）。 */}
             {existingMissing && (
@@ -250,33 +360,90 @@ export function CraftMergeReviewView({ reviewId }: { reviewId: string }) {
                   <span className="materials-name">{existingCard.title}</span>
                 </div>
                 <div className="materials-cell">
-                  <span className="materials-chip materials-chip--muted">{t(`craft.category.${existingCard.category}`)}</span>
-                  <span className="materials-chip materials-chip--tier">{termDisplay(existingCard.termId, terms)}</span>
+                  <span className="materials-chip materials-chip--muted">
+                    {t(`craft.category.${existingCard.category}`)}
+                  </span>
+                  <span className="materials-chip materials-chip--tier">
+                    {termDisplay(existingCard.termId, terms)}
+                  </span>
                 </div>
-                <blockquote className="craft-compare-quote">{existingCard.claim.condensed}</blockquote>
+                <blockquote className="craft-compare-quote">
+                  {existingCard.claim.condensed}
+                </blockquote>
                 <ClaimList titleKey="craft.card.points" items={existingCard.claim.points} t={t} />
-                <ClaimList titleKey="craft.card.scenarios" items={existingCard.claim.scenarios} t={t} />
-                <ClaimList titleKey="craft.card.counterexamples" items={existingCard.claim.counterexamples} t={t} />
+                <ClaimList
+                  titleKey="craft.card.scenarios"
+                  items={existingCard.claim.scenarios}
+                  t={t}
+                />
+                <ClaimList
+                  titleKey="craft.card.counterexamples"
+                  items={existingCard.claim.counterexamples}
+                  t={t}
+                />
                 <div className="materials-cell">
                   {existingCard.tags.map((tag) => (
-                    <span key={tag} className="materials-chip">#{tag}</span>
+                    <span key={tag} className="materials-chip">
+                      #{tag}
+                    </span>
                   ))}
                 </div>
                 {existingCard.teachings.map((teaching) => (
-                  <div key={teaching.teachingId} className="craft-teaching" data-craft-teaching={teaching.teachingId}>
+                  <div
+                    key={teaching.teachingId}
+                    className={`craft-teaching${teaching.evidenceKind === 'media' ? ' craft-teaching--media' : ''}`}
+                    data-craft-teaching={teaching.teachingId}
+                    data-craft-evidence-kind={
+                      teaching.evidenceKind === 'media' ? 'media' : undefined
+                    }
+                  >
                     <div className="materials-cell">
                       <span className="materials-chip materials-chip--tier">
                         {teaching.author ?? t('craft.card.unknownAuthor')}
                       </span>
+                      {teaching.evidenceKind === 'media' && (
+                        <span
+                          className="materials-badge materials-badge--info"
+                          data-craft-origin="media_analysis"
+                          data-craft-media-source={teaching.mediaEvidence.source.kind}
+                        >
+                          {t(
+                            teaching.mediaEvidence.source.kind === 'web_snapshot'
+                              ? 'craft.card.originMediaWeb'
+                              : 'craft.card.originMediaVideo',
+                          )}
+                        </span>
+                      )}
+                      {teaching.originTier !== undefined && (
+                        <span
+                          className={`materials-badge ${CRAFT_MEDIA_ORIGIN_TIER_BADGE[teaching.originTier].cls}`}
+                          data-craft-origin-tier={teaching.originTier}
+                        >
+                          {t(CRAFT_MEDIA_ORIGIN_TIER_BADGE[teaching.originTier].labelKey)}
+                        </span>
+                      )}
                       {teaching.stale && (
-                        <span className="materials-badge materials-badge--amber" data-craft-stale="true">
+                        <span
+                          className="materials-badge materials-badge--amber"
+                          data-craft-stale="true"
+                        >
                           {t('craft.badge.stale')}
                         </span>
                       )}
-                      <span style={{ flex: 1 }} />
-                      <span className="materials-chip materials-chip--muted">{t(craftRankLabelKey(teaching.rank))}</span>
+                      <span className="materials-toolbar-spacer" />
+                      <span className="materials-chip materials-chip--muted">
+                        {t(craftRankLabelKey(teaching.rank))}
+                      </span>
                     </div>
-                    <blockquote className="craft-compare-quote">{teaching.quote}</blockquote>
+                    {teaching.evidenceKind === 'media' ? (
+                      <CraftMediaEvidenceBody
+                        observation={teaching.observation}
+                        mediaEvidence={teaching.mediaEvidence}
+                        t={t}
+                      />
+                    ) : (
+                      <blockquote className="craft-compare-quote">{teaching.quote}</blockquote>
+                    )}
                   </div>
                 ))}
               </>

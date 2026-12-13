@@ -1,21 +1,26 @@
-import { createHash } from 'node:crypto';
-import type { ResolvedModel, ChapterStateSummary } from '@orison/shared-contracts';
-import { generateEmbeddings } from '@orison/model-protocols';
-import { getDb } from './index';
-import { isSqliteVecAvailable } from './sqliteVecLoader';
-import { listChapterSummaries } from './worldStateRepository';
 import {
-  floatArrayToBuffer,
-  getCurrentVecDim,
-  shouldSkipForModelMismatch,
-} from './closureIndexer';
+  qualifyWriterEntries,
+  captureVectorSource,
+  prepareWriterVectors,
+  pendingWriterVectors,
+  hasCurrentVectorProjection,
+  VECTOR_POLICIES,
+  type PreparedVectors,
+} from './vectorIntegration';
+import { createHash } from 'node:crypto';
+import type { ChapterStateSummary } from '@closure/shared-contracts';
+
+import { vectorWriterDb as getDb } from './vectorIntegration';
+
+import { listChapterSummaries } from './worldStateRepository';
+
 import {
   reindexChapter,
   resolveChapterIdForEpisodeInProject,
   truncateSynopsisForSummary,
   type ChapterReindexDeps,
 } from './chapterChunkIndexer';
-import { resolveEmbeddingModel } from '../ipc/modelGatewayIpc';
+
 import { getLogger } from '../logger';
 
 // ── Story 8.3 S3：章摘要检索行索引器（design §3 / prd Requirement 3）──
@@ -89,11 +94,6 @@ export function buildChapterSummaryBodyText(summary: ChapterStateSummary): strin
 export type ChapterSummaryReindexDeps = ChapterReindexDeps;
 
 /** 缺省批量 embed（mirror chapterChunkIndexer.defaultEmbedBatch，独立定义避免跨模块私有耦合）。 */
-async function defaultEmbedBatch(model: ResolvedModel, texts: string[]): Promise<number[][]> {
-  // C3.1 计量台账：章摘要重嵌标签（批量调用 = 一行如实）。
-  const res = await generateEmbeddings(model, { input: texts }, { signal: AbortSignal.timeout(60_000), taskType: 'chapter-summary-embed' });
-  return res.embeddings;
-}
 
 /** 删除一章摘要检索行（closure_entry 触发器清 FTS）+ entry_vec 行。单事务。非 chapter_summary
  *  行占据同 entry_id（病理态）→ warn 跳过不 clobber（mirror setting_md F9 不对称 guard）。 */
@@ -112,9 +112,6 @@ function deleteChapterSummaryEntry(projectId: string, episodeId: string): void {
       return;
     }
     db.prepare('DELETE FROM closure_entry WHERE entry_id=?').run(entryId);
-    if (isSqliteVecAvailable()) {
-      db.prepare('DELETE FROM entry_vec WHERE entry_id=?').run(entryId);
-    }
   })();
 }
 
@@ -136,8 +133,6 @@ export async function reindexChapterSummaryEntry(
   episodeId: string,
   deps: ChapterSummaryReindexDeps = {},
 ): Promise<void> {
-  const resolveModel = deps.resolveModel ?? resolveEmbeddingModel;
-  const embedBatch = deps.embedBatch ?? defaultEmbedBatch;
   const db = getDb();
 
   // 1. 取摘要行（source of truth = closure_chapter_summary，8.1 物化产物）。
@@ -155,7 +150,8 @@ export async function reindexChapterSummaryEntry(
     deleteChapterSummaryEntry(projectId, episodeId);
     return;
   }
-  const name = record.episodeIndex !== null ? `第${record.episodeIndex + 1}章摘要` : `${episodeId} 摘要`;
+  const name =
+    record.episodeIndex !== null ? `第${record.episodeIndex + 1}章摘要` : `${episodeId} 摘要`;
   const hashPayload = JSON.stringify({ index: record.episodeIndex, body: bodyText });
 
   const entryId = chapterSummaryEntryId(projectId, episodeId);
@@ -163,120 +159,121 @@ export async function reindexChapterSummaryEntry(
     .prepare('SELECT content_hash, model FROM closure_entry WHERE entry_id=?')
     .get(entryId) as { content_hash: string | null; model: string | null } | undefined;
   const hash = createHash('sha256').update(hashPayload).digest('hex');
-  const model = resolveModel();
-  // CR-T2-001（dogfood T2 patch，2026-08-25）：skip 谓词加**存量模型比对**。同维换模型时
-  // entry_vec 不 DROP、hash 不清——摘要行 hash 相等但 provenance 是旧模型（几何空间已失效），
-  // 只比 content_hash 会让它永留旧模型 → DISTINCT 永含旧模型 → degraded 永真 → 启动 sweep
-  // 永不收敛（其余四源反复白重嵌）。无 resolved 模型时维持纯 hash-skip（不把健康行 churn 成
-  // pending——无模型下重跑只会落 pending）。
-  const storedModelStale =
-    model !== null && existing?.model != null && existing.model !== model.modelId;
-  if (!deps.force && !storedModelStale && existing?.content_hash === hash) return;
-
-  // 3. embed 单条（事务外，best-effort）。
-  const vecDim = getCurrentVecDim(db);
-  let vec: number[] | null = null;
-  let modelId: string | null = null;
-
-  let modelMismatch = false;
-  // CR-T2-001 配套：prevailing 门（防日常 on-save 路径意外混模型）在**迁移语义**下让位——
-  // 本行存量模型 ≠ resolved 即调用方意图就是换模型（启动 sweep / 手动重建 / 物化 hook 兜新
-  // 模型），prevailing 门若照拦会把它打成 FTS-only pending，永不收敛。
-  if (model && bodyText.trim() && !deps.force && !storedModelStale) {
-    const prevailingRow = db
-      .prepare('SELECT model FROM closure_entry WHERE project_id=? AND model IS NOT NULL LIMIT 1')
-      .get(projectId) as { model: string } | undefined;
-    const prevailingModel = prevailingRow?.model ?? null;
-    if (shouldSkipForModelMismatch(prevailingModel, model.modelId)) {
-      modelMismatch = true;
-      getLogger().warn(
-        { projectId, episodeId, prevailingModel, resolvedModel: model.modelId },
-        'chapter summary reindex: model mismatch (prevailing vs resolved) - FTS-only',
-      );
-    }
+  const readOriginal = () => listChapterSummaries(projectId, { episodeIds: [episodeId] })[0];
+  const originalSnapshot = JSON.stringify(record);
+  const readProjection = () =>
+    db.prepare('SELECT * FROM closure_entry WHERE entry_id=?').get(entryId);
+  const projectionSnapshot = JSON.stringify(readProjection());
+  if (
+    !deps.force &&
+    existing?.content_hash === hash &&
+    (await hasCurrentVectorProjection('entry', entryId, VECTOR_POLICIES.summaries)) &&
+    (await qualifyWriterEntries('entry', [entryId])).length === 1
+  )
+    return;
+  const assertOriginal = () => {
+    if (JSON.stringify(readOriginal()) !== originalSnapshot)
+      throw new Error('summary-vector/source-changed');
+  };
+  let prepared: PreparedVectors;
+  try {
+    const source = await captureVectorSource(projectId, [
+      { domain: 'chapter-summary', sourceId: episodeId },
+    ]);
+    assertOriginal();
+    prepared = await prepareWriterVectors(source, VECTOR_POLICIES.summaries, hash, [
+      {
+        entryId,
+        vectorId: `${entryId}#body`,
+        kind: 'body',
+        title: '',
+        text: bodyText,
+        occurrence: episodeId,
+      },
+    ]);
+  } catch (error) {
+    prepared = pendingWriterVectors(assertOriginal, String(error));
   }
-
-  if (model && bodyText.trim() && !modelMismatch) {
+  try {
     try {
-      const arr = await embedBatch(model, [bodyText]);
-      const first = arr[0];
-      if (first && vecDim !== null && first.length === vecDim) {
-        vec = first;
-        modelId = model.modelId;
-      } else {
-        getLogger().warn(
-          { projectId, episodeId, expected: vecDim, got: first?.length ?? 0, model: model.modelId },
-          'chapter summary reindex: embedding dim mismatch - FTS-only',
+      const vec = prepared.vectors?.[0] ?? null;
+      const modelId = prepared.modelId;
+      // 4. 单 WAL 事务：closure_entry upsert（触发器同步 FTS）+ entry_vec delete-then-insert。
+      db.transaction(() => {
+        prepared.assertCurrent();
+        assertOriginal();
+        if (JSON.stringify(readProjection()) !== projectionSnapshot) return;
+        if (!prepared.vectors && existing?.content_hash === hash) {
+          db.prepare(
+            'UPDATE closure_entry SET entry_type=?,name=?,body_text=?,summary_text=? WHERE project_id=? AND entry_id=? AND source_kind=?',
+          ).run(
+            CHAPTER_SUMMARY_SOURCE_KIND,
+            name,
+            bodyText,
+            truncateSynopsisForSummary(record.summary.synopsis),
+            projectId,
+            entryId,
+            CHAPTER_SUMMARY_SOURCE_KIND,
+          );
+          prepared.publish(hash);
+          return;
+        }
+
+        db.prepare(
+          `INSERT INTO closure_entry
+             (entry_id, project_id, entry_type, source_kind, name, body_text, visibility, status,
+              summary_text, content_hash, model, dim, updated_at)
+           VALUES (?,?,?,?,?,?,?,?,?,?,?,?,datetime('now'))
+           ON CONFLICT(entry_id) DO UPDATE SET
+             entry_type=excluded.entry_type,
+             source_kind=excluded.source_kind,
+             name=excluded.name,
+             body_text=excluded.body_text,
+             summary_text=excluded.summary_text,
+             content_hash=excluded.content_hash,
+             model=excluded.model,
+             dim=excluded.dim,
+             updated_at=datetime('now')`,
+        ).run(
+          entryId,
+          projectId,
+          CHAPTER_SUMMARY_SOURCE_KIND, // entry_type = 'chapter_summary'（来源即类型，design §3）
+          CHAPTER_SUMMARY_SOURCE_KIND,
+          name,
+          bodyText,
+          'known',
+          null, // 摘要行无卡状态（closure_entry.status NULL；vec 侧 '' sentinel）
+          truncateSynopsisForSummary(record.summary.synopsis),
+          vec ? hash : null, // pending_embed：向量落齐才写 hash
+          modelId,
+          vec ? vec.length : null,
         );
+
+        prepared.publish(hash);
+      })();
+    } finally {
+      prepared.dispose();
+    }
+
+    // 5. synopsis 联动：该章 chunk 重索引（hash 幂等——组料含 synopsis，梗概未变零重嵌）。
+    //    必须在 prepared.dispose() 释放外层向量写租约之后执行，避免同线程重入 prepareWriterVectors 死锁。
+    try {
+      const chapterId = await resolveChapterIdForEpisodeInProject(projectDir, episodeId);
+      if (chapterId !== undefined) {
+        await reindexChapter(projectId, projectDir, chapterId, {
+          resolveModel: deps.resolveModel,
+          embedBatch: deps.embedBatch,
+          force: deps.force,
+        });
       }
     } catch (err) {
       getLogger().warn(
         { err: err instanceof Error ? err.message : String(err), projectId, episodeId },
-        'chapter summary reindex: embed failed - FTS-only',
+        'chapter summary reindex: synopsis-linked chunk reindex failed - watcher/backfill will reconcile',
       );
     }
-  }
-
-  // 4. 单 WAL 事务：closure_entry upsert（触发器同步 FTS）+ entry_vec delete-then-insert。
-  db.transaction(() => {
-    db.prepare(
-      `INSERT INTO closure_entry
-         (entry_id, project_id, entry_type, source_kind, name, body_text, visibility, status,
-          summary_text, content_hash, model, dim, updated_at)
-       VALUES (?,?,?,?,?,?,?,?,?,?,?,?,datetime('now'))
-       ON CONFLICT(entry_id) DO UPDATE SET
-         entry_type=excluded.entry_type,
-         source_kind=excluded.source_kind,
-         name=excluded.name,
-         body_text=excluded.body_text,
-         summary_text=excluded.summary_text,
-         content_hash=excluded.content_hash,
-         model=excluded.model,
-         dim=excluded.dim,
-         updated_at=datetime('now')`,
-    ).run(
-      entryId,
-      projectId,
-      CHAPTER_SUMMARY_SOURCE_KIND, // entry_type = 'chapter_summary'（来源即类型，design §3）
-      CHAPTER_SUMMARY_SOURCE_KIND,
-      name,
-      bodyText,
-      'known',
-      null, // 摘要行无卡状态（closure_entry.status NULL；vec 侧 '' sentinel）
-      truncateSynopsisForSummary(record.summary.synopsis),
-      vec ? hash : null, // pending_embed：向量落齐才写 hash
-      modelId,
-      vec ? vec.length : null,
-    );
-
-    if (isSqliteVecAvailable()) {
-      db.prepare('DELETE FROM entry_vec WHERE entry_id=?').run(entryId);
-      if (vec) {
-        // CR-005 metadata：status ''（closure_entry 侧 NULL 的 sentinel）+ visibility 'known'。
-        db.prepare(
-          `INSERT INTO entry_vec
-             (vector_id, project_id, entry_id, entry_type, source_kind, vector_kind, status, visibility, embedding)
-           VALUES (?,?,?,?,?,?,?,?,?)`,
-        ).run(`${entryId}#body`, projectId, entryId, CHAPTER_SUMMARY_SOURCE_KIND, CHAPTER_SUMMARY_SOURCE_KIND, 'body', '', 'known', floatArrayToBuffer(vec));
-      }
-    }
-  })();
-
-  // 5. synopsis 联动：该章 chunk 重索引（hash 幂等——组料含 synopsis，梗概未变零重嵌）。
-  try {
-    const chapterId = await resolveChapterIdForEpisodeInProject(projectDir, episodeId);
-    if (chapterId !== undefined) {
-      await reindexChapter(projectId, projectDir, chapterId, {
-        resolveModel: deps.resolveModel,
-        embedBatch: deps.embedBatch,
-        force: deps.force,
-      });
-    }
-  } catch (err) {
-    getLogger().warn(
-      { err: err instanceof Error ? err.message : String(err), projectId, episodeId },
-      'chapter summary reindex: synopsis-linked chunk reindex failed - watcher/backfill will reconcile',
-    );
+  } finally {
+    // outer guard retained for symmetry; inner finally already disposed `prepared`.
   }
 }
 
@@ -289,7 +286,9 @@ export async function reindexChapterSummaryEntry(
 export function pruneOrphanChapterSummaryEntries(projectId: string): number {
   const db = getDb();
   const rows = db
-    .prepare("SELECT entry_id FROM closure_entry WHERE project_id=? AND source_kind='chapter_summary'")
+    .prepare(
+      "SELECT entry_id FROM closure_entry WHERE project_id=? AND source_kind='chapter_summary'",
+    )
     .all(projectId) as Array<{ entry_id: string }>;
   if (rows.length === 0) return 0;
 
@@ -305,7 +304,7 @@ export function pruneOrphanChapterSummaryEntries(projectId: string): number {
   let pruned = 0;
   db.transaction(() => {
     const delEntry = db.prepare('DELETE FROM closure_entry WHERE entry_id=?');
-    const delVec = db.prepare('DELETE FROM entry_vec WHERE entry_id=?');
+
     for (const { entry_id } of rows) {
       // entry_id = `${projectId}:${episodeId}#summary`——projectId 5 位无 ':'，slice 安全
       //（mirror setting_md orphan 惯例）。
@@ -314,7 +313,7 @@ export function pruneOrphanChapterSummaryEntries(projectId: string): number {
       const episodeId = rest.slice(0, -suffix.length);
       if (episodeId.length === 0 || live.has(episodeId)) continue;
       delEntry.run(entry_id);
-      if (isSqliteVecAvailable()) delVec.run(entry_id);
+
       pruned++;
     }
   })();

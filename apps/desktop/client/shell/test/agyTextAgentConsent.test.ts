@@ -1,45 +1,75 @@
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { AgyTextAgentFileState } from '@orison/shared-contracts';
 import {
+  AGY_GLOBAL_AGENTS_ROOT_SEGMENTS,
   CLOSURE_TEXT_AGENT,
   CLOSURE_TEXT_AGENT_LAYOUT,
   closureAgentContentHash,
   renderAgentMarkdown,
-} from '@orison/model-protocols';
+} from '@closure/model-protocols';
 
 const { warn } = vi.hoisted(() => ({ warn: vi.fn() }));
 
 // CR-5：consent 损坏 warn 单次旗断言面（logger 整体 mock——本文件其余路径零日志消费）。
 vi.mock('../main/logger', () => ({ getLogger: () => ({ warn, info: vi.fn() }) }));
 
+// CR stat-read 竞态（P16）：fd 读路径取证——partial mock `node:fs` 只在 readSync /
+// readFileSync 两个调用面记录（真 fs 其余全通过，mirror fileHandlersTraversalFaults
+// 先例）。迁移的读路径必须走「open→fstat→readSync 同 fd」形态（读量以 open 时点大小
+// 为上界），readFileSync 对 agent.md 零调用 = 旧「无上限整读」形态不复存在。
+const { fdReadCalls, readFileSyncPaths } = vi.hoisted(() => ({
+  fdReadCalls: [] as Array<{ length: number }>,
+  readFileSyncPaths: [] as string[],
+}));
+vi.mock('node:fs', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('node:fs')>();
+  return {
+    ...actual,
+    readSync: ((...args: unknown[]) => {
+      fdReadCalls.push({ length: Number(args[3]) });
+      return (actual.readSync as unknown as (...a: unknown[]) => number)(...args);
+    }) as typeof actual.readSync,
+    readFileSync: ((...args: unknown[]) => {
+      readFileSyncPaths.push(String(args[0]));
+      return (actual.readFileSync as unknown as (...a: unknown[]) => unknown)(...args);
+    }) as typeof actual.readFileSync,
+  };
+});
+
 import {
   __resetTextAgentConsentCorruptWarnForTest,
   buildTextAgentStatusView,
   createAgyTextAgentConsentStore,
   detectAgentNameShadowing,
-  detectTextAgentNameShadowing,
   defaultTextAgentConsentFilePath,
+  legacyGlobalTextAgentFilePath,
+  migrateLegacyGlobalTextAgent,
   parseAgentFrontmatterName,
-  reconcileTextAgentAtStartup,
-  removeTextAgentFileIfOurs,
-  resolveTextAgentFileState,
   textAgentConsentEnabled,
-  textAgentFilePath,
-  writeTextAgentFile,
   type AgyTextAgentConsentStore,
 } from '../main/ipc/agyTextAgentConsent';
 import { rmBestEffort } from './rmBestEffort';
+import { resolveClosureConfigDir } from '../main/bootstrap/closureUserDirs';
 
-// ── 09-19 CLI 白名单 W3：文本 Agent 同意存储 + 真实全局文件生命周期原语测试 ──
+// ── 09-25 工作区通道切换：文本 Agent 同意存储 + 一次性迁移 + 桥侧遮蔽扫描测试 ──
 //
-// 全部落 temp 根（红线：零真实 ~/.gemini / ~/.orison 写）。覆盖：store 翻转语义
-//（无记录 = 默认开启）、损坏保守化（CR-5：坏文件 → 'corrupt' 视同 declined + warn 一次）、
-// 文件四态转换、写/删红线（foreign 拒写拒删 + CR-6 'wx' 独占创建）、启动对账全分支、
-// frontmatter name 遮蔽三例（无遮蔽 / 有遮蔽 / 解析容错——装机探针定谳③）+ CR-2 泛化
-//（text/bridge 双名 + symlink 目录 + 大小帽）。
+// 全部落 temp 根（红线：零真实 ~/.gemini / ~/.orison 写）。覆盖：store 翻转语义（无记录
+// = 默认开启）、损坏保守化（CR-5：坏文件 → 'corrupt' 视同 declined + warn 一次）、
+// 迁移分支（我方遗留删除 + 空目录回收 / 外来不动 / 缺失静默幂等 / 超大帽 / fd 稳定读
+// 取证）、frontmatter name 遮蔽（F-01 守门：我方遗留全局 text 文件不算桥遮蔽 + CR-2
+// 泛化双名/symlink/大小帽）。旧全局通道面（文件四态 / 启动对账 / wx 写入 / removeIfOurs /
+// text 薄封装）测试已随通道退役删除。
 
 let realHome: string;
 let consentDir: string;
@@ -60,21 +90,19 @@ function makeStore(): AgyTextAgentConsentStore {
   return createAgyTextAgentConsentStore({ filePath: path.join(consentDir, 'consent.json') });
 }
 
-function agentFile(): string {
-  return textAgentFilePath(realHome);
+/**
+ * α 时代全局注入文件落点（消费生产单源 helper——CR P7 路径单源，测试侧禁手拼副本）。
+ */
+function legacyGlobalFile(home: string = realHome): string {
+  return legacyGlobalTextAgentFilePath(home);
 }
 
-/**
- * stale 化：把尾标记 hash 换成旧版本值——W1 陈旧语义 = 标记 hash（**版本身份**，记录
- * 写入时的内容版本）≠ 当前生成器输出 hash；对现版本文件就地篡改正文不在陈旧检测面内
- *（版本身份比对，无需剥离重算——agents.ts 定谳语义）。
- */
-function staleify(): void {
-  const lines = readFileSync(agentFile(), 'utf8').split('\n');
-  const idx = lines.findIndex((l) => l.startsWith('<!-- closure-agent-content-v1:'));
-  expect(idx).toBeGreaterThanOrEqual(0);
-  lines[idx] = '<!-- closure-agent-content-v1:000000000000 -->';
-  writeFileSync(agentFile(), lines.join('\n'), 'utf8');
+/** 布景：把「我方遗留文件」落进全局路径（真 renderAgentMarkdown 产物——含 Closure 尾标记）。 */
+function placeLegacyOurs(): string {
+  const file = legacyGlobalFile();
+  mkdirSync(path.dirname(file), { recursive: true });
+  writeFileSync(file, renderAgentMarkdown(CLOSURE_TEXT_AGENT), 'utf8');
+  return file;
 }
 
 describe('同意存储（仅记显式 declined；无记录 = 默认开启）', () => {
@@ -118,121 +146,115 @@ describe('同意存储（仅记显式 declined；无记录 = 默认开启）', (
     expect(String(firstArg?.file)).toContain('consent.json');
   });
 
-  it('路径单源：defaultTextAgentConsentFilePath = ~/.orison/agy-text-agent/consent.json', () => {
-    expect(defaultTextAgentConsentFilePath('/h')).toBe(path.join('/h', '.orison', 'agy-text-agent', 'consent.json'));
+  it('路径单源：defaultTextAgentConsentFilePath = <configDir>/agy-text-agent/consent.json', () => {
+    expect(defaultTextAgentConsentFilePath('/h')).toBe(
+      path.join(resolveClosureConfigDir({ homedir: '/h' }), 'agy-text-agent', 'consent.json'),
+    );
   });
 });
 
-describe('文件四态（current/stale/foreign/missing）', () => {
-  const markdown = renderAgentMarkdown(CLOSURE_TEXT_AGENT);
+describe('一次性迁移（migrateLegacyGlobalTextAgent——α 遗留全局文件清理）', () => {
+  const logs = () => {
+    const info: string[] = [];
+    const warnLog: string[] = [];
+    migrateLegacyGlobalTextAgent({
+      realHome,
+      info: (m) => info.push(m),
+      warn: (m) => warnLog.push(m),
+    });
+    return { info: info.join('\n'), warn: warnLog.join('\n') };
+  };
 
-  it('missing → 写入后 current（hash 一致）→ stale 化后 stale → 外来文本 foreign', () => {
-    expect(resolveTextAgentFileState({ realHome, expectedMarkdown: markdown })).toBe('missing');
-
-    expect(writeTextAgentFile({ realHome, markdown })).toEqual({ ok: true });
-    expect(resolveTextAgentFileState({ realHome, expectedMarkdown: markdown })).toBe('current');
-
-    staleify();
-    expect(resolveTextAgentFileState({ realHome, expectedMarkdown: markdown })).toBe('stale');
-
-    writeFileSync(agentFile(), '# 用户自己的 agent\n随便写的内容\n', 'utf8');
-    expect(resolveTextAgentFileState({ realHome, expectedMarkdown: markdown })).toBe('foreign');
+  it('我方遗留（真 render 产物，含 Closure 尾标记）→ 删除 + info 一行（含路径）', () => {
+    const file = placeLegacyOurs();
+    const out = logs();
+    expect(existsSync(file)).toBe(false);
+    expect(out.info).toContain('已清理旧版全局注入文件');
+    expect(out.info).toContain(file);
+    expect(out.warn).toBe('');
   });
 
-  it('写红线：foreign 压住 → foreign-conflict 拒写（文件内容不变）；current/stale 可覆写更新', () => {
-    expect(writeTextAgentFile({ realHome, markdown })).toEqual({ ok: true });
-
-    writeFileSync(agentFile(), '外来内容\n', 'utf8');
-    const before = readFileSync(agentFile(), 'utf8');
-    const refused = writeTextAgentFile({ realHome, markdown });
-    expect(refused).toEqual({ ok: false, error: 'foreign-conflict' });
-    expect(readFileSync(agentFile(), 'utf8')).toBe(before);
-
-    // 恢复我方文件（先移走外来占位——writeTextAgentFile 对外来路径按设计拒写）后：
-    // stale 态可被最新内容覆写（启动对账更新语义）。
-    rmSync(agentFile(), { force: true });
-    writeTextAgentFile({ realHome, markdown });
-    staleify();
-    expect(resolveTextAgentFileState({ realHome, expectedMarkdown: markdown })).toBe('stale');
-    expect(writeTextAgentFile({ realHome, markdown })).toEqual({ ok: true });
-    expect(resolveTextAgentFileState({ realHome, expectedMarkdown: markdown })).toBe('current');
+  it('P5 空目录回收：我方遗留删除后 `<布局段>/` 空目录一并消失（PRD「目录删除」兑现）', () => {
+    const file = placeLegacyOurs();
+    const layoutDir = path.dirname(file);
+    expect(existsSync(layoutDir)).toBe(true);
+    const out = logs();
+    expect(existsSync(file)).toBe(false);
+    expect(existsSync(layoutDir)).toBe(false); // 空目录 rmdir 回收
+    expect(out.info).toContain('已清理');
+    expect(out.warn).toBe('');
   });
 
-  it('删红线：current 删除返回 true；missing/foreign 返回 false 且外来文件绝不动', () => {
-    expect(removeTextAgentFileIfOurs(realHome)).toBe(false); // missing
-
-    writeTextAgentFile({ realHome, markdown });
-    expect(removeTextAgentFileIfOurs(realHome)).toBe(true);
-    expect(existsSync(agentFile())).toBe(false);
-
-    mkdirSync(path.dirname(agentFile()), { recursive: true });
-    writeFileSync(agentFile(), '用户自己的文件\n', 'utf8');
-    expect(removeTextAgentFileIfOurs(realHome)).toBe(false); // foreign 绝不动
-    expect(existsSync(agentFile())).toBe(true);
-    expect(readFileSync(agentFile(), 'utf8')).toBe('用户自己的文件\n');
-    rmSync(agentFile(), { force: true });
+  it('P5 目录含外来文件 → agent.md 删、目录保留（ENOTEMPTY 静默留——绝不递归清）', () => {
+    const file = placeLegacyOurs();
+    const layoutDir = path.dirname(file);
+    const sibling = path.join(layoutDir, 'notes.md');
+    writeFileSync(sibling, '用户放在我方旧目录里的文件\n', 'utf8');
+    const out = logs();
+    expect(existsSync(file)).toBe(false);
+    expect(readFileSync(sibling, 'utf8')).toBe('用户放在我方旧目录里的文件\n');
+    expect(existsSync(layoutDir)).toBe(true); // 非空目录保留
+    expect(out.info).toContain('已清理');
+    expect(out.warn).toBe('');
   });
 
-  it('CR-7 大小帽：>1MB 文件（即便带 Closure 标记）不读即判 foreign（防巨型文件同步读卡主进程）', () => {
-    mkdirSync(path.dirname(agentFile()), { recursive: true });
-    // 带合法尾标记的巨物——形态上「像我方」，但 >1MB 绝不可能是本 task 产物。
-    writeFileSync(agentFile(), `${markdown}${'# pad\n'.repeat(200 * 1024)}`, 'utf8');
-    expect(resolveTextAgentFileState({ realHome, expectedMarkdown: markdown })).toBe('foreign');
-  });
-});
-
-describe('启动对账（reconcileTextAgentAtStartup 全分支）', () => {
-  const markdown = renderAgentMarkdown(CLOSURE_TEXT_AGENT);
-
-  function reconcile(enabled: boolean, log: string[] = []): AgyTextAgentFileState {
-    return reconcileTextAgentAtStartup({ realHome, markdown, enabled, log: (m) => log.push(m) });
-  }
-
-  it('enabled + missing → 写最新（态转 current）+ 「已注入」日志行', () => {
-    const log: string[] = [];
-    expect(reconcile(true, log)).toBe('current');
-    expect(resolveTextAgentFileState({ realHome, expectedMarkdown: markdown })).toBe('current');
-    expect(log.join('\n')).toContain('已注入');
+  it('P16 fd 稳定读取证：读路径走 readSync（帽内长度、单次），agent.md 零 readFileSync（旧无上限整读形态不复存在）', () => {
+    const file = placeLegacyOurs();
+    const size = statSync(file).size;
+    fdReadCalls.length = 0;
+    readFileSyncPaths.length = 0;
+    const out = logs();
+    expect(out.info).toContain('已清理');
+    // 读路径 = open→fstat→readSync 同 fd 形态：恰一次、长度 = fstat 大小（读量以 open
+    // 时点为上界——stat 与 read 之间被增长不再造成无上限同步读）。
+    expect(fdReadCalls).toHaveLength(1);
+    expect(fdReadCalls[0]!.length).toBe(size);
+    expect(readFileSyncPaths.filter((p) => p.includes('agent.md'))).toHaveLength(0);
   });
 
-  it('enabled + stale → 重写最新（态转 current）+ 「已更新」日志行', () => {
-    writeTextAgentFile({ realHome, markdown });
-    staleify();
-    const log: string[] = [];
-    expect(reconcile(true, log)).toBe('current');
-    expect(resolveTextAgentFileState({ realHome, expectedMarkdown: markdown })).toBe('current');
-    expect(log.join('\n')).toContain('已更新至当前版本');
+  it('外来同名（无 Closure 尾标记）→ 不动 + warn 一行；我方目录内其余文件不递归清', () => {
+    const file = legacyGlobalFile();
+    mkdirSync(path.dirname(file), { recursive: true });
+    writeFileSync(file, '用户自己的同名文件\n', 'utf8');
+    const sibling = path.join(path.dirname(file), 'notes.md');
+    writeFileSync(sibling, '同目录他物\n', 'utf8');
+    const out = logs();
+    expect(readFileSync(file, 'utf8')).toBe('用户自己的同名文件\n');
+    expect(readFileSync(sibling, 'utf8')).toBe('同目录他物\n');
+    expect(out.warn).toContain('外来同名');
+    expect(out.info).toBe('');
   });
 
-  it('enabled + current → 不改写 + 「版本一致」日志行', () => {
-    writeTextAgentFile({ realHome, markdown });
-    const before = readFileSync(agentFile(), 'utf8');
-    const log: string[] = [];
-    expect(reconcile(true, log)).toBe('current');
-    expect(readFileSync(agentFile(), 'utf8')).toBe(before);
-    expect(log.join('\n')).toContain('版本一致');
+  it('缺失 → 静默（零日志零动作）；迁移后二次启动幂等（零动作零刷屏）', () => {
+    expect(logs().info).toBe('');
+    expect(logs().warn).toBe('');
+
+    placeLegacyOurs();
+    expect(logs().info).toContain('已清理');
+    // 二次启动：文件已删 → 缺失分支，零日志。
+    const second = logs();
+    expect(second.info).toBe('');
+    expect(second.warn).toBe('');
+    expect(existsSync(legacyGlobalFile())).toBe(false);
   });
 
-  it('enabled + foreign → 不动（绝不覆盖）+ 「跳过注入」呈报行；遮蔽警示不阻断我方文件维护', () => {
-    mkdirSync(path.dirname(agentFile()), { recursive: true });
-    writeFileSync(agentFile(), '外来压住的文件\n', 'utf8');
-    const log: string[] = [];
-    expect(reconcile(true, log)).toBe('foreign');
-    expect(readFileSync(agentFile(), 'utf8')).toBe('外来压住的文件\n');
-    expect(log.join('\n')).toContain('跳过注入');
-  });
-
-  it('disabled（declined / 无 CLI key）→ 不写不刷屏（missing 保持 missing）', () => {
-    const log: string[] = [];
-    expect(reconcile(false, log)).toBe('missing');
-    expect(existsSync(agentFile())).toBe(false);
-    expect(log).toHaveLength(0);
+  it('CR-7 大小帽：>1MB 文件（即便带 Closure 标记）不读即按外来处置——不动 + warn', () => {
+    const file = legacyGlobalFile();
+    mkdirSync(path.dirname(file), { recursive: true });
+    writeFileSync(
+      file,
+      `${renderAgentMarkdown(CLOSURE_TEXT_AGENT)}${'# pad\n'.repeat(200 * 1024)}`,
+      'utf8',
+    );
+    const out = logs();
+    expect(existsSync(file)).toBe(true);
+    expect(out.warn).toContain('超大文件');
+    expect(out.info).toBe('');
   });
 });
 
-describe('frontmatter name 遮蔽检测（装机探针定谳③）', () => {
-  const markdown = renderAgentMarkdown(CLOSURE_TEXT_AGENT);
-  const agentsRoot = () => path.join(realHome, '.gemini', 'config', 'agents');
+describe('frontmatter name 遮蔽检测（装机探针定谳③；泛化版——桥车道消费）', () => {
+  const agentsRoot = () => path.join(realHome, ...AGY_GLOBAL_AGENTS_ROOT_SEGMENTS);
 
   function placeForeign(dir: string, content: string): string {
     const file = path.join(agentsRoot(), dir, 'agent.md');
@@ -241,48 +263,66 @@ describe('frontmatter name 遮蔽检测（装机探针定谳③）', () => {
     return file;
   }
 
-  it('无遮蔽：agents 根不存在 / 只有我方目录 / 同名文件在我方目录自身 → []', () => {
-    expect(detectTextAgentNameShadowing(realHome)).toEqual([]);
-
-    writeTextAgentFile({ realHome, markdown }); // 我方 closure-text/agent.md
-    expect(detectTextAgentNameShadowing(realHome)).toEqual([]);
-
-    // 我方目录内的「重名」即我方文件本身——路径排除，不算遮蔽。
-    expect(parseAgentFrontmatterName(readFileSync(agentFile(), 'utf8'))).toBe(CLOSURE_TEXT_AGENT_LAYOUT.agentName);
+  it('F-01 守门（改写保活）：我方遗留全局 closure-text 不算桥遮蔽——ownFiles inline 路径排除', () => {
+    // 布景：迁移清理前用户 home 仍有我方遗留文件（真 render 产物，frontmatter name =
+    // closure-text）。桥扫描名单含 text 名（agyBridge prepareBridgeHome 双名）——排除行
+    // 若失效，桥会话会被 typed 阻断（误判我方遗留为遮蔽）。
+    const file = placeLegacyOurs();
+    expect(parseAgentFrontmatterName(readFileSync(file, 'utf8'))).toBe(
+      CLOSURE_TEXT_AGENT_LAYOUT.agentName,
+    );
+    expect(
+      detectAgentNameShadowing(realHome, [CLOSURE_TEXT_AGENT_LAYOUT.agentName, 'closure-bridge']),
+    ).toEqual([]);
+    // 我方 bridge 布局路径同样排除（self 不算撞名）。
+    const ourBridge = path.join(agentsRoot(), 'closure-bridge', 'agent.md');
+    mkdirSync(path.dirname(ourBridge), { recursive: true });
+    writeFileSync(ourBridge, '---\nname: closure-bridge\n---\n正文\n', 'utf8');
+    expect(
+      detectAgentNameShadowing(realHome, [CLOSURE_TEXT_AGENT_LAYOUT.agentName, 'closure-bridge']),
+    ).toEqual([]);
   });
 
   it('有遮蔽：外来目录同 frontmatter name → 记外来路径（我方目录排除；多目录全收）', () => {
-    const foreignA = placeForeign('other-dir', '---\nname: closure-text\ndescription: x\n---\n正文\n');
-    const foreignB = placeForeign('another', '---\nname: "closure-text"\ndescription: y\n---\n正文\n'); // 围引号同值
+    const foreignA = placeForeign(
+      'other-dir',
+      '---\nname: closure-text\ndescription: x\n---\n正文\n',
+    );
+    const foreignB = placeForeign(
+      'another',
+      '---\nname: "closure-text"\ndescription: y\n---\n正文\n',
+    ); // 围引号同值
     placeForeign('benign', '---\nname: something-else\ndescription: z\n---\n正文\n');
-    expect(detectTextAgentNameShadowing(realHome)).toEqual([foreignA, foreignB].sort());
+    expect(detectAgentNameShadowing(realHome, [CLOSURE_TEXT_AGENT_LAYOUT.agentName])).toEqual(
+      [foreignA, foreignB].sort(),
+    );
   });
 
   it('解析容错：坏 frontmatter（无围栏/无 name/坏形态）跳过不炸；嵌套目录一层扫描不深入', () => {
     placeForeign('bad1', '没有 frontmatter 的普通 markdown');
     placeForeign('bad2', '---\ndescription: 有围栏无 name\n---\n正文\n');
     placeForeign('bad3', '---\nname 值奇怪\n---\n正文\n');
-    expect(detectTextAgentNameShadowing(realHome)).toEqual([]);
+    expect(detectAgentNameShadowing(realHome, [CLOSURE_TEXT_AGENT_LAYOUT.agentName])).toEqual([]);
 
     // 嵌套（nested/deep/agent.md）不入扫描面（1.2.2 不发现——无遮蔽可能）。
     const deep = path.join(agentsRoot(), 'nested', 'deep');
     mkdirSync(deep, { recursive: true });
     writeFileSync(path.join(deep, 'agent.md'), '---\nname: closure-text\n---\n正文\n', 'utf8');
-    expect(detectTextAgentNameShadowing(realHome)).toEqual([]);
+    expect(detectAgentNameShadowing(realHome, [CLOSURE_TEXT_AGENT_LAYOUT.agentName])).toEqual([]);
   });
 
   it('解析器直测：剥围引号 + CRLF 容错；无 name → undefined', () => {
     expect(parseAgentFrontmatterName('---\nname: closure-text\n---\n')).toBe('closure-text');
-    expect(parseAgentFrontmatterName('---\r\nname: "closure-text"\r\n---\r\n')).toBe('closure-text');
+    expect(parseAgentFrontmatterName('---\r\nname: "closure-text"\r\n---\r\n')).toBe(
+      'closure-text',
+    );
     expect(parseAgentFrontmatterName("---\nname: 'quoted'\n---\n")).toBe('quoted');
     expect(parseAgentFrontmatterName('---\ndescription: no name\n---\n')).toBeUndefined();
     expect(parseAgentFrontmatterName('plain text')).toBeUndefined();
     expect(parseAgentFrontmatterName('---\n未闭合')).toBeUndefined();
   });
 
-  // ── CR-2 泛化面：text/bridge 双名 + symlink 目录 + 大小帽 ──
-
-  it('CR-2 泛化：detectAgentNameShadowing 双名命中（text 或 bridge 名都收）；我方两布局路径恒排除', () => {
+  it('CR-2 泛化：detectAgentNameShadowing 双名命中（text 或 bridge 名都收）', () => {
     const bridgeHit = placeForeign('shadow-bridge', '---\nname: closure-bridge\n---\n正文\n');
     const textHit = placeForeign('shadow-text', '---\nname: closure-text\n---\n正文\n');
     placeForeign('benign', '---\nname: other\n---\n正文\n');
@@ -291,14 +331,6 @@ describe('frontmatter name 遮蔽检测（装机探针定谳③）', () => {
       'closure-bridge',
     ]);
     expect(hits).toEqual([bridgeHit, textHit].sort());
-
-    // 我方两布局规范路径（text/bridge）self 不算撞名：把同名文件放进我方目录段。
-    const ourBridge = path.join(agentsRoot(), 'closure-bridge', 'agent.md');
-    mkdirSync(path.dirname(ourBridge), { recursive: true });
-    writeFileSync(ourBridge, '---\nname: closure-bridge\n---\n正文\n', 'utf8');
-    expect(
-      detectAgentNameShadowing(realHome, [CLOSURE_TEXT_AGENT_LAYOUT.agentName, 'closure-bridge']),
-    ).toEqual([bridgeHit, textHit].sort());
   });
 
   it('CR-2 symlink 目录跟进：agents 根下的符号链接目录装同名 agent → 命中（断链/文件链接跳过）', () => {
@@ -315,59 +347,54 @@ describe('frontmatter name 遮蔽检测（装机探针定谳③）', () => {
       //（mirror materialIpc.test.ts junction 先例；判定逻辑为纯 statSync 跟进）。
       return;
     }
-    const hits = detectTextAgentNameShadowing(realHome);
+    const hits = detectAgentNameShadowing(realHome, [CLOSURE_TEXT_AGENT_LAYOUT.agentName]);
     expect(hits).toHaveLength(1);
     expect(hits[0]).toBe(path.join(link, 'agent.md'));
 
     // 断链目录：跳过不炸。
     rmSync(realDir, { recursive: true, force: true });
-    expect(detectTextAgentNameShadowing(realHome)).toEqual([]);
+    expect(detectAgentNameShadowing(realHome, [CLOSURE_TEXT_AGENT_LAYOUT.agentName])).toEqual([]);
   });
 
   it('CR-7 大小帽：>1MB 同名 agent.md 跳过不读（不判遮蔽、不卡主进程）', () => {
     placeForeign('huge', `---\nname: closure-text\n---\n${'# pad\n'.repeat(200 * 1024)}`);
-    expect(detectTextAgentNameShadowing(realHome)).toEqual([]);
+    expect(detectAgentNameShadowing(realHome, [CLOSURE_TEXT_AGENT_LAYOUT.agentName])).toEqual([]);
   });
 });
 
-describe('状态读面（buildTextAgentStatusView）', () => {
-  it('enabled = 无 declined；cliKeyPresent 透传；四态 + 遮蔽 + 路径齐备', () => {
-    writeTextAgentFile({ realHome, markdown: renderAgentMarkdown(CLOSURE_TEXT_AGENT) });
-    placeForeignShadow();
+describe('状态读面（buildTextAgentStatusView——工作区通道瘦身形态）', () => {
+  it('enabled = 无 declined；cliKeyPresent 透传；consentFilePath 在位；无文件态/遮蔽/路径字段', () => {
+    const consentFile = path.join(consentDir, 'consent.json');
     const view = buildTextAgentStatusView({
       declined: false,
       cliKeyPresent: true,
-      realHome,
-      consentFilePath: path.join(consentDir, 'consent.json'),
+      consentFilePath: consentFile,
     });
-    expect(view.enabled).toBe(true);
-    expect(view.cliKeyPresent).toBe(true);
-    expect(view.fileState).toBe('current');
-    expect(view.shadowedBy).toEqual([shadowPath()]);
-    expect(view.agentFilePath).toBe(agentFile());
+    expect(view).toEqual({
+      enabled: true,
+      cliKeyPresent: true,
+      consentFilePath: consentFile,
+    });
 
     const declinedView = buildTextAgentStatusView({
       declined: true,
       cliKeyPresent: false,
-      realHome,
-      consentFilePath: path.join(consentDir, 'consent.json'),
+      consentFilePath: consentFile,
     });
-    expect(declinedView.enabled).toBe(false);
-    expect(declinedView.cliKeyPresent).toBe(false);
+    expect(declinedView).toEqual({
+      enabled: false,
+      cliKeyPresent: false,
+      consentFilePath: consentFile,
+    });
   });
-
-  const shadowDir = () => path.join(realHome, '.gemini', 'config', 'agents', 'shadowy');
-  const shadowPath = () => path.join(shadowDir(), 'agent.md');
-  function placeForeignShadow(): void {
-    mkdirSync(shadowDir(), { recursive: true });
-    writeFileSync(shadowPath(), '---\nname: closure-text\n---\n正文\n', 'utf8');
-  }
 });
 
 describe('fixture 自检（W1 语义单源锚）', () => {
   it('激活值与布局目录同源（探针定谳：激活 = frontmatter name 精确匹配）', () => {
     expect(CLOSURE_TEXT_AGENT_LAYOUT.agentName).toBe('closure-text');
     expect(CLOSURE_TEXT_AGENT.name).toBe(CLOSURE_TEXT_AGENT_LAYOUT.agentName);
-    expect(closureAgentContentHash(renderAgentMarkdown(CLOSURE_TEXT_AGENT))).toMatch(/^[0-9a-f]{12}$/);
+    expect(closureAgentContentHash(renderAgentMarkdown(CLOSURE_TEXT_AGENT))).toMatch(
+      /^[0-9a-f]{12}$/,
+    );
   });
 });

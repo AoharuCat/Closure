@@ -54,12 +54,14 @@ function emitRelay(progress: unknown): void {
 beforeEach(() => {
   relayListeners = [];
   offRelay = vi.fn();
-  (window as any).orisonDesktop = {
-    abortAgentRun: vi.fn(),
-    onImageRelayProgress: vi.fn((cb: RelayCallback) => {
-      relayListeners.push(cb);
-      return offRelay;
-    }),
+  (window as any).closureDesktop = {
+    agent: {
+      abortAgentRun: vi.fn(),
+      onImageRelayProgress: vi.fn((cb: RelayCallback) => {
+        relayListeners.push(cb);
+        return offRelay;
+      }),
+    },
   };
   seedStore();
 });
@@ -70,12 +72,16 @@ describe('AgentPanel 识图转述进度条（CR-003a）', () => {
   it('多图转述事件 → 显示「正在识图转述 i/N」，帧序随事件更新', () => {
     render(<AgentPanel />);
 
-    act(() => { emitRelay({ current: 1, total: 3 }); });
+    act(() => {
+      emitRelay({ current: 1, total: 3 });
+    });
     let bar = document.querySelector('.agent-relay-progress') as HTMLElement | null;
     expect(bar).not.toBeNull();
     expect(bar!.textContent).toContain('1/3');
 
-    act(() => { emitRelay({ current: 2, total: 3 }); });
+    act(() => {
+      emitRelay({ current: 2, total: 3 });
+    });
     bar = document.querySelector('.agent-relay-progress') as HTMLElement | null;
     expect(bar!.textContent).toContain('2/3');
     expect(bar!.getAttribute('role')).toBe('status');
@@ -86,11 +92,17 @@ describe('AgentPanel 识图转述进度条（CR-003a）', () => {
     try {
       render(<AgentPanel />);
 
-      act(() => { emitRelay({ current: 2, total: 2 }); });
+      act(() => {
+        emitRelay({ current: 2, total: 2 });
+      });
       expect(document.querySelector('.agent-relay-progress')).not.toBeNull();
-      act(() => { vi.advanceTimersByTime(1999); });
+      act(() => {
+        vi.advanceTimersByTime(1999);
+      });
       expect(document.querySelector('.agent-relay-progress')).not.toBeNull();
-      act(() => { vi.advanceTimersByTime(1); });
+      act(() => {
+        vi.advanceTimersByTime(1);
+      });
       expect(document.querySelector('.agent-relay-progress')).toBeNull();
     } finally {
       vi.useRealTimers();
@@ -102,13 +114,23 @@ describe('AgentPanel 识图转述进度条（CR-003a）', () => {
     try {
       render(<AgentPanel />);
 
-      act(() => { emitRelay({ current: 1, total: 2 }); });
-      act(() => { vi.advanceTimersByTime(1500); });
+      act(() => {
+        emitRelay({ current: 1, total: 2 });
+      });
+      act(() => {
+        vi.advanceTimersByTime(1500);
+      });
       // 中途帧到达：无清除计时（只有末帧设置）——中途帧后仍显示。
-      act(() => { emitRelay({ current: 2, total: 2 }); });
-      act(() => { vi.advanceTimersByTime(1500); });
+      act(() => {
+        emitRelay({ current: 2, total: 2 });
+      });
+      act(() => {
+        vi.advanceTimersByTime(1500);
+      });
       expect(document.querySelector('.agent-relay-progress')).not.toBeNull();
-      act(() => { vi.advanceTimersByTime(500); });
+      act(() => {
+        vi.advanceTimersByTime(500);
+      });
       expect(document.querySelector('.agent-relay-progress')).toBeNull();
     } finally {
       vi.useRealTimers();
@@ -118,14 +140,20 @@ describe('AgentPanel 识图转述进度条（CR-003a）', () => {
   it('畸形载荷（total≤0 / 非数字）零显示', () => {
     render(<AgentPanel />);
 
-    act(() => { emitRelay({ current: 0, total: 0 }); });
-    act(() => { emitRelay({ current: 1 }); });
-    act(() => { emitRelay(null); });
+    act(() => {
+      emitRelay({ current: 0, total: 0 });
+    });
+    act(() => {
+      emitRelay({ current: 1 });
+    });
+    act(() => {
+      emitRelay(null);
+    });
     expect(document.querySelector('.agent-relay-progress')).toBeNull();
   });
 
   it('桥无 onImageRelayProgress（旧 mock 桥/测试环境）→ 静默不炸，零显示', () => {
-    (window as any).orisonDesktop = { abortAgentRun: vi.fn() };
+    (window as any).closureDesktop = { agent: { abortAgentRun: vi.fn() } };
     render(<AgentPanel />);
 
     expect(document.querySelector('.agent-relay-progress')).toBeNull();

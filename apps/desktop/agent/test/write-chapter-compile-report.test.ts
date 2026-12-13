@@ -1,9 +1,10 @@
+import { fixtureChapterTool } from './chapterToolFixture';
 import { mkdtempSync, writeFileSync } from 'node:fs';
 import { rmBestEffort } from './rmBestEffort';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { buildCompileReport } from '@orison/shared-contracts';
+import { buildCompileReport } from '@closure/shared-contracts';
 import type { ToolContext } from '../src/types';
 import type { RunSnapshotSummary } from '../src/contracts/run';
 import type { SessionState } from '../src/types';
@@ -69,28 +70,46 @@ describe('write_chapter — compileReport L3 复杂场景文案（R2-盲1 回归
   });
 
   function writeSingleEpisodeProject(): void {
-    writeFileSync(path.join(projectPath, 'project.yaml'), JSON.stringify({
-      meta: { id: 'proj-1', name: 'demo', type: 'novel', version: 1, created_at: '2026-07-31T00:00:00Z', updated_at: '2026-07-31T00:00:00Z' },
-      creative_brief: { genre: '都市奇幻', genre_tags: ['都市'] },
-      world_setting: { premise: '灵气复苏都市' },
-      asset_cards: [],
-      scene_graph: {
-        nodes: [{ id: 's1', episodeId: 'ep1', storyTime: 0, presentationOrder: { chapter: 0, pos: 0 }, role: 'normal' }],
-        edges: [],
-        lines: [],
-      },
-      episode_outlines: [{ id: 'ep1', index: 0, title: '开篇' }],
-    }), 'utf8');
+    writeFileSync(
+      path.join(projectPath, 'project.yaml'),
+      JSON.stringify({
+        meta: {
+          id: 'proj-1',
+          name: 'demo',
+          type: 'novel',
+          version: 1,
+          created_at: '2026-07-31T00:00:00Z',
+          updated_at: '2026-07-31T00:00:00Z',
+        },
+        creative_brief: { genre: '都市奇幻', genre_tags: ['都市'] },
+        world_setting: { premise: '灵气复苏都市' },
+        asset_cards: [],
+        scene_graph: {
+          nodes: [
+            {
+              id: 's1',
+              episodeId: 'ep1',
+              storyTime: 0,
+              presentationOrder: { chapter: 0, pos: 0 },
+              role: 'normal',
+            },
+          ],
+          edges: [],
+          lines: [],
+        },
+        episode_outlines: [{ id: 'ep1', index: 0, title: '开篇' }],
+      }),
+      'utf8',
+    );
   }
 
   /** 「settings 侧膨胀 + brief 侧无可裁」的真生产报告（buildCompileReport 单源）。 */
   function buildNoTrimOverloadedReport() {
     // brief 只剩铁律段（goal）——L2 移出梯全 miss；settings 150K ≥ TH_MOVE 且移空后仍 > TH_HARD(128K)
     // → L2 档零降级动作 + overloaded=true（本条靶场景）。
-    return buildCompileReport(
-      { goal: '主角进城' },
-      [{ name: 'settings:设定目录', token_estimate: 150_000 }],
-    ).report;
+    return buildCompileReport({ goal: '主角进城' }, [
+      { name: 'settings:设定目录', token_estimate: 150_000 },
+    ]).report;
   }
 
   it('无可裁 + 膨胀报告（degraded 缺省 + overloaded=true）→ summarize 透出 → write_chapter 渲染【复杂场景信号】', async () => {
@@ -130,7 +149,7 @@ describe('write_chapter — compileReport L3 复杂场景文案（R2-盲1 回归
       draftWordCount: 2000,
       errors: [],
     });
-    const { writeChapterTool } = await import('../src/tool/write-chapter');
+    const writeChapterTool = await fixtureChapterTool();
     const result = await writeChapterTool.execute(
       { episodeId: 'ep1', chapterBrief: { goal: '抵达 B 城' } },
       ctx,
@@ -171,7 +190,7 @@ describe('write_chapter — compileReport L3 复杂场景文案（R2-盲1 回归
       draftWordCount: 2000,
       errors: [],
     });
-    const { writeChapterTool } = await import('../src/tool/write-chapter');
+    const writeChapterTool = await fixtureChapterTool();
     const result = await writeChapterTool.execute(
       { episodeId: 'ep1', chapterBrief: { goal: '抵达 B 城' } },
       ctx,

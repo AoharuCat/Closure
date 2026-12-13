@@ -3,7 +3,7 @@ import {
   serializeFeedbackPayload,
   type FeedbackArtifactKey,
   type FeedbackLedgerEntry,
-} from '@orison/shared-contracts';
+} from '@closure/shared-contracts';
 import { getDb } from './index';
 
 // ── Story 7.4 cross-chapter feedback ledger repository（design §2.2 / ADR-3 / db-repository.md）──
@@ -109,10 +109,7 @@ export function readFeedbackLedger(
  * write_chapter chain-start 读上一章三 artifact 填 feedback var 时用（Step 2 接通）。返 FeedbackLedgerEntry[]——
  * 未命中的 key 不在数组里（caller 按需取，缺则降级空串，mirror Director graceful）。
  */
-export function readEpisodeFeedback(
-  projectId: string,
-  episodeId: string,
-): FeedbackLedgerEntry[] {
+export function readEpisodeFeedback(projectId: string, episodeId: string): FeedbackLedgerEntry[] {
   const db = getDb();
   const rows = db
     .prepare(

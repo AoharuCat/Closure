@@ -27,12 +27,14 @@ describe('useToolEvents 文件对账', () => {
       openFiles: [],
       activeFilePath: null,
     } as any);
-    (window as any).orisonDesktop = {
-      onToolEvent: vi.fn((callback) => {
-        emitToolEvent = callback;
-        return vi.fn();
-      }),
-      wordCount: vi.fn(async () => 0),
+    (window as any).closureDesktop = {
+      agent: {
+        onToolEvent: vi.fn((callback) => {
+          emitToolEvent = callback;
+          return vi.fn();
+        }),
+      },
+      fs: { wordCount: vi.fn(async () => 0) },
     };
   });
 
@@ -43,7 +45,7 @@ describe('useToolEvents 文件对账', () => {
 
   it('读盘期间用户开始编辑时保留输入并标记外部冲突', async () => {
     const read = deferred<string>();
-    (window as any).orisonDesktop.readFile = vi.fn(() => read.promise);
+    (window as any).closureDesktop.fs.readFile = vi.fn(() => read.promise);
     useAppStore.getState().openFile('/p/a.md', 'a.md', 'original');
     render(<ToolEventsHarness />);
 
@@ -68,7 +70,7 @@ describe('useToolEvents 文件对账', () => {
 
   it('忽略来源项目与当前项目不一致的工具事件', async () => {
     const readFile = vi.fn(async () => 'project A disk edit');
-    (window as any).orisonDesktop.readFile = readFile;
+    (window as any).closureDesktop.fs.readFile = readFile;
     useAppStore.getState().openFile('/p/a.md', 'a.md', 'project B');
     render(<ToolEventsHarness />);
 
@@ -84,7 +86,7 @@ describe('useToolEvents 文件对账', () => {
 
   it('忽略没有来源项目的工具事件', async () => {
     const readFile = vi.fn(async () => 'unscoped disk edit');
-    (window as any).orisonDesktop.readFile = readFile;
+    (window as any).closureDesktop.fs.readFile = readFile;
     useAppStore.getState().openFile('/p/a.md', 'a.md', 'current');
     render(<ToolEventsHarness />);
 

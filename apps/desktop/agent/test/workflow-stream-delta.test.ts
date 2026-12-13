@@ -39,15 +39,21 @@ describe('workflow stream delta 接线（dogfood T1 Stage 2）', () => {
   });
 
   it('leader streamMessage：delta 事件先于终帧 assistant 事件且同 id；assistant 事件透传 reasoning', async () => {
-    const { createWorkflowRuntime } = await import('../src/runtime/workflow');
+    const { createWorkflowRuntime } = await import('./nativeWorkflowFixture');
     const events: RuntimeStreamEvent[] = [];
-    const generate = vi.fn<ProviderGenerate>(async (_messages, _system, _tools, _abortSignal, opts) => {
-      opts?.onDelta?.({ type: 'reasoning', delta: '思' });
-      opts?.onDelta?.({ type: 'text', delta: '正' });
-      return { content: '正文', finishReason: 'stop', reasoning: '思' };
-    });
+    const generate = vi.fn<ProviderGenerate>(
+      async (_messages, _system, _tools, _abortSignal, opts) => {
+        opts?.onDelta?.({ type: 'reasoning', delta: '思' });
+        opts?.onDelta?.({ type: 'text', delta: '正' });
+        return { content: '正文', finishReason: 'stop', reasoning: '思' };
+      },
+    );
     const runtime = createWorkflowRuntime({ generate });
-    const session = runtime.createSession({ agentName: 'writer', projectPath, permissionMode: 'auto' });
+    const session = runtime.createSession({
+      agentName: 'writer',
+      projectPath,
+      permissionMode: 'auto',
+    });
 
     await runtime.streamMessage({
       sessionId: session.id,
@@ -58,11 +64,12 @@ describe('workflow stream delta 接线（dogfood T1 Stage 2）', () => {
 
     const deltaEvents = events.filter((e) => e.type === 'delta');
     expect(deltaEvents).toHaveLength(2);
-    expect(deltaEvents.map((e) => (e as { data: { channel: string; delta: string } }).data))
-      .toEqual([
-        { messageId: expect.any(String), channel: 'reasoning', delta: '思' },
-        { messageId: expect.any(String), channel: 'text', delta: '正' },
-      ]);
+    expect(
+      deltaEvents.map((e) => (e as { data: { channel: string; delta: string } }).data),
+    ).toEqual([
+      { messageId: expect.any(String), channel: 'reasoning', delta: '思' },
+      { messageId: expect.any(String), channel: 'text', delta: '正' },
+    ]);
 
     const assistantEvent = events.find((e) => e.type === 'assistant') as
       | { data: { id: string; content: string; reasoning?: string } }
@@ -70,34 +77,45 @@ describe('workflow stream delta 接线（dogfood T1 Stage 2）', () => {
     expect(assistantEvent?.data.content).toBe('正文');
     expect(assistantEvent?.data.reasoning).toBe('思');
     // id 稳定性：终帧 assistant 事件 id == delta messageId（占位→终帧替换无漂移）。
-    expect(assistantEvent?.data.id).toBe((deltaEvents[0] as { data: { messageId: string } }).data.messageId);
+    expect(assistantEvent?.data.id).toBe(
+      (deltaEvents[0] as { data: { messageId: string } }).data.messageId,
+    );
     // delta 先于终帧（流式时序）。
-    expect(events.findIndex((e) => e.type === 'delta'))
-      .toBeLessThan(events.findIndex((e) => e.type === 'assistant'));
+    expect(events.findIndex((e) => e.type === 'delta')).toBeLessThan(
+      events.findIndex((e) => e.type === 'assistant'),
+    );
     // 终态消息 reasoning 落 session（持久化 additive）。
     const persisted = runtime.getSession(session.id)!.messages.find((m) => m.role === 'assistant');
     expect(persisted?.reasoning).toBe('思');
   });
 
   it('leader abort：已流出部分经 onMessage 管线补发 assistant 事件（kind:aborted_partial，done 前）+ JSONL 落盘', async () => {
-    const { createWorkflowRuntime } = await import('../src/runtime/workflow');
+    const { createWorkflowRuntime } = await import('./nativeWorkflowFixture');
     const { loadMessagesFromFile } = await import('../src/agent/persistence');
     const events: RuntimeStreamEvent[] = [];
     const controller = new AbortController();
-    const generate = vi.fn<ProviderGenerate>(async (_messages, _system, _tools, _abortSignal, opts) => {
-      opts?.onDelta?.({ type: 'text', delta: '写了半段' });
-      controller.abort(new DOMException('Aborted', 'AbortError'));
-      throw new DOMException('Aborted', 'AbortError');
-    });
+    const generate = vi.fn<ProviderGenerate>(
+      async (_messages, _system, _tools, _abortSignal, opts) => {
+        opts?.onDelta?.({ type: 'text', delta: '写了半段' });
+        controller.abort(new DOMException('Aborted', 'AbortError'));
+        throw new DOMException('Aborted', 'AbortError');
+      },
+    );
     const runtime = createWorkflowRuntime({ generate });
-    const session = runtime.createSession({ agentName: 'writer', projectPath, permissionMode: 'auto' });
+    const session = runtime.createSession({
+      agentName: 'writer',
+      projectPath,
+      permissionMode: 'auto',
+    });
 
-    await expect(runtime.streamMessage({
-      sessionId: session.id,
-      content: '长生成',
-      abortSignal: controller.signal,
-      sendEvent: (event) => events.push(event),
-    })).rejects.toMatchObject({ name: 'AbortError' });
+    await expect(
+      runtime.streamMessage({
+        sessionId: session.id,
+        content: '长生成',
+        abortSignal: controller.signal,
+        sendEvent: (event) => events.push(event),
+      }),
+    ).rejects.toMatchObject({ name: 'AbortError' });
 
     const assistantIdx = events.findIndex((e) => e.type === 'assistant');
     const doneIdx = events.findIndex((e) => e.type === 'done');
@@ -116,13 +134,19 @@ describe('workflow stream delta 接线（dogfood T1 Stage 2）', () => {
   });
 
   it('子 agent runSubagent（runChildAgent 构造点）：delta 以 child 包装冒泡，终帧 assistant 内事件同 id', async () => {
-    const { createWorkflowRuntime } = await import('../src/runtime/workflow');
-    const generate = vi.fn<ProviderGenerate>(async (_messages, _system, _tools, _abortSignal, opts) => {
-      opts?.onDelta?.({ type: 'text', delta: '子任务产出' });
-      return { content: '子任务完成', finishReason: 'stop' };
-    });
+    const { createWorkflowRuntime } = await import('./nativeWorkflowFixture');
+    const generate = vi.fn<ProviderGenerate>(
+      async (_messages, _system, _tools, _abortSignal, opts) => {
+        opts?.onDelta?.({ type: 'text', delta: '子任务产出' });
+        return { content: '子任务完成', finishReason: 'stop' };
+      },
+    );
     const runtime = createWorkflowRuntime({ generate });
-    const session = runtime.createSession({ agentName: 'writer', projectPath, permissionMode: 'auto' });
+    const session = runtime.createSession({
+      agentName: 'writer',
+      projectPath,
+      permissionMode: 'auto',
+    });
 
     const childEvents: ChildStreamEvent[] = [];
     const result = await runtime.runSubagent(session.id, 'researcher', '查资料', {
@@ -145,59 +169,82 @@ describe('workflow stream delta 接线（dogfood T1 Stage 2）', () => {
     const assistantEvents = childEvents.filter((e) => e.event.type === 'assistant');
     expect(assistantEvents.length).toBeGreaterThanOrEqual(1);
     const finalChild = assistantEvents[assistantEvents.length - 1];
-    expect((finalChild.event as { data: { id: string } }).data.id)
-      .toBe((delta.event as { data: { messageId: string } }).data.messageId);
+    expect((finalChild.event as { data: { id: string } }).data.id).toBe(
+      (delta.event as { data: { messageId: string } }).data.messageId,
+    );
     expect(finalChild.sessionId).toBe(delta.sessionId);
   });
 
   it('yaml 契约派发（runAgentWithExplicitSystem 构造点）：delta 冒泡同款包装', async () => {
-    const { createWorkflowRuntime } = await import('../src/runtime/workflow');
-    const generate = vi.fn<ProviderGenerate>(async (_messages, _system, _tools, _abortSignal, opts) => {
-      opts?.onDelta?.({ type: 'reasoning', delta: '裁决思考' });
-      return { content: '裁决完成', finishReason: 'stop' };
-    });
+    const { createWorkflowRuntime } = await import('./nativeWorkflowFixture');
+    const generate = vi.fn<ProviderGenerate>(
+      async (_messages, _system, _tools, _abortSignal, opts) => {
+        opts?.onDelta?.({ type: 'reasoning', delta: '裁决思考' });
+        return { content: '裁决完成', finishReason: 'stop' };
+      },
+    );
     const runtime = createWorkflowRuntime({ generate });
-    const session = runtime.createSession({ agentName: 'writer', projectPath, permissionMode: 'auto' });
+    const session = runtime.createSession({
+      agentName: 'writer',
+      projectPath,
+      permissionMode: 'auto',
+    });
 
     const childEvents: ChildStreamEvent[] = [];
-    const result = await runtime.runAgentWithExplicitSystem(session.id, 'adjudicator-agent', { question: '正文与计划哪个更好' }, {
-      emitChildEvent: (e) => childEvents.push(e),
-      allowedTools: [],
-    });
+    const result = await runtime.runAgentWithExplicitSystem(
+      session.id,
+      'adjudicator-agent',
+      { question: '正文与计划哪个更好' },
+      {
+        emitChildEvent: (e) => childEvents.push(e),
+        allowedTools: [],
+      },
+    );
     expect(result.content).toBe('裁决完成');
 
     const deltaEvents = childEvents.filter((e) => e.event.type === 'delta');
     expect(deltaEvents).toHaveLength(1);
     expect(deltaEvents[0].source).toBe('subagent');
     expect(deltaEvents[0].role).toBe('adjudicator-agent');
-    expect((deltaEvents[0].event as { data: { channel: string; delta: string } }).data).toMatchObject({
+    expect(
+      (deltaEvents[0].event as { data: { channel: string; delta: string } }).data,
+    ).toMatchObject({
       channel: 'reasoning',
       delta: '裁决思考',
     });
     // 终帧同 id。
     const assistantEvents = childEvents.filter((e) => e.event.type === 'assistant');
-    expect((assistantEvents[assistantEvents.length - 1].event as { data: { id: string } }).data.id)
-      .toBe((deltaEvents[0].event as { data: { messageId: string } }).data.messageId);
+    expect(
+      (assistantEvents[assistantEvents.length - 1].event as { data: { id: string } }).data.id,
+    ).toBe((deltaEvents[0].event as { data: { messageId: string } }).data.messageId);
   });
 
   // BMad CR-T1-017：child 通道 assistant 终帧透传 kind——aborted_partial 在子 agent 面可辨
   //（S5 给 reasoning 修过同型缺口，kind 漏修；PRD AC「标记可辨」无车道限定）。
   it('child 中途 abort（已流 delta）→ 终帧 assistant 内事件带 kind:aborted_partial（含部分正文）', async () => {
-    const { createWorkflowRuntime } = await import('../src/runtime/workflow');
+    const { createWorkflowRuntime } = await import('./nativeWorkflowFixture');
     const controller = new AbortController();
-    const generate = vi.fn<ProviderGenerate>(async (_messages, _system, _tools, _abortSignal, opts) => {
-      opts?.onDelta?.({ type: 'text', delta: '子任务半途' });
-      const err = new DOMException('Aborted', 'AbortError');
-      controller.abort(err);
-      throw err;
-    });
+    const generate = vi.fn<ProviderGenerate>(
+      async (_messages, _system, _tools, _abortSignal, opts) => {
+        opts?.onDelta?.({ type: 'text', delta: '子任务半途' });
+        const err = new DOMException('Aborted', 'AbortError');
+        controller.abort(err);
+        throw err;
+      },
+    );
     const runtime = createWorkflowRuntime({ generate });
-    const session = runtime.createSession({ agentName: 'writer', projectPath, permissionMode: 'auto' });
+    const session = runtime.createSession({
+      agentName: 'writer',
+      projectPath,
+      permissionMode: 'auto',
+    });
 
     const childEvents: ChildStreamEvent[] = [];
-    await expect(runtime.runSubagent(session.id, 'researcher', '查资料', {
-      emitChildEvent: (e) => childEvents.push(e),
-    })).rejects.toMatchObject({ name: 'AbortError' });
+    await expect(
+      runtime.runSubagent(session.id, 'researcher', '查资料', {
+        emitChildEvent: (e) => childEvents.push(e),
+      }),
+    ).rejects.toMatchObject({ name: 'AbortError' });
 
     const assistantEvents = childEvents.filter((e) => e.event.type === 'assistant');
     const partial = assistantEvents.find(
@@ -210,21 +257,36 @@ describe('workflow stream delta 接线（dogfood T1 Stage 2）', () => {
     expect(partial!.role).toBe('researcher');
   });
 
-  it('sendMessage 车道不开流（禁忌回归钉）：generate opts 无 onDelta', async () => {
-    const { createWorkflowRuntime } = await import('../src/runtime/workflow');
-    const generate = vi.fn<ProviderGenerate>(async (_messages, _system, _tools, _abortSignal, opts) => {
-      // sendMessage 无 delta 消费者，缝 opts 不带 onDelta（非流式零回归）。
-      expect(opts?.onDelta).toBeUndefined();
-      return { content: 'ok', finishReason: 'stop' };
+  it('sendMessage does not publish native transport deltas as runtime events', async () => {
+    const { createWorkflowRuntime } = await import('./nativeWorkflowFixture');
+    const generate = vi.fn<ProviderGenerate>(
+      async (_messages, _system, _tools, _abortSignal, opts) => {
+        opts?.onDelta?.({ type: 'text', delta: '内部原生流增量' });
+        return { content: 'ok', finishReason: 'stop' };
+      },
+    );
+    const events: unknown[] = [];
+    const runtime = createWorkflowRuntime({
+      generate,
+      onRuntimeEvent: (event) => events.push(event),
     });
-    const runtime = createWorkflowRuntime({ generate });
-    const session = runtime.createSession({ agentName: 'writer', projectPath, permissionMode: 'auto' });
+    const session = runtime.createSession({
+      agentName: 'writer',
+      projectPath,
+      permissionMode: 'auto',
+    });
 
     await runtime.sendMessage({
       sessionId: session.id,
       content: 'hi',
       abortSignal: new AbortController().signal,
     });
+    expect(
+      events.some(
+        (event) =>
+          typeof event === 'object' && event !== null && 'type' in event && event.type === 'delta',
+      ),
+    ).toBe(false);
 
     expect(generate).toHaveBeenCalled();
   });
@@ -234,10 +296,17 @@ describe('workflow stream delta 接线（dogfood T1 Stage 2）', () => {
   // runChildAgentWithExplicitSystem / skill executor executePrompt）——派发到首批
   // LLM 输出之间（慢首字节端点可达分钟级）此前零事件，UI 全空窗被误判卡死。
   it('runSubagent：started 先于一切 child 事件（每派发恰一次，同款分组元数据）', async () => {
-    const { createWorkflowRuntime } = await import('../src/runtime/workflow');
-    const generate = vi.fn<ProviderGenerate>(async () => ({ content: '子任务完成', finishReason: 'stop' }));
+    const { createWorkflowRuntime } = await import('./nativeWorkflowFixture');
+    const generate = vi.fn<ProviderGenerate>(async () => ({
+      content: '子任务完成',
+      finishReason: 'stop',
+    }));
     const runtime = createWorkflowRuntime({ generate });
-    const session = runtime.createSession({ agentName: 'writer', projectPath, permissionMode: 'auto' });
+    const session = runtime.createSession({
+      agentName: 'writer',
+      projectPath,
+      permissionMode: 'auto',
+    });
 
     const childEvents: ChildStreamEvent[] = [];
     await runtime.runSubagent(session.id, 'researcher', '查资料', {
@@ -258,16 +327,28 @@ describe('workflow stream delta 接线（dogfood T1 Stage 2）', () => {
   });
 
   it('yaml 契约派发（runAgentWithExplicitSystem）：started 同款先发（planners/researcher 族全走本装配点）', async () => {
-    const { createWorkflowRuntime } = await import('../src/runtime/workflow');
-    const generate = vi.fn<ProviderGenerate>(async () => ({ content: '裁决完成', finishReason: 'stop' }));
+    const { createWorkflowRuntime } = await import('./nativeWorkflowFixture');
+    const generate = vi.fn<ProviderGenerate>(async () => ({
+      content: '裁决完成',
+      finishReason: 'stop',
+    }));
     const runtime = createWorkflowRuntime({ generate });
-    const session = runtime.createSession({ agentName: 'writer', projectPath, permissionMode: 'auto' });
+    const session = runtime.createSession({
+      agentName: 'writer',
+      projectPath,
+      permissionMode: 'auto',
+    });
 
     const childEvents: ChildStreamEvent[] = [];
-    await runtime.runAgentWithExplicitSystem(session.id, 'adjudicator-agent', { question: '哪个更好' }, {
-      emitChildEvent: (e) => childEvents.push(e),
-      allowedTools: [],
-    });
+    await runtime.runAgentWithExplicitSystem(
+      session.id,
+      'adjudicator-agent',
+      { question: '哪个更好' },
+      {
+        emitChildEvent: (e) => childEvents.push(e),
+        allowedTools: [],
+      },
+    );
 
     const startedEvents = childEvents.filter((e) => e.event.type === 'started');
     expect(startedEvents).toHaveLength(1);
@@ -281,9 +362,12 @@ describe('workflow stream delta 接线（dogfood T1 Stage 2）', () => {
   });
 
   it('skill executor（executePrompt 装配点）：started 以 source:skill 冒泡', async () => {
-    const { createWorkflowRuntime } = await import('../src/runtime/workflow');
+    const { createWorkflowRuntime } = await import('./nativeWorkflowFixture');
     const { SkillRegistry } = await import('../src/skill/runtime/registry');
-    const generate = vi.fn<ProviderGenerate>(async () => ({ content: '技能产出', finishReason: 'stop' }));
+    const generate = vi.fn<ProviderGenerate>(async () => ({
+      content: '技能产出',
+      finishReason: 'stop',
+    }));
     const skillRegistry = new SkillRegistry();
     skillRegistry.register({
       format: 'manifest',
@@ -304,11 +388,16 @@ describe('workflow stream delta 接线（dogfood T1 Stage 2）', () => {
       },
     });
     const runtime = createWorkflowRuntime({ generate, skillRegistry });
-    const session = runtime.createSession({ agentName: 'writer', projectPath, permissionMode: 'auto' });
+    const session = runtime.createSession({
+      agentName: 'writer',
+      projectPath,
+      permissionMode: 'auto',
+    });
 
     const childEvents: ChildStreamEvent[] = [];
     await runtime.executeSkill('story-setup', {
       sessionId: session.id,
+      nativeTurnReference: { sessionId: session.id, originalRequestId: 'fixture-author-original' },
       emitChildEvent: (e) => childEvents.push(e),
     });
 

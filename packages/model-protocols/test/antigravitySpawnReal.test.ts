@@ -70,10 +70,7 @@ describe('spawnRealCli 适配层（行分帧 / 退出排空）', () => {
     expect(order).toEqual([]); // 未冲刷：无换行不分帧
     fake.stdout.emit('end');
     fake.emit('close', 0);
-    expect(order).toEqual([
-      'line:{"type":"result","status":"SUCCESS","response":"ok"}',
-      'exit:0',
-    ]);
+    expect(order).toEqual(['line:{"type":"result","status":"SUCCESS","response":"ok"}', 'exit:0']);
   });
 
   it('退出通知挂 close 不挂 exit（CR-5）：exit 后 end 前不抢跑（行到达序优先于退出序）', () => {
@@ -113,7 +110,10 @@ describe('spawnRealCli 适配层（行分帧 / 退出排空）', () => {
   it('writeLine：换行追加 + 背压（write 返 false → 等 drain 才 resolve）', async () => {
     const fake = armSpawn();
     const child = spawnRealCli('agy.exe', [], { cwd: 'tmp' });
-    fake.stdin.write = vi.fn<(chunk: string) => boolean>().mockReturnValueOnce(false).mockReturnValue(true);
+    fake.stdin.write = vi
+      .fn<(chunk: string) => boolean>()
+      .mockReturnValueOnce(false)
+      .mockReturnValue(true);
     const pending = child.writeLine('{"event":"user"}');
     let settled = false;
     void pending.then(() => {
@@ -179,9 +179,7 @@ describe('spawnRealCli 适配层（行分帧 / 退出排空）', () => {
       child.kill();
       expect(mockedExecFile).toHaveBeenCalledTimes(1);
       // 形参序（file, args, opts, callback)——windowsHide 选项落在 [2]，回调随之位移到 [3]。
-      const callback = vi.mocked(mockedExecFile).mock.calls[0]![3] as (
-        err: Error | null,
-      ) => void;
+      const callback = vi.mocked(mockedExecFile).mock.calls[0]![3] as (err: Error | null) => void;
       expect(fake.kill).not.toHaveBeenCalled(); // 成功路径零回落
       callback(new Error('spawn taskkill ENOENT'));
       expect(fake.kill).toHaveBeenCalledTimes(1); // 异步失败 → plainKill 兜底
@@ -202,8 +200,16 @@ describe('treeKillDispatch（E3 树杀分派纯函数——三平台分支零真
     expect(taskkill).toHaveBeenCalledWith(4321);
     expect(plainKill).not.toHaveBeenCalled();
 
-    const throwing = vi.fn(() => { throw new Error('taskkill not found'); });
-    treeKillDispatch({ platform: 'win32', pid: 4321, taskkill: throwing, groupKill: vi.fn(), plainKill });
+    const throwing = vi.fn(() => {
+      throw new Error('taskkill not found');
+    });
+    treeKillDispatch({
+      platform: 'win32',
+      pid: 4321,
+      taskkill: throwing,
+      groupKill: vi.fn(),
+      plainKill,
+    });
     expect(plainKill).toHaveBeenCalledTimes(1);
   });
 
@@ -214,15 +220,29 @@ describe('treeKillDispatch（E3 树杀分派纯函数——三平台分支零真
     expect(groupKill).toHaveBeenCalledWith(99);
     expect(plainKill).not.toHaveBeenCalled();
 
-    const throwing = vi.fn(() => { throw new Error('ESRCH'); });
-    treeKillDispatch({ platform: 'darwin', pid: 99, taskkill: vi.fn(), groupKill: throwing, plainKill });
+    const throwing = vi.fn(() => {
+      throw new Error('ESRCH');
+    });
+    treeKillDispatch({
+      platform: 'darwin',
+      pid: 99,
+      taskkill: vi.fn(),
+      groupKill: throwing,
+      plainKill,
+    });
     expect(plainKill).toHaveBeenCalledTimes(1);
   });
 
   it('pid 未知（spawn 同步失败形态）→ plainKill（两平台同）', () => {
     for (const platform of ['win32', 'linux'] as const) {
       const plainKill = vi.fn();
-      treeKillDispatch({ platform, pid: undefined, taskkill: vi.fn(), groupKill: vi.fn(), plainKill });
+      treeKillDispatch({
+        platform,
+        pid: undefined,
+        taskkill: vi.fn(),
+        groupKill: vi.fn(),
+        plainKill,
+      });
       expect(plainKill).toHaveBeenCalledTimes(1);
     }
   });

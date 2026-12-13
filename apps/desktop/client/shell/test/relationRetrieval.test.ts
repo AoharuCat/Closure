@@ -1,9 +1,11 @@
 import { rmBestEffort } from './rmBestEffort';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
-import type { RelationshipGraph } from '@orison/shared-contracts';
+import type { RelationshipGraph } from '@closure/shared-contracts';
 
 // Throwaway home so the real ~/.orison db is never touched (mirror worldStateRepository.test.ts).
-const TEST_HOME = vi.hoisted(() => process.cwd() + (process.platform === 'win32' ? '\\' : '/') + 'test-tmp-relation-retrieval');
+const TEST_HOME = vi.hoisted(
+  () => process.cwd() + (process.platform === 'win32' ? '\\' : '/') + 'test-tmp-relation-retrieval',
+);
 
 // home 单源 = os.homedir()：与 electron getPath mock 同一 TEST_HOME——真 ~/.orison 零触碰。
 vi.mock('node:os', async (importOriginal) => {
@@ -49,7 +51,15 @@ const graph: RelationshipGraph = {
   edges: [
     { id: 'e1', from: 'n-a', to: 'n-b', relationType: 'rivalry', locked: false, sourceRefs: [] },
     { id: 'e2', from: 'n-b', to: 'n-c', relationType: 'mentor', locked: false, sourceRefs: [] },
-    { id: 'e3', from: 'n-a', to: 'n-c', relationType: 'alliance', visibility: 'secret', locked: false, sourceRefs: [] },
+    {
+      id: 'e3',
+      from: 'n-a',
+      to: 'n-c',
+      relationType: 'alliance',
+      visibility: 'secret',
+      locked: false,
+      sourceRefs: [],
+    },
   ],
   version: 0,
   updatedBy: 'user',
@@ -85,46 +95,62 @@ describe.runIf(sqliteUsable)('relation retrieval + indexer (Story 6.4 D2)', () =
     const db = getDb();
     const e1 = db
       .prepare('SELECT src_entry_id, tgt_entry_id FROM closure_relation WHERE relation_id=?')
-      .get('e1') as { src_entry_id: string; tgt_entry_id: string };
+      .get('p1:graph:e1') as { src_entry_id: string; tgt_entry_id: string };
     expect(e1).toEqual({ src_entry_id: 'asset-A', tgt_entry_id: 'asset-B' });
   });
 
   it('searchRelations depth=1 → 直接邻居（B + C）', () => {
-    const hits = searchRelations('p1', 'asset-A', { depth: 1, budget: 20 });
+    const { hits } = searchRelations('p1', 'asset-A', { depth: 1, budget: 20 });
     expect(hits.map((h) => h.entryId).sort()).toEqual(['asset-B', 'asset-C']);
   });
 
   it('searchRelations relation_type filter → 只返该类型邻居', () => {
-    const hits = searchRelations('p1', 'asset-A', { depth: 1, budget: 20, relationType: 'rivalry' });
+    const { hits } = searchRelations('p1', 'asset-A', {
+      depth: 1,
+      budget: 20,
+      relationType: 'rivalry',
+    });
     expect(hits).toHaveLength(1);
     expect(hits[0].entryId).toBe('asset-B');
     expect(hits[0].relationType).toBe('rivalry');
   });
 
   it('searchRelations visibility filter → secret（A-C secret alliance）', () => {
-    const hits = searchRelations('p1', 'asset-A', { depth: 1, budget: 20, visibility: 'secret' });
+    const { hits } = searchRelations('p1', 'asset-A', {
+      depth: 1,
+      budget: 20,
+      visibility: 'secret',
+    });
     expect(hits).toHaveLength(1);
     expect(hits[0].entryId).toBe('asset-C');
   });
 
-  it('searchRelations seed 不存在 → 空（graceful）', () => {
-    expect(searchRelations('p1', 'asset-X', { depth: 2, budget: 20 })).toEqual([]);
+  it('searchRelations seed 不存在 → 空 Hits + seedEligible=false（2026-10-22 三态可辨）', () => {
+    const result = searchRelations('p1', 'asset-X', { depth: 2, budget: 20 });
+    expect(result.hits).toEqual([]);
+    expect(result.diagnostics.seedEligible).toBe(false);
+    expect(result.diagnostics.error).toBeUndefined();
   });
 
-  it('searchRelations budget cap 生效', () => {
-    const hits = searchRelations('p1', 'asset-A', { depth: 2, budget: 1 });
-    expect(hits.length).toBeLessThanOrEqual(1);
+  it('searchRelations budget cap 生效 + truncated 如实分报', () => {
+    const result = searchRelations('p1', 'asset-A', { depth: 2, budget: 1 });
+    expect(result.hits.length).toBeLessThanOrEqual(1);
+    // 预算在遍历时执行；visited 只计实际准入节点，不计被预算拒绝的候选。
+    expect(result.diagnostics.truncated).toBe(true);
+    expect(result.diagnostics.visited).toBe(2); // seed A + admitted B; C is refused
+    expect(result.diagnostics.edgesWalked).toBe(2);
+    expect(result.hits.map((hit) => hit.entryId)).toEqual(['asset-B']);
   });
 
   it('dedupe：A→C(direct depth1) + A→B→C(depth2) → C 取最短 depth 1', () => {
-    const hits = searchRelations('p1', 'asset-A', { depth: 2, budget: 20 });
+    const { hits } = searchRelations('p1', 'asset-A', { depth: 2, budget: 20 });
     const c = hits.find((h) => h.entryId === 'asset-C');
     expect(c).toBeDefined();
     expect(c!.depth).toBe(1);
   });
 
   it('viaPath：含 seed + 到达的 entry', () => {
-    const hits = searchRelations('p1', 'asset-A', { depth: 1, budget: 20 });
+    const { hits } = searchRelations('p1', 'asset-A', { depth: 1, budget: 20 });
     const b = hits.find((h) => h.entryId === 'asset-B');
     expect(b!.viaPath).toContain('asset-A');
     expect(b!.viaPath).toContain('asset-B');
@@ -186,12 +212,12 @@ describe.runIf(sqliteUsable)('relation retrieval + indexer (Story 6.4 D2)', () =
     db.prepare("DELETE FROM closure_relation WHERE relation_id='sl-iso-2'").run();
   });
 
-  it('Story 8.7 新写行带 source 列：graph 物化行 source=\'graph\'', () => {
+  it("Story 8.7 新写行带 source 列：graph 物化行 source='graph'", () => {
     reindexRelationGraph(graph, 'p1');
     const db = getDb();
     const row = db
       .prepare('SELECT source FROM closure_relation WHERE relation_id=?')
-      .get('e1') as { source: string };
+      .get('p1:graph:e1') as { source: string };
     expect(row.source).toBe('graph');
   });
 });

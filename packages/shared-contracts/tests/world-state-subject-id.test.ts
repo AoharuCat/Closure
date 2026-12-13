@@ -154,7 +154,9 @@ describe('worldSubjectMatchKey（归一匹配键——分身归并/查重复用�
   });
 
   it('type 参与键（同 slug 异 type 不归并）', () => {
-    expect(worldSubjectMatchKey('character', 'phoenix')).not.toBe(worldSubjectMatchKey('faction', 'phoenix'));
+    expect(worldSubjectMatchKey('character', 'phoenix')).not.toBe(
+      worldSubjectMatchKey('faction', 'phoenix'),
+    );
   });
 
   it('空 type → entity 兜底（mirror worldSubjectId）', () => {

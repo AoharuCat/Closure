@@ -1,0 +1,2156 @@
+# ── outlinePage ──
+outlinePage:
+  title: "大綱"
+  commandsLabel: "大綱欄位狀態"
+  undo: "復原大綱變更"
+  redo: "重做大綱變更"
+  undoHint: "僅復原大綱與集綱的變更，不影響其他頁面"
+  lockedBanner: "大綱已鎖定：內容唯讀，AI 的變更也會被略過。"
+  unlock: "解鎖"
+  untitled: "未命名"
+  rowActionsAria: "「{title}」的操作"
+  remove: "刪除"
+  phasesHint: "階段是大綱的分卷骨架。點選卡片在右側編輯目標、集綱與關聯場景；拖曳卡片或使用「⋯」調整順序。"
+  phaseCount: "{count} 個階段"
+  turningPointsTitle: "轉折點"
+  turningPointsHint: "主交會、次交會轉折點依順序與結構頁中同類錨點場景配對（第 1 個配對故事時間最早的場景）；IF 分叉不配對場景。"
+  turningPointsEmpty: "尚未建立轉折點。"
+  addTurningPoint: "新增轉折點"
+  constraintsTitle: "約束"
+  constraintsHint: "寫給自己與 AI 的硬性約束，例如「主角在第三卷之前不能曝光身分」。"
+  constraintsEmpty: "尚未建立約束。"
+  addConstraint: "新增約束"
+  draftsTitle: "草稿"
+  goalEmpty: "尚未填寫階段目標"
+  estimatedChapters: "預估 {count} 章"
+  episodesSummary: "{count} 集"
+  noEpisodes: "尚無集綱"
+  statusCount: "{label} {count}"
+  removeTurningPointConfirmTitle: "刪除轉折點"
+  removeTurningPointConfirm: "確定要刪除轉折點「{title}」嗎？可用頁首的「復原」找回。"
+  removeConstraintConfirmTitle: "刪除約束"
+  removeConstraintConfirm: "確定要刪除約束「{title}」嗎？可用頁首的「復原」找回。"
+  pane:
+    label: "階段詳情"
+    close: "關閉詳情欄"
+    resize: "調整詳情欄寬度"
+    more: "更多操作"
+    tabsLabel: "階段詳情分頁"
+    identity: "第 {n} 階段 · 預估 {chapters} 章 · 實際 {scenes} 場"
+    identityNoEstimate: "第 {n} 階段 · 實際 {scenes} 場"
+    tabs:
+      summary: "概要"
+      episodes: "集綱"
+      links: "關聯"
+    episodesHint: "集綱依章排列；變更立即儲存。「⋯」可前往結構頁查看這一章、交給工作台討論或刪除。"
+    episodeTitlePlaceholder: "這一章的標題"
+    linesTitle: "敘事線與場景"
+    linesHint: "列出結構頁中「所屬階段」為本階段的敘事線與其場景；點擊場景可前往結構頁定位。"
+    noLines: "尚未有敘事線指派至本階段。在結構頁為敘事線指定所屬階段後，這裡會列出它的場景。"
+    goStructure: "前往結構頁"
+    lineSceneCount: "{count} 場"
+    noScenesOnLine: "這條線上還沒有場景"
+    turningPointsTitle: "本階段相關轉折點"
+    turningPointsHint: "配對的錨點場景落在本階段敘事線上的轉折點。"
+    noTurningPoints: "尚無與本階段相關的轉折點"
+  episodeBridge:
+    openChapter: "開啟章節"
+    createAndWrite: "新建並前往寫作"
+    aiDraftChapter: "AI 起草本章"
+    aiDraftPromptHeader: "請依據第 {index} 章「{title}」（episodeId: {episodeId}，chapterId: {chapterId}）的細綱要素起草本章正文："
+    noProjectError: "請先開啟一個專案，再新建或跳轉章節寫作。"
+    createFailedError: "建立章節檔案失敗，請檢查專案目錄權限後重試。"
+    aiDraftShort: "AI 起草"
+  readinessValve:
+    modalTitle: "開寫前就緒閥門"
+    episodeBadge: "第 {index} 章 · {title}"
+    zeroOrphanPromise: "未通過就緒檢查前不會在磁碟預建空白章節 .md 檔案，補齊後再開寫零髒檔殘留。"
+    domain_book_foundation: "立書地基"
+    domain_plot_hierarchy: "劇情錨點"
+    domain_entity_character_atlas: "人物與地圖"
+    domain_world_and_system_engine: "世界與系統表"
+    domain_pending_author_decisions: "待拍板決策"
+    autoSectionTitle: "可由總編自動補齊（{count} 項）"
+    autoSectionHint: "以下衍生同步、排場拆解或配角預留項可一鍵交給右側總編自動補齊並重新過檢。"
+    autoRemediateBtn: "交給總編自動補齊並重檢"
+    autoDispatchedToast: "已向總編傳送自動補齊與重檢指令"
+    authorSectionTitle: "需作者拍板確認（{count} 項）"
+    authorSectionHint: "以下核心立意、主線目標或關鍵設定需由你決定方向，點擊右側按鈕直達對應頁面補齊。"
+    suggestedToolsLabel: "關聯工具：{tools}"
+    jumpOverview: "前往總覽頁補齊"
+    jumpOutline: "前往大綱頁補齊"
+    jumpSetting: "前往設定頁補齊"
+    jumpStructure: "前往結構頁排場"
+    jumpWorldMap: "前往世界地圖綁定"
+    jumpWorldState: "開啟世界／系統表面板"
+    jumpWriting: "前往寫作頁查看前章"
+    jumpWritingRules: "前往文風與規則頁"
+    jumpWorkbench: "開啟工作台拍板"
+    recheckAndContinueBtn: "重新偵測並繼續"
+    recheckingBtn: "偵測中…"
+    recheckPassedToast: "就緒閥門已全部通過，正在進入寫作…"
+    recheckStillBlockedToast: "仍有 {count} 項未就緒，請繼續補齊後再試"
+    closeBtn: "稍後處理"
+    defaultChapterTitle: 第{index}章
+    autoRemediateSuggestedTools: （建議工具：{tools}）
+    autoRemediateHeader: "請針對第 {index} 章「{title}」（episodeId: {episodeId}）執行【開寫前就緒閥門 · 自動補齊並重檢】："
+    autoRemediateLead: 請先自動補齊以下 {count} 項可由總編完成的準備項目，補齊後重新核驗開寫前就緒狀態：
+    resultSummaryPassed: 寫前就緒閥門全部通過（第 {chapter} 章），可進入正文寫作。
+    resultSummaryBlocked: 寫前就緒閥門攔截：共 {total} 項未就緒（可自動補齊 {auto} 項，需作者確認 {author} 項）。
+    listSeparator: 、
+    clauseSeparator: ；
+    chapterNumLabel: 第 {num} 章
+    checkSummary:
+      project_document_readable: 專案設定檔缺失或無法解析（project.yaml），無法執行開寫前就緒檢查。
+      input_valid: 開寫前就緒閥門參數驗證失敗，請確認目前專案與目標章節資訊後重試。
+      project_safe_path: 專案路徑未通過安全範圍驗證，請重新開啟受信任的專案目錄後再試。
+      foundation_creative_brief_core: 創作簡報的核心前提、題材方向或基調缺失，需由你確認補齊後才能開寫。
+      foundation_protagonist_card: 缺少主角設定卡（S 級立體核心人物），請先補建後再開寫。
+      foundation_writing_rules_initialized: 專案寫作規則尚未初始化，可交由總編依題材自動產生預設規則設定後重檢。
+      foundation_writing_style_established: 第 1 章開寫前尚未確立本書文風，請先在「文風規則」頁選用一套流派基準，或讓 AI 結合題材與偏好幫你定風。
+      plot_outline_core: 總綱缺少核心衝突或主線目標（骨架模式下仍為必填項）。
+      plot_volume_phase_goal: 目前為非骨架模式，分卷階段尚未建全或缺少本卷階段目標。
+      plot_current_episode_substantive: 目前集次尚未建檔或缺少實質劇情節拍（核心事件、摘要或本章目的），請先補齊。
+      plot_episode_scenes: 本章在場景結構中尚無對應場節點，請先排場或啟用骨架模式。
+      plot_chapter_brief_goal: 缺少本章戰術簡報目標與落點，可由總編於動筆前自動補齊並重檢。
+      plot_outline_mirror_fresh: 大綱鏡鑑已過期，需同步集綱與分卷大綱後重檢。
+      entity_scene_dangling_refs: 本章場景存在懸空的設定卡參照，需同步清理或補建設定卡。
+      entity_scene_dangling_refs_with_list: 本章場景存在 {count} 處懸空設定卡參照（{refs}）。
+      entity_sa_character_completeness: 本章關鍵出場角色或 S/A 級人物的立體建構錨點尚未補齊。
+      entity_sa_missing_chars: 未建卡關鍵人物：{chars}
+      entity_sa_incomplete_chars: S/A 級立體錨點待補：{items}
+      entity_sa_incomplete_entry: "{name}（缺 {count} 項）"
+      entity_atlas_uninitialized: 已啟用世界地圖但尚未初始化基礎域與底圖，需先完成初始化。
+      entity_atlas_unbound_locations: 本章出場地點尚未綁定至世界地圖：{locations}。
+      entity_atlas_spatial_anchors: 本章出場地點尚未全數綁定至世界地圖空間錨點。
+      world_system_panel_ready: 系統面板流尚缺已初始化的自訂系統表（含初值列）或金手指規則卡。
+      world_golden_finger_ready: 已宣告金手指流派，但尚無對應的金手指設定卡。
+      world_previous_chapter_landed: 前序章節尚無落盤正文且未登記跳章，請先補寫前章或明確跳章。
+      world_previous_chapter_landed_num: 第 {prev} 章尚無正文且未登記跳章，暫不建議跨章斷層直接開寫第 {current} 章。
+      world_prior_chapters_derived_fresh: 前序已寫章節存在未擷取或過期的章摘要或世界狀態，需自動補擷取後再寫。
+      world_prior_chapters_derived_fresh_with_list: 前序已寫章節存在未擷取或過期的章摘要／世界狀態（{items}），需自動補擷取後再寫。
+      decisions_open_story_decisions: 存在影響本章的未決創作決策，請先確認後再開寫。
+      decisions_open_story_decisions_count: 存在 {count} 條影響本章的阻斷性未決創作決策。
+      decisions_pending_workbench_drafts: 存在針對本集的待確認工作台方案草稿，請先套用或捨棄。
+      decisions_pending_workbench_drafts_count: 存在 {count} 條針對本集的待確認工作台方案草稿。
+    authorHint:
+      project_document_readable: 請確認專案目錄有效且 project.yaml 可讀。
+      foundation_creative_brief_core: 請先確認本書的核心前提、題材方向與基調賣點。
+      foundation_protagonist_card: 請先建立或升格核心 S 級主角設定卡。
+      foundation_writing_style_established: 前往「文風規則」頁挑選一套契合題材的流派基準，或點擊「請 AI 幫我定風」確認風格後，再回來點擊重新檢測即可開寫。
+      plot_outline_core: 即使採用骨架模式，總綱的核心衝突與主線目標仍需先由你確認。
+      plot_volume_phase_goal: 請先補齊分卷階段目標，或切換為骨架大綱模式。
+      plot_current_episode_substantive: 請先為第 {chapter} 集「{title}」補充實質劇情節拍與核心事件。
+      plot_episode_scenes: 請先確立本集集綱節拍，再為本章拆排場景節點。
+      entity_sa_character_completeness: 請先補齊本章主角、視角人物或 S/A 級關鍵角色的立體設定錨點。
+      world_system_panel_ready: 請先確認系統規則、自訂系統表結構與初值設定。
+      world_golden_finger_ready: 請先補建金手指設定卡及其限制與代價規則。
+      world_previous_chapter_landed: 請確認先補寫前序章節，或明確登記跳過前章。
+      world_previous_chapter_landed_num: 準備開寫第 {current} 章，但第 {prev} 章尚無落盤正文且未登記跳章；請確認先補寫該章或明確跳過。
+      decisions_open_story_decisions: 請先逐條拍板確認影響本章的未決創作分歧。
+      decisions_pending_workbench_drafts: 請先於工作台確認套用或捨棄針對本集的待審方案草稿。
+  storyUnits:
+    sectionTitle: "小故事單元（3–10 集閉環）"
+    sectionHint: "在分卷與單章之間規劃 3–10 集的小事件單元（起·立欲 → 承·蓄壓獲法 → 轉·九類反轉引爆 → 合·四重收穫結算）。"
+    unitCountBadge: "{count} 個單元"
+    skeletonCollapsedToggle: "展開小故事單元規劃（骨架模式可選 · 目前 {count} 個）"
+    skeletonCollapseBtn: "收起單元規劃"
+    emptyHint: "尚未拆分小故事單元。長篇連載建議每 3–10 集劃定一個小事件閉環，避免劇情鬆散或過早寫崩。"
+    addUnitBtn: "新建故事單元（3–10 集）"
+    defaultUnitTitle: "第 {index} 單元"
+    unitTitlePlaceholder: "單元名稱（如：外門大比奪魁、黑市奇遇破局）"
+    estimatedEpisodesLabel: "預計集數"
+    episodesUnitShort: "集"
+    customCurrentValueOption: "{value}（目前值）"
+    functionalCastLabel: "功能角色陣容"
+    functionalCastEmpty: "尚無功能角色"
+    functionalCastAddPlaceholder: "輸入角色名或分工（按 Enter 新增）"
+    functionalCastAddBtn: "新增"
+    functionalCastRemoveAria: "移除功能角色「{name}」"
+    plotModeLabel: "情節模式"
+    plotModeUnset: "未指定情節模式"
+    lineRoleLabel: "劇情線子型"
+    lineRoleUnset: "未指定線型"
+    sixStepsToggleOpen: "收起六步閉環"
+    sixStepsToggleClosed: "展開六步閉環細化"
+    step_incident: "① 起 · 突發引信初試"
+    step_desire: "② 起 · 立欲拉仇恨"
+    step_obstacle: "③ 承 · 阻礙惡化蓄壓"
+    step_solution: "④ 承 · 獲法破冰籌碼"
+    step_climax_twist: "⑤ 轉 · 反轉引爆高潮"
+    step_harvest_hook: "⑥ 合 · 四維結算與轉續鉤"
+    removeUnitAria: "刪除故事單元「{title}」"
+    moveUpAria: "上移故事單元"
+    moveDownAria: "下移故事單元"
+    filterAllUnits: "全部集綱（{count}）"
+    filterUnassigned: "未分組（{count}）"
+    epUnitLabel: "所屬故事單元"
+    epUnitNone: "未歸入故事單元"
+    epUnitPhaseLabel: "單元四相位"
+    epUnitPhaseNone: "未標相位"
+    unitPhase_setup: "起 · 立欲建場"
+    unitPhase_escalate: "承 · 蓄壓獲法"
+    unitPhase_climax: "轉 · 反轉高潮"
+    unitPhase_harvest: "合 · 結算轉續"
+    unitPhaseShort_setup: "起"
+    unitPhaseShort_escalate: "承"
+    unitPhaseShort_climax: "轉"
+    unitPhaseShort_harvest: "合"
+    craftDrawerToggleOpen: "收起反轉機制與爽點／期待錨規劃"
+    craftDrawerToggleClosed: "展開反轉機制 · 四重爽點結算 · 11 類期待錨"
+    twistLabel: "反轉機制（三族九類）"
+    twistNone: "常規推進（無專項反轉）"
+    payoffSettlementLabel: "結局回饋四重奏（爽點結算標籤）"
+    payoffSettlementHint: "高潮與單元收束章勾選需兌現的收穫維度，防止高潮後草草收尾。"
+    expectationAnchorsLabel: "讀者期待錨（四族十一鉤）"
+    expectationAnchorsHint: "標記本集埋設或續費的顯性期待鉤子（獨立存放於期待錨欄位中，不汙染自由文字伏筆備註）。"
+    linkedPromisesLabel: "關聯長線期待（伏筆帳本）"
+    linkedPromisesHint: "將本集掛接至伏筆帳本中的活躍期待條目，獨立儲存於期待錨欄位中，驅動跨章期待節奏聯動。"
+    promiseCadenceShort: "每 {count} 章"
+    payoffBadgeSummary: "結算 {count}/4"
+    anchorBadgeSummary: "期待鉤 {count}"
+    phasePlotModeLabel: "本階段主導情節模式"
+    anchor_forced_pressure: "被迫壓力鉤（生存欲）"
+    anchor_ranking_greed: "排行貪欲鉤（需求欲）"
+    anchor_character_bond: "人物情感鉤（情感欲）"
+    anchor_public_awe: "人前顯聖鉤（個欲）"
+    anchor_last_hope: "全村希望鉤（社欲）"
+    anchor_means_quest: "解決能力鉤（工具欲）"
+    anchor_cheat_debut: "外掛神器鉤（神器欲）"
+    anchor_mystery_threat: "未知懸疑鉤（求知欲）"
+    anchor_mastermind_plan: "方法掌控鉤（掌控欲）"
+    anchor_forewarned_crisis: "資訊前置鉤（先知預警）"
+    anchor_collision_irony: "資訊預期鉤（錯位碰撞）"
+  v3:
+    modeSandbox: "單元與章綱沙盤"
+    modeGrid: "全書分卷鳥瞰"
+    modeSwitchAria: "切換大綱檢視模式"
+    phaseStripAria: "分卷切換列"
+    phasePillLabel: "第 {n} 卷"
+    phaseSettingsBtn: "卷設定"
+    newPhaseShort: "新建分卷"
+    mapReliefToggle: "換圖與調劑"
+    mapReliefEmptySummary: "可依需求記錄本卷戰力天花板、換地圖三前兆與副業調劑"
+    mapReliefAtlasBtn: "世界圖冊"
+    mapReliefAtlasAria: "在世界地圖中定位本卷舞台"
+    protagonistTierLabel: "主角目前位階身分"
+    protagonistTierPlaceholder: "例：外門煉氣三層雜役、黑鐵級見習獵人…"
+    mapPowerCeilingLabel: "本地圖戰力天花板"
+    mapPowerCeilingPlaceholder: "例：青牛鎮最高戰力僅築基初期…"
+    mapTransitionTriggerLabel: "換地圖觸發契機"
+    mapTransitionTriggerPlaceholder: "何種事件或實力突破迫使主角離開本地圖進入高階舞台…"
+    precursorsTitle: "換地圖三前兆"
+    precursorNextMapHint: "① 預告上界引子"
+    precursorNextMapHintPlaceholder: "提前透出更高舞台的使者、秘聞或榜單傳聞…"
+    precursorExhausted: "② 本機資源耗盡"
+    precursorExhaustedPlaceholder: "本地對手已無威脅、機緣資源開採殆盡…"
+    precursorReady: "③ 主角能力與動機就緒"
+    precursorReadyPlaceholder: "主角底牌成型或背負必須啟程的新目標…"
+    precursorsFilledBadge: "換圖前兆 {count}/3"
+    toolFactionsLabel: "工具勢力參照"
+    toolFactionsPlaceholder: "輸入勢力名稱按 Enter 新增…"
+    toolFactionsSelectPlaceholder: "從勢力卡快速加入"
+    sideProfessionReliefLabel: "副業調劑線"
+    sideProfessionReliefPlaceholder: "例：煉丹賺靈石、黑市鑑寶、日常經營調劑高壓…"
+    mapLocationsLabel: "本卷地圖錨點"
+    mapLocationsSelectPlaceholder: "從地點卡關聯"
+    openingCastTitle: "開篇前三章具名人物建議：{named}/{max} 人"
+    openingCastSummary: "開篇建議控制在 {max} 名具名人物以內以減輕記憶負擔（目前多出 {excess} 人，絕不阻斷創作）；可優先考慮改為背景眾或職稱代稱：{candidates}"
+    openingCastFallbackHint: "可延後部分非核心配角至第 4 章後再具名出場"
+    dismissHint: "知道了"
+    sandboxStats: "{units} 個單元 · {episodes} 章"
+    addUnitShort: "新建單元"
+    addEpisodeShort: "新建章綱"
+    addEpisodeInUnit: "在本單元加一章"
+    unitEpCount: "{count} 章"
+    unitEpPlanned: "{count}/{planned} 章"
+    unitSignalSupply: "供能 ➔ {targets}"
+    unitSignalPaired: "阻礙↔解法已配對"
+    unitSignalMissingSolution: "有阻礙缺解法"
+    unitSignalRenewal: "續命鉤"
+    unitSignalFreeform: "刻意破格"
+    unitSixStepsBtn: "六步推演"
+    unitStructureBtn: "結構泳道"
+    unitAtlasRouteBtn: "單元路線"
+    unitCollapseAria: "摺疊或展開故事單元「{title}」"
+    unitEmptyEpisodes: "本單元尚無章綱，點擊下方按鈕開始直寫"
+    beatCoverageAria: "單元四拍涵蓋：起、承、轉、合"
+    unassignedGroupTitle: "未歸入單元章節"
+    packIntoUnitBtn: "打包成新單元"
+    packDialogTitle: "將未分組章節打包為新故事單元"
+    packDialogNameLabel: "新故事單元名稱"
+    packDialogNamePlaceholder: "例：外門試煉破局、黑市奪寶閉環…"
+    packDialogSelectHint: "勾選要打包進本單元的章節（已選 {count} 章）："
+    packDialogConfirm: "建立並分組"
+    packDialogCancel: "取消"
+    assignToUnitMenu: "歸入故事單元"
+    unassignFromUnit: "移出目前單元"
+    epBeatCycleAria: "點擊循環切換本章四拍定位（目前：{beat}）"
+    epBeatUnsetShort: "拍"
+    epTitlePlaceholder: "章節標題（按 Enter 順暢新建下一章）…"
+    epHookPlaceholder: "一句話核心看點或本章目標…"
+    epWriteBtn: "寫正文"
+    epStructureBtn: "結構"
+    epTacticalBtn: "戰術卡"
+    epMoveUp: "上移一章"
+    epMoveDown: "下移一章"
+    epReadiness_ready: "就緒：標題、核心事件與章末鉤子齊備"
+    epReadiness_partial: "草擬中：可繼續補齊鉤子或細綱"
+    epReadiness_draft: "僅立題：待補充核心看點與鉤子"
+    unitPaneLabel: "故事單元六步推演"
+    unitPaneMeta: "U{index} · 第 {phaseIndex} 卷 · {count} 章"
+    unitBasicSection: "單元定位"
+    unitSixStepsSection: "六步對偶推演"
+    unitDualLockTitle: "阻礙 ⟷ 解法防卡文配對"
+    conflictCategoryLabel: "矛盾類型（8 類）"
+    conflictCategoryUnset: "未指定矛盾類型"
+    obstacleCategoryLabel: "阻礙困境（8 類）"
+    obstacleCategoryUnset: "未指定阻礙類型"
+    solutionSourceLabel: "解法來源（12 能力 + 4 資訊）"
+    solutionSourceUnset: "未指定解法來源"
+    solutionGroupCapability: "能力解法（12 類）"
+    solutionGroupInfo: "資訊解法（4 類）"
+    climaxSelectivityReminder: "高潮依味型精選 1–2 維爽點寫透即可，無需場場四選全滿。"
+    supplySection: "因果供能與防賢者時間續命"
+    suppliesForLabel: "本單元供能指向（前置條件供給）"
+    suppliesForEmpty: "尚無其他故事單元可供指向"
+    renewalTypeLabel: "續命轉折方式"
+    renewalTypeUnset: "未指定"
+    renewal_escalate_goal: "目標升維遞進"
+    renewal_new_threat: "新強敵 / 新威脅逼近"
+    renewal_unlock_higher_map: "解鎖更高階地圖"
+    renewal_unsolved_cost: "遺留代價 / 未解隱患"
+    renewal_mystery_deepen: "核心謎團進一步加深"
+    nextDesireSeedLabel: "下一輪欲望種子"
+    nextDesireSeedPlaceholder: "高潮落幕前拋出的新欲望目標或懸念種子…"
+    continuousLineRefLabel: "銜接持續劇情線"
+    continuousLineRefUnset: "未綁定劇情線"
+    castSection: "8 類功能角色點將"
+    castRoleSelectAria: "選擇功能人物職責"
+    castCharSelectPlaceholder: "從人物卡快速選取"
+    castPurposePlaceholder: "在本單元的作用（選填）"
+    castMissingBystander: "溫馨提示：暫缺「背景人物」（圍觀群眾／輿論烘托），高潮爽感反應可能偏單薄。"
+    castMissingMasquerader: "溫馨提示：本單元含反轉或謀略要素但暫缺「偽裝人物」，可按需補位製造認知錯位。"
+    freeformSection: "反套路與刻意破格"
+    freeformToggleLabel: "刻意破格（豁免節奏工整度提醒）"
+    freeformReasonLabel: "破格創作意圖"
+    freeformReasonPlaceholder: "例：刻意放緩節奏寫 2 章煙火日常留白、連續雙高潮衝刺…"
+    epPaneLabel: "單章戰術卡"
+    epPaneMeta: "E{index} · {status}"
+    epCoreSection: "章綱基礎與核心賣點"
+    epStatusLabel: "章節狀態"
+    sellingPointBeatLabel: "核心賣點節拍（本章直接兌現本書核心賣點）"
+    climaxStakesSection: "高潮反推籌碼卡"
+    climaxBuildModeLabel: "高潮反推範式（3 法）"
+    climaxBuildModeUnset: "未指定反推範式"
+    protagonistAtStakeLabel: "主角所押籌碼 / 風險"
+    protagonistAtStakePlaceholder: "落敗將付出何種難以承受的代價…"
+    targetRewardLabel: "勝出目標回報"
+    targetRewardPlaceholder: "贏下後獲得的關鍵收益、地位或執念兌現…"
+    compressionEpisodesLabel: "前序蓄壓鋪陳章"
+    compressionEpisodesEmpty: "本卷尚無更早章節可供關聯"
+    conflictChainSection: "四因衝突鏈與三族九類反轉"
+    incitingCauseLabel: "① 起因 / 導火線"
+    triggerFuseLabel: "② 引爆扳機"
+    obstacleEscalationLabel: "③ 阻礙升級"
+    solutionMeansLabel: "④ 破局手段"
+    infoGapSection: "6 類資訊差操控"
+    infoGapHint: "依讀者 / 主角 / 敵方三方知情差選定本章資訊差模式，自動同步至資訊釋放計畫。"
+    infoGapNotesPlaceholder: "資訊差操控要點（藏什麼、何時揭、誰蒙在鼓裡）…"
+    infoGap:
+      protagonist_advantage: "爽感預期"
+      legend_protagonist_advantage: "讀✓ 主✓ 敵✗"
+      reveal_first: "資訊前置"
+      legend_reveal_first: "讀✓ 主✗ 敵✓"
+      sustain_unknown: "懸疑未知"
+      legend_sustain_unknown: "讀✗ 主✗ 敵✓"
+      method_foreseen: "方法預期"
+      legend_method_foreseen: "讀✗ 主✓ 敵✗"
+      omniscient_coincidence: "全知巧合"
+      legend_omniscient_coincidence: "讀✓ 主✗ 敵✗"
+      subjective_mislead: "主觀誤導"
+      legend_subjective_mislead: "讀✗ 主✓ 敵✓"
+    payoffSection: "四重爽點精選結算（建議 1–2 維）"
+    payoffSelectivityHint: "高潮依本場味型精選 1–2 維寫透即可，無需場場四選全滿，避免套路化疲勞。"
+    payoffOverTwoHint: "已選 {count}/4 維：若非卷末大高潮，建議收束至 1–2 維寫深以保留反差餘韻。"
+    payoffDetailPlaceholder: "具體如何落墨兌現「{dim}」…"
+    anchorsAndForeshadowSection: "期待錨掛接與自由伏筆備註（雙軌解耦）"
+    freeForeshadowLabel: "自由文字伏筆備註（獨立儲存，不含期待錨列舉詞）"
+    freeForeshadowPlaceholder: "輸入本章自由文字伏筆細節後按 Enter 新增…"
+    freeForeshadowEmpty: "尚無自由文字伏筆備註"
+    freeForeshadowRemoveAria: "刪除伏筆備註「{text}」"
+  screenwriting:
+    boxScript:
+      phaseTitle: 本卷盒劇本與詳略預算
+      unitTitle: 本單元盒劇本與詳略預算
+      expand: 展開
+      collapse: 收起
+      filledBadge: 已填 {count} 項
+      chapterRef: 目前卷預估 {chapters} 章
+      volumePhilosophyMixLabel: 階段敘事重心與混配
+      volumePhilosophyMixPlaceholder: 如：前半情緒蓄壓、中段探索沉浸、卷末目標高潮…
+      dipBeforeRiseLabel: 欲揚先抑蓄壓設計
+      dipBeforeRisePlaceholder: 高潮前如何先壓低處境或製造失利，放大後續反彈…
+      heavyFocusScenesLabel: 重點劇場化重場配額（最多 4 場）
+      heavyFocusScenesEmpty: 暫未指定重場
+      heavyFocusScenesAddPlaceholder: 從本卷場景中選擇重場…
+      heavyFocusScenesManualPlaceholder: 或直接輸入重場編號／名稱後新增…
+      heavyFocusScenesAddBtn: 新增
+      heavyFocusScenesRemoveAria: 移除重場「{name}」
+      heavyFocusScenesLimit: "{count}/{max}"
+      functionalSummaryNotesLabel: 功能性過場與詳略壓縮備註
+      functionalSummaryNotesPlaceholder: 哪些過渡橋段可幾筆帶過，為重場留出篇幅…
+      characterCausalBridgesLabel: 換地圖人物因果橋
+      characterCausalBridgesPlaceholder: 寫明舊地圖同伴、宿敵或未了債務如何隨主角帶入新舞台…
+      castCapacityMaxLabel: 同場主要人物容量上限
+      castCapacityMaxPlaceholder: 1–30
+      castCapacityMaxUnit: 人
+      lensLabel: 局部創作觀覆蓋（非互斥）
+      lensInherited: 繼承全書創作觀
+      lensOverrideBtn: 局部切換
+      lensCollapseBtn: 收起
+      lensClearBtn: 恢復繼承
+      lensCountHint: 已選 {count}/{max}
+      lensShiftReasonLabel: 本段切換理由（選填）
+      lensShiftReasonPlaceholder: 說明為何本卷或本單元局部切換創作觀（如：本卷由劇情流切入人性旅程流深挖主角掙扎）…
+    episodeBudget:
+      sectionTitle: 本集戲劇預算與場次關聯
+      sectionHint: 決定本章是重場寫透還是壓縮過場，並顯式關聯結構畫布中的具體場景。
+      budgetLevelLabel: 詳略展開檔位
+      budgetUnset: 未指定
+      level_heavy_dramatize: 重場劇場化
+      level_standard: 標準推進
+      level_functional_summary: 功能過場
+      desc_heavy_dramatize: 放慢鏡頭寫透對手戲、潛台詞與情緒轉折，保留完整動作與畫面定格。
+      desc_standard: 按常規商業敘事節奏推進衝突、交鋒與章末鉤子。
+      desc_functional_summary: 用凝練概括快速完成過渡、趕路或資訊交代，不搶前後重場戲份。
+      sceneRefsLabel: 顯式關聯場景
+      sceneRefsEmpty: 暫未顯式關聯場景
+      sceneRefsAddPlaceholder: 關聯結構畫布中的場景…
+      sceneRefsGroupMatched: 歸屬本集的場景
+      sceneRefsGroupOther: 其他場景
+      sceneRefsRemoveAria: 取消關聯場景「{title}」
+      sceneRefsLinkSuggested: 一鍵關聯「{title}」
+      sceneRefsJumpAria: 在結構畫布檢視「{title}」
+      pivotSummaryLabel: 本集張力聯動
+      pivotHookPrefix: 章末鉤子：
+      pivotTurnPrefix: 核心轉折：
+      lensLabel: 本集局部創作觀
+      lensInherited: 繼承全書／上級創作觀
+      lensOverrideBtn: 局部切換
+      lensCollapseBtn: 收起
+      lensClearBtn: 恢復繼承
+      lensCountHint: 已選 {count}/{max}
+      lensShiftReasonLabel: 本集切換理由（選填）
+      lensShiftReasonPlaceholder: 說明本集為何局部切換創作觀（如：本集集中衝刺名場面靶心或情緒爆點）…
+    ch13Strip:
+      title: 開篇節奏與長篇容量標尺
+      expand: 展開
+      collapse: 收起
+      autoCollapsedHint: 已寫 {count} 章 · 已自動收起
+      openingModeLabel: 開篇模式
+      mode_newbie_contract: 黃金三章強鉤
+      modeDesc_newbie_contract: 前三章迅速拋出核心衝突、金手指或強反差，緊扣讀者留存。
+      mode_commercial_general: 商業連載平衡
+      modeDesc_commercial_general: 兼顧世界代入與衝突推進，穩步建立期待感與追讀節奏。
+      mode_literary_freeform: 自由慢熱鋪陳
+      modeDesc_literary_freeform: 允許從容鋪設氛圍、人物心境與生活質感，不套強商業硬鉤。
+      capacityLabel: 推進里程碑容量
+      capacityRatio: "{current} / 約 {expected} 節點"
+      capacityRefHint: 參考標尺：約 50 個推進里程碑 / 300 萬字（約 6 萬字一個節點）
+      capacityTargetWords: 推算體量約 {wan} 萬字
+      capacityStatus_balanced: 比例均衡
+      capacityStatus_sparse: 節點偏疏
+      capacityStatus_dense: 節點偏密
+      capacityStatus_unbounded: 自由參照
+      bridgeLabel: 換地圖人物因果橋
+      bridgeNone: 暫無跨地圖分卷
+      bridgeAllLinked: 已齊備 ({linked}/{total})
+      bridgeMissing: 待補 {missing}/{total} 卷
+      bridgeJumpBtn: 去補「{phase}」
+  spatial:
+    phaseCardLocationsSingle: "{name}"
+    phaseCardLocationsMulti: "{first} 等 {count} 地"
+    phasePaneTitle: "本卷舞台與換圖三前兆"
+    phasePaneExpand: "展開"
+    phasePaneCollapse: "收起"
+    phasePaneLocationsLabel: "本卷核心舞台地點"
+    phasePaneLocationsEmpty: "尚未綁定地點"
+    phasePaneAddLocationPlaceholder: "從地點卡新增舞台…"
+    phasePaneOpenAtlasBtn: "在世界圖冊查看本卷"
+    unitRoutePrefix: "行進路線"
+    unitRouteUnset: "尚未規劃行進地點"
+    unitRouteViewAtlasBtn: "查看單元行進路線"
+    unitRouteEditToggle: "設定路線"
+    unitRouteEditClose: "收起路線"
+    unitRouteOriginLabel: "出發地點"
+    unitRouteDestLabel: "目的地點"
+    unitRouteUnsetOption: "未指定"
+    epLocationTagEmpty: "掛載地點"
+    epLocationPopoverTitle: "本章發生地點"
+    epLocationSelectLabel: "選擇現有地點卡"
+    epLocationCustomPlaceholder: "或輸入新地名（標記為待落圖）…"
+    epLocationCustomAddBtn: "掛載"
+    epLocationPendingMapBadge: "待落圖"
+    epLocationClearBtn: "清除"
+    epLocationOpenAtlasBtn: "在世界圖冊查看"
+    epSpatialTransitionLabel: "空間轉場方式"
+    epTransition_continuous: "正常連貫移動"
+    epTransition_montage_skip: "省略趕路過程（蒙太奇）"
+    epTransition_hard_cut: "平行硬切鏡頭"
+    epTransition_flashback: "回憶 / 插敘"
+    epTransition_freeform_override: "刻意破格 / 瞬間切鏡"
+  undercurrent:
+    stripLabel: "預計暗流"
+    collisionSummary: "{title} · {detail}"
+    rippleEta: "預計第 {chapter} 章前後浮現"
+    moreCount: "+{count} 條"
+    openClockBtn: "暗流時鐘"
+    overrideTrigger: "🕊️ 延後／忽略此暗流"
+    overrideMenuAria: "處置暗流提醒"
+    overrideDefer: "延後此暗流（先依我的大綱走）"
+    overrideIgnore: "忽略此暗流（本次不交會）"
+    overrideDeferredToast: "已延後「{title}」，將依你的大綱節奏留白。"
+    overrideIgnoredToast: "已忽略「{title}」，不再於此單元提醒。"
+    overrideFailedToast: "暫無法更新暗流處置狀態，請稍後再試。"
+  sandboxReadonlyBanner: 示範書唯讀模式：可自由瀏覽故事沙盤、分卷鳥瞰與詳情抽屜；大綱與分集編輯及寫入已鎖定保護。
+  visualDirector:
+    kindVolumeCover: 分卷封面建議
+    kindMonoSketch: 黑白插頁建議
+    kindColorEventCg: 高潮事件 CG
+    opusFreeBadge: 常規尺寸免費額度
+    openBoardBtn: 前往製片板
+    dismissBtn: 忽略
+  deepInquiryGapBtn: 深挖漏洞與伏筆
+  deepInquiryGapHint: 攜帶「{title}」交由可露希爾逐層深挖邏輯漏洞與伏筆缺口
+  deepInquiryKindPhase: 分卷階段
+  deepInquiryKindUnit: 故事單元
+  deepInquiryKindEpisode: 章節細綱
+  deepInquiryPrompt: 請圍繞大綱中的{kind}「{title}」，帶我逐層深挖其中的邏輯漏洞、因果斷點與待回收伏筆缺口。
+  deepInquiryPromptWithSummary: 請圍繞大綱中的{kind}「{title}」（摘要：{summary}），帶我逐層深挖其中的邏輯漏洞、因果斷點與待回收伏筆缺口。
+
+# ── outlineMirrorPrecheck ──
+outlineMirrorPrecheck:
+  mirror:
+    title: "首尾四格鏡像錨點"
+    hint: "把黃金開篇立樁與終局收束兌現左右對位釘牢，防止寫到中後期偏離初始承諾或草率收尾。"
+    polishPair: "AI 對仗打磨首尾"
+    polishPairHint: "讓工作台 AI 結合核心衝突與結局方向，同步審視並打磨左右四組首尾呼應錨點"
+    polishCell: "讓 AI 打磨此格"
+    lockedHint: "大綱已鎖定：首尾錨點唯讀，解鎖後可編輯或交由 AI 打磨"
+    openingColTitle: "開篇四格"
+    openingColSub: "黃金三章立樁"
+    endingColTitle: "結局四格"
+    endingColSub: "終局收束兌現"
+    polishPairPrompt: "請結合目前大綱的核心衝突「{centralConflict}」與結局方向「{endingDirection}」，以首尾呼應對仗視角審視並打磨以下四組【開篇四格 ↔ 結局四格】錨點，透過 outline_update 工具提交最佳化草案：
+
+      1. 處境概要：{premiseSnapshot} ↔ 終局圖景：{finaleSnapshot}
+
+      2. 起始困局：{incitingConflict} ↔ 破局方式：{resolutionMethod}
+
+      3. 主角初態：{protagonistStart} ↔ 主角蛻變：{protagonistEnd}
+
+      4. 黃金鉤子：{openingHook} ↔ 收尾餘韻：{emotionalAftertaste}"
+    pairs:
+      snapshot:
+        pairBadge: "處境 ↔ 終局"
+        openingLabel: "開篇處境概要"
+        openingPlaceholder: "開場時主角所處的表層局勢、日常切口與時代氣壓…"
+        endingLabel: "終局圖景概要"
+        endingPlaceholder: "塵埃落定時的世界新格局、勢力歸宿與最終畫面…"
+      conflict:
+        pairBadge: "困局 ↔ 破局"
+        openingLabel: "起始核心困局"
+        openingPlaceholder: "打破平靜的導火線與逼主角入局的第一重死結…"
+        endingLabel: "破局解決方式"
+        endingPlaceholder: "最終憑什麼核心籌碼、代價或底牌徹底解開死結…"
+      protagonist:
+        pairBadge: "初態 ↔ 蛻變"
+        openingLabel: "主角初始狀態"
+        openingPlaceholder: "開局時的實力位階、執念目標、認知盲區或軟肋…"
+        endingLabel: "主角最終蛻變"
+        endingPlaceholder: "走完全程後的心境重塑、身分落點與完整弧光…"
+      hookAftertaste:
+        pairBadge: "鉤子 ↔ 餘韻"
+        openingLabel: "黃金三章鉤子"
+        openingPlaceholder: "前 3 章抓人追讀的反差懸念、高光切口或核心期待…"
+        endingLabel: "收尾情感餘韻"
+        endingPlaceholder: "全書最後一幕留給讀者的情緒迴響（釋然、蒼涼、餘溫等）…"
+
+  titleRule:
+    cardTitle: "分卷章節標題規律"
+    cardHint: "綁定目前分卷（phase），支援一鍵切換全書預設、類型鉤子範本或示範樣題排式；偵測到破折號／冒號／外文樣題時自動豁免對應標點與字數限制。"
+    boundPhaseLabel: "目標分卷"
+    phaseSelectAria: "選擇要設定章節標題規律的分卷"
+    expandToggle: "展開設定"
+    collapseToggle: "收合設定"
+    openWritingRulesStudio: "文風規則精調"
+    sourceBadge:
+      volume_override: "本卷專屬規律"
+      book_default: "繼承全書預設"
+      general_baseline: "通用尺規底線"
+    modeLabel: "本卷命名模式"
+    modes:
+      follow_default: "跟隨全書預設"
+      preset_hook: "類型鉤子範本"
+      custom_pattern: "自然語言 + 樣題排式"
+    presetLabel: "類型鉤子範本"
+    r18Badge: "R18"
+    presets:
+      reversal_slap:
+        label: "籌碼反差鉤子"
+        directive: "錨定本章核心利益籌碼、席位錯位或關鍵數字反差，乾脆俐落留懸念。"
+        samples: "三千萬違約金 · 末席簽字人 · 作廢的底牌"
+      rule_taboo:
+        label: "告示編號冷感"
+        directive: "擷取空間門牌、時刻刻度或守則殘句入題，保持冷靜檔案違和感。"
+        samples: "404室夜間守則 · 零點十三分停錶 · 請勿核對倒影"
+      ancient_fate:
+        label: "風物半句藏鋒"
+        directive: "取節氣器物、棋局禮制或古典半句入題，字面清雅而暗藏機鋒。"
+        samples: "驚蟄借刀 · 半盞冷茶局 · 風雪夜歸印"
+      folklore_eerie:
+        label: "俗物詭事並置"
+        directive: "以民間行當器物、節令忌諱或短諺作題，煙火樸素中透出一絲邪性。"
+        samples: "紙馬飲水 · 夜路莫應聲 · 借壽紅帳"
+      suspense_paradox:
+        label: "證物時刻切片"
+        directive: "以關鍵物證特徵、不在場時間切口或悖論狀態入題，冷硬不劇透。"
+        samples: "第二枚泥鞋印 · 失蹤的通話紀錄 · 乾涸雨衣"
+      light_novel_quip:
+        label: "靈動反差小命題"
+        directive: "允許帶冷幽默或常識錯位的鮮活短句入題，與俐落名詞片語交替使用。"
+        samples: "勇者的報銷單被駁回了 · 地下城禁止外帶火鍋 · 替補隊員的底牌"
+      bittersweet_halfline:
+        label: "餘溫留白短章"
+        directive: "擷取時令風物、日常吃食或舊物細節入題，平淡克制而餘韻綿長。"
+        samples: "晚來風急 · 溫在爐上的粥 · 第二把傘"
+      r18_undercurrent:
+        label: "私密器物與臨界暗流"
+        directive: "擷取領帶、門鎖、體溫刻度或半掩光影等私密張力意象入題，冷感克制。"
+        samples: "反鎖的百葉窗 · 第三顆鈕扣 · 失溫臨界"
+    customPromptLabel: "自然語言規律描述"
+    customPromptPlaceholder: "例：本卷統一採用「雙字狀態詞——英文命題」對仗排式，克制冷峻"
+    sampleTitlesLabel: "示範樣題（最多 5 個，逗號或換行分隔）"
+    sampleTitlesPlaceholder: "例：沉淪——The Revolution, 灰燼——The Awakening"
+    fillDemoSample: "填入「沉淪——The Revolution」樣題"
+    antiCloneLabel: "跨章防重複策略"
+    antiClone:
+      diverse_hooks:
+        label: "自由句式錯開"
+        code: "diverse_hooks"
+        desc: "近 {window} 章強制錯開句式切口，避免連續同構重複"
+      fixed_pattern_vary_core:
+        label: "固定排式·詞核輪替"
+        code: "fixed_pattern_vary_core"
+        desc: "鎖定本卷排式外殼，強制輪替核心意象詞防重複"
+    effectivePreviewLabel: "目前生效尺規"
+    lengthRangeBadge: "{min}–{max} 字"
+    exemptionsLabel: "智慧豁免："
+    exemptions:
+      banEmDash: "破折號「——」豁免"
+      banColon: "冒號副標題豁免"
+      banEmDashAndColonSubtitles: "正副標題標點解限"
+      requireConcreteAnchor: "抽象／外文命題豁免具象物錨點"
+      lengthRangeWidened: "字數上限隨樣題自適應放寬"
+    noExemptions: "通用標點與具象錨點檢查生效中"
+    saveSaved: "已同步尺規"
+    saveSaving: "同步中…"
+    lockedHint: "大綱已鎖定：分卷標題規律唯讀"
+    askAiInputPlaceholder: "一句話補充你想讓 AI 如何調整本卷章名（留空則直接依上方規律擬題／健檢）…"
+    askAiButton: "傳送工作台 AI"
+    askAiPromptWithNote: "針對分卷「{phaseTitle}」（phaseId: {phaseId}），目前標題規律為【{modeLabel} / 防重複：{antiClone}】{detailPart}。作者補充要求：{note}。請協助調整本卷規則或打磨本卷集綱章名。"
+    askAiPromptDefault: "請依分卷「{phaseTitle}」（phaseId: {phaseId}）的章節標題規律【{modeLabel} / 防重複：{antiClone}】{detailPart}，審視並打磨本卷各章標題，提供貼合尺規的候選建議。"
+    promptPresetPart: "（範本：{preset}）"
+    promptCustomPart: "（規律：{prompt}；樣題：{samples}）"
+
+  precheck:
+    barTitle: "動筆前連排細綱健檢"
+    barHint: "單輪聯合掃描連排集綱的節奏爽點、跨章因果、伏筆埋填、戰力鐵律、章末鉤子與章名尺規；僅建議局部修補，絕不推平整卷。"
+    rangeSelectAria: "選擇批次細綱健檢章節範圍"
+    ranges:
+      first_5: "前 5 章"
+      first_10: "前 10 章"
+      first_15: "前 15 章"
+      current_phase_all: "本卷全部（{count} 章）"
+    selectedSliceCount: "將檢 {count} 章"
+    runButton: "一鍵細綱健檢"
+    runningButton: "單輪健檢中…"
+    askWorkbenchButton: "交工作台深審"
+    clearReport: "清除標記"
+    dispatchedBanner: "已將「{phase}」所選 {count} 章細綱送往工作台執行單輪聯合健檢。"
+    errorBanner: "細綱批次健檢未能完成：{message}"
+    verdicts:
+      pass: "綠燈通過"
+      needs_attention: "建議微調"
+      high_risk: "高危斷檔預警"
+    reviewedCount: "單輪已檢 {count} 章"
+    updatedAtBadge: "儲存於 {time}"
+    dimensionsLabel: "六維健康度"
+    dimensionStatus:
+      pass: "正常"
+      warn: "留意"
+      block: "阻斷"
+    dimensions:
+      pacing_and_payoff_cadence: "節奏與爽點"
+      causal_hook_continuity: "跨章因果承接"
+      foreshadow_plant_payoff_balance: "伏筆埋填平衡"
+      power_and_world_law_consistency: "戰力與鐵律"
+      cliffhanger_hook_diversity: "章末鉤子多樣性"
+      chapter_title_policy_precheck: "章節標題尺規"
+      anti_deus_ex_machina: "防機械降神"
+      reversal_three_conditions: "反轉三條件"
+      masquerade_premature_unmask: "分身防強行穿幫"
+      map_transition_continuity: "換地圖錨點"
+      artificial_misunderstanding_guard: "防強行誤會／OOC"
+    severities:
+      block: "阻斷"
+      warn: "預警"
+      info: "提示"
+    rowBadgeTitle: "細綱健檢{severity}：點擊定位或展開詳情"
+    filterEpisodeLabel: "僅檢視 E{index}（點此顯示全部）"
+    noFindings: "所選連排章節節奏與因果銜接穩健，可直接進入正文執筆。"
+    groundingPrefix: "原文依據："
+    patchFieldLabels:
+      title: "章節標題"
+      purpose: "本章目的"
+      summary: "內容摘要"
+      core_event: "核心事件"
+      hook: "章末鉤子"
+    applyPatch: "採納局部修補"
+    patchApplied: "已採納（可點頁首復原）"
+    patchLockedHint: "集綱已鎖定，解鎖後可一鍵採納修補"
+    workbenchPrompt: "請對分卷「{phaseTitle}」（phaseId: {phaseId}）的【{rangeLabel}】（共 {count} 章：{episodeList}）呼叫 review_episode_batch 執行動筆前單輪細綱批次健檢（涵蓋節奏爽點、跨章因果、伏筆埋填、戰力鐵律、鉤子多樣性與本卷標題尺規），並僅針對具體問題章節提供局部修補建議。"
+
+# ── overviewSetup ──
+overviewSetup:
+  newProjectContentModeLabel: "專案尺度定位"
+  newProjectContentModeHint: "進入專案後仍可在總覽頁隨時調整（跨檔切換將彈出確認提示，既有章節原樣保留）。"
+  newProjectModeAllAges: "全年齡（常規連載）"
+  newProjectModeAllAgesDesc: "預設啟用公開連載平台高頻敏感詞提示與合規留白張力設定，隱藏 R18 專屬標籤與流派手冊。"
+  newProjectModeR18: "R18（成人向創作）"
+  newProjectModeR18Desc: "初始化原生 R18 創作設定（S4 / V2），關閉公開平台敏感詞攔截，完整開放 R18 專屬標籤、手冊與親密戲推進規則。"
+  switchToR18Title: "切換為 R18（成人向創作）專案？"
+  switchToAllAgesTitle: "切換回全年齡（常規連載）專案？"
+  switchLeadToR18: "即將把本書發行與尺度定位從「{fromLabel}」切換至「{toLabel}」，請確認以下變更："
+  switchLeadToAllAges: "即將把本書發行與尺度定位從「{fromLabel}」切換至「{toLabel}」，請確認以下變更："
+  switchImpactToR18_1: "關閉公開連載平台高頻敏感詞提示與匯出攔截，全書預設切換至原生 R18 尺度設定（S4 / V2）。"
+  switchImpactToR18_2: "解鎖五維流派庫中的 R18 專屬標籤、專屬流派手冊召回與深度親密戲推進引擎。"
+  switchImpactToR18_3: "既有大綱、設定卡與已寫章節（目前共 {count} 章）100% 原樣完好保留，不做任何自動改寫或覆蓋。"
+  switchImpactToAllAges_1: "啟用公開連載平台高頻敏感詞提示與匯出預檢，後續新寫公開章節依留白張力規則執行。"
+  switchImpactToAllAges_2: "收起全書級 R18 專屬流派標籤與專屬手冊預設召回（若切換至雙軌模式，仍支援單章解限番外）。"
+  switchImpactToAllAges_3: "既有已寫章節（目前共 {count} 章）與設定 100% 原樣保留在本機，絕不靜默清洗、刪除或竄改任何既有正文。"
+  switchChapterSafePromise: "無損承諾：本次切換僅更新專案規則設定與檢索範圍，目前 {count} 章正文與全部歷史設定分字不動。"
+  switchCancel: "維持目前模式"
+  switchConfirmToR18: "確認切換為 R18 專案"
+  switchConfirmToAllAges: "確認切換回全年齡專案"
+  switchSuccessToast: "已切換至「{label}」"
+  deckTitle: "立項定位與分卷規劃"
+  deckSubtitle: "一站式設定全書發行尺度、主敘事視角與分卷預計章數，大綱與寫章鏈即時同步。"
+  deckExpand: "展開立項盤"
+  deckCollapse: "收起立項盤"
+  deckSummaryChapters: "共 {phases} 卷 · 預計 {chapters} 章"
+  deckSummaryNoPhases: "尚未劃分分卷"
+  scaleSectionTitle: "全書發行與尺度模式"
+  scaleBadgeAllAges: "全年齡連載"
+  scaleBadgeDualTrack: "雙軌連載 · 解限番外"
+  scaleBadgeR18: "原生 R18"
+  profile_public_serialized: "全年齡 · 大眾合規連載"
+  profile_public_serialized_desc: "面向起點、番茄、晉江等公開平台連載，啟用敏感詞提示與合規高張力留白。"
+  profile_dual_track_hybrid: "雙軌制 · 主線合規 + 解限番外"
+  profile_dual_track_hybrid_desc: "主線維持公開平台合規發布，支援插入單章獨立解限番外並自動隔離公開匯出。"
+  profile_adult_native_r18: "原生 R18 · 整書無刪減創作"
+  profile_adult_native_r18_desc: "全書預設 S4 貫通記憶，關閉平台機審攔截，完整開放 R18 流派手冊與五感張力推進。"
+  perspectiveSectionTitle: "敘事視角與主角聚焦"
+  personLabel: "敘事人稱"
+  person_first_person: "第一人稱（我）"
+  person_third_person: "第三人稱（他／她）"
+  person_second_person: "第二人稱（你）"
+  povModeLabel: "視角模式"
+  pov_single_limited: "單主限知"
+  pov_dual_pov: "雙主輪替"
+  pov_multi_pov: "多視角群像"
+  pov_omniscient: "全知俯瞰"
+  pov_first_person: "第一人稱限知"
+  pov_third_person_limited: "第三人稱單主限知"
+  pov_third_person_multi: "第三人稱多視角"
+  protagonistFocusLabel: "主角聚焦"
+  focus_male_lead: "男主視角"
+  focus_female_lead: "女主視角"
+  focus_dual_lead: "雙主並重"
+  focus_ensemble: "多線群像"
+  viewpointNotesLabel: "視角補充備註"
+  viewpointNotesPlaceholder: "選填：例如主視角錨定角色名、禁切反派內心獨白等硬約束…"
+  volumeBarTitle: "分卷預計章數切分"
+  volumeBarNoCapHint: "直連總大綱分卷單源，預計章數僅作節奏規劃參考，無硬性章數上限。"
+  volumeBarLockedHint: "總大綱目前已鎖定，解鎖後可在此調整分卷與預計章數。"
+  volumeTotalBadge: "{count} 卷 · 合計預計 {chapters} 章"
+  volumePresetEven: "均分章數"
+  volumePresetAscending: "逐卷遞增"
+  volumePresetThreeAct: "三段式配比"
+  volumeAddButton: "新增分卷"
+  volumeDefaultTitle: "第 {index} 卷"
+  volumeChapterUnit: "章"
+  volumeTitleAria: "第 {index} 卷標題"
+  volumeChaptersAria: "「{title}」預計章數"
+  volumeDeleteAria: "刪除分卷「{title}」"
+  volumeEmptyHint: "暫無分卷骨架，點擊「新增分卷」或「三段式配比」即可快速起盤。"
+  volumeDeleteConfirmTitle: "確認刪除非空分卷"
+  volumeDeleteConfirmMessage: "分卷「{title}」已包含階段設定或關聯細綱。刪除分卷骨架不會刪除既有章節檔案，但會移除該分卷條目，確定要刪除嗎？"
+  volumeDeleteConfirmBtn: "確認刪除分卷"
+  volumeOpenOutlineLink: "前往大綱頁細編"
+  taxonomyAdultUnlockedBadge: "已解鎖 R18 專屬流派詞條"
+  guardrailsTitle: "防寫崩護欄"
+  guardrailsSubtitle: "提前鎖住人物智商、反轉鋪墊與世界規則，AI 寫章與審校時自動對照把關。"
+  guardrailsApplyPresetBtn: "依目前流派套用預設"
+  guardrailsPresetAppliedToast: "已依目前題材套用推薦防寫崩護欄（{packLabel}）"
+  guardrailsPresetJustApplied: "已套用「{packLabel}」"
+  guardrailsEnabledCount: "已啟用 {enabled}/{total}"
+  guardrailsExpandBtn: "展開設定"
+  guardrailsCollapseBtn: "收起"
+  guardrailsAskAiBtn: "請 AI 幫我定規"
+  guardrailsAskAiBusyHint: "目前專案有對話或寫章任務執行中，完成後可發起追問"
+  guardrailsAskAiPrompt: "請結合本書目前的題材標籤與創作定位，透過五步簡短問答幫我逐項敲定本書的防寫崩護欄——包括戰力或實力標尺、反派與配角的正常行事邏輯、重要反轉的鋪墊門檻與核心規則底線，每次只問一個問題並提供 2–3 個候選方案，敲定後幫我寫入專案護欄。"
+  guardrailsShowAllSpecialized: "展開其餘題材專項（+{count}）"
+  guardrailsAutoFilterSpecialized: "僅看契合本題材的專項"
+  guardrailsCoreGroupLabel: "通用基礎護欄"
+  guardrailsSpecializedGroupLabel: "題材專項護欄"
+  guardrailCardExpandAria: "展開護欄詳情：{title}"
+  guardrailCardCollapseAria: "收起護欄詳情：{title}"
+  guardShort_rationalAntagonistAndAntiSycophancy: "反派與配角在線"
+  guardShort_reversalThreeConditions: "反轉有鋪墊"
+  guardShort_antiDeusExMachinaAndSanderson: "破局有出處"
+  guardShort_powerAndMapGuard: "戰力與換圖"
+  guardShort_romanceAndPersonaGuard: "感情守人設"
+  guardShort_canonAndRuleGuard: "因果與真規則"
+  presetPack_universal_core: "通用基礎護欄包"
+  presetPack_male_progression: "升級戰力護欄包"
+  presetPack_male_upgrade_mystery: "升級懸疑護欄包"
+  presetPack_female_romance: "情感博弈護欄包"
+  presetPack_r18_persona_tension: "高張力關係護欄包"
+  presetPack_fanfic_canon: "同人因果連鎖護欄包"
+  presetPack_rule_horror: "規則怪談真規則護欄包"
+  presetPack_hybrid_multi_guard: "複合題材護欄包"
+  guardA_title: "反派智商在線 · 配角有自己的生活 · 路人不盲目倒貼"
+  guardA_summary: "反派依已知情報正常應對，配角有各自的目標與立身邏輯，不讓路人無緣無故討好主角或強行降智送人頭。"
+  guardA_antiSycophancy: "路人與強者態度合情合理（依利益與交情行事，不無故倒貼主角）"
+  guardA_boundedRationality: "反派智商在線（在已知情報內盡力周旋，不強行降智送人頭）"
+  guardA_independentAgendas: "配角有自己的主線與打算（不在主角視線裡也會按自身目標行動）"
+  guardA_hierarchyPlaceholder: "身分與資源調動上限（例如：外門執事無權私自調動護宗大陣）"
+  guardA_hierarchyLabel: "身分與資源調動上限"
+  guardB_title: "重要角色立場反轉需有鋪墊與代價"
+  guardB_summary: "角色背叛、洗白或倒戈不能突然變臉，必須有動機轉折、前文伏筆和相符的實質代價。"
+  guardB_requireShift: "必須有合理的利益變化或觀念轉折"
+  guardB_requireCost: "反轉必須付出相符的實質代價"
+  guardB_minForeshadowLabel: "最少前置伏筆"
+  guardB_minForeshadowUnit: "{count} 次"
+  guardB_bottomLineLabel: "反轉底線補充"
+  guardB_bottomLinePlaceholder: "例如：核心死仇絕不靠三言兩語無代價冰釋前嫌…"
+  guardC_title: "絕境破局有出處 · 不憑空救場"
+  guardC_summary: "陷入死局時不天降未鋪墊的救兵或臨時開掛；新強敵與新底牌都從已有勢力、伏筆或既有能力中自然長出。"
+  guardC_forbidUnplanted: "死局不憑空天降救兵、突然覺醒新血脈或臨時改設定"
+  guardC_threeEntrances: "新強敵與新底牌必須來自前文鋪墊、舊勢力升級或已有規則延伸"
+  guardC_preferDepth: "優先深挖現有能力的新用法，少臨時疊加全新體系"
+  guardD_title: "升級 / 副本專項：戰力標尺與換地圖銜接"
+  guardD_summary: "用具體破壞力與社會參照錨定境界強弱，越級戰鬥有明確代價，換地圖不丟舊因果。"
+  guardD_ceilingLabel: "全書戰力天花板"
+  guardD_ceilingPlaceholder: "例如：陸地神仙極境可一劍斷江，但無法憑空逆轉生死…"
+  guardD_socialConstantLabel: "社會實力基準參照"
+  guardD_socialConstantPlaceholder: "例如：王朝邊軍百夫長恆定為鍛體圓滿…"
+  guardD_crossTierLabel: "越級戰鬥與戰損鐵律"
+  guardD_crossTierPlaceholder: "例如：跨大境界不可強殺，越一小階獲勝必受內腑重創…"
+  guardD_mapTransitionLabel: "換地圖 / 換副本不斷層規則"
+  guardD_mapTransitionPlaceholder: "例如：每次升界至少保留兩條舊因果線或上宗延伸背景…"
+  guardD_tierAnchorsLabel: "核心境界實力標尺"
+  guardD_tierNamePlaceholder: "境界／序列名（如：築基期）"
+  guardD_tierBenchmarkPlaceholder: "具象破壞力／限制（如：全力碎百斤青石，御空不超百丈）"
+  guardD_tierScarcityPlaceholder: "稀缺度（選填，如：一郡僅三名）"
+  guardD_addTierBtn: "新增標尺"
+  guardD_removeTierAria: "移除標尺 {name}"
+  guardE_title: "情感與關係專項：守住人設底色 · 不硬湊誤會"
+  guardE_summary: "進入感情拉扯與親密對手戲時保持角色原有性格與張力，不用「長嘴不說」強行製造誤會。"
+  guardE_antiLoveBrain: "感情戲不丟角色底色（不因談戀愛突然降智或性格崩壞）"
+  guardE_forbidMisunderstanding: "不強行製造低級誤會（資訊差須來自真實顧慮或難言局勢）"
+  guardE_intimacyAnchorLabel: "感情對手戲人設底線"
+  guardE_intimacyAnchorPlaceholder: "例如：高傲冷冽者在失控拉扯中仍保留嘴硬克制，避免套用油膩套話…"
+  guardF_title: "同人 / 規則怪談專項：因果連鎖與底層真規則"
+  guardF_summary: "改寫原著關鍵事件會引發合理連鎖反應、不讓原著角色降智；規則怪談鎖定底層真規則前後自洽。"
+  guardF_butterflyLabel: "改寫原著後的連鎖反應規則"
+  guardF_butterflyPlaceholder: "例如：改寫關鍵人物命運必引後續走向變化，不強行照搬原著台詞…"
+  guardF_macroEventsLabel: "不可輕動的時代大勢節點"
+  guardF_macroEventPlaceholder: "輸入關鍵時代節點後按 Enter 新增…"
+  guardF_addMacroEventBtn: "新增節點"
+  guardF_coreRulesLabel: "不可吃書的底層真規則"
+  guardF_coreRulePlaceholder: "輸入副本／世界底層不可竄改的真規則…"
+  guardF_addCoreRuleBtn: "新增真規則"
+  guardF_removeItemAria: "移除條目 {item}"
+  personaGroupTitle: "主 Agent 對話人設"
+  personaGroupDesc: "客製化右側工作台主 Agent 的陪伴身分、稱呼與互動濃度。雙層淨水隔離：聊天口吻僅於對話框生效，絕不混入大綱、設定卡或章節正文。"
+  personaSearchKeywords: "人設 對話人設 主 Agent 可露希爾 Closure 羅德島總工程師 貓娘 琉璃幻夢 本喵 小魚乾 稱呼 老師 博士 老闆 主人 鏟屎官 口癖 沉穩責編 溫柔搭檔 自訂人設 自訂人設庫"
+  personaJumpPillLabel: "對話搭檔：{name} · 調整"
+  personaShortDisabled: "已關閉"
+  personaPreset_closure_engineer_short: "可露希爾"
+  personaPreset_neko_liuli_short: "琉璃幻夢"
+  personaPreset_professional_editor_short: "沉穩責編"
+  personaPreset_gentle_partner_short: "溫柔搭檔"
+  personaPreset_custom_short: "自訂人設"
+  personaResetDefaultBtn: "恢復預設可露希爾"
+  personaResetSuccessToast: "已恢復預設主 Agent 人設「可露希爾」"
+  personaEnableTitle: "啟用主 Agent 專屬對話人設"
+  personaEnableDesc: "關閉後工作台主對話回退為無身分修飾的基礎指令語態；修改將於下一輪對話生效。"
+  personaScopeLabel: "目前設定作用域"
+  personaScopeGlobal: "跟隨全域預設設定"
+  personaScopeProjectOverride: "僅目前專案獨立覆蓋"
+  personaIsolationBadge: "淨水隔離保護已開啟：零口癖進入大綱／卡片／正文"
+  personaPresetCardLabel: "選擇官方對話搭檔"
+  personaPresetCardDesc: "四套開箱即用的內建工作台搭檔；也可在下方「自訂人設庫」中複製微調或自由新建。"
+  personaDefaultBadge: "預設推薦"
+  personaBuiltinNekoBadge: "內建貓娘"
+  personaPreset_closure_engineer_name: "可露希爾 · 羅德島總工程師"
+  personaPreset_closure_engineer_desc: "機靈護短老搭檔，全題材零說教接梗拆招，大綱與伏筆電路診斷一針見血。"
+  personaPreset_neko_liuli_name: "貓娘搭檔 · 琉璃幻夢"
+  personaPreset_neko_liuli_desc: "靈動護短的傲嬌貓神少女，愛討草莓味小魚乾，五感鏡頭與張力拉滿，全題材百無禁忌。"
+  personaPreset_professional_editor_name: "沉穩責編 · 純淨專業"
+  personaPreset_professional_editor_desc: "去除一切二次元身分與口癖，幹練直接的資深網文主編視角，聚焦留存與鉤子。"
+  personaPreset_gentle_partner_name: "溫柔共創 · 鼓勵搭檔"
+  personaPreset_gentle_partner_desc: "溫和細膩、耐心傾聽腦洞雛形，善於梳理情緒暗流並提供穩定陪伴。"
+  personaPreset_custom_name: "自訂人設"
+  personaPreset_custom_desc: "白盒自由編寫多套專屬搭檔身分與說話風格，支援複製可露希爾或琉璃幻夢範本微調。"
+  personaCustomLibraryTitle: "自訂人設庫"
+  personaCustomLibraryDesc: "收藏並隨時切換多套專屬陪伴人設，支援空白新建或基於官方範本一鍵複製微調。"
+  personaCustomCreateBlankBtn: "新建空白人設"
+  personaCopyClosureBtn: "複製可露希爾微調"
+  personaCopyLiuliBtn: "複製琉璃幻夢微調"
+  personaCopyClosureToast: "已基於可露希爾範本新建自訂人設"
+  personaCopyLiuliToast: "已基於琉璃幻夢範本新建自訂人設"
+  personaCustomCreatedToast: "已新建自訂人設「{name}」"
+  personaCustomDuplicatedToast: "已複製自訂人設「{name}」"
+  personaCustomDeletedToast: "已刪除自訂人設「{name}」"
+  personaCustomLimitToast: "自訂人設最多儲存 30 套，請先清理不再使用的人設"
+  personaCustomEmptyHint: "尚未建立自訂人設。點擊右上角「新建空白人設」，或一鍵複製可露希爾／琉璃幻夢微調專屬搭檔。"
+  personaCustomEmptyPromptPreview: "尚未填寫提示詞，可在下方編輯面板補充性格與說話習慣…"
+  personaCustomActiveBadge: "目前使用"
+  personaCustomDefaultItemName: "自訂人設 {index}"
+  personaClosureCloneBaseName: "可露希爾（微調）"
+  personaClosureCloneSubtitle: "基於可露希爾範本微調"
+  personaLiuliCloneBaseName: "琉璃幻夢（微調）"
+  personaLiuliCloneSubtitle: "基於貓娘搭檔·琉璃幻夢範本微調"
+  personaCustomCopySuffix: "副本"
+  personaCustomDuplicateBtn: "複製"
+  personaCustomDeleteBtn: "刪除"
+  personaCustomDuplicateAria: "複製自訂人設「{name}」"
+  personaCustomDeleteAria: "刪除自訂人設「{name}」"
+  personaCustomDeleteConfirmTitle: "刪除自訂人設「{name}」？"
+  personaCustomDeleteConfirmDesc: "刪除後該人設卡片與提示詞將無法復原。若目前正在使用該人設，將自動切換至下一套自訂人設或預設可露希爾。"
+  personaCustomDeleteConfirmBtn: "確認刪除"
+  personaCustomDeleteCancelBtn: "取消"
+  personaAuthorTitleHeader: "對作者的聊天稱呼"
+  personaAuthorTitleDesc: "工作台主 Agent 在對話氣泡中對你的日常稱呼（快捷點選或自訂輸入，最多 24 字）。"
+  personaAuthorTitlePlaceholder: "自訂稱呼（如：艦長、主公）"
+  personaQuirkHeader: "角色口癖與互動濃度"
+  personaQuirkDesc: "調節人設口頭禪、角色神態與互動打趣在聊天中的出現密度，不影響拆招深度。"
+  personaQuirkDisabledHint: "目前所選預設為無口癖純淨風格，切換至「可露希爾」、「琉璃幻夢」或「自訂人設」後可調節濃度。"
+  personaQuirk_subtle: "克制點綴"
+  personaQuirk_moderate: "自然適中"
+  personaQuirk_lively: "元氣拉滿"
+  personaCustomHeader: "編輯目前自訂人設"
+  personaCustomDesc: "僅注入工作台主對話車道，自動攔截分隔符並強制維持寫入工具參數淨水隔離。"
+  personaCustomNameLabel: "名稱"
+  personaCustomNamePlaceholder: "例如：毒舌副主編、星艦領航員…"
+  personaCustomSubtitleLabel: "一句話簡介"
+  personaCustomSubtitlePlaceholder: "選填：展示於人設卡片上的簡短特點說明（最多 80 字）"
+  personaCustomPromptLabel: "人設身分與語氣提示詞"
+  personaCustomPromptPlaceholder: "描述搭檔的性格肌理、說話習慣與拆招方式（最多 2000 字）…"
+  personaCustomPromptCount: "{count} / {max}"
+  safeDelete_overviewRollbackBtn: "回退最新章"
+  safeDelete_overviewTrashBtn: "專案資源回收筒"
+  safeDelete_ctxSafeDeleteChapter: "安全刪除章節（影響分析）…"
+  safeDelete_ctxRollbackLatestChapter: "一鍵乾淨回退最新章…"
+  safeDelete_ctxOpenTrashDrawer: "資源回收筒快照（一鍵還原）…"
+  safeDelete_phaseSafeDeleteMenu: "安全刪除此階段（影響分析）…"
+  safeDelete_modalTitleSafeDelete: "安全刪除與連帶影響分析"
+  safeDelete_modalTitleRollback: "一鍵乾淨回退最新章"
+  safeDelete_loadingImpact: "正在掃描全書跨模組參照與衍生資料影響…"
+  safeDelete_safetyGuaranteeBadge: "雙重保險：自動建立 Git 安全錨點 + 備份至 .closure/trash"
+  safeDelete_safetyGuaranteeDesc: "執行前系統會自動儲存 Git 版本錨點並將涉及的章節正文、設定與 SQLite 衍生列完整備份至專案資源回收筒，隨時可一鍵無損還原。"
+  safeDelete_targetKind_chapter: "章節"
+  safeDelete_targetKind_setting_card: "設定卡"
+  safeDelete_targetKind_volume: "分卷階段"
+  safeDelete_targetKind_episode: "集綱"
+  safeDelete_targetKind_scene: "場景節點"
+  safeDelete_targetKind_storyline: "故事線"
+  safeDelete_targetKind_atlas_entity: "地圖實體"
+  safeDelete_targetKind_promise: "伏筆承諾"
+  safeDelete_targetKind_arc: "劇情弧線"
+  safeDelete_targetKind_growth_curve: "成長曲線"
+  safeDelete_targetKind_info_release: "資訊釋放"
+  safeDelete_targetKind_story_decision: "創作決策"
+  safeDelete_targetKind_workbench_draft: "工作台草案"
+  safeDelete_targetKind_deep_inquiry_run: "深度推演記錄"
+  safeDelete_targetKind_visual_asset: "視覺資產"
+  safeDelete_targetKind_material: "參考素材"
+  safeDelete_targetKind_project: "整書專案"
+  safeDelete_proposalReasonLabel: "總編提議原因："
+  safeDelete_softActionTitle: "推薦更穩妥的軟歸檔方案"
+  safeDelete_blockedWarningTitle: "偵測到鎖定或保護阻斷"
+  safeDelete_unlockConfirmCheckbox: "確認臨時解除目標單卡／欄位鎖定並繼續安全刪除"
+  safeDelete_hardConflictCheckbox: "我已知曉存在硬性敘事衝突參照，仍確認強制執行清理"
+  safeDelete_rollbackHardConflictCheckbox: "我已知曉該章存在硬性敘事衝突參照，仍確認強制回退最新章"
+  safeDelete_disabledHintRollbackUnavailable: "暫未偵測到可回退的最新章節，請查看上方提示資訊。"
+  safeDelete_disabledHintUnlockRequired: "請先勾選上方「臨時解除鎖定」確認方塊後再繼續。"
+  safeDelete_disabledHintConflictRequired: "偵測到硬性敘事衝突，請先勾選上方確認方塊後再繼續。"
+  safeDelete_disabledHintRollbackConflictRequired: "該章存在硬性敘事衝突參照，請先勾選上方確認方塊後再回退。"
+  safeDelete_disabledHintUnlockAndConflict: "請先勾選上方解除鎖定與硬衝突確認方塊後再繼續。"
+  safeDelete_blastRadiusTitle: "跨模組連帶影響範圍（Blast Radius）"
+  safeDelete_blastGroupScenes: "關聯場景與故事線"
+  safeDelete_blastGroupOutlines: "大綱與分集細綱"
+  safeDelete_blastGroupPromises: "伏筆與期待帳本"
+  safeDelete_blastGroupAtlas: "世界地圖綁定"
+  safeDelete_blastGroupGraph: "人物關係圖邊"
+  safeDelete_blastGroupDerived: "SQLite 衍生與檔案"
+  safeDelete_blastAutoCleanBadge: "自動級聯清理 {count}"
+  safeDelete_blastReassignBadge: "可重綁參照 {count}"
+  safeDelete_blastHardConflictBadge: "硬衝突警告 {count}"
+  safeDelete_blastEmptyClean: "未偵測到跨表懸空參照，可直接乾淨移除。"
+  safeDelete_intermediatePolicyTitle: "中間章節刪除序號策略（二選一）"
+  safeDelete_policyRenumberShiftTitle: "順移重編號（移除本章並前移後續章號）"
+  safeDelete_policyRenumberShiftDesc: "徹底刪除本章檔案與中繼資料，後續章節序號依序順移重排，保持章號連續無斷層。"
+  safeDelete_policyPreserveGapTitle: "保留空位序號，不破壞舊章節序號"
+  safeDelete_policyPreserveGapDesc: "清空本章正文重來並凍結原章號槽位，後續已寫章節序號與集綱錨點 100% 維持原樣不串位。"
+  safeDelete_rollbackPolicyTitle: "最新章回退策略"
+  safeDelete_rollbackKeepEpisodeTitle: "回退正文並保留集綱重開（推薦）"
+  safeDelete_rollbackKeepEpisodeDesc: "刪除最新章 .md 正文與全部衍生髒資料，保留本集集綱與排場為「待寫」狀態以便立即重寫。"
+  safeDelete_rollbackWithEpisodeTitle: "連同本集集綱一併移除"
+  safeDelete_rollbackWithEpisodeDesc: "同時刪除最新章 .md 正文、全部衍生資料及本集關聯集綱條目。"
+  safeDelete_rollbackPreviewTitle: "末章乾淨回退清理清單預覽"
+  safeDelete_rollbackTargetChapter: "目標末章：{chapterId}"
+  safeDelete_rollbackLinkedEpisodes: "關聯集綱：{episodes}"
+  safeDelete_rollbackNoLinkedEpisodes: "無顯式關聯集綱"
+  safeDelete_rollbackCleanMdAndSummary: "章節 .md 正文檔案、檢索切片與 #summary 摘要區塊：{count} 項"
+  safeDelete_rollbackCleanWorldState: "5 軸世界修補 / 切片 / 代際記錄：{patches} 修補 · {slices} 切片 · {gens} 代"
+  safeDelete_rollbackCleanCustomAndMentions: "自訂系統表流水回退：{deltas} 條 · 出場帳：{mentions} 條 · 回饋帳：{feedback} 條"
+  safeDelete_rollbackCleanYamlRefs: "project.yaml 跨模組參照清理：移除 {removed} 項 · 更新 {updated} 項"
+  safeDelete_cancelBtn: "取消"
+  safeDelete_openTrashSimpleBtn: "開啟資源回收筒"
+  safeDelete_confirmSafeDeleteBtn: "確認安全刪除"
+  safeDelete_confirmSafeDeleteBusy: "正在安全清理…"
+  safeDelete_confirmRollbackBtn: "確認回退最新章"
+  safeDelete_confirmRollbackBusy: "正在乾淨回退…"
+  safeDelete_safeDeleteSuccessToast: "安全刪除已完成（快照編號：{opId}，可在資源回收筒一鍵還原）"
+  safeDelete_rollbackSuccessToast: "最新章「{chapterId}」已乾淨回退（快照：{opId}）"
+  safeDelete_operationFailedToast: "操作未能完成：{error}"
+  safeDelete_unknownIpcError: "桌面端操作請求異常中斷，請重試。"
+  safeDelete_trashDrawerTitle: "專案資源回收筒"
+  safeDelete_trashDrawerSubtitle: "每次安全刪除或回退章節前，系統都會自動儲存完整復原快照，可隨時一鍵還原正文與關聯設定。"
+  safeDelete_trashRefreshBtn: "重新整理列表"
+  safeDelete_trashCloseBtn: "關閉"
+  safeDelete_trashLoading: "正在讀取資源回收筒快照清單…"
+  safeDelete_trashEmptyTitle: "資源回收筒暫無快照記錄"
+  safeDelete_trashEmptyDesc: "執行安全刪除或最新章回退時生成的保護快照會顯示於此。"
+  safeDelete_trashKindSafeDelete: "安全刪除"
+  safeDelete_trashKindRollback: "末章回退"
+  safeDelete_trashRestoredBadge: "已還原"
+  safeDelete_trashFilesSummary: "已備份 {files} 個檔案"
+  safeDelete_trashFilesWithRowsSummary: "已備份 {files} 個檔案 · {rows} 筆關聯記錄"
+  safeDelete_trashTechDetailsToggle: "快照技術資訊"
+  safeDelete_trashTechIdLabel: "物件識別：{id}"
+  safeDelete_trashTechOpIdLabel: "快照編號：{opId}"
+  safeDelete_trashTechSqliteLabel: "SQLite 備份：{tables} 張表（{rows} 列）"
+  safeDelete_trashGitOidBadge: "前置錨點 {oid}"
+  safeDelete_trashRestoreBtn: "從資源回收筒還原"
+  safeDelete_trashRestoringBtn: "正在還原…"
+  safeDelete_trashRestoreSuccessToast: "已從資源回收筒還原快照 {opId}（復原 {files} 個檔案、{rows} 列資料庫記錄）"
+  safeDelete_trashRestoreFailedToast: "從資源回收筒還原失敗：{error}"
+  safeDelete_trashNonLatestBadge: "非最新快照"
+  safeDelete_trashNonLatestInlineHint: "偵測到該快照之後仍有更新，還原將整檔覆寫相關設定或正文（還原前會自動建立 Git 錨點）。"
+  safeDelete_trashNonLatestConfirmTitle: "確認還原非最新歷史快照？"
+  safeDelete_trashNonLatestConfirmLead: "您正準備還原較早的回收站快照「{title}」。該快照封存之後專案已產生更新，直接還原將依快照整檔覆寫受影響檔案。"
+  safeDelete_trashNonLatestNewerCount: "該快照之後已新增 {count} 筆較新的回收站操作記錄。"
+  safeDelete_trashNonLatestModifiedAfter: "自封存以來已有 {count} 個相關檔案被繼續修改，還原將覆寫這些最新改動。"
+  safeDelete_trashNonLatestWholeFilesTitle: "以下檔案將依封存快照整檔覆寫："
+  safeDelete_trashNonLatestGitSafetyNote: "安全兜底：執行還原前，系統會自動建立一個本機 Git 檢查點錨點，方便您隨時回退到目前狀態。"
+  safeDelete_trashNonLatestConfirmBtn: "了解風險，確認還原"
+  safeDelete_trashRestoreSuccessWithAnchorToast: "已從回收站還原快照 {opId}（復原 {files} 個檔案、{rows} 筆資料庫記錄；還原前 Git 錨點 {oid}，可隨時回退）"
+  safeDelete_trashRestoreAnchorWarnNote: "注意：還原前自動 Git 檢查點未能完整建立（{reason}），請盡快手動核對目前版本歷史。"
+  safeDelete_trashRestoreGitAnchorBadge: "還原前 Git 錨點：{oid}"
+  compassTitle: "商業準星與賣點錨定"
+  compassInfoTooltip: "先把讀者為何點開本書、最想體驗什麼爽感、全書主要靠哪幾種推進模式撐起篇幅釘牢，防止寫到中盤跑偏斷糧。"
+  compassSellingPointLabel: "一句話核心賣點"
+  compassSellingPointTooltip: "讀者點進書名與簡介後，最期待在連載中反覆兌現的核心爽感承諾。"
+  compassSellingPointPlaceholder: "例如：苟在修仙界靠每日情報面板穩健成仙，絕不出頭卻幕後執棋…"
+  compassStructurePatternLabel: "全書結構骨架"
+  compassStructurePatternTooltip: "決定長篇多線交會與主副線推進方式，供大綱規劃與結構編織參考。"
+  compassPatternGroupBlank: "自由起步"
+  compassPatternGroupWebnovel: "網文五族多線骨架"
+  compassPatternGroupClassic: "經典敘事骨架"
+  pattern_blank: "空白起步（自由生長）"
+  pattern_blank_desc: "暫不限定固定骨架，隨大綱與劇情自然生長。"
+  pattern_webnovel_prerequisite_ladder: "前提階梯遞進"
+  pattern_webnovel_prerequisite_ladder_desc: "一條持續主線牽引，多條前提線階梯供能，輔以延時危機線製造倒數張力。"
+  pattern_webnovel_dual_interleave: "雙線穿插蓄爆"
+  pattern_webnovel_dual_interleave_desc: "主線受壓時切入暗線發育與副業調劑，攢齊底牌後回歸主線融合爆發。"
+  pattern_webnovel_mystery_foreshadow_web: "懸疑伏筆融合網"
+  pattern_webnovel_mystery_foreshadow_web_desc: "迷霧主線為軸，多條伏筆暗線與延時追查線並行埋設，在真相節點融合反轉。"
+  pattern_webnovel_ensemble_faction_weave: "宗門群像多工具線"
+  pattern_webnovel_ensemble_faction_weave_desc: "勢力持續線為脊，多條工具勢力前提線分頭供能，配群像日常支線展開生態。"
+  pattern_anchor_single: "錨點單線"
+  pattern_anchor_single_desc: "單脊貫穿：一條主線朝核心錨點持續收斂，聚焦不散焦。"
+  pattern_lotus_converging: "總分總蓮花"
+  pattern_lotus_converging_desc: "多條支線如花瓣般共同匯聚至同一個全域核心錨點。"
+  pattern_main_sub_dual: "主副雙線"
+  pattern_main_sub_dual_desc: "主線與副線雙軌推進，在關鍵交會點互相觸發升級。"
+  pattern_progressive_jigsaw: "遞進階梯拼圖"
+  pattern_progressive_jigsaw_desc: "跨多階段層層揭秘，逐步拼合出全書終極真相與目標。"
+  pattern_parallel_weak: "並列弱主線"
+  pattern_parallel_weak_desc: "多段獨立事件單元並列展開，由共同世界觀或主題暗暗串聯。"
+  pattern_triple_interactive: "三線交互"
+  pattern_triple_interactive_desc: "主線、獨立單元與暗藏匯聚線三軌交錯，於交會點引爆真相反轉。"
+  compassKeywordsLabel: "賣點線索詞"
+  compassKeywordsTooltip: "用於輔助檢索賣點出現頻率的輕量線索詞，僅供提醒參考，絕不機械攔截正文。"
+  compassKeywordsPlaceholder: "輸入核心爽點詞（如：每日情報、穩健低調、幕後執棋）後按 Enter 新增…"
+  compassKeywordsAddBtn: "新增線索詞"
+  compassKeywordsAddAria: "新增賣點線索詞"
+  compassKeywordsRemoveAria: "移除賣點線索詞 {keyword}"
+  compassDesireLabel: "讀者代入爽感（替讀者圓什麼夢）"
+  compassDesireTooltip: "讀者借主角視角體驗哪種現實中難以滿足的心理渴望，可自由手寫或從常見靈感中組合。"
+  compassDesirePlaceholder: "自由填寫，例如：掌控全域的安全感 + 幕後執棋的人前顯聖…"
+  compassDesirePresetsBtn: "常見欲望靈感"
+  compassDesirePresetsTitle: "九類常見讀者代入欲望"
+  compassDesirePresetsHint: "點擊填入或追加至輸入框，仍可隨時自由刪改。"
+  compassPlotModesLabel: "主打推進模式"
+  compassPlotModesTooltip: "撐起全書約七成正文的日常推進引擎，建議先聚焦 1–3 項核心模式。"
+  compassPlotModesCount: "已選 {count} 項（建議 1–3 項）"
+  compassPlotModesSoftWarning: "已選超過 3 項：同時主推過多模式容易導致中盤主線失焦，建議聚焦 1–3 項核心引擎（不會鎖定你的選擇）。"
+  compassPlotModeCustomTooltip: "已儲存的自訂推進模式，點擊可取消勾選。"
+  rulerTitle: "全書節奏標尺"
+  rulerInfoTooltip: "採用彈性分布區間而非死板均值，鼓勵單元長短交錯與留白呼吸，標尺僅作節奏水位參考。"
+  rulerSourceDeconBadge: "已對齊拆書《{title}》"
+  rulerSourcePresetBadge: "流派預設 · {label}"
+  rulerSourceCustomBadge: "自訂分布標尺"
+  rulerSourceDefaultBadge: "流派預設參考"
+  rulerImportDeconBtn: "從拆書工坊匯入"
+  rulerApplyPresetBtn: "套用流派預設"
+  rulerPresetPopoverTitle: "選擇內建流派節奏標尺（共 18 套）"
+  rulerPresetPopoverHint: "每套皆採用常見區間與彈性邊界，套用後可隨時於列內微調。"
+  rulerPresetRecommendedGroup: "符合目前題材推薦"
+  rulerPresetMatchedBadge: "符合目前題材"
+  rulerPresetCoreDomainsGroup: "六大基礎題材域"
+  rulerPresetSubgenresGroup: "十二大熱門細分流派"
+  rulerPresetAppliedToast: "已套用流派節奏標尺「{label}」"
+  rulerPresetMiniSummary: "壓爽 {ratio} · 單元 {unit} 章 · 斷糧 ≤{starve} 章"
+  strictnessLabel: "節奏提醒鬆緊度"
+  strictnessTooltip: "僅調節節奏預警與復盤提醒的靈敏度，絕不鎖定大綱或干涉你的正文寫法。"
+  strictness_commercial_tight: "商業緊湊"
+  strictness_commercial_tight_desc: "緊盯常見核心區間、賣點斷糧與高潮續命鉤，適合強鉤快節奏連載。"
+  strictness_balanced_organic: "均衡連載"
+  strictness_balanced_organic_desc: "預設檔：允許單元長短錯落與 1–2 章慢燉留白，僅於明顯越界時溫和提醒。"
+  strictness_literary_freeform: "自由揮灑"
+  strictness_literary_freeform_desc: "關閉商業斷糧與續命警報，僅靜默保留節奏記錄供隨時復盤，不干預呼吸。"
+  strictnessReassurance: "只調預警靈敏度，絕不綁架創作。"
+  rulerMetricRatioTitle: "壓爽節奏比"
+  rulerMetricRatioTooltip: "蓄壓鋪陳與爽點爆發的彈性比例區間：小事件可短壓快爽，大高潮可深壓數章厚積薄發。"
+  rulerMetricUnitTitle: "小故事單元章幅"
+  rulerMetricUnitTooltip: "單個起承轉合小故事跨越的常見章數區間，鼓勵短單元與大副本錯落編排。"
+  rulerMetricHookTitle: "每十章鉤子密度"
+  rulerMetricHookTooltip: "每十章中帶有懸念牽引或情緒鉤子的常見區間，允許高潮後留 1–2 章喘息收束。"
+  rulerMetricStarveTitle: "賣點斷糧上限"
+  rulerMetricStarveTooltip: "連續多少章未出現核心賣點節拍時觸發溫和提醒，防止連載中盤偏題灌水。"
+  rulerCoreBandLabel: "常見區間"
+  rulerElasticRangeUnit: "彈性邊界 {min}–{max} {unit}"
+  rulerUnitChapters: "章"
+  rulerUnitHooksPer10: "個/10章"
+  rulerUnitRatio: "倍"
+  rulerStarveDisplay: "≤ {count} 章"
+  rulerStarveHintTight: "商業緊湊檔下將依更敏銳閾值提醒斷糧風險"
+  rulerStarveHintBalanced: "允許正常鋪陳與日常過渡，連續超限時溫和提醒"
+  rulerStarveHintFreeform: "目前處於自由揮灑檔，此上限僅作記錄參考、不觸發警報"
+  rulerStarveVarianceDefault: "避免連續多章脫離核心賣點，同時為角色沉澱與過渡留足呼吸空間。"
+  rulerForeshadowSummary: "伏筆埋點密度參考：每萬字 {p25}–{p75} 處（彈性 {min}–{max} 處）"
+  rulerFormulaPrefix: "常見節奏走勢："
+  rulerTweakBtn: "微調"
+  rulerTweakAria: "微調「{metric}」區間"
+  rulerTweakPanelTitle: "微調「{metric}」分布區間"
+  rulerTweakMinLabel: "彈性下限"
+  rulerTweakP25Label: "常見起點"
+  rulerTweakP75Label: "常見終點"
+  rulerTweakMaxLabel: "彈性上限"
+  rulerTweakNoteLabel: "變奏說明"
+  rulerTweakNotePlaceholder: "選填：記錄允許長短變奏或破格留白的創作意圖…"
+  rulerTweakStarveLabel: "最大連續斷糧章數"
+  rulerTweakApplyBtn: "套用微調"
+  rulerTweakCancelBtn: "收起"
+  rulerTweakSavedToast: "已更新全書節奏標尺"
+  deconImportTitle: "從拆書工坊匯入節奏標尺"
+  deconImportSubtitle: "從已完成計量分析的拆書記錄擷取非均質分布區間，並與推薦流派預設對照後一鍵套用。"
+  deconImportCloseAria: "關閉匯入拆書標尺視窗"
+  deconImportLoadingSources: "正在讀取目前專案與全域書庫的可匯入拆書記錄…"
+  deconImportBridgeUnavailable: "目前環境未連線桌面拆書服務，暫無法讀取拆書記錄。"
+  deconImportLoadFailed: "讀取拆書記錄失敗：{message}"
+  deconImportRetryBtn: "重新載入"
+  deconImportEmptyTitle: "暫無可匯入的拆書記錄"
+  deconImportEmptyDesc: "你可以先前往拆書工坊完成一本對標作品的粗拆或細拆，或先在總覽頁直接套用內建流派預設。"
+  deconImportGoDeconBtn: "前往拆書工坊"
+  deconImportSourcesHeading: "選擇拆書來源"
+  deconImportScopeProject: "本專案"
+  deconImportScopeGlobal: "全域書庫"
+  deconImportTier_coarse: "粗拆"
+  deconImportTier_fine: "細拆"
+  deconImportTier_deep: "深度"
+  deconImportSourceMeta: "{chapters} 章 · {arcs} 弧 · 爽點 {highlights} 處"
+  deconImportStatusReady: "可匯入"
+  deconImportStatusMissingMetrics: "待補計量"
+  deconImportStatusStale: "需重拆"
+  deconImportLoadingPreview: "正在測算該書分布區間與流派預設對照…"
+  deconImportSelectHint: "請在左側選擇一條拆書記錄查看實測節奏區間。"
+  deconImportMetricsTitle: "實測計量摘要"
+  deconImportMetricsChapters: "分析章數：{count} 章（約 {words} 字）"
+  deconImportMetricsArcsHighlights: "切分弧數：{arcs} 弧 · 爽點 {highlights} 處 · 鉤子 {hooks} 個"
+  deconImportMetricsDensity: "伏筆密度：{density} 處／萬字 · 爽點均距 {interval} 章 · 鉤子兌現跨度 {span} 章"
+  deconImportCompareTitle: "實測標尺 vs 推薦流派預設對照"
+  deconImportCompareColMetric: "節奏維度"
+  deconImportCompareColMeasured: "拆書實測區間"
+  deconImportCompareColPreset: "推薦預設：{label}"
+  deconImportMatchReasonGenre: "依目前題材符合 · 相似度 {score}%"
+  deconImportMatchReasonMetrics: "依實測曲線符合 · 相似度 {score}%"
+  deconImportMissingMetricsTitle: "該拆書任務尚未產出節奏計量資料"
+  deconImportMissingMetricsBody: "請先在拆書工坊跑完計量分析步驟；你也可以先套用下方為你配對的流派兜底預設，後續拆書完成後隨時覆蓋。"
+  deconImportFallbackPresetTitle: "為你準備的兜底流派預設：{label}"
+  deconImportApplyFallbackBtn: "套用兜底流派預設"
+  deconImportUsePresetInsteadBtn: "改用推薦流派預設"
+  deconImportApplyBtn: "套用此拆書標尺"
+  deconImportCancelBtn: "取消"
+  deconImportAppliedToast: "已套用拆書《{title}》的節奏標尺"
+  deconImportFallbackAppliedToast: "已套用兜底流派預設「{label}」"
+  deconImportExportFailed: "未能匯出該拆書標尺：{message}"
+  volumeIndexBadge: "第 {index} 卷"
+  volumeLocationsLabel: "本卷版圖"
+  volumeLocationsPlaceholder: "綁定本卷地點卡…"
+  volumeLocationsEmptyPlaceholder: "暫無地點卡"
+  volumeLocationsSelectedCount: "已綁 {count} 處地點"
+  volumeLocationsDropdownAria: "為「{title}」選擇本卷地點卡"
+  volumeLocationRemoveAria: "取消綁定地點「{name}」"
+  volumeJumpAtlasBtn: "地圖版圖"
+  volumeJumpAtlasAria: "在世界地圖中查看「{title}」的分卷版圖"
+  volumeTierIdentityPlaceholder: "主角本卷身分／階層（如：外門雜役、縣衙捕頭）"
+  volumeTierIdentityAria: "「{title}」主角本卷階層身分"
+  openWorldMapAction: "世界圖冊"
+  locationsMappedSub: "已落圖 {mapped}/{total}"
+  precursorsBarToggle: "換圖三前兆對比 · 已設 {count} 次跨區躍遷"
+  precursorsBarEmptyCount: "換圖三前兆對比 · 暫未設定跨區躍遷"
+  precursorsBarExpandAria: "展開分卷換圖三前兆對比"
+  precursorsBarCollapseAria: "收起分卷換圖三前兆對比"
+  precursorsBarSubtitle: "橫向核對相鄰分卷的舞台切換、主角階層與新地圖戰力天花板，以及換圖觸發契機，防止換圖斷層。"
+  precursorsColStage: "舞台切換（上卷 → 本卷）"
+  precursorsColTier: "主角階層 × 舞台天花板"
+  precursorsColTrigger: "換圖契機與前兆"
+  precursorsStageUnset: "未綁定地點"
+  precursorsNewStageBadge: "新舞台"
+  precursorsSameStageHint: "延續上卷舞台"
+  precursorsViewAtlasBtn: "在世界圖冊查看"
+  precursorsTierUnset: "未填主角階層"
+  precursorsCeilingLabel: "新舞台戰力區間：{range}"
+  precursorsCeilingLimit: "上限：{limit}"
+  precursorsCeilingFallback: "本卷天花板：{ceiling}"
+  precursorsCeilingUnset: "可在地點卡補充階層區間"
+  precursorsTriggerPlaceholder: "填寫促成換圖的事件契機（如：大比奪魁獲上宗令）…"
+  precursorsTriggerAria: "「{title}」換圖契機"
+  precursorsMissingTriggerHint: "可補全換圖契機以順滑過渡"
+  precursorsChecklistSummary: "三前兆已填 {filled}/3"
+  cascadeTitle: "流派聯動推薦"
+  cascadeSubtitle: "依目前題材標籤與尺度自動配對全站配套方案；勾選目標後一鍵同步，已手改項預設取消勾選以嚴格保護。"
+  cascadePickGenreHint: "先在上方勾選 1~2 個題材標籤，即可自動解鎖全站配套文風、標尺、護欄與系統表推薦。"
+  cascadeSyncSelectedBtn: "一鍵同步所選 ({count})"
+  cascadeSyncingBtn: "同步中…"
+  cascadeSyncDoneToast: "已非破壞性同步 {count} 項流派配套設定"
+  cascadeExpand: "展開明細"
+  cascadeCollapse: "收起"
+  cascadeProtectedBadge: "已手改·受保護"
+  cascadeSyncedBadge: "已對齊"
+  cascadePendingBadge: "推薦同步"
+  cascadeNoneRecommended: "目前題材無強制系統表"
+  cascadeItemStyleSuite: "五環節文風與章名預設"
+  cascadeItemGuardrails: "防寫崩世界護欄"
+  cascadeItemPlotRuler: "25 套題材節奏標尺"
+  cascadeItemCardSchema: "設定卡 Schema 包"
+  cascadeItemCustomTables: "自訂系統表藍圖"
+  cascadeItemWorldSim: "WorldSim V2 起手包"
+  cascadeItemAtlas: "世界圖冊疆域預設"
+  cascadeItemVisualKit: "Wave 9B 視覺風格錨點"
+  cascadeCardPackMeta: "{categories} 類 · {fields} 欄位"
+  cascadePreviewFieldsBtn: "預覽欄位清單"
+  cascadeHideFieldsBtn: "收起欄位預覽"
+  cascadePreviewCategoriesLabel: "子分類："
+  cascadePreviewFieldsLabel: "自訂欄位："
+  newProjectR18AgeConfirm: "我已確認啟用本專案 18+ / R18 成人內容軌（關閉公開平台敏感詞攔截並解鎖成人向標籤與設定）。"
+  rulerOuterBand: （{outer}）
+  visualRecipeLabels:
+    genreXianxiaCultivation: 仙俠古韻視覺錨點
+    genreUrbanSupernaturalLn: 都市輕幻想視覺錨點
+    genreUrbanNoirClueboard: 冷硬懸疑線索牆錨點
+    genreWesternFantasyEpic: 西幻史詩厚塗錨點
+    genreAncientMystery: 古風權謀工筆錨點
+    genreScifiCyberWasteland: 科幻賽博廢土錨點
+    genreModernRomanceSoft: 細膩言情柔光錨點
+  coverVisual:
+    triggerAdjustBtn: 封面工坊調整
+    triggerOpenBtn: 前往封面工坊
+    milestoneB: 首發定版封面
+    milestoneA: 立項概念封面
+    messageMilestoneB: 已具備 3 章以上正文，建議前往封面工坊製作 832×1216 首發定版封面並核驗縮圖排版安全區
+    messageMilestoneA: 立項資訊已就緒，建議前往封面工坊製作立項概念封面並鎖定全書畫風包
+    specOpusFree: 832×1216 標準直版 · 常規尺寸免費額度
+    specPortrait: 832×1216 直版封面
+    bannerAriaLabel: 書封視覺導演建議
+    lockedStyleBtn: 已鎖畫風：{name}
+    lockStyleBtn: 鎖定全書畫風
+    openCoverStudioBtn: 前往封面工坊
+    dismissBtn: 忽略
+
+# ── structure ──
+structure:
+  save:
+    invalidEpisodes: "章節列表內容無效，未儲存。請修正後再儲存。"
+    readFailed: "暫時無法讀取目前版本，請重試讀取後再編輯。"
+    writeUnknown: "儲存結果尚未確認。變更已保留，暫時無法再次儲存。若應用程式持續無回應，請先另存變更內容，再重啟應用程式。"
+    retained: "場景變更已保留，暫時無法確認儲存。請先讀取目前版本，再決定保留哪些內容。"
+    unbind: "此場景關聯了作者時間計畫，請先明確解除關聯，再刪除場景。擬議變更已保留。"
+    readCurrent: "讀取目前版本"
+    discard: "捨棄草稿並使用目前版本"
+    current: "目前已存版本包含 {count} 個場景，草稿仍會保留。"
+    currentTitle: "目前場景標題：{title}"
+    unqualified: "此舊提案缺少可核實的起始版本，未套用。請讀取目前版本，捨棄此提案後重新編輯。"
+    chapterPartial: "章節列表已儲存，場景編排仍需處理；不會重複插入章節。"
+  emptyTitle: "尚無敘事結構"
+  emptyDesc: "尚無可編排的已儲存場景結構。結構就緒後，可在時間線中新增與編排場景。故事時間與章節順序各自保留。"
+  emptyCta: "開啟 Agent 面板"
+  emptyOutlineTitle: "已有大綱，尚未編排場景"
+  emptyOutlineDesc: "大綱與章節已就緒。可以回到大綱繼續規劃，也可以將章節交給工作台討論，讓 AI 排出第一版場景編排。"
+  emptyOpenOutline: "開啟大綱"
+  noLines: "場景圖包含場景但未定義敘事線"
+  skeleton:
+    causal: "因果骨架"
+  zone:
+    workbenchSummary: "{chapters} 章 · {scenes} 場景"
+  overlay:
+    validation: "驗證"
+    spatialValidation: "空間驗證"
+    spatialValidationHint: "核查同角色跨場行程跨度與未揭曉秘密地點，可隨時標記刻意破格"
+    displacement: "時序位移"
+    visibility: "可見性"
+    emotion: "情緒"
+    pacing: "節奏"
+    foreshadow: "伏筆清單"
+    foreshadowHint: "切換至伏筆清單，查看或管理伏筆埋設與回收安排"
+    emotionMissing: "目前專案暫無情緒標註資料"
+    pacingMissing: "目前專案暫無節奏標註資料"
+    undercurrent: "暗流撞車"
+    undercurrentHint: "疊加預計於章節處交會的幕後暗流與延遲漣漪，不改變卡片尺寸"
+  volumeBand:
+    label: "卷"
+    unassigned: "未分卷"
+  minimap:
+    label: "全書迷你地圖"
+    seekHint: "點擊或拖曳定位畫面位置"
+    title: "小地圖"
+  zoom:
+    group: "結構頁工具列"
+    in: "放大"
+    out: "縮小"
+    reset: "重設縮放（100%）"
+    fit: "適寬"
+    fitTitle: "縮放至全部欄皆可見"
+  toolbar:
+    locate: "定位選取"
+    locateHint: "捲動至目前選取的場景"
+    locateDisabled: "尚未選取場景（點擊卡片／場景片後可定位）"
+    displayOptions: "顯示選項"
+    scopeLabel: "卷範圍"
+    scopeAll: "全部"
+    lineFilterLabel: "聚焦劇情線"
+    minimap: "小地圖"
+    minimapHint: "顯示或隱藏全書迷你地圖"
+    create: "+ 新建"
+    createHint: "新建場景、劇情線或伏筆"
+    createScene: "新建場景"
+    createLine: "新增劇情線"
+    createPromise: "新建本機伏筆"
+    legend: "圖例"
+    legendHint: "查看結構頁各種記號的含義"
+    groupingLabel: "劇情線分組方式"
+    groupingPrefix: "分組："
+    groupTopology: "主從拓撲"
+    groupFiveFamilies: "網文五族"
+    scopeSummary: "聚焦「{title}」第 {from}–{to} 章 · {chapters} 章 {scenes} 場景 · 範圍外仍有 {restChapters} 章 {restScenes} 場景（導覽聚焦，未隱藏內容）"
+  legend:
+    label: "結構頁圖例"
+    lineHue: "色＝故事線"
+    selectedRing: "外環＝選中"
+    aiNew: "✦＝AI 新增（短暫脈衝）"
+    validation: "角標＝驗證計數"
+    emotionBar: "底條＝情緒蓄水池（琥珀爆發·灰平緩·靛藍蓄水）"
+    displacement: "虛線邊框＝時序位移（線級）"
+    reorderOrdinal: "鋼藍序號＝閱讀序跳變（章節工作台）"
+    visibilityDim: "透明度＝隱藏（線可見性開關）"
+    pacingHeat: "格頂細條＝節奏熱度（預設關）"
+    spanWideCaption: "寬卡"
+    spanWide: "＝場景寫作單位跨章（寫作單位＝情節弧非章）。用卡片邊緣左右直拖調出，± 按鈕已退役。"
+    stackOrderCaption: "堆疊"
+    stackOrder: "＝同一章排多個場景片，依閱讀序依次排列。"
+    emptySlotCaption: "空章"
+    emptySlot: "＝章已建立但暫未掛載場景，懸停格內即可新建。"
+    paletteNote: "線色 12 色循環 · 超 12 線以泳道位次為主"
+    linkAnchorCaption: "豎弧線"
+    linkAnchor: "＝同一場景的跨檢視對照錨（因果卡 ↔ 工作台 chip）。預設不顯示；懸停該場景任一側的卡片或選取該場景時才顯示（倒敘等錯位場景的錨線以鋼藍強調）。任一端為待編排場景即不繪製（懸停／選取亦然）。"
+    linkCausalCaption: "區內橫線／斜線"
+    linkCausal: "＝場景之間的因果邊——實線＝因果 · 虛線＝懸念（SUSPENSE 鋪設→回收）。任一端待編排的邊不繪製。"
+    linkCrossLineCaption: "跨故事線的連線"
+    linkCrossLine: "＝跨線參照：一條線的事件影響另一條線的走向。"
+  lane:
+    scenes: "{n} 場景"
+    pendingCount: "待編排 {n} 場景"
+  workbench:
+    title: "章節規劃工作台"
+    emptyHint: "空章格＝已建立未掛載場景——拖入場景片，或經欄首「＋」新建"
+    chapterColumn: "第 {n} 章"
+    pendingColumn: "待編排"
+    pendingHint: "無章節歸屬的場景——補掛章節（presentationSpans / 所屬集 / 呈現順序章號）後進入章欄"
+    pendingEmptyHint: "暫無待編排場景——可將場景拖曳至此，移出章節歸屬"
+    handleRightAtEnd: "右緣已是最後已建章"
+    handleLeftSingle: "單章卡左緣不參與（首章穩定原則）"
+    handleLeftAtFirst: "左緣已是首章"
+  role:
+    normal: "● 普通"
+    coreAnchor: "★ 核心錨點"
+    secondaryAnchor: "◇ 次級錨點"
+    forkPoint: "◆ 分叉點"
+  line:
+    add: "新增線"
+    defaultName: "新線"
+    unassigned: "未分配敘事線"
+    menuHint: "線右鍵：改名 / 拓撲角色 / 位移 / 可見度 / 刪除線"
+  lineTopology:
+    converging: "收束線"
+    parallel-worldview: "網狀線（平行世界觀）"
+    offline: "離線"
+    if-branch: "IF 分支"
+    side: "支線／番外"
+  lineDisplacement:
+    none: "無位移"
+    prologue: "序章位移"
+    epilogue: "尾聲位移"
+    flashback: "倒敘"
+    distant: "遠景"
+  ctx:
+    addSceneBlocked: "此處暫無法新建場景（該章未建）"
+    menuLabel: "時間線選單"
+    rename: "改名"
+    setRole: "標記為 {role}"
+    copyId: "複製 id"
+    deleteScene: "刪除場景"
+    deleteSceneHint: "將斷開 {n} 條因果邊"
+    addSceneAt: "在此章新建場景（第 {col} 章）"
+    insertChapterTitle: "新章"
+    insertChapterLeft: "在第 {n} 章左側插入新章"
+    insertChapterBlocked: "此處暫無法插入新章"
+    openChapterWrite: "開啟章節寫作"
+    createChapterWrite: "新建並前往寫作"
+    aiDraftChapter: "AI 起草本章"
+    renameLine: "改名"
+    editLineFamily: "設定五族／子型與供能…"
+    setTopology: "拓撲角色：{role}"
+    setDisplacement: "時序位移：{d}"
+    setVisibilityOpen: "可見（開放）"
+    setVisibilityHidden: "隱藏直到…"
+    visibilityTargetLabel: "隱藏直到（目標 id）："
+    visibilityTargetPlaceholder: "場景 id / 事件"
+    deleteLine: "刪除該線"
+    deleteLineHint: "{m} 場景將移除該線歸屬（場景保留）"
+    deleteSceneTitle: "刪除場景"
+    deleteLineTitle: "刪除敘事線"
+    deleteSceneConfirm: "將斷開 {n} 條因果邊並刪除該場景，確定嗎？"
+    deleteSceneConfirmPlain: "確定要刪除該場景嗎？"
+    deleteLineConfirm: "{m} 場景將從該線移除歸屬（場景保留），確定刪除敘事線嗎？"
+    deleteLineConfirmPlain: "確定要刪除該敘事線嗎？"
+    deleteConfirm: "刪除"
+    deleteCancel: "取消"
+  time:
+    order: "結構排列方式"
+    chapterOrder: "依章節"
+    storyOrder: "依故事時間"
+    qualifiedRead: "請先讀取已儲存的場景結構，再編輯時間計畫。"
+    authorOnly: "作者計畫表示預期的故事時間。儲存不會改動正文、擷取事實或閱讀位置。"
+    binding: "場景時間計畫"
+    bind: "套用綁定"
+    unbound: "無計畫（解除綁定）"
+    unnamedPlan: "未命名時間計畫"
+    shared: "此計畫由 {count} 個場景共用。修改後，它們的預期時間會一併更新。"
+    kind: "計畫形態"
+    point: "時間點"
+    interval: "時間區間"
+    relative: "相對參照時間"
+    exact: "明確時間"
+    approximate: "約略範圍"
+    unknown: "未知"
+    original: "原始時間表達"
+    endpointOriginal: "端點原始表達"
+    precision: "表達精度"
+    expressionUnit: "表達單位"
+    calendar: "曆法與時間域"
+    calendarHumanGregorian: "西曆"
+    domainHumanFallback: "故事時間域"
+    diagnosticHint: "查看曆法與時間域內部版本詳情"
+    calendarVersion: "{name} · 曆法版本 {revision} · {domain}（{domainRevision}）"
+    domainOnly: "時間域 {domain}（{revision}）· 無曆法"
+    keepEndpointCalendars: "保留各端點已儲存的曆法與時間域"
+    createCalendarTemplate: "為此計畫建立西曆曆法"
+    tickCoordinate: "時間座標（刻度）"
+    reference: "參照時間"
+    chooseReference: "選擇參照"
+    referenceLabel: "參照 {index}：{text}"
+    referenceDetails: "參照詳情：{certainty}；精度 {precision}；邊界 {bounds}；{context}"
+    referenceExact: "{date}"
+    referenceApproximate: "{lower} 至 {upper}"
+    referenceUnknown: "未知（{reason}）"
+    unbounded: "無邊界"
+    referenceMissing: "請選擇既有參照後再儲存相對計畫。"
+    relativeNeedsCalendar: "相對偏移需要所選參照儲存的曆法版本。"
+    relativeUnitUnsupported: "單位 {unit} 不適用於所選參照的曆法版本。"
+    unsupported: "不支援已儲存值"
+    relativeExistingPreserved: "已儲存的相對計畫會保留供你參考，即使目前參照或單位不在編輯器的支援範圍內：{reason}"
+    relativeOriginalRetained: "內部相對表達保留自身不確定性：{text}（{precision}，{unit}）。"
+    offset: "偏移量（負數表示之前）"
+    unit: "單位"
+    at: "發生時間"
+    start: "開始"
+    end: "結束"
+    certainty: "時間確定性"
+    resolution: "座標解析單位"
+    reason: "哪些資訊未知？"
+    rangeHint: "邊界表示不確定範圍，並非持續時長。未知的邊界請留空。"
+    lower: "已知最早邊界"
+    upper: "已知最晚邊界"
+    year: "年"
+    segment: "月份或節日"
+    day: "日"
+    timeOfDay: "距當日開始的時間"
+    addCalendar: "新增曆法"
+    newDomain: "新曆法使用獨立時間域，不會自動與其他曆法對齊。既有規則與版本維持不變。"
+    calendarName: "曆法名稱"
+    calendarType: "曆法規則"
+    gregorian: "西曆（前推）"
+    fixedCalendar: "每年重複的固定月份"
+    segmentNames: "月份名稱，以逗號分隔"
+    segmentDays: "每月天數"
+    nameRequired: "請輸入曆法名稱。"
+    hasDuration: "同時聲明持續時長"
+    duration: "持續時長"
+    save: "儲存作者計畫"
+    useSaved: "使用已儲存計畫"
+    saving: "正在儲存時間計畫…"
+    saved: "時間計畫已儲存。"
+    savedEarlier: "先前修改已儲存，較新的輸入仍未儲存。"
+    unsaved: "作者計畫尚未儲存"
+    notSaved: "無法確認儲存結果，草稿已保留。請讀取目前版本並協調後再儲存。"
+    reconcile: "請先透過上方儲存狀態處理保留的場景修改，再儲存此計畫。"
+    sourceChanged: "已儲存版本發生變化，輸入已保留。選擇「使用已儲存計畫」可捨棄這些輸入，並從目前版本重新編輯。"
+    invalid: "時間計畫需要修正：{reason}"
+    filterLine: "劇情線"
+    allLines: "全部劇情線"
+    filterAsset: "關聯人物、地點或設定"
+    allAssets: "全部關聯"
+    filterPromise: "依伏筆計畫安排的場景"
+    allPromises: "全部伏筆"
+    promiseMissing: "伏筆已不在已儲存的計畫中"
+    promiseFiltered: "所選伏筆不在已儲存的伏筆計畫中，因此不顯示任何場景。選擇「全部伏筆」即可清除。"
+    selectionFiltered: "選取場景不在目前篩選內，詳情仍保持開啟。"
+    undo: "復原上次時間變更"
+    legend: "◆ 明確時間點 · 實線條：明確區間 · 虛線帶：不確定範圍，並非時長。不同時間域與曆法版本分軸顯示。"
+    noMatches: "沒有符合篩選的場景"
+    unlocated: "時間未定位"
+    unlocatedHint: "缺少可比較的有界日期，可在作者計畫中補充資訊。"
+    noPlan: "無作者時間計畫"
+    scale: "時間尺度"
+    fit: "適配計畫時間"
+    previous: "較早時間視窗"
+    next: "較晚時間視窗"
+    axis: "故事時間軸"
+    selectPlan: "選擇「{title}」的時間計畫"
+    dragHint: "拖曳可移動此明確作者計畫，也可用鍵盤在時間計畫詳情中編輯日期。"
+    readOnlyGeometry: "此表達無法透過幾何操作修改，請在詳情中編輯時間計畫。"
+    resizeStart: "調整計畫開始時間"
+    resizeEnd: "調整計畫結束時間"
+    resizeHint: "拖曳調整邊界，或在時間計畫詳情中編輯端點日期。"
+    precisions:
+      tick: "刻度"
+      subday: "日內時間"
+      day: "日"
+      month: "月"
+      year: "年"
+      approximate: "約略"
+      unknown: "未知"
+      ordinal: "僅順序"
+    units:
+      tick: "刻度"
+      second: "秒"
+      minute: "分鐘"
+      hour: "小時"
+      day: "日"
+      week: "週"
+      month: "月"
+      year: "年"
+    newPlan: "為此場景新建計畫"
+    storedResolution: "原有解析度：{count} 刻度"
+    eventSummary: "{expression} · {certainty} · {dates}"
+  fiveFamily:
+    continuous: "主線／持續"
+    continuousDesc: "驅動全書主欲望與階段升階的核心持續線"
+    prerequisite: "前提"
+    prerequisiteDesc: "為主線破局累積情報、實力、道具或條件的前置供能線"
+    delayed: "延時"
+    delayedDesc: "跨單元掛起懸念、倒數或長程攀升的延時牽引線"
+    foreshadowing: "伏筆"
+    foreshadowingDesc: "在轉折反轉前暗埋細節、規則漏洞或閒棋的回收線"
+    pacing_side: "調劑"
+    pacing_sideDesc: "情感、副業、日常與成長等調節節奏呼吸的支線"
+    unclassified: "未歸類"
+    unclassifiedDesc: "尚未標註五族歸屬的存量劇情線"
+    groupSummary: "{lines} 條線 · {scenes} 場"
+  bands:
+    storyUnits: "小故事單元"
+    reservoir: "擠壓反彈蓄水池"
+    foreshadowRadar: "伏筆雷達"
+    foreshadowRadarHint: "展開或收起時間軸下方的吊驢草伏筆雷達生命線帶"
+    supplyEdges: "前提線供能連線"
+  focus:
+    singleChapter: "聚焦第 {n} 章{label}"
+    chapterRange: "聚焦第 {from}–{to} 章{label}"
+    chapterRangeShort: "第 {from}–{to} 章"
+    returnOutline: "↩ 返回大綱"
+    clearFocus: "✕ 清除聚焦"
+  storyUnitsBand:
+    empty: "目前大綱尚未拆分小故事單元"
+    openInOutline: "大綱"
+  reservoir:
+    granularityNone: "待標註"
+    granularity:
+      chapter: "章粒度"
+      episode: "集粒度"
+      scene: "場粒度"
+      act: "卷粒度"
+    ratioBand: "壓爽比區間 {min}–{max}"
+    ratioHint: "目前生效的流派壓爽勢能比彈性區間"
+    jumpOutline: "前往大綱調整"
+    markIntentionalVariance: "刻意為之 · 標記破格"
+    defaultVarianceReason: "刻意變奏留白"
+    variancePlaceholder: "寫一句破格理由（選填）"
+    confirmVariance: "確認標記"
+    balancedHint: "目前蓄水與釋放節奏平穩"
+    reboundLegend: "+1 爆發峰"
+    axisLegend: "0 基準"
+    compressLegend: "-1 蓄水池"
+    arousalLegend: "● 喚醒度"
+  radar:
+    overdueSummary: "🫏 {n} 條斷草超期"
+    lifelineLegend: "🌱 埋 — 🌿 餵草 — 💥 收／反轉"
+    expandAll: "展開其餘 {n} 條"
+    collapse: "收起"
+    openFullList: "開啟伏筆清單"
+    empty: "目前尚未登記伏筆條目"
+    overdueTag: "🫏 斷草 +{n} 章"
+    feedBeatAtChapter: "在第 {n} 章補餵草拍"
+    feedBeatNote: "為「{title}」在第 {n} 章補充吊驢草迴響推進"
+    feedFocusLabel: "{title} · 餵草回響"
+    cadenceBadge: "每 {n} 章"
+    cadenceUnset: "設週期"
+    cadenceLabel: "建議迴響週期（章）"
+    cadenceSave: "儲存"
+    kind:
+      plant: "🌱 埋設"
+      feed: "🌿 餵草迴響"
+      payoff: "💥 回收／反轉"
+  createSceneDialog:
+    title: "新建場景"
+    sceneTitleLabel: "場景標題"
+    sceneTitlePlaceholder: "例如：放學後的天台約定"
+    episodeLabel: "所屬集 / 章"
+    episodeOption: "第 {n} 集 · {title}"
+    episodePending: "暫不綁定分集（待編排）"
+    lineLabel: "所屬敘事線"
+    autoMainLine: "自動新建主線"
+    newLineOption: "新建一條敘事線"
+    defaultMainLineName: "主線"
+    summaryLabel: "簡要說明（可選）"
+    summaryPlaceholder: "簡述本場核心衝突、資訊推進或人物變化"
+    confirm: "建立場景"
+  lineFamilyDialog:
+    title: "設定劇情線五族與供能 · {name}"
+    intro: "網文五族與既有 MICE 敘事單元互相獨立，可同時標註；前提線勾選供能目標後會連出琥珀金供能線。"
+    familyLabel: "五族歸屬"
+    familyUnset: "未歸類"
+    subtypeLabel: "22 子型功能"
+    subtypeUnset: "未選擇具體子型"
+    weavingLabel: "編織方式"
+    weavingUnset: "預設"
+    weaving:
+      interleaved: "穿插法（多線交替推進）"
+      progressive: "遞進法（逐階層層推高）"
+      fused: "融合法（同場多線合流）"
+    cadenceLabel: "建議活躍步頻（章）"
+    cadencePlaceholder: "例如 6"
+    supplyTitle: "🔑 前提供能目標（為誰累積籌碼）"
+    supplyHint: "勾選這條線正在為哪條主線、哪個小故事單元或哪場關鍵戲提供情報、戰力、道具或前置條件。"
+    targetLines: "供能給劇情線"
+    targetUnits: "供能給小故事單元"
+    targetScenes: "供能給關鍵場次"
+    freeformOverride: "🕊️ 刻意留白（豁免沉默步頻提醒）"
+    save: "儲存設定"
+  spatial:
+    locationTooltip: "{name} · {map}"
+    locationBadgeAria: "發生地點：{name}"
+    badgeButtonAria: "查看 {count} 條空間驗證提示"
+    popoverTitle: "空間驗證提示"
+    travelConflictTitle: "行程跨度提醒"
+    secretLeakTitle: "未揭曉秘密地點提醒"
+    overrideTrigger: "🕊️ 刻意破格／瞬間切鏡"
+    overrideMenuTitle: "選擇刻意破格原因"
+    overrideHint: "文學節奏永遠高於地圖距離。選擇原因後，此提醒會立即轉為平和提示。"
+    overrideReasonPlaceholder: "補充一句理由（選填）"
+    overrideConfirm: "確認破格"
+    overrideApplied: "🕊️ 已標記刻意破格"
+    overrideAppliedWithReason: "🕊️ 已標記刻意破格 · {reason}"
+    overrideRevoke: "撤回破格"
+    reasons:
+      omit_travel: "省略趕路"
+      parallel_montage: "平行蒙太奇"
+      flashback: "回憶插敘"
+      arcane_teleport: "秘術傳送"
+      literary_whitespace: "留白"
+  undercurrent:
+    badgeAria: "查看 {count} 條預計暗流撞車提示"
+    popoverTitle: "預計暗流撞車與延遲漣漪"
+    popoverHint: "暗流提醒僅供靈感參考，作者始終擁有最高主導權，可隨時延後或忽略。"
+    etaChapter: "預計第 {chapter} 章前後"
+    openClockBtn: "在暗流時鐘查看"
+    overrideTrigger: "🕊️ 延後／忽略此暗流"
+    overrideMenuAria: "處置暗流撞車提醒"
+    overrideDefer: "延後此暗流（暫不於此處撞車）"
+    overrideIgnore: "忽略此暗流（改寫為不再交會）"
+    overrideDeferredToast: "已延後「{title}」，尊重你的目前場次安排。"
+    overrideIgnoredToast: "已忽略「{title}」，本場不再觸發提醒。"
+    overrideFailedToast: "暫未能更新暗流狀態，請稍後再試。"
+    detailSectionTitle: "預計暗流撞車"
+  patternSeeds:
+    triggerBtn: "情節骨架"
+    title: "10 套情節結構骨架推薦（依本書流派置頂）"
+    subtitle: "涵蓋 4 套網文五族高頻結構 + 6 套經典多線敘事骨架，可預覽線網與生長法則，一鍵設為本書骨架或傳給 AI 參考排綱。"
+    recommendedBadge: "契合本書流派"
+    webnovelTag: "網文五族"
+    classicTag: "經典骨架"
+    activeBadge: "目前骨架"
+    linesLabel: "推薦故事線："
+    whenToUseLabel: "適用場景："
+    growthRuleLabel: "長篇生長法則："
+    previewBtn: "預覽骨架"
+    hidePreviewBtn: "收起預覽"
+    fillOutlineRefBtn: "填入大綱參考"
+    applyBtn: "設為本書骨架"
+    appliedToast: "已將本書結構骨架設為「{label}」"
+    sentToAiToast: "已將「{label}」骨架填入右側 AI 工作台參考"
+    outlinePromptTemplate: "請參考「{label}」（{pattern}）情節骨架幫我梳理大綱結構。參考故事線：{lines}；生長法則：{growthRule}。"
+  spatialOverride:
+    wordOverride: 刻意破格
+    wordMontage: 省略趕路
+    wordHardCut: 瞬間切鏡
+  promise:
+    locating: 正在開啟原文
+    locateFailed: 無法開啟原文
+    structureViews: 結構頁檢視
+    structureView: 結構與時間
+    openProject: 請先開啟作品
+    authorOverview: 作者全覽
+    authorOverviewPartial: 作者全覽僅顯示已核實的部分正文依據；不代表全書進展或角色知情。
+    authorOverviewUnknown: 作者全覽的正文進展待核對；計畫與歷史紀錄不計為正文依據。
+    saving: 正在提交
+    commitFailed: 提交失敗，變更已保留；請核對來源後重試。
+    commitUnknown: 提交效果待核對，變更已保留；為避免重複寫入，暫無法再次提交。
+    commitHelp: 提交僅儲存已套用的本機預覽；未套用的輸入仍保留於編輯框中。
+    separator: " · "
+    range: –
+    referencePresent: 安排紀錄仍在
+    reconcileSource: 核對並恢復本機編輯
+    conflictHelp: 同一內容在來源與本機皆有不同修改。請選擇保留的版本；此選擇僅影響本機預覽，不會寫入作品。
+    previousSource: 編輯前的來源
+    latestSource: 最新來源
+    localValue: 保留的本機內容
+    keepLocal: 保留本機版本
+    useLatest: 採用最新來源
+    recordConflict: 紀錄已變更或移除
+    removedValue: 紀錄已移除
+    retainedInput: 未套用輸入
+    retainedPreview: 本機預覽
+    omitted: 目前範圍另有項目未展開
+    captureGap: 讀取上下文待核對
+    registryGap: 台帳來源待核對
+    structureGap: 結構來源待核對
+    selectionGap: 項目範圍待核對
+    actualGap: 正文覆蓋不完整
+    occurrenceGap: 部分出現不計入目前範圍
+    semanticGap: 兌現效果尚未核實
+    wholeLineGap: 全線兌現尚未核實
+    publicationAbsentGap: 已發布正文尚缺擷取依據
+    publicationOutdatedGap: 已發布正文依據待更新
+    title: 伏筆清單
+    promise: 伏筆
+    progress: 正文進展
+    plans: 後續安排
+    latest: 最近依據
+    search: 搜尋伏筆
+    filter: 作者狀態
+    all: 全部
+    scope: 正文範圍
+    loading: 正在讀取伏筆
+    error: 讀取失敗
+    corrupt: 伏筆紀錄無法解析
+    absent: 尚未登記伏筆台帳
+    unavailable: 目前來源無法使用
+    empty: 目前讀取沒有伏筆項目
+    noMatch: 沒有符合的伏筆
+    retry: 重新讀取
+    overview: 概覽
+    evidence: 正文依據
+    plan: 計畫
+    detail: 伏筆詳情
+    close: 關閉詳情
+    resize: 調整詳情寬度
+    more: 更多操作
+    unknown: 待核對
+    unplanted: 尚未鋪設
+    planted: 已鋪設
+    echoed: 有推進
+    paid_off: 已回收
+    active: 進行中
+    paused: 已擱置
+    manual-closed: 作者已收束
+    abandoned: 已放棄
+    legacy-closure-unverified: 歷史收束待核對
+    automatic-fulfilled: 合格依據已兌現
+    complete: 覆蓋完整
+    incomplete: 覆蓋不完整
+    lower-bound: 至少已觀察到這些進展
+    fulfills: 兌現效果已滿足
+    partial: 部分兌現
+    conflicted: 兌現依據有衝突
+    undetermined: 兌現效果未定
+    no-fulfillment: 未滿足兌現效果
+    expectation: 讀者期待
+    payoff: 預期兌現效果
+    localInstruction: 本次安排指示
+    noEvidence: 沒有目前合格依據；數量未知
+    noPlans: 尚無安排
+    history: 未核實或不計入目前的紀錄
+    legacy: 舊節拍紀錄，未分類核實
+    source: 來源
+    locate: 檢視原文
+    locateUnavailable: 原文定位尚無法使用
+    unresolved: 目標待重新關聯
+    chapter-only: 場景稍後確定
+    bound: 已關聯場景
+    chapter: 章節
+    scene: 具體場景
+    kind: 安排種類
+    note: 本次指示
+    chooseChapter: 請選擇章節
+    laterScene: 稍後確定
+    plant: 鋪設
+    advance: 推進
+    setback: 反挫／誤導
+    payoffKind: 回收
+    addPlan: 新增本機安排
+    edit: 編輯本機安排
+    remove: 移除此安排預覽
+    apply: 套用本機預覽
+    cancelEdit: 收合編輯
+    local: 本機預覽，尚未儲存
+    dirty: 輸入已保留
+    undo: 復原本機預覽
+    commit: 提交至作品
+    commitUnavailable: 作品寫入尚未接通，目前變更僅為本機預覽
+    invalid: 請補齊有效的章節與安排
+    sceneCleared: 原場景不屬於所選章節，已清除關聯；文字指示已保留
+    missingChapter: 原章節已無法使用
+    missingScene: 原場景已無法使用
+    changedSource: 來源已變更，輸入與本機預覽已保留；重新核對前暫停套用新的預覽
+    invalidSubject: 名稱須為 1–200 個字元；輸入已保留
+    name: 名稱
+    description: 紀錄內容
+    editSubject: 編輯主體說明
+    addSubject: 新建本機伏筆
+    create: 建立本機預覽
+    pause: 預覽擱置
+    resume: 預覽恢復
+    closeControl: 預覽作者收束
+    abandon: 預覽放棄
+    reopen: 預覽重新開啟
+    unrun: 尚未擷取
+    missing: 暫無擷取紀錄
+    failed: 最近擷取失敗
+    cancelled: 最近擷取已取消
+    attemptPartial: 最近擷取不完整
+    attemptComplete: 最近擷取完成
+    reference: 歷史安排關聯
+    planMarker: 計畫
+    actualMarker: 正文
+    previewMarker: 本機計畫
+    noRead: 等待作品讀取
+    cat_setup_payoff: 鋪墊回收
+    cat_prophecy: 預言懸念
+    cat_motif: 核心意象
+    cat_mirror: 鏡像平行
+    cat_countdown_crisis: 危機倒數
+    cat_power_showcase: 實力首秀
+    cat_ranking_milestone: 榜單階梯
+    cat_revenge_debt: 立誓清算
+    cat_mystery: 懸念謎題
+    cat_character_arc: 人物弧線
+    cat_foreshadow: 伏筆埋設
+    cat_twist: 反轉伏筆
+    cat_relationship: 關係承諾
+    cat_world_rule: 世界規則
+    cat_secret: 隱秘真相
+    progressUnverifiedHint: 正文尚未擷取（完成正文同步後可核驗伏筆兌現進展）
+    sourceProjectOutline: 作品大綱
+    revisionFormat: 第 {rev} 版
+  visualBadge:
+    adoptedTitle: 已採用場景插圖（在右側詳情抽屜檢視）
+    directorTitle: 事件 CG 視覺建議
+    adoptedShort: 圖
+    directorShort: CG
+  craftBadge:
+    weight_heavy_dramatize: 重場
+    weight_standard: 標準
+    weight_functional_summary: 過場
+
+# ── sceneDetail ──
+sceneDetail:
+  title: "場景詳情"
+  close: "關閉"
+  locate: "定位至時間軸格"
+  more: "更多"
+  copyId: "複製場景 id"
+  deleteScene: "刪除場景"
+  resizeHandle: "調整場景詳情欄寬度"
+  titleField: "場景標題"
+  identity: "{chapter} · {lines}"
+  identityChapter: "第 {n} 章"
+  identityChapterRange: "第 {from}–{to} 章"
+  identityPending: "待編排"
+  identityNoLines: "未歸屬任何線"
+  lineSeparator: "、"
+  tabs:
+    time: "時間計畫"
+    label: "場景詳情分頁"
+    summary: "概要"
+    relations: "關係"
+    reference: "參照"
+    craft: 編劇
+  section:
+    semantic: "摘要"
+    lines: "敘事線"
+    enums: "結果與節奏"
+    state: "角色與時間"
+    edges: "因果邊"
+    issues: "驗證問題"
+    act: "幕（階段）"
+    beat: "本章節拍"
+    retention: "座標與歸屬"
+  hint:
+    semantic: "摘要是這一場的意思，可以直接撰寫，也可讓 AI 起草後自行定稿。這裡的文字即是最終事實；唯有按下「讓 AI 補全摘要」才會向 AI 發送一次請求，執行中無法使用。"
+    lines: "本場參與哪些故事線，多線場會同時出現於各線的行內。改動立即寫入，可用復原找回。"
+    enums: "下拉式選單內為常用詞表，僅供參考；選「自訂…」可輸入任意值。改動立即寫入，可用復原找回。"
+    state: "角色與故事時間是場景的硬座標。改動立即寫入，可用復原找回。"
+    edges: "入邊是指向本場的上游原因，出邊是本場推動的下游。刪除邊不會刪除場景。改動立即寫入，可用復原找回。"
+    issues: "結構驗證的唯讀提示，跟隨工具列「顯示選項」裡的「驗證」開關。"
+    act: "由本場所在線的幕參照推導而出，僅供對照。"
+    beat: "本章的情緒走向與節奏計畫（大綱規劃寫入），此處唯讀。"
+    retention: "座標與歸屬的如實紀錄。更換章節請於章節工作台拖曳場景或拖曳卡片邊緣，此處不修改數值。"
+  summaryField: "場景摘要"
+  summaryPlaceholder: "場景摘要（可直接寫，也可讓 AI 補全）"
+  aiSummary: "讓 AI 補全摘要"
+  aiBusy: "Agent 正在執行中，請稍後再試"
+  aiSummaryMessage: "請補全場景「{scene}」的摘要，並透過 scene_graph_update 工具寫入磁碟。"
+  noLines: "無（請先於泳道清單新增線）"
+  addLineTag: "＋ 加線"
+  removeLineTag: "移除此線歸屬"
+  outcomeType: "結果類型"
+  pacingRole: "節奏角色"
+  customValue: "自訂…"
+  unset: "（未設定）"
+  vocabPrior: "詞表為參考建議，可自訂更精確的值"
+  role: "角色"
+  storyTime: "故事先後序號"
+  edgeIncoming: "入邊"
+  edgeOutgoing: "出邊"
+  noEdges: "無"
+  edgeTo: "連邊至"
+  edgeToPlaceholder: "選擇場景…"
+  edgeType: "邊類型"
+  addEdge: "連邊"
+  removeEdge: "刪除此邊"
+  edgeTypeCausal: "因果"
+  edgeTypeSuspense: "懸念"
+  issuesOff: "驗證未開啟"
+  issuesOffHint: "開啟後，此處會列出本場景的結構問題。"
+  enableValidation: "開啟驗證"
+  noIssues: "此場景無驗證問題"
+  emotionalBeats: "情緒走向"
+  pacingBeats: "節奏推進"
+  noBeats: "暫無節拍紀錄"
+  presentationOrder: "呈現順序"
+  poDragHint: "（章內調整順序請於章節工作台拖曳）"
+  storyTimeLabel: "故事時間標籤"
+  episode: "所屬章"
+  actRef: "幕參照"
+  episodeValue: "第 {n} 章 · {title}"
+  episodeValueNoTitle: "第 {n} 章（標題未填）"
+  deleteDescEdges: "將中斷 {n} 條因果邊，且無法經確認復原（可用欄位復原堆疊復原）。確定刪除？"
+  deleteDescPlain: "刪除後可經欄位復原堆疊復原。確定刪除此場景？"
+  deleteConfirm: "刪除"
+  deleteCancel: "取消"
+  writeBridgeLabel: "前往寫章"
+  openChapterBtn: "開啟章節"
+  createChapterBtn: "新建並前往寫作"
+  aiDraftBtn: "AI 起草本章"
+  twistFairness:
+    title: "🎭 反轉公平性三件組"
+    disguiserLabel: "① 關聯偽裝人物"
+    noDisguiserBound: "尚未綁定偽裝人物（可從既有分身角色中選擇）"
+    bindDisguiser: "+ 綁定 {name}"
+    priorCountLabel: "② 前置伏筆計數"
+    priorCountText: "已埋 {count} / 需 ≥ {required} 處"
+    plantButton: "+ 一鍵向前補埋伏筆"
+    dialogTitle: "向前序章節補埋反轉伏筆"
+    dialogDesc: "反轉「{label}」目前已埋 {count} 處前置伏筆（建議至少 {required} 處）。請挑選一個前序視窗埋下線索："
+    windowListLabel: "建議前序補埋視窗"
+    noPriorWindow: "目前反轉位於最早章節，暫無可前移的章節視窗。"
+    plantTitleLabel: "伏筆標題"
+    plantSummaryLabel: "線索內容（如何自然埋入前文）"
+    defaultPlantTitle: "反轉線索：{label}"
+    defaultPlantSummary: "在前文自然埋下指向「{label}」的反常細節或物證，確保反轉發生時讀者有跡可循。"
+    defaultPlantSummaryDisguiser: "圍繞偽裝人物「{name}」在前文埋下細微破綻或言行反差，為「{label}」的揭面反轉蓄勢。"
+    confirmPlant: "確認補埋伏筆"
+    confirmAndJump: "補埋並跳轉前序大綱"
+    windowReason:
+      same_disguiser: "偽裝人物同場 · 最佳視窗"
+      same_line: "同條劇情線 · 順暢埋設"
+      same_unit_setup: "同單元起／承段 · 提前蓄勢"
+      earlier_chapter: "前序可用章"
+  location:
+    label: "發生地點"
+    unset: "未指定地點"
+    selectAria: "選擇本場景發生地點"
+    openInAtlas: "於地圖中定位場景"
+    openInAtlasHint: "帶著本場景故事時點前往世界圖冊定位"
+    returnLabel: "結構頁"
+    spatialAlertsCount: "{count} 筆空間提示"
+  visualDirector:
+    sectionTitle: 場景視覺與事件 CG
+    badgeAdopted: 已採用插圖
+    badgeSuggestion: 導演建議
+    badgeUnassigned: 暫無插圖
+    openStudioBtn: 前往視覺工坊
+    kindMonoSketch: 黑白插頁建議
+    kindColorEventCg: 高潮彩頁事件 CG
+    kindSceneBackdrop: 場景底圖建議
+    opusFreeBadge: 常規尺寸免費額度
+    openBoardBtn: 前往製片板
+    dismissBtn: 忽略
+    emptyText: 可前往視覺工坊為本場景配置插圖或場景底圖（不自動扣費）。
+    emptyStudioBtn: 前往視覺工坊
+  deepInquiryGap: 深挖場景漏洞與伏筆
+  deepInquiryGapHint: 攜帶場景「{title}」交由可露希爾深挖邏輯漏洞與伏筆缺口
+  deepInquiryPrompt: 請圍繞場景「{title}」，帶我逐層深挖這場戲的前後因果銜接、邏輯漏洞與伏筆缺口。
+  deepInquiryPromptWithSummary: 請圍繞場景「{title}」（摘要：{summary}），帶我逐層深挖這場戲的前後因果銜接、邏輯漏洞與伏筆缺口。
+  craft:
+    coreTitle: 場次戲劇骨架
+    coreHint: 設定本場戲的詳略分量、角色目標阻力、進退場情緒極性翻轉與資訊差鉤子。變更自動儲存並支援復原。
+    authoredBy:
+      manual_ui: 作者手定
+      author_discussion: 共創定案
+      director_auto: 導演自動擬定
+    promoteAuthorBtn: 確認為作者定稿
+    weightLabel: 場次分量
+    weight:
+      heavy_dramatize: 重點劇場化（重場寫透）
+      standard: 標準敘事推進
+      functional_summary: 功能性過場（壓縮交代）
+    lensLabel: 本場局部創作觀
+    lensInherited: 繼承全書／上級創作觀
+    lensOverrideBtn: 局部切換
+    lensCollapseBtn: 收起
+    lensClearBtn: 恢復繼承
+    lensCountHint: 已選 {count}/{max}
+    goalLabel: 本場目標
+    goalPlaceholder: 出場主角在這場戲裡具體想拿到、證實或守住什麼…
+    obstacleLabel: 核心阻力
+    obstaclePlaceholder: 誰或什麼硬條件當面攔住了主角…
+    tacticShiftLabel: 策略轉折
+    tacticShiftPlaceholder: 碰壁後主角如何臨時變招、讓步或反將一軍…
+    polarityTitle: 進退場極性翻轉
+    polarityEntry: 進場狀態
+    polarityEntryPlaceholder: 開場時的處境或情緒極性（如：占優 / 輕信 / 僵持）
+    polarityTurnPoint: 翻轉觸發點
+    polarityTurnPointPlaceholder: 扭轉局勢的關鍵動作、證詞或意外…
+    polarityExit: 退場狀態
+    polarityExitPlaceholder: 離場時的新處境或情緒極性（如：被動 / 決裂 / 暗藏底牌）
+    polarityIncompleteHint: 進場、翻轉觸發點與退場三項填齊後會自動儲存為完整極性翻轉。
+    infoGapTitle: 資訊差鉤子
+    readerKnowsLabel: 讀者已知
+    readerKnowsPlaceholder: 讀者提前掌握而場上角色未察覺的隱情…
+    characterBlindsLabel: 角色盲區
+    characterBlindsPlaceholder: 當事人誤判或被遮蔽的關鍵事實…
+    dramaticIronyLabel: 戲劇反諷
+    dramaticIronyPlaceholder: 資訊不對稱在台詞或行動中碰撞出的張力…
+    scenario3x3Title: 空間與情景構設
+    functionNeedLabel: 空間功能需求
+    functionNeedPlaceholder: 為何這場戲必須發生在此地（密閉 / 眾目睽睽 / 逃生受限）…
+    blockingConstraintLabel: 物理調度制約
+    blockingConstraintPlaceholder: 地形、光線、天氣或距離如何限制角色行動…
+    spatialSymbolismLabel: 空間象徵隱喻
+    spatialSymbolismPlaceholder: 環境意象與人物內心處境的呼應…
+    causalEchoLabel: 前後因果回聲
+    causalEchoPlaceholder: 與前文舊地或後文高潮呼應的細節伏筆…
+    stagingTitle: 場面調度與潛台詞
+    stageTonePermitLabel: 場域情緒基調
+    stageTonePermitPlaceholder: 壓抑克制 / 喧鬧掩護 / 表面客套暗藏殺機…
+    blockingPropsLabel: 關鍵道具與走位
+    blockingPropsPlaceholder: 牽動目光與動作節奏的核心物件或站位變化…
+    subtextLabel: 潛台詞張力
+    subtextPlaceholder: 角色嘴上說的與真正想試探、掩飾的意思…
+    imageRevealLabel: 畫面揭示瞬間
+    imageRevealPlaceholder: 不靠旁白解釋，用一眼可見的動作或物證揭露真相…
+    perfMotiveTitle: 表演動機（可選）
+    perfMotiveHint: 為過場與對手戲注入生動表演支點，避免禮貌問答腔；須服從本場故事動機與人物邊界。
+    perfSourceLabel: 表演策源
+    perfSourceUnset: （不指定）
+    perfSource_deus_ex_micro: 微機械降神（繃緊→釋放）
+    perfSource_character_source: 角色策源（整活／個性驅動）
+    perfSource_plot_contrast: 情節反轉反差（情境錯位）
+    perfSource_env_rule_trial: 環境規則試錯（群像遞進破局）
+    perfBeatHookLabel: 表演抓手
+    perfBeatHookPlaceholder: 具體用來撬動氣氛的動作、錯位或試錯點（如：配角故意打翻藥碗轉移視線）…
+    perfRespectsStoryMotiveLabel: 服從本場故事動機（不跑偏主線因果與人設邊界）
+    perfIncompleteHint: 選擇表演策源並填寫表演抓手後，將自動儲存為完整表演動機。
+    cadenceTitle: 節奏波形與高潮定格
+    rhythmWaveLabel: 張弛節奏波形
+    rhythmWavePlaceholder: 慢起漸緊 / 突襲急停 / 虛晃後重擊…
+    foilNoiseBufferLabel: 陪襯噪音緩衝
+    foilNoiseBufferPlaceholder: 用旁人閒談、環境聲響或瑣事襯托核心靜默…
+    doubleDutyBeatLabel: 一石二鳥節拍
+    doubleDutyBeatPlaceholder: 同時推進主線事件與人物關係／伏筆的複合動作…
+    climaxFreezeFrameLabel: 高潮定格畫面
+    climaxFreezeFramePlaceholder: 收束本場戲時留在讀者腦海裡的最後一幀意象…
+    translationCuesTitle: 去劇本腔 · 小說化轉譯提示
+    translationCuesEmpty: 暫無轉譯提示（可補充心理視距、感官細節等寫法提醒）
+    translationCuesPlaceholder: 如：改用主角體感與眼神捕捉替代舞台走位說明…
+    addCueBtn: 新增
+    removeCueAria: 移除提示「{cue}」

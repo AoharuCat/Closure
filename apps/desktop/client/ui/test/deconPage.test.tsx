@@ -42,7 +42,7 @@ import type {
   DeconJobDetail,
   DeconProductRow,
   MaterialSummary,
-} from '@orison/shared-contracts';
+} from '@closure/shared-contracts';
 
 // ── fixtures ──
 
@@ -68,10 +68,42 @@ function detailFixture(over: Partial<DeconJobDetail> = {}): DeconJobDetail {
   return {
     job: jobFixture(),
     passStates: [
-      { jobId: 'decon-aaaaaaaaaaaa', pass: 'p1b', unit: '0', status: 'done', outputRef: 'facts:0', outputHash: null, updatedAt: '2026-09-05T00:00:00.000Z' },
-      { jobId: 'decon-aaaaaaaaaaaa', pass: 'p1b', unit: '1', status: 'done', outputRef: 'facts:1', outputHash: null, updatedAt: '2026-09-05T00:00:00.000Z' },
-      { jobId: 'decon-aaaaaaaaaaaa', pass: 'p1b', unit: '2', status: 'running', outputRef: null, outputHash: null, updatedAt: '2026-09-05T00:00:00.000Z' },
-      { jobId: 'decon-aaaaaaaaaaaa', pass: 'p2', unit: 'world', status: 'done', outputRef: 'canon:world', outputHash: null, updatedAt: '2026-09-05T00:00:00.000Z' },
+      {
+        jobId: 'decon-aaaaaaaaaaaa',
+        pass: 'p1b',
+        unit: '0',
+        status: 'done',
+        outputRef: 'facts:0',
+        outputHash: null,
+        updatedAt: '2026-09-05T00:00:00.000Z',
+      },
+      {
+        jobId: 'decon-aaaaaaaaaaaa',
+        pass: 'p1b',
+        unit: '1',
+        status: 'done',
+        outputRef: 'facts:1',
+        outputHash: null,
+        updatedAt: '2026-09-05T00:00:00.000Z',
+      },
+      {
+        jobId: 'decon-aaaaaaaaaaaa',
+        pass: 'p1b',
+        unit: '2',
+        status: 'running',
+        outputRef: null,
+        outputHash: null,
+        updatedAt: '2026-09-05T00:00:00.000Z',
+      },
+      {
+        jobId: 'decon-aaaaaaaaaaaa',
+        pass: 'p2',
+        unit: 'world',
+        status: 'done',
+        outputRef: 'canon:world',
+        outputHash: null,
+        updatedAt: '2026-09-05T00:00:00.000Z',
+      },
     ],
     // CR-1 拍板 B：章标标签表（缺省空表 = 旧载荷形态——UI 回落「材料第 N 章」）。
     chapterLabels: {},
@@ -124,9 +156,16 @@ const createSpy = vi.fn(async (_input: DeconCreateInput) => ({
   inheritedP1: { p1a: true, p1b: false, p1c: false },
   estimate: { totalTokens: 999999, byPass: { p3a: 999999 } },
 }));
-const startSpy = vi.fn(async () => ({ ok: true as const, job: jobFixture({ status: 'running' }), noop: false }));
+const startSpy = vi.fn(async () => ({
+  ok: true as const,
+  job: jobFixture({ status: 'running' }),
+  noop: false,
+}));
 const pauseSpy = vi.fn(async () => ({ ok: true as const, job: jobFixture({ status: 'paused' }) }));
-const cancelSpy = vi.fn(async () => ({ ok: true as const, job: jobFixture({ status: 'cancelled' }) }));
+const cancelSpy = vi.fn(async () => ({
+  ok: true as const,
+  job: jobFixture({ status: 'cancelled' }),
+}));
 const deleteSpy = vi.fn(async () => ({ ok: true as const }));
 const approveReviewSpy = vi.fn(async () => ({
   ok: true as const,
@@ -139,33 +178,43 @@ const approveReviewSpy = vi.fn(async () => ({
   },
 }));
 // E10.3b W7 小补③：stale 确认重跑（shell 侧 confirm+start 一体——单次 invoke）。
-const confirmRerunSpy = vi.fn(async () => ({ ok: true as const, job: jobFixture({ status: 'running' }) }));
-const productsSpy = vi.fn(async (): Promise<{ fresh: boolean; products: DeconProductRow[] }> => ({
-  fresh: true,
-  products: [],
+const confirmRerunSpy = vi.fn(async () => ({
+  ok: true as const,
+  job: jobFixture({ status: 'running' }),
 }));
+const productsSpy = vi.fn(
+  async (): Promise<{ fresh: boolean; products: DeconProductRow[] }> => ({
+    fresh: true,
+    products: [],
+  }),
+);
 const reportsSpy = vi.fn(async () => ({ fresh: true, list: [], report: null }));
-const exportStyleSpy = vi.fn(async () => ({ ok: true as const, writtenSections: ['voice', 'syntax'] }));
+const exportStyleSpy = vi.fn(async () => ({
+  ok: true as const,
+  writtenSections: ['voice', 'syntax'],
+}));
 const listMaterialsSpy = vi.fn(async (): Promise<MaterialSummary[]> => [materialFixture()]);
 const craftCardListSpy = vi.fn(async () => []);
 
 function installBridge() {
-  (window as any).orisonDesktop = {
-    deconList: listJobsSpy,
-    deconGet: getJobSpy,
-    deconCreate: createSpy,
-    deconStart: startSpy,
-    deconPause: pauseSpy,
-    deconCancel: cancelSpy,
-    deconDelete: deleteSpy,
-    deconApproveReview: approveReviewSpy,
-    deconConfirmRerun: confirmRerunSpy,
-    deconProducts: productsSpy,
-    deconReports: reportsSpy,
-    deconExportStyle: exportStyleSpy,
-    onDeconProgress: () => () => {},
-    listMaterials: listMaterialsSpy,
-    craftCardList: craftCardListSpy,
+  (window as any).closureDesktop = {
+    decon: {
+      deconList: listJobsSpy,
+      deconGet: getJobSpy,
+      deconCreate: createSpy,
+      deconStart: startSpy,
+      deconPause: pauseSpy,
+      deconCancel: cancelSpy,
+      deconDelete: deleteSpy,
+      deconApproveReview: approveReviewSpy,
+      deconConfirmRerun: confirmRerunSpy,
+      deconProducts: productsSpy,
+      deconReports: reportsSpy,
+      deconExportStyle: exportStyleSpy,
+      onDeconProgress: () => () => {},
+    },
+    assets: { listMaterials: listMaterialsSpy },
+    craft: { craftCardList: craftCardListSpy },
   };
 }
 
@@ -198,6 +247,7 @@ function seedState(decon: Record<string, unknown> = {}) {
     deconReportContent: null,
     deconReportContentKey: null,
     deconReportContentLoading: false,
+    deconReportCache: {},
     ...decon,
   } as any);
 }
@@ -241,6 +291,24 @@ async function openJob(detail: DeconJobDetail = detailFixture()) {
 }
 
 describe('列表 + 详情装载', () => {
+  it('F8 CR-10：末任务删空后 stale 选中归零 → hero 唯一空态恢复（不再无任何空态文案）', async () => {
+    // 清单空 + 选中残留（删除末任务/项目切换的极端时序）——此前 hero 被 hasSelection 抑制
+    // 且 D-7 已删侧栏空态块 = 整页零空态。
+    seedState({
+      deconJobs: [],
+      deconJobsLoaded: true,
+      deconSelectedJobId: 'decon-bbbbbbbbbbbb',
+    });
+    await act(async () => {
+      render(<DeconPage />);
+    });
+    await waitFor(() => {
+      expect(document.querySelector('[data-decon-empty="empty-hero"]')).not.toBeNull();
+    });
+    // stale jobId 已从 store 归零（残留选中不再流入详情面）。
+    expect(useAppStore.getState().deconSelectedJobId).toBeNull();
+  });
+
   it('job 行渲染（材料名解析 + 状态徽章）→ 点击装载详情 + pass 聚合行', async () => {
     seedState({ deconJobs: [jobFixture()], deconJobsLoaded: true });
     await act(async () => {
@@ -248,8 +316,13 @@ describe('列表 + 详情装载', () => {
     });
     // 材料名解析（listMaterials mock 返回「小说一」）。
     await waitFor(() => {
-      expect(query('[data-decon-job="decon-aaaaaaaaaaaa"] .decon-jobrow-name').textContent).toContain('小说一');
+      expect(
+        query('[data-decon-job="decon-aaaaaaaaaaaa"] .decon-jobrow-name').textContent,
+      ).toContain('小说一');
     });
+    expect(query('[data-decon-empty="no-selection"]').textContent).toContain(
+      'decon.list.noSelection',
+    );
     expect(query('[data-decon-job-status="running"]')).toBeTruthy();
     fireEvent.click(query('[data-decon-job="decon-aaaaaaaaaaaa"]'));
     await waitFor(() => {
@@ -270,20 +343,34 @@ describe('列表 + 详情装载', () => {
     await act(async () => {
       useAppStore.setState({
         deconProgress: {
-          'decon-aaaaaaaaaaaa': { jobId: 'decon-aaaaaaaaaaaa', status: 'running', pass: 'p3a', unit: '12', elapsedMs: 65000 },
+          'decon-aaaaaaaaaaaa': {
+            jobId: 'decon-aaaaaaaaaaaa',
+            status: 'running',
+            pass: 'p3a',
+            unit: '12',
+            elapsedMs: 65000,
+          },
         },
       } as any);
     });
     expect(query('[data-decon-banner="running"]').textContent).toContain('decon.banner.running');
     // C5/F19：0 基 '12' → 「材料第 12 章」（原始 index——不再 +1 冒充书内章号）。
-    expect(query('[data-decon-progress-current="p3a"]').textContent).toContain('decon.unit.materialChapter:12');
+    expect(query('[data-decon-progress-current="p3a"]').textContent).toContain(
+      'decon.unit.materialChapter:12',
+    );
     // running 态动作排：暂停在位。
     expect(query('[data-decon-action="pause"]')).toBeTruthy();
     // p3b 单行哨兵 unit（'arcs'）走专项键——progress 路径不再泄漏字面量（CR-17）。
     await act(async () => {
       useAppStore.setState({
         deconProgress: {
-          'decon-aaaaaaaaaaaa': { jobId: 'decon-aaaaaaaaaaaa', status: 'running', pass: 'p3b', unit: 'arcs', elapsedMs: 65000 },
+          'decon-aaaaaaaaaaaa': {
+            jobId: 'decon-aaaaaaaaaaaa',
+            status: 'running',
+            pass: 'p3b',
+            unit: 'arcs',
+            elapsedMs: 65000,
+          },
         },
       } as any);
     });
@@ -315,7 +402,13 @@ describe('人审闸门（design §6——闸门暂停优先 + 确认即续跑）
           },
         ],
         reviews: [
-          { jobId: 'decon-aaaaaaaaaaaa', checkpoint: 'dictionary', status: 'pending', note: null, updatedAt: '2026-09-05T00:00:00.000Z' },
+          {
+            jobId: 'decon-aaaaaaaaaaaa',
+            checkpoint: 'dictionary',
+            status: 'pending',
+            note: null,
+            updatedAt: '2026-09-05T00:00:00.000Z',
+          },
         ],
       }),
     );
@@ -323,7 +416,12 @@ describe('人审闸门（design §6——闸门暂停优先 + 确认即续跑）
     await act(async () => {
       useAppStore.setState({
         deconProgress: {
-          'decon-aaaaaaaaaaaa': { jobId: 'decon-aaaaaaaaaaaa', status: 'paused', pass: null, note: '待人工确认：词典与实体（P1c 产物）' },
+          'decon-aaaaaaaaaaaa': {
+            jobId: 'decon-aaaaaaaaaaaa',
+            status: 'paused',
+            pass: null,
+            note: '待人工确认：词典与实体（P1c 产物）',
+          },
         },
       } as any);
     });
@@ -347,7 +445,11 @@ describe('人审闸门（design §6——闸门暂停优先 + 确认即续跑）
   });
 
   it('截断提示（CR-11）：词典/实体超 50 条 → 「+N 条未展示」提示行', async () => {
-    const entries = Array.from({ length: 60 }, (_, i) => ({ name: `词条${i}`, type: 'concept', confidence: 0.8 }));
+    const entries = Array.from({ length: 60 }, (_, i) => ({
+      name: `词条${i}`,
+      type: 'concept',
+      confidence: 0.8,
+    }));
     await openJob(
       detailFixture({
         job: jobFixture({ status: 'paused' }),
@@ -358,12 +460,20 @@ describe('人审闸门（design §6——闸门暂停优先 + 确认即续跑）
         },
         entities: [],
         reviews: [
-          { jobId: 'decon-aaaaaaaaaaaa', checkpoint: 'dictionary', status: 'pending', note: null, updatedAt: '2026-09-05T00:00:00.000Z' },
+          {
+            jobId: 'decon-aaaaaaaaaaaa',
+            checkpoint: 'dictionary',
+            status: 'pending',
+            note: null,
+            updatedAt: '2026-09-05T00:00:00.000Z',
+          },
         ],
       }),
     );
     expect(query('[data-decon-gate-dictionary="60"]')).toBeTruthy();
-    expect(query('[data-decon-truncated="10"]').textContent).toContain('decon.review.truncatedHint');
+    expect(query('[data-decon-truncated="10"]').textContent).toContain(
+      'decon.review.truncatedHint',
+    );
   });
 
   it('craft 闸门：products 按茎拉取（passStem p4——CR-8 通道前缀过滤）+ p4 findings 按维分组渲染（payload 形态守卫；style 行排除归 UI）', async () => {
@@ -400,7 +510,13 @@ describe('人审闸门（design §6——闸门暂停优先 + 确认即续跑）
       detailFixture({
         job: jobFixture({ status: 'paused', tier: 'fine', dimensions: ['qingxu'] }),
         reviews: [
-          { jobId: 'decon-aaaaaaaaaaaa', checkpoint: 'craft', status: 'pending', note: null, updatedAt: '2026-09-05T00:00:00.000Z' },
+          {
+            jobId: 'decon-aaaaaaaaaaaa',
+            checkpoint: 'craft',
+            status: 'pending',
+            note: null,
+            updatedAt: '2026-09-05T00:00:00.000Z',
+          },
         ],
       }),
     );
@@ -429,8 +545,18 @@ describe('产出阅读五 tab', () => {
     reportsSpy.mockResolvedValue({
       fresh: true,
       list: [
-        { kind: 'chapter_review', unit: 'ch:1', dimension: null, updatedAt: '2026-09-05T00:00:00.000Z' },
-        { kind: 'chapter_review', unit: 'ch:2', dimension: null, updatedAt: '2026-09-05T00:00:00.000Z' },
+        {
+          kind: 'chapter_review',
+          unit: 'ch:1',
+          dimension: null,
+          updatedAt: '2026-09-05T00:00:00.000Z',
+        },
+        {
+          kind: 'chapter_review',
+          unit: 'ch:2',
+          dimension: null,
+          updatedAt: '2026-09-05T00:00:00.000Z',
+        },
       ],
       report: null,
     });
@@ -453,7 +579,14 @@ describe('产出阅读五 tab', () => {
           // 章号材料 index 0 基（CR-1 拍板 B：呈现用 chapterLabels 真实章标，缺键回落材料第 N 章）。
           { chapterIndex: 1, charStart: 0, charEnd: 120, paraStart: 3, paraEnd: 5 },
           // 带引文摘要（「有则显示」面——契约行今日无 quote，防御读兼容）。
-          { chapterIndex: 2, charStart: 40, charEnd: 80, paraStart: 1, paraEnd: 2, quote: '刀光落在她肩上的一瞬' },
+          {
+            chapterIndex: 2,
+            charStart: 40,
+            charEnd: 80,
+            paraStart: 1,
+            paraEnd: 2,
+            quote: '刀光落在她肩上的一瞬',
+          },
         ],
         dimension: null,
         updatedAt: '2026-09-05T00:00:00.000Z',
@@ -482,7 +615,11 @@ describe('产出阅读五 tab', () => {
 
   it('canon tab：U2/F17 人读卡片（按域字段 + null 折叠 + anchors/provenance 摘要）+「AI 视图」开关回 JSON', async () => {
     const span = { chapterIndex: 1, charStart: 0, charEnd: 120, paraStart: 3, paraEnd: 5 };
-    const provenance = { source: 'decon' as const, materialId: 'mat-aaaaaaaaaaaa', bookTitle: '小说一' };
+    const provenance = {
+      source: 'decon' as const,
+      materialId: 'mat-aaaaaaaaaaaa',
+      bookTitle: '小说一',
+    };
     await openJob(
       detailFixture({
         canon: [
@@ -534,7 +671,9 @@ describe('产出阅读五 tab', () => {
     expect(entry.textContent).toContain('小林');
     expect(entry.textContent).toContain('decon.canonCard.mentions');
     // 证据档 chip + anchors/provenance 摘要行。
-    expect(query('[data-decon-canon-evidence="inferred"]').textContent).toContain('decon.canonCard.evidenceInferred');
+    expect(query('[data-decon-canon-evidence="inferred"]').textContent).toContain(
+      'decon.canonCard.evidenceInferred',
+    );
     expect(entry.textContent).toContain('decon.canonCard.anchorsCount:1');
     expect(entry.textContent).toContain('小说一');
     // null 字段折叠（abilities 不渲染）+ rule 域 statement 字段卡。
@@ -543,8 +682,12 @@ describe('产出阅读五 tab', () => {
     // 「AI 视图」开关：开 → JSON 直出（同人消费面）。
     fireEvent.click(query('[data-decon-canon-view="human"]'));
     expect(query('[data-decon-canon-view]').getAttribute('data-decon-canon-view')).toBe('ai');
-    expect(query('[data-decon-canon-entry="林拾"]').querySelector('.decon-canonentry-payload')).not.toBeNull();
-    expect(query('[data-decon-canon-entry="林拾"]').querySelector('[data-decon-canon-field="identity"]')).toBeNull();
+    expect(
+      query('[data-decon-canon-entry="林拾"]').querySelector('.decon-canonentry-payload'),
+    ).not.toBeNull();
+    expect(
+      query('[data-decon-canon-entry="林拾"]').querySelector('[data-decon-canon-field="identity"]'),
+    ).toBeNull();
   });
 
   it('F18：粗拆档风格 tab 无 style_report → 回落 p3b stats 行 styleStats 三数字摘要 + 细拆解锁说明', async () => {
@@ -569,7 +712,9 @@ describe('产出阅读五 tab', () => {
       ],
     });
     reportsSpy.mockResolvedValue({ fresh: true, list: [], report: null });
-    await openJob(detailFixture({ job: jobFixture({ status: 'done', tier: 'coarse', dimensions: [] }) }));
+    await openJob(
+      detailFixture({ job: jobFixture({ status: 'done', tier: 'coarse', dimensions: [] }) }),
+    );
     fireEvent.click(query('[data-decon-tab="style"]'));
     await waitFor(() => {
       expect(productsSpy).toHaveBeenCalledWith({ jobId: 'decon-aaaaaaaaaaaa', pass: 'p3b' });
@@ -579,9 +724,15 @@ describe('产出阅读五 tab', () => {
     });
     const stats = query('[data-decon-style-stats]');
     expect(stats.textContent).toContain('decon.output.styleSentenceLabel');
-    expect(query('[data-decon-style-stat="sentence"]').textContent).toContain('decon.output.styleDistribution:42000,18,96');
-    expect(query('[data-decon-style-stat="dialogue"]').textContent).toContain('decon.output.styleDialogueRatio:42');
-    expect(query('[data-decon-style-needs-fine]').textContent).toContain('decon.output.styleNeedsFine');
+    expect(query('[data-decon-style-stat="sentence"]').textContent).toContain(
+      'decon.output.styleDistribution:42000,18,96',
+    );
+    expect(query('[data-decon-style-stat="dialogue"]').textContent).toContain(
+      'decon.output.styleDialogueRatio:42',
+    );
+    expect(query('[data-decon-style-needs-fine]').textContent).toContain(
+      'decon.output.styleNeedsFine',
+    );
   });
 
   it('风格导出禁用态：无当前项目 → disabled + 提示', async () => {
@@ -589,7 +740,9 @@ describe('产出阅读五 tab', () => {
     fireEvent.click(query('[data-decon-tab="style"]'));
     const btn = query('[data-decon-action="export-style"]') as HTMLButtonElement;
     expect(btn.disabled).toBe(true);
-    expect(query('[data-decon-style-export]').textContent).toContain('decon.output.styleExportNoProject');
+    expect(query('[data-decon-style-export]').textContent).toContain(
+      'decon.output.styleExportNoProject',
+    );
   });
 
   it('风格导出全链：payload 节清单写前确认 → decon:export-style', async () => {
@@ -612,7 +765,14 @@ describe('产出阅读五 tab', () => {
     });
     reportsSpy.mockResolvedValue({
       fresh: true,
-      list: [{ kind: 'style_report', unit: 'all', dimension: 'style', updatedAt: '2026-09-05T00:00:00.000Z' }],
+      list: [
+        {
+          kind: 'style_report',
+          unit: 'all',
+          dimension: 'style',
+          updatedAt: '2026-09-05T00:00:00.000Z',
+        },
+      ],
       report: null,
     });
     await openJob();
@@ -631,14 +791,19 @@ describe('产出阅读五 tab', () => {
     });
     // 写前确认（列节）——手动放行 confirm 槽。
     await waitFor(() => {
-      expect(useConfirmStore.getState().confirmOptions?.title).toBe('decon.output.styleExportConfirmTitle');
+      expect(useConfirmStore.getState().confirmOptions?.title).toBe(
+        'decon.output.styleExportConfirmTitle',
+      );
     });
     expect(useConfirmStore.getState().confirmOptions?.message).toContain('voice');
     await act(async () => {
       useConfirmStore.getState().resolveConfirm(true);
     });
     await waitFor(() => {
-      expect(exportStyleSpy).toHaveBeenCalledWith({ jobId: 'decon-aaaaaaaaaaaa', projectId: '00001' });
+      expect(exportStyleSpy).toHaveBeenCalledWith({
+        jobId: 'decon-aaaaaaaaaaaa',
+        projectId: '00001',
+      });
     });
     await waitFor(() => {
       expect(lastToast()?.message).toContain('decon.output.styleExportDone');
@@ -760,7 +925,10 @@ describe('failed 续跑动线（C7/F11/CR-8——后端 decon:start 对 failed�
   it('U17/U7：列表行 failed error 截断行 + createdAt 时间戳（非 failed 态无 error 行）', async () => {
     seedState({
       deconJobs: [
-        jobFixture({ status: 'failed', error: '第 3 章提取输出因 token 上限截断（finishReason=length）——已挂起，不落半程产物' }),
+        jobFixture({
+          status: 'failed',
+          error: '第 3 章提取输出因 token 上限截断（finishReason=length）——已挂起，不落半程产物',
+        }),
         jobFixture({ jobId: 'decon-bbbbbbbbbbbb', status: 'running' }),
       ],
       deconJobsLoaded: true,
@@ -773,7 +941,9 @@ describe('failed 续跑动线（C7/F11/CR-8——后端 decon:start 对 failed�
     // 时间戳两行都在（数据面纯渲染——decon:list 行的 createdAt）。
     expect(query('[data-decon-job-created="2026-09-05T00:00:00.000Z"]').textContent).not.toBe('');
     // 非 failed 态无 error 行。
-    expect(document.querySelector('[data-decon-job="decon-bbbbbbbbbbbb"] [data-decon-job-error]')).toBeNull();
+    expect(
+      document.querySelector('[data-decon-job="decon-bbbbbbbbbbbb"] [data-decon-job-error]'),
+    ).toBeNull();
   });
 });
 
@@ -808,7 +978,13 @@ describe('U4 总进度条（当前 pass done/total + 第 N/M 章 + 诚实 ETA）
     await act(async () => {
       useAppStore.setState({
         deconProgress: {
-          'decon-aaaaaaaaaaaa': { jobId: 'decon-aaaaaaaaaaaa', status: 'running', pass: 'p1b', unit: '4', elapsedMs: 30_000 },
+          'decon-aaaaaaaaaaaa': {
+            jobId: 'decon-aaaaaaaaaaaa',
+            status: 'running',
+            pass: 'p1b',
+            unit: '4',
+            elapsedMs: 30_000,
+          },
         },
       } as any);
     });
@@ -817,10 +993,14 @@ describe('U4 总进度条（当前 pass done/total + 第 N/M 章 + 诚实 ETA）
     expect(bar.textContent).toContain('decon.progress.total:4,6');
     expect(bar.textContent).toContain('decon.progress.eta:2m00s');
     // CR-19：pass 覆盖辅行（p1b 4/6 未完 → 已完成 0/1）。
-    expect(query('[data-decon-progress-passes="0/1"]').textContent).toContain('decon.progress.passCoverage');
+    expect(query('[data-decon-progress-passes="0/1"]').textContent).toContain(
+      'decon.progress.passCoverage',
+    );
     // 当前相位行「材料第 4 章（共 6）」。
     const current = query('[data-decon-progress-current="p1b"]');
-    expect(current.textContent).toContain('decon.progress.unitOfTotal:decon.unit.materialChapter:4,6');
+    expect(current.textContent).toContain(
+      'decon.progress.unitOfTotal:decon.unit.materialChapter:4,6',
+    );
   });
 
   it('ETA 样本不足（done < 3）省略；非 running 无总条', async () => {
@@ -841,11 +1021,19 @@ describe('U4 总进度条（当前 pass done/total + 第 N/M 章 + 诚实 ETA）
     await act(async () => {
       useAppStore.setState({
         deconProgress: {
-          'decon-aaaaaaaaaaaa': { jobId: 'decon-aaaaaaaaaaaa', status: 'running', pass: 'p1b', unit: '2', elapsedMs: 5_000 },
+          'decon-aaaaaaaaaaaa': {
+            jobId: 'decon-aaaaaaaaaaaa',
+            status: 'running',
+            pass: 'p1b',
+            unit: '2',
+            elapsedMs: 5_000,
+          },
         },
       } as any);
     });
-    expect(query('[data-decon-progress-total="p1b"]').textContent).not.toContain('decon.progress.eta');
+    expect(query('[data-decon-progress-total="p1b"]').textContent).not.toContain(
+      'decon.progress.eta',
+    );
     // 非 running（无 live running 事件）不渲染总条。
     await act(async () => {
       useAppStore.setState({ deconProgress: {} } as any);
@@ -859,8 +1047,18 @@ describe('F15/U3/U34：done 后自动开首报告 + 完成横幅「打开读法�
     reportsSpy.mockResolvedValue({
       fresh: true,
       list: [
-        { kind: 'book_reading', unit: 'all', dimension: null, updatedAt: '2026-09-05T00:00:00.000Z' },
-        { kind: 'chapter_review', unit: 'ch:1', dimension: null, updatedAt: '2026-09-05T00:00:00.000Z' },
+        {
+          kind: 'book_reading',
+          unit: 'all',
+          dimension: null,
+          updatedAt: '2026-09-05T00:00:00.000Z',
+        },
+        {
+          kind: 'chapter_review',
+          unit: 'ch:1',
+          dimension: null,
+          updatedAt: '2026-09-05T00:00:00.000Z',
+        },
       ],
       report: {
         jobId: 'decon-aaaaaaaaaaaa',
@@ -874,10 +1072,16 @@ describe('F15/U3/U34：done 后自动开首报告 + 完成横幅「打开读法�
     });
     await openJob(detailFixture({ job: jobFixture({ status: 'done' }) }));
     // CR-19：pass 覆盖辅行——默认 fixture p2 1/1 已完 + p1b 2/3 未完 → 已完成 1/2。
-    expect(query('[data-decon-progress-passes="1/2"]').textContent).toContain('decon.progress.passCoverage');
+    expect(query('[data-decon-progress-passes="1/2"]').textContent).toContain(
+      'decon.progress.passCoverage',
+    );
     // 自动开首报告（reading 默认 tab——正文落场）。
     await waitFor(() => {
-      expect(reportsSpy).toHaveBeenCalledWith({ jobId: 'decon-aaaaaaaaaaaa', kind: 'book_reading', unit: 'all' });
+      expect(reportsSpy).toHaveBeenCalledWith({
+        jobId: 'decon-aaaaaaaaaaaa',
+        kind: 'book_reading',
+        unit: 'all',
+      });
     });
     await waitFor(() => {
       expect(query('[data-decon-report-md]').textContent).toContain('书级读法');
@@ -886,11 +1090,14 @@ describe('F15/U3/U34：done 后自动开首报告 + 完成横幅「打开读法�
     expect(query('[data-decon-action="open-reading"]')).toBeTruthy();
     // latch：切章评 tab（自动开章评首篇）再切回 reading——book_reading 不重置重取。
     const readingFetches = () =>
-      reportsSpy.mock.calls.filter((c) => (c[0] as { kind?: string }).kind === 'book_reading').length;
+      reportsSpy.mock.calls.filter((c) => (c[0] as { kind?: string }).kind === 'book_reading')
+        .length;
     const beforeSwitch = readingFetches();
     fireEvent.click(query('[data-decon-tab="chapters"]'));
     await waitFor(() => {
-      expect(reportsSpy.mock.calls.some((c) => (c[0] as { kind?: string }).kind === 'chapter_review')).toBe(true);
+      expect(
+        reportsSpy.mock.calls.some((c) => (c[0] as { kind?: string }).kind === 'chapter_review'),
+      ).toBe(true);
     });
     fireEvent.click(query('[data-decon-tab="reading"]'));
     await act(async () => {
@@ -906,11 +1113,15 @@ describe('F15/U3/U34：done 后自动开首报告 + 完成横幅「打开读法�
 
   it('U5：reading 正文空态 hint（belt）+ 粗拆档 chapters/scenes 空态注明档位解锁', async () => {
     reportsSpy.mockResolvedValue({ fresh: true, list: [], report: null });
-    await openJob(detailFixture({ job: jobFixture({ status: 'done', tier: 'coarse', dimensions: [] }) }));
+    await openJob(
+      detailFixture({ job: jobFixture({ status: 'done', tier: 'coarse', dimensions: [] }) }),
+    );
     // reading 有 metas 空（readingEmpty 空态）——hint 在正文区（无 metas → 空态文案不显 hint）。
     fireEvent.click(query('[data-decon-tab="chapters"]'));
     await waitFor(() => {
-      expect(query('[data-decon-coarse-locked]').textContent).toContain('decon.output.coarseLockedHint');
+      expect(query('[data-decon-coarse-locked]').textContent).toContain(
+        'decon.output.coarseLockedHint',
+      );
     });
   });
 });
@@ -946,9 +1157,7 @@ describe('stale 确认重跑（W7 小补③——不再引导「删除后重拆�
 
 describe('手艺卡跳转区', () => {
   it('done job → craft 卡计数 + 跳转（openCraftForMaterial + setActivePage craft）', async () => {
-    craftCardListSpy.mockResolvedValueOnce([
-      { cardId: 'card-aaaaaaaaaaaa' },
-    ] as any);
+    craftCardListSpy.mockResolvedValueOnce([{ cardId: 'card-aaaaaaaaaaaa' }] as any);
     await openJob(detailFixture({ job: jobFixture({ status: 'done' }) }));
     await waitFor(() => {
       expect(craftCardListSpy).toHaveBeenCalledWith({ materialId: 'mat-aaaaaaaaaaaa' });
@@ -983,7 +1192,9 @@ describe('新建向导（F-12 过滤 + 深度档预填 + 预估卡）', () => {
       expect(query('[data-decon-material-excluded="1"]')).toBeTruthy();
     });
     // 选材料 + 深度档（预填全 12）。
-    fireEvent.change(query('[data-decon-field="material"]'), { target: { value: 'mat-aaaaaaaaaaaa' } });
+    fireEvent.change(query('[data-decon-field="material"]'), {
+      target: { value: 'mat-aaaaaaaaaaaa' },
+    });
     fireEvent.click(query('[data-decon-tier="deep"]'));
     expect(document.querySelectorAll('[data-decon-dim].is-active').length).toBe(12);
     fireEvent.click(query('[data-decon-action="create"]'));
@@ -1000,7 +1211,9 @@ describe('新建向导（F-12 过滤 + 深度档预填 + 预估卡）', () => {
     await waitFor(() => {
       expect(query('[data-decon-estimate]')).toBeTruthy();
     });
-    expect(query('[data-decon-estimate-pass="p1a"]').textContent).toContain('decon.wizard.estimateInherited');
+    expect(query('[data-decon-estimate-pass="p1a"]').textContent).toContain(
+      'decon.wizard.estimateInherited',
+    );
     expect(query('[data-decon-estimate-pass="p3a"]')).toBeTruthy();
     expect(query('[data-decon-estimate-total="999999"]')).toBeTruthy();
     fireEvent.click(query('[data-decon-action="start"]'));
@@ -1033,7 +1246,9 @@ describe('新建向导（F-12 过滤 + 深度档预填 + 预估卡）', () => {
         document.querySelector('[data-decon-field="material"] option[value="mat-aaaaaaaaaaaa"]'),
       ).toBeTruthy();
     });
-    fireEvent.change(query('[data-decon-field="material"]'), { target: { value: 'mat-aaaaaaaaaaaa' } });
+    fireEvent.change(query('[data-decon-field="material"]'), {
+      target: { value: 'mat-aaaaaaaaaaaa' },
+    });
     fireEvent.click(query('[data-decon-tier="deep"]'));
     // 非正数预算 → budgetInvalid 提示 + 不 create（NaN 分支同 showToast 路径——deconView
     // parseDeconBudgetInput 直测覆盖）。
@@ -1048,7 +1263,9 @@ describe('新建向导（F-12 过滤 + 深度档预填 + 预估卡）', () => {
     fireEvent.change(query('[data-decon-field="budget"]'), { target: { value: '' } });
     fireEvent.click(query('[data-decon-action="create"]'));
     await waitFor(() => {
-      expect(createSpy).toHaveBeenCalledWith(expect.objectContaining({ materialId: 'mat-aaaaaaaaaaaa' }));
+      expect(createSpy).toHaveBeenCalledWith(
+        expect.objectContaining({ materialId: 'mat-aaaaaaaaaaaa' }),
+      );
     });
   });
 
@@ -1090,5 +1307,298 @@ describe('删除确认', () => {
     await waitFor(() => {
       expect(lastToast()?.message).toBe('decon.toast.deleted');
     });
+  });
+});
+
+describe('切卡与切 tab 内容留存回归（Issue 3）', () => {
+  it('reading ↔ chapters ↔ style ↔ canon 往返保留已阅单元与正文（零清空、零重复 IPC）；done 阶段条默认折叠可展开', async () => {
+    const jobId = 'decon-aaaaaaaaaaaa';
+    const metaList = [
+      {
+        kind: 'book_reading' as const,
+        unit: 'all',
+        dimension: null,
+        updatedAt: '2026-09-05T00:00:00.000Z',
+      },
+      {
+        kind: 'chapter_review' as const,
+        unit: 'ch:1',
+        dimension: null,
+        updatedAt: '2026-09-05T00:00:00.000Z',
+      },
+      {
+        kind: 'chapter_review' as const,
+        unit: 'ch:2',
+        dimension: null,
+        updatedAt: '2026-09-05T00:00:00.000Z',
+      },
+      {
+        kind: 'style_report' as const,
+        unit: 'all',
+        dimension: 'style' as const,
+        updatedAt: '2026-09-05T00:00:00.000Z',
+      },
+    ];
+    reportsSpy.mockImplementation(async (args: { jobId: string; kind?: string; unit?: string }) => {
+      if (args.kind === undefined) {
+        return { fresh: true, list: metaList, report: null };
+      }
+      if (args.kind === 'book_reading' && args.unit === 'all') {
+        return {
+          fresh: true,
+          list: [],
+          report: {
+            jobId,
+            kind: 'book_reading' as const,
+            unit: 'all',
+            contentMd: '# 全书读法留存验证',
+            anchors: [],
+            dimension: null,
+            updatedAt: '2026-09-05T00:00:00.000Z',
+          },
+        };
+      }
+      if (args.kind === 'chapter_review') {
+        return {
+          fresh: true,
+          list: [],
+          report: {
+            jobId,
+            kind: 'chapter_review' as const,
+            unit: args.unit ?? 'ch:1',
+            contentMd: args.unit === 'ch:2' ? '# 第二章章评留存验证' : '# 第一章章评初装',
+            anchors: [],
+            dimension: null,
+            updatedAt: '2026-09-05T00:00:00.000Z',
+          },
+        };
+      }
+      if (args.kind === 'style_report' && args.unit === 'all') {
+        return {
+          fresh: true,
+          list: [],
+          report: {
+            jobId,
+            kind: 'style_report' as const,
+            unit: 'all',
+            contentMd: '# 风格画像留存验证',
+            anchors: [],
+            dimension: 'style' as const,
+            updatedAt: '2026-09-05T00:00:00.000Z',
+          },
+        };
+      }
+      return { fresh: true, list: [], report: null };
+    });
+
+    const provenance = {
+      materialRef: 'global:mat-aaaaaaaaaaaa',
+      bookTitle: '小说一',
+      contentHash: `sha256:${'a'.repeat(64)}`,
+      derivedHash: `sha256:${'b'.repeat(64)}`,
+    };
+    await openJob(
+      detailFixture({
+        job: jobFixture({ status: 'done' }),
+        canon: [
+          {
+            jobId,
+            domain: 'world',
+            name: '蒸汽帝都',
+            payload: { evidence: 'exact', summary: '蒸汽朋克帝都' },
+            anchors: [],
+            provenance,
+            updatedAt: '2026-09-05T00:00:00.000Z',
+          } as never,
+          {
+            jobId,
+            domain: 'rule',
+            name: '魔力守恒',
+            payload: { evidence: 'exact', statement: '魔力总量恒定' },
+            anchors: [],
+            provenance,
+            updatedAt: '2026-09-05T00:00:00.000Z',
+          } as never,
+        ] as never,
+      }),
+    );
+
+    // done 态阶段芯片默认折叠（消除首屏倒挂），且 DOM 属性仍在位，点击展开按钮可切换。
+    expect(query('.decon-progress-grid').classList.contains('is-collapsed')).toBe(true);
+    expect(query('[data-decon-pass="p1b"]')).toBeTruthy();
+    const toggleBtn = Array.from(document.querySelectorAll('.decon-progress-head button')).find(
+      (b) => b.textContent?.includes('decon.progress.expandPasses'),
+    ) as HTMLButtonElement;
+    expect(toggleBtn).toBeTruthy();
+    fireEvent.click(toggleBtn);
+    expect(query('.decon-progress-grid').classList.contains('is-collapsed')).toBe(false);
+    fireEvent.click(toggleBtn);
+    expect(query('.decon-progress-grid').classList.contains('is-collapsed')).toBe(true);
+
+    // 1) 默认 reading 自动装载全书读法。
+    await waitFor(() => {
+      expect(query('[data-decon-report-md]').textContent).toContain('全书读法留存验证');
+    });
+
+    // 2) 切到 chapters → 自动装载 ch:1，再手动点选 ch:2 记住阅读位置。
+    fireEvent.click(query('[data-decon-tab="chapters"]'));
+    await waitFor(() => {
+      expect(query('[data-decon-report-md]').textContent).toContain('第一章章评初装');
+    });
+    fireEvent.click(query('[data-decon-report-row="chapter_review:ch:2"]'));
+    await waitFor(() => {
+      expect(query('[data-decon-report-md]').textContent).toContain('第二章章评留存验证');
+    });
+
+    // 3) 切到 style → 自动装载风格画像。
+    fireEvent.click(query('[data-decon-tab="style"]'));
+    await waitFor(() => {
+      expect(query('[data-decon-report-md]').textContent).toContain('风格画像留存验证');
+    });
+
+    // 4) 切到 canon → 六域卡片渲染正常。
+    fireEvent.click(query('[data-decon-tab="canon"]'));
+    expect(query('[data-decon-canon-entry="蒸汽帝都"]')).toBeTruthy();
+    expect(query('[data-decon-canon-entry="魔力守恒"]')).toBeTruthy();
+
+    // 清零 IPC 计数后验证四 tab 往返全部同步命中缓存（零清空、零额外拉取）！
+    reportsSpy.mockClear();
+
+    fireEvent.click(query('[data-decon-tab="reading"]'));
+    expect(query('[data-decon-report-md]').textContent).toContain('全书读法留存验证');
+
+    fireEvent.click(query('[data-decon-tab="chapters"]'));
+    expect(query('[data-decon-report-md]').textContent).toContain('第二章章评留存验证');
+
+    fireEvent.click(query('[data-decon-tab="style"]'));
+    expect(query('[data-decon-report-md]').textContent).toContain('风格画像留存验证');
+
+    expect(reportsSpy).not.toHaveBeenCalled();
+  });
+
+  it('style tab 报告尚未返回时显示明确提示空态（不再渲染空白盒）', async () => {
+    reportsSpy.mockImplementation(async (args: { jobId: string; kind?: string }) => {
+      if (args.kind === undefined) {
+        return {
+          fresh: true,
+          list: [
+            {
+              kind: 'style_report' as const,
+              unit: 'all',
+              dimension: 'style' as const,
+              updatedAt: '2026-09-05T00:00:00.000Z',
+            },
+          ],
+          report: null,
+        };
+      }
+      return { fresh: true, list: [], report: null };
+    });
+
+    await openJob(detailFixture({ job: jobFixture({ status: 'done' }) }));
+    fireEvent.click(query('[data-decon-tab="style"]'));
+    await waitFor(() => {
+      expect(query('.decon-reportbody').textContent).toContain('decon.output.selectStyle');
+    });
+  });
+
+  it('Card A ↔ Card B 切卡加载各自详情与报告 + 切回 Card A 即刻恢复缓存 + 重复点击已选 Card A 不清空正文', async () => {
+    const jobA = jobFixture({
+      jobId: 'decon-aaaaaaaaaaaa',
+      materialRef: 'global:mat-aaaaaaaaaaaa',
+      status: 'done',
+    });
+    const jobB = jobFixture({
+      jobId: 'decon-bbbbbbbbbbbb',
+      materialRef: 'global:mat-bbbbbbbbbbbb',
+      status: 'done',
+    });
+
+    listMaterialsSpy.mockResolvedValue([
+      materialFixture({ materialId: 'mat-aaaaaaaaaaaa', name: '小说甲' }),
+      materialFixture({ materialId: 'mat-bbbbbbbbbbbb', name: '小说乙' }),
+    ]);
+
+    getJobSpy.mockImplementation(async ({ jobId }: { jobId: string }) =>
+      detailFixture({ job: jobId === jobA.jobId ? jobA : jobB }),
+    );
+    reportsSpy.mockImplementation(async (args: { jobId: string; kind?: string; unit?: string }) => {
+      if (args.kind === undefined) {
+        return {
+          fresh: true,
+          list: [
+            {
+              kind: 'book_reading' as const,
+              unit: 'all',
+              dimension: null,
+              updatedAt: '2026-09-05T00:00:00.000Z',
+            },
+          ],
+          report: null,
+        };
+      }
+      return {
+        fresh: true,
+        list: [],
+        report: {
+          jobId: args.jobId,
+          kind: 'book_reading' as const,
+          unit: 'all',
+          contentMd: args.jobId === jobA.jobId ? '# 小说甲全书读法' : '# 小说乙全书读法',
+          anchors: [],
+          dimension: null,
+          updatedAt: '2026-09-05T00:00:00.000Z',
+        },
+      };
+    });
+
+    seedState({
+      deconJobs: [jobA, jobB],
+      deconJobsLoaded: true,
+      deconSelectedJobId: jobA.jobId,
+    });
+    await act(async () => {
+      render(<DeconPage />);
+    });
+
+    await waitFor(() => {
+      expect(query('[data-decon-panel="decon-aaaaaaaaaaaa"]')).toBeTruthy();
+      expect(query('[data-decon-report-md]').textContent).toContain('小说甲全书读法');
+    });
+
+    // 重复点击当前已选中的 Card A → 零额外请求且正文不消失。
+    const getCallsAfterA = getJobSpy.mock.calls.length;
+    const reportCallsAfterA = reportsSpy.mock.calls.length;
+    fireEvent.click(query('[data-decon-job="decon-aaaaaaaaaaaa"]'));
+    expect(query('[data-decon-report-md]').textContent).toContain('小说甲全书读法');
+    expect(getJobSpy.mock.calls.length).toBe(getCallsAfterA);
+    expect(reportsSpy.mock.calls.length).toBe(reportCallsAfterA);
+
+    // 切到 Card B → 面板切到 B 并加载小说乙全书读法（不再假命中残留 A 详情或空白）。
+    fireEvent.click(query('[data-decon-job="decon-bbbbbbbbbbbb"]'));
+    await waitFor(() => {
+      expect(query('[data-decon-panel="decon-bbbbbbbbbbbb"]')).toBeTruthy();
+      expect(query('[data-decon-report-md]').textContent).toContain('小说乙全书读法');
+    });
+
+    // 切回 Card A → 详情刷新为 A，且 book_reading:all 直接命中缓存恢复（零重复全文拉取）。
+    const aBodyFetchesBeforeReturn = reportsSpy.mock.calls.filter(
+      (c) =>
+        (c[0] as { jobId?: string; kind?: string }).jobId === jobA.jobId &&
+        (c[0] as { kind?: string }).kind === 'book_reading',
+    ).length;
+
+    fireEvent.click(query('[data-decon-job="decon-aaaaaaaaaaaa"]'));
+    await waitFor(() => {
+      expect(query('[data-decon-panel="decon-aaaaaaaaaaaa"]')).toBeTruthy();
+      expect(query('[data-decon-report-md]').textContent).toContain('小说甲全书读法');
+    });
+
+    const aBodyFetchesAfterReturn = reportsSpy.mock.calls.filter(
+      (c) =>
+        (c[0] as { jobId?: string; kind?: string }).jobId === jobA.jobId &&
+        (c[0] as { kind?: string }).kind === 'book_reading',
+    ).length;
+    expect(aBodyFetchesAfterReturn).toBe(aBodyFetchesBeforeReturn);
   });
 });
