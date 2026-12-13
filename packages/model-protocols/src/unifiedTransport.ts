@@ -771,13 +771,13 @@ export class UnifiedModelTransport {
             downgradedDeveloperRole: downgraded,
           });
 
-    const self = this;
+    const { developerCache } = this;
     yield* withPolicyStreamRetry<TurnEvent>(
       (ctx) =>
         (async function* () {
           const containsDeveloper = hasDeveloperRoleMessage(request.messages);
           const alreadyUnsupported =
-            containsDeveloper && self.developerCache.isUnsupported(request.model);
+            containsDeveloper && developerCache.isUnsupported(request.model);
           const initialMessages = alreadyUnsupported
             ? rewriteDeveloperMessagesToSystem(request.messages)
             : request.messages;
@@ -804,7 +804,7 @@ export class UnifiedModelTransport {
               !request.signal?.aborted &&
               isUnsupportedDeveloperRoleError(err)
             ) {
-              self.developerCache.markUnsupported(request.model);
+              developerCache.markUnsupported(request.model);
               const downgradedMessages = rewriteDeveloperMessagesToSystem(request.messages);
               for await (const ev of runAttempt(downgradedMessages, ctx.attempt, true)) {
                 if (

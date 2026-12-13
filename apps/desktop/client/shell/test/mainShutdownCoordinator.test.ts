@@ -26,7 +26,7 @@ function createFixture(overrides: Partial<MainShutdownCoordinatorDeps> = {}) {
   const errors: Array<{ obj: unknown; msg?: string }> = [];
   const warnings: Array<{ obj: unknown; msg?: string }> = [];
   const infos: Array<{ obj: unknown; msg?: string }> = [];
-  let coordinator!: ReturnType<typeof createMainShutdownCoordinator>;
+  const coordinatorRef: { current?: ReturnType<typeof createMainShutdownCoordinator> } = {};
 
   const mocks = {
     stopObservability: vi.fn(() => {
@@ -137,7 +137,7 @@ function createFixture(overrides: Partial<MainShutdownCoordinatorDeps> = {}) {
     requestAppQuit: vi.fn(() => {
       events.push('app-quit-reentered');
       const secondEvent = { preventDefault: vi.fn() };
-      coordinator.handleWillQuit(secondEvent);
+      coordinatorRef.current!.handleWillQuit(secondEvent);
     }),
     exitApp: vi.fn((code: number) => {
       events.push(`app-exit-${code}`);
@@ -154,7 +154,8 @@ function createFixture(overrides: Partial<MainShutdownCoordinatorDeps> = {}) {
     ...overrides,
   };
 
-  coordinator = createMainShutdownCoordinator(deps);
+  const coordinator = createMainShutdownCoordinator(deps);
+  coordinatorRef.current = coordinator;
   return { coordinator, mocks, events, errors, warnings, infos };
 }
 

@@ -99,13 +99,13 @@ async function runAcpHostScenario(options: {
 
   const events: PiNativeTurnEvent[] = [];
   const resources: Array<() => void> = [];
-  let host: ClosureDialogueHost | undefined;
-  let unregister: (() => void) | undefined;
+  const hostRef: { current?: ClosureDialogueHost } = {};
+  const unregisterRef: { current?: () => void } = {};
 
   cleanups.push(async () => {
     for (const close of resources.reverse()) close();
-    await host?.close();
-    unregister?.();
+    await hostRef.current?.close();
+    unregisterRef.current?.();
     _setModelConfigDirForTest(null);
     const canonical = realpathSync(root);
     expect(basename(canonical)).toMatch(/^closure-acp-reasoning-/);
@@ -135,7 +135,7 @@ async function runAcpHostScenario(options: {
       models: [],
     }),
     runTurn: async (input, callbacks) => {
-      let turn!: ReturnType<typeof createAntigravityAcpTurn>;
+      const turnRef: { current?: ReturnType<typeof createAntigravityAcpTurn> } = {};
       let receivedReasoningLen = 0;
       let receivedTextLen = 0;
       let streamWaiter: (() => void) | undefined;
@@ -193,7 +193,7 @@ async function runAcpHostScenario(options: {
             // In-process nativeDispatch bypasses HTTP, so wait for the NDJSON notifications
             // sent ahead of this tool call to finish draining through acpMemoryWire.
             await waitForStreamDelivery(targetReasoningLen, targetTextLen);
-            const reply = await turn.nativeDispatch(
+            const reply = await turnRef.current!.nativeDispatch(
               step.toolCall.id,
               step.toolCall.name,
               step.toolCall.args,
@@ -204,7 +204,7 @@ async function runAcpHostScenario(options: {
         return { stopReason: 'end_turn' };
       });
       const wire = acpMemoryWire(app);
-      turn = createAntigravityAcpTurn({
+      const turn = createAntigravityAcpTurn({
         streams: wire.streams,
         input,
         callbacks: observedCallbacks,
@@ -213,6 +213,7 @@ async function runAcpHostScenario(options: {
           input.signal.throwIfAborted();
         },
       });
+      turnRef.current = turn;
       resources.push(() => {
         turn.close();
         wire.connection.close();
@@ -222,13 +223,13 @@ async function runAcpHostScenario(options: {
     cancel: async () => {},
   };
 
-  unregister = registerCliProviderAdapter(adapter);
+  unregisterRef.current = registerCliProviderAdapter(adapter);
   const gateway = createGatewayModels({
     gatewayDispatch: async () => {
       throw new Error('ACP fixture must stay on native external transport');
     },
   });
-  host = await openClosureDialogueHost({
+  const host = await openClosureDialogueHost({
     projectPath: root,
     gateway,
     qualifyExternalTurn: () => undefined,
@@ -243,6 +244,7 @@ async function runAcpHostScenario(options: {
         ...ref,
       }) as ResolvedModel,
   });
+  hostRef.current = host;
 
   const outcome = await host.ports.runNativeTurn(
     {

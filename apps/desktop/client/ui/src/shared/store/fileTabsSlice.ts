@@ -862,8 +862,8 @@ export const createFileTabsSlice: StateCreator<FileTabsSlice, [], [], FileTabsSl
 
       const capturedTabId = tab.id;
       const capturedProjectPath = (get() as any).currentProject?.path;
-      let flight!: Promise<void>;
-      flight = (async () => {
+      const flightRef: { current?: Promise<void> } = {};
+      const flight = (async () => {
         try {
           if (tab.kind === 'docx') {
             const html = await window.closureDesktop?.fs?.docxToHtml?.(path);
@@ -898,12 +898,12 @@ export const createFileTabsSlice: StateCreator<FileTabsSlice, [], [], FileTabsSl
         } catch {
           // Leave tab unloaded so a subsequent retry can re-attempt disk read
         } finally {
-          if (inFlightTabLoads.get(path) === flight) {
+          if (inFlightTabLoads.get(path) === flightRef.current) {
             inFlightTabLoads.delete(path);
           }
         }
       })();
-
+      flightRef.current = flight;
       inFlightTabLoads.set(path, flight);
       return flight;
     },

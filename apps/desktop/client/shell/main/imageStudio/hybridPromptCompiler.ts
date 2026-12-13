@@ -619,7 +619,7 @@ export function normalizeWeightSyntax(
   context: 'positive' | 'negative',
   diagnostics: CompilerDiagnostic[],
 ): { text: string; innerText: string; weight?: number } {
-  let token = rawToken.trim();
+  const token = rawToken.trim();
   if (!token) return { text: '', innerText: '' };
 
   // Check already-formatted `weight::inner::`
@@ -1472,14 +1472,14 @@ export function compileHybridVisualPrompt(
   const width = Math.max(64, Math.min(4096, Math.round((options.width ?? 832) / 64) * 64));
   const height = Math.max(64, Math.min(4096, Math.round((options.height ?? 1216) / 64) * 64));
   const effortMediumLocked = isV5Engine(engine) && options.effort === 'Medium';
-
   let steps = effortMediumLocked ? V5_MEDIUM_LOCKED_STEPS : (options.steps ?? 28);
-  let sampler = effortMediumLocked ? 'k_euler_ancestral' : (options.sampler ?? 'k_euler_ancestral');
-  let noiseSchedule = isV5Engine(engine)
+  const sampler = effortMediumLocked
+    ? 'k_euler_ancestral'
+    : (options.sampler ?? 'k_euler_ancestral');
+  const noiseSchedule = isV5Engine(engine)
     ? 'karras'
     : (options.noiseSchedule ?? (sampler === 'k_dpmpp_2m' ? 'exponential' : 'karras'));
   const decrisper = options.decrisper ?? false;
-
   const isWatercolorOrImpasto = groundedTokens.some(
     (t) =>
       t.normalized.includes('watercolor') ||
@@ -1489,7 +1489,7 @@ export function compileHybridVisualPrompt(
   const cfgMin = isWatercolorOrImpasto ? 3.5 : 5.0;
   const cfgMax = isWatercolorOrImpasto ? 5.0 : 6.0;
   const requestedScale = options.scale ?? (isWatercolorOrImpasto ? 4.5 : 5.5);
-  let scale = roundTo2(clamp(requestedScale, cfgMin, cfgMax));
+  const scale = roundTo2(clamp(requestedScale, cfgMin, cfgMax));
   if (options.scale !== undefined && scale !== roundTo2(options.scale)) {
     diagnostics.push({
       code: 'cfg_safe_window_clamped',

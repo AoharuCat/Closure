@@ -809,15 +809,15 @@
           <span class="kicker-text">CLOSURE v0.5.0 · SYSTEM ARCHITECTURE</span>
         </div>
         <h1>Closure 0.5.0 总体架构 — 本地优先的长篇叙事操作系统</h1>
-        <p class="subtitle">人类导演主导 · 100% 本机明文主权 · 内置 SQLite 故事世界图谱 · 33-Agent 与 TVD 断言增强 · Full 离线引擎栈</p>
+        <p class="subtitle">人类导演主导 · Electron 45.6.1 · 统一 sqlite-vec 图谱 · 36-Agent / 19 技能 · 双轨酒馆沙盒与闲置卸载本地栈</p>
       </div>
       <div class="header-controls">
         <div class="legend-bar legend-export-only" aria-hidden="true">
           <span class="legend-chip"><span class="legend-swatch sw-author"></span>导演与导出</span>
           <span class="legend-chip"><span class="legend-swatch sw-frontend"></span>工作台与考据</span>
-          <span class="legend-chip"><span class="legend-swatch sw-security"></span>安全中枢</span>
-          <span class="legend-chip"><span class="legend-swatch sw-backend"></span>33-Agent / TVD</span>
-          <span class="legend-chip"><span class="legend-swatch sw-localai"></span>图谱与离线 AI</span>
+          <span class="legend-chip"><span class="legend-swatch sw-security"></span>安全与沙盒中枢</span>
+          <span class="legend-chip"><span class="legend-swatch sw-backend"></span>36-Agent / 19 技能</span>
+          <span class="legend-chip"><span class="legend-swatch sw-localai"></span>图谱与省内存 AI</span>
           <span class="legend-chip"><span class="legend-swatch sw-database"></span>本地明文源</span>
           <span class="legend-chip"><span class="legend-swatch sw-cloud"></span>受控外部通道</span>
         </div>
@@ -832,23 +832,23 @@
       <div class="view-tabs" id="view-tabs">
         <button type="button" class="view-tab active" data-view-id="all">全部全景</button>
         <button type="button" class="view-tab" data-view-id="director-loop">01 · 导演与叙事主链</button>
-        <button type="button" class="view-tab" data-view-id="local-stack">02 · 内置图谱与离线引擎</button>
-        <button type="button" class="view-tab" data-view-id="channel-boundary">03 · 全通道与隔离边界</button>
+        <button type="button" class="view-tab" data-view-id="local-stack">02 · 内置图谱与省内存离线栈</button>
+        <button type="button" class="view-tab" data-view-id="channel-boundary">03 · 多通道直连与安全隔离</button>
       </div>
       <div class="legend-bar legend-interactive" aria-label="图例">
-        <span class="legend-chip"><span class="legend-swatch sw-author"></span>导演与导出</span>
-        <span class="legend-chip"><span class="legend-swatch sw-frontend"></span>工作台与考据</span>
-        <span class="legend-chip"><span class="legend-swatch sw-security"></span>安全中枢</span>
-        <span class="legend-chip"><span class="legend-swatch sw-backend"></span>33-Agent / TVD</span>
-        <span class="legend-chip"><span class="legend-swatch sw-localai"></span>图谱与离线 AI</span>
-        <span class="legend-chip"><span class="legend-swatch sw-database"></span>本地明文源</span>
-        <span class="legend-chip"><span class="legend-swatch sw-cloud"></span>受控外部通道</span>
+          <span class="legend-chip"><span class="legend-swatch sw-author"></span>导演与导出</span>
+          <span class="legend-chip"><span class="legend-swatch sw-frontend"></span>工作台与考据</span>
+          <span class="legend-chip"><span class="legend-swatch sw-security"></span>安全与沙盒中枢</span>
+          <span class="legend-chip"><span class="legend-swatch sw-backend"></span>36-Agent / 19 技能</span>
+          <span class="legend-chip"><span class="legend-swatch sw-localai"></span>图谱与省内存 AI</span>
+          <span class="legend-chip"><span class="legend-swatch sw-database"></span>本地明文源</span>
+          <span class="legend-chip"><span class="legend-swatch sw-cloud"></span>受控外部通道</span>
       </div>
     </nav>
 
     <main class="diagram-container" id="diagram-container">
       <div class="stage-viewport" id="stage-viewport">
-        <svg id="diagram-svg" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1580 700" role="img" aria-label="Closure 0.5.0 总体架构 — 本地优先的长篇叙事操作系统">
+        <svg id="diagram-svg" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1580 748" role="img" aria-label="Closure 0.5.0 总体架构 — 本地优先的长篇叙事操作系统">
   <defs>
     <pattern id="arch-grid" width="24" height="24" patternUnits="userSpaceOnUse">
       <circle cx="2" cy="2" r="1.05" class="grid-dot" />
@@ -856,7 +856,6 @@
     <filter id="card-shadow" x="-6%" y="-6%" width="112%" height="118%">
       <feDropShadow dx="0" dy="5" stdDeviation="6" flood-color="#3e2431" flood-opacity="0.075" />
     </filter>
-    
     <marker id="arrow-default-end" viewBox="0 0 10 10" refX="8.2" refY="5" markerWidth="8.5" markerHeight="8.5" markerUnits="userSpaceOnUse" orient="auto">
       <path d="M 1 1.6 L 8.8 5 L 1 8.4 z" class="m-default" />
     </marker>
@@ -881,295 +880,311 @@
     <marker id="arrow-dashed-start" viewBox="0 0 10 10" refX="1.8" refY="5" markerWidth="8.5" markerHeight="8.5" markerUnits="userSpaceOnUse" orient="auto">
       <path d="M 9 1.6 L 1.2 5 L 9 8.4 z" class="m-dashed" />
     </marker>
-    <clipPath id="clip-author"><rect x="18" y="76" width="180" height="146" rx="12" /></clipPath>
-    <clipPath id="clip-export"><rect x="18" y="506" width="180" height="146" rx="12" /></clipPath>
-    <clipPath id="clip-ui"><rect x="294" y="68" width="396" height="166" rx="12" /></clipPath>
-    <clipPath id="clip-shell"><rect x="778" y="68" width="396" height="166" rx="12" /></clipPath>
-    <clipPath id="clip-agent"><rect x="294" y="300" width="396" height="168" rx="12" /></clipPath>
-    <clipPath id="clip-localai"><rect x="778" y="300" width="396" height="168" rx="12" /></clipPath>
-    <clipPath id="clip-storage"><rect x="294" y="534" width="396" height="118" rx="12" /></clipPath>
-    <clipPath id="clip-research"><rect x="778" y="534" width="396" height="118" rx="12" /></clipPath>
-    <clipPath id="clip-gateway"><rect x="1286" y="68" width="274" height="276" rx="12" /></clipPath>
-    <clipPath id="clip-ext-sources"><rect x="1286" y="480" width="274" height="172" rx="12" /></clipPath>
+    <clipPath id="clip-author"><rect x="18" y="70" width="180" height="152" rx="12" /></clipPath>
+    <clipPath id="clip-export"><rect x="18" y="538" width="180" height="152" rx="12" /></clipPath>
+    <clipPath id="clip-ui"><rect x="294" y="62" width="396" height="182" rx="12" /></clipPath>
+    <clipPath id="clip-shell"><rect x="778" y="62" width="396" height="182" rx="12" /></clipPath>
+    <clipPath id="clip-agent"><rect x="294" y="304" width="396" height="182" rx="12" /></clipPath>
+    <clipPath id="clip-localai"><rect x="778" y="304" width="396" height="182" rx="12" /></clipPath>
+    <clipPath id="clip-storage"><rect x="294" y="546" width="396" height="144" rx="12" /></clipPath>
+    <clipPath id="clip-research"><rect x="778" y="546" width="396" height="144" rx="12" /></clipPath>
+    <clipPath id="clip-gateway"><rect x="1286" y="62" width="274" height="290" rx="12" /></clipPath>
+    <clipPath id="clip-ext-sources"><rect x="1286" y="516" width="274" height="174" rx="12" /></clipPath>
   </defs>
-  <rect x="0" y="0" width="1580" height="700" class="stage-bg" rx="14" />
-  <rect x="0" y="0" width="1580" height="700" fill="url(#arch-grid)" rx="14" />
+  <rect x="0" y="0" width="1580" height="748" class="stage-bg" rx="14" />
+  <rect x="0" y="0" width="1580" height="748" fill="url(#arch-grid)" rx="14" />
   <g class="boundary-group" data-boundary="local-sovereignty">
-    <rect x="270" y="30" width="928" height="646" rx="18" class="boundary-rect" />
-    <rect x="292" y="16" width="259" height="28" rx="14" class="boundary-pill" />
-    <circle cx="307" cy="30" r="4.2" class="boundary-dot" />
-    <text x="319" y="34.4" class="boundary-text">100% 本机主权边界 · 作品手稿永不离机</text>
+    <rect x="270" y="26" width="928" height="696" rx="18" class="boundary-rect" />
+    <rect x="292" y="12" width="294" height="28" rx="14" class="boundary-pill" />
+    <circle cx="307" cy="26" r="4.2" class="boundary-dot" />
+    <text x="319" y="30.4" class="boundary-text">100% 本机主权边界 · 作品手稿与密钥永不离机</text>
   </g>
+
+
   <g class="edges-layer">
     <g class="edge-group" data-edge-id="author-ui" data-edge-from="author" data-edge-to="ui">
-      <path d="M 201.5 151.0 L 290.5 151.0" class="edge-path a-emphasis" marker-start="url(#arrow-emphasis-start)" marker-end="url(#arrow-emphasis-end)" />
+      <path d="M 201.5 153.0 L 290.5 153.0" class="edge-path a-emphasis" marker-start="url(#arrow-emphasis-start)" marker-end="url(#arrow-emphasis-end)" />
     </g>
     <g class="edge-group" data-edge-id="storage-export" data-edge-from="storage" data-edge-to="export">
-      <path d="M 294.0 593.0 L 201.5 593.0" class="edge-path a-security" marker-end="url(#arrow-security-end)" />
+      <path d="M 294.0 618.0 L 201.5 618.0" class="edge-path a-security" marker-end="url(#arrow-security-end)" />
     </g>
     <g class="edge-group" data-edge-id="ui-shell" data-edge-from="ui" data-edge-to="shell">
-      <path d="M 693.5 151.0 L 774.5 151.0" class="edge-path a-security" marker-start="url(#arrow-security-start)" marker-end="url(#arrow-security-end)" />
+      <path d="M 693.5 153.0 L 774.5 153.0" class="edge-path a-security" marker-start="url(#arrow-security-start)" marker-end="url(#arrow-security-end)" />
     </g>
     <g class="edge-group" data-edge-id="shell-agent" data-edge-from="shell" data-edge-to="agent">
-      <path d="M 848.0 234.0 L 848.0 259.0 Q 848.0 267.0 840.0 267.0 L 542.0 267.0 Q 534.0 267.0 534.0 275.0 L 534.0 296.5" class="edge-path a-emphasis" marker-end="url(#arrow-emphasis-end)" />
+      <path d="M 848.0 244.0 L 848.0 266.0 Q 848.0 274.0 840.0 274.0 L 542.0 274.0 Q 534.0 274.0 534.0 282.0 L 534.0 300.5" class="edge-path a-emphasis" marker-end="url(#arrow-emphasis-end)" />
     </g>
     <g class="edge-group" data-edge-id="shell-localai" data-edge-from="shell" data-edge-to="localai">
-      <path d="M 1002.0 237.5 L 1002.0 296.5" class="edge-path a-default" marker-start="url(#arrow-default-start)" marker-end="url(#arrow-default-end)" />
+      <path d="M 1002.0 247.5 L 1002.0 300.5" class="edge-path a-default" marker-start="url(#arrow-default-start)" marker-end="url(#arrow-default-end)" />
     </g>
     <g class="edge-group" data-edge-id="agent-localai" data-edge-from="agent" data-edge-to="localai">
-      <path d="M 693.5 384.0 L 774.5 384.0" class="edge-path a-default" marker-start="url(#arrow-default-start)" marker-end="url(#arrow-default-end)" />
+      <path d="M 693.5 395.0 L 774.5 395.0" class="edge-path a-default" marker-start="url(#arrow-default-start)" marker-end="url(#arrow-default-end)" />
     </g>
     <g class="edge-group" data-edge-id="agent-storage" data-edge-from="agent" data-edge-to="storage">
-      <path d="M 462.0 468.0 L 462.0 530.5" class="edge-path a-emphasis" marker-end="url(#arrow-emphasis-end)" />
+      <path d="M 462.0 486.0 L 462.0 542.5" class="edge-path a-emphasis" marker-end="url(#arrow-emphasis-end)" />
     </g>
     <g class="edge-group" data-edge-id="storage-localai" data-edge-from="storage" data-edge-to="localai">
-      <path d="M 634.0 534.0 L 634.0 509.0 Q 634.0 501.0 642.0 501.0 L 826.0 501.0 Q 834.0 501.0 834.0 493.0 L 834.0 471.5" class="edge-path a-dashed" marker-end="url(#arrow-dashed-end)" />
+      <path d="M 634.0 546.0 L 634.0 524.0 Q 634.0 516.0 642.0 516.0 L 826.0 516.0 Q 834.0 516.0 834.0 508.0 L 834.0 489.5" class="edge-path a-dashed" marker-end="url(#arrow-dashed-end)" />
     </g>
     <g class="edge-group" data-edge-id="localai-research" data-edge-from="research" data-edge-to="localai">
-      <path d="M 1002.0 534.0 L 1002.0 471.5" class="edge-path a-default" marker-end="url(#arrow-default-end)" />
+      <path d="M 1002.0 546.0 L 1002.0 489.5" class="edge-path a-default" marker-end="url(#arrow-default-end)" />
     </g>
     <g class="edge-group" data-edge-id="research-storage" data-edge-from="research" data-edge-to="storage">
-      <path d="M 778.0 593.0 L 693.5 593.0" class="edge-path a-dashed" marker-end="url(#arrow-dashed-end)" />
+      <path d="M 778.0 618.0 L 693.5 618.0" class="edge-path a-dashed" marker-end="url(#arrow-dashed-end)" />
     </g>
     <g class="edge-group" data-edge-id="shell-gateway" data-edge-from="shell" data-edge-to="gateway">
-      <path d="M 1174.0 151.0 L 1282.5 151.0" class="edge-path a-emphasis" marker-end="url(#arrow-emphasis-end)" />
+      <path d="M 1174.0 153.0 L 1282.5 153.0" class="edge-path a-emphasis" marker-end="url(#arrow-emphasis-end)" />
     </g>
     <g class="edge-group" data-edge-id="research-ext" data-edge-from="research" data-edge-to="ext-sources">
-      <path d="M 1177.5 593.0 L 1282.5 593.0" class="edge-path a-dashed" marker-start="url(#arrow-dashed-start)" marker-end="url(#arrow-dashed-end)" />
+      <path d="M 1177.5 618.0 L 1282.5 618.0" class="edge-path a-dashed" marker-start="url(#arrow-dashed-start)" marker-end="url(#arrow-dashed-end)" />
     </g>
   </g>
   <g class="nodes-layer">
     <g class="node-card" tabindex="0" role="button" data-node-id="author" data-node-kind="author" aria-label="人类作者">
-      <rect x="18" y="76" width="180" height="146" rx="12" class="card-base c-author" filter="url(#card-shadow)" />
+      <rect x="18" y="70" width="180" height="152" rx="12" class="card-base c-author" filter="url(#card-shadow)" />
       <g clip-path="url(#clip-author)">
-        <rect x="18" y="76" width="180" height="30" class="card-hdr hdr-author" />
-        <line x1="18" y1="106" x2="198" y2="106" class="card-hdr-line hl-author" />
-        <rect x="18" y="76" width="4" height="146" class="card-accent-bar bar-author" />
+        <rect x="18" y="70" width="180" height="30" class="card-hdr hdr-author" />
+        <line x1="18" y1="100" x2="198" y2="100" class="card-hdr-line hl-author" />
+        <rect x="18" y="70" width="4" height="152" class="card-accent-bar bar-author" />
       </g>
-      <rect x="18" y="76" width="180" height="146" rx="12" class="card-border cb-author" />
-      <g class="sigil s-author" transform="translate(31,84.5)"><circle cx="6.5" cy="4.2" r="2.6"/><path d="M2 12c.6-2.4 2.3-3.6 4.5-3.6S10.4 9.6 11 12"/></g>
-      <text x="49" y="95.2" class="node-badge t-author">导演主导</text>
-      <text x="33" y="129" class="node-title" data-detail="primary">人类作者</text>
-      <circle cx="36.5" cy="148.0" r="2.2" class="bullet-dot bar-author" />
-      <text x="45" y="152.0" class="node-line" data-detail="context">立意构思与叙事掌舵</text>
-      <circle cx="36.5" cy="173.5" r="2.2" class="bullet-dot bar-author" />
-      <text x="45" y="177.5" class="node-line" data-detail="context">检查点与词级 Diff 终裁</text>
-      <circle cx="36.5" cy="199.0" r="2.2" class="bullet-dot bar-author" />
-      <text x="45" y="203.0" class="node-line" data-detail="context">作品数字资产 100% 归己</text>
+      <rect x="18" y="70" width="180" height="152" rx="12" class="card-border cb-author" />
+      <g class="sigil s-author" transform="translate(31,78.5)"><circle cx="6.5" cy="4.2" r="2.6"/><path d="M2 12c.6-2.4 2.3-3.6 4.5-3.6S10.4 9.6 11 12"/></g>
+      <text x="49" y="89.2" class="node-badge t-author">导演主导</text>
+      <text x="33" y="123" class="node-title" data-detail="primary">人类作者</text>
+      <circle cx="36.5" cy="142.0" r="2.2" class="bullet-dot bar-author" />
+      <text x="45" y="146.0" class="node-line" data-detail="context">立意构思与叙事掌舵</text>
+      <circle cx="36.5" cy="167.5" r="2.2" class="bullet-dot bar-author" />
+      <text x="45" y="171.5" class="node-line" data-detail="context">检查点与词级 Diff 终裁</text>
+      <circle cx="36.5" cy="193.0" r="2.2" class="bullet-dot bar-author" />
+      <text x="45" y="197.0" class="node-line" data-detail="context">作品明文资产 100% 归己</text>
     </g>
     <g class="node-card" tabindex="0" role="button" data-node-id="export" data-node-kind="security" aria-label="纯净连载导出物">
-      <rect x="18" y="506" width="180" height="146" rx="12" class="card-base c-security" filter="url(#card-shadow)" />
+      <rect x="18" y="538" width="180" height="152" rx="12" class="card-base c-security" filter="url(#card-shadow)" />
       <g clip-path="url(#clip-export)">
-        <rect x="18" y="506" width="180" height="30" class="card-hdr hdr-security" />
-        <line x1="18" y1="536" x2="198" y2="536" class="card-hdr-line hl-security" />
-        <rect x="18" y="506" width="4" height="146" class="card-accent-bar bar-security" />
+        <rect x="18" y="538" width="180" height="30" class="card-hdr hdr-security" />
+        <line x1="18" y1="568" x2="198" y2="568" class="card-hdr-line hl-security" />
+        <rect x="18" y="538" width="4" height="152" class="card-accent-bar bar-security" />
       </g>
-      <rect x="18" y="506" width="180" height="146" rx="12" class="card-border cb-security" />
-      <g class="sigil s-security" transform="translate(31,514.5)"><path d="M6.5 1.2 11.2 3v3.6c0 2.9-2 4.8-4.7 5.8-2.7-1-4.7-2.9-4.7-5.8V3Z"/><path d="m4.6 6.5 1.4 1.4 2.6-2.7"/></g>
-      <text x="49" y="525.2" class="node-badge t-security">双轨防漏安检</text>
-      <text x="33" y="559" class="node-title" data-detail="primary">纯净连载导出物</text>
-      <circle cx="36.5" cy="578.0" r="2.2" class="bullet-dot bar-security" />
-      <text x="45" y="582.0" class="node-line" data-detail="context">一键导出公开连载纯净稿</text>
-      <circle cx="36.5" cy="603.5" r="2.2" class="bullet-dot bar-security" />
-      <text x="45" y="607.5" class="node-line" data-detail="context">物理剔除 R18 解限番外</text>
-      <circle cx="36.5" cy="629.0" r="2.2" class="bullet-dot bar-security" />
-      <text x="45" y="633.0" class="node-line" data-detail="context">离线明文归档 · 零平台锁定</text>
+      <rect x="18" y="538" width="180" height="152" rx="12" class="card-border cb-security" />
+      <g class="sigil s-security" transform="translate(31,546.5)"><path d="M6.5 1.2 11.2 3v3.6c0 2.9-2 4.8-4.7 5.8-2.7-1-4.7-2.9-4.7-5.8V3Z"/><path d="m4.6 6.5 1.4 1.4 2.6-2.7"/></g>
+      <text x="49" y="557.2" class="node-badge t-security">双轨防漏安检</text>
+      <text x="33" y="591" class="node-title" data-detail="primary">纯净连载导出物</text>
+      <circle cx="36.5" cy="610.0" r="2.2" class="bullet-dot bar-security" />
+      <text x="45" y="614.0" class="node-line" data-detail="context">一键导出公开连载纯净稿</text>
+      <circle cx="36.5" cy="635.5" r="2.2" class="bullet-dot bar-security" />
+      <text x="45" y="639.5" class="node-line" data-detail="context">物理剔除 R18 解限番外</text>
+      <circle cx="36.5" cy="661.0" r="2.2" class="bullet-dot bar-security" />
+      <text x="45" y="665.0" class="node-line" data-detail="context">离线明文归档 · 零平台锁定</text>
     </g>
     <g class="node-card" tabindex="0" role="button" data-node-id="ui" data-node-kind="frontend" aria-label="桌面创作工作台">
-      <rect x="294" y="68" width="396" height="166" rx="12" class="card-base c-frontend" filter="url(#card-shadow)" />
+      <rect x="294" y="62" width="396" height="182" rx="12" class="card-base c-frontend" filter="url(#card-shadow)" />
       <g clip-path="url(#clip-ui)">
-        <rect x="294" y="68" width="396" height="30" class="card-hdr hdr-frontend" />
-        <line x1="294" y1="98" x2="690" y2="98" class="card-hdr-line hl-frontend" />
-        <rect x="294" y="68" width="4" height="166" class="card-accent-bar bar-frontend" />
+        <rect x="294" y="62" width="396" height="30" class="card-hdr hdr-frontend" />
+        <line x1="294" y1="92" x2="690" y2="92" class="card-hdr-line hl-frontend" />
+        <rect x="294" y="62" width="4" height="182" class="card-accent-bar bar-frontend" />
       </g>
-      <rect x="294" y="68" width="396" height="166" rx="12" class="card-border cb-frontend" />
-      <g class="sigil s-frontend" transform="translate(307,76.5)"><rect x="1" y="1.5" width="11" height="9.5" rx="2"/><line x1="1" y1="4.8" x2="12" y2="4.8"/></g>
-      <text x="325" y="87.2" class="node-badge t-frontend">desktop-ui · React 19</text>
-      <text x="309" y="121" class="node-title" data-detail="primary">桌面创作工作台</text>
-      <circle cx="312.5" cy="140.0" r="2.2" class="bullet-dot bar-frontend" />
-      <text x="321" y="144.0" class="node-line" data-detail="context">立项总览盘 · 同构锁步结构台 · 写作台与 k-1 抽屉</text>
-      <circle cx="312.5" cy="165.5" r="2.2" class="bullet-dot bar-frontend" />
-      <text x="321" y="169.5" class="node-line" data-detail="context">World Atlas 架空地图 · 60 张白盒风格卡 · 生图台 2.0.5+</text>
-      <circle cx="312.5" cy="191.0" r="2.2" class="bullet-dot bar-frontend" />
-      <text x="321" y="195.0" class="node-line" data-detail="context">多陪伴人设工作台（双层净水零口癖串味）</text>
+      <rect x="294" y="62" width="396" height="182" rx="12" class="card-border cb-frontend" />
+      <g class="sigil s-frontend" transform="translate(307,70.5)"><rect x="1" y="1.5" width="11" height="9.5" rx="2"/><line x1="1" y1="4.8" x2="12" y2="4.8"/></g>
+      <text x="325" y="81.2" class="node-badge t-frontend">desktop-ui · React 19 + Fluent v9</text>
+      <text x="309" y="115" class="node-title" data-detail="primary">桌面创作工作台</text>
+      <circle cx="312.5" cy="134.0" r="2.2" class="bullet-dot bar-frontend" />
+      <text x="321" y="138.0" class="node-line" data-detail="context">立项总览 · 同构结构台 · 写作台与 k-1 防剧透抽屉</text>
+      <circle cx="312.5" cy="159.5" r="2.2" class="bullet-dot bar-frontend" />
+      <text x="321" y="163.5" class="node-line" data-detail="context">真多开深度推演 / 共读工作台 + 独立影子分支合并</text>
+      <circle cx="312.5" cy="185.0" r="2.2" class="bullet-dot bar-frontend" />
+      <text x="321" y="189.0" class="node-line" data-detail="context">全球 10 语 × 39 篇 = 390 篇 craft-kb · 00000 示范书</text>
+      <circle cx="312.5" cy="210.5" r="2.2" class="bullet-dot bar-frontend" />
+      <text x="321" y="214.5" class="node-line" data-detail="context">World Atlas · Visual Studio 2.0.10 · 双层净水多人设</text>
     </g>
-    <g class="node-card" tabindex="0" role="button" data-node-id="shell" data-node-kind="security" aria-label="Electron 44 安全主进程中枢">
-      <rect x="778" y="68" width="396" height="166" rx="12" class="card-base c-security" filter="url(#card-shadow)" />
+    <g class="node-card" tabindex="0" role="button" data-node-id="shell" data-node-kind="security" aria-label="Electron 45.6.1 安全主进程中枢">
+      <rect x="778" y="62" width="396" height="182" rx="12" class="card-base c-security" filter="url(#card-shadow)" />
       <g clip-path="url(#clip-shell)">
-        <rect x="778" y="68" width="396" height="30" class="card-hdr hdr-security" />
-        <line x1="778" y1="98" x2="1174" y2="98" class="card-hdr-line hl-security" />
-        <rect x="778" y="68" width="4" height="166" class="card-accent-bar bar-security" />
+        <rect x="778" y="62" width="396" height="30" class="card-hdr hdr-security" />
+        <line x1="778" y1="92" x2="1174" y2="92" class="card-hdr-line hl-security" />
+        <rect x="778" y="62" width="4" height="182" class="card-accent-bar bar-security" />
       </g>
-      <rect x="778" y="68" width="396" height="166" rx="12" class="card-border cb-security" />
-      <g class="sigil s-security" transform="translate(791,76.5)"><path d="M6.5 1.2 11.2 3v3.6c0 2.9-2 4.8-4.7 5.8-2.7-1-4.7-2.9-4.7-5.8V3Z"/><path d="m4.6 6.5 1.4 1.4 2.6-2.7"/></g>
-      <text x="809" y="87.2" class="node-badge t-security">desktop-shell · Electron 44</text>
-      <text x="793" y="121" class="node-title" data-detail="primary">Electron 44 安全主进程中枢</text>
-      <circle cx="796.5" cy="140.0" r="2.2" class="bullet-dot bar-security" />
-      <text x="805" y="144.0" class="node-line" data-detail="context">Preload IPC 双向 Zod 契约 · 项目路径沙箱边界</text>
-      <circle cx="796.5" cy="165.5" r="2.2" class="bullet-dot bar-security" />
-      <text x="805" y="169.5" class="node-line" data-detail="context">依赖能力统一注入 · 密钥 safeStorage 加密隔离</text>
-      <circle cx="796.5" cy="191.0" r="2.2" class="bullet-dot bar-security" />
-      <text x="805" y="195.0" class="node-line" data-detail="context">默认安全隔离 MCP 工具桥 · 受控媒体与研究桥</text>
+      <rect x="778" y="62" width="396" height="182" rx="12" class="card-border cb-security" />
+      <g class="sigil s-security" transform="translate(791,70.5)"><path d="M6.5 1.2 11.2 3v3.6c0 2.9-2 4.8-4.7 5.8-2.7-1-4.7-2.9-4.7-5.8V3Z"/><path d="m4.6 6.5 1.4 1.4 2.6-2.7"/></g>
+      <text x="809" y="81.2" class="node-badge t-security">desktop-shell · Electron 45.6.1</text>
+      <text x="793" y="115" class="node-title" data-detail="primary">Electron 45.6.1 安全主进程中枢</text>
+      <circle cx="796.5" cy="134.0" r="2.2" class="bullet-dot bar-security" />
+      <text x="805" y="138.0" class="node-line" data-detail="context">单源 channelRegistry + 双向 Zod IPC + 路径沙箱</text>
+      <circle cx="796.5" cy="159.5" r="2.2" class="bullet-dot bar-security" />
+      <text x="805" y="163.5" class="node-line" data-detail="context">StrictSecretVault（Fail-Closed）· 回收站优先防误删</text>
+      <circle cx="796.5" cy="185.0" r="2.2" class="bullet-dot bar-security" />
+      <text x="805" y="189.0" class="node-line" data-detail="context">BYO 酒馆兼容隔离沙盒 · 密钥主进程盲注入</text>
+      <circle cx="796.5" cy="210.5" r="2.2" class="bullet-dot bar-security" />
+      <text x="805" y="214.5" class="node-line" data-detail="context">全龄/R18 物理分轨裁决 · 安全隔离 MCP 与研究桥</text>
     </g>
-    <g class="node-card" tabindex="0" role="button" data-node-id="agent" data-node-kind="backend" aria-label="33-Agent 叙事与 TVD 增强运行时">
-      <rect x="294" y="300" width="396" height="168" rx="12" class="card-base c-backend" filter="url(#card-shadow)" />
+    <g class="node-card" tabindex="0" role="button" data-node-id="agent" data-node-kind="backend" aria-label="36-Agent 叙事与 19 技能编排中枢">
+      <rect x="294" y="304" width="396" height="182" rx="12" class="card-base c-backend" filter="url(#card-shadow)" />
       <g clip-path="url(#clip-agent)">
-        <rect x="294" y="300" width="396" height="30" class="card-hdr hdr-backend" />
-        <line x1="294" y1="330" x2="690" y2="330" class="card-hdr-line hl-backend" />
-        <rect x="294" y="300" width="4" height="168" class="card-accent-bar bar-backend" />
+        <rect x="294" y="304" width="396" height="30" class="card-hdr hdr-backend" />
+        <line x1="294" y1="334" x2="690" y2="334" class="card-hdr-line hl-backend" />
+        <rect x="294" y="304" width="4" height="182" class="card-accent-bar bar-backend" />
       </g>
-      <rect x="294" y="300" width="396" height="168" rx="12" class="card-border cb-backend" />
-      <g class="sigil s-backend" transform="translate(307,308.5)"><rect x="2.2" y="2.2" width="8.6" height="8.6" rx="1.8"/><path d="M4.5.8v1.4M8.5.8v1.4M4.5 10.8v1.4M8.5 10.8v1.4M.8 4.5h1.4M.8 8.5h1.4M10.8 4.5h1.4M10.8 8.5h1.4"/></g>
-      <text x="325" y="319.2" class="node-badge t-backend">desktop-agent · Pi Durable 1.4.0</text>
-      <text x="309" y="353" class="node-title" data-detail="primary">33-Agent 叙事与 TVD 增强运行时</text>
-      <circle cx="312.5" cy="372.0" r="2.2" class="bullet-dot bar-backend" />
-      <text x="321" y="376.0" class="node-line" data-detail="context">可恢复写章 / 8 维引证细审 / 拆书蒸馏契约链</text>
-      <circle cx="312.5" cy="397.5" r="2.2" class="bullet-dot bar-backend" />
-      <text x="321" y="401.5" class="node-line" data-detail="context">TVD 断言增强（只读 validator 求解 + 冻结验证器终验）</text>
-      <circle cx="312.5" cy="423.0" r="2.2" class="bullet-dot bar-backend" />
-      <text x="321" y="427.0" class="node-line" data-detail="context">H/T/POV 零剧透门控 · 主线/R18 番外防回流 · 双层净水器</text>
+      <rect x="294" y="304" width="396" height="182" rx="12" class="card-border cb-backend" />
+      <g class="sigil s-backend" transform="translate(307,312.5)"><rect x="2.2" y="2.2" width="8.6" height="8.6" rx="1.8"/><path d="M4.5.8v1.4M8.5.8v1.4M4.5 10.8v1.4M8.5 10.8v1.4M.8 4.5h1.4M.8 8.5h1.4M10.8 4.5h1.4M10.8 8.5h1.4"/></g>
+      <text x="325" y="323.2" class="node-badge t-backend">desktop-agent · Pi Durable 1.8.0</text>
+      <text x="309" y="357" class="node-title" data-detail="primary">36-Agent 叙事与 19 技能编排中枢</text>
+      <circle cx="312.5" cy="376.0" r="2.2" class="bullet-dot bar-backend" />
+      <text x="321" y="380.0" class="node-line" data-detail="context">Wave 6 六门面（recall/read/world/plot/atlas/craft）</text>
+      <circle cx="312.5" cy="401.5" r="2.2" class="bullet-dot bar-backend" />
+      <text x="321" y="405.5" class="node-line" data-detail="context">19 项内置主动调用技能 · 60 张白盒风格卡 · 20 本手册</text>
+      <circle cx="312.5" cy="427.0" r="2.2" class="bullet-dot bar-backend" />
+      <text x="321" y="431.0" class="node-line" data-detail="context">真多开深度推演与影子分支编排 · 双层净水零串味</text>
+      <circle cx="312.5" cy="452.5" r="2.2" class="bullet-dot bar-backend" />
+      <text x="321" y="456.5" class="node-line" data-detail="context">反拒答直出 / R18 酒馆兼容 / 可选 TVD 严格核验</text>
     </g>
-    <g class="node-card" tabindex="0" role="button" data-node-id="localai" data-node-kind="localai" aria-label="Full 本地 AI 与内置故事图谱层">
-      <rect x="778" y="300" width="396" height="168" rx="12" class="card-base c-localai" filter="url(#card-shadow)" />
+    <g class="node-card" tabindex="0" role="button" data-node-id="localai" data-node-kind="localai" aria-label="轻量省内存本地 AI 与故事图谱层">
+      <rect x="778" y="304" width="396" height="182" rx="12" class="card-base c-localai" filter="url(#card-shadow)" />
       <g clip-path="url(#clip-localai)">
-        <rect x="778" y="300" width="396" height="30" class="card-hdr hdr-localai" />
-        <line x1="778" y1="330" x2="1174" y2="330" class="card-hdr-line hl-localai" />
-        <rect x="778" y="300" width="4" height="168" class="card-accent-bar bar-localai" />
+        <rect x="778" y="304" width="396" height="30" class="card-hdr hdr-localai" />
+        <line x1="778" y1="334" x2="1174" y2="334" class="card-hdr-line hl-localai" />
+        <rect x="778" y="304" width="4" height="182" class="card-accent-bar bar-localai" />
       </g>
-      <rect x="778" y="300" width="396" height="168" rx="12" class="card-border cb-localai" />
-      <g class="sigil s-localai" transform="translate(791,308.5)"><path d="M6.5 1 8 4.8 11.8 6.3 8 7.8 6.5 11.6 5 7.8 1.2 6.3 5 4.8Z"/></g>
-      <text x="809" y="319.2" class="node-badge t-localai">离线零推理费 · 默认开启</text>
-      <text x="793" y="353" class="node-title" data-detail="primary">Full 本地 AI 与内置故事图谱层</text>
-      <circle cx="796.5" cy="372.0" r="2.2" class="bullet-dot bar-localai" />
-      <text x="805" y="376.0" class="node-line" data-detail="context">内置 SQLite 故事世界图谱（FTS5 + sqlite-vec 四路 RRF）</text>
-      <circle cx="796.5" cy="397.5" r="2.2" class="bullet-dot bar-localai" />
-      <text x="805" y="401.5" class="node-line" data-detail="context">EmbeddingGemma 2 向量 · GTE 多语种重排 · OpenCC 归一</text>
-      <circle cx="796.5" cy="423.0" r="2.2" class="bullet-dot bar-localai" />
-      <text x="805" y="427.0" class="node-line" data-detail="context">H2O-Lightning-4B（llama.cpp 决策运行时与 .gguf 挂载）</text>
+      <rect x="778" y="304" width="396" height="182" rx="12" class="card-border cb-localai" />
+      <g class="sigil s-localai" transform="translate(791,312.5)"><path d="M6.5 1 8 4.8 11.8 6.3 8 7.8 6.5 11.6 5 7.8 1.2 6.3 5 4.8Z"/></g>
+      <text x="809" y="323.2" class="node-badge t-localai">离线零推理费 · 闲置 5–10m 自动卸载</text>
+      <text x="793" y="357" class="node-title" data-detail="primary">轻量省内存本地 AI 与故事图谱层</text>
+      <circle cx="796.5" cy="376.0" r="2.2" class="bullet-dot bar-localai" />
+      <text x="805" y="380.0" class="node-line" data-detail="context">SQLite WAL/FK + 统一 sqlite-vec（零 LanceDB/Arrow）</text>
+      <circle cx="796.5" cy="401.5" r="2.2" class="bullet-dot bar-localai" />
+      <text x="805" y="405.5" class="node-line" data-detail="context">ONNX local-embedding + GTE 多语精排 + OpenCC 归一</text>
+      <circle cx="796.5" cy="427.0" r="2.2" class="bullet-dot bar-localai" />
+      <text x="805" y="431.0" class="node-line" data-detail="context">llama-server b12676（H2O-4B 决策，闲置自动释放内存）</text>
+      <circle cx="796.5" cy="452.5" r="2.2" class="bullet-dot bar-localai" />
+      <text x="805" y="456.5" class="node-line" data-detail="context">双层认知账本 · 世界图册 · 52,689 词离线视觉词典</text>
     </g>
-    <g class="node-card" tabindex="0" role="button" data-node-id="storage" data-node-kind="database" aria-label="本地明文真相源与版本层">
-      <rect x="294" y="534" width="396" height="118" rx="12" class="card-base c-database" filter="url(#card-shadow)" />
+    <g class="node-card" tabindex="0" role="button" data-node-id="storage" data-node-kind="database" aria-label="本地明文真相源与 Git 版本层">
+      <rect x="294" y="546" width="396" height="144" rx="12" class="card-base c-database" filter="url(#card-shadow)" />
       <g clip-path="url(#clip-storage)">
-        <rect x="294" y="534" width="396" height="30" class="card-hdr hdr-database" />
-        <line x1="294" y1="564" x2="690" y2="564" class="card-hdr-line hl-database" />
-        <rect x="294" y="534" width="4" height="118" class="card-accent-bar bar-database" />
+        <rect x="294" y="546" width="396" height="30" class="card-hdr hdr-database" />
+        <line x1="294" y1="576" x2="690" y2="576" class="card-hdr-line hl-database" />
+        <rect x="294" y="546" width="4" height="144" class="card-accent-bar bar-database" />
       </g>
-      <rect x="294" y="534" width="396" height="118" rx="12" class="card-border cb-database" />
-      <g class="sigil s-database" transform="translate(307,542.5)"><ellipse cx="6.5" cy="3" rx="4.8" ry="1.8"/><path d="M1.7 3v6.5c0 1 2.1 1.8 4.8 1.8s4.8-.8 4.8-1.8V3"/><path d="M1.7 6.2c0 1 2.1 1.8 4.8 1.8s4.8-.8 4.8-1.8"/></g>
-      <text x="325" y="553.2" class="node-badge t-database">desktop-local-bff · 单一真相源</text>
-      <text x="309" y="587" class="node-title" data-detail="primary">本地明文真相源与版本层</text>
-      <circle cx="312.5" cy="606.0" r="2.2" class="bullet-dot bar-database" />
-      <text x="321" y="610.0" class="node-line" data-detail="context">project.yaml · chapters/*.md · 设定卡 .yaml · .closure/</text>
-      <circle cx="312.5" cy="631.5" r="2.2" class="bullet-dot bar-database" />
-      <text x="321" y="635.5" class="node-line" data-detail="context">新书自动 isomorphic-git 版本树与防崩护栏预置</text>
+      <rect x="294" y="546" width="396" height="144" rx="12" class="card-border cb-database" />
+      <g class="sigil s-database" transform="translate(307,554.5)"><ellipse cx="6.5" cy="3" rx="4.8" ry="1.8"/><path d="M1.7 3v6.5c0 1 2.1 1.8 4.8 1.8s4.8-.8 4.8-1.8V3"/><path d="M1.7 6.2c0 1 2.1 1.8 4.8 1.8s4.8-.8 4.8-1.8"/></g>
+      <text x="325" y="565.2" class="node-badge t-database">desktop-shell · 单一真相源</text>
+      <text x="309" y="599" class="node-title" data-detail="primary">本地明文真相源与 Git 版本层</text>
+      <circle cx="312.5" cy="618.0" r="2.2" class="bullet-dot bar-database" />
+      <text x="321" y="622.0" class="node-line" data-detail="context">project.yaml · chapters/*.md · 设定卡 .yaml · .closure/</text>
+      <circle cx="312.5" cy="640.6" r="2.2" class="bullet-dot bar-database" />
+      <text x="321" y="644.6" class="node-line" data-detail="context">isomorphic-git 版本树 · 独立影子分支安全三路合并</text>
+      <circle cx="312.5" cy="663.3" r="2.2" class="bullet-dot bar-database" />
+      <text x="321" y="667.3" class="node-line" data-detail="context">派生 SQLite 索引可随时重建 · 00000 只读零计费沙盒</text>
     </g>
     <g class="node-card" tabindex="0" role="button" data-node-id="research" data-node-kind="frontend" aria-label="离线文献拆解与免 Key 联网考据">
-      <rect x="778" y="534" width="396" height="118" rx="12" class="card-base c-frontend" filter="url(#card-shadow)" />
+      <rect x="778" y="546" width="396" height="144" rx="12" class="card-base c-frontend" filter="url(#card-shadow)" />
       <g clip-path="url(#clip-research)">
-        <rect x="778" y="534" width="396" height="30" class="card-hdr hdr-frontend" />
-        <line x1="778" y1="564" x2="1174" y2="564" class="card-hdr-line hl-frontend" />
-        <rect x="778" y="534" width="4" height="118" class="card-accent-bar bar-frontend" />
+        <rect x="778" y="546" width="396" height="30" class="card-hdr hdr-frontend" />
+        <line x1="778" y1="576" x2="1174" y2="576" class="card-hdr-line hl-frontend" />
+        <rect x="778" y="546" width="4" height="144" class="card-accent-bar bar-frontend" />
       </g>
-      <rect x="778" y="534" width="396" height="118" rx="12" class="card-border cb-frontend" />
-      <g class="sigil s-frontend" transform="translate(791,542.5)"><rect x="1" y="1.5" width="11" height="9.5" rx="2"/><line x1="1" y1="4.8" x2="12" y2="4.8"/></g>
-      <text x="809" y="553.2" class="node-badge t-frontend">离线拆解 · 免 Key 考据</text>
-      <text x="793" y="587" class="node-title" data-detail="primary">离线文献拆解与免 Key 联网考据</text>
-      <circle cx="796.5" cy="606.0" r="2.2" class="bullet-dot bar-frontend" />
-      <text x="805" y="610.0" class="node-line" data-detail="context">随包离线 MinerU PDF（版面/表格/公式）· 本地 Whisper 转写</text>
-      <circle cx="796.5" cy="631.5" r="2.2" class="bullet-dot bar-frontend" />
-      <text x="805" y="635.5" class="node-line" data-detail="context">免 Key SearchBoost + 7 大百科预设 + 隔离研究浏览器</text>
+      <rect x="778" y="546" width="396" height="144" rx="12" class="card-border cb-frontend" />
+      <g class="sigil s-frontend" transform="translate(791,554.5)"><rect x="1" y="1.5" width="11" height="9.5" rx="2"/><line x1="1" y1="4.8" x2="12" y2="4.8"/></g>
+      <text x="809" y="565.2" class="node-badge t-frontend">离线拆解 · 免 Key 考据</text>
+      <text x="793" y="599" class="node-title" data-detail="primary">离线文献拆解与免 Key 联网考据</text>
+      <circle cx="796.5" cy="618.0" r="2.2" class="bullet-dot bar-frontend" />
+      <text x="805" y="622.0" class="node-line" data-detail="context">离线 MinerU PDF（多栏/表格/公式）· 本地 Whisper 转写</text>
+      <circle cx="796.5" cy="640.6" r="2.2" class="bullet-dot bar-frontend" />
+      <text x="805" y="644.6" class="node-line" data-detail="context">免 Key SearchBoost + 7 大百科预设 + 隔离研究浏览器</text>
+      <circle cx="796.5" cy="663.3" r="2.2" class="bullet-dot bar-frontend" />
+      <text x="805" y="667.3" class="node-line" data-detail="context">拆书技法蒸馏与信源分级核验 · 设定冲突当场打回</text>
     </g>
-    <g class="node-card" tabindex="0" role="button" data-node-id="gateway" data-node-kind="cloud" aria-label="全通道模型推理网关">
-      <rect x="1286" y="68" width="274" height="276" rx="12" class="card-base c-cloud" filter="url(#card-shadow)" />
+    <g class="node-card" tabindex="0" role="button" data-node-id="gateway" data-node-kind="cloud" aria-label="多通道模型推理网关">
+      <rect x="1286" y="62" width="274" height="290" rx="12" class="card-base c-cloud" filter="url(#card-shadow)" />
       <g clip-path="url(#clip-gateway)">
-        <rect x="1286" y="68" width="274" height="30" class="card-hdr hdr-cloud" />
-        <line x1="1286" y1="98" x2="1560" y2="98" class="card-hdr-line hl-cloud" />
-        <rect x="1286" y="68" width="4" height="276" class="card-accent-bar bar-cloud" />
+        <rect x="1286" y="62" width="274" height="30" class="card-hdr hdr-cloud" />
+        <line x1="1286" y1="92" x2="1560" y2="92" class="card-hdr-line hl-cloud" />
+        <rect x="1286" y="62" width="4" height="290" class="card-accent-bar bar-cloud" />
       </g>
-      <rect x="1286" y="68" width="274" height="276" rx="12" class="card-border cb-cloud" />
-      <g class="sigil s-cloud" transform="translate(1299,76.5)"><circle cx="6.5" cy="6.5" r="5"/><ellipse cx="6.5" cy="6.5" rx="2.2" ry="5"/><line x1="1.6" y1="6.5" x2="11.4" y2="6.5"/></g>
-      <text x="1317" y="87.2" class="node-badge t-cloud">model-protocols · 外部零存稿</text>
-      <text x="1301" y="121" class="node-title" data-detail="primary">全通道模型推理网关</text>
-      <circle cx="1304.5" cy="140.0" r="2.2" class="bullet-dot bar-cloud" />
-      <text x="1313" y="144.0" class="node-line" data-detail="context">Google Antigravity CLI 免 Key 直连</text>
-      <circle cx="1304.5" cy="165.5" r="2.2" class="bullet-dot bar-cloud" />
-      <text x="1313" y="169.5" class="node-line" data-detail="context">原生 ChatGPT 登录 · Claude SDK</text>
-      <circle cx="1304.5" cy="191.0" r="2.2" class="bullet-dot bar-cloud" />
-      <text x="1313" y="195.0" class="node-line" data-detail="context">OpenAI / Gemini / Anthropic 适配</text>
-      <circle cx="1304.5" cy="216.5" r="2.2" class="bullet-dot bar-cloud" />
-      <text x="1313" y="220.5" class="node-line" data-detail="context">DeepSeek / OpenRouter / 本地 Ollama</text>
-      <circle cx="1304.5" cy="242.0" r="2.2" class="bullet-dot bar-cloud" />
-      <text x="1313" y="246.0" class="node-line" data-detail="context">按环节分档路由 · 熔断与预算护栏</text>
-      <circle cx="1304.5" cy="267.5" r="2.2" class="bullet-dot bar-cloud" />
-      <text x="1313" y="271.5" class="node-line" data-detail="context">外部仅收最小上下文 · 零托管存稿</text>
+      <rect x="1286" y="62" width="274" height="290" rx="12" class="card-border cb-cloud" />
+      <g class="sigil s-cloud" transform="translate(1299,70.5)"><circle cx="6.5" cy="6.5" r="5"/><ellipse cx="6.5" cy="6.5" rx="2.2" ry="5"/><line x1="1.6" y1="6.5" x2="11.4" y2="6.5"/></g>
+      <text x="1317" y="81.2" class="node-badge t-cloud">model-protocols · 外部零存稿</text>
+      <text x="1301" y="115" class="node-title" data-detail="primary">多通道模型推理网关</text>
+      <circle cx="1304.5" cy="134.0" r="2.2" class="bullet-dot bar-cloud" />
+      <text x="1313" y="138.0" class="node-line" data-detail="context">AGY CLI 定制隔离写作 Agent</text>
+      <circle cx="1304.5" cy="159.5" r="2.2" class="bullet-dot bar-cloud" />
+      <text x="1313" y="163.5" class="node-line" data-detail="context">原生 ChatGPT 登录 · Claude SDK</text>
+      <circle cx="1304.5" cy="185.0" r="2.2" class="bullet-dot bar-cloud" />
+      <text x="1313" y="189.0" class="node-line" data-detail="context">OpenAI / Anthropic / Gemini API</text>
+      <circle cx="1304.5" cy="210.5" r="2.2" class="bullet-dot bar-cloud" />
+      <text x="1313" y="214.5" class="node-line" data-detail="context">DeepSeek / OpenRouter / Ollama</text>
+      <circle cx="1304.5" cy="236.0" r="2.2" class="bullet-dot bar-cloud" />
+      <text x="1313" y="240.0" class="node-line" data-detail="context">分档路由 · 流式看门狗与熔断</text>
+      <circle cx="1304.5" cy="261.5" r="2.2" class="bullet-dot bar-cloud" />
+      <text x="1313" y="265.5" class="node-line" data-detail="context">只读用量统计 · stopAnlas 余额停</text>
+      <circle cx="1304.5" cy="287.0" r="2.2" class="bullet-dot bar-cloud" />
+      <text x="1313" y="291.0" class="node-line" data-detail="context">外部仅收最小上下文 · 零托管存稿</text>
     </g>
     <g class="node-card" tabindex="0" role="button" data-node-id="ext-sources" data-node-kind="cloud" aria-label="外部百科源与 MCP 生态">
-      <rect x="1286" y="480" width="274" height="172" rx="12" class="card-base c-cloud" filter="url(#card-shadow)" />
+      <rect x="1286" y="516" width="274" height="174" rx="12" class="card-base c-cloud" filter="url(#card-shadow)" />
       <g clip-path="url(#clip-ext-sources)">
-        <rect x="1286" y="480" width="274" height="30" class="card-hdr hdr-cloud" />
-        <line x1="1286" y1="510" x2="1560" y2="510" class="card-hdr-line hl-cloud" />
-        <rect x="1286" y="480" width="4" height="172" class="card-accent-bar bar-cloud" />
+        <rect x="1286" y="516" width="274" height="30" class="card-hdr hdr-cloud" />
+        <line x1="1286" y1="546" x2="1560" y2="546" class="card-hdr-line hl-cloud" />
+        <rect x="1286" y="516" width="4" height="174" class="card-accent-bar bar-cloud" />
       </g>
-      <rect x="1286" y="480" width="274" height="172" rx="12" class="card-border cb-cloud" />
-      <g class="sigil s-cloud" transform="translate(1299,488.5)"><circle cx="6.5" cy="6.5" r="5"/><ellipse cx="6.5" cy="6.5" rx="2.2" ry="5"/><line x1="1.6" y1="6.5" x2="11.4" y2="6.5"/></g>
-      <text x="1317" y="499.2" class="node-badge t-cloud">按需只读 · 默认隔离</text>
-      <text x="1301" y="533" class="node-title" data-detail="primary">外部百科源与 MCP 生态</text>
-      <circle cx="1304.5" cy="552.0" r="2.2" class="bullet-dot bar-cloud" />
-      <text x="1313" y="556.0" class="node-line" data-detail="context">7 大百科免 Key 在线词条源</text>
-      <circle cx="1304.5" cy="577.5" r="2.2" class="bullet-dot bar-cloud" />
-      <text x="1313" y="581.5" class="node-line" data-detail="context">隔离浏览器受控网页抓取</text>
-      <circle cx="1304.5" cy="603.0" r="2.2" class="bullet-dot bar-cloud" />
-      <text x="1313" y="607.0" class="node-line" data-detail="context">外部 MCP 工具进程默认隔离</text>
+      <rect x="1286" y="516" width="274" height="174" rx="12" class="card-border cb-cloud" />
+      <g class="sigil s-cloud" transform="translate(1299,524.5)"><circle cx="6.5" cy="6.5" r="5"/><ellipse cx="6.5" cy="6.5" rx="2.2" ry="5"/><line x1="1.6" y1="6.5" x2="11.4" y2="6.5"/></g>
+      <text x="1317" y="535.2" class="node-badge t-cloud">按需只读 · 默认隔离</text>
+      <text x="1301" y="569" class="node-title" data-detail="primary">外部百科源与 MCP 生态</text>
+      <circle cx="1304.5" cy="588.0" r="2.2" class="bullet-dot bar-cloud" />
+      <text x="1313" y="592.0" class="node-line" data-detail="context">7 大百科免 Key 在线词条源</text>
+      <circle cx="1304.5" cy="613.5" r="2.2" class="bullet-dot bar-cloud" />
+      <text x="1313" y="617.5" class="node-line" data-detail="context">隔离研究浏览器受控网页抓取</text>
+      <circle cx="1304.5" cy="639.0" r="2.2" class="bullet-dot bar-cloud" />
+      <text x="1313" y="643.0" class="node-line" data-detail="context">外部 MCP 工具进程默认隔离</text>
     </g>
   </g>
   <g class="edge-labels-layer">
     <g class="edge-label-pill" data-edge-from="author" data-edge-to="ui">
-      <rect x="201.0" y="114.0" width="66" height="22" rx="11" class="pill-bg p-emphasis" />
-      <text x="234.0" y="129.0" text-anchor="middle" class="pill-text pt-emphasis">导演操控</text>
+      <rect x="204.0" y="116.0" width="68" height="22" rx="11" class="pill-bg p-emphasis" />
+      <text x="238.0" y="131.0" text-anchor="middle" class="pill-text pt-emphasis">导演操控</text>
     </g>
     <g class="edge-label-pill" data-edge-from="storage" data-edge-to="export">
-      <rect x="201.0" y="556.0" width="66" height="22" rx="11" class="pill-bg p-security" />
-      <text x="234.0" y="571.0" text-anchor="middle" class="pill-text pt-security">防漏导出</text>
+      <rect x="204.0" y="581.0" width="68" height="22" rx="11" class="pill-bg p-security" />
+      <text x="238.0" y="596.0" text-anchor="middle" class="pill-text pt-security">防漏导出</text>
     </g>
     <g class="edge-label-pill" data-edge-from="ui" data-edge-to="shell">
-      <rect x="700.0" y="114.0" width="68" height="22" rx="11" class="pill-bg p-security" />
-      <text x="734.0" y="129.0" text-anchor="middle" class="pill-text pt-security">IPC 契约</text>
+      <rect x="701.0" y="116.0" width="66" height="22" rx="11" class="pill-bg p-security" />
+      <text x="734.0" y="131.0" text-anchor="middle" class="pill-text pt-security">IPC 契约</text>
     </g>
     <g class="edge-label-pill" data-edge-from="shell" data-edge-to="agent">
-      <rect x="613.0" y="256.0" width="154" height="22" rx="11" class="pill-bg p-emphasis" />
-      <text x="690.0" y="271.0" text-anchor="middle" class="pill-text pt-emphasis">能力注入 · 沙箱与 MCP 桥</text>
+      <rect x="612.5" y="263.0" width="155" height="22" rx="11" class="pill-bg p-emphasis" />
+      <text x="690.0" y="278.0" text-anchor="middle" class="pill-text pt-emphasis">能力注入 · 沙箱与 MCP 桥</text>
     </g>
     <g class="edge-label-pill" data-edge-from="shell" data-edge-to="localai">
-      <rect x="942.5" y="256.0" width="119" height="22" rx="11" class="pill-bg p-default" />
-      <text x="1002.0" y="271.0" text-anchor="middle" class="pill-text pt-default">图谱检索 / 4B 决策</text>
+      <rect x="941.0" y="263.0" width="122" height="22" rx="11" class="pill-bg p-default" />
+      <text x="1002.0" y="278.0" text-anchor="middle" class="pill-text pt-default">图谱检索 / 4B 决策</text>
     </g>
     <g class="edge-label-pill" data-edge-from="agent" data-edge-to="localai">
-      <rect x="695.0" y="347.0" width="78" height="22" rx="11" class="pill-bg p-default" />
-      <text x="734.0" y="362.0" text-anchor="middle" class="pill-text pt-default">零剧透召回</text>
+      <rect x="694.0" y="358.0" width="80" height="22" rx="11" class="pill-bg p-default" />
+      <text x="734.0" y="373.0" text-anchor="middle" class="pill-text pt-default">六门面召回</text>
     </g>
     <g class="edge-label-pill" data-edge-from="agent" data-edge-to="storage">
-      <rect x="400.5" y="490.0" width="123" height="22" rx="11" class="pill-bg p-emphasis" />
-      <text x="462.0" y="505.0" text-anchor="middle" class="pill-text pt-emphasis">受控落章与世界归并</text>
+      <rect x="399.5" y="505.0" width="125" height="22" rx="11" class="pill-bg p-emphasis" />
+      <text x="462.0" y="520.0" text-anchor="middle" class="pill-text pt-emphasis">受控落章与影子合并</text>
     </g>
     <g class="edge-label-pill" data-edge-from="storage" data-edge-to="localai">
-      <rect x="689.5" y="490.0" width="89" height="22" rx="11" class="pill-bg p-dashed" />
-      <text x="734.0" y="505.0" text-anchor="middle" class="pill-text pt-dashed">可重建索引源</text>
+      <rect x="688.5" y="505.0" width="91" height="22" rx="11" class="pill-bg p-dashed" />
+      <text x="734.0" y="520.0" text-anchor="middle" class="pill-text pt-dashed">可重建索引源</text>
     </g>
     <g class="edge-label-pill" data-edge-from="research" data-edge-to="localai">
-      <rect x="946.0" y="490.0" width="112" height="22" rx="11" class="pill-bg p-default" />
-      <text x="1002.0" y="505.0" text-anchor="middle" class="pill-text pt-default">离线解析与向量化</text>
+      <rect x="945.0" y="505.0" width="114" height="22" rx="11" class="pill-bg p-default" />
+      <text x="1002.0" y="520.0" text-anchor="middle" class="pill-text pt-default">离线解析与向量化</text>
     </g>
     <g class="edge-label-pill" data-edge-from="research" data-edge-to="storage">
-      <rect x="701.0" y="556.0" width="66" height="22" rx="11" class="pill-bg p-dashed" />
-      <text x="734.0" y="571.0" text-anchor="middle" class="pill-text pt-dashed">考据归档</text>
+      <rect x="700.0" y="581.0" width="68" height="22" rx="11" class="pill-bg p-dashed" />
+      <text x="734.0" y="596.0" text-anchor="middle" class="pill-text pt-dashed">考据归档</text>
     </g>
     <g class="edge-label-pill" data-edge-from="shell" data-edge-to="gateway">
-      <rect x="1203.0" y="114.0" width="78" height="22" rx="11" class="pill-bg p-emphasis" />
-      <text x="1242.0" y="129.0" text-anchor="middle" class="pill-text pt-emphasis">最小上下文</text>
+      <rect x="1198.0" y="116.0" width="80" height="22" rx="11" class="pill-bg p-emphasis" />
+      <text x="1238.0" y="131.0" text-anchor="middle" class="pill-text pt-emphasis">最小上下文</text>
     </g>
     <g class="edge-label-pill" data-edge-from="research" data-edge-to="ext-sources">
-      <rect x="1201.5" y="556.0" width="81" height="22" rx="11" class="pill-bg p-dashed" />
-      <text x="1242.0" y="571.0" text-anchor="middle" class="pill-text pt-dashed">免 Key 考据</text>
+      <rect x="1196.0" y="581.0" width="84" height="22" rx="11" class="pill-bg p-dashed" />
+      <text x="1238.0" y="596.0" text-anchor="middle" class="pill-text pt-dashed">免 Key 考据</text>
     </g>
   </g>
 </svg>
@@ -1190,34 +1205,34 @@
       <article class="card">
         <div class="card-header">
           <span class="card-dot violet"></span>
-          <h3>100% 本地明文与内置图谱</h3>
+          <h3>100% 本地明文与统一 sqlite-vec 图谱</h3>
         </div>
         <ul>
-          <li>作品全量资产均为本地明文（project.yaml / chapters/*.md / 设定卡 .yaml），新书自动初始化 isomorphic-git 版本树与默认防崩护栏</li>
-          <li>内置 SQLite 故事世界图谱（better-sqlite3 FTS5 + sqlite-vec 四路混合 RRF 检索）默认开启、零外部数据库依赖，索引可随时重建</li>
-          <li>Full 引擎栈协同 EmbeddingGemma 2、GTE 重排、H2O-Lightning-4B、随包离线 MinerU PDF、本地 Whisper 与 7 大百科考据</li>
+          <li>作品全量资产均为本地明文（project.yaml / chapters/*.md / 设定卡 .yaml），内置 isomorphic-git 版本树与独立影子分支三路合并</li>
+          <li>SQLite（WAL/FK）+ 统一 sqlite-vec 本地语义向量（零 LanceDB/Arrow 依赖），整合双层认知账本、世界图册与 52,689 词离线视觉词典</li>
+          <li>内置 00000 只读零计费示范书《魔法少女米浴》、全球 10 语 × 39 篇 = 390 篇 craft-kb 手艺库与 Visual Studio 2.0.10</li>
         </ul>
       </article>
       <article class="card">
         <div class="card-header">
           <span class="card-dot emerald"></span>
-          <h3>33-Agent 契约链与 TVD 断言增强</h3>
+          <h3>36-Agent、六门面与真多开影子分支</h3>
         </div>
         <ul>
-          <li>基于 Pi Durable 1.4.0 可恢复运行时编排写章、细审与拆书契约链，文件、数据库与模型能力全部由主进程受控注入</li>
-          <li>TVD 断言增强回路通过只读 validator 结构契约工作区多轮求解，并由宿主强制重跑冻结原版只读验证器执行二值终验</li>
-          <li>H/T/POV 零剧透门控、k-1 随章抽屉、World Atlas 架空地图、60 张白盒风格卡与生图工作台 2.0.5+ 保障长篇连贯</li>
+          <li>Electron 45.6.1 安全主进程 + Pi Durable 1.8.0 编排 36-Agent、Wave 6 六门面工具与 19 项内置主动调用技能</li>
+          <li>真多开深度推演 / 共读工作台按会话隔离影子分支与三路安全合并，绝不弄脏主线手稿</li>
+          <li>双层净水器物理剥离陪伴搭档口癖，全年龄反拒答直出 / R18 BYO 酒馆沙盒 / 可选 TVD 严格核验按轨各司其职</li>
         </ul>
       </article>
       <article class="card">
         <div class="card-header">
           <span class="card-dot rose"></span>
-          <h3>全通道省费路由与双轨净水边界</h3>
+          <h3>多通道直连与闲置卸载省内存本地 AI 栈</h3>
         </div>
         <ul>
-          <li>原生内置 Google Antigravity CLI（agy）免 Key 直连与默认安全隔离 MCP 工具桥，兼容 ChatGPT / Claude / API 与本地 4B 省费路由</li>
-          <li>「公开主线 + R18 解限番外」单向读取主线前情并物理阻断番外状态回流主线，一键公开导出自动剔除番外章节</li>
-          <li>双层净水器在跨代理入参与落盘入口物理剥离陪伴人设口癖，外部推理通道仅接收当轮最小上下文、零存稿</li>
+          <li>支持 AGY CLI 定制隔离写作 Agent、原生 ChatGPT、Claude Code SDK、标准 API 与 Ollama，外部仅收最小上下文、零托管存稿</li>
+          <li>本地 AI 栈集成 llama-server b12676、ONNX local-embedding、GTE 多语精排与离线 MinerU PDF，闲置 5–10 分钟自动卸载释放内存/显存</li>
+          <li>Fail-Closed 系统级密钥保险箱（StrictSecretVault）+ 回收站优先安全防误删 + 双轨防漏导出护栏</li>
         </ul>
       </article>
     </section>
@@ -1225,7 +1240,7 @@
 
   <script>
     (function () {
-      var VIEWS = [{"id":"director-loop","label":"导演与叙事主链","focus":["author","ui","shell","agent","export"],"note":"人类作者以导演身份在 React 19 工作台操控全局，经 Electron 44 安全主进程调度 33-Agent 与 TVD 断言增强回路，最终防漏导出纯净连载稿。"},{"id":"local-stack","label":"内置图谱与离线引擎","focus":["shell","localai","research","storage"],"note":"内置 SQLite 四路混合 RRF 故事图谱默认开启，协同 EmbeddingGemma 2 / GTE / H2O-4B、离线 MinerU PDF、Whisper 与明文 Git 版本层。"},{"id":"channel-boundary","label":"全通道与隔离边界","focus":["shell","agent","localai","research","gateway","ext-sources"],"note":"原生支持 Google Antigravity CLI 免 Key 直连与默认安全隔离 MCP 工具桥；外部推理与百科检索均严格受控、零托管存稿。"}];
+      var VIEWS = [{"id":"director-loop","label":"导演与叙事主链","focus":["author","ui","shell","agent","export"],"note":"人类作者在 React 19 工作台主导创作，经 Electron 45.6.1 安全主进程调度 36-Agent、Wave 6 六门面与真多开影子分支，最终防漏导出纯净连载稿。"},{"id":"local-stack","label":"内置图谱与省内存离线栈","focus":["shell","localai","research","storage"],"note":"SQLite WAL/FK + 统一 sqlite-vec 向量图谱默认开启，协同 llama-server b12676、ONNX 向量/GTE 重排（闲置 5–10m 自动卸载）与离线 MinerU PDF。"},{"id":"channel-boundary","label":"多通道直连与安全隔离","focus":["shell","agent","localai","research","gateway","ext-sources"],"note":"支持 AGY 定制隔离写作 Agent、ChatGPT、Claude SDK、标准 API 与 Ollama；Fail-Closed 密钥保险箱与 BYO 酒馆沙盒严守边界、外部零存稿。"}];
       var defaultNote = '点击上方导览视角或图中任意模块，可高亮追踪上下游调用与数据流。';
       var html = document.documentElement;
       var svg = document.getElementById('diagram-svg');
@@ -1342,35 +1357,24 @@
         viewNote.textContent = defaultNote;
       });
 
-      // Zoom & Pan
-      var scale = 1;
-      var tx = 0;
-      var ty = 0;
-      var dragging = false;
-      var startX = 0;
-      var startY = 0;
-
+      var scale = 1, tx = 0, ty = 0, dragging = false, startX = 0, startY = 0;
       function applyTransform() {
         svg.style.transform = 'translate(' + tx.toFixed(1) + 'px, ' + ty.toFixed(1) + 'px) scale(' + scale.toFixed(3) + ')';
         btnZoomReset.textContent = Math.round(scale * 100) + '%';
       }
-
       function zoomBy(delta) {
         scale = Math.min(2.6, Math.max(0.6, scale + delta));
         if (Math.abs(scale - 1) < 0.03) { scale = 1; tx = 0; ty = 0; }
         applyTransform();
       }
-
       btnZoomIn.addEventListener('click', function () { zoomBy(0.18); });
       btnZoomOut.addEventListener('click', function () { zoomBy(-0.18); });
       btnZoomReset.addEventListener('click', function () { scale = 1; tx = 0; ty = 0; applyTransform(); });
-
       viewport.addEventListener('wheel', function (e) {
         if (html.getAttribute('data-export') === 'true') return;
         e.preventDefault();
         zoomBy(e.deltaY < 0 ? 0.12 : -0.12);
       }, { passive: false });
-
       viewport.addEventListener('pointerdown', function (e) {
         if (e.target.closest('button') || e.target.closest('[data-node-id]')) return;
         dragging = true;
@@ -1389,7 +1393,6 @@
         dragging = false;
         viewport.classList.remove('panning');
       });
-
       btnExportSvg.addEventListener('click', function () {
         var clone = svg.cloneNode(true);
         clone.style.transform = '';
@@ -1419,7 +1422,6 @@
         a.click();
         setTimeout(function () { URL.revokeObjectURL(a.href); }, 1500);
       });
-
       document.addEventListener('keydown', function (e) {
         if (e.metaKey || e.ctrlKey || e.altKey) return;
         if (e.key === 't' || e.key === 'T') btnTheme.click();

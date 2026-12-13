@@ -572,7 +572,7 @@ class SafeExprParser {
     ) {
       this.consume();
       const val = this.parseUnary(depth + 1);
-      if (tok.value === '!') return !Boolean(val);
+      if (tok.value === '!') return !val;
       const num = requireFiniteNumber(val, tok.value);
       return tok.value === '-' ? -num : num;
     }

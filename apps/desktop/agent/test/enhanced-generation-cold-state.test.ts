@@ -489,8 +489,7 @@ describe('cold restore of the original enhanced goal', () => {
 
   it('exposes a publish write-ahead checkpoint and never replays invoked or uncertain effects', async () => {
     let writeAhead!: EnhancedEngineCheckpoint;
-    let a!: EnhancedGenerationEngine<EnhancedJson>;
-    a = createEnhancedGenerationEngine({
+    const a: EnhancedGenerationEngine<EnhancedJson> = createEnhancedGenerationEngine({
       scope: scope(),
       validator: validator(),
       host: host({

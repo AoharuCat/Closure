@@ -203,8 +203,8 @@ export class EmbeddingSettings {
 
     let flight = this.coldStarting;
     if (!flight) {
-      let next!: Promise<boolean>;
-      next = (async (): Promise<boolean> => {
+      const nextRef: { current?: Promise<boolean> } = {};
+      const next = (async (): Promise<boolean> => {
         try {
           if (this.retiring) {
             await this.retiring.catch(() => {});
@@ -253,15 +253,15 @@ export class EmbeddingSettings {
           getLogger().warn({ err: error }, 'local embedding on-demand cold start failed');
           return false;
         } finally {
-          if (this.coldStarting === next) {
+          if (this.coldStarting === nextRef.current) {
             this.coldStarting = undefined;
           }
         }
       })();
+      nextRef.current = next;
       flight = next;
       this.coldStarting = next;
     }
-
     if (!signal) return flight;
     signal.throwIfAborted();
     return new Promise<boolean>((resolve, reject) => {

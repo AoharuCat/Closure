@@ -795,16 +795,16 @@ export function createChapterEnhancedAndRestorers(
           if (!ports.restoreNativeEnhancedDialogue || !ports.readNativeOperationRoleToolCandidates)
             throw new Error('native-enhanced-chat-restore-unavailable');
           await runtime.refreshWorkbenchAuthority(session.id);
-          let bridge: Awaited<ReturnType<typeof createNativeDialogueToolBridge>> | undefined;
+          const bridgeRef: {
+            current?: Awaited<ReturnType<typeof createNativeDialogueToolBridge>>;
+          } = {};
           let emittedFinalAssistant = false;
           const emitRestoredAssistantMessage = (msg: SessionMessage) => {
             const liveSession = getSession(session.id) ?? session;
             const alreadyExists = msg.nativeEntryId
               ? liveSession.messages.some((m) => m.nativeEntryId === msg.nativeEntryId)
               : liveSession.messages.some((m) => m.id === msg.id);
-            if (!alreadyExists) {
-              addMessage(liveSession.id, msg);
-            }
+            if (!alreadyExists) addMessage(liveSession.id, msg);
             liveSession.error = undefined;
             updateStatus(liveSession.id, 'idle');
             persistSession(liveSession);
@@ -892,16 +892,16 @@ export function createChapterEnhancedAndRestorers(
           // starts after its frozen metadata and the original tool bridge are ready.
           const restoreTools = {
             async executeTool(call: import('@closure/shared-contracts').PiNativeToolCall) {
-              if (!bridge) throw new Error('native-enhanced-chat-tool-bridge-not-ready');
+              if (!bridgeRef.current) throw new Error('native-enhanced-chat-tool-bridge-not-ready');
               signal.throwIfAborted();
               await runtime.refreshWorkbenchAuthority(session.id);
-              return bridge.executeTool(call);
+              return bridgeRef.current.executeTool(call);
             },
             async resolveTools() {
-              if (!bridge) throw new Error('native-enhanced-chat-tool-bridge-not-ready');
+              if (!bridgeRef.current) throw new Error('native-enhanced-chat-tool-bridge-not-ready');
               signal.throwIfAborted();
               await runtime.refreshWorkbenchAuthority(session.id);
-              return bridge.resolveTools();
+              return bridgeRef.current.resolveTools();
             },
             async prepareSolverTools(
               solverInput: Parameters<
@@ -910,9 +910,9 @@ export function createChapterEnhancedAndRestorers(
                 >
               >[0],
             ) {
-              if (!bridge) throw new Error('native-enhanced-chat-tool-bridge-not-ready');
+              if (!bridgeRef.current) throw new Error('native-enhanced-chat-tool-bridge-not-ready');
               signal.throwIfAborted();
-              return bridge.prepareSolverTools(solverInput);
+              return bridgeRef.current.prepareSolverTools(solverInput);
             },
             onEvent: onRestoreEvent,
           } as Parameters<NonNullable<NativeDialoguePorts['restoreNativeEnhancedDialogue']>>[2];
@@ -929,7 +929,7 @@ export function createChapterEnhancedAndRestorers(
               throw new Error('native-enhanced-chat-tool-manifest-mismatch');
             return captured;
           });
-          bridge = await createNativeDialogueToolBridge(
+          bridgeRef.current = await createNativeDialogueToolBridge(
             {
               sessionId: session.id,
               session,
@@ -993,7 +993,7 @@ export function createChapterEnhancedAndRestorers(
             sessionId: string;
             runId: string;
           };
-          let snapshot = await loadChapterSnapshot(
+          const snapshot = await loadChapterSnapshot(
             locator.sessionId,
             input.ref.operation.projectPath,
             locator.runId,

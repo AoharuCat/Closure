@@ -74,7 +74,7 @@ function inferAdultUnlockedFromProject(
     proj.contentMode === 'r18'
   )
     return true;
-  if (Boolean(proj.contentRating?.r18)) return true;
+  if (proj.contentRating?.r18) return true;
   const legacyMode = proj.contentRating?.mode ?? proj.ratingMode;
   return (
     legacyMode === 'adult_native_r18' || legacyMode === 'dual_track_hybrid' || legacyMode === 'r18'

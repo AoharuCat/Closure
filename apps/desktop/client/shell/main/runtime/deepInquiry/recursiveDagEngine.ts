@@ -1573,7 +1573,7 @@ export async function executeRecursiveInquiryDagLoop(ctx: RecursiveDagLoopContex
     const runUserInstructions = store.getRunUserInstructions(runId);
     const lockedFieldKeys = readLockedProjectFieldKeys(projectRoot);
 
-    let allNodes = store.listNodes(runId);
+    const allNodes = store.listNodes(runId);
     const topicNodes = allNodes.filter(isTopicNode);
     const completedTopicCount = topicNodes.filter(isNodeCompleted).length;
 

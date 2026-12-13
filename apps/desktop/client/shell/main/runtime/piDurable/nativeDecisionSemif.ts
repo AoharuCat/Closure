@@ -182,6 +182,9 @@ export async function dispatchNativeDecisionSemif(
     timedOut = true;
     stop();
   }, limits.timeoutMs);
+  let result: SemifJobOutput | undefined;
+  let hasPrimaryError = false;
+  let primaryError: unknown;
   try {
     const exitCode = await bounded(
       closed,
@@ -190,12 +193,17 @@ export async function dispatchNativeDecisionSemif(
     );
     await stopping;
     if (cleanupFailure) throw new NativeDecisionExecutionError('semif-cleanup-failed');
-    if (signal.aborted || timedOut || exitCode !== 0)
-      return { exitCode, outputJsonl: '', cancelled: signal.aborted, timedOut };
-    return {
-      exitCode,
-      outputJsonl: await outputFile(prepared.outputPath, limits.maxResponseBytes),
-    };
+    if (signal.aborted || timedOut || exitCode !== 0) {
+      result = { exitCode, outputJsonl: '', cancelled: signal.aborted, timedOut };
+    } else {
+      result = {
+        exitCode,
+        outputJsonl: await outputFile(prepared.outputPath, limits.maxResponseBytes),
+      };
+    }
+  } catch (error) {
+    hasPrimaryError = true;
+    primaryError = error;
   } finally {
     untrackChildGroup();
     clearTimeout(timer);
@@ -204,7 +212,9 @@ export async function dispatchNativeDecisionSemif(
       stop();
       await stopping;
     }
-    if (!isExited(child) || cleanupFailure)
-      throw new NativeDecisionExecutionError('semif-cleanup-unconfirmed');
   }
+  if (!isExited(child) || cleanupFailure)
+    throw new NativeDecisionExecutionError('semif-cleanup-unconfirmed');
+  if (hasPrimaryError) throw primaryError;
+  return result!;
 }

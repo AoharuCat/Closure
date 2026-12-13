@@ -543,7 +543,7 @@ export function createNativeContentRatingService(options: NativeContentRatingOpt
       }
     }
 
-    let levels: ContentRatingLevels = { sex: 'S0', violence: 'V0' };
+    const levels: ContentRatingLevels = { sex: 'S0', violence: 'V0' };
     const evidence: { start: number; end: number; descriptor: string }[] = [];
     try {
       // Empty, genuinely qualified text is mechanically empty; no model counter or charge is fabricated.

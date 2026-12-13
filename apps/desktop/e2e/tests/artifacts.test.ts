@@ -20,7 +20,8 @@ import {
 const here = dirname(fileURLToPath(import.meta.url));
 // tests/ -> e2e -> desktop -> apps -> repo root (4 up)
 const REPO_ROOT = resolve(here, '..', '..', '..', '..');
-const today = new Date().toISOString().slice(0, 10);
+const now = new Date();
+const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
 
 /** Minimal Page stub: `screenshot({ path })` writes a dummy file to `path`. */
 function stubPage(behaviour: 'ok' | 'throw' = 'ok'): Page {

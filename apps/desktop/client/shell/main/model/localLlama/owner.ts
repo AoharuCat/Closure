@@ -318,8 +318,8 @@ export class LocalLlamaOwner implements LocalLlamaDecisionRuntime {
       this.assertSelection(binding);
       if (this.active() !== captured) throw new LocalLlamaError('residency-changed');
       const combined = AbortSignal.any([owned, captured.signal]);
-      let flight!: Promise<T>;
-      flight = (async () => {
+      // Track the active execution promise so residency retirement waits for in-flight I/O.
+      const flight: Promise<T> = (async () => {
         try {
           combined.throwIfAborted();
           return await physical(combined, captured.headers, captured.registration.endpoint);

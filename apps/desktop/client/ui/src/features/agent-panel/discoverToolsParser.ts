@@ -67,7 +67,7 @@ export function isKnownToolDomain(value: unknown): value is KnownToolDisclosureD
  */
 export function sanitizeDiscoverToolDescription(raw: unknown, maxChars = 110): string {
   if (typeof raw !== 'string') return '';
-  let text = raw
+  const text = raw
     .replace(FENCED_CODE_BLOCK_RE, ' ')
     .replace(RAW_DOMAIN_ENUM_PAREN_RE, '')
     .replace(RAW_TECHNICAL_JARGON_RE, '')

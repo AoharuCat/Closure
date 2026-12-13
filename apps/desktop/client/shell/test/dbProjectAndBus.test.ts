@@ -91,7 +91,7 @@ describe.skipIf(!sqliteUsable)(
       const cache = new SharedEmbeddingCache({ maxMemoryEntries: 64 });
 
       let computeCalls = 0;
-      let computedTexts: string[] = [];
+      const computedTexts: string[] = [];
       const slowCompute = async (texts: readonly string[]) => {
         computeCalls += 1;
         computedTexts.push(...texts);

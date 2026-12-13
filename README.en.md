@@ -40,24 +40,24 @@
     <td width="50%" align="center">
       <img src="docs/assets/overview-setup-0.5.webp" alt="Project Setup Deck: All-Ages, Dual-Track R18 Side-Stories, and Native R18 modes with POV & volume planning" />
       <br />
-      <sub><b>Project Setup Deck (Dark)</b> · All-Ages / Dual-Track R18 Extras / Native R18 modes, POV rules, and volume pacing</sub>
+      <sub><b>Project Setup Deck</b> · All-Ages / Dual-Track R18 Extras / Native R18 modes, POV rules, and volume pacing</sub>
     </td>
     <td width="50%" align="center">
-      <img src="docs/assets/genre-guardrails-0.5.webp" alt="Genre Promise Matrix & Six Continuity Guardrails" />
+      <img src="docs/assets/tavern-dual-track-0.5.webp" alt="BYO SillyTavern Compat Sandbox & Physical All-Ages / R18 Dual-Track Isolation" />
       <br />
-      <sub><b>Genre Promises & Continuity Guardrails (Light)</b> · Trope matrix, hard world rules, and default new-book guardrails</sub>
+      <sub><b>BYO SillyTavern Compat × All-Ages / R18 Dual-Track</b> · Isolated user-imported presets, per-track switches, and anti-refusal fallback</sub>
     </td>
   </tr>
   <tr>
     <td width="50%" align="center">
-      <img src="docs/assets/research-hub-0.5.webp" alt="Web Research & Offline Document Parsing Hub" />
+      <img src="docs/assets/genre-guardrails-0.5.webp" alt="Genre Promise Matrix & Six Continuity Guardrails" />
       <br />
-      <sub><b>Web Research & Parsing Hub (Dark)</b> · Keyless multi-engine search, 7 wiki presets, and offline MinerU PDF</sub>
+      <sub><b>Genre Promises & Continuity Guardrails</b> · Hard world rules, core promises, and six continuity guardrails</sub>
     </td>
     <td width="50%" align="center">
       <img src="docs/assets/persona-studio-0.5.webp" alt="Companion Persona Studio with Dual-Stage Cleanroom Isolation" />
       <br />
-      <sub><b>Companion Persona Studio (Light)</b> · Four built-in co-creation partners, custom personas, and zero-bleed prose isolation</sub>
+      <sub><b>Companion Persona Studio</b> · Four built-in co-creation partners, custom personas, and zero-bleed prose isolation</sub>
     </td>
   </tr>
 </table>
@@ -233,6 +233,8 @@ Closure builds gratefully upon pioneering open-source projects, honoring every u
 - **Multi-Format Materials Library & Offline Parsing**: Import PDF, Word (`.docx`), Excel (`.xlsx/.csv`), PowerPoint (`.pptx`), EPUB, HTML, TXT, audio/video, and subtitles (`.srt/.ass/.vtt`). PDFs default to **bundled offline MinerU** for multi-column layouts, tables, and formulas (falling back smoothly to built-in text extraction and offline system OCR in Lite setups), while audio/video materials transcribe locally via **Whisper**.
 - **Keyless Multi-Engine Search + 7 Wiki Presets**: Parallel zero-key search across Bing, Baidu, Sogou, Exa Free, AnySearch, and DuckDuckGo with default-enabled authoritative encyclopedias, 7 built-in wiki presets (Moegirl primary & mirror, Wikipedia ZH/EN, Arknights PRTS Wiki, BWIKI, Fandom — plus optional Tavily, Bocha, and SearXNG), clean-article extraction, and an isolated research browser. Findings carry **source-tier badges** and are cross-checked by the Director against canon, bouncing contradictions back before anything touches your bible.
 - **Book Deconstruction Studio**: Break down reference novels layer by layer — world canon, structural reading notes, chapter-by-chapter critiques, and prose signatures — distilling reusable style cards and craft cards.
+
+![Web Research & Offline Document Parsing Hub](docs/assets/research-hub-0.5.webp)
 
 ### 6. Visual Studio 2.0.10, Cleanroom Companions & Slim Multi-Channel Routing
 - **Visual Studio `2.0.10` (3-Tab Rebuild + Multi-Tab Parallel Generation)**: Streamlined 3-tab workflow with multi-tab parallel image generation connecting **multi-era character portraits, story-time (`T`) and spoiler-gated (`H`) scene CGs, inline illustrations, and book covers** directly to your bible — featuring natural-language trait extraction, **multimodal vision-model candidate selection**, strict dual-track isolation, and real-balance NovelAI `stopAnlas` hard-stop protection (`maxAttempts: 1`).
@@ -419,6 +421,12 @@ Closure stands on the work of remarkable open-source maintainers and researchers
 - **[NeuroBook](https://github.com/notnotype/neuro-book)** (AGPL-3.0) & **[Hurricane0698/novelwriter](https://github.com/Hurricane0698/novelwriter)** — design inspiration for world-state slicing, planned/factual promise duality, layered chapter briefs, and continuation context receipts.
 - **[LangGraph](https://github.com/langchain-ai/langgraph)** (MIT), **[Strands Agents](https://github.com/strands-agents/harness-sdk)** (Apache-2.0), & **[OpenAI Agents SDK](https://github.com/openai/openai-agents-python)** (MIT) — architectural patterns for human-in-the-loop checkpointers, `agents-as-tools` sub-agent context isolation, and per-node approval gating.
 - **[Azgaar's Fantasy Map Generator](https://github.com/Azgaar/Fantasy-Map-Generator)** (MIT) & **[dagrejs/graphlib](https://github.com/dagrejs/graphlib)** (MIT) — algorithmic references for downslope river generation and bounded shortest-path relaxation routing in `World Atlas`.
+
+### Community Thanks
+
+Special thanks to the sincere, friendly, united, and professional [Linux DO community](https://linux.do) — I learned so much about AI engineering and creative workflows there.
+
+> Linux DO — Learn AI at L-Station
 
 ---
 

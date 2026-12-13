@@ -167,12 +167,15 @@ describe('Round 10 P1-1 — imageNormalize SSRF, streaming size cap & abort prop
     ).rejects.toMatchObject({ name: 'AbortError' });
     expect(neverFetch).not.toHaveBeenCalled();
 
-    // 2. Abort during retry backoff after HTTP 502 stops immediately without attempt #2
+    // 2. Abort during retry backoff after HTTP 502 stops immediately before attempt #3
+    // (unified 7-step schedule starts with 0ms immediate retry, then 3_000ms backoff)
     const retryController = new AbortController();
     let attempts = 0;
     const retryFetch = vi.fn<typeof fetch>(async () => {
       attempts += 1;
-      setTimeout(() => retryController.abort(new DOMException('user-stop', 'AbortError')), 15);
+      if (attempts === 2) {
+        setTimeout(() => retryController.abort(new DOMException('user-stop', 'AbortError')), 15);
+      }
       return new Response('bad gateway', { status: 502 });
     });
     const startedAt = Date.now();
@@ -182,7 +185,7 @@ describe('Round 10 P1-1 — imageNormalize SSRF, streaming size cap & abort prop
         signal: retryController.signal,
       }),
     ).rejects.toMatchObject({ name: 'AbortError' });
-    expect(attempts).toBe(1);
+    expect(attempts).toBe(2);
     expect(Date.now() - startedAt).toBeLessThan(500);
 
     // 3. Mid-stream abort cancels the stream and rejects

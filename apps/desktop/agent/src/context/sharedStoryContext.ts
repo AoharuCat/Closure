@@ -718,7 +718,7 @@ function resolveTargetChapterDistributionModeFromDoc(
     ? rcOrder.orderedEpisodeIds.filter((v): v is string => typeof v === 'string')
     : [];
 
-  let targetChapterId =
+  const targetChapterId =
     scope?.targetChapterId ||
     asString(rcTarget?.chapterId) ||
     asString(rc?.targetChapterId) ||

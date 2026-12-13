@@ -587,9 +587,11 @@ describe('Wave 20B Lane 2: Shadow Branch Knowledge Parity, Agent Runner & Lifecy
     expect(created.ok).toBe(true);
     const run = created.run!;
     expect(run.branchMetadata?.workspaceMode).toBe('branch_workspace');
-    const shadowDir = run.branchMetadata?.shadowWorkspacePath!;
-    const branchName = run.branchMetadata?.branchName!;
-    expect(shadowDir).toBeTruthy();
+    const branchMeta = run.branchMetadata;
+    expect(branchMeta?.shadowWorkspacePath).toBeTruthy();
+    expect(branchMeta?.branchName).toBeTruthy();
+    const shadowDir = branchMeta?.shadowWorkspacePath ?? '';
+    const branchName = branchMeta?.branchName ?? '';
     expect(fs.existsSync(shadowDir)).toBe(true);
 
     const cancelled = await controlInquiryRun({

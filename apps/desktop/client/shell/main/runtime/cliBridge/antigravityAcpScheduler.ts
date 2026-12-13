@@ -70,16 +70,16 @@ function defaultAbortableSleep(ms: number, signal?: AbortSignal): Promise<void> 
   }
   if (ms <= 0) return Promise.resolve();
   return new Promise<void>((resolve, reject) => {
-    let timer: ReturnType<typeof setTimeout> | undefined;
+    const timerRef: { current?: ReturnType<typeof setTimeout> } = {};
     const onAbort = () => {
-      if (timer !== undefined) clearTimeout(timer);
+      if (timerRef.current !== undefined) clearTimeout(timerRef.current);
       reject(signal?.reason ?? new DOMException('ACP scheduler aborted', 'AbortError'));
     };
-    timer = setTimeout(() => {
+    timerRef.current = setTimeout(() => {
       signal?.removeEventListener('abort', onAbort);
       resolve();
     }, ms);
-    timer.unref?.();
+    timerRef.current.unref?.();
     signal?.addEventListener('abort', onAbort, { once: true });
   });
 }

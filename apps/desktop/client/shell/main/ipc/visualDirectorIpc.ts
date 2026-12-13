@@ -1347,7 +1347,7 @@ export function registerVisualDirectorIpc(
         allowAdult: resolveAuthoritativeProjectAllowAdult(event, req, reqProjectId),
       }).promptHasAdult;
     }
-    let proposalPayload: Record<string, unknown> = {
+    const proposalPayload: Record<string, unknown> = {
       ...req,
       ...(promptHasAdult ? { ratingScope: 'adult_only' } : {}),
     };

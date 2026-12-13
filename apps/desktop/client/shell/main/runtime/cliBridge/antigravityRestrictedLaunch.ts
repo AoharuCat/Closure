@@ -1155,46 +1155,46 @@ export function startAgyRestrictedProcess(input: AgyRestrictedPermit): {
         );
         try {
           if (canReturnToPool) {
-            const expectedOwner = JSON.stringify({ pid: process.pid, marker: nonce });
-            const cleanupDeadline = Date.now() + 5000;
-            const transientLock = (err: unknown) =>
-              ['EBUSY', 'EPERM', 'ENOTEMPTY', 'EACCES'].includes(
-                (err as NodeJS.ErrnoException)?.code ?? '',
-              );
-            for (let retry = 0; ; retry++) {
+            await (async () => {
+              const expectedOwner = JSON.stringify({ pid: process.pid, marker: nonce });
+              const cleanupDeadline = Date.now() + 5000;
+              const transientLock = (err: unknown) =>
+                ['EBUSY', 'EPERM', 'ENOTEMPTY', 'EACCES'].includes(
+                  (err as NodeJS.ErrnoException)?.code ?? '',
+                );
+              for (let retry = 0; ; retry++) {
+                if (
+                  (await fs.realpath(slot.slotDir)) !== slot.slotDir ||
+                  (await marker(slot.slotDir)) !== expectedOwner
+                )
+                  throw new Error('cli-native-restricted-owner-changed');
+                try {
+                  for (const name of await fs.readdir(slot.slotDir)) {
+                    if (!/^(?:agy\.exe|marker\.json|acl-[1-5]\.sddl)$/.test(name))
+                      fail('unexpected-owned-file');
+                    if (name !== 'agy.exe' && name !== 'marker.json')
+                      await fs.unlink(path.join(slot.slotDir, name));
+                  }
+                  break;
+                } catch (error) {
+                  if (
+                    retry >= 8 ||
+                    Date.now() + 50 * (retry + 1) >= cleanupDeadline ||
+                    !transientLock(error)
+                  )
+                    throw error;
+                  await new Promise<void>((resolve) => setTimeout(resolve, 50 * (retry + 1)));
+                }
+              }
               if (
                 (await fs.realpath(slot.slotDir)) !== slot.slotDir ||
                 (await marker(slot.slotDir)) !== expectedOwner
-              ) {
+              )
                 throw new Error('cli-native-restricted-owner-changed');
-              }
-              try {
-                for (const name of await fs.readdir(slot.slotDir)) {
-                  if (!/^(?:agy\.exe|marker\.json|acl-[1-5]\.sddl)$/.test(name))
-                    fail('unexpected-owned-file');
-                  if (name !== 'agy.exe' && name !== 'marker.json')
-                    await fs.unlink(path.join(slot.slotDir, name));
-                }
-                break;
-              } catch (error) {
-                if (
-                  retry >= 8 ||
-                  Date.now() + 50 * (retry + 1) >= cleanupDeadline ||
-                  !transientLock(error)
-                )
-                  throw error;
-                await new Promise<void>((resolve) => setTimeout(resolve, 50 * (retry + 1)));
-              }
-            }
-            if (
-              (await fs.realpath(slot.slotDir)) !== slot.slotDir ||
-              (await marker(slot.slotDir)) !== expectedOwner
-            ) {
-              throw new Error('cli-native-restricted-owner-changed');
-            }
-            await fs.unlink(path.join(slot.slotDir, 'marker.json'));
-            await fs.unlink(slot.lockFile).catch(() => {});
-            activeBinaryCacheSlots.delete(slot.slotKey);
+              await fs.unlink(path.join(slot.slotDir, 'marker.json'));
+              await fs.unlink(slot.lockFile).catch(() => {});
+              activeBinaryCacheSlots.delete(slot.slotKey);
+            })();
           } else {
             quarantinedBinaryCacheSlots.add(slot.slotKey);
             activeBinaryCacheSlots.delete(slot.slotKey);
@@ -1207,53 +1207,53 @@ export function startAgyRestrictedProcess(input: AgyRestrictedPermit): {
       } else {
         try {
           if (root && closedProof?.restored && closedProof.jobEmpty) {
-            // Remove only our known files after the native descriptor/Job proof.
-            // Keep marker.json through bounded Windows AV/Defender EPERM/EBUSY retries.
-            const expectedOwner = JSON.stringify({ pid: process.pid, marker: nonce });
-            const cleanupDeadline = Date.now() + 5000;
-            const transientLock = (err: unknown) =>
-              ['EBUSY', 'EPERM', 'ENOTEMPTY', 'EACCES'].includes(
-                (err as NodeJS.ErrnoException)?.code ?? '',
-              );
-            for (let retry = 0; ; retry++) {
+            await (async () => {
+              const expectedOwner = JSON.stringify({ pid: process.pid, marker: nonce });
+              const cleanupDeadline = Date.now() + 5000;
+              const transientLock = (err: unknown) =>
+                ['EBUSY', 'EPERM', 'ENOTEMPTY', 'EACCES'].includes(
+                  (err as NodeJS.ErrnoException)?.code ?? '',
+                );
+              for (let retry = 0; ; retry++) {
+                if ((await fs.realpath(root)) !== root || (await marker(root)) !== expectedOwner)
+                  throw new Error('cli-native-restricted-owner-changed');
+                try {
+                  for (const name of await fs.readdir(root)) {
+                    if (!/^(?:agy\.exe|marker\.json|acl-[1-5]\.sddl)$/.test(name))
+                      fail('unexpected-owned-file');
+                    if (name !== 'marker.json') await fs.unlink(path.join(root, name));
+                  }
+                  break;
+                } catch (error) {
+                  if (
+                    retry >= 8 ||
+                    Date.now() + 50 * (retry + 1) >= cleanupDeadline ||
+                    !transientLock(error)
+                  )
+                    throw error;
+                  await new Promise<void>((resolve) => setTimeout(resolve, 50 * (retry + 1)));
+                }
+              }
               if ((await fs.realpath(root)) !== root || (await marker(root)) !== expectedOwner)
                 throw new Error('cli-native-restricted-owner-changed');
-              try {
-                for (const name of await fs.readdir(root)) {
-                  if (!/^(?:agy\.exe|marker\.json|acl-[1-5]\.sddl)$/.test(name))
-                    fail('unexpected-owned-file');
-                  if (name !== 'marker.json') await fs.unlink(path.join(root, name));
+              await fs.unlink(path.join(root, 'marker.json'));
+              for (let retry = 0; ; retry++) {
+                if ((await fs.realpath(root)) !== root)
+                  throw new Error('cli-native-restricted-owner-changed');
+                try {
+                  await fs.rmdir(root);
+                  break;
+                } catch (error) {
+                  if (
+                    retry >= 8 ||
+                    Date.now() + 50 * (retry + 1) >= cleanupDeadline ||
+                    !transientLock(error)
+                  )
+                    throw error;
+                  await new Promise<void>((resolve) => setTimeout(resolve, 50 * (retry + 1)));
                 }
-                break;
-              } catch (error) {
-                if (
-                  retry >= 8 ||
-                  Date.now() + 50 * (retry + 1) >= cleanupDeadline ||
-                  !transientLock(error)
-                )
-                  throw error;
-                await new Promise<void>((resolve) => setTimeout(resolve, 50 * (retry + 1)));
               }
-            }
-            if ((await fs.realpath(root)) !== root || (await marker(root)) !== expectedOwner)
-              throw new Error('cli-native-restricted-owner-changed');
-            await fs.unlink(path.join(root, 'marker.json'));
-            for (let retry = 0; ; retry++) {
-              if ((await fs.realpath(root)) !== root)
-                throw new Error('cli-native-restricted-owner-changed');
-              try {
-                await fs.rmdir(root);
-                break;
-              } catch (error) {
-                if (
-                  retry >= 8 ||
-                  Date.now() + 50 * (retry + 1) >= cleanupDeadline ||
-                  !transientLock(error)
-                )
-                  throw error;
-                await new Promise<void>((resolve) => setTimeout(resolve, 50 * (retry + 1)));
-              }
-            }
+            })();
           }
         } catch (error) {
           primary ??= error;

@@ -1642,7 +1642,7 @@ export function applyCardSchemaActions(
 ): CardSchemaSpec {
   const allowAdult = Boolean(options?.allowAdult);
   const base = cardSchemaSpecSchema.parse(current ?? {});
-  let appliedPresetIds = [...base.appliedPresetIds];
+  const appliedPresetIds = [...base.appliedPresetIds];
   let customCategories = [...base.customCategories];
   let customFields = [...base.customFields];
 

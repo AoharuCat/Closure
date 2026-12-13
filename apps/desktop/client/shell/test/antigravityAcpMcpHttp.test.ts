@@ -1303,14 +1303,14 @@ it('serializes concurrent tools/call and tools/list over HTTP MCP while a native
     },
   ];
 
-  let turn!: ReturnType<typeof createAntigravityAcpTurn>;
+  const turnRef: { current?: ReturnType<typeof createAntigravityAcpTurn> } = {};
   const fx = await fixture({
     tools: twoTools,
     assertIngress: mcpGuard.assertIngress,
     assertCurrent: assertRelease,
     assertPostDispatch: mcpGuard.assertPostDispatch,
-    dispatch: mcpGuard.wrapDispatch((...args) => turn.nativeDispatch(...args)),
-    onError: (err) => turn.close(err),
+    dispatch: mcpGuard.wrapDispatch((...args) => turnRef.current!.nativeDispatch(...args)),
+    onError: (err) => turnRef.current!.close(err),
   });
 
   const wire = acpMemoryWire(
@@ -1339,7 +1339,7 @@ it('serializes concurrent tools/call and tools/list over HTTP MCP while a native
     }),
   );
 
-  turn = createAntigravityAcpTurn({
+  const turn = createAntigravityAcpTurn({
     streams: wire.streams,
     profileMcp: true,
     input: acpInput({
@@ -1384,6 +1384,7 @@ it('serializes concurrent tools/call and tools/list over HTTP MCP while a native
     afterDispatchResolved: mcpGuard.waitPostDispatch,
   });
 
+  turnRef.current = turn;
   try {
     await turn.run();
     expect(order).toEqual([
@@ -1458,13 +1459,15 @@ it('fails closed when a dispatching tool settles as unknown, when lease/cancel t
     assertRelease,
   });
 
-  let turn!: ReturnType<typeof createAntigravityAcpTurn>;
+  const unknownTurnRef: { current?: ReturnType<typeof createAntigravityAcpTurn> } = {};
   const fx = await fixture({
     assertIngress: unknownGuard.assertIngress,
     assertCurrent: assertRelease,
     assertPostDispatch: unknownGuard.assertPostDispatch,
-    dispatch: unknownGuard.wrapDispatch((...args) => turn.nativeDispatch(...args)),
-    onError: (err) => turn.close(err),
+    dispatch: unknownGuard.wrapDispatch((...args) =>
+      unknownTurnRef.current!.nativeDispatch(...args),
+    ),
+    onError: (err) => unknownTurnRef.current!.close(err),
   });
 
   const wire = acpMemoryWire(
@@ -1480,7 +1483,7 @@ it('fails closed when a dispatching tool settles as unknown, when lease/cancel t
     }),
   );
 
-  turn = createAntigravityAcpTurn({
+  const turn = createAntigravityAcpTurn({
     streams: wire.streams,
     profileMcp: true,
     input: acpInput({
@@ -1517,6 +1520,7 @@ it('fails closed when a dispatching tool settles as unknown, when lease/cancel t
     afterDispatchResolved: unknownGuard.waitPostDispatch,
   });
 
+  unknownTurnRef.current = turn;
   try {
     await expect(turn.run()).rejects.toThrow('run-budget-native-operation-tool-effect-unknown');
     expect(executedTools).toEqual(['first']);

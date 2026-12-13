@@ -497,13 +497,13 @@ it('runs real source-update intake through ordered tagged failures, TVD red/edit
           .get(`world:${chapter}`) as { state_json: string };
         return JSON.parse(row.state_json) as NativeEnhancedGoalState;
       });
+    const projectIdRef: { current?: string } = {};
     const publicationCount = () =>
       (
         getDb()
           .prepare('SELECT COUNT(*) AS count FROM closure_world_generation WHERE project_id=?')
-          .get(projectId) as { count: number }
+          .get(projectIdRef.current!) as { count: number }
       ).count;
-    let projectId: string;
 
     physical.decision = async (prepared, signal, _limits, onDispatch) => {
       try {
@@ -547,7 +547,7 @@ it('runs real source-update intake through ordered tagged failures, TVD red/edit
               generationStatus: 'published',
               episodeId: episode,
             });
-            const actual = latestWorldGeneration(projectId, episode)!;
+            const actual = latestWorldGeneration(projectIdRef.current!, episode)!;
             expect(actual.status).toBe('published');
             expect(actual.generation).toBe(payload.nativeEffects.receipt.metadata.generation);
             expect(publicationCount()).toBe(1);
@@ -751,7 +751,8 @@ it('runs real source-update intake through ordered tagged failures, TVD red/edit
       ),
     );
     const prepared = await current.ports.prepareNativeSourceUpdate!(input);
-    projectId = prepared.packet.work.registryId;
+    const projectId = prepared.packet.work.registryId;
+    projectIdRef.current = projectId;
     expect(prepared.state).toBe('prepared');
     expect(prepared.packet.steps.map((step) => step.axis)).toEqual(axes);
     expect(normalModels).toEqual([]);
