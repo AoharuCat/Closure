@@ -445,7 +445,7 @@ export function buildInventory({
     if (!electronDirectory)
       throw new Error('Installed Electron runtime was not found in the resolved graph');
     const version = readJson(path.join(electronDirectory, 'package.json')).version;
-    electronHtml = readFileSync(path.join(electronDirectory, 'dist/LICENSES.chromium.html'));
+    electronHtml = readElectronChromiumLicenseHtml(rootDir, electronDirectory, version);
     const parsed = parseElectronCredits(electronHtml.toString('utf8'), version);
     packages.push(...parsed.packages);
     electronBundle = { noticesById: parsed.noticesById };
@@ -653,6 +653,45 @@ export function matchesElectronHtmlDigest(htmlBytes, expectedSha256) {
   if (hash(Buffer.from(text.replace(/\r\n/g, '\n'), 'utf8')) === expectedSha256) return true;
   if (hash(Buffer.from(text.replace(/\r?\n/g, '\r\n'), 'utf8')) === expectedSha256) return true;
   return false;
+}
+
+/**
+ * Resolve Electron's bundled Chromium license HTML. Electron 45+ removed its
+ * postinstall script in favor of lazy binary downloads on first `require('electron')`,
+ * so clean CI checkouts do not have `node_modules/.../electron/dist/` populated yet.
+ * Fail closed unless the committed `LICENSES/electron/LICENSES.chromium.html` matches
+ * both the installed Electron version and the SHA-256 recorded in `openSourceCredits.json`.
+ */
+export function readElectronChromiumLicenseHtml(rootDir, electronDirectory, expectedVersion) {
+  const installedPath = path.join(electronDirectory, 'dist/LICENSES.chromium.html');
+  if (existsSync(installedPath)) return readFileSync(installedPath);
+
+  const committedHtmlPath = path.join(rootDir, 'LICENSES/electron/LICENSES.chromium.html');
+  const committedCreditsPath = path.join(rootDir, `${DATA}/openSourceCredits.json`);
+  if (existsSync(committedHtmlPath) && existsSync(committedCreditsPath)) {
+    try {
+      const committedCredits = readJson(committedCreditsPath);
+      const committedElectron = committedCredits?.metadata?.electron;
+      if (
+        committedElectron?.version === expectedVersion &&
+        typeof committedElectron?.sha256 === 'string'
+      ) {
+        const committedHtml = readFileSync(committedHtmlPath);
+        if (matchesElectronHtmlDigest(committedHtml, committedElectron.sha256)) {
+          if (hash(committedHtml) === committedElectron.sha256) return committedHtml;
+          const lfBytes = normalizeLfBuffer(committedHtml);
+          if (hash(lfBytes) === committedElectron.sha256) return lfBytes;
+          return Buffer.from(committedHtml.toString('utf8').replace(/\r?\n/g, '\r\n'), 'utf8');
+        }
+      }
+    } catch {
+      // Fall through to fail-closed error below.
+    }
+  }
+
+  throw new Error(
+    `Electron bundled license file not found at ${installedPath} and committed LICENSES/electron/LICENSES.chromium.html does not match Electron ${expectedVersion} (run \`pnpm --filter @closure/desktop-shell exec install-electron\` to download Electron dist)`,
+  );
 }
 
 export function isCrossPlatformInventoryEquivalent(
