@@ -206,13 +206,15 @@ export function redactBoundedAuthorAssetCard(
   const hasFutureMarker = (
     obj: Record<string, unknown>,
     extraKeys: readonly string[] = [],
+    omitPlannedReveal = false,
   ): boolean =>
     obj.visibility === 'future' ||
     obj.unlocked === false ||
     obj.locked === true ||
-    BASE_FUTURE_KEYS.some((k) => isAfterTarget(obj[k])) ||
+    BASE_FUTURE_KEYS.some(
+      (k) => !(omitPlannedReveal && k === 'plannedRevealEpisodeRef') && isAfterTarget(obj[k]),
+    ) ||
     extraKeys.some((k) => isAfterTarget(obj[k]));
-
   const redactSuppressionArcs = (rawArcs: unknown): unknown => {
     if (!Array.isArray(rawArcs)) return rawArcs;
     return rawArcs.flatMap((arc) => {
@@ -226,7 +228,6 @@ export function redactBoundedAuthorAssetCard(
       return [arc];
     });
   };
-
   const redactTruth = (rawTruth: unknown): unknown => {
     if (!isRecObj(rawTruth)) return rawTruth;
     if (hasFutureMarker(rawTruth)) return undefined;
@@ -241,7 +242,6 @@ export function redactBoundedAuthorAssetCard(
     }
     return nextTruth;
   };
-
   const redactSecrets = (rawSecrets: unknown): unknown =>
     Array.isArray(rawSecrets)
       ? rawSecrets.filter((item) => !isRecObj(item) || !hasFutureMarker(item))
@@ -256,7 +256,7 @@ export function redactBoundedAuthorAssetCard(
     return rawMasks.flatMap((mask) => {
       if (!isRecObj(mask)) return [];
       if (!hasFutureMarker(mask, ['unmaskEpisodeId', 'unmaskChapterId'])) return [mask];
-      if (hasFutureMarker(mask)) return [];
+      if (hasFutureMarker(mask, [], true)) return [];
       const {
         unmaskCondition: _uc,
         plannedRevealEpisodeRef: _pr,

@@ -176,6 +176,7 @@ describe('AgentInput attach menu — upload section + inbox materials segment', 
     render(<AgentInput />);
 
     await userEvent.click(screen.getByTitle('Attach'));
+    await userEvent.click(await screen.findByTestId('attach-project-content-trigger'));
 
     // 派生 .md（大纲.md ← 大纲.docx）去重；独立 .md 保留；白名单外（svg）不列。
     await waitFor(() => {
@@ -202,6 +203,7 @@ describe('AgentInput attach menu — upload section + inbox materials segment', 
     render(<AgentInput />);
 
     await userEvent.click(screen.getByTitle('Attach'));
+    await userEvent.click(await screen.findByTestId('attach-project-content-trigger'));
     await userEvent.click(await screen.findByText('大纲.docx'));
 
     await waitFor(() => {

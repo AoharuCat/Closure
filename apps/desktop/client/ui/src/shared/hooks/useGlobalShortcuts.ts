@@ -89,7 +89,10 @@ export function useGlobalShortcuts(shortcuts: ShortcutMap) {
         const blocked =
           useConfirmStore.getState().confirmOpen ||
           (normalizedKey === 'Shift+m'
-            ? hasActiveBlockingModal({ excludeSelector: '.notification-dropdown' })
+            ? hasActiveBlockingModal({
+                excludeSelector: '.notification-dropdown',
+                excludeId: 'notification-center',
+              })
             : hasActiveBlockingModal());
         if (blocked) return;
       }

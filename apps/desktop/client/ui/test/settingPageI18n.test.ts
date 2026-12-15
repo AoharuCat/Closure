@@ -72,6 +72,7 @@ const EXPECTED_GROUP_KEYS = [
   'desireAndBottomline',
   'designConstraints',
   'details',
+  'dramaticBone',
   'ecologicalImpact',
   'ecology',
   'emotionalAtmosphere',

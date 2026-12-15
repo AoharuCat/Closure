@@ -1382,6 +1382,15 @@ async function publishWorldGenerationHandler(
       | undefined;
 
     const response = await withProjectLock(projectDir, async () => {
+      const native = await assertNativeChapterSourceCurrent(projectDir);
+      const recordAttempt = (status: 'failed' | 'rejected', detail: string) =>
+        native
+          ? undefined
+          : recordWorldGenerationAttempt(projectId, episodeId, generation.axisOutcomes, status, {
+              basis: generation.basis,
+              recipe: generation.recipe,
+              detail,
+            });
       // ── 门 1：轴复核（纯内存；5 轴集与提取器侧同一 schema 单源）──
       const incompleteAxes = worldPatchAxisSchema.options.filter(
         (axis) => generation.axisOutcomes[axis]?.outcome !== 'succeeded',
@@ -1390,32 +1399,23 @@ async function publishWorldGenerationHandler(
         const axisDetail = incompleteAxes
           .map((axis) => `${axis}=${generation.axisOutcomes[axis]?.outcome ?? 'not-run'}`)
           .join(', ');
-        const record = recordWorldGenerationAttempt(
-          projectId,
-          episodeId,
-          generation.axisOutcomes,
-          'failed',
-          {
-            basis: generation.basis,
-            recipe: generation.recipe,
-            detail: `axis-outcomes-incomplete: ${axisDetail}`,
-          },
-        );
+        const record = recordAttempt('failed', `axis-outcomes-incomplete: ${axisDetail}`);
         getLogger().warn(
-          { projectId, episodeId, incompleteAxes, generation: record.generation },
+          { projectId, episodeId, incompleteAxes, generation: record?.generation },
           `${toolId}: generation not published (incomplete axis outcomes)`,
         );
         return {
           title: `${toolId}: generation ${episodeId} not published`,
-          output: `整章生成未发布（轴结局不完整：${axisDetail}）。已记录失败代 #${record.generation}，membership 未变。`,
+          output: `整章生成未发布（轴结局不完整：${axisDetail}）。${record ? `已记录失败代 #${record.generation}，` : ''}membership 未变。`,
           metadata: {
             ok: true,
             published: false,
             generationStatus: 'failed',
-            generation: record.generation,
+            ...(record ? { generation: record.generation } : {}),
             episodeId,
             incompleteAxes,
             axisOutcomes: generation.axisOutcomes,
+            nativeLeafDisposition: { status: 'failed-no-effect' },
           },
         };
       }
@@ -1433,24 +1433,14 @@ async function publishWorldGenerationHandler(
           });
         } catch (err) {
           const infraMsg = err instanceof Error ? err.message : String(err);
-          const record = recordWorldGenerationAttempt(
-            projectId,
-            episodeId,
-            generation.axisOutcomes,
-            'failed',
-            {
-              basis: generation.basis,
-              recipe: generation.recipe,
-              detail: `basis-validation-infra-failed: ${infraMsg}`,
-            },
-          );
+          const record = recordAttempt('failed', `basis-validation-infra-failed: ${infraMsg}`);
           getLogger().warn(
-            { projectId, episodeId, generation: record.generation, err: infraMsg },
+            { projectId, episodeId, generation: record?.generation, err: infraMsg },
             `${toolId}: generation not published (basis validation infrastructure failure)`,
           );
           return {
             title: `${toolId}: generation ${episodeId} not published`,
-            output: `整章生成未发布（basis 校验基础设施读失败：${infraMsg}）。已记录失败代 #${record.generation}，membership 未变。`,
+            output: `整章生成未发布（basis 校验基础设施读失败：${infraMsg}）。${record ? `已记录失败代 #${record.generation}，` : ''}membership 未变。`,
             metadata: {
               ok: false,
               reason: 'write_failed',
@@ -1458,7 +1448,8 @@ async function publishWorldGenerationHandler(
               episodeId,
               published: false,
               generationStatus: 'failed',
-              generation: record.generation,
+              ...(record ? { generation: record.generation } : {}),
+              nativeLeafDisposition: { status: 'failed-no-effect' },
             },
           };
         }
@@ -1468,32 +1459,23 @@ async function publishWorldGenerationHandler(
           driftLines.push(`${result.drift}(${result.expected.domain}/${result.expected.sourceId})`);
         }
         if (driftLines.length > 0) {
-          const record = recordWorldGenerationAttempt(
-            projectId,
-            episodeId,
-            generation.axisOutcomes,
-            'rejected',
-            {
-              basis: generation.basis,
-              recipe: generation.recipe,
-              detail: `basis-drift: ${driftLines.join(', ')}`,
-            },
-          );
+          const record = recordAttempt('rejected', `basis-drift: ${driftLines.join(', ')}`);
           getLogger().warn(
-            { projectId, episodeId, drift: driftLines, generation: record.generation },
+            { projectId, episodeId, drift: driftLines, generation: record?.generation },
             `${toolId}: generation rejected (basis drift — late result must not overwrite newer source)`,
           );
           return {
             title: `${toolId}: generation ${episodeId} rejected`,
-            output: `整章生成被拒（basis 漂移：${driftLines.join('、')}——来源已在提取后变更，晚到结果不得覆盖新源）。已记录拒绝代 #${record.generation}，membership 未变。`,
+            output: `整章生成被拒（basis 漂移：${driftLines.join('、')}——来源已在提取后变更，晚到结果不得覆盖新源）。${record ? `已记录拒绝代 #${record.generation}，` : ''}membership 未变。`,
             metadata: {
               ok: true,
               published: false,
               generationStatus: 'rejected',
-              generation: record.generation,
+              ...(record ? { generation: record.generation } : {}),
               episodeId,
               basisDrift: driftLines,
               axisOutcomes: generation.axisOutcomes,
+              nativeLeafDisposition: { status: 'failed-no-effect' },
             },
           };
         }
@@ -1505,32 +1487,23 @@ async function publishWorldGenerationHandler(
         '../../db/chapterChunkIndexer'
       );
       const rejectUnprovableBasis = (detail: string, agentDetail: string) => {
-        const record = recordWorldGenerationAttempt(
-          projectId,
-          episodeId,
-          generation.axisOutcomes,
-          'rejected',
-          {
-            basis: generation.basis,
-            recipe: generation.recipe,
-            detail: `basis-unprovable: ${detail}`,
-          },
-        );
+        const record = recordAttempt('rejected', `basis-unprovable: ${detail}`);
         getLogger().warn(
-          { projectId, episodeId, detail, generation: record.generation },
+          { projectId, episodeId, detail, generation: record?.generation },
           `${toolId}: generation rejected (extraction basis unprovable)`,
         );
         return {
           title: `${toolId}: generation ${episodeId} rejected`,
-          output: `整章生成被拒（提取 basis 不可证明：${agentDetail}——不伪造提取前 basis）。已记录拒绝代 #${record.generation}，membership 未变。`,
+          output: `整章生成被拒（提取 basis 不可证明：${agentDetail}——不伪造提取前 basis）。${record ? `已记录拒绝代 #${record.generation}，` : ''}membership 未变。`,
           metadata: {
             ok: true,
             published: false,
             generationStatus: 'rejected',
-            generation: record.generation,
+            ...(record ? { generation: record.generation } : {}),
             episodeId,
             basisUnprovable: detail,
             axisOutcomes: generation.axisOutcomes,
+            nativeLeafDisposition: { status: 'failed-no-effect' },
           },
         };
       };
@@ -1657,7 +1630,7 @@ async function publishWorldGenerationHandler(
         });
         return { ...write, patches, subjects };
       });
-      const native = await assertNativeChapterSourceCurrent(projectDir);
+      await native?.assertCurrent();
       // Only the allocated source-update native purpose accepts explicit source
       // annotations. The existing publication/SQL/receipt sequence is unchanged.
       const patchPositions = assertSourceUpdateAnnotationPublication(projectDir, parsed);

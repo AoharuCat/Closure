@@ -17,7 +17,10 @@ import {
   resolveShadowWorkspaceContext,
 } from './branchShadowWorkspace';
 import { controlInquiryRun } from './inquiryGraphV20';
-import { rehydrateProjectShadowWorkspacesFromStore } from './inquiryRecoveryHelpers';
+import {
+  isNonRecoverableInterruptedCardReason,
+  rehydrateProjectShadowWorkspacesFromStore,
+} from './inquiryRecoveryHelpers';
 import {
   closeDeepInquiryStore,
   getDeepInquiryStore,
@@ -104,7 +107,9 @@ export function listInterruptedDeepWorkForProject(projectPath: string): Interrup
     const failedCard = cards.find(
       (c) =>
         c.status === 'error' ||
-        (c.status === 'interrupted' && c.errorReason && c.errorReason !== 'author-cancelled'),
+        (c.status === 'interrupted' &&
+          Boolean(c.errorReason) &&
+          !isNonRecoverableInterruptedCardReason(c.errorReason)),
     );
     const branchMeta = store.getRunBranchMetadata(run.runId);
     const hasPausedShadowBranch =

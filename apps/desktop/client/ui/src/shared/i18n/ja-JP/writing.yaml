@@ -620,7 +620,7 @@ writingRulesStudio:
     presetAppliedToast: "個人プリセットを読み込みました：{name}"
     presetSaveFailedToast: "個人プリセットの保存に失敗しました：{reason}"
     presetDeleteFailedToast: "個人プリセットの削除に失敗しました：{reason}"
-    r18PresetBlockedToast: "現在は全年齢一般公開トラックのため、成人向けの個人プリセットは適用できません"
+    r18PresetBlockedToast: "現在は一般公開トラックのため、成人向けの個人プリセットは適用できません"
     noPresetsYet: "個人プリセットはまだありません。現在の組み合わせや調整済みルールを保存して他の作品でも使い回せます。"
   camera:
     sectionTitle: "語りとカメラの規律"
@@ -1006,7 +1006,7 @@ writingRulesStudio:
     domainLabel: 領域
     scopeLabel: 適用範囲
     ratingScopeLabel: レーティング分離
-    ratingGeneral: 全年齢共通
+    ratingGeneral: 公開共通
     ratingAdult: 成人向け専用（全作品への昇格不可）
     lockOnCreateLabel: 作成後すぐロック（自動上書きを禁止）
     contentRequired: 保存する前に鉄則の内容を入力してください。
@@ -1322,7 +1322,7 @@ conditionalFeedback:
     epilogue: "エピローグ"
   formRatingScopeLabel: "レーティング適用範囲"
   ratingScope:
-    general: "全年齢共通"
+    general: "公開共通"
     adult_only: "成人向けトラック限定"
   saveRuleBtn: "ルールを保存"
   cancelBtn: "キャンセル"

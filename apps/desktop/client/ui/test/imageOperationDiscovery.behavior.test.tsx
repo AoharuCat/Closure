@@ -195,6 +195,8 @@ afterEach(async () => {
 
 async function mount() {
   const ui = render(<ImageStudioEditor />);
+  fireEvent.click(await screen.findByTestId('vs-cabin-tab-params'));
+  fireEvent.click(await screen.findByTestId('vs-open-managed-ops-drawer'));
   await screen.findByRole('button', { name: t('imageStudio.operation.restore') });
   expect(ui.container.querySelectorAll('iframe')).toHaveLength(0);
   return ui;

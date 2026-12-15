@@ -1,3 +1,4 @@
+import { createMineruPollTracker } from './mineruCloudEgressPolicy';
 import { createHash, randomUUID } from 'node:crypto';
 import type {
   DocumentParseJobView,
@@ -6,11 +7,11 @@ import type {
 } from '@closure/shared-contracts';
 import type { SourceRef } from '@closure/shared-contracts/contracts/source-lifecycle';
 import type { DocumentParseNativeStore } from './documentParseNativeStore';
-import type { DocumentParserConfigSnapshot } from './docParserConfigV2';
 import {
   documentParserSnapshotKey,
   documentParserSnapshotSelfHostedToken,
   assertDocumentParserConfigCurrent,
+  type DocumentParserConfigSnapshot,
 } from './docParserConfigV2';
 import {
   captureDocumentParserRuntime,
@@ -42,12 +43,10 @@ import {
   readDocumentParseArtifact,
   DOCUMENT_PARSE_OUTPUT_SCHEMA,
   documentParseManifestHash,
-  type DocumentParseArtifact,
-} from './documentParseArtifacts';
-import {
   recoverDocumentParseDownload,
   retainDocumentParseDownload,
   readDocumentParseDownload,
+  type DocumentParseArtifact,
 } from './documentParseArtifacts';
 import type { DocumentParseNativeInboxContext } from './documentParseSource';
 import { PiAdmissionAuthorityError } from '../runtime/piDurable/authority';
@@ -157,6 +156,7 @@ export interface DocumentParseExecutionContext<
   beforeLocalIndex?: MineruBeforeIndex;
   wait?: () => Promise<void>;
   maxPolls?: number;
+  maxPollWallClockMs?: number;
   /** Native owner shutdown stops local observation without canceling remote work. */
   waitSignal?: AbortSignal;
   /** Per-consumer observation only; the owner signal governs accepted execution. */
@@ -1144,8 +1144,8 @@ async function run<Original extends DocumentParseJobOriginal>(
         job.effect === 'upload-unknown' ||
         job.effect === 'upload-dispatching';
       if (job.upload && !uploadNeedsReconciliation() && !(await uploadPending())) return job;
-      const polls = c.maxPolls ?? 60;
-      for (let i = 0; i < polls && !executionDone(); i++) {
+      const tracker = createMineruPollTracker(c.maxPolls, c.maxPollWallClockMs);
+      for (let i = 0; !executionDone() && tracker.canContinue(i); i++) {
         if (signal.aborted) throw new Error('mineru-wait-stopped');
         c.assertOwnerCurrent();
         if (job.remote?.mode === 'online')
@@ -1177,6 +1177,7 @@ async function run<Original extends DocumentParseJobOriginal>(
           if (!(await uploadPending())) return job;
           continue;
         }
+        if (result.state === 'pending') tracker.observe(result.raw);
         if (!(await accept(result))) return job;
         if (!executionDone())
           await (c.wait?.() ?? new Promise<void>((resolve) => setTimeout(resolve, 1000)));
@@ -1211,8 +1212,6 @@ async function run<Original extends DocumentParseJobOriginal>(
           job.stages.fetch = 'done';
           await save();
         } else {
-          // Signed downloads can expire after upstream completion. Reconcile only the retained
-          // identity; a failed fetch never re-enters creation or upload, even if GET is unavailable.
           if (job.stages.fetch === 'failed' && job.remote) {
             c.assertOwnerCurrent();
             if (signal.aborted) throw new Error('mineru-wait-stopped');

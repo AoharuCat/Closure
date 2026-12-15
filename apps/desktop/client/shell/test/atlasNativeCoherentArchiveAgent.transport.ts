@@ -34,26 +34,44 @@ vi.mock('electron', async () => {
     },
   };
 });
-vi.mock('../main/ipc/modelGatewayIpc', () => ({
-  resolveEmbeddingModel: () => null,
-  resolveRerankModel: () => null,
-  resolveSummaryModel: () => null,
-  resolveModel: () => ({
-    keyId: 'atlas-write-offline',
-    modelId: 'controlled-answer',
-    protocol: 'openai-compatible',
-    baseUrl: 'http://offline.invalid',
-    apiKey: 'TEST no network',
-    capability: 'text',
-  }),
-  handleGenerateText: async (payload: GenerateTextPayload) => {
-    if (!transport.provider) throw new Error('TEST unexpected external model invocation');
-    return transport.provider(payload);
-  },
-  handleGenerateTextStream: async (payload: GenerateTextPayload) => {
-    if (!transport.provider) throw new Error('TEST unexpected external model invocation');
-    return transport.provider(payload);
-  },
-}));
+vi.mock('../main/runtime/modelGateway/modelResolution', async (original) => {
+  const actual = await original<typeof import('../main/runtime/modelGateway/modelResolution')>();
+  return {
+    ...actual,
+    resolveModel: () => ({
+      keyId: 'atlas-write-offline',
+      modelId: 'controlled-answer',
+      protocol: 'openai-compatible' as const,
+      baseUrl: 'http://offline.invalid',
+      apiKey: 'TEST no network',
+      capability: 'text' as const,
+    }),
+  };
+});
+vi.mock('../main/ipc/modelGatewayIpc', async (original) => {
+  const actual = await original<typeof import('../main/ipc/modelGatewayIpc')>();
+  return {
+    ...actual,
+    resolveEmbeddingModel: () => null,
+    resolveRerankModel: () => null,
+    resolveSummaryModel: () => null,
+    resolveModel: () => ({
+      keyId: 'atlas-write-offline',
+      modelId: 'controlled-answer',
+      protocol: 'openai-compatible' as const,
+      baseUrl: 'http://offline.invalid',
+      apiKey: 'TEST no network',
+      capability: 'text' as const,
+    }),
+    handleGenerateText: async (payload: GenerateTextPayload) => {
+      if (!transport.provider) throw new Error('TEST unexpected external model invocation');
+      return transport.provider(payload);
+    },
+    handleGenerateTextStream: async (payload: GenerateTextPayload) => {
+      if (!transport.provider) throw new Error('TEST unexpected external model invocation');
+      return transport.provider(payload);
+    },
+  };
+});
 
 export { transport };

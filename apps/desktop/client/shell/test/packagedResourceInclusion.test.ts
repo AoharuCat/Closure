@@ -125,7 +125,11 @@ describe('normal and portable retained-resource inclusion', () => {
       );
       expect(config.win.extraResources).toEqual(
         expect.arrayContaining([
-          { from: 'resources', to: '.', filter: ['local-llama/runtime/**/*'] },
+          {
+            from: 'resources',
+            to: '.',
+            filter: expect.arrayContaining(['local-llama/runtime/**/*']),
+          },
           {
             from: 'resources/local-embedding/runtime/node_modules',
             to: 'local-embedding/runtime/node_modules',
@@ -197,7 +201,11 @@ describe('normal and portable retained-resource inclusion', () => {
     );
     expect(liteConfig.win.extraResources).toEqual(
       expect.arrayContaining([
-        { from: 'resources', to: '.', filter: ['local-llama/runtime/**/*'] },
+        {
+          from: 'resources',
+          to: '.',
+          filter: expect.arrayContaining(['local-llama/runtime/**/*']),
+        },
         {
           from: 'resources/local-embedding/runtime/node_modules',
           to: 'local-embedding/runtime/node_modules',
@@ -275,7 +283,9 @@ describe('normal and portable retained-resource inclusion', () => {
     expect(source).toMatch(
       /configureCodeModeResources\(\{\s*isPackaged: app\.isPackaged,\s*resourcesPath: process\.resourcesPath,/,
     );
-    const startup = source.slice(source.indexOf('app.whenReady().then'));
+    const whenReadyIdx = source.search(/app\s*\.\s*whenReady\(\)\s*\.\s*then\b/);
+    expect(whenReadyIdx).toBeGreaterThanOrEqual(0);
+    const startup = source.slice(whenReadyIdx);
     const wiring = startup.indexOf('wireCodeModeResources();');
     expect(wiring).toBeGreaterThanOrEqual(0);
     expect(wiring).toBeLessThan(startup.indexOf('runDurableStartupRecovery('));
@@ -602,7 +612,11 @@ describe('afterPackSlim visual dictionary guard and Win-ARM64 pruning', () => {
     );
     expect(portableLite.win.extraResources).toEqual(
       expect.arrayContaining([
-        { from: 'resources', to: '.', filter: ['local-llama/runtime/**/*'] },
+        {
+          from: 'resources',
+          to: '.',
+          filter: expect.arrayContaining(['local-llama/runtime/**/*']),
+        },
         {
           from: 'resources/local-embedding/runtime/node_modules',
           to: 'local-embedding/runtime/node_modules',

@@ -30,6 +30,10 @@ const AGENT_PANEL_CSS = readFileSync(
   resolve(__dirname, '../src/features/agent-panel/agent-panel.css'),
   'utf8',
 );
+const FEEDBACK_CSS = readFileSync(
+  resolve(__dirname, '../src/shared/components/feedback/feedback.css'),
+  'utf8',
+);
 
 const initialAppState = useAppStore.getState();
 
@@ -235,27 +239,18 @@ describe('Wave 14 Issue 1: 系统通知全链路静默隐藏与消费面排除',
 
 describe('Wave 14 Issue 2: 窄栏红框 MessageBar 双行 Grid 契约与同类横幅加固', () => {
   it('agent-panel.css 解除旧 flex 冲突并锁定双类原生 Grid + flex-shrink: 0 兜底', () => {
-    expect(AGENT_PANEL_CSS).toContain('.agent-message-error:not(.fui-MessageBar)');
-    expect(AGENT_PANEL_CSS).toMatch(
-      /\.agent-message-error\.fui-MessageBar\s*\{[^}]*flex-shrink:\s*0;[^}]*min-height:\s*0;[^}]*display:\s*grid;/s,
+    expect(FEEDBACK_CSS).toMatch(
+      /\.closure-alert-banner\.fui-MessageBar\s*\{[^}]*flex-shrink:\s*0;[^}]*min-width:\s*0;[^}]*grid-template-columns:/s,
     );
-    expect(AGENT_PANEL_CSS).toMatch(
-      /\.agent-message-error\.fui-MessageBar\s*\{[^}]*grid-template-areas:\s*"icon body"\s*"secondaryActions secondaryActions";/s,
+    expect(FEEDBACK_CSS).toMatch(
+      /\.closure-alert-banner__body\.fui-MessageBarBody\s*\{[^}]*overflow-wrap:\s*anywhere;/s,
     );
-    expect(AGENT_PANEL_CSS).toMatch(
-      /\.agent-message-error\.fui-MessageBar\s+\.fui-MessageBarBody\s*\{[^}]*grid-area:\s*body;[^}]*overflow-wrap:\s*anywhere;/s,
+    expect(FEEDBACK_CSS).toMatch(
+      /\.closure-alert-banner__actions\.fui-MessageBarActions\s*\{[^}]*flex-wrap:\s*wrap;/s,
     );
+    expect(AGENT_PANEL_CSS).toMatch(/\.agent-model-retry-bar-host\s*\{[^}]*flex-shrink:\s*0;/s);
     expect(AGENT_PANEL_CSS).toMatch(
-      /\.agent-message-error\.fui-MessageBar\s+\.fui-MessageBarActions\s*\{[^}]*grid-area:\s*secondaryActions;[^}]*flex-wrap:\s*wrap;/s,
-    );
-    expect(AGENT_PANEL_CSS).toMatch(
-      /\.agent-message-error\.fui-MessageBar\s+\.fui-MessageBar__bottomReflowSpacer\s*\{\s*display:\s*none;\s*\}/,
-    );
-    expect(AGENT_PANEL_CSS).toContain('.agent-messages > .fui-MessageBar');
-    expect(AGENT_PANEL_CSS).toContain('.agent-panel-main > .fui-MessageBar');
-    expect(AGENT_PANEL_CSS).toMatch(/\.agent-model-retry-bar\s*\{[^}]*flex-shrink:\s*0;/s);
-    expect(AGENT_PANEL_CSS).toMatch(
-      /\.agent-bridge-notice\s*>\s*span\s*\{[^}]*min-width:\s*0;[^}]*overflow-wrap:\s*anywhere;/s,
+      /\.agent-model-retry-bar__text\s*\{[^}]*min-width:\s*0;[^}]*overflow-wrap:\s*anywhere;/s,
     );
   });
 

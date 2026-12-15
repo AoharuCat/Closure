@@ -1,6 +1,7 @@
 import { existsSync } from 'node:fs';
 import fs from 'node:fs/promises';
 import path from 'node:path';
+import type { AssistantMessage, AssistantMessageEventStream } from '@earendil-works/pi-ai';
 import {
   WORKSPACE_DIRECTORY_NAME,
   type CliCapabilities,
@@ -338,4 +339,80 @@ export interface AntigravityAcpAdapterOptions extends AntigravityAcpDependencies
   readonly maxDraftStreamRetries?: number;
   readonly recentRefusalTtlMs?: number;
   readonly now?: () => number;
+}
+
+/**
+ * Closes any currently open text/thinking block on the live Pi stream and swaps in a fresh
+ * emitter so discarded uncommitted pure-text drafts never concatenate into retry output.
+ */
+export function discardNativeConsumerDraft<
+  TModel,
+  TEmitter extends { readonly partial: AssistantMessage },
+>(
+  consumer:
+    | { readonly model: TModel; readonly stream: AssistantMessageEventStream; emitter: TEmitter }
+    | undefined,
+  eligible: boolean,
+  makeEmitter: (stream: AssistantMessageEventStream, model: TModel) => TEmitter,
+  onDiscarded?: () => void,
+): boolean {
+  if (!eligible || !consumer) return false;
+  const oldPartial = consumer.emitter.partial;
+  if (oldPartial.content.length === 0) return false;
+  const lastIdx = oldPartial.content.length - 1;
+  const lastBlock = oldPartial.content[lastIdx];
+  if (lastBlock?.type === 'text') {
+    consumer.stream.push({
+      type: 'text_end',
+      contentIndex: lastIdx,
+      content: lastBlock.text,
+      partial: oldPartial,
+    });
+  } else if (lastBlock?.type === 'thinking') {
+    consumer.stream.push({
+      type: 'thinking_end',
+      contentIndex: lastIdx,
+      content: lastBlock.thinking,
+      partial: oldPartial,
+    });
+  }
+  consumer.emitter = makeEmitter(consumer.stream, consumer.model);
+  onDiscarded?.();
+  return true;
+}
+
+export function buildNativeInterruptedPartial(params: {
+  readonly content: readonly AssistantMessage['content'][number][];
+  readonly taskId: string | undefined;
+  readonly attemptId: string | undefined;
+  readonly keyId: string;
+  readonly modelId: string;
+  readonly usage: import('@closure/shared-contracts').GenerationUsage | undefined;
+  readonly stopReason: 'error' | 'aborted';
+  readonly reportedModelIds: ReadonlySet<string>;
+}) {
+  let text = '';
+  let reasoning = '';
+  for (const part of params.content) {
+    if (part.type === 'text') text += part.text;
+    else if (part.type === 'thinking') reasoning += part.thinking;
+  }
+  if ((!text && !reasoning) || !params.taskId || !params.attemptId) return undefined;
+  return {
+    text,
+    reasoning,
+    modelRef: { keyId: params.keyId, modelId: params.modelId },
+    taskId: params.taskId,
+    attemptId: params.attemptId,
+    usage: params.usage,
+    stopReason: params.stopReason,
+    ...(params.reportedModelIds.size
+      ? {
+          modelIdentity: {
+            requestedModelId: params.modelId,
+            reportedModelIds: [...params.reportedModelIds],
+          },
+        }
+      : {}),
+  };
 }

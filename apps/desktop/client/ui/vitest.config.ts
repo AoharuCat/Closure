@@ -174,6 +174,16 @@ const DOM_COMPAT_TSX_TESTS = [
 
 const DOM_COMPAT_TESTS = [...DOM_COMPAT_TS_TESTS, ...DOM_COMPAT_TSX_TESTS];
 
+const parsedEnvMaxWorkers = Number.parseInt(process.env.VITEST_MAX_WORKERS ?? '', 10);
+// Cap default worker concurrency on Windows to prevent V8 Commit Charge OOM
+// when running alongside turbo --concurrency=2 (overridable via VITEST_MAX_WORKERS or CLI --maxWorkers).
+const defaultMaxWorkers =
+  Number.isFinite(parsedEnvMaxWorkers) && parsedEnvMaxWorkers > 0
+    ? parsedEnvMaxWorkers
+    : process.platform === 'win32'
+      ? 4
+      : undefined;
+
 export default defineConfig({
   plugins: [i18nPrecompilePlugin()],
   resolve: {
@@ -193,6 +203,7 @@ export default defineConfig({
     ],
   },
   test: {
+    ...(defaultMaxWorkers !== undefined ? { maxWorkers: defaultMaxWorkers } : {}),
     setupFiles: ['./test/setup.ts'],
     server: {
       deps: {

@@ -398,6 +398,7 @@ export function readChapterSourceChecked(
   const target = path.join(realChapters, `${chapterId}.md`);
   let fd: number | undefined;
   let closeFailure: string | undefined;
+  let observerThrew = false;
   let mutableOutcome:
     | { kind: 'text'; text: string; closeWarning?: string }
     | {
@@ -512,11 +513,7 @@ export function readChapterSourceChecked(
       total += n;
       if (total === buffer.length) break;
     }
-    // gate-v4（并发 in-place append/truncate/改写）+ supplement1150：消费前后对**同一 FD** 复核
-    // size/身份 + **mtimeNs/ctimeNs 变更见证**——in-place **同尺寸**改写不动 identity/size/读出
-    // 字节数，唯时间戳见证移动；任一失配须在 observeRaw/返回 text **之前**拒：不得把撕裂/截断/
-    // 同尺寸替换字节当完整当前源消费。诚实边界：这是普通写入的时间戳见证，**不是**事务性 FS
-    // 快照——不防护敌意时间戳伪造，粗粒度/同刻时间戳 FS 上的同刻改写对本见证不可见。
+    // Re-check pinned FD size, identity, and mtimeNs/ctimeNs before consuming raw bytes.
     const postStat = fstatSync(fd, { bigint: true });
     const postIdentity = provenStatIdentity(postStat);
     const timestampWitnessChanged =
@@ -534,23 +531,27 @@ export function readChapterSourceChecked(
     }
     signal?.throwIfAborted();
     const bytes = buffer.subarray(0, total);
-    observeRaw?.(
-      bytes,
-      {
-        sha256: createHash('sha256').update(bytes).digest('hex'),
-        fingerprint: {
-          dev: String(postStat.dev),
-          ino: String(postStat.ino),
-          size: String(postStat.size),
-          mtimeNs: String(postStat.mtimeNs),
-          ctimeNs: String(postStat.ctimeNs),
+    try {
+      observeRaw?.(
+        bytes,
+        {
+          sha256: createHash('sha256').update(bytes).digest('hex'),
+          fingerprint: {
+            dev: String(postStat.dev),
+            ino: String(postStat.ino),
+            size: String(postStat.size),
+            mtimeNs: String(postStat.mtimeNs),
+            ctimeNs: String(postStat.ctimeNs),
+          },
         },
-      },
-      target,
-    );
+        target,
+      );
+    } catch (err) {
+      observerThrew = true;
+      throw err;
+    }
     signal?.throwIfAborted();
     const raw = bytes.toString('utf-8');
-    // BOM（U+FEFF）用码点判剥，不用字面字符（eslint no-irregular-whitespace）。
     const stripped = raw.charCodeAt(0) === 0xfeff ? raw.slice(1) : raw;
     const textOutcome: { kind: 'text'; text: string; closeWarning?: string } = {
       kind: 'text',
@@ -559,11 +560,11 @@ export function readChapterSourceChecked(
     mutableOutcome = textOutcome;
     return textOutcome;
   } catch (err) {
+    if (observerThrew) throw err;
     signal?.throwIfAborted();
     const code = err instanceof Error ? (err as NodeJS.ErrnoException).code : undefined;
-    if (code === 'ENOENT') {
+    if (code === 'ENOENT')
       return refuse('race-detected', 'chapter source vanished mid-read (absence not proven)');
-    }
     return refuse(
       'unreadable',
       `chapter source read failed (${code ?? 'unknown'}): ${err instanceof Error ? err.message : String(err)}`,
@@ -573,9 +574,7 @@ export function readChapterSourceChecked(
       try {
         closeSync(fd);
       } catch (err) {
-        // gate-v4（root msg1028）：close 失败不静默吞、不谎称已关闭——warn 日志可见 + 并入 checked
-        // 结果（text→closeWarning；unavailable→detail 追加）。已验证 FD 读出的字节仍有效，但
-        // teardown 失败必须如实可见，不落「进程兜底」式静默成功。
+        // Surface fd close failures via warn + closeWarning/unavailable detail instead of swallowing.
         closeFailure = `fd close failed: ${err instanceof Error ? err.message : String(err)}`;
         getLogger().warn(
           `chapterSourceRead close failure (${projectDir} chapters/${chapterId}.md): ${closeFailure}`,
@@ -640,7 +639,7 @@ function projectYamlStatKey(projectDir: string): string | null {
 }
 
 export function loadEpisodeChapterIndex(projectDir: string): EpisodeChapterIndex | null {
-  const cachedRaw = readCachedRawProjectYamlWithSha(projectDir);
+  const cachedRaw = readCachedRawProjectYamlWithSha(projectDir, { populateOnMiss: true });
   const doc = cachedRaw ? cachedRaw.doc : readNativeChapterProjectDocumentWithSha(projectDir).doc;
   if (doc === null) return null;
   const rawEpisodes = doc.episode_outlines;

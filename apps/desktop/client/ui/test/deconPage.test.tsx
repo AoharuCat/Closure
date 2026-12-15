@@ -775,12 +775,35 @@ describe('产出阅读五 tab', () => {
       ],
       report: null,
     });
-    await openJob();
-    // openJob 的 seedState 会落 currentProject: null——项目态在其后设（导出门开）。
+    useAppStore.setState({
+      currentProject: { projectId: '00001', name: 'P1', path: '/proj-1', type: 'novel' },
+    } as any);
+    getJobSpy.mockResolvedValue(detailFixture());
+    useAppStore.setState({
+      resolvedLocale: 'zh-CN',
+      mainView: 'page',
+      activePage: 'decon',
+      agentPanelOpen: false,
+      deconJobs: [detailFixture().job],
+      deconJobsLoaded: true,
+      deconSelectedJobId: detailFixture().job.jobId,
+      deconDetail: null,
+      deconDetailLoading: false,
+      deconDetailError: null,
+      deconOutputTab: 'reading',
+      deconReportMetas: [],
+      deconReportMetasLoadedFor: null,
+      deconReportContent: null,
+      deconReportContentKey: null,
+      deconReportCache: {},
+    } as any);
     await act(async () => {
-      useAppStore.setState({
-        currentProject: { projectId: '00001', name: 'P1', path: '/proj-1', type: 'novel' },
-      } as any);
+      render(<DeconPage />);
+    });
+    await waitFor(() => {
+      expect(
+        document.querySelector(`[data-decon-panel="${detailFixture().job.jobId}"]`),
+      ).not.toBeNull();
     });
     fireEvent.click(query('[data-decon-tab="style"]'));
     const btn = query('[data-decon-action="export-style"]') as HTMLButtonElement;

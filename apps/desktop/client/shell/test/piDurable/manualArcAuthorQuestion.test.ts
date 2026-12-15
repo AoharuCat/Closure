@@ -31,7 +31,8 @@ vi.mock('electron', () => ({
   ipcMain: { handle: () => undefined },
   dialog: {},
 }));
-vi.mock('../../main/runtime/piDurable/dialogueHostRegistry', () => ({
+vi.mock('../../main/runtime/piDurable/dialogueHostRegistry', async (original) => ({
+  ...(await original<typeof import('../../main/runtime/piDurable/dialogueHostRegistry')>()),
   nativeDialoguePorts: new Proxy(
     {},
     { get: (_, key) => fixture.ports[key as keyof NativeDialoguePorts] },
@@ -263,8 +264,8 @@ async function run(scenario: Scenario) {
                   id: `TEST-read-${id}`,
                   type: 'function',
                   function: {
-                    name: 'chapter_read',
-                    arguments: JSON.stringify({ chapterId: 'two' }),
+                    name: 'read_chapters',
+                    arguments: JSON.stringify({ mode: 'full_text', chapterId: 'two' }),
                   },
                 },
               ],
@@ -499,7 +500,7 @@ async function run(scenario: Scenario) {
       requirement: 'TEST read both original chapters',
     },
     {
-      allowedTools: ['chapter_read'],
+      allowedTools: ['read_chapters'],
       maxRounds: 30,
       abort: stop.signal,
       arcAudit: { auditKind: 'closure', arcRef: audit.arcRef, arcKind: 'volume', span: audit.span },

@@ -39,7 +39,7 @@ function makeTempProject(): string {
   mkdirSync(path.join(dir, 'settings'), { recursive: true });
   writeFileSync(
     path.join(dir, 'settings', 'writing-rules.json'),
-    JSON.stringify(createDefaultWritingRulesConfig()),
+    JSON.stringify({ ...createDefaultWritingRulesConfig(), styleConfirmed: true }),
     'utf8',
   );
   return dir;
@@ -303,6 +303,12 @@ describe('Wave U3 Agent Fixes: P1-A (PreWriteReadinessValve + MCP tool surface +
       },
     };
     writeFileSync(path.join(projectPath, 'project.yaml'), yaml.stringify(projectDoc), 'utf8');
+    mkdirSync(path.join(projectPath, 'chapters'), { recursive: true });
+    writeFileSync(
+      path.join(projectPath, 'chapters', '第01章.md'),
+      '第一夜，旧跑道上星辉骤落，东海帝皇觉醒星辰之力击退初现蚀界。',
+      'utf8',
+    );
 
     const runChapterChainSpy = vi.fn(async () => ({
       runId: 'run-u3-ep2',
@@ -334,9 +340,17 @@ describe('Wave U3 Agent Fixes: P1-A (PreWriteReadinessValve + MCP tool surface +
       },
     };
 
-    // Call write_chapter WITHOUT chapterBrief.goal and WITH empty scene_graph + empty genre_tags!
-    const res = await executeChapterWorkflow({ episodeId: 'ep-2' }, ctx);
-    expect((res.metadata as { type?: string } | undefined)?.type).not.toBe(
+    // Contract guard: empty scene_graph without explicit outlineDepth='skeleton' or skipReadinessValve blocks (no silent auto-ep-scene-*).
+    const blockedNoScene = await executeChapterWorkflow({ episodeId: 'ep-2' }, ctx);
+    expect((blockedNoScene.metadata as { type?: string } | undefined)?.type).toBe(
+      'prewrite-readiness-blocked',
+    );
+    expect(runChapterChainSpy).toHaveBeenCalledTimes(0);
+
+    // With explicit outlineDepth='skeleton', write_chapter gracefully derives chapterBrief.goal,
+    // transient skeleton scene node, and genre metadata from substantive episode_outlines.
+    const res = await executeChapterWorkflow({ episodeId: 'ep-2', outlineDepth: 'skeleton' }, ctx);
+    expect((res.metadata as { type?: string } | undefined)?.type, res.output).not.toBe(
       'prewrite-readiness-blocked',
     );
     expect(runChapterChainSpy).toHaveBeenCalledTimes(1);

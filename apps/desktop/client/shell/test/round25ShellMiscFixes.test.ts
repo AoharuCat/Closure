@@ -80,6 +80,7 @@ vi.mock('../main/runtime/piDurable/dialogueHostRegistry', () => ({
   },
   captureProjectDocumentParserStateRead: dialogueFixture.captureProjectDocumentParserStateRead,
   ensureDocumentParserOwnerForProject: dialogueFixture.ensureDocumentParserOwnerForProject,
+  captureNativeOperationForAuthor: vi.fn(),
 }));
 
 vi.mock('../main/fs/sourceObserver', async (importOriginal) => {

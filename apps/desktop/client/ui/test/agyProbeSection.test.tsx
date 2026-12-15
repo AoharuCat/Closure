@@ -34,7 +34,7 @@ beforeEach(() => {
       conflicts: [],
     })),
   };
-  Object.assign(window, { closureDesktop: desktop });
+  Object.assign(window, { closureDesktop: { models: desktop } });
 });
 afterEach(() => {
   cleanup();

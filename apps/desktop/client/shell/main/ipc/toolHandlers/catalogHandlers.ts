@@ -72,6 +72,7 @@ import {
 } from '../../db/worldStateRepository';
 import { loadProject } from '../../sync';
 import { getLogger } from '../../logger';
+import { resolveSessionTrackScope } from '../dualTrackShellHelpers';
 import {
   isShowcaseSandboxTarget,
   resolveProjectEffectiveRatingTrack,
@@ -97,10 +98,13 @@ function resolveCatalogTrackScope(
   projectDir: string,
   projectId: string,
   readContext: NativeReadContext | undefined,
+  sessionId?: string,
 ): CatalogTrackScope {
+  const { trackScope } = resolveSessionTrackScope(projectDir, sessionId);
+  const trackOpts = { readContext, ...(trackScope ? { sessionTrackScope: trackScope } : {}) };
   const allowAdult =
     !isShowcaseSandboxTarget({ projectDir }) &&
-    resolveProjectEffectiveRatingTrack(projectDir, { readContext }).allowAdult;
+    resolveProjectEffectiveRatingTrack(projectDir, trackOpts).allowAdult;
   if (allowAdult) {
     return {
       allowAdult: true,
@@ -109,39 +113,27 @@ function resolveCatalogTrackScope(
       adultEpisodeIds: new Set(),
     };
   }
-  let cardSchema: CardSchemaSpec | null = null;
-  try {
-    cardSchema = readCardSchemaOptionalSync(projectDir);
-  } catch {
-    /* absent/unreadable */
-  }
-  const adultEntryIds = new Set<string>();
-  try {
-    for (const id of listAdultCatalogEntryIds(projectId)) adultEntryIds.add(id);
-  } catch {
-    /* mocked repo in unit tests */
-  }
-  try {
-    const doc = loadProject(projectDir) as Record<string, unknown> | null;
-    const rawCards = Array.isArray(doc?.asset_cards) ? doc.asset_cards : [];
-    for (const raw of rawCards) {
-      if (!raw || typeof raw !== 'object' || Array.isArray(raw)) continue;
-      const rec = raw as Record<string, unknown>;
-      const id = typeof rec.id === 'string' ? rec.id.trim() : '';
-      if (!id) continue;
-      if (isAdultOnlyAssetCard(rec, cardSchema) || isRestrictedJsonRecord(rec, ADULT_PRUNE_OPTS)) {
-        adultEntryIds.add(id);
-      }
+  const tryOr = <T>(fn: () => T, fallback: T): T => {
+    try {
+      return fn();
+    } catch {
+      return fallback;
     }
-  } catch {
-    /* unreadable/mocked project */
+  };
+  const cardSchema = tryOr(() => readCardSchemaOptionalSync(projectDir), null);
+  const adultEntryIds = new Set<string>(tryOr(() => [...listAdultCatalogEntryIds(projectId)], []));
+  const doc = tryOr(() => loadProject(projectDir) as Record<string, unknown> | null, null);
+  for (const raw of Array.isArray(doc?.asset_cards) ? doc.asset_cards : []) {
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) continue;
+    const rec = raw as Record<string, unknown>;
+    const id = typeof rec.id === 'string' ? rec.id.trim() : '';
+    if (
+      id &&
+      (isAdultOnlyAssetCard(rec, cardSchema) || isRestrictedJsonRecord(rec, ADULT_PRUNE_OPTS))
+    )
+      adultEntryIds.add(id);
   }
-  let adultEpisodeIds = new Set<string>();
-  try {
-    adultEpisodeIds = collectAdultProjectEpisodeIds(projectDir);
-  } catch {
-    /* mocked repo */
-  }
+  const adultEpisodeIds = tryOr(() => collectAdultProjectEpisodeIds(projectDir), new Set<string>());
   return { allowAdult: false, cardSchema, adultEntryIds, adultEpisodeIds };
 }
 
@@ -257,7 +249,8 @@ function composeCatalogResult(
  * catalog_entries：实体目录薄行分页。显式 total（独立 COUNT）+ 翻页指引——绝不静默截断
  * （catalog.ts 红线：本页短绝不意味「只有这些」）。
  */
-const catalogEntriesHandlerReference: ToolHandler = async ({ params, projectDir, readContext }) => {
+const catalogEntriesHandlerReference: ToolHandler = async (ctx) => {
+  const { params, projectDir, readContext, sessionId } = ctx;
   let parsed: CatalogEntriesRequest;
   try {
     parsed = catalogEntriesRequestSchema.parse(params ?? {});
@@ -270,7 +263,7 @@ const catalogEntriesHandlerReference: ToolHandler = async ({ params, projectDir,
 
   try {
     const constraint = resolveBoundedAuthorConstraint(projectDir, readContext);
-    const track = resolveCatalogTrackScope(projectDir, projectId, readContext);
+    const track = resolveCatalogTrackScope(projectDir, projectId, readContext, sessionId);
     const offset = parsed.offset ?? 0;
     const excludedIds = new Set<string>([
       ...(constraint.bounded ? constraint.excludedCardIds : []),
@@ -412,7 +405,8 @@ export function formatEntryDetail(
 /**
  * get_entry：目录行下钻——简述 + 全文 + 状态 + 出场统计。不存在的条目友好 miss（never-throw）。
  */
-const getEntryHandlerReference: ToolHandler = async ({ params, projectDir, readContext }) => {
+const getEntryHandlerReference: ToolHandler = async (ctx) => {
+  const { params, projectDir, readContext, sessionId } = ctx;
   let parsed: GetEntryRequest;
   try {
     parsed = getEntryRequestSchema.parse(params ?? {});
@@ -425,7 +419,7 @@ const getEntryHandlerReference: ToolHandler = async ({ params, projectDir, readC
 
   try {
     const constraint = resolveBoundedAuthorConstraint(projectDir, readContext);
-    const track = resolveCatalogTrackScope(projectDir, projectId, readContext);
+    const track = resolveCatalogTrackScope(projectDir, projectId, readContext, sessionId);
     const notFound = () => ({
       title: `get_entry: ${parsed.entry_id}`,
       output: `条目 ${parsed.entry_id} 不存在（或不在当前目标章允许的设定范围内）。可先用 catalog_entries 翻目录确认 id。`,
@@ -705,7 +699,8 @@ function renderGapStat(stat: AppearanceGapStat): string {
  * signals = 近期章申报对拍差异信号（closure_mention_signals 落表值——五类纯函数产物随汇账持久化，
  * S9；entry_id/episode_id/presence 过滤不适用于本视图——信号是近期章整体视图非逐行过滤面）。
  */
-const queryMentionsHandlerReference: ToolHandler = async ({ params, projectDir, readContext }) => {
+const queryMentionsHandlerReference: ToolHandler = async (ctx) => {
+  const { params, projectDir, readContext, sessionId } = ctx;
   let parsed: QueryMentionsRequest;
   try {
     parsed = queryMentionsRequestSchema.parse(params ?? {});
@@ -718,7 +713,7 @@ const queryMentionsHandlerReference: ToolHandler = async ({ params, projectDir, 
 
   try {
     const constraint = resolveBoundedAuthorConstraint(projectDir, readContext);
-    const track = resolveCatalogTrackScope(projectDir, projectId, readContext);
+    const track = resolveCatalogTrackScope(projectDir, projectId, readContext, sessionId);
     const isBlockedEp = (epId: string) => !track.allowAdult && track.adultEpisodeIds.has(epId);
     const isBlockedEntry = (eId: string) =>
       !track.allowAdult && (track.adultEntryIds.has(eId) || isAdultSettingEntryId(eId));

@@ -236,8 +236,8 @@ describe('Wave 14: Backend real-author input predicate & author-visible citation
     expect(DEFAULT_CLOSURE_PROMPT).toContain('closure-ref://');
     expect(DEFAULT_CLOSURE_PROMPT).toContain('file:///');
     expect(DEFAULT_CLOSURE_PROMPT).toContain('card-*.md');
-    expect(DEFAULT_CLOSURE_PROMPT).toContain('AUDIT_REPORT.md');
-    expect(DEFAULT_CLOSURE_PROMPT).toContain('深度推演报告');
-    expect(DEFAULT_CLOSURE_PROMPT).toContain('红队复核报告');
+    expect(DEFAULT_CLOSURE_PROMPT).toContain('REPORT.md');
+    expect(DEFAULT_CLOSURE_PROMPT).toContain('human-readable Chinese titles');
+    expect(DEFAULT_CLOSURE_PROMPT).toContain('never expose internal filenames/IDs');
   });
 });

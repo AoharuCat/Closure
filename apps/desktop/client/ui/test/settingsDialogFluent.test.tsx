@@ -123,7 +123,7 @@ describe('Fluent settings dialog', () => {
       'aria-current',
       'page',
     );
-    expect(within(dialog).getByText('General content')).toBeInTheDocument();
+    expect(await within(dialog).findByText('General content')).toBeInTheDocument();
 
     fireEvent.change(within(dialog).getByRole('textbox', { name: 'Search settings pages' }), {
       target: { value: 'font' },
@@ -131,21 +131,21 @@ describe('Fluent settings dialog', () => {
     expect(nav.querySelectorAll('.settings-dialog-nav-item')).toHaveLength(2);
     expect(within(nav).getByRole('button', { name: /About/ })).toBeInTheDocument();
     fireEvent.click(within(nav).getByRole('button', { name: /Appearance/ }));
-    expect(within(dialog).getByText('Appearance content')).toBeInTheDocument();
+    expect(await within(dialog).findByText('Appearance content')).toBeInTheDocument();
     expect(nav.querySelectorAll('.settings-dialog-nav-item')).toHaveLength(14);
 
     act(() => useAppStore.getState().openSettingsSection('privacy'));
-    expect(within(dialog).getByText('Privacy content')).toBeInTheDocument();
+    expect(await within(dialog).findByText('Privacy content')).toBeInTheDocument();
     act(() => useAppStore.getState().openSettingsSection('persona'));
-    expect(within(dialog).getByText('Persona content')).toBeInTheDocument();
+    expect(await within(dialog).findByText('Persona content')).toBeInTheDocument();
     act(() => useAppStore.getState().openSettingsSection('model'));
-    expect(within(dialog).getByText('Model content')).toBeInTheDocument();
+    expect(await within(dialog).findByText('Model content')).toBeInTheDocument();
     act(() => useAppStore.getState().openSettingsSection('studio-service'));
-    expect(within(dialog).getByText('Studio service content')).toBeInTheDocument();
+    expect(await within(dialog).findByText('Studio service content')).toBeInTheDocument();
     fireEvent.click(within(nav).getByRole('button', { name: /About/ }));
-    expect(within(dialog).getByText('About content')).toBeInTheDocument();
+    expect(await within(dialog).findByText('About content')).toBeInTheDocument();
     act(() => useAppStore.getState().openSettingsSection('model'));
-    expect(within(dialog).getByText('Model content')).toBeInTheDocument();
+    expect(await within(dialog).findByText('Model content')).toBeInTheDocument();
 
     const close = within(dialog).getByRole('button', { name: 'Close settings' });
     act(() => close.focus());
@@ -159,7 +159,9 @@ describe('Fluent settings dialog', () => {
     // controls `open` locally — the store flag is not part of this contract).
     fireEvent.click(opener);
     expect(
-      within(await screen.findByRole('dialog', { name: 'Settings' })).getByText('General content'),
+      await within(await screen.findByRole('dialog', { name: 'Settings' })).findByText(
+        'General content',
+      ),
     ).toBeInTheDocument();
   });
 
@@ -175,12 +177,12 @@ describe('Fluent settings dialog', () => {
     expect(scrollContainer.scrollTop).toBe(340);
 
     fireEvent.click(within(nav).getByRole('button', { name: /Appearance/ }));
-    expect(within(dialog).getByText('Appearance content')).toBeInTheDocument();
+    expect(await within(dialog).findByText('Appearance content')).toBeInTheDocument();
     expect(scrollContainer.scrollTop).toBe(0);
 
     scrollContainer.scrollTop = 520;
     act(() => useAppStore.getState().openSettingsSection('research'));
-    expect(within(dialog).getByText('Research content')).toBeInTheDocument();
+    expect(await within(dialog).findByText('Research content')).toBeInTheDocument();
     expect(scrollContainer.scrollTop).toBe(0);
   });
 });

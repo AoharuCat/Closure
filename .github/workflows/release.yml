@@ -4,13 +4,174 @@ on:
   push:
     tags:
       - 'v*'
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Optional version override (e.g. 0.5.1; defaults to package.json or 0.0.0-ci.<sha> for artifact-only)'
+        required: false
+        default: ''
+        type: string
+      publish_mode:
+        description: 'Release publication mode (default: draft so accidental runs never go live)'
+        required: true
+        default: 'draft'
+        type: choice
+        options:
+          - artifact-only
+          - draft
+          - prerelease
+          - release
+      include_windows_lite:
+        description: 'Build Windows Lite (x64 NSIS + latest.yml + ARM64 NSIS + Portable Lite zip)'
+        required: false
+        default: true
+        type: boolean
+      include_windows_full:
+        description: 'Build Windows Full Offline (x64 NSIS with bundled local-llama + ONNX runtime + EmbeddingGemma 2 + GTE Reranker)'
+        required: false
+        default: true
+        type: boolean
+      include_macos:
+        description: 'Build macOS Lite (arm64 + x64 dmg/zip + latest-mac.yml)'
+        required: false
+        default: true
+        type: boolean
+      include_linux:
+        description: 'Build Linux Lite (x64 + arm64 AppImage/deb + latest-linux.yml)'
+        required: false
+        default: true
+        type: boolean
+      skip_preflight:
+        description: 'Skip preflight typecheck/standards gate (emergency dispatch only)'
+        required: false
+        default: false
+        type: boolean
+      allow_private_run:
+        description: 'Explicitly allow running heavy packaging jobs on AoharuCat/Closure-private'
+        required: false
+        default: false
+        type: boolean
 
 permissions:
-  contents: write
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}-${{ github.event_name == 'workflow_dispatch' && inputs.publish_mode || 'tag' }}
+  cancel-in-progress: false
+
+env:
+  MAX_GITHUB_RELEASE_ASSET_BYTES: '2000000000'
 
 jobs:
-  release-windows:
-    runs-on: windows-latest
+  # Lightweight resolver: computes version, publication mode, manifest cache keys,
+  # and enforces the private-repo cost guard before spinning up heavy runners.
+  prepare:
+    runs-on: ubuntu-latest
+    outputs:
+      run_allowed: ${{ steps.meta.outputs.run_allowed }}
+      version: ${{ steps.meta.outputs.version }}
+      tag_name: ${{ steps.meta.outputs.tag_name }}
+      publish_mode: ${{ steps.meta.outputs.publish_mode }}
+      include_windows_lite: ${{ steps.meta.outputs.include_windows_lite }}
+      include_windows_full: ${{ steps.meta.outputs.include_windows_full }}
+      include_macos: ${{ steps.meta.outputs.include_macos }}
+      include_linux: ${{ steps.meta.outputs.include_linux }}
+      lite_manifest_hash: ${{ steps.meta.outputs.lite_manifest_hash }}
+      full_manifest_hash: ${{ steps.meta.outputs.full_manifest_hash }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+
+      - name: Resolve release parameters & manifest cache keys
+        id: meta
+        shell: bash
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          REPOSITORY: ${{ github.repository }}
+          REF_NAME: ${{ github.ref_name }}
+          SHORT_SHA: ${{ github.sha }}
+          INPUT_VERSION: ${{ inputs.version }}
+          INPUT_PUBLISH_MODE: ${{ inputs.publish_mode }}
+          INPUT_INCLUDE_WIN_LITE: ${{ inputs.include_windows_lite }}
+          INPUT_INCLUDE_WIN_FULL: ${{ inputs.include_windows_full }}
+          INPUT_INCLUDE_MACOS: ${{ inputs.include_macos }}
+          INPUT_INCLUDE_LINUX: ${{ inputs.include_linux }}
+          INPUT_ALLOW_PRIVATE: ${{ inputs.allow_private_run }}
+        run: |
+          set -euo pipefail
+
+          if [ "${REPOSITORY}" = "AoharuCat/Closure-private" ] && ! { [ "${EVENT_NAME}" = "workflow_dispatch" ] && [ "${INPUT_ALLOW_PRIVATE}" = "true" ]; }; then
+            RUN_ALLOWED="false"
+            echo "[prepare] Private-repo cost guard active on ${REPOSITORY} (set allow_private_run=true via workflow_dispatch to override)."
+          else
+            RUN_ALLOWED="true"
+          fi
+
+          if [ "${EVENT_NAME}" = "workflow_dispatch" ]; then
+            PUBLISH_MODE="${INPUT_PUBLISH_MODE:-draft}"
+            RAW_VER="${INPUT_VERSION#v}"
+            if [ -n "${RAW_VER}" ]; then
+              VERSION="${RAW_VER}"
+            elif [ "${PUBLISH_MODE}" = "artifact-only" ]; then
+              VERSION="0.0.0-ci.${SHORT_SHA:0:7}"
+            else
+              VERSION="$(node -p "JSON.parse(require('node:fs').readFileSync('package.json','utf8')).version")"
+            fi
+            INC_WIN_LITE="${INPUT_INCLUDE_WIN_LITE:-true}"
+            INC_WIN_FULL="${INPUT_INCLUDE_WIN_FULL:-true}"
+            INC_MACOS="${INPUT_INCLUDE_MACOS:-true}"
+            INC_LINUX="${INPUT_INCLUDE_LINUX:-true}"
+          else
+            VERSION="${REF_NAME#v}"
+            if [[ "${VERSION}" == *-* ]]; then
+              PUBLISH_MODE="prerelease"
+            else
+              PUBLISH_MODE="release"
+            fi
+            INC_WIN_LITE="true"
+            INC_WIN_FULL="true"
+            INC_MACOS="true"
+            INC_LINUX="true"
+          fi
+
+          if ! [[ "${VERSION}" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
+            echo "[prepare] FAIL: invalid release version '${VERSION}'"
+            exit 1
+          fi
+
+          TAG_NAME="v${VERSION}"
+          LITE_HASH="$(node scripts/fetch-full-runtime-assets.mjs --mode lite --manifest-hash)"
+          FULL_HASH="$(node scripts/fetch-full-runtime-assets.mjs --mode full --manifest-hash)"
+
+          {
+            echo "run_allowed=${RUN_ALLOWED}"
+            echo "version=${VERSION}"
+            echo "tag_name=${TAG_NAME}"
+            echo "publish_mode=${PUBLISH_MODE}"
+            echo "include_windows_lite=${INC_WIN_LITE}"
+            echo "include_windows_full=${INC_WIN_FULL}"
+            echo "include_macos=${INC_MACOS}"
+            echo "include_linux=${INC_LINUX}"
+            echo "lite_manifest_hash=${LITE_HASH}"
+            echo "full_manifest_hash=${FULL_HASH}"
+          } >> "${GITHUB_OUTPUT}"
+
+          echo "[prepare] run_allowed=${RUN_ALLOWED} version=${VERSION} tag=${TAG_NAME} publish_mode=${PUBLISH_MODE}"
+          echo "[prepare] targets: win_lite=${INC_WIN_LITE} win_full=${INC_WIN_FULL} macos=${INC_MACOS} linux=${INC_LINUX}"
+          echo "[prepare] cache keys: lite=${LITE_HASH} full=${FULL_HASH}"
+
+  # Fast static quality & security gate before kicking off the 4 platform packaging runners.
+  preflight:
+    needs: [prepare]
+    if: >-
+      needs.prepare.outputs.run_allowed == 'true' &&
+      !(github.event_name == 'workflow_dispatch' && inputs.skip_preflight == true)
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
 
@@ -26,21 +187,55 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
-      # A warm pnpm store cache can be restored with better-sqlite3 linked but
-      # its native binding unbuilt (--frozen-lockfile skips the install script).
-      # Force the prebuilt binary so electron-builder bundles a working module.
+      - name: Type check
+        run: pnpm typecheck
+
+      - name: Standards gates (architecture, engineering, 10-locale i18n, docs hygiene)
+        run: pnpm check:standards
+
+      - name: Public repository sanitization gate
+        run: node scripts/publish-public.mjs --check-sanitized
+
+      - name: Verify Full runtime manifest & release pipeline tests
+        run: |
+          node scripts/fetch-full-runtime-assets.mjs --mode full --dry-run
+          node --test scripts/tests/fetch-full-runtime-assets.test.mjs scripts/tests/release-workflow.test.mjs
+
+  # Windows Lite (x64 NSIS + latest.yml + Portable Lite zip + ARM64 NSIS).
+  # Built with --publish never; atomic publication happens in publish-release.
+  release-windows:
+    needs: [prepare, preflight]
+    if: >-
+      always() &&
+      (github.repository != 'AoharuCat/Closure-private' || (github.event_name == 'workflow_dispatch' && inputs.allow_private_run == true)) &&
+      needs.prepare.outputs.run_allowed == 'true' &&
+      needs.prepare.outputs.include_windows_lite == 'true' &&
+      (needs.preflight.result == 'success' || needs.preflight.result == 'skipped')
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
       - name: Rebuild native modules (better-sqlite3)
         run: pnpm rebuild -r better-sqlite3
 
-      # Tag is the single source of truth. Strip the leading "v" and write it
-      # into root + shell package.json so app.getVersion(), latest.yml and the
-      # installer filename all match the tag.
-      - name: Inject version from tag
+      - name: Inject release version
         shell: bash
-        run: |
-          VERSION="${GITHUB_REF_NAME#v}"
-          echo "Releasing version $VERSION"
-          node scripts/set-version.mjs "$VERSION"
+        env:
+          VERSION: ${{ needs.prepare.outputs.version }}
+        run: node scripts/set-version.mjs "${VERSION}"
 
       - name: Build offline visual dictionary
         shell: bash
@@ -48,17 +243,25 @@ jobs:
           node scripts/build-visual-dictionary.mjs --offline-only
           test -s apps/desktop/client/shell/resources/visual-kb/visual-dictionary.sqlite
 
-      - name: Prepare & verify Windows local runtimes (llama.cpp b12676)
+      - name: Cache Windows Lite local-embedding runtime assets
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/closure-cloud-runtimes/lite-win32-x64
+          key: closure-runtime-lite-win32-x64-${{ needs.prepare.outputs.lite_manifest_hash }}
+          restore-keys: |
+            closure-runtime-lite-win32-x64-
+
+      - name: Fetch & SHA-256 verify official Windows Lite runtime assets
         shell: bash
         run: |
-          if [ -n "${CLOSURE_LOCAL_EMBEDDING_SOURCE:-}" ] && [ -d "${CLOSURE_LOCAL_EMBEDDING_SOURCE}" ]; then
-            node scripts/prepare-local-runtimes.mjs --stage --mode lite --source "${CLOSURE_LOCAL_EMBEDDING_SOURCE}" --force
-          else
-            echo "[release-windows] CLOSURE_LOCAL_EMBEDDING_SOURCE not set; staging official llama.cpp runtime (--skip-embedding)."
-            node scripts/prepare-local-runtimes.mjs --stage --mode lite --skip-embedding --force
-          fi
+          set -euo pipefail
+          CACHE_DIR="$(cygpath -w "${HOME}/.cache/closure-cloud-runtimes/lite-win32-x64")"
+          node scripts/fetch-full-runtime-assets.mjs --mode lite --output "${CACHE_DIR}"
+          node scripts/prepare-local-runtimes.mjs --stage --mode lite --source "${CACHE_DIR}" --skip-research-engine --force
           test -s apps/desktop/client/shell/resources/local-llama/catalog.json
           test -s apps/desktop/client/shell/resources/local-llama/runtime/llama-server.exe
+          test -s apps/desktop/client/shell/resources/local-embedding/runtime/node_modules/onnxruntime-node/dist/index.js
+          test -s apps/desktop/client/shell/resources/local-embedding/notices/embedding-runtime-win32-x64/INDEX.json
 
       - name: Build renderer + main
         env:
@@ -66,101 +269,97 @@ jobs:
           CLOSURE_OBSERVABILITY_INGEST_KEY: ${{ (github.repository == 'AoharuCat/Closure' || github.repository == 'AoharuCat/Closure-private') && secrets.CLOSURE_OBSERVABILITY_INGEST_KEY || '' }}
         run: pnpm --filter @closure/desktop-shell build
 
-      # NSIS installer (x64 default in electron-builder.lite.yml) + latest.yml,
-      # published straight to the GitHub Release (electron-updater feed).
-      # Release must NOT be a draft, or latest.yml is invisible to the updater.
-      - name: Build & publish NSIS installer
-        working-directory: apps/desktop/client/shell
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: pnpm exec electron-builder --config electron-builder.lite.yml --win --publish always
-
-      # Windows ARM64 experimental installer — built separately with --publish never
-      # so it never collides with x64 Closure-Setup-${version}.exe or overwrites latest.yml.
-      - name: Build Windows ARM64 installer
+      - name: Build Windows x64 Lite NSIS installer + latest.yml
         working-directory: apps/desktop/client/shell
         shell: bash
-        run: pnpm exec electron-builder --config electron-builder.lite.yml --win nsis --arm64 -c.win.artifactName='${productName}-Setup-${version}-win-arm64.${ext}' --publish never
+        run: pnpm exec electron-builder --config electron-builder.lite.yml --win --publish never
 
-      # Portable (green) build — secondary artifact, no self-update.
-      - name: Build portable package
+      - name: Capture Windows x64 Lite installer & latest.yml
+        shell: bash
         env:
-          CLOSURE_OBSERVABILITY_BUILD_URL: ${{ (github.repository == 'AoharuCat/Closure' || github.repository == 'AoharuCat/Closure-private') && secrets.CLOSURE_OBSERVABILITY_BUILD_URL || '' }}
-          CLOSURE_OBSERVABILITY_INGEST_KEY: ${{ (github.repository == 'AoharuCat/Closure' || github.repository == 'AoharuCat/Closure-private') && secrets.CLOSURE_OBSERVABILITY_INGEST_KEY || '' }}
-        run: pnpm package:desktop:portable:lite
-
-      - name: Zip portable build
-        shell: pwsh
+          VERSION: ${{ needs.prepare.outputs.version }}
         run: |
-          $version = "${{ github.ref_name }}"
+          set -euo pipefail
+          mkdir -p release-out/windows-lite
+          cp "release/Closure-Setup-${VERSION}.exe" "release-out/windows-lite/"
+          cp "release/latest.yml" "release-out/windows-lite/"
+          test -s "release-out/windows-lite/Closure-Setup-${VERSION}.exe"
+          test -s "release-out/windows-lite/latest.yml"
+
+      - name: Build Windows Portable Lite package (x64)
+        working-directory: apps/desktop/client/shell
+        shell: bash
+        run: pnpm exec electron-builder --config electron-builder.portable.lite.yml --dir -c.publish=null --publish never
+
+      # Unstage win32-x64 local-embedding & notices before ARM64 build so ARM64 ships zero
+      # hollowed-out x64 embedding JS/WASM files or win32-x64 notices.
+      - name: Unstage win32-x64 local runtimes before ARM64 build
+        shell: bash
+        run: |
+          set -euo pipefail
+          CACHE_DIR="$(cygpath -w "${HOME}/.cache/closure-cloud-runtimes/lite-win32-x64")"
+          node scripts/prepare-local-runtimes.mjs --unstage --source "${CACHE_DIR}" --skip-research-engine
+          test ! -e apps/desktop/client/shell/resources/local-embedding
+
+      # Built with -c.publish=null so ARM64 never overwrites x64 latest.yml.
+      - name: Build Windows ARM64 Lite installer
+        working-directory: apps/desktop/client/shell
+        shell: bash
+        run: >-
+          pnpm exec electron-builder --config electron-builder.lite.yml
+          --win nsis --arm64
+          -c.win.artifactName='${productName}-Setup-${version}-win-arm64.${ext}'
+          -c.publish=null --publish never
+
+      - name: Zip portable build & verify Windows Lite artifacts
+        shell: pwsh
+        env:
+          VERSION: ${{ needs.prepare.outputs.version }}
+          TAG_NAME: ${{ needs.prepare.outputs.tag_name }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $version = $env:VERSION
+          $tagName = $env:TAG_NAME
+          $outDir = "release-out/windows-lite"
+          Copy-Item "release/Closure-Setup-$version-win-arm64.exe" "$outDir/" -Force
           $src = "release/portable-lite/win-unpacked"
           if (-not (Test-Path $src)) { throw "Portable output not found at $src" }
-          $zip = "release/Closure-portable-$version-win-x64.zip"
+          $zip = "$outDir/Closure-portable-$tagName-win-x64.zip"
           Compress-Archive -Path "$src/*" -DestinationPath $zip -Force
-          Write-Host "Created $zip"
+          $limit = [int64]$env:MAX_GITHUB_RELEASE_ASSET_BYTES
+          foreach ($f in @(
+            "$outDir/Closure-Setup-$version.exe",
+            "$outDir/Closure-Setup-$version-win-arm64.exe",
+            "$outDir/Closure-portable-$tagName-win-x64.zip",
+            "$outDir/latest.yml"
+          )) {
+            if (-not (Test-Path $f)) { throw "Missing artifact: $f" }
+            $size = (Get-Item $f).Length
+            if ($size -le 0) { throw "Empty artifact: $f" }
+            if ($size -ge $limit) { throw "Asset exceeds 2 GB GitHub limit ($size >= $limit): $f" }
+            Write-Host "[release-windows] OK $f ($size bytes)"
+          }
 
-      - name: Attach portable zip and ARM64 installer to release
-        uses: softprops/action-gh-release@v2
+      - name: Upload Windows Lite release artifacts
+        uses: actions/upload-artifact@v4
         with:
-          files: |
-            release/Closure-portable-*.zip
-            release/Closure-Setup-*-win-arm64.exe
-          draft: false
-          generate_release_notes: true
-          body: |
-            Closure ${{ github.ref_name }} 多平台安装包与首次运行指南。
+          name: release-windows-lite
+          path: release-out/windows-lite/*
+          if-no-files-found: error
+          retention-days: 14
 
-            ### 安装包选型指南（Lite vs. Full）
-
-            | 安装包 | 适用人群 | 说明 |
-            | :--- | :--- | :--- |
-            | **`Closure-Setup-*.exe`** *(Windows x64 Lite)* | **推荐大多数 Windows 用户** | 标准轻量安装器（含完整创作 IDE、60 张白盒风格卡、20 本流派手册、架空地图与生图工作台，支持应用内自动更新；模型服务启动后按需配置）。 |
-            | **`Closure-Full-Setup-*.exe`** *(Windows x64 Full)* | **离线 / 弱网 / 重度本地资料用户** | 全套离线模型安装包（随包内置本地语义嵌入、重排、本地小模型运行时与离线 MinerU PDF 权重，开箱即用；由完整离线构建附挂）。 |
-            | **`Closure-portable-*-win-x64.zip`** | **Windows 免安装便携版** | 解压即用，不写入系统安装表，不含应用内自动更新。 |
-            | **`*-win-arm64.exe` / `*-mac-*.{dmg,zip}` / `*-linux-*.{AppImage,deb}`** | **macOS · Linux · ARM64 用户** | **实验性构建**：已通过 CI 编译与主进程启动冒烟验证，尚未覆盖全量真机深度实测。 |
-
-            ### 首次安装与升级必读
-
-            - **Windows SmartScreen 提示**：当前安装包暂未附加商业代码签名证书。首次打开若提示「Windows 已保护你的电脑」，请点击 **「更多信息」→「仍要运行」**。
-            - **macOS 未签名打开方式与手动升级**：macOS 产物暂未签名公证。将 `Closure.app` 拖入 `/Applications` 后若提示「已损坏」或无法打开，请在终端执行 `xattr -cr /Applications/Closure.app`；代码签名落地前暂不支持应用内自动更新，升级新版本请手动下载最新 `.dmg` 或 `.zip` 覆盖安装。
-            - **Linux 安装与密钥库提示（AppImage / `.deb`）**：
-              - **AppImage**：赋予可执行权限后直接启动（`chmod +x Closure-*.AppImage && ./Closure-*.AppImage`）。Ubuntu 24.04+ 因 AppArmor 限制非特权用户命名空间（userns），推荐优先安装 `.deb`；若需运行 `.AppImage` 且遇到 `setuid_sandbox_host` 报错，可配置本地 AppArmor profile 或附加 `--no-sandbox` 启动。
-              - **Debian / Ubuntu `.deb`**：执行 `sudo apt install ./Closure-*-linux-amd64.deb`（ARM64 请换用 `-arm64.deb`）安装，系统会自动补齐依赖并注册桌面快捷方式。
-              - **安全密钥存储**：Closure 在 Linux 上通过 `libsecret-1-0` 对接系统密钥环（GNOME Keyring / KWallet）加密 API 密钥；在最小化桌面或无头环境中请先安装并解锁 `gnome-keyring`（或 `kwalletmanager`），否则无法安全持久化 API 密钥。
-            - **升级提示**：升级前请先备份作品与配置。
-            - **官网与完整更新日志**：[Closure 官方网站与指南](https://aoharucat.github.io/Closure/) · [完整更新日志（`CHANGELOG.md`）](https://github.com/AoharuCat/Closure/blob/${{ github.ref_name }}/CHANGELOG.md)
-
-            ---
-
-            Closure ${{ github.ref_name }} release packages, installation notes, and upgrade guidance.
-
-            ### Choosing Your Package (Lite vs. Full)
-
-            | Artifact | Best For | Notes |
-            | :--- | :--- | :--- |
-            | **`Closure-Setup-*.exe`** *(Windows x64 Lite)* | **Recommended for most Windows users** | Standard lightweight installer with the full Narrative IDE, 60 white-box style cards, 20 genre playbooks, World Atlas, Visual Studio, and in-app auto-update; configure models on demand after launch. |
-            | **`Closure-Full-Setup-*.exe`** *(Windows x64 Full)* | **Offline / air-gapped / heavy local PDF workflows** | Full offline model bundle shipping local embedding, reranker, local small-model runtime, and offline MinerU PDF weights out of the box (attached via maintainer offline release builds). |
-            | **`Closure-portable-*-win-x64.zip`** | **Portable Windows workflows** | Unzip and run directly without system installation; does not include in-app auto-update. |
-            | **`*-win-arm64.exe` / `*-mac-*.{dmg,zip}` / `*-linux-*.{AppImage,deb}`** | **macOS · Linux · ARM64 users** | **Experimental builds**: verified via CI compilation and Electron main-process startup smoke tests, pending comprehensive hardware testing. |
-
-            ### Installation & Upgrade Notes
-
-            - **Windows SmartScreen**: Installers are currently unsigned. If Windows SmartScreen appears on first launch, click **More info → Run anyway**.
-            - **macOS Gatekeeper & Manual Updates**: macOS builds are unsigned and unnotarized. After dragging `Closure.app` into `/Applications`, run `xattr -cr /Applications/Closure.app` in Terminal before opening; in-app auto-update is unavailable on macOS until code signing lands — download the latest `.dmg` or `.zip` manually to upgrade.
-            - **Linux Installation & Keyring Notes (AppImage / `.deb`)**:
-              - **AppImage**: Mark executable and launch directly (`chmod +x Closure-*.AppImage && ./Closure-*.AppImage`). On Ubuntu 24.04+ (AppArmor unprivileged userns restrictions), installing the `.deb` package is recommended; if you need to run `.AppImage` and encounter a `setuid_sandbox_host` error, configure a local AppArmor profile or launch with `--no-sandbox`.
-              - **Debian / Ubuntu `.deb`**: Install with `sudo apt install ./Closure-*-linux-amd64.deb` (use `-arm64.deb` on ARM64) to resolve dependencies and register desktop integration automatically.
-              - **Secure Secret Storage**: On Linux, Closure encrypts API keys through `libsecret-1-0` backed by GNOME Keyring or KWallet. On minimal desktops or headless sessions, install and unlock `gnome-keyring` (or `kwalletmanager`) so API keys can be persisted securely.
-            - **Upgrade Notes**: Back up your projects and configuration before upgrading.
-            - **Website & Full Changelog**: [Official Website & Guides](https://aoharucat.github.io/Closure/en/) · [Full Bilingual `CHANGELOG.md`](https://github.com/AoharuCat/Closure/blob/${{ github.ref_name }}/CHANGELOG.md)
-
-  # macOS 在单一 runner 上一次性打包 arm64 + x64 的 dmg + zip（zip 备妥 electron-updater
-  # mac 更新所需 feed 形态，latest-mac.yml 引用；target/arch 单源在 electron-builder.lite.yml）。
-  # 产物未签名（identity: null + 下方 CSC 自动发现关闭）——electron-updater 在 macOS
-  # 拒绝安装未签名构建，mac 更新链在签名落地前不可用（升级须手动下载），zip 只是
-  # feed 形态的必要非充分条件。两架构同次构建产出单份 latest-mac.yml。
-  release-macos:
-    runs-on: macos-latest
+  # Windows Full Offline x64 installer (local-llama + ONNX runtime + EmbeddingGemma 2 + GTE Reranker).
+  # Built with -c.publish=null --publish never so it NEVER touches latest.yml.
+  release-windows-full:
+    needs: [prepare, preflight]
+    if: >-
+      always() &&
+      (github.repository != 'AoharuCat/Closure-private' || (github.event_name == 'workflow_dispatch' && inputs.allow_private_run == true)) &&
+      needs.prepare.outputs.run_allowed == 'true' &&
+      needs.prepare.outputs.include_windows_full == 'true' &&
+      (needs.preflight.result == 'success' || needs.preflight.result == 'skipped')
+    runs-on: windows-latest
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
 
@@ -176,10 +375,111 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
-      # Do NOT run unconditional `pnpm rebuild -r better-sqlite3` on macos-latest (arm64):
-      # compiling a host-arch build/Release/better_sqlite3.node would poison cross-built
-      # mac-x64 bundles. better-sqlite3 13+ ships N-API prebuilds for both darwin-arm64
-      # and darwin-x64; verify both exist and ensure build/Release is absent.
+      - name: Rebuild native modules (better-sqlite3)
+        run: pnpm rebuild -r better-sqlite3
+
+      - name: Inject release version
+        shell: bash
+        env:
+          VERSION: ${{ needs.prepare.outputs.version }}
+        run: node scripts/set-version.mjs "${VERSION}"
+
+      - name: Build offline visual dictionary
+        shell: bash
+        run: |
+          node scripts/build-visual-dictionary.mjs --offline-only
+          test -s apps/desktop/client/shell/resources/visual-kb/visual-dictionary.sqlite
+
+      - name: Cache Windows Full upstream runtime & model assets
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/closure-cloud-runtimes/full-win32-x64
+          key: closure-runtime-full-win32-x64-${{ needs.prepare.outputs.full_manifest_hash }}
+          restore-keys: |
+            closure-runtime-full-win32-x64-
+
+      - name: Fetch, SHA-256 verify & stage Windows Full offline bundle
+        shell: bash
+        env:
+          CLOSURE_SKIP_MINERU: '1'
+        run: |
+          set -euo pipefail
+          CACHE_DIR="$(cygpath -w "${HOME}/.cache/closure-cloud-runtimes/full-win32-x64")"
+          node scripts/fetch-full-runtime-assets.mjs --mode full --output "${CACHE_DIR}"
+          node scripts/prepare-local-runtimes.mjs --stage --mode full --source "${CACHE_DIR}" --skip-mineru --skip-research-engine --force
+          pnpm --filter @closure/desktop-shell check:full-resources
+
+      - name: Build renderer + main
+        env:
+          CLOSURE_OBSERVABILITY_BUILD_URL: ${{ (github.repository == 'AoharuCat/Closure' || github.repository == 'AoharuCat/Closure-private') && secrets.CLOSURE_OBSERVABILITY_BUILD_URL || '' }}
+          CLOSURE_OBSERVABILITY_INGEST_KEY: ${{ (github.repository == 'AoharuCat/Closure' || github.repository == 'AoharuCat/Closure-private') && secrets.CLOSURE_OBSERVABILITY_INGEST_KEY || '' }}
+        run: pnpm --filter @closure/desktop-shell build
+
+      - name: Build Windows Full x64 NSIS installer (isolated from latest.yml)
+        working-directory: apps/desktop/client/shell
+        shell: bash
+        run: >-
+          pnpm exec electron-builder --config electron-builder.yml
+          --win --x64
+          -c.publish=null --publish never
+
+      - name: Verify Full installer exists & is strictly under 2 GB GitHub Release limit
+        shell: pwsh
+        env:
+          VERSION: ${{ needs.prepare.outputs.version }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $version = $env:VERSION
+          $src = "release/Closure-Full-Setup-$version.exe"
+          if (-not (Test-Path $src)) { throw "Missing Full installer: $src" }
+          $size = (Get-Item $src).Length
+          $limit = [int64]$env:MAX_GITHUB_RELEASE_ASSET_BYTES
+          $gib = [math]::Round($size / 1GB, 3)
+          Write-Host "[release-windows-full] $src = $size bytes ($gib GiB, limit=$limit bytes)"
+          if ($size -le 0) { throw "Empty Full installer: $src" }
+          if ($size -ge $limit) {
+            throw "FAIL-CLOSED: Closure-Full-Setup-$version.exe ($size bytes / $gib GiB) exceeds GitHub Release single-asset limit ($limit bytes)!"
+          }
+          $outDir = "release-out/windows-full"
+          New-Item -ItemType Directory -Force -Path $outDir | Out-Null
+          Copy-Item $src "$outDir/" -Force
+          if (Test-Path "$outDir/latest.yml") { throw "FATAL: Full artifact bundle must never contain latest.yml" }
+
+      - name: Upload Windows Full release artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-windows-full
+          path: release-out/windows-full/Closure-Full-Setup-*.exe
+          if-no-files-found: error
+          retention-days: 14
+
+  # macOS Lite (arm64 + x64 dmg + zip + latest-mac.yml).
+  release-macos:
+    needs: [prepare, preflight]
+    if: >-
+      always() &&
+      (github.repository != 'AoharuCat/Closure-private' || (github.event_name == 'workflow_dispatch' && inputs.allow_private_run == true)) &&
+      needs.prepare.outputs.run_allowed == 'true' &&
+      needs.prepare.outputs.include_macos == 'true' &&
+      (needs.preflight.result == 'success' || needs.preflight.result == 'skipped')
+    runs-on: macos-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      # Keep darwin-arm64 and darwin-x64 N-API prebuilds intact; remove host build/Release.
       - name: Verify better-sqlite3 N-API prebuilds (arm64 + x64)
         shell: bash
         run: |
@@ -188,12 +488,11 @@ jobs:
           test -s "${PREBUILDS_DIR}/darwin-x64.node"
           rm -rf apps/desktop/client/shell/node_modules/better-sqlite3/build/Release
 
-      - name: Inject version from tag
+      - name: Inject release version
         shell: bash
-        run: |
-          VERSION="${GITHUB_REF_NAME#v}"
-          echo "Releasing version $VERSION"
-          node scripts/set-version.mjs "$VERSION"
+        env:
+          VERSION: ${{ needs.prepare.outputs.version }}
+        run: node scripts/set-version.mjs "${VERSION}"
 
       - name: Build offline visual dictionary
         shell: bash
@@ -207,36 +506,66 @@ jobs:
           CLOSURE_OBSERVABILITY_INGEST_KEY: ${{ (github.repository == 'AoharuCat/Closure' || github.repository == 'AoharuCat/Closure-private') && secrets.CLOSURE_OBSERVABILITY_INGEST_KEY || '' }}
         run: pnpm --filter @closure/desktop-shell build
 
-      # Conditional code signing: if MAC_CSC_LINK is configured, pass CSC_LINK/CSC_KEY_PASSWORD
-      # to sign with Hardened Runtime + build/entitlements.mac*.plist; otherwise explicitly
-      # disable discovery and set mac.identity=null for unsigned dmg/zip artifacts.
-      - name: Build & publish macOS app
+      - name: Build macOS app (arm64 + x64)
         working-directory: apps/desktop/client/shell
         shell: bash
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           MAC_CSC_LINK: ${{ secrets.MAC_CSC_LINK }}
           MAC_CSC_KEY_PASSWORD: ${{ secrets.MAC_CSC_KEY_PASSWORD }}
         run: |
           if [ -n "${MAC_CSC_LINK:-}" ]; then
             export CSC_LINK="${MAC_CSC_LINK}"
             export CSC_KEY_PASSWORD="${MAC_CSC_KEY_PASSWORD:-}"
-            pnpm exec electron-builder --config electron-builder.lite.yml --mac --publish always
+            pnpm exec electron-builder --config electron-builder.lite.yml --mac --publish never
           else
             export CSC_IDENTITY_AUTO_DISCOVERY=false
-            pnpm exec electron-builder --config electron-builder.lite.yml --mac -c.mac.identity=null --publish always
+            pnpm exec electron-builder --config electron-builder.lite.yml --mac -c.mac.identity=null --publish never
           fi
 
-      - name: Verify packaged macOS .app bundles (arm64 + x64)
+      - name: Verify packaged macOS .app bundles & release artifacts
         shell: bash
+        env:
+          VERSION: ${{ needs.prepare.outputs.version }}
         run: |
+          set -euo pipefail
           node scripts/verify-mac-app-bundle.mjs --app-dir release/mac-arm64 --arch arm64
           node scripts/verify-mac-app-bundle.mjs --app-dir release/mac --arch x64
+          LIMIT="${MAX_GITHUB_RELEASE_ASSET_BYTES}"
+          mkdir -p release-out/macos-lite
+          for artifact in \
+            "release/Closure-${VERSION}-mac-arm64.dmg" \
+            "release/Closure-${VERSION}-mac-arm64.zip" \
+            "release/Closure-${VERSION}-mac-x64.dmg" \
+            "release/Closure-${VERSION}-mac-x64.zip" \
+            "release/latest-mac.yml"; do
+            test -s "${artifact}" || { echo "[release-macos] FAIL: missing ${artifact}"; exit 1; }
+            SIZE="$(stat -f%z "${artifact}")"
+            if [ "${SIZE}" -ge "${LIMIT}" ]; then
+              echo "[release-macos] FAIL: ${artifact} (${SIZE} bytes) exceeds limit ${LIMIT}"
+              exit 1
+            fi
+            cp "${artifact}" release-out/macos-lite/
+          done
 
-  # Linux 在 x64 runner 上同时打包 AppImage 与 .deb（x64 + arm64 单源在
-  # electron-builder.lite.yml，arm64 产物为理论级——预编译原料在位、无真机验证）。
+      - name: Upload macOS Lite release artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-macos-lite
+          path: release-out/macos-lite/*
+          if-no-files-found: error
+          retention-days: 14
+
+  # Linux Lite (x64 + arm64 AppImage + deb + latest-linux.yml).
   release-linux:
+    needs: [prepare, preflight]
+    if: >-
+      always() &&
+      (github.repository != 'AoharuCat/Closure-private' || (github.event_name == 'workflow_dispatch' && inputs.allow_private_run == true)) &&
+      needs.prepare.outputs.run_allowed == 'true' &&
+      needs.prepare.outputs.include_linux == 'true' &&
+      (needs.preflight.result == 'success' || needs.preflight.result == 'skipped')
     runs-on: ubuntu-latest
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
 
@@ -258,17 +587,14 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
-      # See windows job: rebuild the native binding so a warm pnpm cache can't
-      # ship a better-sqlite3 without its compiled .node file.
       - name: Rebuild native modules (better-sqlite3)
         run: pnpm rebuild -r better-sqlite3
 
-      - name: Inject version from tag
+      - name: Inject release version
         shell: bash
-        run: |
-          VERSION="${GITHUB_REF_NAME#v}"
-          echo "Releasing version $VERSION"
-          node scripts/set-version.mjs "$VERSION"
+        env:
+          VERSION: ${{ needs.prepare.outputs.version }}
+        run: node scripts/set-version.mjs "${VERSION}"
 
       - name: Build offline visual dictionary
         shell: bash
@@ -282,17 +608,19 @@ jobs:
           CLOSURE_OBSERVABILITY_INGEST_KEY: ${{ (github.repository == 'AoharuCat/Closure' || github.repository == 'AoharuCat/Closure-private') && secrets.CLOSURE_OBSERVABILITY_INGEST_KEY || '' }}
         run: pnpm --filter @closure/desktop-shell build
 
-      - name: Build & publish Linux AppImage and deb
+      - name: Build Linux AppImage and deb (x64 + arm64)
         working-directory: apps/desktop/client/shell
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: pnpm exec electron-builder --config electron-builder.lite.yml --linux --publish always
-
-      - name: Verify Linux release artifacts & zero foreign binaries
         shell: bash
+        run: pnpm exec electron-builder --config electron-builder.lite.yml --linux --publish never
+
+      - name: Verify Linux release artifacts, sqlite-vec & zero foreign binaries
+        shell: bash
+        env:
+          VERSION: ${{ needs.prepare.outputs.version }}
         run: |
           set -euo pipefail
-          VERSION="${GITHUB_REF_NAME#v}"
+          LIMIT="${MAX_GITHUB_RELEASE_ASSET_BYTES}"
+          mkdir -p release-out/linux-lite
           for artifact in \
             "release/Closure-${VERSION}-linux-x86_64.AppImage" \
             "release/Closure-${VERSION}-linux-arm64.AppImage" \
@@ -300,6 +628,12 @@ jobs:
             "release/Closure-${VERSION}-linux-arm64.deb" \
             "release/latest-linux.yml"; do
             test -s "${artifact}" || { echo "[release-linux] FAIL: missing or empty artifact ${artifact}"; exit 1; }
+            SIZE="$(stat -c%s "${artifact}")"
+            if [ "${SIZE}" -ge "${LIMIT}" ]; then
+              echo "[release-linux] FAIL: ${artifact} (${SIZE} bytes) exceeds limit ${LIMIT}"
+              exit 1
+            fi
+            cp "${artifact}" release-out/linux-lite/
           done
           dpkg-deb --info "release/Closure-${VERSION}-linux-amd64.deb" | grep -q 'libsecret-1-0'
           for unpacked in release/linux-unpacked release/linux-arm64-unpacked; do
@@ -315,3 +649,182 @@ jobs:
           test -s "release/linux-unpacked/resources/app.asar.unpacked/node_modules/@photostructure/sqlite-vec/dist/linux-x64/vec0.so"
           test -s "release/linux-arm64-unpacked/resources/app.asar.unpacked/node_modules/@photostructure/sqlite-vec/dist/linux-arm64/vec0.so"
           echo "[release-linux] PASS: Linux AppImage + deb artifacts and zero-foreign-binary checks succeeded."
+
+      - name: Upload Linux Lite release artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-linux-lite
+          path: release-out/linux-lite/*
+          if-no-files-found: error
+          retention-days: 14
+
+  # Atomic aggregation, SHA256SUMS.txt generation, integrity/size check, and publication.
+  # Least-privilege: ONLY this job receives contents: write.
+  publish-release:
+    permissions:
+      contents: write
+    needs:
+      - prepare
+      - preflight
+      - release-windows
+      - release-windows-full
+      - release-macos
+      - release-linux
+    if: >-
+      always() &&
+      needs.prepare.outputs.run_allowed == 'true' &&
+      (needs.preflight.result == 'success' || needs.preflight.result == 'skipped') &&
+      !contains(needs.*.result, 'failure') &&
+      !contains(needs.*.result, 'cancelled') &&
+      (
+        needs.release-windows.result == 'success' ||
+        needs.release-windows-full.result == 'success' ||
+        needs.release-macos.result == 'success' ||
+        needs.release-linux.result == 'success'
+      )
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Download all platform release artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: release-staging
+          pattern: release-*
+          merge-multiple: true
+
+      - name: Verify complete artifact matrix, size caps & generate SHA256SUMS.txt
+        shell: bash
+        env:
+          VERSION: ${{ needs.prepare.outputs.version }}
+          TAG_NAME: ${{ needs.prepare.outputs.tag_name }}
+          INC_WIN_LITE: ${{ needs.prepare.outputs.include_windows_lite }}
+          INC_WIN_FULL: ${{ needs.prepare.outputs.include_windows_full }}
+          INC_MACOS: ${{ needs.prepare.outputs.include_macos }}
+          INC_LINUX: ${{ needs.prepare.outputs.include_linux }}
+        run: |
+          set -euo pipefail
+          cd release-staging
+          EXPECTED=()
+          if [ "${INC_WIN_LITE}" = "true" ]; then
+            EXPECTED+=(
+              "Closure-Setup-${VERSION}.exe"
+              "Closure-Setup-${VERSION}-win-arm64.exe"
+              "Closure-portable-${TAG_NAME}-win-x64.zip"
+              "latest.yml"
+            )
+          fi
+          if [ "${INC_WIN_FULL}" = "true" ]; then
+            EXPECTED+=("Closure-Full-Setup-${VERSION}.exe")
+          fi
+          if [ "${INC_MACOS}" = "true" ]; then
+            EXPECTED+=(
+              "Closure-${VERSION}-mac-arm64.dmg"
+              "Closure-${VERSION}-mac-arm64.zip"
+              "Closure-${VERSION}-mac-x64.dmg"
+              "Closure-${VERSION}-mac-x64.zip"
+              "latest-mac.yml"
+            )
+          fi
+          if [ "${INC_LINUX}" = "true" ]; then
+            EXPECTED+=(
+              "Closure-${VERSION}-linux-x86_64.AppImage"
+              "Closure-${VERSION}-linux-arm64.AppImage"
+              "Closure-${VERSION}-linux-amd64.deb"
+              "Closure-${VERSION}-linux-arm64.deb"
+              "latest-linux.yml"
+            )
+          fi
+
+          LIMIT="${MAX_GITHUB_RELEASE_ASSET_BYTES}"
+          for asset in "${EXPECTED[@]}"; do
+            test -s "${asset}" || { echo "[publish-release] FAIL: missing expected asset ${asset}"; exit 1; }
+            SIZE="$(stat -c%s "${asset}")"
+            if [ "${SIZE}" -ge "${LIMIT}" ]; then
+              echo "[publish-release] FAIL: ${asset} (${SIZE} bytes) exceeds 2 GB limit (${LIMIT})"
+              exit 1
+            fi
+          done
+
+          if [ -f "latest.yml" ] && grep -q "Closure-Full-Setup" latest.yml; then
+            echo "[publish-release] FAIL: latest.yml must reference Lite Closure-Setup, never Closure-Full-Setup"
+            exit 1
+          fi
+
+          find . -maxdepth 1 -type f ! -name 'SHA256SUMS.txt' -printf '%f\n' | LC_ALL=C sort | xargs -r -d '\n' sha256sum > SHA256SUMS.txt
+          echo "[publish-release] Generated SHA256SUMS.txt:"
+          cat SHA256SUMS.txt
+
+      - name: Upload SHA256SUMS.txt artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-sha256sums
+          path: release-staging/SHA256SUMS.txt
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Publish GitHub Release atomically
+        if: needs.prepare.outputs.publish_mode != 'artifact-only'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ needs.prepare.outputs.tag_name }}
+          name: ${{ needs.prepare.outputs.tag_name }}
+          target_commitish: ${{ github.sha }}
+          draft: ${{ needs.prepare.outputs.publish_mode == 'draft' }}
+          prerelease: ${{ needs.prepare.outputs.publish_mode == 'prerelease' }}
+          generate_release_notes: true
+          files: release-staging/*
+          body: |
+            Closure ${{ needs.prepare.outputs.tag_name }} 多平台安装包与首次运行指南（全量云端构建 + `SHA256SUMS.txt` 校验清单）。
+
+            ### 安装包选型指南（Lite vs. Full）
+
+            | 安装包 | 适用人群 | 说明 |
+            | :--- | :--- | :--- |
+            | **`Closure-Setup-*.exe`** *(Windows x64 Lite)* | **推荐大多数 Windows 用户** | 标准轻量安装器（含完整创作 IDE、60 张白盒风格卡、20 本流派手册、架空地图、生图工作台与 `llama-server` / ONNX 轻量运行时，支持应用内自动更新；大模型权重按需下载）。 |
+            | **`Closure-Full-Setup-*.exe`** *(Windows x64 Full)* | **离线 / 弱网 / 开箱即用本地向量检索用户** | 离线语义模型安装包（云端直连官方上游并逐文件 SHA-256 校验打包，开箱内置 `llama-server`、ONNX 运行时、`EmbeddingGemma 2` 本地语义嵌入与 `GTE` 多语言重排模型；PDF/OCR 可直接选用系统原生 OCR、MinerU 托管 API 或自建 MinerU 服务）。 |
+            | **`Closure-portable-*-win-x64.zip`** | **Windows 免安装便携版** | 解压即用，不写入系统安装表，不含应用内自动更新。 |
+            | **`*-win-arm64.exe` / `*-mac-*.{dmg,zip}` / `*-linux-*.{AppImage,deb}`** | **macOS · Linux · ARM64 用户** | **实验性构建**：已通过 CI 编译与打包校验，尚未覆盖全量真机深度实测。 |
+
+            ### 首次安装与升级必读
+
+            - **完整性核验**：所有产物的 SHA-256 校验值均随本次发布附于 `SHA256SUMS.txt`。
+            - **Windows SmartScreen 提示**：当前安装包暂未附加商业代码签名证书。首次打开若提示「Windows 已保护你的电脑」，请点击 **「更多信息」→「仍要运行」**。
+            - **macOS 未签名打开方式与手动升级**：macOS 产物暂未签名公证。将 `Closure.app` 拖入 `/Applications` 后若提示「已损坏」或无法打开，请在终端执行 `xattr -cr /Applications/Closure.app`；代码签名落地前暂不支持应用内自动更新，升级新版本请手动下载最新 `.dmg` 或 `.zip` 覆盖安装。
+            - **Linux 安装与密钥库提示（AppImage / `.deb`）**：
+              - **AppImage**：赋予可执行权限后直接启动（`chmod +x Closure-*.AppImage && ./Closure-*.AppImage`）。Ubuntu 24.04+ 因 AppArmor 限制非特权用户命名空间（userns），推荐优先安装 `.deb`；若需运行 `.AppImage` 且遇到 `setuid_sandbox_host` 报错，可配置本地 AppArmor profile 或附加 `--no-sandbox` 启动。
+              - **Debian / Ubuntu `.deb`**：执行 `sudo apt install ./Closure-*-linux-amd64.deb`（ARM64 请换用 `-arm64.deb`）安装，系统会自动补齐依赖并注册桌面快捷方式。
+              - **安全密钥存储**：Closure 在 Linux 上通过 `libsecret-1-0` 对接系统密钥环（GNOME Keyring / KWallet）加密 API 密钥；在最小化桌面或无头环境中请先安装并解锁 `gnome-keyring`（或 `kwalletmanager`），否则无法安全持久化 API 密钥。
+            - **升级提示**：升级前请先备份作品与配置。
+            - **官网与完整更新日志**：[Closure 官方网站与指南](https://aoharucat.github.io/Closure/) · [完整更新日志（`CHANGELOG.md`）](https://github.com/${{ github.repository }}/blob/${{ needs.prepare.outputs.tag_name }}/CHANGELOG.md)
+
+            ---
+
+            Closure ${{ needs.prepare.outputs.tag_name }} multi-platform release packages, installation notes, and upgrade guidance (100% cloud-built with `SHA256SUMS.txt`).
+
+            ### Choosing Your Package (Lite vs. Full)
+
+            | Artifact | Best For | Notes |
+            | :--- | :--- | :--- |
+            | **`Closure-Setup-*.exe`** *(Windows x64 Lite)* | **Recommended for most Windows users** | Standard lightweight installer with the full Narrative IDE, 60 white-box style cards, 20 genre playbooks, World Atlas, Visual Studio, `llama-server` + ONNX runtime, and in-app auto-update; download model weights on demand. |
+            | **`Closure-Full-Setup-*.exe`** *(Windows x64 Full)* | **Offline / air-gapped / out-of-the-box local semantic retrieval** | Offline semantic model bundle fetched directly from official upstream sources with strict per-file SHA-256 verification (`llama-server`, ONNX Runtime, `EmbeddingGemma 2`, and `GTE` multilingual reranker bundled out of the box; PDF/OCR uses built-in OS Native OCR, MinerU Hosted API, or self-hosted MinerU). |
+            | **`Closure-portable-*-win-x64.zip`** | **Portable Windows workflows** | Unzip and run directly without system installation; does not include in-app auto-update. |
+            | **`*-win-arm64.exe` / `*-mac-*.{dmg,zip}` / `*-linux-*.{AppImage,deb}`** | **macOS · Linux · ARM64 users** | **Experimental builds**: verified via CI compilation and packaging checks, pending comprehensive hardware testing. |
+
+            ### Installation & Upgrade Notes
+
+            - **Checksum Verification**: Verify downloaded installers against the attached `SHA256SUMS.txt`.
+            - **Windows SmartScreen**: Installers are currently unsigned. If Windows SmartScreen appears on first launch, click **More info → Run anyway**.
+            - **macOS Gatekeeper & Manual Updates**: macOS builds are unsigned and unnotarized. After dragging `Closure.app` into `/Applications`, run `xattr -cr /Applications/Closure.app` in Terminal before opening; in-app auto-update is unavailable on macOS until code signing lands — download the latest `.dmg` or `.zip` manually to upgrade.
+            - **Linux Installation & Keyring Notes (AppImage / `.deb`)**:
+              - **AppImage**: Mark executable and launch directly (`chmod +x Closure-*.AppImage && ./Closure-*.AppImage`). On Ubuntu 24.04+ (AppArmor unprivileged userns restrictions), installing the `.deb` package is recommended; if you need to run `.AppImage` and encounter a `setuid_sandbox_host` error, configure a local AppArmor profile or launch with `--no-sandbox`.
+              - **Debian / Ubuntu `.deb`**: Install with `sudo apt install ./Closure-*-linux-amd64.deb` (use `-arm64.deb` on ARM64) to resolve dependencies and register desktop integration automatically.
+              - **Secure Secret Storage**: On Linux, Closure encrypts API keys through `libsecret-1-0` backed by GNOME Keyring or KWallet. On minimal desktops or headless sessions, install and unlock `gnome-keyring` (or `kwalletmanager`) so API keys can be persisted securely.
+            - **Upgrade Notes**: Back up your projects and configuration before upgrading.
+            - **Website & Full Changelog**: [Official Website & Guides](https://aoharucat.github.io/Closure/en/) · [Full Bilingual `CHANGELOG.md`](https://github.com/${{ github.repository }}/blob/${{ needs.prepare.outputs.tag_name }}/CHANGELOG.md)
+
+      - name: Summary for artifact-only mode
+        if: needs.prepare.outputs.publish_mode == 'artifact-only'
+        shell: bash
+        run: |
+          echo "[publish-release] publish_mode=artifact-only: skipped GitHub Release creation; verified artifacts are attached to this workflow run."
+          ls -lh release-staging/

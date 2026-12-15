@@ -32,7 +32,6 @@ import {
 import {
   analyzeProjectDeleteImpact,
   applyProjectDeleteCascade,
-  chapterRollbackPolicySchema,
   deleteImpactRefSchema,
   deleteTargetSchema,
   extractAtlasHistoryEpisodeIds,
@@ -55,6 +54,11 @@ import {
   deleteSwipesForChapter,
   getExistingChapterSwipesRelativePath,
 } from '../fs/chapterSwipesStore';
+import {
+  deleteReassignmentsSchema,
+  extendedChapterDeletePolicySchema,
+  type ExtendedChapterDeletePolicy,
+} from './safeDeleteSchemas';
 import { invalidateParsedProjectDocumentCache, loadProject, saveProject } from '../sync';
 import { getDb } from '../db';
 import { reindexAssetCards } from '../db/assetCardsIndexer';
@@ -149,20 +153,11 @@ export const SAFE_DELETE_IPC_CHANNELS = {
   restoreTrash: 'delete:restore-trash',
 } as const;
 
-export const extendedChapterDeletePolicySchema = z.union([
-  chapterRollbackPolicySchema,
-  z.enum(['renumber_shift', 'preserve_gap_freeze']),
-]);
-export type ExtendedChapterDeletePolicy = z.infer<typeof extendedChapterDeletePolicySchema>;
-
-export const deleteReassignmentsSchema = z
-  .object({
-    fallbackPhaseId: z.string().min(1).optional(),
-    fallbackLocationId: z.string().min(1).optional(),
-    fallbackLineId: z.string().min(1).optional(),
-    fallbackChapterId: z.string().min(1).optional(),
-  })
-  .strict();
+export {
+  deleteReassignmentsSchema,
+  extendedChapterDeletePolicySchema,
+  type ExtendedChapterDeletePolicy,
+};
 
 export const previewDeleteImpactInputSchema = z.object({
   projectPath: z.string().min(1),
@@ -2069,6 +2064,7 @@ function tryReplayLaterCustomTableDeltas(input: {
     const replayRes = applyCustomTableMutation(workingDef, workingRows, parsedOps, {
       dryRun: true,
       allowDebt: false,
+      mutationPolicy: 'strict',
       storyTime: Number(later.story_time),
       ...(typeof later.episode_id === 'string' && later.episode_id
         ? { episodeId: later.episode_id }
@@ -2079,7 +2075,7 @@ function tryReplayLaterCustomTableDeltas(input: {
         ? { createdAt: later.created_at }
         : {}),
     });
-    if (!replayRes.ok) return null;
+    if (!replayRes.ok || (replayRes.rejectedOps?.length ?? 0) > 0) return null;
 
     const nextDef: CustomWorldTableDef = {
       ...replayRes.def,

@@ -315,7 +315,10 @@ describe('Wave 19B-2 Lane 2: L0 Radar, L2 Atomic Tools, Path B/C Read Unificatio
     expect(recordCode).not.toContain('chapterId');
     expect(hindsightBlock).toContain('readContext: ctx.readContext');
     // Strict sessionTrack && targetTrack dual-track clamp prevents caller chapterId self-escalation
-    expect(hindsightBlock).toContain('sessionAllowAdult && targetAllowAdult');
+    expect(hindsightBlock).toContain('allowFor() && (!chapterId || allowFor(chapterId))');
+    expect(hindsightBlock).toContain(
+      'doesEffectiveRatingTrackAllowAdult(shadowReg.effectiveRatingTrack)',
+    );
   });
 
   // ── Phase 3: Bug F Fixes, Path B/C Read Unification, Session State & Hazard #8 ──

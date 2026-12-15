@@ -11,6 +11,7 @@ import {
 } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { resolveTestSharpEsmEntry } from './helpers/syntheticSharpResources';
 
 const fixtures = fileURLToPath(new URL('./fixtures/image-producer/', import.meta.url));
 const native = JSON.parse(readFileSync(path.join(fixtures, 'native.json'), 'utf8')) as {
@@ -75,7 +76,7 @@ export function imageTestSharpEntry(): string {
         if (up === dir) break;
         dir = up;
       }
-      if (!workspaceSharp) throw new Error('TEST native Sharp fixture unavailable');
+      if (!workspaceSharp) return resolveTestSharpEsmEntry();
       const shimDir = path.join(imageTestRoot(), 'sharp-shim');
       mkdirSync(shimDir, { recursive: true });
       const shimEntry = path.join(shimDir, 'index.mjs');

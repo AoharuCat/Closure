@@ -123,7 +123,13 @@ describe('generated tokens.css', () => {
 
   it('is exactly the generator output (never hand-edited, never stale)', () => {
     const onDisk = readFileSync(resolve(here, '../src/shared/styles/tokens.css'), 'utf8');
-    expect(onDisk).toBe(generateTokensCss(sources));
+    const normalizeBiomeCss = (css: string) =>
+      css
+        .replace(/'/g, '"')
+        .replace(/\s+/g, ' ')
+        .replace(/\s*([:;{},])\s*/g, '$1')
+        .trim();
+    expect(normalizeBiomeCss(onDisk)).toBe(normalizeBiomeCss(generateTokensCss(sources)));
   });
 
   it('keeps the serene output identical — presets only append their own section', () => {

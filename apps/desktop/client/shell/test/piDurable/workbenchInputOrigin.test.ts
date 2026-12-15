@@ -4,12 +4,16 @@ import {
 } from '../../main/runtime/piDurable/nativeOriginalRequestWitness';
 // Audited proof adapter: SQLite memory only; no App, provider, process or source access.
 import { afterEach, expect, it, vi } from 'vitest';
-vi.mock('../../main/db/index', () => ({
-  closeDb: () => undefined,
-  getDb: () => {
-    throw new Error('unexpected machine DB use');
-  },
-}));
+vi.mock('../../main/db/index', async (original) => {
+  const actual = await original<typeof import('../../main/db/index')>();
+  return {
+    ...actual,
+    closeDb: () => undefined,
+    getDb: () => {
+      throw new Error('unexpected machine DB use');
+    },
+  };
+});
 import { BetterSqliteAdapter } from '../../main/runtime/piDurable/sqliteAdapter';
 import { applyClosurePiHostSchema } from '../../main/runtime/piDurable/hostSchema';
 import {

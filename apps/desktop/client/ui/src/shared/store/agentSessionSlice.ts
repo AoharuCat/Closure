@@ -123,6 +123,7 @@ import {
 import {
   clearBackgroundToastThrottle,
   makeSessionInputDraftKey,
+  migrateLocalDraftSlotToSession,
   omitSessionInputDraft,
   omitSessionInputDraftsForProject,
   omitSessionInputDraftsForSession,
@@ -2883,6 +2884,9 @@ export const createAgentSessionSlice: StateCreator<Deps, [], [], AgentSessionSli
       });
       const promise = (async () => {
         try {
+          const opts = state.agentSessionBoundChapterId
+            ? { trackScope: draftTrackScope, boundChapterId: state.agentSessionBoundChapterId }
+            : { trackScope: draftTrackScope };
           const sessionId =
             candidate?.sessionId ??
             (
@@ -2892,12 +2896,7 @@ export const createAgentSessionSlice: StateCreator<Deps, [], [], AgentSessionSli
                 state.agentBehaviorMode,
                 state.agentParticipationGear,
                 state.agentCreationMode,
-                {
-                  trackScope: draftTrackScope,
-                  ...(state.agentSessionBoundChapterId
-                    ? { boundChapterId: state.agentSessionBoundChapterId }
-                    : {}),
-                },
+                opts,
               )
             ).id;
           if (!current()) return;
@@ -2946,12 +2945,13 @@ export const createAgentSessionSlice: StateCreator<Deps, [], [], AgentSessionSli
           rememberSessionProject(sessionId, projectPath);
           rememberSessionMode(sessionId, state.agentMode);
           localDraftCandidate = null;
-          set({
+          set((s) => ({
             agentSessionId: sessionId,
             draftSession: false,
             workbenchDraftSessionPending: false,
             workbenchDraftCreateRequest: { sessionId, requestId: ++localDraftRequestId },
-          });
+            ...migrateLocalDraftSlotToSession(s, projectPath, sessionId),
+          }));
           void get().loadAgentSessions();
         } catch {
           if (current())

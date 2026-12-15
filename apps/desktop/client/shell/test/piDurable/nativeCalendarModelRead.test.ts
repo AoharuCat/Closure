@@ -712,7 +712,11 @@ async function modelReadRecovery() {
   });
   function turn(name: 'migrate' | 'recover') {
     if (tearingDown) throw new Error('TEST cannot start another turn during teardown');
-    const session = runtime.createSession({ agentName: 'writer', projectPath: current.root });
+    const session = runtime.createSession({
+      agentName: 'writer',
+      projectPath: current.root,
+      mode: 'discussion',
+    });
     sessions.add(session.id);
     const abort = new AbortController();
     controllers.add(abort);

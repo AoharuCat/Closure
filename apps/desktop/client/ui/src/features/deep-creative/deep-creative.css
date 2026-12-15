@@ -315,7 +315,6 @@
 .di-disposition-secondary-row,
 .di-contradiction-card__note-row,
 .di-contradiction-card__head,
-.di-divergence-card__head,
 .di-read-topbar,
 .di-read-page-jumper,
 .di-read-action-bar,
@@ -1217,6 +1216,146 @@ html[data-motion="reduced"] .di-dag-node--blocked:hover {
   box-shadow: var(--elevation-2);
 }
 
+.di-divergence-card {
+  min-width: 0;
+  border-left-color: var(--border-subtle);
+  transition:
+    border-color var(--duration-faster) var(--curve-easy-ease),
+    background-color var(--duration-faster) var(--curve-easy-ease);
+}
+
+.di-divergence-card.is-selected {
+  border-color: var(--accent);
+  border-left-color: var(--accent-strong);
+  background: color-mix(in srgb, var(--accent-soft) 45%, var(--card-bg));
+}
+
+.di-divergence-card.is-ruled {
+  border-color: color-mix(in srgb, var(--success) 45%, var(--card-border));
+  border-left-color: var(--success);
+  background: color-mix(in srgb, var(--diff-add-bg) 35%, var(--card-bg));
+}
+
+.di-divergence-card__head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--space-xs);
+  min-width: 0;
+}
+
+.di-divergence-card__checkbox {
+  flex: 1 1 180px;
+  min-width: 0;
+}
+
+.di-divergence-card__checkbox .fui-Checkbox__label {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.di-divergence-card__badges {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-2xs);
+  flex-shrink: 0;
+}
+
+.di-divergence-card__summary {
+  margin: 0;
+  font-size: var(--text-sm);
+  line-height: 1.55;
+  color: var(--on-surface-variant);
+  overflow-wrap: anywhere;
+}
+
+.di-divergence-note.fui-Textarea {
+  width: 100%;
+  min-width: 0;
+}
+
+.di-divergence-footer {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xs);
+  min-width: 0;
+}
+
+.di-divergence-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--space-xs) var(--space-sm);
+  min-width: 0;
+}
+
+.di-divergence-actions__hint {
+  flex: 1 1 180px;
+  min-width: 0;
+  font-size: var(--text-xs);
+  line-height: 1.45;
+  color: var(--on-surface-variant);
+  overflow-wrap: anywhere;
+}
+
+.di-divergence-actions__buttons {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--space-xs);
+  margin-left: auto;
+  min-width: 0;
+}
+
+@container dc-workbench (max-width: 500px) {
+  .di-divergence-card {
+    padding: var(--space-sm) var(--space-md);
+    gap: var(--space-xs);
+  }
+
+  .di-divergence-actions {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .di-divergence-actions__hint {
+    flex-basis: auto;
+  }
+
+  .di-divergence-actions__buttons {
+    width: 100%;
+    margin-left: 0;
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .di-divergence-submit-btn.fui-Button,
+  .di-divergence-reset-btn.fui-Button {
+    width: 100%;
+    max-width: 100%;
+    white-space: normal;
+    text-align: center;
+  }
+
+  .closure-inline-notice.di-divergence-ruled-notice {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: start;
+    column-gap: var(--space-xs);
+    row-gap: var(--space-2xs);
+  }
+
+  .di-divergence-ruled-notice .closure-inline-notice__actions {
+    grid-column: 1 / -1;
+    justify-self: end;
+    margin-left: 0;
+  }
+}
+
 .di-contradiction-card--fact_error,
 .di-contradiction-compact-item--fact_error {
   border-left-color: var(--error);
@@ -1715,7 +1854,7 @@ html[data-motion="reduced"] .di-dag-node--blocked:hover {
   ),
 [data-theme="dark"] .di-sister-pane,
 [data-theme="dark"] .di-contradiction-card:not(.di-contradiction-card--blocking),
-[data-theme="dark"] .di-divergence-card,
+[data-theme="dark"] .di-divergence-card:not(.is-selected):not(.is-ruled),
 [data-theme="dark"] .di-report-paper,
 [data-theme="dark"] .di-source-row,
 [data-theme="dark"] .di-read-start-card,
@@ -1733,6 +1872,22 @@ html[data-motion="reduced"] .di-dag-node--blocked:hover {
 [data-theme="dark"] .di-contradiction-card--blocking {
   border-left-color: var(--warning);
   background: color-mix(in srgb, var(--warning-bg) 35%, var(--surface-container-low));
+}
+
+[data-theme="dark"] .di-divergence-card.is-selected {
+  border-color: var(--accent);
+  border-left-color: var(--accent-strong);
+  background: color-mix(in srgb, var(--accent-soft) 40%, var(--surface-container-low));
+}
+
+[data-theme="dark"] .di-divergence-card.is-ruled {
+  border-color: color-mix(in srgb, var(--success) 50%, var(--border-subtle));
+  border-left-color: var(--success);
+  background: color-mix(in srgb, var(--diff-add-bg) 36%, var(--surface-container-low));
+}
+
+[data-theme="dark"] .di-divergence-ruled-badge.fui-Badge {
+  color: var(--colorStatusSuccessForeground2);
 }
 
 [data-theme="dark"] .di-disposition-option-card:not(.is-selected) {

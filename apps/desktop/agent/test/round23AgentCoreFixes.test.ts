@@ -243,11 +243,26 @@ describe('Micro P1-1: unified isAbortError across eventsAndGuards and subagent',
       }),
     ).rejects.toThrow('ECONNRESET');
 
-    let retryPrompt = '';
+    // Unrelated prompt does NOT inherit receipts from a different failed task (retry-key isolation)
+    let unrelatedPrompt = '';
     await subagents.dispatch({
       parentSessionId: parent.id,
       role: 'researcher',
       prompt: 'Retry after network error',
+      complete: async ({ prompt }) => {
+        unrelatedPrompt = prompt;
+        return { content: 'isolated' };
+      },
+    });
+    expect(unrelatedPrompt).toBe('Retry after network error');
+    expect(unrelatedPrompt).not.toContain('<recovered_prior_tool_receipts');
+
+    // Retrying the SAME failed prompt DOES recover retained prior tool receipts
+    let retryPrompt = '';
+    await subagents.dispatch({
+      parentSessionId: parent.id,
+      role: 'researcher',
+      prompt: 'Network flaky task',
       complete: async ({ prompt }) => {
         retryPrompt = prompt;
         return { content: 'recovered' };

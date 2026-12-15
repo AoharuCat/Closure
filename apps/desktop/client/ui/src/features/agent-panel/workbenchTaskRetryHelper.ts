@@ -97,7 +97,7 @@ export function buildInquiryAndSessionCapsuleTasks(
 
   for (const diRun of diRuns) {
     const openRun = () => diRequestOpenWorkbench({ mode: 'inquiry', runId: diRun.runId });
-    if (diRun.status === 'awaiting-author' || diRun.pendingAuthorDecisionCount > 0) {
+    if (diRun.status === 'awaiting-author') {
       rows.push({
         key: `di-wait:${diRun.runId}`,
         group: 'waiting',

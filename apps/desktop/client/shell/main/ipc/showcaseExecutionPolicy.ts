@@ -22,6 +22,7 @@ import {
 } from '@closure/shared-contracts';
 import { isDbOpen } from '../db/index';
 import * as projectRepositoryMod from '../db/projectRepository';
+import { readCachedRawProjectYamlWithSha } from '../sync/projectDocumentCache';
 import * as pathGuardMod from './pathGuard';
 import {
   hasRestrictedFrontmatterDocument,
@@ -689,11 +690,12 @@ function readFrontmatterInfo(
 }
 
 function readProjectYamlRecord(projectDir: string): Record<string, unknown> | undefined {
-  const yamlPath = path.resolve(projectDir, 'project.yaml');
-  if (!existsSync(yamlPath)) return undefined;
+  const cached = readCachedRawProjectYamlWithSha(projectDir, { populateOnMiss: true });
+  if (cached) return cached.doc as Record<string, unknown>;
+  const p = path.resolve(projectDir, 'project.yaml');
+  if (!existsSync(p)) return undefined;
   try {
-    const raw = readFileSync(yamlPath, 'utf-8').replace(/^\uFEFF/, '');
-    return asPlainRecord(yaml.parse(raw));
+    return asPlainRecord(yaml.parse(readFileSync(p, 'utf-8').replace(/^\uFEFF/, '')));
   } catch {
     return undefined;
   }
@@ -713,9 +715,7 @@ export function readWritingRulesBookProfile(projectDir: string): string | undefi
       if (typeof profile === 'string' && profile.trim().length > 0) {
         return profile.trim();
       }
-    } catch {
-      // try next candidate
-    }
+    } catch {}
   }
   return undefined;
 }

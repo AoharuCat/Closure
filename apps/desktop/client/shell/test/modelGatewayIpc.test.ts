@@ -44,6 +44,7 @@ vi.mock('electron', () => ({
 
 import { _setModelConfigDirForTest, registerConfigIpc } from '../main/ipc/configIpc';
 import {
+  _setGatewayRetryPolicyForTest,
   enrichSlotAssignment,
   handleGenerateEmbedding,
   handleGenerateText,
@@ -99,6 +100,11 @@ it('refuses retired Codex text and default calls without migrating saved assignm
 // 不复位会在套件 <60s 窗口内跨用例累计中途 open，制造顺序依赖红（顶层兜住全部 describe）。
 beforeEach(() => {
   _resetBreakerForTest();
+  _setGatewayRetryPolicyForTest({ delaysMs: [] });
+});
+
+afterEach(() => {
+  _setGatewayRetryPolicyForTest(null);
 });
 
 /**
@@ -1467,24 +1473,33 @@ describe('enrichSlotAssignment (09-12 子3 §4.4)', () => {
   };
   const CONFIG: ModelConfig = { keys: [KEY] };
 
-  it('key defaults.contextWindow → 注入 contextWindowTokens', () => {
+  it('key defaults.contextWindow → 注入 contextWindowTokens 与 protocol', () => {
     expect(enrichSlotAssignment({ keyId: 'key_e', modelId: 'unknown-m' }, CONFIG)).toEqual({
       keyId: 'key_e',
       modelId: 'unknown-m',
       contextWindowTokens: 131_072,
+      protocol: 'openai-compatible',
     });
   });
 
-  it('模型无 defaults → 原样返回同一引用（恒等回退，零配置零行为变化）', () => {
+  it('模型无 defaults → 注入 protocol，不注入 contextWindowTokens', () => {
     const assignment = { keyId: 'key_e', modelId: 'plain-m' };
-    expect(enrichSlotAssignment(assignment, CONFIG)).toBe(assignment);
+    expect(enrichSlotAssignment(assignment, CONFIG)).toEqual({
+      keyId: 'key_e',
+      modelId: 'plain-m',
+      protocol: 'openai-compatible',
+    });
   });
 
-  it('stale ref（键已删 / 模型不在键内）→ 原样返回同一引用（容错不抛）', () => {
+  it('stale ref（键已删原样返回同一引用 / 模型不在键内仅注入 protocol 不注入 contextWindowTokens）', () => {
     const gone = { keyId: 'key_gone', modelId: 'unknown-m' };
     expect(enrichSlotAssignment(gone, CONFIG)).toBe(gone);
     const wrongModel = { keyId: 'key_e', modelId: 'not-in-key' };
-    expect(enrichSlotAssignment(wrongModel, CONFIG)).toBe(wrongModel);
+    expect(enrichSlotAssignment(wrongModel, CONFIG)).toEqual({
+      keyId: 'key_e',
+      modelId: 'not-in-key',
+      protocol: 'openai-compatible',
+    });
   });
 
   it('assignment 缺席 → undefined；fallbacks 原样透传不碰（链上条目不获 enrichment）', () => {
@@ -1498,7 +1513,7 @@ describe('enrichSlotAssignment (09-12 子3 §4.4)', () => {
   });
 
   // ── CR-4（09-12 子3 CR 批）注入侧 belt：非正整数 override 不注入 ──
-  it('CR-4: 非正整数 override（0/负/小数）→ 原样返回同一引用（预算/压缩红线数学不被毒化到 0）', () => {
+  it('CR-4: 非正整数 override（0/负/小数）→ 不注入 contextWindowTokens（预算/压缩红线数学不被毒化到 0）', () => {
     for (const bad of [0, -5, 1.5]) {
       const KEY: ApiKeyEntry = {
         id: 'key_bad',
@@ -1517,7 +1532,13 @@ describe('enrichSlotAssignment (09-12 子3 §4.4)', () => {
         ],
       };
       const assignment = { keyId: 'key_bad', modelId: 'unknown-m' };
-      expect(enrichSlotAssignment(assignment, { keys: [KEY] })).toBe(assignment);
+      const enriched = enrichSlotAssignment(assignment, { keys: [KEY] });
+      expect(enriched).toEqual({
+        keyId: 'key_bad',
+        modelId: 'unknown-m',
+        protocol: 'openai-compatible',
+      });
+      expect(enriched?.contextWindowTokens).toBeUndefined();
     }
   });
 

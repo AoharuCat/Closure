@@ -139,6 +139,74 @@ function tryReadObj(filePath: string, isYaml: boolean): Record<string, any> | nu
   }
 }
 
+function readNonEmptyStr(v: unknown): string | undefined {
+  return typeof v === 'string' && v.trim().length > 0 ? v.trim() : undefined;
+}
+
+function readContextChapterScope(readContext: unknown): {
+  readonly scoped: boolean;
+  readonly chapterId?: string;
+  readonly episodeId?: string;
+} {
+  if (!readContext || typeof readContext !== 'object' || Array.isArray(readContext)) {
+    return { scoped: false };
+  }
+  const rc = readContext as Record<string, unknown>;
+  const target =
+    rc.target && typeof rc.target === 'object' && !Array.isArray(rc.target)
+      ? (rc.target as Record<string, unknown>)
+      : undefined;
+  const h =
+    rc.h && typeof rc.h === 'object' && !Array.isArray(rc.h)
+      ? (rc.h as Record<string, unknown>)
+      : undefined;
+  const order =
+    rc.presentationOrder &&
+    typeof rc.presentationOrder === 'object' &&
+    !Array.isArray(rc.presentationOrder)
+      ? (rc.presentationOrder as Record<string, unknown>)
+      : undefined;
+  const orderedIds = Array.isArray(order?.orderedEpisodeIds)
+    ? order.orderedEpisodeIds.filter((v): v is string => typeof v === 'string')
+    : [];
+  const chapterId = (
+    readNonEmptyStr(target?.chapterId) ??
+    readNonEmptyStr(rc.targetChapterId) ??
+    readNonEmptyStr(rc.chapterId)
+  )
+    ?.replace(/\.md$/i, '')
+    .trim();
+  let episodeId =
+    readNonEmptyStr(target?.episodeId) ??
+    readNonEmptyStr(rc.targetEpisodeId) ??
+    readNonEmptyStr(rc.episodeId);
+  if (!episodeId && h?.kind === 'chapter-bounded' && typeof h.targetOrdinal === 'number') {
+    episodeId = readNonEmptyStr(orderedIds[h.targetOrdinal]);
+  }
+  return {
+    scoped: Boolean(chapterId || episodeId || h?.kind === 'chapter-bounded'),
+    chapterId,
+    episodeId,
+  };
+}
+
+function findChapterForScope(
+  doc: Record<string, any> | null,
+  chs: Record<string, any>[],
+  chapterId?: string,
+  episodeId?: string,
+): Record<string, any> | undefined {
+  if (chapterId) return chs.find((c) => c?.id === chapterId);
+  if (!episodeId) return undefined;
+  const byRef = chs.find((c) => Array.isArray(c?.episodeRefs) && c.episodeRefs.includes(episodeId));
+  if (byRef) return byRef;
+  const eps: Record<string, any>[] = Array.isArray(doc?.episode_outlines)
+    ? doc.episode_outlines
+    : [];
+  const ep = eps.find((e) => e?.id === episodeId);
+  return typeof ep?.index === 'number' ? chs.find((c) => c?.sort_order === ep.index) : undefined;
+}
+
 /** Synchronous leaf dual-track & 00000 sandbox gate for sync repository/patch writers. */
 export function assertChapterWritableOnTrackSync(input: AssertChapterWritableOnTrackInput) {
   const { chapterId: id, existingContent, incomingContent: inc, checkInlineAdultContent } = input;
@@ -157,12 +225,25 @@ export function assertChapterWritableOnTrackSync(input: AssertChapterWritableOnT
   const legacy =
     !profile &&
     (cr === 'r18' || cr?.r18 === true || cr?.rating === 'r18' || doc?.creative_brief?.allowAdult);
-  const ratingTrack = resolveEffectiveRatingTrack({
+  const rcScope = readContextChapterScope(input.readContext);
+  const scopeTrack = rcScope.scoped
+    ? (() => {
+        const rcCh = findChapterForScope(doc, chs, rcScope.chapterId, rcScope.episodeId);
+        return resolveEffectiveRatingTrack({
+          bookDistributionProfile: profile,
+          chapterDistributionMode: rcCh?.distribution_mode ?? rcCh?.distributionMode,
+          legacyBookAllowAdult: Boolean(legacy),
+          inProjectContext: true,
+        });
+      })()
+    : undefined;
+  const targetTrack = resolveEffectiveRatingTrack({
     bookDistributionProfile: profile,
     chapterDistributionMode: ch?.distribution_mode ?? ch?.distributionMode,
     legacyBookAllowAdult: Boolean(legacy),
     inProjectContext: true,
   });
+  const ratingTrack = scopeTrack && !scopeTrack.allowAdult ? scopeTrack : targetTrack;
   const allowAdult = input.allowAdultOverride === false ? false : ratingTrack.allowAdult;
   const { relPosix, absPath } = resolvePaths(dir, id, input.relativePath, input.absPath);
   if (!allowAdult) {
@@ -186,10 +267,23 @@ export async function assertChapterWritableOnTrack(input: AssertChapterWritableO
     import('../ipc/toolHandlers/restrictedBlockSanitizer'),
   ]);
   policy.assertNotShowcaseSandboxWrite(dir);
-  const ratingTrack = policy.resolveProjectEffectiveRatingTrack(dir, {
-    targetChapterId: id,
-    ...(input.readContext !== undefined ? { readContext: input.readContext } : {}),
-  });
+  const rcScope = readContextChapterScope(input.readContext);
+  const ratingTrack = rcScope.scoped
+    ? (() => {
+        const scopeTrack = policy.resolveProjectEffectiveRatingTrack(dir, {
+          readContext: input.readContext,
+        });
+        return scopeTrack.allowAdult
+          ? policy.resolveProjectEffectiveRatingTrack(dir, {
+              targetChapterId: id,
+              readContext: input.readContext,
+            })
+          : scopeTrack;
+      })()
+    : policy.resolveProjectEffectiveRatingTrack(dir, {
+        targetChapterId: id,
+        ...(input.readContext !== undefined ? { readContext: input.readContext } : {}),
+      });
   const allowAdult = input.allowAdultOverride === false ? false : ratingTrack.allowAdult;
   const { relPosix, absPath } = resolvePaths(dir, id, input.relativePath, input.absPath);
   if (!allowAdult) {

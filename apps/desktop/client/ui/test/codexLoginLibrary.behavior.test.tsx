@@ -298,6 +298,9 @@ describe('dedicated login ordinary Settings readback and guidance', () => {
           protocol,
           cliConfigRef: configRef,
           name: 'Unconfigured',
+          ...(protocol === 'openai-compatible'
+            ? { baseUrl: 'https://api.example.com/v1', apiKey: 'sk-test' }
+            : {}),
         }),
       );
       await act(async () => {

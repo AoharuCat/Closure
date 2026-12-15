@@ -17,6 +17,7 @@ export const MODEL_RETRY_REASON_CODES = [
   'http-5xx',
   'http-408',
   'silent-stream-drop',
+  'stream-idle-timeout',
   'network-timeout',
   'network-error',
   'transient-error',
@@ -178,6 +179,15 @@ export function classifyModelRetryReasonCode(err: unknown): ModelRetryReasonCode
     all.includes('silent-stream-drop')
   ) {
     return 'silent-stream-drop';
+  }
+  if (
+    name === 'AntigravityAcpStreamIdleTimeoutError' ||
+    code === 'cli-acp-stream-idle-timeout' ||
+    code === 'stream-idle-timeout' ||
+    all.includes('cli-acp-stream-idle-timeout') ||
+    /stream[\s_-]*idle[\s_-]*timeout/i.test(all)
+  ) {
+    return 'stream-idle-timeout';
   }
   if (
     status === 429 ||

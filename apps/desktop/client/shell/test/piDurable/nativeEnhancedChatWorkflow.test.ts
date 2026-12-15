@@ -329,8 +329,13 @@ async function runChatCase(withImage: boolean) {
     );
     const enhanced = enhancedGenerationConfigSchema.parse(
       withImage
-        ? { sexAuto: { enabled: true, threshold: 'S4' }, classifier: judge, evaluator: judge }
-        : { manualEnabled: true, evaluator: judge },
+        ? {
+            executionMode: 'tvd',
+            sexAuto: { enabled: true, threshold: 'S4' },
+            classifier: judge,
+            evaluator: judge,
+          }
+        : { executionMode: 'tvd', manualEnabled: true, evaluator: judge },
     );
     writeFileSync(
       path.join(configDir, 'enhanced-generation.yaml'),

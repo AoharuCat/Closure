@@ -80,21 +80,23 @@ vi.mock('../../main/ipc/configIpc', () => ({
         name: 'Owned',
         protocol: 'openai-compatible',
         baseUrl: 'http://offline.invalid',
+        apiKey: 'fixture',
         models: [{ id: 'bounded', name: 'Bounded', enabled: true, capability: 'text' }],
       },
     ],
   }),
 }));
-vi.mock('../../main/ipc/modelGatewayIpc', () => ({
+vi.mock('../../main/ipc/modelGatewayIpc', async (original) => ({
+  ...(await original<typeof import('../../main/ipc/modelGatewayIpc')>()),
   resolveEmbeddingModel: () => null,
   resolveRerankModel: () => null,
   resolveSummaryModel: () => null,
   resolveModel: (ref: ModelRef) => ({
     ...ref,
-    protocol: 'openai-compatible',
+    protocol: 'openai-compatible' as const,
     baseUrl: 'http://offline.invalid',
     apiKey: 'fixture',
-    capability: 'text',
+    capability: 'text' as const,
   }),
   handleGenerateText: () => {
     throw new Error('uncontrolled provider');
@@ -115,7 +117,11 @@ vi.mock('../../main/ipc/gitIpc', () => ({
   },
 }));
 let checkpointCount = 0;
-vi.mock('../../main/fs/projectWatcher', () => ({ watchProject: vi.fn(), unwatchProject: vi.fn() }));
+vi.mock('../../main/fs/projectWatcher', () => ({
+  watchProject: vi.fn(),
+  unwatchProject: vi.fn(),
+  registerSelfWrite: vi.fn(),
+}));
 vi.mock('../../main/db/assetCardsWatcher', () => ({
   startAssetCardsWatcher: vi.fn(),
   stopAssetCardsWatcher: vi.fn(),
@@ -159,6 +165,7 @@ vi.mock('../../main/ipc/backupScheduler', () => ({
 vi.mock('../../main/ipc/toolNotify', () => ({
   notifyUI: () => undefined,
   notifyProjectQuarantined: () => undefined,
+  registerShadowWorkspaceNotifyChecker: () => undefined,
 }));
 vi.mock('../../main/sync', async (original) => {
   const module = await original<typeof import('../../main/sync')>();
@@ -182,102 +189,110 @@ vi.mock('../../main/sync', async (original) => {
 });
 vi.mock('../../../../agent/src/nodes/chapter-chain', async (original) => {
   const module = await original<typeof import('../../../../agent/src/nodes/chapter-chain')>();
+  const getLoops = () =>
+    fixture.scenario.startsWith('full-')
+      ? module.CHAPTER_CHAIN_LOOPS
+      : [{ from: 'draft-writer-agent', through: 'route-agent', cap: 0 }];
+  const mockCreateChapterChainNodes = (
+    ...args: Parameters<typeof module.createChapterChainNodes>
+  ): import('../../../../agent/src/contracts/run').ChainNodeDef[] => {
+    if (fixture.scenario.startsWith('full-')) return module.createChapterChainNodes(...args);
+    const generate = args[0];
+    return [
+      {
+        id: 'draft-writer-agent',
+        checkpointStage: 'draft',
+        node: {
+          contract: null,
+          run: async () => {
+            const result = await generate(
+              [
+                {
+                  id: 'real-step',
+                  role: 'user',
+                  content: 'Actual bounded manual chapter node.',
+                  createdAt: Date.now(),
+                },
+              ],
+              'Real node.',
+              [],
+              new AbortController().signal,
+              {
+                taskType: 'writer-draft',
+                invocation: {
+                  key: 'node:draft-writer-agent:draft-writer-agent:revision:0',
+                  attempt: 1,
+                },
+              },
+            );
+            return {
+              stateKey: 'draft.initial',
+              artifact: {
+                text: result.content,
+                wordCount: result.content?.length ?? 0,
+                ...(fixture.scenario.startsWith('story-sync')
+                  ? { chapterId: fixture.scenario === 'story-sync-foreign' ? 'foreign' : 'one' }
+                  : {}),
+              },
+            };
+          },
+        },
+      },
+      {
+        id: 'route-agent',
+        checkpointStage: 'final',
+        node: {
+          contract: null,
+          run: async () => ({
+            stateKey: 'route_decision',
+            artifact: {
+              decision: fixture.scenario === 'content' ? 'escalate_user' : 'accept_as_truth',
+              reason: 'Actual fixture route.',
+            },
+          }),
+        },
+      },
+      ...(fixture.scenario === 'derived-failure'
+        ? [
+            {
+              id: 'world-merge-node',
+              node: {
+                contract: null,
+                run: async (input: import('../../../../agent/src/contracts/run').NodeRunInput) => {
+                  expect(
+                    readFileSync(path.join(input.run.projectPath, 'chapters/one.md'), 'utf8'),
+                  ).toContain(prose);
+                  throw new Error('Actual derived stage failed after body receipt');
+                },
+              },
+            },
+          ]
+        : []),
+      ...(['world-existing', 'world-create'].includes(fixture.scenario)
+        ? module
+            .createChapterChainNodes(...args)
+            .filter(
+              (node) => node.id.startsWith('world-extractor-') || node.id === 'world-merge-node',
+            )
+        : []),
+      ...(fixture.scenario.startsWith('story-sync')
+        ? module.createChapterChainNodes(...args).filter((node) => node.id === 'story-sync-agent')
+        : []),
+    ];
+  };
   return {
     ...module,
     get CHAPTER_CHAIN_LOOPS() {
-      return fixture.scenario.startsWith('full-')
-        ? module.CHAPTER_CHAIN_LOOPS
-        : [{ from: 'draft-writer-agent', through: 'route-agent', cap: 0 }];
+      return getLoops();
     },
-    createChapterChainNodes: (
-      ...args: Parameters<typeof module.createChapterChainNodes>
-    ): import('../../../../agent/src/contracts/run').ChainNodeDef[] => {
-      if (fixture.scenario.startsWith('full-')) return module.createChapterChainNodes(...args);
-      const generate = args[0];
-      return [
-        {
-          id: 'draft-writer-agent',
-          checkpointStage: 'draft',
-          node: {
-            contract: null,
-            run: async () => {
-              const result = await generate(
-                [
-                  {
-                    id: 'real-step',
-                    role: 'user',
-                    content: 'Actual bounded manual chapter node.',
-                    createdAt: Date.now(),
-                  },
-                ],
-                'Real node.',
-                [],
-                new AbortController().signal,
-                {
-                  taskType: 'writer-draft',
-                  invocation: {
-                    key: 'node:draft-writer-agent:draft-writer-agent:revision:0',
-                    attempt: 1,
-                  },
-                },
-              );
-              return {
-                stateKey: 'draft.initial',
-                artifact: {
-                  text: result.content,
-                  wordCount: result.content?.length ?? 0,
-                  ...(fixture.scenario.startsWith('story-sync')
-                    ? { chapterId: fixture.scenario === 'story-sync-foreign' ? 'foreign' : 'one' }
-                    : {}),
-                },
-              };
-            },
-          },
-        },
-        {
-          id: 'route-agent',
-          checkpointStage: 'final',
-          node: {
-            contract: null,
-            run: async () => ({
-              stateKey: 'route_decision',
-              artifact: {
-                decision: fixture.scenario === 'content' ? 'escalate_user' : 'accept_as_truth',
-                reason: 'Actual fixture route.',
-              },
-            }),
-          },
-        },
-        ...(fixture.scenario === 'derived-failure'
-          ? [
-              {
-                id: 'world-merge-node',
-                node: {
-                  contract: null,
-                  run: async (
-                    input: import('../../../../agent/src/contracts/run').NodeRunInput,
-                  ) => {
-                    expect(
-                      readFileSync(path.join(input.run.projectPath, 'chapters/one.md'), 'utf8'),
-                    ).toContain(prose);
-                    throw new Error('Actual derived stage failed after body receipt');
-                  },
-                },
-              },
-            ]
-          : []),
-        ...(['world-existing', 'world-create'].includes(fixture.scenario)
-          ? module
-              .createChapterChainNodes(...args)
-              .filter(
-                (node) => node.id.startsWith('world-extractor-') || node.id === 'world-merge-node',
-              )
-          : []),
-        ...(fixture.scenario.startsWith('story-sync')
-          ? module.createChapterChainNodes(...args).filter((node) => node.id === 'story-sync-agent')
-          : []),
-      ];
-    },
+    createChapterChainNodes: mockCreateChapterChainNodes,
+    createStandardChapterChainNodes: (
+      ...args: Parameters<typeof module.createStandardChapterChainNodes>
+    ) => ({
+      ...module.createStandardChapterChainNodes(...args),
+      chain: mockCreateChapterChainNodes(...args),
+      loops: getLoops(),
+    }),
   };
 });
 import { createEmptyProjectDocument, loadProject, saveProject } from '../../main/sync';
@@ -616,6 +631,21 @@ it.each([
             model: 'bounded',
             text: output,
             finishReason,
+            usage: { promptTokens: 2, completionTokens: 3, totalTokens: 5 },
+          };
+        }
+        if (
+          call.payload.request.messages.some(
+            (message) =>
+              message.role === 'system' &&
+              typeof message.content === 'string' &&
+              message.content.includes('规划审核'),
+          )
+        ) {
+          return {
+            model: 'bounded',
+            text: JSON.stringify({ verdict: 'pass', summary: 'Plan reviewed', findings: [] }),
+            finishReason: 'stop' as const,
             usage: { promptTokens: 2, completionTokens: 3, totalTokens: 5 },
           };
         }

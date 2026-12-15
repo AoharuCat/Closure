@@ -141,7 +141,9 @@ describe('9.4 W2 — radar 题材先验行三态', () => {
     const [note] = await runTurns(['写点什么']);
     expect(note).toContain(`${PRIOR_LINE_ANCHOR} = [悬疑、无限流]`);
     expect(note).toContain('提问、候选与方法论建议可优先贴合这些类型的强调面');
-    expect(note).toContain('题材 playbook 可用 query_craft 查');
+    expect(note).toContain(
+      '题材 playbook 可用 search_craft(mode="craft", craftType="题材playbook") 查',
+    );
     // 红线兜底句在场：先验非门禁——信息差等其他路线永不禁。
     expect(note).toContain(PRIOR_NOT_GATE_ANCHOR);
     // commitments 已定 → 两提议站皆缺省（真值表双满行的雷达面隔离断言）。

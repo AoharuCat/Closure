@@ -1186,7 +1186,7 @@ describe('Wave 8B Skill State Machine, Overlay Gates, Subagent Isolation & Compa
       const segment = buildInteractionCapabilitySegment(false);
       expect(segment).toContain('`narrative-depth-architect`');
       expect(segment).toContain('`scene-storycraft-director`');
-      expect(segment).toContain('防误触');
+      expect(segment).toContain('作者偏好直觉/轻松日常');
     });
 
     it('P1-4 & P1-9: skill_resource_list and skill_resource_read are permanent Level-1 resident tools within 64 KiB budget', () => {

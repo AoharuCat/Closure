@@ -28,6 +28,7 @@ import type {
 } from './docSummaryNativeRoute';
 import { getProject } from './projectRepository';
 import { ensureClosureEntryRatingScopeColumn } from './chapterChunkIndexer';
+import { persistSettingMdClosureEntry } from './settingMdEntryPersistence';
 import {
   extractSettingName,
   hasDocumentAdultFrontmatter,
@@ -561,65 +562,23 @@ async function prepareSettingMdDocument(
           readBaseline().vectors !== expected.vectors
         )
           return;
-        if (!prepared.vectors && existing?.content_hash === hash) {
-          db.prepare(`UPDATE closure_entry SET entry_type=?,name=?,body_text=?,summary_text=?,summary_source=?,summary_hash=?,rating_scope=?
-            WHERE project_id=? AND entry_id=? AND source_kind=?`).run(
-            entryType,
-            name,
-            bodyText,
-            summary.text,
-            summary.source,
-            summary.hash,
-            ratingScope,
-            projectId,
-            entryId,
-            SETTING_MD_SOURCE_KIND,
-          );
-          prepared.publish(hash);
-          publishLinks();
-          published = true;
-          return;
-        }
-
-        db.prepare(
-          `INSERT INTO closure_entry
-             (entry_id, project_id, entry_type, source_kind, name, body_text, visibility,
-              summary_text, summary_source, summary_hash, content_hash, model, dim, rating_scope, updated_at)
-           VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,datetime('now'))
-           ON CONFLICT(entry_id) DO UPDATE SET
-             entry_type=excluded.entry_type,
-             source_kind=excluded.source_kind,
-             name=excluded.name,
-             body_text=excluded.body_text,
-             summary_text=excluded.summary_text,
-             summary_source=excluded.summary_source,
-             summary_hash=excluded.summary_hash,
-             content_hash=excluded.content_hash,
-             model=excluded.model,
-             dim=excluded.dim,
-             rating_scope=excluded.rating_scope,
-             updated_at=datetime('now')`,
-        ).run(
-          entryId,
+        persistSettingMdClosureEntry({
+          db,
           projectId,
+          entryId,
+          sourceKind: SETTING_MD_SOURCE_KIND,
           entryType,
-          SETTING_MD_SOURCE_KIND,
           name,
           bodyText,
-          'known',
-          summary.text,
-          summary.source,
-          summary.hash,
-          // pending_embed: write the hash ONLY when the full vector set landed
-          // (mirror CR-03; dual-vector = both vectors, all-or-nothing).
-          bodyVec && identityVec ? hash : null,
-          modelId,
-          bodyVec && identityVec ? bodyVec.length : null,
           ratingScope,
-        );
-
+          hash,
+          modelId,
+          hasVectors: Boolean(prepared.vectors && bodyVec && identityVec),
+          dim: bodyVec ? bodyVec.length : null,
+          summary,
+          existing,
+        });
         prepared.publish(hash);
-
         publishLinks();
         published = true;
       })();

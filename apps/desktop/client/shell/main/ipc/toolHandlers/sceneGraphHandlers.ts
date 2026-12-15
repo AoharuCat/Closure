@@ -41,6 +41,7 @@ import {
 } from '../showcaseExecutionPolicy';
 import { effectApplied } from './effectEvidence';
 import { isRestrictedJsonRecord, pruneRestrictedJsonValue } from './restrictedBlockSanitizer';
+import { pruneNarrativeTimeForDroppedNodes } from './sceneGraphNarrativePrune';
 import {
   assertNativeChapterSourceCurrent,
   nativeChapterCreativeMutations,
@@ -426,38 +427,7 @@ function filterSceneGraphForRatingTrack(
       keptIds.has(e.to) &&
       !isRestrictedJsonRecord(e as unknown as Record<string, unknown>, ADULT_PRUNE_OPTS),
   );
-  let nextNt = graph.narrativeTime;
-  if (nextNt) {
-    const keptPlanIds = new Set(
-      keptNodes.map((n) => n.timePlanRef?.planId).filter((id): id is string => Boolean(id)),
-    );
-    const keptPlans = nextNt.plans.filter(
-      (p) =>
-        keptPlanIds.has(p.planId) &&
-        !isRestrictedJsonRecord(p as unknown as Record<string, unknown>, ADULT_PRUNE_OPTS),
-    );
-    const refAnchorIds = new Set<string>();
-    for (const p of keptPlans) collectAnchorIdsDeep(p, refAnchorIds);
-    const byId = new Map(nextNt.anchors.map((a) => [a.anchorId, a] as const));
-    const queue = [...refAnchorIds];
-    while (queue.length > 0) {
-      const a = byId.get(queue.pop()!);
-      if (!a) continue;
-      const nested = new Set<string>();
-      collectAnchorIdsDeep(a, nested);
-      for (const id of nested)
-        if (!refAnchorIds.has(id)) {
-          refAnchorIds.add(id);
-          queue.push(id);
-        }
-    }
-    const keptAnchors = nextNt.anchors.filter(
-      (a) =>
-        refAnchorIds.has(a.anchorId) &&
-        !isRestrictedJsonRecord(a as unknown as Record<string, unknown>, ADULT_PRUNE_OPTS),
-    );
-    nextNt = { ...nextNt, plans: keptPlans, anchors: keptAnchors };
-  }
+  const nextNt = pruneNarrativeTimeForDroppedNodes(graph, keptNodes, keptIds, collectAnchorIdsDeep);
   return pruneRestrictedJsonValue(
     { ...graph, nodes: keptNodes, edges: keptEdges, ...(nextNt ? { narrativeTime: nextNt } : {}) },
     ADULT_PRUNE_OPTS,
@@ -635,7 +605,7 @@ async function runAuthorPlanRead(gate: AuthorPlanGate): Promise<ToolExecuteRespo
     if (!docRes.ok)
       return authorPlanRefusal(
         'scene_graph_read',
-        docRes.code,
+        docRes.code === 'host-scope-changed' ? 'read-context-unavailable' : docRes.code,
         `作者时间计划读取失败：${docRes.message}`,
       );
     try {
@@ -779,6 +749,9 @@ async function runAuthorTimeQuery(
     } catch (error) {
       const failure = scopeFailure(gate, error);
       return authorPlanRefusal('scene_graph_read', failure.code, failure.message);
+    }
+    if (gate.abort.aborted) {
+      return authorPlanRefusal('scene_graph_read', 'cancelled', '作者时间查询失败：Cancelled');
     }
     const serialized = serializeScenePlanTimeQueryOutput({
       sourceBasis: docResult.source,

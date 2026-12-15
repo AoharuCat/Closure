@@ -415,7 +415,7 @@ describe('approved recall evidence auxiliary pane', () => {
       const input = composer();
       fireEvent.change(input, { target: { value: 'Keep this draft' } });
       fireEvent.click(screen.getByRole('button', { name: 'More actions' }));
-      fireEvent.click(screen.getByRole('menuitem', { name: 'Settings' }));
+      fireEvent.click(screen.getByRole('menuitem', { name: 'Web research' }));
       for (const label of ['Drafts', 'Methods', 'Deep Creative', 'Chat']) {
         fireEvent.click(screen.getByRole('tab', { name: label }));
         expect(composer(), label).toBe(input);

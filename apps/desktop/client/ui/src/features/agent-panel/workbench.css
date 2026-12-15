@@ -171,6 +171,13 @@
   color: var(--colorNeutralForeground1, var(--on-surface));
 }
 
+.workbench-queue-drawer__header-alert {
+  flex: 1 1 auto;
+  min-width: 0;
+  padding: 5px 4px;
+  align-items: center;
+}
+
 .workbench-queue-drawer__chevron {
   display: inline-flex;
   align-items: center;

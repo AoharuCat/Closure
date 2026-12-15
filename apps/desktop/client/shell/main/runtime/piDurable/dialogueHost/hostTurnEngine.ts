@@ -22,13 +22,15 @@ import { externalTargetMatchesSelection } from '../externalInvocationFacts';
 import { withdrawStaleQueuedCompactions } from '../compactionInboxHygiene';
 import { createHash, randomUUID } from 'node:crypto';
 import { withAbortSignal } from '@earendil-works/chord/context';
-import { LiveDoc, InboxDoc, ConversationBusy } from '@earendil-works/pi-durable';
-import type {
-  ContextEdit,
-  Conversation,
-  ConversationId,
-  EntryId,
-  TaskId,
+import {
+  LiveDoc,
+  InboxDoc,
+  ConversationBusy,
+  type ContextEdit,
+  type Conversation,
+  type ConversationId,
+  type EntryId,
+  type TaskId,
 } from '@earendil-works/pi-durable';
 import type {
   UserMessage,
@@ -2583,6 +2585,7 @@ export function createHostTurnEngine(deps: {
               resolveLiveWorkbenchPermissionMode(host, conversationId, input.permissionMode),
             executeTool: input.executeTool,
           });
+          host.rawToolExecute.set(conversationId, input.executeTool);
           host.toolExecute.set(
             conversationId,
             solverVisibility
@@ -2967,14 +2970,10 @@ export function createHostTurnEngine(deps: {
                 identities: host.turnIdentity,
               });
             } catch {
-              // No successful fenced proof: retain the cache and the original failure.
               log('pi dialogue host: pre-admission identity cleanup could not be proved');
             }
           }
-          // D2-I02：只有持有本轮令牌的执行才清理自己的绑定——被拒调用（busy/conflict
-          // 在上方早退，未进 try）本就不动共享态；此处防御令牌被异常路径顶替的窗口。
           if (host.activeTurns.get(conversationId) === turnToken) {
-            // The token stays live through the actual post-checkpoint below.
             sourceValidators.delete(conversationId);
             chapterParentSourceGuards.delete(conversationId);
             toolOriginalRequests.delete(conversationId);
@@ -2983,6 +2982,7 @@ export function createHostTurnEngine(deps: {
             host.admittedFacts.delete(conversationId);
             host.externalOwnerAuthority.delete(conversationId);
             host.toolExecute.delete(conversationId);
+            host.rawToolExecute.delete(conversationId);
             enhancedSolverVisibility.delete(conversationId);
             host.stopMarkers.delete(conversationId);
             host.markerHit.delete(conversationId);

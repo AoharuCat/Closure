@@ -44,6 +44,20 @@ import { NativeResearchManifestCapture } from '../main/runtime/piDurable/nativeR
 // accepts its draft without running unrelated review/extraction stages.
 vi.mock('../../../agent/src/nodes/chapter-chain', async (original) => {
   const module = await original<typeof import('../../../agent/src/nodes/chapter-chain')>();
+  const makeStubRoute = (): import('../../../agent/src/contracts/run').ChainNodeDef => ({
+    id: 'route-agent',
+    checkpointStage: 'final',
+    node: {
+      contract: null,
+      run: async () => ({
+        stateKey: 'route_decision',
+        artifact: {
+          decision: 'accept_as_truth',
+          reason: 'Bounded configured writer fixture',
+        },
+      }),
+    },
+  });
   return {
     ...module,
     CHAPTER_CHAIN_LOOPS: [{ from: 'draft-writer-agent', through: 'route-agent', cap: 0 }],
@@ -56,21 +70,23 @@ vi.mock('../../../agent/src/nodes/chapter-chain', async (original) => {
       if (!writer) throw new Error('TEST installed writer missing');
       return [
         { id: writer.id, node: writer.node, checkpointStage: writer.checkpointStage },
-        {
-          id: 'route-agent',
-          checkpointStage: 'final',
-          node: {
-            contract: null,
-            run: async () => ({
-              stateKey: 'route_decision',
-              artifact: {
-                decision: 'accept_as_truth',
-                reason: 'Bounded configured writer fixture',
-              },
-            }),
-          },
-        },
+        makeStubRoute(),
       ];
+    },
+    createStandardChapterChainNodes: (
+      ...args: Parameters<typeof module.createStandardChapterChainNodes>
+    ): ReturnType<typeof module.createStandardChapterChainNodes> => {
+      const standard = module.createStandardChapterChainNodes(...args);
+      const writer = standard.chain.find((node) => node.id === 'draft-writer-agent');
+      if (!writer) throw new Error('TEST installed writer missing');
+      return {
+        ...standard,
+        loops: [{ from: 'draft-writer-agent', through: 'route-agent', cap: 0 }],
+        chain: [
+          { id: writer.id, node: writer.node, checkpointStage: writer.checkpointStage },
+          makeStubRoute(),
+        ],
+      };
     },
   };
 });

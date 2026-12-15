@@ -373,6 +373,7 @@ function projectAndConfiguration(): string {
   );
   const enhanced = enhancedGenerationConfigSchema.parse({
     manualEnabled: true,
+    executionMode: 'tvd',
     evaluator: judge,
     taggedRetry: { enabled: true, models: models.slice(1) },
   });

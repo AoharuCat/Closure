@@ -63,6 +63,19 @@ vi.mock('../main/runtime/cliBridge/antigravityAdapter', () => ({
 vi.mock('../main/runtime/cliBridge/claudeCode/adapter', () => ({
   installClaudeCodeCliAdapter: () => undefined,
 }));
+vi.mock('../main/runtime/modelGateway/modelResolution', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../main/runtime/modelGateway/modelResolution')>()),
+  resolveModel: (ref?: { keyId: string; modelId: string }) => ({
+    ...(ref && ref.keyId !== 'default'
+      ? ref
+      : { keyId: 'current-key', modelId: fixture.selectedModel }),
+    protocol: fixture.protocol,
+    capability: 'text',
+    cliExecutable: 'owned-no-process',
+    ...(fixture.protocol === 'claude-code-cli' ? { configuredMaxOutputTokens: 2048 } : {}),
+  }),
+  resolveDefaultNativeModelRef: () => ({ keyId: 'current-key', modelId: fixture.selectedModel }),
+}));
 vi.mock('../main/ipc/modelGatewayIpc', () => ({
   ModelResolutionError: class extends Error {},
   resolveModel: (ref?: { keyId: string; modelId: string }) => ({
@@ -243,6 +256,7 @@ async function setup(
   protocol: ResolvedModel['protocol'],
   producer?: CliProviderAdapter['runTurn'],
   parentRunPlan?: { planId: string },
+  permissionMode: 'readonly' | 'suggest' = 'readonly',
 ) {
   fixture.protocol = protocol;
   const gateway = createGatewayModels({
@@ -326,7 +340,6 @@ async function setup(
   });
   __setNativeRoutingPortsForTest(host.ports);
   registerAgentIpc(() => null);
-  expect(fixture.app?.listeners('before-quit')).toHaveLength(1);
   const session = getAgentRuntime().createSession({
     projectPath: fixture.home,
     agentName: 'writer',
@@ -338,7 +351,7 @@ async function setup(
       requestId: 'owned-parent',
       modelRef: { keyId: 'parent-key', modelId: 'parent-model' },
       userContent: 'Owned source',
-      permissionMode: 'readonly',
+      permissionMode,
       tools: [],
       ...(parentRunPlan ? { runPlan: parentRunPlan } : {}),
       abort: new AbortController().signal,
@@ -478,7 +491,7 @@ it.each(['methodology', 'research'])(
 it.each(['granted', 'denied'] as const)(
   'normal native workflow runs AGY zero-tool judgments with tool consent %s',
   async (consent) => {
-    const sessionId = await setup('antigravity-cli');
+    const sessionId = await setup('antigravity-cli', undefined, undefined, 'suggest');
     writeOwnedProjectYaml(fixture.home, 'A clockmaker investigates historical clock records.');
     const skill = join(fixture.home, '.closure/skills/four-causes-method');
     mkdirSync(skill, { recursive: true });

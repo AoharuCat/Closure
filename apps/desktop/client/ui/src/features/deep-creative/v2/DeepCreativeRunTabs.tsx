@@ -20,10 +20,14 @@ type TabStatusKind = 'running' | 'warning' | 'success' | 'error' | 'idle';
 
 function resolveRunTabStatus(run: DeepInquiryRunSummary | undefined): TabStatusKind {
   if (!run) return 'idle';
-  if (run.status === 'awaiting-author' || run.pendingAuthorDecisionCount > 0) return 'warning';
-  if (run.branchMetadata?.mergeStatus === 'ready_conflict') return 'warning';
+  if (run.status === 'awaiting-author') return 'warning';
   if (run.status === 'error' || run.status === 'interrupted') return 'error';
-  if (run.status === 'running' || run.status === 'pending') return 'running';
+  if (run.status === 'running' || run.status === 'pending') {
+    if ((run.failedCardsCount ?? 0) > 0) return 'error';
+    if ((run.retryingCardsCount ?? 0) > 0) return 'warning';
+    return 'running';
+  }
+  if (run.branchMetadata?.mergeStatus === 'ready_conflict') return 'warning';
   if (isBranchMergeReadyRun(run) || run.status === 'completed') return 'success';
   return 'idle';
 }

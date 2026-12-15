@@ -178,9 +178,11 @@ describe('ChatGPT production profile wiring', () => {
       'utf8',
     );
     expect(source).toContain('createProductionChatGPTAuth(ordinaryAppInstanceAcquired)');
-    expect(source).toContain('closeChatGPTAuth: async () => { await chatGPTAuth?.close(); }');
+    expect(source).toMatch(
+      /closeChatGPTAuth:\s*async\s*\(\)\s*=>\s*\{\s*await\s+chatGPTAuth\?\.close\(\);\s*\}/,
+    );
     expect(source).toContain('shutdownCoordinator.handleWillQuit(event)');
-    expect(coordinator).toContain('await deps.closeChatGPTAuth();');
+    expect(coordinator).toContain('deps.closeChatGPTAuth()');
     expect(coordinator).toContain(
       'nativeHostQuitBarrier = Promise.allSettled([parserAndLocalDrain, accountDrain])',
     );

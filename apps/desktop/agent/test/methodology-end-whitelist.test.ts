@@ -106,7 +106,7 @@ describe('toolPolicy — methodology 白名单内建豁免（D12）', () => {
     ).not.toThrow();
   });
 
-  it('ordinary skills keep both ask_author and end_methodology available so restricted skills always have an exit (P0-3b)', () => {
+  it('Wave 11: ordinary non-methodology skills keep ask_author visible while hiding end_methodology from tool manifest', () => {
     for (const kind of [undefined, 'other-kind']) {
       expect(() =>
         assertToolAllowed({
@@ -131,7 +131,7 @@ describe('toolPolicy — methodology 白名单内建豁免（D12）', () => {
         ...(kind ? { activeSkillKind: kind } : {}),
       }).map((t) => t.id);
       expect(visible).toContain('ask_author');
-      expect(visible).toContain('end_methodology');
+      expect(visible).not.toContain('end_methodology');
     }
   });
 
@@ -154,7 +154,7 @@ describe('toolPolicy — methodology 白名单内建豁免（D12）', () => {
     expect(visible).toContain('query_story'); // 其余工具不受牵连
   });
 
-  it('explicit ordinary skill whitelist retains both questions and active-skill exit (P0-3b)', () => {
+  it('Wave 11: ordinary skill hides end_methodology unless underlying methodology is active', () => {
     for (const kind of [undefined, 'other-kind']) {
       const visible = filterToolsForPolicy({
         tools: TOOLS,
@@ -163,8 +163,17 @@ describe('toolPolicy — methodology 白名单内建豁免（D12）', () => {
         ...(kind ? { activeSkillKind: kind } : {}),
       }).map((t) => t.id);
       expect(visible).toContain('ask_author');
-      expect(visible).toContain('end_methodology');
+      expect(visible).not.toContain('end_methodology');
       expect(visible).toContain('scene_graph_read'); // 白名单正常面不受影响
+
+      const withUnderlying = filterToolsForPolicy({
+        tools: TOOLS,
+        ...base,
+        activeSkillAllowedTools: ['ask_author', 'scene_graph_read'],
+        ...(kind ? { activeSkillKind: kind } : {}),
+        underlyingMethodologyKind: 'methodology',
+      }).map((t) => t.id);
+      expect(withUnderlying).toContain('end_methodology');
     }
   });
 });
@@ -356,8 +365,8 @@ describe('end 标记 — 反扫判定单源（历史恢复消费点）', () => {
     expect(outputs[1]).toContain('提问回路已结束'); // 豁免可达
   });
 
-  // ── P0-3b：end_methodology 泛化退出任意 active skill（含非 methodology 受限 skill）──
-  it('P0-3b mid-run：非 methodology 受限 skill 活跃期调 end_methodology → 白名单当轮立即解除', async () => {
+  // ── Wave 11：单轮非方法论叠加层不暴露 end_methodology（仅底层有 methodology 时才可用 end_methodology 退场）──
+  it('Wave 11 mid-run：底层有 methodology 时，叠加非 methodology 受限 skill 仍可调 end_methodology 弹出叠加层', async () => {
     const probe = makeTool('echo_probe');
     const collected: SessionMessage[] = [];
     let calls = 0;
@@ -366,6 +375,7 @@ describe('end 标记 — 反扫判定单源（历史恢复消费点）', () => {
       projectPath: '/proj',
       messages: [
         { id: 'u1', role: 'user', content: '开始', createdAt: 1 },
+        skillLoadMessage({ kind: 'methodology', allowedTools: ['echo_probe'] }),
         skillLoadMessage({ kind: 'other-kind', allowedTools: ['dispatch_researcher'] }),
       ],
       systemPrompt: 'sys',
@@ -393,7 +403,7 @@ describe('end 标记 — 反扫判定单源（历史恢复消费点）', () => {
       .filter((m) => m.role === 'tool')
       .flatMap((m) => m.toolResults ?? [])
       .map((r) => r.output);
-    expect(outputs[0]).toContain('普通对话模式');
+    expect(outputs[0]).toMatch(/已退出临时叠加层|普通对话模式/);
     expect(outputs[1]).toBe('echo_probe ran');
   });
 

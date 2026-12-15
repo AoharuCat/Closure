@@ -174,14 +174,15 @@ describe('Wave B1 [7A-UI] — WritingRulesPage dual_track_hybrid R18 preset & cr
       </ClosureFluentProvider>,
     );
 
-    // Wait for initial load; in public_serialized R18 suite-11 is locked/disabled
-    const suite11Btn = await screen.findByTestId('apply-suite-suite-11-r18-taboo-power-tension');
-    expect(suite11Btn).toBeDisabled();
+    // Wait for initial load; in public_serialized R18 suite-11 is hidden from visible suites
+    await screen.findByTestId('book-distribution-select');
+    expect(screen.queryByTestId('apply-suite-suite-11-r18-taboo-power-tension')).toBeNull();
 
     // Switch book to dual_track_hybrid (non-crossing, debounced) and apply R18 suite-11
     fireEvent.change(screen.getByTestId('book-distribution-select'), {
       target: { value: 'dual_track_hybrid' },
     });
+    const suite11Btn = await screen.findByTestId('apply-suite-suite-11-r18-taboo-power-tension');
     expect(suite11Btn).not.toBeDisabled();
     fireEvent.click(suite11Btn);
 

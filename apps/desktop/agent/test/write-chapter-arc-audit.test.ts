@@ -433,7 +433,7 @@ describe('write_chapter original arc consumer unit / C10 entry refusal', () => {
     expect(arcCalls).toHaveLength(1);
     // 未核实 arc child 的工具权限在所有档位都只读。
     const opts = arcCalls[0][3] as { allowedTools?: string[] };
-    expect(opts.allowedTools).toContain('chapter_read');
+    expect(opts.allowedTools).toContain('read_chapters');
     expect(opts.allowedTools).not.toContain('story_decisions_update');
     // vars：arcContext 含 phase 结构 + 章清单（span #0-#1 → ep1+ep2）；requirement closure 大审
     const vars = arcCalls[0][2] as Record<string, string>;
@@ -771,7 +771,7 @@ describe('write_chapter original arc consumer unit / C10 entry refusal', () => {
     expect(arcCalls).toHaveLength(1);
     const opts = arcCalls[0][3] as { allowedTools?: string[] };
     expect(opts.allowedTools).not.toContain('story_decisions_update');
-    expect(opts.allowedTools).toContain('chapter_read');
+    expect(opts.allowedTools).toContain('read_chapters');
     const vars = arcCalls[0][2] as Record<string, string>;
     expect(vars.requirement).toContain('不得登记创作决策');
     expect(vars.requirement).not.toContain('autoApply=true');

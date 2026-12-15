@@ -29,7 +29,10 @@ vi.mock('../main/db/mentionLedgerDegrade', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../main/db/mentionLedgerDegrade')>()),
   degradeMentionLedgerForChapterFile,
 }));
-vi.mock('../main/ipc/toolNotify', () => ({ notifyUI }));
+vi.mock('../main/ipc/toolNotify', () => ({
+  notifyUI,
+  registerShadowWorkspaceNotifyChecker: vi.fn(),
+}));
 
 import { readFileHandler } from '../main/ipc/toolHandlers/fileHandlers';
 import { nativeReadContextSchema } from '@closure/shared-contracts';

@@ -201,7 +201,8 @@ export async function withPackageBCaptureRead<T>(
   const identity = resolveProjectWorkIdentity(projectPath);
   if (!identity.ok) throw new Error('TEST missing work');
   let step = 0;
-  let phase: 'parent' | 'local' | 'research' | 'verify' | 'draft' | 'declaration' = 'parent',
+  let phase: 'parent' | 'local' | 'plan-review' | 'research' | 'verify' | 'draft' | 'declaration' =
+      'parent',
     readIssued = false;
   const childReadToolId =
     configuredWriter && readToolId === 'query_story' ? 'recall_story' : readToolId;
@@ -220,7 +221,56 @@ export async function withPackageBCaptureRead<T>(
         }
       : queryParams;
   const gateway = createGatewayModels({
-    gatewayDispatch: async () => {
+    gatewayDispatch: async (call) => {
+      if (
+        configuredWriter &&
+        (phase === 'plan-review' || phase === 'parent' || phase === 'local')
+      ) {
+        if (phase === 'plan-review') {
+          return {
+            model: 'bounded',
+            text: JSON.stringify({ verdict: 'pass', summary: 'Brief verified', findings: [] }),
+            finishReason: 'stop' as const,
+            usage: { promptTokens: 2, completionTokens: 1, totalTokens: 3 },
+          };
+        }
+        const systemText = call.payload.request.messages
+          .filter((m) => m.role === 'system')
+          .map((m) => (typeof m.content === 'string' ? m.content : ''))
+          .join('\n');
+        const promptText = [
+          systemText,
+          ...call.payload.request.messages.map((m) =>
+            typeof m.content === 'string'
+              ? m.content
+              : Array.isArray(m.content)
+                ? m.content
+                    .map((p) =>
+                      p && typeof p === 'object' && 'text' in p && typeof p.text === 'string'
+                        ? p.text
+                        : '',
+                    )
+                    .join('\n')
+                : '',
+          ),
+        ].join('\n');
+        if (
+          (promptText.includes('brief-reviewer') ||
+            promptText.includes('规划审核') ||
+            promptText.includes('"verdict"')) &&
+          !promptText.includes('RESEARCH_BRIEF_READY') &&
+          !promptText.includes('VERIFICATION_VERDICT_READY') &&
+          !promptText.includes('DRAFT_READY') &&
+          !promptText.includes('CAST_DECLARATION_READY')
+        ) {
+          return {
+            model: 'bounded',
+            text: JSON.stringify({ verdict: 'pass', summary: 'Brief verified', findings: [] }),
+            finishReason: 'stop' as const,
+            usage: { promptTokens: 2, completionTokens: 1, totalTokens: 3 },
+          };
+        }
+      }
       if (phase !== 'parent') {
         const read = phase === 'research' && !readIssued;
         if (read) readIssued = true;
@@ -494,9 +544,15 @@ export async function withPackageBCaptureRead<T>(
                 input: Parameters<typeof host.ports.runNativeChild>[0],
                 execute: Parameters<typeof host.ports.runNativeChild>[1],
               ) => {
-                phase = (['local', 'research', 'verify', 'draft', 'declaration'] as const)[
-                  childIndex++
-                ];
+                const isBriefReviewer =
+                  input.role === 'brief-reviewer-node' ||
+                  input.role === 'brief-reviewer-agent' ||
+                  input.childSessionId.includes('brief-reviewer');
+                phase = isBriefReviewer
+                  ? 'plan-review'
+                  : (['local', 'research', 'verify', 'draft', 'declaration'] as const)[
+                      childIndex++
+                    ];
                 try {
                   return await host.ports.runNativeChild(input, async (childCall) => {
                     if (childCall.toolName !== childReadToolId) return execute(childCall);

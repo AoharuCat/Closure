@@ -810,9 +810,9 @@ describe('Wave 3E: WritingReferenceDrawer, ChapterRuleCapsuleBar & AuditRescueDr
     expect(zhRaw).not.toContain('12.5');
     expect(enRaw).not.toContain('12.5');
 
-    // CSS discipline: Wave 3E block in writing.css must contain zero literal hex / rgb / hsl colors
+    // CSS discipline: reference drawer & rescue block in writing.css must contain zero literal hex / rgb / hsl colors
     const cssRaw = fs.readFileSync(path.join(uiRoot, 'src/features/writing/writing.css'), 'utf8');
-    const wave3eIdx = cssRaw.indexOf('Wave 3E：随章防剧透参考抽屉');
+    const wave3eIdx = cssRaw.indexOf('.writing-ref-drawer');
     expect(wave3eIdx).toBeGreaterThan(0);
     const wave3eCss = cssRaw.slice(wave3eIdx);
     expect(wave3eCss).not.toMatch(/#[0-9a-fA-F]{3,8}\b/);

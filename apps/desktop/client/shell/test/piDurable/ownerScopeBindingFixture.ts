@@ -54,6 +54,7 @@ const authorityRow = z
     workbench_json: text.nullable(),
     basis_epoch: positive,
     owner_scope_json: text,
+    track_scope: text.nullable().optional(),
     updated_at_ms: nonnegative,
   })
   .strict();

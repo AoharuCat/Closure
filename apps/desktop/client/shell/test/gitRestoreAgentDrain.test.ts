@@ -43,6 +43,7 @@ vi.mock('../main/ipc/toolExecution', () => ({
   },
 }));
 vi.mock('../main/runtime/piDurable/dialogueHostRegistry', () => ({
+  captureNativeOperationForAuthor: vi.fn(),
   nativeDialoguePorts: {},
   prepareOrdinaryAuthorRunPlan: () => undefined,
   readSessionPresentationHistory: () => undefined,

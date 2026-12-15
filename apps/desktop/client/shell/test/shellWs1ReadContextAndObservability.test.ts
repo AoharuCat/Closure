@@ -33,7 +33,10 @@ vi.mock('../main/db/mentionLedgerDegrade', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../main/db/mentionLedgerDegrade')>()),
   degradeMentionLedgerForChapterFile: mocks.degradeMentionLedgerForChapterFile,
 }));
-vi.mock('../main/ipc/toolNotify', () => ({ notifyUI: mocks.notifyUI }));
+vi.mock('../main/ipc/toolNotify', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../main/ipc/toolNotify')>()),
+  notifyUI: mocks.notifyUI,
+}));
 vi.mock('../main/db/projectRepository', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../main/db/projectRepository')>();
   return {
@@ -56,7 +59,22 @@ vi.mock('../main/runtime/piDurable/dialogueHostRegistry', async (importOriginal)
 vi.mock('../main/ipc/configIpc', () => ({
   readModelConfigFromDisk: () => ({ keys: [] }),
 }));
-vi.mock('../main/ipc/modelGatewayIpc', () => ({
+vi.mock('../main/runtime/modelGateway/modelResolution', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../main/runtime/modelGateway/modelResolution')>()),
+  resolveModel: () => ({
+    keyId: 'owned',
+    modelId: 'bounded',
+    protocol: 'openai-compatible',
+    baseUrl: 'http://owned.invalid',
+    apiKey: 'offline',
+    capability: 'text',
+  }),
+  resolveSummaryModel: () => null,
+  resolveEmbeddingModel: () => null,
+  resolveRerankModel: () => null,
+}));
+vi.mock('../main/ipc/modelGatewayIpc', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../main/ipc/modelGatewayIpc')>()),
   resolveModel: () => ({
     keyId: 'owned',
     modelId: 'bounded',
@@ -70,6 +88,7 @@ vi.mock('../main/ipc/modelGatewayIpc', () => ({
   resolveRerankModel: () => null,
 }));
 
+import { handleToolExecute } from '../main/ipc/toolExecution';
 import {
   chapterArchiveReadHandler,
   listFilesHandler,
@@ -77,7 +96,6 @@ import {
   searchHandler,
 } from '../main/ipc/toolHandlers/fileHandlers';
 import { summarizeQueryStoryChannels } from '../main/ipc/toolHandlers/closureHandlers';
-import { handleToolExecute } from '../main/ipc/toolExecution';
 import { allowPath } from '../main/ipc/pathGuard';
 import {
   M2_READONLY_TOOL_IDS,
@@ -244,7 +262,7 @@ describe('Shell WS-1: fileHandlers anti-silent-empty & author materials', () => 
       readContext: boundedAuthor,
       params: { filePath: 'settings/writing-rules.json' },
     });
-    expect(res4.output).toContain('"tone":"cold"');
+    expect(res4.output).toMatch(/"tone":\s*"cold"/);
 
     // Future unwritten chapter is STILL strictly blocked in chapter-bounded author POV
     const future = await readFileHandler({
@@ -449,11 +467,16 @@ describe('Shell WS-1/WS-4: SDK-NWM cold-start background build & query_story cha
       throw new Error('sdk-nwm/embedding-not-ready');
     });
 
+    const localOwner = {
+      assertCurrent: () => undefined,
+      provider: { descriptor: { mode: 'local' as const, recipeId: 'ws1-test-local' } },
+    } as never;
     const first = scheduleSdkNwmColdStartIfAbsent({
       projectPath: TMP,
       projectId: '00001',
       reason: 'query_story:absent',
       application: fakeApp,
+      publishedEmbeddingOwner: () => localOwner,
       triggerBuild,
       hasActiveGeneration: () => false,
     });
@@ -463,6 +486,7 @@ describe('Shell WS-1/WS-4: SDK-NWM cold-start background build & query_story cha
       projectId: '00001',
       reason: 'query_story:absent',
       application: fakeApp,
+      publishedEmbeddingOwner: () => localOwner,
       triggerBuild,
       hasActiveGeneration: () => false,
     });
@@ -486,7 +510,9 @@ describe('Shell WS-1/WS-4: SDK-NWM cold-start background build & query_story cha
     scheduleBestEffortSdkNwmPostWriteRefresh({
       projectPath: TMP,
       reason: 'chapter_write',
+      debounceMs: 0,
       application: fakeApp,
+      publishedEmbeddingOwner: () => localOwner,
       triggerBuild: okTrigger,
     });
     await new Promise((r) => setTimeout(r, 30));

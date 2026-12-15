@@ -12,10 +12,26 @@ import { createEmptyProjectDocument, loadProject, saveProject } from '../main/sy
 import { withProjectLock } from '../main/fs/projectWriteLock';
 import { duplicateProject } from '../main/ipc/projectLifecycle';
 
+const fixtureHome = await vi.hoisted(async () => {
+  const nodeFs = await import('node:fs');
+  const nodeOs = await import('node:os');
+  const nodePath = await import('node:path');
+  return (
+    process.env.HOME ||
+    nodeFs.mkdtempSync(nodePath.join(nodeOs.tmpdir(), 'closure-identity-migration-home-'))
+  );
+});
+
+vi.mock('node:os', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('node:os')>();
+  const homedir = () => fixtureHome;
+  return { ...actual, homedir, default: { ...actual, homedir } };
+});
+
 vi.mock('electron', () => ({
   app: {
     requestSingleInstanceLock: () => true,
-    getPath: (key: string) => path.join(process.env.HOME!, key),
+    getPath: (key: string) => path.join(fixtureHome, key),
   },
 }));
 let root: string;
@@ -43,7 +59,7 @@ it('admits a real current-repository project and keeps identity through actual s
   const { project, record, document } = registered('current');
   const admitted = await admitRegisteredProjectIdentity(project);
   expect(admitted).toEqual({ root: path.join(project, '.closure'), kind: 'fresh' });
-  expect(getDb().name).toBe(path.join(process.env.HOME!, '.closure', 'data', 'projects.db'));
+  expect(getDb().name).toBe(path.join(fixtureHome, '.closure', 'data', 'projects.db'));
   await withProjectLock(project, () => {
     const next = loadProject(project)!;
     next.meta.logline = '实际仓库写入';

@@ -55,6 +55,11 @@ import {
 
 export type DeepInquiryRunSummaryWithArchive = DeepInquiryRunSummary & { archivedAtMs?: number };
 
+export type DeepInquiryControlRequest = Omit<DeepInquiryControlInput, 'action'> & {
+  action: DeepInquiryControlInput['action'] | 'retry-card';
+  cardId?: string;
+};
+
 export function isDeepInquiryRunArchived(run: DeepInquiryRunSummary | null | undefined): boolean {
   const archivedAtMs = run?.archivedAtMs;
   return typeof archivedAtMs === 'number' && Number.isFinite(archivedAtMs) && archivedAtMs > 0;
@@ -108,7 +113,8 @@ export interface DeepInquiryBranchDiscardResult {
   error?: string;
 }
 
-export interface ExtendedDeepInquiryApi extends DeepInquiryDesktopApi {
+export interface ExtendedDeepInquiryApi extends Omit<DeepInquiryDesktopApi, 'controlRun'> {
+  controlRun(input: DeepInquiryControlRequest): Promise<DeepInquiryControlResult>;
   archiveRun(projectPath: string, runId: string): Promise<DeepInquiryControlResult>;
   unarchiveRun(projectPath: string, runId: string): Promise<DeepInquiryControlResult>;
   deleteRun(projectPath: string, runId: string): Promise<DeleteDeepInquiryRunResult>;
@@ -175,7 +181,9 @@ const safeInquiry =
       input as never,
     ) as Promise<O>;
 
-const reqControl = bindDesktop('deepInquiry', 'controlRun');
+const reqControl = bindDesktop('deepInquiry', 'controlRun') as (
+  input: DeepInquiryControlRequest,
+) => Promise<DeepInquiryControlResult>;
 export const archiveRun = (projectPath: string, runId: string): Promise<DeepInquiryControlResult> =>
   reqControl({ projectPath, runId, action: 'archive' });
 export const unarchiveRun = (

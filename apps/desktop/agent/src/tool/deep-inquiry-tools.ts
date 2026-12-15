@@ -144,7 +144,7 @@ export const deepInquiryControlTool = remoteToolProxy({
 export const deepInquiryMergeTool = remoteToolProxy({
   id: 'deep_inquiry_merge',
   description:
-    'Merge a DeepInquiry shadow branch (di/<runId>) back into the main project via serialized 3-way structured merge + SQLite/Hindsight journal replay. When clean (zero conflicts), merges directly with a pre-merge safety snapshot; when unresolved or locked-field conflicts exist, refuses without mutating the main project and returns structured conflict details so Leader can consult the author and pass selection.resolutions / allowLockedOverride. Main conversation only; requires execution/auto mode; forbidden in readonly, child/chapter-chain, and 00000 sandbox.',
+    'Merge a DeepInquiry shadow branch (di/<runId>) back into the main project via serialized 3-way structured merge and project database/Hindsight journal replay. When clean (zero conflicts), merges directly with a pre-merge safety snapshot; when unresolved or locked-field conflicts exist, refuses without mutating the main project and returns structured conflict details so Leader can consult the author and pass selection.resolutions / allowLockedOverride. Main conversation only; requires execution/auto mode; forbidden in readonly, child/chapter-chain, and 00000 sandbox.',
   parameters: deepInquiryMergeToolInputSchema,
 });
 

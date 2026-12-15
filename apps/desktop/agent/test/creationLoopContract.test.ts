@@ -1042,8 +1042,8 @@ describe('Creation Loop & Tools Architecture Contract Guardrails', () => {
       path.resolve(__dirname, '../src/tool/dispatch-council.ts'),
       'utf8',
     );
-    expect(councilSrc).toContain('allowedTools:resolveCouncilMemberAllowedTools()');
-    expect(councilSrc).not.toContain('allowedTools:[...COUNCIL_MEMBER_ALLOWED_TOOLS]');
+    expect(councilSrc).toMatch(/allowedTools:\s*resolveCouncilMemberAllowedTools\(\)/);
+    expect(councilSrc).not.toMatch(/allowedTools:\s*\[\.\.\.COUNCIL_MEMBER_ALLOWED_TOOLS\]/);
 
     const resolved = resolveCouncilMemberAllowedTools();
     if (registry.get('query_world_tables')) {

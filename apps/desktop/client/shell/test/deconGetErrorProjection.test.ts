@@ -31,7 +31,8 @@ vi.mock('../main/ipc/modelGatewayIpc', () => ({
     throw new Error('No model dispatch permitted');
   },
 }));
-vi.mock('@closure/desktop-agent', () => ({
+vi.mock('@closure/desktop-agent', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@closure/desktop-agent')>()),
   resolveTaskModel: vi.fn(),
   assignmentThinkingControl: vi.fn(),
 }));

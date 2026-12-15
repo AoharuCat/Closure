@@ -1,4 +1,4 @@
-import { cliObservedBudgetSchema, UNIFIED_RETRIEVAL_TOOL_IDS } from '@closure/shared-contracts';
+import { ALL_CORE_READONLY_TOOL_IDS, cliObservedBudgetSchema } from '@closure/shared-contracts';
 import { canonicalJsonHash } from '../storeRuntimeCore';
 import type { BetterSqliteTransactionContext } from './sqliteAdapter';
 import {
@@ -43,8 +43,11 @@ export const WRITER_FALLBACK_READ_TOOLS = [
   'decon_canon_read',
   'diagnose_impacts',
   ...ATLAS_READ_TOOL_IDS,
-  ...UNIFIED_RETRIEVAL_TOOL_IDS,
+  ...ALL_CORE_READONLY_TOOL_IDS,
   ...CHAIN_CONSULTATION_TOOL_IDS,
+  'skill',
+  'skill_resource_list',
+  'skill_resource_read',
 ] as const;
 const object = (value: unknown): value is Record<string, any> =>
   value !== null && typeof value === 'object' && !Array.isArray(value);

@@ -674,6 +674,7 @@ describe('ModelSettingsPage', () => {
 
     expect(window.closureDesktop.models.discoverCliProvider).toHaveBeenCalledWith({
       protocol: 'antigravity-cli',
+      forceRefresh: true,
     });
     await waitFor(() => {
       expect(screen.getByText('gemini-3.8-pro-high')).toBeInTheDocument();
@@ -780,6 +781,7 @@ describe('ModelSettingsPage', () => {
     expect(window.closureDesktop.models.discoverCliProvider).toHaveBeenLastCalledWith({
       protocol: 'antigravity-cli',
       executable: 'D:/x/agy.exe',
+      forceRefresh: true,
     });
   });
 
@@ -1350,8 +1352,8 @@ describe('ModelSettingsPage', () => {
       await userEvent.click(screen.getByRole('button', { name: 'settings.modelConfig' }));
       expect(useConfirmStore.getState().confirmOpen).toBe(false);
 
-      // Unauthenticated CLI discovery excludes the CLI models from task-model options
-      const unauthOptions = buildTaskModelOptions({ keys: [savedCli] }, tFake, true, {
+      // Unauthenticated CLI discovery excludes the CLI models from task-model options when bridge is not authorized
+      const unauthOptions = buildTaskModelOptions({ keys: [savedCli] }, tFake, false, {
         key_agy: {
           protocol: 'antigravity-cli',
           status: 'not-authenticated',

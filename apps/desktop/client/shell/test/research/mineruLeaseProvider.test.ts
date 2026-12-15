@@ -1582,4 +1582,20 @@ describe('physical MinerU lease provider with controlled process port', () => {
     expect(control.create).not.toHaveBeenCalled();
     expect(readdirSync(writable)).toEqual([]);
   });
+
+  it('sets MINERU_UPDATE_CHECK_DISABLED=1 and stops idle worker after idleStopMs', async () => {
+    const { options } = fixture();
+    options.idleStopMs = 40;
+    const runtime = await install(options);
+    await runtime.owner.withEndpoint({ tier: 'basic' }, async () => 'ok');
+    expect(control.create).toHaveBeenCalledTimes(1);
+    const spawnEnv = control.create.mock.calls[0]?.[0]?.environment as
+      | Record<string, string>
+      | undefined;
+    expect(spawnEnv?.MINERU_UPDATE_CHECK_DISABLED).toBe('1');
+    expect(spawnEnv?.HF_HUB_OFFLINE).toBe('1');
+    expect(fake.stop).not.toHaveBeenCalled();
+    await new Promise((resolve) => setTimeout(resolve, 120));
+    expect(fake.stop).toHaveBeenCalledTimes(1);
+  });
 });

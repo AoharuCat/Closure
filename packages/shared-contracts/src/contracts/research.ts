@@ -1,28 +1,13 @@
 import { z } from 'zod';
 
-// ── Story 3.6 research tools contracts ──
-//
 // Home for the research tool family's cross-package contracts (shell ↔ UI).
-// WP2 lands the network tier (`ResearchNetConfig`, R13 / design D6); later work
-// packages extend this file with the search-engine config (WP4 `searchConfig`),
-// the document-parser endpoint config (WP6 `docParserConfig`), and the wiki site
-// registry (WP3) — mirror of how `closure-craft-retrieval.ts` grew per-story.
-//
 // All research outbound goes through Electron `net.fetch` on the dedicated
-// `research` partition session (P2, CR 2026-08-15 — the proxy tier NEVER
-// touches defaultSession, so a research proxy setting cannot change proxying
-// for the whole app; Chromium still honors the system proxy incl. WPAD/PAC,
-// which is the entire reason the session fetch is the seam,
-// web-search-design-survey). The three proxy tiers map onto
-// `<research session>.setProxy`:
-//   system → {mode:'system'}                       (default, zero-config)
-//   custom → {proxyRules: url, proxyBypassRules}   (Cherry Studio mirror)
-//   off    → {mode:'direct'}
-// Known limitation: session-level proxy AUTHENTICATION is not supported
-// (Electron #21269) — the settings page must surface it (WP10).
+// `research` partition session (never touches defaultSession; honors system proxy
+// incl. WPAD/PAC). Known limitation: session-level proxy AUTH is unsupported (Electron #21269).
 
 import { researchNetConfigSchema, type ResearchNetConfigView } from './researchNet';
 export * from './researchNet';
+export * from './mineruResources';
 
 // ── Story 3.6 WP3/WP10: wiki site registry contracts (R1 / design D8+D14) ──
 
@@ -324,6 +309,8 @@ export const mineruOnlineSettingsSchema = z.strictObject({
     .refine((value) => !/[^A-Za-z0-9_-]/u.test(value), {
       message: 'Invalid MinerU language identifier.',
     }),
+  /** Fail-closed: R18/adult-track documents are never uploaded to hosted MinerU cloud unless explicitly opted in. */
+  allowAdultCloudUpload: z.boolean().default(false),
 });
 export type MineruOnlineSettings = z.infer<typeof mineruOnlineSettingsSchema>;
 
@@ -506,6 +493,7 @@ export const DEFAULT_DOC_PARSER_V2_SETTINGS = Object.freeze({
     enableFormula: true,
     enableTable: true,
     language: 'ch',
+    allowAdultCloudUpload: false,
   }),
 });
 

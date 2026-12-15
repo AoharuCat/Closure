@@ -390,34 +390,50 @@ it.each(['resource', 'runtime', 'observer', 'resource-finalizer'] as const)(
           throw new Error('owned-resource-finalizer-failure');
         },
       });
+    let observer: Database.Database | undefined;
+    let observerCloseSpy: ReturnType<typeof vi.spyOn> | undefined;
+    const actualDbClose = Database.prototype.close;
     if (failure === 'observer') {
       owner.captureReadWitness().assertCurrent();
-      const actualClose = Database.prototype.close;
-      let refused = false;
-      vi.spyOn(Database.prototype, 'close').mockImplementation(function (this: Database.Database) {
-        if (!refused && this.readonly && path.resolve(this.name) === path.resolve(owner.dbPath)) {
-          refused = true;
+      const closeSpy = vi.spyOn(Database.prototype, 'close');
+      observerCloseSpy = closeSpy;
+      closeSpy.mockImplementation(function (this: Database.Database) {
+        const receiver = closeSpy.mock.contexts.at(-1);
+        if (
+          !observer &&
+          receiver instanceof Database &&
+          receiver.readonly &&
+          path.resolve(receiver.name) === path.resolve(owner.dbPath)
+        ) {
+          observer = receiver;
+        }
+        if (this === observer) {
           throw new Error('owned-observer-failure');
         }
-        return actualClose.call(this);
+        return actualDbClose.call(this);
       });
     }
     const close = vi.spyOn(runtime, 'close');
     if (failure === 'runtime') close.mockRejectedValueOnce(new Error('owned-runtime-failure'));
-    const first = owner.closeForMaintenance();
-    expect(owner.closeForMaintenance()).toBe(first);
-    await expect(first).rejects.toThrow(failure === 'resource' ? 'drain-failed' : 'close-failed');
-    expect(() =>
-      actualRegister({
-        runtime,
-        namespace: owner.binding.scope,
-        global: owner,
-        artifactRoot: path.join(path.dirname(owner.dbPath), 'parser-artifacts'),
-        assertCurrent() {},
-      }),
-    ).toThrow('already-registered');
-    if (failure === 'resource') expect(close).not.toHaveBeenCalled();
-    close.mockRestore();
+    try {
+      const first = owner.closeForMaintenance();
+      expect(owner.closeForMaintenance()).toBe(first);
+      await expect(first).rejects.toThrow(failure === 'resource' ? 'drain-failed' : 'close-failed');
+      expect(() =>
+        actualRegister({
+          runtime,
+          namespace: owner.binding.scope,
+          global: owner,
+          artifactRoot: path.join(path.dirname(owner.dbPath), 'parser-artifacts'),
+          assertCurrent() {},
+        }),
+      ).toThrow('already-registered');
+      if (failure === 'resource') expect(close).not.toHaveBeenCalled();
+    } finally {
+      close.mockRestore();
+      observerCloseSpy?.mockRestore();
+      if (observer?.open) actualDbClose.call(observer);
+    }
   },
 );
 

@@ -12,7 +12,11 @@ await import('../main/db/index');
 
 describe('fixed Studio preload boundary', () => {
   it('exposes only the fixed request and readonly target methods without raw IPC or credentials', () => {
-    expect(Object.keys(exposedDesktopApi.imageStudio)).toEqual(['readTargets', 'request']);
+    expect(Object.keys(exposedDesktopApi.imageStudio)).toEqual([
+      'readTargets',
+      'request',
+      'clearUnknown',
+    ]);
     expect(exposedDesktopApi.imageStudio).not.toHaveProperty('invoke');
     expect(exposedDesktopApi.imageStudio).not.toHaveProperty('credentials');
   });

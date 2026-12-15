@@ -241,7 +241,7 @@ describe('Micro Batch 3 — ExportDialog cold-cache dual-track race & Fail-Close
     const exportVisualBundle = vi.fn(async () => ({ ok: false }));
 
     (window as unknown as { closureDesktop: unknown }).closureDesktop = {
-      writingRules: { read: writingRulesRead },
+      setting: { loadWritingRules: writingRulesRead },
       fs: {
         captureManuscriptExportSnapshot: capture,
         assertManuscriptExportSnapshotCurrent: verify,
@@ -452,7 +452,7 @@ describe('Micro Batch 3 — ExportDialog cold-cache dual-track race & Fail-Close
       },
     ]);
     (window as unknown as { closureDesktop: unknown }).closureDesktop = {
-      writingRules: { read: vi.fn(() => rulesGate.promise) },
+      setting: { loadWritingRules: vi.fn(() => rulesGate.promise) },
       fs: {
         captureManuscriptExportSnapshot: vi.fn(async () => snapshot),
         assertManuscriptExportSnapshotCurrent: vi.fn(async () => undefined),

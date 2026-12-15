@@ -369,7 +369,11 @@ describe('confirmed manuscript navigation from the real workbench card', () => {
       toolResults: [{ toolCallId: 'call-1', ...output }],
     } as AgentMessage;
     useAppStore.setState({ agentMessages: [message] });
-    render(<AgentMessages messages={[message]} loading={false} error={null} />);
+    const { container } = render(
+      <AgentMessages messages={[message]} loading={false} error={null} />,
+    );
+    const traceHeader = container.querySelector('.agent-trace-summary-header');
+    if (traceHeader) fireEvent.click(traceHeader);
     click();
     await waitFor(() => expect(useAppStore.getState().writingChapterId).toBe(chapter.id));
   });

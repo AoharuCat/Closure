@@ -139,7 +139,7 @@ beforeEach(async () => {
   disk = fixture();
   registry = plans();
   version = 1;
-  for (const fn of Object.values(wire)) fn.mockClear();
+  for (const fn of Object.values(wire.setting)) fn.mockClear();
   Object.defineProperty(window, 'closureDesktop', { configurable: true, value: wire });
   useAppStore.setState({
     currentProject: project(),

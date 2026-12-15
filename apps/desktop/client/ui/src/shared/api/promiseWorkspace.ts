@@ -10,6 +10,7 @@ import {
 import { useAppStore } from '../store/appStore';
 import { sameProjectPath } from '../store/projectRunBusy';
 import { flushPendingEditorContent } from '../store/editorContentFlush';
+import { getDesktopNamespace } from './callDesktop';
 
 function bridge(): PromiseWorkspaceDesktopApi {
   const setting = window.closureDesktop?.setting;
@@ -31,9 +32,11 @@ export const promiseWorkspaceApi: PromiseWorkspaceDesktopApi & {
   read: async (input) => bridge().read(promiseWorkspaceReadInputSchema.parse(input)),
   commit: async (input) => bridge().commit(promiseAuthorCommitInputSchema.parse(input)),
   openSource: async (input) => {
-    const port = bridge();
-    if (!port.openSource) throw new Error('promise-workspace-source-bridge-unavailable');
-    return port.openSource(promiseWorkspaceOpenSourceInputSchema.parse(input));
+    const openSourceFn = getDesktopNamespace('setting')?.openPromiseSource;
+    if (typeof openSourceFn !== 'function') {
+      throw new Error('promise-workspace-source-bridge-unavailable');
+    }
+    return openSourceFn(promiseWorkspaceOpenSourceInputSchema.parse(input));
   },
 };
 

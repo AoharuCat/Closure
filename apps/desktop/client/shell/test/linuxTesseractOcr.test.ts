@@ -428,6 +428,7 @@ describe('Linux Tesseract offline OCR & 3-platform native OCR facade', () => {
       text: 'OCR:img-1',
       pagesRecognized: 1,
       imagesInspected: 1,
+      pagesProcessed: 1,
     });
 
     writeFileSync(

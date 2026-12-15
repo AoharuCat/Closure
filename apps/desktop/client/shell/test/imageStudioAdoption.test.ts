@@ -226,7 +226,7 @@ describe('current Studio host adoption', () => {
       'incompatible',
     );
     expect(() =>
-      command(f, 'params.set', { tabId, patch: { model: 'nai-diffusion-5-full' } }),
+      command(f, 'params.set', { tabId, patch: { model: 'nai-diffusion-4-full' } }),
     ).toThrow('does not support');
     const refs = loadStudioState(f.ports).state.workbench.tabs[0].project!.references!;
     command(f, 'reference.set', { tabId, id: refs.precise[0].id, strength: 0.4, fidelity: 0.8 });

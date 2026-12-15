@@ -17,6 +17,7 @@ vi.mock('electron', () => ({
 
 vi.mock('../main/db/index', () => ({
   closeDb: vi.fn(),
+  isDbOpen: () => false,
   getDb: () => {
     throw new Error('Isolated unit test without SQLite instance');
   },
@@ -34,6 +35,8 @@ vi.mock('../main/runtime/piDurable/dialogueHostRegistry', () => ({
   nativeDialoguePorts: {
     writeNativeWorkbenchDraft: mockWriteNativeWorkbenchDraft,
   },
+  captureNativeOperationForAuthor: vi.fn(),
+  captureResearchToolParentForProject: vi.fn(),
 }));
 
 import { allowPath } from '../main/ipc/pathGuard';

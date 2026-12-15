@@ -52,6 +52,7 @@ vi.mock('../main/ipc/agentImageParts', async (original) => ({
 
 import { _setModelConfigDirForTest, registerConfigIpc } from '../main/ipc/configIpc';
 import {
+  _setGatewayRetryPolicyForTest,
   handleGenerateText,
   resolveModel,
   handleGenerateTextStream,
@@ -207,6 +208,11 @@ async function nativeFallback(
 // 顶层 beforeEach 先于各 describe 级 beforeEach 执行，全文件统一兜住。
 beforeEach(() => {
   _resetBreakerForTest();
+  _setGatewayRetryPolicyForTest({ delaysMs: [] });
+});
+
+afterEach(() => {
+  _setGatewayRetryPolicyForTest(null);
 });
 
 /** 双 HTTP 键配置：A/B 各自独立 baseUrl（fetch mock 按 URL 分流）+ 同款 glm 思考模型。 */

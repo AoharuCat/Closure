@@ -526,6 +526,7 @@ describe('Wave 12 Shell P0+P1+P2: Enhanced Generation Full Closure', () => {
       evaluator: judgeSel,
       config: enhancedGenerationConfigSchema.parse({
         manualEnabled: true,
+        executionMode: 'tvd',
         evaluator: judgeSel.modelRef,
       }),
     };

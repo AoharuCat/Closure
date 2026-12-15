@@ -12,12 +12,13 @@
  * Runs on a throwaway project dir; reindexSettingMd is stubbed (its DB
  * integration has its own suite, mirror craftCurationHandlers.test.ts).
  */
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import os from 'node:os';
 import { rmBestEffort } from './rmBestEffort';
 import path from 'node:path';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 
-const TEST_ROOT = path.join(process.cwd(), 'test-tmp-setting-md');
+const TEST_ROOT = mkdtempSync(path.join(os.tmpdir(), 'closure-setting-md-'));
 const PROJECT_DIR = path.join(TEST_ROOT, 'proj');
 const SETTINGS_DIR = path.join(PROJECT_DIR, 'settings');
 

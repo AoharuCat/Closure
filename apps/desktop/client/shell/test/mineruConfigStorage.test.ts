@@ -173,6 +173,7 @@ describe('MinerU actual sidecar storage (OS codec transport is a fixture)', () =
         enableFormula: false,
         enableTable: false,
         language: 'en',
+        allowAdultCloudUpload: false,
       },
     });
     expect(readDocParserV2View()).toMatchObject({

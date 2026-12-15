@@ -46,12 +46,16 @@ afterEach(async () => {
   setTaskSlotResolver(undefined);
   while (hosts.length) await hosts.pop()!.close();
 });
-vi.mock('../../main/db/index', () => ({
-  closeDb: vi.fn(),
-  getDb: () => {
-    throw new Error('unowned machine database');
-  },
-}));
+vi.mock('../../main/db/index', async (original) => {
+  const actual = await original<typeof import('../../main/db/index')>();
+  return {
+    ...actual,
+    closeDb: vi.fn(),
+    getDb: () => {
+      throw new Error('unowned machine database');
+    },
+  };
+});
 async function waitCurrent(call: GatewayDispatchCall, waiting: Promise<void>) {
   const signal = call.signal;
   if (!signal) throw new Error('missing native cancellation');

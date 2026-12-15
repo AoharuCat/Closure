@@ -788,7 +788,7 @@ describe('P1C1 non-Chinese UI i18n closure (zero hardcoded Chinese & zero raw *Z
     );
     const boardCards = screen.getByTestId('vs-director-cards');
     expect(boardCards.textContent).toContain('multi-view turnaround sheet');
-    expect(boardCards.textContent).toContain('8-signal narrative score 91/100');
+    expect(boardCards.textContent).toContain('Scene visual priority 91/100');
     expect(boardCards.textContent).not.toMatch(CJK_RE);
     boardView.unmount();
 
@@ -818,7 +818,7 @@ describe('P1C1 non-Chinese UI i18n closure (zero hardcoded Chinese & zero raw *Z
     const sceneHint = sceneView.container.querySelector(
       '[data-scene-detail-director-hint="event-cg:ep-5"]',
     );
-    expect(sceneHint?.textContent).toContain('8-signal narrative score 91/100');
+    expect(sceneHint?.textContent).toContain('Scene visual priority 91/100');
     expect(sceneHint?.textContent).not.toMatch(CJK_RE);
     sceneView.unmount();
 
@@ -847,7 +847,7 @@ describe('P1C1 non-Chinese UI i18n closure (zero hardcoded Chinese & zero raw *Z
       </FluentProvider>,
     );
     const writingHint = screen.getByTestId('writing-ref-visual-director-hint');
-    expect(writingHint.textContent).toContain('8-signal narrative score 91/100');
+    expect(writingHint.textContent).toContain('Scene visual priority 91/100');
     expect(writingHint.textContent).not.toMatch(CJK_RE);
     writingView.unmount();
 
@@ -868,7 +868,7 @@ describe('P1C1 non-Chinese UI i18n closure (zero hardcoded Chinese & zero raw *Z
       }),
       makeT('de-DE'),
     );
-    expect(lightingReuse).toContain('img2img');
+    expect(lightingReuse).toContain('Lichtvarianten');
     expect(lightingReuse).not.toMatch(CJK_RE);
   });
 

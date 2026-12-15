@@ -1343,9 +1343,10 @@ describe('Wave 12 [P0-1 + P0-2 + B-04 + P1 E1/Discussion/Post-Lint]: workflow.ts
       maxResearchCalls: 3,
       maxCouncilCalls: 2,
     });
-    // 2. E1 world-extractor-physical hit PROHIBITED_CONTENT on primary model -> fell back to direct-x & recovered!
+    // 2. E1 world-extractor-physical hit PROHIBITED_CONTENT on primary model -> createLlmNode fails fast
+    //    on non-overflow provider error (1 primary attempt) and immediately falls back to direct-x (1 fallback attempt)!
     const snap = runtime.getChainSnapshot(session.id);
-    expect(physicalExtractAttempts).toBeGreaterThanOrEqual(3); // 2 primary attempts + 1 fallback attempt
+    expect(physicalExtractAttempts).toBe(2); // 1 primary fail-fast + 1 fallback attempt
     expect(physicalFallbackModelSeen).toEqual({ keyId: 'uncensored', modelId: 'direct-x' });
     expect(snap?.artifacts['world_extractor_safety_fallback']).toMatchObject({
       physical: {

@@ -6,6 +6,7 @@ import * as yaml from 'yaml';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
 import {
+  ALL_CORE_READONLY_TOOL_IDS,
   UNIFIED_RETRIEVAL_TOOL_IDS,
   WORKSPACE_DIRECTORY_NAME,
   buildBootstrapAtlasWorkspace,
@@ -831,15 +832,15 @@ describe('Wave 7 Batch 3A — M1 Three-Tier Shared Context, M2 Read-Only Tool Lo
     }
     expect(councilTools).toContain('query_world_tables');
 
-    // 2d. All 4 In-Chain Nodes strictly converge to UNIFIED_RETRIEVAL_TOOL_IDS (Wave 6 six facades only)
+    // 2d. All 4 In-Chain Nodes align to Wave 6/6B unified readonly facades
     for (const list of [
-      MULTI_REVIEW_ALLOWED_TOOLS,
       REVISION_OPTIMIZER_ALLOWED_TOOLS,
       BRIEF_REVIEWER_ALLOWED_TOOLS,
       COMPLETENESS_VERIFY_ALLOWED_TOOLS,
     ]) {
       expect(list).toEqual([...UNIFIED_RETRIEVAL_TOOL_IDS]);
     }
+    expect(MULTI_REVIEW_ALLOWED_TOOLS).toEqual([...ALL_CORE_READONLY_TOOL_IDS]);
     for (const id of UNIFIED_RETRIEVAL_TOOL_IDS) {
       expect(WORLD_AMENDER_ALLOWED_TOOLS).toContain(id);
     }

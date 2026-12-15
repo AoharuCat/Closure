@@ -387,6 +387,18 @@ it.each(matrix)(
           return {
             ...response,
             finishReason: 'tool_use',
+            toolCalls: [
+              {
+                id: 'discover',
+                name: 'discover_tools',
+                arguments: JSON.stringify({ toolIds: [writer.tool] }),
+              },
+            ],
+          };
+        if (calls === 3)
+          return {
+            ...response,
+            finishReason: 'tool_use',
             toolCalls: [{ id: 'write', name: writer.tool, arguments: JSON.stringify(params) }],
           };
         return response;
@@ -497,7 +509,10 @@ it.each(matrix)(
       questionId: 'formal-scope',
       allow: true,
       text: 'Yes, exactly the specified target.',
-      scope: state!.question!.proposedScope,
+      scope:
+        scenario === 'foreign-target'
+          ? { ...state!.question!.proposedScope, targets: [{ domain: 'field', id: 'outline' }] }
+          : state!.question!.proposedScope,
       expectedRevision: state!.revision,
     });
     await runtime.refreshWorkbenchAuthority(session.id);
@@ -588,7 +603,7 @@ it.each(matrix)(
       if (scenario === 'after-own-drift')
         await expect(cold.validateSource()).rejects.toThrow(/drift/);
       else await expect(cold.validateSource()).resolves.toBeUndefined();
-      expect(calls, JSON.stringify(writes)).toBe(scenario === 'after-own-drift' ? 2 : 3);
+      expect(calls, JSON.stringify(writes)).toBe(scenario === 'after-own-drift' ? 3 : 4);
       if (scenario === 'own') {
         const snapshot = readFileSync(file);
         await host.close();
@@ -608,11 +623,11 @@ it.each(matrix)(
         });
         await recovered.validateSource();
         expect(readFileSync(file)).toEqual(snapshot);
-        expect(calls).toBe(3);
+        expect(calls).toBe(4);
       }
     } else if (scenario === 'receipt-failure') {
       expect(readFileSync(file)).not.toEqual(before);
-      expect(calls).toBe(2);
+      expect(calls).toBe(3);
       await expect(
         host.ports.readNativeOperationSourceReceipts!({ operation: original! }),
       ).rejects.toThrow();
@@ -621,7 +636,7 @@ it.each(matrix)(
       expect(readFileSync(path.join(root, 'project.yaml'))).toEqual(docBefore);
       expect(writes[0]?.metadata?.applied).not.toBe(true);
       if (scenario === 'no-effect') {
-        expect(calls, JSON.stringify(writes)).toBe(3);
+        expect(calls, JSON.stringify(writes)).toBe(4);
         expect(writes[0].metadata?.nativeLeafDisposition).toMatchObject({
           status: 'failed-no-effect',
         });

@@ -4,7 +4,7 @@ import { create, type StoreApi } from 'zustand';
 import type { ModelConfig, ProjectFieldPatch } from '@closure/shared-contracts';
 
 vi.hoisted(() => {
-  (window as any).closureDesktop = {};
+  (window as any).closureDesktop = { agent: {}, chapter: {} };
 });
 
 import type { AgentMessage } from '../src/shared/api/agent';

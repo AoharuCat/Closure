@@ -1,16 +1,45 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { WorkspaceLayout } from '../src/widgets/layout/WorkspaceLayout';
 import { useAppStore } from '../src/shared/store/appStore';
 
 describe('WorkspaceLayout', () => {
+  // Pre-warm lazy route/panel chunks so cold Vite transforms under Windows parallel worker
+  // load cannot starve findByRole's async window while still exercising WorkspaceLayout's
+  // React.lazy + Suspense boundaries.
+  beforeAll(async () => {
+    await Promise.all([
+      import('../src/features/overview/OverviewPage'),
+      import('../src/features/bottom-panel/BottomPanel'),
+    ]);
+  });
+
   beforeEach(() => {
-    useAppStore.setState({ activePage: 'overview', currentProject: null });
+    useAppStore.setState({
+      activePage: 'overview',
+      currentProject: null,
+      bottomPanelOpen: false,
+      activeBottomTab: 'output',
+      agentPanelOpen: false,
+      agentExpanded: false,
+      mainView: 'page',
+      openFiles: [],
+      resolvedLocale: 'en-US',
+    });
   });
 
   afterEach(() => {
     cleanup();
-    useAppStore.setState({ activePage: 'overview', currentProject: null });
+    useAppStore.setState({
+      activePage: 'overview',
+      currentProject: null,
+      bottomPanelOpen: false,
+      activeBottomTab: 'output',
+      agentPanelOpen: false,
+      agentExpanded: false,
+      mainView: 'page',
+      openFiles: [],
+    });
     delete (window as any).closureDesktop;
   });
 
@@ -19,7 +48,9 @@ describe('WorkspaceLayout', () => {
 
     expect(screen.getByRole('navigation', { name: 'Workspace navigation' })).toBeInTheDocument();
     // OverviewPage is lazy-loaded; its project-name input renders the translated placeholder.
-    expect(await screen.findByPlaceholderText('Project Name')).toBeInTheDocument();
+    expect(
+      await screen.findByPlaceholderText('Project Name', {}, { timeout: 15_000 }),
+    ).toBeInTheDocument();
   });
 
   it('renders editor workspace and bottom panel for non-standalone modules', async () => {
@@ -28,7 +59,9 @@ describe('WorkspaceLayout', () => {
     render(<WorkspaceLayout />);
 
     expect(screen.getByRole('navigation', { name: 'Workspace navigation' })).toBeInTheDocument();
-    expect(await screen.findByRole('tablist', { name: 'Bottom Panel Tabs' })).toBeInTheDocument();
+    expect(
+      await screen.findByRole('tablist', { name: 'Bottom Panel Tabs' }, { timeout: 15_000 }),
+    ).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Collapse panel' })).toBeInTheDocument();
     // At this JSDOM width the workbench is temporarily hidden, but remains mounted.
     expect(document.querySelector('.workspace-agent-pane')).toBeInTheDocument();

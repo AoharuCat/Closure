@@ -52,14 +52,15 @@ import {
 } from '../ipc/toolHandlers/materialIngest';
 import { sendMaterialChanged } from '../ipc/materialNotify';
 import {
-  readDocParserV2View,
+  readEffectiveDocParserV2View,
   captureDocumentParserConfig,
   assertDocumentParserConfigCurrent,
 } from './docParserConfigV2';
 import {
-  captureDocumentParserRuntime,
-  documentParserLocalCapability,
-} from './documentParserRuntime';
+  checkAutoOnlineCloudEgress,
+  throwIfExplicitOnlineCloudBlocked,
+} from './mineruCloudEgressPolicy';
+import { captureDocumentParserRuntime } from './documentParserRuntime';
 import {
   createDocumentParseNativeStore,
   type DocumentParseNativeStore,
@@ -96,13 +97,12 @@ import {
   readDocumentParseSource,
   type DocumentParseNativeInboxContext,
 } from './documentParseSource';
-export type { DocumentParseNativeInboxContext } from './documentParseSource';
+export type { DocumentParseNativeInboxContext, DocumentParseImageRead };
 type AnyParseJob = DocumentParseJob<DocumentParseJobOriginal>;
 const materialJob = (job: AnyParseJob): job is DocumentParseJob =>
   job.original.sourceKind !== 'native-inbox';
 const inboxJob = (job: AnyParseJob): job is DocumentParseJob<DocumentParseNativeInboxOriginal> =>
   job.original.sourceKind === 'native-inbox';
-
 interface Owner {
   runtime: ClosurePiDurableRuntime;
   store: DocumentParseNativeStore<DocumentParseJobOriginal>;
@@ -119,7 +119,6 @@ interface Owner {
   indexArtifact?: DocumentParseIndexConsumer;
   indexResources?: DocumentParseIndexResources;
 }
-export type { DocumentParseImageRead };
 export interface DocumentParseIndexContext {
   job: DocumentParseJob;
   artifact: DocumentParseArtifact;
@@ -127,7 +126,6 @@ export interface DocumentParseIndexContext {
   assertCurrent(): void;
   readImage(assetToken: string): Promise<DocumentParseImageRead>;
 }
-/** Resolves only when all requested index arms completed; rejects with a safe main-only reason otherwise. */
 export type DocumentParseIndexConsumer = (context: DocumentParseIndexContext) => Promise<void>;
 export type DocumentParseIndexWrite = ReturnType<
   typeof createDocumentParseIndexConsumer
@@ -728,20 +726,8 @@ async function readDocumentParseState(
   target: DocumentParseTarget,
   acceptedOwner?: Owner,
 ): Promise<DocumentParseState> {
-  const view = readDocParserV2View();
-  const capability =
-    view.mode === 'local' && view.readiness === 'local-runtime-not-ready'
-      ? documentParserLocalCapability(view.local.tier)
-      : undefined;
-  const configuration = {
-    revision: view.revision,
-    mode: view.mode,
-    readiness: capability
-      ? capability.available
-        ? 'ready'
-        : 'local-runtime-not-ready'
-      : view.readiness,
-  };
+  const { revision, mode, readiness } = readEffectiveDocParserV2View();
+  const configuration = { revision, mode, readiness };
   let leave: (() => void) | undefined;
   try {
     const r = resolve(target);
@@ -1297,6 +1283,7 @@ export async function runDocumentParseAction(
         const config = captureDocumentParserConfig();
         if (input.expectedConfigRevision !== config.revision)
           throw new Error('mineru-config-stale');
+        await throwIfExplicitOnlineCloudBlocked(config, input, r.full, r.material.ratingScope);
         const original = await captureCurrentOriginal(r, config);
         const candidate = newDocumentParseJob(input.target.materialId, original);
         const previous = (await owner.store.list(input.target.materialId)).filter(materialJob);
@@ -1361,6 +1348,16 @@ export async function runDocumentParseAction(
           }
           return;
         }
+        if (
+          job.original.config.mode === 'online' &&
+          (job.upstreamTerminal || job.stages.execution !== 'done')
+        )
+          await throwIfExplicitOnlineCloudBlocked(
+            captureDocumentParserConfig(),
+            input,
+            r.full,
+            r.material.ratingScope,
+          );
         if (job.upstreamTerminal && !job.effect) {
           const parent = job,
             original = await captureCurrentOriginal(r, parent.original.config);
@@ -2061,6 +2058,8 @@ export async function parseNativeInboxDocumentPdf(
       assertIntakeOpen(q.owner);
       if (abort?.aborted) return failure('waiting-stopped');
       const config = captureDocumentParserConfig();
+      const blocked = await checkAutoOnlineCloudEgress(config, q.project, q.full);
+      if (blocked) return failure(blocked);
       let admitted = false;
       const current = () => {
         q.assertInput();

@@ -550,15 +550,16 @@ describe('Round 31 (Convergence #27) Shell assetIpc, communityDictionary & gitIp
   });
 
   it('3. [Macro P2-3] gitIpc filters restricted historical paths/frontmatter, preserves zero existence oracle, and sanitizes inline adult blocks under !allowAdult', async () => {
-    // Initialize dual-track Git repo (default project-level track is dual_track_public -> !allowAdult)
-    await git.init({ fs, dir: PROJ_DUAL, defaultBranch: 'main' });
-    mkdirSync(path.join(PROJ_DUAL, 'settings', 'r18'), { recursive: true });
-    mkdirSync(path.join(PROJ_DUAL, 'notes'), { recursive: true });
+    // Initialize public_serialized Git repo (!allowAdult — strictly Fail-Closed even for author UI;
+    // dual_track_hybrid unlocks book-level author UI management via canManageAuthorDualTrackProject)
+    await git.init({ fs, dir: PROJ_PUBLIC, defaultBranch: 'main' });
+    mkdirSync(path.join(PROJ_PUBLIC, 'settings', 'r18'), { recursive: true });
+    mkdirSync(path.join(PROJ_PUBLIC, 'notes'), { recursive: true });
 
     // Commit 1: includes benign chapter (with inline adult blocks), current adult chapter, historical adult chapter,
     // r18/ path file, and adult-frontmatter note
     writeFileSync(
-      path.join(PROJ_DUAL, 'settings', 'chapter-rule-overrides.json'),
+      path.join(PROJ_PUBLIC, 'settings', 'chapter-rule-overrides.json'),
       JSON.stringify({
         'ch-pub': { distributionPolicy: { distributionMode: 'public_platform' } },
         'ch-r18': { distributionPolicy: { distributionMode: 'internal_unlocked' } },
@@ -567,61 +568,61 @@ describe('Round 31 (Convergence #27) Shell assetIpc, communityDictionary & gitIp
       'utf-8',
     );
     writeFileSync(
-      path.join(PROJ_DUAL, 'chapters', 'ch-pub.md'),
+      path.join(PROJ_PUBLIC, 'chapters', 'ch-pub.md'),
       '# 公开第一章\n月落乌啼霜满天。\n<!-- ADULT_ONLY -->\nR18_INLINE_SECRET_V1\n<!-- /ADULT_ONLY -->\n江枫渔火对愁眠。\n',
       'utf-8',
     );
     writeFileSync(
-      path.join(PROJ_DUAL, 'chapters', 'ch-r18.md'),
+      path.join(PROJ_PUBLIC, 'chapters', 'ch-r18.md'),
       '# 暗线成人章\nR18_CURRENT_CHAPTER_SECRET\n',
       'utf-8',
     );
     writeFileSync(
-      path.join(PROJ_DUAL, 'chapters', 'ch-hist-r18.md'),
+      path.join(PROJ_PUBLIC, 'chapters', 'ch-hist-r18.md'),
       '# 历史已删成人章\nR18_HISTORICAL_CHAPTER_SECRET\n',
       'utf-8',
     );
     writeFileSync(
-      path.join(PROJ_DUAL, 'settings', 'r18', 'secret.md'),
+      path.join(PROJ_PUBLIC, 'settings', 'r18', 'secret.md'),
       '# 成人设定\nR18_PATH_SECRET\n',
       'utf-8',
     );
     writeFileSync(
-      path.join(PROJ_DUAL, 'notes', 'fm-adult.md'),
+      path.join(PROJ_PUBLIC, 'notes', 'fm-adult.md'),
       '---\nrating_scope: adult_only\n---\n# 前言密档\nR18_FRONTMATTER_SECRET\n',
       'utf-8',
     );
-    const c1 = (await createNode(PROJ_DUAL, 'c1-seed')).oid;
+    const c1 = (await createNode(PROJ_PUBLIC, 'c1-seed')).oid;
 
     // Commit 2: edit ch-pub (both visible & inline adult), edit r18/secret.md, delete ch-hist-r18 and remove it from overrides
     writeFileSync(
-      path.join(PROJ_DUAL, 'settings', 'chapter-rule-overrides.json'),
+      path.join(PROJ_PUBLIC, 'settings', 'chapter-rule-overrides.json'),
       JSON.stringify({
         'ch-pub': { distributionPolicy: { distributionMode: 'public_platform' } },
         'ch-r18': { distributionPolicy: { distributionMode: 'internal_unlocked' } },
       }),
       'utf-8',
     );
-    fs.rmSync(path.join(PROJ_DUAL, 'chapters', 'ch-hist-r18.md'));
+    fs.rmSync(path.join(PROJ_PUBLIC, 'chapters', 'ch-hist-r18.md'));
     writeFileSync(
-      path.join(PROJ_DUAL, 'chapters', 'ch-pub.md'),
+      path.join(PROJ_PUBLIC, 'chapters', 'ch-pub.md'),
       '# 公开第一章\n月落乌啼霜满天（修订版）。\n<!-- ADULT_ONLY -->\nR18_INLINE_SECRET_V2\n<!-- /ADULT_ONLY -->\n<adult_only>XML_ADULT_SECRET_V2</adult_only>\n江枫渔火对愁眠。\n',
       'utf-8',
     );
     writeFileSync(
-      path.join(PROJ_DUAL, 'settings', 'r18', 'secret.md'),
+      path.join(PROJ_PUBLIC, 'settings', 'r18', 'secret.md'),
       '# 成人设定\nR18_PATH_SECRET_V2\n',
       'utf-8',
     );
-    const c2 = (await createNode(PROJ_DUAL, 'c2-revise')).oid;
+    const c2 = (await createNode(PROJ_PUBLIC, 'c2-revise')).oid;
 
     // Commit 3: modify ONLY the inline adult block inside ch-pub (zero visible diff under !allowAdult)
     writeFileSync(
-      path.join(PROJ_DUAL, 'chapters', 'ch-pub.md'),
+      path.join(PROJ_PUBLIC, 'chapters', 'ch-pub.md'),
       '# 公开第一章\n月落乌啼霜满天（修订版）。\n<!-- ADULT_ONLY -->\nR18_INLINE_SECRET_V3_ONLY\n<!-- /ADULT_ONLY -->\n<adult_only>XML_ADULT_SECRET_V3_ONLY</adult_only>\n江枫渔火对愁眠。\n',
       'utf-8',
     );
-    const c3 = (await createNode(PROJ_DUAL, 'c3-adult-inline-only')).oid;
+    const c3 = (await createNode(PROJ_PUBLIC, 'c3-adult-inline-only')).oid;
 
     // Also initialize R18 repo for positive control
     await git.init({ fs, dir: PROJ_R18, defaultBranch: 'main' });
@@ -638,12 +639,12 @@ describe('Round 31 (Convergence #27) Shell assetIpc, communityDictionary & gitIp
     const fileAtCommit = ipcHandlers.get('git:file-at-commit')!;
     const fileDiffAtCommit = ipcHandlers.get('git:file-diff-at-commit')!;
 
-    const dualEv = makeMainEvent(SENDER_DUAL);
+    const pubEv = makeMainEvent(SENDER_PUBLIC);
     const r18Ev = makeMainEvent(SENDER_R18);
 
     // 3a. git:commit-diff under !allowAdult filters out ALL restricted files (r18 path, current adult chapter,
     // historical adult chapter, adult frontmatter note, chapter-rule-overrides.json)
-    const c1Diffs = (await commitDiff(dualEv, PROJ_DUAL, c1)) as GitFileDiff[];
+    const c1Diffs = (await commitDiff(pubEv, PROJ_PUBLIC, c1)) as GitFileDiff[];
     const c1Paths = c1Diffs.map((d) => d.filepath);
     expect(c1Paths).toContain('chapters/ch-pub.md');
     expect(c1Paths).not.toContain('chapters/ch-r18.md');
@@ -652,17 +653,17 @@ describe('Round 31 (Convergence #27) Shell assetIpc, communityDictionary & gitIp
     expect(c1Paths).not.toContain('notes/fm-adult.md');
     expect(c1Paths).not.toContain('settings/chapter-rule-overrides.json');
 
-    const c2Diffs = (await commitDiff(dualEv, PROJ_DUAL, c2)) as GitFileDiff[];
+    const c2Diffs = (await commitDiff(pubEv, PROJ_PUBLIC, c2)) as GitFileDiff[];
     expect(c2Diffs.map((d) => d.filepath)).toEqual(['chapters/ch-pub.md']);
 
     // Commit 3 changed ONLY inline adult blocks -> completely hidden from all-ages commit diff!
-    const c3Diffs = (await commitDiff(dualEv, PROJ_DUAL, c3)) as GitFileDiff[];
+    const c3Diffs = (await commitDiff(pubEv, PROJ_PUBLIC, c3)) as GitFileDiff[];
     expect(c3Diffs).toEqual([]);
 
     // 3b. git:file-at-commit & git:file-diff-at-commit return `null` (zero existence oracle) for all restricted targets
-    const missingPlain = await fileAtCommit(dualEv, PROJ_DUAL, c1, 'chapters/does-not-exist.md');
-    const missingDiff = await fileDiffAtCommit(dualEv, {
-      projectPath: PROJ_DUAL,
+    const missingPlain = await fileAtCommit(pubEv, PROJ_PUBLIC, c1, 'chapters/does-not-exist.md');
+    const missingDiff = await fileDiffAtCommit(pubEv, {
+      projectPath: PROJ_PUBLIC,
       oid: c1,
       filepath: 'chapters/does-not-exist.md',
     });
@@ -677,12 +678,12 @@ describe('Round 31 (Convergence #27) Shell assetIpc, communityDictionary & gitIp
       'settings/chapter-rule-overrides.json',
     ]) {
       expect(
-        await fileAtCommit(dualEv, PROJ_DUAL, c1, restrictedPath),
+        await fileAtCommit(pubEv, PROJ_PUBLIC, c1, restrictedPath),
         `plain:${restrictedPath}`,
       ).toBeNull();
       expect(
-        await fileAtCommit(dualEv, {
-          projectPath: PROJ_DUAL,
+        await fileAtCommit(pubEv, {
+          projectPath: PROJ_PUBLIC,
           oid: c1,
           filepath: restrictedPath,
           includeDiff: true,
@@ -690,8 +691,8 @@ describe('Round 31 (Convergence #27) Shell assetIpc, communityDictionary & gitIp
         `objDiff:${restrictedPath}`,
       ).toBeNull();
       expect(
-        await fileDiffAtCommit(dualEv, {
-          projectPath: PROJ_DUAL,
+        await fileDiffAtCommit(pubEv, {
+          projectPath: PROJ_PUBLIC,
           oid: c1,
           filepath: restrictedPath,
         }),
@@ -700,14 +701,14 @@ describe('Round 31 (Convergence #27) Shell assetIpc, communityDictionary & gitIp
     }
 
     // 3c. Normal file with inline restricted blocks is sanitized across content, parentContent, and unifiedDiff
-    const chPubPlain = (await fileAtCommit(dualEv, PROJ_DUAL, c2, 'chapters/ch-pub.md')) as string;
+    const chPubPlain = (await fileAtCommit(pubEv, PROJ_PUBLIC, c2, 'chapters/ch-pub.md')) as string;
     expect(chPubPlain).toContain('月落乌啼霜满天（修订版）。');
     expect(chPubPlain).toContain('江枫渔火对愁眠。');
     expect(chPubPlain).not.toContain('R18_INLINE_SECRET_V2');
     expect(chPubPlain).not.toContain('XML_ADULT_SECRET_V2');
 
-    const chPubDiff = (await fileDiffAtCommit(dualEv, {
-      projectPath: PROJ_DUAL,
+    const chPubDiff = (await fileDiffAtCommit(pubEv, {
+      projectPath: PROJ_PUBLIC,
       oid: c2,
       filepath: 'chapters/ch-pub.md',
     })) as GitFileAtCommitDetail;

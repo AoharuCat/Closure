@@ -305,6 +305,9 @@ describe('C-E current paused entry wiring', () => {
       expect(screen.getAllByText('Next retained checkpoint body')).toHaveLength(2),
     );
     expect(useAppStore.getState().pausedReviewBySession[sessionId]?.incompleteOutput).toBe(next);
+    for (const toggle of screen.getAllByRole('button', { name: 'Previous complete draft' })) {
+      fireEvent.click(toggle);
+    }
     expect(screen.getAllByText('Whole previous complete draft')).toHaveLength(2);
     expect(
       screen.queryByText('Continuing was not confirmed. The paused draft is retained.'),

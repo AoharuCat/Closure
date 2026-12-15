@@ -110,7 +110,6 @@ import {
   type NarrativePov,
   type NativeReadContext,
   type PromiseRegistry,
-  type RelationshipGraph,
   type ResolvableChapter,
   type ResearchSuspension,
   type RevisionIntent,
@@ -4826,9 +4825,15 @@ export async function collectAgentPreWriteValveInput(params: {
         const meta = sumRes.metadata as
           | { reason?: unknown; readContextStatus?: unknown; error?: unknown }
           | undefined;
-        const expectedUnavailable =
-          meta?.readContextStatus === 'unavailable' || meta?.reason === 'project_not_registered';
-        if (expectedUnavailable) {
+        const isUninitBridge =
+          typeof sumRes.output === 'string' &&
+          sumRes.output.startsWith('Error:') &&
+          sumRes.output.includes('executeTool not initialized');
+        if (
+          meta?.readContextStatus === 'unavailable' ||
+          meta?.reason === 'project_not_registered' ||
+          isUninitBridge
+        ) {
           summaryCheckState = 'skipped';
         } else {
           summaryCheckState = 'failed';
@@ -4846,16 +4851,11 @@ export async function collectAgentPreWriteValveInput(params: {
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
       if (msg.includes('executeTool not initialized')) {
-        // Unit test without remote tool host wired — treat identically to missing tool.
         summaryCheckState = 'skipped';
       } else {
         summaryCheckState = 'failed';
         logger.warn(
-          {
-            projectPath,
-            targetEpisodeId,
-            err: msg,
-          },
+          { projectPath, targetEpisodeId, err: msg },
           'write_chapter: pre-write valve query_chapter_summary threw; failing closed on prior derived freshness',
         );
       }

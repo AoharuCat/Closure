@@ -15,6 +15,7 @@ import { createEmptyProjectDocument, saveProject } from '../main/sync';
 import { allowPath } from '../main/ipc/pathGuard';
 import { reindexChapter, chapterEntryId } from '../main/db/chapterChunkIndexer';
 import { reindexCraftDoc } from '../main/db/closureCraftIndexer';
+import { _setBundledSkillsDirForTest } from '../main/db/craftKbPaths';
 import type { ToolHandlerContext } from '../main/ipc/toolHandlers/types';
 
 const fixture = vi.hoisted(() => ({ home: process.env.TEMP ?? '' }));
@@ -50,9 +51,13 @@ const outlines = [
   { id: 'ep-local', index: 7, title: 'Source' },
   { id: 'ep-target', index: 20, title: 'Target' },
 ];
-function ctx(params: Record<string, unknown>, directory = projectDir): ToolHandlerContext {
+function ctx(
+  params: Record<string, unknown>,
+  directory = projectDir,
+  pov: 'reader' | 'author' = 'reader',
+): ToolHandlerContext {
   const built = buildNativeReadContext({
-    selection: { version: 1, hBoundary: 'target-chapter', pov: 'reader' },
+    selection: { version: 1, hBoundary: 'target-chapter', pov },
     projectPath: directory,
     workId: doc.meta.id,
     sessionId: 'fixture',
@@ -119,7 +124,10 @@ function craftHit(bodyText: string, craftId = 'global-doc'): CraftHit {
     score: 1 / 61,
   };
 }
-afterAll(closeDb); // fixture retained, no directory cleanup
+afterAll(() => {
+  _setBundledSkillsDirForTest(undefined);
+  closeDb();
+}); // fixture retained, no directory cleanup
 
 describe('contiguous literal evidence window', () => {
   it('preserves short text exactly, including its original whitespace and punctuation', () => {
@@ -345,6 +353,7 @@ describe('real SQLite FTS to existing query handlers', () => {
   });
 
   it('delivers a global craft tail phrase through query_craft, preserving full-body metadata and global/project isolation', async () => {
+    _setBundledSkillsDirForTest(null);
     const text = `${'Introduction paragraph.\n'.repeat(160)}Before SAPPHIRE PHRASE after the decisive original context.\n${'ending '.repeat(30)}`;
     const source = path.join(fixture.home, WORKSPACE_DIRECTORY_NAME, 'craft-kb', 'global.md');
     mkdirSync(path.dirname(source), { recursive: true });
@@ -357,7 +366,7 @@ describe('real SQLite FTS to existing query handlers', () => {
       .prepare(`INSERT INTO closure_entry
       (entry_id, project_id, entry_type, name, body_text) VALUES ('project-decoy', '00001', 'character', 'Project decoy', 'SAPPHIRE PHRASE PROJECT_ONLY_MARKER')`)
       .run();
-    const result = await queryCraftHandler(ctx({ query: 'sapphire phrase' }));
+    const result = await queryCraftHandler(ctx({ query: 'sapphire phrase' }, projectDir, 'author'));
     expect(result.metadata?.count).toBe(1);
     const hits = result.metadata?.hits as CraftHit[];
     expect(hits[0]).toMatchObject({ craftId: 'global', sourceKind: 'user', bodyText: text });
@@ -369,21 +378,22 @@ describe('real SQLite FTS to existing query handlers', () => {
 
   it('preserves existing no-data, invalid-parameter and unregistered-project results', async () => {
     const miss = await queryStoryHandler(ctx({ query: 'absent' }));
-    expect(miss.output).toBe(
-      '未找到与“absent”相关的条目。\n\n图检索: unavailable (runtime-not-started)；本次仅交付既有检索的合格依据。',
+    expect(miss.output).toContain('未找到与“absent”相关的条目。');
+    expect(miss.output).toContain(
+      '图检索: unavailable (runtime-not-started)；本次仅交付既有检索的合格依据。',
     );
     expect(miss.metadata?.narrativeReadUsage).toMatchObject({
       sourceCount: 0,
       sdk: { state: 'unavailable', reason: 'runtime-not-started' },
     });
-    expect((await queryCraftHandler(ctx({ query: 'absent' }))).output).toBe(
+    expect((await queryCraftHandler(ctx({ query: 'absent' }, projectDir, 'author'))).output).toBe(
       '未找到与 "absent" 相关的 craft 文档。',
     );
     expect((await queryStoryHandler(ctx({ query: 4 }))).metadata).toMatchObject({
       ok: false,
       reason: 'retrieval-unavailable',
     });
-    expect((await queryCraftHandler(ctx({ query: 4 }))).output).toBe(
+    expect((await queryCraftHandler(ctx({ query: 4 }, projectDir, 'author'))).output).toBe(
       '检索参数无效，请提供查询文本。',
     );
     expect(

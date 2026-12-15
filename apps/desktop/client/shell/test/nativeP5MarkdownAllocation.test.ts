@@ -262,12 +262,12 @@ it('keeps the original failed/no-proof hold immutable and refuses upgrading it i
   const old = { ...step(), markdownOutputAllocation: undefined };
   const failed = p.generateText(old);
   await expect(failed).rejects.toThrow(
-    /pi one-shot: (aborted|cli-observed-visible-round-limit-exceeded)/,
+    /pi one-shot: (aborted|cli-observed-visible-round-limit-exceeded|cli-observed-usage-regressed)/,
   );
   const originalFailure = await failed.catch((error: unknown) => error);
   expect(originalFailure).toBeInstanceOf(Error);
   expect((originalFailure as Error).message).toMatch(
-    /^pi one-shot: (aborted|cli-observed-visible-round-limit-exceeded)$/,
+    /^pi one-shot: (aborted|cli-observed-visible-round-limit-exceeded|cli-observed-usage-regressed)$/,
   );
   const store = db();
   try {
@@ -320,7 +320,7 @@ it('keeps the original failed/no-proof hold immutable and refuses upgrading it i
     const upgrade = p.generateText(step());
     await expect(upgrade).rejects.toBe(originalFailure);
     await expect(upgrade).rejects.toThrow(
-      /pi one-shot: (aborted|cli-observed-visible-round-limit-exceeded)/,
+      /pi one-shot: (aborted|cli-observed-visible-round-limit-exceeded|cli-observed-usage-regressed)/,
     );
     expect(calls).toHaveLength(1);
     expect(store.prepare('SELECT * FROM closure_pi_attempts ORDER BY rowid').all()).toEqual(before);
@@ -379,7 +379,7 @@ it('rejects missing/corrupt frozen proof on cold lookup without dispatching or c
 it('retains partial usage and the original hold when the qualified P5 still exceeds its one-response bound', async () => {
   await open(true);
   await expect(pipeline().generateText(step())).rejects.toThrow(
-    /aborted|visible-round-limit-exceeded/,
+    /aborted|visible-round-limit-exceeded|cli-observed-usage-regressed/,
   );
   const store = db();
   try {
@@ -413,7 +413,7 @@ it('admits only a fresh captured author retry after a no-proof P5 failure withou
     requestKey: 'p1a:all:owned-dictionary',
   });
   await expect(p.generateText({ ...step(), markdownOutputAllocation: undefined })).rejects.toThrow(
-    /aborted|visible-round-limit-exceeded/,
+    /aborted|visible-round-limit-exceeded|cli-observed-usage-regressed/,
   );
   const store = db();
   try {

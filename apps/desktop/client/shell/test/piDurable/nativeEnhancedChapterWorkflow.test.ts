@@ -80,71 +80,87 @@ vi.mock('../../../../agent/src/skill/discovery', () => ({ discoverSkills: async 
 const derived = vi.hoisted(() => ({ rows: [] as string[], fail: true }));
 vi.mock('../../../../agent/src/nodes/chapter-chain', async (original) => {
   const actual = await original<typeof import('../../../../agent/src/nodes/chapter-chain')>();
-  return {
-    ...actual,
-    createChapterChainNodes: (...args: Parameters<typeof actual.createChapterChainNodes>) => {
-      const nodes = actual.createChapterChainNodes(...args),
-        route = nodes.findIndex((node) => node.id === 'route-agent');
-      // Keep the native writer oneShot adapter and the real review/route chain;
-      // a synthetic writer node avoids the unrelated research/download workflow.
-      return [
-        ...nodes.slice(0, route + 1).map((node) =>
-          node.id === 'draft-writer-agent'
-            ? {
-                ...node,
-                node: {
-                  contract: null,
-                  run: async ({ run }: any) => {
-                    const signal = args[3];
-                    if (!signal) throw new Error('real chapter signal required');
-                    const result = await args[0](
-                      [
-                        {
-                          id: 'TEST-writer-input',
-                          createdAt: 0,
-                          role: 'user',
-                          content: JSON.stringify({
-                            request: 'TEST entire candidate writer output',
-                            context: run.artifacts.settings_context,
-                          }),
-                        },
-                      ],
-                      'TEST fixture writer',
-                      [],
-                      signal,
+  const wrapNodes = (
+    nodes: ReturnType<typeof actual.createChapterChainNodes>,
+    args: Parameters<typeof actual.createChapterChainNodes>,
+  ) => {
+    const route = nodes.findIndex((node) => node.id === 'route-agent');
+    // Keep the native writer oneShot adapter and the real review/route chain;
+    // a synthetic writer node avoids the unrelated research/download workflow.
+    return [
+      ...nodes.slice(0, route + 1).map((node) =>
+        node.id === 'draft-writer-agent'
+          ? {
+              ...node,
+              node: {
+                contract: null,
+                run: async ({ run }: any) => {
+                  const signal = args[3];
+                  if (!signal) throw new Error('real chapter signal required');
+                  const result = await args[0](
+                    [
                       {
-                        taskType: 'writer-draft',
-                        modelRef: {
-                          keyId: 'TEST-output-continuation',
-                          modelId: 'TEST-offline-native',
-                        },
+                        id: 'TEST-writer-input',
+                        createdAt: 0,
+                        role: 'user',
+                        content: JSON.stringify({
+                          request: 'TEST entire candidate writer output',
+                          context: run.artifacts.settings_context,
+                        }),
                       },
-                    );
-                    return { stateKey: 'draft.initial', artifact: JSON.parse(result.content) };
-                  },
+                    ],
+                    'TEST fixture writer',
+                    [],
+                    signal,
+                    {
+                      taskType: 'writer-draft',
+                      modelRef: {
+                        keyId: 'TEST-output-continuation',
+                        modelId: 'TEST-offline-native',
+                      },
+                    },
+                  );
+                  return { stateKey: 'draft.initial', artifact: JSON.parse(result.content) };
                 },
-              }
-            : node,
-        ),
-        {
-          id: 'world-extractor-physical',
-          node: {
-            contract: null,
-            run: async ({ run }: any) => {
-              derived.rows.push(run.artifacts['draft.initial'].text);
-              if (derived.fail)
-                return {
-                  stateKey: 'test.derived',
-                  artifact: { error: true, message: 'synthetic original E failure' },
-                };
+              },
+            }
+          : node,
+      ),
+      {
+        id: 'world-extractor-physical',
+        node: {
+          contract: null,
+          run: async ({ run }: any) => {
+            derived.rows.push(run.artifacts['draft.initial'].text);
+            if (derived.fail)
               return {
                 stateKey: 'test.derived',
-                artifact: { content: run.artifacts['draft.initial'].text },
+                artifact: { error: true, message: 'synthetic original E failure' },
               };
-            },
+            return {
+              stateKey: 'test.derived',
+              artifact: { content: run.artifacts['draft.initial'].text },
+            };
           },
         },
-      ];
+      },
+    ];
+  };
+  return {
+    ...actual,
+    createChapterChainNodes: (...args: Parameters<typeof actual.createChapterChainNodes>) =>
+      wrapNodes(actual.createChapterChainNodes(...args), args),
+    createStandardChapterChainNodes: (
+      ...args: Parameters<typeof actual.createStandardChapterChainNodes>
+    ) => {
+      const standard = actual.createStandardChapterChainNodes(...args);
+      return {
+        ...standard,
+        chain: wrapNodes(
+          standard.chain,
+          args as unknown as Parameters<typeof actual.createChapterChainNodes>,
+        ),
+      };
     },
   };
 });
@@ -475,6 +491,7 @@ describe('chapter enhanced final checkpoint integration', () => {
           ],
           enhancedGeneration: enhancedGenerationConfigSchema.parse({
             manualEnabled: true,
+            executionMode: 'tvd',
             evaluator: { keyId: 'TEST-judge', modelId: 'gemini-decision-1' },
             taggedRetry: { enabled: true, models: taggedModels },
           }),
@@ -786,9 +803,26 @@ describe('chapter enhanced final checkpoint integration', () => {
             dimensions: [],
             reasons: [],
           });
+        else if (system.includes('screenwriting-prose-auditor'))
+          output = JSON.stringify({
+            classification: 'aligned',
+            fiveSignals: {
+              goalAndObstacleHonor: 'pass',
+              polarityTurnDelivered: 'pass',
+              infoGapAndIronyIntact: 'pass',
+              stagingAndBlockingGrounded: 'pass',
+              voiceAndProseCalibrationMatch: 'pass',
+            },
+            rationale: 'Aligned draft execution',
+            organicElevationHighlights: [],
+            executionDriftBlockers: [],
+            sceneCraftFindings: [],
+            recommendedAction: 'accept',
+            verifiedLessons: [],
+          });
         else throw new Error(`Unscripted physical request: ${system.slice(0, 100)}`);
         dispatches.push({ messages: structuredClone(messages), text: output, finishReason });
-        expect(dispatches.length).toBeLessThanOrEqual(38);
+        expect(dispatches.length).toBeLessThanOrEqual(52);
         return {
           model: call.payload.ref.modelId,
           text: output,

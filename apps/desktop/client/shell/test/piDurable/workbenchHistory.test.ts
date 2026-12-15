@@ -210,8 +210,9 @@ it('does not recreate or overwrite an archive after original draft versions age 
         sessionId: _sessionId,
         version: _version,
         updatedAtMs: _updatedAtMs,
+        ratingScope: _ratingScope,
         ...draft
-      } = current;
+      } = current as typeof current & { ratingScope?: unknown };
       current = store.write(tx, 's', {
         expectedVersion: version,
         draft: { ...draft, body: `Author revision ${version}` },

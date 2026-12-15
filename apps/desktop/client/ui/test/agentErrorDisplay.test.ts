@@ -210,6 +210,38 @@ describe('model admission error classification', () => {
     }
   });
 
+  it('maps native-chapter-source-occurrence-unsettled denials to errorWriteEffectUnknown without leaking raw slugs or misrouting to errorNativeSource', () => {
+    const cases = [
+      'model request admission denied: native-chapter-source-occurrence-unsettled',
+      'model request admission denied: run-budget-native-chapter-source-occurrence-unsettled',
+      'model-admission-denied:native-chapter-source-occurrence-unsettled',
+      'run-budget-native-chapter-source-occurrence-unsettled',
+      'native-chapter-source-occurrence-unsettled',
+    ];
+
+    for (const raw of cases) {
+      const zh = renderAgentErrorMessage(raw, tZh);
+      const en = renderAgentErrorMessage(raw, tEn);
+      expect(zh).toBe(tZh('agent.errorWriteEffectUnknown'));
+      expect(en).toBe(tEn('agent.errorWriteEffectUnknown'));
+      expect(renderNativeOutcomeErrorMessage(raw, tZh)).toBe(zh);
+      expect(zh).toContain('上一步写入操作的状态尚未确认完成');
+      expect(zh).not.toContain('native-chapter-source-occurrence-unsettled');
+      expect(en).not.toContain('native-chapter-source-occurrence-unsettled');
+      expect(humanizeToolErrorSlug(raw, tZh)).toBe(zh);
+      expect(humanizeToolErrorSlug(raw, tEn)).toBe(en);
+      expect(humanizeToolErrorSlug(`<harness>\n[error] ${raw}\n</harness>`, tZh)).toBe(zh);
+      expect(humanizeToolErrorSlug(raw)).not.toContain('压缩上下文');
+    }
+
+    expect(renderAgentErrorMessage('native-chapter-source-receipt-missing-or-damaged', tZh)).toBe(
+      tZh('agent.errorNativeSource'),
+    );
+    expect(humanizeToolErrorSlug('native-chapter-source-receipt-missing-or-damaged', tZh)).toBe(
+      tZh('agent.errorNativeSource'),
+    );
+  });
+
   it('preserves generic native-operation error mapping for other native-operation slugs', () => {
     expect(renderAgentErrorMessage('native-operation-plan-unresolvable', tZh)).toBe(
       tZh('agent.errorNativeOriginal'),

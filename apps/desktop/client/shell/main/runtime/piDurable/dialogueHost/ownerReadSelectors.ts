@@ -2387,7 +2387,7 @@ export function createNativeOwnerReadSelectors(
         ? undefined
         : producer.discussionSource !== undefined
           ? (() => {
-              if (producer.toolId !== 'chapter_read' || producer.role !== 'council-member')
+              if (!isChapterReadToolId(producer.toolId) || producer.role !== 'council-member')
                 return sessionRefusal('workbench-discussion-readonly-source-required');
               const source = producer.discussionSource as unknown as DiscussionClaimOrigin;
               const history = host.discussionHistory(tx, source);

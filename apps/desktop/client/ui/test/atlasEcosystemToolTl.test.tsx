@@ -552,9 +552,16 @@ describe('Wave 8B Batch 8B.2: DeepInquiry × ImageStudio/Assets × Timeline Atla
           type: 'novel',
         },
         modelConfig: makeModelConfig(),
-        assetCards: [
-          { id: 'loc-frost', type: 'location', name: '寒霜城', environment: '暴雪覆盖的玄铁关城' },
-        ],
+        creativeFields: {
+          asset_cards: [
+            {
+              id: 'loc-frost',
+              type: 'location',
+              name: '寒霜城',
+              environment: '暴雪覆盖的玄铁关城',
+            },
+          ],
+        },
         atlasSnapshot: makeAtlasSnapshot(),
         atlasSnapshotProjectPath: PROJECT_PATH,
         refreshAtlasSnapshot: vi.fn(async () => makeAtlasSnapshot()),
@@ -579,7 +586,8 @@ describe('Wave 8B Batch 8B.2: DeepInquiry × ImageStudio/Assets × Timeline Atla
       await waitFor(() => expect(clearAtlasHostTarget).toHaveBeenCalledWith(99));
       expect(screen.getByTestId('studio-atlas-handoff-banner').textContent).toContain('寒霜城');
 
-      // Wait for StudioOperationPanel to mount and prefill intent without firing generation
+      // Switch ImageStudioTagBlockEditor to text mode and verify prefilled intent without firing generation
+      fireEvent.click(screen.getByTestId('vs-prompt-mode-text'));
       await waitFor(() => {
         const textareas = screen.getAllByRole('textbox') as HTMLTextAreaElement[];
         expect(

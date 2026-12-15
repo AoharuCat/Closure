@@ -980,10 +980,9 @@ export function classifyNetworkFailure(err: unknown): NetworkFailureClass {
 const READER_ENDPOINT_ORIGIN = 'https://r.jina.ai';
 
 export interface ReadSearchBoostPageArgs extends SearchBoostPageReadOpts {
-  /** The saved user setting — authority for the reader backup (default off). */
   jinaFallbackEnabled?: boolean;
-  /** Caller cancellation — terminal; never triggers the reader backup. */
   signal?: AbortSignal;
+  projectDir?: string;
 }
 
 /**
@@ -1327,11 +1326,23 @@ export async function readSearchBoostPage(
           });
           sourceUrl = res.finalUrl;
         } else if (kind === 'pdf') {
-          originError = new SearchBoostPageError(
-            'unsupported',
-            `该 URL 返回 PDF（${contentType}）——web_fetch 不解析 PDF 二进制。`,
-            false,
+          const { tryAutoParseWebPdf } = await import('./mineruAutoRoute');
+          const parsedPdf = await tryAutoParseWebPdf(
+            requestUrl.pathname,
+            res.bytes,
+            controller.signal,
+            args.projectDir,
           );
+          if (parsedPdf) {
+            sourceUrl = res.finalUrl;
+            rawBody = content = parsedPdf;
+            kind = 'markdown';
+          } else
+            originError = new SearchBoostPageError(
+              'unsupported',
+              `该 URL 返回 PDF（${contentType}）——web_fetch 不解析 PDF 二进制。`,
+              false,
+            );
         } else if (kind === 'image') {
           originError = new SearchBoostPageError(
             'unsupported',
@@ -1466,21 +1477,16 @@ export async function readSearchBoostPage(
             if (undecodableShare(readerText) > 0.2)
               throw new Error('reader returned undecodable text');
             readerReported = readerReportedSourceUrl(readerText);
-            // The declared URL may only become a LINK BASE after passing the
-            // PUBLIC-URL policy WITH NO ALLOWLIST (a reader-declared private
-            // host must never gain configured-endpoint trust); it never
-            // replaces the validated URL and never creates cache aliases.
+            // Only promote reader-declared URL as link base if it passes strict public-URL policy.
             let readerBase = sourceUrl;
             if (readerReported) {
               try {
                 await guard(readerReported, []);
-                // A declaration carrying a credential-suspect query must never
-                // become a link base either (same policy as origin URLs).
                 if (hasCredentialSuspectQuery(new URL(readerReported)))
                   throw new Error('credential-suspect query');
                 readerBase = readerReported;
               } catch {
-                readerBase = sourceUrl; // untrusted declaration — keep local base
+                readerBase = sourceUrl;
               }
             }
             const reader = preprocessPage(readerText, readerBase, { format: 'markdown' });
@@ -1501,8 +1507,6 @@ export async function readSearchBoostPage(
               });
             }
             if (watchdogFired) {
-              // The 40 s whole-call budget expired during the reader call — a
-              // late reader outcome is never a success (no return, no cache).
               throw new SearchBoostPageError(
                 'timeout',
                 `整体读取预算（${PAGE_OVERALL_MS}ms）已耗尽，已中止。`,
@@ -1517,7 +1521,6 @@ export async function readSearchBoostPage(
                 cause: err,
               });
             }
-            // Keep useful short origin content; the reader being down is a note.
             limitation = {
               kind: 'reader-unavailable',
               message: `备用读取器不可用：${err instanceof Error ? err.message : String(err)}`,
@@ -1525,8 +1528,6 @@ export async function readSearchBoostPage(
           }
         }
       } else if (collapseSpace(content).length === 0 && originError) {
-        // Reader skipped for a policy reason with nothing to show — surface the
-        // origin failure plus the skip reason.
         const failure =
           originError instanceof SearchBoostPageError
             ? originError
@@ -1542,8 +1543,6 @@ export async function readSearchBoostPage(
         originError instanceof SearchBoostPageError
           ? originError
           : new SearchBoostPageError('network', String(originError), false);
-      // Reader skipped for an UNKNOWN session/proxy context: surface the skip
-      // reason instead of silently killing an opt-in setting (review round 2).
       const skipReason =
         jinaEnabled && contextToken === null && !relayIneligible
           ? '（备用读取器已禁用：会话/代理上下文未知）'

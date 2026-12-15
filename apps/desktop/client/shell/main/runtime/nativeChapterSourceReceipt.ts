@@ -43,10 +43,8 @@ import {
 import { qualifyAuthorProfileTarget } from './researchAuthor/authorProfileScope';
 import { canonicalJsonHash } from './storeRuntimeCore';
 import type { BetterSqliteTransactionContext } from './piDurable/sqliteAdapter';
-
 /** Main-only transport from the actual native callback; renderer metadata cannot supply it. */
 export async function assertNativeChapterSourceCurrent(projectPath: string) {
-  // The native wrapper imports this module's schema; resolve its transport after initialization.
   const { currentNativeToolOccurrence } = await import('./piDurable/nativeOperationTool');
   const current = currentNativeToolOccurrence();
   if (current === undefined) return undefined;
@@ -56,10 +54,8 @@ export async function assertNativeChapterSourceCurrent(projectPath: string) {
   await current.assertCurrent();
   return current;
 }
-
 const hashSourceFact = (value: unknown) => canonicalJsonHash(JSON.parse(JSON.stringify(value)));
 export { nativeConsumedFileStateSchema } from './nativeConsumedFiles';
-
 export interface NativeProjectDocumentTransition {
   readonly before: NativeChapterProjectDocumentRead;
   readonly after: NativeChapterProjectDocumentRead;
@@ -264,7 +260,7 @@ export interface NativeChapterSourceReadReceipt {
   readonly version: 1;
   readonly operation: PiNativeOperationRef;
   readonly occurrenceKey: string;
-  readonly toolId: 'chapter_read';
+  readonly toolId: 'chapter_read' | 'read_chapters';
   readonly paramsHash: string;
   readonly manifestRevision: string;
   readonly read: z.infer<typeof nativeChapterSourceReadSchema>;
@@ -367,7 +363,8 @@ const sourceToolIds = [
   'relationship_graph_layout',
 ] as const;
 export const NATIVE_CHAPTER_SOURCE_TOOL_IDS: readonly string[] = sourceToolIds;
-export const NATIVE_CHAPTER_SOURCE_READ_TOOL_IDS: readonly string[] = ['chapter_read'];
+const readSourceToolIds = ['chapter_read', 'read_chapters'] as const;
+export const NATIVE_CHAPTER_SOURCE_READ_TOOL_IDS: readonly string[] = readSourceToolIds;
 const receiptSchema = z
   .object({
     kind: z.literal('native-chapter-source-mutation'),
@@ -392,7 +389,7 @@ const readReceiptSchema = receiptSchema
   .omit({ kind: true, toolId: true, mutation: true })
   .extend({
     kind: z.literal('native-chapter-source-read'),
-    toolId: z.literal('chapter_read'),
+    toolId: z.enum(readSourceToolIds),
     read: nativeChapterSourceReadSchema,
     delivered: z.object({ sha256, bytes: z.number().int().nonnegative() }).strict(),
   })
@@ -452,7 +449,7 @@ export function readNativeChapterSourceReceiptsInTx(
     if (row.status === 'failed-no-effect') continue;
     if (row.status !== 'confirmed')
       throw new NativeChapterSourceReceiptError('native-chapter-source-occurrence-unsettled');
-    if (row.tool_id === 'chapter_read') {
+    if (row.tool_id === 'chapter_read' || row.tool_id === 'read_chapters') {
       const parsedRead = readReceiptSchema.safeParse(parseJson(row.evidence_json));
       if (!parsedRead.success)
         throw new NativeChapterSourceReceiptError(
@@ -461,6 +458,7 @@ export function readNativeChapterSourceReceiptsInTx(
       const receipt = parsedRead.data;
       if (
         receipt.occurrenceKey !== row.occurrence_key ||
+        receipt.toolId !== row.tool_id ||
         receipt.paramsHash !== row.params_hash ||
         receipt.manifestRevision !== row.manifest_revision ||
         receipt.operation.projectPath !== scope.operation.projectPath ||

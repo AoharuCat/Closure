@@ -199,7 +199,9 @@ describe('packaged cold global delete boundary', () => {
         rows.map((row) => row.craft_id),
       ),
     ).toHaveLength(rows.length);
-    expect(await searchCraft('真实删除样文')).not.toHaveLength(0);
+    expect(
+      (await searchCraft('真实删除样文')).filter((hit) => hit.sourceKind === 'material_chunk'),
+    ).not.toHaveLength(0);
     expect(
       getDb().prepare("SELECT count(*) n FROM closure_vector_payload WHERE lane='craft'").get(),
     ).toEqual({ n: 0 });
@@ -210,7 +212,9 @@ describe('packaged cold global delete boundary', () => {
         rows.map((row) => row.craft_id),
       ),
     ).toEqual([]);
-    expect(await searchCraft('真实删除样文')).toEqual([]);
+    expect(
+      (await searchCraft('真实删除样文')).filter((hit) => hit.sourceKind === 'material_chunk'),
+    ).toEqual([]);
   }, 10_000);
 
   it('cold restart deletes a genuine global import with production cores without authorizing its root as a project', async () => {

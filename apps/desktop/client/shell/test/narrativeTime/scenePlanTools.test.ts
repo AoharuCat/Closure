@@ -947,7 +947,12 @@ describe('structural plan boundary on scene_graph_update actions', () => {
     expect(response.output).not.toContain('第三天夜晚');
     expect(response.output).not.toContain('narrativeTime');
     expect(response.output).not.toContain('point');
-    expect(response.metadata).toBeUndefined();
+    expect(response.metadata).toEqual({
+      ok: false,
+      applied: false,
+      reason: 'projection-validation-failed',
+      nativeLeafDisposition: { status: 'failed-no-effect' },
+    });
     expect(response.effectEvidence).toBeUndefined();
     expect(readFileSync(file)).toEqual(before);
     expect(controls.effectsStarted).toBe(starts);
@@ -971,7 +976,16 @@ describe('structural plan boundary on scene_graph_update actions', () => {
       // CR-57（round-4）：边界拒发生在 computeProjectedGraph——早于任何 autoApply metadata 或
       // field_patch envelope 构造。弱断言（type ?? applied）挡不住 {type:'field_patch'} 信封泄漏，
       // 这里对两种档位都断 metadata 整体缺席。
-      expect(response.metadata).toBeUndefined();
+      if ('autoApply' in params && params.autoApply) {
+        expect(response.metadata).toEqual({
+          ok: false,
+          applied: false,
+          reason: 'projection-validation-failed',
+          nativeLeafDisposition: { status: 'failed-no-effect' },
+        });
+      } else {
+        expect(response.metadata).toBeUndefined();
+      }
       expect(readFileSync(file)).toEqual(before);
     }
     // 默认档（无 autoApply 键）同样不得产出 PatchReview 信封——边界先于信封构造拒绝。
@@ -992,7 +1006,12 @@ describe('structural plan boundary on scene_graph_update actions', () => {
     expect(response.output).toContain('作者时间计划绑定');
     expect(response.output).toContain('新增绑定');
     expect(response.output).toContain('planChange');
-    expect(response.metadata).toBeUndefined();
+    expect(response.metadata).toEqual({
+      ok: false,
+      applied: false,
+      reason: 'projection-validation-failed',
+      nativeLeafDisposition: { status: 'failed-no-effect' },
+    });
     expect(readFileSync(file)).toEqual(before);
   });
   it('refuses removing a bound scene and points at explicit unbind-via-planChange first', async () => {
@@ -1119,7 +1138,12 @@ describe('structural plan boundary on scene_graph_update actions', () => {
     expect(response.output).toContain('重复节点 id');
     expect(response.output).toContain('scene');
     expect(response.output).not.toContain('point');
-    expect(response.metadata).toBeUndefined();
+    expect(response.metadata).toEqual({
+      ok: false,
+      applied: false,
+      reason: 'projection-validation-failed',
+      nativeLeafDisposition: { status: 'failed-no-effect' },
+    });
     expect(readFileSync(file)).toEqual(before);
   });
   it('caps the refusal disclosure list for large binding-change sets (CR-60)', async () => {
@@ -1134,7 +1158,12 @@ describe('structural plan boundary on scene_graph_update actions', () => {
     expect(response.output).toContain('另 2 处');
     expect(response.output.match(/sneak-\d/g)?.length).toBe(8);
     expect(response.output).not.toContain('sneak-8');
-    expect(response.metadata).toBeUndefined();
+    expect(response.metadata).toEqual({
+      ok: false,
+      applied: false,
+      reason: 'projection-validation-failed',
+      nativeLeafDisposition: { status: 'failed-no-effect' },
+    });
     expect(readFileSync(file)).toEqual(before);
   });
   it('keeps the planChange positives working alongside the boundary', async () => {

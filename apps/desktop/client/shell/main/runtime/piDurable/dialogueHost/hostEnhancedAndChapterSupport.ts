@@ -92,6 +92,7 @@ import type { ConversationId } from '@earendil-works/pi-durable';
 import type { AssistantMessage } from '@earendil-works/pi-ai';
 import type {
   PiNativeOperationRef,
+  PiRunBudgetBindingBlock,
   PiNativeToolExecute,
   PiNativeTurnInput,
   PiNativeUserContent,
@@ -146,6 +147,7 @@ import {
 } from '../runBudget';
 import {
   isAdmittedM2ReadonlyLoopRole,
+  isChapterReadToolId,
   isStrictOneShotRole,
   isZeroToolIsolatedRole,
   parseNativeConfiguredRole,
@@ -189,7 +191,6 @@ import {
 } from '../nativeChapterAuthorContinuation';
 import { isNeverAdmittedOperationMap } from '../nativeEmptyOperationMap';
 import type { BetterSqliteTransactionContext } from '../sqliteAdapter';
-import type { PiRunBudgetBindingBlock } from '@closure/shared-contracts';
 import { resolveAssignmentProviderId, type GatewayModelHardLimits } from '../modelsGateway';
 import { withNativeReadonlySnapshot } from '../nativeReadonlySnapshot';
 import {
@@ -216,7 +217,6 @@ import {
   type TurnOutcome,
 } from './typesAndGuards';
 import type { HostKernel } from './hostKernel';
-
 export function createHostEnhancedAndChapterSupport(deps: { kernel: HostKernel }) {
   const {
     actor,
@@ -4106,7 +4106,7 @@ export function createHostEnhancedAndChapterSupport(deps: { kernel: HostKernel }
         )
           return sessionRefusal('native-atlas-purpose-required');
       }
-      if (input.discussionOrigin && input.toolId !== 'chapter_read')
+      if (input.discussionOrigin && !isChapterReadToolId(input.toolId))
         return sessionRefusal('workbench-discussion-readonly-source-required');
       const original = input.discussionOrigin
         ? late.discussionPlans.qualify(tx, input.discussionOrigin)

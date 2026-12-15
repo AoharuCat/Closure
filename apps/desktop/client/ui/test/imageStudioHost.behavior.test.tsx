@@ -25,7 +25,8 @@ const h = vi.hoisted(() => ({
 
 vi.mock('../src/shared/store/appStore', () => ({
   useAppStore: Object.assign(
-    (select: any) => select({ currentProject: h.project, resolvedLocale: h.locale }),
+    (select: any) =>
+      select({ currentProject: h.project, resolvedLocale: h.locale, novelChapters: [] }),
     {
       getState: () => ({
         resolvedLocale: h.locale,
@@ -306,7 +307,9 @@ describe('real Closure native zero-iframe Studio host', () => {
     await act(async () => finishA({ ok: true, data: null, view: views.get('c:/projects/a')! }));
     expect(releaseA).toHaveBeenCalledTimes(1);
     expect(releaseB).not.toHaveBeenCalled();
-    expect((rendered.getByText('imageStudio.import') as HTMLButtonElement).disabled).toBe(true);
+    expect(
+      (rendered.getByRole('button', { name: 'imageStudio.import' }) as HTMLButtonElement).disabled,
+    ).toBe(true);
     expect((rendered.getByText('imageStudio.discardDraft') as HTMLButtonElement).disabled).toBe(
       true,
     );
@@ -314,7 +317,10 @@ describe('real Closure native zero-iframe Studio host', () => {
       finishB({ ok: false, error: { code: 'conflict', message: 'current operation failed' } }),
     );
     await waitFor(() =>
-      expect((rendered.getByText('imageStudio.import') as HTMLButtonElement).disabled).toBe(false),
+      expect(
+        (rendered.getByRole('button', { name: 'imageStudio.import' }) as HTMLButtonElement)
+          .disabled,
+      ).toBe(false),
     );
     expect(readRetainedStudioDrafts('novel-b')[0]?.status).toBe('failed');
     expect(readRetainedStudioDrafts('novel-a')).toEqual([]);
@@ -783,7 +789,9 @@ describe('real Closure native zero-iframe Studio host', () => {
     const rendered = render(<ImageStudioEditor />);
     await rendered.findByText('Studio bundle unavailable');
     expect(rendered.container.querySelector('iframe')).toBeNull();
-    expect((rendered.getByText('imageStudio.import') as HTMLButtonElement).disabled).toBe(true);
+    expect(
+      (rendered.getByRole('button', { name: 'imageStudio.import' }) as HTMLButtonElement).disabled,
+    ).toBe(true);
     expect(
       (rendered.getByRole('button', { name: 'imageStudio.save' }) as HTMLButtonElement).disabled,
     ).toBe(true);

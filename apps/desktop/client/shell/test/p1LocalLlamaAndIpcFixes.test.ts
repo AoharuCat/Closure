@@ -620,6 +620,7 @@ describe('P1 Batch 1 — configIpc, modelProviderIpc, modelGatewayIpc, and H2O l
           launch: (_exec, args, opts) =>
             spawn(process.execPath, [release.executable, ...args], {
               ...opts,
+              env: { ...opts?.env, ELECTRON_RUN_AS_NODE: '1' },
               stdio: ['pipe', 'pipe', 'pipe'],
             }),
         });

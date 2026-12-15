@@ -121,7 +121,7 @@ function resolveConsumedBySubsequentGeneration(
       !Array.isArray(answer.model) ||
       answer.model.length !== 1 ||
       answer.model[0]?.role !== 'assistant' ||
-      !['stop', 'length', 'toolUse'].includes(answer.model[0].stopReason)
+      !['stop', 'length'].includes(answer.model[0].stopReason)
     ) {
       continue;
     }

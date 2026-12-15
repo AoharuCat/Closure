@@ -7,7 +7,7 @@ import { z } from 'zod';
 import { assertWithinProject } from '../ipc/pathGuard';
 import { isMacosSystemRootSymlinkAlias, normalizeScopePathForCompare } from '../platform/macosPath';
 import type { MineruLeaseProviderOptions } from '../research/mineruLeaseProvider';
-import { MINERU_LOCAL_VERSION } from '../research/mineruProtocol';
+import { MINERU_SUPPORTED_LOCAL_VERSIONS } from '../research/mineruProtocol';
 import { createMineruResourceInventory } from '../research/documentParserRuntime';
 import {
   describeMineruPosixPlatformSupport,
@@ -33,7 +33,7 @@ const relative = z
 const catalogSchema = z
   .object({
     version: z.literal(1),
-    parserVersion: z.literal(MINERU_LOCAL_VERSION),
+    parserVersion: z.enum(MINERU_SUPPORTED_LOCAL_VERSIONS),
     licenseId: z.literal('LicenseRef-MinerU-Open-Source-License'),
     licenseRelativePath: relative,
     pythonVersion: z.string().regex(/^3\.(11|12|13|14)\.\d+$/),
@@ -171,10 +171,21 @@ async function trustedCatalog(
     throw new Error('mineru-catalog-changed');
   return { bytes, witness };
 }
-/** Main-callable resource data supplier. App content is the trusted catalog source;
- * model storage is only payload. Main must already admit that immutable app
- * package just as it admits this module's code. This is validation/admission of
- * supplied release data, never calibration, installation or a Main owner. */
+export function resolveUserInstalledMineruRoot(userRoot: string): string {
+  return path.join(userRoot, 'local-embedding', 'mineru', 'installed', 'current');
+}
+
+function resolveUserInstalledPayloadRoot(installedRoot: string): string {
+  const payloadDir = path.join(installedRoot, 'payload');
+  try {
+    if (lstatSync(payloadDir).isDirectory()) return payloadDir;
+  } catch {
+    /* fall back to flat installedRoot if no payload subdir */
+  }
+  return installedRoot;
+}
+
+/** Main-callable resource data supplier (dual-root: bundled resources first, then user-installed). */
 export async function supplyProductionMineruRuntimeResources(
   signal?: AbortSignal,
 ): Promise<ProductionMineruSupplyResult> {
@@ -192,24 +203,90 @@ export async function supplyProductionMineruRuntimeResources(
     }
     return { supplied: false, reason: 'unsupported-target' };
   }
+  let rootPhase: MineruProductionUnavailable = 'manifest-invalid';
+  let appRoot: string;
+  let resourcesRoot: string;
+  let userRoot: string;
+  const resolveResourcesRoot = () => resolveRuntimeResourcesRoot();
+  try {
+    appRoot = app.getAppPath();
+    if (!path.isAbsolute(appRoot)) throw new Error('mineru-main-root-not-absolute');
+    rootPhase = 'runtime-invalid';
+    resourcesRoot = resolveResourcesRoot();
+    if (!path.isAbsolute(resourcesRoot)) throw new Error('mineru-main-root-not-absolute');
+    rootPhase = 'writable-root-unavailable';
+    userRoot = app.getPath('userData');
+    if (!path.isAbsolute(userRoot)) throw new Error('mineru-main-root-not-absolute');
+  } catch (error) {
+    return { supplied: false, reason: rootPhase, cause: error };
+  }
+  const catalogRoot = app.isPackaged ? `${appRoot}.unpacked` : appRoot;
+  const userInstalledRoot = resolveUserInstalledMineruRoot(userRoot);
+  const candidates: Array<{ catalogBaseRoot: string; catalogFile: string; payloadRoot: string }> = [
+    {
+      catalogBaseRoot: catalogRoot,
+      catalogFile: path.join(catalogRoot, 'resources', 'mineru-manifest.json'),
+      payloadRoot: path.join(resourcesRoot, 'local-embedding', 'mineru'),
+    },
+    {
+      catalogBaseRoot: userInstalledRoot,
+      catalogFile: path.join(userInstalledRoot, 'mineru-manifest.json'),
+      payloadRoot: resolveUserInstalledPayloadRoot(userInstalledRoot),
+    },
+  ];
+  let primaryFailure: ProductionMineruSupplyResult | undefined;
+  for (let i = 0; i < candidates.length; i += 1) {
+    const res = await supplyFromCandidate({
+      ...candidates[i]!,
+      appRoot,
+      resourcesRoot,
+      resolveResourcesRoot,
+      userRoot,
+      signal,
+    });
+    if (res.supplied) return res;
+    if (i === 0) {
+      primaryFailure = res;
+      if (
+        res.reason !== 'manifest-missing' &&
+        res.reason !== 'runtime-missing' &&
+        res.reason !== 'calibration-missing'
+      ) {
+        return res;
+      }
+    } else if (res.reason !== 'manifest-missing' && res.reason !== 'runtime-missing') {
+      return res;
+    }
+  }
+  return primaryFailure ?? { supplied: false, reason: 'manifest-missing' };
+}
+
+async function supplyFromCandidate(input: {
+  catalogBaseRoot: string;
+  catalogFile: string;
+  payloadRoot: string;
+  appRoot: string;
+  resourcesRoot: string;
+  resolveResourcesRoot: () => string;
+  userRoot: string;
+  signal?: AbortSignal;
+}): Promise<ProductionMineruSupplyResult> {
+  const {
+    catalogBaseRoot,
+    catalogFile,
+    payloadRoot,
+    appRoot,
+    resourcesRoot,
+    resolveResourcesRoot,
+    userRoot,
+    signal,
+  } = input;
   let phase: MineruProductionUnavailable = 'manifest-invalid';
   try {
-    const appRoot = app.getAppPath();
-    if (!path.isAbsolute(appRoot)) throw new Error('mineru-main-root-not-absolute');
-    const catalogRoot = app.isPackaged ? `${appRoot}.unpacked` : appRoot;
-    const catalogFile = path.join(catalogRoot, 'resources', 'mineru-manifest.json');
-    phase = 'runtime-invalid';
-    const resolveResourcesRoot = () => resolveRuntimeResourcesRoot();
-    const resourcesRoot = resolveResourcesRoot();
-    if (!path.isAbsolute(resourcesRoot)) throw new Error('mineru-main-root-not-absolute');
-    const payloadRoot = path.join(resourcesRoot, 'local-embedding', 'mineru');
     const helper = path.join(resourcesRoot, 'mineruOwnedJob.py');
-    phase = 'writable-root-unavailable';
-    const userRoot = app.getPath('userData');
-    if (!path.isAbsolute(userRoot)) throw new Error('mineru-main-root-not-absolute');
     const stateRoot = path.join(userRoot, 'local-embedding', 'mineru', 'state');
     phase = 'manifest-invalid';
-    assertWithinProject(catalogRoot, catalogFile);
+    assertWithinProject(catalogBaseRoot, catalogFile);
     let catalog: { bytes: Buffer; witness: string };
     try {
       catalog = await trustedCatalog(catalogFile, signal);
@@ -284,7 +361,11 @@ export async function supplyProductionMineruRuntimeResources(
       const rel = path.relative(parent, child);
       return !rel || (rel !== '..' && !rel.startsWith('..' + path.sep) && !path.isAbsolute(rel));
     };
-    if ([appRoot, resourcesRoot].some((root) => nested(root, stateRoot) || nested(stateRoot, root)))
+    if (
+      [appRoot, resourcesRoot, payloadRoot].some(
+        (root) => nested(root, stateRoot) || nested(stateRoot, root),
+      )
+    )
       throw new Error('mineru-state-overlaps-application-resources');
     for (const leaf of [
       'local-embedding',

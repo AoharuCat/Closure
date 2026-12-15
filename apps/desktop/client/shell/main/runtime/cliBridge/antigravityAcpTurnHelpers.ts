@@ -27,7 +27,7 @@ import {
 } from './antigravityAcpSilentPatterns';
 
 export const DEFAULT_ACP_PRE_TEXT_IDLE_TIMEOUT_MS = 180_000;
-export const DEFAULT_ACP_POST_TEXT_IDLE_TIMEOUT_MS = 90_000;
+export const DEFAULT_ACP_POST_TEXT_IDLE_TIMEOUT_MS = 120_000;
 export const DEFAULT_ACP_TERMINAL_PARK_TIMEOUT_MS = 4_500;
 export const ACP_TERMINAL_TOOL_ACK_TEXT =
   'Delivered to author. Stop now without calling additional tools.';
@@ -104,10 +104,11 @@ export class AntigravityAcpStreamIdleTimeoutError extends Error {
     readonly timeoutMs: number,
     readonly consecutiveMcpValidationFailures = 0,
     readonly lastValidationFailureTool?: string,
+    readonly hadToolCall = false,
   ) {
     super(`cli-acp-stream-idle-timeout:${phase}:${timeoutMs}ms`);
     this.name = 'AntigravityAcpStreamIdleTimeoutError';
-    this.retryable = phase === 'pre-text';
+    this.retryable = !hadToolCall;
   }
 }
 export class AntigravityAcpStopError extends Error {

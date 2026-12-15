@@ -1,6 +1,11 @@
 /** MinerU protocol boundary. Persistence, retry policy and publication belong to the caller. */
 import { createHash } from 'node:crypto';
-import { isBlockedSelfHostedHost } from '@closure/shared-contracts';
+import {
+  isBlockedSelfHostedHost,
+  MINERU_LOCAL_VERSION,
+  MINERU_SUPPORTED_LOCAL_VERSIONS,
+  type MineruSupportedLocalVersion,
+} from '@closure/shared-contracts';
 import { netFetch, readBodyWithCap } from './netFetch';
 import { assertPublicHttpUrl } from './netGuard';
 
@@ -8,23 +13,17 @@ export const MINERU_HOSTED_ORIGIN = 'https://mineru.net';
 const JSON_CAP = 8 * 1024 * 1024;
 const SOURCE_CAP = 200 * 1024 * 1024;
 export type MineruRawObject = Record<string, unknown>;
+type MineruTaskRemote<M extends 'local' | 'self_hosted'> = {
+  mode: M;
+  baseUrl: string;
+  taskId: string;
+  fileId?: string;
+  fileName: string;
+  resultUrl: string;
+};
 export type MineruRemoteIdentity =
-  | {
-      mode: 'local';
-      baseUrl: string;
-      taskId: string;
-      fileId?: string;
-      fileName: string;
-      resultUrl: string;
-    }
-  | {
-      mode: 'self_hosted';
-      baseUrl: string;
-      taskId: string;
-      fileId?: string;
-      fileName: string;
-      resultUrl: string;
-    }
+  | MineruTaskRemote<'local'>
+  | MineruTaskRemote<'self_hosted'>
   | { mode: 'online'; batchId: string; dataId: string; fileName: string };
 /** `execution-completed` is NOT persisted/imported/full-page extraction success. */
 export interface MineruLocalUpload {
@@ -279,8 +278,8 @@ function unavailable(
   };
 }
 
-/** MinerU 4.2 Tasks JSON contract, pinned at tag mineru-4.2.3-released (commit cba4f4dad1c386f13065be832e3321cb0d1ae095). */
-export const MINERU_LOCAL_VERSION = '4.2.3';
+/** MinerU 4.4.6 Tasks v1 JSON contract (backward-compatible with 4.1.3 & 4.2.3 local manifests). */
+export { MINERU_LOCAL_VERSION, MINERU_SUPPORTED_LOCAL_VERSIONS, type MineruSupportedLocalVersion };
 export const MINERU_LOCAL_COMMIT = 'cba4f4dad1c386f13065be832e3321cb0d1ae095';
 function tasksUpload(
   raw: unknown,

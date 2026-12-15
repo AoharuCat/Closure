@@ -802,7 +802,7 @@ describe('P1 收敛轮 #1 — 前端主路径与状态同步回归测试', () =>
     }));
 
     (window as unknown as { closureDesktop: unknown }).closureDesktop = {
-      writingRules: { read: vi.fn(() => rulesPromise) },
+      setting: { loadWritingRules: vi.fn(() => rulesPromise) },
       visualStudio: { publishExportPoster: publishExportPosterMock },
     };
 

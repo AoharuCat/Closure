@@ -108,6 +108,7 @@ function isDraftSystem(sys: unknown): boolean {
   return (
     !s.includes('规划审核') &&
     !s.includes('路由判决') &&
+    !s.includes('screenwriting-prose-auditor') &&
     !s.includes('Reader-Audit') &&
     !s.includes('多维度') &&
     !s.includes('审核') &&
@@ -497,8 +498,8 @@ describe('WorkflowRuntime.runChapterChain（Story 4.0 §4.7）', () => {
     expect(summary.status).toBe('completed');
     expect(summary.routeDecision?.decision).toBe('accept_as_truth');
     // 调用计数：首轮 5 + 回环 5 + 提取段 7（5 轴 world-extractor + promise-emergence + story-sync）
-    // + 首写自查/核实/申报 3 + 改稿轮无宿主 manifest proof 重查自查/核实/申报 3 = 23。
-    expect(generate.mock.calls.length).toBe(23);
+    // + 首写自查/核实/申报 3 + 改稿轮无宿主 manifest proof 重查自查/核实/申报 3 + Wave 19B 两轮并行双审 2 = 25。
+    expect(generate.mock.calls.length).toBe(25);
     // 修订稿落定（环内写手带 directive 改稿轮 overwrite draft.initial——targeted-revision 已退役）
     expect(summary.draftText).toBe('修订正文');
   });
@@ -569,9 +570,8 @@ describe('WorkflowRuntime.runChapterChain（Story 4.0 §4.7）', () => {
     // 链段续跑完成（route accept 终止）
     expect(summary.status).toBe('completed');
     expect(summary.routeDecision?.decision).toBe('accept_as_truth');
-    // draft-writer 被跳过 → generate 调 10 次（5 轴 world-extractor + promise-emergence + multi-review +
-    // completeness-verify + route + story-sync），无 draft 调用
-    expect(generate.mock.calls.length).toBe(10);
+    // draft-writer 被跳过 → generate 调 11 次（含 Wave 19B 并行双审 +1），无 draft 调用
+    expect(generate.mock.calls.length).toBe(11);
     // 无 draft-writer 调用（所有 generate 调用都是 review/route system）
     const hasDraftCall = generate.mock.calls.some(([_msgs, sys]: any) => isDraftSystem(sys));
     expect(hasDraftCall).toBe(false);
@@ -676,8 +676,8 @@ describe('WorkflowRuntime.runChapterChain（Story 4.0 §4.7）', () => {
     expect(summary.status).toBe('completed');
     // The new active-pointer probe is read-only; no normal resume/claim read.
     expect(readCheckpoint.mock.calls.every(([input]) => input.forCancellation === true)).toBe(true);
-    // 从头跑 → 12 个原链调用（含 promise-emergence）+ 自查/核实/申报 = 15；C1 首圈 no-op。
-    expect(generate.mock.calls.length).toBe(15);
+    // 从头跑 → 13 个原链调用（含 promise-emergence + Wave 19B 并行双审）+ 自查/核实/申报 = 16；C1 首圈 no-op。
+    expect(generate.mock.calls.length).toBe(16);
   });
 
   // ════════════════════════════════════════════════════════════════════════════
@@ -734,9 +734,8 @@ describe('WorkflowRuntime.runChapterChain（Story 4.0 §4.7）', () => {
     expect(getChainSpy).toHaveBeenCalledWith(parent.id);
     expect(summary.status).toBe('completed');
     expect(summary.routeDecision?.decision).toBe('accept_as_truth');
-    // draft-writer 跳过 → generate 10 次（5 轮 world-extractor + promise-emergence + multi-review +
-    // completeness-verify + route + story-sync）
-    expect(generate.mock.calls.length).toBe(10);
+    // draft-writer 跳过 → generate 11 次（含 Wave 19B 并行双审 +1）
+    expect(generate.mock.calls.length).toBe(11);
   });
 
   // ════════════════════════════════════════════════════════════════════════════
@@ -962,8 +961,8 @@ describe('WorkflowRuntime.runChapterChain（Story 4.0 §4.7）', () => {
     expect(summary.pausedStage).toBeUndefined();
     expect(summary.draftContent).toBeUndefined();
     expect(summary.routeDecision?.decision).toBe('accept_as_truth');
-    // 全跑：12 个原链调用（含 promise-emergence）+ 自查/核实/申报 = 15；C1 首圈 no-op。
-    expect(generate.mock.calls.length).toBe(15);
+    // 全跑：13 个原链调用（含 promise-emergence + Wave 19B 并行双审）+ 自查/核实/申报 = 16；C1 首圈 no-op。
+    expect(generate.mock.calls.length).toBe(16);
   });
 
   it('mode = deriveCheckpointPolicy("readonly")：全档位 pauseStages=[] 连续跑完；显式 brief pause 在 brief checkpoint 首停', async () => {
@@ -1017,13 +1016,14 @@ describe('WorkflowRuntime.runChapterChain（Story 4.0 §4.7）', () => {
     // redo 移除 draft-writer 出 resumedCompletedNodes → 重跑；brief-compiler 跳过（纯代码不调 generate）。
     // Without host readNativeOperationSourceReceipts / research manifest proof, finite fixture
     // requires fresh selfcheck + verifier on redo (fail-closed archive qualification):
-    // selfcheck + verifier + draft + declaration + two reviews + route + seven extraction = 14.
-    expect(generate.mock.calls.length).toBe(14);
+    // selfcheck + verifier + draft + declaration + three reviews (dual-review + completeness) + route + seven extraction = 15.
+    expect(generate.mock.calls.length).toBe(15);
     expect(generate.mock.calls.map((call) => call[4]?.taskType)).toEqual([
       'writer-selfcheck',
       'writer-selfcheck',
       'writer-draft',
       'writer-draft',
+      'multi-review',
       'multi-review',
       'multi-review',
       'route-judge',
@@ -1055,13 +1055,14 @@ describe('WorkflowRuntime.runChapterChain（Story 4.0 §4.7）', () => {
     });
 
     expect(summary.status).toBe('completed');
-    // Finite fixture lacks host research manifest proof → fresh selfcheck + verifier on redo = 14.
-    expect(generate.mock.calls.length).toBe(14);
+    // Finite fixture lacks host research manifest proof → fresh selfcheck + verifier on redo (+1 dual-review) = 15.
+    expect(generate.mock.calls.length).toBe(15);
     expect(generate.mock.calls.map((call) => call[4]?.taskType)).toEqual([
       'writer-selfcheck',
       'writer-selfcheck',
       'writer-draft',
       'writer-draft',
+      'multi-review',
       'multi-review',
       'multi-review',
       'route-judge',
@@ -1084,10 +1085,9 @@ describe('WorkflowRuntime.runChapterChain（Story 4.0 §4.7）', () => {
       redo: { nodeId: 'nonexistent-node', feedback: 'feedback' },
     });
 
-    // graceful：snapshot 仍读（brief+draft 跳过）→ 续跑 5 轮 world-extractor + promise-emergence +
-    // multi-review + completeness-verify + route + story-sync = 10 次 generate（draft-writer 跳过，未移除）
+    // graceful：snapshot 仍读（brief+draft 跳过）→ 续跑 11 次 generate（含 Wave 19B 并行双审 +1，draft-writer 跳过）
     expect(summary.status).toBe('completed');
-    expect(generate.mock.calls.length).toBe(10);
+    expect(generate.mock.calls.length).toBe(11);
   });
 
   it('BMad CR-006：redo loopNodes 含未知 ID（不在 completedNodes）→ warn 不静默忽略', async () => {
@@ -1302,9 +1302,8 @@ describe('WorkflowRuntime.runChapterChain（Story 4.0 §4.7）', () => {
     expect(summary.pausedStage).toBe('final');
     expect(summary.routeDecision?.decision).toBe('accept_as_truth');
     expect(onAccept).not.toHaveBeenCalled();
-    // W1d 回环重跑：首轮 5（brief-reviewer + draft + multi-review + completeness + route）+ 回环 5
-    //（C1 编译 + 写手改稿轮 + multi-review + completeness + route）+ 两轮自查/核实/申报 6 = 16（提取段未跑）。
-    expect(generate.mock.calls.length).toBe(16);
+    // W1d 回环重跑：首轮 6 + 回环 6（含 Wave 19B 两轮并行双审 +2）+ 两轮自查/核实/申报 6 = 18（提取段未跑）。
+    expect(generate.mock.calls.length).toBe(18);
   });
 
   it('W1a R4b：route=escalate_user → escalate-pause（status=paused + escalatePause，非 verdict stage 暂停）+ onAccept 对称调（D4）+ escalateFindings 在 summary', async () => {

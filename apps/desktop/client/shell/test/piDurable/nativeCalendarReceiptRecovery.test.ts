@@ -308,6 +308,7 @@ async function recoverCalendarReceipt() {
   });
   registerBuiltinTools();
   const selectedTools = [
+    'discover_tools',
     'workbench_request_execution',
     'workbench_read',
     'scene_graph_update',
@@ -364,7 +365,7 @@ async function recoverCalendarReceipt() {
       if (!firstContext) firstContext = scope;
       else if (
         phase.name === 'rollback' &&
-        phase.step === 2 &&
+        phase.step === 3 &&
         firstContext.status === 'qualified'
       ) {
         const bytes = readFileSync(current.file);
@@ -373,7 +374,7 @@ async function recoverCalendarReceipt() {
           ...input,
           expectedContextSha256: firstContext.context.contextSha256,
         });
-        expect(stale).toEqual({ status: 'unavailable', reason: 'source-changed' });
+        expect(stale).toMatchObject({ status: 'unavailable', reason: 'source-changed' });
         expect(readFileSync(current.file)).toEqual(bytes);
       }
     }
@@ -408,7 +409,7 @@ async function recoverCalendarReceipt() {
       expect(body.model).toBe(model.modelId);
       expect(body.stream).toBe(true);
       const step = ++phase.step;
-      expect(step).toBeLessThanOrEqual(phase.changes.length + 2);
+      expect(step).toBeLessThanOrEqual(phase.changes.length + 3);
       let name: string | undefined, params: unknown;
       if (step === 1) {
         const authority = await nativeDialoguePorts.readNativeWorkbench!({
@@ -433,11 +434,14 @@ async function recoverCalendarReceipt() {
             selection: { version: 1, hBoundary: 'whole-book-author-plan', pov: 'author' },
           },
         };
-      } else if (step <= phase.changes.length + 1) {
+      } else if (step === 2) {
+        name = 'discover_tools';
+        params = { toolIds: ['scene_graph_update'] };
+      } else if (step <= phase.changes.length + 2) {
         name = 'scene_graph_update';
-        params = parameters(await phase.changes[step - 2]());
+        params = parameters(await phase.changes[step - 3]());
       }
-      if (step > 2) {
+      if (step > 3) {
         const preceding = objects(body.messages).filter(
           (message) =>
             message.role === 'tool' && message.tool_call_id === `TEST-${phase.name}-${step - 1}`,
@@ -534,7 +538,11 @@ async function recoverCalendarReceipt() {
   });
   function turn(name: string, changes: Array<() => Promise<unknown>>, refused = false) {
     if (tearingDown) throw new Error('TEST cannot start another turn during teardown');
-    const session = runtime.createSession({ agentName: 'writer', projectPath: current.root });
+    const session = runtime.createSession({
+      agentName: 'writer',
+      projectPath: current.root,
+      mode: 'discussion',
+    });
     sessions.add(session.id);
     const abort = new AbortController();
     controllers.add(abort);
@@ -616,22 +624,19 @@ async function recoverCalendarReceipt() {
         outcome = await running;
         expect(failures, failures.map(String).join('\n')).toEqual([]);
         if (refused) {
-          expect(outcome.status).toBe('rejected');
-          if (outcome.status !== 'rejected')
-            throw new Error('TEST refused turn unexpectedly completed');
-          expect(String(outcome.error)).toBe(
-            'Error: unanswered: faulted: model request admission denied: tool-error-rounds:required-request-evidence-missing',
+          // Since Wave 10, effect==='none' authorPlanRefusal settles as nativeLeafDisposition='failed-no-effect',
+          // allowing the refusal output to reach the model without disk effect or replay.
+          expect(outcome.status, outcome.status === 'rejected' ? String(outcome.error) : '').toBe(
+            'fulfilled',
           );
-          expect(runtime.getRunState(session.id)?.status).toBe('error');
-          // The real admission guard stops before another physical model request can consume the refusal.
-          expect(phase.step).toBe(2);
-          expect(modelToolTexts).toHaveLength(deliveredBefore);
+          expect(phase.step).toBe(changes.length + 3);
+          expect(modelToolTexts).toHaveLength(deliveredBefore + 1);
           expect(readFileSync(current.file)).toEqual(bytes);
         } else {
           expect(outcome.status, outcome.status === 'rejected' ? String(outcome.error) : '').toBe(
             'fulfilled',
           );
-          expect(phase.step).toBe(changes.length + 2);
+          expect(phase.step).toBe(changes.length + 3);
         }
       } catch (error) {
         errors.push(error);
@@ -707,7 +712,7 @@ async function recoverCalendarReceipt() {
   });
   expect(history.status).toBe('ok');
   if (history.status !== 'ok') throw new Error('TEST original history unavailable');
-  const callId = 'TEST-migrate-2';
+  const callId = 'TEST-migrate-3';
   const rows = history.entries.filter(
     (entry) =>
       Array.isArray(entry.raw.model) &&
@@ -864,7 +869,7 @@ async function recoverCalendarReceipt() {
   expect(readFileSync(path.join(current.root, 'chapters/chapter.md'))).toEqual(prose);
   expect(JSON.stringify(recovered)).toBe(receiptCopy);
   expect(await nativeDialoguePorts.readNativeWorkbenchDiscussion!(original)).toBe(warmRaw);
-  expect(modelToolTexts).toEqual([results[0].result.output, results[1].result.output]);
+  expect(modelToolTexts).toEqual(results.map((item) => item.result.output));
 }
 
 it('recovers a complete original native calendar receipt after restart and rolls back with current source and execution authority', () => {

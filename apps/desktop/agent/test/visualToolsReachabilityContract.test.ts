@@ -298,19 +298,19 @@ describe('Visual / Image Tools Reachability & Progressive Disclosure Contract (#
       path.resolve(__dirname, '../src/tool/write-chapter.ts'),
       'utf-8',
     );
-    expect(writeChapterSrc).toContain(
-      "['query_cognition', 'query_cognition_graph', 'assess_visual_opportunities', 'info_release_map_update', 'emotion_curve_update']",
+    expect(writeChapterSrc).toMatch(
+      /\.\.\.UNIFIED_RETRIEVAL_TOOL_IDS,\s*'query_world_tables',\s*'card_schema_read',\s*'assess_visual_opportunities',\s*'info_release_map_update',\s*'emotion_curve_update'/,
     );
-    expect(writeChapterSrc).toContain(
-      "['query_cognition', 'query_cognition_graph', 'assess_visual_opportunities']",
+    expect(writeChapterSrc).toMatch(
+      /\.\.\.UNIFIED_RETRIEVAL_TOOL_IDS,\s*'query_world_tables',\s*'card_schema_read',\s*'assess_visual_opportunities',?\s*\]/,
     );
 
     const checkpointsSrc = readFileSync(
       path.resolve(__dirname, '../src/runtime/workflow/chapterCheckpointsAndOperations.ts'),
       'utf-8',
     );
-    expect(checkpointsSrc).toContain(
-      "['info_release_map_update', 'emotion_curve_update', 'assess_visual_opportunities']",
+    expect(checkpointsSrc).toMatch(
+      /'info_release_map_update',\s*'emotion_curve_update',\s*'assess_visual_opportunities'/,
     );
 
     const nativeOpSrc = readFileSync(

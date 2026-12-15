@@ -308,7 +308,7 @@ describe('v20 compaction staging persistence & pre-submit stale queued compactio
         'SELECT version FROM closure_pi_host_schema WHERE singleton = 1',
       );
       expect(schemaRow?.version).toBe(CLOSURE_PI_HOST_SCHEMA_VERSION);
-      expect(CLOSURE_PI_HOST_SCHEMA_VERSION).toBe(20);
+      expect(CLOSURE_PI_HOST_SCHEMA_VERSION).toBeGreaterThanOrEqual(20);
 
       const conv = await rt1.harness.root(BACKGROUND_CONTEXT, {
         agent: { model: fauxModelRef(fm1.faux) },

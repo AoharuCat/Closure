@@ -2088,8 +2088,10 @@ async function ensureLlamaCache(cacheRoot, artifact, guard) {
 
 // ── Embedding 盘点 ────────────────────────────────────────────────────────────
 
-function inventoryEmbeddingSource(sourceRoot, mode, guard) {
-  const specs = MODE_EMBEDDING_SPECS[mode];
+function inventoryEmbeddingSource(sourceRoot, mode, guard, { skipMineru = false } = {}) {
+  const specs = MODE_EMBEDDING_SPECS[mode].filter(
+    (spec) => !(skipMineru && spec.relPath === 'local-embedding/mineru'),
+  );
   const entries = [];
   for (const spec of specs) {
     const full = path.join(sourceRoot, ...spec.relPath.split('/'));
@@ -2296,7 +2298,9 @@ async function doDryRun(opts) {
       );
       return 2;
     }
-    embInv = inventoryEmbeddingSource(opts.source, opts.mode, guard);
+    embInv = inventoryEmbeddingSource(opts.source, opts.mode, guard, {
+      skipMineru: opts.skipMineru,
+    });
   }
 
   const embFiles = embInv.entries.reduce((s, e) => s + (e.exists ? e.files : 0), 0);
@@ -2434,7 +2438,9 @@ async function doStage(opts) {
   // 2. 盘点源目录基线（用于 --unstage 复核源目录 0 字节改动）
   let embInv = { entries: [], excluded: [] };
   if (!opts.skipEmbedding) {
-    embInv = inventoryEmbeddingSource(opts.source, opts.mode, guard);
+    embInv = inventoryEmbeddingSource(opts.source, opts.mode, guard, {
+      skipMineru: opts.skipMineru,
+    });
     const missingReq = embInv.entries.filter((e) => e.required && !e.exists).map((e) => e.relPath);
     if (missingReq.length > 0) {
       logErr(`[ERROR] 源目录缺少 mode=${opts.mode} 必需子树: ${missingReq.join(', ')}`);
@@ -2531,6 +2537,13 @@ async function doStage(opts) {
     });
   }
 
+  if (opts.skipMineru) {
+    const staleMineru = path.join(opts.dest, 'local-embedding', 'mineru');
+    if (existsSync(staleMineru)) {
+      removeTreeSafely(staleMineru, guard);
+    }
+  }
+
   // 5. 暂存 research-engine（Lite 与 Full 均纳入；同盘优先硬链，跨卷回退复制）
   let stagedResearchEngine = null;
   if (researchEngineInv?.executablePresent) {
@@ -2562,6 +2575,7 @@ async function doStage(opts) {
   const elapsedSec = (Date.now() - t0) / 1000;
   const sourceBaseline = {
     mode: opts.mode,
+    skipMineru: Boolean(opts.skipMineru),
     sourceRoot: opts.source,
     totalFiles: embInv.entries.reduce((s, e) => s + (e.exists ? e.files : 0), 0),
     totalBytes: embInv.entries.reduce((s, e) => s + (e.exists ? e.totalBytes : 0), 0),
@@ -2697,9 +2711,12 @@ async function doUnstage(opts) {
 
   // 复核源目录基线毫发无伤
   const verifyMode = receipt?.sourceBaseline?.mode || opts.mode;
+  const verifySkipMineru = Boolean(receipt?.sourceBaseline?.skipMineru ?? opts.skipMineru);
   const verifySource = receipt?.sourceBaseline?.sourceRoot || opts.source;
   if (!opts.skipEmbedding && existsSync(verifySource)) {
-    const invAfter = inventoryEmbeddingSource(verifySource, verifyMode, guard);
+    const invAfter = inventoryEmbeddingSource(verifySource, verifyMode, guard, {
+      skipMineru: verifySkipMineru,
+    });
     const filesAfter = invAfter.entries.reduce((s, e) => s + (e.exists ? e.files : 0), 0);
     const bytesAfter = invAfter.entries.reduce((s, e) => s + (e.exists ? e.totalBytes : 0), 0);
     log(`Source Verified : ${filesAfter.toLocaleString('en-US')} files, ${formatSize(bytesAfter)}`);
@@ -2763,6 +2780,7 @@ Options:
   --force                     --stage 时覆盖已有暂存目录
   --force-copy                强制复制而非 NTFS 硬链
   --skip-embedding            仅暂存 local-llama/research-engine（无本地 embedding 源目录时）
+  --skip-mineru               Full 模式下跳过 local-embedding/mineru（云端纯上游构建）
   --skip-research-engine      跳过 research-engine 暂存
   --receipt <path>     自定义暂存回执 JSON 路径
   --json-out <path>    额外输出结构化 JSON 报表
@@ -2785,6 +2803,7 @@ export function parseCli(argv) {
     force: false,
     forceCopy: false,
     skipEmbedding: false,
+    skipMineru: false,
     skipResearchEngine: false,
     receipt: null,
     jsonOut: null,
@@ -2877,6 +2896,9 @@ export function parseCli(argv) {
         break;
       case '--skip-embedding':
         opts.skipEmbedding = true;
+        break;
+      case '--skip-mineru':
+        opts.skipMineru = true;
         break;
       case '--skip-research-engine':
         opts.skipResearchEngine = true;

@@ -34,6 +34,7 @@ import {
 } from '../../main/runtime/piDurable/nativePreparationWitness';
 import { PiGatewayServices } from '../../main/runtime/piDurable/gatewayServices';
 import { PiCompactionTracker } from '../../main/runtime/piDurable/compaction';
+import { _setGatewayRetryPolicyForTest } from '../../main/model/modelRetryContext';
 import { rmBestEffort } from './piDurableFixture';
 
 const ref = { keyId: 'owned-http-summary', modelId: 'finite-summary' };
@@ -43,6 +44,7 @@ const hosts: ClosureDialogueHost[] = [];
 const servers: Server[] = [];
 const controllers: AbortController[] = [];
 afterEach(async () => {
+  _setGatewayRetryPolicyForTest(null);
   for (const controller of controllers.splice(0))
     controller.abort(new DOMException('owned teardown', 'AbortError'));
   while (hosts.length) await hosts.pop()!.close();
@@ -244,7 +246,10 @@ async function scenario(mode: Mode, fault?: Fault) {
   setTaskSlotResolver(() => ({ ...ref }));
   const ceilingTokens = mode === 'timeout-retry' ? 900000 : 200100;
   const plan = (id: string) => (id === 'owned-summary-plan' ? { ceilingTokens } : undefined);
-  const summarySignals: (AbortSignal | undefined)[] = [];
+  const summarySignals: Array<{
+    signal: AbortSignal | undefined;
+    abortedAtDispatch: boolean | undefined;
+  }> = [];
   const gateway = createGatewayModels({
     gatewayDispatch: (call) => {
       if (call.payload.ref.modelId === ref.modelId) {
@@ -257,7 +262,7 @@ async function scenario(mode: Mode, fault?: Fault) {
           directVision: false,
         });
         expect(preparation && 'witness' in preparation).toBe(false);
-        summarySignals.push(call.signal);
+        summarySignals.push({ signal: call.signal, abortedAtDispatch: call.signal?.aborted });
         if (fault === 'foreign-attempt' || fault === 'foreign-model' || fault === 'foreign-actor') {
           const corrupt = new Database(dbPath);
           try {
@@ -341,6 +346,7 @@ async function scenario(mode: Mode, fault?: Fault) {
       contextWindow: 200000,
       maxOutputTokens: 64,
     });
+  _setGatewayRetryPolicyForTest({ delaysMs: [10, 10] });
   const host = await openClosureDialogueHost({
     projectPath,
     gateway,
@@ -577,9 +583,8 @@ async function scenario(mode: Mode, fault?: Fault) {
     if (mode === 'timeout-retry')
       expect(
         summarySignals.length === 2 &&
-          summarySignals.every((signal) => signal instanceof AbortSignal) &&
-          summarySignals[0] !== summarySignals[1] &&
-          !summarySignals[1].aborted,
+          summarySignals.every((entry) => entry.signal instanceof AbortSignal) &&
+          summarySignals[1].abortedAtDispatch === false,
       ).toBe(true);
     if (mode === 'peer-eof' && !fault) {
       expect(attempts.every((row) => row.status === 'unknown')).toBe(true);

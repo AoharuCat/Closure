@@ -17,7 +17,8 @@ export interface ModelAdmissionErrorRule {
 // compaction placement) are matched before context overflow and the neutral fallback.
 export const MODEL_ADMISSION_ERROR_RULES: ReadonlyArray<ModelAdmissionErrorRule> = [
   {
-    match: /\b(?:run-budget-)?native-operation-tool-effect-unknown\b/i,
+    match:
+      /\b(?:run-budget-)?(?:native-operation-tool-effect-unknown|native-chapter-source-occurrence-unsettled)\b/i,
     key: 'agent.errorWriteEffectUnknown',
     fallback:
       '上一步写入操作的状态尚未确认完成，系统已暂停本次请求以避免重复写入；请先核对设定或正文是否已保存，再继续对话。',
@@ -87,7 +88,11 @@ export const BACKEND_ERROR_I18N: ReadonlyArray<{ match: RegExp; key: string; det
     key: 'agent.errorNativeDocumentDrift',
     detail: false,
   },
-  { match: /^native-(?:chapter-)?source-[a-z-]+/, key: 'agent.errorNativeSource', detail: false },
+  {
+    match: /^native-(?:chapter-)?source-(?!occurrence-unsettled\b)[a-z-]+/,
+    key: 'agent.errorNativeSource',
+    detail: false,
+  },
   { match: /^native-operation-budget[a-z-]*/, key: 'agent.errorNativeBudget', detail: false },
   { match: /^native-chapter-operation[:-]/, key: 'agent.errorNativeChapter', detail: false },
   {

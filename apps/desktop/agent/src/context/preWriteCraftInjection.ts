@@ -501,7 +501,7 @@ const WAVE7_CATEGORY_SPECS: Readonly<Record<ChapterGuidanceCategory, Wave7Catego
       category: 'dialogue_ensemble',
       pointers: ['wave7-sabc-character-tiers', 'wave7-dialogue-subtext-and-cast-budget'],
       reminder:
-        '多角博弈：同场2-4人(上限5人)，S/A守私利盲区、C级三行封顶；破“甲提乙附”，借偏见造微转折与潜台词，防主角沦为旁观摄像头(禁互背设定)。',
+        '多角博弈：破“甲提乙附”，同场2-4人(上限5人)，S/A守私利盲区、C级三行封顶；借偏见造微转折与潜台词，防主角沦为旁观摄像头(禁互背设定)。',
     },
     pov_infogap: {
       category: 'pov_infogap',

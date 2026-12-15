@@ -130,15 +130,24 @@ it.each([
           | undefined;
         if (index === 1)
           call = {
+            id: 'discover-workbench',
+            type: 'function',
+            function: {
+              name: 'discover_tools',
+              arguments: JSON.stringify({ toolIds: ['workbench_read', 'rewrite_passage'] }),
+            },
+          };
+        else if (index === 2)
+          call = {
             id: 'read-authority',
             type: 'function',
             function: { name: 'workbench_read', arguments: '{}' },
           };
-        else if (index === 2) {
+        else if (index === 3) {
           const result = wire.messages.filter((m) => m.role === 'tool');
-          expect(result).toHaveLength(1);
-          expect(result[0].tool_call_id).toBe('read-authority');
-          initial = JSON.parse(result[0].content!) as WorkbenchAuthority;
+          expect(result).toHaveLength(2);
+          expect(result[1].tool_call_id).toBe('read-authority');
+          initial = JSON.parse(result[1].content!) as WorkbenchAuthority;
           expect(initial.state).toBe('discussion');
           expect(initial.grant).toBeUndefined();
           call = {
@@ -161,7 +170,7 @@ it.each([
             },
           };
         } else {
-          expect(index).toBe(3);
+          expect(index).toBe(4);
           if (supplement)
             expect(
               wire.messages.some(
@@ -172,10 +181,11 @@ it.each([
             ).toBe(true);
           const results = wire.messages.filter((m) => m.role === 'tool');
           expect(results.map((m) => m.tool_call_id)).toEqual([
+            'discover-workbench',
             'read-authority',
             'request-authority',
           ]);
-          const actual = JSON.parse(results[1].content!) as WorkbenchAuthority;
+          const actual = JSON.parse(results[2].content!) as WorkbenchAuthority;
           expect(actual).toMatchObject({
             workId: initial!.workId,
             sessionId: initial!.sessionId,
@@ -335,7 +345,7 @@ it.each([
         },
         { timeout: 15000 },
       );
-      expect(wires).toHaveLength(2);
+      expect(wires).toHaveLength(3);
       const current = await host.ports.readNativeWorkbench!({
         projectPath: root,
         sessionId: session.id,
@@ -390,7 +400,7 @@ it.each([
       });
       if (tamper) {
         await expect(run).rejects.toThrow('native-http-successor-execution-metadata-kind');
-        expect(wires).toHaveLength(2);
+        expect(wires).toHaveLength(3);
         expect(handlerErrors).toEqual([]);
         expect(readFileSync(path.join(root, 'project.yaml'))).toEqual(formalBefore);
         return;
@@ -400,11 +410,11 @@ it.each([
         projectPath: root,
         sessionId: session.id,
       });
-      expect(actualAuthority?.state).toBe('discussion');
-      expect(actualAuthority?.revision).toBe(initial!.revision + (allow ? 3 : 2));
-      if (allow) expect(actualAuthority?.grant?.revokedAtMs).toBeTypeOf('number');
+      expect(actualAuthority?.state).toBe(allow ? 'execution' : 'discussion');
+      expect(actualAuthority?.revision).toBe(initial!.revision + 2);
+      if (allow) expect(actualAuthority?.grant?.revokedAtMs).toBeUndefined();
       expect(handlerErrors).toEqual([]);
-      expect(wires).toHaveLength(3);
+      expect(wires).toHaveLength(4);
       expect(readFileSync(path.join(root, 'project.yaml'))).toEqual(formalBefore);
       const db = new Database(path.join(root, '.closure/runtime/pi-durable.sqlite'), {
         readonly: true,
@@ -415,9 +425,9 @@ it.each([
             "SELECT * FROM closure_pi_attempts WHERE phase='generation' ORDER BY admitted_at_ms,attempt_id",
           )
           .all() as Array<{ status: string; usage_json: string; outcome_json: string }>;
-        expect(attempts).toHaveLength(3);
+        expect(attempts).toHaveLength(4);
         expect(attempts.every((r) => r.status === 'settled')).toBe(true);
-        expect(attempts.map((r) => JSON.parse(r.usage_json).totalTokens)).toEqual([11, 11, 11]);
+        expect(attempts.map((r) => JSON.parse(r.usage_json).totalTokens)).toEqual([11, 11, 11, 11]);
         const entries = db.prepare('SELECT record FROM entries ORDER BY id').all() as Array<{
           record: string;
         }>;
@@ -797,13 +807,22 @@ it('default native HTTP successor accepts write_chapter + file:project.yaml norm
         | undefined;
       if (index === 1)
         call = {
+          id: 'discover-workbench',
+          type: 'function',
+          function: {
+            name: 'discover_tools',
+            arguments: JSON.stringify({ toolIds: ['workbench_read'] }),
+          },
+        };
+      else if (index === 2)
+        call = {
           id: 'read-auth',
           type: 'function',
           function: { name: 'workbench_read', arguments: '{}' },
         };
-      else if (index === 2) {
+      else if (index === 3) {
         const result = wire.messages.filter((m) => m.role === 'tool');
-        initial = JSON.parse(result[0].content!) as WorkbenchAuthority;
+        initial = JSON.parse(result[1].content!) as WorkbenchAuthority;
         call = {
           id: 'req-write-chapter',
           type: 'function',
@@ -827,7 +846,7 @@ it('default native HTTP successor accepts write_chapter + file:project.yaml norm
           },
         };
       } else {
-        expect(index).toBe(3);
+        expect(index).toBe(4);
         expect(wire.tools?.some((t) => t.function.name === 'write_chapter')).toBe(true);
         expect(wire.tools?.some((t) => t.function.name === 'creative_brief_update')).toBe(true);
       }
@@ -977,5 +996,5 @@ it('default native HTTP successor accepts write_chapter + file:project.yaml norm
   });
   await run;
   expect(handlerErrors).toEqual([]);
-  expect(wires).toHaveLength(3);
+  expect(wires).toHaveLength(4);
 }, 30000);

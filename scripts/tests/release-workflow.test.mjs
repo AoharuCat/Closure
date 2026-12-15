@@ -1,0 +1,168 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import path from 'node:path';
+import { test } from 'node:test';
+import { fileURLToPath } from 'node:url';
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+const REPO_ROOT = path.resolve(__dirname, '..', '..');
+const WORKFLOW_PATH = path.join(REPO_ROOT, '.github', 'workflows', 'release.yml');
+
+const shellRequire = createRequire(
+  path.join(REPO_ROOT, 'apps', 'desktop', 'client', 'shell', 'package.json'),
+);
+const YAML = shellRequire('yaml');
+
+const rawYaml = readFileSync(WORKFLOW_PATH, 'utf8');
+const workflow = YAML.parse(rawYaml);
+
+test('release.yml parses cleanly, declares dual triggers, and enforces least-privilege permissions (B-3)', () => {
+  assert.equal(workflow.name, 'Release');
+  assert.deepEqual(workflow.on.push.tags, ['v*']);
+  assert.deepEqual(
+    workflow.permissions,
+    { contents: 'read' },
+    'Top-level permissions must be contents: read',
+  );
+  assert.deepEqual(
+    workflow.jobs['publish-release'].permissions,
+    { contents: 'write' },
+    'Only publish-release may request contents: write',
+  );
+  for (const jobName of [
+    'prepare',
+    'preflight',
+    'release-windows',
+    'release-windows-full',
+    'release-macos',
+    'release-linux',
+  ]) {
+    assert.equal(
+      workflow.jobs[jobName].permissions,
+      undefined,
+      `${jobName} must inherit read-only permissions`,
+    );
+  }
+
+  const inputs = workflow.on.workflow_dispatch.inputs;
+  assert.equal(inputs.publish_mode.default, 'draft', 'publish_mode must default to draft');
+  assert.deepEqual(inputs.publish_mode.options, [
+    'artifact-only',
+    'draft',
+    'prerelease',
+    'release',
+  ]);
+  for (const key of [
+    'version',
+    'include_windows_lite',
+    'include_windows_full',
+    'include_macos',
+    'include_linux',
+    'skip_preflight',
+    'allow_private_run',
+  ]) {
+    assert.ok(inputs[key], `Missing workflow_dispatch input: ${key}`);
+  }
+});
+
+test('prepare regex matches set-version.mjs and no run: block raw-interpolates needs/inputs (B-6)', () => {
+  const prepareText = JSON.stringify(workflow.jobs.prepare.steps);
+  assert.match(
+    prepareText,
+    /\^\[0-9\]\+\\\\\.\[0-9\]\+\\\\\.\[0-9\]\+\(-\[0-9A-Za-z\.-\]\+\)\?\$/,
+    'prepare version regex must reject 4-part versions like 0.5.1.1',
+  );
+  for (const [jobName, job] of Object.entries(workflow.jobs)) {
+    for (const step of job.steps ?? []) {
+      if (typeof step.run !== 'string') continue;
+      assert.doesNotMatch(
+        step.run,
+        /\$\{\{\s*(?:needs|inputs)\./,
+        `Job "${jobName}" step "${step.name}" must pass needs/inputs via env:, not raw shell interpolation`,
+      );
+    }
+  }
+});
+
+test('every heavy packaging job enforces the AoharuCat/Closure-private cost guard and --publish never', () => {
+  assert.doesNotMatch(rawYaml, /--publish\s+always/);
+  for (const jobName of [
+    'release-windows',
+    'release-windows-full',
+    'release-macos',
+    'release-linux',
+  ]) {
+    const job = workflow.jobs[jobName];
+    assert.deepEqual(job.needs, ['prepare', 'preflight']);
+    assert.match(String(job.if), /AoharuCat\/Closure-private/);
+    assert.match(String(job.if), /allow_private_run == true/);
+    assert.match(JSON.stringify(job.steps), /--publish never/);
+  }
+});
+
+test('release-windows builds Portable Lite x64 and unstages x64 runtimes BEFORE Windows ARM64 build (B-4)', () => {
+  const steps = workflow.jobs['release-windows'].steps;
+  const idxPortable = steps.findIndex((s) => /Portable Lite/.test(s.name ?? ''));
+  const idxUnstage = steps.findIndex((s) => /Unstage win32-x64/.test(s.name ?? ''));
+  const idxArm64 = steps.findIndex((s) => /Windows ARM64/.test(s.name ?? ''));
+  assert.ok(idxPortable >= 0 && idxUnstage >= 0 && idxArm64 >= 0);
+  assert.ok(
+    idxPortable < idxUnstage && idxUnstage < idxArm64,
+    'Order must be: x64 Portable Lite -> --unstage -> Windows ARM64',
+  );
+  assert.match(steps[idxUnstage].run, /prepare-local-runtimes\.mjs --unstage/);
+  assert.match(
+    steps[idxUnstage].run,
+    /test ! -e apps\/desktop\/client\/shell\/resources\/local-embedding/,
+  );
+});
+
+test('release-windows-full uses Option A (--skip-mineru + CLOSURE_SKIP_MINERU=1), caches, and enforces < 2 GB gate (B-1)', () => {
+  const fullSteps = workflow.jobs['release-windows-full'].steps;
+  const fullText = JSON.stringify(fullSteps);
+
+  assert.match(fullText, /actions\/cache@v4/);
+  assert.match(fullText, /full_manifest_hash/);
+  assert.match(fullText, /scripts\/fetch-full-runtime-assets\.mjs --mode full/);
+  assert.match(
+    fullText,
+    /scripts\/prepare-local-runtimes\.mjs --stage --mode full --source.*--skip-mineru/,
+  );
+  assert.match(fullText, /"CLOSURE_SKIP_MINERU":"1"/);
+  assert.match(fullText, /electron-builder\.yml[\s\S]*-c\.publish=null --publish never/);
+  assert.match(fullText, /MAX_GITHUB_RELEASE_ASSET_BYTES/);
+  assert.match(fullText, /Closure-Full-Setup-\*\.exe/);
+});
+
+test('publish-release uses safe find/xargs SHA256SUMS (B-10), checks latest.yml isolation, and accurate release notes', () => {
+  const pubJob = workflow.jobs['publish-release'];
+  const pubText = JSON.stringify(pubJob.steps);
+  assert.match(pubText, /actions\/download-artifact@v4/);
+  const verifyStep = pubJob.steps.find((s) => /SHA256SUMS/.test(s.name ?? ''));
+  assert.ok(verifyStep?.run, 'publish-release must have SHA256SUMS step');
+  assert.match(verifyStep.run, /find \. -maxdepth 1 -type f ! -name 'SHA256SUMS\.txt'/);
+  assert.match(verifyStep.run, /xargs -r -d '\\n' sha256sum > SHA256SUMS\.txt/);
+  assert.match(pubText, /softprops\/action-gh-release@v2/);
+  assert.match(pubText, /publish_mode != 'artifact-only'/);
+  assert.doesNotMatch(
+    pubText,
+    /离线 MinerU|MinerU ONNX weights bundled/,
+    'Release notes must not advertise bundled offline MinerU under Option A',
+  );
+});
+
+test('shell/package.json check:full-resources guards both CLOSURE_SKIP_MINERU=1 and local full MinerU', () => {
+  const shellPkg = JSON.parse(
+    readFileSync(
+      path.join(REPO_ROOT, 'apps', 'desktop', 'client', 'shell', 'package.json'),
+      'utf8',
+    ),
+  );
+  const checkCmd = shellPkg.scripts['check:full-resources'];
+  assert.match(checkCmd, /CLOSURE_SKIP_MINERU/);
+  assert.match(checkCmd, /resources\/local-embedding\/mineru\/python\.exe/);
+  assert.match(checkCmd, /resources\/local-embedding\/mineru\/Scripts\/mineru-api\.exe/);
+  assert.match(checkCmd, /unexpected partial resources\/local-embedding\/mineru/);
+});

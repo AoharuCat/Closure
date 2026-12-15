@@ -2,12 +2,10 @@ import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import {
   ALL_CORE_READONLY_TOOL_IDS,
-  assetCardsSchema,
   dramaticMisalignmentSchema,
   GENRE_TAXONOMY,
   filterGenreTaxonomyForContentMode,
   findGenreValueOfTag,
-  nativeReadContextSchema,
   pacingCurveSchema,
   projectPacingCurveForReadContext,
   resolveActivePlaybookRefs,
@@ -18,7 +16,6 @@ import {
   worldSimulationSheetSchema,
   type AssetCard,
   type EpisodeOutline,
-  type NativeReadContext,
   type SceneAgendaSubtextItem,
   type SceneGraph,
   type SceneNode,
@@ -1214,6 +1211,7 @@ export function createMultiReviewNode(
               generate: deps.generate,
               signal: deps.signal,
               defaultModelRef: deps.modelRef,
+              ...(deps.thinking ? { thinking: deps.thinking } : {}),
               previousDraftText,
               revisionRound: currentRound,
               ...(relaxedAuditDimensions.length > 0 ? { relaxedAuditDimensions } : {}),

@@ -439,7 +439,7 @@ describe('Council member truthful lifecycle & informational budget UI', () => {
       ];
 
       const { container } = render(<AgentMessages messages={[]} loading error={null} />);
-      const strips = Array.from(container.querySelectorAll('.agent-fallback-notice'));
+      const strips = Array.from(container.querySelectorAll('.agent-fallback-notice-host'));
       expect(strips).toHaveLength(4);
 
       // 1. Queued -> future tense

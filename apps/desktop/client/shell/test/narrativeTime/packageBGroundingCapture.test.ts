@@ -58,7 +58,11 @@ vi.mock('../../main/ipc/modelGatewayIpc', async (original) => ({
     throw new Error('TEST external provider forbidden');
   },
 }));
-vi.mock('../../main/fs/projectWatcher', () => ({ watchProject: vi.fn(), unwatchProject: vi.fn() }));
+vi.mock('../../main/fs/projectWatcher', () => ({
+  watchProject: vi.fn(),
+  unwatchProject: vi.fn(),
+  registerSelfWrite: vi.fn(),
+}));
 vi.mock('../../main/db/assetCardsWatcher', () => ({
   startAssetCardsWatcher: vi.fn(),
   stopAssetCardsWatcher: vi.fn(),
@@ -102,73 +106,83 @@ vi.mock('../../main/ipc/backupScheduler', () => ({
 vi.mock('../../main/ipc/toolNotify', () => ({
   notifyUI: () => {},
   notifyProjectQuarantined: () => {},
+  registerShadowWorkspaceNotifyChecker: () => {},
 }));
 vi.mock('../../../../agent/src/nodes/chapter-chain', async (original) => {
   const module = await original<typeof import('../../../../agent/src/nodes/chapter-chain')>();
+  const loops = [{ from: 'draft-writer-agent', through: 'route-agent', cap: 0 }] as const;
+  const mockCreateChapterChainNodes = (
+    ...args: Parameters<typeof module.createChapterChainNodes>
+  ): import('../../../../agent/src/contracts/run').ChainNodeDef[] => [
+    {
+      id: 'draft-writer-agent',
+      checkpointStage: 'draft',
+      node: {
+        contract: null,
+        run: async () => {
+          const result = await args[0](
+            [
+              {
+                id: 'TEST',
+                role: 'user',
+                content: 'TEST bounded manual writer.',
+                createdAt: Date.now(),
+              },
+            ],
+            'TEST writer.',
+            [],
+            new AbortController().signal,
+            {
+              taskType: 'writer-draft',
+              invocation: {
+                key: 'node:draft-writer-agent:draft-writer-agent:revision:0',
+                attempt: 1,
+              },
+            },
+          );
+          return {
+            stateKey: 'draft.initial',
+            artifact: { text: result.content, wordCount: result.content?.length ?? 0 },
+          };
+        },
+      },
+    },
+    {
+      id: 'route-agent',
+      checkpointStage: 'final',
+      node: {
+        contract: null,
+        run: async () => ({
+          stateKey: 'route_decision',
+          artifact: { decision: 'accept_as_truth', reason: 'TEST actual route' },
+        }),
+      },
+    },
+    {
+      id: 'world-merge-node',
+      node: {
+        contract: null,
+        run: async () => ({
+          stateKey: 'world_state.events',
+          artifact: { writes: [], totalPatches: 0, totalSubjects: 0, writeErrors: [] },
+        }),
+      },
+    },
+    ...module
+      .createChapterChainNodes(...args)
+      .filter((node) => node.id === 'promise-emergence-node'),
+  ];
   return {
     ...module,
-    CHAPTER_CHAIN_LOOPS: [{ from: 'draft-writer-agent', through: 'route-agent', cap: 0 }],
-    createChapterChainNodes: (
-      ...args: Parameters<typeof module.createChapterChainNodes>
-    ): import('../../../../agent/src/contracts/run').ChainNodeDef[] => [
-      {
-        id: 'draft-writer-agent',
-        checkpointStage: 'draft',
-        node: {
-          contract: null,
-          run: async () => {
-            const result = await args[0](
-              [
-                {
-                  id: 'TEST',
-                  role: 'user',
-                  content: 'TEST bounded manual writer.',
-                  createdAt: Date.now(),
-                },
-              ],
-              'TEST writer.',
-              [],
-              new AbortController().signal,
-              {
-                taskType: 'writer-draft',
-                invocation: {
-                  key: 'node:draft-writer-agent:draft-writer-agent:revision:0',
-                  attempt: 1,
-                },
-              },
-            );
-            return {
-              stateKey: 'draft.initial',
-              artifact: { text: result.content, wordCount: result.content?.length ?? 0 },
-            };
-          },
-        },
-      },
-      {
-        id: 'route-agent',
-        checkpointStage: 'final',
-        node: {
-          contract: null,
-          run: async () => ({
-            stateKey: 'route_decision',
-            artifact: { decision: 'accept_as_truth', reason: 'TEST actual route' },
-          }),
-        },
-      },
-      {
-        id: 'world-merge-node',
-        node: {
-          contract: null,
-          run: async () => ({
-            stateKey: 'world_state.events',
-            artifact: { writes: [], totalPatches: 0, totalSubjects: 0, writeErrors: [] },
-          }),
-        },
-      },
-      ...module
-        .createChapterChainNodes(...args)
-        .filter((node) => node.id === 'promise-emergence-node'),
-    ],
+    CHAPTER_CHAIN_LOOPS: loops,
+    createChapterChainNodes: mockCreateChapterChainNodes,
+    createStandardChapterChainNodes: (
+      ...args: Parameters<typeof module.createStandardChapterChainNodes>
+    ) => ({
+      ...module.createStandardChapterChainNodes(...args),
+      chain: mockCreateChapterChainNodes(...args),
+      loops,
+    }),
   };
 });
 // Detector input is deliberately unverified. It is never source/knowledge/time authority.

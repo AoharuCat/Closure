@@ -241,10 +241,6 @@ export const createProjectSlice: StateCreator<ProjectSlice, [], [], ProjectSlice
         syncProjectMetaScope(project.path ?? null, true);
         if (previousWasSandbox) state.discardUnsavedTabEdits?.();
         state.renewSceneGraphScope?.();
-        const projectApi = window.closureDesktop?.project;
-        if (!projectApi?.openProjectShell && !projectApi?.loadProjectDocument) {
-          void state.refreshSceneGraph?.();
-        }
       }
       set((prev) => ({
         currentProject: project,
@@ -256,11 +252,14 @@ export const createProjectSlice: StateCreator<ProjectSlice, [], [], ProjectSlice
         activeHydrationEpoch: null,
         gitRepoStatus: EMPTY_GIT_STATUS,
       }));
+      if (isSamePathReopen) {
+        const projectApi = window.closureDesktop?.project;
+        if (!projectApi?.openProjectShell && !projectApi?.loadProjectDocument)
+          void (get() as { refreshSceneGraph?: () => unknown }).refreshSceneGraph?.();
+      }
       syncProjectMetaScope(project.path ?? null);
       if (!nextIsSandbox) {
         persistLastProject(project);
-        // Bump the registry's last-opened time so ProjectsPage orders recents
-        // correctly. Best-effort: ordering only, never blocks opening.
         if (project.path) {
           void window.closureDesktop?.project
             ?.touchProjectRegistration?.({

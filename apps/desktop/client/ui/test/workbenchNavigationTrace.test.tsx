@@ -47,7 +47,7 @@ it('retains the composer through the genuine work-state read error and all navig
   await screen.findByText('Work state is unavailable. Please retry.');
   const attachmentsBefore = useAppStore.getState().pendingAttachments;
   fireEvent.click(screen.getByRole('button', { name: 'More actions' }));
-  fireEvent.click(screen.getByRole('menuitem', { name: 'Settings' }));
+  fireEvent.click(screen.getByRole('menuitem', { name: 'Web research' }));
   expect(composer.closest('.agent-panel-main')).toHaveAttribute('hidden');
   for (const name of ['Drafts', 'Methods', 'Deep Creative', 'Chat']) {
     fireEvent.click(screen.getByRole('tab', { name }));

@@ -620,7 +620,7 @@ writingRulesStudio:
     presetAppliedToast: "已載入個人跨書預設：{name}"
     presetSaveFailedToast: "儲存個人跨書預設失敗：{reason}"
     presetDeleteFailedToast: "刪除個人跨書預設失敗：{reason}"
-    r18PresetBlockedToast: "目前作品為全年齡公開軌道，無法套用成人向個人預設"
+    r18PresetBlockedToast: "目前作品為公開連載軌道，無法套用成人向個人預設"
     noPresetsYet: "暫無個人跨書預設，可將目前混搭或微調後的五環節規則一鍵另存，方便跨書複用。"
   camera:
     sectionTitle: "敘事與鏡頭紀律"
@@ -1006,7 +1006,7 @@ writingRulesStudio:
     domainLabel: 所屬域
     scopeLabel: 生效範圍
     ratingScopeLabel: 分級隔離
-    ratingGeneral: 全年齡通用
+    ratingGeneral: 公開通用
     ratingAdult: 僅成人軌（禁止升格全域）
     lockOnCreateLabel: 建立後立即鎖定（禁止自動覆寫）
     contentRequired: 請輸入鐵律內容後再儲存。

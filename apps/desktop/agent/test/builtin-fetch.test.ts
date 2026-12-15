@@ -69,12 +69,12 @@ describe('registerBuiltinTools — Story 3.6 WP5 web_fetch builtin', () => {
     expect(() => parse.parse({})).toThrow();
   });
 
-  it('description carries the content-type dispatch + hand-off semantics (LLM-facing)', () => {
+  it('description carries the Markdown + research-cache-pool + pagination semantics (LLM-facing)', () => {
     const tool = registry.get('web_fetch')!;
     expect(tool.description).toContain('Markdown');
-    expect(tool.description).toContain('parse_document');
-    expect(tool.description).toContain('analyze_image');
-    expect(tool.description).toContain('source URL');
+    expect(tool.description).toContain('research-cache-pool');
+    expect(tool.description).toContain('refresh=true');
+    expect(tool.description).toContain('nextOffset');
   });
 
   it('classifies as read (readonly/suggest/auto all可用 — pure fetch, no side effects)', () => {
@@ -109,7 +109,7 @@ describe('registerBuiltinTools — Story 3.6 WP5 render_page builtin', () => {
     const tool = registry.get('render_page')!;
     expect(tool.description).toContain('screenshots');
     expect(tool.description).toContain('analyze_image');
-    expect(tool.description).toContain('web_fetch');
+    expect(tool.description).toContain('textContent');
     expect(tool.description).toContain('collapsible');
   });
 
@@ -153,6 +153,6 @@ describe('registerBuiltinTools — web_fetch focus/offset schema (10-11 fetch ch
     const description = registry.get('web_fetch')!.description;
     expect(description).toContain('focus');
     expect(description).toContain('nextOffset');
-    expect(description).toContain('reports honestly when no matches exist');
+    expect(description).toContain('offset');
   });
 });

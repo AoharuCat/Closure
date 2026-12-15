@@ -17,6 +17,8 @@ import afterPackSlim from '../build/afterPackSlim.mjs';
 import {
   assertNoForeignBinariesInMacApp,
   ensureMacLlamaPermissionsAndLayout,
+  hasWasmV1MagicHeader,
+  isAllowedQuickJsWasiExtensionSo,
   pruneBetterSqlite3BuildRelease,
   pruneForeignPlatformResourcesForUniversal,
   pruneNodeRsForeignPlatforms,
@@ -24,11 +26,39 @@ import {
 } from '../build/afterPackMacHelpers.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
+const shellRoot = path.resolve(here, '..');
 const repoRoot = path.resolve(here, '../../../../..');
 const verifyScriptPath = path.join(repoRoot, 'scripts', 'verify-mac-app-bundle.mjs');
 const prepareScriptPath = path.join(repoRoot, 'scripts', 'prepare-local-runtimes.mjs');
 
 const tempDirs: string[] = [];
+const asarProcess: { noAsar?: boolean } = process;
+
+function withNoAsar<T>(fn: () => T): T {
+  const prev = asarProcess.noAsar;
+  asarProcess.noAsar = true;
+  try {
+    return fn();
+  } finally {
+    if (prev === undefined) {
+      delete asarProcess.noAsar;
+    } else {
+      asarProcess.noAsar = prev;
+    }
+  }
+}
+
+/** Minimal valid ASAR archive header (`{"files":{}}`) for realistic fixture testing. */
+function buildMinimalValidAsarBuffer(): Buffer {
+  const json = Buffer.from('{"files":{}}', 'utf8'); // 12 bytes (already 4-byte aligned)
+  const buf = Buffer.alloc(16 + json.length);
+  buf.writeUInt32LE(4, 0); // outer pickle payload size
+  buf.writeUInt32LE(8 + json.length, 4); // inner pickle total size (20)
+  buf.writeUInt32LE(4 + json.length, 8); // inner pickle payload size (16)
+  buf.writeUInt32LE(json.length, 12); // JSON header byte length (12)
+  json.copy(buf, 16);
+  return buf;
+}
 
 function makeTempDir(prefix: string): string {
   const dir = mkdtempSync(path.join(tmpdir(), prefix));
@@ -41,10 +71,12 @@ function writeFixtureFile(
   relPath: string,
   data: string | Buffer = 'fixture',
 ): string {
-  const full = path.join(rootDir, ...relPath.split('/'));
-  mkdirSync(path.dirname(full), { recursive: true });
-  writeFileSync(full, data);
-  return full;
+  return withNoAsar(() => {
+    const full = path.join(rootDir, ...relPath.split('/'));
+    mkdirSync(path.dirname(full), { recursive: true });
+    writeFileSync(full, data);
+    return full;
+  });
 }
 
 function createFakeMacAppOut(label: string) {
@@ -61,7 +93,7 @@ function createFakeMacAppOut(label: string) {
     'Frameworks/Electron Framework.framework/Electron Framework',
     'macho-framework',
   );
-  writeFixtureFile(resourcesDir, 'app.asar', 'ASAR-FIXTURE');
+  writeFixtureFile(resourcesDir, 'app.asar', buildMinimalValidAsarBuffer());
   writeFixtureFile(
     resourcesDir,
     'visual-kb/visual-dictionary.sqlite',
@@ -125,9 +157,11 @@ function createFakeMacAppOut(label: string) {
 }
 
 afterEach(() => {
-  for (const dir of tempDirs.splice(0)) {
-    rmSync(dir, { recursive: true, force: true });
-  }
+  withNoAsar(() => {
+    for (const dir of tempDirs.splice(0)) {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
 });
 
 describe('afterPackSlim & afterPackMacHelpers (mocked darwin arm64/x64/universal)', () => {
@@ -515,6 +549,181 @@ describe('afterPackSlim & afterPackMacHelpers (mocked darwin arm64/x64/universal
     expect(badRes.ok).toBe(false);
     expect(badRes.errors.some((e) => e.includes('build/Release'))).toBe(true);
     expect(badRes.errors.some((e) => e.includes('win.dll'))).toBe(true);
+  });
+
+  it('allows real quickjs-wasi WebAssembly v1 .so extension modules while failing closed on spoofed ELF/PE/truncated/out-of-path binaries', async () => {
+    const verifyMod = (await import(pathToFileURL(verifyScriptPath).href)) as {
+      verifyMacAppBundle: (opts: { appDir: string; arch: string }) => {
+        ok: boolean;
+        passed: string[];
+        errors: string[];
+      };
+    };
+
+    const wasmMagic = Buffer.from([0x00, 0x61, 0x73, 0x6d, 0x01, 0x00, 0x00, 0x00]);
+    const elfMagic = Buffer.from([0x7f, 0x45, 0x4c, 0x46, 0x02, 0x01, 0x01, 0x00]);
+    const peMagic = Buffer.from([0x4d, 0x5a, 0x90, 0x00, 0x03, 0x00, 0x00, 0x00]);
+
+    // 1. Copy the real installed quickjs-wasi/extensions/*/*.so files and verify both
+    //    afterPackSlim and verify-mac-app-bundle.mjs accept and preserve them intact.
+    const realQuickJsExtDir = path.join(shellRoot, 'node_modules', 'quickjs-wasi', 'extensions');
+    const expectedExtensions = [
+      'crypto/crypto.so',
+      'encoding/encoding.so',
+      'headers/headers.so',
+      'structured-clone/structured-clone.so',
+      'url/url.so',
+    ];
+    const fx = createFakeMacAppOut('quickjs-wasi-real');
+    for (const rel of expectedExtensions) {
+      const src = path.join(realQuickJsExtDir, ...rel.split('/'));
+      expect(existsSync(src), `Missing installed quickjs-wasi extension: ${rel}`).toBe(true);
+      expect(hasWasmV1MagicHeader(src), `Expected WASM v1 magic on ${rel}`).toBe(true);
+      writeFixtureFile(fx.nm, `quickjs-wasi/extensions/${rel}`, readFileSync(src));
+    }
+    // Also verify pnpm virtual-store layout under .pnpm/quickjs-wasi@*
+    writeFixtureFile(
+      fx.nm,
+      '.pnpm/quickjs-wasi@3.7.1/node_modules/quickjs-wasi/extensions/url/url.so',
+      wasmMagic,
+    );
+
+    await afterPackSlim({
+      appOutDir: fx.appOutDir,
+      electronPlatformName: 'darwin',
+      arch: 'arm64',
+      packager: { appInfo: { productFilename: 'Closure' } },
+    });
+
+    for (const rel of expectedExtensions) {
+      expect(existsSync(path.join(fx.nm, 'quickjs-wasi/extensions', ...rel.split('/')))).toBe(true);
+    }
+
+    const cleanVerify = verifyMod.verifyMacAppBundle({ appDir: fx.appBundle, arch: 'arm64' });
+    expect(cleanVerify.errors).toEqual([]);
+    expect(cleanVerify.ok).toBe(true);
+
+    // 2. Negative security test: spoofed Linux ELF .so placed at quickjs-wasi/extensions/url/url.so
+    //    MUST fail closed in BOTH assertNoForeignBinariesInMacApp / afterPackSlim AND verifyMacAppBundle.
+    const spoofElfFx = createFakeMacAppOut('spoof-elf-quickjs');
+    const spoofElfPath = writeFixtureFile(
+      spoofElfFx.nm,
+      'quickjs-wasi/extensions/url/url.so',
+      elfMagic,
+    );
+    expect(hasWasmV1MagicHeader(spoofElfPath)).toBe(false);
+    expect(
+      isAllowedQuickJsWasiExtensionSo(
+        spoofElfPath,
+        'node_modules/quickjs-wasi/extensions/url/url.so',
+      ),
+    ).toBe(false);
+
+    await expect(
+      afterPackSlim({
+        appOutDir: spoofElfFx.appOutDir,
+        electronPlatformName: 'darwin',
+        arch: 'arm64',
+        packager: { appInfo: { productFilename: 'Closure' } },
+      }),
+    ).rejects.toThrow(/node_modules\/quickjs-wasi\/extensions\/url\/url\.so/);
+
+    const spoofElfVerify = verifyMod.verifyMacAppBundle({
+      appDir: spoofElfFx.appBundle,
+      arch: 'arm64',
+    });
+    expect(spoofElfVerify.ok).toBe(false);
+    expect(
+      spoofElfVerify.errors.some((e) =>
+        e.includes('app.asar.unpacked/node_modules/quickjs-wasi/extensions/url/url.so'),
+      ),
+    ).toBe(true);
+
+    // 3. Negative security tests: truncated WASM header, PE .dll/.exe inside quickjs-wasi/extensions/,
+    //    and valid WASM .so placed outside quickjs-wasi/extensions/ or under agy-bridge/ MUST fail closed.
+    const spoofMiscDir = makeTempDir('closure-spoof-misc-');
+    const truncatedSo = writeFixtureFile(
+      spoofMiscDir,
+      'node_modules/quickjs-wasi/extensions/encoding/encoding.so',
+      Buffer.from([0x00, 0x61, 0x73, 0x6d]), // truncated 4-byte magic (missing v1 bytes)
+    );
+    const peDllInExt = writeFixtureFile(
+      spoofMiscDir,
+      'node_modules/quickjs-wasi/extensions/url/fake.dll',
+      peMagic,
+    );
+    const peExeInExt = writeFixtureFile(
+      spoofMiscDir,
+      'node_modules/quickjs-wasi/extensions/url/fake.exe',
+      peMagic,
+    );
+    const wasmOutsideExt = writeFixtureFile(
+      spoofMiscDir,
+      'node_modules/rogue-pkg/extensions/url/url.so',
+      wasmMagic,
+    );
+    const wasmTopQuickJs = writeFixtureFile(
+      spoofMiscDir,
+      'node_modules/quickjs-wasi/top.so',
+      wasmMagic,
+    );
+    const wasmDeepQuickJs = writeFixtureFile(
+      spoofMiscDir,
+      'node_modules/quickjs-wasi/extensions/url/nested/extra.so',
+      wasmMagic,
+    );
+
+    expect(
+      isAllowedQuickJsWasiExtensionSo(
+        truncatedSo,
+        'node_modules/quickjs-wasi/extensions/encoding/encoding.so',
+      ),
+    ).toBe(false);
+    expect(
+      isAllowedQuickJsWasiExtensionSo(
+        peDllInExt,
+        'node_modules/quickjs-wasi/extensions/url/fake.dll',
+      ),
+    ).toBe(false);
+    expect(
+      isAllowedQuickJsWasiExtensionSo(
+        peExeInExt,
+        'node_modules/quickjs-wasi/extensions/url/fake.exe',
+      ),
+    ).toBe(false);
+    expect(
+      isAllowedQuickJsWasiExtensionSo(
+        wasmOutsideExt,
+        'node_modules/rogue-pkg/extensions/url/url.so',
+      ),
+    ).toBe(false);
+    expect(
+      isAllowedQuickJsWasiExtensionSo(wasmTopQuickJs, 'node_modules/quickjs-wasi/top.so'),
+    ).toBe(false);
+    expect(
+      isAllowedQuickJsWasiExtensionSo(
+        wasmDeepQuickJs,
+        'node_modules/quickjs-wasi/extensions/url/nested/extra.so',
+      ),
+    ).toBe(false);
+
+    expect(() => assertNoForeignBinariesInMacApp(spoofMiscDir, 'darwin')).toThrow(
+      /encoding\.so[\s\S]*fake\.dll[\s\S]*fake\.exe[\s\S]*extra\.so[\s\S]*top\.so[\s\S]*rogue-pkg\/extensions\/url\/url\.so/,
+    );
+
+    // Even valid WASM bytes placed under resources/agy-bridge/ MUST fail verifyMacAppBundle
+    writeFixtureFile(
+      fx.resourcesDir,
+      'agy-bridge/node_modules/quickjs-wasi/extensions/url/url.so',
+      wasmMagic,
+    );
+    const agySpoofVerify = verifyMod.verifyMacAppBundle({ appDir: fx.appBundle, arch: 'arm64' });
+    expect(agySpoofVerify.ok).toBe(false);
+    expect(
+      agySpoofVerify.errors.some((e) =>
+        e.includes('agy-bridge/node_modules/quickjs-wasi/extensions/url/url.so'),
+      ),
+    ).toBe(true);
   });
 
   it('prepare-local-runtimes.mjs supports Unix exec bit logic, --platform/--arch parsing, refuses uncalibrated darwin remote without fabricating hashes, and stages pre-staged darwin-arm64', async () => {

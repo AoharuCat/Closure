@@ -328,11 +328,11 @@ describe('six-step-method 候选模式全链集成（9.3 W4 强制选择）', ()
       // D12 内建豁免：seed allowed-tools 不含两工具，方法论活跃期仍可达。
       expect(call.tools).toContain('ask_author');
       expect(call.tools).toContain('end_methodology');
-      // 2-tier 执行作用域收严：six-step-method 声明 permission: suggest（未授 execution），
-      // 写工具（含路由内 scene_graph_update 及越面件 write_file）均不暴露；越面读件 project_meta 亦被白名单窄化隐藏。
+      // Wave 6B: 无副作用只读研究工具（含 web_search）常驻 ACTIVE_SKILL_SYSTEM_TOOLS，
+      // 写工具（scene_graph_update / write_file）及已退役散读工具（project_meta）仍隐藏。
       expect(call.tools).not.toContain('scene_graph_update');
       expect(call.tools).not.toContain('write_file');
-      expect(call.tools).not.toContain('web_search');
+      expect(call.tools).toContain('web_search');
       expect(call.tools).not.toContain('project_meta');
     }
 

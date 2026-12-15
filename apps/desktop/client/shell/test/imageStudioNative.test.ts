@@ -104,7 +104,10 @@ vi.mock('../main/fs/projectWriteLock', async (importOriginal) => ({
     return fn();
   },
 }));
-vi.mock('../main/ipc/toolNotify', () => ({ notifyUI: (event: unknown) => h.notifications(event) }));
+vi.mock('../main/ipc/toolNotify', () => ({
+  notifyUI: (event: unknown) => h.notifications(event),
+  registerShadowWorkspaceNotifyChecker: vi.fn(),
+}));
 vi.mock('../main/sync', () => ({
   saveProject: (root: string, value: unknown) => {
     h.projectSaves(root, value);
@@ -120,6 +123,7 @@ vi.mock('../main/sync', () => ({
 }));
 vi.mock('../main/fs/sourceObserver', () => ({ reportProjectDocumentSaved: vi.fn() }));
 vi.mock('../main/runtime/piDurable/dialogueHostRegistry', () => ({
+  captureNativeOperationForAuthor: vi.fn(),
   ensureImageOperationApiForProject: vi.fn(),
   heldImageOperationApiForProject: vi.fn(),
 }));

@@ -160,7 +160,9 @@ function RetainedWorkbench({ messages }: { messages: AgentMessage[] }) {
   );
 }
 function openFooter(container: HTMLElement) {
-  const group = container.querySelector<HTMLElement>('.agent-tool-run-header');
+  const group = container.querySelector<HTMLElement>(
+    '.agent-trace-summary-header, .agent-tool-run-header',
+  );
   if (group) fireEvent.click(group);
   fireEvent.click(screen.getByRole('button', { name: '查看稿件' }));
 }
@@ -592,7 +594,7 @@ describe('strict paused projection and bounded native entry parsing', () => {
       status: 'unavailable',
       reason: 'read-failed',
     });
-    Reflect.deleteProperty(preload, 'readAgentNativeHistory');
+    Reflect.deleteProperty(preload.agent, 'readAgentNativeHistory');
     expect(await readManuscriptInspection(target, () => true)).toEqual({
       status: 'unavailable',
       reason: 'history-unavailable',

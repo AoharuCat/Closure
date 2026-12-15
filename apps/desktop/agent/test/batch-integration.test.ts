@@ -63,6 +63,14 @@ import { getSession } from '../src/agent/session';
 import { registerBuiltinTools } from '../src/tool/builtin';
 import { setExecuteToolFn } from '../src/tool/remote';
 import { clearActiveBatchStamp, loadBatchRuns, saveBatchRuns } from '../src/tool/batch-state';
+import { expandDeferredToolsForSession } from '../src/tool/progressiveDisclosure';
+
+const BATCH_L2_TOOL_IDS = [
+  'start_batch',
+  'batch_status',
+  'end_batch',
+  'set_participation_gear',
+] as const;
 
 // ════════════════════════════════════════════════════════════════════════════
 // fixture：临时项目（4 场 1 线 → 2 章，sc4 = core-anchor 锚点）
@@ -267,7 +275,13 @@ function makeScenarioGenerate(cfg: ScenarioConfig) {
   const generate = async (
     messages: unknown,
     sys: string | undefined,
+    _tools?: unknown,
+    _signal?: unknown,
+    options?: { taskType?: string },
   ): Promise<{ content: string; toolCalls?: ToolCall[]; finishReason: string }> => {
+    if (options?.taskType === 'research-precheck') {
+      return { content: JSON.stringify({ suggestions: [] }), finishReason: 'stop' };
+    }
     const s = sys ?? '';
     callSeq++;
     // ── leader（runLoop 主循环；咨询点 = 返回无 toolCalls → turn break）──
@@ -560,7 +574,8 @@ describe('Story 3.5 — 批量编排集成（真 runLoop + 真 runChapterChain�
       adjudication: 'parse-fail',
     });
     const runtime = createWorkflowRuntime({ generate, runState: new RunStateStore() });
-    const session = runtime.createSession({ agentName: 'writer', projectPath, mode: 'auto' });
+    const session = runtime.createSession({ agentName: 'writer', projectPath, mode: 'execution' });
+    expandDeferredToolsForSession(session.id, [...BATCH_L2_TOOL_IDS]);
 
     // turn 0：warmup（无批量 → 零协议注入回归 + 旧消息不盖章）。
     const warmup = await runTurn(runtime, session.id, '你好');
@@ -622,7 +637,7 @@ describe('Story 3.5 — 批量编排集成（真 runLoop + 真 runChapterChain�
     expect(turn2Note).toContain('通报走向单');
     expect(turn2Note).toContain('硬性打断穿透');
     expect(turn2Note).toContain('不能代替当前作者内容决断');
-    expect(turn2Note).toContain('diagnose_impacts');
+    expect(turn2Note).toContain('inspect_world({ mode: "impacts" })');
     expect(turn2Note).toContain('0/4 场已完成');
     expect(turn2Note).toContain('下一场=sc1');
     // batch_status 真对账（0 落盘 → 0/4 + 剩余场信号刷新）。
@@ -714,7 +729,8 @@ describe('Story 3.5 — 批量编排集成（真 runLoop + 真 runChapterChain�
       adjudication: 'parse-fail',
     });
     const runtime = createWorkflowRuntime({ generate, runState: new RunStateStore() });
-    const session = runtime.createSession({ agentName: 'writer', projectPath, mode: 'auto' });
+    const session = runtime.createSession({ agentName: 'writer', projectPath, mode: 'execution' });
+    expandDeferredToolsForSession(session.id, [...BATCH_L2_TOOL_IDS]);
 
     const turn1 = await runTurn(runtime, session.id, '放手把主线写完');
     // 只写了第2章；第3章未被触（批量停在第2章 escalate 处）。
@@ -778,9 +794,10 @@ describe('Story 3.5 — 批量编排集成（真 runLoop + 真 runChapterChain�
     const session = runtime.createSession({
       agentName: 'writer',
       projectPath,
-      mode: 'auto',
+      mode: 'execution',
       participationGear: 'steer',
     });
+    expandDeferredToolsForSession(session.id, [...BATCH_L2_TOOL_IDS]);
 
     // turn 1：写前问——启动后立即 turn break，未写任何章。
     const turn1 = await runTurn(runtime, session.id, '掌舵档把主线写到锚点');
@@ -839,9 +856,10 @@ describe('Story 3.5 — 批量编排集成（真 runLoop + 真 runChapterChain�
     const session = runtime.createSession({
       agentName: 'writer',
       projectPath,
-      mode: 'auto',
+      mode: 'execution',
       participationGear: 'balanced',
     });
+    expandDeferredToolsForSession(session.id, [...BATCH_L2_TOOL_IDS]);
 
     // turn 1：等确认——零 write_chapter + turn break。
     const turn1 = await runTurn(runtime, session.id, '平衡档推进主线');
@@ -881,7 +899,8 @@ describe('Story 3.5 — 批量编排集成（真 runLoop + 真 runChapterChain�
       adjudication: 'parse-fail',
     });
     const runtime = createWorkflowRuntime({ generate, runState: new RunStateStore() });
-    const session = runtime.createSession({ agentName: 'writer', projectPath, mode: 'auto' });
+    const session = runtime.createSession({ agentName: 'writer', projectPath, mode: 'execution' });
+    expandDeferredToolsForSession(session.id, [...BATCH_L2_TOOL_IDS]);
     // 模拟崩溃残留：磁盘 batches.json running（真实崩溃不翻状态——无代码路径写 paused，那是
     // abort 未来 wiring 的标记态，其 batch_status 恢复语义已由 batch-tools 单测覆盖）+ 第 1 章正文
     // 已落盘 + 内存 stamp 丢失（进程重启 → in-memory map 空，磁盘是 durable 源）。

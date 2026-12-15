@@ -6,14 +6,8 @@ import { deconReportAliasSchema } from './read-tools';
 export { queryPromiseRequestSchema } from './grounded-beat';
 
 /**
- * Wave 6 统一只读检索门面（6 大聚合工具）：
- * 1. recall_story   — 搜全书历史片段/人物卡/关系/记忆（可 expand 残片或配合 read_chapters 回读全文）
- * 2. read_chapters  — 回翻章节清单、章节摘要、完整正文（支持可选字符分段）
- * 3. inspect_world  — 查世界切片/状态/快照/引用/人物认知/信息释放计划/涟漪影响（支持多角色 bundle）
- * 4. inspect_plot   — 查大纲/多线场景图/伏笔账/弧线与弧审/三曲线/反馈账本
- * 5. inspect_atlas  — 查地图能力/空间布局/场景回读/路线耗时/拓扑校验
- * 6. search_craft   — 查手艺卡/写作技法术语/同人正史拆解三路对照
- *
+ * 统一只读检索门面（6 大聚合工具）：recall_story / read_chapters / inspect_world /
+ * inspect_plot / inspect_atlas / search_craft。
  * 所有 schema 顶层均为纯 `z.object(...)`（无顶层 discriminatedUnion/transform/refine），
  * 确保 Draft-7 JSON Schema（type:'object'）与网关 `projectZodShape` 100% 兼容。
  */
@@ -563,6 +557,11 @@ export const inspectPlotTimeQuerySchema = z
   })
   .passthrough();
 
+export const inspectPlotPlanPreviewSchema = z.object({
+  expectedSource: z.record(z.string(), z.unknown()),
+  operation: z.record(z.string(), z.unknown()),
+});
+
 export const inspectPlotInputSchema = z.object({
   mode: inspectPlotModeSchema
     .default('scene_graph')
@@ -583,6 +582,11 @@ export const inspectPlotInputSchema = z.object({
     .optional()
     .describe(
       'scene_graph 模式可选时间计划查询参数（{ workId, query, expectedSource? }），将安全透传至底层 scene_graph_read 校验执行。',
+    ),
+  planPreview: inspectPlotPlanPreviewSchema
+    .optional()
+    .describe(
+      'scene_graph 模式作者时间计划预览体（{ expectedSource, operation }），纯只读无写盘。',
     ),
   episodeId: z
     .string()
@@ -772,12 +776,7 @@ export const sessionHistoryReadInputSchema = z.object({
   query: z.string().optional(),
   offset: z.number().int().nonnegative().optional(),
   limit: z.number().int().min(1).max(100).optional(),
-  head: z.number().int().positive().optional(),
-  tail: z.number().int().positive().optional(),
-  headChars: z.number().int().positive().optional(),
-  tailChars: z.number().int().positive().optional(),
-  headLines: z.number().int().positive().optional(),
-  tailLines: z.number().int().positive().optional(),
+  ...optionalRangeReadFields,
 });
 export type SessionHistoryReadInput = z.infer<typeof sessionHistoryReadInputSchema>;
 

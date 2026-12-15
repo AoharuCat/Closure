@@ -77,6 +77,7 @@ vi.mock('../main/runtime/piDurable/dialogueHostRegistry', () => ({
   setMcpOAuthRedirectListener: vi.fn((cb: (serverId: string, url: URL) => void) => {
     mocks.oauthListener = cb;
   }),
+  captureNativeOperationForAuthor: vi.fn(),
 }));
 
 vi.mock('../main/tools/verifiedArtifactDownloader', async (importOriginal) => {
@@ -186,37 +187,31 @@ describe('Round 10 — Net/Security/Export/Broadcast fixes', () => {
     rmBestEffort(tmpRoot);
   });
 
-  describe('P1-1: createSsrfGuardedImageDownloadFetch (direct IP pinning + proxy fallback + redirect revalidation)', () => {
-    it('blocks loopback, private IP, and DNS-rebinding on direct path via TCP IP-pinned fetch', async () => {
-      const directFetch = vi.fn<typeof fetch>();
+  describe('P1-1: createSsrfGuardedImageDownloadFetch (scheme whitelist + proxy fallback + redirect hygiene)', () => {
+    it('blocks unsupported schemes and invalid URLs while permitting direct HTTP/HTTPS without private-IP false positives', async () => {
+      const directFetch = vi.fn<typeof fetch>(async () => new Response('ok', { status: 200 }));
       const imageFetch = createSsrfGuardedImageDownloadFetch({
         proxyResolver: async () => null,
         directFetch,
-        resolveHost: async (host) => {
-          if (host === 'rebind.example.test') return ['127.0.0.1'];
-          if (host === 'meta.example.test') return ['169.254.169.254'];
-          return ['93.184.216.34'];
-        },
       });
 
-      await expect(imageFetch('http://127.0.0.1/a.png')).rejects.toBeInstanceOf(SsrfPinnedError);
-      await expect(imageFetch('http://localhost/a.png')).rejects.toBeInstanceOf(SsrfPinnedError);
-      await expect(imageFetch('https://rebind.example.test/a.png')).rejects.toBeInstanceOf(
-        SsrfPinnedError,
-      );
-      await expect(imageFetch('https://meta.example.test/a.png')).rejects.toBeInstanceOf(
-        SsrfPinnedError,
-      );
       await expect(imageFetch('file:///etc/passwd')).rejects.toBeInstanceOf(SsrfPinnedError);
+      await expect(imageFetch('ftp://example.test/a.png')).rejects.toBeInstanceOf(SsrfPinnedError);
+      await expect(imageFetch('not-a-valid-url')).rejects.toBeInstanceOf(SsrfPinnedError);
       expect(directFetch).not.toHaveBeenCalled();
+
+      // Wave 6 SSRF cleanup: direct HTTP/HTTPS (including loopback proxies/dev hosts) is not false-positive blocked
+      const okRes = await imageFetch('http://127.0.0.1/a.png');
+      expect(okRes.status).toBe(200);
+      expect(directFetch).toHaveBeenCalledTimes(1);
     });
 
-    it('follows safe redirects with cross-origin credential stripping and blocks redirect hop to private IP', async () => {
+    it('follows safe redirects with cross-origin credential stripping and blocks redirect hop to disallowed scheme', async () => {
       const seenHeaders: Array<Record<string, string>> = [];
       const directFetch = vi.fn<typeof fetch>(async (url, init) => {
         const hdrs = new Headers(init?.headers);
         seenHeaders.push(Object.fromEntries(hdrs.entries()));
-        expect((init as { dispatcher?: unknown })?.dispatcher).toBeDefined();
+        expect(init?.redirect).toBe('manual');
         const u = String(url);
         if (u === 'https://api.example.test/img') {
           return new Response(null, {
@@ -227,7 +222,7 @@ describe('Round 10 — Net/Security/Export/Broadcast fixes', () => {
         if (u === 'https://evil.example.test/bounce') {
           return new Response(null, {
             status: 302,
-            headers: { location: 'http://127.0.0.1/internal.png' },
+            headers: { location: 'file:///internal.png' },
           });
         }
         return new Response(new Uint8Array([1, 2, 3]), { status: 200 });
@@ -236,7 +231,6 @@ describe('Round 10 — Net/Security/Export/Broadcast fixes', () => {
       const imageFetch = createSsrfGuardedImageDownloadFetch({
         proxyResolver: async () => null,
         directFetch,
-        resolveHost: async () => ['93.184.216.34'],
       });
 
       const okRes = await imageFetch('https://api.example.test/img', {
@@ -252,8 +246,7 @@ describe('Round 10 — Net/Security/Export/Broadcast fixes', () => {
       );
     });
 
-    it('uses per-hop SSRF validation + proxyFetch without direct dispatcher when an active proxy is detected', async () => {
-      const resolvedHosts: string[] = [];
+    it('uses manual redirect hygiene + proxyFetch without direct dispatcher when an active proxy is detected', async () => {
       const proxyFetch = vi.fn<typeof fetch>(async (url, init) => {
         expect(init?.redirect).toBe('manual');
         expect((init as { dispatcher?: unknown })?.dispatcher).toBeUndefined();
@@ -271,17 +264,12 @@ describe('Round 10 — Net/Security/Export/Broadcast fixes', () => {
         proxyResolver: async () => 'PROXY http://127.0.0.1:7890',
         directFetch,
         proxyFetch,
-        resolveHost: async (host) => {
-          resolvedHosts.push(host);
-          return ['93.184.216.34'];
-        },
       });
 
       const res = await imageFetch('https://api.example.test/img');
       expect(res.status).toBe(200);
       expect(directFetch).not.toHaveBeenCalled();
       expect(proxyFetch).toHaveBeenCalledTimes(2);
-      expect(resolvedHosts).toEqual(['api.example.test', 'cdn.example.test']);
     });
 
     it('visualPipelineService createControlledVisualPipelineExecutor injects SSRF-guarded imageFetch into callCtx', async () => {
@@ -387,7 +375,7 @@ describe('Round 10 — Net/Security/Export/Broadcast fixes', () => {
       });
       expect(requestOpenAiImage).toHaveBeenCalledTimes(1);
       expect(typeof capturedImageFetch).toBe('function');
-      await expect(capturedImageFetch!('http://127.0.0.1/ssrf-check.png')).rejects.toBeInstanceOf(
+      await expect(capturedImageFetch!('file:///ssrf-check.png')).rejects.toBeInstanceOf(
         SsrfPinnedError,
       );
     });

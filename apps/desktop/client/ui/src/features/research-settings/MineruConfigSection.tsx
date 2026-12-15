@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import {
   docParserV2SaveSchema,
   mineruSelfHostedBaseUrlSchema,
@@ -17,6 +17,7 @@ import {
   MessageBarTitle,
   Select,
   Spinner,
+  Switch,
   makeStyles,
   tokens,
 } from '../../shared/components/fluent';
@@ -28,6 +29,7 @@ import { openExternalLink } from '../../shared/api/usagePanel';
 import { isMacPlatform } from '../../shared/platform/macosShortcuts';
 import { useToastStore } from '../../shared/store/toastStore';
 import { KeyInputRow } from './KeyInputRow';
+import { MineruLocalRuntimeCard } from './MineruLocalRuntimeCard';
 
 type T = (key: string, vars?: Record<string, string | number>) => string;
 const BUILTIN_FORMAT_CAPS = ['pdf', 'docx', 'xlsx', 'pptx', 'epub', 'html', 'subtitle'] as const;
@@ -92,7 +94,7 @@ export function seedMineruDraft(view: DocParserV2View | undefined): MineruDraft 
     view,
     mode: view.mode,
     local: { ...view.local },
-    online: { ...view.online },
+    online: { ...view.online, allowAdultCloudUpload: view.online.allowAdultCloudUpload ?? false },
     key: '',
     clearKey: false,
     selfHostedBaseUrl: view.selfHosted?.baseUrl ?? '',
@@ -126,6 +128,7 @@ function sameMineruSettings(a: ComparableMineruSettings, b: ComparableMineruSett
     a.online.enableFormula === b.online.enableFormula &&
     a.online.enableTable === b.online.enableTable &&
     a.online.language === b.online.language &&
+    Boolean(a.online.allowAdultCloudUpload) === Boolean(b.online.allowAdultCloudUpload) &&
     a.selfHostedBaseUrl === b.selfHostedBaseUrl
   );
 }
@@ -406,15 +409,18 @@ type SelfHostedProbeState =
 export function MineruConfigSection({
   draft,
   onChange,
+  onRuntimeActivated,
   disabled,
   t,
 }: {
   draft: MineruDraft | null;
   onChange: (draft: MineruDraft) => void;
+  onRuntimeActivated?: () => void;
   disabled: boolean;
   t: T;
 }) {
   const styles = useStyles();
+  const adultCloudHintId = useId();
   const mountedRef = useRef(true);
   const probeSeqRef = useRef(0);
   const [probeState, setProbeState] = useState<SelfHostedProbeState>({ status: 'idle' });
@@ -628,105 +634,18 @@ export function MineruConfigSection({
             </div>
           ) : null}
 
-          {isMac ? (
-            <MessageBar intent="info" layout="multiline" data-testid="mineru-macos-guidance">
-              <MessageBarBody>
-                <MessageBarTitle>{t('researchSettings.mineruMacosNoticeTitle')}</MessageBarTitle>
-                {t('researchSettings.mineruMacosNoticeBody')}
-              </MessageBarBody>
-            </MessageBar>
-          ) : null}
-
-          {isLinux && draft.mode === 'local' ? (
-            <MessageBar intent="info" layout="multiline" data-testid="mineru-linux-guidance">
-              <MessageBarBody>
-                <MessageBarTitle>{t('researchSettings.mineruLinuxNoticeTitle')}</MessageBarTitle>
-                {t('researchSettings.mineruLinuxNoticeBody')}
-              </MessageBarBody>
-            </MessageBar>
-          ) : null}
-
           {draft.mode === 'local' ? (
             <div className="research-mineru-pane" data-testid="mineru-pane-local">
-              {isMac ? (
-                <div className="research-mineru-links" data-testid="mineru-macos-local-actions">
-                  <span className="research-status-badge research-status-badge--warning">
-                    {t('researchSettings.mineruMacosBadge')}
-                  </span>
-                  <Button
-                    type="button"
-                    size="small"
-                    appearance="secondary"
-                    icon={<FluentIcon name="download" />}
-                    disabled
-                    data-testid="mineru-macos-local-disabled-btn"
-                  >
-                    {t('researchSettings.mineruMacosLocalDisabledBtn')}
-                  </Button>
-                  <Button
-                    type="button"
-                    size="small"
-                    appearance="primary"
-                    disabled={disabled}
-                    data-testid="mineru-macos-switch-online-btn"
-                    onClick={() => patch({ mode: 'online' })}
-                  >
-                    {t('researchSettings.mineruMacosSwitchOnlineBtn')}
-                  </Button>
-                  <Button
-                    type="button"
-                    size="small"
-                    appearance="secondary"
-                    disabled={disabled}
-                    data-testid="mineru-macos-switch-self-hosted-btn"
-                    onClick={() => patch({ mode: 'self_hosted' })}
-                  >
-                    {t('researchSettings.mineruMacosSwitchSelfHostedBtn')}
-                  </Button>
-                </div>
-              ) : null}
-
-              {isLinux ? (
-                <div className="research-mineru-links" data-testid="mineru-linux-local-actions">
-                  <Button
-                    type="button"
-                    size="small"
-                    appearance="primary"
-                    disabled={disabled}
-                    data-testid="mineru-linux-switch-self-hosted-btn"
-                    onClick={() => patch({ mode: 'self_hosted' })}
-                  >
-                    {t('researchSettings.mineruLinuxSwitchSelfHostedBtn')}
-                  </Button>
-                  <Button
-                    type="button"
-                    size="small"
-                    appearance="secondary"
-                    disabled={disabled}
-                    data-testid="mineru-linux-switch-online-btn"
-                    onClick={() => patch({ mode: 'online' })}
-                  >
-                    {t('researchSettings.mineruMacosSwitchOnlineBtn')}
-                  </Button>
-                </div>
-              ) : null}
-
-              {(() => {
-                const readinessKey = resolveLocalReadinessKey(draft.view);
-                const isReady = !isMac && readinessKey === 'researchSettings.mineruReadiness_ready';
-                return (
-                  <div className="research-tool-title-line" role="status">
-                    <span
-                      className={`research-status-badge research-status-badge--${isReady ? 'ready' : 'neutral'}`}
-                    >
-                      {isReady
-                        ? t('researchSettings.badgeReady')
-                        : t('researchSettings.mineruLocal')}
-                    </span>
-                    <span className="research-block-desc">{t(readinessKey)}</span>
-                  </div>
-                );
-              })()}
+              <MineruLocalRuntimeCard
+                view={draft.view}
+                localReadinessKey={resolveLocalReadinessKey(draft.view)}
+                isMac={isMac}
+                isLinux={isLinux}
+                disabled={disabled}
+                onSwitchMode={(modeValue) => patch({ mode: modeValue })}
+                onRuntimeActivated={onRuntimeActivated}
+                t={t}
+              />
 
               <label className="form-field-input-row">
                 <span className="form-field-input-label">{t('researchSettings.mineruTier')}</span>
@@ -734,7 +653,7 @@ export function MineruConfigSection({
                   className="form-field-input"
                   aria-label={t('researchSettings.mineruTier')}
                   value={draft.local.tier}
-                  disabled={disabled || isMac}
+                  disabled={disabled || isMac || isLinux}
                   onChange={(e) =>
                     patch({
                       local: {
@@ -777,7 +696,7 @@ export function MineruConfigSection({
                   className="form-field-input"
                   aria-label={t('researchSettings.mineruOcrMode')}
                   value={draft.local.ocrMode}
-                  disabled={disabled || isMac}
+                  disabled={disabled || isMac || isLinux}
                   onChange={(e) =>
                     patch({
                       local: {
@@ -880,6 +799,32 @@ export function MineruConfigSection({
                 />
               </label>
               <p className="form-field-hint">{t('researchSettings.mineruLanguageHint')}</p>
+
+              <div className="research-subblock">
+                <div className="research-switch-row">
+                  <span className="research-block-title">
+                    {t('researchSettings.mineruAllowAdultCloudUpload')}
+                  </span>
+                  <Switch
+                    checked={Boolean(draft.online.allowAdultCloudUpload)}
+                    aria-label={t('researchSettings.mineruAllowAdultCloudUpload')}
+                    aria-describedby={adultCloudHintId}
+                    disabled={disabled}
+                    data-testid="mineru-allow-adult-cloud-upload-switch"
+                    onChange={(_, data) =>
+                      patch({
+                        online: {
+                          ...draft.online,
+                          allowAdultCloudUpload: Boolean(data.checked),
+                        },
+                      })
+                    }
+                  />
+                </div>
+                <span id={adultCloudHintId} className="form-field-hint">
+                  {t('researchSettings.mineruAllowAdultCloudUploadHint')}
+                </span>
+              </div>
 
               <div className="research-mineru-links">
                 <Button

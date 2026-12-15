@@ -1,10 +1,4 @@
-/**
- * Cross-platform native offline OCR facade:
- * - `win32`: delegates to WinRT `Windows.Media.Ocr` (`windowsNativeOcr.ts`)
- * - `darwin`: delegates to Apple Vision JXA `VNRecognizeTextRequest` (`macosVisionOcr.ts`)
- * - `linux`: delegates to system `tesseract` (`linuxTesseractOcr.ts`)
- * - other platforms: returns `null` / `unsupported` without spawning child processes.
- */
+/** Cross-platform native offline OCR facade (WinRT / Apple Vision / Linux Tesseract). */
 
 import { execFile } from 'node:child_process';
 import { existsSync } from 'node:fs';
@@ -502,16 +496,13 @@ export async function runNativeOcrBuffer(
   return null;
 }
 
-/**
- * Cross-platform offline OCR fallback for scanned PDFs when MinerU is unavailable:
- * extracts embedded raster scan images (or renders first pages via hidden Electron
- * window) and runs WinRT OCR on `win32`, Apple Vision JXA OCR on `darwin`, or
- * system `tesseract` on `linux`.
- */
+export interface NativeOcrPdfPagesResult extends OcrPdfPagesResult {
+  pagesProcessed?: number;
+}
 export async function ocrPdfPagesWithNativeOcr(
   pdfInput: Buffer | Uint8Array,
   options: NativeOcrPdfOptions = {},
-): Promise<OcrPdfPagesResult | null> {
+): Promise<NativeOcrPdfPagesResult | null> {
   const platform = options.platform ?? process.platform;
   if (!isNativeOcrSupportedPlatform(platform)) return null;
   if (options.signal?.aborted) return null;
@@ -529,20 +520,22 @@ export async function ocrPdfPagesWithNativeOcr(
 
   const ocrBuffer = options.ocrBufferFn ?? runNativeOcrBuffer;
   const pageSections: string[] = [];
+  let pagesProcessed = 0;
   for (let idx = 0; idx < images.length; idx += 1) {
     if (options.signal?.aborted) break;
+    pagesProcessed += 1;
     const item = images[idx]!;
     const recognized = await ocrBuffer(item.bytes, item.ext, options);
     if (recognized && recognized.trim()) {
       pageSections.push(images.length > 1 ? `## 第 ${idx + 1} 页\n\n${recognized}` : recognized);
     }
   }
-
   if (pageSections.length === 0) return null;
   return {
     text: pageSections.join('\n\n'),
     pagesRecognized: pageSections.length,
     imagesInspected: images.length,
+    pagesProcessed,
   };
 }
 

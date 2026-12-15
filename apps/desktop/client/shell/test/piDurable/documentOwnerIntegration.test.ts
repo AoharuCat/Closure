@@ -1,4 +1,5 @@
 import type { Material } from '@closure/shared-contracts';
+import { DEFAULT_SINGLE_INSTANCE_LEASE_MS } from '../../main/runtime/piDurable/ownerFence';
 import { materialIdFor } from '../../main/ipc/toolHandlers/materialIngest';
 import { getProjectDocumentParseIndexResources } from '../../main/runtime/piDurable/dialogueHostRegistry';
 import * as indexConsumer from '../../main/db/documentParseIndexConsumer';
@@ -217,7 +218,10 @@ it('renews only explicit Main parser admissions on an idle actual owner and keep
   expect(input.artifactRoot).toBe(
     join(p.projectPath, WORKSPACE_DIRECTORY_NAME, 'runtime/parser-artifacts'),
   );
-  expect(renewed).toEqual({ ...initial, lease_expires_at_ms: clock + 60_000 });
+  expect(renewed).toEqual({
+    ...initial,
+    lease_expires_at_ms: clock + DEFAULT_SINGLE_INSTANCE_LEASE_MS,
+  });
   input.assertCurrent();
   currentMain = false;
   input.assertCurrent();
@@ -782,7 +786,7 @@ it('renews only fresh Main status reads of the original registered pending parse
       }
     };
     const initial = lease();
-    clock += 60_001;
+    clock += DEFAULT_SINGLE_INSTANCE_LEASE_MS + 1;
     expect(() => input.assertCurrent()).toThrow('native-document-owner-lease-expired');
     await expect(store.read(job.jobId)).rejects.toThrow('native-document-owner-lease-expired');
     expect(lease()).toEqual(initial);
@@ -799,7 +803,10 @@ it('renews only fresh Main status reads of the original registered pending parse
       ],
     });
     const renewed = lease();
-    expect(renewed).toEqual({ ...initial, lease_expires_at_ms: clock + 60_000 });
+    expect(renewed).toEqual({
+      ...initial,
+      lease_expires_at_ms: clock + DEFAULT_SINGLE_INSTANCE_LEASE_MS,
+    });
     expect(await store.read(job.jobId)).toEqual(job);
     expect(await store.list(material.materialId)).toEqual(jobs);
     expect({ posts, uploads, polls }).toEqual({ posts: 1, uploads: 1, polls: 1 });
@@ -811,7 +818,7 @@ it('renews only fresh Main status reads of the original registered pending parse
       throw new Error('original readonly return bookend required');
     const finalBookend = result.value;
     finalBookend();
-    clock += 60_001;
+    clock += DEFAULT_SINGLE_INSTANCE_LEASE_MS + 1;
     expect(() => finalBookend()).toThrow('native-document-owner-lease-expired');
     expect(lease()).toEqual(renewed);
     ipc.projectPath = '';

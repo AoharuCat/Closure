@@ -939,12 +939,13 @@ it('reuses cached Win32 restricted binary slots without re-copying, isolates con
       assertCurrent: async () => {},
     });
     await runV3.closed;
-    const remainingDigests = (await fs.readdir(cacheRoot)).filter((name) =>
-      /^[a-f0-9]{64}$/.test(name),
+    const remainingDigests = (await fs.readdir(cacheRoot)).filter(
+      (name) => /^[a-f0-9]{64}$/.test(name) && syntheticDigests.includes(name),
     );
     expect(remainingDigests.length).toBeLessThanOrEqual(2);
     expect(remainingDigests).toEqual(expect.arrayContaining([v2.digest, v3.digest]));
     expect(remainingDigests).not.toContain(v1.digest);
+    expect(remainingDigests).not.toContain(nodeDigest);
   } finally {
     for (const digest of syntheticDigests) {
       await fs.rm(path.join(cacheRoot, digest), { recursive: true, force: true }).catch(() => {});

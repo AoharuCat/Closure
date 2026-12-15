@@ -22,9 +22,11 @@ import {
 import type { AgyBridgeConsentResult, AgyBridgeStatusView } from '@closure/shared-contracts';
 
 const bridgeMocks = vi.hoisted(() => ({
-  agyBridgeStatus: vi.fn(),
-  agyBridgeSetConsent: vi.fn(),
-  agyBridgeRevoke: vi.fn(),
+  models: {
+    agyBridgeStatus: vi.fn(),
+    agyBridgeSetConsent: vi.fn(),
+    agyBridgeRevoke: vi.fn(),
+  },
 }));
 
 function view(overrides: Partial<AgyBridgeStatusView> = {}): AgyBridgeStatusView {

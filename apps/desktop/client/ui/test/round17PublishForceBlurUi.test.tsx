@@ -85,8 +85,8 @@ describe('Round 17 Micro P2 #3 — PublishBundleWorkspace force_blur & publicOnl
       visualStudio: {
         publishRun: publishRunMock,
       },
-      writingRules: {
-        read: vi.fn(async () =>
+      setting: {
+        loadWritingRules: vi.fn(async () =>
           readingProfile
             ? {
                 config: createDefaultWritingRulesConfig({

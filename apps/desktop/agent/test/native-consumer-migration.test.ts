@@ -311,7 +311,7 @@ describe('A. runAgentWithExplicitSystem — native child 车道', () => {
         researchBrief: '{}',
         ammo: '',
       },
-      { allowedTools: ['query_story'] },
+      { allowedTools: ['recall_story'] },
     );
 
     // 门探测：override 缺省 = undefined（provider default 哨兵语义）。
@@ -335,7 +335,7 @@ describe('A. runAgentWithExplicitSystem — native child 车道', () => {
     expect(input.projectPath).toBe(projectPath);
     expect(input.permissionMode).toBe('discussion');
     // allowedTools 白名单投影（registry.all() 过滤 + policy 可见集）。
-    expect(input.tools.map((t) => t.id)).toEqual(['query_story']);
+    expect(input.tools.map((t) => t.id)).toEqual(['recall_story']);
     expect(input.abort).toBeInstanceOf(AbortSignal);
     expect(typeof input.onEvent).toBe('function');
     // Final host content is authoritative, including silent replay; projection
@@ -360,7 +360,7 @@ describe('A. runAgentWithExplicitSystem — native child 车道', () => {
         parent.id,
         'retrieval-agent',
         { chapterTask: '{}', researchBrief: '{}', ammo: '' },
-        { allowedTools: ['query_story'] },
+        { allowedTools: ['recall_story'] },
       ),
     ).rejects.toThrow('native-agent-loop:model-unsupported');
 

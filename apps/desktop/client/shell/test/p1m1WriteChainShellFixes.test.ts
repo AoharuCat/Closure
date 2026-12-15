@@ -109,6 +109,7 @@ describe('P1M1 Write-Chain Shell Regression Tests (Items 1, 3, 4, 5, 6, 7)', () 
 
   it('Item 1: selectDrawVariant preserves YAML frontmatter, writes atomically, and syncs project.yaml chapter meta', async () => {
     const projectPath = makeProject('closure-p1m1-draw-');
+    writeBookProfile(projectPath, 'adult_native_r18');
     const originalFile = [
       '---',
       'order: 1',
@@ -291,15 +292,16 @@ describe('P1M1 Write-Chain Shell Regression Tests (Items 1, 3, 4, 5, 6, 7)', () 
     const ghostRel = 'chapters/new_ghost_check.md';
     const failRel = 'chapters/fail_second.md';
     writeFileSync(path.join(projectPath, failRel), 'existing', 'utf8');
-    let failSecondChecks = 0;
     const rollbackService = createCocreationKernelService({
       overlay,
       derivedIndexBus: { publish: vi.fn() },
       assertWritablePath: (abs) => {
-        if (abs.replace(/\\/g, '/').endsWith('/fail_second.md')) {
-          failSecondChecks += 1;
-          // 1st call = readCurrentContent (succeeds), 2nd call = writeContent (fails -> triggers rollback!)
-          if (failSecondChecks >= 2) throw new Error('simulated-write-io-error');
+        if (
+          abs.replace(/\\/g, '/').endsWith('/fail_second.md') &&
+          existsSync(path.join(projectPath, ghostRel))
+        ) {
+          // Trigger write I/O error only after ghostRel has been created -> forces rollback!
+          throw new Error('simulated-write-io-error');
         }
       },
     });

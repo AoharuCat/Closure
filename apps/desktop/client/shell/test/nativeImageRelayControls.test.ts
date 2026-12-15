@@ -142,14 +142,14 @@ function assertAdmittedPhysical(resolved: ResolvedModel): void {
       ? rows.find((r) => r.model_id === relay.modelId)
       : rows.at(-1);
   expect(row, 'physical effect requires a current native hold').toBeDefined();
-  expect(hold(row!)).toMatchObject({ budgetRef: active.budgetRef, reservedTokens: 100 });
+  expect(hold(row!)).toMatchObject({ budgetRef: active.budgetRef, reservedTokens: 1000 });
 }
 const reply = (resolved: ResolvedModel, totalTokens = 7): TextGenerationResponse => ({
   model: resolved.modelId,
   text: resolved.modelId === relay.modelId ? 'scripted picture description' : 'scripted answer',
   usage: { promptTokens: totalTokens - 1, completionTokens: 1, totalTokens },
 });
-async function fixture(ceilingTokens = 1000, relayBound = true): Promise<Fixture> {
+async function fixture(ceilingTokens = 10_000, relayBound = true): Promise<Fixture> {
   const project = join(root, `project-${++serial}`);
   mkdirSync(join(project, WORKSPACE_DIRECTORY_NAME), { recursive: true });
   allowPath(project);
@@ -164,8 +164,8 @@ async function fixture(ceilingTokens = 1000, relayBound = true): Promise<Fixture
     [capable, textOnly, ...(relayBound ? [relay] : [])].map((ref) => [
       ref.modelId,
       {
-        contextWindow: 50,
-        maxOutputTokens: 50,
+        contextWindow: 500,
+        maxOutputTokens: 500,
         provenance: 'scripted-physical-responder',
         version: 1,
       },
@@ -301,7 +301,7 @@ describe('installed native image reference and independently admitted relay cont
       expect(current.slice(0, original.length)).toEqual(original);
       expect(current).toHaveLength(original.length + 1);
       expect(current.at(-1)).toMatchObject({ status: 'unknown', model_id: textOnly.modelId });
-      expect(hold(current.at(-1)!)).toMatchObject({ budgetRef: f.budgetRef, reservedTokens: 100 });
+      expect(hold(current.at(-1)!)).toMatchObject({ budgetRef: f.budgetRef, reservedTokens: 1000 });
       expect(hold(current.at(-1)!)).not.toHaveProperty('settledTokens');
     },
   );
@@ -417,7 +417,7 @@ describe('installed native image reference and independently admitted relay cont
     expect(rows.filter((r) => r.model_id === relay.modelId)).toHaveLength(1);
     expect(rows.map(hold).every((h) => h?.budgetRef === f.budgetRef)).toBe(true);
     expect(hold(rows.find((r) => r.model_id === relay.modelId)!)).toMatchObject({
-      reservedTokens: 100,
+      reservedTokens: 1000,
       settledTokens: 7,
     });
     const db = new Database(
@@ -438,20 +438,20 @@ describe('installed native image reference and independently admitted relay cont
   });
 
   it('records observational relay hold on the original domain when ceiling has no explicit multi-unit hard cap', async () => {
-    const f = await fixture(150);
+    const f = await fixture(1500);
     const result = await shot(f, 'cap');
     expect(result.content).toBe('scripted answer');
     const relayRow = attempts(f).find((r) => r.model_id === relay.modelId)!;
     expect(relayRow.status).toBe('settled');
     expect(hold(relayRow)).toMatchObject({
       budgetRef: f.budgetRef,
-      ceilingTokens: 150,
-      reservedTokens: 100,
+      ceilingTokens: 1500,
+      reservedTokens: 1000,
       settledTokens: 7,
     });
   });
   it('records explicit request-bound-unavailable observation when relay lacks a configured real bound', async () => {
-    const f = await fixture(1000, false);
+    const f = await fixture(10_000, false);
     physical.mockReset().mockImplementation(async (resolved: ResolvedModel) => {
       if (resolved.modelId !== relay.modelId) assertAdmittedPhysical(resolved);
       return reply(resolved);
@@ -482,7 +482,7 @@ describe('installed native image reference and independently admitted relay cont
   });
 
   it('keeps an unknown relay usage hold unsettled across subsequent admissions on the same domain', async () => {
-    const f = await fixture(250);
+    const f = await fixture(2500);
     physical.mockImplementation(async (resolved: ResolvedModel) => {
       assertAdmittedPhysical(resolved);
       return resolved.modelId === relay.modelId
@@ -492,7 +492,7 @@ describe('installed native image reference and independently admitted relay cont
     await shot(f, 'unknown');
     const unknown = attempts(f).find((r) => r.model_id === relay.modelId)!;
     expect(unknown.status).toBe('settled');
-    expect(hold(unknown)).toMatchObject({ budgetRef: f.budgetRef, reservedTokens: 100 });
+    expect(hold(unknown)).toMatchObject({ budgetRef: f.budgetRef, reservedTokens: 1000 });
     expect(hold(unknown)).not.toHaveProperty('settledTokens');
     // Different bytes prevent the content cache from satisfying the later relay without I/O.
     f.bytes = Buffer.from('new-image-after-unknown');
@@ -504,7 +504,7 @@ describe('installed native image reference and independently admitted relay cont
     const relayRows = attempts(f).filter((r) => r.model_id === relay.modelId);
     expect(relayRows).toHaveLength(2);
     expect(hold(relayRows[0]!)).not.toHaveProperty('settledTokens');
-    expect(hold(relayRows[1]!)).toMatchObject({ budgetRef: f.budgetRef, reservedTokens: 100 });
+    expect(hold(relayRows[1]!)).toMatchObject({ budgetRef: f.budgetRef, reservedTokens: 1000 });
   });
   it.each(['known', 'missing', 'invalid'] as const)(
     'keeps cancelled late %s usage in the original domain without promoting its answer',

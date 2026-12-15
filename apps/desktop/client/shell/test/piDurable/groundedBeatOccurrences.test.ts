@@ -124,16 +124,17 @@ vi.mock('../../main/ipc/configIpc', () => ({
     ],
   }),
 }));
-vi.mock('../../main/ipc/modelGatewayIpc', () => ({
+vi.mock('../../main/ipc/modelGatewayIpc', async (original) => ({
+  ...(await original<typeof import('../../main/ipc/modelGatewayIpc')>()),
   resolveEmbeddingModel: () => null,
   resolveRerankModel: () => null,
   resolveSummaryModel: () => null,
   resolveModel: (ref: ModelRef) => ({
     ...ref,
-    protocol: 'openai-compatible',
+    protocol: 'openai-compatible' as const,
     baseUrl: 'http://offline.invalid',
     apiKey: 'fixture',
-    capability: 'text',
+    capability: 'text' as const,
   }),
   handleGenerateText: () => {
     throw new Error('uncontrolled provider');
@@ -148,7 +149,11 @@ vi.mock('../../main/ipc/gitIpc', () => ({
   statusCount: async () => 1,
   createNode: async () => ({ oid: '1'.repeat(40) }),
 }));
-vi.mock('../../main/fs/projectWatcher', () => ({ watchProject: vi.fn(), unwatchProject: vi.fn() }));
+vi.mock('../../main/fs/projectWatcher', () => ({
+  watchProject: vi.fn(),
+  unwatchProject: vi.fn(),
+  registerSelfWrite: vi.fn(),
+}));
 vi.mock('../../main/db/assetCardsWatcher', () => ({
   startAssetCardsWatcher: vi.fn(),
   stopAssetCardsWatcher: vi.fn(),
@@ -192,77 +197,87 @@ vi.mock('../../main/ipc/backupScheduler', () => ({
 vi.mock('../../main/ipc/toolNotify', () => ({
   notifyUI: () => undefined,
   notifyProjectQuarantined: () => undefined,
+  registerShadowWorkspaceNotifyChecker: () => undefined,
 }));
 vi.mock('../../../../agent/src/nodes/chapter-chain', async (original) => {
   const module = await original<typeof import('../../../../agent/src/nodes/chapter-chain')>();
+  const loops = [{ from: 'draft-writer-agent', through: 'route-agent', cap: 0 }] as const;
+  const mockCreateChapterChainNodes = (
+    ...args: Parameters<typeof module.createChapterChainNodes>
+  ): import('../../../../agent/src/contracts/run').ChainNodeDef[] => {
+    const generate = args[0];
+    return [
+      {
+        id: 'draft-writer-agent',
+        checkpointStage: 'draft',
+        node: {
+          contract: null,
+          run: async () => {
+            const result = await generate(
+              [
+                {
+                  id: 'real-step',
+                  role: 'user',
+                  content: 'Actual bounded manual chapter node.',
+                  createdAt: Date.now(),
+                },
+              ],
+              'Real node.',
+              [],
+              new AbortController().signal,
+              {
+                taskType: 'writer-draft',
+                invocation: {
+                  key: 'node:draft-writer-agent:draft-writer-agent:revision:0',
+                  attempt: 1,
+                },
+              },
+            );
+            return {
+              stateKey: 'draft.initial',
+              artifact: { text: result.content, wordCount: result.content?.length ?? 0 },
+            };
+          },
+        },
+      },
+      {
+        id: 'route-agent',
+        checkpointStage: 'final',
+        node: {
+          contract: null,
+          run: async () => ({
+            stateKey: 'route_decision',
+            artifact: { decision: 'accept_as_truth', reason: 'Actual fixture route.' },
+          }),
+        },
+      },
+      // Empty detector predecessor only; no world generation or event-time proof is minted.
+      {
+        id: 'world-merge-node',
+        node: {
+          contract: null,
+          run: async () => ({
+            stateKey: 'world_state.events',
+            artifact: { writes: [], totalPatches: 0, totalSubjects: 0, writeErrors: [] },
+          }),
+        },
+      },
+      ...module
+        .createChapterChainNodes(...args)
+        .filter((node) => ['promise-emergence-node', 'arc-emergence-node'].includes(node.id)),
+    ];
+  };
   return {
     ...module,
-    CHAPTER_CHAIN_LOOPS: [{ from: 'draft-writer-agent', through: 'route-agent', cap: 0 }],
-    createChapterChainNodes: (
-      ...args: Parameters<typeof module.createChapterChainNodes>
-    ): import('../../../../agent/src/contracts/run').ChainNodeDef[] => {
-      const generate = args[0];
-      return [
-        {
-          id: 'draft-writer-agent',
-          checkpointStage: 'draft',
-          node: {
-            contract: null,
-            run: async () => {
-              const result = await generate(
-                [
-                  {
-                    id: 'real-step',
-                    role: 'user',
-                    content: 'Actual bounded manual chapter node.',
-                    createdAt: Date.now(),
-                  },
-                ],
-                'Real node.',
-                [],
-                new AbortController().signal,
-                {
-                  taskType: 'writer-draft',
-                  invocation: {
-                    key: 'node:draft-writer-agent:draft-writer-agent:revision:0',
-                    attempt: 1,
-                  },
-                },
-              );
-              return {
-                stateKey: 'draft.initial',
-                artifact: { text: result.content, wordCount: result.content?.length ?? 0 },
-              };
-            },
-          },
-        },
-        {
-          id: 'route-agent',
-          checkpointStage: 'final',
-          node: {
-            contract: null,
-            run: async () => ({
-              stateKey: 'route_decision',
-              artifact: { decision: 'accept_as_truth', reason: 'Actual fixture route.' },
-            }),
-          },
-        },
-        // Empty detector predecessor only; no world generation or event-time proof is minted.
-        {
-          id: 'world-merge-node',
-          node: {
-            contract: null,
-            run: async () => ({
-              stateKey: 'world_state.events',
-              artifact: { writes: [], totalPatches: 0, totalSubjects: 0, writeErrors: [] },
-            }),
-          },
-        },
-        ...module
-          .createChapterChainNodes(...args)
-          .filter((node) => ['promise-emergence-node', 'arc-emergence-node'].includes(node.id)),
-      ];
-    },
+    CHAPTER_CHAIN_LOOPS: loops,
+    createChapterChainNodes: mockCreateChapterChainNodes,
+    createStandardChapterChainNodes: (
+      ...args: Parameters<typeof module.createStandardChapterChainNodes>
+    ) => ({
+      ...module.createStandardChapterChainNodes(...args),
+      chain: mockCreateChapterChainNodes(...args),
+      loops,
+    }),
   };
 });
 // Synthetic detector input only; it supplies no source, acceptance, read context or mutation authority.
@@ -503,6 +518,22 @@ it.each([
     let readBudget = { total_tokens: 4096, output_reserve: 512 };
     const gateway = createGatewayModels({
       gatewayDispatch: async (call) => {
+        if (
+          !reading &&
+          call.payload.request.messages.some(
+            (m) =>
+              m.role === 'system' &&
+              typeof m.content === 'string' &&
+              m.content.includes('规划审核'),
+          )
+        ) {
+          return {
+            model: 'bounded',
+            text: JSON.stringify({ verdict: 'pass', summary: 'Plan reviewed', findings: [] }),
+            finishReason: 'stop',
+            usage: { promptTokens: 2, completionTokens: 1, totalTokens: 3 },
+          };
+        }
         if (reading) {
           step++;
           return {

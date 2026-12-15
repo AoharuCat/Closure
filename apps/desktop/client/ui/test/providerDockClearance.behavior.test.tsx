@@ -118,7 +118,7 @@ describe('provider action dock scroll clearance', () => {
       /\.settings-dialog-page:has\(\.provider-detail\)\s*\{\s*scroll-padding-block-end:\s*calc\(var\(--provider-action-dock-height, 0px\) \+ var\(--space-md\)\)/,
     );
     expect(css).toMatch(
-      /\.provider-detail > :not\(\.provider-action-dock\) :is\(input, button, select, textarea, \[role="switch"\]\)\s*\{\s*scroll-margin-block-end:\s*var\(--space-md\)/,
+      /\.provider-detail\s+>\s+:not\(\.provider-action-dock\)\s+:is\(input, button, select, textarea, \[role="switch"\]\)\s*\{\s*scroll-margin-block-end:\s*var\(--space-md\)/,
     );
   });
 });

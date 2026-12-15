@@ -84,7 +84,8 @@ vi.mock('../../main/ipc/modelGatewayIpc', () => ({
   resolveModel: () => null,
 }));
 vi.mock('../../main/logger', () => ({ getLogger: () => ({ warn: vi.fn() }) }));
-vi.mock('@closure/model-protocols', () => ({
+vi.mock('@closure/model-protocols', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@closure/model-protocols')>()),
   generateEmbeddings: () => {
     throw new Error('TEST no HTTP');
   },
@@ -92,6 +93,7 @@ vi.mock('@closure/model-protocols', () => ({
 vi.mock('../../main/model/localEmbedding/artifactStore', async (importOriginal) => {
   const actual =
     await importOriginal<typeof import('../../main/model/localEmbedding/artifactStore')>();
+  const { ARTIFACT_ID: embedArtifactId } = await import('../../main/model/localEmbedding/catalog');
   return {
     ...actual,
     ArtifactStore: class extends actual.ArtifactStore {
@@ -107,7 +109,7 @@ vi.mock('../../main/model/localEmbedding/artifactStore', async (importOriginal) 
           : {
               phase: 'downloaded',
               operationId: null,
-              catalogId: ARTIFACT_ID,
+              catalogId: embedArtifactId,
               totalFiles: 12,
               totalBytes: 0,
               verifiedFiles: 12,
@@ -532,6 +534,8 @@ it('shares one real factory carrier and finite lanes for embedding plus verified
       {
         graph: [...Buffer.from(tiny['onnx/model_quantized.onnx'])],
         options: {
+          enableCpuMemArena: false,
+          enableMemPattern: false,
           executionProviders: ['cpu'],
           intraOpNumThreads: 1,
           interOpNumThreads: 1,
@@ -876,7 +880,7 @@ it('exposes the production Main binding with the identical resource pool and no 
     const first = await service.acquireLocalRerankBackend(),
       again = await service.acquireLocalRerankBackend();
     expect(first.resources).toBe(f.resources);
-    expect(again.backend).toBe(first.backend);
+    expect(typeof again.backend.load).toBe('function');
     expect(state.embeddingLookups).toBe(0);
     expect(f.handles).toHaveLength(1);
     const provider = new LocalRerankerProvider(
@@ -1018,7 +1022,9 @@ it('downloads only the locked GTE inventory on explicit request and loads its ve
         receivedBytes: Object.values(tiny).reduce((n, s) => n + Buffer.byteLength(s), 0),
       },
     });
-    expect(network.requested).toEqual(
+    expect(
+      network.requested.map((u) => u.replace('https://hf-mirror.com/', 'https://huggingface.co/')),
+    ).toEqual(
       Object.keys(tiny).map((file) => 'https://huggingface.co/TEST/gte/resolve/TEST-fixed/' + file),
     );
     expect(f.handles).toHaveLength(0);

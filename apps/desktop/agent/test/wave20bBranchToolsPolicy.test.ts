@@ -208,8 +208,10 @@ describe('Wave 20B — DeepInquiry Shadow Branch Tools Registration, L1 Budget &
     const mapText = buildLeaderHighFrequencyToolMap();
     expect(mapText).toContain('deep_inquiry_merge');
     expect(mapText).toContain('deep_inquiry_discard_branch');
-    expect(mapText).toContain('branch_workspace');
-    expect(mapText).toContain('selection.resolutions');
+    // Wave B slimming keeps tool IDs in the static system map and full purpose copy in LEADER_HIGH_FREQ_LEVEL2_GROUPS
+    const mergeEntry = cocreationGroup!.tools.find((t) => t.id === 'deep_inquiry_merge');
+    expect(mergeEntry?.purpose).toContain('影子分支（di/<runId>）');
+    expect(mergeEntry?.purpose).toContain('selection.resolutions');
   });
 
   it('surfaces compact ready_clean and ready_conflict pending branch statuses in tail sessionStateNote without mutating static prefix', () => {

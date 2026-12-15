@@ -666,7 +666,7 @@ describe('Round 20 — 1. cardSchemaAndGraphHandlers 安全绑定 + 双轨隔离
     });
     expect(probeAdultField.metadata?.ok).toBe(false);
     expect(probeAdultField.metadata?.code).toBe('CARD_SCHEMA_ADULT_UNLOCK_REQUIRED');
-    expect(probeAdultField.effectEvidence).toBeUndefined();
+    expect(probeAdultField.effectEvidence?.applied).toBe(false);
 
     const validUpdate = await cardSchemaUpdateHandler({
       params: {

@@ -739,20 +739,26 @@ describe('P1 Micro-Audit Batch 2 · Domain 6 Visual Studio Backend Fixes', () =>
     }>;
     expect(listed.map((a) => a.relativePath)).toEqual([validRel]);
 
-    // Generated asset ratingScope follows authoritative main-process project track
+    // Generated asset ratingScope follows authoritative main-process project track (Fail-Closed: never downgrade/launder requested adult_only on an all-ages project)
     const { dir: r18Dir } = createTempProjectOnDisk(tempRoot, '00056', { allowAdult: true });
     expect(
       resolveGeneratedAssetRatingScope({
         projectPath: projectDir,
         requestedRatingScope: 'adult_only',
       }),
-    ).toEqual({
+    ).toMatchObject({
+      ok: false,
+      reason: expect.stringContaining('VISUAL_PIPELINE_ADULT_RAIL_FORBIDDEN'),
+    });
+    expect(resolveGeneratedAssetRatingScope({ projectPath: projectDir })).toEqual({
       ok: true,
       ratingScope: 'general',
+      allowAdult: false,
     });
     expect(resolveGeneratedAssetRatingScope({ projectPath: r18Dir })).toEqual({
       ok: true,
       ratingScope: 'adult_only',
+      allowAdult: true,
     });
   });
 

@@ -116,12 +116,16 @@ export function captureRuntimeObservers(): CapturedRuntimeObservers {
   };
 }
 
+export type ExternalTurnRuntimeCallbacks = CliTurnCallbacks & {
+  readonly onAttemptDiscarded?: () => void;
+};
+
 export function wireExternalTurnRuntimeCallbacks(
-  callbacks: CliTurnCallbacks,
+  callbacks: ExternalTurnRuntimeCallbacks,
   conversationId: string,
   observers?: CapturedRuntimeObservers,
-): CliTurnCallbacks {
-  const wired: CliTurnCallbacks = {
+): ExternalTurnRuntimeCallbacks {
+  const wired: ExternalTurnRuntimeCallbacks = {
     ...callbacks,
     onRetry: (event) => emitConversationRetry(conversationId, event, observers?.retryObserver),
   };

@@ -36,29 +36,39 @@ vi.mock('../../../../agent/src/nodes/writer-node', async (importOriginal) => {
 });
 vi.mock('../../../../agent/src/nodes/chapter-chain', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../../../agent/src/nodes/chapter-chain')>();
+  const mockCreateChapterChainNodes = (
+    ...args: Parameters<typeof actual.createChapterChainNodes>
+  ) => {
+    const definitions = actual.createChapterChainNodes(...args);
+    const writer = observed.writer;
+    if (!writer) throw new Error('actual production writer not created');
+    return [
+      {
+        id: 'draft-writer-agent',
+        checkpointStage: definitions.find((definition) => definition.id === 'draft-writer-agent')!
+          .checkpointStage,
+        node: {
+          ...writer,
+          run: async (input: Parameters<typeof writer.run>[0]) => {
+            const result = await writer.run(input);
+            observed.artifact = result.artifact;
+            return result;
+          },
+        },
+      },
+    ];
+  };
   return {
     ...actual,
     CHAPTER_CHAIN_LOOPS: [],
-    createChapterChainNodes: (...args: Parameters<typeof actual.createChapterChainNodes>) => {
-      const definitions = actual.createChapterChainNodes(...args);
-      const writer = observed.writer;
-      if (!writer) throw new Error('actual production writer not created');
-      return [
-        {
-          id: 'draft-writer-agent',
-          checkpointStage: definitions.find((definition) => definition.id === 'draft-writer-agent')!
-            .checkpointStage,
-          node: {
-            ...writer,
-            run: async (input: Parameters<typeof writer.run>[0]) => {
-              const result = await writer.run(input);
-              observed.artifact = result.artifact;
-              return result;
-            },
-          },
-        },
-      ];
-    },
+    createChapterChainNodes: mockCreateChapterChainNodes,
+    createStandardChapterChainNodes: (
+      ...args: Parameters<typeof actual.createStandardChapterChainNodes>
+    ) => ({
+      ...actual.createStandardChapterChainNodes(...args),
+      chain: mockCreateChapterChainNodes(...args),
+      loops: [],
+    }),
   };
 });
 vi.mock('../../main/ipc/modelGatewayIpc', () => ({
@@ -193,6 +203,12 @@ describe('production chapter workflow live original wiring', () => {
         {
           projectPath,
           roles: {
+            'plan-review': {
+              slot: 'plan-review',
+              toolCandidates: actualManifest['plan-review'],
+              permissionMode: 'suggest',
+              maxRounds: 12,
+            },
             'writer-selfcheck': {
               slot: 'writer-selfcheck',
               toolCandidates: actualManifest['writer-selfcheck'],
@@ -214,7 +230,15 @@ describe('production chapter workflow live original wiring', () => {
       const calls: Array<{ ref: ModelRef; messages: unknown }> = [];
       let rootCalls = 0;
       let writerCalls = 0;
-      const reply = (ref: ModelRef): TextGenerationResponse => {
+      const reply = (ref: ModelRef, messages?: unknown): TextGenerationResponse => {
+        if (JSON.stringify(messages ?? '').includes('规划审核')) {
+          return {
+            model: ref.modelId,
+            text: JSON.stringify({ verdict: 'pass', summary: 'Plan reviewed', findings: [] }),
+            finishReason: 'stop',
+            usage: { promptTokens: 4, completionTokens: 6, totalTokens: 10 },
+          };
+        }
         let text = '';
         let toolCalls: TextGenerationResponse['toolCalls'];
         if (ref.keyId === parentModel.keyId) {
@@ -279,7 +303,7 @@ describe('production chapter workflow live original wiring', () => {
       const dispatch = async (call: GatewayDispatchCall) => {
         await currentNativePreparationContext()?.assertCurrent();
         calls.push({ ref: call.payload.ref, messages: call.payload.request.messages });
-        return reply(call.payload.ref);
+        return reply(call.payload.ref, call.payload.request.messages);
       };
       const gateway = createGatewayModels({ gatewayDispatch: dispatch });
       if (protocol !== 'openai-compatible')
@@ -304,7 +328,7 @@ describe('production chapter workflow live original wiring', () => {
             runTurn: async (input, callbacks) => {
               const ref = { keyId: input.keyId, modelId: input.modelId };
               calls.push({ ref, messages: input.messages });
-              let output = reply(ref);
+              let output = reply(ref, [input.system, ...input.messages]);
               callbacks.onUsage(output.usage!, `${input.requestId}:observed`);
               callbacks.onVisibleRound(`${input.requestId}:response`);
               if (output.toolCalls) {
@@ -427,9 +451,15 @@ describe('production chapter workflow live original wiring', () => {
                 {
                   projectPath: foreignPath,
                   roles: {
+                    'plan-review': {
+                      slot: 'plan-review',
+                      toolCandidates: actualManifest['plan-review'],
+                      permissionMode: 'suggest',
+                      maxRounds: 12,
+                    },
                     'writer-selfcheck': {
                       slot: 'writer-selfcheck',
-                      toolCandidates: readonlySpecs,
+                      toolCandidates: actualManifest['writer-selfcheck'],
                       permissionMode: 'suggest',
                       maxRounds: 50,
                     },
@@ -459,9 +489,9 @@ describe('production chapter workflow live original wiring', () => {
                   requestId: 'actual-foreign-turn',
                   systemPrompt: 'Owned foreign source',
                   taskPrompt: 'Owned foreign context',
-                  tools: readonlySpecs,
-                  toolCandidates: readonlySpecs,
-                  resolveTools: () => readonlySpecs,
+                  tools: actualManifest['writer-selfcheck'],
+                  toolCandidates: actualManifest['writer-selfcheck'],
+                  resolveTools: () => actualManifest['writer-selfcheck'],
                   permissionMode: 'suggest',
                   maxRounds: 50,
                   abort: new AbortController().signal,

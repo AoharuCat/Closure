@@ -126,10 +126,12 @@ describe('query_craft tags 参数面（E10.2b W4.2 三处同步——agent 侧�
     expect(() => parse.parse({ query: 'x', tags: '爽文' })).toThrow();
     expect(() => parse.parse({ query: 'x', tags: [''] })).toThrow();
 
-    // 描述文本：手艺卡块 + 标签行（标签发现机制）+ tags OR 召回语义。
-    expect(tool.description).toContain('手艺卡');
-    expect(tool.description).toContain('标签: #');
-    expect(tool.description).toContain('任一命中即召回');
+    // W3A：query_craft 已退为内部委托，对外由 search_craft 统一暴露手艺检索能力。
+    expect(tool.description).toContain('Internal-only retired legacy read delegate');
+    const facade = registry.get('search_craft')!;
+    expect(facade.description).toContain('craft');
+    expect(facade.description).toContain('catalog');
+    expect(facade.description).toContain('read');
   });
 });
 
@@ -142,7 +144,8 @@ describe('toolPolicy mode filtering（共享行为面——零回归 + 新工具
     expect(visible).not.toContain('save_craft_doc');
     expect(visible).not.toContain('asset_cards_update');
     expect(visible).toContain('web_search');
-    expect(visible).toContain('query_craft');
+    expect(visible).toContain('search_craft');
+    expect(visible).not.toContain('query_craft');
   });
 
   it('suggest/discussion：无 execution 作用域时 write+diff 均拦截', () => {
@@ -185,16 +188,18 @@ describe('Wave 4 Block 1: 缺失只读工具注册 + toolPolicy 写权收口 + a
     'decon_canon_read',
   ] as const;
 
-  it('5 个只读工具全部注册且 classifyTool === read，readonly 模式可见', () => {
+  it('5 个只读工具保留为内部委托且 classifyTool === read，公开面由 inspect_plot / search_craft 统一在 readonly 模式可见', () => {
     const readonlyVisible = filterToolsForPolicy({
       tools: registry.all(),
       sessionMode: 'readonly',
     }).map((t) => t.id);
+    expect(readonlyVisible).toContain('inspect_plot');
+    expect(readonlyVisible).toContain('search_craft');
     for (const id of NEW_READ_TOOLS) {
       const tool = registry.get(id);
-      expect(tool, `${id} 必须已注册`).toBeDefined();
+      expect(tool, `${id} 必须保留内部委托注册`).toBeDefined();
       expect(classifyTool(id), `${id} 必须归类 read`).toBe('read');
-      expect(readonlyVisible, `${id} 在 readonly 模式必须可见`).toContain(id);
+      expect(readonlyVisible, `${id} 已退役不应暴露在公开面`).not.toContain(id);
     }
   });
 

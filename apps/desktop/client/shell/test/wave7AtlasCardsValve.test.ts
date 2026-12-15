@@ -1303,11 +1303,16 @@ describe('M7 PreWriteReadinessValve in closureChainIpc', () => {
       }),
     ).rejects.toThrow('agent runtime not initialised');
 
-    // Now populate complete foundation (writing-rules, outline_v2, S-tier protagonist with core anchors, substantial episode)
+    // Now populate complete foundation (writing-rules, writing-style, outline_v2, S-tier protagonist with core anchors, substantial episode)
     mkdirSync(path.join(projectDir, 'settings'), { recursive: true });
     writeFileSync(
       path.join(projectDir, 'settings', 'writing-rules.json'),
-      JSON.stringify({ bookDistributionProfile: 'public_serialized' }),
+      JSON.stringify({ bookDistributionProfile: 'public_serialized', styleConfirmed: true }),
+      'utf-8',
+    );
+    writeFileSync(
+      path.join(projectDir, 'settings', 'writing-style.md'),
+      '# 本书文风\n冷峻克制的都市悬疑写实笔法，动作与对话干脆利落。\n',
       'utf-8',
     );
     doc.outline_v2 = {

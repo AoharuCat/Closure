@@ -22,10 +22,17 @@ import { isStrictlyInside } from '../ipc/pathGuard';
 import { ensurePosixExecutableMode } from '../platform/macosPath';
 import { assertPublicHttpUrl } from '../research/netGuard';
 import {
+  GITHUB_RELEASE_REDIRECT_DOMAINS,
+  HF_TRUSTED_DOWNLOAD_DOMAINS,
+  expandHfMirrorUrls,
+} from '../tools/artifactMirrors';
+import { atomicSwapDirectorySync } from '../tools/atomicDirSwap';
+import {
   ArtifactIntegrityError,
   ArtifactSecurityError,
   downloadVerifiedArtifactToFile,
   extractVerifiedZipArchive,
+  isHostnameAllowed,
   type ArtifactFetchFn,
   type ArtifactUrlGuard,
 } from '../tools/verifiedArtifactDownloader';
@@ -117,16 +124,7 @@ export interface TrustedVisualToolManifestOverride {
 }
 
 export const OPTIONAL_LOCAL_VISUAL_TOOL_REDIRECT_DOMAINS: readonly string[] = Object.freeze([
-  'github.com',
-  'objects.githubusercontent.com',
-  'release-assets.githubusercontent.com',
-  'githubusercontent.com',
-  'huggingface.co',
-  'hf-mirror.com',
-  'hf.co',
-  'cdn-lfs.huggingface.co',
-  'cdn-lfs-us-1.huggingface.co',
-  'xethub.hf.co',
+  ...new Set(['github.com', ...GITHUB_RELEASE_REDIRECT_DOMAINS, ...HF_TRUSTED_DOWNLOAD_DOMAINS]),
 ]);
 
 export const OPTIONAL_LOCAL_VISUAL_TOOL_MAX_BYTES = 512 * 1024 * 1024;
@@ -1248,9 +1246,15 @@ export class OptionalLocalVisualToolManager {
           ? (url, sig) => assertPublicHttpUrl(url, [], syntheticTestDns, sig)
           : undefined);
 
+      const mirrorCandidates = expandHfMirrorUrls(authoritativeUrl, [
+        new URL(authoritativeUrl).origin,
+        'https://hf-mirror.com',
+        'https://huggingface.co',
+      ]).filter((c) => isHostnameAllowed(new URL(c).hostname, policy.allowedDomains));
       const downloaded = await downloadVerifiedArtifactToFile({
-        urls: [authoritativeUrl],
+        urls: mirrorCandidates.length > 0 ? mirrorCandidates : [authoritativeUrl],
         destPath: downloadDestPath,
+        resume: true,
         allowedDomains: policy.allowedDomains,
         redirectAllowedDomains: OPTIONAL_LOCAL_VISUAL_TOOL_REDIRECT_DOMAINS,
         maxBytes: effectiveMaxBytes,
@@ -1295,9 +1299,7 @@ export class OptionalLocalVisualToolManager {
           : null;
         const executableRelPath = execSubRel ? path.posix.join(extractedRelDir, execSubRel) : null;
         assertActive();
-        fs.mkdirSync(path.dirname(finalExtractDir), { recursive: true });
-        fs.rmSync(finalExtractDir, { recursive: true, force: true });
-        fs.renameSync(stagingExtractDir, finalExtractDir);
+        atomicSwapDirectorySync(stagingExtractDir, finalExtractDir);
         fs.rmSync(archiveStagingPath, { force: true });
         manifest = {
           toolId,
@@ -1333,20 +1335,12 @@ export class OptionalLocalVisualToolManager {
       updateState('ready', 1);
       return this.getToolStatus(options.toolsRootDir, toolId, platform);
     } catch (err) {
-      if (isZipArchive) {
+      const cleanupPaths = isZipArchive
+        ? [stagingExtractDir, archiveStagingPath]
+        : [singleFileStagingPath];
+      for (const p of cleanupPaths) {
         try {
-          fs.rmSync(stagingExtractDir, { recursive: true, force: true });
-        } catch {
-          /* ignore */
-        }
-        try {
-          fs.rmSync(archiveStagingPath, { force: true });
-        } catch {
-          /* ignore */
-        }
-      } else {
-        try {
-          fs.rmSync(singleFileStagingPath, { force: true });
+          fs.rmSync(p, { recursive: true, force: true });
         } catch {
           /* ignore */
         }

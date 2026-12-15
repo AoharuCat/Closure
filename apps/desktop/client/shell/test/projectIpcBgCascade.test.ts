@@ -118,7 +118,11 @@ vi.mock('../main/db/projectDatabase', () => ({
 vi.mock('../main/db/derivedIndexBus', () => ({
   cancelAndDrainProject,
 }));
-vi.mock('../main/ipc/toolNotify', () => ({ notifyUI: vi.fn(), notifyProjectQuarantined: vi.fn() }));
+vi.mock('../main/ipc/toolNotify', () => ({
+  notifyUI: vi.fn(),
+  notifyProjectQuarantined: vi.fn(),
+  registerShadowWorkspaceNotifyChecker: vi.fn(() => () => {}),
+}));
 vi.mock('../main/ipc/projectFileIpc', () => ({ registerProjectFileIpc: vi.fn() }));
 vi.mock('../main/ipc/projectMetaIpc', () => ({ registerProjectMetaIpc: vi.fn() }));
 vi.mock('../main/ipc/toolHandlers/writingRulesAndBatchHandlers', () => ({
@@ -146,6 +150,7 @@ vi.mock('../main/bootstrap/identityMigrationStartup', () => ({
 }));
 vi.mock('../main/runtime/piDurable/dialogueHostRegistry', () => ({
   closeDialogueHostsForProject,
+  captureNativeOperationForAuthor: vi.fn(),
 }));
 vi.mock('../main/runtime/deepInquiry/sqliteStore', () => ({
   closeDeepInquiryStoreForProject,

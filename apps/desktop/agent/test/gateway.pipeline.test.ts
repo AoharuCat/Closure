@@ -281,9 +281,9 @@ describe('B01 执行作用域与参数归一（现行 Workbench 契约对拍）'
     expect(log).toEqual(['scene_graph_update:{"patches":[],"autoApply":true}']);
   });
 
-  it('suggest / discussion / auto 非 execution 档 diff 工具被拒（零执行）', async () => {
+  it('suggest / discussion / readonly 非 execution 档 diff 工具被拒（零执行），auto 与 execution 对等放行', async () => {
     const tool = makeTool('scene_graph_update', log);
-    for (const mode of ['suggest', 'discussion', 'auto'] as const) {
+    for (const mode of ['suggest', 'discussion', 'readonly'] as const) {
       log.length = 0;
       const result = await run({
         call: makeCall('scene_graph_update', { autoApply: true }),
@@ -293,6 +293,14 @@ describe('B01 执行作用域与参数归一（现行 Workbench 契约对拍）'
       expect(result.content).toContain('requires an authorized execution scope');
       expect(log).toEqual([]);
     }
+    log.length = 0;
+    const autoResult = await run({
+      call: makeCall('scene_graph_update', { patches: [] }),
+      visibleTools: [tool],
+      sessionMode: 'auto',
+    });
+    expect(autoResult.content).toBe('stub-ok');
+    expect(log).toEqual(['scene_graph_update:{"patches":[],"autoApply":true}']);
   });
 });
 

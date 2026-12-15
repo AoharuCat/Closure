@@ -181,6 +181,7 @@ describe('leader 议会协议段（9.8 W2 design §2.2-§2.3）', () => {
     try {
       // resetModules（前一用例 finally）后模块图全新——registry 空壳，先注册内置工具再装配。
       const { registerBuiltinTools } = await import('../src/tool/builtin');
+      const { expandDeferredToolsForSession } = await import('../src/tool/progressiveDisclosure');
       registerBuiltinTools();
       const capturedSystem: string[] = [];
       const { createWorkflowRuntime } = await import('./nativeWorkflowFixture');
@@ -192,6 +193,9 @@ describe('leader 议会协议段（9.8 W2 design §2.2-§2.3）', () => {
         }),
       });
       const session = runtime.createSession({ agentName: 'writer', projectPath });
+      // Wave 16 L1/L2：dispatch_council_member 属 L2 按需展开工具；先将其加入本会话 L2 展开集，
+      // 断言 creationMode=off 时即使 L2 已展开仍被 filterToolsForPolicy 拦截，on 时立刻可见。
+      expandDeferredToolsForSession(session.id, ['dispatch_council_member']);
       const lastSystem = () => capturedSystem.at(-1) ?? '';
 
       // off（缺省）：runLoop 每步 filterToolsForPolicy 的可见面不含该工具（镜像 = system
@@ -204,7 +208,7 @@ describe('leader 议会协议段（9.8 W2 design §2.2-§2.3）', () => {
       ).toBe(false);
       expect(nativeFixture.lastNativeFixtureInput?.tools.length).toBeGreaterThan(0); // 对照：Tools 段在（非空壳假绿）
       expect(
-        nativeFixture.lastNativeFixtureInput?.tools.some((tool) => tool.id === 'query_story'),
+        nativeFixture.lastNativeFixtureInput?.tools.some((tool) => tool.id === 'recall_story'),
       ).toBe(true); // 对照：read 类照常可见
       // LoopOptions 透传锚（off 态 = session 标志 undefined 原样）。
       expect(

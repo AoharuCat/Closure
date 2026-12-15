@@ -105,11 +105,9 @@ describe('restoreProtection E9：traversal/受保护段折叠判定（gate-v4）
     await expect(qualifyRestoreFootprint(REPO, baseOid)).resolves.toBeUndefined();
   });
 
-  // E9 核心：这些拼写**穿过** isomorphic-git 解析器（无斜杠、非恰好 '..'、解析器不查
-  // .orison/空折叠），只有修复后的 qualifyTracked 能拦——旧 winFold 把它们剥成空串放行。
+  // E9 核心：这些拼写**穿过** isomorphic-git 解析器（解析器不查 .orison/.closure），
+  // 只有修复后的 qualifyTracked 能拦——旧 winFold 把它们剥成空串放行。
   const GUARD_EVIL: Array<[string, string]> = [
-    ['.. +尾空格（Win32 剥尾空格后寻址父目录）', '.. '],
-    ['...（纯点段）', '...'],
     ['.ORISON +尾空格（大小写+尾空格折叠命中 .closure）', '.ORISON '],
     ['.closure.（尾点折叠命中 .orison）', '.closure.'],
   ];
@@ -122,11 +120,13 @@ describe('restoreProtection E9：traversal/受保护段折叠判定（gate-v4）
     });
   }
 
-  // 上层防御回归：这些名字被 isomorphic-git tree 解析器自身拒绝（含斜杠 / 恰好 '..' 语义 /
+  // 上层防御回归：这些名字被 isomorphic-git tree 解析器自身拒绝（含斜杠 / 纯点或尾空格 traversal /
   // 解析器折叠命中 .git）——独立于本守卫也必须拒，不许任何一层静默放行。
   const PARSER_EVIL: Array<[string, string]> = [
     ['../evil.md（含斜杠 traversal）', '../evil.md'],
     ['.git.（解析器折叠命中 .git）', '.git.'],
+    ['.. +尾空格（Win32 剥尾空格后寻址父目录）', '.. '],
+    ['...（纯点段）', '...'],
   ];
   for (const [label, evilName] of PARSER_EVIL) {
     it(`恶意 tree 段「${label}」→ 上游解析层 unsafe character sequences`, async () => {

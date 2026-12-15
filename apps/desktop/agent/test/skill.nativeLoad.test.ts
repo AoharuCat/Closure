@@ -119,7 +119,7 @@ describe('native skill loading', () => {
         'name: read-only-skill',
         'description: Restricts the agent to reading only',
         'allowed-tools:',
-        '  - read_file',
+        '  - recall_story',
         '---',
         '',
         'Only inspect files.',
@@ -164,7 +164,7 @@ describe('native skill loading', () => {
       abortSignal: new AbortController().signal,
     });
 
-    expect(visibleToolsByCall[2]).toContain('read_file');
+    expect(visibleToolsByCall[2]).toContain('recall_story');
     expect(visibleToolsByCall[2]).not.toContain('write_file');
     expect(visibleToolsByCall[2]).not.toContain('chapter_write');
   });
@@ -223,7 +223,7 @@ describe('native skill loading', () => {
       abortSignal: new AbortController().signal,
     });
 
-    expect(visibleToolsByCall[1]).toContain('read_file');
+    expect(visibleToolsByCall[1]).toContain('recall_story');
     expect(visibleToolsByCall[1]).not.toContain('write_file');
     expect(visibleToolsByCall[1]).not.toContain('rewrite_passage');
   });
@@ -238,7 +238,7 @@ describe('native skill loading', () => {
         'name: resource-skill',
         'description: Reads its own references on demand',
         'allowed-tools:',
-        '  - read_file',
+        '  - recall_story',
         '---',
         '',
         'Read references/style.md when needed.',

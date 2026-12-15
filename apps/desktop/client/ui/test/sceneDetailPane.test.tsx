@@ -20,7 +20,7 @@ import { readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parse as loadYaml } from 'yaml';
-import { act, cleanup, fireEvent, render } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, renderHook } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   sceneGraphSchema,
@@ -28,6 +28,7 @@ import {
   type CommitSceneGraphStructureInput,
   type SourceRef,
 } from '@closure/shared-contracts';
+import { useSceneDetailDerived } from '../src/features/structure/useSceneDetailDerived';
 import {
   SceneDetailPane,
   EDGE_TYPE_LABEL_KEY,
@@ -1103,5 +1104,41 @@ describe('scene-detail-pane.css locks', () => {
     expect(root).toContain('width: var(--scene-detail-pane-width, 360px)');
     expect(root).toContain('line-height: 1.5');
     expect(css).not.toMatch(/position:\s*fixed/);
+  });
+
+  it('useSceneDetailDerived memoizes fallback resolvedWriteEpisode when episode is undefined', () => {
+    const graph: SceneGraph = {
+      version: 2,
+      lines: [{ id: 'main', name: '主线', isMainThread: true }],
+      nodes: [
+        {
+          id: 'sc-1',
+          title: 'Scene 1',
+          lineTags: ['main'],
+          presentationOrder: { chapter: 2, pos: 0 },
+        },
+      ],
+      edges: [],
+    };
+    const input = {
+      node: graph.nodes[0]!,
+      sceneGraph: graph,
+      validationOverlayOn: false,
+      spatialValidationEnabled: false,
+      episodeOutlines: undefined,
+      outline: undefined,
+      rawAssetCards: undefined,
+      rawPromiseRegistry: undefined,
+      atlasContinuityIssues: [],
+      atlasSnapshot: null,
+      worldSimDashboard: null,
+      novelChapters: [],
+      t: (k: string) => k,
+    };
+    const { result, rerender } = renderHook(() => useSceneDetailDerived(input));
+    const first = result.current.resolvedWriteEpisode;
+    expect(first).toEqual({ id: 'ch-idx-2', index: 2, title: '第 3 章' });
+    rerender();
+    expect(result.current.resolvedWriteEpisode).toBe(first);
   });
 });

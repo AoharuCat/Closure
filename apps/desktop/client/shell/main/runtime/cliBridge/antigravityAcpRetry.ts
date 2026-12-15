@@ -1,5 +1,6 @@
 import {
   DEFAULT_TRANSIENT_RETRY_DELAYS_MS,
+  isPolicyRetryableError,
   withPolicyRetry,
   type RetryAttemptContext,
   type RetrySleepFn,
@@ -12,10 +13,13 @@ import type {
 import type { AgyBridgeRegistry, BridgeSessionRecord } from '../../ipc/agyBridge';
 import { notifyModelRetryEvent } from '../../model/modelRetryContext';
 import { attachRunPhaseCallback, emitCliRunPhase, getRunPhaseCallback } from './acpPriorityContext';
+import { isRetryableAcpSilentError } from './antigravityAcpHangGuards';
 import type { AntigravityAcpHostPool } from './antigravityAcpHostPool';
 import type { PreparedAgyAcpLaunch } from './antigravityAcpLaunch';
 import type { AgyAcpQuotaPolicySnapshot } from './antigravityAcpQuotaPolicy';
 import { AntigravityAcpInputTransferError } from './antigravityAcpPromptBuilder';
+import { isThoughtLevelDowngradeTrigger } from './antigravityAcpSilentPatterns';
+import { AntigravityAcpStreamIdleTimeoutError } from './antigravityAcpTurnHelpers';
 import {
   isUpstreamRiskControlError,
   type AcpAdaptiveConcurrencyGate,
@@ -37,6 +41,57 @@ export function recordAcpAttemptRiskFailure(
   }
 }
 
+export function resolveAcpAttemptFailureOutcome(params: {
+  readonly attemptError: unknown;
+  readonly hasCommittedToolSideEffects: boolean;
+  readonly pendingDraftToDiscard: boolean;
+  readonly pendingReasoningToDiscard?: boolean;
+  readonly outerSignalAborted: boolean;
+  readonly isControlBoundary: boolean;
+  readonly draftStreamRetriesUsed: number;
+  readonly maxDraftRetries: number;
+  readonly retryCtx: RetryAttemptContext;
+  readonly discardDraft: () => void;
+}): { readonly consumedDraftRetry: boolean; readonly errorToThrow: unknown } {
+  const { attemptError } = params;
+  if (params.hasCommittedToolSideEffects) {
+    params.retryCtx.markChunkEmitted();
+    if (attemptError instanceof AntigravityAcpStreamIdleTimeoutError && attemptError.retryable) {
+      return {
+        consumedDraftRetry: false,
+        errorToThrow: new AntigravityAcpStreamIdleTimeoutError(
+          attemptError.phase,
+          attemptError.timeoutMs,
+          attemptError.consecutiveMcpValidationFailures,
+          attemptError.lastValidationFailureTool,
+          true,
+        ),
+      };
+    }
+    return { consumedDraftRetry: false, errorToThrow: attemptError };
+  }
+  const canRetryError =
+    !params.outerSignalAborted &&
+    !params.isControlBoundary &&
+    !isThoughtLevelDowngradeTrigger(attemptError) &&
+    (isPolicyRetryableError(attemptError) || isRetryableAcpSilentError(attemptError));
+  const hasAttemptsRemaining = params.retryCtx.attempt < params.retryCtx.maxAttempts;
+  if (params.pendingDraftToDiscard) {
+    if (
+      canRetryError &&
+      hasAttemptsRemaining &&
+      params.draftStreamRetriesUsed < params.maxDraftRetries
+    ) {
+      params.discardDraft();
+      return { consumedDraftRetry: true, errorToThrow: attemptError };
+    }
+    params.retryCtx.markChunkEmitted();
+  } else if (params.pendingReasoningToDiscard && canRetryError && hasAttemptsRemaining) {
+    params.discardDraft();
+  }
+  return { consumedDraftRetry: false, errorToThrow: attemptError };
+}
+
 export interface AntigravityAcpDependencies {
   registry(): AgyBridgeRegistry | undefined;
   homeRoot?: string;
@@ -53,8 +108,19 @@ export interface AntigravityAcpDependencies {
   retryDelaysMs?: readonly number[];
   retrySleep?: RetrySleepFn;
   readQuotaPolicy?: () => AgyAcpQuotaPolicySnapshot;
+  preTextIdleTimeoutMs?: number;
+  postTextIdleTimeoutMs?: number;
   prePromptRpcTimeoutMs?: number;
   terminalParkTimeoutMs?: number;
+}
+
+export function pickAcpTurnTimeouts(deps: AntigravityAcpDependencies) {
+  return {
+    preTextIdleTimeoutMs: deps.preTextIdleTimeoutMs,
+    postTextIdleTimeoutMs: deps.postTextIdleTimeoutMs,
+    prePromptRpcTimeoutMs: deps.prePromptRpcTimeoutMs,
+    terminalParkTimeoutMs: deps.terminalParkTimeoutMs,
+  };
 }
 
 export function forwardRunPhaseCallback(target: CliTurnCallbacks, source: CliTurnCallbacks): void {

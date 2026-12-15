@@ -175,7 +175,7 @@ describe('AgentPanel 工作台 v2 页头 + 后台任务胶囊 + 溢出菜单', (
     expect(m.getByRole('menuitem', { name: 'Methodology library' })).toBeInTheDocument();
     expect(m.getByRole('menuitem', { name: 'Deep Creative' })).toBeInTheDocument();
     expect(m.getByRole('menuitem', { name: 'Web research' })).toBeInTheDocument();
-    expect(m.getByRole('menuitem', { name: 'Settings' })).toBeInTheDocument();
+    expect(m.queryByRole('menuitem', { name: 'Settings' })).toBeNull();
 
     // 打开非顶栏标签子视图（查关联）时，顶栏「对话」不保留误导性选中态；点击「对话」可一键返回。
     await user.click(m.getByRole('menuitem', { name: 'Search related' }));
@@ -194,7 +194,7 @@ describe('AgentPanel 工作台 v2 页头 + 后台任务胶囊 + 溢出菜单', (
     expect(wm.queryByRole('menuitem', { name: 'Methodology library' })).toBeNull();
     expect(wm.queryByRole('menuitem', { name: 'Deep Creative' })).toBeNull();
     expect(wm.getByRole('menuitem', { name: 'Search related' })).toBeInTheDocument();
-    expect(wm.getByRole('menuitem', { name: 'Settings' })).toBeInTheDocument();
+    expect(wm.getByRole('menuitem', { name: 'Web research' })).toBeInTheDocument();
   });
 
   it('草案顶栏标签：支持 对话 <-> 草案 无损切换（保留输入框未发送内容），无项目时禁用', async () => {
@@ -281,7 +281,7 @@ describe('AgentPanel 工作台 v2 页头 + 后台任务胶囊 + 溢出菜单', (
     const trigger = within(header()).getByRole('button', { name: 'More actions' });
     trigger.focus();
     await user.keyboard('{Enter}');
-    expect(await screen.findByRole('menuitem', { name: 'Settings' })).toBeInTheDocument();
+    expect(await screen.findByRole('menuitem', { name: 'Web research' })).toBeInTheDocument();
     await user.keyboard('{Escape}');
     await waitFor(() => expect(trigger).toHaveFocus());
   });

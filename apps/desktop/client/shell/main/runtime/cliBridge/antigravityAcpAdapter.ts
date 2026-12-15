@@ -1,7 +1,6 @@
 import { randomBytes, randomUUID } from 'node:crypto';
 import fs from 'node:fs/promises';
 import type { McpServer } from '@agentclientprotocol/sdk/unstable';
-import { isPolicyRetryableError } from '@closure/model-protocols';
 import * as rt from './antigravityAcpRetry';
 import { cliObservedBudgetSchema } from '@closure/shared-contracts';
 import type * as SC from '@closure/shared-contracts';
@@ -380,7 +379,8 @@ export function createAntigravityAcpAdapter(
         warmHostSupported = true,
         resumedFromHumanWait = false,
         compactionAttemptEmittedDelta = false,
-        pendingDraftToDiscard = false;
+        pendingDraftToDiscard = false,
+        pendingReasoningToDiscard = false;
       let slotLease: sched.AcpSlotLease | null = null,
         warmLease: hp.WarmAcpHostLease | null = null;
       let priorEpochsUsage: SC.GenerationUsage | undefined;
@@ -398,8 +398,11 @@ export function createAntigravityAcpAdapter(
         slotLease?.release();
         warmLease = slotLease = null;
       };
+      const clearPendingDraft = () => {
+        compactionAttemptEmittedDelta = pendingDraftToDiscard = pendingReasoningToDiscard = false;
+      };
       const discardDraft = () => {
-        pendingDraftToDiscard = false;
+        clearPendingDraft();
         (callbacks as { readonly onAttemptDiscarded?: () => void }).onAttemptDiscarded?.();
       };
       const executeAttempt: Parameters<
@@ -408,10 +411,7 @@ export function createAntigravityAcpAdapter(
         if (retryCtx.attempt > 1) {
           messages.splice(0, messages.length, ...structuredClone([...input.messages]));
           await evictAffinity('cli-acp-retry-evict-damaged-session');
-          if (compactionTurn && compactionAttemptEmittedDelta) {
-            compactionAttemptEmittedDelta = false;
-            discardDraft();
-          }
+          if (compactionTurn && compactionAttemptEmittedDelta) discardDraft();
         }
         let attemptStartedAtMs = Date.now();
         let epochRetryCount = 0;
@@ -591,13 +591,13 @@ export function createAntigravityAcpAdapter(
             const observed: SC.CliTurnCallbacks = {
               ...callbacks,
               onDelta(field, text) {
-                if (field === 'text' && text.length > 0) {
+                if (text.length > 0) {
                   if (compactionTurn) compactionAttemptEmittedDelta = true;
-                  else {
+                  else if (field === 'text') {
                     epochEmittedOutput = pendingDraftToDiscard = true;
                     if (hasCommittedToolSideEffects || draftStreamRetriesUsed >= maxDraftRetries)
                       retryCtx.markChunkEmitted();
-                  }
+                  } else pendingReasoningToDiscard = true;
                 }
                 callbacks.onDelta(field, text);
               },
@@ -726,8 +726,7 @@ export function createAntigravityAcpAdapter(
                   .supportsEagerMcpMeta,
                 epoch,
                 yieldOnHumanWaitTools: tn.ACP_HUMAN_WAIT_YIELD_TOOL_NAMES,
-                prePromptRpcTimeoutMs: deps.prePromptRpcTimeoutMs,
-                terminalParkTimeoutMs: deps.terminalParkTimeoutMs,
+                ...rt.pickAcpTurnTimeouts(deps),
                 warmupProbePolicy: !checkedOut
                   ? resolveAcpColdWarmupPolicy({
                       compactionTurn,
@@ -739,8 +738,7 @@ export function createAntigravityAcpAdapter(
                     })
                   : undefined,
                 onWarmupCompleted: () => void (warmedUpInEpoch = true),
-                onAttemptDiscarded: () =>
-                  void (compactionAttemptEmittedDelta = pendingDraftToDiscard = false),
+                onAttemptDiscarded: clearPendingDraft,
                 onImageCapabilityUnsupported: () => hp.markImageCapabilityUnsupported(binaryKey),
                 input: {
                   ...input,
@@ -939,18 +937,20 @@ export function createAntigravityAcpAdapter(
           }
         } catch (attemptError) {
           rt.recordAcpAttemptRiskFailure(gate, attemptError, isRetireOrPark(attemptError));
-          if (pendingDraftToDiscard && !hasCommittedToolSideEffects) {
-            const retryable =
-              !outerSignal.aborted &&
-              !isControlBoundary(attemptError) &&
-              !tn.isThoughtLevelDowngradeTrigger(attemptError) &&
-              (isPolicyRetryableError(attemptError) || hg.isRetryableAcpSilentError(attemptError));
-            if (retryable && draftStreamRetriesUsed < maxDraftRetries) {
-              draftStreamRetriesUsed += 1;
-              discardDraft();
-            } else retryCtx.markChunkEmitted();
-          }
-          throw attemptError;
+          const outcome = rt.resolveAcpAttemptFailureOutcome({
+            attemptError,
+            hasCommittedToolSideEffects,
+            pendingDraftToDiscard,
+            pendingReasoningToDiscard,
+            outerSignalAborted: outerSignal.aborted,
+            isControlBoundary: isControlBoundary(attemptError),
+            draftStreamRetriesUsed,
+            maxDraftRetries,
+            retryCtx,
+            discardDraft,
+          });
+          if (outcome.consumedDraftRetry) draftStreamRetriesUsed += 1;
+          throw outcome.errorToThrow;
         } finally {
           slotLease?.release();
           slotLease = null;
@@ -980,7 +980,7 @@ export function createAntigravityAcpAdapter(
               const lowerModelId = tn.resolveLowerThoughtLevelModelId(effectiveModelId);
               if (lowerModelId !== undefined) {
                 await evictAffinity('cli-acp-thought-downgrade-evict').catch(() => {});
-                if (pendingDraftToDiscard) discardDraft();
+                if (pendingDraftToDiscard || pendingReasoningToDiscard) discardDraft();
                 messages.splice(0, messages.length, ...structuredClone([...input.messages]));
                 effectiveModelId = lowerModelId;
                 refusalDowngradeActive = true;

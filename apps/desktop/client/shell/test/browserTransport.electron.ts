@@ -41,7 +41,7 @@ const server = createServer(async (request, response) => {
     });
     response.end();
   } else if (request.url === '/private') {
-    response.writeHead(302, { location: 'http://127.0.0.2/private' });
+    response.writeHead(302, { location: 'ftp://127.0.0.2/private' });
     response.end();
   } else if (request.url === '/stalled') {
     // Exceed Chromium's MIME sniff prefix, so this is truly a stalled BODY
@@ -177,7 +177,10 @@ async function run() {
     const before = wires.length;
     const privateHop = await hop(origin + '/private');
     assert.equal(wires.length, before + 1);
-    await assert.rejects(hop(privateHop.headers.get('location')!), /SSRF|私网|private|受限|内网/i);
+    await assert.rejects(
+      hop(privateHop.headers.get('location')!),
+      /非 http\/https|scheme|SSRF|私网|private|受限|内网/i,
+    );
     assert.equal(wires.length, before + 1);
     checks.push('private next hop rejected before transport');
     const controller = new AbortController();

@@ -9,7 +9,10 @@ import {
 
 export type RetryTranslator = (key: string, vars?: Record<string, string | number>) => string;
 
-const RETRY_REASON_KEY_MAP: Record<ModelRetryReasonCode | 'location-unsupported', string> = {
+const RETRY_REASON_KEY_MAP: Record<
+  ModelRetryReasonCode | 'location-unsupported' | 'stream-idle-timeout',
+  string
+> = {
   'acp-empty-turn': 'agent.modelRetry.reason_acpEmptyTurn',
   'acp-network': 'agent.modelRetry.reason_acpNetwork',
   'acp-overloaded': 'agent.modelRetry.reason_acpOverloaded',
@@ -19,12 +22,16 @@ const RETRY_REASON_KEY_MAP: Record<ModelRetryReasonCode | 'location-unsupported'
   'http-5xx': 'agent.modelRetry.reason_http5xx',
   'http-408': 'agent.modelRetry.reason_http408',
   'silent-stream-drop': 'agent.modelRetry.reason_silentStreamDrop',
+  'stream-idle-timeout': 'agent.modelRetry.reason_streamIdleTimeout',
   'network-timeout': 'agent.modelRetry.reason_networkTimeout',
   'network-error': 'agent.modelRetry.reason_networkError',
   'transient-error': 'agent.modelRetry.reason_transientError',
 };
 
-const TERMINAL_ERROR_KEY_MAP: Record<ModelTerminalErrorCode | 'location-unsupported', string> = {
+const TERMINAL_ERROR_KEY_MAP: Record<
+  ModelTerminalErrorCode | 'location-unsupported' | 'stream-idle-timeout',
+  string
+> = {
   'acp-empty-turn': 'agent.modelRetry.terminal_acpEmptyTurn',
   'acp-network': 'agent.modelRetry.terminal_acpNetwork',
   'acp-overloaded': 'agent.modelRetry.terminal_acpOverloaded',
@@ -34,6 +41,7 @@ const TERMINAL_ERROR_KEY_MAP: Record<ModelTerminalErrorCode | 'location-unsuppor
   'http-5xx': 'agent.modelRetry.terminal_http5xx',
   'http-408': 'agent.modelRetry.terminal_http408',
   'silent-stream-drop': 'agent.modelRetry.terminal_silentStreamDrop',
+  'stream-idle-timeout': 'agent.modelRetry.terminal_streamIdleTimeout',
   'network-timeout': 'agent.modelRetry.terminal_networkTimeout',
   'network-error': 'agent.modelRetry.terminal_networkError',
   'transient-error': 'agent.modelRetry.terminal_transientError',
@@ -51,6 +59,7 @@ const TERMINAL_ERROR_KEY_MAP: Record<ModelTerminalErrorCode | 'location-unsuppor
 const RAW_INTERNAL_ERROR_RE =
   /pi one-shot|cli-acp-|acp-spike-|cli-native-|claude-cli-|FAILED_PRECONDITION\s*\(\s*code\s+\d+\s*\)|User location is not supported|(?:effect-intent-record-failed:)?resource-blocked-unknown|UND_ERR_|ECONN(?:RESET|REFUSED|ABORTED)|ETIMEDOUT|ENOTFOUND|EPIPE|EAI_AGAIN|socket hang up|fetch failed|premature close|bad gateway|service unavailable|too many requests|rate.?limit|status\s*(?:code)?\s*[45]\d{2}|TypeError:|SyntaxError:|RangeError:|SilentStreamDropError|ProtocolTimeoutError|ConnectTimeoutError/i;
 
+const STREAM_IDLE_TIMEOUT_RE = /\b(?:cli-acp-stream-idle-timeout|stream-idle-timeout)\b/i;
 const LOCATION_UNSUPPORTED_RE =
   /\b(?:cli-acp-location-unsupported|location-unsupported)\b|FAILED_PRECONDITION[\s\S]*User location is not supported|User location is not supported for the API use/i;
 const FAILED_PRECONDITION_RE =
@@ -58,16 +67,20 @@ const FAILED_PRECONDITION_RE =
 const RESOURCE_BLOCKED_RE =
   /(?:effect-intent-record-failed:)?\bresource-blocked-unknown(?::[^\s]+)?/i;
 
-export function modelRetryReasonKey(reasonCode: ModelRetryReasonCode): string {
+export function modelRetryReasonKey(
+  reasonCode: ModelRetryReasonCode | 'stream-idle-timeout',
+): string {
   return RETRY_REASON_KEY_MAP[reasonCode] ?? RETRY_REASON_KEY_MAP['transient-error'];
 }
 
-export function modelTerminalErrorKey(code: ModelTerminalErrorCode): string {
+export function modelTerminalErrorKey(
+  code: ModelTerminalErrorCode | 'stream-idle-timeout',
+): string {
   return TERMINAL_ERROR_KEY_MAP[code] ?? TERMINAL_ERROR_KEY_MAP['transient-error'];
 }
 
 export function formatModelRetryReason(
-  reasonCode: ModelRetryReasonCode,
+  reasonCode: ModelRetryReasonCode | 'stream-idle-timeout',
   t: RetryTranslator,
 ): string {
   return t(modelRetryReasonKey(reasonCode));
@@ -171,6 +184,8 @@ export function tryFormatModelTerminalError(rawError: unknown, t: RetryTranslato
 
   if (rawText) {
     if (RESOURCE_BLOCKED_RE.test(rawText)) return t('agent.errorGatewayResourceBlocked');
+    if (STREAM_IDLE_TIMEOUT_RE.test(rawText))
+      return t('agent.modelRetry.terminal_streamIdleTimeout');
     if (LOCATION_UNSUPPORTED_RE.test(rawText))
       return t('agent.modelRetry.terminal_locationUnsupported');
     if (FAILED_PRECONDITION_RE.test(rawText)) return t('agent.errorAcpFailedPrecondition');
@@ -218,6 +233,7 @@ export function formatModelErrorShortReason(rawError: unknown, t: RetryTranslato
   const rawText = extractRawErrorText(rawError);
   if (rawText) {
     if (RESOURCE_BLOCKED_RE.test(rawText)) return t('agent.errorGatewayResourceBlocked');
+    if (STREAM_IDLE_TIMEOUT_RE.test(rawText)) return t('agent.modelRetry.reason_streamIdleTimeout');
     if (LOCATION_UNSUPPORTED_RE.test(rawText))
       return t('agent.modelRetry.reason_locationUnsupported');
     if (FAILED_PRECONDITION_RE.test(rawText)) return t('agent.errorAcpFailedPrecondition');

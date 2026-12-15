@@ -11,22 +11,24 @@ import {
   type PiNativeChildInput,
   type PiNativeChildResult,
   type PiNativeOperationRef,
+  type PiNativePhysicalModelOperands,
+  type PiNativeResearchPhaseAttempt,
   type PiNativeToolCall,
   type PiNativeToolExecutionResult,
   type ResearchBrief,
   type VerificationVerdict,
 } from '@closure/shared-contracts';
 import { researchArchiveReadProofSchema } from '@closure/shared-contracts/server';
-import { extractJson } from '@closure/desktop-agent';
-import { mapVerdictToOutcome } from '@closure/desktop-agent';
-import type { WriterVerifyInput } from '@closure/desktop-agent';
 import {
+  extractJson,
+  mapVerdictToOutcome,
   researchArchiveDependencySchema,
   ARCHIVE_QUERY_TOOLS,
   isUnqualifiedArchiveSourceCall,
   researchArchiveDispatchSource,
   currentResearchArchiveAttempt,
   type ResearchArchiveDependency,
+  type WriterVerifyInput,
 } from '@closure/desktop-agent';
 import { canonicalJsonHash } from '../storeRuntimeCore';
 import {
@@ -40,10 +42,6 @@ import {
 } from './nativeOriginalRequestWitness';
 import { withNativeReadonlySnapshot } from './nativeReadonlySnapshot';
 import type { BetterSqliteTransactionContext } from './sqliteAdapter';
-import type {
-  PiNativePhysicalModelOperands,
-  PiNativeResearchPhaseAttempt,
-} from '@closure/shared-contracts';
 import { readNativePhysicalOperandsInTx } from './nativePreparationWitness';
 import { isPlainObject } from './runBudget';
 
@@ -71,7 +69,6 @@ export interface FacadeSubReadReceipt {
 interface FacadeCollectedSubRead extends FacadeSubReadReceipt {
   rawResult: PiNativeToolExecutionResult;
 }
-
 interface Read {
   dependency: ResearchArchiveDependency;
   subDependencies?: ResearchArchiveDependency[];
@@ -791,7 +788,9 @@ export class NativeResearchManifestCapture {
             binding.prefix !== undefined &&
             typeof native.content === 'string' &&
             native.content.startsWith(binding.prefix) &&
-            consumesInput(child.contexts, child.delivery.inputEntryId)
+            consumesInput(child.contexts, child.delivery.inputEntryId) &&
+            (index !== this.prepared.length - 1 ||
+              consumesInput(last.contexts, child.delivery.inputEntryId))
           );
         });
       const researchLocator = prepared.research;
@@ -1353,6 +1352,7 @@ export function readNativeResearchManifest(
         )
           return refuse('disposition-mismatch');
         if (
+          !consumesInput(last.contexts, memo.prepared.at(-1)!.inputEntryId) ||
           memo.prepared.some(
             (value) =>
               !records.some(

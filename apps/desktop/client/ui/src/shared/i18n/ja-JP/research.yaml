@@ -75,10 +75,10 @@ researchSettings:
   communityExpanderTitle: "任意：外部リーダーとコミュニティ検索（Jina / Reddit / X）"
   communityExpanderDesc: "必要に応じて Jina フォールバック抽出、Reddit 過去ログ、X 検索モードを有効化します。"
   docTitle: "ドキュメントと全形式解析"
-  docSubtitle: "PDF は同梱のローカル MinerU によるレイアウト・表・数式の精密解析が既定です。Office 文書や電子書籍も瞬時に抽出します。"
+  docSubtitle: "PDF は内蔵テキスト層抽出とオフライン OCR に標準対応し、必要に応じてローカル・自前ホスト・クラウド版 MinerU で段組み・表・数式を高精度解析できます。Office 文書や電子書籍も即時抽出可能です。"
   docBuiltinTitle: "同梱の全形式解析機能"
-  docBuiltinDesc: "PDF はローカル MinerU 主エンジンが既定で有効です（未導入環境ではテキスト層 + OS オフライン OCR へ自動フォールバック）。その他の形式はそのまま利用可能："
-  docCap_pdf: "PDF（MinerU 既定主エンジン）"
+  docBuiltinDesc: "PDF は内蔵テキスト層抽出とシステム OCR を標準搭載し、MinerU を有効にすると複雑なレイアウトや数式まで解析できます。その他の形式はそのまま利用可能です："
+  docCap_pdf: "PDF（テキスト層 / 任意 MinerU）"
   docCap_docx: "Word (.docx)"
   docCap_xlsx: "Excel (.xlsx/.csv)"
   docCap_pptx: "PPT (.pptx)"
@@ -104,7 +104,7 @@ researchSettings:
   nativeOcrInstallHintLabel: "導入ガイド："
   nativeOcrCopyHint: "ガイドをコピー"
   nativeOcrCopiedToast: "OCR 導入ガイドをコピーしました"
-  mineruSubtitle: "PDF は既定で内蔵ローカル MinerU を用いて多段組レイアウト・複雑な表・数式を深層抽出します。セルフホスト HTTP サーバーや公式クラウド API への切り替えも可能です。"
+  mineruSubtitle: "ローカル MinerU（アプリ内 4.4.6 ワンクリック導入・オフラインアーカイブ取込）、自前 HTTP サーバー、または公式クラウド API から選択して PDF を高精度解析できます。"
   mineruSectionTitle: "PDF 既定主エンジン（MinerU レイアウト・数式解析）"
   mineruUnavailable: "MinerU 設定が一時的に利用できません。再読み込みをお試しください。"
   mineruMode: "PDF 解析主エンジン"
@@ -133,7 +133,6 @@ researchSettings:
   mineruMacosNoticeBody: ローカル MinerU オフラインパッケージは現在 Windows / CUDA 向けのため、macOS ではローカルパッケージのダウンロードは無効です。通常の PDF や画像には内蔵テキスト抽出と Apple Vision オフライン OCR が自動適用されます。複雑な段組みや数式解析には「公式クラウド API」または「セルフホスト (HTTP)」への切り替えをおすすめします。
   mineruMacosSwitchOnlineBtn: 公式クラウド API に切り替え
   mineruMacosSwitchSelfHostedBtn: "セルフホスト (HTTP) に切り替え"
-  mineruMacosLocalDisabledBtn: ローカルパッケージは Windows / CUDA 専用
   mineruLinuxNoticeTitle: "Linux ではセルフホスト MinerU (HTTP)・クラウド API・OS の Tesseract OCR を推奨"
   mineruLinuxNoticeBody: "同梱ローカル MinerU オフラインパッケージは現在 Windows / CUDA 向けです。Linux では上の案内から OS の Tesseract オフライン OCR を導入するか、「セルフホスト (HTTP)」でローカル/LAN の MinerU に接続、または「公式クラウド API」をご利用ください。"
   mineruLinuxSwitchSelfHostedBtn: "セルフホスト (HTTP) に切り替え"
@@ -143,7 +142,7 @@ researchSettings:
   mineruTier_standard: "スタンダード"
   mineruTier_advanced: "高精度深層抽出"
   mineruTierUncalibratedSuffix: "（このティアのオフラインパック未導入）"
-  mineruTierUncalibratedHint: "オフラインモデルパックが含まれないティアには理由を表示しています。利用可能なティアを選ぶか公式クラウド API をご利用ください。"
+  mineruTierUncalibratedHint: "未導入のオフラインモデルティアは理由を表示しています。利用可能なティアを選ぶか、自前ホスト／公式クラウド API へ切り替えてください。"
   mineruOcrMode: "文字認識ポリシー"
   mineruOcr_auto: "自動判定"
   mineruOcr_ocr: "OCR を強制"
@@ -163,7 +162,7 @@ researchSettings:
   mineruProtection_unavailable: "現在 OS セキュアストレージが利用できません。復旧後に新しいトークンを保存できます。"
   mineruProtection_unreadable: "保存済みトークンを読み取れませんでした。再入力または消去してください。"
   mineruReadiness_ready: "準備完了 · PDF 解析にローカル MinerU が既定で有効"
-  mineruReadiness_local-runtime-not-ready: "現在の環境にはローカル MinerU オフライン実行パックが含まれていないため、内蔵 PDF テキスト層と OS オフライン OCR に自動フォールバックします。複雑な数式や多段組には公式クラウド API も利用できます"
+  mineruReadiness_local-runtime-not-ready: "ローカル MinerU ランタイムは未導入のため、内蔵 PDF テキスト層とシステム OCR に自動フォールバックしています。リサーチ設定の解析項目から導入・取込するか、自前ホスト／クラウドへ切り替えてください。"
   mineruReadiness_online-key-missing: "利用するには公式クラウド API トークンを設定してください。"
   mineruReadiness_online-key-unreadable: "保存済みクラウドトークンを読み取れません。再入力または消去してください。"
   mineruReadiness_self-hosted-ready: "準備完了 · セルフホスト MinerU HTTP が設定済みです（下の接続テストで確認可能）"
@@ -276,6 +275,39 @@ researchSettings:
   saveUnknownReason: "書き込み未確認のため再試行してください"
   savedReadbackUnavailable: "設定を保存しました。最新状態を反映するには再読み込みしてください。"
   savedNewerDraft: "設定を保存しました。保存中に行った新しい変更は画面上に保持されています。"
+  mineruRuntimeCardTitle: ローカル MinerU {version} ランタイム
+  mineruState_not_installed: 未インストール
+  mineruState_downloading: ダウンロード中
+  mineruState_verifying: 検証中
+  mineruState_extracting: 展開中
+  mineruState_ready: 準備完了
+  mineruState_ready_bundled: 準備完了 · 同梱
+  mineruState_ready_installed: 準備完了 · 導入済み
+  mineruState_uncalibrated: 校正待ち
+  mineruState_unsupported: 非対応プラットフォーム
+  mineruState_error: エラー
+  mineruPhase_runtime: MinerU {version} ランタイムをダウンロード中…
+  mineruPhase_extracting: ローカルランタイムを展開中…
+  mineruPhase_weights: 公式 ONNX 重みをダウンロード中…
+  mineruPhase_verifying: ファイルの整合性を検証中…
+  mineruPhase_activating: ローカル MinerU エンジンを有効化中…
+  mineruDownloadBtn: MinerU {version} をダウンロード
+  mineruDownloadBtnWithSize: MinerU {version} をダウンロード（約 {size}）
+  mineruRetryDownloadBtn: 再試行
+  mineruCancelBtn: キャンセル
+  mineruImportArchiveBtn: ローカル .tar.gz をインポート…
+  mineruRemoveBtn: 導入済みランタイムを削除
+  mineruNotInstalledDesc: ローカル MinerU {version} ランタイムはまだ導入されていません（内蔵 PDF テキスト層とシステム OCR で代替動作中）。導入すると完全オフラインで高度な解析が可能です。
+  mineruReadyMeta: バージョン {version} · 取得元：{source} · 利用可能ティア：{tiers}
+  mineruSource_bundled: 同梱
+  mineruSource_user_installed: アプリ内導入
+  mineruSource_none: 未インストール
+  mineruUncalibratedDesc: このプラットフォーム向け MinerU {version} クラウドランタイムは校正待ちのため、ワンクリック導入はまだ利用できません。校正済みのローカル .tar.gz を取り込むか、公式クラウド API／自前ホストへ切り替えてください。
+  mineruUnsupportedTitle: この環境ではローカル MinerU ランタイムに非対応です
+  mineruUnsupportedBody: ローカル MinerU ランタイムは現在 Windows (x64) 向けです。通常の PDF は内蔵テキスト層とシステム OCR で解析でき、高度なレイアウト・数式解析には公式クラウド API または自前ホスト (HTTP) をご利用ください。
+  mineruErrorFallback: ローカル MinerU の導入または検証が完了しませんでした。再試行するかローカルアーカイブを取り込んでください。
+  mineruAllowAdultCloudUpload: R18 / 成人向けトラック PDF の公式クラウド MinerU アップロードを許可
+  mineruAllowAdultCloudUploadHint: 既定はオフ（安全側）：オフの場合、自動解析経路（インポート・受信箱・エージェントの parse_document / recall_story）では R18 対象 PDF を mineru.net へ送信せずローカル MinerU または内蔵テキスト層 + OS OCR にフォールバックし、資料画面の手動実行でも確認ダイアログを表示します。オンにすると直接送信します（00000 サンドボックスは常に禁止）。
 
 # ── research-fast ──
 researchFast:

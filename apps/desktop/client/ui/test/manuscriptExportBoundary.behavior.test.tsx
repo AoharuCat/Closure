@@ -495,12 +495,13 @@ describe('real ExportDialog save/capture/verify/publication boundary', () => {
   it.each(['captureManuscriptExportSnapshot', 'assertManuscriptExportSnapshotCurrent'] as const)(
     'reports missing %s capability before any publication and supports a restored capability',
     async (method) => {
-      delete (bridge as Record<string, unknown>)[method];
+      const fsBridge = (bridge as Record<string, Record<string, unknown>>).fs;
+      delete fsBridge[method];
       const { onClose } = mount();
       clickDownload();
       await expectError('capability-unavailable');
       expect(onClose).not.toHaveBeenCalled();
-      Object.assign(bridge, {
+      Object.assign(fsBridge, {
         [method]: method === 'captureManuscriptExportSnapshot' ? capture : verify,
       });
       clickDownload();

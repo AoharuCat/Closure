@@ -217,6 +217,18 @@ it.each([
             finishReason: 'tool_use',
             toolCalls: [
               {
+                id: 'discover',
+                name: 'discover_tools',
+                arguments: JSON.stringify({ toolIds: [toolId] }),
+              },
+            ],
+          };
+        if (calls === 3)
+          return {
+            ...response,
+            finishReason: 'tool_use',
+            toolCalls: [
+              {
                 id: 'write',
                 name: toolId,
                 arguments: JSON.stringify({
@@ -397,7 +409,7 @@ it.each([
     expect(currentValue(loadProject(root)!)).toBe(
       scenario === 'after-own-drift' ? 'External after own' : 'Native changed',
     );
-    expect(calls).toBe(scenario === 'after-own-drift' ? 2 : 3);
+    expect(calls).toBe(scenario === 'after-own-drift' ? 3 : 4);
     const revisions = await host.ports.readNativeOperationSourceRevisions!({
       operation: original!,
     });
@@ -446,7 +458,7 @@ it.each([
         abortSignal: abort.signal,
         sendEvent: () => undefined,
       });
-      expect(calls).toBe(4);
+      expect(calls).toBe(5);
       expect(writes).toHaveLength(1);
       expect(
         await host.ports.readNativeWorkbench!({ projectPath: root, sessionId: session.id }),
@@ -475,7 +487,7 @@ it.each([
       expect(
         await reopened.ports.readNativeWorkbench!({ projectPath: root, sessionId: session.id }),
       ).toEqual(revoked);
-      expect(calls).toBe(4);
+      expect(calls).toBe(5);
     }
   },
   30000,

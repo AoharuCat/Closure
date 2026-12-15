@@ -11,10 +11,30 @@
 import { existsSync, readdirSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { isAllowedQuickJsWasiExtensionSo } from '../apps/desktop/client/shell/build/afterPackMacHelpers.mjs';
 
 const __filename = fileURLToPath(import.meta.url);
 const VALID_ARCHES = new Set(['arm64', 'x64', 'universal']);
 const FOREIGN_BINARY_RE = /\.(?:dll|exe|so)$/i;
+
+/**
+ * Disable Electron's ASAR `fs` interception during raw bundle inspection so
+ * `statSync('.../app.asar')` inspects the archive file on disk instead of
+ * treating `.asar` as a virtual directory (no-op in plain Node.js).
+ */
+function withNoAsar(fn) {
+  const prev = process.noAsar;
+  process.noAsar = true;
+  try {
+    return fn();
+  } finally {
+    if (prev === undefined) {
+      delete process.noAsar;
+    } else {
+      process.noAsar = prev;
+    }
+  }
+}
 
 function isNonEmptyFile(filePath) {
   try {
@@ -50,8 +70,9 @@ function resolveAppBundlePath(appDir) {
   return null;
 }
 
-function collectForeignBinaries(rootDir, baseRelPrefix = '') {
+function collectForeignBinaries(rootDir, baseRelPrefix = '', options = {}) {
   if (!existsSync(rootDir)) return [];
+  const allowQuickJsWasiWasm = options.allowQuickJsWasiWasm === true;
   const found = [];
   const stack = [rootDir];
   while (stack.length > 0) {
@@ -63,6 +84,9 @@ function collectForeignBinaries(rootDir, baseRelPrefix = '') {
         stack.push(full);
       } else if (entry.isFile() && FOREIGN_BINARY_RE.test(entry.name)) {
         const rel = path.relative(rootDir, full).replace(/\\/g, '/');
+        if (allowQuickJsWasiWasm && isAllowedQuickJsWasiExtensionSo(full, rel)) {
+          continue;
+        }
         found.push(baseRelPrefix ? `${baseRelPrefix}/${rel}` : rel);
       }
     }
@@ -92,6 +116,10 @@ function resolveSqliteVecDistDir(nodeModulesRoot) {
 }
 
 export function verifyMacAppBundle({ appDir, arch }) {
+  return withNoAsar(() => verifyMacAppBundleInternal({ appDir, arch }));
+}
+
+function verifyMacAppBundleInternal({ appDir, arch }) {
   const passed = [];
   const errors = [];
 
@@ -240,7 +268,10 @@ export function verifyMacAppBundle({ appDir, arch }) {
     }
 
     // 8. Zero foreign .dll / .exe / .so binaries inside app.asar.unpacked and native resources
-    const foreignUnpacked = collectForeignBinaries(unpackedDir, 'app.asar.unpacked');
+    //    (platform-independent WASM v1 side modules under quickjs-wasi/extensions/ are verified by magic header)
+    const foreignUnpacked = collectForeignBinaries(unpackedDir, 'app.asar.unpacked', {
+      allowQuickJsWasiWasm: true,
+    });
     const foreignAgy = collectForeignBinaries(path.join(resourcesDir, 'agy-bridge'), 'agy-bridge');
     const foreignLlama = collectForeignBinaries(
       path.join(resourcesDir, 'local-llama'),

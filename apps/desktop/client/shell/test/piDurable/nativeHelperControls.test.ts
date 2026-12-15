@@ -52,6 +52,10 @@ vi.mock('../../main/ipc/modelGatewayIpc', () => ({
   resolveModel: mocks.resolveModel,
   ModelResolutionError: class ModelResolutionError extends Error {},
 }));
+vi.mock('../../main/runtime/modelGateway/modelResolution', async (original) => ({
+  ...(await original<typeof import('../../main/runtime/modelGateway/modelResolution')>()),
+  resolveModel: mocks.resolveModel,
+}));
 vi.mock('../../main/ipc/toolHandlers/materialIngest', () => ({
   installMaterialLLMCore: mocks.installMaterial,
 }));
@@ -65,8 +69,17 @@ vi.mock('@closure/shared-contracts', async (importOriginal) => ({
   lintFullReportSchema: { safeParse: () => ({ success: true, data: { chapters: [] } }) },
   lintFixPatchSchema: { array: () => ({ min: () => ({ safeParse: vi.fn() }) }) },
 }));
+vi.mock('@closure/shared-contracts/server', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@closure/shared-contracts/server')>()),
+  lintFullReportSchema: { safeParse: () => ({ success: true, data: { chapters: [] } }) },
+  lintFixPatchSchema: { array: () => ({ min: () => ({ safeParse: vi.fn() }) }) },
+}));
 vi.mock('@closure/shared-contracts/fs/atomicWrite', () => ({ atomicWriteFileSync: vi.fn() }));
 vi.mock('../../main/ipc/configIpc', () => ({ readModelConfigFromDisk: mocks.readConfig }));
+vi.mock('../../main/ipc/projectIpc', () => ({
+  getSenderWatchedProjectDir: () => subject?.projectPath,
+  isProjectBoundToSender: (_senderId: number, dir: string) => dir === subject?.projectPath,
+}));
 vi.mock('../../main/runtime/piDurable/dialogueHostRegistry', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../main/runtime/piDurable/dialogueHostRegistry')>()),
   resolveOrdinaryRunPlan: () => ({ planId: 'fixture-original-plan' }),
@@ -340,7 +353,7 @@ function classify(input: { projectPath?: string }) {
   const mainFrame = {};
   return handler(
     {
-      sender: Object.assign(new EventEmitter(), { isDestroyed: () => false, mainFrame }),
+      sender: Object.assign(new EventEmitter(), { id: 1, isDestroyed: () => false, mainFrame }),
       senderFrame: mainFrame,
     },
     input,

@@ -53,7 +53,8 @@ vi.mock('electron', () => ({
 
 vi.mock('electron-updater', () => ({ default: {} }));
 
-vi.mock('../main/ipc/modelGatewayIpc', () => ({
+vi.mock('../main/ipc/modelGatewayIpc', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../main/ipc/modelGatewayIpc')>()),
   resolveEmbeddingModel: () => null,
   resolveRerankModel: () => null,
   resolveSummaryModel: () => null,
@@ -67,7 +68,8 @@ vi.mock('../main/ipc/milestoneCheckpointService', async (original) => {
   };
 });
 
-vi.mock('@closure/desktop-agent', () => ({
+vi.mock('@closure/desktop-agent', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@closure/desktop-agent')>()),
   SHELL_EFFECT_EVIDENCE_ADAPTER: 'shell-effect-evidence-v1',
   classifyTool: () => 'read' as const,
   currentChainNodeScope: () => undefined,

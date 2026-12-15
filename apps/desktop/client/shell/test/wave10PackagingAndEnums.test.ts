@@ -228,14 +228,18 @@ describe('Wave 10 Line 5 — Packaging parity, single-source 8-card enums, Dev p
       path.join(fakePackagedResources, 'local-embedding', 'runtime'),
     );
 
-    // Verify mineruRuntimeProduction.ts also branches on app.isPackaged (no bare process.resourcesPath in Dev)
+    // Verify mineruRuntimeProduction.ts delegates to resolveRuntimeResourcesRoot, which branches on app.isPackaged (no bare process.resourcesPath in Dev)
     const mineruSrc = readFileSync(
       path.join(SHELL_ROOT, 'main/model/mineruRuntimeProduction.ts'),
       'utf8',
     );
-    expect(mineruSrc).toMatch(
-      /app\.isPackaged\s*\?\s*process\.resourcesPath\s*:\s*path\.join\(app\.getAppPath\(\),\s*'resources'\)/,
+    expect(mineruSrc).toContain('resolveRuntimeResourcesRoot');
+    const devRootSrc = readFileSync(
+      path.join(SHELL_ROOT, 'main/model/devRuntimeResourcesRoot.ts'),
+      'utf8',
     );
+    expect(devRootSrc).toMatch(/if\s*\(app\.isPackaged\)\s*return\s*process\.resourcesPath;/);
+    expect(devRootSrc).toMatch(/path\.join\(baseAppRoot,\s*'resources'\)/);
   });
 
   it('[S4-P1-7] resolves pdfjs-dist CMaps and standard fonts with CJS createRequire/require.resolve fallback', () => {

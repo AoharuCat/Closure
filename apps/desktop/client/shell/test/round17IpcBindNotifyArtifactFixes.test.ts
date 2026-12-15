@@ -94,6 +94,7 @@ vi.mock('../main/db/projectRepository', async (importOriginal) => {
 
 vi.mock('../main/db', () => ({
   getDb: mocks.getDb,
+  isDbOpen: () => false,
 }));
 
 vi.mock('../main/db/derivedIndexBus', () => ({

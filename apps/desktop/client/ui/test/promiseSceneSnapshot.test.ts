@@ -67,7 +67,7 @@ function deferred<T>() {
 beforeEach(() => {
   useAppStore.setState({ currentProject: null });
   runProjectResets();
-  for (const fn of Object.values(wire)) fn.mockReset();
+  for (const fn of Object.values(wire.setting)) fn.mockReset();
   Object.defineProperty(window, 'closureDesktop', { configurable: true, value: wire });
   useAppStore.setState({
     currentProject: { path: 'C:/fixture/A', name: 'A', type: 'novel' },

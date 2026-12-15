@@ -275,7 +275,8 @@ it('native axis completion preserves real unknown usage and refuses an explicit 
   const diagnostic = await rejectedWithoutCalls(f);
   expect(diagnostic.nativeUsage).toEqual(withoutBudgetUnits(before));
   expect(before.hasUnknown).toBe(true);
-  expect(before.heldTokens).toBeGreaterThan(0);
+  expect(before.heldTokens).toBe(0);
+  expect(before.byCallKey.flatMap((g) => g.attempts).some((a) => a.reservedTokens > 0)).toBe(true);
   await expect(
     f.ports.startNativeSourceUpdate!({ ...f.action, resumeActionId: 'TEST cannot replay unknown' }),
   ).rejects.toThrow();

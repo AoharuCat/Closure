@@ -63,7 +63,8 @@ vi.mock('electron', () => ({
   BrowserWindow: { getAllWindows: () => [] },
 }));
 
-vi.mock('../main/ipc/toolNotify', () => ({
+vi.mock('../main/ipc/toolNotify', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../main/ipc/toolNotify')>()),
   notifyUI,
 }));
 

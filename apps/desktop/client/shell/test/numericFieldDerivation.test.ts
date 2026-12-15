@@ -22,16 +22,17 @@ import {
 const state = vi.hoisted(() => ({ home: '', calls: 0, ports: {} as NativeDialoguePorts }));
 vi.mock('node:os', async (original) => {
   const actual = await original<typeof import('node:os')>();
-  const homedir = () => state.home || process.env.HOME!;
+  const homedir = () => state.home || process.env.HOME || actual.homedir();
   return { ...actual, homedir, default: { ...actual, homedir } };
 });
 vi.mock('electron', () => ({
-  app: { getPath: () => state.home || process.env.APPDATA!, isPackaged: false },
+  app: { getPath: () => state.home || process.env.APPDATA || tmpdir(), isPackaged: false },
   ipcMain: { handle: vi.fn() },
   BrowserWindow: { getAllWindows: () => [] },
 }));
 vi.mock('../main/runtime/piDurable/dialogueHostRegistry', () => ({
   captureResearchToolParentForProject: vi.fn(),
+  captureNativeOperationForAuthor: vi.fn(),
   nativeDialoguePorts: new Proxy(
     {},
     { get: (_, key) => state.ports[key as keyof NativeDialoguePorts] },
@@ -42,6 +43,7 @@ vi.mock('../main/ipc/modelGatewayIpc', () => ({
   resolveEmbeddingModel: () => null,
   resolveRerankModel: () => null,
   resolveSummaryModel: () => null,
+  resolveDefaultNativeModelRef: () => null,
   resolveModel: (ref: ModelRef) => ({
     ...ref,
     protocol: 'openai-compatible',

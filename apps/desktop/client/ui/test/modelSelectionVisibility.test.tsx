@@ -218,6 +218,15 @@ describe('model-selected 事件分发（agentEvents，9.8 W3）', () => {
   it('sendAgentMessage → 选中通知随新 run 清（本次 run 的选中记录语义）', async () => {
     handleAgentStreamEvent(useTestStore, ev(childSelectedEvent(SELECTED), 'sess-a', 'C:\\proj\\a'));
     expect(useTestStore.getState().modelSelectionNotices['sess-a']).toHaveLength(1);
+    handleAgentStreamEvent(
+      useTestStore,
+      ev(
+        { type: 'done', data: { status: 'completed' } } as AgentStreamEvent,
+        'sess-a',
+        'C:\\proj\\a',
+      ),
+    );
+    expect(useTestStore.getState().modelSelectionNotices['sess-a']).toHaveLength(1);
 
     await useTestStore.getState().sendAgentMessage('继续');
     expect(useTestStore.getState().modelSelectionNotices['sess-a']).toBeUndefined();

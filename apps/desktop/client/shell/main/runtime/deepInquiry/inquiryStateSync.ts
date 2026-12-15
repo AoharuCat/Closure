@@ -17,12 +17,14 @@ export function syncNodeStatusFromCards(
   projectRoot: string,
   runId: string,
   nodeId: string,
+  options?: { readonly isLiveRun?: boolean },
 ): void {
   const node = store.getNode(nodeId);
   if (!node) return;
   const nodeCards = store.listCards(runId).filter((c) => c.nodeId === nodeId);
   if (nodeCards.length === 0) return;
 
+  const isLiveRun = options?.isLiveRun !== false;
   const runningCard = nodeCards.find((c) => c.status === 'running');
   const retryingCard = nodeCards.find((c) => c.status === 'retrying');
   const completedCards = nodeCards.filter((c) => c.status === 'completed');
@@ -30,43 +32,65 @@ export function syncNodeStatusFromCards(
   const pendingCards = nodeCards.filter((c) => c.status === 'pending');
 
   let nextStatus = node.status;
+  let nextLifecycleState = node.lifecycleState;
   let nextRetryState: ModelRetryStatusEvent | undefined;
   let nextErrorReason: string | undefined;
   let nextSummaryExcerpt = node.summaryExcerpt;
 
   if (runningCard) {
-    nextStatus = 'running';
+    nextStatus = node.lifecycleState === 'awaiting_author' ? 'blocked' : 'running';
     nextRetryState = retryingCard?.retryState;
     nextErrorReason = undefined;
   } else if (retryingCard) {
-    nextStatus = 'retrying';
+    nextStatus = node.lifecycleState === 'awaiting_author' ? 'blocked' : 'retrying';
     nextRetryState = retryingCard.retryState;
     nextErrorReason = undefined;
   } else if (completedCards.length > 0 && pendingCards.length === 0) {
-    // Wave 18A multi-state DAG nodes carry explicit `lifecycleState` and must NOT flip
-    // to `status = 'completed'` prematurely when cards finish (red-team/divergence/deciding still follow).
     if (!node.lifecycleState || node.lifecycleState === 'completed') {
       nextStatus = 'completed';
-    } else {
+    } else if (node.lifecycleState === 'awaiting_author') {
+      nextStatus = 'blocked';
+    } else if (node.lifecycleState === 'cancelled') {
+      nextStatus = node.status;
+    } else if (isLiveRun) {
+      // Multi-state live DAG nodes must NOT flip to `completed` prematurely before red-team/divergence/deciding.
       nextStatus = 'running';
+    } else if (node.lifecycleState === 'partial') {
+      nextStatus = 'blocked';
+    } else {
+      if (node.lifecycleState === 'failed' && errorCards.length === 0) {
+        nextLifecycleState = 'synthesizing';
+      }
+      nextStatus = 'pending';
     }
     nextRetryState = undefined;
-    nextErrorReason = undefined;
+    nextErrorReason = errorCards.length > 0 ? errorCards[0]?.errorReason : undefined;
     nextSummaryExcerpt = completedCards[0]?.summaryExcerpt ?? node.summaryExcerpt;
   } else if (errorCards.length > 0 && pendingCards.length === 0 && completedCards.length === 0) {
-    nextStatus = 'error';
+    nextStatus = node.lifecycleState === 'awaiting_author' ? 'blocked' : 'error';
     nextRetryState = undefined;
     nextErrorReason = errorCards[0]?.errorReason;
     nextSummaryExcerpt = errorCards[0]?.errorReason?.slice(0, 180) ?? node.summaryExcerpt;
-  } else if (pendingCards.length === 0 && completedCards.length === 0 && errorCards.length === 0) {
-    nextStatus = 'pending';
+  } else if (pendingCards.length > 0) {
+    if (node.lifecycleState === 'awaiting_author') {
+      nextStatus = 'blocked';
+    } else if (!isLiveRun) {
+      nextStatus = 'pending';
+    }
     nextRetryState = undefined;
+    nextErrorReason = errorCards.length > 0 ? errorCards[0]?.errorReason : undefined;
+  } else if (pendingCards.length === 0 && completedCards.length === 0 && errorCards.length === 0) {
+    nextStatus = node.lifecycleState === 'awaiting_author' ? 'blocked' : 'pending';
+    nextRetryState = undefined;
+    nextErrorReason = undefined;
   }
 
   store.upsertNode({
     ...node,
+    ...(nextLifecycleState ? { lifecycleState: nextLifecycleState } : {}),
     status: nextStatus,
     coveredByCardIds: completedCards.map((c) => c.cardId),
+    ...(completedCards.length > 0 ? { coverageStatus: 'verified' as const } : {}),
     summaryExcerpt: nextSummaryExcerpt,
     errorReason: nextErrorReason,
     retryState: nextRetryState,

@@ -630,7 +630,13 @@ describe('Wave 9A Batch 9A.2 — CharacterGraph 明暗双局投影', () => {
     const handler = ipcState.handlers.get(WORLD_SIM_V2_IPC_CHANNELS.getDualTrackSnapshot);
     expect(handler).toBeDefined();
 
-    const res = (await handler!({} as IpcMainInvokeEvent, {
+    const mainFrame = { isDestroyed: () => false };
+    const mainFrameEvent = {
+      sender: { id: 1, mainFrame, isDestroyed: () => false },
+      senderFrame: mainFrame,
+    } as unknown as IpcMainInvokeEvent;
+
+    const res = (await handler!(mainFrameEvent, {
       projectPath: projectDir,
       viewMode: 'observer_belief_diff',
       asOfEpisodeId: 'ep02',
@@ -726,7 +732,7 @@ describe('Wave 9A Batch 9A.2 — CharacterGraph 明暗双局投影', () => {
     // Verify dispose() removes IPC handler and closes registration
     dispose();
     expect(ipcState.removedChannels).toContain(WORLD_SIM_V2_IPC_CHANNELS.getDualTrackSnapshot);
-    const closedRes = (await handler!({} as IpcMainInvokeEvent, {
+    const closedRes = (await handler!(mainFrameEvent, {
       projectPath: projectDir,
     })) as CharacterGraphGetDualTrackSnapshotResult;
     expect(closedRes.ok).toBe(false);

@@ -78,6 +78,10 @@ vi.mock('electron', () => ({
     showOpenDialog: async () => ({ canceled: true, filePaths: [] }),
     showErrorBox: vi.fn(),
   },
+  Menu: { buildFromTemplate: vi.fn(), setApplicationMenu: vi.fn() },
+  Tray: vi.fn(),
+  nativeImage: { createFromPath: vi.fn(), createEmpty: vi.fn() },
+  powerMonitor: { on: vi.fn(), removeListener: vi.fn() },
   protocol: { handle: vi.fn() },
   session: { defaultSession: { webRequest: { onHeadersReceived: vi.fn() } } },
   shell: { trashItem: vi.fn(async () => undefined), openPath: vi.fn(), openExternal: vi.fn() },
@@ -85,7 +89,8 @@ vi.mock('electron', () => ({
 
 vi.mock('electron-updater', () => ({ default: {} }));
 
-vi.mock('../main/ipc/modelGatewayIpc', () => ({
+vi.mock('../main/ipc/modelGatewayIpc', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../main/ipc/modelGatewayIpc')>()),
   resolveEmbeddingModel: () => null,
   resolveRerankModel: () => null,
   resolveSummaryModel: () => null,

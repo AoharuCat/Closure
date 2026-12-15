@@ -108,15 +108,15 @@ describe('WorkflowRuntime.runAgentWithExplicitSystem（Story 4.5 WP3a）', () =>
   // b. allowedTools=['query_story'] → generate 收到的 tools 仅 query_story（D1-c 守门）
   // ════════════════════════════════════════════════════════════════════════════
 
-  it('allowedTools=["query_story"] → generate 收到的 tools 仅 query_story（写工具被滤掉）', async () => {
-    // 注册内置工具（含 query_story + write_file + git_commit 等），让 registry 非空以验过滤。
+  it('allowedTools=["recall_story"] → generate 收到的 tools 仅 recall_story（写工具被滤掉）', async () => {
+    // 注册内置工具（含 recall_story + write_file + git_commit 等），让 registry 非空以验过滤。
     const { registerBuiltinTools } = await import('../src/tool/builtin');
     registerBuiltinTools();
 
     const generate = vi.fn<GenerateFn>(async (_msgs, _sys, tools: ToolDefinition[]) => {
-      // 反向约束守门：allowedTools 白名单下只见 query_story，write_file/git_commit 等危险工具被滤掉。
+      // 反向约束守门：allowedTools 白名单下只见 recall_story，write_file/git_commit 等危险工具被滤掉。
       const toolIds = tools.map((t) => t.id);
-      expect(toolIds).toContain('query_story');
+      expect(toolIds).toContain('recall_story');
       expect(toolIds).not.toContain('write_file');
       expect(toolIds).not.toContain('git_commit');
       expect(toolIds).not.toContain('chapter_write');
@@ -129,30 +129,22 @@ describe('WorkflowRuntime.runAgentWithExplicitSystem（Story 4.5 WP3a）', () =>
       parent.id,
       'retrieval-agent',
       { chapterTask: '{}', researchBrief: '{}', ammo: '' },
-      { allowedTools: ['query_story'] },
+      { allowedTools: ['recall_story'] },
     );
 
     expect(generate).toHaveBeenCalledTimes(1);
   });
 
-  // ════════════════════════════════════════════════════════════════════════════
-  // e. allowedTools 缺省 → generate 收到更多工具（query_story + 其他读工具；contrast 证 allowedTools 是收窄层）
-  // ════════════════════════════════════════════════════════════════════════════
-  // 注：runLoop filterToolsForPolicy 会按 session permissionMode（child session 默认 suggest）进一步收窄
-  // （suggest 模式禁 write/dangerous 类）。故「全工具」实际是「suggest 模式允许的工具集」——含 query_story
-  // + read_file + search 等读工具，但不含 write_file。本测试验 contrast：allowedTools 缺省时可见工具
-  // 多于 allowedTools=['query_story'] 时的单一 query_story，证 allowedTools 是 caller 控制的收窄层。
-
-  it('allowedTools 缺省 → generate 收到 query_story + 其他读工具（contrast：多于 allowedTools 收窄后）', async () => {
+  it('allowedTools 缺省 → generate 收到 recall_story + 其他公开只读门面（contrast：多于 allowedTools 收窄后）', async () => {
     const { registerBuiltinTools } = await import('../src/tool/builtin');
     registerBuiltinTools();
 
     const generate = vi.fn<GenerateFn>(async (_msgs, _sys, tools: ToolDefinition[]) => {
       const toolIds = tools.map((t) => t.id);
-      expect(toolIds).toContain('query_story');
-      // contrast：allowedTools=['query_story'] 时仅 query_story；缺省时多出其他读工具（如 read_file / search）。
+      expect(toolIds).toContain('recall_story');
       expect(toolIds.length).toBeGreaterThan(1);
-      expect(toolIds).toContain('read_file');
+      expect(toolIds).toContain('read_chapters');
+      expect(toolIds).toContain('inspect_world');
       return { content: '{"ok":true}', finishReason: 'stop' };
     });
     const runtime = await makeRuntime(generate);
@@ -200,8 +192,8 @@ describe('WorkflowRuntime.runAgentWithExplicitSystem（Story 4.5 WP3a）', () =>
 
     expect(generate).toHaveBeenCalledTimes(1);
     expect(capturedSystem).not.toContain('当前子代理未挂载任何工具');
-    expect(capturedToolIds).toContain('build_world_snapshot');
-    expect(capturedToolIds).toContain('diagnose_impacts');
+    expect(capturedToolIds).toContain('inspect_world');
+    expect(capturedToolIds).toContain('inspect_plot');
     expect(capturedToolIds).not.toContain('outline_update');
     expect(capturedToolIds).not.toContain('scene_graph_update');
     expect(capturedSystem).toContain('暂未挂载，请勿调用它们');

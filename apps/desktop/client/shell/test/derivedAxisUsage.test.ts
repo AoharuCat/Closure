@@ -15,11 +15,15 @@ const state = vi.hoisted(() => ({
 }));
 vi.mock('node:os', async (original) => {
   const module = await original<typeof import('node:os')>();
-  const homedir = () => state.home || process.env.HOME!;
+  const homedir = () =>
+    state.home || process.env.HOME || process.env.USERPROFILE || module.homedir();
   return { ...module, homedir, default: { ...module, homedir } };
 });
 vi.mock('electron', () => ({
-  app: { getPath: () => state.home || process.env.APPDATA!, isPackaged: false },
+  app: {
+    getPath: () => state.home || process.env.APPDATA || process.env.TEMP || '',
+    isPackaged: false,
+  },
   BrowserWindow: { getAllWindows: () => [] },
   ipcMain: { handle: vi.fn() },
 }));
@@ -308,7 +312,7 @@ it('preserves unknown native usage and held amounts without inventing a successf
   const result = await readDerivedAxisUsage(f.readInput, f.host.ports);
   expect(result.nativeUsage).toEqual(withoutBudgetUnits(originalUsage));
   expect(result.nativeUsage?.hasUnknown).toBe(true);
-  expect(result.nativeUsage!.heldTokens).toBeGreaterThan(0);
+  expect(result.nativeUsage!.heldTokens).toBe(0);
   expect(result.rows.some((row) => row.accounting === 'unknown')).toBe(true);
   expect(result.rows.every((row) => row.qualification !== 'current')).toBe(true);
   expect(

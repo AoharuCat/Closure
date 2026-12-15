@@ -33,7 +33,7 @@ guide:
   resourceHelp: "Ouvrez les réglages de ressources pour voir manifeste, conseils matériels, licence, espace disque, téléchargement et reprise. Revenir ici réutilise ces tâches et caches."
   configuredNotice: "« Configuré » indique l'existence d'une connexion enregistrée, sans prouver un appel réussi ni des droits de compte."
   googleNotice: "Abonnements web Antigravity/Studio, facturation Developer API et projet Vertex Cloud sont des canaux distincts. Crédits, solde et expiration restent inconnus sans retour du service ; une clé API ne donne pas accès à l'abonnement web."
-  mineruNotice: "MinerU démarre en mode local. L'API en ligne reste configurable sur tout appareil ; enregistrer une clé ne bascule pas le mode et n'envoie aucun document. Les conseils matériels sont indicatifs."
+  mineruNotice: "MinerU prend en charge le mode local (téléchargement 4.4.6 ou import sous Windows), le serveur HTTP auto-hébergé et l’API cloud officielle. Enregistrer une clé ne change pas de mode ni n’envoie de fichiers, et l’envoi cloud R18 reste désactivé par défaut."
   imageNotice: "Les vecteurs texte-image locaux servent uniquement à la recherche, pas à générer des images. La création et la retouche par référence utilisent la cible et le compte choisis dans le Studio Visuel ; le canal image Codex optionnel reste distinct de l’ancienne rédaction Codex retirée."
   codexNotice: "Concerne uniquement les anciennes configurations de rédaction Codex enregistrées avant mise à niveau : la rédaction Codex générale est retirée mais les connexions et l’historique natif sont conservés ; réaffectez manuellement les rôles dans Rôles des modèles. Le canal image Codex reste indépendant et les nouveaux utilisateurs n’ont rien à configurer."
   migrationNotice: "État de migration indisponible faute de port de lecture connecté. Ce guide n'analyse ni ne renomme de dossiers ; passez par l'ouverture et la reprise de projets."
@@ -151,7 +151,7 @@ guide:
     mineru:
       sectionId: resources
       title: "Analyse documentaire MinerU"
-      body: "MinerU extrait PDF et scans. Recherche gère le mode local (par défaut) ou API en ligne. Enregistrer une clé seule ne change pas le mode ni n'envoie de fichiers."
+      body: "MinerU analyse en profondeur les PDF complexes, tableaux et formules, avec repli automatique sur la couche texte intégrée et l’OCR système s’il n’est pas installé. Configurez le mode local, auto-hébergé ou cloud dans les paramètres Recherche."
       route: "settings:research:doc-parser"
     images:
       sectionId: images
@@ -372,7 +372,7 @@ guide:
         research_3:
           title: "Recherche web & analyse documentaire"
           entry: "Paramètres › Recherche"
-          desc: "Vérifiez vos faits en ligne avant d'écrire et extrayez PDF ou scans localement ou en ligne via MinerU."
+          desc: "Recherchez des références en ligne à la demande et analysez PDF et scans avec MinerU local, auto-hébergé ou cloud."
         research_4:
           title: "Compatibilité SillyTavern & Génération Double Voie"
           entry: "Paramètres › Rôles des modèles"

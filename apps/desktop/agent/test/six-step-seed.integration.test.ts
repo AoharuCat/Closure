@@ -44,7 +44,7 @@ const SEED_ANCHORS = {
   noToolsDuringQuestions: '提问期不碰工具',
   finalAssembly: '终章：汇编与落盘',
   assemblyStep: '把六个答案收拢成一条场景动作',
-  webnovelRedline: '禁止古典文学腔',
+  webnovelRedline: '避免温吞日常和同义换皮',
 } as const;
 
 const SEED_FIELDS = {

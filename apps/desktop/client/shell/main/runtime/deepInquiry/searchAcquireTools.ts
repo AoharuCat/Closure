@@ -433,11 +433,11 @@ const productionSearchAcquireAdapter: InquirySearchAcquireAdapter = {
           ...(input.focus ? { focus: input.focus } : {}),
           jinaFallbackEnabled,
           ...(input.signal ? { signal: input.signal } : {}),
+          ...(input.projectPath ? { projectDir: input.projectPath } : {}),
           allowlist,
         },
         { cache: defaultSearchBoostPageCache, allowlist },
       );
-
       const finalUrl = read.finalUrl || input.url;
       let markdown = read.content.trim();
       let via: string = read.via;

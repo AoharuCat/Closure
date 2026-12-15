@@ -809,7 +809,8 @@ describe('Round 18 P1-2 & P2-1: agentIpc / deconIpc / craftIpc sender binding, s
     fixture.wcDestroyed = false;
     fixture.onRuntimeEvent?.('sess-a', { type: 'delta', data: {} });
     await getHandler('agent:stream-message')(evA, { sessionId: 'sess-a', content: 'hi' });
-    expect(fixture.send).toHaveBeenCalledTimes(2);
+    // 1 onRuntimeEvent delta + 1 streamMessage delta + 1 guaranteed terminal done event
+    expect(fixture.send).toHaveBeenCalledTimes(3);
   });
 });
 

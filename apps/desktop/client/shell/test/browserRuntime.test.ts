@@ -94,7 +94,7 @@ beforeEach(async () => {
         },
       });
     if (url.pathname === '/private')
-      return new Response(null, { status: 302, headers: { location: 'http://127.0.0.1/private' } });
+      return new Response(null, { status: 302, headers: { location: 'ftp://127.0.0.1/private' } });
     return new Response('<h1>Next branch</h1><button>Next button</button>', {
       headers: { 'content-type': 'text/html' },
     });

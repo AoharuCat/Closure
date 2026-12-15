@@ -38,8 +38,8 @@ describe('registerBuiltinTools — Story 6.5 promise_ledger builtins', () => {
         projection: 'actual-progress',
       }),
     ).toEqual({ projection: 'actual-progress' });
-    expect(tool.description).toContain('projection:"actual-progress"');
-    expect(tool.description).toContain('计划 beats 不能作实际发生事实');
+    expect(tool.description).toContain('Internal-only retired legacy read delegate');
+    expect(registry.get('inspect_plot')!.description).toContain('promise');
     expect(() => (tool.parameters as z.ZodType<unknown>).parse({ projection: 'latest' })).toThrow();
   });
 

@@ -86,6 +86,7 @@ export type * from './contracts/local-llama-resources';
 export type * from './contracts/local-embedding';
 export type * from './contracts/local-reranker-resources';
 export type * from './contracts/document-parse';
+export type * from './contracts/mineruResources';
 export type * from './contracts/source-lifecycle-ui';
 export type * from './contracts/source-update-ui';
 export type * from './contracts/source-bound-annotations';

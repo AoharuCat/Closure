@@ -517,6 +517,7 @@ materials:
     mode:
       local: "MinerU local"
       online: "MinerU oficial online"
+      self_hosted: MinerU auto-hospedado (HTTP)
     status:
       pending: "Aguardando"
       running: "Processando"
@@ -542,6 +543,14 @@ materials:
     coverage:
       partial: "Apenas parte das páginas solicitadas foi obtida. Esta não é uma extração completa."
       unknown: "A cobertura de páginas não foi confirmada. Esta não é uma extração completa."
+    startSelfHosted: Enviar para servidor auto-hospedado
+    selfHostedNotice: Envia este PDF para o servidor HTTP MinerU auto-hospedado configurado; nunca envia para mineru.net.
+    stoppedSelfHostedNotice: Espera local encerrada; a tarefa no servidor auto-hospedado pode continuar em execução. Atualizar ou tentar novamente retoma a mesma tarefa.
+    r18UploadConfirmTitle: Confirmar envio de PDF R18 para o MinerU na nuvem
+    r18UploadConfirmMessage: '"{name}" pertence a conteúdo R18 / adulto e o envio global R18 na nuvem está DESLIGADO. Continuar enviará este PDF para servidores de terceiros em mineru.net. Cancele para mantê-lo local ou usar MinerU auto-hospedado.'
+    r18UploadConfirmProceed: Enviar e analisar
+    r18UploadConfirmCancel: Cancelar
+    unavailableReasonNativeOwner: O serviço local de análise ainda não foi iniciado (clique em Iniciar quando pronto ou verifique as configurações)
   library:
     metadataUnavailable: "A biblioteca global está indisponível. Suas edições permanecem neste formulário; verifique a biblioteca antes de salvar."
     importUnavailable: "A biblioteca global está indisponível. Seus dados e resultados permanecem aqui. Verifique a biblioteca antes de importar ou escolha este projeto."

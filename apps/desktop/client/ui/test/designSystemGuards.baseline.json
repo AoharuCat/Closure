@@ -9,9 +9,9 @@
     "tsx-raw-color": 0,
     "tsx-bare-z-index": 0,
     "messagebar-multiline": 97,
-    "no-bare-messagebar": 214,
+    "no-bare-messagebar": 212,
     "no-raw-alert-container": 68,
-    "no-raw-status-container": 169,
+    "no-raw-status-container": 167,
     "no-duplicate-status-keyframes": 8,
     "no-raw-action-button": 205,
     "pill-radius-ratchet": 255
@@ -1660,20 +1660,6 @@
       "file": "features/research-settings/MineruConfigSection.tsx",
       "selector": "<MessageBar>",
       "snippet": "<MessageBar intent=\"error\" layout=\"multiline\" className={styles.probeResultBar} data-testid=\"mineru-self-hosted-probe-result\" data-status=\"e",
-      "count": 1
-    },
-    {
-      "rule": "no-bare-messagebar",
-      "file": "features/research-settings/MineruConfigSection.tsx",
-      "selector": "<MessageBar>",
-      "snippet": "<MessageBar intent=\"info\" layout=\"multiline\" data-testid=\"mineru-linux-guidance\">",
-      "count": 1
-    },
-    {
-      "rule": "no-bare-messagebar",
-      "file": "features/research-settings/MineruConfigSection.tsx",
-      "selector": "<MessageBar>",
-      "snippet": "<MessageBar intent=\"info\" layout=\"multiline\" data-testid=\"mineru-macos-guidance\">",
       "count": 1
     },
     {
@@ -3904,13 +3890,6 @@
     },
     {
       "rule": "no-raw-status-container",
-      "file": "features/agent-panel/WorkbenchMessageReceipts.tsx",
-      "selector": "<span role=\"status\">",
-      "snippet": "<span className=\"workbench-queue-drawer__title\" role=\"status\">",
-      "count": 1
-    },
-    {
-      "rule": "no-raw-status-container",
       "file": "features/agent-panel/WorkbenchRecallPanel.tsx",
       "selector": "<p role=\"status\">",
       "snippet": "<p role=\"status\">",
@@ -4334,13 +4313,6 @@
       "file": "features/research-settings/MineruConfigSection.tsx",
       "selector": "<div role=\"status\">",
       "snippet": "<div className=\"research-tool-title-line\" role=\"status\" data-testid=\"mineru-self-hosted-readiness\" >",
-      "count": 1
-    },
-    {
-      "rule": "no-raw-status-container",
-      "file": "features/research-settings/MineruConfigSection.tsx",
-      "selector": "<div role=\"status\">",
-      "snippet": "<div className=\"research-tool-title-line\" role=\"status\">",
       "count": 1
     },
     {

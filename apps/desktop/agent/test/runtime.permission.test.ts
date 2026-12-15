@@ -106,7 +106,7 @@ describe('runtime permission service', () => {
     expect(runtime.getPendingConfirmation(session.id)).toBeUndefined();
   });
 
-  it('persists discussion permission mode updates for idle sessions and refuses running or non-discussion direct escalation', async () => {
+  it('persists discussion/execution two-tier permission mode updates for idle sessions and refuses running or invalid modes', async () => {
     const { createWorkflowRuntime } = await import('./nativeWorkflowFixture');
     const { evictSession } = await import('../src/agent/session');
     const runtime = createWorkflowRuntime();
@@ -118,8 +118,12 @@ describe('runtime permission service', () => {
 
     expect(runtime.setSessionPermissionMode(session.id, 'discussion')).toBe(true);
     expect(runtime.getSession(session.id)?.permissionMode).toBe('discussion');
-    // Non-discussion direct escalation is refused without host execution grant.
-    expect(runtime.setSessionPermissionMode(session.id, 'execution')).toBe(false);
+    // v0.5.0 two-tier toggle allows ordinary idle sessions to switch between discussion and execution.
+    expect(runtime.setSessionPermissionMode(session.id, 'execution')).toBe(true);
+    expect(runtime.getSession(session.id)?.permissionMode).toBe('execution');
+    expect(runtime.setSessionPermissionMode(session.id, 'discussion')).toBe(true);
+    // Legacy/non-two-tier modes remain rejected by setSessionPermissionMode.
+    expect(runtime.setSessionPermissionMode(session.id, 'auto')).toBe(false);
 
     evictSession(session.id);
     expect(runtime.getSession(session.id, projectPath)?.permissionMode).toBe('discussion');
@@ -138,7 +142,8 @@ describe('runtime permission service', () => {
     let calls = 0;
     const generate = vi.fn(async (_messages, _system, tools) => {
       calls++;
-      expect(tools.map((tool: any) => tool.id)).toContain('read_file');
+      expect(tools.map((tool: any) => tool.id)).toContain('recall_story');
+      expect(tools.map((tool: any) => tool.id)).not.toContain('read_file');
       expect(tools.map((tool: any) => tool.id)).not.toContain('write_file');
       expect(tools.map((tool: any) => tool.id)).not.toContain('chapter_write');
       if (calls === 1) {
@@ -180,7 +185,8 @@ describe('runtime permission service', () => {
 
     const generate = vi.fn(async (_messages, system, tools) => {
       const toolIds = tools.map((tool: any) => tool.id);
-      expect(toolIds).toContain('read_file');
+      expect(toolIds).toContain('recall_story');
+      expect(toolIds).not.toContain('read_file');
       expect(toolIds).not.toContain('rewrite_passage');
       expect(toolIds).not.toContain('outline_update');
       expect(toolIds).not.toContain('write_file');

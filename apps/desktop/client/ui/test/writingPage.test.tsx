@@ -45,6 +45,7 @@ vi.mock('../src/shared/i18n/useI18n', async (importOriginal) => {
 import { WritingPage } from '../src/features/writing/WritingPage';
 import { WorkspaceLayout } from '../src/widgets/layout/WorkspaceLayout';
 import { useAppStore } from '../src/shared/store/appStore';
+import { useEnhancedGenerationRuntimeStore } from '../src/shared/store/enhancedGenerationRuntimeStore';
 
 const CHAPTERS = [
   {
@@ -750,5 +751,65 @@ describe('章行两行布局契约（10-02 真机验收修复 #1：196px 列内�
     });
     rerender(<WritingPage />);
     expect(container.querySelector('[data-testid="writing-reextract-chapter-btn"]')).toBeNull();
+  });
+
+  it('keeps error banner + EmptyState (and active chain) in a single vertical .enhanced-writing-run-stack inside row-flex .writing-phase', async () => {
+    const prevScopes = useEnhancedGenerationRuntimeStore.getState().scopes;
+    (window as any).closureDesktop.chapter.resolveGoals = vi.fn(async () => {
+      throw new Error('runtime-read-failed');
+    });
+    useEnhancedGenerationRuntimeStore.setState({ scopes: {} });
+    try {
+      seedState({ novelChapters: CHAPTERS });
+      const { container, rerender } = render(<WritingPage />);
+
+      const errorBanner = await screen.findByTestId('enhanced-runtime-error');
+      const runPhase = container.querySelector('[data-writing-phase="run"]') as HTMLElement;
+      expect(runPhase).not.toBeNull();
+      // .writing-phase is display:flex (row); it MUST hold exactly one column stack child so
+      // error strips and EmptyState stack vertically instead of 50/50 side-by-side.
+      expect(runPhase.children).toHaveLength(1);
+      const stack = runPhase.firstElementChild as HTMLElement;
+      expect(stack).toHaveClass('enhanced-writing-run-stack');
+      const emptyState = stack.querySelector('.writing-empty');
+      expect(stack.contains(errorBanner)).toBe(true);
+      expect(emptyState).not.toBeNull();
+      expect(
+        errorBanner.compareDocumentPosition(emptyState!) & Node.DOCUMENT_POSITION_FOLLOWING,
+      ).toBeTruthy();
+
+      // Same single-column invariant when an active chain coexists with the error banner.
+      seedState({
+        novelChapters: CHAPTERS,
+        chainRunBySession: {
+          'chain-err': {
+            sessionId: 'chain-err',
+            status: 'running',
+            completedNodes: [],
+            currentNodeId: null,
+            errorNodeId: null,
+            streamNodeId: null,
+            streamRole: null,
+            streamPhase: null,
+            streamText: '',
+            streaming: false,
+            updatedAt: 1,
+          },
+        },
+        chainRunAnchorByProject: { '/proj-1': 'chain-err' },
+        chainTimelineBySession: {
+          'chain-err': { sessionId: 'chain-err', entries: [], updatedAt: 1 },
+        },
+      });
+      rerender(<WritingPage />);
+      expect(runPhase.children).toHaveLength(1);
+      expect(runPhase.firstElementChild).toHaveClass('enhanced-writing-run-stack');
+      expect(
+        runPhase.firstElementChild!.querySelector('[data-testid="enhanced-runtime-error"]'),
+      ).not.toBeNull();
+      expect(runPhase.firstElementChild!.querySelector('.writing-empty')).toBeNull();
+    } finally {
+      useEnhancedGenerationRuntimeStore.setState({ scopes: prevScopes });
+    }
   });
 });

@@ -61,6 +61,7 @@ import {
   isMultimodalMaterialCandidate,
 } from './MaterialMediaEvidenceSection';
 import { materialDistillBadge } from '../craft/craftView';
+import { resolveUiAllowAdult } from '../craft/craftHubNavigation';
 
 const LOCAL_VIDEO_MAX_MB = Math.round(LOCAL_VIDEO_MAX_FILE_BYTES / (1024 * 1024));
 const GLOBAL_PREVIEW_CHUNK_CHARS = 24_000;
@@ -87,6 +88,7 @@ export function MaterialsPage() {
   const resolvedLocale = useAppStore((s) => s.resolvedLocale);
   const { t } = useI18n(resolvedLocale);
   const currentProject = useAppStore((s) => s.currentProject);
+  const projectWritingRulesByPath = useAppStore((s) => s.projectWritingRulesByPath);
   const materialsScope = useAppStore((s) => s.materialsScope);
   const setMaterialsScope = useAppStore((s) => s.setMaterialsScope);
   const materialsList = useAppStore((s) => s.materialsList);
@@ -545,10 +547,6 @@ export function MaterialsPage() {
     setActivePage('craft');
   };
 
-  /**
-   * F8：材料 → 拆书 预填（deconSlice.requestDeconMaterialPrefill——transient 意图 + 开向导），
-   * 页内切换到拆书页。普通「新建拆解」无意图起步归 setDeconWizardOpen 清意图语义。
-   */
   const handleDecon = (row: MaterialSummary) => {
     requestDeconMaterialPrefill({
       materialId: row.materialId,
@@ -607,6 +605,10 @@ export function MaterialsPage() {
   const activeDetailFormat = selectedMaterial?.format ?? detailMatchesActive?.format ?? null;
   const activeDetailName = selectedMaterial?.name ?? detailMatchesActive?.name ?? '';
   const activeDetailStatus = selectedMaterial?.status ?? detailMatchesActive?.status ?? 'ready';
+  const activeDetailAdultRestricted =
+    detailMatchesActive?.ratingScope === 'adult_only' ||
+    (activeDetailScope === 'project' &&
+      resolveUiAllowAdult(currentProject, projectWritingRulesByPath));
 
   const renderMetricText = (key: string, metrics: Record<string, number>) => {
     const tokens: Record<string, string> = {};
@@ -778,8 +780,6 @@ export function MaterialsPage() {
 
         <div className="materials-master-detail">
           <div className="materials-main-col">
-            {/* E10.4 W4：在线导入弹窗（URL 直贴 / 关键词搜索；导入后经既有 material:changed
-                事件面刷新 + 弹窗内终局 belt 重拉）。 */}
             {onlineImportOpen && (
               <OnlineImportDialog
                 globalWritesDisabled={!library.ready}
@@ -918,8 +918,6 @@ export function MaterialsPage() {
               />
             </div>
 
-            {/* 导入进度 + 三档拒收回报（反馈区呈现最近一次成功导入）+ 来源引导（C9——导入刚
-                完成就地选来源可跳过，落库走 update-provenance；ImportSourcePicker 内自判空）。 */}
             {(materialsImporting || materialsImportFeedback !== null) && (
               <div className="materials-importfeedback" data-materials-import-feedback="true">
                 {materialsImporting && materialsImportProgress !== null && (
@@ -1013,8 +1011,6 @@ export function MaterialsPage() {
               className="materials-listwrap"
               stateKey={`${materialsScope}:${listStateKey}`}
             >
-              {/* W7b：三态改用共享 PanelEmpty / PanelLoading / PanelError（data-materials-empty 锚保留）。
-                  星芒只给「真正的空库」；未开项目是提示态，不加装饰。 */}
               {materialsListError !== null && !projectLaneDead && (
                 <PanelError
                   className="materials-state"
@@ -1174,6 +1170,7 @@ export function MaterialsPage() {
                 }
                 materialName={activeDetailName}
                 writesDisabled={globalWritesBlocked || activeDetailStatus === 'delete-pending'}
+                isAdultRestricted={activeDetailAdultRestricted}
                 onOpenSettings={() => openSettingsSection('research', 'doc-parser')}
                 t={t}
               />

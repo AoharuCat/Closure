@@ -93,12 +93,10 @@ describe('Story 8.7 S9 — 实体与出场账能力句 + 出场账对拍信号�
     // 不注册 query_mentions——能力句是静态注入，与信号段数据态无关。
     await runTurn((system) => {
       const seg = capabilityOnly(system);
-      expect(seg).toContain('实体与出场账可翻');
-      expect(seg).toContain('recall_story(mode="catalog")');
-      expect(seg).toContain('recall_story(mode="mentions")');
+      expect(seg).toContain('实体目录与出场账随时翻');
+      expect(seg).toContain('recall_story(mode="catalog"|"mentions")');
       expect(seg).not.toContain('catalog_entries');
       expect(seg).not.toContain('query_mentions');
-      expect(seg).toContain('先翻账再动笔');
     });
   });
 
@@ -166,7 +164,7 @@ describe('Story 8.7 S9 — 实体与出场账能力句 + 出场账对拍信号�
       expect(note?.content).not.toContain('出场账对拍信号');
       expect(note?.content).not.toContain('出场账对拍信号：暂不可用');
       // 静态能力句不受影响（另一段，无条件注入——CR-D1 拆分后进 system 恒定区）。
-      expect(capabilityOnly(_system)).toContain('实体与出场账可翻');
+      expect(capabilityOnly(_system)).toContain('实体目录与出场账随时翻');
     });
   });
 

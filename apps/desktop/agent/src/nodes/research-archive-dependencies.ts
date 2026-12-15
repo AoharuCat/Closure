@@ -170,26 +170,20 @@ export function isUnqualifiedArchiveSourceCall(
   readContext?: { h?: { kind?: string } },
 ): boolean {
   const parsed = parseArchiveParamsRecord(params);
-  if (
-    toolId === 'scene_graph_read' &&
-    (parsed?.authorPlans === true || parsed?.planPreview !== undefined)
-  ) {
-    return true;
-  }
+  const hasPlan = (rec?: Record<string, unknown>) =>
+    rec?.authorPlans === true || rec?.planPreview !== undefined;
+  if (toolId === 'scene_graph_read' && hasPlan(parsed)) return true;
   if (toolId === 'inspect_plot') {
-    if (parsed?.authorPlans === true || parsed?.planPreview !== undefined) return true;
+    if (hasPlan(parsed) || hasPlan(parseArchiveParamsRecord(parsed?.params))) return true;
     const mode = typeof parsed?.mode === 'string' ? parsed.mode : 'scene_graph';
-    if (mode === 'scene_graph' || mode === 'outline' || mode === 'bundle') {
-      return readContext?.h?.kind !== 'chapter-bounded';
-    }
-    return false;
+    return (
+      (mode === 'scene_graph' || mode === 'outline' || mode === 'bundle') &&
+      readContext?.h?.kind !== 'chapter-bounded'
+    );
   }
   if (toolId === 'read_chapters') {
     const mode = typeof parsed?.mode === 'string' ? parsed.mode : 'full_text';
-    if (mode !== 'summaries') {
-      return readContext?.h?.kind !== 'chapter-bounded';
-    }
-    return false;
+    return mode !== 'summaries' && readContext?.h?.kind !== 'chapter-bounded';
   }
   if (
     (toolId.startsWith('atlas_') || toolId === 'inspect_atlas') &&

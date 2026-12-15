@@ -29,6 +29,8 @@ vi.mock('../main/ipc/modelGatewayIpc', () => ({
   },
   handleGenerateText: vi.fn(),
   handleGenerateTextStream: vi.fn(),
+  isEnhancedSafetyRefusalSignal: () => false,
+  resolveEnhancedSafetyFallbackModelRef: vi.fn(),
 }));
 
 import { CircuitOpenError } from '@closure/model-protocols';

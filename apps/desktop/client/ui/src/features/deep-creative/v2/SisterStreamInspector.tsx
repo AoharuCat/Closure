@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import type {
   InquiryConsultationView,
@@ -7,7 +7,7 @@ import type {
   SteerIntentKind,
 } from '@closure/shared-contracts';
 import { useAppStore } from '../../../shared/store/appStore';
-import { sisterStreamKey } from '../../../shared/store/deepInquirySlice';
+import { sisterStreamKey, type DeepInquiryCardDraft } from '../../../shared/store/deepInquirySlice';
 import { useI18n } from '../../../shared/i18n/useI18n';
 import {
   Badge,
@@ -16,10 +16,12 @@ import {
   FluentIcon,
   Input,
   Select,
+  Spinner,
   Tab,
   TabList,
   Tooltip,
 } from '../../../shared/components/fluent';
+import { FieldError, InlineNotice } from '../../../shared/components/feedback';
 import { ContentTransition } from '../../../shared/components/motion';
 import { renderAgentMessageMarkdown } from '../../../shared/utils/markdown';
 import {
@@ -31,10 +33,19 @@ import {
   formatCardPersonaName,
   formatInquiryErrorDisplay,
   isTerminalCardStatus,
-  stripInquiryCardTrailingJson,
-  stripSisterToolCallTags,
 } from './inquiryStatusFormat';
-import { receiptLabelKey, STEER_INTENTS } from './deepInquiryUiHelpers';
+import {
+  DI_CARD_ERROR_ACTIONS_STYLE,
+  DI_CARD_ERROR_BODY_STYLE,
+  DI_WRAP_TEXT_STYLE,
+  isRetryableErrorCard,
+  receiptLabelKey,
+  resolveInspectorCardSelection,
+  resolveNextInspectorIds,
+  resolveSisterCardBody,
+  sisterTabStatusModifier,
+  STEER_INTENTS,
+} from './deepInquiryUiHelpers';
 
 export interface SisterStreamInspectorProps {
   runId: string;
@@ -62,20 +73,16 @@ function SingleCardPane({
   steerReceipts,
   onLocateInTree,
 }: SingleCardPaneProps) {
-  const {
-    resolvedLocale,
-    liveDelta,
-    cardDraft,
-    diSendSteer,
-    diRefreshCurrentRun,
-    diConsultCard,
-    diPromoteConsultation,
-    diPatchCardDraft,
-  } = useAppStore(
+  const store = useAppStore(
     useShallow((s) => ({
       resolvedLocale: s.resolvedLocale,
       liveDelta: s.diStreamingByCard[sisterStreamKey(runId, card.cardId)],
       cardDraft: s.diCardDraftByKey[sisterStreamKey(runId, card.cardId)],
+      isCardRetrying: Boolean(
+        s.diRetryingCardKeys[sisterStreamKey(runId, card.cardId)] ||
+          s.diRetryingCardKeys[sisterStreamKey(runId, '*')],
+      ),
+      diControlRun: s.diControlRun,
       diSendSteer: s.diSendSteer,
       diRefreshCurrentRun: s.diRefreshCurrentRun,
       diConsultCard: s.diConsultCard,
@@ -83,42 +90,35 @@ function SingleCardPane({
       diPatchCardDraft: s.diPatchCardDraft,
     })),
   );
-  const { t } = useI18n(resolvedLocale);
-
-  const steerText = cardDraft?.steerText ?? '';
-  const steerIntent: SteerIntentKind = cardDraft?.steerIntent ?? 'follow_up';
-  const consultText = cardDraft?.consultText ?? '';
-  const setSteerText = (v: string) => diPatchCardDraft(runId, card.cardId, { steerText: v });
-  const setSteerIntent = (v: SteerIntentKind) =>
-    diPatchCardDraft(runId, card.cardId, { steerIntent: v });
-  const setConsultText = (v: string) => diPatchCardDraft(runId, card.cardId, { consultText: v });
+  const { t } = useI18n(store.resolvedLocale);
+  const steerText = store.cardDraft?.steerText ?? '';
+  const steerIntent: SteerIntentKind = store.cardDraft?.steerIntent ?? 'follow_up';
+  const consultText = store.cardDraft?.consultText ?? '';
+  const patchDraft = (p: Partial<DeepInquiryCardDraft>) =>
+    store.diPatchCardDraft(runId, card.cardId, p);
   const [steerSubmitting, setSteerSubmitting] = useState(false);
   const [steerRejectedNotice, setSteerRejectedNotice] = useState<string | null>(null);
-  useEffect(() => {
-    setSteerRejectedNotice(null);
-  }, [runId, card.cardId]);
-
+  const [retryCardError, setRetryCardError] = useState<string | null>(null);
   const [consultSubmitting, setConsultSubmitting] = useState(false);
   const [promotingId, setPromotingId] = useState<string | null>(null);
+  useEffect(() => {
+    setSteerRejectedNotice(null);
+    setRetryCardError(null);
+  }, [runId, card.cardId]);
 
-  const fallbackBody = card.sealedBodyMarkdown || card.streamingText || card.summaryExcerpt || '';
-  const rawBody = card.status !== 'completed' && liveDelta !== undefined ? liveDelta : fallbackBody;
-  const combinedBody = useMemo(() => {
-    const cleaned = stripInquiryCardTrailingJson(stripSisterToolCallTags(rawBody));
-    return cleaned || (card.summaryExcerpt ? stripSisterToolCallTags(card.summaryExcerpt) : '');
-  }, [rawBody, card.summaryExcerpt]);
+  const combinedBody = useMemo(
+    () => resolveSisterCardBody(card, store.liveDelta),
+    [card, store.liveDelta],
+  );
   const bodyHtml = useMemo(
     () => (combinedBody ? renderAgentMessageMarkdown(combinedBody) : ''),
     [combinedBody],
   );
   const aggregatedToolTraces = useMemo(
     () =>
-      card.toolTraceSummary && card.toolTraceSummary.length > 0
-        ? aggregateInquiryToolTraces(card.toolTraceSummary, t)
-        : [],
+      card.toolTraceSummary?.length ? aggregateInquiryToolTraces(card.toolTraceSummary, t) : [],
     [card.toolTraceSummary, t],
   );
-
   const cardConsultations = useMemo(
     () => consultations.filter((c) => c.cardId === card.cardId),
     [consultations, card.cardId],
@@ -127,22 +127,37 @@ function SingleCardPane({
     () => steerReceipts.filter((r) => !r.targetCardId || r.targetCardId === card.cardId),
     [steerReceipts, card.cardId],
   );
-
   const steerModes = useMemo(
     () => STEER_INTENTS.map((item) => ({ value: item.value, label: t(item.labelKey) })),
     [t],
   );
 
-  const isTerminal = isTerminalCardStatus(card.status);
   const isRetrying = card.status === 'retrying';
   const isError = card.status === 'error';
+  const canRetryCard = isRetryableErrorCard(card);
   const isCompleted = card.status === 'completed';
-  const isSteerable = !isTerminal;
+  const isSteerable = !isTerminalCardStatus(card.status);
   const retryRemainingSeconds = useRetryCountdownSeconds(
     isRetrying ? card.retryState?.nextRetryAt : null,
   );
-  const personaDisplayName = formatCardPersonaName(card.sisterPersona);
   const friendlyErrorText = isError ? formatInquiryErrorDisplay(card.errorReason, t) : null;
+  const interruptedNoticeText =
+    card.status === 'interrupted' && card.errorReason?.trim()
+      ? formatInquiryErrorDisplay(card.errorReason, t)
+      : null;
+
+  const handleRetryCard = async () => {
+    if (!canRetryCard || store.isCardRetrying) return;
+    setRetryCardError(null);
+    const res = await store.diControlRun({ runId, action: 'retry-card', cardId: card.cardId });
+    if (!res?.ok && useAppStore.getState().diCurrentRunId === runId) {
+      setRetryCardError(
+        t('deepCreative.v2.sisters.retryCardFailed', {
+          reason: formatInquiryErrorDisplay(res?.error, t),
+        }),
+      );
+    }
+  };
 
   const handleSteerSubmit = async (msg: string) => {
     const trimmed = msg.trim();
@@ -150,21 +165,18 @@ function SingleCardPane({
     setSteerSubmitting(true);
     setSteerRejectedNotice(null);
     try {
-      const res = await diSendSteer({
+      const res = await store.diSendSteer({
         runId,
         targetCardId: card.cardId,
         targetNodeId: card.nodeId,
         intent: steerIntent,
         message: trimmed,
       });
-      if (res?.ok) {
-        setSteerText('');
-      } else if (res?.errorCode === 'card-already-terminated') {
+      if (res?.ok) patchDraft({ steerText: '' });
+      else if (res?.errorCode === 'card-already-terminated') {
         setSteerRejectedNotice(t('deepCreative.v2.sisters.steerDisabledStopped'));
-        void diRefreshCurrentRun();
-      } else if (res?.error) {
-        setSteerRejectedNotice(formatInquiryErrorDisplay(res.error, t));
-      }
+        void store.diRefreshCurrentRun();
+      } else if (res?.error) setSteerRejectedNotice(formatInquiryErrorDisplay(res.error, t));
     } finally {
       setSteerSubmitting(false);
     }
@@ -175,12 +187,8 @@ function SingleCardPane({
     if (!trimmed || consultSubmitting) return;
     setConsultSubmitting(true);
     try {
-      const res = await diConsultCard({
-        runId,
-        cardId: card.cardId,
-        question: trimmed,
-      });
-      if (res?.ok) setConsultText('');
+      const res = await store.diConsultCard({ runId, cardId: card.cardId, question: trimmed });
+      if (res?.ok) patchDraft({ consultText: '' });
     } finally {
       setConsultSubmitting(false);
     }
@@ -190,7 +198,7 @@ function SingleCardPane({
     if (promotingId) return;
     setPromotingId(consultationId);
     try {
-      await diPromoteConsultation({ runId, consultationId });
+      await store.diPromoteConsultation({ runId, consultationId });
     } finally {
       setPromotingId(null);
     }
@@ -206,7 +214,9 @@ function SingleCardPane({
     >
       <header className="di-sister-pane__head">
         <div className="di-sister-pane__identity">
-          <strong className="di-sister-pane__persona">{personaDisplayName}</strong>
+          <strong className="di-sister-pane__persona">
+            {formatCardPersonaName(card.sisterPersona)}
+          </strong>
           {isRetrying && (
             <Badge appearance="tint" color="warning" size="small" shape="rounded">
               {t('deepCreative.cardStatus.retrying')}
@@ -295,8 +305,40 @@ function SingleCardPane({
       {isError && friendlyErrorText && (
         <div className="di-card-error-box" role="alert" data-testid="di-card-error-box">
           <FluentIcon name="warning" />
-          <span>{friendlyErrorText}</span>
+          <div style={DI_CARD_ERROR_BODY_STYLE}>
+            <span style={DI_WRAP_TEXT_STYLE}>{friendlyErrorText}</span>
+            {canRetryCard && (
+              <div style={DI_CARD_ERROR_ACTIONS_STYLE}>
+                <Button
+                  size="small"
+                  appearance="secondary"
+                  icon={
+                    store.isCardRetrying ? (
+                      <Spinner size="extra-tiny" />
+                    ) : (
+                      <FluentIcon name="refresh" />
+                    )
+                  }
+                  disabled={store.isCardRetrying}
+                  data-testid="di-retry-card-btn"
+                  onClick={() => void handleRetryCard()}
+                >
+                  {store.isCardRetrying
+                    ? t('deepCreative.v2.sisters.retryingCardBtn')
+                    : t('deepCreative.v2.sisters.retryCardBtn')}
+                </Button>
+              </div>
+            )}
+          </div>
         </div>
+      )}
+      {retryCardError && (
+        <FieldError data-testid="di-retry-card-error">{retryCardError}</FieldError>
+      )}
+      {interruptedNoticeText && (
+        <InlineNotice intent="info" animated={false} data-testid="di-card-interrupted-notice">
+          {interruptedNoticeText}
+        </InlineNotice>
       )}
 
       {bodyHtml ? (
@@ -304,7 +346,7 @@ function SingleCardPane({
           className="di-sister-pane__stream agent-msg-md"
           dangerouslySetInnerHTML={{ __html: bodyHtml }}
         />
-      ) : !isError ? (
+      ) : !isError && !interruptedNoticeText ? (
         <p className="di-empty-hint">{t('deepCreative.cardStatus.' + card.status)}</p>
       ) : null}
 
@@ -345,7 +387,7 @@ function SingleCardPane({
           )}
           <Composer
             value={steerText}
-            onChange={setSteerText}
+            onChange={(v) => patchDraft({ steerText: v })}
             onSubmit={(val) => void handleSteerSubmit(val)}
             label={t('deepCreative.v2.sisters.steerLabel')}
             placeholder={t('deepCreative.v2.sisters.steerPlaceholder')}
@@ -353,7 +395,7 @@ function SingleCardPane({
             modeLabel={t('deepCreative.v2.sisters.steerLabel')}
             mode={steerIntent}
             modes={steerModes}
-            onModeChange={(val) => setSteerIntent(val as SteerIntentKind)}
+            onModeChange={(val) => patchDraft({ steerIntent: val as SteerIntentKind })}
             submitting={steerSubmitting}
             context={
               <div className="di-pill-row">
@@ -364,7 +406,7 @@ function SingleCardPane({
                     className={`di-pill-btn${steerIntent === intent.value ? ' is-active' : ''}`}
                     aria-pressed={steerIntent === intent.value}
                     data-steer-intent={intent.value}
-                    onClick={() => setSteerIntent(intent.value)}
+                    onClick={() => patchDraft({ steerIntent: intent.value })}
                   >
                     {t(intent.labelKey)}
                   </button>
@@ -422,7 +464,7 @@ function SingleCardPane({
           <div className="di-consult-input-row">
             <Input
               value={consultText}
-              onChange={(_, d) => setConsultText(d.value)}
+              onChange={(_, d) => patchDraft({ consultText: d.value })}
               placeholder={t('deepCreative.v2.sisters.consultPlaceholder')}
               onKeyDown={(e) => {
                 if (e.key === 'Enter' && !e.shiftKey) {
@@ -450,79 +492,56 @@ function SingleCardPane({
   );
 }
 
-export function SisterStreamInspector({
-  runId,
-  cards,
-  consultations,
-  steerReceipts,
-  filterNodeId,
-  filterCardIds,
-  nodeFilterFallbackNotice,
-  focusedCardId,
-}: SisterStreamInspectorProps) {
-  const { resolvedLocale, setActivePage } = useAppStore(
-    useShallow((s) => ({
-      resolvedLocale: s.resolvedLocale,
-      setActivePage: s.setActivePage,
-    })),
-  );
+export function SisterStreamInspector(props: SisterStreamInspectorProps) {
+  const { runId, cards, consultations, steerReceipts, focusedCardId } = props;
+  const resolvedLocale = useAppStore((s) => s.resolvedLocale);
+  const setActivePage = useAppStore((s) => s.setActivePage);
   const { t } = useI18n(resolvedLocale);
-
-  const filteredCards = useMemo(() => {
-    if (!filterNodeId) return cards;
-    const idSet = filterCardIds && filterCardIds.length > 0 ? new Set(filterCardIds) : null;
-    return cards.filter((c) => c.nodeId === filterNodeId || (idSet ? idSet.has(c.cardId) : false));
-  }, [cards, filterNodeId, filterCardIds]);
-  const isNodeFallback = Boolean(
-    cards.length > 0 && (nodeFilterFallbackNotice || (filterNodeId && filteredCards.length === 0)),
-  );
-  const displayCards = filteredCards.length > 0 ? filteredCards : cards;
-
   const [splitMode, setSplitMode] = useState<'single' | 'two-up'>('single');
   const [primaryId, setPrimaryId] = useState<string | null>(
-    focusedCardId ?? displayCards[0]?.cardId ?? null,
+    focusedCardId ?? cards[0]?.cardId ?? null,
   );
-  const [secondaryId, setSecondaryId] = useState<string | null>(displayCards[1]?.cardId ?? null);
+  const [secondaryId, setSecondaryId] = useState<string | null>(cards[1]?.cardId ?? null);
   const [appliedFocusId, setAppliedFocusId] = useState<string | null>(focusedCardId ?? null);
+  const tabToolbarRef = useRef<HTMLDivElement | null>(null);
+  const { displayCards, isNodeFallback, primaryCard, secondaryCard } = useMemo(
+    () => resolveInspectorCardSelection(props, primaryId, secondaryId),
+    [props, primaryId, secondaryId],
+  );
 
   useEffect(() => {
     if (!focusedCardId) {
       if (appliedFocusId !== null) setAppliedFocusId(null);
-      return;
-    }
-    if (focusedCardId !== appliedFocusId && displayCards.some((c) => c.cardId === focusedCardId)) {
+    } else if (
+      focusedCardId !== appliedFocusId &&
+      displayCards.some((c) => c.cardId === focusedCardId)
+    ) {
       setAppliedFocusId(focusedCardId);
       setPrimaryId(focusedCardId);
     }
   }, [focusedCardId, appliedFocusId, displayCards]);
 
   useEffect(() => {
-    if (displayCards.length === 0) {
-      setPrimaryId(null);
-      setSecondaryId(null);
-      return;
-    }
-    if (!primaryId || !displayCards.some((c) => c.cardId === primaryId)) {
-      setPrimaryId(displayCards[0].cardId);
-    }
-    if (!secondaryId || !displayCards.some((c) => c.cardId === secondaryId)) {
-      const alt = displayCards.find((c) => c.cardId !== (primaryId ?? displayCards[0].cardId));
-      setSecondaryId(alt?.cardId ?? displayCards[0].cardId);
-    }
+    const next = resolveNextInspectorIds(displayCards, primaryId, secondaryId);
+    if (next.primaryId !== primaryId) setPrimaryId(next.primaryId);
+    if (next.secondaryId !== secondaryId) setSecondaryId(next.secondaryId);
   }, [displayCards, primaryId, secondaryId]);
 
-  if (displayCards.length === 0) {
+  useEffect(() => {
+    tabToolbarRef.current
+      ?.querySelector<HTMLElement>('.di-sister-tab.is-active')
+      ?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
+  }, [primaryCard?.cardId]);
+
+  if (!primaryCard) {
     return <p className="di-empty-hint">{t('deepCreative.v2.sisters.emptyCards')}</p>;
   }
 
-  const primaryCard = displayCards.find((c) => c.cardId === primaryId) ?? displayCards[0];
-  const secondaryCard =
-    displayCards.find((c) => c.cardId === secondaryId && c.cardId !== primaryCard.cardId) ??
-    displayCards.find((c) => c.cardId !== primaryCard.cardId) ??
-    null;
-
-  const handleLocateInTree = () => {
-    setActivePage('writing');
+  const paneProps = {
+    runId,
+    consultations,
+    steerReceipts,
+    onLocateInTree: () => setActivePage('writing'),
   };
 
   return (
@@ -537,7 +556,7 @@ export function SisterStreamInspector({
           <span>{t('deepCreative.v2.sisters.nodeNoCardsFallback')}</span>
         </div>
       )}
-      <div className="di-sisters-toolbar">
+      <div className="di-sisters-toolbar" ref={tabToolbarRef}>
         <TabList
           size="small"
           appearance="subtle"
@@ -546,24 +565,15 @@ export function SisterStreamInspector({
           selectedValue={primaryCard.cardId}
           onTabSelect={(_, data) => setPrimaryId(String(data.value))}
         >
-          {displayCards.map((card) => {
-            const active = card.cardId === primaryCard.cardId;
-            const statusMod =
-              card.status === 'error'
-                ? ' di-sister-tab--error'
-                : card.status === 'retrying'
-                  ? ' di-sister-tab--retrying'
-                  : '';
-            return (
-              <Tab
-                key={card.cardId}
-                value={card.cardId}
-                className={`di-sister-tab${active ? ' is-active' : ''}${statusMod}`}
-              >
-                {formatCardPersonaName(card.sisterPersona)}
-              </Tab>
-            );
-          })}
+          {displayCards.map((card) => (
+            <Tab
+              key={card.cardId}
+              value={card.cardId}
+              className={`di-sister-tab${card.cardId === primaryCard.cardId ? ' is-active' : ''}${sisterTabStatusModifier(card.status)}`}
+            >
+              {formatCardPersonaName(card.sisterPersona)}
+            </Tab>
+          ))}
         </TabList>
 
         {displayCards.length > 1 && (
@@ -609,22 +619,12 @@ export function SisterStreamInspector({
         distance={0}
         className={`di-sister-split${splitMode === 'two-up' && secondaryCard ? ' di-sister-split--two-up' : ''}`}
       >
-        <SingleCardPane
-          key={`${runId}:${primaryCard.cardId}`}
-          runId={runId}
-          card={primaryCard}
-          consultations={consultations}
-          steerReceipts={steerReceipts}
-          onLocateInTree={handleLocateInTree}
-        />
+        <SingleCardPane key={`${runId}:${primaryCard.cardId}`} card={primaryCard} {...paneProps} />
         {splitMode === 'two-up' && secondaryCard && (
           <SingleCardPane
             key={`${runId}:${secondaryCard.cardId}`}
-            runId={runId}
             card={secondaryCard}
-            consultations={consultations}
-            steerReceipts={steerReceipts}
-            onLocateInTree={handleLocateInTree}
+            {...paneProps}
           />
         )}
       </ContentTransition>

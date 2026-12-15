@@ -357,19 +357,19 @@ it('legacy adoption retains and refuses execution facts outside the original cor
   await owner.closeForMaintenance();
   mutateDb(owner.dbPath, (db) => {
     db.exec('DELETE FROM closure_pi_native_owner_binding');
-    db.prepare(`INSERT INTO closure_research_runs(research_run_id,project_path,status,cancel_generation,owner_epoch,budgets_json,budget_lineage_json,created_at_ms,updated_at_ms)
-      VALUES('retained-unknown',?,'waiting-reconciliation',0,1,'{}','{}',1,1)`).run(
-      roots.materialsRoot,
-    );
+    db.prepare(
+      `INSERT INTO closure_pi_session_map(project_path,map_kind,business_id,conversation_id,created_at_ms)
+      VALUES(?,'session','retained-unknown','1',1)`,
+    ).run(roots.materialsRoot);
   });
   expect(() =>
     captureGlobalMaterialLegacyAdoptionQualification(mainFrame().event, { roots }),
   ).toThrow('adoption-not-inert');
   expect(
     readDb(owner.dbPath, (db) =>
-      db.prepare('SELECT research_run_id,status FROM closure_research_runs').all(),
+      db.prepare('SELECT business_id,conversation_id FROM closure_pi_session_map').all(),
     ),
-  ).toEqual([{ research_run_id: 'retained-unknown', status: 'waiting-reconciliation' }]);
+  ).toEqual([{ business_id: 'retained-unknown', conversation_id: '1' }]);
 });
 
 it('the real project adapter preserves a legacy project authority without regranting it or accepting a foreign work scope', async () => {

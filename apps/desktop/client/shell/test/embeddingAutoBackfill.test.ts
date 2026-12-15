@@ -137,9 +137,16 @@ describe('KB index non-blocking rebuild & background auto-backfill', () => {
     registerClosureCraftIpc();
     const call = mocks.handle.mock.calls.find(([ch]) => ch === 'closure:rebuild-craft-kb');
     expect(call).toBeTruthy();
-    const handler = call![1] as () => Promise<{ ok: boolean; reindexed?: number; error?: string }>;
+    const mainFrame = { isDestroyed: () => false };
+    const mainEvent = {
+      sender: { id: 1, mainFrame, isDestroyed: () => false },
+      senderFrame: mainFrame,
+    };
+    const handler = call![1] as (
+      event: unknown,
+    ) => Promise<{ ok: boolean; reindexed?: number; error?: string }>;
 
-    const result = await handler();
+    const result = await handler(mainEvent);
     expect(result).toEqual({ ok: true, reindexed: 0, dimChanged: false, newDim: 768 });
     // Sweep gate is acquired synchronously before IPC returns; heavy rebuild has NOT started yet.
     expect(isEmbeddingSweepInflight()).toBe(true);
@@ -152,7 +159,7 @@ describe('KB index non-blocking rebuild & background auto-backfill', () => {
     expect(isEmbeddingSweepInflight()).toBe(true);
 
     // Concurrent click coalesces without spawning a second rebuild.
-    const dup = await handler();
+    const dup = await handler(mainEvent);
     expect(dup).toEqual({ ok: true, reindexed: 0, dimChanged: false, newDim: 768 });
     expect(mocks.reindexAllCraft).toHaveBeenCalledTimes(1);
 
@@ -164,10 +171,15 @@ describe('KB index non-blocking rebuild & background auto-backfill', () => {
   it('closure:rebuild-craft-kb returns no-embedding-model without starting sweep when provider is unavailable', async () => {
     mocks.vectorIntegrationAvailable.mockReturnValue(false);
     registerClosureCraftIpc();
+    const mainFrame = { isDestroyed: () => false };
+    const mainEvent = {
+      sender: { id: 1, mainFrame, isDestroyed: () => false },
+      senderFrame: mainFrame,
+    };
     const handler = mocks.handle.mock.calls.find(
       ([ch]) => ch === 'closure:rebuild-craft-kb',
-    )![1] as () => Promise<unknown>;
-    expect(await handler()).toEqual({ ok: false, error: 'no-embedding-model' });
+    )![1] as (event: unknown) => Promise<unknown>;
+    expect(await handler(mainEvent)).toEqual({ ok: false, error: 'no-embedding-model' });
     expect(isEmbeddingSweepInflight()).toBe(false);
     expect(mocks.reindexAllCraft).not.toHaveBeenCalled();
   });

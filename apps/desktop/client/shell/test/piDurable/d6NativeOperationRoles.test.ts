@@ -849,7 +849,7 @@ describe('read-only native operation usage projection', () => {
     expect(businessTotal).toBe(30);
     expect(f.calls).toHaveLength(3);
   });
-  it('reports unknown usage and the retained full hold explicitly', async () => {
+  it('reports unknown usage and terminal non-held reservation explicitly', async () => {
     const f = await fixture('usage-unknown', { unknownRoot: true });
     const original = await f.start();
     const projection = await f.host.ports.readNativeOperationUsage!({
@@ -859,9 +859,13 @@ describe('read-only native operation usage projection', () => {
       complete: true,
       totalTokens: 0,
       calls: 1,
-      heldTokens: 512,
+      heldTokens: 0,
       hasUnknown: true,
       estimated: true,
+    });
+    expect(projection.byCallKey[0].attempts[0]).toMatchObject({
+      reservedTokens: 512,
+      heldTokens: 0,
     });
     expect(projection.byCallKey[0].attempts[0].tokens).toBeUndefined();
     expect(projection.byCallKey[0].attempts[0].usage).toBeUndefined();

@@ -98,8 +98,13 @@ describe('actual chapter result presentation', () => {
         },
       ],
     } as AgentMessage;
-    render(<AgentMessages messages={[message]} loading={false} error={null} />);
+    const { container } = render(
+      <AgentMessages messages={[message]} loading={false} error={null} />,
+    );
+    const traceHeader = container.querySelector('.agent-trace-summary-header');
+    if (traceHeader) fireEvent.click(traceHeader);
     expect(screen.getByText('未写入正文')).toBeTruthy();
+    fireEvent.click(screen.getByText('未写入正文'));
     expect(screen.getByText('完整的创作问题与原文。')).toBeTruthy();
   });
 

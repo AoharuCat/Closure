@@ -239,11 +239,27 @@ describe('macOS shortcut system, traffic-light chrome & 10-locale parameterizati
     expect(isZoomWheelMod({ ctrlKey: false, metaKey: true })).toBe(true);
     expect(isZoomWheelMod({ ctrlKey: false, metaKey: false })).toBe(false);
 
-    // macOS Option dead-key/symbol outputs still match by event.code
+    // macOS Option dead-key/symbol outputs, Cyrillic & IME fall back to physical event.code
     expect(matchesKeyCode({ key: '®', code: 'KeyR' }, 'R')).toBe(true);
     expect(matchesKeyCode({ key: 'ƒ', code: 'KeyF' }, 'F')).toBe(true);
+    expect(matchesKeyCode({ key: 'Dead', code: 'KeyE' }, 'E')).toBe(true);
+    expect(matchesKeyCode({ key: 'я', code: 'KeyZ' }, 'Z')).toBe(true);
+    expect(matchesKeyCode({ key: 'а', code: 'KeyF' }, 'F')).toBe(true);
+    expect(matchesKeyCode({ key: 'Process', code: 'KeyS' }, 'S')).toBe(true);
     expect(matchesKeyCode({ key: 'F', code: '' }, 'f')).toBe(true);
     expect(matchesKeyCode({ key: 'x', code: 'KeyX' }, 'F')).toBe(false);
+
+    // Non-QWERTY Latin layouts honor printed ASCII letter e.key (never misfiring via physical e.code)
+    // German QWERTZ (de-DE): printed Z sits on physical KeyY, printed Y sits on physical KeyZ
+    expect(matchesKeyCode({ key: 'z', code: 'KeyY' }, 'Z')).toBe(true);
+    expect(matchesKeyCode({ key: 'z', code: 'KeyY' }, 'Y')).toBe(false);
+    expect(matchesKeyCode({ key: 'y', code: 'KeyZ' }, 'Y')).toBe(true);
+    expect(matchesKeyCode({ key: 'y', code: 'KeyZ' }, 'Z')).toBe(false);
+    // French AZERTY (fr-FR): printed Z sits on physical KeyW, printed W sits on physical KeyZ
+    expect(matchesKeyCode({ key: 'z', code: 'KeyW' }, 'Z')).toBe(true);
+    expect(matchesKeyCode({ key: 'z', code: 'KeyW' }, 'W')).toBe(false);
+    expect(matchesKeyCode({ key: 'w', code: 'KeyZ' }, 'W')).toBe(true);
+    expect(matchesKeyCode({ key: 'w', code: 'KeyZ' }, 'Z')).toBe(false);
 
     // Find & Replace on darwin: Cmd+F and Option+Cmd+F (not Cmd+H!)
     expect(
@@ -605,15 +621,28 @@ describe('macOS shortcut system, traffic-light chrome & 10-locale parameterizati
     const onReopen = vi.fn();
     const onNextTab = vi.fn();
     const onPrevTab = vi.fn();
+    const onCloseTab = vi.fn();
+    const onUndo = vi.fn();
 
     renderHook(() =>
       useGlobalShortcuts({
         s: onSave,
+        w: onCloseTab,
+        z: onUndo,
         'Shift+t': onReopen,
         tab: onNextTab,
         'Shift+tab': onPrevTab,
       }),
     );
+
+    // French AZERTY Cmd+Z (key: 'z', code: 'KeyW') fires Undo, NEVER Close Tab (Cmd+W)
+    fireEvent.keyDown(window, { key: 'z', code: 'KeyW', metaKey: true });
+    expect(onUndo).toHaveBeenCalledTimes(1);
+    expect(onCloseTab).not.toHaveBeenCalled();
+
+    // German QWERTZ Cmd+Z (key: 'z', code: 'KeyY') fires Undo
+    fireEvent.keyDown(window, { key: 'z', code: 'KeyY', metaKey: true });
+    expect(onUndo).toHaveBeenCalledTimes(2);
 
     // Cmd+S fires; Ctrl+S does NOT fire on darwin
     fireEvent.keyDown(window, { key: 's', code: 'KeyS', ctrlKey: true });

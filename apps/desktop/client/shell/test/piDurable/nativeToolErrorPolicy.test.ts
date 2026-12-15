@@ -166,7 +166,7 @@ describe('native tool round policy and prepared context producer', () => {
     const usage = f.events.filter((event) => event.kind === 'context_usage');
     expect(usage).toHaveLength(2);
     for (const event of usage) {
-      expect(event).toMatchObject({ windowTokens: null, provenance: 'native-prepared-estimate' });
+      expect(event).toMatchObject({ windowTokens: 100000, provenance: 'native-prepared-estimate' });
       expect(event.usedTokens).toBeGreaterThan(0);
       expect(event.usedTokens).toBeLessThan(50000);
     }

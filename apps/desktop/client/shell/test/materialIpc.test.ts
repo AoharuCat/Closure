@@ -314,8 +314,44 @@ const materialDiagnostics = await vi.hoisted(async () => {
   };
 });
 
+const wrapParse = vi.hoisted(() => {
+  const wrapped = new WeakSet<(...args: any[]) => Promise<any>>();
+  return <F extends (...args: any[]) => Promise<any>>(parse: F): F => {
+    if (wrapped.has(parse)) return parse;
+    const fn = (async (...args: Parameters<F>) => {
+      const afterParse = afterOwnedParse.run;
+      const owner = materialDiagnostics.context.getStore() ?? materialDiagnostics.current;
+      const started = materialDiagnostics.now();
+      if (owner) owner.parse.started += 1;
+      let failed = true;
+      let result: Awaited<ReturnType<F>>;
+      try {
+        result = await parse(...args);
+        failed = false;
+      } finally {
+        // Measure only the actual parser; the captured fixture fault runs afterwards.
+        materialDiagnostics.finish(owner, 'parse', started, String(args[1] ?? ''), failed);
+      }
+      afterParse?.(String(args[0] ?? ''), String(args[1] ?? ''));
+      return result;
+    }) as F;
+    wrapped.add(fn);
+    return fn;
+  };
+});
+
+vi.mock('../main/ipc/toolHandlers/parseDocumentHandlers', async (original) => {
+  const actual = await original<typeof import('../main/ipc/toolHandlers/parseDocumentHandlers')>();
+  return {
+    ...actual,
+    parseDocumentToMarkdown: wrapParse(actual.parseDocumentToMarkdown),
+    parseLocalMaterialToMarkdown: wrapParse(actual.parseLocalMaterialToMarkdown),
+  };
+});
+
 vi.mock('../main/db/materialIndexer', async (original) => {
   const actual = await original<typeof import('../main/db/materialIndexer')>();
+  const parsers = await import('../main/ipc/toolHandlers/parseDocumentHandlers');
   return {
     ...actual,
     registerMaterial: async (...args: Parameters<typeof actual.registerMaterial>) => {
@@ -331,14 +367,19 @@ vi.mock('../main/db/materialIndexer', async (original) => {
       materialDiagnostics.registrations.push(registration);
       if (materialDiagnostics.registrations.length > 8) materialDiagnostics.registrations.shift();
       const assertSourceCurrent = args[2]?.assertSourceCurrent;
-      const callArgs: Parameters<typeof actual.registerMaterial> =
-        assertSourceCurrent === undefined
-          ? args
-          : [
-              args[0],
-              args[1],
-              {
-                ...args[2],
+      const defaultParse =
+        args[0].scope === 'global'
+          ? parsers.parseLocalMaterialToMarkdown
+          : parsers.parseDocumentToMarkdown;
+      const callArgs: Parameters<typeof actual.registerMaterial> = [
+        args[0],
+        args[1],
+        {
+          ...args[2],
+          parse: wrapParse(args[2]?.parse ?? defaultParse),
+          ...(assertSourceCurrent === undefined
+            ? {}
+            : {
                 assertSourceCurrent: () => {
                   const sourceStarted = materialDiagnostics.now();
                   if (owner) owner.sourceCurrent.started += 1;
@@ -357,8 +398,9 @@ vi.mock('../main/db/materialIndexer', async (original) => {
                     );
                   }
                 },
-              },
-            ];
+              }),
+        },
+      ];
       let failed = true;
       try {
         inputValidationTrace.beforeRegister?.(args[1]);
@@ -379,33 +421,6 @@ vi.mock('../main/db/materialIndexer', async (original) => {
         materialDiagnostics.finish(owner, 'register', started, args[1], failed);
       }
     },
-  };
-});
-vi.mock('../main/ipc/toolHandlers/parseDocumentHandlers', async (original) => {
-  const actual = await original<typeof import('../main/ipc/toolHandlers/parseDocumentHandlers')>();
-  const measured =
-    (parse: typeof actual.parseDocumentToMarkdown): typeof actual.parseDocumentToMarkdown =>
-    async (...args: Parameters<typeof actual.parseDocumentToMarkdown>) => {
-      const afterParse = afterOwnedParse.run;
-      const owner = materialDiagnostics.context.getStore() ?? materialDiagnostics.current;
-      const started = materialDiagnostics.now();
-      if (owner) owner.parse.started += 1;
-      let failed = true;
-      let result: Awaited<ReturnType<typeof actual.parseDocumentToMarkdown>>;
-      try {
-        result = await parse(...args);
-        failed = false;
-      } finally {
-        // Measure only the actual parser; the captured fixture fault runs afterwards.
-        materialDiagnostics.finish(owner, 'parse', started, args[1], failed);
-      }
-      afterParse?.(args[0], args[1]);
-      return result;
-    };
-  return {
-    ...actual,
-    parseDocumentToMarkdown: measured(actual.parseDocumentToMarkdown),
-    parseLocalMaterialToMarkdown: measured(actual.parseLocalMaterialToMarkdown),
   };
 });
 const PROJECT_DIR = path.join(TEST_HOME, 'my-project');

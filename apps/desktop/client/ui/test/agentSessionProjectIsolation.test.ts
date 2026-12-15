@@ -146,6 +146,7 @@ describe('agent session project isolation', () => {
       'normal',
       'smart',
       false,
+      expect.objectContaining({ trackScope: 'public' }),
     );
   });
 

@@ -10,6 +10,7 @@ import {
 import path from 'node:path';
 import vm from 'node:vm';
 import { pathToFileURL } from 'node:url';
+import { issueTransientFileGrant } from '../../main/ipc/pathGuard';
 import Database from 'better-sqlite3';
 import type { IpcMainInvokeEvent } from 'electron';
 import { SqliteStorage } from '@earendil-works/pi-durable/storage/sqlite';
@@ -190,7 +191,7 @@ function routes(
   bind?: (owner: native.GlobalMaterialOwnerRuntime) => void,
 ) {
   registerMaterialIpc(mainDeps(startup, association, registration, bind));
-  const invoke = (name: string, event: IpcMainInvokeEvent, input?: unknown) => {
+  const invoke = async (name: string, event: IpcMainInvokeEvent, input?: unknown) => {
     const handler = state.registrations.get(name);
     if (!handler) throw new Error(`missing actual registered IPC:${name}`);
     return handler(event, input);
@@ -204,10 +205,16 @@ function routes(
       invoke('materials:initialize-global-library', event, { snapshotKey }) as ReturnType<
         ReturnType<typeof createMaterialIpcHandlers>['initializeGlobalMaterialLibrary']
       >,
-    import: (file: string, event = frame().event) =>
-      invoke('materials:import', event, { scope: 'global', absolutePaths: [file] }) as ReturnType<
-        ReturnType<typeof createMaterialIpcHandlers>['importMaterials']
-      >,
+    import: (file: string, event = frame().event) => {
+      issueTransientFileGrant(file, {
+        senderId: (event.sender as { id: number }).id,
+        purpose: 'material-import',
+      });
+      return invoke('materials:import', event, {
+        scope: 'global',
+        absolutePaths: [file],
+      }) as ReturnType<ReturnType<typeof createMaterialIpcHandlers>['importMaterials']>;
+    },
   };
 }
 async function preview(r: ReturnType<typeof routes>) {
@@ -454,7 +461,7 @@ it('invalid current main frame is refused before reservation even with the displ
     key = await preview(r),
     invalid = frame();
   invalid.destroy();
-  expect((await r.initialize(key, invalid.event)).ok).toBe(false);
+  await expect(r.initialize(key, invalid.event)).rejects.toThrow('untrusted-frame');
   expect(existsSync(f.hint)).toBe(false);
   expect(existsSync(f.file)).toBe(false);
 });
@@ -469,7 +476,7 @@ it('concurrent explicit callers share one native transition and later invalid ca
   const second = r.initialize(key),
     invalid = frame();
   invalid.destroy();
-  expect((await r.initialize(key, invalid.event)).ok).toBe(false);
+  await expect(r.initialize(key, invalid.event)).rejects.toThrow('untrusted-frame');
   gate.release();
   expect(await first).toEqual({ ok: true });
   expect(await second).toEqual({ ok: true });
@@ -606,6 +613,7 @@ function projectRegistrations() {
       [
         'getSenderWatchedProjectAssociation',
         'getSenderWatchedProjectRegistrationIdentity',
+        'registerWatchedProjectSender',
       ].includes(statement.name.text)
     )
       declarations.push(statement.getText(ast).replace(/^export /, ''));
@@ -614,11 +622,25 @@ function projectRegistrations() {
   const visit = (node: ts.Node) => {
     if (
       ts.isCallExpression(node) &&
-      node.expression.getText(ast) === 'ipcMain.handle' &&
+      node.arguments[0] &&
       ts.isStringLiteral(node.arguments[0]) &&
       ['project:watch', 'project:unwatch'].includes(node.arguments[0].text)
-    )
-      handlers.set(node.arguments[0].text, node.arguments[1].getText(ast));
+    ) {
+      const callee = node.expression.getText(ast);
+      if (callee === 'ipcMain.handle' && node.arguments[1]) {
+        handlers.set(node.arguments[0].text, node.arguments[1].getText(ast));
+      } else if (
+        callee === 'registerGuardedIpc' &&
+        node.arguments[1] &&
+        ts.isObjectLiteralExpression(node.arguments[1])
+      ) {
+        const prop = node.arguments[1].properties.find(
+          (p): p is ts.PropertyAssignment =>
+            ts.isPropertyAssignment(p) && p.name.getText(ast) === 'handler',
+        );
+        if (prop) handlers.set(node.arguments[0].text, prop.initializer.getText(ast));
+      }
+    }
     ts.forEachChild(node, visit);
   };
   visit(ast);
@@ -647,12 +669,16 @@ function projectRegistrations() {
     admitRegisteredProjectIdentity: async () => {},
     observeOperation: () => {},
     SHOWCASE_SANDBOX_PROJECT_ID: '00000',
+    isShowcaseSandboxTarget: () => false,
     ensureProjectWatchSession: () => {},
     cancelAllProjectOpenSessions: () => {},
     unwatchProjectRunChecker: undefined,
     waitForBgTasksSettled: async () => {},
     isProjectCurrentlyWatched: () => false,
     triggerUnwatchHostClose: () => {},
+    clearSenderProjectBootstrapGrants: () => {},
+    watchedSenderDestroyBound: new Map(),
+    hasActiveDeepWork: () => false,
     reindexAssetCards: async () => ({ reindexed: 0 }),
     reindexAllSettingMd: async () => {},
     backfillProjectMaterials: async () => {},

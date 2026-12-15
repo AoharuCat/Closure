@@ -436,7 +436,10 @@ describe('MinerU self_hosted mode panel, three-state token, and /v1/health probe
     // Save updated URL
     const saveBtn = screen.getByRole('button', { name: tEn('researchSettings.save') });
     fireEvent.click(saveBtn);
-    await waitFor(() => expect(saveBtn).toBeEnabled());
+    await waitFor(() => {
+      expect(saveBtn).toBeEnabled();
+      expect(screen.getByTestId('mineru-self-hosted-test-btn')).toBeEnabled();
+    });
 
     // Run fast probe #2 -> succeeds
     probe.mockResolvedValueOnce({ ok: true, kind: 'mineru' });
@@ -508,6 +511,12 @@ describe('MinerU self_hosted mode panel, three-state token, and /v1/health probe
 
     expect(screen.getByTestId('mineru-linux-guidance')).toBeInTheDocument();
     expect(screen.queryByTestId('mineru-macos-guidance')).toBeNull();
+    expect(
+      screen.getByRole('combobox', { name: tZh('researchSettings.mineruTier') }),
+    ).toBeDisabled();
+    expect(
+      screen.getByRole('combobox', { name: tZh('researchSettings.mineruOcrMode') }),
+    ).toBeDisabled();
     fireEvent.click(screen.getByTestId('mineru-linux-switch-self-hosted-btn'));
     expect(onChange).toHaveBeenCalledWith(expect.objectContaining({ mode: 'self_hosted' }));
   });

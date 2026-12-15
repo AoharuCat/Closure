@@ -489,7 +489,7 @@ describe('author time query shell wire', () => {
       },
     );
     expect(validations).toBe(3);
-    expect(response.metadata).toMatchObject({ ok: false, code: 'host-scope-changed' });
+    expect(response.metadata).toMatchObject({ ok: false, code: 'read-context-unavailable' });
     expect(response.output).not.toContain('sourceBasis');
     expect(response.output).not.toContain('第三天夜晚');
   });

@@ -117,6 +117,8 @@ export function WorkbenchMessageReceipts({
   const headerShowsTargetUnavailable = items.length === 0 && showTargetUnavailable;
   const headerShowsSendFailed = items.length === 0 && error && !showTargetUnavailable;
   const headerShowsHistoryFailed = items.length === 0 && !error && historyError;
+  const headerShowsError =
+    headerShowsTargetUnavailable || headerShowsSendFailed || headerShowsHistoryFailed;
   const showBodyTargetUnavailable = showTargetUnavailable && !headerShowsTargetUnavailable;
   const showBodySendError = error && !showTargetUnavailable && !headerShowsSendFailed;
   const showBodyHistoryError = historyError && !headerShowsHistoryFailed;
@@ -154,34 +156,49 @@ export function WorkbenchMessageReceipts({
       data-tone={dotTone}
     >
       <div className="workbench-queue-drawer__header">
-        <button
-          type="button"
-          className="workbench-queue-drawer__toggle"
-          aria-expanded={expanded}
-          onClick={() => setExpanded((prev) => !prev)}
-        >
-          <StatusIndicator
-            status={
-              dotTone === 'anomaly'
-                ? 'error'
-                : dotTone === 'queued'
-                  ? 'pending'
-                  : dotTone === 'admitted'
-                    ? 'running'
-                    : 'success'
-            }
-            static={dotTone !== 'admitted'}
-            className={`workbench-queue-drawer__dot workbench-queue-drawer__dot--${dotTone}`}
-          />
-          <span className="workbench-queue-drawer__title" role="status">
-            {headerText}
-          </span>
-          {hasBodyContent && (
-            <span className="workbench-queue-drawer__chevron" aria-hidden="true">
-              <FluentIcon name={expanded ? 'chevronDown' : 'chevronUp'} />
-            </span>
-          )}
-        </button>
+        {headerShowsError ? (
+          <>
+            <FieldError className="workbench-queue-drawer__header-alert">{headerText}</FieldError>
+            {hasBodyContent && (
+              <Button
+                appearance="subtle"
+                size="small"
+                className="workbench-queue-drawer__toggle-btn"
+                aria-expanded={expanded}
+                aria-label={headerText}
+                icon={<FluentIcon name={expanded ? 'chevronDown' : 'chevronUp'} />}
+                onClick={() => setExpanded((prev) => !prev)}
+              />
+            )}
+          </>
+        ) : (
+          <button
+            type="button"
+            className="workbench-queue-drawer__toggle"
+            aria-expanded={expanded}
+            onClick={() => setExpanded((prev) => !prev)}
+          >
+            <StatusIndicator
+              status={
+                dotTone === 'anomaly'
+                  ? 'error'
+                  : dotTone === 'queued'
+                    ? 'pending'
+                    : dotTone === 'admitted'
+                      ? 'running'
+                      : 'success'
+              }
+              static={dotTone !== 'admitted'}
+              className={`workbench-queue-drawer__dot workbench-queue-drawer__dot--${dotTone}`}
+            />
+            <span className="workbench-queue-drawer__title">{headerText}</span>
+            {hasBodyContent && (
+              <span className="workbench-queue-drawer__chevron" aria-hidden="true">
+                <FluentIcon name={expanded ? 'chevronDown' : 'chevronUp'} />
+              </span>
+            )}
+          </button>
+        )}
         {hasAnomaly && (
           <div className="workbench-queue-drawer__header-actions">
             {showTargetUnavailable && onSyncStaleSession ? (

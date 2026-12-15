@@ -50,7 +50,6 @@ import {
   extractPdfTextLayer,
   extractPptxText,
   extractXlsxText,
-  readPdfPageCount,
   utf8ReplacementCharRatio,
   type DocumentKind,
   type EpubTextExtraction,
@@ -62,7 +61,7 @@ import {
   resolveNativeOcrVia,
   runNativeOcr,
 } from '../../research/nativeOcr';
-import { parseViaEndpoint } from '../../research/docParserAdapters';
+import { autoParsePdfWithMineru, formatOcrTruncationWarning } from '../../research/mineruAutoRoute';
 import { type DocParserProbeResult } from '../../research/docParserConfigV2';
 import {
   ATTACHMENT_SAMPLE_MAX_CHARS,
@@ -259,6 +258,8 @@ function buildSuccess(args: {
   pages?: number;
   scannedPages?: number[];
   notes?: string[];
+  ocrTruncated?: boolean;
+  ocrPagesProcessed?: number;
   offset?: number;
   focus?: string;
   pageRange?: string;
@@ -337,6 +338,9 @@ function buildSuccess(args: {
       filteredByFocus,
       focusMiss,
       ...(args.pageRange ? { pageRange: args.pageRange } : {}),
+      ...(args.ocrTruncated
+        ? { ocrTruncated: true, ocrPagesProcessed: args.ocrPagesProcessed }
+        : {}),
       ...(outline.length > 0 ? { outline } : {}),
     },
   };
@@ -389,13 +393,23 @@ const MINERU_ENV_UNAVAILABLE_ERRORS: ReadonlySet<string> = new Set([
   'local-runtime-not-installed',
   'local-runtime-unavailable',
   'mineru-local-runtime-not-ready',
+  'local-runtime-not-ready',
   'selected-tier-not-calibrated',
   'native-owner-unavailable',
   'mineru-native-owner-unavailable',
+  'native-context-unavailable',
   'mineru-managed-endpoint-unavailable',
   'local-runtime-start-failed',
   'mineru-runtime-start-failed',
   'mineru-worker-start-failed',
+  'poll-limit-reached',
+  'online-key-missing',
+  'online-key-unreadable',
+  'self-hosted-url-missing',
+  'self-hosted-token-unreadable',
+  'mineru-self-hosted-url-missing',
+  'adult-cloud-upload-blocked',
+  'showcase-sandbox-cloud-blocked',
 ]);
 
 export interface ParseDocumentHandlerDeps {
@@ -403,8 +417,8 @@ export interface ParseDocumentHandlerDeps {
   loadConfig?: () => DocParserConfig;
   /** Endpoint health probe (default: probeDocParser). */
   probe?: (opts?: { force?: boolean; signal?: AbortSignal }) => Promise<DocParserProbeResult>;
-  /** Endpoint parser (default: parseViaEndpoint; tests inject stubs). */
-  parseEndpoint?: typeof parseViaEndpoint;
+  /** Endpoint parser (legacy test DI hook; MinerU uses Tasks v1 / Hosted v4 via mineruAutoRoute). */
+  parseEndpoint?: (...args: unknown[]) => Promise<unknown>;
   /** Already-authorized MinerU artifact consumer; no implicit remote dispatch. */
   parseMineruPdf?: (
     root: string,
@@ -455,6 +469,9 @@ export type ParseDocumentResult =
       nonUtf8?: true;
       /** epub only（Story 10.1 Wave B）：扫描图 epub 降级标注——文本可提取但严重缺失，诚实返回非拒收。 */
       scanned?: true;
+      /** pdf native OCR only：扫描件总页数超出离线 OCR 页数上限时显式告警标记。 */
+      ocrTruncated?: true;
+      ocrPagesProcessed?: number;
       /**
        * task2（2026-10-22 channel fix，blind4/auditor3）：实际被本分支消费的文件字节指纹
        * （`sha256:<64hex>`，单读 boundary 处计算）。读取前失败（missing/empty/unsupported/
@@ -560,14 +577,23 @@ export async function parseDocumentToMarkdown(
     const ocrMessages = formatNativeOcrPdfMessages(effectivePlatform);
     const ocrRes = await ocrPdf(input.buffer, { signal: input.abort, platform: effectivePlatform });
     if (ocrRes && ocrRes.text.trim().length > 0) {
+      const processedPages =
+        (ocrRes as { pagesProcessed?: number }).pagesProcessed ?? ocrRes.imagesInspected;
+      const totalPages = pdfLayer.pages || ocrRes.pagesRecognized;
+      const truncated = pdfLayer.pages > processedPages;
+      const truncWarning = truncated
+        ? formatOcrTruncationWarning(processedPages, pdfLayer.pages)
+        : undefined;
+      const finalContent = truncWarning ? `${ocrRes.text}\n\n> ${truncWarning}` : ocrRes.text;
       return {
         ok: true,
         kind: 'pdf',
         via: resolveNativeOcrVia(effectivePlatform),
-        content: ocrRes.text,
-        pages: pdfLayer.pages || ocrRes.pagesRecognized,
+        content: finalContent,
+        pages: totalPages,
         scannedPages: pdfLayer.scannedPages,
-        notes: [...baseNotes, ocrMessages.ocrNote],
+        notes: [...baseNotes, ocrMessages.ocrNote, ...(truncWarning ? [truncWarning] : [])],
+        ...(truncated ? { ocrTruncated: true as const, ocrPagesProcessed: processedPages } : {}),
       };
     }
 
@@ -622,85 +648,46 @@ export async function parseDocumentToMarkdown(
       ) {
         return mineruRes;
       }
-      if (await isMineruEnvUnavailable(mineruRes.error)) {
-        return fallbackBuiltinPdf(input, '本地 MinerU 未就绪，已自动回退内置解析。');
+      if (
+        mineruRes.error === 'adult-cloud-upload-blocked' ||
+        mineruRes.error === 'showcase-sandbox-cloud-blocked'
+      ) {
+        const isSandbox = mineruRes.error === 'showcase-sandbox-cloud-blocked';
+        const localFallback = await autoParsePdfWithMineru({
+          projectDir,
+          filePath: input.filePath,
+          fileName: path.basename(input.filePath),
+          buffer: input.buffer,
+          abort: input.abort,
+          forceLocalOnly: true,
+        });
+        const prefix = isSandbox
+          ? '00000 示范书沙盒禁止上传在线 MinerU'
+          : '成人/R18 受限资料已拦截云端上传';
+        if (localFallback.ok) {
+          return {
+            ...localFallback,
+            kind: 'pdf',
+            notes: [`${prefix}，已自动降级本地 MinerU 解析。`],
+          };
+        }
+        return fallbackBuiltinPdf(input, `${prefix}，已自动降级内置本地解析。`);
       }
+      if (await isMineruEnvUnavailable(mineruRes.error))
+        return fallbackBuiltinPdf(input, 'MinerU 当前不可用或等待超时，已自动回退内置解析。');
       return mineruRes;
     }
-
-    const { readRetainedDocumentPdf } = await import('../../research/documentParseService');
-    const retained = await readRetainedDocumentPdf(projectDir, input.filePath, input.buffer);
-    if (retained) {
-      return {
-        ok: true,
-        kind: 'pdf',
-        via: 'endpoint-mineru',
-        content: retained.content,
-        pages: retained.pages,
-        assertCurrent: retained.assertCurrent,
-        parserBasis: retained.parserBasis,
-        notes: [],
-      };
-    }
-    const { readDocParserV2View } = await import('../../research/docParserConfigV2');
-    const selected = readDocParserV2View();
-    if (selected.mode === 'local') {
-      try {
-        const { documentParserLocalCapability, captureDocumentParserRuntime } = await import(
-          '../../research/documentParserRuntime'
-        );
-        const tier = selected.local?.tier ?? 'basic';
-        const cap = documentParserLocalCapability(tier);
-        if (cap.available === true) {
-          const parseEndpointFn = deps.parseEndpoint ?? parseViaEndpoint;
-          const localRes = await captureDocumentParserRuntime(tier).withEndpoint(
-            { signal: input.abort, tier },
-            (endpoint) =>
-              parseEndpointFn(
-                { type: 'mineru', baseUrl: endpoint },
-                input.fullPath,
-                path.basename(input.filePath),
-                'application/pdf',
-                { buffer: input.buffer, signal: input.abort },
-              ),
-          );
-          if (input.abort?.aborted)
-            return {
-              ok: false,
-              reason: 'parse-failed',
-              kind: 'pdf',
-              error: '已停止等待文档解析。',
-            };
-          if (localRes.ok && localRes.markdown.trim()) {
-            const pageMeta = await readPdfPageCount(input.buffer);
-            return {
-              ok: true,
-              kind: 'pdf',
-              via: localRes.via,
-              content: localRes.markdown,
-              ...('pageCount' in pageMeta ? { pages: pageMeta.pageCount } : {}),
-              notes: [],
-            };
-          }
-        }
-      } catch (err) {
-        if (input.abort?.aborted)
-          return { ok: false, reason: 'parse-failed', kind: 'pdf', error: '已停止等待文档解析。' };
-        getLogger().warn(
-          { err: errMsg(err), filePath: input.filePath },
-          'parse_document: local MinerU runtime fallback to builtin',
-        );
-      }
-    }
-
-    // Priority 3: Seamless offline fallback (never implicitly uploads to online/self-hosted MinerU).
-    const fallbackReasonNote =
-      selected.mode === 'online'
-        ? '当前在线 MinerU 尚无已保留解析产物（读取文档不会隐式上传文件），已自动回退内置本地解析。'
-        : selected.mode === 'self_hosted'
-          ? '当前自建 MinerU 尚无已保留解析产物（读取文档不会隐式上传文件），已自动回退内置本地解析。'
-          : '本地 MinerU 运行时未就绪，已自动回退内置解析。';
-    return fallbackBuiltinPdf(input, fallbackReasonNote);
+    const autoRes = await autoParsePdfWithMineru({
+      projectDir,
+      filePath: input.filePath,
+      fileName: path.basename(input.filePath),
+      buffer: input.buffer,
+      abort: input.abort,
+    });
+    if (autoRes.ok) return { ...autoRes, kind: 'pdf' };
+    if (autoRes.aborted)
+      return { ok: false, reason: 'parse-failed', kind: 'pdf', error: '已停止等待文档解析。' };
+    return fallbackBuiltinPdf(input, autoRes.fallbackNote);
   }
 
   // Path safety: project-relative resolve + containment + internal metadata guard (lexical + realpath dual inbox check).
@@ -1334,6 +1321,8 @@ export function createParseDocumentHandler(deps: ParseDocumentHandlerDeps = {}):
         pages: result.pages,
         scannedPages: result.scannedPages,
         notes: result.notes,
+        ocrTruncated: result.ocrTruncated,
+        ocrPagesProcessed: result.ocrPagesProcessed,
         offset: coerced.offset,
         focus: coerced.focus,
         pageRange: coerced.pageRange,

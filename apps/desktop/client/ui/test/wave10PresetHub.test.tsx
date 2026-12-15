@@ -798,6 +798,8 @@ describe('4. DeconJobPanel Fluent v9 迁移与一键保存拆书配方包', () =
 
     useAppStore.setState({
       currentProject: { projectId: 'p-1', name: '测试新书', path: 'C:/books/test', type: 'novel' },
+    } as never);
+    useAppStore.setState({
       resolvedLocale: 'zh-CN',
       projectWritingRulesByPath: {
         'c:/books/test': { bookDistributionProfile: 'public_serialized' },

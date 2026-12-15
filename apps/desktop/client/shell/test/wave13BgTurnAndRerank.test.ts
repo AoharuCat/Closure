@@ -64,6 +64,7 @@ vi.mock('../main/runtime/piDurable/dialogueHostRegistry', () => ({
   captureNativeOriginalRequestBookendForProject: vi.fn(async () => ({
     assertCurrent: () => undefined,
   })),
+  captureNativeOperationForAuthor: vi.fn(),
 }));
 vi.mock('../main/db/closureCraftRetrieval', () => ({
   searchCraft: mocks.searchCraft,

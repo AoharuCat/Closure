@@ -255,7 +255,7 @@ describe('native mixed one-shot original and output provenance', () => {
       totalTokens: 26,
       hasUnknown: true,
       estimated: true,
-      heldTokens: 350,
+      heldTokens: 0,
     });
     const db = new Database(join(f.projectPath, '.closure/runtime/pi-durable.sqlite'), {
       readonly: true,

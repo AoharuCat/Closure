@@ -50,6 +50,32 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+function readPortalZIndex(portal: Element | null): string {
+  if (!portal) return '';
+  const computed = getComputedStyle(portal).zIndex;
+  if (computed && computed !== 'auto') return computed;
+  // jsdom 31 cssstyle returns 'auto' for unresolved CSS custom properties on z-index;
+  // inspect the matching Griffel CSSStyleRule (inserted via sheet.insertRule) for the portal's classes.
+  const classes = Array.from(portal.classList);
+  for (const sheet of Array.from(document.styleSheets)) {
+    let rules: CSSRuleList;
+    try {
+      rules = sheet.cssRules;
+    } catch {
+      continue;
+    }
+    for (const rule of Array.from(rules)) {
+      if (!('selectorText' in rule) || !('style' in rule)) continue;
+      const styleRule = rule as CSSStyleRule;
+      if (classes.some((cls) => styleRule.selectorText.includes(`.${cls}`))) {
+        const z = styleRule.style.getPropertyValue('z-index').trim();
+        if (z) return z;
+      }
+    }
+  }
+  return computed;
+}
+
 describe('Fluent shared overlays', () => {
   // Native events avoid user-event's read-only HTMLElement.focus descriptor,
   // which conflicts with Keyborg's native-focus instrumentation/teardown.
@@ -89,25 +115,19 @@ describe('Fluent shared overlays', () => {
     await user.click(trigger);
     const dialog = await screen.findByRole('dialog', { name: 'Settings dialog' });
     expect(container.contains(dialog)).toBe(false);
-    expect(getComputedStyle(dialog.closest('[data-portal-node]')!).zIndex).toBe(
-      'var(--z-confirm-dialog)',
-    );
+    expect(readPortalZIndex(dialog.closest('[data-portal-node]'))).toBe('var(--z-confirm-dialog)');
     const input = within(dialog).getByRole('textbox', { name: 'Sample profile name' });
     await waitFor(() => expect(input).toHaveFocus());
     await user.type(input, 'Preserved input');
     await user.click(within(dialog).getByRole('combobox'));
     const listbox = await screen.findByRole('listbox');
-    expect(getComputedStyle(listbox.closest('[data-portal-node]')!).zIndex).toBe(
-      'var(--z-context-menu)',
-    );
+    expect(readPortalZIndex(listbox.closest('[data-portal-node]'))).toBe('var(--z-context-menu)');
     await user.click(await screen.findByRole('option', { name: 'Compact' }));
     const more = within(dialog).getByRole('button', { name: 'More actions' });
     await user.click(more);
     const menu = await screen.findByRole('menu');
     expect(menu).toBeInTheDocument();
-    expect(getComputedStyle(menu.closest('[data-portal-node]')!).zIndex).toBe(
-      'var(--z-context-menu)',
-    );
+    expect(readPortalZIndex(menu.closest('[data-portal-node]'))).toBe('var(--z-context-menu)');
     await user.keyboard('{Escape}');
     await waitFor(() => expect(screen.queryByRole('menu')).not.toBeInTheDocument());
     expect(dialog).toBeInTheDocument();
@@ -220,8 +240,21 @@ describe('Fluent shared overlays', () => {
     );
     expect(reopen).toHaveBeenCalledTimes(1);
     act(() => editor.focus());
-    fireEvent.keyDown(document, { key: 'M', code: 'KeyX', ctrlKey: true, shiftKey: true });
+    // Wrong ASCII letter must not misfire via physical KeyM (matchesKeyCode QWERTZ/AZERTY contract)
+    fireEvent.keyDown(document, { key: 'X', code: 'KeyM', ctrlKey: true, shiftKey: true });
     expect(editor).toHaveFocus();
+    // Remapped Latin layout (e.g. French AZERTY printed M on physical Semicolon) matches ASCII key
+    fireEvent.keyDown(document, { key: 'M', code: 'Semicolon', ctrlKey: true, shiftKey: true });
+    await waitFor(() =>
+      expect(document.activeElement?.closest('[role="listitem"]')).not.toBeNull(),
+    );
+    act(() => editor.focus());
+    // Non-ASCII layout (e.g. Cyrillic) falls back to physical KeyM
+    fireEvent.keyDown(document, { key: 'Ь', code: 'KeyM', ctrlKey: true, shiftKey: true });
+    await waitFor(() =>
+      expect(document.activeElement?.closest('[role="listitem"]')).not.toBeNull(),
+    );
+    act(() => editor.focus());
     fireEvent.keyDown(document, { key: 'M', code: '', ctrlKey: true, shiftKey: true });
     await waitFor(() =>
       expect(document.activeElement?.closest('[role="listitem"]')).not.toBeNull(),
@@ -349,9 +382,7 @@ describe('Fluent shared overlays', () => {
     expect(screen.getByRole('button', { name: 'Help' })).toHaveFocus();
     const tooltip = await screen.findByRole('tooltip');
     expect(tooltip).toHaveTextContent('Helpful description');
-    expect(getComputedStyle(tooltip.closest('[data-portal-node]')!).zIndex).toBe(
-      'var(--z-tooltip)',
-    );
+    expect(readPortalZIndex(tooltip.closest('[data-portal-node]'))).toBe('var(--z-tooltip)');
   });
 
   it('passes plain content through the compatibility tooltip', () => {

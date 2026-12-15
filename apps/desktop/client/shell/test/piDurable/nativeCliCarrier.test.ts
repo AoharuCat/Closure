@@ -3157,7 +3157,7 @@ describe('admitted external CLI carrier with actual native storage', () => {
         JSON.parse(row.record).model[0].content.find(
           (part: { type: string }) => part.type === 'toolCall',
         ).arguments,
-      ).toEqual(requested);
+      ).toEqual({ nested: { b: 2, a: 1 }, optionalCount: '3' });
     } finally {
       db.close();
     }

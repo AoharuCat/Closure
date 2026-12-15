@@ -4,6 +4,7 @@ import * as yaml from 'yaml';
 import type { z } from 'zod';
 import { formatCompactPromptKv } from '../utils/compactPromptKv';
 import { resolveBriefDualTrackContext } from './briefDualTrackHelper';
+import { preserveCompileReportReadContext } from './read-context-report';
 import {
   PRELOAD_BLOCK_CHAR_QUOTAS,
   type CustomTableEvalSnapshotMap,
@@ -15,7 +16,6 @@ import {
   chapterSubtextPacketSchema,
   compileBookScreenwritingConstitution,
   compileChapterScreenwritingContext,
-  compileReportSchema,
   compileSettingPrefix,
   creativeBriefSchema,
   emotionCurveSchema,
@@ -4586,14 +4586,10 @@ export function createBriefCompilerNode(): AgentNode {
         writingMemory,
         writingMemoryInstructions: WRITING_MEMORY_INSTRUCTIONS,
       });
-      const previousReport = compileReportSchema.safeParse(run.artifacts['compile_report']);
-      const readContextReport = previousReport.success
-        ? previousReport.data.read_context
-        : undefined;
-      run.artifacts['compile_report'] = {
-        ...compiled.report,
-        ...(readContextReport ? { read_context: readContextReport } : {}),
-      };
+      run.artifacts['compile_report'] = preserveCompileReportReadContext(
+        run.artifacts['compile_report'],
+        compiled.report,
+      );
       if (compiled.report.degraded !== undefined) {
         logger.warn(
           {

@@ -361,12 +361,44 @@ export function resolveCanonMemoryPolicyForTarget(
   );
 }
 
+function stripJsonStructuralWhitespace(text: string): string {
+  let out = '';
+  let inStr = false;
+  let esc = false;
+  for (let i = 0; i < text.length; i += 1) {
+    const ch = text[i]!;
+    if (inStr) {
+      out += ch;
+      if (esc) esc = false;
+      else if (ch === '\\') esc = true;
+      else if (ch === '"') inStr = false;
+    } else if (ch === '"') {
+      inStr = true;
+      out += ch;
+    } else if (ch !== ' ' && ch !== '\t' && ch !== '\r' && ch !== '\n') {
+      out += ch;
+    }
+  }
+  return out;
+}
+
 /** Recursively strips adult-only restricted text blocks for `facts_only_sanitized` landing. */
 export function sanitizeValueForFactsOnlyCanon<T>(value: T, depth = 0): T {
   if (depth > 10 || value == null) return value;
   if (typeof value === 'string') {
     const pass1 = stripStructuredRestrictedBlocks(value, ADULT_ONLY_STRIP);
-    return stripRestrictedTextBlocks(pass1, ADULT_ONLY_STRIP) as T;
+    const pass2 = stripRestrictedTextBlocks(pass1, ADULT_ONLY_STRIP);
+    if (pass2 !== value) {
+      const trimmed = value.trim();
+      if (
+        ((trimmed.startsWith('{') && trimmed.endsWith('}')) ||
+          (trimmed.startsWith('[') && trimmed.endsWith(']'))) &&
+        stripJsonStructuralWhitespace(trimmed) === stripJsonStructuralWhitespace(pass2)
+      ) {
+        return value;
+      }
+    }
+    return pass2 as T;
   }
   if (Array.isArray(value)) {
     return value.map((item) => sanitizeValueForFactsOnlyCanon(item, depth + 1)) as T;

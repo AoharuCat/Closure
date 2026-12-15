@@ -62,7 +62,10 @@ vi.mock('../../main/db/mentionLedgerDegrade', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../main/db/mentionLedgerDegrade')>()),
   degradeMentionLedgerForChapterFile: async () => {},
 }));
-vi.mock('../../main/ipc/toolNotify', () => ({ notifyUI: () => {} }));
+vi.mock('../../main/ipc/toolNotify', () => ({
+  notifyUI: () => {},
+  registerShadowWorkspaceNotifyChecker: () => {},
+}));
 const root = realpathSync.native(mkdtempSync(path.join(tmpdir(), 'native-enhanced-media-')));
 allowPath(root);
 afterAll(() => {

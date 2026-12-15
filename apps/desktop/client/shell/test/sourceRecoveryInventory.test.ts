@@ -315,7 +315,7 @@ describe('sourceRecoveryInventory + source manifests (S8/S9, real db)', () => {
     insertChapterSummaryRow(registryA, 'ep-1');
     mkdirSync(path.join(PROJECT_A, '.closure', 'runtime'), { recursive: true });
     writeFileSync(
-      path.join(PROJECT_A, '.closure', 'runtime', 'runs.sqlite'),
+      path.join(PROJECT_A, '.closure', 'runtime', 'pi-durable.sqlite'),
       'durable-runs-dummy',
       'utf-8',
     );
@@ -334,7 +334,7 @@ describe('sourceRecoveryInventory + source manifests (S8/S9, real db)', () => {
       amendmentPatches: 1,
     });
     expect(byClass.get('manual-curation:not-rebuildable')!.present).toBe(true);
-    expect(byClass.get('native-runtime:not-rebuildable')!.counts).toEqual({ runsSqlite: 1 });
+    expect(byClass.get('native-runtime:not-rebuildable')!.counts).toEqual({ piDurableSqlite: 1 });
     expect(byClass.get('native-runtime:not-rebuildable')!.present).toBe(true);
     expect(byClass.get('drafts-sessions:not-rebuildable')!.counts).toEqual({ orisonDir: 1 });
     expect(byClass.get('rebuildable-derived:world-backfill')!.counts).toEqual({

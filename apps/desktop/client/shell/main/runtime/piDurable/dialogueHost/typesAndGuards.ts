@@ -537,8 +537,8 @@ export interface ProjectHostState {
   conversations: Map<string, Conversation>;
   /** 并集注册的工具声明（新工具增量并入；运行期不收缩——资源延迟回收，spec §7）。 */
   toolSpecs: Map<string, PiNativeToolSpec>;
-  /** conversationId → 本轮 executeTool 回调（turn 结束清理；同会话串行）。 */
   toolExecute: Map<string, PiNativeToolExecute>;
+  rawToolExecute: Map<string, PiNativeToolExecute>;
   /** conversationId → native tool task ID → committed source (event projection only). */
   occurrenceByCall: Map<string, Map<string, { sourceMessageId: string; callIndex: number }>>;
   /** conversationId → 任一可信 terminal 标记（admission 清 / tools barrier 消费）。 */

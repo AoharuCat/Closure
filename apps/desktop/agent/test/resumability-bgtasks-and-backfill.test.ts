@@ -110,13 +110,19 @@ describe('Phase 1 Resumability — BgTaskRegistry, Leader auto-resume & Subagent
     expect(persistedTask.promptDigest.length).toBe(120);
     expect(persistedTask.autoResumeCount).toBe(0);
 
-    // Simulate process crash & restart: reset in-memory registry while bg-tasks.json still shows 'running',
-    // drain the pre-crash in-memory runState slot cleanly, then reconcile on startup.
+    // Simulate process crash & restart: wait until the child run reaches the gate, then reset
+    // the in-memory registry while bg-tasks.json still shows 'running', drain the pre-crash
+    // in-memory runState slot deterministically, and reconcile on startup.
+    await vi.waitFor(() => {
+      expect(gateResolve).toBeTypeOf('function');
+    });
     getBgTaskRegistry().__clearForTest();
     simulateProcessCrashAbort = true;
     blockNextChildRun = false;
-    gateResolve?.();
-    await new Promise((resolve) => setTimeout(resolve, 25));
+    gateResolve();
+    await vi.waitFor(() => {
+      expect(runtime.getRunState(handle.childSessionId)?.status).not.toBe('running');
+    });
     simulateProcessCrashAbort = false;
 
     getBgTaskRegistry().reconcileInterrupted(projectPath);
@@ -248,7 +254,11 @@ describe('Phase 1 Resumability — BgTaskRegistry, Leader auto-resume & Subagent
     });
 
     const runtime = createWorkflowRuntime({ generate });
-    const leader = runtime.createSession({ agentName: 'writer', projectPath });
+    const leader = runtime.createSession({
+      agentName: 'writer',
+      projectPath,
+      mode: 'discussion',
+    });
     const bgHandle = runtime.runSubagentBackground(leader.id, 'researcher', '梳理王城世家谱系', {
       notify: 'toast',
     });

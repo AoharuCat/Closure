@@ -245,7 +245,7 @@ describe('authorized local media producer, real FFmpeg/ffprobe and public dsh', 
       limits,
     );
     expect(result.overview?.timestampBasis).toBe('approximate');
-    expect(result.overview?.provenance).toMatchObject({ packageVersion: '0.7.4' });
+    expect(result.overview?.provenance).toMatchObject({ packageVersion: '0.8.3' });
     expect(existsSync(path.join(root, result.overview!.imagePath))).toBe(true);
     expect(result.frames).toEqual([]);
   }, 120_000);

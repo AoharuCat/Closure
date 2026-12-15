@@ -5,7 +5,8 @@ import { tmpdir } from 'node:os';
 import Database from 'better-sqlite3';
 import type { Json } from '@closure/shared-contracts';
 
-vi.mock('@closure/desktop-agent', () => ({
+vi.mock('@closure/desktop-agent', async (original) => ({
+  ...(await original<typeof import('@closure/desktop-agent')>()),
   CHAPTER_CHECKPOINT_STAGES: {
     'brief-review-checkpoint': 'brief',
     'draft-review-checkpoint': 'draft',
@@ -603,7 +604,13 @@ describe('readCurrentChapterReview live in-flight parent lineage (#S5-10)', () =
     }
     expect(readCurrentChapterReview({ projectPath: root, sessionId: 'sess-parent' })).toEqual({
       review: null,
-      unavailable: { projectPath: root, sessionId: 'sess-parent', runId: 'run-1', at: 100 },
+      unavailable: {
+        projectPath: root,
+        sessionId: 'sess-parent',
+        runId: 'run-1',
+        unavailableReason: 'checkpoint-unavailable',
+        at: 100,
+      },
     });
   });
 });

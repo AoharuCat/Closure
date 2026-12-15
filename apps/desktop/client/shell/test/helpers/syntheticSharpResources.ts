@@ -9,10 +9,11 @@ import {
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { SYNTHETIC_SHARP_CJS_SOURCE } from './syntheticSharpFallbackSource';
 
 let cachedResourcesRoot: string | undefined;
 
-function findWorkspaceSharpPackage(): string {
+function findWorkspaceSharpPackage(): string | undefined {
   let dir = path.dirname(fileURLToPath(import.meta.url));
   for (;;) {
     const direct = path.join(dir, 'node_modules', 'sharp', 'package.json');
@@ -27,7 +28,7 @@ function findWorkspaceSharpPackage(): string {
     }
     const parent = path.dirname(dir);
     if (parent === dir) {
-      throw new Error('workspace sharp package not found under node_modules');
+      return undefined;
     }
     dir = parent;
   }
@@ -46,7 +47,8 @@ export function resolveTestSharpResources(): string {
   if (cachedResourcesRoot && existsSync(cachedResourcesRoot)) {
     return cachedResourcesRoot;
   }
-  const workspaceSharp = realpathSync.native(findWorkspaceSharpPackage());
+  const workspaceSharpRaw = findWorkspaceSharpPackage();
+  const workspaceSharp = workspaceSharpRaw ? realpathSync.native(workspaceSharpRaw) : undefined;
   const root = realpathSync.native(
     mkdtempSync(path.join(tmpdir(), 'closure-test-sharp-resources-')),
   );
@@ -66,7 +68,8 @@ export function resolveTestSharpResources(): string {
       exports: { '.': './index.js', './dist/index.mjs': './dist/index.mjs' },
     }),
   );
-  const cjsShim = `const actual = require(${JSON.stringify(workspaceSharp)});
+  const cjsShim = workspaceSharp
+    ? `const actual = require(${JSON.stringify(workspaceSharp)});
 function wrapped(input, options) {
   const pipeline = actual(input, options);
   if (typeof pipeline.autoOrient !== 'function') {
@@ -77,7 +80,8 @@ function wrapped(input, options) {
 Object.setPrototypeOf(wrapped, actual);
 for (const key of Object.keys(actual)) wrapped[key] = actual[key];
 module.exports = wrapped;
-`;
+`
+    : SYNTHETIC_SHARP_CJS_SOURCE;
   const esmShim = `import { createRequire } from 'node:module';
 const require = createRequire(import.meta.url);
 const wrapped = require('../index.js');

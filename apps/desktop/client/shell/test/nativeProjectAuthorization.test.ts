@@ -16,6 +16,7 @@ vi.mock('electron', () => ({ ipcMain: { handle }, BrowserWindow: { getAllWindows
 vi.mock('../main/runtime/piDurable/dialogueHostRegistry', () => ({
   ensureDialogueHost: ensureHost,
   setMcpOAuthRedirectListener: vi.fn(),
+  captureNativeOperationForAuthor: vi.fn(),
 }));
 vi.mock('../main/ipc/projectIpc', () => ({ getSenderWatchedProjectDir: senderProject }));
 vi.mock('../main/logger', () => ({ getLogger: () => ({ info: vi.fn() }) }));

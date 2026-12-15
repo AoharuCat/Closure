@@ -773,6 +773,7 @@ describe('Round 16 [Micro P2 #7] DeepInquiryWorkbench clears divergence selectio
         diCurrentDetail: detail2,
       } as never);
     });
+    fireEvent.click(await screen.findByRole('tab', { name: /路线拍板/ }));
 
     await waitFor(() => {
       const r2CheckboxA = screen.getByRole('checkbox', { name: '路线 r2-A' }) as HTMLInputElement;
@@ -807,6 +808,7 @@ describe('Round 16 [Micro P2 #7] DeepInquiryWorkbench clears divergence selectio
         diCurrentDetail: detail2,
       } as never);
     });
+    fireEvent.click(await screen.findByRole('tab', { name: /路线拍板/ }));
 
     await waitFor(() => {
       expect(

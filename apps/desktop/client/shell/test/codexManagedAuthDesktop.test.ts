@@ -82,15 +82,17 @@ describe('desktop Codex managed-auth binding', () => {
     expect(mocks.backend).not.toHaveBeenCalled();
   });
 
-  it('refuses Linux plaintext and unresolved backends while accepting future secure backend names', async () => {
+  it('refuses Linux plaintext, unresolved, and unrecognized backends while accepting known strong Linux backends', async () => {
     const codec = await resolveCodec();
     mocks.available.mockReturnValue(true);
-    for (const backend of ['basic_text', 'unknown']) {
+    for (const backend of ['basic_text', 'unknown', 'future-secure-store']) {
       mocks.backend.mockReturnValue(backend);
       expect(onPlatform('linux', () => codec.available())).toBe(false);
     }
-    mocks.backend.mockReturnValue('future-secure-store');
-    expect(onPlatform('linux', () => codec.available())).toBe(true);
+    for (const backend of ['gnome_libsecret', 'kwallet', 'kwallet5', 'kwallet6']) {
+      mocks.backend.mockReturnValue(backend);
+      expect(onPlatform('linux', () => codec.available())).toBe(true);
+    }
   });
 
   it('delegates exact crypto inputs via StrictSecretVault, fails closed when unavailable, and sanitizes native errors', async () => {

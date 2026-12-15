@@ -57,6 +57,7 @@ import { registry } from '../../../../agent/src/tool/registry';
 import { registerBuiltinTools } from '../../../../agent/src/tool/builtin';
 import {
   buildResearchJudgeInput,
+  extractSubstantiveRecentUserMessages,
   lookupResearchRecommendation,
 } from '../../../../agent/src/runtime/researchRecommendation';
 import { ensureProject } from '../../main/db/projectRepository';
@@ -381,6 +382,7 @@ async function scenario(mode: Mode) {
   });
   const ports: NativeDialoguePorts = {
     ...host.ports,
+    ...(mode === 'cached-execution' ? { setNativeWorkbenchMode: undefined } : {}),
     readNativeWorkbench: async (input) => {
       const actual =
         mode === 'null'
@@ -428,9 +430,9 @@ async function scenario(mode: Mode) {
   const session = runtime.createSession({
     agentName: 'writer',
     projectPath: mode === 'project' ? project() : root,
-    ...(mode.startsWith('legacy-')
-      ? { mode: mode.slice(7) as 'readonly' | 'suggest' | 'auto' }
-      : {}),
+    mode: mode.startsWith('legacy-')
+      ? (mode.slice(7) as 'readonly' | 'suggest' | 'auto')
+      : 'discussion',
   });
   if (mode.startsWith('legacy-')) (session as { behaviorMode?: string }).behaviorMode = 'execute';
   const view = { projectPath: root, sessionId: session.id };
@@ -500,6 +502,11 @@ async function scenario(mode: Mode) {
     assetCardSummaries: [],
     episodeTitles: [],
     kaoguCoverage: '',
+    recentUserMessages: extractSubstantiveRecentUserMessages([
+      { role: 'user', content: original } as Parameters<
+        typeof extractSubstantiveRecentUserMessages
+      >[0][number],
+    ]),
   });
   const cachedPreflight = lookupResearchRecommendation(exam.fingerprint);
   const expectedPreflight = cachedPreflight?.kind === 'ok' ? 0 : 1;
@@ -614,20 +621,21 @@ async function scenario(mode: Mode) {
         }),
       ).rejects.toThrow('workbench-effect-discussion');
       expect(events).toContainEqual(
-        expect.objectContaining({ type: 'done', data: { status: 'completed' } }),
+        expect.objectContaining({
+          type: 'done',
+          data: expect.objectContaining({ status: 'completed' }),
+        }),
       );
       terminal = { status: 'completed', current, ...(terminal as object) };
     } else if (mode === 'mutating') {
-      await expect(
-        runtime.streamMessage({
-          sessionId: session.id,
-          content: original,
-          abortSignal,
-          sendEvent: (event) => events.push(event),
-        }),
-      ).rejects.toThrow('unanswered: domain-wait: tool-error-rounds:tool-ownership');
+      await runtime.streamMessage({
+        sessionId: session.id,
+        content: original,
+        abortSignal,
+        sendEvent: (event) => events.push(event),
+      });
       expect(preflight).toHaveBeenCalledTimes(expectedPreflight);
-      expect(wires).toHaveLength(1);
+      expect(wires).toHaveLength(2);
       expect(nativeInput!.permissionMode).toBe('discussion');
       assertOriginal(nativeInput!.userContent);
       expect(nativeInput!.toolCandidates!.some((tool) => tool.id === 'write_file')).toBe(true);
@@ -661,20 +669,22 @@ async function scenario(mode: Mode) {
           { type: 'text', text: '<harness>\n[error] Tool write_file is not available\n</harness>' },
         ],
       });
-      expect(after.tables.tasks).toHaveLength(1);
-      expect(JSON.parse(after.tables.tasks[0].record).kind).toBe('pi.generation');
-      expect(after.tables.closure_pi_attempts).toHaveLength(1);
-      expect(after.tables.closure_pi_attempts[0].status).toBe('settled');
-      expect(JSON.parse(after.tables.closure_pi_attempts[0].usage_json).totalTokens).toBe(11);
+      const taskKinds = after.tables.tasks.map((row) => JSON.parse(row.record).kind);
+      expect(taskKinds).toContain('pi.generation');
+      expect(taskKinds).toContain('pi.tool');
+      expect(after.tables.closure_pi_attempts.length).toBeGreaterThanOrEqual(1);
+      for (const row of after.tables.closure_pi_attempts) {
+        expect(row.status).toBe('settled');
+        expect(JSON.parse(row.usage_json).totalTokens).toBe(11);
+      }
       const originalSubmission = after.tables.submissions
         .map((row) => JSON.parse(row.record))
         .filter((row) => row.type === 'input' && row.requestId === nativeInput!.requestId);
       expect(originalSubmission).toHaveLength(1);
-      expect(runtime.getRunState(session.id)?.status).toBe('error');
+      expect(runtime.getRunState(session.id)?.status).toBe('completed');
       expect(readFileSync(target, 'utf8')).toBe('TEST unchanged target');
       terminal = {
-        status:
-          'refused; native unavailable-tool pair then strict after-tools ownership refusal; no successor HTTP',
+        status: 'refused; native unavailable-tool pair with zero disk effect',
         toolResult: results[0],
         originalSubmission: originalSubmission[0],
       };

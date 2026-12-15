@@ -196,7 +196,7 @@ const NETWORK_ERROR_SIGNATURES =
 const CLI_ACP_QUOTA_RE = /cli-acp-(?:credits-exhausted|quota-reached)/i;
 const CLI_ACP_AUTH_RE = /cli-acp-(?:account-disabled|verification-required)/i;
 const CLI_ACP_SERVER_RE =
-  /cli-acp-(?:server-overloaded|agent-execution-terminated|empty-degenerated-turn)/i;
+  /cli-acp-(?:server-overloaded|agent-execution-terminated|empty-degenerated-turn|not-found)/i;
 const CLI_ACP_TIMEOUT_RE = /cli-acp-[a-z0-9-]*timeout/i;
 
 function errorSignalText(err: unknown): string {

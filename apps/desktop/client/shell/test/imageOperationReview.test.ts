@@ -82,7 +82,7 @@ vi.mock('electron', () => ({
       return { isEmpty: () => false, getSize: () => ({ width: 1, height: 1 }) };
     },
   },
-  net: { fetch: vi.fn() },
+  net: { fetch: (...args: Parameters<typeof globalThis.fetch>) => globalThis.fetch(...args) },
 }));
 vi.mock('../main/ipc/configIpc', () => ({
   readModelConfigFromDisk: () => structuredClone(h.config),
@@ -91,7 +91,10 @@ vi.mock('../main/ipc/projectIpc', () => ({
   getSenderWatchedProjectDir: () => h.root,
   getSenderWatchedProjectAssociation: () => h.association,
 }));
-vi.mock('../main/ipc/toolNotify', () => ({ notifyUI: vi.fn() }));
+vi.mock('../main/ipc/toolNotify', () => ({
+  notifyUI: vi.fn(),
+  registerShadowWorkspaceNotifyChecker: vi.fn(),
+}));
 
 const png = Buffer.from(
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGP4z8DwHwAFAAH/iZk9HQAAAABJRU5ErkJggg==',

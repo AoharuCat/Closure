@@ -590,6 +590,18 @@ describe('RuntimeIncidentCard behavior & agentEvents state isolation', () => {
       'claude-cli-not-authenticated',
     );
 
+    // Stream idle timeout maps to dedicated stalled-output copy (never false network-timeout/proxy blame)
+    const rawIdleErr = 'pi one-shot: cli-acp-stream-idle-timeout:post-text:90000ms';
+    const idleTerminalZh = formatModelTerminalError(rawIdleErr, tZh);
+    const idleTerminalEn = formatModelTerminalError(rawIdleErr, tEn);
+    const idleIncidentZh = renderAgentErrorMessage(rawIdleErr, tZh);
+    expect(idleTerminalZh).toContain('长时间无响应');
+    expect(idleTerminalZh).not.toContain('网络连接多次超时');
+    expect(idleTerminalZh).not.toContain('cli-acp-stream-idle-timeout');
+    expect(idleIncidentZh).toBe(idleTerminalZh);
+    expect(idleTerminalEn.toLowerCase()).toContain('stopped responding');
+    expect(idleTerminalEn).not.toContain('cli-acp-stream-idle-timeout');
+
     // RuntimeIncidentCard renders localized summaries for raw slugs without leaking them
     useAppStore.setState({
       runtimeIncidentCards: rawCases.slice(0, 5).map((tc, idx) =>

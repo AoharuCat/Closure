@@ -226,13 +226,17 @@ async function scenario(sabotage: Sabotage) {
     for (const tool of priorTools) registry.register(tool);
   });
   registerBuiltinTools();
-  const selected = ['workbench_request_execution', 'scene_graph_read', 'scene_graph_update'].map(
-    (id) => {
-      const tool = registry.get(id);
-      if (!tool) throw new Error(`TEST builtin missing: ${id}`);
-      return tool;
-    },
-  );
+  const selected = [
+    'discover_tools',
+    'inspect_plot',
+    'workbench_request_execution',
+    'scene_graph_read',
+    'scene_graph_update',
+  ].map((id) => {
+    const tool = registry.get(id);
+    if (!tool) throw new Error(`TEST builtin missing: ${id}`);
+    return tool;
+  });
   registry.__clearForTest();
   for (const tool of selected) registry.register(tool);
   const previousEnv = {
@@ -318,7 +322,7 @@ async function scenario(sabotage: Sabotage) {
       expect(body.model).toBe(model.modelId);
       expect(body.max_tokens).toBe(4096);
       const step = wires.length + 1;
-      expect(step).toBeLessThanOrEqual(4);
+      expect(step).toBeLessThanOrEqual(5);
       const witness = currentWitnesses[step - 1];
       expect(witness).toBeDefined();
       let name: string | undefined, params: unknown;
@@ -367,17 +371,20 @@ async function scenario(sabotage: Sabotage) {
             answerEntryId: expect.any(String),
           },
         });
-        name = 'scene_graph_read';
-        params = { authorPlans: true };
+        name = 'discover_tools';
+        params = { toolIds: ['scene_graph_update'] };
       } else if (step === 3) {
-        const actual = parsed(toolText(body, 'TEST-call-2'));
+        name = 'inspect_plot';
+        params = { mode: 'scene_graph', authorPlans: true };
+      } else if (step === 4) {
+        const actual = parsed(toolText(body, 'TEST-call-3'));
         expect(actual.sourceBasis).toMatchObject({ work: { workId: document.meta.id } });
         expect(actual).not.toHaveProperty('narrativeTime');
         expect(actual.scenes).toEqual([]);
         const read = observations.filter((item) => item.id === 'scene_graph_read');
         expect(read).toHaveLength(1);
         expect(read[0].result.metadata).toMatchObject({ type: 'author_time_plan_read', ok: true });
-        expect(toolText(body, 'TEST-call-2')).toBe(read[0].result.output);
+        expect(toolText(body, 'TEST-call-3')).toBe(read[0].result.output);
         name = 'scene_graph_update';
         params = {
           actions: [],
@@ -390,7 +397,7 @@ async function scenario(sabotage: Sabotage) {
         expect(sabotage).toBe('none');
         const writes = observations.filter((item) => item.id === 'scene_graph_update');
         expect(writes).toHaveLength(1);
-        expect(toolText(body, 'TEST-call-3')).toBe(writes[0].result.output);
+        expect(toolText(body, 'TEST-call-4')).toBe(writes[0].result.output);
         expect(writes[0].result.metadata).toMatchObject({
           ok: true,
           status: 'committed',
@@ -498,7 +505,11 @@ async function scenario(sabotage: Sabotage) {
     nativeDialogue: nativeDialoguePorts,
     generate: preflight,
   });
-  const session = runtime.createSession({ agentName: 'writer', projectPath: root });
+  const session = runtime.createSession({
+    agentName: 'writer',
+    projectPath: root,
+    mode: 'discussion',
+  });
   sessionId = session.id;
   abort = new AbortController();
   running = terminalTurn(
@@ -519,7 +530,8 @@ async function scenario(sabotage: Sabotage) {
   const owner = { projectPath: root, sessionId },
     authority = await nativeDialoguePorts.readNativeWorkbench!(owner);
   const question = authority!.question!,
-    originalRef = observations[0].context.nativeTurnReference!;
+    originalRef = observations.find((item) => item.id === 'workbench_request_execution')!.context
+      .nativeTurnReference!;
   expect(question.proposedScope.taskId).toBe(originalRef.originalRequestId);
   expect(question.readContextQuestion!.choices).toHaveLength(1);
   expect(
@@ -558,7 +570,7 @@ async function scenario(sabotage: Sabotage) {
     Array.isArray(entry.raw.model) ? objects(entry.raw.model) : [],
   );
   const actualResults = messages.filter(
-    (message) => message.role === 'toolResult' && message.toolCallId === 'TEST-call-3',
+    (message) => message.role === 'toolResult' && message.toolCallId === 'TEST-call-4',
   );
   expect(actualResults).toHaveLength(1);
   const disposition = object(actualResults[0].details).nativeLeafDisposition;
@@ -574,9 +586,11 @@ async function scenario(sabotage: Sabotage) {
     })}\n`,
   );
   expect(httpErrors).toEqual([]);
-  expect(wires).toHaveLength(sabotage === 'none' ? 4 : 3);
+  expect(wires).toHaveLength(sabotage === 'none' ? 5 : 4);
   expect(currentWitnesses).toHaveLength(wires.length);
-  expect(observations.map((item) => item.id)).toEqual([
+  expect(
+    observations.filter((item) => item.id !== 'hindsight_read_summary').map((item) => item.id),
+  ).toEqual([
     'workbench_request_execution',
     'workbench_read',
     'scene_graph_read',
@@ -728,7 +742,7 @@ async function scenario(sabotage: Sabotage) {
       params: write.params,
       paramsHash: nativeSourceHash(write.params),
       toolOccurrence: write.context.nativeTurnReference!.toolOccurrence,
-      generationTaskId: Number(wires[2].witness.taskId),
+      generationTaskId: Number(wires[3].witness.taskId),
     });
     expect(occurrence).toMatchObject({
       status: sabotage === 'none' ? 'confirmed' : 'unknown',
@@ -749,7 +763,7 @@ async function scenario(sabotage: Sabotage) {
     expect(parsed(producerTask.record)).toMatchObject({
       kind: 'pi.tool',
       owner: producer.generationTaskId,
-      input: { assistant: assistantId, callId: 'TEST-call-3' },
+      input: { assistant: assistantId, callId: 'TEST-call-4' },
     });
     const assistant = db.prepare('SELECT record FROM entries WHERE id=?').get(assistantId) as {
       record: string;
@@ -760,7 +774,7 @@ async function scenario(sabotage: Sabotage) {
       conversationId: Number(history.conversationId),
     });
     const call = objects(object(objects(parsed(assistant.record).model)[0]).content).filter(
-      (part) => part.type === 'toolCall' && part.id === 'TEST-call-3',
+      (part) => part.type === 'toolCall' && part.id === 'TEST-call-4',
     );
     expect(call).toHaveLength(1);
     expect(call[0]).toMatchObject({ name: 'scene_graph_update', arguments: write.params });
@@ -775,7 +789,7 @@ async function scenario(sabotage: Sabotage) {
     if (sabotage === 'none') {
       expect(usage).toMatchObject({
         complete: true,
-        calls: 4,
+        calls: 5,
         hasUnknown: false,
         heldTokens: 0,
         totalTokens: wires.reduce((sum, wire) => sum + wire.reportedTokens, 0),

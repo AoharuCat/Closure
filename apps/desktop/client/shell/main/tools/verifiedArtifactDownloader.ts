@@ -1,19 +1,27 @@
 import { createHash } from 'node:crypto';
-import {
-  createWriteStream,
-  existsSync,
-  mkdirSync,
-  readFileSync,
-  renameSync,
-  rmSync,
-} from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, rmSync } from 'node:fs';
 import path from 'node:path';
 import JSZip from 'jszip';
 import { hasMacosSystemJunkSegment } from '@closure/shared-contracts';
 import { atomicWriteFileSync } from '@closure/shared-contracts/fs/atomicWrite';
-import { createSsrfGuardedSystemFetch, SsrfPinnedError, systemFetch } from '../net/systemFetch';
+import {
+  createElectronNetRequestFetch,
+  createSsrfGuardedSystemFetch,
+  SsrfPinnedError,
+  systemFetch,
+  type ElectronNetLike,
+} from '../net/systemFetch';
 import { resolveExtractedPosixFileMode } from '../platform/macosPath';
 import { SsrfBlockedError } from '../research/netGuard';
+import { renameArtifactSyncWithRetry } from './atomicDirSwap';
+import { DownloadSpeedTracker } from './downloadSpeedTracker';
+import {
+  parseContentRangeHeader,
+  transferRangeAwareToPart,
+  VerifiedRangeTransferError,
+  type DownloadProgressInfo,
+  type ParsedContentRange,
+} from './verifiedRangeTransfer';
 import {
   detectArchiveFormat,
   extractVerifiedTarArchive,
@@ -25,9 +33,15 @@ import {
 } from './verifiedTarExtractor';
 export {
   detectArchiveFormat,
+  DownloadSpeedTracker,
   extractVerifiedTarArchive,
+  parseContentRangeHeader,
+  renameArtifactSyncWithRetry,
   resolveExtractedPosixFileMode,
+  VerifiedRangeTransferError,
+  type DownloadProgressInfo,
   type ExtractVerifiedTarResult,
+  type ParsedContentRange,
   type SafeTarExtractOptions,
   type SupportedArchiveFormat,
   type XzDecompressHandle,
@@ -39,38 +53,6 @@ const DEFAULT_MAX_REDIRECTS = 5;
 const DEFAULT_MAX_ARTIFACT_BYTES = 512 * 1024 * 1024; // 512 MiB
 const DEFAULT_MAX_ZIP_ENTRIES = 2000;
 const DEFAULT_MAX_ZIP_UNCOMPRESSED_BYTES = 512 * 1024 * 1024; // 512 MiB
-const WIN_RENAME_TRANSIENT_CODES = new Set(['EPERM', 'EBUSY', 'EACCES']);
-const WIN_RENAME_RETRY_DELAYS_MS = [15, 45, 120, 250] as const;
-const sleepSync = (ms: number): void => {
-  try {
-    Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
-  } catch {
-    const until = Date.now() + ms;
-    while (Date.now() < until) {
-      /* spin */
-    }
-  }
-};
-export function renameArtifactSyncWithRetry(
-  from: string,
-  to: string,
-  renameFn: typeof renameSync = renameSync,
-  sleepFn: (ms: number) => void = sleepSync,
-): void {
-  for (let i = 0; ; i++) {
-    try {
-      renameFn(from, to);
-      return;
-    } catch (err) {
-      if (
-        i >= WIN_RENAME_RETRY_DELAYS_MS.length ||
-        !WIN_RENAME_TRANSIENT_CODES.has((err as NodeJS.ErrnoException)?.code ?? '')
-      )
-        throw err;
-      sleepFn(WIN_RENAME_RETRY_DELAYS_MS[i]!);
-    }
-  }
-}
 
 export type ArtifactSecurityErrorCode =
   | 'invalid-url'
@@ -221,6 +203,10 @@ export interface AssertArtifactUrlOptions {
   /** SSRF network guard (defaults to `assertPublicHttpUrl` from netGuard). */
   guard?: ArtifactUrlGuard;
   signal?: AbortSignal;
+  /** Reject URLs containing embedded username, password, or `#fragment`. */
+  rejectCredentialsOrHash?: boolean;
+  /** Internal test-only hop-0 escape hatch for loopback / `.test` hosts with custom `fetchFn`. */
+  allowTestInitial?: boolean;
 }
 
 export function normalizeExpectedSha256(
@@ -290,13 +276,34 @@ export async function assertAllowedHttpsArtifactUrl(
       err,
     );
   }
+  if (options.rejectCredentialsOrHash && (parsed.username || parsed.password || parsed.hash)) {
+    throw new ArtifactSecurityError(
+      'invalid-url',
+      `Artifact URL must not contain credentials or fragments: "${rawUrl}"`,
+      rawUrl,
+    );
+  }
+  const bareHost = parsed.hostname
+    .replace(/^\[|\]$/g, '')
+    .toLowerCase()
+    .replace(/\.+$/, '');
+  if (
+    options.allowTestInitial &&
+    bareHost &&
+    (parsed.protocol === 'http:' || parsed.protocol === 'https:') &&
+    (bareHost === '127.0.0.1' ||
+      bareHost === 'localhost' ||
+      bareHost === '::1' ||
+      bareHost.endsWith('.test'))
+  ) {
+    return parsed;
+  }
   if (parsed.protocol !== 'https:')
     throw new ArtifactSecurityError(
       'non-https',
       `Artifact download requires HTTPS protocol (got "${parsed.protocol}"): ${rawUrl}`,
       rawUrl,
     );
-  const bareHost = parsed.hostname.replace(/^\[|\]$/g, '').toLowerCase();
   if (!bareHost) {
     throw new ArtifactSecurityError(
       'invalid-url',
@@ -346,6 +353,16 @@ export interface FetchVerifiedOptions {
   proxyResolver?: ArtifactProxyResolver;
   /** Optional test/DI override for the proxy-aware transport (`systemFetch` by default when proxy is active). */
   proxyFetchFn?: ArtifactFetchFn;
+  /** Prefer Electron Chromium `net.request` (OS CA + OS proxy, zero DNS preflight) when `fetchFn` is absent. */
+  preferElectronNet?: boolean;
+  /** Reject URLs with embedded credentials (`user:pass@`) or `#hash` fragments. */
+  rejectCredentialsOrHash?: boolean;
+  /** Reject opaque redirects (`response.type === 'opaqueredirect' || response.status === 0`). */
+  rejectOpaqueRedirect?: boolean;
+  /** Allow loopback / `.test` host on hop 0 when custom `fetchFn` is provided. */
+  allowTestInitial?: boolean;
+  /** Omit default `User-Agent` header so exact caller headers are forwarded. */
+  omitDefaultUserAgent?: boolean;
   signal?: AbortSignal;
   maxRedirects?: number;
   headers?: Record<string, string>;
@@ -414,6 +431,22 @@ export async function detectActiveSystemProxyRoute(
   return null;
 }
 
+async function resolveElectronNetFetchIfAvailable(): Promise<ArtifactFetchFn | null> {
+  try {
+    const mod = (await import('electron')) as {
+      net?: ElectronNetLike;
+      default?: { net?: ElectronNetLike };
+    };
+    const electronNet = mod.net ?? mod.default?.net;
+    if (electronNet && typeof electronNet.request === 'function') {
+      return createElectronNetRequestFetch(electronNet, { idleTimeoutMs: 60_000 });
+    }
+  } catch {
+    /* Non-Electron Node environment */
+  }
+  return null;
+}
+
 export async function fetchVerifiedHttpsWithRedirects(
   initialUrl: string,
   options: FetchVerifiedOptions = {},
@@ -428,6 +461,7 @@ export async function fetchVerifiedHttpsWithRedirects(
     guardedFetch ??= createSsrfGuardedSystemFetch({ allowRedirects: false });
     return guardedFetch;
   };
+  let electronNetFetch: ArtifactFetchFn | null | undefined;
   const proxyResolver = options.proxyResolver ?? detectActiveSystemProxyRoute;
 
   let currentUrl = initialUrl;
@@ -437,6 +471,11 @@ export async function fetchVerifiedHttpsWithRedirects(
     let hopFetchFn: ArtifactFetchFn;
     if (options.fetchFn) {
       hopFetchFn = options.fetchFn;
+    } else if (options.preferElectronNet) {
+      if (electronNetFetch === undefined) {
+        electronNetFetch = await resolveElectronNetFetchIfAvailable();
+      }
+      hopFetchFn = electronNetFetch ?? getGuardedFetch();
     } else {
       const proxyRoute = await proxyResolver(currentUrl, options.signal);
       if (proxyRoute && ACTIVE_PROXY_ROUTE_RE.test(proxyRoute)) {
@@ -449,11 +488,20 @@ export async function fetchVerifiedHttpsWithRedirects(
       throw new Error('No fetch implementation available for VerifiedArtifactDownloader');
     }
 
-    await assertAllowedHttpsArtifactUrl(currentUrl, {
+    const validatedUrl = await assertAllowedHttpsArtifactUrl(currentUrl, {
       allowedDomains: effectiveDomains,
       guard: options.guard,
       signal: options.signal,
+      rejectCredentialsOrHash: options.rejectCredentialsOrHash,
+      allowTestInitial: Boolean(options.fetchFn && options.allowTestInitial && hop === 0),
     });
+    currentUrl = validatedUrl.href;
+
+    const requestHeaders = options.omitDefaultUserAgent
+      ? options.headers && Object.keys(options.headers).length > 0
+        ? options.headers
+        : undefined
+      : { 'User-Agent': 'Closure-Desktop/0.5.0', ...(options.headers ?? {}) };
 
     let response: Response;
     try {
@@ -461,7 +509,7 @@ export async function fetchVerifiedHttpsWithRedirects(
         method: 'GET',
         redirect: 'manual',
         signal: options.signal,
-        headers: { 'User-Agent': 'Closure-Desktop/0.5.0', ...(options.headers ?? {}) },
+        ...(requestHeaders ? { headers: requestHeaders } : {}),
       });
     } catch (err) {
       if (err instanceof SsrfPinnedError) {
@@ -490,15 +538,45 @@ export async function fetchVerifiedHttpsWithRedirects(
       throw err;
     }
 
+    if (
+      options.rejectOpaqueRedirect &&
+      (response.type === 'opaqueredirect' || response.status === 0)
+    ) {
+      await response.body?.cancel().catch(() => undefined);
+      throw new ArtifactSecurityError(
+        'invalid-url',
+        `Opaque redirect rejected: ${currentUrl}`,
+        currentUrl,
+      );
+    }
+
     if (response.status >= 300 && response.status < 400) {
       const location = response.headers?.get('location');
-      try {
-        await response.body?.cancel();
-      } catch {
-        /* best-effort cancel */
+      await response.body?.cancel().catch(() => undefined);
+      if (hop === maxRedirects) {
+        throw new ArtifactSecurityError(
+          'too-many-redirects',
+          `Artifact download exceeded maximum redirects (${maxRedirects})`,
+          currentUrl,
+        );
       }
-      if (!location) throw new Error(`HTTP ${response.status} redirect missing Location header`);
-      currentUrl = new URL(location, currentUrl).href;
+      if (!location) {
+        throw new ArtifactSecurityError(
+          'invalid-url',
+          `HTTP ${response.status} redirect missing Location header`,
+          currentUrl,
+        );
+      }
+      try {
+        currentUrl = new URL(location, currentUrl).href;
+      } catch (err) {
+        throw new ArtifactSecurityError(
+          'invalid-url',
+          `Invalid redirect Location "${location}"`,
+          currentUrl,
+          err,
+        );
+      }
       continue;
     }
 
@@ -629,11 +707,27 @@ export async function downloadVerifiedArtifactToBuffer(
 export interface DownloadVerifiedFileOptions extends FetchVerifiedOptions {
   urls: readonly string[];
   destPath: string;
+  partPath?: string;
+  keepPartAtDest?: boolean;
+  resume?: boolean;
   maxBytes?: number;
+  expectedBytes?: number;
   expectedSha256?: string;
-  /** Defaults to `true` (fail-closed if no authoritative SHA-256 is provided). */
   requireSha256?: boolean;
-  onProgress?: (receivedBytes: number, totalBytes: number | null) => void;
+  requireExactRangeEnd?: boolean;
+  rejectTransparentEncoding?: boolean;
+  strictPartPath?: boolean;
+  allowArrayBufferFallback?: boolean;
+  preserveLastError?: boolean;
+  validateHeader?: (header: Buffer) => void;
+  speedTracker?: DownloadSpeedTracker;
+  onProgress?: (
+    receivedBytes: number,
+    totalBytes: number | null,
+    speedBytesPerSec?: number | null,
+  ) => void;
+  onProgressDetail?: (info: DownloadProgressInfo) => void;
+  onMirrorFallback?: (failedUrl: string, nextUrl: string, error: unknown) => void;
 }
 
 export interface DownloadVerifiedFileResult {
@@ -643,41 +737,21 @@ export interface DownloadVerifiedFileResult {
   byteLength: number;
 }
 
-function waitForWriteStreamDrain(
-  stream: ReturnType<typeof createWriteStream>,
-  signal?: AbortSignal,
-): Promise<void> {
-  if (signal?.aborted) return Promise.reject(signal.reason ?? new Error('Download aborted'));
-  if (stream.destroyed || stream.closed || stream.writableEnded)
-    return Promise.reject(new Error('Write stream closed before drain'));
-  return new Promise<void>((resolve, reject) => {
-    const cleanup = () => {
-      stream.off('drain', onDrain);
-      stream.off('error', onError);
-      stream.off('close', onClose);
-      signal?.removeEventListener('abort', onAbort);
-    };
-    const onDrain = () => {
-      cleanup();
-      resolve();
-    };
-    const onError = (err: Error) => {
-      cleanup();
-      reject(err);
-    };
-    const onClose = () => {
-      cleanup();
-      reject(new Error('Write stream closed before drain'));
-    };
-    const onAbort = () => {
-      cleanup();
-      reject(signal?.reason ?? new Error('Download aborted'));
-    };
-    stream.once('drain', onDrain);
-    stream.once('error', onError);
-    stream.once('close', onClose);
-    signal?.addEventListener('abort', onAbort, { once: true });
-  });
+function mapRangeTransferError(err: unknown): unknown {
+  if (!(err instanceof VerifiedRangeTransferError)) return err;
+  if (err.code === 'sha256-mismatch') {
+    return new ArtifactIntegrityError('sha256-mismatch', err.message, {
+      expectedSha256: err.expectedSha256,
+      actualSha256: err.actualSha256,
+    });
+  }
+  if (err.code === 'size-limit-exceeded') {
+    return new ArtifactSecurityError('size-limit-exceeded', err.message, err.url, err);
+  }
+  if (err.code === 'empty-payload') {
+    return new ArtifactSecurityError('empty-payload', err.message, err.url, err);
+  }
+  return err;
 }
 
 export async function downloadVerifiedArtifactToFile(
@@ -686,158 +760,80 @@ export async function downloadVerifiedArtifactToFile(
   const requireSha = options.requireSha256 !== false;
   const expectedSha = normalizeExpectedSha256(options.expectedSha256, requireSha);
   const maxBytes = options.maxBytes ?? DEFAULT_MAX_ARTIFACT_BYTES;
-  const partPath = `${options.destPath}.part`;
+  const resume = options.resume === true;
+  const partPath = options.partPath ?? `${options.destPath}.part`;
 
-  mkdirSync(path.dirname(options.destPath), { recursive: true });
+  const outDir = path.dirname(options.keepPartAtDest ? partPath : options.destPath);
+  mkdirSync(outDir, { recursive: true });
+  mkdirSync(path.dirname(partPath), { recursive: true });
+
   const errors: string[] = [];
+  let lastError: unknown;
   let highestPriorityError: ArtifactIntegrityError | ArtifactSecurityError | null = null;
 
-  for (const candidateUrl of options.urls) {
+  for (let idx = 0; idx < options.urls.length; idx += 1) {
+    const candidateUrl = options.urls[idx]!;
     options.signal?.throwIfAborted();
-    let stream: ReturnType<typeof createWriteStream> | undefined;
-    let activeResponse: Response | undefined;
-    let bodyTaken = false;
     try {
-      const { response, finalUrl } = await fetchVerifiedHttpsWithRedirects(candidateUrl, options);
-      activeResponse = response;
-      if (!response.ok) {
-        bodyTaken = true;
-        await response.body?.cancel().catch(() => undefined);
-        throw new Error(`HTTP ${response.status}`);
-      }
-      const contentLengthHeader = response.headers?.get('content-length');
-      const parsedTotal = contentLengthHeader
-        ? Number.parseInt(contentLengthHeader, 10)
-        : Number.NaN;
-      const totalBytes = Number.isFinite(parsedTotal) && parsedTotal > 0 ? parsedTotal : null;
-      if (totalBytes !== null && totalBytes > maxBytes) {
-        bodyTaken = true;
-        await response.body?.cancel().catch(() => undefined);
-        throw new ArtifactSecurityError(
-          'size-limit-exceeded',
-          `Artifact size ${totalBytes} exceeds ${maxBytes} byte safety limit`,
-          finalUrl,
-        );
-      }
-
-      rmSync(partPath, { force: true });
-      stream = createWriteStream(partPath);
-      let streamError: Error | null = null;
-      stream.on('error', (err) => {
-        streamError = err;
+      const transferred = await transferRangeAwareToPart({
+        partPath,
+        resume,
+        maxBytes,
+        expectedBytes: options.expectedBytes,
+        expectedSha256: expectedSha,
+        signal: options.signal,
+        extraHeaders: options.headers,
+        requireExactRangeEnd: options.requireExactRangeEnd,
+        rejectTransparentEncoding: options.rejectTransparentEncoding,
+        strictPartPath: options.strictPartPath,
+        allowArrayBufferFallback: options.allowArrayBufferFallback,
+        validateHeader: options.validateHeader,
+        speedTracker: options.speedTracker,
+        initialUrlForCachedHit: candidateUrl,
+        onProgressDetail: (info) => {
+          options.onProgressDetail?.(info);
+          options.onProgress?.(info.receivedBytes, info.totalBytes, info.speedBytesPerSec);
+        },
+        fetchHop: (hopHeaders) =>
+          fetchVerifiedHttpsWithRedirects(candidateUrl, {
+            ...options,
+            headers: hopHeaders,
+          }),
       });
-      const hasher = createHash('sha256');
-      let receivedBytes = 0;
-      options.onProgress?.(0, totalBytes);
 
-      if (response.body && typeof response.body.getReader === 'function') {
-        bodyTaken = true;
-        const reader = response.body.getReader();
-        let completed = false;
-        try {
-          for (;;) {
-            options.signal?.throwIfAborted();
-            if (streamError) throw streamError;
-            const { done, value } = await reader.read();
-            if (done) {
-              completed = true;
-              break;
-            }
-            if (value && value.byteLength > 0) {
-              receivedBytes += value.byteLength;
-              if (receivedBytes > maxBytes) {
-                throw new ArtifactSecurityError(
-                  'size-limit-exceeded',
-                  `Download exceeded ${maxBytes} byte safety cap`,
-                  finalUrl,
-                );
-              }
-              hasher.update(value);
-              if (streamError) throw streamError;
-              if (!stream.write(Buffer.from(value))) {
-                await waitForWriteStreamDrain(stream, options.signal);
-              }
-              options.onProgress?.(receivedBytes, totalBytes);
-            }
-          }
-        } finally {
-          if (!completed) await reader.cancel().catch(() => undefined);
-          reader.releaseLock();
-        }
-      } else {
-        bodyTaken = true;
-        const buf = Buffer.from(await response.arrayBuffer());
-        options.signal?.throwIfAborted();
-        if (streamError) throw streamError;
-        receivedBytes = buf.byteLength;
-        if (receivedBytes > maxBytes) {
-          throw new ArtifactSecurityError(
-            'size-limit-exceeded',
-            `Download exceeded ${maxBytes} byte safety cap`,
-            finalUrl,
-          );
-        }
-        hasher.update(buf);
-        stream.write(buf);
-        options.onProgress?.(receivedBytes, totalBytes ?? receivedBytes);
+      const finalPath = options.keepPartAtDest ? partPath : options.destPath;
+      if (!options.keepPartAtDest) {
+        renameArtifactSyncWithRetry(partPath, options.destPath);
       }
-
-      if (streamError) throw streamError;
-      await new Promise<void>((resolve, reject) => {
-        stream!.end((err?: Error | null) => (err ? reject(err) : resolve()));
-      });
-      stream = undefined;
-
-      if (receivedBytes === 0) {
-        throw new ArtifactSecurityError('empty-payload', '下载返回了空文件', finalUrl);
-      }
-
-      const actualSha = hasher.digest('hex');
-      if (expectedSha && actualSha !== expectedSha) {
-        rmSync(partPath, { force: true });
-        throw new ArtifactIntegrityError(
-          'sha256-mismatch',
-          `SHA-256 mismatch for downloaded artifact: expected ${expectedSha}, got ${actualSha}`,
-          { expectedSha256: expectedSha, actualSha256: actualSha },
-        );
-      }
-
-      renameArtifactSyncWithRetry(partPath, options.destPath);
       return {
-        filePath: options.destPath,
-        sha256: actualSha,
-        finalUrl,
-        byteLength: receivedBytes,
+        filePath: finalPath,
+        sha256: transferred.sha256,
+        finalUrl: transferred.finalUrl || candidateUrl,
+        byteLength: transferred.bytes,
       };
-    } catch (err) {
-      if (activeResponse && !bodyTaken) {
-        await activeResponse.body?.cancel().catch(() => undefined);
-      }
-      if (stream) {
-        const closingStream = stream;
-        stream = undefined;
-        await new Promise<void>((resolve) => {
-          if (closingStream.closed) {
-            resolve();
-            return;
-          }
-          closingStream.once('close', () => resolve());
-          closingStream.destroy();
-        });
-      }
-      rmSync(partPath, { force: true });
+    } catch (rawErr) {
+      if (!resume) rmSync(partPath, { force: true });
+      const err = mapRangeTransferError(rawErr);
       if (options.signal?.aborted) throw err;
+      lastError = err;
       errors.push(
         `${sanitizeArtifactErrorText(candidateUrl)} -> ${formatArtifactTransportError(err)}`,
       );
       if (err instanceof ArtifactIntegrityError) {
         if (!(highestPriorityError instanceof ArtifactIntegrityError)) highestPriorityError = err;
-      } else if (err instanceof ArtifactSecurityError && highestPriorityError === null)
+      } else if (err instanceof ArtifactSecurityError && highestPriorityError === null) {
         highestPriorityError = err;
+      }
+      if (idx + 1 < options.urls.length) {
+        options.onMirrorFallback?.(candidateUrl, options.urls[idx + 1]!, err);
+      }
     }
   }
+  if (options.preserveLastError && lastError !== undefined) throw lastError;
   if (highestPriorityError) throw highestPriorityError;
-  throw new Error(`所有下载源均校验或连接失败（${errors[0] ?? '网络不可用'}）`);
+  throw new Error(`所有下载源均校验或连接失败（${errors[0] ?? '网络不可用'}）`, {
+    cause: lastError,
+  });
 }
 
 /**

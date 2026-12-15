@@ -109,13 +109,16 @@ describe('leader messages use the admitted native assignment', () => {
       else await runtime.streamMessage({ ...input, sendEvent: () => undefined });
       const system = systems.join('\n');
       expect(system).toContain('## Project Facts and Narrative Memory');
-      expect(system).toContain('Before answering a factual question');
-      expect(system).toContain("projection: 'actual-progress'");
-      expect(system).toContain('Unknown time does not mean latest');
+      expect(system).toContain('Retrieve real project evidence before making factual claims');
+      expect(system).toContain('omit numeric `at` under actual-time domain');
       expect(system).toContain('readContextChoices');
       expect(system).toContain("readContextStatus: 'unavailable'");
-      expect(system).toContain('only actual returned retrieval evidence');
-      expect(system).toContain('do not require a project lookup');
+      expect(system).toContain(
+        'Separate plans/author profiles/character beliefs from published facts',
+      );
+      expect(system).toContain(
+        'Pure greetings, general advice, or new hypotheticals need no lookup',
+      );
       expect(generate).toHaveBeenCalledTimes(1);
     },
   );

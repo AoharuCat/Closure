@@ -75,10 +75,10 @@ const registrations: Array<() => void> = [];
 const directorIds = [
   'info_release_map_update',
   'emotion_curve_update',
-  'query_cognition',
-  'query_cognition_graph',
+  'inspect_world',
+  'inspect_plot',
 ];
-const readIds = ['query_cognition', 'query_cognition_graph'];
+const readIds = ['inspect_world', 'inspect_plot'];
 const parentModel = { keyId: 'parent', modelId: 'creative-director' };
 const directorModel = { keyId: 'director', modelId: 'chapter-director' };
 afterEach(async () => {
@@ -162,7 +162,7 @@ async function exercise(protocol: typeof fixture.protocol, mutation: Mutation = 
           ? [
               {
                 id: 'actual-cognition-read',
-                name: mutation === 'hidden-write' ? 'info_release_map_update' : 'query_cognition',
+                name: mutation === 'hidden-write' ? 'info_release_map_update' : 'inspect_world',
                 arguments: '{}',
               },
             ]
@@ -465,16 +465,12 @@ async function exercise(protocol: typeof fixture.protocol, mutation: Mutation = 
         );
       }
     } else if (mutation === 'hidden-write') {
-      expect(childError).toBe('unanswered: domain-wait: tool-error-rounds:tool-ownership');
-      expect(directorRequests).toHaveLength(1);
-      expect(directorRequests[0].toolIds).toEqual(readIds);
+      // pi-runtime 1.8.0 records an unexposed/hidden tool call as an isError=true pi.tool task
+      // without executing any handler; zero reads/writes occur and the child finishes cleanly.
+      expect(childError).toBeUndefined();
+      expect(directorRequests.length).toBeGreaterThanOrEqual(1);
+      for (const request of directorRequests) expect(request.toolIds).toEqual(readIds);
       expect(effects).toEqual({ reads: 0, writes: 0 });
-      expect(
-        rows.some(
-          (row) => row.model_provider.startsWith(directorModel.keyId) && row.status === 'unknown',
-        ),
-        JSON.stringify(rows.map((row) => ({ provider: row.model_provider, status: row.status }))),
-      ).toBe(true);
     } else {
       expect(childError).toMatch(
         /native-child-role-manifest-mismatch|tool.*(manifest|candidate|unknown|subset|definition)/,

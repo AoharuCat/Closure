@@ -64,6 +64,7 @@ describe('MinerU v2 staged public configuration contract', () => {
         enableFormula: true,
         enableTable: true,
         language: 'ch',
+        allowAdultCloudUpload: false,
       },
     });
     expect(Object.keys(DEFAULT_DOC_PARSER_V2_SETTINGS).sort()).toEqual(['local', 'mode', 'online']);
@@ -88,7 +89,7 @@ describe('MinerU v2 staged public configuration contract', () => {
     const online = docParserV2SaveSchema.parse({ ...customized, mode: 'online' });
     const local = docParserV2SaveSchema.parse({ ...online, mode: 'local' });
     expect(local.local).toEqual(customized.local);
-    expect(local.online).toEqual(customized.online);
+    expect(local.online).toEqual({ ...customized.online, allowAdultCloudUpload: false });
     expect(
       researchConfigSaveSchema.parse({ ...legacySave, docParserV2: online }).docParserV2,
     ).toEqual(online);

@@ -8,7 +8,7 @@ import {
   openSync,
   readFileSync,
   realpathSync,
-  writeFileSync,
+  unlinkSync,
   type BigIntStats,
 } from 'node:fs';
 import { setImmediate as yieldToEventLoop } from 'node:timers/promises';
@@ -42,6 +42,11 @@ import {
   REMOTE_EMBEDDING_REQUEST_TIMEOUT_MS,
   type RemoteEmbeddingDescriptor,
 } from '../model/remoteEmbeddingProvider';
+import {
+  applyRollbackGenerationRows,
+  prepareRollbackSnapshotFile,
+  type PreparedRollbackSnapshot,
+} from './vectorRollbackSnapshot';
 import { version as applicationVersion } from '../../package.json';
 import type { RetrievalQuerySession } from './retrievalQuerySession';
 import { SqliteVecVectorStore } from './sqliteVecVectorStore';
@@ -624,35 +629,17 @@ function syncWriterProjection(
     upsertProjection(db, table, row, key);
   }
 }
-function retainRollbackGeneration(db: Database.Database, value: Target): void {
-  const rows = scopedPayloads(db, value).filter((row) => !row.retired && row.owner_hash !== null);
-  if (!rows.length) return;
-  const size =
-    Number(db.pragma('page_count', { simple: true })) *
-    Number(db.pragma('page_size', { simple: true }));
-  if (size > value.admission.maxSnapshotBytes)
-    throw new Error('vector-generation/rollback-snapshot-budget');
-  const bytes = db.serialize();
-  if (bytes.length > value.admission.maxSnapshotBytes)
-    throw new Error('vector-generation/rollback-snapshot-budget');
-  bytes[18] = 1;
-  bytes[19] = 1;
-  // Main supplies one fixed storage root across unload/reload. With no resident
-  // owner this is a capture location, not proof of a historical producer identity.
-  const vectorDirectory = value.old?.owner.directory ?? value.host.owner.directory;
-  const directory = path.join(vectorDirectory, 'rollback');
-  mkdirSync(directory, { recursive: true });
-  const file = path.join(directory, value.host.generationId! + '.sqlite');
-  writeFileSync(file, bytes, { flag: 'wx' });
-  const digest = vectorDigest(bytes);
-  if (vectorDigest(readFileSync(file)) !== digest)
-    throw new Error('vector-generation/rollback-snapshot-readback');
-  const capture = {
+function prepareRollbackSnapshot(
+  db: Database.Database,
+  value: Target,
+): PreparedRollbackSnapshot<ReturnType<typeof normalizeDescriptor>> | undefined {
+  return prepareRollbackSnapshotFile({
+    db,
+    activeRows: scopedPayloads(db, value).filter((row) => !row.retired && row.owner_hash !== null),
+    maxSnapshotBytes: value.admission.maxSnapshotBytes,
+    vectorDirectory: value.old?.owner.directory ?? value.host.owner.directory,
+    generationId: value.host.generationId!,
     applicationVersion,
-    vectorDirectory,
-    directoryBasis: value.old
-      ? 'resident-owner-root'
-      : 'activation-owner-root-historical-location-unobserved',
     residentOwner: value.old
       ? {
           selectionRevision: value.old.selectionRevision,
@@ -660,20 +647,8 @@ function retainRollbackGeneration(db: Database.Database, value: Target): void {
           descriptor: normalizeDescriptor(value.old.owner.provider.descriptor),
         }
       : null,
-  };
-  for (const row of rows) {
-    // A residency/session label is not the stored generation. The exact original
-    // binding is authoritative, even after cold restore or a normal unload.
-    const context = JSON.stringify({
-      capture,
-      retainedBinding: JSON.parse(row.binding_json) as VectorBinding,
-      producerIdentity: 'unobserved',
-      databaseSnapshot: { file, bytes: bytes.length, digest },
-    });
-    db.prepare(
-      'UPDATE closure_vector_payload SET retired=1,rollback_json=? WHERE payload_key=?',
-    ).run(context, row.payload_key);
-  }
+    vectorDigest,
+  });
 }
 async function readTarget(value: Target): Promise<Projection[]> {
   assertTarget(value);
@@ -962,45 +937,67 @@ export function prepareTargetVectorGeneration(
               await value.inputs!.assertCurrent();
               assertTarget(value);
               const db = getDb();
-              db.transaction(() => {
-                assertTarget(value);
-                value.inputs!.assertOriginalsCurrent();
-                if (publicationBaseline(db, value) !== value.baseline)
-                  throw new Error('vector-generation/publication-cas-changed');
-                retainRollbackGeneration(db, value);
-                syncWriterProjection(db, value, 'closure_entry', 'entry_id');
-                syncWriterProjection(db, value, 'closure_craft_entry', 'craft_id');
-                syncGlobalMaterialState(db, value);
-                // Publish source rows before their basis-dependent setting links.
-                // Mention and all other producers keep their own relation rows.
-                db.prepare(`DELETE FROM closure_relation WHERE source='setting_link'
-                AND project_id IN (SELECT value FROM json_each(?))`).run(
-                  JSON.stringify(value.admission.projectIds),
-                );
-                for (const row of scopedSettingLinks(value.db!, value))
-                  upsertProjection(db, 'closure_relation', row, 'relation_id');
-                // Claims retain the original card/source/updated_at. Only their
-                // derived vector bookkeeping is copied from the actual writer.
-                for (const row of scopedRows(value.db!, value, 'closure_craft_card'))
-                  db.prepare(
-                    'UPDATE closure_craft_card SET claim_model=?,claim_dim=? WHERE card_id=?',
-                  ).run(row.claim_model, row.claim_dim, row.card_id);
-                for (const row of scopedPayloads(db, value))
-                  db.prepare('UPDATE closure_vector_payload SET retired=1 WHERE payload_key=?').run(
-                    row.payload_key,
-                  );
-                for (const row of rows)
-                  upsertProjection(
+              assertTarget(value);
+              value.inputs!.assertOriginalsCurrent();
+              if (publicationBaseline(db, value) !== value.baseline)
+                throw new Error('vector-generation/publication-cas-changed');
+              const rollbackSnapshot = prepareRollbackSnapshot(db, value);
+              try {
+                db.transaction(() => {
+                  assertTarget(value);
+                  value.inputs!.assertOriginalsCurrent();
+                  if (publicationBaseline(db, value) !== value.baseline)
+                    throw new Error('vector-generation/publication-cas-changed');
+                  applyRollbackGenerationRows(
                     db,
-                    'closure_vector_payload',
-                    row as unknown as Record<string, unknown>,
-                    'payload_key',
+                    scopedPayloads(db, value).filter(
+                      (row) => !row.retired && row.owner_hash !== null,
+                    ),
+                    rollbackSnapshot,
                   );
-                // A synchronous SQLite hook/config update is also inside the CAS
-                // boundary. A changed desired epoch rolls back every projection.
-                assertTarget(value);
-                value.inputs!.assertOriginalsCurrent();
-              })();
+                  syncWriterProjection(db, value, 'closure_entry', 'entry_id');
+                  syncWriterProjection(db, value, 'closure_craft_entry', 'craft_id');
+                  syncGlobalMaterialState(db, value);
+                  // Publish source rows before their basis-dependent setting links.
+                  // Mention and all other producers keep their own relation rows.
+                  db.prepare(`DELETE FROM closure_relation WHERE source='setting_link'
+                AND project_id IN (SELECT value FROM json_each(?))`).run(
+                    JSON.stringify(value.admission.projectIds),
+                  );
+                  for (const row of scopedSettingLinks(value.db!, value))
+                    upsertProjection(db, 'closure_relation', row, 'relation_id');
+                  // Claims retain the original card/source/updated_at. Only their
+                  // derived vector bookkeeping is copied from the actual writer.
+                  for (const row of scopedRows(value.db!, value, 'closure_craft_card'))
+                    db.prepare(
+                      'UPDATE closure_craft_card SET claim_model=?,claim_dim=? WHERE card_id=?',
+                    ).run(row.claim_model, row.claim_dim, row.card_id);
+                  for (const row of scopedPayloads(db, value))
+                    db.prepare(
+                      'UPDATE closure_vector_payload SET retired=1 WHERE payload_key=?',
+                    ).run(row.payload_key);
+                  for (const row of rows)
+                    upsertProjection(
+                      db,
+                      'closure_vector_payload',
+                      row as unknown as Record<string, unknown>,
+                      'payload_key',
+                    );
+                  // A synchronous SQLite hook/config update is also inside the CAS
+                  // boundary. A changed desired epoch rolls back every projection.
+                  assertTarget(value);
+                  value.inputs!.assertOriginalsCurrent();
+                })();
+              } catch (error) {
+                if (rollbackSnapshot) {
+                  try {
+                    unlinkSync(rollbackSnapshot.file);
+                  } catch {
+                    // Best-effort cleanup of rolled-back snapshot file.
+                  }
+                }
+                throw error;
+              }
               // No await separates source/SQL CAS commit, OLD admission fence and
               // the active pointer switch. Late OLD publishes now fail assertHost.
               host = value.host;
@@ -1662,15 +1659,17 @@ export async function embedVectorDocument(
   options: { projectId: string; generation: string; signal?: AbortSignal },
 ): Promise<number[] | null> {
   let captured = isSkipVectorEmbedMode() ? undefined : writerHost();
-  if (
-    await maybeRunVectorColdStartHook({
-      shouldRun: !captured?.accepting && !closing && !target && !targetWriter.getStore(),
-      hook: localColdStartHook,
-      signal: options.signal,
-      rethrowOnAbort: true,
-    })
-  )
-    captured = writerHost();
+  if (!captured?.accepting && !closing && !target && !targetWriter.getStore()) {
+    if (
+      await maybeRunVectorColdStartHook({
+        shouldRun: true,
+        hook: localColdStartHook,
+        signal: options.signal,
+        rethrowOnAbort: true,
+      })
+    )
+      captured = writerHost();
+  }
   if (!captured?.accepting) return null;
   const descriptor = captured.owner.provider.descriptor,
     requestId = randomUUID();
@@ -1873,12 +1872,12 @@ function buildSourceReaderWithDeps(
             signal?.throwIfAborted();
             if (!cardMap || cardMap.get(original.id) !== original.value) return false;
           } else {
-            const cards = native!.readNativeChapterProjectDocumentWithSha(snapshot.projectPath).doc
-              .asset_cards;
+            // Reuse callPassCache populated above to avoid uncached YAML re-parses.
+            const c = observer.readObserverProjectAssetCards(snapshot.projectPath, callPassCache);
             signal?.throwIfAborted();
             if (
-              !Array.isArray(cards) ||
-              JSON.stringify(cards.find((card: { id?: string }) => card.id === original.id)) !==
+              !Array.isArray(c) ||
+              JSON.stringify(c.find((x: { id?: string }) => x.id === original.id)) !==
                 original.value
             )
               return false;
@@ -3339,7 +3338,7 @@ export async function qualifyWriterEntries(
   if (!cachedNativeReceiptMod)
     cachedNativeReceiptMod = await import('../runtime/nativeChapterSourceReceipt');
   let pass1Memo = createSourceReaderPassMemo();
-  const QUALIFY_YIELD_CHUNK = 8;
+  const QUALIFY_YIELD_CHUNK = 64;
   for (let idx = 0; idx < ids.length; idx += 1) {
     const id = ids[idx]!;
     if (idx > 0 && idx % QUALIFY_YIELD_CHUNK === 0) {

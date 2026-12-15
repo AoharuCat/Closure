@@ -247,6 +247,23 @@ vi.mock('electron', () => ({
   ipcMain: { handle: vi.fn(), on: vi.fn(), removeListener: vi.fn(), removeHandler: vi.fn() },
   protocol: { handle: vi.fn(), registerSchemesAsPrivileged: vi.fn() },
   session: { defaultSession: { webRequest: { onHeadersReceived: vi.fn() } } },
+  Menu: { buildFromTemplate: vi.fn(() => ({})), setApplicationMenu: vi.fn() },
+  Tray: class {
+    setToolTip = vi.fn();
+    setContextMenu = vi.fn();
+    setImage = vi.fn();
+    on = vi.fn();
+    destroy = vi.fn();
+    isDestroyed = () => false;
+  },
+  nativeImage: {
+    createFromPath: vi.fn(() => ({
+      isEmpty: () => true,
+      resize: vi.fn(() => ({ isEmpty: () => true })),
+    })),
+    createEmpty: vi.fn(() => ({ isEmpty: () => true })),
+  },
+  powerMonitor: { on: vi.fn(), off: vi.fn(), removeListener: vi.fn() },
 }));
 
 vi.mock('../main/bootstrap/privateProfile', () => ({
@@ -279,7 +296,11 @@ vi.mock('../main/observability/runtime', () => ({
   stopObservability: vi.fn(),
 }));
 vi.mock('../main/observability/startup', () => ({ writeStartupSummary: vi.fn(() => 'written') }));
-vi.mock('../main/db', () => ({ getDb: () => ({}), closeDb: harness.closeDb }));
+vi.mock('../main/db', () => ({
+  getDb: () => ({}),
+  closeDb: harness.closeDb,
+  registerManagedDbCloser: vi.fn(),
+}));
 vi.mock('../main/db/vectorIntegration', () => ({
   stopVectorIntegrationAdmission: vi.fn(),
   setVectorIntegrationColdStartHook: harness.setVectorIntegrationColdStartHook,
@@ -289,6 +310,7 @@ vi.mock('../main/db/vectorIntegration', () => ({
   },
 }));
 vi.mock('../main/runtime/piDurable/dialogueHostRegistry', () => ({
+  captureNativeOperationForAuthor: vi.fn(),
   closeAllDialogueHosts: vi.fn(async () => {}),
   sealNativeDialogueForRestore: vi.fn(),
   readProjectDocumentParseIndex: vi.fn(),
@@ -324,6 +346,7 @@ vi.mock('../main/ipc/openrouterIpc', () => ({
 }));
 vi.mock('../main/ipc/configIpc', () => ({
   registerConfigIpc: vi.fn(),
+  setUserPreferencesChangedListener: vi.fn(),
   readUserPreferencesFromDisk: () => ({}),
   applyResearchProxyFromDisk: vi.fn(),
   readModelConfigFromDisk: harness.readModelConfigFromDisk,
@@ -335,6 +358,7 @@ vi.mock('../main/graphRag/applicationProduction', () => ({
     close: async () => {},
     embeddingChanged: async () => {},
   }),
+  scheduleBestEffortSdkNwmPostWriteRefresh: vi.fn(),
 }));
 vi.mock('../main/ipc/sdkNwmIpc', () => ({ registerSdkNwmIpc: () => () => {} }));
 vi.mock('../main/model/mineruRuntimeProduction', () => ({
@@ -382,7 +406,8 @@ vi.mock('../main/windowMaterialRuntime', () => ({
   rememberAppliedMaterial: vi.fn(),
   resolveInitialWindowMaterial: () => ({ options: {}, resolution: {}, state: {} }),
 }));
-vi.mock('@closure/desktop-agent', () => ({
+vi.mock('@closure/desktop-agent', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@closure/desktop-agent')>()),
   disposeAllSessionTranscriptSinks: vi.fn(),
   setBundledSkillsRoots: vi.fn(),
   setPromptsBaseDir: vi.fn(),
@@ -390,6 +415,7 @@ vi.mock('@closure/desktop-agent', () => ({
   getPostWorldMergeUndercurrentReconciler: vi.fn(),
   setWorldSimTickScheduler: vi.fn(),
   getWorldSimTickScheduler: vi.fn(),
+  setFocusedWorldAmendmentBridge: vi.fn(),
 }));
 vi.mock('@closure/model-protocols', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@closure/model-protocols')>()),
@@ -428,7 +454,9 @@ vi.mock('../main/db/embeddingIndexReconcile', () => ({
 }));
 vi.mock('../main/ipc/modelGatewayIpc', () => ({
   registerModelGatewayIpc: vi.fn(),
+  resolveDefaultNativeModelRef: vi.fn(),
   resolveModel: vi.fn(),
+  createSsrfGuardedImageDownloadFetch: vi.fn(() => vi.fn()),
 }));
 vi.mock('../main/ipc/agyBridgeIpc', () => ({
   registerAgyBridgeIpc: vi.fn(),
@@ -467,10 +495,16 @@ vi.mock('../main/ipc/projectIpc', () => ({
 vi.mock('../main/ipc/manuscriptExportIpc', () => ({ registerManuscriptExportIpc: vi.fn() }));
 vi.mock('../main/ipc/sourceLifecycleIpc', () => ({ registerSourceLifecycleIpc: vi.fn() }));
 vi.mock('../main/ipc/sourceUpdatesIpc', () => ({ registerSourceUpdatesIpc: vi.fn() }));
-vi.mock('../main/ipc/pathGuard', () => ({ initProjectsRoot: vi.fn() }));
+vi.mock('../main/ipc/pathGuard', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../main/ipc/pathGuard')>()),
+  initProjectsRoot: vi.fn(),
+}));
 vi.mock('../main/ipc/windowIpc', () => ({ registerWindowIpc: vi.fn() }));
 vi.mock('../main/ipc/fieldSyncIpc', () => ({ registerFieldSyncIpc: vi.fn() }));
-vi.mock('../main/ipc/toolNotify', () => ({ notifyUI: vi.fn() }));
+vi.mock('../main/ipc/toolNotify', () => ({
+  notifyUI: vi.fn(),
+  registerShadowWorkspaceNotifyChecker: vi.fn(),
+}));
 vi.mock('../main/sync', () => ({
   subscribeProjectSaved: vi.fn(),
   saveProject: vi.fn(),
@@ -535,6 +569,19 @@ vi.mock('../main/research/browserHost', () => ({
 }));
 vi.mock('../main/ipc/researchAuthorIpc', () => ({ registerResearchAuthorIpc: vi.fn() }));
 vi.mock('../main/ipc/deepInquiryIpc', () => ({ registerDeepInquiryIpc: vi.fn() }));
+vi.mock('../main/runtime/deepInquiry/inquiryGraphV20', () => ({
+  stopAndDrainAllInquiryRuns: vi.fn(async () => {}),
+}));
+vi.mock('../main/runtime/deepInquiry/readingEngine', () => ({
+  stopAndDrainAllReadingSessions: vi.fn(async () => {}),
+}));
+vi.mock('../main/db/derivedIndexBus', () => ({
+  disposeDerivedIndexBus: vi.fn(async () => {}),
+}));
+vi.mock('../main/workers/computeWorkerClient', () => ({
+  hasActiveClosureComputeWorker: () => false,
+  disposeClosureComputeWorker: vi.fn(async () => {}),
+}));
 vi.mock('../main/runtime/deepInquiry/resumabilityBridge', () => ({
   reconcileAllStaleDeepInquiryWorkOnStartup: () => ({
     reconciledRuns: 0,
@@ -775,12 +822,14 @@ describe('Slice S6 — main/index.ts wiring for H2O localLlama, OptionalDecision
     expect(harness.localLlamaIpcOff).toHaveBeenCalledOnce();
     expect(harness.openRouterIpcOff).toHaveBeenCalledOnce();
 
-    expect(harness.embeddingCore.prepareQuit).not.toHaveBeenCalled();
+    // Stage B runs h2oResourceService.close and embeddingSettings.prepareQuit in parallel
+    // inside nativeHostQuitBarrier, holding SQLite close and app.exit until all drains settle.
+    await vi.waitFor(() => expect(harness.embeddingCore.prepareQuit).toHaveBeenCalledOnce());
     expect(harness.closeDb).not.toHaveBeenCalled();
     expect(harness.exit).not.toHaveBeenCalled();
 
     harness.state.h2oCloseGate.resolve();
-    await vi.waitFor(() => expect(harness.embeddingCore.prepareQuit).toHaveBeenCalledOnce());
+    await Promise.resolve();
     expect(harness.closeDb).not.toHaveBeenCalled();
     expect(harness.exit).not.toHaveBeenCalled();
 
@@ -792,7 +841,7 @@ describe('Slice S6 — main/index.ts wiring for H2O localLlama, OptionalDecision
       harness.events.indexOf('h2o.close.start'),
     );
     expect(harness.events.indexOf('h2o.close.done')).toBeLessThan(
-      harness.events.indexOf('embedding.prepareQuit'),
+      harness.events.indexOf('sqlite.closeDb'),
     );
     expect(harness.events.indexOf('openrouter.ipc.off')).toBeLessThan(
       harness.events.indexOf('openrouter.cancelSignIn.start'),

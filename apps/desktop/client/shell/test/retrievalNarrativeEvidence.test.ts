@@ -1720,7 +1720,7 @@ ${body}`,
       'scope footer',
     );
     expect(assembly.output).toContain('needle');
-    expect(assembly.output).toContain('"action":"expand"');
+    expect(assembly.output).toContain('"mode":"expand"');
     expect(estimateTextTokens(assembly.output)).toBeLessThanOrEqual(384);
     expect(assembly.omissions.some((item) => item.reason === 'duplicate-span')).toBe(true);
     const handle = assembly.entries.find((entry) => entry.handle)?.handle;

@@ -6,7 +6,10 @@ import { rmBestEffort } from './rmBestEffort';
 
 const hoisted = vi.hoisted(() => ({
   handlers: new Map<string, (event: unknown, ...args: unknown[]) => unknown>(),
-  netFetch: vi.fn(async () => new Response('image-bytes', { status: 200 })),
+  netFetch: vi.fn(
+    async (_input?: unknown, _init?: { headers?: Record<string, string> }) =>
+      new Response('image-bytes', { status: 200 }),
+  ),
   webContentsList: [] as Array<{ id: number; isDestroyed: () => boolean }>,
   fakeHomeDir: '' as string,
   readModelConfigFromDisk: vi.fn(),
@@ -773,9 +776,10 @@ describe('Round 32 (Convergence #28): proto/path security, search filter, and ad
 
   describe('[Macro P2-2] modelProviderIpc strips BLOCKED_CUSTOM_HEADER_NAMES in ad-hoc & persisted paths', () => {
     it('strips Host, Content-Length, Content-Type, Accept case-insensitively on ad-hoc list-remote-models requests', async () => {
-      const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValue({
+      hoisted.netFetch.mockReset().mockResolvedValue({
         ok: true,
         status: 200,
+        headers: new Headers({ 'content-type': 'application/json' }),
         json: async () => ({ data: [{ id: 'gpt-4o-mini' }] }),
         text: async () => JSON.stringify({ data: [{ id: 'gpt-4o-mini' }] }),
       } as Response);
@@ -798,8 +802,7 @@ describe('Round 32 (Convergence #28): proto/path security, search filter, and ad
         }),
       ).resolves.toHaveLength(1);
 
-      const passedHeaders =
-        (fetchMock.mock.calls[0]![1] as { headers?: Record<string, string> }).headers ?? {};
+      const passedHeaders = hoisted.netFetch.mock.calls[0]?.[1]?.headers ?? {};
       const lowerKeys = new Set(Object.keys(passedHeaders).map((k) => k.toLowerCase()));
       expect(passedHeaders['X-Gateway-Auth']).toBe('valid-token');
       expect(lowerKeys.has('host')).toBe(false);
@@ -827,9 +830,10 @@ describe('Round 32 (Convergence #28): proto/path security, search filter, and ad
         ],
       });
 
-      const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValue({
+      hoisted.netFetch.mockReset().mockResolvedValue({
         ok: true,
         status: 200,
+        headers: new Headers({ 'content-type': 'application/json' }),
         json: async () => ({ data: [{ id: 'gpt-4o-mini' }] }),
         text: async () => JSON.stringify({ data: [{ id: 'gpt-4o-mini' }] }),
       } as Response);
@@ -840,8 +844,7 @@ describe('Round 32 (Convergence #28): proto/path security, search filter, and ad
         1,
       );
 
-      const passedHeaders =
-        (fetchMock.mock.calls[0]![1] as { headers?: Record<string, string> }).headers ?? {};
+      const passedHeaders = hoisted.netFetch.mock.calls[0]?.[1]?.headers ?? {};
       const lowerKeys = new Set(Object.keys(passedHeaders).map((k) => k.toLowerCase()));
       expect(passedHeaders['X-Tenant']).toBe('alpha');
       expect(lowerKeys.has('host')).toBe(false);

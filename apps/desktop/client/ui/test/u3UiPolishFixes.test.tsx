@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { WorkbenchExecutionQuestion as ExecutionQuestion } from '@closure/shared-contracts';
@@ -120,16 +120,18 @@ describe('U3 P2-A: 写作页与全工作区左侧二级侧栏防遮挡布局与�
 
     for (const panel of panels) {
       fireEvent.click(await screen.findByRole('button', { name: panel.label }));
-      const sidebar = document.querySelector('.workspace-sidebar') as HTMLElement;
-      expect(sidebar).not.toBeNull();
-      expect(sidebar).toHaveClass('workspace-sidebar--overlay', 'closure-acrylic');
-      expect(sidebar.dataset.sidebarMode).toBe('overlay');
-      expect(sidebar.dataset.sidebarPanel).toBe(panel.id);
-      expect(sidebar).toHaveAttribute('aria-hidden', 'false');
-      expect(document.querySelector('.workspace-sidebar-backdrop')).not.toBeNull();
-      expect(document.getElementById('main-content')).not.toHaveClass(
-        'workspace-main--temporarily-hidden',
-      );
+      await waitFor(() => {
+        const sidebar = document.querySelector('.workspace-sidebar') as HTMLElement | null;
+        expect(sidebar).not.toBeNull();
+        expect(sidebar).toHaveClass('workspace-sidebar--overlay', 'closure-acrylic');
+        expect(sidebar?.dataset.sidebarMode).toBe('overlay');
+        expect(sidebar?.dataset.sidebarPanel).toBe(panel.id);
+        expect(sidebar).toHaveAttribute('aria-hidden', 'false');
+        expect(document.querySelector('.workspace-sidebar-backdrop')).not.toBeNull();
+        expect(document.getElementById('main-content')).not.toHaveClass(
+          'workspace-main--temporarily-hidden',
+        );
+      });
     }
 
     // 点浮层关闭钮应同步关掉浮层与 projectTreeOpen，不留僵尸状态
@@ -179,8 +181,10 @@ describe('U3 P2-A: 写作页与全工作区左侧二级侧栏防遮挡布局与�
     act(() => {
       useAppStore.setState({ activePage: 'writing' } as any);
     });
-    expect(document.querySelector('.workspace-sidebar--overlay')).not.toBeNull();
-    expect(document.querySelector('.workspace-sidebar--hidden')).toBeNull();
+    await waitFor(() => {
+      expect(document.querySelector('.workspace-sidebar--overlay')).not.toBeNull();
+      expect(document.querySelector('.workspace-sidebar--hidden')).toBeNull();
+    });
   });
 
   it('非 SideNav 入口（ChainOutcome / TopBar / Ctrl+B / CommandPalette / Atlas）在 1440px 写作页均拉起可见浮层，且保留 CR-16 裸 setState 不复活契约', async () => {
@@ -192,26 +196,34 @@ describe('U3 P2-A: 写作页与全工作区左侧二级侧栏防遮挡布局与�
     act(() => {
       useAppStore.getState().setActiveSidebarPanel('world');
     });
-    let sidebar = document.querySelector('.workspace-sidebar') as HTMLElement;
-    expect(sidebar).toHaveClass('workspace-sidebar--overlay');
-    expect(sidebar).not.toHaveClass('workspace-sidebar--hidden');
-    expect(sidebar.dataset.sidebarPanel).toBe('world');
-    expect(sidebar).toHaveAttribute('aria-hidden', 'false');
+    await waitFor(() => {
+      const sidebar = document.querySelector('.workspace-sidebar') as HTMLElement | null;
+      expect(sidebar).not.toBeNull();
+      expect(sidebar).toHaveClass('workspace-sidebar--overlay');
+      expect(sidebar).not.toHaveClass('workspace-sidebar--hidden');
+      expect(sidebar?.dataset.sidebarPanel).toBe('world');
+      expect(sidebar).toHaveAttribute('aria-hidden', 'false');
+    });
 
     // Ctrl+B / CommandPalette toggle 关闭
     act(() => {
       useAppStore.getState().toggleProjectTree();
     });
-    expect(document.querySelector('.workspace-sidebar--overlay')).toBeNull();
-    expect(useAppStore.getState().projectTreeOpen).toBe(false);
+    await waitFor(() => {
+      expect(document.querySelector('.workspace-sidebar--overlay')).toBeNull();
+      expect(useAppStore.getState().projectTreeOpen).toBe(false);
+    });
 
     // 2) Ctrl+B / CommandPalette toggle 打开（从关闭态切开）
     act(() => {
       useAppStore.getState().toggleProjectTree();
     });
-    sidebar = document.querySelector('.workspace-sidebar') as HTMLElement;
-    expect(sidebar).toHaveClass('workspace-sidebar--overlay');
-    expect(sidebar).not.toHaveClass('workspace-sidebar--hidden');
+    await waitFor(() => {
+      const sidebar = document.querySelector('.workspace-sidebar') as HTMLElement | null;
+      expect(sidebar).not.toBeNull();
+      expect(sidebar).toHaveClass('workspace-sidebar--overlay');
+      expect(sidebar).not.toHaveClass('workspace-sidebar--hidden');
+    });
 
     // 3) TopBar 版本历史（setProjectTreeOpen(true) + setActiveSidebarPanel('timeline')）
     act(() => {
@@ -221,9 +233,12 @@ describe('U3 P2-A: 写作页与全工作区左侧二级侧栏防遮挡布局与�
       useAppStore.getState().setProjectTreeOpen(true);
       useAppStore.getState().setActiveSidebarPanel('timeline');
     });
-    sidebar = document.querySelector('.workspace-sidebar') as HTMLElement;
-    expect(sidebar).toHaveClass('workspace-sidebar--overlay');
-    expect(sidebar.dataset.sidebarPanel).toBe('timeline');
+    await waitFor(() => {
+      const sidebar = document.querySelector('.workspace-sidebar') as HTMLElement | null;
+      expect(sidebar).not.toBeNull();
+      expect(sidebar).toHaveClass('workspace-sidebar--overlay');
+      expect(sidebar?.dataset.sidebarPanel).toBe('timeline');
+    });
 
     // 4) Atlas 跳转世界面板（navigateFromAtlas worldState）
     act(() => {
@@ -232,9 +247,12 @@ describe('U3 P2-A: 写作页与全工作区左侧二级侧栏防遮挡布局与�
     act(() => {
       useAppStore.getState().navigateFromAtlas('/teio', { host: 'worldState' });
     });
-    sidebar = document.querySelector('.workspace-sidebar') as HTMLElement;
-    expect(sidebar).toHaveClass('workspace-sidebar--overlay');
-    expect(sidebar.dataset.sidebarPanel).toBe('world');
+    await waitFor(() => {
+      const sidebar = document.querySelector('.workspace-sidebar') as HTMLElement | null;
+      expect(sidebar).not.toBeNull();
+      expect(sidebar).toHaveClass('workspace-sidebar--overlay');
+      expect(sidebar?.dataset.sidebarPanel).toBe('world');
+    });
 
     // 5) CR-16 回归锁：关闭后裸 setState({ projectTreeOpen: true })（非显式用户动作 / 持久化恢复）绝不复活浮层
     act(() => {
@@ -243,8 +261,10 @@ describe('U3 P2-A: 写作页与全工作区左侧二级侧栏防遮挡布局与�
     act(() => {
       useAppStore.setState({ projectTreeOpen: true } as any);
     });
-    expect(document.querySelector('.workspace-sidebar--overlay')).toBeNull();
-    expect(document.querySelector('.workspace-sidebar--hidden')).not.toBeNull();
+    await waitFor(() => {
+      expect(document.querySelector('.workspace-sidebar--overlay')).toBeNull();
+      expect(document.querySelector('.workspace-sidebar--hidden')).not.toBeNull();
+    });
   });
 
   it('写作页浮层态切页或展开工作台时同步关闭 projectTreeOpen，避免切到概览页复活停靠侧栏；停靠态切页保持不变', async () => {
@@ -253,34 +273,46 @@ describe('U3 P2-A: 写作页与全工作区左侧二级侧栏防遮挡布局与�
 
     // 写作页打开浮层侧栏
     fireEvent.click(await screen.findByRole('button', { name: 'World' }));
-    expect(document.querySelector('.workspace-sidebar--overlay')).not.toBeNull();
-    expect(useAppStore.getState().projectTreeOpen).toBe(true);
+    await waitFor(() => {
+      expect(document.querySelector('.workspace-sidebar--overlay')).not.toBeNull();
+      expect(useAppStore.getState().projectTreeOpen).toBe(true);
+    });
 
     // 直接点左导航切到 Overview → 同步关闭浮层与 projectTreeOpen，不在概览页以停靠态复活
     fireEvent.click(screen.getByRole('button', { name: 'Overview' }));
-    expect(useAppStore.getState().activePage).toBe('overview');
-    expect(useAppStore.getState().projectTreeOpen).toBe(false);
-    expect(document.querySelector('.workspace-sidebar--docked')).toBeNull();
-    expect(document.querySelector('.workspace-sidebar--overlay')).toBeNull();
+    await waitFor(() => {
+      expect(useAppStore.getState().activePage).toBe('overview');
+      expect(useAppStore.getState().projectTreeOpen).toBe(false);
+      expect(document.querySelector('.workspace-sidebar--docked')).toBeNull();
+      expect(document.querySelector('.workspace-sidebar--overlay')).toBeNull();
+    });
 
     // 概览页正常以停靠态打开侧栏，再切到 Outline → 停靠态保持打开不被误关
     fireEvent.click(screen.getByRole('button', { name: 'Explorer' }));
-    expect(document.querySelector('.workspace-sidebar--docked')).not.toBeNull();
-    expect(useAppStore.getState().projectTreeOpen).toBe(true);
+    await waitFor(() => {
+      expect(document.querySelector('.workspace-sidebar--docked')).not.toBeNull();
+      expect(useAppStore.getState().projectTreeOpen).toBe(true);
+    });
 
     fireEvent.click(screen.getByRole('button', { name: 'Outline' }));
-    expect(useAppStore.getState().activePage).toBe('outline');
-    expect(useAppStore.getState().projectTreeOpen).toBe(true);
-    expect(document.querySelector('.workspace-sidebar--docked')).not.toBeNull();
+    await waitFor(() => {
+      expect(useAppStore.getState().activePage).toBe('outline');
+      expect(useAppStore.getState().projectTreeOpen).toBe(true);
+      expect(document.querySelector('.workspace-sidebar--docked')).not.toBeNull();
+    });
 
     // 回到写作页（已停靠侧栏平滑升浮层）后展开全屏工作台 → 同步关掉浮层与 projectTreeOpen
     const nav = screen.getByRole('navigation', { name: 'Workspace navigation' });
     fireEvent.click(within(nav).getByRole('button', { name: 'Writing' }));
-    expect(document.querySelector('.workspace-sidebar--overlay')).not.toBeNull();
+    await waitFor(() => {
+      expect(document.querySelector('.workspace-sidebar--overlay')).not.toBeNull();
+    });
     fireEvent.click(within(nav).getByRole('button', { name: 'Expand Workbench' }));
-    expect(useAppStore.getState().agentExpanded).toBe(true);
-    expect(useAppStore.getState().projectTreeOpen).toBe(false);
-    expect(document.querySelector('.workspace-sidebar--overlay')).toBeNull();
+    await waitFor(() => {
+      expect(useAppStore.getState().agentExpanded).toBe(true);
+      expect(useAppStore.getState().projectTreeOpen).toBe(false);
+      expect(document.querySelector('.workspace-sidebar--overlay')).toBeNull();
+    });
   });
 
   it('CSS 层级契约：.workspace-row 不建隔离层叠上下文（避免压盖非 Portal fixed 浮层），侧栏浮层与左导航高于任何页内列/抽屉', () => {

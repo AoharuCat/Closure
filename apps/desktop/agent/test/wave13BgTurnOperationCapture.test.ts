@@ -261,7 +261,13 @@ describe('Wave 13 Slice 2: bg/chain wake turn runPlan & operationCapture alignme
     });
 
     expect(firstResult).toBe(false);
-    // Scheduled flush retries and succeeds on the 2nd attempt
+    // project_run_active defers the event to the project-level wakeup queue; once the active project
+    // run finishes, draining pending wakeups retries and succeeds on the 2nd attempt.
+    const { drainPendingLeaderWakeupsForProject, __listPendingLeaderWakeupsForTest } = await import(
+      '../src/runtime/workflow/leaderWakeupQueue'
+    );
+    expect(__listPendingLeaderWakeupsForTest(projectPath)).toHaveLength(1);
+    drainPendingLeaderWakeupsForProject(projectPath);
     await vi.waitFor(() => {
       expect(attempts).toBe(2);
       expect(nativeTurnInputs).toHaveLength(1);

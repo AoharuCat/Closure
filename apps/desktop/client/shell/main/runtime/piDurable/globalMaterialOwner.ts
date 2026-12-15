@@ -3254,16 +3254,20 @@ function makeOwner(
         let receipt: GlobalMaterialCloseReceipt | undefined;
         let runtimeClosed = false;
         let observerClosed = false;
+        const closeObserverOnce = () => {
+          if (observerClosed) return;
+          try {
+            closeBindingReader();
+            observerClosed = true;
+          } catch (error) {
+            errors.push(error);
+          }
+        };
         try {
-          // The rebind caller owns its refusal. Closing joins it and preserves
-          // its durable outcome even when that request could not be admitted.
           if (rebinding !== undefined) await Promise.allSettled([rebinding]);
           errors.push(...(await drainForMaintenance()));
-          // A failed parser/resource join may still own physical work or final
-          // native saves. Keep the runtime, observer and registration together.
           if (errors.length)
             throw new AggregateError(errors, 'global-material-maintenance-drain-failed');
-          // Close joins native commits; a missing journal is never zero receipts.
           let retained:
             | { attempts: { attempt_id: string }[]; occurrences: { occurrence_key: string }[] }
             | undefined;
@@ -3279,15 +3283,8 @@ function makeOwner(
           } catch (error) {
             errors.push(error);
           }
-          // Accepted work and retained receipts have drained. Release the owner's
-          // readonly observer before native close/checkpoint and post-close physical
-          // verification; no accepted caller may reopen it after invalidation.
-          try {
-            closeBindingReader();
-            observerClosed = true;
-          } catch (error) {
-            errors.push(error);
-          }
+          // Accepted work and retained receipts have drained; release readonly observer first.
+          closeObserverOnce();
           try {
             await runtime.close(errors);
             runtimeClosed = true;
@@ -3322,8 +3319,8 @@ function makeOwner(
             errors.push(error);
           }
         } finally {
-          // No cache/resource release while either native owner or observer may
-          // still be open. Cleanup errors remain in the final refusal aggregate.
+          // Retry observer close once if pre-close threw so no readonly handle leaks.
+          closeObserverOnce();
           if (runtimeClosed && observerClosed && bindingReader === undefined) {
             const beforeReleaseErrors = errors.length;
             for (const resource of resources) {

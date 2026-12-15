@@ -40,6 +40,10 @@ import {
   NATIVE_TOOL_PRODUCER_REVISION,
   nativeToolSessionId,
 } from './nativeOperationTool';
+import {
+  hasWholeChapterReadMetadata,
+  queryRoleChapterReadOccurrences,
+} from './nativeChapterReadHelpers';
 import { PREPARATION_ORIGIN_MEMO, type NativeHttpPreparedInput } from './nativePreparationWitness';
 import type { NativeOriginalRequestBookend } from './nativeOriginalRequestBookend';
 import {
@@ -640,13 +644,7 @@ function readDeliveredChapter(
 ) {
   const task = record<Task>(tx, 'tasks', entry.byTaskId!, work);
   const rows = work.read(() =>
-    tx.allSync<NativeChapterSourceOccurrenceRow>(
-      `SELECT occurrence_key,tool_id,origin,session_id,params_hash,manifest_revision,status,authority_json,evidence_json,result_json
-    FROM closure_pi_occurrences WHERE origin='native-operation-tool' AND tool_id='chapter_read'
-    AND json_extract(authority_json,'$.revisions."closure.native-tool-producer"') IS NOT NULL
-    AND session_id LIKE ? LIMIT 129`,
-      `native-operation-tool:${conversationId}:${requestId}:atlas-sync-review-agent:chapter_read:%`,
-    ),
+    queryRoleChapterReadOccurrences(tx, conversationId, requestId, 'atlas-sync-review-agent'),
   );
   if (rows.length > 128) return refuseAtlasSync('read-occurrence-window');
   const matches = rows.filter((row) => {
@@ -667,7 +665,7 @@ function readDeliveredChapter(
     producer.role !== 'atlas-sync-review-agent' ||
     producer.conversationId !== conversationId ||
     producer.requestId !== requestId ||
-    producer.toolId !== 'chapter_read' ||
+    !isChapterReadToolId(producer.toolId) ||
     producer.paramsHash !== row.params_hash ||
     producer.manifestRevision !== row.manifest_revision ||
     nativeToolSessionId(producer) !== row.session_id ||
@@ -690,7 +688,7 @@ function readDeliveredChapter(
     String(assistant.conversationId) !== conversationId ||
     !call ||
     call.id !== occurrence.callId ||
-    call.name !== 'chapter_read' ||
+    call.name !== producer.toolId ||
     nativeSourceHash(call.arguments) !== producer.paramsHash ||
     task.input?.assistant !== assistant.id ||
     task.input.callId !== occurrence.callId
@@ -710,7 +708,8 @@ function readDeliveredChapter(
     receipts.length !== 1 ||
     receipt.kind !== 'native-chapter-source-read' ||
     receipt.read.version !== 2 ||
-    receipt.read.range
+    receipt.read.range ||
+    !hasWholeChapterReadMetadata(row.result_json)
   )
     return refuseAtlasSync('whole-read-receipt');
   return { row, receipt };
@@ -801,7 +800,7 @@ export function recordAtlasSyncHttpInputInTx(
         completeMapping = false;
         continue;
       }
-      if (matching[0].toolName !== 'chapter_read') {
+      if (!isChapterReadToolId(matching[0].toolName ?? '')) {
         if (
           typeof matching[0].toolName !== 'string' ||
           !isBoundedReadonlyToolId(matching[0].toolName)

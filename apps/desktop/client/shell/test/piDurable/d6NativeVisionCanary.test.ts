@@ -46,6 +46,10 @@ vi.mock('../../main/ipc/modelGatewayIpc', () => ({
   handleGenerateTextStream: mocks.rawGateway,
   ModelResolutionError: class ModelResolutionError extends Error {},
 }));
+vi.mock('../../main/runtime/modelGateway/modelResolution', async (original) => ({
+  ...(await original<typeof import('../../main/runtime/modelGateway/modelResolution')>()),
+  resolveModel: mocks.resolveModel,
+}));
 vi.mock('@closure/model-protocols', async (original) => ({
   ...(await original<typeof import('@closure/model-protocols')>()),
   generateText: mocks.rawSdk,
@@ -141,6 +145,7 @@ let senderSerial = 0;
 
 class AuthorSender extends EventEmitter {
   readonly id = ++senderSerial;
+  readonly mainFrame = {};
   private destroyed = false;
   isDestroyed(): boolean {
     return this.destroyed;
@@ -153,7 +158,13 @@ class AuthorSender extends EventEmitter {
 type CanaryHandler = (event: IpcMainInvokeEvent, ref: ModelRef) => Promise<VisionCanaryResult>;
 const invoke = (sender: AuthorSender, ref: ModelRef = model): Promise<VisionCanaryResult> => {
   const handler = mocks.handlers.get('research:canary-vision') as CanaryHandler;
-  return handler({ sender } as unknown as IpcMainInvokeEvent, ref);
+  return handler(
+    {
+      sender,
+      senderFrame: sender?.mainFrame,
+    } as unknown as IpcMainInvokeEvent,
+    ref,
+  );
 };
 function author(projectPath: string): AuthorSender {
   const sender = new AuthorSender();

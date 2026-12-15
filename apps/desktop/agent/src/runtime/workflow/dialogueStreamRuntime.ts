@@ -307,7 +307,7 @@ export function createDialogueStreamRuntime(
         } catch (error) {
           if (!(error instanceof VerifiedWorkbenchAuthorityAbsentError)) throw error;
           const mode = session.permissionMode;
-          if (mode === undefined || stricterMode(mode, 'readonly') !== mode)
+          if (mode === undefined || stricterMode(mode, 'discussion') !== mode)
             throw new Error('workbench-authority-absence-requires-discussion', { cause: error });
         }
       }

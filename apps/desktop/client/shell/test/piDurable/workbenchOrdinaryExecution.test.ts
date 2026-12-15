@@ -93,6 +93,20 @@ it('starts an ordinary discussion intake, waits for genuine native answer, then 
         return {
           model: 'bounded',
           usage: { promptTokens: 2, completionTokens: 1, totalTokens: 3 },
+          text: 'Discover the authorized write tool.',
+          finishReason: 'tool_use',
+          toolCalls: [
+            {
+              id: 'discover',
+              name: 'discover_tools',
+              arguments: JSON.stringify({ toolIds: ['write_file'] }),
+            },
+          ],
+        };
+      if (requests === 3)
+        return {
+          model: 'bounded',
+          usage: { promptTokens: 2, completionTokens: 1, totalTokens: 3 },
           text: 'Apply the authorized edit.',
           finishReason: 'tool_use',
           toolCalls: [
@@ -106,7 +120,7 @@ it('starts an ordinary discussion intake, waits for genuine native answer, then 
             },
           ],
         };
-      if (requests === 3)
+      if (requests === 4)
         return {
           model: 'bounded',
           usage: { promptTokens: 2, completionTokens: 1, totalTokens: 3 },
@@ -255,5 +269,5 @@ it('starts an ordinary discussion intake, waits for genuine native answer, then 
   });
   await run;
   expect(effects).toBe(1);
-  expect(requests).toBe(3);
+  expect(requests).toBe(4);
 }, 30_000);

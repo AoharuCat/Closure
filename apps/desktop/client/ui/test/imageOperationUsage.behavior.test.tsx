@@ -305,6 +305,8 @@ afterEach(async () => {
 
 async function generate(sourceId?: string) {
   const ui = render(<ImageStudioEditor />);
+  fireEvent.click(await screen.findByTestId('vs-cabin-tab-params'));
+  fireEvent.click(await screen.findByTestId('vs-open-managed-ops-drawer'));
   await screen.findByRole('button', { name: t('imageStudio.operation.prepare') });
   expect(ui.container.querySelectorAll('iframe')).toHaveLength(0);
   if (sourceId) {
@@ -418,7 +420,7 @@ describe('actual current-source image uses boundary', () => {
     };
     fireEvent.click(screen.getByRole('button', { name: t('imageStudio.operation.useTarget') }));
     await within(
-      ui.container.querySelector('[data-studio-operation="true"]') as HTMLElement,
+      document.querySelector('[data-studio-operation="true"]') as HTMLElement,
     ).findByText('Current image use changed');
     expect(
       screen.queryByRole('button', { name: t('imageStudio.operation.targetUsed') }),

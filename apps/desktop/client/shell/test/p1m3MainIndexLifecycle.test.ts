@@ -97,6 +97,10 @@ vi.mock('electron', () => ({
     loadURL = vi.fn();
   },
   dialog: { showErrorBox: vi.fn() },
+  Menu: { buildFromTemplate: vi.fn(), setApplicationMenu: vi.fn() },
+  Tray: vi.fn(),
+  nativeImage: { createFromPath: vi.fn(), createEmpty: vi.fn() },
+  powerMonitor: { on: vi.fn(), removeListener: vi.fn() },
   ipcMain: { handle: vi.fn(), on: vi.fn(), removeListener: vi.fn(), removeHandler: vi.fn() },
   protocol: {
     handle: vi.fn((scheme: string, handler: (req: { url: string; method?: string }) => unknown) => {
@@ -174,6 +178,7 @@ vi.mock('../main/runtime/piDurable/dialogueHostRegistry', () => ({
   readProjectDocumentParseIndex: vi.fn(),
   setNativeLocalDecisionRuntimeResolver: vi.fn(),
   routeNativeDocSummaryForProject: vi.fn(),
+  captureNativeOperationForAuthor: vi.fn(),
 }));
 vi.mock('../main/runtime/piDurable/globalMaterialOwner', () => ({
   closeAllGlobalMaterialOwners: vi.fn(async () => {}),
@@ -242,6 +247,23 @@ vi.mock('../main/graphRag/applicationProduction', () => ({
     close: vi.fn(async () => {}),
     embeddingChanged: vi.fn(async () => {}),
   }),
+  scheduleBestEffortSdkNwmPostWriteRefresh: vi.fn(),
+  cancelAllSdkNwmPendingPostWriteRefreshes: vi.fn(),
+}));
+vi.mock('../main/net/appProxyManager', () => ({
+  initAppProxyManager: vi.fn(async () => {}),
+  shutdownAppProxy: vi.fn(async () => {}),
+}));
+vi.mock('../main/ipc/tavernCompatIpc', () => ({
+  registerTavernCompatIpc: vi.fn(),
+  shutdownTavernCompatRuntime: vi.fn(async () => {}),
+}));
+vi.mock('../main/research/managedResearchEngine', () => ({
+  stopManagedResearchEngine: vi.fn(async () => {}),
+}));
+vi.mock('../main/workers/computeWorkerClient', () => ({
+  hasActiveClosureComputeWorker: () => false,
+  disposeClosureComputeWorker: vi.fn(async () => {}),
 }));
 vi.mock('../main/ipc/sdkNwmIpc', () => ({ registerSdkNwmIpc: vi.fn(() => vi.fn()) }));
 vi.mock('../main/ipc/openrouterIpc', () => ({ registerOpenRouterIpc: vi.fn(() => vi.fn()) }));
@@ -255,6 +277,7 @@ vi.mock('../main/ipc/embeddingSettingsIpc', () => ({ registerEmbeddingSettingsIp
 vi.mock('../main/ipc/configIpc', () => ({
   registerConfigIpc: vi.fn(),
   readUserPreferencesFromDisk: () => ({}),
+  setUserPreferencesChangedListener: vi.fn(),
   applyResearchProxyFromDisk: vi.fn(),
   readModelConfigFromDisk: vi.fn(() => ({ keys: [] })),
   updateModelConfigFromMain: vi.fn(),
@@ -277,6 +300,10 @@ vi.mock('@closure/desktop-agent', () => ({
   disposeAllSessionTranscriptSinks: vi.fn(),
   setBundledSkillsRoots: vi.fn(),
   setPromptsBaseDir: vi.fn(),
+  setPostWorldMergeUndercurrentReconciler: vi.fn(),
+  getPostWorldMergeUndercurrentReconciler: vi.fn(),
+  setWorldSimTickScheduler: vi.fn(),
+  getWorldSimTickScheduler: vi.fn(),
   closeAllDbs: vi.fn(),
 }));
 vi.mock('@closure/model-protocols', async (importOriginal) => ({
@@ -316,6 +343,8 @@ vi.mock('../main/db/embeddingIndexReconcile', () => ({
 vi.mock('../main/ipc/modelGatewayIpc', () => ({
   registerModelGatewayIpc: vi.fn(),
   resolveModel: vi.fn(),
+  resolveDefaultNativeModelRef: vi.fn(() => null),
+  wasAntigravityCliUsed: () => false,
   createSsrfGuardedImageDownloadFetch: vi.fn(() => vi.fn()),
 }));
 vi.mock('../main/ipc/agyBridgeIpc', () => ({
@@ -432,6 +461,17 @@ vi.mock('../main/runtime/deepInquiry/resumabilityBridge', () => ({
   }),
 }));
 vi.mock('../main/runtime/deepInquiry/sqliteStore', () => ({ closeAllDeepInquiryStores: vi.fn() }));
+vi.mock('../main/runtime/deepInquiry/inquiryGraphV20', () => ({
+  stopAndDrainAllInquiryRuns: vi.fn(async () => {}),
+}));
+vi.mock('../main/runtime/deepInquiry/readingEngine', () => ({
+  stopAndDrainAllReadingSessions: vi.fn(async () => {}),
+}));
+vi.mock('../main/imageStudio/visualPipelineService', () => ({
+  createControlledVisualPipelineExecutor: vi.fn(),
+  createNovelAiAnlasBalanceReader: vi.fn(),
+  disposeSharedVisualPipelineService: vi.fn(async () => {}),
+}));
 vi.mock('../main/ipc/closureCraftIpc', () => ({ registerClosureCraftIpc: vi.fn() }));
 vi.mock('../main/ipc/craftKbAndPresetHubIpc', () => ({
   registerCraftKbAndPresetHubIpc: vi.fn(() => vi.fn()),

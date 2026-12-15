@@ -42,6 +42,7 @@ import {
   OPENROUTER_CHANNELS,
   LOCAL_LLAMA_RESOURCES_CHANNELS,
   RESEARCH_MANAGED_TOOLS_CHANNELS,
+  RESEARCH_MINERU_RESOURCES_CHANNELS,
   MANUSCRIPT_EXPORT_CHANNELS,
   PROJECT_HYDRATION_CHANNELS,
   VISUAL_STUDIO_IPC_CHANNELS,
@@ -92,10 +93,6 @@ import type { WorkbenchChildRoundTarget } from './contracts/workbench-discussion
 import type { EmbeddingSettingsDesktopApi } from './contracts/local-embedding';
 import type { RerankerResourcesDesktopApi } from './contracts/local-reranker-resources';
 import type { SourceLifecycleDesktopApi } from './contracts/source-lifecycle-ui';
-// Story 10.1 Wave D：material:changed 推送通道常量 re-export（shell 发射器
-// materialNotify 与 preload 订阅面共同引用的名单源；preload 侧经 channels 叶子深导入
-// 取值——本 re-export 供 shell barrel 消费，mirror world-panel 对 WORLD_CHANGED_CHANNEL
-// 的 re-export 先例）。E10.2b Wave 1：craft:distill-progress 推送通道常量同款 re-export。
 export {
   CRAFT_DISTILL_PROGRESS_CHANNEL,
   DECON_PROGRESS_CHANNEL,
@@ -108,6 +105,7 @@ export {
   OPENROUTER_CHANNELS,
   LOCAL_LLAMA_RESOURCES_CHANNELS,
   RESEARCH_MANAGED_TOOLS_CHANNELS,
+  RESEARCH_MINERU_RESOURCES_CHANNELS,
   PROJECT_HYDRATION_CHANNELS,
   PROJECT_HYDRATION_PROGRESS_CHANNEL,
   VISUAL_STUDIO_IPC_CHANNELS,
@@ -570,6 +568,8 @@ export const desktopIpcSchema = z.object({
     'research:canary-vision',
     RESEARCH_MANAGED_TOOLS_CHANNELS.GET_STATUS,
     RESEARCH_MANAGED_TOOLS_CHANNELS.ACTION,
+    RESEARCH_MINERU_RESOURCES_CHANNELS.GET_STATUS,
+    RESEARCH_MINERU_RESOURCES_CHANNELS.ACTION,
     'model:list-remote-models',
     'model:discover-cli',
     'model:probe-local-runtimes',

@@ -284,7 +284,11 @@ function prepareProject(): string {
       'models.0.enabled': true,
     }),
   );
-  const enhanced = enhancedGenerationConfigSchema.parse({ manualEnabled: true, evaluator: judge });
+  const enhanced = enhancedGenerationConfigSchema.parse({
+    manualEnabled: true,
+    executionMode: 'tvd',
+    evaluator: judge,
+  });
   writeFileSync(
     path.join(config, 'enhanced-generation.yaml'),
     stringifyFlatYaml({ enhancedGeneration: flatQuoted(JSON.stringify(enhanced)) }),
@@ -591,7 +595,7 @@ it('publishes only the validated whole SearchBoost report after real leaf eviden
             normalReport = content;
             timeline.push('whole-normal-rejected');
           } else if (request.requestId.startsWith('released-goal-') && content === report) {
-            expect(parentCalls).toBe(1); // Parent is still awaiting the real dispatch tool.
+            expect(parentCalls).toBe(2); // Parent is still awaiting the real dispatch tool.
             const goal = reportGoal();
             expect(goal).toMatchObject({ completed: false, publication: { status: 'confirmed' } });
             expect(payload.nativeEffects.readbackConfirmed).toBe(true);
@@ -742,13 +746,18 @@ it('publishes only the validated whole SearchBoost report after real leaf eviden
                 message.role === 'user' && String(message.content).includes(authorRequest),
             ),
           ).toBe(true);
+          return tool('discover_tools', 'discover-researcher', {
+            toolIds: ['dispatch_researcher'],
+          });
+        }
+        if (parentCalls === 2) {
           expect(body.tools?.some((item) => item.function.name === 'dispatch_researcher')).toBe(
             true,
           );
           timeline.push('author-dispatch');
           return tool('dispatch_researcher', dispatchId, params);
         }
-        expect(parentCalls).toBe(2);
+        expect(parentCalls).toBe(3);
         const delivery = body.messages.find(
           (message) => message.role === 'tool' && message.tool_call_id === dispatchId,
         );
@@ -805,7 +814,7 @@ it('publishes only the validated whole SearchBoost report after real leaf eviden
     expect(goal.rejectedHashes).toHaveLength(1);
     expect(normalReport).toContain(rejected);
     expect(normalReport).not.toBe(report);
-    expect(parentCalls).toBe(2);
+    expect(parentCalls).toBe(3);
     expect(summaryCalls).toBe(1);
     expect([...searcherCalls.values()]).toEqual([2, 2]);
     expect(timeline).toEqual([

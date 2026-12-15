@@ -26,6 +26,7 @@ import {
   type SpatialTemplateId,
 } from './scenarioLauncherPresets';
 import { SemanticCoverageAuditView } from './SemanticCoverageAuditView';
+import { DeepReadParserBadge } from './DeepReadParserBadge';
 import { useAppStore } from '../../../shared/store/appStore';
 import { useI18n } from '../../../shared/i18n/useI18n';
 import {
@@ -650,9 +651,7 @@ export function ScenarioLauncherSection({
 
         {scenarioId === 'deep-read' && (
           <div className="di-keyless-banner" data-testid="di-deep-read-hint">
-            <Badge appearance="tint" shape="rounded">
-              {t('deepCreative.v2.scenarios.mineruReadyBadge')}
-            </Badge>
+            <DeepReadParserBadge t={t} />
             <span className="di-muted-hint">
               {t('deepCreative.v2.scenarios.deepReadPickerHint')}
             </span>

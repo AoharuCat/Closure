@@ -326,7 +326,10 @@ describe('Round 32 (P1C28) — Macro P1-2 前端双轨词典隔离与 Macro P2-1
         ),
       );
 
-      // R18 初始加载完成：总计含成人条数 10+77=87
+      // 展开内置词典统计折叠卡，确认 R18 初始加载完成：总计含成人条数 10+77=87
+      const expander = screen.getByTestId('visual-settings-kb-stats-expander');
+      const toggleBtn = expander.querySelector<HTMLButtonElement>('button');
+      if (toggleBtn) fireEvent.click(toggleBtn);
       await waitFor(() => {
         expect(screen.getByTestId('visual-settings-kb-stats').textContent).toContain('87');
       });
@@ -369,6 +372,9 @@ describe('Round 32 (P1C28) — Macro P1-2 前端双轨词典隔离与 Macro P2-1
       expect(screen.queryByText('成人私藏画师词典')).toBeNull();
 
       fireEvent.click(screen.getByTestId('visual-settings-tab-builtin-kb'));
+      const refreshedExpander = screen.getByTestId('visual-settings-kb-stats-expander');
+      const refreshedToggle = refreshedExpander.querySelector<HTMLButtonElement>('button');
+      if (refreshedToggle) fireEvent.click(refreshedToggle);
       await waitFor(() => {
         const statsText = screen.getByTestId('visual-settings-kb-stats').textContent ?? '';
         expect(statsText).not.toContain('87');
@@ -450,7 +456,7 @@ describe('Round 32 (P1C28) — Macro P1-2 前端双轨词典隔离与 Macro P2-1
       setCachedWritingRules(PROJ_R18.path, staleR18);
 
       (window as unknown as { closureDesktop?: unknown }).closureDesktop = {
-        writingRules: { read: ipcReadSpy },
+        setting: { loadWritingRules: ipcReadSpy },
         fs: { readFile: readFileSpy },
       };
 
@@ -479,7 +485,7 @@ describe('Round 32 (P1C28) — Macro P1-2 前端双轨词典隔离与 Macro P2-1
       // 3. 在途 IPC 期间发生项目切换 -> 丢弃旧项目结果，返回 null 且不污染缓存
       const slowIpc = deferred<WritingRulesConfig>();
       (window as unknown as { closureDesktop?: unknown }).closureDesktop = {
-        writingRules: { read: vi.fn(() => slowIpc.promise) },
+        setting: { loadWritingRules: vi.fn(() => slowIpc.promise) },
       };
       const pending = resolveExportWritingRules(PROJ_R18.path);
       useAppStore.setState({ currentProject: { ...PROJ_ALL_AGES }, projectOpenEpoch: 6 } as never);
@@ -500,8 +506,8 @@ describe('Round 32 (P1C28) — Macro P1-2 前端双轨词典隔离与 Macro P2-1
       const invalidatedRead1 = deferred<WritingRulesConfig>();
       const freshRead2 = deferred<WritingRulesConfig>();
       (window as unknown as { closureDesktop?: unknown }).closureDesktop = {
-        writingRules: {
-          read: vi
+        setting: {
+          loadWritingRules: vi
             .fn()
             .mockImplementationOnce(() => invalidatedRead1.promise)
             .mockImplementationOnce(() => freshRead2.promise),
@@ -560,7 +566,7 @@ describe('Round 32 (P1C28) — Macro P1-2 前端双轨词典隔离与 Macro P2-1
             return vi.fn();
           }),
         },
-        writingRules: { read: ipcRead },
+        setting: { loadWritingRules: ipcRead },
         fs: { wordCount: vi.fn(async () => 0) },
       };
 
@@ -630,7 +636,7 @@ describe('Round 32 (P1C28) — Macro P1-2 前端双轨词典隔离与 Macro P2-1
         .mockImplementationOnce(() => fastNew.promise);
 
       (window as unknown as { closureDesktop?: unknown }).closureDesktop = {
-        writingRules: { read: ipcRead },
+        setting: { loadWritingRules: ipcRead },
       };
 
       const normA = normalizeProjectPathForCompare(PROJ_R18.path);
@@ -659,7 +665,7 @@ describe('Round 32 (P1C28) — Macro P1-2 前端双轨词典隔离与 Macro P2-1
       // 跨项目切换（projectOpenEpoch 递增）后旧请求晚到不得写入 projectWritingRulesByPath
       const crossProjectSlow = deferred<WritingRulesConfig>();
       (window as unknown as { closureDesktop?: unknown }).closureDesktop = {
-        writingRules: { read: vi.fn(() => crossProjectSlow.promise) },
+        setting: { loadWritingRules: vi.fn(() => crossProjectSlow.promise) },
       };
       useAppStore.setState({
         currentProject: { ...PROJ_R18 },
@@ -702,7 +708,7 @@ describe('Round 32 (P1C28) — Macro P1-2 前端双轨词典隔离与 Macro P2-1
       setCachedWritingRules(PROJ_R18.path, staleR18);
 
       (window as unknown as { closureDesktop?: unknown }).closureDesktop = {
-        writingRules: { read: ipcRead },
+        setting: { loadWritingRules: ipcRead },
         visualStudio: {
           assetsList: vi.fn(async () => ({ assets: [] })),
           exportVisualPreflight: vi.fn(async () => ({

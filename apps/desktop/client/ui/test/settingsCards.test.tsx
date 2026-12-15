@@ -198,13 +198,14 @@ describe('SettingsExpander', () => {
     expect(screen.getByText('details')).toBeInTheDocument();
   });
 
-  it('受控：只回调不自改；keepMounted 收起时保留内容但 hidden', () => {
+  it('受控：只回调不自改；keepMounted 收起时保留内容但 hidden（lazy 默认延迟首次挂载）', () => {
     const onExpandedChange = vi.fn();
     const { rerender } = render(
       <SettingsExpander
         header="Keys"
         expanded={false}
         keepMounted
+        lazy={false}
         onExpandedChange={onExpandedChange}
       >
         <input aria-label="draft" defaultValue="typed" />
@@ -217,7 +218,13 @@ describe('SettingsExpander', () => {
     expect(screen.getByRole('button', { name: 'Keys' })).toHaveAttribute('aria-expanded', 'false');
 
     rerender(
-      <SettingsExpander header="Keys" expanded keepMounted onExpandedChange={onExpandedChange}>
+      <SettingsExpander
+        header="Keys"
+        expanded
+        keepMounted
+        lazy={false}
+        onExpandedChange={onExpandedChange}
+      >
         <input aria-label="draft" defaultValue="typed" />
       </SettingsExpander>,
     );

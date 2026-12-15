@@ -31,70 +31,80 @@ vi.mock('../../../../agent/src/nodes/writer-node', async (importOriginal) => {
 });
 vi.mock('../../../../agent/src/nodes/chapter-chain', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../../../agent/src/nodes/chapter-chain')>();
+  const mockCreateChapterChainNodes = (
+    ...args: Parameters<typeof actual.createChapterChainNodes>
+  ) => {
+    const definitions = actual.createChapterChainNodes(...args);
+    const writer = observed.writer;
+    if (writer === undefined) throw new Error('actual writer node missing');
+    // Run the actual writer and factory with supplied upstream artifacts; unrelated chain nodes stay outside this fixture.
+    const prelude = observed.member
+      ? [definitions.find((definition) => definition.id === 'brief-reviewer-node')!]
+      : [];
+    return [
+      ...prelude,
+      {
+        id: 'draft-writer-agent',
+        checkpointStage: definitions.find((definition) => definition.id === 'draft-writer-agent')!
+          .checkpointStage,
+        node: {
+          ...writer,
+          run: async (input: Parameters<typeof writer.run>[0]) => {
+            const output = await writer.run(input);
+            observed.artifacts = { ...input.run.artifacts };
+            if (
+              (output.artifact as { error?: unknown; code?: unknown } | undefined)?.error ===
+                true &&
+              (output.artifact as { code?: unknown }).code === 'readonly_tool_failure'
+            ) {
+              // writer-node now fails closed on 3 consecutive readonly errors instead of blind drafting;
+              // still exercise the native WRITER_READONLY_FALLBACK_LOCATOR one-shot security gate via the real generate port.
+              observed.artifacts = {
+                ...observed.artifacts,
+                readonly_tool_failure: output.artifact,
+              };
+              const res = await args[0](
+                [
+                  {
+                    id: 'readonly-fallback-draft',
+                    role: 'user',
+                    content: 'Fixture readonly fallback draft.',
+                    createdAt: Date.now(),
+                  },
+                ],
+                'Fixture writer fallback.',
+                [],
+                (input as { signal?: AbortSignal; abort?: AbortSignal }).signal ??
+                  (input as { abort?: AbortSignal }).abort ??
+                  new AbortController().signal,
+                {
+                  taskType: 'writer-draft',
+                  invocation: {
+                    key: 'node:draft-writer-agent:draft-writer-agent:revision:0',
+                    attempt: 1,
+                  },
+                },
+              );
+              const parsed = JSON.parse(res.content);
+              return { stateKey: 'draft.initial', artifact: parsed };
+            }
+            return output;
+          },
+        },
+      },
+    ];
+  };
   return {
     ...actual,
     CHAPTER_CHAIN_LOOPS: [],
-    createChapterChainNodes: (...args: Parameters<typeof actual.createChapterChainNodes>) => {
-      const definitions = actual.createChapterChainNodes(...args);
-      const writer = observed.writer;
-      if (writer === undefined) throw new Error('actual writer node missing');
-      // Run the actual writer and factory with supplied upstream artifacts; unrelated chain nodes stay outside this fixture.
-      const prelude = observed.member
-        ? [definitions.find((definition) => definition.id === 'brief-reviewer-node')!]
-        : [];
-      return [
-        ...prelude,
-        {
-          id: 'draft-writer-agent',
-          checkpointStage: definitions.find((definition) => definition.id === 'draft-writer-agent')!
-            .checkpointStage,
-          node: {
-            ...writer,
-            run: async (input: Parameters<typeof writer.run>[0]) => {
-              const output = await writer.run(input);
-              observed.artifacts = { ...input.run.artifacts };
-              if (
-                (output.artifact as { error?: unknown; code?: unknown } | undefined)?.error ===
-                  true &&
-                (output.artifact as { code?: unknown }).code === 'readonly_tool_failure'
-              ) {
-                // writer-node now fails closed on 3 consecutive readonly errors instead of blind drafting;
-                // still exercise the native WRITER_READONLY_FALLBACK_LOCATOR one-shot security gate via the real generate port.
-                observed.artifacts = {
-                  ...observed.artifacts,
-                  readonly_tool_failure: output.artifact,
-                };
-                const res = await args[0](
-                  [
-                    {
-                      id: 'readonly-fallback-draft',
-                      role: 'user',
-                      content: 'Fixture readonly fallback draft.',
-                      createdAt: Date.now(),
-                    },
-                  ],
-                  'Fixture writer fallback.',
-                  [],
-                  (input as { signal?: AbortSignal; abort?: AbortSignal }).signal ??
-                    (input as { abort?: AbortSignal }).abort ??
-                    new AbortController().signal,
-                  {
-                    taskType: 'writer-draft',
-                    invocation: {
-                      key: 'node:draft-writer-agent:draft-writer-agent:revision:0',
-                      attempt: 1,
-                    },
-                  },
-                );
-                const parsed = JSON.parse(res.content);
-                return { stateKey: 'draft.initial', artifact: parsed };
-              }
-              return output;
-            },
-          },
-        },
-      ];
-    },
+    createChapterChainNodes: mockCreateChapterChainNodes,
+    createStandardChapterChainNodes: (
+      ...args: Parameters<typeof actual.createStandardChapterChainNodes>
+    ) => ({
+      ...actual.createStandardChapterChainNodes(...args),
+      chain: mockCreateChapterChainNodes(...args),
+      loops: [],
+    }),
   };
 });
 vi.mock('../../main/ipc/modelGatewayIpc', () => ({

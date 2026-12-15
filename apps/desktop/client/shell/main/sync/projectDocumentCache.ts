@@ -390,12 +390,18 @@ export type ReadonlyCachedProjectDocumentSnapshot = {
 
 export function readCachedRawProjectYamlWithSha(
   projectPath: string,
+  options?: { readonly populateOnMiss?: boolean },
 ): { readonly doc: Readonly<Record<string, unknown>>; readonly sha256: string } | null {
   const filePath = path.join(projectPath, PROJECT_FILE);
-  const hit = readValidCacheEntry(filePath);
-  if (hit && hit.rawParsed !== undefined) {
+  let hit = readValidCacheEntry(filePath);
+  if (hit?.rawParsed !== undefined) {
     parsedProjectDocumentCacheHits += 1;
     return { doc: hit.rawParsed, sha256: hit.rootSha256 ?? hit.sha256 };
+  }
+  if (options?.populateOnMiss && readStrictCachedProjectDocumentInternal(projectPath, true)) {
+    hit = readValidCacheEntry(filePath);
+    if (hit?.rawParsed !== undefined)
+      return { doc: hit.rawParsed, sha256: hit.rootSha256 ?? hit.sha256 };
   }
   return null;
 }
@@ -502,17 +508,11 @@ function readStrictCachedProjectDocumentInternal(
 export function readStrictCachedProjectDocumentReadonly(
   projectPath: string,
 ): ReadonlyCachedProjectDocumentSnapshot | null {
-  return readStrictCachedProjectDocumentInternal(
-    projectPath,
-    true,
-  ) as ReadonlyCachedProjectDocumentSnapshot | null;
+  return readStrictCachedProjectDocumentInternal(projectPath, true);
 }
 
 export function readStrictCachedProjectDocument(
   projectPath: string,
 ): CachedProjectDocumentSnapshot | null {
-  return readStrictCachedProjectDocumentInternal(
-    projectPath,
-    false,
-  ) as CachedProjectDocumentSnapshot | null;
+  return readStrictCachedProjectDocumentInternal(projectPath, false);
 }

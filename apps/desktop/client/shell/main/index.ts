@@ -148,6 +148,10 @@ import { createGlobalMaterialRunBudget } from './model/globalMaterialRunBudget';
 import type { EmbeddingGlobalIndexCapture } from './model/embeddingSettings';
 import { createMainMineruInstallation } from './bootstrap/mineruInstallation';
 import {
+  createProductionMineruResourceDownloader,
+  registerMineruResourcesIpc,
+} from './research/mineruResourcesIpc';
+import {
   getDocumentParseIndexResources,
   sealDocumentParseIntake,
   withDocumentParseNativeOwnerOpening,
@@ -285,24 +289,13 @@ import {
 } from './runtime/piDurable/globalMaterialOwner';
 import * as globalMaterialNative from './runtime/piDurable/globalMaterialOwner';
 import * as globalMaterialLegacyReaders from './bootstrap/globalMaterialLegacyState';
-// Story 10.1 Wave C：材料 LLM 兜底生产装配（extraction 任务档 → resolveModel → generateText，
-// materialIngest.ts JSDoc 指定链）+ 全局材料车道启动扫描/watcher（~/.orison/materials/）。
 import { installMaterialLLMCoreProduction } from './ipc/toolHandlers/materialLLMCore';
-// E10.2b（task 09-05）W3：蒸馏管线 LLM 缝生产装配（slot 路由 extraction/review-judge 档，
-// craftDistillPipeline.ts JSDoc 指定链）+ 手艺蒸馏两通道（craft:distill-run/status）。
 import { installCraftDistillLlmCoreProduction } from './ipc/toolHandlers/craftDistillLlmCore';
-// E10.3a（task 09-05）W2：拆解管线 LLM 缝生产装配（slot 路由 extraction/review-judge/
-// writer-draft 档——deconLlmCore.ts JSDoc 指定链，materialLLMCore 同型先装后用）。
 import { installDeconLlmCoreProduction } from './decon/deconLlmCore';
-// MR-3 D5：docSummary native 路由（db 层防环 setter 缝 + 生产 router 装配）。
 import { setDocSummaryNativeRouter } from './db/docSummaryNativeRoute';
-// E10.3a（task 09-05，CR-1）：拆解 job 启动对账（kill/崩溃残留 running → paused 可续跑）。
 import { reconcileStaleDeconJobsOnStartup } from './decon/deconJob';
-// dogfood R4 F5：蒸馏台账启动对账（进程重启后非终态行必为中断残留 → failed + 中断 note）。
 import { closeStaleRunningDistills } from './db/closureCraftDistillRepository';
 import { registerCraftIpc } from './ipc/craftIpc';
-// E10.3a（task 09-05）W6：拆解管线七通道（decon:create/start/pause/cancel/delete/get/list +
-// decon:progress 广播埋点在 deconIpc 编排层）。
 import { registerDeconIpc } from './ipc/deconIpc';
 import { backfillGlobalMaterials } from './db/materialIndexer';
 import {
@@ -323,44 +316,14 @@ import * as projectWatcherMod from './fs/projectWatcher';
 
 /* ── CSP ── */
 
-/**
- * dev 口径单源（BMad CR 组4：isDev/isPackaged 双轨并存收敛）：一切「dev 才…」的
- * 判定一律用 `!app.isPackaged`。与 ELECTRON_RENDERER_URL 的关系——后者只在 vite dev
- * 启动器下被注入、指向 renderer dev server，它是 **loadURL 的数据来源**，不是 dev/
- * 打包判据：打包产物即使被注入该 env 也按打包态处理（CSP 不放开 unsafe-eval、
- * localhost 不进导航白名单），而 dev 实例直接加载 file:// 时仍是 dev（CDP 调试口照开）。
- * 下文 renderer 加载分支仍读该 env——那是取 URL 值，不是判态。
- */
+/** Single source of truth for dev mode (`!app.isPackaged`). */
 const isDev = !app.isPackaged;
-
-/**
- * CI 启动冒烟通道（W5 R8 / design D4）：ORISON_SMOKE=1 时走**正常全量 init 路径**
- * （db 打开、协议注册、IPC 注册、主窗口创建、ready-to-show）——冒烟的价值在真实启动
- * 路径，不走捷径分支。ready-to-show 后打 `ORISON_SMOKE_READY` marker → `app.exit(0)`。
- * 差异仅一处无人值守适配：注册库初始化失败的原生弹窗改 console.error（CI 无人可点，
- * 弹窗 = 挂死——#101② 先例的 CI 形态），退出码语义不变（exit(1)）。无网络依赖
- * （更新器本就 not-configured，且冒烟在 ready-to-show 即退、走不到 did-finish-load）。
- */
 const smokeMode = readNamespaceEnvironment('SMOKE') === '1';
 const backgroundWindow =
   Boolean(readNamespaceEnvironment('PRIVATE_PROFILE')) &&
   readNamespaceEnvironment('BACKGROUND_WINDOW') === '1';
 const SMOKE_READY_MARKER = 'CLOSURE_SMOKE_READY';
-
-/**
- * 桥会话池退出等待窗口 = 池内 belt 硬杀时限（GRACEFUL_EXIT_KILL_MS = 5s）+ 1s 余量；
- * 到点 app.exit(0) 强退兜底。
- */
 const AGY_BRIDGE_QUIT_GRACE_MS = 6_000;
-
-/**
- * dev-only CDP 调试口：e2e/dogfood 的附着式自检约定——Claude 经
- * playwright connectOverCDP 附着「用户正在看的这个 dev 实例」实时截图/驱动
- * 找 bug（工具侧 = apps/desktop/e2e/src/attach.ts）。打包产物不开
- * （isPackaged 守卫，见上方 isDev 单源）。ORISON_CDP_PORT 数值校验：仅接受十进制
- * 数字串且落在 1–65535；非法值 warn + 回落默认 9222（附着面失联必须可诊断，不静默）。
- * '0' 仍是显式关闭语义（合法通道）。
- */
 declare const __CLOSURE_ENABLE_PACKAGED_TEST_CDP__: boolean | undefined;
 const PACKAGED_TEST_CDP_BUILD =
   typeof __CLOSURE_ENABLE_PACKAGED_TEST_CDP__ === 'boolean' &&
@@ -456,8 +419,9 @@ const localLlamaStartupAbort = new AbortController();
 let sdkNwmApplication: ReturnType<typeof createProductionSdkNwmApplication> | undefined;
 let sdkNwmEmbeddingOff: (() => void) | undefined;
 let sdkNwmIpcOff: (() => void) | undefined;
-let mineruInstallation: ReturnType<typeof createMainMineruInstallation> | undefined;
-let mineruStartup: Promise<void> | undefined;
+let mineruInstallation: ReturnType<typeof createMainMineruInstallation> | undefined,
+  mineruResourcesIpcOff: (() => void) | undefined,
+  mineruStartup: Promise<void> | undefined;
 const mineruStartupAbort = new AbortController();
 const coldStartSweepAbort = new AbortController();
 let mineruRestore: Promise<unknown> | undefined;
@@ -569,6 +533,29 @@ async function installMainMineruRuntime(): Promise<void> {
       supplied.assertCurrent();
     },
   );
+}
+export async function retireMainMineruRuntimeForMutation(): Promise<void> {
+  if (physicalQuitStarted || !mineruInstallation) return;
+  try {
+    await mineruStartup;
+  } catch {
+    /* ignore prior startup unavailability */
+  }
+  if (physicalQuitStarted || !mineruInstallation?.current) return;
+  try {
+    await mineruInstallation.retire(drainMainDocumentParseIntake());
+  } finally {
+    parserLifecycleFence?.resume();
+    parserLifecycleFence = undefined;
+  }
+}
+export async function reinstallMainMineruRuntime(): Promise<void> {
+  await retireMainMineruRuntimeForMutation();
+  if (physicalQuitStarted || !mineruInstallation) return;
+  mineruStartup = installMainMineruRuntime().catch((err) => {
+    getLogger().warn({ err }, 'MinerU hot reinstall unavailable');
+  });
+  await mineruStartup;
 }
 
 function currentParserLifecycleFence(): DocumentParseLifecycleFence | undefined {
@@ -1471,19 +1458,17 @@ function registerAllIpc() {
   registerCardSchemaIpc();
   registerAuthorProfileIpc();
   registerResearchConfigIpc(activateGlobalDocumentParser);
-  // C1.2 llmlint：全稿静态扫描 / LLM 语境判断 / 机械修复应用（lintIpc 自含三 handler）。
+  mineruResourcesIpcOff = registerMineruResourcesIpc(
+    createProductionMineruResourceDownloader(
+      reinstallMainMineruRuntime,
+      retireMainMineruRuntimeForMutation,
+    ),
+    getMainWindow,
+  );
   registerLintIpc();
-  // dogfood R2 #92：世界状态面板读面三通道（world:overview / world:slice-detail /
-  // world:subject-detail——纯读，无窗口面；world:changed 推送不经本注册器，发射埋三写入口
-  // 经 worldNotify 全窗口广播）。
   registerWorldIpc();
-  // Wave 9A：世界模拟系统 V2 七通道（getDashboardState / setAutonomyMode / runManualTick /
-  // rollbackLastTick / overrideItem / getChapterSubtextPacket / promoteCharacterToActiveActor）。
   worldSimV2IpcOff = registerWorldSimV2Ipc();
-  // A 波 09-01：inbox 附件（上传预解析 + 哈希身份 resolve + description 回写）。
   registerInboxAttachmentIpc();
-  // Story 10.1 Wave D：材料库管理面（list/get/delete 四清/reingest/import/update-provenance
-  // + material:changed 广播埋点）。
   registerMaterialIpc({
     initializeGlobalOwner: (event) => {
       const sender = event.sender;
@@ -2247,6 +2232,8 @@ const shutdownCoordinator = createMainShutdownCoordinator({
     craftKbAndPresetHubIpcOff = undefined;
     cocreationKernelIpcOff?.();
     cocreationKernelIpcOff = undefined;
+    mineruResourcesIpcOff?.();
+    mineruResourcesIpcOff = undefined;
     mineruStartupAbort.abort(new Error('mineru-main-quit'));
     stopVectorIntegrationAdmission();
     embeddingSettings?.stopAdmission();

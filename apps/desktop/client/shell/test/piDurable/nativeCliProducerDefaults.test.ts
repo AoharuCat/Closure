@@ -338,7 +338,9 @@ it.each(['claude-code-cli', 'antigravity-cli'] as const)(
       user: 'failed facts',
       requestKey: 'p1b:2:call-sha256:' + 'b'.repeat(64),
     };
-    await expect(initial.generateText(step)).rejects.toThrow(/aborted|limit-exceeded/);
+    await expect(initial.generateText(step)).rejects.toThrow(
+      /aborted|limit-exceeded|cli-observed-usage-regressed/,
+    );
     const db = new Database(join(fixture.home, '.closure/runtime/pi-durable.sqlite'));
     const before = db.prepare('SELECT * FROM closure_pi_attempts ORDER BY rowid').all() as {
       outcome_json: string;

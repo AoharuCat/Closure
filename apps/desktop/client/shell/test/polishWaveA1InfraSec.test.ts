@@ -513,8 +513,8 @@ describe('Wave A1 (1A + 2A + 4A + 12A-backend) — Infra & Security Polish', () 
       'utf8',
     );
     expect(mainIndexSrc).toContain('__CLOSURE_ENABLE_PACKAGED_TEST_CDP__');
-    expect(mainIndexSrc).toContain(
-      'const allowPackagedTestCdp = PACKAGED_TEST_CDP_BUILD && backgroundWindow',
+    expect(mainIndexSrc).toMatch(
+      /const allowPackagedTestCdp =\s*PACKAGED_TEST_CDP_BUILD && backgroundWindow/,
     );
     expect(mainIndexSrc).not.toContain('const allowPackagedBackgroundCdp = backgroundWindow');
 

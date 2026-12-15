@@ -20,6 +20,10 @@ import {
   nativeChapterSourceReadSchema,
 } from '../nativeChapterSourceReceipt';
 import { canonicalJsonHash } from '../storeRuntimeCore';
+import {
+  isChapterReadEvidenceDisposition,
+  isFailedNoEffectOperationSettlement,
+} from './nativeChapterReadHelpers';
 import { isPlainObject } from './runBudget';
 import { qualifyNativeProfileAppendSource } from './nativeProfileSourceReceipt';
 import type { BetterSqliteAdapter, BetterSqliteTransactionContext } from './sqliteAdapter';
@@ -802,23 +806,18 @@ async function executeNativeOperationToolInner<T>(
   let status: 'confirmed' | 'failed-no-effect' | 'unknown' = 'unknown';
   let evidence: Json | undefined;
   try {
-    const noEffectErrorReturn =
-      disposition === undefined &&
-      profile === undefined &&
-      !uncertain &&
-      progress === undefined &&
-      mention === undefined &&
-      isPlainObject(result) &&
-      (result.isError === true ||
-        (typeof result.output === 'string' && result.output.startsWith('Error:')) ||
-        (metadata?.applied === false && metadata?.reason === 'no_change'));
     if (
-      (disposition?.status === 'failed-no-effect' || noEffectErrorReturn) &&
-      !uncertain &&
-      (progress === undefined ||
-        progress.targets.every(
-          (target) => nativeSourceHash(target.before) === nativeSourceHash(target.after),
-        ))
+      isFailedNoEffectOperationSettlement({
+        toolId: producer.toolId,
+        disposition,
+        profile,
+        uncertain,
+        progress,
+        mention,
+        result,
+        metadata,
+        hashFn: nativeSourceHash,
+      })
     )
       status = 'failed-no-effect';
     if (disposition?.status === 'confirmed' && (profile !== undefined || !uncertain)) {
@@ -857,7 +856,7 @@ async function executeNativeOperationToolInner<T>(
             await input.validateSource?.();
           },
         );
-      } else if (producer.toolId === 'chapter_read') {
+      } else if (isChapterReadEvidenceDisposition(producer.toolId, disposition)) {
         const read = metadata?.nativeChapterSourceRead;
         if (!nativeChapterSourceReadSchema.safeParse(read).success)
           throw new Error('native-operation-tool-read-evidence-invalid');

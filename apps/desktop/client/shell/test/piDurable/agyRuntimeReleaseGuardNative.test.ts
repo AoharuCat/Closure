@@ -384,7 +384,7 @@ async function scenario(fault?: Fault) {
                 },
               ]
             : modelRef === seed
-              ? 'Preserve these facts: ' + 'brass clock evidence '.repeat(12000)
+              ? 'Preserve these facts: ' + 'brass clock evidence '.repeat(4500)
               : 'Use the retained facts.',
         permissionMode: 'readonly',
         maxRounds: fault === 'rounds' ? 1 : 5,

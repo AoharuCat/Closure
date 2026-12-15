@@ -1,17 +1,24 @@
-import type Database from 'better-sqlite3';
-import { openManagedSqliteDatabase } from '../../db';
-import { WORKSPACE_DIRECTORY_NAME } from '@closure/shared-contracts';
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
+import type Database from 'better-sqlite3';
 import { z } from 'zod';
-import { compileReportSchema, type Json } from '@closure/shared-contracts';
 import {
+  WORKSPACE_DIRECTORY_NAME,
+  compileReportSchema,
+  estimateTextTokens,
+  workbenchOperationSchema,
   workbenchRecallBasisSchema,
+  workbenchRecallEvidenceInputSchema,
+  workbenchRecallEvidenceRowSchema,
   workbenchRecallReadResultSchema,
+  type Json,
   type WorkbenchRecallBasis,
+  type WorkbenchRecallEvidenceInput,
+  type WorkbenchRecallEvidenceResult,
+  type WorkbenchRecallIdentity,
   type WorkbenchRecallReadResult,
 } from '@closure/shared-contracts';
-import { workbenchOperationSchema } from '@closure/shared-contracts';
+import { openManagedSqliteDatabase } from '../../db';
 import { assertSafePath, assertWithinProject } from '../../ipc/pathGuard';
 import { canonicalJsonHash } from '../storeRuntimeCore';
 import {
@@ -20,7 +27,11 @@ import {
   parseNativeLiveToolOccurrence,
 } from './nativeOriginalRequestWitness';
 import { DEFAULT_NATIVE_DIALOGUE_ACTOR } from './nativeSessionPresentationWitness';
-import { OPERATION_REVISION, parseNativeOperationSnapshot } from './nativeOperation';
+import {
+  isChapterReadToolId,
+  OPERATION_REVISION,
+  parseNativeOperationSnapshot,
+} from './nativeOperation';
 import {
   parseNativeToolProducer,
   nativeToolSessionId,
@@ -33,17 +44,8 @@ import {
 import { readNativeBranchOrigin } from './nativeBranchOrigin';
 import type { BetterSqliteTransactionContext } from './sqliteAdapter';
 import type { SqliteValue } from '@earendil-works/pi-durable/storage/sqlite';
-import {
-  workbenchRecallEvidenceRowSchema,
-  workbenchRecallEvidenceInputSchema,
-  type WorkbenchRecallIdentity,
-  type WorkbenchRecallEvidenceInput,
-  type WorkbenchRecallEvidenceResult,
-} from '@closure/shared-contracts';
-import { estimateTextTokens } from '@closure/shared-contracts';
 import { readEvidenceHandleSchema } from '@closure/shared-contracts/agent-tools';
 import { createHash } from 'node:crypto';
-
 const object = z.record(z.string(), z.unknown());
 const positive = (value: unknown): value is number =>
   typeof value === 'number' && Number.isSafeInteger(value) && value > 0;
@@ -73,8 +75,6 @@ interface Checkpoint {
   actor: string;
   created_at_ms: number;
 }
-
-/** Existing native proof readers receive an explicitly read-only facade; mutation is impossible. */
 function readonlyNativeReader(db: Database.Database): BetterSqliteTransactionContext {
   const getSync = <T extends object>(sql: string, ...args: SqliteValue[]) =>
     db.prepare(sql).get(...args) as T | undefined;
@@ -280,7 +280,7 @@ function retainedReceiptRows(
   const tx = readonlyNativeReader(db);
   const rows = tx.allSync<NativeChapterSourceOccurrenceRow>(
     `SELECT occurrence_key,tool_id,origin,session_id,params_hash,manifest_revision,status,authority_json,evidence_json,result_json
-    FROM closure_pi_occurrences WHERE origin='native-operation-tool' AND tool_id='chapter_read' AND settled_at_ms<=?
+    FROM closure_pi_occurrences WHERE origin='native-operation-tool' AND tool_id IN ('chapter_read','read_chapters') AND settled_at_ms<=?
       AND json_valid(authority_json) AND EXISTS (
         SELECT 1 FROM json_each(CASE WHEN json_valid(json_extract(authority_json,'$.revisions."closure.native-tool-producer"'))
           THEN json_extract(json_extract(authority_json,'$.revisions."closure.native-tool-producer"'),'$.lineage') ELSE '[]' END) AS lineage
@@ -322,7 +322,7 @@ function retainedReceiptRows(
       if (
         authority.actor !== DEFAULT_NATIVE_DIALOGUE_ACTOR ||
         authority.projectPath !== producer.operation.projectPath ||
-        producer.toolId !== 'chapter_read' ||
+        !isChapterReadToolId(producer.toolId) ||
         nativeToolSessionId(producer) !== row.session_id ||
         row.occurrence_key !== `${row.session_id}:leaf` ||
         producer.paramsHash !== row.params_hash ||
@@ -353,7 +353,7 @@ function retainedReceiptRows(
       )
         continue;
       const spec = snapshot.roles[producer.role]?.toolCandidates?.find(
-        (tool) => tool.id === 'chapter_read',
+        (tool) => tool.id === producer.toolId,
       );
       if (
         !spec ||
@@ -427,7 +427,7 @@ function retainedReceiptRows(
         if (
           !call.success ||
           call.data.id !== occurrence.callId ||
-          call.data.name !== 'chapter_read' ||
+          call.data.name !== producer.toolId ||
           canonicalJsonHash(call.data.arguments as Json) !== producer.paramsHash
         )
           continue;

@@ -1,17 +1,22 @@
 import { readNativeEnhancedChapterMaterial } from '../nativeEnhancedChapter';
-import type {
-  PiNativeEnhancedGoalConsumer,
-  PiNativeEnhancedGoalRunInput,
+import {
+  WORKSPACE_DIRECTORY_NAME,
+  orderedChapterEpisodes,
+  worldPatchAxisSchema,
+  type PiNativeEnhancedGoalConsumer,
+  type PiNativeEnhancedGoalRunInput,
+  type PiNativeResearchManifestCapture,
+  type PiNativeResearchManifestCaptureInput,
+  type PiNativeResearchManifestLocator,
+  type SourceQualification,
 } from '@closure/shared-contracts';
 import { readNativeEnhancedGoalState, nativeEnhancedGoalId } from '../nativeEnhancedGoalStore';
 import { consumeNativeEnhancedAttempt } from '../nativeEnhancedAttempts';
 import { AtlasReadWork } from '../../../atlas/nativeRead';
 import { qualifyAtlasSyncSource } from '../../../atlas/syncReview';
 import { atlasSyncMeteredTx, resolveAtlasSyncProposalInTx } from '../nativeAtlasSyncReview';
-import { WORKSPACE_DIRECTORY_NAME } from '@closure/shared-contracts';
 import { installAtlasNativeHost } from '../../../atlas/nativeActions';
 import type { AcceptedPublicationReader } from '../../../narrativeTime/acceptedPatchTimes';
-import { orderedChapterEpisodes } from '@closure/shared-contracts';
 import { readPromiseAuthorDocument } from '../../../foreshadow/promiseAuthorTarget';
 import { isAsyncFunction } from 'node:util/types';
 import {
@@ -21,18 +26,12 @@ import {
   assertQualifiedSourceReadsCurrent,
 } from '../../../fs/sourceObserver';
 import type { DerivedAxisUsageNativeCompletions } from '../../../db/derivedAxisUsage';
-import type { SourceQualification } from '@closure/shared-contracts';
 import { currentCommitSeq } from '../hostFacts';
 import { preparePiTextOperands } from '../piTextCarrier';
 import {
   NativeResearchManifestCapture,
   readNativeResearchManifest as reopenNativeResearchManifest,
 } from '../nativeResearchManifest';
-import type {
-  PiNativeResearchManifestCaptureInput,
-  PiNativeResearchManifestCapture,
-  PiNativeResearchManifestLocator,
-} from '@closure/shared-contracts';
 import {
   type SourceUpdateResumePlan,
   assertSourceUpdateFamilyRetiredInTx,
@@ -40,7 +39,6 @@ import {
   readSourceUpdateActionHistoryInTx,
   SOURCE_UPDATE_RESUME_RESULT_KIND,
 } from '../sourceUpdateResumeFacts';
-import { worldPatchAxisSchema } from '@closure/shared-contracts';
 import { WORKBENCH_CHILD_ROUND_REVISION } from '../workbenchChildRounds';
 import { assertNativeManualChapterCurrentInTx } from '../nativeManualChapterAction';
 import { readQualifiedReadContextFacts as readReadContextProjectFacts } from '../readQualifiedReadContextFacts';
@@ -2828,6 +2826,7 @@ export function createHostWorkflowSupport(deps: {
           sessionId: context.sessionId,
           originalRequestId: context.originalRequestId,
         },
+        episodeId: context.target.episodeId,
         expectedContextSha256: context.contextSha256,
       }),
     );
@@ -2859,6 +2858,7 @@ export function createHostWorkflowSupport(deps: {
     const read = {
       operation: writer.operation,
       toolOccurrence: writer.occurrence,
+      ...(writer.episodeId ? { episodeId: writer.episodeId } : {}),
       expectedContextSha256: input.expectedContextSha256,
     };
     const selected = await readContextQuestions.resolve(read);

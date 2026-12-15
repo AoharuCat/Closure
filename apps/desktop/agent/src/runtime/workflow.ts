@@ -474,7 +474,7 @@ export function createWorkflowRuntime(options: WorkflowRuntimeOptions = {}): Wor
       ).setNativeWorkbenchMode;
       if (
         (authority === undefined ||
-          (authority.revision === 0 && authority.state === 'discussion')) &&
+          (authority !== null && authority.revision === 0 && authority.state === 'discussion')) &&
         !isSandbox &&
         !isReadonlySession &&
         session.permissionMode === 'execution' &&

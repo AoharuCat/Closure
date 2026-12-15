@@ -89,7 +89,7 @@ describe('four-causes-method 真种子机械对拍（E9.2 9.2b W2）', () => {
       // 「没有独立字段」句只剩材料/动力两因（commitments 已是目的因独立落点——句子扩 commitments 即假话，钉死防回退）。
       '材料因、动力因没有独立字段',
       'end_methodology',
-      '禁止古典文学腔',
+      '禁止空泛口号',
     ]) {
       expect(raw, `正文缺少锚：「${anchor}」`).toContain(anchor);
     }

@@ -89,6 +89,8 @@ import {
 } from './antigravityAcpTurn';
 import {
   ACP_SUPPLEMENT_RETIRE_REASON,
+  buildNativeInterruptedPartial,
+  discardNativeConsumerDraft,
   freezeHttpFact,
   providerFailureText,
 } from './antigravityAcpAdapterHelpers';
@@ -1344,6 +1346,17 @@ class NativeExternalInvocation {
               this.attemptId !== attemptId
                 ? this.fail(new Error('cli-native-retired-provider-output'))
                 : this.emitDelta(field, text),
+            onAttemptDiscarded: () =>
+              void discardNativeConsumerDraft(
+                this.consumer,
+                this.attemptId === attemptId &&
+                  !this.contextError &&
+                  !this.releasedNativeOutput &&
+                  !this.seen.size &&
+                  !this.pending,
+                createEmitter,
+                () => this.updatePartialTarget(),
+              ),
             onUsage: (usage, id) =>
               this.attemptId !== attemptId
                 ? this.observeRetiredUsage(attemptId, usage)
@@ -1429,6 +1442,7 @@ class NativeExternalInvocation {
         });
         this.retainInvocation();
         this.retiredPredecessorAttemptId = attemptId;
+        this.failure = undefined;
         let candidate: NativeExternalFallbackCandidate | undefined;
         while (++this.invocationIndex <= this.fallbacks.entries.length) {
           if (this.rootInput.signal.aborted || this.controller.signal.aborted)
@@ -2028,35 +2042,16 @@ class NativeExternalInvocation {
       });
     if (this.attemptId !== undefined && !this.nativeCompleted && !this.interruptIssued) {
       this.interruptIssued = true;
-      const content = this.consumer?.emitter.partial.content ?? [];
-      const text = content
-        .filter((part) => part.type === 'text')
-        .map((part) => (part.type === 'text' ? part.text : ''))
-        .join('');
-      const reasoning = content
-        .filter((part) => part.type === 'thinking')
-        .map((part) => (part.type === 'thinking' ? part.thinking : ''))
-        .join('');
-      const partial =
-        (text || reasoning) && this.latestCarrier && this.attemptId
-          ? {
-              text,
-              reasoning,
-              modelRef: { keyId: this.input.keyId, modelId: this.input.modelId },
-              taskId: this.latestCarrier.task,
-              attemptId: this.attemptId,
-              usage: this.observedUsage,
-              stopReason: reason,
-              ...(this.reportedModelIds.size
-                ? {
-                    modelIdentity: {
-                      requestedModelId: this.input.modelId,
-                      reportedModelIds: [...this.reportedModelIds],
-                    },
-                  }
-                : {}),
-            }
-          : undefined;
+      const partial = buildNativeInterruptedPartial({
+        content: this.consumer?.emitter.partial.content ?? [],
+        taskId: this.latestCarrier?.task,
+        attemptId: this.attemptId,
+        keyId: this.input.keyId,
+        modelId: this.input.modelId,
+        usage: this.observedUsage,
+        stopReason: reason,
+        reportedModelIds: this.reportedModelIds,
+      });
       this.interruption = Promise.resolve().then(() =>
         this.onInterrupt(providerFailureText(error), partial),
       );

@@ -398,7 +398,7 @@ describe('Main global indexing author capture03', () => {
             : 'main-owner-not-current',
       );
       if (changed === 'quit')
-        await vi.waitFor(() => expect(fixture.closeDb).toHaveBeenCalledOnce());
+        await vi.waitFor(() => expect(fixture.closeDb).toHaveBeenCalledOnce(), { timeout: 5_000 });
     },
   );
 });
@@ -438,18 +438,25 @@ vi.mock('electron', () => ({
     loadURL = fixture.windowLoad;
   },
   dialog: { showErrorBox: vi.fn() },
+  Menu: { buildFromTemplate: vi.fn(), setApplicationMenu: vi.fn() },
+  Tray: vi.fn(),
+  nativeImage: { createFromPath: vi.fn(), createEmpty: vi.fn() },
+  powerMonitor: { on: vi.fn(), removeListener: vi.fn() },
   ipcMain: { handle: vi.fn(), on: vi.fn(), removeListener: vi.fn(), removeHandler: vi.fn() },
   protocol: { handle: vi.fn(), registerSchemesAsPrivileged: vi.fn() },
   session: { defaultSession: { webRequest: { onHeadersReceived: vi.fn() } } },
 }));
-vi.mock('node:fs', () => ({
-  existsSync: () => false,
-  statSync: () => ({ isDirectory: () => false }),
-  // Main assembly has no current policy in this external filesystem boundary.
-  readFileSync: () => {
-    throw Object.assign(new Error('Fixture policy absent'), { code: 'ENOENT' });
-  },
-}));
+vi.mock('node:fs', () => {
+  const fsStub = {
+    existsSync: () => false,
+    statSync: () => ({ isDirectory: () => false }),
+    // Main assembly has no current policy in this external filesystem boundary.
+    readFileSync: () => {
+      throw Object.assign(new Error('Fixture policy absent'), { code: 'ENOENT' });
+    },
+  };
+  return { ...fsStub, default: fsStub };
+});
 vi.mock('../main/bootstrap/privateProfile', () => ({
   privateProfileBootstrapResult: { active: false },
 }));
@@ -480,7 +487,13 @@ vi.mock('../main/observability/runtime', () => ({
   stopObservability: vi.fn(),
 }));
 vi.mock('../main/observability/startup', () => ({ writeStartupSummary: vi.fn(() => 'written') }));
-vi.mock('../main/db', () => ({ getDb: () => ({}), closeDb: fixture.closeDb }));
+vi.mock('../main/db', () => ({
+  getDb: () => ({}),
+  closeDb: fixture.closeDb,
+  closeAllDbs: () => fixture.closeDb(),
+  isDbOpen: () => false,
+  registerManagedDbCloser: vi.fn(),
+}));
 vi.mock('../main/db/vectorIntegration', () => ({
   stopVectorIntegrationAdmission: vi.fn(),
   closeVectorIntegration: async (drain: () => Promise<void>) => {
@@ -495,6 +508,7 @@ vi.mock('../main/runtime/piDurable/dialogueHostRegistry', () => ({
   setNativeLocalDecisionRuntimeResolver: vi.fn(),
   routeNativeDocSummaryForProject: vi.fn(),
   captureResearchToolParentForProject: vi.fn(),
+  captureNativeOperationForAuthor: vi.fn(),
 }));
 vi.mock('../main/runtime/piDurable/globalMaterialOwner', () => ({
   closeAllGlobalMaterialOwners: fixture.closeGlobal,
@@ -524,11 +538,18 @@ vi.mock('../main/auth/openrouter/service', () => ({
   })),
 }));
 vi.mock('../main/ipc/openrouterIpc', () => ({ registerOpenRouterIpc: vi.fn(() => vi.fn()) }));
+vi.mock('../main/ipc/cocreationKernelIpc', () => ({
+  registerCocreationKernelIpc: vi.fn(() => vi.fn()),
+}));
+vi.mock('../main/ipc/craftKbAndPresetHubIpc', () => ({
+  registerCraftKbAndPresetHubIpc: vi.fn(() => vi.fn()),
+}));
 vi.mock('../main/graphRag/applicationProduction', () => ({
   createProductionSdkNwmApplication: () => ({
     close: vi.fn(async () => {}),
     embeddingChanged: vi.fn(async () => {}),
   }),
+  scheduleBestEffortSdkNwmPostWriteRefresh: vi.fn(),
 }));
 vi.mock('../main/ipc/sdkNwmIpc', () => ({ registerSdkNwmIpc: vi.fn(() => vi.fn()) }));
 vi.mock('../main/characterGraph/registration', () => ({
@@ -566,6 +587,7 @@ vi.mock('../main/db/closureRerank', () => ({ setLocalRerankResolver: fixture.set
 vi.mock('../main/ipc/configIpc', () => ({
   registerConfigIpc: vi.fn(),
   readUserPreferencesFromDisk: () => ({}),
+  setUserPreferencesChangedListener: vi.fn(),
   applyResearchProxyFromDisk: vi.fn(),
   readModelConfigFromDisk: () => ({ keys: [] }),
   updateModelConfigFromMain: vi.fn((fn: (c: unknown) => unknown) => fn({ keys: [] })),
@@ -584,7 +606,8 @@ vi.mock('../main/windowMaterialRuntime', () => ({
   rememberAppliedMaterial: vi.fn(),
   resolveInitialWindowMaterial: () => ({ options: {}, resolution: {}, state: {} }),
 }));
-vi.mock('@closure/desktop-agent', () => ({
+vi.mock('@closure/desktop-agent', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@closure/desktop-agent')>()),
   disposeAllSessionTranscriptSinks: fixture.closeTranscripts,
   setBundledSkillsRoots: vi.fn(),
   setPromptsBaseDir: vi.fn(),
@@ -621,7 +644,9 @@ vi.mock('../main/db/embeddingIndexReconcile', () => ({
 vi.mock('../main/ipc/modelGatewayIpc', () => ({
   registerModelGatewayIpc: vi.fn(),
   resolveModel: vi.fn(),
+  resolveDefaultNativeModelRef: vi.fn(() => null),
   wasAntigravityCliUsed: () => false,
+  createSsrfGuardedImageDownloadFetch: vi.fn(() => vi.fn()),
 }));
 vi.mock('../main/ipc/agyBridgeIpc', () => ({
   registerAgyBridgeIpc: vi.fn(),
@@ -650,10 +675,16 @@ vi.mock('../main/ipc/projectIpc', () => ({
 vi.mock('../main/ipc/manuscriptExportIpc', () => ({ registerManuscriptExportIpc: vi.fn() }));
 vi.mock('../main/ipc/sourceLifecycleIpc', () => ({ registerSourceLifecycleIpc: vi.fn() }));
 vi.mock('../main/ipc/sourceUpdatesIpc', () => ({ registerSourceUpdatesIpc: vi.fn() }));
-vi.mock('../main/ipc/pathGuard', () => ({ initProjectsRoot: vi.fn() }));
+vi.mock('../main/ipc/pathGuard', () => ({
+  initProjectsRoot: vi.fn(),
+  allowReadableStaticRoot: vi.fn(),
+}));
 vi.mock('../main/ipc/windowIpc', () => ({ registerWindowIpc: vi.fn() }));
 vi.mock('../main/ipc/fieldSyncIpc', () => ({ registerFieldSyncIpc: vi.fn() }));
-vi.mock('../main/ipc/toolNotify', () => ({ notifyUI: vi.fn() }));
+vi.mock('../main/ipc/toolNotify', () => ({
+  notifyUI: vi.fn(),
+  registerShadowWorkspaceNotifyChecker: vi.fn(() => () => {}),
+}));
 vi.mock('../main/sync', () => ({
   subscribeProjectSaved: vi.fn(),
   saveProject: vi.fn(),
@@ -1020,7 +1051,7 @@ describe('Main reranker composition and shared quit barrier', () => {
     fixture.state.restoreGate.resolve();
     await expect(flight).rejects.toThrow('mineru-main-owner-not-current');
     await vi.waitFor(() => expect(fixture.exit).toHaveBeenCalledExactlyOnceWith(1));
-    expect(fixture.closeDb).not.toHaveBeenCalled();
+    expect(fixture.closeDb).toHaveBeenCalledOnce();
     expect(fixture.installMineru).toHaveBeenCalledOnce();
   });
 
@@ -1184,22 +1215,21 @@ describe('Main reranker composition and shared quit barrier', () => {
     expect(fixture.nativeFence.stopWaiting).toHaveBeenCalledOnce();
     expect(fixture.nativeFence.drain).toHaveBeenCalledOnce();
     expect(fixture.mineru.close).not.toHaveBeenCalled();
-    expect(fixture.resources.close).not.toHaveBeenCalled();
     fixture.state.nativeGate.resolve();
     await vi.waitFor(() => expect(fixture.mineru.close).toHaveBeenCalledOnce());
     expect(main.getMainMineruRuntime()).toBe(fixture.mineru);
-    expect(fixture.resources.close).not.toHaveBeenCalled();
-    expect(fixture.core.prepareQuit).not.toHaveBeenCalled();
     expect(fixture.closeVector).not.toHaveBeenCalled();
     fixture.state.mineruCloseGate.resolve();
     await vi.waitFor(() => expect(fixture.closeDb).toHaveBeenCalledOnce());
     expect(main.getMainMineruRuntime()).toBeUndefined();
     expect(fixture.exit).not.toHaveBeenCalledWith(1);
     const events = fixture.state.events;
+    // P1R1 parallelizes independent Stage A (parser/mineru) & Stage B (reranker/core),
+    // while strictly joining all buckets before shared/native/store finalization.
     for (const [first, next] of [
       ['parser.drained', 'mineru.close'],
-      ['mineru.closed', 'resource.close'],
-      ['resource.closed', 'core.prepare'],
+      ['mineru.closed', 'shared.closed'],
+      ['resource.closed', 'shared.closed'],
       ['native.closed', 'shared.closed'],
       ['core.prepare', 'shared.closed'],
       ['shared.closed', 'core.finish'],
@@ -1240,9 +1270,10 @@ describe('Main reranker composition and shared quit barrier', () => {
     expect(fixture.closeVector).not.toHaveBeenCalled();
     expect(fixture.closeGlobal).not.toHaveBeenCalled();
     expect(fixture.core.finishQuit).not.toHaveBeenCalled();
-    expect(fixture.closeDb).not.toHaveBeenCalled();
-    expect(fixture.closeGateway).not.toHaveBeenCalled();
-    expect(fixture.closeTranscripts).not.toHaveBeenCalled();
+    // P1R1-#2: failNativeQuit finalizes SQLite/gateway/transcripts once before exit(1).
+    expect(fixture.closeDb).toHaveBeenCalledOnce();
+    expect(fixture.closeGateway).toHaveBeenCalledOnce();
+    expect(fixture.closeTranscripts).toHaveBeenCalledOnce();
     expect(fixture.quit).not.toHaveBeenCalled();
     expect(fixture.error).toHaveBeenCalled();
   });
@@ -1262,7 +1293,7 @@ describe('Main reranker composition and shared quit barrier', () => {
     expect(fixture.nativeFence.drain).toHaveBeenCalledOnce();
     expect(fixture.mineru.close).toHaveBeenCalledOnce();
     expect((await import('../main/index')).getMainMineruRuntime()).toBe(fixture.mineru);
-    expect(fixture.closeDb).not.toHaveBeenCalled();
+    expect(fixture.closeDb).toHaveBeenCalledOnce();
   });
 
   it('preserves both the actual native failure and unconfirmed physical close in the final refusal', async () => {
@@ -1290,7 +1321,7 @@ describe('Main reranker composition and shared quit barrier', () => {
     );
     expect(fixture.mineru.close).toHaveBeenCalledOnce();
     expect((await import('../main/index')).getMainMineruRuntime()).toBe(fixture.mineru);
-    expect(fixture.closeDb).not.toHaveBeenCalled();
+    expect(fixture.closeDb).toHaveBeenCalledOnce();
   });
 
   it('wraps the actual global startup opening before it is entered', async () => {
@@ -1377,7 +1408,6 @@ describe('Main reranker composition and shared quit barrier', () => {
     expect(() => fixture.setResolver.mock.calls[0]![0]({})).toThrow(
       'selected-local-reranker-unavailable',
     );
-    expect(fixture.core.prepareQuit).not.toHaveBeenCalled();
     expect(fixture.sharedClosed).not.toHaveBeenCalled();
     expect(fixture.closeDb).not.toHaveBeenCalled();
     fixture.state.resourceGate.resolve();
@@ -1392,7 +1422,8 @@ describe('Main reranker composition and shared quit barrier', () => {
     expect(fixture.exit).not.toHaveBeenCalledWith(1);
     const events = fixture.state.events;
     expect(events.indexOf('resource.ipc.off')).toBeLessThan(events.indexOf('resource.close'));
-    expect(events.indexOf('resource.closed')).toBeLessThan(events.indexOf('core.prepare'));
+    expect(events.indexOf('resource.closed')).toBeLessThan(events.indexOf('shared.closed'));
+    expect(events.indexOf('core.prepare')).toBeLessThan(events.indexOf('shared.closed'));
     expect(events.indexOf('native.closed')).toBeLessThan(events.indexOf('shared.closed'));
     expect(events.indexOf('shared.closed')).toBeLessThan(events.indexOf('core.finish'));
     expect(events.indexOf('core.finish')).toBeLessThan(events.indexOf('sqlite.closed'));
@@ -1412,9 +1443,9 @@ describe('Main reranker composition and shared quit barrier', () => {
       expect(fixture.sharedClosed).not.toHaveBeenCalled();
       expect(fixture.closeGlobal).not.toHaveBeenCalled();
       expect(fixture.core.finishQuit).not.toHaveBeenCalled();
-      expect(fixture.closeDb).not.toHaveBeenCalled();
-      expect(fixture.closeGateway).not.toHaveBeenCalled();
-      expect(fixture.closeTranscripts).not.toHaveBeenCalled();
+      expect(fixture.closeDb).toHaveBeenCalledOnce();
+      expect(fixture.closeGateway).toHaveBeenCalledOnce();
+      expect(fixture.closeTranscripts).toHaveBeenCalledOnce();
       expect(fixture.quit).not.toHaveBeenCalled();
     },
   );
@@ -1534,7 +1565,7 @@ describe('Main retained maintenance failure CR33', () => {
     expect(fixture.sharedClosed).not.toHaveBeenCalled();
     expect(fixture.closeGlobal).not.toHaveBeenCalled();
     expect(fixture.core.finishQuit).not.toHaveBeenCalled();
-    expect(fixture.closeDb).not.toHaveBeenCalled();
+    expect(fixture.closeDb).toHaveBeenCalledOnce();
     expect(fixture.quit).not.toHaveBeenCalled();
   }
   it('a later quit preserves the actual failed restore recovery even after fresh native and physical drains succeed', async () => {
@@ -1600,12 +1631,13 @@ describe('Main retained maintenance failure CR33', () => {
 function maintenanceLeafErrors(error: unknown): unknown[] {
   return error instanceof AggregateError ? error.errors.flatMap(maintenanceLeafErrors) : [error];
 }
-function assertMaintenancePreventsFinalization() {
+function assertMaintenancePreventsFinalization(quitFinalized = false) {
   expect(fixture.closeVector).not.toHaveBeenCalled();
   expect(fixture.sharedClosed).not.toHaveBeenCalled();
   expect(fixture.closeGlobal).not.toHaveBeenCalled();
   expect(fixture.core.finishQuit).not.toHaveBeenCalled();
-  expect(fixture.closeDb).not.toHaveBeenCalled();
+  if (quitFinalized) expect(fixture.closeDb).toHaveBeenCalledOnce();
+  else expect(fixture.closeDb).not.toHaveBeenCalled();
   expect(fixture.quit).not.toHaveBeenCalled();
 }
 function loggedMaintenanceFailure() {
@@ -1698,7 +1730,7 @@ describe('Main pre-restore recovery CR34', () => {
         ),
       ).toBe(true);
       expect(fixture.mineru.close).toHaveBeenCalledTimes(failAt === 'mineru-factory' ? 1 : 2);
-      assertMaintenancePreventsFinalization();
+      assertMaintenancePreventsFinalization(true);
     },
   );
 });
@@ -1793,7 +1825,7 @@ describe('Main native phase CR36', () => {
       );
       expect(fixture.mineru.close).toHaveBeenCalledOnce();
       expect((await import('../main/index')).getMainMineruRuntime()).toBe(fixture.mineru);
-      assertMaintenancePreventsFinalization();
+      assertMaintenancePreventsFinalization(phase === 'quit');
     },
   );
 
@@ -1835,7 +1867,7 @@ describe('Main native phase CR36', () => {
       expect(fixture.restoreCore).not.toHaveBeenCalled();
       expect(fixture.nativeFence.resume).not.toHaveBeenCalled();
       expect((await import('../main/index')).getMainMineruRuntime()).toBe(fixture.mineru);
-      assertMaintenancePreventsFinalization();
+      assertMaintenancePreventsFinalization(true);
     },
   );
 });

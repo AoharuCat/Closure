@@ -49,7 +49,7 @@ export const drawVariantsInputSchema = z.object({
     .enum(['standard', 'opening', 'scenario_pivot'])
     .optional()
     .describe(
-      'Generation mode: standard (explicit directions), opening (Opening Arena, defaults to 5 orthogonal opening strategies), or scenario_pivot (同题三景 staging paradigms).',
+      'Generation mode: standard (explicit directions), opening (Opening Arena, defaults to 5 orthogonal opening strategies), or scenario_pivot (three-way staging pivot paradigms).',
     ),
   variantCount: z
     .number()
@@ -72,7 +72,7 @@ export const drawVariantsInputSchema = z.object({
     .max(4)
     .optional()
     .describe(
-      'Optional scenario/staging director constraints (降音量暗流 / 零心理纯动作 / 配角杂音垫场 / 移动舞台)',
+      'Optional scenario/staging director constraints (lower-volume undercurrent, zero-psych pure action, foil-noise buffer, or moving stage)',
     ),
   antiClicheBlacklist: z
     .array(z.string().min(1).max(80))
@@ -246,7 +246,7 @@ function createDefaultVariantGenerator(sessionId?: string): VariantGeneratorFn {
 export const drawVariantsTool = defineTool<DrawVariantsInput>({
   id: 'draw_variants',
   description:
-    'Generate 2-10 parallel prose variants (standard style draw, Opening Arena default-5 strategies, or Scenario/Staging Pivot 同题三景) with Bradley-Terry blind ranking, comparison metrics, and diffs. Drawing writes nothing to disk; after the author selects a winner, commit saves only the winning variant. Respects read-only demo sandboxes and project content ratings.',
+    'Generate 2-10 parallel prose variants (standard style draw, Opening Arena default-5 strategies, or Scenario/Staging Pivot three-way staging paradigms) with Bradley-Terry blind ranking, comparison metrics, and diffs. Drawing writes nothing to disk; after the author selects a winner, commit saves only the winning variant. Respects read-only demo sandboxes and project content ratings.',
   parameters: drawVariantsInputSchema,
   async execute(params, ctx) {
     const scheduler = getDefaultDrawVariantsScheduler();

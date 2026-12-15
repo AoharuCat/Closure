@@ -72,6 +72,7 @@ vi.mock('../main/ipc/modelGatewayIpc', () => ({
   },
   enrichSlotAssignment: (v: unknown) => v,
   resolveModel: () => null,
+  resolveDefaultNativeModelRef: () => null,
   resolveEmbeddingModel: () => null,
   resolveRerankModel: () => null,
   resolveSummaryModel: () => null,
@@ -91,6 +92,7 @@ vi.mock('../main/runtime/piDurable/dialogueHostRegistry', () => ({
   prepareOrdinaryAuthorRunPlan: () => undefined,
   readSessionPresentationHistory: () => undefined,
   closeDialogueHostsForProject: vi.fn(async () => {}),
+  captureNativeOperationForAuthor: vi.fn(),
 }));
 
 import {

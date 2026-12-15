@@ -418,6 +418,7 @@ describe('Round 19 (P1C15) — FindReplaceBar caret safety, native author propos
         reviewResumingBySession: {},
         applyGenreContractToolMetadata: vi.fn(),
         restoreNativeAuthorProposals: vi.fn(async () => true),
+        setAgentRunState: vi.fn(),
         ...overrides,
       };
       return {

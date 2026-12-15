@@ -59,6 +59,28 @@ const observations = vi.hoisted(() => ({
   dispatches: [] as unknown[],
   logs: [] as string[],
 }));
+vi.mock('../../client/shell/main/runtime/piDurable/factory', async (importOriginal) => {
+  const actual =
+    await importOriginal<typeof import('../../client/shell/main/runtime/piDurable/factory')>();
+  return {
+    ...actual,
+    openClosurePiDurableRuntime: (
+      options: Parameters<typeof actual.openClosurePiDurableRuntime>[0],
+    ) =>
+      actual.openClosurePiDurableRuntime({
+        ...options,
+        settings: {
+          ...options.settings,
+          retry: options.settings?.retry ?? {
+            enabled: true,
+            maxRetries: 1,
+            baseDelayMs: 1,
+            maxDelayMs: 5,
+          },
+        },
+      }),
+  };
+});
 vi.mock('@earendil-works/pi-durable', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@earendil-works/pi-durable')>();
   return {

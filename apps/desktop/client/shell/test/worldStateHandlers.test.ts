@@ -88,11 +88,18 @@ const {
 // assembleChapterStateSummary come from @orison/shared-contracts (real, pure) —
 // they process the synthetic patches/fixture returned by the repo mocks,
 // exercising the real reduce/projection (DRY, mirror brief-compiler-stateAtT.test.ts).
-vi.mock('../main/db/qualifiedWorldRead', () => ({ readQualifiedWorld }));
+vi.mock('../main/db/qualifiedWorldRead', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../main/db/qualifiedWorldRead')>()),
+  readQualifiedWorld,
+  readQualifiedWorldAmendmentOverlay: undefined,
+}));
 vi.mock('../main/db/narrativeReadQualification', () => ({
   NarrativeReadScope: { open: openScope },
 }));
-vi.mock('../main/db/index', () => ({ getDb: () => handlerFixtureDb }));
+vi.mock('../main/db/index', () => ({
+  getDb: () => handlerFixtureDb,
+  isDbOpen: () => Boolean(handlerFixtureDb),
+}));
 vi.mock('electron', () => ({
   app: { getPath: () => process.env.TEMP, isPackaged: false },
   ipcMain: { handle: () => undefined },

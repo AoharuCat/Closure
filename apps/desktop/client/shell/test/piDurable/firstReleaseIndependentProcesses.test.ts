@@ -54,6 +54,23 @@ it('CR183 independent Node creator survives real ordinary child initialization w
           buildApi.onResolve({ filter: /^@closure\/model-protocols\/codex-cli$/ }, () => ({
             path: path.join(program, 'packages/model-protocols/src/codexCli/index.ts'),
           }));
+          const novelaiCoreExports =
+            (
+              JSON.parse(
+                readFileSync(path.join(program, 'packages/novelai-core/package.json'), 'utf8'),
+              ) as {
+                exports?: Record<string, string | { default?: string; import?: string }>;
+              }
+            ).exports ?? {};
+          buildApi.onResolve({ filter: /^@closure\/novelai-core(\/.*)?$/ }, (args) => {
+            const subpath =
+              args.path === '@closure/novelai-core'
+                ? '.'
+                : `.${args.path.slice('@closure/novelai-core'.length)}`;
+            const target = novelaiCoreExports[subpath];
+            const rel = typeof target === 'string' ? target : (target?.import ?? target?.default);
+            return rel ? { path: path.join(program, 'packages/novelai-core', rel) } : null;
+          });
           const shellRequire = createRequire(path.join(process.cwd(), 'package.json'));
           buildApi.onResolve({ filter: /^[^./]/ }, (args) => {
             if (

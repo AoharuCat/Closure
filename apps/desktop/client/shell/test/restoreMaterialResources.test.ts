@@ -1,7 +1,17 @@
 import { afterAll, describe, expect, it, vi } from 'vitest';
 import fs from 'node:fs';
 import path from 'node:path';
-const fixtureHome = vi.hoisted(() => process.env.TEMP!);
+const fixtureHome = await vi.hoisted(async () => {
+  const fsMod = await import('node:fs');
+  const osMod = await import('node:os');
+  const pathMod = await import('node:path');
+  return fsMod.mkdtempSync(pathMod.join(osMod.tmpdir(), 'restore-mat-res-'));
+});
+vi.mock('node:os', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('node:os')>();
+  const mock = { ...actual, homedir: () => fixtureHome };
+  return { ...mock, default: mock };
+});
 vi.mock('electron', () => ({
   app: { getPath: () => fixtureHome, isPackaged: false },
   ipcMain: { handle() {} },

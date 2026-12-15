@@ -119,7 +119,11 @@ vi.mock('../../main/ipc/gitIpc', () => ({
   statusCount: async () => 1,
   createNode: async () => ({ oid: '1'.repeat(40) }),
 }));
-vi.mock('../../main/fs/projectWatcher', () => ({ watchProject: vi.fn(), unwatchProject: vi.fn() }));
+vi.mock('../../main/fs/projectWatcher', () => ({
+  watchProject: vi.fn(),
+  unwatchProject: vi.fn(),
+  registerSelfWrite: vi.fn(),
+}));
 vi.mock('../../main/db/assetCardsWatcher', () => ({
   startAssetCardsWatcher: vi.fn(),
   stopAssetCardsWatcher: vi.fn(),
@@ -163,107 +167,117 @@ vi.mock('../../main/ipc/backupScheduler', () => ({
 vi.mock('../../main/ipc/toolNotify', () => ({
   notifyUI: () => undefined,
   notifyProjectQuarantined: () => undefined,
+  registerShadowWorkspaceNotifyChecker: () => undefined,
 }));
 vi.mock('../../../../agent/src/nodes/chapter-chain', async (original) => {
   const module = await original<typeof import('../../../../agent/src/nodes/chapter-chain')>();
+  const loops = [{ from: 'draft-writer-agent', through: 'route-agent', cap: 0 }] as const;
+  const mockCreateChapterChainNodes = (
+    ...args: Parameters<typeof module.createChapterChainNodes>
+  ): import('../../../../agent/src/contracts/run').ChainNodeDef[] => {
+    const generate = args[0];
+    return [
+      {
+        id: 'draft-writer-agent',
+        checkpointStage: 'draft',
+        node: {
+          contract: null,
+          run: async () => {
+            const result = await generate(
+              [
+                {
+                  id: 'real-step',
+                  role: 'user',
+                  content: 'Actual bounded manual chapter node.',
+                  createdAt: Date.now(),
+                },
+              ],
+              'Real node.',
+              [],
+              ownedAbort().signal,
+              {
+                taskType: 'writer-draft',
+                invocation: {
+                  key: 'node:draft-writer-agent:draft-writer-agent:revision:0',
+                  attempt: 1,
+                },
+              },
+            );
+            return {
+              stateKey: 'draft.initial',
+              artifact: { text: result.content, wordCount: result.content?.length ?? 0 },
+            };
+          },
+        },
+      },
+      {
+        id: 'route-agent',
+        checkpointStage: 'final',
+        node: {
+          contract: null,
+          run: async () => ({
+            stateKey: 'route_decision',
+            artifact: { decision: 'accept_as_truth', reason: 'Actual fixture route.' },
+          }),
+        },
+      },
+      // Empty detector predecessor only; no world generation or event-time proof is minted.
+      {
+        id: 'scene-fixture',
+        node: {
+          contract: null,
+          run: async () => ({
+            stateKey: 'scene_graph',
+            artifact: {
+              nodes: [{ id: 'fixture-scene', episodeId: 'ep1', assetRefs: ['unseen'] }],
+              edges: [],
+              lines: [],
+            },
+          }),
+        },
+      },
+      {
+        id: 'declaration-fixture',
+        node: {
+          contract: null,
+          run: async () => ({
+            stateKey: 'cast_declaration',
+            artifact: {
+              declaration: {
+                synopsis: 'Unproved caller synopsis.',
+                present: [{ name: 'FUTURE LABEL', card: 'unseen' }],
+                mentioned: [],
+              },
+            },
+          }),
+        },
+      },
+      {
+        id: 'world-merge-node',
+        node: {
+          contract: null,
+          run: async () => ({
+            stateKey: 'world_state.events',
+            artifact: { writes: [], totalPatches: 0, totalSubjects: 0, writeErrors: [] },
+          }),
+        },
+      },
+      ...module
+        .createChapterChainNodes(...args)
+        .filter((node) => ['mention-ledger-node'].includes(node.id)),
+    ];
+  };
   return {
     ...module,
-    CHAPTER_CHAIN_LOOPS: [{ from: 'draft-writer-agent', through: 'route-agent', cap: 0 }],
-    createChapterChainNodes: (
-      ...args: Parameters<typeof module.createChapterChainNodes>
-    ): import('../../../../agent/src/contracts/run').ChainNodeDef[] => {
-      const generate = args[0];
-      return [
-        {
-          id: 'draft-writer-agent',
-          checkpointStage: 'draft',
-          node: {
-            contract: null,
-            run: async () => {
-              const result = await generate(
-                [
-                  {
-                    id: 'real-step',
-                    role: 'user',
-                    content: 'Actual bounded manual chapter node.',
-                    createdAt: Date.now(),
-                  },
-                ],
-                'Real node.',
-                [],
-                ownedAbort().signal,
-                {
-                  taskType: 'writer-draft',
-                  invocation: {
-                    key: 'node:draft-writer-agent:draft-writer-agent:revision:0',
-                    attempt: 1,
-                  },
-                },
-              );
-              return {
-                stateKey: 'draft.initial',
-                artifact: { text: result.content, wordCount: result.content?.length ?? 0 },
-              };
-            },
-          },
-        },
-        {
-          id: 'route-agent',
-          checkpointStage: 'final',
-          node: {
-            contract: null,
-            run: async () => ({
-              stateKey: 'route_decision',
-              artifact: { decision: 'accept_as_truth', reason: 'Actual fixture route.' },
-            }),
-          },
-        },
-        // Empty detector predecessor only; no world generation or event-time proof is minted.
-        {
-          id: 'scene-fixture',
-          node: {
-            contract: null,
-            run: async () => ({
-              stateKey: 'scene_graph',
-              artifact: {
-                nodes: [{ id: 'fixture-scene', episodeId: 'ep1', assetRefs: ['unseen'] }],
-                edges: [],
-                lines: [],
-              },
-            }),
-          },
-        },
-        {
-          id: 'declaration-fixture',
-          node: {
-            contract: null,
-            run: async () => ({
-              stateKey: 'cast_declaration',
-              artifact: {
-                declaration: {
-                  synopsis: 'Unproved caller synopsis.',
-                  present: [{ name: 'FUTURE LABEL', card: 'unseen' }],
-                  mentioned: [],
-                },
-              },
-            }),
-          },
-        },
-        {
-          id: 'world-merge-node',
-          node: {
-            contract: null,
-            run: async () => ({
-              stateKey: 'world_state.events',
-              artifact: { writes: [], totalPatches: 0, totalSubjects: 0, writeErrors: [] },
-            }),
-          },
-        },
-        ...module
-          .createChapterChainNodes(...args)
-          .filter((node) => ['mention-ledger-node'].includes(node.id)),
-      ];
-    },
+    CHAPTER_CHAIN_LOOPS: loops,
+    createChapterChainNodes: mockCreateChapterChainNodes,
+    createStandardChapterChainNodes: (
+      ...args: Parameters<typeof module.createStandardChapterChainNodes>
+    ) => ({
+      ...module.createStandardChapterChainNodes(...args),
+      chain: mockCreateChapterChainNodes(...args),
+      loops,
+    }),
   };
 });
 import { createEmptyProjectDocument, saveProject } from '../../main/sync';
@@ -692,6 +706,20 @@ async function runMentionScenario(
       facts.modelCalls = modelCalls;
       modelInputs.push(input.payload);
       facts.modelInputs = modelInputs;
+      if (
+        !reading &&
+        input.payload.request.messages.some(
+          (m) =>
+            m.role === 'system' && typeof m.content === 'string' && m.content.includes('规划审核'),
+        )
+      ) {
+        return {
+          model: 'bounded',
+          text: JSON.stringify({ verdict: 'pass', summary: 'Plan reviewed', findings: [] }),
+          finishReason: 'stop',
+          usage: { promptTokens: 2, completionTokens: 1, totalTokens: 3 },
+        };
+      }
       if (reading) {
         step++;
         return {

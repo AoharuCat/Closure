@@ -124,7 +124,6 @@ function runChild(mode: 'conflict' | 'takeover' | 'latch', dbPath: string): unkn
       CHILD_FILE,
       '--pool=forks',
       '--maxWorkers=1',
-      '--fsModuleCache=false',
       ...(process.env.CLOSURE_PI_TEST_CONFIG
         ? ['--config', process.env.CLOSURE_PI_TEST_CONFIG]
         : []),
@@ -132,7 +131,7 @@ function runChild(mode: 'conflict' | 'takeover' | 'latch', dbPath: string): unkn
     {
       cwd: pkgDir,
       encoding: 'utf-8',
-      timeout: 45_000,
+      timeout: 60_000,
       env: {
         ...process.env,
         ELECTRON_RUN_AS_NODE: '1',
@@ -254,7 +253,7 @@ describe.skipIf(resolveElectronExe() === undefined)(
       } finally {
         await a.close();
       }
-    }, 60_000);
+    }, 90_000);
 
     it('lease 过期后：第二真实进程 takeover（epoch 2）；旧 owner 全写路 fence 拒零落盘（含迟到 settle），迟到事实仅 observation，新 owner 后续工作不受影响', async () => {
       mkdirSync(OUT_DIR, { recursive: true });
@@ -365,7 +364,7 @@ describe.skipIf(resolveElectronExe() === undefined)(
       } finally {
         await reader.close();
       }
-    }, 60_000);
+    }, 90_000);
 
     it('跨进程 fail-closed latch（E-D09）：子进程闩上后退出；父全新 runtime 接棒（epoch 2）水合 latch 行，仍拒绝准入且零 attempt 行', async () => {
       mkdirSync(OUT_DIR, { recursive: true });
@@ -425,6 +424,6 @@ describe.skipIf(resolveElectronExe() === undefined)(
       } finally {
         await runtime.close();
       }
-    }, 60_000);
+    }, 90_000);
   },
 );

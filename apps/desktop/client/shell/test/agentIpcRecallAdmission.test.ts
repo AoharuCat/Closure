@@ -54,6 +54,7 @@ vi.mock('../main/ipc/configIpc', () => ({
   readUserPreferencesFromDisk: () => ({}),
 }));
 vi.mock('../main/runtime/piDurable/dialogueHostRegistry', () => ({
+  captureNativeOperationForAuthor: vi.fn(),
   nativeDialoguePorts: {},
   prepareOrdinaryAuthorRunPlan: f.plan,
   readSessionPresentationHistory: vi.fn(),

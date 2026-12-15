@@ -311,6 +311,7 @@ describe('atlasDetail.yaml bilingual symmetry and creator-language guard', () =>
       index: 1,
       reason: '手绘城墙',
       revision: 3,
+      value: 10,
     };
 
     for (const leaf of zh) {
@@ -501,7 +502,7 @@ describe('AtlasInspectorDrawer single-layer shell and 3 creator tabs', () => {
 
     // Create a hidden secret passage via creator capsules
     fireEvent.change(screen.getByLabelText('通向地点'), { target: { value: 'backdoor' } });
-    fireEvent.click(screen.getByRole('button', { name: '隐藏暗道' }));
+    fireEvent.click(screen.getByRole('radio', { name: '隐藏暗道' }));
     fireEvent.change(screen.getByLabelText('通行条件说明'), { target: { value: '密室机关开启' } });
     fireEvent.change(screen.getByLabelText('通行数值'), { target: { value: '30' } });
     fireEvent.change(screen.getByLabelText('计量单位'), { target: { value: 'min' } });
@@ -689,7 +690,7 @@ describe('AtlasInspectorDrawer single-layer shell and 3 creator tabs', () => {
     );
 
     // Record "势力易主" evolution without any JSON
-    fireEvent.click(screen.getByRole('button', { name: '势力易主' }));
+    fireEvent.click(screen.getByRole('radio', { name: '势力易主' }));
     fireEvent.change(screen.getByLabelText('接管势力'), { target: { value: 'org-north-guard' } });
     fireEvent.change(screen.getByLabelText('控制态势'), { target: { value: 'besieged' } });
     fireEvent.change(screen.getByLabelText('第二步 · 绑定章节与故事时间'), {

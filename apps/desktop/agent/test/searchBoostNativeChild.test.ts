@@ -14,7 +14,7 @@ import { setTaskSlotResolver } from '../src/runtime/taskModelRouting';
 import { registerBuiltinTools } from '../src/tool/builtin';
 import { registry } from '../src/tool/registry';
 import { setExecuteToolFn } from '../src/tool/remote';
-import { createResearchToolBudget } from '../src/tool/searchBoostParallel';
+import { createResearchToolBudget, PARALLEL_LIMITS } from '../src/tool/searchBoostParallel';
 import type { ExplicitChildTerminal } from '../src/types';
 import { scriptedNativePorts } from './scriptedNativeFixtures';
 import { rmBestEffort } from './rmBestEffort';
@@ -122,15 +122,18 @@ describe('explicit native research child uses the actual face and gateway execut
       });
       expect(forbidden.isError).toBe(true);
       expect(budget.used.web_search).toBe(ordinal);
-      for (let i = 0; i < 3; i++) {
+      const perRunCalls = Math.floor(PARALLEL_LIMITS.fast.searches / 2) + 2;
+      for (let i = 0; i < perRunCalls; i++) {
         const result = await execute({
           toolName: 'web_search',
-          args: { query: 'Q' },
+          args: { query: `Q-${ordinal}` },
           sourceMessageId: `m-${ordinal}`,
           callId: `search-${ordinal++}`,
           callIndex: 0,
         });
-        if (ordinal > 4) expect(result.output).toContain('budget exhausted');
+        if (ordinal > PARALLEL_LIMITS.fast.searches) {
+          expect(result.output).toContain('budget exhausted');
+        }
       }
       assistant(input, 'final');
       return { status: 'completed', content: 'final', nativeConversationId: 'native' };
@@ -145,8 +148,8 @@ describe('explicit native research child uses the actual face and gateway execut
           researchTools: { beforeExecute: budget.beforeExecute, onResult: () => {} },
         },
       );
-    expect(remote).toHaveBeenCalledTimes(4);
-    expect(budget.used.web_search).toBe(4);
+    expect(remote).toHaveBeenCalledTimes(PARALLEL_LIMITS.fast.searches);
+    expect(budget.used.web_search).toBe(PARALLEL_LIMITS.fast.searches);
     expect(registry.get('web_search')).toBe(original);
   });
 

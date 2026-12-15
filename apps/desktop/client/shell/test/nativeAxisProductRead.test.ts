@@ -59,7 +59,8 @@ vi.mock('../main/ipc/backupScheduler', () => ({
   noteProjectOpened: () => undefined,
   flushAllPendingForClose: async () => undefined,
 }));
-vi.mock('../main/ipc/toolNotify', () => ({
+vi.mock('../main/ipc/toolNotify', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../main/ipc/toolNotify')>()),
   notifyUI: () => undefined,
   notifyProjectQuarantined: () => undefined,
 }));
@@ -271,7 +272,8 @@ it('normal read preserves unknown native usage and never replays the blocked pai
   const result: SourceUpdateReadView = await read(f, event);
   expect(result.axisUsage?.nativeUsage).toEqual(stripBudgetUnits(usage));
   expect(usage.hasUnknown).toBe(true);
-  expect(usage.heldTokens).toBeGreaterThan(0);
+  // Settled/unknown attempts release in-flight heldTokens to 0 (aligned to in-flight only)
+  expect(usage.heldTokens).toBe(0);
   expect(result.axisUsage?.coverage).toBe('incomplete');
   expect(result.axisUsage?.rows.every((row) => row.qualification !== 'current')).toBe(true);
   expect(f.calls).toBe(calls);

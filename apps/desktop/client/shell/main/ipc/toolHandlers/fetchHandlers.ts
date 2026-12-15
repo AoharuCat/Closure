@@ -607,10 +607,7 @@ export function createWebFetchHandler(deps: WebFetchHandlerDeps = {}): ToolHandl
       }
     }
 
-    // ── X child: real X/Twitter status URLs route to post/thread reading ──
-    // Exact-host identity check (xIdentity) — a lookalike domain that merely
-    // contains a status path never enters this route (domain-spoofing guard
-    // is the identity parser itself, not a substring test).
+    // Exact-host identity check (xIdentity) blocks lookalike domains.
     const xStatusId = xIdentity(url).id;
     if (xStatusId) {
       try {
@@ -820,6 +817,7 @@ export function createWebFetchHandler(deps: WebFetchHandlerDeps = {}): ToolHandl
               jinaFallbackEnabled: config.jinaFallbackEnabled === true,
               signal: abort,
               allowlist,
+              ...(projectDir ? { projectDir } : {}),
             },
             {
               ...(pageDeps ?? {}),
@@ -839,6 +837,7 @@ export function createWebFetchHandler(deps: WebFetchHandlerDeps = {}): ToolHandl
               jinaFallbackEnabled: config.jinaFallbackEnabled === true,
               signal: abort,
               allowlist,
+              ...(projectDir ? { projectDir } : {}),
             },
             {
               ...(pageDeps ?? {}),

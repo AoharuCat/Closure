@@ -118,7 +118,7 @@ afterEach(() => {
 
 describe('frozen Pi1.4 actual public OAuth facade with fake I/O', () => {
   it('performs real public callback/PKCE/hooks/credential conversion, returning login and third-argument refresh fetch', async () => {
-    expect(PI_AI_VERSION).toBe('1.4.0');
+    expect(PI_AI_VERSION).toBe('1.8.0');
     const oauth = openaiProvider().auth!.oauth!;
     expect(publicPort(oauth).chatGPTDesktopInterfaceVersion).toBe(1);
     expect(

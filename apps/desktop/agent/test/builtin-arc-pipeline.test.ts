@@ -132,8 +132,8 @@ describe('Story 8.5 分类与 mode filtering（B01 checklist 行为面）', () =
     }
   });
 
-  it('discussion/suggest/auto（无 execution 作用域）：三工具拦截（diff 类需授权执行作用域）', () => {
-    for (const mode of ['discussion', 'suggest', 'auto'] as const) {
+  it('discussion/suggest（无 execution 作用域）：三工具拦截（diff 类需授权执行作用域）', () => {
+    for (const mode of ['discussion', 'suggest'] as const) {
       const visible = filterToolsForPolicy({ tools: registry.all(), sessionMode: mode }).map(
         (t) => t.id,
       );
@@ -143,12 +143,14 @@ describe('Story 8.5 分类与 mode filtering（B01 checklist 行为面）', () =
     }
   });
 
-  it('execution：三工具可用', () => {
-    const visible = filterToolsForPolicy({ tools: registry.all(), sessionMode: 'execution' }).map(
-      (t) => t.id,
-    );
-    for (const id of TRIO) {
-      expect(visible).toContain(id);
+  it('execution/auto（对等授权执行作用域）：三工具可用', () => {
+    for (const mode of ['execution', 'auto'] as const) {
+      const visible = filterToolsForPolicy({ tools: registry.all(), sessionMode: mode }).map(
+        (t) => t.id,
+      );
+      for (const id of TRIO) {
+        expect(visible, `${id} ${mode} 应可用`).toContain(id);
+      }
     }
   });
 });

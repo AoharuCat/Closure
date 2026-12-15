@@ -91,6 +91,7 @@ beforeEach(() => {
       })),
       listAgentBgTasks: vi.fn(async () => ({ tasks: [] })),
     },
+    setting: {},
   };
   useAppStore.setState({ currentProject: null } as never);
   useAppStore.setState({ currentProject: PROJECT, resolvedLocale: 'zh-CN' } as never);

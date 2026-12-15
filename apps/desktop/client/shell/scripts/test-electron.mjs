@@ -16,7 +16,9 @@
 // （主/worker isolate heap 上限均 4192MB，非 heap 限制）——任务内既定
 // maxWorkers=2 边界固化为默认（SHELL_TEST_MAX_WORKERS 可覆盖，供定向诊断）。
 import { spawn } from 'node:child_process';
+import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
 import { createRequire } from 'node:module';
+import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -32,23 +34,55 @@ const vitestCli = path.join(
 );
 
 const maxWorkers = process.env.SHELL_TEST_MAX_WORKERS?.trim() || '2';
+
+// Isolate user-home / appdata so shell tests never read or write the developer's real
+// `~/.closure` (which on dev hosts contains DPAPI/safeStorage keys that fail closed under
+// ELECTRON_RUN_AS_NODE=1 and causes Windows PowerShell `process.env.HOME === undefined` drift).
+// Keep LOCALAPPDATA / TEMP / TMP intact so Playwright browsers and os.tmpdir() remain unaffected.
+const shouldIsolateHome =
+  process.env.CLOSURE_TEST_KEEP_REAL_HOME !== '1' &&
+  !process.env.CLOSURE_PRIVATE_PROFILE &&
+  !process.env.ORISON_PRIVATE_PROFILE;
+let isolatedHomeDir = null;
+const childEnv = { ...process.env, ELECTRON_RUN_AS_NODE: '1' };
+if (shouldIsolateHome) {
+  isolatedHomeDir = mkdtempSync(path.join(tmpdir(), 'closure-shell-test-home-'));
+  const isolatedAppData = path.join(isolatedHomeDir, 'appdata');
+  mkdirSync(isolatedAppData, { recursive: true });
+  childEnv.HOME = isolatedHomeDir;
+  childEnv.USERPROFILE = isolatedHomeDir;
+  childEnv.APPDATA = isolatedAppData;
+}
+const cleanupIsolatedHome = () => {
+  if (!isolatedHomeDir) return;
+  const dir = isolatedHomeDir;
+  isolatedHomeDir = null;
+  try {
+    rmSync(dir, { recursive: true, force: true });
+  } catch {
+    // Best-effort cleanup on Windows where delayed handles may linger briefly.
+  }
+};
+
 const child = spawn(
   electronExe,
   [vitestCli, 'run', `--maxWorkers=${maxWorkers}`, ...process.argv.slice(2)],
   {
     cwd: shellRoot,
     stdio: 'inherit',
-    env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' },
+    env: childEnv,
   },
 );
 const forward = (signal) => child.kill(signal);
 process.on('SIGINT', () => forward('SIGINT'));
 process.on('SIGTERM', () => forward('SIGTERM'));
 child.on('error', (error) => {
+  cleanupIsolatedHome();
   console.error(`[test-electron] failed to launch ${electronExe}:`, error);
   process.exit(1);
 });
 child.on('close', (code, signal) => {
+  cleanupIsolatedHome();
   // 透传子退出码——本启动器自身不得吞改测试结果（wrapper exit0 不算证据）。
   if (signal) process.kill(process.pid, signal);
   else process.exit(code ?? 1);

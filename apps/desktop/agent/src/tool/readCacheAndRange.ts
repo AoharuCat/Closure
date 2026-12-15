@@ -673,13 +673,10 @@ export function applyFacadeRangeAndReadCache(input: {
   };
   readonly extra?: Record<string, unknown>;
   readonly skipRangeSlicing?: boolean;
-  readonly ctx: Pick<ToolContext, 'sessionId' | 'readContext'>;
+  readonly ctx: Pick<ToolContext, 'sessionId' | 'readContext' | 'nativeOccurrence'>;
 }): { title: string; output: string; metadata?: Record<string, unknown> } {
   const { result, extra } = input;
-  if (result.metadata?.ok === false || result.output.startsWith('Error:')) {
-    return { ...result };
-  }
-
+  if (result.metadata?.ok === false || result.output.startsWith('Error:')) return { ...result };
   const skipSlicing = input.skipRangeSlicing ?? result.metadata?.sliced === true;
   const req = extractRangeReadRequest(input.rangeRequest, extra);
   const rangeSig = resolveCacheRangeSignature(
@@ -691,7 +688,9 @@ export function applyFacadeRangeAndReadCache(input: {
   );
   const ranged = skipSlicing ? null : applyRangeRead(result.output, req);
   const effectiveContent = ranged ? ranged.text : result.output;
-  const forceFullRead = extra?.forceFullRead === true || extra?.bypassCache === true;
+  const forceFullRead = Boolean(
+    extra?.forceFullRead === true || extra?.bypassCache === true || input.ctx.nativeOccurrence,
+  );
   const minChars =
     typeof extra?.dedupMinChars === 'number' &&
     Number.isFinite(extra.dedupMinChars) &&

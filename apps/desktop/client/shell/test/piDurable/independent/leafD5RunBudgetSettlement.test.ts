@@ -485,7 +485,10 @@ describe('Native accounting, unknown usage and observational budgets', () => {
     const dbPath = path.join(dir, 'pi-durable.sqlite');
     const adapter = BetterSqliteAdapter.open(dbPath);
     try {
-      adapter.transactionSync((tx) => applyClosurePiHostSchema(tx, 0));
+      adapter.transactionSync((tx) => {
+        applyClosurePiHostSchema(tx, 0);
+        tx.execSync('CREATE TABLE IF NOT EXISTS tasks(id INTEGER PRIMARY KEY, record TEXT)');
+      });
       const binding: PiRunBudgetBindingBlock = {
         budgetRef: 'run-budget:leafd5-s3:oneshot:leafd5-budget-b:leafd5-s3:k1#1',
         version: 1,

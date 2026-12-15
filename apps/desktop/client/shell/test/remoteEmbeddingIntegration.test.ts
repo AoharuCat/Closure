@@ -15,14 +15,26 @@ import { RetrievalQuerySession } from '../main/db/retrievalQuerySession';
 import { createLocalResources } from '../main/runtime/localResources';
 import type { EmbeddingRequestContext } from '../main/model/localEmbedding/types';
 
+const { directory, isolatedHome } = vi.hoisted(() => {
+  const fs = require('node:fs') as typeof import('node:fs');
+  const os = require('node:os') as typeof import('node:os');
+  const p = require('node:path') as typeof import('node:path');
+  const dir =
+    process.env.REMOTE_EVIDENCE ||
+    fs.realpathSync.native(fs.mkdtempSync(p.join(os.tmpdir(), 'closure-remote-embed-')));
+  const home = p.join(dir, 'home');
+  fs.mkdirSync(home, { recursive: true });
+  return { directory: dir, isolatedHome: home };
+});
+vi.mock('node:os', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('node:os')>();
+  return {
+    ...actual,
+    default: { ...actual, homedir: () => isolatedHome },
+    homedir: () => isolatedHome,
+  };
+});
 vi.mock('electron', () => import('./vectorIntegration.electron'));
-const directory =
-  process.env.REMOTE_EVIDENCE ||
-  require('node:fs').realpathSync.native(
-    require('node:fs').mkdtempSync(
-      require('node:path').join(require('node:os').tmpdir(), 'closure-remote-embed-'),
-    ),
-  );
 const requests: Array<{ model: string; input: string[] }> = [];
 const usage: GenerationCallRecord[] = [];
 let server: Server;
@@ -47,6 +59,9 @@ const provider = (selected = model, revision = 'remote-v1', dimension = 1536, cu
   });
 let vectors: typeof import('../main/db/vectorIntegration');
 let db: ReturnType<typeof import('../main/db/index')['getDb']>;
+let closeDb: typeof import('../main/db/index')['closeDb'];
+let previousHome: string | undefined;
+let previousUserProfile: string | undefined;
 let registry: typeof import('../main/db/projectRepository');
 let assets: typeof import('../main/db/assetRepository');
 let writer: typeof import('../main/db/closureIndexer');
@@ -67,7 +82,12 @@ async function install(selected = provider()) {
   });
 }
 beforeAll(async () => {
-  expect(path.resolve(homedir())).toBe(path.resolve(process.env.HOME!));
+  previousHome = process.env.HOME;
+  previousUserProfile = process.env.USERPROFILE;
+  process.env.HOME = isolatedHome;
+  process.env.USERPROFILE = isolatedHome;
+  const expectedHome = process.env.HOME || process.env.USERPROFILE || homedir();
+  expect(path.resolve(homedir())).toBe(path.resolve(expectedHome));
   server = createServer(async (request, response) => {
     const chunks: Buffer[] = [];
     for await (const chunk of request) chunks.push(Buffer.from(chunk));
@@ -112,7 +132,9 @@ beforeAll(async () => {
     usage.push(record);
   });
   vectors = await import('../main/db/vectorIntegration');
-  db = (await import('../main/db/index')).getDb();
+  const dbMod = await import('../main/db/index');
+  db = dbMod.getDb();
+  closeDb = dbMod.closeDb;
   registry = await import('../main/db/projectRepository');
   const { allowPath } = await import('../main/ipc/pathGuard');
   allowPath(directory);
@@ -149,6 +171,11 @@ beforeAll(async () => {
 afterAll(async () => {
   duringResponse = undefined;
   await vectors?.closeVectorIntegration();
+  closeDb?.();
+  if (previousHome === undefined) delete process.env.HOME;
+  else process.env.HOME = previousHome;
+  if (previousUserProfile === undefined) delete process.env.USERPROFILE;
+  else process.env.USERPROFILE = previousUserProfile;
   setGenerationUsageSink(undefined);
   if (server)
     await new Promise<void>((resolve, reject) =>

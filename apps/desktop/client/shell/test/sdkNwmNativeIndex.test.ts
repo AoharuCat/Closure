@@ -474,40 +474,86 @@ describe('physical remote SDK embeddings on the existing native ledger', () => {
     expect(f.drain).toHaveBeenCalledOnce();
   });
 
-  it('keeps missing usage held and refuses another physical request against the same original budget', async () => {
+  it('holds missing-usage budget while in-flight and preserves unknown audit facts once settled without jamming later calls', async () => {
     const f = await fixture(true, 64);
-    const fetch = vi.fn(
-      async () =>
-        new Response(JSON.stringify({ data: [{ embedding: vector() }, { embedding: vector() }] })),
-    );
+    let releaseFirst!: () => void;
+    const firstInFlight = new Promise<void>((resolve) => {
+      releaseFirst = resolve;
+    });
+    let startedFirst!: () => void;
+    const firstStarted = new Promise<void>((resolve) => {
+      startedFirst = resolve;
+    });
+    const fetch = vi
+      .fn()
+      .mockImplementationOnce(async () => {
+        startedFirst();
+        await firstInFlight;
+        return new Response(
+          JSON.stringify({ data: [{ embedding: vector() }, { embedding: vector() }] }),
+        );
+      })
+      .mockImplementationOnce(
+        async () =>
+          new Response(
+            JSON.stringify({ data: [{ embedding: vector() }, { embedding: vector() }] }),
+          ),
+      );
     vi.stubGlobal('fetch', fetch);
     await f.run(async (action) => {
-      await f.callback(action, 'unknown');
-      await expect(f.callback(action, 'blocked')).rejects.toThrow('run-budget-exceeded');
+      const first = f.callback(action, 'unknown');
+      await firstStarted;
+      await expect(f.callback(action, 'blocked-in-flight')).rejects.toThrow('run-budget-exceeded');
+      releaseFirst();
+      await first;
+      await f.callback(action, 'after-settled-unknown');
     });
     const rows = await f.attempts(),
       outcome = JSON.parse(rows[0].outcome_json);
-    expect(rows.map((row) => row.status)).toEqual(['unknown', 'denied']);
+    expect(rows.map((row) => row.status)).toEqual(['unknown', 'denied', 'unknown']);
     expect(rows[0].usage_json).toBeNull();
     expect(outcome.reason).toBe('usage-unknown:sdk-nwm-embedding');
     expect(outcome.runBudget.reservedTokens).toBe(64);
     expect(outcome.runBudget).not.toHaveProperty('settledTokens');
-    expect(fetch).toHaveBeenCalledOnce();
+    expect(fetch).toHaveBeenCalledTimes(2);
   });
 
-  it('does not retry a retryable HTTP failure inside one admitted physical attempt or release its unknown hold', async () => {
+  it('does not retry a retryable HTTP failure inside one admitted physical attempt and preserves unknown audit facts without permanent hold jam', async () => {
     const f = await fixture(true, 64);
-    const fetch = vi.fn(
-      async () => new Response('{"error":{"message":"synthetic unavailable"}}', { status: 503 }),
-    );
+    let releaseFirst!: () => void;
+    const firstInFlight = new Promise<void>((resolve) => {
+      releaseFirst = resolve;
+    });
+    let startedFirst!: () => void;
+    const firstStarted = new Promise<void>((resolve) => {
+      startedFirst = resolve;
+    });
+    const fetch = vi
+      .fn()
+      .mockImplementationOnce(async () => {
+        startedFirst();
+        await firstInFlight;
+        return new Response('{"error":{"message":"synthetic unavailable"}}', { status: 503 });
+      })
+      .mockImplementationOnce(
+        async () =>
+          new Response(
+            JSON.stringify({ data: [{ embedding: vector() }, { embedding: vector() }] }),
+          ),
+      );
     vi.stubGlobal('fetch', fetch);
     await f.run(async (action) => {
-      await expect(f.callback(action, 'failed')).rejects.toThrow('synthetic unavailable');
-      await expect(f.callback(action, 'blocked')).rejects.toThrow('run-budget-exceeded');
+      const first = f.callback(action, 'failed');
+      const firstAssertion = expect(first).rejects.toThrow('synthetic unavailable');
+      await firstStarted;
+      await expect(f.callback(action, 'blocked-in-flight')).rejects.toThrow('run-budget-exceeded');
+      releaseFirst();
+      await firstAssertion;
+      await f.callback(action, 'after-settled-unknown');
     });
     const rows = await f.attempts();
-    expect(fetch).toHaveBeenCalledOnce();
-    expect(rows.map((row) => row.status)).toEqual(['unknown', 'denied']);
+    expect(fetch).toHaveBeenCalledTimes(2);
+    expect(rows.map((row) => row.status)).toEqual(['unknown', 'denied', 'unknown']);
     const hold = JSON.parse(rows[0].outcome_json).runBudget;
     expect(hold.reservedTokens).toBe(64);
     expect(hold).not.toHaveProperty('settledTokens');

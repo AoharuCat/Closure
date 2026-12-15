@@ -429,13 +429,11 @@ describe('Wave 8B Line 2: Plan A subagent readonly skill access, P0-6 namingCont
       const toolMap = buildLeaderHighFrequencyToolMap();
       for (const surface of [DEFAULT_CLOSURE_PROMPT, capability, toolMap]) {
         expect(surface).toContain('character-craft-architect');
-        expect(surface).toContain('三层剥洋葱');
-        expect(surface).toContain('三锚点');
-        expect(surface).toContain('待机微动作');
-        expect(surface).toContain('创伤异能同构');
-        expect(surface).toContain('主角镜像');
-        expect(surface).toContain('AuthorLock');
       }
+      expect(DEFAULT_CLOSURE_PROMPT).toContain('S/A 3-layer persona & mirrors');
+      expect(DEFAULT_CLOSURE_PROMPT).toContain('NEVER force onto cozy/slice-of-life');
+      expect(capability).toContain('作者偏好直觉/轻松日常');
+      expect(toolMap).toContain('轻松日常');
     });
 
     it('character-craft-architect loads legally under story-planner / episode-planner / draft-writer (sessionRole=child) without narrowing pre-authorized tools', async () => {

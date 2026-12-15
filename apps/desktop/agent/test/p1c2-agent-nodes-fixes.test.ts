@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
 import {
+  ALL_CORE_READONLY_TOOL_IDS,
   UNIFIED_RETRIEVAL_TOOL_IDS,
   publishWorldGenerationRequestSchema,
   worldPatchInputSchema,
@@ -235,15 +236,15 @@ describe('Round 6 P1C2 — Agent Node Orchestration & Compact Chain Fixes', () =
   });
 
   describe('2. Four in-chain nodes block internalDelegates leak via registry.getPublic & Wave 6 facades', () => {
-    it('all 4 *_ALLOWED_TOOLS equal UNIFIED_RETRIEVAL_TOOL_IDS and never expose or invoke internalDelegates', async () => {
+    it('all 4 *_ALLOWED_TOOLS align to Wave 6/6B readonly facades and never expose or invoke internalDelegates', async () => {
       for (const list of [
         REVISION_OPTIMIZER_ALLOWED_TOOLS,
         BRIEF_REVIEWER_ALLOWED_TOOLS,
-        MULTI_REVIEW_ALLOWED_TOOLS,
         COMPLETENESS_VERIFY_ALLOWED_TOOLS,
       ]) {
         expect(list).toEqual([...UNIFIED_RETRIEVAL_TOOL_IDS]);
       }
+      expect(MULTI_REVIEW_ALLOWED_TOOLS).toEqual([...ALL_CORE_READONLY_TOOL_IDS]);
 
       const publicExec = vi.fn(async () => ({ title: 'recall_story', output: 'public-ok' }));
       const legacyExec = vi.fn(async () => ({ title: 'query_story', output: 'LEAKED' }));

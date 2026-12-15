@@ -9,9 +9,14 @@ vi.mock('../src/shared/i18n/useI18n', () => ({
 }));
 vi.mock('../src/shared/components/settings/fonts', () => ({ injectImportedFonts: vi.fn() }));
 vi.mock('../src/shared/store/appStore', () => ({
-  useAppStore: (
-    selector: (state: SettingsSlice & { appendOutputEntry: typeof output }) => unknown,
-  ) => selector({ ...store.getState(), appendOutputEntry: output }),
+  useAppStore: Object.assign(
+    (selector: (state: SettingsSlice & { appendOutputEntry: typeof output }) => unknown) =>
+      selector({ ...store.getState(), appendOutputEntry: output }),
+    {
+      getState: () => ({ ...store.getState(), appendOutputEntry: output }),
+      setState: (partial: Partial<SettingsSlice>) => store.setState(partial),
+    },
+  ),
 }));
 import { createSettingsSlice, type SettingsSlice } from '../src/shared/store/settingsSlice';
 import { useModelLibrary } from '../src/features/model-settings/useModelLibrary';

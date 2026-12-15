@@ -2305,31 +2305,15 @@ export const materialLibraryReadHandler: ToolHandler = async (context) => {
       };
     }
 
-    // Binary doc with no derived .md -> automatically fall back to parse_document
     if (isBinaryExt) {
       try {
-        const { createParseDocumentHandler } = await import('./parseDocumentHandlers');
-        const { parseNativeInboxDocumentFromMain } = await import(
-          '../../runtime/piDurable/nativeInboxDocumentParser'
+        const { parseBinaryMaterialViaAutoRoute } = await import('../../research/mineruAutoRoute');
+        const parsedRes = await parseBinaryMaterialViaAutoRoute(
+          context,
+          normalized,
+          params,
+          effectiveReadContext,
         );
-        const parseHandler = createParseDocumentHandler({
-          parseMineruPdf: parseNativeInboxDocumentFromMain,
-        });
-        const parsedRes = await parseHandler({
-          ...context,
-          params: {
-            filePath: normalized,
-            ...(typeof params.offsetChar === 'number'
-              ? { offset: params.offsetChar }
-              : typeof params.offset === 'number'
-                ? { offset: params.offset }
-                : {}),
-            ...(typeof params.limitChar === 'number' ? { maxChars: params.limitChar } : {}),
-            ...(typeof params.focus === 'string' ? { focus: params.focus } : {}),
-            ...(typeof params.pageRange === 'string' ? { pageRange: params.pageRange } : {}),
-          },
-          readContext: effectiveReadContext,
-        });
         const displayMeta = resolveMaterialDisplayMeta(normalized, inquiryIndex);
         return {
           ...parsedRes,

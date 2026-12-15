@@ -297,8 +297,8 @@ async function pipeline(f: Fixture, kind: Case) {
             .filter((m) => kind !== 'incomplete-physical' || m.chapterId === 'chapter-a')
             .map((member, index) => ({
               id: `whole-${index}`,
-              name: 'chapter_read',
-              arguments: JSON.stringify({ chapterId: member.chapterId }),
+              name: 'read_chapters',
+              arguments: JSON.stringify({ mode: 'full_text', chapterId: member.chapterId }),
             })),
         );
       const impacted = kind === 'sole-exit';

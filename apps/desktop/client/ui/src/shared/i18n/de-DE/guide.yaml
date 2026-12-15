@@ -33,7 +33,7 @@ guide:
   resourceHelp: "Öffne die Ressourceneinstellungen für aktuelles Manifest, Hardware-Hinweise, Lizenzen, Speicherbedarf sowie Download-, Abbruch- und Wiederherstellungsoptionen. Bei Rückkehr bleiben Aufgaben und Caches erhalten."
   configuredNotice: "„Konfiguriert“ bedeutet nur, dass eine Verbindung gespeichert ist – kein Nachweis für erfolgreiche Anfragen oder Kontoberechtigungen."
   googleNotice: "Antigravity- und Studio-Webabos, Developer-API-Abrechnung und gewählte Vertex-Cloud-Projekte sind getrennte Kanäle. Guthaben, Laufzeit und Geltung bleiben unbekannt, sofern der Dienst sie nicht meldet. Ein API-Key belegt kein Webabo."
-  mineruNotice: "MinerU startet standardmäßig lokal. Online-API bleibt auf jedem Gerät konfigurierbar; ein Key allein wechselt weder den Modus noch lädt er Dokumente hoch. Hardware-Tipps sind Empfehlungen."
+  mineruNotice: "MinerU unterstützt lokalen Modus (In-App-Download 4.4.6 oder Import unter Windows), selbst gehostetes HTTP und die offizielle Cloud-API. Das Speichern eines Schlüssels wechselt keinen Modus und lädt nichts hoch; R18-Cloud-Uploads sind standardmäßig AUS."
   imageNotice: "Lokale Bild-Text-Embeddings dienen nur der Suche, nicht der Bilderzeugung. Erstellung und Referenzbearbeitung nutzen Ziel und Konto des Visual Studio; der optionale Codex-Bildkanal ist vom eingestellten alten Codex-Schreibkanal getrennt."
   codexNotice: "Betrifft nur vor dem Upgrade gespeicherte Codex-Schreibkonfigurationen: Allgemeines Codex-Schreiben wurde eingestellt, gespeicherte Verbindungen und Verlauf bleiben erhalten — bitte Ersatzmodelle in Modellrollen manuell zuweisen. Der Codex-Bildkanal bleibt unabhängig; neue Nutzer können dies ignorieren."
   migrationNotice: "Migrationsstatus nicht verfügbar, da kein offizieller Leseport verbunden ist. Diese Einführung scannt oder benennt keine Projektordner um; nutze zum Öffnen und Wiederherstellen den regulären Projektfluss."
@@ -151,7 +151,7 @@ guide:
     mineru:
       sectionId: "resources"
       title: "MinerU-Dokumentparsing"
-      body: "MinerU liest PDFs und Scans ein. In den Recherche-Einstellungen wählst du lokal (Standard beim Erststart) oder offiziellen Online-Modus; ein Key allein lädt nichts hoch."
+      body: "MinerU analysiert komplexe PDF-Layouts, Tabellen und Formeln und fällt ohne Installation automatisch auf die integrierte PDF-Textebene und System-OCR zurück. Konfigurieren Sie Lokal, Selbst gehostet oder Cloud-API in den Recherche-Einstellungen."
       route: "settings:research:doc-parser"
     images:
       sectionId: "images"
@@ -372,7 +372,7 @@ guide:
         research_3:
           title: "Web-Recherche & Dokumentparsing"
           entry: "Einstellungen › Recherche"
-          desc: "Fakten vor dem Schreiben online prüfen und PDFs oder Scans lokal bzw. per MinerU einlesen."
+          desc: "Recherchieren Sie bei Bedarf online nach Fakten und analysieren Sie PDFs sowie Scans mit lokalem, selbst gehostetem oder Cloud-MinerU."
         research_4:
           title: "SillyTavern-Kompatibilität & Zweigleisige Generierung"
           entry: "Einstellungen › Modellrollen"

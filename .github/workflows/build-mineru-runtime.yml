@@ -1,0 +1,474 @@
+name: Build MinerU 4.4.6 Runtime
+
+# Manual dispatch only. Builds and offline-calibrates the self-contained Python 3.12.10 +
+# MinerU 4.4.6 CPU ONNX runtime archive (.tar.gz, streaming-safe for verifiedTarExtractor)
+# without duplicating the 15 official Hugging Face ONNX weights (~818 MiB) inside the tarball.
+on:
+  workflow_dispatch:
+    inputs:
+      target:
+        description: 'Target runtime triple to build (matrix-ready for future macOS/Linux targets)'
+        required: true
+        default: 'win32-x64-cpu'
+        type: choice
+        options:
+          - win32-x64-cpu
+      publish_release:
+        description: 'Publish calibrated .tar.gz + .calibration.json + SHA256SUMS.txt to tag runtime-mineru-4.4.6'
+        required: false
+        default: false
+        type: boolean
+      allow_private_run:
+        description: 'Explicitly allow running heavy MinerU runtime build jobs on AoharuCat/Closure-private'
+        required: false
+        default: false
+        type: boolean
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-mineru-runtime-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  MINERU_VERSION: '4.4.6'
+  PYTHON_VERSION: '3.12.10'
+  MINERU_WEIGHTS_REPO: 'opendatalab/MinerU-4_models_onnx'
+  MINERU_WEIGHTS_REVISION: 'de70e917d417d8bdee7b985f9431d52b35efcd23'
+  RELEASE_TAG: 'runtime-mineru-4.4.6'
+  MAX_GITHUB_RELEASE_ASSET_BYTES: '2000000000'
+
+jobs:
+  prepare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      run_allowed: ${{ steps.guard.outputs.run_allowed }}
+      target: ${{ steps.guard.outputs.target }}
+      publish_release: ${{ steps.guard.outputs.publish_release }}
+      matrix_json: ${{ steps.guard.outputs.matrix_json }}
+    steps:
+      - name: Evaluate private-repo cost guard & target matrix
+        id: guard
+        shell: bash
+        env:
+          REPOSITORY: ${{ github.repository }}
+          INPUT_TARGET: ${{ inputs.target }}
+          INPUT_PUBLISH_RELEASE: ${{ inputs.publish_release }}
+          INPUT_ALLOW_PRIVATE: ${{ inputs.allow_private_run }}
+        run: |
+          set -euo pipefail
+
+          if [ "${REPOSITORY}" = "AoharuCat/Closure-private" ] && [ "${INPUT_ALLOW_PRIVATE}" != "true" ]; then
+            RUN_ALLOWED="false"
+            echo "[prepare] Private-repo cost guard active on ${REPOSITORY} (set allow_private_run=true to override)."
+          else
+            RUN_ALLOWED="true"
+          fi
+
+          case "${INPUT_TARGET}" in
+            win32-x64-cpu)
+              MATRIX_JSON='{"include":[{"target_id":"win32-x64-cpu","os":"windows-latest","platform":"win32","arch":"x64","backend":"cpu","python_rel":"python.exe","worker_rel":"Scripts/mineru-api.exe"}]}'
+              ;;
+            *)
+              echo "[prepare] FAIL: unsupported MinerU runtime target '${INPUT_TARGET}'"
+              exit 1
+              ;;
+          esac
+
+          {
+            echo "run_allowed=${RUN_ALLOWED}"
+            echo "target=${INPUT_TARGET}"
+            echo "publish_release=${INPUT_PUBLISH_RELEASE}"
+            echo "matrix_json=${MATRIX_JSON}"
+          } >> "${GITHUB_OUTPUT}"
+
+  build-runtime:
+    needs: [prepare]
+    if: >-
+      (github.repository != 'AoharuCat/Closure-private' || inputs.allow_private_run == true) &&
+      needs.prepare.outputs.run_allowed == 'true'
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJson(needs.prepare.outputs.matrix_json) }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+
+      - name: Setup Python 3.12.10
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12.10'
+
+      - name: Stage isolated Python 3.12.10 + MinerU 4.4.6 CPU ONNX runtime
+        shell: bash
+        env:
+          TARGET_ID: ${{ matrix.target_id }}
+          TARGET_PLATFORM: ${{ matrix.platform }}
+          PYTHON_REL: ${{ matrix.python_rel }}
+          WORKER_REL: ${{ matrix.worker_rel }}
+        run: |
+          set -euo pipefail
+          STAGE_DIR="${RUNNER_TEMP}/mineru-${MINERU_VERSION}-${TARGET_ID}"
+          CALIB_MODELS_DIR="${RUNNER_TEMP}/mineru-calib-models"
+          OUT_DIR="${RUNNER_TEMP}/mineru-out"
+          rm -rf "${STAGE_DIR}" "${CALIB_MODELS_DIR}" "${OUT_DIR}"
+          mkdir -p "${STAGE_DIR}" "${CALIB_MODELS_DIR}" "${OUT_DIR}"
+
+          echo "STAGE_DIR=${STAGE_DIR}" >> "${GITHUB_ENV}"
+          echo "CALIB_MODELS_DIR=${CALIB_MODELS_DIR}" >> "${GITHUB_ENV}"
+          echo "OUT_DIR=${OUT_DIR}" >> "${GITHUB_ENV}"
+
+          python -u - <<'PY'
+          import os, shutil, subprocess, sys
+          from pathlib import Path
+
+          stage = Path(os.environ["STAGE_DIR"])
+          base_prefix = Path(sys.base_prefix)
+          # Copy the standalone Python 3.12.10 interpreter tree so the staged runtime has zero host symlink dependencies.
+          ignore = shutil.ignore_patterns("__pycache__", "*.pyc", "*.pyo", "test", "tests", "idlelib", "tkinter", "turtledemo", "Doc", "tcl")
+          shutil.copytree(base_prefix, stage, dirs_exist_ok=True, symlinks=False, ignore=ignore)
+
+          staged_py = stage / os.environ["PYTHON_REL"]
+          assert staged_py.is_file(), f"Missing staged python: {staged_py}"
+
+          subprocess.check_call([str(staged_py), "-m", "pip", "install", "--no-cache-dir", "--upgrade", "pip", "wheel"])
+          subprocess.check_call([
+              str(staged_py), "-m", "pip", "install", "--no-cache-dir",
+              f"mineru=={os.environ['MINERU_VERSION']}",
+              "onnxruntime",
+              "huggingface_hub",
+          ])
+
+          # Strip caches & byte-compiled artifacts to keep runtime archive compact (~180-220 MiB).
+          for root, dirs, files in os.walk(stage, topdown=False):
+              for name in files:
+                  if name.endswith((".pyc", ".pyo")):
+                      Path(root, name).unlink(missing_ok=True)
+              for dname in dirs:
+                  if dname == "__pycache__":
+                      shutil.rmtree(Path(root, dname), ignore_errors=True)
+
+          worker = stage / os.environ["WORKER_REL"]
+          assert worker.is_file(), f"Missing staged mineru-api executable: {worker}"
+          print(f"[stage] Ready: python={staged_py} worker={worker}", flush=True)
+          PY
+
+      - name: Fetch 15 official ONNX weights for offline calibration smoke test
+        shell: bash
+        env:
+          PYTHON_REL: ${{ matrix.python_rel }}
+        run: |
+          set -euo pipefail
+          "${STAGE_DIR}/${PYTHON_REL}" -u - <<'PY'
+          import os
+          from pathlib import Path
+          from huggingface_hub import snapshot_download
+
+          models_dir = Path(os.environ["CALIB_MODELS_DIR"]) / "MinerU-4_models_onnx"
+          models_dir.mkdir(parents=True, exist_ok=True)
+          snapshot_download(
+              repo_id=os.environ["MINERU_WEIGHTS_REPO"],
+              revision=os.environ["MINERU_WEIGHTS_REVISION"],
+              local_dir=str(models_dir),
+          )
+          onnx_files = list(models_dir.rglob("*.onnx"))
+          assert len(onnx_files) > 0, f"No ONNX weights downloaded into {models_dir}"
+          print(f"[weights] Downloaded {len(onnx_files)} ONNX weight files into {models_dir}.", flush=True)
+          PY
+
+      - name: Run live offline calibration smoke test (/v1/health + /v1/tasks)
+        shell: bash
+        env:
+          PYTHON_REL: ${{ matrix.python_rel }}
+          WORKER_REL: ${{ matrix.worker_rel }}
+        run: |
+          set -euo pipefail
+          "${STAGE_DIR}/${PYTHON_REL}" -u - <<'PY'
+          import hashlib, json, os, socket, subprocess, tempfile, time, urllib.request
+          from pathlib import Path
+
+          stage = Path(os.environ["STAGE_DIR"])
+          worker = stage / os.environ["WORKER_REL"]
+          models_base_dir = Path(os.environ["CALIB_MODELS_DIR"])
+
+          with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
+              s.bind(("127.0.0.1", 0))
+              port = s.getsockname()[1]
+
+          with tempfile.TemporaryDirectory(prefix="mineru-calib-") as work:
+              work_path = Path(work)
+              upload_dir = work_path / "uploads"
+              upload_dir.mkdir(parents=True, exist_ok=True)
+              cfg_path = work_path / "mineru-config.yaml"
+              cfg_path.write_text(json.dumps({
+                  "model": {
+                      "source": "local",
+                      "base_dir": str(models_base_dir),
+                      "small_backend": "onnx",
+                      "onnx_device": "cpu",
+                      "vlm": {"engine": "llama-cpp"},
+                  },
+                  "llm_aided": {
+                      "features": {"title_leveling": False, "cross_page_table_cell_merge": False},
+                  },
+              }), encoding="utf-8")
+
+              # Minimal valid 1-page PDF for offline smoke parse verification.
+              pdf_bytes = (
+                  b"%PDF-1.4\n"
+                  b"1 0 obj << /Type /Catalog /Pages 2 0 R >> endobj\n"
+                  b"2 0 obj << /Type /Pages /Kids [3 0 R] /Count 1 >> endobj\n"
+                  b"3 0 obj << /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >> endobj\n"
+                  b"4 0 obj << /Length 55 >> stream\nBT /F1 18 Tf 72 720 Td (Closure MinerU Calibration) Tj ET\nendstream endobj\n"
+                  b"5 0 obj << /Type /Font /Subtype /Type1 /BaseFont /Helvetica >> endobj\n"
+                  b"xref\n0 6\n0000000000 65535 f \n0000000009 00000 n \n0000000058 00000 n \n0000000115 00000 n \n0000000241 00000 n \n0000000346 00000 n \n"
+                  b"trailer << /Size 6 /Root 1 0 R >>\nstartxref\n416\n%%EOF\n"
+              )
+              pdf_sha256 = hashlib.sha256(pdf_bytes).hexdigest()
+
+              env = os.environ.copy()
+              env.update({
+                  "MINERU_CONFIG": str(cfg_path),
+                  "MINERU_MODEL_SOURCE": "local",
+                  "MINERU_MODEL_SMALL_BACKEND": "onnx",
+                  "MINERU_MODEL_VLM_ENGINE": "llama-cpp",
+                  "HF_HUB_OFFLINE": "1",
+                  "TRANSFORMERS_OFFLINE": "1",
+                  "HF_DATASETS_OFFLINE": "1",
+                  "PIP_NO_INDEX": "1",
+                  "MINERU_TELEMETRY_DISABLED": "1",
+                  "MINERU_UPDATE_CHECK_DISABLED": "1",
+                  "NO_PROXY": "127.0.0.1,localhost",
+              })
+
+              proc = subprocess.Popen(
+                  [str(worker), "--host", "127.0.0.1", "--port", str(port), "--tier", "basic", "--upload-dir", str(upload_dir)],
+                  env=env,
+                  stdout=subprocess.PIPE,
+                  stderr=subprocess.STDOUT,
+                  text=True,
+              )
+              try:
+                  base_url = f"http://127.0.0.1:{port}"
+                  deadline = time.monotonic() + 90.0
+                  healthy = False
+                  while time.monotonic() < deadline:
+                      if proc.poll() is not None:
+                          out = proc.stdout.read() if proc.stdout else ""
+                          raise RuntimeError(f"mineru-api exited early ({proc.returncode}): {out[-2000:]}")
+                      try:
+                          with urllib.request.urlopen(f"{base_url}/v1/health", timeout=3) as resp:
+                              if resp.status == 200:
+                                  healthy = True
+                                  break
+                      except Exception:
+                          time.sleep(1.0)
+                  assert healthy, "Timed out waiting for mineru-api /v1/health"
+
+                  req = urllib.request.Request(
+                      f"{base_url}/v1/tasks",
+                      data=json.dumps({
+                          "files": [{
+                              "file_name": "smoke.pdf",
+                              "bytes": len(pdf_bytes),
+                              "sha256sum": pdf_sha256,
+                          }],
+                          "tier": "basic",
+                          "ocr_mode": "txt",
+                          "page_range": "all",
+                          "output_formats": ["default"],
+                      }).encode("utf-8"),
+                      headers={"Content-Type": "application/json"},
+                      method="POST",
+                  )
+                  with urllib.request.urlopen(req, timeout=30) as resp:
+                      created = json.loads(resp.read().decode("utf-8"))
+                  task_id = created.get("task_id") or (created.get("data") or {}).get("task_id")
+                  assert task_id, f"Unexpected /v1/tasks response: {created}"
+
+                  files = created.get("files") or (created.get("data") or {}).get("files") or []
+                  upload = files[0].get("upload") if files else None
+                  if isinstance(upload, dict) and upload.get("url"):
+                      up_url = upload["url"]
+                      if up_url.startswith("/"):
+                          up_url = f"{base_url}{up_url}"
+                      up_headers = dict(upload.get("headers") or {})
+                      up_req = urllib.request.Request(
+                          up_url,
+                          data=pdf_bytes,
+                          headers=up_headers,
+                          method="PUT",
+                      )
+                      with urllib.request.urlopen(up_req, timeout=30) as up_resp:
+                          assert 200 <= up_resp.status < 300, f"Upload failed: {up_resp.status}"
+
+                  poll_deadline = time.monotonic() + 180.0
+                  final_state = None
+                  while time.monotonic() < poll_deadline:
+                      with urllib.request.urlopen(f"{base_url}/v1/tasks/{task_id}", timeout=10) as resp:
+                          status_body = json.loads(resp.read().decode("utf-8"))
+                      state = status_body.get("status") or (status_body.get("data") or {}).get("status")
+                      if state in ("completed", "done", "succeeded", "failed", "canceled"):
+                          final_state = state
+                          break
+                      time.sleep(1.5)
+                  assert final_state in ("completed", "done", "succeeded"), f"Calibration smoke task failed: {final_state}"
+                  print(f"[calibration] PASS /v1/health + offline MinerU 4.x /v1/tasks smoke parse ({final_state})", flush=True)
+              finally:
+                  proc.terminate()
+                  try:
+                      proc.wait(timeout=10)
+                  except subprocess.TimeoutExpired:
+                      proc.kill()
+                      proc.wait(timeout=5)
+          PY
+
+      - name: Strip calibration models, generate deterministic manifest, and pack streaming .tar.gz
+        shell: bash
+        env:
+          TARGET_ID: ${{ matrix.target_id }}
+          TARGET_PLATFORM: ${{ matrix.platform }}
+          TARGET_ARCH: ${{ matrix.arch }}
+          TARGET_BACKEND: ${{ matrix.backend }}
+          PYTHON_REL: ${{ matrix.python_rel }}
+          WORKER_REL: ${{ matrix.worker_rel }}
+        run: |
+          set -euo pipefail
+          # Never bundle the ~818 MiB Hugging Face ONNX weights inside the runtime archive.
+          rm -rf "${STAGE_DIR}/models" "${CALIB_MODELS_DIR}"
+
+          ARCHIVE_NAME="mineru-${MINERU_VERSION}-runtime-${TARGET_ID}.tar.gz"
+          CALIB_NAME="mineru-${MINERU_VERSION}-runtime-${TARGET_ID}.calibration.json"
+          ARCHIVE_PATH="${OUT_DIR}/${ARCHIVE_NAME}"
+          CALIB_PATH="${OUT_DIR}/${CALIB_NAME}"
+          MANIFEST_PATH="${STAGE_DIR}/mineru-manifest.json"
+
+          node scripts/build-mineru-runtime.mjs \
+            --generate-manifest \
+            --runtime-dir "${STAGE_DIR}" \
+            --output "${MANIFEST_PATH}" \
+            --target "${TARGET_ID}" \
+            --platform "${TARGET_PLATFORM}" \
+            --arch "${TARGET_ARCH}" \
+            --backend "${TARGET_BACKEND}" \
+            --python-rel "${PYTHON_REL}" \
+            --worker-rel "${WORKER_REL}" \
+            --tiers "flash,basic"
+
+          node scripts/build-mineru-runtime.mjs \
+            --verify-manifest \
+            --runtime-dir "${STAGE_DIR}" \
+            --manifest "${MANIFEST_PATH}"
+
+          python -u - <<'PY'
+          import os, tarfile
+          from pathlib import Path
+
+          stage = Path(os.environ["STAGE_DIR"])
+          archive_path = Path(os.environ["OUT_DIR"]) / f"mineru-{os.environ['MINERU_VERSION']}-runtime-{os.environ['TARGET_ID']}.tar.gz"
+
+          files = sorted(
+              [p for p in stage.rglob("*") if p.is_file()],
+              key=lambda p: p.relative_to(stage).as_posix(),
+          )
+          assert not any(p.relative_to(stage).as_posix().startswith("models/") for p in files), "models/ must be stripped"
+
+          with tarfile.open(archive_path, "w:gz", format=tarfile.PAX_FORMAT, compresslevel=6) as tf:
+              for fp in files:
+                  assert not fp.is_symlink(), f"Symlink forbidden in runtime archive: {fp}"
+                  rel = fp.relative_to(stage).as_posix()
+                  info = tf.gettarinfo(str(fp), arcname=rel)
+                  info.uid = 0
+                  info.gid = 0
+                  info.uname = ""
+                  info.gname = ""
+                  with open(fp, "rb") as fh:
+                      tf.addfile(info, fh)
+          print(f"[pack] Packed {len(files)} files into {archive_path} ({archive_path.stat().st_size} bytes)", flush=True)
+          PY
+
+          node scripts/build-mineru-runtime.mjs \
+            --emit-calibration \
+            --manifest "${MANIFEST_PATH}" \
+            --archive "${ARCHIVE_PATH}" \
+            --calibration-out "${CALIB_PATH}" \
+            --target "${TARGET_ID}" \
+            --platform "${TARGET_PLATFORM}" \
+            --arch "${TARGET_ARCH}" \
+            --backend "${TARGET_BACKEND}" \
+            --release-tag "${RELEASE_TAG}"
+
+          ARCHIVE_SIZE="$(node -p "require('node:fs').statSync(process.argv[1]).size" "${ARCHIVE_PATH}")"
+          if [ "${ARCHIVE_SIZE}" -ge "${MAX_GITHUB_RELEASE_ASSET_BYTES}" ]; then
+            echo "[pack] FAIL: ${ARCHIVE_NAME} (${ARCHIVE_SIZE} bytes) exceeds 2 GB GitHub Release asset cap"
+            exit 1
+          fi
+
+      - name: Upload MinerU runtime .tar.gz and calibration artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: mineru-runtime-${{ matrix.target_id }}
+          path: |
+            ${{ env.OUT_DIR }}/mineru-*-runtime-*.tar.gz
+            ${{ env.OUT_DIR }}/mineru-*-runtime-*.calibration.json
+          if-no-files-found: error
+          retention-days: 30
+
+  publish-runtime:
+    permissions:
+      contents: write
+    needs: [prepare, build-runtime]
+    if: >-
+      always() &&
+      (github.repository != 'AoharuCat/Closure-private' || inputs.allow_private_run == true) &&
+      needs.prepare.outputs.run_allowed == 'true' &&
+      needs.prepare.outputs.publish_release == 'true' &&
+      needs.build-runtime.result == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Download built MinerU runtime artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: runtime-release-staging
+          pattern: mineru-runtime-*
+          merge-multiple: true
+
+      - name: Verify .tar.gz archives, size cap & generate SHA256SUMS.txt
+        shell: bash
+        env:
+          TARGET_ID: ${{ needs.prepare.outputs.target }}
+        run: |
+          set -euo pipefail
+          cd runtime-release-staging
+          ARCHIVE="mineru-${MINERU_VERSION}-runtime-${TARGET_ID}.tar.gz"
+          CALIB="mineru-${MINERU_VERSION}-runtime-${TARGET_ID}.calibration.json"
+          test -s "${ARCHIVE}"
+          test -s "${CALIB}"
+          SIZE="$(stat -c%s "${ARCHIVE}")"
+          if [ "${SIZE}" -ge "${MAX_GITHUB_RELEASE_ASSET_BYTES}" ]; then
+            echo "[publish-runtime] FAIL: ${ARCHIVE} exceeds 2 GB asset cap"
+            exit 1
+          fi
+          find . -maxdepth 1 -type f ! -name 'SHA256SUMS.txt' -printf '%f\n' | LC_ALL=C sort | xargs -r -d '\n' sha256sum > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+
+      - name: Publish calibrated runtime assets to dedicated runtime-mineru-4.4.6 release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ env.RELEASE_TAG }}
+          name: MinerU ${{ env.MINERU_VERSION }} Offline Runtime
+          target_commitish: ${{ github.sha }}
+          draft: false
+          prerelease: false
+          files: runtime-release-staging/*
+          body: |
+            Self-contained calibrated Python ${{ env.PYTHON_VERSION }} + MinerU ${{ env.MINERU_VERSION }} CPU ONNX runtime (`.tar.gz` streaming archive; official ONNX weights are fetched directly from Hugging Face `${{ env.MINERU_WEIGHTS_REPO }}@${{ env.MINERU_WEIGHTS_REVISION }}` at install time).

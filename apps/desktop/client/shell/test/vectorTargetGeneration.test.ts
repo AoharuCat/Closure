@@ -15,7 +15,7 @@ import { createLocalResources } from '../main/runtime/localResources';
 import type { VectorIntegrationOwner, TargetVectorGeneration } from '../main/db/vectorIntegration';
 import type { VectorGenerationAdmission } from '../main/db/vectorRebuild';
 import * as vectors from '../main/db/vectorIntegration';
-import { getDb } from '../main/db/index';
+import { closeDb, getDb } from '../main/db/index';
 import * as registry from '../main/db/projectRepository';
 import * as assets from '../main/db/assetRepository';
 import * as writer from '../main/db/closureIndexer';
@@ -34,13 +34,31 @@ import { searchClaimSimilarities } from '../main/ipc/toolHandlers/craftDistillPi
 import { EmbeddingSettings } from '../main/model/embeddingSettings';
 import { ModelResolutionError } from '../main/ipc/modelGatewayIpc';
 
+const { ownsDirectory, directory, isolatedHome } = vi.hoisted(() => {
+  const fs = require('node:fs') as typeof import('node:fs');
+  const os = require('node:os') as typeof import('node:os');
+  const p = require('node:path') as typeof import('node:path');
+  const owns = !process.env.TARGET_EVIDENCE;
+  const dir =
+    process.env.TARGET_EVIDENCE || fs.mkdtempSync(p.join(os.tmpdir(), 'vector-target-generation-'));
+  const home = p.join(dir, 'home');
+  fs.mkdirSync(home, { recursive: true });
+  return { ownsDirectory: owns, directory: dir, isolatedHome: home };
+});
+vi.mock('node:os', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('node:os')>();
+  return {
+    ...actual,
+    default: { ...actual, homedir: () => isolatedHome },
+    homedir: () => isolatedHome,
+  };
+});
 vi.mock('electron', () => import('./vectorIntegration.electron'));
-const ownsDirectory = !process.env.TARGET_EVIDENCE;
-const directory =
-  process.env.TARGET_EVIDENCE || mkdtempSync(path.join(tmpdir(), 'vector-target-generation-'));
 let server: Server;
 let model: ResolvedModel;
 let db: ReturnType<typeof import('../main/db/index')['getDb']>;
+let previousHome: string | undefined;
+let previousUserProfile: string | undefined;
 let serial = 0;
 let handle: TargetVectorGeneration | undefined;
 let expectedCloseError = false;
@@ -71,6 +89,10 @@ const send = (response: ServerResponse, body: { input: string[]; model: string }
   );
 };
 beforeAll(async () => {
+  previousHome = process.env.HOME;
+  previousUserProfile = process.env.USERPROFILE;
+  process.env.HOME = isolatedHome;
+  process.env.USERPROFILE = isolatedHome;
   allowPath(directory);
   server = createServer(async (request, response) => {
     const chunks: Buffer[] = [];
@@ -126,6 +148,11 @@ afterAll(async () => {
     await new Promise<void>((resolve, reject) =>
       server.close((error) => (error ? reject(error) : resolve())),
     );
+  closeDb();
+  if (previousHome === undefined) delete process.env.HOME;
+  else process.env.HOME = previousHome;
+  if (previousUserProfile === undefined) delete process.env.USERPROFILE;
+  else process.env.USERPROFILE = previousUserProfile;
   if (!ownsDirectory)
     writeFileSync(path.join(directory, 'HTTP.json'), JSON.stringify(requests, null, 2));
   revokePath(directory);

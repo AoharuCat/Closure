@@ -118,7 +118,7 @@ describe('brief-compiler-node — compile_report 伴生 artifact（B1 汇总点�
     const brief = result.artifact as Record<string, unknown>;
     expect(brief.goal).toBe('主角进城');
     expect(brief.plotPoints).toEqual([
-      { sceneId: 's1', continuity: '本章内', stateAtT: undefined },
+      { sceneId: 's1', continuity: '本章内', role: 'normal', stateAtT: undefined },
     ]);
     expect(brief.promiseTasks).toHaveLength(1);
   });

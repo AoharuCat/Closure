@@ -133,7 +133,8 @@ it('cold native Registry preserves unknown held usage and refuses completion wit
   expect((await f.start()).state).toBe('recovery');
   const usage = await f.readUsage();
   expect(usage.hasUnknown).toBe(true);
-  expect(usage.heldTokens).toBeGreaterThan(0);
+  expect(usage.heldTokens).toBe(0);
+  expect(usage.byCallKey.flatMap((g) => g.attempts).some((a) => a.reservedTokens > 0)).toBe(true);
   const assertUnchanged = await closeOriginal(f);
   expect(await nativeDialoguePorts.readNativeOperationUsage!(f.action)).toEqual(usage);
   await expect(

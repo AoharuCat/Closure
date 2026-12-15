@@ -73,7 +73,6 @@ import { registerDialogueHostLifecycleControl, type HostKernel } from './hostKer
 import type { HostEnhancedAndChapterSupport } from './hostEnhancedAndChapterSupport';
 import type { HostToolsAndProjection } from './hostToolsAndProjection';
 import type { HostWorkflowSupport } from './hostWorkflowSupport';
-
 export function createHostFacadeAndMcp(deps: {
   kernel: HostKernel;
   enhanced: HostEnhancedAndChapterSupport;
@@ -792,10 +791,9 @@ export function createHostFacadeAndMcp(deps: {
             revisions[OPERATION_REVISION] === undefined
               ? undefined
               : parseNativeOperationSnapshot(revisions[OPERATION_REVISION]);
+          const h = installation.held;
           const manifest =
-            installation.held.toolVisibility.get(conversationId)?.selection ??
-            controls.toolManifest ??
-            [];
+            h.toolVisibility.get(conversationId)?.selection ?? controls.toolManifest ?? [];
           requireAtlasOperation(Array.isArray(manifest), 'parent-binding-unavailable');
           const tools = manifest.map((tool: unknown) => {
             requireAtlasOperation(
@@ -804,11 +802,12 @@ export function createHostFacadeAndMcp(deps: {
             );
             return tool.id;
           });
-          const executor = installation.held.toolExecute.get(conversationId);
+          const executor =
+            h.rawToolExecute.get(conversationId) ?? h.toolExecute.get(conversationId);
           const consumer = executor !== undefined && hasAtlasChildConsumer(executor);
           const allowed = (toolId: 'atlas_edit' | 'atlas_operation') => {
             try {
-              assertWorkbenchInheritedEffect(tx, installation.held.runtime.authority, {
+              assertWorkbenchInheritedEffect(tx, h.runtime.authority, {
                 ...operation,
                 conversationId,
                 workId: documentWorkIdentity().workId,

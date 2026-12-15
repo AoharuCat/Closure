@@ -16,11 +16,8 @@ import { registry } from '../src/tool/registry';
 // describe（writer 双档 ×2 + sessionKey）afterEach 配对还原，stub 不跨 describe 残留。
 import { setExecuteToolFn } from '../src/tool/remote';
 // CR-002 factory spies（module mock 包装的透传工厂——见文件头 mock 段）。
-import {
-  createReaderAuditNode,
-  createRevisionGuardNode,
-  createRouteNode,
-} from '../src/nodes/chapter-nodes';
+import { createRevisionGuardNode, createRouteNode } from '../src/nodes/chapter-nodes';
+import { createMultiReviewNode } from '../src/nodes/multi-review-node';
 import { createCompletenessVerifyNode } from '../src/nodes/completeness-verify-node';
 import { createBriefReviewerNode } from '../src/nodes/brief-reviewer-node';
 import { createRevisionOptimizerNode } from '../src/nodes/revision-optimizer-node';
@@ -67,8 +64,14 @@ vi.mock('../src/nodes/chapter-nodes', async (importOriginal) => {
   return {
     ...actual,
     createRevisionGuardNode: vi.fn(actual.createRevisionGuardNode),
-    createReaderAuditNode: vi.fn(actual.createReaderAuditNode),
     createRouteNode: vi.fn(actual.createRouteNode),
+  };
+});
+vi.mock('../src/nodes/multi-review-node', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../src/nodes/multi-review-node')>();
+  return {
+    ...actual,
+    createMultiReviewNode: vi.fn(actual.createMultiReviewNode),
   };
 });
 vi.mock('../src/nodes/completeness-verify-node', async (importOriginal) => {
@@ -405,6 +408,7 @@ function expectedSlotForSystem(sys: string): string {
   if (sys.includes('改稿意图编译器')) return 'review-judge';
   if (sys.includes('路由判决')) return 'route-judge';
   if (sys.includes('完整性审核')) return 'multi-review';
+  if (sys.includes('screenwriting-prose-auditor')) return 'multi-review';
   if (sys.includes('Reader-Audit') || sys.includes('多维度') || sys.includes('审核'))
     return 'multi-review';
   if (sys.includes('状态提取')) return 'extraction';
@@ -431,7 +435,7 @@ describe('S4 接线 — 链装配 slot 映射（chapter-chain llmDepsFor，desig
     );
 
     expect(snapshot.status).toBe('completed');
-    expect(generate.mock.calls.length).toBe(12);
+    expect(generate.mock.calls.length).toBe(13);
 
     const slotCounts: Record<string, number> = {};
     for (let i = 0; i < generate.mock.calls.length; i += 1) {
@@ -446,7 +450,7 @@ describe('S4 接线 — 链装配 slot 映射（chapter-chain llmDepsFor，desig
     expect(slotCounts).toEqual({
       'plan-review': 1,
       'writer-draft': 1,
-      'multi-review': 2,
+      'multi-review': 3,
       'route-judge': 1,
       extraction: 7,
     });
@@ -465,7 +469,7 @@ describe('S4 接线 — 链装配 slot 映射（chapter-chain llmDepsFor，desig
     );
 
     expect(snapshot.status).toBe('completed');
-    expect(generate.mock.calls.length).toBe(12);
+    expect(generate.mock.calls.length).toBe(13);
     for (let i = 0; i < generate.mock.calls.length; i += 1) {
       expect(modelRefAt(generate, i), `call#${i}`).toBeUndefined();
     }
@@ -678,7 +682,7 @@ describe('S4 接线 — CR-002/W1d 装配行工厂实收档位（deps.modelRef �
   const guardSpy = vi.mocked(createRevisionGuardNode);
   const briefReviewerSpy = vi.mocked(createBriefReviewerNode);
   const optimizerSpy = vi.mocked(createRevisionOptimizerNode);
-  const readerAuditSpy = vi.mocked(createReaderAuditNode);
+  const readerAuditSpy = vi.mocked(createMultiReviewNode);
   const completenessSpy = vi.mocked(createCompletenessVerifyNode);
   const routeSpy = vi.mocked(createRouteNode);
   const promiseSpy = vi.mocked(createPromiseEmergenceNode);

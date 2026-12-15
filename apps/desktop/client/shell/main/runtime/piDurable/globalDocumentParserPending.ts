@@ -148,7 +148,7 @@ export function globalDocumentParserPending(
       const fields =
         remote.mode === 'online'
           ? ['batchId', 'dataId', 'fileName']
-          : remote.mode === 'local'
+          : remote.mode === 'local' || remote.mode === 'self_hosted'
             ? ['baseUrl', 'taskId', 'fileName', 'resultUrl']
             : undefined;
       if (!fields || fields.some((field) => typeof remote[field] !== 'string' || !remote[field]))

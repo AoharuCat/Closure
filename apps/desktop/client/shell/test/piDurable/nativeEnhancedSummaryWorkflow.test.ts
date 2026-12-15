@@ -209,6 +209,7 @@ describe('actual setting-summary host workflow', () => {
       ],
       enhancedGeneration: enhancedGenerationConfigSchema.parse({
         manualEnabled: true,
+        executionMode: 'tvd',
         evaluator: { keyId: 'TEST-summary-judge', modelId: 'gemini-decision-1' },
       }),
     };
@@ -398,6 +399,9 @@ describe('actual setting-summary host workflow', () => {
         const askDone = request.messages.some(
           (item) => item.role === 'tool' && item.toolCallId === 'ask-summary-scope',
         );
+        const discoverDone = request.messages.some(
+          (item) => item.role === 'tool' && item.toolCallId === 'discover-setting-md-update',
+        );
         const upd1Done = request.messages.some(
           (item) => item.role === 'tool' && item.toolCallId === 'update-harbor-1',
         );
@@ -425,6 +429,13 @@ describe('actual setting-summary host workflow', () => {
                 termination: { kind: 'task', taskId: 'model-placeholder' },
               },
             }),
+          };
+        } else if (!discoverDone) {
+          parentCalls++;
+          toolCall = {
+            id: 'discover-setting-md-update',
+            name: 'discover_tools',
+            arguments: JSON.stringify({ toolIds: ['setting_md_update'] }),
           };
         } else if (!upd1Done) {
           parentCalls++;
@@ -483,14 +494,20 @@ describe('actual setting-summary host workflow', () => {
                 },
               }),
             }
-          : parentCalls <= 3
+          : parentCalls === 2
             ? {
-                id: `update-harbor-${parentCalls - 1}`,
-                name: 'setting_md_update',
-                arguments: JSON.stringify(outputs[parentCalls - 2]),
+                id: 'discover-setting-md-update',
+                name: 'discover_tools',
+                arguments: JSON.stringify({ toolIds: ['setting_md_update'] }),
               }
-            : undefined;
-      expect(parentCalls).toBeLessThanOrEqual(4);
+            : parentCalls <= 4
+              ? {
+                  id: `update-harbor-${parentCalls - 2}`,
+                  name: 'setting_md_update',
+                  arguments: JSON.stringify(outputs[parentCalls - 3]),
+                }
+              : undefined;
+      expect(parentCalls).toBeLessThanOrEqual(5);
       return {
         model: model.modelId,
         text: toolCall ? '' : 'Harbor and its summary were saved.',
@@ -681,7 +698,7 @@ describe('actual setting-summary host workflow', () => {
     for (const result of writes)
       expect(result).toMatchObject({ metadata: { ok: true, applied: true, indexed: true } });
     expect(summaryCalls).toBe(1);
-    expect(parentCalls).toBe(4);
+    expect(parentCalls).toBe(5);
     expect(readinessJudgments).toBe(0);
     expect(finalJudgments).toBe(0);
     expect(liveReferences[0].originalRequestId).toBe(liveReferences[1].originalRequestId);

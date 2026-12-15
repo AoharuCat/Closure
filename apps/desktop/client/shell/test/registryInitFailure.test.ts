@@ -41,6 +41,9 @@ vi.mock('electron', () => ({
     exit: exitMock,
   },
   BrowserWindow: class {},
+  Menu: { buildFromTemplate: vi.fn(), setApplicationMenu: vi.fn() },
+  Tray: vi.fn(),
+  nativeImage: { createFromPath: vi.fn(), createEmpty: vi.fn() },
   dialog: { showErrorBox: showErrorBoxMock },
   ipcMain: { handle: vi.fn(), on: vi.fn(), removeListener: vi.fn() },
   protocol: { handle: vi.fn() },
@@ -53,7 +56,13 @@ vi.mock('electron-updater', () => ({ default: {} }));
 
 // 注册库初始化失败注入点（vi.mock 整模块替换 db/index——真实 getDb 需 better-sqlite3 ABI 匹配，
 // 本套不依赖真 db）。
-vi.mock('../main/db', () => ({ getDb: getDbMock, closeDb: vi.fn() }));
+vi.mock('../main/db', () => ({
+  getDb: getDbMock,
+  closeDb: vi.fn(),
+  closeAllDbs: vi.fn(),
+  isDbOpen: () => false,
+  registerManagedDbCloser: vi.fn(),
+}));
 
 import { initProjectRegistryOrExit } from '../main/index';
 import { getLogsDirPath } from '../main/logger';

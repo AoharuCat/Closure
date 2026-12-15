@@ -130,3 +130,26 @@ export function runDirectGatewayRetry<T>(
     },
   });
 }
+
+export function resolveDefaultPiRetryPolicy(defaultMaxRetries: number): {
+  enabled: boolean;
+  maxRetries: number;
+  baseDelayMs: number;
+  maxDelayMs: number;
+} {
+  const testDelays = gatewayRetryOverrideForTest?.delaysMs;
+  if (!testDelays) {
+    return {
+      enabled: true,
+      maxRetries: defaultMaxRetries,
+      baseDelayMs: 2_000,
+      maxDelayMs: 300_000,
+    };
+  }
+  return {
+    enabled: testDelays.length > 0,
+    maxRetries: testDelays.length,
+    baseDelayMs: testDelays[0] ?? 10,
+    maxDelayMs: Math.max(...testDelays, 10),
+  };
+}

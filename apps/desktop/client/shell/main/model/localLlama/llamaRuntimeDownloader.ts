@@ -5,6 +5,12 @@ import { cpus } from 'node:os';
 import path from 'node:path';
 import { LLAMA_DECISION_SOURCE_REVISION } from '@closure/model-protocols';
 import {
+  GITHUB_MIRROR_DOMAINS,
+  GITHUB_MIRROR_PREFIXES,
+  expandGitHubMirrorUrls,
+} from '../../tools/artifactMirrors';
+import { atomicSwapDirectory } from '../../tools/atomicDirSwap';
+import {
   VerifiedArtifactDownloader,
   extractVerifiedArchive,
   type ArtifactFetchFn,
@@ -282,7 +288,12 @@ export interface DownloadLlamaRuntimeOptions {
   readonly port?: number;
   readonly threads?: number;
   readonly signal?: AbortSignal;
-  readonly onProgress?: (receivedBytes: number, totalBytes: number | null) => void;
+  readonly onProgress?: (
+    receivedBytes: number,
+    totalBytes: number | null,
+    speedBytesPerSec?: number | null,
+  ) => void;
+  readonly githubMirrorPrefixes?: readonly string[];
   /** Test seam overrides; production always uses official pinned artifact & GitHub allowlist. */
   readonly artifact?: PinnedLlamaRuntimeArtifact;
   readonly allowedDomains?: readonly string[];
@@ -440,24 +451,32 @@ export async function downloadLlamaRuntime(
   try {
     await mkdir(stagingDir, { recursive: true });
 
+    const useMirrors = !options.allowedDomains || Boolean(options.githubMirrorPrefixes);
+    const candidateUrls = useMirrors
+      ? expandGitHubMirrorUrls(
+          [artifact.url],
+          options.githubMirrorPrefixes ?? GITHUB_MIRROR_PREFIXES,
+        )
+      : [artifact.url];
     const downloader = new VerifiedArtifactDownloader({
-      allowedDomains: options.allowedDomains ?? LLAMA_RUNTIME_ALLOWED_DOMAINS,
+      allowedDomains: options.allowedDomains ?? [
+        ...LLAMA_RUNTIME_ALLOWED_DOMAINS,
+        ...GITHUB_MIRROR_DOMAINS,
+      ],
       redirectAllowedDomains:
         options.redirectAllowedDomains ?? LLAMA_RUNTIME_REDIRECT_ALLOWED_DOMAINS,
       maxBytes: LLAMA_RUNTIME_MAX_ARCHIVE_BYTES,
       fetchFn: options.fetchFn,
       guard: options.guard,
     });
-
     const downloaded = await downloader.downloadToFile({
-      urls: [artifact.url],
+      urls: candidateUrls,
       destPath: archivePath,
+      resume: true,
       expectedSha256: artifact.expectedSha256,
       requireSha256: true,
       signal: options.signal,
-      onProgress: (receivedBytes, totalBytes) => {
-        options.onProgress?.(receivedBytes, totalBytes ?? artifact.expectedBytes);
-      },
+      onProgress: (r, t, s) => options.onProgress?.(r, t ?? artifact.expectedBytes, s),
     });
 
     options.signal?.throwIfAborted();
@@ -540,31 +559,10 @@ export async function downloadLlamaRuntime(
     options.signal?.throwIfAborted();
     await writeFile(catalogPartPath, `${JSON.stringify(catalog, null, 2)}\n`, 'utf8');
 
-    let movedPrevious = false;
-    if (existsSync(runtimeDir)) {
-      await rename(runtimeDir, backupDir);
-      movedPrevious = true;
-    }
-
-    try {
-      await rename(extractDir, runtimeDir);
-      await rename(catalogPartPath, manifestPath);
-    } catch (swapError) {
-      await rm(catalogPartPath, { force: true }).catch(() => {});
-      if (movedPrevious) {
-        if (existsSync(runtimeDir)) {
-          await rm(runtimeDir, { recursive: true, force: true }).catch(() => {});
-        }
-        if (existsSync(backupDir)) {
-          await rename(backupDir, runtimeDir).catch(() => {});
-        }
-      }
-      throw swapError;
-    }
-
-    if (movedPrevious) {
-      await rm(backupDir, { recursive: true, force: true }).catch(() => {});
-    }
+    await atomicSwapDirectory(extractDir, runtimeDir, {
+      backupDir,
+      afterSwap: () => rename(catalogPartPath, manifestPath),
+    });
 
     return {
       runtimeRoot: runtimeDir,

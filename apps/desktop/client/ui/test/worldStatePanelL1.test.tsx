@@ -534,4 +534,25 @@ describe('i18n 齐平（zh/en）', () => {
     // 原始故事时间不露出（人话「第 N 时点」）。
     expect(container.textContent).not.toMatch(/t=\d/);
   });
+
+  it('停靠态仅首次放宽至 340px；浮层态不扩宽，且用户手动缩窄后经浮层往返不被重置回 340px', () => {
+    seedState({ activeSidebarPanel: 'world', projectTreeWidth: 220 });
+
+    // Overlay mount must not leak width into persisted docked projectTreeWidth
+    const overlay = render(<WorldStatePanel docked={false} />);
+    expect(useAppStore.getState().projectTreeWidth).toBe(220);
+    overlay.unmount();
+
+    // First docked presentation widens narrow default 220 -> 340
+    const { rerender } = render(<WorldStatePanel docked={true} />);
+    expect(useAppStore.getState().projectTreeWidth).toBe(340);
+
+    // User manually resizes docked panel narrower (<320), switches to overlay, then returns docked
+    act(() => {
+      useAppStore.getState().setProjectTreeWidth(260);
+    });
+    rerender(<WorldStatePanel docked={false} />);
+    rerender(<WorldStatePanel docked={true} />);
+    expect(useAppStore.getState().projectTreeWidth).toBe(260);
+  });
 });

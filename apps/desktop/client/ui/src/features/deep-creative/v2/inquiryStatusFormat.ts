@@ -19,15 +19,10 @@ export function isLeaseHealthUnhealthy(leaseHealth: string | undefined | null): 
   return typeof leaseHealth === 'string' && UNHEALTHY_LEASE_STATES.has(leaseHealth);
 }
 
-export function isTerminalCardStatus(status: string): boolean {
-  return (
-    status === 'error' || status === 'completed' || status === 'stopped' || status === 'interrupted'
-  );
-}
-
-export function isCardStoppedOrFailed(status: string): boolean {
-  return status === 'error' || status === 'stopped' || status === 'interrupted';
-}
+const TERMINAL_CARD_STATUSES = new Set(['error', 'completed', 'stopped', 'interrupted']);
+export const isTerminalCardStatus = (status: string): boolean => TERMINAL_CARD_STATUSES.has(status);
+export const isCardStoppedOrFailed = (status: string): boolean =>
+  status === 'error' || status === 'stopped' || status === 'interrupted';
 
 export interface InquiryRunHealthSummary {
   totalCards: number;
@@ -60,13 +55,10 @@ export function summarizeInquiryRunHealth(
     ? cards.length
     : Math.max(run.activeSistersCount + errorCards + retryingCards, errorCards + retryingCards);
 
-  const retryCandidates: ModelRetryStatusEvent[] = [];
-  for (const c of retryingCardList) {
-    if (c.retryState) retryCandidates.push(c.retryState);
-  }
-  for (const n of retryingNodeList) {
-    if (n.retryState) retryCandidates.push(n.retryState);
-  }
+  const retryCandidates = [
+    ...retryingCardList.map((c) => c.retryState),
+    ...retryingNodeList.map((n) => n.retryState),
+  ].filter((r): r is ModelRetryStatusEvent => Boolean(r));
   retryCandidates.sort((a, b) => b.attempt - a.attempt || a.nextRetryAt - b.nextRetryAt);
 
   const firstErrorCard = errorCardList[0] ?? null;
@@ -626,45 +618,51 @@ export function deriveCapsuleDeepInquiryRunningState(
     };
   }
   if (health.errorCards > 0) {
-    return {
-      ...base,
-      tone: 'err',
-      phase: t('deepCreative.v2.lampRunningPartialError', {
-        failed: health.errorCards,
-        total: Math.max(health.totalCards, health.errorCards),
-      }),
-      hasPartialError: true,
-    };
+    const phase = t('deepCreative.v2.lampRunningPartialError', {
+      failed: health.errorCards,
+      total: Math.max(health.totalCards, health.errorCards),
+    });
+    return { ...base, tone: 'err', phase, hasPartialError: true };
   }
   if (health.retryingCards > 0) {
+    const phase = health.activeRetryState
+      ? formatModelRetryCompactLabel(health.activeRetryState, null, t)
+      : t('deepCreative.v2.lampRetrying', { count: health.retryingCards });
     return {
       ...base,
       tone: 'warn',
-      phase: health.activeRetryState
-        ? formatModelRetryCompactLabel(health.activeRetryState, null, t)
-        : t('deepCreative.v2.lampRetrying', { count: health.retryingCards }),
+      phase,
       retryingState: health.activeRetryState,
       hasRetrying: true,
     };
   }
-  return {
-    ...base,
-    tone: 'run',
-    phase: t('deepCreative.v2.lampRunning', {
-      sisters: diRun.activeSistersCount,
-      round: diRun.dualLoopRound,
-    }),
-  };
+  const phase = t('deepCreative.v2.lampRunning', {
+    sisters: diRun.activeSistersCount,
+    round: diRun.dualLoopRound,
+  });
+  return { ...base, tone: 'run', phase };
 }
+
+const INQUIRY_CONTROL_ERROR_RULES: ReadonlyArray<readonly [RegExp, string]> = [
+  [/\breframed-by-author-ruling\b/i, 'deepCreative.v2.sisters.reframedCardNotice'],
+  [/\bno-retryable-error-cards\b/i, 'deepCreative.v2.sisters.retryErrNoRetryableCards'],
+  [/\bcard-not-retryable:completed\b/i, 'deepCreative.v2.sisters.retryErrAlreadyCompleted'],
+  [
+    /\b(?:card-not-retryable:discarded|author-cancelled|cancelled-by-plan-change|branch-pruned|pruned-by-plan-change)\b/i,
+    'deepCreative.v2.sisters.retryErrDiscarded',
+  ],
+  [/\bcard-not-retryable:cancelled-node\b/i, 'deepCreative.v2.sisters.retryErrCancelledNode'],
+  [/\bcard-not-retryable:[^\s]+/i, 'deepCreative.v2.sisters.retryErrNotRetryable'],
+  [/\bcard-not-found:[^\s]+/i, 'deepCreative.v2.sisters.retryErrCardNotFound'],
+];
 
 export function formatInquiryErrorDisplay(
   rawError: string | null | undefined,
   t: RetryTranslator,
 ): string {
-  if (!rawError || !rawError.trim()) {
-    return t('deepCreative.v2.lampError');
-  }
-  return formatModelTerminalError(rawError, t);
+  if (!rawError?.trim()) return t('deepCreative.v2.lampError');
+  const mapped = INQUIRY_CONTROL_ERROR_RULES.find(([re]) => re.test(rawError));
+  return mapped ? t(mapped[1]) : formatModelTerminalError(rawError, t);
 }
 
 export function formatInquiryShortErrorBadge(
@@ -673,8 +671,7 @@ export function formatInquiryShortErrorBadge(
   t: RetryTranslator,
 ): string {
   const reason = formatModelErrorShortReason(rawError, t);
-  if (errorCount > 1) {
-    return t('deepCreative.v2.dag.nodePartialErrorBadge', { failed: errorCount, reason });
-  }
-  return t('deepCreative.v2.dag.nodeErrorBadge', { reason });
+  return errorCount > 1
+    ? t('deepCreative.v2.dag.nodePartialErrorBadge', { failed: errorCount, reason })
+    : t('deepCreative.v2.dag.nodeErrorBadge', { reason });
 }

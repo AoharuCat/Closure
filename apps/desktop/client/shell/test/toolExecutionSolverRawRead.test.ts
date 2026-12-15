@@ -55,6 +55,7 @@ vi.mock('../main/ipc/modelGatewayIpc', () => ({
     baseUrl: 'https://offline.invalid/v1',
     apiKey: 'TEST-no-account',
   }),
+  resolveDefaultNativeModelRef: () => ({ keyId: 'owned', modelId: 'reader' }),
   resolveSummaryModel: () => null,
   resolveEmbeddingModel: () => null,
   resolveRerankModel: () => null,
@@ -68,6 +69,7 @@ vi.mock('../main/ipc/modelGatewayIpc', () => ({
 // Only route to the real host below; read-context qualification is not doubled.
 vi.mock('../main/runtime/piDurable/dialogueHostRegistry', () => ({
   captureResearchToolParentForProject: vi.fn(),
+  captureNativeOperationForAuthor: vi.fn(),
   nativeDialoguePorts: new Proxy(
     {},
     {

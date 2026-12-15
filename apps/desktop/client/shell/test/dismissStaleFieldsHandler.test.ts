@@ -11,7 +11,10 @@ const { loadProject, saveProject } = vi.hoisted(() => ({
 vi.mock('../main/sync', () => ({ loadProject, saveProject }));
 
 // notifyUI 需 mock 避免 BrowserWindow.getAllWindows() 在 test env 抛。
-vi.mock('../main/ipc/toolNotify', () => ({ notifyUI: vi.fn() }));
+vi.mock('../main/ipc/toolNotify', () => ({
+  notifyUI: vi.fn(),
+  registerShadowWorkspaceNotifyChecker: vi.fn(),
+}));
 
 import { dismissStaleFieldsHandler } from '../main/ipc/toolHandlers/projectHandlers';
 import { creativeFieldKeys, type CreativeFieldKey } from '@closure/shared-contracts';

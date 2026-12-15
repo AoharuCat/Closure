@@ -155,8 +155,12 @@ const openFileSpy = vi.fn();
 const originalOpenFile = useAppStore.getState().openFile;
 
 function seedState(over: Record<string, unknown> = {}) {
+  const { currentProject: nextProject, ...restOver } = over;
   useAppStore.setState({
-    currentProject: { projectId: '00001', name: 'P1', path: '/proj-1', type: 'novel' },
+    currentProject:
+      'currentProject' in over
+        ? nextProject
+        : { projectId: '00001', name: 'P1', path: '/proj-1', type: 'novel' },
     resolvedLocale: 'zh-CN',
     mainView: 'page',
     activePage: 'decon',
@@ -184,7 +188,7 @@ function seedState(over: Record<string, unknown> = {}) {
     deconReportContent: reportContentFixture(seededAnchors()),
     deconReportContentKey: 'book_reading:all',
     deconReportContentLoading: false,
-    ...over,
+    ...restOver,
   } as any);
 }
 

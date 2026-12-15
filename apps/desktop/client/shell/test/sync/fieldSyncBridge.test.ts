@@ -14,9 +14,15 @@ import { projectDocumentSchema } from '@closure/shared-contracts';
 import { createHash } from 'node:crypto';
 import {
   onFieldEdited,
+  prepareOnFieldEdited,
   prepareSceneGraphStructureEdit,
   toggleFieldLock,
 } from '../../main/sync/fieldSyncBridge';
+import {
+  formatModelAdmissionErrorCode,
+  isAllowedModelAdmissionReason,
+  isSafeModelAdmissionErrorCode,
+} from '../../main/runtime/piDurable/modelAdmissionCodes';
 
 const TEST_PROJECT_DIR = path.join(process.cwd(), 'test-tmp-field-sync');
 
@@ -800,5 +806,87 @@ describe('fieldSyncBridge', () => {
     } finally {
       warn.mockRestore();
     }
+  });
+
+  it('prepareOnFieldEdited executes all domain/lock/schema checks before commit and leaves zero disk side effects on failure', () => {
+    const project = createEmptyProjectDocument('Two-Phase Field Edit');
+    project.asset_cards = [
+      {
+        id: 'c-legacy',
+        type: 'character',
+        name: '旧设定角色',
+        summary: '原摘要',
+        legacyFields: [{ path: '/oldOrigin', value: 'v1' }],
+        tags: [],
+        relationships: [],
+        sourceRefs: [],
+        status: 'active',
+      },
+    ];
+    saveProject(TEST_PROJECT_DIR, project);
+    const yamlPath = path.join(TEST_PROJECT_DIR, 'project.yaml');
+    const beforeBytes = readFileSync(yamlPath, 'utf8');
+
+    expect(() =>
+      prepareOnFieldEdited(TEST_PROJECT_DIR, 'asset_cards', [
+        {
+          id: 'c-legacy',
+          type: 'character',
+          name: '旧设定角色',
+          summary: '改摘要',
+          legacyFields: [
+            { path: '/oldOrigin', value: 'v1' },
+            { path: '/injected', value: 'bad' },
+          ],
+          tags: [],
+          relationships: [],
+          sourceRefs: [],
+          status: 'active',
+        },
+      ]),
+    ).toThrow(/project-edit\/card-legacyFields-readonly/);
+    expect(readFileSync(yamlPath, 'utf8')).toBe(beforeBytes);
+
+    const prepared = prepareOnFieldEdited(
+      TEST_PROJECT_DIR,
+      'asset_cards',
+      [
+        {
+          id: 'c-legacy',
+          type: 'character',
+          name: '旧设定角色',
+          summary: '合法更新',
+          legacyFields: [{ path: '/oldOrigin', value: 'v1' }],
+          tags: [],
+          relationships: [],
+          sourceRefs: [],
+          status: 'active',
+        },
+      ],
+      { source: 'agent', reason: 'two-phase-test' },
+    );
+    expect(readFileSync(yamlPath, 'utf8')).toBe(beforeBytes);
+
+    const committed = prepared.commit();
+    expect(committed.syncEvent.field).toBe('asset_cards');
+    expect(committed.syncEvent.toVersion).toBe(1);
+    const reloaded = loadProject(TEST_PROJECT_DIR)!;
+    expect(reloaded.asset_cards?.[0]?.summary).toBe('合法更新');
+    expect(reloaded.asset_cards?.[0]?.legacyFields).toEqual([{ path: '/oldOrigin', value: 'v1' }]);
+  });
+
+  it('modelAdmissionCodes allows native-chapter-source-occurrence-unsettled (with and without run-budget prefix)', () => {
+    expect(isAllowedModelAdmissionReason('native-chapter-source-occurrence-unsettled')).toBe(true);
+    expect(
+      isAllowedModelAdmissionReason('run-budget-native-chapter-source-occurrence-unsettled'),
+    ).toBe(true);
+    expect(formatModelAdmissionErrorCode('native-chapter-source-occurrence-unsettled')).toBe(
+      'model-admission-denied:native-chapter-source-occurrence-unsettled',
+    );
+    expect(
+      isSafeModelAdmissionErrorCode(
+        'model-admission-denied:native-chapter-source-occurrence-unsettled',
+      ),
+    ).toBe(true);
   });
 });

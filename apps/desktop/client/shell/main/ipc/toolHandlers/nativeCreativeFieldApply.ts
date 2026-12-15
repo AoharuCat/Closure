@@ -170,7 +170,7 @@ export async function applyNativeCreativeField(
             },
           };
         }
-        const { onFieldEdited } = await import('../../sync');
+        const { prepareOnFieldEdited, onFieldEdited } = await import('../../sync');
         await qualify();
         await native.assertCurrent();
         // No async seam between the final guard, before observation and actual writer.
@@ -179,12 +179,27 @@ export async function applyNativeCreativeField(
           nativeSourceHash(before)
         )
           throw new Error('workbench-field-before-write-drift');
-        native.markEffectStarted();
-        started = true;
-        onFieldEdited(ctx.projectDir, field, projection.data, {
-          source: 'agent',
+        const editOptions = {
+          source: 'agent' as const,
           reason: '工作台授权字段修改',
-        });
+        };
+        if (typeof prepareOnFieldEdited === 'function') {
+          // Run all pure in-memory domain/lock/schema/save preparations before marking effect
+          // started so pre-write rejections settle as failed-no-effect rather than unknown.
+          const prepared = prepareOnFieldEdited(
+            ctx.projectDir,
+            field,
+            projection.data,
+            editOptions,
+          );
+          native.markEffectStarted();
+          started = true;
+          prepared.commit();
+        } else {
+          native.markEffectStarted();
+          started = true;
+          onFieldEdited(ctx.projectDir, field, projection.data, editOptions);
+        }
         const afterDocument = readNativeChapterProjectDocumentWithSha(ctx.projectDir);
         const after = afterDocument.doc;
         const mutation = nativeChapterCreativeMutations(field, before, after, {

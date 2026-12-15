@@ -37,7 +37,10 @@ import { AntigravityAcpOutputFilter } from '../main/runtime/cliBridge/antigravit
 import { resetAcpSchedulersForTest } from '../main/runtime/cliBridge/antigravityAcpScheduler';
 import * as sp from '../main/runtime/cliBridge/antigravityAcpSessionPool';
 import * as tn from '../main/runtime/cliBridge/antigravityAcpTurn';
+import { NativeExternalTurn } from '../main/runtime/cliBridge/nativeExternalTurn';
 import * as guard from '../main/runtime/cliBridge/nativeReleaseGuard';
+import { runWithModelRetryObserver } from '../main/model/modelRetryContext';
+import type { PiGatewayServices } from '../main/runtime/piDurable/gatewayServices';
 import { acpAgent, acpInput, acpMemoryWire } from './antigravityAcpFixture';
 
 type ResCbs = sc.CliTurnCallbacks & { onAttemptDiscarded?: () => void };
@@ -97,6 +100,11 @@ const emit = (c: PClient, sessionId: string, text: string) =>
   c.notify(methods.client.session.update, {
     sessionId,
     update: { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text } },
+  });
+const emitThought = (c: PClient, sessionId: string, text: string) =>
+  c.notify(methods.client.session.update, {
+    sessionId,
+    update: { sessionUpdate: 'agent_thought_chunk', content: { type: 'text', text } },
   });
 const fakeLaunch =
   (start: Awaited<ReturnType<typeof prepareAgyAcpLaunch>>['start']): typeof prepareAgyAcpLaunch =>
@@ -305,6 +313,7 @@ describe('AGY ACP adapter draft retry, tool red line & thought downgrade', () =>
     }) => Promise<void>;
     input?: Partial<sc.CliTurnInput> & ad.AntigravityAcpResilienceTurnInputExt;
     callbacks?: Partial<ResCbs>;
+    adapterDeps?: Partial<ad.AntigravityAcpAdapterOptions>;
   }) {
     const executable = path.join(root, `agy-${Math.random().toString(36).slice(2)}.exe`);
     await fs.writeFile(executable, 'FAKE');
@@ -349,6 +358,7 @@ describe('AGY ACP adapter draft retry, tool red line & thought downgrade', () =>
       observeBridge: (r) => void (bridge = r),
       retryDelaysMs: [0, 0, 0, 0],
       retrySleep: async () => {},
+      ...opts.adapterDeps,
     });
     const turnInput = {
       ...acpInput({ executable, modelId: 'gemini-4-neon-xhigh', projectPath: root, ...opts.input }),
@@ -462,5 +472,365 @@ describe('AGY ACP adapter draft retry, tool red line & thought downgrade', () =>
       net.log.every((p) => p.model === 'gemini-4-neon-xhigh'),
       net.log.every((p) => !p.text.includes(WARMUP_KEY)),
     ]).toEqual([true, true]);
+  });
+
+  it('defaults post-text idle timeout to 120s and retries uncommitted pure-text post-text idle timeout cleanly with stream-idle-timeout reasonCode', async () => {
+    expect(tn.DEFAULT_ACP_POST_TEXT_IDLE_TIMEOUT_MS).toBe(120_000);
+
+    const discarded = vi.fn();
+    const retries: sc.ModelRetryStatusEvent[] = [];
+    let calls = 0;
+    const s = await runScenario({
+      adapterDeps: { postTextIdleTimeoutMs: 70, preTextIdleTimeoutMs: 400 },
+      callbacks: {
+        onAttemptDiscarded: discarded,
+        onRetry: (event) => retries.push(event),
+      },
+      onPrompt: async ({ client, sessionId }) => {
+        calls += 1;
+        if (calls === 1) {
+          await emit(client, sessionId, 'Stalled partial draft...');
+          await new Promise((r) => setTimeout(r, 200));
+          return;
+        }
+        await emit(client, sessionId, 'Clean recovered draft.');
+      },
+    });
+    const completed = await s.run();
+    expect(completed.text).toBe('Clean recovered draft.');
+    expect(calls).toBe(2);
+    expect(discarded).toHaveBeenCalledTimes(1);
+    expect(retries).toHaveLength(1);
+    expect(retries[0]?.reasonCode).toBe('stream-idle-timeout');
+  });
+
+  it('strictly forbids retrying post-text stream idle timeout once a tool call has occurred', async () => {
+    const discarded = vi.fn();
+    const retries: sc.ModelRetryStatusEvent[] = [];
+    let toolDispatches = 0;
+    let prompts = 0;
+    const s = await runScenario({
+      adapterDeps: { postTextIdleTimeoutMs: 70, preTextIdleTimeoutMs: 400 },
+      input: {
+        mode: 'closure-tools',
+        tools: [{ id: 'side_effect_tool', description: 'w', parametersJson: { type: 'object' } }],
+      },
+      callbacks: {
+        onAttemptDiscarded: discarded,
+        onRetry: (event) => retries.push(event),
+        onAssistant: async (b) => {
+          toolDispatches += b.toolCalls.length;
+          return b.toolCalls.map((c) => ({
+            id: c.id,
+            name: c.name,
+            output: 'ok',
+            isError: false,
+          }));
+        },
+      },
+      onPrompt: async ({ client, sessionId, bridge }) => {
+        prompts += 1;
+        await bridge!.nativeDispatch!('call-post-tool-idle', 'side_effect_tool', { ok: true });
+        await emit(client, sessionId, 'Partial post-tool prose...');
+        await new Promise((r) => setTimeout(r, 200));
+      },
+    });
+    await expect(s.run()).rejects.toSatisfy(
+      (err: unknown) =>
+        err instanceof tn.AntigravityAcpStreamIdleTimeoutError &&
+        err.phase === 'post-text' &&
+        err.hadToolCall === true &&
+        err.retryable === false,
+    );
+    expect([toolDispatches, prompts, discarded.mock.calls.length, retries.length]).toEqual([
+      1, 1, 0, 0,
+    ]);
+  });
+
+  it('intercepts silent ⚠ NOT_FOUND (code 404): banner in adapter and retries cleanly instead of committing error text', async () => {
+    let calls = 0;
+    const retries: sc.ModelRetryStatusEvent[] = [];
+    const s = await runScenario({
+      callbacks: { onRetry: (event) => retries.push(event) },
+      onPrompt: async ({ client, sessionId }) => {
+        calls += 1;
+        await emit(
+          client,
+          sessionId,
+          calls === 1
+            ? '⚠ NOT_FOUND (code 404): Requested entity was not found.\n'
+            : 'Recovered story body.',
+        );
+      },
+    });
+    expect((await s.run()).text).toBe('Recovered story body.');
+    expect(calls).toBe(2);
+    expect(retries).toHaveLength(1);
+  });
+
+  it('NativeExternalTurn clears old half-draft emitter partial on onAttemptDiscarded during post-text idle retry', async () => {
+    const capabilities: sc.CliProviderAdapter['capabilities'] = {
+      text: true,
+      closureTools: true,
+      streaming: true,
+      structuredOutput: true,
+      vision: false,
+      nativeImageInput: 'unsupported',
+      toolIsolation: 'verified',
+      dynamicTools: 'rebuild',
+      roundLimit: 'host-tool-boundary',
+      usage: 'turn',
+      exactResume: true,
+      outputTokenLimit: false,
+      thinkingLevels: [],
+    };
+    const retryEvents: sc.ModelRetryStatusEvent[] = [];
+    const adapter: sc.CliProviderAdapter = {
+      protocol: 'antigravity-cli',
+      capabilities,
+      discover: async () => ({
+        protocol: 'antigravity-cli',
+        status: 'catalog',
+        checkedAt: Date.now(),
+        models: [],
+      }),
+      async runTurn(_input, callbacks) {
+        const ext = callbacks as sc.CliTurnCallbacks & { onAttemptDiscarded?: () => void };
+        callbacks.onDelta('text', 'Stale half-draft that must be discarded');
+        ext.onAttemptDiscarded?.();
+        callbacks.onRetry?.({
+          attempt: 1,
+          maxRetries: 3,
+          delayMs: 0,
+          nextRetryAt: Date.now(),
+          reasonCode: 'stream-idle-timeout',
+          modelId: 'gemini-4-neon-xhigh',
+          protocol: 'antigravity-cli',
+        });
+        callbacks.onDelta('text', 'Fresh clean answer');
+        return { text: 'Fresh clean answer', usageComplete: false };
+      },
+    };
+    const services = {
+      beginModelAttemptQueued: vi.fn(async () => ({ attemptId: 'att-draft-1' })),
+      markAttemptDispatchingQueued: vi.fn(async () => {}),
+      settleModelAttemptQueued: vi.fn(async () => {}),
+      clearUnknownPresent: vi.fn(),
+    } as unknown as PiGatewayServices;
+    const model = {
+      api: 'openai-completions',
+      provider: 'k-acp',
+      id: 'gemini-4-neon-xhigh',
+    } as never;
+    const carrier = {
+      conversationId: '42',
+      task: 'task-42',
+      phase: 'generation',
+      attempt: 1,
+      cutoff: '1',
+      model: { provider: 'k-acp', modelId: 'gemini-4-neon-xhigh' },
+    } as Parameters<NativeExternalTurn['stream']>[3];
+
+    const events: Array<{
+      type: string;
+      delta?: string;
+      partial?: { content: Array<{ type: string; text?: string }> };
+      message?: { content: Array<{ type: string; text?: string }> };
+    }> = [];
+    await runWithModelRetryObserver(
+      { scope: 'deep-inquiry', onRetry: (e) => retryEvents.push(e) },
+      async () => {
+        const turn = new NativeExternalTurn(
+          adapter,
+          {
+            protocol: 'antigravity-cli',
+            executable: 'synthetic-agy.exe',
+            keyId: 'k-acp',
+            modelId: 'gemini-4-neon-xhigh',
+            projectPath: root,
+            sessionId: 'sess-draft-discard',
+            requestId: 'req-draft-discard',
+            mode: 'text-only',
+            system: 'sys',
+            messages: [],
+            tools: [],
+            maxRounds: 1,
+            budget: {
+              mode: 'cli-observed',
+              deadlineMs: Date.now() + 60_000,
+              maxVisibleRounds: 1,
+              softTokenLimit: 100_000,
+              reservationTokens: 1000,
+            },
+            signal: new AbortController().signal,
+          },
+          () => {},
+          () => {},
+          capabilities,
+          undefined,
+          undefined,
+          undefined,
+          undefined,
+          undefined,
+          undefined,
+          { isCurrentOwner: () => true } as never,
+        );
+        for await (const ev of turn.stream(
+          model,
+          [{ role: 'user', content: 'write', timestamp: Date.now() }],
+          {},
+          carrier,
+          services,
+        )) {
+          events.push(ev as (typeof events)[number]);
+        }
+      },
+    );
+
+    const textDeltas = events.filter((e) => e.type === 'text_delta');
+    expect(textDeltas).toHaveLength(2);
+    // Second attempt's partial text MUST NOT concatenate attempt 1's discarded half-draft.
+    expect(textDeltas[1]?.partial?.content).toEqual([{ type: 'text', text: 'Fresh clean answer' }]);
+    const done = events.at(-1);
+    expect(done?.type).toBe('done');
+    expect(done?.message?.content).toEqual([{ type: 'text', text: 'Fresh clean answer' }]);
+    expect(retryEvents).toHaveLength(1);
+    expect(retryEvents[0]?.reasonCode).toBe('stream-idle-timeout');
+  });
+
+  it('discards stale reasoning-only pre-text attempts on retry without consuming text-draft cap or leaking into interrupted partial', async () => {
+    const discarded = vi.fn();
+    const retries: sc.ModelRetryStatusEvent[] = [];
+    let calls = 0;
+    const s = await runScenario({
+      adapterDeps: { preTextIdleTimeoutMs: 70, postTextIdleTimeoutMs: 400 },
+      callbacks: {
+        onAttemptDiscarded: discarded,
+        onRetry: (event) => retries.push(event),
+      },
+      onPrompt: async ({ client, sessionId }) => {
+        calls += 1;
+        if (calls <= 4) {
+          await emitThought(client, sessionId, `Stale attempt-${calls} thought...`);
+          await new Promise((r) => setTimeout(r, 180));
+          return;
+        }
+        await emit(client, sessionId, 'Recovered after reasoning retries.');
+      },
+    });
+    expect((await s.run()).text).toBe('Recovered after reasoning retries.');
+    expect(calls).toBe(5);
+    expect(discarded).toHaveBeenCalledTimes(4);
+    expect(retries).toHaveLength(4);
+    expect(retries.every((r) => r.reasonCode === 'stream-idle-timeout')).toBe(true);
+
+    const capabilities: sc.CliProviderAdapter['capabilities'] = {
+      text: true,
+      closureTools: true,
+      streaming: true,
+      structuredOutput: true,
+      vision: false,
+      nativeImageInput: 'unsupported',
+      toolIsolation: 'verified',
+      dynamicTools: 'rebuild',
+      roundLimit: 'host-tool-boundary',
+      usage: 'turn',
+      exactResume: true,
+      outputTokenLimit: false,
+      thinkingLevels: [],
+    };
+    const interruptedPartials: unknown[] = [];
+    const adapter: sc.CliProviderAdapter = {
+      protocol: 'antigravity-cli',
+      capabilities,
+      discover: async () => ({
+        protocol: 'antigravity-cli',
+        status: 'catalog',
+        checkedAt: Date.now(),
+        models: [],
+      }),
+      async runTurn(_input, callbacks) {
+        const ext = callbacks as sc.CliTurnCallbacks & { onAttemptDiscarded?: () => void };
+        callbacks.onDelta('reasoning', 'Stale first-attempt thought that must not leak');
+        ext.onAttemptDiscarded?.();
+        throw new Error('cli-acp-account-disabled');
+      },
+    };
+    const services = {
+      beginModelAttemptQueued: vi.fn(async () => ({ attemptId: 'att-reasoning-discard-1' })),
+      markAttemptDispatchingQueued: vi.fn(async () => {}),
+      settleModelAttemptQueued: vi.fn(async () => {}),
+      clearUnknownPresent: vi.fn(),
+    } as unknown as PiGatewayServices;
+    const model = {
+      api: 'openai-completions',
+      provider: 'k-acp',
+      id: 'gemini-4-neon-xhigh',
+    } as never;
+    const carrier = {
+      conversationId: '43',
+      task: 'task-43',
+      phase: 'generation',
+      attempt: 1,
+      cutoff: '1',
+      model: { provider: 'k-acp', modelId: 'gemini-4-neon-xhigh' },
+    } as Parameters<NativeExternalTurn['stream']>[3];
+
+    const events: Array<{
+      type: string;
+      error?: { content: Array<{ type: string; thinking?: string; text?: string }> };
+    }> = [];
+    const turn = new NativeExternalTurn(
+      adapter,
+      {
+        protocol: 'antigravity-cli',
+        executable: 'synthetic-agy.exe',
+        keyId: 'k-acp',
+        modelId: 'gemini-4-neon-xhigh',
+        projectPath: root,
+        sessionId: 'sess-reasoning-discard',
+        requestId: 'req-reasoning-discard',
+        mode: 'text-only',
+        system: 'sys',
+        messages: [],
+        tools: [],
+        maxRounds: 1,
+        budget: {
+          mode: 'cli-observed',
+          deadlineMs: Date.now() + 60_000,
+          maxVisibleRounds: 1,
+          softTokenLimit: 100_000,
+          reservationTokens: 1000,
+        },
+        signal: new AbortController().signal,
+      },
+      () => {},
+      (_reason, partial) => {
+        interruptedPartials.push(partial);
+      },
+      capabilities,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      { isCurrentOwner: () => true } as never,
+    );
+    for await (const ev of turn.stream(
+      model,
+      [{ role: 'user', content: 'write', timestamp: Date.now() }],
+      {},
+      carrier,
+      services,
+    )) {
+      events.push(ev as (typeof events)[number]);
+    }
+    await turn.close();
+
+    expect(events.some((e) => e.type === 'thinking_end')).toBe(true);
+    const errEvent = events.find((e) => e.type === 'error');
+    expect(errEvent?.error?.content).toEqual([]);
+    expect(interruptedPartials).toEqual([undefined]);
   });
 });
