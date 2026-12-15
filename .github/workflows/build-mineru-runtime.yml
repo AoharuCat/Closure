@@ -116,9 +116,10 @@ jobs:
           WORKER_REL: ${{ matrix.worker_rel }}
         run: |
           set -euo pipefail
-          STAGE_DIR="${RUNNER_TEMP}/mineru-${MINERU_VERSION}-${TARGET_ID}"
-          CALIB_MODELS_DIR="${RUNNER_TEMP}/mineru-calib-models"
-          OUT_DIR="${RUNNER_TEMP}/mineru-out"
+          RUNNER_TEMP_POSIX="${RUNNER_TEMP//\\//}"
+          export STAGE_DIR="${RUNNER_TEMP_POSIX}/mineru-${MINERU_VERSION}-${TARGET_ID}"
+          export CALIB_MODELS_DIR="${RUNNER_TEMP_POSIX}/mineru-calib-models"
+          export OUT_DIR="${RUNNER_TEMP_POSIX}/mineru-out"
           rm -rf "${STAGE_DIR}" "${CALIB_MODELS_DIR}" "${OUT_DIR}"
           mkdir -p "${STAGE_DIR}" "${CALIB_MODELS_DIR}" "${OUT_DIR}"
 
@@ -165,6 +166,7 @@ jobs:
         shell: bash
         env:
           PYTHON_REL: ${{ matrix.python_rel }}
+          PYTHONDONTWRITEBYTECODE: '1'
         run: |
           set -euo pipefail
           "${STAGE_DIR}/${PYTHON_REL}" -u - <<'PY'
@@ -189,6 +191,7 @@ jobs:
         env:
           PYTHON_REL: ${{ matrix.python_rel }}
           WORKER_REL: ${{ matrix.worker_rel }}
+          PYTHONDONTWRITEBYTECODE: '1'
         run: |
           set -euo pipefail
           "${STAGE_DIR}/${PYTHON_REL}" -u - <<'PY'
@@ -246,6 +249,7 @@ jobs:
                   "PIP_NO_INDEX": "1",
                   "MINERU_TELEMETRY_DISABLED": "1",
                   "MINERU_UPDATE_CHECK_DISABLED": "1",
+                  "PYTHONDONTWRITEBYTECODE": "1",
                   "NO_PROXY": "127.0.0.1,localhost",
               })
 
@@ -342,8 +346,10 @@ jobs:
           WORKER_REL: ${{ matrix.worker_rel }}
         run: |
           set -euo pipefail
-          # Never bundle the ~818 MiB Hugging Face ONNX weights inside the runtime archive.
+          # Never bundle the ~818 MiB Hugging Face ONNX weights or stray bytecode inside the runtime archive.
           rm -rf "${STAGE_DIR}/models" "${CALIB_MODELS_DIR}"
+          find "${STAGE_DIR}" -type d -name '__pycache__' -exec rm -rf {} + 2>/dev/null || true
+          find "${STAGE_DIR}" -type f \( -name '*.pyc' -o -name '*.pyo' \) -delete 2>/dev/null || true
 
           ARCHIVE_NAME="mineru-${MINERU_VERSION}-runtime-${TARGET_ID}.tar.gz"
           CALIB_NAME="mineru-${MINERU_VERSION}-runtime-${TARGET_ID}.calibration.json"
