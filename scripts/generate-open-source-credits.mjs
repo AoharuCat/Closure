@@ -73,7 +73,7 @@ export function declaredLicense(metadata) {
 
 // Include nested notices for embedded WASM, fonts and data (e.g. pdfjs-dist).
 // Package node_modules links, binary payloads and unrelated packages are excluded.
-export function readNotices(packageDir) {
+export function readNotices(packageDir, { excludeElectronDist = false } = {}) {
   const notices = [];
   function walk(directory, noticeDirectory = false) {
     for (const entry of readdirSync(directory, { withFileTypes: true }).sort((a, b) =>
@@ -82,9 +82,13 @@ export function readNotices(packageDir) {
       if (entry.isSymbolicLink() || ['node_modules', '.git', '.cache'].includes(entry.name))
         continue;
       const file = path.join(directory, entry.name);
-      if (entry.isDirectory())
+      if (entry.isDirectory()) {
+        // Electron 45+ populates `dist/` lazily with platform binaries, a duplicate
+        // `dist/LICENSE`, and `dist/LICENSES.chromium.html` (handled separately).
+        // Skip Electron's lazy `dist/` subtree so clean CI and local builds match.
+        if (excludeElectronDist && directory === packageDir && entry.name === 'dist') continue;
         walk(file, noticeDirectory || /^(?:licen[cs]es?|notices?|copying)$/i.test(entry.name));
-      else if (
+      } else if (
         entry.isFile() &&
         (noticeDirectory ||
           /^\.?(?:licen[cs]e|licen[cs]ing|notice|copying|copyright)(?:$|[._-])/i.test(entry.name) ||
@@ -134,7 +138,9 @@ function resolvePackage(parentDir, name, importer, hoistedRoot) {
   ) {
     let directory = parentDir;
     while (directory !== hoistedRoot) {
-      directory = path.dirname(directory);
+      const parent = path.dirname(directory);
+      if (parent === directory) return null;
+      directory = parent;
       const candidate = path.join(directory, 'node_modules', name);
       if (existsSync(path.join(candidate, 'package.json'))) return realpathSync(candidate);
     }
@@ -214,6 +220,7 @@ export function buildInventory({
   hoisted = false,
 }) {
   rootDir = path.resolve(rootDir);
+  if (existsSync(rootDir)) rootDir = realpathSync(rootDir);
   if (!lock.importers || !lock.snapshots)
     throw new Error('Expected pnpm lockfile v9 importers and snapshots');
   const records = new Map();
@@ -283,6 +290,7 @@ export function buildInventory({
     if (!packageDirectories.has(id)) packageDirectories.set(id, new Set());
     packageDirectories.get(id).add(directory);
     const effectiveScope = runtimeSelf ? 'runtime' : scope;
+    const noticeOptions = { excludeElectronDist: metadata.name === 'electron' };
     let record = records.get(id);
     if (!record) {
       record = {
@@ -292,7 +300,7 @@ export function buildInventory({
         license: declaredLicense(metadata),
         sourceUrl: sourceUrl(metadata),
         scope: effectiveScope,
-        notices: readNotices(directory),
+        notices: readNotices(directory, noticeOptions),
         scopes: new Set([scope, effectiveScope]),
       };
       records.set(id, record);
@@ -303,7 +311,7 @@ export function buildInventory({
       record.scopes.add(scope);
       record.scopes.add(effectiveScope);
       if (effectiveScope === 'runtime') record.scope = 'runtime';
-      for (const notice of readNotices(directory)) {
+      for (const notice of readNotices(directory, noticeOptions)) {
         if (
           !record.notices.some(
             (existing) => existing.title === notice.title && existing.text === notice.text,
