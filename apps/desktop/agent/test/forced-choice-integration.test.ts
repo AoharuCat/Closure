@@ -111,14 +111,39 @@ function sleep(ms: number): Promise<void> {
 /** 轮询等下一条待答提问（ask_author 登记发生在 runLoop 工具执行期——挂起即阻塞的证据面）。 */
 async function waitForPendingQuestion(
   listPending: () => Array<{ questionId: string; question: string }>,
-  deadlineMs = 5000,
+  options: { deadlineMs?: number; turnPromise?: Promise<unknown> } = {},
 ): Promise<{ questionId: string; question: string }> {
+  const deadlineMs = options.deadlineMs ?? 20_000;
+  let settledEarly: { kind: 'resolved' } | { kind: 'rejected'; error: unknown } | undefined;
+  let done = false;
+  if (options.turnPromise) {
+    options.turnPromise.then(
+      () => {
+        if (!done) settledEarly = { kind: 'resolved' };
+      },
+      (error: unknown) => {
+        if (!done) settledEarly = { kind: 'rejected', error };
+      },
+    );
+  }
   const deadline = Date.now() + deadlineMs;
-  for (;;) {
-    const pending = listPending();
-    if (pending.length > 0) return pending[0]!;
-    if (Date.now() > deadline) throw new Error('pending question did not appear in time');
-    await sleep(10);
+  try {
+    for (;;) {
+      const pending = listPending();
+      if (pending.length > 0) return pending[0]!;
+      if (settledEarly) {
+        if (settledEarly.kind === 'rejected') {
+          throw new Error(
+            `turn rejected before pending question appeared: ${settledEarly.error instanceof Error ? settledEarly.error.message : String(settledEarly.error)}`,
+          );
+        }
+        throw new Error('turn completed before pending question appeared');
+      }
+      if (Date.now() > deadline) throw new Error('pending question did not appear in time');
+      await sleep(10);
+    }
+  } finally {
+    done = true;
   }
 }
 
@@ -305,15 +330,23 @@ describe('six-step-method 候选模式全链集成（9.3 W4 强制选择）', ()
       sessionId: session.id,
       content: `/skill six-step-method ${INSPIRATION}`,
     });
-    const q1 = await waitForPendingQuestion(() => runtime.listPendingQuestions(session.id));
+    const q1 = await waitForPendingQuestion(() => runtime.listPendingQuestions(session.id), {
+      turnPromise: turnDone,
+    });
     expect(q1.question).toBe(Q1.text);
     runtime.resolveQuestion(session.id, q1.questionId, A1);
-    const q2 = await waitForPendingQuestion(() => runtime.listPendingQuestions(session.id));
+    const q2 = await waitForPendingQuestion(() => runtime.listPendingQuestions(session.id), {
+      turnPromise: turnDone,
+    });
     runtime.resolveQuestion(session.id, q2.questionId, A2);
-    const q3 = await waitForPendingQuestion(() => runtime.listPendingQuestions(session.id));
+    const q3 = await waitForPendingQuestion(() => runtime.listPendingQuestions(session.id), {
+      turnPromise: turnDone,
+    });
     expect(q3.question).toBe(Q3.text);
     runtime.resolveQuestion(session.id, q3.questionId, A3);
-    const q4 = await waitForPendingQuestion(() => runtime.listPendingQuestions(session.id));
+    const q4 = await waitForPendingQuestion(() => runtime.listPendingQuestions(session.id), {
+      turnPromise: turnDone,
+    });
     runtime.resolveQuestion(session.id, q4.questionId, A4);
     await turnDone;
 
@@ -480,7 +513,9 @@ describe('six-step-method 候选模式全链集成（9.3 W4 强制选择）', ()
       sessionId: session.id,
       content: `/skill six-step-method ${INSPIRATION}`,
     });
-    const pending = await waitForPendingQuestion(() => runtime.listPendingQuestions(session.id));
+    const pending = await waitForPendingQuestion(() => runtime.listPendingQuestions(session.id), {
+      turnPromise,
+    });
     expect(pending.question).toBe(Q1.text);
 
     // 注册即 meta 落盘（D10 写点 1：turn 中段显式清写——崩溃窗内 meta 不滞后）。

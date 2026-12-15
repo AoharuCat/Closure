@@ -3724,10 +3724,10 @@
       "file": "apps/desktop/agent/src/lint/repetitionRadar.ts",
       "symbol": "<file-lines>",
       "anchor": "max-lines:800",
-      "sample": "838 lines (limit 800)",
-      "line": 838,
+      "sample": "824 lines (limit 800)",
+      "line": 824,
       "count": 1,
-      "maxLines": 838
+      "maxLines": 824
     },
     {
       "fingerprint": "no-god-file-over-800-lines|apps/desktop/agent/src/lint/screenwritingProseScales.ts|<file-lines>|max-lines:800",
