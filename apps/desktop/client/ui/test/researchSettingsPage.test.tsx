@@ -613,8 +613,10 @@ describe('ResearchSettingsPage (5-Card Hub)', () => {
       render(<ResearchSettingsPage t={tFake} />);
       const coldFirstPaintMs = performance.now() - t0;
 
-      // Jsdom + Griffel synchronous render under parallel Vitest workers is ~5-40ms (vs 1500ms+ sync blocking).
-      expect(coldFirstPaintMs).toBeLessThan(150);
+      // Jsdom + Griffel synchronous render under parallel Vitest workers is ~5-40ms locally
+      // (vs 1500ms+ sync blocking); allow modest headroom on shared 2-core CI runners.
+      const firstPaintBudgetMs = process.env.CI ? 500 : 150;
+      expect(coldFirstPaintMs).toBeLessThan(firstPaintBudgetMs);
       expect(screen.queryByText('researchSettings.loading')).toBeNull();
       expect(screen.getByTestId('research-settings-skeleton-shell')).toBeInTheDocument();
       expect(screen.getByTestId('research-card-search-wiki-skeleton')).toBeInTheDocument();
@@ -634,7 +636,7 @@ describe('ResearchSettingsPage (5-Card Hub)', () => {
       const tWarm0 = performance.now();
       render(<ResearchSettingsPage t={tFake} />);
       const warmPaintMs = performance.now() - tWarm0;
-      expect(warmPaintMs).toBeLessThan(150);
+      expect(warmPaintMs).toBeLessThan(firstPaintBudgetMs);
       expect(screen.queryByTestId('research-settings-skeleton-shell')).toBeNull();
       expect(screen.getByTestId('research-card-search-wiki')).toBeInTheDocument();
     });

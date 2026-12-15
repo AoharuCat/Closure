@@ -120,7 +120,7 @@ interface WarmFixtureOptions {
 
 async function createWarmPoolFixture(opts: WarmFixtureOptions = {}) {
   const executable = path.join(root, 'agy-1-5-8.exe');
-  await fs.writeFile(executable, 'ACP_WARM_SOURCE');
+  await fs.writeFile(executable, 'ACP_WARM_SOURCE', { mode: 0o755 });
   const source = path.join(root, 'selected/.gemini');
   await fs.mkdir(path.join(source, 'antigravity-cli'), { recursive: true });
   await fs.writeFile(path.join(source, 'oauth_creds.json'), 'SYNTHETIC_AUTH');
@@ -755,7 +755,7 @@ describe('AntigravityAcpHostPool warm host multiplexing and 3-lock MCP isolation
 
   it('caps self-heal at 1 cold rebuild and never loops when the rebuilt warm host also fails assertCurrent', async () => {
     const executable = path.join(root, 'agy-loop-guard.exe');
-    await fs.writeFile(executable, 'ACP_LOOP_GUARD');
+    await fs.writeFile(executable, 'ACP_LOOP_GUARD', { mode: 0o755 });
     const profilesDir = path.join(root, 'profiles-loop-guard');
     let bootCount = 0;
     let triggerBoot1Stale = false;

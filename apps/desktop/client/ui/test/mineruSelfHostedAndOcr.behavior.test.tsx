@@ -436,19 +436,25 @@ describe('MinerU self_hosted mode panel, three-state token, and /v1/health probe
     // Save updated URL
     const saveBtn = screen.getByRole('button', { name: tEn('researchSettings.save') });
     fireEvent.click(saveBtn);
-    await waitFor(() => {
-      expect(saveBtn).toBeEnabled();
-      expect(screen.getByTestId('mineru-self-hosted-test-btn')).toBeEnabled();
-    });
+    await waitFor(
+      () => {
+        expect(load).toHaveBeenCalledTimes(2);
+        expect(saveBtn).toBeEnabled();
+        expect(screen.getByTestId('mineru-self-hosted-test-btn')).toBeEnabled();
+      },
+      { timeout: 5_000 },
+    );
 
     // Run fast probe #2 -> succeeds
     probe.mockResolvedValueOnce({ ok: true, kind: 'mineru' });
     fireEvent.click(screen.getByTestId('mineru-self-hosted-test-btn'));
-    await waitFor(() =>
-      expect(screen.getByTestId('mineru-self-hosted-probe-result')).toHaveAttribute(
-        'data-status',
-        'ok',
-      ),
+    await waitFor(
+      () =>
+        expect(screen.getByTestId('mineru-self-hosted-probe-result')).toHaveAttribute(
+          'data-status',
+          'ok',
+        ),
+      { timeout: 5_000 },
     );
 
     // Late arrival of stale probe #1 error MUST NOT clobber probe #2 ok result

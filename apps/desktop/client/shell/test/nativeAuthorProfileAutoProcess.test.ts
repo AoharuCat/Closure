@@ -174,6 +174,8 @@ describe('profile auto process boundary', () => {
         for (const file of [
           join(root, 'home', '.closure', 'author_profile.md'),
           join(root, 'home', '.closure', 'data', 'projects.db'),
+          join(root, 'appdata', 'closure', 'author_profile.md'),
+          join(root, 'localappdata', 'closure', 'data', 'projects.db'),
           ...['pi-durable.sqlite', 'pi-durable.sqlite-wal', 'pi-durable.sqlite-shm'].map((name) =>
             join(project, '.closure', 'runtime', name),
           ),

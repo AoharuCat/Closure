@@ -8,7 +8,7 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import { rmBestEffort } from './rmBestEffort';
 import { INSTALLED_ELECTRON_RUNTIME } from './helpers/installedElectronRuntime';
 
@@ -145,6 +145,7 @@ import {
 import { createGatewayModels } from '../main/runtime/piDurable/modelsGateway';
 import { handleToolExecute } from '../main/ipc/toolExecution';
 import { allowPath } from '../main/ipc/pathGuard';
+import { resolveClosureConfigDir } from '../main/bootstrap/closureUserDirs';
 import { closeDb } from '../main/db';
 import { ensureProject } from '../main/db/projectRepository';
 import {
@@ -152,6 +153,7 @@ import {
   authorProfileUpdateHandler,
   getAuthorProfilePath,
 } from '../main/ipc/toolHandlers/authorProfileHandlers';
+export { getAuthorProfilePath };
 import { captureNativeAuthorOperation } from '../main/runtime/piDurable/nativeOperation';
 import { captureNativeOrdinarySource } from '../main/runtime/piDurable/nativeOrdinarySource';
 import { resolveProjectWorkIdentity } from '../main/fs/sourceObserver';
@@ -230,7 +232,9 @@ beforeEach(() => {
     markOwnedHome(homedir());
   }
   requirePrivateHome();
-  _setAuthorProfilePathForTest(join(homedir(), '.closure', 'author_profile.md'));
+  _setAuthorProfilePathForTest(
+    join(resolveClosureConfigDir({ homedir: homedir() }), 'author_profile.md'),
+  );
 });
 afterEach(async () => {
   for (const host of profileHosts.values()) await host.close();
@@ -257,7 +261,7 @@ export async function profileFixture(
   const project =
     options.project ?? realpathSync.native(mkdtempSync(join(tmpdir(), 'native-profile-project-')));
   if (options.initialProfile !== undefined) {
-    mkdirSync(join(homedir(), '.closure'), { recursive: true });
+    mkdirSync(dirname(getAuthorProfilePath()), { recursive: true });
     writeFileSync(getAuthorProfilePath(), options.initialProfile);
   }
   if (options.seed !== false) {

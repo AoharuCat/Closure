@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { homedir, tmpdir } from 'node:os';
+import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { spawn } from 'node:child_process';
 import {
+  getAuthorProfilePath,
   profileFixture,
   profileBudgetFacts,
   profileDb,
@@ -32,7 +33,7 @@ describe.skipIf(!phase)('private native profile process phase', () => {
                   marker: 'after-profile-append-before-settle',
                   pid: process.pid,
                   versions: process.versions,
-                  profile: readFileSync(join(homedir(), '.closure', 'author_profile.md'), 'utf8'),
+                  profile: readFileSync(getAuthorProfilePath(), 'utf8'),
                   budget: profileBudgetFacts(project),
                 }),
               );
@@ -121,10 +122,16 @@ describe.skipIf(!!phase)('native profile fresh-process recovery', () => {
       const run = async (mode: string, member: string, crash = false) => {
         const environmentRoot = join(root, mode);
         mkdirSync(environmentRoot, { recursive: true });
+        const sharedXdgConfig = join(sharedHome, '.config');
+        const sharedXdgData = join(sharedHome, '.local', 'share');
+        mkdirSync(sharedXdgConfig, { recursive: true });
+        mkdirSync(sharedXdgData, { recursive: true });
         const environment: NodeJS.ProcessEnv = {
           ...process.env,
           HOME: sharedHome,
           USERPROFILE: sharedHome,
+          XDG_CONFIG_HOME: sharedXdgConfig,
+          XDG_DATA_HOME: sharedXdgData,
           NATIVE_PROFILE_CHILD_PHASE: mode,
           NATIVE_PROFILE_CHILD_PROJECT: member,
           NATIVE_PROFILE_CHILD_OUTPUT: join(root, mode + '.json'),
@@ -170,6 +177,11 @@ describe.skipIf(!!phase)('native profile fresh-process recovery', () => {
         ).finally(() => clearTimeout(timer));
         writeFileSync(join(root, mode + '.stdout.log'), stdout);
         writeFileSync(join(root, mode + '.stderr.log'), stderr);
+        if (!existsSync(environment.NATIVE_PROFILE_CHILD_OUTPUT!)) {
+          throw new Error(
+            `child phase ${mode} exited (${JSON.stringify(exit)}) without output file:\n${stderr}\n${stdout}`,
+          );
+        }
         const raw = JSON.parse(readFileSync(environment.NATIVE_PROFILE_CHILD_OUTPUT!, 'utf8'));
         receipts.push({
           mode,

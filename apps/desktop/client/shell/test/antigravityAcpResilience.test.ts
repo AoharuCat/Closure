@@ -316,7 +316,7 @@ describe('AGY ACP adapter draft retry, tool red line & thought downgrade', () =>
     adapterDeps?: Partial<ad.AntigravityAcpAdapterOptions>;
   }) {
     const executable = path.join(root, `agy-${Math.random().toString(36).slice(2)}.exe`);
-    await fs.writeFile(executable, 'FAKE');
+    await fs.writeFile(executable, 'FAKE', { mode: 0o755 });
     const registry = createAgyBridgeRegistry();
     registries.push(registry);
     let seq = 0;
