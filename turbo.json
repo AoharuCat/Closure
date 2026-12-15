@@ -20,6 +20,13 @@
     },
     "test": {
       "dependsOn": ["^build"],
+      "passThroughEnv": [
+        "CI",
+        "DISPLAY",
+        "XAUTHORITY",
+        "SHELL_TEST_MAX_WORKERS",
+        "VITEST_MAX_WORKERS"
+      ],
       "outputs": []
     },
     "lint": {

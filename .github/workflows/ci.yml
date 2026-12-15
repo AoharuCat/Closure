@@ -66,12 +66,18 @@ jobs:
 
       - name: Test
         if: matrix.os != 'ubuntu-latest'
-        run: pnpm test
+        env:
+          SHELL_TEST_MAX_WORKERS: ${{ matrix.os == 'macos-latest' && '4' || '' }}
+        timeout-minutes: 45
+        run: pnpm test -- --log-order=stream
 
       - name: Test (xvfb)
         if: matrix.os == 'ubuntu-latest'
         shell: bash
-        run: xvfb-run -a --server-args="-screen 0 1280x800x24" pnpm test
+        env:
+          SHELL_TEST_MAX_WORKERS: "4"
+        timeout-minutes: 45
+        run: xvfb-run -a --server-args="-screen 0 1280x800x24" pnpm test -- --log-order=stream
 
       # ── 启动冒烟（三平台各一次；R8 / design D4）───────────────────────────
       # better-sqlite3 13+ 使用 ABI 稳定的 N-API v9 预编译制品，Node（vitest）与
