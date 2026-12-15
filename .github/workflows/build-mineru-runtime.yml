@@ -475,6 +475,7 @@ jobs:
           target_commitish: ${{ github.sha }}
           draft: false
           prerelease: false
+          make_latest: false
           files: runtime-release-staging/*
           body: |
             Self-contained calibrated Python ${{ env.PYTHON_VERSION }} + MinerU ${{ env.MINERU_VERSION }} CPU ONNX runtime (`.tar.gz` streaming archive; official ONNX weights are fetched directly from Hugging Face `${{ env.MINERU_WEIGHTS_REPO }}@${{ env.MINERU_WEIGHTS_REVISION }}` at install time).

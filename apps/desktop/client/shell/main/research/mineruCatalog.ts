@@ -134,11 +134,11 @@ export const MINERU_RUNTIME_MATRIX: readonly MineruRuntimeMatrixEntry[] = Object
     parserVersion: MINERU_LOCAL_VERSION,
     url: 'https://github.com/AoharuCat/Closure/releases/download/runtime-mineru-4.4.6/mineru-4.4.6-runtime-win32-x64-cpu.tar.gz',
     // @mineru-calibration:win32-x64-cpu:start
-    expectedBytes: null,
-    expectedSha256: null,
-    calibratedTiers: [],
-    calibrationId: null,
-    checksumCalibrated: false,
+    expectedBytes: 248120922,
+    expectedSha256: '61b4170f44b914752ff47f44b35eb21ee9219297ed5a8359afa68ac18c4a620d',
+    calibratedTiers: ['flash', 'basic'],
+    calibrationId: 'sha256:8c87b2ad00b7ea4b2358ca58189425968855429ee615bccad7af07fa8dbe6bc6',
+    checksumCalibrated: true,
     // @mineru-calibration:win32-x64-cpu:end
   },
   {

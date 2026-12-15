@@ -225,21 +225,46 @@ describe('MinerU 4.4.6 protocol, dual-root detection, and config V2', () => {
 });
 
 describe('MinerU catalog, unified in-app downloader, and IPC security surface', () => {
-  it('ships all 15 real HF ONNX weights and fails closed on uncalibrated download', async () => {
+  it('ships all 15 real HF ONNX weights, calibrated win32 runtime, and fails closed on uncalibrated download', async () => {
     expect(MINERU_ONNX_WEIGHTS_FILES).toHaveLength(15);
     for (const file of MINERU_ONNX_WEIGHTS_FILES) {
       expect(file.sha256).toMatch(/^[a-f0-9]{64}$/);
       expect(file.size).toBeGreaterThan(0);
     }
     const winTarget = resolveMineruRuntimeTarget('win32', 'x64', MINERU_RUNTIME_MATRIX);
-    expect(winTarget?.checksumCalibrated).toBe(false);
-    expect(winTarget?.expectedSha256).toBeNull();
+    expect(winTarget?.checksumCalibrated).toBe(true);
+    expect(winTarget?.expectedSha256).toMatch(/^[a-f0-9]{64}$/);
+    expect(winTarget?.expectedBytes).toBeGreaterThan(0);
+    expect(winTarget?.calibrationId).toMatch(/^sha256:[a-f0-9]{64}$/);
+    expect(winTarget?.calibratedTiers).toContain('basic');
 
     const userDataRoot = makeTempDir('closure-mineru-dl-');
+    const calibratedDownloader = new MineruResourceDownloader({
+      userDataRoot,
+      platform: 'win32',
+      arch: 'x64',
+    });
+    const calibratedStatus = await calibratedDownloader.getStatus();
+    expect(calibratedStatus.canDownload).toBe(true);
+    expect(calibratedStatus.canImportArchive).toBe(true);
+
+    const uncalibratedMatrix = MINERU_RUNTIME_MATRIX.map((entry) =>
+      entry.targetId === 'win32-x64-cpu'
+        ? {
+            ...entry,
+            expectedBytes: null,
+            expectedSha256: null,
+            calibratedTiers: [] as const,
+            calibrationId: null,
+            checksumCalibrated: false,
+          }
+        : entry,
+    );
     const downloader = new MineruResourceDownloader({
       userDataRoot,
       platform: 'win32',
       arch: 'x64',
+      matrix: uncalibratedMatrix,
     });
     const status = await downloader.download();
     expect(status.state).toBe('error');

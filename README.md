@@ -10,7 +10,7 @@
 
 [English](README.en.md)
 
-[![Version](https://img.shields.io/badge/version-v0.5.0-2ea44f.svg)](https://github.com/AoharuCat/Closure/releases/latest)
+[![Version](https://img.shields.io/badge/version-v0.5.1-2ea44f.svg)](https://github.com/AoharuCat/Closure/releases/latest)
 [![License](https://img.shields.io/badge/license-AGPL--3.0--or--later-blue.svg)](LICENSE)
 [![Fork](https://img.shields.io/badge/forked%20from-OrisonSpace-orange.svg)](https://github.com/LumenStorm/OrisonSpace)
 ![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20(Exp)%20%7C%20Linux%20(Exp)-lightgrey.svg)
