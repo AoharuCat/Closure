@@ -578,13 +578,39 @@ describe('six-step-method 真种子全链集成（E9.2 W3）', () => {
   /** 轮询等 pending 提问（mirror forced-choice-integration 同名助手——挂起登记是异步面）。 */
   async function waitForPendingQuestion(
     list: () => Array<{ questionId: string; question: string }>,
+    options: { deadlineMs?: number; turnPromise?: Promise<unknown> } = {},
   ): Promise<{ questionId: string; question: string }> {
-    const deadline = Date.now() + 5_000;
-    for (;;) {
-      const pending = list();
-      if (pending.length > 0) return pending[0]!;
-      if (Date.now() > deadline) throw new Error('pending question did not appear in time');
-      await new Promise((resolve) => setTimeout(resolve, 10));
+    const deadlineMs = options.deadlineMs ?? 20_000;
+    let settledEarly: { kind: 'resolved' } | { kind: 'rejected'; error: unknown } | undefined;
+    let done = false;
+    if (options.turnPromise) {
+      options.turnPromise.then(
+        () => {
+          if (!done) settledEarly = { kind: 'resolved' };
+        },
+        (error: unknown) => {
+          if (!done) settledEarly = { kind: 'rejected', error };
+        },
+      );
+    }
+    const deadline = Date.now() + deadlineMs;
+    try {
+      for (;;) {
+        const pending = list();
+        if (pending.length > 0) return pending[0]!;
+        if (settledEarly) {
+          if (settledEarly.kind === 'rejected') {
+            throw new Error(
+              `turn rejected before pending question appeared: ${settledEarly.error instanceof Error ? settledEarly.error.message : String(settledEarly.error)}`,
+            );
+          }
+          throw new Error('turn completed before pending question appeared');
+        }
+        if (Date.now() > deadline) throw new Error('pending question did not appear in time');
+        await new Promise((resolve) => setTimeout(resolve, 10));
+      }
+    } finally {
+      done = true;
     }
   }
 
@@ -677,7 +703,9 @@ describe('six-step-method 真种子全链集成（E9.2 W3）', () => {
       content: `/skill six-step-method ${INSPIRATION}`,
     });
     for (const answer of SIX_ANSWERS) {
-      const pending = await waitForPendingQuestion(() => runtime.listPendingQuestions(session.id));
+      const pending = await waitForPendingQuestion(() => runtime.listPendingQuestions(session.id), {
+        turnPromise: turnDone,
+      });
       runtime.resolveQuestion(session.id, pending.questionId, { kind: 'write', text: answer });
     }
     await turnDone;

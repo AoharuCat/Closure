@@ -145,6 +145,7 @@ export function AppConfirmDialog({ modalId = 'app-confirm-dialog' }: { modalId?:
       priority="confirm"
       layer="confirm"
       modalType="alert"
+      className="closure-confirm-dialog"
       showCloseButton={false}
       closeOnBackdropClick={false}
       footer={
