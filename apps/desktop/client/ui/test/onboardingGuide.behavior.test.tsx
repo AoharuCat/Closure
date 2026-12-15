@@ -420,8 +420,12 @@ describe('Compact Onboarding v3 centered modal (full 4-step & one-time whats-new
       });
 
       const dialog = await screen.findByRole('dialog', { name: 'Setup Guide · 1/4' });
-      expect(dialog).not.toHaveAttribute('aria-hidden', 'true');
-      expect(background.closest('[aria-hidden="true"]')).not.toBeNull();
+      // CommandPalette synchronously clears its own background aria-hidden on unmount before
+      // GuideHub opens; wait for GuideHub's own Tabster modalizer (250ms) to hide the background.
+      await waitFor(() => {
+        expect(dialog).not.toHaveAttribute('aria-hidden', 'true');
+        expect(background.closest('[aria-hidden="true"]')).not.toBeNull();
+      });
     } finally {
       bodyRect.mockRestore();
       offsetParent.mockRestore();
