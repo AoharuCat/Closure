@@ -85,6 +85,54 @@ const DIALOG_CHILD_FOCUS_SELECTOR = [
   '[tabindex]:not([tabindex="-1"]):not([disabled]):not([data-tabster-dummy])',
 ].join(', ');
 
+interface TabsterModalizerPart {
+  dispose?: () => void;
+}
+interface TabsterStorageEntry {
+  tabster?: {
+    modalizer?: TabsterModalizerPart;
+  };
+}
+interface TabsterModalizerApi {
+  _hiddenUpdateTimer?: number;
+  _hiddenUpdate?: () => void;
+}
+interface TabsterCoreLike {
+  _win?: Window;
+  storageEntry?: (element: HTMLElement) => TabsterStorageEntry | undefined;
+  modalizer?: TabsterModalizerApi;
+}
+
+/**
+ * Synchronously disposes an unmounting DialogSurface's Tabster modalizer and flushes
+ * Tabster's `_hiddenUpdate()` instead of leaving background content (or a lower
+ * stacked modal) stamped with `aria-hidden="true"` for Tabster's 250ms debounce window.
+ * Keeps Tabster's internal `_aug` / `_augMap` / `_activationHistory` 100% in sync and
+ * preserves `aria-hidden="true"` on the background while any modal remains open.
+ */
+function flushTabsterModalizerOnDialogUnmount(surface: HTMLDivElement | null): void {
+  if (typeof window === 'undefined' || !surface || surface.isConnected) return;
+  const tabsterCore = (window as unknown as { __tabsterInstance?: TabsterCoreLike })
+    .__tabsterInstance;
+  const modalizerApi = tabsterCore?.modalizer;
+  if (!tabsterCore?._win || !modalizerApi) return;
+
+  const entry = tabsterCore.storageEntry?.(surface);
+  const part = entry?.tabster?.modalizer;
+  if (part) {
+    part.dispose?.();
+    if (entry?.tabster) {
+      delete entry.tabster.modalizer;
+    }
+  }
+
+  if (typeof modalizerApi._hiddenUpdateTimer !== 'undefined') {
+    window.clearTimeout(modalizerApi._hiddenUpdateTimer);
+    delete modalizerApi._hiddenUpdateTimer;
+  }
+  modalizerApi._hiddenUpdate?.();
+}
+
 function withOverlayBoundaryPadding<
   T extends MenuProps['positioning'] | PopoverProps['positioning'],
 >(positioning: T): T {
@@ -110,9 +158,13 @@ export const DialogSurface = forwardRef<HTMLDivElement, SurfaceProps>(function D
 ) {
   const styles = useStyles();
   const surfaceRef = useRef<HTMLDivElement | null>(null);
+  const lastSurfaceRef = useRef<HTMLDivElement | null>(null);
   const setSurfaceRef = useCallback(
     (node: HTMLDivElement | null) => {
       surfaceRef.current = node;
+      if (node) {
+        lastSurfaceRef.current = node;
+      }
       if (typeof ref === 'function') {
         ref(node);
       } else if (ref) {
@@ -139,6 +191,11 @@ export const DialogSurface = forwardRef<HTMLDivElement, SurfaceProps>(function D
     });
     return () => {
       cancelled = true;
+      const surface = lastSurfaceRef.current;
+      if (surface && !surface.isConnected) {
+        lastSurfaceRef.current = null;
+        flushTabsterModalizerOnDialogUnmount(surface);
+      }
     };
   }, []);
 

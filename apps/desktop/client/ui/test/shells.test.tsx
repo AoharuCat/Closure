@@ -362,6 +362,35 @@ describe('W4A Unified Shells', () => {
       fireEvent.click(within(dialog2).getByRole('button', { name: 'Confirm 2' }));
       await expect(second).resolves.toBe(true);
     });
+
+    it('restores background accessibility synchronously (0ms) on AppDialog close while keeping background aria-hidden while open', async () => {
+      function Harness({ open }: { open: boolean }) {
+        return wrap(
+          <>
+            <button type="button">Background Action</button>
+            <AppDialog open={open} onClose={vi.fn()} title="Transient Modal" modalId="bg-restore">
+              <button type="button">Dialog Action</button>
+            </AppDialog>
+          </>,
+        );
+      }
+
+      const { rerender } = render(<Harness open />);
+      await screen.findByRole('dialog');
+
+      // Cross Tabster's 250ms `_hiddenUpdateTimer` so Tabster actually marks the background aria-hidden="true".
+      await new Promise((resolve) => setTimeout(resolve, 320));
+      expect(screen.queryByRole('button', { name: 'Background Action' })).toBeNull();
+      const hiddenAncestor = document.querySelector('[aria-hidden="true"]');
+      expect(hiddenAncestor).not.toBeNull();
+
+      // Close the last modal: background must become synchronously accessible at 0ms without waiting 250ms.
+      act(() => {
+        rerender(<Harness open={false} />);
+      });
+      expect(screen.getByRole('button', { name: 'Background Action' })).toBeTruthy();
+      expect(document.querySelector('body > div[aria-hidden="true"]')).toBeNull();
+    });
   });
 
   describe('<Toast> + showAppToast()', () => {
