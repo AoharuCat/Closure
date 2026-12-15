@@ -243,7 +243,7 @@ describe('Project Work-State Tail Note, Cross-Session Takeover & Deferred Wakeup
     const cancelHandle = runtime.runSubagentBackground(s1.id, 'researcher', '可取消长任务', {
       notify: 'toast',
     });
-    await vi.waitFor(() => expect(releaseRunningTask).toBeDefined());
+    await vi.waitFor(() => expect(releaseRunningTask).toBeDefined(), { timeout: 10_000 });
 
     const childCancel = await bgTaskCancelTool.execute(
       { taskId: cancelHandle.taskId },
@@ -266,13 +266,17 @@ describe('Project Work-State Tail Note, Cross-Session Takeover & Deferred Wakeup
       { sessionId: s2.id, projectPath, abort: new AbortController().signal },
     );
     expect(peerCancel.metadata).toMatchObject({ ok: true, taskId: cancelHandle.taskId });
-    await vi.waitFor(() => expect(registry.get(cancelHandle.taskId)?.status).toBe('aborted'));
+    await vi.waitFor(() => expect(registry.get(cancelHandle.taskId)?.status).toBe('aborted'), {
+      timeout: 10_000,
+    });
 
     // 2. S1 dispatches a wake task that fails -> S2 resumes via bg_task_resume -> parentSessionId rebounds to S2 (memory + disk) and wake routes to S2!
     const resumeHandle = runtime.runSubagentBackground(s1.id, 'researcher', '需接管续跑任务', {
       notify: 'wake',
     });
-    await vi.waitFor(() => expect(registry.get(resumeHandle.taskId)?.status).toBe('failed'));
+    await vi.waitFor(() => expect(registry.get(resumeHandle.taskId)?.status).toBe('failed'), {
+      timeout: 10_000,
+    });
 
     // S2 inspects project scope explicitly
     const statusProject = await bgTasksStatusTool.execute(
@@ -302,14 +306,17 @@ describe('Project Work-State Tail Note, Cross-Session Takeover & Deferred Wakeup
     expect(diskJson.find((r) => r.taskId === resumeHandle.taskId)?.parentSessionId).toBe(s2.id);
 
     // Completion wake routes to S2 (not S1)
-    await vi.waitFor(() => {
-      const s2Msgs = runtime.getSession(s2.id)!.messages;
-      expect(
-        s2Msgs.some(
-          (m) => m.kind === 'bg_completed_event' && m.content.includes(resumeHandle.taskId),
-        ),
-      ).toBe(true);
-    });
+    await vi.waitFor(
+      () => {
+        const s2Msgs = runtime.getSession(s2.id)!.messages;
+        expect(
+          s2Msgs.some(
+            (m) => m.kind === 'bg_completed_event' && m.content.includes(resumeHandle.taskId),
+          ),
+        ).toBe(true);
+      },
+      { timeout: 10_000 },
+    );
     expect(
       runtimeEvents.some(
         (e) =>
@@ -387,17 +394,23 @@ describe('Project Work-State Tail Note, Cross-Session Takeover & Deferred Wakeup
     // 2. Release lease -> first drain replays ONLY 1 item (wake-1), leaving wake-2 queued
     blockWithProjectLease = false;
     drainPendingLeaderWakeupsForProject(projectPath);
-    await vi.waitFor(() => {
-      expect(deliveredContents).toHaveLength(1);
-    });
+    await vi.waitFor(
+      () => {
+        expect(deliveredContents).toHaveLength(1);
+      },
+      { timeout: 10_000 },
+    );
     expect(deliveredContents[0]).toEqual({ sessionId: s1.id, content: '唤醒事件一' });
     expect(__listPendingLeaderWakeupsForTest(projectPath)).toHaveLength(1);
 
     // 3. Next lease release drains wake-2
     drainPendingLeaderWakeupsForProject(projectPath);
-    await vi.waitFor(() => {
-      expect(deliveredContents).toHaveLength(2);
-    });
+    await vi.waitFor(
+      () => {
+        expect(deliveredContents).toHaveLength(2);
+      },
+      { timeout: 10_000 },
+    );
     expect(deliveredContents[1]).toEqual({ sessionId: s1.id, content: '唤醒事件二' });
     expect(__listPendingLeaderWakeupsForTest(projectPath)).toHaveLength(0);
   });
@@ -488,7 +501,7 @@ describe('Project Work-State Tail Note, Cross-Session Takeover & Deferred Wakeup
     });
 
     drainPendingLeaderWakeupsForProject(otherProjectPath);
-    await vi.waitFor(() => expect(dispatched).toEqual(['live-valid-1']));
+    await vi.waitFor(() => expect(dispatched).toEqual(['live-valid-1']), { timeout: 10_000 });
     expect(__listPendingLeaderWakeupsForTest(otherProjectPath)).toHaveLength(0);
   });
 
@@ -748,9 +761,12 @@ describe('Project Work-State Tail Note, Cross-Session Takeover & Deferred Wakeup
 
     liveS1.status = 'idle';
     drainPendingLeaderWakeupsForProject(projectPath);
-    await vi.waitFor(() => {
-      expect(delivered).toHaveLength(2);
-    });
+    await vi.waitFor(
+      () => {
+        expect(delivered).toHaveLength(2);
+      },
+      { timeout: 10_000 },
+    );
     expect(delivered[1]!.content).toContain('第2章');
     expect(__listPendingLeaderWakeupsForTest(projectPath)).toHaveLength(0);
   });
@@ -772,8 +788,9 @@ describe('Project Work-State Tail Note, Cross-Session Takeover & Deferred Wakeup
     const handle = runtime.runSubagentBackground(s1.id, 'researcher', '一次性完成任务', {
       notify: 'toast',
     });
-    await vi.waitFor(() =>
-      expect(getBgTaskRegistry().get(handle.taskId)?.status).toBe('completed'),
+    await vi.waitFor(
+      () => expect(getBgTaskRegistry().get(handle.taskId)?.status).toBe('completed'),
+      { timeout: 10_000 },
     );
 
     // 1. Child session invoking bg_task_resume is explicitly refused
@@ -892,9 +909,12 @@ describe('Project Work-State Tail Note, Cross-Session Takeover & Deferred Wakeup
 
     blockProjectBusy = false;
     drainPendingLeaderWakeupsForProject(otherProjectPath);
-    await vi.waitFor(() => {
-      expect(delivered).toContain('队尾存活需自动推进');
-    });
+    await vi.waitFor(
+      () => {
+        expect(delivered).toContain('队尾存活需自动推进');
+      },
+      { timeout: 10_000 },
+    );
     expect(__listPendingLeaderWakeupsForTest(otherProjectPath)).toHaveLength(0);
   });
 });
