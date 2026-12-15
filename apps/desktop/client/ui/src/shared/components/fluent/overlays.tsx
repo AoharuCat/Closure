@@ -1,4 +1,4 @@
-import { forwardRef, type HTMLAttributes } from 'react';
+import { forwardRef, useCallback, useEffect, useRef, type HTMLAttributes } from 'react';
 import {
   Badge as FluentBadge,
   Button,
@@ -76,6 +76,14 @@ const useStyles = makeStyles({
  */
 const ACRYLIC_CLASS = 'closure-acrylic';
 const OVERLAY_SURFACE_CLASS = 'closure-overlay-surface';
+const DIALOG_CHILD_FOCUS_SELECTOR = [
+  'button:not([disabled])',
+  'input:not([disabled]):not([type="hidden"])',
+  'select:not([disabled])',
+  'textarea:not([disabled])',
+  'a[href]',
+  '[tabindex]:not([tabindex="-1"]):not([disabled]):not([data-tabster-dummy])',
+].join(', ');
 
 function withOverlayBoundaryPadding<
   T extends MenuProps['positioning'] | PopoverProps['positioning'],
@@ -101,6 +109,39 @@ export const DialogSurface = forwardRef<HTMLDivElement, SurfaceProps>(function D
   ref,
 ) {
   const styles = useStyles();
+  const surfaceRef = useRef<HTMLDivElement | null>(null);
+  const setSurfaceRef = useCallback(
+    (node: HTMLDivElement | null) => {
+      surfaceRef.current = node;
+      if (typeof ref === 'function') {
+        ref(node);
+      } else if (ref) {
+        ref.current = node;
+      }
+    },
+    [ref],
+  );
+
+  // When Fluent's `useFocusFirstElement` falls back to focusing the DialogSurface
+  // container itself (e.g. zero-rect layout frame / jsdom), Tabster's `createModalizer`
+  // skips activating this modalizer because `element !== focusedElement` is false —
+  // leaving `activeId` unset or stuck on another modalizer so its 250ms `_hiddenUpdate`
+  // timer stamps `aria-hidden="true"` onto this open dialog. Focusing a descendant
+  // control activates this modalizer cleanly; when Fluent already focused a child
+  // (`activeElement !== surface`), this microtask is a no-op.
+  useEffect(() => {
+    let cancelled = false;
+    queueMicrotask(() => {
+      if (cancelled || typeof document === 'undefined') return;
+      const surface = surfaceRef.current;
+      if (!surface || !surface.isConnected || document.activeElement !== surface) return;
+      surface.querySelector<HTMLElement>(DIALOG_CHILD_FOCUS_SELECTOR)?.focus();
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
   const portalClass =
     layer === 'announcement'
       ? styles.announcementPortal
@@ -128,7 +169,7 @@ export const DialogSurface = forwardRef<HTMLDivElement, SurfaceProps>(function D
   return (
     <FluentDialogSurface
       {...props}
-      ref={ref}
+      ref={setSurfaceRef}
       mountNode={{ className: portalClass }}
       className={mergeClasses(dialogClass, className)}
       backdrop={

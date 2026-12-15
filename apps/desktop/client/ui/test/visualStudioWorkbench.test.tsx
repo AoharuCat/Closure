@@ -749,7 +749,9 @@ describe('Wave 9B.3 Native Fluent v9 Visual Studio Workbench', () => {
     );
 
     // Submode 5: Publish & Derivative Bundler (passes real project cover bindings to preflight & high-contrast pass pill)
-    fireEvent.click(screen.getByRole('tab', { name: t('imageStudio.workbench.submode.publish') }));
+    fireEvent.click(
+      await screen.findByRole('tab', { name: t('imageStudio.workbench.submode.publish') }),
+    );
     expect(screen.getByTestId('vs-publish-bundle-workspace')).toBeVisible();
     expect(useAppStore.getState().visualActiveStudioTab).toBe('publish');
     fireEvent.click(screen.getByTestId('vs-export-preflight-btn'));

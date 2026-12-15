@@ -57,8 +57,21 @@ jobs:
       - name: Build offline visual dictionary
         run: node scripts/build-visual-dictionary.mjs --offline-only
 
+      - name: Install Linux display and keychain packages (xvfb, libsecret, dbus)
+        if: matrix.os == 'ubuntu-latest'
+        shell: bash
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends xvfb libsecret-1-0 dbus-x11
+
       - name: Test
+        if: matrix.os != 'ubuntu-latest'
         run: pnpm test
+
+      - name: Test (xvfb)
+        if: matrix.os == 'ubuntu-latest'
+        shell: bash
+        run: xvfb-run -a --server-args="-screen 0 1280x800x24" pnpm test
 
       # ── 启动冒烟（三平台各一次；R8 / design D4）───────────────────────────
       # better-sqlite3 13+ 使用 ABI 稳定的 N-API v9 预编译制品，Node（vitest）与
@@ -87,8 +100,6 @@ jobs:
         if: matrix.os == 'ubuntu-latest'
         shell: bash
         run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends xvfb libsecret-1-0 dbus-x11
           cd apps/desktop/client/shell
           xvfb-run -a --server-args="-screen 0 1280x800x24" node scripts/ci-smoke.mjs
         timeout-minutes: 5

@@ -675,9 +675,9 @@ describe('Wave 11 Group 5: 删会话草案勾选二次确认弹窗 + 深度创�
       draftCount: 2,
       draftTitles: ['保留草案 A', '保留草案 B'],
     });
-    const row2 = screen
-      .getByRole('button', { name: /主线讨论/ })
-      .closest('.agent-history-item') as HTMLElement;
+    const row2 = (await screen.findByRole('button', { name: /主线讨论/ })).closest(
+      '.agent-history-item',
+    ) as HTMLElement;
     await userEvent.click(within(row2).getByTitle('删除对话'));
     await waitFor(() => {
       expect(screen.getByTestId('delete-session-drafts-section')).toBeTruthy();

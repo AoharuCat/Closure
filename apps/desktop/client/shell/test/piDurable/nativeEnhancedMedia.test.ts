@@ -40,9 +40,10 @@ vi.mock('electron', () => {
         delete env.ELECTRON_RUN_AS_NODE;
         env.CLOSURE_NATIVE_DECODE_PROFILE = path.join(root, 'decoder-profile');
         env.CLOSURE_NATIVE_DECODE_BYTES = bytes.toString('base64');
+        const linuxArgs = process.platform === 'linux' ? ['--no-sandbox', '--disable-gpu'] : [];
         const decoded = spawnSync(
           process.execPath,
-          [path.join(process.cwd(), 'test/piDurable/nativeEnhancedMediaDecode.cjs')],
+          [path.join(process.cwd(), 'test/piDurable/nativeEnhancedMediaDecode.cjs'), ...linuxArgs],
           { env, encoding: 'utf8', windowsHide: true, timeout: 30_000 },
         );
         if (decoded.error) throw decoded.error;

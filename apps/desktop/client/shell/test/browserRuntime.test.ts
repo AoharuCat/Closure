@@ -131,25 +131,32 @@ async function text(result: BrowserObservationResult) {
 }
 
 async function assertBackground(driver: OwnedChromium): Promise<number> {
-  const command = `Add-Type -TypeDefinition 'using System; using System.Runtime.InteropServices; public class ClosureBrowserQualification { [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow(); [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr h, out uint p); [DllImport("user32.dll")] public static extern int GetSystemMetrics(int n); }'; [uint32]$browserForegroundPid=0; [void][ClosureBrowserQualification]::GetWindowThreadProcessId([ClosureBrowserQualification]::GetForegroundWindow(),[ref]$browserForegroundPid); [pscustomobject]@{foregroundPid=$browserForegroundPid;left=[ClosureBrowserQualification]::GetSystemMetrics(76);top=[ClosureBrowserQualification]::GetSystemMetrics(77);width=[ClosureBrowserQualification]::GetSystemMetrics(78);height=[ClosureBrowserQualification]::GetSystemMetrics(79)} | ConvertTo-Json -Compress`;
-  const { stdout } = await promisify(execFile)(
-    'powershell.exe',
-    ['-NoProfile', '-NonInteractive', '-Command', command],
-    { windowsHide: true, timeout: 60000 },
-  );
-  const desktop = JSON.parse(stdout) as {
-    foregroundPid: number;
-    left: number;
-    top: number;
-    width: number;
-    height: number;
-  };
+  let desktop:
+    | { foregroundPid: number; left: number; top: number; width: number; height: number }
+    | undefined;
+  if (process.platform === 'win32') {
+    const command = `Add-Type -TypeDefinition 'using System; using System.Runtime.InteropServices; public class ClosureBrowserQualification { [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow(); [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr h, out uint p); [DllImport("user32.dll")] public static extern int GetSystemMetrics(int n); }'; [uint32]$browserForegroundPid=0; [void][ClosureBrowserQualification]::GetWindowThreadProcessId([ClosureBrowserQualification]::GetForegroundWindow(),[ref]$browserForegroundPid); [pscustomobject]@{foregroundPid=$browserForegroundPid;left=[ClosureBrowserQualification]::GetSystemMetrics(76);top=[ClosureBrowserQualification]::GetSystemMetrics(77);width=[ClosureBrowserQualification]::GetSystemMetrics(78);height=[ClosureBrowserQualification]::GetSystemMetrics(79)} | ConvertTo-Json -Compress`;
+    const { stdout } = await promisify(execFile)(
+      'powershell.exe',
+      ['-NoProfile', '-NonInteractive', '-Command', command],
+      { windowsHide: true, timeout: 60000 },
+    );
+    desktop = JSON.parse(stdout) as {
+      foregroundPid: number;
+      left: number;
+      top: number;
+      width: number;
+      height: number;
+    };
+  }
   const root = await driver.browser.newBrowserCDPSession();
   try {
     const processes = await root.send('SystemInfo.getProcessInfo');
-    expect(
-      processes.processInfo.some((process) => Number(process.id) === desktop.foregroundPid),
-    ).toBe(false);
+    if (desktop) {
+      expect(
+        processes.processInfo.some((process) => Number(process.id) === desktop!.foregroundPid),
+      ).toBe(false);
+    }
     const targets = await root.send('Target.getTargets');
     const pages = targets.targetInfos.filter((target) => target.type === 'page');
     expect(pages.length).toBeGreaterThan(0);
@@ -158,12 +165,14 @@ async function assertBackground(driver: OwnedChromium): Promise<number> {
         targetId: target.targetId,
       });
       expect(bounds.windowState).toBe('normal');
-      expect(
-        bounds.left! + bounds.width! <= desktop.left ||
-          bounds.top! + bounds.height! <= desktop.top ||
-          bounds.left! >= desktop.left + desktop.width ||
-          bounds.top! >= desktop.top + desktop.height,
-      ).toBe(true);
+      if (desktop) {
+        expect(
+          bounds.left! + bounds.width! <= desktop.left ||
+            bounds.top! + bounds.height! <= desktop.top ||
+            bounds.left! >= desktop.left + desktop.width ||
+            bounds.top! >= desktop.top + desktop.height,
+        ).toBe(true);
+      }
     }
     return Number(processes.processInfo.find((process) => process.type === 'browser')!.id);
   } finally {
@@ -321,17 +330,32 @@ it('real owned headed Chrome: original style, hover/click/double/type/scroll/fra
   await expect(waiting).rejects.toThrow();
   await runtime.stop(owner, id);
   expect(ownedDriver.browser.isConnected()).toBe(false);
-  const { stdout: processesAfterStop } = await promisify(execFile)(
-    'powershell.exe',
-    [
-      '-NoProfile',
-      '-NonInteractive',
-      '-Command',
-      `try { $ownedBrowserProcess=[System.Diagnostics.Process]::GetProcessById(${ownedPid}); $ownedBrowserProcess.HasExited; $ownedBrowserProcess.Dispose() } catch [System.ArgumentException] { 'True' }`,
-    ],
-    { windowsHide: true, timeout: 60000 },
-  );
-  expect(processesAfterStop.trim()).toBe('True');
+  if (process.platform === 'win32') {
+    const { stdout: processesAfterStop } = await promisify(execFile)(
+      'powershell.exe',
+      [
+        '-NoProfile',
+        '-NonInteractive',
+        '-Command',
+        `try { $ownedBrowserProcess=[System.Diagnostics.Process]::GetProcessById(${ownedPid}); $ownedBrowserProcess.HasExited; $ownedBrowserProcess.Dispose() } catch [System.ArgumentException] { 'True' }`,
+      ],
+      { windowsHide: true, timeout: 60000 },
+    );
+    expect(processesAfterStop.trim()).toBe('True');
+  } else {
+    const deadline = Date.now() + 5_000;
+    let exited = false;
+    while (Date.now() < deadline) {
+      try {
+        process.kill(ownedPid, 0);
+      } catch {
+        exited = true;
+        break;
+      }
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    }
+    expect(exited).toBe(true);
+  }
   expect(runtime.list(owner)[0]).toMatchObject({ state: 'paused', memoryState: 'lost' });
   const calls = fetch.mock.calls.length;
   await expect(

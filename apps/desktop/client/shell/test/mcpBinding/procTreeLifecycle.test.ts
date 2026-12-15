@@ -151,13 +151,21 @@ describe('MR-2 M2_BINDING E11 进程树（真实 Windows 进程表）', () => {
     const connected = await service.connectServer(SERVER);
     const directPid = connected.status.childPid;
     expect(typeof directPid).toBe('number');
-    // SDK spawn 的直系隐藏（win32 windowsHide 的可观测面）。
-    expect(await isWindowHidden(directPid!)).toBe(true);
+    // SDK spawn 的直系隐藏（win32 windowsHide 的可观测面；POSIX 无 MainWindowHandle 返回 undefined）。
+    if (process.platform === 'win32') {
+      expect(await isWindowHidden(directPid!)).toBe(true);
+    } else {
+      expect(await isWindowHidden(directPid!)).toBeUndefined();
+    }
 
     // 孙进程出现（parent 链可追溯时），验证其隐藏 + 心跳。
     const grand = await findGrandchild(directPid!, marker);
     expect(grand).toBeDefined();
-    expect(await isWindowHidden(grand!.pid)).toBe(true);
+    if (process.platform === 'win32') {
+      expect(await isWindowHidden(grand!.pid)).toBe(true);
+    } else {
+      expect(await isWindowHidden(grand!.pid)).toBeUndefined();
+    }
     expect(heartbeats(heartbeat)).toBeGreaterThan(0);
 
     // 正常调用面不受进程树影响（孙进程在场时 echo 照常 confirmed）。
@@ -235,7 +243,17 @@ describe('MR-2 M2_BINDING E11 进程树（真实 Windows 进程表）', () => {
     const connected = await service.connectServer(SERVER);
     const directPid = connected.status.childPid!;
     // 外部强杀直系（模拟 crash / 操作员处置）；/T 但 echo 角色无后代。
-    await execFileAsync('taskkill', ['/PID', String(directPid), '/T', '/F']).catch(() => undefined);
+    if (process.platform === 'win32') {
+      await execFileAsync('taskkill', ['/PID', String(directPid), '/T', '/F']).catch(
+        () => undefined,
+      );
+    } else {
+      try {
+        process.kill(directPid, 'SIGKILL');
+      } catch {
+        // already exited
+      }
+    }
     expect(await waitForPidExit(directPid, 10_000)).toBe(true);
     // disconnect 对已死直系：身份 not-found → 不扫不杀，正常返回（绝不裸 PID kill）。
     await expect(service.disconnectServer(SERVER, 'predead')).resolves.toBeUndefined();
