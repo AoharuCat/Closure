@@ -387,7 +387,7 @@ function maskIgnoreTermsInPlace(view: string, terms: readonly string[]): string 
   for (const term of terms) {
     if (term.length === 0 || !current.includes(term)) continue;
     const replacement = '。'.repeat(term.length);
-    current = current.split(term).join(replacement);
+    current = current.replaceAll(term, replacement);
   }
   return current;
 }
@@ -431,14 +431,14 @@ function countVisibleCodePoints(str: string): number {
   return count;
 }
 
-/** 单次紧循环同时统计码点长度与是否包含汉字（零正则开销）。 */
-function analyzeSegment(str: string): { cpLen: number; hasCjk: boolean } {
+/** 单次紧循环同时统计码点长度与是否包含汉字（位打包返回 `(cpLen << 1) | hasCjk`，零正则、零对象分配）。 */
+function analyzeSegmentPacked(str: string): number {
   let cpLen = 0;
-  let hasCjk = false;
+  let hasCjk = 0;
   for (let i = 0; i < str.length; i++) {
     const code = str.charCodeAt(i);
     if (code >= 0x4e00 && code <= 0x9fff) {
-      hasCjk = true;
+      hasCjk = 1;
     } else if (code >= 0xd800 && code <= 0xdbff && i + 1 < str.length) {
       const next = str.charCodeAt(i + 1);
       if (next >= 0xdc00 && next <= 0xdfff) {
@@ -447,7 +447,7 @@ function analyzeSegment(str: string): { cpLen: number; hasCjk: boolean } {
     }
     cpLen++;
   }
-  return { cpLen, hasCjk };
+  return (cpLen << 1) | hasCjk;
 }
 
 function isEligibleContentToken(
@@ -514,7 +514,9 @@ export function scanCrossChapterRepetitionRadar(
     offset: number,
     length: number,
     isCompound: boolean,
-    parts?: string[],
+    part1?: string,
+    part2?: string,
+    part3?: string,
   ): void {
     let acc = stats.get(term);
     if (!acc) {
@@ -523,7 +525,14 @@ export function scanCrossChapterRepetitionRadar(
         byChapter: new Array<number>(chapterCount).fill(0),
         currentOffsets: [],
         isCompound,
-        ...(parts ? { parts } : {}),
+        ...(part1 !== undefined && part2 !== undefined
+          ? {
+              parts:
+                part3 !== undefined
+                  ? [part1, part2, part3, part1 + part2, part2 + part3]
+                  : [part1, part2],
+            }
+          : {}),
       };
       stats.set(term, acc);
     }
@@ -544,118 +553,88 @@ export function scanCrossChapterRepetitionRadar(
 
     if (chapterIdx === 0) {
       currentNarrativeChars = visChars;
-      let prevPrevSeg: {
-        text: string;
-        index: number;
-        end: number;
-        cpLen: number;
-        hasCjk: boolean;
-      } | null = null;
-      let prevSeg: {
-        text: string;
-        index: number;
-        end: number;
-        cpLen: number;
-        hasCjk: boolean;
-      } | null = null;
+    } else if (stats.size === 0) {
+      continue;
+    }
 
-      for (const seg of ZH_WORD_SEGMENTER.segment(view)) {
-        if (!seg.isWordLike) {
-          prevPrevSeg = null;
-          prevSeg = null;
-          continue;
-        }
+    let prevPrev = { active: false, text: '', index: 0, end: 0, cpLen: 0, hasCjk: false };
+    let prev = { active: false, text: '', index: 0, end: 0, cpLen: 0, hasCjk: false };
 
-        const token = seg.segment;
-        const { cpLen, hasCjk } = analyzeSegment(token);
-        const start = seg.index;
-        const end = start + token.length;
+    for (const seg of ZH_WORD_SEGMENTER.segment(view)) {
+      if (!seg.isWordLike) {
+        prevPrev.active = false;
+        prev.active = false;
+        continue;
+      }
 
+      const token = seg.segment;
+      const packed = analyzeSegmentPacked(token);
+      const cpLen = packed >>> 1;
+      const hasCjk = (packed & 1) === 1;
+      const start = seg.index;
+      const end = start + token.length;
+
+      if (chapterIdx === 0) {
         if (isEligibleContentToken(token, cpLen, hasCjk, stopwords, ignoreSet)) {
           recordCurrentChapterHit(token, start, token.length, false);
         }
 
         // 捕获紧邻无间隔的 3~6 字双词固定搭配（如「瞳孔」+「微缩」→「瞳孔微缩」、「喉结」+「滚动」→「喉结滚动」）
         if (
-          prevSeg !== null &&
-          prevSeg.end === start &&
-          prevSeg.hasCjk &&
+          prev.active &&
+          prev.end === start &&
+          prev.hasCjk &&
           hasCjk &&
-          !COMPOUND_BOUNDARY_PARTICLES.has(prevSeg.text) &&
+          !COMPOUND_BOUNDARY_PARTICLES.has(prev.text) &&
           !COMPOUND_BOUNDARY_PARTICLES.has(token)
         ) {
-          const combinedLen = prevSeg.cpLen + cpLen;
+          const combinedLen = prev.cpLen + cpLen;
           if (combinedLen >= 3 && combinedLen <= 6) {
-            const compound = prevSeg.text + token;
+            const compound = prev.text + token;
             if (
               !stopwords.has(compound) &&
               !ignoreSet.has(compound) &&
               !PURE_NUMERAL_OR_ORDINAL.test(compound)
             ) {
-              recordCurrentChapterHit(compound, prevSeg.index, end - prevSeg.index, true, [
-                prevSeg.text,
+              recordCurrentChapterHit(
+                compound,
+                prev.index,
+                end - prev.index,
+                true,
+                prev.text,
                 token,
-              ]);
+              );
             }
           }
 
           // 捕获被 ICU 切成三段的四字成语/惯用语（如「微」+「不可」+「察」→「微不可察」）
           if (
-            prevPrevSeg !== null &&
-            prevPrevSeg.end === prevSeg.index &&
-            prevPrevSeg.hasCjk &&
-            !COMPOUND_BOUNDARY_PARTICLES.has(prevPrevSeg.text) &&
-            prevPrevSeg.cpLen + prevSeg.cpLen + cpLen === 4
+            prevPrev.active &&
+            prevPrev.end === prev.index &&
+            prevPrev.hasCjk &&
+            !COMPOUND_BOUNDARY_PARTICLES.has(prevPrev.text) &&
+            prevPrev.cpLen + combinedLen === 4
           ) {
-            const idiom4 = prevPrevSeg.text + prevSeg.text + token;
+            const idiom4 = prevPrev.text + prev.text + token;
             if (
               !stopwords.has(idiom4) &&
               !ignoreSet.has(idiom4) &&
               !PURE_NUMERAL_OR_ORDINAL.test(idiom4)
             ) {
-              recordCurrentChapterHit(idiom4, prevPrevSeg.index, end - prevPrevSeg.index, true, [
-                prevPrevSeg.text,
-                prevSeg.text,
+              recordCurrentChapterHit(
+                idiom4,
+                prevPrev.index,
+                end - prevPrev.index,
+                true,
+                prevPrev.text,
+                prev.text,
                 token,
-                prevPrevSeg.text + prevSeg.text,
-                prevSeg.text + token,
-              ]);
+              );
             }
           }
         }
-
-        prevPrevSeg = prevSeg;
-        prevSeg = { text: token, index: start, end, cpLen, hasCjk };
-      }
-    } else if (stats.size > 0) {
-      // 历史对比章快车道：仅追踪当前章已露头的候选词集，零新对象/数组分配与零正则开销
-      let prevPrevSeg: {
-        text: string;
-        index: number;
-        end: number;
-        cpLen: number;
-        hasCjk: boolean;
-      } | null = null;
-      let prevSeg: {
-        text: string;
-        index: number;
-        end: number;
-        cpLen: number;
-        hasCjk: boolean;
-      } | null = null;
-
-      for (const seg of ZH_WORD_SEGMENTER.segment(view)) {
-        if (!seg.isWordLike) {
-          prevPrevSeg = null;
-          prevSeg = null;
-          continue;
-        }
-
-        const token = seg.segment;
-        const { cpLen, hasCjk } = analyzeSegment(token);
-        const start = seg.index;
-        const end = start + token.length;
-
+      } else {
+        // 历史对比章快车道：仅追踪当前章已露头的候选词集，零新对象/数组分配与零正则开销
         if (hasCjk && cpLen >= 2 && cpLen <= 8) {
           const acc = stats.get(token);
           if (acc) {
@@ -664,32 +643,39 @@ export function scanCrossChapterRepetitionRadar(
           }
         }
 
-        if (prevSeg !== null && prevSeg.end === start && prevSeg.hasCjk && hasCjk) {
-          const combinedLen = prevSeg.cpLen + cpLen;
+        if (prev.active && prev.end === start && prev.hasCjk && hasCjk) {
+          const combinedLen = prev.cpLen + cpLen;
           if (combinedLen >= 3 && combinedLen <= 6) {
-            const compoundAcc = stats.get(prevSeg.text + token);
+            const compoundAcc = stats.get(prev.text + token);
             if (compoundAcc) {
               compoundAcc.totalCount += 1;
               compoundAcc.byChapter[chapterIdx]! += 1;
             }
           }
           if (
-            prevPrevSeg !== null &&
-            prevPrevSeg.end === prevSeg.index &&
-            prevPrevSeg.hasCjk &&
-            prevPrevSeg.cpLen + combinedLen === 4
+            prevPrev.active &&
+            prevPrev.end === prev.index &&
+            prevPrev.hasCjk &&
+            prevPrev.cpLen + combinedLen === 4
           ) {
-            const idiomAcc = stats.get(prevPrevSeg.text + prevSeg.text + token);
+            const idiomAcc = stats.get(prevPrev.text + prev.text + token);
             if (idiomAcc) {
               idiomAcc.totalCount += 1;
               idiomAcc.byChapter[chapterIdx]! += 1;
             }
           }
         }
-
-        prevPrevSeg = prevSeg;
-        prevSeg = { text: token, index: start, end, cpLen, hasCjk };
       }
+
+      const recycled = prevPrev;
+      prevPrev = prev;
+      recycled.active = true;
+      recycled.text = token;
+      recycled.index = start;
+      recycled.end = end;
+      recycled.cpLen = cpLen;
+      recycled.hasCjk = hasCjk;
+      prev = recycled;
     }
   }
 

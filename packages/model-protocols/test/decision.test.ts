@@ -1,3 +1,4 @@
+import path from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import type { DecisionBackend, DecisionQuestion, DecisionRequest } from '@closure/shared-contracts';
 import {
@@ -79,6 +80,14 @@ function request(
     questions: structuredClone(questions),
   };
 }
+const SYNTHETIC_ROOT = path.join(path.parse(process.cwd()).root, 'synthetic');
+const SEMIF_EXECUTABLE = path.join(SYNTHETIC_ROOT, 'semif-score.exe');
+const SEMIF_MODEL_PATH = path.join(SYNTHETIC_ROOT, 'weights');
+const SEMIF_INPUT_PATH = path.join(SYNTHETIC_ROOT, 'job', 'input.jsonl');
+const SEMIF_OUTPUT_PATH = path.join(SYNTHETIC_ROOT, 'job', 'output.jsonl');
+const SEMIF_IN_PATH = path.join(SYNTHETIC_ROOT, 'in');
+const SEMIF_OUT_PATH = path.join(SYNTHETIC_ROOT, 'out');
+
 function key(backend: DecisionBackend = 'google-decisions'): DecisionKey {
   return {
     id: 'k',
@@ -86,7 +95,7 @@ function key(backend: DecisionBackend = 'google-decisions'): DecisionKey {
     apiKey: backend === 'llama-systemone' || backend === 'semif' ? undefined : 'synthetic-key',
     decision:
       backend === 'semif'
-        ? { backend, executable: 'C:/synthetic/semif-score.exe', modelPath: 'C:/synthetic/weights' }
+        ? { backend, executable: SEMIF_EXECUTABLE, modelPath: SEMIF_MODEL_PATH }
         : { backend, endpoint: endpoints[backend] },
   };
 }
@@ -590,8 +599,8 @@ function semif(questions: DecisionQuestion[] = [noul]) {
   const req = { ...request('semif', questions), modelRevision: 'local-manifest-1' };
   const result = prepareDecisionRequest(req, key('semif'), {
     semif: {
-      inputPath: 'C:/synthetic/job/input.jsonl',
-      outputPath: 'C:/synthetic/job/output.jsonl',
+      inputPath: SEMIF_INPUT_PATH,
+      outputPath: SEMIF_OUTPUT_PATH,
       device: 'cpu',
       dtype: 'float32',
     },
@@ -627,7 +636,7 @@ describe('SemIf pinned native CLI preparation and file parser', () => {
     expect(prepared).toMatchObject({
       transport: 'semif-cli',
       sourceRevision: SEMIF_SOURCE_REVISION,
-      executable: 'C:/synthetic/semif-score.exe',
+      executable: SEMIF_EXECUTABLE,
       env: { HF_HUB_OFFLINE: '1', TRANSFORMERS_OFFLINE: '1' },
       billing: {
         httpCalls: 0,
@@ -640,13 +649,13 @@ describe('SemIf pinned native CLI preparation and file parser', () => {
       '--backend',
       'torch',
       '--model',
-      'C:/synthetic/weights',
+      SEMIF_MODEL_PATH,
       '--revision',
       'local-manifest-1',
       '--input',
-      'C:/synthetic/job/input.jsonl',
+      SEMIF_INPUT_PATH,
       '--output',
-      'C:/synthetic/job/output.jsonl',
+      SEMIF_OUTPUT_PATH,
       '--max-tokens',
       '4096',
       '--device',
@@ -686,8 +695,8 @@ describe('SemIf pinned native CLI preparation and file parser', () => {
     expect(() =>
       prepareDecisionRequest(req, key('semif'), {
         semif: {
-          inputPath: 'C:/synthetic/in',
-          outputPath: 'C:/synthetic/out',
+          inputPath: SEMIF_IN_PATH,
+          outputPath: SEMIF_OUT_PATH,
           device: 'cpu',
           dtype: 'float32',
         },

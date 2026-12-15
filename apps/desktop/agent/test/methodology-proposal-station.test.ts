@@ -9,6 +9,54 @@ import type { AgyBridgeModeDecision, BridgeTurnRequest } from '../src/agent/brid
 import type { SkillCatalog } from '../src/skill/catalog';
 import { nativeJudgmentPorts } from './nativeJudgmentFixture';
 
+// 顶层 hoisted homedir 隔离 + 静态预载 workflow 模块图：
+// 避免在首条 it() 的 30s testTimeout 内冷编译整棵 agent/workflow 依赖树（并行 2-core CI 易超 30s），
+// 同时避免 42 条无需替换 skill/catalog 的用例重复执行 vi.resetModules() 反复重评整棵模块图。
+const mockHomeState = vi.hoisted(() => ({ homePath: '' }));
+vi.mock('node:os', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('node:os')>();
+  return {
+    ...actual,
+    default: {
+      ...actual.default,
+      homedir: () => mockHomeState.homePath || actual.homedir(),
+    },
+    homedir: () => mockHomeState.homePath || actual.homedir(),
+  };
+});
+import './nativeWorkflowFixture';
+
+async function cleanupPerTestState(projectPath: string, homePath: string): Promise<void> {
+  const [
+    { closeDb },
+    { __clearMethodologyRecommendationCachesForTest },
+    { __clearResearchRecommendationCachesForTest },
+    { __clearBridgeSeamsForTest },
+    { setTaskSlotResolver },
+    { registry },
+    { setBundledSkillsRoots },
+  ] = await Promise.all([
+    import('../src/agent/persistence'),
+    import('../src/runtime/methodologyRecommendation'),
+    import('../src/runtime/researchRecommendation'),
+    import('../src/agent/bridgeExecutor'),
+    import('../src/runtime/taskModelRouting'),
+    import('../src/tool/registry'),
+    import('../src/skill/catalog'),
+  ]);
+  __clearBridgeSeamsForTest();
+  setTaskSlotResolver(undefined);
+  __clearMethodologyRecommendationCachesForTest();
+  __clearResearchRecommendationCachesForTest();
+  registry.__clearForTest();
+  setBundledSkillsRoots([]);
+  closeDb(projectPath);
+  rmBestEffort(projectPath);
+  rmBestEffort(homePath);
+  mockHomeState.homePath = '';
+  vi.restoreAllMocks();
+}
+
 // ─────────────────────────────────────────────────────────────────────────────
 // 9.1 W2（task 09-23-e9-1-inspiration-entry design §2）：方法论提议站 + CR-20 能力段 leader 专属化。
 // 9.1 CR 批补面：CR-3（@skill 裸形态 picker → 真解析 → 预载 → 门抑制 seam）/
@@ -93,27 +141,11 @@ describe('9.1 W2 — 方法论提议时机站（session_state_note 注记）', (
   beforeEach(() => {
     projectPath = mkdtempSync(path.join(os.tmpdir(), 'orison-method-proposal-project-'));
     homePath = mkdtempSync(path.join(os.tmpdir(), 'orison-method-proposal-home-'));
-    // homedir 隔离（mirror leader-methodology-segment.test.ts）：防真 home 的 skills.json 配置漏进断言。
-    vi.doMock('node:os', async () => {
-      const actual = await vi.importActual<typeof import('node:os')>('node:os');
-      return {
-        ...actual,
-        default: {
-          ...actual.default,
-          homedir: () => homePath,
-        },
-        homedir: () => homePath,
-      };
-    });
+    mockHomeState.homePath = homePath;
   });
 
   afterEach(async () => {
-    const { closeDb } = await import('../src/agent/persistence');
-    closeDb(projectPath);
-    rmBestEffort(projectPath);
-    rmBestEffort(homePath);
-    vi.restoreAllMocks();
-    vi.resetModules();
+    await cleanupPerTestState(projectPath, homePath);
   });
 
   function writeProjectYaml(doc: Record<string, unknown>): void {
@@ -323,26 +355,11 @@ describe('9.5 W2 — 判定成功态 + 克制指纹（AC2/AC4/AC5）', () => {
   beforeEach(() => {
     projectPath = mkdtempSync(path.join(os.tmpdir(), 'orison-method-rec-project-'));
     homePath = mkdtempSync(path.join(os.tmpdir(), 'orison-method-rec-home-'));
-    vi.doMock('node:os', async () => {
-      const actual = await vi.importActual<typeof import('node:os')>('node:os');
-      return {
-        ...actual,
-        default: {
-          ...actual.default,
-          homedir: () => homePath,
-        },
-        homedir: () => homePath,
-      };
-    });
+    mockHomeState.homePath = homePath;
   });
 
   afterEach(async () => {
-    const { closeDb } = await import('../src/agent/persistence');
-    closeDb(projectPath);
-    rmBestEffort(projectPath);
-    rmBestEffort(homePath);
-    vi.restoreAllMocks();
-    vi.resetModules();
+    await cleanupPerTestState(projectPath, homePath);
   });
 
   function writeProjectYaml(doc: Record<string, unknown>): void {
@@ -743,28 +760,13 @@ describe('native judge routing and explicit legacy fallback probes', () => {
   beforeEach(() => {
     projectPath = mkdtempSync(path.join(os.tmpdir(), 'orison-method-bridge-project-'));
     homePath = mkdtempSync(path.join(os.tmpdir(), 'orison-method-bridge-home-'));
-    vi.doMock('node:os', async () => {
-      const actual = await vi.importActual<typeof import('node:os')>('node:os');
-      return {
-        ...actual,
-        default: {
-          ...actual.default,
-          homedir: () => homePath,
-        },
-        homedir: () => homePath,
-      };
-    });
+    mockHomeState.homePath = homePath;
   });
 
   afterEach(async () => {
     bridgeModule?.__clearBridgeSeamsForTest();
     bridgeModule = undefined;
-    const { closeDb } = await import('../src/agent/persistence');
-    closeDb(projectPath);
-    rmBestEffort(projectPath);
-    rmBestEffort(homePath);
-    vi.restoreAllMocks();
-    vi.resetModules();
+    await cleanupPerTestState(projectPath, homePath);
   });
 
   function writeProjectYaml(doc: Record<string, unknown>): void {
@@ -1351,26 +1353,11 @@ describe('9.1 W2 — CR-20 能力段 leader 专属化（三 child 车道不得�
   beforeEach(() => {
     projectPath = mkdtempSync(path.join(os.tmpdir(), 'orison-method-cr20-project-'));
     homePath = mkdtempSync(path.join(os.tmpdir(), 'orison-method-cr20-home-'));
-    vi.doMock('node:os', async () => {
-      const actual = await vi.importActual<typeof import('node:os')>('node:os');
-      return {
-        ...actual,
-        default: {
-          ...actual.default,
-          homedir: () => homePath,
-        },
-        homedir: () => homePath,
-      };
-    });
+    mockHomeState.homePath = homePath;
   });
 
   afterEach(async () => {
-    const { closeDb } = await import('../src/agent/persistence');
-    closeDb(projectPath);
-    rmBestEffort(projectPath);
-    rmBestEffort(homePath);
-    vi.restoreAllMocks();
-    vi.resetModules();
+    await cleanupPerTestState(projectPath, homePath);
   });
 
   it('leader owns the methodology segment; both child forms omit it and standalone compiled execution refuses missing authority', async () => {
@@ -1457,28 +1444,15 @@ describe('9.1 CR-5 — skill 目录构建失败降级（turn 不中止）', () =
   beforeEach(() => {
     projectPath = mkdtempSync(path.join(os.tmpdir(), 'orison-method-cr5-project-'));
     homePath = mkdtempSync(path.join(os.tmpdir(), 'orison-method-cr5-home-'));
-    vi.doMock('node:os', async () => {
-      const actual = await vi.importActual<typeof import('node:os')>('node:os');
-      return {
-        ...actual,
-        default: {
-          ...actual.default,
-          homedir: () => homePath,
-        },
-        homedir: () => homePath,
-      };
-    });
+    mockHomeState.homePath = homePath;
+    vi.resetModules();
   });
 
   afterEach(async () => {
-    const { closeDb } = await import('../src/agent/persistence');
-    closeDb(projectPath);
-    rmBestEffort(projectPath);
-    rmBestEffort(homePath);
     // mock 解除显式做（resetModules 清模块缓存，doMock 注册不放心的面不赌语义）——
     // 防抛错桩泄漏进文件内后续/并行序的其他用例。
     vi.doUnmock('../src/skill/catalog');
-    vi.restoreAllMocks();
+    await cleanupPerTestState(projectPath, homePath);
     vi.resetModules();
   });
 
@@ -1551,28 +1525,13 @@ describe('9.5 CR-1 三件套 — 拉取持久化 / 新鲜度 / 后台补算（wo
   beforeEach(() => {
     projectPath = mkdtempSync(path.join(os.tmpdir(), 'orison-method-rec-cr1-project-'));
     homePath = mkdtempSync(path.join(os.tmpdir(), 'orison-method-rec-cr1-home-'));
-    vi.doMock('node:os', async () => {
-      const actual = await vi.importActual<typeof import('node:os')>('node:os');
-      return {
-        ...actual,
-        default: {
-          ...actual.default,
-          homedir: () => homePath,
-        },
-        homedir: () => homePath,
-      };
-    });
+    mockHomeState.homePath = homePath;
   });
 
   afterEach(async () => {
     bridgeModule?.__clearBridgeSeamsForTest();
     bridgeModule = undefined;
-    const { closeDb } = await import('../src/agent/persistence');
-    closeDb(projectPath);
-    rmBestEffort(projectPath);
-    rmBestEffort(homePath);
-    vi.restoreAllMocks();
-    vi.resetModules();
+    await cleanupPerTestState(projectPath, homePath);
   });
 
   function writeProjectYaml(doc: Record<string, unknown>): void {
