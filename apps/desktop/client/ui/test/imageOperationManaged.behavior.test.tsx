@@ -1084,7 +1084,13 @@ describe('actual managed operation UI boundary', () => {
     });
     await screen.findByText(t('imageStudio.managed.localDerivative'));
     expect(view!.receivedCount).toBe(2);
-    expect(JSON.stringify(refinements()[0])).not.toMatch(
+    // Strip standalone RFC-4122 UUID string literals so random hex UUIDs containing `b64`
+    // (e.g. `b64e3ccf-...`) never false-positive while all field keys and non-UUID values stay guarded.
+    const serializedWithoutUuids = JSON.stringify(refinements()[0]).replace(
+      /"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}"/gi,
+      '"<uuid>"',
+    );
+    expect(serializedWithoutUuids).not.toMatch(
       /relativePath|b64|inpainting|nativeEntry|materials|parent:/,
     );
   });
