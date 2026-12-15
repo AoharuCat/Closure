@@ -31,15 +31,20 @@ it('qualifies real Electron research Session single-hop redirects, cookies, bina
     executable: electron,
     events: [],
   };
+  const linuxArgs = process.platform === 'linux' ? ['--no-sandbox', '--disable-gpu'] : [];
   let executionError: unknown;
   try {
     await new Promise<void>((resolve, reject) => {
-      const child = spawn(electron, [entry, path.join(directory, 'profile'), reportPath], {
-        cwd: directory,
-        env,
-        windowsHide: true,
-        stdio: 'ignore',
-      });
+      const child = spawn(
+        electron,
+        [entry, path.join(directory, 'profile'), reportPath, ...linuxArgs],
+        {
+          cwd: directory,
+          env,
+          windowsHide: true,
+          stdio: 'ignore',
+        },
+      );
       lifecycle.childPid = child.pid;
       const record = (event: string, details = {}) =>
         (lifecycle.events as unknown[]).push({ event, at: new Date().toISOString(), ...details });

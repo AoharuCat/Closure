@@ -21,6 +21,11 @@ import {
   SettingsLeaveGuardContext,
   type SettingsLeaveGuard,
 } from '../src/shared/components/settings/settingsLeaveGuard';
+import {
+  __resetAntigravityAutoProvisionForTest,
+  clearAntigravityAutoProvisionDismissed,
+  markAntigravityAutoProvisionDismissed,
+} from '../src/features/model-settings/useAntigravityAutoProvision';
 import { translate } from '../src/shared/i18n/useI18n';
 import type { AgyBridgeStatusView } from '@closure/shared-contracts';
 
@@ -113,6 +118,8 @@ describe('ModelSettingsPage', () => {
   afterEach(() => {
     cleanup();
     vi.restoreAllMocks();
+    clearAntigravityAutoProvisionDismissed();
+    __resetAntigravityAutoProvisionForTest();
     useConfirmStore.getState().resolveConfirm(false);
   });
 
@@ -1244,6 +1251,9 @@ describe('ModelSettingsPage', () => {
     });
 
     it('surfaces auto-discovered CLI in top ProviderList with badges and never falsely marks detail dirty on auto-probe', async () => {
+      // Prevent the 250ms background auto-provision timer from firing before the slow-CI click
+      // enters the unsaved discovered-card detail flow; manual apply clears this flag on save.
+      markAntigravityAutoProvisionDismissed();
       vi.mocked(window.closureDesktop.models.discoverCliProvider).mockImplementation(
         async (input) => ({
           protocol: input.protocol,

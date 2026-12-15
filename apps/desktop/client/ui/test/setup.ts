@@ -122,7 +122,18 @@ if (isDomEnvironment) {
   // owner's instrumented descriptor: restoring raw native focus would bypass
   // Keyborg's programmatic-focus marker while its existing core stays alive,
   // preventing Tabster from activating the modal and hiding its background.
+  // Also dispose any stale Tabster window singleton left over after a prior test's
+  // cleanup() so its dangling 250ms Modalizer `_hiddenUpdateTimer` cannot fire mid-test
+  // and stamp `aria-hidden="true"` onto newly opened dialogs in the next test.
   beforeEach(() => {
+    const hasMountedContent = Array.from(document.body.children).some(
+      (child) => !child.hasAttribute('data-tabster-dummy'),
+    );
+    if (!hasMountedContent) {
+      const staleTabster = (window as unknown as { __tabsterInstance?: { dispose?: () => void } })
+        .__tabsterInstance;
+      staleTabster?.dispose?.();
+    }
     Object.defineProperty(HTMLElement.prototype, 'focus', {
       ...keyborgFocusDescriptor,
       configurable: true,

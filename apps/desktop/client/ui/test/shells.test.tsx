@@ -329,6 +329,39 @@ describe('W4A Unified Shells', () => {
       fireEvent.click(within(confirmDialog).getByRole('button', { name: 'Adopt & Write' }));
       await expect(promise).resolves.toBe(true);
     });
+
+    it('keeps a closed-and-reopened dialog accessible across Tabster 250ms hiddenUpdate (no stale aria-hidden)', async () => {
+      render(wrap(<AppConfirmDialog modalId="reopen-confirm" />));
+
+      let first!: Promise<boolean>;
+      act(() => {
+        first = requestConfirm({
+          title: 'First Confirm',
+          message: 'Round 1.',
+          confirmLabel: 'Confirm 1',
+          cancelLabel: 'Cancel 1',
+        });
+      });
+      const dialog1 = await screen.findByRole('alertdialog');
+      fireEvent.click(within(dialog1).getByRole('button', { name: 'Confirm 1' }));
+      await expect(first).resolves.toBe(true);
+
+      // Immediately reopen before Tabster's 250ms close timer settles, then cross 320ms.
+      let second!: Promise<boolean>;
+      act(() => {
+        second = requestConfirm({
+          title: 'Second Confirm',
+          message: 'Round 2.',
+          confirmLabel: 'Confirm 2',
+          cancelLabel: 'Cancel 2',
+        });
+      });
+      const dialog2 = await screen.findByRole('alertdialog');
+      await new Promise((resolve) => setTimeout(resolve, 320));
+      expect(dialog2.getAttribute('aria-hidden')).toBeNull();
+      fireEvent.click(within(dialog2).getByRole('button', { name: 'Confirm 2' }));
+      await expect(second).resolves.toBe(true);
+    });
   });
 
   describe('<Toast> + showAppToast()', () => {

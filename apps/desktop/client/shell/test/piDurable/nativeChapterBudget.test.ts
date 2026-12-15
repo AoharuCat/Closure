@@ -567,6 +567,8 @@ describe.skipIf(coldPhase !== undefined)(
           'WINDIR',
           'TEMP',
           'TMP',
+          'TMPDIR',
+          'HOME',
           'PATH',
           'ELECTRON_RUN_AS_NODE',
         ].flatMap((key) => (process.env[key] === undefined ? [] : [[key, process.env[key]]])),
@@ -597,14 +599,21 @@ describe.skipIf(coldPhase !== undefined)(
           installation: false,
           rebuild: false,
           app: false,
-          child: {
-            executable: join(
-              (process.env.SystemRoot ?? process.env.SYSTEMROOT)!,
-              'System32/WindowsPowerShell/v1.0/powershell.exe',
-            ),
-            purpose: 'readonly exact child CIM birth',
-            profile: false,
-          },
+          child:
+            process.platform === 'win32'
+              ? {
+                  executable: join(
+                    (process.env.SystemRoot ?? process.env.SYSTEMROOT)!,
+                    'System32/WindowsPowerShell/v1.0/powershell.exe',
+                  ),
+                  purpose: 'readonly exact child CIM birth',
+                  profile: false,
+                }
+              : {
+                  executable: 'ps',
+                  purpose: 'readonly exact child POSIX ps birth',
+                  profile: false,
+                },
         }),
       );
       const start = Date.now();
@@ -638,21 +647,36 @@ describe.skipIf(coldPhase !== undefined)(
       });
       let birth: unknown;
       try {
-        birth = JSON.parse(
-          execFileSync(
-            join(
-              (process.env.SystemRoot ?? process.env.SYSTEMROOT)!,
-              'System32/WindowsPowerShell/v1.0/powershell.exe',
+        if (process.platform === 'win32') {
+          birth = JSON.parse(
+            execFileSync(
+              join(
+                (process.env.SystemRoot ?? process.env.SYSTEMROOT)!,
+                'System32/WindowsPowerShell/v1.0/powershell.exe',
+              ),
+              [
+                '-NoProfile',
+                '-NonInteractive',
+                '-Command',
+                `Get-CimInstance Win32_Process -Filter 'ProcessId = ${child.pid}' | Select-Object ProcessId,ParentProcessId,CreationDate,ExecutablePath,CommandLine | ConvertTo-Json -Compress`,
+              ],
+              { encoding: 'utf8', windowsHide: true, env: childEnvironment },
             ),
-            [
-              '-NoProfile',
-              '-NonInteractive',
-              '-Command',
-              `Get-CimInstance Win32_Process -Filter 'ProcessId = ${child.pid}' | Select-Object ProcessId,ParentProcessId,CreationDate,ExecutablePath,CommandLine | ConvertTo-Json -Compress`,
-            ],
-            { encoding: 'utf8', windowsHide: true, env: childEnvironment },
-          ),
-        );
+          );
+        } else {
+          const psOut = execFileSync('ps', ['-p', String(child.pid), '-o', 'pid=,ppid=,args='], {
+            encoding: 'utf8',
+            timeout: 10_000,
+          }).trim();
+          const match = psOut.match(/^\s*(\d+)\s+(\d+)\s*(.*)$/);
+          birth = match
+            ? {
+                ProcessId: Number(match[1]),
+                ParentProcessId: Number(match[2]),
+                CommandLine: match[3],
+              }
+            : undefined;
+        }
         if (!birth) throw new Error('fresh-process birth was not observed');
         expect(birth).toMatchObject({ ProcessId: child.pid, ParentProcessId: process.pid });
       } catch (error) {
