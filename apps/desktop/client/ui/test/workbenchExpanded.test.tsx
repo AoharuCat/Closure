@@ -151,7 +151,7 @@ describe('WorkspaceLayout workbench expanded mode', () => {
     const { container } = render(<WorkspaceLayout />);
     await screen.findByPlaceholderText('Project Name');
     expect(container.querySelector('.workspace-row--expanded')).toBeNull();
-    expect(screen.getByRole('tablist', { name: 'Bottom Panel Tabs' })).toBeInTheDocument();
+    expect(await screen.findByRole('tablist', { name: 'Bottom Panel Tabs' })).toBeInTheDocument();
   });
 
   it('expanded: applies the expanded class and suppresses BottomPanel', async () => {

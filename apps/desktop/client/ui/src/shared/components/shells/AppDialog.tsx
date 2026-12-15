@@ -68,6 +68,15 @@ function isJsdomEnv(): boolean {
   return typeof navigator !== 'undefined' && /jsdom/i.test(navigator.userAgent);
 }
 
+const STACKED_MODAL_CHILD_FOCUS_SELECTOR = [
+  'button:not([disabled])',
+  'input:not([disabled]):not([type="hidden"])',
+  'select:not([disabled])',
+  'textarea:not([disabled])',
+  'a[href]',
+  '[tabindex]:not([tabindex="-1"]):not([disabled]):not([data-tabster-dummy])',
+].join(', ');
+
 /**
  * Unified modal dialog shell (W4A):
  * - Automatically registers in centralized `modalStackStore` (yields announcements)
@@ -112,6 +121,7 @@ export function AppDialog({
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
   const previousFocusRef = useRef<HTMLElement | null>(null);
+  const surfaceRef = useRef<HTMLDivElement | null>(null);
   const wasOpenRef = useRef(false);
 
   const requestClose = useCallback(() => {
@@ -119,6 +129,20 @@ export function AppDialog({
   }, []);
 
   useModalStackRegistration(resolvedModalId, open, priority, requestClose);
+
+  // When a stacked modal (e.g. AppConfirmDialog over DrawVariantsModal) opens and
+  // Fluent's `useFocusFirstElement` fell back to focusing the DialogSurface container
+  // itself (e.g. zero-rect layout frame / jsdom), Tabster's `createModalizer` skips
+  // activating the new modalizer because `element !== focusedElement` is false — leaving
+  // the lower modalizer active so its 250ms `_hiddenUpdate` stamps `aria-hidden="true"`
+  // onto this topmost dialog. Focusing a real descendant control activates the top modalizer.
+  useEffect(() => {
+    if (!open || typeof document === 'undefined') return;
+    if (!useModalStackStore.getState().hasAnyModal(resolvedModalId)) return;
+    const surface = surfaceRef.current;
+    if (!surface || document.activeElement !== surface) return;
+    surface.querySelector<HTMLElement>(STACKED_MODAL_CHILD_FOCUS_SELECTOR)?.focus();
+  }, [open, resolvedModalId]);
 
   // Capture invoking focus on open and restore it on close if focus stayed inside or dropped to body.
   useEffect(() => {
@@ -194,6 +218,7 @@ export function AppDialog({
       {...dialogMotionProps}
     >
       <DialogSurface
+        ref={surfaceRef}
         layer={resolvedLayer}
         className={surfaceClasses}
         aria-labelledby={titleId}

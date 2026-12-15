@@ -1,5 +1,5 @@
 import { describe, expect, it, beforeEach, afterEach, vi } from 'vitest';
-import { cleanup, render, screen, fireEvent, waitFor, act } from '@testing-library/react';
+import { cleanup, render, screen, fireEvent, waitFor, within, act } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { ClosureFluentProvider } from '../src/shared/themes/ClosureFluentProvider';
 import { Toast } from '../src/shared/components/Toast';
@@ -291,6 +291,43 @@ describe('W4A Unified Shells', () => {
       fireEvent.click(screen.getByRole('button', { name: 'Confirm Default' }));
       await expect(defaultPromise).resolves.toBe(true);
       await waitFor(() => expect(getActiveConfirmVariant()).toBe('primary'));
+    });
+
+    it('keeps topmost alertdialog accessible (not aria-hidden) after Tabster 250ms hiddenUpdate when opened over another AppDialog', async () => {
+      render(
+        wrap(
+          <>
+            <AppDialog open onClose={vi.fn()} title="Outer Modal" modalId="outer-modal">
+              <button type="button">Outer Action</button>
+            </AppDialog>
+            <AppConfirmDialog modalId="stacked-confirm" />
+          </>,
+        ),
+      );
+
+      // Let Tabster's MutationObserver register and activate the outer modalizer first,
+      // mirroring real flows like DrawVariantsModal -> Adopt confirm.
+      await waitFor(() => expect(screen.getByRole('dialog')).toBeTruthy());
+
+      let promise!: Promise<boolean>;
+      act(() => {
+        promise = requestConfirm({
+          title: 'Adopt Candidate Variant?',
+          message: 'Confirm overwrite.',
+          variant: 'primary',
+          confirmLabel: 'Adopt & Write',
+          cancelLabel: 'Cancel',
+        });
+      });
+
+      const confirmDialog = await screen.findByRole('alertdialog');
+      // Cross Tabster's 250ms `_hiddenUpdateTimer` window to verify the active modalizer
+      // switched to the topmost alertdialog rather than hiding it under the outer dialog.
+      await new Promise((resolve) => setTimeout(resolve, 320));
+      expect(confirmDialog.getAttribute('aria-hidden')).toBeNull();
+      expect(confirmDialog.classList.contains('closure-confirm-dialog')).toBe(true);
+      fireEvent.click(within(confirmDialog).getByRole('button', { name: 'Adopt & Write' }));
+      await expect(promise).resolves.toBe(true);
     });
   });
 
