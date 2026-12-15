@@ -383,8 +383,10 @@ describe('useModelLibrary opt-out, manual creation & existing provider refresh',
       return { cfg, lib };
     });
 
-    await waitFor(() => expect(setModelConfigSpy).toHaveBeenCalledTimes(1));
-    expect(result.current.cfg.keys).toHaveLength(1);
+    await waitFor(() => {
+      expect(setModelConfigSpy).toHaveBeenCalledTimes(1);
+      expect(result.current.cfg.keys).toHaveLength(1);
+    });
     expect(result.current.cfg.keys[0]?.protocol).toBe('antigravity-cli');
     expect(result.current.cfg.keys[0]?.models.filter((m) => m.enabled).map((m) => m.id)).toEqual([
       ...EXPECTED_AUTO_ENABLED_IDS,
