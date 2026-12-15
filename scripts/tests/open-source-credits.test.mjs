@@ -1615,3 +1615,109 @@ test('readElectronChromiumLicenseHtml falls back to committed license only when 
     /does not match Electron 45\.6\.1/,
   );
 });
+
+test('hoisted inventories resolve nested packages when rootDir traverses a symlink (macOS /var -> /private/var)', () => {
+  const f = fixture();
+  f.importer('apps/desktop/client/ui', { dependencies: { parent: '1.0.0' } });
+  f.write(
+    'node_modules/parent/package.json',
+    JSON.stringify({ name: 'parent', version: '1.0.0', license: 'MIT' }),
+  );
+  f.write(
+    'node_modules/parent/node_modules/nested/package.json',
+    JSON.stringify({ name: 'nested', version: '1.0.0', license: 'MIT' }),
+  );
+  f.write(
+    'node_modules/shared/package.json',
+    JSON.stringify({ name: 'shared', version: '2.0.0', license: 'MIT' }),
+  );
+  f.lock.importers['apps/desktop/client/ui'].dependencies = {
+    parent: { specifier: '1.0.0', version: '1.0.0' },
+  };
+  f.lock.snapshots = {
+    'parent@1.0.0': { dependencies: { nested: '1.0.0' } },
+    'nested@1.0.0': { dependencies: { shared: '2.0.0' } },
+    'shared@2.0.0': {},
+  };
+
+  const aliasContainer = mkdtempSync(path.join(os.tmpdir(), 'closure-credits-link-'));
+  roots.push(aliasContainer);
+  const linkedRoot = path.join(aliasContainer, 'workspace');
+  symlinkSync(f.rootDir, linkedRoot, process.platform === 'win32' ? 'junction' : 'dir');
+
+  const inventory = buildInventory({
+    ...f,
+    rootDir: linkedRoot,
+    hoisted: true,
+    includeElectron: false,
+  }).inventory;
+  assert.deepEqual(
+    inventory.packages.map((item) => item.id),
+    ['nested@1.0.0', 'parent@1.0.0', 'shared@2.0.0'],
+  );
+
+  f.lock.snapshots['nested@1.0.0'].dependencies.shared = '3.0.0';
+  assert.throws(
+    () => buildInventory({ ...f, rootDir: linkedRoot, hoisted: true, includeElectron: false }),
+    /Installed version mismatch/,
+  );
+});
+
+test('Electron lazy dist notices are excluded so clean CI matches local builds while non-Electron dist notices remain', () => {
+  const f = fixture();
+  f.importer('apps/desktop/client/shell', {
+    dependencies: { other: '1.0.0' },
+    devDependencies: { electron: '45.6.1' },
+  });
+  const electronLicense = 'Electron MIT License\n';
+  const electronHtml =
+    '<div class="product"><span class="title">Chromium</span><div class="license"><pre>BSD-3-Clause\n</pre></div></div>\n';
+  const electron = f.install(
+    'electron',
+    '45.6.1',
+    {},
+    {
+      LICENSE: electronLicense,
+      'dist/LICENSE': electronLicense,
+      'dist/Electron.app/Contents/LICENSE': 'macOS framework notice\n',
+      'dist/LICENSES.chromium.html': electronHtml,
+    },
+  );
+  const other = f.install(
+    'other',
+    '1.0.0',
+    {},
+    {
+      LICENSE: 'Other root license\n',
+      'dist/LICENSE': 'Other dist license\n',
+    },
+  );
+  f.seed('apps/desktop/client/shell', 'devDependencies', 'electron', '45.6.1', electron);
+  f.seed('apps/desktop/client/shell', 'dependencies', 'other', '1.0.0', other);
+  f.lock.snapshots = { 'electron@45.6.1': {}, 'other@1.0.0': {} };
+
+  const withDist = buildInventory({ ...f, includeElectron: true });
+  const electronPkgWithDist = withDist.inventory.packages.find(
+    (item) => item.id === 'electron@45.6.1',
+  );
+  const otherPkgWithDist = withDist.inventory.packages.find((item) => item.id === 'other@1.0.0');
+  assert.deepEqual(
+    electronPkgWithDist.notices.map((item) => item.title),
+    ['LICENSE'],
+  );
+  assert.deepEqual(
+    otherPkgWithDist.notices.map((item) => item.title),
+    ['LICENSE', 'dist/LICENSE'],
+  );
+
+  // Simulate clean CI checkout: committed Chromium license & credits exist, but electron/dist/ is absent.
+  f.write('LICENSES/electron/LICENSES.chromium.html', electronHtml);
+  f.write(
+    'apps/desktop/client/ui/src/shared/data/openSourceCredits.json',
+    `${JSON.stringify(withDist.inventory, null, 2)}\n`,
+  );
+  rmSync(path.join(electron, 'dist'), { recursive: true, force: true });
+
+  const withoutDist = buildInventory({ ...f, includeElectron: true });
+  assert.equal(isCrossPlatformInventoryEquivalent(withDist.inventory, withoutDist.inventory), true);
+});
