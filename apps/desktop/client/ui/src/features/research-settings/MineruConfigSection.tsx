@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import {
   docParserV2SaveSchema,
   mineruSelfHostedBaseUrlSchema,
@@ -447,7 +447,7 @@ export function MineruConfigSection({
     : 'none';
 
   const prevProbeContextKeyRef = useRef(probeContextKey);
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (prevProbeContextKeyRef.current === probeContextKey) return;
     prevProbeContextKeyRef.current = probeContextKey;
     probeSeqRef.current += 1;

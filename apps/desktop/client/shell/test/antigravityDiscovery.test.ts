@@ -46,12 +46,14 @@ const adapter = () =>
     typeof createAntigravityCliAdapter
   >[0]);
 
+const executableName = process.platform === 'win32' ? 'agy.exe' : 'agy';
+
 beforeEach(async () => {
   root = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'closure-agy-discovery-')));
   fixture.home = path.join(root, 'default-home');
-  executable = path.join(root, 'PATH with 中文', 'agy.exe');
+  executable = path.join(root, 'PATH with 中文', executableName);
   await fs.mkdir(path.dirname(executable), { recursive: true });
-  await fs.writeFile(executable, 'OWNED_BINARY_BYTES');
+  await fs.writeFile(executable, 'OWNED_BINARY_BYTES', { mode: 0o755 });
   vi.stubEnv('PATH', path.dirname(executable));
   vi.stubEnv('LOCALAPPDATA', path.join(root, 'missing-install'));
   fixture.qualify.mockReset();
@@ -97,9 +99,9 @@ it('automatically resolves the canonical PATH entry without running version or m
 });
 
 it('preserves an explicit executable path instead of selecting the automatic PATH entry', async () => {
-  const explicit = path.join(root, 'explicit with 中文', 'agy.exe');
+  const explicit = path.join(root, 'explicit with 中文', executableName);
   await fs.mkdir(path.dirname(explicit), { recursive: true });
-  await fs.writeFile(explicit, 'OWNED_EXPLICIT_BINARY');
+  await fs.writeFile(explicit, 'OWNED_EXPLICIT_BINARY', { mode: 0o755 });
   expect(
     await adapter().resolveExecutable!({ protocol: 'antigravity-cli', executable: explicit }),
   ).toBe(await fs.realpath(explicit));
@@ -139,7 +141,7 @@ it('respects abort signal before and after executable resolution', async () => {
 it('qualifies installed executable via public CLI probe and discovers catalog via standard ACP', async () => {
   const qualified = await adapter().qualifyTurn!({
     protocol: 'antigravity-cli',
-    executable: 'agy.exe',
+    executable: executableName,
     modelId: 'gemini-4-neon-high',
   });
   expect(qualified).toMatchObject({

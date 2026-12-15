@@ -122,7 +122,7 @@ function createFakeLaunch(onPrompt?: () => Promise<{ stopReason: 'end_turn' }>) 
 beforeEach(async () => {
   root = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'closure-agy-prepared-test-')));
   executable = path.join(root, 'agy.exe');
-  await fs.writeFile(executable, 'OWNED_BINARY_BYTES');
+  await fs.writeFile(executable, 'OWNED_BINARY_BYTES', { mode: 0o755 });
   leases = [];
   wires = [];
   fixture.qualify.mockReset();

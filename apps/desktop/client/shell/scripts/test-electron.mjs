@@ -52,6 +52,14 @@ if (shouldIsolateHome) {
   childEnv.HOME = isolatedHomeDir;
   childEnv.USERPROFILE = isolatedHomeDir;
   childEnv.APPDATA = isolatedAppData;
+  // Clear inherited XDG_* overrides (e.g. from scripts/run-tests.mjs for Turbo) so Linux
+  // tests resolve XDG paths under os.homedir() (isolatedHomeDir by default, or each test's
+  // mocked os.homedir() such as worldStateScale/retrievalScale) instead of colliding on one
+  // shared SQLite DB across concurrent Vitest worker threads.
+  delete childEnv.XDG_CONFIG_HOME;
+  delete childEnv.XDG_DATA_HOME;
+  delete childEnv.XDG_STATE_HOME;
+  delete childEnv.XDG_CACHE_HOME;
 }
 const cleanupIsolatedHome = () => {
   if (!isolatedHomeDir) return;

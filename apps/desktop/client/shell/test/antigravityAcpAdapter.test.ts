@@ -137,7 +137,7 @@ async function fixture(
   expiry = '2099-01-01T00:00:00Z',
 ) {
   const executable = path.join(root, 'synthetic-never-executed.exe');
-  await fs.writeFile(executable, 'ACP_UNIT_SOURCE');
+  await fs.writeFile(executable, 'ACP_UNIT_SOURCE', { mode: 0o755 });
   const source = path.join(root, 'selected/.gemini');
   await fs.mkdir(path.join(source, 'antigravity-cli'), { recursive: true });
   await fs.writeFile(path.join(source, 'oauth_creds.json'), 'SYNTHETIC_AUTH');
@@ -424,7 +424,7 @@ describe('explicit prepared official ACP candidate', () => {
 
   it('captures the real executable source and refuses replacement or reuse after close', async () => {
     const executable = path.join(root, 'captured-source.exe');
-    await fs.writeFile(executable, 'SYNTHETIC_NEVER_EXECUTED');
+    await fs.writeFile(executable, 'SYNTHETIC_NEVER_EXECUTED', { mode: 0o755 });
     const { prepareAgyAcpLaunch } = await import('../main/runtime/cliBridge/antigravityAcpLaunch');
     const launch = await prepareAgyAcpLaunch(executable);
     try {
@@ -651,7 +651,7 @@ describe('explicit prepared official ACP candidate', () => {
       '../main/runtime/cliBridge/antigravityAcpScheduler'
     );
     const executable = path.join(root, 'agy-1-5-8-warm.exe');
-    await fs.writeFile(executable, 'ACP_WARM_ADAPTER_SOURCE');
+    await fs.writeFile(executable, 'ACP_WARM_ADAPTER_SOURCE', { mode: 0o755 });
     const source = path.join(root, 'selected-warm/.gemini');
     await fs.mkdir(path.join(source, 'antigravity-cli'), { recursive: true });
     await fs.writeFile(path.join(source, 'oauth_creds.json'), 'SYNTHETIC_WARM_AUTH');
@@ -1004,7 +1004,7 @@ describe('explicit prepared official ACP candidate', () => {
 
   it('self-heals a stale warm host with a single cold rebuild without private token copying', async () => {
     const executable = path.join(root, 'agy-warm-heal.exe');
-    await fs.writeFile(executable, 'ACP_WARM_HEAL_SOURCE');
+    await fs.writeFile(executable, 'ACP_WARM_HEAL_SOURCE', { mode: 0o755 });
     const source = path.join(root, 'selected-warm-heal/.gemini');
 
     const registry = createAgyBridgeRegistry({ warn: () => {} });
@@ -1260,7 +1260,7 @@ describe('explicit prepared official ACP candidate', () => {
 
   it('reuses a warm ACP session across turns for the same conversationId (ignoring per-turn sessionId) and evicts on prefix/config mismatch', async () => {
     const executable = path.join(root, 'agy-1-5-14-reuse.exe');
-    await fs.writeFile(executable, 'ACP_WARM_REUSE_SOURCE');
+    await fs.writeFile(executable, 'ACP_WARM_REUSE_SOURCE', { mode: 0o755 });
     const source = path.join(root, 'selected-reuse/.gemini');
     await fs.mkdir(path.join(source, 'antigravity-cli'), { recursive: true });
     await fs.writeFile(path.join(source, 'oauth_creds.json'), 'SYNTHETIC_AUTH');
@@ -1484,7 +1484,7 @@ describe('explicit prepared official ACP candidate', () => {
 
   it('parks warm ACP session on present_result terminal tool so Turn 2 hits continuation reuse, and keeps warm session alive across safe skill() tool shrink while enforcing allowedTools', async () => {
     const executable = path.join(root, 'agy-warm-phase1.exe');
-    await fs.writeFile(executable, 'ACP_WARM_PHASE1_SOURCE');
+    await fs.writeFile(executable, 'ACP_WARM_PHASE1_SOURCE', { mode: 0o755 });
     const source = path.join(root, 'selected-warm-phase1/.gemini');
 
     const registry = createAgyBridgeRegistry({ warn: () => {} });
@@ -1921,7 +1921,7 @@ describe('explicit prepared official ACP candidate', () => {
 
   it('parks warm session over real NativeExternalTurn + real loopback HTTP MCP tools/call on present_result, reuses on Turn 2, and rejects post-terminal rogue HTTP tools/call or isError terminal receipts', async () => {
     const executable = path.join(root, 'fake-agy-http-park.exe');
-    await fs.writeFile(executable, 'ACP_HTTP_PARK_SOURCE');
+    await fs.writeFile(executable, 'ACP_HTTP_PARK_SOURCE', { mode: 0o755 });
     const source = path.join(root, 'selected-http-park/.gemini');
     const registry = createAgyBridgeRegistry({ warn: () => {} });
     registries.push(registry);
@@ -2321,7 +2321,7 @@ describe('explicit prepared official ACP candidate', () => {
 
   it('accumulates monotonic usage across chunked-seed RebuildAcpSession epochs and avoids cli-observed-usage-regressed in NativeExternalTurn', async () => {
     const executable = path.join(root, 'fake-agy-epoch-usage.exe');
-    await fs.writeFile(executable, 'ACP_EPOCH_USAGE_SOURCE');
+    await fs.writeFile(executable, 'ACP_EPOCH_USAGE_SOURCE', { mode: 0o755 });
     const source = path.join(root, 'selected-epoch-usage/.gemini');
     const registry = createAgyBridgeRegistry({ warn: () => {} });
     registries.push(registry);
@@ -2862,7 +2862,7 @@ describe('explicit prepared official ACP candidate', () => {
 
   it('preserves chunked seed usage across yieldedHumanWait pause and merges it monotonically into final completion usage', async () => {
     const executable = path.join(root, 'fake-agy-yield-usage.exe');
-    await fs.writeFile(executable, 'ACP_YIELD_USAGE_SOURCE');
+    await fs.writeFile(executable, 'ACP_YIELD_USAGE_SOURCE', { mode: 0o755 });
     const source = path.join(root, 'selected-yield-usage/.gemini');
     const registry = createAgyBridgeRegistry({ warn: () => {} });
     registries.push(registry);
@@ -3088,7 +3088,7 @@ describe('explicit prepared official ACP candidate', () => {
 
   it('keeps 540 KB chunked replay budget when ask_author reply arrives AFTER warmLease release, supports single-session 230 KB chunked replay, and rejects >540 KB before acquireSlot', async () => {
     const executable = path.join(root, 'agy-yield-230kb.exe');
-    await fs.writeFile(executable, 'ACP_YIELD_230KB_SOURCE');
+    await fs.writeFile(executable, 'ACP_YIELD_230KB_SOURCE', { mode: 0o755 });
     const source = path.join(root, 'selected-yield-230kb/.gemini');
     const registry = createAgyBridgeRegistry({ warn: () => {} });
     registries.push(registry);
@@ -3567,7 +3567,7 @@ describe('explicit prepared official ACP candidate', () => {
 
   it('retires completed present_result foreground before sealSummaryAdmissions so late HTTP MCP calls never trigger cli-native-input-media-not-admitted or kill concurrent compaction-summary', async () => {
     const executable = path.join(root, 'fake-agy-concurrent-bg.exe');
-    await fs.writeFile(executable, 'ACP_CONCURRENT_BG_SOURCE');
+    await fs.writeFile(executable, 'ACP_CONCURRENT_BG_SOURCE', { mode: 0o755 });
     const source = path.join(root, 'selected-concurrent-bg/.gemini');
     const registry = createAgyBridgeRegistry({ warn: () => {} });
     registries.push(registry);

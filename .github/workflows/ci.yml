@@ -66,17 +66,13 @@ jobs:
 
       - name: Test
         if: matrix.os != 'ubuntu-latest'
-        env:
-          SHELL_TEST_MAX_WORKERS: ${{ matrix.os == 'macos-latest' && '4' || '' }}
-        timeout-minutes: 45
+        timeout-minutes: 60
         run: pnpm test -- --log-order=stream
 
       - name: Test (xvfb)
         if: matrix.os == 'ubuntu-latest'
         shell: bash
-        env:
-          SHELL_TEST_MAX_WORKERS: "4"
-        timeout-minutes: 45
+        timeout-minutes: 60
         run: xvfb-run -a --server-args="-screen 0 1280x800x24" pnpm test -- --log-order=stream
 
       # ── 启动冒烟（三平台各一次；R8 / design D4）───────────────────────────

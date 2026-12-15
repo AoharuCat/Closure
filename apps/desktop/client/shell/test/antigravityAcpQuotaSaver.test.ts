@@ -347,7 +347,7 @@ describe('Antigravity CLI 1x quota-saver & conservative-concurrency', () => {
 
   it('isolates warm host pool keys by ::qs=0 vs ::qs=1 and hot-switches on the next turn without restarting the app', async () => {
     const executable = path.join(root, 'agy-1-5-17.exe');
-    await fs.writeFile(executable, 'ACP_QS_BIN');
+    await fs.writeFile(executable, 'ACP_QS_BIN', { mode: 0o755 });
     const registry = createAgyBridgeRegistry({ warn: () => {} });
     registries.push(registry);
 
