@@ -4,6 +4,7 @@ import { rmBestEffort } from './rmBestEffort';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { resolveClosureConfigDir } from '../src/runtime/closureUserDirs';
 
 // 把 os.homedir() 指到临时目录，避免读到开发机真实的 ~/.orison/
 const homeRef = vi.hoisted(() => ({ dir: '' }));
@@ -20,24 +21,29 @@ vi.mock('node:os', async (importOriginal) => {
 
 describe('runtime config loader', () => {
   let projectPath = '';
+  let userConfigDir = '';
 
   beforeEach(() => {
     homeRef.dir = mkdtempSync(path.join(os.tmpdir(), 'orison-runtime-config-home-'));
+    vi.stubEnv('XDG_CONFIG_HOME', path.join(homeRef.dir, '.config'));
+    userConfigDir = resolveClosureConfigDir({ homedir: homeRef.dir });
     projectPath = mkdtempSync(path.join(os.tmpdir(), 'orison-runtime-config-'));
     mkdirSync(path.join(projectPath, WORKSPACE_DIRECTORY_NAME), { recursive: true });
   });
 
   afterEach(() => {
+    vi.unstubAllEnvs();
     rmBestEffort(projectPath);
     rmBestEffort(homeRef.dir);
     homeRef.dir = '';
+    userConfigDir = '';
     vi.resetModules();
   });
 
   it('collects global packages from ~/.orison/skills, preferring the skills/ subdir', async () => {
-    const pkgWithSubdir = path.join(homeRef.dir, WORKSPACE_DIRECTORY_NAME, 'skills', 'pkg-a');
+    const pkgWithSubdir = path.join(userConfigDir, 'skills', 'pkg-a');
     mkdirSync(path.join(pkgWithSubdir, 'skills'), { recursive: true });
-    const pkgFlat = path.join(homeRef.dir, WORKSPACE_DIRECTORY_NAME, 'skills', 'pkg-b');
+    const pkgFlat = path.join(userConfigDir, 'skills', 'pkg-b');
     mkdirSync(pkgFlat, { recursive: true });
 
     const { loadRuntimeConfig } = await import('../src/runtime/config');
@@ -117,12 +123,12 @@ describe('runtime config loader', () => {
   });
 
   it('skips packages disabled in ~/.orison/skills.json', async () => {
-    const disabledPkg = path.join(homeRef.dir, WORKSPACE_DIRECTORY_NAME, 'skills', 'disabled-pkg');
+    const disabledPkg = path.join(userConfigDir, 'skills', 'disabled-pkg');
     mkdirSync(disabledPkg, { recursive: true });
-    const enabledPkg = path.join(homeRef.dir, WORKSPACE_DIRECTORY_NAME, 'skills', 'enabled-pkg');
+    const enabledPkg = path.join(userConfigDir, 'skills', 'enabled-pkg');
     mkdirSync(enabledPkg, { recursive: true });
     writeFileSync(
-      path.join(homeRef.dir, WORKSPACE_DIRECTORY_NAME, 'skills.json'),
+      path.join(userConfigDir, 'skills.json'),
       JSON.stringify(
         {
           packages: { 'disabled-pkg': { enabled: false } },

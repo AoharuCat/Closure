@@ -4,6 +4,18 @@ import { rmBestEffort } from './rmBestEffort';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { resolveClosureConfigDir } from '../src/runtime/closureUserDirs';
+
+const homeRef = vi.hoisted(() => ({ dir: '' }));
+vi.mock('node:os', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('node:os')>();
+  const homedir = () => homeRef.dir || actual.homedir();
+  return {
+    ...actual,
+    homedir,
+    default: { ...actual.default, homedir },
+  };
+});
 
 // ─────────────────────────────────────────────────────────────────────────────
 // E9.2 W2（D-2）：bundled 方法论库 = catalog 第三根。
@@ -29,6 +41,7 @@ function writeSkill(
 describe('skill catalog bundled third root', () => {
   let projectPath = '';
   let homePath = '';
+  let userConfigDir = '';
   let bundledRootA = '';
   let bundledRootB = '';
   let sharedRoot = '';
@@ -36,27 +49,22 @@ describe('skill catalog bundled third root', () => {
   beforeEach(() => {
     projectPath = mkdtempSync(path.join(os.tmpdir(), 'orison-catalog-project-'));
     homePath = mkdtempSync(path.join(os.tmpdir(), 'orison-catalog-home-'));
+    homeRef.dir = homePath;
+    vi.stubEnv('XDG_CONFIG_HOME', path.join(homePath, '.config'));
+    userConfigDir = resolveClosureConfigDir({ homedir: homePath });
     bundledRootA = mkdtempSync(path.join(os.tmpdir(), 'orison-catalog-bundled-a-'));
     bundledRootB = mkdtempSync(path.join(os.tmpdir(), 'orison-catalog-bundled-b-'));
     sharedRoot = mkdtempSync(path.join(os.tmpdir(), 'orison-catalog-shared-'));
-    vi.doMock('node:os', async () => {
-      const actual = await vi.importActual<typeof import('node:os')>('node:os');
-      return {
-        ...actual,
-        default: {
-          ...actual.default,
-          homedir: () => homePath,
-        },
-        homedir: () => homePath,
-      };
-    });
   });
 
   afterEach(async () => {
+    vi.unstubAllEnvs();
     const { closeDb } = await import('../src/agent/persistence');
     closeDb(projectPath);
     rmBestEffort(projectPath);
     rmBestEffort(homePath);
+    homeRef.dir = '';
+    userConfigDir = '';
     rmBestEffort(bundledRootA);
     rmBestEffort(bundledRootB);
     rmBestEffort(sharedRoot);
@@ -112,20 +120,10 @@ describe('skill catalog bundled third root', () => {
       kind: 'methodology',
       produces: 'scene-design',
     });
-    writeSkill(
-      path.join(
-        homePath,
-        WORKSPACE_DIRECTORY_NAME,
-        'skills',
-        'ext-pack',
-        'skills',
-        'shared-method',
-      ),
-      {
-        kind: 'methodology',
-        produces: 'scene-design',
-      },
-    );
+    writeSkill(path.join(userConfigDir, 'skills', 'ext-pack', 'skills', 'shared-method'), {
+      kind: 'methodology',
+      produces: 'scene-design',
+    });
 
     const { logger } = await import('../src/logger');
     const warnSpy = vi.spyOn(logger, 'warn').mockImplementation(() => {});
@@ -145,9 +143,9 @@ describe('skill catalog bundled third root', () => {
       produces: 'scene-design',
     });
     writeSkill(path.join(projectPath, WORKSPACE_DIRECTORY_NAME, 'skills', 'my-own'), {});
-    mkdirSync(path.join(homePath, WORKSPACE_DIRECTORY_NAME), { recursive: true });
+    mkdirSync(userConfigDir, { recursive: true });
     writeFileSync(
-      path.join(homePath, WORKSPACE_DIRECTORY_NAME, 'skills.json'),
+      path.join(userConfigDir, 'skills.json'),
       JSON.stringify({ packages: { bundled: { enabled: false } } }),
       'utf-8',
     );

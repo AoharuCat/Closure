@@ -4,30 +4,39 @@ import { rmBestEffort } from './rmBestEffort';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { resolveClosureConfigDir } from '../src/runtime/closureUserDirs';
+
+const homeRef = vi.hoisted(() => ({ dir: '' }));
+
+vi.mock('node:os', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('node:os')>();
+  const homedir = () => homeRef.dir || actual.homedir();
+  return {
+    ...actual,
+    homedir,
+    default: { ...actual.default, homedir },
+  };
+});
 
 describe('skill catalog visibility', () => {
   let projectPath = '';
   let homePath = '';
+  let userConfigDir = '';
 
   beforeEach(() => {
     projectPath = mkdtempSync(path.join(os.tmpdir(), 'orison-skill-catalog-'));
     homePath = mkdtempSync(path.join(os.tmpdir(), 'orison-skill-home-'));
-    vi.doMock('node:os', async () => {
-      const actual = await vi.importActual<typeof import('node:os')>('node:os');
-      return {
-        ...actual,
-        default: {
-          ...actual.default,
-          homedir: () => homePath,
-        },
-        homedir: () => homePath,
-      };
-    });
+    homeRef.dir = homePath;
+    vi.stubEnv('XDG_CONFIG_HOME', path.join(homePath, '.config'));
+    userConfigDir = resolveClosureConfigDir({ homedir: homePath });
   });
 
   afterEach(() => {
+    vi.unstubAllEnvs();
     rmBestEffort(projectPath);
     rmBestEffort(homePath);
+    homeRef.dir = '';
+    userConfigDir = '';
     vi.resetModules();
   });
 
@@ -62,9 +71,9 @@ describe('skill catalog visibility', () => {
       'utf-8',
     );
 
-    mkdirSync(path.join(homePath, WORKSPACE_DIRECTORY_NAME), { recursive: true });
+    mkdirSync(userConfigDir, { recursive: true });
     writeFileSync(
-      path.join(homePath, WORKSPACE_DIRECTORY_NAME, 'skills.json'),
+      path.join(userConfigDir, 'skills.json'),
       JSON.stringify(
         {
           packages: {

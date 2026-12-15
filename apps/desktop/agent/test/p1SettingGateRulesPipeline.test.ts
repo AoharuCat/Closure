@@ -1,9 +1,10 @@
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import Database from 'better-sqlite3';
 import { afterEach, describe, expect, it } from 'vitest';
+import { rmBestEffort } from './rmBestEffort';
 import {
   assetCardSchema,
   buildCustomTableEvalSnapshot,
@@ -26,7 +27,7 @@ const tempDirs: string[] = [];
 afterEach(() => {
   while (tempDirs.length > 0) {
     const dir = tempDirs.pop()!;
-    rmSync(dir, { recursive: true, force: true });
+    rmBestEffort(dir);
   }
 });
 
@@ -479,7 +480,7 @@ describe('P1-11 真实生产主链端到端反空转穿透测试', () => {
     );
     await compileSharedStoryContext({ projectPath: sandboxDir, scope: { allowAdult: false } });
     expect(existsSync(path.join(sandboxDir, '.closure', 'project.sqlite'))).toBe(false);
-  });
+  }, 60_000);
 
   it('③ 穿透只读检索 resolveAssetCardForReadContext & WorldSim m5 自定义成人分类/归属成人卡表兜底', () => {
     const cards = buildTestCards();

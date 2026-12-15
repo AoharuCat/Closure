@@ -315,6 +315,21 @@ describe('Wave 19A · 3) 5 章滑窗风格漂移账本 & 角色对白声线趋�
     expect(sbRes.skippedReason).toBe('showcase_sandbox');
     expect(sbRes.ledger.entries).toEqual([]);
 
+    // 跨平台防污染回归：不存在的 projectPath 绝不擅自建目录（防 POSIX EACCES 与 Win 根盘污染）
+    const missingProjDir = path.join(
+      makeTempDir('closure-w19a-missing-parent-'),
+      'nonexistent-book',
+    );
+    const missingRes = recordChapterDriftLedger({
+      projectPath: missingProjDir,
+      chapterId: 'ch-1',
+      text: driftedProse,
+      permissionMode: 'execution',
+    });
+    expect(missingRes.written).toBe(false);
+    expect(missingRes.skippedReason).toBe('project_dir_missing');
+    expect(existsSync(missingProjDir)).toBe(false);
+
     // 纯读评估不写盘
     const pureDir = makeTempDir('closure-w19a-pure-');
     const pureEval = evaluateFiveChapterStyleDrift({
