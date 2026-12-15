@@ -299,9 +299,9 @@ describe.skipIf(!sqliteUsable)(
       expect(alteredRow).toEqual({ craft_id: 'legacy-nocol', rating_scope: 'general' });
     });
 
-    // ── 2. Dev-mode 35 bundled docs indexing & BOM + craft_type normalization ──
+    // ── 2. Dev-mode 39 bundled docs indexing & BOM + craft_type normalization ──
 
-    it('2. Dev fallback resolves bundled craft-kb and indexes all 35 built-in docs (33 general + 2 adult_only)', async () => {
+    it('2. Dev fallback resolves bundled craft-kb and indexes all 39 built-in docs (37 general + 2 adult_only)', async () => {
       const bundledDir = getCraftKbBundledDir();
       expect(bundledDir).not.toBeNull();
       expect(bundledDir!.replace(/\\/g, '/')).toContain(
@@ -309,7 +309,7 @@ describe.skipIf(!sqliteUsable)(
       );
 
       const discovered = listCraftMdFiles();
-      expect(discovered).toHaveLength(35);
+      expect(discovered).toHaveLength(39);
 
       await scanAndReindexCraftKb({
         resolveModel: () => null,
@@ -329,7 +329,7 @@ describe.skipIf(!sqliteUsable)(
 
       expect(counts).toEqual([
         { rating_scope: 'adult_only', cnt: 2 },
-        { rating_scope: 'general', cnt: 33 },
+        { rating_scope: 'general', cnt: 37 },
       ]);
 
       const adultIds = (
@@ -744,19 +744,19 @@ describe.skipIf(!sqliteUsable)(
 
       // 6A. craftKb.listDocs dual-track filtering (Fail-Closed until main-process global adult rail unlocked)
       const generalList = await exposedDesktopApi.craft.listDocs({ allowAdult: false });
-      expect(generalList.totalCount).toBe(33);
+      expect(generalList.totalCount).toBe(37);
       expect(generalList.overlayCount).toBe(0);
       expect(generalList.docs.every((d) => d.ratingScope === 'general')).toBe(true);
 
       // Without main-process global adult rail enabled, renderer allowAdult=true MUST be Fail-Closed blocked
       const blockedForgedAdultList = await exposedDesktopApi.craft.listDocs({ allowAdult: true });
-      expect(blockedForgedAdultList.totalCount).toBe(33);
+      expect(blockedForgedAdultList.totalCount).toBe(37);
       expect(blockedForgedAdultList.docs.every((d) => d.ratingScope === 'general')).toBe(true);
 
       // Unlock main-process single-source global adult rail in isolated TEST_HOME profile
       setScopePrefs({ includeLocalAdultRail: true });
       const adultList = await exposedDesktopApi.craft.listDocs({ allowAdult: true });
-      expect(adultList.totalCount).toBe(35);
+      expect(adultList.totalCount).toBe(39);
       expect(adultList.docs.filter((d) => d.ratingScope === 'adult_only')).toHaveLength(2);
 
       // Full-text search inside doc body
@@ -797,7 +797,7 @@ describe.skipIf(!sqliteUsable)(
       expect(existsSync(path.join(getCraftKbOverlayDir(), 'playbook-xianxia.md'))).toBe(true);
 
       const afterOverlayList = await exposedDesktopApi.craft.listDocs({ allowAdult: false });
-      expect(afterOverlayList.totalCount).toBe(33); // deduped override, not 34!
+      expect(afterOverlayList.totalCount).toBe(37); // deduped override, not 38!
       expect(afterOverlayList.overlayCount).toBe(1);
 
       const readOverlay = await exposedDesktopApi.craft.readDoc({

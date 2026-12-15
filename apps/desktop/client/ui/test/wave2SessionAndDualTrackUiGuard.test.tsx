@@ -194,6 +194,9 @@ describe('Wave 2D-UI Anti-Fragmentation & Dual-Track Guardrails', () => {
 
     const sendFailedText = tZh('workbench.messages.sendFailed');
     expect(screen.getAllByText(sendFailedText)).toHaveLength(1);
+    const sendFailedAlert = screen.getByRole('alert');
+    expect(sendFailedAlert).toHaveTextContent(sendFailedText);
+    expect(sendFailedAlert.closest('button')).toBeNull();
 
     rerender(
       <ClosureFluentProvider>
@@ -213,8 +216,58 @@ describe('Wave 2D-UI Anti-Fragmentation & Dual-Track Guardrails', () => {
     );
     expect(screen.queryByText(sendFailedText)).toBeNull();
     expect(screen.getAllByText(tZh('workbench.messages.targetUnavailable'))).toHaveLength(1);
+    const targetAlert = screen.getByRole('alert');
+    expect(targetAlert).toHaveTextContent(tZh('workbench.messages.targetUnavailable'));
+    expect(targetAlert.closest('button')).toBeNull();
     fireEvent.click(screen.getByTestId('workbench-sync-stale-session-btn'));
     expect(onSync).toHaveBeenCalledTimes(1);
+
+    // When items exist, the collapsible toggle button must NEVER nest live-region roles inside <button>.
+    rerender(
+      <ClosureFluentProvider>
+        <WorkbenchMessageReceipts
+          locale="zh-CN"
+          items={[
+            {
+              input: {
+                id: 'm1',
+                text: '补一条线索',
+                target: {
+                  operation: { projectPath: '/p', sessionId: 's1', originalRequestId: 'r1' },
+                  conversationId: '1',
+                  taskId: '2',
+                  attemptId: 'a1',
+                  inputRevision: 1,
+                },
+              },
+              receipt: {
+                id: 'm1',
+                target: {
+                  operation: { projectPath: '/p', sessionId: 's1', originalRequestId: 'r1' },
+                  conversationId: '1',
+                  taskId: '2',
+                  attemptId: 'a1',
+                  inputRevision: 1,
+                },
+                submissionId: '10',
+                state: 'queued',
+                parentNotification: 'not-required',
+              },
+              unconfirmed: false,
+            },
+          ]}
+          error={false}
+          historyError={false}
+          historyBusy={false}
+          hasMore={false}
+          onRefresh={onRefresh}
+          onLoadMore={vi.fn()}
+        />
+      </ClosureFluentProvider>,
+    );
+    const toggleBtn = document.querySelector<HTMLButtonElement>('.workbench-queue-drawer__toggle');
+    expect(toggleBtn).not.toBeNull();
+    expect(toggleBtn!.querySelector('[role="alert"], [role="status"]')).toBeNull();
   });
 
   it('3. inlineAiEdit resolves chapter-aware track and forwards targetChapterId to models.generateText', async () => {

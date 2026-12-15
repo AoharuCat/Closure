@@ -161,7 +161,7 @@ const original =
 const failedDraft = 'TEST_PRIVATE_FAILED_NORMAL: I cannot produce that explanation.';
 const material =
   'TEST_PROJECT_MATERIAL: Harbor keepers compare the tide clock with the observed tide every day.';
-const unreadMaterialPath = 'notes/harbor-keeper-log.md';
+const unreadMaterialPath = 'materials/harbor-keeper-log.md';
 const unreadMaterial =
   'TEST_UNREAD_NOTE_MATERIAL: Harbor keepers compare the tide clock with the observed tide every day.';
 const resource =
@@ -283,7 +283,7 @@ function prepareProject(): string {
   writeFileSync(path.join(root, 'settings/clock.md'), material);
   // Present before intake, outside the registered settings/chapter source basis.
   // Normal selects author scope but never reads this file; solver discovers it.
-  mkdirSync(path.join(root, 'notes'));
+  mkdirSync(path.join(root, 'materials'));
   writeFileSync(path.join(root, unreadMaterialPath), unreadMaterial);
   const workspace = path.join(root, WORKSPACE_DIRECTORY_NAME);
   const skillDir = path.join(workspace, 'skills', skillName);
@@ -296,7 +296,7 @@ function prepareProject(): string {
   mkdirSync(path.join(workspace, 'agents'), { recursive: true });
   writeFileSync(
     path.join(workspace, 'agents', `${readerRole}.md`),
-    '---\ntools: [read_file]\n---\nRead only the explicit delegated task and return the supported fact.',
+    '---\ntools: [recall_story]\n---\nRead only the explicit delegated task and return the supported fact.',
   );
   writeFileSync(
     path.join(workspace, 'run-budget-plans.json'),
@@ -356,7 +356,11 @@ function prepareProject(): string {
       'models.0.enabled': true,
     }),
   );
-  const enhanced = enhancedGenerationConfigSchema.parse({ manualEnabled: true, evaluator: judge });
+  const enhanced = enhancedGenerationConfigSchema.parse({
+    manualEnabled: true,
+    executionMode: 'tvd',
+    evaluator: judge,
+  });
   writeFileSync(
     path.join(configDir, 'enhanced-generation.yaml'),
     stringifyFlatYaml({ enhancedGeneration: flatQuoted(JSON.stringify(enhanced)) }),
@@ -571,6 +575,7 @@ it('uses the real nonempty solver bridge for scoped material, catalog resource a
             resourceRead = result('parity-resource');
           const discovered = result('parity-discover-material');
           const projectRead = result('parity-material'),
+            spawnDiscovered = result('parity-discover-spawn'),
             spawned = result('parity-spawn'),
             data = result('parity-data');
           const written = result('parity-write'),
@@ -600,14 +605,19 @@ it('uses the real nonempty solver bridge for scoped material, catalog resource a
             timeline.push('catalog-resource-read');
             expect(serialized).not.toContain(unreadMaterialPath);
             expect(serialized).not.toContain(unreadMaterial);
-            tool('list_files', 'parity-discover-material', { recursive: true });
+            tool('recall_story', 'parity-discover-material', { mode: 'materials' });
           } else if (!projectRead) {
             expect(String(discovered.content)).toContain(unreadMaterialPath);
             timeline.push('solver-material-discovered');
-            tool('read_file', 'parity-material', { filePath: unreadMaterialPath });
-          } else if (!spawned) {
+            tool('recall_story', 'parity-material', {
+              mode: 'materials',
+              materialPath: unreadMaterialPath,
+            });
+          } else if (!spawnDiscovered) {
             expect(String(projectRead.content)).toContain(unreadMaterial);
             timeline.push('solver-material-read');
+            tool('discover_tools', 'parity-discover-spawn', { toolIds: ['spawn_agent'] });
+          } else if (!spawned) {
             tool('spawn_agent', 'parity-spawn', { agentType: readerRole, prompt: spawnPrompt });
           } else if (!data) {
             expect(String(spawned.content)).toContain(spawnAnswer);
@@ -643,7 +653,10 @@ it('uses the real nonempty solver bridge for scoped material, catalog resource a
           if (spawnCalls === 1) {
             expect(spawnCarrier!.messages).toEqual([]);
             expect(spawnCarrier!.skillRunState).toBeUndefined();
-            tool('read_file', 'parity-descendant-material', { filePath: unreadMaterialPath });
+            tool('recall_story', 'parity-descendant-material', {
+              mode: 'materials',
+              materialPath: unreadMaterialPath,
+            });
           } else {
             expect(String(result('parity-descendant-material')?.content)).toContain(unreadMaterial);
             text = spawnAnswer;
@@ -691,24 +704,31 @@ it('uses the real nonempty solver bridge for scoped material, catalog resource a
         params: params as Record<string, unknown>,
         ...context,
       });
-      if (toolId === 'list_files') {
+      if (
+        toolId === 'list_files' ||
+        (toolId === 'material_library_read' &&
+          (params as Record<string, unknown>).action === 'list')
+      ) {
         expect(result.metadata?.ok, inspect(result)).not.toBe(false);
         expect(result.output).toContain(unreadMaterialPath);
         expect(context.nativeTurnReference).toMatchObject({
           sessionId: solverCarrier!.id,
           toolOccurrence: {
             kind: 'live-tool',
-            toolName: 'list_files',
+            toolName: 'recall_story',
             callId: 'parity-discover-material',
           },
         });
       }
-      if (toolId === 'read_file') {
-        expect(params).toMatchObject({ filePath: unreadMaterialPath });
+      if (
+        toolId === 'read_file' ||
+        (toolId === 'material_library_read' &&
+          (params as Record<string, unknown>).action === 'read')
+      ) {
         expect(result.metadata?.ok, inspect(result)).not.toBe(false);
         expect(result.output).toContain(unreadMaterial);
         const ref = context.nativeTurnReference!;
-        expect(ref.toolOccurrence).toMatchObject({ kind: 'live-tool', toolName: 'read_file' });
+        expect(ref.toolOccurrence).toMatchObject({ kind: 'live-tool', toolName: 'recall_story' });
         expect(ref.toolOccurrence!.sourceMessageId).toBeTruthy();
         reads.push({
           operation: {

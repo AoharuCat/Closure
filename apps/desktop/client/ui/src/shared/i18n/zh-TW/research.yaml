@@ -75,10 +75,10 @@ researchSettings:
   communityExpanderTitle: "選填：第三方閱讀與社群增強（Jina / Reddit / X）"
   communityExpanderDesc: "依需求啟用 Jina 備援正文讀取、Reddit 歷史存檔與 X 檢索模式。"
   docTitle: "文件與全格式解析"
-  docSubtitle: "PDF 預設採用隨包內建本機 MinerU 深度解析版面、表格與公式；辦公文件與電子書隨包秒級擷取。"
+  docSubtitle: "PDF 支援內建文字層擷取與離線 OCR，並可依需求啟用本機、自建或雲端 MinerU 深度解析版面、表格與公式；辦公文件與電子書隨套件秒級擷取。"
   docBuiltinTitle: "隨包內建全格式能力"
-  docBuiltinDesc: "PDF 預設啟用本機 MinerU 主引擎（環境未就緒時自動退回文字層與系統離線 OCR），其餘格式開箱即用："
-  docCap_pdf: "PDF（MinerU 預設主引擎）"
+  docBuiltinDesc: "PDF 隨套件內建文字層擷取與系統離線 OCR 備援，啟用 MinerU 後可進一步深度解析版面、表格與公式；其餘格式開箱即用："
+  docCap_pdf: "PDF（文字層 / 可選 MinerU）"
   docCap_docx: "Word (.docx)"
   docCap_xlsx: "Excel (.xlsx/.csv)"
   docCap_pptx: "PPT (.pptx)"
@@ -104,7 +104,7 @@ researchSettings:
   nativeOcrInstallHintLabel: "安裝指引："
   nativeOcrCopyHint: "複製指引"
   nativeOcrCopiedToast: "已複製 OCR 安裝指引"
-  mineruSubtitle: "PDF 預設優先透過內建本機 MinerU 深度擷取多欄版面、複雜表格與數學公式；亦可切換至自建 HTTP 服務或官方雲端 API。"
+  mineruSubtitle: "可選用本機 MinerU（支援應用內一鍵下載 4.4.6 執行環境或匯入離線套件）、自建 HTTP 服務或官方雲端 API 深度擷取多欄版面、表格與數學公式。"
   mineruSectionTitle: "PDF 預設主引擎（MinerU 深度版面與公式解析）"
   mineruUnavailable: "MinerU 設定暫時無法使用，請點擊重新讀取。"
   mineruMode: "PDF 解析主引擎"
@@ -133,7 +133,6 @@ researchSettings:
   mineruMacosNoticeBody: 本機 MinerU 離線執行套件目前僅面向 Windows / CUDA 環境，macOS 暫不提供本機離線套件下載。日常掃描 PDF 與圖片已自動啟用內建 PDF 文字層與 macOS Apple Vision 本機離線 OCR；如需深度解析多欄版面或數學公式，建議直接切換至「官方雲端 API」或「自建服務 (HTTP)」。
   mineruMacosSwitchOnlineBtn: 切換至官方雲端 API
   mineruMacosSwitchSelfHostedBtn: "切換至自建服務 (HTTP)"
-  mineruMacosLocalDisabledBtn: 本機離線套件僅支援 Windows / CUDA
   mineruLinuxNoticeTitle: "Linux 建議使用自建 MinerU (HTTP)、雲端 API 或系統 Tesseract 離線 OCR"
   mineruLinuxNoticeBody: "本機隨包 MinerU 離線執行套件暫面向 Windows / CUDA。Linux 環境可於上方檢視並安裝系統 Tesseract 離線 OCR，或切換至「自建服務 (HTTP)」對接本機／區網 MinerU，亦可切換至「官方雲端 API」。"
   mineruLinuxSwitchSelfHostedBtn: "切換至自建服務 (HTTP)"
@@ -143,7 +142,7 @@ researchSettings:
   mineruTier_standard: "標準檔"
   mineruTier_advanced: "高精深度擷取"
   mineruTierUncalibratedSuffix: "（本機未包含該檔位離線包）"
-  mineruTierUncalibratedHint: "未包含離線模型包的檔位已標明原因；可選擇已就緒檔位或切換至官方雲端 API。"
+  mineruTierUncalibratedHint: "未包含離線模型套件的檔位已標明原因；可選擇已就緒檔位，或切換至自建服務 / 官方雲端 API。"
   mineruOcrMode: "文字辨識策略"
   mineruOcr_auto: "智慧自動判斷"
   mineruOcr_ocr: "強制 OCR 辨識"
@@ -163,7 +162,7 @@ researchSettings:
   mineruProtection_unavailable: "目前系統安全儲存無法使用，復原後方可儲存新 Token。"
   mineruProtection_unreadable: "已存 Token 無法讀取，請重新填寫或清除。"
   mineruReadiness_ready: "已就緒 · PDF 預設啟用本機 MinerU 深度解析"
-  mineruReadiness_local-runtime-not-ready: "目前環境未包含本機 MinerU 離線執行包，已自動退回內建 PDF 文字層與系統離線 OCR 備援；如需複雜公式／多欄精修亦可切換至官方雲端 API"
+  mineruReadiness_local-runtime-not-ready: "目前尚未安裝本機 MinerU 執行環境，已自動退回內建 PDF 文字層與系統離線 OCR 備援；可在「聯網研究」解析設定中下載或匯入離線套件，亦可切換至自建 / 雲端模式。"
   mineruReadiness_online-key-missing: "請設定官方雲端 API Token 後使用。"
   mineruReadiness_online-key-unreadable: "已存雲端 Token 無法讀取，請重新填寫或清除。"
   mineruReadiness_self-hosted-ready: "已就緒 · 自建 MinerU HTTP 服務已設定（可點擊下方測試連線驗證可連性）"
@@ -276,6 +275,39 @@ researchSettings:
   saveUnknownReason: "寫入未確認，請重試"
   savedReadbackUnavailable: "設定已儲存，請重新讀取重新整理狀態。"
   savedNewerDraft: "設定已儲存；儲存期間的新修改已保留於介面中。"
+  mineruRuntimeCardTitle: 本機 MinerU {version} 執行環境
+  mineruState_not_installed: 未安裝
+  mineruState_downloading: 下載中
+  mineruState_verifying: 校驗中
+  mineruState_extracting: 解壓安裝中
+  mineruState_ready: 已就緒
+  mineruState_ready_bundled: 已就緒 · 隨套件內建
+  mineruState_ready_installed: 已就緒 · 應用內已安裝
+  mineruState_uncalibrated: 待校準
+  mineruState_unsupported: 目前平台不支援
+  mineruState_error: 狀態異常
+  mineruPhase_runtime: 正在下載 MinerU {version} 執行環境…
+  mineruPhase_extracting: 正在解壓本機執行環境…
+  mineruPhase_weights: 正在下載官方 ONNX 模型權重…
+  mineruPhase_verifying: 正在校驗檔案完整性…
+  mineruPhase_activating: 正在啟用本機 MinerU 引擎…
+  mineruDownloadBtn: 一鍵下載 MinerU {version}
+  mineruDownloadBtnWithSize: 一鍵下載 MinerU {version}（約 {size}）
+  mineruRetryDownloadBtn: 重試下載
+  mineruCancelBtn: 取消
+  mineruImportArchiveBtn: 匯入本機 .tar.gz 離線套件…
+  mineruRemoveBtn: 移除已安裝執行環境
+  mineruNotInstalledDesc: 尚未安裝本機 MinerU {version} 執行環境（目前使用內建 PDF 文字層與系統離線 OCR 備援）。下載後即可完全離線解析複雜版面、表格與公式。
+  mineruReadyMeta: 版本 {version} · 來源：{source} · 可用檔位：{tiers}
+  mineruSource_bundled: 隨套件內建
+  mineruSource_user_installed: 應用內安裝
+  mineruSource_none: 未安裝
+  mineruUncalibratedDesc: 目前平台 MinerU {version} 雲端執行套件正在校準中，暫未開放一鍵雲端下載。您可匯入已校準的本機 .tar.gz 離線套件，或直接切換至官方雲端 API / 自建服務。
+  mineruUnsupportedTitle: 目前系統暫不支援本機 MinerU 執行環境
+  mineruUnsupportedBody: 本機 MinerU 離線執行環境暫面向 Windows (x64)。日常 PDF 仍可直接使用內建文字層與系統離線 OCR；如需深度版面與公式解析，請切換至官方雲端 API 或自建服務 (HTTP)。
+  mineruErrorFallback: 本機 MinerU 安裝或校驗未完成，請重試下載或改用本機離線套件匯入。
+  mineruAllowAdultCloudUpload: 允許將 R18 / 成人軌 PDF 上傳至官方雲端 MinerU
+  mineruAllowAdultCloudUploadHint: 預設關閉（安全優先）：關閉時，自動解析通道（匯入 / 收件匣 / 助手 parse_document 與 recall_story）遇到 R18 或成人軌 PDF 會自動降級為本機 MinerU 或內建文字層 + 系統離線 OCR，材料頁手動點擊上傳前也會彈出視窗確認；開啟後將直接上傳至第三方 mineru.net（00000 示範書沙盒始終禁止上傳）。
 
 # ── research-fast ──
 researchFast:

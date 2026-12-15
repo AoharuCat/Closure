@@ -126,69 +126,17 @@ vi.mock('../main/db/chapterChunkIndexer', async (original) => ({
 // The actual native generation, acceptance writer, occurrence and mention producer remain real.
 vi.mock('../../../agent/src/nodes/chapter-chain', async (original) => {
   const module = await original<typeof import('../../../agent/src/nodes/chapter-chain')>();
-  return {
-    ...module,
-    CHAPTER_CHAIN_LOOPS: [{ from: 'draft-writer-agent', through: 'route-agent', cap: 0 }],
-    createChapterChainNodes: (
-      ...args: Parameters<typeof module.createChapterChainNodes>
-    ): import('../../../agent/src/contracts/run').ChainNodeDef[] => {
-      if (productionFixture.active) {
-        const writer = module
-          .createChapterChainNodes(...args)
-          .find((node) => node.id === 'draft-writer-agent');
-        if (!writer) throw new Error('installed writer missing');
-        return [
-          { id: writer.id, node: writer.node, checkpointStage: writer.checkpointStage },
-          {
-            id: 'route-agent',
-            checkpointStage: 'final',
-            node: {
-              contract: null,
-              run: async () => ({
-                stateKey: 'route_decision',
-                artifact: {
-                  decision: 'accept_as_truth',
-                  reason: 'Bounded production writer fixture',
-                },
-              }),
-            },
-          },
-        ];
-      }
+  const mockLoops = [{ from: 'draft-writer-agent', through: 'route-agent', cap: 0 }] as const;
+  const mockCreateChapterChainNodes = (
+    ...args: Parameters<typeof module.createChapterChainNodes>
+  ): import('../../../agent/src/contracts/run').ChainNodeDef[] => {
+    if (productionFixture.active) {
+      const writer = module
+        .createChapterChainNodes(...args)
+        .find((node) => node.id === 'draft-writer-agent');
+      if (!writer) throw new Error('installed writer missing');
       return [
-        {
-          id: 'draft-writer-agent',
-          checkpointStage: 'draft',
-          node: {
-            contract: null,
-            run: async () => {
-              const result = await args[0](
-                [
-                  {
-                    id: 'accepted-source',
-                    role: 'user',
-                    content: 'Produce actual accepted source',
-                    createdAt: Date.now(),
-                  },
-                ],
-                'Accepted-source fixture',
-                [],
-                new AbortController().signal,
-                {
-                  taskType: 'writer-draft',
-                  invocation: {
-                    key: 'node:draft-writer-agent:draft-writer-agent:revision:0',
-                    attempt: 1,
-                  },
-                },
-              );
-              return {
-                stateKey: 'draft.initial',
-                artifact: { text: result.content, wordCount: result.content.length },
-              };
-            },
-          },
-        },
+        { id: writer.id, node: writer.node, checkpointStage: writer.checkpointStage },
         {
           id: 'route-agent',
           checkpointStage: 'final',
@@ -196,38 +144,102 @@ vi.mock('../../../agent/src/nodes/chapter-chain', async (original) => {
             contract: null,
             run: async () => ({
               stateKey: 'route_decision',
-              artifact: { decision: 'accept_as_truth', reason: 'Actual accepted-source fixture' },
-            }),
-          },
-        },
-        {
-          id: 'scene-fixture',
-          node: {
-            contract: null,
-            run: async () => ({
-              stateKey: 'scene_graph',
               artifact: {
-                nodes: [{ id: 'source-scene', episodeId: 'target', assetRefs: ['hero'] }],
-                edges: [],
-                lines: [],
+                decision: 'accept_as_truth',
+                reason: 'Bounded production writer fixture',
               },
             }),
           },
         },
-        {
-          id: 'world-merge-node',
-          node: {
-            contract: null,
-            run: async () => ({
-              stateKey: 'world_state.events',
-              artifact: { writes: [], totalPatches: 0, totalSubjects: 0, writeErrors: [] },
-            }),
+      ];
+    }
+    return [
+      {
+        id: 'draft-writer-agent',
+        checkpointStage: 'draft',
+        node: {
+          contract: null,
+          run: async () => {
+            const result = await args[0](
+              [
+                {
+                  id: 'accepted-source',
+                  role: 'user',
+                  content: 'Produce actual accepted source',
+                  createdAt: Date.now(),
+                },
+              ],
+              'Accepted-source fixture',
+              [],
+              new AbortController().signal,
+              {
+                taskType: 'writer-draft',
+                invocation: {
+                  key: 'node:draft-writer-agent:draft-writer-agent:revision:0',
+                  attempt: 1,
+                },
+              },
+            );
+            return {
+              stateKey: 'draft.initial',
+              artifact: { text: result.content, wordCount: result.content.length },
+            };
           },
         },
-        ...module
-          .createChapterChainNodes(...args)
-          .filter((node) => node.id === 'mention-ledger-node'),
-      ];
+      },
+      {
+        id: 'route-agent',
+        checkpointStage: 'final',
+        node: {
+          contract: null,
+          run: async () => ({
+            stateKey: 'route_decision',
+            artifact: { decision: 'accept_as_truth', reason: 'Actual accepted-source fixture' },
+          }),
+        },
+      },
+      {
+        id: 'scene-fixture',
+        node: {
+          contract: null,
+          run: async () => ({
+            stateKey: 'scene_graph',
+            artifact: {
+              nodes: [{ id: 'source-scene', episodeId: 'target', assetRefs: ['hero'] }],
+              edges: [],
+              lines: [],
+            },
+          }),
+        },
+      },
+      {
+        id: 'world-merge-node',
+        node: {
+          contract: null,
+          run: async () => ({
+            stateKey: 'world_state.events',
+            artifact: { writes: [], totalPatches: 0, totalSubjects: 0, writeErrors: [] },
+          }),
+        },
+      },
+      ...module
+        .createChapterChainNodes(...args)
+        .filter((node) => node.id === 'mention-ledger-node'),
+    ];
+  };
+  return {
+    ...module,
+    CHAPTER_CHAIN_LOOPS: mockLoops,
+    createChapterChainNodes: mockCreateChapterChainNodes,
+    createStandardChapterChainNodes: (
+      ...args: Parameters<typeof module.createStandardChapterChainNodes>
+    ) => {
+      const base = module.createStandardChapterChainNodes(...args);
+      return {
+        ...base,
+        chain: mockCreateChapterChainNodes(...args),
+        loops: mockLoops,
+      };
     },
   };
 });
@@ -257,6 +269,7 @@ import {
   installGatewayServices,
   SHELL_EFFECT_EVIDENCE_ADAPTER,
 } from '@closure/desktop-agent';
+import { projectToolSpecForNative } from '../../../agent/src/runtime/workflow';
 import { __clearGatewayServicesForTest } from '../../../agent/src/gateway/seam';
 import { setExecuteToolFn } from '../../../agent/src/tool/remote';
 import { executeChainToolCall } from '../../../agent/src/gateway';
@@ -528,7 +541,11 @@ async function fixture(
     mkdirSync(path.join(projectPath, 'settings'), { recursive: true });
     writeFileSync(
       path.join(projectPath, 'settings/writing-rules.json'),
-      JSON.stringify({ version: 1, rules: [] }),
+      JSON.stringify({ version: 1, rules: [], styleConfirmed: true }),
+    );
+    writeFileSync(
+      path.join(projectPath, 'settings/writing-style.md'),
+      '# Writing Style\n\nConcise grounded fantasy prose.\n',
     );
   }
   const existing = reopen ? getProject(path.resolve(projectPath)) : undefined;
@@ -557,13 +574,14 @@ async function fixture(
   const readonlySpecs = fullWriter
     ? fullReadonlyIds.map((id) => {
         const tool = acceptedSource ? registry.get(id) : undefined;
-        return tool
-          ? {
-              id,
-              description: tool.description,
-              parametersJson: toolInputJsonSchema(tool.parameters),
-            }
-          : { id, description: id, parametersJson: toolInputJsonSchema(queryParameters) };
+        return projectToolSpecForNative(
+          tool ?? {
+            id,
+            description: id,
+            parameters: queryParameters,
+            execute: async () => ({ title: id, output: '' }),
+          },
+        );
       })
     : [queryTool];
   const choices = [
@@ -603,13 +621,104 @@ async function fixture(
   let wireCount = 0;
   const gateway = createGatewayModels({
     gatewayDispatch: async (call) => {
-      if (phase === 'accepted-source')
+      if (phase === 'accepted-source') {
+        const systemText = call.payload.request.messages
+          .filter((m) => m.role === 'system')
+          .map((m) => (typeof m.content === 'string' ? m.content : ''))
+          .join('\n');
+        const promptText = call.payload.request.messages
+          .map((m) => (typeof m.content === 'string' ? m.content : ''))
+          .join('\n');
+        if (
+          systemText.includes('VERIFICATION_VERDICT_READY') ||
+          systemText.includes('entities_checked') ||
+          promptText.includes('VERIFICATION_VERDICT_READY')
+        ) {
+          return {
+            model: model.modelId,
+            text: JSON.stringify(verdict) + '\n<VERIFICATION_VERDICT_READY>',
+            finishReason: 'stop',
+            usage: { promptTokens: 5, completionTokens: 3, totalTokens: 8 },
+          };
+        }
+        if (
+          systemText.includes('CAST_DECLARATION_READY') ||
+          promptText.includes('CAST_DECLARATION_READY')
+        ) {
+          return {
+            model: model.modelId,
+            text:
+              JSON.stringify({
+                synopsis: 'Hero walks home and greets the town.',
+                present: [],
+                mentioned: [],
+              }) + '\n<CAST_DECLARATION_READY>',
+            finishReason: 'stop',
+            usage: { promptTokens: 5, completionTokens: 3, totalTokens: 8 },
+          };
+        }
+        if (systemText.includes('DRAFT_READY') || promptText.includes('DRAFT_READY')) {
+          return {
+            model: model.modelId,
+            text:
+              JSON.stringify({
+                title: 'Target',
+                text: 'Hero walks home. Hero greets the town.',
+                wordCount: 7,
+                chapterId: 'one',
+              }) + '\n<DRAFT_READY>',
+            finishReason: 'stop',
+            usage: { promptTokens: 5, completionTokens: 3, totalTokens: 8 },
+          };
+        }
+        if (
+          systemText.includes('RESEARCH_BRIEF_READY') ||
+          promptText.includes('RESEARCH_BRIEF_READY')
+        ) {
+          return {
+            model: model.modelId,
+            text: JSON.stringify(brief) + '\n<RESEARCH_BRIEF_READY>',
+            finishReason: 'stop',
+            usage: { promptTokens: 5, completionTokens: 3, totalTokens: 8 },
+          };
+        }
+        if (systemText.includes('路由判决') || promptText.includes('accept_as_truth')) {
+          return {
+            model: model.modelId,
+            text: JSON.stringify({ decision: 'accept_as_truth', reason: 'Draft matches brief' }),
+            finishReason: 'stop',
+            usage: { promptTokens: 5, completionTokens: 3, totalTokens: 8 },
+          };
+        }
+        if (
+          systemText.includes('brief-reviewer') ||
+          systemText.includes('规划审核') ||
+          promptText.includes('brief-reviewer') ||
+          promptText.includes('规划审核') ||
+          promptText.includes('"verdict"')
+        ) {
+          return {
+            model: model.modelId,
+            text: JSON.stringify({ verdict: 'pass', summary: 'Brief verified', findings: [] }),
+            finishReason: 'stop',
+            usage: { promptTokens: 5, completionTokens: 3, totalTokens: 8 },
+          };
+        }
+        if (systemText.includes('你是导演')) {
+          return {
+            model: model.modelId,
+            text: JSON.stringify({ infoRelease: [], emotion: { points: [] }, atomicEdits: null }),
+            finishReason: 'stop',
+            usage: { promptTokens: 5, completionTokens: 3, totalTokens: 8 },
+          };
+        }
         return {
           model: model.modelId,
           text: 'Hero walks home. Hero greets the town.',
           finishReason: 'stop',
           usage: { promptTokens: 5, completionTokens: 3, totalTokens: 8 },
         };
+      }
       const tool = phase === 'parent' && parentStep++ < 2;
       const childQuery = phase === 'research' && query && childStep++ === 0;
       if (phase in deliveries) deliveries[phase as keyof typeof deliveries]++;
@@ -1404,6 +1513,7 @@ async function fixture(
     (native: Native, abort: AbortController): CreateNativeAgentLoopSession =>
     async ({ lane }) => {
       let seeded = false;
+      let predecessor: { sessionId: string; requestId: string; role: string } | undefined;
       return {
         loop: (args) => async (input) => {
           phase =
@@ -1424,22 +1534,23 @@ async function fixture(
           seeded = true;
           const original = native.operation?.originalRequestId;
           if (!original) throw new Error('actual writer original missing');
-          const dispatched = await native.dispatchedChild(
-            args.role ?? 'writer-selfcheck',
-            'writer-phase-' + sequence,
-          );
-          const childTools = args.tools.map((tool) => ({
-            id: tool.id,
-            description: tool.description,
-            parametersJson: toolInputJsonSchema(tool.parameters),
-          }));
+          const currentRole = args.role ?? 'writer-selfcheck';
+          const dispatched = await native.dispatchedChild(currentRole, 'writer-phase-' + sequence);
+          const childSessionId = original + ':writer-child-' + sequence;
+          const childRequestId = original + ':writer-phase-' + sequence;
+          const continuation =
+            predecessor && predecessor.role === currentRole
+              ? { sessionId: predecessor.sessionId, requestId: predecessor.requestId }
+              : undefined;
+          const childTools = args.tools.map((tool) => projectToolSpecForNative(tool));
           const result = await host.ports.runNativeChild(
             {
               projectPath,
               parentSessionId: 'original',
-              childSessionId: original + ':writer-child-' + sequence,
-              requestId: original + ':writer-phase-' + sequence,
-              role: args.role ?? 'writer-selfcheck',
+              childSessionId,
+              requestId: childRequestId,
+              ...(continuation ? { contextContinuation: continuation } : {}),
+              role: currentRole,
               systemPrompt: args.systemPrompt,
               taskPrompt: userContent,
               toolCandidates: readonlySpecs,
@@ -1471,6 +1582,7 @@ async function fixture(
               return response;
             },
           );
+          predecessor = { sessionId: childSessionId, requestId: childRequestId, role: currentRole };
           phase = 'parent';
           expect(result, JSON.stringify(result)).toMatchObject({ status: 'completed' });
           if (result.status !== 'completed') throw new Error('actual writer child failed');
@@ -2767,7 +2879,7 @@ async function nativeDomainCase(
       feedback: null,
     };
     const result = await writer.run({ run, requirement: '' });
-    expect(result.artifact).not.toHaveProperty('error');
+    expect(result.artifact, JSON.stringify(result.artifact)).not.toHaveProperty('error');
     if (request === 'C')
       expect(run.artifacts.research_archive_qualification).toMatchObject({ status: 'unverified' });
     else
@@ -2919,7 +3031,7 @@ async function nativeUnqualifiedCase(
       feedback: null,
     };
     const result = await writer.run({ run, requirement: '' });
-    expect(result.artifact).not.toHaveProperty('error');
+    expect(result.artifact, JSON.stringify(result.artifact)).not.toHaveProperty('error');
     expect(run.artifacts.research_archive_qualification).toMatchObject({ status: 'unverified' });
   });
   expect(f.actualQueryResults).toHaveLength(1);

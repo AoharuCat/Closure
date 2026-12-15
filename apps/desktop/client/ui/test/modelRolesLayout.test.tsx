@@ -142,18 +142,18 @@ describe('model-roles desktop single-row grid & single-line select trigger', () 
 
     // 3. Desktop / default fallback single-row Grid on SettingsExpander header (icon, no-icon, and actionless review-fine)
     expect(css).toMatch(
-      /\.model-roles-page\s+\.closure-settings-expander\s*>\s*\.closure-settings-expander__header\s*\{[^}]*display:\s*grid;[^}]*align-items:\s*center;[^}]*grid-template-columns:\s*minmax\(160px,\s*1fr\)\s+auto\s+32px;/s,
+      /\.model-roles-page\s+\.closure-settings-expander\s*>\s*\.closure-settings-expander__header\s*\{[^}]*display:\s*grid;[^}]*align-items:\s*center;[^}]*grid-template-columns:\s*minmax\(160px,\s*1fr\)\s+32px;/s,
     );
     expect(css).toMatch(
-      /\.model-roles-page\s+\.closure-settings-expander\s*>\s*\.closure-settings-expander__header:where\(:has\(>\s*\.closure-settings-card__icon\)\)\s*\{[^}]*grid-template-columns:\s*20px\s+minmax\(160px,\s*1fr\)\s+auto\s+32px;/s,
+      /\.model-roles-page\s+\.closure-settings-expander\s*>\s*\.closure-settings-expander__header--has-action\s*\{[^}]*grid-template-columns:\s*minmax\(160px,\s*1fr\)\s+auto\s+32px;/s,
     );
     expect(css).toMatch(
-      /\.model-roles-page\s+\.closure-settings-expander\s*>\s*\.closure-settings-expander__header:where\(:not\(:has\(>\s*\.closure-settings-card__action\)\)\)\s*\{[^}]*grid-template-columns:\s*minmax\(160px,\s*1fr\)\s+32px;/s,
+      /\.model-roles-page\s+\.closure-settings-expander\s*>\s*\.closure-settings-expander__header--has-icon\.closure-settings-expander__header--has-action\s*\{[^}]*grid-template-columns:\s*20px\s+minmax\(160px,\s*1fr\)\s+auto\s+32px;/s,
     );
 
     // 4. Non-expander inline SettingsCard rows aligned via Grid on desktop
     expect(css).toMatch(
-      /\.model-roles-page\s+\.closure-settings-card:where\(:not\(\.closure-settings-expander\):not\(\.closure-settings-card--stacked\):not\(\.closure-settings-card--content\):not\(\.leader-persona-custom-library-card\)\)\s*>\s*\.closure-settings-card__main:where\(:has\(>\s*\.closure-settings-card__action\)\)\s*\{[^}]*display:\s*grid;[^}]*align-items:\s*center;[^}]*grid-template-columns:\s*minmax\(160px,\s*1fr\)\s+auto;/s,
+      /\.model-roles-page\s+\.closure-settings-card--has-action:where\(\s*:not\(\.closure-settings-expander\):not\(\.closure-settings-card--stacked\):not\(\s*\.closure-settings-card--content\s*\):not\(\.leader-persona-custom-library-card\)\s*\)\s*>\s*\.closure-settings-card__main\s*\{[^}]*display:\s*grid;[^}]*align-items:\s*center;[^}]*grid-template-columns:\s*minmax\(160px,\s*1fr\)\s+auto;/s,
     );
 
     // 5. Explicit wide `@container settings-page (min-width: 681px)` followed by `@container settings-page (max-width: 680px)`
@@ -252,7 +252,12 @@ describe('model-roles desktop single-row grid & single-line select trigger', () 
       keyId: 'key_agy_cli',
       modelId: 'gemini-4-hydrogen-xhigh',
     });
-    await waitFor(() => expect(dialogueTrigger).toHaveAttribute('title', fullHydrogenLabel));
+    await waitFor(() =>
+      expect(screen.getByRole('combobox', { name: '对话 · 引导' })).toHaveAttribute(
+        'title',
+        fullHydrogenLabel,
+      ),
+    );
 
     // Clicking the non-interactive header text region still toggles the SettingsExpander normally
     const headerTitle = expanderCard.querySelector('.closure-settings-card__header') as HTMLElement;

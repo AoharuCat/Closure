@@ -118,7 +118,7 @@ describe('WP-5 文风规则顶栏去堆叠、自动保存状态机与大纲跨�
     expect(container.querySelector('.wr-hero-header')).toBeNull();
     expect(container.querySelector('.wr-tab-bar')).toBeNull();
     expect(screen.getByRole('tablist')).toBeTruthy();
-    expect(screen.getAllByRole('tab')).toHaveLength(5);
+    expect(screen.getAllByRole('tab')).toHaveLength(6);
 
     // 2. 初始干净状态：顶栏隐藏保存按钮（不摆禁用态「已自动保存」按钮）
     await waitFor(() => {

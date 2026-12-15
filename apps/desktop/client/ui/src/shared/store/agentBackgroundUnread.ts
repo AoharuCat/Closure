@@ -229,6 +229,36 @@ export function transitionSessionDraftSlot(opts: {
   return { inputDraftsBySessionKey, pendingAttachments, changedSlot: true };
 }
 
+export function migrateLocalDraftSlotToSession(
+  state: { inputDraftsBySessionKey: DraftMap; pendingAttachments: Attachment[] },
+  projectPath: string,
+  sessionId: string,
+): {
+  inputDraftsBySessionKey: DraftMap;
+  pendingAttachments: Attachment[];
+  activeDraftSlotKey: string;
+} {
+  const { inputDraftsBySessionKey: drafts, pendingAttachments } = state;
+  const draftKey = makeSessionInputDraftKey(projectPath, null);
+  const nextKey = makeSessionInputDraftKey(projectPath, sessionId);
+  const existingDraft = drafts[draftKey];
+  const carriedText = existingDraft?.text ?? '';
+  const carriedAttachments =
+    pendingAttachments.length > 0 ? pendingAttachments : (existingDraft?.attachments ?? []);
+  const inputDraftsBySessionKey =
+    carriedText.length > 0 || carriedAttachments.length > 0
+      ? upsertSessionInputDraft(omitSessionInputDraft(drafts, draftKey), nextKey, {
+          text: carriedText,
+          attachments: carriedAttachments,
+        })
+      : drafts;
+  return {
+    inputDraftsBySessionKey,
+    pendingAttachments: carriedAttachments,
+    activeDraftSlotKey: nextKey,
+  };
+}
+
 export function appendDeepInquiryRunIdAnchor(
   prompt: string | undefined,
   runId: string | undefined,

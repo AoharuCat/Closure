@@ -380,9 +380,28 @@ export async function runOperation(
       childEmitted = true;
       return emit(payload, toolId, options.childParams ?? params, `ac06-child-${label}`);
     }
+    const offered = (payload.request.tools ?? []).flatMap((tool) =>
+      isRecord(tool) && isRecord(tool.function) && typeof tool.function.name === 'string'
+        ? [tool.function.name]
+        : [],
+    );
     parentWires.push(
       payload.request.messages.filter((m) => m.role === 'tool').map((m) => m.content),
     );
+    const useInspectAtlas = offered.includes('inspect_atlas');
+    const neededAtlasTools = [
+      toolId,
+      ...(options.scene && !useInspectAtlas ? ['atlas_scene_readback'] : []),
+      ...(options.capabilities && !useInspectAtlas ? ['atlas_capabilities'] : []),
+    ];
+    if (parentRound === 1 && !offered.includes(toolId) && offered.includes('discover_tools')) {
+      return emit(
+        payload,
+        'discover_tools',
+        { toolIds: neededAtlasTools, includeSchema: true },
+        `ac06-discover-${label}`,
+      );
+    }
     switch (parentRound++) {
       case 0:
         return emit(
@@ -411,15 +430,24 @@ export async function runOperation(
       }
       case 2:
         if (options.scene)
-          return emit(payload, 'atlas_scene_readback', { limit: 100 }, `ac06-scene-${label}`);
+          return useInspectAtlas
+            ? emit(
+                payload,
+                'inspect_atlas',
+                { mode: 'scene_readback', limit: 100 },
+                `ac06-scene-${label}`,
+              )
+            : emit(payload, 'atlas_scene_readback', { limit: 100 }, `ac06-scene-${label}`);
         if (options.capabilities)
-          return emit(payload, 'atlas_capabilities', { limit: 100 }, `ac06-capabilities-${label}`);
+          return useInspectAtlas
+            ? emit(
+                payload,
+                'inspect_atlas',
+                { mode: 'capabilities', limit: 100 },
+                `ac06-capabilities-${label}`,
+              )
+            : emit(payload, 'atlas_capabilities', { limit: 100 }, `ac06-capabilities-${label}`);
     }
-    const offered = (payload.request.tools ?? []).flatMap((tool) =>
-      isRecord(tool) && isRecord(tool.function) && typeof tool.function.name === 'string'
-        ? [tool.function.name]
-        : [],
-    );
     if (!presented && offered.includes('present_result')) {
       presented = true;
       return {

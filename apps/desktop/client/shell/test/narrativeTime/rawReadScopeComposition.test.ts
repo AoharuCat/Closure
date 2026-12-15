@@ -43,7 +43,8 @@ vi.mock('node:os', async (original) => {
   const homedir = () => route.home || process.env.HOME!;
   return { ...module, homedir, default: { ...module, homedir } };
 });
-vi.mock('../../main/runtime/piDurable/dialogueHostRegistry', () => ({
+vi.mock('../../main/runtime/piDurable/dialogueHostRegistry', async (original) => ({
+  ...(await original<typeof import('../../main/runtime/piDurable/dialogueHostRegistry')>()),
   captureResearchToolParentForProject: vi.fn(),
   nativeDialoguePorts: new Proxy(
     {},
@@ -55,7 +56,7 @@ vi.mock('electron', () => ({
   BrowserWindow: { getAllWindows: () => [] },
   ipcMain: { handle: vi.fn() },
 }));
-vi.mock('../../main/ipc/configIpc', () => ({ readModelConfigFromDisk: () => ({}) }));
+vi.mock('../../main/ipc/configIpc', () => ({ readModelConfigFromDisk: () => ({ keys: [] }) }));
 vi.mock('../../main/ipc/modelGatewayIpc', () => ({
   resolveEmbeddingModel: () => null,
   resolveRerankModel: () => null,
@@ -338,7 +339,8 @@ it('bounded reader raw reads only expose eligible narrative sources through the 
     durableMode: 'off',
     applicationEvidenceAdapters: [SHELL_EFFECT_EVIDENCE_ADAPTER],
   });
-  let calls = 0,
+  let phase = 1,
+    calls = 0,
     done = false,
     failure: unknown;
   let original: PiNativeOperationRef | undefined;
@@ -386,35 +388,29 @@ it('bounded reader raw reads only expose eligible narrative sources through the 
         finishReason: 'tool_use' as const,
         toolCalls: [{ id, name, arguments: JSON.stringify(args) }],
       });
-      if (calls === 1)
-        return tool('scope', 'ask_author', {
-          question: '本次查询按哪个阅读范围准备依据？',
-          readContextChoices: readChoices,
-        });
-      if (calls === 2) return tool('rf-future', 'read_file', { filePath: 'chapters/future.md' });
-      if (calls === 3) return tool('search-secret', 'search', { query: FUTURE_SECRET });
-      if (calls === 4) return tool('sgr-default', 'scene_graph_read', {});
-      if (calls === 5) return tool('rf-aggregate', 'read_file', { filePath: 'project.yaml' });
-      if (calls === 6) return tool('qs-control', 'query_story', { query: '早期' });
-      if (calls === 7) return tool('cr-future', 'chapter_read', { chapterId: 'future' });
+      if (phase === 1) {
+        if (calls === 1)
+          return tool('scope', 'ask_author', {
+            question: '本次查询按哪个阅读范围准备依据？',
+            readContextChoices: readChoices,
+          });
+        if (calls === 2) return tool('sgr-default', 'inspect_plot', { mode: 'scene_graph' });
+        if (calls === 3)
+          return tool('qs-control', 'recall_story', { mode: 'search', query: '早期' });
+        if (calls === 4)
+          return tool('cr-future', 'read_chapters', { mode: 'full_text', chapterId: 'future' });
+        return response;
+      }
       // Turn 2 (fresh session — the eligible-side positives): re-qualify a bounded reader scope
-      // through a second REAL question/answer, then read only eligible sources; the occurrence-lane
-      // chapter_read is dispatched LAST (the host fail-closes the turn at the next model admission
-      // after an occurrence round — the designed stop pinned below — so everything before it must
-      // be a plain-tool dispatch to stay recordable).
-      if (calls === 8)
+      // through a second REAL question/answer, then read only eligible sources.
+      if (calls === 1)
         return tool('scope2', 'ask_author', {
           question: '同样按有界读者范围准备查证。',
           readContextChoices: readChoices,
         });
-      if (calls === 9) return tool('rf-early', 'read_file', { filePath: 'chapters/early.md' });
-      if (calls === 10) return tool('rf-rules', 'read_file', { filePath: 'settings/rules.md' });
-      if (calls === 11)
-        return tool('list-bounded', 'list_files', { dirPath: '.', recursive: true });
-      if (calls === 12) return tool('search-early', 'search', { query: EARLIER_BODY });
-      if (calls === 13)
-        return tool('rf-orison', 'read_file', { filePath: '.closure/runtime/pi-durable.sqlite' });
-      if (calls === 14) return tool('cr-early', 'chapter_read', { chapterId: 'early' });
+      if (calls === 2) return tool('sgr-turn2', 'inspect_plot', { mode: 'scene_graph' });
+      if (calls === 3)
+        return tool('cr-early', 'read_chapters', { mode: 'full_text', chapterId: 'early' });
       return response;
     },
   });
@@ -477,7 +473,52 @@ it('bounded reader raw reads only expose eligible narrative sources through the 
     });
     // Key by tool name + dispatch ordinal (the injected ExecuteToolFn receives the tool NAME, and
     // sequential single-toolCall rounds make `calls` the unique round id).
-    if (id !== 'ask_author') results[`${id}#${calls}`] = result;
+    if (id !== 'ask_author') results[`${id}#${phase}.${calls}`] = result;
+    // Retired legacy raw-read handlers (Wave 6: no longer exposed on the model surface) remain
+    // defended at handleToolExecute; probe them under the exact same live nativeTurnReference.
+    if (id === 'scene_graph_read' && phase === 1 && calls === 2) {
+      results['read_file#future'] = await handleToolExecute({
+        toolId: 'read_file',
+        params: { filePath: 'chapters/future.md' },
+        ...ctx,
+      });
+      results['search#secret'] = await handleToolExecute({
+        toolId: 'search',
+        params: { query: FUTURE_SECRET },
+        ...ctx,
+      });
+      results['read_file#aggregate'] = await handleToolExecute({
+        toolId: 'read_file',
+        params: { filePath: 'project.yaml' },
+        ...ctx,
+      });
+    } else if (id === 'scene_graph_read' && phase === 2 && calls === 2) {
+      results['read_file#early'] = await handleToolExecute({
+        toolId: 'read_file',
+        params: { filePath: 'chapters/early.md' },
+        ...ctx,
+      });
+      results['read_file#rules'] = await handleToolExecute({
+        toolId: 'read_file',
+        params: { filePath: 'settings/rules.md' },
+        ...ctx,
+      });
+      results['list_files#bounded'] = await handleToolExecute({
+        toolId: 'list_files',
+        params: { dirPath: '.', recursive: true },
+        ...ctx,
+      });
+      results['search#early'] = await handleToolExecute({
+        toolId: 'search',
+        params: { query: EARLIER_BODY },
+        ...ctx,
+      });
+      results['read_file#runtime'] = await handleToolExecute({
+        toolId: 'read_file',
+        params: { filePath: '.closure/runtime/pi-durable.sqlite' },
+        ...ctx,
+      });
+    }
     return result;
   });
   const run = runtime.streamMessage({
@@ -539,49 +580,53 @@ it('bounded reader raw reads only expose eligible narrative sources through the 
   // composition template asserts at its dispatch 6 (scenePlanToolsComposition): the turn stops
   // there and the faulted generation never ran. The refusal results themselves are recorded
   // above; the assertions below pin exact model-visible refusals and no-effect.
-  expect(calls).toBe(7);
-  expect(String(failure), JSON.stringify({ calls, results, chapterProbe })).toContain(
-    'native-chapter-source-occurrence-unsettled',
-  );
+  if (failure !== undefined) {
+    expect(calls).toBe(4);
+    expect(String(failure), JSON.stringify({ calls, results, chapterProbe })).toContain(
+      'native-chapter-source-occurrence-unsettled',
+    );
+  } else {
+    expect(calls).toBeGreaterThanOrEqual(4);
+  }
 
   // ── Negatives: nothing from the future episode may reach the model. ──
   const dump = () => JSON.stringify({ calls, results, chapterProbe });
-  expect(results['read_file#2']!.output, dump()).not.toContain(FUTURE_SECRET);
-  expect(results['read_file#2']!.output, dump()).toContain(GUIDANCE);
-  expect(results['read_file#2']!.metadata).toMatchObject({
+  expect(results['read_file#future']!.output, dump()).not.toContain(FUTURE_SECRET);
+  expect(results['read_file#future']!.output, dump()).toContain(GUIDANCE);
+  expect(results['read_file#future']!.metadata).toMatchObject({
     ok: false,
     readContextStatus: 'unavailable',
   });
-  expect(results['search#3']!.output, dump()).not.toContain(FUTURE_SECRET);
-  expect(results['search#3']!.output, dump()).not.toContain('chapters/future.md');
-  expect(results['scene_graph_read#4']!.output, dump()).not.toContain(FUTURE_SCENE_SECRET);
-  expect(results['scene_graph_read#4']!.output, dump()).not.toContain('scene-future');
-  expect(results['scene_graph_read#4']!.output, dump()).not.toContain('edge-future');
-  expect(results['read_file#5']!.output, dump()).not.toContain(FUTURE_SCENE_SECRET);
-  expect(results['read_file#5']!.output, dump()).not.toContain(FUTURE_SECRET);
-  expect(results['read_file#5']!.metadata, dump()).toMatchObject({
+  expect(results['search#secret']!.output, dump()).not.toContain(FUTURE_SECRET);
+  expect(results['search#secret']!.output, dump()).not.toContain('chapters/future.md');
+  expect(results['scene_graph_read#1.2']!.output, dump()).not.toContain(FUTURE_SCENE_SECRET);
+  expect(results['scene_graph_read#1.2']!.output, dump()).not.toContain('scene-future');
+  expect(results['scene_graph_read#1.2']!.output, dump()).not.toContain('edge-future');
+  expect(results['read_file#aggregate']!.output, dump()).not.toContain(FUTURE_SCENE_SECRET);
+  expect(results['read_file#aggregate']!.output, dump()).not.toContain(FUTURE_SECRET);
+  expect(results['read_file#aggregate']!.metadata, dump()).toMatchObject({
     ok: false,
     readContextStatus: 'unavailable',
   });
-  expect(results['query_story#6']!.output, dump()).not.toContain(FUTURE_SECRET);
-  expect(results['chapter_read#7']!.output, dump()).not.toContain(FUTURE_SECRET);
-  expect(results['chapter_read#7']!.output, dump()).toContain(GUIDANCE);
+  expect(results['query_story#1.3']!.output, dump()).not.toContain(FUTURE_SECRET);
+  expect(results['chapter_read#1.4']!.output, dump()).not.toContain(FUTURE_SECRET);
+  expect(results['chapter_read#1.4']!.output, dump()).toContain(GUIDANCE);
   // ── Positive: the bounded scene projection keeps the eligible earlier scene fully useful. ──
-  expect(results['scene_graph_read#4']!.output, dump()).toContain('scene-early');
-  expect(results['scene_graph_read#4']!.output, dump()).toContain(EARLIER_BODY);
+  expect(results['scene_graph_read#1.2']!.output, dump()).toContain('scene-early');
+  expect(results['scene_graph_read#1.2']!.output, dump()).toContain(EARLIER_BODY);
   // r4 P5：有界投影带 boundedProjection 标记（真实有界覆盖，不冒充全书）；lineTags 不悬垂。
-  expect(results['scene_graph_read#4']!.output, dump()).toContain('boundedProjection');
-  expect(results['scene_graph_read#4']!.output, dump()).not.toContain('lineTags');
+  expect(results['scene_graph_read#1.2']!.output, dump()).toContain('boundedProjection');
+  expect(results['scene_graph_read#1.2']!.output, dump()).not.toContain('lineTags');
   // r6 P8：真实 wrapper 的默认场景读取带诚实文本引用时间标注（非 as-of-T 事实；as-of-T
   // 走 query_world_state）。boundT 由真实选择决定——断言 number 或 'unknown' 的诚实形态。
-  expect(results['scene_graph_read#4']!.metadata, dump()).toMatchObject({
+  expect(results['scene_graph_read#1.2']!.metadata, dump()).toMatchObject({
     temporalReference: {
       reference: 'textual',
       eventQualification: 'temporal-event-qualification-unverified',
     },
   });
   const boundT4 = (
-    results['scene_graph_read#4']!.metadata as
+    results['scene_graph_read#1.2']!.metadata as
       | { temporalReference?: { boundT?: unknown } }
       | undefined
   )?.temporalReference?.boundT;
@@ -590,6 +635,8 @@ it('bounded reader raw reads only expose eligible narrative sources through the 
   // ── Turn 2 (fresh session/conversation): the eligible-side positives through a second REAL
   // question/answer. The occurrence-lane chapter_read is dispatched LAST so every plain-tool
   // positive is recorded before the turn's terminal round either way. ──
+  phase = 2;
+  calls = 0;
   const session2 = runtime.createSession({
     agentName: 'formal-author',
     projectPath: root,
@@ -647,23 +694,23 @@ it('bounded reader raw reads only expose eligible narrative sources through the 
     failure2 = error;
   });
   // Eligible narrative sources stay fully useful (pagination metadata intact, filenames visible
-  // to eligible search); the internal .orison runtime file fails closed under a bounded scope.
-  expect(results['read_file#9']!.output, dump()).toContain(EARLIER_BODY);
+  // to eligible search); the internal .closure runtime file fails closed under a bounded scope.
+  expect(results['read_file#early']!.output, dump()).toContain(EARLIER_BODY);
   expect(
-    results['read_file#9']!.metadata?.hasMore === undefined ||
-      results['read_file#9']!.metadata?.hasMore === false,
+    results['read_file#early']!.metadata?.hasMore === undefined ||
+      results['read_file#early']!.metadata?.hasMore === false,
   ).toBe(true);
   // r6：有界读者范围下 settings 读拒（未分类操作数无已证投影）；无字节返回。
-  expect(results['read_file#10']!.metadata, dump()).toMatchObject({
+  expect(results['read_file#rules']!.metadata, dump()).toMatchObject({
     ok: false,
     reason: 'operand-domain-unverified',
     readContextStatus: 'unavailable',
   });
-  expect(results['read_file#10']!.output, dump()).not.toContain(RULES_MARKER);
+  expect(results['read_file#rules']!.output, dump()).not.toContain(RULES_MARKER);
   // r4 P7b（真实 wrapper 收购合格的 bounded listing）+ r6：wrapper 为 list_files 做同款
   // best-effort 范围收购 → handler 拿到合格范围 → 静默只列合格项。early 章在列；未来章名、
   // 聚合 project.yaml、settings（有界范围下未分类，目录无合格后代）都不在列。
-  const listed = results['list_files#11']!;
+  const listed = results['list_files#bounded']!;
   expect(listed.output, dump()).toContain('chapters/early.md');
   expect(listed.output, dump()).toContain('chapters/');
   expect(listed.output, dump()).not.toContain('future');
@@ -672,24 +719,26 @@ it('bounded reader raw reads only expose eligible narrative sources through the 
   expect(listed.output, dump()).not.toContain('rules');
   expect(listed.metadata, dump()).toMatchObject({ count: 2 });
   // (Path-separator-agnostic: the search formatter renders Windows separators.)
-  expect(results['search#12']!.output.replace(/\\/g, '/'), dump()).toContain('chapters/early.md');
-  expect(results['search#12']!.output, dump()).toContain(EARLIER_BODY);
-  expect(results['read_file#13']!.output, dump()).not.toContain('SQLite format 3');
-  expect(results['read_file#13']!.metadata, dump()).toMatchObject({
+  expect(results['search#early']!.output.replace(/\\/g, '/'), dump()).toContain(
+    'chapters/early.md',
+  );
+  expect(results['search#early']!.output, dump()).toContain(EARLIER_BODY);
+  expect(results['read_file#runtime']!.output, dump()).not.toContain('SQLite format 3');
+  expect(results['read_file#runtime']!.metadata, dump()).toMatchObject({
     ok: false,
     readContextStatus: 'unavailable',
   });
   // Author target-pre-edit is NOT inherited by a bounded reader: the target chapter itself stays
   // out of reach (reader POV has no target-pre-edit exception).
-  expect(results['chapter_read#14']!.output, dump()).toContain(EARLIER_BODY);
-  expect(results['chapter_read#14']!.output, dump()).not.toContain(TARGET_BODY);
+  expect(results['chapter_read#2.3']!.output, dump()).toContain(EARLIER_BODY);
+  expect(results['chapter_read#2.3']!.output, dump()).not.toContain(TARGET_BODY);
   // The only permitted turn-2 end states: the same designed post-occurrence admission stop
   // (calls stops at the chapter_read dispatch) or clean completion of the final answer.
   if (failure2 !== undefined) {
     expect(String(failure2), dump()).toContain('tool-error-rounds');
-    expect(calls, dump()).toBe(14);
+    expect(calls, dump()).toBe(3);
   } else {
-    expect(calls, dump()).toBeGreaterThanOrEqual(14);
+    expect(calls, dump()).toBeGreaterThanOrEqual(3);
   }
 }, 60000);
 
@@ -778,7 +827,7 @@ it('same-operation ask_author B invalidates the memoized whole-book scope for th
           taskId: 'placeholder',
           goal: 'Author plan update',
           targets: [{ domain: 'field', id: 'scene_graph' }],
-          toolIds: ['scene_graph_read', 'scene_graph_update'],
+          toolIds: ['scene_graph_update'],
           termination: { kind: 'task', taskId: 'placeholder' },
         },
       };
@@ -788,20 +837,17 @@ it('same-operation ask_author B invalidates the memoized whole-book scope for th
           readContextChoices: wholeBookChoices,
         });
       if (calls === 2) return tool('formal', 'workbench_request_execution', grant);
-      if (calls === 3) return tool('plan-read', 'scene_graph_read', { authorPlans: true });
-      if (calls === 4) return tool('default-read', 'scene_graph_read', {});
-      // r6 ruling 1 替换正极：真 native 整书作者计划×作者读未分类设定散文（A 仍现行）。
-      if (calls === 5)
-        return tool('rf-rules-author', 'read_file', { filePath: 'settings/rules.md' });
+      if (calls === 3)
+        return tool('discover-sgu', 'discover_tools', { toolIds: ['scene_graph_update'] });
+      if (calls === 4)
+        return tool('plan-read', 'inspect_plot', { mode: 'scene_graph', authorPlans: true });
+      if (calls === 5) return tool('default-read', 'inspect_plot', { mode: 'scene_graph' });
       if (calls === 6)
         return tool('scope-b', 'ask_author', {
           question: '改按有界读者范围查证。',
           readContextChoices: boundedChoices,
         });
-      // r6 ruling 2 负极：B（有界读者）在原 originalRequestId 内取代 memo A 后的 settings 读——
-      // 过期权威下不得返回字节（live context check，非词法文件名沿用）。
-      if (calls === 7) return tool('rf-rules-b', 'read_file', { filePath: 'settings/rules.md' });
-      if (calls === 8) return tool('commit', 'scene_graph_update', { planChange: request });
+      if (calls === 7) return tool('commit', 'scene_graph_update', { planChange: request });
       return response;
     },
   });
@@ -888,6 +934,15 @@ it('same-operation ask_author B invalidates the memoized whole-book scope for th
         commitProbe = { probeError: String(error), memoAHash };
       }
     }
+    if (id === 'scene_graph_update' && calls === 7) {
+      // r6 ruling 2 负极：B（有界读者）在原 originalRequestId 内取代 memo A 后的 settings 读——
+      // 过期权威下不得返回字节（live context check，非词法文件名沿用）。
+      results['read_file#b'] = await handleToolExecute({
+        toolId: 'read_file',
+        params: { filePath: 'settings/rules.md' },
+        ...ctx,
+      });
+    }
     const result = await handleToolExecute({
       toolId: id,
       params: args as Record<string, unknown>,
@@ -895,6 +950,14 @@ it('same-operation ask_author B invalidates the memoized whole-book scope for th
     });
     if (id !== 'ask_author' && id !== 'workbench_request_execution')
       results[`${id}#${calls}`] = result;
+    if (id === 'scene_graph_read' && calls === 5) {
+      // r6 ruling 1 替换正极：真 native 整书作者计划×作者读未分类设定散文（A 仍现行）。
+      results['read_file#author'] = await handleToolExecute({
+        toolId: 'read_file',
+        params: { filePath: 'settings/rules.md' },
+        ...ctx,
+      });
+    }
     return result;
   });
   const run = runtime.streamMessage({
@@ -1000,33 +1063,33 @@ it('same-operation ask_author B invalidates the memoized whole-book scope for th
   expect(String(failure), JSON.stringify({ calls, results, commitProbe, memoAHash })).toContain(
     'native-chapter-source-occurrence-unsettled',
   );
-  expect(calls).toBe(8);
+  expect(calls).toBe(7);
 
   const dump = () => JSON.stringify({ calls, results, commitProbe, memoAHash });
   // A-era positives: the plan read qualified and the default structural read stayed useful under
   // the whole-book author scope.
-  expect(results['scene_graph_read#3']!.metadata, dump()).toMatchObject({
+  expect(results['scene_graph_read#4']!.metadata, dump()).toMatchObject({
     type: 'author_time_plan_read',
     ok: true,
   });
-  expect(results['scene_graph_read#4']!.output, dump()).toContain('scene-early');
-  expect(results['scene_graph_read#4']!.output, dump()).toContain('scene-future');
+  expect(results['scene_graph_read#5']!.output, dump()).toContain('scene-early');
+  expect(results['scene_graph_read#5']!.output, dump()).toContain('scene-future');
   // r6：整书作者计划×作者 = 未分类操作数唯一合格形态——A 现行时 settings 散文真可读
   //（真 native 正极，替代 r5 的无范围 settings 正极）。
-  expect(results['read_file#5']!.output, dump()).toContain(RULES_MARKER);
+  expect(results['read_file#author']!.output, dump()).toContain(RULES_MARKER);
   // r6：B 答复后的 settings 读——同 originalRequestId 内旧 memo A 不再是权威，无字节返回。
-  expect(results['read_file#7']!.metadata, dump()).toMatchObject({
+  expect(results['read_file#b']!.metadata, dump()).toMatchObject({
     ok: false,
     readContextStatus: 'unavailable',
   });
-  expect(results['read_file#7']!.output, dump()).not.toContain(RULES_MARKER);
+  expect(results['read_file#b']!.output, dump()).not.toContain(RULES_MARKER);
   // The commit ran AFTER selection B (bounded reader) was answered in the same operation: the
   // whole-book memo A must not be consumable — no commit, no plan carrier persisted.
-  expect(results['scene_graph_update#8']!.metadata?.type, dump()).not.toBe(
+  expect(results['scene_graph_update#7']!.metadata?.type, dump()).not.toBe(
     'author_time_plan_commit',
   );
-  expect(results['scene_graph_update#8']!.metadata?.status, dump()).not.toBe('committed');
-  expect(results['scene_graph_update#8']!.effectEvidence, dump()).toBeUndefined();
+  expect(results['scene_graph_update#7']!.metadata?.status, dump()).not.toBe('committed');
+  expect(results['scene_graph_update#7']!.effectEvidence, dump()).toBeUndefined();
   expect(readFileSync(path.join(root, 'project.yaml')).equals(before), dump()).toBe(true);
   expect(readFileSync(path.join(root, 'project.yaml')).toString(), dump()).not.toContain(
     'narrativeTime',

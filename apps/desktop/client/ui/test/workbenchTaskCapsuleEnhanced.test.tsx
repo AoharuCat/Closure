@@ -232,8 +232,9 @@ describe('WorkbenchTaskCapsule enhanced runtime integration', () => {
       expect(entries[0]?.goal.stage).toBe('resource-paused');
     });
 
-    // Capsule stays completely hidden instead of permanently showing "需要你" / "已暂停 · 等待继续".
-    expect(container.querySelector('.wb-task-capsule')).toBeNull();
+    // Excluded from waiting group ("0 项需要你", no "去回答" / "已暂停 · 等待继续"); surfaced only in recent failures drawer.
+    const capsuleBtn = container.querySelector('.wb-task-capsule');
+    expect(capsuleBtn?.getAttribute('aria-label')).toContain('0 项需要你');
     expect(screen.queryByText(/需要你|已暂停 · 等待继续|去回答/)).toBeNull();
 
     // Dynamic false -> true on canContinue immediately restores waiting controls without latching.
@@ -287,7 +288,7 @@ describe('WorkbenchTaskCapsule enhanced runtime integration', () => {
     const reconcilingGoal = makeGoal('chat:reconciling', {
       family: 'chat',
       stage: 'resource-paused',
-      publication: 'pending',
+      publication: 'unknown',
       reasonCode: 'publication-uncertain',
       canContinue: false,
     });
@@ -465,16 +466,19 @@ describe('WorkbenchTaskCapsule enhanced runtime integration', () => {
     const writeGoal = makeGoal('write:ch-01', {
       family: 'write',
       stage: 'resource-paused',
+      publication: 'unknown',
       canContinue: false,
     });
     const reviseGoal = makeGoal('revise:ch-01', {
       family: 'revise',
       stage: 'resource-paused',
+      publication: 'unknown',
       canContinue: false,
     });
     const chatGoal = makeGoal('chat:turn-01', {
       family: 'chat',
       stage: 'resource-paused',
+      publication: 'unknown',
       canContinue: false,
     });
 

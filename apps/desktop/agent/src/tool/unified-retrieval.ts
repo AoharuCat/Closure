@@ -22,6 +22,11 @@ import {
 } from '@closure/shared-contracts';
 import { executeChainToolCall } from '../gateway';
 import { resolveAuthoritativeReadContext } from '../gateway/lanes';
+import {
+  attachNativeReadFailureDisposition,
+  buildEffectiveFacadeContext,
+  sanitizePlotSceneGraphExtra,
+} from '../gateway/liveFacadeBrand';
 import { currentNativeChapterOperation } from '../nodes/native-chapter-operation';
 import type { ToolContext, ToolDefinition, ToolResult } from '../types';
 import { stripStructuredRestrictedBlocks } from '../writing-rules/dualTrackCanonIsolation';
@@ -193,21 +198,7 @@ function resolveEffectiveContext(ctx: ToolContext): ToolContext {
     chapterOperation?.projectPath === ctx.projectPath
       ? chapterOperation.readToolContext()
       : undefined;
-  const { nativeOccurrence: _omitNativeOccurrence, ...restCtx } = ctx;
-  void _omitNativeOccurrence;
-
-  const resolvedReadContext = resolveAuthoritativeReadContext(
-    opScope?.readContext,
-    ctx.readContext,
-  );
-  const resolvedTurnRef = opScope?.nativeTurnReference ?? ctx.nativeTurnReference;
-  return {
-    ...restCtx,
-    ...(opScope ?? {}),
-    ...(resolvedReadContext !== undefined ? { readContext: resolvedReadContext } : {}),
-    ...(resolvedTurnRef !== undefined ? { nativeTurnReference: resolvedTurnRef } : {}),
-    abort: opScope ? AbortSignal.any([opScope.abort, ctx.abort]) : ctx.abort,
-  };
+  return buildEffectiveFacadeContext(ctx, opScope, resolveAuthoritativeReadContext);
 }
 
 function isSourceChangedString(value: unknown): boolean {
@@ -891,11 +882,13 @@ export const recallStoryTool = defineTool<RecallStoryInput>({
             },
           };
         }
+        const { researchArchiveRead: _singleLeafProof, ...forwardedMetaWithoutLeaf } =
+          forwarded.metadata ?? {};
         return {
           ...forwarded,
           output: `${forwarded.output}\n\n${supText}`,
           metadata: {
-            ...forwarded.metadata,
+            ...forwardedMetaWithoutLeaf,
             ...searchLocatorMeta,
             supplementalMaterialsIncluded: true,
             supplementalMaterialHitCount: supHitCount,
@@ -1394,11 +1387,14 @@ export const readChaptersTool = defineTool<ReadChaptersInput>({
           }
         }
         if (targetIds.length === 0) {
-          return validationErrorResult(
-            'read_chapters',
-            'full_text',
-            'missing-chapter-id',
-            'read_chapters(mode="full_text") 需要提供 chapterId / chapterIds 或可映射章节的 episodeId。若未知章节 ID，可先调 read_chapters(mode="list") 列出全书章节。',
+          return attachNativeReadFailureDisposition(
+            validationErrorResult(
+              'read_chapters',
+              'full_text',
+              'missing-chapter-id',
+              'read_chapters(mode="full_text") 需要提供 chapterId / chapterIds 或可映射章节的 episodeId。若未知章节 ID，可先调 read_chapters(mode="list") 列出全书章节。',
+            ),
+            ctx,
           );
         }
         if (targetIds.length === 1) {
@@ -1435,7 +1431,7 @@ export const readChaptersTool = defineTool<ReadChaptersInput>({
               },
             };
           }
-          return wrapped;
+          return attachNativeReadFailureDisposition(wrapped, ctx);
         }
 
         const outcomes = await Promise.all(
@@ -1478,30 +1474,36 @@ export const readChaptersTool = defineTool<ReadChaptersInput>({
           return `## 章节 ${chId}\n${sliced.text}`;
         });
         const anySliced = chapterSlices.some((s) => s.sliced);
-        return {
-          title: `read_chapters(full_text): ${targetIds.join(', ')}`,
-          output: sections.join('\n\n'),
-          metadata: collectBundleMetadata('read_chapters', 'full_text', outcomes, {
-            chapterIds: targetIds,
-            count: outcomes.filter((o) => o.ok).length,
-            ...(resolvedFromEpisodeId ? { resolvedFromEpisodeId } : {}),
-            ...(anySliced || params.offsetChar !== undefined || params.limitChar !== undefined
-              ? {
-                  sliced: anySliced,
-                  ...(params.offsetChar !== undefined ? { offsetChar: params.offsetChar } : {}),
-                  ...(params.limitChar !== undefined ? { limitChar: params.limitChar } : {}),
-                  chapterSlices,
-                }
-              : {}),
-          }),
-        };
+        return attachNativeReadFailureDisposition(
+          {
+            title: `read_chapters(full_text): ${targetIds.join(', ')}`,
+            output: sections.join('\n\n'),
+            metadata: collectBundleMetadata('read_chapters', 'full_text', outcomes, {
+              chapterIds: targetIds,
+              count: outcomes.filter((o) => o.ok).length,
+              ...(resolvedFromEpisodeId ? { resolvedFromEpisodeId } : {}),
+              ...(anySliced || params.offsetChar !== undefined || params.limitChar !== undefined
+                ? {
+                    sliced: anySliced,
+                    ...(params.offsetChar !== undefined ? { offsetChar: params.offsetChar } : {}),
+                    ...(params.limitChar !== undefined ? { limitChar: params.limitChar } : {}),
+                    chapterSlices,
+                  }
+                : {}),
+            }),
+          },
+          ctx,
+        );
       }
       default:
-        return validationErrorResult(
-          'read_chapters',
-          String(mode),
-          'unsupported-mode',
-          `read_chapters 不支持的 mode="${String(mode)}"。可用 mode：list / summaries / full_text。`,
+        return attachNativeReadFailureDisposition(
+          validationErrorResult(
+            'read_chapters',
+            String(mode),
+            'unsupported-mode',
+            `read_chapters 不支持的 mode="${String(mode)}"。可用 mode：list / summaries / full_text。`,
+          ),
+          ctx,
         );
     }
   },
@@ -1980,17 +1982,10 @@ export const inspectPlotTool = defineTool<InspectPlotInput>({
               ? extra.chapterTimeHorizon
               : undefined;
         const resolvedHorizon = explicitHorizon !== undefined ? explicitHorizon : isChapterBounded;
-        const sanitizedExtra: Record<string, unknown> = { ...extra };
-        if (useAuthorPlans) {
-          delete sanitizedExtra.planPreview;
-        } else if (
-          sanitizedExtra.planPreview !== undefined &&
-          (!asPlainObject(sanitizedExtra.planPreview) ||
-            !asPlainObject(asPlainObject(sanitizedExtra.planPreview)?.expectedSource) ||
-            !asPlainObject(asPlainObject(sanitizedExtra.planPreview)?.operation))
-        ) {
-          delete sanitizedExtra.planPreview;
-        }
+        const sanitizedExtra = sanitizePlotSceneGraphExtra(extra, {
+          useAuthorPlans,
+          planPreview: params.planPreview,
+        });
         const mapped: Record<string, unknown> = {
           ...sanitizedExtra,
           ...(params.timeQuery !== undefined ? { timeQuery: params.timeQuery } : {}),
@@ -2356,7 +2351,7 @@ export const inspectAtlasTool = defineTool<InspectAtlasInput>({
 export const searchCraftTool = defineTool<SearchCraftInput>({
   id: 'search_craft',
   description:
-    'Unified read-only search across 39 built-in craft guides (戏剧冲突/单场极性/同题三景/人物骨相/反转/爽点/题材 playbook), screenwriting & opening reference manuals (skillref:*), approved terminology, and canon notes. ' +
+    'Unified read-only search across 39 built-in craft guides (dramatic conflict, scene polarity, scenario pivots, character craft, twists, payoffs, genre playbooks), screenwriting & opening reference manuals (skillref:*), approved terminology, and canon notes. ' +
     'Modes: all (default combined lookup), craft (craft guides & skill references), terms (writing terminology), canon (fanfic/source canon analysis), catalog (list guides), ' +
     'and read (read full guide by docId or slug). Strictly respects project content rating isolation.',
   parameters: searchCraftInputSchema,

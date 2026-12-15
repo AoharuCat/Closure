@@ -1107,16 +1107,16 @@ describe('actual protected restore coordinator', () => {
         files: Array<{ relative: string }>;
         sqlite: Array<{ relative: string; archive: string }>;
       };
-      const protectedLegacy = manifest.sqlite.find(
-        (row) => row.relative === '.closure/runtime/runs.sqlite',
+      const protectedDurable = manifest.sqlite.find(
+        (row) => row.relative === '.closure/runtime/pi-durable.sqlite',
       );
-      expect(protectedLegacy).toBeDefined();
+      expect(protectedDurable).toBeDefined();
       expect(
-        manifest.files.some((row) => row.relative.startsWith('.closure/runtime/runs.sqlite')),
+        manifest.files.some((row) => row.relative.startsWith('.closure/runtime/pi-durable.sqlite')),
       ).toBe(false);
       const archived = new Database(
         path.toNamespacedPath(
-          path.join(path.dirname(result.protection!.manifestPath), protectedLegacy!.archive),
+          path.join(path.dirname(result.protection!.manifestPath), protectedDurable!.archive),
         ),
         { readonly: true },
       );
@@ -1124,10 +1124,11 @@ describe('actual protected restore coordinator', () => {
         expect(archived.pragma('integrity_check', { simple: true })).toBe('ok');
         expect(
           archived
-            .prepare('SELECT state FROM effect_intents WHERE invocation_id=?')
+            .prepare(
+              'SELECT state, effect_state FROM closure_pi_gateway_invocations WHERE invocation_id=?',
+            )
             .get(begun.invocationId),
-        ).toEqual({ state: 'confirmed' });
-        expect(archived.prepare('SELECT status FROM runs').get()).toEqual({ status: 'completed' });
+        ).toEqual({ state: 'confirmed', effect_state: 'confirmed' });
       } finally {
         archived.close();
       }

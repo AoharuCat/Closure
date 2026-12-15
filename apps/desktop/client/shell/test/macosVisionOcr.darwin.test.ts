@@ -278,6 +278,7 @@ describe('macOS Apple Vision JXA offline OCR (darwin mocked)', () => {
       text: '## 第 1 页\n\nOCR:img-1\n\n## 第 2 页\n\nOCR:img-2',
       pagesRecognized: 2,
       imagesInspected: 2,
+      pagesProcessed: 2,
     });
   });
 

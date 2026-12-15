@@ -73,7 +73,7 @@ describe('main model vision facts at fresh CLI qualification', () => {
         throw new Error('No consent/configuration read');
       },
     });
-    expect(adapter.capabilities).toMatchObject({ vision: true, nativeImageInput: 'unverified' });
+    expect(adapter.capabilities).toMatchObject({ vision: false, nativeImageInput: 'unverified' });
   });
   it.each(['gpt-4o', 'unknown-owned-model'])(
     'preserves the existing API central fact for %s without adopting universal adapter vision',

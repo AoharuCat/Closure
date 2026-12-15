@@ -16,6 +16,8 @@ export const documentParseActionSchema = z
     action: z.enum(['start', 'retry', 'stop-waiting']),
     jobId: z.string().uuid().optional(),
     expectedConfigRevision: z.string().min(1).max(71).optional(),
+    /** Explicit per-click confirmation allowing adult-track upload when global allowAdultCloudUpload is false. */
+    confirmAdultCloudUpload: z.boolean().optional(),
   })
   .refine((value) =>
     value.action === 'start'

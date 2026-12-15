@@ -195,7 +195,7 @@ function centralMembers(bytes: Uint8Array): Map<string, number> {
     const expanded = b.readUInt32LE(offset + 24);
     total += expanded;
     if (
-      expanded > (/\.(png|jpe?g|webp)$/i.test(name) ? IMAGE_CAP : TEXT_CAP) ||
+      expanded > (/\.(png|jpe?g|webp|pdf)$/i.test(name) ? IMAGE_CAP : TEXT_CAP) ||
       total > ARCHIVE_CAP
     )
       throw new Error('mineru-archive-oversize');
@@ -378,7 +378,7 @@ export async function decodeDocumentParseArchive(
     const entry = zip.files[name];
     if (!entry) throw new Error('mineru-archive-invalid');
     if (entry.dir) continue;
-    const data = await inflate(entry, /\.(png|jpe?g|webp)$/i.test(name) ? IMAGE_CAP : TEXT_CAP);
+    const data = await inflate(entry, /\.(png|jpe?g|webp|pdf)$/i.test(name) ? IMAGE_CAP : TEXT_CAP);
     if (data.byteLength !== size) throw new Error('mineru-archive-invalid');
     members.set(name, data);
   }

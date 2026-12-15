@@ -1,3 +1,4 @@
+import { resolvePdfToolTargetArg } from '../../../research/mineruCloudEgressPolicy';
 import { filterNativeEnhancedConversationHistory } from '../nativeEnhancedConversation';
 import { projectNativeEnhancedRequest, projectNativeEnhancedLcm } from '../nativeEnhancedContext';
 import { readNativeEnhancedGoalState } from '../nativeEnhancedGoalStore';
@@ -150,6 +151,7 @@ import {
 import { sameRunBudgetBindingBlock, isPlainObject } from '../runBudget';
 import { PiAdmissionAuthorityError } from '../authority';
 import {
+  isChapterReadToolId,
   parseNativeOperationSnapshot,
   OPERATION_REVISION,
   OPERATION_ORIGIN_REVISION,
@@ -163,8 +165,12 @@ import {
 import {
   readNativeChapterProjectDocumentWithSha,
   NATIVE_CHAPTER_SOURCE_TOOL_IDS,
-  NATIVE_CHAPTER_SOURCE_READ_TOOL_IDS,
 } from '../../nativeChapterSourceReceipt';
+import {
+  extractResearchWriterEpisodeId,
+  isSingleChapterFullTextReadCall,
+  isValidAtlasSyncChapterReadCall,
+} from './hostTurnHelpers';
 import { PREPARATION_ORIGIN_MEMO } from '../nativePreparationWitness';
 import { canonicalJsonHash } from '../../storeRuntimeCore';
 import type { BetterSqliteTransactionContext } from '../sqliteAdapter';
@@ -806,7 +812,7 @@ export function createHostToolsAndProjection(deps: {
       ...prepared.operation,
       toolOccurrence: occurrence,
     });
-    const execute = host.toolExecute.get(conversationId);
+    const execute = host.rawToolExecute.get(conversationId) ?? host.toolExecute.get(conversationId);
     requireAtlasOperation(execute, 'tool-executor-unavailable');
     original.assertCurrent();
     const active = host.activeTurns.get(conversationId);
@@ -905,7 +911,8 @@ export function createHostToolsAndProjection(deps: {
       ...owner.operation,
       toolOccurrence: owner.occurrence,
     });
-    const writer = { ...owner, original, active: true };
+    const episodeId = extractResearchWriterEpisodeId(call.args);
+    const writer = { ...owner, original, ...(episodeId ? { episodeId } : {}), active: true };
     try {
       return await researchWriterScope.run(writer, execute);
     } finally {
@@ -1717,9 +1724,9 @@ export function createHostToolsAndProjection(deps: {
           ].includes(spec.id) &&
           !(isPlainObject(args) && args.autoApply === true);
         const shouldUseOperationTool =
-          [...NATIVE_CHAPTER_SOURCE_TOOL_IDS, ...NATIVE_CHAPTER_SOURCE_READ_TOOL_IDS].includes(
-            spec.id,
-          ) &&
+          (NATIVE_CHAPTER_SOURCE_TOOL_IDS.includes(spec.id) ||
+            spec.id === 'chapter_read' ||
+            isSingleChapterFullTextReadCall(spec.id, args)) &&
           (!isDualModeProposalTool ||
             (await host.runtime.adapter.transactionSyncQueued((tx) => {
               const wb = host.runtime.authority.readWorkbenchInTx(tx, conversationId);
@@ -1770,14 +1777,7 @@ export function createHostToolsAndProjection(deps: {
               return sessionRefusal('native-operation-tool-original-binding-unavailable');
             if (revisions[ATLAS_SYNC_RECIPE_REVISION] !== undefined) {
               const recipe = JSON.parse(revisions[ATLAS_SYNC_RECIPE_REVISION]);
-              if (
-                spec.id !== 'chapter_read' ||
-                !isPlainObject(args) ||
-                Object.keys(args).length !== 1 ||
-                !recipe.coverage.members.some(
-                  (m: { chapterId: string }) => m.chapterId === args.chapterId,
-                )
-              )
+              if (!isValidAtlasSyncChapterReadCall(spec.id, args, recipe.coverage.members))
                 return sessionRefusal('native-atlas-sync-read-member-required');
             }
             if (revisions[OPERATION_REVISION] !== undefined) {
@@ -1797,7 +1797,7 @@ export function createHostToolsAndProjection(deps: {
             if (revisions[OPERATION_ORIGIN_REVISION] !== undefined) {
               const origin = JSON.parse(revisions[OPERATION_ORIGIN_REVISION]) as ConfiguredOrigin;
               if (origin.kind === 'discussion') {
-                if (spec.id !== 'chapter_read')
+                if (!isChapterReadToolId(spec.id))
                   return sessionRefusal('workbench-discussion-readonly-source-required');
                 late.discussionPlans.qualify(tx, origin);
                 return {
@@ -1836,10 +1836,9 @@ export function createHostToolsAndProjection(deps: {
             host.runtime.services.chatgptPlanTurnFor(conversationId) ??
               currentChatgptPlanTurn(conversationId),
           );
-          const file =
-            spec.id === 'parse_document' && isPlainObject(args)
-              ? coerceParseDocParams(args).filePath
-              : undefined;
+          const file = isPlainObject(args)
+            ? resolvePdfToolTargetArg(spec.id, args, coerceParseDocParams)
+            : undefined;
           const relativePath =
             file === undefined
               ? undefined

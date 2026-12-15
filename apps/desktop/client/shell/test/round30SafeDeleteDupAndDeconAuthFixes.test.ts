@@ -408,42 +408,44 @@ function seedDualTrackProject(
     'utf8',
   );
 
-  const store = getDeepInquiryStore(projectPath);
-  store.insertRun({
-    summary: {
-      runId: 'run-adult',
-      projectPath,
-      slug: '20261127-run-adult',
-      mode: 'research',
-      title: '机密成人深研',
-      rootQuestion: '成人问题',
-      genrePreset: 'worldbuilding-progressive',
-      scalePreset: 'light',
-      status: 'completed',
-      currentPhase: 'report',
-      dualLoopRound: 1,
-      activeSistersCount: 0,
-      unreadResults: 0,
-      pendingAuthorDecisionCount: 0,
-      tokensSettled: 10,
-      unlimitedCeiling: true,
-      leaseHealth: 'healthy',
-      artifactDirRelPath: 'research/20261127-run-adult',
-      createdAtMs: 1000,
-      updatedAtMs: 1000,
-    },
-    config: {
-      depth: 1,
-      sisterParallel: 1,
-      materialDocIds: [],
-      budget: { unlimitedCeiling: true },
-      roleModels: {},
-      povCharacterId: 'card-r18',
-    },
-  });
-  store.updateRun('run-adult', {
-    narrativeReportMarkdown: '# 里线\n<adult_only>SECRET</adult_only>',
-  });
+  if (!overridePath?.includes(SHOWCASE_SANDBOX_SUBDIR)) {
+    const store = getDeepInquiryStore(projectPath);
+    store.insertRun({
+      summary: {
+        runId: 'run-adult',
+        projectPath,
+        slug: '20261127-run-adult',
+        mode: 'research',
+        title: '机密成人深研',
+        rootQuestion: '成人问题',
+        genrePreset: 'worldbuilding-progressive',
+        scalePreset: 'light',
+        status: 'completed',
+        currentPhase: 'report',
+        dualLoopRound: 1,
+        activeSistersCount: 0,
+        unreadResults: 0,
+        pendingAuthorDecisionCount: 0,
+        tokensSettled: 10,
+        unlimitedCeiling: true,
+        leaseHealth: 'healthy',
+        artifactDirRelPath: 'research/20261127-run-adult',
+        createdAtMs: 1000,
+        updatedAtMs: 1000,
+      },
+      config: {
+        depth: 1,
+        sisterParallel: 1,
+        materialDocIds: [],
+        budget: { unlimitedCeiling: true },
+        roleModels: {},
+        povCharacterId: 'card-r18',
+      },
+    });
+    store.updateRun('run-adult', {
+      narrativeReportMarkdown: '# 里线\n<adult_only>SECRET</adult_only>',
+    });
+  }
 
   return { projectPath, projectId, publicMaterialId, adultMaterialId };
 }

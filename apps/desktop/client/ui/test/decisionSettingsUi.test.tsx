@@ -729,7 +729,7 @@ describe('Slice S5 — Decision Settings & Roles UI', () => {
     await waitFor(() => expect(persistedConfigs.length).toBe(1));
     expect(currentConfig.enhancedGeneration?.executionMode).toBe('tagged-direct');
     expect(currentConfig.enhancedGeneration?.tracks?.r18?.executionMode).toBe('tagged-direct');
-    expect(currentConfig.enhancedGeneration?.tracks?.allAges?.executionMode).toBe('tvd');
+    expect(currentConfig.enhancedGeneration?.tracks?.allAges?.executionMode).toBe('tagged-direct');
     expect(currentConfig.enhancedGeneration?.evaluator).toBeUndefined();
     expect(currentConfig.enhancedGeneration?.directModel).toEqual({
       keyId: 'uncensored-text-key',

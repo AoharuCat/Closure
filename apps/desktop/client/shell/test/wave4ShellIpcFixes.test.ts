@@ -275,7 +275,8 @@ describe('Wave 4 Block 2 Shell IPC fixes (P0-3, P0-7, P0-2 world_state)', () => 
       manuscript,
     );
 
-    // Now force resolveModel to throw (missing model) -> must fall back to deterministic transposition gracefully!
+    // Now force resolveModel to throw (missing model) -> WS-3 forbids hardcoded offline template fallback:
+    // must gracefully return zero candidates (no throw, guardReport.passed) and surface anchors for retry/manual rewrite!
     testState.resolveModel.mockImplementation(() => {
       throw new Error('no-model-configured');
     });
@@ -287,7 +288,8 @@ describe('Wave 4 Block 2 Shell IPC fixes (P0-3, P0-7, P0-2 world_state)', () => 
     expect(fallbackRes.ok).toBe(true);
     if (!fallbackRes.ok) return;
     expect(testState.handleGenerateText).not.toHaveBeenCalled();
-    expect(fallbackRes.result.candidates.length).toBeGreaterThan(0);
+    expect(fallbackRes.result.anchors.length).toBeGreaterThan(0);
+    expect(fallbackRes.result.candidates).toEqual([]);
     expect(fallbackRes.guardReport.passed).toBe(true);
   });
 

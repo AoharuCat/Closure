@@ -113,6 +113,8 @@ export interface CyCore {
   pan(value: Point): void;
   zoom(): number;
   zoom(value: number): void;
+  width?(): number;
+  height?(): number;
   fit(elements: undefined, padding: number): void;
   resize(): void;
   destroy(): void;
@@ -315,36 +317,18 @@ export function buildCytoscapeStylesheet(theme: CanvasTheme): StylesheetJsonBloc
 }
 
 export function buildGraphLayoutOptions(graph: CanvasGraph): LayoutOptions {
-  if (graph.edges.length === 0) {
-    // 0 边孤立图切 circle（<=6 节点）或 grid（>6 节点），彻底根治 breadthfirst 孤立节点叠压/飞出视口
-    if (graph.nodes.length <= 6) {
-      return {
-        name: 'circle',
-        animate: false,
-        fit: false,
-        avoidOverlap: true,
-        nodeDimensionsIncludeLabels: true,
-        spacingFactor: 1.45,
-      };
-    }
-    return {
-      name: 'grid',
-      animate: false,
-      fit: false,
-      avoidOverlap: true,
-      nodeDimensionsIncludeLabels: true,
-      spacingFactor: 1.35,
-    };
-  }
-  return {
-    name: 'breadthfirst',
-    directed: false,
+  const base = {
     animate: false,
     fit: false,
     avoidOverlap: true,
     nodeDimensionsIncludeLabels: true,
-    spacingFactor: 2.25,
   };
+  if (graph.edges.length === 0) {
+    return graph.nodes.length <= 6
+      ? { ...base, name: 'circle', spacingFactor: 1.45 }
+      : { ...base, name: 'grid', spacingFactor: 1.35 };
+  }
+  return { ...base, name: 'breadthfirst', directed: false, spacingFactor: 2.25 };
 }
 
 export function mountCytoscape(
@@ -533,7 +517,12 @@ export function mountCytoscape(
           }
         });
         if (added && graph.nodes.length > 0) {
-          activeLayout = cy.layout(buildGraphLayoutOptions(graph));
+          const layoutOpts = buildGraphLayoutOptions(graph);
+          const fallbackBox =
+            (cy.width?.() ?? 800) > 0 && (cy.height?.() ?? 600) > 0
+              ? {}
+              : { boundingBox: { x1: 0, y1: 0, w: 800, h: 600 } };
+          activeLayout = cy.layout({ ...layoutOpts, ...fallbackBox } as LayoutOptions);
           activeLayout.run();
         }
         for (const [id, position] of retained) cy.getElementById(nodeId(id)).position(position);

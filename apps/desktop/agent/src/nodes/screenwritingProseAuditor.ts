@@ -22,6 +22,7 @@ import {
   type ProseScaleCalibration,
   type SceneCraftAuditFinding,
   type SceneGraph,
+  type ThinkingControl,
   type WritingRulesConfig,
 } from '@closure/shared-contracts';
 import {
@@ -92,6 +93,7 @@ export interface RunScreenwritingProseAuditorInput {
   generate: GenerateFn;
   signal?: AbortSignal;
   defaultModelRef?: ModelRef;
+  thinking?: ThinkingControl;
   writerModelRef?: ModelRef;
   previousDraftText?: string;
   revisionRound?: number;
@@ -531,6 +533,7 @@ export async function runScreenwritingProseAuditor(
       signal ?? new AbortController().signal,
       {
         ...(effectiveModelRef ? { modelRef: effectiveModelRef } : {}),
+        ...(input.thinking ? { thinking: input.thinking } : {}),
         lane: 'background',
         taskType: 'multi-review',
       },
@@ -739,17 +742,14 @@ export function mergeDualReviewResults(
       hasWarnDrift ||= mapped.finding.severity === 'warn';
     }
   }
-
   let mergedVerdict: ReviewArtifact['verdict'] = primaryReport.verdict;
-  if (hasAuthorLockEscalation || verdict.recommendedAction === 'escalate_author') {
+  if (hasAuthorLockEscalation || verdict.recommendedAction === 'escalate_author')
     mergedVerdict = 'escalate';
-  } else if (
+  else if (
     mergedVerdict === 'pass' &&
     (hasBlockingDrift || (hasWarnDrift && verdict.recommendedAction === 'revise_draft'))
-  ) {
+  )
     mergedVerdict = 'revise';
-  }
-
   const reasons = [
     ...primaryReport.reasons,
     ...(verdict.classification === 'organic_elevation' &&

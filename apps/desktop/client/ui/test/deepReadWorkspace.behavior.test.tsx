@@ -235,8 +235,9 @@ describe('Stage 2 DeepReadWorkspace (/read) Behavior', () => {
     });
 
     // Workbench automatically switches to 'inquiry' mode and opens the promoted run!
-    expect(await screen.findByTestId('di-run-detail')).toBeTruthy();
-    expect(screen.getByText(/从精读笔记升舱：盐铁专营权力寻租推演/)).toBeTruthy();
+    const detail = await screen.findByTestId('di-run-detail');
+    expect(detail).toBeTruthy();
+    expect(detail.textContent).toContain('从精读笔记升舱：盐铁专营权力寻租推演');
   });
 
   it('localizes reading error, retries last failed action, and clears lastRetryAction when switching reading session or project', async () => {

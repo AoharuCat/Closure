@@ -38,6 +38,7 @@ import {
   type LivingGapTreeSnapshot,
   type PlanChangeOp,
   type RuntimeLimitsPatch,
+  type SessionTrackScope,
   type WorldSandboxSetupInput,
   type WorldSimEdge,
   type WorldSimEdgeSentiment,
@@ -118,6 +119,7 @@ import {
   rehydrateShadowWorkspaceRegistration,
   resolveShadowWorkspaceContext,
 } from './branchShadowWorkspace';
+import { applyAuthorDecisionToStore, resolveDetailDecisionEcho } from './authorDecisionHelpers';
 import {
   buildTerminalRunMilestoneDedupeKey,
   executeRecursiveInquiryDagLoop,
@@ -126,7 +128,7 @@ import {
   type DeferredDagTerminalCompletionInfo,
 } from './recursiveDagEngine';
 import { runWithoutRunPhaseObserver } from '../../model/runPhaseContext';
-import { isBudgetInterruptedCard } from './sisterNetwork';
+import { isBudgetInterruptedCard, runSisterCardsBatch } from './sisterNetwork';
 import { getSharedRuntimeIncidentCoordinator } from '../../observability/runtimeIncidentCoordinator';
 import {
   prepareDeepInquiryResume,
@@ -135,6 +137,21 @@ import {
   reportDeepInquiryFailureIncident,
   shouldPreserveShadowWorkspaceOnError,
 } from './inquiryRecoveryHelpers';
+import {
+  buildInquiryBudgetRunPatch,
+  computeInquiryBudgetTargets,
+  interruptRunningCardsForRun,
+  resetPartialNodesForStaticResume,
+} from './dagNodeRecoveryCatchup';
+import {
+  abortAndDrainMatchingCardRetryTasks,
+  abortCardRetryTasksForRun,
+  drainCardRetryTasksForRun,
+  hasActiveCardRetryTasks,
+  isCardRetryActive,
+  resetNodeAndCardsForRetryNode,
+  retryInquiryCards,
+} from './cardRetryManager';
 import {
   clearActiveSisterCardsForRun,
   registerActiveDeepWork,
@@ -184,6 +201,14 @@ async function drainStoppingRunIfAny(key: string): Promise<void> {
   try {
     await draining;
   } catch {}
+}
+async function drainRunAndCardRetries(
+  projectRoot: string,
+  runId: string,
+  key: string,
+): Promise<void> {
+  await drainStoppingRunIfAny(key);
+  await drainCardRetryTasksForRun(projectRoot, runId);
 }
 
 function detachAndTrackDraining(
@@ -678,8 +703,17 @@ export function getInquiryRunDetail(input: {
         const sealedBodyMarkdown = extractCleanSealedCardBody(verified.markdown, card, allowAdult);
         return sealedBodyMarkdown !== undefined ? { ...card, sealedBodyMarkdown } : card;
       });
-      const contradictions = store.listContradictions(input.runId),
-        divergenceOptions = store.listDivergenceOptions(input.runId);
+      const contradictions = store.listContradictions(input.runId);
+      const { visibleDivergenceOptions, selectedDivergenceOptionIds, authorDecisionNote } =
+        resolveDetailDecisionEcho({
+          divergenceOptions: store.listDivergenceOptions(input.runId),
+          runConfig: store.getRunConfig(input.runId),
+          allowAdult,
+          hasAdultPayload: payloadHasAdultOnlyContent,
+          hasRestrictedFrontmatter: (text) =>
+            hasRestrictedFrontmatterDocument(text, INQUIRY_ADULT_PRUNE),
+          stripRestrictedBlocks: (text) => stripRestrictedTextBlocks(text, INQUIRY_ADULT_PRUNE),
+        });
       const consultations = store.listConsultations(input.runId),
         steerReceipts = store.listSteers(input.runId),
         reports = store.getRunReports(input.runId);
@@ -731,7 +765,7 @@ export function getInquiryRunDetail(input: {
         cards,
         paths,
         contradictions,
-        divergenceOptions,
+        divergenceOptions: visibleDivergenceOptions,
         sources,
         livingGapTree,
         narrativeReportMarkdown,
@@ -743,7 +777,9 @@ export function getInquiryRunDetail(input: {
         edges,
         cards,
         contradictions,
-        divergenceOptions,
+        divergenceOptions: visibleDivergenceOptions,
+        ...(selectedDivergenceOptionIds ? { selectedDivergenceOptionIds } : {}),
+        ...(authorDecisionNote ? { authorDecisionNote } : {}),
         consultations,
         steerReceipts,
         sources,
@@ -830,6 +866,7 @@ export async function waitForInquiryRunIdle(
   const active = activeRunControllers.get(key);
   if (active) await active.promise;
   await drainStoppingRunIfAny(key);
+  await drainCardRetryTasksForRun(projectPath, runId);
   return getInquiryRunDetail({ projectPath, runId });
 }
 
@@ -845,6 +882,7 @@ export async function stopAndDrainInquiryRun(
     live.stopRequested = true;
     detachAndTrackDraining(key, live, 'author-stopped');
   }
+  const retryAbortDrain = abortCardRetryTasksForRun(projectRoot, runId, 'author-stopped');
   if (isDeepInquiryStoreOpen(projectRoot)) {
     try {
       const status = getDeepInquiryStore(projectRoot).getRunSummary(runId)?.status;
@@ -862,13 +900,16 @@ export async function stopAndDrainInquiryRun(
     const active = activeRunControllers.get(key);
     if (active) await active.promise.catch(() => undefined);
     await drainStoppingRunIfAny(key);
+    await retryAbortDrain.catch(() => undefined);
+    await drainCardRetryTasksForRun(projectRoot, runId);
   };
   await raceWithTimeout(waitDrain(), timeoutMs);
 }
 
 export function hasActiveInquiryRuns(projectPath?: string): boolean {
-  if (!projectPath) return activeRunControllers.size > 0;
+  if (!projectPath) return activeRunControllers.size > 0 || hasActiveCardRetryTasks();
   const projectRoot = path.resolve(projectPath);
+  if (hasActiveCardRetryTasks(projectRoot)) return true;
   for (const live of activeRunControllers.values()) {
     if (isSameOrInsideInquiryProject(live.projectPath, projectRoot)) return true;
   }
@@ -887,7 +928,12 @@ export function reconcileOrphanedRunningInquiryRuns(projectPath: string): number
   for (const run of store.listRuns()) {
     if (run.status !== 'running') continue;
     const key = controllerKey(projectRoot, run.runId);
-    if (activeRunControllers.has(key) || drainingRunPromises.has(key)) continue;
+    if (
+      activeRunControllers.has(key) ||
+      drainingRunPromises.has(key) ||
+      hasActiveCardRetryTasks(projectRoot, run.runId)
+    )
+      continue;
     store.updateRun(run.runId, { status: 'interrupted', activeSistersCount: 0 });
     count += 1;
   }
@@ -910,6 +956,7 @@ async function abortAndDrainMatchingInquiryRuns(
     const sep = key.lastIndexOf('::');
     if (sep > 0 && matchProject(key.slice(0, sep))) pending.push(draining);
   }
+  pending.push(abortAndDrainMatchingCardRetryTasks(matchProject, timeoutMs));
   if (pending.length > 0) await raceWithTimeout(Promise.allSettled(pending), timeoutMs);
   for (const { projectPath: p, runId } of interrupted) {
     clearActiveSisterCardsForRun(p, runId);
@@ -983,7 +1030,10 @@ function launchInquiryRunnerInBackground(
         unregisterActiveRunLeaseTracker(projectRoot, runId, leaseTracker);
         const isCurrentOwner = activeRunControllers.get(key) === handle;
         if (isCurrentOwner) activeRunControllers.delete(key);
-        if (isCurrentOwner || !activeRunControllers.has(key))
+        if (
+          (isCurrentOwner || !activeRunControllers.has(key)) &&
+          !hasActiveCardRetryTasks(projectRoot, runId)
+        )
           clearActiveSisterCardsForRun(projectRoot, runId);
         unregisterActiveDeepWork('inquiry', projectRoot, handle.workToken);
       }),
@@ -2998,6 +3048,8 @@ async function executeInquiryGraphLoop(
           activeRunControllers.delete(key);
         }
       },
+      isCardRetryActive: (cardId) => isCardRetryActive(projectRoot, runId, cardId),
+      drainCardRetryTasks: () => drainCardRetryTasksForRun(projectRoot, runId),
       planAlreadyApproved: opts?.planAlreadyApproved,
       deferTerminalCompletionForBranch: shouldDeferForBranch,
       onDeferredTerminalReady: (info) => {
@@ -3292,16 +3344,48 @@ export async function createInquiryRun(
 }
 
 export async function controlInquiryRun(
-  input: DeepInquiryControlInput & { autoResume?: boolean },
+  input: DeepInquiryControlInput & {
+    autoResume?: boolean;
+    requestedTrack?: SessionTrackScope;
+    targetChapterId?: string;
+  },
 ): Promise<DeepInquiryControlResult> {
   const projectRoot = path.resolve(input.projectPath);
+  const key = controllerKey(projectRoot, input.runId);
+  if (input.action === 'retry-card') {
+    const live = activeRunControllers.get(key);
+    return retryInquiryCards({
+      projectPath: projectRoot,
+      runId: input.runId,
+      cardId: input.cardId,
+      requestedTrack: input.requestedTrack,
+      targetChapterId: input.targetChapterId,
+      liveBinding: live
+        ? {
+            abortSignal: live.abortController.signal,
+            leaseTracker: live.leaseTracker,
+            isPauseRequested: () => live.pauseRequested,
+          }
+        : undefined,
+      isRunLive: () => activeRunControllers.has(key),
+      awaitStoppingDrain: () => drainStoppingRunIfAny(key),
+      isRunAdultRestricted: (st, sum) =>
+        isDeepInquiryRunAdultRestricted(st, sum, collectDeepInquiryAdultScope(projectRoot)),
+      deps: {
+        runSisterCardsBatch,
+        createLeaseTracker: (opts) => new DynamicRequestLeaseTracker(opts),
+        runWithoutObserver: runWithoutRunPhaseObserver,
+        logError: (meta, msg) => getLogger().error(meta, msg),
+      },
+    });
+  }
+
   const store = getDeepInquiryStore(projectRoot);
   const existing = store.getRunSummary(input.runId);
   if (!existing) {
     return { ok: false, error: `未找到推演运行：${input.runId}` };
   }
 
-  const key = controllerKey(projectRoot, input.runId);
   const live = activeRunControllers.get(key);
 
   switch (input.action) {
@@ -3310,10 +3394,8 @@ export async function controlInquiryRun(
         live.pauseRequested = true;
         detachAndTrackDraining(key, live, 'author-paused');
       }
-      for (const card of store.listCards(input.runId)) {
-        if (card.status === 'running')
-          store.upsertCard({ ...card, status: 'interrupted', updatedAtMs: Date.now() });
-      }
+      void abortCardRetryTasksForRun(projectRoot, input.runId, 'author-paused');
+      interruptRunningCardsForRun(store, input.runId);
       const updated = store.updateRun(input.runId, { status: 'paused', activeSistersCount: 0 });
       emitDeepInquiryEvent({ projectPath: projectRoot, runId: input.runId, kind: 'run-updated' });
       return { ok: true, run: updated };
@@ -3321,23 +3403,18 @@ export async function controlInquiryRun(
 
     case 'cancel':
     case 'stop': {
+      const retryDrain = abortCardRetryTasksForRun(projectRoot, input.runId, 'author-stopped');
       if (live) {
         live.stopRequested = true;
         detachAndTrackDraining(key, live, 'author-stopped');
         await raceWithTimeout(drainStoppingRunIfAny(key), 1_500);
       }
-      for (const card of store.listCards(input.runId)) {
-        if (card.status === 'running')
-          store.upsertCard({ ...card, status: 'interrupted', updatedAtMs: Date.now() });
-      }
-      store.updateRun(input.runId, {
-        status: 'stopped',
-        activeSistersCount: 0,
-      });
+      await raceWithTimeout(retryDrain, 1_500);
+      interruptRunningCardsForRun(store, input.runId);
+      store.updateRun(input.runId, { status: 'stopped', activeSistersCount: 0 });
       await cleanupEmptyShadowBranchIfApplicable(projectRoot, store, input.runId, 'discarded');
-      const updated = store.getRunSummary(input.runId);
       emitDeepInquiryEvent({ projectPath: projectRoot, runId: input.runId, kind: 'run-updated' });
-      return { ok: true, run: updated };
+      return { ok: true, run: store.getRunSummary(input.runId) };
     }
 
     case 'force-finalize': {
@@ -3369,36 +3446,25 @@ export async function controlInquiryRun(
           });
         }
       }
-      emitDeepInquiryEvent({
-        projectPath: projectRoot,
-        runId: input.runId,
-        kind: 'gap-tree-updated',
-      });
-      emitDeepInquiryEvent({ projectPath: projectRoot, runId: input.runId, kind: 'run-updated' });
-      if (
-        !live &&
-        (existing.status === 'paused' ||
-          existing.status === 'partial' ||
-          existing.status === 'interrupted')
-      ) {
-        await drainStoppingRunIfAny(key);
-        store.updateRun(input.runId, { status: 'running', updatedAtMs: nowFinMs });
-        launchInquiryRunnerInBackground(projectRoot, input.runId, { planAlreadyApproved: true });
+      for (const kind of ['gap-tree-updated', 'run-updated'] as const) {
+        emitDeepInquiryEvent({ projectPath: projectRoot, runId: input.runId, kind });
+      }
+      const isFinalizableStatic = (status: string) =>
+        status === 'paused' || status === 'partial' || status === 'interrupted';
+      if (!live && isFinalizableStatic(existing.status)) {
+        await drainRunAndCardRetries(projectRoot, input.runId, key);
+        const latest = store.getRunSummary(input.runId);
+        if (latest && !activeRunControllers.has(key) && isFinalizableStatic(latest.status)) {
+          store.updateRun(input.runId, { status: 'running', updatedAtMs: Date.now() });
+          launchInquiryRunnerInBackground(projectRoot, input.runId, { planAlreadyApproved: true });
+        }
       }
       return { ok: true, run: store.getRunSummary(input.runId) };
     }
 
     case 'update-budget': {
-      const config = store.getRunConfig(input.runId);
-      const nextUnlimited = input.unlimitedCeiling ?? existing.unlimitedCeiling;
-      let nextCeiling =
-        input.softCeilingTokens !== undefined
-          ? input.softCeilingTokens
-          : existing.softCeilingTokens;
-      if (input.addTokensDelta !== undefined && input.addTokensDelta !== 0) {
-        nextCeiling = Math.max(0, (nextCeiling ?? existing.tokensSettled) + input.addTokensDelta);
-      }
       if (live) {
+        const { nextUnlimited, nextCeiling } = computeInquiryBudgetTargets(existing, input);
         const snap = live.leaseTracker.updateBudget({
           unlimitedCeiling: nextUnlimited,
           ...(nextCeiling !== undefined ? { softCeilingTokens: nextCeiling } : {}),
@@ -3406,85 +3472,43 @@ export async function controlInquiryRun(
         if (input.settleAfterCurrentRound !== undefined) {
           live.settleAfterCurrentRound = input.settleAfterCurrentRound;
         }
-        store.updateRun(input.runId, {
-          unlimitedCeiling: snap.unlimitedCeiling,
-          softCeilingTokens: snap.softCeilingTokens ?? null,
-          leaseHealth: snap.leaseHealth,
-          ...(config
-            ? {
-                config: {
-                  ...config,
-                  ...(input.settleAfterCurrentRound !== undefined
-                    ? { settleAfterCurrentRound: input.settleAfterCurrentRound }
-                    : {}),
-                  budget: {
-                    ...config.budget,
-                    unlimitedCeiling: snap.unlimitedCeiling,
-                    ...(snap.softCeilingTokens !== undefined
-                      ? { softCeilingTokens: snap.softCeilingTokens }
-                      : {}),
-                  },
-                },
-              }
-            : {}),
-        });
+        store.updateRun(
+          input.runId,
+          buildInquiryBudgetRunPatch({
+            config: store.getRunConfig(input.runId),
+            unlimitedCeiling: snap.unlimitedCeiling,
+            softCeilingTokens: snap.softCeilingTokens,
+            leaseHealth: snap.leaseHealth,
+            settleAfterCurrentRound: input.settleAfterCurrentRound,
+          }),
+        );
       } else {
-        await drainStoppingRunIfAny(key);
-        store.updateRun(input.runId, {
-          unlimitedCeiling: nextUnlimited,
-          softCeilingTokens: nextCeiling ?? null,
-          leaseHealth: 'healthy',
-          ...(config
-            ? {
-                config: {
-                  ...config,
-                  ...(input.settleAfterCurrentRound !== undefined
-                    ? { settleAfterCurrentRound: input.settleAfterCurrentRound }
-                    : {}),
-                  budget: {
-                    ...config.budget,
-                    unlimitedCeiling: nextUnlimited,
-                    ...(nextCeiling !== undefined ? { softCeilingTokens: nextCeiling } : {}),
-                  },
-                },
-              }
-            : {}),
-        });
+        await drainRunAndCardRetries(projectRoot, input.runId, key);
+        const latest = store.getRunSummary(input.runId) ?? existing;
+        const { nextUnlimited, nextCeiling } = computeInquiryBudgetTargets(latest, input);
+        store.updateRun(
+          input.runId,
+          buildInquiryBudgetRunPatch({
+            config: store.getRunConfig(input.runId),
+            unlimitedCeiling: nextUnlimited,
+            softCeilingTokens: nextCeiling,
+            leaseHealth: 'healthy',
+            settleAfterCurrentRound: input.settleAfterCurrentRound,
+          }),
+        );
         if (
-          existing.status === 'paused' ||
-          existing.status === 'partial' ||
-          existing.status === 'interrupted' ||
-          existing.status === 'error'
+          !activeRunControllers.has(key) &&
+          (latest.status === 'paused' ||
+            latest.status === 'partial' ||
+            latest.status === 'interrupted' ||
+            latest.status === 'error')
         ) {
-          const nowBudgetMs = Date.now();
-          const cancelledNodeIds = new Set(
-            store
-              .listNodes(input.runId)
-              .filter((n) => n.lifecycleState === 'cancelled')
-              .map((n) => n.nodeId),
-          );
-          for (const node of store.listNodes(input.runId)) {
-            if (node.lifecycleState === 'partial') {
-              store.upsertNode({
-                ...node,
-                status: 'pending',
-                lifecycleState: 'planning',
-                updatedAtMs: nowBudgetMs,
-              });
-            }
-          }
-          // Lossless recovery: re-queue ONLY cards interrupted by dynamic lease ceiling
-          // (never revive cards explicitly cancelled by `plan_change` or `prune_branch`).
-          for (const card of store.listCards(input.runId)) {
-            if (!cancelledNodeIds.has(card.nodeId) && isBudgetInterruptedCard(card)) {
-              store.upsertCard({
-                ...card,
-                status: 'pending',
-                errorReason: undefined,
-                updatedAtMs: nowBudgetMs,
-              });
-            }
-          }
+          resetPartialNodesForStaticResume({
+            store,
+            runId: input.runId,
+            nowMs: Date.now(),
+            isBudgetInterruptedCard,
+          });
           launchInquiryRunnerInBackground(projectRoot, input.runId, { planAlreadyApproved: true });
         }
       }
@@ -3500,63 +3524,29 @@ export async function controlInquiryRun(
       if (input.userInstructions && input.userInstructions.length > 0) {
         store.appendRunUserInstructions(input.runId, input.userInstructions, nowLimitsMs);
       }
-      emitDeepInquiryEvent({
-        projectPath: projectRoot,
-        runId: input.runId,
-        kind: 'limits-updated',
-      });
-      emitDeepInquiryEvent({
-        projectPath: projectRoot,
-        runId: input.runId,
-        kind: 'gap-tree-updated',
-      });
-      emitDeepInquiryEvent({ projectPath: projectRoot, runId: input.runId, kind: 'run-updated' });
+      for (const kind of ['limits-updated', 'gap-tree-updated', 'run-updated'] as const) {
+        emitDeepInquiryEvent({ projectPath: projectRoot, runId: input.runId, kind });
+      }
       if (!live && existing.status === 'partial') {
-        await drainStoppingRunIfAny(key);
-        for (const node of store.listNodes(input.runId)) {
-          if (node.lifecycleState === 'partial') {
-            store.upsertNode({
-              ...node,
-              status: 'pending',
-              lifecycleState: 'planning',
-              updatedAtMs: nowLimitsMs,
-            });
-          }
+        await drainRunAndCardRetries(projectRoot, input.runId, key);
+        const latest = store.getRunSummary(input.runId);
+        if (latest && !activeRunControllers.has(key) && latest.status === 'partial') {
+          const resumeMs = Date.now();
+          resetPartialNodesForStaticResume({ store, runId: input.runId, nowMs: resumeMs });
+          store.updateRun(input.runId, { status: 'running', updatedAtMs: resumeMs });
+          launchInquiryRunnerInBackground(projectRoot, input.runId, { planAlreadyApproved: true });
         }
-        store.updateRun(input.runId, { status: 'running', updatedAtMs: nowLimitsMs });
-        launchInquiryRunnerInBackground(projectRoot, input.runId, { planAlreadyApproved: true });
       }
       return { ok: true, run: store.getRunSummary(input.runId) };
     }
 
     case 'retry-node': {
-      if (live) {
+      if (live || hasActiveCardRetryTasks(projectRoot, input.runId))
         return { ok: false, error: 'run-currently-active' };
-      }
-      await drainStoppingRunIfAny(key);
+      await drainRunAndCardRetries(projectRoot, input.runId, key);
       if (input.nodeId) {
-        const node = store.getNode(input.nodeId);
-        if (!node || node.runId !== input.runId) {
-          return { ok: false, error: `未找到节点：${input.nodeId}` };
-        }
-        store.upsertNode({
-          ...node,
-          status: 'pending',
-          lifecycleState: 'planning',
-          errorReason: undefined,
-          summaryExcerpt: undefined,
-          updatedAtMs: Date.now(),
-        });
-        for (const card of store.listCards(input.runId)) {
-          if (card.nodeId === node.nodeId && card.status !== 'completed') {
-            store.upsertCard({
-              ...card,
-              status: 'pending',
-              errorReason: undefined,
-              updatedAtMs: Date.now(),
-            });
-          }
-        }
+        const reset = resetNodeAndCardsForRetryNode(store, input.runId, input.nodeId);
+        if (!reset.ok) return reset;
       }
       store.updateRun(input.runId, { status: 'running', pendingAuthorDecisionCount: 0 });
       launchInquiryRunnerInBackground(projectRoot, input.runId, { planAlreadyApproved: true });
@@ -3564,13 +3554,10 @@ export async function controlInquiryRun(
     }
 
     case 'resume': {
-      if (live) {
+      if (live || hasActiveCardRetryTasks(projectRoot, input.runId))
         return { ok: false, error: 'run-currently-active' };
-      }
-      if (existing.status === 'completed') {
-        return { ok: false, error: 'run-already-completed' };
-      }
-      await drainStoppingRunIfAny(key);
+      if (existing.status === 'completed') return { ok: false, error: 'run-already-completed' };
+      await drainRunAndCardRetries(projectRoot, input.runId, key);
       const prepared = await prepareDeepInquiryResume({
         projectRoot,
         runId: input.runId,
@@ -3605,13 +3592,15 @@ export async function controlInquiryRun(
     case 'archive': {
       const isActive =
         Boolean(live) ||
+        hasActiveCardRetryTasks(projectRoot, input.runId) ||
         existing.status === 'running' ||
         existing.status === 'pending' ||
         (existing.status as string) === 'queued';
       if (isActive) {
         await stopAndDrainInquiryRun(projectRoot, input.runId, 5_000);
-      } else if (drainingRunPromises.has(key)) {
-        await drainStoppingRunIfAny(key);
+      } else {
+        if (drainingRunPromises.has(key)) await drainStoppingRunIfAny(key);
+        await drainCardRetryTasksForRun(projectRoot, input.runId);
       }
       const latest = store.getRunSummary(input.runId);
       if (!latest) return { ok: false, error: `未找到推演运行：${input.runId}` };
@@ -3639,151 +3628,133 @@ export async function submitInquiryAuthorDecision(
   input: DeepInquiryDecisionInput,
 ): Promise<DeepInquiryDecisionResult> {
   const projectRoot = path.resolve(input.projectPath);
+  assertNotShowcaseSandboxWrite({ projectPath: projectRoot });
+  assertWritableSafePath(projectRoot);
+  if (
+    input.authorNote?.trim() &&
+    !resolveProjectEffectiveRatingTrack(projectRoot).allowAdult &&
+    payloadHasAdultOnlyContent(input.authorNote)
+  ) {
+    return { ok: false, error: '当前全龄轨不允许写入成人受限批注' };
+  }
   const store = getDeepInquiryStore(projectRoot);
   const key = controllerKey(projectRoot, input.runId);
   await drainStoppingRunIfAny(key);
+  if (!activeRunControllers.has(key)) await drainCardRetryTasksForRun(projectRoot, input.runId);
 
-  const lingering = activeRunControllers.get(key);
-  const preCheck = store.getRunSummary(input.runId);
-  if (lingering && (preCheck?.status === 'awaiting-author' || preCheck?.status === 'paused')) {
-    try {
-      await lingering.promise;
-    } catch {
-      // Handled inside loop.
-    }
-    await drainStoppingRunIfAny(key);
-  }
-
-  // Re-read authoritative summary & config AFTER all awaits to eliminate TOCTOU races.
-  const existing = store.getRunSummary(input.runId);
-  const config = store.getRunConfig(input.runId);
-  if (!existing || !config) {
-    return { ok: false, error: `未找到推演运行：${input.runId}` };
-  }
-
-  const nowMs = Date.now();
-  if (input.contradictionRulings?.length) {
-    const currentList = store.listContradictions(input.runId);
-    for (const ruling of input.contradictionRulings) {
-      const target = currentList.find((c) => c.contradictionId === ruling.contradictionId);
-      if (!target) continue;
-      store.upsertContradiction(
-        {
-          ...target,
-          ...(ruling.overrideCategory ? { category: ruling.overrideCategory } : {}),
-          authorRuling: {
-            disposition: ruling.disposition,
-            ...(ruling.overrideCategory ? { overrideCategory: ruling.overrideCategory } : {}),
-            ...(ruling.note ? { note: ruling.note } : {}),
-            decidedAtMs: nowMs,
-          },
-        },
-        nowMs,
-      );
-    }
-  }
-
-  const nextConfig: StoredInquiryRunConfig = {
-    ...config,
-    ...(input.authorNote ? { authorNote: input.authorNote } : {}),
-    ...(input.selectedOptionIds ? { selectedOptionIds: input.selectedOptionIds } : {}),
-  };
-  if (input.authorNote?.trim()) {
-    store.appendRunUserInstructions(input.runId, [input.authorNote.trim()], nowMs);
-  }
-
-  // Unblock awaiting_author branches whose pending contradictions are now resolved (or level approvals)
-  const latestContradictionsAfter = store.listContradictions(input.runId);
-  for (const node of store.listNodes(input.runId)) {
-    if (node.lifecycleState !== 'awaiting_author') continue;
-    const promptKind = node.pendingAuthorPrompt?.kind;
-    if (promptKind === 'contradiction') {
-      const stillUnresolved = latestContradictionsAfter.some(
-        (c) =>
-          c.nodeId === node.nodeId &&
-          !c.authorRuling &&
-          c.recommendedDisposition === 'escalate_to_author',
-      );
-      if (!stillUnresolved) {
-        store.resolveBranchRuling(
-          input.runId,
-          {
-            nodeId: node.nodeId,
-            action: 'approve',
-            ...(input.authorNote ? { overrideNote: input.authorNote } : {}),
-            ...(input.selectedOptionIds ? { selectedOptionIds: input.selectedOptionIds } : {}),
-          },
-          nowMs,
-        );
-        // Advance directly to `diverging` since this node's cards & critique are already done
-        const refreshed = store.getNode(node.nodeId);
-        if (refreshed && refreshed.lifecycleState !== 'cancelled') {
-          store.upsertNode({
-            ...refreshed,
-            lifecycleState: 'diverging',
-            status: 'pending',
-            updatedAtMs: nowMs,
-          });
-        }
+  const waitIfInactiveStatus = async () => {
+    const live = activeRunControllers.get(key);
+    const snap = store.getRunSummary(input.runId);
+    if (
+      live &&
+      (snap?.status === 'awaiting-author' ||
+        snap?.status === 'paused' ||
+        snap?.status === 'partial')
+    ) {
+      try {
+        await live.promise;
+      } catch {
+        // Handled inside loop.
       }
-    } else if (promptKind === 'level_approval' && !input.contradictionRulings?.length) {
-      store.resolveBranchRuling(
-        input.runId,
-        {
-          nodeId: node.nodeId,
-          action: 'approve',
-          ...(input.authorNote ? { overrideNote: input.authorNote } : {}),
-        },
-        nowMs,
-      );
+      await drainStoppingRunIfAny(key);
     }
+  };
+  await waitIfInactiveStatus();
+
+  let existing = store.getRunSummary(input.runId);
+  let config = store.getRunConfig(input.runId);
+  if (!existing || !config) return { ok: false, error: `未找到推演运行：${input.runId}` };
+  if (
+    (existing.status === 'awaiting-author' ||
+      existing.status === 'paused' ||
+      existing.status === 'partial') &&
+    activeRunControllers.has(key)
+  ) {
+    await waitIfInactiveStatus();
+    existing = store.getRunSummary(input.runId);
+    config = store.getRunConfig(input.runId);
+    if (!existing || !config) return { ok: false, error: `未找到推演运行：${input.runId}` };
   }
 
-  store.updateRun(input.runId, {
-    config: nextConfig,
-    pendingAuthorDecisionCount: 0,
+  const applied = applyAuthorDecisionToStore({
+    store,
+    input,
+    existingStatus: existing.status,
+    existingPhase: existing.currentPhase,
+    config,
+    hasActiveController: activeRunControllers.has(key),
+    nowMs: Date.now(),
+    isBudgetInterruptedCard,
   });
+  if (!applied.ok) return { ok: false, error: applied.error };
+
+  const { nextConfig, divergenceOptions, remainingPendingCount, unblockedAnyNode, nodeMutated } =
+    applied;
+  if (unblockedAnyNode || (existing.status === 'awaiting-author' && remainingPendingCount === 0)) {
+    await resetAwaitingAuthorWakeGateViaRuntime(input.runId, 'submit_author_decision');
+  }
 
   const updatedSummary = store.getRunSummary(input.runId)!;
+  const latestStatus = updatedSummary.status;
   const latestContradictions = store.listContradictions(input.runId);
   projectAuthorRulingMarkdown({
     summary: updatedSummary,
-    selectedOptionIds: input.selectedOptionIds,
+    selectedOptionIds: nextConfig.selectedOptionIds,
     contradictions: latestContradictions,
-    authorNote: input.authorNote,
+    authorNote: nextConfig.authorNote,
   });
 
-  if (
-    (existing.status === 'awaiting-author' || existing.status === 'paused') &&
-    !activeRunControllers.has(key)
-  ) {
-    store.updateRun(input.runId, {
-      status: 'running',
-      pendingAuthorDecisionCount: 0,
-    });
-    emitDeepInquiryEvent({ projectPath: projectRoot, runId: input.runId, kind: 'run-updated' });
-    launchInquiryRunnerInBackground(projectRoot, input.runId, { planAlreadyApproved: true });
-  } else if (existing.status === 'completed') {
+  const canResume =
+    (latestStatus === 'awaiting-author' ||
+      latestStatus === 'paused' ||
+      latestStatus === 'partial') &&
+    !activeRunControllers.has(key) &&
+    (latestStatus !== 'awaiting-author' || unblockedAnyNode || remainingPendingCount === 0);
+
+  if (canResume) {
+    await drainRunAndCardRetries(projectRoot, input.runId, key);
+    const postDrain = store.getRunSummary(input.runId);
+    if (
+      postDrain &&
+      !activeRunControllers.has(key) &&
+      (postDrain.status === 'awaiting-author' ||
+        postDrain.status === 'paused' ||
+        postDrain.status === 'partial') &&
+      (postDrain.status !== 'awaiting-author' || unblockedAnyNode || remainingPendingCount === 0)
+    ) {
+      store.updateRun(input.runId, {
+        status: 'running',
+        pendingAuthorDecisionCount: remainingPendingCount,
+      });
+      for (const kind of [
+        ...(nodeMutated ? (['node-updated'] as const) : []),
+        'gap-tree-updated',
+        'run-updated',
+      ] as const) {
+        emitDeepInquiryEvent({ projectPath: projectRoot, runId: input.runId, kind });
+      }
+      launchInquiryRunnerInBackground(projectRoot, input.runId, { planAlreadyApproved: true });
+    }
+  } else if (latestStatus === 'completed') {
     const reports = store.getRunReports(input.runId);
-    const extendedNextConfig = nextConfig as ExtendedInquiryRunConfig;
     const refreshedCandidates = buildInquiryApplyPlanCandidates({
       summary: updatedSummary,
       cards: store.listCards(input.runId),
       contradictions: latestContradictions,
-      divergenceOptions: store.listDivergenceOptions(input.runId),
+      divergenceOptions,
       narrativeReportMarkdown: reports.narrativeReportMarkdown ?? updatedSummary.rootQuestion,
       asOfEpisodeId: nextConfig.asOfEpisodeId,
       selectedOptionIds: nextConfig.selectedOptionIds,
       authorNote: nextConfig.authorNote,
       scenarioId: nextConfig.scenarioId,
-      worldSandboxBranches: extendedNextConfig.worldSandboxBranches,
+      worldSandboxBranches: (nextConfig as ExtendedInquiryRunConfig).worldSandboxBranches,
     });
     const projected = projectFinalReportsAndSources({
       summary: updatedSummary,
       nodes: store.listNodes(input.runId),
       cards: store.listCards(input.runId),
       contradictions: latestContradictions,
-      divergenceOptions: store.listDivergenceOptions(input.runId),
+      divergenceOptions,
       sources: store.listSources(input.runId),
       narrativeReportMarkdown: reports.narrativeReportMarkdown ?? updatedSummary.rootQuestion,
       applyPlanCandidates: refreshedCandidates,
@@ -3793,6 +3764,21 @@ export async function submitInquiryAuthorDecision(
       auditReportMarkdown: projected.auditReportMarkdown,
       applyPlanCandidates: refreshedCandidates,
     });
+    emitDeepInquiryEvent({
+      projectPath: projectRoot,
+      runId: input.runId,
+      kind: 'gap-tree-updated',
+    });
+    emitDeepInquiryEvent({ projectPath: projectRoot, runId: input.runId, kind: 'run-updated' });
+  } else {
+    if (nodeMutated)
+      emitDeepInquiryEvent({ projectPath: projectRoot, runId: input.runId, kind: 'node-updated' });
+    emitDeepInquiryEvent({
+      projectPath: projectRoot,
+      runId: input.runId,
+      kind: 'gap-tree-updated',
+    });
+    emitDeepInquiryEvent({ projectPath: projectRoot, runId: input.runId, kind: 'run-updated' });
   }
 
   return {
@@ -3829,6 +3815,7 @@ export async function promoteConsultationToGraphBranch(
 
   const key = controllerKey(projectRoot, input.runId);
   await drainStoppingRunIfAny(key);
+  if (!activeRunControllers.has(key)) await drainCardRetryTasksForRun(projectRoot, input.runId);
 
   const sourceCard = store.getCard(consultation.cardId);
   const parentNode = sourceCard ? store.getNode(sourceCard.nodeId) : undefined;
@@ -3969,6 +3956,7 @@ export async function submitInquiryBranchRuling(
   const store = getDeepInquiryStore(projectRoot);
   const key = controllerKey(projectRoot, input.runId);
   await drainStoppingRunIfAny(key);
+  if (!activeRunControllers.has(key)) await drainCardRetryTasksForRun(projectRoot, input.runId);
 
   const existing = store.getRunSummary(input.runId);
   if (!existing) {
@@ -4041,6 +4029,7 @@ export async function submitLeaderDecision(input: {
   const store = getDeepInquiryStore(projectRoot);
   const key = controllerKey(projectRoot, input.runId);
   await drainStoppingRunIfAny(key);
+  if (!activeRunControllers.has(key)) await drainCardRetryTasksForRun(projectRoot, input.runId);
 
   const existing = store.getRunSummary(input.runId);
   if (!existing) {

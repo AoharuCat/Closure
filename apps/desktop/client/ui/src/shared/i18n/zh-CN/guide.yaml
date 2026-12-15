@@ -33,7 +33,7 @@ guide:
   resourceHelp: 在现有资源设置中查看当前清单、硬件建议、许可、磁盘需求，以及下载、取消和恢复操作。返回引导会复用原任务和缓存。
   configuredNotice: 已配置表示存在保存的连接，不代表请求成功或账户权益已经验证。
   googleNotice: Antigravity 与 Studio 网页订阅、Developer API 计费和所选 Vertex Cloud 项目是独立渠道。服务未提供时，赠金适用范围、余额和到期时间保持未知；API Key 不代表网页订阅权益。
-  mineruNotice: MinerU 首次默认本地模式。任何设备都可配置在线 API；仅保存 Key 不会切换模式或上传文档。硬件提示仅作建议。
+  mineruNotice: MinerU 支持本地（Windows 支持应用内下载或导入 4.4.6 离线包）、自建 HTTP 服务与官方云端 API。仅保存 Token 不会切换模式或上传文档，且云端默认拒绝自动上传 R18 内容。
   imageNotice: "本地图文向量仅用于检索，不是生图模型。生成与参考编辑使用视觉工坊所选目标与实际账户；可选 Codex 生图专用通道独立于历史 Codex 写作，保存配置不代表已验证产图。"
   codexNotice: "仅影响历史遗留的 Codex 写作配置：通用 Codex 写作已退役，既有连接与原生历史均保留，请在「模型分工」中手动指定替代模型；生图专用通道独立运行，新用户无需配置。"
   migrationNotice: 当前未接通正式迁移状态读取接口，因此迁移状态不可用。引导不会扫描或重命名作品目录，请使用现有打开作品与恢复流程。
@@ -151,7 +151,7 @@ guide:
     mineru:
       sectionId: resources
       title: MinerU 文档解析
-      body: MinerU 解析 PDF 与扫描件。研究设置拥有本地或显式选择的在线模式，首次默认本地。在线 API 配置不受硬件限制；仅保存 Key 不会切换模式或上传文件。
+      body: MinerU 用于深度解析 PDF 复杂版面、表格与公式；未安装时自动回退内置 PDF 文本层与系统离线 OCR。研究设置支持本机一键下载 / 导入、自建 HTTP 服务或官方云端 API。
       route: 'settings:research:doc-parser'
     images:
       sectionId: images
@@ -372,7 +372,7 @@ guide:
         research_3:
           title: 联网考据检索与文档解析
           entry: 设置 › 研究
-          desc: 写作前按需联网检索史实百科，并支持 MinerU 本地或在线解析 PDF 与扫描件。
+          desc: 写作前按需联网检索史实百科，并支持 MinerU 本地、自建或云端解析 PDF 与扫描件。
         research_4:
           title: "酒馆预设兼容与分轨生成"
           entry: 设置 › 模型分工

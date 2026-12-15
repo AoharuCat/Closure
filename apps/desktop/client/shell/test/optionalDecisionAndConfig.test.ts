@@ -97,6 +97,7 @@ vi.mock('electron', () => ({
 vi.mock('../main/db/index', () => ({
   getDb: vi.fn(),
   closeDb: vi.fn(),
+  isDbOpen: () => false,
 }));
 
 vi.mock('../main/db/vectorRebuild', () => ({
@@ -116,6 +117,7 @@ vi.mock('../main/ipc/pathGuard', () => ({
   assertSafePath,
   assertWritableSafePath: assertSafePath,
   allowPath,
+  allowReadableStaticRoot: vi.fn(),
 }));
 
 vi.mock('@closure/desktop-agent', () => ({
@@ -139,6 +141,7 @@ vi.mock('../main/runtime/piDurable/nativeOneShotRouting', () => ({
 
 vi.mock('../main/runtime/piDurable/dialogueHostRegistry', () => ({
   resolveOrdinaryRunPlan,
+  captureNativeOperationForAuthor: vi.fn(),
 }));
 
 import {

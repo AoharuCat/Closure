@@ -68,9 +68,13 @@ const chapterIds = [
   'ch-target',
 ];
 const outlines = chapterIds.map((id, index) => ({ id: `ep-${id}`, index, title: id }));
-function ctx(params: Record<string, unknown>, directory = projectDir): ToolHandlerContext {
+function ctx(
+  params: Record<string, unknown>,
+  directory = projectDir,
+  pov: 'reader' | 'author' = 'reader',
+): ToolHandlerContext {
   const built = buildNativeReadContext({
-    selection: { version: 1, hBoundary: 'target-chapter', pov: 'reader' },
+    selection: { version: 1, hBoundary: 'target-chapter', pov },
     projectPath: directory,
     sessionId: 'fixture',
     workId: doc.meta.id,
@@ -318,8 +322,9 @@ describe('query_story current-source hydration and evidence qualification', () =
     await seedChapterRows('00001', projectDir, 'ch-quiet', NEEDLE_TEXT);
 
     const result = await queryStoryHandler(ctx({ query: '完全不存在的检索词组' }));
-    expect(result.output).toBe(
-      '未找到与“完全不存在的检索词组”相关的条目。\n\n图检索: unavailable (runtime-not-started)；本次仅交付既有检索的合格依据。',
+    expect(result.output).toContain('未找到与“完全不存在的检索词组”相关的条目。');
+    expect(result.output).toContain(
+      '图检索: unavailable (runtime-not-started)；本次仅交付既有检索的合格依据。',
     );
     expect(result.metadata?.narrativeReadUsage).toMatchObject({
       sourceCount: 0,
@@ -373,7 +378,7 @@ describe('query_craft material-chunk evidence honesty', () => {
       VALUES (?, 'material', 'material_chunk', 'Fixture material·段1', ?)`)
       .run(`mat:${materialId}.ch0#c0`, NEEDLE_TEXT);
 
-    const result = await queryCraftHandler(ctx({ query: '青铜密钥' }));
+    const result = await queryCraftHandler(ctx({ query: '青铜密钥' }, projectDir, 'author'));
     expect(result.metadata).toMatchObject({ count: 0, hits: [] });
     expect(result.output).not.toContain('OLD_VERSION_MARKER');
     expect(result.metadata?.sourceEvidence).toBeUndefined();
@@ -387,7 +392,7 @@ describe('query_craft material-chunk evidence honesty', () => {
       `---\nid: global-doc\ncraft_type: playbook\nsummary: Neutral doc\n---\n${NEEDLE_TEXT}`,
     );
     await reindexCraftDoc(source, 'user', { resolveSummaryModel: () => null });
-    const result = await queryCraftHandler(ctx({ query: '青铜密钥' }));
+    const result = await queryCraftHandler(ctx({ query: '青铜密钥' }, projectDir, 'author'));
     expect(result.metadata?.count).toBe(1);
     expect(result.output).not.toContain(MATERIAL_EVIDENCE_NOTE);
     expect(result.metadata?.sourceEvidence).toBeUndefined();

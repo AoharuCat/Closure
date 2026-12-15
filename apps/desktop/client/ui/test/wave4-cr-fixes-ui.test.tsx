@@ -406,10 +406,10 @@ describe('CR-wave4-8 UI Negative Regression Suite', () => {
     expect(resolved).toEqual({ keyId: 'key-main', modelId: 'prose-v1' });
 
     const desktop = window.closureDesktop as unknown as {
-      generateText?: ReturnType<typeof vi.fn>;
+      models?: Record<string, unknown>;
     };
     const generateText = vi.fn();
-    desktop.models.generateText = generateText;
+    desktop.models = { ...(desktop.models ?? {}), generateText };
     const onSelectionAction = vi.fn();
     const longPrefix = '甲乙丙丁戊己庚辛壬癸'.repeat(5);
     let current = `${longPrefix}\n\n第一段\n\n第二段`;

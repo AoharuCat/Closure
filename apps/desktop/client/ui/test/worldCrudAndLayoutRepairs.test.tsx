@@ -134,20 +134,26 @@ describe('CRUD #4: SettingPage AI location card group accept & inline reject', (
       expect(aiFilterBtn).not.toBeNull();
       fireEvent.click(aiFilterBtn);
 
-      // 1. Group accept on location group uses saveLocationCard for each location card, never updateField
+      // 1. Group accept on location group uses serialized authorLocationCard (replace-card), never updateField
       const acceptGroupBtn = container.querySelector(
         '[data-setting-ai-accept-group="location"]',
       ) as HTMLElement;
       expect(acceptGroupBtn).not.toBeNull();
       fireEvent.click(acceptGroupBtn);
 
+      await waitFor(() => {
+        expect(authorLocationSpy).toHaveBeenCalledTimes(2);
+      });
       expect(updateFieldSpy).not.toHaveBeenCalled();
-      expect(saveLocationSpy).toHaveBeenCalledTimes(2);
-      expect(saveLocationSpy.mock.calls.map((c) => (c[0] as AssetCard).id).sort()).toEqual([
+      expect(authorLocationSpy.mock.calls.map((c: any) => c[0]?.locationId).sort()).toEqual([
         'loc-ai-new',
         'loc-ai-patched',
       ]);
+      expect(authorLocationSpy.mock.calls.every((c: any) => c[0]?.kind === 'replace-card')).toBe(
+        true,
+      );
 
+      authorLocationSpy.mockClear();
       saveLocationSpy.mockClear();
 
       // 2. Inline reject on unselected AI-patched location card passes that location's own raw baseline (NOT selected char-hero!)
@@ -281,6 +287,9 @@ describe('CRUD #5: CraftPage & CraftCardDetail card switch isolation', () => {
       },
     });
 
+    useAppStore.setState({
+      currentProject: { projectId: '00001', name: 'P1', path: '/proj-1', type: 'novel' },
+    } as any);
     useAppStore.setState({
       currentProject: { projectId: '00001', name: 'P1', path: '/proj-1', type: 'novel' },
       resolvedLocale: 'en-US',

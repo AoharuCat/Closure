@@ -642,8 +642,8 @@ describe('macOS Wave B3: Finder/Explorer, System Fonts & .ttc, Export/Cover Font
       expect(guidance.textContent).toContain('Apple Vision');
       expect(guidance.textContent).toContain(tZh('researchSettings.mineruMacosNoticeTitle'));
 
-      const disabledLocalBtn = screen.getByTestId('mineru-macos-local-disabled-btn');
-      expect(disabledLocalBtn).toBeDisabled();
+      expect(screen.queryByTestId('mineru-macos-local-disabled-btn')).toBeNull();
+      expect(screen.getByTestId('mineru-macos-switch-self-hosted-btn')).toBeEnabled();
       expect(screen.getByLabelText(tZh('researchSettings.mineruTier'))).toBeDisabled();
       expect(screen.getByLabelText(tZh('researchSettings.mineruOcrMode'))).toBeDisabled();
 

@@ -130,8 +130,8 @@ describe('registerBuiltinTools — web_search builtin (fusion params)', () => {
     expect(() => parse.parse({ query: 'x', queries: ['  '] })).toThrow();
     expect(() => parse.parse({ query: 'x', includeDomains: [''] })).toThrow();
     expect(() => parse.parse({ query: 'x', excludeDomains: ['  '] })).toThrow();
-    // limit advertised max enforced by the schema (honest describe, no silent clamp)
-    expect(() => parse.parse({ query: 'x', limit: 11 })).toThrow();
+    // limit advertised max enforced by the schema (Wave 6B raised max to 30)
+    expect(() => parse.parse({ query: 'x', limit: 31 })).toThrow();
     // unknown enum values rejected (no silent fallback to balanced/free)
     expect(() => parse.parse({ query: 'x', ranking: 'bogus' as never })).toThrow();
     expect(() => parse.parse({ query: 'x', pool: 'auto' as never })).toThrow();
@@ -169,17 +169,16 @@ describe('registerBuiltinTools — web_search builtin (fusion params)', () => {
     expect((props.includeDomains as { type?: string }).type).toBe('array');
   });
 
-  it('description carries the settled pool semantics (LLM-facing, plain language)', () => {
+  it('description carries the settled pool semantics (LLM-facing, clean English)', () => {
     const description = registry.get('web_search')!.description;
     // automatic search is strictly free
-    expect(description).toContain('自动搜索永远只用免费引擎');
-    // api/hybrid only runs explicitly enabled + credentialed providers
-    expect(description).toContain('已显式启用并配置密钥');
-    // manual engine order stays sequential AND honestly says fusion params no-op there
-    expect(description).toContain('逐引擎');
-    expect(description).toContain('参数不生效');
-    // multi-engine merge + provenance retained
-    expect(description).toContain('标注来源引擎');
+    expect(description).toContain('Automatic search uses free engines only');
+    // api/hybrid only runs explicitly enabled paid providers
+    expect(description).toContain('pool="api" or "hybrid"');
+    expect(description).toContain('explicitly enabled paid engines');
+    // multi-engine merge + consensus ranking
+    expect(description).toContain('merging and ranking results by consensus');
+    expect(description).toContain('wiki_search');
   });
 
   it('classifies as read (readonly/suggest/auto all可用 — pure query, no side effects)', () => {

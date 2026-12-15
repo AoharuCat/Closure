@@ -35,7 +35,7 @@ describe('Wave 10 Core UI Visual Audit fixes (#157)', () => {
     expect(tabRuleMatch?.[0]).toBeTruthy();
     expect(tabRuleMatch?.[0]).toContain('z-index: calc(var(--z-base) + 1);');
     expect(tabRuleMatch?.[0]).not.toContain('var(--z-sticky)');
-    expect(css).toContain('body:has([role="dialog"], [role="alertdialog"]) .agent-side-tab');
+    expect(css).toContain('body.closure-has-modal .agent-side-tab');
   });
 
   it('VIS-P1-2 & VIS-P2-3: Toast uses Fluent ToastFooter with primary/secondary actions and StatusBar protects right-edge P keycap', async () => {

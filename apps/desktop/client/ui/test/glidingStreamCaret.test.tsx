@@ -189,8 +189,8 @@ describe('GlidingStreamCaret & injectActiveBlockStreamAnchor (Wave 15 Phase 1)',
       includeCaretAnchor: true,
       freshTailChars: 2,
     });
-    expect(injectedBold).toContain(
-      '<strong>正在<span class="stream-chunk is-fresh">流式</span><span data-stream-caret-anchor="true"',
+    expect(injectedBold).toMatch(
+      /<strong>正在<span class="stream-chunk(?:\s+closure-stream-reveal)?\s+is-fresh"[^>]*>流式<\/span><span data-stream-caret-anchor="true"/,
     );
 
     const codeHtml = renderAgentMessageMarkdown(
@@ -200,8 +200,8 @@ describe('GlidingStreamCaret & injectActiveBlockStreamAnchor (Wave 15 Phase 1)',
       includeCaretAnchor: true,
       freshTailChars: 2,
     });
-    expect(injectedCode).toContain(
-      '<span class="stream-chunk is-fresh">1;</span><span data-stream-caret-anchor="true"',
+    expect(injectedCode).toMatch(
+      /<span class="stream-chunk(?:\s+closure-stream-reveal)?\s+is-fresh"[^>]*>1;<\/span><span data-stream-caret-anchor="true"/,
     );
     expect(injectedCode).toMatch(/closure-stream-caret-anchor"><\/span>\n<\/code>/);
 
@@ -212,8 +212,8 @@ describe('GlidingStreamCaret & injectActiveBlockStreamAnchor (Wave 15 Phase 1)',
       includeCaretAnchor: true,
       freshTailChars: 2,
     });
-    expect(injectedTable).toContain(
-      '<strong><span class="stream-chunk is-fresh">在线</span><span data-stream-caret-anchor="true"',
+    expect(injectedTable).toMatch(
+      /<strong><span class="stream-chunk(?:\s+closure-stream-reveal)?\s+is-fresh"[^>]*>在线<\/span><span data-stream-caret-anchor="true"/,
     );
   });
 

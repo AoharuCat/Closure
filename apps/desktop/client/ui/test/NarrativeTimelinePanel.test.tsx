@@ -237,11 +237,10 @@ describe('NarrativeTimelinePanel', () => {
     } as any);
 
     const { container } = render(<NarrativeTimelinePanel />);
-    // 章列头 ×3 + 待编排虚拟列头（哨兵值）。
+    // 章列头 ×3 + 待编排虚拟列头（哨兵值），孤立节点落入 __unassigned__ 兜底泳道保留可见。
     expect(container.querySelectorAll('[data-col-value]')).toHaveLength(4);
     expect(container.querySelector('[data-col-value="pending"]')).not.toBeNull();
-    expect(container.querySelectorAll('.scene-card')).toHaveLength(0);
-    expect(container.querySelector('.narrative-timeline-empty-body')).not.toBeNull();
+    expect(container.querySelectorAll('.scene-card')).toHaveLength(1);
   });
 });
 

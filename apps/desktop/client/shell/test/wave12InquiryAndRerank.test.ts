@@ -434,6 +434,18 @@ describe('Wave 12 Track 3: DeepInquiry backend fixes & Local Reranker enablement
         }
 
         if (input.role === 'review') {
+          // Semantic CoverageMapAudit (Misaka Presuppose) also runs on the 'review' role at report time;
+          // keep red-team critique call count strictly scoped to red-team rounds.
+          if (input.systemPrompt.includes('CoverageMapAudit')) {
+            return {
+              text: JSON.stringify({ symptoms: [], blindSpots: [] }),
+              inputTokens: 100,
+              outputTokens: 30,
+              totalTokens: 130,
+              modelLabel: 'mock:coverage-audit',
+              supportsVision: false,
+            };
+          }
           reviewCalls += 1;
           if (reviewCalls === 1) {
             return {

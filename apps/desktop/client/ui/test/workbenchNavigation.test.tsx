@@ -46,7 +46,7 @@ it('keeps the same main composer and draft across settings, drafts, methods, dee
   fireEvent.change(composer, { target: { value: 'The unfinished paragraph stays here.' } });
   const attachmentsBefore = useAppStore.getState().pendingAttachments;
   fireEvent.click(screen.getByRole('button', { name: 'More actions' }));
-  fireEvent.click(screen.getByRole('menuitem', { name: 'Settings', exact: true }));
+  fireEvent.click(screen.getByRole('menuitem', { name: 'Web research', exact: true }));
   expect(composer.closest('.agent-panel-main')).toHaveAttribute('hidden');
   for (const name of ['Drafts', 'Methods', 'Deep Creative', 'Chat']) {
     fireEvent.click(screen.getByRole('tab', { name, exact: true }));

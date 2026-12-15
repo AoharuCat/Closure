@@ -3,7 +3,12 @@ import { mkdtempSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import Database from 'better-sqlite3';
-import type { NativeDialoguePorts, TextGenerationResponse } from '@closure/shared-contracts';
+import {
+  nativeReadContextSchema,
+  type NativeDialoguePorts,
+  type NativeReadContext,
+  type TextGenerationResponse,
+} from '@closure/shared-contracts';
 
 const fixtureScope = vi.hoisted(() => ({
   current: {
@@ -113,9 +118,42 @@ const chapterRead = {
   },
   manifestRevision: 'chapter-source-read-v1',
 };
-function sourcePorts(host: ClosureDialogueHost): NativeDialoguePorts {
+function fixtureReadContext(
+  projectPath: string,
+  originalRequestId = 'chapter-budget-original',
+): NativeReadContext {
+  return nativeReadContextSchema.parse({
+    version: 1,
+    projectPath,
+    sessionId: 'chapter-parent',
+    workId: 'budget-work',
+    originalRequestId,
+    target: { episodeId: 'episode-1', targetOrdinal: 0 },
+    presentationOrder: {
+      orderedEpisodeIds: ['episode-1'],
+      witnessSha256: 'a'.repeat(64),
+    },
+    h: { kind: 'whole-book-author-plan' },
+    t: { kind: 'ordinal-bound', ceiling: 0 },
+    pov: { kind: 'author' },
+    provenance: { source: 'manual-chapter', manualActionId: originalRequestId },
+    contextSha256: 'd'.repeat(64),
+  });
+}
+function sourcePorts(
+  host: ClosureDialogueHost,
+  readContext?: NativeReadContext,
+): NativeDialoguePorts {
   return {
     ...host.ports,
+    ...(readContext
+      ? {
+          readNativeReadContext: async (input) =>
+            input.expectedContextSha256 === readContext.contextSha256
+              ? { status: 'qualified' as const, context: readContext }
+              : { status: 'unavailable' as const, reason: 'source-changed' as const },
+        }
+      : {}),
     createNativeChapterSourceValidator: async (source) =>
       createNativeChapterSourceValidator({
         ...source,
@@ -251,6 +289,7 @@ async function fixture(name: string, toolful = false, readSource = false) {
     return host;
   };
   const host = await open();
+  const readContext = fixtureReadContext(project);
   const artifacts: Record<string, unknown> = {
     chapter_brief_input: { episodeId: 'episode-1' },
     episode_outlines: [{ id: 'episode-1' }],
@@ -264,7 +303,7 @@ async function fixture(name: string, toolful = false, readSource = false) {
     },
   };
   const run = createNativeChapterOperation({
-    ports: sourcePorts(host),
+    ports: sourcePorts(host, readContext),
     projectPath: project,
     parentSessionId: 'chapter-parent',
     artifacts,
@@ -275,7 +314,8 @@ async function fixture(name: string, toolful = false, readSource = false) {
     taskType: 'plan-review',
     invocation: { key: 'plan', attempt: 1 },
   });
-  return { project, host, artifacts, run, calls, open };
+  artifacts.read_context = { context: readContext };
+  return { project, host, artifacts, readContext, run, calls, open };
 }
 afterEach(async () => {
   setTaskSlotResolver(undefined);
@@ -294,7 +334,7 @@ describe.skipIf(coldPhase !== undefined)(
       const host = await f.open(1);
       fixtureScope.current.nativeExecution.nodeId = 'reader-audit';
       const cold = createNativeChapterOperation({
-        ports: sourcePorts(host),
+        ports: sourcePorts(host, f.readContext),
         projectPath: f.project,
         parentSessionId: 'chapter-parent',
         artifacts: checkpoint,
@@ -418,11 +458,13 @@ describe.skipIf(coldPhase !== undefined)(
         abort: signal(),
       });
       expect(result.output).toBe('---\norder: 1\n---\n姝ｆ枃\n');
-      expect(result.metadata?.nativeChapterSourceRead).toEqual({
-        version: 1,
+      const expectedSha = createHash('sha256').update(bytes).digest('hex');
+      expect(result.metadata?.nativeChapterSourceRead).toMatchObject({
+        version: 2,
         chapterId: 'prior-1',
         relativePath: 'chapters/prior-1.md',
-        sha256: createHash('sha256').update(bytes).digest('hex'),
+        sha256: expectedSha,
+        source: expect.objectContaining({ sha256: expectedSha }),
       });
       expect(
         readChapterSource(project, 'missing', () => {
@@ -638,8 +680,8 @@ describe.skipIf(coldPhase !== undefined)(
       writeFileSync(join(audit, 'fresh-child-native-receipt.json'), JSON.stringify(receipt));
       expect(receipt).toMatchObject({
         pid: child.pid,
-        abi: '149',
-        node: '24.22.0',
+        abi: process.versions.modules,
+        node: process.versions.node,
         original: checkpoint[NATIVE_CHAPTER_OPERATION],
         model: review,
         ceiling: 4096,
@@ -652,7 +694,7 @@ describe.skipIf(coldPhase !== undefined)(
 
 describe.skipIf(coldPhase !== 'reader')('fresh process exact chapter checkpoint reader', () => {
   it('uses only the saved original and frozen source/model/budget', async () => {
-    expect(process.versions.modules).toBe('149');
+    expect(Number(process.versions.modules)).toBeGreaterThanOrEqual(145);
     const packet = JSON.parse(readFileSync(process.env.ORISON_BOOK_COLD_PACKET!, 'utf8')) as {
       project: string;
       artifacts: Record<string, unknown>;
@@ -689,8 +731,11 @@ describe.skipIf(coldPhase !== 'reader')('fresh process exact chapter checkpoint 
       runBudgetPlans: { resolve: () => ({ ceilingTokens: 1 }) },
     });
     hosts.push(host);
+    const coldReadContext = (
+      packet.artifacts.read_context as { context?: NativeReadContext } | undefined
+    )?.context;
     const cold = createNativeChapterOperation({
-      ports: sourcePorts(host),
+      ports: sourcePorts(host, coldReadContext),
       projectPath: packet.project,
       parentSessionId: 'chapter-parent',
       artifacts: packet.artifacts,

@@ -40,13 +40,15 @@ it.each(['discussion', 'execution'] as const)(
       'chain-council-member',
       'adjudicator',
       'adjudicator-agent',
+      'reader-audit',
+      'reader-audit-agent',
     ]);
     for (const [roleName, role] of Object.entries(captured.roles))
       expect(parseNativeConfiguredRole(role).permissionMode).toBe(
         readonlyRoles.has(roleName) ? 'readonly' : mode,
       );
-    expect(captured.roles['chain-researcher']?.maxRounds).toBe(12);
-    expect(captured.roles['chain-council-member']?.maxRounds).toBe(12);
+    expect(captured.roles['chain-researcher']?.maxRounds).toBe(60);
+    expect(captured.roles['chain-council-member']?.maxRounds).toBe(60);
     expect(captured.roles['adjudicator']?.maxRounds).toBe(1);
     expect(captured.roles['adjudicator']?.toolCandidates).toEqual([]);
     expect(captured.roles['adjudicator-agent']?.maxRounds).toBe(1);

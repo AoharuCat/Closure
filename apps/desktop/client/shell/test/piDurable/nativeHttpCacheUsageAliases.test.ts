@@ -292,7 +292,8 @@ async function scenario(
       expect(attempt.status).toBe(mode === 'author-abort' ? 'aborted' : 'unknown');
       expect(hold).toEqual(originalHold);
       expect(hold.settledTokens).toBeUndefined();
-      expect(projected).toMatchObject({ heldTokens: 576, hasUnknown: true });
+      expect(projected).toMatchObject({ heldTokens: 0, hasUnknown: true });
+      expect(attempts[0]).toMatchObject({ reservedTokens: 576, heldTokens: 0 });
     }
     const observations = observed.mock.calls.map((args) => args[2]);
     expect(observations.length).toBeGreaterThan(0);

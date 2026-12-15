@@ -240,12 +240,26 @@ export function reportDeepReadingModelFailureIfHard(
   return errMessage;
 }
 
+export const NON_RECOVERABLE_INTERRUPTED_CARD_REASONS: ReadonlySet<string> = new Set([
+  'author-cancelled',
+  'reframed-by-author-ruling',
+  'cancelled-by-plan-change',
+  'branch-pruned',
+  'pruned-by-plan-change',
+]);
+
+export function isNonRecoverableInterruptedCardReason(errorReason: string | undefined): boolean {
+  const normalized = errorReason?.trim().toLowerCase();
+  if (!normalized) return false;
+  return NON_RECOVERABLE_INTERRUPTED_CARD_REASONS.has(normalized);
+}
+
 export function isCardRecoverableOnResume(card: InquirySisterCardView): boolean {
   if (card.status === 'error' || card.status === 'running' || card.status === 'retrying') {
     return true;
   }
   if (card.status === 'interrupted') {
-    return card.errorReason?.trim().toLowerCase() !== 'author-cancelled';
+    return !isNonRecoverableInterruptedCardReason(card.errorReason);
   }
   return false;
 }
@@ -386,6 +400,7 @@ export async function prepareDeepInquiryResume(params: {
       .filter((n) => n.lifecycleState === 'cancelled')
       .map((n) => n.nodeId),
   );
+  const recoveredCardNodeIds = new Set<string>();
   for (const card of store.listCards(runId)) {
     if (cancelledNodeIds.has(card.nodeId)) continue;
     if (isCardRecoverableOnResume(card)) {
@@ -393,6 +408,24 @@ export async function prepareDeepInquiryResume(params: {
         ...card,
         status: 'pending',
         errorReason: undefined,
+        retryState: undefined,
+        updatedAtMs: nowMs,
+      });
+      recoveredCardNodeIds.add(card.nodeId);
+    } else if (card.status === 'pending') {
+      recoveredCardNodeIds.add(card.nodeId);
+    }
+  }
+  for (const node of store.listNodes(runId)) {
+    if (!recoveredCardNodeIds.has(node.nodeId)) continue;
+    if (node.lifecycleState === 'cancelled' || node.lifecycleState === 'awaiting_author') continue;
+    if (node.lifecycleState === 'completed' || node.status === 'completed') {
+      store.upsertNode({
+        ...node,
+        status: 'pending',
+        lifecycleState: 'deciding',
+        errorReason: undefined,
+        retryState: undefined,
         updatedAtMs: nowMs,
       });
     }

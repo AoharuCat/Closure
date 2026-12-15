@@ -27,6 +27,7 @@ import type { ReadContextProjectFacts } from './readContextProjectFacts';
 import type { NativeLiveToolProducer } from './nativeOriginalRequestWitness';
 import { qualifyNativeAcceptedToolProducer } from './nativeOriginalRequestWitness';
 import { nativeSourceHash, nativeSourceJson } from './nativeOperationTool';
+import { buildManualCreatedFactsHash } from './nativeChapterReadHelpers';
 
 export const READ_QUESTION_KIND = 'closure.read-context-question';
 export const READ_ANSWER_KIND = 'closure.read-context-answer';
@@ -555,17 +556,15 @@ export function createReadContextQuestions(ports: Ports) {
         questionId,
         root: actual.root,
         factsHash: nativeSourceHash(facts),
-        // Freeze the one already-captured target materialization. Only resolveManual,
-        // after existing native source receipts validate the actual mutation, may use it.
         ...(actual.createPlan
           ? {
-              manualCreatedFactsHash: nativeSourceHash({
-                ...facts,
-                novelChapters: [
-                  ...(facts.novelChapters ?? []),
-                  { id: actual.chapterId, sort_order: actual.createPlan.episodeIndex },
-                ].sort((a, b) => (a.sort_order ?? 0) - (b.sort_order ?? 0)),
-              }),
+              manualCreatedFactsHash: buildManualCreatedFactsHash(
+                facts,
+                actual.chapterId,
+                actual.createPlan.episodeIndex,
+                actual.request.episodeId,
+                nativeSourceHash,
+              ),
             }
           : {}),
         contexts: [built.context],
@@ -1264,7 +1263,7 @@ export function createReadContextQuestions(ports: Ports) {
       // all prior chapters landed), allow safe retargeting at root level without reprompting.
       if (input.episodeId && input.episodeId !== context.target.episodeId) {
         const continuation =
-          chain.length === 1 && rootOperation && rootCurrent && !input.expectedContextSha256
+          chain.length === 1 && rootOperation && rootCurrent
             ? authorExecutionSessionContinuation(tx, rootOperation, rootCurrent, input.episodeId)
             : undefined;
         const retargeted = continuation?.kind === 'context' ? continuation.context : undefined;

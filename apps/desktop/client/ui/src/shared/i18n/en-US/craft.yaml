@@ -536,6 +536,7 @@ materials:
     mode:
       local: "Local MinerU"
       online: "Official online MinerU"
+      self_hosted: Self-hosted MinerU (HTTP)
     status:
       pending: "Waiting"
       running: "Processing"
@@ -561,6 +562,14 @@ materials:
     coverage:
       partial: "Only part of the requested pages was retrieved. This is not a complete extraction."
       unknown: "Page coverage has not been confirmed. This is not a complete extraction."
+    startSelfHosted: Send to self-hosted parser
+    selfHostedNotice: Sends this PDF to your configured self-hosted MinerU HTTP server; never uploads to third-party mineru.net.
+    stoppedSelfHostedNotice: Stopped waiting locally; the self-hosted server job may still be running. Refresh or retry continues the same job.
+    r18UploadConfirmTitle: Confirm uploading R18 PDF to official cloud MinerU
+    r18UploadConfirmMessage: '"{name}" is in an R18 / adult-restricted scope and global R18 cloud upload is OFF. Continuing will upload this PDF to third-party mineru.net servers for parsing. Cancel to keep it local and use local or self-hosted MinerU instead.'
+    r18UploadConfirmProceed: Upload and parse
+    r18UploadConfirmCancel: Cancel
+    unavailableReasonNativeOwner: Local parsing service is not running yet (click Start when ready, or configure in Parser Settings)
   library:
     metadataUnavailable: "The global library is unavailable. Your edits remain in this form; check the library before saving."
     importUnavailable: "The global library is unavailable. Your input and results are kept here. Check the library before importing, or choose this project."

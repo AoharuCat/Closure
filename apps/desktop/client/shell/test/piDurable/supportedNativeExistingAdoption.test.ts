@@ -77,7 +77,7 @@ import {
   registerMaterialIpc,
   type MaterialIpcDeps,
 } from '../../main/ipc/materialIpc';
-import { allowPath, revokePath } from '../../main/ipc/pathGuard';
+import { allowPath, issueTransientFileGrant, revokePath } from '../../main/ipc/pathGuard';
 import { withDocumentParseNativeOwnerOpening } from '../../main/research/documentParseService';
 
 const owners = new Set<native.GlobalMaterialOwnerRuntime>();
@@ -288,6 +288,7 @@ it('genuine registered main-frame global import adopts a pre-binding journal and
     invoke = register(f.startup),
     event = frame().event;
   expect(existsSync(f.hint)).toBe(false);
+  issueTransientFileGrant(f.input, { senderId: event.sender.id, purpose: 'material-import' });
   const result = await invoke(event, { scope: 'global', absolutePaths: [f.input] });
   expect(result.ok).toBe(true);
   if (!result.ok) throw new Error(result.message);
@@ -345,8 +346,7 @@ it('main wiring retains privateProfile first, injects author-only initialization
   const ast = ts.createSourceFile('index.ts', source, ts.ScriptTarget.Latest, true);
   const imports = ast.statements.filter(ts.isImportDeclaration);
   expect((imports[0].moduleSpecifier as ts.StringLiteral).text).toBe('./bootstrap/privateProfile');
-  const marker = 'registerMaterialIpc({ initializeGlobalOwner:';
-  expect(source).toContain(marker);
+  expect(source).toMatch(/registerMaterialIpc\(\s*\{\s*initializeGlobalOwner:/);
   expect(source).toContain(
     'openAndBindGlobalMaterialOwner(ordinaryGlobalMaterialStartup, bindMainGlobalMaterialOwner)',
   );
@@ -399,6 +399,7 @@ it('all six existing global mutation routes enter the initializer before native 
     event,
     initializeGlobalOwner: initializer(f.startup),
   });
+  issueTransientFileGrant(f.input, { senderId: event.sender.id, purpose: 'material-import' });
   const imported = await handlers.importMaterials({ scope: 'global', absolutePaths: [f.input] });
   if (!imported.ok) throw new Error(imported.message);
   const materialId = imported.imported[0].materialId;
@@ -685,6 +686,7 @@ function projectRegistrations() {
       [
         'getSenderWatchedProjectAssociation',
         'getSenderWatchedProjectRegistrationIdentity',
+        'registerWatchedProjectSender',
       ].includes(statement.name.text)
     )
       declarations.push(statement.getText(ast).replace(/^export /, ''));
@@ -693,11 +695,25 @@ function projectRegistrations() {
   const visit = (node: ts.Node) => {
     if (
       ts.isCallExpression(node) &&
-      node.expression.getText(ast) === 'ipcMain.handle' &&
+      node.arguments[0] &&
       ts.isStringLiteral(node.arguments[0]) &&
       ['project:watch', 'project:unwatch'].includes(node.arguments[0].text)
-    )
-      handlers.set(node.arguments[0].text, node.arguments[1].getText(ast));
+    ) {
+      const callee = node.expression.getText(ast);
+      if (callee === 'ipcMain.handle' && node.arguments[1]) {
+        handlers.set(node.arguments[0].text, node.arguments[1].getText(ast));
+      } else if (
+        callee === 'registerGuardedIpc' &&
+        node.arguments[1] &&
+        ts.isObjectLiteralExpression(node.arguments[1])
+      ) {
+        const prop = node.arguments[1].properties.find(
+          (p): p is ts.PropertyAssignment =>
+            ts.isPropertyAssignment(p) && p.name.getText(ast) === 'handler',
+        );
+        if (prop) handlers.set(node.arguments[0].text, prop.initializer.getText(ast));
+      }
+    }
     ts.forEachChild(node, visit);
   };
   visit(ast);
@@ -716,6 +732,9 @@ function projectRegistrations() {
     getProject: () => undefined,
     cancelBgTasksForProject: () => 0,
     closeDialogueHostsForProject: async () => {},
+    clearSenderProjectBootstrapGrants: () => {},
+    watchedSenderDestroyBound: new Map(),
+    hasActiveDeepWork: () => false,
     flushAllPendingForClose: async () => {},
     setTimeout: () => 0,
     PROJECT_CLOSE_FLUSH_BUDGET_MS: 2000,
@@ -730,6 +749,7 @@ function projectRegistrations() {
     unwatchProjectRunChecker: undefined,
     waitForBgTasksSettled: async () => {},
     SHOWCASE_SANDBOX_PROJECT_ID: '00000',
+    isShowcaseSandboxTarget: () => false,
   };
   for (const name of [
     'requireCurrentMainFrame',

@@ -890,11 +890,7 @@ async function scenario(kind: Scenario, budgeted = false) {
       }
       return;
     }
-    if (
-      kind.startsWith('refresh-') ||
-      kind === 'round-meter' ||
-      kind === 'tool-selection-refusal'
-    ) {
+    if (kind.startsWith('refresh-') || kind === 'tool-selection-refusal') {
       const result = await guarded(run);
       expect(result.status).toBe('completed');
       if (result.status !== 'completed') throw new Error('TEST expected completed original');
@@ -959,11 +955,7 @@ async function scenario(kind: Scenario, budgeted = false) {
         );
         expect(failures).toHaveLength(1);
         const reason = failures[0].state.outcome.error.message;
-        if (kind === 'round-meter')
-          expect(reason).toMatch(
-            /turn-round-budget-exceeded:maxRounds=1|research-operation-unresolved/,
-          );
-        else if (kind === 'refresh-authority-failure')
+        if (kind === 'refresh-authority-failure')
           expect(reason).toMatch(
             /tool-error-rounds:required-request-evidence-missing|workbench-input-stale-input/,
           );
@@ -1007,6 +999,35 @@ async function scenario(kind: Scenario, budgeted = false) {
         stage: 'actual onYield after all afterResponse hooks, before native finalization',
         inboxInputsBefore: [],
       });
+    if (kind === 'round-meter') {
+      // maxRounds and completed assistant responses are observations, not admission policy (hostKernel.ts).
+      third.resolve();
+      const result = await guarded(run);
+      expect(result.status).toBe('completed');
+      if (result.status !== 'completed') throw new Error('TEST expected completed original');
+      expect(wires).toHaveLength(2);
+      for (const message of [a, b])
+        expect(await host.ports.readNativeWorkbenchMessage!(message)).toMatchObject({
+          state: 'responded',
+        });
+      const db = new Database(path.join(root, '.closure/runtime/pi-durable.sqlite'), {
+        readonly: true,
+      });
+      try {
+        const attempts = db
+          .prepare(
+            'SELECT status,usage_json FROM closure_pi_attempts ORDER BY admitted_at_ms,attempt_id',
+          )
+          .all() as Array<{ status: string; usage_json: string }>;
+        expect(attempts.map((attempt) => attempt.status)).toEqual(['settled', 'settled']);
+        expect(attempts.map((attempt) => JSON.parse(attempt.usage_json).totalTokens)).toEqual([
+          11, 11,
+        ]);
+      } finally {
+        db.close();
+      }
+      return;
+    }
     if (kind === 'observer-drift') {
       third.resolve();
       const result = await guarded(run);

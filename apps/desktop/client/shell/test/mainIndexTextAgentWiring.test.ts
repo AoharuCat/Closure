@@ -157,6 +157,23 @@ vi.mock('electron', () => ({
   ipcMain: { handle: vi.fn(), on: vi.fn(), removeListener: vi.fn(), removeHandler: vi.fn() },
   protocol: { handle: vi.fn(), registerSchemesAsPrivileged: vi.fn() },
   session: { defaultSession: { webRequest: { onHeadersReceived: vi.fn() } } },
+  Menu: { buildFromTemplate: vi.fn(() => ({})), setApplicationMenu: vi.fn() },
+  Tray: class {
+    setToolTip = vi.fn();
+    setContextMenu = vi.fn();
+    setImage = vi.fn();
+    on = vi.fn();
+    destroy = vi.fn();
+    isDestroyed = () => false;
+  },
+  nativeImage: {
+    createFromPath: vi.fn(() => ({
+      isEmpty: () => true,
+      resize: vi.fn(() => ({ isEmpty: () => true })),
+    })),
+    createEmpty: vi.fn(() => ({ isEmpty: () => true })),
+  },
+  powerMonitor: { on: vi.fn(), off: vi.fn(), removeListener: vi.fn() },
 }));
 
 vi.mock('electron-updater', () => ({ default: {} }));
@@ -172,13 +189,18 @@ vi.mock('../main/logger', () => ({
   installGlobalErrorHandlers: vi.fn(),
   closeDesktopLogs: vi.fn(async () => ({ healthy: true })),
 }));
-vi.mock('../main/db', () => ({ getDb: vi.fn(() => ({})), closeDb: vi.fn() }));
+vi.mock('../main/db', () => ({
+  getDb: vi.fn(() => ({})),
+  closeDb: vi.fn(),
+  registerManagedDbCloser: vi.fn(),
+}));
 // SDK/NWM production resources are covered by their own lifecycle fixture.
 vi.mock('../main/graphRag/applicationProduction', () => ({
   createProductionSdkNwmApplication: () => ({
     close: vi.fn(async () => {}),
     embeddingChanged: vi.fn(async () => {}),
   }),
+  scheduleBestEffortSdkNwmPostWriteRefresh: vi.fn(),
 }));
 vi.mock('../main/ipc/sdkNwmIpc', () => ({ registerSdkNwmIpc: vi.fn(() => vi.fn()) }));
 vi.mock('../main/characterGraph/registration', () => ({
@@ -269,7 +291,8 @@ vi.mock('../main/ipc/rerankAssignmentResolver', () => ({
 vi.mock('../main/auth/chatgpt/production', () => ({
   createProductionChatGPTAuth: () => undefined,
 }));
-vi.mock('@closure/desktop-agent', () => ({
+vi.mock('@closure/desktop-agent', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@closure/desktop-agent')>()),
   disposeAllSessionTranscriptSinks: vi.fn(),
   setBundledSkillsRoots: vi.fn(),
   setPromptsBaseDir: vi.fn(),
@@ -277,6 +300,7 @@ vi.mock('@closure/desktop-agent', () => ({
   getPostWorldMergeUndercurrentReconciler: vi.fn(),
   setWorldSimTickScheduler: vi.fn(),
   getWorldSimTickScheduler: vi.fn(),
+  setFocusedWorldAmendmentBridge: vi.fn(),
 }));
 vi.mock('@closure/model-protocols', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@closure/model-protocols')>()),
@@ -295,6 +319,7 @@ vi.mock('../main/ipc/durableGatewayInstall', () => ({
   stopDurableRuntimeAdmission: vi.fn(),
 }));
 vi.mock('../main/runtime/piDurable/dialogueHostRegistry', () => ({
+  captureNativeOperationForAuthor: vi.fn(),
   closeAllDialogueHosts: vi.fn(),
   sealNativeDialogueForRestore: restoreAssembly.native,
   readProjectDocumentParseIndex: vi.fn(),
@@ -367,10 +392,14 @@ vi.mock('../main/ipc/projectIpc', () => ({
   getSenderWatchedProjectAssociation: vi.fn(),
   getSenderWatchedProjectRegistrationIdentity: vi.fn(),
 }));
-vi.mock('../main/ipc/pathGuard', () => ({ initProjectsRoot: vi.fn() }));
+vi.mock('../main/ipc/pathGuard', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../main/ipc/pathGuard')>()),
+  initProjectsRoot: vi.fn(),
+}));
 vi.mock('../main/ipc/windowIpc', () => ({ registerWindowIpc: vi.fn() }));
 vi.mock('../main/ipc/configIpc', () => ({
   registerConfigIpc: vi.fn(),
+  setUserPreferencesChangedListener: vi.fn(),
   readUserPreferencesFromDisk: () => ({}),
   applyResearchProxyFromDisk: vi.fn(),
   readModelConfigFromDisk: () => ({ keys: [] }),
@@ -381,6 +410,7 @@ vi.mock('../main/ipc/fieldSyncIpc', () => ({ registerFieldSyncIpc: vi.fn() }));
 // C4.2 W1：wireBackupScheduler 消费 subscribeToolEventsInternal——mock 同步新导出（返回退订函数）。
 vi.mock('../main/ipc/toolNotify', () => ({
   notifyUI: vi.fn(),
+  registerShadowWorkspaceNotifyChecker: vi.fn(),
   subscribeToolEventsInternal: () => () => {},
 }));
 vi.mock('../main/sync', () => ({
@@ -391,7 +421,9 @@ vi.mock('../main/sync', () => ({
 vi.mock('../main/ipc/modelProviderIpc', () => ({ registerModelProviderIpc: vi.fn() }));
 vi.mock('../main/ipc/modelGatewayIpc', () => ({
   registerModelGatewayIpc: vi.fn(),
+  resolveDefaultNativeModelRef: vi.fn(),
   resolveModel: vi.fn(),
+  createSsrfGuardedImageDownloadFetch: vi.fn(() => vi.fn()),
 }));
 vi.mock('../main/ipc/agyBridge', () => ({
   installShellAgyBridgeCore: vi.fn(() => ({ activeSessions: () => [] })),

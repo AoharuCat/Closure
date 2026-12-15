@@ -558,6 +558,7 @@ materials:
     mode:
       local: "本地 MinerU"
       online: "官方在线 MinerU"
+      self_hosted: 自建 MinerU (HTTP)
     status:
       pending: "等待处理"
       running: "处理中"
@@ -583,6 +584,14 @@ materials:
     coverage:
       partial: "只取得部分页面，未作为整份解析成功。"
       unknown: "页面覆盖范围尚未确认，未作为整份解析成功。"
+    startSelfHosted: 发送到自建服务解析
+    selfHostedNotice: 将发送至已配置的自建 MinerU HTTP 服务；不会上传至第三方官方云端。
+    stoppedSelfHostedNotice: 已停止本机等待；自建服务上的任务可能仍在处理。查询或继续时沿用原任务。
+    r18UploadConfirmTitle: 确认上传 R18 PDF 至官方云端 MinerU
+    r18UploadConfirmMessage: 当前材料「{name}」属于 R18 / 成人受限内容，且全局“允许上传 R18 PDF 至云端”处于关闭状态。继续操作将把该 PDF 文件上传至第三方 mineru.net 服务器进行解析；如需保留在本机，请取消并改用本地或自建 MinerU。
+    r18UploadConfirmProceed: 确认上传并解析
+    r18UploadConfirmCancel: 取消上传
+    unavailableReasonNativeOwner: 本地解析服务尚未启动（配置就绪后点击开始解析即可自动启用，或前往「解析设置」配置）
   library:
     metadataUnavailable: "全局资料库暂不可用。编辑内容会保留在此表单中，请先查看资料库状态再保存。"
     importUnavailable: "全局资料库暂不可用。输入和已有结果会保留，请先查看资料库状态再导入，或选择本项目。"

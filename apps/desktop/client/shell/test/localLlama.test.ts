@@ -391,31 +391,47 @@ describe('local llama release resources (no real build/model qualification)', ()
     await f.resources.drain();
   });
 
-  it('terminateProcessByPid tries POSIX process group (-pid) first with ESRCH single-PID fallback', async () => {
+  it('terminateProcessByPid tries POSIX process group (-pid) first with single-PID fallback on EPERM and clean exit on ESRCH', async () => {
     const calls: Array<{ pid: number; signal: unknown }> = [];
     await terminateProcessByPid(4321, {
       platform: 'linux',
+      graceMs: 0,
+      sleepFn: async () => {},
       killFn: (pid, sig) => {
         calls.push({ pid, signal: sig });
-      },
-    });
-    expect(calls).toEqual([{ pid: -4321, signal: 'SIGKILL' }]);
-
-    const fallbackCalls: Array<{ pid: number; signal: unknown }> = [];
-    await terminateProcessByPid(5432, {
-      platform: 'linux',
-      killFn: (pid, sig) => {
-        fallbackCalls.push({ pid, signal: sig });
-        if (pid < 0) {
+        if (sig === 0) {
           const err = new Error('ESRCH') as NodeJS.ErrnoException;
           err.code = 'ESRCH';
           throw err;
         }
       },
     });
-    expect(fallbackCalls).toEqual([
-      { pid: -5432, signal: 'SIGKILL' },
-      { pid: 5432, signal: 'SIGKILL' },
+    expect(calls.some((c) => c.pid === -4321 && c.signal === 'SIGTERM')).toBe(true);
+    expect(calls.some((c) => c.pid === 4321 && c.signal !== 0)).toBe(false);
+
+    const fallbackCalls: Array<{ pid: number; signal: unknown }> = [];
+    await terminateProcessByPid(5432, {
+      platform: 'linux',
+      graceMs: 0,
+      sleepFn: async () => {},
+      killFn: (pid, sig) => {
+        fallbackCalls.push({ pid, signal: sig });
+        if (pid < 0) {
+          const err = new Error('EPERM') as NodeJS.ErrnoException;
+          err.code = 'EPERM';
+          throw err;
+        }
+        if (sig === 0) {
+          const err = new Error('ESRCH') as NodeJS.ErrnoException;
+          err.code = 'ESRCH';
+          throw err;
+        }
+      },
+    });
+    const signalCalls = fallbackCalls.filter((c) => c.signal !== 0);
+    expect(signalCalls).toEqual([
+      { pid: -5432, signal: 'SIGTERM' },
+      { pid: 5432, signal: 'SIGTERM' },
     ]);
   });
 

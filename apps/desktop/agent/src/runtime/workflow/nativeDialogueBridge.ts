@@ -54,6 +54,7 @@ import {
 } from '@closure/shared-contracts';
 import { executeModelToolCall } from '../../gateway/pipeline';
 import { resolveGatewayProgressiveTools } from '../../gateway/dispatch';
+import { brandLiveNativeToolContext } from '../../gateway/liveFacadeBrand';
 import {
   ARCHIVE_QUERY_TOOLS,
   UNIFIED_FACADE_TOOLS,
@@ -634,74 +635,72 @@ export function createNativeDialogueBridge(ctx: WorkflowRuntimeContext) {
       await refreshChildWorkbenchPolicy();
       const ancestorGate = resolveLiveAncestorGate();
       if (ancestorGate.blocked) {
-        // typed 阻断（零新效果）：模型可见错误结果；宿主侧 guard 另在下一物理请求
-        // 拒绝继续 generation（父 native 权威取消时）。
+        // typed 阻断（零新效果）：父 native 权威取消时由宿主侧 guard 拒绝继续 generation。
         return {
           output: `Error: child tool execution blocked — ${ancestorGate.reason}`,
           isError: true,
         };
       }
-      const ctx: ToolContext = {
-        ...(call.nativeOccurrence ? { nativeOccurrence: call.nativeOccurrence } : {}),
-        sessionId: args.sessionId,
-        projectPath: args.session.projectPath,
-        abort: call.abort ?? args.abort,
-        nativeTurnReference: Object.freeze({
-          ...nativeTurnReference,
-          toolOccurrence: Object.freeze({
-            kind: 'live-tool' as const,
-            sourceMessageId: call.sourceMessageId,
-            callId: call.callId,
-            callIndex: call.callIndex,
-            toolName: call.toolName,
+      const ctx: ToolContext = brandLiveNativeToolContext(
+        {
+          ...(call.nativeOccurrence ? { nativeOccurrence: call.nativeOccurrence } : {}),
+          sessionId: args.sessionId,
+          projectPath: args.session.projectPath,
+          abort: call.abort ?? args.abort,
+          nativeTurnReference: Object.freeze({
+            ...nativeTurnReference,
+            toolOccurrence: Object.freeze({
+              kind: 'live-tool' as const,
+              sourceMessageId: call.sourceMessageId,
+              callId: call.callId,
+              callIndex: call.callIndex,
+              toolName: call.toolName,
+            }),
           }),
-        }),
-        qualifyWorkbenchEffect: async ({ toolId, targets }) => {
-          if (!ports.assertNativeWorkbenchEffect || !ports.prepareNativeWorkbenchEffect)
-            throw new Error('workbench-external-authority-unavailable');
-          const effect = {
-            projectPath: args.session.projectPath,
-            sessionId: nativeTurnReference.sessionId,
-            originalRequestId: args.requestId,
-            effect: { taskId: args.requestId, toolId, targets },
-          };
-          (call.abort ?? args.abort).throwIfAborted();
-          await ports.assertNativeWorkbenchEffect(effect);
-          if (
-            args.operation?.source === 'atlas-authoring' &&
-            args.operation.localRoot === true &&
-            (toolId === 'atlas_edit' || toolId === 'atlas_operation') &&
-            call.nativeOccurrence?.toolId === toolId &&
-            call.nativeOccurrence.operation.sessionId === nativeTurnReference.sessionId &&
-            call.nativeOccurrence.operation.originalRequestId === args.requestId
-          ) {
-            // Root's closed Atlas occurrence already prepared this same
-            // business effect. Recheck its genuine current proof, retain this
-            // whole-business guard, and avoid a duplicate checkpoint.begin.
-            await call.nativeOccurrence.assertCurrent();
-            return;
-          }
-          await ports.prepareNativeWorkbenchEffect(effect);
+          qualifyWorkbenchEffect: async ({ toolId, targets }) => {
+            if (!ports.assertNativeWorkbenchEffect || !ports.prepareNativeWorkbenchEffect)
+              throw new Error('workbench-external-authority-unavailable');
+            const effect = {
+              projectPath: args.session.projectPath,
+              sessionId: nativeTurnReference.sessionId,
+              originalRequestId: args.requestId,
+              effect: { taskId: args.requestId, toolId, targets },
+            };
+            (call.abort ?? args.abort).throwIfAborted();
+            await ports.assertNativeWorkbenchEffect(effect);
+            if (
+              args.operation?.source === 'atlas-authoring' &&
+              args.operation.localRoot === true &&
+              (toolId === 'atlas_edit' || toolId === 'atlas_operation') &&
+              call.nativeOccurrence?.toolId === toolId &&
+              call.nativeOccurrence.operation.sessionId === nativeTurnReference.sessionId &&
+              call.nativeOccurrence.operation.originalRequestId === args.requestId
+            ) {
+              // Root's closed Atlas occurrence already prepared this same business effect; recheck current proof.
+              await call.nativeOccurrence.assertCurrent();
+              return;
+            }
+            await ports.prepareNativeWorkbenchEffect(effect);
+          },
+          skillExecutor: runtime,
+          ...(ephemeralCarrier && solverScopeFor(args.sessionId)
+            ? { referenceReader: solverScopeFor(args.sessionId)!.referenceReader }
+            : {}),
+          ...(args.readContext ? { readContext: args.readContext } : {}),
+          spawnDepth: args.spawnDepth ?? 0,
+          ...(args.emitChildEvent !== undefined ? { emitChildEvent: args.emitChildEvent } : {}),
+          ...(args.emitChainEvent !== undefined ? { emitChainEvent: args.emitChainEvent } : {}),
+          ...(args.emitConfirmation !== undefined
+            ? { emitConfirmation: args.emitConfirmation }
+            : {}),
+          ...(args.enableQuestionChannel === false ? {} : { questionChannel }),
         },
-        skillExecutor: runtime,
-        ...(ephemeralCarrier && solverScopeFor(args.sessionId)
-          ? { referenceReader: solverScopeFor(args.sessionId)!.referenceReader }
-          : {}),
-        ...(args.readContext ? { readContext: args.readContext } : {}),
-        spawnDepth: args.spawnDepth ?? 0,
-        ...(args.emitChildEvent !== undefined ? { emitChildEvent: args.emitChildEvent } : {}),
-        ...(args.emitChainEvent !== undefined ? { emitChainEvent: args.emitChainEvent } : {}),
-        ...(args.emitConfirmation !== undefined ? { emitConfirmation: args.emitConfirmation } : {}),
-        ...(args.enableQuestionChannel === false ? {} : { questionChannel }),
-      };
-      if (!roundPendingSnapshot.has(call.sourceMessageId)) {
+        { toolName: call.toolName, sessionId: args.sessionId },
+      );
+      if (!roundPendingSnapshot.has(call.sourceMessageId))
         roundPendingSnapshot.set(call.sourceMessageId, questionChannel.hasPending(args.sessionId));
-      }
-      let seen = roundSeenNames.get(call.sourceMessageId);
-      if (seen === undefined) {
-        seen = new Set();
-        roundSeenNames.set(call.sourceMessageId, seen);
-      }
+      const seen = roundSeenNames.get(call.sourceMessageId) ?? new Set<string>();
+      roundSeenNames.set(call.sourceMessageId, seen);
       seen.add(call.toolName);
       if (
         call.toolName === 'present_result' &&

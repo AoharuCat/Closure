@@ -203,13 +203,14 @@ describe('YAML_AGENT_SLOT dispatch table (design §5)', () => {
     expect(YAML_AGENT_SLOT['brief-reviewer-agent']).toBe('plan-review');
   });
 
-  it('contains exactly the eighteen registered agents — every value is a legal slot', () => {
+  it('contains all twenty-one registered agents — every value is a legal slot', () => {
     const entries = Object.entries(YAML_AGENT_SLOT);
-    // 15 → 17（search-boost 两位）→ 18（atlas-sync-review-agent 入表）。表 ≡ 注册 leader 派发 agent 集的钉子随注册集更新。
-    expect(entries).toHaveLength(18);
+    // 18 → 21（reader-audit / reader-audit-agent / screenwriting-prose-auditor 入表）。
+    expect(entries).toHaveLength(21);
     const legalSlots = new Set<string>(taskModelSlotSchema.options);
+    const nonAgentSuffixWhitelist = new Set(['reader-audit', 'screenwriting-prose-auditor']);
     for (const [name, slot] of entries) {
-      expect(name.endsWith('-agent')).toBe(true);
+      expect(name.endsWith('-agent') || nonAgentSuffixWhitelist.has(name)).toBe(true);
       expect(legalSlots.has(slot)).toBe(true);
     }
   });

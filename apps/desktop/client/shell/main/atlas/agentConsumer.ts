@@ -32,7 +32,7 @@ export async function openAtlasAgentRead(
   const ref = ctx.nativeTurnReference;
   if (
     !ref?.originalRequestId ||
-    ref.toolOccurrence?.toolName !== toolId ||
+    (ref.toolOccurrence?.toolName !== toolId && ref.toolOccurrence?.toolName !== 'inspect_atlas') ||
     !ctx.validateReadContext
   )
     throw new Error('atlas-agent-current-native-tool-and-reading-scope-required');

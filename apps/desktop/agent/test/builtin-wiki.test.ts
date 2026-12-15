@@ -52,7 +52,14 @@ describe('registerBuiltinTools — Story 3.6 WP3 wiki builtins', () => {
     expect(search.description).toContain('full-width parentheses');
 
     const read = registry.get('wiki_read')!;
-    expect(read.description).toContain('falls back');
-    expect(read.description).toContain('full-width parentheses');
+    expect(read.description).toContain('research-cache-pool');
+    expect(read.description).toContain('nextOffset');
+    expect(read.description).toContain('focus');
+    const readSchema = read.parameters as z.ZodObject<{
+      title: z.ZodTypeAny;
+      site: z.ZodTypeAny;
+    }>;
+    expect(readSchema.shape.title.description).toContain('full-width parentheses');
+    expect(readSchema.shape.site.description).toContain('falls back');
   });
 });

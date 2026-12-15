@@ -38,7 +38,8 @@ vi.mock('../main/ipc/modelGatewayIpc', () => ({
 }));
 // deconLlmCore 生产装配链的四个静态依赖全 mock（本文件恒注入 deps.generateText，生产内核零执行；
 // mirror deconLlmWiring.test.ts 面——防 desktop-agent barrel 重量级加载）。
-vi.mock('@closure/desktop-agent', () => ({
+vi.mock('@closure/desktop-agent', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@closure/desktop-agent')>()),
   resolveTaskModel: vi.fn(),
   assignmentThinkingControl: vi.fn(),
 }));

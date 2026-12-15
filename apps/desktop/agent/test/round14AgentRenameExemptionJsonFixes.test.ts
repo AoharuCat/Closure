@@ -78,6 +78,7 @@ describe('Round 14 · P1 entityRenameEngine protects YAML frontmatter in chapter
       projectPath: dir,
       target: { entityId: 'char-lin' },
       requestedName: newName,
+      allowAdult: true,
     });
 
     expect(preview.blockers).toEqual([]);
@@ -94,6 +95,7 @@ describe('Round 14 · P1 entityRenameEngine protects YAML frontmatter in chapter
       newName,
       expectedBaselineHash: preview.baselineHash,
       permissionMode: 'execution',
+      allowAdult: true,
     });
     expect(execRes.ok).toBe(true);
     expect(execRes.chapterReplacements).toBe(3);

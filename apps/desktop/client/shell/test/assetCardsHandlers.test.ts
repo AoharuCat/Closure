@@ -480,4 +480,58 @@ describe('assetCardsUpdateHandler autoApply 双档 (Story 2.2 WP-D)', () => {
     expect(cards[0].relationships).toEqual([]);
     expect(res.output).toContain('已启用叙事域');
   });
+
+  it('preserves existing legacyFields on update_card with unknown keys and notes ignored non-schema fields without breaking DTO', async () => {
+    const existingLegacy = [{ path: '/legacyMarker', value: 'preserve-me' }];
+    vi.mocked(loadProject).mockReturnValue({
+      ...ABSENT_DOC,
+      asset_cards: [
+        character('char-legacy', '旧卡角色', {
+          summary: '旧摘要',
+          legacyFields: existingLegacy,
+        }),
+      ],
+    } as any);
+
+    const res = await assetCardsUpdateHandler(
+      ctxParams({
+        autoApply: false,
+        actions: [
+          {
+            op: 'update_card',
+            cardId: 'char-legacy',
+            patch: {
+              summary: '更新摘要',
+              unknownTopField: 'should-ignore',
+              basics: { age: '25', extraSubField: 'also-ignore' },
+            },
+          },
+          {
+            op: 'add_card',
+            card: character('char-new', '新卡角色', {
+              summary: '新卡摘要',
+              extraCreateKey: 'ignored-on-add',
+            }),
+          },
+        ],
+      }),
+    );
+
+    expect(res.metadata?.type).toBe('field_patch');
+    const cards = res.metadata?.data as Array<{
+      id: string;
+      summary?: string;
+      legacyFields?: unknown;
+    }>;
+    const updatedLegacyCard = cards.find((c) => c.id === 'char-legacy')!;
+    expect(updatedLegacyCard.summary).toBe('更新摘要');
+    expect(updatedLegacyCard.legacyFields).toEqual(existingLegacy);
+    const addedCard = cards.find((c) => c.id === 'char-new')!;
+    expect(addedCard.legacyFields).toBeUndefined();
+    expect(res.output).toContain('已忽略以下非 schema 字段');
+    expect(res.output).toContain('unknownTopField');
+    expect(res.output).toContain('basics.extraSubField');
+    expect(res.output).toContain('extraCreateKey');
+    expect(res.output).toContain('details');
+  });
 });

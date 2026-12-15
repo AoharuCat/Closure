@@ -418,10 +418,11 @@ describe('Story 8.6 — 创作管线能力段 + 流程雷达三态 + 弧段 arc_
   });
 
   it('雷达 degraded（compileSettingPrefix 值级坏 yaml 抛错，CR-004）：warn + null 单行，不再每 turn 崩 leader', async () => {
-    // genre:123（非 string）——compileSettingPrefix 的 push() 对其调 .trim() 抛 TypeError。
+    // narrative_perspective.viewpoint_notes: 123（非 string）——compileSettingPrefix 对其调 .trim() 抛 TypeError
+    // （genre 的 push() 在 e4486e8d3 已加 typeof === 'string' 守卫，改用未守卫的 nested string 字段覆盖同条 CR-004 catch 路径）。
     writeProjectYaml({
       name: 'Test',
-      creative_brief: { genre: 123 },
+      creative_brief: { narrative_perspective: { viewpoint_notes: 123 } },
     });
     await runTurn((system, note) => {
       const snapshot = note?.content ?? '';

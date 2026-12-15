@@ -103,8 +103,10 @@ vi.mock('../../main/ipc/projectMetaIpc', () => ({ registerProjectMetaIpc: vi.fn(
 vi.mock('../../main/ipc/toolNotify', () => ({
   notifyUI: vi.fn(),
   notifyProjectQuarantined: vi.fn(),
+  registerShadowWorkspaceNotifyChecker: vi.fn(),
 }));
-vi.mock('../../main/ipc/modelGatewayIpc', () => ({
+vi.mock('../../main/ipc/modelGatewayIpc', async (original) => ({
+  ...(await original<typeof import('../../main/ipc/modelGatewayIpc')>()),
   resolveEmbeddingModel: () => null,
   resolveRerankModel: () => null,
   resolveSummaryModel: () => null,
@@ -1106,7 +1108,7 @@ describe('complete serialized structural source budget', () => {
       const failed = prepareProjectSave(root, doc);
       controls.failRename = true;
       try {
-        expect(() => failed.commit()).toThrow('Fixture deletion disabled');
+        expect(() => failed.commit()).toThrow('retained writer failure');
       } finally {
         controls.failRename = false;
       }
@@ -1117,31 +1119,43 @@ describe('complete serialized structural source budget', () => {
       off();
     }
   });
-  it('expires prepared structural writes across an await and consumes a changed-source failure', async () => {
+  it('uses monotonic CAS across awaits and returns stale no-op on superseded or changed-source commits', async () => {
     const { project, event } = await withPlans();
     const input = await proposal(event, project.root);
     const before = bytes(project);
-    const expired = prepareSceneGraphStructureEdit(
+    const superseded = prepareSceneGraphStructureEdit(
       project.root,
       retainScenePlanState(loadProject(project.root)!.scene_graph!, input.next),
       input.expectedSource,
-      { source: 'user', reason: 'expiry' },
+      { source: 'user', reason: 'superseded' },
     );
-    await Promise.resolve();
-    expect(() => expired.commit()).toThrow('prepared-expired');
-    expect(bytes(project).equals(before)).toBe(true);
     const changed = prepareSceneGraphStructureEdit(
       project.root,
       retainScenePlanState(loadProject(project.root)!.scene_graph!, input.next),
       input.expectedSource,
       { source: 'user', reason: 'changed' },
     );
+    await Promise.resolve();
+    expect(superseded.commit()).toMatchObject({
+      applied: false,
+      stale: true,
+      resyncRequired: true,
+    });
+    expect(bytes(project).equals(before)).toBe(true);
     const doc = loadProject(project.root)!;
     doc.meta.name = 'changed source';
     saveProject(project.root, doc);
     const actual = bytes(project);
-    expect(() => changed.commit()).toThrow('source-conflict');
-    expect(() => changed.commit()).toThrow('prepared-expired');
+    expect(changed.commit()).toMatchObject({
+      applied: false,
+      stale: true,
+      resyncRequired: true,
+    });
+    expect(changed.commit()).toMatchObject({
+      applied: false,
+      stale: true,
+      resyncRequired: true,
+    });
     expect(bytes(project)).toEqual(actual);
   });
 });

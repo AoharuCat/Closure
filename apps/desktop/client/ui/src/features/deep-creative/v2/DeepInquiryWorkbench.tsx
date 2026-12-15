@@ -6,7 +6,11 @@ import type {
   InquirySisterCardView,
 } from '@closure/shared-contracts';
 import { useAppStore } from '../../../shared/store/appStore';
-import { ensureDeepInquiryEventSubscription } from '../../../shared/store/deepInquirySlice';
+import {
+  ensureDeepInquiryEventSubscription,
+  sisterStreamKey,
+} from '../../../shared/store/deepInquirySlice';
+import { sameProjectPath } from '../../../shared/store/projectRunBusy';
 import { isDeepInquiryRunArchived } from '../../../shared/api/deepInquiryApi';
 import { useEnhancedGenerationRuntime } from '../../../shared/hooks/useEnhancedGenerationRuntime';
 import {
@@ -19,17 +23,16 @@ import { useI18n } from '../../../shared/i18n/useI18n';
 import {
   Badge,
   Button,
-  Checkbox,
   FluentIcon,
   MessageBar,
   MessageBarActions,
   MessageBarBody,
+  Spinner,
   Tab,
   TabList,
-  Textarea,
 } from '../../../shared/components/fluent';
+import { FieldError } from '../../../shared/components/feedback';
 import { PanelLoading } from '../../../shared/components/panel';
-import { EmptyState } from '../../../shared/components/shells/EmptyState';
 import { ContentTransition } from '../../../shared/components/motion';
 import { useRetryCountdownSeconds } from '../../../shared/utils/modelRetryDisplay';
 import { formatInquiryErrorDisplay, summarizeInquiryRunHealth } from './inquiryStatusFormat';
@@ -39,6 +42,7 @@ import { ActivityLeaseBar } from './ActivityLeaseBar';
 import { InquiryDagCanvas } from './InquiryDagCanvas';
 import { SisterStreamInspector } from './SisterStreamInspector';
 import { ContradictionTriageSection, isBlockingContradiction } from './ContradictionTriageSection';
+import { DivergenceRulingSection } from './DivergenceRulingSection';
 import { DualStyleReportReader } from './DualStyleReportReader';
 import { DeepReadWorkspace } from './DeepReadWorkspace';
 import { BranchRulingStrip, type AwaitingBranchItem } from './BranchRulingStrip';
@@ -52,7 +56,16 @@ import {
   type DeepCreativeHandoffPayload,
 } from './deepCreativeHandoff';
 
-import { deriveRunStatusLamp, type DeriveRunStatusLampOptions } from './deepInquiryUiHelpers';
+import {
+  deriveRunStatusLamp,
+  DI_BANNER_ACTIONS_STYLE,
+  DI_WRAP_TEXT_STYLE,
+  isRetryableErrorCard,
+  resolveActiveRunRawError,
+  resolveAwaitingBranchPrompts,
+  resolveHasSavedDivergenceDecision,
+  type DeriveRunStatusLampOptions,
+} from './deepInquiryUiHelpers';
 
 export { deriveRunStatusLamp, type DeriveRunStatusLampOptions };
 
@@ -61,7 +74,6 @@ export interface DeepInquiryWorkbenchProps {
   refreshTick?: number;
 }
 type DetailTab = 'dag' | 'sisters' | 'contradictions' | 'divergence' | 'coverage' | 'report';
-const EMPTY_OPTIONS: string[] = [];
 
 export function DeepInquiryWorkbench({ refreshTick }: DeepInquiryWorkbenchProps) {
   const {
@@ -81,6 +93,7 @@ export function DeepInquiryWorkbench({ refreshTick }: DeepInquiryWorkbenchProps)
     diCoverageAudit,
     diCoverageAuditByRunId,
     diRunDraftByRunId,
+    diRetryingCardKeys,
     diOpenWorkbenchTick,
     diPendingDetailTab,
     diPendingFocusCardId,
@@ -115,6 +128,7 @@ export function DeepInquiryWorkbench({ refreshTick }: DeepInquiryWorkbenchProps)
       diCoverageAudit: s.diCoverageAudit,
       diCoverageAuditByRunId: s.diCoverageAuditByRunId,
       diRunDraftByRunId: s.diRunDraftByRunId,
+      diRetryingCardKeys: s.diRetryingCardKeys,
       diOpenWorkbenchTick: s.diOpenWorkbenchTick,
       diPendingDetailTab: s.diPendingDetailTab,
       diPendingFocusCardId: s.diPendingFocusCardId,
@@ -147,8 +161,6 @@ export function DeepInquiryWorkbench({ refreshTick }: DeepInquiryWorkbenchProps)
   const detailTab: DetailTab = currentDraft?.detailTab ?? 'dag';
   const selectedNodeId = currentDraft?.selectedNodeId ?? null;
   const focusedCardId = currentDraft?.focusedCardId ?? null;
-  const selectedOptionIds = currentDraft?.selectedOptionIds ?? EMPTY_OPTIONS;
-  const decisionNote = currentDraft?.decisionNote ?? '';
 
   const setDetailTab = (next: DetailTab) => {
     if (diCurrentRunId) diPatchRunDraft(diCurrentRunId, { detailTab: next });
@@ -158,9 +170,6 @@ export function DeepInquiryWorkbench({ refreshTick }: DeepInquiryWorkbenchProps)
   };
   const setFocusedCardId = (next: string | null) => {
     if (diCurrentRunId) diPatchRunDraft(diCurrentRunId, { focusedCardId: next });
-  };
-  const setDecisionNote = (next: string) => {
-    if (diCurrentRunId) diPatchRunDraft(diCurrentRunId, { decisionNote: next });
   };
 
   const [sistersFallbackNotice, setSistersFallbackNotice] = useState(false);
@@ -172,16 +181,18 @@ export function DeepInquiryWorkbench({ refreshTick }: DeepInquiryWorkbenchProps)
     cardId?: string | null;
   }>({ open: false });
 
-  const [submittingDecisionByRunId, setSubmittingDecisionByRunId] = useState<
-    Record<string, boolean>
-  >({});
   const [submittingPlanByRunId, setSubmittingPlanByRunId] = useState<Record<string, boolean>>({});
-  const submittingDecision = Boolean(diCurrentRunId && submittingDecisionByRunId[diCurrentRunId]);
+  const [planApproveErrorByRunId, setPlanApproveErrorByRunId] = useState<
+    Record<string, string | null>
+  >({});
+  const [retryErrorByRunId, setRetryErrorByRunId] = useState<Record<string, string | null>>({});
   const submittingPlanApproval = Boolean(diCurrentRunId && submittingPlanByRunId[diCurrentRunId]);
+  const planApproveError = diCurrentRunId
+    ? (planApproveErrorByRunId[diCurrentRunId] ?? null)
+    : null;
+  const retryCardsError = diCurrentRunId ? (retryErrorByRunId[diCurrentRunId] ?? null) : null;
   const detailBodyRef = useRef<HTMLDivElement | null>(null);
   const initialTabAppliedRunsRef = useRef<Set<string>>(new Set());
-  const latestScopeRef = useRef({ runId: diCurrentRunId, projectPath });
-  latestScopeRef.current = { runId: diCurrentRunId, projectPath };
 
   // Seed state when jumping to DeepRead from ScenarioLauncher
   const [readSeedDocs, setReadSeedDocs] = useState<string[] | undefined>(undefined);
@@ -225,6 +236,14 @@ export function DeepInquiryWorkbench({ refreshTick }: DeepInquiryWorkbenchProps)
   useEffect(() => {
     setSistersFallbackNotice(false);
     setHotDrawerState({ open: false });
+    if (diCurrentRunId) {
+      setPlanApproveErrorByRunId((prev) =>
+        prev[diCurrentRunId] ? { ...prev, [diCurrentRunId]: null } : prev,
+      );
+      setRetryErrorByRunId((prev) =>
+        prev[diCurrentRunId] ? { ...prev, [diCurrentRunId]: null } : prev,
+      );
+    }
   }, [diCurrentRunId, projectPath]);
 
   useEffect(() => {
@@ -278,26 +297,10 @@ export function DeepInquiryWorkbench({ refreshTick }: DeepInquiryWorkbenchProps)
     return diCurrentDetail?.coverageAudit ?? null;
   }, [diCoverageAudit, diCoverageAuditByRunId, diCurrentDetail?.coverageAudit, diCurrentRunId]);
 
-  const effectiveAwaitingPrompts = useMemo<AwaitingBranchItem[]>(() => {
-    if (
-      effectiveLivingGapTree?.awaitingPrompts &&
-      effectiveLivingGapTree.awaitingPrompts.length > 0
-    ) {
-      return effectiveLivingGapTree.awaitingPrompts;
-    }
-    const fromNodes: AwaitingBranchItem[] = [];
-    for (const node of diCurrentDetail?.nodes ?? []) {
-      if (node.lifecycleState === 'awaiting_author' && node.pendingAuthorPrompt) {
-        fromNodes.push({
-          nodeId: node.nodeId,
-          title: node.title,
-          realDepth: node.realDepth ?? node.depth,
-          prompt: node.pendingAuthorPrompt,
-        });
-      }
-    }
-    return fromNodes;
-  }, [effectiveLivingGapTree, diCurrentDetail?.nodes]);
+  const effectiveAwaitingPrompts = useMemo<AwaitingBranchItem[]>(
+    () => resolveAwaitingBranchPrompts(effectiveLivingGapTree, diCurrentDetail?.nodes),
+    [effectiveLivingGapTree, diCurrentDetail?.nodes],
+  );
 
   // Smart initial landing tab when first opening an awaiting-author run (waits for fresh detail, never hijacks tab mid-run).
   const loadedDetailRun = diCurrentDetail?.run;
@@ -329,6 +332,10 @@ export function DeepInquiryWorkbench({ refreshTick }: DeepInquiryWorkbenchProps)
       ? blockingContradictionCount
       : Math.max(1, activeRun?.pendingAuthorDecisionCount ?? 1);
   const divergenceOptionCount = diCurrentDetail?.divergenceOptions.length ?? 0;
+  const hasSavedDivergenceDecision = useMemo(
+    () => resolveHasSavedDivergenceDecision(diCurrentDetail),
+    [diCurrentDetail],
+  );
   const isAwaitingDispose =
     isAwaitingAuthor &&
     (awaitingPhase === 'dispose' ||
@@ -355,13 +362,7 @@ export function DeepInquiryWorkbench({ refreshTick }: DeepInquiryWorkbenchProps)
   const activeRetryRemainingSeconds = useRetryCountdownSeconds(
     activeRunHealth?.activeRetryState?.nextRetryAt,
   );
-  const activeRunRawError =
-    activeRun?.status === 'error'
-      ? diCurrentDetail?.cards.find((c) => c.status === 'error')?.errorReason ||
-        diCurrentDetail?.nodes.find((n) => n.status === 'error')?.errorReason ||
-        diCurrentDetail?.nodes.find((n) => n.status === 'error')?.summaryExcerpt ||
-        null
-      : null;
+  const activeRunRawError = resolveActiveRunRawError(activeRun, diCurrentDetail);
   const activeRunErrorDetail =
     activeRun?.status === 'error' ? formatInquiryErrorDisplay(activeRunRawError, t) : null;
   const isActiveRunRunning = activeRun?.status === 'running' || activeRun?.status === 'pending';
@@ -370,8 +371,30 @@ export function DeepInquiryWorkbench({ refreshTick }: DeepInquiryWorkbenchProps)
     activeRun &&
       activeRunHealth &&
       !diDetailError &&
-      (isActiveRunPartial || (isActiveRunRunning && activeRunHealth.errorCards > 0)),
+      (isActiveRunPartial || (activeRun.status !== 'error' && activeRunHealth.errorCards > 0)),
   );
+  const hasRetryableErrorCards = diCurrentDetail?.cards
+    ? diCurrentDetail.cards.some(isRetryableErrorCard)
+    : (activeRunHealth?.errorCards ?? 0) > 0;
+  const retryingAllErrors = Boolean(
+    activeRun && diRetryingCardKeys[sisterStreamKey(activeRun.runId, '*')],
+  );
+  const handleRetryErrorCards = async () => {
+    if (!activeRun || retryingAllErrors) return;
+    const targetRunId = activeRun.runId;
+    const submitProjectPath = projectPath;
+    setRetryErrorByRunId((prev) => ({ ...prev, [targetRunId]: null }));
+    const res = await diControlRun({ runId: targetRunId, action: 'retry-card' });
+    if (!sameProjectPath(useAppStore.getState().currentProject?.path, submitProjectPath)) return;
+    if (!res?.ok) {
+      setRetryErrorByRunId((prev) => ({
+        ...prev,
+        [targetRunId]: t('deepCreative.v2.retryErrorCardsFailed', {
+          reason: formatInquiryErrorDisplay(res?.error, t),
+        }),
+      }));
+    }
+  };
   const showLeaseUnhealthyBanner = Boolean(
     activeRun &&
       activeRunHealth?.isLeaseUnhealthy &&
@@ -379,39 +402,24 @@ export function DeepInquiryWorkbench({ refreshTick }: DeepInquiryWorkbenchProps)
       !diDetailError,
   );
 
-  const toggleOptionId = (optionId: string) => {
-    if (!diCurrentRunId) return;
-    const next = selectedOptionIds.includes(optionId)
-      ? selectedOptionIds.filter((id) => id !== optionId)
-      : [...selectedOptionIds, optionId];
-    diPatchRunDraft(diCurrentRunId, { selectedOptionIds: next });
-  };
-
-  const handleSubmitDivergence = async () => {
-    if (!diCurrentRunId || submittingDecision) return;
-    const submitRunId = diCurrentRunId;
-    const submitProjectPath = projectPath;
-    setSubmittingDecisionByRunId((prev) => ({ ...prev, [submitRunId]: true }));
-    try {
-      const res = await diSubmitDecision({
-        runId: submitRunId,
-        selectedOptionIds: selectedOptionIds.length > 0 ? selectedOptionIds : undefined,
-        authorNote: decisionNote.trim() || undefined,
-      });
-      if (res?.ok && latestScopeRef.current.projectPath === submitProjectPath) {
-        diPatchRunDraft(submitRunId, { selectedOptionIds: [], decisionNote: '' });
-      }
-    } finally {
-      setSubmittingDecisionByRunId((prev) => ({ ...prev, [submitRunId]: false }));
-    }
-  };
-
   const handleApprovePlan = async () => {
     if (!diCurrentRunId || submittingPlanApproval) return;
     const submitRunId = diCurrentRunId;
+    const submitProjectPath = projectPath;
     setSubmittingPlanByRunId((prev) => ({ ...prev, [submitRunId]: true }));
+    setPlanApproveErrorByRunId((prev) => ({ ...prev, [submitRunId]: null }));
     try {
-      await diSubmitDecision({ runId: submitRunId });
+      const res = await diSubmitDecision({ runId: submitRunId });
+      if (!sameProjectPath(useAppStore.getState().currentProject?.path, submitProjectPath)) return;
+      if (!res?.ok) {
+        const rawErr = res?.error ?? '-';
+        setPlanApproveErrorByRunId((prev) => ({
+          ...prev,
+          [submitRunId]: t('deepCreative.v2.awaitingBanner.planApproveFailedError', {
+            reason: formatInquiryErrorDisplay(rawErr, t),
+          }),
+        }));
+      }
     } finally {
       setSubmittingPlanByRunId((prev) => ({ ...prev, [submitRunId]: false }));
     }
@@ -619,7 +627,7 @@ export function DeepInquiryWorkbench({ refreshTick }: DeepInquiryWorkbenchProps)
             )}
             {showPartialErrorBanner && activeRun && activeRunHealth && (
               <MessageBar intent="warning" data-testid="di-partial-error-banner">
-                <MessageBarBody>
+                <MessageBarBody style={DI_WRAP_TEXT_STYLE}>
                   {activeRunHealth.errorCards > 0
                     ? t('deepCreative.v2.partialErrorBanner', {
                         failed: activeRunHealth.errorCards,
@@ -630,8 +638,10 @@ export function DeepInquiryWorkbench({ refreshTick }: DeepInquiryWorkbenchProps)
                       ? formatInquiryErrorDisplay(activeRunHealth.firstErrorReason, t)
                       : t('deepCreative.v2.leaseUnhealthyBanner')}
                 </MessageBarBody>
-                {(isActiveRunPartial || activeRunHealth.firstErrorCard) && (
-                  <MessageBarActions>
+                {(isActiveRunPartial ||
+                  hasRetryableErrorCards ||
+                  activeRunHealth.firstErrorCard) && (
+                  <MessageBarActions style={DI_BANNER_ACTIONS_STYLE}>
                     {isActiveRunPartial && (
                       <Button
                         size="small"
@@ -644,9 +654,30 @@ export function DeepInquiryWorkbench({ refreshTick }: DeepInquiryWorkbenchProps)
                         {t('deepCreative.v2.controls.resume')}
                       </Button>
                     )}
+                    {hasRetryableErrorCards && (
+                      <Button
+                        size="small"
+                        appearance={isActiveRunPartial ? 'secondary' : 'primary'}
+                        icon={
+                          retryingAllErrors ? (
+                            <Spinner size="extra-tiny" />
+                          ) : (
+                            <FluentIcon name="refresh" />
+                          )
+                        }
+                        disabled={retryingAllErrors}
+                        data-testid="di-retry-error-cards-btn"
+                        onClick={() => void handleRetryErrorCards()}
+                      >
+                        {retryingAllErrors
+                          ? t('deepCreative.v2.retryingErrorCardsBtn')
+                          : t('deepCreative.v2.retryErrorCardsBtn')}
+                      </Button>
+                    )}
                     {activeRunHealth.firstErrorCard && (
                       <Button
                         size="small"
+                        appearance="secondary"
                         data-testid="di-jump-first-error-card"
                         onClick={() => {
                           setSelectedNodeId(null);
@@ -661,6 +692,9 @@ export function DeepInquiryWorkbench({ refreshTick }: DeepInquiryWorkbenchProps)
                 )}
               </MessageBar>
             )}
+            {retryCardsError && (
+              <FieldError data-testid="di-retry-error-cards-error">{retryCardsError}</FieldError>
+            )}
             {activeRun && activeRunErrorDetail && !diDetailError && (
               <MessageBar intent="error" data-testid="di-run-error-banner">
                 <MessageBarBody>{activeRunErrorDetail}</MessageBarBody>
@@ -674,7 +708,7 @@ export function DeepInquiryWorkbench({ refreshTick }: DeepInquiryWorkbenchProps)
                 </MessageBarActions>
               </MessageBar>
             )}
-            {isAwaitingAuthor && activeRun && !diDetailError && (
+            {isAwaitingAuthor && activeRun && (Boolean(diCurrentDetail) || !diDetailError) && (
               <MessageBar
                 intent="warning"
                 layout="multiline"
@@ -750,14 +784,20 @@ export function DeepInquiryWorkbench({ refreshTick }: DeepInquiryWorkbenchProps)
               </MessageBar>
             )}
 
-            {effectiveAwaitingPrompts.length > 0 && activeRun && !diDetailError && (
-              <BranchRulingStrip
-                key={activeRun.runId}
-                runId={activeRun.runId}
-                runTitle={activeRun.title}
-                awaitingPrompts={effectiveAwaitingPrompts}
-              />
+            {planApproveError && (
+              <FieldError data-testid="di-plan-approve-error">{planApproveError}</FieldError>
             )}
+
+            {effectiveAwaitingPrompts.length > 0 &&
+              activeRun &&
+              (Boolean(diCurrentDetail) || !diDetailError) && (
+                <BranchRulingStrip
+                  key={activeRun.runId}
+                  runId={activeRun.runId}
+                  runTitle={activeRun.title}
+                  awaitingPrompts={effectiveAwaitingPrompts}
+                />
+              )}
 
             <TabList
               size="small"
@@ -817,6 +857,16 @@ export function DeepInquiryWorkbench({ refreshTick }: DeepInquiryWorkbenchProps)
                       data-testid="di-tab-divergence-pending-badge"
                     >
                       {t('deepCreative.v2.tabs.pendingRouteBadge')}
+                    </Badge>
+                  ) : hasSavedDivergenceDecision ? (
+                    <Badge
+                      appearance="tint"
+                      color="success"
+                      size="small"
+                      shape="rounded"
+                      data-testid="di-tab-divergence-ruled-badge"
+                    >
+                      {t('deepCreative.v2.tabs.ruledRouteBadge')}
                     </Badge>
                   ) : (diCurrentDetail?.divergenceOptions.length ?? 0) > 0 ? (
                     <Badge appearance="outline" size="small">
@@ -899,100 +949,24 @@ export function DeepInquiryWorkbench({ refreshTick }: DeepInquiryWorkbenchProps)
                     />
                   )}
                   {detailTab === 'divergence' && (
-                    <section className="di-divergence-section" data-testid="di-divergence-section">
-                      <h3 className="di-section-title">
-                        {t('deepCreative.v2.divergence.sectionTitle')}
-                      </h3>
-                      {diCurrentDetail.divergenceOptions.length === 0 ? (
-                        blockingContradictionCount > 0 || isAwaitingDispose ? (
-                          <EmptyState
-                            decorated={false}
-                            iconName="warning"
-                            data-testid="di-divergence-blocked-empty"
-                            title={t('deepCreative.v2.divergence.blockedByContradictionsTitle')}
-                            description={t(
-                              'deepCreative.v2.divergence.blockedByContradictionsDesc',
-                              {
-                                count: displayBlockingCount,
-                              },
-                            )}
-                            primaryAction={{
-                              label: t('deepCreative.v2.divergence.goToContradictionsBtn'),
-                              icon: <FluentIcon name="chevronRight" />,
-                              onClick: handleJumpToBlockingContradiction,
-                            }}
-                          />
-                        ) : isActiveRunRunning ? (
-                          <EmptyState
-                            decorated={false}
-                            iconName="branch"
-                            data-testid="di-divergence-running-empty"
-                            title={t('deepCreative.v2.divergence.runningEmptyTitle')}
-                            description={t('deepCreative.v2.divergence.runningEmptyDesc')}
-                          />
-                        ) : (
-                          <EmptyState
-                            decorated={false}
-                            iconName="branch"
-                            title={t('deepCreative.v2.divergence.emptyTitle')}
-                            description={t('deepCreative.v2.divergence.emptyHint')}
-                          />
-                        )
-                      ) : (
-                        <div className="di-divergence-list">
-                          {diCurrentDetail.divergenceOptions.map((opt) => {
-                            const checked = selectedOptionIds.includes(opt.optionId);
-                            return (
-                              <article
-                                key={opt.optionId}
-                                className={`di-divergence-card${checked ? ' is-selected' : ''}`}
-                              >
-                                <div className="di-divergence-card__head">
-                                  <Checkbox
-                                    checked={checked}
-                                    onChange={() => toggleOptionId(opt.optionId)}
-                                    label={opt.title}
-                                  />
-                                  {opt.recommended && (
-                                    <Badge appearance="tint" color="success" shape="rounded">
-                                      {t('deepCreative.v2.divergence.recommendedBadge')}
-                                    </Badge>
-                                  )}
-                                </div>
-                                <p className="di-divergence-card__summary">{opt.summary}</p>
-                                {opt.affectedChaptersHint && (
-                                  <div className="di-muted-hint">
-                                    {t('deepCreative.v2.divergence.affectedChapters', {
-                                      hint: opt.affectedChaptersHint,
-                                    })}
-                                  </div>
-                                )}
-                              </article>
-                            );
-                          })}
-                          <Textarea
-                            rows={2}
-                            value={decisionNote}
-                            onChange={(_, d) => setDecisionNote(d.value)}
-                            placeholder={t('deepCreative.v2.divergence.notePlaceholder')}
-                          />
-                          <div className="di-launcher__actions">
-                            <Button
-                              appearance="primary"
-                              disabled={submittingDecision}
-                              data-testid="di-submit-divergence-btn"
-                              onClick={() => void handleSubmitDivergence()}
-                            >
-                              {submittingDecision
-                                ? t('deepCreative.v2.divergence.submittingDecisionBtn')
-                                : t('deepCreative.v2.divergence.submitDecisionBtn', {
-                                    count: selectedOptionIds.length,
-                                  })}
-                            </Button>
-                          </div>
-                        </div>
-                      )}
-                    </section>
+                    <DivergenceRulingSection
+                      key={diCurrentRunId}
+                      runId={diCurrentRunId}
+                      projectPath={projectPath}
+                      runStatus={activeRun?.status}
+                      divergenceOptions={diCurrentDetail.divergenceOptions}
+                      savedOptionIds={diCurrentDetail.selectedDivergenceOptionIds}
+                      savedNote={diCurrentDetail.authorDecisionNote}
+                      blockingContradictionCount={blockingContradictionCount}
+                      displayBlockingCount={displayBlockingCount}
+                      isAwaitingDispose={isAwaitingDispose}
+                      isActiveRunRunning={isActiveRunRunning}
+                      onJumpToContradictions={handleJumpToBlockingContradiction}
+                      onJumpToTab={(tab) => {
+                        setSistersFallbackNotice(false);
+                        setDetailTab(tab);
+                      }}
+                    />
                   )}
                   {detailTab === 'coverage' && (
                     <SemanticCoverageAuditView

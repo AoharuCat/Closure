@@ -62,7 +62,7 @@ import {
   openClosurePiDurableRuntime,
   type ClosurePiDurableRuntime,
 } from '../main/runtime/piDurable/factory';
-import { OwnerFence } from '../main/runtime/piDurable/ownerFence';
+import { DEFAULT_SINGLE_INSTANCE_LEASE_MS, OwnerFence } from '../main/runtime/piDurable/ownerFence';
 import { makeFauxModels, NO_RETRY_NO_COMPACTION } from './piDurable/piDurableFixture';
 import { rmBestEffort } from './rmBestEffort';
 
@@ -249,7 +249,7 @@ describe('registered native Graph owner lease', () => {
     renew = vi.spyOn(OwnerFence.prototype, 'renew');
     await held.registerDocumentParser();
     initial = f.lease();
-    tick += 60_001;
+    tick += DEFAULT_SINGLE_INSTANCE_LEASE_MS + 1;
     expect(initial.lease_expires_at_ms).toBeLessThan(tick);
     f.install();
   });
@@ -260,7 +260,10 @@ describe('registered native Graph owner lease', () => {
   it('renews fresh idle admission and admits the actual character UUID mappings', async () => {
     const first = await f.invoke('bootstrapCharacterGraph', { ...f.call(), mode: 'authored' });
     if (first.status !== 'available') throw new Error(first.reason);
-    expect(f.lease()).toEqual({ ...initial, lease_expires_at_ms: tick + 60_000 });
+    expect(f.lease()).toEqual({
+      ...initial,
+      lease_expires_at_ms: tick + DEFAULT_SINGLE_INSTANCE_LEASE_MS,
+    });
     graph = await f.installation.mock.results[0].value;
     expect(
       await f.invoke('admitCharacterGraphCharacters', {
@@ -327,7 +330,7 @@ describe('registered native Graph owner lease', () => {
   it('keeps a held expired bookend nonrenewing while fresh recovery renews and undo removes the edge', async () => {
     const beforeIdle = f.lease(),
       renewals = renew.mock.calls.length;
-    tick += 60_001;
+    tick += DEFAULT_SINGLE_INSTANCE_LEASE_MS + 1;
     await expect(graph.owner.assertCurrent()).rejects.toThrow(
       'native-document-owner-lease-expired',
     );
@@ -336,7 +339,10 @@ describe('registered native Graph owner lease', () => {
     expect((await f.invoke('readCharacterGraphRecovery', f.call())).operations).toEqual([
       { request, outcome: applied },
     ]);
-    expect(f.lease()).toEqual({ ...initial, lease_expires_at_ms: tick + 60_000 });
+    expect(f.lease()).toEqual({
+      ...initial,
+      lease_expires_at_ms: tick + DEFAULT_SINGLE_INSTANCE_LEASE_MS,
+    });
     expect(
       await f.invoke('undoCharacterGraphMutation', {
         projectId: f.projectId,
@@ -369,7 +375,7 @@ describe('registered native Graph owner lease', () => {
     expect(f.installation).toHaveBeenCalledTimes(1);
   });
   it('refuses replaced windows, work identity and successor epochs without renewing a stale owner', async () => {
-    tick += 60_001;
+    tick += DEFAULT_SINGLE_INSTANCE_LEASE_MS + 1;
     const beforeRefusals = f.lease(),
       renewals = renew.mock.calls.length;
     f.setWindow(null);
@@ -663,7 +669,7 @@ describe('registered Graph IPC document lifetime', () => {
         projectId: f.projectId,
         requestId: 'cancel-this-read',
       }),
-    ).rejects.toThrow('untrusted-renderer');
+    ).rejects.toThrow('native IPC: untrusted-frame');
     await f.invoke('cancelCharacterGraphRead', {
       projectId: f.projectId,
       requestId: 'another-read',

@@ -53,8 +53,8 @@ vi.mock('../main/sync', async (importOriginal) => {
 
 // B5 本体：chunkChapter 被劫持产 schema-invalid chunk（缺 span 字段）——真实现自产恒过，
 // 只有 mock 能构造该契约破坏形态。其余导出保持真实现（chapterChunkSchema 校验面真实）。
-vi.mock('@closure/shared-contracts', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('@closure/shared-contracts')>();
+vi.mock('@closure/shared-contracts/server', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@closure/shared-contracts/server')>();
   return {
     ...actual,
     chunkChapter: () => [{ index: 0, text: '缺 span 字段的坏 chunk' }],

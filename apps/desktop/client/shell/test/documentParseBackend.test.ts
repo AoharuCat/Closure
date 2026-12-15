@@ -2994,6 +2994,7 @@ describe('MinerU self_hosted protocol & job execution', () => {
         enableFormula: true,
         enableTable: true,
         language: 'ch',
+        allowAdultCloudUpload: false,
       },
       selfHosted: { baseUrl: shBase },
     };

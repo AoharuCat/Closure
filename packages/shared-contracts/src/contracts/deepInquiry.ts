@@ -1443,6 +1443,8 @@ export const deepInquiryDetailResultSchema = z.object({
   cards: z.array(inquirySisterCardViewSchema),
   contradictions: z.array(inquiryContradictionViewSchema),
   divergenceOptions: z.array(inquiryDivergenceOptionViewSchema),
+  selectedDivergenceOptionIds: z.array(z.string()).optional(),
+  authorDecisionNote: z.string().optional(),
   consultations: z.array(inquiryConsultationViewSchema),
   steerReceipts: z.array(inquirySteerReceiptViewSchema),
   sources: z.array(inquirySourceCitationViewSchema),
@@ -1465,6 +1467,8 @@ export interface DeepInquiryDetailResult {
   cards: InquirySisterCardView[];
   contradictions: InquiryContradictionView[];
   divergenceOptions: InquiryDivergenceOptionView[];
+  selectedDivergenceOptionIds?: string[];
+  authorDecisionNote?: string;
   consultations: InquiryConsultationView[];
   steerReceipts: InquirySteerReceiptView[];
   sources: InquirySourceCitationView[];
@@ -1478,7 +1482,6 @@ export interface DeepInquiryDetailResult {
   landingExecutionReport?: LandingExecutionReport;
   branchMetadata?: DeepInquiryBranchMetadata;
 }
-
 export const deepInquiryCreateResultSchema = z.object({
   ok: z.boolean(),
   error: z.string().optional(),
@@ -1491,7 +1494,6 @@ export const deepInquiryListResultSchema = z.object({
   shadowSlotUsage: deepInquiryShadowSlotUsageSchema.optional(),
 });
 export type DeepInquiryListResult = z.infer<typeof deepInquiryListResultSchema>;
-
 export const deepInquiryControlInputSchema = z.object({
   projectPath: z.string().min(1),
   runId: z.string().min(1),
@@ -1502,12 +1504,14 @@ export const deepInquiryControlInputSchema = z.object({
     'cancel',
     'force-finalize',
     'retry-node',
+    'retry-card',
     'update-budget',
     'update-limits',
     'archive',
     'unarchive',
   ]),
   nodeId: z.string().optional(),
+  cardId: z.string().min(1).optional(),
   unlimitedCeiling: z.boolean().optional(),
   softCeilingTokens: z.number().int().nonnegative().optional(),
   addTokensDelta: z.number().int().optional(),
@@ -1515,29 +1519,7 @@ export const deepInquiryControlInputSchema = z.object({
   limitsPatch: runtimeLimitsPatchSchema.optional(),
   userInstructions: z.array(z.string().min(1)).optional(),
 });
-export interface DeepInquiryControlInput {
-  projectPath: string;
-  runId: string;
-  action:
-    | 'pause'
-    | 'resume'
-    | 'stop'
-    | 'cancel'
-    | 'force-finalize'
-    | 'retry-node'
-    | 'update-budget'
-    | 'update-limits'
-    | 'archive'
-    | 'unarchive';
-  nodeId?: string;
-  unlimitedCeiling?: boolean;
-  softCeilingTokens?: number;
-  addTokensDelta?: number;
-  settleAfterCurrentRound?: boolean;
-  limitsPatch?: RuntimeLimitsPatch;
-  userInstructions?: string[];
-}
-
+export type DeepInquiryControlInput = z.infer<typeof deepInquiryControlInputSchema>;
 export const deepInquiryControlResultSchema = z.object({
   ok: z.boolean(),
   error: z.string().optional(),
@@ -1548,7 +1530,6 @@ export interface DeepInquiryControlResult {
   error?: string;
   run?: DeepInquiryRunSummary;
 }
-
 export const deepInquirySteerInputSchema = z.object({
   projectPath: z.string().min(1),
   runId: z.string().min(1),

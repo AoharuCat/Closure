@@ -119,7 +119,7 @@ describe('skill hot plugging', () => {
   it('does not widen recorded restrictions or reload instructions after that skill is disabled', async () => {
     writePackagedSkill(projectPath, 'story-pack', 'read-only-skill', 'Only inspect files.', [
       'allowed-tools:',
-      '  - read_file',
+      '  - recall_story',
     ]);
 
     const visibleToolsByCall: string[][] = [];
@@ -155,7 +155,7 @@ describe('skill hot plugging', () => {
       abortSignal: new AbortController().signal,
     });
 
-    expect(visibleToolsByCall[1]).toContain('read_file');
+    expect(visibleToolsByCall[1]).toContain('recall_story');
     expect(visibleToolsByCall[1]).not.toContain('write_file');
 
     await setSkillEnabled('story-pack', 'read-only-skill', false);
@@ -167,7 +167,7 @@ describe('skill hot plugging', () => {
       abortSignal: new AbortController().signal,
     });
 
-    expect(visibleToolsByCall[2]).toContain('read_file');
+    expect(visibleToolsByCall[2]).toContain('recall_story');
     expect(visibleToolsByCall[2]).not.toContain('write_file');
   });
 });

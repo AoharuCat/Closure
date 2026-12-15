@@ -1,14 +1,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   DOCUMENT_PARSE_STAGES,
+  type DocParserV2Mode,
   type DocumentParseAction,
-  type DocumentParseAssetView,
-  type DocumentParseJobView,
-  type DocumentParsePage,
   type DocumentParseState,
   type DocumentParseTarget,
 } from '@closure/shared-contracts';
 import {
+  Badge,
   Button,
   Field,
   MessageBar,
@@ -24,142 +23,37 @@ import {
   PanelLoading,
   PanelShell,
 } from '../../shared/components/panel';
+import { requestConfirm } from '../../shared/components/shells/requestConfirm';
 import { SettingsExpander } from '../../shared/components/settings/SettingsCard';
-import {
-  getDocumentParseAsset,
-  getDocumentParseState,
-  runDocumentParseAction,
-} from '../../shared/api/documentParse';
+import { getDocumentParseState, runDocumentParseAction } from '../../shared/api/documentParse';
+import { fetchResearchConfig } from '../../shared/api/researchConfig';
+import { MaterialParserPageSource } from './MaterialParserPageSource';
 
 type Translate = (key: string, vars?: Record<string, string | number>) => string;
 
-function PageSource({
-  target,
-  job,
-  page,
-  t,
-}: {
-  target: DocumentParseTarget;
-  job: DocumentParseJobView;
-  page: DocumentParsePage;
-  t: Translate;
-}) {
-  const [image, setImage] = useState<DocumentParseAssetView | null>(null);
-  const [imageError, setImageError] = useState(false);
-  const [imageBusy, setImageBusy] = useState(false);
-  const [wholePageImage, setWholePageImage] = useState(false);
-  const imageRead = useRef(0);
-  const currentPage = useRef(page);
-  useEffect(
-    () => () => {
-      imageRead.current++;
-    },
-    [],
-  );
-  useEffect(() => {
-    currentPage.current = page;
-  }, [page]);
-  const loadImage = async (token: string, wholePage = false) => {
-    const request = ++imageRead.current;
-    setImageBusy(true);
-    setImage(null);
-    setImageError(false);
-    try {
-      const value = await getDocumentParseAsset(target, job.jobId, token);
-      if (request !== imageRead.current) return;
-      const selected = currentPage.current;
-      const currentRelation = wholePage
-        ? selected.previewAssetToken === token
-        : selected.blocks.some((block) => block.assetToken === token);
-      if (!currentRelation) return;
-      const mismatchedPage =
-        value.pageIndex !== undefined && value.pageIndex !== selected.pageIndex;
-      if (
-        value.sourceByteHash !== job.sourceByteHash ||
-        mismatchedPage ||
-        (wholePage && value.pageIndex === undefined)
-      ) {
-        setImageError(true);
-        return;
-      }
-      setImage(value);
-      setWholePageImage(wholePage);
-    } catch {
-      if (request === imageRead.current) setImageError(true);
-    } finally {
-      if (request === imageRead.current) setImageBusy(false);
-    }
-  };
-  return (
-    <section
-      className="materials-parser-source"
-      aria-label={t('materials.parser.sourcePage', { page: page.displayPage })}
-    >
-      <div className="materials-parser-source-text">
-        <h4>{t('materials.parser.sourcePage', { page: page.displayPage })}</h4>
-        {page.blocks.length === 0 && <p>{t('materials.parser.noPageText')}</p>}
-        {page.blocks.map((block) => (
-          <div key={block.id} className="materials-parser-block">
-            {block.text !== undefined && <p className="materials-parser-text">{block.text}</p>}
-            <p className="form-field-hint">
-              {block.bbox &&
-              (block.coordinateSpace === 'pdf-points' || block.coordinateSpace === 'normalized')
-                ? t(
-                    block.coordinateSpace === 'normalized'
-                      ? 'materials.parser.normalizedRegion'
-                      : 'materials.parser.region',
-                    { bounds: block.bbox.join(', ') },
-                  )
-                : t('materials.parser.pageOnly')}
-            </p>
-            {block.confidence !== undefined && (
-              <p className="form-field-hint">
-                {t('materials.parser.confidence', { value: block.confidence })}
-              </p>
-            )}
-            {block.assetToken && (
-              <Button
-                size="small"
-                disabled={imageBusy}
-                onClick={() => {
-                  void loadImage(block.assetToken!);
-                }}
-              >
-                {t('materials.parser.viewFigure')}
-              </Button>
-            )}
-          </div>
-        ))}
-      </div>
-      <div className="materials-parser-source-image">
-        {page.previewAssetToken ? (
-          <Button
-            disabled={imageBusy}
-            onClick={() => {
-              void loadImage(page.previewAssetToken!, true);
-            }}
-          >
-            {t('materials.parser.viewPageImage')}
-          </Button>
-        ) : (
-          <p className="form-field-hint">{t('materials.parser.noPageImage')}</p>
-        )}
-        {imageBusy && <ProgressBar aria-label={t('materials.parser.loadingImage')} />}
-        {imageError && <PanelError title={t('materials.parser.imageFailed')} />}
-        {image && (
-          <img
-            src={image.dataUrl}
-            loading="lazy"
-            decoding="async"
-            alt={t(
-              wholePageImage ? 'materials.parser.sourceImage' : 'materials.parser.figureImage',
-              { page: page.displayPage },
-            )}
-          />
-        )}
-      </div>
-    </section>
-  );
+function resolveStartButtonKey(mode: DocParserV2Mode): string {
+  if (mode === 'online') return 'materials.parser.startOnline';
+  if (mode === 'self_hosted') return 'materials.parser.startSelfHosted';
+  return 'materials.parser.startLocal';
+}
+
+function resolveStartNoticeKey(mode: DocParserV2Mode): string {
+  if (mode === 'online') return 'materials.parser.uploadNotice';
+  if (mode === 'self_hosted') return 'materials.parser.selfHostedNotice';
+  return 'materials.parser.localNotice';
+}
+
+function resolveStoppedNoticeKey(mode: DocParserV2Mode): string {
+  if (mode === 'online') return 'materials.parser.stoppedNotice';
+  if (mode === 'self_hosted') return 'materials.parser.stoppedSelfHostedNotice';
+  return 'materials.parser.stoppedLocalNotice';
+}
+
+function formatUnavailableReason(reason: string, t: Translate): string {
+  if (reason === 'mineru-native-owner-unavailable') {
+    return t('materials.parser.unavailableReasonNativeOwner');
+  }
+  return reason;
 }
 
 /** Displays native job facts. Reads and refreshes never start or resubmit parsing. */
@@ -167,12 +61,16 @@ export function MaterialParserPanel({
   target,
   materialName,
   writesDisabled = false,
+  isAdultRestricted = false,
+  allowAdultCloudUpload,
   onOpenSettings,
   t,
 }: {
   target: DocumentParseTarget;
   materialName: string;
   writesDisabled?: boolean;
+  isAdultRestricted?: boolean;
+  allowAdultCloudUpload?: boolean;
   onOpenSettings: () => void;
   t: Translate;
 }) {
@@ -247,19 +145,15 @@ export function MaterialParserPanel({
   const canStartWithAbsentOwner =
     state?.unavailableReason === 'mineru-native-owner-unavailable' &&
     state.configuration?.readiness === 'ready';
-  const act = async (action: DocumentParseAction['action'], jobId?: string) => {
+
+  const dispatchAction = async (
+    action: DocumentParseAction['action'],
+    jobId?: string,
+    confirmAdultCloudUpload?: boolean,
+  ) => {
     const stop = action === 'stop-waiting';
-    if (
-      (!stop && life.current.action) ||
-      (stop && stopFlight.current) ||
-      writesDisabled ||
-      (!stop && error !== null) ||
-      !state ||
-      (state.unavailableReason && !(action === 'start' && canStartWithAbsentOwner))
-    )
-      return;
-    const configuration = state.configuration;
-    if (action === 'start' && !configuration) return;
+    const configuration = state?.configuration;
+    if (!state || (action === 'start' && !configuration)) return;
     const epoch = life.current.epoch;
     const command = ++life.current.command;
     const current = () =>
@@ -280,6 +174,7 @@ export function MaterialParserPanel({
         action,
         ...(jobId ? { jobId } : {}),
         ...(action === 'start' ? { expectedConfigRevision: configuration!.revision } : {}),
+        ...(confirmAdultCloudUpload ? { confirmAdultCloudUpload: true } : {}),
       });
       if (action === 'start') void refresh();
       const next = await request;
@@ -309,6 +204,74 @@ export function MaterialParserPanel({
       }
     }
   };
+
+  const act = async (action: DocumentParseAction['action'], jobId?: string) => {
+    const stop = action === 'stop-waiting';
+    if (
+      (!stop && life.current.action) ||
+      (stop && stopFlight.current) ||
+      writesDisabled ||
+      (!stop && error !== null) ||
+      !state ||
+      (state.unavailableReason && !(action === 'start' && canStartWithAbsentOwner))
+    )
+      return;
+    if (action === 'start' && !state.configuration) return;
+
+    const targetMode: DocParserV2Mode | undefined =
+      action === 'start'
+        ? state.configuration?.mode
+        : action === 'retry'
+          ? ((jobId ? state.jobs.find((item) => item.jobId === jobId) : undefined)?.mode ??
+            state.configuration?.mode)
+          : undefined;
+
+    if (!stop && targetMode === 'online' && isAdultRestricted) {
+      const epoch = life.current.epoch;
+      life.current.action = true;
+      setBusy(true);
+      let shouldDispatch = false;
+      let withConfirm = false;
+      try {
+        let allowedGlobally = allowAdultCloudUpload;
+        if (allowedGlobally === undefined) {
+          const cfg = await fetchResearchConfig();
+          allowedGlobally = cfg?.docParserV2?.online.allowAdultCloudUpload === true;
+        }
+        if (!life.current.mounted || epoch !== life.current.epoch) return;
+        if (allowedGlobally) {
+          shouldDispatch = true;
+        } else {
+          const confirmed = await requestConfirm({
+            title: t('materials.parser.r18UploadConfirmTitle'),
+            message: t('materials.parser.r18UploadConfirmMessage', { name: materialName }),
+            confirmLabel: t('materials.parser.r18UploadConfirmProceed'),
+            cancelLabel: t('materials.parser.r18UploadConfirmCancel'),
+            variant: 'warning',
+          });
+          if (!life.current.mounted || epoch !== life.current.epoch) return;
+          if (confirmed) {
+            shouldDispatch = true;
+            withConfirm = true;
+          }
+        }
+      } catch {
+        shouldDispatch = false;
+      } finally {
+        if (!shouldDispatch) {
+          if (epoch === life.current.epoch) life.current.action = false;
+          if (life.current.mounted && epoch === life.current.epoch) setBusy(false);
+        }
+      }
+      if (shouldDispatch) {
+        await dispatchAction(action, jobId, withConfirm);
+      }
+      return;
+    }
+
+    await dispatchAction(action, jobId);
+  };
+
   const job = state?.jobs.find((item) => item.jobId === selectedJob) ?? state?.jobs[0];
   const page = job?.pages.find((item) => item.pageIndex === selectedPage) ?? job?.pages[0];
   const blocked = busy || writesDisabled || error !== null;
@@ -363,7 +326,9 @@ export function MaterialParserPanel({
         {state?.unavailableReason && (
           <MessageBar intent="warning">
             <MessageBarBody>
-              {t('materials.parser.unavailable', { message: state.unavailableReason })}
+              {t('materials.parser.unavailable', {
+                message: formatUnavailableReason(state.unavailableReason, t),
+              })}
             </MessageBarBody>
           </MessageBar>
         )}
@@ -376,6 +341,9 @@ export function MaterialParserPanel({
         )}
         {state?.configuration && !existingWork && (
           <div className="materials-parser-actions">
+            <Badge appearance="tint" shape="rounded" data-testid="materials-parser-mode-badge">
+              {t(`materials.parser.mode.${state.configuration.mode}`)}
+            </Badge>
             <Button
               appearance="primary"
               disabled={blocked || (unavailable && !canStartWithAbsentOwner)}
@@ -383,19 +351,9 @@ export function MaterialParserPanel({
                 void act('start');
               }}
             >
-              {t(
-                state.configuration.mode === 'online'
-                  ? 'materials.parser.startOnline'
-                  : 'materials.parser.startLocal',
-              )}
+              {t(resolveStartButtonKey(state.configuration.mode))}
             </Button>
-            <p className="form-field-hint">
-              {t(
-                state.configuration.mode === 'online'
-                  ? 'materials.parser.uploadNotice'
-                  : 'materials.parser.localNotice',
-              )}
-            </p>
+            <p className="form-field-hint">{t(resolveStartNoticeKey(state.configuration.mode))}</p>
             <p className="form-field-hint">
               {t(`researchSettings.mineruReadiness_${state.configuration.readiness}`)}
             </p>
@@ -449,15 +407,7 @@ export function MaterialParserPanel({
                 </Button>
               )}
             </div>
-            {job.status === 'stopped' && (
-              <p>
-                {t(
-                  job.mode === 'online'
-                    ? 'materials.parser.stoppedNotice'
-                    : 'materials.parser.stoppedLocalNotice',
-                )}
-              </p>
-            )}
+            {job.status === 'stopped' && <p>{t(resolveStoppedNoticeKey(job.mode))}</p>}
             {job.pages.length > 0 && (
               <>
                 <Field label={t('materials.parser.source')}>
@@ -472,7 +422,7 @@ export function MaterialParserPanel({
                     ))}
                   </Select>
                 </Field>
-                <PageSource
+                <MaterialParserPageSource
                   key={`${job.jobId}:${page!.pageIndex}`}
                   target={locator}
                   job={job}

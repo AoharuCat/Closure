@@ -32,7 +32,7 @@ function isBranchMergeActionable(run: DeepInquiryRunSummary): boolean {
 }
 
 function runFocusPriority(run: DeepInquiryRunSummary): number {
-  if (run.status === 'awaiting-author' || run.pendingAuthorDecisionCount > 0) return 0;
+  if (run.status === 'awaiting-author') return 0;
   if (run.status === 'running' || run.status === 'pending') return 1;
   if (
     run.branchMetadata?.workspaceMode === 'branch_workspace' &&
@@ -80,7 +80,6 @@ export function DeepInquiryFocusStrip() {
       (r) =>
         !isDeepInquiryRunArchived(r) &&
         (r.status === 'awaiting-author' ||
-          r.pendingAuthorDecisionCount > 0 ||
           r.status === 'running' ||
           r.status === 'pending' ||
           isBranchMergeActionable(r)),
@@ -109,14 +108,9 @@ export function DeepInquiryFocusStrip() {
     lastHydratedKeyRef.current = key;
     const isRunningOrAwaiting =
       focusRun.status === 'awaiting-author' ||
-      focusRun.pendingAuthorDecisionCount > 0 ||
       focusRun.status === 'running' ||
       focusRun.status === 'pending';
-    if (
-      focusRun.status === 'awaiting-author' ||
-      focusRun.pendingAuthorDecisionCount > 0 ||
-      (isRunningOrAwaiting && !cachedFocusTree)
-    ) {
+    if (focusRun.status === 'awaiting-author' || (isRunningOrAwaiting && !cachedFocusTree)) {
       void diLoadLivingGapTree(focusRun.runId, { includeCoverageAudit: false, focusOnly: true });
     }
   }, [focusRun, projectPath, cachedFocusTree, diLoadLivingGapTree]);
@@ -142,11 +136,9 @@ export function DeepInquiryFocusStrip() {
         }
       : null);
 
-  const isAwaiting =
-    Boolean(awaitingBranch) ||
-    focusRun.status === 'awaiting-author' ||
-    focusRun.pendingAuthorDecisionCount > 0;
   const isRunning = focusRun.status === 'running' || focusRun.status === 'pending';
+  const isAwaiting =
+    focusRun.status === 'awaiting-author' || (!isRunning && Boolean(awaitingBranch));
   const branchMergeStatus =
     focusRun.branchMetadata?.workspaceMode === 'branch_workspace'
       ? focusRun.branchMetadata.mergeStatus
@@ -268,9 +260,7 @@ export function DeepInquiryFocusStrip() {
             <MenuPopover>
               <MenuList>
                 {activeRuns.map((candidate) => {
-                  const candidateAwaiting =
-                    candidate.status === 'awaiting-author' ||
-                    candidate.pendingAuthorDecisionCount > 0;
+                  const candidateAwaiting = candidate.status === 'awaiting-author';
                   const candidateRunning =
                     candidate.status === 'running' || candidate.status === 'pending';
                   return (

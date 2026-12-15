@@ -9,7 +9,6 @@ import type {
   DeepInquiryBranchRulingResult,
   DeepInquiryConsultInput,
   DeepInquiryConsultResult,
-  DeepInquiryControlInput,
   DeepInquiryControlResult,
   DeepInquiryCreateInput,
   DeepInquiryCreateResult,
@@ -54,6 +53,7 @@ import {
   type DeepInquiryBranchDiscardResult,
   type DeepInquiryBranchDryRunResult,
   type DeepInquiryBranchMergeResult,
+  type DeepInquiryControlRequest,
 } from '../api/deepInquiryApi';
 import {
   createDeepInquiryRunActions,
@@ -178,6 +178,7 @@ export interface DeepInquirySlice {
   diDetailErrorByRunId: Record<string, string>;
   /** Keyed by `${runId}:${cardId}` for live sister-delta streaming text. */
   diStreamingByCard: Record<string, string>;
+  diRetryingCardKeys: Record<string, boolean>;
 
   /** Wave 18D: Living Gap Tree snapshot, semantic coverage audit, and active single-branch focus. */
   diLivingGapTree: LivingGapTreeSnapshot | null;
@@ -249,7 +250,7 @@ export interface DeepInquirySlice {
     input: Omit<DeepInquiryCreateInput, 'projectPath'> & { projectPath?: string },
   ) => Promise<DeepInquiryCreateResult | null>;
   diControlRun: (
-    input: Omit<DeepInquiryControlInput, 'projectPath'> & { projectPath?: string },
+    input: Omit<DeepInquiryControlRequest, 'projectPath'> & { projectPath?: string },
   ) => Promise<DeepInquiryControlResult | null>;
   diArchiveRun: (runId: string) => Promise<DeepInquiryControlResult | null>;
   diUnarchiveRun: (runId: string) => Promise<DeepInquiryControlResult | null>;
@@ -369,6 +370,7 @@ const INITIAL_DI_STATE = {
   diDetailError: null as string | null,
   diDetailErrorByRunId: {} as Record<string, string>,
   diStreamingByCard: {} as Record<string, string>,
+  diRetryingCardKeys: {} as Record<string, boolean>,
   diLivingGapTree: null as LivingGapTreeSnapshot | null,
   diLivingGapTreeByRunId: {} as Record<string, LivingGapTreeSnapshot>,
   diLivingGapTreeLoading: false,
@@ -457,6 +459,29 @@ export const createDeepInquirySlice: StateCreator<SliceHost, [], [], DeepInquiry
         : {}),
       ...(!runId || state.diCurrentRunId === runId ? { diDetailError: errMsg } : {}),
     }));
+  };
+
+  const applyRunDetailPatch = (
+    state: DeepInquirySlice,
+    runId: string,
+    detail: DeepInquiryDetailResult,
+    clearError: boolean,
+  ): Partial<DeepInquirySlice> => ({
+    diDetailByRunId: { ...state.diDetailByRunId, [runId]: detail },
+    ...(clearError
+      ? { diDetailErrorByRunId: dropRecordKey(state.diDetailErrorByRunId, runId) }
+      : {}),
+    ...(state.diCurrentRunId === runId
+      ? { diCurrentDetail: detail, ...(clearError ? { diDetailError: null } : {}) }
+      : {}),
+    diRuns: detail.run
+      ? state.diRuns.map((r) => (r.runId === detail.run!.runId ? detail.run! : r))
+      : state.diRuns,
+  });
+
+  const refreshRunGapTree = (runId: string) => {
+    const isActive = get().diCurrentRunId === runId;
+    void get().diLoadLivingGapTree(runId, { includeCoverageAudit: isActive, focusOnly: !isActive });
   };
 
   const applyFocusUpdate = (
@@ -604,36 +629,29 @@ export const createDeepInquirySlice: StateCreator<SliceHost, [], [], DeepInquiry
 
     diPatchRunDraft: (runId, patch) => {
       if (!runId) return;
-      set((state) => ({
+      set((s) => ({
         diRunDraftByRunId: {
-          ...state.diRunDraftByRunId,
-          [runId]: { ...state.diRunDraftByRunId[runId], ...patch },
+          ...s.diRunDraftByRunId,
+          [runId]: { ...s.diRunDraftByRunId[runId], ...patch },
         },
       }));
     },
-
     diClearRunDraft: (runId) => {
-      if (!runId) return;
-      set((state) => ({ diRunDraftByRunId: dropRecordKey(state.diRunDraftByRunId, runId) }));
+      if (runId) set((s) => ({ diRunDraftByRunId: dropRecordKey(s.diRunDraftByRunId, runId) }));
     },
-
     diPatchCardDraft: (runId, cardId, patch) => {
       if (!runId || !cardId) return;
-      const key = sisterStreamKey(runId, cardId);
-      set((state) => ({
-        diCardDraftByKey: {
-          ...state.diCardDraftByKey,
-          [key]: { ...state.diCardDraftByKey[key], ...patch },
-        },
+      const k = sisterStreamKey(runId, cardId);
+      set((s) => ({
+        diCardDraftByKey: { ...s.diCardDraftByKey, [k]: { ...s.diCardDraftByKey[k], ...patch } },
       }));
     },
-
     diPatchReadingDraft: (sessionId, patch) => {
       if (!sessionId) return;
-      set((state) => ({
+      set((s) => ({
         diReadingDraftBySessionId: {
-          ...state.diReadingDraftBySessionId,
-          [sessionId]: { ...state.diReadingDraftBySessionId[sessionId], ...patch },
+          ...s.diReadingDraftBySessionId,
+          [sessionId]: { ...s.diReadingDraftBySessionId[sessionId], ...patch },
         },
       }));
     },
@@ -652,11 +670,8 @@ export const createDeepInquirySlice: StateCreator<SliceHost, [], [], DeepInquiry
         diPendingFocusCardId: targetCardId,
         diOpenWorkbenchTick: state.diOpenWorkbenchTick + 1,
       }));
-      if (opts?.runId) {
-        void get().diOpenRun(opts.runId);
-      } else if (opts?.readingSessionId) {
-        void get().diOpenReadingSession(opts.readingSessionId);
-      }
+      if (opts?.runId) void get().diOpenRun(opts.runId);
+      else if (opts?.readingSessionId) void get().diOpenReadingSession(opts.readingSessionId);
     },
 
     diConsumePendingNavigation: () => set({ diPendingDetailTab: null, diPendingFocusCardId: null }),
@@ -894,18 +909,29 @@ export const createDeepInquirySlice: StateCreator<SliceHost, [], [], DeepInquiry
       const projectPath = resolveProjectPath(input.projectPath);
       if (!projectPath || !hasDeepInquiryBridge()) return null;
       const originEpoch = projectEpoch;
+      const retryKey =
+        input.action === 'retry-card' ? sisterStreamKey(input.runId, input.cardId ?? '*') : null;
+      if (retryKey) {
+        const busy = get().diRetryingCardKeys;
+        if (busy[retryKey] || busy[sisterStreamKey(input.runId, '*')]) return null;
+        set((s) => ({ diRetryingCardKeys: { ...s.diRetryingCardKeys, [retryKey]: true } }));
+      }
       try {
         const res = await deepInquiryApi.controlRun({ ...input, projectPath });
         if (!isCurrentProjectScope(originEpoch, projectPath)) return res;
-        if (res.ok && res.run) {
-          const updatedRun = res.run;
-          set((state) => patchRunSummaryInState(state, updatedRun));
-        }
+        if (res.ok && res.run) set((state) => patchRunSummaryInState(state, res.run!));
+        if (res.ok && retryKey && get().diCurrentRunId === input.runId)
+          void get().diRefreshCurrentRun();
         return res;
       } catch (err) {
         if (!isCurrentProjectScope(originEpoch, projectPath)) return null;
-        setRunError(input.runId, err instanceof Error ? err.message : String(err));
+        const msg = err instanceof Error ? err.message : String(err);
+        if (retryKey) return { ok: false, error: msg };
+        setRunError(input.runId, msg);
         return null;
+      } finally {
+        if (retryKey && originEpoch === projectEpoch)
+          set((s) => ({ diRetryingCardKeys: dropRecordKey(s.diRetryingCardKeys, retryKey) }));
       }
     },
 
@@ -968,24 +994,17 @@ export const createDeepInquirySlice: StateCreator<SliceHost, [], [], DeepInquiry
       try {
         const res = await deepInquiryApi.submitDecision({ ...input, projectPath });
         if (!isCurrentProjectScope(originEpoch, projectPath)) return res;
-        if (res.ok && res.detail) {
-          const nextDetail = res.detail;
-          set((state) => ({
-            diDetailByRunId: { ...state.diDetailByRunId, [input.runId]: nextDetail },
-            diDetailErrorByRunId: dropRecordKey(state.diDetailErrorByRunId, input.runId),
-            ...(state.diCurrentRunId === input.runId
-              ? { diCurrentDetail: nextDetail, diDetailError: null }
-              : {}),
-            diRuns: nextDetail.run
-              ? state.diRuns.map((r) => (r.runId === nextDetail.run!.runId ? nextDetail.run! : r))
-              : state.diRuns,
-          }));
+        if (res.ok) {
+          if (res.detail?.ok) {
+            const nextDetail = res.detail;
+            set((state) => applyRunDetailPatch(state, input.runId, nextDetail, true));
+          }
+          if (hasWave18DeepInquiryBridge()) refreshRunGapTree(input.runId);
         }
         return res;
       } catch (err) {
         if (!isCurrentProjectScope(originEpoch, projectPath)) return null;
-        setRunError(input.runId, err instanceof Error ? err.message : String(err));
-        return null;
+        return { ok: false, error: err instanceof Error ? err.message : String(err) };
       }
     },
 
@@ -1029,13 +1048,7 @@ export const createDeepInquirySlice: StateCreator<SliceHost, [], [], DeepInquiry
         const detail = await deepInquiryApi.promoteConsultation({ ...input, projectPath });
         if (!isCurrentProjectScope(originEpoch, projectPath)) return detail;
         if (detail.ok) {
-          set((state) => ({
-            diDetailByRunId: { ...state.diDetailByRunId, [input.runId]: detail },
-            ...(state.diCurrentRunId === input.runId ? { diCurrentDetail: detail } : {}),
-            diRuns: detail.run
-              ? state.diRuns.map((r) => (r.runId === detail.run!.runId ? detail.run! : r))
-              : state.diRuns,
-          }));
+          set((state) => applyRunDetailPatch(state, input.runId, detail, false));
         }
         return detail;
       } catch (err) {
@@ -1130,11 +1143,7 @@ export const createDeepInquirySlice: StateCreator<SliceHost, [], [], DeepInquiry
             const updatedRun = res.run;
             set((state) => patchRunSummaryInState(state, updatedRun));
           }
-          const isActive = get().diCurrentRunId === input.runId;
-          void get().diLoadLivingGapTree(input.runId, {
-            includeCoverageAudit: isActive,
-            focusOnly: !isActive,
-          });
+          refreshRunGapTree(input.runId);
         } else if (res.error) {
           setRunError(input.runId, res.error);
         }
@@ -1157,13 +1166,7 @@ export const createDeepInquirySlice: StateCreator<SliceHost, [], [], DeepInquiry
           set((state) => {
             const patch: Partial<DeepInquirySlice> = {};
             if (res.detail) {
-              patch.diDetailByRunId = { ...state.diDetailByRunId, [input.runId]: res.detail };
-              if (state.diCurrentRunId === input.runId) patch.diCurrentDetail = res.detail;
-              if (res.detail.run) {
-                patch.diRuns = state.diRuns.map((r) =>
-                  r.runId === res.detail!.run!.runId ? res.detail!.run! : r,
-                );
-              }
+              Object.assign(patch, applyRunDetailPatch(state, input.runId, res.detail, false));
             } else if (res.consultation) {
               const target =
                 state.diDetailByRunId[input.runId] ??
@@ -1191,12 +1194,7 @@ export const createDeepInquirySlice: StateCreator<SliceHost, [], [], DeepInquiry
             return patch;
           });
           const isActive = get().diCurrentRunId === input.runId;
-          if (!res.livingGapTree) {
-            void get().diLoadLivingGapTree(input.runId, {
-              includeCoverageAudit: isActive,
-              focusOnly: !isActive,
-            });
-          }
+          if (!res.livingGapTree) refreshRunGapTree(input.runId);
           if (!res.detail && isActive) {
             void get().diRefreshCurrentRun();
           }
@@ -1224,14 +1222,7 @@ export const createDeepInquirySlice: StateCreator<SliceHost, [], [], DeepInquiry
             const nextTree = nextDetail.livingGapTree ?? null;
             const nextAudit = nextDetail.coverageAudit ?? null;
             set((state) => ({
-              diDetailByRunId: { ...state.diDetailByRunId, [input.runId]: nextDetail },
-              diDetailErrorByRunId: dropRecordKey(state.diDetailErrorByRunId, input.runId),
-              ...(state.diCurrentRunId === input.runId
-                ? { diCurrentDetail: nextDetail, diDetailError: null }
-                : {}),
-              diRuns: nextDetail.run
-                ? state.diRuns.map((r) => (r.runId === nextDetail.run!.runId ? nextDetail.run! : r))
-                : state.diRuns,
+              ...applyRunDetailPatch(state, input.runId, nextDetail, true),
               ...(nextTree
                 ? {
                     diLivingGapTreeByRunId: {

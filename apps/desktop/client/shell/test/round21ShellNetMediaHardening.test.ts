@@ -715,95 +715,100 @@ describe('Round 21 — Shell dual-track media/image & network stream hardening',
   // ── 3. [Macro P2-1] searchAcquireTools.ts: await SSRF + strictRedirect + sandbox/writable/withProjectLock ──
 
   it('[Macro P2-1] webFetchCleanForInquiry awaits protocol guard & blocks 302-to-non-http/opaque redirects; acquireSourceToMaterials enforces sandbox, writable path & withProjectLock', async () => {
-    // 1. Direct non-http(s) URL blocked BEFORE hitting session.fetch
-    const blockedSchemeRes = await webFetchCleanForInquiry({ url: 'file:///etc/passwd' });
-    expect(blockedSchemeRes.ok).toBe(false);
-    expect(mockSessionFetch).not.toHaveBeenCalled();
+    vi.stubEnv('CLOSURE_ALLOW_LIVE_NET_IN_TESTS', '1');
+    try {
+      // 1. Direct non-http(s) URL blocked BEFORE hitting session.fetch
+      const blockedSchemeRes = await webFetchCleanForInquiry({ url: 'file:///etc/passwd' });
+      expect(blockedSchemeRes.ok).toBe(false);
+      expect(mockSessionFetch).not.toHaveBeenCalled();
 
-    // 2. Public URL returning opaque/status-0 redirect is rejected under strictRedirect: true (no fallback to redirect: 'follow')
-    mockSessionFetch.mockResolvedValueOnce({
-      status: 0,
-      ok: false,
-      type: 'opaqueredirect',
-      headers: new Headers(),
-      body: null,
-    } as unknown as Response);
-    const opaqueRes = await webFetchCleanForInquiry({ url: 'https://93.184.216.34/start' });
-    expect(opaqueRes.ok).toBe(false);
-    expect(mockSessionFetch).toHaveBeenCalledTimes(1);
-    expect(mockSessionFetch.mock.calls[0]?.[1]).toMatchObject({ redirect: 'manual' });
+      // 2. Public URL returning opaque/status-0 redirect is rejected under strictRedirect: true (no fallback to redirect: 'follow')
+      mockSessionFetch.mockResolvedValueOnce({
+        status: 0,
+        ok: false,
+        type: 'opaqueredirect',
+        headers: new Headers(),
+        body: null,
+      } as unknown as Response);
+      const opaqueRes = await webFetchCleanForInquiry({ url: 'https://93.184.216.34/start' });
+      expect(opaqueRes.ok).toBe(false);
+      expect(mockSessionFetch).toHaveBeenCalledTimes(1);
+      expect(mockSessionFetch.mock.calls[0]?.[1]).toMatchObject({ redirect: 'manual' });
 
-    // 3. Public URL redirecting 302 -> non-http(s) file:// is rejected by netFetch per-hop protocol guard
-    mockSessionFetch.mockReset();
-    mockSessionFetch.mockResolvedValueOnce(
-      new Response(null, { status: 302, headers: { location: 'file:///etc/passwd' } }),
-    );
-    const redirectRes = await webFetchCleanForInquiry({ url: 'https://93.184.216.34/hop1' });
-    expect(redirectRes.ok).toBe(false);
-    expect(mockSessionFetch).toHaveBeenCalledTimes(1);
+      // 3. Public URL redirecting 302 -> non-http(s) file:// is rejected by netFetch per-hop protocol guard
+      mockSessionFetch.mockReset();
+      mockSessionFetch.mockResolvedValueOnce(
+        new Response(null, { status: 302, headers: { location: 'file:///etc/passwd' } }),
+      );
+      const redirectRes = await webFetchCleanForInquiry({ url: 'https://93.184.216.34/hop1' });
+      expect(redirectRes.ok).toBe(false);
+      expect(mockSessionFetch).toHaveBeenCalledTimes(1);
 
-    // 4. acquireSourceToMaterials rejects 00000 showcase sandbox BEFORE creating directories
-    const sandboxRoot = path.join(makeDir('r21-sb-'), SHOWCASE_SANDBOX_SUBDIR);
-    mkdirSync(sandboxRoot, { recursive: true });
-    allowWritable(sandboxRoot);
-    await expect(
-      acquireSourceToMaterials({
-        projectPath: sandboxRoot,
-        title: 'sandbox-doc',
-        markdownContent: '# should not write',
-      }),
-    ).rejects.toBeInstanceOf(ShowcaseSandboxReadonlyError);
-    expect(existsSync(path.join(sandboxRoot, 'materials', 'acquired'))).toBe(false);
+      // 4. acquireSourceToMaterials rejects 00000 showcase sandbox BEFORE creating directories
+      const sandboxRoot = path.join(makeDir('r21-sb-'), SHOWCASE_SANDBOX_SUBDIR);
+      mkdirSync(sandboxRoot, { recursive: true });
+      allowWritable(sandboxRoot);
+      await expect(
+        acquireSourceToMaterials({
+          projectPath: sandboxRoot,
+          title: 'sandbox-doc',
+          markdownContent: '# should not write',
+        }),
+      ).rejects.toBeInstanceOf(ShowcaseSandboxReadonlyError);
+      expect(existsSync(path.join(sandboxRoot, 'materials', 'acquired'))).toBe(false);
 
-    // 5. acquireSourceToMaterials rejects readonly static root
-    const readonlyRoot = makeDir('r21-ro-');
-    allowReadonly(readonlyRoot);
-    await expect(
-      acquireSourceToMaterials({
-        projectPath: readonlyRoot,
-        title: 'ro-doc',
-        markdownContent: '# should not write',
-      }),
-    ).rejects.toThrow(/Path outside writable scope/);
-    expect(existsSync(path.join(readonlyRoot, 'materials', 'acquired'))).toBe(false);
+      // 5. acquireSourceToMaterials rejects readonly static root
+      const readonlyRoot = makeDir('r21-ro-');
+      allowReadonly(readonlyRoot);
+      await expect(
+        acquireSourceToMaterials({
+          projectPath: readonlyRoot,
+          title: 'ro-doc',
+          markdownContent: '# should not write',
+        }),
+      ).rejects.toThrow(/Path outside writable scope/);
+      expect(existsSync(path.join(readonlyRoot, 'materials', 'acquired'))).toBe(false);
 
-    // 6. acquireSourceToMaterials serializes behind withProjectLock on a valid writable project
-    const validRoot = makeDir('r21-ok-');
-    allowWritable(validRoot);
-    const order: string[] = [];
-    let releaseLock!: () => void;
-    const lockEntered = new Promise<void>((resolve) => {
-      void withProjectLock(validRoot, async () => {
-        order.push('lock-acquired');
-        resolve();
-        await new Promise<void>((r) => {
-          releaseLock = r;
+      // 6. acquireSourceToMaterials serializes behind withProjectLock on a valid writable project
+      const validRoot = makeDir('r21-ok-');
+      allowWritable(validRoot);
+      const order: string[] = [];
+      let releaseLock!: () => void;
+      const lockEntered = new Promise<void>((resolve) => {
+        void withProjectLock(validRoot, async () => {
+          order.push('lock-acquired');
+          resolve();
+          await new Promise<void>((r) => {
+            releaseLock = r;
+          });
+          order.push('lock-released');
         });
-        order.push('lock-released');
       });
-    });
-    await lockEntered;
+      await lockEntered;
 
-    const acquirePromise = acquireSourceToMaterials({
-      projectPath: validRoot,
-      title: 'locked-source',
-      markdownContent: 'Serialized content body.',
-    }).then((res) => {
-      order.push('acquire-done');
-      return res;
-    });
+      const acquirePromise = acquireSourceToMaterials({
+        projectPath: validRoot,
+        title: 'locked-source',
+        markdownContent: 'Serialized content body.',
+      }).then((res) => {
+        order.push('acquire-done');
+        return res;
+      });
 
-    await new Promise((r) => setTimeout(r, 30));
-    expect(existsSync(path.join(validRoot, 'materials', 'acquired', 'locked-source.md'))).toBe(
-      false,
-    );
-    releaseLock();
-    const res = await acquirePromise;
-    expect(res.ok).toBe(true);
-    expect(order).toEqual(['lock-acquired', 'lock-released', 'acquire-done']);
-    expect(
-      readFileSync(path.join(validRoot, 'materials', 'acquired', 'locked-source.md'), 'utf8'),
-    ).toContain('Serialized content body.');
+      await new Promise((r) => setTimeout(r, 30));
+      expect(existsSync(path.join(validRoot, 'materials', 'acquired', 'locked-source.md'))).toBe(
+        false,
+      );
+      releaseLock();
+      const res = await acquirePromise;
+      expect(res.ok).toBe(true);
+      expect(order).toEqual(['lock-acquired', 'lock-released', 'acquire-done']);
+      expect(
+        readFileSync(path.join(validRoot, 'materials', 'acquired', 'locked-source.md'), 'utf8'),
+      ).toContain('Serialized content body.');
+    } finally {
+      vi.unstubAllEnvs();
+    }
   });
 
   // ── 4. [Micro P1-2] ssrfPinnedTransport.ts: protocol-only guard & cross-origin credential strip ──

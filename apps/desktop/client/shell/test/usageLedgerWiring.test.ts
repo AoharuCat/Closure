@@ -214,8 +214,9 @@ describe.skipIf(!sqliteUsable)('usage ledger 装配 + 行级端到端（09-12 us
       { sender: { id: 1, mainFrame, isDestroyed: () => false }, senderFrame: mainFrame },
       imageConfig,
     );
+    const tinyPngB64 = Buffer.from('fake-png').toString('base64');
     globalThis.fetch = vi.fn(async () =>
-      jsonResponse({ data: [{ url: 'https://x/1.png' }, { url: 'https://x/2.png' }] }),
+      jsonResponse({ data: [{ b64_json: tinyPngB64 }, { b64_json: tinyPngB64 }] }),
     );
 
     const res = await handleGenerateImage({

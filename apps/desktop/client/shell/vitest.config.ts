@@ -163,8 +163,19 @@ class CriticalPathSequencer extends BaseSequencer {
 //   （单次 ABI 探针 + 按需懒 GC）。
 // - `vm-fast`：46 份实测 <1.5s 且 100% 兼容 vmThreads 的轻 fs 套件，走 `vmThreads` (`512MiB`) 免 setup。
 // - `unit`：58 份纯内存无直写 fs 与安全表面快单测（`pnpm run test:fast`），走 `vmThreads` (`512MiB`) 免 setup。
+const parsedEnvMaxWorkers = Number.parseInt(process.env.VITEST_MAX_WORKERS ?? '', 10);
+// Cap default worker concurrency on Windows to prevent V8 Commit Charge OOM
+// when running alongside turbo --concurrency=2 (overridable via VITEST_MAX_WORKERS or CLI --maxWorkers).
+const defaultMaxWorkers =
+  Number.isFinite(parsedEnvMaxWorkers) && parsedEnvMaxWorkers > 0
+    ? parsedEnvMaxWorkers
+    : process.platform === 'win32'
+      ? 4
+      : undefined;
+
 export default defineConfig({
   test: {
+    ...(defaultMaxWorkers !== undefined ? { maxWorkers: defaultMaxWorkers } : {}),
     testTimeout: 30_000,
     hookTimeout: 30_000,
     // 2026-10-20 vitest 5 迁移：vitest 5 把 clearMocks 默认值从 false 翻成 true——

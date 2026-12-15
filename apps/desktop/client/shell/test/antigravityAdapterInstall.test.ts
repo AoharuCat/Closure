@@ -41,7 +41,10 @@ it('installs qualified ACP with the production registry and preserves its prepar
   // Repeated IPC registration must preserve the router and its prepared owner.
   installAntigravityCliAdapter(deps);
   expect(getCliProviderAdapter('antigravity-cli')).toBe(installed);
-  expect(createAcp).toHaveBeenCalledExactlyOnceWith({ registry });
+  expect(createAcp).toHaveBeenCalledExactlyOnceWith({
+    registry,
+    resolveEphemeralAgentOverlay: expect.any(Function),
+  });
   const selection = {
     protocol: 'antigravity-cli' as const,
     executable: 'C:/synthetic-not-executed.exe',

@@ -1074,17 +1074,17 @@ export function createGatewayModels(options: GatewayModelsOptions = {}): Gateway
       catalog.set(providerId, entries);
     }
     const previous = savedSpecs.get(savedSpecsKey(providerId, spec.modelId));
+    const hasExplicitLimits = spec.contextWindow !== undefined || spec.maxTokens !== undefined;
     const resetConfiguredLimits =
-      spec.configuredLimits === true && previous?.configuredLimits === true;
+      spec.configuredLimits === true && (previous?.configuredLimits === true || hasExplicitLimits);
     const next = {
       ...previous,
       ...spec,
-      configuredLimits:
-        spec.contextWindow !== undefined || spec.maxTokens !== undefined
-          ? spec.configuredLimits
-          : resetConfiguredLimits
-            ? true
-            : previous?.configuredLimits,
+      configuredLimits: hasExplicitLimits
+        ? spec.configuredLimits
+        : resetConfiguredLimits
+          ? true
+          : previous?.configuredLimits,
       contextWindow:
         spec.contextWindow ?? (resetConfiguredLimits ? undefined : previous?.contextWindow),
       maxTokens: spec.maxTokens ?? (resetConfiguredLimits ? undefined : previous?.maxTokens),

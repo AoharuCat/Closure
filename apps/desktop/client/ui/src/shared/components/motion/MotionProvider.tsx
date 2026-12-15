@@ -1,9 +1,32 @@
 import { MotionBehaviourProvider } from '@fluentui/react-motion';
-import { LazyMotion, MotionConfig } from 'motion/react';
-import type { ReactNode } from 'react';
+import { LazyMotion, MotionConfig, type FeatureBundle } from 'motion/react';
+import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
 import { useReducedMotion } from './reducedMotion';
 
-const loadMotionFeatures = () => import('./motionFeatures').then((mod) => mod.default);
+let cachedMotionFeatures: FeatureBundle | null = null;
+let inflightMotionFeatures: Promise<FeatureBundle> | null = null;
+
+const loadMotionFeatures = (): Promise<FeatureBundle> => {
+  if (cachedMotionFeatures) return Promise.resolve(cachedMotionFeatures);
+  if (!inflightMotionFeatures) {
+    inflightMotionFeatures = import('./motionFeatures')
+      .then((mod) => {
+        cachedMotionFeatures = mod.default;
+        return mod.default;
+      })
+      .catch((err) => {
+        inflightMotionFeatures = null;
+        throw err;
+      });
+  }
+  return inflightMotionFeatures;
+};
+
+const MotionFeaturesReadyContext = createContext(false);
+
+export function useMotionFeaturesReady(): boolean {
+  return useContext(MotionFeaturesReadyContext);
+}
 
 export interface MotionProviderProps {
   children: ReactNode;
@@ -20,14 +43,29 @@ function StandaloneMotionProvider({ children }: { children: ReactNode }) {
 }
 
 function MotionProviderInner({ reduced, children }: { reduced: boolean; children: ReactNode }) {
+  const [features, setFeatures] = useState<FeatureBundle | null>(() => cachedMotionFeatures);
+  useEffect(() => {
+    if (features) return;
+    let cancelled = false;
+    void loadMotionFeatures()
+      .then((loaded) => {
+        if (!cancelled) setFeatures(loaded);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [features]);
   return (
-    <MotionBehaviourProvider value={reduced ? 'skip' : 'default'}>
-      <MotionConfig reducedMotion={reduced ? 'always' : 'user'}>
-        <LazyMotion features={loadMotionFeatures} strict>
-          {children}
-        </LazyMotion>
-      </MotionConfig>
-    </MotionBehaviourProvider>
+    <MotionFeaturesReadyContext.Provider value={features !== null}>
+      <MotionBehaviourProvider value={reduced ? 'skip' : 'default'}>
+        <MotionConfig reducedMotion={reduced ? 'always' : 'user'}>
+          <LazyMotion features={features ?? cachedMotionFeatures ?? loadMotionFeatures} strict>
+            {children}
+          </LazyMotion>
+        </MotionConfig>
+      </MotionBehaviourProvider>
+    </MotionFeaturesReadyContext.Provider>
   );
 }
 

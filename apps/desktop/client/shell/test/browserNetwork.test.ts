@@ -93,10 +93,10 @@ describe('browser -> real netFetch -> dedicated research session', () => {
 
   it('guards the browser next redirect request before any sensitive fetch', async () => {
     fetch.mockResolvedValueOnce(
-      new Response(null, { status: 302, headers: { location: 'http://127.0.0.1/secret' } }),
+      new Response(null, { status: 302, headers: { location: 'file:///C:/secret' } }),
     );
     const first = routeFor('https://public.example/redirect'),
-      next = routeFor('http://127.0.0.1/secret');
+      next = routeFor('file:///C:/secret');
     const config = options();
     await fulfillResearchRoute(first.route, config);
     await fulfillResearchRoute(next.route, config);
@@ -160,22 +160,23 @@ describe('browser -> real netFetch -> dedicated research session', () => {
 
   it('deadline covers late DNS guard, header wait and the complete body', async () => {
     vi.useFakeTimers();
-    let resolveLookup!: (value: { address: string; family: number }[]) => void;
-    lookup.mockImplementation(
-      () =>
-        new Promise((resolve) => {
-          resolveLookup = resolve;
-        }),
-    );
+    let resolveGuard!: () => void;
+    const slowGuard: BrowserNetworkOptions['guard'] = () =>
+      new Promise<void>((resolve) => {
+        resolveGuard = resolve;
+      });
     const route = routeFor('https://public.example/late');
-    const pending = fulfillResearchRoute(route.route, { ...options(), requestTimeoutMs: 20 });
+    const pending = fulfillResearchRoute(route.route, {
+      ...options(),
+      requestTimeoutMs: 20,
+      guard: slowGuard,
+    });
     await vi.advanceTimersByTimeAsync(25);
     await pending;
-    resolveLookup([{ address: '93.184.216.34', family: 4 }]);
+    resolveGuard();
     await vi.advanceTimersByTimeAsync(1);
     expect(fetch).not.toHaveBeenCalled();
     expect(route.fulfill).not.toHaveBeenCalled();
-    lookup.mockResolvedValue([{ address: '93.184.216.34', family: 4 }]);
     const cancelled = vi.fn();
     fetch.mockResolvedValue(new Response(new ReadableStream({ cancel: cancelled })));
     const stalled = routeFor('https://public.example/body');

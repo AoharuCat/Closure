@@ -645,6 +645,7 @@ describe('atlas accepted-event story evolution and cold recovery', () => {
     mount();
     await recovery('unknown');
     expect(screen.queryByRole('button', { name: s.abandon })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: m.files.title }));
     expect(screen.getByRole('button', { name: m.files.openArchive })).toBeDisabled();
     expect(screen.getByRole('button', { name: m.undo })).toBeDisabled();
 
@@ -661,6 +662,7 @@ describe('atlas accepted-event story evolution and cold recovery', () => {
     const bad = bridge(),
       badView = mount();
     await screen.findByText(s.storageError);
+    fireEvent.click(screen.getByRole('button', { name: m.files.title }));
     expect(screen.getByRole('button', { name: m.files.openArchive })).toBeDisabled();
     expect(screen.queryByRole('button', { name: m.reconcileOutcome })).toBeNull();
     expect(bad.writes).toEqual([]);

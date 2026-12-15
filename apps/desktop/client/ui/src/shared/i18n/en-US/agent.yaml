@@ -312,7 +312,7 @@ agent:
   uploadStateUploading: "Uploading…"
   uploadStateParsing: "Parsing…"
   uploadStateError: "Parsing failed — remove it and retry, or use a supported format (TXT / MD / DOCX / PDF)."
-  uploadStateErrorScanned: "Scanned PDF cannot be parsed — configure a doc-parser endpoint (MinerU / docling, OCR-capable) in Settings ▸ Research & Vision, or give page screenshots to a vision model; the original is kept in inbox/."
+  uploadStateErrorScanned: "Scanned PDF could not be extracted — download local MinerU or configure Self-hosted / Cloud MinerU in Settings → Research, or send page screenshots to a vision model; the original file stays in inbox/."
   # CR-018: importFiles rejection copy in three tiers (toast + chip tooltip share the tier
   # wording domain; bare name = extension rejection fallback, reason-suffixed forms are the
   # settled shell-side markers in projectFileIpc).
@@ -1040,6 +1040,7 @@ agent:
     reason_http5xx: "model service temporarily unavailable"
     reason_http408: "request timed out"
     reason_silentStreamDrop: "response stream dropped"
+    reason_streamIdleTimeout: "model output stalled mid-stream"
     reason_networkTimeout: "network connection timed out"
     reason_networkError: "network connection fluctuated"
     reason_transientError: "temporary connection fluctuation"
@@ -1052,6 +1053,7 @@ agent:
     terminal_http5xx: "The model service remained unavailable after automatic retries. Try again shortly or switch to a backup model."
     terminal_http408: "The model request kept timing out after automatic retries. Try again shortly or check your network."
     terminal_silentStreamDrop: "The response stream dropped repeatedly even after automatic retries. Try again shortly or switch models."
+    terminal_streamIdleTimeout: "The model stopped responding mid-output, so this generation was halted automatically. Please click Retry."
     terminal_networkTimeout: "Network connection timed out repeatedly. Please check your network or proxy settings and try again."
     terminal_networkError: "Network connection failed. Please check your network, proxy, or endpoint availability."
     terminal_transientError: "A temporary model error persisted after automatic retries. Please try again shortly or switch models."

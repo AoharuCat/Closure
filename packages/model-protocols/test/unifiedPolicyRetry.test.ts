@@ -412,4 +412,69 @@ describe('Unified 7-step escalating transient retry policy', () => {
       kind: 'other',
     });
   });
+
+  it('retries stream-idle-timeout with reasonCode stream-idle-timeout when retryable, forbids retry when retryable=false, and treats cli-acp-not-found as retryable + fallback-eligible', async () => {
+    const retryableIdle = Object.assign(
+      new Error('cli-acp-stream-idle-timeout:post-text:120000ms'),
+      {
+        name: 'AntigravityAcpStreamIdleTimeoutError',
+        code: 'cli-acp-stream-idle-timeout',
+        retryable: true,
+      },
+    );
+    const nonRetryableIdle = Object.assign(
+      new Error('cli-acp-stream-idle-timeout:post-text:120000ms'),
+      {
+        name: 'AntigravityAcpStreamIdleTimeoutError',
+        code: 'cli-acp-stream-idle-timeout',
+        retryable: false,
+      },
+    );
+    expect(isPolicyRetryableError(retryableIdle)).toBe(true);
+    expect(isPolicyRetryableError(nonRetryableIdle)).toBe(false);
+    expect(classifyModelRetryReasonCode(retryableIdle)).toBe('stream-idle-timeout');
+    expect(classifyModelTerminalErrorCode(nonRetryableIdle)).toBe('stream-idle-timeout');
+
+    const reasons: string[] = [];
+    let attempts = 0;
+    const recovered = await withPolicyRetry(
+      async () => {
+        attempts += 1;
+        if (attempts === 1) throw retryableIdle;
+        return 'ok';
+      },
+      {
+        ...DEFAULT_TRANSIENT_IDEMPOTENT_RETRY_POLICY,
+        sleep: async () => {},
+        onRetry(info) {
+          reasons.push(info.reasonCode);
+        },
+      },
+    );
+    expect(recovered).toBe('ok');
+    expect(attempts).toBe(2);
+    expect(reasons).toEqual(['stream-idle-timeout']);
+
+    let postToolAttempts = 0;
+    await expect(
+      withPolicyRetry(
+        async () => {
+          postToolAttempts += 1;
+          throw nonRetryableIdle;
+        },
+        { ...DEFAULT_TRANSIENT_IDEMPOTENT_RETRY_POLICY, sleep: async () => {} },
+      ),
+    ).rejects.toBe(nonRetryableIdle);
+    expect(postToolAttempts).toBe(1);
+
+    const notFoundErr = Object.assign(new Error('cli-acp-not-found'), {
+      code: 'cli-acp-not-found',
+      retryable: true,
+    });
+    expect(isPolicyRetryableError(notFoundErr)).toBe(true);
+    expect(classifyGenerationFailure(notFoundErr)).toMatchObject({
+      eligible: true,
+      kind: 'server',
+    });
+  });
 });

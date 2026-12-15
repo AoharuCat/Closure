@@ -693,7 +693,7 @@ function WorkspaceContent() {
                     {activeSidebarPanel === 'timeline' ? (
                       <TimelinePanel />
                     ) : activeSidebarPanel === 'world' ? (
-                      <WorldStatePanel />
+                      <WorldStatePanel docked={sidebarDocked} />
                     ) : activeSidebarPanel === 'search' ? (
                       <SearchPanel />
                     ) : (

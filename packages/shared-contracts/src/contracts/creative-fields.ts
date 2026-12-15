@@ -4922,23 +4922,52 @@ export function checkLockedCardMutation(
   options?: CheckLockedCardMutationOptions | CardSchemaSpec | null,
 ): LockedCardMutationCheckResult {
   const { id: _id, type: _type, aiSupplement: _aiSup, ...cleanPatch } = patch;
+  if (actor !== 'author_ui') delete cleanPatch.legacyFields;
   const candidatePaths = collectPatchLeafPaths(cleanPatch);
   const cardSchema = resolveCardSchemaFromArg(options);
 
+  const allowResult = (
+    extra: Partial<LockedCardMutationCheckResult> & {
+      allowedPaths: string[];
+      sanitizedPatch: Record<string, unknown>;
+    },
+  ): LockedCardMutationCheckResult => ({
+    allowed: true,
+    blocked: false,
+    cardId: existingCard.id,
+    cardName: existingCard.name,
+    blockedPaths: [],
+    strippedPaths: [],
+    ...extra,
+  });
+  const blockResult = (
+    lockScope: AssetCardLockScope,
+    blockedPaths: string[],
+    reason: string,
+    extra?: Partial<LockedCardMutationCheckResult>,
+  ): LockedCardMutationCheckResult => ({
+    allowed: false,
+    blocked: true,
+    code: 'LOCKED_CARD_PROTECTED',
+    cardId: existingCard.id,
+    cardName: existingCard.name,
+    lockScope,
+    blockedPaths,
+    strippedPaths: [],
+    allowedPaths: [],
+    sanitizedPatch: {},
+    reason,
+    ...extra,
+  });
+
   if (actor === 'author_ui') {
-    return {
-      allowed: true,
-      blocked: false,
-      cardId: existingCard.id,
-      cardName: existingCard.name,
+    return allowResult({
       ...(isAssetCardLocked(existingCard)
         ? { lockScope: resolveAssetCardLockScope(existingCard) }
         : {}),
-      blockedPaths: [],
-      strippedPaths: [],
       allowedPaths: candidatePaths,
       sanitizedPatch: cleanPatch,
-    };
+    });
   }
 
   if (!isAssetCardLocked(existingCard)) {
@@ -4952,61 +4981,38 @@ export function checkLockedCardMutation(
           (p) => !matchesProtectedPrefix(p, alwaysProtected),
         );
         if (actor === 'story_sync' && allowedAlways.length > 0) {
-          return {
-            allowed: true,
-            blocked: false,
-            cardId: existingCard.id,
-            cardName: existingCard.name,
+          return allowResult({
             lockScope: 'full_card',
             blockedPaths: blockedAlways,
             strippedPaths: blockedAlways,
             allowedPaths: allowedAlways,
             sanitizedPatch: buildSanitizedAllowedPatch(existingCard, cleanPatch, allowedAlways),
-          };
+          });
         }
-        return {
-          allowed: false,
-          blocked: true,
-          code: 'LOCKED_CARD_PROTECTED',
-          cardId: existingCard.id,
-          cardName: existingCard.name,
-          lockScope: 'full_card',
-          blockedPaths: blockedAlways,
-          strippedPaths: actor === 'story_sync' ? blockedAlways : [],
-          allowedPaths: allowedAlways,
-          sanitizedPatch: {},
-          reason: `卡片「${existingCard.name}」（${existingCard.id}）含冻结自定义字段：${blockedAlways.join(', ')}。`,
-        };
+        return blockResult(
+          'full_card',
+          blockedAlways,
+          `卡片「${existingCard.name}」（${existingCard.id}）含冻结自定义字段：${blockedAlways.join(', ')}。`,
+          {
+            strippedPaths: actor === 'story_sync' ? blockedAlways : [],
+            allowedPaths: allowedAlways,
+          },
+        );
       }
     }
-    return {
-      allowed: true,
-      blocked: false,
-      cardId: existingCard.id,
-      cardName: existingCard.name,
-      blockedPaths: [],
-      strippedPaths: [],
+    return allowResult({
       allowedPaths: candidatePaths,
       sanitizedPatch: buildSanitizedAllowedPatch(existingCard, cleanPatch, candidatePaths),
-    };
+    });
   }
 
   const lockScope = resolveAssetCardLockScope(existingCard);
   if (lockScope === 'full_card') {
-    const blockedPaths = candidatePaths.length > 0 ? candidatePaths : ['<full_card>'];
-    return {
-      allowed: false,
-      blocked: true,
-      code: 'LOCKED_CARD_PROTECTED',
-      cardId: existingCard.id,
-      cardName: existingCard.name,
-      lockScope: 'full_card',
-      blockedPaths,
-      strippedPaths: [],
-      allowedPaths: [],
-      sanitizedPatch: {},
-      reason: `卡片「${existingCard.name}」（${existingCard.id}）已设为整卡冻结（full_card），拒绝 AI 修改。`,
-    };
+    return blockResult(
+      'full_card',
+      candidatePaths.length > 0 ? candidatePaths : ['<full_card>'],
+      `卡片「${existingCard.name}」（${existingCard.id}）已设为整卡冻结（full_card），拒绝 AI 修改。`,
+    );
   }
 
   const staticPrefixes = PROTECTED_CORE_FIELD_PREFIXES[existingCard.type] ?? ['name'];
@@ -5017,62 +5023,36 @@ export function checkLockedCardMutation(
   const allowedPaths = candidatePaths.filter((p) => !matchesProtectedPrefix(p, prefixes));
 
   if (blockedPaths.length === 0) {
-    return {
-      allowed: true,
-      blocked: false,
-      cardId: existingCard.id,
-      cardName: existingCard.name,
+    return allowResult({
       lockScope: 'core_identity',
-      blockedPaths: [],
-      strippedPaths: [],
       allowedPaths,
       sanitizedPatch: buildSanitizedAllowedPatch(existingCard, cleanPatch, allowedPaths),
-    };
+    });
   }
 
   if (actor === 'story_sync') {
     if (allowedPaths.length === 0) {
-      return {
-        allowed: false,
-        blocked: true,
-        code: 'LOCKED_CARD_PROTECTED',
-        cardId: existingCard.id,
-        cardName: existingCard.name,
-        lockScope: 'core_identity',
+      return blockResult(
+        'core_identity',
         blockedPaths,
-        strippedPaths: blockedPaths,
-        allowedPaths: [],
-        sanitizedPatch: {},
-        reason: `卡片「${existingCard.name}」（${existingCard.id}）已锁定核心人设（core_identity），本次同步仅含受保护字段（${blockedPaths.join(', ')}），已跳过。`,
-      };
+        `卡片「${existingCard.name}」（${existingCard.id}）已锁定核心人设（core_identity），本次同步仅含受保护字段（${blockedPaths.join(', ')}），已跳过。`,
+        { strippedPaths: blockedPaths },
+      );
     }
-    const sanitizedPatch = buildSanitizedAllowedPatch(existingCard, cleanPatch, allowedPaths);
-    return {
-      allowed: true,
-      blocked: false,
-      cardId: existingCard.id,
-      cardName: existingCard.name,
+    return allowResult({
       lockScope: 'core_identity',
       blockedPaths,
       strippedPaths: blockedPaths,
       allowedPaths,
-      sanitizedPatch,
-    };
+      sanitizedPatch: buildSanitizedAllowedPatch(existingCard, cleanPatch, allowedPaths),
+    });
   }
 
-  return {
-    allowed: false,
-    blocked: true,
-    code: 'LOCKED_CARD_PROTECTED',
-    cardId: existingCard.id,
-    cardName: existingCard.name,
-    lockScope: 'core_identity',
+  return blockResult(
+    'core_identity',
     blockedPaths,
-    strippedPaths: [],
-    allowedPaths,
-    sanitizedPatch: {},
-    reason: `卡片「${existingCard.name}」（${existingCard.id}）已锁定核心设定（core_identity），禁止 AI 修改受保护字段：${blockedPaths.join(', ')}。`,
-  };
+    `卡片「${existingCard.name}」（${existingCard.id}）已锁定核心设定（core_identity），禁止 AI 修改受保护字段：${blockedPaths.join(', ')}。`,
+  );
 }
 
 export interface ApplyAssetCardActionsOptions {
@@ -5102,11 +5082,40 @@ export interface StrippedAssetCardMutation {
   appliedPaths: string[];
 }
 
+export interface IgnoredAssetCardUnknownFields {
+  cardId: string;
+  cardName: string;
+  ignoredPaths: string[];
+}
+
 export interface ApplyAssetCardActionsGuardResult {
   cards: AssetCard[];
   blocked: BlockedAssetCardMutation[];
   stripped: StrippedAssetCardMutation[];
   hasBlocked: boolean;
+  ignoredUnknownFields?: IgnoredAssetCardUnknownFields[];
+}
+
+/** Collect non-schema paths stripped by Zod (excluding `legacyFields` and `undefined` values). */
+export function collectAssetCardStrippedFields(
+  raw: unknown,
+  parsed: unknown,
+  prefix = '',
+): string[] {
+  if (Array.isArray(raw) && Array.isArray(parsed)) {
+    return raw.flatMap((v, i) =>
+      collectAssetCardStrippedFields(v, parsed[i], prefix ? `${prefix}[${i}]` : `[${i}]`),
+    );
+  }
+  if (!isPlainRecord(raw) || !isPlainRecord(parsed)) return [];
+  const out: string[] = [];
+  for (const [key, value] of Object.entries(raw)) {
+    if (key === 'legacyFields' || value === undefined) continue;
+    const next = prefix ? `${prefix}.${key}` : key;
+    if (key in parsed) out.push(...collectAssetCardStrippedFields(value, parsed[key], next));
+    else out.push(next);
+  }
+  return out;
 }
 
 function buildFieldUpdateAiSupplement(
@@ -5117,7 +5126,12 @@ function buildFieldUpdateAiSupplement(
   timestamp: string,
 ): AssetCardAiSupplement {
   const prevSup = existingCard.aiSupplement;
-  // 若该卡本身就是尚未转正的 AI 新建卡，继续保持 kind = 'new_card'，仅刷新来源时间戳。
+  const carryPending = Boolean(prevSup?.pendingReview && prevSup.kind === 'field_update');
+  const chapterRef =
+    options.sourceChapterRef ?? (carryPending ? prevSup?.sourceChapterRef : undefined);
+  const chapterDisplay =
+    options.sourceChapterDisplayNumber ??
+    (carryPending ? prevSup?.sourceChapterDisplayNumber : undefined);
   if (prevSup?.pendingReview && prevSup.kind === 'new_card') {
     return {
       ...prevSup,
@@ -5134,39 +5148,25 @@ function buildFieldUpdateAiSupplement(
     };
   }
 
-  const carryPending = Boolean(prevSup?.pendingReview && prevSup.kind === 'field_update');
   const alreadyTracked = new Set<string>(carryPending ? (prevSup?.updatedPaths ?? []) : []);
   const previousSnapshot: Record<string, unknown> =
     carryPending && isPlainRecord(prevSup?.previousSnapshot)
       ? structuredClone(prevSup!.previousSnapshot!)
       : {};
   const mergedPaths = carryPending ? [...(prevSup?.updatedPaths ?? [])] : [];
-
   for (const path of appliedPaths) {
-    if (!alreadyTracked.has(path)) {
-      alreadyTracked.add(path);
-      mergedPaths.push(path);
-      const oldVal = getValueAtDotPath(existingCard, path);
-      if (oldVal !== undefined) {
-        previousSnapshot[path] = structuredClone(oldVal);
-      }
-    }
+    if (alreadyTracked.has(path)) continue;
+    alreadyTracked.add(path);
+    mergedPaths.push(path);
+    const oldVal = getValueAtDotPath(existingCard, path);
+    if (oldVal !== undefined) previousSnapshot[path] = structuredClone(oldVal);
   }
-
   return {
     pendingReview: true,
     kind: 'field_update',
     source,
-    ...(options.sourceChapterRef !== undefined
-      ? { sourceChapterRef: options.sourceChapterRef }
-      : carryPending && prevSup?.sourceChapterRef !== undefined
-        ? { sourceChapterRef: prevSup.sourceChapterRef }
-        : {}),
-    ...(options.sourceChapterDisplayNumber !== undefined
-      ? { sourceChapterDisplayNumber: options.sourceChapterDisplayNumber }
-      : carryPending && prevSup?.sourceChapterDisplayNumber !== undefined
-        ? { sourceChapterDisplayNumber: prevSup.sourceChapterDisplayNumber }
-        : {}),
+    ...(chapterRef !== undefined ? { sourceChapterRef: chapterRef } : {}),
+    ...(chapterDisplay !== undefined ? { sourceChapterDisplayNumber: chapterDisplay } : {}),
     updatedPaths: mergedPaths,
     previousSnapshot,
     updatedAt: timestamp,
@@ -5216,32 +5216,61 @@ export function applyAssetCardActionsWithGuard(
   let cards = [...current];
   const blocked: BlockedAssetCardMutation[] = [];
   const stripped: StrippedAssetCardMutation[] = [];
+  const ignoredUnknownFields: IgnoredAssetCardUnknownFields[] = [];
+  const pushBlocked = (
+    op: AssetCardAction['op'],
+    card: AssetCard,
+    lockScope: AssetCardLockScope,
+    blockedPaths: string[],
+    reason: string,
+  ) =>
+    blocked.push({
+      blocked: true,
+      code: 'LOCKED_CARD_PROTECTED',
+      op,
+      cardId: card.id,
+      cardName: card.name,
+      lockScope,
+      blockedPaths,
+      reason,
+    });
+  const pushIgnored = (cardId: string, cardName: string, ignoredPaths: string[]) => {
+    if (ignoredPaths.length > 0) ignoredUnknownFields.push({ cardId, cardName, ignoredPaths });
+  };
+  const makeAiStamp = (source: AssetCardAiSupplementSource): AssetCardAiSupplement => ({
+    pendingReview: true,
+    kind: 'new_card',
+    source,
+    ...(options.sourceChapterRef !== undefined
+      ? { sourceChapterRef: options.sourceChapterRef }
+      : {}),
+    ...(options.sourceChapterDisplayNumber !== undefined
+      ? { sourceChapterDisplayNumber: options.sourceChapterDisplayNumber }
+      : {}),
+    updatedAt: timestamp,
+  });
 
   for (const action of actions) {
     switch (action.op) {
       case 'add_card': {
         const idx = cards.findIndex((c) => c.id === action.card.id);
-        if (idx === -1) {
-          if (actor === 'agent_tool' || actor === 'story_sync') {
-            const stamped: AssetCard = {
-              ...action.card,
-              aiSupplement: {
-                pendingReview: true,
-                kind: 'new_card',
-                source: actor,
-                ...(options.sourceChapterRef !== undefined
-                  ? { sourceChapterRef: options.sourceChapterRef }
-                  : {}),
-                ...(options.sourceChapterDisplayNumber !== undefined
-                  ? { sourceChapterDisplayNumber: options.sourceChapterDisplayNumber }
-                  : {}),
-                updatedAt: timestamp,
-              },
-            };
-            cards.push(stamped);
-          } else {
-            cards.push(action.card);
-          }
+        if (idx !== -1) break;
+        if (actor === 'agent_tool' || actor === 'story_sync') {
+          const rawCard = action.card as unknown as Record<string, unknown>;
+          const hadLegacy =
+            Object.hasOwn(rawCard, 'legacyFields') && rawCard.legacyFields !== undefined;
+          const { legacyFields: _lf, ...cardWithoutLegacy } = rawCard;
+          const parsedAdd = assetCardSchema.safeParse(cardWithoutLegacy);
+          const strippedAdd = parsedAdd.success
+            ? collectAssetCardStrippedFields(cardWithoutLegacy, parsedAdd.data)
+            : [];
+          pushIgnored(action.card.id, action.card.name, [
+            ...new Set([...(hadLegacy ? ['legacyFields'] : []), ...strippedAdd]),
+          ]);
+          const baseCard = (parsedAdd.success ? parsedAdd.data : cardWithoutLegacy) as AssetCard;
+          cards.push({ ...baseCard, aiSupplement: makeAiStamp(actor) });
+        } else {
+          cards.push(action.card);
         }
         break;
       }
@@ -5253,16 +5282,13 @@ export function applyAssetCardActionsWithGuard(
           cardSchema: options.cardSchema,
         });
         if (check.blocked) {
-          blocked.push({
-            blocked: true,
-            code: 'LOCKED_CARD_PROTECTED',
-            op: 'update_card',
-            cardId: existing.id,
-            cardName: existing.name,
-            lockScope: check.lockScope ?? resolveAssetCardLockScope(existing),
-            blockedPaths: check.blockedPaths,
-            reason: check.reason ?? '受锁定保护',
-          });
+          pushBlocked(
+            'update_card',
+            existing,
+            check.lockScope ?? resolveAssetCardLockScope(existing),
+            check.blockedPaths,
+            check.reason ?? '受锁定保护',
+          );
           break;
         }
         if (check.strippedPaths.length > 0) {
@@ -5274,50 +5300,67 @@ export function applyAssetCardActionsWithGuard(
             appliedPaths: check.allowedPaths,
           });
         }
+        const patchHadLegacy =
+          Object.hasOwn(action.patch, 'legacyFields') && action.patch.legacyFields !== undefined;
         const { id: _id, type: _type, ...rawCleanPatch } = action.patch;
         const effectivePatch = actor === 'author_ui' ? rawCleanPatch : check.sanitizedPatch;
         if (actor !== 'author_ui' && Object.keys(effectivePatch).length === 0) {
+          if (patchHadLegacy) pushIgnored(existing.id, existing.name, ['legacyFields']);
           break;
         }
         let mergedRaw: Record<string, unknown> = { ...existing, ...effectivePatch };
-        if (actor === 'agent_tool' || actor === 'story_sync') {
-          mergedRaw = {
-            ...mergedRaw,
-            aiSupplement: buildFieldUpdateAiSupplement(
-              existing,
-              check.allowedPaths,
-              actor,
-              options,
-              timestamp,
-            ),
-          };
-        } else if (
-          existing.aiSupplement?.pendingReview &&
-          existing.aiSupplement.kind === 'field_update'
-        ) {
+        if (actor !== 'author_ui') {
+          // Keep existing.legacyFields strictly read-only for AI mutations so extra non-schema
+          // patch keys never trigger authorDomainField's card-legacyFields-readonly guard.
+          if (existing.legacyFields !== undefined) {
+            mergedRaw.legacyFields = structuredClone(existing.legacyFields);
+          } else {
+            delete mergedRaw.legacyFields;
+          }
+          const parsedUpdate = assetCardSchema.safeParse(mergedRaw);
+          const strippedPaths = parsedUpdate.success
+            ? collectAssetCardStrippedFields(mergedRaw, parsedUpdate.data)
+            : [];
+          const ignoredPaths = [
+            ...new Set([...(patchHadLegacy ? ['legacyFields'] : []), ...strippedPaths]),
+          ];
+          pushIgnored(existing.id, existing.name, ignoredPaths);
+          const appliedPaths =
+            ignoredPaths.length > 0
+              ? check.allowedPaths.filter(
+                  (p) =>
+                    !ignoredPaths.some(
+                      (ig) => p === ig || p.startsWith(`${ig}.`) || p.startsWith(`${ig}[`),
+                    ),
+                )
+              : check.allowedPaths;
+          const nextSup =
+            appliedPaths.length > 0
+              ? buildFieldUpdateAiSupplement(existing, appliedPaths, actor, options, timestamp)
+              : existing.aiSupplement;
+          cards[idx] = {
+            ...(parsedUpdate.success ? parsedUpdate.data : mergedRaw),
+            ...(nextSup !== undefined ? { aiSupplement: nextSup } : {}),
+          } as AssetCard;
+          break;
+        }
+        if (existing.aiSupplement?.pendingReview && existing.aiSupplement.kind === 'field_update') {
           const editedSet = new Set(check.allowedPaths);
           const remaining = (existing.aiSupplement.updatedPaths ?? []).filter(
             (p) => !editedSet.has(p),
           );
-          if (remaining.length === 0) {
-            mergedRaw = {
-              ...mergedRaw,
-              aiSupplement: {
-                ...existing.aiSupplement,
-                pendingReview: false,
-                updatedPaths: [],
-                previousSnapshot: undefined,
-              },
-            };
-          } else {
-            mergedRaw = {
-              ...mergedRaw,
-              aiSupplement: {
-                ...existing.aiSupplement,
-                updatedPaths: remaining,
-              },
-            };
-          }
+          mergedRaw = {
+            ...mergedRaw,
+            aiSupplement:
+              remaining.length === 0
+                ? {
+                    ...existing.aiSupplement,
+                    pendingReview: false,
+                    updatedPaths: [],
+                    previousSnapshot: undefined,
+                  }
+                : { ...existing.aiSupplement, updatedPaths: remaining },
+          };
         }
         cards[idx] = preserveTypedLegacyFields(mergedRaw, assetCardSchema) as AssetCard;
         break;
@@ -5328,16 +5371,13 @@ export function applyAssetCardActionsWithGuard(
         const existing = cards[idx];
         if (actor !== 'author_ui' && isAssetCardLocked(existing)) {
           const lockScope = resolveAssetCardLockScope(existing);
-          blocked.push({
-            blocked: true,
-            code: 'LOCKED_CARD_PROTECTED',
-            op: 'remove_card',
-            cardId: existing.id,
-            cardName: existing.name,
+          pushBlocked(
+            'remove_card',
+            existing,
             lockScope,
-            blockedPaths: ['<card_removal>'],
-            reason: `卡片「${existing.name}」（${existing.id}）已加锁（${lockScope}），禁止 AI 删除。`,
-          });
+            ['<card_removal>'],
+            `卡片「${existing.name}」（${existing.id}）已加锁（${lockScope}），禁止 AI 删除。`,
+          );
           break;
         }
         cards = cards.filter((c) => c.id !== action.cardId);
@@ -5348,46 +5388,35 @@ export function applyAssetCardActionsWithGuard(
         if (idx === -1) break;
         const existing = cards[idx];
         if (actor === 'story_sync') {
-          blocked.push({
-            blocked: true,
-            code: 'LOCKED_CARD_PROTECTED',
-            op: 'set_card_lock',
-            cardId: existing.id,
-            cardName: existing.name,
-            lockScope: resolveAssetCardLockScope(existing),
-            blockedPaths: ['locked'],
-            reason: `章节后台同步不允许变更卡片「${existing.name}」的防改锁状态。`,
-          });
+          pushBlocked(
+            'set_card_lock',
+            existing,
+            resolveAssetCardLockScope(existing),
+            ['locked'],
+            `章节后台同步不允许变更卡片「${existing.name}」的防改锁状态。`,
+          );
           break;
         }
-        // P0-03：仅作者 UI（actor === 'author_ui'）允许解锁既有锁定卡或降级整卡锁范围；
-        // 严禁 agent_tool 单批先 set_card_lock(false) 再 update_card/remove_card 击穿锁卡保护。
         if (actor !== 'author_ui' && isAssetCardLocked(existing)) {
           const currentLockScope = resolveAssetCardLockScope(existing);
           if (!action.locked) {
-            blocked.push({
-              blocked: true,
-              code: 'LOCKED_CARD_PROTECTED',
-              op: 'set_card_lock',
-              cardId: existing.id,
-              cardName: existing.name,
-              lockScope: currentLockScope,
-              blockedPaths: ['locked'],
-              reason: `卡片「${existing.name}」（${existing.id}）已加锁（${currentLockScope}），禁止 AI（${actor}）解锁；仅允许作者在界面手动解锁。`,
-            });
+            pushBlocked(
+              'set_card_lock',
+              existing,
+              currentLockScope,
+              ['locked'],
+              `卡片「${existing.name}」（${existing.id}）已加锁（${currentLockScope}），禁止 AI（${actor}）解锁；仅允许作者在界面手动解锁。`,
+            );
             break;
           }
           if (currentLockScope === 'full_card' && action.lockScope === 'core_identity') {
-            blocked.push({
-              blocked: true,
-              code: 'LOCKED_CARD_PROTECTED',
-              op: 'set_card_lock',
-              cardId: existing.id,
-              cardName: existing.name,
-              lockScope: currentLockScope,
-              blockedPaths: ['lockScope'],
-              reason: `卡片「${existing.name}」（${existing.id}）已设为整卡冻结（full_card），禁止 AI（${actor}）降级锁范围；仅允许作者在界面手动调整。`,
-            });
+            pushBlocked(
+              'set_card_lock',
+              existing,
+              currentLockScope,
+              ['lockScope'],
+              `卡片「${existing.name}」（${existing.id}）已设为整卡冻结（full_card），禁止 AI（${actor}）降级锁范围；仅允许作者在界面手动调整。`,
+            );
             break;
           }
         }
@@ -5415,10 +5444,7 @@ export function applyAssetCardActionsWithGuard(
             pendingReview: false,
           };
           delete acceptedSup.previousSnapshot;
-          cards[idx] = {
-            ...existing,
-            aiSupplement: acceptedSup,
-          };
+          cards[idx] = { ...existing, aiSupplement: acceptedSup };
         }
         break;
       }
@@ -5440,29 +5466,23 @@ export function applyAssetCardActionsWithGuard(
           if (isAssetCardLocked(existing)) {
             const lockScope = resolveAssetCardLockScope(existing);
             if (existing.aiSupplement.kind === 'new_card') {
-              blocked.push({
-                blocked: true,
-                code: 'LOCKED_CARD_PROTECTED',
-                op: 'revert_ai_supplement',
-                cardId: existing.id,
-                cardName: existing.name,
+              pushBlocked(
+                'revert_ai_supplement',
+                existing,
                 lockScope,
-                blockedPaths: ['<card_removal>'],
-                reason: `卡片「${existing.name}」（${existing.id}）已被作者加锁保护，禁止 AI（${actor}）撤回删除。`,
-              });
+                ['<card_removal>'],
+                `卡片「${existing.name}」（${existing.id}）已被作者加锁保护，禁止 AI（${actor}）撤回删除。`,
+              );
               break;
             }
             if (lockScope === 'full_card') {
-              blocked.push({
-                blocked: true,
-                code: 'LOCKED_CARD_PROTECTED',
-                op: 'revert_ai_supplement',
-                cardId: existing.id,
-                cardName: existing.name,
-                lockScope: 'full_card',
-                blockedPaths: pathsToRevert.length > 0 ? pathsToRevert : ['<full_card>'],
-                reason: `卡片「${existing.name}」（${existing.id}）已设为整卡冻结（full_card），禁止 AI（${actor}）撤回补充改写卡片。`,
-              });
+              pushBlocked(
+                'revert_ai_supplement',
+                existing,
+                'full_card',
+                pathsToRevert.length > 0 ? pathsToRevert : ['<full_card>'],
+                `卡片「${existing.name}」（${existing.id}）已设为整卡冻结（full_card），禁止 AI（${actor}）撤回补充改写卡片。`,
+              );
               break;
             }
             const staticPrefixes = PROTECTED_CORE_FIELD_PREFIXES[existing.type] ?? ['name'];
@@ -5477,16 +5497,13 @@ export function applyAssetCardActionsWithGuard(
                 : staticPrefixes;
             const blockedPaths = pathsToRevert.filter((p) => matchesProtectedPrefix(p, prefixes));
             if (blockedPaths.length > 0) {
-              blocked.push({
-                blocked: true,
-                code: 'LOCKED_CARD_PROTECTED',
-                op: 'revert_ai_supplement',
-                cardId: existing.id,
-                cardName: existing.name,
-                lockScope: 'core_identity',
+              pushBlocked(
+                'revert_ai_supplement',
+                existing,
+                'core_identity',
                 blockedPaths,
-                reason: `卡片「${existing.name}」（${existing.id}）已锁定核心设定（core_identity），禁止 AI（${actor}）撤回受保护字段：${blockedPaths.join(', ')}。`,
-              });
+                `卡片「${existing.name}」（${existing.id}）已锁定核心设定（core_identity），禁止 AI（${actor}）撤回受保护字段：${blockedPaths.join(', ')}。`,
+              );
               break;
             }
           } else {
@@ -5500,16 +5517,13 @@ export function applyAssetCardActionsWithGuard(
                 matchesProtectedPrefix(p, alwaysProtected),
               );
               if (blockedAlways.length > 0) {
-                blocked.push({
-                  blocked: true,
-                  code: 'LOCKED_CARD_PROTECTED',
-                  op: 'revert_ai_supplement',
-                  cardId: existing.id,
-                  cardName: existing.name,
-                  lockScope: 'full_card',
-                  blockedPaths: blockedAlways,
-                  reason: `卡片「${existing.name}」（${existing.id}）含冻结自定义字段，禁止 AI（${actor}）撤回：${blockedAlways.join(', ')}。`,
-                });
+                pushBlocked(
+                  'revert_ai_supplement',
+                  existing,
+                  'full_card',
+                  blockedAlways,
+                  `卡片「${existing.name}」（${existing.id}）含冻结自定义字段，禁止 AI（${actor}）撤回：${blockedAlways.join(', ')}。`,
+                );
                 break;
               }
             }
@@ -5517,11 +5531,8 @@ export function applyAssetCardActionsWithGuard(
           if (actor === 'story_sync') break;
         }
         const reverted = revertCardAiSupplement(existing);
-        if (reverted.kind === 'remove') {
-          cards = cards.filter((c) => c.id !== action.cardId);
-        } else {
-          cards[idx] = reverted.card;
-        }
+        if (reverted.kind === 'remove') cards = cards.filter((c) => c.id !== action.cardId);
+        else cards[idx] = reverted.card;
         break;
       }
       case 'upsert_evolution_stage': {
@@ -5533,16 +5544,13 @@ export function applyAssetCardActionsWithGuard(
           isAssetCardLocked(existing) &&
           resolveAssetCardLockScope(existing) === 'full_card'
         ) {
-          blocked.push({
-            blocked: true,
-            code: 'LOCKED_CARD_PROTECTED',
-            op: 'upsert_evolution_stage',
-            cardId: existing.id,
-            cardName: existing.name,
-            lockScope: 'full_card',
-            blockedPaths: ['evolutionStages'],
-            reason: `卡片「${existing.name}」（${existing.id}）已整卡冻结（full_card），拒绝 AI 写入阶段演化。`,
-          });
+          pushBlocked(
+            'upsert_evolution_stage',
+            existing,
+            'full_card',
+            ['evolutionStages'],
+            `卡片「${existing.name}」（${existing.id}）已整卡冻结（full_card），拒绝 AI 写入阶段演化。`,
+          );
           break;
         }
         const prevStages = [...(existing.evolutionStages ?? [])];
@@ -5553,16 +5561,13 @@ export function applyAssetCardActionsWithGuard(
           prevStages[sIdx].source === 'author' &&
           isAssetCardLocked(existing)
         ) {
-          blocked.push({
-            blocked: true,
-            code: 'LOCKED_CARD_PROTECTED',
-            op: 'upsert_evolution_stage',
-            cardId: existing.id,
-            cardName: existing.name,
-            lockScope: resolveAssetCardLockScope(existing),
-            blockedPaths: [`evolutionStages.${action.stage.stageId}`],
-            reason: `卡片「${existing.name}」的阶段「${action.stage.label}」由作者创建且卡片已锁定，拒绝后台同步覆写。`,
-          });
+          pushBlocked(
+            'upsert_evolution_stage',
+            existing,
+            resolveAssetCardLockScope(existing),
+            [`evolutionStages.${action.stage.stageId}`],
+            `卡片「${existing.name}」的阶段「${action.stage.label}」由作者创建且卡片已锁定，拒绝后台同步覆写。`,
+          );
           break;
         }
         if (sIdx >= 0) prevStages[sIdx] = action.stage;
@@ -5579,31 +5584,25 @@ export function applyAssetCardActionsWithGuard(
           isAssetCardLocked(existing) &&
           resolveAssetCardLockScope(existing) === 'full_card'
         ) {
-          blocked.push({
-            blocked: true,
-            code: 'LOCKED_CARD_PROTECTED',
-            op: 'remove_evolution_stage',
-            cardId: existing.id,
-            cardName: existing.name,
-            lockScope: 'full_card',
-            blockedPaths: ['evolutionStages'],
-            reason: `卡片「${existing.name}」（${existing.id}）已整卡冻结（full_card），拒绝 AI 删除阶段演化。`,
-          });
+          pushBlocked(
+            'remove_evolution_stage',
+            existing,
+            'full_card',
+            ['evolutionStages'],
+            `卡片「${existing.name}」（${existing.id}）已整卡冻结（full_card），拒绝 AI 删除阶段演化。`,
+          );
           break;
         }
         if (existing.evolutionStages) {
           const targetStage = existing.evolutionStages.find((s) => s.stageId === action.stageId);
           if (targetStage && actor === 'story_sync' && targetStage.source === 'author') {
-            blocked.push({
-              blocked: true,
-              code: 'LOCKED_CARD_PROTECTED',
-              op: 'remove_evolution_stage',
-              cardId: existing.id,
-              cardName: existing.name,
-              lockScope: resolveAssetCardLockScope(existing),
-              blockedPaths: [`evolutionStages.${action.stageId}`],
-              reason: `禁止后台同步删除作者手建阶段「${targetStage.label}」。`,
-            });
+            pushBlocked(
+              'remove_evolution_stage',
+              existing,
+              resolveAssetCardLockScope(existing),
+              [`evolutionStages.${action.stageId}`],
+              `禁止后台同步删除作者手建阶段「${targetStage.label}」。`,
+            );
             break;
           }
           cards[idx] = {
@@ -5621,6 +5620,7 @@ export function applyAssetCardActionsWithGuard(
     blocked,
     stripped,
     hasBlocked: blocked.length > 0,
+    ...(ignoredUnknownFields.length > 0 ? { ignoredUnknownFields } : {}),
   };
 }
 

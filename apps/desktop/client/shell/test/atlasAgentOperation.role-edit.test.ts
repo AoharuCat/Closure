@@ -42,7 +42,7 @@ it('AC06-01 actual configured Atlas writer step performs registered Main design 
   expect(run.parentWires.at(-1)).toContain(run.output);
   const scene = run.session.messages
     .flatMap((m) => m.toolResults ?? [])
-    .find((r) => r.toolName === 'atlas_scene_readback');
+    .find((r) => r.toolName === 'inspect_atlas' || r.toolName === 'atlas_scene_readback');
   expect(scene).toBeDefined();
   expect(scene?.metadata?.readContextStatus).not.toBe('unavailable');
   expect(scene?.output).toContain('Real configured writer');

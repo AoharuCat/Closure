@@ -32,12 +32,11 @@ import {
   listExpertProfilesLayer1,
   loadExpertProfileSoul,
 } from './genreSisterTemplates';
-import { syncNodeStatusFromCards, validateSteerTargetActive } from './inquiryStateSync';
+import { validateSteerTargetActive } from './inquiryStateSync';
 export { syncNodeStatusFromCards } from './inquiryStateSync';
 import { normalizeInquiryPathKey } from './livingGapTree';
 import {
   buildWorkspaceArtifactRelDir,
-  MAX_CARD_DELIVERY_BYTES,
   sealCardDeliveryOnDisk,
   verifySealedCardOnDisk,
 } from './markdownProjector';
@@ -80,7 +79,7 @@ import {
 } from './sisterStreamSanitizer';
 export { parseSisterToolCalls, type SisterToolCallRequest } from './sisterStreamSanitizer';
 import { stripWebBoilerplateTail, truncateUtf8WithNotice } from './sisterPromptUtf8';
-import { getDeepInquiryStore } from './sqliteStore';
+import { getDeepInquiryStore, isDeepInquiryStoreOpen } from './sqliteStore';
 import { existsSync, realpathSync } from 'node:fs';
 import { getDb, isDbOpen } from '../../db';
 import { getProject, listProjects } from '../../db/projectRepository';
@@ -93,7 +92,13 @@ import {
   isRestrictedAdultRelativePath,
   stripRestrictedTextBlocks,
 } from '../../ipc/toolHandlers/restrictedBlockSanitizer';
-import type { EffectiveRatingTrack } from '@closure/shared-contracts';
+import {
+  clampMarkdownToR52Limit,
+  persistSisterCardIfStoreOpen,
+  pickScopedTrackInput,
+  syncActiveSistersIfStoreOpen,
+  type DeepInquiryScopedTrackInput,
+} from './dagNodeRecoveryCatchup';
 import { resolveScopedDeepInquiryAllowAdult } from './deepInquiryDualTrackGuard';
 
 function createSisterDocRestrictionFilter(
@@ -201,7 +206,7 @@ export function isLocalWorkFastPathEligible(input: {
   );
 }
 
-export interface ExecuteSisterReadonlyToolInput {
+export interface ExecuteSisterReadonlyToolInput extends DeepInquiryScopedTrackInput {
   readonly projectRoot: string;
   readonly runId: string;
   readonly card: InquirySisterCardView;
@@ -213,9 +218,6 @@ export interface ExecuteSisterReadonlyToolInput {
   readonly povCharacterId?: string;
   readonly readContext?: NativeReadContext;
   readonly validateReadContext?: () => Promise<void>;
-  readonly allowAdult?: boolean;
-  readonly targetChapterId?: string;
-  readonly effectiveRatingTrack?: EffectiveRatingTrack;
   readonly signal?: AbortSignal;
   readonly onRequestHelp?: (
     req: Omit<SisterHelpRequest, 'helpId' | 'createdAtMs'>,
@@ -584,6 +586,7 @@ export async function executeSisterReadonlyToolCall(
         readContext: input.readContext,
         validateReadContext: input.validateReadContext,
         allowAdult: effectiveAllowAdult,
+        ...pickScopedTrackInput(input),
         signal: input.signal,
         toolIds: [tool],
         limitPerTool: 8,
@@ -619,7 +622,7 @@ export function isBudgetInterruptedCard(
   );
 }
 
-export interface RunSisterCardsBatchInput {
+export interface RunSisterCardsBatchInput extends DeepInquiryScopedTrackInput {
   readonly projectPath: string;
   readonly runId: string;
   readonly artifactDirRelPath: string;
@@ -634,14 +637,12 @@ export interface RunSisterCardsBatchInput {
   readonly readContext?: NativeReadContext;
   readonly validateReadContext?: () => Promise<void>;
   readonly allowedRetrievalTools?: readonly string[];
-  readonly allowAdult?: boolean;
-  readonly targetChapterId?: string;
-  readonly effectiveRatingTrack?: EffectiveRatingTrack;
   readonly enableWebResearch?: boolean;
   readonly roleModels?: DeepInquiryRoleModels;
   readonly leaseTracker: DynamicRequestLeaseTracker;
   readonly signal?: AbortSignal;
   readonly shouldPause?: () => boolean;
+  readonly isLiveRun?: boolean;
   /** Optional bounded multi-turn read-only tool loop ceiling (clamped to 4..6; LocalWork fast path uses 2). */
   readonly maxToolRounds?: number;
   /** Disable LocalWork fast path when full multi-round exploration is explicitly requested. */
@@ -670,14 +671,6 @@ interface ParsedCardJsonTail {
     suggestedQuestion?: string;
     suggestedExpertId?: string;
   };
-}
-
-function clampMarkdownToR52Limit(markdown: string): string {
-  return truncateUtf8WithNotice(
-    markdown,
-    MAX_CARD_DELIVERY_BYTES,
-    () => '\n\n> _[R52 安全截断：单卡定稿已限制在 1 MiB 以内]_',
-  );
 }
 
 function emitSteerReceipt(projectPath: string, runId: string, deltaText: string, cardId?: string) {
@@ -826,6 +819,7 @@ export async function runSisterCardsBatch(
   const expertLayer1Catalog = listExpertProfilesLayer1({ projectPath: projectRoot });
   const expertLayer1ById = new Map(expertLayer1Catalog.map((p) => [p.id, p]));
   const batchAllowAdult = resolveScopedDeepInquiryAllowAdult(projectRoot, input);
+  const batchTrackScope = { allowAdult: batchAllowAdult, ...pickScopedTrackInput(input) };
   const isBatchDocAllowed = createSisterDocRestrictionFilter(projectRoot, batchAllowAdult);
   const availableDocs = docList(projectRoot, { ...input, allowAdult: batchAllowAdult }).filter(
     isBatchDocAllowed,
@@ -912,7 +906,7 @@ export async function runSisterCardsBatch(
   };
 
   const syncActiveSisters = (count: number) =>
-    store.updateRun(input.runId, { activeSistersCount: count });
+    syncActiveSistersIfStoreOpen(store, projectRoot, input.runId, count);
 
   const executeSingleCard = async (card: InquirySisterCardView): Promise<void> => {
     if (input.signal?.aborted) return;
@@ -951,15 +945,17 @@ export async function runSisterCardsBatch(
       });
     const emitRunUpdated = () =>
       emitDeepInquiryEvent({ projectPath: projectRoot, runId: input.runId, kind: 'run-updated' });
-    const persistCard = (patch: Partial<InquirySisterCardView>, syncNode = true) => {
-      store.upsertCard({
-        ...card,
-        toolTraceSummary: toolTraces,
-        ...patch,
-        updatedAtMs: Date.now(),
-      });
-      if (syncNode) syncNodeStatusFromCards(store, projectRoot, input.runId, card.nodeId);
-    };
+    const persistCard = (patch: Partial<InquirySisterCardView>, syncNode = true) =>
+      persistSisterCardIfStoreOpen(
+        store,
+        projectRoot,
+        input.runId,
+        card,
+        toolTraces,
+        patch,
+        syncNode,
+        input.isLiveRun,
+      );
 
     try {
       persistCard({
@@ -1088,7 +1084,7 @@ export async function runSisterCardsBatch(
         povCharacterId: input.povCharacterId,
         readContext: input.readContext,
         validateReadContext: input.validateReadContext,
-        allowAdult: input.allowAdult,
+        ...batchTrackScope,
         signal: input.signal,
         limit: 16,
       });
@@ -1105,7 +1101,7 @@ export async function runSisterCardsBatch(
               asOfEpisodeId: input.asOfEpisodeId,
               povCharacterId: input.povCharacterId,
               readContext: input.readContext,
-              allowAdult: input.allowAdult,
+              ...batchTrackScope,
               signal: input.signal,
               toolIds: bundleTools,
               limitPerTool: 12,
@@ -1440,7 +1436,7 @@ export async function runSisterCardsBatch(
             povCharacterId: input.povCharacterId,
             readContext: input.readContext,
             validateReadContext: input.validateReadContext,
-            allowAdult: input.allowAdult,
+            ...batchTrackScope,
             signal: input.signal,
             onRequestHelp: handleSisterHelpRequest,
           });
@@ -1627,7 +1623,8 @@ export async function runSisterCardsBatch(
   );
   await Promise.all(workers);
   return {
-    cards: store.listCards(input.runId),
+    cards:
+      store.isOpen() && isDeepInquiryStoreOpen(projectRoot) ? store.listCards(input.runId) : [],
     citations,
     helpRequests,
     skippedCachedCount,

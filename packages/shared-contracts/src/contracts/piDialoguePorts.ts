@@ -1036,7 +1036,7 @@ export interface PiNativeChapterSourceReadReceipt {
   readonly version: 1;
   readonly operation: PiNativeOperationRef;
   readonly occurrenceKey: string;
-  readonly toolId: 'chapter_read';
+  readonly toolId: 'chapter_read' | 'read_chapters';
   readonly paramsHash: string;
   readonly manifestRevision: string;
   readonly read: {

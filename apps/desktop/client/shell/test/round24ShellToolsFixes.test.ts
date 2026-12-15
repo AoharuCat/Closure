@@ -51,7 +51,8 @@ vi.mock('../main/fs/projectWatcher', () => ({
   registerSelfWrite: state.registerSelfWrite,
 }));
 
-vi.mock('../main/ipc/toolNotify', () => ({
+vi.mock('../main/ipc/toolNotify', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../main/ipc/toolNotify')>()),
   notifyUI: state.notifyUI,
 }));
 

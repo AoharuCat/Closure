@@ -66,7 +66,18 @@ vi.mock('electron', () => ({
 }));
 
 vi.mock('../main/ipc/configIpc', () => ({ readModelConfigFromDisk: () => ({ keys: [] }) }));
-vi.mock('../main/ipc/modelGatewayIpc', () => ({
+vi.mock('../main/runtime/modelGateway/modelResolution', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../main/runtime/modelGateway/modelResolution')>()),
+  resolveModel: (ref: ModelRef) => ({
+    ...ref,
+    protocol: 'openai-compatible',
+    baseUrl: 'http://owned.invalid',
+    apiKey: 'offline',
+    capability: 'text',
+  }),
+}));
+vi.mock('../main/ipc/modelGatewayIpc', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../main/ipc/modelGatewayIpc')>()),
   resolveModel: (ref: ModelRef) => ({
     ...ref,
     protocol: 'openai-compatible',
@@ -721,12 +732,12 @@ describe('Wave 5 Shell Runtime Fixes (P0-03/04/06/07/08/10/12 & P1-07/14/17)', (
         localFingerprint: path.resolve(showcaseDir),
         path: path.resolve(showcaseDir),
       });
-      const showcaseRes = (await applyStarterPack(mainFrameEvent, {
-        projectPath: showcaseDir,
-        packId: 'worldsim-xianxia-cultivation',
-      })) as any;
-      expect(showcaseRes.ok).toBe(false);
-      expect(String(showcaseRes.error ?? '')).toMatch(/showcase-sandbox-readonly/i);
+      await expect(
+        applyStarterPack(mainFrameEvent, {
+          projectPath: showcaseDir,
+          packId: 'worldsim-xianxia-cultivation',
+        }),
+      ).rejects.toThrow(/showcase-sandbox-readonly/i);
     } finally {
       dispose();
     }
@@ -1281,11 +1292,22 @@ describe('Wave 5 Shell Runtime Fixes (P0-03/04/06/07/08/10/12 & P1-07/14/17)', (
       const coverRender = state.handlers.get(VISUAL_STUDIO_IPC_CHANNELS.coverRenderComposite)!;
       const assetDelete = state.handlers.get(VISUAL_STUDIO_IPC_CHANNELS.assetDelete)!;
 
-      // R18 background asset -> composite cover MUST keep rail === 'adult_only'
+      // R18 background asset -> default setAsProjectCover=true is Fail-Closed blocked from public project.yaml cover_image
+      const r18PublicCoverDenied = (await coverRender(mainFrameEvent, {
+        projectId: proj.projectId,
+        projectPath: dir,
+        backgroundAssetId: adultBg.asset.assetId,
+        titleText: '成人轨禁止作公开封面',
+      })) as any;
+      expect(r18PublicCoverDenied.ok).toBe(false);
+      expect(r18PublicCoverDenied.error).toContain('VISUAL_ASSET_PUBLIC_SURFACE_FORBIDDEN');
+
+      // With setAsProjectCover: false, composite cover renders and MUST keep rail === 'adult_only'
       const r18Cover = (await coverRender(mainFrameEvent, {
         projectId: proj.projectId,
         projectPath: dir,
         backgroundAssetId: adultBg.asset.assetId,
+        setAsProjectCover: false,
         titleText: '成人轨封面',
       })) as any;
       expect(r18Cover.ok).toBe(true);

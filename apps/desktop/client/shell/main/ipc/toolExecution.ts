@@ -44,7 +44,7 @@ import {
 } from './showcaseExecutionPolicy';
 import { chapterIdOfChapterFilePath } from '../db/mentionLedgerDegrade';
 import { narrativeReadUsage } from '../graphRag/narrativeReadUsage';
-import { readReadContextProjectFacts } from '../runtime/piDurable/readContextProjectFacts';
+import { isColdStartZeroChapterProject } from './toolHandlers/authorReferenceRead';
 import { resolveSessionTrackScope } from './dualTrackShellHelpers';
 import { applyWorkbenchDescription, usesWorkbenchDescription } from './workbenchApply';
 import { assertWorkbenchSourceEffectSupported, workbenchEffectTargets } from './workbenchEffects';
@@ -954,6 +954,11 @@ const NON_MUTATING_PROPOSAL_OR_READ_TOOLS = new Set([
   'deep_inquiry_start',
   ...DEEP_INQUIRY_COMMAND_TOOL_IDS,
 ]);
+const NARRATIVE_READ_TOOLS = new Set(
+  'query_story query_relations query_world_state query_world_slice query_cognition query_cognition_graph build_world_snapshot query_chapter_summary query_mentions query_promise query_arc query_arc_summary find_world_refs catalog_entries get_entry chapter_archive_read review_existing_chapter review_episode_batch outline_read emotion_curve_read info_release_map_read feedback_ledger_read memory_query growth_curve_read pacing_curve_read'.split(
+    ' ',
+  ),
+);
 const CRAFT_BEST_EFFORT_READ_TOOLS = new Set(
   'craft_catalog_read craft_doc_read query_craft craft_terms_read decon_canon_read'.split(' '),
 );
@@ -1037,33 +1042,7 @@ async function handleToolExecuteInner(req: ToolExecuteRequest): Promise<ToolExec
     ? buildShadowReadContext(verifiedShadowContext)
     : undefined;
   const narrativeRead =
-    [
-      'query_story',
-      'query_relations',
-      'query_world_state',
-      'query_world_slice',
-      'query_cognition',
-      'query_cognition_graph',
-      'build_world_snapshot',
-      'query_chapter_summary',
-      'query_mentions',
-      'query_promise',
-      'query_arc',
-      'query_arc_summary',
-      'find_world_refs',
-      'catalog_entries',
-      'get_entry',
-      'chapter_archive_read',
-      'review_existing_chapter',
-      'review_episode_batch',
-      'outline_read',
-      'emotion_curve_read',
-      'info_release_map_read',
-      'feedback_ledger_read',
-      'memory_query',
-      'growth_curve_read',
-      'pacing_curve_read',
-    ].includes(toolId) ||
+    NARRATIVE_READ_TOOLS.has(toolId) ||
     // Author-plan surface (wiring macro 2026-10-23, root grant message227): plan reads/previews on
     // scene_graph_read and plan commits on scene_graph_update join the same native read-context
     // acquisition/revalidation as the narrative query tools. scene_graph_update remains a mutating
@@ -1196,8 +1175,7 @@ async function handleToolExecuteInner(req: ToolExecuteRequest): Promise<ToolExec
     if (sourceChanged) {
       gap = 'read-context-source-changed';
     } else if (isScopeUnselectedReason) {
-      const facts = readReadContextProjectFacts(projectDir);
-      coldStartNoChapters = facts !== undefined && (facts.novelChapters?.length ?? 0) === 0;
+      coldStartNoChapters = isColdStartZeroChapterProject(projectDir);
       scopePending = !coldStartNoChapters;
       gap = coldStartNoChapters
         ? 'read-context-cold-start-no-chapters'
@@ -1228,12 +1206,23 @@ async function handleToolExecuteInner(req: ToolExecuteRequest): Promise<ToolExec
       },
     };
   };
+  const isColdStartStaticAssetCatalogTool = toolId === 'catalog_entries' || toolId === 'get_entry';
+  let coldStartStaticBypass = false;
   if (narrativeRead) {
     try {
       await validateReadContext();
     } catch (error) {
       abort.throwIfAborted();
-      return readGuidanceRefusal(error);
+      const refusal = readGuidanceRefusal(error);
+      if (
+        isColdStartStaticAssetCatalogTool &&
+        !isReadContextSourceChangedError(error) &&
+        refusal.metadata?.coldStartNoChapters === true
+      ) {
+        coldStartStaticBypass = true;
+      } else {
+        return refusal;
+      }
     }
   }
   // ── Raw narrative operand tools (raw-read scope macro 2026-10-23, required behaviors 1–3) ──
@@ -1633,7 +1622,8 @@ async function handleToolExecuteInner(req: ToolExecuteRequest): Promise<ToolExec
         ? { nativeTurnReference: req.nativeTurnReference }
         : {}),
       ...(readContext !== undefined ? { readContext } : {}),
-      ...(narrativeRead || (toolId === 'atlas_capabilities' && readContext !== undefined)
+      ...((narrativeRead && !coldStartStaticBypass) ||
+      (toolId === 'atlas_capabilities' && readContext !== undefined)
         ? { validateReadContext }
         : {}),
       retrievalQuerySession: currentRetrievalQuerySession(),
@@ -1660,7 +1650,7 @@ async function handleToolExecuteInner(req: ToolExecuteRequest): Promise<ToolExec
     }
     const assertSourceOccurrenceDelivery = context.assertSourceOccurrenceDelivery;
     throwIfAborted(abort);
-    if (narrativeRead) await validateReadContext();
+    if (narrativeRead && !coldStartStaticBypass) await validateReadContext();
     // Raw operands revalidate the same scope/source before the result escapes (behavior 2):
     // a scope that drifted mid-read never leaks its output. r6: revalidation covers EVERY raw
     // operand whose eligibility depends on the captured reference context — settings and

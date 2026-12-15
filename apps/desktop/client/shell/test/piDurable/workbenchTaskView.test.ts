@@ -83,7 +83,7 @@ describe('selected native task read projection', () => {
         scope: 'selected-conversation-tasks',
         knownTokens: 14,
         calls: 2,
-        heldTokens: 40,
+        heldTokens: 0,
         hasUnknown: true,
         cost: { status: 'unavailable' },
       },

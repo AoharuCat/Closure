@@ -75,10 +75,10 @@ researchSettings:
   communityExpanderTitle: "선택: 서드파티 읽기 및 커뮤니티 확장 (Jina / Reddit / X)"
   communityExpanderDesc: "필요 시 Jina 대체 본문 리더, Reddit 아카이브 조회, X 검색 모드를 활성화합니다."
   docTitle: "문서 및 전 포맷 파싱"
-  docSubtitle: "PDF는 기본 내장 로컬 MinerU로 다단 레이아웃, 표, 수식을 심층 파싱하며 오피스 문서와 전자책은 즉시 추출됩니다."
+  docSubtitle: "PDF는 내장 텍스트 레이어 추출 및 오프라인 OCR을 기본 지원하며, 필요에 따라 로컬·자체 호스팅·클라우드 MinerU로 레이아웃·표·수식을 심층 파싱할 수 있습니다. 오피스 문서와 전자책은 즉시 추출됩니다."
   docBuiltinTitle: "패키지 내장 전 포맷 지원"
-  docBuiltinDesc: "PDF는 로컬 MinerU 주 엔진을 기본 사용하며(런타임 미준비 시 텍스트 계층 및 시스템 오프라인 OCR로 자동 폴백), 나머지 형식은 즉시 지원됩니다:"
-  docCap_pdf: "PDF (MinerU 기본 주 엔진)"
+  docBuiltinDesc: "PDF는 내장 텍스트 레이어 추출과 시스템 오프라인 OCR 폴백을 기본 제공하며, MinerU를 활성화하면 복잡한 레이아웃·표·수식까지 심층 파싱합니다. 기타 형식은 바로 사용할 수 있습니다:"
+  docCap_pdf: "PDF(텍스트 레이어 / 선택 MinerU)"
   docCap_docx: "Word (.docx)"
   docCap_xlsx: "Excel (.xlsx/.csv)"
   docCap_pptx: "PPT (.pptx)"
@@ -104,7 +104,7 @@ researchSettings:
   nativeOcrInstallHintLabel: "설치 안내:"
   nativeOcrCopyHint: "안내 복사"
   nativeOcrCopiedToast: "OCR 설치 안내를 복사했습니다"
-  mineruSubtitle: "PDF는 기본적으로 내장 로컬 MinerU를 우선 사용해 다단 레이아웃, 복잡한 표, 수학 수식을 심층 추출하며 자체 호스팅 HTTP 서버나 공식 클라우드 API로 전환할 수도 있습니다."
+  mineruSubtitle: "로컬 MinerU(앱 내 4.4.6 원클릭 다운로드 또는 오프라인 아카이브 가져오기), 자체 호스팅 HTTP 서버 또는 공식 클라우드 API로 PDF를 심층 파싱할 수 있습니다."
   mineruSectionTitle: "PDF 기본 주 엔진 (MinerU 심층 레이아웃 및 수식 파싱)"
   mineruUnavailable: "MinerU 설정을 일시적으로 사용할 수 없습니다. 다시 읽기를 눌러 재시도하세요."
   mineruMode: "PDF 파싱 주 엔진"
@@ -133,7 +133,6 @@ researchSettings:
   mineruMacosNoticeBody: 로컬 MinerU 오프라인 패키지는 현재 Windows / CUDA 전용이므로 macOS에서는 로컬 패키지 다운로드가 비활성화됩니다. 일반 스캔 PDF와 이미지에는 내장 텍스트 레이어와 macOS Apple Vision 오프라인 OCR이 자동 적용되며, 복잡한 다단 레이아웃이나 수식 파싱에는 「공식 클라우드 API」 또는 「자체 호스팅 (HTTP)」으로 전환해 사용하세요.
   mineruMacosSwitchOnlineBtn: 공식 클라우드 API로 전환
   mineruMacosSwitchSelfHostedBtn: "자체 호스팅 (HTTP)으로 전환"
-  mineruMacosLocalDisabledBtn: 로컬 패키지는 Windows / CUDA 전용
   mineruLinuxNoticeTitle: "Linux에서는 자체 호스팅 MinerU (HTTP), 클라우드 API 또는 시스템 Tesseract OCR을 권장합니다"
   mineruLinuxNoticeBody: "기본 포함 로컬 MinerU 오프라인 패키지는 현재 Windows / CUDA 전용입니다. Linux에서는 위 안내에 따라 시스템 Tesseract 오프라인 OCR을 설치하거나 「자체 호스팅 (HTTP)」으로 로컬/LAN MinerU에 연결하거나 「공식 클라우드 API」를 사용하세요."
   mineruLinuxSwitchSelfHostedBtn: "자체 호스팅 (HTTP)으로 전환"
@@ -143,7 +142,7 @@ researchSettings:
   mineruTier_standard: "표준"
   mineruTier_advanced: "고정밀 심층 추출"
   mineruTierUncalibratedSuffix: " (이 기기에 해당 등급 오프라인 팩 없음)"
-  mineruTierUncalibratedHint: "오프라인 모델 팩이 포함되지 않은 등급은 사유가 표시됩니다. 사용 가능한 등급을 선택하거나 공식 클라우드 API로 전환하세요."
+  mineruTierUncalibratedHint: "오프라인 모델 팩이 없는 티어는 사유가 표시됩니다. 사용 가능한 티어를 선택하거나 자체 호스팅 / 공식 클라우드 API로 전환하세요."
   mineruOcrMode: "문자 인식 전략"
   mineruOcr_auto: "자동 판별"
   mineruOcr_ocr: "강제 OCR 인식"
@@ -163,7 +162,7 @@ researchSettings:
   mineruProtection_unavailable: "현재 시스템 보안 저장소를 사용할 수 없어 복구 후에만 새 Token을 저장할 수 있습니다."
   mineruProtection_unreadable: "저장된 Token을 읽을 수 없습니다. 다시 입력하거나 지우세요."
   mineruReadiness_ready: "준비됨 · PDF 기본 엔진으로 로컬 MinerU 심층 파싱 활성"
-  mineruReadiness_local-runtime-not-ready: "현재 환경에 로컬 MinerU 오프라인 런타임 팩이 없어 내장 PDF 텍스트 계층과 시스템 오프라인 OCR 폴백이 자동 적용됩니다. 복잡한 수식/다단 정밀 추출이 필요하면 공식 클라우드 API로 전환할 수 있습니다"
+  mineruReadiness_local-runtime-not-ready: "로컬 MinerU 런타임이 아직 설치되지 않아 내장 PDF 텍스트 레이어와 시스템 OCR로 자동 폴백됩니다. 리서치 파싱 설정에서 다운로드·가져오기하거나 자체 호스팅·클라우드 모드로 전환하세요."
   mineruReadiness_online-key-missing: "공식 클라우드 API Token을 설정한 뒤 사용하세요."
   mineruReadiness_online-key-unreadable: "저장된 클라우드 Token을 읽을 수 없습니다. 다시 입력하거나 지우세요."
   mineruReadiness_self-hosted-ready: "준비됨 · 자체 호스팅 MinerU HTTP 엔드포인트가 설정되었습니다(아래 연결 테스트로 확인 가능)"
@@ -276,6 +275,39 @@ researchSettings:
   saveUnknownReason: "쓰기가 확인되지 않았습니다. 다시 시도하세요"
   savedReadbackUnavailable: "설정을 저장했습니다. 다시 불러와 최신 상태를 갱신하세요."
   savedNewerDraft: "설정을 저장했습니다. 저장 도중 입력한 새 수정 사항이 화면에 유지되었습니다."
+  mineruRuntimeCardTitle: 로컬 MinerU {version} 런타임
+  mineruState_not_installed: 미설치
+  mineruState_downloading: 다운로드 중
+  mineruState_verifying: 검증 중
+  mineruState_extracting: 압축 해제 중
+  mineruState_ready: 준비 완료
+  mineruState_ready_bundled: 준비 완료 · 기본 포함
+  mineruState_ready_installed: 준비 완료 · 앱 내 설치됨
+  mineruState_uncalibrated: 보정 대기 중
+  mineruState_unsupported: 지원되지 않는 플랫폼
+  mineruState_error: 오류
+  mineruPhase_runtime: MinerU {version} 런타임 다운로드 중…
+  mineruPhase_extracting: 로컬 런타임 압축 해제 중…
+  mineruPhase_weights: 공식 ONNX 가중치 다운로드 중…
+  mineruPhase_verifying: 파일 무결성 검증 중…
+  mineruPhase_activating: 로컬 MinerU 엔진 활성화 중…
+  mineruDownloadBtn: MinerU {version} 다운로드
+  mineruDownloadBtnWithSize: MinerU {version} 다운로드(약 {size})
+  mineruRetryDownloadBtn: 다시 다운로드
+  mineruCancelBtn: 취소
+  mineruImportArchiveBtn: 로컬 .tar.gz 아카이브 가져오기…
+  mineruRemoveBtn: 설치된 런타임 제거
+  mineruNotInstalledDesc: 로컬 MinerU {version} 런타임이 아직 설치되지 않았습니다(내장 PDF 텍스트 레이어 및 시스템 오프라인 OCR 폴백 사용 중). 다운로드하면 완전 오프라인으로 레이아웃·표·수식을 파싱할 수 있습니다.
+  mineruReadyMeta: "버전 {version} · 출처: {source} · 사용 가능 티어: {tiers}"
+  mineruSource_bundled: 기본 포함
+  mineruSource_user_installed: 앱 내 설치
+  mineruSource_none: 미설치
+  mineruUncalibratedDesc: 현재 플랫폼의 MinerU {version} 클라우드 런타임 보정이 진행 중이어서 원클릭 다운로드를 아직 사용할 수 없습니다. 보정된 로컬 .tar.gz 아카이브를 가져오거나 공식 클라우드 API / 자체 호스팅으로 전환하세요.
+  mineruUnsupportedTitle: 현재 플랫폼에서는 로컬 MinerU 런타임을 지원하지 않습니다
+  mineruUnsupportedBody: 로컬 MinerU 오프라인 런타임은 현재 Windows (x64) 전용입니다. 일반 PDF는 내장 텍스트 레이어와 시스템 오프라인 OCR을 계속 사용할 수 있으며, 심층 파싱은 공식 클라우드 API 또는 자체 호스팅(HTTP)을 이용해 주세요.
+  mineruErrorFallback: 로컬 MinerU 설치 또는 검증을 완료하지 못했습니다. 다시 다운로드하거나 로컬 아카이브를 가져오세요.
+  mineruAllowAdultCloudUpload: R18 / 성인 트랙 PDF의 공식 클라우드 MinerU 업로드 허용
+  mineruAllowAdultCloudUploadHint: "기본 꺼짐(안전 우선): 꺼진 상태에서는 자동 채널(가져오기, 인박스, 에이전트 parse_document 및 recall_story)이 R18/성인 제한 PDF를 mineru.net에 업로드하지 않고 로컬 MinerU 또는 내장 텍스트 레이어 + OS OCR로 낮춰 처리하며, 자료 페이지의 수동 클릭 시에도 확인 창을 표시합니다. 켜면 직접 업로드됩니다(00000 샌드박스는 항상 차단)."
 
 # ── research-fast ──
 researchFast:

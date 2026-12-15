@@ -56,7 +56,8 @@ vi.mock('electron', () => ({
   },
 }));
 
-vi.mock('../main/ipc/modelGatewayIpc', () => ({
+vi.mock('../main/ipc/modelGatewayIpc', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../main/ipc/modelGatewayIpc')>()),
   resolveEmbeddingModel: () => null,
   resolveRerankModel: () => null,
   resolveSummaryModel: () => null,
@@ -75,7 +76,8 @@ vi.mock('../main/ipc/milestoneCheckpointService', async (importOriginal) => {
   };
 });
 
-vi.mock('@closure/desktop-agent', () => ({
+vi.mock('@closure/desktop-agent', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@closure/desktop-agent')>()),
   SHELL_EFFECT_EVIDENCE_ADAPTER: 'shell-effect-evidence-v1',
   classifyTool: () => 'read' as const,
   currentChainNodeScope: () => undefined,
@@ -135,7 +137,7 @@ import { chapterWriteHandler } from '../main/ipc/toolHandlers/chapterHandlers';
 import { applyAndPersistSettingMd } from '../main/ipc/toolHandlers/settingMdHandlers';
 import { writeFileHandler } from '../main/ipc/toolHandlers/fileHandlers';
 import { createNode, executeGitBranchSwitchDirect, initRepo } from '../main/ipc/gitIpc';
-import { createEmptyProjectDocument, saveProject } from '../main/sync';
+import { createEmptyProjectDocument, loadProject, saveProject } from '../main/sync';
 import type { LocalLlamaCatalog } from '../main/model/localLlama/catalog';
 import {
   probeInstalledLocalLlamaRuntime,
@@ -337,6 +339,11 @@ describe('Round 15 (Convergence #11) — DerivedIndexBus closure, local-llama cr
 
   it('P1-1a: Agent chapter_write, write_file, and applyAndPersistSettingMd publish to DerivedIndexBus with accurate dual-track ratingScope (excluding 00000)', async () => {
     const { projectDir } = makeProjectFixture('agent-write-bus');
+    writeFileSync(
+      path.join(projectDir, 'settings', 'writing-rules.json'),
+      JSON.stringify({ bookDistributionProfile: 'dual_track_hybrid' }),
+      'utf8',
+    );
     const abort = new AbortController().signal;
 
     await chapterWriteHandler({
@@ -352,10 +359,40 @@ describe('Round 15 (Convergence #11) — DerivedIndexBus closure, local-llama cr
     ]);
     expect(readActiveDerivedChunkPaths(projectDir)).toEqual(['chapters/ch01.md']);
 
-    // Agent write_file: R18 chapter + general setting + non-indexed scratch file
+    // Agent write_file: R18 chapter (with ch02 registered as internal_unlocked on dual_track_hybrid) + general setting + non-indexed scratch file
+    writeFileSync(
+      path.join(projectDir, 'settings', 'chapter-rule-overrides.json'),
+      JSON.stringify({ ch02: { distributionMode: 'internal_unlocked' } }),
+      'utf8',
+    );
+    const docForCh02 = loadProject(projectDir)!;
+    docForCh02.novel = {
+      ...(docForCh02.novel ?? {}),
+      chapters: [
+        ...(docForCh02.novel?.chapters ?? []),
+        {
+          id: 'ch02',
+          title: '第二章 暗夜支线',
+          sort_order: 2,
+          word_count: 10,
+          distribution_mode: 'internal_unlocked',
+          sections: [
+            {
+              id: 'sec_02',
+              title: '正文',
+              sort_order: 1,
+              content_file: 'chapters/ch02.md',
+              word_count: 10,
+            },
+          ],
+        },
+      ],
+    };
+    saveProject(projectDir, docForCh02);
     await writeFileHandler({
       sessionId: 'test-session',
       abort,
+      readContext: { targetChapterId: 'ch02' } as never,
       params: {
         filePath: 'chapters/ch02.md',
         content: '---\ntags: [R18]\n---\n\n# 第二章 暗夜支线\n\n仅成人轨内容段落。',

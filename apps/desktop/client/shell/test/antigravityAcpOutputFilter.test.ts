@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { extractSafeCliErrorInfo } from '../main/runtime/cliBridge/antigravityAcpDiagnostics';
+import { isRetryableAcpSilentError } from '../main/runtime/cliBridge/antigravityAcpHangGuards';
 import { isUpstreamRiskControlError } from '../main/runtime/cliBridge/antigravityAcpQuotaPolicy';
+import { AntigravityAcpStreamIdleTimeoutError } from '../main/runtime/cliBridge/antigravityAcpTurnHelpers';
 import {
   AntigravityAcpExecutorError,
   AntigravityAcpOutputFilter,
@@ -550,6 +552,75 @@ describe('AntigravityAcpOutputFilter (Item 1)', () => {
     });
     expect(isUpstreamRiskControlError(locationErr)).toBe(false);
     expect(isUpstreamRiskControlError(preconditionErr)).toBe(false);
+  });
+
+  it('intercepts silent ⚠ NOT_FOUND (code 404): banners (incl. whitespace variants & char-by-char) without false-positiving prose discussing 404', () => {
+    const banners = [
+      '⚠ NOT_FOUND (code 404): Requested entity was not found.',
+      '⚠  NOT_FOUND  ( code  404 ) : Requested entity was not found.',
+      '⚠\tNOT_FOUND(code 404): Entity missing',
+      '已有正文。\n⚠ NOT_FOUND (code 404): Requested entity was not found.\n',
+    ];
+    for (const input of banners) {
+      for (const chunks of [[input], splitCharByChar(input)]) {
+        let caught: unknown;
+        try {
+          runFilter(chunks);
+        } catch (err) {
+          caught = err;
+        }
+        expect(caught).toBeInstanceOf(AntigravityAcpSilentError);
+        expect(caught).toMatchObject({
+          code: 'cli-acp-not-found',
+          failureKind: 'acp-transport',
+          stage: 'not-found',
+          retryable: true,
+        });
+      }
+    }
+
+    // Normal novel prose mentioning 404 or lacking the strict `⚠ ` prefix MUST NOT be intercepted.
+    const safeProseCases = [
+      '屏幕跳出了一行红字：NOT_FOUND (code 404): Requested entity was not found.',
+      'NOT_FOUND (code 404): Requested entity was not found.',
+      '⚠NOT_FOUND (code 404): missing space after warning glyph',
+      '⚠ NOT_FOUND (code 500): non-404 status in fictional log',
+      '她在404号房间里找到了一枚生锈的钥匙。',
+    ];
+    for (const prose of safeProseCases) {
+      expect(runFilter([prose]).text).toBe(prose);
+      expect(runFilter(splitCharByChar(prose)).text).toBe(prose);
+    }
+
+    const notFoundErr = new AntigravityAcpSilentError({
+      code: 'cli-acp-not-found',
+      failureKind: 'acp-transport',
+      stage: 'not-found',
+      retryable: true,
+    });
+    expect(isRetryableAcpSilentError(notFoundErr)).toBe(true);
+    expect(isUpstreamRiskControlError(notFoundErr)).toBe(false);
+    expect(extractSafeCliErrorInfo(notFoundErr)).toEqual({
+      errorCode: 'cli-acp-not-found',
+      failureKind: 'acp-transport',
+      providerKind: 'antigravity-cli',
+      stage: 'not-found',
+    });
+
+    const idleErr = new AntigravityAcpStreamIdleTimeoutError(
+      'post-text',
+      120_000,
+      0,
+      undefined,
+      false,
+    );
+    expect(isUpstreamRiskControlError(idleErr)).toBe(false);
+    expect(extractSafeCliErrorInfo(idleErr)).toEqual({
+      errorCode: 'cli-acp-stream-idle-timeout',
+      failureKind: 'acp-transport',
+      providerKind: 'antigravity-cli',
+      stage: 'stream-idle-timeout',
+    });
   });
 
   it('strips AGY 1.5.14 "A response attempt was discarded" notices across prefix variants and triggers onAttemptDiscarded', () => {

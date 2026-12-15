@@ -100,35 +100,40 @@ describe('Wave 6 Step 2: 6 大统一只读检索门面大聚合', () => {
 
   beforeEach(() => {
     executeMock.mockReset();
-    executeMock.mockImplementation(async (toolId, params, forwardCtx) => ({
-      title: toolId,
-      output: `[${toolId}] ok params=${JSON.stringify(params)}`,
-      metadata: {
-        ok: true,
-        toolId,
-        params,
-        hasReadContext: Boolean(forwardCtx.readContext),
-        hasTurnRef: Boolean(forwardCtx.nativeTurnReference),
-        researchArchiveRead: {
-          version: 1,
+    executeMock.mockImplementation(async (toolId, params, forwardCtx) => {
+      if (toolId === 'material_library_read') {
+        return { title: toolId, output: '', metadata: { ok: true, count: 0 } };
+      }
+      return {
+        title: toolId,
+        output: `[${toolId}] ok params=${JSON.stringify(params)}`,
+        metadata: {
+          ok: true,
           toolId,
-          paramsSha256: 'b'.repeat(64),
-          responseSha256: 'c'.repeat(64),
+          params,
+          hasReadContext: Boolean(forwardCtx.readContext),
+          hasTurnRef: Boolean(forwardCtx.nativeTurnReference),
+          researchArchiveRead: {
+            version: 1,
+            toolId,
+            paramsSha256: 'b'.repeat(64),
+            responseSha256: 'c'.repeat(64),
+          },
+          ...(toolId === 'query_chapter_summary'
+            ? {
+                summaries: [
+                  {
+                    episodeId: 'ep-1',
+                    chapterId: 'ch-1',
+                    title: '第一章',
+                    synopsis: '主角夜入北境。',
+                  },
+                ],
+              }
+            : {}),
         },
-        ...(toolId === 'query_chapter_summary'
-          ? {
-              summaries: [
-                {
-                  episodeId: 'ep-1',
-                  chapterId: 'ch-1',
-                  title: '第一章',
-                  synopsis: '主角夜入北境。',
-                },
-              ],
-            }
-          : {}),
-      },
-    }));
+      };
+    });
     setExecuteToolFn(executeMock);
     ctx = {
       sessionId: 'sess-1',

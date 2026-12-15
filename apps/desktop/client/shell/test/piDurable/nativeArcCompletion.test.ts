@@ -37,7 +37,8 @@ vi.mock('node:os', async (original) => {
   const redirected = { ...actual, homedir: () => fixture.root };
   return { ...redirected, default: redirected };
 });
-vi.mock('../../main/runtime/piDurable/dialogueHostRegistry', () => ({
+vi.mock('../../main/runtime/piDurable/dialogueHostRegistry', async (original) => ({
+  ...(await original<typeof import('../../main/runtime/piDurable/dialogueHostRegistry')>()),
   nativeDialoguePorts: new Proxy(
     {},
     { get: (_, key) => fixture.ports[key as keyof NativeDialoguePorts] },
@@ -445,9 +446,10 @@ async function runOriginalArcScenario(
         ? 'TEST synthetic changed answer B'
         : JSON.stringify(activeAudit);
     else if (!system.includes('TEST native plan')) {
-      if (!tools.length) call = { name: 'chapter_read', args: { chapterId: 'one' } };
+      if (!tools.length)
+        call = { name: 'read_chapters', args: { mode: 'full_text', chapterId: 'one' } };
       else if (tools.length === 1 && !partial)
-        call = { name: 'chapter_read', args: { chapterId: 'two' } };
+        call = { name: 'read_chapters', args: { mode: 'full_text', chapterId: 'two' } };
       else content = JSON.stringify(activeAudit);
     }
     return { call, content };
@@ -677,7 +679,9 @@ async function runOriginalArcScenario(
     },
   });
   const candidates = actualRuntime.captureChapterRoleToolCandidates('execution');
-  const unitChapterSpec = candidates['review-judge'].find((tool) => tool.id === 'chapter_read');
+  const unitChapterSpec = candidates['review-judge'].find(
+    (tool) => tool.id === 'read_chapters' || tool.id === 'chapter_read',
+  );
   const reviewJudgeCandidates =
     unitClosure && unitChapterSpec ? [unitChapterSpec] : candidates['review-judge'];
   const capture = captureNativeOperation(
@@ -1513,7 +1517,9 @@ it('actual original answer A to B to A replacement never revives the old locator
       // Independent full native control retains current source facts for the later
       // source-replacement cases. The original workflow positive above is not replayed.
       f.setPartial(false);
-      const spec = f.candidates.find((tool) => tool.id === 'chapter_read');
+      const spec = f.candidates.find(
+        (tool) => tool.id === 'read_chapters' || tool.id === 'chapter_read',
+      );
       if (!spec) throw new Error('original read manifest missing');
       const current = await host.ports.runNativeChild(
         {

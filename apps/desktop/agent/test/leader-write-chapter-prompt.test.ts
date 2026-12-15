@@ -57,7 +57,7 @@ describe('leader system prompt — write_chapter 引导（Story 4.1 Step 5）', 
     expect(leaderSystem).toContain('episodeId');
     expect(leaderSystem).toContain('chapterId');
     expect(leaderSystem).toContain('chapterBrief');
-    // 中文触发短语（用户工作台「写第 N 章」）。
-    expect(leaderSystem).toContain('写第 N 章');
+    // 触发语义（要求起草/写章时调用 write_chapter，而非聊天手写整章）。
+    expect(leaderSystem).toContain('draft/write a chapter');
   });
 });

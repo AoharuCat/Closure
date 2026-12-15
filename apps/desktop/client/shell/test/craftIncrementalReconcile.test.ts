@@ -413,8 +413,13 @@ it(cases[1]!, async () => {
 });
 it(cases[2]!, async () => {
   registerClosureCraftIpc();
+  const mainFrame = { isDestroyed: () => false };
+  const mainEvent = {
+    sender: { id: 1, mainFrame, isDestroyed: () => false },
+    senderFrame: mainFrame,
+  };
   await expectForced(async () => {
-    const result = await testIpcHandler('closure:rebuild-craft-kb')();
+    const result = await testIpcHandler('closure:rebuild-craft-kb')(mainEvent);
     expect(result).toMatchObject({ ok: true, reindexed: 0 });
     expect(isEmbeddingSweepInflight()).toBe(true);
     await waitForEmbeddingSweepIdle();

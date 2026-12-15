@@ -1,5 +1,6 @@
 import { AnimatePresence, m } from 'motion/react';
-import type { HTMLAttributes, ReactNode } from 'react';
+import { useState, type HTMLAttributes, type ReactNode } from 'react';
+import { useMotionFeaturesReady } from './MotionProvider';
 import { EASE_ENTER, EASE_EXIT, SHORT_LIST_LAYOUT_MAX, SPRING_GENTLE } from './presets';
 import { useReducedMotion } from './reducedMotion';
 
@@ -45,7 +46,9 @@ export function AnimatedShortList<T>({
   ...rest
 }: AnimatedShortListProps<T>) {
   const reduced = useReducedMotion();
-  const shouldAnimate = !reduced && items.length <= maxAnimatedItems;
+  const motionReady = useMotionFeaturesReady();
+  const [animateOnMount] = useState(motionReady);
+  const shouldAnimate = !reduced && animateOnMount && items.length <= maxAnimatedItems;
   const rootClass = ['closure-animated-short-list', className].filter(Boolean).join(' ');
   const rowClass = ['closure-animated-short-list__item', itemClassName].filter(Boolean).join(' ');
 

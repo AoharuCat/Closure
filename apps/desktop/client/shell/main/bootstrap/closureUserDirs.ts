@@ -1,8 +1,17 @@
 import { existsSync } from 'node:fs';
-import os from 'node:os';
+import os, { homedir as namedHomedir } from 'node:os';
 import path from 'node:path';
 import { WORKSPACE_DIRECTORY_NAME, type ClosureUserDirs } from '@closure/shared-contracts';
 import { resolveClosureUserDirsPure } from '@closure/shared-contracts/server';
+
+function resolveDefaultHomedir(): string {
+  // Support both `vi.spyOn(os, 'homedir')` (patches the default `os` export) and
+  // `vi.mock('node:os', ...)` factories that override only the named `homedir` export.
+  if (typeof (os.homedir as { mock?: unknown }).mock === 'object') {
+    return os.homedir();
+  }
+  return namedHomedir();
+}
 
 /**
  * Single-source per-user directory resolver for the Electron desktop shell.
@@ -27,7 +36,7 @@ export function resolveClosureUserDirs(
   options: ResolveClosureUserDirsOptions = {},
 ): ClosureUserDirs {
   const platform = options.platform ?? process.platform;
-  const home = options.homedir ?? os.homedir();
+  const home = options.homedir ?? resolveDefaultHomedir();
   const env = options.env ?? process.env;
 
   if (platform !== 'linux') {

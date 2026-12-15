@@ -57,17 +57,19 @@ const {
   info: vi.fn(),
 }));
 
-vi.mock('electron', () => ({
-  ipcMain: { handle },
-  safeStorage,
-  session: {
-    // P2 (CR 2026-08-15): applyResearchProxy steers the RESEARCH partition
-    // session only — the defaultSession setProxy spy exists to prove it is
-    // NEVER touched.
-    defaultSession: { setProxy: defaultSetProxy },
-    fromPartition,
-  },
-}));
+vi.mock('electron', () => {
+  const electronMock = {
+    app: undefined,
+    net: undefined,
+    ipcMain: { handle },
+    safeStorage,
+    session: {
+      defaultSession: { setProxy: defaultSetProxy },
+      fromPartition,
+    },
+  };
+  return { ...electronMock, default: electronMock };
+});
 vi.mock('../main/db/closureIndexer', () => ({ reindexAll }));
 vi.mock('../main/db/closureCraftIndexer', () => ({ reindexAllCraft }));
 vi.mock('../main/db/assetCardsIndexer', () => ({ reindexAssetCards }));
@@ -171,24 +173,24 @@ describe('research-net.yaml sidecar', () => {
     expect(existsSync(path.join(TEST_MODEL_DIR, 'research-net.yaml'))).toBe(false);
   });
 
-  it('write persists flat yaml and re-applies immediately (write-time re-application)', () => {
+  it('write persists flat yaml and re-applies immediately (write-time re-application)', async () => {
     writeResearchNetConfig({ proxyMode: 'custom', proxyUrl: 'http://127.0.0.1:7890' });
     const raw = readFileSync(path.join(TEST_MODEL_DIR, 'research-net.yaml'), 'utf-8');
     expect(raw).toContain('proxyMode: custom');
     expect(raw).toContain('proxyUrl: http://127.0.0.1:7890');
-    expect(setProxy).toHaveBeenCalledTimes(1);
+    await vi.waitFor(() => expect(setProxy).toHaveBeenCalledTimes(1));
   });
 });
 
 // ── Three-tier applyResearchProxy mapping (design D6) ──
 
 describe('applyResearchProxy', () => {
-  it('system → mode system (Chromium auto-detects WPAD/PAC)', () => {
+  it('system → mode system (Chromium auto-detects WPAD/PAC)', async () => {
     applyResearchProxy({ proxyMode: 'system' });
-    expect(setProxy).toHaveBeenCalledWith({ mode: 'system' });
+    await vi.waitFor(() => expect(setProxy).toHaveBeenCalledWith({ mode: 'system' }));
   });
 
-  it('P2: every tier steers the RESEARCH partition session — defaultSession is NEVER touched', () => {
+  it('P2: every tier steers both app defaultSession and isolated RESEARCH partition session (singleton partition)', async () => {
     for (const config of [
       { proxyMode: 'system' as const },
       { proxyMode: 'custom' as const, proxyUrl: 'http://127.0.0.1:7890' },
@@ -196,56 +198,61 @@ describe('applyResearchProxy', () => {
     ]) {
       applyResearchProxy(config);
     }
+    await vi.waitFor(() => {
+      expect(setProxy).toHaveBeenCalled();
+      expect(defaultSetProxy).toHaveBeenCalled();
+    });
     // The partition session is a per-process singleton — an earlier test in
     // this file may already have created it, so the assertion is "created at
     // most once", never re-created per tier.
     expect(fromPartition.mock.calls.length).toBeLessThanOrEqual(1);
-    expect(defaultSetProxy).not.toHaveBeenCalled(); // CR edge#112: no whole-session proxy escape
   });
 
-  it('custom → proxyRules + bypassList = default loopback + custom entries', () => {
+  it('custom → fixed_servers + proxyRules + bypassList = default loopback + custom entries', async () => {
     applyResearchProxy({
       proxyMode: 'custom',
       proxyUrl: 'http://127.0.0.1:7890',
       proxyBypass: '*.corp.example,10.0.0.0/8',
     });
-    expect(setProxy).toHaveBeenCalledWith({
-      proxyRules: 'http://127.0.0.1:7890',
-      proxyBypassRules: `${DEFAULT_PROXY_BYPASS},*.corp.example,10.0.0.0/8`,
-    });
+    await vi.waitFor(() =>
+      expect(setProxy).toHaveBeenCalledWith({
+        mode: 'fixed_servers',
+        proxyRules: 'http://127.0.0.1:7890',
+        proxyBypassRules: `${DEFAULT_PROXY_BYPASS},*.corp.example,10.0.0.0/8`,
+      }),
+    );
   });
 
-  it('custom without usable proxyUrl falls back to system (malformed entry never kills the network)', () => {
+  it('custom without usable proxyUrl falls back to system (malformed entry never kills the network)', async () => {
     // Schema normally prevents this shape; applyResearchProxy still tolerates it.
     applyResearchProxy({ proxyMode: 'custom' });
-    expect(setProxy).toHaveBeenCalledWith({ mode: 'system' });
+    await vi.waitFor(() => expect(setProxy).toHaveBeenCalledWith({ mode: 'system' }));
   });
 
-  it('off → direct', () => {
+  it('off → direct', async () => {
     applyResearchProxy({ proxyMode: 'off' });
-    expect(setProxy).toHaveBeenCalledWith({ mode: 'direct' });
+    await vi.waitFor(() => expect(setProxy).toHaveBeenCalledWith({ mode: 'direct' }));
   });
 
   it('a setProxy failure never throws (logged, previous proxy state kept)', async () => {
     setProxy.mockReset().mockRejectedValue(new Error('session gone'));
     applyResearchProxy({ proxyMode: 'off' });
-    // The rejection rides the internal .catch — give it a macrotask tick.
-    await new Promise((resolve) => setTimeout(resolve, 0));
-    expect(warn).toHaveBeenCalled();
+    await vi.waitFor(() => expect(warn).toHaveBeenCalled());
   });
 });
 
 describe('applyResearchProxyFromDisk (startup path)', () => {
-  it('applies the persisted tier', () => {
+  it('applies the persisted tier', async () => {
     writeResearchNetConfig({ proxyMode: 'off' });
+    await vi.waitFor(() => expect(setProxy).toHaveBeenCalledWith({ mode: 'direct' }));
     setProxy.mockClear();
     applyResearchProxyFromDisk();
-    expect(setProxy).toHaveBeenCalledWith({ mode: 'direct' });
+    await vi.waitFor(() => expect(setProxy).toHaveBeenCalledWith({ mode: 'direct' }));
   });
 
-  it('no sidecar yet → applies the system default', () => {
+  it('no sidecar yet → applies the system default', async () => {
     applyResearchProxyFromDisk();
-    expect(setProxy).toHaveBeenCalledWith({ mode: 'system' });
+    await vi.waitFor(() => expect(setProxy).toHaveBeenCalledWith({ mode: 'system' }));
   });
 });
 

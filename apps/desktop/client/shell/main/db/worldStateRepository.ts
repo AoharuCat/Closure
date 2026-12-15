@@ -72,50 +72,50 @@ export {
   type ChapterSummaryGenerationRow,
 };
 
+const epistemicSyncInFlight = new Set<string>();
+const epistemicSyncPending = new Set<string>();
+
 export function scheduleEpistemicVectorSync(projectId: string): void {
-  if (!projectId.trim() || projectId.trim() === '00000') return;
+  const pid = projectId.trim();
+  if (!pid || pid === '00000') return;
+  if (epistemicSyncInFlight.has(pid)) {
+    epistemicSyncPending.add(pid);
+    return;
+  }
+  epistemicSyncInFlight.add(pid);
   void (async () => {
-    const { getProjectById } = await import('./projectRepository');
-    const rec = getProjectById(projectId);
-    if (!rec?.path || rec.deletedAt || !existsSync(rec.path)) return;
-    const { resolveProductionThreeWayEmbedder } = await import(
-      '../graphRag/threeWayProductionBridge'
-    );
-    const embedder = await resolveProductionThreeWayEmbedder(projectId);
-    if (!embedder) return;
-    const { openProjectSqliteDatabase } = await import('./projectDatabase');
-    const { syncEpistemicBeliefVectors } = await import('./epistemicDistortedVectorIndex');
-    const { resolveEquivalentSpaceKeys } = await import('./vectorSpaceProbe');
-    const projectDb = openProjectSqliteDatabase(rec.path);
-    await syncEpistemicBeliefVectors({
-      db: projectDb,
-      projectId,
-      projectDir: rec.path,
-      modelSig: embedder.modelSig,
-      equivalentModelSigs: resolveEquivalentSpaceKeys(projectDb, embedder.modelSig),
-      worldDb: getDb(),
-      adultEpisodeIds: collectAdultProjectEpisodeIds(rec.path),
-      embedTexts: ({ texts, signal }) => embedder.embedDocuments(texts, signal),
-    });
+    try {
+      do {
+        epistemicSyncPending.delete(pid);
+        const { getProjectById } = await import('./projectRepository');
+        const rec = getProjectById(pid);
+        if (!rec?.path || rec.deletedAt || !existsSync(rec.path)) break;
+        const { resolveProductionThreeWayEmbedder } = await import(
+          '../graphRag/threeWayProductionBridge'
+        );
+        const embedder = await resolveProductionThreeWayEmbedder(pid);
+        if (!embedder) break;
+        const { openProjectSqliteDatabase } = await import('./projectDatabase');
+        const { syncEpistemicBeliefVectors } = await import('./epistemicDistortedVectorIndex');
+        const { resolveEquivalentSpaceKeys } = await import('./vectorSpaceProbe');
+        const projectDb = openProjectSqliteDatabase(rec.path);
+        await syncEpistemicBeliefVectors({
+          db: projectDb,
+          projectId: pid,
+          projectDir: rec.path,
+          modelSig: embedder.modelSig,
+          equivalentModelSigs: resolveEquivalentSpaceKeys(projectDb, embedder.modelSig),
+          worldDb: getDb(),
+          adultEpisodeIds: collectAdultProjectEpisodeIds(rec.path),
+          embedTexts: ({ texts, signal }) => embedder.embedDocuments(texts, signal),
+        });
+      } while (epistemicSyncPending.has(pid));
+    } finally {
+      epistemicSyncPending.delete(pid);
+      epistemicSyncInFlight.delete(pid);
+    }
   })().catch(() => undefined);
 }
-//
-// reduce 逻辑不在此重写——调用 shared-contracts `reduceSubject` 纯函数（ADR-3 纯代码 utility，DRY
-// 跨包：shell 查询 + agent 提取器测试共用）。本 repository 只做 db 读写 + JOIN slice 填充 patch.storyTime
-// 反范式字段（Phase A WorldPatch.storyTime 注释）+ 调 reduceSubject。
-//
-// project_id = registry `getProject(path).projectId` 5 位 id（mirror 2.7/2.3，非 meta.id UUID）——
-// handler 层解析后传入；repository 信任类型化输入（db-repository.md：Zod 校验在 IPC 层一次）。
-//
-// 全 DERIVED（可 drop 重建，prose 是唯一文件真相源 ADR-1/ADR-14）。value TEXT(JSON) 列：写时
-// JSON.stringify、读时 JSON.parse（mirror 既有 JSON 列惯例 closureCraftIndexer tagsJson）。
-
-// ── 写入时 patch 输入（提取器/修补 Agent 语义输出，无 infra 字段）──
-// 复用 shared-contracts `WorldPatchInput`（world-state.ts，handler 入参 + repository 写入共用单源）。
-// id/sliceId/storyTime/source 由 insertWorldSlice 注入（infra）：id = randomUUID、sliceId = 所属
-// slice.id、storyTime = 反范式自 slice.storyTime（Phase A WorldPatch.storyTime 注释）、source = 调用
-// 方指定（write_world_events='derived' / amend_world_state='amendment'，handler 强制，防误标）。
-// （WorldPatchInput type 自 shared-contracts 导入，不再本地重定义——DRY。）
 
 // ── 列名常量（SELECT 用，避免 SELECT * 漂移）──
 const SUBJECT_COLS = 'id, project_id, type, name, source_card_id, first_seen_story_time';

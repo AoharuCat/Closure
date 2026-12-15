@@ -131,7 +131,7 @@ describe('Story 3.5 — batch prompt segment（session_state_note 注记）', ()
     expect(note).toContain('end_batch');
     expect(note).toContain('present_result');
     expect(note).toContain('L0 全景');
-    expect(note).toContain('diagnose_impacts');
+    expect(note).toContain('inspect_world({ mode: "impacts" })');
   });
 
   it('Story 8.4：出发核查挂起纪律（跳过该章继续他章 + 呈作者决断；与 escalate 停整批两纪律并存）', async () => {

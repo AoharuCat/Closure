@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 vi.mock('../main/ipc/configIpc', () => ({ readModelConfigFromDisk: () => ({}) }));
+import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { PiNativeTurnInput, PiNativeToolExecute } from '@closure/shared-contracts';
@@ -506,7 +507,13 @@ describe.skipIf(mode !== undefined)('native generic author lifecycle', () => {
     );
     const source = (await f.pending())[0].proposal.sourceRefs[0];
     if (source.kind !== 'native-tool') throw new Error('wrong native source');
-    expect(source.paramsHash).not.toBe(source.callArgumentsHash);
+    // modelsGateway coerces assistant toolCall arguments against the declared JSON schema before persistence,
+    // so both callArgumentsHash and paramsHash match the normalized `{ flag: false }` object rather than raw `'false'`.
+    const rawHash = createHash('sha256')
+      .update(JSON.stringify({ flag: 'false' }))
+      .digest('hex');
+    expect(source.paramsHash).toBe(source.callArgumentsHash);
+    expect(source.paramsHash).not.toBe(rawHash);
   });
 
   it('retains intentional complete revisions and refuses ambiguous partial duplicate adds', async () => {

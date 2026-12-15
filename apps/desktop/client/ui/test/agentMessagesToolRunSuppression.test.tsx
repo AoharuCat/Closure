@@ -47,8 +47,8 @@ beforeEach(() => {
 afterEach(() => cleanup());
 
 describe('R5-D D1 必改④ — 心跳行抑制（仅流尾 leader 工具轮组让位）', () => {
-  it('流尾 = 活跃 leader 工具轮组 → 心跳行被组头取代（无「仍在处理」），组头显「进行中」', () => {
-    render(
+  it('流尾 = 活跃 leader 工具轮组 → 单一 TurnTrace 折叠头聚合状态与心跳（无重复底行）', () => {
+    const { container } = render(
       <AgentMessages
         messages={[
           msg({ id: 'u1', role: 'user', content: '查一下' }),
@@ -61,12 +61,15 @@ describe('R5-D D1 必改④ — 心跳行抑制（仅流尾 leader 工具轮组�
         error={null}
       />,
     );
-    expect(screen.queryByText(/仍在处理/)).toBeNull();
-    expect(screen.getByRole('status').textContent).toBe('进行中');
+    const traceHeader = container.querySelector('.agent-trace-summary-header');
+    expect(traceHeader).not.toBeNull();
+    expect(container.querySelector('.agent-trace.is-running')).not.toBeNull();
+    expect(traceHeader?.textContent).toMatch(/正在思考与执行.*搜索/);
+    expect(container.querySelectorAll('.agent-tool-phase-hint')).toHaveLength(0);
   });
 
-  it('child 事件垫尾（流尾组非工具轮）→ 心跳行照旧可见（child 长阶段不被吞）', () => {
-    render(
+  it('child 事件垫尾（流尾组非工具轮）→ 活跃 TurnTrace 仍可见心跳提示', () => {
+    const { container } = render(
       <AgentMessages
         messages={[
           msg({ id: 'u1', role: 'user', content: '写' }),
@@ -86,9 +89,9 @@ describe('R5-D D1 必改④ — 心跳行抑制（仅流尾 leader 工具轮组�
         error={null}
       />,
     );
-    expect(screen.getByText(/仍在处理/)).toBeTruthy();
-    // 工具轮组仍在流中部渲染，但非流尾 → 无「进行中」微标（活跃指示唯一 = 心跳行）。
-    expect(screen.queryByText('进行中')).toBeNull();
+    const traceHeader = container.querySelector('.agent-trace-summary-header');
+    expect(traceHeader?.textContent).toMatch(/正在思考与执行/);
+    expect(container.querySelector('.agent-trace.is-running')).not.toBeNull();
   });
 
   it('run 已停（历史检视工具轮组）→ 心跳行与「进行中」均不显', () => {

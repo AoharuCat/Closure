@@ -79,10 +79,10 @@ researchSettings:
   communityExpanderDesc: "Optional Jina fallback reader, Reddit archive lookup, and X search routes."
   # ── Card 3: Document & Multi-format Parsing ──
   docTitle: "Documents & Multi-Format Parsing"
-  docSubtitle: "PDFs default to bundled local MinerU for deep layout, table, and formula parsing; office documents and ebooks extract instantly."
+  docSubtitle: "PDFs support built-in text extraction and offline OCR out of the box, with optional local, self-hosted, or cloud MinerU for deep layout, table, and formula parsing; office documents and ebooks extract instantly."
   docBuiltinTitle: "Bundled multi-format capabilities"
-  docBuiltinDesc: "PDFs default to the local MinerU primary engine (automatically falling back to PDF text layer & system offline OCR if local runtime is absent):"
-  docCap_pdf: "PDF (MinerU default primary)"
+  docBuiltinDesc: "PDFs include built-in text-layer extraction and system offline OCR fallback; enable MinerU for deep layout, table, and formula parsing. Other formats work out of the box:"
+  docCap_pdf: "PDF (Text Layer / Optional MinerU)"
   docCap_docx: "Word (.docx)"
   docCap_xlsx: "Excel (.xlsx/.csv)"
   docCap_pptx: "PPT (.pptx)"
@@ -108,7 +108,7 @@ researchSettings:
   nativeOcrInstallHintLabel: "Install hint:"
   nativeOcrCopyHint: "Copy hint"
   nativeOcrCopiedToast: "Copied OCR install hint"
-  mineruSubtitle: "PDFs use the bundled local MinerU engine by default for multi-column layouts, tables, and formulas, or switch to a self-hosted HTTP server or the official cloud API."
+  mineruSubtitle: "Use local MinerU (one-click in-app 4.4.6 runtime download or offline archive import), a self-hosted HTTP server, or the official cloud API for multi-column layouts, tables, and formulas."
   mineruSectionTitle: "Default PDF Primary Engine (MinerU Layout & Formula Parsing)"
   mineruUnavailable: "MinerU settings are temporarily unavailable — click reload to retry."
   mineruMode: "Primary PDF engine"
@@ -137,7 +137,6 @@ researchSettings:
   mineruMacosNoticeBody: Local MinerU offline runtime packages currently target Windows / CUDA only, so local package downloads are disabled on macOS. Closure automatically uses the built-in PDF text layer and Apple Vision offline OCR for everyday scans, or switch to the Online MinerU API or Self-hosted (HTTP) for complex multi-column layouts and math formulas.
   mineruMacosSwitchOnlineBtn: Switch to Online MinerU API
   mineruMacosSwitchSelfHostedBtn: "Switch to Self-hosted (HTTP)"
-  mineruMacosLocalDisabledBtn: Local Package Requires Windows / CUDA
   mineruLinuxNoticeTitle: "On Linux, use Self-hosted MinerU (HTTP), Cloud API, or system Tesseract offline OCR"
   mineruLinuxNoticeBody: "Bundled local MinerU offline packages currently target Windows / CUDA. On Linux, check and install system Tesseract offline OCR above, switch to Self-hosted (HTTP) for a local/LAN MinerU server, or use the Official cloud API."
   mineruLinuxSwitchSelfHostedBtn: "Switch to Self-hosted (HTTP)"
@@ -147,7 +146,7 @@ researchSettings:
   mineruTier_standard: "Standard"
   mineruTier_advanced: "High-precision deep extraction"
   mineruTierUncalibratedSuffix: " (offline pack not installed)"
-  mineruTierUncalibratedHint: "Uncalibrated local tiers indicate missing offline packs; select an available tier or switch to the official cloud API."
+  mineruTierUncalibratedHint: "Uncalibrated tiers do not have offline model packs installed yet; select an available tier or switch to Self-hosted / Official cloud API."
   mineruOcrMode: "Text recognition mode"
   mineruOcr_auto: "Auto-detect"
   mineruOcr_ocr: "Force OCR"
@@ -167,7 +166,7 @@ researchSettings:
   mineruProtection_unavailable: "System secure storage is unavailable; restore it before saving a new token."
   mineruProtection_unreadable: "Saved token could not be read; enter a new token or clear it."
   mineruReadiness_ready: "Ready · Local MinerU active as default PDF engine"
-  mineruReadiness_local-runtime-not-ready: "Local MinerU offline runtime pack is not installed; PDFs automatically fall back to the built-in text layer & system offline OCR, or switch to the official cloud API for complex formulas and multi-column layouts"
+  mineruReadiness_local-runtime-not-ready: "Local MinerU runtime is not installed yet; PDFs automatically fall back to the built-in text layer and system offline OCR. Download or import a local package in Web research parser settings, or switch to Self-hosted / Cloud API."
   mineruReadiness_online-key-missing: "Enter an official cloud API token to use cloud parsing."
   mineruReadiness_online-key-unreadable: "Saved cloud token could not be read; replace or clear it."
   mineruReadiness_self-hosted-ready: "Ready · Self-hosted MinerU HTTP endpoint configured (click Test connection to verify)"
@@ -283,6 +282,39 @@ researchSettings:
   saveUnknownReason: "Write unconfirmed, please retry"
   savedReadbackUnavailable: "Settings saved; reload to refresh the latest state."
   savedNewerDraft: "Settings saved; edits made while saving remain in the form."
+  mineruRuntimeCardTitle: Local MinerU {version} Runtime
+  mineruState_not_installed: Not installed
+  mineruState_downloading: Downloading
+  mineruState_verifying: Verifying
+  mineruState_extracting: Extracting
+  mineruState_ready: Ready
+  mineruState_ready_bundled: Ready · Bundled
+  mineruState_ready_installed: Ready · Installed
+  mineruState_uncalibrated: Calibration pending
+  mineruState_unsupported: Unsupported platform
+  mineruState_error: Error
+  mineruPhase_runtime: Downloading MinerU {version} runtime…
+  mineruPhase_extracting: Extracting local runtime…
+  mineruPhase_weights: Downloading official ONNX weights…
+  mineruPhase_verifying: Verifying file integrity…
+  mineruPhase_activating: Activating local MinerU engine…
+  mineruDownloadBtn: Download MinerU {version}
+  mineruDownloadBtnWithSize: Download MinerU {version} (~{size})
+  mineruRetryDownloadBtn: Retry download
+  mineruCancelBtn: Cancel
+  mineruImportArchiveBtn: Import local .tar.gz archive…
+  mineruRemoveBtn: Remove installed runtime
+  mineruNotInstalledDesc: Local MinerU {version} runtime is not installed (using built-in PDF text layer & system offline OCR fallback). Download it for fully offline layout, table, and formula parsing.
+  mineruReadyMeta: "Version {version} · Source: {source} · Calibrated tiers: {tiers}"
+  mineruSource_bundled: Bundled
+  mineruSource_user_installed: Installed in-app
+  mineruSource_none: Not installed
+  mineruUncalibratedDesc: Cloud runtime calibration for MinerU {version} is still pending on this platform, so one-click download is not yet enabled. You can import a calibrated local .tar.gz archive, or switch to the Official cloud API / Self-hosted server.
+  mineruUnsupportedTitle: Local MinerU runtime is not supported on this platform
+  mineruUnsupportedBody: Local MinerU offline runtime packages currently target Windows (x64). Everyday PDFs still use the built-in text layer and system offline OCR; for deep layout and formula parsing, switch to Official cloud API or Self-hosted (HTTP).
+  mineruErrorFallback: Local MinerU installation or verification did not complete. Retry downloading or import a local archive.
+  mineruAllowAdultCloudUpload: Allow uploading R18 / adult-track PDFs to official cloud MinerU
+  mineruAllowAdultCloudUploadHint: "OFF by default (fail-closed): when OFF, automatic channels (import, inbox, Agent parse_document & recall_story) downgrade R18 / adult-restricted PDFs to local MinerU or built-in text layer + OS OCR instead of uploading to mineru.net, and manual clicks in Materials ask for confirmation. When ON, uploads proceed directly (00000 sandbox is always blocked)."
 
 # ── research-fast ──
 researchFast:

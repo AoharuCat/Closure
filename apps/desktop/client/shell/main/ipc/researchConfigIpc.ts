@@ -31,6 +31,8 @@ import {
   resolveEffectiveDocParserV2View,
 } from '../research/docParserConfigV2';
 import { documentParserLocalCapability } from '../research/documentParserRuntime';
+import { resolveRuntimeResourcesRoot } from '../model/devRuntimeResourcesRoot';
+import { probePlatformNativeOcrCapability } from '../research/nativeOcr';
 import {
   MANAGED_TOOL_SET_PATH_REQUIRES_PICKER_ERROR,
   getManagedToolsStatus,
@@ -200,7 +202,7 @@ export function registerResearchConfigIpc(
 
   domain.handle('research:load-config', {
     syncPrecheck: true,
-    handler: (): ResearchConfigView => {
+    handler: async (): Promise<ResearchConfigView> => {
       // Fast ciphertext-presence read: ZERO DPAPI safeStorage.decryptString calls on settings open.
       const { config: search, keyPresence } = readSearchConfigForView();
       let docParserV2: ResearchConfigView['docParserV2'];
@@ -212,18 +214,36 @@ export function registerResearchConfigIpc(
       }
       if (docParserV2) {
         let safeAppRoot: string | undefined;
+        let safeUserDataRoot: string | undefined;
         try {
           if (typeof app?.getAppPath === 'function') safeAppRoot = app.getAppPath();
+          if (typeof app?.getPath === 'function') safeUserDataRoot = app.getPath('userData');
         } catch {
           safeAppRoot = undefined;
+          safeUserDataRoot = undefined;
+        }
+        let resourcesPath: string | undefined;
+        try {
+          resourcesPath = resolveRuntimeResourcesRoot(safeAppRoot) || process.resourcesPath;
+        } catch {
+          resourcesPath = process.resourcesPath;
         }
         const calibratedTiers = detectProvisionedMineruTiersSync({
           runtimeAvailable: (tier) => documentParserLocalCapability(tier).available,
           appRoot: safeAppRoot,
           isPackaged: Boolean(app?.isPackaged),
-          resourcesPath: process.resourcesPath,
+          resourcesPath,
+          userDataRoot: safeUserDataRoot,
         });
         docParserV2 = resolveEffectiveDocParserV2View(docParserV2, calibratedTiers);
+        try {
+          docParserV2 = {
+            ...docParserV2,
+            nativeOcrCapability: await probePlatformNativeOcrCapability(),
+          };
+        } catch {
+          /* preserve sync fallback capability on probe failure */
+        }
       }
       return {
         net: readResearchNetConfigForView(),

@@ -24,6 +24,12 @@ import {
   type UnifiedRetrievalToolId,
 } from '@closure/shared-contracts';
 import {
+  buildChaptersForDualTrackIsolation,
+  pickScopedTrackInput,
+  resolveScopedTrackForNovelContext,
+  type DeepInquiryScopedTrackInput,
+} from './dagNodeRecoveryCatchup';
+import {
   analyzeAtlasTopologyChokepoints,
   computeCalibratedTravelRoute,
   computeEnvelopmentTimeDeltas,
@@ -114,7 +120,7 @@ export type NwmCognitiveDomain =
   | 'unspoken_subtext'
   | 'author_hidden_truth';
 
-export interface NovelTemporalContextInput {
+export interface NovelTemporalContextInput extends DeepInquiryScopedTrackInput {
   readonly projectPath: string;
   readonly query: string;
   readonly asOfEpisodeId?: string;
@@ -126,7 +132,6 @@ export interface NovelTemporalContextInput {
   readonly validateReadContext?: () => Promise<void>;
   readonly nativeTurnReference?: ToolHandlerContext['nativeTurnReference'];
   readonly sdkNwm?: SdkNwmRetrievalSelection;
-  readonly allowAdult?: boolean;
 }
 
 export interface NovelEvidenceItem {
@@ -495,14 +500,16 @@ interface ResolvedDeepInquiryScope {
   readonly chapterMetaById: ReadonlyMap<string, DualTrackChapterRecord & { isAdultOnly?: boolean }>;
 }
 
-async function resolveDeepInquiryScope(input: {
-  root: string;
-  asOfEpisodeId?: string;
-  povCharacterId?: string;
-  readContext?: NativeReadContext;
-  validateReadContext?: () => Promise<void>;
-  allowAdult?: boolean;
-}): Promise<ResolvedDeepInquiryScope> {
+async function resolveDeepInquiryScope(
+  input: DeepInquiryScopedTrackInput & {
+    root: string;
+    asOfEpisodeId?: string;
+    povCharacterId?: string;
+    readContext?: NativeReadContext;
+    validateReadContext?: () => Promise<void>;
+    allowAdult?: boolean;
+  },
+): Promise<ResolvedDeepInquiryScope> {
   if (input.validateReadContext) {
     await input.validateReadContext();
   }
@@ -557,14 +564,11 @@ async function resolveDeepInquiryScope(input: {
     }
   }
 
-  const allowAdult = resolveDeepInquiryAllowAdult(root, input.readContext, input.allowAdult);
-  const effectiveRatingTrack: EffectiveRatingTrack = !allowAdult
-    ? writingRules?.bookDistributionProfile === 'dual_track_hybrid'
-      ? 'dual_track_public'
-      : 'all_ages'
-    : writingRules?.bookDistributionProfile === 'dual_track_hybrid'
-      ? 'dual_track_adult'
-      : 'adult_only';
+  const { allowAdult, effectiveRatingTrack } = resolveScopedTrackForNovelContext({
+    input,
+    bookDistributionProfile: writingRules?.bookDistributionProfile,
+    resolveDefaultAllowAdult: (ov) => resolveDeepInquiryAllowAdult(root, input.readContext, ov),
+  });
   const explicitGate = resolveAllowedChapterGate(episodes, input.asOfEpisodeId);
 
   let rcAllowedIds: string[] | undefined;
@@ -660,21 +664,14 @@ async function resolveDeepInquiryScope(input: {
     writingRules?.bookDistributionProfile ??
     (hasDualTrackChapterMarkers ? 'dual_track_hybrid' : 'public_serialized');
 
-  const syntheticTargetId = effectiveAsOfEpisodeId?.trim() || '__deep_inquiry_mainline_target__';
-  const chaptersForIsolation = allDualTrackChapters.some((c) => c.id === syntheticTargetId)
-    ? allDualTrackChapters
-    : [
-        ...allDualTrackChapters,
-        {
-          id: syntheticTargetId,
-          title: syntheticTargetId,
-          chapterKind:
-            overridesMap[syntheticTargetId]?.distributionPolicy?.chapterKind ?? 'mainline',
-          distributionMode:
-            overridesMap[syntheticTargetId]?.distributionPolicy?.distributionMode ??
-            (allowAdult ? 'internal_unlocked' : 'public_platform'),
-        },
-      ];
+  const { syntheticTargetId, chaptersForIsolation } = buildChaptersForDualTrackIsolation({
+    allChapters: allDualTrackChapters,
+    targetChapterId: input.targetChapterId,
+    effectiveAsOfEpisodeId,
+    allowAdult,
+    explicitCanonMemoryPolicy: input.canonMemoryPolicy,
+    overridesMap,
+  });
   const dualTrackResolution = resolveCrossChapterCanonContext({
     chapters: chaptersForIsolation,
     targetChapterId: syntheticTargetId,
@@ -714,6 +711,7 @@ export async function queryNovelTemporalContext(
     readContext: input.readContext,
     validateReadContext: input.validateReadContext,
     allowAdult: input.allowAdult,
+    ...pickScopedTrackInput(input),
   });
   const {
     episodes,
@@ -2049,7 +2047,7 @@ export function assertDeepInquiryReadonlyToolPolicy(
   return toolIds.map((id) => assertDeepInquiryReadonlyToolAllowed(id));
 }
 
-export interface DeepInquiryReadonlyToolRequest {
+export interface DeepInquiryReadonlyToolRequest extends DeepInquiryScopedTrackInput {
   readonly projectPath: string;
   readonly toolId: string;
   readonly params?: Record<string, unknown>;
@@ -2060,7 +2058,6 @@ export interface DeepInquiryReadonlyToolRequest {
   readonly nativeTurnReference?: ToolHandlerContext['nativeTurnReference'];
   readonly retrievalDeps?: RetrievalDeps;
   readonly signal?: AbortSignal;
-  readonly allowAdult?: boolean;
   readonly limit?: number;
 }
 
@@ -2122,6 +2119,7 @@ export async function executeDeepInquiryReadonlyRetrievalTool(
     readContext: req.readContext,
     validateReadContext: req.validateReadContext,
     allowAdult: req.allowAdult,
+    ...pickScopedTrackInput(req),
   });
 
   const {
@@ -3992,7 +3990,7 @@ export interface DeepInquiryAtlasTopologyBundleParams {
   readonly speedProfile?: TravelSpeedProfile | string;
 }
 
-export interface DeepInquiryUnifiedRetrievalBundleInput {
+export interface DeepInquiryUnifiedRetrievalBundleInput extends DeepInquiryScopedTrackInput {
   readonly projectPath: string;
   readonly query: string;
   readonly asOfEpisodeId?: string;
@@ -4002,7 +4000,6 @@ export interface DeepInquiryUnifiedRetrievalBundleInput {
   readonly nativeTurnReference?: ToolHandlerContext['nativeTurnReference'];
   readonly retrievalDeps?: RetrievalDeps;
   readonly signal?: AbortSignal;
-  readonly allowAdult?: boolean;
   readonly toolIds?: readonly string[];
   readonly limitPerTool?: number;
   readonly atlasTopologyParams?: DeepInquiryAtlasTopologyBundleParams;
@@ -4106,6 +4103,7 @@ export async function queryDeepInquiryUnifiedRetrievalBundle(
       retrievalDeps: input.retrievalDeps,
       signal: input.signal,
       allowAdult: input.allowAdult,
+      ...pickScopedTrackInput(input),
       limit: limitPerTool,
     });
     results.push(res);

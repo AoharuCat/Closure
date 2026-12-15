@@ -62,14 +62,19 @@ export function isZoomWheelMod(e: Pick<WheelEvent, 'ctrlKey' | 'metaKey'>): bool
 }
 
 /**
- * Match a keyboard letter regardless of CapsLock or macOS Option dead-key/symbol
- * output (e.g., `Option+R` producing `'®'` or `⌥⌘F` producing `'ƒ'` while `e.code`
- * stays `'KeyR'` / `'KeyF'`).
+ * Match a keyboard letter across Latin layouts (QWERTY, German QWERTZ, French AZERTY),
+ * CapsLock, Cyrillic/IME layouts, and macOS Option dead-key/symbol outputs:
+ * - ASCII Latin letters (`a`-`z` / `A`-`Z`) match `e.key` directly so `de-DE` QWERTZ
+ *   (`z` -> `KeyY`) and `fr-FR` AZERTY (`z` -> `KeyW`) honor the printed letter.
+ * - Non-ASCII / dead-key / IME outputs (`'®'`, `'ƒ'`, `'Dead'`, Cyrillic, etc.)
+ *   fall back to physical `e.code === \`Key${upper}\``.
  */
 export function matchesKeyCode(e: Pick<KeyboardEvent, 'key' | 'code'>, letter: string): boolean {
+  if (typeof e.key === 'string' && /^[a-z]$/i.test(e.key)) {
+    return e.key.toLowerCase() === letter.toLowerCase();
+  }
   const upper = letter.toUpperCase();
-  if (e.code === `Key${upper}`) return true;
-  return typeof e.key === 'string' && e.key.toLowerCase() === letter.toLowerCase();
+  return e.code === `Key${upper}`;
 }
 
 /**

@@ -230,14 +230,19 @@ describe('agentIpc task-slot resolver wiring (C3.2 / CR-001)', () => {
       'utf8',
     );
 
-    // enriched：key 的 defaults.contextWindow 注入 assignment（AC3 接线面）。
+    // enriched：key 的 defaults.contextWindow 与 protocol 注入 assignment（AC3 接线面）。
     expect(resolveTaskModel('dialogue')).toEqual({
       keyId: 'key_001',
       modelId: 'm-window',
       contextWindowTokens: 131_072,
+      protocol: 'openai-compatible',
     });
-    // 无 defaults 的模型恒等（无 contextWindowTokens 键）。
-    expect(resolveTaskModel('writer-draft')).toEqual({ keyId: 'key_001', modelId: 'm-plain' });
+    // 无 defaults 的模型保留 protocol，不注入 contextWindowTokens 键。
+    expect(resolveTaskModel('writer-draft')).toEqual({
+      keyId: 'key_001',
+      modelId: 'm-plain',
+      protocol: 'openai-compatible',
+    });
     expect('contextWindowTokens' in (resolveTaskModel('writer-draft') ?? {})).toBe(false);
     // 读侧零污染：readTaskModelSlots 盘上原样（UI load-model 同源不受 enrichment 影响）。
     expect(readTaskModelSlots()?.dialogue).toEqual({ keyId: 'key_001', modelId: 'm-window' });

@@ -33,7 +33,15 @@ import {
   NATIVE_TOOL_PRODUCER_REVISION,
 } from './nativeOperationTool';
 import { adjudicateNativeAuthorityInTx } from './authority';
-import { isBoundedReadonlyToolId, parseNativeOperationSnapshot } from './nativeOperation';
+import {
+  isBoundedReadonlyToolId,
+  isChapterReadToolId,
+  parseNativeOperationSnapshot,
+} from './nativeOperation';
+import {
+  hasWholeChapterReadMetadata,
+  queryRoleChapterReadOccurrences,
+} from './nativeChapterReadHelpers';
 import { readNativeBranchOrigin } from './nativeBranchOrigin';
 import {
   qualifyNativeOriginalAnswer,
@@ -45,7 +53,6 @@ import {
   type SourceRef,
 } from '@closure/shared-contracts/contracts/source-lifecycle';
 import type { BetterSqliteTransactionContext } from './sqliteAdapter';
-
 export const ARC_RECIPE_REVISION = 'closure.arc-audit-recipe';
 const hash = (value: unknown) => canonicalJsonHash(JSON.parse(JSON.stringify(value)));
 const bytesHash = (value: string) => createHash('sha256').update(value).digest('hex');
@@ -103,8 +110,6 @@ const recipeSchema = z
   })
   .strict();
 export type NativeArcRecipe = z.infer<typeof recipeSchema>;
-
-/** Validated by main after the original configured operation/role admission. */
 export function captureNativeArcRecipe(input: {
   projectPath: string;
   operation: PiNativeOperationRef;
@@ -281,13 +286,7 @@ function arcSourceReader(
   conversationId: string,
   requestId: string,
 ) {
-  const prefix = `native-operation-tool:${conversationId}:${requestId}:review-judge:chapter_read:`;
-  const rows = tx.allSync<NativeChapterSourceOccurrenceRow>(
-    `SELECT occurrence_key,tool_id,origin,session_id,params_hash,manifest_revision,status,authority_json,evidence_json,result_json
-    FROM closure_pi_occurrences WHERE origin='native-operation-tool' AND tool_id='chapter_read' AND substr(session_id,1,length(?))=?`,
-    prefix,
-    prefix,
-  );
+  const rows = queryRoleChapterReadOccurrences(tx, conversationId, requestId, 'review-judge');
   const byTask = new Map<number | undefined, NativeChapterSourceOccurrenceRow[]>();
   for (const row of rows) {
     const authority = JSON.parse(row.authority_json ?? 'null');
@@ -317,7 +316,7 @@ function arcSourceReader(
     if (
       !occurrence ||
       producer.role !== 'review-judge' ||
-      producer.toolId !== 'chapter_read' ||
+      !isChapterReadToolId(producer.toolId) ||
       producer.paramsHash !== row.params_hash ||
       producer.manifestRevision !== row.manifest_revision ||
       producer.conversationId !== conversationId ||
@@ -349,7 +348,7 @@ function arcSourceReader(
       source.byTaskId !== producer.generationTaskId ||
       !isPlainObject(call) ||
       call.id !== occurrence.callId ||
-      call.name !== 'chapter_read' ||
+      call.name !== producer.toolId ||
       hash(call.arguments) !== producer.paramsHash
     )
       return refuse('source-call');
@@ -526,7 +525,7 @@ export function recordArcHttpInputInTx(
       completeMapping = false;
       continue;
     }
-    if (model.toolName !== 'chapter_read') {
+    if (typeof model.toolName !== 'string' || !isChapterReadToolId(model.toolName)) {
       if (typeof model.toolName !== 'string' || !isBoundedReadonlyToolId(model.toolName))
         completeMapping = false;
       continue;
@@ -534,6 +533,7 @@ export function recordArcHttpInputInTx(
     const source = readSource(entry);
     if (
       source.receipt.read.range !== undefined ||
+      !hasWholeChapterReadMetadata(source.row.result_json) ||
       source.receipt.delivered.sha256 !== bytesHash(wire.content)
     ) {
       completeMapping = false;

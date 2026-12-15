@@ -54,6 +54,7 @@ const capture = {
   evaluator: selection,
   config: enhancedGenerationConfigSchema.parse({
     manualEnabled: true,
+    executionMode: 'tvd',
     evaluator: selection.modelRef,
   }),
 };

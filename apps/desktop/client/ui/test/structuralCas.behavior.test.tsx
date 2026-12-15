@@ -108,7 +108,7 @@ beforeEach(async () => {
   cleanup();
   useAppStore.setState({ currentProject: null });
   runProjectResets();
-  for (const fn of Object.values(wire)) fn.mockReset();
+  for (const fn of Object.values(wire.setting)) fn.mockReset();
   wire.setting.readScenePlanDocument.mockResolvedValue(read());
   wire.setting.commitSceneGraphStructure.mockResolvedValue(conflict);
   wire.setting.commitScenePlanChange.mockResolvedValue(scenePlanChangeResultSchema.parse(conflict));

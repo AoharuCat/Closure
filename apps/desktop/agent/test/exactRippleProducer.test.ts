@@ -639,8 +639,11 @@ describe('Q10 actual producer to bounded reverse diagnostic', () => {
       source: 'user',
       reason: 'structural edit',
     });
-    prepared.commit();
-    expect(() => prepared.commit()).toThrow('scene-graph-prepared-expired');
+    const firstCommit = prepared.commit();
+    expect(firstCommit).toMatchObject({ applied: true, stale: false, resyncRequired: false });
+    const expiredCommit = prepared.commit();
+    expect(expiredCommit).toMatchObject({ applied: false, stale: true, resyncRequired: true });
+    expect(expiredCommit.syncEvent.reason).toContain('stale-cas-noop:already-committed');
     expect((await diagnoseImpactsTool.execute({}, ctx)).metadata).toMatchObject({
       candidateScope: {
         kind: 'reverse-reference',
@@ -904,7 +907,9 @@ describe('Q10 actual producer to bounded reverse diagnostic', () => {
     const changed = loadProject(projectPath)!;
     changed.meta.name = 'new document';
     saveProject(projectPath, changed);
-    expect(() => prepared.commit()).toThrow('scene-plan-source-conflict');
+    const staleCommit = prepared.commit();
+    expect(staleCommit).toMatchObject({ applied: false, stale: true, resyncRequired: true });
+    expect(staleCommit.syncEvent.reason).toContain('stale-cas-noop:source-basis-changed');
     expect(loadProject(projectPath)?.scene_graph?.nodes[0].title).toBeUndefined();
   });
 });

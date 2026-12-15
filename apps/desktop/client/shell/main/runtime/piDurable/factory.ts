@@ -15,6 +15,7 @@ import type {
   Report,
 } from '@earendil-works/pi-durable';
 import { getLogger } from '../../logger';
+import { resolveDefaultPiRetryPolicy } from '../../model/modelRetryContext';
 import { DEFAULT_TRANSIENT_MAX_RETRIES } from '@closure/model-protocols';
 import type { Models } from '@earendil-works/pi-ai';
 import {
@@ -340,12 +341,7 @@ export async function openClosurePiDurableRuntime(
     // settings 显式 extensions 数组时并入 kernel（缺省 selection 已含全部 installed）。
     // 统一将 pi-durable 内置 HTTP 瞬态重试上限对齐到 DEFAULT_TRANSIENT_MAX_RETRIES (7 次)，
     // 与外部 direct HTTP / CLI 保持一致且零双层叠加（piTextCarrier 在 native 路径下保持单次物理请求）。
-    const defaultRetryPolicy = {
-      enabled: true,
-      maxRetries: DEFAULT_TRANSIENT_MAX_RETRIES,
-      baseDelayMs: 2_000,
-      maxDelayMs: 300_000,
-    };
+    const defaultRetryPolicy = resolveDefaultPiRetryPolicy(DEFAULT_TRANSIENT_MAX_RETRIES);
     const mergedSettings: HarnessSettings =
       options.settings === undefined
         ? { retry: defaultRetryPolicy }

@@ -54,16 +54,14 @@ import { getActiveTavernCompatRuntime } from './tavernCompatIpc';
 import { readModelConfigFromDisk } from './configIpc';
 import { resolveImageParts } from './agentImageParts';
 import {
-  acquireAttemptFor,
-  releaseProbe,
-  recordFailureFor,
-  recordSuccessFor,
-  BREAKER_COOLDOWN_MS,
-  BREAKER_THRESHOLD,
-  BREAKER_WINDOW_MS,
-  type BreakerAttemptAcquisition,
-  type BreakerFailureTransition,
-} from './circuitBreaker';
+  acquireBreakerAttemptSafe,
+  clearBreakerTaskSafe,
+  logBreakerTransition,
+  nativeBreakerTaskKey,
+  recordFailureSafeForTask,
+  recordSuccessSafe,
+  releaseProbeSafe,
+} from './modelGatewayBreakerSafe';
 import { getLogger } from '../logger';
 import { runRoutedHostContextOneShot } from '../runtime/piDurable/nativeOneShotRouting';
 import {
@@ -248,106 +246,6 @@ function normalizeRequestLane(raw: unknown): GenerationLane | undefined {
 /** 测试缝：重置 CR-35 的 warn-once 门（用例间独立断言日志次数）。 */
 export function _resetLaneWarnForTest(): void {
   invalidLaneWarned = false;
-}
-
-// ── C3.2 W1：网关层熔断（per-(keyId, modelId)，design §1）──
-//
-// 状态机与进程内态归 circuitBreaker.ts（纯函数族 + 薄 Map 层）；本文件只做三件事：
-// 回退环条目前置门（open → 跳条目）、直通快径前置门（open → 快败 CircuitOpenError）、
-// attempt 成败回写（eligible 失败计数 / 成功关断）。判据单源 = classifyGenerationFailure
-// eligible 族；config 跳家与 producedDelta 直抛不计数（本地确定性失败 / 内容已流出的
-// interrupted 语义——都不是 provider 健康信号）。
-//
-// CR-5（c3-2 CR 批）：三调用各包降级守卫（mirror 预算门 R4 降级哲学——熔断器自身故障
-// 不得杀生成）：verdict 异常按 closed 放行、record 异常跳过计数，logger.warn 留痕。
-
-/** Wave 18A 单探针准入降级守卫：熔断判定异常 → 按放行（closed）处理 + warn。 */
-function acquireBreakerAttemptSafe(keyId: string, modelId: string): BreakerAttemptAcquisition {
-  try {
-    return acquireAttemptFor(keyId, modelId);
-  } catch (err) {
-    logger.warn(
-      { err: err instanceof Error ? err.message : String(err), keyId, modelId },
-      'circuit breaker acquire threw — treating as closed (call proceeds)',
-    );
-    return {
-      admitted: true,
-      key: `${keyId}::${modelId}`,
-      verdict: { kind: 'closed' },
-      isProbe: false,
-    };
-  }
-}
-
-/** Wave 18A 单探针释锁降级守卫：释锁异常不覆盖上游主错误，logger.warn 留痕。 */
-function releaseProbeSafe(
-  key: string,
-  epoch: number,
-  succeeded: boolean | 'abort',
-): BreakerFailureTransition | undefined {
-  try {
-    return releaseProbe(key, epoch, succeeded).transition;
-  } catch (err) {
-    logger.warn(
-      { err: err instanceof Error ? err.message : String(err), key, epoch, succeeded },
-      'circuit breaker probe release threw — state unchanged',
-    );
-    return undefined;
-  }
-}
-
-/** 失败回写降级守卫：记数异常 → 跳过计数（'counted' 无迁移日志）+ warn。 */
-function recordFailureSafe(keyId: string, modelId: string): BreakerFailureTransition {
-  try {
-    return recordFailureFor(keyId, modelId).transition;
-  } catch (err) {
-    logger.warn(
-      { err: err instanceof Error ? err.message : String(err), keyId, modelId },
-      'circuit breaker failure record threw — failure not counted',
-    );
-    return 'counted';
-  }
-}
-
-/** 成功回写降级守卫：关断异常 → 跳过（保持原态）+ warn。 */
-function recordSuccessSafe(keyId: string, modelId: string): void {
-  try {
-    recordSuccessFor(keyId, modelId);
-  } catch (err) {
-    logger.warn(
-      { err: err instanceof Error ? err.message : String(err), keyId, modelId },
-      'circuit breaker success record threw — state unchanged',
-    );
-  }
-}
-
-/**
- * C3.2 W1：熔断状态迁移 warn（design §1.3）——open（阈值触发）与 half-open 探针失败
- * 重开各一条结构化日志（keyId/modelId/冷却参数）；'counted'（closed 态滚动计数）无状态
- * 迁移，零日志。
- */
-function logBreakerTransition(
-  keyId: string,
-  modelId: string,
-  transition: BreakerFailureTransition,
-): void {
-  if (transition === 'opened') {
-    logger.warn(
-      {
-        keyId,
-        modelId,
-        windowMs: BREAKER_WINDOW_MS,
-        threshold: BREAKER_THRESHOLD,
-        cooldownMs: BREAKER_COOLDOWN_MS,
-      },
-      'circuit breaker OPEN — rolling-window eligible failures reached threshold',
-    );
-  } else if (transition === 'reopened') {
-    logger.warn(
-      { keyId, modelId, cooldownMs: BREAKER_COOLDOWN_MS },
-      'circuit breaker half-open probe failed — REOPENED for another cooldown',
-    );
-  }
 }
 
 // ── 09-12 子2 fallback chains（design §4）：网关层回退环 ──
@@ -726,7 +624,9 @@ async function executeFastPathAttempt(
   resolved: ResolvedModel,
   request: TextGenerationRequest,
   run: () => Promise<TextGenerationResponse>,
+  native?: PiTextCarrierContext,
 ): Promise<TextGenerationResponse> {
+  const taskKey = nativeBreakerTaskKey(native);
   const acq = acquireBreakerAttemptSafe(resolved.keyId, resolved.modelId);
   if (!acq.admitted && acq.verdict.kind === 'open') {
     throw new CircuitOpenError(resolved.keyId, resolved.modelId, acq.verdict.cooldownLeftMs);
@@ -734,6 +634,7 @@ async function executeFastPathAttempt(
   let probeSettled = false;
   try {
     const response = await run();
+    clearBreakerTaskSafe(resolved.keyId, resolved.modelId, taskKey);
     if (acq.isProbe && acq.probeEpoch !== undefined) {
       releaseProbeSafe(acq.key, acq.probeEpoch, true);
       probeSettled = true;
@@ -744,7 +645,7 @@ async function executeFastPathAttempt(
       const transition =
         acq.isProbe && acq.probeEpoch !== undefined
           ? ((probeSettled = true), releaseProbeSafe(acq.key, acq.probeEpoch, false) ?? 'reopened')
-          : recordFailureSafe(resolved.keyId, resolved.modelId);
+          : recordFailureSafeForTask(resolved.keyId, resolved.modelId, taskKey);
       logBreakerTransition(resolved.keyId, resolved.modelId, transition);
     }
     throw err;
@@ -793,6 +694,7 @@ async function runFallbackLoop(
       resolved = resolveModel(entry.ref);
       if (isCliProtocol(resolved.protocol))
         throw new ProtocolNotImplementedError('external-native-carrier-required');
+      if (index > 0) assertOrdinaryApiModel(resolved);
     } catch (err) {
       const reason = `config: ${err instanceof Error ? err.message : String(err)}`;
       trace.push({ keyId: entry.ref.keyId, modelId: entry.ref.modelId, reason });
@@ -809,7 +711,7 @@ async function runFallbackLoop(
       );
       continue;
     }
-    assertOrdinaryApiModel(resolved);
+    if (index === 0) assertOrdinaryApiModel(resolved);
     // 1.5 C3.2 W1 熔断条目前置门：键 = RESOLVED 身份（复核 must-fix#2——auto-pick 主指派
     //     下请求 ref 是 {default,default} 哨兵，按请求身份记键则永不相交，熔断静默失效）。
     //     open → 跳过该条目（trace `circuit-open:` + 既有 model-fallback 事件族 = 运行期
@@ -935,6 +837,7 @@ async function runFallbackLoop(
         // {default,default} sentinel under auto-pick) + the trace when a
         // fallback actually happened (two-state .min(1)).
         // C3.2 W1 + Wave 18A：成功回写关断（open 期成功 = 半开单探针通过并释锁；closed 态 = no-op 等价）。
+        clearBreakerTaskSafe(resolved.keyId, resolved.modelId, nativeBreakerTaskKey(native));
         if (acq.isProbe && acq.probeEpoch !== undefined) {
           releaseProbeSafe(acq.key, acq.probeEpoch, true);
           probeSettled = true;
@@ -985,7 +888,11 @@ async function runFallbackLoop(
           acq.isProbe && acq.probeEpoch !== undefined
             ? ((probeSettled = true),
               releaseProbeSafe(acq.key, acq.probeEpoch, false) ?? 'reopened')
-            : recordFailureSafe(resolved.keyId, resolved.modelId);
+            : recordFailureSafeForTask(
+                resolved.keyId,
+                resolved.modelId,
+                nativeBreakerTaskKey(native),
+              );
         logBreakerTransition(resolved.keyId, resolved.modelId, transition);
         // Eligible failure → record the per-model reason + announce the switch.
         trace.push({
@@ -1028,13 +935,17 @@ export async function handleGenerateText(
       signal,
       native,
     );
-    return executeFastPathAttempt(resolved, request, () =>
-      runDirectGatewayRetry(
-        { modelId: resolved.modelId, protocol: resolved.protocol },
-        signal,
-        native !== undefined,
-        () => executeNonStreamingAttempt(resolved, request, signal, callId, native, tavern),
-      ),
+    return executeFastPathAttempt(
+      resolved,
+      request,
+      () =>
+        runDirectGatewayRetry(
+          { modelId: resolved.modelId, protocol: resolved.protocol },
+          signal,
+          native !== undefined,
+          () => executeNonStreamingAttempt(resolved, request, signal, callId, native, tavern),
+        ),
+      native,
     );
   }
   return runFallbackLoop(
@@ -1071,50 +982,54 @@ export async function handleGenerateTextStream(
       signal,
       native,
     );
-    return executeFastPathAttempt(resolved, request, () =>
-      runDirectGatewayRetry(
-        { modelId: resolved.modelId, protocol: resolved.protocol },
-        signal,
-        native !== undefined,
-        (retryCtx) => {
-          if (resolved.streamingDisabled) {
-            return executeNonStreamingAttempt(resolved, request, signal, callId, native, tavern);
-          }
-          if (isCliProtocol(resolved.protocol))
-            throw new ProtocolNotImplementedError('external-native-carrier-required');
-          const trackedDelta = (d: GenerationDelta) => {
-            if (d.delta.length > 0) {
-              retryCtx.markChunkEmitted();
+    return executeFastPathAttempt(
+      resolved,
+      request,
+      () =>
+        runDirectGatewayRetry(
+          { modelId: resolved.modelId, protocol: resolved.protocol },
+          signal,
+          native !== undefined,
+          (retryCtx) => {
+            if (resolved.streamingDisabled) {
+              return executeNonStreamingAttempt(resolved, request, signal, callId, native, tavern);
             }
-            onDelta(d);
-          };
-          const resolvedTavern = buildGatewayTavernOptions({
-            request,
-            native,
-            explicit: tavern,
-            signal,
-            callId,
-            responseMode: 'stream',
-            onDelta: trackedDelta,
-          });
-          const draftRollback = buildGatewayDraftRollbackOptions(request, native, resolvedTavern);
-          return generatePiTextAttempt(
-            resolved,
-            request,
-            {
-              signal,
-              lane: normalizeRequestLane(request?.lane),
-              callId,
+            if (isCliProtocol(resolved.protocol))
+              throw new ProtocolNotImplementedError('external-native-carrier-required');
+            const trackedDelta = (d: GenerationDelta) => {
+              if (d.delta.length > 0) {
+                retryCtx.markChunkEmitted();
+              }
+              onDelta(d);
+            };
+            const resolvedTavern = buildGatewayTavernOptions({
+              request,
               native,
-              ...(resolvedTavern ? { tavern: resolvedTavern } : {}),
-              ...(draftRollback ? { draftRollback } : {}),
-              assertImageModelCurrent: imageModelCurrentCheck(resolved),
-              assertGoogleModelCurrent: googleModelCurrentCheck(resolved),
-            },
-            trackedDelta,
-          );
-        },
-      ),
+              explicit: tavern,
+              signal,
+              callId,
+              responseMode: 'stream',
+              onDelta: trackedDelta,
+            });
+            const draftRollback = buildGatewayDraftRollbackOptions(request, native, resolvedTavern);
+            return generatePiTextAttempt(
+              resolved,
+              request,
+              {
+                signal,
+                lane: normalizeRequestLane(request?.lane),
+                callId,
+                native,
+                ...(resolvedTavern ? { tavern: resolvedTavern } : {}),
+                ...(draftRollback ? { draftRollback } : {}),
+                assertImageModelCurrent: imageModelCurrentCheck(resolved),
+                assertGoogleModelCurrent: googleModelCurrentCheck(resolved),
+              },
+              trackedDelta,
+            );
+          },
+        ),
+      native,
     );
   }
   return runFallbackLoop(

@@ -4,7 +4,8 @@ import type { ApiKeyEntry, ModelConfig } from '@closure/shared-contracts';
 // These resolution checks must not initialize the native host or dispatch a call.
 // The protocol barrel starts unrelated CLI/transport dependency graphs. Keep real
 // protocol errors, but fail if this pure configuration test attempts transport.
-vi.mock('@closure/model-protocols', async () => ({
+vi.mock('@closure/model-protocols', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@closure/model-protocols')>()),
   ...(await import('../../../../../packages/model-protocols/src/errors')),
   generateImage: () => {
     throw new Error('Unexpected image dispatch');

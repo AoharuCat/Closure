@@ -10,6 +10,7 @@ import { phaseDetailPaneStore } from '../src/features/outline/phaseDetailPaneSta
 import { ClosureFluentProvider } from '../src/shared/themes/ClosureFluentProvider';
 import { useAppStore } from '../src/shared/store/appStore';
 import { useConfirmStore } from '../src/shared/store/confirmStore';
+import { useSafeDeleteStore } from '../src/features/safe-delete';
 import { translate } from '../src/shared/i18n/useI18n';
 
 declare global {
@@ -256,25 +257,29 @@ describe('OutlineEditor row menus: move alternatives + delete', () => {
 
     await click(screen.getByRole('button', { name: 'More actions for "Volume One"' }));
     await click(await screen.findByRole('menuitem', { name: 'Remove phase' }));
-    expect(useConfirmStore.getState().confirmOpen).toBe(true);
-    expect(useConfirmStore.getState().confirmOptions?.message).toContain('Volume One');
-    await resolveConfirm(false);
+    expect(useSafeDeleteStore.getState().modalOpen).toBe(true);
+    expect(useSafeDeleteStore.getState().modalRequest?.target).toEqual({
+      kind: 'volume',
+      id: 'p1',
+      label: 'Volume One',
+    });
+    act(() => useSafeDeleteStore.getState().closeModal());
     expect(cardTitles()).toEqual(['Volume One', 'Volume Two']);
 
     await click(screen.getByRole('button', { name: 'More actions for "Volume One"' }));
     await click(await screen.findByRole('menuitem', { name: 'Remove phase' }));
-    await resolveConfirm(true);
-    expect(cardTitles()).toEqual(['Volume Two']);
+    const onCompleted = useSafeDeleteStore.getState().modalRequest?.onCompleted;
+    expect(onCompleted).toBeTypeOf('function');
+    act(() => {
+      onCompleted?.();
+      useSafeDeleteStore.getState().closeModal();
+    });
     expect(useAppStore.getState().outlineView).toMatchObject({
       selectedPhaseId: null,
       detailOpen: false,
     });
     expect(document.querySelector('[data-phase-detail]')).toBeNull();
-    await flushDebounce();
-    const write = (updateField as any).mock.calls.find(([field]: any[]) => field === 'outline');
-    expect((write![1] as { phases: Array<{ id: string }> }).phases.map((p) => p.id)).toEqual([
-      'p2',
-    ]);
+    expect(updateField).not.toHaveBeenCalled();
   });
 
   it('the detail pane header menu moves the selected phase too', async () => {
@@ -609,16 +614,14 @@ describe('F6 CR-9 (three-layer CR 2026-09-28, §7.3): episode-row context action
     await click(screen.getByRole('button', { name: 'Actions for "First"' }));
     await click(await screen.findByRole('menuitem', { name: 'Remove episode' }));
     expect(updateField).not.toHaveBeenCalled();
-    await resolveConfirm(false);
+    expect(useSafeDeleteStore.getState().modalOpen).toBe(true);
+    expect(useSafeDeleteStore.getState().modalRequest?.target).toEqual({
+      kind: 'episode',
+      id: 'ep1',
+      label: 'First',
+    });
+    act(() => useSafeDeleteStore.getState().closeModal());
     expect(updateField).not.toHaveBeenCalled();
-
-    await click(screen.getByRole('button', { name: 'Actions for "First"' }));
-    await click(await screen.findByRole('menuitem', { name: 'Remove episode' }));
-    await resolveConfirm(true);
-    expect(updateField).toHaveBeenCalledTimes(1);
-    const [field, next] = (updateField as any).mock.calls[0];
-    expect(field).toBe('episode_outlines');
-    expect((next as Array<Record<string, unknown>>).map((e) => e.id)).toEqual(['ep2']);
   });
 
   it('CR-9: locked episodes disable the delete and discuss items', async () => {

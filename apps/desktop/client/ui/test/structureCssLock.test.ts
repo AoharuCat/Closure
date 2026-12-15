@@ -161,7 +161,7 @@ describe('structure.css source locks (batch 5)', () => {
   it('grid-line token defined for light + dark themes', () => {
     expect(css).toMatch(/:root\s*\{[^}]*--structure-grid-line:\s*rgba\(30,\s*34,\s*30,\s*0\.05\)/s);
     expect(css).toMatch(
-      /\[data-theme='dark'\]\s*\{[^}]*--structure-grid-line:\s*rgba\(235,\s*240,\s*235,\s*0\.05\)/s,
+      /\[data-theme=['"]dark['"]\]\s*\{[^}]*--structure-grid-line:\s*rgba\(235,\s*240,\s*235,\s*0\.05\)/s,
     );
   });
 
@@ -225,8 +225,8 @@ describe('structure.css source locks (batch 5)', () => {
       );
     }
     // .scene-card 自身 transition 并入 opacity 分量（组外独立声明）。
-    expect(requireRuleBlock('scene-card')).toContain(
-      'transition: background var(--duration-fast), opacity 1s var(--ease-standard)',
+    expect(requireRuleBlock('scene-card')).toMatch(
+      /transition:\s*background var\(--duration-faster?\),\s*opacity 1s var\(--ease-standard\)/,
     );
   });
 
@@ -684,7 +684,7 @@ describe('structure.css source locks (08-27 round 3)', () => {
     const add = requireRuleBlock('narrative-timeline-col-add');
     expect(add).toContain('opacity: 0');
     expect(add).toContain('pointer-events: none');
-    expect(add).toContain('transition: opacity var(--duration-fast)');
+    expect(add).toMatch(/transition:\s*opacity var\(--duration-faster?\)/);
     // 两区宿主锚（absolute 钮的定位面——无锚则落到 canvas 祖先，pending 计数器
     // 三轮 CR 同款教训）。工作台侧并进主规则块（首块即含）；因果侧锚是 SP-1 段
     // 的独立小规则（主规则在前——ruleBlock 取首块不含 position，按规则形匹配）。
@@ -870,7 +870,7 @@ describe('structure.css source locks (08-27 round 3)', () => {
   });
 
   it('W10 §15.4: collapsed zone = clipped, not unmounted (height:0 + overflow:clip, never hidden)', () => {
-    const m = css.match(/\.structure-zone-body\[data-collapsed='true'\]\s*\{([^}]*)\}/);
+    const m = css.match(/\.structure-zone-body\[data-collapsed=['"]true['"]\]\s*\{([^}]*)\}/);
     expect(m, 'collapsed zone body rule present').not.toBeNull();
     const body = m![1]!;
     expect(body).toContain('height: 0');
@@ -901,7 +901,7 @@ describe('structure.css source locks (08-27 round 3)', () => {
   });
 
   it('W10 §15.6: wallpaper opaque-pinned list — toolbar left it, zone header joined it', () => {
-    const m = css.match(/html\[data-wallpaper\] :is\(([^)]*)\)\s*\{([^}]*)\}/);
+    const m = css.match(/html\[data-wallpaper\]\s+:is\(([^)]*)\)\s*\{([^}]*)\}/);
     expect(m, 'wallpaper pinned-surface group present').not.toBeNull();
     expect(m![1]).not.toContain('.structure-zoombar');
     expect(m![1]).toContain('.structure-skeleton-title');

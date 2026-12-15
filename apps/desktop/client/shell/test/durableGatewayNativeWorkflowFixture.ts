@@ -33,6 +33,7 @@ vi.mock('../main/ipc/modelGatewayIpc', async (original) => {
     ],
   };
   return {
+    ...actual,
     resolveModel: (ref: Parameters<typeof actual.resolveModel>[0]) =>
       actual.resolveModel(ref, config),
     handleGenerateText: async () => {
@@ -176,11 +177,26 @@ export async function openDurableNativeWorkflow(
     projectPath,
     gateway,
     runBudgetPlans: { resolve: () => ({ ceilingTokens: 1_000_000 }) },
-    resolveWorkIdentity: () => ({
-      namespace: 'project',
-      workId: 'durable-work-fixture',
-      registryId: '00001',
-    }),
+    resolveWorkIdentity: () => {
+      let registryId = '00001';
+      try {
+        const raw = JSON.parse(
+          process
+            .getBuiltinModule('node:fs')
+            .readFileSync(join(projectPath, 'project.yaml'), 'utf8'),
+        ) as { meta?: { project_id?: unknown } };
+        if (typeof raw?.meta?.project_id === 'string' && raw.meta.project_id.trim()) {
+          registryId = raw.meta.project_id.trim();
+        }
+      } catch {
+        // YAML or absent project.yaml uses default fixture registryId.
+      }
+      return {
+        namespace: 'project',
+        workId: 'durable-work-fixture',
+        registryId,
+      };
+    },
   });
   const makeFixtureReadContext = (
     sessionId: string,

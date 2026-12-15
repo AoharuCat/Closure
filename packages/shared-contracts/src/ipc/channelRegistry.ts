@@ -2,18 +2,12 @@
 export type IpcTransportKind = 'invoke' | 'send' | 'event' | 'event-unsubscribe' | 'local';
 export type IpcRiskLevel = 'read' | 'write' | 'billing' | 'privileged';
 export type IpcSandboxPolicy = 'allow' | 'deny-showcase-write' | 'deny-showcase-billing' | 'allow-global-in-sandbox';
-export type IpcAuditOrigin =
-  | 'baseline-247' | 'audited-wave-a1-93' | 'audited-wave-c1-credits'
-  | 'audited-wave-e-file-grant' | 'audited-wave-5' | 'audited-wave-w2b' | 'audited-wave-w3b';
+export type IpcAuditOrigin = 'baseline-247' | 'audited-wave-a1-93' | 'audited-wave-c1-credits' | 'audited-wave-e-file-grant' | 'audited-wave-5' | 'audited-wave-w2b' | 'audited-wave-w3b';
 export type IpcFunctionalDomain =
-  | 'agent' | 'atlas' | 'auth-oauth' | 'chapter-chain' | 'character-graph'
-  | 'cli-bridge' | 'config-preferences' | 'craft' | 'decon' | 'deep-inquiry'
-  | 'fields-scene' | 'git' | 'image-studio' | 'lint' | 'local-ml'
-  | 'materials' | 'mcp' | 'model-generation' | 'model-providers' | 'observability-logging'
-  | 'project-files' | 'project-lifecycle' | 'project-meta' | 'promise' | 'research'
-  | 'safe-delete' | 'showcase-sandbox' | 'source-lifecycle' | 'tasks-assets' | 'updater'
-  | 'usage' | 'visual-studio' | 'window' | 'workbench' | 'world'
-  | 'world-sim' | 'writing-rules';
+  | 'agent' | 'atlas' | 'auth-oauth' | 'chapter-chain' | 'character-graph' | 'cli-bridge' | 'config-preferences' | 'craft' | 'decon' | 'deep-inquiry'
+  | 'fields-scene' | 'git' | 'image-studio' | 'lint' | 'local-ml' | 'materials' | 'mcp' | 'model-generation' | 'model-providers' | 'observability-logging'
+  | 'project-files' | 'project-lifecycle' | 'project-meta' | 'promise' | 'research' | 'safe-delete' | 'showcase-sandbox' | 'source-lifecycle'
+  | 'tasks-assets' | 'updater' | 'usage' | 'visual-studio' | 'window' | 'workbench' | 'world' | 'world-sim' | 'writing-rules';
 
 export interface IpcRegistryEntry {
   readonly preloadPath: string;
@@ -597,6 +591,9 @@ export const IPC_CHANNEL_REGISTRY: readonly IpcRegistryEntry[] = Object.freeze([
   Object.freeze({ preloadPath: 'research.getResearchManagedToolsStatus', topLevelKey: 'research', channels: Object.freeze(['research:managed-tools-status']), transport: 'invoke', domain: 'research', risk: 'read', mainFrameOnly: true as const, sandboxPolicy: 'allow', origin: 'audited-wave-a1-93' }),
   Object.freeze({ preloadPath: 'research.runResearchManagedToolAction', topLevelKey: 'research', channels: Object.freeze(['research:managed-tools-action']), transport: 'invoke', domain: 'research', risk: 'privileged', mainFrameOnly: true as const, sandboxPolicy: 'allow-global-in-sandbox', origin: 'audited-wave-a1-93' }),
   Object.freeze({ preloadPath: 'research.onResearchManagedToolsProgress', topLevelKey: 'research', channels: Object.freeze(['research:managed-tools-progress']), transport: 'event', domain: 'research', risk: 'read', mainFrameOnly: true as const, sandboxPolicy: 'allow', origin: 'audited-wave-a1-93' }),
+  Object.freeze({ preloadPath: 'research.getMineruResourcesStatus', topLevelKey: 'research', channels: Object.freeze(['research:mineru-resources-status']), transport: 'invoke', domain: 'research', risk: 'read', mainFrameOnly: true as const, sandboxPolicy: 'allow-global-in-sandbox', origin: 'audited-wave-w3b' }),
+  Object.freeze({ preloadPath: 'research.runMineruResourcesAction', topLevelKey: 'research', channels: Object.freeze(['research:mineru-resources-action']), transport: 'invoke', domain: 'research', risk: 'privileged', mainFrameOnly: true as const, sandboxPolicy: 'allow-global-in-sandbox', origin: 'audited-wave-w3b' }),
+  Object.freeze({ preloadPath: 'research.onMineruResourcesProgress', topLevelKey: 'research', channels: Object.freeze(['research:mineru-resources-progress']), transport: 'event', domain: 'research', risk: 'read', mainFrameOnly: true as const, sandboxPolicy: 'allow-global-in-sandbox', origin: 'audited-wave-w3b' }),
   Object.freeze({ preloadPath: 'system.openShowcaseSandbox', topLevelKey: 'system', channels: Object.freeze(['onboarding:open-showcase-sandbox']), transport: 'invoke', domain: 'showcase-sandbox', risk: 'write', mainFrameOnly: true as const, sandboxPolicy: 'allow', origin: 'audited-wave-a1-93' }),
   Object.freeze({ preloadPath: 'system.resetShowcaseSandbox', topLevelKey: 'system', channels: Object.freeze(['onboarding:reset-showcase-sandbox']), transport: 'invoke', domain: 'showcase-sandbox', risk: 'write', mainFrameOnly: true as const, sandboxPolicy: 'allow', origin: 'audited-wave-a1-93' }),
   Object.freeze({ preloadPath: 'system.closeShowcaseSandbox', topLevelKey: 'system', channels: Object.freeze(['onboarding:close-showcase-sandbox']), transport: 'invoke', domain: 'showcase-sandbox', risk: 'write', mainFrameOnly: true as const, sandboxPolicy: 'allow', origin: 'audited-wave-a1-93' }),

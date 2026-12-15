@@ -9,7 +9,10 @@ import {
   normalizeScopePathForCompare,
   type CaseSensitivityProbeDeps,
 } from '../platform/macosPath';
-import { MINERU_LOCAL_VERSION } from './mineruProtocol';
+import {
+  MINERU_SUPPORTED_LOCAL_VERSIONS,
+  type MineruSupportedLocalVersion,
+} from './mineruProtocol';
 import { getLogger } from '../logger';
 
 type MineruInventoryEntry = 'manifest-entry' | 'directory' | 'file';
@@ -23,7 +26,7 @@ type MineruInventoryProgress = (
 
 export interface MineruPrivateResourceManifest {
   version: 1;
-  parserVersion: typeof MINERU_LOCAL_VERSION;
+  parserVersion: MineruSupportedLocalVersion;
   licenseId: 'LicenseRef-MinerU-Open-Source-License';
   licenseRelativePath: string;
   pythonVersion: string;
@@ -342,7 +345,7 @@ export async function configureDocumentParserRuntime(
     log('begin');
     if (
       m.version !== 1 ||
-      m.parserVersion !== MINERU_LOCAL_VERSION ||
+      !(MINERU_SUPPORTED_LOCAL_VERSIONS as readonly string[]).includes(m.parserVersion) ||
       m.licenseId !== 'LicenseRef-MinerU-Open-Source-License' ||
       !/^3\.(11|12|13|14)\.\d+$/.test(m.pythonVersion) ||
       !path.isAbsolute(m.privateRoot) ||

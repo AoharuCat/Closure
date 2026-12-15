@@ -195,16 +195,21 @@ describe('Wave 10A contracts/agent/model-protocols regression suite', () => {
     expect(seenContexts).toEqual([undefined]);
   });
 
-  it('BUG-P1-03: child agents keep compatibility while primary Leader hides legacy scattered read tools', () => {
+  it('BUG-P1-03: W3A retires legacy read tools from registry.all() while policy still gates synthetic legacy tools for primary Leader vs child', () => {
+    const legacyChapterRead = registry.get('chapter_read')!;
+    expect(legacyChapterRead).toBeDefined();
+    const withLegacyPool = [...registry.all(), legacyChapterRead];
+
     const childVisible = filterToolsForPolicy({
-      tools: registry.all(),
+      tools: withLegacyPool,
       sessionMode: 'readonly',
       sessionRole: 'child',
     }).map((t) => t.id);
     expect(childVisible).toContain('chapter_read');
+    expect(childVisible).toContain('read_chapters');
 
     const primaryExec = filterToolsForPolicy({
-      tools: registry.all(),
+      tools: withLegacyPool,
       sessionMode: 'execution',
       sessionRole: 'primary',
     }).map((t) => t.id);
@@ -721,9 +726,10 @@ describe('Wave 10A contracts/agent/model-protocols regression suite', () => {
     }
     const skillOptIn = bridgeFaceToolIds(registry.all(), {
       sessionMode: 'execution',
-      activeSkill: { allowedTools: ['query_story'] },
+      activeSkill: { allowedTools: ['recall_story'] },
     });
-    expect(skillOptIn).toContain('query_story');
+    expect(skillOptIn).toContain('recall_story');
+    expect(skillOptIn).not.toContain('query_story');
   });
 
   it('NIT-1: sanitizeProtocolPlaceholderChunk handles spaces in <tool_call_placeholder /> and aborted partial flushes non-tag <t', async () => {

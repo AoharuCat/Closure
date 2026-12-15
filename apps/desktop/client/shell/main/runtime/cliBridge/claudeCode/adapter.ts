@@ -8,13 +8,9 @@ import type {
   CliTurnCompletion,
   CliTurnInput,
 } from '@closure/shared-contracts';
-import {
-  DEFAULT_TRANSIENT_RETRY_DELAYS_MS,
-  withPolicyRetry,
-  type RetrySleepFn,
-} from '@closure/model-protocols';
-import { notifyModelRetryEvent } from '../../../model/modelRetryContext';
+import type { RetrySleepFn } from '@closure/model-protocols';
 import { registerCliProviderAdapter } from '../providerRegistry';
+import { runClaudeTurnWithPolicyRetry } from './retryHelper';
 import { createClaudeProfile, resolveClaudeExecutable } from './environment';
 import { qualifyClaudeCompatibility } from './compatibility';
 import type { ClaudeImageTransportFactory } from './imageTransport';
@@ -454,27 +450,22 @@ export function createClaudeCodeCliAdapter(
               });
               registered = true;
               await assertCurrent(controller.signal);
-              const delaysMs = deps.retryDelaysMs ?? DEFAULT_TRANSIENT_RETRY_DELAYS_MS;
-              completion = await withPolicyRetry(
-                async (retryCtx) => {
+              completion = await runClaudeTurnWithPolicyRetry(
+                {
+                  modelId: turnInput.modelId,
+                  protocol: turnInput.protocol,
+                  signal: controller.signal,
+                  callbacks,
+                  delaysMs: deps.retryDelaysMs,
+                  retrySleep: deps.retrySleep,
+                },
+                async (retryCtx, observedCallbacks) => {
                   if (retryCtx.attempt > 1) {
                     await runOwned?.close().catch(() => undefined);
                     await assertCurrent(controller.signal);
                   }
                   const attemptOwned = processes();
                   runOwned = attemptOwned;
-                  const observedCallbacks: CliTurnCallbacks = {
-                    ...callbacks,
-                    onDelta(field, text) {
-                      if (field === 'text' && text.length > 0) retryCtx.markChunkEmitted();
-                      callbacks.onDelta(field, text);
-                    },
-                    async onAssistant(batch) {
-                      if (batch.text.length > 0 || batch.toolCalls.length > 0)
-                        retryCtx.markChunkEmitted();
-                      return callbacks.onAssistant(batch);
-                    },
-                  };
                   turn = createClaudeTurn(
                     sdk,
                     { ...turnInput, executable, signal: controller.signal },
@@ -485,28 +476,7 @@ export function createClaudeCodeCliAdapter(
                     deps.createImageTransport,
                   );
                   active.set(turnInput.sessionId, turn);
-                  return turn.run();
-                },
-                {
-                  idempotent: true,
-                  delaysMs,
-                  maxAttempts: delaysMs.length + 1,
-                  signal: controller.signal,
-                  ...(deps.retrySleep ? { sleep: deps.retrySleep } : {}),
-                  onRetry(info) {
-                    notifyModelRetryEvent(
-                      {
-                        attempt: info.attempt,
-                        maxRetries: info.maxRetries,
-                        delayMs: info.delayMs,
-                        nextRetryAt: info.nextRetryAt,
-                        reasonCode: info.reasonCode,
-                        modelId: turnInput.modelId,
-                        protocol: turnInput.protocol,
-                      },
-                      callbacks.onRetry,
-                    );
-                  },
+                  return await turn.run();
                 },
               );
               const models = available.get(identity) ?? new Set<string>();
@@ -769,24 +739,19 @@ export function createClaudeCodeCliAdapter(
         if (!(await probeAuth(owned, executable, profile, controller.signal)))
           throw new Error('claude-cli-not-authenticated');
         if (controller.signal.aborted) throw controller.signal.reason ?? abortError();
-        const delaysMs = deps.retryDelaysMs ?? DEFAULT_TRANSIENT_RETRY_DELAYS_MS;
-        completion = await withPolicyRetry(
-          async (retryCtx) => {
+        completion = await runClaudeTurnWithPolicyRetry(
+          {
+            modelId: input.modelId,
+            protocol: input.protocol,
+            signal: controller.signal,
+            callbacks,
+            delaysMs: deps.retryDelaysMs,
+            retrySleep: deps.retrySleep,
+          },
+          async (retryCtx, observedCallbacks) => {
             if (retryCtx.attempt > 1) {
               await owned.close().catch(() => undefined);
             }
-            const observedCallbacks: CliTurnCallbacks = {
-              ...callbacks,
-              onDelta(field, text) {
-                if (field === 'text' && text.length > 0) retryCtx.markChunkEmitted();
-                callbacks.onDelta(field, text);
-              },
-              async onAssistant(batch) {
-                if (batch.text.length > 0 || batch.toolCalls.length > 0)
-                  retryCtx.markChunkEmitted();
-                return callbacks.onAssistant(batch);
-              },
-            };
             const turn = createClaudeTurn(
               sdk,
               { ...input, executable, signal: controller.signal },
@@ -796,28 +761,7 @@ export function createClaudeCodeCliAdapter(
               compatibility.assertCurrent,
             );
             active.set(input.sessionId, turn);
-            return turn.run();
-          },
-          {
-            idempotent: true,
-            delaysMs,
-            maxAttempts: delaysMs.length + 1,
-            signal: controller.signal,
-            ...(deps.retrySleep ? { sleep: deps.retrySleep } : {}),
-            onRetry(info) {
-              notifyModelRetryEvent(
-                {
-                  attempt: info.attempt,
-                  maxRetries: info.maxRetries,
-                  delayMs: info.delayMs,
-                  nextRetryAt: info.nextRetryAt,
-                  reasonCode: info.reasonCode,
-                  modelId: input.modelId,
-                  protocol: input.protocol,
-                },
-                callbacks.onRetry,
-              );
-            },
+            return await turn.run();
           },
         );
         const models = available.get(identity) ?? new Set<string>();

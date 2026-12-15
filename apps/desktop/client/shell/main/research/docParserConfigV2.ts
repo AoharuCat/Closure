@@ -7,9 +7,7 @@ import {
   lstatSync,
   mkdirSync,
   openSync,
-  readFileSync,
   readSync,
-  statSync,
   unlinkSync,
   writeSync,
 } from 'node:fs';
@@ -33,9 +31,16 @@ import { atomicWriteFileSync } from '@closure/shared-contracts/fs/atomicWrite';
 import { getModelDir } from '../ipc/configIpc';
 import { getLogger } from '../logger';
 import { assertNoSecretLeakInDto } from '../security/strictSecretVault';
+import { documentParserLocalCapability } from './documentParserRuntime';
+import {
+  clearMineruDiskTierCache,
+  readCandidateMineruTiersSync,
+  resolveMineruDetectionRoots,
+} from './mineruResourceManifest';
 import { probePlatformNativeOcrCapabilitySync } from './nativeOcr';
 import { netFetch } from './netFetch';
 import { createStrictSecretCodec } from './strictSecretCodec';
+export { resolveMineruDetectionRoots };
 
 const MAX_BYTES = 65_536;
 const LEGACY_KEYS = ['legacy.type', 'legacy.baseUrl', 'legacy.fingerprint'] as const;
@@ -49,6 +54,7 @@ const ALLOWED_V2_KEYS = [
   'online.enableFormula',
   'online.enableTable',
   'online.language',
+  'online.allowAdultCloudUpload',
   'onlineApiKeyEncrypted',
   'onlineCredentialGeneration',
   'selfHosted.baseUrl',
@@ -138,8 +144,7 @@ function legacyOrigin(pair: DocParserConfig): string | undefined {
   }
 }
 
-/** Reject ambiguous framing that the old permissive flat parser would discard. */
-function flatRecord(text: string): Record<string, unknown> {
+const flatRecord = (text: string): Record<string, unknown> => {
   const keys = new Set<string>();
   for (const line of text.split(/\r?\n/)) {
     const trimmed = line.trim();
@@ -153,7 +158,7 @@ function flatRecord(text: string): Record<string, unknown> {
     } else if (value.includes('\0')) throw new MineruConfigError('invalid');
   }
   return parseFlatYaml(text);
-}
+};
 function state(): State {
   let fd: number;
   try {
@@ -171,7 +176,6 @@ function state(): State {
   let result: { bytes: Buffer; token: Revision; oversized: boolean } | undefined;
   try {
     if (!fstatSync(fd).isFile()) throw new MineruConfigError('io');
-    // Streaming digest preserves exact-byte recovery CAS without loading oversized files.
     const hash = createHash('sha256');
     const chunks: Buffer[] = [];
     let total = 0;
@@ -188,7 +192,7 @@ function state(): State {
       token: `sha256:${hash.digest('hex')}`,
     };
   } catch {
-    /* classified below without retaining an OS error or cause */
+    /* classified below */
   }
   try {
     closeSync(fd);
@@ -242,6 +246,7 @@ function state(): State {
         enableFormula: raw['online.enableFormula'],
         enableTable: raw['online.enableTable'],
         language: raw['online.language'],
+        allowAdultCloudUpload: raw['online.allowAdultCloudUpload'] ?? false,
       },
       ...(raw['selfHosted.baseUrl'] !== undefined
         ? { selfHosted: { baseUrl: raw['selfHosted.baseUrl'] } }
@@ -440,6 +445,7 @@ function serialize(stored: Stored): string {
     'online.enableFormula': stored.online.enableFormula,
     'online.enableTable': stored.online.enableTable,
     'online.language': flatQuoted(stored.online.language),
+    'online.allowAdultCloudUpload': stored.online.allowAdultCloudUpload === true,
     ...(stored.cipher ? { onlineApiKeyEncrypted: flatQuoted(stored.cipher) } : {}),
     ...(stored.generation ? { onlineCredentialGeneration: flatQuoted(stored.generation) } : {}),
     ...(stored.selfHostedBaseUrl !== undefined && stored.selfHostedBaseUrl !== ''
@@ -467,38 +473,27 @@ function serialize(stored: Stored): string {
 export type MineruLocalTier = DocParserV2Save['local']['tier'];
 
 const ALL_MINERU_TIERS: readonly MineruLocalTier[] = ['flash', 'basic', 'standard', 'advanced'];
-const BUNDLED_MINERU_CACHE_TTL_MS = 5 * 60 * 1_000;
 
 let provisionedMineruTiersOverride: readonly MineruLocalTier[] | null = null;
-let bundledMineruDiskCache: {
-  manifestPath: string;
-  mtimeMs: number;
-  size: number;
-  cachedAt: number;
-  tiers: MineruLocalTier[];
-} | null = null;
 
 export function _setProvisionedMineruTiersForTest(tiers: readonly MineruLocalTier[] | null): void {
   provisionedMineruTiersOverride = tiers ? [...tiers] : null;
-  bundledMineruDiskCache = null;
+  clearMineruDiskTierCache();
 }
 
-/**
- * Zero-spawn, `<0.3ms` local MinerU availability check:
- * 1) Checks active in-memory runtime capabilities (`documentParserLocalCapability`);
- * 2) Falls back to stat-checking Full-bundle local MinerU runtime & weights on disk
- *    (cached for 5 minutes keyed by `mineru-manifest.json` `mtimeMs` + `size`).
- */
+export function invalidateProvisionedMineruTiersCache(): void {
+  clearMineruDiskTierCache();
+}
+
+/** Zero-spawn local MinerU availability check across in-memory, bundled, and user-installed roots. */
 export function detectProvisionedMineruTiersSync(options?: {
   runtimeAvailable?: (tier: MineruLocalTier) => boolean;
   appRoot?: string;
   isPackaged?: boolean;
   resourcesPath?: string;
+  userDataRoot?: string;
 }): MineruLocalTier[] {
-  if (provisionedMineruTiersOverride !== null) {
-    return [...provisionedMineruTiersOverride];
-  }
-
+  if (provisionedMineruTiersOverride !== null) return [...provisionedMineruTiersOverride];
   if (options?.runtimeAvailable) {
     const active = ALL_MINERU_TIERS.filter((tier) => {
       try {
@@ -509,106 +504,47 @@ export function detectProvisionedMineruTiersSync(options?: {
     });
     if (active.length > 0) return active;
   }
-
   const appRoot = options?.appRoot;
   const resourcesRoot = options?.resourcesPath ?? process.resourcesPath;
-  if (!appRoot || !path.isAbsolute(appRoot) || !resourcesRoot || !path.isAbsolute(resourcesRoot)) {
-    return [];
+  const helperPath =
+    resourcesRoot && path.isAbsolute(resourcesRoot)
+      ? path.join(resourcesRoot, 'mineruOwnedJob.py')
+      : undefined;
+  if (appRoot && path.isAbsolute(appRoot) && resourcesRoot && path.isAbsolute(resourcesRoot)) {
+    const catalogRoot = options?.isPackaged ? `${appRoot}.unpacked` : appRoot;
+    const bundled = readCandidateMineruTiersSync(
+      path.join(catalogRoot, 'resources', 'mineru-manifest.json'),
+      path.join(resourcesRoot, 'local-embedding', 'mineru'),
+      helperPath,
+    );
+    if (bundled.length > 0) return bundled;
   }
-
-  const catalogRoot = options?.isPackaged ? `${appRoot}.unpacked` : appRoot;
-  const manifestPath = path.join(catalogRoot, 'resources', 'mineru-manifest.json');
-  try {
-    if (!existsSync(manifestPath)) return [];
-    const st = statSync(manifestPath);
-    if (!st.isFile() || st.size <= 0 || st.size > 4 * 1024 * 1024) return [];
-
-    const now = Date.now();
-    if (
-      bundledMineruDiskCache &&
-      bundledMineruDiskCache.manifestPath === manifestPath &&
-      bundledMineruDiskCache.mtimeMs === st.mtimeMs &&
-      bundledMineruDiskCache.size === st.size &&
-      now - bundledMineruDiskCache.cachedAt < BUNDLED_MINERU_CACHE_TTL_MS
-    ) {
-      return [...bundledMineruDiskCache.tiers];
-    }
-
-    const payloadRoot = path.join(resourcesRoot, 'local-embedding', 'mineru');
-    const helperPath = path.join(resourcesRoot, 'mineruOwnedJob.py');
-    if (!existsSync(payloadRoot) || !existsSync(helperPath)) {
-      bundledMineruDiskCache = {
-        manifestPath,
-        mtimeMs: st.mtimeMs,
-        size: st.size,
-        cachedAt: now,
-        tiers: [],
-      };
-      return [];
-    }
-
-    const parsed = JSON.parse(readFileSync(manifestPath, 'utf8')) as {
-      pythonRelativePath?: unknown;
-      workerRelativePath?: unknown;
-      models?: { relativePath?: unknown };
-      calibratedTiers?: unknown;
-    };
-    const pythonRel =
-      typeof parsed.pythonRelativePath === 'string' ? parsed.pythonRelativePath : '';
-    const workerRel =
-      typeof parsed.workerRelativePath === 'string' ? parsed.workerRelativePath : '';
-    const modelsRel =
-      typeof parsed.models?.relativePath === 'string' ? parsed.models.relativePath : '';
-    if (
-      !pythonRel ||
-      !workerRel ||
-      !modelsRel ||
-      !existsSync(path.join(payloadRoot, pythonRel)) ||
-      !existsSync(path.join(payloadRoot, workerRel)) ||
-      !existsSync(path.join(payloadRoot, modelsRel))
-    ) {
-      bundledMineruDiskCache = {
-        manifestPath,
-        mtimeMs: st.mtimeMs,
-        size: st.size,
-        cachedAt: now,
-        tiers: [],
-      };
-      return [];
-    }
-
-    const validTiers = Array.isArray(parsed.calibratedTiers)
-      ? parsed.calibratedTiers.filter((t): t is MineruLocalTier =>
-          ALL_MINERU_TIERS.includes(t as MineruLocalTier),
-        )
-      : [];
-    bundledMineruDiskCache = {
-      manifestPath,
-      mtimeMs: st.mtimeMs,
-      size: st.size,
-      cachedAt: now,
-      tiers: validTiers,
-    };
-    return [...validTiers];
-  } catch {
-    return [];
+  const userDataRoot = options?.userDataRoot;
+  if (userDataRoot && path.isAbsolute(userDataRoot)) {
+    const installedDir = path.join(
+      userDataRoot,
+      'local-embedding',
+      'mineru',
+      'installed',
+      'current',
+    );
+    const payloadSubdir = path.join(installedDir, 'payload');
+    const payloadRoot = existsSync(payloadSubdir) ? payloadSubdir : installedDir;
+    const userTiers = readCandidateMineruTiersSync(
+      path.join(installedDir, 'mineru-manifest.json'),
+      payloadRoot,
+      helperPath,
+    );
+    if (userTiers.length > 0) return userTiers;
   }
+  return [];
 }
 
-/**
- * Apply local MinerU readiness & uncustomized auto-default:
- * - When `view.revision === 'absent'` (user has not manually customized or switched
- *   MinerU settings) and local calibrated tiers are present on disk, auto-enable
- *   `mode: 'local'` with a ready calibrated tier (`readiness: 'ready'`).
- * - Once the user has saved any explicit `doc-parser.yaml` (`revision !== 'absent'`),
- *   100% preserve the user's saved `mode` and tier selection.
- */
 export function resolveEffectiveDocParserV2View(
   view: DocParserV2View,
   calibratedTiers: readonly MineruLocalTier[],
 ): DocParserV2View {
   if (calibratedTiers.length === 0) return view;
-
   if (view.revision === 'absent') {
     const effectiveTier = calibratedTiers.includes(view.local.tier)
       ? view.local.tier
@@ -621,7 +557,6 @@ export function resolveEffectiveDocParserV2View(
       readiness: 'ready',
     };
   }
-
   return {
     ...view,
     calibratedTiers: [...calibratedTiers],
@@ -653,9 +588,14 @@ export function captureDocumentParserConfig(): DocumentParserConfigSnapshot {
   if (current.kind === 'legacy' && current.legacy?.type) throw new MineruConfigError('migration');
   let settings = current.stored ?? DEFAULT_DOC_PARSER_V2_SETTINGS;
   if (!current.stored) {
-    const tiers = detectProvisionedMineruTiersSync();
-    if (tiers.length > 0 && !tiers.includes(settings.local.tier)) {
-      settings = { ...settings, mode: 'local', local: { ...settings.local, tier: tiers[0]! } };
+    const roots = resolveMineruDetectionRoots();
+    const tiers = detectProvisionedMineruTiersSync({
+      runtimeAvailable: (tier) => documentParserLocalCapability(tier).available,
+      ...roots,
+    });
+    if (tiers.length > 0) {
+      const effectiveTier = tiers.includes(settings.local.tier) ? settings.local.tier : tiers[0]!;
+      settings = { ...settings, mode: 'local', local: { ...settings.local, tier: effectiveTier } };
     }
   }
   const selfHostedBaseUrl = current.stored?.selfHostedBaseUrl;
@@ -1050,4 +990,41 @@ export async function probeDocParser(opts: ProbeDocParserOpts = {}): Promise<Doc
 /** Clear the per-process probe cache (settings refresh / tests). */
 export function resetDocParserProbe(): void {
   probeCache = undefined;
+}
+
+export function readEffectiveDocParserV2View(): DocParserV2View {
+  return resolveEffectiveDocParserV2View(
+    readDocParserV2View(),
+    detectProvisionedMineruTiersSync({
+      runtimeAvailable: (tier) => documentParserLocalCapability(tier).available,
+      ...resolveMineruDetectionRoots(),
+    }),
+  );
+}
+
+export function autoEnableLocalDocParserIfAbsent(
+  tiers: readonly ('flash' | 'basic' | 'standard' | 'advanced')[],
+): void {
+  try {
+    if (readDocParserV2View().revision !== 'absent') return;
+    const tier = tiers.includes(DEFAULT_DOC_PARSER_V2_SETTINGS.local.tier)
+      ? DEFAULT_DOC_PARSER_V2_SETTINGS.local.tier
+      : (tiers[0] ?? 'basic');
+    const prepared = prepareDocParserConfigWrite({
+      v2: {
+        version: 2,
+        expectedRevision: 'absent',
+        mode: 'local',
+        local: { ...DEFAULT_DOC_PARSER_V2_SETTINGS.local, tier },
+        online: { ...DEFAULT_DOC_PARSER_V2_SETTINGS.online },
+      },
+    });
+    try {
+      prepared.commit();
+    } finally {
+      prepared.release();
+    }
+  } catch {
+    /* non-fatal auto-enable */
+  }
 }

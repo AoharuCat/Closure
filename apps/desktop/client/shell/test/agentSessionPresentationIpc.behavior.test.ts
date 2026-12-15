@@ -107,7 +107,8 @@ vi.mock('../main/runtime/cliBridge/antigravityAdapter', () => ({
 }));
 vi.mock('../main/ipc/codexLoginIpc', () => ({ registerCodexLoginIpc: vi.fn() }));
 vi.mock('electron', () => ({ ipcMain: { handle }, BrowserWindow: { getAllWindows: () => [] } }));
-vi.mock('@closure/desktop-agent', () => ({
+vi.mock('@closure/desktop-agent', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@closure/desktop-agent')>()),
   createWorkflowRuntime: () => ({
     getSession,
     resolveQuestion,
@@ -133,6 +134,7 @@ vi.mock('@closure/desktop-agent', () => ({
   getBgTaskRegistry: vi.fn(),
   MAX_BG_PER_PROJECT: 3,
   setLeaderPersonaProvider: vi.fn(),
+  setFocusedWorldAmendmentBridge: vi.fn(),
 }));
 vi.mock('../main/logger', () => ({
   getLogger: () => ({ warn: vi.fn(), info: vi.fn(), error: vi.fn() }),
@@ -144,7 +146,10 @@ vi.mock('../main/ipc/agyBridgeIpc', () => ({
 }));
 vi.mock('../main/ipc/agyBridge', () => ({ abortBridgeSession: vi.fn() }));
 vi.mock('../main/ipc/agyTextAgentIpc', () => ({ installTextAgentDegradationEventFace: vi.fn() }));
-vi.mock('@closure/model-protocols', () => ({ ProtocolNotImplementedError: Error }));
+vi.mock('@closure/model-protocols', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@closure/model-protocols')>()),
+  ProtocolNotImplementedError: Error,
+}));
 vi.mock('../main/ipc/modelGatewayIpc', () => ({
   enrichSlotAssignment: vi.fn(),
   resolveDefaultNativeModelRef: vi.fn(),
@@ -168,6 +173,7 @@ vi.mock('../main/ipc/pathGuard', async (importOriginal) => ({
     process.platform === 'win32' ? path.replaceAll('/', '\\').toLowerCase() : path,
 }));
 vi.mock('../main/runtime/piDurable/dialogueHostRegistry', () => ({
+  captureNativeOperationForAuthor: vi.fn(),
   nativeDialoguePorts: {
     readNativeSessionHistory: vi.fn(() => {
       throw new Error('execution history port must not hydrate UI');
@@ -188,7 +194,10 @@ vi.mock('../main/runtime/piDurable/nativeOneShotRouting', () => ({
   readRoutedNativeOperationSourceReceipts: vi.fn(),
   readRoutedNativeOperationSourceRevisions: vi.fn(),
 }));
-vi.mock('../main/ipc/toolNotify', () => ({ notifyUI: vi.fn() }));
+vi.mock('../main/ipc/toolNotify', () => ({
+  notifyUI: vi.fn(),
+  registerShadowWorkspaceNotifyChecker: vi.fn(),
+}));
 let registerAgentIpc: typeof import('../main/ipc/agentIpc')['registerAgentIpc'];
 
 beforeEach(async () => {

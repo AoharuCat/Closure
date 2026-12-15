@@ -73,7 +73,7 @@ const EMPTY_TYPES: string[] = [];
 
 const SEGMENTS: readonly WorldSegment[] = ['time', 'subject'];
 
-export function WorldStatePanel() {
+export function WorldStatePanel({ docked = true }: { docked?: boolean } = {}) {
   const {
     currentProject,
     resolvedLocale,
@@ -306,17 +306,16 @@ export function WorldStatePanel() {
     loadWorldDataForView();
   }, [projectPath, loadWorldDataForView]);
 
-  // 世界状态信息密度高于普通文件树：挂载在停靠侧栏且仍处 220px 默认窄宽时自动放宽至 340px。
+  // 世界状态信息密度高于普通文件树：首次以停靠态呈现且窄于 320px 时单次放宽至 340px，避免浮层往返覆盖用户手动调宽。
+  const dockedAutoWidenedRef = useRef(false);
   useEffect(() => {
+    if (!docked || dockedAutoWidenedRef.current) return;
+    dockedAutoWidenedRef.current = true;
     const store = useAppStore.getState();
-    if (
-      store.activeSidebarPanel === 'world' &&
-      store.projectTreeWidth < 320 &&
-      typeof store.setProjectTreeWidth === 'function'
-    ) {
-      store.setProjectTreeWidth(340);
+    if (store.activeSidebarPanel === 'world' && store.projectTreeWidth < 320) {
+      store.setProjectTreeWidth?.(340);
     }
-  }, []);
+  }, [docked]);
 
   // Wave 9A：切入「暗流时钟」标签时按需加载仪表盘（桥未就绪时零多余 IPC）。
   useEffect(() => {

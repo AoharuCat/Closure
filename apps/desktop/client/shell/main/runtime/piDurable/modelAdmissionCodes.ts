@@ -2,6 +2,7 @@ import { PI_AUTHORITY_REFUSAL_CODES } from '@closure/shared-contracts/server';
 
 const RUN_BUDGET_DERIVABLE_REASONS: readonly string[] = [
   'native-operation-tool-effect-unknown',
+  'native-chapter-source-occurrence-unsettled',
   'native-operation-tool-accounting-window-exhausted',
   'native-operation-tool-original-authority-corrupt',
   'native-operation-tool-original-authority-conflict',

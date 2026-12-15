@@ -1,11 +1,162 @@
+import type { CSSProperties } from 'react';
 import type {
+  DeepInquiryDetailResult,
   DeepInquiryRunSummary,
   InquiryNodeView,
   InquirySisterCardView,
+  LivingGapTreeSnapshot,
   SteerDeliveryStatus,
   SteerIntentKind,
 } from '@closure/shared-contracts';
-import { isCardStoppedOrFailed, summarizeInquiryRunHealth } from './inquiryStatusFormat';
+import {
+  isCardStoppedOrFailed,
+  stripInquiryCardTrailingJson,
+  stripSisterToolCallTags,
+  summarizeInquiryRunHealth,
+} from './inquiryStatusFormat';
+
+export const DI_WRAP_TEXT_STYLE: CSSProperties = { minWidth: 0, overflowWrap: 'anywhere' };
+export const DI_BANNER_ACTIONS_STYLE: CSSProperties = {
+  display: 'flex',
+  flexWrap: 'wrap',
+  gap: 'var(--space-xs)',
+  justifyContent: 'flex-end',
+};
+export const DI_CARD_ERROR_BODY_STYLE: CSSProperties = {
+  display: 'flex',
+  flexDirection: 'column',
+  gap: 'var(--space-xs)',
+  flex: '1 1 auto',
+  minWidth: 0,
+};
+export const DI_CARD_ERROR_ACTIONS_STYLE: CSSProperties = {
+  display: 'flex',
+  flexWrap: 'wrap',
+  gap: 'var(--space-xs)',
+};
+
+export function resolveAwaitingBranchPrompts(
+  tree: LivingGapTreeSnapshot | null | undefined,
+  nodes: readonly InquiryNodeView[] | undefined,
+) {
+  if (tree?.awaitingPrompts && tree.awaitingPrompts.length > 0) return tree.awaitingPrompts;
+  const fromNodes = [];
+  for (const node of nodes ?? []) {
+    if (node.lifecycleState === 'awaiting_author' && node.pendingAuthorPrompt) {
+      fromNodes.push({
+        nodeId: node.nodeId,
+        title: node.title,
+        realDepth: node.realDepth ?? node.depth,
+        prompt: node.pendingAuthorPrompt,
+      });
+    }
+  }
+  return fromNodes;
+}
+
+export function resolveHasSavedDivergenceDecision(
+  detail: DeepInquiryDetailResult | null | undefined,
+): boolean {
+  if (!detail || detail.divergenceOptions.length === 0) return false;
+  const validIds = new Set(detail.divergenceOptions.map((opt) => opt.optionId));
+  return (
+    (detail.selectedDivergenceOptionIds ?? []).some((id) => validIds.has(id)) ||
+    Boolean(detail.authorDecisionNote?.trim())
+  );
+}
+
+export function resolveActiveRunRawError(
+  run: DeepInquiryRunSummary | null | undefined,
+  detail: DeepInquiryDetailResult | null | undefined,
+): string | null {
+  if (run?.status !== 'error') return null;
+  const errNode = detail?.nodes.find((n) => n.status === 'error');
+  return (
+    detail?.cards.find((c) => c.status === 'error')?.errorReason ||
+    errNode?.errorReason ||
+    errNode?.summaryExcerpt ||
+    null
+  );
+}
+
+export function resolveNextInspectorIds(
+  displayCards: readonly InquirySisterCardView[],
+  primaryId: string | null,
+  secondaryId: string | null,
+): { primaryId: string | null; secondaryId: string | null } {
+  if (displayCards.length === 0) return { primaryId: null, secondaryId: null };
+  const nextPrimary =
+    primaryId && displayCards.some((c) => c.cardId === primaryId)
+      ? primaryId
+      : displayCards[0].cardId;
+  const nextSecondary =
+    secondaryId && displayCards.some((c) => c.cardId === secondaryId)
+      ? secondaryId
+      : (displayCards.find((c) => c.cardId !== nextPrimary)?.cardId ?? displayCards[0].cardId);
+  return { primaryId: nextPrimary, secondaryId: nextSecondary };
+}
+
+export function sisterTabStatusModifier(status: InquirySisterCardView['status']): string {
+  return status === 'error'
+    ? ' di-sister-tab--error'
+    : status === 'retrying'
+      ? ' di-sister-tab--retrying'
+      : '';
+}
+
+export const REFRAMED_CARD_ERROR_REASON = 'reframed-by-author-ruling';
+
+export function isRetryableErrorCard(
+  card: Pick<InquirySisterCardView, 'status' | 'errorReason'>,
+): boolean {
+  return card.status === 'error' && !/\breframed-by-author-ruling\b/i.test(card.errorReason ?? '');
+}
+
+export function resolveSisterCardBody(
+  card: Pick<
+    InquirySisterCardView,
+    'status' | 'sealedBodyMarkdown' | 'streamingText' | 'summaryExcerpt'
+  >,
+  liveDelta: string | undefined,
+): string {
+  const fallbackBody = card.sealedBodyMarkdown || card.streamingText || card.summaryExcerpt || '';
+  const rawBody = card.status !== 'completed' && liveDelta !== undefined ? liveDelta : fallbackBody;
+  const cleaned = stripInquiryCardTrailingJson(stripSisterToolCallTags(rawBody));
+  return cleaned || (card.summaryExcerpt ? stripSisterToolCallTags(card.summaryExcerpt) : '');
+}
+
+export function resolveInspectorCardSelection(
+  input: {
+    cards: readonly InquirySisterCardView[];
+    filterNodeId?: string | null;
+    filterCardIds?: readonly string[];
+    nodeFilterFallbackNotice?: boolean;
+  },
+  primaryId: string | null,
+  secondaryId: string | null,
+): {
+  displayCards: readonly InquirySisterCardView[];
+  isNodeFallback: boolean;
+  primaryCard: InquirySisterCardView | null;
+  secondaryCard: InquirySisterCardView | null;
+} {
+  const { cards, filterNodeId, filterCardIds, nodeFilterFallbackNotice } = input;
+  const idSet = filterCardIds && filterCardIds.length > 0 ? new Set(filterCardIds) : null;
+  const filtered = filterNodeId
+    ? cards.filter((c) => c.nodeId === filterNodeId || (idSet ? idSet.has(c.cardId) : false))
+    : cards;
+  const isNodeFallback = Boolean(
+    cards.length > 0 && (nodeFilterFallbackNotice || (filterNodeId && filtered.length === 0)),
+  );
+  const displayCards = filtered.length > 0 ? filtered : cards;
+  const primaryCard = displayCards.find((c) => c.cardId === primaryId) ?? displayCards[0] ?? null;
+  const secondaryCard = primaryCard
+    ? (displayCards.find((c) => c.cardId === secondaryId && c.cardId !== primaryCard.cardId) ??
+      displayCards.find((c) => c.cardId !== primaryCard.cardId) ??
+      null)
+    : null;
+  return { displayCards, isNodeFallback, primaryCard, secondaryCard };
+}
 
 export interface DeriveRunStatusLampOptions {
   cards?: readonly InquirySisterCardView[];
@@ -18,7 +169,7 @@ export function deriveRunStatusLamp(
   t: (k: string, vars?: Record<string, string | number>) => string,
   options?: DeriveRunStatusLampOptions,
 ): { tier: 'p0' | 'p1' | 'p2' | 'p3'; lampClass: string; label: string } {
-  if (run.status === 'awaiting-author' || run.pendingAuthorDecisionCount > 0) {
+  if (run.status === 'awaiting-author') {
     return {
       tier: 'p0',
       lampClass: 'di-status-lamp di-status-lamp--p0',

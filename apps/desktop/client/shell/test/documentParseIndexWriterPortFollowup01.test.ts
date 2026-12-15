@@ -53,7 +53,10 @@ vi.mock('electron', () => ({
 }));
 vi.mock('../main/ipc/nativeMainFrame', () => ({ requireCurrentMainFrame: vi.fn() }));
 vi.mock('../main/ipc/projectIpc', () => ({ getSenderWatchedProjectDir: () => f.root }));
-vi.mock('../main/fs/projectWriteLock', () => ({ assertProjectRestoreAdmissionOpen: vi.fn() }));
+vi.mock('../main/fs/projectWriteLock', () => ({
+  assertProjectRestoreAdmissionOpen: vi.fn(),
+  registerShadowWorkspaceLockResolver: vi.fn(),
+}));
 vi.mock('../main/fs/sourceObserver', () => ({
   resolveProjectWorkIdentity: () => ({
     ok: true,
@@ -98,7 +101,8 @@ vi.mock('../main/research/docParserConfigV2', async (importOriginal) => ({
   readDocParserV2View: vi.fn(),
   captureDocumentParserConfig: vi.fn(),
 }));
-vi.mock('../main/research/documentParseNativeStore', () => ({
+vi.mock('../main/research/documentParseNativeStore', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../main/research/documentParseNativeStore')>()),
   createDocumentParseNativeStore: (_runtime: unknown, namespace: string) => ({
     read: async (id: string) => {
       f.readEntered(id);
@@ -409,6 +413,7 @@ async function retained(blank = false) {
       enableFormula: true,
       enableTable: true,
       language: 'ch',
+      allowAdultCloudUpload: false,
     },
   };
   const original: DocumentParseOriginal = {

@@ -30,21 +30,31 @@ vi.mock('../../../../agent/src/nodes/writer-node', async (importOriginal) => {
 });
 vi.mock('../../../../agent/src/nodes/chapter-chain', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../../../agent/src/nodes/chapter-chain')>();
+  const mockCreateChapterChainNodes = (
+    ...args: Parameters<typeof actual.createChapterChainNodes>
+  ) => {
+    const definitions = actual.createChapterChainNodes(...args);
+    if (!writerDefinition.node) throw new Error('actual production writer missing');
+    return [
+      {
+        id: 'draft-writer-agent',
+        checkpointStage: definitions.find((node) => node.id === 'draft-writer-agent')!
+          .checkpointStage,
+        node: writerDefinition.node,
+      },
+    ];
+  };
   return {
     ...actual,
     CHAPTER_CHAIN_LOOPS: [],
-    createChapterChainNodes: (...args: Parameters<typeof actual.createChapterChainNodes>) => {
-      const definitions = actual.createChapterChainNodes(...args);
-      if (!writerDefinition.node) throw new Error('actual production writer missing');
-      return [
-        {
-          id: 'draft-writer-agent',
-          checkpointStage: definitions.find((node) => node.id === 'draft-writer-agent')!
-            .checkpointStage,
-          node: writerDefinition.node,
-        },
-      ];
-    },
+    createChapterChainNodes: mockCreateChapterChainNodes,
+    createStandardChapterChainNodes: (
+      ...args: Parameters<typeof actual.createStandardChapterChainNodes>
+    ) => ({
+      ...actual.createStandardChapterChainNodes(...args),
+      chain: mockCreateChapterChainNodes(...args),
+      loops: [],
+    }),
   };
 });
 import { finiteHttpModelResolver } from './finiteModelResolver';
@@ -294,13 +304,20 @@ class NativeScript {
         break;
       }
     }
-    const joined = messages
-      .map((message) =>
+    const systemText = messages
+      .filter((message) => message.role === 'system')
+      .map((message) => (typeof message.content === 'string' ? message.content : ''))
+      .join('\n');
+    const joined = [
+      systemText,
+      ...messages.map((message) =>
         typeof message.content === 'string' ? message.content : JSON.stringify(message.content),
-      )
+      ),
+    ]
+      .filter(Boolean)
       .join('\n');
     const info: NativeCaptured = {
-      system: joined,
+      system: systemText || joined,
       prompt,
       joined,
       hasToolResult: messages.some((message) => message.role === 'tool'),
@@ -346,8 +363,59 @@ const isWriterLane = (info: NativeCaptured): boolean =>
   info.system.includes(WRITER_SYS_MARKER) && !info.system.includes(VERIFY_SYS_MARKER);
 const isVerifyLane = (info: NativeCaptured): boolean => info.system.includes(VERIFY_SYS_MARKER);
 
+/** 链段单发节点脚本：plan-review / multi-review / completeness / route / extraction。 */
+function scriptAuxiliaryOneShotLanes(script: NativeScript): void {
+  const isAux = (i: NativeCaptured) => !isWriterLane(i) && !isVerifyLane(i);
+  script.route('plan-review', {
+    match: (i) => isAux(i) && i.system.includes('规划审核'),
+    respond: (_i, call) =>
+      say(call, JSON.stringify({ verdict: 'pass', summary: '计划审核通过', findings: [] })),
+  });
+  script.route('route-judge', {
+    match: (i) => isAux(i) && i.system.includes('路由判决'),
+    respond: (_i, call) =>
+      say(
+        call,
+        JSON.stringify({ decision: 'accept_as_truth', reason: '正文把动机写实了，是升级' }),
+      ),
+  });
+  script.route('completeness-verify', {
+    match: (i) => isAux(i) && i.system.includes('完整性审核'),
+    respond: (_i, call) =>
+      say(call, JSON.stringify({ findings: [], summary: '无缺漏', degraded: false })),
+  });
+  script.route('multi-review', {
+    match: (i) =>
+      isAux(i) &&
+      (i.system.includes('Reader-Audit') ||
+        i.system.includes('多维度') ||
+        (i.system.includes('审核') &&
+          !i.system.includes('规划审核') &&
+          !i.system.includes('完整性审核'))),
+    respond: (_i, call) =>
+      say(
+        call,
+        JSON.stringify({ verdict: 'pass', summary: '节奏合理', dimensions: [], reasons: [] }),
+      ),
+  });
+  script.route('extraction', {
+    match: (i) => isAux(i) && (i.system.includes('状态提取') || i.system.includes('世界状态')),
+    respond: (_i, call) =>
+      say(call, JSON.stringify({ storyTime: 5, title: '状态切面', subjects: [], patches: [] })),
+  });
+  script.route('story-sync', {
+    match: (i) => isAux(i) && (i.system.includes('同步') || i.system.includes('补丁')),
+    respond: (_i, call) =>
+      say(
+        call,
+        JSON.stringify({ runId: 'r', chapterId: 'ch_2', patches: [], summary: '无可提取' }),
+      ),
+  });
+}
+
 /** 标准无工具轮脚本：phase1 / verify / phase2 / declaration 四路一次性应答 + 三路 parse 重发兜底。 */
 function scriptStandardLanes(script: NativeScript): void {
+  scriptAuxiliaryOneShotLanes(script);
   // parse 重发轮（writer-node.ts briefRetryPrompt/draftRetryPrompt/castDeclarationRetryPrompt 原文锚）——
   // 重发仍是同 conversation 续轮，按重发提示词原文路由到对应相位的合规重出。
   script.route('retry-brief', {
@@ -633,6 +701,7 @@ describe('D3 链段 native 循环（makeChainNativeLoopFactory × 真 dialogueHo
 
   it('标记轮带 toolCalls → 宿主 tools barrier 收束：无后继派发，链继续（简报照常 parse 入档）', async () => {
     const script = new NativeScript();
+    scriptAuxiliaryOneShotLanes(script);
     // phase1 状态机：第 1 派发纯工具轮；第 2 派发（已带工具结果）简报+标记+又一个 toolCall。
     // 标记命中 → 工具结果回填后收束——第 3 次派发不得发生（命中即响亮失败）。
     script.route('phase1-tool-then-marker', {
@@ -743,6 +812,7 @@ describe('D3 链段 native 循环（makeChainNativeLoopFactory × 真 dialogueHo
 
   it('工具观测对等：native 车道工具调用 → chain-tool 事件（nodeId 恒 draft-writer-agent / inputSummary 截断 200 / resultCount / status）', async () => {
     const script = new NativeScript();
+    scriptAuxiliaryOneShotLanes(script);
     const bigQuery = '查'.repeat(400);
     script.route('phase1-tools', {
       match: (i) => isWriterLane(i) && i.prompt.includes('【第一步'),
@@ -795,6 +865,7 @@ describe('D3 链段 native 循环（makeChainNativeLoopFactory × 真 dialogueHo
 
   it('保险丝（D3-B01 防派发）：单 native turn 预算 50 耗尽 → 第 51 轮物理派发被拒 → ToolLoopFuseError → 写手 error artifact → 链 status=error（tool_loop_fuse）', async () => {
     const script = new NativeScript();
+    scriptAuxiliaryOneShotLanes(script);
     // phase1 永续工具轮：50 派发全工具调用。D3-B01 后宿主 turnRoundBudget=50（budget
     // 上 wire 成 maxRounds）在 round 51 的物理 admission 事务内拒绝——第 51 次派发
     // 从不发生（denied 行落账、零超限 I/O）；wrapper 按标记映射抛 ToolLoopFuseError

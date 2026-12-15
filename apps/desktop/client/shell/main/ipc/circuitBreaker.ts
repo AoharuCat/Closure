@@ -351,6 +351,7 @@ export function releaseProbe(
   if (succeeded === true) {
     const closed = recordSuccess(current);
     BREAKER_STATES.set(key, closed);
+    clearTasksForIdentityPrefix(`${key}::`);
     return { released: true, state: closed };
   }
   if (succeeded === false) {
@@ -396,13 +397,51 @@ export function recordFailureFor(
 /** 网关消费：成功关断（无表项 = closed 恒等，no-op；open 期成功 = 探针通过）。 */
 export function recordSuccessFor(keyId: string, modelId: string): void {
   const key = breakerKey(keyId, modelId);
+  clearTasksForIdentityPrefix(`${key}::`);
   if (!BREAKER_STATES.has(key)) return;
   BREAKER_STATES.set(key, recordSuccess(getState(key)));
+}
+
+const MAX_BREAKER_TASK_KEYS = 512;
+const TASK_FAILURE_TIMESTAMPS = new Map<string, number>();
+
+function clearTasksForIdentityPrefix(prefix: string): void {
+  for (const k of TASK_FAILURE_TIMESTAMPS.keys()) {
+    if (k.startsWith(prefix)) TASK_FAILURE_TIMESTAMPS.delete(k);
+  }
+}
+
+export function clearBreakerTaskFor(keyId: string, modelId: string, taskKey?: string): void {
+  if (taskKey) TASK_FAILURE_TIMESTAMPS.delete(`${breakerKey(keyId, modelId)}::${taskKey}`);
+}
+
+export function recordFailureOnceForTask(
+  keyId: string,
+  modelId: string,
+  taskKey?: string,
+): { state: BreakerState; transition: BreakerFailureTransition } {
+  if (!taskKey) return recordFailureFor(keyId, modelId);
+  const now = clock();
+  const dedupe = `${breakerKey(keyId, modelId)}::${taskKey}`;
+  const seenAt = TASK_FAILURE_TIMESTAMPS.get(dedupe);
+  if (seenAt !== undefined && now - seenAt < BREAKER_WINDOW_MS) {
+    return { state: getState(breakerKey(keyId, modelId)), transition: 'counted' };
+  }
+  for (const [k, ts] of TASK_FAILURE_TIMESTAMPS) {
+    if (now - ts >= BREAKER_WINDOW_MS) TASK_FAILURE_TIMESTAMPS.delete(k);
+  }
+  if (TASK_FAILURE_TIMESTAMPS.size >= MAX_BREAKER_TASK_KEYS) {
+    const oldest = TASK_FAILURE_TIMESTAMPS.keys().next().value;
+    if (oldest !== undefined) TASK_FAILURE_TIMESTAMPS.delete(oldest);
+  }
+  TASK_FAILURE_TIMESTAMPS.set(dedupe, now);
+  return recordFailureFor(keyId, modelId);
 }
 
 /** 测试缝：清空全部熔断态与探针 epoch。 */
 export function _resetBreakerForTest(): void {
   BREAKER_STATES.clear();
+  TASK_FAILURE_TIMESTAMPS.clear();
   globalProbeEpoch = 0;
 }
 

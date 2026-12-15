@@ -25,12 +25,16 @@ vi.mock('../main/windowMaterialRuntime', () => ({
   resolveWindowFromSender: vi.fn(),
 }));
 vi.mock('../main/research/researchSession', () => ({ getResearchSession: vi.fn() }));
-vi.mock('../main/ipc/pathGuard', () => ({ allowPath: vi.fn() }));
+vi.mock('../main/ipc/pathGuard', () => ({
+  allowPath: vi.fn(),
+  allowReadableStaticRoot: vi.fn(),
+}));
 vi.mock('../main/db/embeddingSweepGate', () => ({
   isEmbeddingSweepInflight: () => true,
   runWithEmbeddingSweepGate: vi.fn(),
 }));
-vi.mock('@closure/model-protocols', () => ({
+vi.mock('@closure/model-protocols', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@closure/model-protocols')>()),
   ProtocolNotImplementedError: class extends Error {},
   ProtocolCapabilityError: class extends Error {},
   ProtocolTimeoutError: class extends Error {},
@@ -140,6 +144,8 @@ describe('embedding backend sidecar IPC', () => {
     await save({ keys: [], embeddingBackend: 'remote' });
     expect(load().embeddingBackend).toBe('remote');
     await save({ keys: [] });
+    expect(load().embeddingBackend).toBe('remote');
+    await save({ keys: [], embeddingBackend: undefined });
     expect(load().embeddingBackend).toBeUndefined();
     expect(existsSync(path.join(directory, 'embedding-backend.yaml'))).toBe(false);
   });

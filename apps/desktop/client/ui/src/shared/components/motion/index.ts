@@ -5,7 +5,11 @@ export {
   isTypingRevealEnabled,
   useTypingRevealEnabled,
 } from './reducedMotion';
-export { MotionProvider, type MotionProviderProps } from './MotionProvider';
+export {
+  MotionProvider,
+  useMotionFeaturesReady,
+  type MotionProviderProps,
+} from './MotionProvider';
 export {
   SPRING_SNAPPY,
   SPRING_GENTLE,

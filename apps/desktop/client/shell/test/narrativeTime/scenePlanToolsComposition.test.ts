@@ -40,7 +40,8 @@ vi.mock('node:os', async (original) => {
   const homedir = () => route.home || process.env.HOME!;
   return { ...module, homedir, default: { ...module, homedir } };
 });
-vi.mock('../../main/runtime/piDurable/dialogueHostRegistry', () => ({
+vi.mock('../../main/runtime/piDurable/dialogueHostRegistry', async (original) => ({
+  ...(await original<typeof import('../../main/runtime/piDurable/dialogueHostRegistry')>()),
   captureResearchToolParentForProject: vi.fn(),
   nativeDialoguePorts: new Proxy(
     {},
@@ -52,7 +53,7 @@ vi.mock('electron', () => ({
   BrowserWindow: { getAllWindows: () => [] },
   ipcMain: { handle: vi.fn() },
 }));
-vi.mock('../../main/ipc/configIpc', () => ({ readModelConfigFromDisk: () => ({}) }));
+vi.mock('../../main/ipc/configIpc', () => ({ readModelConfigFromDisk: () => ({ keys: [] }) }));
 vi.mock('../../main/ipc/modelGatewayIpc', () => ({
   resolveEmbeddingModel: () => null,
   resolveRerankModel: () => null,
@@ -295,7 +296,7 @@ it('author-plan tools through the real wrapper, host policy and effect accountin
                   taskId: 'placeholder',
                   goal: 'Author plan update',
                   targets: [{ domain: 'field', id: 'scene_graph' }],
-                  toolIds: ['scene_graph_read', 'scene_graph_update'],
+                  toolIds: ['inspect_plot', 'scene_graph_read', 'scene_graph_update'],
                   termination: { kind: 'task', taskId: 'placeholder' },
                 },
               }),
@@ -308,9 +309,9 @@ it('author-plan tools through the real wrapper, host policy and effect accountin
           finishReason: 'tool_use',
           toolCalls: [
             {
-              id: 'read',
-              name: 'scene_graph_read',
-              arguments: JSON.stringify({ authorPlans: true }),
+              id: 'discover',
+              name: 'discover_tools',
+              arguments: JSON.stringify({ toolIds: ['scene_graph_update'] }),
             },
           ],
         };
@@ -320,13 +321,25 @@ it('author-plan tools through the real wrapper, host policy and effect accountin
           finishReason: 'tool_use',
           toolCalls: [
             {
-              id: 'preview',
-              name: 'scene_graph_read',
-              arguments: JSON.stringify({ planPreview: request }),
+              id: 'read',
+              name: 'inspect_plot',
+              arguments: JSON.stringify({ mode: 'scene_graph', authorPlans: true }),
             },
           ],
         };
       if (calls === 5)
+        return {
+          ...response,
+          finishReason: 'tool_use',
+          toolCalls: [
+            {
+              id: 'preview',
+              name: 'inspect_plot',
+              arguments: JSON.stringify({ mode: 'scene_graph', planPreview: request }),
+            },
+          ],
+        };
+      if (calls === 6)
         return {
           ...response,
           finishReason: 'tool_use',
@@ -338,7 +351,7 @@ it('author-plan tools through the real wrapper, host policy and effect accountin
             },
           ],
         };
-      if (calls === 6) {
+      if (calls === 7) {
         // Final in-turn round: re-check the plan preview while an external edit of a covered fact
         // (novel.chapters) is live. The identical call qualified as writes[1]; the drift round must
         // refuse closed, and the host then fail-closes the turn at the next model admission — an
@@ -351,8 +364,8 @@ it('author-plan tools through the real wrapper, host policy and effect accountin
           toolCalls: [
             {
               id: 'preview-drifted',
-              name: 'scene_graph_read',
-              arguments: JSON.stringify({ planPreview: request }),
+              name: 'inspect_plot',
+              arguments: JSON.stringify({ mode: 'scene_graph', planPreview: request }),
             },
           ],
         };
@@ -697,6 +710,6 @@ it('author-plan tools through the real wrapper, host policy and effect accountin
   expect(String(control.metadata?.reason)).toContain('producer-unavailable');
   expect(control.output).not.toContain('sourceBasis');
 
-  expect(calls, JSON.stringify({ failure: String(failure), writes })).toBe(6); // Drift round dispatched; the faulted generation never ran.
+  expect(calls, JSON.stringify({ failure: String(failure), writes })).toBe(7); // Drift round dispatched; the faulted generation never ran.
   expect(existsSync(path.join(root, '.closure/runtime/pi-durable.sqlite'))).toBe(true);
 }, 60000);

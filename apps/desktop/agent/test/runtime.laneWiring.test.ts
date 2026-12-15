@@ -217,7 +217,7 @@ describe('dogfood R2 #7 车道接线 — child / skill / 链 generate 带 lane:"
     });
 
     expect(summary.status).toBe('completed');
-    expect(generate.mock.calls.length).toBe(12); // +brief-reviewer + promise-emergence（终稿必跑提取）
+    expect(generate.mock.calls.length).toBe(13); // +brief-reviewer + promise-emergence + Wave 19B parallel screenwriting-prose-auditor
     for (let i = 0; i < generate.mock.calls.length; i += 1) {
       expect(laneAt(generate, i), `call#${i}（链车道）`).toBe('background');
       // C 批 W_c2：链车道 cacheControl 恒 undefined（mirror sessionKey 链侧钉面形态）。

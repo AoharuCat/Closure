@@ -60,27 +60,46 @@ vi.mock('electron', () => ({
     },
   },
 }));
-vi.mock('../../main/ipc/configIpc', () => ({ readModelConfigFromDisk: () => ({}) }));
-vi.mock('../../main/ipc/modelGatewayIpc', () => ({
-  resolveEmbeddingModel: () => null,
-  resolveRerankModel: () => null,
-  resolveSummaryModel: () => null,
-  resolveModel: () => ({
-    keyId: 'owned',
-    modelId: 'bounded',
-    protocol: 'openai-compatible',
-    baseUrl: 'http://owned.invalid',
-    apiKey: 'TEST offline',
-    capability: 'text',
-    ...fixtureState.configPatch,
-  }),
-  handleGenerateText: () => {
-    throw new Error('TEST external provider forbidden');
-  },
-  handleGenerateTextStream: () => {
-    throw new Error('TEST external provider forbidden');
-  },
-}));
+vi.mock('../../main/ipc/configIpc', () => ({ readModelConfigFromDisk: () => ({ keys: [] }) }));
+vi.mock('../../main/runtime/modelGateway/modelResolution', async (original) => {
+  const actual = await original<typeof import('../../main/runtime/modelGateway/modelResolution')>();
+  return {
+    ...actual,
+    resolveModel: () => ({
+      keyId: 'owned',
+      modelId: 'bounded',
+      protocol: 'openai-compatible' as const,
+      baseUrl: 'http://owned.invalid',
+      apiKey: 'TEST offline',
+      capability: 'text' as const,
+      ...fixtureState.configPatch,
+    }),
+  };
+});
+vi.mock('../../main/ipc/modelGatewayIpc', async (original) => {
+  const actual = await original<typeof import('../../main/ipc/modelGatewayIpc')>();
+  return {
+    ...actual,
+    resolveEmbeddingModel: () => null,
+    resolveRerankModel: () => null,
+    resolveSummaryModel: () => null,
+    resolveModel: () => ({
+      keyId: 'owned',
+      modelId: 'bounded',
+      protocol: 'openai-compatible' as const,
+      baseUrl: 'http://owned.invalid',
+      apiKey: 'TEST offline',
+      capability: 'text' as const,
+      ...fixtureState.configPatch,
+    }),
+    handleGenerateText: () => {
+      throw new Error('TEST external provider forbidden');
+    },
+    handleGenerateTextStream: () => {
+      throw new Error('TEST external provider forbidden');
+    },
+  };
+});
 vi.mock('@closure/desktop-agent', async (original) => {
   const module = await original<typeof import('@closure/desktop-agent')>();
   return {

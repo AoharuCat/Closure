@@ -67,11 +67,15 @@ vi.mock('electron', () => ({
 
 vi.mock('electron-updater', () => ({ default: {} }));
 
-vi.mock('../main/ipc/modelGatewayIpc', () => ({
-  resolveEmbeddingModel: () => null,
-  resolveRerankModel: () => null,
-  resolveSummaryModel: () => null,
-}));
+vi.mock('../main/ipc/modelGatewayIpc', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../main/ipc/modelGatewayIpc')>();
+  return {
+    ...actual,
+    resolveEmbeddingModel: () => null,
+    resolveRerankModel: () => null,
+    resolveSummaryModel: () => null,
+  };
+});
 
 vi.mock('../main/ipc/milestoneCheckpointService', async (original) => {
   const actual = await original<typeof import('../main/ipc/milestoneCheckpointService')>();
@@ -89,16 +93,24 @@ vi.mock('../main/ipc/milestoneCheckpointService', async (original) => {
   };
 });
 
-vi.mock('@closure/desktop-agent', () => ({
-  SHELL_EFFECT_EVIDENCE_ADAPTER: 'shell-effect-evidence-v1',
-  classifyTool: () => 'read' as const,
-  currentChainNodeScope: () => undefined,
-  currentNativeChapterOperation: () => undefined,
-  sanitizePersonaQuirksFromText: (text: string) => ({ text, strippedCount: 0, matchedLabels: [] }),
-  disposeAllSessionTranscriptSinks: vi.fn(),
-  setBundledSkillsRoots: vi.fn(),
-  setPromptsBaseDir: vi.fn(),
-}));
+vi.mock('@closure/desktop-agent', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@closure/desktop-agent')>();
+  return {
+    ...actual,
+    SHELL_EFFECT_EVIDENCE_ADAPTER: 'shell-effect-evidence-v1',
+    classifyTool: () => 'read' as const,
+    currentChainNodeScope: () => undefined,
+    currentNativeChapterOperation: () => undefined,
+    sanitizePersonaQuirksFromText: (text: string) => ({
+      text,
+      strippedCount: 0,
+      matchedLabels: [],
+    }),
+    disposeAllSessionTranscriptSinks: vi.fn(),
+    setBundledSkillsRoots: vi.fn(),
+    setPromptsBaseDir: vi.fn(),
+  };
+});
 
 import { closeAllDbs, getDb } from '../main/db/index';
 import { ensureProject } from '../main/db/projectRepository';

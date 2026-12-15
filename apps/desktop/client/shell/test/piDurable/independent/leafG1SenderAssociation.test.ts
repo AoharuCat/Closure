@@ -98,6 +98,7 @@ vi.mock('../../../main/db/projectRepository', () => ({
 vi.mock('../../../main/ipc/toolNotify', () => ({
   notifyUI: vi.fn(),
   notifyProjectQuarantined: vi.fn(),
+  registerShadowWorkspaceNotifyChecker: vi.fn(),
 }));
 vi.mock('../../../main/ipc/projectFileIpc', () => ({ registerProjectFileIpc: vi.fn() }));
 vi.mock('../../../main/ipc/projectMetaIpc', () => ({ registerProjectMetaIpc: vi.fn() }));
@@ -136,7 +137,14 @@ vi.mock('../../../main/runtime/piDurable/dialogueHostRegistry', async (original)
     },
   ),
 }));
-vi.mock('../../../main/ipc/modelGatewayIpc', () => ({ resolveModel: vi.fn() }));
+vi.mock('../../../main/ipc/modelGatewayIpc', async (original) => ({
+  ...(await original<typeof import('../../../main/ipc/modelGatewayIpc')>()),
+  resolveModel: vi.fn(),
+}));
+vi.mock('../../../main/runtime/modelGateway/modelResolution', async (original) => ({
+  ...(await original<typeof import('../../../main/runtime/modelGateway/modelResolution')>()),
+  resolveModel: (...args: Parameters<typeof resolveModel>) => resolveModel(...args),
+}));
 vi.mock('@closure/model-protocols', async (original) => {
   const actual = await original<typeof import('@closure/model-protocols')>();
   // runStorySync 的 catch 对三个 Protocol 错误类做 instanceof——mock 必须提供真类。
@@ -244,7 +252,11 @@ const STORY_SYNC_PAYLOAD: RunStorySyncPayload = {
 
 beforeEach(async () => {
   // 模块级 sender/dirs 登记复位：unwatch 消费全部并清（零登记态 no-op 不抛）。
-  await getHandler('project:unwatch')(undefined as never);
+  const mainFrame = {};
+  await getHandler('project:unwatch')({
+    sender: { id: 9999, mainFrame, isDestroyed: () => false },
+    senderFrame: mainFrame,
+  } as never);
   resolveModelMock.mockReset();
   resolveModelMock.mockReturnValue({
     keyId: 'key-a',
@@ -277,7 +289,11 @@ describe('MR-3 D5 独立叶 G1 — sender/project 关联缝（interface-contract
     expect(getSenderWatchedProjectDir(5151)).not.toBe(DIR_B);
     expect(getSenderWatchedProjectDir(6262)).not.toBe(DIR_A);
 
-    await getHandler('project:unwatch')(undefined as never);
+    const unwatchSender = makeFakeSender(5151);
+    await getHandler('project:unwatch')({
+      sender: unwatchSender,
+      senderFrame: unwatchSender.mainFrame,
+    } as never);
     expect(getSenderWatchedProjectDir(5151)).toBeUndefined();
     expect(getSenderWatchedProjectDir(6262)).toBeUndefined();
   });

@@ -387,7 +387,7 @@ export const chapterReadHandler: ToolHandler = async ({ params, projectDir, read
     output: deliveredContent,
     metadata: {
       nativeChapterSourceRead: sourceRead,
-      ...(native?.toolId === 'chapter_read'
+      ...(native?.toolId === 'chapter_read' || native?.toolId === 'read_chapters'
         ? {
             nativeLeafDisposition: {
               status: 'confirmed',

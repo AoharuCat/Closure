@@ -240,7 +240,12 @@ it.each([
     sceneTimes: [],
     promiseArrangements: [{ arrangement: { id: 'chapter-only' }, binding: 'chapter-only' }],
   });
-  for (const sentInput of sent) {
+  // Wave 19B parallel screenwriting-prose-auditor is a blind prose/plan auditor and does not receive story_decisions/compileReport.
+  const sourceAwareSent = sent.filter(
+    (input) => !input.system.includes('screenwriting-prose-auditor'),
+  );
+  expect(sourceAwareSent.length).toBeGreaterThanOrEqual(3);
+  for (const sentInput of sourceAwareSent) {
     expect(sentInput.prompt).toContain('current-decision');
     expect(sentInput.prompt).toContain('old-decision');
     expect(sentInput.prompt).not.toContain('foreign-decision');
@@ -254,10 +259,10 @@ it.each([
       expect(sentInput.prompt).toContain('semantic-unverified');
     }
   }
-  const completeness = sent.find((input) => input.system.includes('完整性审核'))!;
+  const completeness = sourceAwareSent.find((input) => input.system.includes('完整性审核'))!;
   expect(completeness.prompt).toContain('written-chapter-source-coverage-unavailable');
   expect(completeness.prompt).toContain('origin: author-plan-reference');
-  const reader = sent.find(
+  const reader = sourceAwareSent.find(
     (input) => !input.system.includes('完整性审核') && !input.system.includes('路由判决'),
   )!;
   expect(reader.prompt).toContain(formatCompactPromptKv(snapshot.artifacts.writing_memory));

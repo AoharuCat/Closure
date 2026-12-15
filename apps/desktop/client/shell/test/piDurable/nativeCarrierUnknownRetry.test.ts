@@ -31,6 +31,7 @@ import {
 import { createGatewayModels } from '../../main/runtime/piDurable/modelsGateway';
 import { captureNativeOperation } from '../../main/runtime/piDurable/nativeOperation';
 import { generatePiTextAttempt } from '../../main/runtime/piDurable/piTextCarrier';
+import { _setGatewayRetryPolicyForTest } from '../../main/model/modelRetryContext';
 import { rmBestEffort } from './piDurableFixture';
 
 const hosts: ClosureDialogueHost[] = [];
@@ -53,12 +54,14 @@ type Attempt = {
   usage_json: string | null;
 };
 afterEach(async () => {
+  _setGatewayRetryPolicyForTest(null);
   setTaskSlotResolver(undefined);
   while (hosts.length) await hosts.pop()!.close();
   while (projects.length) rmBestEffort(projects.pop()!);
 });
 
 async function run(mode: 'json' | 'stream') {
+  _setGatewayRetryPolicyForTest({ delaysMs: [10, 10] });
   const project = mkdtempSync(join(tmpdir(), 'native-carrier-unknown-'));
   projects.push(project);
   const fetches: { stream: boolean; before: Attempt[] }[] = [];

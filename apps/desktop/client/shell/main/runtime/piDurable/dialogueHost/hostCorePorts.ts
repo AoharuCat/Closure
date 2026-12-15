@@ -31,6 +31,7 @@ import {
   buildVerifiedGatewayModelInput,
   computePostCompactionContextUsage,
 } from './hostRuntimeHelpers';
+import { hasRootInteractiveDialogueTool, stripSessionStateTrailer } from './hostTurnHelpers';
 import { resolveVerifiedContextWindowTokens } from '../../cocreationRuntimeHooks';
 import {
   currentRunPhaseObserver,
@@ -292,11 +293,7 @@ function readBusinessSessionActiveMethodology(businessSessionId: string): {
   };
 }
 
-/**
- * P0-5 + #650: Resolves the currently active underlying methodology (ignoring ended or cleared
- * single-turn overlays) across both the business session transcript and the durable PiDurable
- * `entries` log, along with whether a `pi.compaction` entry occurred after the methodology loaded.
- */
+/** Resolves active underlying methodology across session transcript and PiDurable entries. */
 async function resolveNativeActiveMethodologyKeepAlive(
   host: ProjectHostState,
   conversationId: string,
@@ -312,7 +309,6 @@ async function resolveNativeActiveMethodologyKeepAlive(
   } catch {
     rows = [];
   }
-
   let entryMethodology:
     | {
         entryId: number;
@@ -324,7 +320,6 @@ async function resolveNativeActiveMethodologyKeepAlive(
     | undefined;
   let hasEntryOverlay = false;
   let latestCompactionEntryId = -1;
-
   for (const row of rows) {
     let parsed: { kind?: unknown; model?: unknown } | undefined;
     try {
@@ -1865,8 +1860,10 @@ export function createHostCorePorts(deps: {
                 )?.record ?? 'null',
               );
               if (
-                nativeSourceHash(entry?.model?.[0]?.content ?? null) !==
-                nativeSourceHash(nativeUserContent(input.userContent, input.sessionId))
+                nativeSourceHash(stripSessionStateTrailer(entry?.model?.[0]?.content ?? null)) !==
+                nativeSourceHash(
+                  stripSessionStateTrailer(nativeUserContent(input.userContent, input.sessionId)),
+                )
               )
                 return sessionRefusal('workbench-child-round-action-content-conflict');
               const answer = JSON.parse(
@@ -2108,11 +2105,13 @@ export function createHostCorePorts(deps: {
       ).local;
       // P0 B-02 + B-05: TVD only runs when an evaluator is configured; without evaluator it
       // degrades to tagged-direct. Keep enhancedRef armed even when local tools need an interactive
-      // parent turn so the staged outcome enters releaseEnhancedDialogue instead of silently bypassing.
       const effectiveTvdMode =
         enhancedCapture?.config.executionMode === 'tvd' && Boolean(enhancedCapture.evaluator);
       const needsInteractiveParentTurn =
-        localDialogueTools.length > 0 && effectiveTvdMode && !input.prepareSolverTools;
+        localDialogueTools.length > 0 &&
+        effectiveTvdMode &&
+        (!input.prepareSolverTools ||
+          hasRootInteractiveDialogueTool(input.permissionMode, localDialogueTools));
       const canRouteEnhancedDialogue = Boolean(
         enhancedCapture && frozenOperation?.rootSource === 'dialogue',
       );

@@ -206,6 +206,7 @@ describe('write_chapter：风格卡消费侧装配（B 路 R5）', () => {
         "settings_context",
         "settings_context_report",
         "story_decisions",
+        "target_chapter_id",
       ]
     `);
     expect(artifacts['style_context']).toBeUndefined();

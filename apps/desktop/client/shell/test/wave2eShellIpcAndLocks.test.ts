@@ -1026,7 +1026,7 @@ describe('Wave 2E: Shell IPC, Card Locks, Provenance, Rules/Persona Persistence 
         abort: new AbortController().signal,
       });
       expect(previewViaExec.metadata).toMatchObject({ ok: true, appliedToDisk: false });
-      expect(previewViaExec.effectEvidence).toBeUndefined();
+      expect(previewViaExec.effectEvidence?.applied).toBe(false);
       expect(readFileSync(chPath, 'utf-8')).toBe(rawText);
 
       const listPresetsExec = await handleToolExecute({

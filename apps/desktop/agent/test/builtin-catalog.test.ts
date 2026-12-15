@@ -107,13 +107,14 @@ describe('Story 8.7 分类与 mode filtering（AC-10：全 read 全档可用）'
     }
   });
 
-  it('readonly / suggest / auto：三工具全可见', () => {
+  it('readonly / suggest / auto：旧散读三工具退为内部委托，统一门面 recall_story 全档可见', () => {
     for (const mode of ['readonly', 'suggest', 'auto'] as const) {
       const visible = filterToolsForPolicy({ tools: registry.all(), sessionMode: mode }).map(
         (t) => t.id,
       );
+      expect(visible, `recall_story ${mode} 档应可用`).toContain('recall_story');
       for (const id of TRIO) {
-        expect(visible, `${id} ${mode} 档应可用`).toContain(id);
+        expect(visible, `${id} 已退役不应暴露在公开面`).not.toContain(id);
       }
     }
   });
@@ -171,13 +172,15 @@ describe('query_story 扩参（Story 8.7 R4——shared schema 单源 N5）', ()
   });
 });
 
-// ── Story 8.3 S4：query_story 描述更新（正文段落 + 章摘要进检索面——描述须告知该能力）──
-describe('query_story 描述更新（Story 8.3——正文段落可查 + 段级出处 advertised）', () => {
-  it('description 告知正文段落与章摘要两类新检索对象（agent 选工具的唯一依据）', () => {
-    const description = registry.get('query_story')!.description ?? '';
-    expect(description).toContain('正文'); // 正文段落片段
-    expect(description).toContain('摘要'); // 每章内容摘要
-    expect(description).toContain('出处'); // 段级出处（第N章第a-b段）
+// ── W3A：query_story 退为内部委托，统一由 recall_story 面向 LLM 暴露检索能力 ──
+describe('query_story 退役委托与 recall_story 公开门面描述', () => {
+  it('query_story 标记为内部退役委托，recall_story 告知全库/设定/章节检索能力', () => {
+    const legacyDesc = registry.get('query_story')!.description ?? '';
+    expect(legacyDesc).toContain('Internal-only retired legacy read delegate');
+    const facadeDesc = registry.get('recall_story')!.description ?? '';
+    expect(facadeDesc).toContain('search');
+    expect(facadeDesc).toContain('catalog');
+    expect(facadeDesc).toContain('mentions');
   });
 
   it('工具与参数描述仍全量过黑名单（8.7 守门面延续覆盖 query_story）', () => {

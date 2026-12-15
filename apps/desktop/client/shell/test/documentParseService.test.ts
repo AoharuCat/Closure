@@ -80,7 +80,10 @@ vi.mock('electron', () => ({
 }));
 vi.mock('../main/ipc/nativeMainFrame', () => ({ requireCurrentMainFrame: vi.fn() }));
 vi.mock('../main/ipc/projectIpc', () => ({ getSenderWatchedProjectDir: () => f.root }));
-vi.mock('../main/fs/projectWriteLock', () => ({ assertProjectRestoreAdmissionOpen: vi.fn() }));
+vi.mock('../main/fs/projectWriteLock', () => ({
+  assertProjectRestoreAdmissionOpen: vi.fn(),
+  registerShadowWorkspaceLockResolver: vi.fn(),
+}));
 vi.mock('../main/fs/sourceObserver', () => ({
   resolveProjectWorkIdentity: () => ({
     ok: true,
@@ -207,7 +210,8 @@ vi.mock('../main/research/mineruProtocol', async (original) => ({
   resumeMineruLocal: f.localResume,
   fetchMineruLocalArtifact: f.localFetch,
 }));
-vi.mock('../main/research/documentParseNativeStore', () => ({
+vi.mock('../main/research/documentParseNativeStore', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../main/research/documentParseNativeStore')>()),
   createDocumentParseNativeStore: (_runtime: unknown, namespaceKey: string) => ({
     listAll: async () =>
       [...f.jobs.values()]

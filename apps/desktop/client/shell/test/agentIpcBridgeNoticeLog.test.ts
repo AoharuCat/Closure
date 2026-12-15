@@ -135,7 +135,10 @@ describe('agentIpc bridge-notice 宿主日志留痕（W5 两过滤点）', () =>
 
     expect(result).toEqual({ status: 'completed' });
     expect(warn).toHaveBeenCalledTimes(3);
-    expect(info).not.toHaveBeenCalled();
+    const bridgeInfoCalls = info.mock.calls.filter(
+      ([meta]) => (meta as { component?: string } | undefined)?.component === 'agy-bridge',
+    );
+    expect(bridgeInfoCalls).toHaveLength(0);
     // 结构化字段惯例（mirror agyBridge 闸拒绝留痕）：component/sessionId/kind/tool + 中文 msg。
     expect(warn).toHaveBeenNthCalledWith(
       1,
@@ -159,16 +162,21 @@ describe('agentIpc bridge-notice 宿主日志留痕（W5 两过滤点）', () =>
       { component: 'agy-bridge', sessionId: 's-bn', kind: 'stall-nudged' },
       expect.stringContaining('[agy-bridge] 桥车道通知：合规停摆'),
     );
-    // 留痕不破转发：三条事件照常进 agent:stream-event。
-    expect(send).toHaveBeenCalledTimes(3);
-    expect(send).toHaveBeenLastCalledWith(
+    // 留痕不破转发：三条事件照常进 agent:stream-event（不含流末尾的终态 done 合成事件）。
+    const bridgeNoticeCalls = send.mock.calls.filter(
+      ([channel, payload]) =>
+        channel === 'agent:stream-event' &&
+        (payload as { type?: string } | undefined)?.type === 'bridge-notice',
+    );
+    expect(bridgeNoticeCalls).toHaveLength(3);
+    expect(bridgeNoticeCalls[2]).toEqual([
       'agent:stream-event',
       expect.objectContaining({
         type: 'bridge-notice',
         sessionId: 's-bn',
         projectPath: UNIT_PROJECT,
       }),
-    );
+    ]);
   });
 
   it('sendEvent 闭包：info 档代表（sendback——流程提示非失败），tool 字段不出现', async () => {

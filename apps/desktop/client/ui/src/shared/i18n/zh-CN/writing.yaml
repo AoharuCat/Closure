@@ -1016,7 +1016,7 @@ writingRulesStudio:
     domainLabel: 所属域
     scopeLabel: 生效范围
     ratingScopeLabel: 分级隔离
-    ratingGeneral: 全年龄通用
+    ratingGeneral: 公开通用
     ratingAdult: 仅成人轨（禁止升格全局）
     lockOnCreateLabel: 创建后立即锁定（禁止自动覆盖）
     contentRequired: 请输入铁律内容后再保存。

@@ -72,32 +72,48 @@ export class FieldVersionConflictError extends Error {
   }
 }
 
-export function onFieldEdited(
-  projectPath: string,
-  field: CreativeFieldKey,
-  newData: unknown,
-  options?: {
-    source?: 'user' | 'agent';
-    reason?: string;
-    replaceAssetCardIds?: readonly string[];
-    expectedVersion?: number;
-  },
-): {
+export type OnFieldEditedOptions = {
+  source?: 'user' | 'agent';
+  reason?: string;
+  replaceAssetCardIds?: readonly string[];
+  expectedVersion?: number;
+};
+
+export type OnFieldEditedResult = {
   syncEvent: WorkflowSyncEvent;
   staleFields: CreativeFieldKey[];
   quarantined: ProjectQuarantineInfo | null;
-} {
-  const { project, quarantined } = loadProjectForFieldEdit(projectPath);
+};
 
+export interface PreparedFieldEdit {
+  readonly byteLength: number;
+  commit(): OnFieldEditedResult;
+}
+
+export function prepareOnFieldEdited(
+  projectPath: string,
+  field: CreativeFieldKey,
+  newData: unknown,
+  options?: OnFieldEditedOptions,
+): PreparedFieldEdit {
+  const { project, quarantined } = loadProjectForFieldEdit(projectPath);
   if (options?.expectedVersion !== undefined) {
     const actualVersion = project.field_metadata?.[field]?.version ?? 0;
     if (actualVersion !== options.expectedVersion) {
       throw new FieldVersionConflictError(field, options.expectedVersion, actualVersion);
     }
   }
-
   if (field === 'scene_graph') assertScenePlanStateUnchanged(project.scene_graph, newData);
-  return prepareFieldEdit(projectPath, project, quarantined, field, newData, options).commit();
+  return prepareFieldEdit(projectPath, project, quarantined, field, newData, options);
+}
+
+export function onFieldEdited(
+  projectPath: string,
+  field: CreativeFieldKey,
+  newData: unknown,
+  options?: OnFieldEditedOptions,
+): OnFieldEditedResult {
+  return prepareOnFieldEdited(projectPath, field, newData, options).commit();
 }
 
 export function onScenePlanEdited(
@@ -304,13 +320,7 @@ function prepareFieldEdit(
   const next = structuredClone(project) as Record<string, any>;
 
   if (!next.field_metadata) next.field_metadata = {};
-  const currentMeta = next.field_metadata[field] ?? {
-    version: 0,
-    source: 'user',
-    locked: false,
-    dependsOn: [],
-    stale: false,
-  };
+  const currentMeta = next.field_metadata[field] ?? defaultFieldMeta();
 
   if (currentMeta.locked) {
     throw new Error(`Field ${field} is locked and cannot be edited`);
@@ -434,58 +444,21 @@ function prepareFieldEdit(
       : undefined;
 
   const docKey = FIELD_TO_KEY[field];
-  if (docKey) {
-    next[docKey] = newData;
-  }
-
-  next.field_metadata[field] = {
-    ...currentMeta,
-    version: toVersion,
-    source,
-    stale: false,
-  };
-
+  if (docKey) next[docKey] = newData;
+  next.field_metadata[field] = { ...currentMeta, version: toVersion, source, stale: false };
   delete next.field_metadata[field].diagnosticBasis;
 
-  const syncEvent = createSyncEvent({
-    source,
-    field,
-    fromVersion,
-    toVersion,
-    reason,
-  });
-
-  const currentStale: CreativeFieldKey[] = [];
-  const staleFields = markStaleFields(currentStale, field);
-
+  const syncEvent = createSyncEvent({ source, field, fromVersion, toVersion, reason });
+  const staleFields = markStaleFields([], field);
   for (const staleField of staleFields) {
     if (!next.field_metadata[staleField]) {
-      next.field_metadata[staleField] = {
-        version: 0,
-        source: 'agent',
-        locked: false,
-        dependsOn: [],
-        stale: true,
-      };
+      next.field_metadata[staleField] = defaultFieldMeta('agent', true);
     } else {
       next.field_metadata[staleField].stale = true;
     }
   }
 
-  if (!next.meta || typeof next.meta !== 'object') {
-    const now = new Date().toISOString();
-    next.meta = {
-      id: crypto.randomUUID(),
-      name: typeof next.name === 'string' ? next.name : 'Untitled',
-      type: next.type === 'script' ? 'script' : 'novel',
-      version: 0,
-      created_at: now,
-      updated_at: now,
-    };
-  }
-  if (typeof next.meta.version !== 'number') next.meta.version = 0;
-  next.meta.version += 1;
-  next.meta.updated_at = new Date().toISOString();
+  bumpProjectMetaVersion(next);
 
   const validated = projectDocumentSchema.parse(next);
   for (const meta of Object.values(validated.field_metadata ?? {}))
@@ -530,21 +503,10 @@ function prepareFieldEdit(
   });
 }
 
-export function toggleFieldLock(
-  projectPath: string,
-  field: CreativeFieldKey,
-): ProjectQuarantineInfo | null {
-  const { project, quarantined } = loadProjectForFieldEdit(projectPath);
-  const next = structuredClone(project) as Record<string, any>;
-  if (!next.field_metadata) next.field_metadata = {};
-  const currentMeta = next.field_metadata[field] ?? {
-    version: 0,
-    source: 'user',
-    locked: false,
-    dependsOn: [],
-    stale: false,
-  };
-  next.field_metadata[field] = { ...currentMeta, locked: !currentMeta.locked };
+function defaultFieldMeta(source: 'user' | 'agent' = 'user', stale = false) {
+  return { version: 0, source, locked: false, dependsOn: [] as CreativeFieldKey[], stale };
+}
+function bumpProjectMetaVersion(next: Record<string, any>): void {
   if (!next.meta || typeof next.meta !== 'object') {
     const now = new Date().toISOString();
     next.meta = {
@@ -559,6 +521,18 @@ export function toggleFieldLock(
   if (typeof next.meta.version !== 'number') next.meta.version = 0;
   next.meta.version += 1;
   next.meta.updated_at = new Date().toISOString();
+}
+
+export function toggleFieldLock(
+  projectPath: string,
+  field: CreativeFieldKey,
+): ProjectQuarantineInfo | null {
+  const { project, quarantined } = loadProjectForFieldEdit(projectPath);
+  const next = structuredClone(project) as Record<string, any>;
+  if (!next.field_metadata) next.field_metadata = {};
+  const currentMeta = next.field_metadata[field] ?? defaultFieldMeta();
+  next.field_metadata[field] = { ...currentMeta, locked: !currentMeta.locked };
+  bumpProjectMetaVersion(next);
   const validated = projectDocumentSchema.parse(next);
   saveProject(projectPath, validated);
   return quarantined;

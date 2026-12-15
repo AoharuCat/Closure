@@ -13,6 +13,7 @@ vi.mock('../main/runtime/piDurable/dialogueHostRegistry', () => ({
   ensureDialogueHost: ensureHost,
   setMcpOAuthRedirectListener: oauthListener,
   nativeDialoguePorts: {},
+  captureNativeOperationForAuthor: vi.fn(),
 }));
 vi.mock('../main/ipc/projectIpc', () => ({ getSenderWatchedProjectDir: senderProject }));
 vi.mock('../main/ipc/modelGatewayIpc', () => ({ resolveModel }));

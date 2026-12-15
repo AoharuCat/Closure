@@ -254,6 +254,27 @@ function makeE2eGenerate(overrides: GenerateOverrides = {}) {
         finishReason: 'stop',
       };
     }
+    if (s.includes('screenwriting-prose-auditor')) {
+      return {
+        content: JSON.stringify({
+          classification: 'aligned',
+          fiveSignals: {
+            goalAndObstacleHonor: 'pass',
+            polarityTurnDelivered: 'pass',
+            infoGapAndIronyIntact: 'pass',
+            stagingAndBlockingGrounded: 'pass',
+            voiceAndProseCalibrationMatch: 'pass',
+          },
+          rationale: 'mock blind prose audit aligned',
+          organicElevationHighlights: [],
+          executionDriftBlockers: [],
+          sceneCraftFindings: [],
+          recommendedAction: 'accept',
+          verifiedLessons: [],
+        }),
+        finishReason: 'stop',
+      };
+    }
     if (s.includes('Reader-Audit') || s.includes('多维度') || s.includes('审核')) {
       return { content: JSON.stringify(REVIEW_RESULT), finishReason: 'stop' };
     }
@@ -383,13 +404,13 @@ describe('chain-e2e — 链内回环（W1d：auto_revise 环内收敛，写手�
     // ── 断言 4：链内回环（环体 7 节点重跑一次，LLM 面 5 节点）：首轮 12（含 promise-emergence-node）
     //    + 回环 5（revision-optimizer + draft-writer 改稿轮 + multi-review + completeness + route）= 17。
     //    提取段在环外零重跑（AC5 环瘦身）。draft.initial 被环内改稿落定为修订稿（REVISED_DRAFT）。──
-    expect(generate.mock.calls.length).toBe(17);
+    expect(generate.mock.calls.length).toBe(19);
     expect(draft.text).toContain('REVISED_DRAFT_MARKER');
     expect(draft.title).toBe(REVISED_DRAFT.title);
 
     // ── 断言 5：yaml `{{var}}` 渲染（mock generate 收到的 userPrompt 不含字面 `{{...}}` 模板标记）──
     const userPrompts = collectUserPrompts(generate);
-    expect(userPrompts.length).toBe(17);
+    expect(userPrompts.length).toBe(19);
     for (const content of userPrompts) {
       expect(content).not.toMatch(/\{\{[^{}]*\}\}/); // 无残留 `{{key}}` 模板标记
       expect(content).not.toContain('{{'); // JSON 不产 `{{` → 见到就是未渲染模板
@@ -401,6 +422,7 @@ describe('chain-e2e — 链内回环（W1d：auto_revise 环内收敛，写手�
         !s.includes('规划审核') &&
         !s.includes('路由判决') &&
         !s.includes('改稿意图编译器') &&
+        !s.includes('screenwriting-prose-auditor') &&
         !s.includes('Reader-Audit') &&
         !s.includes('多维度') &&
         !s.includes('审核') &&
@@ -482,10 +504,8 @@ describe('chain-e2e — happy-path（accept 首判，无回环）', () => {
     expect(routeDecision.decision).toBe('accept_as_truth');
     expect(snapshot.status).toBe('completed');
 
-    // 无回环：generate 调用 = brief-reviewer(1) + draft-writer(1) + 5 轴 world-extractor(5)
-    // + multi-review(1) + completeness-verify(1) + route(1) + promise-emergence(1) + story-sync(1) = 12
-    //（revision-optimizer 首圈 no-op 不调 LLM——无 review.latest）
-    expect(generate.mock.calls.length).toBe(12);
+    // 无回环：Wave 19B 并行双审 +1（screenwriting-prose-auditor）= 13
+    expect(generate.mock.calls.length).toBe(13);
     // E 段可达（提取后移：route accept 后自然前进）
     expect(snapshot.completedNodes).toContain('world-merge-node');
     expect(snapshot.completedNodes).toContain('feedback-ledger-node');
@@ -523,10 +543,8 @@ describe('chain-e2e — escalate 路径（route 返 escalate_user → escalate-p
     expect(snapshot.escalatePause).toBe(true);
     expect(snapshot.currentNodeId).toBe('route-agent'); // 停 through 节点
 
-    // 无回环：generate 调用 = brief-reviewer(1) + draft(1) + 5 轮 world-extractor... 提取段在 route 后
-    // ——escalate-pause break 时 E 段未跑：brief-reviewer(1) + draft(1) + multi-review(1) +
-    // completeness(1) + route(1) = 5（story-sync/world 不跑——提取后移）。
-    expect(generate.mock.calls.length).toBe(5);
+    // 无回环 escalate-pause：brief-reviewer(1) + draft(1) + dual-review(2) + completeness(1) + route(1) = 6
+    expect(generate.mock.calls.length).toBe(6);
     expect(snapshot.completedNodes).not.toContain('world-merge-node');
 
     // summary 透传 escalate + escalatePause 标记（入口层据此派裁决器 + resume 分派）
@@ -563,9 +581,8 @@ describe('chain-e2e — W1a 环 cap 超限强制 escalate-pause', () => {
     expect(snapshot.escalatePause).toBe(true);
     expect(snapshot.errors?.some((e) => e.includes('cap'))).toBe(true);
 
-    // generate 调用：cap=0 在 route 首判即 escalate-pause——提取段（route 后）未跑：
-    // brief-reviewer(1) + draft-writer(1) + multi-review(1) + completeness(1) + route(1) = 5
-    expect(generate.mock.calls.length).toBe(5);
+    // cap=0：brief-reviewer(1) + draft-writer(1) + dual-review(2) + completeness(1) + route(1) = 6
+    expect(generate.mock.calls.length).toBe(6);
     expect(snapshot.completedNodes).not.toContain('world-merge-node');
 
     // draft.initial 未被 overwrite（cap=0 无回环改稿轮）
@@ -595,9 +612,7 @@ describe('chain-e2e — W1a 环 cap 超限强制 escalate-pause', () => {
     expect(snapshot.status).toBe('paused');
     expect(snapshot.escalatePause).toBe(true);
 
-    // generate 调用：cap 耗尽在 route 第 4 判 escalate-pause——提取段未跑：首轮 5（brief-reviewer +
-    // draft + multi-review + completeness + route）+ 3 次回环 × 环体 LLM 5 节点（optimizer + writer
-    // 改稿轮 + multi-review + completeness + route）= 5 + 15 = 20（提取段在环外零重跑——AC5 环瘦身）
-    expect(generate.mock.calls.length).toBe(20);
+    // cap=3：首轮 6 + 3 次回环 × 6（含并行双审 +1）= 24
+    expect(generate.mock.calls.length).toBe(24);
   });
 });

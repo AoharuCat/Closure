@@ -36,18 +36,16 @@ describe('registerBuiltinTools — Story 3.6 WP6 parse_document builtin', () => 
     expect(() => parse.parse({ maxChars: 1000 })).toThrow();
   });
 
-  it('description carries the LLM-facing semantics (formats / fallback / scanned / 截断)', () => {
+  it('description carries the LLM-facing semantics (formats / derived cache / pagination / cold-start)', () => {
     const tool = registry.get('parse_document')!;
     expect(tool.description).toContain('PDF');
     expect(tool.description).toContain('DOCX');
+    expect(tool.description).toContain('EPUB');
     expect(tool.description).toContain('TXT');
     expect(tool.description).toContain('MD');
-    expect(tool.description).toContain('endpoint');
-    expect(tool.description).toContain('fall back');
-    expect(tool.description).toContain('scanned');
-    expect(tool.description).toContain('analyze_image');
+    expect(tool.description).toContain('materials/.derived');
     expect(tool.description).toContain('project-relative');
-    expect(tool.description).toContain('32000');
+    expect(tool.description).toContain('64,000');
   });
 
   it('classifies as read (readonly/suggest/auto all可用 — pure parse, no side effects)', () => {

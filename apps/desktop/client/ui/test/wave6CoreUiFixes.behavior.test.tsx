@@ -380,10 +380,12 @@ describe('Wave 6 Core UI P0/P1/P2 Regression Suite', () => {
 
       const exportManuscriptPdf = vi.fn(async () => ({ ok: false, cancelled: true }));
       setDesktop({
-        readFile: vi.fn(async () => body),
-        captureManuscriptExportSnapshot: vi.fn(async () => snapshot),
-        assertManuscriptExportSnapshotCurrent: vi.fn(async () => undefined),
-        exportManuscriptPdf,
+        fs: {
+          readFile: vi.fn(async () => body),
+          captureManuscriptExportSnapshot: vi.fn(async () => snapshot),
+          assertManuscriptExportSnapshotCurrent: vi.fn(async () => undefined),
+          exportManuscriptPdf,
+        },
       });
 
       // Set currentProject first so projectSubscription reset runs before setting project-scoped slices.
@@ -441,9 +443,11 @@ describe('Wave 6 Core UI P0/P1/P2 Regression Suite', () => {
       const saveProjectMeta = vi.fn(async () => ({ ok: true }));
       const openProject = vi.fn(async () => ({ opened: true }));
       setDesktop({
-        pickProjectDirectory: vi.fn(async () => 'C:/external/raw-folder'),
-        loadProjectMeta: vi.fn(async () => null),
-        saveProjectMeta,
+        project: {
+          pickProjectDirectory: vi.fn(async () => 'C:/external/raw-folder'),
+          loadProjectMeta: vi.fn(async () => null),
+          saveProjectMeta,
+        },
       });
       useAppStore.setState({ openProject } as never);
 
@@ -749,7 +753,9 @@ describe('Wave 6 Core UI P0/P1/P2 Regression Suite', () => {
 
     it('P1-09: craftSlice.deleteCraftCard invokes craftCardDelete IPC and clears deleted card detail', async () => {
       const craftCardDelete = vi.fn(async () => ({ ok: true }));
-      setDesktop({ craftCardDelete, craftCardList: vi.fn(async () => []) });
+      setDesktop({
+        craft: { craftCardDelete, craftCardList: vi.fn(async () => []) },
+      });
       useAppStore.setState({
         craftCards: [{ cardId: 'card-custom-1', title: 'Custom Technique', status: 'approved' }],
         craftCardDetailId: 'card-custom-1',
@@ -831,9 +837,11 @@ describe('Wave 6 Core UI P0/P1/P2 Regression Suite', () => {
           : { ok: true, chapterId: 'ch-1' };
       });
       setDesktop({
-        reExtractChapter,
-        chapterDerivationStatus: vi.fn(async () => ({ chapters: [] })),
-        listStaleChapters: vi.fn(async () => []),
+        chapter: {
+          reExtractChapter,
+          chapterDerivationStatus: vi.fn(async () => ({ chapters: [] })),
+          listStaleChapters: vi.fn(async () => []),
+        },
       });
 
       const onProceed = vi.fn();
@@ -1281,15 +1289,13 @@ describe('Wave 6 Core UI P0/P1/P2 Regression Suite', () => {
         }
         return true;
       });
-      vi.spyOn(atlasWorkspaceApi, 'locationCardSource').mockResolvedValue({
-        session: { sessionId: 'sess-loc-1' },
-      } as never);
-      vi.spyOn(atlasWorkspaceApi, 'locationReferences').mockResolvedValue({
-        references: [],
-      } as never);
       setDesktop({
-        syncField,
-        listProjectFiles: vi.fn(async () => []),
+        atlas: {
+          locationCardSource: vi.fn(async () => ({ session: { sessionId: 'sess-loc-1' } })),
+          locationReferences: vi.fn(async () => ({ references: [] })),
+        },
+        setting: { syncField },
+        fs: { listProjectFiles: vi.fn(async () => []) },
       });
 
       const projPath = 'C:/proj/setting-cas-loc';

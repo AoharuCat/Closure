@@ -70,7 +70,11 @@ vi.mock('../main/db/projectRepository', () => ({
   listProjects: vi.fn(() => []),
   touchProject: vi.fn(),
 }));
-vi.mock('../main/ipc/toolNotify', () => ({ notifyUI: vi.fn(), notifyProjectQuarantined: vi.fn() }));
+vi.mock('../main/ipc/toolNotify', () => ({
+  notifyUI: vi.fn(),
+  notifyProjectQuarantined: vi.fn(),
+  registerShadowWorkspaceNotifyChecker: vi.fn(() => () => {}),
+}));
 vi.mock('../main/ipc/projectFileIpc', () => ({ registerProjectFileIpc: vi.fn() }));
 vi.mock('../main/ipc/projectMetaIpc', () => ({ registerProjectMetaIpc: vi.fn() }));
 vi.mock('../main/ipc/projectLifecycle', () => ({
@@ -95,6 +99,7 @@ vi.mock('@closure/desktop-agent', async (importOriginal) => ({
 }));
 vi.mock('../main/runtime/piDurable/dialogueHostRegistry', () => ({
   closeDialogueHostsForProject: vi.fn(),
+  captureNativeOperationForAuthor: vi.fn(),
 }));
 
 import { allowPath } from '../main/ipc/pathGuard';

@@ -47,11 +47,9 @@ import { withNativeReadonlySnapshot } from './nativeReadonlySnapshot';
 import { DEFAULT_NATIVE_DIALOGUE_ACTOR } from './nativeSessionPresentationWitness';
 import { isPlainObject } from './runBudget';
 import { listWorldSubjects, resolveWorldSubjectIdentity } from '../../db/worldStateRepository';
-
 const sha = (value: string | Uint8Array) => createHash('sha256').update(value).digest('hex');
 const record = (value: unknown): Record<string, unknown> => (isPlainObject(value) ? value : {});
 type CandidateTime = NonNullable<NonNullable<SourceAnnotationCandidate['promise']>['eventTime']>;
-
 function annotationFrame(
   projectPath: string,
   chapterId: string,
@@ -242,6 +240,7 @@ export function bindSourceUpdateAnnotations(
     frame,
     worldGenerationAnnotationCandidates(perAxis, selected.episodeId),
     writes.map(worldEventWriteRequest),
+    artifact.annotationIdentities?.subjects,
   );
 }
 
@@ -249,6 +248,7 @@ function bindWorldAnnotationRows(
   frame: ReturnType<typeof annotationFrame>,
   candidates: NonNullable<PublishWorldGenerationRequest['sourceAnnotationCandidates']>,
   writes: PublishWorldGenerationRequest['writes'],
+  capturedSubjects?: readonly { readonly id: string }[],
 ): SourceBoundAnnotation[] {
   const identity = resolveWorldSubjectIdentity(
     frame.worldProjectId,
@@ -257,8 +257,8 @@ function bindWorldAnnotationRows(
   );
   const remaps = new Map(identity.remaps.map((row) => [row.from, row.to]));
   const subjectIds = new Set([
-    ...listWorldSubjects(frame.worldProjectId).map((subject) => subject.id),
-    ...identity.subjects.map((subject) => subject.id),
+    ...(capturedSubjects ?? listWorldSubjects(frame.worldProjectId)).map((s) => s.id),
+    ...identity.subjects.map((s) => s.id),
   ]);
   const subjectId = (id: string) => {
     const resolved = remaps.get(id) ?? id;

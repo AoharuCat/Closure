@@ -29,6 +29,7 @@ import { resolveModel } from '../../main/ipc/modelGatewayIpc';
 import { registerCliProviderAdapter } from '../../main/runtime/cliBridge/providerRegistry';
 import { ProtocolHttpError } from '@closure/model-protocols';
 import { rmBestEffort } from './piDurableFixture';
+import { INSTALLED_ELECTRON_RUNTIME } from '../helpers/installedElectronRuntime';
 
 const roots: string[] = [],
   hosts: ClosureDialogueHost[] = [],
@@ -69,7 +70,7 @@ function rows(root: string) {
 }
 
 async function scenario(known: boolean, fault?: Fault) {
-  expect(process.versions.modules).toBe('149');
+  expect(process.versions.modules).toBe(INSTALLED_ELECTRON_RUNTIME.modules);
   const root = mkdtempSync(join(tmpdir(), 'owned-cli-completion-'));
   roots.push(root);
   const executable = join(root, 'owned-entry.exe');
@@ -404,7 +405,7 @@ async function scenario(known: boolean, fault?: Fault) {
   }
   if (fault) {
     expect(result.status, JSON.stringify(result)).toBe(
-      ['late-cancel', 'invalid-usage'].includes(fault) ? 'aborted' : 'error',
+      fault === 'late-cancel' ? 'aborted' : 'error',
     );
     expect(outcome.cliProviderCompletion).toBeUndefined();
     expect(outcome.runBudget.settledTokens).toBeUndefined();

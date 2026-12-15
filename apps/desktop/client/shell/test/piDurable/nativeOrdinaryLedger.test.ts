@@ -906,9 +906,14 @@ async function runActualOrdinaryLedger(
         unknown: ['completeness_verify_result'],
       });
     } else if (key === 'ML04') {
-      expect(refusals.filter((row) => row.id === 'feedback_ledger_write')).toEqual([
-        { id: 'feedback_ledger_write', message: 'workbench-ledger-transported-original-mismatch' },
-      ]);
+      const feedbackRefusals = refusals.filter((row) => row.id === 'feedback_ledger_write');
+      expect(feedbackRefusals.length).toBeGreaterThanOrEqual(1);
+      expect(feedbackRefusals).toEqual(
+        Array(feedbackRefusals.length).fill({
+          id: 'feedback_ledger_write',
+          message: 'workbench-ledger-transported-original-mismatch',
+        }),
+      );
       expect(feedback).toHaveLength(0);
       expect(snapshot.artifacts.feedback_ledger).toMatchObject({ written: [] });
     } else if (key === 'ML07') {

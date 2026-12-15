@@ -206,7 +206,7 @@ describe('X explicit settings encryption and compatible view', () => {
     expect(stored.grokSessionEncrypted).not.toContain('session-access');
     expect(stored.xAuthMode).toBe('anonymous');
     expect(stored.xModel).toBe('model');
-    const view = handlers['research:load-config']({}) as ResearchConfigView;
+    const view = (await handlers['research:load-config']({})) as ResearchConfigView;
     expect(view.search).toMatchObject({
       xaiApiKey: '',
       grokSessionJson: '',
@@ -506,7 +506,7 @@ describe('research settings IPC', () => {
     expect(diskYaml).toContain('proxyUsername: proxyuser');
     expect(diskYaml).toContain('proxyPasswordEncrypted: "csv1:');
 
-    const view = h['research:load-config']({}) as ResearchConfigView;
+    const view = (await h['research:load-config']({})) as ResearchConfigView;
     expect(view.net.proxyUrl).toBe('socks5h://127.0.0.1:1080');
     expect(view.net.proxyUsername).toBe('proxyuser');
     expect(view.net.hasProxyPassword).toBe(true);
@@ -524,7 +524,7 @@ describe('research settings IPC', () => {
         },
       }),
     );
-    const clearedView = h['research:load-config']({}) as ResearchConfigView;
+    const clearedView = (await h['research:load-config']({})) as ResearchConfigView;
     expect(clearedView.net.hasProxyPassword).toBe(false);
 
     // research:test-proxy strictly rejects non-whitelisted / SSRF targetUrl
@@ -893,7 +893,7 @@ describe('MinerU aggregate preflight and real sidecar boundaries', () => {
         basePayload({ docParserV2: v2({ mode: 'online', onlineApiKey: 'fixture-secret' }) }),
       ),
     ).toBeUndefined();
-    const view = h['research:load-config']() as ResearchConfigView;
+    const view = (await h['research:load-config']()) as ResearchConfigView;
     expect(view.docParserV2).toMatchObject({
       mode: 'online',
       onlineApiKey: '',
@@ -970,7 +970,7 @@ describe('MinerU actual compatibility echo at the aggregate boundary', () => {
     parser.writeDocParserConfig({ type: 'docling', baseUrl: 'https://legacy.test/path' });
     registerResearchConfigIpc();
     const h = registeredHandlers();
-    const loaded = h['research:load-config']() as ResearchConfigView;
+    const loaded = (await h['research:load-config']()) as ResearchConfigView;
     const current = loaded.docParserV2!;
     const v2: DocParserV2Save = {
       version: 2,
@@ -995,7 +995,7 @@ describe('MinerU actual compatibility echo at the aggregate boundary', () => {
       {},
       basePayload({ docParser: loaded.docParser, docParserV2: v2 }),
     );
-    const migrated = h['research:load-config']() as ResearchConfigView;
+    const migrated = (await h['research:load-config']()) as ResearchConfigView;
     const original = readFileSync(path.join(TEST_MODEL_DIR, 'doc-parser.yaml'), 'utf8');
     await h['research:save-config'](
       {},
@@ -1034,7 +1034,7 @@ describe('untouched parser never blocks an unrelated aggregate save with migrati
       if (rawParser !== undefined) writeFileSync(parserFile, rawParser);
       registerResearchConfigIpc();
       const h = registeredHandlers();
-      const loaded = h['research:load-config']() as ResearchConfigView;
+      const loaded = (await h['research:load-config']()) as ResearchConfigView;
       await h['research:save-config'](
         {},
         basePayload({
@@ -1044,12 +1044,12 @@ describe('untouched parser never blocks an unrelated aggregate save with migrati
         }),
       );
       expect(readSearchConfig().jinaFallbackEnabled).toBe(true);
-      expect((h['research:load-config']() as ResearchConfigView).net.proxyMode).toBe('off');
+      expect(((await h['research:load-config']()) as ResearchConfigView).net.proxyMode).toBe('off');
       expect(existsSync(parserFile)).toBe(rawParser !== undefined);
       if (rawParser !== undefined) expect(readFileSync(parserFile, 'utf8')).toBe(rawParser);
-      expect((h['research:load-config']() as ResearchConfigView).docParserV2!.revision).toBe(
-        loaded.docParserV2!.revision,
-      );
+      expect(
+        ((await h['research:load-config']()) as ResearchConfigView).docParserV2!.revision,
+      ).toBe(loaded.docParserV2!.revision);
       expect(probeDocParser).not.toHaveBeenCalled();
       expect(canaryProbeVision).not.toHaveBeenCalled();
     },
@@ -1076,7 +1076,7 @@ it('explicitly replaces an invalid non-HTTP configuration with an exact revision
   writeFileSync(parserFile, 'type: custom\nbaseUrl: ftp://legacy.test/private\n');
   registerResearchConfigIpc();
   const h = registeredHandlers();
-  const loaded = h['research:load-config']() as ResearchConfigView;
+  const loaded = (await h['research:load-config']()) as ResearchConfigView;
   expect(loaded.docParserV2).toMatchObject({ readiness: 'config-invalid' });
   expect(loaded.docParserV2!.migration).toBeUndefined();
   expect(loaded.docParser).toEqual({});
@@ -1092,7 +1092,7 @@ it('explicitly replaces an invalid non-HTTP configuration with an exact revision
       },
     }),
   );
-  expect((h['research:load-config']() as ResearchConfigView).docParserV2!.readiness).toBe(
+  expect(((await h['research:load-config']()) as ResearchConfigView).docParserV2!.readiness).toBe(
     'local-runtime-not-ready',
   );
 });
@@ -1105,7 +1105,7 @@ describe('CR134 known parser IO degrades only the optional parser view', () => {
     mkdirSync(path.join(TEST_MODEL_DIR, 'doc-parser.yaml'));
     registerResearchConfigIpc();
     const h = registeredHandlers();
-    const view = h['research:load-config']() as ResearchConfigView;
+    const view = (await h['research:load-config']()) as ResearchConfigView;
     expect(view.search.jinaFallbackEnabled).toBe(true);
     expect(view.net.proxyMode).toBe('off');
     expect(view).not.toHaveProperty('docParserV2');
@@ -1127,7 +1127,7 @@ describe('CR134 known parser IO degrades only the optional parser view', () => {
         spy.mockImplementationOnce(() => {
           throw error;
         });
-        expect(() => h['research:load-config']()).toThrow(error);
+        await expect(h['research:load-config']()).rejects.toThrow(error);
       }
     } finally {
       spy.mockRestore();
@@ -1199,7 +1199,7 @@ it('never echoes legacy URL credentials/query and preserves its exact main bytes
   writeFileSync(file, raw);
   registerResearchConfigIpc();
   const h = registeredHandlers();
-  const view = h['research:load-config']() as ResearchConfigView;
+  const view = (await h['research:load-config']()) as ResearchConfigView;
   expect(view.docParser).toEqual({});
   expect(JSON.stringify(view)).not.toMatch(/fixture-password|fixture-query|\/path\?token=/);
   expect(view.docParserV2?.migration?.legacyEndpointDisplay).toBe('https://legacy.test');
@@ -1327,7 +1327,7 @@ describe('document parser action ports', () => {
         'a'.repeat(64),
       );
     }
-    h['research:load-config']({});
+    await h['research:load-config']({});
     expect(activate).not.toHaveBeenCalled();
     expect(parserPorts.project).not.toHaveBeenCalled();
     expect(parserPorts.action).not.toHaveBeenCalled();
@@ -1349,7 +1349,7 @@ describe('MinerU local readiness, disabledFreeEngines, API key linkage & managed
     try {
       registerResearchConfigIpc();
       const h = registeredHandlers();
-      const view = h['research:load-config']() as ResearchConfigView;
+      const view = (await h['research:load-config']()) as ResearchConfigView;
       expect(view.docParserV2?.local.tier).toBe('basic');
       expect(view.docParserV2?.readiness).toBe('ready');
       expect(view.docParserV2?.calibratedTiers).toEqual(['basic']);
@@ -1452,7 +1452,7 @@ describe('MinerU local readiness, disabledFreeEngines, API key linkage & managed
     );
 
     safeStorage.decryptString.mockClear();
-    const view = h['research:load-config']({}) as ResearchConfigView;
+    const view = (await h['research:load-config']({})) as ResearchConfigView;
     expect(safeStorage.decryptString).not.toHaveBeenCalled();
     expect(view.search).toMatchObject({
       tavilyApiKey: '',
@@ -1484,7 +1484,7 @@ describe('MinerU local readiness, disabledFreeEngines, API key linkage & managed
       registerResearchConfigIpc();
       const h = registeredHandlers();
 
-      const defaultView = h['research:load-config']({}) as ResearchConfigView;
+      const defaultView = (await h['research:load-config']({})) as ResearchConfigView;
       expect(defaultView.docParserV2).toMatchObject({
         revision: 'absent',
         mode: 'local',
@@ -1508,12 +1508,13 @@ describe('MinerU local readiness, disabledFreeEngines, API key linkage & managed
               isOcr: false,
               enableFormula: true,
               enableTable: true,
+              allowAdultCloudUpload: false,
             },
           } satisfies DocParserV2Save,
         }),
       );
 
-      const savedView = h['research:load-config']({}) as ResearchConfigView;
+      const savedView = (await h['research:load-config']({})) as ResearchConfigView;
       expect(savedView.docParserV2?.mode).toBe('online');
       expect(savedView.docParserV2?.revision).not.toBe('absent');
     } finally {
@@ -1526,7 +1527,7 @@ describe('MinerU local readiness, disabledFreeEngines, API key linkage & managed
     registerResearchConfigIpc();
     const h = registeredHandlers();
 
-    const initial = h['research:load-config']({}) as ResearchConfigView;
+    const initial = (await h['research:load-config']({})) as ResearchConfigView;
     expect(initial.docParserV2?.nativeOcrCapability).toBeDefined();
 
     await h['research:save-config'](
@@ -1545,7 +1546,7 @@ describe('MinerU local readiness, disabledFreeEngines, API key linkage & managed
       }),
     );
 
-    const loaded = h['research:load-config']({}) as ResearchConfigView;
+    const loaded = (await h['research:load-config']({})) as ResearchConfigView;
     expect(loaded.docParserV2).toMatchObject({
       mode: 'self_hosted',
       readiness: 'ready',

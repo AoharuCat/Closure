@@ -21,7 +21,10 @@ vi.mock('../main/ipc/gitIpc', () => ({
   statusCount: vi.fn(() => 0),
   createNode: vi.fn(),
 }));
-vi.mock('../main/ipc/toolNotify', () => ({ notifyUI: vi.fn() }));
+vi.mock('../main/ipc/toolNotify', () => ({
+  notifyUI: vi.fn(),
+  registerShadowWorkspaceNotifyChecker: vi.fn(),
+}));
 vi.mock('../main/ipc/toolHandlers/fileHandlers', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../main/ipc/toolHandlers/fileHandlers')>()),
   searchProjectFiles: vi.fn(),
@@ -106,7 +109,8 @@ describe('editor save through the existing project writer lock', () => {
     expect(await write(mainEvent, file, '新的正文', 'original text')).toBe(true);
     expect(readFileSync(file, 'utf8')).toBe('新的正文');
     expect(ports.history).toHaveBeenCalledOnce();
-    expect(ports.selfWrite).toHaveBeenCalledOnce();
+    expect(ports.selfWrite).toHaveBeenCalledWith(file);
+    expect(ports.selfWrite).toHaveBeenCalledWith(path.join(ports.root, 'project.yaml'));
     expect(ports.report).toHaveBeenCalledWith(
       expect.objectContaining({
         channel: 'managed-save',

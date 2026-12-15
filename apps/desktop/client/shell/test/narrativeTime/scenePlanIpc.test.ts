@@ -77,8 +77,10 @@ vi.mock('../../main/ipc/projectMetaIpc', () => ({ registerProjectMetaIpc: vi.fn(
 vi.mock('../../main/ipc/toolNotify', () => ({
   notifyUI: vi.fn(),
   notifyProjectQuarantined: vi.fn(),
+  registerShadowWorkspaceNotifyChecker: vi.fn(),
 }));
-vi.mock('../../main/ipc/modelGatewayIpc', () => ({
+vi.mock('../../main/ipc/modelGatewayIpc', async (original) => ({
+  ...(await original<typeof import('../../main/ipc/modelGatewayIpc')>()),
   resolveEmbeddingModel: () => null,
   resolveRerankModel: () => null,
   resolveSummaryModel: () => null,

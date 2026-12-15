@@ -11,12 +11,16 @@ import type {
   PiNativeToolSpec,
   PiNativeLiveToolOccurrence,
 } from '@closure/shared-contracts';
-vi.mock('../../main/db/index', () => ({
-  closeDb: () => undefined,
-  getDb: () => {
-    throw new Error('unexpected machine DB use');
-  },
-}));
+vi.mock('../../main/db/index', async (original) => {
+  const actual = await original<typeof import('../../main/db/index')>();
+  return {
+    ...actual,
+    closeDb: () => undefined,
+    getDb: () => {
+      throw new Error('unexpected machine DB use');
+    },
+  };
+});
 vi.mock('electron', () => ({
   ipcMain: { handle: vi.fn() },
   nativeImage: {

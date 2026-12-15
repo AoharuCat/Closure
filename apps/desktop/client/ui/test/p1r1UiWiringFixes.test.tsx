@@ -558,6 +558,7 @@ describe('P1R1 #5 — Visual Studio reads creativeFields.asset_cards', () => {
     };
 
     const { unmount } = renderFluent(<ImageStudioEditor />);
+    fireEvent.click(await screen.findByTestId('vs-prompt-mode-text'));
     await waitFor(() => {
       const textarea = document.querySelector('textarea');
       expect(textarea?.value).toContain('Misty bronze bells at dawn');

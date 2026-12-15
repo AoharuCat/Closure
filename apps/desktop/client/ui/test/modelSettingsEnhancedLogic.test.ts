@@ -7,7 +7,11 @@ import type {
   DiscoveredModel,
   ModelConfig,
 } from '@closure/shared-contracts';
-import { enhancedGenerationConfigSchema, modelConfigSaveSchema } from '@closure/shared-contracts';
+import {
+  DEFAULT_ENHANCED_GENERATION_CONFIG,
+  enhancedGenerationConfigSchema,
+  modelConfigSaveSchema,
+} from '@closure/shared-contracts';
 import {
   canReuseDecisionSecret,
   draftToKey,
@@ -92,6 +96,7 @@ const hosted: ApiKeyEntry = {
 const tagged: ApiKeyEntry = { ...normal, id: 'tagged-key', providerTag: 'unmoderated' };
 const enhanced = () =>
   enhancedGenerationConfigSchema.parse({
+    executionMode: 'tvd',
     manualEnabled: true,
     evaluator: { keyId: hosted.id, modelId: judge.id },
     taggedRetry: {
@@ -320,7 +325,7 @@ describe('enhanced settings schema and immutable form state', () => {
     expect(next.keys).toBe(previous.keys);
     expect(next.taskModels).toBe(previous.taskModels);
     const reset = withEnhancedGeneration(next, undefined);
-    expect(reset.enhancedGeneration).toEqual(enhancedGenerationConfigSchema.parse({}));
+    expect(reset.enhancedGeneration).toEqual(DEFAULT_ENHANCED_GENERATION_CONFIG);
     expect(next.enhancedGeneration!.sexAuto.threshold).toBe('S2');
     expect(previous.enhancedGeneration).toEqual(capture);
   });
@@ -331,10 +336,7 @@ describe('real hook edit and save boundaries', () => {
     const previous = config();
     const save = vi.fn(async (value: ModelConfig) => {
       const payload = modelConfigSaveSchema.parse(JSON.parse(JSON.stringify(value)));
-      expect(payload).toHaveProperty(
-        'enhancedGeneration',
-        enhancedGenerationConfigSchema.parse({}),
-      );
+      expect(payload).toHaveProperty('enhancedGeneration', DEFAULT_ENHANCED_GENERATION_CONFIG);
     });
     const { result } = renderHook(() => useRolesSave(t, save));
     const reset = withEnhancedGeneration(previous, undefined);

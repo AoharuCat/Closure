@@ -186,7 +186,6 @@ export async function prepareNativeToolImages(
       message.role === 'toolResult' && message.content.some((part) => part.type === 'image'),
   );
   if (!tools.length) return native;
-  if (resolved.vision === false && native.preparation?.directVision !== true) return native;
   if (native.preparation === undefined) {
     if (
       tools.some((message) =>

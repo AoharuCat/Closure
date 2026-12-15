@@ -211,7 +211,7 @@ const cases: WriterCase[] = [
       genre_tags: ['fantasy'],
       commitments: [{ type: 'setup', content: 'Preserved' }],
     },
-    params: { updates: { tone: 'Changed', genre_tags: ['must-be-ignored'] } },
+    params: { updates: { tone: 'Changed', world_constitution: 'must-be-ignored' } },
     expected: {
       rawRequirement: 'Preserved author requirement',
       tone: 'Changed',
@@ -898,7 +898,9 @@ it.each(matrix)(
         expect(persisted[writer.field]).toEqual(
           (projectDocumentSchema.parse(doc) as Record<string, unknown>)[writer.field],
         );
-      expect(childCalls).toBeLessThanOrEqual(1);
+      // Clean pre-effect refusals settle as `failed-no-effect` so the child model may observe the
+      // error and stop on round 2 without any disk or state mutation (`writerCalls <= 1`).
+      expect(childCalls).toBeLessThanOrEqual(2);
       expect(readFileSync(file)).toEqual(expectedNoWriteBytes);
     }
     // Read/find/cold validation does not execute another writer/provider.

@@ -129,7 +129,7 @@ describe('runtime workflow run state', { timeout: 30_000 }, () => {
         '---',
         'description: Project writer',
         'tools:',
-        '  - read_file',
+        '  - recall_story',
         '---',
         '',
         'You are the project-specific writer. Always mention the house style.',
@@ -144,11 +144,9 @@ describe('runtime workflow run state', { timeout: 30_000 }, () => {
     const generate = vi.fn(async (_messages, system, tools) => {
       const toolIds = tools.map((tool: any) => tool.id);
       expect(system).toContain('You are the project-specific writer.');
-      expect(toolIds).toEqual(['read_file']);
-      // r4 P-desc：read_file 描述经 root 授予的窄权限更新（ truthful scope 句）——期望值随
-      // 授予改动合法变更（prefix 断言锚定既有句首，新增句不逐字复制进 fixture）。
-      expect(tools.find((tool: { id: string }) => tool.id === 'read_file')?.description).toMatch(
-        /^读取当前小说作品目录内的文稿、参考附件或设定资料/,
+      expect(toolIds).toEqual(['recall_story']);
+      expect(tools.find((tool: { id: string }) => tool.id === 'recall_story')?.description).toMatch(
+        /story/i,
       );
       expect(system).not.toContain('- write_file:');
       expect(system).not.toContain('- chapter_write:');
@@ -179,7 +177,12 @@ describe('runtime workflow run state', { timeout: 30_000 }, () => {
     );
 
     const { createWorkflowRuntime } = await import('./nativeWorkflowFixture');
-    const generate = vi.fn(async (_messages, system) => {
+    let dialogueCalls = 0;
+    const generate = vi.fn(async (_messages, system, _tools, _signal, options) => {
+      if (options?.taskType === 'research-precheck') {
+        return { content: JSON.stringify({ suggestions: [] }), finishReason: 'stop' };
+      }
+      dialogueCalls += 1;
       // system 稳定化（09-12 → 0.5.0 六大门面对齐）：project.yaml 全文不再内嵌 system——
       // path 行 + 静态引导行（六大统一只读门面自取入口）在场；已退役 read_file / query_story 与
       // 注入文本 / project_config 包裹均不在场。
@@ -205,7 +208,7 @@ describe('runtime workflow run state', { timeout: 30_000 }, () => {
       abortSignal: new AbortController().signal,
     });
 
-    expect(generate).toHaveBeenCalledOnce();
+    expect(dialogueCalls).toBe(1);
   });
 
   it('aborts an in-flight run and keeps a resume checkpoint skeleton', async () => {

@@ -44,7 +44,10 @@ vi.mock('../main/ipc/pathGuard', () => ({
 // No database is used in this Git-only fixture; keep the shared teardown inside its mocked boundary.
 vi.mock('../main/db/index', () => ({ closeDb: () => undefined }));
 vi.mock('../main/logger', () => ({ getLogger: () => ({ warn: vi.fn() }) }));
-vi.mock('../main/ipc/toolNotify', () => ({ notifyUI: vi.fn() }));
+vi.mock('../main/ipc/toolNotify', () => ({
+  notifyUI: vi.fn(),
+  registerShadowWorkspaceNotifyChecker: vi.fn(),
+}));
 vi.mock('../main/ipc/toolHandlers/effectEvidence', () => ({ effectApplied: vi.fn(() => ({})) }));
 
 import {
@@ -132,6 +135,10 @@ beforeEach(() => {
   vi.spyOn(fs.promises, 'realpath').mockImplementation(async (file) =>
     path.resolve(file.toString()),
   );
+  vi.spyOn(fs, 'lstatSync').mockReturnValue({
+    isSymbolicLink: () => false,
+    isFile: () => true,
+  } as fs.Stats);
   gitMock.findRoot.mockResolvedValue(projectDir);
   gitMock.statusMatrix.mockResolvedValue([['project.yaml', 1, 2, 1]]);
   gitMock.commit.mockResolvedValue('local-commit');
@@ -281,6 +288,7 @@ describe('Git IPC ancestor isolation', () => {
     ]);
     expect(await invoke('git:current-branch')).toBe('main');
     await invoke('git:create-branch', 'other', 'local-commit');
+    gitMock.listBranches.mockResolvedValueOnce(['main', 'other']);
     await invoke('git:checkout-branch', 'other');
     expect(eventSend).toHaveBeenLastCalledWith('tool:event', {
       type: 'git:changed',

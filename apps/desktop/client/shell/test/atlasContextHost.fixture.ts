@@ -47,25 +47,43 @@ vi.mock('electron', async () => {
   };
 });
 vi.mock('../main/ipc/configIpc', () => ({ readModelConfigFromDisk: () => ({ keys: [] }) }));
-vi.mock('../main/ipc/modelGatewayIpc', () => ({
-  resolveEmbeddingModel: () => null,
-  resolveRerankModel: () => null,
-  resolveSummaryModel: () => null,
-  resolveModel: () => ({
-    keyId: 'owned',
-    modelId: 'bounded',
-    protocol: 'openai-compatible',
-    baseUrl: 'http://owned.invalid',
-    apiKey: 'offline',
-    capability: 'text',
-  }),
-  handleGenerateText: () => {
-    throw new Error('fixture-provider-forbidden');
-  },
-  handleGenerateTextStream: () => {
-    throw new Error('fixture-provider-forbidden');
-  },
-}));
+vi.mock('../main/runtime/modelGateway/modelResolution', async (original) => {
+  const actual = await original<typeof import('../main/runtime/modelGateway/modelResolution')>();
+  return {
+    ...actual,
+    resolveModel: () => ({
+      keyId: 'owned',
+      modelId: 'bounded',
+      protocol: 'openai-compatible' as const,
+      baseUrl: 'http://owned.invalid',
+      apiKey: 'offline',
+      capability: 'text' as const,
+    }),
+  };
+});
+vi.mock('../main/ipc/modelGatewayIpc', async (original) => {
+  const actual = await original<typeof import('../main/ipc/modelGatewayIpc')>();
+  return {
+    ...actual,
+    resolveEmbeddingModel: () => null,
+    resolveRerankModel: () => null,
+    resolveSummaryModel: () => null,
+    resolveModel: () => ({
+      keyId: 'owned',
+      modelId: 'bounded',
+      protocol: 'openai-compatible' as const,
+      baseUrl: 'http://owned.invalid',
+      apiKey: 'offline',
+      capability: 'text' as const,
+    }),
+    handleGenerateText: () => {
+      throw new Error('fixture-provider-forbidden');
+    },
+    handleGenerateTextStream: () => {
+      throw new Error('fixture-provider-forbidden');
+    },
+  };
+});
 
 import { closeDb } from '../main/db';
 import { ensureProject } from '../main/db/projectRepository';

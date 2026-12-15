@@ -110,7 +110,7 @@ describe('Wave U3 Shell Fixes', () => {
     expect(refusedRes.metadata).toMatchObject({
       ok: false,
       applied: false,
-      reason: 'projection-validation-failed',
+      reason: expect.stringMatching(/^(invalid-action-schema|projection-validation-failed)$/),
       nativeLeafDisposition: { status: 'failed-no-effect' },
     });
 

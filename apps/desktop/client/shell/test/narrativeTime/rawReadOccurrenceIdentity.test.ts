@@ -34,7 +34,8 @@ vi.mock('../../main/runtime/piDurable/nativeOperationTool', async (importOrigina
     await importOriginal<typeof import('../../main/runtime/piDurable/nativeOperationTool')>();
   return { ...actual, currentNativeToolOccurrence: () => controls.occurrence };
 });
-vi.mock('../../main/runtime/piDurable/dialogueHostRegistry', () => ({
+vi.mock('../../main/runtime/piDurable/dialogueHostRegistry', async (original) => ({
+  ...(await original<typeof import('../../main/runtime/piDurable/dialogueHostRegistry')>()),
   captureResearchToolParentForProject: vi.fn(),
   nativeDialoguePorts: new Proxy(
     {},
@@ -46,17 +47,18 @@ vi.mock('electron', () => ({
   BrowserWindow: { getAllWindows: () => [] },
   ipcMain: { handle: vi.fn() },
 }));
-vi.mock('../../main/ipc/configIpc', () => ({ readModelConfigFromDisk: () => ({}) }));
-vi.mock('../../main/ipc/modelGatewayIpc', () => ({
+vi.mock('../../main/ipc/configIpc', () => ({ readModelConfigFromDisk: () => ({ keys: [] }) }));
+vi.mock('../../main/ipc/modelGatewayIpc', async (original) => ({
+  ...(await original<typeof import('../../main/ipc/modelGatewayIpc')>()),
   resolveEmbeddingModel: () => null,
   resolveRerankModel: () => null,
   resolveSummaryModel: () => null,
   resolveModel: (ref: ModelRef) => ({
     ...ref,
-    protocol: 'openai-compatible',
+    protocol: 'openai-compatible' as const,
     baseUrl: 'http://owned.invalid',
     apiKey: 'offline',
-    capability: 'text',
+    capability: 'text' as const,
   }),
   handleGenerateText: () => {
     throw new Error('no provider');

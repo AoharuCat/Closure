@@ -199,6 +199,12 @@ function inferFailureKindAndStage(
   if (lower === 'cli-acp-location-unsupported') {
     return { failureKind: 'acp-transport', stage: explicitStage ?? 'location-unsupported' };
   }
+  if (lower === 'cli-acp-not-found') {
+    return { failureKind: 'acp-transport', stage: explicitStage ?? 'not-found' };
+  }
+  if (lower === 'cli-acp-stream-idle-timeout') {
+    return { failureKind: 'acp-transport', stage: explicitStage ?? 'stream-idle-timeout' };
+  }
   if (lower === 'cli-acp-failed-precondition') {
     return { failureKind: 'acp-executor', stage: explicitStage ?? 'failed-precondition' };
   }

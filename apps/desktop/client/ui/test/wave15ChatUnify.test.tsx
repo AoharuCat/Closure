@@ -277,8 +277,8 @@ describe('Wave 15 Stage 2: Dual-name Leader persona wiring, auto-hydration, and 
     expect(titleEl?.textContent).toBe('可露希尔 · 阿米娅');
     expect(titleEl?.getAttribute('title')).toBe('可露希尔 · 阿米娅');
 
-    // Unconfigured model still surfaces the setup call-to-action capsule
-    expect(container.querySelector('[data-enhanced-capsule-state="unconfigured"]')).not.toBeNull();
+    // Single-slot status architecture: AgentPanel header no longer mounts standalone enhanced-mode-capsule
+    expect(container.querySelector('.enhanced-mode-capsule')).toBeNull();
 
     // Once a model is configured and enhanced runtime is idle standby, the capsule is hidden
     useAppStore.setState({

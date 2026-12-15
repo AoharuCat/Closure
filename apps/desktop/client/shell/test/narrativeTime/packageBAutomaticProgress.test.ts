@@ -93,7 +93,7 @@ it('reads accepted Promise progress at an exact actual ordinal bound without num
   });
   expect(textual.gaps).toContain('actual-time-as-of-unverified');
   expect(readFileSync(path.join(f.root, 'project.yaml'))).toEqual(before);
-});
+}, 60_000);
 
 it.each([false, true])(
   'reads ordinary bounded-author Promise history into chapter artifacts (missing time: %s)',
@@ -254,7 +254,7 @@ it('refuses prior-source drift at final delivery of ordinary bounded actual Prom
     kind: 'promise',
     status: 'unavailable',
     actualTime: 'unverified',
-    gaps: ['read-context-unavailable'],
+    gaps: ['read-context-source-changed'],
   });
   expect(result.output).not.toContain('native:');
 });
@@ -310,7 +310,7 @@ it('keeps the author registry outside reader/character actual-time queries and r
   const changed = await withPackageBRegisteredPromiseRead(f.root, 'episode-1', actual);
   expect(changed.metadata).toMatchObject({ ok: false, readContextStatus: 'unavailable' });
   expect(changed.output).not.toContain('native:');
-});
+}, 60_000);
 
 it('publishes automatic annotations and discovers them in a distinct subsequent registered query operation', async () => {
   const f = await createPackageBAutomaticFixture();

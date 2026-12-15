@@ -83,6 +83,12 @@ async function fixture(limits: PiBudgetUnits) {
     actor: 'unit-author',
     projectPath: dir,
   });
+  services.authority.setAuthority({
+    scope: 'conversation',
+    scopeId: '102',
+    actor: 'unit-author',
+    projectPath: dir,
+  });
   const carrier = {
     conversationId: '101',
     task: '202',
@@ -216,6 +222,17 @@ describe('native attempt multi-unit hard budgets (offline, real SQLite)', () => 
       moneyMicros: { USD: 8 },
     });
     await f.services.markAttemptDispatchingQueued(a.attemptId);
+    await expect(
+      f.services.reserveBudgetAttemptQueued({
+        carrier: { ...f.carrier, conversationId: '102', task: '203' },
+        envelope: envelope({
+          tokens: 1,
+          billableRequests: 1,
+          decisions: 1,
+          moneyMicros: { USD: 3 },
+        }),
+      }),
+    ).rejects.toThrow('money:USD');
     await f.services.settleBudgetAttemptQueued(a.attemptId, {
       status: 'settled',
       budgetActual: { tokens: 2, billableRequests: 1, decisions: 4 },
@@ -226,9 +243,6 @@ describe('native attempt multi-unit hard budgets (offline, real SQLite)', () => 
       budgetActual: { tokens: 2, billableRequests: 1, decisions: 4 },
     });
     expect(f.hold(a.attemptId)).toEqual(partial);
-    await expect(
-      f.reserve({ tokens: 1, billableRequests: 1, decisions: 1, moneyMicros: { USD: 3 } }),
-    ).rejects.toThrow('money:USD');
     await f.services.settleBudgetAttemptQueued(a.attemptId, {
       status: 'settled',
       budgetActual: { moneyMicros: { USD: 2 } },
@@ -284,22 +298,23 @@ describe('native attempt multi-unit hard budgets (offline, real SQLite)', () => 
         envelope: envelope({ billableRequests: 1, moneyMicros: { USD: 5 } }),
         continueUnknownReadOnly: { previousAttemptId: a.attemptId, qualify },
       });
-    await expect(request()).rejects.toThrow('billableRequests');
-    // Author adds quota to the same original budget. Consumption/holds are never reset.
-    f.block = {
-      ...f.block,
-      multiUnit: {
-        ...f.block.multiUnit!,
-        limits: { billableRequests: 2, moneyMicros: { USD: 10 } },
-      },
-    };
+    // Terminal `unknown` releases in-flight held units while retaining `hasUnknown`
+    // (blocking plain replay above); explicit read-only Continue qualifies on the remaining budget.
     const b = await request();
     expect(b.attemptId).not.toBe(a.attemptId);
-    expect(qualify).toHaveBeenCalledTimes(2);
+    expect(qualify).toHaveBeenCalledTimes(1);
     expect(f.rows().find((row) => row.attempt_id === a.attemptId)).toEqual(old);
     expect(
       f.rows().filter((row) => row.status === 'admitted' || row.status === 'unknown'),
     ).toHaveLength(2);
+    // While `b` is still physically in-flight (`admitted`), a second billable request exceeds the cap.
+    await expect(
+      cold.reserveBudgetAttemptQueued({
+        carrier: f.carrier,
+        envelope: envelope({ billableRequests: 1, moneyMicros: { USD: 5 } }),
+        continueUnknownReadOnly: { previousAttemptId: a.attemptId, qualify },
+      }),
+    ).rejects.toThrow('billableRequests');
     await f.services.settleBudgetAttemptQueued(a.attemptId, {
       status: 'settled',
       budgetActual: { billableRequests: 1, moneyMicros: { USD: 3 } },
@@ -409,7 +424,7 @@ describe('native attempt multi-unit hard budgets (offline, real SQLite)', () => 
     expect(result.calls).toBe(1);
     expect(result.budgetUnits).toEqual({
       known: { tokens: 3, billableRequests: 1, moneyMicros: { USD: 2 } },
-      held: { moneyMicros: { CNY: 8 } },
+      held: {},
       hasUnknown: true,
       hasViolation: false,
     });
@@ -456,7 +471,10 @@ describe('native attempt multi-unit hard budgets (offline, real SQLite)', () => 
       envelope: envelope({ tokens: 10 }),
     });
     await expect(
-      cold.reserveBudgetAttemptQueued({ carrier: f.carrier, envelope: envelope({ tokens: 1 }) }),
+      cold.reserveBudgetAttemptQueued({
+        carrier: { ...f.carrier, task: '203' },
+        envelope: envelope({ tokens: 11 }),
+      }),
     ).rejects.toThrow('tokens');
     f.block = {
       ...f.block,

@@ -192,6 +192,15 @@ it('associates a displayed final reply with its real owned write_chapter input/r
     path.join(projectPath, 'chapters/chapter-1.md'),
     'The traveler arrives at the ordinary station.',
   );
+  mkdirSync(path.join(projectPath, 'settings'), { recursive: true });
+  writeFileSync(
+    path.join(projectPath, 'settings/writing-rules.json'),
+    JSON.stringify({ version: 1, rules: [], styleConfirmed: true }),
+  );
+  writeFileSync(
+    path.join(projectPath, 'settings/writing-style.md'),
+    '# Writing Style\n\nPlain grounded prose.\n',
+  );
   const choices = [
     {
       episodeId: 'ep1',
@@ -247,7 +256,64 @@ it('associates a displayed final reply with its real owned write_chapter input/r
           reason: 'The bounded draft matches the brief',
         }),
       };
-    if (system.includes('\u6545\u4e8b\u5199\u4f5c\u8005'))
+    const promptText = messages
+      .map((m) => (typeof m.content === 'string' ? m.content : ''))
+      .join('\n');
+    if (
+      system.includes('VERIFICATION_VERDICT_READY') ||
+      promptText.includes('VERIFICATION_VERDICT_READY') ||
+      promptText.includes('entities_checked')
+    ) {
+      return {
+        finishReason: 'stop',
+        content:
+          JSON.stringify({
+            checklist: {
+              entities_checked: true,
+              sources_grounded: true,
+              gaps_cleared: true,
+              contradictions_zero: true,
+            },
+            pass: true,
+            gaps: [],
+            suggestions: [],
+            archive_issues: [],
+          }) + '\n<VERIFICATION_VERDICT_READY>',
+      };
+    }
+    if (
+      system.includes('CAST_DECLARATION_READY') ||
+      promptText.includes('CAST_DECLARATION_READY') ||
+      promptText.includes('出场申报')
+    ) {
+      return {
+        finishReason: 'stop',
+        content:
+          JSON.stringify({
+            synopsis: 'The traveler verifies the ticket at the ordinary station.',
+            present: [],
+            mentioned: [],
+          }) + '\n<CAST_DECLARATION_READY>',
+      };
+    }
+    if (
+      system.includes('RESEARCH_BRIEF_READY') ||
+      promptText.includes('RESEARCH_BRIEF_READY') ||
+      promptText.includes('execution_plan')
+    ) {
+      return {
+        finishReason: 'stop',
+        content:
+          JSON.stringify({
+            plan: 'Verify the traveler ticket at the station.',
+            entries: [],
+            issues: [],
+            execution_plan: [],
+            deviations: [],
+          }) + '\n<RESEARCH_BRIEF_READY>',
+      };
+    }
+    if (system.includes('\u6545\u4e8b\u5199\u4f5c\u8005')) {
       return {
         finishReason: 'stop',
         content: JSON.stringify({
@@ -257,6 +323,7 @@ it('associates a displayed final reply with its real owned write_chapter input/r
           chapterId: 'ep1',
         }),
       };
+    }
     return {
       finishReason: 'stop',
       content: JSON.stringify({
@@ -411,6 +478,7 @@ it('associates a displayed final reply with its real owned write_chapter input/r
         (input) =>
           input.status === 'native-answer-committed' || input.status === 'native-child-completed',
       ),
+      JSON.stringify(view.reports[0].report.read_context),
     ).toBe(true);
     expect(
       view.reports[0].report.read_context?.inputs.every(

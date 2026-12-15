@@ -1004,7 +1004,7 @@ writingRulesStudio:
     domainLabel: 소속 영역
     scopeLabel: 적용 범위
     ratingScopeLabel: 등급 격리
-    ratingGeneral: 전연령 공통
+    ratingGeneral: 공개 공통
     ratingAdult: 성인 전용 트랙 (전역 승격 불가)
     lockOnCreateLabel: 생성 즉시 잠금 (자동 덮어쓰기 금지)
     contentRequired: 저장하기 전에 철칙 내용을 입력해 주세요.
@@ -1320,7 +1320,7 @@ conditionalFeedback:
     epilogue: "에필로그"
   formRatingScopeLabel: "등급 적용 범위"
   ratingScope:
-    general: "전연령 공통"
+    general: "공개 공통"
     adult_only: "성인 트랙 전용"
   saveRuleBtn: "지침 저장"
   cancelBtn: "취소"

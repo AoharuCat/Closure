@@ -272,6 +272,27 @@ function makeGenerate(opts: MakeGenerateOpts = {}): ReturnType<typeof vi.fn<Gene
     if (s.includes('完整性审核')) {
       return { content: JSON.stringify(COMPLETENESS_RESULT), finishReason: 'stop' };
     }
+    if (s.includes('screenwriting-prose-auditor')) {
+      return {
+        content: JSON.stringify({
+          classification: 'aligned',
+          fiveSignals: {
+            goalAndObstacleHonor: 'pass',
+            polarityTurnDelivered: 'pass',
+            infoGapAndIronyIntact: 'pass',
+            stagingAndBlockingGrounded: 'pass',
+            voiceAndProseCalibrationMatch: 'pass',
+          },
+          rationale: 'mock blind prose audit aligned',
+          organicElevationHighlights: [],
+          executionDriftBlockers: [],
+          sceneCraftFindings: [],
+          recommendedAction: 'accept',
+          verifiedLessons: [],
+        }),
+        finishReason: 'stop',
+      };
+    }
     if (s.includes('Reader-Audit') || s.includes('多维度') || s.includes('审核')) {
       return { content: JSON.stringify(REVIEW_RESULT), finishReason: 'stop' };
     }
@@ -314,6 +335,7 @@ function classifyCall(sys: unknown): string {
   if (s.includes('保义裁判员')) return 'revision-guard';
   if (s.includes('改稿意图编译器')) return 'revision-optimizer';
   if (s.includes('完整性审核')) return 'completeness-verify';
+  if (s.includes('screenwriting-prose-auditor')) return 'screenwriting-prose-auditor';
   if (s.includes('Reader-Audit') || s.includes('多维度') || s.includes('审核'))
     return 'multi-review';
   if (s.includes('状态提取')) return 'world-extractor';
@@ -595,7 +617,7 @@ describe('HIGH-3 lineage（W1d 新链 redo 语义）：写手位重跑到链尾 
     // **C1 revision-optimizer 不重跑**（completed 前缀保留——M3 移除边界：规划侧 + C1 留 completed）；
     // **brief-reviewer 不重跑**（规划环节点保留）；提取段重跑到链尾（story-sync 每轮重提取）。
     const allCalls = getCallSequence(generate);
-    const redoCalls = allCalls.slice(11);
+    const redoCalls = allCalls.slice(13);
     expect(redoCalls).not.toContain('brief-reviewer');
     expect(redoCalls).not.toContain('revision-optimizer');
     expect(redoCalls.filter((c) => c === 'draft-writer')).toHaveLength(1);
@@ -631,12 +653,9 @@ describe('HIGH-3 lineage（W1d 新链 redo 语义）：写手位重跑到链尾 
     });
     expect(redoSnapshot.status).toBe('completed');
 
-    // 首次：brief-reviewer(1) + draft(1) + multi-review(1) + completeness(1) + route(1)
-    //      + world-ext(5) + promise-emergence(1) + story-sync(1) = 12（C1 首圈 no-op 零调用）
-    // redo：draft(1) + multi-review(1) + completeness(1) + route(1) + world-ext(5) + promise-emergence(1) + story-sync(1) = 11
-    //      （C1/brief-reviewer 前缀保留不重跑；guard 无 anchored 意图 skip 零调用）
-    expect(generate.mock.calls.length).toBe(23);
-    const redoCalls = getCallSequence(generate).slice(12);
+    // 首次：13（含 Wave 19B 并行双审 +1）；redo：12（含 Wave 19B 并行双审 +1）= 25
+    expect(generate.mock.calls.length).toBe(25);
+    const redoCalls = getCallSequence(generate).slice(13);
     expect(redoCalls.filter((c) => c === 'story-sync')).toHaveLength(1);
   });
 });

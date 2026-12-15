@@ -845,6 +845,19 @@ describe('Wave 6 Step 1: 7 retrieval deadlocks + SDK GraphRAG NWM + Rerank/FTS5/
         projectPath: projectDir,
         reason: 'test-landing',
         application: fakeApp,
+        debounceMs: 0,
+        publishedEmbeddingOwner: () =>
+          ({
+            assertCurrent: () => undefined,
+            provider: {
+              descriptor: {
+                mode: 'local',
+                modelId: 'bge-m3',
+                dimensions: 1024,
+                endpoint: 'http://127.0.0.1:1/v1',
+              },
+            },
+          }) as never,
         triggerBuild: async (req) => {
           buildCalls.push(req.projectId);
           throw new Error('simulated-offline');

@@ -3,6 +3,7 @@ import { currentNativeChapterOperation } from './native-chapter-operation';
 import { archiveReadHash } from './research-archive-dependencies';
 import { WRITING_MEMORY_INSTRUCTIONS } from './writing-memory';
 import {
+  UNIFIED_RETRIEVAL_TOOL_IDS,
   detectArcStagnation,
   selectScenesForEpisode,
   verificationVerdictSchema,
@@ -16,11 +17,11 @@ import {
   type VerificationVerdict,
 } from '@closure/shared-contracts';
 import {
+  injectNativeLoopRoleToolGuide,
   NativeAgentLoopUnavailableError,
   requireNativeAgentLoopSession,
   type CreateNativeAgentLoopSession,
 } from './native-agent-loop';
-import { UNIFIED_RETRIEVAL_TOOL_IDS } from '@closure/shared-contracts';
 import { isChainConsultationTool } from '../runtime/toolPolicy';
 import {
   applyEscalateBelt,
@@ -364,7 +365,12 @@ export function createResearchVerifier(deps: ResearchVerifierDeps): WriterVerifi
     );
     const missing = VERIFIER_TOOL_IDS.filter((id) => !tools.some((tool) => tool.id === id));
     if (missing.length) return { missing };
-    await beforeAmmo?.({ systemPrompt: system, tools });
+    const effectiveSystem = injectNativeLoopRoleToolGuide({
+      lane: 'verify',
+      systemPrompt: system,
+      tools,
+    });
+    await beforeAmmo?.({ systemPrompt: effectiveSystem, tools });
     if (deps.fetchAmmo) currentNativeChapterOperation()?.recordUnqualifiedResearchArchiveInput();
     const ammo = await fetchAmmo(input);
     const stablePrefix: SessionMessage[] = [
@@ -381,7 +387,7 @@ export function createResearchVerifier(deps: ResearchVerifierDeps): WriterVerifi
     ];
     if (!deps.fetchAmmo)
       currentNativeChapterOperation()?.bindResearchArchivePreparedPrefix(ammo, stablePrefix);
-    return { system, tools, ammo, stablePrefix };
+    return { system: effectiveSystem, tools, ammo, stablePrefix };
   };
   const verify: WriterVerifier = async (input) => {
     const finish = async (
@@ -507,23 +513,16 @@ export function createResearchVerifier(deps: ResearchVerifierDeps): WriterVerifi
       const prepared = await prepareInputs(input, beforeAmmo);
       if (!prepared.stablePrefix || prepared.ammo.degradedReasons.length)
         throw new Error('research-archive-default-ammo-incomplete');
+      const userContent = `${prepared.stablePrefix.map((m) => m.content).join('\n\n')}\n\n${VERIFIER_PROMPT}`;
       return {
         systemPrompt: prepared.system,
         tools: prepared.tools,
-        userContent:
-          prepared.stablePrefix.map((message) => message.content).join('\n\n') +
-          '\n\n' +
-          VERIFIER_PROMPT,
+        userContent,
         preparedResult: prepared.ammo,
         reconstructPrompt: (record, previous) => {
           if (record.attempt?.purpose !== 'verification' || record.attempt.kind !== 'initial')
             throw new Error('research-archive-phase-unavailable');
-          if (record.attempt.parseAttempt === 1)
-            return (
-              prepared.stablePrefix.map((message) => message.content).join('\n\n') +
-              '\n\n' +
-              VERIFIER_PROMPT
-            );
+          if (record.attempt.parseAttempt === 1) return userContent;
           if (
             previous?.purpose !== 'verification' ||
             previous.answerText === undefined ||

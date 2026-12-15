@@ -413,6 +413,7 @@ function seedPanelStore(
     uploadInboxFiles: vi.fn().mockResolvedValue(undefined),
     uploadChatImages: vi.fn().mockResolvedValue(undefined),
     bridgeNoticesBySession: notices,
+    runOutcomeBySession: {},
   } as any);
 }
 
@@ -613,10 +614,7 @@ describe('桥警示条结局收敛（dogfood R4 小残留 b）', () => {
     const container = document.querySelector('.agent-bridge-notices');
     expect(container).not.toBeNull();
     expect(container!.className).toContain('agent-bridge-notices--settled-ok');
-    const outcome = container!.querySelector('.agent-bridge-notice-outcome');
-    expect(outcome).not.toBeNull();
-    expect(outcome!.textContent).toContain('本轮已成功收场');
-    // 历史警示条保留（事件时点为真——只降淡不删除）。
+    // 历史警示条保留（事件时点为真——只降淡不删除，且不再叠加冗余 outcome 行）。
     expect(container!.querySelectorAll('.agent-bridge-notice').length).toBe(2);
     expect(container!.querySelector('.agent-bridge-notice--warn')).not.toBeNull();
   });

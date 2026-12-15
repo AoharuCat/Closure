@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { closeDb } from '../src/agent/persistence';
-import { createSession } from '../src/agent/session';
+import { createSession, updateSessionPermissionMode } from '../src/agent/session';
 import { clearActiveBatchStamp, loadBatchRuns } from '../src/tool/batch-state';
 import { batchStatusTool, startBatchTool } from '../src/tool/batch-tools';
 import { rmBestEffort } from './rmBestEffort';
@@ -43,7 +43,8 @@ novel:
   );
   mkdirSync(join(projectPath, 'chapters'));
   writeFileSync(join(projectPath, 'chapters/ch-0.md'), 'Existing accepted prose.');
-  const session = createSession({ agentName: 'writer', projectPath, permissionMode: 'auto' });
+  const session = createSession({ agentName: 'writer', projectPath, permissionMode: 'execution' });
+  updateSessionPermissionMode(session.id, 'execution');
   return {
     projectPath,
     context: { sessionId: session.id, projectPath, abort: new AbortController().signal },

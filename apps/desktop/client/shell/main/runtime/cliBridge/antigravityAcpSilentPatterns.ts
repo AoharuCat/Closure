@@ -11,6 +11,7 @@ export type AcpSilentErrorCode =
   | 'cli-acp-account-disabled'
   | 'cli-acp-location-unsupported'
   | 'cli-acp-failed-precondition'
+  | 'cli-acp-not-found'
   | 'cli-acp-empty-degenerated-turn'
   | 'cli-acp-model-unavailable';
 
@@ -20,6 +21,7 @@ export const ACP_RETRYABLE_SILENT_ERROR_CODES: ReadonlySet<AcpSilentErrorCode> =
   'cli-acp-resource-exhausted',
   'cli-acp-server-overloaded',
   'cli-acp-location-unsupported',
+  'cli-acp-not-found',
   'cli-acp-empty-degenerated-turn',
   'cli-acp-model-unavailable',
 ]);
@@ -95,6 +97,8 @@ const NETWORK_ISSUE_PREFIX =
   '⚠ There was a network issue connecting to the server, please try again.';
 const CREDITS_EXHAUSTED_PREFIX = '⚠ Your AI credits balance is too low to continue.';
 const RESOURCE_EXHAUSTED_PREFIX = '⚠ RESOURCE_EXHAUSTED (code 429):';
+const NOT_FOUND_PREFIX = '⚠ NOT_FOUND (code 404):';
+const NOT_FOUND_LINE_RE = /^⚠[ \t]+NOT_FOUND[ \t]*\([ \t]*code[ \t]+404[ \t]*\)[ \t]*:/;
 const FAILED_PRECONDITION_PREFIX = '⚠ FAILED_PRECONDITION (code ';
 const FAILED_PRECONDITION_LINE_RE = /^⚠ FAILED_PRECONDITION \(code \d+\):(.*)$/;
 const FAILED_PRECONDITION_PARTIAL_RE = /^⚠ FAILED_PRECONDITION \(code \d*\)?$/;
@@ -127,6 +131,7 @@ const KNOWN_WARNING_PREFIXES: readonly string[] = [
   NETWORK_ISSUE_PREFIX,
   CREDITS_EXHAUSTED_PREFIX,
   RESOURCE_EXHAUSTED_PREFIX,
+  NOT_FOUND_PREFIX,
   FAILED_PRECONDITION_PREFIX,
   WARNING_USER_LOCATION_UNSUPPORTED_PREFIX,
   INDIVIDUAL_QUOTA_PREFIX,
@@ -188,6 +193,18 @@ export function mayContainMidChunkBannerStart(chunk: string, allowBareLocation =
   );
 }
 
+function couldBeNotFoundBannerPrefix(line: string): boolean {
+  if (!/^⚠[ \t]+/.test(line)) return false;
+  const normalized = line
+    .replace(/[ \t]+/g, ' ')
+    .replace(/\( /, '(')
+    .replace(/ \)/, ')')
+    .replace(/ :/, ':')
+    .replace(/^(⚠ NOT_FOUND)\(/, '$1 (')
+    .replace(/^(⚠ NOT_FOUND \(code 404\)?) $/, '$1');
+  return NOT_FOUND_PREFIX.startsWith(normalized);
+}
+
 export function couldBeWarningBannerPrefix(line: string, allowBareLocation = false): boolean {
   if (line.length === 0) return true;
   if (
@@ -200,7 +217,11 @@ export function couldBeWarningBannerPrefix(line: string, allowBareLocation = fal
   for (const prefix of KNOWN_WARNING_PREFIXES) {
     if (prefix.startsWith(line)) return true;
   }
-  return API_ERROR_ATTEMPT_PARTIAL_RE.test(line) || FAILED_PRECONDITION_PARTIAL_RE.test(line);
+  return (
+    API_ERROR_ATTEMPT_PARTIAL_RE.test(line) ||
+    FAILED_PRECONDITION_PARTIAL_RE.test(line) ||
+    couldBeNotFoundBannerPrefix(line)
+  );
 }
 
 export function couldBeRetriesRemainingPrefix(line: string): boolean {
@@ -234,6 +255,14 @@ export function isModelUnavailableLine(line: string, allowBare = false): boolean
   return false;
 }
 
+const mkSilentError = (
+  code: AcpSilentErrorCode,
+  failureKind: AcpSilentErrorFailureKind,
+  stage: string,
+  retryable: boolean,
+): AntigravityAcpSilentError =>
+  new AntigravityAcpSilentError({ code, failureKind, stage, retryable });
+
 export function createModelUnavailableError(detail?: string): AntigravityAcpSilentError {
   return new AntigravityAcpSilentError({
     code: 'cli-acp-model-unavailable',
@@ -244,59 +273,30 @@ export function createModelUnavailableError(detail?: string): AntigravityAcpSile
   });
 }
 
-export function createLocationUnsupportedError(): AntigravityAcpSilentError {
-  return new AntigravityAcpSilentError({
-    code: 'cli-acp-location-unsupported',
-    failureKind: 'acp-transport',
-    stage: 'location-unsupported',
-    retryable: true,
-  });
-}
+export const createLocationUnsupportedError = (): AntigravityAcpSilentError =>
+  mkSilentError('cli-acp-location-unsupported', 'acp-transport', 'location-unsupported', true);
 
-export function createFailedPreconditionError(): AntigravityAcpSilentError {
-  return new AntigravityAcpSilentError({
-    code: 'cli-acp-failed-precondition',
-    failureKind: 'acp-executor',
-    stage: 'failed-precondition',
-    retryable: false,
-  });
-}
+export const createFailedPreconditionError = (): AntigravityAcpSilentError =>
+  mkSilentError('cli-acp-failed-precondition', 'acp-executor', 'failed-precondition', false);
 
 export function classifyImmediateFatalWarning(
   line: string,
   allowBareLocation = false,
 ): AntigravityAcpSilentError | undefined {
   if (line.startsWith(AGENT_TERMINATED_PREFIX)) {
-    return new AntigravityAcpSilentError({
-      code: 'cli-acp-agent-execution-terminated',
-      failureKind: 'acp-executor',
-      stage: 'executor',
-      retryable: true,
-    });
+    return mkSilentError('cli-acp-agent-execution-terminated', 'acp-executor', 'executor', true);
   }
   if (line.startsWith(NETWORK_ISSUE_PREFIX)) {
-    return new AntigravityAcpSilentError({
-      code: 'cli-acp-network-issue',
-      failureKind: 'acp-transport',
-      stage: 'network',
-      retryable: true,
-    });
+    return mkSilentError('cli-acp-network-issue', 'acp-transport', 'network', true);
   }
   if (line.startsWith(CREDITS_EXHAUSTED_PREFIX)) {
-    return new AntigravityAcpSilentError({
-      code: 'cli-acp-credits-exhausted',
-      failureKind: 'rate-limit',
-      stage: 'credits',
-      retryable: false,
-    });
+    return mkSilentError('cli-acp-credits-exhausted', 'rate-limit', 'credits', false);
   }
   if (line.startsWith(RESOURCE_EXHAUSTED_PREFIX)) {
-    return new AntigravityAcpSilentError({
-      code: 'cli-acp-resource-exhausted',
-      failureKind: 'rate-limit',
-      stage: 'rate-limit',
-      retryable: true,
-    });
+    return mkSilentError('cli-acp-resource-exhausted', 'rate-limit', 'rate-limit', true);
+  }
+  if (NOT_FOUND_LINE_RE.test(line)) {
+    return mkSilentError('cli-acp-not-found', 'acp-transport', 'not-found', true);
   }
   if (
     line.startsWith(WARNING_USER_LOCATION_UNSUPPORTED_PREFIX) ||
@@ -305,32 +305,25 @@ export function classifyImmediateFatalWarning(
     return createLocationUnsupportedError();
   }
   if (line.startsWith(HIGH_TRAFFIC_PREFIX)) {
-    return new AntigravityAcpSilentError({
-      code: 'cli-acp-server-overloaded',
-      failureKind: 'acp-transport',
-      stage: 'overloaded',
-      retryable: true,
-    });
+    return mkSilentError('cli-acp-server-overloaded', 'acp-transport', 'overloaded', true);
   }
   if (line.startsWith(VERIFICATION_REQUIRED_PREFIX)) {
     const rest = line.slice(VERIFICATION_REQUIRED_PREFIX.length);
-    if (rest.length === 0 || /^[\s.:!\-]/.test(rest)) {
-      return new AntigravityAcpSilentError({
-        code: 'cli-acp-verification-required',
-        failureKind: 'auth-or-isolation',
-        stage: 'verification',
-        retryable: false,
-      });
-    }
+    if (rest.length === 0 || /^[\s.:!\-]/.test(rest))
+      return mkSilentError(
+        'cli-acp-verification-required',
+        'auth-or-isolation',
+        'verification',
+        false,
+      );
   }
-  if (line.startsWith(PERMISSION_DENIED_TOS_PREFIX) || line.startsWith(DIRECT_TOS_PREFIX)) {
-    return new AntigravityAcpSilentError({
-      code: 'cli-acp-account-disabled',
-      failureKind: 'auth-or-isolation',
-      stage: 'account-disabled',
-      retryable: false,
-    });
-  }
+  if (line.startsWith(PERMISSION_DENIED_TOS_PREFIX) || line.startsWith(DIRECT_TOS_PREFIX))
+    return mkSilentError(
+      'cli-acp-account-disabled',
+      'auth-or-isolation',
+      'account-disabled',
+      false,
+    );
   return undefined;
 }
 

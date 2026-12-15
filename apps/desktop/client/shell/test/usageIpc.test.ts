@@ -60,6 +60,7 @@ vi.mock('@closure/desktop-agent', () => ({ setBridgeUsageSink: vi.fn() }));
 // configIpc 只 mock 本文件消费的两个读面（usageIpc 依赖面仅此二者）。
 vi.mock('../main/ipc/configIpc', () => ({
   readModelConfigFromDisk: () => configMocks.modelConfig,
+  readRedactedModelConfigFromDisk: () => configMocks.modelConfig,
   readUserPreferencesFromDisk: () => {
     if (configMocks.prefsShouldThrow) throw new Error('prefs boom');
     return configMocks.preferences;

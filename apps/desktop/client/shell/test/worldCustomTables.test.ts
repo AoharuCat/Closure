@@ -359,7 +359,7 @@ describe('Batch 2B: World Custom System Tables & M6 Amendment Overlay', () => {
       source: 'tool',
     });
     expect(expRes.committed).toBe(true);
-    expect(expRes.rows[0]!.values.progress).toEqual({ level: 3, exp: 10, nextLevelExp: 200 });
+    expect(expRes.rows[0]!.values.progress).toEqual({ level: 3, exp: 10 });
     expect(expRes.rows[0]!.values.unlocked).toBe('unlocked');
     expect(expRes.renderRecommendation).toBe('full');
 

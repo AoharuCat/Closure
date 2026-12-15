@@ -8,10 +8,11 @@ const fixture = vi.hoisted(() => ({
   home: '',
   consent: undefined as 'allowed' | 'declined' | undefined,
 }));
-vi.mock('node:os', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('node:os')>()),
-  homedir: () => fixture.home,
-}));
+vi.mock('node:os', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('node:os')>();
+  const homedir = () => fixture.home;
+  return { ...actual, homedir, default: { ...actual, homedir } };
+});
 vi.mock('../main/ipc/agyBridge', () => ({
   getProductionAgyBridgeConsentStore: () => ({
     read: () => fixture.consent,
@@ -121,7 +122,9 @@ it('catalog discovery remains separate from login and cannot claim availability'
     status: 'catalog',
     models: [{ id: 'bundled', name: 'Bundled', availability: 'catalog' }],
   });
-  expect(await discoverCliProvider({ protocol: 'claude-code-cli' })).toMatchObject({
+  expect(
+    await discoverCliProvider({ protocol: 'claude-code-cli' }, undefined, { forceRefresh: true }),
+  ).toMatchObject({
     status: 'catalog',
     models: [{ availability: 'catalog' }],
   });
@@ -131,9 +134,9 @@ it('catalog discovery remains separate from login and cannot claim availability'
     status: 'catalog',
     models: [{ id: 'bundled', name: 'Bundled', availability: 'available' }],
   });
-  await expect(discoverCliProvider({ protocol: 'claude-code-cli' })).rejects.toThrow(
-    'cli-discovery-availability-without-readiness',
-  );
+  await expect(
+    discoverCliProvider({ protocol: 'claude-code-cli' }, undefined, { forceRefresh: true }),
+  ).rejects.toThrow('cli-discovery-availability-without-readiness');
 });
 it('qualifies the selected executable before dispatch and rejects a provider mismatch', async () => {
   const qualify = vi.fn(async () => ({ ...capabilities, toolIsolation: 'unverified' as const }));

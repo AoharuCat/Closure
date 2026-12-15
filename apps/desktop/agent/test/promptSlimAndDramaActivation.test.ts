@@ -504,9 +504,9 @@ describe('Wave B: pi.system slimming, false cold-start unlock, 0-LLM philosophy 
     expect(searchCraftEntry?.description).toContain('01..06');
 
     const fullSearchCraft = registry.getPublic('search_craft');
-    expect(fullSearchCraft?.description).toContain('戏剧冲突');
-    expect(fullSearchCraft?.description).toContain('同题三景');
-    expect(fullSearchCraft?.description).toContain('01..06');
+    expect(fullSearchCraft?.description).toContain('dramatic conflict');
+    expect(fullSearchCraft?.description).toContain('scenario pivots');
+    expect(fullSearchCraft?.description).toContain('skillref:*');
 
     // screenwriting_blueprint_commit remains strictly L2 (threshold === 1)
     expect(getToolDisclosureThreshold('screenwriting_blueprint_commit')).toBe(1);

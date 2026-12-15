@@ -833,7 +833,11 @@ describe('Wave 18A Lane 1 — Multi-Level Recursive DAG Engine, _reconcile, inqu
     const showcaseDir = makeShowcaseSandboxDir();
 
     // Pure read-only paths create ZERO DB/directory on 00000 sandbox
-    expect(listInquiryRuns({ projectPath: showcaseDir })).toEqual({ ok: true, runs: [] });
+    expect(listInquiryRuns({ projectPath: showcaseDir })).toEqual({
+      ok: true,
+      runs: [],
+      shadowSlotUsage: { activeCount: 0, activeRunIds: [], maxConcurrent: 3 },
+    });
     expect(getInquiryRunDetail({ projectPath: showcaseDir, runId: 'inq-any' }).ok).toBe(false);
     expect(
       getLivingGapTreeSnapshot({ projectPath: showcaseDir, runId: 'inq-any' }),

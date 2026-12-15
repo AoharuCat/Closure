@@ -94,11 +94,11 @@ describe('WorkspaceLayout 停靠侧栏开合', () => {
 
   it('网格固定 3 列：侧栏关闭时侧栏列为 0，而不是少一列', () => {
     render(<WorkspaceLayout />);
-    expect(body().style.gridTemplateColumns).toMatch(/^\d+px 284px minmax\(0, 1fr\)$/);
+    expect(body().style.gridTemplateColumns).toMatch(/^\d+px 284px minmax\(0(?:px)?, 1fr\)$/);
     act(() => {
       useAppStore.setState({ projectTreeOpen: false } as never);
     });
-    expect(body().style.gridTemplateColumns).toMatch(/^\d+px 0px minmax\(0, 1fr\)$/);
+    expect(body().style.gridTemplateColumns).toMatch(/^\d+px 0px minmax\(0(?:px)?, 1fr\)$/);
   });
 
   it('静止态不挂过渡类；停靠侧栏宽度交给网格列，面板内容宽度经 --sidebar-content-width', () => {

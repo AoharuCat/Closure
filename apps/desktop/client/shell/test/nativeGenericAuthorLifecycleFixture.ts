@@ -12,20 +12,31 @@ import type {
 } from '@closure/shared-contracts';
 import { createEmptyProjectDocument, saveProject } from '../main/sync';
 
-vi.mock('../main/ipc/modelGatewayIpc', () => ({
-  resolveModel: (model: unknown) => model,
-  resolveSummaryModel: () => undefined,
-  handleGenerateText: async () => {
-    throw new Error('unqualified provider dispatch');
-  },
-  handleGenerateTextStream: async () => {
-    throw new Error('unqualified provider dispatch');
-  },
-}));
+vi.mock('../main/runtime/modelGateway/modelResolution', async (original) => {
+  const actual = await original<typeof import('../main/runtime/modelGateway/modelResolution')>();
+  return {
+    ...actual,
+    resolveModel: (model: unknown) => model,
+  };
+});
+vi.mock('../main/ipc/modelGatewayIpc', async (original) => {
+  const actual = await original<typeof import('../main/ipc/modelGatewayIpc')>();
+  return {
+    ...actual,
+    resolveModel: (model: unknown) => model,
+    resolveSummaryModel: () => undefined,
+    handleGenerateText: async () => {
+      throw new Error('unqualified provider dispatch');
+    },
+    handleGenerateTextStream: async () => {
+      throw new Error('unqualified provider dispatch');
+    },
+  };
+});
 vi.mock('../main/ipc/projectIpc', () => ({ getSenderWatchedProjectDir: () => undefined }));
-vi.mock('../main/ipc/configIpc', () => ({ readModelConfigFromDisk: () => ({}) }));
+vi.mock('../main/ipc/configIpc', () => ({ readModelConfigFromDisk: () => ({ keys: [] }) }));
 vi.mock('electron', () => ({
-  app: { getPath: () => process.env.HOME, isPackaged: false },
+  app: { getPath: () => process.env.HOME || tmpdir(), isPackaged: false },
   ipcMain: { handle: () => undefined },
 }));
 

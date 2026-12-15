@@ -987,7 +987,9 @@ describe('media ASR transcription & public video evidence pipeline', () => {
         },
       },
     );
-    expect(capturedWhisperEnv?.LD_LIBRARY_PATH?.split(':')[0]).toBe(path.dirname(fakeWhisper));
+    const expectedWhisperDir = path.dirname(fakeWhisper);
+    const ldPath = capturedWhisperEnv?.LD_LIBRARY_PATH ?? '';
+    expect(ldPath === expectedWhisperDir || ldPath.startsWith(`${expectedWhisperDir}:`)).toBe(true);
   });
 
   it('fetchPublicVideoEvidence blocks non-http/private SSRF URLs, extracts subtitles first, and registers media_transcribe + video_fetch_evidence handlers', async () => {

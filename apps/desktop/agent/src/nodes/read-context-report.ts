@@ -184,3 +184,24 @@ export function createReadContextReport(
     },
   };
 }
+
+/**
+ * Merges `nextReport` with the live validated `read_context` reference from `previous`, so
+ * `createReadContextReport`'s `prepared.inputs.push(fact)` continues populating the active
+ * `compile_report` artifact across subsequent chapter-chain nodes.
+ */
+export function preserveCompileReportReadContext<T extends Record<string, unknown>>(
+  previous: unknown,
+  nextReport: T,
+): T & { read_context?: CompileReadContext } {
+  const parsed = compileReportSchema.safeParse(previous);
+  if (!parsed.success || !parsed.data.read_context) return nextReport;
+  const liveReadContext =
+    typeof previous === 'object' && previous !== null && 'read_context' in previous
+      ? (previous as { read_context?: CompileReadContext }).read_context
+      : undefined;
+  return {
+    ...nextReport,
+    read_context: liveReadContext ?? parsed.data.read_context,
+  };
+}

@@ -50,6 +50,7 @@ describe('Parser documents on the actual fenced native storage', () => {
             enableFormula: true,
             enableTable: true,
             language: 'ch',
+            allowAdultCloudUpload: false,
           },
         };
       const original: DocumentParseNativeInboxOriginal = {

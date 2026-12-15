@@ -8,7 +8,9 @@ import Database from 'better-sqlite3';
 import { afterAll, afterEach, beforeAll, expect, it, vi } from 'vitest';
 import { BACKGROUND_CONTEXT } from '@earendil-works/chord/context';
 import { createModels } from '@earendil-works/pi-ai';
+import { DEFAULT_TRANSIENT_MAX_RETRIES } from '@closure/model-protocols';
 import type { Json, ModelConfig, PiNativeOwnerScope } from '@closure/shared-contracts';
+import { _setGatewayRetryPolicyForTest } from '../../main/model/modelRetryContext';
 import { createEmptyProjectDocument, saveProject } from '../../main/sync';
 const fixture = await vi.hoisted(async () => {
   const fs = await import('node:fs'),
@@ -501,7 +503,8 @@ async function runOwnerHttp(mode: Mode = { kind: 'ordinary' }) {
         usage_json: string | null;
         outcome_json: string | null;
       }>;
-      expect(attempts).toHaveLength(mode.kind === 'handler-failure' ? 4 : 1);
+      const expectedRetryAttempts = DEFAULT_TRANSIENT_MAX_RETRIES + 1;
+      expect(attempts).toHaveLength(mode.kind === 'handler-failure' ? expectedRetryAttempts : 1);
       const outcome = JSON.parse(attempts[0].outcome_json ?? 'null');
       if (mode.kind === 'drift') {
         expect(mutation).toBeDefined();
@@ -513,12 +516,9 @@ async function runOwnerHttp(mode: Mode = { kind: 'ordinary' }) {
         expect(driftSnapshot).toBeDefined();
         expect(externalAuthorityRowMatches(driftSnapshot, authorityRow)).toBe(false);
       } else if (mode.kind === 'handler-failure') {
-        // The unchanged native retry policy makes four physical attempts. Retain
-        // every unknown receipt/hold and join its real terminal; never cut retries
-        // or erase holds merely to make fixture cleanup finish sooner.
-        expect(handlerFailures).toEqual(Array(4).fill(initialHandlerError));
-        expect(requests).toHaveLength(4);
-        expect(endedStatuses).toEqual([500, 500, 500, 500]);
+        expect(handlerFailures).toEqual(Array(expectedRetryAttempts).fill(initialHandlerError));
+        expect(requests).toHaveLength(expectedRetryAttempts);
+        expect(endedStatuses).toEqual(Array(expectedRetryAttempts).fill(500));
         for (const attempt of attempts) {
           expect(attempt.status).toBe('unknown');
           expect(attempt.usage_json).toBeNull();
@@ -629,8 +629,13 @@ it('actual persisted owner drift denies native default gateway admission with ze
   await runOwnerHttp({ kind: 'drift' });
 });
 it('ordinary HTTP500 handler failure joins the actual native terminal before normal teardown', async () => {
-  await runOwnerHttp({ kind: 'handler-failure' });
-});
+  _setGatewayRetryPolicyForTest({ delaysMs: Array(DEFAULT_TRANSIENT_MAX_RETRIES).fill(10) });
+  try {
+    await runOwnerHttp({ kind: 'handler-failure' });
+  } finally {
+    _setGatewayRetryPolicyForTest(null);
+  }
+}, 30_000);
 it('following ordinary native HTTP run remains isolated after handler failure', async () => {
   await runOwnerHttp({ kind: 'after-handler' });
 });

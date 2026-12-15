@@ -10,6 +10,7 @@ import {
 } from '../runtime/toolPolicy';
 import { currentChainNodeScope } from '../runtime/chainNodeScope';
 import { executeGrantedTool, runExternalConfirmationGate } from './dispatch';
+import { isDelegatedLiveFacadeContext } from './liveFacadeBrand';
 import { manifestQuarantineError, externalToolScopeError } from './manifests';
 import { getGatewayServices } from './seam';
 import type { GatewayActiveSkillSnapshot } from './types';
@@ -261,12 +262,19 @@ export async function executeChainToolCall(input: {
       scope.readContext,
       input.ctx.readContext,
     );
-    const resolvedTurnRef = scope.nativeTurnReference ?? input.ctx.nativeTurnReference;
+    const hasDelegatedLive = isDelegatedLiveFacadeContext(input.ctx);
+    const resolvedTurnRef = hasDelegatedLive
+      ? (input.ctx.nativeTurnReference ?? scope.nativeTurnReference)
+      : (scope.nativeTurnReference ?? input.ctx.nativeTurnReference);
+    const resolvedSessionId = hasDelegatedLive
+      ? input.ctx.sessionId
+      : (scope.sessionId ?? input.ctx.sessionId);
     input = {
       ...input,
       ctx: {
         ...input.ctx,
         ...scope,
+        sessionId: resolvedSessionId,
         ...(resolvedReadContext !== undefined ? { readContext: resolvedReadContext } : {}),
         ...(resolvedTurnRef !== undefined ? { nativeTurnReference: resolvedTurnRef } : {}),
         abort: AbortSignal.any([scope.abort, input.ctx.abort]),

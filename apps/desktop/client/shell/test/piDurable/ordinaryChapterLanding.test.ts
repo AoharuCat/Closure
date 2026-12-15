@@ -114,126 +114,136 @@ vi.mock('../../main/ipc/modelGatewayIpc', () => ({
 }));
 vi.mock('../../../../agent/src/nodes/chapter-chain', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../../../agent/src/nodes/chapter-chain')>();
+  const getLoops = () =>
+    state.scenario === 'hands-off-plan'
+      ? [{ from: 'brief-compiler-node', through: 'brief-reviewer-node', cap: 0 }]
+      : [{ from: 'draft-writer-agent', through: 'route-agent', cap: 0 }];
+  const mockCreateChapterChainNodes = (generate: GenerateFn): ChainNodeDef[] =>
+    state.scenario === 'hands-off-plan'
+      ? [
+          {
+            id: 'brief-compiler-node',
+            node: {
+              contract: null,
+              run: async () => ({
+                stateKey: 'chapter_brief_compiled',
+                artifact: { goal: 'Owned planning question' },
+              }),
+            },
+          },
+          {
+            id: 'brief-reviewer-node',
+            checkpointStage: 'brief',
+            node: {
+              contract: null,
+              run: async () => ({
+                stateKey: 'plan_review',
+                artifact: {
+                  verdict: 'escalate',
+                  summary: 'Current author must decide.',
+                  findings: [],
+                },
+              }),
+            },
+          },
+        ]
+      : [
+          {
+            id: 'draft-writer-agent',
+            checkpointStage: 'draft',
+            node: {
+              contract: null,
+              run: async () => {
+                const result = await generate(
+                  [
+                    {
+                      id: 'owned',
+                      role: 'user',
+                      content: 'Bounded chapter prose.',
+                      createdAt: Date.now(),
+                    },
+                  ],
+                  'Owned chapter model.',
+                  [],
+                  new AbortController().signal,
+                  {
+                    taskType: 'writer-draft',
+                    invocation: {
+                      key: 'node:draft-writer-agent:draft-writer-agent:revision:0',
+                      attempt: 1,
+                    },
+                  },
+                );
+                return {
+                  stateKey: 'draft.initial',
+                  artifact: {
+                    title: '完整章节',
+                    text: result.content,
+                    wordCount: result.content?.length ?? 0,
+                  },
+                };
+              },
+            },
+          },
+          {
+            id: 'route-agent',
+            checkpointStage: 'final',
+            node: {
+              contract: null,
+              run: async () => ({
+                stateKey: 'route_decision',
+                artifact: {
+                  decision:
+                    state.scenario === 'escalate' || state.scenario.startsWith('hands-off')
+                      ? 'escalate_user'
+                      : 'accept_as_truth',
+                  reason: 'Owned bounded route.',
+                },
+              }),
+            },
+          },
+          ...(state.scenario.startsWith('story-sync')
+            ? [
+                {
+                  id: 'story-sync-agent',
+                  node: {
+                    contract: null,
+                    run: async () => ({
+                      stateKey: 'story.sync',
+                      artifact: {
+                        runId: 'owned-story-sync-output',
+                        chapterId: 'one',
+                        summary: 'Exact saved source-bound feedback.',
+                        patches: Array.from(
+                          { length: state.scenario === 'story-sync-over-cap' ? 9 : 1 },
+                          () => ({
+                            field: 'creative_brief',
+                            action: 'merge',
+                            fieldVersion: 0,
+                            generatedBy: 'story-sync-agent',
+                            data: { tone: 'Actual story-sync tone' },
+                          }),
+                        ),
+                      },
+                    }),
+                  },
+                },
+              ]
+            : []),
+        ];
   return {
     ...actual,
     get CHAPTER_CHAIN_LOOPS() {
-      return state.scenario === 'hands-off-plan'
-        ? [{ from: 'brief-compiler-node', through: 'brief-reviewer-node', cap: 0 }]
-        : [{ from: 'draft-writer-agent', through: 'route-agent', cap: 0 }];
+      return getLoops();
     },
-    createChapterChainNodes: (generate: GenerateFn): ChainNodeDef[] =>
-      state.scenario === 'hands-off-plan'
-        ? [
-            {
-              id: 'brief-compiler-node',
-              node: {
-                contract: null,
-                run: async () => ({
-                  stateKey: 'chapter_brief_compiled',
-                  artifact: { goal: 'Owned planning question' },
-                }),
-              },
-            },
-            {
-              id: 'brief-reviewer-node',
-              checkpointStage: 'brief',
-              node: {
-                contract: null,
-                run: async () => ({
-                  stateKey: 'plan_review',
-                  artifact: {
-                    verdict: 'escalate',
-                    summary: 'Current author must decide.',
-                    findings: [],
-                  },
-                }),
-              },
-            },
-          ]
-        : [
-            {
-              id: 'draft-writer-agent',
-              checkpointStage: 'draft',
-              node: {
-                contract: null,
-                run: async (input) => {
-                  const result = await generate(
-                    [
-                      {
-                        id: 'owned',
-                        role: 'user',
-                        content: 'Bounded chapter prose.',
-                        createdAt: Date.now(),
-                      },
-                    ],
-                    'Owned chapter model.',
-                    [],
-                    new AbortController().signal,
-                    {
-                      taskType: 'writer-draft',
-                      invocation: {
-                        key: 'node:draft-writer-agent:draft-writer-agent:revision:0',
-                        attempt: 1,
-                      },
-                    },
-                  );
-                  return {
-                    stateKey: 'draft.initial',
-                    artifact: {
-                      title: '完整章节',
-                      text: result.content,
-                      wordCount: result.content?.length ?? 0,
-                    },
-                  };
-                },
-              },
-            },
-            {
-              id: 'route-agent',
-              checkpointStage: 'final',
-              node: {
-                contract: null,
-                run: async () => ({
-                  stateKey: 'route_decision',
-                  artifact: {
-                    decision:
-                      state.scenario === 'escalate' || state.scenario.startsWith('hands-off')
-                        ? 'escalate_user'
-                        : 'accept_as_truth',
-                    reason: 'Owned bounded route.',
-                  },
-                }),
-              },
-            },
-            ...(state.scenario.startsWith('story-sync')
-              ? [
-                  {
-                    id: 'story-sync-agent',
-                    node: {
-                      contract: null,
-                      run: async () => ({
-                        stateKey: 'story.sync',
-                        artifact: {
-                          runId: 'owned-story-sync-output',
-                          chapterId: 'one',
-                          summary: 'Exact saved source-bound feedback.',
-                          patches: Array.from(
-                            { length: state.scenario === 'story-sync-over-cap' ? 9 : 1 },
-                            () => ({
-                              field: 'creative_brief',
-                              action: 'merge',
-                              fieldVersion: 0,
-                              generatedBy: 'story-sync-agent',
-                              data: { tone: 'Actual story-sync tone' },
-                            }),
-                          ),
-                        },
-                      }),
-                    },
-                  },
-                ]
-              : []),
-          ],
+    createChapterChainNodes: mockCreateChapterChainNodes,
+    createStandardChapterChainNodes: (
+      ...args: Parameters<typeof actual.createStandardChapterChainNodes>
+    ) => ({
+      ...actual.createStandardChapterChainNodes(...args),
+      chain: mockCreateChapterChainNodes(args[0]),
+      loops: getLoops(),
+    }),
   };
 });
 import { ensureProject } from '../../main/db/projectRepository';
@@ -807,6 +817,16 @@ it.each([
       expect(results.some((r) => r.id === 'accept_chapter_candidate')).toBe(false);
       expect(readFileSync(file, 'utf8')).toBe('原有作者正文。');
       expect(message?.metadata?.type).toBe('workbench-chapter-refused');
+      return;
+    }
+    if (scenario === 'serialized-execution') {
+      // e06f89bd5 (2-tier Git-backed permissions): explicit `mode: 'execution'` provisions
+      // persistent session-level execution authority via setNativeWorkbenchMode and lands directly.
+      expect(childCalls).toBe(1);
+      expect(results.some((r) => r.id === 'accept_chapter_candidate')).toBe(true);
+      expect(existsSync(file)).toBe(true);
+      expect(readFileSync(file, 'utf8')).toContain(prose);
+      expect(message?.metadata?.type).toBe('workbench-chapter-landed');
       return;
     }
     if (draftOnly) {

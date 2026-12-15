@@ -293,6 +293,8 @@ describe('Round 20: Agent write/dual-mode workbench effects, effectApplied recei
       story_sync_apply: { patches: [{ field: 'outline' }] },
       deep_inquiry_start: { title: '北境星髓推演', rootQuestion: '如何收束北境暗线？' },
       deep_inquiry_apply: { runId: 'run-1' },
+      deep_inquiry_merge: { runId: 'run-1' },
+      deep_inquiry_discard_branch: { runId: 'run-1' },
       write_world_events: {
         slice: { id: 'ep-1:1', episodeId: 'ep-1', storyTime: 1, title: 't' },
         patches: [],

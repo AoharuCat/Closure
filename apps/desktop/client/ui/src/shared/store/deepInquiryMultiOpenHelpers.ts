@@ -415,7 +415,7 @@ export function summarizeDeepCreativeBadgeMetrics(
   for (const run of runs) {
     if (isDeepInquiryRunArchived(run)) continue;
     const isRunning = run.status === 'running' || run.status === 'pending';
-    const isAwaiting = run.status === 'awaiting-author' || run.pendingAuthorDecisionCount > 0;
+    const isAwaiting = run.status === 'awaiting-author';
     const isMergeReady = isBranchMergeReadyRun(run);
     const isConflict = run.branchMetadata?.mergeStatus === 'ready_conflict';
     const isFailed =

@@ -9,6 +9,7 @@ vi.mock('../main/graphRag/applicationProduction', () => ({
     close: vi.fn(async () => {}),
     embeddingChanged: vi.fn(async () => {}),
   }),
+  scheduleBestEffortSdkNwmPostWriteRefresh: vi.fn(),
 }));
 vi.mock('../main/ipc/sdkNwmIpc', () => ({ registerSdkNwmIpc: vi.fn(() => vi.fn()) }));
 vi.mock('../main/runtime/piDurable/globalMaterialOwner', () => ({
@@ -170,6 +171,10 @@ vi.mock('electron', () => ({
     loadURL = vi.fn();
   },
   dialog: { showErrorBox: vi.fn() },
+  Menu: { buildFromTemplate: vi.fn(), setApplicationMenu: vi.fn() },
+  Tray: vi.fn(),
+  nativeImage: { createFromPath: vi.fn(), createEmpty: vi.fn() },
+  powerMonitor: { on: vi.fn(), removeListener: vi.fn() },
   ipcMain: { handle: vi.fn(), removeHandler: vi.fn(), on: vi.fn(), removeListener: vi.fn() },
   protocol: { handle: vi.fn(), registerSchemesAsPrivileged: vi.fn() },
   session: { defaultSession: { webRequest: { onHeadersReceived: vi.fn() } } },
@@ -200,13 +205,18 @@ vi.mock('../main/logger', () => ({
   installGlobalErrorHandlers: vi.fn(),
   closeDesktopLogs: vi.fn(async () => ({ healthy: true })),
 }));
-vi.mock('../main/db', () => ({
-  getDb: vi.fn(() => {
-    throw new Error('No DB in quit fixture');
-  }),
-  isDbOpen: vi.fn(() => false),
-  closeDb: vi.fn(() => lifecycle.events.push('registry-store-closed')),
-}));
+vi.mock('../main/db', () => {
+  const closeDb = vi.fn(() => lifecycle.events.push('registry-store-closed'));
+  return {
+    getDb: vi.fn(() => {
+      throw new Error('No DB in quit fixture');
+    }),
+    isDbOpen: vi.fn(() => false),
+    closeDb,
+    closeAllDbs: () => closeDb(),
+    registerManagedDbCloser: vi.fn(),
+  };
+});
 vi.mock('../main/windowState', () => ({ loadWindowState: () => null, trackWindowState: vi.fn() }));
 vi.mock('../main/orisonFileProtocol', () => ({
   fetchOrisonFile: vi.fn(),
@@ -214,7 +224,8 @@ vi.mock('../main/orisonFileProtocol', () => ({
 }));
 
 // Keep native/runtime imports inert while exercising main's real wiring.
-vi.mock('@closure/desktop-agent', () => ({
+vi.mock('@closure/desktop-agent', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@closure/desktop-agent')>()),
   disposeAllSessionTranscriptSinks: vi.fn(() => lifecycle.events.push('transcripts-closed')),
   closeAllDbs: vi.fn(() => lifecycle.events.push('agent-session-dbs-closed')),
   closeProjectSessionDb: vi.fn(),
@@ -280,6 +291,7 @@ vi.mock('../main/ipc/pathGuard', () => ({
   assertWithinProject: vi.fn(),
   getProjectsRoot: () => packagedResourcesDir,
   allowPath: (value: string) => value,
+  allowReadableStaticRoot: vi.fn(),
   normalizeProjectKey: (value: string) => path.resolve(value).toLowerCase(),
 }));
 vi.mock('../main/fs/projectWatcher', () => ({
@@ -301,6 +313,7 @@ vi.mock('../main/ipc/windowIpc', () => ({ registerWindowIpc: vi.fn() }));
 vi.mock('../main/ipc/configIpc', () => ({
   registerConfigIpc: vi.fn(),
   readUserPreferencesFromDisk: () => ({}),
+  setUserPreferencesChangedListener: vi.fn(),
   applyResearchProxyFromDisk: vi.fn(),
   readModelConfigFromDisk: () => ({ keys: [] }),
   updateModelConfigFromMain: vi.fn((fn: (c: unknown) => unknown) => fn({ keys: [] })),
@@ -312,6 +325,7 @@ vi.mock('../main/ipc/fieldSyncIpc', () => ({ registerFieldSyncIpc: vi.fn() }));
 vi.mock('../main/ipc/toolNotify', () => ({
   notifyUI: vi.fn(),
   subscribeToolEventsInternal: () => () => {},
+  registerShadowWorkspaceNotifyChecker: vi.fn(() => () => {}),
 }));
 // C4.2 W1：backupScheduler 装配钉死——main/index 的 wireBackupScheduler() 调用行若被删
 //（重构/合并冲突），自动备份触发面（saveProject 汇聚点 + chapter/file 写盘事件）整体静默
@@ -335,6 +349,7 @@ vi.mock('../main/ipc/modelProviderIpc', () => ({ registerModelProviderIpc: vi.fn
 vi.mock('../main/ipc/modelGatewayIpc', () => ({
   registerModelGatewayIpc: vi.fn(),
   resolveModel: () => ({ protocol: 'openai-compatible' }),
+  resolveDefaultNativeModelRef: vi.fn(() => null),
 }));
 vi.mock('../main/ipc/agyBridge', () => ({
   installShellAgyBridgeCore: vi.fn(() => ({ activeSessions: () => [] })),
@@ -461,6 +476,7 @@ vi.mock('../main/fs/projectWriteLock', () => ({
   assertProjectRestoreAdmissionOpen: vi.fn(),
   projectWriteKey: (value: string) => value.toLowerCase(),
   withProjectLock: vi.fn(async (_dir: string, fn: () => unknown) => fn()),
+  registerShadowWorkspaceLockResolver: vi.fn(() => () => {}),
 }));
 vi.mock('../main/runtime/piDurable/modelHardLimitsConfig', () => ({
   applyModelHardLimitsConfig: vi.fn(),
@@ -598,8 +614,9 @@ afterEach(async () => {
     if (lifecycle.expectMainFailure) {
       expect(app.exit).toHaveBeenCalledExactlyOnceWith(1);
       expect(app.quit).not.toHaveBeenCalled();
-      expect(closeDb).not.toHaveBeenCalled();
-      expect(closeDurableGatewayOnQuit).not.toHaveBeenCalled();
+      // P1R1-#2: failNativeQuit finalizes SQLite & durable gateway once before app.exit(1) to prevent WAL corruption.
+      expect(closeDb).toHaveBeenCalledOnce();
+      expect(closeDurableGatewayOnQuit).toHaveBeenCalledOnce();
     } else {
       expect(closeDb).toHaveBeenCalledOnce();
       await vi.waitFor(() => expect(app.exit).toHaveBeenCalledExactlyOnceWith(0), {
@@ -800,8 +817,8 @@ describe('actual main entry joins native registry shutdown ownership', () => {
       timeout: 10_000,
     });
     expect(app.quit).not.toHaveBeenCalled();
-    expect(closeDb).not.toHaveBeenCalled();
-    expect(closeDurableGatewayOnQuit).not.toHaveBeenCalled();
+    expect(closeDb).toHaveBeenCalledOnce();
+    expect(closeDurableGatewayOnQuit).toHaveBeenCalledOnce();
     expect(quitControl.close).not.toHaveBeenCalled();
   });
 
@@ -820,7 +837,7 @@ describe('actual main entry joins native registry shutdown ownership', () => {
     await vi.waitFor(() => expect(app.exit).toHaveBeenCalledExactlyOnceWith(1), {
       timeout: 10_000,
     });
-    expect(closeDb).not.toHaveBeenCalled();
+    expect(closeDb).toHaveBeenCalledOnce();
     expect(held.closeCalls).toBe(1);
   });
 
@@ -862,7 +879,7 @@ describe('actual main entry joins native registry shutdown ownership', () => {
     await vi.waitFor(() => expect(app.exit).toHaveBeenCalledExactlyOnceWith(1), {
       timeout: 10_000,
     });
-    expect(closeDb).not.toHaveBeenCalled();
+    expect(closeDb).toHaveBeenCalledOnce();
     expect(held.closeCalls).toBe(0);
   });
 
@@ -999,7 +1016,7 @@ describe('actual main entry joins native registry shutdown ownership', () => {
     quit();
     await expect(registry.closeAllDialogueHosts()).rejects.toThrow();
     await lifecycle.mainTerminal?.promise;
-    expect(closeDb).not.toHaveBeenCalled();
+    await vi.waitFor(() => expect(closeDb).toHaveBeenCalledOnce(), { timeout: 10_000 });
   });
 
   it('the real project-unwatch handler continues remaining cleanup while raw close failure fails overall quit', async () => {
@@ -1037,7 +1054,7 @@ describe('actual main entry joins native registry shutdown ownership', () => {
     quit();
     await expect(registry.closeAllDialogueHosts()).rejects.toThrow();
     await lifecycle.mainTerminal?.promise;
-    expect(closeDb).not.toHaveBeenCalled();
+    await vi.waitFor(() => expect(closeDb).toHaveBeenCalledOnce(), { timeout: 10_000 });
   });
 
   it('pending native close at the original 6000ms deadline fails without clean finalization', async () => {
@@ -1048,15 +1065,16 @@ describe('actual main entry joins native registry shutdown ownership', () => {
     quit();
     await vi.advanceTimersByTimeAsync(0);
     expect(held.closeCalls).toBe(1);
-    await vi.advanceTimersByTimeAsync(5_999);
+    // P1R1 subStageBudgetMs = min(3000, floor(graceBudgetMs * 0.6)) = 3000ms bounds hung native close
+    await vi.advanceTimersByTimeAsync(2_999);
     expect(app.exit).not.toHaveBeenCalled();
     await vi.advanceTimersByTimeAsync(1);
     expect(app.exit).toHaveBeenCalledExactlyOnceWith(1);
-    expect(closeDb).not.toHaveBeenCalled();
-    expect(closeDurableGatewayOnQuit).not.toHaveBeenCalled();
+    expect(closeDb).toHaveBeenCalledOnce();
+    expect(closeDurableGatewayOnQuit).toHaveBeenCalledOnce();
     expect(quitControl.close).not.toHaveBeenCalled();
     expect(held.closeCalls).toBe(1);
-    expect(lifecycle.mainOutcome).toBeUndefined();
+    expect(lifecycle.mainOutcome).toBe('failure');
   });
 
   it('pending original opening at the original 6000ms deadline remains owned and fails quit', async () => {
@@ -1065,19 +1083,20 @@ describe('actual main entry joins native registry shutdown ownership', () => {
     const opening = registry.ensureDialogueHost(project('deadline-opening'));
     vi.useFakeTimers();
     quit();
-    await vi.advanceTimersByTimeAsync(5_999);
+    // P1R1 subStageBudgetMs = min(3000, floor(graceBudgetMs * 0.6)) = 3000ms bounds hung native close
+    await vi.advanceTimersByTimeAsync(2_999);
     expect(app.exit).not.toHaveBeenCalled();
     await vi.advanceTimersByTimeAsync(1);
     expect(app.exit).toHaveBeenCalledExactlyOnceWith(1);
     expect(registry.closeAllDialogueHosts()).toBe(registry.closeAllDialogueHosts());
     expect(held.closeCalls).toBe(0);
-    expect(closeDb).not.toHaveBeenCalled();
+    expect(closeDb).toHaveBeenCalledOnce();
     expect(app.quit).not.toHaveBeenCalled();
     held.opening.resolve();
     await opening;
     await closeStarted(held);
-    expect(closeDb).not.toHaveBeenCalled();
-    expect(lifecycle.mainOutcome).toBeUndefined();
+    expect(closeDb).toHaveBeenCalledOnce();
+    expect(lifecycle.mainOutcome).toBe('failure');
   });
 
   it('absent quit event with pending native close fails immediately without an unarmed clean path', async () => {
@@ -1091,8 +1110,8 @@ describe('actual main entry joins native registry shutdown ownership', () => {
     await closeStarted(held);
     expect(quitControl.close).not.toHaveBeenCalled();
     expect(app.quit).not.toHaveBeenCalled();
-    expect(closeDb).not.toHaveBeenCalled();
-    expect(closeDurableGatewayOnQuit).not.toHaveBeenCalled();
+    expect(closeDb).toHaveBeenCalledOnce();
+    expect(closeDurableGatewayOnQuit).toHaveBeenCalledOnce();
     expect(lifecycle.mainOutcome).toBe('failure');
   });
 

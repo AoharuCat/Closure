@@ -1308,7 +1308,7 @@ describe('Wave 6 Macro-Block 6B Part 2 — 方案 C（写前+写后双端触发 
     expect(DEFAULT_CLOSURE_PROMPT).not.toContain(
       'research/<YYYYMMDD>-<slug>-<shortId>/LANDING_REPORT.md',
     );
-    expect(DEFAULT_CLOSURE_PROMPT).toContain('已审定落盘 · 执行报告');
+    expect(DEFAULT_CLOSURE_PROMPT).toContain('human-readable Chinese titles');
     expect(DEFAULT_CLOSURE_PROMPT).not.toContain('settings/inquiry-reports/');
     expect(DEFAULT_CLOSURE_PROMPT).not.toContain('.closure/history');
     expect(DEFAULT_CLOSURE_PROMPT).toContain('closure-ref://');

@@ -92,3 +92,10 @@ export async function testResearchProxy(
     return { ok: false, latencyMs: 0, errorMessage: toDesktopErrorMessage(error) };
   }
 }
+
+export {
+  getMineruResourcesStatus,
+  hasMineruResourcesBridge,
+  onMineruResourcesProgress,
+  runMineruResourcesAction,
+} from './mineruResources';

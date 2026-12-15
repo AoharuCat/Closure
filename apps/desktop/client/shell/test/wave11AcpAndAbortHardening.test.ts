@@ -639,8 +639,8 @@ describe('Wave 11 Track 1: ACP Schema Coercion, Idle Watchdog, Attempt Reset & A
         'utf-8',
       );
       expect(source).not.toContain('async (_reason, partial)');
-      expect(source).toContain(
-        "const errorMessage = (typeof reason === 'string' ? reason.trim() : '') || 'turn-aborted';",
+      expect(source).toMatch(
+        /const errorMessage =\s*\(typeof reason === 'string' \? reason\.trim\(\) : ''\) \|\| 'turn-aborted';/,
       );
     });
   });

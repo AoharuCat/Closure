@@ -12,7 +12,6 @@ import {
   RECALL_STORY_MODES,
   REQUIRED_TOOL_CHECK_KINDS,
   SEARCH_CRAFT_MODES,
-  UNIFIED_RETRIEVAL_TOOL_IDS,
   formatWorldSimulationSheetForRevision,
   researchBriefDeviationSchema,
   researchBriefSchema,
@@ -37,6 +36,7 @@ import {
 import { atomicWriteFileSync } from '@closure/shared-contracts/fs/atomicWrite';
 import { withWritingMemory } from './writing-memory';
 import {
+  injectNativeLoopRoleToolGuide,
   requireNativeAgentLoopSession,
   type AgentLoopInput,
   type AgentLoopResult,
@@ -58,7 +58,6 @@ import {
 import { isAbortError } from './llm-node';
 import { extractJson } from './extract-json';
 import { loadAgentPrompt } from '../prompt/agentPrompt';
-import { renderTemplate } from '../prompt/template';
 import { formatCompactPromptKv } from '../utils/compactPromptKv';
 import { registry } from '../tool/registry';
 import { CHAIN_CONSULTATION_TOOL_IDS } from '../runtime/toolPolicy';
@@ -1851,7 +1850,6 @@ export function createWriterNode(deps: WriterNodeDeps): AgentNode {
           await persistArchive(theBrief, false);
           return applyEscalateBelt(theBrief, outcome, approvedDeviations);
         };
-
         if (episodeId) {
           const archived = await archiveIo.read(run.projectPath, episodeId);
           if (archived) {
@@ -1872,34 +1870,36 @@ export function createWriterNode(deps: WriterNodeDeps): AgentNode {
                 },
                 verifyInput,
                 {
-                  systemPrompt: system,
-                  userContent:
-                    stablePrefix.map((message) => message.content).join('\n\n') +
-                    '\n\n' +
+                  systemPrompt: injectNativeLoopRoleToolGuide({
+                    lane: 'writer',
+                    role: 'writer-selfcheck',
+                    systemPrompt: system,
+                    tools: readonlyTools,
+                  }),
+                  userContent: [
+                    ...stablePrefix.map((m) => m.content),
                     buildPhase1Prompt(
                       undefined,
                       phase1SelfCheckBlock,
                       requiredSpecs,
                       worldSimSheet,
                     ),
+                  ].join('\n\n'),
                   tools: readonlyTools,
                   reconstructPrompt: (record, previous) => {
-                    if (record.attempt?.purpose !== 'research') {
+                    if (record.attempt?.purpose !== 'research')
                       throw new Error('research-archive-phase-unavailable');
-                    }
                     if (record.attempt.parseAttempt === 2) {
                       const retryRound = record.attempt.retryRound ?? 1;
                       if (
                         previous?.purpose !== 'research' ||
                         previous.answerText === undefined ||
                         previous.attempt?.kind !== record.attempt.kind
-                      ) {
+                      )
                         throw new Error('research-archive-retry-answer-unavailable');
-                      }
                       if (retryRound === 1) {
-                        if (previous.attempt?.parseAttempt !== 1) {
+                        if (previous.attempt?.parseAttempt !== 1)
                           throw new Error('research-archive-retry-answer-unavailable');
-                        }
                       } else {
                         if (
                           record.attempt.kind !== 'initial' ||

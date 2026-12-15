@@ -47,7 +47,6 @@ vi.mock('electron', () => ({
   BrowserWindow: { getAllWindows: () => [] },
   ipcMain: { handle: vi.fn(), removeHandler: vi.fn() },
   safeStorage: { isEncryptionAvailable: () => false },
-  net: { fetch: vi.fn(), request: vi.fn() },
 }));
 
 import { closeDb } from '../main/db/index';
@@ -199,19 +198,11 @@ describe('Round 27 · [Micro P1-3] scopedFetch wrapBodyWithCap backpressure & ca
     expect(onStreamFinished).toHaveBeenCalledTimes(1);
   });
 
-  it('createScopedMcpFetch closes pinnedDispatcher exactly once and aborts upstream stream when consumer cancels response.body', async () => {
+  it('createScopedMcpFetch aborts upstream stream when consumer cancels response.body', async () => {
     let upstreamCancelled = false;
-    let closeCalls = 0;
 
     vi.spyOn(globalThis, 'fetch').mockImplementation(async (_input, init) => {
-      const dispatcher = (init as { dispatcher?: { close: () => Promise<void> } })?.dispatcher;
-      expect(dispatcher).toBeDefined();
-      const origClose = dispatcher!.close.bind(dispatcher);
-      vi.spyOn(dispatcher!, 'close').mockImplementation((...args: unknown[]) => {
-        // undici DispatcherBase.close() internally re-invokes this.close(callback) with 1 arg
-        if (args.length === 0) closeCalls += 1;
-        return (origClose as (...a: unknown[]) => Promise<void>)(...args);
-      });
+      expect(init?.redirect).toBe('manual');
       const stream = new ReadableStream<Uint8Array>(
         {
           pull(ctrl) {
@@ -231,15 +222,11 @@ describe('Round 27 · [Micro P1-3] scopedFetch wrapBodyWithCap backpressure & ca
       maxRedirectHops: 2,
       maxBodyBytes: 1024,
       requestTimeoutMs: 5_000,
-      resolveHost: async () => ['93.184.216.34'],
     });
 
     const res = await scoped('https://mcp.cancel.example/events');
-    expect(closeCalls).toBe(0);
-
     await res.body!.cancel('user-closed-sse');
     expect(upstreamCancelled).toBe(true);
-    expect(closeCalls).toBe(1);
   });
 });
 

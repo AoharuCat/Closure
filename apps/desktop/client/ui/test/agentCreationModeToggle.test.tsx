@@ -87,7 +87,8 @@ describe('9.8 W3 — creation mode toggle（AgentPanel header，design D1）', (
     vi.restoreAllMocks();
     setAgentSessionCreationMode.mockReset();
     localStorage.clear();
-    (window as any).closureDesktop = { agent: { abortAgentRun: vi.fn() } };
+    (window as any).closureDesktop = createSessionStub;
+    createSessionStub.agent.abortAgentRun.mockReset();
   });
 
   afterEach(() => cleanup());

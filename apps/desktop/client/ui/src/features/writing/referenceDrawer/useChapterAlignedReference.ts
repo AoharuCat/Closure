@@ -279,28 +279,29 @@ export function useChapterAlignedReference(input: {
   >({});
 
   const overridesReqSeqRef = useRef(0);
+  const overridesWriteInFlightRef = useRef(0);
   const graphReqSeqRef = useRef(0);
   const subtextReqSeqRef = useRef(0);
 
   const reloadChapterOverridesFromDisk = useCallback(async () => {
     const readFile = getDesktopNamespace('fs')?.readFile;
-    if (!activeProjectPath || typeof readFile !== 'function') return;
+    if (
+      !activeProjectPath ||
+      typeof readFile !== 'function' ||
+      overridesWriteInFlightRef.current > 0
+    )
+      return;
     const seq = ++overridesReqSeqRef.current;
     const targetProject = activeProjectPath;
     try {
-      const rawOverrides = await readFile(
-        joinProjectPath(targetProject, CHAPTER_OVERRIDES_REL_PATH),
-      );
+      const raw = await readFile(joinProjectPath(targetProject, CHAPTER_OVERRIDES_REL_PATH));
       const stillCurrent =
         seq === overridesReqSeqRef.current &&
+        overridesWriteInFlightRef.current === 0 &&
         isSameCanonicalProjectPath(useAppStore.getState().currentProject?.path, targetProject);
       if (!stillCurrent) return;
       const validMap =
-        rawOverrides === null
-          ? {}
-          : typeof rawOverrides === 'string'
-            ? parseDiskOverridesMap(rawOverrides)
-            : null;
+        raw === null ? {} : typeof raw === 'string' ? parseDiskOverridesMap(raw) : null;
       if (!validMap) return;
       setOverridesByChapterId(validMap);
       writeLocalOverridesMap(targetProject, validMap);
@@ -766,71 +767,69 @@ export function useChapterAlignedReference(input: {
   const updateChapterOverrides = useCallback(
     async (patch: Partial<ChapterRuleOverrides> | null) => {
       if (!activeChapter) return;
+      overridesWriteInFlightRef.current += 1;
       overridesReqSeqRef.current += 1;
-      const fsApi = getDesktopNamespace('fs');
-      let diskMap: Record<string, ChapterRuleOverrides> | null = null;
-      if (activeProjectPath && typeof fsApi?.readFile === 'function') {
-        try {
-          const rawOverrides = await fsApi.readFile(
-            joinProjectPath(activeProjectPath, CHAPTER_OVERRIDES_REL_PATH),
-          );
-          if (typeof rawOverrides === 'string') diskMap = parseDiskOverridesMap(rawOverrides);
-        } catch {
-          // Ignore optional or unreadable overrides file on disk
-        }
-      }
-
-      const diskForChapter = diskMap?.[activeChapter.id] ?? {};
-      const nextForChapter: ChapterRuleOverrides =
-        patch === null
-          ? {}
-          : sanitizeOverridesEntry({ ...diskForChapter, ...chapterOverrides, ...patch });
-
-      const nextMap: Record<string, ChapterRuleOverrides> = diskMap
-        ? { ...diskMap }
-        : { ...overridesByChapterId };
-      if (Object.keys(nextForChapter).length === 0) delete nextMap[activeChapter.id];
-      else nextMap[activeChapter.id] = nextForChapter;
-
-      const prevOverridesMap = overridesByChapterId;
-      const store = useAppStore.getState();
-      const prevChapterRuleOverrides = (store.novelChapters as P.ExtendedNovelChapterMeta[]).find(
-        (ch) => ch.id === activeChapter.id,
-      )?.ruleOverrides;
-
-      setOverridesByChapterId(nextMap);
-      writeLocalOverridesMap(activeProjectPath, nextMap);
-      patchSingleChapterOverridesInStore(
-        store,
-        activeChapter.id,
-        Object.keys(nextForChapter).length > 0 ? nextForChapter : undefined,
-      );
-
-      if (activeProjectPath && fsApi?.writeFile) {
-        try {
-          if (typeof fsApi.createEntry === 'function') {
-            await fsApi.createEntry(joinProjectPath(activeProjectPath, 'settings'), true);
+      try {
+        const fsApi = getDesktopNamespace('fs');
+        const ovPath = activeProjectPath
+          ? joinProjectPath(activeProjectPath, CHAPTER_OVERRIDES_REL_PATH)
+          : '';
+        let diskMap: Record<string, ChapterRuleOverrides> | null = null;
+        if (ovPath && typeof fsApi?.readFile === 'function') {
+          try {
+            const raw = await fsApi.readFile(ovPath);
+            if (typeof raw === 'string') diskMap = parseDiskOverridesMap(raw);
+          } catch {
+            // Optional or unreadable overrides file on disk
           }
-          const writeOk = await fsApi.writeFile(
-            joinProjectPath(activeProjectPath, CHAPTER_OVERRIDES_REL_PATH),
-            JSON.stringify(nextMap, null, 2),
-          );
-          if (writeOk === false) throw new Error('chapter-rule-overrides-write-failed');
-        } catch {
-          writeLocalOverridesMap(activeProjectPath, prevOverridesMap);
-          const latest = useAppStore.getState();
-          if (latest.currentProject?.path === activeProjectPath) {
-            setOverridesByChapterId(prevOverridesMap);
-            patchSingleChapterOverridesInStore(latest, activeChapter.id, prevChapterRuleOverrides);
-            useToastStore
-              .getState()
-              .showToast(
-                translate(latest.resolvedLocale ?? 'zh-CN', 'modelRoles.saveFailedRestored'),
-                'error',
-                5000,
+        }
+        overridesReqSeqRef.current += 1;
+        const diskForChapter = diskMap?.[activeChapter.id] ?? {};
+        const nextForChapter: ChapterRuleOverrides =
+          patch === null
+            ? {}
+            : sanitizeOverridesEntry({ ...diskForChapter, ...chapterOverrides, ...patch });
+        const nextMap: Record<string, ChapterRuleOverrides> = diskMap
+          ? { ...diskMap }
+          : { ...overridesByChapterId };
+        if (Object.keys(nextForChapter).length === 0) delete nextMap[activeChapter.id];
+        else nextMap[activeChapter.id] = nextForChapter;
+
+        const prevOverridesMap = overridesByChapterId;
+        const store = useAppStore.getState();
+        const prevOv = (store.novelChapters as P.ExtendedNovelChapterMeta[]).find(
+          (ch) => ch.id === activeChapter.id,
+        )?.ruleOverrides;
+        setOverridesByChapterId(nextMap);
+        writeLocalOverridesMap(activeProjectPath, nextMap);
+        patchSingleChapterOverridesInStore(
+          store,
+          activeChapter.id,
+          Object.keys(nextForChapter).length > 0 ? nextForChapter : undefined,
+        );
+        if (ovPath && fsApi?.writeFile) {
+          try {
+            if (typeof fsApi.createEntry === 'function') {
+              await fsApi.createEntry(joinProjectPath(activeProjectPath!, 'settings'), true);
+            }
+            const writeOk = await fsApi.writeFile(ovPath, JSON.stringify(nextMap, null, 2));
+            if (writeOk === false) throw new Error('chapter-rule-overrides-write-failed');
+          } catch {
+            writeLocalOverridesMap(activeProjectPath, prevOverridesMap);
+            const latest = useAppStore.getState();
+            if (latest.currentProject?.path === activeProjectPath) {
+              setOverridesByChapterId(prevOverridesMap);
+              patchSingleChapterOverridesInStore(latest, activeChapter.id, prevOv);
+              const msg = translate(
+                latest.resolvedLocale ?? 'zh-CN',
+                'modelRoles.saveFailedRestored',
               );
+              useToastStore.getState().showToast(msg, 'error', 5000);
+            }
           }
         }
+      } finally {
+        overridesWriteInFlightRef.current -= 1;
       }
     },
     [activeChapter, chapterOverrides, overridesByChapterId, activeProjectPath],

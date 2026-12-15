@@ -793,7 +793,12 @@ describe('CR-wave4-5: sim-precheck world check, diagnose_impacts readonly, suppr
         }),
       },
     );
-    expect(report.findings).toEqual([]);
+    // Hallucinated LLM finding referencing non-existent episode id MUST be stripped
+    // (deterministic Wave 19B info findings referencing real episodes may still be present).
+    expect(report.findings.some((f) => f.findingId === 'f-hallucinated')).toBe(false);
+    expect(
+      report.findings.every((f) => f.episodeIds.every((id) => id === 'ep1' || id === 'ep2')),
+    ).toBe(true);
 
     const failedReport = await runEpisodeBatchReview(
       { episodes, rangePreset: 'first_5' },

@@ -1014,6 +1014,7 @@ describe('W3A Phase 2 & 3: Co-Creation Backend Kernels (#2 Inspector, #3 Steerin
       projectPath: dir,
       target: { entityId: 'c-lin' },
       requestedName: '陆',
+      allowAdult: true,
     });
     expect(okPreview.blockers).toEqual([]);
     const execRes = await executeEntityRename({
@@ -1022,6 +1023,7 @@ describe('W3A Phase 2 & 3: Co-Creation Backend Kernels (#2 Inspector, #3 Steerin
       newName: '陆',
       expectedBaselineHash: okPreview.baselineHash,
       permissionMode: 'execution',
+      allowAdult: true,
     });
     expect(readFileSync(path.join(dir, 'chapters', 'ch-001.md'), 'utf8')).toBe('陆向林师兄行礼。');
     const updatedSetting = readFileSync(path.join(dir, 'settings', 'lin-bio.md'), 'utf8');
@@ -1041,6 +1043,7 @@ describe('W3A Phase 2 & 3: Co-Creation Backend Kernels (#2 Inspector, #3 Steerin
     const blockedUndo = await undoEntityRename({
       patch: execRes.undoPatch,
       permissionMode: 'execution',
+      allowAdult: true,
     });
     expect(blockedUndo.ok).toBe(false);
     expect(blockedUndo.restoredFiles).toEqual([]);

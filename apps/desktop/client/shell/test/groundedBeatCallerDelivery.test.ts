@@ -27,7 +27,10 @@ const state = vi.hoisted(() => ({
 }));
 const hash = (value: unknown) => createHash('sha256').update(JSON.stringify(value)).digest('hex');
 const bytesHash = (value: string) => createHash('sha256').update(value).digest('hex');
-vi.mock('@closure/desktop-agent', () => ({ classifyTool }));
+vi.mock('@closure/desktop-agent', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@closure/desktop-agent')>()),
+  classifyTool,
+}));
 vi.mock('../main/logger', () => ({ getLogger: () => ({ info: () => undefined }) }));
 vi.mock('../main/ipc/pathGuard', () => ({ assertSafePath: () => undefined }));
 vi.mock('../main/db/retrievalQuerySession', () => ({
@@ -60,6 +63,8 @@ vi.mock('../main/ipc/toolHandlers/fileHandlers', () => ({
   writeFileHandler: state.unexpected,
   listFilesHandler: state.unexpected,
   searchHandler: state.unexpected,
+  chapterArchiveReadHandler: state.unexpected,
+  materialLibraryReadHandler: state.unexpected,
 }));
 vi.mock('../main/ipc/toolHandlers/chapterHandlers', () => ({
   chapterListHandler: state.unexpected,
@@ -97,6 +102,7 @@ vi.mock('../main/ipc/toolHandlers/gitHandlers', () => ({
 }));
 vi.mock('../main/ipc/toolHandlers/projectHandlers', () => ({
   projectMetaHandler: state.unexpected,
+  projectStructuredReadHandler: state.unexpected,
   memoryQueryHandler: state.unexpected,
   memoryUpdateHandler: state.unexpected,
   skillHandler: state.unexpected,
@@ -108,6 +114,8 @@ vi.mock('../main/ipc/toolHandlers/closureHandlers', () => ({
   queryRelationsHandler: state.unexpected,
 }));
 vi.mock('../main/ipc/toolHandlers/closureCraftHandlers', () => ({
+  craftCatalogReadHandler: state.unexpected,
+  craftDocReadHandler: state.unexpected,
   queryCraftHandler: state.unexpected,
   craftTermsReadHandler: state.unexpected,
   deconCanonReadHandler: state.unexpected,
@@ -145,6 +153,7 @@ vi.mock('../main/ipc/toolHandlers/worldStateHandlers', () => ({
   worldTableDefineHandler: state.unexpected,
   worldTableMutateHandler: state.unexpected,
   worldTableQueryHandler: state.unexpected,
+  worldSimReadHandler: state.unexpected,
 }));
 vi.mock('../main/ipc/toolHandlers/feedbackLedgerHandlers', () => ({
   feedbackLedgerReadHandler: state.unexpected,
@@ -203,6 +212,7 @@ vi.mock('../main/ipc/toolHandlers/authorProfileHandlers', () => ({
 vi.mock('../main/fs/projectWriteLock', () => ({
   withProjectLock: state.unexpected,
   projectWriteKey: state.unexpected,
+  registerShadowWorkspaceLockResolver: vi.fn(),
 }));
 vi.mock('../main/ipc/toolHandlers/effectEvidence', () => ({ effectApplied: state.unexpected }));
 vi.mock('../main/runtime/piDurable/nativeArcCompletion', () => ({
@@ -272,6 +282,7 @@ vi.mock('../main/runtime/nativeChapterSourceReceipt', async (importOriginal) => 
   },
 }));
 vi.mock('../main/runtime/piDurable/dialogueHostRegistry', () => ({
+  captureNativeOperationForAuthor: vi.fn(),
   captureResearchToolParentForProject: vi.fn(),
   nativeDialoguePorts: new Proxy(
     {

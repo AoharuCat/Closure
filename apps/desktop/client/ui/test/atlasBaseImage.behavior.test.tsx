@@ -492,6 +492,7 @@ describe('atlas managed base image renderer', () => {
     mount();
     await screen.findByText('Decoded image: 1 × 1 pixels');
     expect(paint().drawImage).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Map files' }));
     expect(screen.getByRole('button', { name: 'Export viewport PNG' })).toBeDisabled();
     remap();
     expect(
@@ -718,6 +719,7 @@ describe('atlas managed base image renderer', () => {
     decodeSteps.push(() => gate.promise);
     mount();
     await waitFor(() => expect(images).toHaveLength(1));
+    fireEvent.click(screen.getByRole('button', { name: 'Map files' }));
     expect(screen.getByRole('button', { name: 'Export viewport PNG' })).toBeDisabled();
     await act(async () => gate.release());
     await ready();
@@ -740,6 +742,7 @@ describe('atlas managed base image renderer', () => {
     });
     mount();
     await ready();
+    fireEvent.click(screen.getByRole('button', { name: 'Map files' }));
     fireEvent.click(screen.getByRole('button', { name: 'Export viewport PNG' }));
     test.workspace.revision = 1;
     act(() => test.emit());
@@ -998,6 +1001,7 @@ describe('atlas managed base image renderer', () => {
     mount();
     await screen.findByText('atlas:canvas-context-unavailable');
     expect(screen.queryByText('Current base image is drawn in its accepted plane.')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Map files' }));
     expect(screen.getByRole('button', { name: 'Export viewport PNG' })).toBeDisabled();
   });
   it('reports an overflowing image view transform without hiding geometry or drawing at an implicit origin', async () => {
@@ -1018,6 +1022,7 @@ describe('atlas managed base image renderer', () => {
     await screen.findByText('atlas:base-image-screen-transform-unavailable');
     expect(context.drawImage).toHaveBeenCalledTimes(before);
     expect(context.arc.mock.calls.length).toBeGreaterThan(geometry);
+    fireEvent.click(screen.getByRole('button', { name: 'Map files' }));
     expect(screen.getByRole('button', { name: 'Export viewport PNG' })).toBeDisabled();
     change('Zoom', '100');
     await ready();

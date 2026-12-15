@@ -65,4 +65,34 @@ describe('modelRetry shared contract classification', () => {
       'client-error',
     );
   });
+
+  it('registers and classifies stream-idle-timeout ahead of generic network-timeout', () => {
+    expect(MODEL_RETRY_REASON_CODES).toContain('stream-idle-timeout');
+    expect(MODEL_TERMINAL_ERROR_CODES).toContain('stream-idle-timeout');
+
+    const streamIdleInputs: unknown[] = [
+      'cli-acp-stream-idle-timeout:post-text:90000ms',
+      'pi one-shot: cli-acp-stream-idle-timeout:post-text:90000ms',
+      new Error('pi one-shot: cli-acp-stream-idle-timeout:post-text:120000ms'),
+      {
+        name: 'AntigravityAcpStreamIdleTimeoutError',
+        code: 'cli-acp-stream-idle-timeout',
+        message: 'cli-acp-stream-idle-timeout:pre-text:180000ms',
+      },
+      new Error('SSE stream idle timeout after 90000ms'),
+      'stream-idle-timeout',
+    ];
+    for (const input of streamIdleInputs) {
+      expect(classifyModelRetryReasonCode(input)).toBe('stream-idle-timeout');
+      expect(classifyModelTerminalErrorCode(input)).toBe('stream-idle-timeout');
+    }
+
+    // Ordinary network / connect / first-byte timeouts remain network-timeout.
+    expect(classifyModelRetryReasonCode({ code: 'ETIMEDOUT', message: 'connect timed out' })).toBe(
+      'network-timeout',
+    );
+    expect(classifyModelRetryReasonCode(new Error('SSE first-byte timeout after 120000ms'))).toBe(
+      'network-timeout',
+    );
+  });
 });

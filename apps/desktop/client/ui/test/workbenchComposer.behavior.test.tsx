@@ -90,13 +90,25 @@ describe('active workbench composer', () => {
 
   it('retains failed supplemental input and does not silently start a successor task', async () => {
     port.target.mockResolvedValue(undefined);
+    (window as unknown as { closureDesktop?: unknown }).closureDesktop = {
+      agent: {
+        getAgentSession: vi.fn(async () => ({
+          id: 'session-1',
+          projectPath: target.operation.projectPath,
+          status: 'running',
+          messages: [],
+        })),
+      },
+    };
     seed();
     render(<AgentInput />);
     const input = screen.getByPlaceholderText('Add instructions for the next action boundary…');
     fireEvent.change(input, { target: { value: 'Keep my instruction' } });
     fireEvent.click(screen.getByRole('button', { name: 'Send supplement' }));
     await waitFor(() =>
-      expect(screen.getByRole('alert')).toHaveTextContent('Delivery could not be confirmed'),
+      expect(screen.getByRole('alert')).toHaveTextContent(
+        'The active turn has already ended. Your draft is preserved—sync state to send it as a new message.',
+      ),
     );
     expect(input).toHaveValue('Keep my instruction');
     expect(port.send).not.toHaveBeenCalled();

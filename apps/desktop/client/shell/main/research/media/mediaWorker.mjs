@@ -185,7 +185,7 @@ async function run() {
     const { version } = JSON.parse(
       await readFile(new URL(import.meta.resolve('dsh-video-storyboard/package.json')), 'utf8'),
     );
-    if (version !== '0.8.0') throw new Error('unsupported-dsh-version:' + version);
+    if (!/^0\.8\.\d+$/.test(String(version))) throw new Error('unsupported-dsh-version:' + version);
     const { runStoryboard } = await import('dsh-video-storyboard/pipeline');
     const result = await runStoryboard({
       input: source,

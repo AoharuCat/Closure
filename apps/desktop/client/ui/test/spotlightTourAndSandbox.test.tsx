@@ -85,6 +85,8 @@ describe('Onboarding v2 Stage B — Sandbox Guardrails, 6-Stop Spotlight Tour & 
       system: { openShowcaseSandbox, resetShowcaseSandbox, closeShowcaseSandbox },
       project: { touchProjectRegistration },
       settings: { saveUserPreferences },
+      setting: {},
+      assets: {},
       fs: { readFile: vi.fn().mockResolvedValue(null) },
     };
 
@@ -1713,9 +1715,14 @@ describe('Onboarding v2 Stage B — Sandbox Guardrails, 6-Stop Spotlight Tour & 
 
   it('M-P1-24 / M-P1-25 / M-P1-27: awaits projectDocumentHydrated before starting tour, hides cutout hint when cutout is null, suppresses Milestone A on blank project, and renders showcase Overview in clean readonly mode', async () => {
     // 1. M-P1-24: when hydration bridge exists, openShowcaseAndStartTour waits for projectDocumentHydrated === true
-    (window.closureDesktop as Record<string, unknown>).project.loadProjectDocument = vi.fn(
-      async () => null,
-    );
+    let resolveLoadDoc!: (v: unknown) => void;
+    (window.closureDesktop as Record<string, Record<string, unknown>>).project.loadProjectDocument =
+      vi.fn(
+        () =>
+          new Promise((r) => {
+            resolveLoadDoc = r;
+          }),
+      );
     useAppStore.setState({
       guideOpen: true,
       onboardingModalMode: 'full',
@@ -1728,6 +1735,7 @@ describe('Onboarding v2 Stage B — Sandbox Guardrails, 6-Stop Spotlight Tour & 
       useAppStore.setState({ projectDocumentHydrated: true });
     });
     expect(await startPromise).toBe(true);
+    resolveLoadDoc(null);
     expect(useTourStore.getState().active).toBe(true);
 
     // 2. M-P1-24: SpotlightTourOverlay never claims "click inside spotlight" when cutout === null

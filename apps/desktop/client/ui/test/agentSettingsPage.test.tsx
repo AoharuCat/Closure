@@ -509,7 +509,7 @@ describe('AgentSettingsPage 模型分工（迁自模型配置页，dogfood #43�
       expect(Array.from(select.options).find((o) => o.value === 'off')!.disabled).toBe(false);
     });
 
-    it('gemini：levels 为空 → 仅 auto + 透传未确证说明；无外显徽标（unknown）但有输出上限', () => {
+    it('gemini：支持全档位 + thinking-blocks 返回徽标与输出上限', () => {
       renderPage(
         <AgentSettingsPage
           t={tFake}
@@ -521,9 +521,15 @@ describe('AgentSettingsPage 模型分工（迁自模型配置页，dogfood #43�
       );
       const row = slotRow('settings.taskSlotDialogue');
       const select = thinkingSelect(row);
-      expect(Array.from(select.options).map((o) => o.value)).toEqual(['auto']);
-      expect(within(row).getByText('settings.thinkingPassthroughUnverified')).toBeInTheDocument();
-      expect(row.textContent).not.toContain('settings.thinkingExternalReturns');
+      expect(Array.from(select.options).map((o) => o.value)).toEqual([
+        'auto',
+        'off',
+        'low',
+        'medium',
+        'high',
+        'max',
+      ]);
+      expect(row.textContent).toContain('settings.thinkingExternalReturns');
       expect(row.textContent).not.toContain('settings.thinkingExternalNone');
       expect(row.textContent).toContain('settings.thinkingOutputLimit');
     });
@@ -736,7 +742,7 @@ describe('AgentSettingsPage 模型分工（迁自模型配置页，dogfood #43�
       ]);
     });
 
-    it('CR-006: 档位为空的 gemini 不进协议拦截——仍走透传未确证说明（两路径原因不同）', () => {
+    it('CR-006: gemini 挂 anthropic-compatible key → 仅 auto + 协议路径说明', () => {
       renderPage(
         <AgentSettingsPage
           t={tFake}
@@ -748,8 +754,7 @@ describe('AgentSettingsPage 模型分工（迁自模型配置页，dogfood #43�
       );
       const row = slotRow('settings.taskSlotDialogue');
       expect(Array.from(thinkingSelect(row).options).map((o) => o.value)).toEqual(['auto']);
-      expect(within(row).getByText('settings.thinkingPassthroughUnverified')).toBeInTheDocument();
-      expect(within(row).queryByText('settings.thinkingProtocolUnsupported')).toBeNull();
+      expect(within(row).getByText('settings.thinkingProtocolUnsupported')).toBeInTheDocument();
     });
 
     // ── CR-016（UI 半）：存量非法组合回显兜底（读侧丢键后的防御纵深） ──

@@ -260,10 +260,7 @@ async function fetchSingleHop(
   await guard(url);
   if (controller.signal.aborted)
     throw new ResearchNetworkError('abort', 'singleHop aborted during URL guard');
-  // Electron 44 Session.fetch delegates to net.request but does not handle its
-  // manual redirect event: a legitimate 302 rejects as "Redirect was cancelled".
-  // Use that SAME Chromium primitive/session, capturing the first-hop headers
-  // synchronously and aborting before a redirect can issue another request.
+  // Electron 44 Session.fetch rejects manual 302s; use net.request to capture hop-1 headers safely.
   const normalized = new Request(url, {
     ...init,
     headers,
@@ -294,7 +291,9 @@ async function fetchSingleHop(
         redirect: 'manual',
         credentials,
         origin,
-        headers: Object.fromEntries(normalized.headers),
+        headers: Object.fromEntries(
+          [...normalized.headers.entries()].filter(([k]) => !/^sec-fetch-/i.test(k)),
+        ),
       });
     } catch (error) {
       releaseHeaders();

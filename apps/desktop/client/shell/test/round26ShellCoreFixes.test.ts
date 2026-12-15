@@ -530,8 +530,12 @@ describe('Round 26 Shell Core Fixes (P1-1, P1-2, P2-1, P2-2, P2-3, P2-5)', () =>
     expect(allAgesBlocked.output).not.toContain('成人限定私密正文');
     expect(runnerSpy).not.toHaveBeenCalled();
 
-    // 2f. Dual-track project without adult readContext (or with public readContext) MUST Fail-Closed block adult chapter
-    const dualBlocked = await runAuditRescueForProject(dualTrackDir, { chapterId: 'ch-r18' });
+    // 2f. Dual-track project with public readContext MUST Fail-Closed block adult chapter
+    const dualBlocked = await runAuditRescueForProject(
+      dualTrackDir,
+      { chapterId: 'ch-r18' },
+      { readContext: { target: { chapterId: 'ch01' } } },
+    );
     expect(dualBlocked).toMatchObject({ ok: false, code: 'DUAL_TRACK_ISOLATED' });
     expect(runnerSpy).not.toHaveBeenCalled();
 

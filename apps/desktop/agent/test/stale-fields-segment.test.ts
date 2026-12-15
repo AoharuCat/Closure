@@ -56,23 +56,36 @@ describe('Story 3.4 Phase 3 — loadStaleFieldsForLeader + 状态注记注入', 
     writeFileSync(path.join(projectPath, 'project.yaml'), JSON.stringify(doc), 'utf-8');
   }
 
-  it('has stale：状态注记含 stale 字段名 + diagnose_impacts 引导 + present_result 指引', async () => {
+  it('has stale：状态注记含 stale 字段名 + inspect_world(impacts) 引导 + present_result 指引', async () => {
     writeProjectYaml(['scene_graph', 'asset_cards']);
 
     const { createWorkflowRuntime } = await import('./nativeWorkflowFixture');
-    const generate = vi.fn(async (messages: SessionMessage[], _system: string) => {
-      const note = stateNote(messages);
-      // stale 字段名进注记（按 creativeFieldKeys enum 序：asset_cards < scene_graph）。
-      expect(note?.content).toContain('asset_cards');
-      expect(note?.content).toContain('scene_graph');
-      // diagnose_impacts tool 引导。
-      expect(note?.content).toContain('diagnose_impacts');
-      // present_result 收尾指引。
-      expect(note?.content).toContain('present_result');
-      // stale 计数（2 个字段）。
-      expect(note?.content).toContain('2 个创作字段');
-      return { content: 'ok', finishReason: 'stop' };
-    });
+    let dialogueCalls = 0;
+    const generate = vi.fn(
+      async (
+        messages: SessionMessage[],
+        _system: string,
+        _tools?: unknown,
+        _signal?: unknown,
+        options?: { taskType?: string },
+      ) => {
+        if (options?.taskType === 'research-precheck') {
+          return { content: JSON.stringify({ suggestions: [] }), finishReason: 'stop' };
+        }
+        dialogueCalls += 1;
+        const note = stateNote(messages);
+        // stale 字段名进注记（按 creativeFieldKeys enum 序：asset_cards < scene_graph）。
+        expect(note?.content).toContain('asset_cards');
+        expect(note?.content).toContain('scene_graph');
+        // Wave 6 统一只读门面 inspect_world({ mode: "impacts" }) 引导（已退役 diagnose_impacts）。
+        expect(note?.content).toContain('inspect_world({ mode: "impacts" })');
+        // present_result 收尾指引。
+        expect(note?.content).toContain('present_result');
+        // stale 计数（2 个字段）。
+        expect(note?.content).toContain('2 个创作字段');
+        return { content: 'ok', finishReason: 'stop' };
+      },
+    );
 
     const runtime = createWorkflowRuntime({ generate });
     const session = runtime.createSession({ agentName: 'writer', projectPath });
@@ -83,7 +96,7 @@ describe('Story 3.4 Phase 3 — loadStaleFieldsForLeader + 状态注记注入', 
       abortSignal: new AbortController().signal,
     });
 
-    expect(generate).toHaveBeenCalledOnce();
+    expect(dialogueCalls).toBe(1);
   });
 
   it('no stale：状态注记含「均为最新」graceful 提示（mirror 结构健康度无 issue 态）', async () => {
@@ -91,12 +104,25 @@ describe('Story 3.4 Phase 3 — loadStaleFieldsForLeader + 状态注记注入', 
     writeProjectYaml([]);
 
     const { createWorkflowRuntime } = await import('./nativeWorkflowFixture');
-    const generate = vi.fn(async (messages: SessionMessage[], _system: string) => {
-      const note = stateNote(messages);
-      expect(note?.content).toContain('均为最新');
-      expect(note?.content).toContain('无待诊断改动');
-      return { content: 'ok', finishReason: 'stop' };
-    });
+    let dialogueCalls = 0;
+    const generate = vi.fn(
+      async (
+        messages: SessionMessage[],
+        _system: string,
+        _tools?: unknown,
+        _signal?: unknown,
+        options?: { taskType?: string },
+      ) => {
+        if (options?.taskType === 'research-precheck') {
+          return { content: JSON.stringify({ suggestions: [] }), finishReason: 'stop' };
+        }
+        dialogueCalls += 1;
+        const note = stateNote(messages);
+        expect(note?.content).toContain('均为最新');
+        expect(note?.content).toContain('无待诊断改动');
+        return { content: 'ok', finishReason: 'stop' };
+      },
+    );
 
     const runtime = createWorkflowRuntime({ generate });
     const session = runtime.createSession({ agentName: 'writer', projectPath });
@@ -107,7 +133,7 @@ describe('Story 3.4 Phase 3 — loadStaleFieldsForLeader + 状态注记注入', 
       abortSignal: new AbortController().signal,
     });
 
-    expect(generate).toHaveBeenCalledOnce();
+    expect(dialogueCalls).toBe(1);
   });
 
   it('degraded（project.yaml 不可读）：状态注记含「暂不可用」graceful 降级提示', async () => {
@@ -142,13 +168,26 @@ describe('Story 3.4 Phase 3 — loadStaleFieldsForLeader + 状态注记注入', 
     );
 
     const { createWorkflowRuntime } = await import('./nativeWorkflowFixture');
-    const generate = vi.fn(async (messages: SessionMessage[], _system: string) => {
-      const note = stateNote(messages);
-      expect(note?.content).toContain('均为最新');
-      // 不含「暂不可用」（非降级态）。
-      expect(note?.content).not.toContain('stale 状态暂不可用');
-      return { content: 'ok', finishReason: 'stop' };
-    });
+    let dialogueCalls = 0;
+    const generate = vi.fn(
+      async (
+        messages: SessionMessage[],
+        _system: string,
+        _tools?: unknown,
+        _signal?: unknown,
+        options?: { taskType?: string },
+      ) => {
+        if (options?.taskType === 'research-precheck') {
+          return { content: JSON.stringify({ suggestions: [] }), finishReason: 'stop' };
+        }
+        dialogueCalls += 1;
+        const note = stateNote(messages);
+        expect(note?.content).toContain('均为最新');
+        // 不含「暂不可用」（非降级态）。
+        expect(note?.content).not.toContain('stale 状态暂不可用');
+        return { content: 'ok', finishReason: 'stop' };
+      },
+    );
 
     const runtime = createWorkflowRuntime({ generate });
     const session = runtime.createSession({ agentName: 'writer', projectPath });
@@ -159,7 +198,7 @@ describe('Story 3.4 Phase 3 — loadStaleFieldsForLeader + 状态注记注入', 
       abortSignal: new AbortController().signal,
     });
 
-    expect(generate).toHaveBeenCalledOnce();
+    expect(dialogueCalls).toBe(1);
   });
 
   it('stale 非布尔值（undefined/null/0）不命中（仅 stale===true 计入）', async () => {
@@ -176,14 +215,27 @@ describe('Story 3.4 Phase 3 — loadStaleFieldsForLeader + 状态注记注入', 
     );
 
     const { createWorkflowRuntime } = await import('./nativeWorkflowFixture');
-    const generate = vi.fn(async (messages: SessionMessage[], _system: string) => {
-      const note = stateNote(messages);
-      expect(note?.content).toContain('world_setting');
-      expect(note?.content).toContain('1 个创作字段');
-      // scene_graph / emotion_curve 不进 stale 列表（非 true）。
-      expect(note?.content).not.toContain('2 个创作字段');
-      return { content: 'ok', finishReason: 'stop' };
-    });
+    let dialogueCalls = 0;
+    const generate = vi.fn(
+      async (
+        messages: SessionMessage[],
+        _system: string,
+        _tools?: unknown,
+        _signal?: unknown,
+        options?: { taskType?: string },
+      ) => {
+        if (options?.taskType === 'research-precheck') {
+          return { content: JSON.stringify({ suggestions: [] }), finishReason: 'stop' };
+        }
+        dialogueCalls += 1;
+        const note = stateNote(messages);
+        expect(note?.content).toContain('world_setting');
+        expect(note?.content).toContain('1 个创作字段');
+        // scene_graph / emotion_curve 不进 stale 列表（非 true）。
+        expect(note?.content).not.toContain('2 个创作字段');
+        return { content: 'ok', finishReason: 'stop' };
+      },
+    );
 
     const runtime = createWorkflowRuntime({ generate });
     const session = runtime.createSession({ agentName: 'writer', projectPath });
@@ -194,6 +246,6 @@ describe('Story 3.4 Phase 3 — loadStaleFieldsForLeader + 状态注记注入', 
       abortSignal: new AbortController().signal,
     });
 
-    expect(generate).toHaveBeenCalledOnce();
+    expect(dialogueCalls).toBe(1);
   });
 });

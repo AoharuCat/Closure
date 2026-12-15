@@ -166,6 +166,12 @@ export const RESEARCH_MANAGED_TOOLS_CHANNELS = {
   PROGRESS_EVENT: 'research:managed-tools-progress',
 } as const;
 
+export const RESEARCH_MINERU_RESOURCES_CHANNELS = {
+  GET_STATUS: 'research:mineru-resources-status',
+  ACTION: 'research:mineru-resources-action',
+  PROGRESS_EVENT: 'research:mineru-resources-progress',
+} as const;
+
 /**
  * Wave 9B Visual Studio / Hybrid Compiler / Dictionary FTS / Personal Codex /
  * Visual Director / Cover Studio / Publish / Export Visual invoke channels.

@@ -11,6 +11,7 @@ import * as watcher from '../main/fs/projectWatcher';
 import { assertSafePath, assertWithinProject } from '../main/ipc/pathGuard';
 import { captureAuthorizedNativeProject } from '../main/ipc/nativeProjectAuthority';
 import { nativeSourceHash } from '../main/runtime/piDurable/nativeOperationTool';
+import { DEFAULT_SINGLE_INSTANCE_LEASE_MS } from '../main/runtime/piDurable/ownerFence';
 import { withNativeReadonlySnapshot } from '../main/runtime/piDurable/nativeReadonlySnapshot';
 import { ensureDialogueHost } from '../main/runtime/piDurable/dialogueHostRegistry';
 
@@ -351,9 +352,12 @@ it('actual Host installation and explicit Main refresh keep final guards readonl
     );
   const before = lease();
   expect(before).toBeDefined();
-  tick += 60_001;
+  tick += DEFAULT_SINGLE_INSTANCE_LEASE_MS + 1;
   const atlas = await held.installAtlas({ projectId: f.projectId, capture: f.capture });
-  expect(lease()).toEqual({ ...before, lease_expires_at_ms: tick + 60_000 });
+  expect(lease()).toEqual({
+    ...before,
+    lease_expires_at_ms: tick + DEFAULT_SINGLE_INSTANCE_LEASE_MS,
+  });
   const captured = await atlas.openAuthoredRead();
   const built = buildNativeReadContext({
     selection: { version: 1, hBoundary: 'whole-book-author-plan', pov: 'author' },
@@ -401,13 +405,19 @@ it('actual Host installation and explicit Main refresh keep final guards readonl
   ).toEqual({ ok: false, reason: 'unknown-episode' });
   await captured.assertCurrent();
   const after = lease();
-  expect(after).toEqual({ ...before, lease_expires_at_ms: tick + 60_000 });
-  tick += 60_001;
+  expect(after).toEqual({
+    ...before,
+    lease_expires_at_ms: tick + DEFAULT_SINGLE_INSTANCE_LEASE_MS,
+  });
+  tick += DEFAULT_SINGLE_INSTANCE_LEASE_MS + 1;
   await expect(captured.assertCurrent()).rejects.toThrow('native-document-owner-lease-expired');
   expect(lease()).toEqual(after);
   atlas.refreshOwner();
   const refreshed = lease();
-  expect(refreshed).toEqual({ ...before, lease_expires_at_ms: tick + 60_000 });
+  expect(refreshed).toEqual({
+    ...before,
+    lease_expires_at_ms: tick + DEFAULT_SINGLE_INSTANCE_LEASE_MS,
+  });
   await captured.assertCurrent();
   expect(lease()).toEqual(refreshed);
   const command = f.command('main-save');

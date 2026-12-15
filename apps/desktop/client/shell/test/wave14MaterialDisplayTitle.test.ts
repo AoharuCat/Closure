@@ -413,10 +413,10 @@ describe('Wave 14: material_library_read & deep_inquiry_read readable titles and
     expect(readRes.metadata?.reportKind).toBe('report');
     expect(readRes.metadata?.inquiryRunId).toBe('inq-1dd00584-968');
     expect(readRes.metadata?.closureRef).toBe('closure-ref://inquiry/inq-1dd00584-968');
-    expect(readRes.output).toContain('# 深度推演结果：全量原典摸排 × 政治路线红队推演');
+    expect(readRes.output).toContain('# 深度推演结果（紧凑总览）：全量原典摸排 × 政治路线红队推演');
     expect(readRes.output).toContain(
       '[全量原典摸排 × 政治路线红队推演](closure-ref://inquiry/inq-1dd00584-968)',
     );
-    expect(readRes.output).toContain('仅用于调用后续工具');
+    expect(readRes.output).toContain('仅用于后续工具调用');
   });
 });

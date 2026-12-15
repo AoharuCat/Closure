@@ -232,8 +232,19 @@ class CriticalPathSequencer extends BaseSequencer {
 //   以及所有未来新增测试文件；走 `forks` + `./test/setup.ts` 显式关闭 persistence dbCache。
 // - `vm-fast`：实测 <2s 且 100% 兼容 vmThreads 的 fs/轻量套件，走 `vmThreads` (`512MiB`) + `./test/setup.ts`。
 // - `unit`：92 份纯内存快单测（`pnpm run test:fast`），走 `vmThreads` (`512MiB`) 且免加载 `./test/setup.ts`。
+const parsedEnvMaxWorkers = Number.parseInt(process.env.VITEST_MAX_WORKERS ?? '', 10);
+// Cap default worker concurrency on Windows to prevent V8 Commit Charge OOM
+// when running alongside turbo --concurrency=2 (overridable via VITEST_MAX_WORKERS or CLI --maxWorkers).
+const defaultMaxWorkers =
+  Number.isFinite(parsedEnvMaxWorkers) && parsedEnvMaxWorkers > 0
+    ? parsedEnvMaxWorkers
+    : process.platform === 'win32'
+      ? 4
+      : undefined;
+
 export default defineConfig({
   test: {
+    ...(defaultMaxWorkers !== undefined ? { maxWorkers: defaultMaxWorkers } : {}),
     testTimeout: 30_000,
     hookTimeout: 30_000,
     sequence: {

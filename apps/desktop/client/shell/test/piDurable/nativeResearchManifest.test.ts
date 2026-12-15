@@ -356,15 +356,9 @@ async function fixture() {
       },
     };
     const result = await host.ports.runNativeChild(input, (call) =>
-      observeNativeResearchQuery(
-        call.toolName,
-        call.args,
-        () => actualRead(call.args as Record<string, unknown>),
-        call,
-      ),
+      actualRead(call.args as Record<string, unknown>),
     );
     expect(result, JSON.stringify(result)).toMatchObject({ status: 'completed' });
-    observeNativeResearchDelivery(input, result);
     previous = { sessionId: input.childSessionId, requestId: input.requestId };
     return result;
   };

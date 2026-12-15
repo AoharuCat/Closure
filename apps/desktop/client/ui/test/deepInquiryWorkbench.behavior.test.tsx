@@ -8,7 +8,19 @@ import type {
   DeepInquiryStreamEvent,
 } from '@closure/shared-contracts';
 import { DeepCreativeView } from '../src/features/deep-creative/DeepCreativeView';
-import { deriveRunStatusLamp } from '../src/features/deep-creative/v2/DeepInquiryWorkbench';
+import { DeepCreativeRunTabs } from '../src/features/deep-creative/v2/DeepCreativeRunTabs';
+import {
+  DeepInquiryWorkbench,
+  deriveRunStatusLamp,
+} from '../src/features/deep-creative/v2/DeepInquiryWorkbench';
+import { formatInquiryErrorDisplay } from '../src/features/deep-creative/v2/inquiryStatusFormat';
+import { DeepInquiryFocusStrip } from '../src/features/agent-panel/DeepInquiryFocusStrip';
+import { buildInquiryAndSessionCapsuleTasks } from '../src/features/agent-panel/workbenchTaskRetryHelper';
+import { summarizeDeepCreativeBadgeMetrics } from '../src/shared/store/deepInquiryMultiOpenHelpers';
+import {
+  formatModelErrorShortReason,
+  formatModelTerminalError,
+} from '../src/shared/utils/modelRetryDisplay';
 import { useAppStore } from '../src/shared/store/appStore';
 import { translate } from '../src/shared/i18n/useI18n';
 import { loadYamlDocument } from '../src/shared/utils/yaml';
@@ -529,5 +541,364 @@ describe('Stage 2 DeepInquiryWorkbench v2 Behavior', () => {
     // Detail tab count badges use static tabular-nums spans instead of Web Component AnimatedMetric
     const tabCounts = document.querySelectorAll('.di-detail-tabs .di-detail-tab-count');
     expect(tabCounts.length).toBeGreaterThan(0);
+  });
+
+  it('keeps top lamp consistent when running with pendingAuthorDecisionCount > 0 while preserving awaiting-author lamp', async () => {
+    const t = (k: string, vars?: Record<string, string | number>) => translate('zh-CN', k, vars);
+
+    const runningWithPending = makeRunSummary({
+      status: 'running',
+      pendingAuthorDecisionCount: 6,
+      failedCardsCount: 0,
+      activeSistersCount: 3,
+    });
+    const runningLamp = deriveRunStatusLamp(runningWithPending, t);
+    expect(runningLamp.tier).toBe('p1');
+    expect(runningLamp.label).toBe('专家协同推进中');
+    expect(runningLamp.label).not.toContain('待你拍板');
+
+    const runningWithPendingAndError = makeRunSummary({
+      status: 'running',
+      pendingAuthorDecisionCount: 6,
+      failedCardsCount: 1,
+      activeSistersCount: 2,
+    });
+    const partialErrLamp = deriveRunStatusLamp(runningWithPendingAndError, t);
+    expect(partialErrLamp.tier).toBe('p0');
+    expect(partialErrLamp.label).toBe('推进中 · 1/3 路异常');
+    expect(partialErrLamp.label).not.toContain('待你拍板');
+
+    const awaitingLamp = deriveRunStatusLamp(
+      makeRunSummary({ status: 'awaiting-author', pendingAuthorDecisionCount: 6 }),
+      t,
+    );
+    expect(awaitingLamp.tier).toBe('p0');
+    expect(awaitingLamp.label).toBe('待你拍板');
+
+    // Rendered top header lamp and ActivityLeaseBar stay consistent for running + pending decisions
+    const detail = makeDetail(runningWithPendingAndError);
+    detail.cards[0] = {
+      ...detail.cards[0],
+      status: 'error',
+      errorReason: 'pi one-shot: cli-acp-stream-idle-timeout:post-text:90000ms',
+    };
+    (mockBridge.listRuns as ReturnType<typeof vi.fn>).mockResolvedValue({
+      ok: true,
+      runs: [runningWithPendingAndError],
+    });
+    (mockBridge.getRunDetail as ReturnType<typeof vi.fn>).mockResolvedValue(detail);
+
+    render(<DeepCreativeView onClose={vi.fn()} />);
+    const runRow = await screen.findByText('帝国盐铁税与边境兵变推演');
+    fireEvent.click(runRow.closest('button')!);
+
+    const leaseBadge = await screen.findByTestId('di-lease-health-badge');
+    const titleLamp = document.querySelector('.di-run-detail__lamp-label');
+    expect(titleLamp?.textContent).toBe('推进中 · 1/2 路异常');
+    expect(leaseBadge.textContent).toBe('推进中 · 1/2 路异常');
+    expect(titleLamp?.textContent).not.toContain('待你拍板');
+  });
+
+  it('maps cli-acp-stream-idle-timeout to friendly idle-timeout copy and exposes banner + card retry actions while excluding reframed cards', async () => {
+    const tZh = (k: string, vars?: Record<string, string | number>) => translate('zh-CN', k, vars);
+    const rawIdleErr = 'pi one-shot: cli-acp-stream-idle-timeout:post-text:90000ms';
+    const terminalZh = formatModelTerminalError(rawIdleErr, tZh);
+    const inquiryZh = formatInquiryErrorDisplay(rawIdleErr, tZh);
+    const shortZh = formatModelErrorShortReason(rawIdleErr, tZh);
+    expect(terminalZh).toContain('模型输出中途长时间无响应');
+    expect(inquiryZh).toBe(terminalZh);
+    expect(shortZh).toContain('模型输出中途长时间无响应');
+    for (const text of [terminalZh, inquiryZh, shortZh]) {
+      expect(text).not.toContain('cli-acp-stream-idle-timeout');
+      expect(text).not.toContain('90000ms');
+      expect(text).not.toContain('网络连接多次超时');
+      expect(text).not.toContain('代理设置');
+    }
+
+    const run = makeRunSummary({
+      status: 'running',
+      pendingAuthorDecisionCount: 6,
+      activeSistersCount: 1,
+      failedCardsCount: 1,
+    });
+    const detail = makeDetail(run);
+    detail.cards = [
+      {
+        cardId: 'card-idle-err',
+        runId: run.runId,
+        nodeId: 'node-fork',
+        sisterId: 'sister-01',
+        sisterPersona: '军政财政考据官',
+        question: '边军粮饷折色率与哗变临界点',
+        status: 'error',
+        errorReason: rawIdleErr,
+        updatedAtMs: 1_700_000_030_000,
+      },
+      {
+        cardId: 'card-reframed-interrupted',
+        runId: run.runId,
+        nodeId: 'node-plan',
+        sisterId: 'sister-02',
+        sisterPersona: '角色心理博弈师',
+        question: '改题前旧问题',
+        status: 'interrupted',
+        errorReason: 'reframed-by-author-ruling',
+        updatedAtMs: 1_700_000_035_000,
+      },
+      {
+        cardId: 'card-reframed-err',
+        runId: run.runId,
+        nodeId: 'node-plan',
+        sisterId: 'sister-03',
+        sisterPersona: '旧轨叙事复核官',
+        question: '改题作废异常卡',
+        status: 'error',
+        errorReason: 'reframed-by-author-ruling',
+        updatedAtMs: 1_700_000_036_000,
+      },
+    ];
+
+    let resolveBatchRetry:
+      | ((val: { ok: boolean; error?: string; run?: DeepInquiryRunSummary }) => void)
+      | null = null;
+    (mockBridge.listRuns as ReturnType<typeof vi.fn>).mockResolvedValue({ ok: true, runs: [run] });
+    (mockBridge.getRunDetail as ReturnType<typeof vi.fn>).mockResolvedValue(detail);
+    (mockBridge.controlRun as ReturnType<typeof vi.fn>)
+      .mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            resolveBatchRetry = resolve;
+          }),
+      )
+      .mockResolvedValueOnce({ ok: false, error: 'backend-busy' })
+      .mockResolvedValueOnce({ ok: true, run });
+
+    render(<DeepCreativeView onClose={vi.fn()} />);
+    const runRow = await screen.findByText('帝国盐铁税与边境兵变推演');
+    fireEvent.click(runRow.closest('button')!);
+
+    // 1) Yellow warning banner renders stream-idle-timeout copy + retry-all button
+    const banner = await screen.findByTestId('di-partial-error-banner');
+    expect(banner.textContent).toContain('模型输出中途长时间无响应');
+    expect(banner.textContent).not.toContain('cli-acp-stream-idle-timeout');
+    expect(banner.textContent).not.toContain('网络连接多次超时');
+
+    const retryAllBtn = screen.getByTestId('di-retry-error-cards-btn') as HTMLButtonElement;
+    expect(retryAllBtn.textContent).toContain('重试异常专家');
+    fireEvent.click(retryAllBtn);
+    // In-flight anti-double-click: button disabled and clicking again does not dispatch twice
+    expect(retryAllBtn.disabled).toBe(true);
+    expect(retryAllBtn.textContent).toContain('重试中');
+    fireEvent.click(retryAllBtn);
+    expect(mockBridge.controlRun).toHaveBeenCalledTimes(1);
+    expect(mockBridge.controlRun).toHaveBeenCalledWith({
+      projectPath: PROJECT_PATH,
+      runId: run.runId,
+      action: 'retry-card',
+    });
+
+    resolveBatchRetry?.({ ok: true, run });
+    await waitFor(() => {
+      expect(retryAllBtn.disabled).toBe(false);
+    });
+
+    // Second batch retry returns error -> surfaces clear inline error without swallowing
+    fireEvent.click(retryAllBtn);
+    const batchErr = await screen.findByTestId('di-retry-error-cards-error');
+    expect(batchErr.textContent).toContain('重试异常专家失败');
+
+    // 2) Jump to failed error card -> renders "重试本卡片" and calls controlRun with cardId
+    fireEvent.click(screen.getByTestId('di-jump-first-error-card'));
+    const cardErrorBox = await screen.findByTestId('di-card-error-box');
+    expect(cardErrorBox.textContent).toContain('模型输出中途长时间无响应');
+    expect(cardErrorBox.textContent).not.toContain('cli-acp-stream-idle-timeout');
+
+    const retryCardBtn = screen.getByTestId('di-retry-card-btn');
+    expect(retryCardBtn.textContent).toContain('重试本卡片');
+    fireEvent.click(retryCardBtn);
+    await waitFor(() => {
+      expect(mockBridge.controlRun).toHaveBeenCalledWith({
+        projectPath: PROJECT_PATH,
+        runId: run.runId,
+        action: 'retry-card',
+        cardId: 'card-idle-err',
+      });
+    });
+
+    // 3) Reframed interrupted card renders friendly reframedCardNotice, no retry button, and no duplicate bare "已中断" empty hint
+    fireEvent.click(screen.getByRole('tab', { name: '角色心理博弈师' }));
+    const interruptedNotice = await screen.findByTestId('di-card-interrupted-notice');
+    expect(interruptedNotice.textContent).toContain('该卡片因作者调整推演问题已作废，无需重试。');
+    expect(interruptedNotice.textContent).not.toContain('reframed-by-author-ruling');
+    expect(screen.queryByTestId('di-retry-card-btn')).toBeNull();
+    expect(
+      document.querySelector('[data-sister-card-id="card-reframed-interrupted"] .di-empty-hint'),
+    ).toBeNull();
+
+    // 4) Reframed error card also excludes retry button and never leaks English slug
+    fireEvent.click(screen.getByRole('tab', { name: '旧轨叙事复核官' }));
+    const reframedBox = await screen.findByTestId('di-card-error-box');
+    expect(reframedBox.textContent).not.toContain('reframed-by-author-ruling');
+    expect(screen.queryByTestId('di-retry-card-btn')).toBeNull();
+  });
+
+  it('keeps DeepCreativeRunTabs, DeepInquiryFocusStrip, and task capsule consistent with running status when pendingAuthorDecisionCount > 0', () => {
+    const tZh = (k: string, vars?: Record<string, string | number>) => translate('zh-CN', k, vars);
+    const runningClean = makeRunSummary({
+      runId: 'run-clean',
+      title: '推进无异常',
+      status: 'running',
+      pendingAuthorDecisionCount: 6,
+      failedCardsCount: 0,
+    });
+    const runningWithErr = makeRunSummary({
+      runId: 'run-err',
+      title: '推进带异常',
+      status: 'running',
+      pendingAuthorDecisionCount: 6,
+      failedCardsCount: 1,
+    });
+    const awaitingRun = makeRunSummary({
+      runId: 'run-await',
+      title: '挂起待拍板',
+      status: 'awaiting-author',
+      pendingAuthorDecisionCount: 2,
+      failedCardsCount: 0,
+    });
+
+    // 1) DeepCreativeRunTabs: running+pending never flips to yellow warning; running+failed shows error
+    useAppStore.setState({
+      diWorkbenchMode: 'inquiry',
+      diRuns: [runningClean, runningWithErr, awaitingRun],
+      diOpenRunIds: ['run-clean', 'run-err', 'run-await'],
+      diCurrentRunId: 'run-err',
+    });
+    const tabsRender = render(<DeepCreativeRunTabs />);
+    expect(screen.getByTestId('di-open-tab-run-run-clean').getAttribute('data-status')).toBe(
+      'running',
+    );
+    expect(screen.getByTestId('di-open-tab-run-run-err').getAttribute('data-status')).toBe('error');
+    expect(screen.getByTestId('di-open-tab-run-run-await').getAttribute('data-status')).toBe(
+      'warning',
+    );
+    tabsRender.unmount();
+
+    // 2) DeepInquiryFocusStrip: running with pendingAuthorDecisionCount > 0 stays running, not awaiting
+    useAppStore.setState({ diRuns: [runningWithErr] });
+    const stripRender = render(<DeepInquiryFocusStrip />);
+    expect(screen.getByTestId('agent-di-focus-strip').getAttribute('data-focus-state')).toBe(
+      'running',
+    );
+    expect(screen.getByTestId('agent-di-focus-top-badge').textContent).not.toContain('拍板');
+    stripRender.unmount();
+
+    // 3) Workbench task capsule helper places running+pending in running group (with partial error), only awaiting-author in waiting
+    const capsule = buildInquiryAndSessionCapsuleTasks({
+      diRuns: [runningWithErr, awaitingRun],
+      diCurrentRunId: null,
+      diCurrentDetail: null,
+      diReadingSessions: [],
+      sessions: [],
+      sessionBadges: [],
+      sessionId: null,
+      projectPath: PROJECT_PATH,
+      running: false,
+      modelRetryBySession: undefined,
+      diRequestOpenWorkbench: vi.fn(),
+      switchAgentSession: vi.fn(),
+      t: tZh,
+    });
+    const runningRow = capsule.rows.find((r) => r.key === 'di-run:run-err');
+    const waitingRow = capsule.rows.find((r) => r.key === 'di-wait:run-await');
+    expect(runningRow?.group).toBe('running');
+    expect(runningRow?.tone).toBe('err');
+    expect(capsule.hasPartialError).toBe(true);
+    expect(waitingRow?.group).toBe('waiting');
+
+    // 4) Top Deep Creative tab badge metrics only count awaiting-author runs as awaiting/pendingMessages
+    const pausedWithPending = makeRunSummary({
+      runId: 'run-paused-pending',
+      status: 'paused',
+      pendingAuthorDecisionCount: 6,
+      failedCardsCount: 1,
+    });
+    const badgeMetricsNoAwait = summarizeDeepCreativeBadgeMetrics([
+      runningWithErr,
+      pausedWithPending,
+    ]);
+    expect(badgeMetricsNoAwait.awaitingCount).toBe(0);
+    expect(badgeMetricsNoAwait.pendingMessages).toBe(0);
+    expect(badgeMetricsNoAwait.failedCount).toBe(2);
+
+    const badgeMetricsWithAwait = summarizeDeepCreativeBadgeMetrics([
+      runningWithErr,
+      pausedWithPending,
+      awaitingRun,
+    ]);
+    expect(badgeMetricsWithAwait.awaitingCount).toBe(1);
+    expect(badgeMetricsWithAwait.pendingMessages).toBe(2);
+  });
+
+  it('keeps partial error retry banner visible in paused/awaiting-author/completed runs and localizes retry-card backend error codes', async () => {
+    const tZh = (k: string, vars?: Record<string, string | number>) => translate('zh-CN', k, vars);
+    const tEn = (k: string, vars?: Record<string, string | number>) => translate('en-US', k, vars);
+
+    const codeExpectations: ReadonlyArray<[string, string]> = [
+      ['no-retryable-error-cards', '没有需要重试'],
+      ['card-not-retryable:completed', '已完成并封存'],
+      ['card-not-retryable:discarded', '作废'],
+      ['card-not-retryable:cancelled-node', '分支已取消'],
+      ['card-not-retryable:running', '暂不支持重试'],
+      ['card-not-found:card-99', '未找到对应的专家卡片'],
+    ];
+    for (const [rawCode, expectedZh] of codeExpectations) {
+      const zh = formatInquiryErrorDisplay(rawCode, tZh);
+      const en = formatInquiryErrorDisplay(rawCode, tEn);
+      expect(zh).toContain(expectedZh);
+      expect(zh).not.toContain(rawCode);
+      expect(en).not.toContain(rawCode);
+    }
+
+    // Verify paused run with an error card still surfaces the yellow warning banner and retry CTA
+    const pausedRun = makeRunSummary({
+      runId: 'inq-paused-err',
+      status: 'paused',
+      failedCardsCount: 1,
+      activeSistersCount: 0,
+    });
+    const pausedDetail = makeDetail(pausedRun);
+    pausedDetail.cards[0] = {
+      ...pausedDetail.cards[0],
+      status: 'error',
+      errorReason: 'pi one-shot: cli-acp-stream-idle-timeout:post-text:90000ms',
+    };
+    (mockBridge.listRuns as ReturnType<typeof vi.fn>).mockResolvedValue({
+      ok: true,
+      runs: [pausedRun],
+    });
+    (mockBridge.getRunDetail as ReturnType<typeof vi.fn>).mockResolvedValue(pausedDetail);
+    (mockBridge.controlRun as ReturnType<typeof vi.fn>).mockResolvedValueOnce({
+      ok: false,
+      error: 'no-retryable-error-cards',
+      run: pausedRun,
+    });
+
+    useAppStore.setState({
+      diWorkbenchMode: 'inquiry',
+      diRuns: [pausedRun],
+      diCurrentRunId: pausedRun.runId,
+      diCurrentDetail: pausedDetail,
+    });
+
+    render(<DeepInquiryWorkbench />);
+    const banner = await screen.findByTestId('di-partial-error-banner');
+    expect(banner.textContent).toContain('模型输出中途长时间无响应');
+    const retryBtn = screen.getByTestId('di-retry-error-cards-btn');
+    expect(screen.getByTestId('di-jump-first-error-card')).toBeTruthy();
+
+    fireEvent.click(retryBtn);
+    const errEl = await screen.findByTestId('di-retry-error-cards-error');
+    expect(errEl.textContent).toContain('没有需要重试');
+    expect(errEl.textContent).not.toContain('no-retryable-error-cards');
   });
 });

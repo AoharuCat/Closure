@@ -1,5 +1,5 @@
 import { m } from 'motion/react';
-import type { HTMLAttributes, ReactElement, ReactNode } from 'react';
+import { useState, type HTMLAttributes, type ReactElement, type ReactNode } from 'react';
 import {
   Button,
   FluentIcon,
@@ -10,7 +10,7 @@ import {
   type ButtonProps,
   type MessageBarProps,
 } from '../fluent';
-import { SPRING_SNAPPY, useReducedMotion } from '../motion';
+import { SPRING_SNAPPY, useMotionFeaturesReady, useReducedMotion } from '../motion';
 import { useAppStore } from '../../store/appStore';
 import { useI18n } from '../../i18n/useI18n';
 import './feedback.css';
@@ -76,6 +76,8 @@ export function AlertBanner({
   ...rest
 }: AlertBannerProps) {
   const reduced = useReducedMotion();
+  const motionReady = useMotionFeaturesReady();
+  const [animateOnMount] = useState(motionReady);
   const storeLocale = useAppStore((s) => s.resolvedLocale ?? 'zh-CN');
   const { t } = useI18n(locale ?? storeLocale);
 
@@ -142,7 +144,7 @@ export function AlertBanner({
     </MessageBar>
   );
 
-  if (!animated || reduced) {
+  if (!animated || reduced || !animateOnMount) {
     return banner;
   }
 

@@ -38,7 +38,8 @@ const h = vi.hoisted(() => ({
 }));
 vi.mock('../src/shared/store/appStore', () => ({
   useAppStore: Object.assign(
-    (select: any) => select({ currentProject: h.project, resolvedLocale: 'en-US' }),
+    (select: any) =>
+      select({ currentProject: h.project, resolvedLocale: 'en-US', novelChapters: [] }),
     {
       getState: () => ({
         resolvedLocale: 'en-US',
@@ -124,8 +125,12 @@ vi.mock('../../shell/main/db/assetRepository', () => ({
 vi.mock('../../shell/main/fs/projectWriteLock', () => ({
   withProjectLock: async (_: string, callback: () => Promise<unknown>) => callback(),
   assertProjectRestoreAdmissionOpen: () => {},
+  registerShadowWorkspaceLockResolver: () => {},
 }));
-vi.mock('../../shell/main/ipc/toolNotify', () => ({ notifyUI: () => {} }));
+vi.mock('../../shell/main/ipc/toolNotify', () => ({
+  notifyUI: () => {},
+  registerShadowWorkspaceNotifyChecker: () => {},
+}));
 vi.mock('../../shell/main/fs/sourceObserver', () => ({ reportProjectDocumentSaved: () => {} }));
 vi.mock('../../shell/main/sync', () => ({
   saveProject: () => {
@@ -330,7 +335,9 @@ describe('actual native capacity and deferred Studio persistence', () => {
       const editor = render(<ImageStudioEditor />);
       await waitFor(() => expect(opened?.ok).toBe(true));
       expect(editor.container.querySelector('iframe')).toBeNull();
-      expect((editor.getByText('imageStudio.import') as HTMLButtonElement).disabled).toBe(true);
+      expect(
+        (editor.getByRole('button', { name: 'imageStudio.import' }) as HTMLButtonElement).disabled,
+      ).toBe(true);
       h.failWrites = outcome === 'failure';
       fireEvent.click(editor.getByText('imageStudio.retryDraft'));
       await waitFor(() => expect(retryResult).toBeDefined());
@@ -349,10 +356,15 @@ describe('actual native capacity and deferred Studio persistence', () => {
       const currentBinding = author.view.binding;
       const authorBytes = readFileSync(workbenchFile(), 'utf8');
       await act(async () => opening.resolve());
-      expect((editor.getByText('imageStudio.import') as HTMLButtonElement).disabled).toBe(true);
+      expect(
+        (editor.getByRole('button', { name: 'imageStudio.import' }) as HTMLButtonElement).disabled,
+      ).toBe(true);
       await act(async () => settlement.resolve());
       await waitFor(() =>
-        expect((editor.getByText('imageStudio.import') as HTMLButtonElement).disabled).toBe(false),
+        expect(
+          (editor.getByRole('button', { name: 'imageStudio.import' }) as HTMLButtonElement)
+            .disabled,
+        ).toBe(false),
       );
       const remaining = readRetainedStudioDraftsForProject(h.root);
       if (outcome === 'success') expect(remaining).toEqual([]);

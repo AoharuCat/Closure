@@ -436,7 +436,7 @@ const TOOL_ERROR_SLUG_RULES: ReadonlyArray<readonly [RegExp, string, string]> = 
     '当前文档在写作过程中发生了同步变化，请确认最新正文已保存后重试或继续。',
   ],
   [
-    /\bnative-(?:chapter-)?source-[a-z0-9-]+\b/i,
+    /\bnative-(?:chapter-)?source-(?!occurrence-unsettled\b)[a-z0-9-]+\b/i,
     'agent.errorNativeSource',
     '章节来源暂时无法核对。本步骤不能继续，请检查章节、设定和待处理的写入结果。',
   ],

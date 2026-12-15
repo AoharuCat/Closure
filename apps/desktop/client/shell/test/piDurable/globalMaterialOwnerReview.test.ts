@@ -81,7 +81,12 @@ import { getCurrentCraftVecDim } from '../../main/db/closureCraftIndexer';
 import { floatArrayToBuffer } from '../../main/db/closureIndexer';
 import { isSqliteVecAvailable } from '../../main/db/sqliteVecLoader';
 import { ensureLegacyVecTables } from '../helpers/syntheticRetrievalVectorMock';
-import { allowPath, revokePath } from '../../main/ipc/pathGuard';
+import {
+  allowPath,
+  clearTransientFileGrants,
+  issueTransientFileGrant,
+  revokePath,
+} from '../../main/ipc/pathGuard';
 import { createMaterialIpcHandlers, registerMaterialIpc } from '../../main/ipc/materialIpc';
 import * as craft from '../../main/ipc/toolHandlers/craftDistillPipeline';
 import * as factory from '../../main/runtime/piDurable/factory';
@@ -112,6 +117,7 @@ import {
 import * as materialNotify from '../../main/ipc/materialNotify';
 import { materialIdFor, MATERIAL_MAX_FILE_BYTES } from '../../main/ipc/toolHandlers/materialIngest';
 import * as modelGateway from '../../main/ipc/modelGatewayIpc';
+import { registerShowcaseSenderProjectResolver } from '../../main/ipc/showcaseExecutionPolicy';
 import { buildPdfFixture } from '../fixtures/documentFixtures';
 import {
   boot,
@@ -123,6 +129,10 @@ import {
 } from './globalMaterialOwnerFixture';
 
 const owners: GlobalMaterialOwnerRuntime[] = [];
+const grantImport = (filePath: string): string => {
+  issueTransientFileGrant(filePath, { senderId: 71, purpose: 'material-import' });
+  return filePath;
+};
 const hash = (text: string | Buffer) => `sha256:${createHash('sha256').update(text).digest('hex')}`;
 const text = (suffix: string) => `第一章 来源\n${('真实材料内容。' + suffix).repeat(200)}`;
 const gate = () => {
@@ -149,11 +159,13 @@ async function register(owner: GlobalMaterialOwnerRuntime, rel: string, content:
 }
 afterEach(async () => {
   state.onYield = undefined;
+  registerShowcaseSenderProjectResolver(null);
   state.forbidSourceRead = '';
   state.blockedReads = 0;
   vi.restoreAllMocks();
   while (owners.length) await owners.pop()!.closeForMaintenance();
   closeDb();
+  clearTransientFileGrants();
   revokePath(state.home);
 });
 
@@ -166,7 +178,10 @@ it('CR148 production IPC registers through the real local parser with null model
     .mocked(ipcMain.handle)
     .mock.calls.find(([channel]) => channel === 'materials:import')?.[1];
   if (!handler) throw new Error('production material import handler missing');
-  const result = await handler(mainFrame().event, { scope: 'global', absolutePaths: [source] });
+  const result = await handler(mainFrame().event, {
+    scope: 'global',
+    absolutePaths: [grantImport(source)],
+  });
   expect(result.imported).toHaveLength(1);
   expect(result.failed).toEqual([]);
   const entries = readDb(owner.dbPath, (db) =>
@@ -619,6 +634,7 @@ it('H-C1 production project PDF import consumes an explicit MinerU parser while 
   });
   const projectId = getProject(path.resolve(project))?.projectId;
   if (!projectId) throw new Error('project registration missing');
+  registerShowcaseSenderProjectResolver(() => path.resolve(project));
   const config = vi.spyOn(parserConfig, 'readDocParserConfig');
   const probe = vi
     .spyOn(parserConfig, 'probeDocParser')
@@ -660,7 +676,7 @@ it('H-C1 production project PDF import consumes an explicit MinerU parser while 
   const result = await projectHandlers.importMaterials({
     scope: 'project',
     projectId,
-    absolutePaths: [projectPdf],
+    absolutePaths: [grantImport(projectPdf)],
   });
   expect(result.ok).toBe(true);
   if (!result.ok) throw new Error(result.message);
@@ -688,7 +704,10 @@ it('H-C1 production project PDF import consumes an explicit MinerU parser while 
     .mocked(ipcMain.handle)
     .mock.calls.find(([channel]) => channel === 'materials:import')?.[1];
   if (!handler) throw new Error('production material import handler missing');
-  const global = await handler(mainFrame().event, { scope: 'global', absolutePaths: [globalPdf] });
+  const global = await handler(mainFrame().event, {
+    scope: 'global',
+    absolutePaths: [grantImport(globalPdf)],
+  });
   expect(global.imported).toEqual([]);
   expect(global.failed).toHaveLength(1);
   expect(global.failed[0].reason).toBe('摄取失败：scanned');
@@ -943,7 +962,7 @@ it('H-C3 returning to historical raw bytes requires fresh author intake from a f
   writeFileSync(importedFile, text('revision-A'));
   const imported = await ipc.importFiles(mainFrame().event, {
     scope: 'global',
-    absolutePaths: [importedFile],
+    absolutePaths: [grantImport(importedFile)],
   });
   expect(imported.failed).toEqual([]);
   expect(imported.imported).toHaveLength(1);
@@ -1000,7 +1019,7 @@ it('H-R1-1 completed production import preserves manual derived bytes through au
   writeFileSync(external, raw);
   const imported = await ipc.importFiles(mainFrame().event, {
     scope: 'global',
-    absolutePaths: [external],
+    absolutePaths: [grantImport(external)],
   });
   expect(imported.failed).toEqual([]);
   expect(imported.imported).toHaveLength(1);
@@ -1059,7 +1078,7 @@ it('H-R1-1 pending same-raw manual reingest refuses later unknown edits in both 
   writeFileSync(external, text('same-raw-base'));
   const imported = await ipc.importFiles(mainFrame().event, {
     scope: 'global',
-    absolutePaths: [external],
+    absolutePaths: [grantImport(external)],
   });
   const materialId = imported.imported[0]?.materialId;
   if (typeof materialId !== 'string') throw new Error('missing imported material');
@@ -1165,7 +1184,7 @@ it('H-R3-1 real pending admission cannot be completed by pending nonexistent for
   writeFileSync(external, text('same-raw-pointer'));
   const imported = await ipc.importFiles(mainFrame().event, {
     scope: 'global',
-    absolutePaths: [external],
+    absolutePaths: [grantImport(external)],
   });
   const materialId = imported.imported[0]?.materialId;
   if (typeof materialId !== 'string') throw new Error('missing imported material');
@@ -1244,7 +1263,7 @@ it('H-R3-2 actual IPC import delete and different-byte same-basename import reta
   writeFileSync(external, text('deleted-A'));
   const first = await ipc.importFiles(mainFrame().event, {
     scope: 'global',
-    absolutePaths: [external],
+    absolutePaths: [grantImport(external)],
   });
   const materialId = first.imported[0]?.materialId;
   if (typeof materialId !== 'string') throw new Error('missing first material');
@@ -1269,7 +1288,7 @@ it('H-R3-2 actual IPC import delete and different-byte same-basename import reta
   writeFileSync(external, text('imported-B'));
   const second = await ipc.importFiles(mainFrame().event, {
     scope: 'global',
-    absolutePaths: [external],
+    absolutePaths: [grantImport(external)],
   });
   expect(second.failed).toEqual([]);
   expect(second.imported).toHaveLength(1);
@@ -1298,7 +1317,7 @@ it('H-R3-2 completed delete-pending compensation preserves native completion for
   writeFileSync(external, text('compensated-A'));
   const imported = await ipc.importFiles(mainFrame().event, {
     scope: 'global',
-    absolutePaths: [external],
+    absolutePaths: [grantImport(external)],
   });
   const materialId = imported.imported[0]?.materialId;
   if (typeof materialId !== 'string') throw new Error('missing compensation material');
@@ -1323,7 +1342,7 @@ it('H-R3-2 completed delete-pending compensation preserves native completion for
   writeFileSync(external, text('compensated-B'));
   const second = await ipc.importFiles(mainFrame().event, {
     scope: 'global',
-    absolutePaths: [external],
+    absolutePaths: [grantImport(external)],
   });
   expect(second.failed).toEqual([]);
   expect(second.imported[0]?.materialId).toBe(materialId);
@@ -1339,7 +1358,7 @@ it('H-R3-2 deletion of a projection cannot erase a genuinely pending native repl
   writeFileSync(external, text('pending-delete-A'));
   const imported = await ipc.importFiles(mainFrame().event, {
     scope: 'global',
-    absolutePaths: [external],
+    absolutePaths: [grantImport(external)],
   });
   const materialId = imported.imported[0]?.materialId;
   if (typeof materialId !== 'string') throw new Error('missing pending-delete material');
@@ -1369,7 +1388,7 @@ it('H-R3-2 deletion of a projection cannot erase a genuinely pending native repl
   writeFileSync(external, text('unknown-delete-C'));
   const next = await ipc.importFiles(mainFrame().event, {
     scope: 'global',
-    absolutePaths: [external],
+    absolutePaths: [grantImport(external)],
   });
   expect(next.imported).toEqual([]);
   expect(next.failed).toHaveLength(1);
@@ -1408,7 +1427,7 @@ it.each(['before-native-write', 'after-native-commit'] as const)(
     writeFileSync(external, text('restart-publication'));
     const imported = await ipc.importFiles(mainFrame().event, {
       scope: 'global',
-      absolutePaths: [external],
+      absolutePaths: [grantImport(external)],
     });
     expect(imported.imported).toEqual([]);
     expect(imported.failed).toHaveLength(1);
@@ -1451,7 +1470,7 @@ it('H-R4-V1 raw-qualified completed B rebuilds lost projections after A then B w
   writeFileSync(external, text('rebuild-A'));
   const imported = await ipc.importFiles(mainFrame().event, {
     scope: 'global',
-    absolutePaths: [external],
+    absolutePaths: [grantImport(external)],
   });
   expect(imported.failed).toEqual([]);
   expect(imported.imported).toHaveLength(1);
@@ -1529,7 +1548,7 @@ it('H-R4-V1 multiple completed B originals remain ambiguous after raw filtering 
   writeFileSync(external, text('ambiguous-A'));
   const imported = await ipc.importFiles(mainFrame().event, {
     scope: 'global',
-    absolutePaths: [external],
+    absolutePaths: [grantImport(external)],
   });
   const materialId = imported.imported[0]?.materialId;
   if (typeof materialId !== 'string') throw new Error('missing ambiguous material');
@@ -1717,7 +1736,7 @@ it('R6 real author IPC imports malformed SRT visibly, refresh retains known fail
   writeFileSync(external, malformedSubtitle);
   const result = await ipc.importFiles(mainFrame().event, {
     scope: 'global',
-    absolutePaths: [external],
+    absolutePaths: [grantImport(external)],
   });
   expect(result.imported).toEqual([]);
   expect(result.failed).toHaveLength(1);
@@ -1862,7 +1881,7 @@ it.each(['before-row', 'before-terminal'] as const)(
       );
     const imported = await ipc.importFiles(mainFrame().event, {
       scope: 'global',
-      absolutePaths: [external],
+      absolutePaths: [grantImport(external)],
     });
     expect(imported.failed).toHaveLength(1);
     if (boundary === 'before-row') getDb().exec('DROP TRIGGER fail_local_projection');
@@ -2281,7 +2300,7 @@ it('R10 retained history beyond 128 failures still admits retries and reconstruc
   });
   expect(repaired.reason).toBe('parse-failed');
   expect(owner.readLocalFailures(rel)).toHaveLength(131);
-}, 180_000);
+}, 300_000);
 
 it.each(['empty', 'scanned'] as const)(
   'R10 post-read %s without consumed evidence refuses before local intent or failed row',

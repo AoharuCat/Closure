@@ -91,10 +91,10 @@ describe('causal mirror: empty graph', () => {
     expect(wb.edges).toEqual([]);
   });
 
-  it('nodes without lines → rows/cards empty, tracks still derive from episode data', () => {
+  it('nodes without lines → routes to __unassigned__ fallback lane, tracks still derive from episode data', () => {
     const wb = derive(parseGraph({ nodes: [node('s1', ['l1'], 3)] }));
-    expect(wb.rows).toEqual([]);
-    expect([...wb.causalSlots.values()]).toHaveLength(0);
+    expect(wb.rows).toEqual([{ lineId: '__unassigned__', name: '' }]);
+    expect([...wb.causalSlots.values()]).toHaveLength(1);
     // 列头只列真实 episode（章 3）；轨道稠密覆盖 gap（0..2 诚实空）。
     expect(wb.cols.map((c) => c.index)).toEqual([3]);
     expect(wb.chapterTrackCount).toBe(4);
@@ -263,7 +263,7 @@ describe('causal mirror: dangling tolerance', () => {
     expect(wb.causalSlots.get('l1|1')).toHaveLength(1);
   });
 
-  it('never throws when every lineTag is dangling; chapterless scenes only hit pending', () => {
+  it('never throws when every lineTag is dangling; routes to __unassigned__ fallback lane instead of dropping', () => {
     const g = parseGraph({
       nodes: [
         {
@@ -278,11 +278,12 @@ describe('causal mirror: dangling tolerance', () => {
     });
     const wb = deriveWorkbenchLayout(g, poolFor(g));
     expect(() => wb).not.toThrow();
-    expect([...wb.causalSlots.values()]).toHaveLength(0);
-    expect([...wb.pendingByLine.values()]).toHaveLength(0); // 无合法线 → 待编排也无归属行
+    expect(wb.rows).toEqual([{ lineId: '__unassigned__', name: '' }]);
+    expect([...wb.causalSlots.values()]).toHaveLength(1);
+    expect([...wb.pendingByLine.values()]).toHaveLength(0);
   });
 
-  it('skips edges whose endpoint node is missing or has no resolvable card', () => {
+  it('skips edges whose endpoint node is missing while keeping edges to __unassigned__ fallback lane', () => {
     const g = parseGraph({
       nodes: [node('s1', ['l1'], 1), node('s_orphan', [], 2)],
       edges: [
@@ -293,7 +294,7 @@ describe('causal mirror: dangling tolerance', () => {
       lines: [line('l1', '主线')],
     });
     const wb = derive(g);
-    expect(wb.edges.map((e) => e.edgeId)).toEqual(['e_ok']);
+    expect(wb.edges.map((e) => e.edgeId)).toEqual(['e_orphan', 'e_ok']);
   });
 
   it('preserves CAUSAL/SUSPENSE types on resolved edges', () => {

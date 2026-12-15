@@ -127,49 +127,6 @@ export function AgentAttentionRail({
 
   const items: AttentionSlotItem[] = [];
 
-  if (enhancedStatus === 'error' && !dismissedReadError) {
-    items.push({
-      id: 'enhanced-read-error',
-      node: (
-        <EnhancedRuntimeErrorBanner
-          onRetry={onRetryEnhanced}
-          onDismiss={() => setDismissedReadError(true)}
-          locale={resolvedLocale}
-        />
-      ),
-    });
-  }
-
-  for (const entry of inlineEnhancedGoals) {
-    const state = deriveEnhancedGoalState(entry.goal, entry.busy);
-    const identity = getEnhancedGoalIdentity(entry.goal);
-    items.push({
-      id: `enhanced:${identity}`,
-      node: (
-        <EnhancedGoalStatusStrip
-          entry={entry}
-          locale={resolvedLocale}
-          onDismiss={
-            !state.isRunning ? () => dismissEnhancedGoalId(projectPath, identity) : undefined
-          }
-        />
-      ),
-    });
-  }
-
-  if (visibleIncidentCount > 0) {
-    items.push({
-      id: 'runtime-incidents',
-      node: (
-        <RuntimeIncidentCard
-          maxVisible={expanded ? undefined : 1}
-          onResumeChapterChain={onResumeChapterChain}
-          onRetryManual={onRetryIncidentManual}
-        />
-      ),
-    });
-  }
-
   if (hasSessionTailError) {
     items.push({
       id: 'session-tail-error',
@@ -232,6 +189,49 @@ export function AgentAttentionRail({
             {error ? renderAgentErrorMessage(error, t) : t('agent.turnResume.interruptedNotice')}
           </span>
         </AlertBanner>
+      ),
+    });
+  }
+
+  if (enhancedStatus === 'error' && !dismissedReadError) {
+    items.push({
+      id: 'enhanced-read-error',
+      node: (
+        <EnhancedRuntimeErrorBanner
+          onRetry={onRetryEnhanced}
+          onDismiss={() => setDismissedReadError(true)}
+          locale={resolvedLocale}
+        />
+      ),
+    });
+  }
+
+  for (const entry of inlineEnhancedGoals) {
+    const state = deriveEnhancedGoalState(entry.goal, entry.busy);
+    const identity = getEnhancedGoalIdentity(entry.goal);
+    items.push({
+      id: `enhanced:${identity}`,
+      node: (
+        <EnhancedGoalStatusStrip
+          entry={entry}
+          locale={resolvedLocale}
+          onDismiss={
+            !state.isRunning ? () => dismissEnhancedGoalId(projectPath, identity) : undefined
+          }
+        />
+      ),
+    });
+  }
+
+  if (visibleIncidentCount > 0) {
+    items.push({
+      id: 'runtime-incidents',
+      node: (
+        <RuntimeIncidentCard
+          maxVisible={expanded ? undefined : 1}
+          onResumeChapterChain={onResumeChapterChain}
+          onRetryManual={onRetryIncidentManual}
+        />
       ),
     });
   }

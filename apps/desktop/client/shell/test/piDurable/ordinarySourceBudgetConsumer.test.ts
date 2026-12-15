@@ -129,6 +129,7 @@ import {
 } from '../../main/runtime/piDurable/dialogueHost';
 import { createGatewayModels } from '../../main/runtime/piDurable/modelsGateway';
 import { nativeSourceHash } from '../../main/runtime/piDurable/nativeOperationTool';
+import { resolveTurnControlsToolManifest } from '../../main/runtime/piDurable/piBlobStore';
 import type { DiscussionClaimOrigin } from '../../main/runtime/piDurable/workbenchDiscussionPlans';
 import { WORKBENCH_DISCUSSION_READ_TOOLS } from '../../../../../../packages/shared-contracts/src/contracts/workbench-discussion';
 
@@ -321,8 +322,8 @@ it.each(scenarios)(
               toolCalls: [
                 {
                   id: `read-${memberCalls}`,
-                  name: 'chapter_read',
-                  arguments: JSON.stringify({ chapterId: 'owned' }),
+                  name: 'read_chapters',
+                  arguments: JSON.stringify({ mode: 'full_text', chapterId: 'owned' }),
                 },
               ],
             };
@@ -333,7 +334,23 @@ it.each(scenarios)(
         }
         rootCalls++;
         rootStep++;
-        if (rootStep === 1)
+        if (phase === 1 && rootStep === 1)
+          return {
+            ...response('Discover discussion planning tools.'),
+            finishReason: 'tool_use',
+            toolCalls: [
+              {
+                id: 'discover-discussion',
+                name: 'discover_tools',
+                arguments: JSON.stringify({
+                  toolIds: ['workbench_plan_discussion', 'dispatch_council_member'],
+                }),
+              },
+            ],
+          };
+        const planStep = phase === 1 ? 2 : 1;
+        const dispatchStep = phase === 1 ? 3 : 2;
+        if (rootStep === planStep)
           return {
             ...response('Freeze the requested member plan.'),
             finishReason: 'tool_use',
@@ -356,7 +373,7 @@ it.each(scenarios)(
         const plan =
           result && (JSON.parse(result.content as string) as WorkbenchDiscussionPlan | undefined);
         if (
-          rootStep === 2 &&
+          rootStep === dispatchStep &&
           plan?.ref.id === request.id &&
           ['interpreted-current-author-request', 'author-candidate'].includes(plan.admission)
         )
@@ -423,14 +440,17 @@ it.each(scenarios)(
                     ...input,
                     ...(scenario === 'legacy-history'
                       ? {
-                          tools: input.tools.filter((tool) => tool.id === 'chapter_read'),
+                          tools: input.tools.filter(
+                            (tool) => tool.id === 'read_chapters' || tool.id === 'chapter_read',
+                          ),
                           toolCandidates: input.toolCandidates?.filter(
-                            (tool) => tool.id === 'chapter_read',
+                            (tool) => tool.id === 'read_chapters' || tool.id === 'chapter_read',
                           ),
                           resolveTools: input.resolveTools
                             ? async () =>
                                 (await input.resolveTools!()).filter(
-                                  (tool) => tool.id === 'chapter_read',
+                                  (tool) =>
+                                    tool.id === 'read_chapters' || tool.id === 'chapter_read',
                                 )
                             : undefined,
                         }
@@ -468,7 +488,9 @@ it.each(scenarios)(
                 ) =>
                   route.ports.createNativeDiscussionPlan!({
                     ...input,
-                    tools: input.tools.filter((tool) => tool.id === 'chapter_read'),
+                    tools: input.tools.filter(
+                      (tool) => tool.id === 'read_chapters' || tool.id === 'chapter_read',
+                    ),
                   })
               : route.ports[key as keyof NativeDialoguePorts],
     });
@@ -496,7 +518,7 @@ it.each(scenarios)(
       });
     await send('Ask one skeptic to read the source.');
     expect(memberCalls, JSON.stringify(runtime.getSession(session.id)!.messages.slice(-3))).toBe(2);
-    expect(rootCalls, JSON.stringify(runtime.getSession(session.id)!.messages.slice(-4))).toBe(3);
+    expect(rootCalls, JSON.stringify(runtime.getSession(session.id)!.messages.slice(-4))).toBe(4);
     const oldChild = runtime.getSession(session.id)!.children[0];
     const target = await host.ports.readNativeWorkbenchChildRoundTarget!({
       projectPath: root,
@@ -519,7 +541,8 @@ it.each(scenarios)(
     const beforeUsage = await host.ports.readNativeOperationUsage!({ operation: b1 });
     expect(beforeUsage.hasUnknown).toBe(scenario === 'unknown-usage');
     expect(beforeUsage.hasViolation).toBe(false);
-    if (scenario === 'unknown-usage') expect(beforeUsage.heldTokens).toBeGreaterThan(0);
+    // 9ac45cc8c: terminal unknown attempts release in-flight heldTokens while retaining hasUnknown=true.
+    if (scenario === 'unknown-usage') expect(beforeUsage.heldTokens).toBe(0);
     const originalDb = new Database(path.join(root, '.closure/runtime/pi-durable.sqlite'), {
       readonly: true,
     });
@@ -530,21 +553,30 @@ it.each(scenarios)(
         )
         .get(firstPlan.ref.conversationId, b1.originalRequestId) as { binding_json: string }
     ).binding_json;
+    const resolveOriginalBlob = (sha256: string) =>
+      (
+        originalDb
+          .prepare('SELECT payload_json FROM closure_pi_blobs WHERE sha256=?')
+          .get(sha256) as { payload_json: string } | undefined
+      )?.payload_json;
+    const originalRootTools = resolveTurnControlsToolManifest(
+      JSON.parse(JSON.parse(originalBinding).authority.revisions['closure.turn-controls']),
+      { resolveBlob: resolveOriginalBlob },
+    );
     originalDb.close();
     if (scenario === 'legacy-history') {
       const priorReceipts = await host.ports.readNativeOperationSourceReceipts!({ operation: b1 });
       expect(priorReceipts).toHaveLength(1);
       const stored = structuredClone(firstRaw.data);
-      const rootTools = JSON.parse(
-        JSON.parse(originalBinding).authority.revisions['closure.turn-controls'],
-      ).toolManifest as typeof stored.tools;
+      const rootTools = originalRootTools as typeof stored.tools;
       const extra = rootTools.find(
         (tool: { id: string }) =>
+          tool.id !== 'read_chapters' &&
           tool.id !== 'chapter_read' &&
           (WORKBENCH_DISCUSSION_READ_TOOLS as readonly string[]).includes(tool.id),
       );
       expect(extra).toBeDefined();
-      expect(stored.tools.map((tool: { id: string }) => tool.id)).toEqual(['chapter_read']);
+      expect(stored.tools.map((tool: { id: string }) => tool.id)).toEqual(['read_chapters']);
       stored.request = {
         ...stored.request,
         id: 'persisted-legacy-same-domain',
@@ -640,9 +672,19 @@ it.each(scenarios)(
     if (scenario === 'settings-drift')
       writeFileSync(path.join(root, 'settings/style.md'), '# Later author style\n');
     if (scenario === 'source-tools-changed') {
-      const tool = registry.get('chapter_read');
+      const tool = registry.get('read_chapters') ?? registry.get('chapter_read');
       if (!tool) throw new Error('Missing actual source reader');
-      registry.register({ ...tool, description: tool.description + ' Changed current manifest.' });
+      // read_chapters uses a compact resident description override; mutate parameters so the
+      // projected native tool spec genuinely changes.
+      const { z } = await import('zod');
+      registry.register({
+        ...tool,
+        description: tool.description + ' Changed current manifest.',
+        parameters: z.object({
+          ...(tool.parameters as { shape?: Record<string, import('zod').ZodTypeAny> }).shape,
+          changedManifestProbe: z.string().optional().describe('Changed current manifest.'),
+        }),
+      });
     }
     phase = 2;
     rootStep = 0;
@@ -698,7 +740,7 @@ it.each(scenarios)(
       const question = runtime.listPendingQuestions(session.id)[0];
       expect(question.discussionPlan).toBeDefined();
       expect(memberCalls).toBe(2);
-      expect(rootCalls).toBe(4);
+      expect(rootCalls).toBe(5);
       if (scenario === 'old-answer') {
         await expect(
           host.ports.answerNativeDiscussionPlan!({
@@ -755,9 +797,15 @@ it.each(scenarios)(
       scenario === 'unknown-usage' ||
       scenario === 'new-round-unknown' ||
       scenario === 'insufficient-budget';
-    const successful = scenario === 'cold' || scenario === 'third-round' || observationalPass,
+    // pi-runtime 1.8.0 handles unexposed/hidden write tool calls as isError=true pi.tool tasks
+    // with zero handler execution, so write-attempt completes its follow-up answer with 0 disk writes.
+    const successful =
+        scenario === 'cold' ||
+        scenario === 'third-round' ||
+        scenario === 'write-attempt' ||
+        observationalPass,
       lateDrift = scenario === 'late-source-drift' || scenario === 'late-settings-drift',
-      partial = scenario === 'write-attempt' || lateDrift;
+      partial = lateDrift;
     expect(memberCalls, secondTools).toBe(successful ? 4 : partial ? 3 : 2);
     const refusal = {
       'source-drift': 'drift',
@@ -767,7 +815,6 @@ it.each(scenarios)(
       'wrong-parent': 'continuation-parent-mismatch',
       'wrong-cutoff': 'target-changed',
       'missing-current-source': 'continuation-original-source-required',
-      'write-attempt': 'tool-error-rounds:tool-ownership',
       'late-source-drift': 'native-chapter-source-prior-chapter-drift',
       'late-settings-drift': 'native-chapter-source-style-drift',
     };
@@ -791,14 +838,14 @@ it.each(scenarios)(
         ? perCallTokens
         : successful
           ? perCallTokens * 2
-          : scenario === 'write-attempt' || lateDrift
+          : lateDrift
             ? perCallTokens
             : 0;
     expect(afterUsage.totalTokens).toBe(beforeUsage.totalTokens + expectedAddedTokens);
     expect(afterUsage.calls).toBe(beforeUsage.calls + (successful ? 2 : partial ? 1 : 0));
     if (scenario === 'new-round-unknown' || scenario === 'unknown-usage') {
       expect(afterUsage.hasUnknown).toBe(true);
-      expect(afterUsage.heldTokens).toBeGreaterThan(0);
+      expect(afterUsage.heldTokens).toBe(0);
     }
     const db = new Database(path.join(root, '.closure/runtime/pi-durable.sqlite'), {
       readonly: true,
@@ -841,13 +888,13 @@ it.each(scenarios)(
             JSON.parse(originalBinding).runBudget,
           );
           const receipts = await host.ports.readNativeOperationSourceReceipts!({ operation: b2 });
-          if (scenario === 'new-round-unknown') {
+          if (scenario === 'new-round-unknown' || scenario === 'write-attempt') {
             expect(receipts).toHaveLength(0);
           } else {
             expect(receipts).toHaveLength(1);
             expect(receipts[0]).toMatchObject({
               kind: 'native-chapter-source-read',
-              toolId: 'chapter_read',
+              toolId: 'read_chapters',
               read: { chapterId: 'owned' },
             });
           }
@@ -863,7 +910,7 @@ it.each(scenarios)(
     if (lateDrift) {
       expect(lateDriftInjected).toBe(true);
       expect(sourceReads).toBe(2);
-      expect(rootCalls).toBe(5);
+      expect(rootCalls).toBe(6);
       expect(String(failure)).toContain(
         scenario === 'late-source-drift'
           ? 'native-chapter-source-prior-chapter-drift'
@@ -999,7 +1046,7 @@ it.each(scenarios)(
           { timeout: 10000 },
         );
         expect(memberCalls).toBe(4);
-        expect(rootCalls).toBe(7);
+        expect(rootCalls).toBe(8);
         const question = runtime.listPendingQuestions(session.id)[0];
         expect(question.discussionPlan!.id).toBe(request.id);
         const text = question.candidates![0].headline;
@@ -1021,7 +1068,7 @@ it.each(scenarios)(
           memberCalls,
           JSON.stringify(runtime.getSession(session.id)!.messages.slice(-4)),
         ).toBe(6);
-        expect(rootCalls).toBe(9);
+        expect(rootCalls).toBe(10);
         expect(sourceReads).toBe(3);
         const allChildren = runtime.getSession(session.id)!.children;
         expect(allChildren).toHaveLength(3);

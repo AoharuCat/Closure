@@ -33,7 +33,7 @@ guide:
   resourceHelp: "在現有資源設定中查看目前清單、硬體建議、授權條款、磁碟需求，以及下載、取消與復原操作。返回導覽將沿用原任務與快取。"
   configuredNotice: "已設定表示存在已儲存的連線，不代表請求成功或帳戶權益已經驗證。"
   googleNotice: "Antigravity 與 Studio 網頁訂閱、Developer API 計費與所選 Vertex Cloud 專案為獨立管道。服務未提供時，贈金適用範圍、餘額與到期時間維持未知；API Key 不代表網頁訂閱權益。"
-  mineruNotice: "MinerU 首次預設本機模式。任何裝置皆可設定線上 API；僅儲存 Key 不會切換模式或上傳文件。硬體提示僅供建議。"
+  mineruNotice: "MinerU 支援本機（Windows 支援應用內下載或匯入 4.4.6 離線套件）、自建 HTTP 服務與官方雲端 API。僅儲存 Token 不會切換模式或上傳文件，且雲端預設拒絕自動上傳 R18 內容。"
   imageNotice: "本機圖文向量僅用於檢索，並非生圖模型。生成與參考編輯使用視覺工坊所選目標與實際帳戶；可選 Codex 生圖專用通道獨立於歷史 Codex 寫作，儲存設定不代表已驗證產圖。"
   codexNotice: "僅影響歷史遺留的 Codex 寫作設定：通用 Codex 寫作已退役，既有連線與原生歷史均會保留，請在「模型分工」中手動指定替代模型；生圖專用通道獨立運作，新使用者無需設定。"
   migrationNotice: "目前尚未接通正式遷移狀態讀取介面，因此遷移狀態無法使用。導覽不會掃描或重新命名作品資料夾，請使用現有開啟作品與復原流程。"
@@ -151,7 +151,7 @@ guide:
     mineru:
       sectionId: "resources"
       title: "MinerU 文件解析"
-      body: "MinerU 解析 PDF 與掃描件。研究設定負責本機或明確選擇的線上模式，首次預設本機。線上 API 設定不受硬體限制；僅儲存 Key 不會切換模式或上傳檔案。"
+      body: "MinerU 用於深度解析 PDF 複雜版面、表格與公式；未安裝時自動退回內建 PDF 文字層與系統離線 OCR。研究設定支援本機一鍵下載 / 匯入、自建 HTTP 服務或官方雲端 API。"
       route: "settings:research:doc-parser"
     images:
       sectionId: "images"
@@ -372,7 +372,7 @@ guide:
         research_3:
           title: "聯網考據檢索與文件解析"
           entry: "設定 › 研究"
-          desc: "寫作前按需聯網檢索史實百科，並支援 MinerU 本機或線上解析 PDF 與掃描件。"
+          desc: "寫作前依需求聯網檢索史實百科，並支援 MinerU 本機、自建或雲端解析 PDF 與掃描檔。"
         research_4:
           title: "酒館預設相容與分軌生成"
           entry: "設定 › 模型分工"

@@ -305,7 +305,7 @@ agent:
   uploadStateUploading: "上传中…"
   uploadStateParsing: "解析中…"
   uploadStateError: "解析失败——可移除后重试，或换用支持的格式（TXT / MD / DOCX / PDF）。"
-  uploadStateErrorScanned: "扫描件 PDF 无法解析——请在设置「研究与视觉」配置文档解析端点（MinerU / docling，带 OCR 能力），或将 PDF 页面截图交给识图模型识别；原件已保留在 inbox/。"
+  uploadStateErrorScanned: "扫描件 PDF 暂未提取出文字——请在「设置 → 研究」下载启用本地 MinerU，或配置自建 / 云端 MinerU 解析，也可将页面截图交给识图模型识别；原件已保留在 inbox/。"
   # CR-018：importFiles 拒收三档文案（toast 与 chip tooltip 同 tier 文案域；裸名=扩展名
   # 拒收回落，带原因形态见 shell projectFileIpc 定型尾缀）。
   uploadRejectedFormat: "已拒收不支持的文件：{names}（支持 TXT / MD / DOCX / PDF）"
@@ -1021,6 +1021,7 @@ agent:
     reason_http5xx: "模型服务暂时不可用"
     reason_http408: "请求响应超时"
     reason_silentStreamDrop: "流式响应中断"
+    reason_streamIdleTimeout: "模型输出中途长时间无响应"
     reason_networkTimeout: "网络连接超时"
     reason_networkError: "网络连接波动"
     reason_transientError: "临时连接波动"
@@ -1033,6 +1034,7 @@ agent:
     terminal_http5xx: "模型服务端暂时故障（多次自动重试后仍未恢复），请稍后再试或切换备用模型。"
     terminal_http408: "模型请求持续超时（多次自动重试仍未响应），请稍后再试或检查网络状态。"
     terminal_silentStreamDrop: "流式输出中途断流（多次自动重试后仍中断），请稍后重试或切换稳定模型。"
+    terminal_streamIdleTimeout: "模型输出中途长时间无响应，已自动停止本次生成，可点击重试。"
     terminal_networkTimeout: "网络连接多次超时，请检查本机网络或代理设置后重试。"
     terminal_networkError: "网络连接异常中断，请检查网络、代理或服务端地址是否可达。"
     terminal_transientError: "模型调用发生临时异常（自动重试后仍未成功），请稍后再试或切换模型。"

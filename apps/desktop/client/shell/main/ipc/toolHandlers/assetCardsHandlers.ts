@@ -10,9 +10,11 @@ import type { ToolHandler, ToolExecuteResponse } from './types';
 import {
   PROTECTED_CORE_FIELD_PREFIXES,
   applyAssetCardActionsWithGuard,
+  assertScenePlanStateUnchanged,
   assetCardActionSchema,
   assetCardsSchema,
   buildCascadeCleanupForCard,
+  collectAssetCardStrippedFields,
   isAdultOnlyAssetCard,
   isAssetCardLocked,
   projectDocumentSchema,
@@ -27,12 +29,14 @@ import {
   type CreativeFieldKey,
   type DeleteImpactProjectSnapshot,
   type DeleteImpactScanSummary,
+  type IgnoredAssetCardUnknownFields,
   type NameAuditCardSummary,
   type NameAuditWarning,
   type NativeReadContext,
 } from '@closure/shared-contracts';
 import { auditCandidateCharacterName } from '@closure/shared-contracts/agent-tools';
 import { isProjectLockHeld, withProjectLock } from '../../fs/projectWriteLock';
+import { prepareAuthorDomainField } from '../../sync/authorDomainField';
 import {
   assertNativeChapterSourceCurrent,
   nativeChapterCreativeMutations,
@@ -90,23 +94,20 @@ function hasAdultCustomFieldInContainers(
       }
     }
   }
-  for (const raw of buckets) {
-    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) continue;
+  return buckets.some((raw) => {
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return false;
     const b = raw as Record<string, unknown>;
     const nested =
       b.details && typeof b.details === 'object' && !Array.isArray(b.details)
         ? (b.details as Record<string, unknown>)
         : undefined;
-    for (const k of adultKeys) {
-      if (
+    return adultKeys.some(
+      (k) =>
         isNonEmptyAdultFieldVal(b[k]) ||
         isNonEmptyAdultFieldVal(b[`details.${k}`]) ||
-        (nested && isNonEmptyAdultFieldVal(nested[k]))
-      )
-        return true;
-    }
-  }
-  return false;
+        Boolean(nested && isNonEmptyAdultFieldVal(nested[k])),
+    );
+  });
 }
 
 function isAdultCardOrPayload(value: unknown, cardSchema: CardSchemaSpec | null): boolean {
@@ -124,36 +125,33 @@ function isAdultCardOrPayload(value: unknown, cardSchema: CardSchemaSpec | null)
 
 type AssetCardsReadResult =
   | {
-      status: 'absent';
+      status: 'absent' | 'ok';
       cards: AssetCard[];
       hasNarrativeDomain: boolean;
       doc: Record<string, unknown>;
     }
-  | { status: 'ok'; cards: AssetCard[]; hasNarrativeDomain: boolean; doc: Record<string, unknown> }
   | { status: 'corrupt'; reason: string };
 
 function normalizeRawAction(raw: unknown): unknown {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return raw;
   const obj = raw as Record<string, unknown>;
-  const op = obj.op;
+  const cardIdOps = new Set([
+    'update_card',
+    'remove_card',
+    'set_card_lock',
+    'accept_ai_supplement',
+    'revert_ai_supplement',
+  ]);
+  if (typeof obj.op !== 'string' || !cardIdOps.has(obj.op)) return raw;
+  const next: Record<string, unknown> = { ...obj };
+  if (typeof next.cardId !== 'string' && typeof next.id === 'string') next.cardId = next.id;
   if (
-    op === 'update_card' ||
-    op === 'remove_card' ||
-    op === 'set_card_lock' ||
-    op === 'accept_ai_supplement' ||
-    op === 'revert_ai_supplement'
-  ) {
-    const next: Record<string, unknown> = { ...obj };
-    if (typeof next.cardId !== 'string' && typeof next.id === 'string') next.cardId = next.id;
-    if (
-      op === 'set_card_lock' &&
-      typeof next.locked !== 'boolean' &&
-      typeof next.lockScope === 'string'
-    )
-      next.locked = true;
-    return next;
-  }
-  return raw;
+    obj.op === 'set_card_lock' &&
+    typeof next.locked !== 'boolean' &&
+    typeof next.lockScope === 'string'
+  )
+    next.locked = true;
+  return next;
 }
 
 function parseRawActionList(rawActions: unknown): unknown[] {
@@ -169,13 +167,7 @@ function parseRawActionList(rawActions: unknown): unknown[] {
   return [];
 }
 
-/**
- * Read the current asset_cards (mirror readSceneGraph): `absent` = project
- * loads but has no asset_cards field (fresh [] is the correct base);
- * `corrupt` = field present but schema-invalid, OR loadProject returned null
- * (whole document corrupt/missing) — refuse incremental edits so a projection
- * + `action:'set'` can never overwrite real unreadable data.
- */
+/** Read current asset_cards: `absent` -> [], `corrupt` -> refuse incremental edits. */
 async function readAssetCards(projectDir: string): Promise<AssetCardsReadResult> {
   let doc: Record<string, unknown> | null;
   try {
@@ -196,9 +188,7 @@ async function readAssetCards(projectDir: string): Promise<AssetCardsReadResult>
 
   const hasNarrativeDomain = doc.narrative_domain != null;
   const raw = doc.asset_cards;
-  if (raw == null) {
-    return { status: 'absent', cards: [], hasNarrativeDomain, doc };
-  }
+  if (raw == null) return { status: 'absent', cards: [], hasNarrativeDomain, doc };
 
   const validated = assetCardsSchema.safeParse(raw);
   if (!validated.success) {
@@ -290,19 +280,13 @@ export interface AssetCardNamingWarningEntry extends NameAuditWarning {
 function toCharacterNameAuditSummary(
   card: Extract<AssetCard, { type: 'character' }>,
 ): NameAuditCardSummary {
-  const aliases: string[] = [];
-  if (Array.isArray(card.basics?.aliases)) {
-    for (const alias of card.basics.aliases) {
-      if (typeof alias === 'string' && alias.trim()) aliases.push(alias.trim());
-    }
-  }
-  if (Array.isArray(card.namingProfile?.deprecatedNames)) {
-    for (const dep of card.namingProfile.deprecatedNames) {
-      if (typeof dep === 'string' && dep.trim() && !aliases.includes(dep.trim())) {
-        aliases.push(dep.trim());
-      }
-    }
-  }
+  const aliases = [
+    ...new Set(
+      [...(card.basics?.aliases ?? []), ...(card.namingProfile?.deprecatedNames ?? [])]
+        .filter((a): a is string => typeof a === 'string' && a.trim().length > 0)
+        .map((a) => a.trim()),
+    ),
+  ];
   const tier = card.namingProfile?.tier ?? card.characterTier;
   const etymology = card.namingProfile?.etymology;
   return {
@@ -322,36 +306,25 @@ function collectCharacterNamingWarnings(
 ): AssetCardNamingWarningEntry[] {
   const beforeById = new Map<string, AssetCard>(beforeCards.map((c) => [c.id, c]));
   const afterById = new Map<string, AssetCard>(afterCards.map((c) => [c.id, c]));
-
-  const candidateIds: string[] = [];
-  const seenCandidateIds = new Set<string>();
+  const candidateIds = new Set<string>();
   for (const action of actions) {
-    if (action.op === 'add_card') {
-      if (action.card.type === 'character' && !seenCandidateIds.has(action.card.id)) {
-        seenCandidateIds.add(action.card.id);
-        candidateIds.push(action.card.id);
-      }
-    } else if (action.op === 'update_card') {
-      if (typeof action.patch.name === 'string' && !seenCandidateIds.has(action.cardId)) {
-        const before = beforeById.get(action.cardId);
-        const after = afterById.get(action.cardId);
-        if (after?.type === 'character' && (!before || before.name.trim() !== after.name.trim())) {
-          seenCandidateIds.add(action.cardId);
-          candidateIds.push(action.cardId);
-        }
+    if (action.op === 'add_card' && action.card.type === 'character') {
+      candidateIds.add(action.card.id);
+    } else if (action.op === 'update_card' && typeof action.patch.name === 'string') {
+      const before = beforeById.get(action.cardId);
+      const after = afterById.get(action.cardId);
+      if (after?.type === 'character' && (!before || before.name.trim() !== after.name.trim())) {
+        candidateIds.add(action.cardId);
       }
     }
   }
-
-  if (candidateIds.length === 0) return [];
-
-  const visibleCharacterSummaries: NameAuditCardSummary[] = [];
-  for (const card of afterCards) {
-    if (card.type !== 'character') continue;
-    if (hiddenAdultCardIds.has(card.id)) continue;
-    visibleCharacterSummaries.push(toCharacterNameAuditSummary(card));
-  }
-
+  if (candidateIds.size === 0) return [];
+  const visibleCharacterSummaries = afterCards
+    .filter(
+      (c): c is Extract<AssetCard, { type: 'character' }> =>
+        c.type === 'character' && !hiddenAdultCardIds.has(c.id),
+    )
+    .map(toCharacterNameAuditSummary);
   const allWarnings: AssetCardNamingWarningEntry[] = [];
   for (const cardId of candidateIds) {
     if (hiddenAdultCardIds.has(cardId)) continue;
@@ -363,11 +336,7 @@ function collectCharacterNamingWarnings(
       tier: card.namingProfile?.tier ?? card.characterTier,
     });
     for (const warning of audit.warnings) {
-      allWarnings.push({
-        ...warning,
-        cardId: card.id,
-        cardName: card.name,
-      });
+      allWarnings.push({ ...warning, cardId: card.id, cardName: card.name });
     }
   }
   return allWarnings;
@@ -379,23 +348,60 @@ function formatNamingWarnings(warnings: readonly AssetCardNamingWarningEntry[]):
   return `\n[命名体检提示]（非阻断软提醒，角色卡已保留）：\n${lines.join('\n')}`;
 }
 
+function formatIgnoredUnknownFields(entries: readonly IgnoredAssetCardUnknownFields[]): string {
+  if (entries.length === 0) return '';
+  const detail = entries
+    .map((e) => `「${e.cardName}」(${e.cardId})：${e.ignoredPaths.join(', ')}`)
+    .join('；');
+  return `\n注：已忽略以下非 schema 字段（未写入 legacyFields）：${detail}。如需保留可改写至合法字段（如 details / isolationAnchors）。`;
+}
+
+function mergeIgnoredUnknownFields(
+  fromGuard: readonly IgnoredAssetCardUnknownFields[],
+  actions: readonly AssetCardAction[],
+  rawActionList?: readonly unknown[],
+): IgnoredAssetCardUnknownFields[] {
+  const byCard = new Map<string, { cardName: string; paths: Set<string> }>();
+  const add = (cardId: string, cardName: string, paths: readonly string[]) => {
+    if (paths.length === 0) return;
+    const entry = byCard.get(cardId) ?? { cardName, paths: new Set<string>() };
+    for (const p of paths) entry.paths.add(p);
+    byCard.set(cardId, entry);
+  };
+  for (const item of fromGuard) add(item.cardId, item.cardName, item.ignoredPaths);
+  if (rawActionList) {
+    actions.forEach((action, index) => {
+      if (action.op !== 'add_card') return;
+      const raw = rawActionList[index];
+      if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return;
+      const rawCard = (raw as Record<string, unknown>).card;
+      add(action.card.id, action.card.name, collectAssetCardStrippedFields(rawCard, action.card));
+    });
+  }
+  return [...byCard.entries()].map(([cardId, v]) => ({
+    cardId,
+    cardName: v.cardName,
+    ignoredPaths: [...v.paths],
+  }));
+}
+
+type ProjectedCardsOk = {
+  ok: true;
+  cards: AssetCard[];
+  strippedRelationshipCards: string[];
+  deleteImpacts: DeleteImpactScanSummary[];
+  removedCardIds: string[];
+  namingWarnings: AssetCardNamingWarningEntry[];
+  ignoredUnknownFields: IgnoredAssetCardUnknownFields[];
+  doc: Record<string, unknown>;
+};
+
 async function computeProjectedCards(
   projectDir: string,
   actions: AssetCardAction[],
   readContext?: NativeReadContext,
   rawActionList?: readonly unknown[],
-): Promise<
-  | {
-      ok: true;
-      cards: AssetCard[];
-      strippedRelationshipCards: string[];
-      deleteImpacts: DeleteImpactScanSummary[];
-      removedCardIds: string[];
-      namingWarnings: AssetCardNamingWarningEntry[];
-      doc: Record<string, unknown>;
-    }
-  | ProjectedCardsFailure
-> {
+): Promise<ProjectedCardsOk | ProjectedCardsFailure> {
   const readResult = await readAssetCards(projectDir);
   if (readResult.status === 'corrupt') {
     return {
@@ -413,6 +419,11 @@ async function computeProjectedCards(
   const allowAdult =
     !isShowcaseSandboxTarget({ projectDir }) &&
     resolveProjectEffectiveRatingTrack(projectDir, { readContext }).allowAdult;
+  const dualTrackDenied: ProjectedCardsFailure = {
+    ok: false,
+    code: 'DUAL_TRACK_ADULT_WRITE_DENIED',
+    message: DUAL_TRACK_DENIED_MESSAGE,
+  };
   const hiddenAdultCardIds = new Set<string>();
   if (!allowAdult) {
     for (const id of collectRawYamlHiddenAdultCardIds(projectDir, cardSchema))
@@ -422,11 +433,7 @@ async function computeProjectedCards(
         hiddenAdultCardIds.add(card.id);
     }
     if (rawActionList?.some((raw) => isRawActionAdultPayload(raw, cardSchema))) {
-      return {
-        ok: false,
-        code: 'DUAL_TRACK_ADULT_WRITE_DENIED',
-        message: DUAL_TRACK_DENIED_MESSAGE,
-      };
+      return dualTrackDenied;
     }
     for (const action of actions) {
       const targetId = action.op === 'add_card' ? action.card.id : action.cardId;
@@ -436,26 +443,12 @@ async function computeProjectedCards(
         (action.op === 'update_card' && isAdultCardOrPayload(action.patch, cardSchema)) ||
         (action.op === 'upsert_evolution_stage' && isAdultCardOrPayload(action.stage, cardSchema))
       ) {
-        return {
-          ok: false,
-          code: 'DUAL_TRACK_ADULT_WRITE_DENIED',
-          message: DUAL_TRACK_DENIED_MESSAGE,
-        };
+        return dualTrackDenied;
       }
     }
   }
 
-  // Pending proposals are not accepted project data. Track availability in
-  // action order so an earlier add can be updated, and an earlier remove cannot.
-  const availableState = new Map<
-    string,
-    {
-      locked: boolean;
-      isNewAiCard: boolean;
-      name: string;
-      lockScope: ReturnType<typeof resolveAssetCardLockScope>;
-    }
-  >(
+  const availableState = new Map(
     current.map((card) => [
       card.id,
       {
@@ -520,20 +513,21 @@ async function computeProjectedCards(
     }
   }
 
-  if (unlockBlocked.length > 0) {
-    const details = unlockBlocked
+  const formatBlocked = (list: readonly BlockedAssetCardMutation[]) =>
+    list
       .map(
         (b) =>
           `- 卡片「${b.cardName}」（id: ${b.cardId}，锁定范围: ${b.lockScope}，受保护路径: ${b.blockedPaths.join(', ')}）：${b.reason}`,
       )
       .join('\n');
+  if (unlockBlocked.length > 0) {
     return {
       ok: false,
       code: 'LOCKED_CARD_PROTECTED',
       blocked: unlockBlocked,
       message:
         `资产卡更新被拒 [LOCKED_CARD_PROTECTED]：AI 工具禁止调用 set_card_lock(locked: false) 解除设定卡锁定，整批操作已拦截且未做任何改动。\n` +
-        `${details}\n` +
+        `${formatBlocked(unlockBlocked)}\n` +
         `指引：设定卡解锁只能由作者在设定面板中手动操作；AI 严禁在同批或单独请求中先解锁再修改/删除已锁定的设定卡。`,
     };
   }
@@ -543,19 +537,13 @@ async function computeProjectedCards(
     cardSchema,
   });
   if (guardResult.hasBlocked) {
-    const details = guardResult.blocked
-      .map(
-        (b) =>
-          `- 卡片「${b.cardName}」（id: ${b.cardId}，锁定范围: ${b.lockScope}，受保护路径: ${b.blockedPaths.join(', ')}）：${b.reason}`,
-      )
-      .join('\n');
     return {
       ok: false,
       code: 'LOCKED_CARD_PROTECTED',
       blocked: guardResult.blocked,
       message:
         `资产卡更新被拒 [LOCKED_CARD_PROTECTED]：命中已锁定的受保护设定卡，整批操作已拦截且未做任何改动。\n` +
-        `${details}\n` +
+        `${formatBlocked(guardResult.blocked)}\n` +
         `指引：核心锚点锁（core_identity）下禁止删卡或改动核心字段（${PROTECTED_CORE_FIELD_PREFIXES.character.join(', ')}），仅允许用 update_card 补充 details / tags 等动态备注字段；整卡锁（full_card）下禁止任何修改或删除。AI 严禁调用 set_card_lock(locked: false) 解锁设定卡，仅允许作者在设定面板手动解锁。`,
     };
   }
@@ -598,13 +586,8 @@ async function computeProjectedCards(
   }
   if (!allowAdult) {
     for (const card of validated.data) {
-      if (!touchedCardIds.has(card.id)) continue;
-      if (isAdultCardOrPayload(card, cardSchema)) {
-        return {
-          ok: false,
-          code: 'DUAL_TRACK_ADULT_WRITE_DENIED',
-          message: DUAL_TRACK_DENIED_MESSAGE,
-        };
+      if (touchedCardIds.has(card.id) && isAdultCardOrPayload(card, cardSchema)) {
+        return dualTrackDenied;
       }
     }
   }
@@ -662,6 +645,11 @@ async function computeProjectedCards(
     actions,
     hiddenAdultCardIds,
   );
+  const ignoredUnknownFields = mergeIgnoredUnknownFields(
+    guardResult.ignoredUnknownFields ?? [],
+    actions,
+    rawActionList,
+  );
 
   return {
     ok: true,
@@ -670,6 +658,7 @@ async function computeProjectedCards(
     deleteImpacts,
     removedCardIds,
     namingWarnings,
+    ignoredUnknownFields,
     doc: readResult.doc,
   };
 }
@@ -685,18 +674,20 @@ const CARD_CASCADE_SIBLING_FIELDS: readonly CreativeFieldKey[] = [
 
 function formatCardDeleteImpacts(impacts: readonly DeleteImpactScanSummary[]): string {
   if (impacts.length === 0) return '';
+  const labels: Array<[keyof DeleteImpactScanSummary['counts'], string, string]> = [
+    ['scene_graph', 'scene_graph', '处'],
+    ['relationshipGraph', 'relationship_graph', '处'],
+    ['emotionCurvePoints', 'emotion_curve.points', '个'],
+    ['growthCurve', 'growth_curve', '条'],
+    ['promiseArrangements', 'promise_registry.arrangements', '条'],
+    ['promiseBeats', 'promise_registry.beats', '条'],
+    ['episodeOutlines', 'episode_outlines', '处'],
+    ['assetCards', 'asset_cards', '处'],
+  ];
   const lines = impacts.map((impact) => {
-    const c = impact.counts;
-    const parts: string[] = [];
-    if (c.scene_graph > 0) parts.push(`scene_graph ${c.scene_graph} 处`);
-    if (c.relationshipGraph > 0) parts.push(`relationship_graph ${c.relationshipGraph} 处`);
-    if (c.emotionCurvePoints > 0) parts.push(`emotion_curve.points ${c.emotionCurvePoints} 个`);
-    if (c.growthCurve > 0) parts.push(`growth_curve ${c.growthCurve} 条`);
-    if (c.promiseArrangements > 0)
-      parts.push(`promise_registry.arrangements ${c.promiseArrangements} 条`);
-    if (c.promiseBeats > 0) parts.push(`promise_registry.beats ${c.promiseBeats} 条`);
-    if (c.episodeOutlines > 0) parts.push(`episode_outlines ${c.episodeOutlines} 处`);
-    if (c.assetCards > 0) parts.push(`asset_cards ${c.assetCards} 处`);
+    const parts = labels
+      .filter(([k]) => impact.counts[k] > 0)
+      .map(([k, label, unit]) => `${label} ${impact.counts[k]} ${unit}`);
     return `- 设定卡 ${impact.targetId}（共 ${impact.totalCount} 处引用）：${parts.join('、') || '关联引用'}`;
   });
   return `\n受影响下游引用清单：\n${lines.join('\n')}`;
@@ -732,6 +723,30 @@ function buildCardCascadeCleanupResult(
   };
 }
 
+function buildSharedNotes(result: ProjectedCardsOk, compactRelationship = false): string {
+  const relationshipNote =
+    result.strippedRelationshipCards.length > 0
+      ? compactRelationship
+        ? `（注：当前作品已启用叙事域，${result.strippedRelationshipCards.join('、')} 的内联 relationships 已自动归零，请通过人物关系图维护关系。）`
+        : `\n注：当前作品已启用叙事域，卡片（${result.strippedRelationshipCards.join('、')}）内联 relationships 已自动归零；角色间关系请通过人物关系图（relationship_graph）维护。`
+      : '';
+  return (
+    relationshipNote +
+    formatNamingWarnings(result.namingWarnings) +
+    formatIgnoredUnknownFields(result.ignoredUnknownFields)
+  );
+}
+
+function optionalCardResultMetadata(result: ProjectedCardsOk): Record<string, unknown> {
+  return {
+    ...(result.deleteImpacts.length > 0 ? { deleteImpacts: result.deleteImpacts } : {}),
+    ...(result.namingWarnings.length > 0 ? { namingWarnings: result.namingWarnings } : {}),
+    ...(result.ignoredUnknownFields.length > 0
+      ? { ignoredUnknownFields: result.ignoredUnknownFields }
+      : {}),
+  };
+}
+
 /** One line per action for the autoApply landing summary (机械汇编，不判语义；op 与 id 保留原样). */
 function summarizeCardActions(actions: readonly AssetCardAction[]): string {
   return actions
@@ -756,26 +771,17 @@ function summarizeCardActions(actions: readonly AssetCardAction[]): string {
 /** Current projections are retained; the native adapter owns formal persistence. */
 export const assetCardsUpdateHandler: ToolHandler = async (ctx) => {
   const { params, projectDir } = ctx;
-  // CR-008（8.5 BMad CR 顺手同病）：宽松 provider / 畸形 arguments 可送达 null/undefined params——
-  // 裸 (params as …).actions 会以 TypeError 击穿 never-throws 契约，头部归一守卫友好降级。
   const p = (params ?? {}) as {
     actions?: unknown;
     autoApply?: unknown;
     previewDeleteImpact?: unknown;
     cascadeCleanup?: unknown;
   };
-  const rawActions = p.actions;
-  const actionList = parseRawActionList(rawActions);
-  // Story 2.2 WP-D：leader 在 auto 档传 autoApply:true → 直接落盘（见上）。缺省 false →
-  // field_patch envelope 走 PatchReview（3.6 行为不变）。
+  const actionList = parseRawActionList(p.actions);
   const autoApply = p.autoApply === true;
   const previewDeleteImpact = p.previewDeleteImpact === true;
   const cascadeCleanup = p.cascadeCleanup === true;
 
-  // P16 (CR 2026-08-15): an EMPTY action list is a caller bug — return a
-  // friendly no-op WITHOUT staging a patch (a zero-change patch would land in
-  // the human-review panel as noise). The agent-side zod (.min(1)) rejects it
-  // first; this guard covers lenient providers that bypass the schema.
   if (actionList.length === 0) {
     return {
       title: 'asset_cards_update',
@@ -785,9 +791,6 @@ export const assetCardsUpdateHandler: ToolHandler = async (ctx) => {
     };
   }
 
-  // Trust-boundary: parse each action through the discriminated-union schema.
-  // An invalid action shape is surfaced to the LLM via the tool output rather
-  // than silently dropping or persisting a malformed card set.
   let actions: AssetCardAction[];
   try {
     actions = actionList.map((a) => assetCardActionSchema.parse(a));
@@ -800,7 +803,6 @@ export const assetCardsUpdateHandler: ToolHandler = async (ctx) => {
     };
   }
 
-  // P0-08: delete impact preview mode — zero writes, respects lock & dual-track protection.
   if (previewDeleteImpact) {
     const preview = await computeProjectedCards(projectDir, actions, ctx.readContext, actionList);
     if (!preview.ok) return buildCardErrorResult(preview, { forceIsError: true });
@@ -832,6 +834,17 @@ export const assetCardsUpdateHandler: ToolHandler = async (ctx) => {
       );
       if (preCascade.siblingPatches.length > 0) {
         let writerStarted = false;
+        const cascadeRefused = (output: string, reason: string) => ({
+          title: 'asset_cards_update',
+          output,
+          isError: true,
+          metadata: {
+            ok: false,
+            applied: false,
+            reason,
+            nativeLeafDisposition: { status: 'failed-no-effect' },
+          },
+        });
         const runAtomicCascade = async () => {
           const native = await assertNativeChapterSourceCurrent(projectDir);
           const beforeDocument = readNativeChapterProjectDocumentWithSha(projectDir);
@@ -841,17 +854,10 @@ export const assetCardsUpdateHandler: ToolHandler = async (ctx) => {
             { locked?: boolean; version?: number } | undefined
           >;
           if (fieldMeta.asset_cards?.locked) {
-            return {
-              title: 'asset_cards_update',
-              output: '资产卡自动生效被拒：asset_cards 字段已被锁定，未写入任何字段。',
-              isError: true,
-              metadata: {
-                ok: false,
-                applied: false,
-                reason: 'field-locked:asset_cards',
-                nativeLeafDisposition: { status: 'failed-no-effect' },
-              },
-            };
+            return cascadeRefused(
+              '资产卡自动生效被拒：asset_cards 字段已被锁定，未写入任何字段。',
+              'field-locked:asset_cards',
+            );
           }
           const result = await computeProjectedCards(
             projectDir,
@@ -908,21 +914,38 @@ export const assetCardsUpdateHandler: ToolHandler = async (ctx) => {
           patches.push(...prePrimaryPatches, primaryPatch, ...postPrimaryPatches);
           const docCheck = projectDocumentSchema.safeParse(nextDoc);
           if (!docCheck.success) {
-            return {
-              title: 'asset_cards_update',
-              output: `资产卡级联写入被拒（项目设定整体契约校验未通过，未修改文件）：${docCheck.error.message}`,
-              isError: true,
-              metadata: {
-                ok: false,
-                applied: false,
-                reason: 'document-schema-invalid',
-                nativeLeafDisposition: { status: 'failed-no-effect' },
-              },
-            };
+            return cascadeRefused(
+              `资产卡级联写入被拒（项目设定整体契约校验未通过，未修改文件）：${docCheck.error.message}`,
+              'document-schema-invalid',
+            );
           }
-          const { applyFieldPatchesWithSkipped } = await import('../../sync');
-          writerStarted = true;
+          const { applyFieldPatchesWithSkipped, loadProjectReadonly } = await import('../../sync');
+          const parsedBefore = loadProjectReadonly(projectDir);
+          if (!parsedBefore) {
+            return cascadeRefused(
+              '资产卡级联写入被拒：项目设定文件无法读取，未修改文件。',
+              'project-unreadable',
+            );
+          }
+          // Run pure in-memory domain/plan preflight on the Zod-normalized snapshot before marking effect started.
+          const preflightDomain: Record<string, unknown> = {
+            asset_cards: structuredClone(parsedBefore.asset_cards),
+            relationship_graph: structuredClone(parsedBefore.relationship_graph),
+            field_metadata: structuredClone(parsedBefore.field_metadata),
+          };
+          for (const patch of patches) {
+            if (patch.field === 'scene_graph')
+              assertScenePlanStateUnchanged(parsedBefore.scene_graph, patch.data);
+            else if (patch.field === 'asset_cards' || patch.field === 'relationship_graph') {
+              preflightDomain[patch.field] = prepareAuthorDomainField(
+                preflightDomain as Parameters<typeof prepareAuthorDomainField>[0],
+                patch.field,
+                patch.data,
+              );
+            }
+          }
           native?.markEffectStarted();
+          writerStarted = true;
           const applied = applyFieldPatchesWithSkipped(projectDir, {
             runId: native
               ? `workbench:${native.occurrenceKey}`
@@ -958,10 +981,6 @@ export const assetCardsUpdateHandler: ToolHandler = async (ctx) => {
           });
           await native?.recordSourceMutation(mutation);
 
-          const relationshipNote =
-            result.strippedRelationshipCards.length > 0
-              ? `\n注：当前作品已启用叙事域，卡片（${result.strippedRelationshipCards.join('、')}）内联 relationships 已自动归零；角色间关系请通过人物关系图（relationship_graph）维护。`
-              : '';
           const cascadeNote =
             cascadeAppliedFields.length > 0
               ? `\n已同步级联清理下游引用字段：${cascadeAppliedFields.join('、')}。`
@@ -970,26 +989,21 @@ export const assetCardsUpdateHandler: ToolHandler = async (ctx) => {
             cascadeSkippedLockedFields.length > 0
               ? `\n注意：以下已锁定字段已跳过级联清理：${cascadeSkippedLockedFields.join('、')}。`
               : '';
-          const namingNote = formatNamingWarnings(result.namingWarnings);
           return {
             title: 'asset_cards_update',
             output:
               `资产卡已生效（${actions.length} 项操作 → 调整后共 ${cascade.cleanedCards.length} 张卡，已写入项目设定）。\n` +
               summarizeCardActions(actions) +
-              relationshipNote +
               cascadeNote +
               lockedNote +
-              namingNote,
+              buildSharedNotes(result),
             metadata: {
               ok: true,
               applied: true,
               actionCount: actions.length,
               cardCount: cascade.cleanedCards.length,
               nativeChapterSourceMutation: mutation,
-              ...(result.deleteImpacts.length > 0 ? { deleteImpacts: result.deleteImpacts } : {}),
-              ...(result.namingWarnings.length > 0
-                ? { namingWarnings: result.namingWarnings }
-                : {}),
+              ...optionalCardResultMetadata(result),
               cascadeCleanedFields: cascadeAppliedFields,
               ...(cascadeSkippedLockedFields.length > 0 ? { cascadeSkippedLockedFields } : {}),
               summary: `资产卡 · ${actions.length} 项操作已生效`,
@@ -1029,36 +1043,28 @@ export const assetCardsUpdateHandler: ToolHandler = async (ctx) => {
           ? buildCardCascadeCleanupResult(result.doc, result.cards, result.removedCardIds)
               .cleanedCards
           : result.cards;
-      const relationshipNote =
-        result.strippedRelationshipCards.length > 0
-          ? `\n注：当前作品已启用叙事域，卡片（${result.strippedRelationshipCards.join('、')}）内联 relationships 已自动归零；角色间关系请通过人物关系图（relationship_graph）维护。`
-          : '';
       const impactNote =
         !cascadeCleanup && result.deleteImpacts.length > 0
           ? formatCardDeleteImpacts(result.deleteImpacts)
           : '';
-      const namingNote = formatNamingWarnings(result.namingWarnings);
       return {
         ok: true,
         data,
         output:
           `资产卡已生效（${actions.length} 项操作 → 调整后共 ${data.length} 张卡，已写入项目设定）。\n` +
           summarizeCardActions(actions) +
-          relationshipNote +
           impactNote +
-          namingNote,
+          buildSharedNotes(result),
         metadata: {
           actionCount: actions.length,
           cardCount: data.length,
-          ...(result.deleteImpacts.length > 0 ? { deleteImpacts: result.deleteImpacts } : {}),
-          ...(result.namingWarnings.length > 0 ? { namingWarnings: result.namingWarnings } : {}),
+          ...optionalCardResultMetadata(result),
           summary: `资产卡 · ${actions.length} 项操作已生效`,
         },
       };
     });
   }
 
-  // ── leader PatchReview 路径（默认）：field_patch envelope → UI patch-review → syncField ──
   const result = await computeProjectedCards(projectDir, actions, ctx.readContext, actionList);
   if (!result.ok) return buildCardErrorResult(result);
   const cascade =
@@ -1072,28 +1078,21 @@ export const assetCardsUpdateHandler: ToolHandler = async (ctx) => {
     action: 'set' as const,
     data: sp.data,
   }));
-  const relationshipNote =
-    result.strippedRelationshipCards.length > 0
-      ? `（注：当前作品已启用叙事域，${result.strippedRelationshipCards.join('、')} 的内联 relationships 已自动归零，请通过人物关系图维护关系。）`
-      : '';
-  const namingNote = formatNamingWarnings(result.namingWarnings);
-
   return {
     title: 'asset_cards_update',
     output:
-      `资产卡更新已备好：调整后共 ${projectedCards.length} 张卡。请在补丁面板审阅——确认后写入项目设定，并同步更新检索。${relationshipNote}` +
+      `资产卡更新已备好：调整后共 ${projectedCards.length} 张卡。请在补丁面板审阅——确认后写入项目设定，并同步更新检索。` +
       (result.deleteImpacts.length > 0 ? formatCardDeleteImpacts(result.deleteImpacts) : '') +
       (cascadeFieldPatches.length > 0
         ? `\n已附带 ${cascadeFieldPatches.length} 项级联清理补丁（${cascadeFieldPatches.map((p) => p.field).join('、')}）。`
         : '') +
-      namingNote,
+      buildSharedNotes(result, true),
     metadata: {
       type: 'field_patch',
       field: 'asset_cards',
       action: 'set',
       data: projectedCards,
-      ...(result.deleteImpacts.length > 0 ? { deleteImpacts: result.deleteImpacts } : {}),
-      ...(result.namingWarnings.length > 0 ? { namingWarnings: result.namingWarnings } : {}),
+      ...optionalCardResultMetadata(result),
       ...(cascadeFieldPatches.length > 0 ? { cascadeFieldPatches } : {}),
     },
   };

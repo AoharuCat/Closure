@@ -517,6 +517,7 @@ materials:
     mode:
       local: "ローカル MinerU"
       online: "公式オンライン MinerU"
+      self_hosted: 自前 MinerU (HTTP)
     status:
       pending: "処理待ち"
       running: "処理中"
@@ -542,6 +543,14 @@ materials:
     coverage:
       partial: "一部のページのみ取得されたため、文書全体の解析成功とはみなされません。"
       unknown: "ページカバー範囲が未確定のため、文書全体の解析成功とはみなされません。"
+    startSelfHosted: 自前サーバーへ送信して解析
+    selfHostedNotice: 設定済みの自前 MinerU HTTP サーバーへ送信します。第三者の公式クラウドへはアップロードしません。
+    stoppedSelfHostedNotice: ローカル待機を停止しました。自前サーバー上のジョブは継続中の場合があります。再取得や再開は同じジョブを引き継ぎます。
+    r18UploadConfirmTitle: R18 PDF の公式クラウド MinerU アップロード確認
+    r18UploadConfirmMessage: 「{name}」は R18 / 成人向け対象であり、グローバルの R18 クラウド送信設定はオフです。続行するとこの PDF が第三者サーバー（mineru.net）へアップロードされます。ローカルに留める場合はキャンセルし、ローカルまたは自前 MinerU をご利用ください。
+    r18UploadConfirmProceed: アップロードして解析
+    r18UploadConfirmCancel: キャンセル
+    unavailableReasonNativeOwner: ローカル解析サービスはまだ起動していません（準備完了後に開始を押すか、解析設定を確認してください）
   library:
     metadataUnavailable: "グローバルライブラリが現在利用できません。編集内容はこのフォームに保持されています。状態を確認してから保存してください。"
     importUnavailable: "グローバルライブラリが現在利用できません。入力と既存結果は保持されています。状態を確認してからインポートするか、「このプロジェクト」を選択してください。"

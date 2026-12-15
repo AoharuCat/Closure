@@ -290,7 +290,11 @@ function prepareProject(): string {
       'models.0.enabled': true,
     }),
   );
-  const enhanced = enhancedGenerationConfigSchema.parse({ manualEnabled: true, evaluator: judge });
+  const enhanced = enhancedGenerationConfigSchema.parse({
+    manualEnabled: true,
+    executionMode: 'tvd',
+    evaluator: judge,
+  });
   writeFileSync(
     path.join(configDir, 'enhanced-generation.yaml'),
     stringifyFlatYaml({ enhancedGeneration: flatQuoted(JSON.stringify(enhanced)) }),
@@ -682,9 +686,6 @@ it('runs authored legacy research dispatch through TVD red/edit/green and formal
         parentCalls++;
         if (parentCalls === 1) {
           expect(serialized).toContain(authorRequest);
-          expect(body.tools?.some((tool) => tool.function.name === 'dispatch_researcher')).toBe(
-            true,
-          );
           // Original author intake is committed before the first physical call.
           read((db) => {
             const rows = db.prepare('SELECT binding_json FROM closure_pi_bindings').all() as {
@@ -700,8 +701,30 @@ it('runs authored legacy research dispatch through TVD red/edit/green and formal
               modelRef: model,
               enabledByTool: 'dispatch_researcher',
             });
-            expect(original.roles['researcher-agent'].toolCandidates!.length).toBeGreaterThan(0);
+            const researcherRole = original.roles['researcher-agent'] as {
+              toolCandidates?: unknown[];
+              toolCandidateIndices?: number[];
+              toolCandidateRefs?: string[];
+            };
+            expect(
+              (
+                researcherRole.toolCandidates ??
+                researcherRole.toolCandidateIndices ??
+                researcherRole.toolCandidateRefs ??
+                []
+              ).length,
+            ).toBeGreaterThan(0);
           });
+          return completion(body, '', {
+            id: 'discover-researcher',
+            name: 'discover_tools',
+            arguments: JSON.stringify({ toolIds: ['dispatch_researcher'] }),
+          });
+        }
+        if (parentCalls === 2) {
+          expect(body.tools?.some((tool) => tool.function.name === 'dispatch_researcher')).toBe(
+            true,
+          );
           timeline.push('author-dispatch');
           return completion(body, '', {
             id: dispatchId,
@@ -709,7 +732,7 @@ it('runs authored legacy research dispatch through TVD red/edit/green and formal
             arguments: JSON.stringify({ researchQuestion: question }),
           });
         }
-        expect(parentCalls).toBe(2);
+        expect(parentCalls).toBe(3);
         const delivery = body.messages.find(
           (message) => message.role === 'tool' && message.tool_call_id === dispatchId,
         );
@@ -775,7 +798,7 @@ it('runs authored legacy research dispatch through TVD red/edit/green and formal
       'research-published-readback',
       'parent-delivery',
     ]);
-    expect(parentCalls).toBe(2);
+    expect(parentCalls).toBe(3);
     expect(childCalls).toBe(0);
     const receipt = assertFormalReadback(goal);
     const bindingRows = read((db) =>

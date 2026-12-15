@@ -318,27 +318,31 @@ describe('AgentMessages 运行期模型可见性（§8②⑤）', () => {
   });
 
   // ⚠️ 真组件走 useI18n——默认 resolvedLocale = en-US（settingsSlice 默认），断言用英文文案。
-  it('当前模型 chip：无指派 → Auto；dialogue 指派 → 模型别名；事件翻转 → 接管模型', () => {
+  // 普通对话运行期不再叠挂冗余 .agent-current-model-chip（仅增强生成目标运行中显示），
+  // 切模/回退事件仍写入 activeModelBySession 且不触发多余普通芯片。
+  it('当前模型 chip：普通运行期不冗余渲染；activeModelBySession 仍随事件更新', () => {
     const { rerender } = render(<AgentMessages messages={[]} loading error={null} />);
-    expect(screen.getByText('Current model')).toBeTruthy();
-    expect(screen.getByText('Auto')).toBeTruthy();
+    expect(screen.queryByText('Current model')).toBeNull();
 
-    // dialogue 档指派 → chip 初值 = 指派模型别名。
+    // dialogue 档指派 → 普通对话不渲染增强模型芯片。
     useAppStore.setState({
       modelConfig: buildConfig({
         taskModels: { dialogue: { keyId: 'key_001', modelId: 'gpt-4o' } },
       }),
     } as never);
     rerender(<AgentMessages messages={[]} loading error={null} />);
-    expect(screen.getByText('GPT 4o')).toBeTruthy();
+    expect(screen.queryByText('Current model')).toBeNull();
 
-    // model-fallback 翻转：activeModelBySession = 接管家（B 别名覆盖）。
+    // model-fallback 翻转：activeModelBySession 记录接管家。
     useAppStore.setState({
       activeModelBySession: { 'sess-a': { keyId: 'key_001', modelId: 'qwen-max' } },
     } as never);
     rerender(<AgentMessages messages={[]} loading error={null} />);
-    expect(screen.getByText('Qwen Max')).toBeTruthy();
-    expect(screen.queryByText('GPT 4o')).toBeNull();
+    expect(useAppStore.getState().activeModelBySession['sess-a']).toEqual({
+      keyId: 'key_001',
+      modelId: 'qwen-max',
+    });
+    expect(screen.queryByText('Current model')).toBeNull();
   });
 
   it('chip 非生成中不渲染（运行阶段可见性——idle 不占屏）', () => {

@@ -59,6 +59,8 @@ export interface MineruLeaseProviderOptions {
   startupTimeoutMs?: number;
   closeTimeoutMs?: number;
   healthPollMs?: number;
+  /** Idle TTL before retiring an unused local `mineru-api` worker (defaults to 5 minutes; `0` disables). */
+  idleStopMs?: number;
   transport?: MineruManagedRuntimePorts['transport'];
 }
 export interface InstalledMineruRuntime {
@@ -226,10 +228,12 @@ export function installMineruDocumentParserRuntime(
   const stateParent = options.writableRoot,
     helper = options.ownedJobHelper;
   const closingMs = options.closeTimeoutMs ?? 15000;
+  const idleStopMs = options.idleStopMs ?? 5 * 60 * 1_000;
   let sealed = false,
     physicallyClosed = false,
     indexHandoff = false,
     indexing = 0;
+  let idleTimer: ReturnType<typeof setTimeout> | undefined;
   const preparationAbort = new AbortController();
   let preparation: Promise<void> | undefined,
     registration: MineruRuntimeResourceRegistration | undefined;
@@ -335,17 +339,16 @@ export function installMineruDocumentParserRuntime(
       signal.throwIfAborted();
       const startedAt = Date.now();
       let phase = 'prepare';
-      getLogger().info(
-        { phase, state: 'begin', elapsedMs: Date.now() - startedAt, aborted: signal.aborted },
-        'mineru-provider-startup',
-      );
+      const logStartup = (p: string, state: 'begin' | 'complete') =>
+        getLogger().info(
+          { phase: p, state, elapsedMs: Date.now() - startedAt, aborted: signal.aborted },
+          'mineru-provider-startup',
+        );
+      logStartup(phase, 'begin');
       await waitFor(prepare(), signal);
       current();
       signal.throwIfAborted();
-      getLogger().info(
-        { phase, state: 'complete', elapsedMs: Date.now() - startedAt, aborted: signal.aborted },
-        'mineru-provider-startup',
-      );
+      logStartup(phase, 'complete');
       if (indexing)
         throw Object.assign(new Error('mineru-parser-index-in-progress'), { retryable: true });
       if (tier !== ceiling) throw new Error('mineru-acquire-requires-calibrated-ceiling');
@@ -381,16 +384,18 @@ export function installMineruDocumentParserRuntime(
         try {
           current();
           reservation.abort.signal.throwIfAborted();
+          const logAlloc = (p: string, state: 'begin' | 'complete') =>
+            getLogger().info(
+              {
+                phase: p,
+                state,
+                elapsedMs: Date.now() - startedAt,
+                aborted: reservation.abort.signal.aborted,
+              },
+              'mineru-provider-startup',
+            );
           phase = 'state-setup';
-          getLogger().info(
-            {
-              phase,
-              state: 'begin',
-              elapsedMs: Date.now() - startedAt,
-              aborted: reservation.abort.signal.aborted,
-            },
-            'mineru-provider-startup',
-          );
+          logAlloc(phase, 'begin');
           const root = await mkdtemp(path.join(stateParent, 'mineru-'));
           reservation.stateRoot = root;
           assertWithinProject(stateParent, root);
@@ -426,15 +431,7 @@ export function installMineruDocumentParserRuntime(
           const writableModels = path.join(root, 'models');
           const modelPrefix = options.models.relativePath.replaceAll('\\', '/') + '/';
           phase = 'model-copy';
-          getLogger().info(
-            {
-              phase,
-              state: 'begin',
-              elapsedMs: Date.now() - startedAt,
-              aborted: reservation.abort.signal.aborted,
-            },
-            'mineru-provider-startup',
-          );
+          logAlloc(phase, 'begin');
           for (const row of manifest.resources) {
             const name = row.relativePath.replaceAll('\\', '/');
             if (!name.startsWith(modelPrefix)) continue;
@@ -447,25 +444,9 @@ export function installMineruDocumentParserRuntime(
           }
           current();
           reservation.abort.signal.throwIfAborted();
-          getLogger().info(
-            {
-              phase,
-              state: 'complete',
-              elapsedMs: Date.now() - startedAt,
-              aborted: reservation.abort.signal.aborted,
-            },
-            'mineru-provider-startup',
-          );
+          logAlloc(phase, 'complete');
           phase = 'configuration';
-          getLogger().info(
-            {
-              phase,
-              state: 'begin',
-              elapsedMs: Date.now() - startedAt,
-              aborted: reservation.abort.signal.aborted,
-            },
-            'mineru-provider-startup',
-          );
+          logAlloc(phase, 'begin');
           const configuration = path.join(root, 'config.yaml');
           await writeFile(configuration, config(writableModels), { flag: 'wx' });
           Object.assign(environment, {
@@ -475,6 +456,7 @@ export function installMineruDocumentParserRuntime(
             MINERU_MODEL_SMALL_BACKEND: smallBackend,
             MINERU_MODEL_VLM_ENGINE: vlmEngine,
             MINERU_TELEMETRY_DISABLED: '1',
+            MINERU_UPDATE_CHECK_DISABLED: '1',
             HF_HUB_OFFLINE: '1',
             TRANSFORMERS_OFFLINE: '1',
             HF_DATASETS_OFFLINE: '1',
@@ -490,49 +472,17 @@ export function installMineruDocumentParserRuntime(
           current();
           reservation.abort.signal.throwIfAborted();
           phase = 'metadata-acquire';
-          getLogger().info(
-            {
-              phase,
-              state: 'begin',
-              elapsedMs: Date.now() - startedAt,
-              aborted: reservation.abort.signal.aborted,
-            },
-            'mineru-provider-startup',
-          );
+          logAlloc(phase, 'begin');
           await validateResources(reservation.abort.signal);
-          getLogger().info(
-            {
-              phase,
-              state: 'complete',
-              elapsedMs: Date.now() - startedAt,
-              aborted: reservation.abort.signal.aborted,
-            },
-            'mineru-provider-startup',
-          );
+          logAlloc(phase, 'complete');
           phase = 'helper-ready';
-          getLogger().info(
-            {
-              phase,
-              state: 'begin',
-              elapsedMs: Date.now() - startedAt,
-              aborted: reservation.abort.signal.aborted,
-            },
-            'mineru-provider-startup',
-          );
+          logAlloc(phase, 'begin');
           const owned = createOwnedWindowsProcess({ python, helper, cwd: root, environment });
           reservation.process = owned;
           await waitFor(owned.ready, reservation.abort.signal);
           current();
           reservation.abort.signal.throwIfAborted();
-          getLogger().info(
-            {
-              phase,
-              state: 'complete',
-              elapsedMs: Date.now() - startedAt,
-              aborted: reservation.abort.signal.aborted,
-            },
-            'mineru-provider-startup',
-          );
+          logAlloc(phase, 'complete');
           const lease: MineruManagedLease = {
             endpoint,
             privateStateRoot: root,
@@ -748,6 +698,43 @@ export function installMineruDocumentParserRuntime(
   let managed = createManagedDocumentParserRuntime(ports);
   const participants = new Set<{ retained: boolean }>();
   let handoffFlight: Promise<void> | undefined;
+  function clearIdleTimer(): void {
+    if (idleTimer !== undefined) {
+      clearTimeout(idleTimer);
+      idleTimer = undefined;
+    }
+  }
+  function scheduleIdleStop(): void {
+    clearIdleTimer();
+    if (
+      !(Number.isFinite(idleStopMs) && idleStopMs > 0) ||
+      sealed ||
+      physicallyClosed ||
+      indexHandoff ||
+      participants.size > 0 ||
+      indexing > 0 ||
+      !entry
+    )
+      return;
+    idleTimer = setTimeout(() => {
+      idleTimer = undefined;
+      if (
+        sealed ||
+        physicallyClosed ||
+        indexHandoff ||
+        participants.size > 0 ||
+        indexing > 0 ||
+        !entry ||
+        handoffFlight
+      )
+        return;
+      void settleForIndex().catch(() => {
+        if (!sealed && !physicallyClosed && participants.size === 0 && indexing === 0 && entry)
+          scheduleIdleStop();
+      });
+    }, idleStopMs);
+    idleTimer.unref?.();
+  }
   function settleForIndex(participant?: { retained: boolean }): Promise<void> {
     assertOwnerCurrent();
     if (sealed) return Promise.reject(new Error('mineru-provider-sealed'));
@@ -801,6 +788,7 @@ export function installMineruDocumentParserRuntime(
     participant: { retained: boolean } | undefined,
     work: () => Promise<T>,
   ): Promise<T> {
+    clearIdleTimer();
     if (physicallyClosed) return work(); // positive release, not a sealed/live-owner fallback
     // Acquire this intake fence synchronously, including cached-artifact jobs
     // outside withEndpoint. A new parser cannot reacquire load between tree
@@ -812,6 +800,7 @@ export function installMineruDocumentParserRuntime(
       return await work();
     })().finally(() => {
       indexing--;
+      if (participants.size === 0 && indexing === 0) scheduleIdleStop();
     });
   }
   // Frozen Task10 binds its first caller to shared startup. Invoke it with only
@@ -834,6 +823,7 @@ export function installMineruDocumentParserRuntime(
       current();
       if (indexing)
         throw Object.assign(new Error('mineru-parser-index-in-progress'), { retryable: true });
+      clearIdleTimer();
       const participant = { retained: false };
       participants.add(participant);
       const generation = managed;
@@ -844,6 +834,7 @@ export function installMineruDocumentParserRuntime(
         })
         .finally(() => {
           participants.delete(participant);
+          if (participants.size === 0 && indexing === 0) scheduleIdleStop();
         });
       return waitFor(physical, request.signal);
     },
@@ -865,6 +856,7 @@ export function installMineruDocumentParserRuntime(
   }
   let closeFlight: Promise<void> | undefined, closeObservation: Promise<void> | undefined;
   function seal(): void {
+    clearIdleTimer();
     sealed = true;
     managed.seal();
     preparationAbort.abort(new Error('mineru-provider-sealed'));

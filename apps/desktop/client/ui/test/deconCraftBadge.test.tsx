@@ -120,6 +120,8 @@ describe('来源徽章（originKind additive）', () => {
     );
     useAppStore.setState({
       currentProject: { projectId: '00001', name: 'P1', path: '/proj-1', type: 'novel' },
+    } as any);
+    useAppStore.setState({
       resolvedLocale: 'zh-CN',
       mainView: 'page',
       activePage: 'craft',

@@ -1148,108 +1148,100 @@ export function WritingPage() {
                 ) : null}
                 {/* W5：主区双相位——审阅相位（暂停卡随 pauseKind 切换）/ 运行相位（时间线；无链空态卡）。 */}
                 <div className="writing-phase" data-writing-phase="run">
-                  {(observedChainId !== null && run !== undefined) ||
-                  writingEnhancedGoals.length > 0 ||
-                  writingEnhancedError ? (
-                    <div className="enhanced-writing-run-stack">
-                      {writingEnhancedError ? (
-                        <div className="enhanced-goal-strip-stack enhanced-goal-strip-stack--writing-run">
-                          <EnhancedRuntimeErrorBanner
-                            locale={resolvedLocale}
-                            onRetry={() => {
-                              void enhancedChainRuntime.refresh();
-                              void enhancedProjectRuntime.refresh();
-                            }}
-                          />
-                        </div>
-                      ) : null}
-                      {writingEnhancedGoals.length > 0 ? (
-                        <div className="enhanced-goal-strip-stack enhanced-goal-strip-stack--writing-run">
-                          <EnhancedGoalStripList
-                            entries={writingEnhancedGoals}
-                            projectPath={currentProject?.path}
-                            fallbackPersistedRatings={fallbackOpenChapterRatings}
-                            locale={resolvedLocale}
-                          />
-                        </div>
-                      ) : null}
-                      {observedChainId !== null && run !== undefined ? (
+                  <div className="enhanced-writing-run-stack">
+                    {writingEnhancedError ? (
+                      <div className="enhanced-goal-strip-stack enhanced-goal-strip-stack--writing-run">
+                        <EnhancedRuntimeErrorBanner
+                          locale={resolvedLocale}
+                          onRetry={() => {
+                            void enhancedChainRuntime.refresh();
+                            void enhancedProjectRuntime.refresh();
+                          }}
+                        />
+                      </div>
+                    ) : null}
+                    {writingEnhancedGoals.length > 0 ? (
+                      <div className="enhanced-goal-strip-stack enhanced-goal-strip-stack--writing-run">
+                        <EnhancedGoalStripList
+                          entries={writingEnhancedGoals}
+                          projectPath={currentProject?.path}
+                          fallbackPersistedRatings={fallbackOpenChapterRatings}
+                          locale={resolvedLocale}
+                        />
+                      </div>
+                    ) : null}
+                    {observedChainId !== null && run !== undefined ? (
+                      <>
                         <ChainTimelineFeed timeline={timeline} run={run} />
-                      ) : null}
-                      {/* W6：终态产物区（completed/error/aborted 三态卡钉时间线底部；children = W4 的
-                  chapter_candidate 待落盘审阅——产物区顶部，链在跑窗口由 --pending 槽承接）。 */}
-                      {observedChainId !== null && run !== undefined ? (
                         <WritingPausedRun
                           sessionId={observedChainId}
                           run={run}
                           suppressedByEnhancedGoal={hasPausedChapterEnhancedGoal}
                         />
-                      ) : null}
-                      {observedChainId !== null && run !== undefined ? (
                         <ChainOutcome sessionId={observedChainId} run={run} timeline={timeline} />
-                      ) : null}
-                    </div>
-                  ) : (
-                    // F5（§7.5 空态上下文动作——真数据分支）：有章 = 「打开最近稿件」（sortOrder 末章，
-                    // openWriting 无参语义）+「讨论下一章」（预填工作台草稿由作者发送，不自动调模型）；
-                    // 零章有大纲 = 「查看大纲」+「讨论首章」（卷数走 outline.phases 实数）；零章无大纲 =
-                    // 如实引导立结构。按钮不虚称稿件已存在、不直接触发模型生成。
-                    // W7a：共享 EmptyState。星芒预算（design-system §10）：零章 = 真空态（保留装饰）；
-                    // 有章无链 = 空闲提示（decorated={false}）。动作仍是普通按钮——不触发模型生成。
-                    <EmptyState
-                      className="writing-empty"
-                      data-writing-empty={novelChapters.length > 0 ? 'no-chain' : 'no-chapters'}
-                      iconName="dataUsage"
-                      decorated={novelChapters.length === 0}
-                      title={
-                        novelChapters.length > 0
-                          ? t('writing.empty.idleTitle')
-                          : outlineVolumeCount > 0
-                            ? t('writing.empty.plannedTitle', { n: outlineVolumeCount })
-                            : t('writing.empty.title')
-                      }
-                      description={
-                        novelChapters.length > 0
-                          ? t('writing.empty.idleBody')
-                          : outlineVolumeCount > 0
-                            ? t('writing.empty.plannedBody')
-                            : t('writing.empty.body')
-                      }
-                      primaryAction={
-                        novelChapters.length > 0
-                          ? {
-                              label: t('writing.empty.openRecent'),
-                              onClick: () => {
-                                void openWriting();
-                              },
-                            }
-                          : {
-                              label: t('writing.empty.viewOutline'),
-                              onClick: () => {
-                                setActivePage('outline');
-                              },
-                            }
-                      }
-                      actions={createFirstChapterButton}
-                      secondaryAction={{
-                        label: t(
+                      </>
+                    ) : writingEnhancedGoals.length === 0 ? (
+                      // F5（§7.5 空态上下文动作——真数据分支）：有章 = 「打开最近稿件」（sortOrder 末章，
+                      // openWriting 无参语义）+「讨论下一章」（预填工作台草稿由作者发送，不自动调模型）；
+                      // 零章有大纲 = 「查看大纲」+「讨论首章」（卷数走 outline.phases 实数）；零章无大纲 =
+                      // 如实引导立结构。按钮不虚称稿件已存在、不直接触发模型生成。
+                      // W7a：共享 EmptyState。星芒预算（design-system §10）：零章 = 真空态（保留装饰）；
+                      // 有章无链 = 空闲提示（decorated={false}）。动作仍是普通按钮——不触发模型生成。
+                      <EmptyState
+                        className="writing-empty"
+                        data-writing-empty={novelChapters.length > 0 ? 'no-chain' : 'no-chapters'}
+                        iconName="dataUsage"
+                        decorated={novelChapters.length === 0}
+                        title={
                           novelChapters.length > 0
-                            ? 'writing.empty.discussNext'
-                            : 'writing.empty.discussFirst',
-                        ),
-                        onClick: () => {
-                          presetDraft(
-                            t(
-                              novelChapters.length > 0
-                                ? 'writing.empty.discussNextDraft'
-                                : 'writing.empty.discussFirstDraft',
-                            ),
-                          );
-                          setAgentPanelOpen(true);
-                        },
-                      }}
-                    />
-                  )}
+                            ? t('writing.empty.idleTitle')
+                            : outlineVolumeCount > 0
+                              ? t('writing.empty.plannedTitle', { n: outlineVolumeCount })
+                              : t('writing.empty.title')
+                        }
+                        description={
+                          novelChapters.length > 0
+                            ? t('writing.empty.idleBody')
+                            : outlineVolumeCount > 0
+                              ? t('writing.empty.plannedBody')
+                              : t('writing.empty.body')
+                        }
+                        primaryAction={
+                          novelChapters.length > 0
+                            ? {
+                                label: t('writing.empty.openRecent'),
+                                onClick: () => {
+                                  void openWriting();
+                                },
+                              }
+                            : {
+                                label: t('writing.empty.viewOutline'),
+                                onClick: () => {
+                                  setActivePage('outline');
+                                },
+                              }
+                        }
+                        actions={createFirstChapterButton}
+                        secondaryAction={{
+                          label: t(
+                            novelChapters.length > 0
+                              ? 'writing.empty.discussNext'
+                              : 'writing.empty.discussFirst',
+                          ),
+                          onClick: () => {
+                            presetDraft(
+                              t(
+                                novelChapters.length > 0
+                                  ? 'writing.empty.discussNextDraft'
+                                  : 'writing.empty.discussFirstDraft',
+                              ),
+                            );
+                            setAgentPanelOpen(true);
+                          },
+                        }}
+                      />
+                    ) : null}
+                  </div>
                 </div>
               </>
             )}

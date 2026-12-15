@@ -74,10 +74,7 @@ import {
   type CharacterGraphContext,
 } from './context';
 
-/** Native supplier boundary over the existing traversal/qualification owner.
- * The supplier must charge actual reads, node admission and examined edges
- * through work before executing them; all views consume this one projection.
- */
+/** Native supplier boundary over traversal/qualification; charges reads and edges through work. */
 export interface CharacterGraphTraversalPort {
   read(input: {
     current: CharacterGraphContext;
@@ -386,6 +383,7 @@ export function createNativeCharacterGraphTraversal(
           maxNodes: budget.maxNodes,
           maxEdges: budget.maxEdges,
           planning: true,
+          allowAdult: current.allowAdult,
           signal: work.signal,
           eligibleEntryIds: eligible,
           graphProjection,

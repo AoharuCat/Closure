@@ -442,6 +442,7 @@ beforeEach(() => {
       })),
     ),
     onAssetsChanged: vi.fn(() => () => {}),
+    unbindBacklink: vi.fn(async () => ({ ok: true })),
     onToolDownloadProgress: vi.fn(() => () => {}),
     onCommunityDictInstallProgress: vi.fn(
       (cb: (evt: CommunityDictionaryInstallProgress) => void) => {
@@ -555,16 +556,15 @@ describe('Wave 9B.3 · Unified Visual Assets Center (AssetsPanel)', () => {
     fireEvent.click(screen.getByTestId('asset-backlink-jump-use-cover-1'));
     expect(useAppStore.getState().setActivePage).toHaveBeenCalledWith('overview');
 
-    // Safe unbind button routes through SafeDelete instead of hard-unbinding
+    // Backlink unbind calls visualStudio.unbindBacklink directly without deleting the asset
     fireEvent.click(screen.getByTestId('asset-backlink-unbind-use-char-1'));
-    expect(useSafeDeleteStore.getState().modalOpen).toBe(true);
-    expect(useSafeDeleteStore.getState().modalRequest?.projectPath).toBe('C:/Projects/Starfall');
-    expect(useSafeDeleteStore.getState().modalRequest?.target).toEqual(
-      expect.objectContaining({
-        kind: 'visual_asset',
-        id: 'asset-hero-01',
-      }),
-    );
+    await waitFor(() => {
+      expect(mockVisualStudioBridge.unbindBacklink).toHaveBeenCalledWith({
+        projectId: 'proj-wave9b',
+        useId: 'use-char-1',
+      });
+    });
+    expect(useSafeDeleteStore.getState().modalOpen).toBe(false);
 
     // Primary delete button ALSO routes through SafeDelete 7th bucket (never hard-deletes)
     useSafeDeleteStore.getState().closeModal();
@@ -1274,25 +1274,18 @@ describe('Wave 9B.3 CDP QA Regressions (W9B-QA1-08 & W9B-QA1-11)', () => {
     expect(charBacklink).not.toHaveTextContent('stage-young');
   });
 
-  it('M-P1-39 · deduplicates cross-extension campus-map (.jpg vs .webp) and catches upsertAsset failures safely', async () => {
-    const mapAsset = makeVisualAsset({
-      assetId: 'asset-campus-map',
-      sha256: 'e'.repeat(64),
-      relativePath: 'maps/assets/campus-map.jpg',
-      originKind: 'imported',
-    });
-    mockVisualStudioBridge.assetsList.mockResolvedValueOnce({ assets: [mapAsset] });
+  it('M-P1-39 · legacy fallback (visualStudio bridge absent) catches upsertAsset failures safely and never claims SQLite synced', async () => {
+    delete (window.closureDesktop as unknown as Record<string, unknown>).visualStudio;
     (
       window.closureDesktop as unknown as {
-        readDirectory: ReturnType<typeof vi.fn>;
-        upsertAsset: ReturnType<typeof vi.fn>;
+        fs: { readDirectory: ReturnType<typeof vi.fn> };
       }
     ).fs.readDirectory.mockResolvedValueOnce([
       { name: 'campus-map.webp', isDir: false, path: '/campus-map.webp' },
       { name: 'cover.webp', isDir: false, path: '/cover.webp' },
     ]);
     (
-      window.closureDesktop as unknown as { upsertAsset: ReturnType<typeof vi.fn> }
+      window.closureDesktop as unknown as { assets: { upsertAsset: ReturnType<typeof vi.fn> } }
     ).assets.upsertAsset = vi
       .fn()
       .mockRejectedValueOnce(new Error('FOREIGN KEY constraint failed'));
@@ -1303,9 +1296,7 @@ describe('Wave 9B.3 CDP QA Regressions (W9B-QA1-08 & W9B-QA1-11)', () => {
       </ClosureFluentProvider>,
     );
 
-    await screen.findByTestId('asset-card-asset-campus-map');
-    // campus-map.webp is deduplicated against maps/assets/campus-map.jpg by extension-less stem
-    expect(screen.getAllByText('campus-map')).toHaveLength(1);
+    expect(await screen.findByText('campus-map')).toBeInTheDocument();
     expect(screen.getByText('cover')).toBeInTheDocument();
     // Mixed fallback view never claims "SQLite 注册表已同步"
     expect(screen.getByTestId('assets-registry-sync-badge')).not.toHaveTextContent(

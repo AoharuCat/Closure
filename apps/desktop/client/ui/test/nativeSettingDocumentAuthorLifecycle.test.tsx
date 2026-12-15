@@ -310,7 +310,7 @@ describe('native setting document author card', () => {
     });
     bridge.authorDecide = fieldDecide;
     bridge.authorApply = fieldApply;
-    window.closureDesktop.project.loadProjectDocument = vi.fn(async () =>
+    const loadProjectDocument = vi.fn(async () =>
       projectDocumentSchema.parse({
         meta: {
           id: 'private',
@@ -325,6 +325,10 @@ describe('native setting document author card', () => {
         creative_brief: { rawRequirement: 'Visible field change.' },
       }),
     );
+    (window.closureDesktop as any).project = {
+      ...((window.closureDesktop as any).project ?? {}),
+      loadProjectDocument,
+    };
     useAppStore.setState({ pendingPatchBySession: {} });
     await useAppStore.getState().restoreNativeAuthorProposals('owner');
     expect(

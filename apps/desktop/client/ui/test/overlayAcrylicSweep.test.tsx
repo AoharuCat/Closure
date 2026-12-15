@@ -33,7 +33,10 @@ vi.mock('../src/shared/store/appStore', async () => {
 
 const here = dirname(fileURLToPath(import.meta.url));
 const readSrc = (rel: string) =>
-  readFileSync(resolve(here, '../src', rel), 'utf8').replace(/\s+/g, ' ');
+  readFileSync(resolve(here, '../src', rel), 'utf8')
+    .replace(/\s+/g, ' ')
+    .replace(/\(\s+/g, '(')
+    .replace(/\s+\)/g, ')');
 
 const bodyRect = vi.spyOn(document.body, 'getBoundingClientRect');
 const offsetParent = vi.spyOn(HTMLElement.prototype, 'offsetParent', 'get');

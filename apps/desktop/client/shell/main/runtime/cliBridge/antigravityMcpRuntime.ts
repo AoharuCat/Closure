@@ -80,15 +80,15 @@ const identity = (
   a: { dev: number | bigint; ino: number | bigint },
   b: { dev: number | bigint; ino: number | bigint },
 ) => a.dev === b.dev && a.ino === b.ino;
-const regular = (s: Stats) =>
+const regular = (s: Stats, owned = false) =>
   s.isFile() &&
   !s.isSymbolicLink() &&
-  s.nlink === 1 &&
+  (!owned || s.nlink === 1) &&
   Number.isSafeInteger(s.size) &&
   s.size > 0 &&
   s.size <= MAX_FILE;
 const sameFile = (a: Stats, b: Stats, owned = false) =>
-  regular(b) &&
+  regular(b, owned) &&
   identity(a, b) &&
   a.size === b.size &&
   a.mtimeMs === b.mtimeMs &&
@@ -136,7 +136,7 @@ async function openFile(
     canonical = await fs.realpath(reference);
   // 双侧经 realpath（Node 24 展开 8.3 短名——两侧同为最终形态才可比较）；引用链
   // 链接检测由 assertNoLinkChain 承担（原词法恒等子句的职责拆分，语义不弱化）。
-  if (!regular(stat) || !samePath(path.dirname(canonical), await fs.realpath(parent)))
+  if (!regular(stat, owned) || !samePath(path.dirname(canonical), await fs.realpath(parent)))
     fail(owned ? 'owned-invalid' : 'source-invalid');
   await assertNoLinkChain(reference, owned ? 'owned-invalid' : 'source-invalid');
   if (expected && !sameFile(expected, stat, owned))

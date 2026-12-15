@@ -29,13 +29,8 @@ import { allowPath, revokePath } from '../../main/ipc/pathGuard';
 import { sceneGraphUpdateHandler } from '../../main/ipc/toolHandlers/sceneGraphHandlers';
 import { assertWorkbenchSourceEffectSupported } from '../../main/ipc/workbenchEffects';
 afterEach(() => vi.resetAllMocks());
-it('gateway consumer matches all shared-contracts producer writer IDs plus relationship graph adapters', () => {
-  expect(NATIVE_CHAPTER_SOURCE_TOOL_IDS).toEqual([
-    ...PI_NATIVE_CHAPTER_SOURCE_WRITE_TOOL_IDS,
-    'relationship_graph_apply',
-    'relationship_graph_undo',
-    'relationship_graph_layout',
-  ]);
+it('gateway consumer matches all shared-contracts producer writer IDs', () => {
+  expect(NATIVE_CHAPTER_SOURCE_TOOL_IDS).toEqual([...PI_NATIVE_CHAPTER_SOURCE_WRITE_TOOL_IDS]);
 });
 it.each([
   'overview_update',
@@ -66,7 +61,13 @@ it('ordinary exact-scope project notes and qualified writers retain their separa
     assertWorkbenchSourceEffectSupported('write_file', { filePath: 'notes/idea.md' }, 'p'),
   ).not.toThrow();
   for (const id of PI_NATIVE_CHAPTER_SOURCE_WRITE_TOOL_IDS)
-    expect(() => assertWorkbenchSourceEffectSupported(id, {}, 'p')).not.toThrow();
+    expect(() =>
+      assertWorkbenchSourceEffectSupported(
+        id,
+        id === 'chapter_write' ? { chapterId: 'ch-01' } : {},
+        'p',
+      ),
+    ).not.toThrow();
 });
 it.each([false, true])(
   'actual scene graph writer reports exact mutation or uncertainty (receipt failure %s)',

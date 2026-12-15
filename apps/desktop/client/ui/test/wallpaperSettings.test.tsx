@@ -810,8 +810,8 @@ describe('壁纸与材质联动 / 设置搜索 / 跨页透出 CSS 护栏', () =>
       'html[data-wallpaper="on"][data-wallpaper-frost="on"] .agent-input-area.closure-glass.closure-glass',
     );
     expect(materialsCss).toContain('html[data-wallpaper="on"]:not([data-transparency="off"])');
-    expect(agentPanelCss).toContain(
-      'html[data-wallpaper="on"]:not([data-transparency="off"]) .agent-input-area.closure-glass.closure-composer-capsule.closure-composer-capsule',
+    expect(agentPanelCss).toMatch(
+      /html\[data-wallpaper="on"\]:not\(\[data-transparency="off"\]\)\s+\.agent-input-area\.closure-glass\.closure-composer-capsule\.closure-composer-capsule/,
     );
 
     // Cross-page fixes while preserving §13.1/§14.2/§15.2b opaque contracts

@@ -144,6 +144,7 @@ async function fixture(
       },
     ],
     enhancedGeneration: enhancedGenerationConfigSchema.parse({
+      executionMode: 'tvd',
       manualEnabled: true,
       evaluator: { keyId: 'judge', modelId: 'fixture-decision' },
     }),

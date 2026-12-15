@@ -62,6 +62,13 @@ import {
 export type { ValidateManagedToolPathDeps };
 import { assertPublicHttpUrl } from './netGuard';
 import {
+  GITHUB_MIRROR_DOMAINS,
+  GITHUB_MIRROR_PREFIXES,
+  expandGitHubMirrorUrls,
+  expandHfMirrorUrls,
+} from '../tools/artifactMirrors';
+import { atomicSwapDirectorySync } from '../tools/atomicDirSwap';
+import {
   ArtifactIntegrityError,
   ArtifactSecurityError,
   VerifiedArtifactDownloader,
@@ -124,13 +131,6 @@ interface ActiveDownload {
   promise: Promise<void>;
 }
 
-const GITHUB_MIRROR_PREFIXES = [
-  '',
-  'https://ghfast.top/',
-  'https://gh-proxy.com/',
-  'https://mirror.ghproxy.com/',
-] as const;
-
 const FFMPEG_GITHUB_ZIP_URLS = [
   'https://github.com/BtbN/FFmpeg-Builds/releases/download/latest/ffmpeg-master-latest-win64-lgpl.zip',
   'https://www.gyan.dev/ffmpeg/builds/ffmpeg-release-essentials.zip',
@@ -152,10 +152,12 @@ const WHISPER_GITHUB_ZIP_URLS = [
   'https://github.com/ggml-org/whisper.cpp/releases/latest/download/whisper-bin-x64.zip',
 ] as const;
 
-const WHISPER_MODEL_URLS = [
-  'https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-base.bin',
-  'https://hf-mirror.com/ggerganov/whisper.cpp/resolve/main/ggml-base.bin',
-] as const;
+const WHISPER_MODEL_URLS: readonly string[] = Object.freeze(
+  expandHfMirrorUrls('https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-base.bin', [
+    'https://huggingface.co',
+    'https://hf-mirror.com',
+  ]),
+);
 
 /**
  * Trusted HTTPS host allowlist for managed tool downloads (M-P1-08).
@@ -173,9 +175,7 @@ export const MANAGED_TOOLS_ALLOWED_DOMAINS: readonly string[] = Object.freeze([
   'cdn-lfs-us-1.huggingface.co',
   'cas-bridge.xethub.hf.co',
   'xethub.hf.co',
-  'ghfast.top',
-  'gh-proxy.com',
-  'mirror.ghproxy.com',
+  ...GITHUB_MIRROR_DOMAINS,
 ]);
 
 /** Official upstream domains allowed to serve authoritative SHA-256 checksum manifests (never 3rd-party mirrors). */
@@ -1769,29 +1769,6 @@ async function defaultPickFile(toolId: ResearchManagedToolId): Promise<string | 
   return result.filePaths[0];
 }
 
-function expandUrlCandidatesWithMirrors(
-  baseUrls: readonly string[],
-  mirrorPrefixes: readonly string[],
-): string[] {
-  const out: string[] = [];
-  const seen = new Set<string>();
-  for (const url of baseUrls) {
-    if (url.startsWith('https://github.com/')) {
-      for (const prefix of mirrorPrefixes) {
-        const candidate = prefix ? `${prefix}${url}` : url;
-        if (!seen.has(candidate)) {
-          seen.add(candidate);
-          out.push(candidate);
-        }
-      }
-    } else if (!seen.has(url)) {
-      seen.add(url);
-      out.push(url);
-    }
-  }
-  return out;
-}
-
 async function streamUrlToFileWithFallback(options: {
   urls: readonly string[];
   destPartPath: string;
@@ -1813,6 +1790,7 @@ async function streamUrlToFileWithFallback(options: {
   await downloader.downloadToFile({
     urls,
     destPath: destPartPath,
+    resume: true,
     expectedSha256,
     requireSha256: true,
     signal,
@@ -1863,28 +1841,7 @@ function collectFilesByPredicate(
 }
 
 function swapStageIntoTarget(stageDir: string, targetDir: string): void {
-  mkdirSync(path.dirname(targetDir), { recursive: true });
-  const backupDir = `${targetDir}.bak-${randomUUID().slice(0, 8)}`;
-  let movedExisting = false;
-  try {
-    if (existsSync(targetDir)) {
-      renameSync(targetDir, backupDir);
-      movedExisting = true;
-    }
-    renameSync(stageDir, targetDir);
-    if (movedExisting) {
-      rmSync(backupDir, { recursive: true, force: true });
-    }
-  } catch (err) {
-    if (movedExisting && !existsSync(targetDir) && existsSync(backupDir)) {
-      try {
-        renameSync(backupDir, targetDir);
-      } catch {
-        // ignore best-effort rollback
-      }
-    }
-    throw err;
-  }
+  atomicSwapDirectorySync(stageDir, targetDir);
 }
 
 async function performToolDownload(
@@ -1977,7 +1934,7 @@ async function performToolDownload(
             signal,
           });
           await streamUrlToFileWithFallback({
-            urls: expandUrlCandidatesWithMirrors([baseUrl], deps.githubMirrorPrefixes),
+            urls: expandGitHubMirrorUrls([baseUrl], deps.githubMirrorPrefixes),
             destPartPath: `${candidateArchivePath}.part`,
             signal,
             deps,
@@ -2058,7 +2015,7 @@ async function performToolDownload(
         deps,
         signal,
       });
-      const urls = expandUrlCandidatesWithMirrors(baseUrls, deps.githubMirrorPrefixes);
+      const urls = expandGitHubMirrorUrls(baseUrls, deps.githubMirrorPrefixes);
 
       const stageDir = path.join(tempRoot, 'stage');
       mkdirSync(stageDir, { recursive: true });
@@ -2149,7 +2106,7 @@ async function performToolDownload(
           deps,
           signal,
         });
-        const zipUrls = expandUrlCandidatesWithMirrors(baseZipUrls, deps.githubMirrorPrefixes);
+        const zipUrls = expandGitHubMirrorUrls(baseZipUrls, deps.githubMirrorPrefixes);
         const zipPath = path.join(tempRoot, 'whisper.zip');
         let zipBytes = 0;
         await streamUrlToFileWithFallback({

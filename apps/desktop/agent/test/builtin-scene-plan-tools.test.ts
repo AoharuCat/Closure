@@ -434,13 +434,8 @@ describe('scene_graph_read typed timeQuery parameter surface', () => {
     assertReference(schema, branches.get('actual-world'), ['subjectId']);
     assertReference(schema, branches.get('character-knowledge'), ['characterSubjectId']);
   });
-  it('describes effective author endpoints and rejects unknown endpoint selection values', () => {
+  it('rejects unknown endpoint selection values on scene_graph_read internal delegate', () => {
     const tool = registry.get('scene_graph_read')!;
-    const descriptions = collectDescriptions(toolInputJsonSchema(tool.parameters!)).join(' ');
-    expect(descriptions).toContain('intervals require explicit start or end');
-    expect(descriptions).toContain('never new saved anchors or events');
-    expect(descriptions).toContain('projection:compact');
-    expect(descriptions).toContain('mapped ticks and quantum must be integral');
     expect(() =>
       tool.parameters!.parse({
         authorPlans: true,
@@ -455,18 +450,10 @@ describe('scene_graph_read typed timeQuery parameter surface', () => {
       }),
     ).toThrow();
   });
-  it('describes explicit author intent precision scope and output-only migration rollback receipts', () => {
+  it('marks scene_graph_read as internal-only retired legacy delegate superseded by inspect_plot', () => {
     const tool = registry.get('scene_graph_read')!;
-    expect(tool.description).toContain('authorPlans:true');
-    expect(tool.description).toContain('storyTime is an ordinal');
-    expect(tool.description).toContain('committed:false');
-    expect(tool.description).toContain('fresh sourceBasis');
-    const descriptions = collectDescriptions(toolInputJsonSchema(tool.parameters!));
-    expect(
-      descriptions.some((text) =>
-        text.includes('Unknown and approximate times remain unknown or bounded'),
-      ),
-    ).toBe(true);
+    expect(tool.description).toContain('Internal-only retired legacy read delegate');
+    expect(registry.get('inspect_plot')!.description).toContain('scene_graph');
   });
 });
 
@@ -478,12 +465,13 @@ describe('描述说人话双规则（新 description + 参数 describe 全量过
       assertPlainLanguage(`${id} description`, tool.description ?? '');
     }
   });
-  it('两工具参数 describe（toolInputJsonSchema 展开后）零实现词汇', () => {
-    for (const id of ['scene_graph_read', 'scene_graph_update'] as const) {
-      const schema = toolInputJsonSchema(registry.get(id)!.parameters!) as Record<string, unknown>;
-      const descriptions = collectDescriptions(schema);
-      expect(descriptions.length, `${id} 参数应带 describe`).toBeGreaterThan(0);
-      for (const d of descriptions) assertPlainLanguage(`${id} 参数 describe`, d);
-    }
+  it('公开工具 scene_graph_update 参数 describe（toolInputJsonSchema 展开后）零实现词汇', () => {
+    const schema = toolInputJsonSchema(registry.get('scene_graph_update')!.parameters!) as Record<
+      string,
+      unknown
+    >;
+    const descriptions = collectDescriptions(schema);
+    expect(descriptions.length, 'scene_graph_update 参数应带 describe').toBeGreaterThan(0);
+    for (const d of descriptions) assertPlainLanguage('scene_graph_update 参数 describe', d);
   });
 });

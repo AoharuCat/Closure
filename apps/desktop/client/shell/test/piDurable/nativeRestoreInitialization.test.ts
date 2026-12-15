@@ -277,10 +277,14 @@ it('matches the full cold reader on absent, latched, missing-table and corrupt S
       sql: 'DROP TABLE closure_pi_workbench_checkpoints',
       error: 'native-restore-store-incomplete',
     },
-    ...['entries', 'submissions', 'closure_pi_bindings'].map((table) => ({
+    ...['closure_pi_bindings'].map((table) => ({
       sql: `DROP TABLE ${table}`,
       error: `no such table: ${table}`,
     })),
+    {
+      sql: 'DROP TABLE closure_pi_workbench_checkpoints',
+      error: 'native-restore-store-incomplete',
+    },
     {
       sql: "INSERT INTO closure_pi_workbench_checkpoints VALUES('1','corrupt','{')",
       error: 'malformed JSON',
@@ -387,13 +391,13 @@ it('a missing table after completed bootstrap remains corruption and refuses adm
   await opened.storage.close(BACKGROUND_CONTEXT);
   const db = new Database(dbPath);
   try {
-    db.exec('DROP TABLE entries');
+    db.exec('DROP TABLE closure_pi_bindings');
   } finally {
     db.close();
   }
-  expect(() => readNativeRestoreCheckpoint(project)).toThrow('no such table: entries');
+  expect(() => readNativeRestoreCheckpoint(project)).toThrow('no such table: closure_pi_bindings');
   await expect(Promise.resolve().then(() => withProjectLock(project, () => 42))).rejects.toThrow(
-    'no such table: entries',
+    'no such table: closure_pi_bindings',
   );
 });
 

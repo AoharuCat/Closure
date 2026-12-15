@@ -360,21 +360,16 @@ export function createHostKernel(options: ClosureDialogueHostOptions) {
     string,
     { applied: boolean; apply: (tx: BetterSqliteTransactionContext) => void }
   >();
-
   const activeNativeForkTargets = new Set<string>();
   const sourceValidators = new Map<string, () => void | Promise<void>>();
   const documentToolDeliveries = new Map<string, NativeInboxDocumentDelivery>();
-  // Invocation-local binding to the genuine write_chapter owner. This retains
-  // no history and cannot be created by Agent/model parameters.
   const researchWriterScope = new AsyncLocalStorage<{
     operation: PiNativeOperationRef;
     occurrence: PiNativeLiveToolOccurrence;
     original: NativeOriginalRequestBookend;
+    episodeId?: string;
     active: boolean;
   }>();
-  // Only a source guard's own recursive context proof may re-enter this scope.
-  // Independent callers have no token; inherited callbacks lose it when the owner exits.
-
   const readContextSourceValidationScope =
     new AsyncLocalStorage<ReadContextSourceValidationScope>();
   // Read-only invocation purpose: never installed by question writes or effect admission.
@@ -1337,6 +1332,7 @@ export function createHostKernel(options: ClosureDialogueHostOptions) {
           conversations: new Map(),
           toolSpecs: new Map(),
           toolExecute: new Map(),
+          rawToolExecute: new Map(),
           occurrenceByCall: new Map(),
           anyTerminalRound,
           activeTurns: new Map(),

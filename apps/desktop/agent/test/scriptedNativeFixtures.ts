@@ -14,6 +14,7 @@ import type { CreateNativeAgentLoopSession } from '../src/nodes/native-agent-loo
 import { executeModelToolCall } from '../src/gateway/pipeline';
 import {
   readLatestActiveSkillMetadata,
+  resolveActiveSkillLayers,
   resolveLatestActiveSkillMetadata,
 } from '../src/runtime/activeSkillState';
 import { filterToolsForPolicy } from '../src/runtime/toolPolicy';
@@ -405,16 +406,22 @@ export async function runGatewayPolicyFixture(
     opts.onMessage?.(message);
   };
   for (let step = 0; step < opts.maxSteps; step += 1) {
+    const layers = resolveActiveSkillLayers(history);
     const skill = await resolveLatestActiveSkillMetadata(
       { sessionId: opts.sessionId, skillExecutor: opts.skillExecutor },
       readLatestActiveSkillMetadata(history),
     );
+    const underlyingMethodologyKind =
+      skill?.kind !== 'methodology' ? layers.methodology?.skill.kind : undefined;
+    const underlyingMethodologyProduces =
+      skill?.kind !== 'methodology' ? layers.methodology?.skill.produces : undefined;
     const visibleTools = filterToolsForPolicy({
       tools: opts.tools,
       sessionMode: opts.permissionMode,
       activeSkillAllowedTools: skill?.allowedTools,
       activeSkillPermission: skill?.permission,
       activeSkillKind: skill?.kind,
+      underlyingMethodologyKind,
       creationMode: opts.creationMode,
     });
     const response = await opts.generate(history, opts.systemPrompt, visibleTools, opts.abort);
@@ -448,6 +455,8 @@ export async function runGatewayPolicyFixture(
           permission: skill?.permission,
           kind: skill?.kind,
           produces: skill?.produces,
+          underlyingMethodologyKind,
+          underlyingMethodologyProduces,
         },
         methodology: {
           pendingQuestionAtDispatch: pending,

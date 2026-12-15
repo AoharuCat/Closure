@@ -126,8 +126,8 @@ describe('Wave 3B — i18n 双语对齐与内容红线硬约束 (#12 & #17)', ()
     const zhDoc = loadYaml(zhMirrorRaw) as Record<string, unknown>;
     const enDoc = loadYaml(enMirrorRaw) as Record<string, unknown>;
 
-    expect(Object.keys(zhDoc)).toEqual(['outlineMirrorPrecheck']);
-    expect(Object.keys(enDoc)).toEqual(['outlineMirrorPrecheck']);
+    expect(Object.keys(zhDoc).sort()).toEqual(Object.keys(enDoc).sort());
+    expect(Object.keys(zhDoc)).toContain('outlineMirrorPrecheck');
 
     const zhLeaves = new Map<string, unknown>();
     const enLeaves = new Map<string, unknown>();

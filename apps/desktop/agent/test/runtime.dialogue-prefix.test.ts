@@ -110,7 +110,7 @@ describe('runtime dialogue prefix stabilization (09-12 system 稳定化)', { tim
     expect(captured[1].system).toBe(captured[0].system);
     // 恒定区三件在场：path 行 + 引导行 + 恒定骨架；全文内嵌不在场。
     expect(captured[0].system).toContain(`Project path: ${projectPath}`);
-    expect(captured[0].system).toContain('readable with the read_file tool');
+    expect(captured[0].system).toContain('Use the **6 unified readonly retrieval facades**');
     expect(captured[0].system).not.toContain('<project_config');
   });
 

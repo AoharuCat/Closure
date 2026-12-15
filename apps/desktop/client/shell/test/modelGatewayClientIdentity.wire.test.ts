@@ -46,6 +46,7 @@ import {
   registerConfigIpc,
 } from '../main/ipc/configIpc';
 import {
+  _setGatewayRetryPolicyForTest,
   handleGenerateText,
   handleGenerateTextStream,
   resolveModel,
@@ -425,6 +426,7 @@ const CONSOLE_LEVELS = ['log', 'info', 'warn', 'error', 'debug'] as const;
 
 beforeEach(async () => {
   _resetBreakerForTest();
+  _setGatewayRetryPolicyForTest({ delaysMs: [] });
   handle.mockReset();
   _setModelConfigDirForTest(TEST_MODEL_DIR);
   rmBestEffort(TEST_MODEL_DIR);
@@ -464,6 +466,7 @@ afterEach(async () => {
   vi.restoreAllMocks();
 
   await server.close();
+  _setGatewayRetryPolicyForTest(null);
   resetClientIdentityVersionsForTest();
   _setModelConfigDirForTest(null);
   rmBestEffort(TEST_MODEL_DIR);

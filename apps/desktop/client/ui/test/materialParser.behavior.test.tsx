@@ -9,7 +9,9 @@ import type {
 } from '@closure/shared-contracts';
 import { DOCUMENT_PARSE_STAGES } from '@closure/shared-contracts';
 import { MaterialParserPanel } from '../src/features/materials/MaterialParserPanel';
+import { SUPPORTED_LOCALES } from '../src/shared/i18n/locales';
 import { translate } from '../src/shared/i18n/useI18n';
+import { useConfirmStore } from '../src/shared/store/confirmStore';
 
 const t = (key: string, vars?: Record<string, string | number>) =>
   vars ? `${key}: ${Object.values(vars).join(' ')}` : key;
@@ -57,12 +59,18 @@ function deferred<T>() {
   });
   return { promise, resolve };
 }
-function panel(locator = target, writesDisabled = false) {
+function panel(
+  locator = target,
+  writesDisabled = false,
+  opts: { isAdultRestricted?: boolean; allowAdultCloudUpload?: boolean } = {},
+) {
   return (
     <MaterialParserPanel
       target={locator}
       materialName="fixture.pdf"
       writesDisabled={writesDisabled}
+      isAdultRestricted={opts.isAdultRestricted}
+      allowAdultCloudUpload={opts.allowAdultCloudUpload}
       onOpenSettings={settings}
       t={t}
     />
@@ -82,7 +90,10 @@ beforeEach(() => {
     },
   });
 });
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  useConfirmStore.getState().resolveConfirm(false);
+});
 
 describe('material parser author flow', () => {
   it('activates an absent owner only on one ready Start click with the displayed saved revision', async () => {
@@ -100,7 +111,12 @@ describe('material parser author flow', () => {
     render(panel(selected));
     const start = await screen.findByRole('button', { name: 'materials.parser.startLocal' });
     expect(start).toBeEnabled();
-    expect(screen.getByText(/mineru-native-owner-unavailable/)).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        /materials\.parser\.unavailable: materials\.parser\.unavailableReasonNativeOwner/,
+      ),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/mineru-native-owner-unavailable/)).toBeNull();
     expect(command).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole('button', { name: 'materials.parser.history' }));
     await screen.findByText(`researchSettings.mineruRevision: ${revision}`);
@@ -166,6 +182,13 @@ describe('material parser author flow', () => {
       } satisfies DocumentParseState);
       render(panel(target, writesDisabled));
       const start = await screen.findByRole('button', { name: 'materials.parser.startLocal' });
+      const expectedReason =
+        unavailableReason === 'mineru-native-owner-unavailable'
+          ? 'materials.parser.unavailableReasonNativeOwner'
+          : unavailableReason;
+      expect(
+        screen.getByText(`materials.parser.unavailable: ${expectedReason}`),
+      ).toBeInTheDocument();
       expect(start).toBeDisabled();
       fireEvent.click(start);
       fireEvent.click(screen.getByRole('button', { name: 'materials.parser.refresh' }));
@@ -200,7 +223,9 @@ describe('material parser author flow', () => {
     fireEvent.click(start);
     await screen.findByText(/materials.parser.readFailed: mineru-project-frame-mismatch/);
     expect(
-      screen.getByText(/materials.parser.unavailable: mineru-native-owner-unavailable/),
+      screen.getByText(
+        /materials\.parser\.unavailable: materials\.parser\.unavailableReasonNativeOwner/,
+      ),
     ).toBeInTheDocument();
     expect(start).toBeDisabled();
     fireEvent.click(start);
@@ -620,20 +645,184 @@ describe('material parser author flow', () => {
     await screen.findByText('materials.parser.imageFailed');
     expect(screen.queryByRole('img')).toBeNull();
   });
+
+  it('renders dedicated self_hosted start button, info notice, mode badge, and stopped notice', async () => {
+    read.mockResolvedValue({
+      jobs: [],
+      configuration: { revision, mode: 'self_hosted', readiness: 'ready' },
+    } satisfies DocumentParseState);
+    const { rerender } = render(panel());
+    const startBtn = await screen.findByRole('button', {
+      name: 'materials.parser.startSelfHosted',
+    });
+    expect(startBtn).toBeEnabled();
+    expect(screen.getByText('materials.parser.selfHostedNotice')).toBeInTheDocument();
+    expect(screen.getByTestId('materials-parser-mode-badge')).toHaveTextContent(
+      'materials.parser.mode.self_hosted',
+    );
+    expect(screen.queryByText('materials.parser.localNotice')).toBeNull();
+    expect(screen.queryByText('materials.parser.uploadNotice')).toBeNull();
+
+    read.mockResolvedValue({
+      jobs: [job({ mode: 'self_hosted', status: 'stopped' })],
+      configuration: { revision, mode: 'self_hosted', readiness: 'ready' },
+    } satisfies DocumentParseState);
+    rerender(panel({ scope: 'project', projectPath: 'p-self', materialId: 'mat-sh' }));
+    await screen.findByText('materials.parser.stoppedSelfHostedNotice');
+    expect(screen.getByRole('status')).toHaveTextContent('materials.parser.mode.self_hosted');
+    expect(screen.queryByText('materials.parser.stoppedLocalNotice')).toBeNull();
+    expect(screen.queryByText('materials.parser.stoppedNotice')).toBeNull();
+  });
+
+  it('requires explicit confirmation for R18 online start/retry when allowAdultCloudUpload is false, aborts on cancel, and passes confirmAdultCloudUpload on confirm', async () => {
+    const loadResearchConfig = vi.fn().mockResolvedValue({
+      net: { proxyMode: 'system' },
+      search: {
+        jinaFallbackEnabled: false,
+        tavilyApiKey: '',
+        bochaApiKey: '',
+        anysearchApiKey: '',
+        braveApiKey: '',
+        exaApiKey: '',
+        tavilyApiKeySet: false,
+        bochaApiKeySet: false,
+        anysearchApiKeySet: false,
+        braveApiKeySet: false,
+        exaApiKeySet: false,
+      },
+      docParser: {},
+      wikiPresets: [],
+      docParserV2: {
+        version: 2,
+        revision,
+        mode: 'online',
+        local: { tier: 'basic', ocrMode: 'auto' },
+        online: {
+          modelVersion: 'vlm',
+          isOcr: false,
+          enableFormula: true,
+          enableTable: true,
+          language: 'ch',
+          allowAdultCloudUpload: false,
+        },
+        onlineApiKey: '',
+        onlineApiKeySet: true,
+        keyProtection: 'available',
+        readiness: 'ready',
+      },
+    });
+    (window as unknown as { closureDesktop: Record<string, unknown> }).closureDesktop = {
+      ...(window as unknown as { closureDesktop: Record<string, unknown> }).closureDesktop,
+      settings: { loadResearchConfig },
+    };
+
+    render(panel(target, false, { isAdultRestricted: true }));
+    const start = await screen.findByRole('button', { name: 'materials.parser.startOnline' });
+
+    // Cancel path -> zero upload
+    fireEvent.click(start);
+    await waitFor(() => expect(useConfirmStore.getState().confirmOpen).toBe(true));
+    expect(useConfirmStore.getState().confirmOptions?.title).toBe(
+      'materials.parser.r18UploadConfirmTitle',
+    );
+    expect(command).not.toHaveBeenCalled();
+    act(() => {
+      useConfirmStore.getState().resolveConfirm(false);
+    });
+    await waitFor(() => expect(start).toBeEnabled());
+    expect(command).not.toHaveBeenCalled();
+
+    // Confirm path -> dispatches with confirmAdultCloudUpload: true
+    fireEvent.click(start);
+    await waitFor(() => expect(useConfirmStore.getState().confirmOpen).toBe(true));
+    act(() => {
+      useConfirmStore.getState().resolveConfirm(true);
+    });
+    await waitFor(() =>
+      expect(command).toHaveBeenCalledExactlyOnceWith({
+        target,
+        action: 'start',
+        expectedConfigRevision: revision,
+        confirmAdultCloudUpload: true,
+      }),
+    );
+
+    // Retry path for an adult-restricted online job also prompts and sends confirmAdultCloudUpload: true
+    cleanup();
+    command.mockReset();
+    command.mockResolvedValue(state([job({ status: 'completed', canRetry: false })]));
+    const retained = job({ mode: 'online', status: 'failed', canRetry: true });
+    read.mockResolvedValue(state([retained]));
+    render(panel(target, false, { isAdultRestricted: true, allowAdultCloudUpload: false }));
+    const retry = await screen.findByRole('button', { name: 'materials.parser.retrySuffix' });
+    fireEvent.click(retry);
+    await waitFor(() => expect(useConfirmStore.getState().confirmOpen).toBe(true));
+    act(() => {
+      useConfirmStore.getState().resolveConfirm(true);
+    });
+    await waitFor(() =>
+      expect(command).toHaveBeenCalledExactlyOnceWith({
+        target,
+        action: 'retry',
+        jobId: retained.jobId,
+        confirmAdultCloudUpload: true,
+      }),
+    );
+  });
+
+  it('skips R18 cloud confirmation when allowAdultCloudUpload is true or mode is self_hosted', async () => {
+    render(panel(target, false, { isAdultRestricted: true, allowAdultCloudUpload: true }));
+    const startOnline = await screen.findByRole('button', { name: 'materials.parser.startOnline' });
+    fireEvent.click(startOnline);
+    await waitFor(() =>
+      expect(command).toHaveBeenCalledExactlyOnceWith({
+        target,
+        action: 'start',
+        expectedConfigRevision: revision,
+      }),
+    );
+    expect(useConfirmStore.getState().confirmOpen).toBe(false);
+
+    cleanup();
+    command.mockReset();
+    read.mockResolvedValue({
+      jobs: [],
+      configuration: { revision, mode: 'self_hosted', readiness: 'ready' },
+    } satisfies DocumentParseState);
+    render(panel(target, false, { isAdultRestricted: true, allowAdultCloudUpload: false }));
+    const startSelfHosted = await screen.findByRole('button', {
+      name: 'materials.parser.startSelfHosted',
+    });
+    fireEvent.click(startSelfHosted);
+    expect(command).toHaveBeenCalledExactlyOnceWith({
+      target,
+      action: 'start',
+      expectedConfigRevision: revision,
+    });
+    expect(useConfirmStore.getState().confirmOpen).toBe(false);
+  });
 });
 
-it('translates every parser stage, terminal state and source label in both locales', () => {
+it('translates every parser stage, terminal state, 3-mode label, and R18 confirm key across all 10 locales', () => {
   const groups = {
     stage: [...DOCUMENT_PARSE_STAGES],
     stageState: ['pending', 'running', 'done', 'failed', 'unknown'],
     status: ['pending', 'running', 'completed', 'failed', 'partial', 'unknown', 'stopped', 'stale'],
     coverage: ['partial', 'unknown'],
-    mode: ['local', 'online'],
+    mode: ['local', 'online', 'self_hosted'],
   };
   const keys = [
     'settings',
     'startLocal',
     'startOnline',
+    'startSelfHosted',
+    'selfHostedNotice',
+    'stoppedSelfHostedNotice',
+    'unavailableReasonNativeOwner',
+    'r18UploadConfirmTitle',
+    'r18UploadConfirmMessage',
+    'r18UploadConfirmProceed',
+    'r18UploadConfirmCancel',
     'stopWaiting',
     'retrySuffix',
     'taskRevision',
@@ -653,9 +842,24 @@ it('translates every parser stage, terminal state and source label in both local
       values.map((value) => `${group}.${value}`),
     ),
   ];
-  for (const locale of ['zh-CN', 'en-US'])
+  for (const locale of SUPPORTED_LOCALES)
     for (const key of keys) {
       const full = `materials.parser.${key}`;
-      expect(translate(locale, full)).not.toBe(full);
+      const val = translate(locale, full, {
+        name: 'demo.pdf',
+        status: 'ok',
+        mode: 'local',
+        created: '2026',
+        revision: 'r1',
+        page: 1,
+        bounds: '0,0,1,1',
+        value: 0.9,
+        message: 'err',
+      });
+      expect(val, `${locale} ${full}`).not.toBe(full);
+      expect(val, `${locale} ${full} unexpanded`).not.toMatch(/\{(name|status|mode|page)\}/);
+      if (key === 'unavailableReasonNativeOwner') {
+        expect(val, `${locale} ${full}`).not.toContain('mineru-native-owner-unavailable');
+      }
     }
 });

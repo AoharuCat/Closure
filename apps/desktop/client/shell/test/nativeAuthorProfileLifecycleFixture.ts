@@ -28,102 +28,115 @@ import Database from 'better-sqlite3';
 import { createEmptyProjectDocument, saveProject } from '../main/sync';
 
 vi.mock('../main/ipc/configIpc', () => ({ readModelConfigFromDisk: () => ({ keys: [] }) }));
-vi.mock('../main/ipc/modelGatewayIpc', () => ({
-  resolveModel: (model: Record<string, unknown>) => ({
-    ...model,
-    protocol: 'openai-compatible',
-    baseUrl: 'http://127.0.0.1:1',
-    apiKey: 'offline',
-    capability: 'text',
-  }),
-  handleGenerateText: async () => {
-    throw new Error('offline profile fixture');
-  },
-  handleGenerateTextStream: async () => {
-    throw new Error('offline profile fixture');
-  },
-}));
+vi.mock('../main/ipc/modelGatewayIpc', async (original) => {
+  const actual = await original<typeof import('../main/ipc/modelGatewayIpc')>();
+  return {
+    ...actual,
+    resolveModel: (model: Record<string, unknown>) => ({
+      ...model,
+      protocol: 'openai-compatible' as const,
+      baseUrl: 'http://127.0.0.1:1',
+      apiKey: 'offline',
+      capability: 'text' as const,
+    }),
+    handleGenerateText: async () => {
+      throw new Error('offline profile fixture');
+    },
+    handleGenerateTextStream: async () => {
+      throw new Error('offline profile fixture');
+    },
+  };
+});
 vi.mock('electron', () => ({
-  app: { getPath: () => process.env.HOME, isPackaged: false },
+  app: { getPath: () => process.env.HOME || tmpdir(), isPackaged: false },
   ipcMain: { handle: () => undefined },
 }));
-vi.mock('../main/runtime/piDurable/dialogueHostRegistry', () => ({
-  captureResearchToolParentForProject: vi.fn(),
-  ensureDialogueHost: async (project: string) => {
-    const host = profileHosts.get(project);
-    if (!host) throw new Error('fixture host absent');
-    return host;
-  },
-  nativeDialoguePorts: {
-    readNativeWorkbench: async (
-      input: Parameters<NonNullable<ClosureDialogueHost['ports']['readNativeWorkbench']>>[0],
-    ) => {
-      const host = profileHosts.get(input.projectPath);
-      if (!host?.ports.readNativeWorkbench) throw new Error('fixture current host absent');
-      return host.ports.readNativeWorkbench(input);
+vi.mock('../main/runtime/piDurable/dialogueHostRegistry', async (original) => {
+  const actual = await original<typeof import('../main/runtime/piDurable/dialogueHostRegistry')>();
+  return {
+    ...actual,
+    captureResearchToolParentForProject: vi.fn(),
+    ensureDialogueHost: async (project: string) => {
+      const host = profileHosts.get(project);
+      if (!host) throw new Error('fixture host absent');
+      return host;
     },
-    readNativeWorkbenchPolicy: async (
-      input: Parameters<NonNullable<ClosureDialogueHost['ports']['readNativeWorkbenchPolicy']>>[0],
-    ) => {
-      const host = profileHosts.get(input.projectPath);
-      if (!host?.ports.readNativeWorkbenchPolicy) throw new Error('fixture current host absent');
-      return host.ports.readNativeWorkbenchPolicy(input);
+    nativeDialoguePorts: {
+      ...actual.nativeDialoguePorts,
+      readNativeWorkbench: async (
+        input: Parameters<NonNullable<ClosureDialogueHost['ports']['readNativeWorkbench']>>[0],
+      ) => {
+        const host = profileHosts.get(input.projectPath);
+        if (!host?.ports.readNativeWorkbench) throw new Error('fixture current host absent');
+        return host.ports.readNativeWorkbench(input);
+      },
+      readNativeWorkbenchPolicy: async (
+        input: Parameters<
+          NonNullable<ClosureDialogueHost['ports']['readNativeWorkbenchPolicy']>
+        >[0],
+      ) => {
+        const host = profileHosts.get(input.projectPath);
+        if (!host?.ports.readNativeWorkbenchPolicy) throw new Error('fixture current host absent');
+        return host.ports.readNativeWorkbenchPolicy(input);
+      },
+      assertNativeWorkbenchEffect: async (
+        input: Parameters<
+          NonNullable<ClosureDialogueHost['ports']['assertNativeWorkbenchEffect']>
+        >[0],
+      ) => {
+        const host = profileHosts.get(input.projectPath);
+        if (!host?.ports.assertNativeWorkbenchEffect)
+          throw new Error('fixture current host absent');
+        return host.ports.assertNativeWorkbenchEffect(input);
+      },
+      prepareNativeWorkbenchEffect: async (
+        input: Parameters<
+          NonNullable<ClosureDialogueHost['ports']['prepareNativeWorkbenchEffect']>
+        >[0],
+      ) => {
+        const host = profileHosts.get(input.projectPath);
+        if (!host?.ports.prepareNativeWorkbenchEffect)
+          throw new Error('fixture current host absent');
+        return host.ports.prepareNativeWorkbenchEffect(input);
+      },
+      readNativeOperationSourceRevisions: async (
+        input: Parameters<
+          NonNullable<ClosureDialogueHost['ports']['readNativeOperationSourceRevisions']>
+        >[0],
+      ) => {
+        const host = profileHosts.get(input.operation.projectPath);
+        if (!host?.ports.readNativeOperationSourceRevisions)
+          throw new Error('fixture current host absent');
+        return host.ports.readNativeOperationSourceRevisions(input);
+      },
+      qualifyNativeAuthorProfileTool: async (
+        input: Parameters<
+          NonNullable<ClosureDialogueHost['ports']['qualifyNativeAuthorProfileTool']>
+        >[0],
+      ) => {
+        const host = profileHosts.get(input.projectPath);
+        if (!host?.ports.qualifyNativeAuthorProfileTool)
+          throw new Error('fixture current host absent');
+        return host.ports.qualifyNativeAuthorProfileTool(input);
+      },
+      runNativeOperationTool: async (
+        input: Parameters<NonNullable<ClosureDialogueHost['ports']['runNativeOperationTool']>>[0],
+        execute: (
+          context: import('@closure/shared-contracts').PiNativeOccurrenceContext,
+        ) => Promise<unknown>,
+      ) => {
+        const host = profileHosts.get(input.operation.projectPath);
+        if (!host?.ports.runNativeOperationTool) throw new Error('fixture current host absent');
+        const hooks = profileAutoHooks.get(input.operation.projectPath);
+        hooks?.beforeAdapter?.(input.operation.projectPath);
+        return host.ports.runNativeOperationTool(input, async (context) => {
+          hooks?.beforeAppend?.(input.operation.projectPath);
+          return execute(context);
+        });
+      },
     },
-    assertNativeWorkbenchEffect: async (
-      input: Parameters<
-        NonNullable<ClosureDialogueHost['ports']['assertNativeWorkbenchEffect']>
-      >[0],
-    ) => {
-      const host = profileHosts.get(input.projectPath);
-      if (!host?.ports.assertNativeWorkbenchEffect) throw new Error('fixture current host absent');
-      return host.ports.assertNativeWorkbenchEffect(input);
-    },
-    prepareNativeWorkbenchEffect: async (
-      input: Parameters<
-        NonNullable<ClosureDialogueHost['ports']['prepareNativeWorkbenchEffect']>
-      >[0],
-    ) => {
-      const host = profileHosts.get(input.projectPath);
-      if (!host?.ports.prepareNativeWorkbenchEffect) throw new Error('fixture current host absent');
-      return host.ports.prepareNativeWorkbenchEffect(input);
-    },
-    readNativeOperationSourceRevisions: async (
-      input: Parameters<
-        NonNullable<ClosureDialogueHost['ports']['readNativeOperationSourceRevisions']>
-      >[0],
-    ) => {
-      const host = profileHosts.get(input.operation.projectPath);
-      if (!host?.ports.readNativeOperationSourceRevisions)
-        throw new Error('fixture current host absent');
-      return host.ports.readNativeOperationSourceRevisions(input);
-    },
-    qualifyNativeAuthorProfileTool: async (
-      input: Parameters<
-        NonNullable<ClosureDialogueHost['ports']['qualifyNativeAuthorProfileTool']>
-      >[0],
-    ) => {
-      const host = profileHosts.get(input.projectPath);
-      if (!host?.ports.qualifyNativeAuthorProfileTool)
-        throw new Error('fixture current host absent');
-      return host.ports.qualifyNativeAuthorProfileTool(input);
-    },
-    runNativeOperationTool: async (
-      input: Parameters<NonNullable<ClosureDialogueHost['ports']['runNativeOperationTool']>>[0],
-      execute: (
-        context: import('@closure/shared-contracts').PiNativeOccurrenceContext,
-      ) => Promise<unknown>,
-    ) => {
-      const host = profileHosts.get(input.operation.projectPath);
-      if (!host?.ports.runNativeOperationTool) throw new Error('fixture current host absent');
-      const hooks = profileAutoHooks.get(input.operation.projectPath);
-      hooks?.beforeAdapter?.(input.operation.projectPath);
-      return host.ports.runNativeOperationTool(input, async (context) => {
-        hooks?.beforeAppend?.(input.operation.projectPath);
-        return execute(context);
-      });
-    },
-  },
-}));
+  };
+});
 
 import {
   openClosureDialogueHost,

@@ -474,6 +474,7 @@ describe('actual shared Atlas UI and bilingual loader', () => {
         costs: 'Mountain ×2',
         distance: 12,
         mode: 'walk',
+        shortcut: 'Ctrl+Z',
       };
       for (const leaf of localYaml) {
         expect(typeof leaf.value, leaf.path).toBe('string');
@@ -498,7 +499,15 @@ describe('actual shared Atlas UI and bilingual loader', () => {
           if (key in expected) {
             expect(rawValue, leaf.path).toBe(expected[key as keyof typeof expected]);
           }
-        } else expect(rawValue, leaf.path).toBe(translate(locale, leaf.path));
+        } else {
+          expect(rawValue, leaf.path).toBe(
+            translate(
+              locale,
+              leaf.path,
+              leaf.path === 'atlas.help' ? { shortcut: vars.shortcut } : undefined,
+            ),
+          );
+        }
       }
       expect(
         messages.passageSummary('Door marker', 'Hall marker', 'Kitchen marker', 'forward'),

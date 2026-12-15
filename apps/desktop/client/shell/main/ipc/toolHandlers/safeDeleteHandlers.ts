@@ -21,12 +21,8 @@ import {
   isShowcaseSandboxTarget,
   resolveProjectEffectiveRatingTrack,
 } from '../showcaseExecutionPolicy';
-import {
-  deleteReassignmentsSchema,
-  executeChapterRollback,
-  extendedChapterDeletePolicySchema,
-  previewDeleteImpact,
-} from '../safeDeleteCoordinator';
+import { executeChapterRollback, previewDeleteImpact } from '../safeDeleteCoordinator';
+import { deleteReassignmentsSchema, extendedChapterDeletePolicySchema } from '../safeDeleteSchemas';
 import type { ToolHandler } from './types';
 
 function resolveSafeDeleteAllowAdult(projectPath: string, readContext: unknown): boolean {

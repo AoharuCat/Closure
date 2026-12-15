@@ -174,6 +174,7 @@ import type {
   MaterialsSearchOnlineInput,
   McpEntryServerView,
   MethodologyRecommendationPayload,
+  MineruResourcesDesktopApi,
   ModelConfig,
   ModelRef,
   ObservabilityDesktopApi,
@@ -244,6 +245,21 @@ import type {
   TaskPresetSummary,
   TaskRecord,
   TaskUpsertInput,
+  TavernCompatPushEvent,
+  TavernCompileMatrixRequest,
+  TavernCompileMatrixResult,
+  TavernMutateAssetRequest,
+  TavernMutateAssetResult,
+  TavernQueryRequest,
+  TavernQueryResult,
+  TavernResolveAllowlistRequest,
+  TavernResolveAllowlistResult,
+  TavernSandboxPanelRequest,
+  TavernSandboxPanelResult,
+  TavernSaveBindingRequest,
+  TavernSaveBindingResult,
+  TavernTriggerButtonRequest,
+  TavernTriggerButtonResult,
   TextGenerationResponse,
   TrashManifest,
   UpdateCheckResult,
@@ -379,23 +395,6 @@ import type {
   HindsightScope,
 } from '../contracts/hindsightMemory';
 import type { BranchDryRunMergeReport, BranchMergeSelection } from '../contracts/deepInquiryBranch';
-import type {
-  TavernCompatPushEvent,
-  TavernCompileMatrixRequest,
-  TavernCompileMatrixResult,
-  TavernMutateAssetRequest,
-  TavernMutateAssetResult,
-  TavernQueryRequest,
-  TavernQueryResult,
-  TavernResolveAllowlistRequest,
-  TavernResolveAllowlistResult,
-  TavernSandboxPanelRequest,
-  TavernSandboxPanelResult,
-  TavernSaveBindingRequest,
-  TavernSaveBindingResult,
-  TavernTriggerButtonRequest,
-  TavernTriggerButtonResult,
-} from '../contracts/tavernCompat';
 export type * from './cocreationKernelTypes';
 import type {
   ElectronCreditNoticeResponse,
@@ -953,7 +952,7 @@ export interface ClosureDesktopApi {
     llamaBindDefault: LocalLlamaResourcesDesktopApi['bindDefault'];
     llamaOnProgress: LocalLlamaResourcesDesktopApi['onProgress'];
   };
-  research: {
+  research: MineruResourcesDesktopApi & {
     getDocumentParseState(target: DocumentParseTarget): Promise<DocumentParseState>;
     runDocumentParseAction(input: DocumentParseAction): Promise<DocumentParseState>;
     getDocumentParseAsset(

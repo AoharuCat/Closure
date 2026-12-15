@@ -29,13 +29,24 @@ vi.mock('../../main/ipc/modelGatewayIpc', () => ({
 }));
 vi.mock('../../../../agent/src/nodes/chapter-chain', async (original) => {
   const actual = await original<typeof import('../../../../agent/src/nodes/chapter-chain')>();
+  const loops = actual.CHAPTER_CHAIN_LOOPS.slice(0, 1);
+  const mockCreateChapterChainNodes = (
+    ...args: Parameters<typeof actual.createChapterChainNodes>
+  ) =>
+    actual
+      .createChapterChainNodes(...args)
+      .filter((node) => ['brief-compiler-node', 'brief-reviewer-node'].includes(node.id));
   return {
     ...actual,
-    CHAPTER_CHAIN_LOOPS: actual.CHAPTER_CHAIN_LOOPS.slice(0, 1),
-    createChapterChainNodes: (...args: Parameters<typeof actual.createChapterChainNodes>) =>
-      actual
-        .createChapterChainNodes(...args)
-        .filter((node) => ['brief-compiler-node', 'brief-reviewer-node'].includes(node.id)),
+    CHAPTER_CHAIN_LOOPS: loops,
+    createChapterChainNodes: mockCreateChapterChainNodes,
+    createStandardChapterChainNodes: (
+      ...args: Parameters<typeof actual.createStandardChapterChainNodes>
+    ) => ({
+      ...actual.createStandardChapterChainNodes(...args),
+      chain: mockCreateChapterChainNodes(...args),
+      loops,
+    }),
   };
 });
 import { createEmptyProjectDocument } from '../../main/sync';

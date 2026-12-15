@@ -33,7 +33,7 @@ guide:
   resourceHelp: Open the existing resource settings for the current manifest, hardware guidance, license, disk requirements, download, cancellation and recovery controls. Returning here reuses those tasks and caches.
   configuredNotice: Configured means a saved connection exists. It does not prove a successful request or account entitlement.
   googleNotice: Antigravity and Studio webpage subscriptions, Developer API billing and the selected Vertex Cloud project are separate channels. Credit eligibility, balance and expiry remain unknown unless the service supplies them. An API key does not prove webpage subscription access.
-  mineruNotice: MinerU starts with local mode. Online API setup remains available on every device; a key alone neither changes mode nor uploads a document. Hardware advice is a recommendation.
+  mineruNotice: MinerU supports Local mode (in-app 4.4.6 download or archive import on Windows), Self-hosted HTTP, and Official Cloud API. Saving a key never switches modes or uploads files, and cloud R18 uploads stay OFF by default.
   imageNotice: "Local image-text embeddings are for search only, not image generation. Creation and reference edits use the target and account selected in Visual Studio; the optional Codex image channel is separate from retired legacy Codex writing."
   codexNotice: "Applies only to legacy Codex writing configs saved before upgrading: general Codex writing is retired while existing links and native history stay intact—reassign affected roles manually in Model Roles. The Codex image channel stays independent; new users can ignore this."
   migrationNotice: Migration status is unavailable because no published read port is connected. This guide does not scan or rename project directories. Use the existing project open and recovery flow.
@@ -151,7 +151,7 @@ guide:
     mineru:
       sectionId: resources
       title: MinerU document parsing
-      body: MinerU parses PDFs and scans. Research settings owns local or explicitly selected online mode. Local is the first-use default. Online API configuration is available regardless of hardware; saving a key alone does not switch mode or upload files.
+      body: MinerU deeply parses complex PDF layouts, tables, and formulas, falling back automatically to the built-in PDF text layer and OS offline OCR when uninstalled. Configure Local download/import, Self-hosted HTTP, or Cloud API in Research Settings.
       route: 'settings:research:doc-parser'
     images:
       sectionId: images
@@ -372,7 +372,7 @@ guide:
         research_3:
           title: Web Research & Document Parsing
           entry: Settings › Research
-          desc: Fact-check details via web search before drafting, and parse PDFs or scans locally or online with MinerU.
+          desc: Search historical and lore references online on demand, and parse PDFs and scans with Local, Self-hosted, or Cloud MinerU.
         research_4:
           title: "SillyTavern Compat & Dual-Track Generation"
           entry: Settings › Model Roles

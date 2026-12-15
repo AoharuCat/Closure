@@ -1011,6 +1011,7 @@ describe('OpenRouter OAuth PKCE + Decision Models + IPC (Slice S1)', () => {
       keyId: MANAGED_OPENROUTER_DECISION_KEY_ID,
       modelId: classifierModelId,
     };
+    const { tracks: _defaultTracks, ...legacyEnhancedBase } = DEFAULT_ENHANCED_GENERATION_CONFIG;
     configPort.writeModelConfig({
       ...currentModelConfig,
       decisionRouting: {
@@ -1025,7 +1026,7 @@ describe('OpenRouter OAuth PKCE + Decision Models + IPC (Slice S1)', () => {
         },
       },
       enhancedGeneration: {
-        ...DEFAULT_ENHANCED_GENERATION_CONFIG,
+        ...legacyEnhancedBase,
         executionMode: 'tvd',
         manualEnabled: true,
         sexAuto: { enabled: true, threshold: 'S3' },

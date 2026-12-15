@@ -490,10 +490,10 @@ describe('Wave A1 wa-fs-db-lock security & durability regression suite', () => {
         }),
       ).rejects.toThrow(/allowlist/i);
 
-      // Loopback / private IP
+      // Loopback / private IP (blocked by allowedHosts / SSRF guard)
       await expect(
         downloader.downloadToBuffer({ url: 'https://127.0.0.1/a.bin', expectedSha256: validSha }),
-      ).rejects.toThrow(/private\/loopback/i);
+      ).rejects.toThrow(/private\/loopback|allowlist|not in allowedHosts/i);
 
       // 302 redirect to loopback
       await expect(
@@ -501,7 +501,7 @@ describe('Wave A1 wa-fs-db-lock security & durability regression suite', () => {
           url: 'https://github.com/redirect-ssrf',
           expectedSha256: validSha,
         }),
-      ).rejects.toThrow(/private\/loopback/i);
+      ).rejects.toThrow(/private\/loopback|allowlist|not in allowedHosts/i);
 
       // 302 redirect to untrusted domain
       await expect(

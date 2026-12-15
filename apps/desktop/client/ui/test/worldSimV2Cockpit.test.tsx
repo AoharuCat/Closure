@@ -1079,8 +1079,10 @@ describe('CharacterGraph 明暗双局棋盘与零嵌套 PanelShell', () => {
 
     const dashboard = makeDashboard();
     vi.stubGlobal('closureDesktop', {
-      ...legacyApi,
-      characterGraph: { getDualTrackSnapshot: getDualTrackSpy },
+      characterGraph: {
+        ...legacyApi,
+        getDualTrackSnapshot: getDualTrackSpy,
+      },
       worldSimV2: {
         getDashboardState: vi.fn(async () => ({ ok: true, state: dashboard })),
         setAutonomyMode: vi.fn(async () => ({ ok: true })),

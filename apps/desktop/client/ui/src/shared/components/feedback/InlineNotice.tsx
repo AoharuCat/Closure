@@ -1,7 +1,7 @@
 import { m, type Transition } from 'motion/react';
-import type { HTMLAttributes, ReactNode } from 'react';
+import { useState, type HTMLAttributes, type ReactNode } from 'react';
 import { Button, FluentIcon, type FluentIconName } from '../fluent';
-import { useReducedMotion } from '../motion/reducedMotion';
+import { useMotionFeaturesReady, useReducedMotion } from '../motion';
 import { useAppStore } from '../../store/appStore';
 import { useI18n } from '../../i18n/useI18n';
 import type { AlertBannerAction } from './AlertBanner';
@@ -71,6 +71,8 @@ export function InlineNotice({
   ...rest
 }: InlineNoticeProps) {
   const reduced = useReducedMotion();
+  const motionReady = useMotionFeaturesReady();
+  const [animateOnMount] = useState(motionReady);
   const storeLocale = useAppStore((s) => s.resolvedLocale ?? 'zh-CN');
   const { t } = useI18n(locale ?? storeLocale);
 
@@ -122,7 +124,7 @@ export function InlineNotice({
     </>
   );
 
-  if (!animated || reduced) {
+  if (!animated || reduced || !animateOnMount) {
     return (
       <div
         {...rest}

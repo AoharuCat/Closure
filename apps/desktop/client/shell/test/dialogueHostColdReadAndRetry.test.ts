@@ -25,6 +25,7 @@ vi.mock('../main/ipc/pathGuard', () => ({
 vi.mock('../main/fs/projectWriteLock', () => ({
   assertProjectRestoreAdmissionOpen: vi.fn(),
   projectWriteKey: (value: string) => path.resolve(value).toLowerCase(),
+  registerShadowWorkspaceLockResolver: vi.fn(),
 }));
 
 vi.mock('../main/fs/sourceObserver', () => ({

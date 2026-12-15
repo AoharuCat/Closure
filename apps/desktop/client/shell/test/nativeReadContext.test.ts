@@ -158,7 +158,12 @@ it.each([
       scope,
       expectedRevision: 0,
     });
-    expect(state.question?.readContextQuestion?.candidates[0].detail).toContain('ep-b');
+    const expectedChapterLabel = scenario.endsWith('auto-create')
+      ? '第 1 章《Target》'
+      : '第 2 章《Target》';
+    expect(state.question?.readContextQuestion?.candidates[0].detail).toContain(
+      expectedChapterLabel,
+    );
     expect(await read()).toMatchObject({ status: 'unavailable' });
     const answer = () =>
       host.ports.answerNativeWorkbenchExecution!({

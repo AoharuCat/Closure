@@ -308,16 +308,18 @@ it.each([false, true])(
   },
 );
 
-it('D4 ordinary Main fallback cannot turn a selected plan entry into another paid API attempt', async () => {
+it('D4 ordinary Main fallback skips a selected plan entry with trace without billing it as a paid API attempt', async () => {
   configured();
   fixture.config!.keys.push({
     id: 'plan',
     name: 'Selected plan',
     protocol: 'openai-chatgpt',
+    baseUrl: 'https://must-not-bill.scripted.invalid',
+    apiKey: 'synthetic-not-api-authority',
     models: [{ id: 'gpt-6.1-sol', alias: 'Selected plan', capability: 'text', enabled: true }],
   });
   const fetch = vi.fn(
-    async () =>
+    async (_input: unknown) =>
       new Response(JSON.stringify({ error: { message: 'fixture unavailable' } }), {
         status: 503,
         headers: { 'content-type': 'application/json' },
@@ -335,7 +337,11 @@ it('D4 ordinary Main fallback cannot turn a selected plan entry into another pai
       ],
     }),
   ).rejects.toThrow('chatgpt-plan-native-admission-required');
-  expect(fetch).toHaveBeenCalledTimes(1);
+  expect(fetch).toHaveBeenCalledTimes(2);
+  const urls = fetch.mock.calls.map(([input]) => String(input));
+  expect(urls.every((url) => !url.includes('must-not-bill.scripted.invalid'))).toBe(true);
+  expect(urls[0]).toContain('primary.scripted.invalid');
+  expect(urls[1]).toContain('secondary.scripted.invalid');
 });
 
 it('D4 ordinary Main image, embedding and rerank handlers refuse selected plan before any physical I/O', async () => {

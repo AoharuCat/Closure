@@ -33,7 +33,7 @@ guide:
   resourceHelp: "Abre los ajustes de recursos para ver manifiesto, guía de hardware, licencia, disco, descarga y recuperación. Volver reutiliza esas tareas y cachés."
   configuredNotice: "Configurado indica una conexión guardada; no demuestra una petición exitosa ni derechos de cuenta."
   googleNotice: "Las suscripciones web de Antigravity y Studio, Developer API y Vertex Cloud son canales distintos. Saldo y caducidad figuran desconocidos salvo si el servicio los reporta; una API key no acredita suscripción web."
-  mineruNotice: "MinerU inicia en modo local. La API en línea sigue disponible; guardar una clave no cambia de modo ni sube documentos."
+  mineruNotice: "MinerU admite modo local (descarga 4.4.6 o importación en Windows), servidor HTTP autoalojado y API oficial en la nube. Guardar una clave no cambia el modo ni sube archivos, y la subida R18 en la nube está desactivada por defecto."
   imageNotice: "Los embeddings locales de imagen y texto son solo para búsqueda, no para generar imágenes. La creación y edición por referencia usan el destino y la cuenta elegidos en el Estudio Visual; el canal opcional de imagen Codex es independiente de la antigua escritura Codex retirada."
   codexNotice: "Solo afecta a configuraciones heredadas de escritura Codex guardadas antes de actualizar: la escritura general Codex está retirada mientras las conexiones y el historial nativo se conservan; reasigna los roles afectados manualmente en Roles de modelo. El canal de imagen Codex es independiente y los nuevos usuarios no necesitan configurarlo."
   migrationNotice: "El estado de migración no está disponible sin puerto conectado. Esta guía no escanea ni renombra carpetas de proyecto; usa el flujo habitual para abrir y recuperar obras."
@@ -151,7 +151,7 @@ guide:
     mineru:
       sectionId: "resources"
       title: "Análisis de documentos MinerU"
-      body: "MinerU analiza PDFs y escaneos. Investigación gestiona el modo local (por defecto) o API en línea opcional; guardar una clave no sube archivos."
+      body: "MinerU analiza diseños complejos, tablas y fórmulas en PDF y recurre automáticamente al texto integrado y OCR del sistema si no está instalado. Configure descarga/importación local, servidor HTTP o API en la nube en Ajustes de investigación."
       route: "settings:research:doc-parser"
     images:
       sectionId: "images"
@@ -372,7 +372,7 @@ guide:
         research_3:
           title: "Búsqueda web y análisis documental"
           entry: "Ajustes › Estudio"
-          desc: "Verifica datos en la web antes de redactar y analiza PDFs o escaneos local o en línea con MinerU."
+          desc: "Busque referencias en línea bajo demanda y analice PDF y escaneos con MinerU local, autoalojado o en la nube."
         research_4:
           title: "Compatibilidad SillyTavern y Generación de Doble Vía"
           entry: "Ajustes › Roles de modelo"

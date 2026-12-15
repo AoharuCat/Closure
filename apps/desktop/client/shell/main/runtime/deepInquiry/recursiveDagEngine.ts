@@ -24,6 +24,11 @@ import {
 import { getLogger } from '../../logger';
 import { resolveProjectEffectiveRatingTrack } from '../../ipc/showcaseExecutionPolicy';
 import { stripRestrictedTextBlocks } from '../../ipc/toolHandlers/restrictedBlockSanitizer';
+import {
+  buildSisterTrackFieldsFromRun,
+  dedupeTrimmedStrings as dedupeStrings,
+  runAdvancedNodePendingRecoveryCatchup,
+} from './dagNodeRecoveryCatchup';
 import { emitDeepInquiryEvent } from './eventBus';
 import {
   runSemanticCoverageMapAudit,
@@ -72,9 +77,20 @@ import {
   createAwaitingAuthorNotifier,
   shouldDowngradeContradictionCriticalToDigest,
 } from './awaitingAuthorNotifyHelpers';
+import {
+  DIVERGENCE_SELECTION_INSTRUCTION_PREFIX,
+  formatDivergenceSelectionInstruction,
+  formatQuestionWithInstructions,
+  formatUserInstructionsBlock,
+  resolveLiveNodeInstructions,
+} from './authorDecisionHelpers';
 import type { DeepInquirySqliteStore, StoredInquiryRunConfig } from './sqliteStore';
 
-export { buildAwaitingAuthorDedupeKey };
+export {
+  buildAwaitingAuthorDedupeKey,
+  DIVERGENCE_SELECTION_INSTRUCTION_PREFIX,
+  formatDivergenceSelectionInstruction,
+};
 
 export interface DeferredDagTerminalCompletionInfo {
   readonly finalStatus: 'completed' | 'partial';
@@ -98,6 +114,8 @@ export interface RecursiveDagLoopContext {
   readonly isSettleAfterCurrentRound: () => boolean;
   readonly isPauseRequested: () => boolean;
   readonly releaseActiveController: () => void;
+  readonly isCardRetryActive?: (cardId: string) => boolean;
+  readonly drainCardRetryTasks?: () => Promise<void>;
   readonly planAlreadyApproved?: boolean;
   /** When true, keep `status = 'running'` and defer `run_completed` wakeup until after shadow branch finalization. */
   readonly deferTerminalCompletionForBranch?: boolean;
@@ -132,18 +150,6 @@ const TERMINAL_OR_WAITING_LIFECYCLES = new Set<InquiryNodeLifecycleState>([
 
 function isNodeCompleted(node: InquiryNodeView): boolean {
   return node.lifecycleState ? node.lifecycleState === 'completed' : node.status === 'completed';
-}
-
-function dedupeStrings(items: readonly string[]): string[] {
-  const seen = new Set<string>();
-  const out: string[] = [];
-  for (const raw of items) {
-    const t = raw.trim();
-    if (!t || seen.has(t)) continue;
-    seen.add(t);
-    out.push(t);
-  }
-  return out;
 }
 
 function isTopicNode(node: InquiryNodeView): boolean {
@@ -351,14 +357,6 @@ function formatRejectedRedlineBlock(store: DeepInquirySqliteStore, runId: string
   ].join('\n');
 }
 
-function formatUserInstructionsBlock(instructions: readonly string[]): string {
-  if (instructions.length === 0) return '';
-  return [
-    '## 作者全局与父级硬约束（`user_instructions` — 必须 100% 严守，绝不可越界或擅自改写）',
-    ...instructions.map((line, i) => `${i + 1}. ${line}`),
-  ].join('\n');
-}
-
 function formatLockedCanonBlock(lockedFieldKeys: ReadonlySet<string>): string {
   if (lockedFieldKeys.size === 0) return '';
   return `## 已锁定核心设定域（\`field_metadata.locked\`）\n以下设定域已被作者锁定：${[...lockedFieldKeys].join('、')}。若任何推演结论或派生分支需改动上述锁定域，必须将 \`touchesLockedCanon: true\` 并列出 \`lockedFieldKeys\`，触发单点挂起请作者授权，严禁静默覆写。`;
@@ -550,14 +548,10 @@ export async function executeRecursiveInquiryDagLoop(ctx: RecursiveDagLoopContex
     // Isolate repetition guard per node so parallel DAG nodes never cross-contaminate.
     const nodeRepetitionGuard = new TextRepetitionGuard();
 
-    const effectiveInstructions = dedupeStrings([
-      ...runUserInstructions,
-      ...(node.userInstructions ?? []),
-    ]);
-    const questionWithInstructions =
-      effectiveInstructions.length > 0
-        ? `${node.question}\n\n[作者硬约束] ${effectiveInstructions.join('；')}`
-        : node.question;
+    const resolveLiveInstructions = (): string[] =>
+      resolveLiveNodeInstructions(store, runId, nodeId, runUserInstructions, node.userInstructions);
+    const resolveQuestionWithInstructions = (): string =>
+      formatQuestionWithInstructions(node.question, resolveLiveInstructions());
 
     const persistState = (
       lifecycleState: InquiryNodeLifecycleState,
@@ -570,7 +564,7 @@ export async function executeRecursiveInquiryDagLoop(ctx: RecursiveDagLoopContex
         ...extra,
         lifecycleState,
         status,
-        userInstructions: effectiveInstructions,
+        userInstructions: resolveLiveInstructions(),
         updatedAtMs: Date.now(),
       });
       hadStateTransition = true;
@@ -634,6 +628,34 @@ export async function executeRecursiveInquiryDagLoop(ctx: RecursiveDagLoopContex
     try {
       const currentSummary = store.getRunSummary(runId)!;
       const currentConfig = store.getRunConfig(runId) as ExtendedDagRunConfig;
+      const sisterTrackFields = buildSisterTrackFieldsFromRun({
+        projectRoot,
+        summary: currentSummary,
+        config: currentConfig,
+      });
+      const runNodeSisterBatch = (
+        cards: ReturnType<typeof store.listCards>,
+        leaseCategory: 'sister' | 'followup' | 'red_team',
+      ) =>
+        runSisterCardsBatch({
+          projectPath: projectRoot,
+          runId,
+          artifactDirRelPath: currentSummary.artifactDirRelPath,
+          rootQuestion: resolveQuestionWithInstructions(),
+          genrePreset: resolvedGenre,
+          cards,
+          sisterParallel: store.getRunLimits(runId).sisterParallel,
+          materialDocIds: currentConfig.materialDocIds,
+          asOfEpisodeId: currentConfig.asOfEpisodeId,
+          povCharacterId: currentConfig.povCharacterId,
+          enableWebResearch: currentConfig.enableWebResearch,
+          roleModels: currentConfig.roleModels,
+          ...sisterTrackFields,
+          leaseTracker,
+          leaseCategory,
+          signal: abortSignal,
+          shouldPause: () => ctx.isPauseRequested(),
+        });
       const startState = node.lifecycleState ?? 'planning';
       const skipPlanningAndCards =
         startState === 'diverging' || startState === 'filling_gaps' || startState === 'deciding';
@@ -664,7 +686,7 @@ export async function executeRecursiveInquiryDagLoop(ctx: RecursiveDagLoopContex
         });
         const parentContext = buildParentSynthesisContext(store, runId, node);
         const rejectedBlock = formatRejectedRedlineBlock(store, runId);
-        const instructionsBlock = formatUserInstructionsBlock(effectiveInstructions);
+        const instructionsBlock = formatUserInstructionsBlock(resolveLiveInstructions());
         const lockedBlock = formatLockedCanonBlock(lockedFieldKeys);
 
         const planSystem = [
@@ -786,31 +808,19 @@ export async function executeRecursiveInquiryDagLoop(ctx: RecursiveDagLoopContex
             .listCards(runId)
             .filter(
               (c) =>
-                c.nodeId === nodeId && (c.status !== 'interrupted' || isBudgetInterruptedCard(c)),
+                c.nodeId === nodeId &&
+                !ctx.isCardRetryActive?.(c.cardId) &&
+                (c.status !== 'interrupted' || isBudgetInterruptedCard(c)),
             );
 
           if (nodeCards.length === 0) {
             break;
           }
 
-          const batchResult = await runSisterCardsBatch({
-            projectPath: projectRoot,
-            runId,
-            artifactDirRelPath: currentSummary.artifactDirRelPath,
-            rootQuestion: questionWithInstructions,
-            genrePreset: resolvedGenre,
-            cards: nodeCards,
-            sisterParallel: liveLimits.sisterParallel,
-            materialDocIds: currentConfig.materialDocIds,
-            asOfEpisodeId: currentConfig.asOfEpisodeId,
-            povCharacterId: currentConfig.povCharacterId,
-            enableWebResearch: currentConfig.enableWebResearch,
-            roleModels: currentConfig.roleModels,
-            leaseTracker,
-            leaseCategory: followupRound === 0 ? 'sister' : 'followup',
-            signal: abortSignal,
-            shouldPause: () => ctx.isPauseRequested(),
-          });
+          const batchResult = await runNodeSisterBatch(
+            nodeCards,
+            followupRound === 0 ? 'sister' : 'followup',
+          );
 
           if (batchResult.budgetExhausted) {
             persistState('partial', 'blocked', {
@@ -848,6 +858,8 @@ export async function executeRecursiveInquiryDagLoop(ctx: RecursiveDagLoopContex
               summaryExcerpt:
                 refreshedNodeCards.find((c) => c.status === 'completed')?.summaryExcerpt ??
                 node.summaryExcerpt,
+              errorReason: refreshedNodeCards.find((c) => c.status === 'error')?.errorReason,
+              retryState: undefined,
             });
             break;
           }
@@ -873,6 +885,25 @@ export async function executeRecursiveInquiryDagLoop(ctx: RecursiveDagLoopContex
           }
           break;
         }
+      } else {
+        const catchup = await runAdvancedNodePendingRecoveryCatchup({
+          projectRoot,
+          runId,
+          nodeId,
+          startState,
+          store,
+          shouldHalt,
+          isBudgetInterruptedCard,
+          isCardRetryActive: ctx.isCardRetryActive,
+          runBatch: runNodeSisterBatch,
+          persistState,
+          currentNodeSummaryExcerpt: node.summaryExcerpt,
+        });
+        if (catchup.kind === 'budget_exhausted')
+          return makeOutcome({ budgetExhausted: true, hadStateTransition: true });
+        if (catchup.kind === 'halted') return makeOutcome({ halted: true });
+        if (catchup.kind === 'failed') return makeFailOutcome(catchup.error);
+        if (catchup.hadNewArtifacts) hadNewArtifacts = true;
       }
 
       // ── STATES 5 & 6: CRITIQUING <-> DISPOSING (Red-Team Loop, controlled by maxRevisions 0..8) ──
@@ -971,11 +1002,10 @@ export async function executeRecursiveInquiryDagLoop(ctx: RecursiveDagLoopContex
                   ].join('\n')
                 : '';
 
+            const liveRedInstructions = formatUserInstructionsBlock(resolveLiveInstructions());
             const redUserPrompt = [
               `节点议题（L${realDepth}）：${node.title} — ${node.question}`,
-              ...(formatUserInstructionsBlock(effectiveInstructions)
-                ? [formatUserInstructionsBlock(effectiveInstructions)]
-                : []),
+              ...(liveRedInstructions ? [liveRedInstructions] : []),
               ...(formatLockedCanonBlock(lockedFieldKeys)
                 ? [formatLockedCanonBlock(lockedFieldKeys)]
                 : []),
@@ -1173,24 +1203,7 @@ export async function executeRecursiveInquiryDagLoop(ctx: RecursiveDagLoopContex
               });
               hadNewArtifacts = true;
 
-              const revBatch = await runSisterCardsBatch({
-                projectPath: projectRoot,
-                runId,
-                artifactDirRelPath: currentSummary.artifactDirRelPath,
-                rootQuestion: questionWithInstructions,
-                genrePreset: resolvedGenre,
-                cards: newRevCards,
-                sisterParallel: liveLimits.sisterParallel,
-                materialDocIds: currentConfig.materialDocIds,
-                asOfEpisodeId: currentConfig.asOfEpisodeId,
-                povCharacterId: currentConfig.povCharacterId,
-                enableWebResearch: currentConfig.enableWebResearch,
-                roleModels: currentConfig.roleModels,
-                leaseTracker,
-                leaseCategory: 'red_team',
-                signal: abortSignal,
-                shouldPause: () => ctx.isPauseRequested(),
-              });
+              const revBatch = await runNodeSisterBatch(newRevCards, 'red_team');
               if (revBatch.budgetExhausted) {
                 persistState('partial', 'blocked', {
                   summaryExcerpt: '红队回流补查触及动态租约软上限，已优雅暂停等待提额无损续跑',
@@ -1240,7 +1253,7 @@ export async function executeRecursiveInquiryDagLoop(ctx: RecursiveDagLoopContex
           episodeId: currentConfig.asOfEpisodeId,
         });
         const rejectedBlock = formatRejectedRedlineBlock(store, runId);
-        const instructionsBlock = formatUserInstructionsBlock(effectiveInstructions);
+        const instructionsBlock = formatUserInstructionsBlock(resolveLiveInstructions());
         const lockedBlock = formatLockedCanonBlock(lockedFieldKeys);
         const liveLimits = store.getRunLimits(runId);
 
@@ -1365,24 +1378,7 @@ export async function executeRecursiveInquiryDagLoop(ctx: RecursiveDagLoopContex
               ),
             );
             hadNewArtifacts = true;
-            const gapBatch = await runSisterCardsBatch({
-              projectPath: projectRoot,
-              runId,
-              artifactDirRelPath: currentSummary.artifactDirRelPath,
-              rootQuestion: questionWithInstructions,
-              genrePreset: resolvedGenre,
-              cards: gapCards,
-              sisterParallel: liveLimits.sisterParallel,
-              materialDocIds: currentConfig.materialDocIds,
-              asOfEpisodeId: currentConfig.asOfEpisodeId,
-              povCharacterId: currentConfig.povCharacterId,
-              enableWebResearch: currentConfig.enableWebResearch,
-              roleModels: currentConfig.roleModels,
-              leaseTracker,
-              leaseCategory: 'followup',
-              signal: abortSignal,
-              shouldPause: () => ctx.isPauseRequested(),
-            });
+            const gapBatch = await runNodeSisterBatch(gapCards, 'followup');
             if (gapBatch.budgetExhausted) {
               persistState('partial', 'blocked', {
                 summaryExcerpt: '节点缺口补全触及动态租约软上限，已优雅暂停等待提额无损续跑',
@@ -1435,11 +1431,12 @@ export async function executeRecursiveInquiryDagLoop(ctx: RecursiveDagLoopContex
               forceFinalizedDeferred = true;
             }
           } else {
+            const latestInstructionsForChildren = resolveLiveInstructions();
             for (const poss of divResult.data.possibilities) {
               proposedPossibilities.push({
                 parentNodeId: nodeId,
                 parentDepth: realDepth,
-                parentUserInstructions: effectiveInstructions,
+                parentUserInstructions: latestInstructionsForChildren,
                 title: poss.title,
                 question: poss.question,
                 ...(poss.pathKey ? { pathKey: poss.pathKey } : {}),
@@ -1735,7 +1732,11 @@ export async function executeRecursiveInquiryDagLoop(ctx: RecursiveDagLoopContex
   }
 
   // ── POST-FRONTIER CONVERGENCE ──
-  const haltBeforeConvergence = shouldHalt();
+  let haltBeforeConvergence = shouldHalt();
+  if (!haltBeforeConvergence && ctx.drainCardRetryTasks) {
+    await ctx.drainCardRetryTasks();
+    haltBeforeConvergence = shouldHalt();
+  }
   if (haltBeforeConvergence) {
     applyHaltState(haltBeforeConvergence);
     return;
@@ -1758,14 +1759,8 @@ export async function executeRecursiveInquiryDagLoop(ctx: RecursiveDagLoopContex
     .filter((p) => p.reason?.startsWith('limit_reached'));
 
   // Case 1: Honest total failure when zero nodes completed, no branches are awaiting author, and not a budget-exhausted partial stop
-  if (
-    !completedNodes.length &&
-    !awaitingNodes.length &&
-    failedNodes.length > 0 &&
-    !budgetExhausted
-  ) {
+  if (!completedNodes.length && !awaitingNodes.length && failedNodes.length > 0 && !budgetExhausted)
     throw new Error(failedNodes[0]?.errorReason || '所有推演节点均执行失败');
-  }
 
   // Case 2: Non-blocking sibling branches finished; only author-gated branch(es) remain -> park at `awaiting-author`
   if (awaitingNodes.length > 0) {
@@ -1819,7 +1814,7 @@ export async function executeRecursiveInquiryDagLoop(ctx: RecursiveDagLoopContex
   const reportRulesSummary = compileDialogueAndInquiryRulesSummary(projectRoot, {
     episodeId: config.asOfEpisodeId,
   });
-  const allUserInstructions = store.getRunUserInstructions(runId);
+  const allUserInstructions = resolveLiveNodeInstructions(store, runId);
   let narrativeDraft = '';
   if (!budgetExhausted) {
     const isAcp = isInquiryRoleAntigravityAcp('synthesis', config.roleModels, false, projectRoot);

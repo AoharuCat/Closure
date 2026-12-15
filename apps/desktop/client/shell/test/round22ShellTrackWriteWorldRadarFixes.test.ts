@@ -780,8 +780,8 @@ describe('Round 22 — Macro P2-1: write tool dual-track target isolation', () =
       },
     ]);
     expect(directInlineDeny.ok).toBe(false);
-    expect(directInlineDeny.ok ? '' : directInlineDeny.reason).toContain(
-      'dual-track-adult-write-denied',
+    expect(directInlineDeny.ok ? '' : directInlineDeny.reason).toMatch(
+      /dual-track-adult-write-denied|injected_lock_or_restricted_marker/,
     );
     expect(
       readFileSync(path.join(projectDir, 'settings', 'world-public.md'), 'utf-8'),

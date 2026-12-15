@@ -103,5 +103,5 @@ it('rejects image format on other protocols or capabilities and refuses an unkno
     raw = parseFlatYaml(readFileSync(file, 'utf8'));
   raw['models.0.imageApi'] = 'unknown-image-format';
   writeFileSync(file, stringifyFlatYaml(raw));
-  expect(readModelConfigFromDisk().keys).toHaveLength(0);
+  expect(() => readModelConfigFromDisk()).toThrow('invalid explicit image API format');
 });

@@ -127,7 +127,7 @@ it.each(['query_story', 'query_craft'] as const)(
         selection: {
           version: 1 as const,
           hBoundary: 'target-chapter' as const,
-          pov: 'reader' as const,
+          pov: (toolName === 'query_craft' ? 'author' : 'reader') as 'author' | 'reader',
           storyTime: 4,
         },
       },

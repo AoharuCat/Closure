@@ -40,6 +40,7 @@ import { useManagedToolsController } from './managedToolsClient';
 import {
   buildMineruSave,
   clearSubmittedMineruSecrets,
+  hasMineruEdits,
   MineruConfigSection,
   seedMineruDraft,
   type MineruDraft,
@@ -78,24 +79,28 @@ const PAID_API_ENGINES: readonly PaidEngineId[] = ['tavily', 'bocha', 'brave', '
 
 const X_MODEL_PRESETS = ['grok-3', 'grok-3-mini'] as const;
 const DEFAULT_GROK_CLIENT_VERSION = '0.1.0';
+const EMPTY_PAID_DRAFTS: Record<PaidEngineId, string> = {
+  tavily: '',
+  bocha: '',
+  anysearch: '',
+  brave: '',
+  exa: '',
+};
+const EMPTY_PAID_FLAGS: Record<PaidEngineId, boolean> = {
+  tavily: false,
+  bocha: false,
+  anysearch: false,
+  brave: false,
+  exa: false,
+};
 
-function paidEngineKeyLabel(
-  engine: PaidEngineId,
-  t: (key: string, vars?: Record<string, string | number>) => string,
-): string {
-  switch (engine) {
-    case 'tavily':
-      return t('researchSettings.tavilyKey');
-    case 'bocha':
-      return t('researchSettings.bochaKey');
-    case 'brave':
-      return t('searchBoostSettings.braveKey');
-    case 'exa':
-      return t('searchBoostSettings.exaKey');
-    case 'anysearch':
-      return t('researchSettings.anysearchKey');
-  }
-}
+const PAID_ENGINE_KEY_I18N: Record<PaidEngineId, string> = {
+  tavily: 'researchSettings.tavilyKey',
+  bocha: 'researchSettings.bochaKey',
+  brave: 'searchBoostSettings.braveKey',
+  exa: 'searchBoostSettings.exaKey',
+  anysearch: 'researchSettings.anysearchKey',
+};
 
 function seedDraft(view: ResearchConfigView) {
   const { disabledFreeEngines, wikiPresetToggles } = splitDisabledFreeAndWikiTokens(
@@ -208,32 +213,18 @@ export function ResearchSettingsPage({ t, parserFocusRequest }: Props) {
   const [clearXKeys, setClearXKeys] = useState({ xai: false, grok: false });
   const [grokJsonInvalid, setGrokJsonInvalid] = useState(false);
 
-  const [paidKeyDrafts, setPaidKeyDrafts] = useState<Record<PaidEngineId, string>>({
-    tavily: '',
-    bocha: '',
-    anysearch: '',
-    brave: '',
-    exa: '',
-  });
+  const [paidKeyDrafts, setPaidKeyDrafts] = useState<Record<PaidEngineId, string>>(() => ({
+    ...EMPTY_PAID_DRAFTS,
+  }));
   const [enabledApiEngines, setEnabledApiEngines] = useState<string[]>(
     initialSeed?.enabledApiEngines ?? [],
   );
   const [keySet, setKeySet] = useState<Record<PaidEngineId, boolean>>(
-    initialSeed?.keySet ?? {
-      tavily: false,
-      bocha: false,
-      anysearch: false,
-      brave: false,
-      exa: false,
-    },
+    initialSeed?.keySet ?? { ...EMPTY_PAID_FLAGS },
   );
-  const [clearKeys, setClearKeys] = useState<Record<PaidEngineId, boolean>>({
-    tavily: false,
-    bocha: false,
-    anysearch: false,
-    brave: false,
-    exa: false,
-  });
+  const [clearKeys, setClearKeys] = useState<Record<PaidEngineId, boolean>>(() => ({
+    ...EMPTY_PAID_FLAGS,
+  }));
   const [wikiSites, setWikiSites] = useState<WikiSiteDraft[]>(initialSeed?.wikiSites ?? []);
   const [customWikiExpanded, setCustomWikiExpanded] = useState(
     (initialSeed?.wikiSites.length ?? 0) > 0,
@@ -291,40 +282,43 @@ export function ResearchSettingsPage({ t, parserFocusRequest }: Props) {
     submittedXai: string,
     submittedGrok: string,
   ) {
-    setPaidKeyDrafts((curr) => ({
-      tavily: curr.tavily === submittedPaid.tavily ? '' : curr.tavily,
-      bocha: curr.bocha === submittedPaid.bocha ? '' : curr.bocha,
-      anysearch: curr.anysearch === submittedPaid.anysearch ? '' : curr.anysearch,
-      brave: curr.brave === submittedPaid.brave ? '' : curr.brave,
-      exa: curr.exa === submittedPaid.exa ? '' : curr.exa,
-    }));
+    setPaidKeyDrafts(
+      (curr) =>
+        Object.fromEntries(
+          PAID_API_ENGINES.map((id) => [id, curr[id] === submittedPaid[id] ? '' : curr[id]]),
+        ) as Record<PaidEngineId, string>,
+    );
     setXaiKey((curr) => (curr === submittedXai ? '' : curr));
     setGrokSessionJson((curr) => (curr === submittedGrok ? '' : curr));
     setClearXKeys({ xai: false, grok: false });
-    setClearKeys({
-      tavily: false,
-      bocha: false,
-      anysearch: false,
-      brave: false,
-      exa: false,
-    });
+    setClearKeys({ ...EMPTY_PAID_FLAGS });
     setGrokJsonInvalid(false);
   }
 
   function resetAllSecretDrafts() {
-    setPaidKeyDrafts({ tavily: '', bocha: '', anysearch: '', brave: '', exa: '' });
+    setPaidKeyDrafts({ ...EMPTY_PAID_DRAFTS });
     setXaiKey('');
     setGrokSessionJson('');
     setClearXKeys({ xai: false, grok: false });
-    setClearKeys({
-      tavily: false,
-      bocha: false,
-      anysearch: false,
-      brave: false,
-      exa: false,
-    });
+    setClearKeys({ ...EMPTY_PAID_FLAGS });
     setGrokJsonInvalid(false);
   }
+
+  const refreshDocParserReadiness = useCallback(async () => {
+    const fresh = await fetchResearchConfig();
+    if (!mounted.current || !fresh?.docParserV2) return;
+    const nextView = fresh.docParserV2;
+    setLoaded((prev) => {
+      const merged = prev ? { ...prev, docParserV2: nextView } : fresh;
+      setCachedResearchConfigView(merged);
+      return merged;
+    });
+    setMineru((curr) =>
+      !curr || (curr.view.revision === 'absent' && !hasMineruEdits(curr))
+        ? seedMineruDraft(nextView)
+        : { ...curr, view: nextView },
+    );
+  }, []);
 
   async function reloadSaved() {
     const ticket = ++readRequest.current;
@@ -614,17 +608,15 @@ export function ResearchSettingsPage({ t, parserFocusRequest }: Props) {
       xai: clearXKeys.xai ? false : submittedXai.trim() ? true : current.xai,
       grok: clearXKeys.grok ? false : submittedGrok.trim() ? true : current.grok,
     }));
-    setKeySet((current) => ({
-      tavily: clearKeys.tavily ? false : submittedPaid.tavily.trim() ? true : current.tavily,
-      bocha: clearKeys.bocha ? false : submittedPaid.bocha.trim() ? true : current.bocha,
-      anysearch: clearKeys.anysearch
-        ? false
-        : submittedPaid.anysearch.trim()
-          ? true
-          : current.anysearch,
-      brave: clearKeys.brave ? false : submittedPaid.brave.trim() ? true : current.brave,
-      exa: clearKeys.exa ? false : submittedPaid.exa.trim() ? true : current.exa,
-    }));
+    setKeySet(
+      (current) =>
+        Object.fromEntries(
+          PAID_API_ENGINES.map((id) => [
+            id,
+            clearKeys[id] ? false : submittedPaid[id].trim() ? true : current[id],
+          ]),
+        ) as Record<PaidEngineId, boolean>,
+    );
     clearSubmittedSecretDrafts(submittedPaid, submittedXai, submittedGrok);
     setMineru((current) => clearSubmittedMineruSecrets(current, mineru));
     setProxyDraft((current) => clearSubmittedProxySecrets(current, submittedProxy));
@@ -999,7 +991,7 @@ export function ResearchSettingsPage({ t, parserFocusRequest }: Props) {
                 const configured = keySet[engine];
                 const clearPending = clearKeys[engine];
                 const keyValue = paidKeyDrafts[engine];
-                const keyLabel = paidEngineKeyLabel(engine, t);
+                const keyLabel = t(PAID_ENGINE_KEY_I18N[engine]);
                 const placeholder = clearPending
                   ? t('researchSettings.keyClearPending')
                   : configured
@@ -1462,6 +1454,7 @@ export function ResearchSettingsPage({ t, parserFocusRequest }: Props) {
             markEdited();
             setMineru(next);
           }}
+          onRuntimeActivated={() => void refreshDocParserReadiness()}
           disabled={saving}
           t={t}
         />

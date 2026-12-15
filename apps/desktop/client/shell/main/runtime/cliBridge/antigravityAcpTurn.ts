@@ -223,29 +223,16 @@ export function createAntigravityAcpTurn(options: AntigravityAcpTurnRuntimeOptio
     }, terminalParkTimeoutMs);
     terminalParkTimer.unref?.();
   };
+  const canWatchIdle = (): boolean =>
+    promptInFlight && active && !waitingSignal.aborted && !finishAccepted && pendingToolCount === 0;
   const armIdleWatchdog = (): void => {
     clearIdleWatchdog();
-    if (
-      !promptInFlight ||
-      !active ||
-      waitingSignal.aborted ||
-      finishAccepted ||
-      terminalParkArmed ||
-      pendingToolCount > 0
-    )
-      return;
+    if (!canWatchIdle() || terminalParkArmed) return;
     const phase: 'pre-text' | 'post-text' = text.length > 0 ? 'post-text' : 'pre-text';
     const timeoutMs = phase === 'post-text' ? postTextIdleTimeoutMs : preTextIdleTimeoutMs;
     idleTimer = setTimeout(() => {
       idleTimer = undefined;
-      if (
-        !promptInFlight ||
-        !active ||
-        waitingSignal.aborted ||
-        finishAccepted ||
-        pendingToolCount > 0
-      )
-        return;
+      if (!canWatchIdle()) return;
       const event: AcpStreamIdleTimeoutEvent = {
         phase,
         timeoutMs,
@@ -273,6 +260,7 @@ export function createAntigravityAcpTurn(options: AntigravityAcpTurnRuntimeOptio
           timeoutMs,
           consecutiveMcpValidationFailures,
           lastValidationFailureTool,
+          hadToolCall,
         ),
       );
     }, timeoutMs);

@@ -21,6 +21,7 @@ import { ENHANCED_TVD_BOOT_PROTOCOL } from '../../../../agent/src/runtime/enhanc
 import type { ClosureDialogueHost } from '../../main/runtime/piDurable/dialogueHost';
 import type { NativeEnhancedGoalState } from '../../main/runtime/piDurable/nativeEnhancedGoalStore';
 import type { NativeEnhancedConversationReceipt } from '../../main/runtime/piDurable/nativeEnhancedConversation';
+import { resolveTurnControlsToolManifest } from '../../main/runtime/piDurable/piBlobStore';
 
 const physical = vi.hoisted(() => ({
   home: '',
@@ -364,6 +365,7 @@ it('runs explicitly selected remote MCP through authored TVD red/edit/green and 
       }),
     );
     const enhanced = enhancedGenerationConfigSchema.parse({
+      executionMode: 'tvd',
       manualEnabled: true,
       evaluator: judge,
     });
@@ -789,8 +791,18 @@ it('runs explicitly selected remote MCP through authored TVD red/edit/green and 
     expect(solver.value.runBudget.budgetRef).toBe(parent.value.runBudget.budgetRef);
     for (const binding of [parent, solver]) {
       const controls = JSON.parse(binding.value.authority.revisions['closure.turn-controls']);
+      const manifest = read((db) =>
+        resolveTurnControlsToolManifest(controls, {
+          resolveBlob: (sha256) =>
+            (
+              db.prepare('SELECT payload_json FROM closure_pi_blobs WHERE sha256=?').get(sha256) as
+                | { payload_json: string }
+                | undefined
+            )?.payload_json,
+        }),
+      );
       expect(
-        controls.toolManifest.filter((tool: PiNativeToolSpec) =>
+        manifest.filter((tool: PiNativeToolSpec) =>
           connected.entries.some((entry) => entry.providerSafeName === tool.id),
         ),
       ).toEqual([selectedSpec]);

@@ -69,13 +69,26 @@ describe('Story 2.6 — 创作决策登记引导段 + open 三态注入', { time
     expectTurn: (system: string, note: TurnMessage | undefined) => void,
   ): Promise<void> {
     const { createWorkflowRuntime } = await import('./nativeWorkflowFixture');
-    const generate = vi.fn(async (messages: TurnMessage[], system: string) => {
-      expectTurn(
-        system,
-        messages.find((m) => m.content.includes('<session_state readonly=\"true\">')),
-      );
-      return { content: 'ok', finishReason: 'stop' };
-    });
+    let dialogueCalls = 0;
+    const generate = vi.fn(
+      async (
+        messages: TurnMessage[],
+        system: string,
+        _tools?: unknown,
+        _signal?: unknown,
+        options?: { taskType?: string },
+      ) => {
+        if (options?.taskType === 'research-precheck') {
+          return { content: JSON.stringify({ suggestions: [] }), finishReason: 'stop' };
+        }
+        dialogueCalls += 1;
+        expectTurn(
+          system,
+          messages.find((m) => m.content.includes('<session_state readonly="true">')),
+        );
+        return { content: 'ok', finishReason: 'stop' };
+      },
+    );
     const runtime = createWorkflowRuntime({ generate });
     const session = runtime.createSession({ agentName: 'writer', projectPath });
     await runtime.sendMessage({
@@ -83,7 +96,7 @@ describe('Story 2.6 — 创作决策登记引导段 + open 三态注入', { time
       content: 'Note the open decision.',
       abortSignal: new AbortController().signal,
     });
-    expect(generate).toHaveBeenCalledOnce();
+    expect(dialogueCalls).toBe(1);
   }
 
   // ── 登记引导段（system 恒定区常驻）──

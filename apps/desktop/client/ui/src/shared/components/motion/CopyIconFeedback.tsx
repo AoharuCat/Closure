@@ -8,6 +8,7 @@ import {
   type MouseEvent,
 } from 'react';
 import { Button, FluentIcon, Tooltip, type ButtonProps } from '../fluent';
+import { useMotionFeaturesReady } from './MotionProvider';
 import { SPRING_SNAPPY } from './presets';
 import { useReducedMotion } from './reducedMotion';
 
@@ -129,6 +130,8 @@ export function CopyIconButton({
   ...rest
 }: CopyIconButtonProps) {
   const reduced = useReducedMotion();
+  const motionReady = useMotionFeaturesReady();
+  const [animateOnMount] = useState(motionReady);
   const feedback = useCopyFeedback(resetMs);
   const isControlled = typeof controlledCopied === 'boolean';
   const isCopied = isControlled ? controlledCopied : feedback.copied;
@@ -189,26 +192,27 @@ export function CopyIconButton({
   );
 
   const iconStyle = iconSize ? { fontSize: iconSize } : undefined;
-  const iconNode = reduced ? (
-    <span className="closure-copy-icon" data-copied={isCopied ? 'true' : 'false'}>
-      <FluentIcon name={isCopied ? 'check' : 'copy'} style={iconStyle} />
-    </span>
-  ) : (
-    <span className="closure-copy-icon" data-copied={isCopied ? 'true' : 'false'}>
-      <AnimatePresence mode="wait" initial={false}>
-        <m.span
-          key={isCopied ? 'copied' : 'copy'}
-          className="closure-copy-icon__glyph"
-          initial={{ opacity: 0, scale: 0.6 }}
-          animate={{ opacity: 1, scale: 1 }}
-          exit={{ opacity: 0, scale: 0.6 }}
-          transition={SPRING_SNAPPY}
-        >
-          <FluentIcon name={isCopied ? 'check' : 'copy'} style={iconStyle} />
-        </m.span>
-      </AnimatePresence>
-    </span>
-  );
+  const iconNode =
+    reduced || !animateOnMount ? (
+      <span className="closure-copy-icon" data-copied={isCopied ? 'true' : 'false'}>
+        <FluentIcon name={isCopied ? 'check' : 'copy'} style={iconStyle} />
+      </span>
+    ) : (
+      <span className="closure-copy-icon" data-copied={isCopied ? 'true' : 'false'}>
+        <AnimatePresence mode="wait" initial={false}>
+          <m.span
+            key={isCopied ? 'copied' : 'copy'}
+            className="closure-copy-icon__glyph"
+            initial={{ opacity: 0, scale: 0.6 }}
+            animate={{ opacity: 1, scale: 1 }}
+            exit={{ opacity: 0, scale: 0.6 }}
+            transition={SPRING_SNAPPY}
+          >
+            <FluentIcon name={isCopied ? 'check' : 'copy'} style={iconStyle} />
+          </m.span>
+        </AnimatePresence>
+      </span>
+    );
 
   const buttonClasses = [
     'closure-copy-btn',

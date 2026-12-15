@@ -68,14 +68,12 @@ export class CharacterGraphUnavailable extends Error {
     this.name = 'CharacterGraphUnavailable';
   }
 }
-
 export class CharacterGraphBudgetExceeded extends Error {
   constructor() {
     super('character-graph-work-budget');
     this.name = 'CharacterGraphBudgetExceeded';
   }
 }
-
 /** The supplier must charge at its actual reads and traversal, before doing work. */
 export class GraphWorkBudget {
   readonly work: QualifiedGraphResult['work'] = {
@@ -237,6 +235,7 @@ export async function openCharacterGraphContext(
   return {
     context,
     scope,
+    allowAdult,
     host: qualifiedHost,
     graph,
     cards,

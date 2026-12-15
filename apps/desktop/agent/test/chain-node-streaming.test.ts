@@ -1479,6 +1479,27 @@ describe('createChapterChainNodes — W2b composite 4 位开流（装配面逐�
           }) => void;
         },
       ) => {
+        if ((_sys ?? '').includes('screenwriting-prose-auditor')) {
+          return {
+            content: JSON.stringify({
+              classification: 'aligned',
+              fiveSignals: {
+                goalAndObstacleHonor: 'pass',
+                polarityTurnDelivered: 'pass',
+                infoGapAndIronyIntact: 'pass',
+                stagingAndBlockingGrounded: 'pass',
+                voiceAndProseCalibrationMatch: 'pass',
+              },
+              rationale: 'ok',
+              organicElevationHighlights: [],
+              executionDriftBlockers: [],
+              sceneCraftFindings: [],
+              recommendedAction: 'accept',
+              verifiedLessons: [],
+            }),
+            finishReason: 'stop',
+          };
+        }
         call += 1;
         opts?.onDelta?.({ type: 'reasoning', delta: `[review-think-${call}]` });
         opts?.onDelta?.({ type: 'tool', delta: '{"q"', toolName: 'query_story' }); // 工具参数流——滤除
@@ -1524,7 +1545,8 @@ describe('createChapterChainNodes — W2b composite 4 位开流（装配面逐�
       requirement: '',
     });
     expect(result.stateKey).toBe('review.latest');
-    expect(generate.mock.calls.length).toBe(2); // 初试 + 错误反馈重试（MAX_ATTEMPTS 语义不变）
+    expect(call).toBe(2); // 主审初试 + 错误反馈重试（MAX_ATTEMPTS 语义不变；另有 1 次并行 screenwriting-prose-auditor）
+    expect(generate.mock.calls.length).toBe(3);
     expect(
       deltas.map(({ nodeId, role, channel, delta }) => ({ nodeId, role, channel, delta })),
     ).toEqual([
@@ -1878,8 +1900,8 @@ describe('createChapterChainNodes — W2b composite 4 位开流（装配面逐�
       });
       expect((result.artifact as { error?: boolean }).error).not.toBe(true);
     }
-    // 4 位各恰一次 generate；全部 opts 不含 onDelta 键（缺省走非流式路径，字节级零回归）。
-    expect(generate.mock.calls.length).toBe(4);
+    // 4 位共 5 次 generate（multi-review-agent 含 Wave 19B 并行双审 2 次）；全部 opts 不含 onDelta 键。
+    expect(generate.mock.calls.length).toBe(5);
     for (const opts of seenOpts) expect('onDelta' in opts).toBe(false);
   });
 });

@@ -517,6 +517,7 @@ materials:
     mode:
       local: "로컬 MinerU"
       online: "공식 온라인 MinerU"
+      self_hosted: 자체 호스팅 MinerU (HTTP)
     status:
       pending: "처리 대기"
       running: "처리 중"
@@ -542,6 +543,14 @@ materials:
     coverage:
       partial: "요청한 페이지 중 일부만 가져왔으므로 전체 파싱 완료로 보지 않습니다."
       unknown: "페이지 적용 범위가 확인되지 않았으므로 전체 파싱 완료로 보지 않습니다."
+    startSelfHosted: 자체 호스팅 서버로 파싱 시작
+    selfHostedNotice: 설정된 자체 호스팅 MinerU HTTP 서버로 전송하며 제3자 공식 클라우드에는 업로드하지 않습니다.
+    stoppedSelfHostedNotice: 로컬 대기를 중지했습니다. 자체 호스팅 서버 작업은 계속 실행 중일 수 있으며 새로고침/재시도 시 기존 작업을 이어갑니다.
+    r18UploadConfirmTitle: R18 PDF 공식 클라우드 MinerU 업로드 확인
+    r18UploadConfirmMessage: '"{name}"은(는) R18 / 성인 제한 대상이며 전역 R18 클라우드 업로드가 꺼져 있습니다. 계속하면 이 PDF가 제3자 mineru.net 서버로 업로드됩니다. 로컬에 유지하려면 취소하고 로컬 또는 자체 호스팅 MinerU를 사용하세요.'
+    r18UploadConfirmProceed: 업로드 후 파싱
+    r18UploadConfirmCancel: 취소
+    unavailableReasonNativeOwner: 로컬 파싱 서비스가 아직 시작되지 않았습니다(준비되면 시작을 누르거나 파싱 설정을 확인하세요)
   library:
     metadataUnavailable: "전역 자료실이 일시적으로 비활성 상태입니다. 편집 내용은 이 폼에 유지되니 저장 전 자료실 상태를 확인하세요."
     importUnavailable: "전역 자료실이 일시적으로 비활성 상태입니다. 입력과 기존 결과는 유지되니 가져오기 전 자료실 상태를 확인하거나 「이 프로젝트」를 선택하세요."

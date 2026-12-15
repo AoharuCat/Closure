@@ -33,6 +33,8 @@ vi.mock('../main/ipc/modelGatewayIpc', () => {
     ModelResolutionError,
     handleGenerateText: (...args: unknown[]) => handleGenerateTextMock(...args),
     handleGenerateTextStream: vi.fn(),
+    isEnhancedSafetyRefusalSignal: () => false,
+    resolveEnhancedSafetyFallbackModelRef: vi.fn(),
     resolveDefaultNativeModelRef: vi.fn(() => ({ keyId: 'k-test', modelId: 'claude-test-model' })),
     resolveModel: vi.fn(() => ({
       protocol: 'anthropic-messages',

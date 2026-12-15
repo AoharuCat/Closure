@@ -934,20 +934,16 @@ describe('Wave 18D Panorama Core UI Behavior', () => {
     expect(screen.queryByText(/过期答复绝不应串入新 run/)).toBeNull();
   });
 
-  it('closes legacy v1 dcCurrentActivityId when AgentPanel receives living_gap_tree or deep_read_dag handoff', async () => {
-    const dcCloseActivity = vi.fn();
+  it('switches AgentPanel workbench mode when receiving living_gap_tree or deep_read_dag handoff', async () => {
     const diSetWorkbenchMode = vi.fn();
     useAppStore.setState({
       agentMessages: [],
       activeSessionRunning: false,
       agentSessionId: 'sess-v1-clear',
-      dcCurrentActivityId: 'legacy-act-1',
-      dcCloseActivity,
       diSetWorkbenchMode,
       loadAgentSkills: vi.fn().mockResolvedValue(undefined),
       loadAgentBgTasks: vi.fn().mockResolvedValue(undefined),
       loadInterruptedWork: vi.fn().mockResolvedValue(undefined),
-      dcLoadActivities: vi.fn().mockResolvedValue(undefined),
     } as never);
 
     render(<AgentPanel />);
@@ -959,7 +955,6 @@ describe('Wave 18D Panorama Core UI Behavior', () => {
         sourceLabel: '总览页',
       });
     });
-    expect(dcCloseActivity).toHaveBeenCalledTimes(1);
     expect(diSetWorkbenchMode).toHaveBeenCalledWith('inquiry');
 
     act(() => {
@@ -969,7 +964,6 @@ describe('Wave 18D Panorama Core UI Behavior', () => {
         sourceLabel: '资料库',
       });
     });
-    expect(dcCloseActivity).toHaveBeenCalledTimes(2);
     expect(diSetWorkbenchMode).toHaveBeenCalledWith('read');
   });
 

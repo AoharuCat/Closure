@@ -1,9 +1,12 @@
 import {
   chmodSync,
+  closeSync,
   existsSync,
   lstatSync,
+  openSync,
   readdirSync,
   readFileSync,
+  readSync,
   renameSync,
   rmSync,
 } from 'node:fs';
@@ -11,6 +14,13 @@ import path from 'node:path';
 
 const PLATFORM_ARCH_DIR_RE = /^(?:win32|darwin|linux)-.+/;
 const FOREIGN_MAC_BINARY_EXT_RE = /\.(?:dll|exe|so)$/i;
+// WebAssembly v1 binary preamble: "\0asm" + version 1 (LE).
+// quickjs-wasi ships WASI dynamic-linking side modules (`dylink.0`) with a `.so`
+// filename under `extensions/<ext>/<name>.so`; they are platform-independent WASM,
+// not Linux ELF shared libraries.
+const WASM_V1_MAGIC_HEADER = Buffer.from([0x00, 0x61, 0x73, 0x6d, 0x01, 0x00, 0x00, 0x00]);
+const QUICKJS_WASI_EXTENSION_REL_RE =
+  /^node_modules\/(?:\.pnpm\/quickjs-wasi@[^/]+\/node_modules\/)?quickjs-wasi\/extensions\/[a-z0-9][a-z0-9_-]*\/[a-z0-9][a-z0-9_-]*\.so$/;
 const NON_EXEC_BASENAMES = new Set([
   'license',
   'notice',
@@ -385,8 +395,48 @@ export function ensureMacLlamaPermissionsAndLayout(
 }
 
 /**
+ * Check whether `filePath` starts with the exact 8-byte WebAssembly v1 binary header
+ * (`00 61 73 6d 01 00 00 00`). Fails closed (`false`) on short, ELF, PE, Mach-O, or
+ * unreadable files.
+ */
+export function hasWasmV1MagicHeader(filePath) {
+  let fd;
+  try {
+    fd = openSync(filePath, 'r');
+    const header = Buffer.allocUnsafe(WASM_V1_MAGIC_HEADER.length);
+    const bytesRead = readSync(fd, header, 0, header.length, 0);
+    return bytesRead === header.length && header.equals(WASM_V1_MAGIC_HEADER);
+  } catch {
+    return false;
+  } finally {
+    if (fd !== undefined) {
+      try {
+        closeSync(fd);
+      } catch {
+        // ignore close errors
+      }
+    }
+  }
+}
+
+/**
+ * Return `true` ONLY when `relPosixPath` is a `quickjs-wasi/extensions/<ext>/<name>.so`
+ * file inside `app.asar.unpacked` AND its on-disk bytes begin with the WebAssembly v1
+ * magic header (`\0asm\x01\0\0\0`). Any ELF/PE/Mach-O/truncated file — even at the
+ * same path — fails closed (`false`).
+ */
+export function isAllowedQuickJsWasiExtensionSo(filePath, relPosixPath) {
+  if (typeof relPosixPath !== 'string' || !QUICKJS_WASI_EXTENSION_REL_RE.test(relPosixPath)) {
+    return false;
+  }
+  return hasWasmV1MagicHeader(filePath);
+}
+
+/**
  * Assert that no foreign Windows/Linux native binaries (`.dll`, `.exe`, `.so`) remain
  * inside `app.asar.unpacked` when packaging for macOS (`darwin`).
+ * Platform-independent WebAssembly v1 WASI side modules shipped by `quickjs-wasi/extensions/`
+ * are permitted ONLY when both the exact subpath and the 8-byte WASM v1 header verify.
  */
 export function assertNoForeignBinariesInMacApp(unpackedRoot, platformName) {
   if (platformName !== 'darwin') return [];
@@ -402,7 +452,11 @@ export function assertNoForeignBinariesInMacApp(unpackedRoot, platformName) {
       if (entry.isDirectory()) {
         stack.push(fullPath);
       } else if (entry.isFile() && FOREIGN_MAC_BINARY_EXT_RE.test(entry.name)) {
-        offenders.push(path.relative(unpackedRoot, fullPath).replace(/\\/g, '/'));
+        const rel = path.relative(unpackedRoot, fullPath).replace(/\\/g, '/');
+        if (isAllowedQuickJsWasiExtensionSo(fullPath, rel)) {
+          continue;
+        }
+        offenders.push(rel);
       }
     }
   }

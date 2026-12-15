@@ -714,16 +714,19 @@ describe('Shell WS-2 / WS-3 closure: 9-stage source updates, P2-2, P2-3, 2A stal
     const src = readFileSync(join(__dirname, '../main/ipc/toolExecution.ts'), 'utf8');
     expect(src).toContain("register('sync_chapter_state'");
     expect(src).toContain("register('review_existing_chapter'");
-    expect(src).toContain("register('relationship_graph_apply', relationshipGraphUpdateHandler)");
+    expect(src).toContain("register('relationship_graph_apply', relationshipGraphApplyHandler)");
     expect(src).toContain("'sync_chapter_state'");
     expect(src).toContain("'relationship_graph_apply'");
     expect(src).toContain("'review_existing_chapter'");
   });
 
-  it('verifies projectFileIpc calls reportChapterFileWritten + markImportedChapterStaleNoLlm + scheduleBestEffortSdkNwmPostWriteRefresh', () => {
+  it('verifies projectFileIpc delegates to emitChapterDiskWrittenEffects (which calls reportChapterFileWritten + markImportedChapterStaleNoLlm + scheduleBestEffortSdkNwmPostWriteRefresh)', () => {
     const src = readFileSync(join(__dirname, '../main/ipc/projectFileIpc.ts'), 'utf8');
-    expect(src).toContain('reportChapterFileWritten(projectRoot, chapterId)');
-    expect(src).toContain('markImportedChapterStaleNoLlm(projectRoot, chapterId)');
+    expect(src).toContain('emitChapterDiskWrittenEffects');
     expect(src).toContain('scheduleBestEffortSdkNwmPostWriteRefresh');
+    const kernelSrc = readFileSync(join(__dirname, '../main/fs/chapterCommitKernel.ts'), 'utf8');
+    expect(kernelSrc).toContain('reportChapterFileWritten');
+    expect(kernelSrc).toContain('markImportedChapterStaleNoLlm');
+    expect(kernelSrc).toContain('scheduleBestEffortSdkNwmPostWriteRefresh');
   });
 });

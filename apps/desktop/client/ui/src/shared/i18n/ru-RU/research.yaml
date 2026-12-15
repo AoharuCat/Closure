@@ -75,10 +75,10 @@ researchSettings:
   communityExpanderTitle: "Дополнительно: стороннее чтение и соцсети (Jina / Reddit / X)"
   communityExpanderDesc: "Опционально: резервное чтение Jina, поиск по архиву Reddit и маршруты поиска X."
   docTitle: "Документы и разбор всех форматов"
-  docSubtitle: "Для PDF по умолчанию используется встроенный локальный MinerU (макет, таблицы, формулы); офисные документы и книги извлекаются мгновенно."
+  docSubtitle: "Для PDF доступны встроенное извлечение текста и офлайн-OCR, а также опциональный MinerU (локальный, свой сервер или облако) для макета, таблиц и формул; офисные документы и электронные книги извлекаются мгновенно."
   docBuiltinTitle: "Встроенная поддержка форматов"
-  docBuiltinDesc: "Для PDF по умолчанию активен локальный основной движок MinerU (при отсутствии рантайма автооткат к текстовому слою PDF и системному офлайн-OCR); остальные форматы работают сразу:"
-  docCap_pdf: "PDF (MinerU основной по умолчанию)"
+  docBuiltinDesc: "Для PDF встроены извлечение текстового слоя и системный офлайн-OCR; включите MinerU для глубокого разбора макета, таблиц и формул. Остальные форматы работают сразу:"
+  docCap_pdf: "PDF (текст / опц. MinerU)"
   docCap_docx: "Word (.docx)"
   docCap_xlsx: "Excel (.xlsx/.csv)"
   docCap_pptx: "PPT (.pptx)"
@@ -104,7 +104,7 @@ researchSettings:
   nativeOcrInstallHintLabel: "Инструкция по установке:"
   nativeOcrCopyHint: "Копировать"
   nativeOcrCopiedToast: "Инструкция по установке OCR скопирована"
-  mineruSubtitle: "PDF по умолчанию разбираются встроенным локальным MinerU (многоколонность, таблицы, формулы), либо переключитесь на свой HTTP-сервер или официальный облачный API."
+  mineruSubtitle: "Используйте локальный MinerU (загрузка среды 4.4.6 в приложении или импорт .tar.gz), свой HTTP-сервер или официальный облачный API для многоколоночной вёрстки, таблиц и формул."
   mineruSectionTitle: "Основной движок PDF (MinerU: глубокий разбор макета и формул)"
   mineruUnavailable: "Настройки MinerU временно недоступны — нажмите для повторной загрузки."
   mineruMode: "Основной движок PDF"
@@ -133,7 +133,6 @@ researchSettings:
   mineruMacosNoticeBody: Локальные офлайн-пакеты MinerU сейчас предназначены только для Windows / CUDA, поэтому их загрузка на macOS отключена. Closure автоматически использует текстовый слой PDF и локальный офлайн-OCR Apple Vision, а для сложной верстки и формул можно переключиться на официальный облачный API или Свой сервер (HTTP).
   mineruMacosSwitchOnlineBtn: Переключить на облачный API
   mineruMacosSwitchSelfHostedBtn: "Переключить на Свой сервер (HTTP)"
-  mineruMacosLocalDisabledBtn: Локальный пакет только для Windows / CUDA
   mineruLinuxNoticeTitle: "На Linux рекомендуется свой сервер MinerU (HTTP), облачный API или системный Tesseract OCR"
   mineruLinuxNoticeBody: "Локальные офлайн-пакеты MinerU сейчас ориентированы на Windows / CUDA. В Linux можно установить системный Tesseract OCR выше, подключить локальный/LAN MinerU через «Свой сервер (HTTP)» или использовать облачный API."
   mineruLinuxSwitchSelfHostedBtn: "Переключить на Свой сервер (HTTP)"
@@ -143,7 +142,7 @@ researchSettings:
   mineruTier_standard: "Стандартный"
   mineruTier_advanced: "Глубокое извлечение высокой точности"
   mineruTierUncalibratedSuffix: " (офлайн-пакет не установлен)"
-  mineruTierUncalibratedHint: "Для профилей без офлайн-моделей указана причина; выберите доступный профиль или переключитесь на облачный API."
+  mineruTierUncalibratedHint: "Некалиброванные уровни не имеют локальных пакетов моделей; выберите доступный уровень или переключитесь на свой сервер / облачный API."
   mineruOcrMode: "Стратегия распознавания текста"
   mineruOcr_auto: "Автоопределение"
   mineruOcr_ocr: "Принудительный OCR"
@@ -163,7 +162,7 @@ researchSettings:
   mineruProtection_unavailable: "Системное защищённое хранилище недоступно; восстановите его перед сохранением нового Token."
   mineruProtection_unreadable: "Не удалось прочитать сохранённый Token; введите новый или очистите."
   mineruReadiness_ready: "Готово · Для PDF активен локальный MinerU"
-  mineruReadiness_local-runtime-not-ready: "Локальный офлайн-пакет MinerU не установлен; PDF автоматически переключён на текстовый слой и системный офлайн-OCR, либо выберите облачный API для сложных формул и многоколонного макета"
+  mineruReadiness_local-runtime-not-ready: "Локальная среда MinerU ещё не установлена — используется встроенный текстовый слой PDF и системный OCR. Загрузите или импортируйте пакет в настройках разбора раздела «Исследование» либо переключитесь на свой сервер / облако."
   mineruReadiness_online-key-missing: "Введите официальный Token облачного API для облачного разбора."
   mineruReadiness_online-key-unreadable: "Не удалось прочитать сохранённый облачный Token; замените или очистите его."
   mineruReadiness_self-hosted-ready: "Готово · Свой HTTP-сервер MinerU настроен (нажмите «Проверить подключение» для проверки)"
@@ -276,6 +275,39 @@ researchSettings:
   saveUnknownReason: "Запись не подтверждена, повторите"
   savedReadbackUnavailable: "Настройки сохранены; перечитайте для обновления состояния."
   savedNewerDraft: "Настройки сохранены; правки, сделанные во время сохранения, оставлены в форме."
+  mineruRuntimeCardTitle: Локальная среда MinerU {version}
+  mineruState_not_installed: Не установлена
+  mineruState_downloading: Загрузка
+  mineruState_verifying: Проверка
+  mineruState_extracting: Распаковка
+  mineruState_ready: Готово
+  mineruState_ready_bundled: Готово · В комплекте
+  mineruState_ready_installed: Готово · Установлено
+  mineruState_uncalibrated: Ожидает калибровки
+  mineruState_unsupported: Платформа не поддерживается
+  mineruState_error: Ошибка
+  mineruPhase_runtime: Загрузка среды MinerU {version}…
+  mineruPhase_extracting: Распаковка локальной среды…
+  mineruPhase_weights: Загрузка официальных весов ONNX…
+  mineruPhase_verifying: Проверка целостности файлов…
+  mineruPhase_activating: Активация локального движка MinerU…
+  mineruDownloadBtn: Скачать MinerU {version}
+  mineruDownloadBtnWithSize: Скачать MinerU {version} (~{size})
+  mineruRetryDownloadBtn: Повторить загрузку
+  mineruCancelBtn: Отмена
+  mineruImportArchiveBtn: Импорт локального .tar.gz…
+  mineruRemoveBtn: Удалить установленную среду
+  mineruNotInstalledDesc: Локальная среда MinerU {version} не установлена (используется встроенный текстовый слой PDF и системный OCR). Скачайте её для полностью офлайн-разбора макета, таблиц и формул.
+  mineruReadyMeta: "Версия {version} · Источник: {source} · Уровни: {tiers}"
+  mineruSource_bundled: В комплекте
+  mineruSource_user_installed: Установлено в приложении
+  mineruSource_none: Не установлена
+  mineruUncalibratedDesc: Облачная калибровка MinerU {version} для этой платформы ещё не завершена, поэтому загрузка в один клик пока недоступна. Импортируйте откалиброванный .tar.gz локально или переключитесь на облачный API / свой сервер.
+  mineruUnsupportedTitle: Локальная среда MinerU не поддерживается на этой платформе
+  mineruUnsupportedBody: Офлайн-пакеты локального MinerU сейчас рассчитаны на Windows (x64). Обычные PDF по-прежнему обрабатываются встроенным текстовым слоем и системным OCR; для глубокого разбора выберите облачный API или свой сервер (HTTP).
+  mineruErrorFallback: Установка или проверка локального MinerU не завершена. Повторите загрузку или импортируйте локальный архив.
+  mineruAllowAdultCloudUpload: Разрешить отправку PDF 18+ / взрослой ветки в официальное облако MinerU
+  mineruAllowAdultCloudUploadHint: "По умолчанию ВЫКЛ (безопасно): при выключении автоматические каналы (импорт, входящие, parse_document и recall_story агента) переводят PDF 18+ на локальный MinerU или встроенный текст + системный OCR вместо отправки на mineru.net, а ручной запуск в Материалах запрашивает подтверждение. При включении отправка идёт напрямую (песочница 00000 всегда заблокирована)."
 
 # ── research-fast ──
 researchFast:

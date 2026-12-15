@@ -1,9 +1,15 @@
 import { vi } from 'vitest';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { basename, join } from 'node:path';
+import { basename, join, resolve } from 'node:path';
 import Database from 'better-sqlite3';
-import { novelSchema, projectDocumentSchema } from '@closure/shared-contracts';
+import {
+  novelSchema,
+  projectDocumentSchema,
+  writingRulesConfigSchema,
+} from '@closure/shared-contracts';
 import { createEmptyProjectDocument } from '../../../main/sync';
+import { ensureProject } from '../../../main/db/projectRepository';
+import { closeDb as closeShellDb } from '../../../main/db/index';
 import type {
   GenerationMessage,
   ModelRef,
@@ -18,14 +24,23 @@ import type { SessionMessage, ToolCall } from '../../../../../agent/src/types';
 
 const ipc = vi.hoisted(() => ({
   runtime: undefined as WorkflowRuntime | undefined,
+  ports: {} as NativeDialoguePorts,
   held: false,
   handlers: new Map<
     string,
     (_event: unknown, input: ResumeChapterChainInput) => Promise<RunChapterChainSummary>
   >(),
 }));
+vi.mock('../../../main/runtime/piDurable/dialogueHostRegistry', async (original) => ({
+  ...(await original<typeof import('../../../main/runtime/piDurable/dialogueHostRegistry')>()),
+  nativeDialoguePorts: new Proxy(
+    {},
+    { get: (_t, key) => ipc.ports[key as keyof NativeDialoguePorts] },
+  ),
+}));
 vi.mock('electron', () => ({
   app: { getPath: () => process.env.APPDATA!, isPackaged: false },
+  BrowserWindow: { getAllWindows: () => [] },
   ipcMain: {
     handle: (
       channel: string,
@@ -53,25 +68,43 @@ vi.mock('../../../main/ipc/agentIpc', () => ({
   unregisterStreamAbortController: () => {},
   setChainRunStubSession: () => {},
 }));
-vi.mock('../../../main/ipc/modelGatewayIpc', () => ({
-  resolveModel: (ref?: ModelRef) => ({
-    ...(ref ?? { keyId: 'native-batch-fixture', modelId: 'bounded-batch' }),
-    protocol: 'openai-compatible',
-    baseUrl: 'https://owned-native-batch.invalid/v1',
-    apiKey: 'synthetic-only',
-    capability: 'text',
-  }),
-  resolveSummaryModel: () => undefined,
-  resolveEmbeddingModel: () => {
-    throw new Error('embedding transport not offered');
-  },
-  handleGenerateText: () => {
-    throw new Error('provider forbidden');
-  },
-  handleGenerateTextStream: () => {
-    throw new Error('provider forbidden');
-  },
-}));
+vi.mock('../../../main/runtime/modelGateway/modelResolution', async (original) => {
+  const actual =
+    await original<typeof import('../../../main/runtime/modelGateway/modelResolution')>();
+  return {
+    ...actual,
+    resolveModel: (ref?: ModelRef) => ({
+      ...(ref ?? { keyId: 'native-batch-fixture', modelId: 'bounded-batch' }),
+      protocol: 'openai-compatible' as const,
+      baseUrl: 'https://owned-native-batch.invalid/v1',
+      apiKey: 'synthetic-only',
+      capability: 'text' as const,
+    }),
+  };
+});
+vi.mock('../../../main/ipc/modelGatewayIpc', async (original) => {
+  const actual = await original<typeof import('../../../main/ipc/modelGatewayIpc')>();
+  return {
+    ...actual,
+    resolveModel: (ref?: ModelRef) => ({
+      ...(ref ?? { keyId: 'native-batch-fixture', modelId: 'bounded-batch' }),
+      protocol: 'openai-compatible' as const,
+      baseUrl: 'https://owned-native-batch.invalid/v1',
+      apiKey: 'synthetic-only',
+      capability: 'text' as const,
+    }),
+    resolveSummaryModel: () => undefined,
+    resolveEmbeddingModel: () => {
+      throw new Error('embedding transport not offered');
+    },
+    handleGenerateText: () => {
+      throw new Error('provider forbidden');
+    },
+    handleGenerateTextStream: () => {
+      throw new Error('provider forbidden');
+    },
+  };
+});
 vi.mock('../../../main/ipc/configIpc', () => ({
   readModelConfigFromDisk: () => ({ keys: [] }),
   encrypt: () => {
@@ -86,10 +119,13 @@ vi.mock('../../../../../agent/src/skill/discovery', () => ({ discoverSkills: asy
 
 import {
   createWorkflowRuntime,
+  installGatewayServices,
   registerBuiltinTools,
   RunStateStore,
   setTaskSlotResolver,
+  SHELL_EFFECT_EVIDENCE_ADAPTER,
 } from '@closure/desktop-agent';
+import { __clearGatewayServicesForTest } from '../../../../../agent/src/gateway/seam';
 import { _setAuthorProfilePathForTest } from '../../../../../agent/src/runtime/workflow';
 import { setExecuteToolFn } from '../../../../../agent/src/tool/remote';
 import { loadBatchRuns } from '../../../../../agent/src/tool/batch-state';
@@ -97,12 +133,18 @@ import { openClosureDialogueHost } from '../../../main/runtime/piDurable/dialogu
 import { createGatewayModels } from '../../../main/runtime/piDurable/modelsGateway';
 import { currentNativePreparationContext } from '../../../main/runtime/piDurable/nativePreparationWitness';
 import { captureNativeAuthorOperation } from '../../../main/runtime/piDurable/nativeOperation';
+import { captureNativeOrdinarySource } from '../../../main/runtime/piDurable/nativeOrdinarySource';
+import {
+  resolveProjectWorkIdentity,
+  sourceLifecycleReadPort,
+} from '../../../main/fs/sourceObserver';
 import {
   createNativeChapterSourceValidator,
   readNativeChapterProjectDocument,
 } from '../../../main/runtime/nativeChapterSourceReceipt';
 import { handleToolExecute } from '../../../main/ipc/toolExecution';
 import { registerClosureChainIpc } from '../../../main/ipc/closureChainIpc';
+import { closeDialogueHostsForProject } from '../../../main/runtime/piDurable/dialogueHostRegistry';
 import { allowPath } from '../../../main/ipc/pathGuard';
 
 export interface BatchAction {
@@ -123,9 +165,38 @@ export const chapterCall = (episodeId: string, chapterId: string, goal: string) 
 
 export function writeBatchNativeProject(projectPath: string) {
   mkdirSync(join(projectPath, 'chapters'), { recursive: true });
+  mkdirSync(join(projectPath, 'settings'), { recursive: true });
+  const resolved = resolve(projectPath);
+  const { projectId } = ensureProject({
+    name: 'Owned native batch',
+    type: 'novel',
+    localFingerprint: resolved,
+    path: resolved,
+  });
+  const base = createEmptyProjectDocument('Owned native batch');
+  base.meta.project_id = projectId;
   const project = projectDocumentSchema.parse({
-    ...createEmptyProjectDocument('Owned native batch'),
-    creative_brief: { rawRequirement: 'r', commitments: [{ type: 'HE', content: '圆满' }] },
+    ...base,
+    creative_brief: {
+      rawRequirement: '荒野突围主线，主角护送火种抵达主城锚点',
+      genre: '奇幻',
+      tone: '冷峻写实',
+      commitments: [{ type: 'HE', content: '圆满' }],
+    },
+    asset_cards: [
+      {
+        id: 'char-hero',
+        type: 'character',
+        name: '主角',
+        tier: 'core',
+        summary: '背负火种的荒野斥候',
+      },
+    ],
+    outline_v2: {
+      central_conflict: '荒野势力围城与主角突围',
+      main_goal: '护送火种抵达主城锚点',
+      phases: [{ id: 'phase-1', title: '第一卷', goal: '突破城郊封锁线并完成锚点收束' }],
+    },
     scene_graph: {
       nodes: [
         {
@@ -169,14 +240,27 @@ export function writeBatchNativeProject(projectPath: string) {
       updatedBy: 'user',
     },
     episode_outlines: [
-      { id: 'ep0', index: 0, title: '第2章' },
-      { id: 'ep1', index: 1, title: '第3章' },
+      {
+        id: 'ep0',
+        index: 0,
+        title: '第2章',
+        phase_ref: 'phase-1',
+        core_event: '主角在黄昏荒野突破城郊封锁线，抢先占据外墙缺口。',
+      },
+      {
+        id: 'ep1',
+        index: 1,
+        title: '第3章',
+        phase_ref: 'phase-1',
+        core_event: '主角沿着外墙逼近主城锚点并完成关键收束。',
+      },
     ],
     novel: {
       chapters: [0, 1].map((index) => ({
         id: `ch-${index}`,
         title: `c${index}`,
         sort_order: index,
+        episodeRefs: [`ep${index}`],
         sections: [
           { id: `section-${index}`, sort_order: 0, content_file: `chapters/ch-${index}.md` },
         ],
@@ -184,8 +268,17 @@ export function writeBatchNativeProject(projectPath: string) {
     },
   });
   writeFileSync(join(projectPath, 'project.yaml'), JSON.stringify(project));
-  // Only the old chapter has an existing source. The remaining registered target has no landed prose yet.
+  writeFileSync(
+    join(projectPath, 'settings', 'writing-rules.json'),
+    JSON.stringify(writingRulesConfigSchema.parse({})),
+  );
+  writeFileSync(
+    join(projectPath, 'settings', 'style.md'),
+    '冷峻写实，长短句交替，聚焦荒野突围张力。\n',
+  );
+  // Both registered targets have empty frontmatter-only chapter files before any prose lands.
   writeFileSync(join(projectPath, 'chapters', 'ch-0.md'), '---\norder: 2\ntitle: c0\n---\n');
+  writeFileSync(join(projectPath, 'chapters', 'ch-1.md'), '---\norder: 3\ntitle: c1\n---\n');
 }
 
 function textContent(content: GenerationMessage['content']): string {
@@ -285,8 +378,8 @@ export function batchModelScript(scenario: BatchScenario) {
           calls = [
             {
               id: `native-batch-source-read-${activeChapterId}`,
-              name: 'chapter_read',
-              arguments: JSON.stringify({ chapterId: activeChapterId }),
+              name: 'read_chapters',
+              arguments: JSON.stringify({ mode: 'full_text', chapterId: activeChapterId }),
             },
           ];
         } else {
@@ -314,7 +407,7 @@ export function batchModelScript(scenario: BatchScenario) {
         decision: scenario.routeDecisions[routeIndex++],
         reason: 'Owned scripted route',
       });
-    } else if (system.includes('完整性审核'))
+    } else if (system.includes('完整性审核') || system.includes('仅查跨章/跨弧'))
       text = JSON.stringify({ findings: [], summary: '无缺漏', degraded: false });
     else if (system.includes('状态提取'))
       text = JSON.stringify({ storyTime: 5, title: '无额外状态变化', subjects: [], patches: [] });
@@ -336,11 +429,16 @@ export function batchModelScript(scenario: BatchScenario) {
       text = JSON.stringify({ infoRelease: [], emotion: { points: [] }, atomicEdits: null });
     else if (system.includes('资料员')) text = '本次无额外召回。';
     else if (
-      system.includes('Reader-Audit') ||
-      system.includes('多维度') ||
-      system.includes('审核')
+      system.includes('Reader-Audit 双层 L2') ||
+      system.includes('独立读者视角审校编辑') ||
+      system.includes('多维度')
     ) {
-      const severity = scenario.severities[reviewIndex++];
+      const isArbitration =
+        messages.some((m) => m.role === 'assistant') ||
+        content.some((c) => c.includes('外层链内联合会诊与取证已返回'));
+      const severity = isArbitration
+        ? scenario.severities[Math.max(0, reviewIndex - 1)]
+        : scenario.severities[reviewIndex++];
       text = JSON.stringify({
         verdict: severity ? 'revise' : 'accept',
         summary: severity ? '灰区待裁决' : '达标',
@@ -352,7 +450,7 @@ export function batchModelScript(scenario: BatchScenario) {
                   {
                     subClass: 'Characterization.ooc',
                     severity,
-                    quote: '他突然拔剑刺向同伴',
+                    quote: '主角攥紧行囊走向城墙',
                     location: '句12',
                     explanation: '角色转折灰区',
                   },
@@ -384,8 +482,13 @@ export async function openBatchNativeWorkflow(
 ) {
   allowPath(projectPath);
   registerBuiltinTools();
+  installGatewayServices({
+    gatewayMode: 'compat',
+    durableMode: 'off',
+    applicationEvidenceAdapters: [SHELL_EFFECT_EVIDENCE_ADAPTER],
+  });
   const ref = { keyId: 'native-batch-fixture', modelId: 'bounded-batch' };
-  _setAuthorProfilePathForTest(join(projectPath, '.orison', 'owned-author.md'));
+  _setAuthorProfilePathForTest(join(projectPath, '.closure', 'owned-author.md'));
   setTaskSlotResolver(() => ref);
   const remoteCalls: string[] = [];
   setExecuteToolFn(async (toolId, params, context) => {
@@ -415,9 +518,14 @@ export async function openBatchNativeWorkflow(
     contextWindow: 65536,
     maxOutputTokens: 4096,
   });
+  const workIdentity = resolveProjectWorkIdentity(projectPath);
+  if (!workIdentity.ok)
+    throw new Error(`batch fixture work identity unavailable: ${workIdentity.errorKind}`);
   const host = await openClosureDialogueHost({
     projectPath,
     gateway,
+    workbenchSources: sourceLifecycleReadPort,
+    resolveWorkbenchIdentity: () => workIdentity.identity,
     runBudgetPlans: { resolve: () => ({ ceilingTokens: 1_000_000 }) },
   });
   const checkpoints: { operation: unknown; runId: string; status: string }[] = [],
@@ -448,10 +556,13 @@ export async function openBatchNativeWorkflow(
   };
   const ports: NativeDialoguePorts = {
     ...host.ports,
-    captureNativeAuthorOperation: (input) =>
-      captureNativeAuthorOperation(input, { planId: 'owned-native-batch' }, () => ({
+    captureNativeAuthorOperation: (input) => {
+      const token = captureNativeAuthorOperation(input, { planId: 'owned-native-batch' }, () => ({
         ceilingTokens: 1_000_000,
-      })),
+      }));
+      if (token) captureNativeOrdinarySource(token, input.projectPath);
+      return token;
+    },
     createNativeChapterSourceValidator: (input) => {
       trace({
         kind: 'validator-input',
@@ -517,6 +628,7 @@ export async function openBatchNativeWorkflow(
       return result;
     },
   };
+  ipc.ports = ports;
   const runtime = createWorkflowRuntime({
     nativeDialogue: ports,
     runState: new RunStateStore(),
@@ -527,7 +639,7 @@ export async function openBatchNativeWorkflow(
   ipc.runtime = runtime;
   registerClosureChainIpc();
   const inspectAcceptance = (stage: string) => {
-    const db = new Database(join(projectPath, '.orison/runtime/pi-durable.sqlite'), {
+    const db = new Database(join(projectPath, '.closure/runtime/pi-durable.sqlite'), {
       readonly: true,
     });
     try {
@@ -613,12 +725,75 @@ export async function openBatchNativeWorkflow(
     async turn(sessionId: string, content: string): Promise<SessionMessage[]> {
       const session = runtime.getSession(sessionId)!;
       const before = session.messages.length;
-      await runtime.sendMessage({
-        sessionId,
-        content,
-        runPlan: { planId: 'owned-native-batch' },
-        abortSignal: new AbortController().signal,
-      });
+      const answeredQuestions = new Set<string>();
+      const tryAnswerReadContext = () => {
+        for (const question of runtime.listPendingQuestions(sessionId)) {
+          if (answeredQuestions.has(question.questionId)) continue;
+          if (question.questionId.startsWith('workbench-execution:')) {
+            answeredQuestions.add(question.questionId);
+            const rawQuestionId = question.questionId.slice('workbench-execution:'.length);
+            void (async () => {
+              const authority = await host.ports.readNativeWorkbench!({ projectPath, sessionId });
+              if (!authority?.question?.proposedScope) return;
+              await host.ports.answerNativeWorkbenchExecution!({
+                projectPath,
+                sessionId,
+                id: `batch-wb-answer-${rawQuestionId}`,
+                questionId: rawQuestionId,
+                allow: true,
+                text: '允许执行批量章节写入与接收。',
+                scope: authority.question.proposedScope,
+                expectedRevision: authority.revision,
+              });
+              await runtime.refreshWorkbenchAuthority(sessionId);
+              runtime.resolveQuestion(sessionId, question.questionId, {
+                kind: 'candidate',
+                index: 0,
+                text: '允许执行批量章节写入与接收。',
+              });
+            })();
+            continue;
+          }
+          if (question.questionId.startsWith('chapter-content:')) {
+            answeredQuestions.add(question.questionId);
+            runtime.resolveQuestion(sessionId, question.questionId, {
+              kind: 'candidate',
+              index: 1,
+              text: question.candidates?.[1]?.headline ?? '保留草稿，结束本轮',
+            });
+            continue;
+          }
+          if (!question.readContextQuestion) continue;
+          answeredQuestions.add(question.questionId);
+          const answer = {
+            kind: 'candidate' as const,
+            index: 0,
+            text: question.candidates![0].headline,
+          };
+          void host.ports.answerNativeReadContextQuestion!({
+            projectPath,
+            sessionId,
+            ref: question.readContextQuestion,
+            answer,
+          }).then(() => {
+            runtime.resolveQuestion(sessionId, question.questionId, answer);
+          });
+        }
+      };
+      const poll = setInterval(tryAnswerReadContext, 25);
+      try {
+        await runtime.streamMessage({
+          sessionId,
+          content,
+          runPlan: { planId: 'owned-native-batch' },
+          abortSignal: new AbortController().signal,
+          sendEvent: () => {
+            tryAnswerReadContext();
+          },
+        });
+      } finally {
+        clearInterval(poll);
+      }
       inspectAcceptance('after-turn');
       return session.messages.slice(before);
     },
@@ -643,8 +818,23 @@ export async function openBatchNativeWorkflow(
         inspectAcceptance('after');
       }
     },
+    async abort(sessionId: string, chapterId: string) {
+      const handle = ipc.handlers.get('closure:resume-chapter-chain');
+      if (!handle) throw new Error('actual chapter control unavailable');
+      const mainFrame = {};
+      const mainFrameEvent = {
+        sender: { id: 1, mainFrame, isDestroyed: () => false },
+        senderFrame: mainFrame,
+      };
+      return await handle(mainFrameEvent, {
+        projectPath,
+        sessionId,
+        chapterId,
+        action: 'abort',
+      });
+    },
     rows() {
-      const db = new Database(join(projectPath, '.orison/runtime/pi-durable.sqlite'), {
+      const db = new Database(join(projectPath, '.closure/runtime/pi-durable.sqlite'), {
         readonly: true,
       });
       try {
@@ -674,11 +864,15 @@ export async function openBatchNativeWorkflow(
           JSON.stringify(diagnostic(), null, 2),
           { flag: 'wx' },
         );
+      await closeDialogueHostsForProject(projectPath);
       await host.close();
+      closeShellDb();
       setExecuteToolFn(undefined);
       setTaskSlotResolver(undefined);
+      __clearGatewayServicesForTest();
       _setAuthorProfilePathForTest(null);
       ipc.runtime = undefined;
+      ipc.ports = {} as NativeDialoguePorts;
       ipc.handlers.clear();
       if (ipc.held) throw new Error('owned chapter control lease leaked');
     },

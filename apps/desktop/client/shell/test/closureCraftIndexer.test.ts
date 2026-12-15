@@ -1298,14 +1298,14 @@ describe.skipIf(!sqliteUsable)('enhanced summary publication (craft)', () => {
     expect(bundledDocs[0]?.craftId).toBe('g1');
     expect(bundledDocs[0]?.relativePath).toBe('character/g1.md');
 
-    // Also verify against the real bundled resources/craft-kb (34 canonical guides + 9 locale mirrors).
+    // Also verify against the real bundled resources/craft-kb (39 canonical guides + 9 locale mirrors).
     _setCraftKbBundledDirForTest(undefined);
     const realManifest = captureGlobalLaneSourceManifest();
     const realBundledDocs = (realManifest.originalVectorInputs ?? []).filter(
       (item): item is Extract<typeof item, { kind: 'craft-document' }> =>
         item.kind === 'craft-document' && item.sourceKind === 'bundled',
     );
-    expect(realBundledDocs).toHaveLength(34);
+    expect(realBundledDocs).toHaveLength(39);
     expect(realBundledDocs.every((doc) => !doc.relativePath.startsWith('locales/'))).toBe(true);
   });
 

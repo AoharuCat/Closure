@@ -286,7 +286,8 @@ describe('Task 4 & Task 5 runtime regressions', () => {
     }
     const ok2 = await runtime.manualCompactSession(session2.id);
     expect(ok2).toBe(true);
-    expect(fallbackSlots).toEqual(['extraction', 'dialogue']);
+    // extraction (unset) -> dialogue (summarization) -> dialogue (emitPostCompactionContextUsage window lookup)
+    expect(fallbackSlots).toEqual(['extraction', 'dialogue', 'dialogue']);
     expect(generate).toHaveBeenLastCalledWith(
       expect.any(Array),
       expect.any(String),
@@ -1297,8 +1298,8 @@ describe('Issue #6: Phase 1 multi-retry and missing-tool-receipt archive reconst
         }),
       ['world'],
     );
-    expect(reuseA.artifacts.research_brief).toMatchObject({ reused: true });
     expect(reuseA.artifacts.research_archive_qualification).toBeUndefined();
+    expect(reuseA.artifacts.research_brief).toMatchObject({ reused: true });
     expect(reuseA.generate).toHaveBeenCalledTimes(2);
 
     // Scenario B: 2-round Phase 1 retry (Round 0 invalid JSON + missing ['world','atlas'] -> Round 1 world + valid JSON -> Round 2 atlas)

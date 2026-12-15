@@ -357,11 +357,15 @@ async function scenario(
     expect(hold.observedTokens).toBeUndefined();
     expect(hold).toEqual(originalHold);
     expect(usage).toMatchObject({
-      heldTokens: 576 * physicalAttempts.length,
+      heldTokens: 0,
       hasUnknown: true,
       estimated: true,
     });
-    expect(physical[0]).toMatchObject({ observedTokens: totalTokens, heldTokens: 576 });
+    expect(physical[0]).toMatchObject({
+      observedTokens: totalTokens,
+      reservedTokens: 576,
+      heldTokens: 0,
+    });
   }
   expect(actualObserver).toBeTypeOf('function');
   const beforeLate = JSON.stringify(attempt);

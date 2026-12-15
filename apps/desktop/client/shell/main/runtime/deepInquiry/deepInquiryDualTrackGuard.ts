@@ -3,11 +3,16 @@ import {
   coerceAuthoritativeSessionTrackScope,
   detectConservativeRatingScope,
   doesEffectiveRatingTrackAllowAdult,
+  type CanonMemoryPolicy,
   type EffectiveRatingTrack,
   type Material,
   type RatingScope,
   type SessionTrackScope,
 } from '@closure/shared-contracts';
+import {
+  resolveCanonMemoryPolicyForTarget,
+  resolveSessionTrackScope,
+} from '../../ipc/dualTrackShellHelpers';
 import {
   resolveExecutionPolicy,
   resolveProjectEffectiveRatingTrack,
@@ -349,12 +354,13 @@ export function resolveScopedDeepInquiryAllowAdult(
     readonly allowAdult?: boolean;
     readonly targetChapterId?: string;
     readonly effectiveRatingTrack?: EffectiveRatingTrack;
+    readonly sessionTrackScope?: SessionTrackScope;
     readonly readContext?: unknown;
   },
 ): boolean {
   if (resolveExecutionPolicy({ projectDir: projectRoot }).mode === 'showcase-readonly')
     return false;
-  if (opts?.allowAdult === false) return false;
+  if (opts?.allowAdult === false || opts?.sessionTrackScope === 'public') return false;
   if (opts?.effectiveRatingTrack) {
     return resolveAuthoritativeInquiryTrack({
       projectPath: projectRoot,
@@ -369,7 +375,64 @@ export function resolveScopedDeepInquiryAllowAdult(
   return resolveProjectEffectiveRatingTrack(projectRoot, {
     ...(opts?.readContext !== undefined ? { readContext: opts.readContext } : {}),
     ...(opts?.targetChapterId ? { targetChapterId: opts.targetChapterId } : {}),
+    ...(opts?.sessionTrackScope ? { sessionTrackScope: opts.sessionTrackScope } : {}),
   }).allowAdult;
+}
+
+export interface InquiryRunTrackExecutionContext {
+  readonly effectiveRatingTrack: EffectiveRatingTrack;
+  readonly allowAdult: boolean;
+  readonly sessionTrackScope: SessionTrackScope;
+  readonly targetChapterId?: string;
+  readonly canonMemoryPolicy?: CanonMemoryPolicy;
+}
+
+/** Resolves and monotonically clamps a persisted run's dual-track execution context (Fail-Closed). */
+export function resolveInquiryRunTrackExecutionContext(input: {
+  readonly projectRoot: string;
+  readonly storedRatingTrack?: EffectiveRatingTrack;
+  readonly targetChapterId?: string;
+  readonly asOfEpisodeId?: string;
+  readonly sourceSessionId?: string;
+  readonly requestedTrack?: SessionTrackScope | string | null;
+}): InquiryRunTrackExecutionContext {
+  const root = path.resolve(input.projectRoot);
+  if (resolveExecutionPolicy({ projectDir: root }).mode === 'showcase-readonly') {
+    return { effectiveRatingTrack: 'all_ages', allowAdult: false, sessionTrackScope: 'public' };
+  }
+  const sessionInfo = input.sourceSessionId
+    ? resolveSessionTrackScope(root, input.sourceSessionId)
+    : {};
+  const targetChapterId = input.targetChapterId?.trim() || sessionInfo.boundChapterId || undefined;
+  const asOfEpisodeId = input.asOfEpisodeId?.trim() || undefined;
+  let sessionTrackScope: SessionTrackScope | undefined = input.storedRatingTrack
+    ? doesEffectiveRatingTrackAllowAdult(input.storedRatingTrack)
+      ? 'adult'
+      : 'public'
+    : sessionInfo.trackScope;
+  if (input.requestedTrack === 'public') sessionTrackScope = 'public';
+  const decision = resolveProjectEffectiveRatingTrack(root, {
+    ...(targetChapterId ? { targetChapterId } : {}),
+    ...(asOfEpisodeId ? { targetEpisodeId: asOfEpisodeId } : {}),
+    ...(sessionTrackScope ? { sessionTrackScope } : {}),
+  });
+  const clampPublic =
+    Boolean(
+      input.storedRatingTrack && !doesEffectiveRatingTrackAllowAdult(input.storedRatingTrack),
+    ) || input.requestedTrack === 'public';
+  const allowAdult = clampPublic ? false : decision.allowAdult;
+  const effectiveRatingTrack: EffectiveRatingTrack =
+    clampPublic && decision.allowAdult
+      ? (input.storedRatingTrack ?? 'dual_track_public')
+      : decision.track;
+  const canonMemoryPolicy = resolveCanonMemoryPolicyForTarget(root, targetChapterId, asOfEpisodeId);
+  return {
+    effectiveRatingTrack,
+    allowAdult,
+    sessionTrackScope: allowAdult ? 'adult' : 'public',
+    ...(targetChapterId ? { targetChapterId } : {}),
+    ...(canonMemoryPolicy ? { canonMemoryPolicy } : {}),
+  };
 }
 
 /** Combined authoritative track resolution + Fail-Closed pre-creation validation for `createInquiryRun`. */

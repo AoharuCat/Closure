@@ -672,26 +672,50 @@ describe('Macro P0-1 — parse_document dual-track, anti-spoiler, POV & internal
       }),
     ).rejects.toThrow();
 
-    // 2. Character POV & unavailable scope Fail-Closed on all targets
-    for (const ctx of [characterCtx, unavailableCtx]) {
-      const chRes = await parseDoc({
-        params: { filePath: 'chapters/ch-1.md' },
-        projectDir: fix.projectDir,
-        sessionId: 's1',
-        abort: new AbortController().signal,
-        readContext: ctx,
-      });
-      const matRes = await parseDoc({
-        params: { filePath: 'materials/public-ref.md' },
-        projectDir: fix.projectDir,
-        sessionId: 's1',
-        abort: new AbortController().signal,
-        readContext: ctx,
-      });
-      expect(chRes.metadata?.ok).toBe(false);
-      expect(matRes.metadata?.ok).toBe(false);
-      expect(chRes.output).toBe(matRes.output);
-    }
+    // 2. Character POV Fail-Closed on all targets; unavailable chapter-horizon blocks chapters & adult materials while allowing public static reference dirs for author POV
+    const charChRes = await parseDoc({
+      params: { filePath: 'chapters/ch-1.md' },
+      projectDir: fix.projectDir,
+      sessionId: 's1',
+      abort: new AbortController().signal,
+      readContext: characterCtx,
+    });
+    const charMatRes = await parseDoc({
+      params: { filePath: 'materials/public-ref.md' },
+      projectDir: fix.projectDir,
+      sessionId: 's1',
+      abort: new AbortController().signal,
+      readContext: characterCtx,
+    });
+    expect(charChRes.metadata?.ok).toBe(false);
+    expect(charMatRes.metadata?.ok).toBe(false);
+    expect(charChRes.output).toBe(charMatRes.output);
+
+    const unavailChRes = await parseDoc({
+      params: { filePath: 'chapters/ch-1.md' },
+      projectDir: fix.projectDir,
+      sessionId: 's1',
+      abort: new AbortController().signal,
+      readContext: unavailableCtx,
+    });
+    const unavailAdultMatRes = await parseDoc({
+      params: { filePath: 'materials/adult-ref.md' },
+      projectDir: fix.projectDir,
+      sessionId: 's1',
+      abort: new AbortController().signal,
+      readContext: unavailableCtx,
+    });
+    expect(unavailChRes.metadata?.ok).toBe(false);
+    expect(unavailAdultMatRes.metadata?.ok).toBe(false);
+    expect(unavailChRes.output).toBe(unavailAdultMatRes.output);
+    const unavailPublicMatRes = await parseDoc({
+      params: { filePath: 'materials/public-ref.md' },
+      projectDir: fix.projectDir,
+      sessionId: 's1',
+      abort: new AbortController().signal,
+      readContext: unavailableCtx,
+    });
+    expect(unavailPublicMatRes.metadata?.ok).not.toBe(false);
 
     // 3. Reader bounded POV: blocked on materials/R18/future; allowed on past ch-1 with BOTH author_only & adult_only stripped
     const readerMat = await parseDoc({

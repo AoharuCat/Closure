@@ -89,7 +89,7 @@ import {
 } from '../src/nodes/episode-batch-reviewer-node';
 import { computeCharacterPromotionCandidates } from '../src/nodes/mention-ledger-node';
 import { createStorySyncNode } from '../src/nodes/story-sync-agent/index';
-import { createSession } from '../src/agent/session';
+import { createSession, updateSessionPermissionMode } from '../src/agent/session';
 import type { RunSnapshot } from '../src/contracts/run';
 import type { ToolContext } from '../src/types';
 import { rmBestEffort } from './rmBestEffort';
@@ -364,11 +364,16 @@ describe('Wave 7 Batch 3B — M7 写前总阀门、M6 世界状态与自定义�
   });
 
   it('1. M7 PreWriteReadinessValve：skeleton 大纲仅豁免多分卷 phases，缺冲突/空壳集纲/缺主角/缺场景仍硬拦截并输出双轨补齐方案（write_chapter + start_batch）', async () => {
-    // 写入初始化写作规则以使 foundation.writing_rules_initialized 就绪
+    // 写入初始化写作规则与文风基线以使 foundation.writing_rules_initialized & foundation.writing_style_established 就绪
     mkdirSync(path.join(projectPath, 'settings'), { recursive: true });
     writeFileSync(
       path.join(projectPath, 'settings', 'writing-rules.json'),
-      JSON.stringify(createDefaultWritingRulesConfig()),
+      JSON.stringify({ ...createDefaultWritingRulesConfig(), styleConfirmed: true }),
+      'utf8',
+    );
+    writeFileSync(
+      path.join(projectPath, 'settings', 'style.md'),
+      '# 本书文风指南\n冷峻克制、动作先于心理、善用感官实写推进节奏。\n',
       'utf8',
     );
 
@@ -697,13 +702,23 @@ describe('Wave 7 Batch 3B — M7 写前总阀门、M6 世界状态与自定义�
     mkdirSync(path.join(projectPath, 'settings'), { recursive: true });
     writeFileSync(
       path.join(projectPath, 'settings', 'writing-rules.json'),
-      JSON.stringify(createDefaultWritingRulesConfig()),
+      JSON.stringify({ ...createDefaultWritingRulesConfig(), styleConfirmed: true }),
+      'utf8',
+    );
+    writeFileSync(
+      path.join(projectPath, 'settings', 'style.md'),
+      '# 本书文风指南\n冷峻克制、动作先于心理、善用感官实写推进节奏。\n',
       'utf8',
     );
     writeFileSync(path.join(projectPath, 'project.yaml'), yaml.stringify(readyDoc), 'utf8');
 
     const milestoneMock = vi.fn().mockResolvedValue({ ok: true, commitHash: 'abc1234' });
-    const session = createSession({ agentName: 'closure', projectPath, permissionMode: 'auto' });
+    const session = createSession({
+      agentName: 'closure',
+      projectPath,
+      permissionMode: 'execution',
+    });
+    updateSessionPermissionMode(session.id, 'execution');
     const ctxWithMilestone = {
       ...makeToolCtx(projectPath, session.id),
       skillExecutor: {
