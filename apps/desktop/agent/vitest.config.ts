@@ -245,8 +245,8 @@ const defaultMaxWorkers =
 export default defineConfig({
   test: {
     ...(defaultMaxWorkers !== undefined ? { maxWorkers: defaultMaxWorkers } : {}),
-    testTimeout: 30_000,
-    hookTimeout: 30_000,
+    testTimeout: process.env.CI ? 60_000 : 30_000,
+    hookTimeout: process.env.CI ? 60_000 : 30_000,
     sequence: {
       sequencer: CriticalPathSequencer,
     },
