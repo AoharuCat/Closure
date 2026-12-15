@@ -1,0 +1,6 @@
+# Windows Full Offline CI overlay: inherits electron-builder.yml and
+# explicitly sets publish: null so Full builds never generate or overwrite
+# release/latest.yml (which belongs exclusively to Standard Lite x64).
+extends: ./electron-builder.yml
+
+publish: null

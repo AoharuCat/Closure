@@ -20,7 +20,7 @@ const FOREIGN_MAC_BINARY_EXT_RE = /\.(?:dll|exe|so)$/i;
 // not Linux ELF shared libraries.
 const WASM_V1_MAGIC_HEADER = Buffer.from([0x00, 0x61, 0x73, 0x6d, 0x01, 0x00, 0x00, 0x00]);
 const QUICKJS_WASI_EXTENSION_REL_RE =
-  /^node_modules\/(?:\.pnpm\/quickjs-wasi@[^/]+\/node_modules\/)?quickjs-wasi\/extensions\/[a-z0-9][a-z0-9_-]*\/[a-z0-9][a-z0-9_-]*\.so$/;
+  /^node_modules\/(?:(?:\.pnpm\/(?:quickjs-wasi|@earendil-works\+pi-codemode)@[^/]+\/node_modules\/)?(?:@earendil-works\/pi-codemode\/node_modules\/)?)?quickjs-wasi\/extensions\/[a-z0-9][a-z0-9_-]*\/[a-z0-9][a-z0-9_-]*\.so$/;
 const NON_EXEC_BASENAMES = new Set([
   'license',
   'notice',

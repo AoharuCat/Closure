@@ -28,7 +28,7 @@
     "pack:portable": "pnpm check:full-resources && pnpm build && electron-builder --config electron-builder.portable.yml --dir",
     "pack:portable:lite": "pnpm build && electron-builder --config electron-builder.portable.lite.yml --dir",
     "pack:dir": "pnpm check:full-resources && pnpm build && electron-builder --config electron-builder.portable.yml --dir",
-    "pack:dir:mac": "pnpm build && electron-builder --config electron-builder.lite.yml --mac --dir -c.mac.identity=null",
+    "pack:dir:mac": "pnpm build && electron-builder --config electron-builder.lite.yml --mac --dir",
     "test": "node scripts/test-electron.mjs",
     "test:fast": "vitest run --project unit --maxWorkers=8",
     "test:node": "vitest --run",

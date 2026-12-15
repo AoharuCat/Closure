@@ -252,7 +252,7 @@ mac:
       - CFBundleURLName: com.aoharucat.closure
         CFBundleURLSchemes:
           - closure
-  # 不硬编码 identity: null，无证书构建统一在 CI/release 中传 CSC_IDENTITY_AUTO_DISCOVERY=false 与 -c.mac.identity=null。
+  # 不硬编码 identity: null，无证书构建统一在 CI/release 中传 CSC_IDENTITY_AUTO_DISCOVERY=false（禁混用 -c.* 以免 electron-builder 自动叠加默认 electron-builder.yml）。
   artifactName: "${productName}-${version}-mac-${arch}.${ext}"
   target:
     - target: dmg

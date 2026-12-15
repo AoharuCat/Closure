@@ -189,8 +189,6 @@ win:
       arch:
         - x64
 
-publish:
-  provider: github
-  owner: AoharuCat
-  repo: Closure
-  releaseType: release
+# Portable Lite builds an unpacked directory only (--dir); explicitly disable
+# publish metadata so it never generates latest.yml or requires CLI -c.publish overrides.
+publish: null

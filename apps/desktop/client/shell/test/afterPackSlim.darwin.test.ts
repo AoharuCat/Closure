@@ -581,12 +581,21 @@ describe('afterPackSlim & afterPackMacHelpers (mocked darwin arm64/x64/universal
       expect(hasWasmV1MagicHeader(src), `Expected WASM v1 magic on ${rel}`).toBe(true);
       writeFixtureFile(fx.nm, `quickjs-wasi/extensions/${rel}`, readFileSync(src));
     }
-    // Also verify pnpm virtual-store layout under .pnpm/quickjs-wasi@*
+    // Also verify pnpm virtual-store layout under .pnpm/quickjs-wasi@* and nested
+    // @earendil-works/pi-codemode/node_modules/quickjs-wasi/extensions/*/*.so
     writeFixtureFile(
       fx.nm,
       '.pnpm/quickjs-wasi@3.7.1/node_modules/quickjs-wasi/extensions/url/url.so',
       wasmMagic,
     );
+    for (const rel of expectedExtensions) {
+      const src = path.join(realQuickJsExtDir, ...rel.split('/'));
+      writeFixtureFile(
+        fx.nm,
+        `@earendil-works/pi-codemode/node_modules/quickjs-wasi/extensions/${rel}`,
+        readFileSync(src),
+      );
+    }
 
     await afterPackSlim({
       appOutDir: fx.appOutDir,
@@ -611,11 +620,23 @@ describe('afterPackSlim & afterPackMacHelpers (mocked darwin arm64/x64/universal
       'quickjs-wasi/extensions/url/url.so',
       elfMagic,
     );
+    const spoofNestedElfPath = writeFixtureFile(
+      spoofElfFx.nm,
+      '@earendil-works/pi-codemode/node_modules/quickjs-wasi/extensions/crypto/crypto.so',
+      elfMagic,
+    );
     expect(hasWasmV1MagicHeader(spoofElfPath)).toBe(false);
+    expect(hasWasmV1MagicHeader(spoofNestedElfPath)).toBe(false);
     expect(
       isAllowedQuickJsWasiExtensionSo(
         spoofElfPath,
         'node_modules/quickjs-wasi/extensions/url/url.so',
+      ),
+    ).toBe(false);
+    expect(
+      isAllowedQuickJsWasiExtensionSo(
+        spoofNestedElfPath,
+        'node_modules/@earendil-works/pi-codemode/node_modules/quickjs-wasi/extensions/crypto/crypto.so',
       ),
     ).toBe(false);
 
@@ -662,6 +683,11 @@ describe('afterPackSlim & afterPackMacHelpers (mocked darwin arm64/x64/universal
       'node_modules/rogue-pkg/extensions/url/url.so',
       wasmMagic,
     );
+    const wasmRogueNested = writeFixtureFile(
+      spoofMiscDir,
+      'node_modules/rogue-pkg/node_modules/quickjs-wasi/extensions/url/url.so',
+      wasmMagic,
+    );
     const wasmTopQuickJs = writeFixtureFile(
       spoofMiscDir,
       'node_modules/quickjs-wasi/top.so',
@@ -695,6 +721,12 @@ describe('afterPackSlim & afterPackMacHelpers (mocked darwin arm64/x64/universal
       isAllowedQuickJsWasiExtensionSo(
         wasmOutsideExt,
         'node_modules/rogue-pkg/extensions/url/url.so',
+      ),
+    ).toBe(false);
+    expect(
+      isAllowedQuickJsWasiExtensionSo(
+        wasmRogueNested,
+        'node_modules/rogue-pkg/node_modules/quickjs-wasi/extensions/url/url.so',
       ),
     ).toBe(false);
     expect(
