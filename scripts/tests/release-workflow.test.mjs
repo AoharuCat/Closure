@@ -131,9 +131,89 @@ test('release-windows-full uses Option A (--skip-mineru + CLOSURE_SKIP_MINERU=1)
     /scripts\/prepare-local-runtimes\.mjs --stage --mode full --source.*--skip-mineru/,
   );
   assert.match(fullText, /"CLOSURE_SKIP_MINERU":"1"/);
-  assert.match(fullText, /electron-builder\.yml[\s\S]*-c\.publish=null --publish never/);
+  assert.match(fullText, /electron-builder\.full\.nopublish\.yml --win --x64 --publish never/);
   assert.match(fullText, /MAX_GITHUB_RELEASE_ASSET_BYTES/);
   assert.match(fullText, /Closure-Full-Setup-\*\.exe/);
+});
+
+test('release.yml avoids -c.* overrides with --config and all release electron-builder configs resolve & validate cleanly', async () => {
+  assert.doesNotMatch(
+    rawYaml,
+    /-c\.publish=null/,
+    'electron-builder parses -c.publish=null as string "null" and crashes looking up electron-publisher-null',
+  );
+  assert.doesNotMatch(
+    rawYaml,
+    /--config\s+\S+[\s\S]{0,160}-c\./,
+    'Combining --config <file> with -c.* causes electron-builder to auto-load cwd/electron-builder.yml on top of the selected config',
+  );
+  assert.match(
+    JSON.stringify(workflow.jobs['release-windows'].steps),
+    /electron-builder\.lite\.arm64\.yml --win nsis --arm64 --publish never/,
+  );
+  assert.match(
+    JSON.stringify(workflow.jobs['release-windows'].steps),
+    /electron-builder\.portable\.lite\.yml --dir --publish never/,
+  );
+  assert.match(
+    JSON.stringify(workflow.jobs['release-macos'].steps),
+    /CSC_IDENTITY_AUTO_DISCOVERY=false[\s\S]*electron-builder\.lite\.yml --mac --publish never/,
+  );
+
+  const shellDir = path.join(REPO_ROOT, 'apps', 'desktop', 'client', 'shell');
+  const ebDir = path.dirname(shellRequire.resolve('electron-builder/package.json'));
+  const ebRequire = createRequire(path.join(ebDir, 'package.json'));
+  const ablDir = path.dirname(ebRequire.resolve('app-builder-lib/package.json'));
+  const { getConfig, validateConfiguration } = ebRequire(
+    path.join(ablDir, 'out', 'util', 'config', 'config.js'),
+  );
+  const { getPublishConfigs, getPublishConfigsForUpdateInfo } = ebRequire(
+    path.join(ablDir, 'out', 'publish', 'PublishManager.js'),
+  );
+
+  const loadValidated = async (configFile) => {
+    const cfg = await getConfig(shellDir, configFile, null);
+    await validateConfiguration(cfg, { isEnabled: false, add() {} });
+    const fakePackager = {
+      platformSpecificBuildOptions: cfg.win,
+      config: cfg,
+      info: {
+        config: cfg,
+        appInfo: { channel: null },
+        repositoryInfo: Promise.resolve({ type: 'github', user: 'AoharuCat', project: 'Closure' }),
+      },
+      expandMacro: (v) => v,
+    };
+    const nsisPublish = await getPublishConfigs(fakePackager, cfg.nsis ?? null, 1, false);
+    const appUpdateBase = await getPublishConfigs(fakePackager, null, 1, false);
+    const appUpdatePublish = await getPublishConfigsForUpdateInfo(fakePackager, appUpdateBase, 1);
+    return { cfg, nsisPublish, appUpdatePublish };
+  };
+
+  const lite = await loadValidated('electron-builder.lite.yml');
+  assert.equal(lite.cfg.win.artifactName, '${productName}-Setup-${version}.${ext}');
+  assert.equal(lite.cfg.mac.artifactName, '${productName}-${version}-mac-${arch}.${ext}');
+  assert.equal(lite.cfg.publish?.provider, 'github');
+  assert.equal(lite.nsisPublish?.[0]?.provider, 'github');
+
+  const portableLite = await loadValidated('electron-builder.portable.lite.yml');
+  assert.equal(portableLite.cfg.directories.output, '../../../../release/portable-lite');
+  assert.equal(portableLite.cfg.publish, null);
+  assert.equal(portableLite.nsisPublish, null);
+  assert.equal(portableLite.appUpdatePublish, null);
+
+  const arm64Lite = await loadValidated('electron-builder.lite.arm64.yml');
+  assert.equal(arm64Lite.cfg.win.artifactName, '${productName}-Setup-${version}-win-arm64.${ext}');
+  assert.equal(arm64Lite.cfg.win.extraResources.length, lite.cfg.win.extraResources.length);
+  assert.equal(arm64Lite.cfg.publish, null);
+  assert.equal(arm64Lite.nsisPublish, null);
+  assert.equal(arm64Lite.appUpdatePublish, null);
+
+  const fullNoPub = await loadValidated('electron-builder.full.nopublish.yml');
+  assert.equal(fullNoPub.cfg.win.artifactName, '${productName}-Full-Setup-${version}.${ext}');
+  assert.equal(fullNoPub.cfg.publish, null);
+  assert.equal(fullNoPub.nsisPublish, null);
+  assert.equal(fullNoPub.appUpdatePublish, null);
 });
 
 test('publish-release uses safe find/xargs SHA256SUMS (B-10), checks latest.yml isolation, and accurate release notes', () => {

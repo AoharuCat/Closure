@@ -1,0 +1,9 @@
+# Windows ARM64 Lite NSIS overlay: inherits electron-builder.lite.yml,
+# emits Closure-Setup-${version}-win-arm64.exe, and explicitly sets
+# publish: null so ARM64 builds never overwrite x64 release/latest.yml.
+extends: ./electron-builder.lite.yml
+
+win:
+  artifactName: "${productName}-Setup-${version}-win-arm64.${ext}"
+
+publish: null

@@ -279,7 +279,7 @@ mac:
         CFBundleURLSchemes:
           - closure
   # 不在此处硬编码 identity: null，以便提供 MAC_CSC_LINK 时自动启用签名；
-  # 无证书构建统一通过 CSC_IDENTITY_AUTO_DISCOVERY=false 与 -c.mac.identity=null 显式关闭签名。
+  # 无证书构建统一通过 CSC_IDENTITY_AUTO_DISCOVERY=false 显式关闭签名。
   artifactName: "${productName}-Full-${version}-mac-${arch}.${ext}"
   target:
     - target: dmg

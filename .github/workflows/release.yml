@@ -289,7 +289,7 @@ jobs:
       - name: Build Windows Portable Lite package (x64)
         working-directory: apps/desktop/client/shell
         shell: bash
-        run: pnpm exec electron-builder --config electron-builder.portable.lite.yml --dir -c.publish=null --publish never
+        run: pnpm exec electron-builder --config electron-builder.portable.lite.yml --dir --publish never
 
       # Unstage win32-x64 local-embedding & notices before ARM64 build so ARM64 ships zero
       # hollowed-out x64 embedding JS/WASM files or win32-x64 notices.
@@ -301,15 +301,13 @@ jobs:
           node scripts/prepare-local-runtimes.mjs --unstage --source "${CACHE_DIR}" --skip-research-engine
           test ! -e apps/desktop/client/shell/resources/local-embedding
 
-      # Built with -c.publish=null so ARM64 never overwrites x64 latest.yml.
+      # Uses electron-builder.lite.arm64.yml (extends electron-builder.lite.yml + publish: null)
+      # so ARM64 never overwrites x64 latest.yml and never triggers electron-builder's -c.*
+      # default-config merge or string-"null" publisher error.
       - name: Build Windows ARM64 Lite installer
         working-directory: apps/desktop/client/shell
         shell: bash
-        run: >-
-          pnpm exec electron-builder --config electron-builder.lite.yml
-          --win nsis --arm64
-          -c.win.artifactName='${productName}-Setup-${version}-win-arm64.${ext}'
-          -c.publish=null --publish never
+        run: pnpm exec electron-builder --config electron-builder.lite.arm64.yml --win nsis --arm64 --publish never
 
       - name: Zip portable build & verify Windows Lite artifacts
         shell: pwsh
@@ -349,7 +347,7 @@ jobs:
           retention-days: 14
 
   # Windows Full Offline x64 installer (local-llama + ONNX runtime + EmbeddingGemma 2 + GTE Reranker).
-  # Built with -c.publish=null --publish never so it NEVER touches latest.yml.
+  # Uses electron-builder.full.nopublish.yml (publish: null) + --publish never so it NEVER touches latest.yml.
   release-windows-full:
     needs: [prepare, preflight]
     if: >-
@@ -418,10 +416,7 @@ jobs:
       - name: Build Windows Full x64 NSIS installer (isolated from latest.yml)
         working-directory: apps/desktop/client/shell
         shell: bash
-        run: >-
-          pnpm exec electron-builder --config electron-builder.yml
-          --win --x64
-          -c.publish=null --publish never
+        run: pnpm exec electron-builder --config electron-builder.full.nopublish.yml --win --x64 --publish never
 
       - name: Verify Full installer exists & is strictly under 2 GB GitHub Release limit
         shell: pwsh
@@ -519,7 +514,7 @@ jobs:
             pnpm exec electron-builder --config electron-builder.lite.yml --mac --publish never
           else
             export CSC_IDENTITY_AUTO_DISCOVERY=false
-            pnpm exec electron-builder --config electron-builder.lite.yml --mac -c.mac.identity=null --publish never
+            pnpm exec electron-builder --config electron-builder.lite.yml --mac --publish never
           fi
 
       - name: Verify packaged macOS .app bundles & release artifacts
