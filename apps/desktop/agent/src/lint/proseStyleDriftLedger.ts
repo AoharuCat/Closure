@@ -127,7 +127,8 @@ export interface RecordChapterDriftLedgerResult {
     | 'readonly_mode'
     | 'unauthorized_mode'
     | 'empty_text'
-    | 'invalid_path';
+    | 'invalid_path'
+    | 'project_dir_missing';
   ledgerPath: string;
   ledger: StyleDriftLedger;
   sample: ChapterStyleDriftSample;
@@ -478,63 +479,54 @@ export function recordChapterDriftLedger(
     entries: [],
   };
   const sample = buildChapterStyleDriftSample(input.chapterId, input.text, recordedAt);
+  const loadBaseline = (dir?: string) =>
+    loadStyleCardBaselineSync(dir, input.styleCardBody, input.styleStatsBaseline);
+  const makeSkipped = (
+    skippedReason: NonNullable<RecordChapterDriftLedgerResult['skippedReason']>,
+    ledgerPath: string,
+    ledger: StyleDriftLedger,
+    report: FiveChapterDriftReport,
+  ): RecordChapterDriftLedgerResult => ({
+    written: false,
+    skippedReason,
+    ledgerPath,
+    ledger,
+    sample,
+    report,
+  });
 
   if (!input.projectPath || !input.projectPath.trim()) {
-    const baseline = loadStyleCardBaselineSync(
-      undefined,
-      input.styleCardBody,
-      input.styleStatsBaseline,
+    return makeSkipped(
+      'invalid_path',
+      '',
+      emptyLedger,
+      computeDriftReportFromWindow([sample], loadBaseline(), windowSize),
     );
-    return {
-      written: false,
-      skippedReason: 'invalid_path',
-      ledgerPath: '',
-      ledger: emptyLedger,
-      sample,
-      report: computeDriftReportFromWindow([sample], baseline, windowSize),
-    };
   }
 
   const filePath = driftLedgerPath(input.projectPath);
 
   // Short-circuit `00000` showcase sandbox BEFORE any disk reads or writes
   if (isShowcaseSandboxPath(input.projectPath, input.isShowcaseSandbox)) {
-    const baseline = loadStyleCardBaselineSync(
-      undefined,
-      input.styleCardBody,
-      input.styleStatsBaseline,
-    );
     const windowSamples = mergeChapterIntoWindow(input.historySamples ?? [], sample, windowSize);
-    return {
-      written: false,
-      skippedReason: 'showcase_sandbox',
-      ledgerPath: filePath,
-      ledger: emptyLedger,
-      sample,
-      report: computeDriftReportFromWindow(windowSamples, baseline, windowSize),
-    };
+    return makeSkipped(
+      'showcase_sandbox',
+      filePath,
+      emptyLedger,
+      computeDriftReportFromWindow(windowSamples, loadBaseline(), windowSize),
+    );
   }
 
   const existing = readDriftLedgerSync(input.projectPath);
-  const baseline = loadStyleCardBaselineSync(
-    input.projectPath,
-    input.styleCardBody,
-    input.styleStatsBaseline,
-  );
+  const baseline = loadBaseline(input.projectPath);
 
   if (!input.text || !input.text.trim()) {
-    return {
-      written: false,
-      skippedReason: 'empty_text',
-      ledgerPath: filePath,
-      ledger: existing,
-      sample,
-      report: computeDriftReportFromWindow(
-        existing.entries.slice(-windowSize),
-        baseline,
-        windowSize,
-      ),
-    };
+    return makeSkipped(
+      'empty_text',
+      filePath,
+      existing,
+      computeDriftReportFromWindow(existing.entries.slice(-windowSize), baseline, windowSize),
+    );
   }
 
   const nextEntries = [
@@ -550,29 +542,21 @@ export function recordChapterDriftLedger(
 
   // Strict 5-state permission gate: only `execution` / `auto` may write disk
   if (input.permissionMode && !isAuthorizedExecutionMode(input.permissionMode)) {
-    return {
-      written: false,
-      skippedReason: input.permissionMode === 'readonly' ? 'readonly_mode' : 'unauthorized_mode',
-      ledgerPath: filePath,
-      ledger: existing,
-      sample,
-      report,
-    };
+    const reason = input.permissionMode === 'readonly' ? 'readonly_mode' : 'unauthorized_mode';
+    return makeSkipped(reason, filePath, existing, report);
+  }
+
+  // Never fabricate a missing project root on disk (e.g. virtual/nonexistent test paths -> POSIX EACCES
+  // or stray root-drive directories on Windows); only create `.closure/lint/` under an existing project dir.
+  if (!existsSync(input.projectPath)) {
+    return makeSkipped('project_dir_missing', filePath, existing, report);
   }
 
   const dir = path.dirname(filePath);
-  if (!existsSync(dir)) {
-    mkdirSync(dir, { recursive: true });
-  }
+  if (!existsSync(dir)) mkdirSync(dir, { recursive: true });
   atomicWriteFileSync(filePath, JSON.stringify(nextLedger, null, 2), 'utf-8');
 
-  return {
-    written: true,
-    ledgerPath: filePath,
-    ledger: nextLedger,
-    sample,
-    report,
-  };
+  return { written: true, ledgerPath: filePath, ledger: nextLedger, sample, report };
 }
 
 export interface RemoveChapterFromDriftLedgerResult {

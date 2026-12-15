@@ -1,11 +1,23 @@
-import { WORKSPACE_DIRECTORY_NAME } from '@closure/shared-contracts';
 import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { rmBestEffort } from './rmBestEffort';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { resolveClosureConfigDir } from '../src/runtime/closureUserDirs';
 import { checkMethodologyConsistency } from '../src/skill/methodology';
 import { BUNDLED_SKILLS_ROOT } from './methodology-seed-test-utils';
+
+// homedir 隔离（mirror six-step-seed）：防真 home 的 skills.json（如 bundled 包级禁用）漏进断言。
+const homeRef = vi.hoisted(() => ({ dir: '' }));
+vi.mock('node:os', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('node:os')>();
+  const homedir = () => homeRef.dir || actual.homedir();
+  return {
+    ...actual,
+    homedir,
+    default: { ...actual.default, homedir },
+  };
+});
 
 // ─────────────────────────────────────────────────────────────────────────────
 // CR-09-22-e9-2bcd-3：三新方法论 skill 的 catalog 发现级集成测试。
@@ -24,6 +36,7 @@ const NEW_METHODOLOGIES = [
 describe('三新方法论 skill catalog 发现级集成（CR-09-22-e9-2bcd-3）', () => {
   let projectPath = '';
   let homePath = '';
+  let userConfigDir = '';
 
   beforeEach(() => {
     // 守卫：真 bundled 根缺失 = 打包布线断裂，响亮失败而非空跑假绿（mirror six-step-seed A1）。
@@ -34,23 +47,17 @@ describe('三新方法论 skill catalog 发现级集成（CR-09-22-e9-2bcd-3）'
     }
     projectPath = mkdtempSync(path.join(os.tmpdir(), 'orison-method-catalog-'));
     homePath = mkdtempSync(path.join(os.tmpdir(), 'orison-method-catalog-home-'));
-    // homedir 隔离（mirror six-step-seed）：防真 home 的 skills.json（如 bundled 包级禁用）漏进断言。
-    vi.doMock('node:os', async () => {
-      const actual = await vi.importActual<typeof import('node:os')>('node:os');
-      return {
-        ...actual,
-        default: {
-          ...actual.default,
-          homedir: () => homePath,
-        },
-        homedir: () => homePath,
-      };
-    });
+    homeRef.dir = homePath;
+    vi.stubEnv('XDG_CONFIG_HOME', path.join(homePath, '.config'));
+    userConfigDir = resolveClosureConfigDir({ homedir: homePath });
   });
 
   afterEach(() => {
+    vi.unstubAllEnvs();
     rmBestEffort(projectPath);
     rmBestEffort(homePath);
+    homeRef.dir = '';
+    userConfigDir = '';
     vi.restoreAllMocks();
     vi.resetModules();
   });
@@ -86,9 +93,9 @@ describe('三新方法论 skill catalog 发现级集成（CR-09-22-e9-2bcd-3）'
   });
 
   it('三新 skill 可被包级禁用（bundled disabledSkills 面——AC「可禁用」机械锚）', async () => {
-    mkdirSync(path.join(homePath, WORKSPACE_DIRECTORY_NAME), { recursive: true });
+    mkdirSync(userConfigDir, { recursive: true });
     writeFileSync(
-      path.join(homePath, WORKSPACE_DIRECTORY_NAME, 'skills.json'),
+      path.join(userConfigDir, 'skills.json'),
       JSON.stringify({ packages: { bundled: { disabledSkills: ['information-gap-method'] } } }),
       'utf-8',
     );

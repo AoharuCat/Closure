@@ -11346,10 +11346,10 @@
       "file": "apps/desktop/agent/src/lint/proseStyleDriftLedger.ts",
       "symbol": "<file-lines>",
       "anchor": "max-lines:500",
-      "sample": "659 lines (limit 500)",
-      "line": 659,
+      "sample": "643 lines (limit 500)",
+      "line": 643,
       "count": 1,
-      "maxLines": 659
+      "maxLines": 643
     },
     {
       "fingerprint": "no-new-file-over-500-lines|apps/desktop/agent/src/nodes/anchorQualityReview.ts|<file-lines>|max-lines:500",
