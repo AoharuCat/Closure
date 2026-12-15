@@ -1079,13 +1079,38 @@ describe('P2-1 E1 五轴安全提速与原生串行门控', () => {
     const axes = ['physical', 'cognitive', 'emotional', 'relational', 'factional'] as const;
     let inFlight = 0;
     let peakInFlight = 0;
+    let entered = 0;
+    let releaseFirstPair: (() => void) | undefined;
+    const firstPairEntered = new Promise<void>((resolve) => {
+      releaseFirstPair = resolve;
+    });
 
     const nodes = axes.map((axis) => {
       const node = createWorldExtractorNode(axis, {
         generate: vi.fn<GenerateFn>(async () => {
           inFlight++;
           peakInFlight = Math.max(peakInFlight, inFlight);
-          await new Promise((r) => setTimeout(r, 15));
+          const myIndex = ++entered;
+          if (myIndex === 2) {
+            releaseFirstPair?.();
+          }
+          if (myIndex <= 2) {
+            let timer: ReturnType<typeof setTimeout> | undefined;
+            try {
+              await Promise.race([
+                firstPairEntered,
+                new Promise<never>((_, reject) => {
+                  timer = setTimeout(
+                    () => reject(new Error('Expected 2 concurrent world extractors to overlap')),
+                    5_000,
+                  );
+                }),
+              ]);
+            } finally {
+              if (timer) clearTimeout(timer);
+            }
+          }
+          await new Promise<void>((r) => setImmediate(r));
           inFlight--;
           return {
             content: JSON.stringify({ storyTime: 1, title: axis, patches: [], subjects: [] }),
