@@ -176,8 +176,8 @@ const defaultMaxWorkers =
 export default defineConfig({
   test: {
     ...(defaultMaxWorkers !== undefined ? { maxWorkers: defaultMaxWorkers } : {}),
-    testTimeout: 30_000,
-    hookTimeout: 30_000,
+    testTimeout: process.env.CI ? 60_000 : 30_000,
+    hookTimeout: process.env.CI ? 60_000 : 30_000,
     // 2026-10-20 vitest 5 迁移：vitest 5 把 clearMocks 默认值从 false 翻成 true——
     // 收集（collection）与执行（run）两轮求值间会清空 vi.hoisted mock 的 calls，
     // 「模块顶层 registerXxxIpc(...) 经 vi.mock('electron') 的 ipcMain.handle 落账、
