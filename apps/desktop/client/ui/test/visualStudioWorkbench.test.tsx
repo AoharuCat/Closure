@@ -1258,7 +1258,7 @@ describe('Wave 9B.3 Native Fluent v9 Visual Studio Workbench', () => {
   it('[Major #2 UI] BatchQueueWorkspace reports error/warning on !res.ok, failed, unknown, and stopped_by_anlas_limit without fake green success', async () => {
     const runAuthFlow = async () => {
       fireEvent.click(
-        screen.getByRole('tab', { name: t('imageStudio.workbench.batch.tabMatrix') }),
+        await screen.findByRole('tab', { name: t('imageStudio.workbench.batch.tabMatrix') }),
       );
       fireEvent.click(screen.getByTestId('vs-propose-batch-btn'));
       expect(await screen.findByTestId('vs-batch-auth-dialog')).toBeVisible();
