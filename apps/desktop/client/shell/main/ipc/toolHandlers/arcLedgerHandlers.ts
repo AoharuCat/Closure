@@ -7,6 +7,8 @@ import { getDb } from '../../db/index';
 import { bindGroundedBeatActions, sourceBeatOccurrences } from './groundedBeatOccurrences';
 import { authorReferenceRead, resolveBoundedAuthorConstraint } from './authorReferenceRead';
 import { checkCreativeFieldWriteAllowedForTrack } from './creativeFieldDualTrackGuard';
+import { commitPreparedFieldEdit } from './nativeCreativeFieldApply';
+import { currentNativeToolOccurrence } from '../../runtime/piDurable/nativeOperationTool';
 /**
  * Story 8.2 arc ledger tool handlers (design §2 / §5 / ADR-3).
  *
@@ -24,20 +26,15 @@ import { checkCreativeFieldWriteAllowedForTrack } from './creativeFieldDualTrack
  *   returns a `field_patch` metadata envelope with the full projected registry
  *   as `data` (action: 'set'). The UI surfaces the change in the patch-review
  *   flow; acceptance persists via syncField → fieldSyncBridge.onFieldEdited.
- *   autoApply=true (arc-emergence-node, mirror promise A1) bypasses PatchReview
- *   and lands directly via onFieldEdited(source:'agent') under withProjectLock.
+ *   autoApply=true preflights via commitPreparedFieldEdit under withProjectLock
+ *   before markEffectStarted() so pre-write rejections settle failed-no-effect.
  * - query_arc_summary reads closure_arc_summary (DERIVED arc-audit snapshots)
  *   via arcSummaryRepository, optional arcRef filter, default = latest row per
  *   arc (design §4). Never throws on bad rows — corrupt JSON is flagged
  *   corruptPayload (CR-E6 pattern).
  *
- * Trust-boundary defense (interface-contracts / data-flow spec): LLM output is
- * parsed via arcLedgerActionSchema before projection (close beats REQUIRE
- * grounding — enforced at the write schema, shared-contracts arc-registry.ts);
- * the projection is re-validated via arcRegistrySchema. corrupt-project guard
- * (mirror promiseLedgerHandlers): refuse to stage an incremental edit when the
- * on-disk field / whole project is corrupt — projecting onto a fresh empty
- * registry would `action:'set'`-overwrite real unreadable data.
+ * Trust-boundary defense: LLM output is parsed via arcLedgerActionSchema before
+ * projection (close beats require grounding) and re-validated via arcRegistrySchema.
  *
  * Read path uses DIRECT extraction + per-element safeParse (db-repository.md
  * Convention), NOT full-parent safeParse: arc_registry is LLM-authored with an
@@ -403,6 +400,7 @@ export const arcLedgerUpdateHandler: ToolHandler = async ({
   // ── autoApply 路径：emergence 自动落盘（mirror promise A1，经 withProjectLock 串行化 read-modify-write）──
   if (autoApply) {
     let writerStarted = false;
+    let hasNative = false;
     try {
       return await withProjectLock(projectDir, async () => {
         actions = (
@@ -414,28 +412,31 @@ export const arcLedgerUpdateHandler: ToolHandler = async ({
           )
         ).map((a) => arcLedgerActionSchema.parse(a));
         const result = await computeProjectedRegistry(projectDir, actions);
-        if (!result.ok) {
-          return { title: 'arc_ledger_update', output: result.message };
-        }
+        if (!result.ok) return { title: 'arc_ledger_update', output: result.message };
         const registry = result.registry;
-        // dynamic import local-bff（mirror readArcRegistry dynamic import 模式，避 shell 静态依赖）。
-        const { onFieldEdited } = await import('../../sync');
+        const sync = await import('../../sync');
         const native = await assertNativeChapterSourceCurrent(projectDir);
+        hasNative = Boolean(native);
         const beforeDocument = readNativeChapterProjectDocumentWithSha(projectDir);
-        const fresh = beforeDocument.doc;
         abort.throwIfAborted();
-        writerStarted = true;
-        native?.markEffectStarted();
-        onFieldEdited(projectDir, 'arc_registry', registry, {
-          source: 'agent',
-          reason: '弧节拍登记（arc-emergence 写时声明，自动落盘非人决策）',
-        });
+        commitPreparedFieldEdit(
+          sync,
+          projectDir,
+          'arc_registry',
+          registry,
+          { source: 'agent', reason: '弧节拍登记（arc-emergence 写时声明，自动落盘非人决策）' },
+          () => {
+            writerStarted = true;
+            native?.markEffectStarted();
+          },
+        );
         const afterDocument = readNativeChapterProjectDocumentWithSha(projectDir);
-        const saved = afterDocument.doc;
-        const mutation = nativeChapterCreativeMutations('arc_registry', fresh, saved, {
-          before: beforeDocument,
-          after: afterDocument,
-        });
+        const mutation = nativeChapterCreativeMutations(
+          'arc_registry',
+          beforeDocument.doc,
+          afterDocument.doc,
+          { before: beforeDocument, after: afterDocument },
+        );
         await native?.recordSourceMutation(mutation);
         return {
           title: 'arc_ledger_update',
@@ -446,13 +447,10 @@ export const arcLedgerUpdateHandler: ToolHandler = async ({
             beatCount: registry.beats.length,
             nativeChapterSourceMutation: mutation,
           },
-          // A2：onFieldEdited 同步落盘完成（throw 即落 catch graceful，不达此处）。
           ...effectApplied('arc_ledger_update:autoApply'),
         };
       });
     } catch (err) {
-      // onFieldEdited throws on locked field（用户锁 arc_registry 拒自动改）/ save failure / parse fail →
-      // graceful（emergence node 记 writeError 不破 chain）。
       const reason = err instanceof Error ? err.message : String(err);
       console.warn(`[arc_registry] autoApply landing failed for ${projectDir}: ${reason}`);
       return {
@@ -460,13 +458,15 @@ export const arcLedgerUpdateHandler: ToolHandler = async ({
         output: `弧节拍自动生效失败：${reason}。${writerStarted ? '落盘结果无法确认，需先核对本次操作。' : '涌现登记的操作已产出但未落盘（链继续）。'}`,
         metadata: {
           ok: false,
-          ...(writerStarted ? { nativeChapterSourceMutationUncertain: true } : {}),
+          ...(writerStarted
+            ? { nativeChapterSourceMutationUncertain: true }
+            : hasNative || Boolean(currentNativeToolOccurrence())
+              ? { nativeLeafDisposition: { status: 'failed-no-effect' } }
+              : {}),
         },
       };
     }
   }
-
-  // ── leader PatchReview 路径（默认）：field_patch envelope → UI patch-review → syncField ──
   const result = await computeProjectedRegistry(projectDir, actions);
   if (!result.ok) {
     return { title: 'arc_ledger_update', output: result.message };

@@ -190,6 +190,9 @@ describe('model admission error classification', () => {
     const cases = [
       'model request admission denied: run-budget-unprovable',
       'model request admission denied: unknown-custom-reason',
+      'model-admission-denied',
+      'model-admission-denied:custom-reason',
+      'model-admission-denied:run-budget-unprovable',
     ];
 
     for (const raw of cases) {
@@ -197,14 +200,18 @@ describe('model admission error classification', () => {
       const en = renderAgentErrorMessage(raw, tEn);
       expect(zh).toBe(tZh('agent.errorModelAdmissionDenied'));
       expect(en).toBe(tEn('agent.errorModelAdmissionDenied'));
+      expect(renderNativeOutcomeErrorMessage(raw, tZh)).toBe(zh);
       expect(zh).toContain('运行准入校验');
+      expect(zh).not.toContain('model-admission-denied');
       expect(zh).not.toContain('上下文');
       expect(zh).not.toContain('压缩上下文');
+      expect(en).not.toContain('model-admission-denied');
       expect(en.toLowerCase()).not.toContain('compact context');
       expect(en.toLowerCase()).not.toContain('context admission');
 
       expect(humanizeToolErrorSlug(raw, tZh)).toBe(zh);
       expect(humanizeToolErrorSlug(raw, tEn)).toBe(en);
+      expect(humanizeToolErrorSlug(raw)).not.toContain('model-admission-denied');
       expect(humanizeToolErrorSlug(raw)).not.toContain('压缩上下文');
       expect(humanizeToolErrorSlug(raw)).not.toContain('上下文');
     }

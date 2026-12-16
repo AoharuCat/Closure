@@ -31,6 +31,7 @@ import {
 } from '@closure/shared-contracts';
 import { atomicWriteFileSync } from '@closure/shared-contracts/fs/atomicWrite';
 import { onFieldEdited } from '../../sync';
+import { commitPreparedFieldEdit } from './nativeCreativeFieldApply';
 import { withProjectLock } from '../../fs/projectWriteLock';
 import {
   assertNativeChapterSourceCurrent,
@@ -771,21 +772,25 @@ function createRelationshipGraphHandler(
           ...doc,
           relationship_graph: validatedGraph,
         });
-        if (!docCheck.success) {
+        if (!docCheck.success)
           return {
             title: '更新角色关系图',
             output: `关系图更新被拒（整书项目契约校验失败）：${docCheck.error.message}`,
             metadata: { ok: false, isError: true, reason: 'document-schema-invalid' },
             ...effectNoOp(receiptToolId, 'document-schema-invalid'),
           };
-        }
-
-        if (native) await native.markEffectStarted();
-        effectStarted = true;
-        onFieldEdited(ctx.projectDir, 'relationship_graph', validatedGraph, {
-          source: 'agent',
-          reason: parsed.data.reason ?? '更新角色关系图节点与边',
-        });
+        const sync = await import('../../sync');
+        commitPreparedFieldEdit(
+          { ...sync, onFieldEdited: sync.onFieldEdited ?? onFieldEdited },
+          ctx.projectDir,
+          'relationship_graph',
+          validatedGraph,
+          { source: 'agent', reason: parsed.data.reason ?? '更新角色关系图节点与边' },
+          () => {
+            native?.markEffectStarted();
+            effectStarted = true;
+          },
+        );
         let mutation: NativeChapterSourceMutation | undefined;
         if (native) {
           const after = readNativeChapterProjectDocumentWithSha(ctx.projectDir);
@@ -795,7 +800,6 @@ function createRelationshipGraphHandler(
           });
           await native.recordSourceMutation(mutation);
         }
-
         const visibleGraph = allowAdult
           ? validatedGraph
           : {
@@ -807,7 +811,6 @@ function createRelationshipGraphHandler(
                 (e) => !isAdultEdgePayload(e as Record<string, unknown>),
               ),
             };
-
         return {
           title: '更新角色关系图',
           output: `已更新角色关系图（共执行 ${parsed.data.actions.length} 项操作，当前节点 ${visibleGraph.nodes.length} 个、关系边 ${visibleGraph.edges.length} 条）。`,
@@ -825,35 +828,32 @@ function createRelationshipGraphHandler(
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
       const isLocked = message.includes('locked') || message.includes('LOCKED');
+      const reason = isLocked ? 'relationship-endpoint-locked' : 'relationship-graph-update-failed';
       return {
         title: '更新角色关系图',
         output: `关系图更新被拒：${message}`,
         metadata: {
           ok: false,
           isError: true,
-          reason: isLocked ? 'relationship-endpoint-locked' : 'relationship-graph-update-failed',
+          reason,
           ...(isLocked ? { code: 'LOCKED_CARD_PROTECTED' } : {}),
           ...(effectStarted ? { nativeChapterSourceMutationUncertain: true } : {}),
           error: message,
         },
         ...(!effectStarted
-          ? effectNoOp(
-              receiptToolId,
-              isLocked ? 'relationship-endpoint-locked' : 'relationship-graph-update-rejected',
-            )
+          ? effectNoOp(receiptToolId, isLocked ? reason : 'relationship-graph-update-rejected')
           : {}),
       };
     }
   };
 }
 
-export const relationshipGraphUpdateHandler: ToolHandler = createRelationshipGraphHandler(
+export const relationshipGraphUpdateHandler = createRelationshipGraphHandler(
   'relationship_graph_update',
 );
-export const relationshipGraphApplyHandler: ToolHandler = createRelationshipGraphHandler(
+export const relationshipGraphApplyHandler = createRelationshipGraphHandler(
   'relationship_graph_apply',
 );
-
 // ── IPC Registration: setting:get-card-schema / setting:save-card-schema / setting:apply-card-preset ──
 
 function handleIdempotent<TArgs extends unknown[] = unknown[], TResult = unknown>(

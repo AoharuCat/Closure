@@ -1249,12 +1249,18 @@ function writeWorldHandler(toolId: string, source: 'derived' | 'amendment'): Too
     try {
       parsed = writeWorldStateRequestSchema.parse(params);
     } catch (err) {
-      return invalidParams(toolId, err instanceof Error ? err.message : String(err));
+      return invalidParams(
+        toolId,
+        err instanceof Error ? err.message : String(err),
+        undefined,
+        true,
+      );
     }
 
     const projectId = resolveProjectId(projectDir);
-    if (!projectId) return notRegistered(toolId);
+    if (!projectId) return notRegistered(toolId, undefined, true);
 
+    let writerStarted = false;
     try {
       return await withProjectLock(projectDir, async () => {
         const native = await assertNativeChapterSourceCurrent(projectDir);
@@ -1269,7 +1275,6 @@ function writeWorldHandler(toolId: string, source: 'derived' | 'amendment'): Too
             `${toolId}: subject id remapped to canonical/existing (dogfood R2 #91 identity gate)`,
           );
         }
-        native?.markEffectStarted();
         if (source === 'derived') {
           assertWorldSliceAdmissibleForEpisode(
             projectId,
@@ -1279,6 +1284,8 @@ function writeWorldHandler(toolId: string, source: 'derived' | 'amendment'): Too
             new Set<string>(),
           );
         }
+        writerStarted = true;
+        native?.markEffectStarted();
         const transition = insertWorldSlice(
           projectId,
           parsed.slice,
@@ -1292,9 +1299,7 @@ function writeWorldHandler(toolId: string, source: 'derived' | 'amendment'): Too
         if (source === 'amendment') {
           try {
             syncUndercurrentSupersessionWithAmendments(projectId);
-          } catch {
-            // Best-effort sync in isolated tests without closure_world_sim_patch.
-          }
+          } catch {}
         }
         const mutation = {
           version: 1 as const,
@@ -1315,10 +1320,9 @@ function writeWorldHandler(toolId: string, source: 'derived' | 'amendment'): Too
           subjectIds: affectedSubjectIds.length > 0 ? affectedSubjectIds : undefined,
         });
         await native?.recordSourceMutation(mutation);
-        const verb = source === 'derived' ? '派生' : '修补';
         return {
           title: `${toolId}: ${parsed.slice.id}`,
-          output: `已写入 ${parsed.patches.length} 条${verb} patch（slice=${parsed.slice.id}, subject 登记数=${parsed.subjects.length}）。`,
+          output: `已写入 ${parsed.patches.length} 条${source === 'derived' ? '派生' : '修补'} patch（slice=${parsed.slice.id}, subject 登记数=${parsed.subjects.length}）。`,
           metadata: {
             ok: true,
             sliceId: parsed.slice.id,
@@ -1339,11 +1343,12 @@ function writeWorldHandler(toolId: string, source: 'derived' | 'amendment'): Too
         { err: msg, projectId, toolId, sliceId: parsed.slice.id },
         `${toolId} write failed`,
       );
-      return {
-        title: toolId,
-        output: `写入失败: ${msg}`,
-        metadata: { ok: false, reason: 'write_failed', error: msg },
-      };
+      const metadata: Record<string, unknown> = { ok: false, reason: 'write_failed', error: msg };
+      if (!writerStarted) {
+        metadata.applied = false;
+        metadata.nativeLeafDisposition = { status: 'failed-no-effect' };
+      }
+      return { title: toolId, output: `写入失败: ${msg}`, metadata };
     }
   };
 }
@@ -1361,26 +1366,22 @@ async function publishWorldGenerationHandler(
   try {
     parsed = publishWorldGenerationRequestSchema.parse(params);
   } catch (err) {
-    return invalidParams(toolId, err instanceof Error ? err.message : String(err));
+    return invalidParams(toolId, err instanceof Error ? err.message : String(err), undefined, true);
   }
   const { generation } = parsed;
   const { episodeId } = generation;
-
   const projectId = preProjectId ?? resolveProjectId(projectDir);
-  if (!projectId) return notRegistered(toolId);
+  if (!projectId) return notRegistered(toolId, undefined, true);
   assertNotShowcaseSandboxWrite({ projectId, projectDir });
 
+  let writerStarted = false;
   try {
     let postPublishWorldSimV2:
-      | {
-          generation: number;
-          writes: ReadonlyArray<{
-            slice: { id: string; episodeId?: string; storyTime: number };
-            patches: readonly WorldPatchInput[];
-          }>;
-        }
+      | Pick<
+          Parameters<typeof handlePostWorldGenerationPublishWorldSimV2>[0],
+          'generation' | 'writes'
+        >
       | undefined;
-
     const response = await withProjectLock(projectDir, async () => {
       const native = await assertNativeChapterSourceCurrent(projectDir);
       const recordAttempt = (status: 'failed' | 'rejected', detail: string) =>
@@ -1419,7 +1420,6 @@ async function publishWorldGenerationHandler(
           },
         };
       }
-
       const validatableRefs = (generation.basis?.sourceRefs ?? []).filter(
         (ref) => ref.revision !== undefined,
       );
@@ -1453,11 +1453,9 @@ async function publishWorldGenerationHandler(
             },
           };
         }
-        const driftLines: string[] = [];
-        for (const result of results) {
-          if (result.ok) continue;
-          driftLines.push(`${result.drift}(${result.expected.domain}/${result.expected.sourceId})`);
-        }
+        const driftLines = results
+          .filter((r) => !r.ok)
+          .map((r) => `${r.drift}(${r.expected.domain}/${r.expected.sourceId})`);
         if (driftLines.length > 0) {
           const record = recordAttempt('rejected', `basis-drift: ${driftLines.join(', ')}`);
           getLogger().warn(
@@ -1560,19 +1558,16 @@ async function publishWorldGenerationHandler(
           'draftSha256 与所属章文件两钟正文均不匹配（提取后来源已变更——晚到结果不得发布）',
         );
       }
-      // project.yaml 锚 + 工作身份：observeDependencyRefs 不传 chapterIds（章锚由上面的证明读
-      // 构造——两钟一次成锚，无二次章读漂移窗口）。
       const anchorRefs = observeDependencyRefs(projectDir, {
         chapterIds: [],
         projectDocument: true,
       });
       const anchorWork = anchorRefs[0]?.work;
-      if (anchorWork === undefined) {
+      if (anchorWork === undefined)
         return rejectUnprovableBasis(
           'dependency-anchor-unresolvable: project.yaml lock-time anchor unavailable',
           '锁时依赖锚不可解析（project.yaml 身份）',
         );
-      }
       const observedDependencyRefs: SourceRef[] = [
         ...anchorRefs,
         {
@@ -1586,9 +1581,8 @@ async function publishWorldGenerationHandler(
       ];
       // Preserve lock-time anchors first, deduplicate by canonical ref, and reject closures exceeding 64 refs.
       const anchorKeySet = new Set(observedDependencyRefs.map(canonicalSourceRefJson));
-      const agentRefs = generation.basis?.sourceRefs ?? [];
       const mergedRefs = [...observedDependencyRefs];
-      for (const ref of agentRefs) {
+      for (const ref of generation.basis?.sourceRefs ?? []) {
         const key = canonicalSourceRefJson(ref);
         if (anchorKeySet.has(key)) continue;
         anchorKeySet.add(key);
@@ -1606,15 +1600,12 @@ async function publishWorldGenerationHandler(
       const allSubjects = parsed.writes.flatMap((write) => write.subjects);
       const allPatches = parsed.writes.flatMap((write) => write.patches);
       const identity = resolveWorldSubjectIdentity(projectId, allSubjects, allPatches);
-      if (identity.remaps.length > 0) {
+      if (identity.remaps.length > 0)
         getLogger().info(
           { projectId, toolId, remaps: identity.remaps },
           `${toolId}: subject id remapped to canonical/existing (dogfood R2 #91 identity gate)`,
         );
-      }
-      const remapById = new Map<string, string>(
-        identity.remaps.map((r) => [r.from, r.to] as const),
-      );
+      const remapById = new Map(identity.remaps.map((r) => [r.from, r.to] as const));
       const subjectById = new Map(identity.subjects.map((s) => [s.id, s] as const));
       let patchOffset = 0;
       const resolvedWrites = parsed.writes.map((write) => {
@@ -1644,6 +1635,16 @@ async function publishWorldGenerationHandler(
           (target): target is NonNullable<typeof target> => target !== undefined,
         ),
       );
+      const seenSliceIds = new Set<string>();
+      for (const w of resolvedWrites)
+        assertWorldSliceAdmissibleForEpisode(
+          projectId,
+          w.slice.id,
+          w.slice.episodeId,
+          episodeId,
+          seenSliceIds,
+        );
+      writerStarted = true;
       native?.markEffectStarted();
       const published = publishWorldGeneration(
         projectId,
@@ -1660,9 +1661,8 @@ async function publishWorldGenerationHandler(
           ...(boundAnnotations?.length ? { sourceAnnotations: boundAnnotations } : {}),
         },
       );
-      if (published.transition === undefined) {
+      if (published.transition === undefined)
         throw new Error('native-chapter-source-world-transition-missing');
-      }
       const mutation = {
         version: 1 as const,
         targets: [
@@ -1678,16 +1678,12 @@ async function publishWorldGenerationHandler(
       await native?.recordSourceMutation(mutation);
       const patchCount = parsed.writes.reduce((n, w) => n + w.patches.length, 0);
       const subjectCount = parsed.writes.reduce((n, w) => n + w.subjects.length, 0);
-      const outcome = published.zeroEvent
-        ? `已发布零事件生成 ${episodeId} #${published.generation}（合法空结果：撤销旧 membership ${published.withdrawnSliceCount} slice，amendment 保留 ${published.amendmentsPreserved} 条）。`
-        : `已发布整章生成 ${episodeId} #${published.generation}（${parsed.writes.length} slice / ${patchCount} patch；撤销旧 membership ${published.withdrawnSliceCount} slice，amendment 保留 ${published.amendmentsPreserved} 条）。`;
-      postPublishWorldSimV2 = {
-        generation: published.generation,
-        writes: resolvedWrites,
-      };
+      postPublishWorldSimV2 = { generation: published.generation, writes: resolvedWrites };
       return {
         title: `${toolId}: generation ${episodeId} #${published.generation}`,
-        output: outcome,
+        output: published.zeroEvent
+          ? `已发布零事件生成 ${episodeId} #${published.generation}（合法空结果：撤销旧 membership ${published.withdrawnSliceCount} slice，amendment 保留 ${published.amendmentsPreserved} 条）。`
+          : `已发布整章生成 ${episodeId} #${published.generation}（${parsed.writes.length} slice / ${patchCount} patch；撤销旧 membership ${published.withdrawnSliceCount} slice，amendment 保留 ${published.amendmentsPreserved} 条）。`,
         metadata: {
           ok: true,
           published: true,
@@ -1710,15 +1706,13 @@ async function publishWorldGenerationHandler(
         ...effectApplied(`${toolId}:generation-publication`),
       };
     });
-
     if (postPublishWorldSimV2) {
       try {
         handlePostWorldGenerationPublishWorldSimV2({
           projectId,
           projectDir,
           episodeId,
-          generation: postPublishWorldSimV2.generation,
-          writes: postPublishWorldSimV2.writes,
+          ...postPublishWorldSimV2,
         });
       } catch (hookErr) {
         getLogger().warn(
@@ -1740,7 +1734,6 @@ async function publishWorldGenerationHandler(
         )
         .catch(() => undefined);
     }
-
     return response;
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);
@@ -1748,11 +1741,18 @@ async function publishWorldGenerationHandler(
       { err: msg, projectId, toolId, episodeId },
       `${toolId} generation publish failed`,
     );
-    return {
-      title: toolId,
-      output: `整章生成发布失败: ${msg}`,
-      metadata: { ok: false, reason: 'write_failed', error: msg, episodeId },
+    const metadata: Record<string, unknown> = {
+      ok: false,
+      reason: 'write_failed',
+      error: msg,
+      episodeId,
     };
+    if (!writerStarted)
+      Object.assign(metadata, {
+        applied: false,
+        nativeLeafDisposition: { status: 'failed-no-effect' },
+      });
+    return { title: toolId, output: `整章生成发布失败: ${msg}`, metadata };
   }
 }
 

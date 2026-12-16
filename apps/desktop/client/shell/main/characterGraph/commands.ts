@@ -9,6 +9,9 @@ import {
   type RelationshipGraph,
 } from '@closure/shared-contracts';
 import type {
+  CardRelationCommand,
+  CardRelationMutationRequest,
+  CardRelationUndoCommand,
   GraphAuthority,
   GraphContext,
   GraphDelta,
@@ -23,11 +26,6 @@ import type {
   GraphWriteInspection,
   GraphWritePort,
   GraphWriteResult,
-} from '@closure/shared-contracts/contracts/character-graph';
-import type {
-  CardRelationCommand,
-  CardRelationUndoCommand,
-  CardRelationMutationRequest,
 } from '@closure/shared-contracts/contracts/character-graph';
 import type {
   GraphCharacterAdmissionCommand,
@@ -903,8 +901,7 @@ export async function executeCharacterGraphCommand(
       async (): Promise<GraphWriteResult | GraphLayoutResult> => {
         owner.signal?.throwIfAborted();
         await owner.assertCurrent();
-        // Resolve async imports and every native authorization/source check before the synchronous capture/commit.
-        const { onFieldEdited, prepareProjectSave } = await import('../sync');
+        const sync = await import('../sync');
         const native = await assertNativeChapterSourceCurrent(initial.projectPath);
         requireGraph(
           native && native === currentNativeToolOccurrence(),
@@ -961,7 +958,7 @@ export async function executeCharacterGraphCommand(
           };
           document.meta.version += 1;
           document.meta.updated_at = new Date().toISOString();
-          const prepared = prepareProjectSave(state.projectPath, document);
+          const prepared = sync.prepareProjectSave(state.projectPath, document);
           requireGraph(prepared.byteLength <= BYTE_LIMIT, 'project-byte-limit');
           assertSameState(state);
           native.markEffectStarted();
@@ -1027,22 +1024,25 @@ export async function executeCharacterGraphCommand(
           );
           graph = planGraphInverse(state, original.inverse, 'surface' in request);
         } else if ('surface' in request) {
-          const planned = planCardRelationDelta(state, request.delta);
-          graph = planned.graph;
-          inverse = planned.inverse;
+          ({ graph, inverse } = planCardRelationDelta(state, request.delta));
         } else {
-          const planned = planCharacterGraphDelta(state, request.delta);
-          graph = planned.graph;
-          inverse = planned.inverse;
+          ({ graph, inverse } = planCharacterGraphDelta(state, request.delta));
         }
         assertSameState(state);
-        // The existing synchronous field writer owns metadata, stale propagation, serialization and saved events.
-        native.markEffectStarted();
-        writing = true;
-        onFieldEdited(state.projectPath, 'relationship_graph', graph, {
-          source: authority.kind === 'user' ? 'user' : 'agent',
+        const editOpts = {
+          source: (authority.kind === 'user' ? 'user' : 'agent') as 'user' | 'agent',
           reason: 'Character graph command',
-        });
+        };
+        // Preflight domain/lock/schema/save before markEffectStarted so rejections settle failed-no-effect.
+        const prepared =
+          'prepareOnFieldEdited' in sync && typeof sync.prepareOnFieldEdited === 'function'
+            ? sync.prepareOnFieldEdited(state.projectPath, 'relationship_graph', graph, editOpts)
+            : undefined;
+        native.markEffectStarted();
+
+        writing = true;
+        if (prepared) prepared.commit();
+        else sync.onFieldEdited(state.projectPath, 'relationship_graph', graph, editOpts);
         const after = readCharacterGraphWriteState(projectId);
         requireGraph(
           after.semanticRevision === state.semanticRevision + 1,

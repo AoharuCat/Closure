@@ -1,6 +1,8 @@
 import { bindGroundedBeatActions, sourceBeatOccurrences } from './groundedBeatOccurrences';
 import { authorReferenceRead, resolveBoundedAuthorConstraint } from './authorReferenceRead';
 import { checkCreativeFieldWriteAllowedForTrack } from './creativeFieldDualTrackGuard';
+import { commitPreparedFieldEdit } from './nativeCreativeFieldApply';
+import { currentNativeToolOccurrence } from '../../runtime/piDurable/nativeOperationTool';
 import { readPackageBPromiseProgress } from '../../narrativeTime/packageBPromiseProgress';
 /**
  * Story 6.5 Promise ledger tool handlers (ADR-3 / ADR-14 / design §2 / §5 方案 C).
@@ -29,28 +31,15 @@ import { readPackageBPromiseProgress } from '../../narrativeTime/packageBPromise
  * unreadable data (cross-field pollution).
  *
  * Promise ledger is a creative field (project.yaml promise_registry) that spans
- * BOTH tracks (design §5 方案 C / NeuroBook PromiseBeat planned/factual dual
- * state): target-track = the Promise debt itself + planned beats (author /
- * Director intent); actual-track = factual beats (prose-actual after Scene
- * written). It is NOT a closure_* derived table. Emergence registration is
- * driven by the actual track (promise-emergence-node, Phase D) but persisted
- * here as creative field — mirror InfoReleaseMap 「LLM 写入并对它负责」 mode.
+ * BOTH tracks (target-track = debt + planned beats; actual-track = factual beats).
+ * It is NOT a closure_* derived table. Emergence registration is driven by the
+ * actual track but persisted here as a creative field.
  *
- * Crosses processes via the UNIFIED `toolExecution` channel (remoteToolProxy →
- * handleToolExecute → these handlers). NO dedicated IPC channel / preload /
- * OrisonDesktopApi entry — same unified-channel pattern as scene_graph_* /
- * info_release_map_* / query_world_*.
+ * Crosses processes via the UNIFIED `toolExecution` channel (remoteToolProxy → handleToolExecute).
+ * Handlers degrade malformed/corrupt inputs to friendly messages without rejecting.
  *
- * Handlers NEVER throw on bad input (mirror worldStateHandlers / sceneGraph /
- * infoReleaseHandlers 「never throws」 contract): a malformed param / missing
- * project / repo failure degrades to a friendly message so the agent runLoop
- * turn never sees a rejection.
- *
- * version 注释（mirror infoReleaseHandlers :159-161 + 6.1 CR-O1）：in-data
- * promise_registry.version/updatedBy 是装饰字段——sync 真值是
- * field_metadata[field].version，由 fieldSyncBridge.onFieldEdited 落盘时 bump。
- * projector 只管 promises/beats（纯机械），不动 version/updatedBy（透传 current
- * 的装饰值，落盘时 onFieldEdited 覆盖）。
+ * version 注释：in-data promise_registry.version/updatedBy 是装饰字段——sync 真值是
+ * field_metadata[field].version（由 fieldSyncBridge.onFieldEdited 落盘时 bump）。
  *
  * ⚠ snapshot fetch（fetchPromiseLedgerSnapshotForIpc）不在本 Phase（归 Phase D：
  * Reader-Audit 接入时判断 chapter-chain artifact 流是否已覆盖，design §8.1）。
@@ -490,6 +479,7 @@ export const promiseLedgerUpdateHandler: ToolHandler = async (ctx) => {
   // onFieldEdited 内部 loadProject→mutate→save（source='agent'）；lock 保证 read 与 onFieldEdited 内 read 间无并发写。
   if (autoApply) {
     let writerStarted = false;
+    let hasNative = false;
     try {
       return await withProjectLock(projectDir, async () => {
         actions = (
@@ -569,9 +559,9 @@ export const promiseLedgerUpdateHandler: ToolHandler = async (ctx) => {
             }
           }
         }
-        // dynamic import local-bff（mirror readPromiseHandlers 的 dynamic import 模式，避 shell 静态依赖 local-bff）。
-        const { onFieldEdited } = await import('../../sync');
+        const sync = await import('../../sync');
         const native = await assertNativeChapterSourceCurrent(projectDir);
+        hasNative = Boolean(native);
         const beforeDocument = readNativeChapterProjectDocumentWithSha(projectDir);
         const fresh = beforeDocument.doc;
         if (native) {
@@ -595,18 +585,27 @@ export const promiseLedgerUpdateHandler: ToolHandler = async (ctx) => {
           }
         }
         abort.throwIfAborted();
-        writerStarted = true;
-        native?.markEffectStarted();
-        onFieldEdited(projectDir, 'promise_registry', registry, {
-          source: 'agent',
-          reason: 'Promise 原生工具操作',
-        });
+        commitPreparedFieldEdit(
+          sync,
+          projectDir,
+          'promise_registry',
+          registry,
+          { source: 'agent', reason: 'Promise 原生工具操作' },
+          () => {
+            writerStarted = true;
+            native?.markEffectStarted();
+          },
+        );
         const afterDocument = readNativeChapterProjectDocumentWithSha(projectDir);
-        const saved = afterDocument.doc;
-        const mutation = nativeChapterCreativeMutations('promise_registry', fresh, saved, {
-          before: beforeDocument,
-          after: afterDocument,
-        });
+        const mutation = nativeChapterCreativeMutations(
+          'promise_registry',
+          fresh,
+          afterDocument.doc,
+          {
+            before: beforeDocument,
+            after: afterDocument,
+          },
+        );
         await native?.recordSourceMutation(mutation);
         return {
           title: 'promise_ledger_update',
@@ -618,13 +617,10 @@ export const promiseLedgerUpdateHandler: ToolHandler = async (ctx) => {
             beatCount: registry.beats.length,
             nativeChapterSourceMutation: mutation,
           },
-          // A2：onFieldEdited 同步落盘完成。
           ...effectApplied('promise_ledger_update:autoApply'),
         };
       });
     } catch (err) {
-      // onFieldEdited throws on locked field（用户锁 promise_registry 拒自动改）/ save failure / parse fail →
-      // graceful（emergence node 记 writeError 不破 chain，mirror writePromiseActions graceful）。
       const reason = err instanceof Error ? err.message : String(err);
       console.warn(`[promise_registry] autoApply landing failed for ${projectDir}: ${reason}`);
       return {
@@ -632,7 +628,11 @@ export const promiseLedgerUpdateHandler: ToolHandler = async (ctx) => {
         output: `Promise 台账自动生效失败：${reason}。${writerStarted ? '落盘结果无法确认，需先核对本次操作。' : '涌现登记的操作已产出但未落盘（链继续）。'}`,
         metadata: {
           ok: false,
-          ...(writerStarted ? { nativeChapterSourceMutationUncertain: true } : {}),
+          ...(writerStarted
+            ? { nativeChapterSourceMutationUncertain: true }
+            : hasNative || Boolean(currentNativeToolOccurrence())
+              ? { nativeLeafDisposition: { status: 'failed-no-effect' } }
+              : {}),
         },
       };
     }

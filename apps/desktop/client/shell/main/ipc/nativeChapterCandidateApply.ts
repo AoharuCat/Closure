@@ -8,7 +8,7 @@ import {
 import { isChapterFinalLandingReady } from '@closure/shared-contracts/server';
 import path from 'node:path';
 import { planAutoCreateChapter, type ChapterAcceptArtifact } from '@closure/shared-contracts';
-import { acceptChapterCandidate, loadProject, saveProject } from '../sync';
+import { acceptChapterCandidate, loadProject, prepareProjectSave } from '../sync';
 import { assertWithinProject } from './pathGuard';
 import { withProjectLock } from '../fs/projectWriteLock';
 import { withWorkbenchWriteGuard } from '../runtime/piDurable/workbenchWriteGuard';
@@ -416,10 +416,11 @@ export const acceptNativeChapterCandidateHandler: ToolHandler = async ({
         });
         await occurrence.assertCurrent();
         const registrationBeforeDocument = readNativeChapterProjectDocumentWithSha(projectPath);
-        sourceOccurrence.markEffectStarted();
         project.meta.version = (project.meta.version ?? 0) + 1;
         project.meta.updated_at = new Date().toISOString();
-        saveProject(projectPath, project);
+        const prepared = prepareProjectSave(projectPath, project);
+        sourceOccurrence.markEffectStarted();
+        prepared.commit();
         const registrationAfterDocument = readNativeChapterProjectDocumentWithSha(projectPath);
         const registrationAfterFile = readWrittenFile(createdFileBytes);
         await sourceOccurrence.recordSourceMutation(
@@ -445,8 +446,7 @@ export const acceptNativeChapterCandidateHandler: ToolHandler = async ({
       let expectedFile = readNativeConsumedFile(target, projectPath).source;
       let segmentBeforeDocument: NativeChapterProjectDocumentRead | undefined;
       let segmentBeforeFile: PiNativeConsumedFileState | undefined;
-      // The fixed story decisions were already applied by the confirmed first
-      // publication. A revision changes that same chapter, without appending them twice.
+      // Revision changes this chapter without re-appending confirmed first-publication story decisions.
       const transition = await acceptChapterCandidate(
         projectPath,
         candidate.chapterId,

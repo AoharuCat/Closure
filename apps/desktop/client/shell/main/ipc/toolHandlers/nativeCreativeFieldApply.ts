@@ -2,10 +2,138 @@ import path from 'node:path';
 import {
   projectDocumentSchema,
   type CreativeFieldKey,
+  type ProjectFieldPatch,
   type SourceRef,
 } from '@closure/shared-contracts';
+import type { FieldSkip, OnFieldEditedOptions } from '../../sync';
+import type { ProjectDocument } from '../../sync/projectMigrations';
 import { effectApplied } from './effectEvidence';
 import type { ToolHandlerContext, ToolExecuteResponse } from './types';
+
+type FieldEditSyncPort = {
+  prepareOnFieldEdited?: typeof import('../../sync').prepareOnFieldEdited;
+  onFieldEdited: typeof import('../../sync').onFieldEdited;
+  loadProjectReadonly?: typeof import('../../sync').loadProjectReadonly;
+  prepareProjectSave?: typeof import('../../sync').prepareProjectSave;
+  FIELD_TO_KEY?: typeof import('../../sync').FIELD_TO_KEY;
+};
+
+type FieldPatchesSyncPort = {
+  prepareFieldPatchesWithSkipped?: typeof import('../../sync').prepareFieldPatchesWithSkipped;
+  applyFieldPatchesWithSkipped: typeof import('../../sync').applyFieldPatchesWithSkipped;
+};
+
+function parseDocOrThrow(doc: unknown): ProjectDocument {
+  const checked = projectDocumentSchema.safeParse(doc);
+  if (!checked.success) throw checked.error;
+  return checked.data;
+}
+
+function optionalSyncExport<T extends Record<string, unknown>, K extends keyof T>(
+  sync: T,
+  key: K,
+): T[K] | undefined {
+  try {
+    return key in sync ? sync[key] : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/** Run pure in-memory domain/lock/schema/save prep before `markStarted()` so rejections stay `failed-no-effect`. */
+export function commitPreparedFieldEdit(
+  sync: FieldEditSyncPort,
+  projectDir: string,
+  field: CreativeFieldKey,
+  data: unknown,
+  options: OnFieldEditedOptions,
+  markStarted: () => void,
+): void {
+  const prepareOnFieldEdited = optionalSyncExport(sync, 'prepareOnFieldEdited');
+  if (typeof prepareOnFieldEdited === 'function') {
+    const prepared = prepareOnFieldEdited(projectDir, field, data, options);
+    markStarted();
+    prepared.commit();
+    return;
+  }
+  markStarted();
+  sync.onFieldEdited(projectDir, field, data, options);
+}
+
+/** Preflight all field edits (and combined document save) before `markStarted()`. */
+export function commitPreparedMultiFieldEdits(
+  sync: FieldEditSyncPort,
+  projectDir: string,
+  edits: ReadonlyArray<{
+    readonly field: CreativeFieldKey;
+    readonly data: unknown;
+    readonly options: OnFieldEditedOptions;
+  }>,
+  markStarted: () => void,
+): void {
+  if (edits.length === 0) return;
+  if (edits.length === 1) {
+    const first = edits[0]!;
+    commitPreparedFieldEdit(sync, projectDir, first.field, first.data, first.options, markStarted);
+    return;
+  }
+  const prepareOnFieldEdited = optionalSyncExport(sync, 'prepareOnFieldEdited');
+  if (typeof prepareOnFieldEdited === 'function') {
+    const firstPrepared = prepareOnFieldEdited(
+      projectDir,
+      edits[0]!.field,
+      edits[0]!.data,
+      edits[0]!.options,
+    );
+    for (let i = 1; i < edits.length; i += 1) {
+      prepareOnFieldEdited(projectDir, edits[i]!.field, edits[i]!.data, edits[i]!.options);
+    }
+    const loadProjectReadonly = optionalSyncExport(sync, 'loadProjectReadonly');
+    const prepareProjectSave = optionalSyncExport(sync, 'prepareProjectSave');
+    const fieldToKey = optionalSyncExport(sync, 'FIELD_TO_KEY');
+    if (typeof loadProjectReadonly === 'function' && typeof prepareProjectSave === 'function') {
+      const base = loadProjectReadonly(projectDir);
+      if (base) {
+        const combined = structuredClone(base) as Record<string, unknown>;
+        for (const edit of edits) {
+          const docKey = fieldToKey
+            ? fieldToKey[edit.field]
+            : edit.field === 'outline'
+              ? 'outline_v2'
+              : edit.field;
+          if (docKey) combined[docKey] = edit.data;
+        }
+        prepareProjectSave(projectDir, parseDocOrThrow(combined));
+      }
+    }
+    markStarted();
+    firstPrepared.commit();
+    for (let i = 1; i < edits.length; i += 1) {
+      sync.onFieldEdited(projectDir, edits[i]!.field, edits[i]!.data, edits[i]!.options);
+    }
+    return;
+  }
+  markStarted();
+  for (const edit of edits) sync.onFieldEdited(projectDir, edit.field, edit.data, edit.options);
+}
+
+/** Delegate to single-source `prepareFieldPatchesWithSkipped` before `markStarted()`, with mock fallback. */
+export function preflightAndApplyFieldPatches(
+  sync: FieldPatchesSyncPort,
+  projectDir: string,
+  fieldPatch: ProjectFieldPatch,
+  markStarted: () => void,
+  options?: { readonly failOnSkipped?: (skipped: FieldSkip[]) => Error },
+): { applied: ProjectDocument; skipped: FieldSkip[] } {
+  const prepareFieldPatchesWithSkipped = optionalSyncExport(sync, 'prepareFieldPatchesWithSkipped');
+  if (typeof prepareFieldPatchesWithSkipped === 'function') {
+    const prepared = prepareFieldPatchesWithSkipped(projectDir, fieldPatch, options);
+    markStarted();
+    return prepared.commit();
+  }
+  markStarted();
+  return sync.applyFieldPatchesWithSkipped(projectDir, fieldPatch);
+}
 
 const FIELDS = {
   promise_ledger_update: 'promise_registry',
@@ -170,7 +298,7 @@ export async function applyNativeCreativeField(
             },
           };
         }
-        const { prepareOnFieldEdited, onFieldEdited } = await import('../../sync');
+        const sync = await import('../../sync');
         await qualify();
         await native.assertCurrent();
         // No async seam between the final guard, before observation and actual writer.
@@ -179,27 +307,17 @@ export async function applyNativeCreativeField(
           nativeSourceHash(before)
         )
           throw new Error('workbench-field-before-write-drift');
-        const editOptions = {
-          source: 'agent' as const,
-          reason: '工作台授权字段修改',
-        };
-        if (typeof prepareOnFieldEdited === 'function') {
-          // Run all pure in-memory domain/lock/schema/save preparations before marking effect
-          // started so pre-write rejections settle as failed-no-effect rather than unknown.
-          const prepared = prepareOnFieldEdited(
-            ctx.projectDir,
-            field,
-            projection.data,
-            editOptions,
-          );
-          native.markEffectStarted();
-          started = true;
-          prepared.commit();
-        } else {
-          native.markEffectStarted();
-          started = true;
-          onFieldEdited(ctx.projectDir, field, projection.data, editOptions);
-        }
+        commitPreparedFieldEdit(
+          sync,
+          ctx.projectDir,
+          field,
+          projection.data,
+          { source: 'agent', reason: '工作台授权字段修改' },
+          () => {
+            native.markEffectStarted();
+            started = true;
+          },
+        );
         const afterDocument = readNativeChapterProjectDocumentWithSha(ctx.projectDir);
         const after = afterDocument.doc;
         const mutation = nativeChapterCreativeMutations(field, before, after, {

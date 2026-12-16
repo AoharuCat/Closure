@@ -43,6 +43,8 @@
  */
 import type { ToolHandler } from './types';
 import { checkCreativeFieldWriteAllowedForTrack } from './creativeFieldDualTrackGuard';
+import { commitPreparedFieldEdit } from './nativeCreativeFieldApply';
+import { currentNativeToolOccurrence } from '../../runtime/piDurable/nativeOperationTool';
 import {
   applyInfoReleaseActions,
   infoReleaseActionSchema,
@@ -412,6 +414,7 @@ export const infoReleaseMapUpdateHandler: ToolHandler = async ({
   // onFieldEdited 内部 loadProject→mutate→save（source='agent'）；lock 保证 read 与 onFieldEdited 内 read 间无并发写。
   if (autoApply) {
     let writerStarted = false;
+    let hasNative = false;
     try {
       return await withProjectLock(projectDir, async () => {
         const result = await computeProjectedMap(projectDir, actions);
@@ -419,18 +422,22 @@ export const infoReleaseMapUpdateHandler: ToolHandler = async ({
           return { title: 'info_release_map_update', output: result.message };
         }
         const map = result.map;
-        // dynamic import local-bff（mirror readInfoReleaseMap / promiseLedgerHandlers 的 dynamic import 模式，
-        // 避 shell 静态依赖 local-bff）。
-        const { onFieldEdited } = await import('../../sync');
+        const sync = await import('../../sync');
         const native = await assertNativeChapterSourceCurrent(projectDir);
+        hasNative = Boolean(native);
         const beforeDocument = readNativeChapterProjectDocumentWithSha(projectDir);
         const before = beforeDocument.doc;
-        writerStarted = true;
-        native?.markEffectStarted();
-        onFieldEdited(projectDir, 'info_release_map', map, {
-          source: 'agent',
-          reason: 'Director 自动 authoring（6.3，非人决策）',
-        });
+        commitPreparedFieldEdit(
+          sync,
+          projectDir,
+          'info_release_map',
+          map,
+          { source: 'agent', reason: 'Director 自动 authoring（6.3，非人决策）' },
+          () => {
+            writerStarted = true;
+            native?.markEffectStarted();
+          },
+        );
         const afterDocument = readNativeChapterProjectDocumentWithSha(projectDir);
         const after = afterDocument.doc;
         const mutation = nativeChapterCreativeMutations('info_release_map', before, after, {
@@ -461,7 +468,11 @@ export const infoReleaseMapUpdateHandler: ToolHandler = async ({
         output: `信息释放计划自动生效失败：${reason}。${writerStarted ? '落盘结果无法确认，需先核对本次操作。' : 'Director 的操作已产出但未落盘（链继续）。'}`,
         metadata: {
           ok: false,
-          ...(writerStarted ? { nativeChapterSourceMutationUncertain: true } : {}),
+          ...(writerStarted
+            ? { nativeChapterSourceMutationUncertain: true }
+            : hasNative || Boolean(currentNativeToolOccurrence())
+              ? { nativeLeafDisposition: { status: 'failed-no-effect' } }
+              : {}),
         },
       };
     }

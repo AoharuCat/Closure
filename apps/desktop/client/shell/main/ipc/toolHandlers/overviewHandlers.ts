@@ -48,10 +48,20 @@ export const overviewUpdateHandler: ToolHandler = async (ctx) => {
       Object.assign(next.meta, data);
       next.meta.version += 1;
       next.meta.updated_at = new Date().toISOString();
-      const { saveProject } = await import('../../sync');
+      const sync = await import('../../sync');
       await writer.assertCurrent();
-      writer.markEffectStarted();
-      saveProject(ctx.projectDir, next);
+      const prepareProjectSave =
+        'prepareProjectSave' in sync && typeof sync.prepareProjectSave === 'function'
+          ? sync.prepareProjectSave
+          : undefined;
+      if (prepareProjectSave) {
+        const prepared = prepareProjectSave(ctx.projectDir, next);
+        writer.markEffectStarted();
+        prepared.commit();
+      } else {
+        writer.markEffectStarted();
+        sync.saveProject(ctx.projectDir, next);
+      }
       const after = readNativeChapterProjectDocumentWithSha(ctx.projectDir);
       await writer.recordMutation(
         nativeFormalProjectMutation('project-meta', { before: writer.before, after }),

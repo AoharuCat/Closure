@@ -30,6 +30,8 @@
  */
 import type { ToolHandler } from './types';
 import { checkCreativeFieldWriteAllowedForTrack } from './creativeFieldDualTrackGuard';
+import { commitPreparedFieldEdit } from './nativeCreativeFieldApply';
+import { currentNativeToolOccurrence } from '../../runtime/piDurable/nativeOperationTool';
 import {
   applyEmotionCurveActions,
   emotionCurveActionSchema,
@@ -399,10 +401,9 @@ export const emotionCurveUpdateHandler: ToolHandler = async ({
     };
   }
 
-  // ── autoApply 路径：Director 自动落盘（mirror infoReleaseMapUpdateHandler autoApply + 6.5 promiseLedgerHandlers）──
-  // 经 withProjectLock 串行化 read-modify-write（read + project + onFieldEdited 一原子单元，防并发编辑丢更新）。
   if (autoApply) {
     let writerStarted = false;
+    let hasNative = false;
     try {
       return await withProjectLock(projectDir, async () => {
         const result = await computeProjectedCurve(projectDir, actions);
@@ -410,24 +411,28 @@ export const emotionCurveUpdateHandler: ToolHandler = async ({
           return { title: 'emotion_curve_update', output: result.message };
         }
         const curve = result.curve;
-        // dynamic import local-bff（mirror readEmotionCurve / infoReleaseMapUpdateHandler dynamic import 模式，
-        // 避 shell 静态依赖 local-bff）。
-        const { onFieldEdited } = await import('../../sync');
+        const sync = await import('../../sync');
         const native = await assertNativeChapterSourceCurrent(projectDir);
+        hasNative = Boolean(native);
         const beforeDocument = readNativeChapterProjectDocumentWithSha(projectDir);
-        const before = beforeDocument.doc;
-        writerStarted = true;
-        native?.markEffectStarted();
-        onFieldEdited(projectDir, 'emotion_curve', curve, {
-          source: 'agent',
-          reason: 'Director 自动 authoring（5.2，非人决策）',
-        });
+        commitPreparedFieldEdit(
+          sync,
+          projectDir,
+          'emotion_curve',
+          curve,
+          { source: 'agent', reason: 'Director 自动 authoring（5.2，非人决策）' },
+          () => {
+            writerStarted = true;
+            native?.markEffectStarted();
+          },
+        );
         const afterDocument = readNativeChapterProjectDocumentWithSha(projectDir);
-        const after = afterDocument.doc;
-        const mutation = nativeChapterCreativeMutations('emotion_curve', before, after, {
-          before: beforeDocument,
-          after: afterDocument,
-        });
+        const mutation = nativeChapterCreativeMutations(
+          'emotion_curve',
+          beforeDocument.doc,
+          afterDocument.doc,
+          { before: beforeDocument, after: afterDocument },
+        );
         await native?.recordSourceMutation(mutation);
         return {
           title: 'emotion_curve_update',
@@ -438,31 +443,26 @@ export const emotionCurveUpdateHandler: ToolHandler = async ({
             pointCount: curve.points.length,
             nativeChapterSourceMutation: mutation,
           },
-          // A2：onFieldEdited 同步落盘完成。
           ...effectApplied('emotion_curve_update:autoApply'),
         };
       });
     } catch (err) {
-      // onFieldEdited throws on locked field（用户锁 emotion_curve 拒自动改）/ save failure / parse fail →
-      // graceful（Director 记 writeError 不破 chain，mirror infoReleaseMapUpdateHandler autoApply graceful）。
       const reason = err instanceof Error ? err.message : String(err);
       console.warn(`[emotion_curve] autoApply landing failed for ${projectDir}: ${reason}`);
+      const disposition = writerStarted
+        ? { nativeChapterSourceMutationUncertain: true }
+        : hasNative || Boolean(currentNativeToolOccurrence())
+          ? { nativeLeafDisposition: { status: 'failed-no-effect' } }
+          : {};
       return {
         title: 'emotion_curve_update',
         output: `情绪目标弧自动生效失败：${reason}。${writerStarted ? '落盘结果无法确认，需先核对本次操作。' : 'Director 的操作已产出但未落盘（链继续）。'}`,
-        metadata: {
-          ok: false,
-          ...(writerStarted ? { nativeChapterSourceMutationUncertain: true } : {}),
-        },
+        metadata: { ok: false, ...disposition },
       };
     }
   }
-
-  // ── leader PatchReview 路径（默认）：field_patch envelope → UI patch-review → syncField → onFieldEdited ──
   const result = await computeProjectedCurve(projectDir, actions);
-  if (!result.ok) {
-    return { title: 'emotion_curve_update', output: result.message };
-  }
+  if (!result.ok) return { title: 'emotion_curve_update', output: result.message };
   const projectedCurve = result.curve;
 
   const pointCount = projectedCurve.points.length;

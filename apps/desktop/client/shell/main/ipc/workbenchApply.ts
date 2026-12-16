@@ -34,6 +34,7 @@ import {
 } from '../runtime/nativeChapterSourceReceipt';
 import { readNativeConsumedFile } from '../runtime/nativeConsumedFiles';
 import { effectApplied } from './toolHandlers/effectEvidence';
+import { preflightAndApplyFieldPatches } from './toolHandlers/nativeCreativeFieldApply';
 import type { ToolHandler, ToolHandlerContext, ToolExecuteResponse } from './toolHandlers/types';
 import { chapterWriteHandler } from './toolHandlers/chapterHandlers';
 
@@ -524,7 +525,7 @@ export async function applyWorkbenchDescription(
             Boolean(entry) && typeof entry === 'object' && !Array.isArray(entry),
         )
       : [];
-    const { applyFieldPatchesWithSkipped } = await import('../sync');
+    const sync = await import('../sync');
     const beforeDocument = readNativeChapterProjectDocumentWithSha(ctx.projectDir);
     const before = beforeDocument.doc;
     const fieldMetadata = before.field_metadata as
@@ -563,8 +564,7 @@ export async function applyWorkbenchDescription(
         fieldVersion: (fieldMetadata?.[field]?.version ?? 0) + 1,
         generatedBy: toolId,
       };
-      // Apply `relationship_graph` cleanup before `asset_cards` deletion inside the same batch
-      // so `prepareAuthorDomainField` never sees a deleted card still referenced by the graph.
+      // Apply relationship_graph cleanup before asset_cards deletion in the same batch.
       if (field === 'relationship_graph' && seenFields.has('asset_cards')) {
         patches.unshift(entry);
       } else {
@@ -572,9 +572,8 @@ export async function applyWorkbenchDescription(
       }
     }
     const nextDoc: Record<string, unknown> = { ...before };
-    for (const patch of patches) {
+    for (const patch of patches)
       nextDoc[patch.field === 'outline' ? 'outline_v2' : patch.field] = patch.data;
-    }
     const docCheck = projectDocumentSchema.safeParse(nextDoc);
     if (!docCheck.success) {
       return {
@@ -589,12 +588,13 @@ export async function applyWorkbenchDescription(
         },
       };
     }
-    native.markEffectStarted();
-    const applied = applyFieldPatchesWithSkipped(ctx.projectDir, {
-      runId: `workbench:${native.occurrenceKey}`,
-      createdAt: new Date().toISOString(),
-      patches,
-    });
+    const applied = preflightAndApplyFieldPatches(
+      sync,
+      ctx.projectDir,
+      { runId: `workbench:${native.occurrenceKey}`, createdAt: new Date().toISOString(), patches },
+      () => native.markEffectStarted(),
+      { failOnSkipped: () => new Error('workbench-field-application-skipped') },
+    );
     if (applied.skipped.length) throw new Error('workbench-field-application-skipped');
     const afterDocument = readNativeChapterProjectDocumentWithSha(ctx.projectDir);
     const after = afterDocument.doc;
