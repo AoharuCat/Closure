@@ -10,6 +10,7 @@ import {
 } from '../../runtime/nativeChapterSourceReceipt';
 import { checkCreativeFieldWriteAllowedForTrack } from './creativeFieldDualTrackGuard';
 import { applyNativeFormalSource } from './nativeFormalSourceApply';
+import { preflightAndApplyFieldPatches } from './nativeCreativeFieldApply';
 import type { ToolHandler } from './types';
 
 /** Replay the existing native list rules, retaining provenance and author-only protection. */
@@ -75,31 +76,41 @@ export const storyDecisionsUpdateHandler: ToolHandler = async (ctx) => {
           noEffect: true,
           metadata: { ok: false },
         };
-      const { applyFieldPatchesWithSkipped } = await import('../../sync');
+      const sync = await import('../../sync');
       await writer.assertCurrent();
-      writer.markEffectStarted();
+      let started = false;
       try {
-        applyFieldPatchesWithSkipped(ctx.projectDir, {
-          runId: `story-decisions-${Date.now()}`,
-          createdAt: new Date().toISOString(),
-          patches: [
-            {
-              field: 'story_decisions',
-              action: 'set',
-              data: { actions, force: false },
-              fieldVersion: 0,
-              generatedBy: 'story_decisions_update',
-            },
-          ],
-        });
+        preflightAndApplyFieldPatches(
+          sync,
+          ctx.projectDir,
+          {
+            runId: `story-decisions-${Date.now()}`,
+            createdAt: new Date().toISOString(),
+            patches: [
+              {
+                field: 'story_decisions',
+                action: 'set',
+                data: { actions, force: false },
+                fieldVersion: 0,
+                generatedBy: 'story_decisions_update',
+              },
+            ],
+          },
+          () => {
+            started = true;
+            writer.markEffectStarted();
+          },
+        );
       } catch (error) {
-        // The real repository can save metadata before reporting replay failure.
-        // Retain a proven partial transition, then leave this occurrence unknown.
-        const after = readNativeChapterProjectDocumentWithSha(ctx.projectDir);
-        if (after.sha256 !== writer.before.sha256)
-          await writer.recordMutation(
-            nativeFormalProjectMutation('story-decisions', { before: writer.before, after }),
-          );
+        if (started) {
+          // The real repository can save metadata before reporting replay failure.
+          // Retain a proven partial transition, then leave this occurrence unknown.
+          const after = readNativeChapterProjectDocumentWithSha(ctx.projectDir);
+          if (after.sha256 !== writer.before.sha256)
+            await writer.recordMutation(
+              nativeFormalProjectMutation('story-decisions', { before: writer.before, after }),
+            );
+        }
         throw error;
       }
       const after = readNativeChapterProjectDocumentWithSha(ctx.projectDir);

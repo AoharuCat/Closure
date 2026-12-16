@@ -26,7 +26,10 @@ import {
   readNativeChapterProjectDocumentWithSha,
 } from '../../runtime/nativeChapterSourceReceipt';
 import { effectApplied } from './effectEvidence';
-import { applyNativeCreativeField } from './nativeCreativeFieldApply';
+import {
+  applyNativeCreativeField,
+  preflightAndApplyFieldPatches,
+} from './nativeCreativeFieldApply';
 import { getLogger } from '../../logger';
 import { checkCreativeFieldWriteAllowedForTrack } from './creativeFieldDualTrackGuard';
 
@@ -585,21 +588,14 @@ export const episodeOutlinesUpdateHandler: ToolHandler = async (ctx) => {
             );
             const cascadeAppliedFields: CreativeFieldKey[] = [];
             const cascadeSkippedLockedFields: CreativeFieldKey[] = [];
-            const patches: Array<{
-              field: CreativeFieldKey;
-              action: 'set';
-              data: unknown;
-              fieldVersion: number;
-              generatedBy: string;
-            }> = [
-              {
-                field: 'episode_outlines',
-                action: 'set',
-                data: cascade.cleanedEpisodes,
-                fieldVersion: (fieldMeta.episode_outlines?.version ?? 0) + 1,
-                generatedBy: 'episode_outlines_update',
-              },
-            ];
+            const makePatch = (field: CreativeFieldKey, data: unknown) => ({
+              field,
+              action: 'set' as const,
+              data,
+              fieldVersion: (fieldMeta[field]?.version ?? 0) + 1,
+              generatedBy: 'episode_outlines_update',
+            });
+            const patches = [makePatch('episode_outlines', cascade.cleanedEpisodes)];
             const nextDoc: Record<string, unknown> = {
               ...before,
               episode_outlines: cascade.cleanedEpisodes,
@@ -610,13 +606,7 @@ export const episodeOutlinesUpdateHandler: ToolHandler = async (ctx) => {
                 continue;
               }
               cascadeAppliedFields.push(sp.field);
-              patches.push({
-                field: sp.field,
-                action: 'set',
-                data: sp.data,
-                fieldVersion: (fieldMeta[sp.field]?.version ?? 0) + 1,
-                generatedBy: 'episode_outlines_update',
-              });
+              patches.push(makePatch(sp.field, sp.data));
               nextDoc[sp.field === 'outline' ? 'outline_v2' : sp.field] = sp.data;
             }
             const docCheck = projectDocumentSchema.safeParse(nextDoc);
@@ -633,20 +623,30 @@ export const episodeOutlinesUpdateHandler: ToolHandler = async (ctx) => {
                 },
               };
             }
-            const { applyFieldPatchesWithSkipped } = await import('../../sync');
-            writerStarted = true;
-            native?.markEffectStarted();
-            const applied = applyFieldPatchesWithSkipped(projectDir, {
-              runId: native
-                ? `workbench:${native.occurrenceKey}`
-                : `episode-outlines-cascade:${Date.now()}`,
-              createdAt: new Date().toISOString(),
-              patches,
-            });
-            if (applied.skipped.length > 0) {
-              throw new Error(
-                `episode-outlines-cascade-skipped:${applied.skipped.map((s) => s.field).join(',')}`,
+            const sync = await import('../../sync');
+            const skipErr = (skipped: Array<{ field: string }>) =>
+              new Error(
+                `episode-outlines-cascade-skipped:${skipped.map((s) => s.field).join(',')}`,
               );
+
+            const applied = preflightAndApplyFieldPatches(
+              sync,
+              projectDir,
+              {
+                runId: native
+                  ? `workbench:${native.occurrenceKey}`
+                  : `episode-outlines-cascade:${Date.now()}`,
+                createdAt: new Date().toISOString(),
+                patches,
+              },
+              () => {
+                writerStarted = true;
+                native?.markEffectStarted();
+              },
+              { failOnSkipped: skipErr },
+            );
+            if (applied.skipped.length > 0) {
+              throw skipErr(applied.skipped);
             }
             const afterDocument = readNativeChapterProjectDocumentWithSha(projectDir);
             const targets = new Map<

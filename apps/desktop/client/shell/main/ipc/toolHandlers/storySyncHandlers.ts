@@ -935,34 +935,30 @@ export const storySyncApplyHandler: ToolHandler = async ({
     };
   }
   const { runId, autoApply, chapterNote } = parsed.data;
+  const noEffect = { nativeLeafDisposition: { status: 'failed-no-effect' as const } };
   const rawChapterId =
     isPlainObject(params) && typeof params.chapterId === 'string' ? params.chapterId.trim() : '';
   const rawEpisodeId =
     isPlainObject(params) && typeof params.episodeId === 'string' ? params.episodeId.trim() : '';
   const canonPolicy = resolveCanonMemoryPolicyForTarget(projectDir, rawChapterId, rawEpisodeId);
   if (canonPolicy === 'isolated_if_branch') {
+    const skipped = [{ field: 'canonMemoryPolicy', reason: 'isolated_if_branch' }];
     return {
       title: `story_sync_apply: ${runId}`,
       output: '设定同步已跳过：当前章节为独立 IF 支线（isolated_if_branch），禁止写入公共设定。',
-      metadata: {
-        ok: true,
-        applied: false,
-        patches: [],
-        skipped: [{ field: 'canonMemoryPolicy', reason: 'isolated_if_branch' }],
-      },
+      metadata: { ok: true, applied: false, patches: [], skipped, ...noEffect },
     };
   }
-  const effectivePatches =
-    canonPolicy === 'facts_only_sanitized'
-      ? sanitizeValueForFactsOnlyCanon(parsed.data.patches)
-      : parsed.data.patches;
-  const settingMdPatches =
-    canonPolicy === 'facts_only_sanitized'
-      ? sanitizeValueForFactsOnlyCanon(parsed.data.settingMdPatches ?? [])
-      : (parsed.data.settingMdPatches ?? []);
+  const sanitize = canonPolicy === 'facts_only_sanitized';
+  const effectivePatches = sanitize
+    ? sanitizeValueForFactsOnlyCanon(parsed.data.patches)
+    : parsed.data.patches;
+  const settingMdPatches = sanitize
+    ? sanitizeValueForFactsOnlyCanon(parsed.data.settingMdPatches ?? [])
+    : (parsed.data.settingMdPatches ?? []);
   const sessionScope = resolveSessionTrackScope(projectDir, sessionId);
   const allowAdult =
-    canonPolicy !== 'facts_only_sanitized' &&
+    !sanitize &&
     !isShowcaseSandboxTarget({ projectDir }) &&
     resolveProjectEffectiveRatingTrack(projectDir, {
       readContext,
@@ -973,9 +969,7 @@ export const storySyncApplyHandler: ToolHandler = async ({
   if (!allowAdult) {
     try {
       cardSchema = readCardSchemaOptionalSync(projectDir);
-    } catch {
-      /* absent/unreadable */
-    }
+    } catch {}
     hiddenAdultCardIds = collectRawYamlHiddenAdultCardIds(projectDir, cardSchema);
   }
   const baselineDoc =
@@ -993,7 +987,7 @@ export const storySyncApplyHandler: ToolHandler = async ({
     return {
       title: 'story_sync_apply',
       output: `设定同步已跳过：没有可采纳的补丁。${describeSkipped(gated.skipped)}`,
-      metadata: { ok: true, applied: false, patches: [], skipped: gated.skipped },
+      metadata: { ok: true, applied: false, patches: [], skipped: gated.skipped, ...noEffect },
     };
   }
 
@@ -1006,13 +1000,14 @@ export const storySyncApplyHandler: ToolHandler = async ({
         let namingWarnings: StorySyncNamingWarningEntry[] = [];
         let sourceMutationUncertain = false;
         if (gated.kept.length > 0) {
-          const { loadProject, onFieldEdited } = await import('../../sync');
-          const project = loadProject(projectDir) as Record<string, unknown> | null;
+          const sync = await import('../../sync');
+          const project = sync.loadProject(projectDir) as Record<string, unknown> | null;
           if (!project) {
             return {
               title: 'story_sync_apply',
               output:
                 '设定同步已中止：项目设定文件无法读取（可能损坏或缺失）；为安全起见未做任何改动。',
+              metadata: { ok: false, applied: false, reason: 'project-unreadable', ...noEffect },
             };
           }
           const work = structuredClone(project) as Record<string, unknown>;
@@ -1049,12 +1044,18 @@ export const storySyncApplyHandler: ToolHandler = async ({
                 throw new Error(`Field "${envelope.field}" is locked`);
               if (envelope.field === 'scene_graph')
                 assertScenePlanStateUnchanged(fresh.scene_graph, envelope.data);
+              const opts = {
+                source: 'agent' as const,
+                reason: chapterNote ?? 'story-sync 反哺（正文→设定回收）',
+              };
+              const prepared =
+                'prepareOnFieldEdited' in sync && typeof sync.prepareOnFieldEdited === 'function'
+                  ? sync.prepareOnFieldEdited(projectDir, envelope.field, envelope.data, opts)
+                  : undefined;
               writerStarted = true;
               native?.markEffectStarted();
-              onFieldEdited(projectDir, envelope.field, envelope.data, {
-                source: 'agent',
-                reason: chapterNote ?? 'story-sync 反哺（正文→设定回收）',
-              });
+              if (prepared) prepared.commit();
+              else sync.onFieldEdited(projectDir, envelope.field, envelope.data, opts);
               const afterDocument = readNativeChapterProjectDocumentWithSha(projectDir);
               const mutation = nativeChapterCreativeMutations(
                 envelope.field,
@@ -1064,19 +1065,18 @@ export const storySyncApplyHandler: ToolHandler = async ({
               );
               await native?.recordSourceMutation(mutation);
               for (const target of mutation.targets) {
-                const prior = sourceTargets.find(
-                  (entry) =>
-                    nativeChapterSourceTargetIdentity(entry) ===
-                    nativeChapterSourceTargetIdentity(target),
+                const targetId = nativeChapterSourceTargetIdentity(target);
+                const priorIdx = sourceTargets.findIndex(
+                  (entry) => nativeChapterSourceTargetIdentity(entry) === targetId,
                 );
-                if (prior) {
+                if (priorIdx >= 0) {
+                  const prior = sourceTargets[priorIdx]!;
                   if (JSON.stringify(prior.after) !== JSON.stringify(target.before))
                     throw new Error('native-chapter-source-field-transition-unmatched');
-                  sourceTargets[sourceTargets.indexOf(prior)] =
-                    nativeChapterSourceMutationSchema.parse({
-                      version: 1,
-                      targets: [{ ...target, before: prior.before }],
-                    }).targets[0];
+                  sourceTargets[priorIdx] = nativeChapterSourceMutationSchema.parse({
+                    version: 1,
+                    targets: [{ ...target, before: prior.before }],
+                  }).targets[0];
                 } else sourceTargets.push(target);
               }
               landed.push(envelope.field);
@@ -1088,17 +1088,12 @@ export const storySyncApplyHandler: ToolHandler = async ({
                 '[story_sync] autoApply landing failed for field',
               );
               skipped.push({ field: envelope.field, reason });
-              if (writerStarted) {
-                skipped.push(
-                  ...projected.envelopes
-                    .slice(projected.envelopes.indexOf(envelope) + 1)
-                    .map((pending) => ({
-                      field: pending.field,
-                      reason: '前一字段落盘结果未确认，本字段未派发',
-                    })),
-                );
-                break;
+              if (!writerStarted) continue;
+              const rest = projected.envelopes.slice(projected.envelopes.indexOf(envelope) + 1);
+              for (const p of rest) {
+                skipped.push({ field: p.field, reason: '前一字段落盘结果未确认，本字段未派发' });
               }
+              break;
             }
           }
         }
@@ -1131,28 +1126,38 @@ export const storySyncApplyHandler: ToolHandler = async ({
         const appliedSettingMdCount = mdOutcome.appliedSettingIds.length;
         const failedSettingMdPatches = mdOutcome.failedSettingMdPatches;
         const totalLanded = landed.length + appliedSettingMdCount;
-        if (totalLanded > 0) {
+        if (totalLanded > 0)
           try {
             scheduleBestEffortSdkNwmPostWriteRefresh({
               projectPath: projectDir,
               reason: 'story_sync_apply',
             });
-          } catch {
-            // best-effort
-          }
-        }
+          } catch {}
         const activeNamingWarnings = landed.includes('asset_cards') ? namingWarnings : [];
         const watermarkBlocked = hasStorySyncWatermarkBlocker({
           skipped,
           sourceMutationUncertain,
           failedSettingMdPatches,
         });
-        const mdNote =
+        const mdNote = !settingMdPatches.length
+          ? ''
+          : failedSettingMdPatches.length > 0
+            ? ` 设定文档补丁已落地 ${appliedSettingMdCount} 份，${failedSettingMdPatches.length} 项被段锁/护栏拦截。`
+            : ` 设定文档补丁已落地 ${appliedSettingMdCount} 份。`;
+        const summaryFields =
+          landed.join(', ') ||
+          (appliedSettingMdCount > 0
+            ? `settings:${mdOutcome.appliedSettingIds.join(',')}`
+            : '无落地字段');
+        const noEffectMeta = !sourceMutationUncertain && totalLanded === 0 ? noEffect : {};
+        const mdMeta =
           settingMdPatches.length > 0
-            ? failedSettingMdPatches.length > 0
-              ? ` 设定文档补丁已落地 ${appliedSettingMdCount} 份，${failedSettingMdPatches.length} 项被段锁/护栏拦截。`
-              : ` 设定文档补丁已落地 ${appliedSettingMdCount} 份。`
-            : '';
+            ? {
+                appliedSettingMdCount,
+                appliedSettingMdIds: mdOutcome.appliedSettingIds,
+                failedSettingMdPatches,
+              }
+            : {};
         return {
           title: `story_sync_apply: ${runId}`,
           output:
@@ -1168,20 +1173,16 @@ export const storySyncApplyHandler: ToolHandler = async ({
             applied: totalLanded > 0,
             appliedFields: landed,
             patchCount: landed.length,
-            ...(settingMdPatches.length > 0
-              ? {
-                  appliedSettingMdCount,
-                  appliedSettingMdIds: mdOutcome.appliedSettingIds,
-                  failedSettingMdPatches,
-                }
-              : {}),
+            ...mdMeta,
             skipped,
-            summary: `story-sync 反哺 · ${landed.join(', ') || (appliedSettingMdCount > 0 ? `settings:${mdOutcome.appliedSettingIds.join(',')}` : '无落地字段')}${chapterNote ? ` · ${chapterNote}` : ''}`,
+            summary: `story-sync 反哺 · ${summaryFields}${chapterNote ? ` · ${chapterNote}` : ''}`,
             ...(activeNamingWarnings.length > 0 ? { namingWarnings: activeNamingWarnings } : {}),
             ...(sourceTargets.length > 0
               ? { nativeChapterSourceMutation: { version: 1, targets: sourceTargets } }
               : {}),
-            ...(sourceMutationUncertain ? { nativeChapterSourceMutationUncertain: true } : {}),
+            ...(sourceMutationUncertain
+              ? { nativeChapterSourceMutationUncertain: true }
+              : noEffectMeta),
             ...(watermarkBlocked ? { watermarkBlocked: true } : {}),
           },
           ...(totalLanded > 0 ? effectApplied('story_sync_apply:autoApply') : {}),
@@ -1193,11 +1194,10 @@ export const storySyncApplyHandler: ToolHandler = async ({
       return {
         title: 'story_sync_apply',
         output: `设定同步自动生效失败：${reason}。未做任何改动。`,
-        metadata: { ok: false, applied: false, skipped: gated.skipped },
+        metadata: { ok: false, applied: false, skipped: gated.skipped, ...noEffect },
       };
     }
   }
-
   if (gated.kept.length === 0) {
     return {
       title: `story_sync_apply: ${runId}`,
@@ -1214,21 +1214,21 @@ export const storySyncApplyHandler: ToolHandler = async ({
     };
   }
   const { loadProject } = await import('../../sync');
-  let project: Record<string, unknown> | null;
+  let project: Record<string, unknown> | null = null;
   try {
     project = loadProject(projectDir) as Record<string, unknown> | null;
   } catch (err) {
-    const reason = err instanceof Error ? err.message : String(err);
-    getLogger().warn({ err: reason, projectDir }, '[story_sync] loadProject threw');
-    project = null;
+    getLogger().warn(
+      { err: err instanceof Error ? err.message : String(err), projectDir },
+      '[story_sync] loadProject threw',
+    );
   }
-  if (!project) {
+  if (!project)
     return {
       title: 'story_sync_apply',
       output:
         '设定同步已中止：项目设定文件无法读取（可能损坏或缺失）。为安全起见未做任何改动，请检查项目文件后再试。',
     };
-  }
   const work = structuredClone(project) as Record<string, unknown>;
   const provenance = extractStorySyncChapterProvenance(params, chapterNote, work);
   const suggestTrackOpts: StorySyncTrackOptions = allowAdult
@@ -1241,13 +1241,13 @@ export const storySyncApplyHandler: ToolHandler = async ({
     provenance,
     suggestTrackOpts,
   );
-  if (envelopes.length === 0 && settingMdPatches.length === 0) {
+  const allSkipped = [...gated.skipped, ...skipped];
+  if (envelopes.length === 0 && settingMdPatches.length === 0)
     return {
       title: 'story_sync_apply',
-      output: `设定同步已跳过：所有补丁在投影阶段被丢弃。${describeSkipped([...gated.skipped, ...skipped])}`,
-      metadata: { ok: true, applied: false, patches: [], skipped: [...gated.skipped, ...skipped] },
+      output: `设定同步已跳过：所有补丁在投影阶段被丢弃。${describeSkipped(allSkipped)}`,
+      metadata: { ok: true, applied: false, patches: [], skipped: allSkipped },
     };
-  }
   const activeNamingWarnings = envelopes.some((e) => e.field === 'asset_cards')
     ? namingWarnings
     : [];
@@ -1255,14 +1255,14 @@ export const storySyncApplyHandler: ToolHandler = async ({
     title: `story_sync_apply: ${runId}`,
     output:
       `设定反哺更新已备好（${envelopes.length} 个字段：${envelopes.map((e) => e.field).join(', ')}）。` +
-      `请在补丁面板审阅——确认后写入项目设定。${describeSkipped([...gated.skipped, ...skipped])}` +
+      `请在补丁面板审阅——确认后写入项目设定。${describeSkipped(allSkipped)}` +
       formatStorySyncNamingWarnings(activeNamingWarnings),
     metadata: {
       ok: true,
       applied: false,
       patches: envelopes,
       ...(settingMdPatches.length > 0 ? { settingMdPatches, appliedSettingMdCount: 0 } : {}),
-      skipped: [...gated.skipped, ...skipped],
+      skipped: allSkipped,
       ...(activeNamingWarnings.length > 0 ? { namingWarnings: activeNamingWarnings } : {}),
       summary: `story-sync 反哺 · ${envelopes.map((e) => e.field).join(', ')}${chapterNote ? ` · ${chapterNote}` : ''}`,
     },

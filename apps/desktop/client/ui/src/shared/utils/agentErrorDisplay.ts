@@ -54,7 +54,7 @@ export const MODEL_ADMISSION_ERROR_RULES: ReadonlyArray<ModelAdmissionErrorRule>
     fallback: '当前会话上下文已超出模型窗口上限，请点击「压缩上下文」或开启「新建对话」后继续。',
   },
   {
-    match: /model request admission denied/i,
+    match: /model request admission denied|\bmodel-admission-denied(?::[a-z0-9-]+)?\b/i,
     key: 'agent.errorModelAdmissionDenied',
     fallback:
       '本次模型请求未通过运行准入校验，请稍后重试；若反复出现，可尝试重新发起对话或检查模型设置。',

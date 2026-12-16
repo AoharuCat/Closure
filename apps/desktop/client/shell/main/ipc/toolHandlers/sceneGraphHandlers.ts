@@ -40,6 +40,7 @@ import {
   resolveProjectEffectiveRatingTrack,
 } from '../showcaseExecutionPolicy';
 import { effectApplied } from './effectEvidence';
+import { commitPreparedFieldEdit, preflightAndApplyFieldPatches } from './nativeCreativeFieldApply';
 import { isRestrictedJsonRecord, pruneRestrictedJsonValue } from './restrictedBlockSanitizer';
 import { pruneNarrativeTimeForDroppedNodes } from './sceneGraphNarrativePrune';
 import {
@@ -1538,9 +1539,9 @@ export const sceneGraphUpdateHandler: ToolHandler = async ({
     };
   }
 
-  // ── autoApply 路径：leader 自动落盘（mirror 6.5 promiseLedgerHandlers autoApply + 6.3 DW-4 + 6.6 world-state 自动写）──
-  // 经 withProjectLock 串行化 read-modify-write（read + project + onFieldEdited 一原子单元，防并发编辑丢更新）。
-  // onFieldEdited 内部 loadProject→mutate→save（source='agent'）；lock 保证 read 与 onFieldEdited 内 read 间无并发写。
+  // ── autoApply 路径：leader 自动落盘（经 withProjectLock 串行化 read-modify-write）──
+  // 写前先通过 preflightAndApplyFieldPatches / commitPreparedFieldEdit 完成纯内存预检，
+  // 避免校验拒收误触发 markEffectStarted() 并锁死准入。
   if (autoApply) {
     let writerStarted = false;
     try {
@@ -1561,9 +1562,8 @@ export const sceneGraphUpdateHandler: ToolHandler = async ({
           };
         }
         const graph = result.graph;
-        // BMad CR-005：空操作短路——actions 空 / 投影后 graph 与 current 相同 → 不调 onFieldEdited（免虚假
-        // version bump + markStaleFields）。对比 projected vs current graph（JSON 纯 equality，非浅比较）。
-        // current 读自 readSceneGraph（lock 保证 read 与 onFieldEdited 间无并发写）。
+        // 空操作短路：actions 空或投影后 graph 与 current 相同则不落盘，免虚假 version bump 与 stale 传播。
+        // 对比 projected vs current graph（JSON 纯 equality）；lock 保证 read 与写之间无并发写。
         const currentRead = await readSceneGraph(projectDir);
         const currentGraph = currentRead.status === 'ok' ? currentRead.graph : null;
         const isNoChange =
@@ -1581,25 +1581,26 @@ export const sceneGraphUpdateHandler: ToolHandler = async ({
             },
           };
         }
-        // dynamic import local-bff（mirror readSceneGraph / infoReleaseHandlers 的 dynamic import 模式，
-        // 避 shell 静态依赖 local-bff）。
-        const { applyFieldPatchesWithSkipped, onFieldEdited } = await import('../../sync');
+        const sync = await import('../../sync');
         const native = await assertNativeChapterSourceCurrent(projectDir);
         const beforeDocument = readNativeChapterProjectDocumentWithSha(projectDir);
         const before = beforeDocument.doc;
+
         const fieldMeta = (before.field_metadata ?? {}) as Record<
           string,
           { locked?: boolean; version?: number } | undefined
         >;
+
         const cascadeAppliedFields: CreativeFieldKey[] = [];
         const cascadeSkippedLockedFields: CreativeFieldKey[] = [];
-        const unlockedSiblingPatches: Array<{
-          field: CreativeFieldKey;
-          action: 'set';
-          data: unknown;
-          fieldVersion: number;
-          generatedBy: string;
-        }> = [];
+        const makePatch = (field: CreativeFieldKey, data: unknown) => ({
+          field,
+          action: 'set' as const,
+          data,
+          fieldVersion: (fieldMeta[field]?.version ?? 0) + 1,
+          generatedBy: 'scene_graph_update',
+        });
+        const unlockedSiblingPatches: ReturnType<typeof makePatch>[] = [];
         if (cascadeCleanup && removalScan.removedSceneIds.length > 0) {
           const siblingPatches = buildSceneCascadeSiblingPatches(
             before,
@@ -1611,13 +1612,7 @@ export const sceneGraphUpdateHandler: ToolHandler = async ({
               continue;
             }
             cascadeAppliedFields.push(sp.field);
-            unlockedSiblingPatches.push({
-              field: sp.field,
-              action: 'set',
-              data: sp.data,
-              fieldVersion: (fieldMeta[sp.field]?.version ?? 0) + 1,
-              generatedBy: 'scene_graph_update',
-            });
+            unlockedSiblingPatches.push(makePatch(sp.field, sp.data));
           }
         }
         if (native || unlockedSiblingPatches.length > 0) {
@@ -1644,36 +1639,41 @@ export const sceneGraphUpdateHandler: ToolHandler = async ({
         if (unlockedSiblingPatches.length > 0 && fieldMeta.scene_graph?.locked) {
           throw new Error('Field "scene_graph" is locked');
         }
-        writerStarted = true;
-        native?.markEffectStarted();
+        const markStarted = () => {
+          writerStarted = true;
+          native?.markEffectStarted();
+        };
         if (unlockedSiblingPatches.length > 0) {
-          const allPatches = [
+          const skipErr = (skipped: Array<{ field: string }>) =>
+            new Error(`scene-graph-cascade-skipped:${skipped.map((s) => s.field).join(',')}`);
+          const applied = preflightAndApplyFieldPatches(
+            sync,
+            projectDir,
             {
-              field: 'scene_graph' as CreativeFieldKey,
-              action: 'set' as const,
-              data: graph,
-              fieldVersion: (fieldMeta.scene_graph?.version ?? 0) + 1,
-              generatedBy: 'scene_graph_update',
+              runId: native
+                ? `workbench:${native.occurrenceKey}`
+                : `scene-graph-cascade:${Date.now()}`,
+              createdAt: new Date().toISOString(),
+              patches: [makePatch('scene_graph', graph), ...unlockedSiblingPatches],
             },
-            ...unlockedSiblingPatches,
-          ];
-          const applied = applyFieldPatchesWithSkipped(projectDir, {
-            runId: native
-              ? `workbench:${native.occurrenceKey}`
-              : `scene-graph-cascade:${Date.now()}`,
-            createdAt: new Date().toISOString(),
-            patches: allPatches,
-          });
+            markStarted,
+            { failOnSkipped: skipErr },
+          );
           if (applied.skipped.length > 0) {
-            throw new Error(
-              `scene-graph-cascade-skipped:${applied.skipped.map((s) => s.field).join(',')}`,
-            );
+            throw skipErr(applied.skipped);
           }
         } else {
-          onFieldEdited(projectDir, 'scene_graph', graph, {
-            source: 'agent',
-            reason: '7.4 Director atomic-edit 自动落盘（非人决策，leader 调度）',
-          });
+          commitPreparedFieldEdit(
+            sync,
+            projectDir,
+            'scene_graph',
+            graph,
+            {
+              source: 'agent',
+              reason: '7.4 Director atomic-edit 自动落盘（非人决策，leader 调度）',
+            },
+            markStarted,
+          );
         }
         const afterDocument = readNativeChapterProjectDocumentWithSha(projectDir);
         const appliedFields: CreativeFieldKey[] = ['scene_graph', ...cascadeAppliedFields];

@@ -20,10 +20,15 @@ import {
   registerSelfWriteSyncBestEffort,
 } from '../fs/chapterCommitKernel';
 import { prepareAuthorDomainField } from './authorDomainField';
-import { loadProjectReadonly, saveProject } from './localProjectRepository';
+import { loadProjectReadonly, prepareProjectSave, saveProject } from './localProjectRepository';
 import { FIELD_TO_KEY, type ProjectDocument } from './projectMigrations';
 
 export type FieldSkip = { field: string; reason: string };
+
+export interface PreparedFieldPatches {
+  readonly skipped: FieldSkip[];
+  commit(): { applied: ProjectDocument; skipped: FieldSkip[] };
+}
 
 interface CommittedChapterCandidate {
   chapterId: string;
@@ -41,16 +46,10 @@ function isPlainObject(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === 'object' && !Array.isArray(value);
 }
 
-export function applyFieldPatchesWithSkipped(
-  projectPath: string,
+function assertSceneGraphPatchesPlanUnchanged(
+  project: ProjectDocument,
   fieldPatch: ProjectFieldPatch,
-  options?: ApplyFieldPatchInternalOptions,
-): { applied: ProjectDocument; skipped: FieldSkip[] } {
-  const project = loadProjectReadonly(projectPath);
-  if (!project) {
-    throw new Error(`Project not found at ${projectPath}`);
-  }
-
+): void {
   let graphProjection: unknown = project.scene_graph;
   let graphVersion = project.field_metadata?.scene_graph?.version;
   for (const patch of fieldPatch.patches) {
@@ -73,58 +72,23 @@ export function applyFieldPatchesWithSkipped(
     graphProjection = projected;
     graphVersion = patch.fieldVersion;
   }
+}
 
-  const next = structuredClone(project) as Record<string, any>;
-  const chapterCandidateErrors: string[] = [];
+function applyNonChapterPatchesInMemory(
+  next: Record<string, any>,
+  patches: ProjectFieldPatch['patches'],
+): {
+  skipped: FieldSkip[];
+  appliedCreativeFields: CreativeFieldKey[];
+  storyDecisionErrors: string[];
+} {
   const storyDecisionErrors: string[] = [];
   const skipped: FieldSkip[] = [];
   const appliedCreativeFields: CreativeFieldKey[] = [];
-  const committedChapters: CommittedChapterCandidate[] = [];
 
-  for (const patch of fieldPatch.patches) {
-    if ((patch.field as string) === 'overview') continue;
-
-    if ((patch.field as string) === 'chapter_candidate') {
-      const data = patch.data as any;
-      if (data?.chapterId && data?.candidate) {
-        const nowISO = new Date().toISOString();
-        const result = acceptChapterCandidateCore({
-          project: next as unknown as ChapterIntegrationProject,
-          chapterId: data.chapterId,
-          runId: data.runId ?? fieldPatch.runId,
-          candidate: data.candidate,
-          nowISO,
-          storyDecisions: data.storyDecisions,
-        });
-        if (result) {
-          const mdPath = path.join(projectPath, result.mdPath);
-          const written = commitChapterDiskWriteSync({
-            projectPath,
-            chapterId: data.chapterId,
-            relativePath: result.mdPath,
-            absPath: mdPath,
-            incomingContent: result.mdContent,
-            projectDoc: next,
-            checkInlineAdultContent: true,
-            swipePostSource: 'revised',
-            skipTrackCheck: options?.skipChapterTrackCheck,
-            snapshotToLocalHistoryFn: snapshotToLocalHistory,
-          });
-          committedChapters.push({
-            chapterId: data.chapterId,
-            relativePath: written.relativePath,
-            absPath: written.absPath,
-            writtenContent: written.writtenContent,
-          });
-          (next as Record<string, any>).novel = (result.updatedProject as any).novel;
-        } else {
-          chapterCandidateErrors.push(
-            `Chapter ${data.chapterId} not found or has no sections in project at ${projectPath}`,
-          );
-        }
-      }
+  for (const patch of patches) {
+    if ((patch.field as string) === 'overview' || (patch.field as string) === 'chapter_candidate')
       continue;
-    }
 
     if ((patch.field as string) === 'story_decisions') {
       const data = patch.data as { actions?: unknown; force?: unknown } | undefined;
@@ -210,6 +174,13 @@ export function applyFieldPatchesWithSkipped(
     appliedCreativeFields.push(patch.field as CreativeFieldKey);
   }
 
+  return { skipped, appliedCreativeFields, storyDecisionErrors };
+}
+
+function finalizePatchedDocumentMetadata(
+  next: Record<string, any>,
+  appliedCreativeFields: readonly CreativeFieldKey[],
+): void {
   if (appliedCreativeFields.length) {
     for (const meta of Object.values(next.field_metadata ?? {}) as {
       diagnosticBasis?: unknown;
@@ -236,10 +207,119 @@ export function applyFieldPatchesWithSkipped(
       }
     }
   }
-
   next.meta.version += 1;
   next.meta.updated_at = new Date().toISOString();
+}
 
+/**
+ * Pure two-phase field-patch preparation (zero disk writes until `.commit()`).
+ * Mirrors `prepareOnFieldEdited` so callers can mark native effect started immediately before `.commit()`.
+ */
+export function prepareFieldPatchesWithSkipped(
+  projectPath: string,
+  fieldPatch: ProjectFieldPatch,
+  options?: { readonly failOnSkipped?: (skipped: FieldSkip[]) => Error },
+): PreparedFieldPatches {
+  if (fieldPatch.patches.some((p) => (p.field as string) === 'chapter_candidate')) {
+    throw new Error('prepare-field-patches-chapter-candidate-unsupported');
+  }
+  const project = loadProjectReadonly(projectPath);
+  if (!project) {
+    throw new Error(`Project not found at ${projectPath}`);
+  }
+  assertSceneGraphPatchesPlanUnchanged(project, fieldPatch);
+
+  const next = structuredClone(project) as Record<string, any>;
+  const { skipped, appliedCreativeFields, storyDecisionErrors } = applyNonChapterPatchesInMemory(
+    next,
+    fieldPatch.patches,
+  );
+  if (storyDecisionErrors.length > 0) {
+    throw new Error(storyDecisionErrors.join('; '));
+  }
+  if (skipped.length > 0 && options?.failOnSkipped) {
+    throw options.failOnSkipped(skipped);
+  }
+  finalizePatchedDocumentMetadata(next, appliedCreativeFields);
+  const checked = projectDocumentSchema.safeParse(next);
+  if (!checked.success) throw checked.error;
+  const validated = checked.data;
+  const preparedSave = prepareProjectSave(projectPath, validated);
+  return Object.freeze({
+    skipped,
+    commit() {
+      preparedSave.commit();
+      return { applied: validated, skipped };
+    },
+  });
+}
+
+export function applyFieldPatchesWithSkipped(
+  projectPath: string,
+  fieldPatch: ProjectFieldPatch,
+  options?: ApplyFieldPatchInternalOptions,
+): { applied: ProjectDocument; skipped: FieldSkip[] } {
+  if (!fieldPatch.patches.some((p) => (p.field as string) === 'chapter_candidate')) {
+    return prepareFieldPatchesWithSkipped(projectPath, fieldPatch).commit();
+  }
+  const project = loadProjectReadonly(projectPath);
+  if (!project) {
+    throw new Error(`Project not found at ${projectPath}`);
+  }
+
+  assertSceneGraphPatchesPlanUnchanged(project, fieldPatch);
+
+  const next = structuredClone(project) as Record<string, any>;
+  const chapterCandidateErrors: string[] = [];
+  const committedChapters: CommittedChapterCandidate[] = [];
+
+  for (const patch of fieldPatch.patches) {
+    if ((patch.field as string) !== 'chapter_candidate') continue;
+    const data = patch.data as any;
+    if (data?.chapterId && data?.candidate) {
+      const nowISO = new Date().toISOString();
+      const result = acceptChapterCandidateCore({
+        project: next as unknown as ChapterIntegrationProject,
+        chapterId: data.chapterId,
+        runId: data.runId ?? fieldPatch.runId,
+        candidate: data.candidate,
+        nowISO,
+        storyDecisions: data.storyDecisions,
+      });
+      if (result) {
+        const mdPath = path.join(projectPath, result.mdPath);
+        const written = commitChapterDiskWriteSync({
+          projectPath,
+          chapterId: data.chapterId,
+          relativePath: result.mdPath,
+          absPath: mdPath,
+          incomingContent: result.mdContent,
+          projectDoc: next,
+          checkInlineAdultContent: true,
+          swipePostSource: 'revised',
+          skipTrackCheck: options?.skipChapterTrackCheck,
+          snapshotToLocalHistoryFn: snapshotToLocalHistory,
+        });
+        committedChapters.push({
+          chapterId: data.chapterId,
+          relativePath: written.relativePath,
+          absPath: written.absPath,
+          writtenContent: written.writtenContent,
+        });
+        (next as Record<string, any>).novel = (result.updatedProject as any).novel;
+      } else {
+        chapterCandidateErrors.push(
+          `Chapter ${data.chapterId} not found or has no sections in project at ${projectPath}`,
+        );
+      }
+    }
+  }
+
+  const { skipped, appliedCreativeFields, storyDecisionErrors } = applyNonChapterPatchesInMemory(
+    next,
+    fieldPatch.patches,
+  );
+  finalizePatchedDocumentMetadata(next, appliedCreativeFields);
   const validated = projectDocumentSchema.parse(next);
   if (committedChapters.length > 0 && !options?.collectCommittedChapters) {
     registerSelfWriteSyncBestEffort(path.join(projectPath, 'project.yaml'));

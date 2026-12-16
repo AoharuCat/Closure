@@ -1,30 +1,21 @@
 /**
  * Story 2.5 GenreContract tool handler — genre_contract_update.
  *
- * Mirror overviewHandlers.ts / outlineHandlers.ts (the creative-field write
- * pattern). Does NOT write to disk — returns a `field_patch` metadata envelope
- * so the UI surfaces the change in the patch-review flow. On accept, the UI
- * persists via syncField (fieldSyncBridge → project.yaml + version bump).
- *
  * Handles three GenreContract fields across two creative fields:
  * - creative_brief.genre_tags (optional) → replaces full creative_brief on accept
  * - creative_brief.commitments (optional) → replaces full creative_brief on accept
- * - world_setting.world_constitution (optional) → replaces full world_setting on accept
+ * - world_setting.world_constitution / world_guardrails (optional) → replaces full world_setting
  *
- * If creative_brief fields (genre_tags / commitments) are provided, the main
- * metadata envelope is `{type:'field_patch', field:'creative_brief', ...}`.
- * If world_constitution is ALSO provided, it rides as a `worldConstitutionPatch`
- * sub-field in the same metadata (mirror infoReleasePatch / emotionCurvePatch
- * pattern in write-chapter.ts — agentSessionSlice routes both).
- * If ONLY world_constitution is provided (no creative_brief fields), the main
- * metadata envelope is `{type:'field_patch', field:'world_setting', ...}`.
+ * In autoApply mode, preflights all field edits (and combined save) before markEffectStarted()
+ * so pre-write rejections settle as failed-no-effect rather than unknown.
+ * Otherwise returns a field_patch envelope (with worldConstitutionPatch piggyback when both
+ * creative_brief and world_setting are updated; UI persists accepted patches via syncField).
+ * If only world_setting fields are provided, the main envelope is `world_setting`.
  *
- * 范式判据（creative-vs-mechanical.md）：承诺建议 = LLM（leader 提议，经此工具 surfacing）；
- * 字段路由 / patch 落盘 = 纯代码（此 handler + syncField）。design §2.1 / implement.md step 7。
- *
- * Trust-boundary defense: corrupt on-disk creative_brief/world_setting → refuse
- * to stage (don't overwrite unreadable data). Missing fields (new project) →
- * seed from defaults (creative_brief needs rawRequirement fallback).
+ * Trust-boundary defense: refuses unreadable projects instead of overwriting them, and keeps
+ * existing creative_brief.rawRequirement fallback intact.
+ * Corrupt on-disk creative_brief/world_setting refuses to stage instead of overwriting data.
+ * Missing fields on a new project seed cleanly from defaults.
  */
 import type { ToolHandler } from './types';
 import {
@@ -33,6 +24,7 @@ import {
   type WorldGuardrails,
 } from '@closure/shared-contracts';
 import { isProjectLockHeld, withProjectLock } from '../../fs/projectWriteLock';
+import { commitPreparedMultiFieldEdits } from './nativeCreativeFieldApply';
 import { effectApplied } from './effectEvidence';
 import {
   assertNativeChapterSourceCurrent,
@@ -218,37 +210,43 @@ export const genreContractUpdateHandler: ToolHandler = async ({
 
   // P1-07: execution / auto mode direct locked persistence for genre_tags, commitments, and world_constitution.
   if (autoApply) {
+    const refuse = (output: string, reason: string) => ({
+      title: 'genre_contract_update',
+      output,
+      isError: true,
+      metadata: {
+        ok: false,
+        applied: false,
+        reason,
+        nativeLeafDisposition: { status: 'failed-no-effect' as const },
+      },
+    });
     const persist = async () => {
+      let writerStarted = false;
       try {
-        const { loadProject, onFieldEdited } = await import('../../sync');
-        const doc = loadProject(projectDir) as Record<string, unknown> | null;
+        const sync = await import('../../sync');
+        const doc = sync.loadProject(projectDir) as Record<string, unknown> | null;
         if (doc === null) {
-          return {
-            title: 'genre_contract_update',
-            output: '题材承诺更新被拒：项目设定文件无法读取（可能损坏或缺失），未写入任何字段。',
-            isError: true,
-            metadata: { ok: false, applied: false, reason: 'project-unreadable' },
-          };
+          return refuse(
+            '题材承诺更新被拒：项目设定文件无法读取（可能损坏或缺失），未写入任何字段。',
+            'project-unreadable',
+          );
         }
 
         const fieldMetadata = doc.field_metadata as
           | Record<string, { locked?: boolean }>
           | undefined;
         if (hasCreativeBriefFields && fieldMetadata?.creative_brief?.locked) {
-          return {
-            title: 'genre_contract_update',
-            output: '题材承诺自动生效被拒：创作简报（creative_brief）已被锁定，未写入任何字段。',
-            isError: true,
-            metadata: { ok: false, applied: false, reason: 'field-locked:creative_brief' },
-          };
+          return refuse(
+            '题材承诺自动生效被拒：创作简报（creative_brief）已被锁定，未写入任何字段。',
+            'field-locked:creative_brief',
+          );
         }
         if (hasWorldSettingFields && fieldMetadata?.world_setting?.locked) {
-          return {
-            title: 'genre_contract_update',
-            output: '题材承诺自动生效被拒：世界设定（world_setting）已被锁定，未写入任何字段。',
-            isError: true,
-            metadata: { ok: false, applied: false, reason: 'field-locked:world_setting' },
-          };
+          return refuse(
+            '题材承诺自动生效被拒：世界设定（world_setting）已被锁定，未写入任何字段。',
+            'field-locked:world_setting',
+          );
         }
 
         const creativeBrief = (doc.creative_brief as Record<string, unknown> | undefined) ?? {};
@@ -296,35 +294,31 @@ export const genreContractUpdateHandler: ToolHandler = async ({
 
         const docCheck = projectDocumentSchema.safeParse(nextDoc);
         if (!docCheck.success) {
-          return {
-            title: 'genre_contract_update',
-            output: `题材承诺写入被拒（项目设定整体契约校验未通过，未修改文件）：${docCheck.error.message}`,
-            isError: true,
-            metadata: { ok: false, applied: false, reason: 'document-schema-invalid' },
-          };
+          return refuse(
+            `题材承诺写入被拒（项目设定整体契约校验未通过，未修改文件）：${docCheck.error.message}`,
+            'document-schema-invalid',
+          );
         }
 
         const native = await assertNativeChapterSourceCurrent(projectDir);
         const beforeDocument = native
           ? readNativeChapterProjectDocumentWithSha(projectDir)
           : undefined;
-        native?.markEffectStarted();
-
-        const appliedFields: Array<'creative_brief' | 'world_setting'> = [];
-        if (mergedCreativeBrief) {
-          onFieldEdited(projectDir, 'creative_brief', mergedCreativeBrief, {
-            source: 'agent',
-            reason: 'genre_contract_update 自动落盘',
-          });
-          appliedFields.push('creative_brief');
-        }
-        if (mergedWorldSetting) {
-          onFieldEdited(projectDir, 'world_setting', mergedWorldSetting, {
-            source: 'agent',
-            reason: 'genre_contract_update 自动落盘',
-          });
-          appliedFields.push('world_setting');
-        }
+        const edits: Array<{
+          field: 'creative_brief' | 'world_setting';
+          data: Record<string, unknown>;
+          options: { source: 'agent'; reason: string };
+        }> = [];
+        const editOpts = { source: 'agent' as const, reason: 'genre_contract_update 自动落盘' };
+        if (mergedCreativeBrief)
+          edits.push({ field: 'creative_brief', data: mergedCreativeBrief, options: editOpts });
+        if (mergedWorldSetting)
+          edits.push({ field: 'world_setting', data: mergedWorldSetting, options: editOpts });
+        commitPreparedMultiFieldEdits(sync, projectDir, edits, () => {
+          writerStarted = true;
+          native?.markEffectStarted();
+        });
+        const appliedFields = edits.map((edit) => edit.field);
 
         let mutation: ReturnType<typeof nativeChapterSourceMutationSchema.parse> | undefined;
         if (native && beforeDocument) {
@@ -386,7 +380,13 @@ export const genreContractUpdateHandler: ToolHandler = async ({
           title: 'genre_contract_update',
           output: `题材承诺自动生效失败：${reason}`,
           isError: true,
-          metadata: { ok: false, applied: false, reason },
+          metadata: {
+            ok: false,
+            reason,
+            ...(writerStarted
+              ? { nativeChapterSourceMutationUncertain: true }
+              : { applied: false, nativeLeafDisposition: { status: 'failed-no-effect' } }),
+          },
         };
       }
     };
