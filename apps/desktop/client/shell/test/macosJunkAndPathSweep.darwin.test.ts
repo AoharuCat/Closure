@@ -61,9 +61,15 @@ import {
 } from '../main/research/documentParseArtifacts';
 import {
   clearVolumeCaseSensitivityCacheForTest,
+  isCaseInsensitiveVolumeSync,
   normalizeScopePathForCompare,
 } from '../main/platform/macosPath';
 import { allowPath, revokePath } from '../main/ipc/pathGuard';
+import {
+  clearSenderProjectBootstrapGrants,
+  grantSenderProjectBootstrapDir,
+  hasSenderProjectBootstrapGrant,
+} from '../main/ipc/showcaseExecutionPolicy';
 
 function withMockedPlatform<T>(platform: NodeJS.Platform, fn: () => T): T {
   const originalDescriptor = Object.getOwnPropertyDescriptor(process, 'platform');
@@ -297,6 +303,34 @@ describe('macOS Finder / AppleDouble Junk Filtering & APFS Path Sweep (mocked da
     expect(shouldReactToSettingMdFilename('settings/.DS_Store')).toBe(false);
     expect(shouldReactToSettingMdFilename('__MACOSX/settings/world.md')).toBe(false);
     expect(shouldReactToSettingMdFilename(null)).toBe(true);
+  });
+
+  it.each([false, true])('scopes parent grants by volume (case-insensitive: %s)', (insensitive) => {
+    withMockedPlatform('darwin', () => {
+      // Seed the real volume probe with simulated inode identity. Keep the two
+      // leaf names virtual so host realpath cannot merge them before comparison.
+      const stat = fs.lstatSync(tmpDir);
+      const upper = path.join(tmpDir, 'Books');
+      const lower = path.join(tmpDir, 'books');
+      isCaseInsensitiveVolumeSync(upper, {
+        lstatSync: (p) => ({
+          dev: stat.dev,
+          ino: p === upper || insensitive ? 1 : 2,
+          isDirectory: () => true,
+          isSymbolicLink: () => false,
+        }),
+      });
+      try {
+        grantSenderProjectBootstrapDir(10, upper);
+        grantSenderProjectBootstrapDir(20, lower);
+        expect(hasSenderProjectBootstrapGrant(10, upper)).toBe(true);
+        expect(hasSenderProjectBootstrapGrant(20, lower)).toBe(true);
+        expect(hasSenderProjectBootstrapGrant(10, lower)).toBe(insensitive);
+        expect(hasSenderProjectBootstrapGrant(20, upper)).toBe(insensitive);
+      } finally {
+        clearSenderProjectBootstrapGrants();
+      }
+    });
   });
 
   it('hardenedWindow respects APFS case-sensitivity semantics on mocked darwin', () => {

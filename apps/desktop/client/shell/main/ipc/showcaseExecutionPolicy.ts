@@ -22,6 +22,7 @@ import {
 } from '@closure/shared-contracts';
 import { isDbOpen } from '../db/index';
 import * as projectRepositoryMod from '../db/projectRepository';
+import { normalizeScopePathForCompare } from '../platform/macosPath';
 import { readCachedRawProjectYamlWithSha } from '../sync/projectDocumentCache';
 import * as pathGuardMod from './pathGuard';
 import {
@@ -361,6 +362,9 @@ function pruneExpiredBootstrapGrants(grants: Map<string, number>, now: number): 
   }
 }
 
+const bootstrapGrantKey = (dir: string) =>
+  normalizeScopePathForCompare(canonicalizeExistingRealpath(dir));
+
 export function grantSenderProjectBootstrapDir(
   eventOrSenderId: SenderEventOrId,
   projectDir: string,
@@ -379,7 +383,7 @@ export function grantSenderProjectBootstrapDir(
     senderProjectBootstrapGrants.set(sid, grants);
   }
   pruneExpiredBootstrapGrants(grants, now);
-  const key = normalizePathForShowcaseCompare(projectDir);
+  const key = bootstrapGrantKey(projectDir);
   grants.delete(key);
   while (grants.size >= MAX_SENDER_PROJECT_BOOTSTRAP_GRANTS) {
     const oldest = grants.keys().next().value;
@@ -416,12 +420,8 @@ export function hasSenderProjectBootstrapGrant(
   const grants = senderProjectBootstrapGrants.get(sid);
   if (!grants) return false;
   pruneExpiredBootstrapGrants(grants, now);
-  if (grants.size === 0) {
-    senderProjectBootstrapGrants.delete(sid);
-    return false;
-  }
-  const exp = grants.get(normalizePathForShowcaseCompare(projectDir));
-  return exp !== undefined && exp > now;
+  if (grants.size === 0) senderProjectBootstrapGrants.delete(sid);
+  return grants.has(bootstrapGrantKey(projectDir));
 }
 
 export function clearSenderProjectBootstrapGrants(eventOrSenderId?: SenderEventOrId): void {
