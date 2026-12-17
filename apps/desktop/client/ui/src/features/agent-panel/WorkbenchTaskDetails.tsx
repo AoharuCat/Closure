@@ -1,5 +1,5 @@
 import { useMemo } from 'react';
-import type { WorkbenchTaskView } from '@closure/shared-contracts';
+import type { ChainModelFallback, WorkbenchTaskView } from '@closure/shared-contracts';
 import { Collapsible } from '../../shared/components/Collapsible';
 import { Button } from '../../shared/components/fluent';
 import {
@@ -8,6 +8,9 @@ import {
 } from '../../shared/components/enhanced';
 import { useEnhancedGenerationRuntime } from '../../shared/hooks/useEnhancedGenerationRuntime';
 import { useI18n } from '../../shared/i18n/useI18n';
+import { useAppStore } from '../../shared/store/appStore';
+import { modelRouteLabel } from '../../shared/model/modelDisplay';
+import { attributeModelFallbacks, ModelFallbackRow } from './modelFallbackView';
 import { toolLabel } from './toolMeta';
 
 /** Facts are kept separate: inherited constraints, requests, outcomes and unknown usage. */
@@ -16,15 +19,18 @@ export function WorkbenchTaskDetails({
   view,
   loading,
   failed,
+  modelFallbacks,
   onRefresh,
 }: {
   locale: string;
   view?: WorkbenchTaskView;
   loading: boolean;
   failed: boolean;
+  modelFallbacks?: readonly ChainModelFallback[];
   onRefresh: () => void;
 }) {
   const { t } = useI18n(locale);
+  const modelConfig = useAppStore((s) => s.modelConfig);
   const enhancedOperationScope = useMemo(
     () => (view?.operation ? { kind: 'operation' as const, operation: view.operation } : null),
     [view?.operation?.projectPath, view?.operation?.sessionId, view?.operation?.originalRequestId],
@@ -66,6 +72,11 @@ export function WorkbenchTaskDetails({
       ? 'history'
       : 'unknown';
   const usage = view.usage.status === 'available' ? view.usage.value : undefined;
+  const attempts = usage?.attempts ?? [];
+  const { matches: matchedFallbacks, loose: looseFallbacks } = attributeModelFallbacks(
+    attempts,
+    modelFallbacks,
+  );
   const boundary = view.boundary.status === 'available' ? view.boundary.value : undefined;
   const authorities = (items: NonNullable<typeof boundary>['authorities'], source = false) =>
     items.map((item, index) => (
@@ -222,29 +233,55 @@ export function WorkbenchTaskDetails({
               {usage.hasViolation && <p>{t('workbench.child.budgetViolation')}</p>}
               <p className="agent-settings-note">{t('workbench.child.usageScope')}</p>
               <p>{t('workbench.child.costUnknown')}</p>
-              {usage.attempts.map((attempt) => (
-                <div key={attempt.attemptId}>
-                  <p>{t('workbench.child.route', { model: attempt.modelRef.modelId })}</p>
-                  {attempt.physicalTarget ? (
+              {attempts.map((attempt, index) => {
+                const matchedFallback = matchedFallbacks[index];
+                return (
+                  <div key={attempt.attemptId}>
                     <p>
-                      {t('workbench.child.physicalRoute', {
-                        model: attempt.physicalTarget.modelRef.modelId,
-                        index: attempt.physicalTarget.fallbackIndex,
+                      {t('workbench.child.route', {
+                        model: modelRouteLabel(modelConfig, attempt.modelRef),
                       })}
                     </p>
-                  ) : (
-                    <p>{t('workbench.child.physicalUnknown')}</p>
-                  )}
-                  <p>
-                    {t('workbench.child.knownAttemptTokens', {
-                      count:
-                        attempt.tokens === undefined
-                          ? t('workbench.child.unknown')
-                          : attempt.tokens.toLocaleString(locale),
-                    })}
-                  </p>
+                    {attempt.physicalTarget ? (
+                      <p>
+                        {t('workbench.child.physicalRoute', {
+                          model: modelRouteLabel(modelConfig, attempt.physicalTarget.modelRef),
+                          index: attempt.physicalTarget.fallbackIndex,
+                        })}
+                      </p>
+                    ) : (
+                      <p>{t('workbench.child.physicalUnknown')}</p>
+                    )}
+                    {matchedFallback && (
+                      <ModelFallbackRow
+                        modelConfig={modelConfig}
+                        fallback={matchedFallback}
+                        t={t}
+                      />
+                    )}
+                    <p>
+                      {t('workbench.child.knownAttemptTokens', {
+                        count:
+                          attempt.tokens === undefined
+                            ? t('workbench.child.unknown')
+                            : attempt.tokens.toLocaleString(locale),
+                      })}
+                    </p>
+                  </div>
+                );
+              })}
+              {looseFallbacks.length > 0 && (
+                <div className="workbench-child-fallbacks">
+                  {looseFallbacks.map((fallback, index) => (
+                    <ModelFallbackRow
+                      key={`${fallback.runId}:${fallback.nodeId}:${fallback.attempt}:${index}`}
+                      modelConfig={modelConfig}
+                      fallback={fallback}
+                      t={t}
+                    />
+                  ))}
                 </div>
-              ))}
+              )}
             </>
           ) : (
             <p>{t('workbench.child.unknownUsage')}</p>

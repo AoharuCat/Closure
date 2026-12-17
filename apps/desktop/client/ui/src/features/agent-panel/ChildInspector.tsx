@@ -58,8 +58,8 @@ type Detail = {
   error: string | null;
   cursor?: string;
   conversationId?: string;
+  history?: import('@closure/shared-contracts').ChainModelHistory[];
 };
-
 function flatten(nodes: readonly ChildInspectorNode[]): ChildInspectorNode[] {
   return nodes.flatMap((node) => [node, ...flatten(node.children)]);
 }
@@ -111,7 +111,6 @@ export function ChildInspector({
     setQuery('');
     setOpenItems(new Set());
   }, [scope]);
-
   const scopedTasks = useMemo(
     () =>
       Object.values(tasks).filter(
@@ -135,7 +134,6 @@ export function ChildInspector({
       .filter((message) => !message.streaming)
       .map((message) => [message.id, message.nativeEntryId]),
   ]);
-
   useEffect(() => {
     let disposed = false;
     setSessionRead((current) => ({
@@ -167,7 +165,6 @@ export function ChildInspector({
       disposed = true;
     };
   }, [projectPath, scope, revision, boundary]);
-
   const tree = useMemo(
     () =>
       childInspectorTree(
@@ -214,7 +211,6 @@ export function ChildInspector({
       ),
     [liveMessages, selectedId, selectedParent],
   );
-
   useEffect(() => {
     if (!selectedId) return;
     const epoch = ++detailEpoch.current;
@@ -223,6 +219,7 @@ export function ChildInspector({
     setDetail({ key: detailKey, saved: [], native: [], loading: true, error: null });
     void (async () => {
       let saved: ReadonlyChildEntry[] = [];
+      let history: import('@closure/shared-contracts').ChainModelHistory[] | undefined;
       try {
         const session = await fetchAgentSession(selectedId, projectPath);
         if (
@@ -233,8 +230,9 @@ export function ChildInspector({
         )
           throw new Error(t('agent.childRecordUnavailable'));
         if (detailEpoch.current !== epoch) return;
+        history = session.chainModelHistory;
         saved = childMessageEntries(session.messages);
-        setDetail({ key: detailKey, saved, native: [], loading: true, error: null });
+        setDetail({ key: detailKey, saved, native: [], loading: true, error: null, history });
         // A JSON presentation must not suppress the original native history and paging.
         const native = await readAgentNativeHistory(selectedId);
         if (detailEpoch.current !== epoch) return;
@@ -248,6 +246,7 @@ export function ChildInspector({
           error: null,
           cursor: native.nextCursor,
           conversationId: native.conversationId,
+          history,
         });
       } catch (cause) {
         if (detailEpoch.current === epoch)
@@ -257,6 +256,7 @@ export function ChildInspector({
             native: [],
             loading: false,
             error: cause instanceof Error ? cause.message : String(cause),
+            history,
           });
       }
     })();
@@ -264,7 +264,6 @@ export function ChildInspector({
       detailEpoch.current += 1;
     };
   }, [selectedId, selectedParent, detailKey, projectPath, revision, t]);
-
   const loadOlder = async () => {
     const cursor = detail.cursor;
     if (!selectedId || olderBusy || detail.key !== detailKey || !cursor || !detail.conversationId)
@@ -455,6 +454,7 @@ export function ChildInspector({
                   view={taskRead.view}
                   loading={taskRead.loading}
                   failed={taskRead.failed}
+                  modelFallbacks={currentDetail?.history?.flatMap((h) => h.modelFallbacks ?? [])}
                   onRefresh={() => setRevision((value) => value + 1)}
                 />
                 {selectedLive.length > 0 && (

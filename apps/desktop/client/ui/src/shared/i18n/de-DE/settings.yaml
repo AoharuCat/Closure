@@ -676,6 +676,8 @@ settings:
   keyStreamingDisabledHint: "Ohne Streaming erscheint das Ergebnis erst vollständig nach Abschluss (nützlich bei Gateways mit fehlerhaftem Streaming)."
   keyVerifySsl: "Zertifikatsprüfung überspringen"
   keyVerifySslHint: "Nur für selbstgehostete Endpunkte mit selbstsignierten Zertifikaten aktivieren; überspringt die TLS-Prüfung."
+  localServiceLabel: "Lokaler Dienst"
+  localServiceHint: "Diese Verbindung wird selbst gehostet oder als vertrauenswürdig eingestuft und gilt als lokal. Nur für HTTP-kompatible Anbieter; Loopback-Adressen zählen bereits als lokal."
   modelDefaultsSection: "Parameter"
   modelImageApi: "Bild-API-Format"
   modelImageApiDefault: "OpenAI-Bilder (Standard)"

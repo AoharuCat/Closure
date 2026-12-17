@@ -77,7 +77,9 @@ import {
   type DiscussionClaimOrigin,
 } from '../workbenchDiscussionPlans';
 import { WorkbenchDraftStore } from '../workbenchDrafts';
+import { resolveWorkbenchDraftAllowAdult as allowAdult } from '../../../ipc/dualTrackShellHelpers';
 import { workbenchDraftRefSchema } from '@closure/shared-contracts';
+import type { WorkbenchDraftRef, WorkbenchDiscussionMaterial } from '@closure/shared-contracts';
 import { createReadContextQuestions } from '../readContextQuestions';
 import { workbenchRecallBasisSchema } from '@closure/shared-contracts';
 import {
@@ -183,6 +185,23 @@ import {
 import type { HostKernel } from './hostKernel';
 import type { HostEnhancedAndChapterSupport } from './hostEnhancedAndChapterSupport';
 import type { HostToolsAndProjection } from './hostToolsAndProjection';
+
+export function readWorkbenchDiscussionMaterials(
+  tx: BetterSqliteTransactionContext,
+  scope: { readonly projectPath: string; readonly workId: string; readonly now: () => number },
+  refs: readonly WorkbenchDraftRef[],
+): readonly WorkbenchDiscussionMaterial[] {
+  const store = new WorkbenchDraftStore(scope.workId, scope.now, scope.projectPath);
+  return refs.map((ref) => {
+    const r = store.read(tx, ref, { allowAdult: allowAdult(scope.projectPath, ref.sessionId) });
+    if (!r || r.workId !== scope.workId || r.sessionId !== ref.sessionId)
+      return sessionRefusal('workbench-discussion-draft-unavailable');
+    if (r.id !== ref.draftId || r.version !== ref.version || r.deleted || r.excluded)
+      return sessionRefusal('workbench-discussion-draft-unavailable');
+    const sha256 = nativeSourceHash({ workId: scope.workId, ref, title: r.title, body: r.body });
+    return { ref: structuredClone(ref), title: r.title, body: r.body, sha256 };
+  });
+}
 
 export function createHostWorkflowSupport(deps: {
   kernel: HostKernel;
@@ -463,26 +482,7 @@ export function createHostWorkflowSupport(deps: {
           }
         }
       }
-      const store = new WorkbenchDraftStore(workId, now);
-      return (refs ?? []).map((ref) => {
-        const draft = store.read(tx, ref);
-        if (
-          !draft ||
-          draft.workId !== workId ||
-          draft.sessionId !== ref.sessionId ||
-          draft.id !== ref.draftId ||
-          draft.version !== ref.version ||
-          draft.deleted ||
-          draft.excluded
-        )
-          return sessionRefusal('workbench-discussion-draft-unavailable');
-        return {
-          ref: structuredClone(ref),
-          title: draft.title,
-          body: draft.body,
-          sha256: nativeSourceHash({ workId, ref, title: draft.title, body: draft.body }),
-        };
-      });
+      return readWorkbenchDiscussionMaterials(tx, { projectPath, workId, now }, refs ?? []);
     },
     continuation: (tx, target) => {
       const host = mutable.state;

@@ -19,6 +19,7 @@ import {
   resolveProjectEffectiveRatingTrack,
 } from '../../../ipc/showcaseExecutionPolicy';
 import { resolveEnhancedSafetyFallbackModelRef } from '../../piDurable/nativeEnhancedSafetyFallback';
+import { isProjectLocalOnly, resolveModelForProject } from '../../modelGateway/localOnlyPolicy';
 import { evaluateRefusalAndEscalation, type RefusalEscalationDecision } from '../compiler';
 import type { TavernBridgeDiagnostics } from '../sandbox';
 import {
@@ -49,7 +50,6 @@ import {
   type TavernCarrierExecutionInput,
 } from './carrierHelpers';
 import { createSafetyRefusalStreamObserver } from './safetyRefusalExtractor';
-
 export {
   TavernRefusalInterceptedError,
   applyTavernPayloadOverlay,
@@ -64,7 +64,6 @@ export {
   type TavernSecondaryFallbackContext,
   type TavernStreamReplacedNotice,
 } from './carrierHelpers';
-
 /** Single main-process orchestrator for `tavern-compat` (RFC v1.4 §2, §4.3, §5.4, §6). */
 export async function executeWithTavernCompatIfArmed(
   input: TavernCarrierExecutionInput,
@@ -122,6 +121,7 @@ export async function executeWithTavernCompatIfArmed(
   const protocolMode = isHttpFull ? 'http_full' : 'l1_only';
   const readConfigSafe = () =>
     safeTry(() => (deps.readModelConfig ?? readModelConfigFromDisk)()) ?? undefined;
+  const localOnly = isProjectLocalOnly(projectPath);
   const secondaryFallbackPolicy: TavernEscalationFallback =
     input.tavernEscalationFallback ??
     (readConfigSafe()?.enhancedGeneration
@@ -311,11 +311,19 @@ export async function executeWithTavernCompatIfArmed(
         { keyId: input.resolved.keyId, modelId: input.resolved.modelId },
         readConfigSafe(),
         trackDecision.track,
+        { localOnly },
       );
       if (fbRef) {
-        const fbResolved = (
-          deps.resolveModelByRef ?? (await import('../../../ipc/modelGatewayIpc')).resolveModel
-        )(fbRef);
+        const resolveFb =
+          deps.resolveModelByRef ?? (await import('../../../ipc/modelGatewayIpc')).resolveModel;
+        const fbResolved = localOnly
+          ? resolveModelForProject(fbRef, {
+              projectPath,
+              config: readConfigSafe(),
+              slot: 'safety-fallback',
+              resolve: resolveFb,
+            })
+          : resolveFb(fbRef);
         let fbMsg: AssistantMessage | undefined;
         const raw = await input.runDirect(
           { ...input.request, model: fbResolved.modelId },

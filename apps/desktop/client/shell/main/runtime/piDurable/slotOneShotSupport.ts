@@ -37,6 +37,7 @@ export interface UnifiedSlotOneShotParams {
   readonly safetyRefusalFallback?: boolean;
   readonly runPlan?: { readonly planId: string };
   readonly onDelta?: (text: string) => void;
+  readonly onFallback?: (event: SC.ModelFallbackSwitchEvent) => void;
   readonly abortSignal?: AbortSignal;
 }
 

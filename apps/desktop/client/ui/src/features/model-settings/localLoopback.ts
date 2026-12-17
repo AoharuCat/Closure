@@ -1,4 +1,4 @@
-import type { LocalRuntimeProbeItem } from '@closure/shared-contracts';
+import { isLoopbackEndpoint, type LocalRuntimeProbeItem } from '@closure/shared-contracts';
 
 const OPENAI_COMPAT_LOCAL_KINDS = new Set<LocalRuntimeProbeItem['kind']>([
   'ollama',
@@ -16,18 +16,7 @@ const OPENAI_COMPAT_LOCAL_KINDS = new Set<LocalRuntimeProbeItem['kind']>([
  * wildcard binds (`0.0.0.0`), non-HTTP schemes, and invalid URLs always return false.
  */
 export function isLocalLoopbackBaseUrl(rawUrl: string | null | undefined): boolean {
-  if (typeof rawUrl !== 'string') return false;
-  const trimmed = rawUrl.trim();
-  if (!trimmed) return false;
-  let parsed: URL;
-  try {
-    parsed = new URL(trimmed);
-  } catch {
-    return false;
-  }
-  if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return false;
-  const host = parsed.hostname.toLowerCase();
-  return host === 'localhost' || host === '127.0.0.1' || host === '::1' || host === '[::1]';
+  return isLoopbackEndpoint(rawUrl);
 }
 
 /**

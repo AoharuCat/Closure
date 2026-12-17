@@ -44,7 +44,6 @@ export type KeyDraftModelPricing = {
   currency?: string;
   components?: NonNullable<DiscoveredModel['pricing']>['components'];
 };
-
 export type KeyDraftModel = {
   id: string;
   alias: string;
@@ -65,7 +64,6 @@ export type KeyDraftHeader = { name: string; value: string };
  * 保存时不落键，旧配置不被批量改写）；'pi-default' / 'closure' = 显式选择。
  */
 export type KeyDraftClientIdentity = ClientIdentitySetting | '';
-
 export type KeyDraft = {
   id: string | null;
   name: string;
@@ -87,9 +85,9 @@ export type KeyDraft = {
   timeoutSeconds: string;
   streamingDisabled: boolean;
   verifySsl: boolean;
+  localService?: boolean;
   models: KeyDraftModel[];
 };
-
 export function emptyModelDefaults(): KeyDraftModelDefaults {
   return {
     temperature: '',
@@ -100,11 +98,9 @@ export function emptyModelDefaults(): KeyDraftModelDefaults {
     maxOutputTokens: '',
   };
 }
-
 export function emptyModelPricing(): KeyDraftModelPricing {
   return { inputPerMillion: '', outputPerMillion: '', cachedInputPerMillion: '' };
 }
-
 export function emptyKeyDraft(): KeyDraft {
   return {
     id: null,
@@ -120,6 +116,7 @@ export function emptyKeyDraft(): KeyDraft {
     timeoutSeconds: '',
     streamingDisabled: false,
     verifySsl: false,
+    localService: false,
     models: [],
   };
 }
@@ -133,13 +130,10 @@ const DEFAULT_FIELDS = [
   'contextWindow',
   'maxOutputTokens',
 ] as const;
-
 const PRICING_FIELDS = ['inputPerMillion', 'outputPerMillion', 'cachedInputPerMillion'] as const;
-
 function numToStr(value: number | undefined): string {
   return value === undefined ? '' : String(value);
 }
-
 function defaultsToDraft(defaults: DiscoveredModel['defaults']): KeyDraftModelDefaults {
   return {
     temperature: numToStr(defaults?.temperature),
@@ -153,7 +147,6 @@ function defaultsToDraft(defaults: DiscoveredModel['defaults']): KeyDraftModelDe
       : { vision: defaults.vision ? ('true' as const) : ('false' as const) }),
   };
 }
-
 function pricingToDraft(pricing: DiscoveredModel['pricing']): KeyDraftModelPricing {
   return {
     inputPerMillion: numToStr(pricing?.inputPerMillion),
@@ -170,7 +163,6 @@ function pricingToDraft(pricing: DiscoveredModel['pricing']): KeyDraftModelPrici
 function extraBodyToDraft(extraBody: DiscoveredModel['extraBody']): string {
   return extraBody && Object.keys(extraBody).length > 0 ? JSON.stringify(extraBody, null, 2) : '';
 }
-
 export function keyToDraft(key: ApiKeyEntry): KeyDraft {
   return {
     id: key.id,
@@ -193,6 +185,7 @@ export function keyToDraft(key: ApiKeyEntry): KeyDraft {
     timeoutSeconds: numToStr(key.timeoutSeconds),
     streamingDisabled: key.streamingDisabled === true,
     verifySsl: key.verifySsl === true,
+    localService: key.localService === true,
     models: key.models.map((m) => ({
       id: m.id,
       alias: m.alias,
@@ -212,7 +205,6 @@ export function keyToDraft(key: ApiKeyEntry): KeyDraft {
  * 字面量形态；非法输入由 findKeyDraftIssue 前置拦截，此处防御性丢弃防 silent bad payload）。
  */
 const DECIMAL_FORM = /^[+-]?(?:\d+(?:\.\d+)?|\.\d+)$/;
-
 function draftNum(value: string): number | undefined {
   const trimmed = value.trim();
   if (!trimmed || !DECIMAL_FORM.test(trimmed)) return undefined;
@@ -251,7 +243,6 @@ function draftDefaultsToSchema(
     collected.vision = defaults.vision === 'true';
   return Object.keys(collected).length > 0 ? collected : undefined;
 }
-
 function draftPricingToSchema(pricing: KeyDraftModelPricing): DiscoveredModel['pricing'] {
   const collected: NonNullable<DiscoveredModel['pricing']> = {};
   for (const field of PRICING_FIELDS) {
@@ -287,6 +278,12 @@ export function canReuseDecisionSecret(draft: KeyDraft, saved: ApiKeyEntry | und
 /** Pure transition shared by the hook and logic tests; it never relabels an old provider roster. */
 export function updateDecisionDraft(previous: KeyDraft, values: Partial<KeyDraft>): KeyDraft {
   const next = { ...previous, ...values };
+  if (
+    values.protocol !== undefined &&
+    values.protocol !== 'openai-compatible' &&
+    values.protocol !== 'anthropic-compatible'
+  )
+    next.localService = false;
   if (
     values.protocol !== undefined &&
     values.protocol !== 'openai-compatible' &&
@@ -339,7 +336,6 @@ export function draftCustomHeadersRecord(draft: KeyDraft): Record<string, string
   }
   return Object.keys(record).length > 0 ? record : undefined;
 }
-
 export function draftToKey(draft: KeyDraft, fallbackId: string): ApiKeyEntry {
   const isCli = isCliProtocol(draft.protocol);
   const base = {
@@ -391,6 +387,7 @@ export function draftToKey(draft: KeyDraft, fallbackId: string): ApiKeyEntry {
         ? { timeoutSeconds: draftNum(draft.timeoutSeconds) }
         : {}),
       ...(draft.verifySsl ? { verifySsl: true } : {}),
+      ...(draft.localService ? { localService: true } : {}),
     };
   }
   // CLI 形态：路径留空 = 自动选择当前安装；只有作者明确填写才持久化覆盖路径。baseUrl 不进载荷
@@ -438,6 +435,7 @@ export function draftToKey(draft: KeyDraft, fallbackId: string): ApiKeyEntry {
     ...(timeoutSeconds !== undefined ? { timeoutSeconds } : {}),
     ...(draft.streamingDisabled ? { streamingDisabled: true } : {}),
     ...(draft.verifySsl ? { verifySsl: true } : {}),
+    ...(draft.localService ? { localService: true } : {}),
   };
 }
 
@@ -509,7 +507,8 @@ export function isKeyDirty(draft: KeyDraft, key: ApiKeyEntry | undefined): boole
         // 三件套时 dirty 必须为 true，否则无警告丢弃（切键/关页即静默蒸发）。
         draft.timeoutSeconds.trim() ||
         draft.streamingDisabled ||
-        draft.verifySsl,
+        draft.verifySsl ||
+        draft.localService,
     );
   }
   if (JSON.stringify(draft.google) !== JSON.stringify(key.google)) return true;
@@ -526,6 +525,7 @@ export function isKeyDirty(draft: KeyDraft, key: ApiKeyEntry | undefined): boole
   if (draft.timeoutSeconds !== numToStr(key.timeoutSeconds)) return true;
   if (draft.streamingDisabled !== (key.streamingDisabled === true)) return true;
   if (draft.verifySsl !== (key.verifySsl === true)) return true;
+  if ((draft.localService === true) !== (key.localService === true)) return true;
   // D3：clientIdentity 按协议形态比（CLI 与 ChatGPT 官方登录无 HTTP UA 槽；'' = 旧配置未设置态）。
   if (
     !isCliProtocol(draft.protocol) &&

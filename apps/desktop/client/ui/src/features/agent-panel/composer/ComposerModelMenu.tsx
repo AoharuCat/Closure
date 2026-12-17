@@ -7,6 +7,7 @@ import type {
   TaskPresetSummary,
   UnifiedLevel,
 } from '@closure/shared-contracts';
+import { isLocalModelRef } from '@closure/shared-contracts';
 import {
   Button,
   Menu,
@@ -33,6 +34,8 @@ import { useToastStore } from '../../../shared/store/toastStore';
 import { useAgyBridgeStore } from '../../../shared/store/agyBridgeStore';
 import type { AgentMessage } from '../../../shared/api/agent';
 import { AgentFluentIcon } from '../fluentAgentIcons';
+import { ComposerPresetSection } from './ComposerPresetSection';
+import { isLocalOnlyBlocked, keepLocalFallbacks, orderDialogueOptions } from './localOnly';
 
 export interface ComposerModelMenuProps {
   modelConfig: ModelConfig;
@@ -42,6 +45,8 @@ export interface ComposerModelMenuProps {
   onLoadModelConfig: () => Promise<unknown> | void;
   onOpenSettingsPresets: () => void;
   onNewConversation: () => void;
+  projectLocalOnly?: boolean;
+  onSetProjectLocalOnly?: (next: boolean) => void;
   t: (key: string, params?: Record<string, string | number>) => string;
 }
 
@@ -59,12 +64,16 @@ function resolveKeyProtocol(
   return config.keys.find((k) => k.id === ref.keyId)?.protocol;
 }
 
-function resolveFallbackDialogueRef(config: ModelConfig): ModelRef | undefined {
+function resolveFallbackDialogueRef(
+  config: ModelConfig,
+  projectLocalOnly: boolean,
+): ModelRef | undefined {
   if (config.taskModels?.dialogue) {
     return { keyId: config.taskModels.dialogue.keyId, modelId: config.taskModels.dialogue.modelId };
   }
   for (const key of config.keys) {
     if (key.decision || key.protocol === 'codex-cli') continue;
+    if (projectLocalOnly && !isLocalModelRef(config, { keyId: key.id, modelId: '' })) continue;
     const first = key.models.find((m) => m.enabled && m.capability === 'text');
     if (first) return { keyId: key.id, modelId: first.id };
   }
@@ -79,6 +88,8 @@ export const ComposerModelMenu = memo(function ComposerModelMenu({
   onLoadModelConfig,
   onOpenSettingsPresets,
   onNewConversation,
+  projectLocalOnly = false,
+  onSetProjectLocalOnly,
   t,
 }: ComposerModelMenuProps) {
   const [open, setOpen] = useState(false);
@@ -108,7 +119,11 @@ export const ComposerModelMenu = memo(function ComposerModelMenu({
   }, [open]);
 
   const dialogueSlot = modelConfig.taskModels?.dialogue;
-  const effectiveRef = useMemo(() => resolveFallbackDialogueRef(modelConfig), [modelConfig]);
+  const effectiveRef = useMemo(
+    () => resolveFallbackDialogueRef(modelConfig, projectLocalOnly),
+    [modelConfig, projectLocalOnly],
+  );
+  const localOnlyBlocked = isLocalOnlyBlocked(modelConfig, effectiveRef, projectLocalOnly);
   const activeKeyProtocol = useMemo(
     () => resolveKeyProtocol(modelConfig, effectiveRef),
     [modelConfig, effectiveRef],
@@ -124,6 +139,10 @@ export const ComposerModelMenu = memo(function ComposerModelMenu({
     }
     return base;
   }, [modelConfig, t, bridgeAuthorized, dialogueSlot]);
+  const dialogueOptions = useMemo(
+    () => orderDialogueOptions(modelOptions, modelConfig, projectLocalOnly),
+    [modelOptions, modelConfig, projectLocalOnly],
+  );
 
   const thinkingSlotTarget: SlotAssignment | undefined =
     dialogueSlot ??
@@ -186,6 +205,10 @@ export const ComposerModelMenu = memo(function ComposerModelMenu({
   const handleSelectModel = useCallback(
     (value: string) => {
       if (disabled) return;
+      if (projectLocalOnly) {
+        const requested = parseRefValue(value);
+        if (!requested || !isLocalModelRef(modelConfig, requested)) return;
+      }
       if (!value) {
         const nextTaskModels = removeTaskSlot(modelConfig.taskModels ?? {}, 'dialogue');
         setNeedsNewSessionNotice(false);
@@ -212,7 +235,7 @@ export const ComposerModelMenu = memo(function ComposerModelMenu({
         modelId: parsed.modelId,
         // Always preserve existing fallback chain when switching primary dialogue model,
         // but never carry over the previous model's contextWindowTokens override.
-        ...(prev?.fallbacks && prev.fallbacks.length > 0 ? { fallbacks: prev.fallbacks } : {}),
+        ...keepLocalFallbacks(prev?.fallbacks, modelConfig, projectLocalOnly),
         ...(preserveThinking ? { thinking: prev.thinking } : {}),
       };
 
@@ -225,17 +248,17 @@ export const ComposerModelMenu = memo(function ComposerModelMenu({
         },
       });
     },
-    [checkCompatibilityAndWarn, disabled, modelConfig, onSetModelConfig],
+    [checkCompatibilityAndWarn, disabled, modelConfig, onSetModelConfig, projectLocalOnly],
   );
 
   const handleSelectThinking = useCallback(
     (level: 'auto' | UnifiedLevel) => {
-      if (disabled || !effectiveRef) return;
+      if (disabled || !effectiveRef || localOnlyBlocked) return;
       const prev = modelConfig.taskModels?.dialogue;
       const nextSlot: SlotAssignment = {
         keyId: prev?.keyId ?? effectiveRef.keyId,
         modelId: prev?.modelId ?? effectiveRef.modelId,
-        ...(prev?.fallbacks && prev.fallbacks.length > 0 ? { fallbacks: prev.fallbacks } : {}),
+        ...keepLocalFallbacks(prev?.fallbacks, modelConfig, projectLocalOnly),
         ...(prev?.contextWindowTokens !== undefined
           ? { contextWindowTokens: prev.contextWindowTokens }
           : {}),
@@ -249,12 +272,13 @@ export const ComposerModelMenu = memo(function ComposerModelMenu({
         },
       });
     },
-    [disabled, effectiveRef, modelConfig, onSetModelConfig],
+    [disabled, effectiveRef, localOnlyBlocked, modelConfig, onSetModelConfig, projectLocalOnly],
   );
 
   const handleApplyPreset = useCallback(
     async (presetName: string) => {
       if (disabled || applyingPreset) return;
+      if (projectLocalOnly && presets.find((p) => p.name === presetName)?.local !== true) return;
       setApplyingPreset(presetName);
       try {
         const res = await applyTaskPreset(presetName);
@@ -271,7 +295,7 @@ export const ComposerModelMenu = memo(function ComposerModelMenu({
         setApplyingPreset(null);
       }
     },
-    [applyingPreset, disabled, onLoadModelConfig, showToast, t],
+    [applyingPreset, disabled, onLoadModelConfig, presets, projectLocalOnly, showToast, t],
   );
 
   const primaryLabel = effectiveRef
@@ -365,6 +389,8 @@ export const ComposerModelMenu = memo(function ComposerModelMenu({
             <MenuList className="composer-model-list">
               <MenuItem
                 className={`composer-model-item${selectedValue === '' ? ' is-selected' : ''}`}
+                disabled={projectLocalOnly}
+                title={projectLocalOnly ? t('agent.composerLocalAutoDisabled') : undefined}
                 icon={
                   selectedValue === '' ? (
                     <AgentFluentIcon name="check" />
@@ -376,12 +402,14 @@ export const ComposerModelMenu = memo(function ComposerModelMenu({
               >
                 {t('agent.modelAuto')}
               </MenuItem>
-              {modelOptions.map((opt) => {
+              {dialogueOptions.map(({ option: opt, disabled: optionDisabled }) => {
                 const isSelected = selectedValue === opt.value;
                 return (
                   <MenuItem
                     key={opt.value}
                     className={`composer-model-item${isSelected ? ' is-selected' : ''}`}
+                    disabled={optionDisabled}
+                    title={optionDisabled ? t('agent.composerPresetNotLocal') : undefined}
                     icon={
                       isSelected ? (
                         <AgentFluentIcon name="check" />
@@ -392,6 +420,7 @@ export const ComposerModelMenu = memo(function ComposerModelMenu({
                     onClick={() => handleSelectModel(opt.value)}
                   >
                     {opt.label}
+                    {optionDisabled ? ` · ${t('agent.composerPresetNotLocal')}` : ''}
                   </MenuItem>
                 );
               })}
@@ -418,7 +447,7 @@ export const ComposerModelMenu = memo(function ComposerModelMenu({
                         appearance="subtle"
                         checked={active}
                         className={`composer-thinking-pill${active ? ' is-active' : ''}`}
-                        disabled={disabled}
+                        disabled={disabled || localOnlyBlocked}
                         onClick={(e) => {
                           e.stopPropagation();
                           handleSelectThinking(lvl);
@@ -435,55 +464,21 @@ export const ComposerModelMenu = memo(function ComposerModelMenu({
 
           <MenuDivider />
 
-          {/* Lower Section: 10-slot backend task presets */}
-          <div className="composer-model-section">
-            <div className="composer-model-section-title">{t('agent.composerPresetsSection')}</div>
-            {presetsLoading ? (
-              <div className="composer-model-empty">{t('agent.composerPresetsLoading')}</div>
-            ) : presets.length === 0 ? (
-              <div className="composer-model-empty">{t('agent.composerNoPresets')}</div>
-            ) : (
-              <MenuList className="composer-preset-list">
-                {presets.map((preset) => {
-                  const isActive = activePreset === preset.name;
-                  return (
-                    <MenuItem
-                      key={preset.name}
-                      className={`composer-model-item${isActive ? ' is-selected' : ''}`}
-                      disabled={disabled || applyingPreset !== null}
-                      icon={
-                        isActive ? (
-                          <AgentFluentIcon name="check" />
-                        ) : (
-                          <span className="composer-menu-check-spacer" />
-                        )
-                      }
-                      onClick={() => {
-                        void handleApplyPreset(preset.name);
-                      }}
-                    >
-                      {preset.name}
-                    </MenuItem>
-                  );
-                })}
-              </MenuList>
-            )}
-            <div className="composer-model-popover-footer">
-              <Button
-                type="button"
-                appearance="subtle"
-                size="small"
-                className="composer-model-manage-btn"
-                icon={<AgentFluentIcon name="settings" />}
-                onClick={() => {
-                  setOpen(false);
-                  onOpenSettingsPresets();
-                }}
-              >
-                {t('agent.composerManagePresets')}
-              </Button>
-            </div>
-          </div>
+          <ComposerPresetSection
+            t={t}
+            presets={presets}
+            presetsLoading={presetsLoading}
+            activePreset={activePreset}
+            disabled={disabled}
+            applyingPreset={applyingPreset}
+            projectLocalOnly={projectLocalOnly}
+            onSetProjectLocalOnly={onSetProjectLocalOnly}
+            onApplyPreset={(name) => void handleApplyPreset(name)}
+            onManagePresets={() => {
+              setOpen(false);
+              onOpenSettingsPresets();
+            }}
+          />
         </div>
       </MenuPopover>
     </Menu>

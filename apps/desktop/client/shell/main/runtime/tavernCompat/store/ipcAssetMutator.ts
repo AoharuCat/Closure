@@ -449,7 +449,12 @@ export async function executeTavernMutateAsset(
           maxAttempts: req.maxAttempts,
           previousJudgeIssues: req.previousJudgeIssues,
           decisionRunner,
-          novelizeText: runtimeDeps?.novelizeText,
+          novelizeText: runtimeDeps?.novelizeText
+            ? (input) =>
+                runtimeDeps.novelizeText!(
+                  Object.assign({}, input, { projectPath: req.projectPath }),
+                )
+            : undefined,
         });
         return { ok: true, novelizePreview };
       } catch (err) {

@@ -46,12 +46,12 @@ import { captureNativeSourceUpdateAction } from './sourceUpdateActions';
 import { DEFAULT_NATIVE_DIALOGUE_ACTOR } from './nativeSessionPresentationWitness';
 import { resolveProjectWorkIdentity, sourceLifecycleReadPort } from '../../fs/sourceObserver';
 import { getDialogueHostLifecycleControl } from './dialogueHost/hostKernel';
-
 const DEEP_INQUIRY_TOOL_SET = new Set<string>(DEEP_INQUIRY_TOOL_IDS);
 import { existsSync } from 'node:fs';
 import { readModelConfigFromDisk } from '../../ipc/configIpc';
 import { isEnhancedGenerationCapturedOrArmed } from './nativeEnhancedCapture';
 import { resolveModel } from '../../ipc/modelGatewayIpc';
+import { isGeminiDeveloperNativeModel } from '@closure/desktop-agent';
 import { getCliProviderAdapter, qualifyCliExecution } from '../cliBridge/providerRegistry';
 import { readFile } from 'node:fs/promises';
 import { createHash, randomUUID } from 'node:crypto';
@@ -121,7 +121,6 @@ import type { SdkNwmNativeIndexInput, SdkNwmNativeIndexAction } from './sdkNwmIn
 import type { SdkNwmNativeQueryInput } from './sdkNwmNative';
 import type { SdkNwmOperationAuthority } from '../../graphRag/runtime';
 import { closeAllDeepInquiryStores, closeDeepInquiryStore } from '../deepInquiry/sqliteStore';
-
 /** Sanitize LCM `projectKbSearch` hits: strip `setting_card` author secrets and (on non-adult tracks) `adultOnly` fields/cards. */
 export function sanitizeLcmKbSearchHits(
   hits: ReadonlyArray<{ entryId: string; sourceKind?: string; bodyText: string; score: number }>,
@@ -1975,7 +1974,8 @@ export const nativeDialoguePorts: NativeDialoguePorts &
     return (
       resolved.protocol === 'openai-compatible' ||
       resolved.protocol === 'anthropic-compatible' ||
-      resolved.protocol === 'openai-chatgpt'
+      resolved.protocol === 'openai-chatgpt' ||
+      isGeminiDeveloperNativeModel(resolved)
     );
   },
   async supportsExternalModel(ref) {

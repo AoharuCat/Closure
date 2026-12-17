@@ -535,6 +535,7 @@ function SettingsDialogContent({ onClose, open }: Props) {
       <DialogSurface
         className="settings-dialog closure-settings-dialog"
         aria-labelledby={titleId}
+        backdrop={{ onMouseDown: (event) => leaveGuard.current && event.preventDefault() }}
         {...motion.surface}
       >
         <div className="settings-dialog-header">
@@ -549,7 +550,6 @@ function SettingsDialogContent({ onClose, open }: Props) {
             aria-label={t('settings.close')}
           />
         </div>
-
         <div className="settings-dialog-body settings-dialog-body-with-nav">
           <nav className="settings-dialog-nav" aria-label={t('nav.settings')}>
             <div className="settings-dialog-nav-search">

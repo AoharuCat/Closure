@@ -304,6 +304,8 @@ workbench:
     reportedModel: "По отчёту провайдера · {model}"
     recordedModel: "Записанные провайдер/модель · {model}"
     fallback: "Резерв от {model} · {reason}"
+    fallbackFromTo: "Резерв модели: {from} → {to}"
+    fallbackAttempt: "попытка {attempt}"
   chapterResult:
     saved: "Рукопись сохранена"
     draft: "Рукопись не записана"

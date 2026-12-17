@@ -2,6 +2,7 @@ import type { ModelConfig, ModelRef } from '@closure/shared-contracts';
 import type { ImageOperationPreparation, ImageOperationTarget } from '@closure/shared-contracts';
 import { readModelConfigFromDisk } from '../ipc/configIpc';
 import { resolveModel } from '../ipc/modelGatewayIpc';
+import { assertRefLocalForProject } from '../runtime/modelGateway/localOnlyPolicy';
 import { nativeSourceHash } from '../runtime/piDurable/nativeOperationTool';
 import type { ImageHttpTarget } from './imageOperation';
 import { StudioError } from './store';
@@ -9,13 +10,14 @@ import { MODEL_CAPS } from '@closure/novelai-core/params';
 import { INPAINT_MODELS } from '@closure/novelai-core/inpaint';
 import { generationModel } from './novelAiUpstream/generation.js';
 
-function captureTarget(ref: ModelRef, config: ModelConfig) {
+function captureTarget(ref: ModelRef, config: ModelConfig, projectPath?: string) {
   if (!ref.keyId || ref.keyId === 'default' || !ref.modelId || ref.modelId === 'default') {
     throw new StudioError(
       'invalid_input',
       'image operation requires an explicit selected connection and model',
     );
   }
+  assertRefLocalForProject(projectPath, config, ref, 'image');
   const model = structuredClone(resolveModel(ref, config));
   if (
     !['openai-compatible', 'codex-cli'].includes(model.protocol) ||
@@ -80,8 +82,9 @@ function describeTarget(
 /** One disk snapshot supplies both the public descriptor and private execution target. */
 export function prepareImageOperationTarget(
   ref: ModelRef,
+  projectPath?: string,
 ): Omit<ImageOperationPreparation, 'source'> {
-  const captured = captureTarget(ref, readModelConfigFromDisk());
+  const captured = captureTarget(ref, readModelConfigFromDisk(), projectPath);
   return describeTarget(captured);
 }
 
@@ -107,16 +110,19 @@ export function readImageOperationGuideTargets(): import('@closure/shared-contra
 }
 
 /** Renderer identity is a proposal: resolve it again from actual current main config. */
-export function resolveImageOperationTarget(requested: ImageOperationTarget): ImageHttpTarget {
+export function resolveImageOperationTarget(
+  requested: ImageOperationTarget,
+  projectPath?: string,
+): ImageHttpTarget {
   const ref = { keyId: requested.connectionId, modelId: requested.modelId };
-  const captured = captureTarget(ref, readModelConfigFromDisk());
+  const captured = captureTarget(ref, readModelConfigFromDisk(), projectPath);
   if (nativeSourceHash(captured.target) !== nativeSourceHash(requested)) {
     throw new StudioError('conflict', 'image operation target configuration changed');
   }
   return {
     ...captured,
     assertCurrent() {
-      const current = captureTarget(ref, readModelConfigFromDisk());
+      const current = captureTarget(ref, readModelConfigFromDisk(), projectPath);
       if (nativeSourceHash(current.target) !== nativeSourceHash(captured.target)) {
         throw new StudioError('conflict', 'image operation target configuration changed');
       }

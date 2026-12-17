@@ -1,11 +1,15 @@
-import { useEffect, useId, useState } from 'react';
+import { Fragment, useEffect, useId, useState } from 'react';
 import type {
   ModelConfig,
   TaskPresetMutationResult,
+  TaskPresetLocalViolation,
+  TaskPresetLocalViolationReason,
   TaskPresetSummary,
 } from '@closure/shared-contracts';
 import {
+  Badge,
   Button,
+  Checkbox,
   FluentIcon,
   Input,
   Menu,
@@ -16,12 +20,14 @@ import {
   Select,
 } from '../../shared/components/fluent';
 import { CollapseMotion } from '../../shared/components/motion';
+import { InlineNotice } from '../../shared/components/feedback';
 import { SettingsCard } from '../../shared/components/settings/SettingsCard';
 import {
   applyTaskPreset,
   deleteTaskPreset,
   listTaskPresets,
   saveTaskPreset,
+  setTaskPresetLocal,
 } from '../../shared/api/taskPresets';
 import { DeleteConfirmDialog } from './DeleteConfirmDialog';
 import type { RolesT } from './rolesModel';
@@ -32,6 +38,15 @@ const PRESET_ERROR_KEYS: Record<string, string> = {
   'not-found': 'settings.presetNotFound',
   'no-slots': 'settings.presetNoSlots',
   'operation-failed': 'settings.presetFailed',
+  'local-invalid': 'modelRoles.presetLocalViolations',
+};
+
+const LOCAL_VIOLATION_REASON_KEYS: Record<TaskPresetLocalViolationReason, string> = {
+  'unknown-key': 'modelRoles.presetLocalReasonUnknownKey',
+  'model-not-found': 'modelRoles.presetLocalReasonModelNotFound',
+  'model-disabled': 'modelRoles.presetLocalReasonModelDisabled',
+  'protocol-not-local': 'modelRoles.presetLocalReasonProtocolNotLocal',
+  'endpoint-not-loopback': 'modelRoles.presetLocalReasonEndpointNotLoopback',
 };
 
 /**
@@ -56,8 +71,10 @@ export function RolesPresetCard({
   const [saveOpen, setSaveOpen] = useState(false);
   const saveBodyId = useId();
   const [nameDraft, setNameDraft] = useState('');
+  const [localDraft, setLocalDraft] = useState(false);
   const [overwriteArmed, setOverwriteArmed] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [violations, setViolations] = useState<TaskPresetLocalViolation[]>([]);
   const [deleteTarget, setDeleteTarget] = useState<TaskPresetSummary | null>(null);
 
   function refreshPresets() {
@@ -72,6 +89,7 @@ export function RolesPresetCard({
   /** 成功后的统一收尾：可选配置重读 + 预设列表刷新 + 清错误/覆盖臂章。 */
   async function afterMutation(reload: boolean) {
     setError(null);
+    setViolations([]);
     setOverwriteArmed(false);
     if (reload) await reloadConfig();
     refreshPresets();
@@ -87,6 +105,7 @@ export function RolesPresetCard({
     if (!result) return;
     if (!result.ok) {
       setError(toError(result));
+      setViolations(result.violations ?? []);
       return;
     }
     await afterMutation(true);
@@ -101,15 +120,28 @@ export function RolesPresetCard({
       setOverwriteArmed(true);
       return;
     }
-    const result = await saveTaskPreset(name);
+    const result = await saveTaskPreset(name, localDraft);
     if (!result) return;
     if (!result.ok) {
       setError(toError(result));
+      setViolations(result.violations ?? []);
       setOverwriteArmed(false);
       return;
     }
     setNameDraft('');
+    setLocalDraft(false);
     setSaveOpen(false);
+    await afterMutation(false);
+  }
+
+  async function onToggleLocal(preset: TaskPresetSummary, next: boolean) {
+    const result = await setTaskPresetLocal(preset.name, next);
+    if (!result) return;
+    if (!result.ok) {
+      setError(toError(result));
+      setViolations(result.violations ?? []);
+      return;
+    }
     await afterMutation(false);
   }
 
@@ -121,6 +153,7 @@ export function RolesPresetCard({
     if (!result) return;
     if (!result.ok) {
       setError(toError(result));
+      setViolations(result.violations ?? []);
       return;
     }
     // 删的是活动档时 shell 已清标记——重读让「当前」回「自定义」。
@@ -130,8 +163,20 @@ export function RolesPresetCard({
   function closeSave() {
     setSaveOpen(false);
     setNameDraft('');
+    setLocalDraft(false);
     setOverwriteArmed(false);
   }
+
+  function presetSuffix(preset: TaskPresetSummary): string {
+    if (preset.local === true) return ` · ${t('modelRoles.presetLocalMark')}`;
+    if (preset.localInvalid === true) return ` · ${t('modelRoles.presetLocalInvalidMark')}`;
+    return '';
+  }
+
+  const invalidLocalPresets = presets.filter((preset) => preset.localInvalid === true);
+  const taggedPresets = presets.filter(
+    (preset) => preset.local === true || preset.localInvalid === true,
+  );
 
   const body = (
     <>
@@ -157,6 +202,11 @@ export function RolesPresetCard({
                 }
               }}
             />
+            <Checkbox
+              label={t('modelRoles.presetLocalGroupOption')}
+              checked={localDraft}
+              onChange={(_, data) => setLocalDraft(data.checked === true)}
+            />
             <Button
               type="button"
               appearance="primary"
@@ -173,10 +223,48 @@ export function RolesPresetCard({
           </div>
         </div>
       </CollapseMotion>
+      {taggedPresets.length > 0 ? (
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 'var(--space-xs)' }}>
+          {taggedPresets.map((preset) => (
+            <Badge
+              key={preset.name}
+              appearance="tint"
+              color={preset.local === true ? 'brand' : 'warning'}
+            >
+              {`${preset.name} · ${
+                preset.local === true
+                  ? t('modelRoles.presetLocalMark')
+                  : t('modelRoles.presetLocalInvalidMark')
+              }`}
+            </Badge>
+          ))}
+        </div>
+      ) : null}
+      {invalidLocalPresets.length > 0 ? (
+        <InlineNotice intent="warning" compact>
+          {t('modelRoles.presetLocalInvalid', {
+            names: invalidLocalPresets.map((preset) => preset.name).join(', '),
+          })}
+        </InlineNotice>
+      ) : null}
       {error ? (
         <p className="model-task-slot-meta is-invalid" role="alert">
           {error}
         </p>
+      ) : null}
+      {violations.length > 0 ? (
+        <ul className="model-task-slot-meta is-invalid">
+          {violations.map((violation, index) => (
+            <li key={`${violation.path}-${violation.keyId}-${violation.modelId}-${index}`}>
+              {t('modelRoles.presetLocalViolationLine', {
+                path: violation.path,
+                keyId: violation.keyId,
+                modelId: violation.modelId,
+                reason: t(LOCAL_VIOLATION_REASON_KEYS[violation.reason]),
+              })}
+            </li>
+          ))}
+        </ul>
       ) : null}
     </>
   );
@@ -208,6 +296,7 @@ export function RolesPresetCard({
             {presets.map((p) => (
               <option key={p.name} value={p.name}>
                 {t('modelRoles.presetOption', { name: p.name, n: p.slotCount })}
+                {presetSuffix(p)}
                 {activePreset === p.name ? ` ${t('modelRoles.presetActiveMark')}` : ''}
               </option>
             ))}
@@ -240,15 +329,26 @@ export function RolesPresetCard({
             <MenuPopover>
               <MenuList>
                 {presets.map((p) => (
-                  <MenuItem
-                    key={p.name}
-                    className="closure-menu-item--danger"
-                    icon={<FluentIcon name="delete" />}
-                    onClick={() => setDeleteTarget(p)}
-                  >
-                    {t('modelRoles.presetDeleteItem', { name: p.name })}
-                    {activePreset === p.name ? ` ${t('modelRoles.presetActiveMark')}` : ''}
-                  </MenuItem>
+                  <Fragment key={p.name}>
+                    <MenuItem
+                      className="closure-menu-item--danger"
+                      icon={<FluentIcon name="delete" />}
+                      onClick={() => setDeleteTarget(p)}
+                    >
+                      {t('modelRoles.presetDeleteItem', { name: p.name })}
+                      {presetSuffix(p)}
+                      {activePreset === p.name ? ` ${t('modelRoles.presetActiveMark')}` : ''}
+                    </MenuItem>
+                    <MenuItem onClick={() => void onToggleLocal(p, p.local !== true)}>
+                      {t(
+                        p.local === true
+                          ? 'modelRoles.presetLocalDisable'
+                          : 'modelRoles.presetLocalEnable',
+                        { name: p.name },
+                      )}
+                      {presetSuffix(p)}
+                    </MenuItem>
+                  </Fragment>
                 ))}
               </MenuList>
             </MenuPopover>

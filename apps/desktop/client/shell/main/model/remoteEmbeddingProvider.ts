@@ -6,6 +6,7 @@ import type { EmbeddingInput } from './localEmbedding/types';
 import type { EmbeddingRequestContext } from './localEmbedding/types';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { snapshotContext } from './localEmbedding/recipe';
+import { isProjectIdLocalOnly } from '../sync/projectLocalOnlyPolicy';
 
 export const REMOTE_EMBEDDING_REQUEST_TIMEOUT_MS = 30_000;
 
@@ -146,6 +147,12 @@ export function createRemoteEmbeddingProvider(options: {
     descriptor,
     async embed(context, inputs, session): Promise<RemoteEmbeddingResult> {
       const captured = snapshotContext(context);
+      if (isProjectIdLocalOnly(captured.projectId)) {
+        throw Object.assign(
+          new Error('[local-only-model-blocked] remote embedding is disabled for this project'),
+          { code: 'local-only-model-blocked' },
+        );
+      }
       check();
       captured.signal?.throwIfAborted();
       if (captured.selectionRevision !== descriptor.selectionRevision)

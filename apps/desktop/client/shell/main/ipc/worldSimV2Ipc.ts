@@ -17,6 +17,7 @@ import type {
   WorldSimTickScheduler,
 } from '@closure/desktop-agent';
 import * as desktopLocalBff from '../sync';
+import { isProjectLocalOnly } from '../runtime/modelGateway/localOnlyPolicy';
 import {
   WORLD_SIM_SCENE_AGENDA_SUBTEXTS_MAX_CHARS,
   WORLD_SIM_UNDERCURRENT_COLLISIONS_MAX_CHARS,
@@ -140,7 +141,6 @@ import {
   hasAdultRestrictedTextContent,
   pruneRestrictedJsonValue,
 } from './toolHandlers/restrictedBlockSanitizer';
-
 // ── 变更推送（按窗 watchedDir 定向推送，best-effort 绝不阻写路径）──
 
 export interface WorldSimV2ChangedEvent {
@@ -154,13 +154,10 @@ export interface WorldSimV2ChangedEvent {
     | 'actor-promoted';
   tickId?: string;
 }
-
 const ADULT_ONLY_PRUNE_OPTS = { stripAuthorOnly: false, stripAdultOnly: true } as const;
-
 function normalizeWorldSimProjectKey(projectPath: string): string {
   return foldPathForDenyOrKey(path.resolve(projectPath));
 }
-
 export interface WorldSimTrackFilterScope {
   readonly adultActorIds?: ReadonlySet<string>;
   readonly adultEpisodeIds?: ReadonlySet<string>;
@@ -206,7 +203,6 @@ export function collectWorldSimAdultTrackScope(
   );
   return { adultActorIds, adultEpisodeIds, adultTickIds };
 }
-
 function ne(v: unknown): string | undefined {
   return typeof v === 'string' && v.trim().length > 0 ? v.trim() : undefined;
 }
@@ -1541,6 +1537,7 @@ export function wrapWorldSimLlmWithEnhancedFallback(
       | EnhancedPolicyTrack
       | EffectiveRatingTrack
       | (() => EnhancedPolicyTrack | EffectiveRatingTrack);
+    readonly projectPath?: string;
   },
 ): WorldSimLlmDriver {
   if (!options?.createFallbackLlm) {
@@ -1571,7 +1568,9 @@ export function wrapWorldSimLlmWithEnhancedFallback(
     }
     const currentRef = resolveCurrentRef(cfg);
     const resolvedTrack = typeof options.track === 'function' ? options.track() : options.track;
-    const fallbackRef = resolveEnhancedSafetyFallbackModelRef(currentRef, cfg, resolvedTrack);
+    const fallbackRef = resolveEnhancedSafetyFallbackModelRef(currentRef, cfg, resolvedTrack, {
+      localOnly: isProjectLocalOnly(options.projectPath),
+    });
     if (!fallbackRef) return undefined;
     return createFallbackLlm(fallbackRef);
   };
@@ -1775,6 +1774,7 @@ export function createShellWorldClockEnginePorts(
               : {}),
             ...(options.createFallbackLlm ? { createFallbackLlm: options.createFallbackLlm } : {}),
             ...(options.readModelConfig ? { readModelConfig: options.readModelConfig } : {}),
+            projectPath,
             track: () =>
               resolveProjectEffectiveRatingTrack(projectPath, {
                 ...(options.targetChapterId ? { targetChapterId: options.targetChapterId } : {}),

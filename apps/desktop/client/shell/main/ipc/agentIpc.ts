@@ -84,6 +84,8 @@ import {
   resolveDefaultNativeModelRef,
   resolveModel,
 } from './modelGatewayIpc';
+import * as localPolicy from '../runtime/modelGateway/localOnlyPolicy';
+import { resolveNativeModelRefForProject } from '../runtime/modelGateway/localOnlyAdapters';
 import { installAgentImagePartsCore } from './agentImageParts';
 import {
   cleanupIncidentStateForDeletedSessions,
@@ -194,9 +196,7 @@ import {
   type PublishWorldGenerationRequest,
   type ChainModelHistory,
 } from '@closure/shared-contracts';
-
 const logger = getLogger();
-
 // CLI text-agent degradation warn -> once-per-family UI toast markers (cross-checked by agentIpcTextAgentWiring.test.ts).
 const TEXT_AGENT_DEGRADED_WARN_PREFIX = '[antigravity-cli] text agent ';
 const TEXT_AGENT_DEGRADED_WARN_MARKER = 'built-in tool step';
@@ -204,7 +204,6 @@ const TEXT_AGENT_WORKSPACE_WRITE_WARN_MARKER = 'workspace write failed';
 let textAgentToolStepNotified = false;
 let textAgentWorkspaceWriteNotified = false;
 let textAgentDegradationFaceInstalled = false;
-
 /** 降级 toast 投递前提探测：零窗口时不消费单次旗，探测失败按有窗处理。 */
 function hasWindowTargetForTextAgentToast(): boolean {
   try {
@@ -213,7 +212,6 @@ function hasWindowTargetForTextAgentToast(): boolean {
     return true;
   }
 }
-
 /**
  * 安装文本 Agent 降级事件面（registerAgentIpc 装配恰一次）。返回还原函数（测试用；
  * 生产忽略）。通知面失败不阻断原 warn（best-effort 事件面——降级已自愈，toast 只是
@@ -270,18 +268,15 @@ export function installTextAgentDegradationEventFace(
     textAgentDegradationFaceInstalled = false;
   };
 }
-
 /** wiring 测试探针：事件面已安装（agentIpc 装配行被删 = false → 红）。 */
 export function __isTextAgentDegradationFaceInstalledForTest(): boolean {
   return textAgentDegradationFaceInstalled;
 }
-
 /** 测试缝：复位两族单次旗（module-level state 不得跨测试泄漏）。 */
 export function _resetTextAgentDegradationFaceForTest(): void {
   textAgentToolStepNotified = false;
   textAgentWorkspaceWriteNotified = false;
 }
-
 // ── W5（task 09-25 agy 内置纪律强化）：桥 notice 宿主日志留痕 ──
 //
 // 桥车道路径 A 的协议系 notice（sendback 族 / soft-denied / builtin-tool-*，W4 增
@@ -303,7 +298,6 @@ const BRIDGE_NOTICE_INFO_KINDS: ReadonlySet<string> = new Set([
   'sendback-missed',
   'builtin-tool-started',
 ]);
-
 /**
  * kind → 中文说明（日志 msg 用，mirror agyBridge 闸拒绝日志的人话形态）。
  * ⚠️ `skill-narrow-denied` 条目为**穷尽性**（表镜像 agent 包 AgyBridgeNoticeData 联合）
@@ -320,7 +314,6 @@ const BRIDGE_NOTICE_KIND_LABELS: Readonly<Record<string, string>> = {
   'skill-narrow-denied': 'skill 收窄期面外工具调用被闸拦下',
   'stall-nudged': '合规停摆检测命中，已注入继续轻推',
 };
-
 /**
  * 桥 notice 单行宿主日志（两过滤点共用）。data 收 unknown——sendEvent 闭包签名
  * `data: unknown`，onRuntimeEvent 侧为已窄化 union，两端同参零转换；畸形载荷缺字段按
@@ -353,9 +346,7 @@ function logBridgeNotice(sessionId: string, data: unknown): void {
     logger.warn(fields, msg);
   }
 }
-
 let runtime: WorkflowRuntime;
-
 /**
  * Story 4.0：expose the singleton agent runtime so co-registered dogfood IPC
  * (closure:run-chapter-chain) can call `runChapterChain` without re-creating it.
@@ -368,7 +359,6 @@ export function getAgentRuntime(): WorkflowRuntime {
   }
   return runtime;
 }
-
 /**
  * In-flight stream abort controllers, keyed by sessionId, for agent:abort-run.
  *
@@ -378,7 +368,6 @@ export function getAgentRuntime(): WorkflowRuntime {
  * `has(sessionId)`「活跃流」判据语义不变：非空集 = 活跃）。
  */
 const streamAbortControllers = new Map<string, Set<AbortController>>();
-
 export function registerStreamAbortController(
   sessionId: string,
   controller: AbortController,
@@ -387,7 +376,6 @@ export function registerStreamAbortController(
   if (set) set.add(controller);
   else streamAbortControllers.set(sessionId, new Set([controller]));
 }
-
 export function unregisterStreamAbortController(
   sessionId: string,
   controller: AbortController,
@@ -1107,6 +1095,14 @@ export function registerAgentIpc(getWin: () => BrowserWindow | null) {
     if (typeof projectPath !== 'string' || projectPath.length === 0) {
       throw new ProtocolNotImplementedError('pi one-shot: session-project-unassociated');
     }
+    const modelConfig = localPolicy.isProjectLocalOnly(projectPath)
+      ? readModelConfigFromDisk()
+      : undefined;
+    if (modelConfig)
+      localPolicy.assertRefLocalForProject(projectPath, modelConfig, body.ref, 'generate');
+    const fallbacks = modelConfig
+      ? localPolicy.filterLocalFallbacks(projectPath, modelConfig, body.fallbacks)
+      : body.fallbacks;
     const payload = extractOneShotPayload(request as unknown as TextGenerationRequest);
     if (payload === undefined || (request.tools?.length ?? 0) > 0) {
       throw new ProtocolNotImplementedError('pi one-shot: request-shape-unsupported');
@@ -1129,7 +1125,7 @@ export function registerAgentIpc(getWin: () => BrowserWindow | null) {
         history: payload.history,
         user: payload.user,
         thinkingLevel,
-        fallbacks: body.fallbacks,
+        fallbacks,
         maxOutputTokens: request.maxTokens,
         ...(callbacks?.onDelta === undefined
           ? { apiDefaults: { generation: { responseMode: 'json' } } }
@@ -1313,12 +1309,7 @@ export function registerAgentIpc(getWin: () => BrowserWindow | null) {
   // D3 修正：default 哨兵可选中 CLI 键（首个启用键），native 车道不可执行 CLI 模型
   //（bridge 唯一执行器）——缺省解析限定非 CLI 键；仅 CLI 键/零键时与 legacy 同族
   // ModelResolutionError（消费面先行 supportsNativeModel 门，拒绝后不派发）。
-  const resolveNativeModelRef = (ref: ModelRef | undefined): ModelRef =>
-    ref ??
-    (() => {
-      const resolved = resolveModel(resolveDefaultNativeModelRef());
-      return { keyId: resolved.keyId, modelId: resolved.modelId };
-    })();
+  const resolveNativeModelRef = resolveNativeModelRefForProject;
   const plannedBackfillProjectsByEpisode = new Map<string, Set<string>>();
   let lastPlannedBackfillProject: string | undefined;
   const planWorldBackfill: PlanWorldBackfillPort = async (rawProjectPath, opts) => {
@@ -1439,7 +1430,12 @@ export function registerAgentIpc(getWin: () => BrowserWindow | null) {
     }
     return publishWorldGenerationForBackfill(targetDir, cleanReq);
   };
-  const nativeDialogueWithDefaults: NativeDialoguePorts = {
+  const nativeDialogueWithDefaults: NativeDialoguePorts & {
+    readonly supportsExternalModelForProject?: (
+      ref: ModelRef | undefined,
+      projectPath?: string,
+    ) => Promise<boolean>;
+  } = {
     ...nativeDialoguePorts,
     planWorldBackfill,
     captureNativeAuthorOperation: (input) =>
@@ -1452,7 +1448,7 @@ export function registerAgentIpc(getWin: () => BrowserWindow | null) {
       }),
     runNativeTurn: (input, executeTool) =>
       nativeDialoguePorts.runNativeTurn(
-        { ...input, modelRef: resolveNativeModelRef(input.modelRef) },
+        { ...input, modelRef: resolveNativeModelRef(input.modelRef, input.projectPath) },
         executeTool,
       ),
     runNativeChild: (input, executeTool) =>
@@ -1460,14 +1456,14 @@ export function registerAgentIpc(getWin: () => BrowserWindow | null) {
         nativeDialoguePorts.runNativeChild(
           input.operation || input.origin
             ? input
-            : { ...input, modelRef: resolveNativeModelRef(input.modelRef) },
+            : { ...input, modelRef: resolveNativeModelRef(input.modelRef, input.projectPath) },
           executeTool,
         ),
       ),
     runNativeCard: (input, executeTool) =>
       runWithoutRunPhaseObserver(() =>
         nativeDialoguePorts.runNativeCard(
-          { ...input, modelRef: resolveNativeModelRef(input.modelRef) },
+          { ...input, modelRef: resolveNativeModelRef(input.modelRef, input.projectPath) },
           executeTool,
         ),
       ),
@@ -1483,6 +1479,10 @@ export function registerAgentIpc(getWin: () => BrowserWindow | null) {
         captureArtifacts: false,
       });
       return capabilities.text && capabilities.toolIsolation === 'verified';
+    },
+    supportsExternalModelForProject: async (ref, projectPath) => {
+      if (projectPath && localPolicy.isProjectLocalOnly(projectPath)) return false;
+      return nativeDialogueWithDefaults.supportsExternalModel!(ref);
     },
     resolveExternalTurnMode: async (ref, hasTools) => {
       const modelRef = ref ?? { keyId: 'default', modelId: 'default' };
@@ -1515,7 +1515,7 @@ export function registerAgentIpc(getWin: () => BrowserWindow | null) {
     runNativeOneShot: (input) =>
       nativeDialoguePorts.runNativeOneShot({
         ...input,
-        modelRef: resolveNativeModelRef(input.modelRef),
+        modelRef: resolveNativeModelRef(input.modelRef, input.projectPath),
       }),
     // D5 run-budget：当前 run 取消/吊销端口——纯委托（无 modelRef 维度，session_map
     // 在 host 侧单源解析）。

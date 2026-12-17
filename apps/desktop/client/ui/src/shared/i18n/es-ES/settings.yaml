@@ -676,6 +676,8 @@ settings:
   keyStreamingDisabledHint: "Sin escritura en vivo; devuelve la respuesta completa de una vez (para pasarelas con streaming roto)."
   keyVerifySsl: "Omitir verificación de certificado"
   keyVerifySslHint: "Activa solo para endpoints propios con certificado autofirmado; omitirá la verificación TLS."
+  localServiceLabel: "Servicio local"
+  localServiceHint: "Esta conexión es autoalojada o de confianza y se considera local. Solo para proveedores compatibles con HTTP; las direcciones de bucle invertido ya cuentan como locales."
   modelDefaultsSection: "Parámetros"
   modelImageApi: "Formato API de imagen"
   modelImageApiDefault: "OpenAI images (por defecto)"

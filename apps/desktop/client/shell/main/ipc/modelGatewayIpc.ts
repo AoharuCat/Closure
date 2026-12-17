@@ -89,9 +89,17 @@ import {
   resolveRerankModel,
   resolveSummaryModel,
 } from '../runtime/modelGateway/modelResolution';
-
+import * as localPolicy from '../runtime/modelGateway/localOnlyPolicy';
+import {
+  assertLocalOnlyPrimary,
+  fallbackErrorReason,
+  loopModelFor,
+  prepareLocalOnlyTextPayload,
+  projectSafetyFallback,
+  safetyFallbackModelFor,
+  textProjectPath,
+} from '../runtime/modelGateway/localOnlyAdapters';
 const logger = getLogger();
-
 export {
   ModelResolutionError,
   enrichSlotAssignment,
@@ -101,9 +109,7 @@ export {
   resolveRerankModel,
   resolveSummaryModel,
 };
-
 export { isEnhancedSafetyRefusalSignal, resolveEnhancedSafetyFallbackModelRef };
-
 /** Inline AI edit safety-refusal fallback hook (retries once on enhanced low-moderation model only). */
 export async function runModelGenerateTextWithEnhancedFallback(
   parsed: GenerateTextPayload,
@@ -114,13 +120,16 @@ export async function runModelGenerateTextWithEnhancedFallback(
   },
 ): Promise<TextGenerationResponse> {
   const runOneShot = deps?.runOneShot ?? runRoutedHostContextOneShot;
+  const projectDir = resolveSenderWatchedProjectDirSafe(senderId);
+  const localConfig = deps?.readConfig?.() as ModelConfig | undefined;
+  assertLocalOnlyPrimary(projectDir, parsed.ref, 'generate', localConfig);
   const resolveFallback = () => {
-    const dir = resolveSenderWatchedProjectDirSafe(senderId);
     const ch = parsed.targetChapterId?.trim() || undefined;
-    const track = dir
-      ? resolveProjectEffectiveRatingTrack(dir, ch ? { targetChapterId: ch } : undefined).track
+    const track = projectDir
+      ? resolveProjectEffectiveRatingTrack(projectDir, ch ? { targetChapterId: ch } : undefined)
+          .track
       : undefined;
-    return resolveEnhancedSafetyFallbackModelRef(parsed.ref, deps?.readConfig?.(), track);
+    return projectSafetyFallback(parsed.ref, localConfig, track, projectDir);
   };
   const runFallbackOnce = async (fallbackRef: ModelRef): Promise<TextGenerationResponse> => {
     const fallbackResponse = await runOneShot(
@@ -155,7 +164,6 @@ export async function runModelGenerateTextWithEnhancedFallback(
     return await runFallbackOnce(fallbackRef);
   }
 }
-
 export function registerModelGatewayIpc() {
   // Validate renderer-supplied payloads at the IPC boundary. The shared
   // handleGenerate* fns below are also called by the agent with a trusted
@@ -175,11 +183,11 @@ export function registerModelGatewayIpc() {
     frame: 'main',
     handler: async (event, payload: RerankPayload) => {
       assertNotShowcaseSandboxBilling({ event });
-      return handleRerank(rerankPayloadSchema.parse(payload));
+      const projectPath = resolveSenderWatchedProjectDirSafe(event.sender?.id);
+      return handleRerank(rerankPayloadSchema.parse(payload), undefined, projectPath);
     },
   });
 }
-
 /**
  * dogfood R2 CR-34（#50 关严）：非流式 background 车道的硬总时长上限（ms）。流式路径
  * 自己的回落已有界（model-protocols 的 BACKGROUND_FALLBACK_TOTAL_TIMEOUT_MS），但无
@@ -187,7 +195,6 @@ export function registerModelGatewayIpc() {
  * 界，死端点上会无限挂。同额 600s 在 IPC 缝镜像；model-protocols 那侧若动，此处同步。
  */
 const BACKGROUND_NONSTREAM_CEILING_MS = 600_000;
-
 /**
  * Compose `outer` with a hard `ms` ceiling（CR-34）——model-protocols 私有
  * signalWithTimeout 的镜像。刻意用手工 controller + setTimeout（而非 AbortSignal.timeout
@@ -222,7 +229,6 @@ function signalWithCeiling(outer: AbortSignal | undefined, ms: number): AbortSig
   );
   return controller.signal;
 }
-
 /**
  * dogfood R2 CR-35：`request.lane` 穿 IPC 信任边界（agent 缝以 `as any` 直通渲染端/
  * agent 侧 body），运行时会到枚举外值（陈旧/typo）。原实现里枚举外值会静默落 interactive
@@ -230,7 +236,6 @@ function signalWithCeiling(outer: AbortSignal | undefined, ms: number): AbortSig
  * 缺席（= interactive 默认）、其余回落 undefined 并一次性 warn（可查但不刷屏）。
  */
 let invalidLaneWarned = false;
-
 function normalizeRequestLane(raw: unknown): GenerationLane | undefined {
   const parsed = generationLaneSchema.optional().safeParse(raw);
   if (parsed.success) return parsed.data;
@@ -242,12 +247,10 @@ function normalizeRequestLane(raw: unknown): GenerationLane | undefined {
   }
   return undefined;
 }
-
 /** 测试缝：重置 CR-35 的 warn-once 门（用例间独立断言日志次数）。 */
 export function _resetLaneWarnForTest(): void {
   invalidLaneWarned = false;
 }
-
 // ── 09-12 子2 fallback chains（design §4）：网关层回退环 ──
 
 /**
@@ -262,7 +265,6 @@ export function _resetLaneWarnForTest(): void {
  * 一（形态结构相同，消费零迁移）。
  */
 export type FallbackSwitchEvent = ModelFallbackSwitchEvent;
-
 /**
  * CR-12（09-12 子2 CR 批）：切换公告单点——恒定 logger.warn（shell 直调面无 onFallback，
  * 日志是兜底可见面）+ onFallback 消费者隔离：UI 事件装配的 bug（回调 throw）不得反向炸掉
@@ -288,7 +290,6 @@ function announceFallbackSwitch(
     );
   }
 }
-
 /**
  * ONE attempt's resolution front (the extracted pre-fallback handler body):
  * resolveModel → CR-15 CLI flag → image re-resolution. Semantics byte-identical
@@ -299,15 +300,15 @@ function assertOrdinaryApiModel(resolved: ResolvedModel): void {
   if (resolved.protocol === 'openai-chatgpt')
     throw new ProtocolCapabilityError('chatgpt-plan-native-admission-required');
 }
-
 async function resolveAttemptRequest(
   ref: ModelRef,
   request: TextGenerationRequest,
   originalMessages: GenerationMessage[] | undefined,
   signal: AbortSignal | undefined,
   native?: PiTextCarrierContext,
+  projectPath?: string,
 ): Promise<{ resolved: ResolvedModel; request: TextGenerationRequest }> {
-  const resolved = resolveModel(ref);
+  const resolved = localPolicy.resolveModelForProject(ref, { projectPath, slot: 'generate' });
   assertOrdinaryApiModel(resolved);
   if (isCliProtocol(resolved.protocol))
     throw new ProtocolNotImplementedError('external-native-carrier-required');
@@ -331,7 +332,6 @@ async function resolveAttemptRequest(
   for (const check of native?.imageSourceChecks ?? []) check();
   return { resolved, request: nextRequest };
 }
-
 function imageModelCurrentCheck(resolved: ResolvedModel): () => void {
   // Main's pure config resolver owns this exact target. The carrier calls it
   // only around actual image release/acceptance; it cannot choose a new route.
@@ -342,7 +342,6 @@ function imageModelCurrentCheck(resolved: ResolvedModel): () => void {
       throw new ProtocolCapabilityError('native image: model-vision-declaration-changed');
   };
 }
-
 function googleModelCurrentCheck(resolved: ResolvedModel): (() => void) | undefined {
   if (!isGoogleProtocol(resolved.protocol)) return undefined;
   const original = JSON.stringify(resolved);
@@ -352,7 +351,6 @@ function googleModelCurrentCheck(resolved: ResolvedModel): (() => void) | undefi
       throw new ProtocolCapabilityError('google-selected-model-configuration-changed');
   };
 }
-
 /**
  * ONE non-streaming attempt's execution (lane normalization + CLI ceiling
  * exemption + CR-34 background ceiling) — the extracted pre-fallback body,
@@ -376,7 +374,6 @@ function extractLastUserInputFromRequest(request: TextGenerationRequest | undefi
   }
   return '';
 }
-
 /**
  * SSoT delegation to `createDefaultTavernDecisionRunner` (local `llama-systemone` first,
  * then user-declared `providerTag === 'unmoderated'` hosted HTTP decision backend).
@@ -384,7 +381,6 @@ function extractLastUserInputFromRequest(request: TextGenerationRequest | undefi
 export function createDefaultLocalTavernDecisionRunner(): TavernDecisionRunner | undefined {
   return createDefaultTavernDecisionRunner();
 }
-
 function emitGatewayStreamReplacedNotice(
   projectPath: string | undefined,
   notice: TavernStreamReplacedNotice,
@@ -428,10 +424,8 @@ function emitGatewayStreamReplacedNotice(
     protocol: 'tavern-compat',
   });
 }
-
 const NON_PROSE_TASK_TYPE_RE =
   /(?:extract|review|audit|json|schema|classify|summarize|summary|compress|title|tag|score|eval|lint|check)/i;
-
 function isStructuredOrNonProseRequest(request: TextGenerationRequest | undefined): boolean {
   if (!request) return false;
   if (request.tools?.length) return true;
@@ -442,7 +436,6 @@ function isStructuredOrNonProseRequest(request: TextGenerationRequest | undefine
   if (rfType === 'json_object' || rfType === 'json_schema') return true;
   return typeof request.taskType === 'string' && NON_PROSE_TASK_TYPE_RE.test(request.taskType);
 }
-
 function isProjectTavernArmed(projectPath: string | undefined, targetChapterId?: string): boolean {
   if (!projectPath) return false;
   try {
@@ -464,7 +457,6 @@ function isProjectTavernArmed(projectPath: string | undefined, targetChapterId?:
     return false;
   }
 }
-
 function buildGatewayDraftRollbackOptions(
   request: TextGenerationRequest,
   native: PiTextCarrierContext | undefined,
@@ -483,7 +475,6 @@ function buildGatewayDraftRollbackOptions(
     originalGoal: tavern.sceneContext?.userInput,
   };
 }
-
 function buildGatewayTavernOptions(params: {
   readonly request: TextGenerationRequest;
   readonly native?: PiTextCarrierContext;
@@ -517,9 +508,10 @@ function buildGatewayTavernOptions(params: {
       { keyId: fbCtx.resolved.keyId, modelId: fbCtx.resolved.modelId },
       undefined,
       track,
+      { localOnly: localPolicy.isProjectLocalOnly(projectPath) },
     );
     if (!fbRef) throw new Error(`tavern-secondary-fallback-unavailable:${fallbackKind}`);
-    const fbResolved = resolveModel(fbRef);
+    const fbResolved = safetyFallbackModelFor(fbRef, projectPath);
     if (isCliProtocol(fbResolved.protocol))
       throw new ProtocolNotImplementedError('tavern-secondary-fallback-cli-unsupported');
     const lane = normalizeRequestLane(fbCtx.originalRequest.lane);
@@ -568,7 +560,6 @@ function buildGatewayTavernOptions(params: {
     },
   };
 }
-
 async function executeNonStreamingAttempt(
   resolved: ResolvedModel,
   request: TextGenerationRequest,
@@ -615,7 +606,6 @@ async function executeNonStreamingAttempt(
     throw err;
   }
 }
-
 /**
  * Fast-path circuit breaker wrapper (primary open fast-fails with CircuitOpenError;
  * half-open probes settle on success/eligible failure and rethrow untouched).
@@ -654,7 +644,6 @@ async function executeFastPathAttempt(
       releaseProbeSafe(acq.key, acq.probeEpoch, 'abort');
   }
 }
-
 /**
  * Gateway fallback loop: resolves each candidate, rebuilds request/images from original payload,
  * enforces circuit breaker + producedDelta gate, and raises FallbackChainExhaustedError when exhausted.
@@ -671,6 +660,7 @@ async function runFallbackLoop(
   ) => Promise<TextGenerationResponse>,
   native?: PiTextCarrierContext,
   tavern?: TavernCarrierCallOptions,
+  projectPath?: string,
 ): Promise<TextGenerationResponse> {
   // chain[0] = primary with its own (already request-borne) thinking; fallback
   // entries carry their per-entry normalized thinking override.
@@ -682,7 +672,6 @@ async function runFallbackLoop(
     ...payload.fallbacks!,
   ];
   const trace: FallbackAttemptRecord[] = [];
-
   for (let index = 0; index < chain.length; index += 1) {
     const entry = chain[index]!;
     const next = chain[index + 1];
@@ -691,12 +680,13 @@ async function runFallbackLoop(
     //    does not sink the whole chain (design §3 config row).
     let resolved: ResolvedModel;
     try {
-      resolved = resolveModel(entry.ref);
+      resolved = loopModelFor(entry.ref, projectPath, index);
       if (isCliProtocol(resolved.protocol))
         throw new ProtocolNotImplementedError('external-native-carrier-required');
       if (index > 0) assertOrdinaryApiModel(resolved);
     } catch (err) {
-      const reason = `config: ${err instanceof Error ? err.message : String(err)}`;
+      if (index === 0 && err instanceof localPolicy.LocalOnlyModelBlockedError) throw err;
+      const reason = fallbackErrorReason(err);
       trace.push({ keyId: entry.ref.keyId, modelId: entry.ref.modelId, reason });
       logger.warn(
         { keyId: entry.ref.keyId, modelId: entry.ref.modelId, reason, attempt: index + 1 },
@@ -752,7 +742,6 @@ async function runFallbackLoop(
         model: entry.ref.modelId,
         ...(entry.thinking ? { thinking: entry.thinking } : {}),
       };
-
       // 3. Image re-resolution from the ORIGINAL messages against this attempt's
       //    model (design §5 invariant): a b64-direct pass from attempt A must never
       //    blind-feed a non-vision attempt B — pointer parts are re-read per target.
@@ -794,7 +783,6 @@ async function runFallbackLoop(
           continue;
         }
       }
-
       // 4. producedDelta gate (streaming): once any chunk flows, never retry or switch models
       //    UNLESS it is a controlled recoverable uncommitted pure-text draft failure (zero tool calls).
       let producedDelta = false;
@@ -808,7 +796,6 @@ async function runFallbackLoop(
             onDelta(d);
           }
         : undefined;
-
       try {
         const executeDirect = async () => {
           await native?.preparation?.assertCurrent();
@@ -915,25 +902,27 @@ async function runFallbackLoop(
       }
     }
   }
-
   throw new FallbackChainExhaustedError(trace);
 }
-
 export async function handleGenerateText(
   payload: GenerateTextPayload,
   signal?: AbortSignal,
   onFallback?: (event: FallbackSwitchEvent) => void,
   native?: PiTextCarrierContext,
   tavern?: TavernCarrierCallOptions,
+  options?: { readonly projectPath?: string },
 ): Promise<TextGenerationResponse> {
   const callId = randomUUID();
-  if (!payload.fallbacks || payload.fallbacks.length === 0) {
+  const projectPath = textProjectPath(options, tavern, native);
+  const effectivePayload = prepareLocalOnlyTextPayload(projectPath, payload);
+  if (!effectivePayload.fallbacks || effectivePayload.fallbacks.length === 0) {
     const { resolved, request } = await resolveAttemptRequest(
-      payload.ref,
-      payload.request,
-      payload.request?.messages,
+      effectivePayload.ref,
+      effectivePayload.request,
+      effectivePayload.request?.messages,
       signal,
       native,
+      projectPath,
     );
     return executeFastPathAttempt(
       resolved,
@@ -949,7 +938,7 @@ export async function handleGenerateText(
     );
   }
   return runFallbackLoop(
-    payload,
+    effectivePayload,
     signal,
     onFallback,
     undefined,
@@ -957,9 +946,9 @@ export async function handleGenerateText(
       executeNonStreamingAttempt(resolved, request, signal, callId, native, tavern),
     native,
     tavern,
+    projectPath,
   );
 }
-
 /**
  * Streaming variant of `handleGenerateText`: surfaces incremental chunks via `onDelta` before
  * resolving, normalizes `lane`, short-circuits `streamingDisabled` keys to non-streaming, and
@@ -972,15 +961,19 @@ export async function handleGenerateTextStream(
   onFallback?: (event: FallbackSwitchEvent) => void,
   native?: PiTextCarrierContext,
   tavern?: TavernCarrierCallOptions,
+  options?: { readonly projectPath?: string },
 ): Promise<TextGenerationResponse> {
   const callId = randomUUID();
-  if (!payload.fallbacks || payload.fallbacks.length === 0) {
+  const projectPath = textProjectPath(options, tavern, native);
+  const effectivePayload = prepareLocalOnlyTextPayload(projectPath, payload);
+  if (!effectivePayload.fallbacks || effectivePayload.fallbacks.length === 0) {
     const { resolved, request } = await resolveAttemptRequest(
-      payload.ref,
-      payload.request,
-      payload.request?.messages,
+      effectivePayload.ref,
+      effectivePayload.request,
+      effectivePayload.request?.messages,
       signal,
       native,
+      projectPath,
     );
     return executeFastPathAttempt(
       resolved,
@@ -1033,7 +1026,7 @@ export async function handleGenerateTextStream(
     );
   }
   return runFallbackLoop(
-    payload,
+    effectivePayload,
     signal,
     onFallback,
     onDelta,
@@ -1071,6 +1064,7 @@ export async function handleGenerateTextStream(
     },
     native,
     tavern,
+    projectPath,
   );
 }
 
@@ -1115,8 +1109,9 @@ const defaultGuardedImageDownloadFetch = createSsrfGuardedImageDownloadFetch();
 export async function handleGenerateImage(
   payload: GenerateImagePayload,
   signal?: AbortSignal,
+  projectPath?: string,
 ): Promise<ImageGenerationResponse> {
-  const resolved = resolveModel(payload.ref);
+  const resolved = localPolicy.resolveModelForProject(payload.ref, { projectPath, slot: 'image' });
   assertOrdinaryApiModel(resolved);
   // C3.1 计量台账：taskType 走 ctx 通道（image wrapper 落列）——网关是生图唯一调用面，
   // 'image-gen' 标签在此单点标注（token 列端点无信号如实全 NULL，image_count = n ?? 1）。
@@ -1135,8 +1130,12 @@ export async function handleGenerateImage(
 export async function handleGenerateEmbedding(
   payload: GenerateEmbeddingPayload,
   signal?: AbortSignal,
+  projectPath?: string,
 ): Promise<EmbeddingResponse> {
-  const resolved = resolveModel(payload.ref);
+  const resolved = localPolicy.resolveModelForProject(payload.ref, {
+    projectPath,
+    slot: 'embedding',
+  });
   assertOrdinaryApiModel(resolved);
   // C3.1 复核 CR-5：渲染前门两通道补描述性标签（此前 task_type NULL——调用方未知组）。
   // KB/检索面调用方在 shell main 直调时各自标注（'kb-query-embed' 等）；这两 handler
@@ -1147,8 +1146,9 @@ export async function handleGenerateEmbedding(
 export async function handleRerank(
   payload: RerankPayload,
   signal?: AbortSignal,
+  projectPath?: string,
 ): Promise<RerankResponse> {
-  const resolved = resolveModel(payload.ref);
+  const resolved = localPolicy.resolveModelForProject(payload.ref, { projectPath, slot: 'rerank' });
   assertOrdinaryApiModel(resolved);
   return rerank(resolved, payload.request, { signal, taskType: 'renderer-rerank' }); // CR-5：同 handleGenerateEmbedding
 }

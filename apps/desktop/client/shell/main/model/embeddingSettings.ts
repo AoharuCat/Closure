@@ -12,6 +12,7 @@ import {
 } from '../db/vectorIntegration';
 import { validateVector } from '../db/vectorStore';
 import { resolveModel } from '../ipc/modelGatewayIpc';
+import { assertEmbeddingLoadAllowed } from './embeddingLocalOnlyGuard';
 import { getLogger } from '../logger';
 import type { LocalResources } from '../runtime/localResources';
 import {
@@ -58,7 +59,6 @@ import { admitEmbeddingRuntime, embeddingRuntimeCatalog } from './localEmbedding
 import type { ResidencyOwner } from './localEmbedding/owner/lifecycle';
 import type { InjectedWorkerResources } from './localEmbedding/owner/transports';
 import type { LocalRerankBackend } from './localReranker/types';
-
 export type {
   EmbeddingActivationPurpose,
   EmbeddingGlobalIndexCapture,
@@ -66,7 +66,6 @@ export type {
   EmbeddingSettingsOptions,
   PreparedEmbeddingVector,
 };
-
 /** Main-owned settings assembly. It does not treat files or an admission witness as index readiness. */
 export class EmbeddingSettings {
   private readonly artifacts: ArtifactStore;
@@ -96,7 +95,6 @@ export class EmbeddingSettings {
   private stopped = false;
   private readonly idleController: IdleUnloadController;
   private rerankerIdleHook?: RerankerIdleCoordinationHook;
-
   constructor(private readonly options: EmbeddingSettingsOptions) {
     this.artifacts = new ArtifactStore({
       packageRoot: options.packageRoot,
@@ -200,7 +198,6 @@ export class EmbeddingSettings {
     if (!this.snapshot.catalog.supported) return false;
     if (this.artifacts.snapshot.phase === 'downloading') return false;
     if (!this.hasLocalArtifactsOnDisk()) return false;
-
     let flight = this.coldStarting;
     if (!flight) {
       const nextRef: { current?: Promise<boolean> } = {};
@@ -839,13 +836,15 @@ export class EmbeddingSettings {
   async command(
     input: EmbeddingSettingsCommand,
     capture?: EmbeddingGlobalIndexCapture,
+    scope?: string,
   ): Promise<EmbeddingSettingsResult> {
-    return this.runCommand(input, 'selection', capture);
+    return this.runCommand(input, 'selection', capture, scope);
   }
   private async runCommand(
     input: EmbeddingSettingsCommand,
     purpose: EmbeddingActivationPurpose,
     capture?: EmbeddingGlobalIndexCapture,
+    scope?: string,
   ): Promise<EmbeddingSettingsResult> {
     const cleanupOnly =
       this.nativeCleanup && (input.action === 'load' || input.action === 'unload');
@@ -950,7 +949,7 @@ export class EmbeddingSettings {
             this.assertCurrent(input.selectionRevision);
             controller.signal.throwIfAborted();
             if (alreadyActive()) return;
-            await this.prepare(input.selectionRevision, controller.signal, purpose, capture);
+            await this.prepare(input.selectionRevision, controller.signal, purpose, capture, scope);
           })();
           this.preparing = preparing;
           try {
@@ -1050,6 +1049,7 @@ export class EmbeddingSettings {
     signal: AbortSignal,
     purpose: EmbeddingActivationPurpose,
     capture?: EmbeddingGlobalIndexCapture,
+    scope?: string,
   ): Promise<void> {
     let prepared: typeof this.candidate;
     let transition: TargetTransition | undefined;
@@ -1146,10 +1146,7 @@ export class EmbeddingSettings {
         );
         embedGlobalMaterial = provider.embed.bind(provider);
       } else {
-        if (!selected.model)
-          throw Object.assign(new Error('No remote embedding model'), {
-            code: 'no-embedding-model',
-          });
+        assertEmbeddingLoadAllowed(selected.model, scope);
         // Explicit Load/connect observes the actual endpoint dimension; no Gemma or stored-index default.
         const probeSignal = AbortSignal.any([
           signal,

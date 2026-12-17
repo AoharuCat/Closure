@@ -39,6 +39,8 @@ export const creativePreferencesSchema = z.object({
     .optional(),
   /** Craft Hub 常驻钉选的手艺指南 ID 列表（最多 12 条）。 */
   pinnedCraftGuideIds: z.array(z.string().min(1)).max(12).optional(),
+  /** Project-level "only local models" switch. ABSENT = off; stored only in project.yaml. */
+  localModelOnly: z.boolean().optional(),
   note: z.string().max(4000).optional(),
 });
 export type CreativePreferences = z.infer<typeof creativePreferencesSchema>;

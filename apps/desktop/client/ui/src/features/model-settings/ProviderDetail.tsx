@@ -17,6 +17,7 @@ import {
 import { StatusIndicator } from '../../shared/components/feedback';
 import { AgyCliUpgradeAdvisory } from './AgyCliUpgradeAdvisory';
 import { CustomHeadersEditor } from './CustomHeadersEditor';
+import { LocalServiceSetting } from './LocalServiceSetting';
 import {
   SettingsCard,
   SettingsExpander,
@@ -129,8 +130,8 @@ export function ProviderDetail({ lib, onBack, onSave, t }: Props) {
     draft.customHeaders.length > 0 ||
     Boolean(draft.timeoutSeconds.trim()) ||
     (!isDecision && draft.streamingDisabled) ||
-    draft.verifySsl;
-
+    draft.verifySsl ||
+    draft.localService === true;
   const onChange = (values: Partial<KeyDraft>) => lib.updateDraft(values);
   const addDecisionModel = (id: string, alias: string) => {
     const trimmedId = id.trim();
@@ -191,7 +192,6 @@ export function ProviderDetail({ lib, onBack, onSave, t }: Props) {
   const identityOverridden = draft.customHeaders.some(
     (h) => h.name.trim().toLowerCase() === 'user-agent',
   );
-
   if (
     draft.protocol === 'codex-cli' &&
     draft.models.length > 0 &&
@@ -210,7 +210,6 @@ export function ProviderDetail({ lib, onBack, onSave, t }: Props) {
       </div>
     );
   }
-
   return (
     <div className="provider-detail">
       <SettingsPageHeader
@@ -245,7 +244,6 @@ export function ProviderDetail({ lib, onBack, onSave, t }: Props) {
           ) : undefined
         }
       />
-
       {draft.protocol === 'codex-cli' ? (
         <SettingsCard description={t('settings.codexImageHint')} />
       ) : null}
@@ -372,6 +370,7 @@ export function ProviderDetail({ lib, onBack, onSave, t }: Props) {
                   }
                 />
               ) : null}
+              <LocalServiceSetting draft={draft} onChange={onChange} t={t} />
               {draft.decision?.backend !== 'semif' || draft.customHeaders.length > 0 ? (
                 <CustomHeadersEditor
                   headers={draft.customHeaders}
@@ -885,6 +884,7 @@ export function ProviderDetail({ lib, onBack, onSave, t }: Props) {
                       />
                     }
                   />
+                  <LocalServiceSetting draft={draft} onChange={onChange} t={t} />
                   <CustomHeadersEditor
                     headers={draft.customHeaders}
                     onUpdate={updateHeader}

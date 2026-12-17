@@ -1,12 +1,13 @@
 /**
  * create-directory 父目录判定（dogfood 2026-08-20 拍板退役静默回退）：
  * 范围外手选必须显式拒绝并附允许根路径——覆盖用户明确选择而不告知是最恶劣行为。
- * resolveCreateParent 是纯函数（pathGuard 单源），此处直接对它做表驱动验证。
+ * resolveCreateParent 由 projectParentPolicy 单源提供，此处直接对它做表驱动验证。
  */
 import os from 'node:os';
 import path from 'node:path';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { initProjectsRoot, resolveCreateParent } from '../main/ipc/pathGuard';
+import { initProjectsRoot } from '../main/ipc/pathGuard';
+import { resolveCreateParent } from '../main/ipc/projectParentPolicy';
 
 describe('resolveCreateParent（create-directory 无静默回退）', () => {
   const testRoot = path.join(os.tmpdir(), 'closure-create-parent-test', 'Closure');
@@ -42,7 +43,14 @@ describe('resolveCreateParent（create-directory 无静默回退）', () => {
     if (!r.ok) {
       expect(r.reason).toContain(testRoot);
       expect(r.reason).toMatch(/outside/i);
+      expect(r.reason).toContain('select the folder again');
     }
+  });
+
+  it('范围外目录有当前窗口授权 → 允许', () => {
+    const outside = path.join(os.tmpdir(), 'elsewhere');
+    const r = resolveCreateParent(outside, (dir) => dir === outside);
+    expect(r).toEqual({ ok: true, dir: outside });
   });
 
   it('根的前缀相似目录（Closure-backup）→ 拒绝，不吃假前缀', () => {

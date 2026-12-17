@@ -9,6 +9,7 @@ import type { EmbeddingGlobalIndexCapture, EmbeddingSettings } from '../model/em
 import type { GlobalMaterialRunBudget } from '../model/globalMaterialRunBudget';
 import { defineGuardedIpcDomain } from '../security/guardedIpc';
 import { canonicalDocumentUrl as documentUrl } from './rendererDocumentUrl';
+import { resolveSenderWatchedProjectDirSafe } from './showcaseExecutionPolicy';
 
 export function registerEmbeddingSettingsIpc(
   service: EmbeddingSettings,
@@ -43,10 +44,11 @@ export function registerEmbeddingSettingsIpc(
   domain.handle(EMBEDDING_SETTINGS_CHANNELS.read, () => service.read());
   domain.handle(EMBEDDING_SETTINGS_CHANNELS.command, (event, raw: unknown) => {
     const command = embeddingSettingsCommandSchema.parse(raw);
+    const projectPath = resolveSenderWatchedProjectDirSafe(event);
     // A capture is private Main state for this explicit load, never a DTO field.
     if (command.action === 'load' && captureGlobalIndex)
-      return service.command(command, captureGlobalIndex(event));
-    return service.command(command);
+      return service.command(command, captureGlobalIndex(event), projectPath);
+    return service.command(command, undefined, projectPath);
   });
   domain.handle(GLOBAL_MATERIAL_RUN_BUDGET_CHANNELS.read, () => {
     if (!globalBudget) throw new Error('embedding-global-budget-unavailable');

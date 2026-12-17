@@ -277,6 +277,7 @@ projects:
   typeScript: "劇本"
   create: "建立"
   createFailed: "建立專案失敗：{reason}"
+  pickLocationFailed: "此資料夾不能作為專案位置：{reason}"
   cancel: "取消"
   recentProjects: "我的專案"
   refresh: "重新整理"

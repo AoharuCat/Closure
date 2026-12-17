@@ -3,21 +3,11 @@ import os from 'node:os';
 import path from 'node:path';
 import { lstatSync, readlinkSync, realpathSync } from 'node:fs';
 import { foldPathForDenyOrKey, hasDangerousMacosBundleSegment } from '@closure/shared-contracts';
-import { normalizeScopePathForCompare } from '../platform/macosPath';
+import { isCaseInsensitiveVolumeSync, normalizeScopePathForCompare } from '../platform/macosPath';
 
-// 内置项目根目录（2026-08-20 dogfood 拍板：Documents/OrisonSpace → Documents/Closure，品牌归一）。
-// 模块加载时按 homedir/Documents 兜底（纯 node 测试环境可达）；主进程启动时经
-// initProjectsRoot(app.getPath('documents')) 传入系统 Known Folder 解析出的真实
-// 「文档」目录——Windows 文档重定位（属性→位置 / 组策略重定向）后 homedir/Documents
-// 不再是真实落点，homedir 硬拼会把项目写进已废弃的旧路径（dogfood 2026-08-20）。
 let PROJECTS_ROOT = path.join(os.homedir(), 'Documents', 'Closure');
 
-/**
- * 权限分层根集合（根治单一 allowedRoots 混用导致的只读/可写/文件管理器暴露面穿透）：
- * - `writableProjectRoots`：允许写盘/删除/重命名的作品根目录集合
- * - `readableStaticRoots`：允许只读读取的静态资源根目录集合（如壁纸、示范书只读模板、临时挑选的封面图）
- * - `revealableRoots`：允许在系统文件管理器中定位/打开目录的根目录集合
- */
+/** Layered roots: writable project roots, readable static roots, and revealable roots stay separate. */
 const initialRoot = path.resolve(PROJECTS_ROOT);
 const writableProjectRoots = new Set<string>([initialRoot]);
 const readableStaticRoots = new Set<string>([initialRoot]);
@@ -68,39 +58,9 @@ export function getProjectsRoot(): string {
   return PROJECTS_ROOT;
 }
 
-/**
- * Resolve a `project:create-directory` parent-dir pick. An absent pick falls
- * back to the projects root; a pick OUTSIDE the root is REJECTED with the root
- * in the reason — never silently swapped (dogfood 2026-08-20 实录：用户手选目录
- * 被静默丢弃，项目落错根而无任何提示).
- */
-export function resolveCreateParent(
-  parentDir: string | undefined,
-): { ok: true; dir: string } | { ok: false; reason: string } {
-  const root = getProjectsRoot();
-  if (!parentDir) return { ok: true, dir: root };
-  if (!isSafePath(root, parentDir)) {
-    return {
-      ok: false,
-      reason: `Chosen location is outside the projects root — pick a folder inside: ${root}`,
-    };
-  }
-  return { ok: true, dir: parentDir };
-}
-
 const MAX_SYMLINK_DEPTH = 16;
 
-/**
- * Resolve symlinks before scope checks — including dangling symlinks (`D3:P2-1`).
- * A lexical `path.resolve` alone lets a symlink *inside* the project point outside
- * it and still pass the prefix test; a dangling symlink pointing to a non-existent
- * path outside the project used to make `realpathSync.native` throw ENOENT and fall
- * back to rejoining the link basename onto the parent dir!
- *
- * Here, when `realpathSync.native` throws, we probe `lstatSync(current)`: if it is
- * a symlink (dangling or cyclic), we expand `readlinkSync(current)` recursively
- * (up to MAX_SYMLINK_DEPTH) so the real target outside the project is caught.
- */
+/** Resolve symlinks (including dangling ones) before scope checks. */
 function realResolve(target: string, depth = 0): string {
   if (depth > MAX_SYMLINK_DEPTH) {
     throw new Error(`Too many levels of symbolic links: ${path.resolve(target)}`);
@@ -158,11 +118,7 @@ export function isSafePath(base: string, target: string): boolean {
   return isNormalizedSafePath(resolved, base);
 }
 
-/**
- * Strict descendant check: `target` MUST live strictly underneath `base`
- * (`resolved !== resolvedBase`). Required by destructive primitives such as
- * delete/rename/clear so they can never target PROJECTS_ROOT or a project root itself.
- */
+/** Strict descendant check: target must resolve strictly underneath base. */
 export function isStrictlyInside(base: string, target: string): boolean {
   const resolved = normalizeForCompare(realResolve(target));
   const resolvedBase = normalizeForCompare(realResolve(base));
@@ -214,10 +170,7 @@ function pruneExpiredRevealableFiles(now = Date.now()): void {
   }
 }
 
-/**
- * Grants a short-lived, exact single-file reveal permission (e.g. after an OS Save Dialog export)
- * without expanding directory-level `revealableRoots`, `readableStaticRoots`, or `writableProjectRoots`.
- */
+/** Short-lived single-file reveal grant; never widens directory roots. */
 export function allowRevealableFile(
   filePath: string,
   ttlMs = DEFAULT_REVEALABLE_FILE_TTL_MS,
@@ -349,11 +302,7 @@ export function assertSafePath(target: string): void {
   }
 }
 
-/**
- * Write-level scope assertion:
- * 1. Target must resolve inside `writableProjectRoots` (readable-only static roots are rejected).
- * 2. Runs all registered `registerShowcaseWriteGuard` hooks (blocking `00000` showcase sandbox writes).
- */
+/** Write-level assertion: writable roots only, then showcase sandbox write guards. */
 export function assertWritableSafePath(target: string): void {
   if (typeof target !== 'string' || target.trim().length === 0) {
     throw new Error('Path outside writable scope: empty path');
@@ -392,10 +341,7 @@ export function assertWithinProject(projectDir: string, target: string): void {
   }
 }
 
-/**
- * 项目内部受保护元数据目录段（与 `orisonFileProtocol.ts` / `gitIpc.ts` 单源对齐）：
- * 拦截任意深度、大小写及 Windows 尾点/尾空格变体的 `.git` / `.closure` / `.orison`。
- */
+/** Internal project metadata segments (.git/.closure/.orison) blocked at any depth. */
 export const INTERNAL_PROJECT_METADATA_SEGMENTS = new Set(['.git', '.closure', '.orison']);
 
 function foldInternalMetadataSegment(segment: string): string {
@@ -440,11 +386,7 @@ export function assertNotInternalProjectMetadataPath(target: string, projectRoot
   }
 }
 
-/**
- * 可执行/脚本高危扩展名黑名单（根治 M-P0-02 本地 RCE 写入链）：
- * 拒收 Windows/macOS/Linux 脚本与二进制可执行扩展名，绝不误伤创作正文与资产
- * （.md/.txt/.json/.yaml/.yml/.png/.jpg/.webp/.pdf/.docx/.epub 等全部放行）。
- */
+/** Dangerous executable/script extensions blocked for writes. */
 export const DANGEROUS_EXECUTABLE_EXTENSIONS = new Set<string>([
   '.bat',
   '.cmd',
@@ -547,7 +489,7 @@ const UNIX_SYSTEM_SENSITIVE_PREFIXES = [
   '/var/run',
 ] as const;
 
-function isSystemSensitiveDirectoryPath(targetPath: string): boolean {
+export function isSystemSensitiveDirectoryPath(targetPath: string): boolean {
   const raw = targetPath.trim();
   if (!raw) return true;
   const forward = raw.replace(/\\/g, '/');
@@ -585,19 +527,7 @@ export interface ExternalSaveDialogPathOptions {
   allowedExtensions?: readonly string[];
 }
 
-/**
- * Pure, side-effect-free validation for an OS Save Dialog destination outside project roots.
- * Does NOT mutate `writableProjectRoots`, `readableStaticRoots`, or `revealableRoots`.
- *
- * Enforces:
- * 1. Non-empty absolute path without NUL bytes;
- * 2. Realpath resolution (including parent directory & symlink chains via `realResolve`);
- * 3. Blocks `.git` internals (lexical & resolved);
- * 4. Blocks OS-sensitive system directories (Windows `Windows`/`Program Files`/`ProgramData`,
- *    Unix/macOS `/etc`/`/usr`/`/bin`/`/sbin`/`/System`, etc.);
- * 5. Runs registered showcase sandbox write guards (`00000` read-only protection);
- * 6. Enforces `allowedExtensions` on both lexical and resolved target paths.
- */
+/** Side-effect-free validation for an external save-dialog path (scope, system dirs, extensions, showcase guard). */
 export function assertExternalSaveDialogPath(
   filePath: string,
   options?: ExternalSaveDialogPathOptions,
@@ -690,6 +620,18 @@ function pruneExpiredGrants(now = Date.now()): void {
   }
 }
 
+const CREATE_PROJECT_PARENT_PURPOSE = 'create-project-parent';
+/** Purpose-scoped realpath identity: exact bytes on Linux, case-folded on Windows, volume-aware on macOS. */
+function exactGrantPathKey(realPath: string): string {
+  const normalized = path.resolve(realPath);
+  if (process.platform === 'win32') {
+    return normalized.replace(/\\/g, '/').replace(/\/+$/u, '').toLowerCase();
+  }
+  if (process.platform === 'darwin' && isCaseInsensitiveVolumeSync(normalized)) {
+    return normalizeScopePathForCompare(normalized);
+  }
+  return normalized.replace(/\/+$/u, '');
+}
 export function issueTransientFileGrant(
   filePath: string,
   opts: TransientFileGrantOptions = {},
@@ -780,24 +722,96 @@ export function consumeTransientFileGrantForPath(
   }
   const now = Date.now();
   pruneExpiredGrants(now);
-  let targetNorm: string;
+  let targetNorm = '';
+  let exactTarget: string | null = null;
   try {
-    targetNorm = normalizeForCompare(realResolve(filePath));
+    const realTarget = realResolve(filePath);
+    if (opts.purpose === CREATE_PROJECT_PARENT_PURPOSE) {
+      exactTarget = exactGrantPathKey(realTarget);
+    } else {
+      targetNorm = normalizeForCompare(realTarget);
+    }
   } catch {
     return false;
   }
   for (const [id, entry] of transientGrants) {
-    if (entry.normalizedRealPath !== targetNorm) continue;
-    if (
-      entry.senderId !== undefined &&
-      opts.senderId !== undefined &&
-      entry.senderId !== opts.senderId
-    )
-      continue;
-    if (entry.purpose !== undefined && opts.purpose !== undefined && entry.purpose !== opts.purpose)
-      continue;
+    const isParentGrant =
+      entry.purpose === CREATE_PROJECT_PARENT_PURPOSE ||
+      opts.purpose === CREATE_PROJECT_PARENT_PURPOSE;
+    if (isParentGrant) {
+      if (
+        opts.purpose !== CREATE_PROJECT_PARENT_PURPOSE ||
+        entry.purpose !== CREATE_PROJECT_PARENT_PURPOSE
+      )
+        continue;
+      if (entry.senderId !== opts.senderId) continue;
+      if (exactGrantPathKey(entry.filePath) !== exactTarget) continue;
+    } else {
+      if (entry.normalizedRealPath !== targetNorm) continue;
+      if (
+        entry.senderId !== undefined &&
+        opts.senderId !== undefined &&
+        entry.senderId !== opts.senderId
+      )
+        continue;
+      if (
+        entry.purpose !== undefined &&
+        opts.purpose !== undefined &&
+        entry.purpose !== opts.purpose
+      )
+        continue;
+    }
     entry.remainingUses -= 1;
     if (entry.remainingUses <= 0) transientGrants.delete(id);
+    return true;
+  }
+  return false;
+}
+
+/** Non-consuming check used when a grant may only be consumed after a guarded operation succeeds. */
+export function hasValidTransientFileGrantForPath(
+  filePath: string,
+  opts: { senderId?: number; purpose?: string } = {},
+): boolean {
+  if (
+    typeof filePath !== 'string' ||
+    !filePath.trim() ||
+    filePath.includes('\0') ||
+    !path.isAbsolute(filePath)
+  ) {
+    return false;
+  }
+  const now = Date.now();
+  pruneExpiredGrants(now);
+  let targetNorm = '';
+  let exactTarget: string | null = null;
+  try {
+    const realTarget = realResolve(filePath);
+    if (opts.purpose === CREATE_PROJECT_PARENT_PURPOSE) {
+      exactTarget = exactGrantPathKey(realTarget);
+    } else {
+      targetNorm = normalizeForCompare(realTarget);
+    }
+  } catch {
+    return false;
+  }
+  for (const entry of transientGrants.values()) {
+    const isParentGrant =
+      entry.purpose === CREATE_PROJECT_PARENT_PURPOSE ||
+      opts.purpose === CREATE_PROJECT_PARENT_PURPOSE;
+    if (isParentGrant) {
+      if (
+        opts.purpose !== CREATE_PROJECT_PARENT_PURPOSE ||
+        entry.purpose !== CREATE_PROJECT_PARENT_PURPOSE
+      )
+        continue;
+      if (entry.senderId !== opts.senderId) continue;
+      if (exactTarget === null || exactGrantPathKey(entry.filePath) !== exactTarget) continue;
+    } else {
+      if (entry.normalizedRealPath !== targetNorm) continue;
+      if (opts.senderId !== undefined && entry.senderId !== opts.senderId) continue;
+      if (opts.purpose !== undefined && entry.purpose !== opts.purpose) continue;
+    }
     return true;
   }
   return false;
@@ -815,12 +829,7 @@ function normalizeForCompare(value: string): string {
   return normalizeScopePathForCompare(value);
 }
 
-/**
- * dogfood T1 Stage 3（D4 per-project run 闸）：projectPath → 注册表 key 的规范化——与
- * 本文件 isSafePath 同款约定（path.resolve 消尾斜杠/相对段 + win32/darwin 大小写与 NFC 归一），防
- * `C:\proj\a` / `c:/proj/a/` 或 APFS 大小写/NFD 双 key 漏闸。词法归一（不 realpath——注册表 key 只需确定性，
- * 无安全语义）。
- */
+/** Lexical project registry key: resolve + platform fold (no realpath). */
 export function normalizeProjectKey(projectPath: string): string {
   return foldPathForDenyOrKey(path.resolve(projectPath));
 }

@@ -1,6 +1,7 @@
 import {
   isCliProtocol,
   isGoogleProtocol,
+  isLocalProviderKey,
   resolveModelInfoWithDefaults,
   type ModelConfig,
   type ModelRef,
@@ -139,9 +140,11 @@ export function resolveModel(
 /** Resolve the configured default identity; the host selects its qualified physical carrier. */
 export function resolveDefaultNativeModelRef(
   config: ModelConfig = readModelConfigFromDisk(),
+  opts?: { readonly localOnly?: boolean },
 ): ModelRef {
   for (const key of config.keys) {
     if (key.decision) continue;
+    if (opts?.localOnly && !isLocalProviderKey(key)) continue;
     const enabled = key.models.find((m) => m.enabled !== false && m.capability !== 'decision');
     if (enabled) {
       if (key.protocol === 'codex-cli')
@@ -183,18 +186,27 @@ export function enrichSlotAssignment(
 }
 
 /** Resolve the embedding model for KB indexing; never throws and returns null when unavailable. */
-export function resolveEmbeddingModel(config?: ModelConfig): ResolvedModel | null {
+export function resolveEmbeddingModel(
+  config?: ModelConfig,
+  opts?: { readonly localOnly?: boolean },
+): ResolvedModel | null {
   const cfg = config ?? readModelConfigFromDisk();
+  const localOnly = opts?.localOnly === true;
+  const accepts = (resolved: ResolvedModel): boolean =>
+    !localOnly ||
+    cfg.keys.some((key) => key.id === resolved.keyId && !key.decision && isLocalProviderKey(key));
 
   if (cfg.embeddingModel) {
     try {
-      return resolveModel(cfg.embeddingModel, cfg);
+      const resolved = resolveModel(cfg.embeddingModel, cfg);
+      if (accepts(resolved)) return resolved;
     } catch {
       // fall through to auto-detect
     }
   }
 
   for (const key of cfg.keys) {
+    if (localOnly && (key.decision || !isLocalProviderKey(key))) continue;
     for (const m of key.models) {
       if (m.enabled !== false && m.capability === 'embedding') {
         try {
@@ -212,12 +224,17 @@ export function resolveEmbeddingModel(config?: ModelConfig): ResolvedModel | nul
 const SUMMARY_TASK_SLOT_PRIORITY = ['extraction', 'writer-selfcheck', 'dialogue'] as const;
 
 /** Resolve the summary model for index-time one-line summary generation; never throws. */
-export function resolveSummaryModel(config?: ModelConfig): ResolvedModel | null {
+export function resolveSummaryModel(
+  config?: ModelConfig,
+  opts?: { readonly localOnly?: boolean },
+): ResolvedModel | null {
   const cfg = config ?? readModelConfigFromDisk();
+  const localOnly = opts?.localOnly === true;
 
   const tryResolveTextModelRef = (ref: ModelRef): ResolvedModel | null => {
     const keyEntry = cfg.keys.find((k) => k.id === ref.keyId);
     if (!keyEntry || keyEntry.decision) return null;
+    if (localOnly && !isLocalProviderKey(keyEntry)) return null;
     const modelEntry = keyEntry.models.find((m) => m.id === ref.modelId);
     if (!modelEntry || modelEntry.enabled === false || modelEntry.capability !== 'text') {
       return null;
@@ -257,19 +274,28 @@ export function resolveSummaryModel(config?: ModelConfig): ResolvedModel | null 
 }
 
 /** Resolve the rerank model for the KB retrieval rerank stage; returns null when unavailable. */
-export function resolveRerankModel(config?: ModelConfig): ResolvedModel | null {
+export function resolveRerankModel(
+  config?: ModelConfig,
+  opts?: { readonly localOnly?: boolean },
+): ResolvedModel | null {
   const cfg = config ?? readModelConfigFromDisk();
+  const localOnly = opts?.localOnly === true;
   if (cfg.rerankBackend === 'local') throw new Error('selected-local-needs-local-resolver');
+  const accepts = (resolved: ResolvedModel): boolean =>
+    !localOnly ||
+    cfg.keys.some((key) => key.id === resolved.keyId && !key.decision && isLocalProviderKey(key));
 
   if (cfg.rerankModel) {
     try {
-      return resolveModel(cfg.rerankModel, cfg);
+      const resolved = resolveModel(cfg.rerankModel, cfg);
+      if (accepts(resolved)) return resolved;
     } catch {
       // fall through to auto-detect
     }
   }
 
   for (const key of cfg.keys) {
+    if (localOnly && (key.decision || !isLocalProviderKey(key))) continue;
     for (const m of key.models) {
       if (m.enabled !== false && m.capability === 'rerank') {
         try {

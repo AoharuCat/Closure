@@ -36,6 +36,7 @@ import {
   type RetrievalDeps,
 } from './closureRetrieval';
 import { rerankCandidates } from './closureRerank';
+import { isProjectLocalOnly } from '../sync/projectLocalOnlyPolicy';
 
 import { getLogger } from '../logger';
 
@@ -222,7 +223,6 @@ function scoreSkillRefDoc(
   if (!qualifies || score <= 0) return null;
   return { score, exactTitleOrTagHit };
 }
-
 /**
  * Read-only supplemental retrieval over the 3 bundled overlay skills' 13 reference docs
  * (`character-naming`, `narrative-depth-architect`, `scene-storycraft-director`).
@@ -246,10 +246,8 @@ export function searchBundledSkillReferenceDocs(
     ),
   ];
   if (!trimmedQuery && normalizedTags.length === 0) return [];
-
   const docs = listBundledSkillReferenceDocs();
   if (docs.length === 0) return [];
-
   const eligibleSet = opts?.eligibleCraftIds !== undefined ? new Set(opts.eligibleCraftIds) : null;
   const trimmedCraftType = opts?.craftType?.trim();
   const craftTypeCandidates =
@@ -262,7 +260,6 @@ export function searchBundledSkillReferenceDocs(
     ? new Set(craftTypeCandidates.docTypes.map((d) => d.toLowerCase()))
     : null;
   const rawCraftTypeLower = trimmedCraftType?.toLowerCase() ?? '';
-
   const filtered = docs.filter((doc) => {
     if (eligibleSet && !eligibleSet.has(doc.craftId)) return false;
     if (
@@ -285,10 +282,8 @@ export function searchBundledSkillReferenceDocs(
     }
     return true;
   });
-
   if (filtered.length === 0) return [];
   const limit = Math.max(1, opts?.limit ?? 10);
-
   if (!trimmedQuery) {
     return filtered.slice(0, limit).map((doc) => ({
       doc,
@@ -303,10 +298,8 @@ export function searchBundledSkillReferenceDocs(
       },
     }));
   }
-
   const plan = extractSkillRefQueryTokens(trimmedQuery);
   if (plan.exactPhrases.length === 0 && plan.tokens.length === 0) return [];
-
   const ranked = filtered
     .map((doc) => {
       const scored = scoreSkillRefDoc(doc, plan);
@@ -320,7 +313,6 @@ export function searchBundledSkillReferenceDocs(
     )
     .sort((a, b) => b.score - a.score || a.doc.craftId.localeCompare(b.doc.craftId))
     .slice(0, limit);
-
   return ranked.map((entry, idx) => ({
     doc: entry.doc,
     hit: {
@@ -335,7 +327,6 @@ export function searchBundledSkillReferenceDocs(
     },
   }));
 }
-
 export async function searchCraft(
   query: string,
   opts?: {
@@ -353,6 +344,8 @@ export async function searchCraft(
     rerankIdentity?: RerankRequestIdentity;
     rerankEvidence?: ReadonlyMap<string, RerankEvidence>;
     onRerankTrace?: (trace: RerankTrace) => void;
+    projectPath?: string;
+    localOnly?: boolean;
   },
   deps?: RetrievalDeps,
 ): Promise<CraftHit[]> {
@@ -360,6 +353,9 @@ export async function searchCraft(
     limit = Math.max(k, opts?.topN ?? 20),
     session = opts?.querySession ?? currentRetrievalQuerySession() ?? new RetrievalQuerySession();
   const allowAdult = opts?.allowAdult === true;
+  const rerankProjectPath = opts?.projectPath ?? deps?.projectPath ?? opts?.mediaProjectDir;
+  const rerankLocalOnly =
+    opts?.localOnly === true || deps?.localOnly === true || isProjectLocalOnly(rerankProjectPath);
   await opts?.revalidate?.();
   opts?.signal?.throwIfAborted();
   const db = getDb();
@@ -647,6 +643,8 @@ export async function searchCraft(
     selected = await rerankCandidates(query, candidates, k, {
       resolveModel: deps?.resolveRerankModel,
       rerank: deps?.rerank,
+      projectPath: rerankProjectPath,
+      localOnly: rerankLocalOnly,
       taskType: 'craft-rerank',
       signal: opts?.signal,
       identity,
@@ -685,6 +683,8 @@ export async function searchCraft(
     const rerankedSubset = await rerankCandidates(query, validCandidates, validCandidates.length, {
       resolveModel: deps?.resolveRerankModel,
       rerank: deps?.rerank,
+      projectPath: rerankProjectPath,
+      localOnly: rerankLocalOnly,
       taskType: 'craft-rerank',
       signal: opts?.signal,
       identity,

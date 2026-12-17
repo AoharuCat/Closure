@@ -17,6 +17,7 @@ import {
 } from '../../../model/optionalDecisionRunner';
 import { createSsrfGuardedSystemFetch, resolveSystemFetch } from '../../../net/systemFetch';
 import { resolveEnhancedSafetyFallbackModelRef } from '../../piDurable/nativeEnhancedSafetyFallback';
+import { isProjectLocalOnly, scopeConfigForLocalOnly } from '../../modelGateway/localOnlyPolicy';
 import type { TavernDecisionRunner, TavernPromptNovelizeTextFn } from '../compiler';
 import { assertPublicHostnameLexical } from '../sandbox';
 
@@ -385,8 +386,13 @@ function isEligibleNovelizeTextKey(key: ModelConfig['keys'][number]): boolean {
  * 2. Low-moderation / unmoderated enhanced-generation direct/fallback text model.
  * 3. User's regular default chat text model.
  */
-export function selectTavernNovelizeModelRef(config: ModelConfig): ModelRef | undefined {
-  const keys = Array.isArray(config.keys) ? config.keys : [];
+export function selectTavernNovelizeModelRef(
+  config: ModelConfig,
+  projectPath?: string,
+): ModelRef | undefined {
+  const localOnly = isProjectLocalOnly(projectPath);
+  const scopedConfig = scopeConfigForLocalOnly(projectPath, config);
+  const keys = Array.isArray(scopedConfig.keys) ? scopedConfig.keys : [];
   const enabledTextOn = (k: ModelConfig['keys'][number]) =>
     isEligibleNovelizeTextKey(k)
       ? k.models.find((m) => m.enabled !== false && m.capability === 'text')
@@ -407,7 +413,9 @@ export function selectTavernNovelizeModelRef(config: ModelConfig): ModelRef | un
   }
 
   // 2. Enhanced-generation uncensored/low-moderation fallback or tagged provider
-  const enhancedFallback = resolveEnhancedSafetyFallbackModelRef(undefined, config, 'r18');
+  const enhancedFallback = resolveEnhancedSafetyFallbackModelRef(undefined, scopedConfig, 'r18', {
+    localOnly,
+  });
   if (enhancedFallback && isEligibleRef(enhancedFallback)) return enhancedFallback;
 
   for (const tag of ['unmoderated', 'low-moderation'] as const) {
@@ -421,7 +429,7 @@ export function selectTavernNovelizeModelRef(config: ModelConfig): ModelRef | un
   // 3. Regular user chat model (real taskModels slots or first eligible enabled text model)
   const preferredSlots = ['dialogue', 'writer-draft', 'dispatch', 'writer-selfcheck'] as const;
   for (const slot of preferredSlots) {
-    const raw = (config.taskModels as Record<string, unknown> | undefined)?.[slot];
+    const raw = (scopedConfig.taskModels as Record<string, unknown> | undefined)?.[slot];
     if (raw && typeof raw === 'object' && 'keyId' in raw && 'modelId' in raw) {
       const ref = raw as ModelRef;
       if (isEligibleRef(ref)) {
@@ -442,11 +450,15 @@ export function selectTavernNovelizeModelRef(config: ModelConfig): ModelRef | un
  */
 export function createDefaultTavernNovelizeTextRunner(options?: {
   readonly readConfig?: () => ModelConfig;
+  readonly projectPath?: string;
 }): TavernPromptNovelizeTextFn {
-  return async ({ systemPrompt, userPrompt, signal }) => {
+  return async (input) => {
+    const { systemPrompt, userPrompt, signal } = input;
+    const projectPath =
+      (input as { readonly projectPath?: string }).projectPath ?? options?.projectPath;
     const config = readConfigSafe(options?.readConfig);
     if (!config) return null;
-    const ref = selectTavernNovelizeModelRef(config);
+    const ref = selectTavernNovelizeModelRef(config, projectPath);
     if (!ref) return null;
     const { handleGenerateText } = await import('../../../ipc/modelGatewayIpc');
     const res = await handleGenerateText(
@@ -465,6 +477,7 @@ export function createDefaultTavernNovelizeTextRunner(options?: {
       undefined,
       undefined,
       { bypass: true },
+      projectPath ? { projectPath } : undefined,
     );
     return {
       text: res.text,

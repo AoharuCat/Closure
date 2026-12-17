@@ -304,6 +304,8 @@ workbench:
     reportedModel: "Vom Anbieter gemeldet · {model}"
     recordedModel: "Erfasster Anbieter/Modell · {model}"
     fallback: "Fallback von {model} · {reason}"
+    fallbackFromTo: "Modell-Fallback: {from} → {to}"
+    fallbackAttempt: "Versuch {attempt}"
   chapterResult:
     saved: "Manuskript gespeichert"
     draft: "Nicht ins Manuskript geschrieben"

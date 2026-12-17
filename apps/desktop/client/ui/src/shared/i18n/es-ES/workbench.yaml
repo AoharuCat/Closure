@@ -304,6 +304,8 @@ workbench:
     reportedModel: "Reportado por proveedor · {model}"
     recordedModel: "Proveedor/modelo registrado · {model}"
     fallback: "Respaldo desde {model} · {reason}"
+    fallbackFromTo: "Respaldo de modelo: {from} → {to}"
+    fallbackAttempt: "intento {attempt}"
   chapterResult:
     saved: "Manuscrito guardado"
     draft: "Manuscrito sin escribir"

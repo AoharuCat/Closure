@@ -10,9 +10,11 @@ import type {
   ModelConfig,
 } from '@closure/shared-contracts';
 import { SettingsDialog } from '../src/shared/components/SettingsDialog';
+import { ConfirmDialog } from '../src/shared/components/ConfirmDialog';
 import { useRestoreFocusTarget } from '../src/shared/components/fluent';
 import { ClosureFluentProvider } from '../src/shared/themes/ClosureFluentProvider';
 import { useAppStore } from '../src/shared/store/appStore';
+import { useConfirmStore } from '../src/shared/store/confirmStore';
 import {
   embeddingStatus,
   unconfiguredGlobalBudget,
@@ -134,9 +136,72 @@ beforeEach(() => {
 });
 afterEach(() => {
   cleanup();
+  useConfirmStore.setState({
+    confirmOpen: false,
+    confirmOptions: null,
+    confirmResolve: null,
+    confirmChoiceResolve: null,
+  });
   bodyRect.mockReset();
   offsetParent.mockReset();
   vi.unstubAllGlobals();
+});
+
+/**
+ * 模态遮罩定位（不触碰 Fluent 私有类名）：沿用 newProjectDialogCreate.test.tsx 的
+ * 公共契约，role="dialog" 表面在 portal 中的前一个兄弟即 aria-hidden 的遮罩
+ *（Fluent 渲染序 [backdrop, surface]；motion 可能包一层，故向内下探 aria-hidden 节点）。
+ * 指针事件须真实落在遮罩上才能驱动 Fluent 的 backdropClick 关闭通道。
+ */
+function dialogBackdrop(surface: HTMLElement): HTMLElement {
+  let node: Element | null = surface.previousElementSibling;
+  while (
+    node &&
+    node.getAttribute('aria-hidden') !== 'true' &&
+    !node.querySelector('[aria-hidden="true"]')
+  ) {
+    node = node.previousElementSibling;
+  }
+  if (!node) throw new Error('Fluent dialog backdrop not found before role=dialog surface');
+  return node.querySelector<HTMLElement>('[aria-hidden="true"]') ?? (node as HTMLElement);
+}
+
+it('keeps the provider draft editable after cancelling a backdrop dismissal (#5)', async () => {
+  const user = userEvent.setup();
+  render(
+    <ClosureFluentProvider>
+      <Host />
+      <ConfirmDialog />
+    </ClosureFluentProvider>,
+  );
+  await user.click(screen.getByRole('button', { name: '打开设置' }));
+  const settings = await screen.findByRole('dialog', { name: '设置' });
+  await user.click(await within(settings).findByRole('button', { name: '添加供应商' }));
+  const name = await within(settings).findByLabelText('供应商名称');
+  await user.type(name, 'Draft');
+
+  await user.click(dialogBackdrop(settings));
+  const confirm = await screen.findByRole('alertdialog', { name: '放弃未保存的更改？' });
+  await user.click(within(confirm).getByRole('button', { name: '继续编辑' }));
+  await waitFor(() => expect(confirm.isConnected).toBe(false));
+  await waitFor(() => expect(name).toHaveFocus());
+  await user.keyboard(' 2');
+  expect(name).toHaveValue('Draft 2');
+
+  // 等过 Tabster 的延迟隐藏簿记窗口，确认焦点与设置表面恢复不是瞬时假绿。
+  await act(async () => {
+    await new Promise((resolve) => setTimeout(resolve, 500));
+  });
+  expect(name).toHaveFocus();
+  expect(settings.getAttribute('aria-hidden')).not.toBe('true');
+
+  const protocol = within(settings).getByLabelText('协议');
+  await user.click(protocol);
+  expect(protocol).toHaveFocus();
+  await user.selectOptions(protocol, 'anthropic-compatible');
+  expect(protocol).toHaveValue('anthropic-compatible');
+  expect(closed).not.toHaveBeenCalled();
+  expect(save).not.toHaveBeenCalled();
 });
 
 it.each([

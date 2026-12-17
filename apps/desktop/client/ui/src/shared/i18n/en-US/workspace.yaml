@@ -308,6 +308,7 @@ projects:
   typeScript: "Script"
   create: "Create"
   createFailed: "Couldn't create the project: {reason}"
+  pickLocationFailed: "This folder can't be used for the project: {reason}"
   cancel: "Cancel"
   recentProjects: "My Projects"
   refresh: "Refresh"

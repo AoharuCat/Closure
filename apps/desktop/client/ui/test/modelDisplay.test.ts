@@ -7,7 +7,14 @@
  */
 import { describe, expect, it } from 'vitest';
 import type { ApiKeyEntry, ModelConfig, ModelRef } from '@closure/shared-contracts';
-import { fallbackKindLabelKey, modelDisplayName } from '../src/shared/model/modelDisplay';
+import {
+  fallbackKindLabelKey,
+  fallbackReasonLabel,
+  modelDisplayName,
+  modelProviderName,
+  modelRouteLabel,
+  providerNameForKeyId,
+} from '../src/shared/model/modelDisplay';
 
 const key: ApiKeyEntry = {
   id: 'key_001',
@@ -58,5 +65,51 @@ describe('fallbackKindLabelKey 分类前缀映射', () => {
     expect(fallbackKindLabelKey('network: fetch failed')).toBe('agent.fallbackKindNetwork');
     expect(fallbackKindLabelKey('config: key gone')).toBe('agent.fallbackKindConfig');
     expect(fallbackKindLabelKey('mystery: something')).toBe('');
+  });
+
+  it('safety 前缀映射到 agent.fallbackKindSafety，既有分类保持原 key', () => {
+    expect(fallbackKindLabelKey('safety:enhanced-safety-refusal')).toBe('agent.fallbackKindSafety');
+    expect(fallbackKindLabelKey('circuit-open: breaker')).toBe('agent.fallbackKindCircuitOpen');
+    expect(fallbackKindLabelKey('budget: limit')).toBe('agent.fallbackKindBudget');
+  });
+});
+
+describe('modelProviderName / providerNameForKeyId / modelRouteLabel', () => {
+  it('始终取连接名 key.name（trim），缺 name 或找不到连接时回退 keyId', () => {
+    expect(modelProviderName(config, ref('gpt-4o'))).toBe('主中转');
+    expect(
+      modelProviderName(
+        { keys: [{ ...key, id: 'key_blank', name: '   ' }] },
+        ref('gpt-4o', 'key_blank'),
+      ),
+    ).toBe('key_blank');
+    expect(modelProviderName(config, ref('gpt-4o', 'key_gone'))).toBe('key_gone');
+    expect(modelProviderName(undefined, ref('gpt-4o'))).toBe('key_001');
+    expect(modelProviderName(config, undefined)).toBe('');
+    expect(providerNameForKeyId([{ id: 'k', name: '  Relay  ' }], 'k')).toBe('Relay');
+    expect(providerNameForKeyId(undefined, 'k')).toBe('k');
+  });
+
+  it('modelRouteLabel = 连接名 / 实际 modelId（缺 ref 为空串）', () => {
+    expect(modelRouteLabel(config, ref('gpt-4o'))).toBe('主中转 / gpt-4o');
+    expect(modelRouteLabel(config, ref('missing', 'key_gone'))).toBe('key_gone / missing');
+    expect(modelRouteLabel(config, undefined)).toBe('');
+  });
+});
+
+describe('fallbackReasonLabel 人话原因', () => {
+  const t = (key: string) => `T:${key}`;
+
+  it('已知 kind → i18n 标签；safety 命中新增键', () => {
+    expect(fallbackReasonLabel('quota: HTTP 429', t)).toBe('T:agent.fallbackKindQuota');
+    expect(fallbackReasonLabel('safety:enhanced-safety-refusal', t)).toBe(
+      'T:agent.fallbackKindSafety',
+    );
+  });
+
+  it('自定义/未知 reason 原样回显；空/空白 → 空串', () => {
+    expect(fallbackReasonLabel('custom-upstream: weird', t)).toBe('custom-upstream: weird');
+    expect(fallbackReasonLabel('  ', t)).toBe('');
+    expect(fallbackReasonLabel(undefined, t)).toBe('');
   });
 });

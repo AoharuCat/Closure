@@ -31,6 +31,7 @@ import {
 } from '../db/visualRegistryRepository';
 import { readModelConfigFromDisk } from '../ipc/configIpc';
 import { createSsrfGuardedImageDownloadFetch, resolveModel } from '../ipc/modelGatewayIpc';
+import { assertRefLocalForProject } from '../runtime/modelGateway/localOnlyPolicy';
 import { assertWithinProject } from '../ipc/pathGuard';
 import { parseNovelAiImageResponse } from './novelAiImageResponse';
 import { evaluateOpusZeroAnlas } from './hybridPromptCompiler';
@@ -415,14 +416,6 @@ export function createControlledVisualPipelineExecutor(
       );
     }
 
-    const target = resolveConfiguredImageTargetStrict(proposal.engine, config, resolveModelRef);
-    if (!target) {
-      throw new VisualPipelineError(
-        'VISUAL_PROVIDER_NOT_CONFIGURED',
-        `未配置可用的生图模型或供应商密钥（目标引擎：${proposal.engine}），已按 Fail-Closed 拒绝跨供应商回退，请先配置对应引擎连接与 API Key。`,
-      );
-    }
-
     const projectPath = resolveProjectPath(proposal.projectId);
     if (!projectPath || !fs.existsSync(projectPath)) {
       throw new VisualPipelineError(
@@ -430,6 +423,24 @@ export function createControlledVisualPipelineExecutor(
         `未找到有效项目目录或项目已删除（projectId=${proposal.projectId}），已阻止生图远端调用以避免无效扣费。`,
       );
     }
+    const target = resolveConfiguredImageTargetStrict(
+      proposal.engine,
+      config,
+      resolveModelRef,
+      projectPath,
+    );
+    if (!target) {
+      throw new VisualPipelineError(
+        'VISUAL_PROVIDER_NOT_CONFIGURED',
+        `未配置可用的生图模型或供应商密钥（目标引擎：${proposal.engine}），已按 Fail-Closed 拒绝跨供应商回退，请先配置对应引擎连接与 API Key。`,
+      );
+    }
+    assertRefLocalForProject(
+      projectPath,
+      config,
+      { keyId: target.resolved.keyId, modelId: target.resolved.modelId },
+      'image',
+    );
     return { target, projectPath };
   };
 
@@ -1782,7 +1793,6 @@ export class VisualPipelineService {
       this.persistState();
       return next;
     }
-
     // Explicit reconcile for `unknown` jobs (supports completed + recoveredAssetId, failed, cancelled)
     if (existing.opStatus !== 'unknown' && existing.unknownItems === 0) {
       throw new VisualPipelineError(
@@ -1842,7 +1852,6 @@ export class VisualPipelineService {
     this.persistState();
     return next;
   }
-
   /**
    * Aborts all active visual pipeline controllers and cancels pending/running jobs
    * belonging to `projectId` (invoked before project deletion trash/archive).
@@ -1890,7 +1899,6 @@ export class VisualPipelineService {
     if (cancelled > 0) this.persistState();
     return cancelled;
   }
-
   /**
    * Boundedly awaits settlement of all in-flight visual pipeline loops for `projectId`.
    */
@@ -1909,7 +1917,6 @@ export class VisualPipelineService {
     if (matching.length === 0) return;
     await awaitPromisesBounded(matching, budgetMs);
   }
-
   /**
    * Synchronously stops admitting new work, aborts all in-flight controllers, and
    * boundedly awaits active job loops so app quit finishes draining before SQLite closes.
@@ -1929,7 +1936,6 @@ export class VisualPipelineService {
       this.activeJobLoops.clear();
     }
   }
-
   enqueuePaused(
     input: Pick<
       ApproveAndRunVisualOperationInput,
@@ -2105,14 +2111,11 @@ export class VisualPipelineService {
     }
     return { projectId, paused: this.pausedQueueProjects.has(projectId), resumedJobs };
   }
-
   dispose(): void {
     void this.disposeAndDrain(0);
   }
 }
-
 let sharedVisualPipelineService: VisualPipelineService | null = null;
-
 export function configureSharedVisualPipelineService(
   options?: VisualPipelineServiceOptions,
 ): VisualPipelineService {
@@ -2121,20 +2124,17 @@ export function configureSharedVisualPipelineService(
   else if (options) sharedVisualPipelineService.configure(options);
   return sharedVisualPipelineService;
 }
-
 export function getSharedVisualPipelineService(
   options?: VisualPipelineServiceOptions,
 ): VisualPipelineService {
   return configureSharedVisualPipelineService(options);
 }
-
 export async function disposeSharedVisualPipelineService(
   budgetMs = DEFAULT_PIPELINE_DRAIN_BUDGET_MS,
 ): Promise<void> {
   if (!sharedVisualPipelineService) return;
   await sharedVisualPipelineService.disposeAndDrain(budgetMs);
 }
-
 export function resetSharedVisualPipelineService(): void {
   sharedVisualPipelineService?.dispose();
   sharedVisualPipelineService = null;

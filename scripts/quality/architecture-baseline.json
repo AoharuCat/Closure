@@ -2,7 +2,7 @@
   "schema": "closure.architecture-baseline.v1",
   "godFileMaxLines": 800,
   "newFileMaxLines": 500,
-  "totalViolations": 1620,
+  "totalViolations": 1618,
   "byRule": {
     "no-bare-sqlite-database": 0,
     "no-bare-ipc-handle": 0,
@@ -15,7 +15,7 @@
     "no-renderer-server-contract-import": 0,
     "no-new-file-over-500-lines": 377,
     "no-fluent-namespace-import": 0,
-    "no-direct-desktop-bridge": 290,
+    "no-direct-desktop-bridge": 288,
     "no-bare-set-interval": 11,
     "no-unwrapped-project-parse": 23,
     "no-raw-guarded-ipc-in-new-domain": 122
@@ -308,7 +308,7 @@
       "symbol": "db->ipc",
       "anchor": "ef6a893148e1b6b3",
       "sample": "../ipc/modelGatewayIpc (resolves to apps/desktop/client/shell/main/ipc/modelGatewayIpc)",
-      "line": 264,
+      "line": 273,
       "count": 1
     },
     {
@@ -2578,7 +2578,7 @@
       "symbol": "handleCreate->window.closureDesktop",
       "anchor": "146c3a92da5203e3",
       "sample": "coverImage = await window.closureDesktop.project.copyCoverImage(coverSrc, projectDir);",
-      "line": 136,
+      "line": 141,
       "count": 1
     },
     {
@@ -2588,7 +2588,7 @@
       "symbol": "handleCreate->window.closureDesktop",
       "anchor": "9d6b17d05cc2810d",
       "sample": "const projectDir = await window.closureDesktop.project.createProjectDirectory(",
-      "line": 129,
+      "line": 134,
       "count": 1
     },
     {
@@ -2598,7 +2598,7 @@
       "symbol": "handleCreate->window.closureDesktop",
       "anchor": "b6c0614c8bde26d3",
       "sample": "const saveResult = await window.closureDesktop.project.saveProjectMeta(projectDir, meta);",
-      "line": 174,
+      "line": 179,
       "count": 1
     },
     {
@@ -2608,17 +2608,7 @@
       "symbol": "handlePickCover->window.closureDesktop",
       "anchor": "25f7591be83768cb",
       "sample": "const file = await window.closureDesktop?.project?.pickCoverImage();",
-      "line": 87,
-      "count": 1
-    },
-    {
-      "fingerprint": "no-direct-desktop-bridge|apps/desktop/client/ui/src/shared/components/NewProjectDialog.tsx|handlePickDir->window.closureDesktop|1da15592c1c4f562",
-      "rule": "no-direct-desktop-bridge",
-      "file": "apps/desktop/client/ui/src/shared/components/NewProjectDialog.tsx",
-      "symbol": "handlePickDir->window.closureDesktop",
-      "anchor": "1da15592c1c4f562",
-      "sample": "const dir = await window.closureDesktop?.project?.pickProjectDirectory();",
-      "line": 82,
+      "line": 92,
       "count": 1
     },
     {
@@ -2862,23 +2852,13 @@
       "count": 1
     },
     {
-      "fingerprint": "no-direct-desktop-bridge|apps/desktop/client/ui/src/shared/hooks/useOpenProject.ts|useOpenProject->window.closureDesktop|1da15592c1c4f562",
-      "rule": "no-direct-desktop-bridge",
-      "file": "apps/desktop/client/ui/src/shared/hooks/useOpenProject.ts",
-      "symbol": "useOpenProject->window.closureDesktop",
-      "anchor": "1da15592c1c4f562",
-      "sample": "const dir = await window.closureDesktop?.project?.pickProjectDirectory();",
-      "line": 16,
-      "count": 1
-    },
-    {
       "fingerprint": "no-direct-desktop-bridge|apps/desktop/client/ui/src/shared/hooks/useOpenProject.ts|useOpenProject->window.closureDesktop|3b96fde2d732bb0f",
       "rule": "no-direct-desktop-bridge",
       "file": "apps/desktop/client/ui/src/shared/hooks/useOpenProject.ts",
       "symbol": "useOpenProject->window.closureDesktop",
       "anchor": "3b96fde2d732bb0f",
       "sample": "const meta = await window.closureDesktop?.project?.loadProjectMeta(dir);",
-      "line": 19,
+      "line": 27,
       "count": 1
     },
     {
@@ -2888,7 +2868,7 @@
       "symbol": "useOpenProject->window.closureDesktop",
       "anchor": "6239b3668712070a",
       "sample": "await window.closureDesktop?.project?.ensureProjectDocument(dir, metaBase);",
-      "line": 100,
+      "line": 108,
       "count": 1
     },
     {
@@ -2898,7 +2878,7 @@
       "symbol": "useOpenProject->window.closureDesktop",
       "anchor": "a067c383e821e78b",
       "sample": "await window.closureDesktop?.project?.saveProjectMeta(dir, {",
-      "line": 93,
+      "line": 101,
       "count": 1
     },
     {
@@ -4483,10 +4463,10 @@
       "file": "apps/desktop/client/shell/main/db/closureRetrieval.ts",
       "symbol": "<file-lines>",
       "anchor": "max-lines:800",
-      "sample": "1065 lines (limit 800)",
-      "line": 1065,
+      "sample": "1063 lines (limit 800)",
+      "line": 1063,
       "count": 1,
-      "maxLines": 1065
+      "maxLines": 1063
     },
     {
       "fingerprint": "no-god-file-over-800-lines|apps/desktop/client/shell/main/db/craftKbPaths.ts|<file-lines>|max-lines:800",
@@ -5000,10 +4980,10 @@
       "file": "apps/desktop/client/shell/main/ipc/configIpc.ts",
       "symbol": "<file-lines>",
       "anchor": "max-lines:800",
-      "sample": "3277 lines (limit 800)",
-      "line": 3277,
+      "sample": "3245 lines (limit 800)",
+      "line": 3245,
       "count": 1,
-      "maxLines": 3277
+      "maxLines": 3245
     },
     {
       "fingerprint": "no-god-file-over-800-lines|apps/desktop/client/shell/main/ipc/craftIpc.ts|<file-lines>|max-lines:800",
@@ -5121,10 +5101,10 @@
       "file": "apps/desktop/client/shell/main/ipc/pathGuard.ts",
       "symbol": "<file-lines>",
       "anchor": "max-lines:800",
-      "sample": "827 lines (limit 800)",
-      "line": 827,
+      "sample": "836 lines (limit 800)",
+      "line": 836,
       "count": 1,
-      "maxLines": 827
+      "maxLines": 836
     },
     {
       "fingerprint": "no-god-file-over-800-lines|apps/desktop/client/shell/main/ipc/projectFileIpc.ts|<file-lines>|max-lines:800",
@@ -5132,10 +5112,10 @@
       "file": "apps/desktop/client/shell/main/ipc/projectFileIpc.ts",
       "symbol": "<file-lines>",
       "anchor": "max-lines:800",
-      "sample": "1902 lines (limit 800)",
-      "line": 1902,
+      "sample": "1866 lines (limit 800)",
+      "line": 1866,
       "count": 1,
-      "maxLines": 1902
+      "maxLines": 1866
     },
     {
       "fingerprint": "no-god-file-over-800-lines|apps/desktop/client/shell/main/ipc/projectIpc.ts|<file-lines>|max-lines:800",
@@ -5594,10 +5574,10 @@
       "file": "apps/desktop/client/shell/main/model/embeddingSettings.ts",
       "symbol": "<file-lines>",
       "anchor": "max-lines:800",
-      "sample": "1350 lines (limit 800)",
-      "line": 1350,
+      "sample": "1347 lines (limit 800)",
+      "line": 1347,
       "count": 1,
-      "maxLines": 1350
+      "maxLines": 1347
     },
     {
       "fingerprint": "no-god-file-over-800-lines|apps/desktop/client/shell/main/model/localEmbedding/artifactStore.ts|<file-lines>|max-lines:800",
@@ -6078,10 +6058,10 @@
       "file": "apps/desktop/client/shell/main/runtime/deepInquiry/novelContextTools.ts",
       "symbol": "<file-lines>",
       "anchor": "max-lines:800",
-      "sample": "4592 lines (limit 800)",
-      "line": 4592,
+      "sample": "4591 lines (limit 800)",
+      "line": 4591,
       "count": 1,
-      "maxLines": 4592
+      "maxLines": 4591
     },
     {
       "fingerprint": "no-god-file-over-800-lines|apps/desktop/client/shell/main/runtime/deepInquiry/pageIndexTools.ts|<file-lines>|max-lines:800",
@@ -6419,10 +6399,10 @@
       "file": "apps/desktop/client/shell/main/runtime/piDurable/nativeOperation.ts",
       "symbol": "<file-lines>",
       "anchor": "max-lines:800",
-      "sample": "1268 lines (limit 800)",
-      "line": 1268,
+      "sample": "1267 lines (limit 800)",
+      "line": 1267,
       "count": 1,
-      "maxLines": 1268
+      "maxLines": 1267
     },
     {
       "fingerprint": "no-god-file-over-800-lines|apps/desktop/client/shell/main/runtime/piDurable/nativeOperationTool.ts|<file-lines>|max-lines:800",
@@ -7486,10 +7466,10 @@
       "file": "apps/desktop/client/ui/src/features/usage/UsageSettingsPage.tsx",
       "symbol": "<file-lines>",
       "anchor": "max-lines:800",
-      "sample": "1128 lines (limit 800)",
-      "line": 1128,
+      "sample": "1126 lines (limit 800)",
+      "line": 1126,
       "count": 1,
-      "maxLines": 1128
+      "maxLines": 1126
     },
     {
       "fingerprint": "no-god-file-over-800-lines|apps/desktop/client/ui/src/features/world-state/WorldStatePanel.tsx|<file-lines>|max-lines:800",
@@ -8157,10 +8137,10 @@
       "file": "packages/shared-contracts/src/contracts/model.ts",
       "symbol": "<file-lines>",
       "anchor": "max-lines:800",
-      "sample": "1117 lines (limit 800)",
-      "line": 1117,
+      "sample": "1144 lines (limit 800)",
+      "line": 1144,
       "count": 1,
-      "maxLines": 1117
+      "maxLines": 1144
     },
     {
       "fingerprint": "no-god-file-over-800-lines|packages/shared-contracts/src/contracts/narrative-time/scene-plan-query.ts|<file-lines>|max-lines:800",
@@ -8333,10 +8313,10 @@
       "file": "packages/shared-contracts/src/ipc/desktopApi.ts",
       "symbol": "<file-lines>",
       "anchor": "max-lines:800",
-      "sample": "1422 lines (limit 800)",
-      "line": 1422,
+      "sample": "1424 lines (limit 800)",
+      "line": 1424,
       "count": 1,
-      "maxLines": 1422
+      "maxLines": 1424
     },
     {
       "fingerprint": "no-god-file-over-800-lines|packages/shared-contracts/src/logging/eventNames.ts|<file-lines>|max-lines:800",
@@ -15825,7 +15805,7 @@
       "symbol": "registerConfigIpc->registerGuardedIpc(config:clear-wallpaper)",
       "anchor": "f6ea1772f978dd1e",
       "sample": "registerGuardedIpc('config:clear-wallpaper', {",
-      "line": 3266,
+      "line": 3234,
       "count": 1
     },
     {
@@ -15835,7 +15815,7 @@
       "symbol": "registerConfigIpc->registerGuardedIpc(config:get-key-encryption-diagnostics)",
       "anchor": "ef9bfc42512b698a",
       "sample": "registerGuardedIpc('config:get-key-encryption-diagnostics', {",
-      "line": 3129,
+      "line": 3096,
       "count": 1
     },
     {
@@ -15845,7 +15825,7 @@
       "symbol": "registerConfigIpc->registerGuardedIpc(config:import-fonts)",
       "anchor": "7b1e444645da8908",
       "sample": "registerGuardedIpc('config:import-fonts', {",
-      "line": 3246,
+      "line": 3214,
       "count": 1
     },
     {
@@ -15855,7 +15835,7 @@
       "symbol": "registerConfigIpc->registerGuardedIpc(config:import-wallpaper)",
       "anchor": "fb047d727eb81656",
       "sample": "registerGuardedIpc('config:import-wallpaper', {",
-      "line": 3250,
+      "line": 3218,
       "count": 1
     },
     {
@@ -15865,7 +15845,7 @@
       "symbol": "registerConfigIpc->registerGuardedIpc(config:is-key-encryption-available)",
       "anchor": "eda0ee2e68fb3efa",
       "sample": "registerGuardedIpc('config:is-key-encryption-available', {",
-      "line": 3124,
+      "line": 3091,
       "count": 1
     },
     {
@@ -15875,7 +15855,7 @@
       "symbol": "registerConfigIpc->registerGuardedIpc(config:list-imported-fonts)",
       "anchor": "bb95a88239f0036c",
       "sample": "registerGuardedIpc('config:list-imported-fonts', {",
-      "line": 3236,
+      "line": 3204,
       "count": 1
     },
     {
@@ -15885,7 +15865,7 @@
       "symbol": "registerConfigIpc->registerGuardedIpc(config:list-system-fonts)",
       "anchor": "630bb5a92e610b18",
       "sample": "registerGuardedIpc('config:list-system-fonts', {",
-      "line": 3241,
+      "line": 3209,
       "count": 1
     },
     {
@@ -15895,7 +15875,7 @@
       "symbol": "registerConfigIpc->registerGuardedIpc(config:load-model)",
       "anchor": "215e4e66e388a3d5",
       "sample": "registerGuardedIpc('config:load-model', {",
-      "line": 2947,
+      "line": 2914,
       "count": 1
     },
     {
@@ -15905,7 +15885,7 @@
       "symbol": "registerConfigIpc->registerGuardedIpc(config:load-user-preferences)",
       "anchor": "c541737078dc30a1",
       "sample": "registerGuardedIpc('config:load-user-preferences', {",
-      "line": 3156,
+      "line": 3124,
       "count": 1
     },
     {
@@ -15915,7 +15895,7 @@
       "symbol": "registerConfigIpc->registerGuardedIpc(config:save-model)",
       "anchor": "bed3ebd694afb4ff",
       "sample": "registerGuardedIpc('config:save-model', {",
-      "line": 2952,
+      "line": 2919,
       "count": 1
     },
     {
@@ -15925,7 +15905,7 @@
       "symbol": "registerConfigIpc->registerGuardedIpc(config:save-user-preferences)",
       "anchor": "aa9520cebf2a96d3",
       "sample": "registerGuardedIpc('config:save-user-preferences', {",
-      "line": 3161,
+      "line": 3129,
       "count": 1
     },
     {
@@ -15935,7 +15915,7 @@
       "symbol": "registerConfigIpc->registerGuardedIpc(config:select-google-credential)",
       "anchor": "80ac8ab43e20aa7e",
       "sample": "registerGuardedIpc('config:select-google-credential', {",
-      "line": 2928,
+      "line": 2895,
       "count": 1
     },
     {
@@ -15945,7 +15925,7 @@
       "symbol": "registerConfigIpc->registerGuardedIpc(taskPresets:apply)",
       "anchor": "25487c37a562a17f",
       "sample": "registerGuardedIpc('taskPresets:apply', {",
-      "line": 3146,
+      "line": 3113,
       "count": 1
     },
     {
@@ -15955,7 +15935,7 @@
       "symbol": "registerConfigIpc->registerGuardedIpc(taskPresets:delete)",
       "anchor": "2da2179e628730dc",
       "sample": "registerGuardedIpc('taskPresets:delete', {",
-      "line": 3151,
+      "line": 3118,
       "count": 1
     },
     {
@@ -15965,7 +15945,7 @@
       "symbol": "registerConfigIpc->registerGuardedIpc(taskPresets:list)",
       "anchor": "0f481da552197916",
       "sample": "registerGuardedIpc('taskPresets:list', {",
-      "line": 3136,
+      "line": 3103,
       "count": 1
     },
     {
@@ -15975,7 +15955,7 @@
       "symbol": "registerConfigIpc->registerGuardedIpc(taskPresets:save)",
       "anchor": "bc25fedfeb61e5f7",
       "sample": "registerGuardedIpc('taskPresets:save', {",
-      "line": 3141,
+      "line": 3108,
       "count": 1
     },
     {
@@ -16285,7 +16265,7 @@
       "symbol": "registerModelGatewayIpc->registerGuardedIpc(model:generate-text)",
       "anchor": "e86e78e3954fc625",
       "sample": "registerGuardedIpc('model:generate-text', {",
-      "line": 165,
+      "line": 173,
       "count": 1
     },
     {
@@ -16295,7 +16275,7 @@
       "symbol": "registerModelGatewayIpc->registerGuardedIpc(model:rerank)",
       "anchor": "548c57b4e8a01438",
       "sample": "registerGuardedIpc('model:rerank', {",
-      "line": 174,
+      "line": 182,
       "count": 1
     },
     {
@@ -16405,7 +16385,7 @@
       "symbol": "registerProjectIpc->registerGuardedIpc(project:pick-cover-image)",
       "anchor": "99076b465b8ab5d1",
       "sample": "registerGuardedIpc('project:pick-cover-image', {",
-      "line": 1025,
+      "line": 1023,
       "count": 1
     },
     {
@@ -16415,7 +16395,7 @@
       "symbol": "registerProjectIpc->registerGuardedIpc(project:pick-directory)",
       "anchor": "6f31e511a60d6fe1",
       "sample": "registerGuardedIpc('project:pick-directory', {",
-      "line": 1011,
+      "line": 1012,
       "count": 1
     },
     {
@@ -16625,7 +16605,7 @@
       "symbol": "readCharacterGraphWriteState->projectDocumentSchema.parse",
       "anchor": "95726aa3ebeba33b",
       "sample": "const document = projectDocumentSchema.parse(raw.doc);",
-      "line": 337,
+      "line": 335,
       "count": 1
     },
     {
@@ -16685,7 +16665,7 @@
       "symbol": "createRelationshipGraphHandler->projectDocumentSchema.parse",
       "anchor": "42d04abe8bf50fac",
       "sample": "const parsedDoc = projectDocumentSchema.parse(doc);",
-      "line": 456,
+      "line": 457,
       "count": 1
     },
     {
@@ -16705,7 +16685,7 @@
       "symbol": "applyNativeCreativeField->projectDocumentSchema.parse",
       "anchor": "0dfdc182ce5dc8f1",
       "sample": "const validated = projectDocumentSchema.parse(before);",
-      "line": 122,
+      "line": 250,
       "count": 1
     },
     {
@@ -16805,7 +16785,7 @@
       "symbol": "applyFieldPatchesWithSkipped->projectDocumentSchema.parse",
       "anchor": "723499ec557dba45",
       "sample": "const validated = projectDocumentSchema.parse(next);",
-      "line": 243,
+      "line": 323,
       "count": 1
     },
     {

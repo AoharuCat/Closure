@@ -304,6 +304,8 @@ workbench:
     reportedModel: "제공자 보고 · {model}"
     recordedModel: "기록된 제공자 및 모델 · {model}"
     fallback: "{model}에서 폴백 · {reason}"
+    fallbackFromTo: "모델 폴백: {from} → {to}"
+    fallbackAttempt: "{attempt}번째 시도"
   chapterResult:
     saved: "본문 저장됨"
     draft: "본문에 기록되지 않음"

@@ -30,7 +30,7 @@ import {
   type ThreeWayPovContext,
 } from './threeWayGenCache';
 import { hasSqliteTable } from '../db/vectorSpaceProbe';
-
+import { isProjectIdLocalOnly } from '../sync/projectLocalOnlyPolicy';
 export interface ProductionThreeWayEmbedder {
   readonly modelSig: string;
   readonly embedDocuments: (texts: readonly string[], signal?: AbortSignal) => Promise<number[][]>;
@@ -40,10 +40,11 @@ export interface ProductionThreeWayEmbedder {
 export async function resolveProductionThreeWayEmbedder(
   projectId: string,
 ): Promise<ProductionThreeWayEmbedder | null> {
+  const localOnly = isProjectIdLocalOnly(projectId);
   try {
     const vi = await import('../db/vectorIntegration');
     const owner = vi.publishedVectorIntegrationOwner?.();
-    if (owner?.provider) {
+    if (owner?.provider && !(localOnly && owner.provider.descriptor.mode === 'remote')) {
       const desc = owner.provider.descriptor;
       const modelSig = `local:${desc.recipeId}`;
       const runBatch = async (
@@ -84,7 +85,7 @@ export async function resolveProductionThreeWayEmbedder(
 
   try {
     const gateway = await import('../ipc/modelGatewayIpc');
-    const resolved = gateway.resolveEmbeddingModel?.();
+    const resolved = gateway.resolveEmbeddingModel?.(undefined, { localOnly });
     if (!resolved) return null;
     const { generateEmbeddings } = await import('@closure/model-protocols');
     const modelSig = `remote:${resolved.protocol}:${resolved.modelId}`;
@@ -662,6 +663,5 @@ export function mergeThreeWayHitsIntoStoryHits(input: {
     });
     mergedCount += 1;
   }
-
   return { hits: existing, mergedCount };
 }

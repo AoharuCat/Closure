@@ -277,6 +277,7 @@ projects:
   typeScript: "Сценарий"
   create: "Создать"
   createFailed: "Не удалось создать проект: {reason}"
+  pickLocationFailed: "Эту папку нельзя использовать для проекта: {reason}"
   cancel: "Отмена"
   recentProjects: "Мои проекты"
   refresh: "Обновить"

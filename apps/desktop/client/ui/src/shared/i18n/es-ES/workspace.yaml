@@ -277,6 +277,7 @@ projects:
   typeScript: "Guion"
   create: "Crear"
   createFailed: "No se pudo crear el proyecto: {reason}"
+  pickLocationFailed: "Esta carpeta no se puede usar para el proyecto: {reason}"
   cancel: "Cancelar"
   recentProjects: "Mis proyectos"
   refresh: "Actualizar"

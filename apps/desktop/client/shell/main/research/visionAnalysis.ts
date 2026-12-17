@@ -41,6 +41,7 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import type { ModelRef, PiNativeOneShotInput } from '@closure/shared-contracts';
 import { resolveModel } from '../ipc/modelGatewayIpc';
+import { resolveModelForProject } from '../runtime/modelGateway/localOnlyPolicy';
 import { assertWritableSafePath } from '../ipc/pathGuard';
 import {
   assertNotShowcaseSandboxBilling,
@@ -55,16 +56,13 @@ import {
 import { getLogger } from '../logger';
 import { pruneMediaDirBestEffort } from './renderCapture';
 import { NATIVE_ORIGINAL_IMAGE_BYTES } from './imagePayloadLimits';
-
 // ── Limits + whitelist (D3) ──
 
 /** Anthropic per-image payload cap (survey, multimodal-parsing). */
 export const VISION_MAX_IMAGE_BYTES = 5 * 1024 * 1024;
 /** Recommended long-edge cap — larger images are downscaled before sending. */
 export const VISION_MAX_EDGE = 1568;
-
 export type SniffedImageFormat = 'png' | 'jpeg' | 'gif' | 'webp';
-
 /** Formats both the sniffer recognizes and the vision APIs accept. */
 export const VISION_FORMAT_WHITELIST: readonly SniffedImageFormat[] = [
   'png',
@@ -72,14 +70,12 @@ export const VISION_FORMAT_WHITELIST: readonly SniffedImageFormat[] = [
   'gif',
   'webp',
 ];
-
 const MIME_BY_FORMAT: Record<SniffedImageFormat, string> = {
   png: 'image/png',
   jpeg: 'image/jpeg',
   gif: 'image/gif',
   webp: 'image/webp',
 };
-
 /**
  * Sniff the real image format from magic bytes. Pure (no electron, no fs) —
  * the DECLARED mimeType is never trusted blind: Anthropic strictly 400s when
@@ -490,7 +486,11 @@ export async function canaryProbeVision(
 ): Promise<VisionCanaryResult> {
   let resolved: ReturnType<typeof resolveModel>;
   try {
-    resolved = resolveModel(ref);
+    resolved = resolveModelForProject(ref, {
+      projectPath: context?.projectPath,
+      slot: 'vision-canary',
+      resolve: resolveModel,
+    });
   } catch (err) {
     return { ok: false, reason: 'resolve-failed', message: `无法解析视觉模型配置：${errMsg(err)}` };
   }

@@ -358,7 +358,7 @@ describe('UsageSettingsPage 聚合与分解（加载完成）', () => {
     expect(cells.map((c) => c.textContent)).toEqual([
       formatTime(RECENT_TS), // CR-13：弃 toLocaleString 的显式 YYYY-MM-DD HH:mm
       'Antigravity CLI', // protocolColumn（protocolLabel 映射）
-      'agy-model',
+      'k1agy-model', // 供应商名（未配置 keys 时回退 keyId k1）主文本 + 次行 modelId
       '写手·正文', // 档位：中文环节名（原始 id 在 title）
       '100',
       '50',
@@ -371,6 +371,39 @@ describe('UsageSettingsPage 聚合与分解（加载完成）', () => {
     // 失败行：五个 token cell 全 NULL → 明示未上报，不混作零。
     const failRow = screen.getByText('http-model').closest('tr')!;
     expect(within(failRow).getAllByText('未上报')).toHaveLength(5);
+  });
+
+  it('最近调用模型列：主文本显示供应商名（key.name），次行显示 modelId，title 保留 keyId · sessionKey', async () => {
+    const previous = useAppStore.getState().modelConfig;
+    useAppStore.setState({
+      modelConfig: {
+        keys: [
+          {
+            id: 'k1',
+            name: 'Antigravity Relay',
+            protocol: 'antigravity-cli',
+            baseUrl: '',
+            apiKey: '',
+            models: [],
+          },
+        ],
+      },
+    } as any);
+    try {
+      renderPage();
+      const matches = await screen.findAllByText('Antigravity Relay');
+      const provider = matches.find((element) =>
+        element.classList.contains('usage-model-provider'),
+      )!;
+      const row = provider.closest('tr')!;
+      expect(provider.className).toContain('usage-model-provider');
+      expect(provider.getAttribute('title')).toBe('k1 · chain:1:writer');
+      const model = within(row).getByText('agy-model');
+      expect(model.className).toContain('usage-model-id');
+      expect(model.className).toContain('usage-model-sub');
+    } finally {
+      useAppStore.setState({ modelConfig: previous } as any);
+    }
   });
 
   it('CR-2：全 NULL token 窗口 → 瓦片和细分行明示未上报（不显示假 0）', async () => {
