@@ -46,9 +46,15 @@ export function registerEmbeddingSettingsIpc(
     const command = embeddingSettingsCommandSchema.parse(raw);
     const projectPath = resolveSenderWatchedProjectDirSafe(event);
     // A capture is private Main state for this explicit load, never a DTO field.
-    if (command.action === 'load' && captureGlobalIndex)
-      return service.command(command, captureGlobalIndex(event), projectPath);
-    return service.command(command, undefined, projectPath);
+    if (command.action === 'load' && captureGlobalIndex) {
+      const capture = captureGlobalIndex(event);
+      return projectPath === undefined
+        ? service.command(command, capture)
+        : service.command(command, capture, projectPath);
+    }
+    return projectPath === undefined
+      ? service.command(command)
+      : service.command(command, undefined, projectPath);
   });
   domain.handle(GLOBAL_MATERIAL_RUN_BUDGET_CHANNELS.read, () => {
     if (!globalBudget) throw new Error('embedding-global-budget-unavailable');
