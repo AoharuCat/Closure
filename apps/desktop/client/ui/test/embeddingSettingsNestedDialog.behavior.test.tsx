@@ -10,6 +10,7 @@ import type {
   ModelConfig,
 } from '@closure/shared-contracts';
 import { SettingsDialog } from '../src/shared/components/SettingsDialog';
+import { ConfirmDialog } from '../src/shared/components/ConfirmDialog';
 import { useRestoreFocusTarget } from '../src/shared/components/fluent';
 import { ClosureFluentProvider } from '../src/shared/themes/ClosureFluentProvider';
 import { useAppStore } from '../src/shared/store/appStore';
@@ -137,6 +138,33 @@ afterEach(() => {
   bodyRect.mockReset();
   offsetParent.mockReset();
   vi.unstubAllGlobals();
+});
+
+it('keeps the provider draft editable after cancelling a backdrop dismissal (#5)', async () => {
+  const user = userEvent.setup();
+  render(
+    <ClosureFluentProvider>
+      <Host />
+      <ConfirmDialog />
+    </ClosureFluentProvider>,
+  );
+  await user.click(screen.getByRole('button', { name: '打开设置' }));
+  const settings = await screen.findByRole('dialog', { name: '设置' });
+  await user.click(await within(settings).findByRole('button', { name: '添加供应商' }));
+  const name = within(settings).getByLabelText('供应商名称');
+  await user.type(name, 'Draft');
+  await user.click(document.querySelector<HTMLElement>('.fui-DialogSurface__backdrop')!);
+  const confirm = await screen.findByRole('alertdialog', { name: '放弃未保存的更改？' });
+  await user.click(within(confirm).getByRole('button', { name: '继续编辑' }));
+  await waitFor(() => expect(confirm.isConnected).toBe(false));
+  await waitFor(() => expect(name).toHaveFocus());
+  await user.keyboard(' 2');
+  expect(name).toHaveValue('Draft 2');
+  const protocol = within(settings).getByLabelText('协议');
+  await user.selectOptions(protocol, 'anthropic-compatible');
+  expect(protocol).toHaveValue('anthropic-compatible');
+  expect(closed).not.toHaveBeenCalled();
+  expect(save).not.toHaveBeenCalled();
 });
 
 it.each([

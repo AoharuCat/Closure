@@ -309,15 +309,10 @@ function SettingsDialogContent({ onClose, open }: Props) {
   const registerLeaveGuard = useCallback((guard: SettingsLeaveGuard | null) => {
     leaveGuard.current = guard;
   }, []);
-  // 无守卫时同步执行（不引入微任务延迟，焦点与既有测试时序不变）；有守卫时等它答复。
+  // 无守卫时同步离开，避免改变焦点时序；守卫拒绝或失败时留在当前页。
   const whenLeaveAllowed = (proceed: () => void) => {
     const guard = leaveGuard.current;
-    if (!guard) {
-      proceed();
-      return;
-    }
-    // 守卫自身抛错（如组件已卸载后 setState）按「不允许离开」处理并吞掉 rejection——
-    // 否则 void 链产生 unhandled rejection。
+    if (!guard) return proceed();
     void Promise.resolve(guard())
       .then((ok) => {
         if (ok) proceed();
@@ -535,6 +530,11 @@ function SettingsDialogContent({ onClose, open }: Props) {
       <DialogSurface
         className="settings-dialog closure-settings-dialog"
         aria-labelledby={titleId}
+        backdrop={{
+          onMouseDown: (event) => {
+            if (leaveGuard.current) event.preventDefault();
+          },
+        }}
         {...motion.surface}
       >
         <div className="settings-dialog-header">
