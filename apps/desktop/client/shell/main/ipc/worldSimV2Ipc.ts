@@ -17,7 +17,7 @@ import type {
   WorldSimTickScheduler,
 } from '@closure/desktop-agent';
 import * as desktopLocalBff from '../sync';
-import { isProjectLocalOnly } from '../runtime/modelGateway/localOnlyPolicy';
+import { isProjectLocalOnly } from '../sync/projectLocalOnlyPolicy';
 import {
   WORLD_SIM_SCENE_AGENDA_SUBTEXTS_MAX_CHARS,
   WORLD_SIM_UNDERCURRENT_COLLISIONS_MAX_CHARS,
