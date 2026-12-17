@@ -676,6 +676,8 @@ settings:
   keyStreamingDisabledHint: "關閉串流後不再即時出字，等待完整結果一次傳回（適用於串流輸出異常的閘道）。"
   keyVerifySsl: "略過憑證校驗"
   keyVerifySslHint: "僅對使用自我簽署憑證的自建端點開啟；開啟後該供應商的請求不再校驗 TLS 憑證。"
+  localServiceLabel: "本機服務"
+  localServiceHint: "此連線由我自行架設或可信，視為本機服務。僅適用於 HTTP 相容協定；迴環位址預設已視為本機。"
   modelDefaultsSection: "參數"
   modelImageApi: "生圖介面格式"
   modelImageApiDefault: "OpenAI 圖片（預設）"

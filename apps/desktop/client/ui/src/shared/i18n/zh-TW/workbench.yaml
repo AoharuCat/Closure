@@ -304,6 +304,8 @@ workbench:
     reportedModel: "提供方回報 · {model}"
     recordedModel: "記錄的提供方與模型 · {model}"
     fallback: "從 {model} 回退 · {reason}"
+    fallbackFromTo: "模型回退：{from} → {to}"
+    fallbackAttempt: "第 {attempt} 次嘗試"
   chapterResult:
     saved: "正文已儲存"
     draft: "未寫入正文"

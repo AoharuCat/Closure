@@ -95,13 +95,13 @@ describe('project:create-directory → initRepo 接线（新项目自动开版�
     expect(existsSync(projectDir)).toBe(true);
   });
 
-  it('目录已存在（同名单次重入）→ 仍调 initRepo（幂等判定交 gitIpc 本体）', async () => {
+  it('目录已存在 → 拒绝，不向已有目录写入项目或调用 initRepo', async () => {
     mkdirSync(path.join(TEST_ROOT, '已有目录'), { recursive: true });
     registerProjectFileIpc();
     const handler = createHandler();
 
-    await handler(mainEvent, TEST_ROOT, '已有目录');
-
-    expect(initRepo).toHaveBeenCalledWith(path.join(TEST_ROOT, '已有目录'));
+    await expect(handler(mainEvent, TEST_ROOT, '已有目录')).rejects.toThrow(/already exists/i);
+    expect(initRepo).not.toHaveBeenCalled();
+    expect(existsSync(path.join(TEST_ROOT, '已有目录', '.gitignore'))).toBe(false);
   });
 });

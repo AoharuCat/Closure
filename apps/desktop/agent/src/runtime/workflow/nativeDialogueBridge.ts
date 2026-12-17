@@ -107,7 +107,6 @@ import type {
   SolverToolScope,
   WorkflowRuntimeContext,
 } from './types';
-
 const READ_CONTEXT_GATE_REASON_RE =
   /^(?:read-context-unavailable(?::|$)|read-context-pov-restricted$|read-context-original-required$|read-context-source-changed$)/i;
 const EXECUTION_GRANT_GATE_REASON_RE =
@@ -120,12 +119,9 @@ const READ_CONTEXT_GATE_GUIDANCE =
   '（前置阅读范围门控：请先调用 ask_author 传 readContextChoices 向作者确认阅读范围，切勿继续盲目并行调用其他读工具。）';
 const EXECUTION_GRANT_GATE_GUIDANCE =
   '（前置执行授权门控：当前处于讨论/只读态，请先调用 workbench_request_execution 向作者申请执行授权，获得授权后再执行写入操作，切勿重复调用写工具。）';
-
 /** 单轮/单桥允许豁免防死循环熔断计数的最大门控轮次数（防模型忽视引导后空转至 50 轮）。 */
 const MAX_EXEMPT_GATE_HOLD_ROUNDS = 2;
-
 export type AuthorScopeGateHoldKind = 'read-context' | 'execution-grant';
-
 /** 分类判断工具返回是否属于 read-context / execution-grant 前置门控（冷启动无章严禁触发 read-context 门控）。 */
 export function classifyAuthorScopeGateHold(
   output: string | undefined,
@@ -162,13 +158,11 @@ export function classifyAuthorScopeGateHold(
   }
   return null;
 }
-
 export const isAuthorScopeGateHold = (
   output: string | undefined,
   metadata?: Record<string, unknown>,
   explicitFailure = false,
 ): boolean => classifyAuthorScopeGateHold(output, metadata, explicitFailure) !== null;
-
 export function createNativeDialogueBridge(ctx: WorkflowRuntimeContext) {
   const {
     nativeDialogue,
@@ -180,7 +174,6 @@ export function createNativeDialogueBridge(ctx: WorkflowRuntimeContext) {
     projectToolSpecForNative,
     runtime,
   } = ctx;
-
   const solverScopeFor = (sessionId: string): SolverToolScope | undefined => {
     let current = getSession(sessionId);
     while (current && isNativeEphemeralSession(current)) {
@@ -201,7 +194,21 @@ export function createNativeDialogueBridge(ctx: WorkflowRuntimeContext) {
       throw new Error('native-enhanced-solver-descendant-live-origin-required');
     return current.origin;
   };
-
+  const supportsExternalForProject = (
+    ports: NativeDialoguePorts,
+    ref: ModelRef | undefined,
+    projectPath: string,
+  ) => {
+    const projectAware = (
+      ports as NativeDialoguePorts & {
+        supportsExternalModelForProject?: (
+          ref: ModelRef | undefined,
+          projectPath?: string,
+        ) => Promise<boolean>;
+      }
+    ).supportsExternalModelForProject;
+    return projectAware ? projectAware(ref, projectPath) : ports.supportsExternalModel?.(ref);
+  };
   const requireNativeDialogue = async (
     projectPath: string,
     modelRefs: readonly (ModelRef | undefined)[],
@@ -215,7 +222,7 @@ export function createNativeDialogueBridge(ctx: WorkflowRuntimeContext) {
     );
     for (const ref of unique.values()) {
       if (
-        !(await nativeDialogue.supportsExternalModel?.(ref)) &&
+        !(await supportsExternalForProject(nativeDialogue, ref, projectPath)) &&
         !(await nativeDialogue.supportsNativeModel(ref))
       ) {
         throw new NativeAgentLoopUnavailableError(
@@ -226,7 +233,6 @@ export function createNativeDialogueBridge(ctx: WorkflowRuntimeContext) {
     }
     return nativeDialogue;
   };
-
   const prepareNativeSolverTools = async (
     parent: Pick<NativeDialogueToolBridgeArgs, 'session' | 'readContext' | 'spawnDepth'> & {
       readonly candidateDefinitions: readonly ToolDefinition[];
@@ -355,7 +361,6 @@ export function createNativeDialogueBridge(ctx: WorkflowRuntimeContext) {
       throw error;
     }
   };
-
   const createResearchReportRunner = (
     owner: ResearchReportOwner,
     tools: Omit<ResearchReportRunner, 'normal'>,
@@ -406,7 +411,6 @@ export function createNativeDialogueBridge(ctx: WorkflowRuntimeContext) {
     },
     ...(tools.prepareSolverTools ? { prepareSolverTools: tools.prepareSolverTools } : {}),
   });
-
   // Hot turns and cold dialogue/research continuations use this same dispatch
   // pipeline and its live authority, skill, ancestor and occurrence guards.
   const createNativeDialogueToolBridge = async <T extends NativeDialogueToolBridgeArgs>(
@@ -606,7 +610,7 @@ export function createNativeDialogueBridge(ctx: WorkflowRuntimeContext) {
       await requireNativeDialogue(args.session.projectPath, [args.modelRef]);
     } else if (
       externalMode !== undefined &&
-      !(await ports.supportsExternalModel?.(args.modelRef))
+      !(await supportsExternalForProject(ports, args.modelRef, args.session.projectPath))
     ) {
       throw new NativeAgentLoopUnavailableError(
         'model-unsupported',
@@ -629,7 +633,6 @@ export function createNativeDialogueBridge(ctx: WorkflowRuntimeContext) {
         requirePresentResult: false,
       };
     }
-
     const executeTool = async (call: PiNativeToolCall): Promise<PiNativeToolExecutionResult> => {
       assertCarrierCurrent();
       await refreshChildWorkbenchPolicy();
@@ -1149,7 +1152,6 @@ export function createNativeDialogueBridge(ctx: WorkflowRuntimeContext) {
       },
     };
   };
-
   const runNativeDialogueTurn = async (args: NativeDialogueTurnArgs): Promise<SessionMessage[]> => {
     const solverScope = solverScopeFor(args.sessionId);
     if (solverScope) {
@@ -1870,7 +1872,6 @@ export function createNativeDialogueBridge(ctx: WorkflowRuntimeContext) {
       }
     }
   };
-
   const makeChainNativeLoopFactory = (
     chainSession: SessionState,
     operation: NativeChapterOperation,
@@ -2080,7 +2081,6 @@ export function createNativeDialogueBridge(ctx: WorkflowRuntimeContext) {
       return session;
     };
   };
-
   const makeInChainReadonlyLoopRunner = (
     chainSession: SessionState,
     operation: NativeChapterOperation,

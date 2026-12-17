@@ -696,6 +696,8 @@ settings:
   keyStreamingDisabledHint: "No live output while streaming is off — the full result arrives at once (for gateways with broken streaming)."
   keyVerifySsl: "Skip certificate verification"
   keyVerifySslHint: "Enable only for self-hosted endpoints with self-signed certificates; this provider's requests will skip TLS verification."
+  localServiceLabel: "Local service"
+  localServiceHint: "This connection is self-hosted or trusted by me and counts as local. Only for HTTP-compatible providers; loopback endpoints already count as local."
   modelDefaultsSection: "Parameters"
   modelImageApi: "Image API format"
   modelImageApiDefault: "OpenAI images (default)"

@@ -3,7 +3,7 @@ import type { PostWriteDepthAxis } from '@closure/shared-contracts';
 import { useAppStore } from '../store/appStore';
 import { useI18n } from '../i18n/useI18n';
 import { useToastStore } from '../store/toastStore';
-import { ensureProjectRegistration } from '../api/projects';
+import { ensureProjectRegistration, pickProjectParent } from '../api/projects';
 import { resolveProjectCoverUrl } from '../utils/projectCoverUrl';
 import {
   Button,
@@ -79,8 +79,13 @@ export function NewProjectDialog({ onClose }: Props) {
   }, []);
 
   const handlePickDir = async () => {
-    const dir = await window.closureDesktop?.project?.pickProjectDirectory();
-    if (dir) setParentDir(dir);
+    try {
+      const dir = await pickProjectParent();
+      if (dir) setParentDir(dir);
+    } catch (err) {
+      const reason = err instanceof Error ? err.message : String(err);
+      showToast(t('projects.pickLocationFailed', { reason }), 'error');
+    }
   };
 
   const handlePickCover = async () => {

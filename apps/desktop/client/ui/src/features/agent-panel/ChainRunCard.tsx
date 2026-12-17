@@ -11,8 +11,8 @@ import {
   type ChainRunState,
 } from '../../shared/store/chainStreamBuffer';
 import { nodeDisplayName } from '../writing/chainTimelineView';
-// 09-12 子2：模型切换行的显示名单源（与通知条/终态徽标同一查表）。
-import { modelDisplayName } from '../../shared/model/modelDisplay';
+// 09-12 子2：模型切换行改为供应商名 + 实际模型 id 单源（modelRouteLabel）；原因用共享 kind 标签。
+import { fallbackReasonLabel, modelRouteLabel } from '../../shared/model/modelDisplay';
 // dogfood T1 CR-T1-047（decision 1A）：draft-writer 阶段二产物是 JSON 信封
 //（{"title":"…","text":"…正文…"} + 尾部 wordCount/<DRAFT_READY>）——渲染层纯函数解出
 // text 增量，用户全程看可读章稿而非裸 JSON 转义字面。畸形 fallback 原样（不比现状差）。
@@ -95,6 +95,7 @@ export function ChainRunCard({
   );
   const { t } = useI18n(resolvedLocale);
   const targetSessionId = sessionId ?? activeSessionId ?? run.sessionId;
+  const switchReasonLabel = run.modelSwitch ? fallbackReasonLabel(run.modelSwitch.reason, t) : '';
 
   const [open, setOpen] = useState(false);
   const stepsId = useId();
@@ -268,6 +269,14 @@ export function ChainRunCard({
             const done = completedNodesList.includes(nodeId);
             const current = !done && nodeId === effectiveCurrentNodeId;
             const errored = nodeId === effectiveErrorNodeId;
+            // 实际请求过的模型事实（native-frozen-selection / 恢复快照）：仅展示已观测环节，旧链缺省不伪造。
+            const stepModels = Array.from(
+              new Set(
+                (run.modelSelections ?? [])
+                  .filter((selection) => selection.nodeId === nodeId)
+                  .map((selection) => modelRouteLabel(modelConfigForCard, selection.modelRef)),
+              ),
+            );
             return (
               <span key={nodeId} className="chain-run-card-step" role="listitem">
                 <StatusIndicator
@@ -292,6 +301,11 @@ export function ChainRunCard({
                 >
                   {nodeDisplayName(nodeId, t)}
                 </span>
+                {stepModels.length > 0 && (
+                  <span className="chain-run-card-step-model" data-chain-step-model={nodeId}>
+                    {t('agent.chainStepModel', { model: stepModels.join(' · ') })}
+                  </span>
+                )}
               </span>
             );
           })}
@@ -308,9 +322,11 @@ export function ChainRunCard({
             node: run.modelSwitch.nodeId
               ? humanizeChainNodeId(run.modelSwitch.nodeId, t)
               : run.modelSwitch.nodeLabel,
-            from: modelDisplayName(modelConfigForCard, run.modelSwitch.from),
-            to: modelDisplayName(modelConfigForCard, run.modelSwitch.to),
+            from: modelRouteLabel(modelConfigForCard, run.modelSwitch.from),
+            to: modelRouteLabel(modelConfigForCard, run.modelSwitch.to),
           })}
+          {switchReasonLabel &&
+            ` · ${t('agent.chainModelSwitchReason', { reason: switchReasonLabel })}`}
         </InlineNotice>
       ) : null}
       {!compact && (

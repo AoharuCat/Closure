@@ -44,10 +44,10 @@ import {
 } from './allyCardRunner';
 import { guardAcpPromptPayload } from './deepInquiryPromptGuard';
 import { runDeepInquiryHttpWithFallbacks } from './modelDriverHttpFallback';
+import { scopeConfigForLocalOnly } from '../modelGateway/localOnlyPolicy';
 import { canonicalInquiryRunKey, withNonAcpLlmConcurrencyLimit } from './multiOpenConcurrency';
 import { emitDeepInquiryEvent } from './eventBus';
 import { getDeepInquiryStore, isDeepInquiryStoreOpen } from './sqliteStore';
-
 export {
   RuntimeThreePointTrace,
   getSharedRuntimeThreePointTrace,
@@ -680,7 +680,7 @@ export function resolveInquiryRoleAssignment(
   configOverride?: ModelConfig,
   projectPath?: string,
 ): ResolvedInquiryRoleAssignment {
-  const config = configOverride ?? readModelConfigFromDisk();
+  const config = scopeConfigForLocalOnly(projectPath, configOverride ?? readModelConfigFromDisk());
 
   // 1. Optional consented Ally CLI collaborator (`antigravity-cli` / `claude-code-cli`)
   //    unified through `allyCardRunner.ts` (Closure 5-layer ACP sandbox + consent gate).

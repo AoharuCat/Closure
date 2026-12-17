@@ -676,6 +676,8 @@ settings:
   keyStreamingDisabledHint: "ストリーミングを無効にすると逐次表示せず、完了後に結果を一括受信します（ストリーミングに不具合があるゲートウェイ向け）。"
   keyVerifySsl: "証明書検証をスキップ"
   keyVerifySslHint: "自己署名証明書を使うセルフホスト環境でのみ有効にしてください。有効時はこのプロバイダーとの通信で TLS 証明書を検証しません。"
+  localServiceLabel: "ローカルサービス"
+  localServiceHint: "この接続は自作または信頼できるホストで、ローカルとして扱います。HTTP 互換プロトコル専用です。ループバック接続はもともとローカルと見なされます。"
   modelDefaultsSection: "パラメータ"
   modelImageApi: "画像 API 形式"
   modelImageApiDefault: "OpenAI 画像（既定）"

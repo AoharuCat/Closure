@@ -1191,7 +1191,7 @@ describe('AgentSettingsPage 预设卡（C3.2 W2 / W9）', () => {
     await waitFor(() => expect(manage).not.toBeDisabled());
     await userEvent.click(manage);
     const items = await screen.findAllByRole('menuitem');
-    expect(items).toHaveLength(2);
+    expect(items).toHaveLength(4);
     // 活动档带「（当前）」标记。
     expect(items[0]!.textContent).toContain('cloud-quality');
     expect(items[0]!.textContent).toContain('modelRoles.presetActiveMark');

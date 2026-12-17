@@ -22,4 +22,5 @@ export async function ensureProjectRegistration({
 export const duplicateProject = bindDesktop('project', 'duplicateProject');
 export const renameProject = bindDesktop('project', 'renameProject');
 export const deleteProject = bindDesktop('project', 'deleteProject');
+export const pickProjectParent = bindDesktop('project', 'pickProjectParent');
 export { readFileChunk, type ReadFileChunkInput, type ReadFileChunkResult } from './filesystem';

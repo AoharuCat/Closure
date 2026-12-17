@@ -3,7 +3,6 @@
  * multi-character prompt/coordinate dispatch (P1-7), img2img/inpaint wiring (P1-8),
  * authoritative ratingScope writeback (P0-5), and next-item Anlas cost estimation (P1-12).
  */
-
 import fs from 'node:fs';
 import path from 'node:path';
 import {
@@ -27,6 +26,7 @@ import {
 } from '@closure/novelai-core/preciseReference';
 import { getVisualAsset } from '../db/visualRegistryRepository';
 import { assertStrictlyInside, assertWithinProject } from '../ipc/pathGuard';
+import { resolveModelForProject } from '../runtime/modelGateway/localOnlyPolicy';
 import {
   resolveFailClosedVisualRatingScope,
   type ResolveGeneratedAssetRatingInput,
@@ -426,6 +426,7 @@ export function resolveConfiguredImageTargetStrict(
   engine: VisualProviderEngine,
   config: ModelConfig,
   resolveModelRef: (ref: ModelRef, cfg: ModelConfig) => ResolvedModel,
+  projectPath?: string,
 ): { resolved: ResolvedModel; imageApi?: 'novelai' } | null {
   // 11A-c (0.5.0): `google_gemini_imagen_4` has no real transport in 0.5.0; never resolve or bill it.
   if (engine === 'google_gemini_imagen_4') {
@@ -473,10 +474,18 @@ export function resolveConfiguredImageTargetStrict(
 
   for (const candidate of candidates) {
     try {
-      const resolved = resolveModelRef(
-        { keyId: candidate.keyId, modelId: candidate.modelId },
-        config,
-      );
+      const resolved = projectPath
+        ? resolveModelForProject(
+            { keyId: candidate.keyId, modelId: candidate.modelId },
+            {
+              projectPath,
+              config,
+              slot: 'image',
+              resolve:
+                resolveModelRef as unknown as typeof import('../ipc/modelGatewayIpc').resolveModel,
+            },
+          )
+        : resolveModelRef({ keyId: candidate.keyId, modelId: candidate.modelId }, config);
       if (resolved.protocol !== 'openai-compatible' || resolved.capability !== 'image') continue;
       if (!resolved.baseUrl.trim() || !resolved.apiKey.trim()) continue;
       return {
@@ -823,7 +832,6 @@ export async function buildNovelAiDispatchRequest(input: {
       legacy_uc: input.isLegacyV4,
     },
   };
-
   let effectiveModelId = input.modelId;
   const preciseRefs = input.extras?.preciseReferences ?? [];
   if (preciseRefs.length > 0 && input.edit?.kind !== 'inpaint' && input.edit?.kind !== 'outpaint') {
@@ -891,7 +899,6 @@ export async function buildNovelAiDispatchRequest(input: {
         builtPrecise.director_reference_information_extracted;
     }
   }
-
   if (!input.edit) {
     return {
       wireRequest: {
@@ -902,7 +909,6 @@ export async function buildNovelAiDispatchRequest(input: {
       },
     };
   }
-
   if (input.edit.kind === 'img2img') {
     const pixels = createNovelAiManagedPixels();
     const preparedBase = await pixels.prepareBaseImage(
@@ -926,7 +932,6 @@ export async function buildNovelAiDispatchRequest(input: {
       },
     };
   }
-
   if (input.edit.kind === 'outpaint') {
     if (!Object.hasOwn(INPAINT_MODELS, effectiveModelId)) {
       throw new Error(
@@ -964,7 +969,6 @@ export async function buildNovelAiDispatchRequest(input: {
     const srcData = decoded.data;
     const outW = srcW + edges.left + edges.right;
     const outH = srcH + edges.top + edges.bottom;
-
     const expandedRgba = Buffer.alloc(outW * outH * 4);
     const maskRgba = Buffer.alloc(outW * outH * 4);
     for (let y = 0; y < outH; y++) {
@@ -987,7 +991,6 @@ export async function buildNovelAiDispatchRequest(input: {
         }
       }
     }
-
     const expandedPng = await sharp(expandedRgba, {
       raw: { width: outW, height: outH, channels: 4 },
     })
@@ -1029,7 +1032,6 @@ export async function buildNovelAiDispatchRequest(input: {
       },
     };
   }
-
   // inpaint via novelAiManagedInpaint.ts
   const sharp = loadNovelAiPixelEngine(input.resourcesPath);
   const meta = await sharp(input.edit.sourceBytes).metadata();
@@ -1073,7 +1075,6 @@ export async function buildNovelAiDispatchRequest(input: {
     },
   };
 }
-
 export async function finalizeNovelAiInpaintComposite(
   generatedBytes: Buffer,
   inpaintContext: NonNullable<
@@ -1088,7 +1089,6 @@ export async function finalizeNovelAiInpaintComposite(
     generatedSize: inpaintContext.generatedSize,
   });
 }
-
 /**
  * P1-7: Resolves the effective prompt text for non-NovelAI engines (OpenAI / Gemini / Custom),
  * preferring engine-specific compiled prompts and including character descriptions when present.

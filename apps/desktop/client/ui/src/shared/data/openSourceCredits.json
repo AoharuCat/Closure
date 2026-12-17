@@ -20910,7 +20910,7 @@
           },
           {
             "file": "apps/desktop/client/shell/electron-builder.yml",
-            "sha256": "baae42b6f897e908af0179b96da5d99d5abeb51123ee768f49c02a132c3fbe16"
+            "sha256": "56554c7abeba9e5c8a7bc640f91989f1f788b34347775c5c4d6522f403bd5f76"
           },
           {
             "file": "apps/desktop/client/shell/electron-builder.portable.yml",
@@ -20939,7 +20939,7 @@
         "evidence": [
           {
             "file": "apps/desktop/client/shell/electron-builder.yml",
-            "sha256": "baae42b6f897e908af0179b96da5d99d5abeb51123ee768f49c02a132c3fbe16"
+            "sha256": "56554c7abeba9e5c8a7bc640f91989f1f788b34347775c5c4d6522f403bd5f76"
           },
           {
             "file": "apps/desktop/client/shell/electron-builder.portable.yml",
@@ -20997,7 +20997,7 @@
           },
           {
             "file": "apps/desktop/client/shell/package.json",
-            "sha256": "ec59eff6579c13ec96dfb4704425cefb2ed3f53765bac982f40a41cd81a092f0"
+            "sha256": "f3f76dd94ac6e73ecfa6db7141ac539363dc115e8479efa5e7c41907831eb76d"
           }
         ],
         "sourceNote": "The current resolved six Pi packages are 1.8.0, declare MIT and the same earendil-works/pi repository (commit 867444aa64f64a5dd69efe74a620530fa5fd37ea). Installed 1.8.0 pi-ai and pi-durable LICENSE bytes exactly match LICENSES/pi-runtime-1.8.0-MIT.txt; supplement all six 1.8.0 package records with those unchanged original bytes, including packages whose tarballs omit the notice. Transitive @earendil-works/pi-images@0.1.1 ships its own upstream LICENSE directly in its tarball. pi-agent-core remains absent from the runtime dependency graph and is not added.",

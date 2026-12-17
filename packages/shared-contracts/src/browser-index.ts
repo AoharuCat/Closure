@@ -83,6 +83,7 @@ export * from './contracts/modelRetry';
 export type * from './contracts/runPhase';
 export * from './contracts/usage';
 export * from './contracts/model';
+export * from './contracts/local-model';
 export * from './contracts/enhancedGeneration';
 export * from './contracts/tavernNovelizerConstants';
 export * from './contracts/tavernTrackBindingHelpers';

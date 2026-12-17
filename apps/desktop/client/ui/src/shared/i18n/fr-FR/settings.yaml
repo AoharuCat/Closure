@@ -676,6 +676,8 @@ settings:
   keyStreamingDisabledHint: "Sans streaming, aucun affichage mot à mot : le résultat complet arrive en une fois (passerelles à streaming instable)."
   keyVerifySsl: "Ignorer la vérification TLS"
   keyVerifySslHint: "À activer uniquement pour des serveurs auto-hébergés à certificat auto-signé ; ignore la vérification des certificats TLS."
+  localServiceLabel: "Service local"
+  localServiceHint: "Cette connexion est auto-hébergée ou jugée digne de confiance et compte comme locale. Uniquement pour les fournisseurs compatibles HTTP ; les adresses de bouclage sont déjà locales."
   modelDefaultsSection: "Paramètres"
   modelImageApi: "Format d'API image"
   modelImageApiDefault: "Images OpenAI (par défaut)"

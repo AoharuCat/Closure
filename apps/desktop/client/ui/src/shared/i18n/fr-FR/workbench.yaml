@@ -304,6 +304,8 @@ workbench:
     reportedModel: "Signalé par le fournisseur · {model}"
     recordedModel: "Fournisseur et modèle enregistrés · {model}"
     fallback: "Repli depuis {model} · {reason}"
+    fallbackFromTo: "Repli de modèle : {from} → {to}"
+    fallbackAttempt: "tentative {attempt}"
   chapterResult:
     saved: Manuscrit enregistré
     draft: Manuscrit non écrit

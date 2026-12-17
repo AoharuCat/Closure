@@ -676,6 +676,8 @@ settings:
   keyStreamingDisabledHint: "스트리밍을 끄면 실시간으로 글자가 나오지 않고 전체 결과를 한 번에 받습니다 (스트리밍이 불안정한 게이트웨이에 유용)."
   keyVerifySsl: "인증서 검증 건너뛰기"
   keyVerifySslHint: "자체 서명 인증서를 쓰는 자체 호스팅 엔드포인트에만 켜세요. 켜면 이 공급자의 요청에서 TLS 인증서 검증을 생략합니다."
+  localServiceLabel: "로컬 서비스"
+  localServiceHint: "이 연결은 직접 호스팅하거나 신뢰하는 서비스로, 로컬로 간주합니다. HTTP 호환 프로토콜에만 적용되며 루프백 주소는 이미 로컬로 처리됩니다."
   modelDefaultsSection: "파라미터"
   modelImageApi: "이미지 생성 API 형식"
   modelImageApiDefault: "OpenAI 이미지 (기본값)"

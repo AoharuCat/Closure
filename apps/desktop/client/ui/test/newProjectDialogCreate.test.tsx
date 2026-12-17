@@ -13,6 +13,7 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { NewProjectDialog } from '../src/shared/components/NewProjectDialog';
 import { useAppStore } from '../src/shared/store/appStore';
+import { useToastStore } from '../src/shared/store/toastStore';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 
@@ -25,12 +26,15 @@ declare global {
 const saveProjectMeta = vi.fn();
 const openProject = vi.fn();
 const onClose = vi.fn();
+const pickProjectParent = vi.fn();
 
 beforeEach(() => {
   document.documentElement.dataset.motion = 'reduced';
   saveProjectMeta.mockReset().mockResolvedValue({ ok: true });
   openProject.mockReset().mockResolvedValue({ opened: true });
   onClose.mockReset();
+  pickProjectParent.mockReset().mockResolvedValue(null);
+  useToastStore.setState({ toasts: [] });
   useAppStore.setState({
     resolvedLocale: 'zh-CN',
     openProject,
@@ -40,6 +44,7 @@ beforeEach(() => {
     project: {
       createProjectDirectory: vi.fn(async () => '/base/MyNovel'),
       pickProjectDirectory: vi.fn(async () => null),
+      pickProjectParent,
       pickCoverImage: vi.fn(async () => null),
       copyCoverImage: vi.fn(async () => undefined),
       ensureProjectRegistration: vi.fn(async () => ({ projectId: 'p1' })),
@@ -336,5 +341,43 @@ describe('NewProjectDialog 焦点、紧凑横向封面与纵向弹性布局契�
     );
     expect(projectsCss).toMatch(/\.new-project-top-grid\s*\{[^}]*display:\s*grid;/);
     expect(projectsCss).toMatch(/\.new-project-cover-row\s*\{[^}]*display:\s*flex;/);
+  });
+
+  it('新建位置选择：取消保留原值，选中父目录更新位置并传给 createProjectDirectory', async () => {
+    render(<NewProjectDialog onClose={onClose} />);
+    const locationButton = screen.getByRole('button', { name: '存储位置' });
+
+    await userEvent.click(locationButton);
+    expect(pickProjectParent).toHaveBeenCalledTimes(1);
+    expect(screen.getByTitle('默认项目目录')).toBeTruthy();
+
+    pickProjectParent.mockResolvedValueOnce('D:\\novelWorkspace');
+    await userEvent.click(locationButton);
+    expect(screen.getByDisplayValue('D:\\novelWorkspace')).toBeTruthy();
+
+    await userEvent.type(screen.getByPlaceholderText('项目名称'), '外部目录小说');
+    await userEvent.click(screen.getByRole('button', { name: '创建' }));
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(window.closureDesktop.project.createProjectDirectory).toHaveBeenCalledWith(
+      'D:\\novelWorkspace',
+      '外部目录小说',
+    );
+  });
+
+  it('新建位置被拒时以 toast 显示原因、保留原值且不进入创建流程', async () => {
+    pickProjectParent.mockRejectedValueOnce(new Error('Chosen location cannot be a drive root'));
+    render(<NewProjectDialog onClose={onClose} />);
+    await userEvent.click(screen.getByRole('button', { name: '存储位置' }));
+    await Promise.resolve();
+
+    const toasts = useToastStore.getState().toasts;
+    expect(toasts).toHaveLength(1);
+    expect(toasts[0]?.level).toBe('error');
+    expect(toasts[0]?.message).toContain('该文件夹不能用作项目位置');
+    expect(toasts[0]?.message).toContain('Chosen location cannot be a drive root');
+    expect(screen.getByTitle('默认项目目录')).toBeTruthy();
+    expect(window.closureDesktop.project.createProjectDirectory).not.toHaveBeenCalled();
+    expect(saveProjectMeta).not.toHaveBeenCalled();
   });
 });

@@ -457,7 +457,6 @@ export interface AtlasEcosystemApi {
     placement?: unknown;
   }): Promise<AdoptAssetAsBaseImageResult>;
 }
-
 export const desktopIpcSchema = z.object({
   channel: z.enum([
     OBSERVABILITY_CHANNELS.read,
@@ -485,6 +484,7 @@ export const desktopIpcSchema = z.object({
     LOCAL_LLAMA_RESOURCES_CHANNELS.UNLOAD,
     LOCAL_LLAMA_RESOURCES_CHANNELS.BIND_DEFAULT,
     'project:pick-directory',
+    'project:pick-project-parent',
     'project:create-directory',
     'project:pick-cover-image',
     'project:copy-cover-image',

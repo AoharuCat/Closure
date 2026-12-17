@@ -277,6 +277,7 @@ projects:
   typeScript: "Roteiro"
   create: "Criar"
   createFailed: "Não foi possível criar o projeto: {reason}"
+  pickLocationFailed: "Não é possível usar esta pasta para o projeto: {reason}"
   cancel: "Cancelar"
   recentProjects: "Meus projetos"
   refresh: "Atualizar"

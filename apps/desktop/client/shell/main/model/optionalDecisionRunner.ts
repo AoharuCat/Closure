@@ -5,6 +5,7 @@ import {
   OPTIONAL_FALLBACK_DECISION_STAGES,
   OPTIONAL_STAGE_DECISION_PURPOSE,
   isFlagshipLockedStage,
+  isLocalProviderKey,
   resolveOptionalDecisionStageModel,
   type DecisionInput,
   type DecisionQuestion,
@@ -26,6 +27,7 @@ import {
   type PreparedDecisionHttpRequest,
 } from '@closure/model-protocols';
 import { readModelConfigFromDisk } from '../ipc/configIpc';
+import { isProjectLocalOnly } from '../sync/projectLocalOnlyPolicy';
 import { LocalLlamaError } from './localLlama/catalog';
 import type {
   LocalLlamaDecisionBinding,
@@ -45,6 +47,7 @@ export type OptionalDecisionFallbackReason =
   | 'stage-disabled'
   | 'missing-key'
   | 'local-runtime-unavailable'
+  | 'local-only-blocked'
   | 'unsupported-transport'
   | 'timeout'
   | 'aborted'
@@ -107,6 +110,7 @@ export interface OptionalDecisionRunnerDeps {
 
 export interface RunOptionalDecisionInput {
   readonly stage: OptionalFallbackDecisionStage | FlagshipLockedStage | (string & {});
+  readonly projectPath?: string;
   readonly input: DecisionInput[];
   readonly questions: DecisionQuestion[];
   readonly requestId?: string;
@@ -243,6 +247,9 @@ export function createOptionalDecisionRunner(deps: OptionalDecisionRunnerDeps = 
         key.protocol !== 'openai-compatible'
       ) {
         return { status: 'fallback', reason: 'missing-key' };
+      }
+      if (isProjectLocalOnly(input.projectPath) && !isLocalProviderKey(key)) {
+        return { status: 'fallback', reason: 'local-only-blocked' };
       }
 
       const backend = key.decision.backend;

@@ -13,6 +13,7 @@ import {
   googleConnectionSchema,
   googleCredentialSelectionSchema,
 } from '@closure/shared-contracts';
+import { LOCAL_MODEL_PROTOCOLS } from '@closure/shared-contracts';
 import { app, type IpcMainInvokeEvent } from 'electron';
 import { showOpenDialogForEvent } from '../platform/macosDialog';
 import {
@@ -98,6 +99,15 @@ import {
   shouldDropRetainedCustomThemeKey,
   writeCustomThemeToFlatYaml,
 } from './configCustomThemeHelper';
+import { readStoredLocalService } from './localServiceFlag';
+import { registerTaskPresetLocalIpc } from './taskPresetLocalIpc';
+import {
+  readTaskPresetLocal,
+  setTaskPresetLocalAtPath,
+  taskPresetLocalSummary,
+  validateTaskPresetLocal,
+} from './taskPresetLocalStore';
+import { type TaskModelsWriteOptions, writeTaskModelsAtPath } from './taskModelsSidecar';
 import { atomicWriteFileSync } from '@closure/shared-contracts/fs/atomicWrite';
 import { getLogger } from '../logger';
 import {
@@ -1009,71 +1019,8 @@ export function readTaskModelPools(filePath: string = getTaskModelsPath()): Mode
 }
 
 /** Task-models sidecar writer (slots + pools + optional activePreset marker). */
-function writeTaskModels(
-  slots: ModelConfig['taskModels'],
-  opts?: { filePath?: string; activePreset?: string; pools?: ModelConfig['pools'] },
-): void {
-  const p = opts?.filePath ?? getTaskModelsPath();
-  const pools = opts?.pools;
-  const hasSlots = !!slots && Object.keys(slots).length > 0;
-  const hasPools = !!pools && Object.keys(pools).length > 0;
-  if (!hasSlots && !hasPools) {
-    if (existsSync(p)) {
-      try {
-        rmSync(p, { force: true, recursive: true });
-      } catch (err) {
-        getLogger().warn(
-          { err: err instanceof Error ? err.message : String(err) },
-          'task-models sidecar removal failed — stale slot designations may survive this save',
-        );
-      }
-    }
-    if (!opts?.filePath) invalidateModelConfigCache();
-    return;
-  }
-  const dir = path.dirname(p);
-  if (!existsSync(dir)) mkdirSync(dir, { recursive: true });
-  const flat: Record<string, string | number | boolean | null> = {};
-  if (opts?.activePreset) flat.activePreset = opts.activePreset;
-  for (const [slot, assignment] of Object.entries(slots ?? {}) as Array<
-    [TaskModelSlot, SlotAssignment | undefined]
-  >) {
-    if (!assignment) continue;
-    flat[`${slot}.keyId`] = assignment.keyId;
-    flat[`${slot}.modelId`] = assignment.modelId;
-    // Thinking policy (08-25): written only when set, so an existing sidecar
-    // without the keys round-trips unchanged (zero migration). Values arrive
-    // schema-validated here — writeTaskModels only runs after
-    // modelConfigSaveSchema.parse on the save path.
-    if (assignment.thinking) flat[`${slot}.thinking`] = assignment.thinking;
-    if (assignment.thinkingCustom) flat[`${slot}.thinkingCustom`] = assignment.thinkingCustom;
-    // 09-12 子2 fallback chain (design §2): flat keys `${slot}.fallbacks.N.*`,
-    // written only when the assignment carries a chain — an existing sidecar
-    // without the keys round-trips unchanged (zero migration, the two-state
-    // write-side discipline: zero entries = keys stay absent). Entries arrive
-    // schema-validated here — writeTaskModels only runs after
-    // modelConfigSaveSchema.parse on the save path.
-    if (assignment.fallbacks?.length) {
-      assignment.fallbacks.forEach((entry, i) => {
-        flat[`${slot}.fallbacks.${i}.keyId`] = entry.keyId;
-        flat[`${slot}.fallbacks.${i}.modelId`] = entry.modelId;
-        if (entry.thinking) flat[`${slot}.fallbacks.${i}.thinking`] = entry.thinking;
-        if (entry.thinkingCustom)
-          flat[`${slot}.fallbacks.${i}.thinkingCustom`] = entry.thinkingCustom;
-      });
-    }
-  }
-  // 9.8 W1（design §1.2）：模型池投影——flat 键 `pools.<名>.N.*`，schema 校验过的
-  // 名/成员才进（save 面 taskModelPoolRecordSchema.parse；预设文件的 preserve 路径
-  // 值源自本 reader 的合法输出）。空池不落键（二态写侧纪律）。
-  for (const [name, members] of Object.entries(pools ?? {})) {
-    if (!members?.length) continue;
-    members.forEach((member, i) => {
-      flat[`pools.${name}.${i}.keyId`] = member.keyId;
-      flat[`pools.${name}.${i}.modelId`] = member.modelId;
-    });
-  }
-  atomicWriteFileSync(p, stringifyFlatYaml(flat), 'utf-8');
+function writeTaskModels(slots: ModelConfig['taskModels'], opts?: TaskModelsWriteOptions): void {
+  writeTaskModelsAtPath(opts?.filePath ?? getTaskModelsPath(), slots, opts);
   if (!opts?.filePath) invalidateModelConfigCache();
 }
 
@@ -1295,6 +1242,7 @@ function readKeyFile(filePath: string, redactSecrets = false): ApiKeyEntry | nul
       ...(clientIdentity !== undefined ? { clientIdentity } : {}),
       ...(streamingDisabled ? { streamingDisabled } : {}),
       ...(verifySsl ? { verifySsl } : {}),
+      ...(readStoredLocalService(protocol, raw) ? { localService: true as const } : {}),
     };
     const hasRawApiKey =
       (!plan && typeof raw.apiKey === 'string' && raw.apiKey.trim().length > 0) ||
@@ -1648,6 +1596,8 @@ function writeModelConfig(
       if (key.clientIdentity === 'pi-default' || key.clientIdentity === 'closure') {
         flat.clientIdentity = key.clientIdentity;
       }
+      const localService = key.localService ?? previous?.localService;
+      if (localService && LOCAL_MODEL_PROTOCOLS.has(key.protocol)) flat.localService = true;
     }
     if (key.verifySsl === true) flat.verifySsl = true;
     if (key.decision) {
@@ -2712,6 +2662,11 @@ function listTaskPresets(): TaskPresetSummary[] {
         name: stem,
         slotCount: assignments.length,
         hasFallbacks: assignments.some((a) => (a?.fallbacks?.length ?? 0) > 0),
+        ...taskPresetLocalSummary(
+          readModelConfig(),
+          slots,
+          readTaskPresetLocal(path.join(dir, file)),
+        ),
       });
     } catch (err) {
       // readTaskModelSlots never throws by design — this belt keeps a future
@@ -2725,7 +2680,7 @@ function listTaskPresets(): TaskPresetSummary[] {
   return presets;
 }
 
-function saveTaskPreset(input: { name: string }): TaskPresetMutationResult {
+function saveTaskPreset(input: { name: string; local?: boolean }): TaskPresetMutationResult {
   const name = parsePresetName(input?.name);
   if (!name) return { ok: false, error: 'invalid-name' };
   // Snapshot the CURRENT assignments (full fidelity: refs + thinking policy +
@@ -2733,8 +2688,11 @@ function saveTaskPreset(input: { name: string }): TaskPresetMutationResult {
   // sidecar round-trips, the preset round-trips).
   const slots = readTaskModelSlots();
   if (!slots || Object.keys(slots).length === 0) return { ok: false, error: 'no-slots' };
+  const invalid = validateTaskPresetLocal(readModelConfig(), slots, input?.local);
+  if (invalid) return invalid;
+  const wantsLocal = input?.local === true;
   try {
-    writeTaskModels(slots, { filePath: taskPresetPath(name) });
+    writeTaskModels(slots, { filePath: taskPresetPath(name), presetLocal: wantsLocal });
     return { ok: true };
   } catch (err) {
     getLogger().warn(
@@ -2743,6 +2701,15 @@ function saveTaskPreset(input: { name: string }): TaskPresetMutationResult {
     );
     return { ok: false, error: 'operation-failed' };
   }
+}
+
+function setTaskPresetLocal(input: { name: string; local: boolean }): TaskPresetMutationResult {
+  const name = parsePresetName(input?.name);
+  if (!name) return { ok: false, error: 'invalid-name' };
+  return setTaskPresetLocalAtPath(taskPresetPath(name), input?.local === true, {
+    readSlots: readTaskModelSlots,
+    readConfig: readModelConfig,
+  });
 }
 
 function applyTaskPreset(input: { name: string }): TaskPresetMutationResult {
@@ -3141,7 +3108,7 @@ export function registerConfigIpc() {
   registerGuardedIpc('taskPresets:save', {
     frame: 'main',
     syncPrecheck: true,
-    handler: (_event, input: { name: string }) => saveTaskPreset(input),
+    handler: (_event, input: { name: string; local?: boolean }) => saveTaskPreset(input),
   });
   registerGuardedIpc('taskPresets:apply', {
     frame: 'main',
@@ -3153,6 +3120,7 @@ export function registerConfigIpc() {
     syncPrecheck: true,
     handler: (_event, input: { name: string }) => deleteTaskPreset(input),
   });
+  registerTaskPresetLocalIpc(setTaskPresetLocal);
   registerGuardedIpc('config:load-user-preferences', {
     frame: 'main',
     syncPrecheck: true,

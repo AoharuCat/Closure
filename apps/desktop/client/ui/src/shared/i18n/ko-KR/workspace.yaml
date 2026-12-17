@@ -277,6 +277,7 @@ projects:
   typeScript: "대본"
   create: "만들기"
   createFailed: "프로젝트 생성 실패: {reason}"
+  pickLocationFailed: "이 폴더는 프로젝트 위치로 사용할 수 없습니다: {reason}"
   cancel: "취소"
   recentProjects: "내 프로젝트"
   refresh: "새로고침"

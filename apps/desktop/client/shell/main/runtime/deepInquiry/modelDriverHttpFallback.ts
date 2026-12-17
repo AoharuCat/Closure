@@ -16,6 +16,7 @@ import type {
 } from '../../ipc/modelGatewayIpc';
 import type { runWithModelRetryObserver } from '../../model/modelRetryContext';
 import { shouldAttachInquiryCacheControl } from '../deepInquiryKvHelpers';
+import { isProjectLocalOnly } from '../../sync/projectLocalOnlyPolicy';
 import { withNonAcpLlmConcurrencyLimit } from './multiOpenConcurrency';
 
 export interface DeepInquiryHttpGatewayDeps {
@@ -134,6 +135,7 @@ export async function runDeepInquiryHttpWithFallbacks(params: {
           params.ref,
           params.config,
           params.effectiveRatingTrack,
+          { localOnly: isProjectLocalOnly(params.projectPath) },
         );
         if (fbRef) return await invokeOnce(params.effectiveMaxTokens, false, fbRef);
       }
@@ -144,6 +146,7 @@ export async function runDeepInquiryHttpWithFallbacks(params: {
           params.ref,
           params.config,
           params.effectiveRatingTrack,
+          { localOnly: isProjectLocalOnly(params.projectPath) },
         );
         if (fbRef) return await invokeOnce(params.effectiveMaxTokens, false, fbRef);
         throw err;

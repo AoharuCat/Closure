@@ -5,6 +5,7 @@ import { randomUUID } from 'node:crypto';
 import { ProtocolNotImplementedError } from '@closure/model-protocols';
 import { generationMessageSchema, piNativeUserContentSchema } from '@closure/shared-contracts';
 import { resolveModel } from '../../ipc/modelGatewayIpc';
+import * as adapters from '../modelGateway/localOnlyAdapters';
 import { getSenderWatchedProjectDir } from '../../ipc/projectIpc';
 import { resolveProjectEffectiveRatingTrack } from '../../ipc/showcaseExecutionPolicy';
 import { nativeDialoguePorts, captureNativeOperationForAuthor } from './dialogueHostRegistry';
@@ -184,8 +185,9 @@ export async function runRoutedNativeOneShot(params: {
   tavernBypass?: boolean | undefined;
   abortSignal?: AbortSignal | undefined;
 }): Promise<SC.PiNativeOneShotResult> {
-  const resolved = resolveModel(params.modelRef);
+  const resolved = adapters.oneShotModelFor(params.modelRef, params.projectPath, resolveModel);
   const resolvedRef = { keyId: resolved.keyId, modelId: resolved.modelId };
+  const localFallbacks = adapters.localFallbacksForProject(params.projectPath, params.fallbacks);
   const defaults = apiDefaultsForProtocol(resolved.protocol, params.apiDefaults);
   const maxOutputTokens = params.maxOutputTokens ?? defaults.maxOutputTokens;
   const generation =
@@ -210,7 +212,7 @@ export async function runRoutedNativeOneShot(params: {
       history: params.history?.length ? params.history : undefined,
       modelRef: resolvedRef,
       thinkingLevel: params.thinkingLevel,
-      fallbacks: params.fallbacks?.length ? params.fallbacks : undefined,
+      fallbacks: localFallbacks?.length ? localFallbacks : undefined,
       maxOutputTokens,
       generation,
       onGenerationDelta: params.onGenerationDelta,
@@ -316,15 +318,13 @@ export async function runUnifiedSlotOneShot(
     import('./nativeEnhancedSafetyFallback'),
   ]);
   const config = cfgMod.readModelConfigFromDisk();
-  const target = resolveTaskSlotWithFallbacks({
+  const taskSlots = cfgMod.readTaskModelSlots?.() ?? config.taskModels;
+  const { target, localOnly } = adapters.resolveUnifiedLocalOnlyTarget(
+    params,
     config,
-    taskSlots: cfgMod.readTaskModelSlots?.() ?? config.taskModels,
-    slotPriority: params.slotPriority,
-    explicitRef: params.explicitRef,
-    extraFallbacks: params.fallbacks,
-    fallbackToSlotOnExplicitError: params.fallbackToSlotOnExplicitError,
-    resolveModelFn: resolveModel,
-  });
+    taskSlots,
+    resolveModel,
+  );
   const systemPrompt = composeUnifiedSystemPrompt(params);
   const messages = buildUnifiedWireMessages(systemPrompt, params.history, params.user);
   const dispatch = async (
@@ -366,9 +366,10 @@ export async function runUnifiedSlotOneShot(
       return gwMod.handleGenerateText(
         stripUndef({ ref, fallbacks: fbList, request: req }),
         params.abortSignal,
-        undefined,
+        params.onFallback,
         undefined,
         tavern,
+        params.projectPath ? { projectPath: params.projectPath } : undefined,
       );
     }
     if (params.projectPath) {
@@ -418,7 +419,7 @@ export async function runUnifiedSlotOneShot(
     });
   };
   const baseThinking = params.thinking ?? target.thinking;
-  const fbs = target.fallbacks ?? [];
+  const fbs = adapters.localFallbacksForProject(params.projectPath, target.fallbacks ?? []) ?? [];
   const allHttp =
     !isNativeCarrierProtocol(target.resolved.protocol) &&
     fbs.every((fb) => {
@@ -431,18 +432,30 @@ export async function runUnifiedSlotOneShot(
   let lastRef = target.ref;
   const safetyFb = async (cur: SC.ModelRef): Promise<SC.TextGenerationResponse | undefined> => {
     if (params.safetyRefusalFallback === false) return undefined;
-    const fbRef = sfMod.resolveEnhancedSafetyFallbackModelRef(
+    const fb = adapters.safetyFallbackFor(
       cur,
+      params.projectPath,
       config,
+      localOnly,
       params.effectiveRatingTrack,
     );
-    if (!fbRef) return undefined;
-    const r = await dispatch(fbRef, resolveModel(fbRef, config), undefined, undefined, ':sf');
+    if (!fb) return undefined;
+    const r = await dispatch(fb.ref, fb.resolved, undefined, undefined, ':sf');
+    try {
+      params.onFallback?.({
+        from: cur,
+        to: fb.ref,
+        reason: 'safety:enhanced-safety-refusal',
+        attempt: fbs.length + 1,
+      });
+    } catch (err) {
+      getLogger().warn({ err }, 'safety fallback event callback failed');
+    }
     return {
       ...r,
-      model: r.model || fbRef.modelId,
-      modelRef: r.modelRef ?? fbRef,
-      keyId: fbRef.keyId,
+      model: r.model || fb.ref.modelId,
+      modelRef: r.modelRef ?? fb.ref,
+      keyId: fb.ref.keyId,
       safetyFallbackUsed: true,
     };
   };
@@ -452,7 +465,9 @@ export async function runUnifiedSlotOneShot(
     for (const [i, e] of [{ ref: target.ref, thinking: baseThinking }, ...fbs].entries()) {
       lastRef = e.ref;
       try {
-        const res = i ? resolveModel(e.ref, config) : target.resolved;
+        const res = i
+          ? adapters.fallbackModelFor(e.ref, params.projectPath, config, i - 1, resolveModel)
+          : target.resolved;
         return await dispatch(
           e.ref,
           res,

@@ -8,7 +8,6 @@
  * - `outpaint` builds a real expanded canvas + alpha mask via `loadNovelAiPixelEngine` + `prepareNovelAiManagedInpaint`
  *   and dispatches `action: 'infill'` against `INPAINT_MODELS[model.modelId]` (Fail-Closed, never falls back to `img2img`).
  */
-
 import { createHash, randomInt, randomUUID } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -78,13 +77,22 @@ function buildDirectVisualPlan(
   };
 }
 
-function resolveNovelAiTarget(engine: string | undefined, deps: DirectVisualOpDeps): ResolvedModel {
+function resolveNovelAiTarget(
+  engine: string | undefined,
+  deps: DirectVisualOpDeps,
+  projectPath?: string,
+): ResolvedModel {
   const config = (deps.readModelConfig ?? readModelConfigFromDisk)();
   const resolveRef = deps.resolveModelRef ?? resolveModel;
   const preferredEngine = (
     engine && engine.startsWith('novelai_') ? engine : 'novelai_v5_full'
   ) as VisualProviderEngine;
-  const target = resolveConfiguredImageTargetStrict(preferredEngine, config, resolveRef);
+  const target = resolveConfiguredImageTargetStrict(
+    preferredEngine,
+    config,
+    resolveRef,
+    projectPath,
+  );
   if (!target || target.imageApi !== 'novelai') {
     throw new Error(
       'VISUAL_PROVIDER_NOT_CONFIGURED: 未配置可用的 NovelAI 生图连接或 API Key，无法执行轻量导演/精修工具。',
@@ -328,7 +336,6 @@ async function buildOutpaintInfillPayload(input: {
       },
     },
   };
-
   const prepared = await prepareNovelAiManagedInpaint(
     {
       request: baseRequest,
@@ -340,7 +347,6 @@ async function buildOutpaintInfillPayload(input: {
     },
     input.resourcesPath,
   );
-
   return {
     wireRequest: {
       ...prepared.request,
@@ -353,7 +359,6 @@ async function buildOutpaintInfillPayload(input: {
     height: prepared.generated.height,
   };
 }
-
 /**
  * Direct lightweight NovelAI Director Tool runner (`bg-removal` returning up to 3 variants,
  * 24 `emotion`, `lineart`, `sketch`, `colorize`, `declutter`).
@@ -364,7 +369,7 @@ export async function runDirectorToolDirect(
 ): Promise<{ ok: true; tool: DirectorToolRunInput['tool']; assets: VisualAssetRecord[] }> {
   assertWritableSafePath(ctx.projectDir);
   const deps = ctx.deps ?? {};
-  const model = resolveNovelAiTarget(req.engine, deps);
+  const model = resolveNovelAiTarget(req.engine, deps, ctx.projectDir);
   const { asset: sourceAsset, bytes: sourceBytes } = loadSourceAssetChecked(
     req.projectId,
     ctx.projectDir,
@@ -422,7 +427,6 @@ export async function runDirectorToolDirect(
   });
   return { ok: true, tool: req.tool, assets: saved };
 }
-
 /**
  * Direct lightweight `outpaint` / `upscale` / `enhance` runner.
  */
@@ -432,7 +436,7 @@ export async function runImageOpDirect(
 ): Promise<{ ok: true; operation: ImageOpRunInput['operation']; assets: VisualAssetRecord[] }> {
   assertWritableSafePath(ctx.projectDir);
   const deps = ctx.deps ?? {};
-  const model = resolveNovelAiTarget(req.engine, deps);
+  const model = resolveNovelAiTarget(req.engine, deps, ctx.projectDir);
   const { asset: sourceAsset, bytes: sourceBytes } = loadSourceAssetChecked(
     req.projectId,
     ctx.projectDir,
@@ -446,7 +450,6 @@ export async function runImageOpDirect(
     taskType: 'image-gen' as const,
     imageAttemptPolicy: 'single-dispatch' as const,
   };
-
   if (req.operation === 'upscale') {
     const scale: 2 | 4 = req.scale === 2 ? 2 : 4;
     const rawZip = await runUnderImageConnectionLock({
@@ -482,11 +485,9 @@ export async function runImageOpDirect(
     });
     return { ok: true, operation: 'upscale', assets: saved };
   }
-
   const seed = req.seed ?? randomInt(0, 0x100000000);
   const promptText = req.prompt?.trim() || 'masterpiece, best quality';
   const negativePrompt = req.negativePrompt?.trim() || 'lowres, bad quality, worst quality';
-
   if (req.operation === 'outpaint') {
     const edges = req.edges ?? { top: 0, right: 0, bottom: 0, left: 0 };
     const strength = req.strength ?? 1;
@@ -533,7 +534,6 @@ export async function runImageOpDirect(
     });
     return { ok: true, operation: 'outpaint', assets: saved };
   }
-
   // enhance via single-dispatch NovelAI img2img
   const mag = req.magnitude ?? 2;
   const scaleNum = typeof req.scale === 'number' ? req.scale : 1.5;

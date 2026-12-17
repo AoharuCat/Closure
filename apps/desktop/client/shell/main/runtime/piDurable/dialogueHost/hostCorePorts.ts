@@ -177,19 +177,19 @@ import {
   type TurnOutcome,
 } from './typesAndGuards';
 import { getAgentSession, resolveActiveSkillLayers } from '@closure/desktop-agent';
+import { isGeminiDeveloperNativeModel } from '@closure/desktop-agent';
+import * as localOnlyAdapters from '../../modelGateway/localOnlyAdapters';
 import type { HostKernel } from './hostKernel';
 import type { HostEnhancedAndChapterSupport } from './hostEnhancedAndChapterSupport';
 import type { HostToolsAndProjection } from './hostToolsAndProjection';
 import type { HostTurnEngine } from './hostTurnEngine';
 import type { HostWorkflowSupport } from './hostWorkflowSupport';
-
 const NATIVE_METHODOLOGY_KEEPALIVE_HEADER = '[Active Methodology Keep-Alive]';
 const NATIVE_METHODOLOGY_KEEPALIVE_MARKER = '[active-methodology-keepalive]';
 const NATIVE_METHODOLOGY_KEEPALIVE_RE =
   /\[active-methodology-keepalive\](\{[^\n]*\})\[\/active-methodology-keepalive\]/;
 const NATIVE_METHODOLOGY_FIRST_QUESTION_MARKER = '【装载后第一步】本方法论已进入提问程序';
 const NATIVE_METHODOLOGY_PAYLOAD_EXCERPT_CHARS = 3200;
-
 interface NativeActiveMethodologySnapshot {
   readonly name: string;
   readonly produces?: string;
@@ -198,7 +198,6 @@ interface NativeActiveMethodologySnapshot {
   readonly entryId?: number;
   readonly compactedAfterLoad: boolean;
 }
-
 function extractNativeModelMessageText(message: unknown): string {
   if (!message || typeof message !== 'object') return '';
   const content = (message as { content?: unknown }).content;
@@ -213,7 +212,6 @@ function extractNativeModelMessageText(message: unknown): string {
   }
   return parts.join('\n');
 }
-
 function parseKeepAliveMarkerFromText(
   text: string,
 ): { name: string; produces?: string; allowedTools?: string[] } | undefined {
@@ -250,7 +248,6 @@ function parseKeepAliveMarkerFromText(
     return undefined;
   }
 }
-
 /**
  * #691 Blocker-2: Delegate directly to `@closure/desktop-agent`'s single-source
  * `resolveActiveSkillLayers(session.messages)` so PiDurable keep-alive stays 100% aligned
@@ -292,7 +289,6 @@ function readBusinessSessionActiveMethodology(businessSessionId: string): {
     },
   };
 }
-
 /** Resolves active underlying methodology across session transcript and PiDurable entries. */
 async function resolveNativeActiveMethodologyKeepAlive(
   host: ProjectHostState,
@@ -383,7 +379,6 @@ async function resolveNativeActiveMethodologyKeepAlive(
       }
     }
   }
-
   // If the in-memory business session is loaded and explicitly shows no active methodology,
   // respect its authoritative state unless the durable entries themselves hold a newer load.
   const chosen = fromSession.hasMessages
@@ -400,7 +395,6 @@ async function resolveNativeActiveMethodologyKeepAlive(
         }
       : undefined
     : entryMethodology;
-
   if (!chosen) return undefined;
   const compactedAfterLoad =
     latestCompactionEntryId >= 0 &&
@@ -1626,6 +1620,7 @@ export function createHostCorePorts(deps: {
       input: PiNativeTurnInput,
       executeTool: PiNativeToolExecute,
     ): Promise<PiNativeTurnResult> {
+      input = localOnlyAdapters.nativeInputForProject(input, 'native-turn');
       if (Object.hasOwn(input.sourceRevisions ?? {}, ATLAS_SYNC_RECIPE_REVISION))
         return { status: 'error', error: 'native-atlas-sync-reserved-recipe' };
       input = { ...input, userContent: piNativeUserContentSchema.parse(input.userContent) };
@@ -2448,6 +2443,7 @@ export function createHostCorePorts(deps: {
       input: PiNativeChildInput,
       executeTool: PiNativeToolExecute,
     ): Promise<PiNativeChildResult> {
+      input = localOnlyAdapters.nativeInputForProject(input, 'native-child');
       if (Object.hasOwn(input.sourceRevisions ?? {}, ATLAS_STEP_REVISION))
         return { status: 'error', error: 'native-atlas-step-caller-revision-forbidden' };
       if (
@@ -3852,6 +3848,7 @@ export function createHostCorePorts(deps: {
      * verifies the original binding/answer/task/hold in-transaction.
      */
     async runNativeOneShot(input: PiNativeOneShotInput): Promise<PiNativeOneShotResult> {
+      input = localOnlyAdapters.nativeInputForProject(input, 'native-oneshot');
       assertProject(input.projectPath);
       const operation = operationCalls.get(input);
       if (
@@ -4485,6 +4482,7 @@ export function createHostCorePorts(deps: {
       input: PiNativeCardRunInput,
       executeTool: PiNativeToolExecute,
     ): Promise<PiNativeCardRunResult> {
+      input = localOnlyAdapters.nativeInputForProject(input, 'native-card');
       assertProject(input.projectPath);
       const host = await ensureHost();
       if (input.modelRef === undefined) {
@@ -5040,7 +5038,9 @@ export function createHostCorePorts(deps: {
           );
         }
         return (
-          resolved.protocol === 'openai-compatible' || resolved.protocol === 'anthropic-compatible'
+          resolved.protocol === 'openai-compatible' ||
+          resolved.protocol === 'anthropic-compatible' ||
+          isGeminiDeveloperNativeModel(resolved)
         );
       }),
     async dispatchDeepCardBoard(input) {

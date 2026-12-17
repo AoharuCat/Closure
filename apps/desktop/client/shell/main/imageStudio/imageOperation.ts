@@ -63,6 +63,7 @@ import { WORKSPACE_DIRECTORY_NAME } from '@closure/shared-contracts';
 import type { CapturedNativeProjectAuthorization } from '../ipc/nativeProjectAuthority';
 import { assertWithinProject } from '../ipc/pathGuard';
 import { createSsrfGuardedImageDownloadFetch } from '../ipc/modelGatewayIpc';
+import { assertImageRuntimeTargetLocalOnly } from './imageLocalOnlyGuard';
 import { withProjectLock } from '../fs/projectWriteLock';
 import { observeSourceLive, qualifySource } from '../fs/sourceObserver';
 import type { ClosurePiDurableRuntime } from '../runtime/piDurable/factory';
@@ -614,6 +615,7 @@ export function installImageOperationProject(
           assertSource(active.source, active.caller);
           active.target.assertCurrent();
           taskRuntime.signal.throwIfAborted();
+          assertImageRuntimeTargetLocalOnly(active.caller.capture.projectPath, active.target);
           let novelAiRequest: ReturnType<typeof materializeNovelAiManagedRequest> | undefined;
           const nativeStopAnlas =
             active.target.imageApi === 'novelai'
@@ -1097,7 +1099,6 @@ export function installImageOperationProject(
       tasks: [taskDefinition, planningDefinition],
     }),
   );
-
   function nativeObservedUsage(usage: GenerationUsage) {
     const fields = {
       promptTokens: 'input',
@@ -1114,7 +1115,6 @@ export function installImageOperationProject(
     }
     return result;
   }
-
   function readParent(
     parent: NonNullable<PreparedImageStep['parent']>,
     caller: ImageOperationCaller,

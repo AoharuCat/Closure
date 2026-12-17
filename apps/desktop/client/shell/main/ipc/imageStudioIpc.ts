@@ -82,7 +82,6 @@ import {
 import { transformParagraphAsync, translateDictionaryAsync } from '../imageStudio/studioAiService';
 import { clearImageConnectionUnknown } from '../imageStudio/imageOperationConnection';
 import { isShowcaseSandboxTarget, SHOWCASE_SANDBOX_READONLY_ERROR } from './showcaseSandboxIpc';
-
 const SHOWCASE_READONLY_STUDIO_ACTIONS = new Set([
   'import',
   'bind',
@@ -145,7 +144,6 @@ interface NativeStudioOwner {
 const sessions = new Map<number, NativeStudioOwner>();
 const documentOwners = new Map<number, Map<string, NativeStudioOwner>>();
 const observedSenders = new Set<number>();
-
 export function runScopedStudioAiCommand(
   name: string,
   raw: Record<string, unknown>,
@@ -159,7 +157,6 @@ export function runScopedStudioAiCommand(
       ? translateDictionaryAsync(s)
       : undefined;
 }
-
 export function registerImageStudioIpc(): void {
   const domain = defineGuardedIpcDomain({ domain: 'image-studio', idempotent: false });
   domain.handle('image-studio:read-targets', {
@@ -630,10 +627,10 @@ export function registerImageStudioIpc(): void {
               });
             },
           };
-          const caller = {
+          const caller: Parameters<typeof heldImageOperationApiForProject>[0] = {
             capture: authority,
             studio: ports,
-            resolveTarget: resolveImageOperationTarget,
+            resolveTarget: (target) => resolveImageOperationTarget(target, authority.projectPath),
           };
           const currentView = (
             currentDocument = document,
@@ -701,7 +698,7 @@ export function registerImageStudioIpc(): void {
             };
             if (input.action === 'operation-prepare') {
               const source = await capturedSource();
-              const target = prepareImageOperationTarget(input.model);
+              const target = prepareImageOperationTarget(input.model, authority.projectPath);
               assertCurrent();
               const data: ImageOperationPreparation = { source, ...target };
               return { ok: true, data, view: currentView() };
@@ -741,7 +738,10 @@ export function registerImageStudioIpc(): void {
                         'Studio draft revision changed before image planning',
                       );
                     const source = await capturedSource(),
-                      prepared = prepareImageOperationTarget(input.plan.model);
+                      prepared = prepareImageOperationTarget(
+                        input.plan.model,
+                        authority.projectPath,
+                      );
                     if (input.plan.variantsPerDirection > prepared.capabilities.admittedSamples)
                       throw new StudioError(
                         'unavailable',

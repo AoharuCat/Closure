@@ -20,6 +20,7 @@ import {
   RERANK_SOURCE_CHAR_LIMIT,
 } from '../model/localReranker/windows';
 import { LocalEmbeddingError } from '../model/localEmbedding/types';
+import { isProjectIdLocalOnly, isProjectLocalOnly } from '../sync/projectLocalOnlyPolicy';
 
 export type RerankStatus =
   | 'called'
@@ -86,6 +87,9 @@ export type RerankDeps = {
   onTrace?: (trace: RerankTrace) => void;
   onArchiveStage?: (basis: unknown, assertCurrent: () => void) => void;
   revalidate?: (signal?: AbortSignal) => Promise<boolean>;
+  /** When set, the project prohibits every remote rerank fallback. */
+  projectPath?: string;
+  localOnly?: boolean;
 };
 export function buildRerankDoc(h: {
   name?: string;
@@ -260,12 +264,20 @@ export async function rerankCandidates<
     if (local?.context.signal) signal = AbortSignal.any([signal, local.context.signal]);
     signal.throwIfAborted();
     if (!local) {
-      if (!deps?.resolveModel) {
-        defaultResolveRerankModel = (await import('../ipc/modelGatewayIpc')).resolveRerankModel;
+      const localOnly =
+        deps?.localOnly === true ||
+        isProjectLocalOnly(deps?.projectPath) ||
+        isProjectIdLocalOnly(deps?.identity?.projectId);
+      if (!localOnly) {
+        if (!deps?.resolveModel) {
+          defaultResolveRerankModel = (await import('../ipc/modelGatewayIpc')).resolveRerankModel;
+        }
+        model = (deps?.resolveModel ?? defaultResolveRerankModel!)();
+        targetResolved = true;
       }
-      model = (deps?.resolveModel ?? defaultResolveRerankModel!)();
+    } else {
+      targetResolved = true;
     }
-    targetResolved = true;
     warnedLocalRerankerUnavailable = false;
   } catch (error) {
     if (signal.aborted) {

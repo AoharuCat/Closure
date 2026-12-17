@@ -30,6 +30,7 @@ import {
   saveUsageRetentionDays,
 } from '../../shared/api/usagePanel';
 import { useAppStore } from '../../shared/store/appStore';
+import { providerNameForKeyId } from '../../shared/model/modelDisplay';
 import { useToastStore } from '../../shared/store/toastStore';
 import { useConfirmStore } from '../../shared/store/confirmStore';
 import { AgyTosRiskNote } from '../../shared/components/AgyTosRiskNote';
@@ -653,12 +654,10 @@ export function UsageSettingsPage({ t }: Props) {
   const showToast = useToastStore((s) => s.showToast);
   const requestConfirm = useConfirmStore((s) => s.requestConfirm);
   const modelKeys = useAppStore((s) => s.modelConfig.keys);
-
   const [overview, setOverview] = useState<UsageOverview | null>(null);
   const [loadFailed, setLoadFailed] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [clearing, setClearing] = useState(false);
-
   const load = useCallback(async () => {
     setRefreshing(true);
     const view = await fetchUsageOverview();
@@ -670,11 +669,9 @@ export function UsageSettingsPage({ t }: Props) {
     }
     setRefreshing(false);
   }, []);
-
   useEffect(() => {
     void load();
   }, [load]);
-
   async function onClear() {
     const confirmed = await requestConfirm({
       title: t('usagePanel.clearConfirmTitle'),
@@ -984,13 +981,14 @@ export function UsageSettingsPage({ t }: Props) {
                           <td>{protocolLabel(row.protocol, t)}</td>
                           <td>
                             <span
-                              className="usage-model-id"
+                              className="usage-model-provider"
                               title={
                                 row.sessionKey ? `${row.keyId} · ${row.sessionKey}` : row.keyId
                               }
                             >
-                              {row.modelId}
+                              {providerNameForKeyId(modelKeys, row.keyId)}
                             </span>
+                            <span className="usage-model-sub usage-model-id">{row.modelId}</span>
                             {/* C3.1 M3：生图张数（有值才显示——非生图行 NULL 不渲染；
                               token 列该行如实全「—」，张数是唯一量纲）。 */}
                             {row.imageCount !== null ? (

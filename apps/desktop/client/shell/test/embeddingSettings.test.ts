@@ -13,6 +13,8 @@ import { createLocalResources } from '../main/runtime/localResources';
 import { ARTIFACT_FILES, ARTIFACT_ID } from '../main/model/localEmbedding/catalog';
 import type { EmbeddingResidency } from '../main/model/localEmbedding/owner/factory';
 import { ResidencyOwner } from '../main/model/localEmbedding/owner/lifecycle';
+import { saveProject } from '../main/sync/localProjectRepository';
+import { createEmptyProjectDocument } from '../main/sync/projectMigrations';
 
 const fixture = vi.hoisted(() => ({
   model: null as ResolvedModel | null,
@@ -1060,6 +1062,62 @@ it('remote probe obeys Stop before its deadline', async () => {
     await command('unload');
     await restoring;
     timeout.mockRestore();
+  }
+});
+
+it('blocks the remote embedding probe when load is scoped to a local-only project', async () => {
+  const projectDir = mkdtempSync(path.join(tmpdir(), 'closure-embedding-local-only-'));
+  try {
+    const document = createEmptyProjectDocument('Embedding local-only') as unknown as Record<
+      string,
+      unknown
+    >;
+    document.creative_preferences = { localModelOnly: true };
+    saveProject(projectDir, document as never);
+    fixture.model = {
+      keyId: 'remote-embedding-key',
+      modelId: 'remote-embedding-model',
+      protocol: 'openai-compatible',
+      capability: 'embedding',
+      baseUrl: 'https://embeddings.example.test/v1',
+      apiKey: 'sk-test',
+    } as ResolvedModel;
+    config = {
+      keys: [
+        {
+          id: 'remote-embedding-key',
+          name: 'Remote embedding',
+          protocol: 'openai-compatible',
+          baseUrl: 'https://embeddings.example.test/v1',
+          apiKey: 'sk-test',
+          models: [
+            {
+              id: 'remote-embedding-model',
+              alias: 'Remote embedding',
+              capability: 'embedding',
+              enabled: true,
+            },
+          ],
+        },
+      ],
+      embeddingBackend: 'remote',
+      embeddingModel: { keyId: 'remote-embedding-key', modelId: 'remote-embedding-model' },
+    } as ModelConfig;
+    const scoped = service({ readConfig: () => config });
+    const before = requests;
+    const result = await scoped.value.command(
+      {
+        action: 'load',
+        catalogId: ARTIFACT_ID,
+        selectionRevision: scoped.value.snapshot.selectionRevision,
+      },
+      undefined,
+      projectDir,
+    );
+    expect(result).toMatchObject({ ok: false, error: 'local-only-model-blocked' });
+    expect(requests).toBe(before);
+  } finally {
+    rmSync(projectDir, { recursive: true, force: true });
   }
 });
 

@@ -450,6 +450,8 @@ export const apiKeyConfigSchema = z.object({
   streamingDisabled: z.boolean().optional(),
   /** Skip TLS certificate verification for this key's requests (per-key undici dispatcher; default off = verify ON). */
   verifySsl: z.boolean().optional(),
+  /* Non-sensitive user declaration: this HTTP-compatible connection is a self-hosted/local service. ABSENT = not declared; rejected on Google-native/ChatGPT-plan/CLI protocols by apiKeyFormRefine. */ localService:
+    z.boolean().optional(),
 });
 
 /**
@@ -484,6 +486,7 @@ type ApiKeyFormShape = {
   timeoutSeconds?: unknown;
   streamingDisabled?: unknown;
   verifySsl?: unknown;
+  localService?: unknown;
   models?: unknown;
 };
 
@@ -606,6 +609,16 @@ function apiKeyFormRefine(saveFace: boolean) {
   return (entry: ApiKeyFormShape, ctx: z.RefinementCtx): void => {
     // 子3 ①：wire 序列化语义头禁改——不分协议（CLI 分支同样先过这道）。
     rejectBlockedCustomHeaders(entry, ctx);
+    if (
+      entry.localService !== undefined &&
+      entry.protocol !== 'openai-compatible' &&
+      entry.protocol !== 'anthropic-compatible'
+    )
+      ctx.addIssue({
+        code: 'custom',
+        path: ['localService'],
+        message: `localService is only available on 'openai-compatible' or 'anthropic-compatible' connections, not '${entry.protocol}'`,
+      });
     const decisionModels =
       Array.isArray(entry.models) && entry.models.some((model) => model.capability === 'decision');
     if (entry.decision !== undefined) {
@@ -999,6 +1012,9 @@ export const taskPresetSummarySchema = z.object({
   name: z.string().min(1),
   slotCount: z.number().int().nonnegative(),
   hasFallbacks: z.boolean(),
+  /** local = stored mark AND still all-local under current keys (ABSENT=false); localInvalid = stale mark. */ local:
+    z.boolean().optional(),
+  localInvalid: z.boolean().optional(),
 });
 export type TaskPresetSummary = z.infer<typeof taskPresetSummarySchema>;
 
@@ -1009,8 +1025,19 @@ export type TaskPresetSummary = z.infer<typeof taskPresetSummarySchema>;
  * `no-slots`（save 时当前无任何任务档指派可快照）/ `operation-failed`
  * （磁盘读写异常）。
  */
-export type TaskPresetErrorCode = 'invalid-name' | 'not-found' | 'no-slots' | 'operation-failed';
-export type TaskPresetMutationResult = { ok: true } | { ok: false; error: TaskPresetErrorCode };
+export type TaskPresetErrorCode =
+  | 'invalid-name'
+  | 'not-found'
+  | 'no-slots'
+  | 'operation-failed'
+  | 'local-invalid';
+export type TaskPresetMutationResult =
+  | { ok: true }
+  | {
+      ok: false;
+      error: TaskPresetErrorCode;
+      violations?: import('./local-model').TaskPresetLocalViolation[];
+    };
 export type ModelDefaults = z.infer<typeof modelDefaultsSchema>;
 export type ModelPricing = z.infer<typeof pricingSchema>;
 

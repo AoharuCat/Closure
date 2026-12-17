@@ -304,6 +304,8 @@ workbench:
     reportedModel: "Provider reported · {model}"
     recordedModel: "Recorded provider/model · {model}"
     fallback: "Fallback from {model} · {reason}"
+    fallbackFromTo: "Model fallback: {from} → {to}"
+    fallbackAttempt: "attempt {attempt}"
   chapterResult:
     saved: Manuscript saved
     draft: Manuscript not written

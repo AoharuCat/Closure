@@ -4,6 +4,7 @@ import { ensureProjectRegistration } from '../api/projects';
 import { useConfirmStore } from '../store/confirmStore';
 import { useToastStore } from '../store/toastStore';
 import { useI18n } from '../i18n/useI18n';
+import { callDesktop } from '../api/callDesktop';
 
 export function useOpenProject(): () => Promise<void> {
   const openProject = useAppStore((s) => s.openProject);
@@ -13,7 +14,14 @@ export function useOpenProject(): () => Promise<void> {
   const { t } = useI18n(resolvedLocale);
 
   return useCallback(async () => {
-    const dir = await window.closureDesktop?.project?.pickProjectDirectory();
+    let dir: string | null | undefined;
+    try {
+      dir = await callDesktop('project', 'pickProjectDirectory');
+    } catch (err) {
+      const reason = err instanceof Error ? err.message : String(err);
+      showToast(t('projects.pickLocationFailed', { reason }), 'error');
+      return;
+    }
     if (!dir) return;
 
     const meta = await window.closureDesktop?.project?.loadProjectMeta(dir);

@@ -277,6 +277,7 @@ projects:
   typeScript: "Drehbuch"
   create: "Erstellen"
   createFailed: "Projekt konnte nicht erstellt werden: {reason}"
+  pickLocationFailed: "Dieser Ordner kann nicht für das Projekt verwendet werden: {reason}"
   cancel: "Abbrechen"
   recentProjects: "Meine Projekte"
   refresh: "Aktualisieren"

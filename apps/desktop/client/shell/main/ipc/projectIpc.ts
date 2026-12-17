@@ -80,6 +80,7 @@ import {
   resolveEffectiveChapterTitle,
 } from './chapterTitleSync';
 import { registerProjectFileIpc } from './projectFileIpc';
+import { pickExistingProjectDirectory, registerProjectParentIpc } from './projectParentIpc';
 import {
   projectMetaToLegacyShape,
   registerProjectMetaIpc,
@@ -1011,14 +1012,11 @@ export function registerProjectIpc() {
   registerGuardedIpc('project:pick-directory', {
     frame: 'main',
     handler: async (event) => {
-      const result = await showOpenDialogForEvent(event, {
-        defaultPath: projectsRoot,
-        properties: ['openDirectory', 'createDirectory'],
-      });
-      if (result.canceled || !result.filePaths[0]) return null;
-      const picked = normalizeProjectRegistryPath(allowPath(result.filePaths[0]));
-      grantSenderProjectBootstrapDir(event, picked);
-      return picked;
+      const picked = await pickExistingProjectDirectory(event, projectsRoot);
+      if (!picked) return null;
+      const allowed = normalizeProjectRegistryPath(allowPath(picked));
+      grantSenderProjectBootstrapDir(event, allowed);
+      return allowed;
     },
   });
 
@@ -1044,6 +1042,8 @@ export function registerProjectIpc() {
   });
 
   /* ── Project-scoped file operations ── */
+  // New-project-only parent picker (sender-bound transient grant; never a writable root).
+  registerProjectParentIpc();
   registerProjectFileIpc();
 
   /* ── Meta sync, docx import/conversion, recursive directory read ── */

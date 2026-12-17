@@ -32,6 +32,7 @@ import {
 } from '../graphRag/retrieval';
 
 import { rerankCandidates } from './closureRerank';
+import { isProjectIdLocalOnly, isProjectLocalOnly } from '../sync/projectLocalOnlyPolicy';
 
 import { getLogger } from '../logger';
 
@@ -86,7 +87,6 @@ import { getLogger } from '../logger';
 
 /** RRF fusion constant (industry standard, research §3). */
 export const RRF_K = 60;
-
 /**
  * Dependency-injection seam (ADR-2 "全注入", mirrors closureIndexer's
  * ReindexDeps). Tests pass stubs so the DB-integration suite runs (under the
@@ -116,8 +116,9 @@ export type RetrievalDeps = {
     docs: string[],
     signal?: AbortSignal,
   ) => Promise<number[]>;
+  projectPath?: string;
+  localOnly?: boolean;
 };
-
 /**
  * Default embed: one generateEmbeddings call, return the first vector.
  *
@@ -145,13 +146,10 @@ export function sanitizeFtsTerm(query: string): string | null {
   // All `"` have been stripped, so the closing quote is always well-formed.
   return `"${collapsed}"`;
 }
-
 const CJK_SHORT_RE = /[\u3400-\u9fff\uf900-\ufaff]/;
-
 export function escapeSqlLikeTerm(term: string): string {
   return term.replace(/[\\%_]/g, (ch) => `\\${ch}`);
 }
-
 /** Expand space-separated queries into safe FTS5 OR terms with full-phrase weighting and <3-char CJK LIKE fallback. */
 export function buildLexicalQueryPlan(queries: readonly string[]): {
   phrases: string[];
@@ -188,7 +186,6 @@ export function buildLexicalQueryPlan(queries: readonly string[]): {
     shortCjkTerms: [...shortCjkSet],
   };
 }
-
 /** Rank combined FTS5/LIKE rows by exact-phrase boost, matched token coverage, then BM25. */
 export function rankLexicalCandidateRows<
   T extends { id: string; name: string; bodyText: string; bm25?: number },
@@ -214,7 +211,6 @@ export function rankLexicalCandidateRows<
   );
   return scored.slice(0, limit).map((item) => item.row);
 }
-
 /**
  * Pure RRF score computation - mirrors the SQL expression exactly so the
  * formula is auditable and unit-testable in plain vitest (no DB). `rank` is
@@ -233,7 +229,6 @@ export function computeRrfScore(
   const v = vecRank != null ? wVec / (k + vecRank) : 0;
   return f + v;
 }
-
 /**
  * Merge a partially-reranked subset back with un-reranked candidates using
  * normalized RRF + rerank fusion so low-scoring reranked hits never bury
@@ -275,7 +270,6 @@ export function mergePartialRerankedHits<T extends { score: number; rerankScore?
   scored.sort((a, b) => b.fused - a.fused || a.index - b.index || a.id.localeCompare(b.id));
   return scored.slice(0, k).map((entry) => entry.item);
 }
-
 type ClosureRow = {
   entry_id: string;
   project_id: string;
@@ -304,7 +298,6 @@ type ClosureRow = {
   fts_rank: number | null;
   vec_distance: number | null;
 };
-
 function rowToHit(r: ClosureRow): EntryHit {
   return {
     entryId: r.entry_id,
@@ -338,14 +331,11 @@ function rowToHit(r: ClosureRow): EntryHit {
       : {}),
   };
 }
-
 export function shouldRetryFtsOnly(failedQueryHadVec: boolean, ftsTerm: string | null): boolean {
   return failedQueryHadVec && ftsTerm !== null;
 }
-
 /** H 闸章集上界（bounded ≤5000）：超界拒绝（throw 明确错误），绝不静默撤掉过滤。 */
 export const ALLOWED_CHAPTER_IDS_MAX = 5000;
-
 /**
  * Run a hybrid retrieval against the closure derived index.
  *
@@ -389,6 +379,8 @@ export async function searchClosure(
     rerankIdentity?: RerankRequestIdentity;
     rerankEvidence?: ReadonlyMap<string, RerankEvidence>;
     onRerankTrace?: (trace: RerankTrace) => void;
+    projectPath?: string;
+    localOnly?: boolean;
   },
   deps?: RetrievalDeps,
 ): Promise<EntryHit[]> {
@@ -403,6 +395,12 @@ export async function searchClosure(
     opts?.querySession ?? currentRetrievalQuerySession() ?? new RetrievalQuerySession();
   const k = opts?.k ?? 10,
     candidateLimit = Math.max(k, opts?.topN ?? 20);
+  const rerankProjectPath = opts?.projectPath ?? deps?.projectPath;
+  const rerankLocalOnly =
+    opts?.localOnly === true ||
+    deps?.localOnly === true ||
+    isProjectLocalOnly(rerankProjectPath) ||
+    isProjectIdLocalOnly(projectId);
   const terms = [...new Set([query, ...(opts?.lexicalQueries ?? [])])]
     .map(sanitizeFtsTerm)
     .filter((term): term is string => term !== null)
@@ -474,6 +472,8 @@ export async function searchClosure(
     const selected = await rerankCandidates(query, candidates, k, {
       resolveModel: deps?.resolveRerankModel,
       rerank: deps?.rerank,
+      projectPath: rerankProjectPath,
+      localOnly: rerankLocalOnly,
       taskType: 'kb-rerank',
       signal: opts.signal,
       identity: opts.rerankIdentity ?? session.rerankIdentity,
@@ -744,6 +744,8 @@ export async function searchClosure(
     selected = await rerankCandidates(query, candidates, k, {
       resolveModel: deps?.resolveRerankModel,
       rerank: deps?.rerank,
+      projectPath: rerankProjectPath,
+      localOnly: rerankLocalOnly,
       taskType: 'kb-rerank',
       signal: opts?.signal,
       onStatus: (status) => session.diagnostics.rerank.push(status),
@@ -790,6 +792,8 @@ export async function searchClosure(
     const rerankedSubset = await rerankCandidates(query, validCandidates, validCandidates.length, {
       resolveModel: deps?.resolveRerankModel,
       rerank: deps?.rerank,
+      projectPath: rerankProjectPath,
+      localOnly: rerankLocalOnly,
       taskType: 'kb-rerank',
       signal: opts?.signal,
       onStatus: (status) => session.diagnostics.rerank.push(status),
@@ -910,7 +914,6 @@ export async function searchClosure(
   }
   return result;
 }
-
 export interface GlobalMaterialSearchHit {
   materialId: string;
   name: string;
@@ -920,7 +923,6 @@ export interface GlobalMaterialSearchHit {
   snippet: string;
   score: number;
 }
-
 /**
  * Wave 6B: 检索全局材料库（`closure_material` `scope='global'` + `closure_craft_entry` `source_kind='material_chunk'`），
  * 供 `recall_story(mode="materials"|"search")` 与写章简报透明合并召回；严格遵守 `allowAdult` 双轨隔离。
@@ -976,7 +978,6 @@ export function searchGlobalMaterialsForRecall(input: {
         score: 1 - idx * 0.001,
       }));
     }
-
     const terms = trimmedQuery
       .split(/[\s,，、；;]+/)
       .map((t) => t.trim())
@@ -984,7 +985,6 @@ export function searchGlobalMaterialsForRecall(input: {
       .slice(0, 6);
     const hits: GlobalMaterialSearchHit[] = [];
     const seenMat = new Set<string>();
-
     const hasCraftTable = Boolean(
       db
         .prepare(
@@ -1036,7 +1036,6 @@ export function searchGlobalMaterialsForRecall(input: {
         if (hits.length >= limit) break;
       }
     }
-
     if (hits.length < limit) {
       for (const m of globalMats) {
         if (seenMat.has(m.material_id)) continue;
@@ -1056,7 +1055,6 @@ export function searchGlobalMaterialsForRecall(input: {
         }
       }
     }
-
     return hits.sort((a, b) => b.score - a.score).slice(0, limit);
   } catch {
     return [];

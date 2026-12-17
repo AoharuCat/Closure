@@ -58,7 +58,7 @@ export function migrateWorkbenchHistory(
     Number(owner.conversationId),
     previous,
   );
-  const store = new WorkbenchDraftStore(owner.workId, now);
+  const store = new WorkbenchDraftStore(owner.workId, now, owner.projectPath);
   let cursor = previous,
     archived = 0;
   for (const row of rows.slice(0, 200)) {
@@ -233,7 +233,7 @@ export function archiveWorkbenchLegacyReview(
     canonicalJsonHash(entry.data) !== canonicalJsonHash(data)
   )
     throw new Error('workbench-legacy-evidence-mismatch');
-  const store = new WorkbenchDraftStore(owner.workId, now);
+  const store = new WorkbenchDraftStore(owner.workId, now, owner.projectPath);
   if (!store.read(tx, ref)) {
     const body = JSON.stringify(data, null, 2);
     store.write(tx, owner.sessionId, {

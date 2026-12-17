@@ -2660,7 +2660,6 @@ export async function executeDeepInquiryReadonlyRetrievalTool(
       if (query) {
         try {
           const cacheHits = searchResearchCachePool({
-            projectPath: root,
             query,
             limit: Math.min(8, limit),
           });

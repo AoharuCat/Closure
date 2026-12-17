@@ -277,6 +277,7 @@ projects:
   typeScript: "脚本"
   create: "作成"
   createFailed: "プロジェクトの作成に失敗しました：{reason}"
+  pickLocationFailed: "このフォルダはプロジェクトの保存先として使用できません：{reason}"
   cancel: "キャンセル"
   recentProjects: "マイプロジェクト"
   refresh: "更新"

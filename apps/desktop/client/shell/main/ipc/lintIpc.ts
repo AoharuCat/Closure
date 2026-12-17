@@ -92,7 +92,6 @@ import {
   emitChapterDiskWrittenEffects,
 } from '../fs/chapterCommitKernel';
 import { getLogger } from '../logger';
-
 interface IpcChapterLintRoutingOptions {
   bookDistributionProfile?: BookDistributionProfile;
   distributionMode?: DistributionMode;
@@ -800,6 +799,7 @@ export function registerLintIpc(): void {
         // 静默返回 fallback，零感知回退至下方 review-judge 完整路径。
         const optionalTriage = await runOptionalDecision({
           stage: 'lintClassify',
+          projectPath,
           input: [
             {
               type: 'text',

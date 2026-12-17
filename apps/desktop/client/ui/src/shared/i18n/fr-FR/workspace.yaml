@@ -277,6 +277,7 @@ projects:
   typeScript: "Scénario"
   create: "Créer"
   createFailed: "Impossible de créer le projet : {reason}"
+  pickLocationFailed: "Impossible d’utiliser ce dossier pour le projet : {reason}"
   cancel: "Annuler"
   recentProjects: "Mes projets"
   refresh: "Actualiser"

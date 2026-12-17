@@ -304,6 +304,8 @@ workbench:
     reportedModel: "プロバイダー報告 · {model}"
     recordedModel: "記録されたプロバイダーとモデル · {model}"
     fallback: "{model} からフォールバック · {reason}"
+    fallbackFromTo: "モデルのフォールバック：{from} → {to}"
+    fallbackAttempt: "試行 {attempt} 回目"
   chapterResult:
     saved: "本文を保存しました"
     draft: "本文は書き込まれませんでした"

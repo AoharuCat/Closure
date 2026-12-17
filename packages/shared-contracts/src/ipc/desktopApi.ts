@@ -452,6 +452,7 @@ export interface KeyEncryptionDiagnostics {
 export interface ClosureDesktopApi {
   project: {
     pickProjectDirectory(): Promise<string | null>;
+    pickProjectParent(): Promise<string | null>;
     createProjectDirectory(parentDir: string, name: string): Promise<string>;
     pickCoverImage(): Promise<string | null>;
     copyCoverImage(src: string, projectDir: string): Promise<string>;
@@ -1348,9 +1349,10 @@ export interface ClosureDesktopApi {
     ): Promise<GoogleCredentialView | null>;
     saveModelConfig(config: ModelConfig): Promise<void>;
     listTaskPresets(): Promise<TaskPresetSummary[]>;
-    saveTaskPreset(input: { name: string }): Promise<TaskPresetMutationResult>;
+    saveTaskPreset(input: { name: string; local?: boolean }): Promise<TaskPresetMutationResult>;
     applyTaskPreset(input: { name: string }): Promise<TaskPresetMutationResult>;
     deleteTaskPreset(input: { name: string }): Promise<TaskPresetMutationResult>;
+    setTaskPresetLocal(input: { name: string; local: boolean }): Promise<TaskPresetMutationResult>;
     isKeyEncryptionAvailable(): Promise<boolean>;
     getKeyEncryptionDiagnostics(): Promise<KeyEncryptionDiagnostics>;
     loadResearchConfig(): Promise<ResearchConfigView>;

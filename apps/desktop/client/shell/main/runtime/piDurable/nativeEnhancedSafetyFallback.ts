@@ -1,4 +1,5 @@
 import {
+  isLocalProviderKey,
   resolveEnhancedGenerationForTrack,
   type EffectiveRatingTrack,
   type EnhancedPolicyTrack,
@@ -71,6 +72,7 @@ export function resolveEnhancedSafetyFallbackModelRef(
   currentRef?: ModelRef,
   config?: Pick<ModelConfig, 'keys' | 'enhancedGeneration'>,
   track?: EnhancedPolicyTrack | EffectiveRatingTrack,
+  opts?: { readonly localOnly?: boolean },
 ): ModelRef | undefined {
   let cfg: Pick<ModelConfig, 'keys' | 'enhancedGeneration'> | undefined = config;
   if (!cfg) {
@@ -101,6 +103,7 @@ export function resolveEnhancedSafetyFallbackModelRef(
     }
     const key = keys.find((item) => item.id === assignment.keyId);
     if (!key || key.decision) continue;
+    if (opts?.localOnly && !isLocalProviderKey(key)) continue;
     const model = key.models.find(
       (item) =>
         item.id === assignment.modelId && item.enabled !== false && item.capability === 'text',

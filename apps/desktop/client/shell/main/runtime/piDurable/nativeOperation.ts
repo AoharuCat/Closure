@@ -28,6 +28,8 @@ import {
 } from '@closure/shared-contracts';
 import { readModelConfigFromDisk } from '../../ipc/configIpc';
 import { resolveModel, resolveSummaryModel } from '../../ipc/modelGatewayIpc';
+import * as localPolicy from '../modelGateway/localOnlyPolicy';
+import * as adapters from '../modelGateway/localOnlyAdapters';
 import { resolveProjectEffectiveRatingTrack } from '../../ipc/showcaseExecutionPolicy';
 import { isPlainObject } from './runBudget';
 import {
@@ -59,14 +61,12 @@ import {
   type PiBlobEntry,
   type PiBlobResolveOptions,
 } from './piBlobStore';
-
 export const OPERATION_REVISION = 'closure.operation';
 export const OPERATION_ORIGIN_REVISION = 'closure.operation-origin';
 export const VISION_ROLE_REVISION = 'closure.vision-role';
 export const OPERATION_CALL_KEY_REVISION = 'closure.operation-call-key';
 export const OPERATION_LINEAGE_REVISION = 'closure.operation-lineage';
 export const MAX_OPERATION_ROLES = 64;
-
 /** Bounded read-only tool IDs admitted inside M2 read-only child tool loops (never write/mutation/chain/dispatch tools). */
 export const M2_READONLY_TOOL_IDS = Object.freeze([
   ...UNIFIED_RETRIEVAL_TOOL_IDS,
@@ -112,9 +112,7 @@ export const M2_READONLY_TOOL_IDS = Object.freeze([
   'parse_document',
   'analyze_image',
 ] as const);
-
 const M2_READONLY_TOOL_ID_SET: ReadonlySet<string> = new Set<string>(M2_READONLY_TOOL_IDS);
-
 /** Roles that must remain strictly one-shot and never enter multi-turn child tool loops. */
 export const M2_STRICT_ONESHOT_ROLE_IDS = Object.freeze([
   'extraction',
@@ -129,7 +127,6 @@ export const M2_STRICT_ONESHOT_ROLE_IDS = Object.freeze([
   'reader-audit',
   'reader-audit-agent',
 ] as const);
-
 /** Roles that must remain strictly zero-tool isolated. */
 export const M2_ZERO_TOOL_ISOLATED_ROLE_IDS = Object.freeze([
   'style-analyzer',
@@ -137,7 +134,6 @@ export const M2_ZERO_TOOL_ISOLATED_ROLE_IDS = Object.freeze([
   'decon',
   'p4Style',
 ] as const);
-
 /** M2 in-chain review/verify/optimizer roles admitted for bounded read-only child loops. */
 export const M2_IN_CHAIN_READONLY_LOOP_ROLES = Object.freeze([
   'multi-review-agent',
@@ -151,7 +147,6 @@ export const M2_IN_CHAIN_READONLY_LOOP_ROLES = Object.freeze([
   'review-judge',
   'plan-review',
 ] as const);
-
 /** M2 specialist roles admitted for bounded read-only child loops. */
 export const M2_SPECIALIST_READONLY_LOOP_ROLES = Object.freeze([
   'arc-audit',
@@ -168,26 +163,22 @@ export const M2_SPECIALIST_READONLY_LOOP_ROLES = Object.freeze([
   'atlas-authoring-readonly',
   'atlas-design-readonly',
 ] as const);
-
 /** Workbench and chapter-chain discussion council roles. */
 export const M2_COUNCIL_READONLY_LOOP_ROLES = Object.freeze([
   'chain-council-member',
   'council-member-agent',
 ] as const);
-
 /** Complete catalog of M2 read-only loop roles admitted under NativeReadContext bounds. */
 export const M2_ADMITTED_READONLY_LOOP_ROLES = Object.freeze([
   ...M2_IN_CHAIN_READONLY_LOOP_ROLES,
   ...M2_SPECIALIST_READONLY_LOOP_ROLES,
   ...M2_COUNCIL_READONLY_LOOP_ROLES,
 ] as const);
-
 const M2_READONLY_LOOP_ROLE_SET: ReadonlySet<string> = new Set<string>(
   M2_ADMITTED_READONLY_LOOP_ROLES,
 );
 const M2_STRICT_ONESHOT_ROLE_SET: ReadonlySet<string> = new Set<string>(M2_STRICT_ONESHOT_ROLE_IDS);
 const M2_ZERO_TOOL_ROLE_SET: ReadonlySet<string> = new Set<string>(M2_ZERO_TOOL_ISOLATED_ROLE_IDS);
-
 export const NATIVE_ENABLER_TOOLS = Object.freeze([
   'execute_prompt',
   'write_chapter',
@@ -205,7 +196,6 @@ export const NATIVE_ENABLER_TOOLS = Object.freeze([
   ...UNIFIED_RETRIEVAL_TOOL_IDS,
 ] as const);
 export type NativeOperationEnablerTool = (typeof NATIVE_ENABLER_TOOLS)[number];
-
 const M2_ROLE_SLOT_FALLBACKS: Readonly<Record<string, readonly string[]>> = {
   'brief-reviewer-node': ['plan-review'],
   'brief-reviewer-agent': ['plan-review'],
@@ -228,17 +218,14 @@ const M2_ROLE_SLOT_FALLBACKS: Readonly<Record<string, readonly string[]>> = {
   'atlas-authoring-readonly': ['atlas-authoring'],
   'atlas-design-readonly': ['atlas-design'],
 };
-
 /** Returns true when `toolId` is a chapter-read facade (`read_chapters`) or its legacy internal delegate (`chapter_read`). */
 export function isChapterReadToolId(toolId: string): boolean {
   return toolId === 'chapter_read' || toolId === 'read_chapters';
 }
-
 /** Returns true when `toolId` belongs to the bounded M2 read-only retrieval/query subset. */
 export function isBoundedReadonlyToolId(toolId: string): boolean {
   return M2_READONLY_TOOL_ID_SET.has(toolId);
 }
-
 /** Filters candidate tool specs down to strictly bounded M2 read-only tools. */
 export function filterBoundedReadonlyTools(
   tools: readonly PiNativeToolSpec[] | undefined,
@@ -247,7 +234,6 @@ export function filterBoundedReadonlyTools(
     .filter((tool) => isBoundedReadonlyToolId(tool.id))
     .map((tool) => structuredClone(tool));
 }
-
 /** Returns true for roles that must remain strictly one-shot (extractors, story-sync, route-agent, revision-guard). */
 export function isStrictOneShotRole(role: string): boolean {
   return (
@@ -257,7 +243,6 @@ export function isStrictOneShotRole(role: string): boolean {
     role.startsWith('story-sync-')
   );
 }
-
 /** Returns true for zero-tool isolated roles (style-analyzer, decon/p4Style). */
 export function isZeroToolIsolatedRole(role: string): boolean {
   return (
@@ -267,7 +252,6 @@ export function isZeroToolIsolatedRole(role: string): boolean {
     role.startsWith('p4Style')
   );
 }
-
 /** Returns true when `role` is an admitted M2 read-only loop role (excluding strict oneShot & zero-tool roles). */
 export function isAdmittedM2ReadonlyLoopRole(role: string): boolean {
   return (
@@ -381,8 +365,8 @@ const isPermissionMode = (value: unknown): value is string =>
     ['readonly', 'suggest', 'auto'].includes(value));
 
 /** Reads the genuine dedicated vision setting at intake, never inside image preparation. */
-export function captureNativeVisionRole(): NativeConfiguredRole | undefined {
-  const vision = captureVisionRoleWithModel();
+export function captureNativeVisionRole(projectPath?: string): NativeConfiguredRole | undefined {
+  const vision = captureVisionRoleWithModel(projectPath);
   if (vision === undefined) return undefined;
   return isCliProtocol(vision.resolved.protocol)
     ? {
@@ -391,12 +375,12 @@ export function captureNativeVisionRole(): NativeConfiguredRole | undefined {
       }
     : vision.selection;
 }
-function captureVisionRoleWithModel():
-  | { resolved: ResolvedModel; selection: NativeConfiguredRole }
-  | undefined {
+function captureVisionRoleWithModel(
+  projectPath?: string,
+): { resolved: ResolvedModel; selection: NativeConfiguredRole } | undefined {
   const config = readModelConfigFromDisk();
   if (config.visionModel === undefined) return undefined;
-  const resolved = resolveModel(config.visionModel, config);
+  const resolved = adapters.visionModelFor(projectPath, config, resolveModel);
   return {
     resolved,
     selection: {
@@ -411,7 +395,8 @@ function captureVisionRoleWithModel():
   };
 }
 export function captureNativeVisionIntake<T extends object>(input: T): T {
-  if (!visionIntakes.has(input)) visionIntakes.set(input, captureNativeVisionRole() ?? null);
+  if (!visionIntakes.has(input))
+    visionIntakes.set(input, captureNativeVisionRole(adapters.projectPathOf(input)) ?? null);
   return input;
 }
 export function nativeVisionIntake(input: object): NativeConfiguredRole | undefined {
@@ -429,6 +414,8 @@ export function captureNativeOperation(
 ): PiNativeOperationCapture {
   const plan = parseRunBudgetPlan(resolvePlan(input.runPlan?.planId));
   if (plan === undefined) throw new Error('native-operation-plan-unresolvable');
+  const localOnly = localPolicy.isProjectLocalOnly(input.projectPath);
+  const operationConfig = localOnly ? readModelConfigFromDisk() : undefined;
   if (
     !isPlainObject(input.roles) ||
     !Object.keys(input.roles).length ||
@@ -461,7 +448,7 @@ export function captureNativeOperation(
     let selection: NativeConfiguredRole;
     let resolved: ResolvedModel;
     if (role === 'setting-summary') {
-      const summary = resolveSummaryModel();
+      const summary = resolveSummaryModel(operationConfig, { localOnly });
       if (!summary) throw new Error('native-operation-summary-unconfigured');
       resolved = summary;
       selection = {
@@ -471,7 +458,7 @@ export function captureNativeOperation(
         generation: {},
       };
     } else if (definition.slot === 'vision-read') {
-      const vision = captureVisionRoleWithModel();
+      const vision = captureVisionRoleWithModel(input.projectPath);
       if (vision === undefined) throw new Error('native-operation-vision-unconfigured');
       selection = vision.selection;
       resolved = vision.resolved;
@@ -483,10 +470,12 @@ export function captureNativeOperation(
             (definition.slot === 'writer-selfcheck'
               ? resolveTaskModel('writer-draft')
               : undefined));
-      resolved = resolveModel(
-        assignment === undefined
-          ? { keyId: 'default', modelId: 'default' }
-          : { keyId: assignment.keyId, modelId: assignment.modelId },
+      resolved = adapters.roleModelFor(
+        assignment,
+        input.projectPath,
+        operationConfig,
+        definition.slot,
+        resolveModel,
       );
       const thinking = assignmentThinkingControl(assignment);
       selection = {
@@ -495,10 +484,13 @@ export function captureNativeOperation(
           thinking === undefined || thinking.level === 'auto' || thinking.level === 'custom'
             ? 'off'
             : thinking.level,
-        fallbacks: (assignmentFallbackChain(assignment) ?? []).map((entry) => {
-          const fallback = resolveModel(entry.ref);
-          return { ...entry, ref: { keyId: fallback.keyId, modelId: fallback.modelId } };
-        }),
+        fallbacks: adapters.roleFallbacksFor(
+          assignmentFallbackChain(assignment) ?? [],
+          input.projectPath,
+          operationConfig,
+          definition.slot,
+          resolveModel,
+        ),
         generation: { ...(thinking === undefined ? {} : { thinking }) },
         ...(isCliProtocol(resolved.protocol) && resolved.configuredMaxOutputTokens !== undefined
           ? { maxOutputTokens: resolved.configuredMaxOutputTokens }
@@ -545,7 +537,7 @@ export function captureNativeOperation(
     };
   }
   // A missing vision setting does not disable text-only operations.
-  const vision = captureNativeVisionRole();
+  const vision = captureNativeVisionRole(input.projectPath);
   if (vision !== undefined && !Object.hasOwn(roles, 'vision')) roles.vision = vision;
   const token: PiNativeOperationCapture = Object.freeze({ kind: 'native-operation-capture' });
   const modes = Object.values(roles).map((selection) => selection.permissionMode);
@@ -567,12 +559,10 @@ export function captureNativeOperation(
       projectTrackDecision.track === 'dual_track_public' ||
       projectTrackDecision.source === 'fail_closed',
   };
-  const enhancedGeneration = captureNativeEnhancedGeneration(
-    readModelConfigFromDisk(),
-    enhancedCaptureOpts,
-  );
+  const billingConfig = operationConfig ?? readModelConfigFromDisk();
+  const enhancedGeneration = captureNativeEnhancedGeneration(billingConfig, enhancedCaptureOpts);
   const modelBilling = captureNativeModelBilling(
-    readModelConfigFromDisk(),
+    billingConfig,
     [
       ...Object.values(roles).flatMap((role) => [
         role.modelRef,
@@ -609,6 +599,10 @@ export function captureNativeAuthorOperation(
   if (!isPermissionMode(input.permissionMode))
     throw new Error('native-operation-author-permission-invalid');
   const projectTrackDecision = resolveProjectEffectiveRatingTrack(input.projectPath);
+  const authorPolicyConfig = localPolicy.scopeConfigForLocalOnly(
+    input.projectPath,
+    readModelConfigFromDisk(),
+  );
   const enhancedCaptureOpts = {
     track: projectTrackDecision.track,
     allowChapterTrackOverride:
@@ -638,7 +632,7 @@ export function captureNativeAuthorOperation(
     !enabled.has('setting_md_update') &&
     !enabled.has('save_craft_doc') &&
     !enabled.has('review_existing_chapter') &&
-    !isEnhancedGenerationCapturedOrArmed(readModelConfigFromDisk(), enhancedCaptureOpts)
+    !isEnhancedGenerationCapturedOrArmed(authorPolicyConfig, enhancedCaptureOpts)
   )
     return undefined;
   const slots = [
@@ -653,7 +647,12 @@ export function captureNativeAuthorOperation(
     'dispatch',
   ] as const;
   const roles: Record<string, PiNativeOperationRoleConfig> = {};
-  if ((enabled.has('setting_md_update') || enabled.has('save_craft_doc')) && resolveSummaryModel())
+  if (
+    (enabled.has('setting_md_update') || enabled.has('save_craft_doc')) &&
+    resolveSummaryModel(authorPolicyConfig, {
+      localOnly: localPolicy.isProjectLocalOnly(input.projectPath),
+    })
+  )
     roles['setting-summary'] = {
       slot: 'configured-default',
       permissionMode: 'readonly',

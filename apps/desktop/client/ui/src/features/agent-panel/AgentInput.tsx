@@ -20,6 +20,7 @@ import { BorderBeamOverlay } from './composer/BorderBeamOverlay';
 import { ComposerAttachmentChips } from './composer/ComposerAttachmentChips';
 import { ComposerAttachMenu } from './composer/ComposerAttachMenu';
 import { ComposerModelMenu } from './composer/ComposerModelMenu';
+import { guardLocalOnlySend, useProjectLocalOnly } from './composer/localOnly';
 import { ComposerContextRing } from './composer/ComposerContextRing';
 import { ComposerSpeedMeter } from './composer/ComposerSpeedMeter';
 import { ComposerFooterBar } from './composer/ComposerFooterBar';
@@ -33,7 +34,6 @@ import {
   useLeaderChatHandoff,
 } from './composer/useAgentInputHooks';
 import { canContinueAbortedTurn, resolveContinueTargetUserMessageId } from './turnResumeState';
-
 let boundaryHintShownInWindow = false;
 
 export function resetBoundaryHintShownForTest(): void {
@@ -130,7 +130,6 @@ export function AgentInput({ stateControl, tavernExtensionMenu }: AgentInputProp
 
   const [beamStyle] = useComposerBeamStyle();
   const showToast = useToastStore((s) => s.showToast);
-
   const { workbenchBoundaryHint, hasStreamingMessage, streamRevealAvailable } = useMemo(() => {
     let boundary = 0;
     let streaming = false;
@@ -148,7 +147,6 @@ export function AgentInput({ stateControl, tavernExtensionMenu }: AgentInputProp
       streamRevealAvailable: revealable,
     };
   }, [agentMessages]);
-
   const supplements = useWorkbenchMessages(
     projectPath,
     sessionId,
@@ -160,9 +158,9 @@ export function AgentInput({ stateControl, tavernExtensionMenu }: AgentInputProp
   // Strict anti-false-glow truth value: turns on in lockstep with live running state and turns off immediately
   // while awaiting a human question card, viewing readonly child sessions, or switching sessions.
   const isWorkingGlow = isRunning && !agentViewReadonly && !hasPendingQuestion && !sessionSwitching;
-
   const { burst: burstSendSparkle, node: sendSparkleNode } = useSparkleBurst();
   const { t } = useI18n(resolvedLocale);
+  const { projectLocalOnly, setProjectLocalOnly } = useProjectLocalOnly();
   const tRef = useRef(t);
   tRef.current = t;
   const { composerKey, composerKeyRef, text, updateText } = useComposerDraftSync(
@@ -183,7 +181,6 @@ export function AgentInput({ stateControl, tavernExtensionMenu }: AgentInputProp
     const timer = window.setTimeout(() => setShowBoundaryHint(false), 3000);
     return () => window.clearTimeout(timer);
   }, [activeSessionRunning, hasInputText]);
-
   const sendPendingRef = useRef(false);
   const [sendPending, setSendPending] = useState(false);
   const unresolvedSameMessage = supplements.items.some(
@@ -234,7 +231,6 @@ export function AgentInput({ stateControl, tavernExtensionMenu }: AgentInputProp
     updateText,
     textareaRef,
   });
-
   const handleCancelSupplement = useCallback(
     async (item: WorkbenchOutgoingMessage) => {
       const outcome = await supplements.cancel(item);
@@ -246,7 +242,6 @@ export function AgentInput({ stateControl, tavernExtensionMenu }: AgentInputProp
     },
     [supplements.cancel, showToast, t],
   );
-
   const handleReeditSupplement = useCallback(
     async (item: WorkbenchOutgoingMessage) => {
       const capturedKey = composerKey;
@@ -274,6 +269,7 @@ export function AgentInput({ stateControl, tavernExtensionMenu }: AgentInputProp
     if (!trimmed || inputBusy || uploadsInFlight || sendPendingRef.current || unresolvedSameMessage)
       return;
     if (activeSessionRunning && pendingAttachments.length > 0) return;
+    if (!(await guardLocalOnlySend(sendPendingRef, setSendPending, t))) return;
     const capturedKey = composerKey;
     sendPendingRef.current = true;
     setSendPending(true);
@@ -320,6 +316,7 @@ export function AgentInput({ stateControl, tavernExtensionMenu }: AgentInputProp
     supplements.clearTransientError,
     sendAgentMessage,
     burstSendSparkle,
+    t,
     updateText,
   ]);
 
@@ -395,6 +392,7 @@ export function AgentInput({ stateControl, tavernExtensionMenu }: AgentInputProp
 
   const handleContinue = useCallback(async () => {
     if (!canContinue || sendPendingRef.current) return;
+    if (!(await guardLocalOnlySend(sendPendingRef, setSendPending, t))) return;
     const capturedKey = composerKey;
     sendPendingRef.current = true;
     setSendPending(true);
@@ -411,7 +409,7 @@ export function AgentInput({ stateControl, tavernExtensionMenu }: AgentInputProp
       sendPendingRef.current = false;
       setSendPending(false);
     }
-  }, [canContinue, composerKey, agentMessages, s.resumeAgentTurn, burstSendSparkle]);
+  }, [canContinue, composerKey, agentMessages, s.resumeAgentTurn, burstSendSparkle, t]);
 
   const canSend =
     hasInputText &&
@@ -623,6 +621,8 @@ export function AgentInput({ stateControl, tavernExtensionMenu }: AgentInputProp
                     onLoadModelConfig={s.loadModelConfig}
                     onOpenSettingsPresets={handleOpenSettingsPresets}
                     onNewConversation={s.newAgentSession}
+                    projectLocalOnly={projectLocalOnly}
+                    onSetProjectLocalOnly={setProjectLocalOnly}
                     t={t}
                   />
                 }

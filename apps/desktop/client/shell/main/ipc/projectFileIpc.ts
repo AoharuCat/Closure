@@ -7,6 +7,7 @@ import {
   readFileSync,
   readdirSync,
   realpathSync,
+  rmdirSync,
   statSync,
   unlinkSync,
   renameSync,
@@ -47,10 +48,18 @@ import {
   isDangerousExecutableExtension,
   isInternalProjectMetadataPath,
   isProtectedRootPath,
+  isSafePath,
   isStrictlyInside,
   issueTransientFileGrant,
-  resolveCreateParent,
 } from './pathGuard';
+import {
+  consumeCreateProjectParentGrant,
+  hasCreateProjectParentGrant,
+  resolveCreateParent,
+  validateNewProjectParent,
+} from './projectParentPolicy';
+import { collectPathVariants, isInsideOtherProject } from './projectPathOwnership';
+export { isInsideOtherProject } from './projectPathOwnership';
 import { createDomainActionRegistrar } from '../security/domainAction';
 import { showOpenDialogForEvent } from '../platform/macosDialog';
 import { decodeFileToUtf8 } from '../fs/decodeText';
@@ -97,7 +106,7 @@ import {
   resolveSenderActiveProjectScope,
 } from './showcaseExecutionPolicy';
 import { withProjectLock } from '../fs/projectWriteLock';
-import { isUnixSensitiveSystemDirPath } from '../platform/macosPath';
+import { isUnixSensitiveSystemDirPath, normalizeScopePathForCompare } from '../platform/macosPath';
 
 function assertSenderBoundToPath(
   event: unknown,
@@ -414,107 +423,6 @@ export const ALLOWED_COVER_IMAGE_EXTS = new Set([
   '.ico',
 ]);
 
-function normalizeComparePath(rawPath: string): string {
-  const resolved = path.resolve(rawPath.trim());
-  const folded = foldPathForDenyOrKey(resolved);
-  return /^[a-z]:/i.test(folded) ? folded.toLowerCase() : folded;
-}
-
-function collectPathVariants(targetPath: string): string[] {
-  const resolved = path.resolve(targetPath);
-  const out = [resolved];
-  try {
-    const real = realpathSync.native(resolved);
-    if (normalizeComparePath(real) !== normalizeComparePath(resolved)) out.push(real);
-  } catch {
-    try {
-      const parentReal = realpathSync.native(path.dirname(resolved));
-      const joined = path.join(parentReal, path.basename(resolved));
-      if (normalizeComparePath(joined) !== normalizeComparePath(resolved)) out.push(joined);
-    } catch {
-      /* ignore */
-    }
-  }
-  return out;
-}
-
-function isSameOrDescendantPath(candidateNorm: string, dirNorm: string): boolean {
-  return candidateNorm === dirNorm || candidateNorm.startsWith(`${dirNorm}/`);
-}
-
-function hasOtherProjectMarkersOnDisk(dir: string, projectsRoot: string): boolean {
-  if (existsSync(path.join(dir, 'project.yaml')) || existsSync(path.join(dir, 'project.json')))
-    return true;
-  if (
-    existsSync(path.join(dir, '.closure', 'project.sqlite')) ||
-    existsSync(path.join(dir, '.orison', 'project.sqlite'))
-  )
-    return true;
-  try {
-    if (
-      isStrictlyInside(projectsRoot, dir) &&
-      (existsSync(path.join(dir, '.closure')) || existsSync(path.join(dir, '.orison')))
-    ) {
-      return true;
-    }
-  } catch {
-    /* ignore */
-  }
-  return false;
-}
-
-/**
- * Detects whether `targetPath` (lexical or realpath) belongs to another project (registered
- * sibling via `listProjects()`, sibling project directory on disk with `project.yaml`/`.closure`,
- * `PROJECTS_ROOT` itself, or the `00000` showcase sandbox) rather than `allowedProjectDir`.
- */
-export function isInsideOtherProject(targetPath: string, allowedProjectDir: string): boolean {
-  if (!targetPath || typeof targetPath !== 'string' || !targetPath.trim()) return false;
-  const rawVariants = collectPathVariants(targetPath);
-  const targetNorms = rawVariants.map(normalizeComparePath);
-  const allowedNorms = new Set(collectPathVariants(allowedProjectDir).map(normalizeComparePath));
-
-  if (!isShowcaseSandboxTarget(allowedProjectDir)) {
-    for (const variant of rawVariants) {
-      if (isShowcaseSandboxTarget(variant)) return true;
-    }
-  }
-
-  const projectsRoot = getProjectsRoot();
-  const projectsRootNorms = collectPathVariants(projectsRoot).map(normalizeComparePath);
-  for (const t of targetNorms) {
-    if (projectsRootNorms.includes(t)) return true;
-  }
-
-  if (typeof isDbOpen === 'function' && isDbOpen()) {
-    try {
-      for (const proj of listProjects()) {
-        if (!proj.path) continue;
-        const projNorms = collectPathVariants(proj.path).map(normalizeComparePath);
-        if (projNorms.some((p) => allowedNorms.has(p))) continue;
-        for (const t of targetNorms) {
-          if (projNorms.some((p) => isSameOrDescendantPath(t, p))) return true;
-        }
-      }
-    } catch {
-      /* fall through to filesystem marker checks */
-    }
-  }
-
-  for (const variant of rawVariants) {
-    let dir = variant;
-    for (let hops = 0; hops < 40; hops++) {
-      const dirNorm = normalizeComparePath(dir);
-      if (allowedNorms.has(dirNorm)) break;
-      if (hasOtherProjectMarkersOnDisk(dir, projectsRoot)) return true;
-      const parent = path.dirname(dir);
-      if (parent === dir) break;
-      dir = parent;
-    }
-  }
-  return false;
-}
-
 /**
  * Bounded recursive directory copy for drag-drop imports (M-P1-03):
  * skips symlinks, dotfiles, node_modules, and sensitive targets, and enforces
@@ -736,19 +644,74 @@ export function registerProjectFileIpc(deps?: ProjectFileIpcDeps): void {
     channel: 'project:create-directory',
     auth: 'frame-only',
     sandboxWrite: 'write',
-    resolveProjectTarget: (parentDir) => ({ projectDir: parentDir, projectPath: parentDir }),
+    resolveProjectTarget: pathArgTarget,
     handler: async ({ event }, parentDir, name) => {
-      const parent = resolveCreateParent(parentDir);
+      const senderId = event.sender.id;
+      const parent = resolveCreateParent(parentDir, (dir) =>
+        hasCreateProjectParentGrant(senderId, dir),
+      );
       if (!parent.ok) throw new Error(parent.reason);
-      const safeParentDir = parent.dir;
-      assertWritableSafePath(safeParentDir);
+      const insideProjectsRoot = !parentDir || isSafePath(getProjectsRoot(), parent.dir);
+      const checkedParent = parentDir ? validateNewProjectParent(parent.dir) : parent;
+      if (!checkedParent.ok) throw new Error(checkedParent.reason);
+      const safeParentDir = checkedParent.dir;
+      if (insideProjectsRoot) assertWritableSafePath(safeParentDir);
       if (typeof name !== 'string' || name.trim() === '') throw new Error('项目名称为空');
       if (name.trim() === '..') throw new Error('项目名称不能是相对路径段（..）');
       assertSafeDiskName(name, { maxLength: PROJECT_NAME_MAX_LENGTH });
+      if (name.trim() === '.' || /[\\/]/.test(name) || path.isAbsolute(name)) {
+        throw new Error('项目名称必须是单个文件夹名称');
+      }
       const projectDir = path.join(safeParentDir, name);
-      assertWritableSafePath(projectDir);
-      const existedBefore = existsSync(projectDir);
-      if (!existedBefore) mkdirSync(projectDir, { recursive: true });
+      if (path.dirname(projectDir) !== safeParentDir) {
+        throw new Error('Project folder must be a direct child of the chosen parent folder');
+      }
+      assertNotInternalProjectMetadataPath(projectDir);
+      try {
+        lstatSync(projectDir);
+        throw new Error(`A folder or file with this name already exists: ${projectDir}`);
+      } catch (err) {
+        if ((err as NodeJS.ErrnoException).code !== 'ENOENT') throw err;
+      }
+      const recheckParent = parentDir ? validateNewProjectParent(safeParentDir) : parent;
+      if (!recheckParent.ok) throw new Error(recheckParent.reason);
+      try {
+        mkdirSync(projectDir);
+      } catch (err) {
+        if ((err as NodeJS.ErrnoException).code === 'EEXIST') {
+          throw new Error(`A folder or file with this name already exists: ${projectDir}`);
+        }
+        throw err;
+      }
+      try {
+        const realParent = realpathSync.native(safeParentDir);
+        const createdReal = realpathSync.native(projectDir);
+        const directChild =
+          normalizeScopePathForCompare(path.dirname(createdReal)) ===
+          normalizeScopePathForCompare(realParent);
+        if (!isStrictlyInside(realParent, createdReal) || !directChild) {
+          throw new Error('Created project folder escaped the chosen parent folder');
+        }
+      } catch (err) {
+        try {
+          if (lstatSync(projectDir).isDirectory()) rmdirSync(projectDir);
+        } catch {
+          /* best-effort cleanup of the just-created empty folder */
+        }
+        throw err;
+      }
+      if (!insideProjectsRoot) {
+        if (!consumeCreateProjectParentGrant(senderId, safeParentDir)) {
+          try {
+            rmdirSync(projectDir);
+          } catch {
+            /* ignore */
+          }
+          throw new Error('Parent-folder authorization expired. Please select the folder again.');
+        }
+      } else if (hasCreateProjectParentGrant(senderId, safeParentDir)) {
+        consumeCreateProjectParentGrant(senderId, safeParentDir);
+      }
       let repoInitialized = false;
       try {
         const initResult = await initRepo(projectDir);
@@ -759,15 +722,16 @@ export function registerProjectFileIpc(deps?: ProjectFileIpcDeps): void {
           'project:create-directory git init failed — continuing without version management',
         );
       }
-      if (!existedBefore || repoInitialized) {
-        try {
-          ensureDefaultProjectGitignore(projectDir);
-        } catch (err) {
-          getLogger().warn(
-            { projectDir, err },
-            'project:create-directory default .gitignore write skipped',
-          );
-        }
+      if (repoInitialized) {
+        getLogger().debug({ projectDir }, 'project:create-directory version control initialized');
+      }
+      try {
+        ensureDefaultProjectGitignore(projectDir);
+      } catch (err) {
+        getLogger().warn(
+          { projectDir, err },
+          'project:create-directory default .gitignore write skipped',
+        );
       }
       const createdDir = normalizeProjectRegistryPath(allowPath(projectDir));
       grantSenderProjectBootstrapDir(event, createdDir);

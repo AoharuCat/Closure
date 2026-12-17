@@ -693,6 +693,8 @@ settings:
   keyStreamingDisabledHint: "关闭流式后不再实时出字，等完整结果一次返回（适用于流式输出异常的网关）。"
   keyVerifySsl: "跳过证书校验"
   keyVerifySslHint: "仅对使用自签名证书的自建端点开启；开启后该供应商的请求不再校验 TLS 证书。"
+  localServiceLabel: "本地服务"
+  localServiceHint: "该连接由我自行托管或可信，按本地服务处理。仅适用于 HTTP 兼容协议；回环地址默认已视为本地。"
   modelDefaultsSection: "参数"
   modelImageApi: "生图接口格式"
   modelImageApiDefault: "OpenAI 图片（默认）"

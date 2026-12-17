@@ -1,4 +1,8 @@
-import type { LocalRuntimeKind, LocalRuntimeProbeItem } from '@closure/shared-contracts';
+import {
+  isLoopbackEndpoint,
+  type LocalRuntimeKind,
+  type LocalRuntimeProbeItem,
+} from '@closure/shared-contracts';
 
 const DEFAULT_LOCAL_PROBE_TIMEOUT_MS = 1200;
 const MAX_LOCAL_PROBE_BODY_BYTES = 1024 * 1024;
@@ -17,18 +21,7 @@ export interface LocalRuntimeProbeDeps {
  * keeping non-empty API key enforcement strict for all remote hosts.
  */
 export function isLocalLoopbackProviderUrl(baseUrl: string | undefined | null): boolean {
-  if (typeof baseUrl !== 'string') return false;
-  const trimmed = baseUrl.trim();
-  if (!trimmed || trimmed.length > 2048 || /[\0\r\n\s]/.test(trimmed)) return false;
-  let parsed: URL;
-  try {
-    parsed = new URL(trimmed);
-  } catch {
-    return false;
-  }
-  if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return false;
-  const host = parsed.hostname.replace(/^\[|\]$/g, '').toLowerCase();
-  return host === '127.0.0.1' || host === 'localhost' || host === '::1';
+  return isLoopbackEndpoint(baseUrl);
 }
 
 interface ProbeSpec {
