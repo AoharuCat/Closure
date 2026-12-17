@@ -849,6 +849,69 @@ describe('Round 17 (P1 #13): IPC sender binding, 00000 backfill guard, notify is
   });
 
   describe('7. Sender-scoped bootstrap grants: create-directory & pick-directory (BLOCKER-1 & BLOCKER-2)', () => {
+    it('creates a novel in the external folder picked by this window only (#1)', async () => {
+      const event = makeEvent(99);
+      const create = getHandler('project:create-directory');
+      mocks.showOpenDialog.mockResolvedValueOnce({ canceled: false, filePaths: [externalSources] });
+      const picked = await getHandler('project:pick-directory')(event);
+      const name = '我的小说';
+      const expected = path.join(externalSources, name);
+      try {
+        await expect(create(makeEvent(98), picked, name)).rejects.toThrow(/outside/i);
+        await expect(create(event, path.join(picked, 'chapters'), name)).rejects.toThrow(
+          /outside/i,
+        );
+        await expect(create(event, picked, '.git')).rejects.toThrow(/internal project metadata/i);
+        expect(existsSync(expected)).toBe(false);
+
+        const created = await create(event, picked, name);
+        expect(created).toBe(expected);
+        expect(existsSync(expected)).toBe(true);
+        expect(existsSync(path.join(getProjectsRoot(), name))).toBe(false);
+        expect(
+          await getHandler('project:save-meta')(event, created, { name, type: 'novel' }),
+        ).toEqual({ ok: true });
+      } finally {
+        revokePath(expected);
+        revokePath(externalSources);
+      }
+    });
+
+    it('requires a fresh pick after the external folder grant expires', async () => {
+      const event = makeEvent(99);
+      const pick = getHandler('project:pick-directory');
+      const create = getHandler('project:create-directory');
+      const selection = { canceled: false, filePaths: [externalSources] };
+      mocks.showOpenDialog.mockResolvedValueOnce(selection).mockResolvedValueOnce(selection);
+      const picked = await pick(event);
+      const later = Date.now() + 6 * 60_000;
+      const clock = vi.spyOn(Date, 'now').mockReturnValue(later);
+      const expected = path.join(externalSources, 'Retry');
+      try {
+        await expect(create(event, picked, 'Retry')).rejects.toThrow(/select the folder again/i);
+        expect(existsSync(expected)).toBe(false);
+        await expect(create(event, await pick(event), 'Retry')).resolves.toBe(expected);
+      } finally {
+        clock.mockRestore();
+        revokePath(expected);
+        revokePath(externalSources);
+      }
+    });
+
+    it('rejects a project directory linked out of the picked folder even to another writable root', async () => {
+      const event = makeEvent(99);
+      fs.symlinkSync(projB, path.join(externalSources, 'link'), 'junction');
+      mocks.showOpenDialog.mockResolvedValueOnce({ canceled: false, filePaths: [externalSources] });
+      const picked = await getHandler('project:pick-directory')(event);
+      try {
+        await expect(getHandler('project:create-directory')(event, picked, 'link')).rejects.toThrow(
+          /strictly inside/i,
+        );
+      } finally {
+        revokePath(externalSources);
+      }
+    });
+
     it('allows bound Project A window to create new project B and run copy-cover-image/save-meta/path-exists while blocking ungranted C and non-bootstrap channels', async () => {
       const destroyHandlers: Array<() => void> = [];
       const evA = makeEvent(10, {

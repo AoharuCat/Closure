@@ -91,6 +91,7 @@ import { parseSettingMd, resolveSettingMdRatingScope } from '../db/settingMd';
 import {
   assertSenderBoundToProject,
   grantSenderProjectBootstrapDir,
+  hasSenderProjectBootstrapGrant,
   isShowcaseSandboxTarget,
   readProjectChapterTrackMetadata,
   resolveProjectEffectiveRatingTrack,
@@ -731,28 +732,27 @@ export function registerProjectFileIpc(deps?: ProjectFileIpcDeps): void {
   const registrar = createDomainActionRegistrar({ frame: 'main' });
   const pathArgTarget = (p: string) => ({ projectDir: p, projectPath: p });
   /* ── Project-scoped file operations (all paths validated) ── */
-
   registrar.action<[string, string], string>({
     channel: 'project:create-directory',
     auth: 'frame-only',
     sandboxWrite: 'write',
-    resolveProjectTarget: (parentDir) => ({ projectDir: parentDir, projectPath: parentDir }),
-    handler: async ({ event }, parentDir, name) => {
-      const parent = resolveCreateParent(parentDir);
+    resolveProjectTarget: pathArgTarget,
+    handler: async ({ event }, dir, name) => {
+      const parent = resolveCreateParent(dir, (p) => hasSenderProjectBootstrapGrant(event, p));
       if (!parent.ok) throw new Error(parent.reason);
-      const safeParentDir = parent.dir;
-      assertWritableSafePath(safeParentDir);
+      assertWritableSafePath(parent.dir);
       if (typeof name !== 'string' || name.trim() === '') throw new Error('项目名称为空');
       if (name.trim() === '..') throw new Error('项目名称不能是相对路径段（..）');
       assertSafeDiskName(name, { maxLength: PROJECT_NAME_MAX_LENGTH });
-      const projectDir = path.join(safeParentDir, name);
+      const projectDir = path.join(parent.dir, name);
+      assertStrictlyInside(parent.dir, projectDir);
+      assertNotInternalProjectMetadataPath(projectDir);
       assertWritableSafePath(projectDir);
       const existedBefore = existsSync(projectDir);
       if (!existedBefore) mkdirSync(projectDir, { recursive: true });
       let repoInitialized = false;
       try {
-        const initResult = await initRepo(projectDir);
-        repoInitialized = Boolean(initResult?.initialized);
+        repoInitialized = Boolean((await initRepo(projectDir))?.initialized);
       } catch (err) {
         getLogger().warn(
           { projectDir, err },

@@ -1,6 +1,6 @@
 /**
  * create-directory 父目录判定（dogfood 2026-08-20 拍板退役静默回退）：
- * 范围外手选必须显式拒绝并附允许根路径——覆盖用户明确选择而不告知是最恶劣行为。
+ * 根外目录须有当前窗口的授权，否则显式拒绝，不得静默改写用户选择。
  * resolveCreateParent 是纯函数（pathGuard 单源），此处直接对它做表驱动验证。
  */
 import os from 'node:os';
@@ -36,12 +36,13 @@ describe('resolveCreateParent（create-directory 无静默回退）', () => {
     expect(r).toEqual({ ok: true, dir: testRoot });
   });
 
-  it('范围外目录 → 拒绝，reason 含允许根路径（告诉用户能选哪）', () => {
+  it('范围外目录无授权 → 拒绝，提示重新选择', () => {
     const r = resolveCreateParent(path.join(os.tmpdir(), 'elsewhere'));
     expect(r.ok).toBe(false);
     if (!r.ok) {
       expect(r.reason).toContain(testRoot);
       expect(r.reason).toMatch(/outside/i);
+      expect(r.reason).toContain('select the folder again');
     }
   });
 

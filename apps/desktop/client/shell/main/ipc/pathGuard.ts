@@ -69,23 +69,23 @@ export function getProjectsRoot(): string {
 }
 
 /**
- * Resolve a `project:create-directory` parent-dir pick. An absent pick falls
- * back to the projects root; a pick OUTSIDE the root is REJECTED with the root
- * in the reason — never silently swapped (dogfood 2026-08-20 实录：用户手选目录
- * 被静默丢弃，项目落错根而无任何提示).
+ * Only an absent pick defaults to the projects root. Outside it, require
+ * an exact grant from the requesting window, never a global writable root alone.
+ * An expired grant must prompt a new pick, not redirect the project to the default.
  */
 export function resolveCreateParent(
   parentDir: string | undefined,
+  hasParentGrant?: (dir: string) => boolean,
 ): { ok: true; dir: string } | { ok: false; reason: string } {
   const root = getProjectsRoot();
   if (!parentDir) return { ok: true, dir: root };
-  if (!isSafePath(root, parentDir)) {
-    return {
-      ok: false,
-      reason: `Chosen location is outside the projects root — pick a folder inside: ${root}`,
-    };
+  if (isSafePath(root, parentDir) || (path.isAbsolute(parentDir) && hasParentGrant?.(parentDir))) {
+    return { ok: true, dir: parentDir };
   }
-  return { ok: true, dir: parentDir };
+  return {
+    ok: false,
+    reason: `Chosen location is outside the projects root (${root}). Please select the folder again.`,
+  };
 }
 
 const MAX_SYMLINK_DEPTH = 16;
