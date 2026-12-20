@@ -166,6 +166,18 @@ export const SETTINGS_PAGES: Array<{
     ],
   },
   {
+    id: 'cloud-sync',
+    icon: 'cloud',
+    labelKey: 'settings.cloudSync',
+    searchKeys: [
+      'settings.cloudSyncSearchKeywords',
+      'cloudSync.s3.endpoint',
+      'cloudSync.s3.bucket',
+      'cloudSync.global.title',
+      'cloudSync.remoteProjects.title',
+    ],
+  },
+  {
     id: 'about',
     icon: 'info',
     labelKey: 'settings.about',
@@ -188,7 +200,7 @@ export const SETTINGS_GROUPS: Array<{ labelKey: string; pages: SettingsPageId[] 
     labelKey: 'settings.groupImageStudio',
     pages: ['studio-service', 'studio-preferences', 'studio-dictionary'],
   },
-  { labelKey: 'settings.groupSystem', pages: ['privacy', 'about'] },
+  { labelKey: 'settings.groupSystem', pages: ['privacy', 'cloud-sync', 'about'] },
 ];
 
 export const SETTINGS_PAGE_BY_ID = new Map(SETTINGS_PAGES.map((page) => [page.id, page]));

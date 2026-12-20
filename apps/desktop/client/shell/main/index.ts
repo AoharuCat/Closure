@@ -112,6 +112,7 @@ import { registerSourceLifecycleIpc } from './ipc/sourceLifecycleIpc';
 import { registerSourceUpdatesIpc } from './ipc/sourceUpdatesIpc';
 import { registerFocusedStateRepairIpc } from './ipc/focusedStateRepairIpc';
 import { registerChapterSwipesIpc } from './ipc/chapterSwipesIpc';
+import { registerCloudSyncMainWiring } from './ipc/cloudSyncIpc';
 import { initProjectsRoot } from './ipc/pathGuard';
 import { loadWindowState, trackWindowState } from './windowState';
 import {
@@ -359,14 +360,11 @@ if (!app.isPackaged || allowPackagedTestCdp) {
     app.commandLine.appendSwitch('remote-debugging-port', cdpPort);
   }
 }
-
 applyLinuxStartupWmClass();
 if (app?.commandLine) applyMemorySlimmingChromiumSwitches(app.commandLine);
-
 function resolveRendererHtmlPath(): string {
   return path.join(__dirname, '../renderer/index.html');
 }
-
 function resolveTrustedRendererDocumentUrl(): string {
   return resolveMainRendererEntry({
     isDev,
@@ -375,7 +373,6 @@ function resolveTrustedRendererDocumentUrl(): string {
     logger: getLogger(),
   }).entryUrl;
 }
-
 // Single live window; IPC handlers resolve it lazily via getMainWindow() so handlers register once.
 let mainWindow: BrowserWindow | null = null;
 const getMainWindow = (): BrowserWindow | null => mainWindow;
@@ -439,8 +436,8 @@ let atlasEcosystemIpcOff: (() => void) | undefined;
 let worldSimV2IpcOff: (() => void) | undefined;
 let visualDirectorIpcOff: (() => void) | undefined;
 let craftKbAndPresetHubIpcOff: (() => void) | undefined,
-  cocreationKernelIpcOff: (() => void) | undefined;
-
+  cocreationKernelIpcOff: (() => void) | undefined,
+  cloudSyncWiring: ReturnType<typeof registerCloudSyncMainWiring> | undefined;
 /** Retain only the actual admitted owner already bound by the existing startup/action path. */
 function bindMainGlobalMaterialOwner(owner: GlobalMaterialOwnerRuntime): void {
   bindGlobalMaterialOwner(owner);
@@ -483,24 +480,20 @@ function activateGlobalDocumentParser(
     return assertCurrent;
   });
 }
-
 const readMainDocumentParseIndex: DocumentParseIndexRead = (locator) => {
   if (locator.namespace.kind === 'project') return readProjectDocumentParseIndex(locator);
   return readGlobalDocumentParseIndex(locator);
 };
-
 /** Use only the already registered factory pair; admission remains with its owner. */
 const indexMainDocumentParseArtifact: DocumentParseIndexWrite = async (job, artifact) => {
   if (physicalQuitStarted) throw new Error('mineru-main-owner-not-current');
   const resources = getDocumentParseIndexResources(job.original.namespace);
   await resources.indexDocumentParseArtifact(job, artifact);
 };
-
 /** Observation only: supplied inputs become a capability only after installation. */
 export function getMainMineruRuntime() {
   return mineruInstallation?.current;
 }
-
 async function installMainMineruRuntime(): Promise<void> {
   const core = embeddingSettings,
     installation = mineruInstallation;
@@ -1444,6 +1437,7 @@ function registerAllIpc() {
   registerSourceUpdatesIpc();
   registerFocusedStateRepairIpc();
   registerChapterSwipesIpc();
+  cloudSyncWiring = registerCloudSyncMainWiring();
   registerMcpEntryIpc();
   registerBrowserResearchIpc();
   registerResearchAuthorIpc();
@@ -2369,6 +2363,9 @@ const shutdownCoordinator = createMainShutdownCoordinator({
   },
   hasBackupPendingWork: hasBackupSchedulerPendingWork,
   flushBackupsWithBudget: flushAllForQuitWithBudget,
+  cloudSyncFlushBudgetMs: 8_000,
+  hasCloudSyncPendingWork: () => cloudSyncWiring?.hasPendingWork() ?? false,
+  flushCloudSyncWithBudget: (ms) => cloudSyncWiring?.flushWithBudget(ms) ?? Promise.resolve(),
   wasAgyBridgeUsed,
   disposeAllSessionTranscriptSinks,
   closeDurableGatewayOnQuit,
@@ -2415,6 +2412,7 @@ const uninstallPosixSignals =
 app.on('quit', () => {
   trayManager.destroy();
   uninstallPosixSignals();
+  cloudSyncWiring?.dispose();
   shutdownCoordinator.handleQuitEvent();
 });
 app.on('will-quit', (event) => {

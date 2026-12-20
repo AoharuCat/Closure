@@ -10,29 +10,14 @@ export type IpcFunctionalDomain =
   | 'tasks-assets' | 'updater' | 'usage' | 'visual-studio' | 'window' | 'workbench' | 'world' | 'world-sim' | 'writing-rules';
 
 export interface IpcRegistryEntry {
-  readonly preloadPath: string;
-  readonly topLevelKey: string;
-  readonly channels: readonly string[];
-  readonly transport: IpcTransportKind;
-  readonly domain: IpcFunctionalDomain;
-  readonly risk: IpcRiskLevel;
-  readonly mainFrameOnly: true;
-  readonly sandboxPolicy: IpcSandboxPolicy;
-  readonly origin: IpcAuditOrigin;
-  readonly deprecatedAliasOf?: string;
-  readonly omitUndefinedSingleArg?: true;
-  readonly deduplicateEvent?: true;
+  readonly preloadPath: string; readonly topLevelKey: string; readonly channels: readonly string[]; readonly transport: IpcTransportKind; readonly domain: IpcFunctionalDomain;
+  readonly risk: IpcRiskLevel; readonly mainFrameOnly: true; readonly sandboxPolicy: IpcSandboxPolicy; readonly origin: IpcAuditOrigin;
+  readonly deprecatedAliasOf?: string; readonly omitUndefinedSingleArg?: true; readonly deduplicateEvent?: true;
   readonly customBinding?: 'commitSceneGraphStructure' | 'runAuditRescue' | 'gitListBranches' | 'getLocale' | 'platform' | 'pathForFile';
 }
-
 export interface IpcChannelPolicy {
-  readonly channel: string;
-  readonly domain: IpcFunctionalDomain;
-  readonly risk: IpcRiskLevel;
-  readonly mainFrameOnly: true;
-  readonly sandboxPolicy: IpcSandboxPolicy;
-  readonly transport: Exclude<IpcTransportKind, 'local'>;
-  readonly preloadPaths: readonly string[];
+  readonly channel: string; readonly domain: IpcFunctionalDomain; readonly risk: IpcRiskLevel; readonly mainFrameOnly: true;
+  readonly sandboxPolicy: IpcSandboxPolicy; readonly transport: Exclude<IpcTransportKind, 'local'>; readonly preloadPaths: readonly string[];
 }
 export const IPC_CHANNEL_REGISTRY: readonly IpcRegistryEntry[] = Object.freeze([
   Object.freeze({ preloadPath: 'chapter.resolveGoals', topLevelKey: 'chapter', channels: Object.freeze(['enhanced-generation:resolve-goals']), transport: 'invoke', domain: 'chapter-chain', risk: 'billing', mainFrameOnly: true as const, sandboxPolicy: 'deny-showcase-billing', origin: 'audited-wave-a1-93' }),
@@ -658,6 +643,12 @@ export const IPC_CHANNEL_REGISTRY: readonly IpcRegistryEntry[] = Object.freeze([
   Object.freeze({ preloadPath: 'chapter.switchChapterSwipe', topLevelKey: 'chapter', channels: Object.freeze(['chapter:switch-swipe']), transport: 'invoke', domain: 'chapter-chain', risk: 'write', mainFrameOnly: true as const, sandboxPolicy: 'deny-showcase-write', origin: 'audited-wave-w3b' }),
   Object.freeze({ preloadPath: 'agent.listGatewayClaims', topLevelKey: 'agent', channels: Object.freeze(['agent:list-gateway-claims']), transport: 'invoke', domain: 'agent', risk: 'read', mainFrameOnly: true as const, sandboxPolicy: 'allow', origin: 'audited-wave-w3b' }),
   Object.freeze({ preloadPath: 'agent.releaseGatewayClaim', topLevelKey: 'agent', channels: Object.freeze(['agent:release-gateway-claim']), transport: 'invoke', domain: 'agent', risk: 'write', mainFrameOnly: true as const, sandboxPolicy: 'deny-showcase-write', origin: 'audited-wave-w3b' }),
+  Object.freeze({ preloadPath: 'settings.cloudSyncRead', topLevelKey: 'settings', channels: Object.freeze(['cloud-sync:settings:read']), transport: 'invoke', domain: 'config-preferences', risk: 'read', mainFrameOnly: true as const, sandboxPolicy: 'allow-global-in-sandbox', origin: 'audited-wave-w3b' }),
+  Object.freeze({ preloadPath: 'settings.cloudSyncCommand', topLevelKey: 'settings', channels: Object.freeze(['cloud-sync:settings:command']), transport: 'invoke', domain: 'config-preferences', risk: 'privileged', mainFrameOnly: true as const, sandboxPolicy: 'allow-global-in-sandbox', origin: 'audited-wave-w3b' }),
+  Object.freeze({ preloadPath: 'settings.onCloudSyncEvent', topLevelKey: 'settings', channels: Object.freeze(['cloud-sync:event']), transport: 'event', domain: 'config-preferences', risk: 'read', mainFrameOnly: true as const, sandboxPolicy: 'allow', origin: 'audited-wave-w3b' }),
+  Object.freeze({ preloadPath: 'project.cloudSyncRead', topLevelKey: 'project', channels: Object.freeze(['cloud-sync:project:read']), transport: 'invoke', domain: 'project-lifecycle', risk: 'read', mainFrameOnly: true as const, sandboxPolicy: 'allow', origin: 'audited-wave-w3b' }),
+  Object.freeze({ preloadPath: 'project.cloudSyncCommand', topLevelKey: 'project', channels: Object.freeze(['cloud-sync:project:command']), transport: 'invoke', domain: 'project-lifecycle', risk: 'write', mainFrameOnly: true as const, sandboxPolicy: 'deny-showcase-write', origin: 'audited-wave-w3b' }),
+  Object.freeze({ preloadPath: 'project.cloudSyncResolveConflict', topLevelKey: 'project', channels: Object.freeze(['cloud-sync:project:resolve-conflict']), transport: 'invoke', domain: 'project-lifecycle', risk: 'write', mainFrameOnly: true as const, sandboxPolicy: 'deny-showcase-write', origin: 'audited-wave-w3b' }),
 ]);
 
 export const PRELOAD_MAX_TOP_LEVEL_KEYS = 25 as const;

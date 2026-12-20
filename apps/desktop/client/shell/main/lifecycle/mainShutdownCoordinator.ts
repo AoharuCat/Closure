@@ -48,6 +48,7 @@ export interface MainShutdownCoordinatorDeps {
   readonly graceBudgetMs?: number;
   readonly subStageBudgetMs?: number;
   readonly backupFlushBudgetMs?: number;
+  readonly cloudSyncFlushBudgetMs?: number;
   readonly forceKillBudgetMs?: number;
   readonly logFlushCapMs?: number;
   readonly minLogFlushBudgetMs?: number;
@@ -97,9 +98,11 @@ export interface MainShutdownCoordinatorDeps {
   /** Abort & boundedly drain active VisualPipelineService jobs before SQLite closes. */
   readonly disposeVisualPipeline?: () => Promise<void>;
 
-  // Phase 3: backup flush & AGY bridge grace
+  // Phase 3: backup flush, cloud sync flush & AGY bridge grace
   readonly hasBackupPendingWork: () => boolean;
   readonly flushBackupsWithBudget: (budgetMs: number) => Promise<void>;
+  readonly hasCloudSyncPendingWork?: () => boolean;
+  readonly flushCloudSyncWithBudget?: (budgetMs: number) => Promise<void>;
   readonly wasAgyBridgeUsed: () => boolean;
 
   // Phase 4: ordered store finalization
@@ -126,6 +129,7 @@ export interface MainShutdownCoordinator {
 
 const DEFAULT_GRACE_BUDGET_MS = 6_000;
 const DEFAULT_BACKUP_FLUSH_BUDGET_MS = 2_000;
+const DEFAULT_CLOUD_SYNC_FLUSH_BUDGET_MS = 8_000;
 export const DEFAULT_FORCE_KILL_BUDGET_MS = 800;
 const DEFAULT_LOG_FLUSH_CAP_MS = 1_000;
 export const DEFAULT_MIN_LOG_FLUSH_BUDGET_MS = 250;
@@ -163,6 +167,7 @@ export function createMainShutdownCoordinator(
   const subStageBudgetMs =
     deps.subStageBudgetMs ?? Math.min(3_000, Math.max(1_000, Math.floor(graceBudgetMs * 0.6)));
   const backupFlushBudgetMs = deps.backupFlushBudgetMs ?? DEFAULT_BACKUP_FLUSH_BUDGET_MS;
+  const cloudSyncFlushBudgetMs = deps.cloudSyncFlushBudgetMs ?? DEFAULT_CLOUD_SYNC_FLUSH_BUDGET_MS;
   const forceKillBudgetMs = deps.forceKillBudgetMs ?? DEFAULT_FORCE_KILL_BUDGET_MS;
   const logFlushCapMs = deps.logFlushCapMs ?? DEFAULT_LOG_FLUSH_CAP_MS;
   const minLogFlushBudgetMs = Math.max(
@@ -750,28 +755,42 @@ export function createMainShutdownCoordinator(
     const backupQuitFlush = deps.hasBackupPendingWork()
       ? deps.flushBackupsWithBudget(backupFlushBudgetMs)
       : undefined;
+    const cloudSyncQuitFlush =
+      deps.hasCloudSyncPendingWork?.() && deps.flushCloudSyncWithBudget
+        ? deps.flushCloudSyncWithBudget(cloudSyncFlushBudgetMs).catch((err) => {
+            deps.logger.warn({ err: errorMessage(err) }, 'cloud sync quit flush failed');
+          })
+        : undefined;
+    const combinedQuitFlush =
+      backupQuitFlush && cloudSyncQuitFlush
+        ? Promise.allSettled([backupQuitFlush, cloudSyncQuitFlush]).then(() => undefined)
+        : (backupQuitFlush ?? cloudSyncQuitFlush);
+    const effectiveFlushBudgetMs = Math.max(
+      backupQuitFlush ? backupFlushBudgetMs : 0,
+      cloudSyncQuitFlush ? cloudSyncFlushBudgetMs : 0,
+    );
     const backupQuitFlushStartedAt = now();
     const agyUsed = deps.wasAgyBridgeUsed();
 
     if (agyUsed && quitEvent !== undefined) {
       quitEvent.preventDefault();
-      // Wait for the AGY bridge grace window, then await any in-flight backupQuitFlush
+      // Wait for the AGY bridge grace window, then await any in-flight flush
       // under a strict bounded belt timer so a hung flush can never prevent app exit.
       activeTimer = setTimeout(
         () => {
           activeTimer = undefined;
           void (async () => {
-            if (backupQuitFlush !== undefined) {
+            if (combinedQuitFlush !== undefined) {
               let backupBeltTimer: ReturnType<typeof setTimeout> | number | undefined;
               const backupBeltTimeout = new Promise<'belt-elapsed'>((resolve) => {
                 backupBeltTimer = setTimeout(() => {
                   backupBeltTimer = undefined;
                   resolve('belt-elapsed');
-                }, backupFlushBudgetMs + 1_000);
+                }, effectiveFlushBudgetMs + 1_000);
               });
               activeTimer = backupBeltTimer;
               const outcome = await Promise.race([
-                backupQuitFlush.then(
+                combinedQuitFlush.then(
                   () => 'flushed' as const,
                   () => 'flushed' as const,
                 ),
@@ -798,13 +817,13 @@ export function createMainShutdownCoordinator(
       return;
     }
 
-    if (backupQuitFlush !== undefined && quitEvent !== undefined) {
+    if (combinedQuitFlush !== undefined && quitEvent !== undefined) {
       quitEvent.preventDefault();
       const finishQuit = () => {
         clearActiveTimer();
         if (storesFinalized) return;
         finalizeStoresOnce();
-        if (now() - backupQuitFlushStartedAt >= backupFlushBudgetMs) {
+        if (now() - backupQuitFlushStartedAt >= effectiveFlushBudgetMs) {
           deps.logger.info(
             'backup scheduler: quit flush budget elapsed — abandoning in-flight backup',
           );
@@ -813,19 +832,22 @@ export function createMainShutdownCoordinator(
         }
         exitAfterLogFlush(0);
       };
-      void backupQuitFlush.then(finishQuit, finishQuit);
+      void combinedQuitFlush.then(finishQuit, finishQuit);
 
       // Single bounded belt timer (intentionally not unref'd after preventDefault).
-      activeTimer = setTimeout(
-        () => {
-          activeTimer = undefined;
-          if (storesFinalized) return;
-          finalizeStoresOnce();
-          deps.logger.info('backup scheduler: quit flush belt elapsed — forcing app exit');
-          exitAfterLogFlush(0);
-        },
-        Math.min(backupFlushBudgetMs + 1_000, Math.max(backupFlushBudgetMs, remainingQuitBudget())),
-      );
+      const beltMs = cloudSyncQuitFlush
+        ? effectiveFlushBudgetMs + 1_000
+        : Math.min(
+            backupFlushBudgetMs + 1_000,
+            Math.max(backupFlushBudgetMs, remainingQuitBudget()),
+          );
+      activeTimer = setTimeout(() => {
+        activeTimer = undefined;
+        if (storesFinalized) return;
+        finalizeStoresOnce();
+        deps.logger.info('backup scheduler: quit flush belt elapsed — forcing app exit');
+        exitAfterLogFlush(0);
+      }, beltMs);
       return;
     }
 
@@ -848,132 +870,11 @@ export function createMainShutdownCoordinator(
   };
 }
 
-export interface CloseGuardWebContentsLike {
-  readonly mainFrame?: unknown;
-  isDestroyed(): boolean;
-  isCrashed?: () => boolean;
-  send(channel: string, ...args: unknown[]): void;
-  on(event: 'render-process-gone', listener: (...args: unknown[]) => void): void;
-}
-
-export interface CloseGuardWindowLike {
-  readonly webContents: CloseGuardWebContentsLike;
-  isDestroyed(): boolean;
-  close(): void;
-  on(event: 'close', listener: (e: { preventDefault(): void }) => void): void;
-  on(event: 'closed', listener: () => void): void;
-}
-
-export type CloseGuardIpcChannel =
-  | 'app:close-confirmed'
-  | 'app:close-guard-ack'
-  | 'app:close-cancelled';
-
-export interface CloseGuardIpcLike {
-  on(
-    channel: CloseGuardIpcChannel,
-    listener: (event: { sender: unknown; senderFrame?: unknown }) => void,
-  ): void;
-  removeListener(
-    channel: CloseGuardIpcChannel,
-    listener: (event: { sender: unknown; senderFrame?: unknown }) => void,
-  ): void;
-}
-
-export const DEFAULT_WINDOW_CLOSE_CONFIRM_TIMEOUT_MS = 4_000;
-
-/**
- * Guard main-window close with unsaved-work renderer confirmation while separating
- * crashed/unresponsive renderers from live confirmation / user-cancelled close flows.
- */
-export function attachWindowCloseGuard(
-  win: CloseGuardWindowLike,
-  ipc: CloseGuardIpcLike,
-  options?: {
-    timeoutMs?: number;
-    onClosed?: () => void;
-    onTimeout?: () => void;
-    onCloseCancelled?: () => void;
-  },
-): void {
-  const timeoutMs = options?.timeoutMs ?? DEFAULT_WINDOW_CLOSE_CONFIRM_TIMEOUT_MS;
-  let forceClose = false;
-  let awaitingConfirm = false;
-  let confirmTimer: ReturnType<typeof setTimeout> | null = null;
-
-  const clearConfirmTimer = () => {
-    if (confirmTimer !== null) {
-      clearTimeout(confirmTimer);
-      confirmTimer = null;
-    }
-  };
-  const triggerForceClose = () => {
-    clearConfirmTimer();
-    awaitingConfirm = false;
-    forceClose = true;
-    if (!win.isDestroyed()) win.close();
-  };
-  const isMainFrameEvent = (event: { sender: unknown; senderFrame?: unknown }): boolean => {
-    const wc = win.webContents;
-    const frame = event.senderFrame as { isDestroyed?: () => boolean } | null | undefined;
-    return (
-      event.sender === wc &&
-      !wc.isDestroyed() &&
-      Boolean(frame) &&
-      frame === wc.mainFrame &&
-      !(typeof frame?.isDestroyed === 'function' && frame.isDestroyed())
-    );
-  };
-
-  win.webContents.on('render-process-gone', () => {
-    forceClose = true;
-    if (awaitingConfirm) triggerForceClose();
-  });
-
-  win.on('close', (e) => {
-    const wc = win.webContents;
-    if (forceClose || wc.isDestroyed() || (typeof wc.isCrashed === 'function' && wc.isCrashed())) {
-      clearConfirmTimer();
-      awaitingConfirm = false;
-      return;
-    }
-    e.preventDefault();
-    if (awaitingConfirm) return;
-    awaitingConfirm = true;
-    confirmTimer = setTimeout(() => {
-      confirmTimer = null;
-      options?.onTimeout?.();
-      triggerForceClose();
-    }, timeoutMs);
-    try {
-      wc.send('app:before-close');
-    } catch {
-      triggerForceClose();
-    }
-  });
-
-  const onCloseGuardAck = (event: { sender: unknown; senderFrame?: unknown }) => {
-    if (isMainFrameEvent(event)) clearConfirmTimer();
-  };
-  const onCloseCancelled = (event: { sender: unknown; senderFrame?: unknown }) => {
-    if (!isMainFrameEvent(event)) return;
-    clearConfirmTimer();
-    awaitingConfirm = false;
-    options?.onCloseCancelled?.();
-  };
-  const onCloseConfirmed = (event: { sender: unknown; senderFrame?: unknown }) => {
-    if (isMainFrameEvent(event)) triggerForceClose();
-  };
-
-  ipc.on('app:close-guard-ack', onCloseGuardAck);
-  ipc.on('app:close-cancelled', onCloseCancelled);
-  ipc.on('app:close-confirmed', onCloseConfirmed);
-  win.on('closed', () => {
-    clearConfirmTimer();
-    awaitingConfirm = false;
-    ipc.removeListener('app:close-guard-ack', onCloseGuardAck);
-    ipc.removeListener('app:close-cancelled', onCloseCancelled);
-    ipc.removeListener('app:close-confirmed', onCloseConfirmed);
-    options?.onClosed?.();
-  });
-}
+export {
+  attachWindowCloseGuard,
+  DEFAULT_WINDOW_CLOSE_CONFIRM_TIMEOUT_MS,
+  type CloseGuardIpcChannel,
+  type CloseGuardIpcLike,
+  type CloseGuardWebContentsLike,
+  type CloseGuardWindowLike,
+} from './windowCloseGuard';

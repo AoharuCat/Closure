@@ -40,50 +40,12 @@ import {
 import { closeDeepInquiryStoreForProject } from '../runtime/deepInquiry/sqliteStore';
 import { closeDialogueHostsForProject } from '../runtime/piDurable/dialogueHostRegistry';
 import { pendingClosurePiStorageOpen } from '../runtime/piDurable/storage';
+import { COPY_EXCLUDED_PATHS } from './projectCopyExclusions';
+
+export { COPY_EXCLUDED_PATHS };
 
 const INVALID_PROJECT_NAME = /[<>:"/\\|?*]/;
 const WINDOWS_DEVICE_NAME = /^(con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\..*)?$/i;
-export const COPY_EXCLUDED_PATHS: readonly string[] = [
-  '.git',
-  '.orison/sessions',
-  '.orison/artifacts',
-  '.orison/history',
-  '.orison/runtime',
-  '.orison/native',
-  '.orison/inquiry',
-  '.orison/trash',
-  '.orison/quarantine',
-  '.orison/lint',
-  '.orison/snapshots',
-  '.orison/browser-research',
-  '.orison/research-media',
-  '.orison/project.sqlite',
-  '.orison/project.sqlite-wal',
-  '.orison/project.sqlite-shm',
-  '.orison/run-budget-plans.json',
-  '.closure/sessions',
-  '.closure/artifacts',
-  '.closure/history',
-  '.closure/runtime',
-  '.closure/native',
-  '.closure/inquiry',
-  '.closure/trash',
-  '.closure/quarantine',
-  '.closure/lint',
-  '.closure/chapter-swipes',
-  '.closure/snapshots',
-  '.closure/browser-research',
-  '.closure/research-media',
-  '.closure/project.sqlite',
-  '.closure/project.sqlite-wal',
-  '.closure/project.sqlite-shm',
-  '.closure/hindsight.sqlite',
-  '.closure/hindsight.sqlite-wal',
-  '.closure/hindsight.sqlite-shm',
-  '.closure/run-budget-plans.json',
-  '.closure/tavern-binding.json',
-  '.closure-identity-migration.json',
-];
 
 type TrashItem = (projectPath: string) => Promise<void>;
 

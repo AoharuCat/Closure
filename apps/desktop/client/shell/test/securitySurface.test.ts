@@ -598,6 +598,7 @@ describe('preload security surface', () => {
     const HARDENED_GUARDED_IPC_FILES = new Set<string>([
       'ipc/agentIpc.ts',
       'ipc/closureChainIpc.ts',
+      'ipc/cloudSyncIpc.ts',
       'ipc/closureIndexIpc.ts',
       'ipc/cocreationKernelIpc.ts',
       'ipc/configIpc.ts',

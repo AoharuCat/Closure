@@ -48,20 +48,14 @@ import {
   VISUAL_STUDIO_IPC_CHANNELS,
   CRAFT_KB_IPC_CHANNELS,
   PRESET_HUB_IPC_CHANNELS,
+  CLOUD_SYNC_CHANNELS,
 } from './contracts/channels';
 import type {
-  CoverageMapAuditReport,
-  DeepInquiryControlResult,
   DeepInquiryDecisionInput,
   DeepInquiryDecisionResult,
-  DeepInquiryDetailResult,
   DeepReadingSessionSummary,
   ExpertProfileLayer1,
-  InquiryConsultationView,
   InquiryGenrePreset,
-  LivingGapTreeSnapshot,
-  PlanChangeOp,
-  RuntimeLimitsPatch,
 } from './contracts/deepInquiry';
 import type {
   ReadingDagCompareInput,
@@ -112,6 +106,8 @@ export {
   VISUAL_STUDIO_EVENT_CHANNELS,
   CRAFT_KB_IPC_CHANNELS,
   PRESET_HUB_IPC_CHANNELS,
+  CLOUD_SYNC_CHANNELS,
+  CLOUD_SYNC_EVENT_CHANNEL,
 } from './contracts/channels';
 import type {
   EmbeddingRequest,
@@ -790,6 +786,7 @@ export const desktopIpcSchema = z.object({
     //    contracts/channels.ts，Preload 沙箱零 Zod）──
     ...Object.values(CRAFT_KB_IPC_CHANNELS),
     ...Object.values(PRESET_HUB_IPC_CHANNELS),
+    ...Object.values(CLOUD_SYNC_CHANNELS),
     'log:open-dir',
     'log:write',
     'app:get-version',
@@ -3265,57 +3262,7 @@ export interface DeleteDeepReadingSessionResult {
 
 // ── Wave 18D: Deep Inquiry Panorama, Reading DAG, Expert Profiles & /learn Skill Crystallization DTOs ──
 
-export interface DeepInquiryGetLivingGapTreeInput {
-  projectPath: string;
-  runId: string;
-  includeCoverageAudit?: boolean;
-}
-
-export interface DeepInquiryGetLivingGapTreeResult {
-  ok: boolean;
-  error?: string;
-  livingGapTree?: LivingGapTreeSnapshot;
-  coverageAudit?: CoverageMapAuditReport;
-}
-
-export interface DeepInquiryUpdateLimitsInput {
-  projectPath: string;
-  runId: string;
-  limitsPatch: RuntimeLimitsPatch;
-  userInstructions?: string[];
-}
-
-export type DeepInquiryUpdateLimitsResult = DeepInquiryControlResult;
-
-export type DeepInquiryPlanChangeOp =
-  | PlanChangeOp
-  | {
-      op: 'consult';
-      cardId: string;
-      question: string;
-      promote?: boolean;
-    }
-  | {
-      op: 'promote';
-      consultationId: string;
-    };
-
-export interface DeepInquiryPlanChangeInput {
-  projectPath: string;
-  runId: string;
-  op: DeepInquiryPlanChangeOp;
-}
-
-export interface DeepInquiryPlanChangeResult {
-  ok: boolean;
-  error?: string;
-  affectedCardId?: string;
-  affectedNodeId?: string;
-  prunedNodeIds?: string[];
-  consultation?: InquiryConsultationView;
-  detail?: DeepInquiryDetailResult;
-  livingGapTree?: LivingGapTreeSnapshot;
-}
+export type * from './ipc/deepInquiryIpcTypes';
 
 export type DeepInquiryBranchRulingAction =
   | 'approve'

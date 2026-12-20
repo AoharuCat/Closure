@@ -356,6 +356,43 @@
 
 ---
 
+## 5.6 云同步与云备份存储、分片编解码、12 步 Pull 落地与关停预算契约（2026-12-20）
+
+1. **便携同步树（`PortableSyncTree`）、`sync_id` 与 5 位 `project_id` 解耦及后端边界**：
+   - `apps/desktop/client/shell/main/cloudSync/types.ts` 定义统一 `CloudStorageBackend` 接口与键空间前缀 `objects/`、`projects/`、`snapshots/`、`global/`。当前仅上线 S3 兼容后端（`s3Backend.ts` + `s3SigV4Signer.ts`，支持 Path/VHost、5 MiB Multipart 失败 Abort 与 CAS 条件写）；Git/GitHub 等其他后端仅为 `CloudStorageBackend` 预留后续扩展接口，尚未在本波次实现。
+   - `portableSyncTree.ts` 严格将远端逻辑标识 `sync_id` 与本机注册表 5 位 `meta.project_id` 解耦：导出/上传时剥离本机 `meta.project_id`，拉取/克隆（`cloneRemoteProjectFromBackend`）落地时回写本机 5 位 `project_id`（新克隆分配独立本地 ID，零串库）。
+   - `portablePathRules.ts` 在扫描与落地前统一规范化 POSIX 相对路径并阻断穿越、符号链接、非法 Windows 控制字符与大小写碰撞。
+2. **`40 MiB` 无损分片编解码与侧车合并**：
+   - `chunkedBlobCodec.ts` 以 `DEFAULT_BLOB_CHUNK_SIZE_BYTES = 40 * 1024 * 1024`（`41_943_040` B，硬限 `MAX_BLOB_CHUNK_COUNT = 256`、`MAX_BLOB_TOTAL_SIZE_BYTES = 2 GiB`）执行大文件无损分片、单块 SHA-256 校验与清单合法性断言重组。
+   - `hindsightJsonlCodec.ts` 导出/合并/导入 `.closure/sync-hindsight.jsonl` 与全局 `global/author-hindsight.jsonl`，保留 `rating_scope` 与撤回指纹并在导入后调用 `markMentalModelsDirty`（全局库与全龄项目硬过滤 `adult_only` 及 `detectConservativeRatingScope` 命中项）；`swipesSyncCodec.ts` 负责单章 Draft Swipes 无损合并落盘；`cloudSyncKeyGuard.ts` 统一校验远端键/桶名/全局拉取白名单与克隆目录名（防 Windows 保留设备名）。
+3. **`.closure/sync-visual-manifest.json` 事务回填与防降级**：
+   - 视觉注册表元数据以 `CLOUD_SYNC_VISUAL_MANIFEST_REL_PATH = '.closure/sync-visual-manifest.json'` 随同步树传输。
+   - `cloudSyncPullApplier.ts:backfillVisualManifestToRegistry` 在单 SQLite 事务内回填 `closure_visual_assets`、`closure_visual_derivations` 与 `closure_visual_asset_uses`，写前双查 `(project_id, asset_id)` 与 `(project_id, lower(sha256))` 的既有 `rating_scope = 'adult_only'` 行，严禁将既有 R18 资产降级为 `'general'` 并保留既有 `blur_override` 与 `deleted_at`。
+4. **12 步安全 Pull 落地序（`cloudSyncPullApplier.ts:applyCloudSyncPull`）**：
+   1. 封锁备份调度器并排空 + 封锁 Atlas 写入门禁（`createSyncGateOwner`）；
+   2. 获取项目级 `withProjectLock` 写锁；
+   3. 采集当前章节哈希快照；
+   4. 停止目标项目文件监听（`unwatchProjectForPath`）；
+   5. 调用 `cancelAndDrainProject` 排空 `DerivedIndexBus`，并执行 `drainAndCloseDeepInquiry` 排空并关闭 DeepInquiry 运行/共读会话与句柄；
+   6. 关闭项目受管 SQLite（`closeProjectSqliteDatabase`）；
+   7. 创建拉取前 Git 保护提交；
+   8. 校验路径安全、原子写入合并文件、回写本机 5 位 `meta.project_id`、按项目 `EffectiveRatingTrack` 导入 Hindsight JSONL 与 Draft Swipes；
+   9. 事务回填 `.closure/sync-visual-manifest.json` 至视觉注册表；
+   10. 清理内存缓存并对账 Atlas 与派生索引；
+   11. 写入 `.closure/sync-state.json`（`CLOUD_SYNC_STATE_REL_PATH`）；
+   12. `finally` 释放写锁 → 解除 Atlas/备份门禁（`atlasGate.release` + `backupHold.release`）→ 恢复 watcher（`restartWatchers`）→ 通知 UI 刷新（且 Pull 期间经 `engine.isProjectPullApplying` 抑制 `watch`/`unwatch`/`projectSaved`/`file:changed` 回环喂入 `scheduler`）。
+   - 冲突与快照基线不变量：`cloudSyncConflictFinalizer.ts` 在最后一条冲突解决后拉取 `stored.remoteHeadId` 对应清单、仅应用非冲突文件差异并将 `sync-state.json` 推进至该 `remoteHeadId`/`baseTree`/`remoteEtag`（避免 `keep-local`/`save-copy` 后无限重冲突）；`restoreProjectSnapshot` 保持 `baseTree` 与 `lastSyncedHeadId` 对齐，使恢复快照作为合法本地变更向前推送且不被对端静默回滚。
+5. **本机状态排除、`DEFAULT_PROJECT_GITIGNORE` 与全局便携子集**：
+   - `apps/desktop/client/shell/main/ipc/projectCopyExclusions.ts`（由 `projectLifecycle.ts` 重导出）的 `COPY_EXCLUDED_PATHS` 排除 `.closure/sync-state.json` 与 `.closure/workspace.sqlite{,-wal,-shm}`，防副本串用同步状态或热写 SQLite 锁文件；
+   - `apps/desktop/client/shell/main/fs/localHistory.ts` 的 `DEFAULT_PROJECT_GITIGNORE` 显式列出 `.closure/sync-state.json`（连同 `.closure/`）；
+   - `cloudSyncGlobalService.ts` 同步 `preferences.yaml` 时强制排除 6 个本机键（`LOCAL_ONLY_PREFERENCE_KEYS`：`wallpaperUrl`、`readingFontFamily`、`closeBehavior`、`showTrayIcon`、`interfaceScale`、`updateManifestUrl`），模型配置仅输出零密钥脱敏骨架；
+   - `cloudSyncSnapshotService.ts` 管理 `snapshots/<syncId>/<iso-ts>-<shortId>.json` 不可变快照与默认 `30` 份自动清理。
+6. **`MainShutdownCoordinator` Phase 3 `8s` 刷盘预算与零 `setInterval` 调度**：
+   - `mainShutdownCoordinator.ts`（已将 `attachWindowCloseGuard` 抽离至 `./windowCloseGuard.ts`）在 Phase 3 支持 `hasCloudSyncPendingWork` / `flushCloudSyncWithBudget` 与默认 `DEFAULT_CLOUD_SYNC_FLUSH_BUDGET_MS = 8_000`，与 `backupQuitFlush` 并行 `Promise.allSettled`；`main/index.ts` 将 `cloudSyncWiring.dispose()` 延至 `app.on('quit')` 调用，防止 Phase 1 提前销毁阻断 Phase 3 刷盘。
+   - `cloudSyncScheduler.ts` 全部定时器统一经 `AsyncLocalStorage.snapshot()` 脱钩链式 `setTimeout` + `.unref?.()`（零裸 `setInterval`），实现开书核验、防抖、`isProjectBusy` 退避与退出前 best-effort 刷盘。
+
+---
+
 ## 6. 提交前必跑轻量自检命令
 
 ```bash

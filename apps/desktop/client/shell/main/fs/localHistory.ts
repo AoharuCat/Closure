@@ -69,6 +69,7 @@ export const DEFAULT_PROJECT_GITIGNORE = [
   '# Closure local history, index & derived caches',
   '.orison/',
   '.closure/',
+  '.closure/sync-state.json',
   '.closure/tavern-binding.json',
   'materials/.derived/',
   '*.tmp',

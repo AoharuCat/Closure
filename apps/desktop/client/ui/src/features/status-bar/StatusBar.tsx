@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { useAppStore } from '../../shared/store/appStore';
 import { useI18n } from '../../shared/i18n/useI18n';
@@ -19,6 +19,10 @@ import type { ProjectHydrationProgressEvent } from '../../shared/store/chapterDi
 import { sameProjectPath } from '../../shared/store/projectRunBusy';
 import { flushAllBeforeSaveOrCommit } from '../../shared/hooks/useCloseGuard';
 import { subscribeDocumentVisibility } from '../../shared/hooks/createProjectResource';
+
+const CloudSyncStatusBadge = lazy(() =>
+  import('../cloud-sync/CloudSyncStatusBadge').then((m) => ({ default: m.CloudSyncStatusBadge })),
+);
 
 // 命令面板入口提示（2026-10-01 用户反馈：快捷键不可发现）——状态栏右端常驻一枚按键提示，点它也能打开。
 const PALETTE_SHORTCUT_SPEC = { mod: true, shift: true, key: 'P' } as const;
@@ -349,6 +353,9 @@ export function StatusBar() {
           />
         )}
         {renderSaveStatus()}
+        <Suspense fallback={null}>
+          <CloudSyncStatusBadge />
+        </Suspense>
         {enhancedStatus && (
           <Button
             appearance="subtle"

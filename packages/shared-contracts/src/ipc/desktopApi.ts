@@ -245,21 +245,6 @@ import type {
   TaskPresetSummary,
   TaskRecord,
   TaskUpsertInput,
-  TavernCompatPushEvent,
-  TavernCompileMatrixRequest,
-  TavernCompileMatrixResult,
-  TavernMutateAssetRequest,
-  TavernMutateAssetResult,
-  TavernQueryRequest,
-  TavernQueryResult,
-  TavernResolveAllowlistRequest,
-  TavernResolveAllowlistResult,
-  TavernSandboxPanelRequest,
-  TavernSandboxPanelResult,
-  TavernSaveBindingRequest,
-  TavernSaveBindingResult,
-  TavernTriggerButtonRequest,
-  TavernTriggerButtonResult,
   TextGenerationResponse,
   TrashManifest,
   UpdateCheckResult,
@@ -397,6 +382,8 @@ import type {
 import type { BranchDryRunMergeReport, BranchMergeSelection } from '../contracts/deepInquiryBranch';
 export type * from './cocreationKernelTypes';
 import type {
+  CloudSyncProjectDesktopApi,
+  CloudSyncSettingsDesktopApi,
   ElectronCreditNoticeResponse,
   ExternalMcpConfigSource,
   ExternalOpenPayload,
@@ -410,6 +397,7 @@ import type {
   RunEpisodeBatchReviewOutcome,
   SaveWritingRulesOutcome,
   SystemFontEntry,
+  TavernSettingsDesktopApi,
   VisualStudioDesktopApi,
 } from './desktopApiSharedTypes';
 export type * from './desktopApiSharedTypes';
@@ -430,7 +418,7 @@ export interface KeyEncryptionDiagnostics {
 }
 /** Single-source Desktop Preload API surface (25 domain namespaces, strictly <= 25 top-level keys). */
 export interface ClosureDesktopApi {
-  project: {
+  project: CloudSyncProjectDesktopApi & {
     pickProjectDirectory(): Promise<string | null>;
     pickProjectParent(): Promise<string | null>;
     createProjectDirectory(parentDir: string, name: string): Promise<string>;
@@ -1322,40 +1310,35 @@ export interface ClosureDesktopApi {
     }): Promise<LintApplyFixResult>;
     lintModelProbe(): Promise<LintModelProbeResult>;
   };
-  settings: PresetHubDesktopApi & {
-    loadModelConfig(): Promise<ModelConfig>;
-    selectGoogleCredential(
-      selection: GoogleCredentialSelection,
-    ): Promise<GoogleCredentialView | null>;
-    saveModelConfig(config: ModelConfig): Promise<void>;
-    listTaskPresets(): Promise<TaskPresetSummary[]>;
-    saveTaskPreset(input: { name: string; local?: boolean }): Promise<TaskPresetMutationResult>;
-    applyTaskPreset(input: { name: string }): Promise<TaskPresetMutationResult>;
-    deleteTaskPreset(input: { name: string }): Promise<TaskPresetMutationResult>;
-    setTaskPresetLocal(input: { name: string; local: boolean }): Promise<TaskPresetMutationResult>;
-    isKeyEncryptionAvailable(): Promise<boolean>;
-    getKeyEncryptionDiagnostics(): Promise<KeyEncryptionDiagnostics>;
-    loadResearchConfig(): Promise<ResearchConfigView>;
-    saveResearchConfig(config: ResearchConfigSave): Promise<void>;
-    loadUserPreferences(): Promise<UserPreferencesConfig>;
-    saveUserPreferences(config: UserPreferencesConfig): Promise<void>;
-    listImportedFonts(): Promise<ImportedFont[]>;
-    listSystemFonts?(): Promise<SystemFontEntry[]>;
-    importFonts(): Promise<ImportedFont[]>;
-    importWallpaper(): Promise<{ url: string } | null>;
-    clearWallpaper(): Promise<void>;
-    readElectronCreditNotice(id: string): Promise<ElectronCreditNoticeResponse>;
-    tavernQuery(input: TavernQueryRequest): Promise<TavernQueryResult>;
-    tavernMutateAsset(input: TavernMutateAssetRequest): Promise<TavernMutateAssetResult>;
-    tavernSaveProjectBinding(input: TavernSaveBindingRequest): Promise<TavernSaveBindingResult>;
-    tavernCompileMatrix(input: TavernCompileMatrixRequest): Promise<TavernCompileMatrixResult>;
-    tavernSandboxPanel(input: TavernSandboxPanelRequest): Promise<TavernSandboxPanelResult>;
-    tavernTriggerButton(input: TavernTriggerButtonRequest): Promise<TavernTriggerButtonResult>;
-    tavernResolveAllowlist(
-      input: TavernResolveAllowlistRequest,
-    ): Promise<TavernResolveAllowlistResult>;
-    onTavernEvent(callback: (event: TavernCompatPushEvent) => void): () => void;
-  };
+  settings: PresetHubDesktopApi &
+    CloudSyncSettingsDesktopApi &
+    TavernSettingsDesktopApi & {
+      loadModelConfig(): Promise<ModelConfig>;
+      selectGoogleCredential(
+        selection: GoogleCredentialSelection,
+      ): Promise<GoogleCredentialView | null>;
+      saveModelConfig(config: ModelConfig): Promise<void>;
+      listTaskPresets(): Promise<TaskPresetSummary[]>;
+      saveTaskPreset(input: { name: string; local?: boolean }): Promise<TaskPresetMutationResult>;
+      applyTaskPreset(input: { name: string }): Promise<TaskPresetMutationResult>;
+      deleteTaskPreset(input: { name: string }): Promise<TaskPresetMutationResult>;
+      setTaskPresetLocal(input: {
+        name: string;
+        local: boolean;
+      }): Promise<TaskPresetMutationResult>;
+      isKeyEncryptionAvailable(): Promise<boolean>;
+      getKeyEncryptionDiagnostics(): Promise<KeyEncryptionDiagnostics>;
+      loadResearchConfig(): Promise<ResearchConfigView>;
+      saveResearchConfig(config: ResearchConfigSave): Promise<void>;
+      loadUserPreferences(): Promise<UserPreferencesConfig>;
+      saveUserPreferences(config: UserPreferencesConfig): Promise<void>;
+      listImportedFonts(): Promise<ImportedFont[]>;
+      listSystemFonts?(): Promise<SystemFontEntry[]>;
+      importFonts(): Promise<ImportedFont[]>;
+      importWallpaper(): Promise<{ url: string } | null>;
+      clearWallpaper(): Promise<void>;
+      readElectronCreditNotice(id: string): Promise<ElectronCreditNoticeResponse>;
+    };
   observability: ObservabilityDesktopApi & {
     openLogsDir(): Promise<string>;
     writeLog(payload: {

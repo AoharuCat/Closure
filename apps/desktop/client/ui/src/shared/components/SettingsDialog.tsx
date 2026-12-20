@@ -1,13 +1,4 @@
-import {
-  lazy,
-  Suspense,
-  useCallback,
-  useEffect,
-  useId,
-  useLayoutEffect,
-  useRef,
-  useState,
-} from 'react';
+import { Suspense, useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import '../styles/layout/settings.css';
 import '../../features/usage/usage.css';
 import '../../features/model-settings/agy-bridge.css';
@@ -40,62 +31,23 @@ import {
   type SettingsPageId,
 } from './settings/settingsNavConfig';
 
-const GeneralSettingsPage = lazy(() =>
-  import('./settings/GeneralSettingsPage').then((m) => ({ default: m.GeneralSettingsPage })),
-);
-const AppearanceSettingsPage = lazy(() =>
-  import('./settings/AppearanceSettingsPage').then((m) => ({ default: m.AppearanceSettingsPage })),
-);
-const WritingSettingsPage = lazy(() =>
-  import('./settings/WritingSettingsPage').then((m) => ({ default: m.WritingSettingsPage })),
-);
-const AgentSettingsPage = lazy(() =>
-  import('./settings/AgentSettingsPage').then((m) => ({ default: m.AgentSettingsPage })),
-);
-const PersonaSettingsPage = lazy(() =>
-  import('./settings/PersonaSettingsPage').then((m) => ({ default: m.PersonaSettingsPage })),
-);
-const AboutSettingsPage = lazy(() =>
-  import('./settings/AboutSettingsPage').then((m) => ({ default: m.AboutSettingsPage })),
-);
-const StudioServiceSettingsPage = lazy(() =>
-  import('./settings/StudioServiceSettingsPage').then((m) => ({
-    default: m.StudioServiceSettingsPage,
-  })),
-);
-const StudioPreferencesSettingsPage = lazy(() =>
-  import('./settings/StudioPreferencesSettingsPage').then((m) => ({
-    default: m.StudioPreferencesSettingsPage,
-  })),
-);
-const StudioDictionarySettingsPage = lazy(() =>
-  import('./settings/StudioDictionarySettingsPage').then((m) => ({
-    default: m.StudioDictionarySettingsPage,
-  })),
-);
-const ModelSettingsPage = lazy(() =>
-  import('../../features/model-settings/ModelSettingsPage').then((m) => ({
-    default: m.ModelSettingsPage,
-  })),
-);
-const KbIndexSettingsPage = lazy(() =>
-  import('../../features/kb-index/KbIndexSettingsPage').then((m) => ({
-    default: m.KbIndexSettingsPage,
-  })),
-);
-const ResearchSettingsPage = lazy(() =>
-  import('../../features/research-settings/ResearchSettingsPage').then((m) => ({
-    default: m.ResearchSettingsPage,
-  })),
-);
-const UsageSettingsPage = lazy(() =>
-  import('../../features/usage/UsageSettingsPage').then((m) => ({ default: m.UsageSettingsPage })),
-);
-const PrivacySettingsPage = lazy(() =>
-  import('../../features/observability/PrivacySettingsPage').then((m) => ({
-    default: m.PrivacySettingsPage,
-  })),
-);
+import {
+  AboutSettingsPage,
+  AgentSettingsPage,
+  AppearanceSettingsPage,
+  CloudSyncSettingsPage,
+  GeneralSettingsPage,
+  KbIndexSettingsPage,
+  ModelSettingsPage,
+  PersonaSettingsPage,
+  PrivacySettingsPage,
+  ResearchSettingsPage,
+  StudioDictionarySettingsPage,
+  StudioPreferencesSettingsPage,
+  StudioServiceSettingsPage,
+  UsageSettingsPage,
+  WritingSettingsPage,
+} from './settings/settingsLazyPages';
 
 function SettingsPageSkeleton() {
   return (
@@ -496,6 +448,8 @@ function SettingsDialogContent({ onClose, open }: Props) {
         return <StudioDictionarySettingsPage t={t} />;
       case 'privacy':
         return <PrivacySettingsPage t={t} />;
+      case 'cloud-sync':
+        return <CloudSyncSettingsPage t={t} />;
       case 'about':
         return (
           <AboutSettingsPage

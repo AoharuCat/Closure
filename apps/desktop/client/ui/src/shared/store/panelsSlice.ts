@@ -18,7 +18,6 @@ import {
 } from '../constants';
 
 export type SplitDirection = 'none' | 'horizontal' | 'vertical' | 'outline';
-
 export type MainView = 'page' | 'files';
 
 /** Transient target for opening a section of the settings dialog. */
@@ -33,6 +32,7 @@ export type SettingsSection =
   | 'research'
   | 'usage'
   | 'privacy'
+  | 'cloud-sync'
   | 'about'
   | 'studio-service'
   | 'studio-preferences'

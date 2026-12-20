@@ -295,3 +295,15 @@ export const FOCUSED_REPAIR_CHANNELS = Object.freeze({
   commit: 'closure:focused-repair-commit',
   undo: 'closure:focused-repair-undo',
 } as const);
+
+/** Cloud sync & backup invoke channels (Zod-free leaf constants; preload-sandbox safe). */
+export const CLOUD_SYNC_CHANNELS = Object.freeze({
+  settingsRead: 'cloud-sync:settings:read',
+  settingsCommand: 'cloud-sync:settings:command',
+  projectRead: 'cloud-sync:project:read',
+  projectCommand: 'cloud-sync:project:command',
+  projectResolveConflict: 'cloud-sync:project:resolve-conflict',
+});
+
+/** Cloud sync push event channel (excluded from invoke enum). */
+export const CLOUD_SYNC_EVENT_CHANNEL = 'cloud-sync:event' as const;

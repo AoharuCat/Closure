@@ -3,8 +3,34 @@ import type {
   AuditRescueRequest,
   AuditRescueResult,
   BookDistributionProfile,
+  CloudSyncPushEvent,
+  CloudSyncSettingsCommand,
+  CloudSyncSettingsCommandResult,
+  CloudSyncSettingsReadRequest,
+  CloudSyncSettingsReadResult,
   EpisodeBatchFindingSeverity,
   EpisodeBatchReviewReport,
+  ProjectCloudSyncCommand,
+  ProjectCloudSyncCommandResult,
+  ProjectCloudSyncReadRequest,
+  ProjectCloudSyncReadResult,
+  ProjectCloudSyncResolveConflictRequest,
+  ProjectCloudSyncResolveConflictResult,
+  TavernCompatPushEvent,
+  TavernCompileMatrixRequest,
+  TavernCompileMatrixResult,
+  TavernMutateAssetRequest,
+  TavernMutateAssetResult,
+  TavernQueryRequest,
+  TavernQueryResult,
+  TavernResolveAllowlistRequest,
+  TavernResolveAllowlistResult,
+  TavernSandboxPanelRequest,
+  TavernSandboxPanelResult,
+  TavernSaveBindingRequest,
+  TavernSaveBindingResult,
+  TavernTriggerButtonRequest,
+  TavernTriggerButtonResult,
   WritingRulesConfig,
 } from '../index';
 
@@ -238,3 +264,30 @@ export type PowerMonitorEventType =
   | 'on-battery'
   | 'shutdown'
   | 'thermal-state-change';
+
+export interface CloudSyncSettingsDesktopApi {
+  cloudSyncRead(input: CloudSyncSettingsReadRequest): Promise<CloudSyncSettingsReadResult>;
+  cloudSyncCommand(input: CloudSyncSettingsCommand): Promise<CloudSyncSettingsCommandResult>;
+  onCloudSyncEvent(callback: (event: CloudSyncPushEvent) => void): () => void;
+}
+
+export interface CloudSyncProjectDesktopApi {
+  cloudSyncRead(input: ProjectCloudSyncReadRequest): Promise<ProjectCloudSyncReadResult>;
+  cloudSyncCommand(input: ProjectCloudSyncCommand): Promise<ProjectCloudSyncCommandResult>;
+  cloudSyncResolveConflict(
+    input: ProjectCloudSyncResolveConflictRequest,
+  ): Promise<ProjectCloudSyncResolveConflictResult>;
+}
+
+export interface TavernSettingsDesktopApi {
+  tavernQuery(input: TavernQueryRequest): Promise<TavernQueryResult>;
+  tavernMutateAsset(input: TavernMutateAssetRequest): Promise<TavernMutateAssetResult>;
+  tavernSaveProjectBinding(input: TavernSaveBindingRequest): Promise<TavernSaveBindingResult>;
+  tavernCompileMatrix(input: TavernCompileMatrixRequest): Promise<TavernCompileMatrixResult>;
+  tavernSandboxPanel(input: TavernSandboxPanelRequest): Promise<TavernSandboxPanelResult>;
+  tavernTriggerButton(input: TavernTriggerButtonRequest): Promise<TavernTriggerButtonResult>;
+  tavernResolveAllowlist(
+    input: TavernResolveAllowlistRequest,
+  ): Promise<TavernResolveAllowlistResult>;
+  onTavernEvent(callback: (event: TavernCompatPushEvent) => void): () => void;
+}

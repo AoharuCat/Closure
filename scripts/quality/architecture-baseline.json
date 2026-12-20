@@ -1838,7 +1838,7 @@
       "symbol": "supportsSafeBranchSwitch->window.closureDesktop",
       "anchor": "40ffbb0e71491f34",
       "sample": "typeof window.closureDesktop?.git?.gitCheckoutBranch !== 'function');",
-      "line": 762,
+      "line": 703,
       "count": 1
     },
     {
@@ -1848,7 +1848,7 @@
       "symbol": "supportsSafeBranchSwitch->window.closureDesktop",
       "anchor": "94cefde4d14869b4",
       "sample": "(typeof window.closureDesktop?.git?.gitSwitchBranch === 'function' ||",
-      "line": 761,
+      "line": 702,
       "count": 1
     },
     {
@@ -1858,7 +1858,7 @@
       "symbol": "TimelinePanel->window.closureDesktop",
       "anchor": "557ba8528c9b4796",
       "sample": "const unsub = window.closureDesktop?.agent?.onToolEvent?.((data) => {",
-      "line": 540,
+      "line": 481,
       "count": 1
     },
     {
@@ -1868,7 +1868,7 @@
       "symbol": "TimelinePanel->window.closureDesktop",
       "anchor": "728d061bf0dc6c00",
       "sample": "typeof window.closureDesktop?.git?.gitSwitchBranch === 'function'",
-      "line": 779,
+      "line": 720,
       "count": 2
     },
     {
@@ -4936,10 +4936,10 @@
       "file": "apps/desktop/client/shell/main/index.ts",
       "symbol": "<file-lines>",
       "anchor": "max-lines:800",
-      "sample": "2423 lines (limit 800)",
-      "line": 2423,
+      "sample": "2421 lines (limit 800)",
+      "line": 2421,
       "count": 1,
-      "maxLines": 2423
+      "maxLines": 2421
     },
     {
       "fingerprint": "no-god-file-over-800-lines|apps/desktop/client/shell/main/ipc/agentIpc.ts|<file-lines>|max-lines:800",
@@ -5134,10 +5134,10 @@
       "file": "apps/desktop/client/shell/main/ipc/projectLifecycle.ts",
       "symbol": "<file-lines>",
       "anchor": "max-lines:800",
-      "sample": "847 lines (limit 800)",
-      "line": 847,
+      "sample": "809 lines (limit 800)",
+      "line": 809,
       "count": 1,
-      "maxLines": 847
+      "maxLines": 809
     },
     {
       "fingerprint": "no-god-file-over-800-lines|apps/desktop/client/shell/main/ipc/projectMetaIpc.ts|<file-lines>|max-lines:800",
@@ -5552,10 +5552,10 @@
       "file": "apps/desktop/client/shell/main/lifecycle/mainShutdownCoordinator.ts",
       "symbol": "<file-lines>",
       "anchor": "max-lines:800",
-      "sample": "980 lines (limit 800)",
-      "line": 980,
+      "sample": "881 lines (limit 800)",
+      "line": 881,
       "count": 1,
-      "maxLines": 980
+      "maxLines": 881
     },
     {
       "fingerprint": "no-god-file-over-800-lines|apps/desktop/client/shell/main/mcp/service.ts|<file-lines>|max-lines:800",
@@ -7433,10 +7433,10 @@
       "file": "apps/desktop/client/ui/src/features/timeline/TimelinePanel.tsx",
       "symbol": "<file-lines>",
       "anchor": "max-lines:800",
-      "sample": "1754 lines (limit 800)",
-      "line": 1754,
+      "sample": "1729 lines (limit 800)",
+      "line": 1729,
       "count": 1,
-      "maxLines": 1754
+      "maxLines": 1729
     },
     {
       "fingerprint": "no-god-file-over-800-lines|apps/desktop/client/ui/src/features/top-bar/TopBar.tsx|<file-lines>|max-lines:800",
@@ -8302,10 +8302,10 @@
       "file": "packages/shared-contracts/src/ipc.ts",
       "symbol": "<file-lines>",
       "anchor": "max-lines:800",
-      "sample": "3438 lines (limit 800)",
-      "line": 3438,
+      "sample": "3385 lines (limit 800)",
+      "line": 3385,
       "count": 1,
-      "maxLines": 3438
+      "maxLines": 3385
     },
     {
       "fingerprint": "no-god-file-over-800-lines|packages/shared-contracts/src/ipc/desktopApi.ts|<file-lines>|max-lines:800",
@@ -8313,10 +8313,10 @@
       "file": "packages/shared-contracts/src/ipc/desktopApi.ts",
       "symbol": "<file-lines>",
       "anchor": "max-lines:800",
-      "sample": "1404 lines (limit 800)",
-      "line": 1404,
+      "sample": "1387 lines (limit 800)",
+      "line": 1387,
       "count": 1,
-      "maxLines": 1404
+      "maxLines": 1387
     },
     {
       "fingerprint": "no-god-file-over-800-lines|packages/shared-contracts/src/logging/eventNames.ts|<file-lines>|max-lines:800",
@@ -14802,10 +14802,10 @@
       "file": "apps/desktop/client/ui/src/shared/components/SettingsDialog.tsx",
       "symbol": "<file-lines>",
       "anchor": "max-lines:500",
-      "sample": "617 lines (limit 500)",
-      "line": 617,
+      "sample": "571 lines (limit 500)",
+      "line": 571,
       "count": 1,
-      "maxLines": 617
+      "maxLines": 571
     },
     {
       "fingerprint": "no-new-file-over-500-lines|apps/desktop/client/ui/src/shared/components/VirtualList.tsx|<file-lines>|max-lines:500",
@@ -15319,10 +15319,10 @@
       "file": "packages/shared-contracts/src/ipc/channelRegistry.ts",
       "symbol": "<file-lines>",
       "anchor": "max-lines:500",
-      "sample": "705 lines (limit 500)",
-      "line": 705,
+      "sample": "696 lines (limit 500)",
+      "line": 696,
       "count": 1,
-      "maxLines": 705
+      "maxLines": 696
     },
     {
       "fingerprint": "no-new-file-over-500-lines|packages/shared-contracts/src/ipc/cocreationKernelTypes.ts|<file-lines>|max-lines:500",

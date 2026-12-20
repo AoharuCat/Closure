@@ -1,4 +1,13 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import {
+  lazy,
+  Suspense,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { useI18n } from '../../shared/i18n/useI18n';
 import { useAppStore } from '../../shared/store/appStore';
@@ -48,8 +57,22 @@ import { recoveryScopeSummary } from './recoveryScope';
 import { classifyCommitMilestone } from './timelineMilestone';
 import { TimelineFileDiffDrawer } from './TimelineFileDiffDrawer';
 import { isSandboxShowcaseMeta, notifySandboxReadonly } from '../tour/sandboxGuard';
+import { computeGraph, type GraphLine, type GraphNode } from './timelineGraphLayout';
+import { useProjectCloudSync, cloudSyncErrorKey } from '../cloud-sync/useCloudSyncState';
 import * as gitApi from '../../shared/api/git';
 import './timeline-w7.css';
+
+const TimelineCloudSyncSection = lazy(() =>
+  import('../cloud-sync/TimelineCloudSyncSection').then((m) => ({
+    default: m.TimelineCloudSyncSection,
+  })),
+);
+const CloudSyncConflictDrawer = lazy(() =>
+  import('../cloud-sync/CloudSyncConflictDrawer').then((m) => ({
+    default: m.CloudSyncConflictDrawer,
+  })),
+);
+export { computeGraph, type GraphLine, type GraphNode };
 
 const DEFAULT_OPEN_SWITCHER_EVENT = 'closure:open-timeline-branch-switcher';
 
@@ -108,95 +131,7 @@ function formatRelativeTime(
   return t('timeline.timeYearsAgo', { value: Math.floor(months / 12) });
 }
 
-/* ── Graph layout ── */
-
-export type GraphLine =
-  | { fromCol: number; toCol: number; type: 'straight'; span: 'full' | 'top' | 'bottom' }
-  | { fromCol: number; toCol: number; type: 'merge' | 'fork' };
-
-export type GraphNode = {
-  commit: GitCommitEntry;
-  col: number;
-  lines: GraphLine[];
-};
-
-export function computeGraph(commits: GitCommitEntry[]): GraphNode[] {
-  if (commits.length === 0) return [];
-
-  const activeCols: (string | null)[] = [];
-  const result: GraphNode[] = [];
-
-  function findCol(oid: string): number {
-    return activeCols.indexOf(oid);
-  }
-
-  function allocCol(): number {
-    const idx = activeCols.indexOf(null);
-    if (idx >= 0) return idx;
-    activeCols.push(null);
-    return activeCols.length - 1;
-  }
-
-  for (const commit of commits) {
-    let col = findCol(commit.oid);
-    const hadIncoming = col !== -1;
-    if (!hadIncoming) {
-      col = allocCol();
-      activeCols[col] = commit.oid;
-    }
-
-    const lines: GraphLine[] = [];
-
-    for (let c = 0; c < activeCols.length; c++) {
-      if (c !== col && activeCols[c] === commit.oid) {
-        lines.push({ fromCol: c, toCol: col, type: 'fork' });
-        activeCols[c] = null;
-      }
-    }
-
-    const passThroughCols: number[] = [];
-    for (let c = 0; c < activeCols.length; c++) {
-      if (c !== col && activeCols[c] !== null) {
-        passThroughCols.push(c);
-      }
-    }
-
-    if (commit.parents.length > 0) {
-      activeCols[col] = commit.parents[0];
-      lines.push({
-        fromCol: col,
-        toCol: col,
-        type: 'straight',
-        span: hadIncoming ? 'full' : 'bottom',
-      });
-    } else {
-      activeCols[col] = null;
-      if (hadIncoming) {
-        lines.push({ fromCol: col, toCol: col, type: 'straight', span: 'top' });
-      }
-    }
-
-    for (let i = 1; i < commit.parents.length; i++) {
-      const parentOid = commit.parents[i];
-      let parentCol = findCol(parentOid);
-      if (parentCol === -1) {
-        parentCol = allocCol();
-        activeCols[parentCol] = parentOid;
-      }
-      if (parentCol !== col) {
-        lines.push({ fromCol: parentCol, toCol: col, type: 'merge' });
-      }
-    }
-
-    for (const c of passThroughCols) {
-      lines.push({ fromCol: c, toCol: c, type: 'straight', span: 'full' });
-    }
-
-    result.push({ commit, col, lines });
-  }
-
-  return result;
-}
+/* ── Graph layout extracted to ./timelineGraphLayout.ts ── */
 
 /* ── Constants ── */
 const COL_WIDTH = 18;
@@ -385,12 +320,14 @@ function formatAtlasCommitDiffText(
 }
 
 export function TimelinePanel() {
-  const { currentProject, locale } = useAppStore(
+  const { currentProject, locale, projectOpenEpoch } = useAppStore(
     useShallow((s) => ({
       currentProject: s.currentProject,
       locale: s.resolvedLocale,
+      projectOpenEpoch: s.projectOpenEpoch,
     })),
   );
+  const [conflictDrawerOpen, setConflictDrawerOpen] = useState(false);
   const isSandboxShowcase = isSandboxShowcaseMeta(currentProject);
   const { t } = useI18n(locale);
   const showToast = useToastStore((s) => s.showToast);
@@ -444,6 +381,10 @@ export function TimelinePanel() {
   const [atlasDiffSummary, setAtlasDiffSummary] = useState<AtlasCommitDiffSummary | null>(null);
 
   const projectDir = currentProject?.path ?? null;
+  const cloudSync = useProjectCloudSync(projectDir, projectOpenEpoch);
+  useEffect(() => {
+    setConflictDrawerOpen(false);
+  }, [projectDir, projectOpenEpoch]);
 
   const clearTimelineState = useCallback(() => {
     diffRequest.current += 1;
@@ -1266,6 +1207,24 @@ export function TimelinePanel() {
           </MessageBar>
         </div>
       )}
+      {projectDir && (
+        <Suspense fallback={null}>
+          <TimelineCloudSyncSection
+            projectPath={projectDir}
+            isSandboxShowcase={isSandboxShowcase}
+            status={cloudSync.status}
+            snapshots={cloudSync.snapshots}
+            conflicts={cloudSync.conflicts}
+            loading={cloudSync.loading}
+            busyAction={cloudSync.busyAction}
+            error={cloudSync.error}
+            locale={locale}
+            onExecuteCommand={cloudSync.executeCommand}
+            onOpenConflicts={() => setConflictDrawerOpen(true)}
+            t={t}
+          />
+        </Suspense>
+      )}
 
       {/* Active IF-branch indicator bar */}
       {isOnParallelBranch && (
@@ -1747,6 +1706,22 @@ export function TimelinePanel() {
           onClose={() => setInspectTarget(null)}
           t={t}
         />
+      )}
+      {projectDir && (
+        <Suspense fallback={null}>
+          <CloudSyncConflictDrawer
+            open={conflictDrawerOpen}
+            onClose={() => setConflictDrawerOpen(false)}
+            conflicts={cloudSync.conflicts}
+            busyAction={cloudSync.busyAction}
+            errorMessage={cloudSync.error ? t(cloudSyncErrorKey(cloudSync.error.errorCode)) : null}
+            locale={locale}
+            onResolve={(conflictId, resolution) => {
+              void cloudSync.resolveConflict(conflictId, resolution);
+            }}
+            t={t}
+          />
+        </Suspense>
       )}
     </PanelShell>
   );

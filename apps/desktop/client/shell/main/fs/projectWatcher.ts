@@ -27,6 +27,32 @@ let debounceTimer: NodeJS.Timeout | null = null;
 /** Relative paths (POSIX, leading '/') changed since the last flush. */
 const pendingPaths = new Set<string>();
 
+export interface ProjectWatchObserverEvent {
+  readonly type: 'watch' | 'unwatch';
+  readonly projectPath: string;
+}
+
+type ProjectWatchObserver = (event: ProjectWatchObserverEvent) => void;
+const watchObservers = new Set<ProjectWatchObserver>();
+
+/** Register a leaf observer notified when the active project watch target starts or stops. */
+export function registerProjectWatchObserver(observer: ProjectWatchObserver): () => void {
+  watchObservers.add(observer);
+  return () => {
+    watchObservers.delete(observer);
+  };
+}
+
+function emitWatchObserverEvent(event: ProjectWatchObserverEvent): void {
+  for (const observer of watchObservers) {
+    try {
+      observer(event);
+    } catch {
+      // Observer failures must never interrupt filesystem watching.
+    }
+  }
+}
+
 const DEBOUNCE_MS = 300;
 
 /**
@@ -114,6 +140,7 @@ export function watchProject(projectDir: string): void {
       scheduleNotify();
     });
     activeDir = resolved;
+    emitWatchObserverEvent({ type: 'watch', projectPath: resolved });
     activeWatcher.on('error', (err) => {
       getLogger().warn({ projectDir: resolved, err }, 'project watcher error');
       unwatchProject();
@@ -157,7 +184,11 @@ export function unwatchProject(): void {
     }
     activeWatcher = null;
   }
+  const previousDir = activeDir;
   activeDir = null;
+  if (previousDir) {
+    emitWatchObserverEvent({ type: 'unwatch', projectPath: previousDir });
+  }
 }
 
 /**
