@@ -24,6 +24,14 @@ import {
   isChapterReadEvidenceDisposition,
   isFailedNoEffectOperationSettlement,
 } from './nativeChapterReadHelpers';
+import {
+  findActiveDerivedSummaryOccurrenceKey,
+  isActiveDispatchingOccurrence,
+  qualifyActiveDerivedSummaryInTx,
+  registerActiveDerivedSummaryForProducer,
+  runInProjectSourceToolQueue,
+  trackActiveDispatchingOccurrence,
+} from './derivedSummaryRegistry';
 import { isPlainObject } from './runBudget';
 import { qualifyNativeProfileAppendSource } from './nativeProfileSourceReceipt';
 import type { BetterSqliteAdapter, BetterSqliteTransactionContext } from './sqliteAdapter';
@@ -256,19 +264,17 @@ const activeDerivedSummary = new WeakMap<
   (tx: BetterSqliteTransactionContext) => void
 >();
 const activeSourceReads = new WeakMap<NativeToolOccurrenceContext, <T>(read: () => T) => T>();
-const activeDispatchingOccurrences = new Map<string, Map<symbol, string>>();
-const activeDispatchKey = (projectPath: string, key: string) =>
-  `${path.resolve(projectPath)}\0${key}`;
-const activeDispatchSignature = (p: NativeToolProducer, authorityProjectPath: string) =>
-  JSON.stringify([
-    p.conversationId,
-    nativeSourceHash(p.operation),
-    p.toolId,
-    p.paramsHash,
-    p.manifestRevision,
-    path.resolve(authorityProjectPath),
-  ]);
 export const currentNativeToolOccurrence = () => occurrenceScope.getStore();
+export const resolveActiveDerivedSummaryOccurrenceKey = (input: {
+  projectPath: string;
+  operation: PiNativeOperationRef;
+  toolOccurrence?: PiNativeLiveToolOccurrence;
+}) =>
+  findActiveDerivedSummaryOccurrenceKey({
+    ...input,
+    hash: nativeSourceHash,
+    liveOccurrence: occurrenceScope.getStore(),
+  });
 const sourceGuard = new AsyncLocalStorage<{
   operation: PiNativeOperationRef;
   occurrenceKey: string;
@@ -390,29 +396,28 @@ export function assertNativeOperationToolsSettledInTx(
       row.manifest_revision === producer.manifestRevision &&
       typeof authority.projectPath === 'string' &&
       authority.projectPath.length > 0 &&
-      [
-        ...(activeDispatchingOccurrences
-          .get(activeDispatchKey(producer.operation.projectPath, row.occurrence_key))
-          ?.values() ?? []),
-      ].includes(activeDispatchSignature(producer, authority.projectPath))
+      isActiveDispatchingOccurrence(
+        producer,
+        authority.projectPath,
+        row.occurrence_key,
+        nativeSourceHash,
+      )
     )
       continue;
     if (derivedSummaryOccurrenceKey === row.occurrence_key && row.status === 'dispatching') {
-      const live = occurrenceScope.getStore(),
-        qualify = live && activeDerivedSummary.get(live);
+      const live = occurrenceScope.getStore();
       if (
-        live &&
-        qualify &&
-        live.occurrenceKey === row.occurrence_key &&
-        ['setting_md_update', 'save_craft_doc'].includes(producer.toolId) &&
-        live.toolId === producer.toolId &&
-        live.paramsHash === producer.paramsHash &&
-        live.manifestRevision === producer.manifestRevision &&
-        nativeSourceHash(live.operation) === nativeSourceHash(producer.operation)
-      ) {
-        qualify(tx);
+        qualifyActiveDerivedSummaryInTx({
+          tx,
+          row,
+          producer,
+          authorityProjectPath: authority.projectPath,
+          live,
+          liveQualify: live && activeDerivedSummary.get(live),
+          hash: nativeSourceHash,
+        })
+      )
         continue;
-      }
     }
     if (isAtlasNativeProducer(producer)) {
       qualifyAtlasOperationStoredState(tx, producer, row);
@@ -460,30 +465,6 @@ export function assertNativeOperationToolsSettledInTx(
   }
 }
 
-const projectSourceToolQueues = new Map<string, Promise<void>>();
-const projectSourceToolLastTickMs = new Map<string, number>();
-
-async function runInProjectSourceToolQueue<T>(projectPath: string, task: () => Promise<T>) {
-  const key = path.resolve(projectPath);
-  const previous = projectSourceToolQueues.get(key) ?? Promise.resolve();
-  let release!: () => void;
-  const gate = new Promise<void>((resolve) => void (release = resolve));
-  const next = () => gate;
-  const tail = previous.then(next, next);
-  projectSourceToolQueues.set(key, tail);
-  await previous.catch(() => undefined);
-  try {
-    // Keep prepared_at_ms strictly increasing so source receipts replay in exact execution order.
-    const lastMs = projectSourceToolLastTickMs.get(key) ?? 0;
-    while (Date.now() <= lastMs) await new Promise((resolve) => setTimeout(resolve, 1));
-    return await task();
-  } finally {
-    projectSourceToolLastTickMs.set(key, Date.now());
-    release();
-    if (projectSourceToolQueues.get(key) === tail) projectSourceToolQueues.delete(key);
-  }
-}
-
 interface ExecuteNativeOperationToolInput<T> {
   adapter: BetterSqliteAdapter;
   authority: ClosurePiAuthority;
@@ -502,17 +483,14 @@ export async function executeNativeOperationTool<T>(
   input: ExecuteNativeOperationToolInput<T>,
 ): Promise<T> {
   const occurrenceKey = `${nativeToolSessionId(input.producer)}:leaf`;
-  const dispatchKey = activeDispatchKey(input.producer.operation.projectPath, occurrenceKey);
-  const runTracked = () => {
-    const token = Symbol(occurrenceKey);
-    const bucket = activeDispatchingOccurrences.get(dispatchKey) ?? new Map<symbol, string>();
-    bucket.set(token, activeDispatchSignature(input.producer, input.projectPath));
-    activeDispatchingOccurrences.set(dispatchKey, bucket);
-    return executeNativeOperationToolInner(input).finally(() => {
-      bucket.delete(token);
-      if (!bucket.size) activeDispatchingOccurrences.delete(dispatchKey);
-    });
-  };
+  const runTracked = () =>
+    trackActiveDispatchingOccurrence(
+      input.producer,
+      input.projectPath,
+      occurrenceKey,
+      nativeSourceHash,
+      () => executeNativeOperationToolInner(input),
+    );
   if (
     currentNativeToolOccurrence() === undefined &&
     (NATIVE_CHAPTER_SOURCE_TOOL_IDS.includes(input.producer.toolId) ||
@@ -733,11 +711,20 @@ async function executeNativeOperationToolInner<T>(
       uncertain = false;
     },
   });
-  activeDerivedSummary.set(context, (tx) => {
+  const qualifyDerivedSummary = (tx: BetterSqliteTransactionContext) => {
     if (!active || uncertain) throw new Error('native-operation-tool-effect-unproved');
     sourceGuard.run({ operation: producer.operation, occurrenceKey, progress, mention }, () =>
       input.qualify(tx),
     );
+  };
+  activeDerivedSummary.set(context, qualifyDerivedSummary);
+  const unregisterDerivedSummary = registerActiveDerivedSummaryForProducer({
+    occurrenceKey,
+    producer,
+    authorityProjectPath: input.projectPath,
+    hash: nativeSourceHash,
+    isActiveAndCertain: () => active && !uncertain,
+    qualify: qualifyDerivedSummary,
   });
   activeSourceReads.set(context, (read) => {
     if (!active || uncertain) throw new Error('native-operation-tool-effect-unproved');
@@ -748,9 +735,13 @@ async function executeNativeOperationToolInner<T>(
   });
   let result: T;
   try {
-    result = await occurrenceScope.run(context, () => input.execute(context));
+    try {
+      result = await occurrenceScope.run(context, () => input.execute(context));
+    } finally {
+      active = false;
+      unregisterDerivedSummary?.();
+    }
   } catch (error) {
-    active = false;
     if (isAtlasNativeProducer(producer)) {
       await settleAtlasOperationErrorFromActualState(input, producer, occurrenceKey, error);
       throw error;
@@ -784,7 +775,6 @@ async function executeNativeOperationToolInner<T>(
     }
     throw error;
   }
-  active = false;
   if (isAtlasNativeProducer(producer)) {
     const actual = await input.adapter.transactionSyncQueued((tx) => ({
       ...classifyAtlasOperationResultInTx(tx, producer, occurrenceKey, result),

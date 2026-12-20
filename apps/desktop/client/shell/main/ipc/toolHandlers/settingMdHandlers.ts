@@ -33,7 +33,6 @@ import {
 import { getLogger } from '../../logger';
 import { listSettingMdFiles } from '../../db/settingMdPaths';
 import { reindexSettingMd } from '../../db/settingMdIndexer';
-import { isNativeSummaryControlError } from '../../db/docSummary';
 import type { ToolHandler } from './types';
 import { readNativeConsumedFile } from '../../runtime/nativeConsumedFiles';
 import { nativeSettingFileMutation } from '../../runtime/nativeChapterSourceReceipt';
@@ -321,8 +320,7 @@ export async function applyAndPersistSettingMd(
     } catch (err) {
       if (
         hooks?.nativeSummaryContext?.enhancedArmed ||
-        hooks?.nativeSummaryContext?.abortSignal.aborted ||
-        isNativeSummaryControlError(err)
+        hooks?.nativeSummaryContext?.abortSignal.aborted
       )
         throw err;
       indexed = false;

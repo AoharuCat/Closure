@@ -348,6 +348,76 @@ describe('autoApply 档：withProjectLock + 落盘 + 直接 reindex', () => {
     expect(existsSync(path.join(SETTINGS_DIR, '降级测试.md'))).toBe(true);
   });
 
+  it('写盘后派生摘要触发 run-budget 控制错误 → 降级为 indexed:false 绝不污染已写盘结果（显式父取消/enhancedArmed 仍重抛）', async () => {
+    const file = path.join(SETTINGS_DIR, 'summary-budget-degrade.md');
+    writeFileSync(file, '---\nid: summary-budget-degrade\n---\n# 设定\n\n原文段落。', 'utf-8');
+    vi.mocked(reindexSettingMd).mockRejectedValue(
+      new Error(
+        'pi one-shot: model request admission denied: run-budget-native-operation-tool-effect-unknown',
+      ),
+    );
+    const activeAbort = new AbortController();
+    const degraded = await applyAndPersistSettingMd(
+      PROJECT_DIR,
+      'summary-budget-degrade',
+      [{ op: 'replace_span', anchor: { quote: '原文段落。' }, replacement: '已落盘段落。' }],
+      {
+        nativeSummaryContext: {
+          projectPath: PROJECT_DIR,
+          originalRequestId: 'req-1',
+          origin: { sessionId: 's1', requireNativeParent: true },
+          runPlan: { planId: 'plan-1' },
+          abortSignal: activeAbort.signal,
+        },
+      },
+    );
+    expect(degraded).toMatchObject({
+      ok: true,
+      settingId: 'summary-budget-degrade',
+      indexed: false,
+    });
+    expect(readFileSync(file, 'utf-8')).toContain('已落盘段落。');
+
+    // Explicit parent cancellation MUST still rethrow.
+    const cancelled = new AbortController();
+    cancelled.abort();
+    await expect(
+      applyAndPersistSettingMd(
+        PROJECT_DIR,
+        'summary-budget-degrade',
+        [{ op: 'replace_span', anchor: { quote: '已落盘段落。' }, replacement: '取消段落。' }],
+        {
+          nativeSummaryContext: {
+            projectPath: PROJECT_DIR,
+            originalRequestId: 'req-2',
+            origin: { sessionId: 's1', requireNativeParent: true },
+            runPlan: { planId: 'plan-1' },
+            abortSignal: cancelled.signal,
+          },
+        },
+      ),
+    ).rejects.toThrow('run-budget-native-operation-tool-effect-unknown');
+
+    // enhancedArmed control flow MUST still rethrow.
+    await expect(
+      applyAndPersistSettingMd(
+        PROJECT_DIR,
+        'summary-budget-degrade',
+        [{ op: 'replace_span', anchor: { quote: '取消段落。' }, replacement: '武装段落。' }],
+        {
+          nativeSummaryContext: {
+            projectPath: PROJECT_DIR,
+            originalRequestId: 'req-3',
+            origin: { sessionId: 's1', requireNativeParent: true },
+            runPlan: { planId: 'plan-1' },
+            abortSignal: new AbortController().signal,
+            enhancedArmed: true,
+          },
+        },
+      ),
+    ).rejects.toThrow('run-budget-native-operation-tool-effect-unknown');
+  });
+
   it('reindex 返回 false（项目未注册跳过索引，非 throw）→ indexed:false + 真话文案（CR-08-16-108）', async () => {
     vi.mocked(reindexSettingMd).mockResolvedValue(false);
     const res = await settingMdUpdateHandler(

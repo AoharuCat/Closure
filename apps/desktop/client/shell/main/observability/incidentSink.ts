@@ -14,6 +14,12 @@ const listeners = new Set<RuntimeIncidentListener>();
 
 const INTERNAL_HANDOFF_RE =
   /(?:cli-acp-input-transfer-unqualified|cli-acp-native-compaction-required|cli-acp-context-reset|native\s+compaction\s+required)/i;
+const LOCAL_WRITE_GUARD_RE =
+  /(?:run-budget-)?(?:native-operation-tool-effect-unknown|native-chapter-source-occurrence-unsettled)\b/i;
+
+export function isLocalWriteGuardError(errorMessage?: string): boolean {
+  return Boolean(errorMessage && LOCAL_WRITE_GUARD_RE.test(errorMessage));
+}
 const NON_SUPPRESSIBLE = new Set(
   'auth,quota,credits-exhausted,account-disabled,verification-required,network,storage,sandbox'.split(
     ',',
@@ -129,6 +135,9 @@ export function classifyProviderFailureCategory(
   const msg = errorMessage ?? '';
   if (kind === 'abort' || kind === 'aborted') return null;
   if ((!kind || kind === 'other' || kind === 'overflow') && INTERNAL_HANDOFF_RE.test(msg)) {
+    return null;
+  }
+  if (LOCAL_WRITE_GUARD_RE.test(msg)) {
     return null;
   }
   const combined = `${kind} ${msg}`;
@@ -279,7 +288,9 @@ export function emitClassifiedTaskFailureIncident(
   params: ClassifiedTaskFailureIncidentParams,
 ): boolean {
   const errText = params.errorMessage ?? params.summary;
-  const classified = classifyProviderFailureCategory(undefined, errText);
+  const classified = isLocalWriteGuardError(errText)
+    ? 'task_failed'
+    : classifyProviderFailureCategory(undefined, errText);
   if (classified === null) return false;
   const category: RuntimeIncidentCategory = classified === 'provider' ? 'task_failed' : classified;
   const isNetwork = category === 'network';

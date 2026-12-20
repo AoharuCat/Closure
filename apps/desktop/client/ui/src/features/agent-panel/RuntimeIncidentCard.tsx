@@ -25,6 +25,7 @@ export interface RuntimeIncidentCardProps {
   onRetryManual?: (card: CardPayload) => void;
   onResumeChapterChain?: (card: CardPayload) => void;
   maxVisible?: number;
+  excludeIncidentIds?: ReadonlySet<string>;
 }
 type AsyncAction =
   | 'resume_deep_inquiry'
@@ -108,6 +109,7 @@ export function RuntimeIncidentCard(props: RuntimeIncidentCardProps) {
 
   const visible = cards.filter(
     (c) =>
+      (!props.excludeIncidentIds || !props.excludeIncidentIds.has(c.incidentId)) &&
       (!c.sessionId || !sid || c.sessionId === sid) &&
       (!c.projectPath || !projectPath || sameProjectPath(c.projectPath, projectPath)),
   );

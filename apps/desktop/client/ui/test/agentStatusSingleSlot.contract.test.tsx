@@ -481,4 +481,178 @@ describe('Single-slot status architecture contract (Phase 1)', () => {
       useEnhancedGenerationRuntimeStore.setState({ entries: {}, snapshots: {} });
     }
   });
+
+  it('deduplicates same-session dialogue/provider incident cards matching session-tail-error and clears them on dismiss', () => {
+    const rawPrimaryError =
+      'model request admission denied: run-budget-native-operation-tool-effect-unknown';
+    const equivalentRawSummary = 'native-operation-tool-effect-unknown';
+    const makeIncident = (
+      incidentId: string,
+      subsystem: string,
+      summary: string,
+      sessionId = SESSION_ID,
+    ) => ({
+      incidentId,
+      sessionId,
+      projectPath: PROJECT_PATH,
+      subsystem,
+      tier: 'D',
+      severity: 'error',
+      category: 'provider',
+      title: 'Runtime incident',
+      summary,
+      occurrences: 1,
+      autoResumeState: 'none',
+      actions: ['dismiss'],
+      createdAtMs: 1_760_000_000_000,
+    });
+
+    try {
+      // Case 1: Only matching dialogue + provider duplicates alongside session-tail-error -> 1 card, no overflow toggle
+      useAppStore.setState({
+        agentError: rawPrimaryError,
+        agentSessionStatus: 'error',
+        runtimeIncidentCards: [
+          makeIncident('dup-dialogue', 'dialogue', rawPrimaryError),
+          makeIncident('dup-provider', 'provider', equivalentRawSummary),
+        ],
+      } as never);
+
+      const { unmount } = render(
+        <AgentAttentionRail
+          resolvedLocale="zh-CN"
+          projectPath={PROJECT_PATH}
+          sessionId={SESSION_ID}
+          enhancedStatus="available"
+          enhancedGoals={[]}
+          onRetryEnhanced={vi.fn()}
+          hasLiveChatEnhancedGoal={false}
+          isDialoguePendingError={false}
+          showNativeResponseUnavailable={false}
+          showTurnStoppedLine={false}
+          hasSessionTailError={true}
+          error={rawPrimaryError}
+          generating={false}
+          retryScope={{ sessionId: SESSION_ID, projectPath: PROJECT_PATH, disabled: false }}
+          retryMessage={null}
+          hasTurnCheckpoint={false}
+          onRetryMessage={vi.fn()}
+          onResumeContinue={vi.fn()}
+          onResumeRerun={vi.fn()}
+          onClearAgentError={() => useAppStore.getState().clearAgentError()}
+          t={zhT}
+        />,
+        { wrapper },
+      );
+
+      expect(screen.getByText(zhT('agent.errorWriteEffectUnknown'))).toBeInTheDocument();
+      expect(screen.queryByTestId('agent-attention-rail-overflow')).toBeNull();
+      expect(screen.queryAllByTestId('runtime-incident-card')).toHaveLength(0);
+      unmount();
+
+      // Case 2: Duplicates mixed with distinct embedding/research incidents & other-session duplicate
+      useAppStore.setState({
+        agentError: rawPrimaryError,
+        agentSessionStatus: 'error',
+        runtimeIncidentCards: [
+          makeIncident('dup-dialogue', 'dialogue', rawPrimaryError),
+          makeIncident('dup-provider', 'provider', equivalentRawSummary),
+          makeIncident('inc-embedding', 'embedding', '向量索引暂时不可用'),
+          makeIncident('inc-research', 'research', '检索服务超时'),
+          makeIncident('other-sess-dialogue', 'dialogue', rawPrimaryError, 'sess-other'),
+        ],
+      } as never);
+
+      const { rerender } = render(
+        <AgentAttentionRail
+          resolvedLocale="zh-CN"
+          projectPath={PROJECT_PATH}
+          sessionId={SESSION_ID}
+          enhancedStatus="available"
+          enhancedGoals={[]}
+          onRetryEnhanced={vi.fn()}
+          hasLiveChatEnhancedGoal={false}
+          isDialoguePendingError={false}
+          showNativeResponseUnavailable={false}
+          showTurnStoppedLine={false}
+          hasSessionTailError={true}
+          error={rawPrimaryError}
+          generating={false}
+          retryScope={{ sessionId: SESSION_ID, projectPath: PROJECT_PATH, disabled: false }}
+          retryMessage={null}
+          hasTurnCheckpoint={false}
+          onRetryMessage={vi.fn()}
+          onResumeContinue={vi.fn()}
+          onResumeRerun={vi.fn()}
+          onClearAgentError={() => useAppStore.getState().clearAgentError()}
+          t={zhT}
+        />,
+        { wrapper },
+      );
+
+      // Overflow count excludes both duplicate cards (+2 for embedding & research, not +4)
+      const overflowBtn = screen.getByTestId('agent-attention-rail-overflow');
+      expect(overflowBtn).toHaveTextContent('+2');
+      fireEvent.click(overflowBtn);
+      const expandedCards = screen.getAllByTestId('runtime-incident-card');
+      expect(expandedCards).toHaveLength(2);
+      expect(expandedCards.map((el) => el.getAttribute('data-incident-id'))).toEqual([
+        'inc-embedding',
+        'inc-research',
+      ]);
+
+      // Case 3: Dismissing primary banner clears matching same-session dialogue/provider cards without touching others
+      const dismissBtn = screen.getByRole('button', {
+        name: zhT('agent.turnResume.dismissNotice'),
+      });
+      fireEvent.click(dismissBtn);
+
+      const remaining = useAppStore.getState().runtimeIncidentCards;
+      expect(useAppStore.getState().agentError).toBeNull();
+      expect(remaining.map((c) => c.incidentId)).toEqual([
+        'inc-embedding',
+        'inc-research',
+        'other-sess-dialogue',
+      ]);
+
+      rerender(
+        <AgentAttentionRail
+          resolvedLocale="zh-CN"
+          projectPath={PROJECT_PATH}
+          sessionId={SESSION_ID}
+          enhancedStatus="available"
+          enhancedGoals={[]}
+          onRetryEnhanced={vi.fn()}
+          hasLiveChatEnhancedGoal={false}
+          isDialoguePendingError={false}
+          showNativeResponseUnavailable={false}
+          showTurnStoppedLine={false}
+          hasSessionTailError={false}
+          error={null}
+          generating={false}
+          retryScope={{ sessionId: SESSION_ID, projectPath: PROJECT_PATH, disabled: false }}
+          retryMessage={null}
+          hasTurnCheckpoint={false}
+          onRetryMessage={vi.fn()}
+          onResumeContinue={vi.fn()}
+          onResumeRerun={vi.fn()}
+          onClearAgentError={() => useAppStore.getState().clearAgentError()}
+          t={zhT}
+        />,
+      );
+
+      expect(screen.queryByText(zhT('agent.errorWriteEffectUnknown'))).toBeNull();
+      expect(
+        screen
+          .getAllByTestId('runtime-incident-card')
+          .map((el) => el.getAttribute('data-incident-id')),
+      ).toEqual(['inc-embedding', 'inc-research']);
+    } finally {
+      useAppStore.setState({
+        agentError: null,
+        agentSessionStatus: 'idle',
+        runtimeIncidentCards: [],
+      } as never);
+    }
+  });
 });

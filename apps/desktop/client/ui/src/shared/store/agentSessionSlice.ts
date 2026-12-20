@@ -1,26 +1,24 @@
-import { workbenchRecallSendRejectionSchema } from '@closure/shared-contracts';
-import type { StateCreator } from 'zustand';
-import type {
-  BalancedAskCategory,
-  ImageAttachment,
-  ModelConfig,
-  ModelRetryStatusEvent,
-  ParticipationGear,
-  RuntimeIncidentCardPayload,
-  SessionTitleSource,
-} from '@closure/shared-contracts';
 import {
   BALANCED_ASK_CATEGORIES_DEFAULT,
   PARTICIPATION_GEAR_DEFAULT,
   TRUST_ADJUDICATION_DEFAULT,
   workbenchChildRoundTargetSchema,
+  workbenchRecallSendRejectionSchema,
+  type BalancedAskCategory,
+  type ImageAttachment,
+  type ModelConfig,
+  type ModelRetryStatusEvent,
+  type ParticipationGear,
+  type ResolveInboxAttachmentResult,
+  type RuntimeIncidentCardPayload,
+  type SessionTitleSource,
 } from '@closure/shared-contracts';
+import type { StateCreator } from 'zustand';
 import {
   coerceAuthoritativeSessionTrackScope,
   type SessionTrackScope,
 } from '@closure/shared-contracts/renderer';
 import type { AgentMode, AgentBehaviorMode } from './types';
-import type { ChainRunState } from './chainStreamBuffer';
 import type { Attachment, FileAttachment } from '../types/attachment';
 import {
   createAgentSession,
@@ -37,6 +35,7 @@ import {
   renameAgentSession as apiRenameAgentSession,
   truncateAgentSession as truncateSession,
   type TruncateSessionResult,
+  listAgentBgTasks,
   listAgentSessions,
   streamAgentMessage,
   isAuthorUserMessage,
@@ -74,13 +73,13 @@ import {
   sha256Hex,
   type ChatImageCompressResult,
 } from '../api/chatImages';
-import type { ResolveInboxAttachmentResult } from '@closure/shared-contracts';
 import { ensureWorkbenchLocalSession } from '../api/workbench';
 import { randomUUID } from '../util/id';
 import { registerProjectReset } from './resetRegistry';
 import { storage } from './storage';
 import { useToastStore } from './toastStore';
 import { translate } from '../i18n/useI18n';
+import { renderAgentErrorMessage } from '../utils/agentErrorDisplay';
 import {
   rememberSessionMode,
   rememberSessionProject,
@@ -108,6 +107,7 @@ import {
   forgetChainRunBuffer,
   hydrateChainModelHistory,
   hydrateChainModelProjection,
+  type ChainRunState,
 } from './chainStreamBuffer';
 import {
   forgetChainTimeline,
@@ -138,7 +138,6 @@ import {
   type UnreadSessionReply,
   type UnreadSessionReplyKind,
 } from './agentBackgroundUnread';
-import { listAgentBgTasks } from '../api/agent';
 import {
   AGENT_BEHAVIOR_KEY,
   AGENT_CREATION_KEY,
@@ -645,8 +644,7 @@ export const createAgentSessionSlice: StateCreator<Deps, [], [], AgentSessionSli
       delete next[deletedId];
       return { chainRunBySession: next };
     });
-    // CR-T1-048：项目锚清理面覆盖——被删会话若持有某项目的链锚，一并清（防悬空锚指向
-    // 已删条目；dogfood stub 会话虽不在常规清理路径，leader 会话删除断链时同款生效）。
+    // 被删会话若持有某项目的链锚，一并清（防悬空锚指向已删条目）。
     set((s) => {
       if (!Object.values(s.chainRunAnchorByProject).includes(deletedId)) return s;
       const next: Record<string, string> = {};
@@ -675,8 +673,7 @@ export const createAgentSessionSlice: StateCreator<Deps, [], [], AgentSessionSli
         return next.length === s.runtimeIncidentCards.length ? s : { runtimeIncidentCards: next };
       });
     }
-    // W4：被删会话名下（父）或其自身（子）的后台任务条目一并清（agent 运行时级联杀
-    // cancelBgTasksForParent 已由 runtime.deleteSession 落；此处清 UI 条目防悬空卡）。
+    // 被删会话名下（父）或其自身（子）的后台任务条目一并清（防悬空卡）。
     set((s) => {
       const entries = Object.values(s.bgTasksByChildSession);
       const hit = entries.some(
@@ -715,16 +712,7 @@ export const createAgentSessionSlice: StateCreator<Deps, [], [], AgentSessionSli
       return { attachmentUploadStates: next };
     });
 
-  /**
-   * fresh 描述异步回填（R1.2b / design D-B'，AC6e）：读派生材料前 ~8K 字 → 直调
-   * model:generate-text（ref = dialogue 档，C3.2 单控制面）一句话定性 ≤50 字 → 回填
-   * 附件对象 + storeAttachmentDescription 写回 sidecar（下次直命中，AC6f）。
-   * never-throws：失败/超时（~10s）静默降级 preview-only；回填守卫 = 附件仍在
-   * pendingAttachments + isCurrentProject（已发送/已移除/已切项目 → 丢弃）。
-   * CR-010③：生成前 U+FFFD 替换率 ≥3% 跳过（preview-only 降级——防 LLM 对乱码编造
-   * 定性）。CR-013：写回 sidecar 带 capturedMtime（resolve 时 mtime，shell 比对现盘
-   * 更新即拒——防过期描述挂新哈希、staleness 恒假）。
-   */
+  /** fresh 描述异步回填：读派生材料 → 生成一句话定性 → 回填附件并写回 sidecar（never-throws，乱码跳过，capturedMtime 守卫）。 */
   const backfillInboxDescription = async (args: {
     projectPath: string;
     epoch: number;
@@ -766,12 +754,7 @@ export const createAgentSessionSlice: StateCreator<Deps, [], [], AgentSessionSli
     }
   };
 
-  /**
-   * 挂附件协议消费端（上传与 inbox 材料段两入口共用）：resolve → 成功挂 file 指针
-   * （preview/description/describedAt/fileMtime 四元数据齐填，A3b 字段）+ 条目迁移
-   * ready（键 = 附件 id=derivedPath）；fresh（无描述）→ 入队 description 异步回填。
-   * 失败 → error 态（scanned 带指引文案，AC3；原件保留 inbox/ 不静默删）。
-   */
+  /** 挂附件协议消费端：resolve 后挂 file 指针并迁移 ready；fresh 入队描述回填，失败标 error（原件保留）。 */
   const resolveAndAttachInboxFile = async (args: {
     projectPath: string;
     epoch: number;
@@ -847,10 +830,7 @@ export const createAgentSessionSlice: StateCreator<Deps, [], [], AgentSessionSli
     }
   };
 
-  /**
-   * 共享收口（uploadInboxFiles 与 uploadInboxGrantedFiles 共用）：
-   * CR-018 三档拒收 toast + chip 对位 + leftover 标错 + 串行 resolve 挂载。
-   */
+  /** 共享收口（uploadInboxFiles/uploadInboxGrantedFiles）：拒收 toast + chip 对位 + leftover 标错 + 串行 resolve。 */
   const finalizeInboxUploadBatch = async (args: {
     projectPath: string;
     epoch: number;
@@ -1848,12 +1828,32 @@ export const createAgentSessionSlice: StateCreator<Deps, [], [], AgentSessionSli
     },
 
     clearAgentError() {
-      set((s) => ({
-        agentError: null,
-        ...(s.agentSessionStatus === 'interrupted' || s.agentSessionStatus === 'error'
-          ? { agentSessionStatus: 'idle' }
-          : {}),
-      }));
+      set((s) => {
+        const t = (k: string) => translate(s.resolvedLocale ?? 'zh-CN', k);
+        const err = s.agentError ? renderAgentErrorMessage(s.agentError, t) : null;
+        const sid = s.agentSessionId;
+        const p = s.currentProject?.path;
+        const cards = s.runtimeIncidentCards;
+        const st = s.agentSessionStatus;
+        const next =
+          err && Array.isArray(cards)
+            ? cards.filter(
+                (c) =>
+                  (c.sessionId && sid && c.sessionId !== sid) ||
+                  (c.projectPath && p && !sameProjectPath(c.projectPath, p)) ||
+                  (c.subsystem !== 'dialogue' && c.subsystem !== 'provider') ||
+                  !c.summary ||
+                  renderAgentErrorMessage(c.summary, t) !== err,
+              )
+            : cards;
+        return {
+          agentError: null,
+          ...(st === 'interrupted' || st === 'error' ? { agentSessionStatus: 'idle' } : {}),
+          ...(Array.isArray(cards) && Array.isArray(next) && next.length !== cards.length
+            ? { runtimeIncidentCards: next }
+            : {}),
+        };
+      });
     },
 
     async recoverInterruptedWork(input) {

@@ -2959,7 +2959,7 @@
       "symbol": "createAgentSessionSlice->window.closureDesktop",
       "anchor": "5f2d1ff4622276ce",
       "sample": "titleWin.__agentSessionTitleUnsubscribe = window.closureDesktop.agent.onAgentStreamEvent(",
-      "line": 439,
+      "line": 438,
       "count": 1
     },
     {
@@ -2969,7 +2969,7 @@
       "symbol": "createAgentSessionSlice->window.closureDesktop",
       "anchor": "6b9cd33a223949d6",
       "sample": "typeof window.closureDesktop?.agent?.onAgentStreamEvent === 'function'",
-      "line": 435,
+      "line": 434,
       "count": 1
     },
     {
@@ -6235,10 +6235,10 @@
       "file": "apps/desktop/client/shell/main/runtime/piDurable/dialogueHost/hostKernel.ts",
       "symbol": "<file-lines>",
       "anchor": "max-lines:800",
-      "sample": "1792 lines (limit 800)",
-      "line": 1792,
+      "sample": "1789 lines (limit 800)",
+      "line": 1789,
       "count": 1,
-      "maxLines": 1792
+      "maxLines": 1789
     },
     {
       "fingerprint": "no-god-file-over-800-lines|apps/desktop/client/shell/main/runtime/piDurable/dialogueHost/hostToolsAndProjection.ts|<file-lines>|max-lines:800",
@@ -6411,10 +6411,10 @@
       "file": "apps/desktop/client/shell/main/runtime/piDurable/nativeOperationTool.ts",
       "symbol": "<file-lines>",
       "anchor": "max-lines:800",
-      "sample": "987 lines (limit 800)",
-      "line": 987,
+      "sample": "977 lines (limit 800)",
+      "line": 977,
       "count": 1,
-      "maxLines": 987
+      "maxLines": 977
     },
     {
       "fingerprint": "no-god-file-over-800-lines|apps/desktop/client/shell/main/runtime/piDurable/nativeOriginalRequestWitness.ts|<file-lines>|max-lines:800",
@@ -12504,10 +12504,10 @@
       "file": "apps/desktop/client/shell/main/ipc/toolHandlers/settingMdHandlers.ts",
       "symbol": "<file-lines>",
       "anchor": "max-lines:500",
-      "sample": "645 lines (limit 500)",
-      "line": 645,
+      "sample": "643 lines (limit 500)",
+      "line": 643,
       "count": 1,
-      "maxLines": 645
+      "maxLines": 643
     },
     {
       "fingerprint": "no-new-file-over-500-lines|apps/desktop/client/shell/main/ipc/workbenchApply.ts|<file-lines>|max-lines:500",

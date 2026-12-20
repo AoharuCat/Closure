@@ -106,6 +106,7 @@ import { buildMainRunConfig } from './systemPrompt';
 import { resetAwaitingAuthorWakeGate } from './leaderWakeupQueue';
 import type { ChildAndBgRuntime } from './childAndBgRuntime';
 import type { NativeDialogueBridge } from './nativeDialogueBridge';
+import { preserveStructuredAdmissionError, readStructuredErrorCode } from './admissionError';
 import {
   VerifiedWorkbenchAuthorityAbsentError,
   type WorkflowRuntime,
@@ -1069,9 +1070,11 @@ export function createDialogueStreamRuntime(
           },
         });
       } catch (err) {
+        const normalizedErr = preserveStructuredAdmissionError(err);
         questionChannel.abortSession(input.sessionId);
-        const errMsg = err instanceof Error ? err.message : String(err);
-        if (isAbortError(err)) {
+        const errMsg =
+          normalizedErr instanceof Error ? normalizedErr.message : String(normalizedErr);
+        if (isAbortError(normalizedErr)) {
           updateStatus(input.sessionId, 'aborted');
           runState.markAborted(input.sessionId);
           const abortedTelemetry = accumulateTurnTelemetry([...turnStepTelemetry.values()]);
@@ -1084,13 +1087,14 @@ export function createDialogueStreamRuntime(
             },
           });
         } else {
-          logger.error({ sessionId: input.sessionId, err: errMsg }, 'stream run failed');
+          const errorCode = readStructuredErrorCode(normalizedErr);
+          const logMeta = errorCode
+            ? { sessionId: input.sessionId, err: errMsg, errorCode }
+            : { sessionId: input.sessionId, err: errMsg };
+          logger.error(logMeta, 'stream run failed');
           updateStatus(input.sessionId, 'error', errMsg);
           runState.failRun(input.sessionId, errMsg);
-          input.sendEvent({
-            type: 'error',
-            data: { message: errMsg },
-          });
+          input.sendEvent({ type: 'error', data: { message: errMsg } });
           try {
             getRuntimeIncidentAgentHooks()?.onDialogueStreamError?.({
               projectPath: session.projectPath,
@@ -1098,11 +1102,9 @@ export function createDialogueStreamRuntime(
               errorMessage: errMsg,
               ...(input.messageKind ? { messageKind: input.messageKind } : {}),
             });
-          } catch {
-            /* isolate dialogue incident emit */
-          }
+          } catch {}
         }
-        throw err;
+        throw normalizedErr;
       } finally {
         clearInjectedRuntimeIncidentIds(input.sessionId);
         // Restore single-turn non-methodology skill state and persist tombstone if already on disk.
@@ -1118,14 +1120,12 @@ export function createDialogueStreamRuntime(
               try {
                 overwriteMessagesFile(session.projectPath, session.id, session.messages);
               } catch (clearPersistErr) {
+                const errText =
+                  clearPersistErr instanceof Error
+                    ? clearPersistErr.message
+                    : String(clearPersistErr);
                 logger.warn(
-                  {
-                    sessionId: session.id,
-                    err:
-                      clearPersistErr instanceof Error
-                        ? clearPersistErr.message
-                        : String(clearPersistErr),
-                  },
+                  { sessionId: session.id, err: errText },
                   'clearActiveSkill: failed to persist activeSkillCleared tombstone',
                 );
               }

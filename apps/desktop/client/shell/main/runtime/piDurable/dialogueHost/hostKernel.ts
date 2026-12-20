@@ -87,9 +87,9 @@ import {
   type NativeOperationSnapshot,
 } from '../nativeOperation';
 import {
-  currentNativeToolOccurrence,
   nativeSourceHash,
   assertNativeOperationToolsSettledInTx,
+  resolveActiveDerivedSummaryOccurrenceKey,
 } from '../nativeOperationTool';
 import { externalAuthorityRowMatches } from '../externalAuthoritySnapshot';
 import {
@@ -543,20 +543,17 @@ export function createHostKernel(options: ClosureDialogueHostOptions) {
               operationRefs.push(
                 ...(JSON.parse(revisions[OPERATION_LINEAGE_REVISION]) as PiNativeOperationRef[]),
               );
-            const liveSummary = currentNativeToolOccurrence();
             const summaryOrigin =
               revisions[OPERATION_ORIGIN_REVISION] === undefined
                 ? undefined
                 : (JSON.parse(revisions[OPERATION_ORIGIN_REVISION]) as ConfiguredOrigin);
             const ownSummary =
-              liveSummary &&
-              summaryOrigin?.kind === 'operation' &&
-              summaryOrigin.role === 'setting-summary' &&
-              nativeSourceHash(summaryOrigin.operation) ===
-                nativeSourceHash(liveSummary.operation) &&
-              nativeSourceHash(summaryOrigin.toolOccurrence) ===
-                nativeSourceHash(liveSummary.toolOccurrence)
-                ? liveSummary.occurrenceKey
+              summaryOrigin?.kind === 'operation' && summaryOrigin.role === 'setting-summary'
+                ? resolveActiveDerivedSummaryOccurrenceKey({
+                    projectPath,
+                    operation: summaryOrigin.operation,
+                    toolOccurrence: summaryOrigin.toolOccurrence,
+                  })
                 : undefined;
             assertNativeOperationToolsSettledInTx(
               tx,

@@ -16,6 +16,7 @@ import { getLogger } from '../logger';
 import {
   classifyProviderFailureCategory,
   emitRuntimeIncident,
+  isLocalWriteGuardError,
 } from '../observability/incidentSink';
 import {
   createRuntimeIncidentCoordinator,
@@ -336,6 +337,7 @@ export function installAgentIncidentBridge(
       inbox.markIncidentsReported(projectPath, incidentIds);
     },
     onDialogueStreamError: (info) => {
+      if (isLocalWriteGuardError(info.errorMessage)) return;
       const cat = classifyProviderFailureCategory(undefined, info.errorMessage);
       if (cat === null) return;
       emitRuntimeIncident({
@@ -350,7 +352,9 @@ export function installAgentIncidentBridge(
       });
     },
     onBgTaskFailed: (info) => {
-      const rawCat = classifyProviderFailureCategory(undefined, info.error);
+      const rawCat = isLocalWriteGuardError(info.error)
+        ? 'task_failed'
+        : classifyProviderFailureCategory(undefined, info.error);
       if (rawCat === null) return false;
       const category: RuntimeIncidentCategory = rawCat === 'provider' ? 'task_failed' : rawCat;
       const exhausted = info.autoResumeCount >= MAX_AUTO_RESUME_ATTEMPTS;

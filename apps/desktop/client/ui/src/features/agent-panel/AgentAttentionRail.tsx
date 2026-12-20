@@ -115,15 +115,29 @@ export function AgentAttentionRail({
     [enhancedGoals, dismissedGoalIds],
   );
 
-  const visibleIncidentCount = useMemo(
-    () =>
-      runtimeIncidentCards.filter(
-        (c) =>
-          (!c.sessionId || !sessionId || c.sessionId === sessionId) &&
-          (!c.projectPath || !projectPath || sameProjectPath(c.projectPath, projectPath)),
-      ).length,
-    [runtimeIncidentCards, sessionId, projectPath],
-  );
+  const { visibleIncidents, excludedIncidentIds } = useMemo(() => {
+    const tailErrorText = hasSessionTailError && error ? renderAgentErrorMessage(error, t) : null;
+    const kept: RuntimeIncidentCardPayload[] = [];
+    const excluded = new Set<string>();
+    for (const c of runtimeIncidentCards) {
+      const sameSession =
+        (!c.sessionId || !sessionId || c.sessionId === sessionId) &&
+        (!c.projectPath || !projectPath || sameProjectPath(c.projectPath, projectPath));
+      if (!sameSession) continue;
+      if (
+        tailErrorText !== null &&
+        (c.subsystem === 'dialogue' || c.subsystem === 'provider') &&
+        c.summary &&
+        renderAgentErrorMessage(c.summary, t) === tailErrorText
+      ) {
+        excluded.add(c.incidentId);
+        continue;
+      }
+      kept.push(c);
+    }
+    return { visibleIncidents: kept, excludedIncidentIds: excluded };
+  }, [runtimeIncidentCards, sessionId, projectPath, hasSessionTailError, error, t]);
+  const visibleIncidentCount = visibleIncidents.length;
 
   const items: AttentionSlotItem[] = [];
 
@@ -229,6 +243,7 @@ export function AgentAttentionRail({
       node: (
         <RuntimeIncidentCard
           maxVisible={expanded ? undefined : 1}
+          excludeIncidentIds={excludedIncidentIds.size > 0 ? excludedIncidentIds : undefined}
           onResumeChapterChain={onResumeChapterChain}
           onRetryManual={onRetryIncidentManual}
         />
