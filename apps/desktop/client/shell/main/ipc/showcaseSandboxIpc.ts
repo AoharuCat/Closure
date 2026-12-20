@@ -11,12 +11,11 @@ import type {
   CustomTableRow,
   CustomWorldTableDefInput,
   FactionWorldClock,
-  MediaUseTarget,
+  WorldSimEdge,
   WorldSimTickAuditSummary,
 } from '@closure/shared-contracts';
 import { getDb } from '../db/index';
 import * as dbIndexMod from '../db/index';
-import type { AssetRecord } from '../db/assetRepository';
 import {
   SHOWCASE_SANDBOX_PROJECT_ID,
   clearEphemeralShowcaseProject,
@@ -53,6 +52,12 @@ import {
   registerShowcaseSenderProjectResolver,
   resolveExecutionPolicy,
 } from './showcaseExecutionPolicy';
+import {
+  SHOWCASE_BUNDLED_VISUAL_SPECS,
+  getShowcaseBundledAssetRecords,
+  purgeShowcaseDeconChildTables,
+  seedShowcaseMaterialAndDecon,
+} from './showcaseSandboxSeed';
 
 export {
   SHOWCASE_SANDBOX_READONLY_ERROR,
@@ -60,6 +65,7 @@ export {
   ShowcaseSandboxReadonlyError,
   assertNotShowcaseSandboxBilling,
   assertNotShowcaseSandboxWrite,
+  getShowcaseBundledAssetRecords,
   installShowcasePathWriteGuard,
   isShowcaseSandboxReadonlyError,
   isShowcaseSandboxTarget,
@@ -95,6 +101,8 @@ const SHOWCASE_GITIGNORE = [
   '!.closure/setting/',
   '!.closure/setting/card-schema.yaml',
   '!.closure/showcase-world-seed.json',
+  '!.closure/showcase-materials-decon-seed.json',
+  '!.closure/showcase-visual-director-seed.json',
   '!.closure/showcase-template-stamp.json',
   '*.corrupt-*',
   '',
@@ -118,116 +126,8 @@ interface ShowcaseWorldSeedPayload {
     factionClocks?: FactionWorldClock[];
     actorClocks?: ActorAgendaClock[];
     ripples?: CausalRipple[];
+    edges?: WorldSimEdge[];
   };
-}
-
-interface ShowcaseBundledVisualSpec {
-  assetId: string;
-  assetName: string;
-  assetGroup: '角色' | '场景' | '封面';
-  summary: string;
-  relativePath: string;
-  mimeType: 'image/webp' | 'image/jpeg' | 'image/png';
-  width: number;
-  height: number;
-  uses: MediaUseTarget[];
-}
-
-const SHOWCASE_BUNDLED_VISUAL_SPECS: readonly ShowcaseBundledVisualSpec[] = [
-  {
-    assetId: 'visual-cover-work-showcase-rice-shower',
-    assetName: '《魔法少女米浴》书封',
-    assetGroup: '封面',
-    summary: '示范书《魔法少女米浴：圣翠特的百日守夜》官方竖版封面',
-    relativePath: 'assets/images/cover.webp',
-    mimeType: 'image/webp',
-    width: 576,
-    height: 842,
-    uses: [{ kind: 'project-cover', subjectId: 'work-showcase-rice-shower', slot: 'cover' }],
-  },
-  {
-    assetId: 'visual-avatar-char-rice-shower',
-    assetName: '米浴 · 角色头像',
-    assetGroup: '角色',
-    summary: '主角米浴（蓝蔷薇）角色头像与立绘绑定',
-    relativePath: 'assets/images/avatar-rice.webp',
-    mimeType: 'image/webp',
-    width: 256,
-    height: 256,
-    uses: [
-      { kind: 'character-avatar', subjectId: 'char-rice-shower', slot: 'avatar' },
-      { kind: 'character-portrait', subjectId: 'char-rice-shower', slot: 'portrait' },
-    ],
-  },
-  {
-    assetId: 'visual-avatar-char-mihono-bourbon',
-    assetName: '美浦波旁 · 角色头像',
-    assetGroup: '角色',
-    summary: '风纪观测课美浦波旁角色头像与立绘绑定',
-    relativePath: 'assets/images/avatar-bourbon.webp',
-    mimeType: 'image/webp',
-    width: 256,
-    height: 256,
-    uses: [
-      { kind: 'character-avatar', subjectId: 'char-mihono-bourbon', slot: 'avatar' },
-      { kind: 'character-portrait', subjectId: 'char-mihono-bourbon', slot: 'portrait' },
-    ],
-  },
-  {
-    assetId: 'visual-avatar-char-hoshino-aoi',
-    assetName: '星野葵 · 角色头像',
-    assetGroup: '角色',
-    summary: '室友星野葵角色头像与立绘绑定',
-    relativePath: 'assets/images/avatar-aoi.webp',
-    mimeType: 'image/webp',
-    width: 256,
-    height: 256,
-    uses: [
-      { kind: 'character-avatar', subjectId: 'char-hoshino-aoi', slot: 'avatar' },
-      { kind: 'character-portrait', subjectId: 'char-hoshino-aoi', slot: 'portrait' },
-    ],
-  },
-  {
-    assetId: 'visual-avatar-char-stardust-remnant',
-    assetName: '星屑残响 · 角色头像',
-    assetGroup: '角色',
-    summary: '旧钟楼星屑残响角色头像与立绘绑定',
-    relativePath: 'assets/images/avatar-stardust.webp',
-    mimeType: 'image/webp',
-    width: 256,
-    height: 256,
-    uses: [
-      { kind: 'character-avatar', subjectId: 'char-stardust-remnant', slot: 'avatar' },
-      { kind: 'character-portrait', subjectId: 'char-stardust-remnant', slot: 'portrait' },
-    ],
-  },
-  {
-    assetId: 'visual-map-map-st-trecent',
-    assetName: '圣翠特学园 · 手绘地图',
-    assetGroup: '场景',
-    summary: '圣翠特学园都市守夜全域手绘场景底图',
-    relativePath: 'assets/images/campus-map.webp',
-    mimeType: 'image/webp',
-    width: 800,
-    height: 450,
-    uses: [{ kind: 'atlas-base-image', subjectId: 'map-st-trecent', slot: 'base' }],
-  },
-];
-
-export function getShowcaseBundledAssetRecords(): AssetRecord[] {
-  const updatedAt = '2026-11-15T12:00:00.000Z';
-  return SHOWCASE_BUNDLED_VISUAL_SPECS.map((spec) => ({
-    assetId: spec.assetId,
-    projectId: SHOWCASE_SANDBOX_PROJECT_ID,
-    assetType: 'image',
-    assetName: spec.assetName,
-    assetGroup: spec.assetGroup,
-    assetStatus: 'active',
-    relativePath: spec.relativePath,
-    summary: spec.summary,
-    version: 1,
-    updatedAt,
-  }));
 }
 
 export interface ShowcaseSandboxOptions {
@@ -522,6 +422,7 @@ export function purgeShowcaseGlobalSqliteData(options?: { skipIfDbClosed?: boole
           ).run(SHOWCASE_SANDBOX_PROJECT_ID);
         }
       }
+      purgeShowcaseDeconChildTables(db, tableNames, materialRefPrefix);
 
       // 2. 清理全部含 material_ref 列的拆书/材料派生表（如 closure_decon_facts / entity / dictionary）
       for (const table of tables) {
@@ -611,6 +512,7 @@ function seedShowcaseGlobalSqliteData(sandboxDir: string): void {
           factionClocks: sim.factionClocks ?? [],
           actorClocks: sim.actorClocks ?? [],
           ripples: sim.ripples ?? [],
+          edges: sim.edges ?? [],
         });
       }
     } catch (err) {
@@ -618,12 +520,18 @@ function seedShowcaseGlobalSqliteData(sandboxDir: string): void {
     }
   }
 
+  seedShowcaseMaterialAndDecon(sandboxDir);
+
   for (const spec of SHOWCASE_BUNDLED_VISUAL_SPECS) {
     const absFile = path.join(sandboxDir, spec.relativePath);
     if (!fs.existsSync(absFile)) continue;
     try {
       const bytes = fs.readFileSync(absFile);
       const sha256 = createHash('sha256').update(bytes).digest('hex');
+      const promptFingerprint = createHash('sha256')
+        .update(spec.prompt, 'utf8')
+        .digest('hex')
+        .slice(0, 16);
       const result = upsertVisualAsset({
         assetId: spec.assetId,
         projectId: SHOWCASE_SANDBOX_PROJECT_ID,
@@ -635,6 +543,15 @@ function seedShowcaseGlobalSqliteData(sandboxDir: string): void {
         height: spec.height,
         originKind: 'imported',
         stylePackId: 'vpack-showcase-rice-shower-v1',
+        promptFingerprint,
+        metadataSource: 'recipe',
+        seed: spec.seed,
+        metadataJson: JSON.stringify({
+          prompt: spec.prompt,
+          model: spec.model,
+          seed: spec.seed,
+          origin: 'showcase-bundled-readonly',
+        }),
         ratingScope: 'general',
         deduplicateBySha256: true,
       });
@@ -664,8 +581,16 @@ async function isHealthyShowcaseSandbox(sandboxDir: string, templateDir: string)
     'chapters/sp01.md',
     'chapters/ch03.md',
     'settings/writing-rules.json',
+    'settings/chapter-rule-overrides.json',
+    'settings/st-trecent-campus-chronicle.md',
+    'settings/style.md',
+    'materials/st-trecent-folklore-excerpt.md',
+    'materials/.derived/st-trecent-folklore-excerpt.md',
     'maps/atlas.json',
     '.closure/showcase-replay.json',
+    '.closure/showcase-world-seed.json',
+    '.closure/showcase-materials-decon-seed.json',
+    '.closure/showcase-visual-director-seed.json',
     SHOWCASE_TEMPLATE_STAMP_REL,
   ];
   for (const rel of requiredFiles) {
@@ -706,6 +631,9 @@ async function seedShowcaseSandboxWithGitTimeline(
   templateDir: string,
   sandboxDir: string,
 ): Promise<void> {
+  await projectLifecycleMod.runLifecycleTeardownHooks?.(sandboxDir, 'delete').catch((err) => {
+    getLogger().warn({ sandboxDir, err }, 'showcase sandbox reset teardown hook warning');
+  });
   await projectLifecycleMod
     .releaseProjectHandles(sandboxDir, 'delete', {
       registryId: SHOWCASE_SANDBOX_PROJECT_ID,
@@ -729,6 +657,16 @@ async function seedShowcaseSandboxWithGitTimeline(
   await copyRelativeFile(templateDir, sandboxDir, '.closure/showcase-replay.json');
   await copyRelativeFileIfExists(templateDir, sandboxDir, '.closure/setting/card-schema.yaml');
   await copyRelativeFileIfExists(templateDir, sandboxDir, '.closure/showcase-world-seed.json');
+  await copyRelativeFileIfExists(
+    templateDir,
+    sandboxDir,
+    '.closure/showcase-materials-decon-seed.json',
+  );
+  await copyRelativeFileIfExists(
+    templateDir,
+    sandboxDir,
+    '.closure/showcase-visual-director-seed.json',
+  );
   await copyRelativeDirIfExists(templateDir, sandboxDir, 'assets');
   await copyRelativeDirIfExists(templateDir, sandboxDir, 'maps/assets');
 

@@ -5189,10 +5189,10 @@
       "file": "apps/desktop/client/shell/main/ipc/showcaseSandboxIpc.ts",
       "symbol": "<file-lines>",
       "anchor": "max-lines:800",
-      "sample": "925 lines (limit 800)",
-      "line": 925,
+      "sample": "863 lines (limit 800)",
+      "line": 863,
       "count": 1,
-      "maxLines": 925
+      "maxLines": 863
     },
     {
       "fingerprint": "no-god-file-over-800-lines|apps/desktop/client/shell/main/ipc/toolExecution.ts|<file-lines>|max-lines:800",
@@ -5519,10 +5519,10 @@
       "file": "apps/desktop/client/shell/main/ipc/visualDirectorIpc.ts",
       "symbol": "<file-lines>",
       "anchor": "max-lines:800",
-      "sample": "3162 lines (limit 800)",
-      "line": 3162,
+      "sample": "3157 lines (limit 800)",
+      "line": 3157,
       "count": 1,
-      "maxLines": 3162
+      "maxLines": 3157
     },
     {
       "fingerprint": "no-god-file-over-800-lines|apps/desktop/client/shell/main/ipc/worldIpc.ts|<file-lines>|max-lines:800",
@@ -16534,7 +16534,7 @@
       "symbol": "handle->registerGuardedIpc(<dynamic>)",
       "anchor": "2c6a11dc9c3d42d4",
       "sample": "registerGuardedIpc<[unknown?], unknown>(channel, {",
-      "line": 681,
+      "line": 682,
       "count": 1
     },
     {
@@ -16544,7 +16544,7 @@
       "symbol": "registerVisualDirectorIpc->registerGuardedIpc(<dynamic>)",
       "anchor": "1a2bc422819fa1d9",
       "sample": "registerGuardedIpc<[], PickedImportFile | null>(",
-      "line": 2112,
+      "line": 2113,
       "count": 1
     },
     {
@@ -16554,7 +16554,7 @@
       "symbol": "registerVisualDirectorIpc->registerGuardedIpc(<dynamic>)",
       "anchor": "c6b4eb6cf65c977d",
       "sample": "registerGuardedIpc<[unknown?], PickedImportFile[]>(",
-      "line": 2197,
+      "line": 2198,
       "count": 1
     },
     {

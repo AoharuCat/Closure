@@ -239,5 +239,56 @@
       "fourHandsOccupationLock": true,
       "clothingStateContinuity": true
     }
-  }
+  },
+  "proseScaleCalibration": {
+    "expressionLight": "dramatic_immersion",
+    "customLightNote": "雨夜冷雾银蓝与宿舍/风灯暖黄双色对照，情绪一律先落于器物细节与微动作，忌抽象抒情总结。",
+    "primaryRulers": ["space_camera", "voice_restraint"],
+    "guardrailRuler": "paragraph_clarity",
+    "targetProjection": {
+      "cadence": "steady_cool",
+      "distance": "close_subjective",
+      "thickness": "layered_subtext"
+    }
+  },
+  "conditionalFeedbackRules": [
+    {
+      "id": "rule-rice-dual-voice",
+      "title": "米浴双面声纹分界",
+      "instruction": "米浴处于白昼园艺委员态时保持轻软自谦与微小的致歉习惯；一旦切入“蓝蔷薇”守夜态，经共鸣器压低半度，语句须短促果决、零多余修饰。",
+      "enabled": true,
+      "applyTo": ["write", "review", "revise", "inline_edit"],
+      "condition": {
+        "characterIds": ["char-rice-shower"]
+      },
+      "ratingScope": "general",
+      "priority": 20
+    },
+    {
+      "id": "rule-bourbon-data-first",
+      "title": "波旁数据先行与克制护短",
+      "instruction": "美浦波旁发言优先落于精确时刻、湿度或残响读数，不得直白抒情；关切与护短须通过备用音叉、温热毛巾或技术建议克制外化。",
+      "enabled": true,
+      "applyTo": ["write", "review", "revise"],
+      "condition": {
+        "characterIds": ["char-mihono-bourbon"]
+      },
+      "ratingScope": "general",
+      "priority": 15
+    },
+    {
+      "id": "rule-aoi-warm-boundary",
+      "title": "星野葵暖灯日常与马甲边界",
+      "instruction": "第 8 章护花手势触发前，星野葵绝不可无铺垫识破“蓝蔷薇”真身；她通过洋甘菊茶、蜂蜜柠檬糖与留亮廊灯承托白昼温度。",
+      "enabled": true,
+      "applyTo": ["write", "review"],
+      "condition": {
+        "characterIds": ["char-hoshino-aoi"],
+        "chapterKinds": ["normal"]
+      },
+      "ratingScope": "general",
+      "priority": 10
+    }
+  ],
+  "updatedAt": "2026-12-20T00:00:00.000Z"
 }
