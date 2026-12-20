@@ -1,11 +1,6 @@
-// MR-3 D5（root Decision 2 + no-final recovery 增量）：normal bootstrap 私有档隔离缝。
-// **本 import 必须保持全文件第一**——ESM 模块体执行顺序 = import 声明序（bundle 成
-// CJS 后 require 同序），privateProfile 模块体（加载即同步执行 bootstrap）先于本文件
-// 一切其他 import 的模块级代码运行：任何 imported writer/child/credential/network
-// 的路径解析与副作用都发生在私有档重定向之后。未设 ORISON_PRIVATE_PROFILE（一切正常
-// 安装/开发运行）→ 模块体 {active:false} 零效应早退，正常缺省字节级保持；已设 →
-// app.setPath + 进程 env 重定向 + 私有档内同步 prewrite admission 日志（详情见
-// bootstrap/privateProfile.ts 模块头）。
+// Must stay the very first import so ESM/CJS module evaluation redirects privateProfile paths
+// (app.setPath, env, prewrite admission log) before any other imported module runs side effects.
+// See bootstrap/privateProfile.ts for details.
 import { privateProfileBootstrapResult as privateProfileBootstrap } from './bootstrap/privateProfile';
 import { readNamespaceEnvironment } from '@closure/shared-contracts/contracts/namespace-env';
 import { stopVectorIntegrationAdmission, closeVectorIntegration } from './db/vectorIntegration';
@@ -113,6 +108,7 @@ import { registerSourceLifecycleIpc } from './ipc/sourceLifecycleIpc';
 import { registerSourceUpdatesIpc } from './ipc/sourceUpdatesIpc';
 import { registerFocusedStateRepairIpc } from './ipc/focusedStateRepairIpc';
 import { registerChapterSwipesIpc } from './ipc/chapterSwipesIpc';
+import { register05xIpc } from './ipc/register05xIpc';
 import { registerCloudSyncMainWiring } from './ipc/cloudSyncIpc';
 import { initProjectsRoot } from './ipc/pathGuard';
 import { loadWindowState, trackWindowState } from './windowState';
@@ -1438,6 +1434,7 @@ function registerAllIpc() {
   registerSourceUpdatesIpc();
   registerFocusedStateRepairIpc();
   registerChapterSwipesIpc();
+  register05xIpc();
   cloudSyncWiring = registerCloudSyncMainWiring();
   registerMcpEntryIpc();
   registerBrowserResearchIpc();

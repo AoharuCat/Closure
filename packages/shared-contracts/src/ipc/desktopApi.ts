@@ -17,8 +17,6 @@ import type {
   ApplyCardPresetIpcResult,
   AssetRecord,
   AssetUpsertInput,
-  AtlasEcosystemApi,
-  AtlasWorkspaceApi,
   AuditRescueGuardReport,
   AuditRescueRequest,
   AuditRescueResult,
@@ -256,24 +254,7 @@ import type {
   WindowMaterialState,
   WorkbenchChildRoundTarget,
   WorkbenchDesktopApi,
-  WorldChangedEvent,
-  WorldCustomTableDeleteRequest,
-  WorldCustomTableDeleteResponse,
-  WorldCustomTableDetailRequest,
-  WorldCustomTableDetailResponse,
-  WorldCustomTableMutateRequest,
-  WorldCustomTableMutateResponse,
-  WorldCustomTableUpsertRequest,
-  WorldCustomTableUpsertResponse,
-  WorldCustomTablesListRequest,
-  WorldCustomTablesListResponse,
-  WorldOverview,
-  WorldOverviewRequest,
   WorldSimV2DesktopApi,
-  WorldSliceDetail,
-  WorldSliceDetailRequest,
-  WorldSubjectDetail,
-  WorldSubjectDetailRequest,
   WritingPreset,
   WritingRulesConfig,
 } from '../index';
@@ -323,9 +304,6 @@ import type {
   WorkbenchRecallReadResult,
 } from '../contracts/workbench-recall';
 import type {
-  AuditChapterPovIpcInput,
-  AuditChapterPovIpcResult,
-  BuildVolumeRetrospectiveIpcInput,
   DrawVariantsSessionDto,
   EntityRenamePreviewDto,
   ExecuteEntityRenameIpcInput,
@@ -336,14 +314,8 @@ import type {
   FinalContextSnapshotsClearResult,
   FinalContextSnapshotsListInput,
   FinalContextSnapshotsListResult,
-  ForeshadowFooterReminderDto,
-  ForeshadowFooterReminderIpcInput,
-  ForeshadowGanttIpcInput,
-  ForeshadowGanttProjectionDto,
   ListTurnWriteJournalsIpcInput,
   ListTurnWriteJournalsIpcResult,
-  NextVolumeOpeningContextDto,
-  NextVolumeOpeningContextIpcInput,
   PreviewEntityRenameIpcInput,
   RunDrawVariantsIpcInput,
   SelectDrawVariantIpcInput,
@@ -358,9 +330,6 @@ import type {
   StyleSamplesListResult,
   UndoEntityRenameIpcInput,
   UndoEntityRenameIpcResult,
-  UpsertForeshadowIpcInput,
-  UpsertForeshadowIpcResult,
-  VolumeRetrospectiveRecordDto,
   ZeroLlmRecallPreviewIpcInput,
   ZeroLlmRecallPreviewIpcResult,
 } from './cocreationKernelTypes';
@@ -401,9 +370,19 @@ import type {
   VisualStudioDesktopApi,
 } from './desktopApiSharedTypes';
 export type * from './desktopApiSharedTypes';
+import type {
+  Chapter05xDesktopApi,
+  Models05xDesktopApi,
+  Project05xDesktopApi,
+  Setting05xDesktopApi,
+} from './desktopApi05x';
+import type { AtlasDesktopApi, WorldDesktopApi } from './desktopApiAtlas';
+export type * from './desktopApi05x';
+export type * from './desktopApiAtlas';
 type ChapterRuntimeApi = EnhancedGenerationRuntimeApi &
   FocusedStateRepairDesktopApi &
-  ChapterSwipesDesktopApi;
+  ChapterSwipesDesktopApi &
+  Chapter05xDesktopApi;
 export interface KeyEncryptionDiagnostics {
   available: boolean;
   platform: string;
@@ -418,71 +397,74 @@ export interface KeyEncryptionDiagnostics {
 }
 /** Single-source Desktop Preload API surface (25 domain namespaces, strictly <= 25 top-level keys). */
 export interface ClosureDesktopApi {
-  project: CloudSyncProjectDesktopApi & {
-    pickProjectDirectory(): Promise<string | null>;
-    pickProjectParent(): Promise<string | null>;
-    createProjectDirectory(parentDir: string, name: string): Promise<string>;
-    pickCoverImage(): Promise<string | null>;
-    copyCoverImage(src: string, projectDir: string): Promise<string>;
-    saveProjectMeta(
-      projectDir: string,
-      meta: Record<string, unknown>,
-    ): Promise<ProjectMutationResult>;
-    ensureProjectDocument(
-      projectDir: string,
-      meta: Record<string, unknown>,
-    ): Promise<ProjectMutationResult>;
-    syncChaptersMeta(
-      projectDir: string,
-      chapters: Array<{
-        id: string;
-        title: string;
-        sort_order: number;
-        status: string;
-        word_count?: number;
-        summary?: string;
-        summary_source?: string;
-        sections?: Array<{
+  project: CloudSyncProjectDesktopApi &
+    Project05xDesktopApi & {
+      pickProjectDirectory(): Promise<string | null>;
+      pickProjectParent(): Promise<string | null>;
+      createProjectDirectory(parentDir: string, name: string): Promise<string>;
+      pickCoverImage(): Promise<string | null>;
+      copyCoverImage(src: string, projectDir: string): Promise<string>;
+      saveProjectMeta(
+        projectDir: string,
+        meta: Record<string, unknown>,
+      ): Promise<ProjectMutationResult>;
+      ensureProjectDocument(
+        projectDir: string,
+        meta: Record<string, unknown>,
+      ): Promise<ProjectMutationResult>;
+      syncChaptersMeta(
+        projectDir: string,
+        chapters: Array<{
           id: string;
-          title?: string;
+          title: string;
           sort_order: number;
-          content_file: string;
+          status: string;
           word_count?: number;
-        }>;
-        [key: string]: unknown;
-      }>,
-      baseChapterIds?: string[],
-    ): Promise<ProjectMutationResult & { mergedChapterIds?: string[] }>;
-    loadProjectMeta(projectDir: string): Promise<Record<string, unknown> | null>;
-    loadProjectDocument(projectDir: string): Promise<Record<string, unknown> | null>;
-    openProjectShell(projectPath: string): Promise<ProjectShellSnapshot | null>;
-    reconcileChaptersMeta(
-      projectPath: string,
-      openEpoch?: number,
-    ): Promise<ReconcileChaptersMetaResult | null>;
-    onProjectHydrationProgress(cb: (evt: ProjectHydrationProgressEvent) => void): () => void;
-    watchProject(projectDir: string): Promise<void>;
-    unwatchProject(): Promise<void>;
-    ensureProjectRegistration(input: {
-      projectId?: string;
-      name: string;
-      type: 'novel' | 'script';
-      localFingerprint: string;
-      path?: string;
-      coverImage?: string;
-    }): Promise<{ projectId: string; name: string; type: string }>;
-    listRegisteredProjects(): Promise<RegisteredProject[]>;
-    touchProjectRegistration(input: {
-      localFingerprint: string;
-      coverImage?: string;
-    }): Promise<void>;
-    duplicateProject(projectPath: string, name: string): Promise<ProjectLifecycleResult>;
-    renameProject(projectPath: string, name: string): Promise<ProjectLifecycleResult>;
-    deleteProject(projectPath: string): Promise<ProjectLifecycleResult>;
-    previewEntityRename(input: PreviewEntityRenameIpcInput): Promise<EntityRenamePreviewDto>;
-    executeEntityRename(input: ExecuteEntityRenameIpcInput): Promise<ExecuteEntityRenameIpcResult>;
-    undoEntityRename(input: UndoEntityRenameIpcInput): Promise<UndoEntityRenameIpcResult>;
-  };
+          summary?: string;
+          summary_source?: string;
+          sections?: Array<{
+            id: string;
+            title?: string;
+            sort_order: number;
+            content_file: string;
+            word_count?: number;
+          }>;
+          [key: string]: unknown;
+        }>,
+        baseChapterIds?: string[],
+      ): Promise<ProjectMutationResult & { mergedChapterIds?: string[] }>;
+      loadProjectMeta(projectDir: string): Promise<Record<string, unknown> | null>;
+      loadProjectDocument(projectDir: string): Promise<Record<string, unknown> | null>;
+      openProjectShell(projectPath: string): Promise<ProjectShellSnapshot | null>;
+      reconcileChaptersMeta(
+        projectPath: string,
+        openEpoch?: number,
+      ): Promise<ReconcileChaptersMetaResult | null>;
+      onProjectHydrationProgress(cb: (evt: ProjectHydrationProgressEvent) => void): () => void;
+      watchProject(projectDir: string): Promise<void>;
+      unwatchProject(): Promise<void>;
+      ensureProjectRegistration(input: {
+        projectId?: string;
+        name: string;
+        type: 'novel' | 'script';
+        localFingerprint: string;
+        path?: string;
+        coverImage?: string;
+      }): Promise<{ projectId: string; name: string; type: string }>;
+      listRegisteredProjects(): Promise<RegisteredProject[]>;
+      touchProjectRegistration(input: {
+        localFingerprint: string;
+        coverImage?: string;
+      }): Promise<void>;
+      duplicateProject(projectPath: string, name: string): Promise<ProjectLifecycleResult>;
+      renameProject(projectPath: string, name: string): Promise<ProjectLifecycleResult>;
+      deleteProject(projectPath: string): Promise<ProjectLifecycleResult>;
+      previewEntityRename(input: PreviewEntityRenameIpcInput): Promise<EntityRenamePreviewDto>;
+      executeEntityRename(
+        input: ExecuteEntityRenameIpcInput,
+      ): Promise<ExecuteEntityRenameIpcResult>;
+      undoEntityRename(input: UndoEntityRenameIpcInput): Promise<UndoEntityRenameIpcResult>;
+    };
   fs: {
     importDocx(projectDir: string): Promise<string | null>;
     docxToHtml(fullPath: string): Promise<string | null>;
@@ -568,7 +550,7 @@ export interface ClosureDesktopApi {
     }): Promise<ReExtractChapterResult>;
     compileRevisionIntent(input: CompileRevisionIntentInput): Promise<CompileRevisionIntentResult>;
   };
-  setting: {
+  setting: Setting05xDesktopApi & {
     getCardSchema(input: GetCardSchemaIpcInput): Promise<GetCardSchemaIpcResult>;
     saveCardSchema(input: SaveCardSchemaIpcInput): Promise<SaveCardSchemaIpcResult>;
     applyCardPreset(input: ApplyCardPresetIpcInput): Promise<ApplyCardPresetIpcResult>;
@@ -636,26 +618,7 @@ export interface ClosureDesktopApi {
     ): Promise<RunEpisodeBatchReviewOutcome>;
     runAuditRescue: RunAuditRescueBridgeFn;
   };
-  atlas: AtlasWorkspaceApi &
-    AtlasEcosystemApi & {
-      listSyncConflicts(input: {
-        projectPath: string;
-        requestId: string;
-        status?: 'open' | 'resolved' | 'dismissed' | 'all';
-      }): Promise<unknown>;
-      resolveSyncConflict(input: {
-        projectPath: string;
-        requestId: string;
-        conflictId: string;
-        resolution: 'resolved' | 'dismissed';
-        note?: string;
-      }): Promise<unknown>;
-      clearSyncConflicts(input: {
-        projectPath: string;
-        requestId: string;
-        onlyClosed?: boolean;
-      }): Promise<unknown>;
-    };
+  atlas: AtlasDesktopApi;
   characterGraph: CharacterGraphElectronAPI &
     CardRelationsElectronAPI & {
       saveCharacterGraphExport(contents: string): Promise<'saved' | 'cancelled'>;
@@ -663,56 +626,7 @@ export interface ClosureDesktopApi {
         input: CharacterGraphGetDualTrackSnapshotInput,
       ): Promise<CharacterGraphGetDualTrackSnapshotResult>;
     };
-  world: {
-    worldOverview(input: WorldOverviewRequest): Promise<WorldOverview>;
-    worldSliceDetail(input: WorldSliceDetailRequest): Promise<WorldSliceDetail>;
-    worldSubjectDetail(input: WorldSubjectDetailRequest): Promise<WorldSubjectDetail>;
-    onWorldChanged(callback: (event: WorldChangedEvent) => void): () => void;
-    worldCustomTablesList(
-      input: WorldCustomTablesListRequest,
-    ): Promise<WorldCustomTablesListResponse>;
-    worldCustomTableDetail(
-      input: WorldCustomTableDetailRequest,
-    ): Promise<WorldCustomTableDetailResponse>;
-    worldCustomTableUpsert(
-      input: WorldCustomTableUpsertRequest,
-    ): Promise<WorldCustomTableUpsertResponse>;
-    worldCustomTableMutate(
-      input: WorldCustomTableMutateRequest,
-    ): Promise<WorldCustomTableMutateResponse>;
-    worldCustomTableDelete(
-      input: WorldCustomTableDeleteRequest,
-    ): Promise<WorldCustomTableDeleteResponse>;
-    getForeshadowFooterReminder(
-      input: ForeshadowFooterReminderIpcInput,
-    ): Promise<ForeshadowFooterReminderDto>;
-    getForeshadowGantt(input: ForeshadowGanttIpcInput): Promise<ForeshadowGanttProjectionDto>;
-    upsertForeshadowItem(input: UpsertForeshadowIpcInput): Promise<UpsertForeshadowIpcResult>;
-    buildVolumeRetrospective(
-      input: BuildVolumeRetrospectiveIpcInput,
-    ): Promise<VolumeRetrospectiveRecordDto>;
-    getVolumeRetrospective(input: {
-      projectPath: string;
-      projectId?: string;
-      volumeId: string;
-      targetChapterId?: string | null;
-    }): Promise<VolumeRetrospectiveRecordDto | null>;
-    updateVolumeRetrospectiveNotes(input: {
-      projectPath: string;
-      projectId?: string;
-      sessionId?: string;
-      volumeId: string;
-      authorHighlights?: readonly string[];
-      nextVolumeMandates?: readonly string[];
-      ratingScope?: 'general' | 'adult_only';
-      targetChapterId?: string | null;
-      permissionMode?: 'discussion' | 'execution' | 'readonly' | 'suggest' | 'auto';
-    }): Promise<VolumeRetrospectiveRecordDto | null>;
-    getNextVolumeOpeningContext(
-      input: NextVolumeOpeningContextIpcInput,
-    ): Promise<NextVolumeOpeningContextDto | null>;
-    auditChapterPov(input: AuditChapterPovIpcInput): Promise<AuditChapterPovIpcResult>;
-  };
+  world: WorldDesktopApi;
   worldSimV2: WorldSimV2DesktopApi;
   agent: GatewayClaimsDesktopApi & {
     onToolEvent(callback: (data: { type: string; [key: string]: unknown }) => void): () => void;
@@ -858,7 +772,7 @@ export interface ClosureDesktopApi {
     listServers(projectPath: string): Promise<McpEntryServerView[]>;
     discoverExternalConfigs?(): Promise<ExternalMcpConfigSource[]>;
   };
-  models: {
+  models: Models05xDesktopApi & {
     canaryProbeVision(ref: ModelRef): Promise<VisionCanaryResult>;
     generateText(payload: GenerateTextPayload): Promise<TextGenerationResponse>;
     rerank(payload: RerankPayload): Promise<RerankResponse>;

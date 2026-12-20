@@ -10,6 +10,7 @@ export const VIRTUAL_I18N_LOCALE_PREFIX = 'virtual:closure-i18n/locale/';
 const RESOLVED_MANIFEST_ID = `\0${VIRTUAL_I18N_MANIFEST_ID}`;
 const RESOLVED_LOCALE_PREFIX = `\0${VIRTUAL_I18N_LOCALE_PREFIX}`;
 const SAFE_LOCALE_RE = /^[a-zA-Z0-9-]+$/;
+const LOCALE_SHARD_RE = /^([a-zA-Z0-9-]+)-p([12])$/;
 const UTF8_BOM = 0xfeff;
 
 export type I18nMessageTree = Record<string, unknown>;
@@ -162,11 +163,23 @@ export interface CompiledLocaleResult {
   readonly sourceFiles: readonly string[];
 }
 
-/**
- * Compile all `*.yaml` files in `localeDir` into a single deep-merged JSON-ready object.
- * Rejects duplicate/colliding keys across files (`I18nMergeCollisionError`).
- */
-export function compileLocaleDirectory(localeDir: string, locale: string): CompiledLocaleResult {
+export interface CompiledLocaleShardsResult extends CompiledLocaleResult {
+  readonly shards: readonly [I18nMessageTree, I18nMessageTree];
+  readonly shardFiles: readonly [readonly string[], readonly string[]];
+}
+
+interface ParsedLocaleFile {
+  readonly fileName: string;
+  readonly absPath: string;
+  readonly bytes: number;
+  readonly doc: I18nMessageTree;
+  readonly topKeys: readonly string[];
+}
+
+function readAndValidateLocaleFiles(
+  localeDir: string,
+  locale: string,
+): { merged: I18nMessageTree; files: ParsedLocaleFile[] } {
   if (!fs.existsSync(localeDir)) {
     throw new Error(`[closure-i18n] Locale directory not found: ${localeDir}`);
   }
@@ -177,12 +190,11 @@ export function compileLocaleDirectory(localeDir: string, locale: string): Compi
 
   const merged: I18nMessageTree = {};
   const keyOrigin = new Map<string, string>();
-  const sourceFiles: string[] = [];
+  const files: ParsedLocaleFile[] = [];
 
   for (const fileName of yamlFiles) {
     const absPath = path.join(localeDir, fileName);
     if (!fs.statSync(absPath).isFile()) continue;
-    sourceFiles.push(absPath);
     const raw = fs.readFileSync(absPath, 'utf8');
     const doc = parseSingleYamlDocument(raw, `${locale}/${fileName}`);
     deepMergeI18nMessages(merged, doc, {
@@ -190,9 +202,128 @@ export function compileLocaleDirectory(localeDir: string, locale: string): Compi
       currentFile: `${locale}/${fileName}`,
       keyOrigin,
     });
+    files.push({
+      fileName,
+      absPath,
+      bytes: Buffer.byteLength(raw, 'utf8'),
+      doc,
+      topKeys: Object.keys(doc),
+    });
   }
 
-  return { locale, messages: merged, sourceFiles };
+  return { merged, files };
+}
+
+/**
+ * Compile all `*.yaml` files in `localeDir` into a single deep-merged JSON-ready object.
+ * Rejects duplicate/colliding keys across files (`I18nMergeCollisionError`).
+ */
+export function compileLocaleDirectory(localeDir: string, locale: string): CompiledLocaleResult {
+  const { merged, files } = readAndValidateLocaleFiles(localeDir, locale);
+  return {
+    locale,
+    messages: merged,
+    sourceFiles: files.map((f) => f.absPath),
+  };
+}
+
+/**
+ * Compile `localeDir` with full cross-file collision checks and partition its YAML files
+ * into 2 byte-balanced shards whose top-level keys are strictly disjoint, so shallow merge
+ * `{ ...p1, ...p2 }` reproduces `compileLocaleDirectory().messages` identically.
+ */
+export function compileLocaleDirectorySharded(
+  localeDir: string,
+  locale: string,
+): CompiledLocaleShardsResult {
+  const { merged, files } = readAndValidateLocaleFiles(localeDir, locale);
+
+  // Union files that share any top-level key into one atomic group so shallow merge
+  // across p1/p2 can never clobber a shared top-level namespace.
+  const parent = files.map((_, idx) => idx);
+  const find = (i: number): number => {
+    while (parent[i] !== i) {
+      parent[i] = parent[parent[i]];
+      i = parent[i];
+    }
+    return i;
+  };
+  const keyToFileIdx = new Map<string, number>();
+  for (let i = 0; i < files.length; i += 1) {
+    for (const key of files[i].topKeys) {
+      const prev = keyToFileIdx.get(key);
+      if (prev === undefined) {
+        keyToFileIdx.set(key, i);
+      } else {
+        const ra = find(prev);
+        const rb = find(i);
+        if (ra !== rb) parent[rb] = ra;
+      }
+    }
+  }
+
+  const groupMap = new Map<
+    number,
+    { bytes: number; firstFile: string; items: ParsedLocaleFile[] }
+  >();
+  for (let i = 0; i < files.length; i += 1) {
+    const root = find(i);
+    const entry = groupMap.get(root);
+    if (entry) {
+      entry.bytes += files[i].bytes;
+      entry.items.push(files[i]);
+    } else {
+      groupMap.set(root, {
+        bytes: files[i].bytes,
+        firstFile: files[i].fileName,
+        items: [files[i]],
+      });
+    }
+  }
+
+  const groups = [...groupMap.values()].sort(
+    (a, b) => b.bytes - a.bytes || a.firstFile.localeCompare(b.firstFile),
+  );
+
+  const shardTrees: [I18nMessageTree, I18nMessageTree] = [{}, {}];
+  const shardFiles: [string[], string[]] = [[], []];
+  const shardBytes: [number, number] = [0, 0];
+  const shardOrigins: [Map<string, string>, Map<string, string>] = [new Map(), new Map()];
+
+  for (const group of groups) {
+    const targetIdx: 0 | 1 = shardBytes[0] <= shardBytes[1] ? 0 : 1;
+    shardBytes[targetIdx] += group.bytes;
+    for (const item of group.items) {
+      shardFiles[targetIdx].push(item.fileName);
+      deepMergeI18nMessages(shardTrees[targetIdx], item.doc, {
+        locale,
+        currentFile: `${locale}/${item.fileName}`,
+        keyOrigin: shardOrigins[targetIdx],
+      });
+    }
+  }
+
+  shardFiles[0].sort((a, b) => a.localeCompare(b));
+  shardFiles[1].sort((a, b) => a.localeCompare(b));
+
+  return {
+    locale,
+    messages: merged,
+    sourceFiles: files.map((f) => f.absPath),
+    shards: shardTrees,
+    shardFiles,
+  };
+}
+
+function parseLocaleVirtualSpec(spec: string): { locale: string; shard: 1 | 2 | null } {
+  const shardMatch = LOCALE_SHARD_RE.exec(spec);
+  if (shardMatch) {
+    return { locale: shardMatch[1], shard: Number(shardMatch[2]) as 1 | 2 };
+  }
+  if (!SAFE_LOCALE_RE.test(spec)) {
+    throw new Error(`[closure-i18n] Invalid locale identifier: "${spec}"`);
+  }
+  return { locale: spec, shard: null };
 }
 
 function serializeAsJsonParseModule(data: I18nMessageTree): string {
@@ -231,11 +362,9 @@ export function i18nPrecompilePlugin(options?: I18nPrecompilePluginOptions): Plu
         return RESOLVED_MANIFEST_ID;
       }
       if (id.startsWith(VIRTUAL_I18N_LOCALE_PREFIX)) {
-        const locale = id.slice(VIRTUAL_I18N_LOCALE_PREFIX.length);
-        if (!SAFE_LOCALE_RE.test(locale)) {
-          throw new Error(`[closure-i18n] Invalid locale identifier: "${locale}"`);
-        }
-        return `${RESOLVED_LOCALE_PREFIX}${locale}`;
+        const spec = id.slice(VIRTUAL_I18N_LOCALE_PREFIX.length);
+        parseLocaleVirtualSpec(spec);
+        return `${RESOLVED_LOCALE_PREFIX}${spec}`;
       }
       return null;
     },
@@ -244,10 +373,14 @@ export function i18nPrecompilePlugin(options?: I18nPrecompilePluginOptions): Plu
       if (id === RESOLVED_MANIFEST_ID) {
         const locales = discoverLocaleDirs(i18nDir);
         const loaderEntries = locales
-          .map(
-            (locale) =>
-              `  ${JSON.stringify(locale)}: () => import(${JSON.stringify(`${VIRTUAL_I18N_LOCALE_PREFIX}${locale}`)}),`,
-          )
+          .map((locale) => {
+            const p1 = JSON.stringify(`${VIRTUAL_I18N_LOCALE_PREFIX}${locale}-p1`);
+            const p2 = JSON.stringify(`${VIRTUAL_I18N_LOCALE_PREFIX}${locale}-p2`);
+            return (
+              `  ${JSON.stringify(locale)}: () => ` +
+              `Promise.all([import(${p1}), import(${p2})]).then(([a, b]) => ({ default: { ...a.default, ...b.default } })),`
+            );
+          })
           .join('\n');
         return [
           `export const availableLocales = Object.freeze(${JSON.stringify(locales)});`,
@@ -259,8 +392,16 @@ export function i18nPrecompilePlugin(options?: I18nPrecompilePluginOptions): Plu
       }
 
       if (id.startsWith(RESOLVED_LOCALE_PREFIX)) {
-        const locale = id.slice(RESOLVED_LOCALE_PREFIX.length);
+        const spec = id.slice(RESOLVED_LOCALE_PREFIX.length);
+        const { locale, shard } = parseLocaleVirtualSpec(spec);
         const localeDir = path.join(i18nDir, locale);
+        if (shard !== null) {
+          const compiled = compileLocaleDirectorySharded(localeDir, locale);
+          for (const filePath of compiled.sourceFiles) {
+            this.addWatchFile(filePath);
+          }
+          return serializeAsJsonParseModule(compiled.shards[shard - 1]);
+        }
         const compiled = compileLocaleDirectory(localeDir, locale);
         for (const filePath of compiled.sourceFiles) {
           this.addWatchFile(filePath);
@@ -286,9 +427,13 @@ export function i18nPrecompilePlugin(options?: I18nPrecompilePluginOptions): Plu
         const locale = rel.split(path.sep)[0];
         if (!locale || !SAFE_LOCALE_RE.test(locale)) return;
 
-        const localeMod = server.moduleGraph.getModuleById(`${RESOLVED_LOCALE_PREFIX}${locale}`);
-        if (localeMod) {
-          server.moduleGraph.invalidateModule(localeMod);
+        for (const suffix of ['', '-p1', '-p2']) {
+          const localeMod = server.moduleGraph.getModuleById(
+            `${RESOLVED_LOCALE_PREFIX}${locale}${suffix}`,
+          );
+          if (localeMod) {
+            server.moduleGraph.invalidateModule(localeMod);
+          }
         }
         if (event !== 'change') {
           const manifestMod = server.moduleGraph.getModuleById(RESOLVED_MANIFEST_ID);

@@ -7,6 +7,7 @@ import { afterAll, afterEach, describe, expect, it } from 'vitest';
 import {
   I18nMergeCollisionError,
   compileLocaleDirectory,
+  compileLocaleDirectorySharded,
   deepMergeI18nMessages,
 } from '../vite-plugins/i18nPrecompilePlugin';
 import {
@@ -276,5 +277,34 @@ describe('i18nEngine (precompiled JSON lazy-loading + 10-locale registry)', () =
     expect(splitDirective).toContain('[en-US]');
     expect(splitDirective).toContain('Traditional Chinese');
     expect(splitDirective).toContain('[zh-TW]');
+  });
+
+  it('splits locale YAML domains into two byte-balanced disjoint shards whose merge equals full compile', async () => {
+    const ruDir = path.resolve(__dirname, '../src/shared/i18n/ru-RU');
+    const full = compileLocaleDirectory(ruDir, 'ru-RU');
+    const sharded = compileLocaleDirectorySharded(ruDir, 'ru-RU');
+
+    expect(sharded.shardFiles[0].length).toBeGreaterThan(0);
+    expect(sharded.shardFiles[1].length).toBeGreaterThan(0);
+
+    const p1Keys = new Set(Object.keys(sharded.shards[0]));
+    const p2Keys = new Set(Object.keys(sharded.shards[1]));
+    for (const k of p1Keys) {
+      expect(p2Keys.has(k)).toBe(false);
+    }
+
+    const merged = { ...sharded.shards[0], ...sharded.shards[1] };
+    expect(merged).toEqual(full.messages);
+
+    // Byte balance check: each ru-RU shard stays well below the 1400 KiB single-chunk budget
+    const p1Bytes = Buffer.byteLength(JSON.stringify(sharded.shards[0]), 'utf8');
+    const p2Bytes = Buffer.byteLength(JSON.stringify(sharded.shards[1]), 'utf8');
+    expect(p1Bytes).toBeLessThan(900 * 1024);
+    expect(p2Bytes).toBeLessThan(900 * 1024);
+
+    // Runtime virtual loader merges both shards seamlessly
+    _resetI18nCacheForTest();
+    const loadedRu = await loadLocale('ru-RU');
+    expect(loadedRu).toEqual(full.messages);
   });
 });

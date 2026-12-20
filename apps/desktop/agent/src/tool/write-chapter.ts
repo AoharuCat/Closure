@@ -156,9 +156,8 @@ import { readAtlasDocument } from '@closure/shared-contracts/atlas';
 import { compileFiveStageStyleSlot } from '../writing-rules/styleSuites';
 import { writeLintChapterLedger } from '../lint/lintLedger';
 import { extractJson } from '../nodes/extract-json';
-// dogfood R2 #105 缝①（R2.1）：stableStringify 单源复用（writer-node 章档案 briefHash 同款——key 序
-// 无关的稳定序列化，快照 brief 与本次 brief 比对不受 zod parse 后 key 插入序漂移影响）。
 import { stableStringify, WRITER_OUTPUT_KEY, isWriterOutputIncomplete } from '../nodes/writer-node';
+import { recordStoryDeliveryReceiptBestEffort } from '../runtime/finalContextInspector';
 import type { TavernSovereigntyRuntimeOptions } from '../runtime/tavernSovereignty';
 import {
   LEGACY_PAUSE_STAGES_BY_NODE,
@@ -2385,7 +2384,6 @@ export async function dispatchDirectorAndAuthorInfoRelease(
       Object.keys(rec).length > 0;
     return hasContent ? formatCompactPromptKv(rec) : '';
   }
-
   function resolveDirectorArcFeedback(
     prevFeedback: PrevEpisodeFeedback | undefined,
     initialArtifacts: Record<string, unknown>,
@@ -2397,12 +2395,9 @@ export async function dispatchDirectorAndAuthorInfoRelease(
         initialArtifacts['arc_feedback'],
     );
     if (fromArtifact) return fromArtifact;
-
     return formatArcFeedbackPayload(prevFeedback?.arcAuditFeedback);
   }
-
   const arcFeedback = resolveDirectorArcFeedback(prevFeedback, initialArtifacts);
-
   const compiledStoryCtx = compileChapterStoryContext({
     projectPath: ctx.projectPath,
     episodeId,
@@ -2412,7 +2407,12 @@ export async function dispatchDirectorAndAuthorInfoRelease(
     initialArtifacts,
     leaderBrief,
   });
-
+  recordStoryDeliveryReceiptBestEffort({
+    sessionId: ctx.sessionId,
+    projectPath: ctx.projectPath,
+    turnId: `director:${episodeId}`,
+    deliveryReceipt: compiledStoryCtx.deliveryReceipt,
+  });
   const vars: Record<string, string> = {
     episodeId,
     chapterScenes: formatCompactPromptKv(chapterScenes),
@@ -2442,7 +2442,6 @@ export async function dispatchDirectorAndAuthorInfoRelease(
       autoApplyFlag,
     }),
   };
-
   let directorContent: string;
   try {
     const result = await skillExecutor.runAgentWithExplicitSystem(

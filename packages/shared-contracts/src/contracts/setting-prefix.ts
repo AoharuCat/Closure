@@ -141,9 +141,10 @@ export const CORE_FIELD_SPEC: Record<AssetCardType, TypeFieldSpec> = {
     ],
   },
   prop: {
-    // 核心=类型+核心功能+限制与代价；外观/运作条件/价值/起源/社会文化可查。
     coreFields: [
       { label: '类型', path: ['basics', 'type'], render: 'text' },
+      { label: '归属者', path: ['basics', 'ownerId'], render: 'text' },
+      { label: '当前持有人', path: ['basics', 'holderId'], render: 'text' },
       { label: '核心功能', path: ['mechanics', 'coreFunction'], render: 'text' },
       { label: '限制与代价', path: ['mechanics', 'limitations'], render: 'text' },
     ],
@@ -156,7 +157,6 @@ export const CORE_FIELD_SPEC: Record<AssetCardType, TypeFieldSpec> = {
     ],
   },
   visual_motif: {
-    // 核心=类型+核心意象+抽象含义+叙事功能；感官细节/变体/主题映射/设计约束可查。
     coreFields: [
       { label: '类型', path: ['basics', 'type'], render: 'text' },
       { label: '核心意象', path: ['definition', 'coreImagery'], render: 'text' },

@@ -174,6 +174,8 @@ export type * from './contracts/mcpEntry';
 export * from './contracts/scene-plan-ui';
 export type * from './ipc';
 export type * from './ipc/channelRegistry';
+export type * from './ipc/desktopApi05x';
+export type * from './contracts/model-capability-probe';
 export * from './contracts/cliBridge';
 export * from './contracts/codex-login';
 export type * from './config-yaml';

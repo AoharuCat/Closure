@@ -267,6 +267,28 @@ export type UsageChapterBreakdown = {
   totalTokens: number | null;
 };
 
+/** Time window selector for `usage:drilldown`. */
+export type UsageDrilldownWindow = 'today' | 'last7d' | 'month' | 'all';
+
+/** Tri-state prompt-cache verification summary (`NULL != 0` preserved). */
+export type UsageCacheStatusSummary = {
+  reportedCalls: number;
+  unavailableCalls: number;
+  invalidCalls: number;
+  cacheReadTokens: number | null;
+  cacheWriteTokens: number | null;
+  inputTokens: number | null;
+};
+
+/** `usage:drilldown` IPC payload: tri-state cache verification + project/chapter breakdown. */
+export type UsageDrilldownResponse = {
+  window: UsageDrilldownWindow;
+  projectId?: string;
+  cacheSummary: UsageCacheStatusSummary;
+  projects: Array<UsageProjectBreakdown & { projectLabel: string }>;
+  chapters: UsageChapterBreakdown[];
+};
+
 /** 月度预算三态（C3.2 W3）：软线只警不拦；硬线拦新调用。 */
 export type BudgetState = 'ok' | 'soft' | 'hard';
 

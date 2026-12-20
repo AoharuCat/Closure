@@ -1,6 +1,7 @@
 import type {
   BillableUsage,
   UsageCacheStatus,
+  UsageCacheStatusSummary,
   UsageChapterBreakdown,
   UsageModelKeyRow,
   UsagePriceComponent,
@@ -371,6 +372,67 @@ export function usageByChainSince(chainId: string): UsageRecentCall[] {
     )
     .all(chainId) as AnyRow[];
   return rows.map(rowToRecentCall);
+}
+
+/**
+ * Tri-state prompt-cache verification summary grouped by `cache_status`.
+ * Preserves CR-18 `NULL != 0`: token totals come strictly from `reported` rows and remain
+ * `null` when no `reported` calls reported that counter (never disguises `unavailable` as 0%).
+ */
+export function usageCacheStatusSummarySince(
+  sinceMs: number | null,
+  projectId?: string,
+): UsageCacheStatusSummary {
+  const normalizedProjectId = projectId?.trim() ? projectId.trim() : null;
+  const rows = getDb()
+    .prepare(
+      `SELECT
+         CASE
+           WHEN cache_status IN ('reported', 'unavailable', 'invalid') THEN cache_status
+           WHEN cache_read_tokens IS NOT NULL OR cache_write_tokens IS NOT NULL THEN 'reported'
+           ELSE 'unavailable'
+         END AS effectiveStatus,
+         COUNT(*) AS calls,
+         SUM(cache_read_tokens) AS cacheReadTokens,
+         SUM(cache_write_tokens) AS cacheWriteTokens,
+         SUM(input_tokens) AS inputTokens
+       FROM closure_llm_log
+       WHERE (? IS NULL OR ts >= ?)
+         AND (? IS NULL OR project_id = ?)
+       GROUP BY effectiveStatus`,
+    )
+    .all(sinceMs, sinceMs, normalizedProjectId, normalizedProjectId) as AnyRow[];
+
+  let reportedCalls = 0;
+  let unavailableCalls = 0;
+  let invalidCalls = 0;
+  let cacheReadTokens: number | null = null;
+  let cacheWriteTokens: number | null = null;
+  let inputTokens: number | null = null;
+
+  for (const row of rows) {
+    const status = row.effectiveStatus as UsageCacheStatus;
+    const calls = typeof row.calls === 'number' ? row.calls : 0;
+    if (status === 'reported') {
+      reportedCalls = calls;
+      cacheReadTokens = nullableSum(row, 'cacheReadTokens');
+      cacheWriteTokens = nullableSum(row, 'cacheWriteTokens');
+      inputTokens = nullableSum(row, 'inputTokens');
+    } else if (status === 'invalid') {
+      invalidCalls = calls;
+    } else {
+      unavailableCalls += calls;
+    }
+  }
+
+  return {
+    reportedCalls,
+    unavailableCalls,
+    invalidCalls,
+    cacheReadTokens,
+    cacheWriteTokens,
+    inputTokens,
+  };
 }
 
 // ── 治理（R5：滚动保留 + 手动清空）──

@@ -4178,10 +4178,10 @@
       "file": "apps/desktop/agent/src/tool/write-chapter.ts",
       "symbol": "<file-lines>",
       "anchor": "max-lines:800",
-      "sample": "7237 lines (limit 800)",
-      "line": 7237,
+      "sample": "7236 lines (limit 800)",
+      "line": 7236,
       "count": 1,
-      "maxLines": 7237
+      "maxLines": 7236
     },
     {
       "fingerprint": "no-god-file-over-800-lines|apps/desktop/agent/src/types.ts|<file-lines>|max-lines:800",
@@ -4937,10 +4937,10 @@
       "file": "apps/desktop/client/shell/main/index.ts",
       "symbol": "<file-lines>",
       "anchor": "max-lines:800",
-      "sample": "2420 lines (limit 800)",
-      "line": 2420,
+      "sample": "2417 lines (limit 800)",
+      "line": 2417,
       "count": 1,
-      "maxLines": 2420
+      "maxLines": 2417
     },
     {
       "fingerprint": "no-god-file-over-800-lines|apps/desktop/client/shell/main/ipc/agentIpc.ts|<file-lines>|max-lines:800",
@@ -8314,10 +8314,10 @@
       "file": "packages/shared-contracts/src/ipc/desktopApi.ts",
       "symbol": "<file-lines>",
       "anchor": "max-lines:800",
-      "sample": "1387 lines (limit 800)",
-      "line": 1387,
+      "sample": "1301 lines (limit 800)",
+      "line": 1301,
       "count": 1,
-      "maxLines": 1387
+      "maxLines": 1301
     },
     {
       "fingerprint": "no-god-file-over-800-lines|packages/shared-contracts/src/logging/eventNames.ts|<file-lines>|max-lines:800",
@@ -11514,10 +11514,10 @@
       "file": "apps/desktop/agent/src/runtime/finalContextInspector.ts",
       "symbol": "<file-lines>",
       "anchor": "max-lines:500",
-      "sample": "680 lines (limit 500)",
-      "line": 680,
+      "sample": "673 lines (limit 500)",
+      "line": 673,
       "count": 1,
-      "maxLines": 680
+      "maxLines": 673
     },
     {
       "fingerprint": "no-new-file-over-500-lines|apps/desktop/agent/src/runtime/methodologyRecommendation.ts|<file-lines>|max-lines:500",
@@ -15320,10 +15320,10 @@
       "file": "packages/shared-contracts/src/ipc/channelRegistry.ts",
       "symbol": "<file-lines>",
       "anchor": "max-lines:500",
-      "sample": "696 lines (limit 500)",
-      "line": 696,
+      "sample": "677 lines (limit 500)",
+      "line": 677,
       "count": 1,
-      "maxLines": 696
+      "maxLines": 677
     },
     {
       "fingerprint": "no-new-file-over-500-lines|packages/shared-contracts/src/ipc/cocreationKernelTypes.ts|<file-lines>|max-lines:500",

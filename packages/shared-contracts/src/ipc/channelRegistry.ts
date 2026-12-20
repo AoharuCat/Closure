@@ -2,7 +2,7 @@
 export type IpcTransportKind = 'invoke' | 'send' | 'event' | 'event-unsubscribe' | 'local';
 export type IpcRiskLevel = 'read' | 'write' | 'billing' | 'privileged';
 export type IpcSandboxPolicy = 'allow' | 'deny-showcase-write' | 'deny-showcase-billing' | 'allow-global-in-sandbox';
-export type IpcAuditOrigin = 'baseline-247' | 'audited-wave-a1-93' | 'audited-wave-c1-credits' | 'audited-wave-e-file-grant' | 'audited-wave-5' | 'audited-wave-w2b' | 'audited-wave-w3b';
+export type IpcAuditOrigin = 'baseline-247' | 'audited-wave-a1-93' | 'audited-wave-c1-credits' | 'audited-wave-e-file-grant' | 'audited-wave-5' | 'audited-wave-w2b' | 'audited-wave-w3b' | 'audited-wave-05x';
 export type IpcFunctionalDomain =
   | 'agent' | 'atlas' | 'auth-oauth' | 'chapter-chain' | 'character-graph' | 'cli-bridge' | 'config-preferences' | 'craft' | 'decon' | 'deep-inquiry'
   | 'fields-scene' | 'git' | 'image-studio' | 'lint' | 'local-ml' | 'materials' | 'mcp' | 'model-generation' | 'model-providers' | 'observability-logging'
@@ -649,44 +649,25 @@ export const IPC_CHANNEL_REGISTRY: readonly IpcRegistryEntry[] = Object.freeze([
   Object.freeze({ preloadPath: 'project.cloudSyncRead', topLevelKey: 'project', channels: Object.freeze(['cloud-sync:project:read']), transport: 'invoke', domain: 'project-lifecycle', risk: 'read', mainFrameOnly: true as const, sandboxPolicy: 'allow', origin: 'audited-wave-w3b' }),
   Object.freeze({ preloadPath: 'project.cloudSyncCommand', topLevelKey: 'project', channels: Object.freeze(['cloud-sync:project:command']), transport: 'invoke', domain: 'project-lifecycle', risk: 'write', mainFrameOnly: true as const, sandboxPolicy: 'deny-showcase-write', origin: 'audited-wave-w3b' }),
   Object.freeze({ preloadPath: 'project.cloudSyncResolveConflict', topLevelKey: 'project', channels: Object.freeze(['cloud-sync:project:resolve-conflict']), transport: 'invoke', domain: 'project-lifecycle', risk: 'write', mainFrameOnly: true as const, sandboxPolicy: 'deny-showcase-write', origin: 'audited-wave-w3b' }),
+  Object.freeze({ preloadPath: 'chapter.setProvenanceLock', topLevelKey: 'chapter', channels: Object.freeze(['chapter:set-provenance-lock']), transport: 'invoke', domain: 'chapter-chain', risk: 'write', mainFrameOnly: true as const, sandboxPolicy: 'deny-showcase-write', origin: 'audited-wave-05x' }),
+  Object.freeze({ preloadPath: 'project.writeFileCas', topLevelKey: 'project', channels: Object.freeze(['project:write-file-cas']), transport: 'invoke', domain: 'project-files', risk: 'write', mainFrameOnly: true as const, sandboxPolicy: 'deny-showcase-write', origin: 'audited-wave-05x' }),
+  Object.freeze({ preloadPath: 'setting.generateCulturalNames', topLevelKey: 'setting', channels: Object.freeze(['setting:generate-cultural-names']), transport: 'invoke', domain: 'fields-scene', risk: 'read', mainFrameOnly: true as const, sandboxPolicy: 'allow', origin: 'audited-wave-05x' }),
+  Object.freeze({ preloadPath: 'models.usageDrilldown', topLevelKey: 'models', channels: Object.freeze(['usage:drilldown']), transport: 'invoke', domain: 'usage', risk: 'read', mainFrameOnly: true as const, sandboxPolicy: 'allow', origin: 'audited-wave-05x' }),
+  Object.freeze({ preloadPath: 'models.listCapabilityProbes', topLevelKey: 'models', channels: Object.freeze(['models:list-capability-probes']), transport: 'invoke', domain: 'model-providers', risk: 'read', mainFrameOnly: true as const, sandboxPolicy: 'allow', origin: 'audited-wave-05x' }),
+  Object.freeze({ preloadPath: 'models.probeCapabilities', topLevelKey: 'models', channels: Object.freeze(['models:probe-capabilities']), transport: 'invoke', domain: 'model-providers', risk: 'billing', mainFrameOnly: true as const, sandboxPolicy: 'deny-showcase-billing', origin: 'audited-wave-05x' }),
+  Object.freeze({ preloadPath: 'setting.dryRunWritingRules', topLevelKey: 'setting', channels: Object.freeze(['writing-rules:dry-run']), transport: 'invoke', domain: 'writing-rules', risk: 'read', mainFrameOnly: true as const, sandboxPolicy: 'allow', origin: 'audited-wave-05x' }),
 ]);
 
 export const PRELOAD_MAX_TOP_LEVEL_KEYS = 25 as const;
 export const PRELOAD_TOP_LEVEL_KEYS: readonly string[] = Object.freeze(Array.from(new Set(IPC_CHANNEL_REGISTRY.map((e) => e.topLevelKey))).sort());
 export const AUDITED_WAVE_A1_TOP_LEVEL_KEYS: readonly string[] = Object.freeze(Array.from(new Set(IPC_CHANNEL_REGISTRY.filter((e) => e.origin === 'audited-wave-a1-93').map((e) => e.topLevelKey))).sort());
-export const PRELOAD_NAMESPACE_MEMBERS: Readonly<Record<string, readonly string[]>> = Object.freeze((() => {
-  const grouped: Record<string, string[]> = {};
-  for (const e of IPC_CHANNEL_REGISTRY) {
-    const dot = e.preloadPath.indexOf('.');
-    if (dot !== -1) (grouped[e.preloadPath.slice(0, dot)] ??= []).push(e.preloadPath.slice(dot + 1));
-  }
-  const frozen: Record<string, readonly string[]> = {};
-  for (const ns of Object.keys(grouped).sort()) frozen[ns] = Object.freeze([...grouped[ns]].sort());
-  return frozen;
-})());
-
+export const PRELOAD_NAMESPACE_MEMBERS: Readonly<Record<string, readonly string[]>> = Object.freeze((() => { const g: Record<string, string[]> = {}, f: Record<string, readonly string[]> = {}; for (const e of IPC_CHANNEL_REGISTRY) { const d = e.preloadPath.indexOf('.'); if (d !== -1) (g[e.preloadPath.slice(0, d)] ??= []).push(e.preloadPath.slice(d + 1)); } for (const ns of Object.keys(g).sort()) f[ns] = Object.freeze([...g[ns]].sort()); return f; })());
 /** Channel-indexed policy map used by main-process `registerGuardedIpc` and security audits. */
 export const IPC_CHANNEL_POLICY_MAP: ReadonlyMap<string, IpcChannelPolicy> = (() => {
-  const map = new Map<string, IpcChannelPolicy>();
-  const pathsByChannel = new Map<string, string[]>();
-  const metaByChannel = new Map<string, IpcRegistryEntry>();
-  for (const e of IPC_CHANNEL_REGISTRY) {
-    if (e.transport === 'local') continue;
-    for (const ch of e.channels) {
-      let paths = pathsByChannel.get(ch);
-      if (!paths) pathsByChannel.set(ch, (paths = []));
-      paths.push(e.preloadPath);
-      if (!metaByChannel.has(ch) || e.transport !== 'event-unsubscribe') metaByChannel.set(ch, e);
-    }
-  }
-  for (const [channel, e] of metaByChannel.entries()) {
-    map.set(channel, Object.freeze({
-      channel, domain: e.domain, risk: e.risk, mainFrameOnly: true as const, sandboxPolicy: e.sandboxPolicy,
-      transport: e.transport === 'local' ? 'invoke' : e.transport,
-      preloadPaths: Object.freeze([...(pathsByChannel.get(channel) ?? [])]),
-    }));
-  }
-  return map;
+  const m = new Map<string, IpcChannelPolicy>(), p = new Map<string, string[]>(), meta = new Map<string, IpcRegistryEntry>();
+  for (const e of IPC_CHANNEL_REGISTRY) { if (e.transport === 'local') continue; for (const ch of e.channels) { let list = p.get(ch); if (!list) p.set(ch, (list = [])); list.push(e.preloadPath); if (!meta.has(ch) || e.transport !== 'event-unsubscribe') meta.set(ch, e); } }
+  for (const [channel, e] of meta.entries()) m.set(channel, Object.freeze({ channel, domain: e.domain, risk: e.risk, mainFrameOnly: true as const, sandboxPolicy: e.sandboxPolicy, transport: e.transport === 'local' ? 'invoke' : e.transport, preloadPaths: Object.freeze([...(p.get(channel) ?? [])]) }));
+  return m;
 })();
 const PRELOAD_TOP_LEVEL_KEY_SET: ReadonlySet<string> = new Set(PRELOAD_TOP_LEVEL_KEYS);
 export function getIpcChannelPolicy(channel: string): IpcChannelPolicy | undefined { return IPC_CHANNEL_POLICY_MAP.get(channel); }

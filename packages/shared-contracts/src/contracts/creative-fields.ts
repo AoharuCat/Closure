@@ -4023,12 +4023,13 @@ export const propFieldsSchema = z.object({
       type: z.string().optional(), // 武器/防具/消耗品/…（PROP_TYPE_VOCAB）
       rarity: z.string().optional(),
       system: z.string().optional(), // 所属体系
+      ownerId: z.string().trim().optional(), // 合法归属者角色卡 ID 或称呼
+      holderId: z.string().trim().optional(), // 当前实际持有人角色卡 ID 或称呼
     })
     .nullish(),
   appearance: z
     .object({
-      // 外观感官 ⭐
-      dimensions: z.string().optional(), // 尺寸/重量/材质/结构
+      dimensions: z.string().optional(), // 外观感官：尺寸/重量/材质/结构
       visual: z.string().optional(),
       sound: z.string().optional(),
       touch: z.string().optional(),
@@ -4038,8 +4039,7 @@ export const propFieldsSchema = z.object({
     .nullish(),
   mechanics: z
     .object({
-      // 功能机制 ⭐
-      coreFunction: z.string().optional(),
+      coreFunction: z.string().optional(), // 功能机制
       workingPrinciple: z.string().optional(),
       useConditions: z.string().optional(), // 使用条件（使用者要求/消耗/充能/环境限制）
       limitations: z.string().optional(), // 限制与代价（硬性限制/副作用/禁忌）

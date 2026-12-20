@@ -2,15 +2,14 @@ import { createHash } from 'node:crypto';
 import type { NativeReadContext, RatingScope } from '@closure/shared-contracts';
 import { estimateTextTokens } from '@closure/shared-contracts';
 import { stripStructuredRestrictedBlocks } from '../writing-rules/dualTrackCanonIsolation';
+import type { ContextDeliveryReceipt } from './contextDeliveryReceipt';
 import { normalizeProjectPathKey } from './drawVariants';
+import {
+  clipRedactedSafely,
+  sanitizeAndFreezeDeliveryReceipt,
+} from './finalContextReceiptSanitizer';
 
-/**
- * W3A Phase 2 (#2):
- * 1. Zero-LLM Recall Preview protocol & deterministic assembler (`buildZeroLlmRecallPreview`);
- * 2. Strict 5-slot RAM-only ring buffer `FinalContextInspector` with mandatory secret redaction
- *    and post-redaction Fail-Closed leak assertion (NEVER writes to disk, NEVER retains API keys,
- *    Bearer tokens, cookies, PEM keys, URL credentials, cloud tokens, or StrictSecretVault frames).
- */
+/** Zero-LLM Recall Preview + 5-slot RAM-only FinalContextInspector with fail-closed secret redaction. */
 
 export const FINAL_CONTEXT_INSPECTOR_MAX_SLOTS = 5;
 const MAX_INSPECTOR_SESSIONS = 32;
@@ -194,29 +193,6 @@ export function assertNoSecretLeakInInspectorText(text: string): void {
       throw new Error(`final-context-inspector: secret leak detected (${name})`);
     }
   }
-}
-
-/**
- * Safely clip a redacted string to `maxChars` without bisecting a `[REDACTED_SECRET]`
- * placeholder or a UTF-16 surrogate pair.
- */
-function clipRedactedSafely(text: string, maxChars: number): string {
-  if (text.length <= maxChars) return text;
-  let cut = maxChars;
-  // Avoid bisecting `[REDACTED_SECRET]` marker across the cut boundary
-  const searchFrom = Math.max(0, cut - REDACTED_MARKER.length + 1);
-  const markerStart = text.indexOf(REDACTED_MARKER, searchFrom);
-  if (markerStart !== -1 && markerStart < cut && markerStart + REDACTED_MARKER.length > cut) {
-    cut = markerStart;
-  }
-  // Avoid splitting a UTF-16 surrogate pair
-  if (cut > 0) {
-    const prevCode = text.charCodeAt(cut - 1);
-    if (prevCode >= 0xd800 && prevCode <= 0xdbff) {
-      cut -= 1;
-    }
-  }
-  return `${text.slice(0, cut)}…[truncated]`;
 }
 
 // ── 0-LLM Recall Preview Assembler ───────────────────────────────────────────
@@ -467,6 +443,7 @@ export interface FinalContextRecordInput {
   }>;
   readonly prunedItems?: readonly FinalContextPrunedEntry[];
   readonly rawPayloadPreview: string;
+  readonly deliveryReceipt?: ContextDeliveryReceipt;
 }
 
 export type FinalContextInspectorRecordInput = FinalContextRecordInput;
@@ -486,6 +463,7 @@ export interface FinalContextSnapshot {
   readonly payloadDigest: string;
   readonly payloadSha256: string;
   readonly redactionCount: number;
+  readonly deliveryReceipt?: ContextDeliveryReceipt;
 }
 
 function safeNonNeg(value: number): number {
@@ -539,12 +517,14 @@ export class FinalContextInspector {
     this.assertSessionProjectAccess(rawKey, normalizedProject);
 
     let totalRedactions = 0;
-
-    const sessionIdRes = redactSensitiveText(rawKey);
-    const turnIdRes = redactSensitiveText(input.turnId);
-    totalRedactions += sessionIdRes.redactionCount + turnIdRes.redactionCount;
-    assertNoSecretLeakInInspectorText(sessionIdRes.text);
-    assertNoSecretLeakInInspectorText(turnIdRes.text);
+    const clean = (raw: string): string => {
+      const res = redactSensitiveText(raw);
+      totalRedactions += res.redactionCount;
+      assertNoSecretLeakInInspectorText(res.text);
+      return res.text;
+    };
+    const sessionIdText = clean(rawKey);
+    const turnIdText = clean(input.turnId);
 
     const totalEstimatedTokens = input.tiers.reduce((sum, t) => sum + safeNonNeg(t.tokens), 0);
     const denom = Math.max(1, totalEstimatedTokens);
@@ -556,47 +536,39 @@ export class FinalContextInspector {
         : 1;
 
     const sanitizedTiers: FinalContextTierEntry[] = input.tiers.map((t) => {
-      const sanitizedLabels = t.labels.map((label) => {
-        const res = redactSensitiveText(label);
-        totalRedactions += res.redactionCount;
-        assertNoSecretLeakInInspectorText(res.text);
-        return res.text;
-      });
       const tokens = safeNonNeg(t.tokens);
       return {
         tier: t.tier,
         tokens,
         sharePercent: Number(((tokens / denom) * 100).toFixed(1)),
         itemCount: Math.floor(safeNonNeg(t.itemCount)),
-        labels: sanitizedLabels,
+        labels: t.labels.map(clean),
       };
     });
 
-    const sanitizedPruned: FinalContextPrunedEntry[] = (input.prunedItems ?? []).map((p) => {
-      const labelRes = redactSensitiveText(p.label);
-      const reasonRes = redactSensitiveText(p.reason);
-      totalRedactions += labelRes.redactionCount + reasonRes.redactionCount;
-      assertNoSecretLeakInInspectorText(labelRes.text);
-      assertNoSecretLeakInInspectorText(reasonRes.text);
-      return {
-        label: labelRes.text,
-        reason: reasonRes.text,
-        savedTokens: safeNonNeg(p.savedTokens),
-      };
-    });
+    const sanitizedPruned: FinalContextPrunedEntry[] = (input.prunedItems ?? []).map((p) => ({
+      label: clean(p.label),
+      reason: clean(p.reason),
+      savedTokens: safeNonNeg(p.savedTokens),
+    }));
 
-    // Run secret assertion on FULL redacted payload before boundary-safe clipping
-    const payloadRes = redactSensitiveText(input.rawPayloadPreview);
-    totalRedactions += payloadRes.redactionCount;
-    assertNoSecretLeakInInspectorText(payloadRes.text);
-    const clippedDigest = clipRedactedSafely(payloadRes.text, MAX_PAYLOAD_DIGEST_CHARS);
+    const payloadText = clean(input.rawPayloadPreview);
+    const clippedDigest = clipRedactedSafely(payloadText, MAX_PAYLOAD_DIGEST_CHARS);
     assertNoSecretLeakInInspectorText(clippedDigest);
+    const receiptRes = input.deliveryReceipt
+      ? sanitizeAndFreezeDeliveryReceipt(
+          input.deliveryReceipt,
+          redactSensitiveText,
+          assertNoSecretLeakInInspectorText,
+        )
+      : undefined;
+    if (receiptRes) totalRedactions += receiptRes.redactionCount;
 
     const snapshot: FinalContextSnapshot = Object.freeze({
       slotSeq: this.nextSlotSeq++,
-      sessionId: sessionIdRes.text,
+      sessionId: sessionIdText,
       projectPath: normalizedProject,
-      turnId: turnIdRes.text,
+      turnId: turnIdText,
       recordedAt: Date.now(),
       compactionEpoch: Math.floor(safeNonNeg(input.compactionEpoch)),
       contextWindowTokens: windowTokens,
@@ -605,8 +577,9 @@ export class FinalContextInspector {
       tiers: sanitizedTiers,
       prunedItems: sanitizedPruned,
       payloadDigest: clippedDigest,
-      payloadSha256: createHash('sha256').update(payloadRes.text, 'utf8').digest('hex'),
+      payloadSha256: createHash('sha256').update(payloadText, 'utf8').digest('hex'),
       redactionCount: totalRedactions,
+      ...(receiptRes ? { deliveryReceipt: receiptRes.receipt } : {}),
     });
 
     if (!this.slotsBySession.has(rawKey) && this.slotsBySession.size >= MAX_INSPECTOR_SESSIONS) {
@@ -616,12 +589,9 @@ export class FinalContextInspector {
         this.sessionProjectByKey.delete(oldestSession);
       }
     }
-
     const ring = this.slotsBySession.get(rawKey) ?? [];
     ring.push(snapshot);
-    while (ring.length > this.maxSlots) {
-      ring.shift();
-    }
+    while (ring.length > this.maxSlots) ring.shift();
     this.slotsBySession.set(rawKey, ring);
     this.sessionProjectByKey.set(rawKey, normalizedProject);
     return snapshot;
@@ -632,40 +602,34 @@ export class FinalContextInspector {
     this.assertSessionProjectAccess(key, projectPath);
     return [...(this.slotsBySession.get(key) ?? [])];
   }
-
   getLatestSlot(sessionId: string, projectPath?: string): FinalContextSnapshot | undefined {
     const slots = this.listSlots(sessionId, projectPath);
     return slots[slots.length - 1];
   }
-
   clearSession(sessionId: string, projectPath?: string): void {
     const key = sessionId.trim() || '__default__';
     this.assertSessionProjectAccess(key, projectPath);
     this.slotsBySession.delete(key);
     this.sessionProjectByKey.delete(key);
   }
-
   evictProject(projectPath: string): number {
     if (typeof projectPath !== 'string' || !projectPath.trim()) return 0;
     const targetKey = normalizeProjectPathKey(projectPath);
     const toEvict = new Set<string>();
-    for (const [sessionKey, boundProject] of this.sessionProjectByKey.entries()) {
-      if (boundProject === targetKey) {
-        toEvict.add(sessionKey);
-      }
+    for (const [k, bound] of this.sessionProjectByKey.entries()) {
+      if (bound === targetKey) toEvict.add(k);
     }
-    for (const [sessionKey, slots] of this.slotsBySession.entries()) {
+    for (const [k, slots] of this.slotsBySession.entries()) {
       if (slots.some((slot) => normalizeProjectPathKey(slot.projectPath) === targetKey)) {
-        toEvict.add(sessionKey);
+        toEvict.add(k);
       }
     }
-    for (const sessionKey of toEvict) {
-      this.slotsBySession.delete(sessionKey);
-      this.sessionProjectByKey.delete(sessionKey);
+    for (const k of toEvict) {
+      this.slotsBySession.delete(k);
+      this.sessionProjectByKey.delete(k);
     }
     return toEvict.size;
   }
-
   clearAll(): void {
     this.slotsBySession.clear();
     this.sessionProjectByKey.clear();
@@ -673,7 +637,36 @@ export class FinalContextInspector {
 }
 
 const defaultInspector = new FinalContextInspector(FINAL_CONTEXT_INSPECTOR_MAX_SLOTS);
-
 export function getDefaultFinalContextInspector(): FinalContextInspector {
   return defaultInspector;
+}
+export function recordStoryDeliveryReceiptBestEffort(input: {
+  readonly sessionId?: string;
+  readonly projectPath?: string;
+  readonly turnId: string;
+  readonly deliveryReceipt?: ContextDeliveryReceipt;
+}): void {
+  const r = input.deliveryReceipt;
+  if (!input.sessionId?.trim() || !input.projectPath?.trim() || !r) return;
+  try {
+    defaultInspector.record({
+      sessionId: input.sessionId,
+      projectPath: input.projectPath,
+      turnId: input.turnId,
+      compactionEpoch: 0,
+      contextWindowTokens: Math.max(1, r.totalEstimatedTokens),
+      tiers: [
+        {
+          tier: 'tier2_story_canon_memory',
+          tokens: r.totalEstimatedTokens,
+          itemCount: r.selectedCount + r.compressedCount,
+          labels: r.blocks.map((b) => `${b.blockId}:${b.status}`),
+        },
+      ],
+      rawPayloadPreview: `story-context:${r.episodeId} (${r.blocks.length} blocks)`,
+      deliveryReceipt: r,
+    });
+  } catch {
+    /* best-effort inspector telemetry */
+  }
 }

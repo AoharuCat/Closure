@@ -360,6 +360,8 @@ const PER_TYPE_GROUPS: Record<AssetCardType, readonly GroupSpec[]> = {
       sel('basics.type', 'PROP'),
       txt('basics.rarity'),
       txt('basics.system'),
+      txt('basics.ownerId'),
+      txt('basics.holderId'),
     ]),
     grp('mechanics', [
       txt('mechanics.coreFunction'),
@@ -761,12 +763,10 @@ export function kvAddRowLabel(t?: Translate): string {
 export function kvKeyAriaLabel(t: Translate | undefined, index: number): string {
   return t ? t('settingPage.kvKeyAria', { index }) : `键 ${index}`;
 }
-
 /** kv 表第 index 行（1 基）值输入 aria（键 settingPage.kvValueAria）。 */
 export function kvValueAriaLabel(t: Translate | undefined, index: number): string {
   return t ? t('settingPage.kvValueAria', { index }) : `值 ${index}`;
 }
-
 /** kv 表第 index 行（1 基）删行钮 aria（键 settingPage.kvDeleteAria）。 */
 export function kvDeleteAriaLabel(t: Translate | undefined, index: number): string {
   return t ? t('settingPage.kvDeleteAria', { index }) : `删除第 ${index} 行`;
