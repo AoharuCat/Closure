@@ -22,129 +22,13 @@ import {
 } from '../../shared/api/cloudSync';
 import { useAppStore } from '../../shared/store/appStore';
 import { sameProjectPath } from '../../shared/store/projectRunBusy';
+import type { CloudSyncFailure } from './cloudSyncFormHelpers';
 
-export interface CloudSyncFailure {
-  readonly errorCode: CloudSyncErrorCode;
-  readonly errorMessage: string;
-}
-
-export interface CloudSyncSettingsDraft {
-  enabled: boolean;
-  autoSync: boolean;
-  dailyAutoSnapshot: boolean;
-  snapshotRetentionCount: string;
-  deviceName: string;
-  endpoint: string;
-  region: string;
-  bucket: string;
-  prefix: string;
-  forcePathStyle: boolean;
-  allowInsecureHttp: boolean;
-  globalScopes: CloudSyncSettingsDto['globalScopes'];
-}
-
-export const toCloudSyncDraft = (s: CloudSyncSettingsDto): CloudSyncSettingsDraft => ({
-  enabled: s.enabled,
-  autoSync: s.autoSync,
-  dailyAutoSnapshot: s.dailyAutoSnapshot,
-  snapshotRetentionCount: String(s.snapshotRetentionCount),
-  deviceName: s.deviceName,
-  endpoint: s.s3.endpoint,
-  region: s.s3.region || 'auto',
-  bucket: s.s3.bucket,
-  prefix: s.s3.prefix,
-  forcePathStyle: s.s3.forcePathStyle,
-  allowInsecureHttp: s.s3.allowInsecureHttp,
-  globalScopes: s.globalScopes,
-});
-
-export function buildCloudSyncS3Input(d: CloudSyncSettingsDraft) {
-  return {
-    endpoint: d.endpoint.trim(),
-    region: d.region.trim() || 'auto',
-    bucket: d.bucket.trim(),
-    prefix: d.prefix.trim(),
-    forcePathStyle: d.forcePathStyle,
-    allowInsecureHttp: d.allowInsecureHttp,
-  };
-}
-
-export function buildCloudSyncAuthInput(auth: {
-  accessKeyId: string;
-  secretAccessKey: string;
-  sessionToken: string;
-  clearStored: boolean;
-}) {
-  if (auth.clearStored) return { clearStored: true };
-  const ak = auth.accessKeyId.trim();
-  const sk = auth.secretAccessKey.trim();
-  const st = auth.sessionToken.trim();
-  if (!ak && !sk && !st) return undefined;
-  return {
-    ...(ak && { accessKeyId: ak }),
-    ...(sk && { secretAccessKey: sk }),
-    ...(st && { sessionToken: st }),
-  };
-}
-
-export const CLOUD_SYNC_EMPTY_AUTH = {
-  accessKeyId: '',
-  secretAccessKey: '',
-  sessionToken: '',
-  clearStored: false,
-};
-export const CLOUD_SYNC_SCOPE_KEYS: Array<keyof CloudSyncSettingsDto['globalScopes']> = [
-  'preferences',
-  'presetHub',
-  'taskModels',
-  'authorHindsight',
-  'tavernCompat',
-];
-export const CLOUD_SYNC_S3_FIELDS: Array<
-  [
-    keyof Pick<CloudSyncSettingsDraft, 'endpoint' | 'region' | 'bucket' | 'prefix' | 'deviceName'>,
-    string,
-    string,
-    boolean?,
-  ]
-> = [
-  ['endpoint', 'cloudSync.s3.endpoint', 'cloud-sync-endpoint-input', true],
-  ['region', 'cloudSync.s3.region', 'cloud-sync-region-input'],
-  ['bucket', 'cloudSync.s3.bucket', 'cloud-sync-bucket-input'],
-  ['prefix', 'cloudSync.s3.prefix', 'cloud-sync-prefix-input'],
-  ['deviceName', 'cloudSync.settings.deviceName', 'cloud-sync-device-name-input'],
-];
-export const CLOUD_SYNC_AUTH_FIELDS: Array<
-  [
-    keyof Omit<typeof CLOUD_SYNC_EMPTY_AUTH, 'clearStored'>,
-    string,
-    'text' | 'password',
-    string?,
-    boolean?,
-  ]
-> = [
-  ['accessKeyId', 'cloudSync.s3.accessKeyId', 'text', 'cloud-sync-access-key-input'],
-  ['secretAccessKey', 'cloudSync.s3.secretAccessKey', 'password', 'cloud-sync-secret-key-input'],
-  ['sessionToken', 'cloudSync.s3.sessionToken', 'password', undefined, true],
-];
-export const CLOUD_SYNC_POLICY_SWITCHES: Array<
-  ['autoSync' | 'dailyAutoSnapshot', 'refresh' | 'archive', string, string]
-> = [
-  ['autoSync', 'refresh', 'cloudSync.policy.autoSync', 'cloudSync.policy.autoSyncDesc'],
-  [
-    'dailyAutoSnapshot',
-    'archive',
-    'cloudSync.policy.dailySnapshot',
-    'cloudSync.policy.dailySnapshotDesc',
-  ],
-];
-
-export const CLOUD_SYNC_PUBLIC_CLOUD_CONFIRM_TOKEN = 'ALLOW_LOCAL_ONLY_PUBLIC_CLOUD' as const;
-
-export function cloudSyncErrorKey(code: CloudSyncErrorCode | undefined): string {
-  if (!code) return 'cloudSync.errors.unknown';
-  return `cloudSync.errors.${code}`;
-}
+export {
+  CLOUD_SYNC_PUBLIC_CLOUD_CONFIRM_TOKEN,
+  cloudSyncErrorKey,
+  type CloudSyncFailure,
+} from './cloudSyncFormHelpers';
 
 function toStatusFailure(
   state: ProjectCloudSyncStatusDto['state'],
@@ -215,6 +99,12 @@ export function useCloudSyncSettings() {
     if (!aliveRef.current) return res;
     if (res.ok && (res.action === 'save-config' || res.action === 'disconnect-backend')) {
       setSettings(res.settings);
+      setError(null);
+    } else if (res.ok && res.action === 'git-oauth-poll' && res.oauth.settings) {
+      setSettings(res.oauth.settings);
+      setError(null);
+    } else if (res.ok && res.action === 'git-create-private-repo' && res.repo.settings) {
+      setSettings(res.repo.settings);
       setError(null);
     } else if (!res.ok) {
       setError({ errorCode: res.errorCode, errorMessage: res.errorMessage });
@@ -309,9 +199,8 @@ export function useProjectCloudSync(
 
     if (!statusRes.ok || statusRes.query !== 'status') {
       setLoading(false);
-      if (!statusRes.ok) {
+      if (!statusRes.ok)
         setError({ errorCode: statusRes.errorCode, errorMessage: statusRes.errorMessage });
-      }
       return;
     }
 
@@ -331,20 +220,14 @@ export function useProjectCloudSync(
       setLoading(false);
       return;
     }
-
     const [snapRes, conflictRes] = await Promise.all([
       readProjectCloudSync({ projectPath: capturedPath, query: 'snapshots' }),
       readProjectCloudSync({ projectPath: capturedPath, query: 'conflicts' }),
     ]);
     if (seq !== reqSeqRef.current || !isScopeCurrent(capturedPath, capturedEpoch)) return;
     setLoading(false);
-
-    if (snapRes.ok && snapRes.query === 'snapshots') {
-      setSnapshots(snapRes.snapshots);
-    }
-    if (conflictRes.ok && conflictRes.query === 'conflicts') {
-      setConflicts(conflictRes.conflicts);
-    }
+    if (snapRes.ok && snapRes.query === 'snapshots') setSnapshots(snapRes.snapshots);
+    if (conflictRes.ok && conflictRes.query === 'conflicts') setConflicts(conflictRes.conflicts);
   }, [includeDetails, isScopeCurrent, projectOpenEpoch, projectPath]);
 
   useEffect(() => {
@@ -393,22 +276,19 @@ export function useProjectCloudSync(
 
   const executeCommand = useCallback(
     async (command: ProjectCloudSyncCommand) => {
-      if (!projectPath) {
+      if (!projectPath)
         return {
           ok: false as const,
           errorCode: 'not-configured' as const,
           errorMessage: 'no open project',
         };
-      }
-      const capturedPath = projectPath;
-      const capturedEpoch = projectOpenEpoch;
-      const actionSeq = ++actionSeqRef.current;
+      const cap = projectPath;
+      const ep = projectOpenEpoch;
+      const seq = ++actionSeqRef.current;
       setBusyAction(command.action);
       setError(null);
       const res = await runProjectCloudSyncCommand(command);
-      if (actionSeq !== actionSeqRef.current || !isScopeCurrent(capturedPath, capturedEpoch)) {
-        return res;
-      }
+      if (seq !== actionSeqRef.current || !isScopeCurrent(cap, ep)) return res;
       setBusyAction(null);
       if (!res.ok) {
         setError({ errorCode: res.errorCode, errorMessage: res.errorMessage });
@@ -416,19 +296,19 @@ export function useProjectCloudSync(
       }
       if (res.action === 'set-policy' || res.action === 'sync-now') {
         setStatus(res.status);
-        const statusErr = toStatusFailure(
+        const err = toStatusFailure(
           res.status.state,
           res.status.lastErrorCode,
           res.status.lastErrorMessage,
         );
-        if (statusErr) setError(statusErr);
+        if (err) setError(err);
         if (res.conflicts) setConflicts(res.conflicts);
         if (res.action === 'sync-now') void refresh();
       } else if (res.action === 'create-snapshot') {
         setStatus(res.status);
-        setSnapshots((prev) => [
+        setSnapshots((p) => [
           res.snapshot,
-          ...prev.filter((item) => item.snapshotId !== res.snapshot.snapshotId),
+          ...p.filter((i) => i.snapshotId !== res.snapshot.snapshotId),
         ]);
       } else if (res.action === 'restore-snapshot') {
         setStatus(res.status);
@@ -440,35 +320,31 @@ export function useProjectCloudSync(
     },
     [isScopeCurrent, projectOpenEpoch, projectPath, refresh],
   );
-
   const resolveConflict = useCallback(
     async (
       conflictId: string,
       resolution: CloudSyncConflictResolution,
       fileResolutions?: Record<string, CloudSyncConflictResolution>,
     ) => {
-      if (!projectPath) {
+      if (!projectPath)
         return {
           ok: false as const,
           errorCode: 'not-configured' as const,
           errorMessage: 'no open project',
         };
-      }
-      const capturedPath = projectPath;
-      const capturedEpoch = projectOpenEpoch;
-      const actionSeq = ++actionSeqRef.current;
+      const cap = projectPath;
+      const ep = projectOpenEpoch;
+      const seq = ++actionSeqRef.current;
       setBusyAction('resolve-conflict');
       setError(null);
       const res = await resolveProjectCloudSyncConflict({
-        projectPath: capturedPath,
+        projectPath: cap,
         conflictId,
         actionId: createCloudSyncActionId('conflict'),
         resolution,
-        ...(fileResolutions ? { fileResolutions } : {}),
+        ...(fileResolutions && { fileResolutions }),
       });
-      if (actionSeq !== actionSeqRef.current || !isScopeCurrent(capturedPath, capturedEpoch)) {
-        return res;
-      }
+      if (seq !== actionSeqRef.current || !isScopeCurrent(cap, ep)) return res;
       setBusyAction(null);
       if (!res.ok) {
         setError({ errorCode: res.errorCode, errorMessage: res.errorMessage });

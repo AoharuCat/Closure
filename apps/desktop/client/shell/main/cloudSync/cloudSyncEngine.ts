@@ -3,21 +3,30 @@ import path from 'node:path';
 import type * as C from '@closure/shared-contracts';
 import { getProjectsRoot } from '../ipc/pathGuard';
 import {
+  type CloudSyncAdapterFactory,
+  createCloudSyncAdapterFactory,
+} from './cloudSyncAdapterFactory';
+import {
   createAndRecordProjectSnapshot,
   executeProjectConflictResolution,
 } from './cloudSyncConflictFinalizer';
+import {
+  buildProjectRemoteTarget,
+  executeSyncCasLoop,
+  restoreSnapshotViaAdapter,
+} from './cloudSyncEngineHelpers';
 import * as Global from './cloudSyncGlobalService';
 import * as Merge from './cloudSyncMergeResolver';
+import type { CloudSyncDnsResolver } from './cloudSyncNetworkGuard';
 import * as Policy from './cloudSyncPolicyGuard';
 import * as Pull from './cloudSyncPullApplier';
-import * as Snap from './cloudSyncSnapshotService';
+import type { CloudSyncRemoteAdapter } from './cloudSyncRemoteAdapter';
 import { CloudSyncVaultStore, type StoredCloudSyncConfig } from './cloudSyncVaultStore';
+import type { GitRemoteAdapterOptions } from './gitBackend';
 import * as Tree from './portableSyncTree';
-import { createS3Backend } from './s3Backend';
 import * as T from './types';
 
 const MAX_CAS_RETRIES = 3;
-const isCasConflict = (e: unknown) => e instanceof T.CloudSyncError && e.code === 'cas-conflict';
 const projectMapKey = (p: string) =>
   process.platform === 'win32' ? path.resolve(p).toLowerCase() : path.resolve(p);
 
@@ -27,6 +36,15 @@ export interface CloudSyncEngineOptions {
     cfg: T.S3BackendConfig,
     creds: T.S3Credentials,
   ) => T.CloudStorageBackend;
+  readonly createGitAdapter?: (opts: GitRemoteAdapterOptions) => CloudSyncRemoteAdapter;
+  readonly gitMirrorsRoot?: string;
+  readonly gitHubApiBaseUrl?: string;
+  readonly gitHubOAuthBaseUrl?: string;
+  readonly gitDefaultOAuthClientId?: string;
+  readonly gitChunkThresholdBytes?: number;
+  readonly gitChunkSizeBytes?: number;
+  readonly fetchFn?: typeof globalThis.fetch;
+  readonly dnsLookup?: CloudSyncDnsResolver;
   readonly pullDeps?: Pull.PullApplierDeps;
   readonly globalDeps?: Global.CloudSyncGlobalServiceDeps;
   readonly projectsRoot?: () => string;
@@ -45,6 +63,7 @@ type SyncOut = {
 export class CloudSyncEngine {
   readonly vaultStore: CloudSyncVaultStore;
   private readonly opts: CloudSyncEngineOptions;
+  private readonly factory: CloudSyncAdapterFactory;
   private readonly listeners = new Set<(event: C.CloudSyncPushEvent) => void>();
   private readonly activeState = new Map<string, C.CloudSyncPushEvent['state']>();
   private readonly pullApplyingProjects = new Map<string, number>();
@@ -52,14 +71,24 @@ export class CloudSyncEngine {
   constructor(options: CloudSyncEngineOptions = {}) {
     this.opts = options;
     this.vaultStore = options.vaultStore ?? new CloudSyncVaultStore();
+    this.factory = createCloudSyncAdapterFactory({
+      vaultStore: this.vaultStore,
+      createBackend: options.createBackend,
+      createGitAdapter: options.createGitAdapter,
+      gitMirrorsRoot: options.gitMirrorsRoot,
+      gitHubApiBaseUrl: options.gitHubApiBaseUrl,
+      gitHubOAuthBaseUrl: options.gitHubOAuthBaseUrl,
+      gitDefaultOAuthClientId: options.gitDefaultOAuthClientId,
+      gitChunkThresholdBytes: options.gitChunkThresholdBytes,
+      gitChunkSizeBytes: options.gitChunkSizeBytes ?? options.chunkSizeBytes,
+      fetchFn: options.fetchFn,
+      dnsLookup: options.dnsLookup,
+      now: options.now,
+    });
   }
 
   private now = (): Date => (this.opts.now ? this.opts.now() : new Date());
   private nowIso = (): string => this.now().toISOString();
-  private makeBackend = (cfg: T.S3BackendConfig, creds: T.S3Credentials) =>
-    this.opts.createBackend
-      ? this.opts.createBackend(cfg, creds)
-      : createS3Backend({ config: cfg, credentials: creds });
 
   subscribeEvents(listener: (event: C.CloudSyncPushEvent) => void): () => void {
     this.listeners.add(listener);
@@ -111,40 +140,23 @@ export class CloudSyncEngine {
     });
   }
 
-  private resolveBackend(): { backend: T.CloudStorageBackend; config: StoredCloudSyncConfig } {
-    const config = this.vaultStore.readConfig();
-    if (!config.s3.endpoint || !config.s3.bucket)
-      throw new T.CloudSyncError('not-configured', 'Endpoint/bucket missing.');
-    const creds = this.vaultStore.readCredentials();
-    if (!creds) throw new T.CloudSyncError('not-configured', 'Credentials missing.');
-    return { backend: this.makeBackend(config.s3, creds), config };
-  }
-
   private prep(projectPath: string, signal?: AbortSignal, requireEnabled = false) {
     Policy.assertNotShowcaseSync(projectPath);
     const root = path.resolve(projectPath);
-    const { backend, config } = this.resolveBackend();
+    const config = this.vaultStore.readConfig();
     if (requireEnabled && !config.enabled) {
       throw new T.CloudSyncError('not-configured', 'Cloud sync is disabled.');
     }
     const state = Policy.ensureLocalProjectSyncState(root, config);
-    const { deviceId, deviceName } = config;
-    const ctx: Snap.SyncTransferContext = {
-      backend,
-      projectPath: root,
-      deviceId,
-      deviceName,
-      chunkSizeBytes: this.opts.chunkSizeBytes,
-      now: this.now(),
-      signal,
-    };
-    return { root, backend, config, state, ctx };
+    const target = buildProjectRemoteTarget(state, signal);
+    const { adapter } = this.factory.resolveAdapter(target);
+    return { root, adapter, config, state, target };
   }
 
   private checkPolicy(root: string, cfg: StoredCloudSyncConfig, state: T.LocalSyncState) {
     return Policy.assertProjectCloudSyncAllowed({
       projectPath: root,
-      endpoint: cfg.s3.endpoint,
+      endpoint: Policy.resolveEffectiveProjectEndpoint(cfg, state),
       publicCloudOverrideGranted: state.publicCloudOverrideGranted,
       checkLocalOnly: this.opts.checkLocalOnly,
     });
@@ -159,18 +171,38 @@ export class CloudSyncEngine {
   listProjectConflicts = (p: string) =>
     (Merge.readStoredConflicts(p)?.conflicts ?? []).map(Merge.toPublicConflictItemDto);
   listRemoteProjects = (signal?: AbortSignal) =>
-    Snap.listRemoteProjectHeads(this.resolveBackend().backend, signal);
-
+    this.factory.resolveAdapter().adapter.listRemoteProjects(signal);
   testConnection = (
     cmd: Extract<C.CloudSyncSettingsCommand, { action: 'test-connection' }>,
     signal?: AbortSignal,
-  ) => this.vaultStore.testConnection(cmd, this.makeBackend, signal);
+  ) => this.factory.testConnection(cmd, signal);
+  startGitOAuth = (
+    cmd: Extract<C.CloudSyncSettingsCommand, { action: 'git-oauth-start' }>,
+    signal?: AbortSignal,
+  ) => this.factory.startGitOAuth(cmd, signal);
+  pollGitOAuth = (
+    cmd: Extract<C.CloudSyncSettingsCommand, { action: 'git-oauth-poll' }>,
+    signal?: AbortSignal,
+  ) => this.factory.pollGitOAuth(cmd, signal);
+  cancelGitOAuth = (cmd: Extract<C.CloudSyncSettingsCommand, { action: 'git-oauth-cancel' }>) =>
+    this.factory.cancelGitOAuth(cmd);
+  verifyGitRepo = (
+    cmd: Extract<C.CloudSyncSettingsCommand, { action: 'git-verify-repo' }>,
+    signal?: AbortSignal,
+  ) => this.factory.verifyGitRepo(cmd, signal);
+  createPrivateGitRepo = (
+    cmd: Extract<C.CloudSyncSettingsCommand, { action: 'git-create-private-repo' }>,
+    signal?: AbortSignal,
+  ) => this.factory.createPrivateGitRepo(cmd, signal);
+  dispose = (): void => {
+    this.factory.dispose();
+  };
 
   syncGlobalNow(direction: C.CloudSyncDirection = 'auto', signal?: AbortSignal) {
-    const { backend, config } = this.resolveBackend();
+    const { adapter, config } = this.factory.resolveAdapter();
     return Global.runGlobalSyncWithStore(
       this.vaultStore,
-      backend,
+      adapter,
       config,
       direction,
       this.opts.globalDeps,
@@ -184,11 +216,11 @@ export class CloudSyncEngine {
     cmd: Extract<C.CloudSyncSettingsCommand, { action: 'clone-remote-project' }>,
     signal?: AbortSignal,
   ) {
-    const { backend, config } = this.resolveBackend();
+    const { adapter, config } = this.factory.resolveAdapter();
     const { allocateLocalProjectId, pullDeps } = this.opts;
     return Global.cloneRemoteProjectFromBackend({
-      backend,
-      endpoint: config.s3.endpoint,
+      backend: adapter,
+      endpoint: adapter.endpoint,
       autoSync: config.autoSync,
       projectsRoot: (this.opts.projectsRoot ?? getProjectsRoot)(),
       ...cmd,
@@ -202,17 +234,15 @@ export class CloudSyncEngine {
   async getProjectStatus(projectPath: string): Promise<C.ProjectCloudSyncStatusDto> {
     const root = path.resolve(projectPath);
     const cfg = this.vaultStore.readConfig();
-    const { endpoint, bucket } = cfg.s3;
-    const isConfigured = Boolean(
-      endpoint && bucket && this.vaultStore.getCredentialsSummary().hasStoredSecret,
-    );
+    const state = Tree.readLocalSyncState(root);
     return Policy.buildProjectCloudSyncStatusDto({
       projectPath: root,
-      endpoint,
+      endpoint: Policy.resolveEffectiveProjectEndpoint(cfg, state),
+      activeBackend: cfg.backend,
       globalEnabled: cfg.enabled,
       globalAutoSync: cfg.autoSync,
-      isConfigured,
-      state: Tree.readLocalSyncState(root),
+      isConfigured: this.factory.isBackendConfigured(cfg, state),
+      state,
       conflictCount: Merge.readStoredConflicts(root)?.conflicts.length ?? 0,
       activeState: this.activeState.get(projectMapKey(root)),
       checkLocalOnly: this.opts.checkLocalOnly,
@@ -232,10 +262,19 @@ export class CloudSyncEngine {
   }
 
   async listProjectSnapshots(projectPath: string, signal?: AbortSignal) {
-    const s = Tree.readLocalSyncState(projectPath);
-    return s?.syncId
-      ? Snap.listRemoteSnapshots(this.resolveBackend().backend, s.syncId, signal)
-      : [];
+    const root = path.resolve(projectPath);
+    const state = Tree.readLocalSyncState(root);
+    if (!state?.syncId) return [];
+    const cfg = this.vaultStore.readConfig();
+    const policy = Policy.evaluateProjectCloudSyncPolicy({
+      projectPath: root,
+      endpoint: Policy.resolveEffectiveProjectEndpoint(cfg, state),
+      publicCloudOverrideGranted: state.publicCloudOverrideGranted,
+      checkLocalOnly: this.opts.checkLocalOnly,
+    });
+    if (!policy.allowed) return [];
+    const target = buildProjectRemoteTarget(state, signal);
+    return this.factory.resolveAdapter(target).adapter.listSnapshots(state.syncId, target);
   }
 
   private runPull(p: {
@@ -266,7 +305,7 @@ export class CloudSyncEngine {
       signal?: AbortSignal;
     } = {},
   ): Promise<SyncOut> {
-    const { root, config, state, ctx: baseCtx } = this.prep(projectPath, options.signal, true);
+    const { root, adapter, config, state } = this.prep(projectPath, options.signal, true);
     let currentState = state;
     const policy = this.checkPolicy(root, config, currentState);
     const mode = options.mode ?? 'auto';
@@ -284,113 +323,38 @@ export class CloudSyncEngine {
       this.emitProj(root, currentState.syncId, 'idle');
       return { status: await this.getProjectStatus(root), changed };
     };
-    const dailyOpts = {
-      trigger: Boolean(options.triggerDailySnapshot),
-      enabled: config.dailyAutoSnapshot,
-      retentionCount: config.snapshotRetentionCount,
-    };
 
     try {
-      for (let i = 0; i < MAX_CAS_RETRIES; i += 1) {
-        const { meta, virtualEntries, scan } = await Policy.scanProjectForCloudSync(
-          root,
-          currentState,
-          config,
-          this.nowIso(),
-          {
-            localModelOnly: policy.localModelOnly,
-            exportVisualManifest: Pull.exportVisualManifestFromRegistry,
-          },
-        );
-        if (scan.caseCollisions.length > 0) {
-          throw new T.CloudSyncError(
-            'path-unsafe',
-            `Case collision: ${scan.caseCollisions[0]!.variants.join(', ')}`,
-          );
-        }
-        const ctx: Snap.SyncTransferContext = { ...baseCtx, virtualEntries };
-        const remote = await Snap.readRemoteHeadAndTree(
-          ctx.backend,
-          currentState.syncId,
-          ctx.signal,
-        );
-        if (!remote || remote.head.headId === currentState.lastSyncedHeadId) {
-          try {
-            const { pushed, state: pushedState } = await Snap.pushFastForwardWithDailySnapshot(
-              ctx,
-              currentState,
-              scan.manifest,
-              remote,
-              mode,
-              dailyOpts,
-            );
-            currentState = pushedState;
-            return finish(pushed);
-          } catch (err) {
-            if (isCasConflict(err)) continue;
-            throw err;
-          }
-        }
-        const dl = (e?: T.SyncTreeEntry) =>
-          e ? Snap.downloadEntryFromBackend(ctx.backend, e, ctx.signal) : Promise.resolve(null);
-        const merge = await Merge.resolveThreeWayTreeMerge({
-          baseTree: currentState.baseTree,
-          localTree: scan.manifest,
-          remoteTree: remote.tree,
-          remoteHeadId: remote.head.headId,
-          loadBaseBytes: (r) => dl(currentState.baseTree?.entries[r]),
-          loadLocalBytes: async (r) => Snap.readLocalPortableBytes(root, r, virtualEntries),
-          loadRemoteBytes: (r) => dl(remote.tree.entries[r]),
+      const outcome = await executeSyncCasLoop({
+        root,
+        adapter,
+        config,
+        initialState: currentState,
+        localModelOnly: policy.localModelOnly,
+        mode,
+        actionId,
+        hadExistingConflicts: Boolean(existing?.conflicts.length),
+        triggerDailySnapshot: Boolean(options.triggerDailySnapshot),
+        chunkSizeBytes: this.opts.chunkSizeBytes,
+        maxRetries: MAX_CAS_RETRIES,
+        now: this.now,
+        signal: options.signal,
+        runPull: (p) => this.runPull(p),
+        onStateUpdate: (next) => {
+          currentState = next;
+        },
+      });
+      if (outcome.kind === 'conflicts') {
+        this.emitProj(root, currentState.syncId, 'conflict', {
+          conflictCount: outcome.dtos.length,
         });
-        if (merge.conflicts.length > 0) {
-          Merge.writeStoredConflicts(root, merge.conflicts, remote.head.headId);
-          const dtos = merge.conflicts.map(Merge.toPublicConflictItemDto);
-          Policy.recordHardConflictsState(root, currentState, dtos);
-          this.emitProj(root, currentState.syncId, 'conflict', { conflictCount: dtos.length });
-          return { status: await this.getProjectStatus(root), conflicts: dtos, changed: false };
-        }
-        const hasPull = merge.filesToWriteLocal.size + merge.filesToDeleteLocal.length > 0;
-        const hasPush =
-          mode !== 'pull' &&
-          merge.mergedTreeEntriesToUpload.size + merge.filesToDeleteRemote.length > 0;
-        const synced = Policy.buildSyncedLocalState(
-          currentState,
-          remote.head.headId,
-          this.nowIso(),
-          remote.tree,
-          remote.etag,
-        );
-        if (hasPull) {
-          await this.runPull({
-            projectPath: root,
-            localProjectId: meta.localProjectId ?? undefined,
-            actionId,
-            syncId: currentState.syncId,
-            writes: merge.filesToWriteLocal,
-            filesToDelete: merge.filesToDeleteLocal,
-            nextSyncState: synced,
-          });
-        } else Tree.writeLocalSyncState(root, synced);
-        if (existing?.conflicts.length) Merge.writeStoredConflicts(root, []);
-        currentState = synced;
-        if (hasPush) {
-          try {
-            currentState = await Snap.uploadAndPushMergedTree(
-              ctx,
-              currentState,
-              scan.manifest,
-              remote,
-              merge.mergedTreeEntriesToUpload,
-              merge.filesToDeleteRemote,
-            );
-          } catch (err) {
-            if (isCasConflict(err)) continue;
-            throw err;
-          }
-        }
-        return finish(hasPull || hasPush);
+        return {
+          status: await this.getProjectStatus(root),
+          conflicts: outcome.dtos,
+          changed: false,
+        };
       }
-      throw new T.CloudSyncError('cas-conflict', 'Remote head changed after max retries.');
+      return finish(outcome.changed);
     } catch (err) {
       this.emitProj(
         root,
@@ -406,17 +370,19 @@ export class CloudSyncEngine {
     projectPath: string,
     opts: { label?: string; trigger?: 'manual' | 'daily-auto'; signal?: AbortSignal } = {},
   ) {
-    const { root, config, state, ctx } = this.prep(projectPath, opts.signal, true);
+    const { root, adapter, config, state } = this.prep(projectPath, opts.signal, true);
     const policy = this.checkPolicy(root, config, state);
     return createAndRecordProjectSnapshot({
       root,
       config,
       state,
-      ctx,
+      adapter,
       localModelOnly: policy.localModelOnly,
       label: opts.label,
       trigger: opts.trigger,
+      chunkSizeBytes: this.opts.chunkSizeBytes,
       now: this.now(),
+      signal: opts.signal,
       getProjectStatus: (r) => this.getProjectStatus(r),
     });
   }
@@ -425,56 +391,48 @@ export class CloudSyncEngine {
     cmd: Extract<C.ProjectCloudSyncCommand, { action: 'restore-snapshot' }>,
     signal?: AbortSignal,
   ) {
-    const { root, config, state, ctx } = this.prep(cmd.projectPath, signal, true);
-    const { meta, scan } = await Policy.scanProjectForCloudSync(root, state, config, this.nowIso());
-    const { pullResult } = await this.withPullApplyingGuard(root, () =>
-      Snap.restoreRemoteSnapshot(
-        ctx,
-        state.syncId,
-        cmd.snapshotId,
-        cmd.actionId,
-        scan.manifest.entries,
-        () => Policy.buildPostConflictLocalState(state, []),
-        {
-          localProjectId: meta.localProjectId ?? undefined,
-          onEvent: (e) => this.emit(e),
-          pullDeps: this.opts.pullDeps,
-        },
-      ),
-    );
-    Merge.writeStoredConflicts(root, []);
+    const { root, adapter, config, state, target } = this.prep(cmd.projectPath, signal, true);
+    this.checkPolicy(root, config, state);
+    const { prePullCommitId } = await restoreSnapshotViaAdapter({
+      root,
+      adapter,
+      config,
+      state,
+      target,
+      snapshotId: cmd.snapshotId,
+      actionId: cmd.actionId,
+      nowIso: this.nowIso(),
+      runPull: (p) => this.runPull(p),
+    });
     this.emitProj(root, state.syncId, 'idle', { conflictCount: 0 });
     return {
       snapshotId: cmd.snapshotId,
       status: await this.getProjectStatus(root),
-      prePullCommitId: pullResult.prePullCommitId,
+      prePullCommitId,
     };
   }
 
   deleteProjectSnapshot = async (projectPath: string, snapshotId: string, signal?: AbortSignal) => {
-    const { backend, state } = this.prep(projectPath, signal, true);
-    return Snap.deleteRemoteSnapshot(backend, state.syncId, snapshotId, signal);
+    const { root, adapter, config, state, target } = this.prep(projectPath, signal, true);
+    this.checkPolicy(root, config, state);
+    return adapter.deleteSnapshot(state.syncId, snapshotId, target);
   };
 
   pruneProjectSnapshots = async (projectPath: string, keepCount?: number, signal?: AbortSignal) => {
-    const { backend, config, state } = this.prep(projectPath, signal, true);
-    return Snap.pruneRemoteSnapshots(
-      backend,
-      state.syncId,
-      keepCount ?? config.snapshotRetentionCount,
-      signal,
-    );
+    const { root, adapter, config, state, target } = this.prep(projectPath, signal, true);
+    this.checkPolicy(root, config, state);
+    return adapter.pruneSnapshots(state.syncId, keepCount ?? config.snapshotRetentionCount, target);
   };
 
   async resolveProjectConflict(
     req: C.ProjectCloudSyncResolveConflictRequest,
     signal?: AbortSignal,
   ): Promise<C.ProjectCloudSyncResolveConflictResult> {
-    const { root, backend, config, state } = this.prep(req.projectPath, signal);
+    const { root, adapter, config, state } = this.prep(req.projectPath, signal);
     return executeProjectConflictResolution({
       req,
       root,
-      backend,
+      backend: adapter,
       config,
       state,
       checkLocalOnly: this.opts.checkLocalOnly,

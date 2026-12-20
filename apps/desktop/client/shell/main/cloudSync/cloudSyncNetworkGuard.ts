@@ -14,10 +14,15 @@ export type CloudSyncDnsResolver = (hostname: string) => Promise<readonly DnsRes
 
 export interface CloudSyncNetworkGuardOptions {
   readonly allowInsecureHttp?: boolean;
+  readonly allowRedirects?: boolean;
+  readonly maxRedirects?: number;
   readonly timeoutMs?: number;
   readonly baseFetch?: typeof globalThis.fetch;
   readonly resolveHost?: CloudSyncDnsResolver;
 }
+
+const REDIRECT_STATUSES = new Set([301, 302, 303, 307, 308]);
+const DEFAULT_MAX_REDIRECTS = 5;
 
 const EXACT_BLOCKED_METADATA_HOSTS: ReadonlySet<string> = new Set([
   '169.254.169.254',
@@ -102,6 +107,7 @@ function extractEmbeddedIpv4(host: string): [number, number, number, number] | n
 
 function classifyIpHost(rawHost: string): CloudSyncEndpointClass | null {
   const host = stripIpv6Brackets(rawHost);
+  if (isMetadataBlockedHostOrIp(host)) return 'public-cloud';
   const ipv4 = parseIpv4Octets(host) ?? extractEmbeddedIpv4(host);
   if (ipv4) {
     const [a, b, c, d] = ipv4;
@@ -184,17 +190,24 @@ export async function assertCloudSyncUrlSafe(
   if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
     throw new CloudSyncError('insecure-http-blocked', `Unsupported protocol: ${parsed.protocol}`);
   }
-  const isHttp = parsed.protocol === 'http:';
-  if (isHttp && (!options.allowInsecureHttp || classifyEndpoint(parsed.href) === 'public-cloud')) {
+  if (parsed.username || parsed.password) {
     throw new CloudSyncError(
-      'insecure-http-blocked',
-      'Insecure HTTP endpoint blocked; enable allowInsecureHttp only for trusted LAN/loopback backends.',
+      'path-unsafe',
+      'Embedded credentials in cloud sync URL are forbidden.',
     );
   }
 
   const host = stripIpv6Brackets(parsed.hostname);
   if (isMetadataBlockedHostOrIp(host)) {
     throw new CloudSyncError('ssrf-metadata-blocked', `Blocked cloud metadata host/IP: ${host}`);
+  }
+
+  const isHttp = parsed.protocol === 'http:';
+  if (isHttp && (!options.allowInsecureHttp || classifyEndpoint(parsed.href) === 'public-cloud')) {
+    throw new CloudSyncError(
+      'insecure-http-blocked',
+      'Insecure HTTP endpoint blocked; enable allowInsecureHttp only for trusted LAN/loopback backends.',
+    );
   }
 
   if (isIP(host) === 0) {
@@ -236,43 +249,118 @@ export function createCloudSyncGuardedFetch(
   options: CloudSyncNetworkGuardOptions = {},
 ): typeof globalThis.fetch {
   const allowInsecureHttp = Boolean(options.allowInsecureHttp);
+  const allowRedirects = options.allowRedirects === true;
+  const maxRedirects = options.maxRedirects ?? DEFAULT_MAX_REDIRECTS;
   const timeoutMs = options.timeoutMs ?? 30_000;
 
   return (async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
-    const targetUrl =
-      input instanceof URL
-        ? input.href
-        : typeof Request !== 'undefined' && input instanceof Request
-          ? input.url
-          : String(input);
-    await assertCloudSyncUrlSafe(targetUrl, {
-      allowInsecureHttp,
-      resolveHost: options.resolveHost,
-    });
-    let capturedError: unknown;
-    const baseSsrfFetch = createSsrfGuardedFetch({
-      allowRedirects: false,
-      baseFetch: options.baseFetch,
-    });
-    const capturingFetch: typeof globalThis.fetch = async (reqInput, reqInit) => {
+    const reqObj = typeof Request !== 'undefined' && input instanceof Request ? input : null;
+    const initialUrl = input instanceof URL ? input.href : reqObj ? reqObj.url : String(input);
+
+    const runHop = async (hopUrl: RequestInfo | URL, hopInit: RequestInit): Promise<Response> => {
+      let capturedError: unknown;
+      const baseSsrfFetch = createSsrfGuardedFetch({
+        allowRedirects: false,
+        baseFetch: options.baseFetch,
+      });
+      const capturingFetch: typeof globalThis.fetch = async (reqInput, reqInit) => {
+        try {
+          return await baseSsrfFetch(reqInput, reqInit);
+        } catch (err) {
+          capturedError = err;
+          throw err;
+        }
+      };
+      const proxyFetch = createAuthProxyAwareFetch({
+        requireHttps: !allowInsecureHttp,
+        timeoutMs,
+        baseFetch: capturingFetch,
+        systemFetch: capturingFetch,
+      });
       try {
-        return await baseSsrfFetch(reqInput, reqInit);
+        return await proxyFetch(hopUrl, hopInit);
       } catch (err) {
-        capturedError = err;
+        if (capturedError !== undefined) throw capturedError;
         throw err;
       }
     };
-    const proxyFetch = createAuthProxyAwareFetch({
-      requireHttps: !allowInsecureHttp,
-      timeoutMs,
-      baseFetch: capturingFetch,
-      systemFetch: capturingFetch,
-    });
-    try {
-      return await proxyFetch(input, { ...init, redirect: 'error' });
-    } catch (err) {
-      if (capturedError !== undefined) throw capturedError;
-      throw err;
+
+    if (!allowRedirects) {
+      await assertCloudSyncUrlSafe(initialUrl, {
+        allowInsecureHttp,
+        resolveHost: options.resolveHost,
+      });
+      return runHop(input, { ...init, redirect: 'error' });
     }
+
+    let currentUrl = initialUrl;
+    let method = (init?.method ?? reqObj?.method ?? 'GET').toUpperCase();
+    const signal = init?.signal ?? reqObj?.signal ?? undefined;
+    const headers = new Headers(reqObj?.headers);
+    if (init?.headers) {
+      new Headers(init.headers).forEach((value, key) => headers.set(key, value));
+    }
+    let body: BodyInit | null | undefined = init?.body ?? (reqObj ? reqObj.body : undefined);
+
+    for (let hop = 0; hop <= maxRedirects; hop += 1) {
+      signal?.throwIfAborted();
+      const prevParsed = await assertCloudSyncUrlSafe(currentUrl, {
+        allowInsecureHttp,
+        resolveHost: options.resolveHost,
+      });
+      const response = await runHop(prevParsed.href, {
+        ...init,
+        method,
+        headers,
+        body,
+        redirect: 'manual',
+        signal,
+      });
+      if (!REDIRECT_STATUSES.has(response.status)) {
+        return response;
+      }
+      await response.body?.cancel().catch(() => undefined);
+      const location = response.headers.get('location');
+      if (!location) {
+        throw new CloudSyncError(
+          'network-failed',
+          `Redirect (HTTP ${response.status}) missing Location header.`,
+        );
+      }
+      if (hop === maxRedirects) {
+        throw new CloudSyncError('network-failed', `Exceeded maximum redirects (${maxRedirects}).`);
+      }
+      let nextParsed: URL;
+      try {
+        nextParsed = new URL(location, prevParsed);
+      } catch (cause) {
+        throw new CloudSyncError('network-failed', `Invalid redirect target URL.`, { cause });
+      }
+      if (prevParsed.protocol === 'https:' && nextParsed.protocol === 'http:') {
+        throw new CloudSyncError(
+          'insecure-http-blocked',
+          'Blocked HTTPS to HTTP protocol downgrade during redirect.',
+        );
+      }
+      if (nextParsed.origin !== prevParsed.origin) {
+        headers.delete('authorization');
+        headers.delete('cookie');
+        headers.delete('proxy-authorization');
+      }
+      if (
+        response.status === 303 ||
+        ((response.status === 301 || response.status === 302) &&
+          method !== 'GET' &&
+          method !== 'HEAD')
+      ) {
+        method = 'GET';
+        body = undefined;
+        headers.delete('content-length');
+        headers.delete('content-type');
+      }
+      currentUrl = nextParsed.href;
+    }
+
+    throw new CloudSyncError('network-failed', `Exceeded maximum redirects (${maxRedirects}).`);
   }) as typeof globalThis.fetch;
 }

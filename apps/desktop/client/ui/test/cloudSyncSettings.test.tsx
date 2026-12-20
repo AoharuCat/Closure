@@ -245,6 +245,7 @@ describe('CloudSyncSettingsPage', () => {
     await waitFor(() => {
       expect(cloudSyncCommand).toHaveBeenCalledWith({
         action: 'disconnect-backend',
+        backend: 's3',
         clearStoredAuth: true,
       });
       expect(enableSwitch.checked).toBe(false);

@@ -1,10 +1,19 @@
 import { useState } from 'react';
 import type {
+  CloudSyncBackendKind,
   CloudSyncGlobalSyncResult,
   CloudSyncRemoteProjectSummary,
   CloudSyncTestConnectionResult,
 } from '@closure/shared-contracts';
-import { Badge, Button, FluentIcon, Input, Spinner, Switch } from '../../shared/components/fluent';
+import {
+  Button,
+  FluentIcon,
+  Input,
+  Spinner,
+  Switch,
+  Tab,
+  TabList,
+} from '../../shared/components/fluent';
 import {
   SettingsCard,
   SettingsGroup,
@@ -13,37 +22,63 @@ import {
 import { AlertBanner, InlineNotice } from '../../shared/components/feedback';
 import { formatCloudSyncTime } from '../../shared/api/cloudSync';
 import { useAppStore } from '../../shared/store/appStore';
+import { CloudSyncGitSection, CloudSyncTestNotice, StoredCredBadge } from './CloudSyncGitSection';
 import { CloudSyncRemoteProjectsSection } from './CloudSyncRemoteProjectsSection';
+import { useCloudSyncGitState } from './useCloudSyncGitState';
 import {
+  buildCloudSyncTestOverride,
+  buildSaveConfigCommand,
+  CLOUD_SYNC_ALLOW_PUBLIC_GIT_REPO_TOKEN,
   CLOUD_SYNC_AUTH_FIELDS as AUTH_FIELDS,
   CLOUD_SYNC_EMPTY_AUTH as EMPTY_AUTH,
   CLOUD_SYNC_POLICY_SWITCHES as POLICIES,
   CLOUD_SYNC_PUBLIC_CLOUD_CONFIRM_TOKEN,
   CLOUD_SYNC_S3_FIELDS as S3_FIELDS,
   CLOUD_SYNC_SCOPE_KEYS as SCOPES,
-  buildCloudSyncAuthInput,
-  buildCloudSyncS3Input,
   cloudSyncErrorKey,
   toCloudSyncDraft,
-  useCloudSyncSettings,
+  toFailedTestResult,
   type CloudSyncSettingsDraft as Draft,
-} from './useCloudSyncState';
+} from './cloudSyncFormHelpers';
+import { useCloudSyncSettings } from './useCloudSyncState';
 import './cloudSync.css';
 
 type Translate = (key: string, vars?: Record<string, string | number>) => string;
+type PublicTok = typeof CLOUD_SYNC_ALLOW_PUBLIC_GIT_REPO_TOKEN | undefined;
 
 export function CloudSyncSettingsPage({ t }: { t: Translate }) {
   const locale = useAppStore((s) => s.resolvedLocale);
   const cs = useCloudSyncSettings();
   const [draftState, setDraftState] = useState<Draft | null>(null);
   const [auth, setAuth] = useState(EMPTY_AUTH);
+  const [publicTok, setPublicTok] = useState<PublicTok>(undefined);
   const [busy, setBusy] = useState<'save' | 'test' | 'global' | 'disconnect' | null>(null);
   const [cloningId, setCloningId] = useState<string | null>(null);
   const [saveNotice, setSaveNotice] = useState(false);
   const [testRes, setTestRes] = useState<CloudSyncTestConnectionResult | null>(null);
   const [globalRes, setGlobalRes] = useState<CloudSyncGlobalSyncResult | null>(null);
   const [cloneMsg, setCloneMsg] = useState<{ ok: boolean; text: string } | null>(null);
-
+  const gs = useCloudSyncGitState({
+    runCommand: cs.runCommand,
+    onAuthorized: (login, next) =>
+      setDraftState((p) => {
+        if (!next) return p && login ? { ...p, gitAccountLogin: login } : p;
+        const repoUrl = p?.gitRepoUrl || next.git?.repoUrl || '';
+        return {
+          ...toCloudSyncDraft(next),
+          backend: p?.backend ?? 'git',
+          gitRepoUrl: repoUrl,
+          ...(login && { gitAccountLogin: login }),
+        };
+      }),
+    onRepoCreated: (gitRepoUrl, next) => {
+      setPublicTok(undefined);
+      setDraftState((p) => {
+        const b = p ?? (next ? toCloudSyncDraft(next) : null);
+        return b ? { ...b, gitRepoUrl, gitAllowPublicRepo: false } : b;
+      });
+    },
+  });
   if (cs.loading && !cs.settings)
     return (
       <div className="closure-center-pad">
@@ -66,42 +101,66 @@ export function CloudSyncSettingsPage({ t }: { t: Translate }) {
         {errBanner}
       </div>
     );
-
   const patch = (p: Partial<Draft>) => setDraftState((prev) => ({ ...(prev ?? draft), ...p }));
+  const backend: CloudSyncBackendKind = draft.backend;
+  const isGit = backend === 'git';
+  const epClass = isGit ? cs.settings?.git?.endpointClass : cs.settings?.s3.endpointClass;
+  const hasSecret = Boolean(cs.settings?.s3.hasStoredSecret);
+  const hasGitTok = Boolean(cs.settings?.git?.hasStoredToken);
+  const keepHint = hasSecret && !auth.clearStored ? t('cloudSync.s3.keepStoredPlaceholder') : '';
+  const canSubmit = isGit
+    ? draft.gitRepoUrl.trim().length > 0
+    : draft.endpoint.trim().length > 0 && draft.bucket.trim().length > 0;
+  const s3Badge = (
+    <StoredCredBadge
+      t={t}
+      show={hasSecret && !auth.clearStored}
+      hint={cs.settings?.s3.accessKeyIdHint}
+      tid="cloud-sync-clear-auth-btn"
+      onClear={() => setAuth((p) => ({ ...p, clearStored: true }))}
+    />
+  );
+  const gitBadge = (
+    <StoredCredBadge
+      t={t}
+      show={hasGitTok && !gs.gitAuth.clearStored}
+      hint={cs.settings?.git?.tokenHint}
+      tid="cloud-sync-git-clear-auth-btn"
+      onClear={() => gs.setGitAuth((p) => ({ ...p, clearStored: true }))}
+    />
+  );
   const onSave = async () => {
     setBusy('save');
     setSaveNotice(false);
-    const n = Number.parseInt(draft.snapshotRetentionCount, 10);
-    const ai = buildCloudSyncAuthInput(auth);
-    const res = await cs.runCommand({
-      action: 'save-config',
-      enabled: draft.enabled,
-      autoSync: draft.autoSync,
-      dailyAutoSnapshot: draft.dailyAutoSnapshot,
-      snapshotRetentionCount: Number.isFinite(n) ? Math.min(365, Math.max(1, n)) : 30,
-      ...(draft.deviceName.trim() && { deviceName: draft.deviceName.trim() }),
-      s3: buildCloudSyncS3Input(draft),
-      ...(ai && { authInput: ai }),
-      globalScopes: draft.globalScopes,
-    });
+    const res = await cs.runCommand(buildSaveConfigCommand(draft, auth, gs.gitAuth, publicTok));
     setBusy(null);
     if (res.ok && res.action === 'save-config') {
       setDraftState(toCloudSyncDraft(res.settings));
       setAuth(EMPTY_AUTH);
+      gs.resetGitAuth();
       setSaveNotice(true);
     }
   };
   const onTest = async () => {
     setBusy('test');
     setTestRes(null);
-    const s3 = buildCloudSyncS3Input(draft);
-    const res = await cs.runCommand({
-      action: 'test-connection',
-      ...(s3.endpoint &&
-        s3.bucket && { overrideConfig: { s3, authInput: buildCloudSyncAuthInput(auth) } }),
-    });
+    const ov = buildCloudSyncTestOverride(draft, auth, gs.gitAuth, publicTok);
+    const canV = Boolean(
+      isGit && ov?.backend === 'git' && ov.git.repoUrl && draft.gitAuthMode !== 'generic-https',
+    );
+    const [res] = await Promise.all([
+      cs.runCommand({ action: 'test-connection', ...(ov && { overrideConfig: ov }) }),
+      canV && ov?.backend === 'git'
+        ? gs.verifyRepo(ov.git.repoUrl, draft.gitAuthMode, ov.gitAuthInput)
+        : Promise.resolve(null),
+    ]);
     setBusy(null);
-    if (res.ok && res.action === 'test-connection') setTestRes(res.test);
+    if (res.ok && res.action === 'test-connection') {
+      if (res.test.ok) cs.setError(null);
+      setTestRes(res.test);
+    } else if (!res.ok) {
+      setTestRes(toFailedTestResult(res.errorCode, res.errorMessage, epClass ?? 'public-cloud'));
+    }
   };
   const onSyncGlobal = async () => {
     setBusy('global');
@@ -117,11 +176,19 @@ export function CloudSyncSettingsPage({ t }: { t: Translate }) {
     setBusy('disconnect');
     setTestRes(null);
     setSaveNotice(false);
-    const res = await cs.runCommand({ action: 'disconnect-backend', clearStoredAuth: true });
+    const res = await cs.runCommand({
+      action: 'disconnect-backend',
+      backend,
+      clearStoredAuth: true,
+    });
     setBusy(null);
     if (res.ok && res.action === 'disconnect-backend') {
-      setDraftState(toCloudSyncDraft(res.settings));
-      setAuth(EMPTY_AUTH);
+      setDraftState({ ...toCloudSyncDraft(res.settings), backend });
+      if (isGit) {
+        gs.resetGitAuth();
+        gs.resetVerifyState();
+        setPublicTok(undefined);
+      } else setAuth(EMPTY_AUTH);
     }
   };
   const onClone = async (p: CloudSyncRemoteProjectSummary, allowPublic = false) => {
@@ -131,46 +198,31 @@ export function CloudSyncSettingsPage({ t }: { t: Translate }) {
       action: 'clone-remote-project',
       syncId: p.syncId,
       allowLocalModelOnlyPublicCloud: allowPublic,
-      ...(allowPublic ? { confirmToken: CLOUD_SYNC_PUBLIC_CLOUD_CONFIRM_TOKEN } : {}),
+      ...(allowPublic && { confirmToken: CLOUD_SYNC_PUBLIC_CLOUD_CONFIRM_TOKEN }),
     });
     setCloningId(null);
     if (res.ok && res.action === 'clone-remote-project') {
-      setCloneMsg(
-        res.clone.ok
-          ? {
-              ok: true,
-              text: t('cloudSync.remoteProjects.cloneSuccess', { name: p.title || p.syncId }),
-            }
-          : { ok: false, text: t(cloudSyncErrorKey(res.clone.errorCode)) },
-      );
+      setCloneMsg({
+        ok: res.clone.ok,
+        text: res.clone.ok
+          ? t('cloudSync.remoteProjects.cloneSuccess', { name: p.title || p.syncId })
+          : t(cloudSyncErrorKey(res.clone.errorCode)),
+      });
     }
   };
-  const canSubmit = draft.endpoint.trim().length > 0 && draft.bucket.trim().length > 0;
-  const keepHint =
-    cs.settings?.s3.hasStoredSecret && !auth.clearStored
-      ? t('cloudSync.s3.keepStoredPlaceholder')
-      : '';
-  const hasSecret = Boolean(cs.settings?.s3.hasStoredSecret);
-  const storedBadge =
-    hasSecret && !auth.clearStored ? (
-      <div className="cloud-sync-actions-row">
-        <Badge appearance="outline" color="success">
-          {cs.settings?.s3.accessKeyIdHint
-            ? t('cloudSync.s3.storedHint', { hint: cs.settings.s3.accessKeyIdHint })
-            : t('cloudSync.s3.storedBadge')}
-        </Badge>
-        <Button
-          size="small"
-          appearance="subtle"
-          icon={<FluentIcon name="delete" />}
-          data-testid="cloud-sync-clear-auth-btn"
-          onClick={() => setAuth((p) => ({ ...p, clearStored: true }))}
-        >
-          {t('cloudSync.s3.clearCredentials')}
-        </Button>
-      </div>
-    ) : undefined;
-
+  const onRepoUrl = (gitRepoUrl: string) => {
+    if (gitRepoUrl !== draft.gitRepoUrl) {
+      setPublicTok(undefined);
+      gs.resetVerifyState();
+      setTestRes(null);
+      if (cs.error?.errorCode === 'repo-not-private') cs.setError(null);
+    }
+    patch({ gitRepoUrl, gitAllowPublicRepo: false });
+  };
+  const setPublic = (allow: boolean) => {
+    setPublicTok(allow ? CLOUD_SYNC_ALLOW_PUBLIC_GIT_REPO_TOKEN : undefined);
+    patch({ gitAllowPublicRepo: allow });
+  };
   return (
     <div className="cloud-sync-page" data-testid="cloud-sync-settings-page">
       <SettingsPageHeader
@@ -203,8 +255,29 @@ export function CloudSyncSettingsPage({ t }: { t: Translate }) {
         title={t('cloudSync.settings.storageGroupTitle')}
         description={t('cloudSync.settings.storageGroupDesc')}
       >
+        <div className="cloud-sync-backend-tabs" aria-label={t('cloudSync.backend.label')}>
+          <span className="cloud-sync-field-label">{t('cloudSync.backend.label')}</span>
+          <TabList
+            size="medium"
+            selectedValue={backend}
+            data-testid="cloud-sync-backend-tablist"
+            onTabSelect={(_, d) => {
+              const next = d.value as CloudSyncBackendKind;
+              if (next !== 'git') gs.cancelOAuth();
+              setTestRes(null);
+              patch({ backend: next });
+            }}
+          >
+            <Tab value="s3" icon={<FluentIcon name="cloud" />} data-testid="cloud-sync-tab-s3">
+              {t('cloudSync.backend.s3')}
+            </Tab>
+            <Tab value="git" icon={<FluentIcon name="branch" />} data-testid="cloud-sync-tab-git">
+              {t('cloudSync.backend.git')}
+            </Tab>
+          </TabList>
+        </div>
         <SettingsCard
-          icon={<FluentIcon name="cloud" />}
+          icon={<FluentIcon name={isGit ? 'branch' : 'cloud'} />}
           header={t('cloudSync.settings.enableTitle')}
           description={t('cloudSync.settings.enableDesc')}
           action={
@@ -216,102 +289,112 @@ export function CloudSyncSettingsPage({ t }: { t: Translate }) {
             />
           }
         />
-        <SettingsCard layout="stacked" className="cloud-sync-s3-card">
-          <div className="cloud-sync-form-grid">
-            {S3_FIELDS.map(([key, labelKey, testId, wide]) => (
-              <div
-                key={key}
-                className={`cloud-sync-form-field${wide ? ' cloud-sync-form-field--wide' : ''}`}
-              >
-                <span className="cloud-sync-field-label">{t(labelKey)}</span>
-                <Input
-                  value={draft[key]}
-                  aria-label={t(labelKey)}
-                  data-testid={testId}
-                  onChange={(_, d) => patch({ [key]: d.value })}
+        {isGit ? (
+          <CloudSyncGitSection
+            t={t}
+            draft={draft}
+            savedGit={cs.settings?.git}
+            gitState={gs}
+            busy={busy}
+            testRes={testRes}
+            settingsErrorCode={cs.error?.errorCode}
+            storedBadge={gitBadge}
+            onPatchDraft={patch}
+            onRepoUrlChanged={onRepoUrl}
+            onConfirmPublicRepo={() => setPublic(true)}
+            onDisablePublicRepo={() => setPublic(false)}
+            onTest={() => void onTest()}
+            onDisconnect={() => void onDisconnect()}
+          />
+        ) : (
+          <>
+            <SettingsCard layout="stacked" className="cloud-sync-s3-card">
+              <div className="cloud-sync-form-grid">
+                {S3_FIELDS.map(([k, lk, tid, wide]) => (
+                  <div
+                    key={k}
+                    className={`cloud-sync-form-field${wide ? ' cloud-sync-form-field--wide' : ''}`}
+                  >
+                    <span className="cloud-sync-field-label">{t(lk)}</span>
+                    <Input
+                      value={draft[k]}
+                      aria-label={t(lk)}
+                      data-testid={tid}
+                      onChange={(_, d) => patch({ [k]: d.value })}
+                    />
+                  </div>
+                ))}
+              </div>
+              <div className="cloud-sync-actions-row">
+                <Switch
+                  checked={draft.forcePathStyle}
+                  label={t('cloudSync.s3.forcePathStyle')}
+                  onChange={(_, d) => patch({ forcePathStyle: d.checked })}
+                />
+                <Switch
+                  checked={draft.allowInsecureHttp}
+                  label={t('cloudSync.s3.allowInsecureHttp')}
+                  onChange={(_, d) => patch({ allowInsecureHttp: d.checked })}
                 />
               </div>
-            ))}
-          </div>
-          <div className="cloud-sync-actions-row">
-            <Switch
-              checked={draft.forcePathStyle}
-              label={t('cloudSync.s3.forcePathStyle')}
-              onChange={(_, d) => patch({ forcePathStyle: d.checked })}
-            />
-            <Switch
-              checked={draft.allowInsecureHttp}
-              label={t('cloudSync.s3.allowInsecureHttp')}
-              onChange={(_, d) => patch({ allowInsecureHttp: d.checked })}
-            />
-          </div>
-        </SettingsCard>
-        <SettingsCard
-          icon={<FluentIcon name="key" />}
-          header={t('cloudSync.s3.credentialsTitle')}
-          description={t('cloudSync.s3.credentialsDesc')}
-          layout="stacked"
-          action={storedBadge}
-        >
-          <div className="cloud-sync-form-grid">
-            {AUTH_FIELDS.map(([key, labelKey, type, testId, wide]) => (
-              <div
-                key={key}
-                className={`cloud-sync-form-field${wide ? ' cloud-sync-form-field--wide' : ''}`}
-              >
-                <span className="cloud-sync-field-label">{t(labelKey)}</span>
-                <Input
-                  type={type}
-                  value={auth[key]}
-                  placeholder={wide ? '' : keepHint}
-                  aria-label={t(labelKey)}
-                  data-testid={testId}
-                  onChange={(_, d) =>
-                    setAuth((p) => ({ ...p, clearStored: false, [key]: d.value }))
-                  }
-                />
+            </SettingsCard>
+            <SettingsCard
+              icon={<FluentIcon name="key" />}
+              header={t('cloudSync.s3.credentialsTitle')}
+              description={t('cloudSync.s3.credentialsDesc')}
+              layout="stacked"
+              action={s3Badge}
+            >
+              <div className="cloud-sync-form-grid">
+                {AUTH_FIELDS.map(([k, lk, type, tid, wide]) => (
+                  <div
+                    key={k}
+                    className={`cloud-sync-form-field${wide ? ' cloud-sync-form-field--wide' : ''}`}
+                  >
+                    <span className="cloud-sync-field-label">{t(lk)}</span>
+                    <Input
+                      type={type}
+                      value={auth[k]}
+                      placeholder={wide ? '' : keepHint}
+                      aria-label={t(lk)}
+                      data-testid={tid}
+                      onChange={(_, d) =>
+                        setAuth((p) => ({ ...p, clearStored: false, [k]: d.value }))
+                      }
+                    />
+                  </div>
+                ))}
               </div>
-            ))}
-          </div>
-          <div className="cloud-sync-actions-row">
-            <Button
-              appearance="secondary"
-              icon={<FluentIcon name="link" />}
-              disabled={busy === 'test' || !canSubmit}
-              data-testid="cloud-sync-test-btn"
-              onClick={() => void onTest()}
-            >
-              {t(
-                busy === 'test' ? 'cloudSync.actions.testing' : 'cloudSync.actions.testConnection',
-              )}
-            </Button>
-            {hasSecret && (
-              <Button
-                appearance="subtle"
-                icon={<FluentIcon name="cloudOff" />}
-                disabled={busy === 'disconnect'}
-                data-testid="cloud-sync-disconnect-btn"
-                onClick={() => void onDisconnect()}
-              >
-                {t('cloudSync.actions.disconnect')}
-              </Button>
-            )}
-          </div>
-          {testRes && (
-            <InlineNotice
-              intent={testRes.ok ? 'success' : 'warning'}
-              compact
-              data-testid="cloud-sync-test-result"
-            >
-              {testRes.ok
-                ? t('cloudSync.s3.testOk', {
-                    latencyMs: testRes.latencyMs,
-                    endpointClass: t(`cloudSync.endpointClass.${testRes.endpointClass}`),
-                  })
-                : t(cloudSyncErrorKey(testRes.errorCode))}
-            </InlineNotice>
-          )}
-        </SettingsCard>
+              <div className="cloud-sync-actions-row">
+                <Button
+                  appearance="secondary"
+                  icon={<FluentIcon name="link" />}
+                  disabled={busy === 'test' || !canSubmit}
+                  data-testid="cloud-sync-test-btn"
+                  onClick={() => void onTest()}
+                >
+                  {t(
+                    busy === 'test'
+                      ? 'cloudSync.actions.testing'
+                      : 'cloudSync.actions.testConnection',
+                  )}
+                </Button>
+                {hasSecret && (
+                  <Button
+                    appearance="subtle"
+                    icon={<FluentIcon name="cloudOff" />}
+                    disabled={busy === 'disconnect'}
+                    data-testid="cloud-sync-disconnect-btn"
+                    onClick={() => void onDisconnect()}
+                  >
+                    {t('cloudSync.actions.disconnect')}
+                  </Button>
+                )}
+              </div>
+              <CloudSyncTestNotice testRes={testRes} t={t} />
+            </SettingsCard>
+          </>
+        )}
       </SettingsGroup>
       <SettingsGroup title={t('cloudSync.policy.title')} description={t('cloudSync.policy.desc')}>
         {POLICIES.map(([k, ic, lk, dk]) => (
@@ -392,7 +475,7 @@ export function CloudSyncSettingsPage({ t }: { t: Translate }) {
         t={t}
         locale={locale}
         enabled={Boolean(cs.settings?.enabled)}
-        endpointClass={cs.settings?.s3.endpointClass}
+        endpointClass={epClass}
         projects={cs.remoteProjects}
         loading={cs.loadingRemote}
         error={cs.remoteError}

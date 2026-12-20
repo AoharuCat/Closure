@@ -356,19 +356,24 @@
 
 ---
 
-## 5.6 云同步与云备份存储、分片编解码、12 步 Pull 落地与关停预算契约（2026-12-20）
+## 5.6 云同步与云备份存储、双后端单引擎、分片编解码、12 步 Pull 落地与关停预算契约（2026-12-20）
 
-1. **便携同步树（`PortableSyncTree`）、`sync_id` 与 5 位 `project_id` 解耦及后端边界**：
-   - `apps/desktop/client/shell/main/cloudSync/types.ts` 定义统一 `CloudStorageBackend` 接口与键空间前缀 `objects/`、`projects/`、`snapshots/`、`global/`。当前仅上线 S3 兼容后端（`s3Backend.ts` + `s3SigV4Signer.ts`，支持 Path/VHost、5 MiB Multipart 失败 Abort 与 CAS 条件写）；Git/GitHub 等其他后端仅为 `CloudStorageBackend` 预留后续扩展接口，尚未在本波次实现。
+1. **统一适配器 `CloudSyncRemoteAdapter`、双后端单引擎与便携同步树解耦**：
+   - `cloudSyncRemoteAdapter.ts` 定义统一 `CloudSyncRemoteAdapter` 接口，`cloudSyncAdapterFactory.ts` 承接 Wave 1 S3 兼容后端（`createS3RemoteAdapter` 包装 `s3Backend.ts` + `s3SigV4Signer.ts`，键空间 `objects/`、`projects/`、`snapshots/`、`global/`，支持 Path/VHost、5 MiB Multipart 失败 Abort 与 CAS 条件写）与 Wave 2 纯 JS `isomorphic-git` Git / GitHub 后端（`gitBackend.ts` + `gitBackendOps.ts`），共享三路合并、CAS 重试、冲突抽屉与全局配置脱敏。
+   - **跨后端/跨仓库 `baseTree` 自动归零**：`cloudSyncEngineHelpers.ts` 在检测到后端切换（`lastSyncedBackend !== adapter.kind`）或 Git 仓库切换（`lastSyncedRepoHash !== adapter.repoHash`）时，自动将 `effectiveBaseTree` 归零（`sameRemoteHead = false`），杜绝跨后端/跨仓同步误删文件。
    - `portableSyncTree.ts` 严格将远端逻辑标识 `sync_id` 与本机注册表 5 位 `meta.project_id` 解耦：导出/上传时剥离本机 `meta.project_id`，拉取/克隆（`cloneRemoteProjectFromBackend`）落地时回写本机 5 位 `project_id`（新克隆分配独立本地 ID，零串库）。
    - `portablePathRules.ts` 在扫描与落地前统一规范化 POSIX 相对路径并阻断穿越、符号链接、非法 Windows 控制字符与大小写碰撞。
-2. **`40 MiB` 无损分片编解码与侧车合并**：
+2. **Git / GitHub 孤儿分支拓扑与隔离裸镜像（`gitBackend.ts` · `gitBackendOps.ts` · `gitMirrorManager.ts`）**：
+   - **默认单私有 Vault 仓拓扑**：每书独立孤儿分支 `refs/heads/book/<slug>-<shortId>`（`deriveBookBranchName`，持久化至 `LocalSyncState.gitBranch` 防书名修改分裂）、不可变 Annotated Tag 快照 `refs/tags/backup/<shortId>/<snapshotId>`（Tag 消息内嵌 `---closure-snapshot-meta---` JSON 元数据，默认 `30` 份自动清理）、全局脱敏孤儿分支 `refs/heads/config/global`（`CLOUD_SYNC_GIT_GLOBAL_BRANCH`）；支持单书 `customGitRepoUrl` / `customGitBranch` 覆盖。
+   - **纯 JS 隔离裸镜像与零触碰项目 `.git`**：全流程使用纯 JS `isomorphic-git`（零外部 `git` 二进制依赖），全部同步裸镜像隔离在 `<userData>/cloud-sync/git-mirrors/<repoHash>.git`（`repoHash` 取规范化 URL 的 SHA-256 前 24 位 hex，`gitMirrorManager.ts` 经 `assertStrictlyInside` 防逃逸与 `withMirrorLock` 进程内串行互斥），严禁触碰 `<projectDir>/.git`；`<mirror>.git/config` 零凭据落盘；远端推送经 `pushRefWithCas`（`force: false` + `onPrePush` 精确比对远端 OID / `GIT_ZERO_OID`）实现 CAS 并发保护。
+3. **超大文件无损切分（S3 `40 MiB` · Git `> 45 MiB` → `40 MiB`）与侧车合并**：
    - `chunkedBlobCodec.ts` 以 `DEFAULT_BLOB_CHUNK_SIZE_BYTES = 40 * 1024 * 1024`（`41_943_040` B，硬限 `MAX_BLOB_CHUNK_COUNT = 256`、`MAX_BLOB_TOTAL_SIZE_BYTES = 2 GiB`）执行大文件无损分片、单块 SHA-256 校验与清单合法性断言重组。
-   - `hindsightJsonlCodec.ts` 导出/合并/导入 `.closure/sync-hindsight.jsonl` 与全局 `global/author-hindsight.jsonl`，保留 `rating_scope` 与撤回指纹并在导入后调用 `markMentalModelsDirty`（全局库与全龄项目硬过滤 `adult_only` 及 `detectConservativeRatingScope` 命中项）；`swipesSyncCodec.ts` 负责单章 Draft Swipes 无损合并落盘；`cloudSyncKeyGuard.ts` 统一校验远端键/桶名/全局拉取白名单与克隆目录名（防 Windows 保留设备名）。
-3. **`.closure/sync-visual-manifest.json` 事务回填与防降级**：
+   - **`gitTreeCodec.ts` Git 大文件分片与内部元数据隔离**：复用 `chunkedBlobCodec.ts`，对超过 `GIT_CHUNK_THRESHOLD_BYTES`（`45 MiB`）的文件自动按 `40 MiB` 拆片存入 `.closure/sync-chunks/<sha256>.part000..NNN`（`assertSafeGitChunkPath` 严格校验路径）并在 `.closure/cloud-sync-chunks.json` 记录 `GitChunksIndexV1`（永不直推原始大 blob）；同步清单与聚合 Swipes 分别落 `.closure/cloud-sync-manifest.json`、`.closure/sync-swipes.json`、`.closure/cloud-sync-global-manifest.json`；拉取/克隆/恢复时 `readBlobAtPath` 阻断直读内部 Git 同步路径，并经 `Chunk.reassembleChunks` 逐片 + 总 SHA-256 校验无损重组，本地项目目录零 `.partNNN` 残留。
+   - `hindsightJsonlCodec.ts` 导出/合并/导入 `.closure/sync-hindsight.jsonl` 与全局 `global/author-hindsight.jsonl`，保留 `rating_scope` 与撤回指纹并在导入后调用 `markMentalModelsDirty`（全局库与全龄项目硬过滤 `adult_only` 及 `detectConservativeRatingScope` 命中项）；`swipesSyncCodec.ts` 负责单章 Draft Swipes 无损合并落盘；`cloudSyncKeyGuard.ts` 统一校验远端键/桶名/分支名（`assertSafeGitBranchName` / `assertSafeBookBranchName` 禁覆用 `config/global`）/全局拉取白名单与克隆目录名（防 Windows 保留设备名）。
+4. **`.closure/sync-visual-manifest.json` 事务回填与防降级**：
    - 视觉注册表元数据以 `CLOUD_SYNC_VISUAL_MANIFEST_REL_PATH = '.closure/sync-visual-manifest.json'` 随同步树传输。
    - `cloudSyncPullApplier.ts:backfillVisualManifestToRegistry` 在单 SQLite 事务内回填 `closure_visual_assets`、`closure_visual_derivations` 与 `closure_visual_asset_uses`，写前双查 `(project_id, asset_id)` 与 `(project_id, lower(sha256))` 的既有 `rating_scope = 'adult_only'` 行，严禁将既有 R18 资产降级为 `'general'` 并保留既有 `blur_override` 与 `deleted_at`。
-4. **12 步安全 Pull 落地序（`cloudSyncPullApplier.ts:applyCloudSyncPull`）**：
+5. **12 步安全 Pull 落地序（`cloudSyncPullApplier.ts:applyCloudSyncPull`）**：
    1. 封锁备份调度器并排空 + 封锁 Atlas 写入门禁（`createSyncGateOwner`）；
    2. 获取项目级 `withProjectLock` 写锁；
    3. 采集当前章节哈希快照；
@@ -382,12 +387,12 @@
    11. 写入 `.closure/sync-state.json`（`CLOUD_SYNC_STATE_REL_PATH`）；
    12. `finally` 释放写锁 → 解除 Atlas/备份门禁（`atlasGate.release` + `backupHold.release`）→ 恢复 watcher（`restartWatchers`）→ 通知 UI 刷新（且 Pull 期间经 `engine.isProjectPullApplying` 抑制 `watch`/`unwatch`/`projectSaved`/`file:changed` 回环喂入 `scheduler`）。
    - 冲突与快照基线不变量：`cloudSyncConflictFinalizer.ts` 在最后一条冲突解决后拉取 `stored.remoteHeadId` 对应清单、仅应用非冲突文件差异并将 `sync-state.json` 推进至该 `remoteHeadId`/`baseTree`/`remoteEtag`（避免 `keep-local`/`save-copy` 后无限重冲突）；`restoreProjectSnapshot` 保持 `baseTree` 与 `lastSyncedHeadId` 对齐，使恢复快照作为合法本地变更向前推送且不被对端静默回滚。
-5. **本机状态排除、`DEFAULT_PROJECT_GITIGNORE` 与全局便携子集**：
-   - `apps/desktop/client/shell/main/ipc/projectCopyExclusions.ts`（由 `projectLifecycle.ts` 重导出）的 `COPY_EXCLUDED_PATHS` 排除 `.closure/sync-state.json` 与 `.closure/workspace.sqlite{,-wal,-shm}`，防副本串用同步状态或热写 SQLite 锁文件；
+6. **本机状态排除、`DEFAULT_PROJECT_GITIGNORE` 与全局便携子集**：
+   - `apps/desktop/client/shell/main/ipc/projectCopyExclusions.ts`（由 `projectLifecycle.ts` 重导出）的 `COPY_EXCLUDED_PATHS` 排除 `.closure/sync-state.json`、`.closure/sync-conflicts.json` 与 `.closure/workspace.sqlite{,-wal,-shm}`，防副本串用同步状态、冲突快照或热写 SQLite 锁文件；
    - `apps/desktop/client/shell/main/fs/localHistory.ts` 的 `DEFAULT_PROJECT_GITIGNORE` 显式列出 `.closure/sync-state.json`（连同 `.closure/`）；
    - `cloudSyncGlobalService.ts` 同步 `preferences.yaml` 时强制排除 6 个本机键（`LOCAL_ONLY_PREFERENCE_KEYS`：`wallpaperUrl`、`readingFontFamily`、`closeBehavior`、`showTrayIcon`、`interfaceScale`、`updateManifestUrl`），模型配置仅输出零密钥脱敏骨架；
-   - `cloudSyncSnapshotService.ts` 管理 `snapshots/<syncId>/<iso-ts>-<shortId>.json` 不可变快照与默认 `30` 份自动清理。
-6. **`MainShutdownCoordinator` Phase 3 `8s` 刷盘预算与零 `setInterval` 调度**：
+   - `cloudSyncSnapshotService.ts` 管理 S3 `snapshots/<syncId>/<iso-ts>-<shortId>.json` 不可变快照与默认 `30` 份自动清理；Git 后端通过 `gitBackendOps.ts` 管理 `refs/tags/backup/<shortId>/<snapshotId>` 不可变 Annotated Tag 快照与同样 `30` 份自动清理。
+7. **`MainShutdownCoordinator` Phase 3 `8s` 刷盘预算与零 `setInterval` 调度**：
    - `mainShutdownCoordinator.ts`（已将 `attachWindowCloseGuard` 抽离至 `./windowCloseGuard.ts`）在 Phase 3 支持 `hasCloudSyncPendingWork` / `flushCloudSyncWithBudget` 与默认 `DEFAULT_CLOUD_SYNC_FLUSH_BUDGET_MS = 8_000`，与 `backupQuitFlush` 并行 `Promise.allSettled`；`main/index.ts` 将 `cloudSyncWiring.dispose()` 延至 `app.on('quit')` 调用，防止 Phase 1 提前销毁阻断 Phase 3 刷盘。
    - `cloudSyncScheduler.ts` 全部定时器统一经 `AsyncLocalStorage.snapshot()` 脱钩链式 `setTimeout` + `.unref?.()`（零裸 `setInterval`），实现开书核验、防抖、`isProjectBusy` 退避与退出前 best-effort 刷盘。
 

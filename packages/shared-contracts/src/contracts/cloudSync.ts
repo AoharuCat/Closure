@@ -5,9 +5,16 @@ import { z } from 'zod';
  * Zero Node.js imports; secret values never appear in public DTOs.
  */
 
-export const cloudSyncBackendKindSchema = z.enum(['s3']);
-export type CloudSyncBackendKind = z.infer<typeof cloudSyncBackendKindSchema>;
+import {
+  cloudSyncBookBranchSchema,
+  cloudSyncGitCommandSchemas,
+  cloudSyncGitPublicConfigSchema,
+  cloudSyncGitSaveOverrideFields,
+  type CloudSyncGitSettingsCommandResult,
+} from './cloudSyncGit';
 
+export const cloudSyncBackendKindSchema = z.enum(['s3', 'git']);
+export type CloudSyncBackendKind = z.infer<typeof cloudSyncBackendKindSchema>;
 export const cloudSyncEndpointClassSchema = z.enum(['public-cloud', 'private-lan', 'loopback']);
 export type CloudSyncEndpointClass = z.infer<typeof cloudSyncEndpointClassSchema>;
 
@@ -27,6 +34,10 @@ export const cloudSyncErrorCodeSchema = z.enum([
   'snapshot-not-found',
   'project-busy',
   'pull-failed',
+  'repo-not-private',
+  'oauth-expired',
+  'oauth-denied',
+  'repo-create-failed',
   'unknown',
 ]);
 export type CloudSyncErrorCode = z.infer<typeof cloudSyncErrorCodeSchema>;
@@ -87,14 +98,21 @@ export const cloudSyncS3PublicConfigSchema = z
   .strict();
 export type CloudSyncS3PublicConfig = z.infer<typeof cloudSyncS3PublicConfigSchema>;
 
-export const cloudSyncS3ConfigInputSchema = z
+const cloudSyncS3ConfigDraftInputSchema = z
   .object({
-    endpoint: z.string().trim().min(1).max(1024),
-    region: z.string().trim().min(1).max(128),
-    bucket: cloudSyncBucketSchema,
+    endpoint: z.string().trim().max(1024),
+    region: z.string().trim().max(128),
+    bucket: z.string().trim().max(63),
     prefix: z.string().max(512).optional(),
     forcePathStyle: z.boolean(),
     allowInsecureHttp: z.boolean(),
+  })
+  .strict();
+export const cloudSyncS3ConfigInputSchema = cloudSyncS3ConfigDraftInputSchema
+  .extend({
+    endpoint: z.string().trim().min(1).max(1024),
+    region: z.string().trim().min(1).max(128),
+    bucket: cloudSyncBucketSchema,
   })
   .strict();
 export type CloudSyncS3ConfigInput = z.infer<typeof cloudSyncS3ConfigInputSchema>;
@@ -130,6 +148,7 @@ export const cloudSyncSettingsDtoSchema = z
     dailyAutoSnapshot: z.boolean(),
     snapshotRetentionCount: z.number().int().min(1).max(365),
     s3: cloudSyncS3PublicConfigSchema,
+    git: cloudSyncGitPublicConfigSchema.optional(),
     globalScopes: cloudSyncGlobalScopesSchema,
     lastGlobalSyncAt: z.string().optional(),
     lastErrorCode: cloudSyncErrorCodeSchema.optional(),
@@ -163,54 +182,70 @@ export type CloudSyncSettingsReadResult =
   | { ok: true; action: 'list-remote-projects'; projects: CloudSyncRemoteProjectSummary[] }
   | { ok: false; errorCode: CloudSyncErrorCode; errorMessage: string };
 
-export const cloudSyncSettingsCommandSchema = z.discriminatedUnion('action', [
-  z
-    .object({
-      action: z.literal('save-config'),
-      enabled: z.boolean(),
-      autoSync: z.boolean(),
-      dailyAutoSnapshot: z.boolean(),
-      snapshotRetentionCount: z.number().int().min(1).max(365),
-      deviceName: z.string().trim().min(1).max(128).optional(),
-      s3: cloudSyncS3ConfigInputSchema,
-      authInput: cloudSyncAuthInputSchema.optional(),
-      globalScopes: cloudSyncGlobalScopesSchema,
-    })
-    .strict(),
-  z
-    .object({
-      action: z.literal('test-connection'),
-      overrideConfig: z
-        .object({
-          s3: cloudSyncS3ConfigInputSchema,
-          authInput: cloudSyncAuthInputSchema.optional(),
-        })
-        .strict()
-        .optional(),
-    })
-    .strict(),
-  z
-    .object({
-      action: z.literal('sync-global-now'),
-      direction: cloudSyncDirectionSchema.optional(),
-    })
-    .strict(),
-  z
-    .object({
-      action: z.literal('clone-remote-project'),
-      syncId: cloudSyncSafeIdSchema,
-      targetName: z.string().trim().min(1).max(128).optional(),
-      allowLocalModelOnlyPublicCloud: z.boolean().optional(),
-      confirmToken: z.literal(LOCAL_ONLY_PUBLIC_CLOUD_CONFIRM_TOKEN).optional(),
-    })
-    .strict(),
-  z
-    .object({
-      action: z.literal('disconnect-backend'),
-      clearStoredAuth: z.boolean().optional(),
-    })
-    .strict(),
-]);
+type CloudSyncFail = { ok: false; errorCode: CloudSyncErrorCode; errorMessage: string };
+
+export const cloudSyncSettingsCommandSchema = z
+  .discriminatedUnion('action', [
+    z
+      .object({
+        action: z.literal('save-config'),
+        enabled: z.boolean(),
+        backend: cloudSyncBackendKindSchema.optional(),
+        autoSync: z.boolean(),
+        dailyAutoSnapshot: z.boolean(),
+        snapshotRetentionCount: z.number().int().min(1).max(365),
+        deviceName: z.string().trim().min(1).max(128).optional(),
+        s3: cloudSyncS3ConfigDraftInputSchema.optional(),
+        authInput: cloudSyncAuthInputSchema.optional(),
+        ...cloudSyncGitSaveOverrideFields,
+        globalScopes: cloudSyncGlobalScopesSchema,
+      })
+      .strict(),
+    z
+      .object({
+        action: z.literal('test-connection'),
+        overrideConfig: z
+          .object({
+            backend: cloudSyncBackendKindSchema.optional(),
+            s3: cloudSyncS3ConfigInputSchema.optional(),
+            authInput: cloudSyncAuthInputSchema.optional(),
+            ...cloudSyncGitSaveOverrideFields,
+          })
+          .strict()
+          .optional(),
+      })
+      .strict(),
+    z
+      .object({
+        action: z.literal('sync-global-now'),
+        direction: cloudSyncDirectionSchema.optional(),
+      })
+      .strict(),
+    z
+      .object({
+        action: z.literal('clone-remote-project'),
+        syncId: cloudSyncSafeIdSchema,
+        targetName: z.string().trim().min(1).max(128).optional(),
+        allowLocalModelOnlyPublicCloud: z.boolean().optional(),
+        confirmToken: z.literal(LOCAL_ONLY_PUBLIC_CLOUD_CONFIRM_TOKEN).optional(),
+      })
+      .strict(),
+    z
+      .object({
+        action: z.literal('disconnect-backend'),
+        backend: cloudSyncBackendKindSchema.optional(),
+        clearStoredAuth: z.boolean().optional(),
+      })
+      .strict(),
+    ...cloudSyncGitCommandSchemas,
+  ])
+  .superRefine((val, ctx) => {
+    if (val.action !== 'save-config' || val.backend === 'git') return;
+    const res = cloudSyncS3ConfigInputSchema.safeParse(val.s3);
+    if (!res.success) {
+      for (const i of res.error.issues) ctx.addIssue({ ...i, path: ['s3', ...i.path] });
+    }
+  });
 export type CloudSyncSettingsCommand = z.infer<typeof cloudSyncSettingsCommandSchema>;
 
 export interface CloudSyncTestConnectionResult {
@@ -246,13 +281,11 @@ export type CloudSyncSettingsCommandResult =
   | { ok: true; action: 'sync-global-now'; sync: CloudSyncGlobalSyncResult }
   | { ok: true; action: 'clone-remote-project'; clone: CloudSyncCloneProjectResult }
   | { ok: true; action: 'disconnect-backend'; settings: CloudSyncSettingsDto }
-  | { ok: false; errorCode: CloudSyncErrorCode; errorMessage: string };
+  | CloudSyncGitSettingsCommandResult<CloudSyncSettingsDto>
+  | CloudSyncFail;
 
 export const projectCloudSyncReadRequestSchema = z
-  .object({
-    projectPath: z.string().min(1),
-    query: z.enum(['status', 'snapshots', 'conflicts']),
-  })
+  .object({ projectPath: z.string().min(1), query: z.enum(['status', 'snapshots', 'conflicts']) })
   .strict();
 export type ProjectCloudSyncReadRequest = z.infer<typeof projectCloudSyncReadRequestSchema>;
 
@@ -268,6 +301,10 @@ export const projectCloudSyncStatusDtoSchema = z
     includeHindsight: z.boolean(),
     includeSwipes: z.boolean(),
     localModelOnly: z.boolean(),
+    activeBackend: cloudSyncBackendKindSchema.optional(),
+    gitBranch: z.string().max(256).optional(),
+    customGitRepoUrl: z.string().max(1024).optional(),
+    customGitBranch: z.string().max(256).optional(),
     endpointClass: cloudSyncEndpointClassSchema,
     publicCloudBlocked: z.boolean(),
     publicCloudOverrideGranted: z.boolean(),
@@ -306,7 +343,6 @@ export const cloudSyncConflictKindSchema = z.enum([
   'delete-modify',
 ]);
 export type CloudSyncConflictKind = z.infer<typeof cloudSyncConflictKindSchema>;
-
 export const cloudSyncConflictResolutionSchema = z.enum(['keep-local', 'take-remote', 'save-copy']);
 export type CloudSyncConflictResolution = z.infer<typeof cloudSyncConflictResolutionSchema>;
 
@@ -332,7 +368,7 @@ export type ProjectCloudSyncReadResult =
   | { ok: true; query: 'status'; status: ProjectCloudSyncStatusDto }
   | { ok: true; query: 'snapshots'; snapshots: CloudSyncSnapshotSummaryDto[] }
   | { ok: true; query: 'conflicts'; conflicts: CloudSyncConflictItemDto[] }
-  | { ok: false; errorCode: CloudSyncErrorCode; errorMessage: string };
+  | CloudSyncFail;
 
 export const projectCloudSyncCommandSchema = z.discriminatedUnion('action', [
   z
@@ -343,6 +379,8 @@ export const projectCloudSyncCommandSchema = z.discriminatedUnion('action', [
       autoSync: z.boolean().optional(),
       includeHindsight: z.boolean().optional(),
       includeSwipes: z.boolean().optional(),
+      customGitRepoUrl: z.string().trim().max(1024).nullable().optional(),
+      customGitBranch: z.union([cloudSyncBookBranchSchema, z.literal(''), z.null()]).optional(),
       allowLocalModelOnlyPublicCloud: z.boolean().optional(),
       confirmToken: z.literal(LOCAL_ONLY_PUBLIC_CLOUD_CONFIRM_TOKEN).optional(),
     })

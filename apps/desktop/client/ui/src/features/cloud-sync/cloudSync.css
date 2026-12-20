@@ -334,6 +334,85 @@
   max-width: 140px;
 }
 
+.cloud-sync-backend-tabs,
+.timeline-cloud-sync__git-override-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2xs) var(--space-md);
+  min-width: 0;
+}
+
+.cloud-sync-git-radio-group,
+.cloud-sync-create-repo-row,
+.cloud-sync-device-code-row,
+.cloud-sync-device-poll-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-xs);
+  min-width: 0;
+}
+
+.cloud-sync-create-repo-input {
+  flex: 1 1 200px;
+  min-width: 0;
+}
+
+.cloud-sync-device-code-panel,
+.timeline-cloud-sync__git-override-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xs);
+  padding: var(--space-xs) var(--space-sm);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  background: var(--surface-container-low);
+  min-width: 0;
+}
+
+.timeline-cloud-sync__git-override-form {
+  background: var(--surface);
+  border-radius: var(--radius-sm);
+}
+
+.cloud-sync-device-code {
+  display: inline-flex;
+  align-items: center;
+  padding: var(--space-2xs) var(--space-sm);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  color: var(--on-surface);
+  font-family: var(--font-mono);
+  font-size: var(--fontSizeBase400, 16px);
+  font-weight: 700;
+  letter-spacing: 0.08em;
+}
+
+.timeline-cloud-sync__git-override {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2xs);
+  min-width: 0;
+}
+
+.timeline-cloud-sync__git-override-toggle.timeline-cloud-sync__git-override-toggle {
+  justify-content: flex-start;
+  text-align: left;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.timeline-cloud-sync__git-override-label {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-3xs);
+  text-align: left;
+  min-width: 0;
+}
+
 @container settings-page (max-width: 560px) {
   .closure-settings-card.cloud-sync-s3-card > .closure-settings-card__content {
     padding-left: var(--settings-card-pad-x);

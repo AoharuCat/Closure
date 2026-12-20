@@ -6,54 +6,48 @@ import type {
   CloudSyncAuthInput,
   CloudSyncBackendKind,
   CloudSyncErrorCode,
+  CloudSyncGitAuthInput,
+  CloudSyncGitAuthMode,
   CloudSyncGlobalScopes,
   CloudSyncS3ConfigInput,
   CloudSyncSettingsCommand,
   CloudSyncSettingsDto,
+  CloudSyncTestConnectionResult,
 } from '@closure/shared-contracts';
 import { atomicWriteFileSync } from '@closure/shared-contracts/fs/atomicWrite';
 import { decodeFileToUtf8 } from '@closure/shared-contracts/fs/decodeText';
 import yaml from 'yaml';
 import { resolveClosureConfigDir } from '../bootstrap/closureUserDirs';
-import {
-  type StrictSecretVault,
-  assertNoSecretLeakInDto,
-  strictSecretVault,
-} from '../security/strictSecretVault';
+import { type StrictSecretVault, strictSecretVault } from '../security/strictSecretVault';
+import * as gitVault from './cloudSyncGitVault';
 import { classifyEndpoint } from './cloudSyncNetworkGuard';
-import { CLOUD_SYNC_SCHEMA_VERSION, CloudSyncError, type S3Credentials } from './types';
+import {
+  CLOUD_SYNC_SCHEMA_VERSION,
+  CloudSyncError,
+  type GitBackendConfig,
+  type GitCredentials,
+  type S3Credentials,
+} from './types';
 
+export {
+  CLOUD_SYNC_GIT_FORBIDDEN_DTO_KEYS,
+  CLOUD_SYNC_GIT_VAULT_FILENAME,
+} from './cloudSyncGitVault';
+export const maskAccessKeyId = gitVault.maskGitToken;
 export const CLOUD_SYNC_DIR_NAME = 'cloud-sync';
 export const CLOUD_SYNC_CONFIG_FILENAME = 'config.yaml';
 export const CLOUD_SYNC_VAULT_FILENAME = 'credentials.vault.json';
 export const DEFAULT_SNAPSHOT_RETENTION_COUNT = 30;
-
+const BASE_FORBIDDEN_KEYS =
+  'password,proxyPassword,encryptedPassword,rawToken,rawKey,apiKey,encryptedApiKey,refreshToken,accessToken,secretAccessKey,encryptedSecretAccessKey,sessionToken,accessKeyId,credentials';
 export const CLOUD_SYNC_FORBIDDEN_DTO_KEYS: ReadonlySet<string> = new Set([
-  'password',
-  'proxyPassword',
-  'encryptedPassword',
-  'rawToken',
-  'rawKey',
-  'apiKey',
-  'encryptedApiKey',
-  'refreshToken',
-  'accessToken',
-  'secretAccessKey',
-  'encryptedSecretAccessKey',
-  'sessionToken',
-  'accessKeyId',
-  'credentials',
+  ...BASE_FORBIDDEN_KEYS.split(','),
+  ...gitVault.CLOUD_SYNC_GIT_FORBIDDEN_DTO_KEYS,
 ]);
 
-export interface StoredCloudSyncS3Config {
-  readonly endpoint: string;
-  readonly region: string;
-  readonly bucket: string;
-  readonly prefix: string;
-  readonly forcePathStyle: boolean;
-  readonly allowInsecureHttp: boolean;
-}
-
+export type StoredCloudSyncS3Config = Readonly<
+  Omit<CloudSyncS3ConfigInput, 'prefix'> & { prefix: string }
+>;
 export interface StoredCloudSyncConfig {
   readonly schemaVersion: 1;
   readonly enabled: boolean;
@@ -64,12 +58,12 @@ export interface StoredCloudSyncConfig {
   readonly dailyAutoSnapshot: boolean;
   readonly snapshotRetentionCount: number;
   readonly s3: StoredCloudSyncS3Config;
+  readonly git?: GitBackendConfig;
   readonly globalScopes: CloudSyncGlobalScopes;
   readonly lastGlobalSyncAt?: string;
   readonly lastErrorCode?: CloudSyncErrorCode;
   readonly lastErrorMessage?: string;
 }
-
 interface EncryptedVaultRecord {
   readonly schemaVersion: 1;
   readonly encryptedAccessKeyId: string;
@@ -78,42 +72,50 @@ interface EncryptedVaultRecord {
   readonly accessKeyIdHint?: string;
   readonly updatedAt: string;
 }
-
 export interface StoredCredentialsSummary {
   readonly hasStoredSecret: boolean;
   readonly accessKeyIdHint?: string;
 }
-
 export interface CloudSyncVaultStoreOptions {
   readonly configDir?: string;
   readonly vault?: StrictSecretVault;
   readonly hostname?: () => string;
 }
+type TestConnOverride = Extract<
+  CloudSyncSettingsCommand,
+  { action: 'test-connection' }
+>['overrideConfig'];
+type MakeS3Backend = (
+  cfg: StoredCloudSyncS3Config,
+  creds: S3Credentials,
+) => { testConnection(signal?: AbortSignal): Promise<CloudSyncTestConnectionResult> };
+const str = (v: unknown, fb = ''): string => (typeof v === 'string' ? v.trim() : fb);
+const bool = (v: unknown, fb: boolean): boolean => (typeof v === 'boolean' ? v : fb);
+const optStr = (v: unknown): string | undefined => (typeof v === 'string' ? v : undefined);
+const unlinkIfExists = (p: string): void => {
+  if (existsSync(p)) unlinkSync(p);
+};
+const pickNonEmpty = (v: unknown, fb: string, max?: number): string => {
+  const s = str(v);
+  return s ? (max ? s.slice(0, max) : s) : fb;
+};
 
-export function createDefaultGlobalScopes(): CloudSyncGlobalScopes {
-  return {
-    preferences: true,
-    presetHub: true,
-    taskModels: true,
-    authorHindsight: false,
-    tavernCompat: false,
-  };
-}
-
-export function maskAccessKeyId(raw: string | undefined): string | undefined {
-  const trimmed = raw?.trim();
-  if (!trimmed) return undefined;
-  return trimmed.length <= 6 ? '***' : `${trimmed.slice(0, 4)}…${trimmed.slice(-2)}`;
-}
+export const createDefaultGlobalScopes = (): CloudSyncGlobalScopes => ({
+  preferences: true,
+  presetHub: true,
+  taskModels: true,
+  authorHindsight: false,
+  tavernCompat: false,
+});
 
 export function createDefaultCloudSyncConfig(hostname?: () => string): StoredCloudSyncConfig {
-  const resolvedHost = (hostname?.() ?? os.hostname() ?? 'Closure').trim() || 'Closure';
+  const host = (hostname?.() ?? os.hostname() ?? 'Closure').trim() || 'Closure';
   return {
     schemaVersion: CLOUD_SYNC_SCHEMA_VERSION,
     enabled: false,
     backend: 's3',
     deviceId: randomUUID(),
-    deviceName: resolvedHost.slice(0, 128),
+    deviceName: host.slice(0, 128),
     autoSync: true,
     dailyAutoSnapshot: true,
     snapshotRetentionCount: DEFAULT_SNAPSHOT_RETENTION_COUNT,
@@ -129,34 +131,31 @@ export function createDefaultCloudSyncConfig(hostname?: () => string): StoredClo
   };
 }
 
-function normalizeS3Config(input?: Partial<CloudSyncS3ConfigInput>): StoredCloudSyncS3Config {
-  return {
-    endpoint: typeof input?.endpoint === 'string' ? input.endpoint.trim() : '',
-    region: typeof input?.region === 'string' && input.region.trim() ? input.region.trim() : 'auto',
-    bucket: typeof input?.bucket === 'string' ? input.bucket.trim() : '',
-    prefix: typeof input?.prefix === 'string' ? input.prefix.trim() : '',
-    forcePathStyle: typeof input?.forcePathStyle === 'boolean' ? input.forcePathStyle : true,
-    allowInsecureHttp:
-      typeof input?.allowInsecureHttp === 'boolean' ? input.allowInsecureHttp : false,
-  };
-}
+const normalizeS3 = (i?: Partial<CloudSyncS3ConfigInput>): StoredCloudSyncS3Config => ({
+  endpoint: str(i?.endpoint),
+  region: pickNonEmpty(i?.region, 'auto'),
+  bucket: str(i?.bucket),
+  prefix: str(i?.prefix),
+  forcePathStyle: bool(i?.forcePathStyle, true),
+  allowInsecureHttp: bool(i?.allowInsecureHttp, false),
+});
 
-function normalizeGlobalScopes(input?: Partial<CloudSyncGlobalScopes>): CloudSyncGlobalScopes {
+const normalizeScopes = (i?: Partial<CloudSyncGlobalScopes>): CloudSyncGlobalScopes => {
   const d = createDefaultGlobalScopes();
   return {
-    preferences: typeof input?.preferences === 'boolean' ? input.preferences : d.preferences,
-    presetHub: typeof input?.presetHub === 'boolean' ? input.presetHub : d.presetHub,
-    taskModels: typeof input?.taskModels === 'boolean' ? input.taskModels : d.taskModels,
-    authorHindsight:
-      typeof input?.authorHindsight === 'boolean' ? input.authorHindsight : d.authorHindsight,
-    tavernCompat: typeof input?.tavernCompat === 'boolean' ? input.tavernCompat : d.tavernCompat,
+    preferences: bool(i?.preferences, d.preferences),
+    presetHub: bool(i?.presetHub, d.presetHub),
+    taskModels: bool(i?.taskModels, d.taskModels),
+    authorHindsight: bool(i?.authorHindsight, d.authorHindsight),
+    tavernCompat: bool(i?.tavernCompat, d.tavernCompat),
   };
-}
+};
 
 export function toPublicSettingsDto(
   config: StoredCloudSyncConfig,
   credSummary: StoredCredentialsSummary,
   knownSecrets?: readonly string[],
+  gitCredSummary?: gitVault.StoredGitCredentialsSummary,
 ): CloudSyncSettingsDto {
   const dto: CloudSyncSettingsDto = {
     enabled: config.enabled,
@@ -172,12 +171,23 @@ export function toPublicSettingsDto(
       ...(credSummary.accessKeyIdHint ? { accessKeyIdHint: credSummary.accessKeyIdHint } : {}),
       endpointClass: classifyEndpoint(config.s3.endpoint),
     },
+    ...(config.git || gitCredSummary
+      ? {
+          git: gitVault.toPublicGitConfigDto(
+            config.git ?? gitVault.createDefaultGitConfig(),
+            gitCredSummary ?? { hasStoredToken: false },
+          ),
+        }
+      : {}),
     globalScopes: { ...config.globalScopes },
     ...(config.lastGlobalSyncAt ? { lastGlobalSyncAt: config.lastGlobalSyncAt } : {}),
     ...(config.lastErrorCode ? { lastErrorCode: config.lastErrorCode } : {}),
     ...(config.lastErrorMessage ? { lastErrorMessage: config.lastErrorMessage } : {}),
   };
-  assertNoSecretLeakInDto(dto, { forbiddenKeys: CLOUD_SYNC_FORBIDDEN_DTO_KEYS, knownSecrets });
+  gitVault.assertNoGitSecretLeakInDto(dto, {
+    forbiddenKeys: CLOUD_SYNC_FORBIDDEN_DTO_KEYS,
+    knownSecrets,
+  });
   return dto;
 }
 
@@ -192,65 +202,46 @@ export class CloudSyncVaultStore {
     this.hostnameFn = options.hostname ?? (() => os.hostname());
   }
 
-  getSyncDir(): string {
-    return path.join(
+  getSyncDir = () =>
+    path.join(
       path.resolve(this.configDirOverride ?? resolveClosureConfigDir()),
       CLOUD_SYNC_DIR_NAME,
     );
-  }
-  getConfigPath(): string {
-    return path.join(this.getSyncDir(), CLOUD_SYNC_CONFIG_FILENAME);
-  }
-  getVaultPath(): string {
-    return path.join(this.getSyncDir(), CLOUD_SYNC_VAULT_FILENAME);
-  }
-  isVaultAvailable(): boolean {
-    return this.vault.isAvailable();
-  }
+  getConfigPath = () => path.join(this.getSyncDir(), CLOUD_SYNC_CONFIG_FILENAME);
+  getVaultPath = () => path.join(this.getSyncDir(), CLOUD_SYNC_VAULT_FILENAME);
+  getGitVaultPath = () => path.join(this.getSyncDir(), gitVault.CLOUD_SYNC_GIT_VAULT_FILENAME);
+  isVaultAvailable = () => this.vault.isAvailable();
 
   readConfig(): StoredCloudSyncConfig {
     const configPath = this.getConfigPath();
     if (!existsSync(configPath)) return createDefaultCloudSyncConfig(this.hostnameFn);
     try {
-      const parsed = yaml.parse(
+      const p = yaml.parse(
         decodeFileToUtf8(readFileSync(configPath)),
       ) as Partial<StoredCloudSyncConfig> | null;
-      if (!parsed || typeof parsed !== 'object')
-        return createDefaultCloudSyncConfig(this.hostnameFn);
+      if (!p || typeof p !== 'object') return createDefaultCloudSyncConfig(this.hostnameFn);
       const d = createDefaultCloudSyncConfig(this.hostnameFn);
-      const ret = parsed.snapshotRetentionCount;
+      const r = p.snapshotRetentionCount;
       return {
         schemaVersion: CLOUD_SYNC_SCHEMA_VERSION,
-        enabled: typeof parsed.enabled === 'boolean' ? parsed.enabled : d.enabled,
-        backend: 's3',
-        deviceId:
-          typeof parsed.deviceId === 'string' && parsed.deviceId.trim()
-            ? parsed.deviceId.trim()
-            : d.deviceId,
-        deviceName:
-          typeof parsed.deviceName === 'string' && parsed.deviceName.trim()
-            ? parsed.deviceName.trim().slice(0, 128)
-            : d.deviceName,
-        autoSync: typeof parsed.autoSync === 'boolean' ? parsed.autoSync : d.autoSync,
-        dailyAutoSnapshot:
-          typeof parsed.dailyAutoSnapshot === 'boolean'
-            ? parsed.dailyAutoSnapshot
-            : d.dailyAutoSnapshot,
+        enabled: bool(p.enabled, d.enabled),
+        backend: p.backend === 'git' ? 'git' : 's3',
+        deviceId: pickNonEmpty(p.deviceId, d.deviceId),
+        deviceName: pickNonEmpty(p.deviceName, d.deviceName, 128),
+        autoSync: bool(p.autoSync, d.autoSync),
+        dailyAutoSnapshot: bool(p.dailyAutoSnapshot, d.dailyAutoSnapshot),
         snapshotRetentionCount:
-          typeof ret === 'number' && Number.isInteger(ret) && ret >= 1 && ret <= 365
-            ? ret
+          typeof r === 'number' && Number.isInteger(r) && r >= 1 && r <= 365
+            ? r
             : d.snapshotRetentionCount,
-        s3: normalizeS3Config(parsed.s3),
-        globalScopes: normalizeGlobalScopes(parsed.globalScopes),
-        ...(typeof parsed.lastGlobalSyncAt === 'string'
-          ? { lastGlobalSyncAt: parsed.lastGlobalSyncAt }
+        s3: normalizeS3(p.s3),
+        ...(p.git && typeof p.git === 'object' ? { git: gitVault.normalizeGitConfig(p.git) } : {}),
+        globalScopes: normalizeScopes(p.globalScopes),
+        ...(optStr(p.lastGlobalSyncAt) ? { lastGlobalSyncAt: p.lastGlobalSyncAt } : {}),
+        ...(optStr(p.lastErrorCode)
+          ? { lastErrorCode: p.lastErrorCode as CloudSyncErrorCode }
           : {}),
-        ...(typeof parsed.lastErrorCode === 'string'
-          ? { lastErrorCode: parsed.lastErrorCode as CloudSyncErrorCode }
-          : {}),
-        ...(typeof parsed.lastErrorMessage === 'string'
-          ? { lastErrorMessage: parsed.lastErrorMessage }
-          : {}),
+        ...(optStr(p.lastErrorMessage) ? { lastErrorMessage: p.lastErrorMessage } : {}),
       };
     } catch {
       return createDefaultCloudSyncConfig(this.hostnameFn);
@@ -264,20 +255,14 @@ export class CloudSyncVaultStore {
   }
 
   private readVaultRecord(): EncryptedVaultRecord | null {
-    const vaultPath = this.getVaultPath();
     try {
-      const raw = this.vault.readFileSync(vaultPath);
-      if (raw === null) return null;
-      const parsed = JSON.parse(raw) as Partial<EncryptedVaultRecord> | null;
-      if (
-        !parsed ||
-        parsed.schemaVersion !== CLOUD_SYNC_SCHEMA_VERSION ||
-        typeof parsed.encryptedAccessKeyId !== 'string' ||
-        typeof parsed.encryptedSecretAccessKey !== 'string'
-      ) {
-        return null;
-      }
-      return parsed as EncryptedVaultRecord;
+      const raw = this.vault.readFileSync(this.getVaultPath());
+      const p = raw === null ? null : (JSON.parse(raw) as Partial<EncryptedVaultRecord> | null);
+      return p?.schemaVersion === CLOUD_SYNC_SCHEMA_VERSION &&
+        typeof p.encryptedAccessKeyId === 'string' &&
+        typeof p.encryptedSecretAccessKey === 'string'
+        ? (p as EncryptedVaultRecord)
+        : null;
     } catch {
       return null;
     }
@@ -295,12 +280,8 @@ export class CloudSyncVaultStore {
   readCredentials(): S3Credentials | null {
     const rec = this.readVaultRecord();
     if (!rec) return null;
-    if (!this.vault.isAvailable()) {
-      throw new CloudSyncError(
-        'vault-unavailable',
-        'OS credential vault is unavailable; encrypted cloud sync credentials cannot be decrypted.',
-      );
-    }
+    if (!this.vault.isAvailable())
+      throw new CloudSyncError('vault-unavailable', 'OS credential vault is unavailable.');
     try {
       const sessionToken = rec.encryptedSessionToken
         ? this.vault.decryptSecret(rec.encryptedSessionToken)
@@ -323,7 +304,7 @@ export class CloudSyncVaultStore {
     if (!this.vault.isAvailable()) {
       throw new CloudSyncError(
         'vault-unavailable',
-        'OS credential vault is unavailable; refusing to persist S3 credentials in plaintext.',
+        'OS credential vault is unavailable; refusing plaintext S3 credentials.',
       );
     }
     const accessKeyId = credentials.accessKeyId.trim();
@@ -340,11 +321,20 @@ export class CloudSyncVaultStore {
       encryptedAccessKeyId: this.vault.encryptSecret(accessKeyId),
       encryptedSecretAccessKey: this.vault.encryptSecret(secretAccessKey),
       ...(sessionToken ? { encryptedSessionToken: this.vault.encryptSecret(sessionToken) } : {}),
-      accessKeyIdHint: maskAccessKeyId(accessKeyId),
+      accessKeyIdHint: gitVault.maskGitToken(accessKeyId),
       updatedAt: new Date().toISOString(),
     };
     this.vault.writeFileSync(this.getVaultPath(), `${JSON.stringify(record, null, 2)}\n`);
     return { hasStoredSecret: true, accessKeyIdHint: record.accessKeyIdHint };
+  }
+
+  private mergeS3Creds(a?: CloudSyncAuthInput, cur?: S3Credentials | null): S3Credentials {
+    return {
+      accessKeyId: a?.accessKeyId?.trim() || cur?.accessKeyId || '',
+      secretAccessKey: a?.secretAccessKey?.trim() || cur?.secretAccessKey || '',
+      sessionToken:
+        a?.sessionToken !== undefined ? a.sessionToken.trim() || undefined : cur?.sessionToken,
+    };
   }
 
   applyAuthInput(authInput?: CloudSyncAuthInput): StoredCredentialsSummary {
@@ -360,21 +350,25 @@ export class CloudSyncVaultStore {
     ) {
       return this.getCredentialsSummary();
     }
-    const existing = this.readVaultRecord() ? this.readCredentials() : null;
-    return this.saveCredentials({
-      accessKeyId: authInput.accessKeyId?.trim() || existing?.accessKeyId || '',
-      secretAccessKey: authInput.secretAccessKey?.trim() || existing?.secretAccessKey || '',
-      sessionToken:
-        authInput.sessionToken !== undefined
-          ? authInput.sessionToken.trim() || undefined
-          : existing?.sessionToken,
-    });
+    const cur = this.readVaultRecord() ? this.readCredentials() : null;
+    return this.saveCredentials(this.mergeS3Creds(authInput, cur));
   }
 
-  clearCredentials(): void {
-    const vaultPath = this.getVaultPath();
-    if (existsSync(vaultPath)) unlinkSync(vaultPath);
-  }
+  clearCredentials = (): void => unlinkIfExists(this.getVaultPath());
+  getGitCredentialsSummary = () =>
+    gitVault.getGitCredentialsSummary(this.vault, this.getGitVaultPath());
+  readGitCredentials = () => gitVault.readGitCredentials(this.vault, this.getGitVaultPath());
+  saveGitCredentials = (creds: GitCredentials) =>
+    gitVault.saveGitCredentials(this.vault, this.getGitVaultPath(), creds);
+  clearGitCredentials = (): void => unlinkIfExists(this.getGitVaultPath());
+  applyGitAuthInput = (authMode: CloudSyncGitAuthMode, authInput?: CloudSyncGitAuthInput) =>
+    gitVault.applyGitAuthInput({
+      vault: this.vault,
+      vaultPath: this.getGitVaultPath(),
+      authMode,
+      authInput,
+      removeVaultFile: this.clearGitCredentials,
+    });
 
   saveSettingsCommand(
     cmd: Extract<CloudSyncSettingsCommand, { action: 'save-config' }>,
@@ -384,27 +378,51 @@ export class CloudSyncVaultStore {
       cmd.authInput?.accessKeyId,
       cmd.authInput?.secretAccessKey,
       cmd.authInput?.sessionToken,
+      cmd.gitAuthInput?.token,
     ].filter((v): v is string => typeof v === 'string' && v.trim().length > 0);
     const credSummary = this.applyAuthInput(cmd.authInput);
+    const nextGit = gitVault.mergeNextGitConfig(
+      prev.git,
+      cmd.git,
+      cmd.allowPublicRepo,
+      cmd.publicRepoConfirmToken,
+    );
+    const gitSummary = this.applyGitAuthInput(
+      (nextGit ?? gitVault.createDefaultGitConfig()).authMode,
+      cmd.gitAuthInput,
+    );
+    const nextBackend = cmd.backend ?? prev.backend;
+    const preserveS3 =
+      !cmd.s3 || (nextBackend === 'git' && !cmd.s3.endpoint.trim() && !cmd.s3.bucket.trim());
     const next: StoredCloudSyncConfig = {
       ...prev,
       enabled: cmd.enabled,
+      backend: nextBackend,
       autoSync: cmd.autoSync,
       dailyAutoSnapshot: cmd.dailyAutoSnapshot,
       snapshotRetentionCount: cmd.snapshotRetentionCount,
       deviceName: cmd.deviceName?.trim() || prev.deviceName,
-      s3: normalizeS3Config(cmd.s3),
+      s3: preserveS3 ? prev.s3 : normalizeS3(cmd.s3),
+      ...(nextGit ? { git: nextGit } : {}),
       globalScopes: { ...cmd.globalScopes },
     };
     this.writeConfig(next);
-    return toPublicSettingsDto(next, credSummary, knownSecrets);
+    return toPublicSettingsDto(
+      next,
+      credSummary,
+      knownSecrets,
+      nextGit || gitSummary.hasStoredToken ? gitSummary : undefined,
+    );
   }
 
   disconnectCommand(
     cmd: Extract<CloudSyncSettingsCommand, { action: 'disconnect-backend' }>,
   ): CloudSyncSettingsDto {
     const prev = this.readConfig();
-    if (cmd.clearStoredAuth) this.clearCredentials();
+    if (cmd.clearStoredAuth) {
+      if ((cmd.backend ?? prev.backend) === 'git') this.clearGitCredentials();
+      else this.clearCredentials();
+    }
     this.writeConfig({
       ...prev,
       enabled: false,
@@ -414,40 +432,41 @@ export class CloudSyncVaultStore {
     return this.getPublicSettingsDto();
   }
 
-  resolveForTestConnection(
-    override?: Extract<CloudSyncSettingsCommand, { action: 'test-connection' }>['overrideConfig'],
-  ): { s3: StoredCloudSyncS3Config; creds: S3Credentials | null } {
-    const prev = this.readConfig();
-    const s3 = override?.s3 ? normalizeS3Config(override.s3) : prev.s3;
+  resolveForTestConnection(override?: TestConnOverride) {
+    const s3 = override?.s3 ? normalizeS3(override.s3) : this.readConfig().s3;
     const stored = this.getCredentialsSummary().hasStoredSecret ? this.readCredentials() : null;
-    const auth = override?.authInput;
-    const creds: S3Credentials | null = auth
+    return {
+      s3,
+      creds: override?.authInput ? this.mergeS3Creds(override.authInput, stored) : stored,
+    };
+  }
+
+  resolveGitForTestConnection(override?: TestConnOverride): {
+    git: GitBackendConfig;
+    creds: GitCredentials | null;
+  } {
+    const { git, allowPublicRepo, publicRepoConfirmToken, gitAuthInput: a } = override ?? {};
+    const cfg =
+      gitVault.mergeNextGitConfig(
+        this.readConfig().git,
+        git,
+        allowPublicRepo,
+        publicRepoConfirmToken,
+      ) ?? gitVault.createDefaultGitConfig();
+    const s = this.getGitCredentialsSummary().hasStoredToken ? this.readGitCredentials() : null;
+    const creds = a
       ? {
-          accessKeyId: auth.accessKeyId?.trim() || stored?.accessKeyId || '',
-          secretAccessKey: auth.secretAccessKey?.trim() || stored?.secretAccessKey || '',
-          sessionToken:
-            auth.sessionToken !== undefined
-              ? auth.sessionToken.trim() || undefined
-              : stored?.sessionToken,
+          authMode: cfg.authMode,
+          username: a.username !== undefined ? a.username.trim() || undefined : s?.username,
+          token: a.token?.trim() || s?.token || undefined,
         }
-      : stored;
-    return { s3, creds };
+      : s;
+    return { git: cfg, creds };
   }
 
   async testConnection(
     cmd: Extract<CloudSyncSettingsCommand, { action: 'test-connection' }>,
-    makeBackend: (
-      cfg: StoredCloudSyncS3Config,
-      creds: S3Credentials,
-    ) => {
-      testConnection(signal?: AbortSignal): Promise<{
-        ok: boolean;
-        latencyMs: number;
-        endpointClass: ReturnType<typeof classifyEndpoint>;
-        errorCode?: CloudSyncErrorCode;
-        detail?: string;
-      }>;
-    },
+    makeBackend: MakeS3Backend,
     signal?: AbortSignal,
   ) {
     const { s3, creds } = this.resolveForTestConnection(cmd.overrideConfig);
@@ -464,6 +483,13 @@ export class CloudSyncVaultStore {
   }
 
   getPublicSettingsDto(knownSecrets?: readonly string[]): CloudSyncSettingsDto {
-    return toPublicSettingsDto(this.readConfig(), this.getCredentialsSummary(), knownSecrets);
+    const cfg = this.readConfig();
+    const gitSummary = this.getGitCredentialsSummary();
+    return toPublicSettingsDto(
+      cfg,
+      this.getCredentialsSummary(),
+      knownSecrets,
+      cfg.git || gitSummary.hasStoredToken ? gitSummary : undefined,
+    );
   }
 }

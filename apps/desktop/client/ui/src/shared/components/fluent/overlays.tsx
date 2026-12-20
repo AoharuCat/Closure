@@ -39,7 +39,10 @@ const useStyles = makeStyles({
   paletteDialog: { zIndex: 'var(--z-command-palette)', maxHeight: 'calc(100dvh - 32px)' },
   announcementBackdrop: { zIndex: 'var(--z-announcement-dialog)' },
   backdrop: { zIndex: 'var(--z-confirm-dialog)' },
-  confirmAlertBackdrop: { zIndex: 'var(--z-confirm-alert)' },
+  confirmAlertBackdrop: {
+    zIndex: 'var(--z-confirm-alert)',
+    backgroundColor: 'var(--overlay-backdrop)',
+  },
   paletteBackdrop: { zIndex: 'var(--z-command-palette)' },
   // Default max-height / max-width caps live in global.css under zero-specificity
   // `:where(.closure-overlay-surface)` so feature popover/menu rules override cleanly

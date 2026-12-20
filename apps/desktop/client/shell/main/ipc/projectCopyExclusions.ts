@@ -43,6 +43,7 @@ export const COPY_EXCLUDED_PATHS: readonly string[] = [
   '.closure/hindsight.sqlite-wal',
   '.closure/hindsight.sqlite-shm',
   '.closure/sync-state.json',
+  '.closure/sync-conflicts.json',
   '.closure/run-budget-plans.json',
   '.closure/tavern-binding.json',
   '.closure-identity-migration.json',

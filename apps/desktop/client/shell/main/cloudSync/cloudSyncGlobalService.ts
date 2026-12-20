@@ -1,4 +1,3 @@
-import { createHash, randomBytes } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, readdirSync } from 'node:fs';
 import path from 'node:path';
 import * as C from '@closure/shared-contracts';
@@ -15,10 +14,7 @@ import { assertNoSecretLeakInDto } from '../security/strictSecretVault';
 import {
   LOCAL_ONLY_PREFERENCE_KEYS,
   assertSafeCloudSyncId,
-  assertSafeRemoteKey,
-  assertValidGlobalBundleKey,
   assertValidGlobalPullEntryPath,
-  assertValidProjectManifestKey,
   extractPortablePreferencesYaml,
   mergePortablePreferencesYaml,
   sanitizeCloneDirectoryName,
@@ -29,8 +25,9 @@ import {
   resolveProjectHindsightAllowAdult,
 } from './cloudSyncPolicyGuard';
 import * as Pull from './cloudSyncPullApplier';
-import { downloadEntryFromBackend } from './cloudSyncSnapshotService';
+import { type CloudSyncRemoteAdapter, ensureRemoteAdapter } from './cloudSyncRemoteAdapter';
 import { CLOUD_SYNC_FORBIDDEN_DTO_KEYS, type StoredCloudSyncConfig } from './cloudSyncVaultStore';
+import { redactGitSecrets } from './gitHttpClient';
 import { exportHindsightToJsonl, importHindsightFromJsonl } from './hindsightJsonlCodec';
 import {
   assertNoSymlinkPath,
@@ -49,15 +46,6 @@ const PREFS_REL = 'user/preferences.yaml';
 const TASK_MODELS_REL = 'model/task-models.yaml';
 const MODEL_SKELETON_REL = 'model/redacted-model-skeleton.json';
 
-interface GlobalHeadPointer {
-  readonly schemaVersion: 1;
-  readonly bundleId: string;
-  readonly bundleKey: string;
-  readonly updatedAt: string;
-  readonly deviceId: string;
-  readonly deviceName: string;
-}
-
 export interface CloudSyncGlobalServiceDeps {
   readonly configDir?: string;
   readonly dataDir?: string;
@@ -65,8 +53,6 @@ export interface CloudSyncGlobalServiceDeps {
   readonly globalHindsightDbPath?: string;
   readonly readRedactedModelConfig?: () => C.ModelConfig;
 }
-
-const sha256Hex = (data: Uint8Array) => createHash('sha256').update(data).digest('hex');
 
 function writeAtomicSafe(target: string, data: Uint8Array | string): void {
   assertNoSymlinkPath(target);
@@ -250,7 +236,7 @@ function applyPulledEntry(
 }
 
 export async function syncGlobalConfiguration(
-  backend: T.CloudStorageBackend,
+  backendOrAdapter: CloudSyncRemoteAdapter | T.CloudStorageBackend,
   config: {
     readonly globalScopes: C.CloudSyncGlobalScopes;
     readonly deviceId: string;
@@ -260,94 +246,32 @@ export async function syncGlobalConfiguration(
   deps?: CloudSyncGlobalServiceDeps,
   signal?: AbortSignal,
 ): Promise<C.CloudSyncGlobalSyncResult> {
+  const adapter = ensureRemoteAdapter(backendOrAdapter, '');
   const scopes = config.globalScopes;
   const pushed = new Set<string>();
   const pulled = new Set<string>();
-  const headKey = T.buildRemoteGlobalHeadKey();
-  const headObj = await backend.getObject(headKey, signal);
-  let remoteHead: GlobalHeadPointer | null = null;
-  if (headObj) {
-    try {
-      remoteHead = JSON.parse(decodeFileToUtf8(Buffer.from(headObj.body))) as GlobalHeadPointer;
-    } catch {
-      /* ignore */
-    }
-  }
-  if ((direction === 'pull' || direction === 'auto') && remoteHead) {
-    const bundleKey = assertValidGlobalBundleKey(remoteHead.bundleKey);
-    const bObj = await backend.getObject(bundleKey, signal);
-    if (bObj) {
-      const bundle = JSON.parse(
-        decodeFileToUtf8(Buffer.from(bObj.body)),
-      ) as T.GlobalSyncBundleManifest;
-      for (const e of bundle.entries) {
-        if (!scopes[e.scope]) continue;
-        const safeObjKey = assertSafeRemoteKey(e.objectKey, T.CLOUD_SYNC_KEY_PREFIXES.objects);
-        const obj = await backend.getObject(safeObjKey, signal);
-        if (!obj) continue;
-        if (sha256Hex(obj.body) !== e.sha256.toLowerCase()) {
-          throw new T.CloudSyncError('integrity-mismatch', `Global checksum mismatch: ${e.path}`);
-        }
-        applyPulledEntry(e, obj.body, deps);
-        pulled.add(e.scope);
-      }
+  const remote = await adapter.readGlobalBundle(signal);
+  if ((direction === 'pull' || direction === 'auto') && remote) {
+    for (const e of remote.manifest.entries) {
+      if (!scopes[e.scope]) continue;
+      const bytes = await remote.readEntryBytes(e);
+      if (!bytes) continue;
+      applyPulledEntry(e, bytes, deps);
+      pulled.add(e.scope);
     }
   }
   if (direction === 'push' || direction === 'auto') {
-    const entries: T.GlobalSyncBundleEntry[] = [];
-    for (const item of collectLocalScopes(scopes, deps)) {
-      const sha256 = sha256Hex(item.bytes);
-      const objectKey = T.buildRemoteObjectKey(sha256);
-      if (!(await backend.headObject(objectKey, signal))) {
-        await backend.putObject(objectKey, item.bytes, {
-          contentType: 'application/octet-stream',
-          signal,
-        });
-      }
-      entries.push({
-        path: item.path,
-        scope: item.scope,
-        sha256,
-        size: item.bytes.byteLength,
-        objectKey,
-      });
-      pushed.add(item.scope);
-    }
-    const bundleId = `${Date.now().toString(36)}-${randomBytes(4).toString('hex')}`;
-    const bundleKey = T.buildRemoteGlobalBundleKey(bundleId);
-    const nowIso = new Date().toISOString();
-    const putJson = (k: string, v: unknown, o?: { ifMatch?: string; ifNoneMatch?: '*' }) =>
-      backend.putObject(k, Buffer.from(`${JSON.stringify(v, null, 2)}\n`, 'utf8'), {
-        contentType: 'application/json',
-        ...o,
-        signal,
-      });
-    await putJson(
-      bundleKey,
-      {
-        schemaVersion: T.CLOUD_SYNC_SCHEMA_VERSION,
-        bundleId,
-        createdAt: nowIso,
-        deviceId: config.deviceId,
-        deviceName: config.deviceName,
-        scopes: [...pushed].sort(),
-        entries,
-        ...(remoteHead?.bundleId ? { parentBundleId: remoteHead.bundleId } : {}),
-      } satisfies T.GlobalSyncBundleManifest,
-      { ifNoneMatch: '*' },
-    );
-    await putJson(
-      headKey,
-      {
-        schemaVersion: T.CLOUD_SYNC_SCHEMA_VERSION,
-        bundleId,
-        bundleKey,
-        updatedAt: nowIso,
-        deviceId: config.deviceId,
-        deviceName: config.deviceName,
-      } satisfies GlobalHeadPointer,
-      !headObj ? { ifNoneMatch: '*' } : headObj.etag ? { ifMatch: headObj.etag } : undefined,
-    );
+    const items = collectLocalScopes(scopes, deps);
+    for (const item of items) pushed.add(item.scope);
+    await adapter.pushGlobalBundle({
+      items,
+      deviceId: config.deviceId,
+      deviceName: config.deviceName,
+      parentBundleId: remote?.bundleId,
+      expectedEtag: remote?.etag,
+      hadRemoteHead: Boolean(remote),
+      signal,
+    });
   }
   return {
     ok: true,
@@ -360,7 +284,7 @@ export async function syncGlobalConfiguration(
 
 export async function runGlobalSyncWithStore(
   vaultStore: { writeConfig(cfg: StoredCloudSyncConfig): void },
-  backend: T.CloudStorageBackend,
+  backend: CloudSyncRemoteAdapter | T.CloudStorageBackend,
   config: StoredCloudSyncConfig,
   direction: C.CloudSyncDirection,
   deps: CloudSyncGlobalServiceDeps | undefined,
@@ -381,7 +305,7 @@ export async function runGlobalSyncWithStore(
     return res;
   } catch (err) {
     const errorCode: C.CloudSyncErrorCode = err instanceof T.CloudSyncError ? err.code : 'unknown';
-    const errorMessage = err instanceof Error ? err.message : String(err);
+    const errorMessage = redactGitSecrets(err instanceof Error ? err.message : String(err));
     vaultStore.writeConfig({ ...config, lastErrorCode: errorCode, lastErrorMessage: errorMessage });
     emit({ scope: 'global', state: 'error', errorCode, errorMessage, updatedAt: nowIso() });
     throw err;
@@ -390,7 +314,7 @@ export async function runGlobalSyncWithStore(
 
 /** Clones a remote project into a new local directory and assigns a fresh local 5-digit projectId. */
 export async function cloneRemoteProjectFromBackend(opts: {
-  readonly backend: T.CloudStorageBackend;
+  readonly backend: CloudSyncRemoteAdapter | T.CloudStorageBackend;
   readonly endpoint: string;
   readonly autoSync: boolean;
   readonly projectsRoot: string;
@@ -404,9 +328,10 @@ export async function cloneRemoteProjectFromBackend(opts: {
   readonly signal?: AbortSignal;
 }): Promise<C.CloudSyncCloneProjectResult> {
   const syncId = assertSafeCloudSyncId(opts.syncId, 'syncId');
-  const headObj = await opts.backend.getObject(T.buildRemoteProjectHeadKey(syncId), opts.signal);
-  if (!headObj) throw new T.CloudSyncError('not-configured', `Remote project not found: ${syncId}`);
-  const head = JSON.parse(decodeFileToUtf8(Buffer.from(headObj.body))) as T.RemoteHeadPointer;
+  const adapter = ensureRemoteAdapter(opts.backend, opts.endpoint);
+  const bundle = await adapter.readProjectHeadAndTree(syncId, { signal: opts.signal });
+  if (!bundle) throw new T.CloudSyncError('not-configured', `Remote project not found: ${syncId}`);
+  const { head, tree } = bundle;
   const publicCloudOverride =
     opts.allowLocalModelOnlyPublicCloud === true &&
     opts.confirmToken === C.LOCAL_ONLY_PUBLIC_CLOUD_CONFIRM_TOKEN;
@@ -420,10 +345,6 @@ export async function cloneRemoteProjectFromBackend(opts: {
       'Explicit confirmation token required to clone a localModelOnly project from public cloud.',
     );
   }
-  const manifestKey = assertValidProjectManifestKey(syncId, head.manifestKey);
-  const mObj = await opts.backend.getObject(manifestKey, opts.signal);
-  if (!mObj) throw new T.CloudSyncError('integrity-mismatch', `Missing manifest: ${syncId}`);
-  const tree = JSON.parse(decodeFileToUtf8(Buffer.from(mObj.body))) as T.SyncTreeManifest;
 
   const baseRoot = path.resolve(opts.projectsRoot);
   if (!existsSync(baseRoot)) mkdirSync(baseRoot, { recursive: true });
@@ -441,7 +362,11 @@ export async function cloneRemoteProjectFromBackend(opts: {
   for (const [rel, entry] of Object.entries(tree.entries)) {
     downloaded.set(
       assertPortablePathSafe(rel),
-      await downloadEntryFromBackend(opts.backend, entry, opts.signal),
+      await adapter.downloadProjectEntry(syncId, entry, {
+        headId: head.headId,
+        gitBranch: bundle.gitBranch,
+        signal: opts.signal,
+      }),
     );
   }
   const parts = Pull.splitPullPayloads(downloaded);
@@ -473,8 +398,11 @@ export async function cloneRemoteProjectFromBackend(opts: {
     includeSwipes: tree.includeSwipes,
     publicCloudOverrideGranted: publicCloudOverride,
     lastSyncedHeadId: head.headId,
+    lastSyncedBackend: adapter.kind,
+    ...(adapter.repoHash ? { lastSyncedRepoHash: adapter.repoHash } : {}),
+    ...(bundle.gitBranch ? { gitBranch: bundle.gitBranch } : {}),
     lastSyncedAt: opts.nowIso,
-    remoteEtag: headObj.etag,
+    remoteEtag: bundle.etag,
     baseTree: tree,
   });
   return { ok: true, projectPath: targetDir, projectId: localId, syncId };

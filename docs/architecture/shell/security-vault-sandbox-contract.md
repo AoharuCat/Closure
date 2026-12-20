@@ -571,33 +571,36 @@
 
 ---
 
-## 5.14 云同步与云备份 IPC、零密钥、沙盒、公网策略与 SSRF/R18 安全契约（2026-12-20）
+## 5.14 云同步与云备份（S3 + Git / GitHub）IPC、零密钥、沙盒、公网策略与 SSRF/R18 安全契约（2026-12-20）
 
-1. **6 条 `cloud-sync:*` 通道与 25 命名空间守恒（`channelRegistry.ts` `695L <= 800L`）**：
-   - 全部 6 条通道复用既有 `settings` / `project` 顶级命名空间（严格维持 `PRELOAD_MAX_TOP_LEVEL_KEYS = 25`），均声明 `mainFrameOnly: true` 与 `origin: 'audited-wave-w3b'`；`packages/shared-contracts/src/browser-index.ts` 对 `contracts/cloudSync.ts` 严格采用 `export type *`，杜绝将 Zod 拉入渲染首屏：
+1. **零新增 IPC（仍守 6 条 `cloud-sync:*`）与 25 命名空间守恒（`channelRegistry.ts` `695L <= 800L`）**：
+   - Wave 2 零新增 IPC 通道；全部 6 条通道复用既有 `settings` / `project` 顶级命名空间（严格维持 `PRELOAD_MAX_TOP_LEVEL_KEYS = 25`），均声明 `mainFrameOnly: true` 与 `origin: 'audited-wave-w3b'`；`packages/shared-contracts/src/browser-index.ts` 对 `contracts/cloudSync.ts` 与 `contracts/cloudSyncGit.ts` 严格采用 `export type *`，杜绝将 Zod 拉入渲染首屏：
      - `settings.cloudSyncRead`（`cloud-sync:settings:read`，`invoke`、`read`、`sandboxPolicy: 'allow-global-in-sandbox'`）
-     - `settings.cloudSyncCommand`（`cloud-sync:settings:command`，`invoke`、`privileged`、`sandboxPolicy: 'allow-global-in-sandbox'`）
+     - `settings.cloudSyncCommand`（`cloud-sync:settings:command`，`invoke`、`privileged`、`sandboxPolicy: 'allow-global-in-sandbox'`；统一路由 5 项 Git 操作：`git-oauth-start`、`git-oauth-poll`、`git-oauth-cancel`、`git-verify-repo`、`git-create-private-repo`）
      - `settings.onCloudSyncEvent`（`cloud-sync:event`，`event`、`read`、`sandboxPolicy: 'allow'`）
      - `project.cloudSyncRead`（`cloud-sync:project:read`，`invoke`、`read`、`sandboxPolicy: 'allow'`）
      - `project.cloudSyncCommand`（`cloud-sync:project:command`，`invoke`、`write`、`sandboxPolicy: 'deny-showcase-write'`）
      - `project.cloudSyncResolveConflict`（`cloud-sync:project:resolve-conflict`，`invoke`、`write`、`sandboxPolicy: 'deny-showcase-write'`）
-2. **Rule 15 `createDomainActionRegistrar` 与 `CLOUD_SYNC_FORBIDDEN_DTO_KEYS` 零密钥回传（`cloudSyncIpc.ts`）**：
-   - 5 条 `invoke` 通道 100% 经 `createDomainActionRegistrar({ frame: 'main', redactDto: { forbiddenKeys: CLOUD_SYNC_FORBIDDEN_DTO_KEYS } })` 与 `registrar.action(...)` 注册（`settings:*` 设 `auth: 'frame-only'`；`project:*` 设 `auth: 'project-bound'`、`pathScope: 'read' | 'write'`、`projectLock: false`）；
-   - `CLOUD_SYNC_FORBIDDEN_DTO_KEYS` 覆盖 9 个基础敏感键（`password`/`proxyPassword`/`encryptedPassword`/`rawToken`/`rawKey`/`apiKey`/`encryptedApiKey`/`refreshToken`/`accessToken`）与 5 个 S3 凭据键（`secretAccessKey`/`encryptedSecretAccessKey`/`sessionToken`/`accessKeyId`/`credentials`），任一响应 DTO 检出即 Fail-Closed 拦截。
-3. **`StrictSecretVault` Fail-Closed 凭据存储（`cloudSyncVaultStore.ts`）**：
-   - S3 凭据单独经 `StrictSecretVault` 加密并通过 `this.vault.readFileSync`/`this.vault.writeFileSync` 安全文件原语（含非软链 `lstat` 校验、父目录 `0o700` 与原子 `0o600` 创建模式）持久化至 `credentials.vault.json`，`config.yaml` 仅保存非敏感端点/区域/桶/前缀与策略选项；加解密失败或弱 OS 后端一律 Fail-Closed，绝不降级明文落盘；`toPublicSettingsDto` 仅返回脱敏掩码/存在性标记。
-4. **`00000` 示范书沙盒硬拒写**：
-   - `cloud-sync:project:command` 与 `cloud-sync:project:resolve-conflict` 在注册表与 `cloudSyncPolicyGuard.ts` 双层强制 `deny-showcase-write`，严禁对 `00000` 示范书执行同步写入、备份覆盖或冲突回写；`project:read` 仅允许只读状态查询，`settings:*` 按 `allow-global-in-sandbox` 仅允许管理本机全局后端配置。
-5. **`localModelOnly` 公网 Fail-Closed 与二次确认（`cloudSyncPolicyGuard.ts` / `cloudSyncGlobalService.ts`）**：
-   - 对开启 `creative_preferences.localModelOnly` 的项目，公网云端点默认 Fail-Closed 阻断，无论项目同步策略授权（`set-policy`）或远端克隆（`clone-remote-project`）均须由用户显式二次确认传入 `LOCAL_ONLY_PUBLIC_CLOUD_CONFIRM_TOKEN` 方可放行；回环与私有局域网端点按 `classifyEndpoint` 分类放行。
-6. **`cloudSyncNetworkGuard.ts` 与 `cloudSyncKeyGuard.ts` SSRF / HTTP / 键与路径白名单阻断**：
-   - `createCloudSyncGuardedFetch` 组合 `createSsrfGuardedFetch({ allowRedirects: false })` 与 `createAuthProxyAwareFetch({ requireHttps: !allowInsecureHttp })`（禁止自动重定向并透传 `SsrfPinnedError`）；`http:` 仅允许 `allowInsecureHttp === true` 且目标与 DNS 解析全部 IP 均为私网/回环，公网端点与公网解析 IP 一律硬拒（`insecure-http-blocked`）；
-   - `isMetadataBlockedHostOrIp` 先剥离 `%zone`/`%25zone` 并通过 `expandIpv6` 将末尾点分 IPv4 统一展开为 8 组 4 位 hex，全面覆盖 `169.254.0.0/16`、`100.100.100.200`、`fd00:0ec2::0254`、IPv4-mapped（`::ffff:x:y`）、IPv4-translated（`::ffff:0:x:y`）及 `metadata.google.internal`/`metadata.goog`（含子域），命中即抛 `CloudSyncError('ssrf-metadata-blocked', ...)`；
-   - `cloudSyncKeyGuard.ts` + `s3Backend.ts` 强制校验 S3 `bucket` 格式、禁止 VHost 拼接 IP 端点并核验最终 `target.hostname` 防主机劫持、阻断 `prefix`/`syncId`/`snapshotId`/`manifestKey`/`bundleKey` 中的 `.`/`..` 段与越界前缀，且在全局同步 Pull（`applyPulledEntry`）按 `scope` 严格白名单限域防止覆盖 `credentials.vault.json`/`config.yaml` 等任意配置。
+2. **Rule 15 `createDomainActionRegistrar`、`CLOUD_SYNC_FORBIDDEN_DTO_KEYS` 与 `assertNoGitSecretLeakInDto` 零密钥回传**：
+   - 5 条 `invoke` 通道 100% 经 `createDomainActionRegistrar({ frame: 'main', redactDto: { forbiddenKeys: CLOUD_SYNC_FORBIDDEN_DTO_KEYS } })` 与 `registrar.action(...)` 注册（`settings:*` 设 `auth: 'frame-only'`；`project:*` 设 `auth: 'project-bound'`、`pathScope: 'read' | 'write'`、`projectLock: false`）；`cloudSyncIpc.ts:runSafe` 统一过 `redactGitSecrets` 与 `assertNoGitSecretLeakInDto`；
+   - `CLOUD_SYNC_FORBIDDEN_DTO_KEYS` 合并 **14 个基础/S3 敏感键**（`password`/`proxyPassword`/`encryptedPassword`/`rawToken`/`rawKey`/`apiKey`/`encryptedApiKey`/`refreshToken`/`accessToken`/`secretAccessKey`/`encryptedSecretAccessKey`/`sessionToken`/`accessKeyId`/`credentials`）与 **14 个 Git 敏感键**（`CLOUD_SYNC_GIT_FORBIDDEN_DTO_KEYS`：`gitToken`/`gitPassword`/`encryptedGitToken`/`encryptedGitPassword`/`personalAccessToken`/`pat`/`oauthToken`/`oauthAccessToken`/`deviceCode`/`device_code`/`clientSecret`/`client_secret`/`basicAuth`/`authorization`），共 28 键；`assertNoGitSecretLeakInDto` 另以 `GIT_SECRET_VALUE_PATTERNS` 拦截 GitHub/GitLab token 正则（`gh[pousr]_` / `github_pat_` / `glpat-`）。
+3. **`StrictSecretVault` Fail-Closed 凭据存储与 GitHub OAuth `device_code` RAM-Only（`cloudSyncVaultStore.ts` · `cloudSyncGitVault.ts` · `gitHubApiClient.ts`）**：
+   - S3 凭据存 `credentials.vault.json`，Git 凭据独立存 `git-credentials.vault.json`（`CLOUD_SYNC_GIT_VAULT_FILENAME`），二者均经 `StrictSecretVault` 加密并通过 `vault.readFileSync`/`vault.writeFileSync` 安全文件原语（含非软链 `lstat` 校验、父目录 `0o700` 与原子 `0o600` 创建模式）落盘；`config.yaml` 仅存非敏感配置，`<mirror>.git/config` 零凭据；加解密失败或弱 OS 后端一律 Fail-Closed，绝不降级明文；`toPublicSettingsDto` / `toPublicGitConfigDto` 仅返回脱敏掩码与存在性标记。
+   - `GitHubDeviceOAuthManager`（`gitHubApiClient.ts`）将 OAuth Device Flow `device_code` 严格限定为进程内存 RAM-Only（TTL 过期、并发上限 `maxActiveSessions = 8`、`AbortController` 回收），并经 `assertTrustedUri` 校验 `verification_uri` 来源与 `https://github.com`（或显式配置的 `oauthBaseUrl`）精确一致。
+4. **`00000` 示范书沙盒双层硬拒写**：
+   - `cloud-sync:project:command` 与 `cloud-sync:project:resolve-conflict` 在注册表与 `cloudSyncPolicyGuard.ts`（`assertNotShowcaseSync`）双层强制 `deny-showcase-write`，严禁对 `00000` 示范书执行同步写入、备份覆盖、冲突回写或单书 `customGitRepoUrl` 配置写入；`project:read` 仅允许只读状态查询，`settings:*` 按 `allow-global-in-sandbox` 仅允许管理本机全局后端配置。
+5. **`localModelOnly` 公网 Fail-Closed（含单书 `customGitRepoUrl`）与二次确认**：
+   - `resolveEffectiveProjectEndpoint` 在 Git 后端下优先取单书 `customGitRepoUrl`（否则取全局 `git.repoUrl`）；对开启 `creative_preferences.localModelOnly` 的项目，公网云端点默认 Fail-Closed 阻断，无论项目同步策略授权（`set-policy`）、修改 `customGitRepoUrl` 或远端克隆（`clone-remote-project`）均须显式二次确认传入 `LOCAL_ONLY_PUBLIC_CLOUD_CONFIRM_TOKEN` 方可放行；`applyProjectPolicyCommand` 在变更 `customGitRepoUrl` 且未附带确认令牌时自动重置 `publicCloudOverrideGranted = false`。
+6. **`cloudSyncNetworkGuard.ts`、`gitHttpClient.ts` 与 `cloudSyncKeyGuard.ts` SSRF / 重定向 / 键与 URL 守卫**：
+   - S3 路径 `createCloudSyncGuardedFetch` 默认 `allowRedirects: false` 透传 `SsrfPinnedError`；Git 智能 HTTP（`gitHttpClient.ts:createCloudSyncGitHttpClient`）与 GitHub API 接入 `createCloudSyncGuardedFetch({ allowRedirects: true, maxRedirects: 5 })`——首跳与每一跳 3xx 重定向均过 `assertCloudSyncUrlSafe`（SSRF/DNS/私网校验）与 `createSsrfGuardedFetch({ allowRedirects: false })`，严禁 `https: → http:` 协议降级（`insecure-http-blocked`），跨源重定向强制剥离 `authorization`/`cookie`/`proxy-authorization`，且 `normalizeGitRepoUrl` 硬拒 URL 内嵌 `user:pass@`（`path-unsafe`）。
+   - `http:` 仅允许 `allowInsecureHttp === true` 且目标与 DNS 解析全部 IP 均为私网/回环，公网端点与公网解析 IP 一律硬拒（`insecure-http-blocked`）；`isMetadataBlockedHostOrIp` 先剥离 `%zone`/`%25zone` 并通过 `expandIpv6` 将末尾点分 IPv4 统一展开为 8 组 4 位 hex，全面覆盖 `169.254.0.0/16`、`100.100.100.200`、`fd00:0ec2::0254`、IPv4-mapped（`::ffff:x:y`）、IPv4-translated（`::ffff:0:x:y`）及 `metadata.google.internal`/`metadata.goog`（含子域），命中即抛 `CloudSyncError('ssrf-metadata-blocked', ...)`。
+   - `cloudSyncKeyGuard.ts` + `s3Backend.ts` 强制校验 S3 `bucket` 格式、禁止 VHost 拼接 IP 端点并核验最终 `target.hostname` 防主机劫持、阻断 `prefix`/`syncId`/`snapshotId`/`manifestKey`/`bundleKey` 中的 `.`/`..` 段与越界前缀；Git 侧额外校验 `assertSafeGitBranchName` / `assertSafeBookBranchName`（禁与 `config/global` 冲突）、`assertSafeGitRepoName` 与 `assertSafeGitChunkPath`；`removeBareMirrorSafe` 删除镜像前 `lstatSync` 拒删符号链接；全局同步 Pull（`applyPulledEntry`）按 `scope` 严格白名单限域防覆盖 `credentials.vault.json`/`git-credentials.vault.json`/`config.yaml`。
 7. **R18 视觉资产与 Hindsight 双轨物理隔离及防降级白洗**：
    - `cloudSyncPullApplier.ts:backfillVisualManifestToRegistry` 回填 `.closure/sync-visual-manifest.json` 时按 `(project_id, asset_id)` 与 `(project_id, lower(sha256))` 双查既有 `adult_only` 行，严禁远端 `general` 覆盖降级本地 `adult_only`，并保留既有 `blur_override` 与 `deleted_at`（单边缺失视觉清单按空清单单调升格合并）；
    - `hindsightJsonlCodec.ts` 导出/导入核验 `hs_meta.bank_kind` 与 `allowAdult`：全局作者库（`bank_kind === 'global'`）与全龄项目（`allowAdult === false`）硬过滤 `adult_only` 及 `detectConservativeRatingScope` 命中项且绝不对 `'adult_only'` 调 `markMentalModelsDirty`，项目内合并保留 `rating_scope` 与撤回指纹不降级；`portablePathRules.ts` 阻断路径穿越、符号链接与非法字符。
-8. **上线范围边界**：本波次仅上线 S3 兼容后端（`s3Backend.ts` + `s3SigV4Signer.ts`）；Git/GitHub 等后续后端仅预留 `CloudStorageBackend` 接口契约，尚未上线。
+8. **GitHub 公开仓 Fail-Closed 与一键私有建仓安全边界**：
+   - `gitBackend.ts:assertPrivate` 对 GitHub 目标仓库默认调用 `verifyGitHubRepository` 执行隐私校验，检出公开仓即 Fail-Closed 抛出 `repo-not-private`（仅在用户显式二次确认传入 `ALLOW_PUBLIC_GIT_REPO_CONFIRM_TOKEN = 'ALLOW_PUBLIC_GIT_REPO'` 时 `resolveAllowPublicRepoFlag` 放行）；
+   - `createPrivateGitHubRepository` 一键建仓硬编码 `private: true, auto_init: false`，并在 API 响应后二次核验 `body.private === true`（否则抛 `repo-create-failed`）。
 
 ---
 

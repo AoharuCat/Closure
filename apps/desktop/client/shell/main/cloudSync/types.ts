@@ -1,7 +1,9 @@
 import type {
+  CloudSyncBackendKind,
   CloudSyncConflictItemDto,
   CloudSyncEndpointClass,
   CloudSyncErrorCode,
+  CloudSyncGitAuthMode,
   VisualAssetRecord,
   VisualContentRail,
 } from '@closure/shared-contracts';
@@ -12,6 +14,15 @@ export const CLOUD_SYNC_CONFLICTS_REL_PATH = '.closure/sync-conflicts.json' as c
 export const CLOUD_SYNC_VISUAL_MANIFEST_REL_PATH = '.closure/sync-visual-manifest.json' as const;
 export const CLOUD_SYNC_HINDSIGHT_JSONL_REL_PATH = '.closure/sync-hindsight.jsonl' as const;
 export const CLOUD_SYNC_GLOBAL_HINDSIGHT_KEY = 'global/author-hindsight.jsonl' as const;
+
+export const GIT_CHUNK_THRESHOLD_BYTES = 45 * 1024 * 1024;
+export const CLOUD_SYNC_GIT_MANIFEST_REL_PATH = '.closure/cloud-sync-manifest.json' as const;
+export const CLOUD_SYNC_GIT_CHUNKS_INDEX_REL_PATH = '.closure/cloud-sync-chunks.json' as const;
+export const CLOUD_SYNC_GIT_SWIPES_REL_PATH = '.closure/sync-swipes.json' as const;
+export const CLOUD_SYNC_GIT_CHUNKS_DIR_PREFIX = '.closure/sync-chunks/' as const;
+export const CLOUD_SYNC_GIT_GLOBAL_MANIFEST_REL_PATH =
+  '.closure/cloud-sync-global-manifest.json' as const;
+export const CLOUD_SYNC_GIT_GLOBAL_BRANCH = 'config/global' as const;
 
 export const CLOUD_SYNC_KEY_PREFIXES = Object.freeze({
   objects: 'objects/',
@@ -89,6 +100,22 @@ export interface S3Credentials {
   readonly sessionToken?: string;
 }
 
+export interface GitBackendConfig {
+  readonly authMode: CloudSyncGitAuthMode;
+  readonly repoUrl: string;
+  readonly username: string;
+  readonly oauthClientId?: string;
+  readonly accountLogin?: string;
+  readonly allowInsecureHttp: boolean;
+  readonly allowPublicRepo: boolean;
+}
+
+export interface GitCredentials {
+  readonly authMode: CloudSyncGitAuthMode;
+  readonly username?: string;
+  readonly token?: string;
+}
+
 export interface ChunkDescriptor {
   readonly index: number;
   readonly sha256: string;
@@ -164,6 +191,11 @@ export interface LocalSyncState {
   readonly includeSwipes: boolean;
   readonly publicCloudOverrideGranted: boolean;
   readonly lastSyncedHeadId?: string;
+  readonly lastSyncedBackend?: CloudSyncBackendKind;
+  readonly lastSyncedRepoHash?: string;
+  readonly gitBranch?: string;
+  readonly customGitRepoUrl?: string;
+  readonly customGitBranch?: string;
   readonly lastSyncedAt?: string;
   readonly lastSnapshotAt?: string;
   readonly lastSnapshotDayUtc?: string;

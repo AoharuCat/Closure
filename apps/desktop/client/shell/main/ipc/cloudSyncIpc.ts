@@ -29,6 +29,8 @@ import {
   CloudSyncError,
   CloudSyncScheduler,
   DEFAULT_CLOUD_SYNC_SHUTDOWN_BUDGET_MS,
+  assertNoGitSecretLeakInDto,
+  redactGitSecrets,
 } from '../cloudSync';
 import { registerProjectWatchObserver } from '../fs/projectWatcher';
 import { isProjectLockHeld, isProjectRestoreSealed } from '../fs/projectWriteLock';
@@ -66,7 +68,18 @@ export type CloudSyncEngineIpcAdapter = Pick<
   | 'resolveProjectConflict'
   | 'subscribeEvents'
 > &
-  Partial<Pick<CloudSyncEngine, 'isProjectPullApplying'>>;
+  Partial<
+    Pick<
+      CloudSyncEngine,
+      | 'isProjectPullApplying'
+      | 'startGitOAuth'
+      | 'pollGitOAuth'
+      | 'cancelGitOAuth'
+      | 'verifyGitRepo'
+      | 'createPrivateGitRepo'
+      | 'dispose'
+    >
+  >;
 
 export type CloudSyncSchedulerAdapter = Pick<
   CloudSyncScheduler,
@@ -127,26 +140,27 @@ function isProjectChangeToolEvent(
   );
 }
 
-async function runSafe<T>(fn: () => T | Promise<T>) {
-  try {
-    return await fn();
-  } catch (err) {
-    return toCloudSyncErrorResult(err);
-  }
+function requireGitAction<T>(fn: T | undefined, action: string): T {
+  if (!fn) throw new CloudSyncError('not-configured', `Git action unavailable: ${action}`);
+  return fn;
 }
 
-function toCloudSyncErrorResult(err: unknown): {
-  ok: false;
-  errorCode: CloudSyncError['code'];
-  errorMessage: string;
-} {
-  return err instanceof CloudSyncError
-    ? { ok: false, errorCode: err.code, errorMessage: err.message }
-    : {
-        ok: false,
-        errorCode: 'unknown',
-        errorMessage: err instanceof Error ? err.message : String(err),
-      };
+async function runSafe<T>(fn: () => T | Promise<T>) {
+  let result: T | { ok: false; errorCode: CloudSyncError['code']; errorMessage: string };
+  try {
+    result = await fn();
+  } catch (err) {
+    result =
+      err instanceof CloudSyncError
+        ? { ok: false, errorCode: err.code, errorMessage: redactGitSecrets(err.message) }
+        : {
+            ok: false,
+            errorCode: 'unknown',
+            errorMessage: redactGitSecrets(err instanceof Error ? err.message : String(err)),
+          };
+  }
+  assertNoGitSecretLeakInDto(result, { forbiddenKeys: CLOUD_SYNC_FORBIDDEN_DTO_KEYS });
+  return result;
 }
 
 function defaultGetWindows(): readonly BroadcastWindowLike[] {
@@ -164,12 +178,16 @@ export function broadcastCloudSyncEvent(
   } catch {
     return;
   }
+  const payload =
+    event.errorMessage !== undefined
+      ? { ...event, errorMessage: redactGitSecrets(event.errorMessage) }
+      : event;
   for (const win of windows) {
     if (!win || win.isDestroyed?.() || !win.webContents || win.webContents.isDestroyed?.()) {
       continue;
     }
     try {
-      win.webContents.send(CLOUD_SYNC_EVENT_CHANNEL, event);
+      win.webContents.send(CLOUD_SYNC_EVENT_CHANNEL, payload);
     } catch {
       // Ignore concurrent window teardown races during broadcast.
     }
@@ -237,26 +255,48 @@ export function registerCloudSyncIpc(
       runSafe(async () => {
         switch (cmd.action) {
           case 'save-config':
-            return { ok: true, action: 'save-config', settings: engine.saveConfig(cmd) };
+            return { ok: true, action: cmd.action, settings: engine.saveConfig(cmd) };
           case 'test-connection':
-            return { ok: true, action: 'test-connection', test: await engine.testConnection(cmd) };
+            return { ok: true, action: cmd.action, test: await engine.testConnection(cmd) };
           case 'sync-global-now':
             return {
               ok: true,
-              action: 'sync-global-now',
+              action: cmd.action,
               sync: await engine.syncGlobalNow(cmd.direction),
             };
           case 'clone-remote-project':
-            return {
-              ok: true,
-              action: 'clone-remote-project',
-              clone: await engine.cloneRemoteProject(cmd),
-            };
+            return { ok: true, action: cmd.action, clone: await engine.cloneRemoteProject(cmd) };
           case 'disconnect-backend':
+            return { ok: true, action: cmd.action, settings: engine.disconnectBackend(cmd) };
+          case 'git-oauth-start':
             return {
               ok: true,
-              action: 'disconnect-backend',
-              settings: engine.disconnectBackend(cmd),
+              action: cmd.action,
+              oauth: await requireGitAction(engine.startGitOAuth, cmd.action)(cmd),
+            };
+          case 'git-oauth-poll':
+            return {
+              ok: true,
+              action: cmd.action,
+              oauth: await requireGitAction(engine.pollGitOAuth, cmd.action)(cmd),
+            };
+          case 'git-oauth-cancel':
+            return {
+              ok: true,
+              action: cmd.action,
+              oauth: requireGitAction(engine.cancelGitOAuth, cmd.action)(cmd),
+            };
+          case 'git-verify-repo':
+            return {
+              ok: true,
+              action: cmd.action,
+              repo: await requireGitAction(engine.verifyGitRepo, cmd.action)(cmd),
+            };
+          case 'git-create-private-repo':
+            return {
+              ok: true,
+              action: cmd.action,
+              repo: await requireGitAction(engine.createPrivateGitRepo, cmd.action)(cmd),
             };
         }
       }),
@@ -383,7 +423,10 @@ export function registerCloudSyncMainWiring(
     ((projectPath: string, error: unknown) => {
       try {
         getLogger().warn(
-          { projectPath, err: error instanceof Error ? error.message : String(error) },
+          {
+            projectPath,
+            err: redactGitSecrets(error instanceof Error ? error.message : String(error)),
+          },
           'cloud sync scheduled run failed',
         );
       } catch {
@@ -443,6 +486,11 @@ export function registerCloudSyncMainWiring(
       }
       scheduler.dispose();
       registrar.dispose();
+      try {
+        engine.dispose?.();
+      } catch {
+        // Best-effort engine teardown during shutdown.
+      }
     },
   };
 }

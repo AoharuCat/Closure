@@ -15,6 +15,7 @@ import {
   formatCloudSyncTime,
 } from '../../shared/api/cloudSync';
 import { useAppStore } from '../../shared/store/appStore';
+import { TimelineGitRepoOverride, type PendingGitRepoOverride } from './TimelineGitRepoOverride';
 import {
   CLOUD_SYNC_PUBLIC_CLOUD_CONFIRM_TOKEN,
   cloudSyncErrorKey,
@@ -56,6 +57,9 @@ export function TimelineCloudSyncSection({
 }: TimelineCloudSyncSectionProps) {
   const openSettingsSection = useAppStore((s) => s.openSettingsSection);
   const [confirmOverrideOpen, setConfirmOverrideOpen] = useState(false);
+  const [pendingRepoOverride, setPendingRepoOverride] = useState<PendingGitRepoOverride | null>(
+    null,
+  );
   const [restoreTarget, setRestoreTarget] = useState<CloudSyncSnapshotSummaryDto | null>(null);
   const [snapshotsExpanded, setSnapshotsExpanded] = useState(false);
 
@@ -69,42 +73,50 @@ export function TimelineCloudSyncSection({
   const controlsDisabled = isDisabledShowcase || isNotConfigured || isBusy || loading || !status;
 
   const updatePolicy = (
-    patch: Partial<{
-      enabled: boolean;
-      autoSync: boolean;
-      includeHindsight: boolean;
-      includeSwipes: boolean;
-      allowLocalModelOnlyPublicCloud: boolean;
-      confirmToken: typeof PUBLIC_CLOUD_OVERRIDE_TOKEN;
-    }>,
+    patch: Partial<
+      Omit<Extract<ProjectCloudSyncCommand, { action: 'set-policy' }>, 'action' | 'projectPath'>
+    >,
   ) => {
-    void onExecuteCommand({
-      action: 'set-policy',
-      projectPath,
-      ...patch,
-    });
+    void onExecuteCommand({ action: 'set-policy', projectPath, ...patch });
   };
 
   const handleToggleEnabled = (checked: boolean) => {
-    if (
+    const needsConfirm =
       checked &&
       status?.localModelOnly &&
       status.endpointClass === 'public-cloud' &&
-      !status.publicCloudOverrideGranted
-    ) {
+      !status.publicCloudOverrideGranted;
+    if (needsConfirm) {
+      setPendingRepoOverride(null);
       setConfirmOverrideOpen(true);
       return;
     }
     updatePolicy({ enabled: checked });
   };
 
-  const handleConfirmPublicCloudOverride = () => {
+  const closeConfirmOverride = () => {
+    setPendingRepoOverride(null);
     setConfirmOverrideOpen(false);
-    updatePolicy({
-      enabled: true,
-      allowLocalModelOnlyPublicCloud: true,
-      confirmToken: PUBLIC_CLOUD_OVERRIDE_TOKEN,
-    });
+  };
+
+  const handleConfirmPublicCloudOverride = () => {
+    const ov = pendingRepoOverride;
+    setPendingRepoOverride(null);
+    setConfirmOverrideOpen(false);
+    updatePolicy(
+      ov
+        ? {
+            customGitRepoUrl: ov.customGitRepoUrl || null,
+            customGitBranch: ov.customGitBranch,
+            allowLocalModelOnlyPublicCloud: true,
+            confirmToken: PUBLIC_CLOUD_OVERRIDE_TOKEN,
+          }
+        : {
+            enabled: true,
+            allowLocalModelOnlyPublicCloud: true,
+            confirmToken: PUBLIC_CLOUD_OVERRIDE_TOKEN,
+          },
+    );
   };
 
   const handleConfirmRestore = () => {
@@ -186,7 +198,10 @@ export function TimelineCloudSyncSection({
                 label: t('cloudSync.localOnly.overrideButton'),
                 appearance: 'secondary',
                 'data-testid': 'timeline-cloud-sync-override-btn',
-                onClick: () => setConfirmOverrideOpen(true),
+                onClick: () => {
+                  setPendingRepoOverride(null);
+                  setConfirmOverrideOpen(true);
+                },
               }}
             >
               {t('cloudSync.localOnly.description')}
@@ -295,6 +310,20 @@ export function TimelineCloudSyncSection({
             </div>
           )}
 
+          {status.activeBackend === 'git' && (
+            <TimelineGitRepoOverride
+              projectPath={projectPath}
+              status={status}
+              disabled={controlsDisabled}
+              onExecuteCommand={onExecuteCommand}
+              t={t}
+              onRequestPublicCloudConfirm={(ov) => {
+                setPendingRepoOverride(ov);
+                setConfirmOverrideOpen(true);
+              }}
+            />
+          )}
+
           {snapshots.length > 0 && (
             <div className="timeline-cloud-sync__snapshots">
               <div className="cloud-sync-actions-row">
@@ -339,7 +368,7 @@ export function TimelineCloudSyncSection({
                             appearance="subtle"
                             className="timeline-cloud-sync__restore-btn"
                             icon={<FluentIcon name="history" />}
-                            disabled={isBusy}
+                            disabled={isBusy || isPublicCloudBlocked}
                             data-testid={`timeline-cloud-sync-restore-${snap.snapshotId}`}
                             onClick={() => setRestoreTarget(snap)}
                           >
@@ -370,16 +399,21 @@ export function TimelineCloudSyncSection({
       <AppDialog
         modalId="cloud-sync-local-only-confirm"
         open={confirmOverrideOpen}
-        onClose={() => setConfirmOverrideOpen(false)}
+        onClose={closeConfirmOverride}
         title={t('cloudSync.localOnly.confirmTitle')}
         iconName="shield"
         tone="warning"
+        priority="confirm"
         modalType="alert"
         size="sm"
         data-testid="cloud-sync-local-only-dialog"
         footer={
           <>
-            <Button appearance="secondary" onClick={() => setConfirmOverrideOpen(false)}>
+            <Button
+              appearance="secondary"
+              data-testid="cloud-sync-local-only-cancel-btn"
+              onClick={closeConfirmOverride}
+            >
               {t('cloudSync.actions.cancel')}
             </Button>
             <Button
@@ -404,6 +438,7 @@ export function TimelineCloudSyncSection({
         title={t('cloudSync.snapshot.restoreConfirmTitle')}
         iconName="history"
         tone="warning"
+        priority="confirm"
         modalType="alert"
         size="sm"
         data-testid="cloud-sync-restore-dialog"

@@ -332,6 +332,7 @@ export * from './contracts/focused-state-repair';
 export * from './contracts/epistemic-gating';
 export * from './contracts/epistemic-partition';
 export * from './contracts/chapter-swipes';
+export * from './contracts/cloudSyncGit';
 export * from './contracts/cloudSync';
 export * from './contracts/conditional-feedback';
 export { FOCUSED_REPAIR_CHANNELS } from './contracts/channels';

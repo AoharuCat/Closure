@@ -1,5 +1,6 @@
-import { randomBytes } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 import { isIP } from 'node:net';
+import { isSafeBookGitBranchName, isSafeGitBranchName } from '@closure/shared-contracts';
 import yaml from 'yaml';
 import {
   CLOUD_SYNC_GLOBAL_HINDSIGHT_KEY,
@@ -179,4 +180,110 @@ export function sanitizeCloneDirectoryName(rawCandidate: string): string {
     return `project-${cleaned}`;
   }
   return cleaned;
+}
+
+const GIT_REPO_NAME_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$/;
+const GIT_CHUNK_PATH_RE = /^\.closure\/sync-chunks\/[a-f0-9]{64}\.part\d{3}$/;
+const GITHUB_OWNER_REPO_SEG_RE = /^[A-Za-z0-9._-]+$/;
+
+export function assertSafeGitBranchName(rawBranch: string): string {
+  const branch = typeof rawBranch === 'string' ? rawBranch.trim() : '';
+  if (!isSafeGitBranchName(branch)) {
+    throw new CloudSyncError('path-unsafe', `Unsafe Git branch name: "${String(rawBranch)}"`);
+  }
+  return branch;
+}
+
+export function assertSafeBookBranchName(rawBranch: string): string {
+  const branch = assertSafeGitBranchName(rawBranch);
+  if (!isSafeBookGitBranchName(branch)) {
+    throw new CloudSyncError(
+      'path-unsafe',
+      `Reserved Git branch "${branch}" cannot be used for a book project.`,
+    );
+  }
+  return branch;
+}
+
+export function assertSafeGitRepoName(rawName: string): string {
+  const name = typeof rawName === 'string' ? rawName.trim() : '';
+  if (!GIT_REPO_NAME_RE.test(name) || name.includes('..') || name.endsWith('.')) {
+    throw new CloudSyncError('path-unsafe', `Unsafe Git repository name: "${String(rawName)}"`);
+  }
+  return name;
+}
+
+export function assertSafeGitChunkPath(rawPath: string): string {
+  if (typeof rawPath !== 'string' || !GIT_CHUNK_PATH_RE.test(rawPath)) {
+    throw new CloudSyncError('path-unsafe', `Unsafe Git chunk path: "${String(rawPath)}"`);
+  }
+  return rawPath;
+}
+
+export function normalizeGitRepoUrl(rawUrl: string): string {
+  const trimmed = typeof rawUrl === 'string' ? rawUrl.trim() : '';
+  if (!trimmed) {
+    throw new CloudSyncError('not-configured', 'Git repository URL is required.');
+  }
+  if (/^https?:\/\/[^/]*@/i.test(trimmed)) {
+    throw new CloudSyncError(
+      'path-unsafe',
+      'Embedded credentials in Git repository URL are forbidden.',
+    );
+  }
+  let parsed: URL;
+  try {
+    parsed = new URL(trimmed);
+  } catch (cause) {
+    throw new CloudSyncError('path-unsafe', `Invalid Git repository URL: "${trimmed}"`, { cause });
+  }
+  if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+    throw new CloudSyncError(
+      'insecure-http-blocked',
+      `Unsupported Git protocol: ${parsed.protocol}`,
+    );
+  }
+  if (parsed.username || parsed.password) {
+    throw new CloudSyncError(
+      'path-unsafe',
+      'Embedded credentials in Git repository URL are forbidden.',
+    );
+  }
+  parsed.hash = '';
+  const pathname = parsed.pathname.replace(/\/+$/, '');
+  parsed.pathname = pathname || '/';
+  return !pathname && !parsed.search ? parsed.href.replace(/\/$/, '') : parsed.href;
+}
+
+export function computeGitMirrorHash(rawRepoUrl: string): string {
+  const canonical = normalizeGitRepoUrl(rawRepoUrl);
+  return createHash('sha256').update(canonical, 'utf8').digest('hex').slice(0, 24);
+}
+
+export function parseGitHubOwnerRepo(rawRepoUrl: string): { owner: string; repo: string } | null {
+  let parsed: URL;
+  try {
+    parsed = new URL(normalizeGitRepoUrl(rawRepoUrl));
+  } catch {
+    return null;
+  }
+  const host = parsed.hostname.toLowerCase();
+  if (host !== 'github.com' && host !== 'www.github.com') return null;
+  const parts = parsed.pathname.replace(/^\/+|\/+$/g, '').split('/');
+  if (parts.length !== 2) return null;
+  const owner = parts[0]!;
+  const repo = parts[1]!.replace(/\.git$/i, '');
+  if (
+    !owner ||
+    !repo ||
+    owner === '.' ||
+    owner === '..' ||
+    repo === '.' ||
+    repo === '..' ||
+    !GITHUB_OWNER_REPO_SEG_RE.test(owner) ||
+    !GITHUB_OWNER_REPO_SEG_RE.test(repo)
+  ) {
+    return null;
+  }
+  return { owner, repo };
 }

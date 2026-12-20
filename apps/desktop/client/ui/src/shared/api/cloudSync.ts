@@ -13,62 +13,51 @@ import type {
 } from '@closure/shared-contracts';
 import {
   callDesktopFallback,
+  callDesktopOptional,
   hasDesktopMethod,
   subscribeDesktopEvent,
   toDesktopErrorMessage,
 } from './callDesktop';
 
-function fallbackError(err: unknown, unavailable: boolean) {
-  return {
-    ok: false as const,
-    errorCode: unavailable ? ('not-configured' as const) : ('unknown' as const),
-    errorMessage: unavailable ? 'cloud sync bridge unavailable' : toDesktopErrorMessage(err),
-  };
-}
+const fallbackError = (err: unknown, unavailable: boolean) => ({
+  ok: false as const,
+  errorCode: unavailable ? ('not-configured' as const) : ('unknown' as const),
+  errorMessage: unavailable ? 'cloud sync bridge unavailable' : toDesktopErrorMessage(err),
+});
 
-export function isCloudSyncSettingsBridgeAvailable(): boolean {
-  return hasDesktopMethod('settings', 'cloudSyncRead');
-}
+export const isCloudSyncSettingsBridgeAvailable = (): boolean =>
+  hasDesktopMethod('settings', 'cloudSyncRead');
+export const isCloudSyncProjectBridgeAvailable = (): boolean =>
+  hasDesktopMethod('project', 'cloudSyncRead');
 
-export function isCloudSyncProjectBridgeAvailable(): boolean {
-  return hasDesktopMethod('project', 'cloudSyncRead');
-}
-
-export async function readCloudSyncSettings(
+export const readCloudSyncSettings = (
   request: CloudSyncSettingsReadRequest,
-): Promise<CloudSyncSettingsReadResult> {
-  return callDesktopFallback('settings', 'cloudSyncRead', fallbackError, request);
-}
+): Promise<CloudSyncSettingsReadResult> =>
+  callDesktopFallback('settings', 'cloudSyncRead', fallbackError, request);
 
-export async function runCloudSyncSettingsCommand(
+export const runCloudSyncSettingsCommand = (
   command: CloudSyncSettingsCommand,
-): Promise<CloudSyncSettingsCommandResult> {
-  return callDesktopFallback('settings', 'cloudSyncCommand', fallbackError, command);
-}
+): Promise<CloudSyncSettingsCommandResult> =>
+  callDesktopFallback('settings', 'cloudSyncCommand', fallbackError, command);
 
-export async function readProjectCloudSync(
+export const readProjectCloudSync = (
   request: ProjectCloudSyncReadRequest,
-): Promise<ProjectCloudSyncReadResult> {
-  return callDesktopFallback('project', 'cloudSyncRead', fallbackError, request);
-}
+): Promise<ProjectCloudSyncReadResult> =>
+  callDesktopFallback('project', 'cloudSyncRead', fallbackError, request);
 
-export async function runProjectCloudSyncCommand(
+export const runProjectCloudSyncCommand = (
   command: ProjectCloudSyncCommand,
-): Promise<ProjectCloudSyncCommandResult> {
-  return callDesktopFallback('project', 'cloudSyncCommand', fallbackError, command);
-}
+): Promise<ProjectCloudSyncCommandResult> =>
+  callDesktopFallback('project', 'cloudSyncCommand', fallbackError, command);
 
-export async function resolveProjectCloudSyncConflict(
+export const resolveProjectCloudSyncConflict = (
   request: ProjectCloudSyncResolveConflictRequest,
-): Promise<ProjectCloudSyncResolveConflictResult> {
-  return callDesktopFallback('project', 'cloudSyncResolveConflict', fallbackError, request);
-}
+): Promise<ProjectCloudSyncResolveConflictResult> =>
+  callDesktopFallback('project', 'cloudSyncResolveConflict', fallbackError, request);
 
-export function subscribeCloudSyncEvents(
+export const subscribeCloudSyncEvents = (
   listener: (event: CloudSyncPushEvent) => void,
-): () => void {
-  return subscribeDesktopEvent('settings', 'onCloudSyncEvent', listener);
-}
+): (() => void) => subscribeDesktopEvent('settings', 'onCloudSyncEvent', listener);
 
 export function formatCloudSyncBytes(bytes: number): string {
   if (!Number.isFinite(bytes) || bytes < 0) return '0 B';
@@ -100,4 +89,20 @@ export function createCloudSyncActionId(prefix: string): string {
       ? crypto.randomUUID().slice(0, 8)
       : Math.random().toString(36).slice(2, 10);
   return `${prefix}-${Date.now().toString(36)}-${rand}`;
+}
+
+export function openCloudSyncExternalUrl(url: string): boolean {
+  const trimmed = url.trim();
+  if (!trimmed.startsWith('https://github.com/')) return false;
+  try {
+    const u = new URL(trimmed);
+    if (u.protocol !== 'https:' || u.origin !== 'https://github.com' || u.username || u.password) {
+      return false;
+    }
+    if (!hasDesktopMethod('system', 'openExternal')) return false;
+    callDesktopOptional('system', 'openExternal', u.toString());
+    return true;
+  } catch {
+    return false;
+  }
 }

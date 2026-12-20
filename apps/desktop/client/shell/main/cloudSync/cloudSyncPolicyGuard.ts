@@ -3,6 +3,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import {
   type CloudSyncActivityState,
+  type CloudSyncBackendKind,
   type CloudSyncConflictItemDto,
   type CloudSyncEndpointClass,
   type CloudSyncErrorCode,
@@ -21,8 +22,10 @@ import {
 } from '../ipc/showcaseExecutionPolicy';
 import { acquireProjectHindsightDbForRead } from '../runtime/hindsight/store';
 import { isProjectLocalOnly } from '../sync/projectLocalOnlyPolicy';
+import { assertSafeBookBranchName, normalizeGitRepoUrl } from './cloudSyncKeyGuard';
 import { classifyEndpoint } from './cloudSyncNetworkGuard';
 import type { StoredCloudSyncConfig } from './cloudSyncVaultStore';
+import { redactGitSecrets } from './gitHttpClient';
 import { exportHindsightToJsonl } from './hindsightJsonlCodec';
 import {
   encodeVisualManifestV1,
@@ -58,6 +61,16 @@ export interface EvaluateProjectSyncPolicyInput {
   readonly publicCloudOverrideGranted?: boolean;
   readonly isLocalOnlyOverride?: boolean;
   readonly checkLocalOnly?: (projectPath: string) => boolean;
+}
+
+export function resolveEffectiveProjectEndpoint(
+  config: StoredCloudSyncConfig,
+  state?: LocalSyncState | null,
+): string {
+  if (config.backend === 'git') {
+    return state?.customGitRepoUrl?.trim() || config.git?.repoUrl?.trim() || '';
+  }
+  return config.s3.endpoint.trim();
 }
 
 export function isShowcaseProjectPath(projectPath: string): boolean {
@@ -167,6 +180,7 @@ export function assertProjectCloudSyncAllowed(
 export function buildProjectCloudSyncStatusDto(input: {
   readonly projectPath: string;
   readonly endpoint: string;
+  readonly activeBackend?: CloudSyncBackendKind;
   readonly globalEnabled: boolean;
   readonly globalAutoSync: boolean;
   readonly isConfigured: boolean;
@@ -195,6 +209,7 @@ export function buildProjectCloudSyncStatusDto(input: {
       includeHindsight: false,
       includeSwipes: false,
       localModelOnly: false,
+      ...(input.activeBackend ? { activeBackend: input.activeBackend } : {}),
       endpointClass: policy.endpointClass,
       publicCloudBlocked: false,
       publicCloudOverrideGranted: false,
@@ -225,6 +240,10 @@ export function buildProjectCloudSyncStatusDto(input: {
     includeHindsight: input.state?.includeHindsight ?? true,
     includeSwipes: input.state?.includeSwipes ?? true,
     localModelOnly: policy.localModelOnly,
+    ...(input.activeBackend ? { activeBackend: input.activeBackend } : {}),
+    ...(input.state?.gitBranch ? { gitBranch: input.state.gitBranch } : {}),
+    ...(input.state?.customGitRepoUrl ? { customGitRepoUrl: input.state.customGitRepoUrl } : {}),
+    ...(input.state?.customGitBranch ? { customGitBranch: input.state.customGitBranch } : {}),
     endpointClass: policy.endpointClass,
     publicCloudBlocked: policy.publicCloudBlocked,
     publicCloudOverrideGranted: policy.publicCloudOverrideGranted,
@@ -243,16 +262,34 @@ export function applyProjectPolicyCommand(
   cmd: Extract<ProjectCloudSyncCommand, { action: 'set-policy' }>,
 ): LocalSyncState {
   assertNotShowcaseSync(cmd.projectPath);
-  const overrideGranted =
+  const nextCustomUrl =
+    cmd.customGitRepoUrl === undefined
+      ? prev.customGitRepoUrl
+      : cmd.customGitRepoUrl === null || !cmd.customGitRepoUrl.trim()
+        ? undefined
+        : normalizeGitRepoUrl(cmd.customGitRepoUrl);
+  const nextCustomBranch =
+    cmd.customGitBranch === undefined
+      ? prev.customGitBranch
+      : cmd.customGitBranch === null || !cmd.customGitBranch.trim()
+        ? undefined
+        : assertSafeBookBranchName(cmd.customGitBranch);
+  const urlChanged = nextCustomUrl !== prev.customGitRepoUrl;
+  let overrideGranted =
     cmd.allowLocalModelOnlyPublicCloud !== undefined
       ? validateLocalOnlyPublicCloudOverride(cmd.allowLocalModelOnlyPublicCloud, cmd.confirmToken)
       : prev.publicCloudOverrideGranted;
+  if (urlChanged && cmd.confirmToken !== LOCAL_ONLY_PUBLIC_CLOUD_CONFIRM_TOKEN) {
+    overrideGranted = false;
+  }
   return {
     ...prev,
     enabled: cmd.enabled ?? prev.enabled,
     autoSync: cmd.autoSync ?? prev.autoSync,
     includeHindsight: cmd.includeHindsight ?? prev.includeHindsight,
     includeSwipes: cmd.includeSwipes ?? prev.includeSwipes,
+    customGitRepoUrl: nextCustomUrl,
+    customGitBranch: nextCustomBranch,
     publicCloudOverrideGranted: overrideGranted,
   };
 }
@@ -371,7 +408,7 @@ export function toCloudSyncErrorInfo(err: unknown): {
 } {
   return {
     errorCode: err instanceof CloudSyncError ? err.code : 'unknown',
-    errorMessage: err instanceof Error ? err.message : String(err),
+    errorMessage: redactGitSecrets(err instanceof Error ? err.message : String(err)),
   };
 }
 
@@ -381,10 +418,14 @@ export function buildSyncedLocalState(
   nowIso: string,
   tree: SyncTreeManifest,
   etag?: string,
+  meta?: { backend?: CloudSyncBackendKind; repoHash?: string; gitBranch?: string },
 ): LocalSyncState {
   return {
     ...prev,
     ...(headId ? { lastSyncedHeadId: headId } : {}),
+    ...(meta?.backend ? { lastSyncedBackend: meta.backend } : {}),
+    ...(meta?.repoHash ? { lastSyncedRepoHash: meta.repoHash } : {}),
+    ...(meta?.gitBranch ? { gitBranch: meta.gitBranch } : {}),
     lastSyncedAt: nowIso,
     ...(etag !== undefined ? { remoteEtag: etag } : {}),
     baseTree: tree,

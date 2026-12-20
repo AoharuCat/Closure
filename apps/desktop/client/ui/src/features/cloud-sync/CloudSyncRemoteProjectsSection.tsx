@@ -130,6 +130,7 @@ export function CloudSyncRemoteProjectsSection({
         title={t('cloudSync.localOnly.confirmTitle')}
         iconName="shield"
         tone="warning"
+        priority="confirm"
         modalType="alert"
         size="sm"
         footer={

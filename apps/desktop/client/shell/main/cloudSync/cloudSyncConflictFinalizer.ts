@@ -2,14 +2,28 @@ import type * as C from '@closure/shared-contracts';
 import * as Merge from './cloudSyncMergeResolver';
 import * as Policy from './cloudSyncPolicyGuard';
 import * as Pull from './cloudSyncPullApplier';
+import {
+  type CloudSyncRemoteAdapter,
+  type RemoteProjectTarget,
+  ensureRemoteAdapter,
+} from './cloudSyncRemoteAdapter';
 import * as Snap from './cloudSyncSnapshotService';
 import type { StoredCloudSyncConfig } from './cloudSyncVaultStore';
 import * as Tree from './portableSyncTree';
 import type * as T from './types';
 
+function toTarget(state: T.LocalSyncState, signal?: AbortSignal): RemoteProjectTarget {
+  return {
+    ...(state.gitBranch ? { gitBranch: state.gitBranch } : {}),
+    ...(state.customGitRepoUrl ? { customGitRepoUrl: state.customGitRepoUrl } : {}),
+    ...(state.customGitBranch ? { customGitBranch: state.customGitBranch } : {}),
+    ...(signal ? { signal } : {}),
+  };
+}
+
 export interface FinalizeConflictResolutionInput {
   readonly root: string;
-  readonly backend: T.CloudStorageBackend;
+  readonly backend: CloudSyncRemoteAdapter | T.CloudStorageBackend;
   readonly config: StoredCloudSyncConfig;
   readonly state: T.LocalSyncState;
   readonly localModelOnly: boolean;
@@ -19,54 +33,36 @@ export interface FinalizeConflictResolutionInput {
   readonly signal?: AbortSignal;
 }
 
-export interface FinalizeConflictResolutionOutput {
-  readonly writes: Map<string, Uint8Array>;
-  readonly filesToDelete: string[];
-  readonly nextState: T.LocalSyncState;
-  readonly resolvedPaths: string[];
-}
-
-export async function buildFinalizedConflictStateAndDelta(
-  input: FinalizeConflictResolutionInput,
-): Promise<FinalizeConflictResolutionOutput> {
-  const { root, backend, config, state, stored, plan, nowIso, signal } = input;
+export async function buildFinalizedConflictStateAndDelta(input: FinalizeConflictResolutionInput) {
+  const { root, config, state, stored, plan, nowIso, signal } = input;
+  const endpoint = Policy.resolveEffectiveProjectEndpoint(config, state);
+  const adapter = ensureRemoteAdapter(input.backend, endpoint);
+  const target = toTarget(state, signal);
   const remainingDtos = plan.remainingConflicts.map(Merge.toPublicConflictItemDto);
   const resolvedPaths = Array.from(new Set([...(stored.resolvedPaths ?? []), plan.resolvedPath]));
   const writes = new Map<string, Uint8Array>(plan.filesToWriteLocal);
   const filesToDelete = [...plan.filesToDeleteLocal];
+  const fallback = () => ({
+    writes,
+    filesToDelete,
+    nextState: Policy.buildPostConflictLocalState(state, remainingDtos),
+    resolvedPaths,
+  });
 
-  if (remainingDtos.length > 0 || !stored.remoteHeadId) {
-    return {
-      writes,
-      filesToDelete,
-      nextState: Policy.buildPostConflictLocalState(state, remainingDtos),
-      resolvedPaths,
-    };
-  }
+  if (remainingDtos.length > 0 || !stored.remoteHeadId) return fallback();
 
   let targetTree: T.SyncTreeManifest | null = null;
   let targetEtag: string | undefined;
-  const currentRemote = await Snap.readRemoteHeadAndTree(backend, state.syncId, signal);
+  let gitBranch = state.gitBranch;
+  const currentRemote = await adapter.readProjectHeadAndTree(state.syncId, target);
   if (currentRemote && currentRemote.head.headId === stored.remoteHeadId) {
     targetTree = currentRemote.tree;
     targetEtag = currentRemote.etag;
+    gitBranch = currentRemote.gitBranch ?? gitBranch;
   } else {
-    targetTree = await Snap.readRemoteManifestByHeadId(
-      backend,
-      state.syncId,
-      stored.remoteHeadId,
-      signal,
-    );
+    targetTree = await adapter.readProjectTreeByHeadId(state.syncId, stored.remoteHeadId, target);
   }
-
-  if (!targetTree) {
-    return {
-      writes,
-      filesToDelete,
-      nextState: Policy.buildPostConflictLocalState(state, remainingDtos),
-      resolvedPaths,
-    };
-  }
+  if (!targetTree) return fallback();
 
   const { virtualEntries, scan } = await Policy.scanProjectForCloudSync(
     root,
@@ -78,16 +74,24 @@ export async function buildFinalizedConflictStateAndDelta(
       exportVisualManifest: Pull.exportVisualManifestFromRegistry,
     },
   );
-  const dl = (e?: T.SyncTreeEntry) =>
-    e ? Snap.downloadEntryFromBackend(backend, e, signal) : Promise.resolve(null);
+  const dlRemote = (e?: T.SyncTreeEntry) =>
+    e
+      ? adapter.downloadProjectEntry(state.syncId, e, { ...target, headId: stored.remoteHeadId })
+      : Promise.resolve(null);
+  const dlBase = (e?: T.SyncTreeEntry) =>
+    e
+      ? adapter
+          .downloadProjectEntry(state.syncId, e, { ...target, headId: state.lastSyncedHeadId })
+          .catch(() => null)
+      : Promise.resolve(null);
   const merge = await Merge.resolveThreeWayTreeMerge({
     baseTree: state.baseTree,
     localTree: scan.manifest,
     remoteTree: targetTree,
     remoteHeadId: stored.remoteHeadId,
-    loadBaseBytes: (r) => dl(state.baseTree?.entries[r]),
+    loadBaseBytes: (r) => dlBase(state.baseTree?.entries[r]),
     loadLocalBytes: async (r) => Snap.readLocalPortableBytes(root, r, virtualEntries),
-    loadRemoteBytes: (r) => dl(targetTree.entries[r]),
+    loadRemoteBytes: (r) => dlRemote(targetTree.entries[r]),
   });
 
   const resolvedSet = new Set(resolvedPaths);
@@ -95,9 +99,8 @@ export async function buildFinalizedConflictStateAndDelta(
     if (!resolvedSet.has(rel) && !writes.has(rel)) writes.set(rel, bytes);
   }
   for (const rel of merge.filesToDeleteLocal) {
-    if (!resolvedSet.has(rel) && !writes.has(rel) && !filesToDelete.includes(rel)) {
+    if (!resolvedSet.has(rel) && !writes.has(rel) && !filesToDelete.includes(rel))
       filesToDelete.push(rel);
-    }
   }
 
   return {
@@ -109,6 +112,11 @@ export async function buildFinalizedConflictStateAndDelta(
       nowIso,
       targetTree,
       targetEtag,
+      {
+        backend: adapter.kind,
+        repoHash: adapter.repoHash,
+        gitBranch,
+      },
     ),
     resolvedPaths: [],
   };
@@ -117,7 +125,7 @@ export async function buildFinalizedConflictStateAndDelta(
 export async function executeProjectConflictResolution(opts: {
   readonly req: C.ProjectCloudSyncResolveConflictRequest;
   readonly root: string;
-  readonly backend: T.CloudStorageBackend;
+  readonly backend: CloudSyncRemoteAdapter | T.CloudStorageBackend;
   readonly config: StoredCloudSyncConfig;
   readonly state: T.LocalSyncState;
   readonly checkLocalOnly?: (projectPath: string) => boolean;
@@ -135,7 +143,10 @@ export async function executeProjectConflictResolution(opts: {
   readonly onResolvedEvent: (remainingCount: number) => void;
   readonly getProjectStatus: (root: string) => Promise<C.ProjectCloudSyncStatusDto>;
 }): Promise<C.ProjectCloudSyncResolveConflictResult> {
-  const { req, root, backend, config, state, signal } = opts;
+  const { req, root, config, state, signal } = opts;
+  const endpoint = Policy.resolveEffectiveProjectEndpoint(config, state);
+  const adapter = ensureRemoteAdapter(opts.backend, endpoint);
+  const target = toTarget(state, signal);
   const stored = Merge.readStoredConflicts(root);
   if (!stored) {
     return { ok: false, errorCode: 'hard-conflict', errorMessage: 'No stored conflicts.' };
@@ -145,17 +156,18 @@ export async function executeProjectConflictResolution(opts: {
     conflictId: req.conflictId,
     resolution: req.resolution,
     fileResolutions: req.fileResolutions,
-    loadRemoteEntryBytes: (e) => Snap.downloadEntryFromBackend(backend, e, signal),
+    loadRemoteEntryBytes: (e) =>
+      adapter.downloadProjectEntry(state.syncId, e, { ...target, headId: stored.remoteHeadId }),
   });
   const policy = Policy.evaluateProjectCloudSyncPolicy({
     projectPath: root,
-    endpoint: config.s3.endpoint,
+    endpoint,
     publicCloudOverrideGranted: state.publicCloudOverrideGranted,
     checkLocalOnly: opts.checkLocalOnly,
   });
   const finalized = await buildFinalizedConflictStateAndDelta({
     root,
-    backend,
+    backend: adapter,
     config,
     state,
     localModelOnly: policy.localModelOnly,
@@ -199,14 +211,16 @@ export async function createAndRecordProjectSnapshot(opts: {
   readonly root: string;
   readonly config: StoredCloudSyncConfig;
   readonly state: T.LocalSyncState;
-  readonly ctx: Snap.SyncTransferContext;
+  readonly adapter: CloudSyncRemoteAdapter;
   readonly localModelOnly: boolean;
   readonly label?: string;
   readonly trigger?: 'manual' | 'daily-auto';
+  readonly chunkSizeBytes?: number;
   readonly now: Date;
+  readonly signal?: AbortSignal;
   readonly getProjectStatus: (root: string) => Promise<C.ProjectCloudSyncStatusDto>;
 }) {
-  const { root, config, state, ctx } = opts;
+  const { root, config, state, adapter } = opts;
   const { virtualEntries, scan } = await Policy.scanProjectForCloudSync(
     root,
     state,
@@ -217,17 +231,22 @@ export async function createAndRecordProjectSnapshot(opts: {
       exportVisualManifest: Pull.exportVisualManifestFromRegistry,
     },
   );
-  const { snapshot } = await Snap.createRemoteSnapshot(
-    { ...ctx, virtualEntries },
-    state.syncId,
-    scan.manifest,
-    opts.trigger ?? 'manual',
-    {
-      label: opts.label,
-      headId: state.lastSyncedHeadId,
-      retentionCount: config.snapshotRetentionCount,
-    },
-  );
+  const { snapshot } = await adapter.createSnapshot({
+    projectPath: root,
+    deviceId: config.deviceId,
+    deviceName: config.deviceName,
+    syncId: state.syncId,
+    tree: scan.manifest,
+    trigger: opts.trigger ?? 'manual',
+    label: opts.label,
+    headId: state.lastSyncedHeadId,
+    retentionCount: config.snapshotRetentionCount,
+    virtualEntries,
+    chunkSizeBytes: opts.chunkSizeBytes,
+    now: opts.now,
+    target: toTarget(state, opts.signal),
+    signal: opts.signal,
+  });
   Tree.writeLocalSyncState(root, {
     ...state,
     lastSnapshotAt: snapshot.createdAt,
